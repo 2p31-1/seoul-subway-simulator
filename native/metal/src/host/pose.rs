@@ -4,6 +4,10 @@
 //! ```sh
 //! seoul-metal --headless --mute --scene pose.json --native --capture out.png [--frames N] [--size WxH]
 //! ```
+//!
+//! `--act door|run` then works the doors or the power handle for `--seconds`
+//! in steps of 1/`--fps`, and keeps `--marks` pictures as out.png.1.png and so
+//! on. scripts/parity/motion.mjs makes the same steps in the web build.
 use seoul_render::{
     frame::Frame,
     scene::{Renderer, Stats},
@@ -17,7 +21,7 @@ use seoul_port::scene::world::{RailWorld, lighting::probe_position, view::Mode};
 use seoul_port::seoul::city::set_source_dir;
 use seoul_port::seoul::environment::{Preferences, Quality, Weather, environmental_start};
 use seoul_port::seoul::network::{Database, boardable, departure, seoul_network};
-use seoul_port::simulation::{self, Phase, Simulation};
+use seoul_port::simulation::{self, Phase, Reverser, Simulation};
 use serde::Deserialize;
 use std::path::Path;
 use std::sync::Arc;
@@ -308,8 +312,51 @@ fn capture(args: &[String], public: &Path) -> Result<(), String> {
     if let Some(path) = value("--capture") {
         save(Path::new(path), size, &renderer.pixels())?;
         println!("Saved {path}");
+        if let Some(act) = value("--act") {
+            let number = |name: &str, usual: usize| value(name).map_or(Ok(usual), |n| n.parse().map_err(|_| format!("{name} 정수")));
+            let (seconds, marks, fps) = (number("--seconds", 6)?, number("--marks", 4)?, number("--fps", 15)?);
+            let run = Act { door: act == "door", every: seconds * fps / marks.max(1), marks, fps: fps as f64 };
+            run.play(&mut posed, &mut renderer, size, path)?;
+        }
     }
     Ok(())
+}
+
+/// The drive of `--act`.
+struct Act {
+    door: bool,
+    /// Steps between two pictures.
+    every: usize,
+    marks: usize,
+    fps: f64,
+}
+impl Act {
+    fn play(&self, posed: &mut Posed, renderer: &mut Renderer, size: [u32; 2], path: &str) -> Result<(), String> {
+        if self.door {
+            posed.sim.use_door();
+        } else {
+            (posed.sim.reverser, posed.sim.notch) = (Reverser::Forward, 5);
+        }
+        // The game counts the seconds after the last stop and hands them on.
+        let mut unloading = 0.;
+        for i in 1..=self.every * self.marks {
+            posed.sim.step(1. / self.fps);
+            if posed.sim.phase == Phase::End {
+                unloading += 1. / self.fps;
+            }
+            posed.now = 1e7 + i as f64 * 1000. / self.fps;
+            posed.world.render(&posed.sim, &posed.prefs, posed.now, unloading, true, renderer);
+            renderer.settle();
+            posed.draw(renderer, size);
+            renderer.wait();
+            if i % self.every == 0 {
+                let (file, s) = (format!("{path}.{}.png", i / self.every), &posed.sim);
+                save(Path::new(&file), size, &renderer.pixels())?;
+                println!("mark {:?} {} {} {}", s.phase, s.doors, s.speed, s.position);
+            }
+        }
+        Ok(())
+    }
 }
 
 #[cfg(test)]

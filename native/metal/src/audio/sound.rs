@@ -1,34 +1,32 @@
 //! Everything a ride sounds like: the train, the transfer music and the PA.
-//! It follows the ported simulation (`depart`, `event`, `mix`), or the messages of
-//! the web game where that still runs (`play`, `replies`). Spoken lines are
-//! synthesised to memory and mixed like the transfer music, so a trip sounds
-//! the same into a device and into a file.
+//! It follows the ported simulation. Spoken lines are synthesised to memory
+//! and mixed like the transfer music, so a trip sounds the same into a
+//! device and into a file.
 use super::{
-    Audio, Command, RATE, fleet, music,
+    RATE, device,
+    engine::Command,
+    fleet, music,
     rail::{BLOCK, Event, Mixer, Train},
+    speech::Speech,
 };
-use crate::announcement::Speech;
 use seoul_port::{
     audio::{self as ride, Hearing, RailAudio},
     lines::Line,
     seoul::{
-        announcement::{Language, Order, Progress},
+        announcement::{self, Language, Order, Progress},
         transfer_music::{SAMPLE_RATE, transfer_music},
     },
     simulation::Simulation,
 };
-use serde_json::Value;
-use std::sync::Arc;
+use std::{cell::RefCell, sync::Arc};
 
-/// Samples of the melodies in one batch of messages: id, left and right.
-pub(crate) type Tunes = Vec<(u64, [Vec<f32>; 2])>;
-
-#[allow(dead_code)] // The web game runs on macOS only so far.
 pub(crate) struct Sound {
-    mixer: Audio,
-    speech: Speech,
-    introduced: bool,
-    /// The ride of the ported simulation.
+    output: device::Queue,
+    /// What an offline ride was told, see engine::Command's Display.
+    notes: Option<RefCell<String>>,
+    pub(super) speech: Speech,
+    #[cfg(any(test, feature = "web-oracle"))]
+    pub(super) introduced: bool,
     ride: Option<RailAudio>,
     /// Game speed for which the transfer music is ready.
     prepared: f64,
@@ -37,30 +35,72 @@ pub(crate) struct Sound {
     news: Vec<(u64, Progress)>,
     /// Interleaved stereo of an offline trip, and the seconds it should last.
     record: Option<(Vec<f32>, f64)>,
+    #[cfg(target_os = "ios")]
+    checked: Option<std::time::Instant>,
 }
 
-#[allow(dead_code)]
 impl Sound {
     pub fn new() -> Self {
-        Self::with(Audio::new(), Speech::new(), None)
+        Self::with(device::Queue::open(), Speech::new())
     }
 
     /// Nothing is played. `advance` renders and `wav` returns the result.
     pub fn offline() -> Self {
-        Self::with(Audio::offline(), Speech::offline(), Some((Vec::new(), 0.)))
+        Self::recording(Speech::offline())
     }
 
-    fn with(mixer: Audio, speech: Speech, record: Option<(Vec<f32>, f64)>) -> Self {
+    fn recording(speech: Speech) -> Self {
         Self {
-            mixer,
+            notes: Some(RefCell::default()),
+            record: Some((Vec::new(), 0.)),
+            ..Self::with(device::Queue::offline(), speech)
+        }
+    }
+
+    fn with(output: device::Queue, speech: Speech) -> Self {
+        Self {
+            output,
+            notes: None,
             speech,
+            #[cfg(any(test, feature = "web-oracle"))]
             introduced: false,
             ride: None,
             prepared: 0.,
             caption: Vec::new(),
             news: Vec::new(),
-            record,
+            record: None,
+            #[cfg(target_os = "ios")]
+            checked: None,
         }
+    }
+
+    fn note(&self, line: impl std::fmt::Display) {
+        if let Some(notes) = &self.notes {
+            use std::fmt::Write;
+            let _ = writeln!(notes.borrow_mut(), "{line}");
+        }
+    }
+
+    pub(super) fn send(&self, command: Command) {
+        self.note(&command);
+        self.output.send([command]);
+    }
+
+    /// iOS stops the queue for interruptions (calls, Siri, alarms), may
+    /// leave it stopped after the app returns to the foreground, and tears
+    /// it down when its media services restart. The first queue may fail to
+    /// open while the host's activation is still in flight. So at most once
+    /// a second: restart the queue or open another. The session itself is
+    /// never (re)activated here: AudioSession.swift does that off the main
+    /// thread, and an ambient session also starts with its first queue.
+    #[cfg(target_os = "ios")]
+    pub(super) fn recover(&mut self) {
+        use std::time::{Duration, Instant};
+        if self.checked.is_some_and(|t| t.elapsed() < Duration::from_secs(1)) {
+            return;
+        }
+        self.checked = Some(Instant::now());
+        self.output.recover();
     }
 
     /// Begin a ride. `now` is a clock in seconds which runs with the
@@ -76,9 +116,8 @@ impl Sound {
                 length: train.length,
             },
         );
-        let layer = Command::Layer(fleet(&train.code), self.mixer.sampled);
-        self.mixer.send(layer);
-        self.mixer.send(Command::Ride(Some(Box::new(mixer))));
+        self.send(Command::Layer(fleet(&train.code)));
+        self.send(Command::Ride(Some(Box::new(mixer))));
         let mut ride = RailAudio::default();
         ride.set_voices(self.speech.voices(), now);
         self.ride = Some(ride);
@@ -90,7 +129,7 @@ impl Sound {
             ride.stop();
             self.obey();
             self.ride = None;
-            self.mixer.send(Command::Ride(None));
+            self.send(Command::Ride(None));
         }
     }
 
@@ -106,7 +145,7 @@ impl Sound {
     /// the mixer glides from one to the next.
     pub fn mix(&mut self, sim: &Simulation, hearing: &Hearing, now: f64) {
         #[cfg(target_os = "ios")]
-        self.mixer.recover();
+        self.recover();
         if hearing.rate != self.prepared {
             // Longer than a frame, too late at the announcement.
             self.prepared = hearing.rate;
@@ -146,128 +185,70 @@ impl Sound {
     }
 
     fn obey(&mut self) {
+        const MUSIC: u64 = 0;
         let Some(ride) = &mut self.ride else { return };
         for command in ride.commands() {
-            let order = match command {
-                ride::Command::Frame(frame) => {
-                    self.mixer.send(Command::Frame(frame));
-                    continue;
-                }
-                ride::Command::Event { name, at, side } => {
-                    self.mixer.send(Command::Event(name, at, side));
-                    continue;
-                }
-                ride::Command::Announce(order) => order,
-            };
-            const MUSIC: u64 = 0;
-            match order {
-                Order::Music { cue, volume } => self.mixer.send(Command::Music(music::Tune {
-                    id: MUSIC,
-                    volume: volume as f32,
-                    hz: SAMPLE_RATE as f32,
-                    channels: cue,
-                })),
-                Order::MusicVolume { volume, seconds } => {
-                    self.mixer
-                        .send(Command::MusicVolume(MUSIC, volume as f32, seconds as f32));
-                }
-                Order::MusicStop { seconds } => {
-                    self.mixer.send(Command::MusicStop(MUSIC, seconds as f32));
-                }
-                Order::Speak(line) if self.mixer.audible() => {
-                    self.mixer.note(spoken(&line.text, &line.voice, line.rate, line.volume));
-                    if let Some(id) = self.speech.speak(&line) {
-                        self.mixer.send(Command::Silence(id));
+            match command {
+                ride::Command::Frame(frame) => self.send(Command::Frame(frame)),
+                ride::Command::Event { name, at, side } => self.send(Command::Event(name, at, side)),
+                ride::Command::Announce(order) => match order {
+                    Order::Music { cue, volume } => self.send(Command::Music(music::Tune {
+                        id: MUSIC,
+                        volume: volume as f32,
+                        hz: SAMPLE_RATE as f32,
+                        channels: cue,
+                    })),
+                    Order::MusicVolume { volume, seconds } => {
+                        self.send(Command::MusicVolume(MUSIC, volume as f32, seconds as f32));
                     }
-                }
-                Order::Speak(line) => self.speech.refuse(line.id),
-                Order::Silence(id) => {
-                    if let Some(id) = self.speech.give_up(id) {
-                        self.mixer.send(Command::Silence(id));
-                    }
-                }
-                Order::Caption(caption) => self.caption = caption,
+                    Order::MusicStop { seconds } => self.send(Command::MusicStop(MUSIC, seconds as f32)),
+                    Order::Speak(line) => self.speak(&line),
+                    Order::Silence(id) => self.silence(id),
+                    Order::Caption(caption) => self.caption = caption,
+                },
             }
         }
     }
 
-    /// Messages of `game.sounds()`.
-    pub fn play(&mut self, messages: &[Value], tunes: &Tunes) {
-        for message in messages {
-            if message["type"] == "music" {
-                let id = message["id"].as_u64();
-                if let Some((id, channels)) = tunes.iter().find(|t| Some(t.0) == id) {
-                    let number = |name: &str| message[name].as_f64().unwrap_or(0.) as f32;
-                    let (volume, rate) = (number("volume"), number("sampleRate"));
-                    self.mixer.music(*id, volume, rate, channels.clone());
-                }
-            } else if self.mixer.message(message) {
-                // Train mixer and music.
-            } else if message["type"] == "speak" && !self.mixer.audible() {
-                self.speech
-                    .refuse(message["id"].as_u64().unwrap_or_default());
-            } else {
-                if message["type"] == "speak" {
-                    let text = |key: &str| message[key].as_str().unwrap_or_default();
-                    let number = |key: &str| message[key].as_f64().unwrap_or(1.);
-                    self.mixer.note(spoken(text("text"), text("voice"), number("rate"), number("volume")));
-                }
-                if let Some(id) = self.speech.message(message) {
-                    self.mixer.send(Command::Silence(id));
-                }
-            }
+    pub(super) fn speak(&mut self, line: &announcement::Line) {
+        if !self.output.audible() {
+            return self.speech.refuse(line.id);
+        }
+        self.note(format_args!("speak {} {} {} {}", line.voice, line.rate, line.volume, line.text));
+        if let Some(previous) = self.speech.speak(line) {
+            self.send(Command::Silence(previous));
         }
     }
 
-    /// While no page runs behind it, e.g. under a native menu or a hidden
-    /// window, the sound stands still.
+    pub(super) fn silence(&mut self, id: u64) {
+        if let Some(serial) = self.speech.give_up(id) {
+            self.send(Command::Silence(serial));
+        }
+    }
+
+    /// While no frames come, e.g. in a hidden window, the sound stands still.
     pub fn hold(&self, held: bool) {
-        self.mixer.send(Command::Hold(held));
-    }
-
-    /// Calls which the page needs: its voices once, then the progress of
-    /// spoken lines.
-    pub fn replies(&mut self) -> Vec<String> {
-        let mut calls = Vec::new();
-        if !self.introduced {
-            self.introduced = true;
-            let voices = self.speech.voices().into_iter().map(|v| {
-                serde_json::json!({
-                    "voiceURI": v.id, "name": v.name, "lang": v.lang,
-                    "localService": v.local, "default": v.default,
-                })
-            });
-            calls.push(format!("game.setVoices({})", Value::from_iter(voices)));
-        }
-        for (id, progress) in self.progress() {
-            let event = match progress {
-                Progress::Start => "start",
-                Progress::End => "end",
-                Progress::Error => "error",
-            };
-            calls.push(format!("game.spoken({id},'{event}')"));
-        }
-        calls
+        self.send(Command::Hold(held));
     }
 
     /// Hand finished lines to the mixer. Returns how the lines go.
-    fn progress(&mut self) -> Vec<(u64, Progress)> {
+    pub(super) fn progress(&mut self) -> Vec<(u64, Progress)> {
         if self.record.is_some() {
             // The clock of the ride stands still for the synthesis.
             self.speech.finish();
         }
         if let Some((id, hz, samples)) = self.speech.rendered() {
-            self.mixer.send(Command::Speech(music::Tune {
+            self.send(Command::Speech(music::Tune {
                 id,
                 volume: 1.,
                 hz: RATE,
                 channels: Arc::new(music::resample(&samples, hz)),
             }));
         }
-        let spoken = self.mixer.output.as_ref().map(|q| q.spoken());
-        let mut news: Vec<_> = spoken
+        let mut news: Vec<_> = self
+            .output
+            .spoken()
             .into_iter()
-            .flatten()
             .filter_map(|(serial, began)| self.speech.progress(serial, began))
             .collect();
         let failures = self.speech.failures();
@@ -278,13 +259,13 @@ impl Sound {
     /// Render an offline trip up to `seconds` later. Like the web's worklet
     /// in whole blocks, which take commands only between them.
     pub fn advance(&mut self, seconds: f64) {
-        self.mixer.note("tick");
+        self.note("tick");
         if let Some((samples, length)) = &mut self.record {
             *length += seconds;
             while ((samples.len() / 2) as f64) < *length * f64::from(RATE) - 1e-3 {
                 let start = samples.len();
                 samples.resize(start + 2 * BLOCK, 0.);
-                self.mixer.record(&mut samples[start..]);
+                self.output.record(&mut samples[start..]);
             }
         }
     }
@@ -293,7 +274,7 @@ impl Sound {
     /// as text if the file is called .txt.
     pub fn save(&self, path: &std::path::Path) -> Result<(), String> {
         let text = path.extension().is_some_and(|e| e == "txt");
-        let notes = self.mixer.notes.as_ref().filter(|_| text);
+        let notes = self.notes.as_ref().filter(|_| text);
         let data = notes.map_or_else(|| self.wav(), |n| n.borrow().clone().into_bytes());
         std::fs::write(path, data).map_err(|e| format!("{}: {e}", path.display()))
     }
@@ -308,11 +289,6 @@ impl Sound {
     pub fn samples(&self) -> &[f32] {
         self.record.as_ref().map_or(&[], |(samples, _)| samples)
     }
-}
-
-/// A line of the notes.
-fn spoken(text: &str, voice: &str, rate: f64, volume: f64) -> String {
-    format!("speak {voice} {rate} {volume} {text}")
 }
 
 /// 16-bit stereo at 48 kHz.

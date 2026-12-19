@@ -13,7 +13,7 @@
 //! reverser (F|N|R), doors_open, door_mode (auto|manual), traction_ready,
 //! ato, route (catalog key), line, code, direction, position_m, time
 //! (HH:MM), paused, muted, hud, help, follow_mouse, headlight, fog_lights,
-//! fov, fps, sampled_traction, touch, selector {route, stop, line, code,
+//! fov, fps, touch, selector {route, stop, line, code,
 //! direction, station, time, digits, follow}, pause_menu {index, count},
 //! insets [top, left, bottom, right], route_key, stop_index, notch_min,
 //! notch_max, fog_light, map_zoom (relative to the fitted route, null when
@@ -473,8 +473,8 @@ pub extern "C" fn seoul_metal_recommended_render_scale(engine: *mut SeoulMetal) 
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn seoul_metal_set_audio(engine: *mut SeoulMetal, master_volume: f32, muted: bool) {
-    with(engine, (), |h| h.set_audio(master_volume, muted))
+pub extern "C" fn seoul_metal_set_audio(engine: *mut SeoulMetal, _master_volume: f32, muted: bool) {
+    with(engine, (), |h| h.set_audio(muted))
 }
 
 #[unsafe(no_mangle)]

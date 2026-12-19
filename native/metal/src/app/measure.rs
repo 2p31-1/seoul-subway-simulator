@@ -1,0 +1,34 @@
+//! Numbers which the replays print.
+
+pub(super) fn report(name: &str, times: &mut [f64]) {
+    if times.is_empty() {
+        return;
+    }
+    let slow = times.iter().filter(|t| **t > 50.).count();
+    times.sort_by(f64::total_cmp);
+    let at = |q: f64| times[((times.len() - 1) as f64 * q) as usize];
+    println!(
+        "{name} {}프레임 ms: 중앙 {:.2}  95% {:.2}  99% {:.2}  최대 {:.2}  50 ms 초과 {slow}",
+        times.len(),
+        at(0.5),
+        at(0.95),
+        at(0.99),
+        at(1.)
+    );
+}
+
+/// Memory of this process in MB, as the activity monitor counts it. The
+/// resident size would shrink whenever other programs need the room.
+pub(super) fn footprint() -> f64 {
+    let id = std::process::id().to_string();
+    let out = std::process::Command::new("/usr/bin/footprint").args(["-p", &id]).output();
+    let text = out.map_or(String::new(), |o| String::from_utf8_lossy(&o.stdout).into_owned());
+    let line = text.lines().find_map(|l| l.trim().strip_prefix("phys_footprint: "));
+    let Some((size, unit)) = line.and_then(|l| l.split_once(' ')) else { return f64::NAN };
+    let unit = match unit.trim() {
+        "KB" => 1. / 1024.,
+        "GB" => 1024.,
+        _ => 1.,
+    };
+    size.parse::<f64>().map_or(f64::NAN, |v| v * unit)
+}

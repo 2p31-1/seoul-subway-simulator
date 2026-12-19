@@ -2,7 +2,7 @@
 //! same frames and events at the same block and must give the same samples.
 //! AUDIO_WAV_DIR=dir also keeps both results as WAV files for listening.
 use super::*;
-use crate::audio::web::wav;
+use crate::audio::sound::wav;
 use serde_json::Value;
 use std::{
     fs,
@@ -86,6 +86,7 @@ fn spectrum(stereo: &[f32]) -> Vec<f64> {
 
 /// The web mixer's output for messages recorded elsewhere, each with the
 /// block it precedes. The first one opens the ride.
+#[cfg(feature = "web-oracle")]
 pub(in crate::audio) fn web_replay(commands: &[Value], frames: usize) -> Vec<f32> {
     let dir = std::env::temp_dir().join(format!("seoul-audio-replay-{}", std::process::id()));
     fs::create_dir_all(&dir).unwrap();

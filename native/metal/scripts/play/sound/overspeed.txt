@@ -1,0 +1,8 @@
+# 1호선 종각~시청 급곡선을 과속해 탈선한다.
+depart K1 1 종각 drive
+key Space
+run 5
+down KeyW
+run 1.5
+up KeyW
+run 45

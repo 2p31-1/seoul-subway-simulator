@@ -1,7 +1,7 @@
-//! AVSpeechSynthesizer on macOS and iOS. `speak` plays through the system's
-//! own queue, `render` writes the samples to memory and plays nothing.
+//! AVSpeechSynthesizer on macOS and iOS. It writes to memory and plays
+//! nothing itself.
 use crate::audio::apple::{
-    Id, NsString, class, default_speech_rate, main_thread, msg, on_main, pool, string,
+    Id, NsString, class, default_speech_rate, msg, on_main, pool, string,
 };
 use seoul_port::seoul::announcement::Language;
 use std::{
@@ -48,11 +48,6 @@ fn pick(voices: &[Voice], language: Language) -> Option<usize> {
             code.is_some_and(|code| code.eq_ignore_ascii_case(&tag[..2]))
         })
         .max_by_key(|&i| score(&voices[i]))
-}
-
-/// StationPA raises speech a little above the train.
-pub(super) fn level(volume: f32) -> f32 {
-    (volume * 1.35).min(1.)
 }
 
 /// AVSpeechUtterance.rate for a speed factor, limited as in StationPA. The
@@ -106,56 +101,21 @@ thread_local! {
 }
 
 pub(super) struct Speaker {
-    /// Plays through the system's queue. Only on the main thread.
-    synth: Option<Synth>,
     voices: Vec<Voice>,
-    chosen: [Option<usize>; 2],
 }
 
 impl Speaker {
     pub(super) fn new() -> Option<Self> {
-        pool(|| {
-            let synth = if main_thread() { Some(Synth::new()?) } else { None };
-            // SAFETY: class-method calls on AVFoundation classes.
-            let voices = unsafe { installed() };
-            Some(Self {
-                synth,
-                chosen: [Language::Korean, Language::English].map(|l| pick(&voices, l)),
-                voices,
-            })
-        })
+        if class("AVSpeechSynthesizer\0").is_null() {
+            return None;
+        }
+        // SAFETY: class-method calls on AVFoundation classes.
+        let voices = pool(|| unsafe { installed() });
+        Some(Self { voices })
     }
 
     pub(super) fn voices(&self) -> &[Voice] {
         &self.voices
-    }
-
-    pub(super) fn has(&self, language: Language) -> bool {
-        self.chosen[language as usize].is_some()
-    }
-
-    pub(super) fn stop(&self) {
-        self.synth.iter().for_each(Synth::stop);
-    }
-
-    /// Queue a line after anything already speaking.
-    pub(super) fn speak(
-        &self,
-        text: &str,
-        language: Language,
-        speed: f64,
-        volume: f32,
-        delay: f64,
-    ) {
-        if let (Some(i), Some(synth)) = (self.chosen[language as usize], &self.synth) {
-            utter(text, &self.voices[i].id, speed, volume, |line| {
-                // SAFETY: a live utterance which the synthesizer retains.
-                unsafe {
-                    msg!(line, "setPreUtteranceDelay:", delay => f64; ());
-                    msg!(synth.0, "speakUtterance:", line => Id; ());
-                }
-            });
-        }
     }
 
     /// Write a line for a voice listed by `voices` to memory, giving up the
@@ -194,7 +154,8 @@ impl Speaker {
     /// The first line of a process takes a second, as long as StationPA
     /// waits for a voice. Load both voices before they are needed.
     pub(super) fn warm_up(&self) {
-        for i in self.chosen.into_iter().flatten() {
+        let chosen = [Language::Korean, Language::English].map(|l| pick(&self.voices, l));
+        for i in chosen.into_iter().flatten() {
             let voice = &self.voices[i];
             let text = if voice.language.starts_with("ko") {
                 "역"
@@ -474,7 +435,7 @@ mod tests {
     fn speed_follows_the_measured_scale() {
         assert_eq!(rate(1.), 0.5);
         assert!((rate(1.23) - 0.54).abs() < 0.005 && (rate(1.59) - 0.61).abs() < 0.01);
-        assert!(rate(4.) < 0.66 && level(0.74) < 1. && level(1.) == 1.);
+        assert!(rate(4.) < 0.66);
     }
 
     // Reads the voice list only. Nothing is queued, so nothing is heard.
@@ -485,8 +446,8 @@ mod tests {
         for v in speaker.voices() {
             assert!(!v.id.is_empty() && !v.name.is_empty() && v.language.len() >= 2);
         }
-        for (i, tag) in speaker.chosen.iter().zip(["ko", "en"]) {
-            assert!(i.is_none_or(|i| speaker.voices[i].language.starts_with(tag)));
+        for (language, tag) in [(Language::Korean, "ko"), (Language::English, "en")] {
+            assert!(pick(&speaker.voices, language).is_none_or(|i| speaker.voices[i].language.starts_with(tag)));
         }
     }
 }

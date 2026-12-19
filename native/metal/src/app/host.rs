@@ -31,10 +31,6 @@ pub(crate) enum Frame {
 pub(crate) struct Host {
     game: Game,
     renderer: Renderer,
-    audio: Option<crate::audio::Audio>,
-    pa: Option<crate::announcement::Announcement>,
-    last_traction: Option<(usize, bool, bool)>,
-    volume: f32,
     width: u32,
     height: u32,
     scale: f64,
@@ -100,17 +96,12 @@ impl Host {
             index,
             drive,
             startup,
-            sampled_traction,
             touch,
             ..
         } = launch;
         let mut host = Self {
-            game: Game::new(routes, key, index, drive, sampled_traction, startup),
+            game: Game::new(routes, key, index, drive, startup),
             renderer,
-            audio: None,
-            pa: None,
-            last_traction: None,
-            volume: 1.,
             width: width.max(1),
             height: height.max(1),
             scale,
@@ -187,7 +178,7 @@ impl Host {
         self.active = active;
         let g = &mut self.game;
         if !active {
-            // Same as losing window focus on macOS, plus no sound or GPU
+            // Same as losing window focus on macOS, plus no GPU
             // work in the background.
             g.reset_keys();
             // Leaving the app pauses any trip; coming back never resumes it
@@ -199,9 +190,6 @@ impl Host {
             self.drag = false;
             self.stop_aim();
             self.held.clear();
-            self.audio = None;
-            self.pa = None;
-            self.last_traction = None;
             self.renderer.suspend();
         } else {
             // A failed resume stays suspended and is retried next time.
@@ -224,38 +212,6 @@ impl Host {
         self.wake();
     }
 
-    fn sound(&mut self) {
-        let g = &self.game;
-        if g.startup {
-            return;
-        }
-        let muted = g.drive.muted || self.volume <= 0.;
-        let traction = (g.key, g.sampled_traction, muted);
-        if self.last_traction != Some(traction) {
-            self.last_traction = Some(traction);
-            if !muted {
-                let audio = self.audio.get_or_insert_with(crate::audio::Audio::new);
-                audio.set_sampled(g.sampled_traction);
-                audio.set_volume(self.volume);
-            }
-        }
-        if muted {
-            self.audio = None;
-            self.pa = None;
-        } else {
-            let volume = self.volume;
-            let pa = self.pa.get_or_insert_with(|| {
-                let mut pa = crate::announcement::Announcement::new();
-                pa.set_volume(volume);
-                pa
-            });
-            pa.update(&g.drive, &g.routes[g.key]);
-            if let Some(audio) = &mut self.audio {
-                audio.update(&g.drive, &g.routes[g.key]);
-            }
-        }
-    }
-
     /// One display tick. Simulates and draws only when something moves,
     /// mirroring the macOS app's redraw policy.
     pub(crate) fn frame(&mut self, now: f64) -> Frame {
@@ -276,7 +232,6 @@ impl Host {
             g.drive.clock_step(elapsed - dt);
         }
         g.tick(dt);
-        self.sound();
         let g = &mut self.game;
         self.fps_count += 1;
         let span = now - self.fps_start;
@@ -557,7 +512,6 @@ impl Host {
             "fog_lights": d.fog_lights,
             "fov": d.fov,
             "fps": d.fps,
-            "sampled_traction": g.sampled_traction,
             "touch": self.touch,
             "selector": {
                 "route": skey,
@@ -950,21 +904,9 @@ impl Host {
         self.renderer.recommended_settings(self.native_pixels).1
     }
 
-    pub(crate) fn set_audio(&mut self, volume: f32, muted: bool) {
-        let volume = if volume.is_finite() {
-            volume.clamp(0., 1.)
-        } else {
-            1.
-        };
-        self.volume = volume;
+    /// The earlier screens are silent. The sound follows the ported trip.
+    pub(crate) fn set_audio(&mut self, muted: bool) {
         self.game.drive.muted = muted;
-        if let Some(audio) = &mut self.audio {
-            audio.set_volume(volume);
-        }
-        if let Some(pa) = &mut self.pa {
-            pa.set_volume(volume);
-        }
-        self.last_traction = None;
         self.wake();
     }
 
@@ -1050,8 +992,7 @@ impl Host {
         drive.menu = false;
         drive.paused = true;
         drive.pause_menu = Some(0);
-        let sampled = self.game.sampled_traction;
-        self.game = Game::new(routes, key, index, drive, sampled, false);
+        self.game = Game::new(routes, key, index, drive, false);
         self.sync_touch();
         true
     }

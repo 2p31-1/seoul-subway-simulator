@@ -85,6 +85,73 @@ final class NativeGameTests: XCTestCase {
         keep("back")
     }
 
+    /// Away while the scene is being made, and back.
+    func testLeavesWhileTheSceneOpens() {
+        launch()
+        tap("직접 운전", wait: 90)
+        XCUIDevice.shared.press(.home)
+        sleep(6)
+        app.activate()
+        XCTAssertTrue(button("메뉴").waitForExistence(timeout: 180))
+        sleep(2)
+        keep("opened-after-return")
+    }
+
+    /// The lever under a thumb, and the camera under the other fingers.
+    func testDragsTheLever() {
+        launch("route=K7&station=도봉산&dir=1")
+        depart()
+        wake()
+        tap("문 닫기")
+        XCTAssertTrue(button("문 닫기").waitForNonExistence(timeout: 30))
+        sleep(7)
+        let lever = button("역행 쪽으로 한 단계")
+        XCTAssertTrue(lever.waitForExistence(timeout: 10))
+        let low = button("제동 쪽으로 한 단계").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        // Up by a good part of the scale, starting between the two halves.
+        let grip = lever.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9))
+        grip.press(forDuration: 0.05, thenDragTo: grip.withOffset(CGVector(dx: 0, dy: -70)))
+        sleep(6)
+        keep("lever-up")
+        low.press(forDuration: 0.05, thenDragTo: low.withOffset(CGVector(dx: 0, dy: 90)))
+        sleep(2)
+        keep("lever-down")
+        wake()
+        tap("시점")
+        tap("드론")
+        sleep(2)
+        app.otherElements["seoul.native"].pinch(withScale: 0.5, velocity: -1)
+        sleep(1)
+        keep("drone")
+    }
+
+    /// A passenger underground who looks around and changes the settings.
+    func testRidesAndChangesSettings() {
+        launch("route=K2&station=강남&dir=1")
+        tap("탑승하기", wait: 90)
+        XCTAssertTrue(button("메뉴").waitForExistence(timeout: 180))
+        sleep(3)
+        keep("saloon")
+        let middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
+        middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: 140, dy: 0)))
+        sleep(1)
+        keep("saloon-side")
+        wake()
+        tap("메뉴")
+        tap("설정")
+        sleep(1)
+        keep("settings")
+        let quality = app.buttons.matching(NSPredicate(format: "label == %@", "그래픽")).firstMatch
+        XCTAssertTrue(quality.exists)
+        quality.tap()
+        tap("낮음")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label == %@ AND value == %@", "그래픽", "낮음"))
+            .firstMatch.waitForExistence(timeout: 120))
+        tap("닫기")
+        sleep(2)
+        keep("low")
+    }
+
     /// A list has rows for fingers and changes the departure station.
     func testChoosesFromAList() {
         launch()
