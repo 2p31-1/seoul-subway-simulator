@@ -5,6 +5,7 @@ use crate::js::{self, PI};
 use crate::lines::{mix, smoothstep};
 use crate::scene::gwangmyeong::gwangmyeong_layout;
 use crate::scene::materials::LightMode;
+use crate::scene::traffic::Beam;
 use crate::scene::way::{gap_at, is_tube};
 use crate::geom::{Color, Vector3, v3};
 use std::sync::LazyLock;
@@ -25,6 +26,7 @@ struct Palette {
     foglight: Color,
     lamp: Color,
     bounce: Color,
+    beam: Color,
     tube: Color,
     platform: [Color; 2],
 }
@@ -46,6 +48,7 @@ static PALETTE: LazyLock<Palette> = LazyLock::new(|| {
         foglight: hex(0xffd48b),
         lamp: hex(0xfff4dd),
         bounce: hex(0xd4edff),
+        beam: hex(0xfff3d8),
         tube: hex(0xbbd5ff),
         platform: [hex(0xffedcb), hex(0xecf5ff)],
     }
@@ -129,12 +132,18 @@ pub struct Lighting {
     pub fill: Spot,
     pub dots: [Point; 4],
     pub bounce: Point,
+    /// The headlight of the train from the other direction. Always there, at
+    /// zero power without a train, so that the number of lights is fixed.
+    pub beam: Spot,
     pub fog: Fog,
     pub backdrop: Backdrop,
     pub backdrop_color: Color,
     pub backdrop_intensity: f64,
     pub reflection: Reflection,
     pub reflection_intensity: f64,
+    /// The same before a station is mixed in, as it is while the probe of
+    /// the station is taken.
+    pub probe_intensity: f64,
     pub reflection_yaw: f64,
     pub exposure: f64,
     pub daylight: f64,
@@ -373,6 +382,8 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
         fill,
         dots,
         bounce,
+        // Set by `oncoming` once the other trains have moved.
+        beam: Spot::default(),
         fog: Fog { color: *palette.dark.clone().lerp(palette.inside, station * 0.65).lerp(air, outside), density },
         backdrop,
         backdrop_color: palette.dark,
@@ -380,6 +391,7 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
         reflection,
         reflection_intensity: 0.065 + 0.285 * interior + if surface { 0.27 } else { 0.36 } * exterior_light,
         reflection_yaw: if surface { 0. } else { pt.yaw + PI * 0.25 },
+        probe_intensity: 0.,
         exposure: mix(0.94 - 0.17 * station, pick(1.01, 0.81, 0.57), outside),
         daylight: if seoul { outside } else { 0. },
         outside,
@@ -389,9 +401,24 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
 }
 
 impl Lighting {
+    /// `Traffic.beam` as of this frame.
+    pub fn oncoming(&mut self, beam: Option<Beam>) {
+        let at = |p: [f64; 3]| v3(p[0], p[1], p[2]);
+        self.beam = Spot {
+            color: PALETTE.beam,
+            intensity: beam.map_or(0., |b| b.intensity),
+            position: beam.map_or(Vector3::default(), |b| at(b.position)),
+            target: beam.map_or(Vector3::default(), |b| at(b.target)),
+            distance: 96.,
+            angle: 0.42,
+            penumbra: 0.8,
+            decay: 1.42,
+        };
+    }
     /// Near an underground station, reflect its actual walls and lamps.
     /// The renderer keeps one probe, retaken when `index` changes.
     pub fn reflect_station(&mut self, c: &Course, view: &View) {
+        self.probe_intensity = self.reflection_intensity;
         let airborne = view.flying() && view.flight.sky;
         let underground = if view.flying() { !airborne } else { c.tunnel(view.eye_distance) };
         let surface = c.line.code.starts_with('K') && !underground;

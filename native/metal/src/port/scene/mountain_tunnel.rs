@@ -302,11 +302,13 @@ mod tests {
     use super::*;
     use crate::material::Surfaces;
     use crate::oracle::{Value, check, course, model};
+    use crate::scene::seoul_facades::load_seoul_trees;
     use crate::scene::verge::{VergeLand, set_verge_land};
 
     #[test]
     fn same_as_web() {
         let kit = Surfaces::open();
+        load_seoul_trees(&kit);
         check("scene/mountain-tunnel", |_, input| {
             let (bare, c) = (&course(input), &course(input));
             set_verge_land(c, VergeLand {

@@ -49,7 +49,7 @@ impl Type {
     }
     fn spec(self) -> Spec {
         thread_local! {
-            static FAMILIES: [Rc<[String]>; 2] = [
+            static FAMILIES: [std::sync::Arc<[String]>; 2] = [
                 ["Inter Variable", "Apple SD Gothic Neo", "sans-serif"].map(String::from).to_vec().into(),
                 ["Barlow Condensed"].map(String::from).to_vec().into(),
             ];

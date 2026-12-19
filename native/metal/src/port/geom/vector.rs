@@ -103,6 +103,12 @@ impl Vector2 {
     }
 }
 
+impl std::ops::Sub for Vector3 {
+    type Output = Self;
+    fn sub(self, v: Self) -> Self {
+        Self { x: self.x - v.x, y: self.y - v.y, z: self.z - v.z }
+    }
+}
 impl Vector3 {
     pub fn cross(&mut self, v: Self) -> &mut Self {
         self.cross_vectors(*self, v)

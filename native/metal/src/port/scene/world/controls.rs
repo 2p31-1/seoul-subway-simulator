@@ -1,19 +1,18 @@
-//! The scene as the controls of a trip reach it.
+//! What `Game` asks of the scene, passed on to the world and the renderer
+//! it is drawn by.
 use super::RailWorld;
 use super::view::Mode;
 use crate::game::Scene;
 use crate::model::SceneSink;
 use crate::scene::glide::Controls;
-use crate::scene::derailment::Cause;
 use crate::seoul::environment::Preferences;
-use crate::simulation::Simulation;
+use crate::simulation::{Cause, Simulation};
 
-/// Borrowed for a call or a frame, with the renderer it draws in.
-pub struct Live<'a> {
+pub struct Stagehand<'a> {
     pub world: &'a mut RailWorld,
     pub sink: &'a mut dyn SceneSink,
 }
-impl Scene for Live<'_> {
+impl Scene for Stagehand<'_> {
     fn mode(&self) -> Mode {
         self.world.view.mode
     }
@@ -54,7 +53,7 @@ impl Scene for Live<'_> {
         self.world.view.turn_head(left, up);
     }
     fn zoom(&mut self, amount: f64) {
-        self.world.view.zoom(&self.world.course, amount);
+        self.world.zoom(amount);
     }
     fn walk(&mut self, forward: f64, across: f64) {
         self.world.walk(forward, across);

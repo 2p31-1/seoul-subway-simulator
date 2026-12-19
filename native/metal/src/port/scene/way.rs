@@ -2179,7 +2179,19 @@ fn metro_viaduct(b: &Batch, a: f64, z: f64) {
 mod tests {
     use super::super::verge::{VergeLand, set_verge_land};
     use super::*;
-    use crate::oracle::{Value, check, course, model};
+    use crate::oracle::{self, Value, check, model};
+    use crate::seoul::seongsu::Roads;
+
+    /// The course of a case, with the roads it shares Seongsu with.
+    fn course(input: &Value) -> Arc<Course> {
+        let mut c = oracle::course(input);
+        if let [a, b, c2, d] = input["roads"].list() {
+            let roads = [a, b, c2, d].map(oracle::course);
+            let track = &mut Arc::get_mut(&mut c).unwrap().track;
+            Arc::make_mut(track).seongsu = Some(Roads::new(move || roads.clone()));
+        }
+        c
+    }
 
     /// FNV-1a over 32-bit words, as in scripts/port/cases/scene/way.mjs.
     fn print(words: impl ExactSizeIterator<Item = u32>) -> Value {
@@ -2232,6 +2244,14 @@ mod tests {
         });
     }
 
+    /// Seconds this thread has run, without the time other programs took.
+    fn cpu_time() -> f64 {
+        unsafe extern "C" {
+            fn clock_gettime_nsec_np(clock: u32) -> u64;
+        }
+        const CLOCK_THREAD_CPUTIME_ID: u32 = 16;
+        unsafe { clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) as f64 / 1e9 }
+    }
     /// `cargo test -p seoul-port --release --lib -- --ignored --nocapture cost_of_a_cell`
     #[test]
     #[ignore = "a measurement, not a check"]
@@ -2250,9 +2270,9 @@ mod tests {
                 .iter()
                 .map(|k| {
                     let best = (0..3).map(|_| {
-                        let start = std::time::Instant::now();
+                        let start = cpu_time();
                         std::hint::black_box(build(*k));
-                        start.elapsed().as_secs_f64() * 1000.
+                        (cpu_time() - start) * 1000.
                     });
                     (best.fold(f64::INFINITY, f64::min), *k)
                 })

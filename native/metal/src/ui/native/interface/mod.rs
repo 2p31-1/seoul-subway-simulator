@@ -1,0 +1,1190 @@
+//! Screens, sheets and input of the whole application. The host feeds
+//! events and the state of the trip, and carries out the requests.
+mod access;
+pub use access::Element;
+
+use crate::{
+    act::{Act, Choice},
+    canvas::surface::{Image, Surface},
+    core::{
+        Glass, Hands, Painter, Patch, Tree, Ui,
+        paint::behind,
+        style::{BLOCK, Overflow},
+    },
+    desk::{self, Layer, Show, Window},
+    edit::{Clock, Key, Line, Part},
+    prefs::{LIGHTS, Prefs, QUALITIES, WEATHERS, valid_time},
+    sheet::{self, Popup, Search, Settings, Sheet, Table, chart_size},
+    start::{
+        self, Space, Start,
+        catalog::{self, Catalog, LINE_ONE_CARS, Pick},
+        map::Map,
+    },
+    touch::{
+        self, TouchHud,
+        trip::{Journey, Scene, Trip},
+    },
+    trains::{Booking, Day, Kind, Trains},
+};
+use std::{
+    collections::HashMap,
+    path::PathBuf,
+    sync::Arc,
+};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Phase {
+    Down,
+    Move,
+    Up,
+    Cancel,
+}
+#[derive(Clone, Debug, PartialEq)]
+pub enum Event {
+    /// Points from the top left corner. `id` tells fingers apart.
+    Point { phase: Phase, id: u64, x: f32, y: f32, touch: bool },
+    /// The pointer left the window.
+    Leave,
+    /// Positive values move the content up and to the left.
+    Wheel { x: f32, y: f32, dx: f32, dy: f32 },
+    Key(Key),
+    Text(String),
+    /// A syllable which is still being composed.
+    Compose(String),
+    /// What the keyboard of a phone made of the whole field.
+    Replace(String),
+    /// Leave the field.
+    Blur,
+}
+
+/// What the host has to do.
+#[derive(Clone, Debug)]
+pub enum Request {
+    Depart { ride: bool, pick: Pick, car: &'static str, booking: Option<Booking> },
+    /// From the map back to the trip.
+    Return,
+    CancelLoading,
+    /// A control of the trip goes down and up. `Tap` comes between them when
+    /// the pointer is still there.
+    Press(Act),
+    Tap(Act),
+    Release(Act),
+    /// From the controls of small windows and touch screens.
+    Touch(touch::Command),
+    /// Read a timetable and answer with `timetable`.
+    Trains { pick: Pick, holiday: bool },
+    /// The settings changed: save and apply them.
+    Prefs,
+    Fullscreen,
+    /// Sources and licences.
+    Sources,
+    MapCredit,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TypingKind {
+    Query,
+    /// "14:05"
+    Time,
+}
+/// The field which takes the keyboard.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Typing {
+    pub kind: TypingKind,
+    pub value: String,
+    /// Left, top, width and height in points.
+    pub rect: [f32; 4],
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum Screen {
+    Start,
+    Loading { title: String, note: String },
+    Trip,
+}
+enum Open {
+    Search { line: Line, found: Vec<(usize, usize)> },
+    Settings,
+    Help,
+    Trains(Box<Trains>),
+}
+/// The field which takes the keyboard.
+#[derive(Clone, Copy, PartialEq)]
+enum Focus {
+    Query,
+    Clock(Act, Clock),
+}
+struct List {
+    choice: Choice,
+    names: Vec<String>,
+    closed: Vec<bool>,
+    at: usize,
+    scroll: f32,
+}
+/// The state of the trip for one frame.
+pub struct View<'a> {
+    pub journey: &'a Journey,
+    pub trip: &'a Trip,
+    pub scene: &'a Scene,
+    pub layer: Option<Layer>,
+}
+
+/// How a thrown list slows down, per millisecond, as on the phone itself.
+const DECAY: f32 = 0.998;
+/// Points per millisecond at which it stops.
+const REST: f32 = 0.02;
+
+/// The controls of small windows and touch screens, on a picture of their
+/// own below everything else.
+struct Small {
+    hud: TouchHud,
+    surface: Surface,
+    /// What the fingers act on.
+    trip: Option<Trip>,
+    shown: bool,
+}
+
+pub struct Interface {
+    window: Window,
+    space: Space,
+    /// The map in the window.
+    place: [f32; 4],
+    catalog: Catalog,
+    map: Map,
+    pick: Pick,
+    car: usize,
+    booking: Option<Booking>,
+    pub prefs: Prefs,
+    screen: Screen,
+    /// A trip waits behind the start screen.
+    waiting: bool,
+    open: Option<Open>,
+    list: Option<List>,
+    focus: Option<Focus>,
+    toast: Option<(String, f64)>,
+    /// Offsets of everything which scrolls.
+    scrolls: HashMap<Act, f32>,
+    hands: Hands<Act>,
+    /// Fingers and buttons which are down, and what they went down on.
+    held: Vec<Finger>,
+    /// A list which still moves, in points per millisecond.
+    thrown: Option<(Act, f32)>,
+    art: HashMap<String, Option<Image>>,
+    /// Folder of the pictures of the trains.
+    pictures: PathBuf,
+    small: Option<Small>,
+    /// A menu lies over the instruments.
+    layered: bool,
+    /// The pointer is over a button of the small controls.
+    over_controls: bool,
+    tree: Tree<Act>,
+    painter: Painter,
+    surface: Surface,
+    sent: Vec<Glass>,
+    /// Milliseconds of a clock which never runs back.
+    now: f64,
+    blink: f64,
+    pub requests: Vec<Request>,
+}
+struct Finger {
+    id: u64,
+    act: Option<Act>,
+    x: f32,
+    y: f32,
+    way: f32,
+    touch: bool,
+    /// Moves a list and no longer presses anything.
+    scrolls: Option<Act>,
+    /// Heights of the last tenth of a second, with their times.
+    trace: Vec<(f64, f32)>,
+}
+
+impl Interface {
+    /// `ground` is data/seoul-map.json, `pictures` the folder art/seoul.
+    pub fn new(catalog: Catalog, ground: &[Vec<Vec<[f64; 2]>>], pictures: PathBuf, prefs: Prefs, window: Window) -> Self {
+        let pick = catalog.choose(catalog.find("K1").unwrap_or(0), None, 1);
+        let map = Map::new(&catalog, ground, pick);
+        let mut hands = Hands::default();
+        hands.animate(true);
+        let mut s = Self {
+            window,
+            space: Space { width: 0., height: 0., touch: false, insets: [0.; 4] },
+            place: [0.; 4],
+            catalog,
+            map,
+            pick,
+            car: 0,
+            booking: None,
+            prefs,
+            screen: Screen::Start,
+            waiting: false,
+            open: None,
+            list: None,
+            focus: None,
+            toast: None,
+            scrolls: HashMap::new(),
+            hands,
+            held: Vec::new(),
+            thrown: None,
+            art: HashMap::new(),
+            pictures,
+            small: None,
+            layered: false,
+            over_controls: false,
+            tree: Tree::new(BLOCK),
+            painter: Painter::default(),
+            surface: Surface::new(1, 1),
+            sent: Vec::new(),
+            now: 0.,
+            blink: 0.,
+            requests: Vec::new(),
+        };
+        s.resize(window, false, [0.; 4]);
+        s
+    }
+    /// `insets` are the parts which the case or the system covers: top,
+    /// right, bottom and left.
+    pub fn resize(&mut self, window: Window, touch: bool, insets: [f32; 4]) {
+        self.release();
+        self.window = window;
+        self.space = Space { width: window.width, height: window.height, touch, insets };
+        let px = |v: f32| (v * window.scale).round().max(1.) as usize;
+        self.surface = Surface::new(px(window.width), px(window.height));
+        self.painter.reset();
+        let Window { width, height, scale } = window;
+        self.small = (touch || touch::Screen::small(width, height)).then(|| Small {
+            hud: TouchHud::new(touch::Screen::new(width, height, scale, insets), self.now),
+            surface: Surface::new(self.surface.width, self.surface.height),
+            trip: None,
+            shown: false,
+        });
+    }
+    /// Colours change at once, for people who asked the system for that.
+    pub fn still(&mut self, on: bool) {
+        self.hands.animate(!on);
+        if let Some(s) = &mut self.small {
+            s.hud.still = on;
+        }
+    }
+    pub fn catalog(&self) -> &Catalog {
+        &self.catalog
+    }
+    pub fn pick(&self) -> Pick {
+        self.pick
+    }
+
+    // What the host reports.
+
+    pub fn loading(&mut self, title: &str, note: &str) {
+        self.screen = Screen::Loading { title: title.into(), note: note.into() };
+        self.shut();
+    }
+    pub fn trip(&mut self) {
+        (self.screen, self.waiting) = (Screen::Trip, false);
+        self.shut();
+    }
+    /// The start screen, after a trip or while one waits at this place.
+    pub fn start(&mut self, waits_at: Option<[f64; 2]>) {
+        self.screen = Screen::Start;
+        self.waiting = waits_at.is_some();
+        self.map.select(&self.catalog, self.pick, true, waits_at);
+        self.shut();
+    }
+    pub fn toast(&mut self, text: &str, ms: f64) {
+        self.toast = Some((text.into(), self.now + ms));
+    }
+    pub fn timetable(&mut self, pick: Pick, holiday: bool, day: Option<Arc<Day>>) {
+        if let Some(Open::Trains(t)) = &mut self.open
+            && (t.pick, t.holiday) == (pick, holiday)
+        {
+            (t.failed, t.day) = (day.is_none(), day);
+            t.refresh(&self.catalog);
+        }
+    }
+    /// Choose a trip, as the buttons do.
+    pub fn choose(&mut self, pick: Pick, center: bool) {
+        self.pick = pick;
+        self.booking = None;
+        self.map.select(&self.catalog, pick, center, None);
+    }
+    pub fn settings(&mut self) {
+        self.open = Some(Open::Settings);
+        self.scrolls.remove(&Act::Sheet);
+    }
+    pub fn help(&mut self) {
+        self.open = Some(Open::Help);
+        self.scrolls.remove(&Act::Sheet);
+    }
+    fn shut(&mut self) {
+        (self.open, self.list, self.focus) = (None, None, None);
+        self.release();
+    }
+    fn release(&mut self) {
+        for f in std::mem::take(&mut self.held) {
+            self.let_go(f.act);
+        }
+        self.hands.held = None;
+        if let Some(s) = self.small.as_mut().filter(|s| s.trip.is_some()) {
+            s.hud.cancel();
+            self.requests.extend(std::mem::take(&mut s.hud.commands).into_iter().map(Request::Touch));
+        }
+    }
+    fn let_go(&mut self, act: Option<Act>) {
+        if let Some(act) = act.filter(|_| self.screen == Screen::Trip && self.open.is_none()) {
+            self.requests.push(Request::Release(act));
+        }
+    }
+
+    // What a frame shows.
+
+    /// The focused field, for the keyboard of a phone.
+    pub fn typing(&self) -> Option<Typing> {
+        let (kind, act, value) = match self.focus? {
+            Focus::Query => (TypingKind::Query, Act::Query, self.query()),
+            Focus::Clock(act, c) => (TypingKind::Time, act, c.time()),
+        };
+        let field = self.tree.nodes.iter().find(|n| n.action == Some(act));
+        Some(Typing { kind, value, rect: field.map_or([0.; 4], |n| n.area()) })
+    }
+    /// The keyboard belongs to a sheet, not to the trip.
+    pub fn takes_keys(&self) -> bool {
+        self.open.is_some() || self.list.is_some() || self.focus.is_some()
+    }
+    /// A hand shows that something can be pressed.
+    pub fn points(&self) -> bool {
+        self.over_controls || self.hands.over.is_some_and(|a| !matches!(a, Act::Plan | Act::Aside | Act::Shade | Act::Sheet | Act::Results | Act::Trains | Act::Stops))
+    }
+    /// The touch controls now in use, e.g. to keep their labels for a screen
+    /// reader.
+    pub fn small(&mut self) -> Option<&mut TouchHud> {
+        self.small.as_mut().map(|s| &mut s.hud)
+    }
+    pub fn tree(&self) -> &Tree<Act> {
+        &self.tree
+    }
+    pub fn surface(&self) -> &Surface {
+        &self.surface
+    }
+    fn query(&self) -> String {
+        match &self.open {
+            Some(Open::Search { line, .. }) => line.shown(),
+            _ => String::new(),
+        }
+    }
+    fn picture(&mut self) -> Option<(Image, u64)> {
+        let kind = self.booking.as_ref().map(|b| b.day.runs[b.run].kind.clone());
+        let name = catalog::art(&self.catalog.routes[self.pick.route], LINE_ONE_CARS[self.car], kind.as_deref());
+        let folder = &self.pictures;
+        let image = self.art.entry(name.clone()).or_insert_with(|| {
+            let data = std::fs::read(folder.join(name.clone() + ".webp")).ok()?;
+            Image::decode(&data)
+        });
+        let version = name.bytes().fold(7u64, |h, b| h * 31 + u64::from(b));
+        image.clone().map(|i| (i, version))
+    }
+
+    /// Draw a frame. `now` in milliseconds of a clock which never runs back,
+    /// `clock` the time of day in seconds. Returns the parts of the picture
+    /// which changed.
+    pub fn frame(&mut self, now: f64, clock: f64, view: Option<&View>) -> Vec<Patch> {
+        let dt = ((now - self.now) / 1000.).clamp(0., 0.1) as f32;
+        self.now = now;
+        self.hands.step(dt);
+        self.glide(dt * 1000.);
+        if self.toast.as_ref().is_some_and(|t| t.1 <= now) {
+            self.toast = None;
+        }
+        self.layered = view.is_some_and(|v| v.layer.is_some());
+        self.build(clock, view);
+        // The size of the map follows from the rest of the screen.
+        if self.measure_map() {
+            self.build(clock, view);
+        }
+        let mut dirty = self.painter.paint(&self.tree, f64::from(self.window.scale), &mut self.surface);
+        if let Some(small) = &mut self.small {
+            match view.filter(|v| self.screen == Screen::Trip && v.trip.fault.is_none()) {
+                Some(v) => {
+                    small.hud.update(v.journey, v.trip, v.scene, now);
+                    self.requests.extend(std::mem::take(&mut small.hud.commands).into_iter().map(Request::Touch));
+                    small.trip = Some(v.trip.clone());
+                    small.shown = true;
+                }
+                None => {
+                    if std::mem::take(&mut small.shown) {
+                        small.hud.blank();
+                    }
+                    small.trip = None;
+                }
+            }
+            dirty.extend(small.hud.paint(&mut small.surface));
+        }
+        self.patches(crate::core::paint::joined(dirty))
+    }
+    fn patches(&mut self, parts: Vec<[i32; 4]>) -> Vec<Patch> {
+        let size = (self.surface.width as u32, self.surface.height as u32);
+        let glass = self.painter.glass().to_vec();
+        if parts.is_empty() && self.sent != glass {
+            self.sent.clone_from(&glass);
+            return vec![Patch { size, rect: [0; 4], pixels: Vec::new(), glass }];
+        }
+        self.sent.clone_from(&glass);
+        let row = self.surface.width * 4;
+        let cut = |rect: [i32; 4]| {
+            let (from, to) = (rect[0] as usize * 4, rect[2] as usize * 4);
+            let rows = rect[1] as usize..rect[3] as usize;
+            let mut pixels = Vec::with_capacity((to - from) * rows.len());
+            for y in rows {
+                pixels.extend_from_slice(&self.surface.pixels()[y * row + from..y * row + to]);
+            }
+            if let Some(small) = &self.small {
+                behind(&small.surface, rect, &mut pixels);
+            }
+            Patch { size, rect, pixels, glass: glass.clone() }
+        };
+        parts.into_iter().map(cut).collect()
+    }
+    /// The touch controls, while nothing lies over them.
+    fn controls(&mut self) -> Option<(&mut TouchHud, &Trip)> {
+        if self.screen != Screen::Trip || self.layered || self.open.is_some() || self.list.is_some() {
+            return None;
+        }
+        let s = self.small.as_mut()?;
+        Some((&mut s.hud, s.trip.as_ref()?))
+    }
+
+    /// Returns whether the map needs another picture.
+    fn measure_map(&mut self) -> bool {
+        let Some((area, controls)) = start::map_place(&self.tree) else { return false };
+        self.place = area;
+        self.map.resize(f64::from(area[2]), f64::from(area[3]), f64::from(self.window.scale), &controls)
+    }
+    fn build(&mut self, clock: f64, view: Option<&View>) {
+        let Window { width, height, scale } = self.window;
+        let art = (self.screen == Screen::Start).then(|| self.picture()).flatten();
+        let chart = match &mut self.open {
+            Some(Open::Trains(t)) => t.chart(&self.catalog, chart_size(&self.space)).map(|(d, v)| (d.image.clone(), v)),
+            _ => None,
+        };
+        let map = (self.screen == Screen::Start).then(|| self.map.image(&self.catalog)).flatten();
+        let words = crate::touch::reading::clock(clock);
+        let time = self.prefs.fixed_time().unwrap_or(&words[..5]).to_owned();
+        let booked = self.booking.as_ref().map(|b| b.describe(&self.catalog, self.pick.route));
+        let (query, light) = (self.query(), self.light());
+        let offset = |act: Act| self.scrolls.get(&act).copied().unwrap_or(0.);
+
+        let mut ui = Ui::new(BLOCK.width(width).height(height), &mut self.hands, scale);
+        let mut center = None;
+        match (&self.screen, view) {
+            (Screen::Trip, Some(v)) => {
+                let bare = self.small.is_some();
+                let show = Show { journey: v.journey, trip: v.trip, scene: v.scene, bare, layer: v.layer, scroll: self.scrolls.get(&Act::Stops).copied() };
+                let (next, list) = desk::build(ui, self.window, &show);
+                (ui, center) = (next, list.filter(|_| show.scroll.is_none()));
+            }
+            (Screen::Trip, None) => (),
+            _ => {
+                let shown = match self.focus {
+                    Some(Focus::Clock(Act::StartTime, c)) => c.time(),
+                    _ => time.clone(),
+                };
+                let show = Start {
+                    catalog: &self.catalog,
+                    pick: self.pick,
+                    car: self.car,
+                    booked: booked.as_ref(),
+                    time: &shown,
+                    fixed: self.prefs.fixed_time().is_some(),
+                    clock: &words,
+                    muted: self.prefs.muted,
+                    waiting: self.waiting,
+                    map,
+                    art,
+                    scroll: offset(Act::Aside),
+                };
+                start::screen(&mut ui, &show, &self.space);
+            }
+        }
+        if let Screen::Loading { title, note } = &self.screen {
+            let turn = (self.now / 1150. % 2.) as f32;
+            sheet::loading(&mut ui, title, note, if turn > 1. { 2. - turn } else { turn });
+        }
+        if let Some(open) = &self.open {
+            let caret = (self.focus == Some(Focus::Query) && (self.now - self.blink) % 1000. < 500.).then_some(());
+            let (on, route);
+            let (settings, table);
+            let typed = |act: Act, else_is: &str| match self.focus {
+                Some(Focus::Clock(a, c)) if a == act => c.time(),
+                _ => else_is.to_owned(),
+            };
+            let (scene_time, train_time);
+            let sheet = match open {
+                Open::Search { line, found } => Sheet::Search(Search {
+                    catalog: &self.catalog,
+                    text: &query,
+                    caret: caret.map(|()| line.caret()),
+                    focus: self.focus == Some(Focus::Query),
+                    found,
+                    scroll: offset(Act::Results),
+                }),
+                Open::Settings => {
+                    on = self.prefs.on();
+                    scene_time = typed(Act::SceneTime, &time);
+                    settings = Settings {
+                        light: LIGHTS[light].1,
+                        time: &scene_time,
+                        weather: WEATHERS.iter().position(|w| *w == self.prefs.weather).unwrap_or(0),
+                        on: &on,
+                        quality: QUALITIES.iter().find(|q| q.0 == self.prefs.quality).map_or("", |q| q.1),
+                        volume: self.prefs.volume,
+                        touch: self.space.touch,
+                    };
+                    Sheet::Settings(&settings)
+                }
+                Open::Help => Sheet::Help { touch: self.space.touch },
+                Open::Trains(t) => {
+                    route = &self.catalog.routes[t.pick.route];
+                    let way = self.catalog.way(t.pick, t.pick.way);
+                    let way = if route.circular() { way.name } else { way.name.trim_end_matches('행').trim_end_matches("순환").to_owned() + " 방면" };
+                    train_time = typed(Act::TrainTime, &t.time);
+                    let message = match (&t.day, t.rows.is_empty()) {
+                        _ if t.failed => Some("시간표를 불러오지 못했습니다."),
+                        (None, _) => Some("열차를 찾고 있습니다."),
+                        (_, true) => Some("이 방향에 해당하는 열차가 없습니다."),
+                        _ => None,
+                    };
+                    table = (way, message);
+                    let t = Table {
+                        station: &route.stops[t.pick.stop].name,
+                        way: &table.0,
+                        holiday: t.holiday,
+                        kind: t.kind.name(),
+                        time: &train_time,
+                        other: match &*route.code {
+                            "K5" => Some("마천 지선"),
+                            "K5M" => Some("하남 본선"),
+                            _ => None,
+                        },
+                        chart,
+                        rows: &t.rows,
+                        active: t.active,
+                        over: t.over,
+                        message: table.1,
+                        touch: self.space.touch,
+                        scroll: offset(Act::Trains),
+                    };
+                    sheet::sheet(&mut ui, &Sheet::Timetable(&t), &self.space, offset(Act::Sheet));
+                    Sheet::Help { touch: false }
+                }
+            };
+            if !matches!(open, Open::Trains(_)) {
+                sheet::sheet(&mut ui, &sheet, &self.space, offset(Act::Sheet));
+            }
+        }
+        if let Some((text, _)) = &self.toast {
+            sheet::toast(&mut ui, text, width);
+        }
+        if let Some(l) = &self.list {
+            // The field is where the last frame had it.
+            let popup = Popup { field: l.choice, names: &l.names, closed: &l.closed, at: l.at, scroll: l.scroll, touch: self.space.touch };
+            popup.show(&mut ui, &self.tree, (width, height));
+        }
+        let mut tree = ui.tree;
+        tree.place(width, height);
+        if let Some((list, row)) = center {
+            desk::bring_to_middle(&mut tree, list, row);
+        }
+        // Offsets which went too far come back.
+        for n in &tree.nodes {
+            if let Some(act) = n.action.filter(|_| n.style.overflow == Overflow::Scroll) {
+                match self.scrolls.get_mut(&act) {
+                    Some(v) => *v = n.scroll,
+                    None if n.scroll != 0. && act != Act::Options => {
+                        self.scrolls.insert(act, n.scroll);
+                    }
+                    None => (),
+                }
+            }
+        }
+        if !tree.nodes.iter().any(|n| n.action == Some(Act::Stops)) {
+            self.scrolls.remove(&Act::Stops);
+        }
+        self.tree = tree;
+    }
+    fn light(&self) -> usize {
+        if !self.prefs.time.is_empty() {
+            return LIGHTS.len() - 1;
+        }
+        LIGHTS.iter().position(|l| l.0 == self.prefs.light).unwrap_or(0)
+    }
+
+    // Input.
+
+    /// Returns whether the interface uses the event. All others belong to
+    /// the scene.
+    pub fn event(&mut self, e: Event) -> bool {
+        match e {
+            Event::Point { phase, id, x, y, touch } => self.point(phase, id, x, y, touch),
+            Event::Leave => {
+                self.hands.over = None;
+                false
+            }
+            Event::Wheel { x, y, dx, dy } => self.wheel(x, y, dx, dy),
+            Event::Key(key) => self.key(key),
+            Event::Text(text) => self.typed(|l| l.insert(&text), |c| c.insert(&text)),
+            Event::Compose(text) => self.typed(|l| l.compose(&text), |_| ()),
+            Event::Replace(text) => {
+                let value = text.clone();
+                self.typed(|l| l.replace(&text), |c| {
+                    if valid_time(&value) {
+                        *c = Clock::new(&value, c.part);
+                    }
+                })
+            }
+            Event::Blur => {
+                self.blur();
+                self.release();
+                self.hands.over = None;
+                false
+            }
+        }
+    }
+    fn typed(&mut self, line: impl FnOnce(&mut Line), clock: impl FnOnce(&mut Clock)) -> bool {
+        self.blink = self.now;
+        match &mut self.focus {
+            Some(Focus::Query) => {
+                if let Some(Open::Search { line: l, found }) = &mut self.open {
+                    line(l);
+                    *found = self.catalog.search(&l.shown());
+                    self.scrolls.remove(&Act::Results);
+                }
+                true
+            }
+            Some(Focus::Clock(act, c)) => {
+                clock(c);
+                let (act, time) = (*act, c.time());
+                self.set_time(act, time);
+                true
+            }
+            None => false,
+        }
+    }
+    fn blur(&mut self) {
+        self.focus = None;
+    }
+    fn set_time(&mut self, act: Act, time: String) {
+        if act == Act::TrainTime {
+            if let Some(Open::Trains(t)) = &mut self.open
+                && t.time != time
+            {
+                t.time = time;
+                t.refresh(&self.catalog);
+                self.scrolls.remove(&Act::Trains);
+            }
+        } else if self.prefs.time != time {
+            (self.prefs.time, self.prefs.light) = (time, "real".into());
+            self.requests.push(Request::Prefs);
+        }
+    }
+    fn at(&self, x: f32, y: f32) -> Option<(Act, bool, usize)> {
+        let i = self.painter.hit(&self.tree, x, y)?;
+        let n = &self.tree.nodes[i];
+        n.action.map(|a| (a, n.enabled, i))
+    }
+    /// The nearest list under a point which can move that way.
+    fn scroller(&self, x: f32, y: f32, dy: f32) -> Option<Act> {
+        let mut i = self.painter.hit(&self.tree, x, y)?;
+        loop {
+            let n = &self.tree.nodes[i];
+            if n.style.overflow == Overflow::Scroll {
+                let room = if dy > 0. { n.scroll_range() - n.scroll } else { n.scroll };
+                if let Some(act) = n.action.filter(|_| room > 0.5) {
+                    return Some(act);
+                }
+            }
+            if i == 0 {
+                return None;
+            }
+            i = n.parent;
+        }
+    }
+    fn scroll(&mut self, act: Act, by: f32) {
+        if let Some(l) = self.list.as_mut().filter(|_| act == Act::Options) {
+            l.scroll += by;
+        } else {
+            let now = self.tree.nodes.iter().find(|n| n.action == Some(act)).map_or(0., |n| n.scroll);
+            *self.scrolls.entry(act).or_insert(now) = (now + by).max(0.);
+        }
+    }
+    /// A list which was thrown moves on and slows down.
+    fn glide(&mut self, ms: f32) {
+        let Some((list, speed)) = self.thrown else { return };
+        let Some(n) = self.tree.nodes.iter().find(|n| n.action == Some(list) && n.style.overflow == Overflow::Scroll) else {
+            self.thrown = None;
+            return;
+        };
+        let ends = if speed > 0. { n.scroll_range() - n.scroll } else { n.scroll } < 0.5;
+        // Integral of v * DECAY^t over the step.
+        let fade = DECAY.powf(ms);
+        self.scroll(list, speed * (fade - 1.) / DECAY.ln());
+        let speed = speed * fade;
+        self.thrown = (!ends && speed.abs() > REST).then_some((list, speed));
+    }
+    fn wheel(&mut self, x: f32, y: f32, dx: f32, dy: f32) -> bool {
+        let Some((act, ..)) = self.at(x, y) else { return false };
+        if act == Act::Plan {
+            let [l, t, ..] = self.place;
+            self.map.scale_at(f64::from(-dy * 0.002).exp(), f64::from(x - l), f64::from(y - t));
+            return true;
+        }
+        let _ = dx;
+        if let Some(list) = self.scroller(x, y, dy) {
+            self.scroll(list, dy);
+        }
+        // The wheel over the instruments belongs to the camera.
+        self.screen != Screen::Trip || self.open.is_some() || matches!(act, Act::Shade | Act::Stops | Act::CloseStops)
+    }
+
+    fn point(&mut self, phase: Phase, id: u64, x: f32, y: f32, touch: bool) -> bool {
+        let now = self.now;
+        // A finger which went down on a menu stays there.
+        let held = self.held.iter().any(|f| f.id == id);
+        if let Some((hud, trip)) = self.controls().filter(|_| !held) {
+            let kind = match phase {
+                Phase::Down => touch::Kind::Down,
+                Phase::Move => touch::Kind::Move,
+                Phase::Up => touch::Kind::Up,
+                Phase::Cancel => touch::Kind::Cancel,
+            };
+            let used = hud.pointer(&touch::Pointer { kind, id, x, y, time: now }, trip);
+            let over = hud.at(x, y).is_some_and(|s| s.enabled && s.part != touch::Part::Panel);
+            let commands = std::mem::take(&mut hud.commands);
+            self.over_controls = over && !touch;
+            self.requests.extend(commands.into_iter().map(Request::Touch));
+            return used;
+        }
+        self.over_controls = false;
+        let under = self.at(x, y);
+        let act = under.filter(|u| u.1).map(|u| u.0);
+        match phase {
+            Phase::Down => {
+                self.hands.over = act;
+                self.held.retain(|f| f.id != id);
+                if self.focus.is_some() && !matches!(act, Some(Act::Query | Act::StartTime | Act::TrainTime | Act::SceneTime)) {
+                    self.blur();
+                }
+                let Some((any, ..)) = under else { return false };
+                self.held.push(Finger { id, act, x, y, way: 0., touch, scrolls: self.thrown.take().map(|t| t.0).filter(|_| touch), trace: vec![(self.now, y)] });
+                self.hands.held = act;
+                match act {
+                    Some(Act::Volume) => self.volume(x),
+                    Some(Act::Query | Act::StartTime | Act::TrainTime | Act::SceneTime) => self.focus_on(any, x),
+                    Some(a) if self.screen == Screen::Trip && self.open.is_none() => self.requests.push(Request::Press(a)),
+                    _ => (),
+                }
+                true
+            }
+            Phase::Move => {
+                let Some(i) = self.held.iter().position(|f| f.id == id) else {
+                    if !touch {
+                        self.hands.over = act;
+                        self.hover(act);
+                    }
+                    return under.is_some();
+                };
+                self.hands.over = act;
+                let (dx, dy) = (x - self.held[i].x, y - self.held[i].y);
+                let f = &mut self.held[i];
+                (f.x, f.y) = (x, y);
+                f.way += dx.hypot(dy);
+                f.trace.push((self.now, y));
+                f.trace.retain(|t| self.now - t.0 <= 100.);
+                match f.act {
+                    Some(Act::Volume) => self.volume(x),
+                    Some(Act::Plan) => self.drag_map(i, dx, dy),
+                    _ if f.touch => {
+                        if f.scrolls.is_none() && f.way > 10. {
+                            let list = self.scroller(x, y, -dy);
+                            self.held[i].scrolls = list;
+                            if list.is_some() {
+                                self.hands.held = None;
+                            }
+                        }
+                        if let Some(list) = self.held[i].scrolls {
+                            self.scroll(list, -dy);
+                        }
+                    }
+                    _ => (),
+                }
+                true
+            }
+            Phase::Up | Phase::Cancel => {
+                let Some(i) = self.held.iter().position(|f| f.id == id) else { return false };
+                let f = self.held.remove(i);
+                self.hands.held = None;
+                if touch {
+                    self.hands.over = None;
+                }
+                if let (Phase::Up, Some(list), Some(&(t, from))) = (phase, f.scrolls, f.trace.first())
+                    && self.now - t > 4.
+                {
+                    let speed = (from - y) / (self.now - t) as f32;
+                    self.thrown = (speed.abs() > REST).then_some((list, speed));
+                }
+                let trip = self.screen == Screen::Trip && self.open.is_none();
+                if phase == Phase::Up && f.scrolls.is_none() {
+                    if f.act == Some(Act::Plan) {
+                        self.press_map(&f, x, y);
+                    } else if let Some(a) = f.act.filter(|_| f.act == act) {
+                        if trip && self.list.is_none() { self.requests.push(Request::Tap(a)) } else { self.tap(a, x, y) }
+                    }
+                }
+                if trip {
+                    self.let_go(f.act);
+                }
+                true
+            }
+        }
+    }
+    fn hover(&mut self, act: Option<Act>) {
+        match (act, &mut self.open, &mut self.list) {
+            (Some(Act::Option(i)), _, Some(l)) => l.at = i.into(),
+            (Some(Act::Train(i)), Some(Open::Trains(t)), None) if usize::from(i) != t.active => t.mark(i.into(), false),
+            _ => (),
+        }
+    }
+    fn drag_map(&mut self, i: usize, dx: f32, dy: f32) {
+        let [l, t, ..] = self.place;
+        let f = (self.held[i].x, self.held[i].y);
+        let other = self.held.iter().enumerate().find(|(k, o)| *k != i && o.act == Some(Act::Plan)).map(|(_, o)| (o.x, o.y));
+        let share = if other.is_some() { 2. } else { 1. };
+        // Pan by the movement of the midpoint, then scale around its new
+        // position.
+        self.map.pan(f64::from(dx / share), f64::from(dy / share));
+        if let Some(o) = other {
+            let before = (f.0 - dx - o.0).hypot(f.1 - dy - o.1);
+            let after = (f.0 - o.0).hypot(f.1 - o.1);
+            if before > 0. && after > 0. {
+                let middle = ((f.0 + o.0) / 2. - l, (f.1 + o.1) / 2. - t);
+                self.map.scale_at(f64::from(after / before), middle.0.into(), middle.1.into());
+            }
+            // Two fingers never pick a station.
+            self.held.iter_mut().for_each(|f| f.way = f32::INFINITY);
+        }
+    }
+    fn press_map(&mut self, f: &Finger, x: f32, y: f32) {
+        let [l, t, ..] = self.place;
+        if f.way < if f.touch { 10. } else { 6. }
+            && let Some(hit) = self.map.at(f64::from(x - l), f64::from(y - t), f.touch)
+        {
+            self.choose(self.catalog.jump(self.pick, hit.route, hit.stop), true);
+        }
+    }
+    fn focus_on(&mut self, act: Act, x: f32) {
+        self.blink = self.now;
+        let Some(n) = self.tree.nodes.iter().find(|n| n.action == Some(act)) else { return };
+        let [left, ..] = n.content_area();
+        let (x, spec, gap) = (x - n.area()[0] - left, n.style.text.spec(), n.style.text.spacing);
+        if act == Act::Query {
+            self.focus = Some(Focus::Query);
+            if let Some(Open::Search { line, .. }) = &mut self.open {
+                let shape = crate::canvas::font::shape(&spec, &line.shown());
+                let at = |k: usize| shape.pen[k] + gap * k as f32;
+                let n = shape.pen.len() - 1;
+                line.place((0..n).find(|&k| x < (at(k) + at(k + 1)) / 2.).unwrap_or(n));
+            }
+            return;
+        }
+        // Noon, hour and minute from left to right.
+        let wide = |s: &str| crate::canvas::font::shape(&spec, s).width();
+        let noon = wide("오전 ") + 2.;
+        let part = if x < noon { Part::Noon } else if x < noon + wide("00") + 4. { Part::Hour } else { Part::Minute };
+        let time = match (&self.open, act) {
+            (Some(Open::Trains(t)), Act::TrainTime) => t.time.clone(),
+            _ => match self.prefs.fixed_time() {
+                Some(t) => t.to_owned(),
+                None => self.shown_time(act),
+            },
+        };
+        self.focus = Some(Focus::Clock(act, Clock::new(&time, part)));
+    }
+    /// What a field of time shows in the last frame.
+    fn shown_time(&self, act: Act) -> String {
+        let field = self.tree.nodes.iter().find(|n| n.action == Some(act)).map(|n| &n.content);
+        match field {
+            Some(crate::core::layout::Content::Field(crate::core::Field::Time(t))) => t.clone(),
+            _ => "12:00".into(),
+        }
+    }
+    fn volume(&mut self, x: f32) {
+        let Some(n) = self.tree.nodes.iter().find(|n| n.action == Some(Act::Volume)) else { return };
+        let [left, _, w, _] = n.content_area();
+        let v = ((x - n.area()[0] - left - 8.) / (w - 16.)).clamp(0., 1.);
+        self.set_volume((v * 100.).round() / 100.);
+    }
+    fn set_volume(&mut self, v: f32) {
+        if v != self.prefs.volume {
+            self.prefs.volume = v;
+            self.requests.push(Request::Prefs);
+        }
+    }
+
+    fn key(&mut self, key: Key) -> bool {
+        if let Some(l) = &mut self.list {
+            match key {
+                Key::Escape | Key::Tab => self.list = None,
+                Key::Enter | Key::Space => {
+                    let at = l.at;
+                    self.pick_from_list(at);
+                }
+                Key::Up | Key::Down => {
+                    let n = l.names.len();
+                    let open = |i: &usize| !l.closed.get(*i).copied().unwrap_or(false);
+                    let next = if key == Key::Down { (l.at + 1..n).find(open) } else { (0..l.at).rev().find(open) };
+                    l.at = next.unwrap_or(l.at);
+                    let mut p = Popup { field: l.choice, names: &l.names, closed: &l.closed, at: l.at, scroll: l.scroll, touch: self.space.touch };
+                    p.reveal(self.window.height);
+                    l.scroll = p.scroll;
+                }
+                _ => (),
+            }
+            return true;
+        }
+        let known = match &mut self.focus {
+            Some(Focus::Query) => match &mut self.open {
+                Some(Open::Search { line, found }) => {
+                    let known = line.key(key);
+                    if known {
+                        *found = self.catalog.search(&line.shown());
+                    }
+                    known
+                }
+                _ => false,
+            },
+            Some(Focus::Clock(_, c)) => c.key(key),
+            None => false,
+        };
+        self.blink = self.now;
+        if known {
+            if let Some(Focus::Clock(act, c)) = self.focus {
+                self.set_time(act, c.time());
+            }
+            return true;
+        }
+        match (key, &mut self.open) {
+            (Key::Escape, Some(_)) => self.shut(),
+            (Key::Enter | Key::Tab, _) if self.focus.is_some() => self.blur(),
+            (Key::Up | Key::Down, Some(Open::Trains(t))) if !t.rows.is_empty() => {
+                let last = t.rows.len() - 1;
+                let at = if key == Key::Down { (t.active + 1).min(last) } else { t.active.saturating_sub(1) };
+                t.mark(at, false);
+                self.reveal_train(at, false);
+            }
+            (Key::Enter, Some(Open::Trains(t))) => {
+                let at = t.active;
+                self.tap(Act::Train(at as u16), 0., 0.);
+            }
+            _ => return self.open.is_some(),
+        }
+        true
+    }
+
+    fn tap(&mut self, act: Act, x: f32, y: f32) {
+        match act {
+            Act::Group(i) => self.choose(self.catalog.choose(i.into(), None, 1), true),
+            Act::Way(w) => self.choose(self.catalog.choose(self.pick.route, Some(self.pick.stop), w), false),
+            Act::Choose(c) => self.offer(c),
+            Act::Option(i) => self.pick_from_list(i.into()),
+            Act::Options => self.list = None,
+            Act::StartLive => {
+                let time = if self.prefs.fixed_time().is_some() { String::new() } else { self.shown_time(Act::StartTime) };
+                (self.prefs.time, self.prefs.light) = (time, "real".into());
+                self.requests.push(Request::Prefs);
+            }
+            Act::Timetable => {
+                let time = self.prefs.fixed_time().unwrap_or("07:00").to_owned();
+                let t = Trains::new(self.pick, self.booking.as_ref(), &time);
+                self.requests.push(Request::Trains { pick: t.pick, holiday: t.holiday });
+                self.open = Some(Open::Trains(Box::new(t)));
+                self.scrolls.retain(|a, _| !matches!(a, Act::Sheet | Act::Trains));
+            }
+            Act::Ride | Act::Drive => {
+                let request = Request::Depart { ride: act == Act::Ride, pick: self.pick, car: LINE_ONE_CARS[self.car], booking: self.booking.clone() };
+                self.requests.push(request);
+            }
+            Act::Return => self.requests.push(Request::Return),
+            Act::CancelLoading => self.requests.push(Request::CancelLoading),
+            Act::Find => {
+                let line = Line::default();
+                self.open = Some(Open::Search { found: self.catalog.search(""), line });
+                self.focus = Some(Focus::Query);
+                self.blink = self.now;
+                self.scrolls.retain(|a, _| !matches!(a, Act::Sheet | Act::Results));
+            }
+            Act::Result(i) => {
+                if let Some(Open::Search { found, .. }) = &self.open
+                    && let Some(&(route, stop)) = found.get(usize::from(i))
+                {
+                    self.choose(self.catalog.jump(self.pick, route, stop), true);
+                    self.shut();
+                }
+            }
+            Act::ZoomIn => self.map.scale(1.5),
+            Act::ZoomOut => self.map.scale(1. / 1.5),
+            Act::Fit => self.map.fit(&self.catalog),
+            Act::Locate => self.map.select(&self.catalog, self.pick, true, None),
+            Act::Credit => self.requests.push(Request::MapCredit),
+            Act::Sound => self.sound(),
+            Act::Settings => self.settings(),
+            Act::Help => self.help(),
+            Act::CloseSheet | Act::Done => self.shut(),
+            Act::Sources => self.requests.push(Request::Sources),
+            Act::Free => {
+                self.booking = None;
+                self.shut();
+            }
+            Act::Train(i) => {
+                let booking = match &self.open {
+                    Some(Open::Trains(t)) => t.booking(i.into()),
+                    _ => None,
+                };
+                if booking.is_some() {
+                    self.booking = booking;
+                    self.shut();
+                }
+            }
+            Act::Chart => {
+                let Some(n) = self.tree.nodes.iter().find(|n| n.action == Some(Act::Chart)) else { return };
+                let [l, t, ..] = n.area();
+                if let Some(Open::Trains(trains)) = &mut self.open
+                    && let Some(row) = trains.press(x - l, y - t)
+                {
+                    trains.mark(row, true);
+                    self.reveal_train(row, true);
+                }
+            }
+            Act::Weather(i) => {
+                self.prefs.weather = WEATHERS[usize::from(i)].into();
+                self.requests.push(Request::Prefs);
+            }
+            Act::Toggle(t) => {
+                let v = self.prefs.toggle(t);
+                *v = !*v;
+                self.requests.push(Request::Prefs);
+            }
+            _ => (),
+        }
+    }
+    pub fn sound(&mut self) {
+        self.prefs.muted = !self.prefs.muted;
+        self.requests.push(Request::Prefs);
+    }
+    /// Scroll the list of trains to a row.
+    fn reveal_train(&mut self, row: usize, middle: bool) {
+        let Some(n) = self.tree.nodes.iter().find(|n| n.action == Some(Act::Trains)) else { return };
+        let (seen, tall) = (n.size().1, sheet::train_row_height(self.space.small()));
+        let above = match &self.open {
+            Some(Open::Trains(t)) if t.over => 14. * 1.85 + 28.,
+            _ => 0.,
+        };
+        let top = above + row as f32 * tall;
+        let at = if middle { top - (seen - tall) / 2. } else { n.scroll.clamp((top + tall - seen).max(0.), top) };
+        self.scrolls.insert(Act::Trains, at.max(0.));
+    }
+
+    fn offer(&mut self, choice: Choice) {
+        self.blur();
+        let c = &self.catalog;
+        let name = |s: &str| s.to_owned();
+        let (names, at): (Vec<String>, usize) = match choice {
+            Choice::Region => {
+                let group = c.routes[self.pick.route].group();
+                let list = std::iter::once(name("그 외 수도권 전철")).chain(c.regional().map(|(_, r)| r.name.clone()));
+                (list.collect(), c.regional().position(|(_, r)| r.group() == group).map_or(0, |i| i + 1))
+            }
+            Choice::Car => (LINE_ONE_CARS.iter().map(|n| catalog::car_label(n)).collect(), self.car),
+            Choice::Route => {
+                let list: Vec<_> = c.related(self.pick.route).collect();
+                (list.iter().map(|(_, r)| r.title.clone()).collect(), list.iter().position(|(i, _)| *i == self.pick.route).unwrap_or(0))
+            }
+            Choice::Station => {
+                let list: Vec<_> = c.stations(self.pick.route).map(|(i, _)| i).collect();
+                (list.iter().map(|&i| c.label(self.pick.route, i)).collect(), list.iter().position(|&i| i == self.pick.stop).unwrap_or(0))
+            }
+            Choice::Light => (LIGHTS.iter().map(|l| name(l.1)).collect(), self.light()),
+            Choice::Quality => (QUALITIES.iter().map(|q| name(q.1)).collect(), QUALITIES.iter().position(|q| q.0 == self.prefs.quality).unwrap_or(0)),
+            Choice::Day | Choice::Kind => {
+                let Some(Open::Trains(t)) = &self.open else { return };
+                if choice == Choice::Day {
+                    (vec![name("평일"), name("휴일")], t.holiday.into())
+                } else {
+                    (Kind::LIST.iter().map(|k| name(k.1)).collect(), t.kind as usize)
+                }
+            }
+        };
+        let closed = match &self.open {
+            Some(Open::Trains(t)) if choice == Choice::Kind => t.closed(),
+            _ => Vec::new(),
+        };
+        let mut popup = Popup { field: choice, names: &names, closed: &closed, at, scroll: 0., touch: self.space.touch };
+        popup.reveal(self.window.height);
+        let scroll = popup.scroll;
+        self.list = Some(List { choice, names, closed, at, scroll });
+    }
+    fn pick_from_list(&mut self, i: usize) {
+        let Some(l) = self.list.take() else { return };
+        if l.closed.get(i).copied().unwrap_or(false) {
+            self.list = Some(l);
+            return;
+        }
+        let c = &self.catalog;
+        match l.choice {
+            Choice::Region => {
+                let route = if i == 0 { c.find("K1") } else { c.regional().nth(i - 1).map(|r| r.0) };
+                if let Some(route) = route {
+                    self.choose(c.choose(route, None, 1), true);
+                }
+            }
+            // The train changes, but not the trip.
+            Choice::Car => self.car = i,
+            Choice::Route => {
+                let route = c.related(self.pick.route).nth(i).map(|r| r.0);
+                if let Some(route) = route.filter(|&r| r != self.pick.route) {
+                    self.choose(c.change_route(self.pick, route), true);
+                }
+            }
+            Choice::Station => {
+                let stop = c.stations(self.pick.route).nth(i).map(|s| s.0);
+                self.choose(c.choose(self.pick.route, stop, self.pick.way), true);
+            }
+            Choice::Light => {
+                if LIGHTS[i].0 == "manual" {
+                    let time = self.shown_time(Act::SceneTime);
+                    self.set_time(Act::SceneTime, time.clone());
+                    self.focus = Some(Focus::Clock(Act::SceneTime, Clock::new(&time, Part::Hour)));
+                } else {
+                    (self.prefs.light, self.prefs.time) = (LIGHTS[i].0.into(), String::new());
+                    self.requests.push(Request::Prefs);
+                }
+            }
+            Choice::Quality => {
+                self.prefs.quality = QUALITIES[i].0.into();
+                self.requests.push(Request::Prefs);
+            }
+            Choice::Day | Choice::Kind => {
+                let Some(Open::Trains(t)) = &mut self.open else { return };
+                self.scrolls.remove(&Act::Trains);
+                if l.choice == Choice::Kind {
+                    t.kind = Kind::LIST[i].0;
+                    t.refresh(&self.catalog);
+                } else if t.holiday != (i == 1) {
+                    (t.holiday, t.day) = (i == 1, None);
+                    t.refresh(&self.catalog);
+                    self.requests.push(Request::Trains { pick: t.pick, holiday: t.holiday });
+                }
+            }
+        }
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests;
