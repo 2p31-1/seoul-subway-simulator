@@ -23,7 +23,9 @@
 | `interface/` | 화면 전환, 포인터와 키 입력, 한글 조합, 스크롤, 접근성 이름. 앱이 만나는 유일한 자리 |
 | `../touch/` | 휴대폰과 작은 창의 주행 조작계([touch-ui.md](touch-ui.md)) |
 
-창 폭이 900pt 이상이고 높이가 570pt를 넘으며 포인터가 마우스이면 `desk`, 나머지는 `touch`가 주행 화면을 맡는다.
+창 폭이 900pt 이상이고 높이가 570pt를 넘으며 포인터가 마우스이면 `desk`, 나머지는 `touch`가 주행 화면을 맡는다. `touch`는 따로 그린 그림을 메뉴와 시트 아래에 겹친다.
+
+접근성 요소는 `Interface::elements()`가 화면에 보이는 것만 읽는 순서대로 돌려주고, 누르기는 `activate(id)`로 한다. 시트나 메뉴가 열려 있으면 그 안의 요소만 나온다.
 
 ### 앱과 주고받는 것
 
@@ -32,14 +34,26 @@
 ```rust
 let mut ui = Interface::new(catalog, &ground, pictures, prefs, window);
 ui.event(Event::Point { phase: Phase::Down, id, x, y, touch });
-if let Some(patch) = ui.frame(now, clock, view.as_ref()) { pass.apply(&queue, &patch) }
+for patch in ui.frame(now, clock, view.as_ref()) { pass.apply(&queue, &patch) }
 for request in ui.requests.drain(..) { /* 출발, 조작, 설정 저장, 시간표 읽기 */ }
 ```
 
-- 좌표와 크기는 pt, `Patch`의 사각형은 화소다. 바뀐 것이 없으면 `frame`은 `None`을 돌려준다.
+- 좌표와 크기는 pt, `Patch`의 사각형은 화소다. 바뀐 것이 없으면 `frame`은 빈 목록을 돌려준다.
 - 운행 중 단추는 `Press`, `Tap`, `Release`로 전달한다. 제동과 가속은 누르는 동안 이어지므로 `Tap`만으로는 부족하다.
 - 시간표는 `Request::Trains`를 받은 앱이 읽어 `timetable()`로 넘긴다.
 - 설정은 웹과 같은 JSON 형식이다(`prefs.rs`).
+
+### 운행과 잇기
+
+`seoul-play`(`src/play/`)의 `Session`이 화면과 운행([port-game.md](port-game.md))을 잇는다. 창, 렌더러, 소리를 가진 쪽은 `Session`만 부른다.
+
+1. `event`, `key`, `edit`로 입력을 넣는다. `event`가 `false`를 돌려주면 카메라 조작이다.
+2. 매 프레임 `frame(scene, now, wall, glide)`을 부르고 돌려받은 `Patch`를 올린다.
+3. `orders()`를 순서대로 처리한다. `Open`은 장면을 만들라는 뜻이며 다른 스레드에서 해도 된다. 끝나면 `opened(ticket, scene, now)`나 `failed(ticket)`를 부른다. `Sound`는 소리 쪽으로 그대로 넘긴다.
+
+취소한 뒤 늦게 완성된 장면은 `ticket`이 맞지 않아 `opened`가 `false`를 돌려주므로 버리면 된다.
+
+`src/play/tests.rs`는 그림 없는 장면으로 시작 화면에서 출발해 문을 닫고 가속하고, 일시 정지, 노선도, 정차역, 설정, 시간표 열차, 분기, 탈선 보고, 작은 창의 레버까지 단추를 눌러 확인한다.
 
 ### 웹과 대조하기
 
@@ -53,7 +67,7 @@ DESK_REFERENCE=<주행 폴더> DESK_OUTPUT=<그림 폴더> cargo test --release 
 START_REFERENCE=<시작 폴더> START_OUTPUT=<그림 폴더> cargo test --release -p seoul-ui -- --ignored --nocapture start::tests
 ```
 
-글자 조각마다 위치가 0.06pt 안에서 같아야 하고, 48단계 넘게 다른 화소는 화면의 1%를 넘지 않아야 한다. 화소 차이는 대부분 글자 가장자리와, 2배율에서 브라우저가 목록을 반 화소 옮겨 놓는 데서 나온다. 비교한 화면이 하나도 없으면 시험은 실패한다. `DESK_STATES=pause,1024x700`처럼 상태나 크기로 좁힌다.
+글자 조각마다 위치가 0.06pt 안에서 같아야 하고, 48단계 넘게 다른 화소는 화면의 0.6%를 넘지 않아야 한다. 2배율에서는 브라우저가 글줄을 이웃 화소로 반올림하는 일이 있어, 1화소 안에 같은 색이 있으면 같은 것으로 센다. 비교한 화면이 하나도 없으면 시험은 실패한다. `DESK_STATES=pause,1024x700`처럼 상태나 크기로 좁힌다.
 
 웹의 투명한 배경에서는 흐린 패널 아래에 흐려지기 전 그림이 남아 앱보다 조금 어둡다. 장면이 있는 실제 화면에서는 생기지 않는 차이다.
 

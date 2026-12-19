@@ -73,7 +73,8 @@ pub fn sheet(ui: &mut Ui<Act>, sheet: &Sheet, space: &Space, scroll: f32) {
         max: [Auto, Px(tall)],
         overflow: Overflow::Scroll,
         position: Position::Relative,
-        whole: true,
+        // Browsers do this on fine displays only.
+        whole: ui.scale > 1.,
         ..COLUMN.width(wide).pad(all(if small { 12. } else { 23. })).round(20.).line(1., css("#364252")).fill(css("#141e2b"))
     };
     let panel = ui.solid(Act::Sheet, panel, |_| ());
