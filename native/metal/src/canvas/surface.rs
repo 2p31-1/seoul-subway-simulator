@@ -4,7 +4,7 @@ use super::{
     ffi::*,
     font::{Run, Shape},
 };
-use std::rc::Rc;
+use std::sync::Arc;
 
 #[derive(Clone, Debug)]
 pub struct Image(pub Cf);
@@ -315,7 +315,7 @@ impl Gradient {
 #[derive(Clone)]
 pub enum Paint {
     Solid(Color),
-    Gradient(Rc<Gradient>),
+    Gradient(Arc<Gradient>),
     /// Repeated in both directions from the origin of the matrix.
     Pattern(Image, Matrix),
 }

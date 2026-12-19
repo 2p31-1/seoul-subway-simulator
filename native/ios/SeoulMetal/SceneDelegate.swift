@@ -4,6 +4,7 @@ import UIKit
 /// audio and held inputs; backgrounding also saves the session.
 final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
+    private var native: NativeGameViewController? { window?.rootViewController as? NativeGameViewController }
     private var game: GameViewController? { window?.rootViewController as? GameViewController }
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
@@ -11,6 +12,13 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         let window = UIWindow(windowScene: windowScene)
         window.backgroundColor = .black
         self.window = window
+        if NativeGameViewController.requested {
+            AudioSession.shared.configure()
+            AudioSession.shared.onAvailabilityChange = { [weak self] in self?.native?.setAudible($0) }
+            window.rootViewController = NativeGameViewController()
+            window.makeKeyAndVisible()
+            return
+        }
         if SceneWebViewController.requested {
             AudioSession.shared.configure()
             window.rootViewController = SceneWebViewController()
@@ -37,9 +45,13 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         game?.setSceneActive(false)
     }
 
-    func sceneWillEnterForeground(_ scene: UIScene) { game?.setSceneState("inactive") }
+    func sceneWillEnterForeground(_ scene: UIScene) {
+        native?.setForeground(true)
+        game?.setSceneState("inactive")
+    }
 
     func sceneDidEnterBackground(_ scene: UIScene) {
+        native?.setForeground(false)
         game?.sceneDidEnterBackground()
         AudioSession.shared.deactivate()
     }
