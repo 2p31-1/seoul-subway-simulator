@@ -250,7 +250,8 @@ fn replay(setup: &Setup, script: &str, record: Option<&Path>) -> Result<(), Stri
     let size = [place.width, place.height].map(|v| (v * place.scale).round() as u32);
     let screen = Screen::new(SurfaceSource::Offscreen, size.into())?;
     let sound = record.map(|_| Sound::offline());
-    let game = Native::new(&setup.public, &setup.settings, place, screen.device.clone(), screen.queue.clone(), sound)?;
+    let mut game = Native::new(&setup.public, &setup.settings, place, screen.device.clone(), screen.queue.clone(), sound)?;
+    game.session.ui.patient(true);
     let mut r = Replay { game, screen, setup, clock: 0., times: Default::default() };
     r.step();
     let first = setup.depart.iter().map(|d| format!("depart {d}"));
