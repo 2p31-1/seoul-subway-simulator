@@ -40,6 +40,8 @@ pub struct Start<'a> {
     pub booked: Option<&'a Booked>,
     /// "12:00", and whether it stays at that.
     pub time: &'a str,
+    /// Part of the time which is being typed.
+    pub typed: Option<usize>,
     pub fixed: bool,
     /// "12:00:00"
     pub clock: &'a str,
@@ -420,7 +422,7 @@ fn departure(ui: &mut Ui<Act>, s: &Start, space: &Space) {
             ui.text(BLOCK.text(say(13., 650., ink)).nowrap(), "출발 시각");
         });
         let field = Style { text: say(13., 650., WHITE).tabular(), ..INPUT.width(139.).height(tall).pad(sides(0., 9.)) };
-        ui.field(Act::StartTime, field, Field::Time(s.time.to_owned()));
+        ui.field(Act::StartTime, field, Field::Time(s.time.to_owned(), s.typed));
         let (ink, back, edge) = if s.fixed { ("#defc89", "#2b392d", "#728c3b") } else { ("#bfd0df", "#1c2735", "#374556") };
         let button = Style { min: [Px(60.), Auto], ..MIDDLE.height(tall).round(10.).fill(css(back)).line(1., css(edge)) };
         ui.on(s.fixed).control(Act::StartLive, true, button, |ui| {

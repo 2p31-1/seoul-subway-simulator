@@ -185,10 +185,16 @@ export function compare(web,native,{only,limit=1}={}){
   const size=d=>d.instances?d.instances.length/15:d.shape.attributes.position?.data.length/3||0
   // 열차마다 붙는 재질 이름의 구분은 웹에 없다.
   for(const d of native)d.key=d.key.replace(/^(Rolling stock) \w+ \//,'$1 /')
-  // 놓인 자리까지 같은 것, 재질 이름·도형·크기가 같은 것부터 짝짓고 남은 것은 조건을 줄여 짝짓는다.
-  const content=new Map(),rows=d=>{if(!content.has(d))content.set(d,d.instances?sha(d.instances):d.world.map(v=>v.toFixed(6)).join());return content.get(d)}
-  const keys=[d=>[d.key,!!d.instances,d.shape.hash,rows(d)],d=>[!!d.instances,d.shape.hash,rows(d)],d=>[d.key,!!d.instances,d.shape.hash,size(d)],d=>[d.key,!!d.instances,d.instances?d.shape.hash:'',size(d)],
-    d=>[d.key,!!d.instances,d.instances?d.shape.hash:''],d=>[!!d.instances,d.shape.hash,size(d)],d=>[d.key,!!d.instances,size(d)],d=>[d.key,!!d.instances]]
+  // 내용까지 같은 것부터 짝짓는다. 칸마다 같은 도형을 같은 수만큼 두는 일이 많아 개수만으로는 다른 칸과 짝지어진다.
+  // 남은 것은 조건을 줄여 짝짓는다. 첫 인스턴스의 위치가 같으면 같은 칸으로 본다.
+  const rows=new Map(),content=d=>{let h=rows.get(d);if(!h)rows.set(d,h=d.instances?sha(d.instances):'');return h}
+  const first=d=>d.instances?[...d.instances.subarray(9,12)].join():d.world.slice(12,15).map(Math.fround).join()
+  const keys=[d=>[d.key,d.shape.hash,content(d),first(d),d.cast,d.receive,d.layers],d=>[d.key,d.shape.hash,content(d)],
+    d=>[d.key,!!d.instances,d.shape.hash,size(d),first(d)],d=>[d.key,!!d.instances,d.shape.hash,first(d)],
+    d=>[d.key,!!d.instances,d.shape.hash,size(d)],d=>[d.key,!!d.instances,d.instances?d.shape.hash:'',size(d)],
+    d=>[d.key,!!d.instances,d.instances?d.shape.hash:''],d=>[!!d.instances,d.shape.hash,size(d)],
+    // 이름 없는 셰이더는 웹이 쓰지 않는 속성을 빼기도 하므로 위치만 본다.
+    d=>[!!d.instances,sha(d.shape.attributes.position?.data??''),size(d)],d=>[d.key,!!d.instances,size(d)],d=>[d.key,!!d.instances]]
   const pair=new Map()
   for(const key of keys){
     const index=new Map()

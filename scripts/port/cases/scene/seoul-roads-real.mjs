@@ -13,6 +13,7 @@ import {decodeCover} from '../../../../src/seoul/cover.ts'
 import {unzip} from '../../../../src/city.ts'
 import {Batch} from '../../../../src/scene/geometry.ts'
 import {trip,surfaces} from '../../fixture.mjs'
+import {updateStreetWalkers} from '../../../../src/scene/street-walkers.ts'
 import {streets} from './roads.mjs'
 const json=async name=>JSON.parse(new TextDecoder().decode(await unzip('./data/seoul-'+name+'.bin')))
 const bits=new Float64Array(8),words=new Uint32Array(bits.buffer)
@@ -49,7 +50,16 @@ const run=(route,at,off=0,dir=1)=>async()=>{
       traffic:Float64Array.from(tile.traffic.flatMap(l=>[l.x,l.z,l.a,l.b,l.length,l.dx,l.dz,l.q,l.sign,l.speed,l.spacing,l.phase,+l.bus,l.lane,l.offset,l.stop??NaN,
         l.crossing?.x??NaN,l.crossing?.axis??NaN,l.entry,l.exit]))})
   }
-  return {input:{...input,u,v,...Object.fromEntries(take.map(([n,f])=>[n,f()]))},output:tiles}
+  // 낮과 출근 시각에 역 근처를 걷는 사람.
+  const people=[[3,12.5*3600],[47.3,8.2*3600]].map(([time,clock])=>{
+    updateStreetWalkers(kit,scene,new T.Vector3(p.x,p.y+3,p.z),time,clock,true,false)
+    const m=scene.getObjectByName('Seoul sidewalk walkers'),count=m?.visible?m.count:0
+    return Float32Array.from({length:count*15},(_,i)=>{
+      const j=i%15,n=Math.floor(i/15)
+      return j<12?m.instanceMatrix.array[n*16+Math.floor(j/3)*4+j%3]:m.instanceColor.array[n*3+j-12]
+    })
+  })
+  return {input:{...input,u,v,eye:[p.x,p.y+3,p.z],...Object.fromEntries(take.map(([n,f])=>[n,f()]))},output:{tiles,people}}
 }
 export default {
   oksu:run('K3','옥수'),jamsil:run('K2','잠실나루'),hanyang:run('K2','한양대'),ttukseom:run('K7','자양'),

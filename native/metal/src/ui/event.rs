@@ -2,6 +2,17 @@
 //! the page. AppKit, UIKit and recorded sessions all produce these.
 use super::gesture::Phase;
 
+/// System settings which change how the controls look and move.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Comfort {
+    /// Reduce motion.
+    pub still: bool,
+    /// A screen reader runs, so nothing may fade away.
+    pub steady: bool,
+    /// Increase contrast.
+    pub contrast: bool,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
     /// Mouse or a synthesised pointer, in CSS pixels.
@@ -42,6 +53,7 @@ pub enum Event {
     /// Held keys and buttons are released.
     Blur,
     Visible(bool),
+    Comfort(Comfort),
 }
 
 pub fn quoted(text: &str) -> String {
@@ -50,13 +62,14 @@ pub fn quoted(text: &str) -> String {
 
 impl Event {
     /// The call on the page while the web code still runs it. Touches go
-    /// through `Touches` first and have none of their own.
+    /// through `Touches` first and, like the system settings, have none of
+    /// their own.
     pub fn script(&self) -> String {
         match self {
             Self::Pointer { event, x, y, buttons, id, kind } => {
                 format!("game.cursor=ui.pointer('{event}',{x},{y},{buttons},{id},'{kind}')")
             }
-            Self::Touch { .. } => String::new(),
+            Self::Touch { .. } | Self::Comfort(_) => String::new(),
             Self::Wheel { x, y, dx, dy, modifiers } => format!("ui.wheel({x},{y},{dx},{dy},{modifiers})"),
             Self::Key { code, name, down, repeat, modifiers } => {
                 let code = quoted(code);

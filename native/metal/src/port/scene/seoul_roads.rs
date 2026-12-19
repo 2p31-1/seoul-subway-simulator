@@ -652,6 +652,7 @@ mod tests {
     use super::*;
     use crate::oracle::{check, course, model, Value};
     use crate::scene::land::Surface;
+    use crate::scene::street_walkers::update_street_walkers;
     use crate::scene::road_features::load_road_features;
     use crate::scene::road_network::tests::{data, network};
     use crate::scene::seoul_facades::load_seoul_trees;
@@ -680,7 +681,7 @@ mod tests {
         }
     }
 
-    fn tiles(source: &StreetSource, roads: &Arc<RoadNetwork>, u: i32, v: i32) -> Value {
+    fn tiles(source: &StreetSource, roads: &Arc<RoadNetwork>, u: i32, v: i32) -> (Value, Vec<RoadTile>) {
         let StreetSource { course, kit, .. } = source;
         let mut present = HashSet::new();
         let mut tiles = vec![];
@@ -725,7 +726,7 @@ mod tests {
             ]));
             kept.push(tile);
         }
-        Value::List(tiles)
+        (Value::List(tiles), kept)
     }
 
     #[test]
@@ -754,7 +755,7 @@ mod tests {
             let ground = Arc::new(|x, z| Ground.ground(x, z));
             let grade = Arc::new(RoadGrade::new(course.clone(), ground, clearance.clone(), roads.clone()));
             let source = StreetSource { course: course.clone(), kit: kit.clone(), land, clearance, grade };
-            tiles(&source, &roads, input["u"].num() as i32, input["v"].num() as i32)
+            tiles(&source, &roads, input["u"].num() as i32, input["v"].num() as i32).0
         });
     }
 
@@ -778,21 +779,22 @@ mod tests {
             let (u, v) = (input["u"].num() as i32, input["v"].num() as i32);
             let present: HashSet<Cell> = (u - 2..=u + 2).flat_map(|i| (v - 2..=v + 2).map(move |j| (i, j))).collect();
             let streets = Streets { roads: roads.clone(), tiles: Arc::new(present.clone()) };
+            // The quickest of several rounds of each tile, as the machine may be busy.
             let mut times = vec![];
-            for round in 0..4 {
-                for cell in &present {
+            for cell in &present {
+                let mut best = f64::INFINITY;
+                for _ in 0..8 {
                     let start = Instant::now();
                     let mut grove = Batch::new(&course, &kit, "");
                     grove.streets = Some(streets.check());
                     let tile = RoadTile::new(&source, &grove, *cell, &streets);
                     std::hint::black_box((&tile.street, grove.finish()));
-                    if round > 0 {
-                        times.push(start.elapsed().as_secs_f64() * 1e3);
-                    }
+                    best = best.min(start.elapsed().as_secs_f64() * 1e3);
                 }
+                times.push(best);
             }
             times.sort_by(f64::total_cmp);
-            println!("{name}: levels {solved:.1?}, tile median {:.2} ms, worst {:.2} ms", times[times.len() / 2], times[times.len() - 1]);
+            println!("{name}: levels {solved:.1?}, tile median {:.2} ms, slowest {:.2} ms", times[times.len() / 2], times[times.len() - 1]);
         }
     }
     /// Answers of the web's terrain, by the bits of the arguments.
@@ -840,6 +842,8 @@ mod tests {
     fn real_ground_same_as_web() {
         load_road_features(&data("seoul-road-features.bin")).unwrap();
         let maps = LandData::load().unwrap();
+        // The comparison of people means nothing unless there are some.
+        let met = std::cell::Cell::new(0);
         check("scene/seoul-roads-real", |_, input| {
             let (course, kit) = (course(input), Surfaces::open());
             load_seoul_trees(&kit);
@@ -852,7 +856,16 @@ mod tests {
             let ground = Arc::new(move |x, z| base.road_base(x, z));
             let grade = Arc::new(RoadGrade::new(course.clone(), ground, clearance.clone(), roads.clone()));
             let source = StreetSource { course, kit, land, clearance, grade };
-            tiles(&source, &roads, input["u"].num() as i32, input["v"].num() as i32)
+            let (tiles, kept) = tiles(&source, &roads, input["u"].num() as i32, input["v"].num() as i32);
+            let people = [(3., 12.5 * 3600.), (47.3, 8.2 * 3600.)].map(|(time, clock)| {
+                let mut pieces = vec![];
+                let walkers = kept.iter().map(|t| &t.walkers[..]).filter(|w| !w.is_empty());
+                update_street_walkers(&mut pieces, walkers, input["eye"].vec3(), time, clock, false);
+                Value::F32(bytemuck::cast_slice(&pieces).to_vec())
+            });
+            met.set(met.get() + people[1].nums().len() / 15);
+            Value::object([("tiles", tiles), ("people", Value::List(people.into()))])
         });
+        assert!(met.get() > 1000, "{} body parts", met.get());
     }
 }
