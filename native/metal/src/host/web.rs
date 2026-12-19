@@ -175,21 +175,19 @@ mod tests {
     #[test]
     fn a_released_scene_is_collected_on_a_worker_thread() {
         // The engine puts off collecting a small heap whatever it is asked,
-        // so this has to be some twenty megabytes.
-        let left = |ask: &'static str| {
-            let work = move || {
-                let engine = Engine::new(&public());
-                let make = "globalThis.seen=[];(()=>{for(let i=0;i<20000;i++)\
-                            seen.push(new WeakRef({data:new Array(100).fill(i)}))})()";
-                engine.run(make, "make").unwrap();
-                engine.run(ask, "ask").unwrap();
-                engine.eval_number("seen.filter(r=>r.deref()).length").unwrap()
-            };
-            std::thread::spawn(work).join().unwrap()
+        // so this has to be some twenty megabytes. It may also have collected
+        // a part on its own before, so only what is left is checked.
+        let work = move || {
+            let engine = Engine::new(&public());
+            let make = "globalThis.seen=[];(()=>{for(let i=0;i<20000;i++)\
+                        seen.push(new WeakRef({data:new Array(100).fill(i)}))})()";
+            engine.run(make, "make").unwrap();
+            engine.run("native.garbage()", "ask").unwrap();
+            engine.eval_number("seen.filter(r=>r.deref()).length").unwrap()
         };
-        assert!(left("0") > 10000.);
+        let left = std::thread::spawn(work).join().unwrap();
         // The stack is scanned conservatively, so a few may stay.
-        assert!(left("native.garbage()") < 200.);
+        assert!(left < 200., "{left}");
     }
 
     #[test]
