@@ -5,15 +5,15 @@ use super::riverside::SeoulWater;
 use crate::course::Course;
 use crate::geom::{Geometry, Has, Vertex};
 use crate::seoul::cover::Cover;
-use std::collections::HashMap;
+use crate::material::KeyMap;
 
 pub type Key = (i32, i32);
 /// Heights of the 4096 m tiles, 65 × 65 samples of 64 m.
-pub type Raster = HashMap<Key, Box<[i16]>>;
+pub type Raster = KeyMap<Key, Box<[i16]>>;
 /// 33 × 33 samples of 128 m, including the shared east and south edges.
 /// The upper three bits are the land cover. The apron contains only tiles
 /// that were absent from the detailed route grid.
-pub type Hills = HashMap<Key, Box<[u16]>>;
+pub type Hills = KeyMap<Key, Box<[u16]>>;
 const SIZE: f64 = 4096.;
 const RADIUS: f64 = 12400.;
 
