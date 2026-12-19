@@ -7,15 +7,18 @@ use seoul_port::scene::verge::{VergeLand, set_verge_land};
 use seoul_port::scene::way::track_section;
 
 #[test]
+#[ignore = "needs PORT_REVIEW_DIR"]
 fn track_sections() {
     compare_shapes("track", |c, kit, a| track_section(c, kit, a, a + 60.).model);
 }
 #[test]
+#[ignore = "needs PORT_REVIEW_DIR"]
 fn track_section_edges() {
     compare_cells("edges", |c, kit, a, length| track_section(c, kit, a, a + length).model);
 }
 /// `land` in scripts/port/review/shapes.mjs.
 #[test]
+#[ignore = "needs PORT_REVIEW_DIR"]
 fn track_sections_on_land() {
     compare_shapes("land", |c, kit, a| {
         set_verge_land(

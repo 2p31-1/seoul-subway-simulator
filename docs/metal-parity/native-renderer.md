@@ -65,6 +65,14 @@ Metal은 처음 보는 셰이더를 오래 컴파일하고 다음부터 캐시�
 
 정점 배치가 달라 두 목록은 따로 모은다. 첫 화면은 그 화면에 필요한 셰이더를 목록의 앞으로 당겨(`Warmer::fetch`) 그것만 기다리고, 나머지는 뒤에서 이어 만든다. 그 뒤에 목록에 없던 셰이더가 처음 나오면 다른 스레드에서 만들고, 준비될 때까지 그 그리기만 건너뛴다. 미룬 수는 `Stats::waiting`이고, `unfinished()`가 참이면 장면이 그대로여도 다시 그려야 한다. 빠진 물체가 있는 채로 찍은 역 반사 프로브는 준비된 뒤 한 번 다시 찍는다. 묶음 경로는 재질 사진도 다른 스레드에서 푼다. 캡처는 기본값대로 모두 기다린다.
 
+`warm.json`에 빠진 것은 비교용 포즈와 주행을 모두 돌며 찾는다. 낮은 화질과 역 반사의 것은 앱이 목록에서 이끌어 내므로 빠진 것으로 세지 않는다. `--check`를 빼면 찾은 것을 목록에 더한다.
+
+```sh
+cargo build --release --locked --target-dir target --example shaders      # native/metal에서
+node scripts/shader-scenes.mjs > /tmp/scenes.json                        # 이름을 주면 그 장면만
+target/release/examples/shaders /tmp/scenes.json src/render/web/warm.json --check
+```
+
 ### 갱구에서 멈추지 않기
 
 땅속과 지상의 환경맵은 크기가 다르다. three.js는 크기를 셰이더 상수로 적으므로 그대로 옮기면 갱구에서 보이는 재질이 모두 새 셰이더가 된다. 여기서는 밉의 수를 유니폼 `web_envMapMaxLod`로 받아 변형이 늘지 않는다. 낮 하늘의 환경맵은 첫 화면에서 미리 걸러 둔다.

@@ -73,10 +73,11 @@ export async function captureNative(pose,file){
 }
 
 async function play(engine,pose,file,script){
+  if(pose.service||pose.then)throw Error('service와 then은 이식한 장면(--scene native)으로 비교합니다')
   const list=file+'.play'
   await writeFile(list,[...script,'shot '+file].join('\n')+'\n')
   const prefs={muted:true,quality:'high',light:'real',time:pose.time,weather:pose.weather,shake:false,assist:false,
-    terrain:true,roads:true,cars:true,passengers:true,fps:false,mouseLook:false}
+    terrain:true,roads:true,cars:true,passengers:true,fps:false,mouseLook:false,...pose.prefs}
   const args=[engine,'--mute','--size',pose.size.join('x'),'--wall',String(Date.parse(pose.date+'T12:00:00+09:00')),
     '--prefs',JSON.stringify(prefs),'--play',list]
   try{

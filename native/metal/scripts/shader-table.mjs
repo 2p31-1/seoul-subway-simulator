@@ -32,9 +32,10 @@ const unnamed=[
 // 드물게 보여 장면 자료에 잘 나오지 않는 것은 웹 모듈이 고치는 함수를 바로 부른다.
 function* direct(){
   const run=(key,patch,type='MeshStandardMaterial')=>{
-    const shader={uniforms:{},defines:{STANDARD:''},vertexShader:library[type].vertex,fragmentShader:library[type].fragment}
+    const defines=type==='MeshStandardMaterial'?{STANDARD:''}:{}
+    const shader={uniforms:{},defines,vertexShader:library[type].vertex,fragmentShader:library[type].fragment}
     patch(shader)
-    return [{type,key,name:key,defines:{STANDARD:''},uniforms:shader.uniforms},{vertex:shader.vertexShader,fragment:shader.fragmentShader}]
+    return [{type,key,name:key,defines,uniforms:shader.uniforms},{vertex:shader.vertexShader,fragment:shader.fragmentShader}]
   }
   const list=new Map(),kit={set:(key,m)=>list.set(key,m),material:key=>list.get(key),keep:v=>v}
   for(const kind of ['cast-panel','seoul-pier']){castFinish(kit,kind);yield run(kind,list.get(kind).onBeforeCompile)}
@@ -42,7 +43,9 @@ function* direct(){
   for(const car of makeIntercity('itx').cars)for(const {material:m} of car.children)express.set(m.customProgramCacheKey(),m.onBeforeCompile)
   for(const [key,patch] of express)yield run(key,patch)
   yield run('seoul-tunnel-cut',new SeoulLand(new T.Scene()).support.onBeforeCompile)
-  yield run('banghwa',s=>{s.fragmentShader=s.fragmentShader.replace('#include <fog_fragment>',skylineFog)})
+  // 방화대교의 조명 띠만 빛을 받지 않는 재질이다.
+  for(const type of ['MeshStandardMaterial','MeshBasicMaterial'])
+    yield run('banghwa',s=>{s.fragmentShader=s.fragmentShader.replace('#include <fog_fragment>',skylineFog)},type)
 }
 const own=/^(src:|shader:[0-9a-f]{8}$)/
 function* materials(file){

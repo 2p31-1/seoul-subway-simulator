@@ -9,7 +9,8 @@ export const views=['cab','front','passenger','window','exterior','drone','free'
 export const screens=['select','help','settings','pause','stops','schedule','search','chart']
 const weathers=['clear','cloudy','rain','snow','fog']
 const keys=new Set(['id','tags','note','route','dir','station','offset','view','yaw','pitch','fov','spot','world','orbit',
-  'time','date','weather','speed','notch','doors','hud','screen','size','elapsed','metal','headlight','foglight','vehicle'])
+  'time','date','weather','speed','notch','doors','hud','screen','size','elapsed','metal','headlight','foglight','vehicle','prefs','service','then'])
+const settings={quality:['high','low'],terrain:[true,false],roads:[true,false],cars:[true,false],passengers:[true,false]}
 const root=new URL('../../',import.meta.url)
 
 /** Fill the defaults and find the web departure station. The web trip
@@ -32,6 +33,11 @@ export async function loadPoses(file=process.env.PARITY_POSES||new URL('poses.js
     assert.ok(!p.screen||screens.includes(p.screen),fail('screen '+p.screen))
     assert.ok(!p.world||p.view==='free'&&p.world.length===6&&p.world.every(Number.isFinite),fail('world needs six numbers and the free view'))
     assert.match(p.time,/^([01]\d|2[0-3]):[0-5]\d$/,fail('time'))
+    assert.match(p.service??p.time,/^([01]\d|2[0-3]):[0-5]\d$/,fail('service'))
+    const {time,weather,...then}=p.then??{}
+    for(const [key,value] of Object.entries({...p.prefs}).concat(Object.entries(then)))assert.ok(settings[key]?.includes(value),fail('setting '+key))
+    assert.match(time??p.time,/^([01]\d|2[0-3]):[0-5]\d$/,fail('then.time'))
+    assert.ok(weathers.includes(weather??p.weather),fail('then.weather'))
     assert.match(p.date,/^\d{4}-\d\d-\d\d$/,fail('date'))
     const stops=net[p.route].stops,last=p.route==='K2'?stops.length-1:stops.length
     const at=stops.findIndex(s=>(s.name===p.station||s.code===p.station)&&boardable(p.route,s.name))

@@ -291,7 +291,8 @@ mod tests {
     use crate::model::Model;
     use crate::scene::land::Surface;
     use crate::scene::oksu_park::oksu_park;
-    use crate::scene::seoul_land::{LandData, SeoulLand, tests::joined};
+    use crate::oracle::joined;
+    use crate::scene::seoul_land::{LandData, SeoulLand};
     use crate::scene::street_finish::street_materials;
     use crate::scene::woodland::decode;
 

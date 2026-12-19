@@ -76,7 +76,7 @@ pub fn compare_shapes(name: &str, build: impl Fn(&Arc<Course>, &Arc<Surfaces>, f
 }
 /// 칸의 길이도 자료에 적힌 묶음. 길이가 없는 묶음은 60 m다.
 pub fn compare_cells(name: &str, build: impl Fn(&Arc<Course>, &Arc<Surfaces>, f64, f64) -> Model) {
-    let Some(dir) = folder() else { return };
+    let dir = folder();
     let (courses, web) = (read(&dir, "courses"), read(&dir, &format!("shapes-{name}")));
     let filter = std::env::var("PORT_REVIEW_LINE").ok();
     let (kit, mut shapes) = (kit(), HashMap::new());

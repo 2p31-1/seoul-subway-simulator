@@ -5,16 +5,22 @@ const arrays=new Map([[Float32Array,5],[Float64Array,6],[Uint32Array,7],[Int32Ar
   [Uint8ClampedArray,11],[Int8Array,12]])
 
 export function encode(value){
-  const parts=[]
-  const byte=n=>parts.push(Uint8Array.of(n)),u32=n=>parts.push(new Uint8Array(Uint32Array.of(n).buffer))
-  const text=s=>{const b=Buffer.from(s);u32(b.length);parts.push(b)}
+  // 값마다 배열을 따로 만들면 큰 사례가 Node의 기본 메모리를 넘는다. 커지는 버퍼 하나에 이어 적는다.
+  let out=Buffer.allocUnsafe(1<<20),end=0
+  const room=n=>{
+    if(end+n>out.length){const wider=Buffer.allocUnsafe(Math.max(out.length*2,end+n));out.copy(wider,0,0,end);out=wider}
+    end+=n
+    return end-n
+  }
+  const byte=n=>{const at=room(1);out[at]=n},u32=n=>{const at=room(4);out.writeUInt32LE(n,at)}
+  const text=s=>{const n=Buffer.byteLength(s);u32(n);const at=room(n);out.write(s,at)}
   const walk=v=>{
     if(v===null||v===undefined)return byte(0)
     if(typeof v==='boolean')return byte(v?2:1)
-    if(typeof v==='number'){byte(3);return parts.push(new Uint8Array(Float64Array.of(v).buffer))}
+    if(typeof v==='number'){byte(3);const at=room(8);return void out.writeDoubleLE(v,at)}
     if(typeof v==='string'){byte(4);return text(v)}
     const tag=arrays.get(v.constructor)
-    if(tag){byte(tag);u32(v.length);return parts.push(new Uint8Array(v.buffer.slice(v.byteOffset,v.byteOffset+v.byteLength)))}
+    if(tag){byte(tag);u32(v.length);const at=room(v.byteLength);return void out.set(new Uint8Array(v.buffer,v.byteOffset,v.byteLength),at)}
     const plain=describe(v)
     if(Array.isArray(plain)){byte(13);u32(plain.length);return plain.forEach(walk)}
     const entries=Object.entries(plain).filter(e=>typeof e[1]!=='function'&&e[1]!==undefined)
@@ -22,7 +28,7 @@ export function encode(value){
     for(const [k,x] of entries){text(k);walk(x)}
   }
   walk(value)
-  return Buffer.concat(parts)
+  return out.subarray(0,end)
 }
 
 function describe(v){
@@ -58,6 +64,7 @@ export function geometry(g){
     extra:Object.fromEntries(Object.entries(rest).filter(([,a])=>!a.isInstancedBufferAttribute).map(([k,a])=>[k,flat(a)]))}
 }
 
+const sides=['front','back','double']
 /** 나무를 그리기 목록으로 편다. 순서는 장면을 그릴 때의 순회 순서다. */
 export function draws(root){
   root.updateMatrixWorld(true)
@@ -67,7 +74,7 @@ export function draws(root){
     // 개수가 0인 InstancedMesh는 아무것도 그리지 않는다. Rust는 이런 그리기를 만들지 않는다.
     if((o.isMesh||o.isPoints||o.isLine)&&!(o.isInstancedMesh&&!o.count)){
       const list=Array.isArray(o.material)?o.geometry.groups.map((g,i)=>[o.material[g.materialIndex],i]):[[o.material,null]]
-      for(const [m,group] of list)out.push({geometry:geometry(o.geometry),material:m.name,vertexColors:m.vertexColors,instances:o.isInstancedMesh?instances(o):null,
+      for(const [m,group] of list)out.push({geometry:geometry(o.geometry),material:m.name,vertexColors:m.vertexColors,look:look(m),instances:o.isInstancedMesh?instances(o):null,
         sphere:o.isInstancedMesh?(o.boundingSphere??(o.computeBoundingSphere(),o.boundingSphere)):null,group,world:o.matrixWorld,
         cast:o.castShadow,receive:o.receiveShadow,culled:o.frustumCulled,order:o.renderOrder,depth:!!o.customDepthMaterial,layers:o.layers.mask,visible,range})
     }
@@ -80,6 +87,22 @@ export function draws(root){
   visit(root,true,null)
   return out
 }
+/** 재질 값. 화소는 양이 많아 지문만 싣는다. */
+const sums=new WeakMap()
+function look(m){
+  const {color,emissive,normalScale,...out}=material(m)
+  // 다른 문맥으로 옮겨도 남도록 three.js의 값을 배열로 푼다.
+  for(const [k,v] of Object.entries({color,emissive,normalScale}))if(v)out[k]=describe(v)
+  // 이름을 붙이지 않은 셰이더 수정은 함수 본문이 키다. Rust는 재질의 이름을 쓴다.
+  if(out.program?.includes('=>'))out.program=m.name
+  for(const k of maps)if(out[k]){
+    const bytes=out[k].image
+    if(ArrayBuffer.isView(bytes)&&!sums.has(bytes))sums.set(bytes,hash(bytes))
+    out[k]={...out[k],image:sums.get(bytes)??bytes,matrix:[...out[k].matrix.elements]}
+  }
+  return out
+}
+const hash=bytes=>{let a=0x811c9dc5;for(const b of bytes)a=Math.imul(a^b,0x01000193)>>>0;return a}
 /** Instance와 같은 15개 수: 행렬의 네 열에서 위 세 행, 그리고 색. */
 function instances(o){
   const m=o.instanceMatrix.array,c=o.instanceColor?.array,out=new Float32Array(o.count*15)
@@ -97,7 +120,7 @@ export function material(m){
   const own=m.isShaderMaterial
   const program=own?m.name:m.onBeforeCompile!==plainCompile?m.customProgramCacheKey():null
   const out={name:m.name,type:m.type,color:m.color,emissive:m.emissive,emissiveIntensity:m.emissiveIntensity,roughness:m.roughness,metalness:m.metalness,
-    opacity:m.opacity,transparent:m.transparent,alphaTest:m.alphaTest,side:['front','back','double'][m.side],forceSinglePass:m.forceSinglePass,
+    opacity:m.opacity,transparent:m.transparent,alphaTest:m.alphaTest,side:sides[m.side],forceSinglePass:m.forceSinglePass,
     blending:m.blending,depthWrite:m.depthWrite,depthTest:m.depthTest,colorWrite:m.colorWrite,vertexColors:m.vertexColors,fog:own?m.fog:m.fog??null,
     toneMapped:m.toneMapped,polygonOffset:m.polygonOffset?[m.polygonOffsetFactor,m.polygonOffsetUnits]:null,normalScale:m.normalScale,bumpScale:m.bumpScale,
     aoMapIntensity:m.aoMapIntensity,envMapIntensity:m.envMapIntensity,program}

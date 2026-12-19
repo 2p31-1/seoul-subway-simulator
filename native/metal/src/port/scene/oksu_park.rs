@@ -1407,7 +1407,7 @@ mod tests {
     }
     fn kit_with(lamps: bool) -> Arc<Surfaces> {
         let kit = Surfaces::open();
-        kit.set("Seoul foliage", (*kit.material(Mat::BASE)).clone());
+        kit.set("Seoul foliage", kit.material(Mat::BASE).plain_copy());
         if lamps {
             for key in ["Street LEDs", "Street lighting"] {
                 kit.set(key, Material { color: rgb(0.83, 0.83, 0.83), ..Material::basic() });

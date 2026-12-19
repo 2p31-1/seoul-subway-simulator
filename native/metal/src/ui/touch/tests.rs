@@ -6,7 +6,7 @@
 //! TOUCH_STATES narrows the states, TOUCH_OUTPUT receives pictures.
 use super::{
     Command, Kind, Part, Pointer, Press, Screen, Sheet, TouchHud, Way,
-    draw::Draw,
+    draw::{Area, Draw},
     frame::{Cue, Frame, Pose, build},
     reading, visible_share,
     trip::{Journey, Phase, Scene, Trip, View},
@@ -564,4 +564,84 @@ fn frame_cost() {
         list.sort_by(f64::total_cmp);
     }
     println!("배치 중앙값 {:.3} ms, 그리기 중앙값 {:.3} ms, 95% {:.3} ms, 처음 {first:.2} ms (CPU)", plan[150], paint[150], paint[285]);
+}
+
+/// Like the web the buttons take 0.16 s for the colours of a new state.
+#[test]
+fn buttons_change_their_state_softly() {
+    let (journey, mut trip, scene) = example();
+    (trip.phase, trip.speed, trip.reverser) = (Phase::Closed, 0., 0);
+    let mut hud = TouchHud::new(Screen::new(393., 852., 2., [59., 0., 34., 0.]), 0.);
+    let back = |hud: &TouchHud, way| {
+        let (x, y) = at(hud, Part::Reverser(way));
+        let inside = |a: &Area| a.contains(x, y) && a.w < 100.;
+        hud.frame.draws.iter().rev().find_map(|d| match d {
+            Draw::Fill(a, _, c) if inside(a) => Some(*c),
+            _ => None,
+        })
+    };
+    hud.update(&journey, &trip, &scene, 0.);
+    let (on, off) = (back(&hud, 0), back(&hud, -1));
+    assert_ne!(on, off);
+    trip.reverser = -1;
+    hud.update(&journey, &trip, &scene, 16.);
+    assert_eq!(back(&hud, -1), off);
+    hud.update(&journey, &trip, &scene, 96.);
+    let half = back(&hud, -1);
+    assert!(half != off && half != on, "{half:?}");
+    for now in [176., 256.] {
+        hud.update(&journey, &trip, &scene, now);
+    }
+    assert_eq!((back(&hud, -1), back(&hud, 0)), (on, off));
+}
+
+/// With a sheet open a part may be on the screen twice. The sign and the bar
+/// of the line keep their colour in every frame, and all others are those of
+/// a still picture once the button of the sheet has changed its own.
+#[test]
+fn colours_settle_with_every_sheet() {
+    let (journey, trip, scene) = example();
+    let colours = |hud: &TouchHud| -> Vec<(Area, crate::canvas::color::Color)> {
+        let fills = hud.frame.draws.iter().filter_map(|d| match d {
+            Draw::Fill(a, _, c) | Draw::Ring(a, _, _, c) => Some((*a, *c)),
+            Draw::Icon { area, color, .. } => Some((*area, *color)),
+            Draw::Text { label, x, y, color, .. } => Some((Area::new(*x, *y, label.width, label.height), *color)),
+            _ => None,
+        });
+        fills.collect()
+    };
+    let line = |hud: &TouchHud| {
+        let all = hud.spots().iter().find(|s| s.part == Part::Stops).unwrap().area;
+        let mut list = colours(hud);
+        list.retain(|(a, _)| all.contains(a.x + a.w / 2., a.y + a.h / 2.));
+        list
+    };
+    for (wide, high, insets) in [(402., 874., [62., 0., 34., 0.]), (874., 402., [0., 62., 21., 62.]), (1180., 820., [24., 0., 20., 0.])] {
+        for sheet in [Sheet::Menu, Sheet::Views, Sheet::Cab] {
+            let screen = Screen::new(wide, high, 3., insets);
+            let (mut moving, mut still) = (TouchHud::new(screen, 0.), TouchHud::new(screen, 0.));
+            still.still = true;
+            for hud in [&mut moving, &mut still] {
+                hud.update(&journey, &trip, &scene, 0.);
+            }
+            assert_eq!(colours(&moving), colours(&still));
+            for step in 1..40 {
+                let now = f64::from(step) * 16.;
+                for hud in [&mut moving, &mut still] {
+                    if step == 2 {
+                        hud.open(Some(sheet), now, super::SHEET_IDLE);
+                    }
+                    hud.update(&journey, &trip, &scene, now);
+                }
+                assert!(line(&still).len() > 4);
+                assert_eq!(line(&moving), line(&still), "{wide} {sheet:?} {step}");
+                // 0.16 s after the sheet has opened.
+                if !(2..14).contains(&step) {
+                    assert_eq!(colours(&moving), colours(&still), "{wide} {sheet:?} {step}");
+                }
+            }
+            let stops = moving.spots().iter().filter(|s| s.part == Part::Stops).count();
+            assert!(sheet != Sheet::Menu || stops == 2, "{stops}");
+        }
+    }
 }

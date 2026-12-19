@@ -2,7 +2,7 @@
 //! `scripts/port/coverage.mjs` compares with the web scene module by module.
 //! The layout is described in docs/metal-parity/port-progress.md.
 use crate::geom::ExtraData;
-use crate::material::Surfaces;
+use crate::material::{Blending, Material, Param, Side, Surfaces};
 use crate::model::{Model, Shape, Topology};
 use serde_json::{Map, Value as J, json};
 use std::path::PathBuf;
@@ -34,6 +34,59 @@ impl Blob {
     }
 }
 
+/// The values under the names of a `.scn` material. Textures go without their
+/// pictures: `PORT_CANVAS=1` compares those.
+fn material(m: &Material) -> J {
+    let side = |s: Side| match s {
+        Side::Front => "front",
+        Side::Back => "back",
+        Side::Double => "double",
+    };
+    let blending = match m.blending {
+        Blending::Off => "none",
+        Blending::Normal => "normal",
+        Blending::Additive => "additive",
+        Blending::Multiply => "multiply",
+        Blending::Custom => "custom",
+    };
+    let uniforms: Map<String, J> = (m.params.iter())
+        .filter_map(|(k, p)| match p {
+            Param::Texture(_) => None,
+            Param::Number(v) => Some((k.to_string(), json!(v))),
+            Param::Numbers(v) => Some((k.to_string(), json!(v))),
+        })
+        .collect();
+    let maps = [
+        ("map", &m.map),
+        ("normalMap", &m.normal_map),
+        ("roughnessMap", &m.roughness_map),
+        ("metalnessMap", &m.metalness_map),
+        ("emissiveMap", &m.emissive_map),
+        ("alphaMap", &m.alpha_map),
+        ("aoMap", &m.ao_map),
+        ("bumpMap", &m.bump_map),
+    ];
+    let maps: Map<String, J> = (maps.into_iter())
+        .filter_map(|(k, t)| {
+            let t = t.as_ref()?;
+            Some((k.into(), json!({"colorSpace": if t.srgb { "srgb" } else { "linear" }, "anisotropy": t.anisotropy})))
+        })
+        .collect();
+    let mut out = json!({
+        "name": m.name, "color": m.color.to_array(), "roughness": m.roughness, "metalness": m.metalness, "opacity": m.opacity,
+        "transparent": m.transparent, "alphaTest": m.alpha_test, "vertexColors": m.vertex_colors, "side": side(m.side),
+        "shadowSide": m.shadow_side.map(side), "blending": blending, "depthWrite": m.depth_write, "depthTest": m.depth_test,
+        "colorWrite": m.color_write, "emissive": m.emissive.to_array(), "emissiveIntensity": m.emissive_intensity,
+        "toneMapped": m.tone_mapped, "fog": m.fog, "envMapIntensity": m.env_map_intensity,
+        "normalScale": [m.normal_scale.x, m.normal_scale.y], "bumpScale": m.bump_scale, "aoMapIntensity": m.ao_map_intensity,
+        "polygonOffset": m.polygon_offset, "flatShading": m.flat_shading, "maps": maps, "uniforms": uniforms,
+    });
+    // Only a transparent surface with two sides can be drawn in two passes.
+    if m.transparent && m.side == Side::Double {
+        out["forceSinglePass"] = m.force_single_pass.into();
+    }
+    out
+}
 /// `module` is the web path of the only module that ran, such as
 /// `src/scene/way.ts`; None for a whole scene.
 pub fn bytes(input: &str, module: Option<&str>, model: &Model, kit: &Surfaces) -> Vec<u8> {
@@ -98,8 +151,7 @@ pub fn bytes(input: &str, module: Option<&str>, model: &Model, kit: &Surfaces) -
         draws.push(json!({
             "shape": {"attributes": attributes, "index": index},
             "instances": instances,
-            "material": {"name": m.name, "color": m.color.to_array(), "roughness": m.roughness, "metalness": m.metalness,
-                "opacity": m.opacity, "transparent": m.transparent, "alphaTest": m.alpha_test, "vertexColors": m.vertex_colors},
+            "material": material(&m),
             "world": model.world(d.node).elements,
             "kind": kind,
             "order": d.order,

@@ -4,6 +4,8 @@
 pub mod build;
 pub mod controls;
 pub mod ground;
+#[cfg(test)]
+mod late;
 pub mod lighting;
 pub mod pieces;
 pub mod player;
@@ -107,6 +109,8 @@ pub struct RailWorld {
     /// The saloon cameras to draw before the scene.
     pub feed: Option<FeedShots>,
     pub resolution: ResolutionPolicy,
+    /// Goes up when the reflections of the station have to be taken again.
+    pub settings: u32,
     pub day: LightMode,
     net: Arc<Network>,
     air: Air,
@@ -205,6 +209,7 @@ impl RailWorld {
             reflection: Reflection::default(),
             feed: None,
             resolution: ResolutionPolicy::new(),
+            settings: 0,
             day: LightMode::Day,
             net: net.clone(),
             air: Air(city.clone(), land.clone()),
@@ -282,6 +287,7 @@ impl RailWorld {
     /// `updateSettings`, after a change of the preferences.
     pub fn update_settings(&mut self) {
         self.minute = None;
+        self.settings += 1;
         self.resolution.reset();
     }
     /// `audioMode`
@@ -290,6 +296,7 @@ impl RailWorld {
     }
     /// New names on the signs: the stations are built again.
     pub fn refresh_signs(&mut self, sink: &mut dyn SceneSink) {
+        self.settings += 1;
         for i in self.stream.rebuild_stations() {
             self.drop_station(i, sink);
         }
@@ -493,7 +500,7 @@ impl RailWorld {
             (seat.side, seat.z)
         };
         self.view.locate(c, &self.air, &self.player.body, &motion, prefs.shake, seat);
-        self.player.place(&self.kit, sink, sim, &self.view, settle);
+        self.player.place(&self.kit, sink, sim, &self.view);
         self.player.board(sink, sim, &self.view, prefs.passengers, unloading);
 
         let lamps = Switches { headlight: sim.headlight, foglight: sim.foglight };
@@ -545,6 +552,7 @@ impl RailWorld {
             }
         });
         self.feed = if self.view.mode == Mode::Cab { self.player.feed(now, low) } else { None };
+        self.player.finish(sink, settle);
     }
     /// `checkContact`: what the player's train has run into. The caller
     /// passes it on to `Simulation::derail`.

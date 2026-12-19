@@ -437,7 +437,8 @@ mod tests {
     /// The poles and towers along a line, on its real ground.
     #[test]
     fn lines_same_as_web() {
-        use super::super::seoul_land::{LandData, SeoulLand, tests::joined};
+        use super::super::seoul_land::{LandData, SeoulLand};
+        use crate::oracle::joined;
         let (kit, data, files) = (Surfaces::open(), Power::open(), LandData::load().unwrap());
         check("scene/powerlines-line", |_, input| {
             let course = joined(input);

@@ -2771,7 +2771,7 @@ impl Renderer {
 
     /// 아직 건너뛰는 것이 있어, 장면이 그대로여도 다시 그려야 한다.
     pub fn unfinished(&self) -> bool {
-        self.late || !self.retry.is_empty() || !self.wanted.is_empty()
+        self.late || !self.retry.is_empty() || !self.wanted.is_empty() || self.memory.waiting.is_some()
     }
 
     pub fn profile(&mut self, on: bool) {

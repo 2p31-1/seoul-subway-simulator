@@ -1,6 +1,7 @@
 //! 선로 모듈을 모든 노선과 방향에서 웹의 결과와 비트 단위로 비교한다.
 //! 자료는 `scripts/port/review/track.mjs`가 만들고 폴더를 `PORT_REVIEW_DIR`로 준다.
-//! 폴더가 없으면 건너뛴다.
+//! 자료가 있어야 하므로 평소에는 건너뛴 시험(ignored)으로 센다.
+//! `PORT_REVIEW_DIR=<폴더> cargo test -p seoul-port --test 'review_*' -- --ignored`
 pub mod shapes;
 use seoul_port::course::{Course, HanCrossing, Track, TrackStop, Tracks};
 use seoul_port::lines::{Line, Stop};
@@ -11,8 +12,8 @@ use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-pub fn folder() -> Option<PathBuf> {
-    std::env::var_os("PORT_REVIEW_DIR").map(PathBuf::from)
+pub fn folder() -> PathBuf {
+    std::env::var_os("PORT_REVIEW_DIR").expect("PORT_REVIEW_DIR=<track.mjs가 만든 폴더>").into()
 }
 pub fn read(dir: &std::path::Path, name: &str) -> Value {
     serde_json::from_slice(&std::fs::read(dir.join(name).with_extension("json")).unwrap()).unwrap()
@@ -40,7 +41,7 @@ pub fn nums<const N: usize>(v: &Value) -> [f64; N] {
 }
 /// 2호선과 성수 지선의 네 방향.
 fn seongsu() -> [Arc<Course>; 4] {
-    let all = read(&folder().unwrap(), "seongsu");
+    let all = read(&folder(), "seongsu");
     std::array::from_fn(|i| course(&all[i]))
 }
 pub fn course(v: &Value) -> Arc<Course> {
@@ -158,7 +159,7 @@ pub fn same(a: &Cell, b: &Cell) -> bool {
 }
 /// `port`의 값은 자료의 열과 같은 순서여야 한다. 객체의 열은 이름순이다.
 pub fn compare(name: &str, port: impl Fn(&Arc<Course>, &Value) -> Vec<Cell>) {
-    let Some(dir) = folder() else { return };
+    let dir = folder();
     let (courses, web) = (read(&dir, "courses"), read(&dir, name));
     let (mut total, mut bad) = (0, vec![]);
     for v in courses.as_array().unwrap() {
@@ -174,6 +175,7 @@ pub fn compare(name: &str, port: impl Fn(&Arc<Course>, &Value) -> Vec<Cell>) {
             bad.push(format!("{id}: 웹 {}개 이식 {}개, 다른 값 {}개 {}", want.len(), got.len(), wrong.len(), first.unwrap_or_default()));
         }
     }
+    assert!(total > 0, "{name}: 비교한 값이 없음");
     println!("{name}: 값 {total}개, 다른 노선 {}개", bad.len());
     assert!(bad.is_empty(), "{name}\n{}", bad.join("\n"));
 }

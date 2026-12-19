@@ -14,12 +14,7 @@ pub struct Hands<A> {
     pub held: Option<A>,
     /// Chosen with the keyboard.
     pub focus: Option<A>,
-    motion: Motion<(A, Change)>,
-}
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-enum Change {
-    Over,
-    Held,
+    motion: Motion<A>,
 }
 impl<A: Copy + Eq + Hash> Default for Hands<A> {
     fn default() -> Self {
@@ -34,6 +29,10 @@ impl<A: Copy + Eq + Hash> Hands<A> {
     /// Returns whether the next frame looks different.
     pub fn step(&mut self, seconds: f32) -> bool {
         self.motion.step(seconds)
+    }
+    /// Once for each new tree.
+    pub fn tint(&mut self, tree: &mut Tree<A>) {
+        self.motion.tint(tree);
     }
 }
 
@@ -81,10 +80,10 @@ impl<'a, A: Copy + Eq + Hash> Ui<'a, A> {
         self.tree.picture(style.square(size).fixed(), drawing(icon, color))
     }
 
-    /// How far the pointer colours of a control are faded in, 0 to 1.
+    /// 1 for a control under the pointer, otherwise 0. `Hands::tint` makes
+    /// the change soft.
     pub fn over(&mut self, action: A) -> f32 {
-        let on = self.hands.over == Some(action);
-        self.hands.motion.amount((action, Change::Over), on)
+        f32::from(u8::from(self.hands.over == Some(action)))
     }
     pub fn fade(&mut self, action: A, from: Color, to: Color) -> Color {
         let t = self.over(action);
@@ -105,7 +104,7 @@ impl<'a, A: Copy + Eq + Hash> Ui<'a, A> {
     /// A button. It gives way a little while it is held.
     pub fn control(&mut self, action: A, enabled: bool, style: Style, fill: impl FnOnce(&mut Self)) -> usize {
         let held = enabled && self.hands.held == Some(action) && self.hands.over == Some(action);
-        let deep = self.hands.motion.amount((action, Change::Held), held);
+        let deep = self.hands.motion.amount(action, held);
         let mut style = self.outlined(action, style);
         style.scale *= 1. - 0.03 * deep;
         let on = std::mem::take(&mut self.on);
@@ -113,6 +112,7 @@ impl<'a, A: Copy + Eq + Hash> Ui<'a, A> {
         self.tree.nodes[index].on = on;
         self.tree.nodes[index].action = Some(action);
         self.tree.nodes[index].enabled = enabled;
+        self.tree.nodes[index].button = true;
         index
     }
     /// Covers what lies below for the pointer.
