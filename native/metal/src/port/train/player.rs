@@ -16,7 +16,8 @@ use crate::model::{Draw, Model, ModelId, SceneSink};
 use crate::seoul::{brake_blend::BrakeBlend, changeover::ChangeoverState, dispatch::CabDisplay};
 use crate::texture::{Filter, Image, Texture};
 use std::sync::Arc;
-use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError, channel};
+use std::time::{Duration, Instant};
 
 /// Name of the texture the saloon cameras draw into.
 pub const SALOON_FEED: &str = "saloon-monitor";
@@ -119,8 +120,11 @@ impl Screens {
         out
     }
 }
-/// The screens on a thread of their own, so that a frame never waits for
-/// lettering. While it is busy only the latest state is kept.
+/// How long the end of a frame waits for its screens. What takes longer, such
+/// as the first use of a typeface, turns up in a later frame.
+const PATIENCE: Duration = Duration::from_millis(12);
+/// The screens on a thread of their own, which draws them while the rest of
+/// the frame is worked out. While it is busy only the latest state is kept.
 struct Painter {
     jobs: Sender<Job>,
     done: Receiver<Vec<Write>>,
@@ -161,10 +165,19 @@ impl Painter {
         }
         self.send();
     }
-    fn settle(&mut self, sink: &mut dyn SceneSink) {
+    /// Wait until all it has been told is on the screens, or until `end`.
+    fn settle(&mut self, sink: &mut dyn SceneSink, end: Option<Instant>) {
         self.send();
         while self.busy {
-            let list = self.done.recv().expect("the train screens are gone");
+            let list = match end {
+                None => self.done.recv().map_err(|_| RecvTimeoutError::Disconnected),
+                Some(end) => self.done.recv_timeout(end.saturating_duration_since(Instant::now())),
+            };
+            let list = match list {
+                Ok(list) => list,
+                Err(RecvTimeoutError::Timeout) => return,
+                Err(RecvTimeoutError::Disconnected) => panic!("the train screens are gone"),
+            };
             self.busy = false;
             upload(list, sink);
             self.send();
@@ -303,10 +316,14 @@ impl PlayerTrain {
         self.painter.waiting.frame = Some(Frame::new(&shown, self.train.selected == Some(0)));
         self.painter.poll(sink);
     }
+    /// At the end of the frame, so that its screens go with it as on the web.
+    pub fn finish(&mut self, sink: &mut dyn SceneSink) {
+        self.painter.settle(sink, Some(Instant::now() + PATIENCE))
+    }
     /// Wait until every screen shows the last `update`, for the first
     /// picture and for captures.
     pub fn settle(&mut self, sink: &mut dyn SceneSink) {
-        self.painter.settle(sink)
+        self.painter.settle(sink, None)
     }
     /// In the cab only. `now` in milliseconds; `low` is the low quality setting.
     pub fn feed(&mut self, now: f64, low: bool) -> Option<FeedShots> {
@@ -520,6 +537,42 @@ mod tests {
             assert!(stage.models.iter().all(|m| m.draws.is_empty()));
             out
         });
+    }
+
+    /// The numbers on the desk belong to the frame they are shown in.
+    #[test]
+    fn screens_go_with_their_frame() {
+        use crate::seoul::network::{Database, departure, seoul_network};
+        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../public/data/seoul.json");
+        let db = Database::read(&std::fs::read(file).unwrap()).unwrap();
+        let (plan, _) = departure(&db, "K2", 3, 1., None, None);
+        let calls: Arc<[StopLabel]> = plan.line.stops[..8].into();
+        let run = Run { destination: calls[7].name.clone(), calls, network: Some(Arc::new(seoul_network(&db))), ..Run::default() };
+        let (kit, mut stage) = (Surfaces::default(), Stage::default());
+        let mut player = PlayerTrain::new(&kit, "player", &plan.line, &run);
+        player.show(&kit, &mut stage);
+        let screen = player.train.coatings.keys[3];
+        let next = run.calls[1].name.clone();
+        let mut frame = |speed: f64, notch: f64, end: &dyn Fn(&mut PlayerTrain, &mut Stage)| {
+            let before = stage.written(&kit, screen);
+            let state = PrintState { speed, notch, line_speed: 80., time: 5., remaining: 900., clock: Some(40000.), ..PrintState::standing(&next) };
+            player.update(&kit, &mut stage, &state);
+            end(&mut player, &mut stage);
+            stage.written(&kit, screen) > before
+        };
+        // The first use of the typefaces may take longer than a frame has.
+        for notch in -4..5 {
+            frame(8., f64::from(notch), &|p, s| p.settle(s));
+        }
+        assert!(!frame(8., 4., &|p, s| p.settle(s)), "drawn without a change");
+        let patient = |p: &mut PlayerTrain, s: &mut Stage| p.painter.settle(s, Some(Instant::now() + Duration::from_secs(20)));
+        for speed in 10..20 {
+            assert!(frame(f64::from(speed), 4., &patient), "{speed} km/h came later");
+        }
+        // With no time to wait nothing is lost. It comes with the next frame.
+        frame(30., 4., &|p, s| p.painter.settle(s, Some(Instant::now())));
+        frame(30., 4., &patient);
+        assert!(!frame(30., 4., &patient));
     }
 
     /// Milliseconds this thread has worked. Other programs do not count.
