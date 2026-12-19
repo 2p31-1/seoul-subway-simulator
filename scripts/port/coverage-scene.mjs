@@ -12,6 +12,8 @@ export function unpack(bytes){
   const view=r=>r&&new arrays[r.type](blob,r.at,r.bytes/arrays[r.type].BYTES_PER_ELEMENT)
   return {magic,json,view}
 }
+// 웹은 작은 도형의 인덱스를 u16으로, Rust는 늘 u32로 적는다. 자료형이 아니라 값을 비교한다.
+const wide=index=>index&&Uint32Array.from(index)
 const identity=JSON.stringify([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1])
 
 /** 웹 장면 묶음(.scn) → 그리기 목록. trace가 있으면 정점과 인스턴스 구간의 출처를 붙인다. */
@@ -50,7 +52,7 @@ export function webDraws(bytes,trace){
   const shape=id=>{
     const key='g'+id;if(cache.has(key))return cache.get(key)
     const g=geometry.get(id),attributes=Object.fromEntries(Object.entries(g.attributes).filter(([,r])=>!r.instanced).map(([k,r])=>[k,{size:r.size,data:view(r)}]))
-    const index=view(g.index),out={attributes,index,hash:sha(...Object.entries(attributes).sort().flatMap(([k,a])=>[k,a.data]),index??'')}
+    const index=wide(view(g.index)),out={attributes,index,hash:sha(...Object.entries(attributes).sort().flatMap(([k,a])=>[k,a.data]),index??'')}
     cache.set(key,out);return out
   }
   // 준비용으로 잠깐 만들었다 지운 물체는 목록에 남아 있어도 화면에 나오지 않는다.
@@ -74,7 +76,7 @@ export function nativeDraws(bytes){
   const {magic,json,view}=unpack(bytes)
   if(magic!=='PMD1')throw Error('PMD1 형식이 아님: '+magic)
   return {input:json.input,module:json.module,draws:json.draws.map(d=>{
-    const attributes=Object.fromEntries(Object.entries(d.shape.attributes).map(([k,r])=>[k,{size:r.size,data:view(r)}])),index=view(d.shape.index)
+    const attributes=Object.fromEntries(Object.entries(d.shape.attributes).map(([k,r])=>[k,{size:r.size,data:view(r)}])),index=wide(view(d.shape.index))
     return {...d,shape:{attributes,index,hash:sha(...Object.entries(attributes).sort().flatMap(([k,a])=>[k,a.data]),index??'')},
       instances:view(d.instances),key:d.material?.name||d.material?.key||'',world:d.world??JSON.parse(identity),owner:json.module}
   })}
@@ -226,7 +228,7 @@ export function compare(web,native,{only,limit=1}={}){
       if(n.material)for(const [k,v] of Object.entries(n.material))if(k!=='key'&&k!=='name'&&k in d.material&&!isDeepStrictEqual(v,d.material[k])){o.flags++;o.first??=`${d.key} 재질 ${k}: 웹 ${JSON.stringify(d.material[k])} Rust ${JSON.stringify(v)}`}
     }
   }
-  for(const n of free)at(n.owner??'?').extra+=size(n)
+  for(const n of free){const o=at(n.owner??'?');o.extra+=size(n);o.first??=`웹에 없는 그리기: ${n.key} ${size(n)}개`}
   return result
 }
 export const passed=r=>!r.off&&!r.missing&&!r.extra&&!r.flags
