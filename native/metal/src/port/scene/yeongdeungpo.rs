@@ -638,7 +638,7 @@ mod tests {
                 row.extend([true, false].map(|down| yeongdeungpo_axis(&c, st, d, down)));
                 Value::from(row)
             });
-            let model = drawn(&c, |b| yeongdeungpo_station(b, st, &[], &labels(&KIT, true), f, 0., &bench(b)));
+            let model = drawn(&c, |b| yeongdeungpo_station(b, st, &[], &labels(&KIT), f, 0., &bench(b)));
             vec![Value::List(rows.collect()), model].into()
         });
     }
