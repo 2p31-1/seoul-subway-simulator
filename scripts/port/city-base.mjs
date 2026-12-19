@@ -1,7 +1,6 @@
 // 도시의 화면 비교용 바탕 장면. 웹 장면 묶음과 함께, 도시를 이식 코드로 다시 만드는 데 필요한 값을 적는다.
 //   PORT_MATH_WASM=<seoul_math.wasm> node scripts/port/city-base.mjs <포즈> <폴더>
 // 폴더에 <포즈>.scn과 <포즈>.city가 생긴다. cargo run -p seoul-port --features oracle --example city-swap 이 읽는다.
-// 지형은 다른 모듈이므로 도시가 물은 자리의 답(땅 높이, 선로, 물, 건축 한계)을 실제 지형에서 기록해 넘긴다.
 import fs from 'node:fs'
 import path from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -26,17 +25,6 @@ const run=async p=>{
   await settle()
   const w=host.world,city=w.city,land=city.land,c=w.course
   if(!land)throw Error('도시가 없는 포즈')
-  // 물은 자리마다 [인자..., 답]
-  const asked={},record=(o,name)=>{
-    const real=o[name].bind(o),seen=new Map();asked[name]=[]
-    o[name]=(...a)=>{
-      const k=a.join()
-      if(!seen.has(k)){const v=real(...a);seen.set(k,v);asked[name].push([...a,v===-Infinity?-1e9:Number(v)])}
-      return seen.get(k)
-    }
-  }
-  for(const name of ['ground','onTrack','water','roadBase'])record(land,name)
-  record(city.envelope,'floor')
   // 지형이 지평선에 더하는 선로와 교량은 도시의 몫이 아니므로 웹 물체로 남긴다.
   const rows=[],skyline=land.skyline.bind(land)
   land.skyline=(b,x,z,tower)=>{
@@ -50,14 +38,12 @@ const run=async p=>{
   city.built.clear();city.last='';city.farKey=''
   city.distantCity.previous='';city.icons.dispose()
   await settle()
-  // 이식 코드가 이름으로 재질을 찾는다.
+  // 웹의 이름 없는 재질. 이식 코드가 이름으로 재질을 찾는다.
   city.icons.mesh.material.name='Seoul landmarks';city.distantCity.blocks.material.name='distant-seoul'
   const ids=o=>{const list=[];o?.traverse(m=>list.push(m.id));return list}
-  const roads={},{x,z}=city.origin
-  for(let i=Math.floor((x-4200)/250);i<=Math.floor((x+4200)/250);i++)for(let j=Math.floor((z-4200)/250);j<=Math.floor((z+4200)/250);j++)
-    if(land.roads[i+','+j])roads[i+','+j]=land.roads[i+','+j]
+  const {x,z}=city.origin
   return {buffer:host.take(),errors:host.errors,port:JSON.stringify({line:c.line,dir:c.dir,track:{...c.track,service:undefined},
-    mode:w.light??w.lightMode??w.mode??null,tiles:[...city.built.keys()].map(k=>k.split(',').map(Number)),last:city.last,origin:[x,z],rows,asked,roads:JSON.stringify(roads),
+    mode:w.light??w.lightMode??w.mode??null,tiles:[...city.built.keys()].map(k=>k.split(',').map(Number)),last:city.last,origin:[x,z],rows,
     streets:[...land.streets.keys()].map(k=>k.split(',').map(Number)),eye:city.seen??null,
     objects:[...[...city.built.values()].flatMap(b=>ids(b.group)),...ids(city.horizon.group),...ids(city.farRoads.group),
       ...ids(city.icons.mesh),...ids(city.distantCity.blocks)],
@@ -72,9 +58,7 @@ for(const p of selectPoses(await loadPoses(),[term])){
   const {buffer,port,errors}=await context.evaluate('('+run+')(JSON.parse(input))')
   if(errors.length)console.error(errors.join('\n'))
   const value=JSON.parse(port)
-  // 긴 수 목록은 이진 배열로 줄인다.
-  for(const k in value.asked)value.asked[k]={width:value.asked[k][0]?.length??0,values:Float64Array.from(value.asked[k].flat())}
   fs.writeFileSync(path.join(out,p.id+'.scn'),Buffer.from(buffer))
   fs.writeFileSync(path.join(out,p.id+'.city'),encode(value))
-  console.log(p.id,(buffer.byteLength/1e6).toFixed(1)+' MB','칸',value.tiles.length,value.last,Object.entries(value.asked).map(([k,v])=>k+' '+v.values.length/(v.width||1)).join(', '))
+  console.log(p.id,(buffer.byteLength/1e6).toFixed(1)+' MB','칸',value.tiles.length,value.last)
 }
