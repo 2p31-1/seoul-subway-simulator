@@ -61,7 +61,7 @@ xcodebuild ... -only-testing:SeoulMetalUITests/NativeGameTests test     # 시뮬
 
 ### 웹 화면과 비교
 
-`scripts/parity/phone.mjs`는 iPhone 17 Pro나 iPad Air 11과 같은 크기와 안전 영역의 웹 화면을 찍고, `phone.py`는 이것을 `PictureTests`가 남긴 같은 이름의 그림과 견준다. 앱의 `Library/Application Support/settings.json`에는 `phone.mjs`의 `prefs`와 같은 설정을 넣는다.
+`scripts/parity/phone.mjs`는 iPhone 17 Pro나 iPad Air 11과 같은 크기와 안전 영역의 웹 화면을 찍고, `phone.py`는 이것을 `PictureTests`가 남긴 같은 이름의 그림과 견준다. 앱의 `Library/Application Support/settings.json`에는 `phone.mjs`의 `prefs`와 같은 설정을 넣고 `PictureTests`만 따로 돌린다. `NativeGameTests`는 그래픽을 `낮음`으로 바꿔 놓는다.
 
 ```sh
 node scripts/parity/phone.mjs <웹 폴더> http://127.0.0.1:5423 phone     # 또는 tablet. npm run build 뒤 PORT=5423 npm start
