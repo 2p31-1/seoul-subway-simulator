@@ -61,14 +61,21 @@ xcodebuild ... -only-testing:SeoulMetalUITests/NativeGameTests test     # 시뮬
 
 ### 웹 화면과 비교
 
-`scripts/parity/phone.mjs`는 iPhone 17 Pro와 같은 크기와 안전 영역의 웹 화면을 찍고, `phone.py`는 이것을 `NativeGameTests`가 남긴 같은 이름의 그림과 견준다. 앱의 `Library/Application Support/settings.json`에는 `phone.mjs`의 `prefs`와 같은 설정을 넣는다.
+`scripts/parity/phone.mjs`는 iPhone 17 Pro나 iPad Air 11과 같은 크기와 안전 영역의 웹 화면을 찍고, `phone.py`는 이것을 `PictureTests`가 남긴 같은 이름의 그림과 견준다. 앱의 `Library/Application Support/settings.json`에는 `phone.mjs`의 `prefs`와 같은 설정을 넣는다.
 
 ```sh
-node scripts/parity/phone.mjs <웹 폴더> http://127.0.0.1:5423     # npm run build 뒤 PORT=5423 npm start
+node scripts/parity/phone.mjs <웹 폴더> http://127.0.0.1:5423 phone     # 또는 tablet. npm run build 뒤 PORT=5423 npm start
 python3 scripts/parity/phone.py <웹 폴더> <앱 폴더> <결과 폴더>
 ```
 
-3호선 옥수 운전실(정차), 2호선 강남 객실, 시작 화면을 비교했다. 채널별 차이의 최댓값으로 본 3D 장면의 차이는 지나가는 자동차와 걷는 승객의 위치, 화면 글자의 가장자리에 몰려 있다. 조작계가 겹치지 않는 옥수의 창밖 구역은 차이의 평균이 0.00(255단계)이다. 그때 보조 표시가 앱에만 없던 것은 휴대폰 조작계를 앱을 켤 때 한 번만 만들어 생긴 오류였고 고쳤다. 고친 뒤의 화소 비교는 아직 하지 않았다.
+시작 화면, 3호선 옥수 운전실(정차, 메뉴, 시점, 일시정지, 설정), 2호선 강남 객실을 세로와 가로로 찍는다. 두 기기 모두 배치와 3D 장면이 같다. 남은 차이는 다음과 같다.
+
+- 찍은 시각이 달라 생기는 것: 지나가는 자동차·열차와 걷는 승객의 위치, 시계, 깜빡이는 표시등, 4초 뒤 사라지는 단추 이름
+- 글자와 테두리의 가장자리(1화소 안)
+- 웹의 `홈 화면에 추가` 단추는 앱에 없고 그 자리가 빈다. 설치한 웹 앱에 있을 이유가 없는 단추다
+- 목록은 웹에서 브라우저가 그리므로 비교하지 않는다
+
+이 비교로 기기를 돌리면 열어 둔 판이 닫히고 사라진 이름이 다시 나타나던 것을 찾아 고쳤다(`turning_keeps_the_touch_controls`).
 
 ### 측정
 
