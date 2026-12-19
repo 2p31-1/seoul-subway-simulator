@@ -2085,4 +2085,46 @@ mod tests {
             Value::object([("exits", Value::List(exits)), ("model", Value::List(draws))])
         });
     }
+
+    /// Where the time of a station goes. The least of several runs, since
+    /// other work on the machine only ever adds to it.
+    #[test]
+    #[ignore = "a measurement, not a check"]
+    fn cost_of_a_station() {
+        // Processor time of this thread. Signs also paint on others.
+        unsafe extern "C" {
+            fn clock_gettime_nsec_np(clock: i32) -> u64;
+        }
+        const THREAD: i32 = 16;
+        let now = || unsafe { clock_gettime_nsec_np(THREAD) } as f64 / 1e6;
+        let cases = crate::oracle::web("scene/station");
+        for (case, v) in cases.entries() {
+            let input = &v["input"];
+            let net: Network = input["net"].list().iter().map(|l| Arc::new(line(l))).collect();
+            let least = |runs: usize, f: &dyn Fn() -> f64| (0..runs).map(|_| f()).fold(f64::INFINITY, f64::min);
+            let fresh = || {
+                let kit = Surfaces::open();
+                crate::scene::seoul_facades::load_seoul_trees(&kit);
+                (kit, course(input))
+            };
+            let timed = |f: &dyn Fn()| {
+                let start = now();
+                f();
+                now() - start
+            };
+            let at = input["index"].num() as usize;
+            let painted = least(4, &|| {
+                let (kit, c) = fresh();
+                timed(&|| drop(signs(&kit, &c, &c.stations[at], &net, Box::new(|_| ()), None)))
+            });
+            let whole = least(4, &|| {
+                let (kit, c) = fresh();
+                timed(&|| drop(Station::new(&c, &kit, &c.stations[at], &net)))
+            });
+            let (kit, c) = fresh();
+            drop(Station::new(&c, &kit, &c.stations[at], &net));
+            let again = least(8, &|| timed(&|| drop(Station::new(&c, &kit, &c.stations[at], &net))));
+            println!("{case}: {whole:.1} ms, signs {painted:.1} ms, again {again:.1} ms");
+        }
+    }
 }
