@@ -243,6 +243,29 @@ fn an_accident_ends_the_trip_with_a_report() {
 }
 
 #[test]
+fn touch_controls_are_new_in_every_trip() {
+    let mut p = Player::new(393., 852.);
+    p.session.ui.resize(Window { width: 393., height: 852., scale: 1. }, true, [59., 0., 34., 0.]);
+    p.run(20.);
+    p.click("직접 운전");
+    p.run(1.);
+    let names = |p: &mut Player| p.session.ui.small().unwrap().awake();
+    assert!(names(&mut p), "이름은 시작 화면에서 보낸 시간과 무관하게 처음에 보인다");
+    p.run(9.);
+    assert!(!names(&mut p));
+    p.click("메뉴");
+    p.frame();
+    assert!(p.session.ui.small().unwrap().sheet().is_some());
+    p.press("KeyP");
+    p.click("노선도로 돌아가기");
+    p.run(20.);
+    p.click("직접 운전");
+    p.run(1.);
+    assert!(names(&mut p));
+    assert!(p.session.ui.small().unwrap().sheet().is_none(), "지난 운행에서 연 판");
+}
+
+#[test]
 fn a_small_window_has_the_lever() {
     let mut p = Player::new(852., 393.);
     p.session.ui.resize(Window { width: 852., height: 393., scale: 1. }, true, [0., 59., 21., 59.]);
