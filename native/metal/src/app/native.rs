@@ -320,6 +320,8 @@ impl Replay<'_> {
 ///   `depart <route> <1|-1> <station> [drive|ride] [car]`, and waits for the scene
 ///   `pick <route> <1|-1> <station>` on the start screen
 ///   `pose <file.json>` stands still at an entry of scripts/parity/poses.json
+///   `go`               drives on from there, every frame with all its pieces
+///                      unless the replay is `--hasty`
 ///   `prefs <json>`     the settings of the trips from here on
 ///   `open`             waits for the scene of a trip that was begun by a click
 ///   `set <settings>`   during a trip, as the dialog does
@@ -365,6 +367,10 @@ fn replay(setup: &Setup, script: &str, record: Option<&Path>) -> Result<(), Stri
             "pose" => {
                 r.game.pose(&Pose::read(rest)?)?;
                 r.still = true;
+            }
+            "go" => {
+                r.still = false;
+                r.game.complete = !setup.pace.hasty;
             }
             "prefs" => r.game.session.ui.prefs = Prefs::read(rest),
             "set" => r.game.set(Prefs::read(rest)),

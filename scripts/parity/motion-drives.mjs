@@ -2,6 +2,8 @@
 // fps (steps per second), seconds, every (steps between two pictures), acts
 // before a step at a time in seconds, flight keys to hold, and shake. 'ride' hands the train to
 // the automatic driver, which both editions compute alike.
+// With app the whole game runs, with its panels and menus, and the acts are
+// keys: press strikes one, down and up hold it.
 const ride=[{at:0,do:'ride'}]
 export const drives=[
   {id:'oksu-cab',note:'옥수 운전실에서 문 닫힘, 출발, 동호대교, 압구정 정차와 문 열림',
@@ -53,12 +55,36 @@ export const drives=[
   {id:'free-flight',note:'성수 거리 위를 앞으로 나는 자유 시점',
     route:'K2',station:'성수',offset:-250,speed:40,view:'free',spot:[0,30,22],hold:['forward','fast'],acts:ride,seconds:30,every:3},
   {id:'window-river',note:'창가 자리에서 본 한강철교',
-    route:'K1',station:'용산',offset:1000,speed:70,view:'window',acts:ride,seconds:40,every:6}
+    route:'K1',station:'용산',offset:1000,speed:70,view:'window',acts:ride,seconds:40,every:6},
+  {id:'app-ato',app:true,note:'조작판 포함, 성수에서 ATO로 문 닫힘부터 다음 역 정차와 문 열림까지',
+    route:'K2',station:'성수',doors:true,acts:[{at:1,press:'Space'},{at:8,press:'KeyF'}],seconds:125,every:8},
+  {id:'app-manual',app:true,note:'조작판 포함, 손으로 가속·타행·제동, 전조등, 배속, 일시정지, 조작판 숨김',
+    route:'K3',station:'옥수',doors:true,acts:[{at:1,press:'Space'},{at:8,down:'KeyW'},{at:10,up:'KeyW'},{at:18,press:'KeyU'},{at:20,press:'KeyU'},
+      {at:22,press:'KeyN'},{at:25,press:'KeyT'},{at:30,press:'KeyT'},{at:32,press:'KeyT'},{at:34,press:'KeyP'},{at:36,press:'KeyP'},
+      {at:38,press:'KeyH'},{at:40,press:'KeyH'},{at:42,down:'KeyS'},{at:44,up:'KeyS'},{at:50,press:'KeyL'},{at:52,press:'KeyP'},{at:54,press:'KeyB'}],seconds:65,every:8},
+  {id:'app-ride',app:true,note:'조작판 포함, 승객 모드로 옥수에서 압구정, 시점 바꾸기',
+    route:'K3',station:'옥수',doors:true,acts:[{at:1,press:'KeyC'},{at:20,press:'Digit4'},{at:30,press:'Digit5'},{at:40,press:'Digit6'},{at:50,press:'Digit2'},
+      {at:60,press:'KeyC'}],seconds:70,every:8},
+  {id:'app-flight',app:true,note:'조작판 포함, 밤의 드론, 자유 비행, 활공',
+    route:'K2',station:'성수',offset:-300,speed:40,notch:2,time:'22:00',acts:[{at:1,press:'Digit8'},{at:6,press:'Digit9'},{at:8,down:'KeyW'},{at:12,up:'KeyW'},
+      {at:14,press:'Digit0'},{at:16,down:'KeyD'},{at:19,up:'KeyD'},{at:22,press:'Digit2'},{at:24,press:'KeyF'}],seconds:30,every:8},
+  {id:'app-changeover',app:true,note:'조작판 포함, 남태령 절연구간 안내와 절환 단추',
+    route:'K4',station:'남태령',offset:200,speed:50,acts:[{at:1,down:'KeyW'},{at:3,up:'KeyW'},{at:14,press:'KeyN'},
+      ...[18,21,24,27,30].flatMap(at=>[{at,press:'KeyJ'},{at:at+1,press:'KeyK'}])],seconds:50,every:8},
+  {id:'app-buttons',app:true,note:'조작판 포함, 단추와 안내의 색이 바뀌는 0.16초를 걸음마다',
+    route:'K2',station:'성수',doors:true,acts:[{at:.5,press:'Space'},{at:6,press:'KeyU'},{at:6.5,press:'Digit8'},{at:7,press:'Digit2'},{at:7.5,press:'KeyF'}],seconds:8.5,every:1},
+  {id:'app-terminus',app:true,note:'조작판 포함, 인천 종착과 결과 화면',
+    route:'K1',station:'인천',offset:-120,speed:30,time:'08:00',acts:[{at:30,press:'Space'}],seconds:60,every:8},
+  {id:'app-crash',app:true,note:'조작판 포함, 완충기 충돌과 뒤의 화면',
+    route:'K1',station:'인천',offset:-60,speed:60,notch:5,seconds:12,every:4}
 ]
 const base={dir:1,offset:0,view:'cab',yaw:0,pitch:0,time:'12:00',date:'2026-03-20',weather:'clear',speed:0,notch:0,
   doors:false,hud:false,headlight:true,foglight:false,size:[1440,810],elapsed:3,tags:[],shake:false,hold:[],fps:30}
 /** Complete drives in the form of selectPoses(), with acts by step. */
 export const loadDrives=()=>drives.map(d=>{
-  const o={...base,...d}
+  const o={...base,...d,hud:!!d.app}
+  // Of steps of 1/32 s every sum is exact. The clocks of the two editions
+  // begin at different times, and lamps that blink would else differ.
+  if(d.app)o.fps=32
   return {...o,steps:Math.round(o.seconds*o.fps),acts:(o.acts??[]).map(({at,...a})=>({...a,step:Math.round(at*o.fps)+1}))}
 })
