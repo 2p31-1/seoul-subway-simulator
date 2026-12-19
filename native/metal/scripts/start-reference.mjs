@@ -59,7 +59,7 @@ function state(){
   const list=dialog.open&&$('.s-results')
   return {
     route:$('#route').value,stop:Number($('#station').value),way:Number($('#direction [aria-pressed=true]').dataset.dir),
-    car:$('#car-choice').selectedIndex,time:$('#start-time').value,typing:document.activeElement?.id==='start-time',fixed:$('#start-live').getAttribute('aria-pressed')==='true',clock:text('#kst').slice(0,8),
+    car:$('#car-choice').selectedIndex,time:$('#start-time').value,aside:$('.s-layout aside').scrollTop,typing:document.activeElement?.id==='start-time',fixed:$('#start-live').getAttribute('aria-pressed')==='true',clock:text('#kst').slice(0,8),
     booked:$('.s-departure').hidden?{label:text('#schedule'),summary:text('#s-summary'),kind:text('#schedule').split(' ')[3]??''}:null,
     sheet:!dialog.open?null:$('#environment')?'settings':$('#diagram')?'timetable':$('.s-results')?'search':'help',
     query:$('#sheet input[placeholder]')?.value??'',

@@ -307,4 +307,7 @@ pub struct Scene {
     pub score: bool,
     /// Other routes which start from this station.
     pub branches: Vec<String>,
+    /// What the station says, while it has no voice. One line per language.
+    #[serde(default)]
+    pub caption: String,
 }

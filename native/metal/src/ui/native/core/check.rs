@@ -24,6 +24,14 @@ pub struct Report {
     pub worst: f32,
 }
 
+/// Milliseconds this thread has computed, whatever else the machine does.
+pub fn spent() -> f64 {
+    unsafe extern "C" {
+        fn clock_gettime_nsec_np(clock: i32) -> u64;
+    }
+    const CLOCK_THREAD_CPUTIME_ID: i32 = 16;
+    unsafe { clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) as f64 / 1e6 }
+}
 pub fn surface(width: f32, height: f32, scale: f32) -> Surface {
     Surface::new((width * scale).round() as usize, (height * scale).round() as usize)
 }

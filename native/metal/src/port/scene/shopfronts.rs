@@ -728,3 +728,41 @@ impl Shopfronts {
         Value::List(pens.iter().zip(ops).map(|(pen, ops)| super::storefronts::testing::compare(pen, ops)).collect())
     }
 }
+
+#[cfg(test)]
+mod cost {
+    use super::*;
+    use crate::scene::shop_map::{load_shop_map, shops_at};
+
+    /// `cargo test -p seoul-port --release -- --ignored --nocapture shopfronts::cost`
+    #[test]
+    #[ignore = "a measurement, not a check"]
+    fn cost_of_the_signs() {
+        unsafe extern "C" {
+            fn clock_gettime_nsec_np(clock: u32) -> u64;
+        }
+        // Time this thread has really worked, whatever else the machine does.
+        let now = || unsafe { clock_gettime_nsec_np(16) } as f64 / 1e6;
+        use crate::seoul::city::{read, unzip};
+        load_shop_map(&read("data/seoul-shops.bin").unwrap()).unwrap();
+        let rows = crate::scene::infill::parse_blocks(&unzip("data/seoul-buildings.bin").unwrap()).unwrap();
+        let mut fronts = rows.iter().flat_map(|b| {
+            let floors = js::floor(b.h / 3.35);
+            shop_layout(b, shops_at(b.x, b.z), floors)
+        });
+        for pass in 0..4 {
+            let mut signs = Shopfronts::default();
+            signs.tenants = fronts.by_ref().filter(|f| !cafes(f.kind)).take(60).map(|f| (f, 0)).collect();
+            let Sheet { width, height, origins } = signs.sheet();
+            let a = now();
+            let pen = Pen::new(width, height);
+            let b = now();
+            signs.draw(&pen, &origins);
+            let c = now();
+            let map = pen.finish();
+            let d = now();
+            std::hint::black_box(map);
+            println!("pass {pass}: {width} x {height}, canvas {:.2} ms, 60 signs {:.2} ms, read back {:.2} ms", b - a, c - b, d - c);
+        }
+    }
+}

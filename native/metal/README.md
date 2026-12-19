@@ -1,6 +1,6 @@
 # 서울 지하철 시뮬레이터 · macOS Metal
 
-macOS에서 Rust와 winit으로 창을 열고 wgpu의 Metal 백엔드로 그리는 직접 운전용 프로그램입니다. 선형과 정차역은 빌드할 때 저장소 공용 자료에서 변환합니다. 운전과 시점은 웹판의 코드를 앱 안의 JavaScriptCore에서 [그대로 실행](../../docs/metal-parity/game.md)합니다. 실행 중에는 브라우저나 Node.js가 필요하지 않습니다.
+macOS에서 Rust와 winit으로 창을 열고 wgpu의 Metal 백엔드로 그리는 직접 운전용 프로그램입니다. 선형과 정차역은 빌드할 때 저장소 공용 자료에서 변환합니다. 기본 창의 운전과 시점은 웹판의 코드를 앱 안의 JavaScriptCore에서 [그대로 실행](../../docs/metal-parity/game.md)합니다. `--native`는 같은 내용을 [Rust로 옮긴 코드](../../docs/metal-parity/port-game.md)만으로 실행합니다. 실행 중에는 브라우저나 Node.js가 필요하지 않습니다.
 
 ## 시작하기
 

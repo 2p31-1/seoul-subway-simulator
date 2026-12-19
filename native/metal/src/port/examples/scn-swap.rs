@@ -47,7 +47,7 @@ fn main() {
         );
     }
     // Planted by the city, which the packet keeps.
-    kit.set("Seoul foliage", Material::standard());
+    kit.set("Seoul foliage", Material { vertex_colors: true, ..Material::standard() });
     let mut objects = HashSet::new();
     let mut models: Vec<Model> = vec![];
     for chunk in input["chunks"].list() {
