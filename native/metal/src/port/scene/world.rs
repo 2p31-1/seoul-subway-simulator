@@ -181,6 +181,8 @@ impl RailWorld {
         let dispatch = matches!(c.line.code.as_bytes(), [b'K', b'2'..=b'8', ..]).then(|| dispatch(sim, net));
         let mut player = Player::new(&course, &kit, sink, sim, net, dispatch);
         player.prepare();
+        // The threads of the workshop make materials in any order.
+        kit.order_by_draws();
         let workshop = Workshop { course: course.clone(), kit: kit.clone(), net: net.clone(), grounds: grounds.clone(), city: city.clone() };
         let mut out = Self {
             view: View::new(c, mode, aspect),

@@ -19,6 +19,7 @@ use seoul_ui::{
     desk::Window as Place,
     edit,
     interface::{Event, Phase},
+    prefs::Prefs,
 };
 use std::{
     path::{Path, PathBuf},
@@ -38,9 +39,44 @@ use winit::{
 /// off screen instead, see [`replay`]. Further options: `--size WxH`,
 /// `--scale n`, `--mute`, `--prefs json` (for this run only), `--wall ms`
 /// (time of day), `--depart "K3 1 옥수 drive"` and, with a replay,
-/// `--sound file.wav` to keep what would be heard.
+/// `--sound file.wav` to keep what would be heard, `--hasty` to leave out
+/// what still waits for its shader, as the window does, and
+/// `--collect warm.json` to add the shaders used to that list.
 pub fn command(args: &[String]) -> Option<Result<(), String>> {
     (args.first()? == "--native").then(|| run(&args[1..]))
+}
+
+/// Whether the files of the scene are installed.
+pub fn available() -> bool {
+    let data = crate::data_path("");
+    data.parent().is_some_and(|public| {
+        ["materials", "art/seoul", "data/service"].iter().all(|d| public.join(d).is_dir())
+            && public.join("data/seoul.json").is_file()
+    })
+}
+
+/// A trip that begins without the start screen.
+pub struct Start {
+    pub route: String,
+    pub direction: i32,
+    /// Station number.
+    pub station: String,
+    /// Departure in minutes of the day. None keeps the saved choice.
+    pub minutes: Option<u16>,
+    /// The key of the first view.
+    pub view: Key,
+}
+/// The ordinary window of the application.
+pub fn open(muted: bool, start: Option<Start>) -> Result<(), String> {
+    let mut setup = Setup::new()?;
+    setup.silent = muted;
+    if let Some(start) = start {
+        setup.depart = Some(format!("{} {} {}", start.route, start.direction, start.station));
+        setup.minutes = start.minutes;
+        setup.first = Some(start.view);
+    }
+    setup.restore();
+    window(setup)
 }
 
 struct Setup {
@@ -52,22 +88,47 @@ struct Setup {
     scale: f32,
     wall: f64,
     depart: Option<String>,
+    minutes: Option<u16>,
+    /// Pressed when the trip has begun.
+    first: Option<Key>,
     silent: bool,
+    /// Frames in a second of a replay, see `live::replay`.
+    hz: f64,
+    hasty: bool,
+    collect: Option<PathBuf>,
+}
+
+impl Setup {
+    fn new() -> Result<Self, String> {
+        if !available() {
+            return Err("장면 자료가 빠져 있습니다(materials, art/seoul, data).".into());
+        }
+        let data = crate::data_path("");
+        Ok(Self {
+            public: data.parent().ok_or("자료 폴더를 찾지 못했습니다.")?.into(),
+            store: super::trip::settings(),
+            settings: String::new(),
+            size: (1280, 720),
+            scale: 1.,
+            wall: wall_clock(),
+            depart: None,
+            minutes: None,
+            first: None,
+            silent: false,
+            hz: 60.,
+            hasty: false,
+            collect: None,
+        })
+    }
+    /// Read the stored settings.
+    fn restore(&mut self) {
+        let stored = self.store.as_ref().and_then(|path| std::fs::read_to_string(path).ok());
+        self.settings = stored.unwrap_or_default();
+    }
 }
 
 fn run(args: &[String]) -> Result<(), String> {
-    let data = crate::data_path("");
-    let public = data.ancestors().find(|d| d.join("materials").is_dir());
-    let mut setup = Setup {
-        public: public.ok_or("public/materials 폴더를 찾지 못했습니다.")?.into(),
-        store: super::trip::settings(),
-        settings: String::new(),
-        size: (1280, 720),
-        scale: 1.,
-        wall: wall_clock(),
-        depart: None,
-        silent: false,
-    };
+    let mut setup = Setup::new()?;
     let (mut play, mut record, mut given) = (None, None, None);
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
@@ -75,14 +136,20 @@ fn run(args: &[String]) -> Result<(), String> {
             setup.silent = true;
             continue;
         }
+        if arg == "--hasty" {
+            setup.hasty = true;
+            continue;
+        }
         let value = rest.next().ok_or_else(|| format!("{arg} 값이 필요합니다."))?;
         match arg.as_str() {
+            "--collect" => setup.collect = Some(value.into()),
             "--play" => play = Some(value),
             "--sound" => record = Some(Path::new(value)),
             "--prefs" => given = Some(value.clone()),
             "--depart" => setup.depart = Some(value.clone()),
             "--wall" => setup.wall = value.parse().map_err(|_| "--wall 밀리초")?,
             "--scale" => setup.scale = value.parse().ok().filter(|v| (1. ..=3.).contains(v)).ok_or("--scale 1..3")?,
+            "--hz" => setup.hz = value.parse().ok().filter(|v| *v >= 1.).ok_or("--hz 프레임 수")?,
             "--size" => {
                 let size = value.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)));
                 let fits = |(w, h): &(u32, u32)| (64..=8192).contains(w) && (64..=8192).contains(h);
@@ -94,8 +161,10 @@ fn run(args: &[String]) -> Result<(), String> {
     if given.is_some() || play.is_some() {
         setup.store = None;
     }
-    let stored = || std::fs::read_to_string(setup.store.as_ref()?).ok();
-    setup.settings = given.or_else(stored).unwrap_or_default();
+    match given {
+        Some(settings) => setup.settings = settings,
+        None => setup.restore(),
+    }
     match play {
         Some(file) => {
             let script = std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
@@ -141,7 +210,7 @@ struct Replay<'a> {
 }
 impl Replay<'_> {
     fn step(&mut self) {
-        self.clock += 1. / 60.;
+        self.clock += 1. / self.setup.hz;
         let start = Instant::now();
         let drawn = self.game.drawn;
         let known = self.game.renderer().map_or(0, |r| r.gpu.pipelines());
@@ -162,7 +231,7 @@ impl Replay<'_> {
             }
         }
         if let Some(sound) = &mut self.game.sound {
-            sound.advance(1. / 60.);
+            sound.advance(1. / self.setup.hz);
         }
         for request in self.game.requests() {
             println!("{:.2}초 {request:?}", self.clock);
@@ -236,6 +305,7 @@ impl Replay<'_> {
 
 /// Replay a script without a window. Each line is one of
 ///   `depart <route> <1|-1> <station> [drive|ride] [car]`, and waits for the scene
+///   `prefs <json>`     the settings of the trips from here on
 ///   `open`             waits for the scene of a trip that was begun by a click
 ///   `run <seconds>`    at 60 frames per second
 ///   `key <code>`       press and release, `down <code>` / `up <code>`
@@ -250,7 +320,8 @@ fn replay(setup: &Setup, script: &str, record: Option<&Path>) -> Result<(), Stri
     let size = [place.width, place.height].map(|v| (v * place.scale).round() as u32);
     let screen = Screen::new(SurfaceSource::Offscreen, size.into())?;
     let sound = record.map(|_| Sound::offline());
-    let game = Native::new(&setup.public, &setup.settings, place, screen.device.clone(), screen.queue.clone(), sound)?;
+    let mut game = Native::new(&setup.public, &setup.settings, place, screen.device.clone(), screen.queue.clone(), sound)?;
+    game.patient = !setup.hasty;
     let mut r = Replay { game, screen, setup, clock: 0., times: Default::default() };
     r.step();
     let first = setup.depart.iter().map(|d| format!("depart {d}"));
@@ -267,9 +338,10 @@ fn replay(setup: &Setup, script: &str, record: Option<&Path>) -> Result<(), Stri
                 r.open()?;
             }
             "open" => r.open()?,
+            "prefs" => r.game.session.ui.prefs = Prefs::read(rest),
             "run" => {
                 let seconds: f64 = rest.parse().map_err(|_| format!("run 초: {line}"))?;
-                for _ in 0..(seconds * 60.).round().max(1.) as usize {
+                for _ in 0..(seconds * setup.hz).round().max(1.) as usize {
                     r.step();
                 }
             }
@@ -309,7 +381,7 @@ fn replay(setup: &Setup, script: &str, record: Option<&Path>) -> Result<(), Stri
                 r.step();
                 r.screen.save(r.game.scene(), Path::new(rest))?;
             }
-            "memory" => println!("메모리 {rest}: {:.0} MB", super::live::resident()),
+            "memory" => println!("메모리 {rest}: {:.0} MB", super::live::footprint()),
             "mark" => r.times.iter_mut().for_each(Vec::clear),
             _ => return Err(format!("알 수 없는 명령: {line}")),
         }
@@ -317,6 +389,10 @@ fn replay(setup: &Setup, script: &str, record: Option<&Path>) -> Result<(), Stri
     if let (Some(path), Some(sound)) = (record, &r.game.sound) {
         sound.save(path)?;
         println!("Saved {}", path.display());
+    }
+    if let (Some(path), Some(renderer)) = (&setup.collect, r.game.renderer()) {
+        let (added, all) = seoul_render::warm::collect(renderer, path)?;
+        println!("셰이더 목록: 새로 {added}, 모두 {all}");
     }
     for (name, times) in ["운행·장면·기록", "GPU 완료까지"].into_iter().zip(&mut r.times) {
         super::live::report(name, times);
@@ -402,6 +478,9 @@ impl Live {
         let sound = (!self.setup.silent).then(Sound::new);
         let (device, queue) = (screen.device.clone(), screen.queue.clone());
         let mut game = Native::new(&self.setup.public, &self.setup.settings, bounds(&window), device, queue, sound)?;
+        if let Some(minutes) = self.setup.minutes {
+            game.session.ui.prefs.time = format!("{:02}:{:02}", minutes / 60, minutes % 60);
+        }
         if let Some(text) = self.setup.depart.take() {
             let (pick, mode) = pick(&game.session, &text)?;
             game.depart(pick, mode);
@@ -414,6 +493,13 @@ impl Live {
         let (Some(game), Some(screen), Some(window)) = (&mut self.game, &mut self.screen, &self.window) else { return };
         for patch in game.frame(self.start.elapsed().as_secs_f64() * 1e3, wall_clock()) {
             screen.apply(&patch);
+        }
+        if game.scene().is_some()
+            && let Some(key) = self.setup.first.take()
+        {
+            let press = KeyPress { key, repeat: false, shift: false, command: false };
+            game.key(press, true);
+            game.key(press, false);
         }
         screen.present(game.scene());
         for request in game.requests() {
