@@ -72,8 +72,8 @@ impl<'a> Player<'a> {
         }
     }
 
-    fn hold(&self, held: bool) {
-        if let Some(sound) = &self.sound {
+    fn hold(&mut self, held: bool) {
+        if let Some(sound) = &mut self.sound {
             sound.hold(held);
         }
     }
