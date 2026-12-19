@@ -18,7 +18,7 @@ use engine::Command;
 pub(crate) use rail::Event;
 use rail::{Mixer, Train};
 #[allow(unused_imports)] // The web game runs on macOS only so far.
-pub(crate) use web::{Sound, Tunes};
+pub(crate) use web::{Sound, Tunes, record};
 
 const RATE: f32 = 48000.;
 /// The web game's initial volume setting.

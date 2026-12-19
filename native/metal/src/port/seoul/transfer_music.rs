@@ -252,7 +252,8 @@ fn arrange(korail: bool, Pace { tempo, lead }: Pace) -> [Vec<f32>; 2] {
 pub type Cue = Arc<[Vec<f32>; 2]>;
 
 /// The cue for a game speed. Rendered once for each of the speeds 1, 2 and
-/// 4, in 10 ms or so: ask for it ahead of time on another thread.
+/// 4. That takes longer than a frame, so ask for it ahead of time on another
+/// thread.
 pub fn transfer_music(korail: bool, rate: f64) -> Cue {
     static CUES: [[OnceLock<Cue>; 3]; 2] = [const { [const { OnceLock::new() }; 3] }; 2];
     let pace = pace(rate);
