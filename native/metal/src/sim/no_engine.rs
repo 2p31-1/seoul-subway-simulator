@@ -15,9 +15,6 @@ impl Engine {
     pub fn run(&self, _: &str, _: &str) -> Result<(), String> {
         Err("웹 운행 코드가 없는 빌드입니다(기능 web-oracle).".into())
     }
-    pub fn eval_bytes(&self, _: &str) -> Result<Vec<u8>, String> {
-        Err("웹 운행 코드가 없는 빌드입니다(기능 web-oracle).".into())
-    }
     pub fn eval_text(&self, _: &str) -> Result<String, String> {
         Err("웹 운행 코드가 없는 빌드입니다(기능 web-oracle).".into())
     }

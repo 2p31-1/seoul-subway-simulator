@@ -15,6 +15,7 @@ mod ios_web;
 
 use crate::{
     audio::apple,
+    host::gaps::Gaps,
     render::SurfaceSource,
     sim::order::Order,
     ui::{
@@ -109,6 +110,7 @@ struct Public {
     /// the first picture was drawn, for the last scene.
     open: [f64; 3],
     frames: usize,
+    late: Gaps,
 }
 
 #[derive(Default)]
@@ -350,6 +352,7 @@ impl Public {
             "page_ms": spread(&self.page),
             "draw_ms": spread(&self.draw),
             "gpu_ms": spread(&self.gpu),
+            "late": self.late.list,
         })
         .to_string()
     }
@@ -478,7 +481,7 @@ pub unsafe extern "C" fn seoul_metal_app_key(
     pressed: bool,
     modifiers: u32,
 ) -> bool {
-    let Some(key) = crate::ios::hid_key(hid_usage) else {
+    let Some(key) = crate::host::hid::hid_key(hid_usage) else {
         return false;
     };
     // winit's names are those of KeyboardEvent.code.

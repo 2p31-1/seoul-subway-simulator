@@ -140,8 +140,16 @@ pub fn han_layout(c: &Course, d: f64) -> Option<HanLayout> {
 /// formation, clearance envelope and overhead portals. Each additional
 /// siding tapers onto a running line outside the platform area.
 pub fn han_siding(c: &Course, d: f64) -> Vec<f64> {
-    let Some(HanLayout { pair, positions: p, y, gap }) = han_layout(c, d) else { return vec![] };
-    let mut out = vec![];
+    han_layout(c, d).map_or_else(Vec::new, |layout| sidings(c, d, &layout).to_vec())
+}
+/// `han_siding` where the layout at `d` is already known.
+pub fn sidings(c: &Course, d: f64, layout: &HanLayout) -> [f64; 10] {
+    let HanLayout { pair, positions: p, y, gap } = *layout;
+    let (mut out, mut count) = ([0.; 10], 0);
+    let mut push = |x: f64| {
+        out[count] = x;
+        count += 1;
+    };
     let spacing = [10., 22., 26., 38., 42., 54., 58., 70.];
     let hub = yongsan_blend(pair, y);
     for s in [-1., 1.] {
@@ -158,13 +166,13 @@ pub fn han_siding(c: &Course, d: f64) -> Vec<f64> {
                 let yard = if slot < 0 { YONGSAN[0] + 4. * slot as f64 } else { YONGSAN.get(slot as usize).copied().unwrap_or(f64::NAN) };
                 x = mix(x, yard - yongsan_centre(pair), hub);
             }
-            out.push(mix(anchor, gap * 0.5 + c.dir * x, cut));
+            push(mix(anchor, gap * 0.5 + c.dir * x, cut));
         }
     }
     let noryangjin = c.track.han.as_ref().unwrap().noryangjin;
     let cut = 1. - smoothstep(135., 326., (noryangjin - d).abs());
-    out.push(p[1] + c.dir * 4.6 * cut);
-    out.push(p[5] + c.dir * 3.8 * cut);
+    push(p[1] + c.dir * 4.6 * cut);
+    push(p[5] + c.dir * 3.8 * cut);
     out
 }
 

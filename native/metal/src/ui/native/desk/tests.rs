@@ -9,15 +9,15 @@ use crate::core::{check, paint::Painter};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
-struct Case {
-    journey: Journey,
-    trip: Trip,
-    scene: Scene,
-    layer: Option<Layer>,
-    window: Window,
-    boxes: Value,
+pub(super) struct Case {
+    pub journey: Journey,
+    pub trip: Trip,
+    pub scene: Scene,
+    pub layer: Option<Layer>,
+    pub window: Window,
+    pub boxes: Value,
 }
-fn load(file: &Path) -> Case {
+pub(super) fn load(file: &Path) -> Case {
     let v: Value = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
     let size = |i: usize| v["size"][i].as_f64().unwrap() as f32;
     Case {
@@ -49,7 +49,7 @@ fn matches_chromium() {
         let built = start.elapsed();
         let mut surface = check::surface(case.window.width, case.window.height, case.window.scale);
         Painter::default().paint(&tree, f64::from(case.window.scale), &mut surface);
-        check::Shown { texts: check::texts(&tree), boxes: case.boxes, surface, fine: case.window.scale > 1., built, drawn: start.elapsed() - built }
+        check::Shown { texts: check::texts(&tree), boxes: case.boxes, surface, width: case.window.width, fine: false, built, drawn: start.elapsed() - built }
     });
     assert_eq!(report.wrong, 0, "글자 위치가 다른 화면 {}개", report.wrong);
     assert!(report.worst < 0.6, "크게 다른 화소 {}%", report.worst);

@@ -475,8 +475,18 @@ impl Pen {
     }
     /// The pixels, when nothing is drawn any more.
     pub fn into_surface(self) -> Surface {
-        // A traced pen tells the recorder when it goes, so it stays whole.
-        std::mem::replace(&mut self.0.borrow_mut().surface, Surface::new(1, 1))
+        #[cfg(feature = "trace")]
+        {
+            // The trace is kept when the rest is dropped, so the surface
+            // cannot be moved out.
+            let mut inner = self.0.into_inner();
+            let (w, h) = (inner.width(), inner.height());
+            trace::dropped(w, h, &mut inner.trace);
+            inner.trace.on = false;
+            std::mem::replace(&mut inner.surface, Surface::new(1, 1))
+        }
+        #[cfg(not(feature = "trace"))]
+        self.0.into_inner().surface
     }
     /// The part `from` of an image into the rectangle `to`.
     pub fn draw_image_part(&self, image: &Image, from: [f64; 4], to: [f64; 4]) {

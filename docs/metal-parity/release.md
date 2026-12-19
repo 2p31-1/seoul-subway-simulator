@@ -11,8 +11,8 @@
 | arm64 빌드, 앱 번들, 아카이브 | 확인 |
 | 샌드박스 안에서 오프스크린 렌더 | 확인 |
 | 프로파일 발급, Apple Distribution 서명, 설치 패키지 서명 | 확인. Xcode 계정의 자동 서명 사용 |
-| App Store Connect 업로드와 서버 처리 | 확인. 최근 macOS 0.1.0 (2612182355, 기본 창이 웹 장면인 첫 배포본), 처리 상태 `VALID`, 내부 테스트 전용 |
-| iOS 빌드의 내부 그룹 배정 | 확인. iOS 0.1.0 (5, 웹 장면판)까지 배포 중. 업로드, 안내문 등록, 배정이 스크립트 한 번으로 이어지는 것을 확인. 방법은 [iOS판 README](../../native/ios/README.md) |
+| App Store Connect 업로드와 서버 처리 | 확인. 최근 macOS 0.1.0 (2612190608, 노선을 바꾼 뒤의 메모리 누수 수정 포함), 처리 상태 `VALID`, 내부 테스트 전용 |
+| iOS 빌드의 내부 그룹 배정 | 확인. iOS 0.1.0 (6, 웹 장면판)까지 배포 중. 업로드, 안내문 등록, 배정이 스크립트 한 번으로 이어지는 것을 확인. 방법은 [iOS판 README](../../native/ios/README.md) |
 | macOS 빌드의 그룹 배정, 설치와 실행 | 배정하지 않음. 설치 미확인 |
 | API 키를 쓴 서명·업로드, Intel Mac용 통합 바이너리 | 스크립트에 경로만 있으며 미확인 |
 
@@ -46,7 +46,7 @@ TEAM_ID=<팀 ID> ARCHIVE=native/metal/target/testflight/<빌드 번호>/SeoulMet
     native/metal/scripts/testflight.sh upload
 ```
 
-결과는 `native/metal/target/testflight/<빌드 번호>/`에 남습니다. 창은 열지 않습니다. 샌드박스 검사 화면은 같은 폴더의 `sandbox.png`입니다.
+결과는 `native/metal/target/testflight/<빌드 번호>/`에 남습니다. 창은 열지 않습니다. 샌드박스 검사 화면은 같은 폴더의 `K3-*.png`, `K5-*.png`입니다.
 
 - **버전**: `native/metal/Cargo.toml`의 `version`이 `CFBundleShortVersionString`이 됩니다.
 - **빌드 번호**: 기본값은 UTC 기준 `yymmddHHMM`입니다. `BUILD_NUMBER`로 바꿀 수 있으나 같은 버전의 이전 업로드보다 커야 합니다.
@@ -85,7 +85,7 @@ xcrun altool --build-status --delivery-id <업로드 ID> --api-key <키 ID> --ap
 - AudioQueue 출력과 `/usr/bin/say`의 음성 목록·합성은 같은 엔타이틀먼트를 붙인 별도 시험 프로그램에서 확인했습니다. 무음 버퍼와 파일 출력으로 검사했으며, 배포된 앱에서 실제로 들리는지는 TestFlight 설치 후 확인해야 합니다.
 - 사용자가 지정한 `--capture` 경로는 앱 컨테이너 밖이면 거부됩니다.
 
-`testflight.sh archive`는 앱 사본에 `.check`를 붙인 번들 ID와 임시 서명을 적용해 이 환경에서 한 장면을 렌더합니다. 이어 컨테이너 밖에 쓰기가 실패하는지 검사합니다. 별도 ID를 쓰는 것은 설치된 TestFlight 앱의 컨테이너와 섞이지 않게 하기 위해서입니다. 배포용으로 서명된 앱은 TestFlight나 App Store를 거쳐 설치해야 하므로 로컬에서 직접 실행하지 않고 서명만 검증합니다.
+`testflight.sh archive`는 앱 사본에 `.check`를 붙인 번들 ID와 임시 서명을 적용해 이 환경에서 컨테이너 밖에 쓰기가 실패하는지 검사하고, 이어 시작 화면과 두 역의 장면을 그립니다. 만들어 둔 아카이브는 `ARCHIVE=<경로> testflight.sh check`로 다시 검사합니다. 별도 ID를 쓰는 것은 설치된 TestFlight 앱의 컨테이너와 섞이지 않게 하기 위해서입니다. 배포용으로 서명된 앱은 TestFlight나 App Store를 거쳐 설치해야 하므로 로컬에서 직접 실행하지 않고 서명만 검증합니다.
 
 ## 문제 해결
 

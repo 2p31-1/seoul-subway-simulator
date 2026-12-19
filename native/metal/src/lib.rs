@@ -1,7 +1,6 @@
 //! Seoul subway Metal engine. The macOS binary (`main.rs`) and the iOS
-//! UIKit host (`ios.rs`, C ABI in `include/seoul_metal.h`) share everything
+//! UIKit hosts (`host/ios_*.rs`, C ABI in `include/seoul_metal.h`) share everything
 //! below: routes, simulation, renderer, audio and input handling.
-mod announcement;
 mod ato;
 mod audio;
 pub(crate) use seoul_canvas as canvas;
@@ -16,7 +15,6 @@ mod host;
 #[path = "host/ios_view.rs"]
 mod ios_view;
 mod hud;
-pub mod ios;
 mod lens;
 mod map_data;
 mod mesh;

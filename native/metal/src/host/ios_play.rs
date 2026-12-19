@@ -241,6 +241,9 @@ impl<'a> Play<'a> {
             keep(&mut public.gpu, ms);
         }
         public.frames += 1;
+        // Only a trip under way draws all the time.
+        let moving = self.game.session.game().is_some_and(|g| g.stage == Stage::On) && self.game.scene().is_some();
+        if moving { public.late.picture() } else { public.late.rest() }
         public.open = self.game.took.map(|t| t.as_secs_f64() * 1e3);
         let at = self.started.elapsed().as_secs_f64();
         public.first[0].get_or_insert(at);

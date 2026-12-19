@@ -86,7 +86,8 @@ impl Desk<'_, '_> {
         let narrow = self.w.narrow();
         const HALVES: [Track; 2] = [Track::Fraction(1.); 2];
         let (gap, up) = if narrow { (3., 5.) } else { (5., 8.) };
-        let panel = Style { columns: &HALVES, align: Align::Auto, radius: 12., ..PANEL.pad(all(if narrow { 4. } else { 5. })).gaps(gap).margin(0., 0., up, 0.) };
+        // Inside of the frosted dial, where CSS has no scene to blur.
+        let panel = Style { columns: &HALVES, align: Align::Auto, radius: 12., blur: 0., ..PANEL.pad(all(if narrow { 4. } else { 5. })).gaps(gap).margin(0., 0., up, 0.) };
         let at = self.ui.tree.enter(panel.absolute_at([Auto, Px(-1.), Pc(1.), Px(-1.)]));
         let t = Type::new(if narrow { 11. } else { 12. }, 600., css("#201807"));
         if !c.notice.is_empty() {

@@ -108,7 +108,7 @@ fn main() {
         .find(|m| last.contains(m.0))
         .unwrap()
         .1;
-    let mut skyline = Skyline::new(Arc::new(city), data.towers.values().flat_map(|t| t.iter().copied()));
+    let mut skyline = Skyline::new(Arc::new(city), &data.towers);
     let at = input["origin"].nums();
     let view = View {
         x: at[0],

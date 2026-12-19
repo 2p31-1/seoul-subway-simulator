@@ -5,7 +5,7 @@
     python3 scripts/play/compare.py <결과 폴더> [장면 이름...]
 
 두 쪽 모두 같은 간격으로 진행하므로 운행 상태는 같다. 60 Hz에서는 문과 부저의 끝이 프레임과 정확히
-겹쳐 합의 끝자리에 따라 한 프레임 갈리므로 60.5 Hz로 돌린다. 장면마다 웹 | 네이티브 | 차이(4배) 그림과
+겹쳐 합의 끝자리에 따라 한 프레임 갈린다. 64 Hz는 간격이 이진수로 정확해 두 쪽의 합이 끝자리까지 같다. 장면마다 웹 | 네이티브 | 차이(4배) 그림과
 8단계 넘게 다른 화소의 비율, 평균 차이를 남긴다.
 """
 import pathlib, subprocess, sys
@@ -61,7 +61,7 @@ def main():
         for kind, lines in (("live", live), ("native", native)):
             script = out / f"{name}-{kind}.txt"
             script.write_text("\n".join(lines) + "\n")
-            run = subprocess.run([APP, f"--{kind}", "--mute", "--size", "1440x810", "--hz", "60.5", "--wall", "1797562800000", "--prefs", prefs,
+            run = subprocess.run([APP, f"--{kind}", "--mute", "--size", "1440x810", "--hz", "64", "--wall", "1797562800000", "--prefs", prefs,
                                   "--play", script], capture_output=True, text=True, cwd=ROOT)
             (out / f"{name}-{kind}.log").write_text(run.stdout + run.stderr)
             if run.returncode:

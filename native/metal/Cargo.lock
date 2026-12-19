@@ -1685,11 +1685,14 @@ dependencies = [
 name = "seoul-ui"
 version = "0.1.0"
 dependencies = [
+ "bytemuck",
  "png",
+ "pollster",
  "seoul-canvas",
  "serde",
  "serde_json",
  "taffy",
+ "wgpu",
 ]
 
 [[package]]

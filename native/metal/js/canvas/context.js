@@ -95,6 +95,7 @@ class Context{
   resize(w,h){
     this.rec.take()
     this.rec.push(41,w,h)
+    if(this.opaque!==undefined)this.rec.push(42,this.opaque?1:0)
     this.s=initial();this.stack=[];this.sent=['#000000',0,'#000000',0]
     this.drawn++
   }
@@ -208,9 +209,11 @@ for(const name of ['direction','letterSpacing','wordSpacing','fontKerning','filt
 
 return {
   Path2D,CanvasGradient,CanvasPattern,
-  /** A 2D context for a canvas object with width and height. */
-  create(canvas){
+  /** A 2D context for a canvas object with width and height. A sheet is a
+   * canvas outside of the page: its text is smoothed whatever the styles. */
+  create(canvas,sheet){
     const c=new Context(canvas,++serial)
+    if(sheet)c.opaque=sheet.alpha===false
     c.resize(canvas.width,canvas.height)
     return c
   },

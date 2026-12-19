@@ -2,7 +2,7 @@
 //! same frames and events at the same block and must give the same samples.
 //! AUDIO_WAV_DIR=dir also keeps both results as WAV files for listening.
 use super::*;
-use crate::audio::web::wav;
+use crate::audio::sound::wav;
 use serde_json::Value;
 use std::{
     fs,

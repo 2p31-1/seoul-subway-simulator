@@ -198,6 +198,16 @@ impl Interface {
         if from == 0
             && let Some(small) = self.small.as_ref().filter(|s| s.shown)
         {
+            let texts = small.hud.texts().into_iter().enumerate();
+            out.extend(texts.map(|(i, (label, a))| Element {
+                id: id(&format!("trip text {i}")),
+                kind: "text",
+                label,
+                value: String::new(),
+                rect: [a.x, a.y, a.w, a.h],
+                disabled: false,
+                on: false,
+            }));
             let spots = small.hud.spots().iter().filter(|s| !s.name.is_empty());
             out.extend(spots.map(|s| Element {
                 id: s.number(),

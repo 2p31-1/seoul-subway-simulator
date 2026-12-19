@@ -8,22 +8,22 @@ Metal판은 웹판의 `public/audio/rail.js`(`RailMixer`), `src/audio.ts`(`RailA
 |---|---|
 | `audio/rail.rs`, `audio/rail/` | `RailMixer` 이식. 현장음 23구간, 문 경고음, 구동음, 이음매, 잔향, 교행, 탈선음 |
 | `audio/engine.rs` | 믹서, 환승곡, 방송 음성, 사용자가 지정한 모터 샘플을 섞는 출력 단계 |
-| `audio/web.rs` | `Sound`. 이식한 운행을 따라가며(`depart`, `event`, `mix`) 소리와 방송 전체를 재생하거나 파일용 표본으로 만든다. 웹 운행 코드가 보낸 메시지도 받는다(`play`, `replies`) |
+| `audio/sound.rs` | `Sound`. 이식한 운행을 따라가며(`depart`, `event`, `mix`) 소리와 방송 전체를 재생하거나 파일용 표본으로 만든다 |
 | `port/audio.rs` | `acoustic_frame`과 `RailAudio`. 운행 상태에서 믹서와 방송에 보낼 명령을 만든다 |
 | `port/seoul/announcement_scripts.rs` | 노선·역·종별·배속별 방송 문안 |
 | `port/seoul/announcement.rs` | `StationPa`. 환승곡, 한국어, 영어, 자막의 순서와 음성 실패 처리 |
 | `port/seoul/transfer_music.rs` | 환승곡 두 편의 합성 |
-| `audio/device.rs` | AudioToolbox 큐. 음향 스레드는 잠금을 기다리지 않고, 다 쓴 믹서는 앱 스레드가 해제한다 |
-| `audio/drive.rs` | (웹 운행 코드가 없을 때) 네이티브 운행 상태를 웹의 `acousticFrame`과 사건으로 바꾼다 |
-| `announcement.rs`, `announcement/speech.rs` | 방송 음성 합성. 문안 선택은 웹 운행 코드가 없을 때만 쓴다 |
+| `audio/device.rs` | AudioToolbox 큐. 음향 스레드는 잠금을 기다리지 않고, 다 쓴 믹서는 앱 스레드가 해제한다. 장치를 다시 열어도 믹서와 재생 중이던 소리는 그대로 이어진다 |
+| `audio/speech.rs`, `audio/speech/synthesizer.rs` | 방송 문장을 기기의 음성으로 메모리에 합성한다 |
+| `audio/page.rs` | 비교용(시험과 기능 `web-oracle`). 웹 운행 코드가 보낸 메시지를 같은 믹서에 넣는다 |
 
-`field.wav`와 `regions.json`은 실행 파일에 넣는다. 원본 녹음은 모두 CC0이다([출처](../../public/licenses/audio.md)). 방송 문안, 차량 번호, 환승곡 두 편은 `scripts/announcement.mjs`가 빌드 때 웹 모듈을 실행해 만든다.
+`field.wav`와 `regions.json`은 실행 파일에 넣는다. 원본 녹음은 모두 CC0이다([출처](../../public/licenses/audio.md)). 방송 문안과 환승곡은 실행 중에 Rust로 만들며, 음향을 위해 빌드 때 실행하는 웹 코드는 없다.
 
 믹서는 웹과 같은 배정밀도와 계산 순서를 지킨다. 한 줄을 고치면 웹과 파형이 달라지므로 음색은 `rail.js`에서 먼저 고치고 같은 식을 옮긴다. 도쿄 편성은 옮기지 않았다.
 
 ## 이식한 운행과 연결
 
-`port/game.rs`의 운행은 JavaScript 없이 소리를 낸다. `--native` 창과 재생이 이 경로를 쓴다(`sim/native.rs`).
+`port/game.rs`의 운행은 JavaScript 없이 소리를 낸다. 옵션 없이 여는 macOS 창, 창 없는 재생(`--native`), iOS 네이티브 화면이 이 경로를 쓴다(`sim/native.rs`).
 
 1. `Sound::depart(&line, now)`: 출발할 때 한 번. 편성에 맞는 믹서를 만든다
 2. `Sound::event(event, &sim, now)`: `Effect::Event`마다, 나온 순서대로
@@ -34,28 +34,28 @@ Metal판은 웹판의 `public/audio/rail.js`(`RailMixer`), `src/audio.ts`(`RailA
 
 `now`는 화면 시계(초)다. 방송의 기다림과 사이 간격은 웹의 타이머 대신 이 시각으로 계산하므로 창이 멈추면 함께 멈춘다. 탈선처럼 운행 계산 밖에서 일어난 사건은 다음 계산 전에 넘겨야 웹과 같은 프레임에 들린다. 환승곡은 배속이 바뀔 때 다른 스레드에서 미리 합성한다.
 
-옵션 없이 여는 창은 아직 이 경로를 쓰지 않는다.
+방송은 `writeUtterance:toBufferCallback:`으로 메모리에 합성해 믹서가 재생한다. 시작과 끝은 실제로 재생한 표본을 기준으로 알린다. 합성 결과는 주 스레드의 실행 루프로만 오므로 요청을 주 스레드로 넘겨 실행한다. `Sound`는 어느 스레드에서 만들어도 된다(iOS는 그리기 스레드에서 만든다). 프로세스의 첫 합성은 1초쯤 걸려(측정값) 시작할 때 한국어·영어 음성을 미리 불러 둔다. 기기의 음성 목록을 읽는 데 0.1초 넘게 걸려 첫 화면을 늦추지 않도록 다른 스레드에서 읽고, 출발할 때까지 끝나지 않았으면 그때만 기다린다. 이후에는 문장마다 0.05~0.3초다.
 
-## 웹 운행 코드와 연결
+iOS는 통화나 알람 때 큐를 멈추고, 시스템의 음향 서비스가 다시 시작되면 큐를 없앤다. 앱을 켠 직후에는 첫 큐가 열리지 않을 수도 있다. 그래서 1초마다 큐를 확인해 다시 시작하거나 새로 연다. 믹서는 큐가 아니라 `Queue`의 상태에 있으므로, 큐가 없을 때 출발한 운행도 큐가 열리면 소리가 난다.
 
-macOS 창은 웹의 `RailAudio`와 `StationPA`를 앱 안에서 그대로 실행하고, 그것이 보내는 메시지를 `Sound`에 넘긴다. 배속, 일시정지, 시점, 객차, 교행, 탈선, 문 동작 시간, 방송 순서는 모두 웹 코드가 정한다.
+## 웹 코드와 비교
+
+기능 `web-oracle`로 빌드하면 웹의 `RailAudio`와 `StationPA`를 앱 안에서 그대로 실행하고(`--live`), 그것이 보내는 메시지를 같은 믹서에 넣는다. 배포본에는 없다.
 
 1. `Page::sounds()`: 지난 호출 뒤의 메시지와 환승곡 표본
 2. `Sound::play()`: 믹서, 환승곡, 음성에 전달
 3. `Sound::replies()`: 페이지에 돌려줄 호출. 음성 목록(`game.setVoices`)과 발화 진행(`game.spoken`)
-4. `Sound::hold()`: 페이지가 멈춘 동안(기존 메뉴 화면, 가려진 창) 소리도 제자리에 멈춤
-
-방송은 `writeUtterance:toBufferCallback:`으로 메모리에 합성해 믹서가 재생한다. 시작과 끝은 실제로 재생한 표본을 기준으로 알린다. 합성 결과는 주 스레드의 실행 루프로만 오므로 요청을 주 스레드로 넘겨 실행한다. `Sound`는 어느 스레드에서 만들어도 된다(iOS는 그리기 스레드에서 만든다). 프로세스의 첫 합성은 1초쯤 걸려(측정값) 시작할 때 한국어·영어 음성을 미리 불러 둔다. 이후에는 문장마다 0.05~0.3초다.
 
 iOS 앱의 기본 화면은 WKWebView에서 웹 페이지를 실행하므로 소리와 방송도 웹 코드가 직접 낸다. 앱 전용 주소(`seoul://`)에서 AudioWorklet, `field.wav`, 음성 목록을 쓸 수 있는 것을 macOS의 WebKit으로 확인했다.
 
-웹 운행 코드 없이 시작한 macOS 창(`--speed`, `--ato`, `--offset`)과 iOS의 이전 네이티브 화면(`-SceneWeb 0`)은 `audio/drive.rs`가 네이티브 운행을 해석한다. 네이티브 운행은 문을 한 번에 닫으므로 웹의 문 동작 3.6초를 음향 시계로 진행한다. 닫힘 명령 0.92초 뒤 경고음, 3.6초 뒤 출발 부저가 난다. 그 전에 출발하면 부저를 취소한다.
+기존 Rust 장면(macOS `--legacy`·`--speed`·`--ato`, iOS에서는 지움)은 소리를 내지 않는다. 네이티브 운행에서 소리를 추정하던 코드(`audio/drive.rs`)는 웹과 문 동작과 배속이 달라 지웠다. `web-oracle` 빌드의 `--legacy` 창은 웹 코드의 소리를 낸다.
 
 ## 검증
 
 ```sh
 cd native/metal
 cargo test --release --locked --target-dir target audio -- --nocapture
+cargo test --release --locked --target-dir target --features web-oracle audio   # 앱 안의 웹 운행까지
 ```
 
 이식한 모듈은 [Rust 이식](rust-port.md)의 대조 시험을 쓴다. 허용오차 없이 모든 값과 글자가 같아야 한다.
@@ -66,15 +66,20 @@ cargo test --release --locked --target-dir target audio -- --nocapture
 | `seoul/transfer_music.mjs` | 두 편의 좌우 표본 전체, 배속 4가지 |
 | `audio.mjs` | 운행 14개에서 믹서로 가는 프레임과 사건, 환승곡, 발화, 자막의 순서와 시각. 음성 없음·늦은 음성·실패한 음성·일시정지·음량·탈선 3가지 포함 |
 
-`audio::web::ride_tests`는 이식한 운행, 음향 입력, 믹서를 모두 이은 출력을 웹의 운행과 믹서가 낸 파형과 비교한다.
+`audio::sound::ride_tests`는 이식한 운행, 음향 입력, 믹서를 모두 이은 출력을 웹의 운행과 믹서가 낸 파형과 비교한다.
+
+`audio::device::tests`는 앱이 쓰는 AudioQueue를 AudioToolbox의 내보내기 모드(`AudioQueueSetOfflineRenderFormat`)로 돌린다. 큐의 형식과 콜백은 실제 재생과 같고 결과는 메모리로만 나온다. 10초 동안 표본이 빠지거나 겹치지 않는지, 큐를 없애고 새로 열어도 소리가 이어지는지 확인한다. 하드웨어의 시각에 맞춰 도는 실제 재생을 대신하지는 않는다.
 
 `scripts/audio-parity.mjs`가 웹의 `Simulation`과 `RailMixer`를 실행해 명령과 출력 표본을 저장하고, 시험이 같은 명령을 Rust 믹서에 넣어 표본과 대역별 크기를 비교한다. 장치는 열지 않는다. `AUDIO_WAV_DIR=폴더`를 주면 양쪽 결과를 WAV로 남긴다.
 
-`audio::web` 시험은 앱의 운행 코드로 옥수에서 문 닫힘, 출발, 시점 전환, 2배속, 일시정지, 제동을 진행하고, 그때 나온 메시지를 웹 믹서에도 넣어 비교한다(`audio-parity.mjs --replay`).
+`web-oracle` 기능의 `audio::sound::tests`는 앱 안 웹 게임의 운행 코드로 옥수에서 문 닫힘, 출발, 시점 전환, 2배속, 일시정지, 제동을 진행하고, 그때 나온 메시지를 웹 믹서에도 넣어 비교한다(`audio-parity.mjs --replay`).
 
-`scripts/sound-parity.mjs`는 같은 조작 파일(`scripts/play/sound/`)을 웹 게임(`--live`)과 이식한 앱(`--native`)에서 재생하고, 믹서와 음성에 보낸 명령을 프레임마다 비교한다. 게임의 입력 처리부터 방송 문장, 환승곡 표본, 합성된 음성 표본까지 포함한다. `--sound 파일.txt`가 그 명령을 글로 남긴다. 1/60초로 재생하면 시계의 절댓값에 따라 반올림이 달라 부저가 한 단계 먼저 끝나기도 하므로, 이진수로 정확한 1/64초(`--hz 64`)를 쓴다.
+`scripts/sound-parity.mjs`는 같은 조작 파일(`scripts/play/sound/`)을 웹 게임(`--live`)과 이식한 앱(`--native`)에서 재생하고, 믹서와 음성에 보낸 명령을 프레임마다 비교한다. 게임의 입력 처리부터 방송 문장, 환승곡 표본, 합성된 음성 표본까지 포함한다. `--sound 파일.txt`가 그 명령을 글로 남긴다. 1/60초로 재생하면 시계의 절댓값에 따라 반올림이 달라 부저가 한 단계 먼저 끝나기도 하므로, 이진수로 정확한 1/64초(`--hz 64`)를 쓴다. 조작 파일은 7개다: 직접 운전과 시점 전환, 과속 탈선, 승객 모드, 4배속, 급행 7분, 종착역, 운행 중 재출발.
+
+녹음은 128표본 묶음 단위로 진행되고 1/64초는 묶음의 정수배가 아니다. 그래서 한국어 문장의 끝이 프레임 경계에 걸리면 녹음을 시작한 시점에 따라 다음 영어 문장이 한 프레임(1/64초) 어긋날 수 있다. 같은 문장이 한 프레임 안에서 어긋난 것은 다른 프레임으로 세지 않고 따로 출력한다.
 
 ```sh
+cargo build --release --locked --target-dir target --features web-oracle
 codesign -f -s - --entitlements jit.entitlements target/release/seoul-metal   # 웹 쪽이 빨라짐
 node scripts/sound-parity.mjs <결과 폴더>
 ```
@@ -88,8 +93,8 @@ target/release/seoul-metal --ride-sound K3 1 잠원 150 소리.wav   # 노선 �
 창 없는 재생에 `--sound`를 주면 들리는 소리 전체를 WAV로 저장한다. 장치는 열지 않는다.
 
 ```sh
-target/release/seoul-metal --live --play 운행.txt --sound 소리.wav
-node scripts/check-announcement.mjs 소리.wav   # 실제 음성의 순서, 간격, 크기
+target/release/seoul-metal --native --mute --play 운행.txt --sound 소리.wav
+node scripts/check-announcement.mjs 소리.wav   # 앱 안의 웹 게임에서 실제 음성의 순서, 간격, 크기(web-oracle 빌드)
 ```
 
 방송 속도는 웹의 `rate`를 실제 속도 배율로 보고 환산한다. `AVSpeechUtterance.rate`는 배율에 비례하지 않아 유나와 Samantha를 파일로 합성해 잰 길이로 맞췄다.
@@ -104,6 +109,5 @@ node scripts/check-announcement.mjs 소리.wav   # 실제 음성의 순서, 간�
 
 ## 남은 차이
 
-- `audio/drive.rs`를 쓰는 화면은 네이티브 운행의 상태로 소리를 정하므로 배속, 교행, 탈선음이 없고 문 동작 시간이 다르다.
 - 실제 장치로 나가는 소리와 장시간 재생은 macOS와 iOS 모두 확인하지 않았다. 검증은 파일과 메모리에서 했다.
 - 방송 목소리는 기기에 설치된 음성을 쓴다. 브라우저가 고르는 음성과 다를 수 있다.

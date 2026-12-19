@@ -38,6 +38,7 @@ struct Mask {
 }
 
 /// Changed pixels of the interface, for the renderer.
+#[derive(Clone, Debug)]
 pub struct Patch {
     /// Pixels of the whole interface.
     pub size: (u32, u32),
@@ -48,6 +49,13 @@ pub struct Patch {
     pub pixels: Vec<u8>,
     /// All frosted panels, from back to front.
     pub glass: Vec<Glass>,
+}
+
+impl Patch {
+    /// The patch alone is enough to fill a new texture.
+    pub fn full(&self) -> bool {
+        self.rect == [0, 0, self.size.0 as i32, self.size.1 as i32]
+    }
 }
 
 /// Premultiplied pixels of a rectangle, with another picture of the same

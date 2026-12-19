@@ -6,12 +6,13 @@
 //! Everything runs on the caller's thread, except for the opening of a
 //! scene. It takes seconds, and the renderer is lent to it for that time.
 use crate::audio::Sound;
+use crate::host::pose::{Pose, place};
 use crate::ui::{paint::Glass, view::Patch};
 use seoul_play::{Order, Session};
 use seoul_port::{
     audio::{Hearing, Listener},
     course::Course,
-    game::{Effect, KeyPress, Scene, Stage},
+    game::{Effect, Game, KeyPress, Scene, Stage},
     lines::{Journey, Network},
     scene::world::{
         RailWorld,
@@ -111,9 +112,10 @@ pub struct Native {
     pub errors: Vec<String>,
 }
 
-fn renderer(device: &g::Device, queue: &g::Queue, public: &Path) -> Box<Renderer> {
+/// `low` tells which shaders are needed first.
+fn renderer(device: &g::Device, queue: &g::Queue, public: &Path, low: bool) -> Box<Renderer> {
     let renderer = Renderer::new(device.clone(), queue.clone(), public.into());
-    renderer.warm();
+    renderer.warm_for(seoul_render::warm::Origin::Native, low);
     Box::new(renderer)
 }
 fn pixels(w: &Window) -> [u32; 2] {
@@ -176,7 +178,8 @@ impl Native {
     /// what was stored by [`Request::Save`].
     pub fn new(public: &Path, settings: &str, window: Window, device: g::Device, queue: g::Queue, sound: Option<Sound>) -> Result<Self, String> {
         let session = Session::new(public, settings, window)?;
-        let renderer = renderer(&device, &queue, public);
+        let low = session.preferences().quality == Quality::Low;
+        let renderer = renderer(&device, &queue, public, low);
         Ok(Self {
             session,
             gate: renderer.gate(),
@@ -233,6 +236,31 @@ impl Native {
     pub fn depart(&mut self, pick: Pick, mode: Mode) {
         self.session.set_out(pick, mode);
         self.orders();
+    }
+
+    /// Stand at a comparison pose, with everything built that is seen there.
+    pub fn pose(&mut self, pose: &Pose) -> Result<(), String> {
+        let code = self.session.game().ok_or("운행이 없습니다.")?.sim.course.stations.iter();
+        let stop = code.map(|s| &s.stop).find(|s| s.name == pose.station() || s.code == pose.station());
+        let station = stop.map(|s| [s.code.clone(), s.name.clone()]).ok_or("노선에 없는 역")?;
+        self.with(|session, scene| {
+            let set = |game: &mut Game, scene: &mut Stagehand| {
+                game.choose_view(scene, pose.camera()?);
+                place(pose, &station, &mut game.sim, scene.world, scene.sink)
+            };
+            session.set_up(scene.ok_or("장면이 없습니다.")?, set).ok_or("운행이 없습니다.")?
+        })?;
+        let (Some(game), Some(world), Some(renderer)) = (self.session.game(), self.world.as_deref_mut(), self.renderer.as_deref_mut()) else {
+            return Err("장면이 없습니다.".into());
+        };
+        // Mirrors and monitors take turns, by a clock of their own.
+        for i in 1..=12 {
+            world.render(&game.sim, &game.preferences, self.now + f64::from(i) * 250., 0., true, renderer);
+            renderer.settle();
+            draw(renderer, world, &game.sim, game.preferences.quality, &self.window);
+        }
+        renderer.wait();
+        Ok(())
     }
 
     // Input.
@@ -479,7 +507,8 @@ impl Native {
     fn receive(&mut self) {
         let Some((ticket, thread)) = self.opening.take_if(|o| o.1.is_finished()) else { return };
         let (mut renderer, world) = thread.join().unwrap_or_else(|_| {
-            let new = renderer(&self.device, &self.queue, &self.public);
+            let low = self.session.preferences().quality == Quality::Low;
+            let new = renderer(&self.device, &self.queue, &self.public, low);
             self.gate = new.gate();
             (new, Err("장면을 만드는 중에 멈췄습니다.".into()))
         });
