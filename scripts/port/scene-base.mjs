@@ -1,5 +1,5 @@
 // 화면 비교용 바탕 장면. 웹 장면 묶음과 함께, 이식 코드로 바꿔 그릴 부분의 물체 번호와 노선을 적는다.
-//   node scripts/port/scene-base.mjs cab-k3-oksu 폴더
+//   PORT_MATH_WASM=seoul_math.wasm node scripts/port/scene-base.mjs cab-k3-oksu 폴더
 // 폴더에 <포즈>.scn과 <포즈>.port가 생긴다. cargo run -p seoul-port --features oracle --example scn-swap 이 읽는다.
 import fs from 'node:fs'
 import path from 'node:path'
@@ -13,6 +13,13 @@ if(!out){console.error('scene-base.mjs <포즈> <폴더>');process.exit(2)}
 const root=fileURLToPath(new URL('../../',import.meta.url)),code=path.join(root,'.cache','scene-host.js')
 fs.mkdirSync(path.dirname(code),{recursive:true});fs.mkdirSync(out,{recursive:true})
 await bundle(code)
+// 묶음 안의 Math도 Chrome과 같게 한다. 그래야 이식 결과와 바이트까지 견줄 수 있다.
+const math=()=>{
+  const wasm=fs.readFileSync(process.env.PORT_MATH_WASM??'')
+  const names=['sin','cos','tan','asin','acos','atan','atan2','exp','expm1','log','log1p','log2','log10','cbrt','asinh','sinh','tanh']
+  return `{const e=new WebAssembly.Instance(new WebAssembly.Module(Uint8Array.from(${JSON.stringify([...wasm])}))).exports
+for(const n of ${JSON.stringify(names)}){const f=e['js_'+n];Math[n]=n==='atan2'?(y,x)=>f(+y,+x):x=>f(+x)}}\n`
+}
 const run=async p=>{
   await host.open(p)
   if(host.error)throw Error(host.error)
@@ -43,7 +50,7 @@ const run=async p=>{
   return {buffer:frame,port:JSON.stringify({trains,line:c.line,dir:c.dir,track:{...c.track,service:undefined},chunks,asked}),errors:host.errors}
 }
 for(const p of selectPoses(await loadPoses(),[term])){
-  const context=load(fs.readFileSync(code,'utf8'),code)
+  const context=load(math()+fs.readFileSync(code,'utf8'),code)
   context.input=JSON.stringify(p)
   const {buffer,port,errors}=await context.evaluate('('+run+')(JSON.parse(input))')
   if(errors.length)console.error(errors.join('\n'))
