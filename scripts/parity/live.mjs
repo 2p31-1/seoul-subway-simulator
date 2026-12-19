@@ -1,6 +1,6 @@
-// Capture a pose with the complete native application: the web page and
-// scene in JavaScriptCore, the Metal scene renderer and the native
-// interface. `--live --play` runs off screen and silently.
+// Capture a pose with the complete application, off screen and silently:
+// captureLive with the web page and its scene in JavaScriptCore (feature
+// web-oracle), captureNative with the ported game of the ordinary window.
 import {execFile} from 'node:child_process'
 import {readFile,rm,writeFile} from 'node:fs/promises'
 import {promisify} from 'node:util'
@@ -50,14 +50,37 @@ export async function captureLive(pose,file){
       `js document.querySelector('#hud-return').setAttribute('style','visibility:hidden')`,
       `js __parity.world.render()`)
   }
-  script.push('shot '+file)
+  return play('--live',pose,file,script)
+}
+
+// Middle of the buttons of the start screen at 1440x810.
+const buttons={select:'',search:'549 116',settings:'1355 36',help:'1398 36',schedule:'208 680'}
+
+export async function captureNative(pose,file){
+  const script=[],look=file+'.pose.json',trip=station=>[pose.route,pose.dir,station].join(' ')
+  if(pose.screen in buttons){
+    if(String(pose.size)!=='1440,810')throw Error('buttons are known for 1440x810 only')
+    script.push('pick '+trip(pose.from.name),'run .1')
+    if(buttons[pose.screen])script.push('click '+buttons[pose.screen])
+    script.push('run .4')
+  }else{
+    // The same data for the trip and for the place on the way.
+    await writeFile(look,JSON.stringify({...pose,station:pose.code}))
+    script.push('depart '+trip(pose.from.name)+' drive'+(pose.vehicle?' '+pose.vehicle:''),'pose '+look)
+    if(pose.screen)script.push('key '+{pause:'KeyP',stops:'KeyL',chart:'KeyG'}[pose.screen],'run .5')
+  }
+  try{return await play('--native',pose,file,script)}finally{await rm(look,{force:true})}
+}
+
+async function play(engine,pose,file,script){
   const list=file+'.play'
-  await writeFile(list,script.join('\n')+'\n')
+  await writeFile(list,[...script,'shot '+file].join('\n')+'\n')
   const prefs={muted:true,quality:'high',light:'real',time:pose.time,weather:pose.weather,shake:false,assist:false,
     terrain:true,roads:true,cars:true,passengers:true,fps:false,mouseLook:false}
-  const args=['--live','--mute','--size',pose.size.join('x'),'--wall',String(Date.parse(pose.date+'T12:00:00+09:00')),
+  const args=[engine,'--mute','--size',pose.size.join('x'),'--wall',String(Date.parse(pose.date+'T12:00:00+09:00')),
     '--prefs',JSON.stringify(prefs),'--play',list]
-  const {stdout,stderr}=await run(binary,args,{timeout:600000,maxBuffer:1e7})
-  await rm(list)
-  return {unsupported:[],args,log:(stdout+stderr).trim().split('\n').slice(-6)}
+  try{
+    const {stdout,stderr}=await run(binary,args,{timeout:600000,maxBuffer:1e7})
+    return {unsupported:[],args,log:(stdout+stderr).trim().split('\n').slice(-6)}
+  }finally{await rm(list,{force:true})}
 }

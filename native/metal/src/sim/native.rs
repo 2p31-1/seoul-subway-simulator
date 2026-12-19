@@ -6,12 +6,13 @@
 //! Everything runs on the caller's thread, except for the opening of a
 //! scene. It takes seconds, and the renderer is lent to it for that time.
 use crate::audio::Sound;
+use crate::host::pose::{Pose, place};
 use crate::ui::{paint::Glass, view::Patch};
 use seoul_play::{Order, Session};
 use seoul_port::{
     audio::{Hearing, Listener},
     course::Course,
-    game::{Effect, KeyPress, Scene, Stage},
+    game::{Effect, Game, KeyPress, Scene, Stage},
     lines::{Journey, Network},
     scene::world::{
         RailWorld,
@@ -233,6 +234,31 @@ impl Native {
     pub fn depart(&mut self, pick: Pick, mode: Mode) {
         self.session.set_out(pick, mode);
         self.orders();
+    }
+
+    /// Stand at a comparison pose, with everything built that is seen there.
+    pub fn pose(&mut self, pose: &Pose) -> Result<(), String> {
+        let code = self.session.game().ok_or("운행이 없습니다.")?.sim.course.stations.iter();
+        let stop = code.map(|s| &s.stop).find(|s| s.name == pose.station() || s.code == pose.station());
+        let station = stop.map(|s| [s.code.clone(), s.name.clone()]).ok_or("노선에 없는 역")?;
+        self.with(|session, scene| {
+            let set = |game: &mut Game, scene: &mut Stagehand| {
+                game.choose_view(scene, pose.camera()?);
+                place(pose, &station, &mut game.sim, scene.world, scene.sink)
+            };
+            session.set_up(scene.ok_or("장면이 없습니다.")?, set).ok_or("운행이 없습니다.")?
+        })?;
+        let (Some(game), Some(world), Some(renderer)) = (self.session.game(), self.world.as_deref_mut(), self.renderer.as_deref_mut()) else {
+            return Err("장면이 없습니다.".into());
+        };
+        // Mirrors and monitors take turns, by a clock of their own.
+        for i in 1..=12 {
+            world.render(&game.sim, &game.preferences, self.now + f64::from(i) * 250., 0., true, renderer);
+            renderer.settle();
+            draw(renderer, world, &game.sim, game.preferences.quality, &self.window);
+        }
+        renderer.wait();
+        Ok(())
     }
 
     // Input.

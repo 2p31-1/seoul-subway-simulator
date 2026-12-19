@@ -17,7 +17,9 @@ final class SceneMetalView: UIView {
         super.init(frame: .zero)
         isUserInteractionEnabled = false
         backgroundColor = .black
-        layer.contentsGravity = .resize
+        // Until a picture of the new size is there, a turned screen shows a
+        // part of the old one in its right proportions.
+        layer.contentsGravity = .resizeAspectFill
         // UIView hands out its layer on the main thread only.
         nonisolated(unsafe) let layer = layer as! CAMetalLayer
         artist.perform { $0.open(layer) }
@@ -25,6 +27,14 @@ final class SceneMetalView: UIView {
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    #if DEBUG
+    private lazy var probe = PictureProbe(of: self)
+    override var accessibilityElements: [Any]? {
+        get { PictureProbe.wanted ? [probe] : nil }
+        set {}
+    }
+    #endif
 
     func packet(_ data: Data, _ number: Int, done: @escaping @Sendable (Bool) -> Void) {
         artist.perform { done($0.apply(data, number)) }
@@ -58,6 +68,9 @@ private final class SceneArtist: NSObject, @unchecked Sendable {
             while true { autoreleasepool { _ = RunLoop.current.run(mode: .default, before: .distantFuture) } }
         }
         thread.name = "scene"
+        // Shaders are parsed on this thread, with deep recursion. The usual
+        // 512 KB overflow in a debug build.
+        thread.stackSize = 16 << 20
         thread.qualityOfService = .userInteractive
         thread.start()
     }
@@ -94,3 +107,28 @@ private final class SceneArtist: NSObject, @unchecked Sendable {
         return length < buffer.count ? String(cString: buffer) : "{}"
     }
 }
+
+#if DEBUG
+/// Tells interface tests the size of the picture in a Metal view in pixels.
+/// Launch argument: -PictureProbe 1
+final class PictureProbe: UIAccessibilityElement {
+    static let wanted = UserDefaults.standard.bool(forKey: "PictureProbe")
+    private weak var view: UIView?
+
+    init(of view: UIView) {
+        self.view = view
+        super.init(accessibilityContainer: view)
+        accessibilityIdentifier = "seoul.picture"
+        accessibilityLabel = "picture"
+        accessibilityTraits = .staticText
+    }
+    override var accessibilityFrameInContainerSpace: CGRect { get { view?.bounds ?? .zero } set {} }
+    override var accessibilityValue: String? {
+        get {
+            guard let size = (view?.layer as? CAMetalLayer)?.drawableSize else { return nil }
+            return "\(Int(size.width))x\(Int(size.height))"
+        }
+        set {}
+    }
+}
+#endif

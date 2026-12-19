@@ -124,6 +124,17 @@ impl Player {
 }
 
 #[test]
+fn a_trip_without_the_start_screen_is_shown_on_the_map() {
+    let mut p = Player::new(1440., 810.);
+    let stop = p.session.network().iter().find(|l| l.code == "K7").unwrap().stops.iter().position(|s| s.name == "자양");
+    let pick = Pick { key: "K7".into(), index: stop.unwrap(), dir: -1., booking: None, vehicle: "312025".into() };
+    p.session.set_out(pick, Mode::Drive);
+    let shown = p.session.ui.pick();
+    assert_eq!(p.session.ui.catalog().routes[shown.route].code, "K7");
+    assert_eq!((Some(shown.stop), shown.way), (stop, -1));
+}
+
+#[test]
 fn a_trip_from_the_start_screen_to_the_next_station() {
     let mut p = Player::new(1440., 1300.);
     p.click("3호선");
@@ -240,6 +251,29 @@ fn an_accident_ends_the_trip_with_a_report() {
     assert!(p.says("탈선으로 운행 종료") && p.says("제한속도 초과"), "{:?}", p.sim().phase);
     p.click("다시 시작");
     assert!(p.sim().derailment.is_none() && p.session.riding());
+}
+
+#[test]
+fn touch_controls_are_new_in_every_trip() {
+    let mut p = Player::new(393., 852.);
+    p.session.ui.resize(Window { width: 393., height: 852., scale: 1. }, true, [59., 0., 34., 0.]);
+    p.run(20.);
+    p.click("직접 운전");
+    p.run(1.);
+    let names = |p: &mut Player| p.session.ui.small().unwrap().awake();
+    assert!(names(&mut p), "이름은 시작 화면에서 보낸 시간과 무관하게 처음에 보인다");
+    p.run(9.);
+    assert!(!names(&mut p));
+    p.click("메뉴");
+    p.frame();
+    assert!(p.session.ui.small().unwrap().sheet().is_some());
+    p.press("KeyP");
+    p.click("노선도로 돌아가기");
+    p.run(20.);
+    p.click("직접 운전");
+    p.run(1.);
+    assert!(names(&mut p));
+    assert!(p.session.ui.small().unwrap().sheet().is_none(), "지난 운행에서 연 판");
 }
 
 #[test]

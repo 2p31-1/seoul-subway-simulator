@@ -475,6 +475,17 @@ impl Pen {
     }
     /// The pixels, when nothing is drawn any more.
     pub fn into_surface(self) -> Surface {
+        #[cfg(feature = "trace")]
+        {
+            // The trace is kept when the rest is dropped, so the surface
+            // cannot be moved out.
+            let mut inner = self.0.into_inner();
+            let (w, h) = (inner.width(), inner.height());
+            trace::dropped(w, h, &mut inner.trace);
+            inner.trace.on = false;
+            std::mem::replace(&mut inner.surface, Surface::new(1, 1))
+        }
+        #[cfg(not(feature = "trace"))]
         self.0.into_inner().surface
     }
     /// The part `from` of an image into the rectangle `to`.

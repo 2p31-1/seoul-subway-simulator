@@ -1,0 +1,95 @@
+import XCTest
+
+/// Turns the device on every kind of screen, in the web page with its Metal
+/// scene and in the game without a web view.
+@MainActor
+final class RotationTests: XCTestCase {
+    private var app: XCUIApplication!
+
+    override func setUp() async throws {
+        continueAfterFailure = true
+        XCUIDevice.shared.orientation = .portrait
+        app = XCUIApplication()
+    }
+
+    override func tearDown() async throws { XCUIDevice.shared.orientation = .portrait }
+
+    private func button(_ label: String) -> XCUIElement {
+        let types = [XCUIElement.ElementType.button, .toggle, .switch, .checkBox, .radioButton].map { Int($0.rawValue) }
+        return app.descendants(matching: .any)
+            .matching(NSPredicate(format: "elementType IN %@ AND label CONTAINS %@", types, label)).firstMatch
+    }
+
+    private func tap(_ label: String, wait: TimeInterval = 20) {
+        let target = button(label)
+        XCTAssertTrue(target.waitForExistence(timeout: wait), label)
+        target.tap()
+    }
+
+    private func wake() {
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).tap()
+    }
+
+    private func keep(_ name: String) {
+        let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        picture.name = name
+        picture.lifetime = .keepAlways
+        add(picture)
+    }
+
+    /// Both ways round and back.
+    private func turn(_ name: String) {
+        let ways: [(String, UIDeviceOrientation)] = [("left", .landscapeLeft), ("right", .landscapeRight), ("portrait", .portrait)]
+        for (way, orientation) in ways {
+            XCUIDevice.shared.orientation = orientation
+            // Turning must not leave the old shape for longer than this.
+            sleep(2)
+            keep("\(name)-\(way)")
+            let size = app.windows.firstMatch.frame.size
+            XCTAssertEqual(size.width > size.height, way != "portrait", "\(name) \(way)")
+            // There is no scene behind the start screen of the page.
+            guard name != "web-select" else { continue }
+            let picture = app.descendants(matching: .any)["seoul.picture"].firstMatch.value as? String ?? ""
+            let pixels = picture.split(separator: "x").compactMap { Double($0) }
+            XCTAssertEqual(pixels.count, 2, "\(name) \(way): \(picture)")
+            guard pixels.count == 2 else { continue }
+            XCTAssertEqual(pixels[0] / pixels[1] * size.height / size.width, 1, accuracy: 0.01, "\(name) \(way): \(picture)")
+        }
+    }
+
+    private func tour(_ name: String) {
+        app.launch()
+        XCTAssertTrue(button("직접 운전").waitForExistence(timeout: 90))
+        turn("\(name)-select")
+        tap("직접 운전")
+        XCTAssertTrue(button("문 닫기").waitForExistence(timeout: 180))
+        sleep(2)
+        turn("\(name)-trip")
+        wake()
+        tap("메뉴")
+        tap("일시 정지")
+        sleep(1)
+        turn("\(name)-pause")
+        tap("계속 운행")
+        sleep(1)
+        wake()
+        tap("메뉴")
+        tap("설정")
+        sleep(1)
+        turn("\(name)-settings")
+    }
+
+    func testWebPage() {
+        app.launchArguments = ["-SceneWeb", "1", "-PictureProbe", "1", "-SceneWebQuery", "route=K3&station=옥수&dir=1"]
+        // For measurements: TEST_RUNNER_SCENE_SCRIPT=$(base64 -i file.js) xcodebuild test
+        if let script = ProcessInfo.processInfo.environment["SCENE_SCRIPT"].flatMap({ Data(base64Encoded: $0) }) {
+            app.launchArguments += ["-SceneWebScript", String(decoding: script, as: UTF8.self)]
+        }
+        tour("web")
+    }
+
+    func testNative() {
+        app.launchArguments = ["-NativeGame", "1", "-PictureProbe", "1", "-NativeElements", "1", "-NativeGameQuery", "route=K3&station=옥수&dir=1"]
+        tour("native")
+    }
+}

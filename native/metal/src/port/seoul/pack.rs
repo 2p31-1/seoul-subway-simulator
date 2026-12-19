@@ -132,15 +132,15 @@ impl Streets {
     }
 }
 
-fn grid<const N: usize>(bytes: &'static [u8], row: impl Fn(&mut Bytes) -> [f64; N]) -> HashMap<Cell, Box<[[f64; N]]>> {
+/// The cells in the order of the file.
+fn grid<const N: usize, T: FromIterator<(Cell, Box<[[f64; N]]>)>>(bytes: &'static [u8], row: impl Fn(&mut Bytes) -> [f64; N]) -> T {
     let mut s = Bytes(bytes);
     let tiles = s.count();
-    let mut out = HashMap::with_capacity(tiles);
-    for _ in 0..tiles {
+    let cells = (0..tiles).map(|_| {
         let (cell, count) = (s.cell(), s.count());
-        out.insert(cell, (0..count).map(|_| row(&mut s)).collect());
-    }
-    out
+        (cell, (0..count).map(|_| row(&mut s)).collect())
+    });
+    cells.collect()
 }
 pub fn yards() -> Yards {
     grid(YARDS, Bytes::ends)
@@ -151,18 +151,6 @@ pub fn towers() -> Towers {
         let [w, l] = s.take::<2>();
         [x.into(), z.into(), w.into(), l.into(), s.i16().into(), s.byte().into()]
     })
-}
-/// The cells of `towers` in the order of the file.
-pub fn tower_cells() -> Vec<Cell> {
-    let mut s = Bytes(TOWERS);
-    let tiles = s.count();
-    let cell = |_| {
-        let (cell, count) = (s.cell(), s.count());
-        // As `towers` reads a row.
-        s.skip(count * (4 + 4 + 2 + 2 + 1));
-        cell
-    };
-    (0..tiles).map(cell).collect()
 }
 pub fn raster() -> Raster {
     let tile = |tile: &'static [u8]| {
@@ -286,7 +274,11 @@ mod tests {
             assert!(columns(a).iter().zip(columns(b)).all(|(a, b)| a.to_bits() == b.to_bits()), "road {id}: {a:?} {b:?}");
             assert_eq!((&a.name, &a.english, a.chained, &a.kind), (&b.name, &b.english, b.chained, &b.kind), "road {id}");
         }
-        same(&tiles(far), &towers());
+        let (far, packed): (HashMap<_, _>, _) = (tiles(far), towers());
+        assert_eq!(far.len(), packed.values().count());
+        for (k, rows) in &far {
+            assert_eq!(Some(&**rows), packed.get(k), "{k:?}");
+        }
         same(&tiles(json("yards")), &yards());
         let dem: HashMap<Cell, Box<[f64]>> = tiles(json("dem"));
         let raster = raster();
