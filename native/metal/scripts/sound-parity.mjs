@@ -31,7 +31,16 @@ function play(kind,script,file){
 }
 /** Lines of every display frame, from the first in which the trip runs. */
 function frames(text){
-  const all=text.split('tick\n').map(t=>t.split('\n').filter(l=>l&&!l.startsWith('layer ')))
+  const same=text
+    // The web does not tell the mixer where and at which limit a train derailed.
+    .replace(/limit: \S+ position: \S+ (side:.*duration:)/g,'$1')
+    // The web reports a derailment before the emergency brake applies. The
+    // sound of a derailment does not depend on the brakes.
+    .replace(/air: \S+ (cut_out.*)cylinder: \S+ (.*derailment: Some)/g,'$1$2')
+    // `--live` passes the end of the music on in two messages. Either way it
+    // fades in 18 ms, as in src/seoul/transfer-music.ts.
+    .replaceAll('music-volume 0 0.018\nmusic-stop 0.02\n','music-stop 0.018\n')
+  const all=same.split('tick\n').map(t=>t.split('\n').filter(l=>l&&!l.startsWith('layer ')))
   const first=all.findIndex(lines=>lines.some(l=>l.startsWith('frame ')&&l.includes('paused: false')))
   if(first<0)throw Error('주행한 프레임이 없음')
   return all.slice(first)
