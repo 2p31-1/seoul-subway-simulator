@@ -114,11 +114,23 @@ fn scene_host(out: &Path) {
     }
 }
 
+fn export(script: &str) {
+    let result = Command::new("node")
+        .arg(script)
+        .arg(env::var_os("OUT_DIR").unwrap())
+        .status()
+        .expect("Node.js 22.18+ is required to export the track geometry");
+    assert!(result.success(), "{script} failed");
+}
+
 fn main() {
-    scene_host(Path::new(&env::var_os("OUT_DIR").unwrap()));
+    // Only comparisons with the web code run JavaScript.
+    if env::var_os("CARGO_FEATURE_WEB_ORACLE").is_some() {
+        scene_host(Path::new(&env::var_os("OUT_DIR").unwrap()));
+        export("js/game/build.mjs");
+    }
     materials(Path::new(&env::var_os("OUT_DIR").unwrap()));
     for path in [
-        "js/game",
         "scripts/routes.mjs",
         "scripts/announcement.mjs",
         "scripts/hanyang.mjs",
@@ -160,7 +172,6 @@ fn main() {
         println!("cargo:rerun-if-changed={path}");
     }
     for script in [
-        "js/game/build.mjs",
         "scripts/routes.mjs",
         "scripts/announcement.mjs",
         "scripts/hanyang.mjs",
@@ -170,12 +181,7 @@ fn main() {
         "scripts/guro.mjs",
         "scripts/cameras.mjs",
     ] {
-        let result = Command::new("node")
-            .arg(script)
-            .arg(env::var_os("OUT_DIR").unwrap())
-            .status()
-            .expect("Node.js 22.18+ is required to export the track geometry");
-        assert!(result.success(), "{script} failed");
+        export(script);
     }
     station_art::bake(Path::new(&env::var_os("OUT_DIR").unwrap()));
 }

@@ -1,5 +1,5 @@
-//! The iOS library does not link JavaScriptCore yet. Starting the page fails
-//! there and the session keeps the native driving model.
+//! Without the feature `web-oracle` there is no JavaScript. Starting the page
+//! fails and the earlier scenery (--legacy) keeps its own driving model.
 use std::{ffi::c_void, path::Path};
 
 pub type Ref = *mut c_void;
@@ -13,13 +13,13 @@ impl Engine {
     }
     pub fn function(&self, _: &str, _: Callback) {}
     pub fn run(&self, _: &str, _: &str) -> Result<(), String> {
-        Err("JavaScriptCore가 연결되지 않은 빌드입니다.".into())
+        Err("웹 운행 코드가 없는 빌드입니다(기능 web-oracle).".into())
     }
     pub fn eval_bytes(&self, _: &str) -> Result<Vec<u8>, String> {
-        Err("JavaScriptCore가 연결되지 않은 빌드입니다.".into())
+        Err("웹 운행 코드가 없는 빌드입니다(기능 web-oracle).".into())
     }
     pub fn eval_text(&self, _: &str) -> Result<String, String> {
-        Err("JavaScriptCore가 연결되지 않은 빌드입니다.".into())
+        Err("웹 운행 코드가 없는 빌드입니다(기능 web-oracle).".into())
     }
 }
 pub unsafe fn number(_: Ref, _: Ref) -> f64 {

@@ -381,7 +381,7 @@ fn replay(setup: &Setup, script: &str, record: Option<&Path>) -> Result<(), Stri
                 r.step();
                 r.screen.save(r.game.scene(), Path::new(rest))?;
             }
-            "memory" => println!("메모리 {rest}: {:.0} MB", super::live::footprint()),
+            "memory" => println!("메모리 {rest}: {:.0} MB", super::measure::footprint()),
             "mark" => r.times.iter_mut().for_each(Vec::clear),
             _ => return Err(format!("알 수 없는 명령: {line}")),
         }
@@ -395,7 +395,7 @@ fn replay(setup: &Setup, script: &str, record: Option<&Path>) -> Result<(), Stri
         println!("셰이더 목록: 새로 {added}, 모두 {all}");
     }
     for (name, times) in ["운행·장면·기록", "GPU 완료까지"].into_iter().zip(&mut r.times) {
-        super::live::report(name, times);
+        super::measure::report(name, times);
     }
     r.game.errors.pop().map_or(Ok(()), Err)
 }

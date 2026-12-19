@@ -2,6 +2,17 @@
 
 웹 장면 코드(`RailWorld`)를 앱 안의 JavaScriptCore에서 실행해 [장면 묶음](scn-format.md)을 만드는 부분이다. 웹 소스는 고치지 않는다. 묶을 때 `world.ts`의 `new T.WebGLRenderer(`와 `new T.PMREMGenerator(`만 대역으로 바꾸며, 둘 중 하나라도 소스에서 찾지 못하면 빌드가 실패한다.
 
+## 빌드
+
+JavaScriptCore는 비교할 때만 쓴다. 기본 빌드와 배포본에는 JavaScriptCore 연결도 웹 코드 묶음도 들어가지 않는다. Cargo 기능 `web-oracle`을 켜야 `--live`(웹 게임 전체), 포즈 JSON을 `--native` 없이 그리는 `--scene`, `--legacy` 창의 웹 운행이 생긴다. 이 기능이 없으면 `--legacy`는 자체 운전 규칙으로 돈다.
+
+```sh
+cargo build --release --locked --target-dir target --features web-oracle
+codesign -f -s - --entitlements jit.entitlements target/release/seoul-metal
+```
+
+`--native`와 `.scn` 파일을 그리는 `--scene`은 기본 빌드에도 있다.
+
 ## 구성 (`native/metal/`)
 
 | 파일 | 역할 |
@@ -13,9 +24,9 @@
 | `js/host/index.js` | 포즈 배치와 `host.open / frame / take / snapshot / adopt` |
 | `js/host/app.js` | 웹 시작 화면·운행(`js/game`)과 장면을 한 문맥으로 합친 진입점 |
 | `js/host/build.mjs` | rolldown으로 파일 하나로 묶음. `build.rs`가 실행 파일에 넣는다(축소 후 2.8 MB) |
-| `src/host/jsc.rs` | 시스템 JavaScriptCore 연결. 파일 읽기는 `public/` 안으로 제한한다 |
+| `src/host/jsc.rs`, `canvas.rs` | 시스템 JavaScriptCore 연결. 파일 읽기는 `public/` 안으로 제한한다 |
 | `src/host/pose.rs` | 포즈 하나를 JavaScript 없이 이식한 장면으로 그림(`--native`) |
-| `src/host/mod.rs` | `Scene`(한 스레드에서 직접 사용)과 `Host`(장면 스레드와 명령·이벤트 통로) |
+| `src/host/web.rs` | `Scene`(한 스레드에서 직접 사용)과 `Host`(장면 스레드와 명령·이벤트 통로) |
 | `scripts/scene-dump.mjs` | 포즈를 `.scn` 파일로 저장 |
 | `examples/scene-host.rs` | 창 없이 앱 쪽 결과를 덤프와 비교 |
 
@@ -50,7 +61,7 @@ node scripts/parity/run.mjs --run 이름 --scene native cab-k3-oksu             
 `com.apple.security.cs.allow-jit` 권한이 없으면 JavaScriptCore는 오류 없이 인터프리터로 돈다. 시작할 때 이 권한이 실제로 있는지 확인하고 없으면 경고한다. 반복문 시간을 재는 방법은 기계가 바쁠 때 잘못 경고해서 쓰지 않는다.
 
 ```sh
-cargo build --release --locked --target-dir target --example scene-host
+cargo build --release --locked --target-dir target --features web-oracle --example scene-host
 codesign -f -s - --entitlements jit.entitlements target/release/examples/scene-host
 target/release/examples/scene-host pose.json dump.scn --frames 240
 ```
@@ -64,5 +75,5 @@ target/release/examples/scene-host pose.json dump.scn --frames 240
 
 ## 남은 차이
 
-- 앱에는 아직 캔버스 구현이 연결되지 않았다. 명령은 기록되지만 화소를 읽는 곳(`oksu-park.ts`, `street-finish.ts`)은 빈 화소를 받는다. 글자 폭은 어림값이다. Chrome 덤프는 실제 화소와 폭을 쓴다.
+- 화소를 읽는 곳(`oksu-park.ts`, `street-finish.ts`)과 글자 폭은 앱의 캔버스(`src/host/canvas.rs`)가 계산한다. Node 덤프에는 이것이 없어 빈 화소와 어림한 폭을 쓴다. Chrome 덤프는 실제 화소와 폭을 쓴다.
 - 명령 목록은 임시 캔버스를 다시 그려 여러 번 옮기는 경우를 복원할 수 없다. 지금 웹 소스의 임시 캔버스(`ttukseom.ts`, `seoul-facades.ts`)는 한 번만 그리므로 해당하지 않는다.

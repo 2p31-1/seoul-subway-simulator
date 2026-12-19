@@ -1,6 +1,6 @@
 # 서울 지하철 시뮬레이터 · macOS Metal
 
-macOS에서 Rust와 winit으로 창을 열고 wgpu의 Metal 백엔드로 그리는 직접 운전용 프로그램입니다. 선형과 정차역은 빌드할 때 저장소 공용 자료에서 변환합니다. 기본 창의 운전과 시점은 웹판의 코드를 앱 안의 JavaScriptCore에서 [그대로 실행](../../docs/metal-parity/game.md)합니다. `--native`는 같은 내용을 [Rust로 옮긴 코드](../../docs/metal-parity/port-game.md)만으로 실행합니다. 실행 중에는 브라우저나 Node.js가 필요하지 않습니다.
+macOS에서 Rust와 winit으로 창을 열고 wgpu의 Metal 백엔드로 그리는 직접 운전용 프로그램입니다. 선형과 정차역은 빌드할 때 저장소 공용 자료에서 변환합니다. 기본 창은 웹판의 장면과 운행을 [Rust로 옮긴 코드](../../docs/metal-parity/port-game.md)로 실행하며 JavaScript를 쓰지 않습니다. 웹 코드를 앱 안의 JavaScriptCore에서 실행하는 비교용 경로는 기능 `web-oracle`로 빌드할 때만 들어갑니다([빌드 방법](../../docs/metal-parity/host.md#빌드)).
 
 ## 시작하기
 
@@ -11,7 +11,7 @@ npm ci
 ./native/metal/scripts/run.sh
 ```
 
-인수 없이 실행하면 웹판과 같은 시작 화면과 장면이 열립니다([설명](../../docs/metal-parity/game.md)). 아래 설명은 `--legacy`로 여는 기존 Rust 장면의 조작법입니다. `--speed`, `--ato`, `--offset`처럼 상태를 지정하는 옵션도 기존 장면을 엽니다.
+인수 없이 실행하면 웹판과 같은 시작 화면과 장면이 열립니다([설명](../../docs/metal-parity/port-game.md)). 아래 설명은 `--legacy`로 여는 기존 Rust 장면의 조작법입니다. `--speed`, `--ato`, `--offset`처럼 상태를 지정하는 옵션도 기존 장면을 엽니다.
 
 기존 장면에서는 **운행 선택**이 먼저 열립니다. 기본 선택은 3호선 옥수역 오금 방향입니다. ← →로 계통, V로 반대 방향, ↑ ↓로 출발역을 고르거나 화면의 버튼과 역 이름을 클릭하세요. 통과역과 종점에서는 출발할 수 없습니다. **Enter**를 누르거나 **운전 시작**을 클릭해야 운전이 시작됩니다. 첫 화면은 Esc나 Tab으로 건너뛸 수 없습니다.
 
