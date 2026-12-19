@@ -17,7 +17,7 @@ use seoul_port::{
     game::{Game, Key, KeyPress},
     geom::Matrix4,
     material::Surfaces,
-    model::{Instance, Model, ModelId, SceneSink, Shape},
+    model::{Instance, LateTextures, Model, ModelId, SceneSink, Shape},
     scene::{
         bridges::spans,
         cityscape::{self, Blocks, City},
@@ -272,6 +272,8 @@ fn frames(s: &Setup, public: &Path, view: View, size: [u32; 2], count: usize, pa
         }
         t.renderer.profile(name != "준비");
         let (mut scene, mut record, mut total) = (vec![], vec![], vec![]);
+        // 운전대 화면을 기다린 시간과, 그 프레임에 나오지 못한 횟수.
+        let (mut awaited, mut behind) = (vec![], 0);
         let before = load();
         let known = t.renderer.gpu.late();
         let mut stats = None;
@@ -286,8 +288,11 @@ fn frames(s: &Setup, public: &Path, view: View, size: [u32; 2], count: usize, pa
             }
             let a = m.stop();
             let m = Meter::start();
-            stats = Some(t.draw());
+            let made = t.draw();
             let b = m.stop();
+            awaited.push([made.awaited, 0., 0., 0., 0.]);
+            behind += usize::from(made.behind);
+            stats = Some(made);
             t.renderer.wait();
             let wall = pace.elapsed().as_secs_f64() * 1e3;
             total.push([wall, a[1] + b[1], a[2] + b[2], a[3] + b[3], a[4] + b[4]]);
@@ -326,6 +331,7 @@ fn frames(s: &Setup, public: &Path, view: View, size: [u32; 2], count: usize, pa
         series(&format!("{name} 장면"), &scene);
         series(&format!("{name} 기록"), &record);
         series(&format!("{name} 합"), &total);
+        series(&format!("{name} 화면 기다림"), &awaited);
         if let Some(p) = &mut t.renderer.gpu.profiler {
             for (pass, list) in &mut p.times {
                 println!(r#"{{"gpu":"{name} {pass}","n":{},"ms":{}}}"#, list.len(), quantiles(list));
@@ -334,7 +340,7 @@ fn frames(s: &Setup, public: &Path, view: View, size: [u32; 2], count: usize, pa
         t.renderer.profile(false);
         let stats = stats.unwrap();
         println!(
-            r#"{{"state":"{name}","load":[{before:.0},{:.0}],"draws":{},"triangles":{},"position":{:.1},"speed":{:.1},"new_pipelines":{},"pending":{}}}"#,
+            r#"{{"state":"{name}","load":[{before:.0},{:.0}],"draws":{},"triangles":{},"position":{:.1},"speed":{:.1},"new_pipelines":{},"pending":{},"late_screens":{behind}}}"#,
             load(),
             stats.draws,
             stats.triangles,
@@ -526,6 +532,9 @@ impl SceneSink for Tally<'_> {
     fn write_texture(&mut self, texture: u64, rect: [u32; 4], pixels: &[u8]) {
         self.1.bytes[1] += pixels.len();
         self.time(2, |r| r.write_texture(texture, rect, pixels));
+    }
+    fn write_late(&mut self, late: Arc<dyn LateTextures>) {
+        self.0.write_late(late);
     }
 }
 

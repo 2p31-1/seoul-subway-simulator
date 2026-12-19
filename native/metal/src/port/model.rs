@@ -294,6 +294,19 @@ pub trait SceneSink {
     /// Replace part of a canvas texture: x, y, width and height from the
     /// top left, and tightly packed RGBA8 rows.
     fn write_texture(&mut self, texture: u64, rect: [u32; 4], pixels: &[u8]);
+    /// Textures of this frame which are still being drawn. The renderer asks
+    /// for them when it has recorded everything else.
+    fn write_late(&mut self, late: std::sync::Arc<dyn LateTextures>) {
+        _ = late.finish(&mut |texture, rect, pixels| self.write_texture(texture, rect, pixels));
+    }
+}
+
+/// Parts of textures drawn on another thread while the frame is made.
+pub trait LateTextures: Send + Sync {
+    /// Wait for what belongs to this frame and pass it to `write`, which
+    /// takes the arguments of `SceneSink::write_texture`. False if some of it
+    /// took too long and has to go with a later frame.
+    fn finish(&self, write: &mut dyn FnMut(u64, [u32; 4], &[u8])) -> bool;
 }
 
 /// Skipping the parts inside the sphere must not change a bit of it.
