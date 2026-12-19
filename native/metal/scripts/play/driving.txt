@@ -1,0 +1,121 @@
+# 수동 운전 규칙과 시점 키. --live --play scripts/play/driving.txt --mute 로 실행한다.
+js globalThis.s=()=>game.current.sim;globalThis.view=()=>game.current.world.mode
+js game.depart('K7',1,'729','drive')
+until game.current?.stage==='on'
+assert s().phase==='open'&&s().reverser===1&&s().notch===0
+
+# 문: 3.6초 뒤 잠기고 부저 0.8초가 끝나야 역행한다. 미리 누른 키는 예약되지 않는다.
+key Space
+run 3.5
+assert s().phase==='closing'
+run 0.15
+assert s().phase==='closed'&&s().buzzer>0.6&&s().buzzer<=0.8
+down KeyW
+run 0.2
+assert s().notch===0&&!s().tractionReady
+run 1
+assert s().notch===0&&s().buzzer===0&&s().position===s().current.d
+up KeyW
+
+# 역전기: 정차와 노치 N에서만, 한 단계씩 또는 직접.
+key KeyS
+key ArrowDown
+assert s().notch===-1&&s().reverser===1
+key KeyN
+key ArrowDown
+assert s().reverser===0
+key KeyW
+assert s().notch===0
+key ArrowDown
+assert s().reverser===-1
+key BracketLeft
+assert s().reverser===1
+key Backslash
+assert s().reverser===0
+key BracketRight
+assert s().reverser===-1
+key BracketLeft
+
+# 노치: 한 단, 길게 누르기 310 ms 뒤 135 ms 간격, B8에서 멈춤.
+key KeyW
+assert s().notch===1
+key KeyN
+down KeyS
+run 0.28
+assert s().notch===-1
+run 0.06
+assert s().notch===-2
+run 2
+assert s().notch===-8
+up KeyS
+key Digit1
+assert s().notch===-9
+key KeyN
+
+# 주행 중에는 문과 역전기가 움직이지 않는다.
+down KeyW
+run 1
+up KeyW
+run 6
+assert s().speed>3&&s().notch===5
+key Space
+key KeyN
+key ArrowDown
+assert s().doors===0&&s().reverser===1
+
+# 정차 공차 ±1.25 m. 위치와 노치를 그대로 두고 문만 연다.
+js s().position=s().target.d-1.2;s().speed=0;s().setNotch(-5)
+run 1
+js globalThis.at=s().position
+assert s().phase==='stopped'
+key Space
+run 3
+assert s().phase==='open'&&s().position===at&&s().notch===-5&&s().reverser===1
+key Space
+run 5
+key KeyN
+key KeyW
+js s().position=s().target.d-1.4;s().speed=0;s().setNotch(-5)
+run 1
+key Space
+run 3
+assert s().phase==='driving'&&s().doors===0
+
+# 자동문은 노치와 따로 움직인다.
+js s().position=s().target.d-0.5
+key KeyX
+assert s().autoDoors
+run 4
+assert s().phase==='open'&&s().notch===-5
+
+# 시점 키는 웹과 같다.
+key Digit3
+assert view()==='passenger'
+key Digit4
+assert view()==='window'
+key Digit5
+assert view()==='exterior'
+key Digit6
+assert view()==='front'
+key Digit7
+assert view()==='cab'&&game.current.world.desk
+key Digit8
+assert view()==='drone'
+key Digit9
+assert view()==='free'
+key Digit0
+assert view()==='glide'
+key Digit2
+assert view()==='cab'
+
+# 화면 단추도 같은 동작을 한다.
+js document.querySelector('[data-view=front]').click()
+assert view()==='front'
+js document.querySelector('[data-act=pause]').click()
+assert game.current.stage==='pause'
+key Escape
+assert game.current.stage==='on'
+js document.documentElement.requestFullscreen()
+assert document.fullscreenElement
+js document.exitFullscreen()
+assert !document.fullscreenElement&&!game.errors.length
