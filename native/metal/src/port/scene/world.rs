@@ -140,6 +140,7 @@ impl RailWorld {
         let c = &*course;
         assert!(c.line.code.starts_with('K'), "only the lines of Seoul are ported");
         let kit = Surfaces::open();
+        sink.begin(&kit);
         street_materials(&kit);
         water_material(&kit);
         let signs = SignSheet::of(&kit);

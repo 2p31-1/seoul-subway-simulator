@@ -46,7 +46,7 @@ WEB_SHADERS=/tmp/web-programs cargo test --release --locked --target-dir target 
 
 ## 재질별 재정의
 
-번역 결과가 웹과 다르게 나오는 재질은 `render/skins/`에서 키별로 고친다. 키는 `customProgramCacheKey()`의 값이고 `ShaderMaterial`은 `shader:이름`이다. 분야별 파일에 `pub const SKINS: &[Skin]`을 두고 `skins/mod.rs`의 `ALL`에 등록하면, `patch`가 조립이 끝난 GLSL 한 쌍을 번역 직전에 고친다. 지금 등록된 재질은 없다.
+번역 결과가 웹과 다르게 나오는 재질은 `render/web/skins.rs`에서 키별로 고친다. 키는 `customProgramCacheKey()`의 값이고 `ShaderMaterial`은 `shader:이름`이다. 분야별 파일에 `pub const SKINS: &[Skin]`을 두고 `skins.rs`의 `ALL`에 등록하면, `patch`가 조립이 끝난 GLSL 한 쌍을 번역 직전에 고친다. 지금 등록된 재질은 없다.
 
 ## 제한
 

@@ -1,0 +1,489 @@
+//! 웹 장면 묶음 없이, 이식한 장면의 한 프레임을 그린다. 모델은 `SceneSink`로 이미 들어와 있고
+//! 여기서는 시점과 조명을 패스로 바꾼다. 순서는 웹의 `RailWorld.render`와 같다.
+use super::{
+    environment::face,
+    native::NATIVE,
+    scene::{Renderer, Stats},
+    scn::{self, Background, Camera, Light, Pass, PassTarget, Shadow, ShadowCamera},
+};
+use glam::{DMat4, DVec3};
+use seoul_port::{
+    geom::{Color, Geometry, Matrix4, PlaneGeometry, SphereGeometry, Vector3, v3},
+    material::{Blending, Mat, Material, Program, Side, mat},
+    model::{Draw, Instance, Model, ModelId, SceneSink},
+    scene::{
+        rivers::{MIRROR_SIZE, Mirror},
+        weather::{DROPS, WeatherEffects, field_seeds},
+        world::{
+            lighting::{Backdrop, Lighting, Point, Reflection, Spot},
+            view::Eye,
+        },
+    },
+    train::player::{FeedShots, SALOON_FEED},
+};
+
+/// 한 프레임을 그리는 데 필요한 모든 것. `RailWorld::render` 뒤의 값을 그대로 빌려 준다.
+pub struct Frame<'a> {
+    pub eye: &'a Eye,
+    pub lighting: &'a Lighting,
+    pub weather: &'a WeatherEffects,
+    /// 구름과 비가 흐르는 시계. 운행을 시작한 뒤의 초다.
+    pub seconds: f64,
+    /// 강 반사를 다시 그릴 때만 있다. 없으면 지난 그림을 쓴다.
+    pub mirror: Option<&'a Mirror>,
+    /// 객실 화면을 다시 그릴 때만 있다.
+    pub feed: Option<&'a FeedShots>,
+    /// 역 반사를 찍는 곳(`lighting::probe_position`).
+    pub probe: Vector3,
+    /// 역 반사를 찍는 동안 숨길 모델.
+    pub hidden_from_probe: &'a [ModelId],
+    /// 본 화면을 그리는 화소 수.
+    pub size: [u32; 2],
+    /// 낮은 화질.
+    pub low: bool,
+}
+
+// 이 번호들은 장면이 바뀌어도 같다. 모델의 자료는 이보다 뒤의 번호를 받는다.
+const HALL: u32 = NATIVE;
+const DAY: u32 = NATIVE + 1;
+const DARK: u32 = NATIVE + 2;
+const CUBE: u32 = NATIVE + 3;
+const STATION: u32 = NATIVE + 4;
+const BLEND: u32 = NATIVE + 5;
+const MIRROR: u32 = NATIVE + 6;
+const FEED: u32 = NATIVE + 7;
+/// 예약한 번호의 수.
+pub(super) const RESERVED: u32 = 16;
+
+/// 조명의 번호. 그림자 지도를 이 번호로 찾는다.
+const LIGHTS: u32 = NATIVE;
+
+/// `Surfaces.load`가 읽는 파노라마.
+const PANORAMAS: [(u32, &str); 3] = [
+    (HALL, "materials/dresden_station_night.hdr"),
+    (DAY, "materials/kloofendal_38d_partly_cloudy_puresky.hdr"),
+    (DARK, "materials/qwantani_dusk_1_puresky.hdr"),
+];
+
+const CLOUDS: Mat = mat("weather-clouds");
+const FIELD: Mat = mat("weather-field");
+const BEADS: Mat = mat("weather-beads");
+
+/// 프레임 사이에 남는 상태.
+#[derive(Default)]
+pub struct Memory {
+    /// 마지막으로 찍은 역.
+    station: Option<usize>,
+    /// 마지막으로 섞은 비율과 방향.
+    mixed: Option<(f64, f64)>,
+    weather: Option<ModelId>,
+}
+
+fn vector(v: Vector3) -> DVec3 {
+    DVec3::new(v.x, v.y, v.z)
+}
+
+fn rgb(c: Color) -> DVec3 {
+    DVec3::new(c.r, c.g, c.b)
+}
+
+fn matrix(m: &Matrix4) -> DMat4 {
+    DMat4::from_cols_array(&m.elements)
+}
+
+/// 시점 행렬로 만든 카메라.
+fn camera(view: DMat4, projection: DMat4, near: f64, far: f64, layers: i64) -> Camera {
+    Camera {
+        world: view.inverse(),
+        view,
+        projection,
+        near,
+        far,
+        layers,
+    }
+}
+
+fn perspective(fov: f64, aspect: f64, near: f64, far: f64) -> DMat4 {
+    DMat4::perspective_rh_gl(fov.to_radians(), aspect, near, far)
+}
+
+/// 웹에서 장면에 넣은 순서대로의 조명. `lit`이 거짓이면 열차를 따라다니는 등을 끈다.
+fn lights(l: &Lighting, shadows: bool, lit: bool) -> Vec<Light> {
+    let plain = |k: u32, kind: &str, color: Color, intensity: f64, position: Vector3| Light {
+        id: LIGHTS + k,
+        kind: kind.into(),
+        color: rgb(color),
+        ground: DVec3::ZERO,
+        intensity,
+        position: vector(position),
+        target: DVec3::ZERO,
+        distance: 0.,
+        decay: 2.,
+        angle: 0.,
+        penumbra: 0.,
+        shadow: None,
+    };
+    let power = |v: f64| if lit { v } else { 0. };
+    let spot = |k: u32, s: &Spot| Light {
+        target: vector(s.target),
+        distance: s.distance,
+        decay: s.decay,
+        angle: s.angle,
+        penumbra: s.penumbra,
+        ..plain(k, "spot", s.color, power(s.intensity), s.position)
+    };
+    let point = |k: u32, p: &Point, intensity: f64| Light {
+        distance: p.distance,
+        decay: p.decay,
+        ..plain(k, "point", p.color, intensity, p.position)
+    };
+    let sun = Light {
+        target: vector(l.sun.target),
+        shadow: shadows.then(|| Shadow {
+            size: [2048; 2],
+            bias: l.sun.bias,
+            normal_bias: l.sun.normal_bias,
+            radius: l.sun.radius,
+            camera: ShadowCamera {
+                left: Some(-l.sun.extent),
+                right: Some(l.sun.extent),
+                top: Some(l.sun.extent),
+                bottom: Some(-l.sun.extent),
+                near: 1.,
+                far: l.sun.far,
+            },
+        }),
+        ..plain(1, "directional", l.sun.color, l.sun.intensity, l.sun.position)
+    };
+    let lamp = Light {
+        shadow: shadows.then_some(Shadow {
+            size: [1024; 2],
+            bias: -0.00026,
+            normal_bias: 0.021,
+            radius: 2.1,
+            camera: ShadowCamera {
+                left: None,
+                right: None,
+                top: None,
+                bottom: None,
+                near: 0.5,
+                far: l.lamp.distance,
+            },
+        }),
+        ..spot(2, &l.lamp)
+    };
+    let sky = Light {
+        ground: rgb(l.ambient.ground),
+        ..plain(0, "hemisphere", l.ambient.sky, l.ambient.intensity, v3(0., 1., 0.))
+    };
+    let mut out = vec![sky, sun, lamp, spot(3, &l.fill), point(4, &l.bounce, power(l.bounce.intensity))];
+    out.extend(l.dots.iter().zip(5..).map(|(p, k)| point(k, p, p.intensity)));
+    out
+}
+
+impl Renderer {
+    /// 장면을 새로 열 때 파노라마와 렌더 타깃을 마련한다.
+    pub(super) fn prepare_frames(&mut self) {
+        self.memory = Memory::default();
+        for (id, path) in PANORAMAS {
+            self.load_panorama(id, path);
+        }
+        for id in [HALL, DAY] {
+            self.set_probe(scn::Probe {
+                id,
+                kind: "equirect".into(),
+                image: Some(id),
+                target: None,
+                base: None,
+                station: None,
+                weight: 0.,
+                yaw: 0.,
+            });
+        }
+        self.make_target(MIRROR, "mirror", MIRROR_SIZE);
+    }
+
+    /// 이식한 재질이 이름으로 가리키는 렌더 타깃.
+    pub(super) fn native_target(&mut self, name: &str) -> Option<u32> {
+        match name {
+            SALOON_FEED => {
+                if !self.has_target(FEED) {
+                    self.make_target(FEED, SALOON_FEED, [336, 210]);
+                }
+                Some(FEED)
+            }
+            "mirror" => Some(MIRROR),
+            _ => None,
+        }
+    }
+
+    /// 한 프레임을 그린다. `output`은 창의 화소 수이고 결과는 [`Self::output`]에 남는다.
+    pub fn frame(&mut self, f: &Frame, output: [u32; 2]) -> Stats {
+        self.weather(f);
+        let l = f.lighting;
+        let background = match l.backdrop {
+            Backdrop::Day => Background::Texture { texture: DAY },
+            Backdrop::Dark => Background::Texture { texture: DARK },
+            Backdrop::None => Background::Color {
+                color: rgb(l.backdrop_color).to_array(),
+            },
+        };
+        let environment = match l.reflection {
+            Reflection::Day => DAY,
+            Reflection::Hall => HALL,
+            Reflection::Probe { index, weight, yaw } => {
+                let taken = self.memory.station == Some(index);
+                if !taken || self.memory.mixed != Some((weight, yaw)) {
+                    self.set_probe(scn::Probe {
+                        id: STATION,
+                        kind: "cube".into(),
+                        target: Some(CUBE),
+                        image: None,
+                        base: None,
+                        station: None,
+                        weight: 0.,
+                        yaw: 0.,
+                    });
+                    self.set_probe(scn::Probe {
+                        id: BLEND,
+                        kind: "blend".into(),
+                        base: Some(HALL),
+                        station: Some(STATION),
+                        image: None,
+                        target: None,
+                        weight,
+                        yaw,
+                    });
+                    self.memory.mixed = Some((weight, yaw));
+                }
+                BLEND
+            }
+        };
+        let shadows = !f.low;
+        let pass = |name: &str, target: Option<PassTarget>, camera: Camera| Pass {
+            name: name.into(),
+            target,
+            clear: true,
+            camera,
+            background: Some(background.clone()),
+            background_intensity: l.backdrop_intensity,
+            background_rotation: [0.; 3],
+            environment: Some(environment),
+            environment_intensity: l.reflection_intensity,
+            environment_rotation: [0., l.reflection_yaw, 0.],
+            fog: Some(scn::Fog {
+                color: rgb(l.fog.color).to_array(),
+                density: l.fog.density,
+            }),
+            shadows: false,
+            lights: lights(l, shadows, true),
+            draws: None,
+            list: vec![],
+            hidden: vec![],
+        };
+        let mut passes = vec![];
+        if let Reflection::Probe { index, weight, yaw } = l.reflection
+            && self.memory.station != Some(index)
+            && !f.low
+        {
+            self.memory.station = Some(index);
+            if !self.has_target(CUBE) {
+                self.make_cube(CUBE, 256);
+            }
+            // 섞기 전의 세기를 되돌린다. 거의 다 섞인 곳에서 장면을 열면 나눌 수 없어 식으로 구한다.
+            let hall = 0.16 + 0.52 * l.station;
+            let intensity = if weight < 0.9 {
+                (l.reflection_intensity - hall * weight) / (1. - weight)
+            } else {
+                0.065 + 0.285 * l.station * (1. - l.outside)
+            };
+            let at = DMat4::from_translation(-vector(f.probe));
+            for k in 0..6 {
+                let (turn, projection) = face(k, 0.2, 94.);
+                let target = PassTarget {
+                    id: CUBE,
+                    face: k,
+                    viewport: None,
+                    scissor: None,
+                };
+                passes.push(Pass {
+                    environment: Some(HALL),
+                    environment_intensity: intensity,
+                    environment_rotation: [0., yaw, 0.],
+                    lights: lights(l, shadows, false),
+                    hidden: f.hidden_from_probe.iter().map(|m| m.0).collect(),
+                    ..pass("probe", Some(target), camera(turn * at, projection, 0.2, 94., 1))
+                });
+            }
+        }
+        if let Some(m) = f.mirror {
+            let target = PassTarget {
+                id: MIRROR,
+                face: 0,
+                viewport: None,
+                scissor: None,
+            };
+            let eye = camera(matrix(&m.view), matrix(&m.projection), 0.5, f.eye.far, 1 << 6);
+            passes.push(pass("mirror", Some(target), eye));
+        }
+        if let Some(feed) = f.feed {
+            if self.target_size(FEED) != Some(feed.size) {
+                self.make_target(FEED, SALOON_FEED, feed.size);
+            }
+            let [fov, aspect, near, far] = feed.lens;
+            for shot in &feed.shots {
+                let v = shot.viewport;
+                let target = PassTarget {
+                    id: FEED,
+                    face: 0,
+                    viewport: Some(v.map(|v| v as f32)),
+                    scissor: Some(v),
+                };
+                let eye = camera(matrix(&shot.camera).inverse(), perspective(fov, aspect, near, far), near, far, 1);
+                passes.push(Pass {
+                    hidden: vec![feed.hidden.0],
+                    ..pass("cctv", Some(target), eye)
+                });
+            }
+        }
+        let e = f.eye;
+        let q = e.rotation;
+        let turn = glam::DQuat::from_xyzw(q.x, q.y, q.z, q.w);
+        let world = DMat4::from_rotation_translation(turn, vector(e.position));
+        let eye = camera(world.inverse(), matrix(&e.projection()), e.near, e.far, 1);
+        passes.push(Pass { shadows, ..pass("main", None, eye) });
+        self.set_passes(
+            passes,
+            scn::Frame {
+                exposure: l.exposure,
+                daylight: l.daylight,
+                high: !f.low,
+                size: f.size,
+                quality: if f.low { "low" } else { "high" }.into(),
+            },
+        );
+        self.render(output)
+    }
+
+    /// 구름, 비와 눈, 창의 물방울. 재질의 값과 보이는지만 프레임마다 바꾼다.
+    fn weather(&mut self, f: &Frame) {
+        let w = f.weather;
+        if self.memory.weather.is_none() && w.clouds.is_none() {
+            return;
+        }
+        let Some(kit) = self.kit() else {
+            return;
+        };
+        let model = match self.memory.weather {
+            Some(id) => id,
+            None => {
+                let shader = |name: &'static str, side: Side| Material {
+                    transparent: true,
+                    depth_write: false,
+                    blending: Blending::Normal,
+                    side,
+                    params: vec![("seconds", 0f64.into())],
+                    ..Material::custom(Program(name))
+                };
+                for (name, side) in [("weather-clouds", Side::Back), ("weather-field", Side::Double), ("weather-beads", Side::Double)] {
+                    let key = kit.set(name, shader(name, side));
+                    // `Surfaces::set`은 늘 양면으로 만든다.
+                    kit.edit(key, false, |m| m.side = side);
+                }
+                let mut model = Model::default();
+                let beads = model.node(0, Matrix4::new());
+                let sky = Draw {
+                    layers: 1 | 1 << 6,
+                    order: -100.,
+                    culled: false,
+                    ..Draw::new(SphereGeometry(&[1., 24., 12.]), CLOUDS)
+                };
+                let corner = |x: f32, y: f32| seoul_port::geom::Vertex {
+                    position: [x, y, 0.],
+                    ..Default::default()
+                };
+                let quad = Geometry {
+                    vertices: vec![corner(-1., -1.), corner(1., -1.), corner(1., 1.), corner(-1., 1.)],
+                    indices: vec![0, 1, 2, 0, 2, 3],
+                    ..Default::default()
+                };
+                let seeds: Vec<f32> = field_seeds().into_iter().flatten().collect();
+                let field = Draw {
+                    order: 14.,
+                    culled: false,
+                    instances: vec![Instance::new(&Matrix4::new(), [1.; 3]); DROPS],
+                    instance_extra: vec![seoul_port::geom::Extra::f32("seed", 4, seeds)],
+                    ..Draw::new(quad, FIELD)
+                };
+                let glass = Draw {
+                    node: beads,
+                    order: 15.,
+                    culled: false,
+                    ..Draw::new(PlaneGeometry(&[1., 1.]), BEADS)
+                };
+                for draw in [sky, field, glass] {
+                    model.push(draw);
+                }
+                let id = self.insert(model);
+                self.memory.weather = Some(id);
+                id
+            }
+        };
+        self.set_draw_visible(model, 0, w.clouds.is_some());
+        self.set_draw_visible(model, 1, w.field.is_some());
+        self.set_draw_visible(model, 2, w.beads.is_some());
+        if let Some(c) = &w.clouds {
+            kit.edit(CLOUDS, false, |m| {
+                m.set_param("seconds", f.seconds);
+                m.set_param("horizon", c.horizon);
+                m.set_param("cover", c.cover);
+                m.set_param("textureStrength", c.texture);
+            });
+        }
+        if let Some(p) = &w.field {
+            self.set_instance_count(model, 1, p.count());
+            let four = |v: seoul_port::geom::Vector4| vec![v.x, v.y, v.z, v.w];
+            kit.edit(FIELD, false, |m| {
+                m.set_param("seconds", f.seconds);
+                m.set_param("dropColor", p.color);
+                m.set_param("snow", p.snow as u8 as f64);
+                m.set_param("amount", p.amount);
+                m.set_param("speed", p.speed);
+                m.set_param("roofY", p.roof_y);
+                m.set_param("track", p.track.to_vec());
+                m.set_param("platform", p.platform.to_vec());
+                m.set_param("opening", p.opening.to_vec());
+                m.set_param("halfCoach", p.half_coach.to_vec());
+                m.set_param("coaches", p.coaches.concat());
+                m.set_param("carCount", p.car_count as f64);
+                m.set_param("deck", four(w.cover.deck));
+                m.set_param("carriageway", four(w.cover.road));
+                m.set_param("deckPlane", four(w.cover.plane));
+            });
+            if let Some(b) = &w.beads {
+                let place = *Matrix4::new().compose(b.position, b.rotation, v3(b.size[0], b.size[1], 1.));
+                self.set_transform(model, 1, &place);
+                kit.edit(BEADS, false, |m| {
+                    m.set_param("seconds", f.seconds);
+                    m.set_param("dropColor", p.color);
+                    m.set_param("amount", b.amount);
+                    m.set_param("dimensions", b.size.to_vec());
+                });
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lights_keep_the_order_and_count_of_the_web() {
+        let l = Lighting::default();
+        let kinds = |lit| lights(&l, true, lit).iter().map(|l| l.kind.clone()).collect::<Vec<_>>();
+        assert_eq!(kinds(true)[..5], ["hemisphere", "directional", "spot", "spot", "point"]);
+        assert_eq!(kinds(true), kinds(false));
+        assert!(lights(&l, false, true).iter().all(|l| l.shadow.is_none()));
+    }
+}

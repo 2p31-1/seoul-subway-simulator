@@ -21,6 +21,7 @@ pub mod scene;
 #[cfg(any(test, feature = "oracle"))]
 pub mod scn;
 pub mod seoul;
+pub mod session;
 pub mod simulation;
 pub mod texture;
 pub mod train;

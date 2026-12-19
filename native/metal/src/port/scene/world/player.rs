@@ -153,12 +153,12 @@ impl Player {
             at_station: sim.stopped(),
             line_speed: sim.line_speed(),
             time: sim.elapsed,
+            clock: Some(state::clock(sim)),
             door_side: sim.course.door_side(at),
             remaining: if sim.stopped() { 0. } else { at.d - sim.position },
             display: display.map(|d| &*d),
             changeover: sim.changeover.as_ref(),
             brakes: sim.brakes.as_ref(),
-            clock: Some(state::clock(sim)),
         };
         self.own.update(kit, sink, &print);
         if settle {
