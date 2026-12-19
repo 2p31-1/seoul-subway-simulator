@@ -161,11 +161,8 @@ impl Job {
         world.render(&sim, &self.preferences, self.now, 0., false, renderer);
         let built = start.elapsed();
         renderer.settle();
-        // Shaders made in advance, while the start screen was shown.
-        while renderer.loading() > 0 {
-            std::thread::sleep(Duration::from_millis(5));
-            renderer.settle();
-        }
+        // The first picture waits for the shaders it needs. The others are
+        // still being made behind it.
         draw(renderer, &mut world, &sim, self.preferences.quality, &self.window);
         renderer.wait();
         let took = [opened, built, start.elapsed()];
