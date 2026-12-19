@@ -545,6 +545,7 @@ pub fn launch(
 ///   `until <expression>` for up to ten minutes of page time
 ///   `print <expression>`, `memory <label>` of this process
 ///   `shot <file.png>`
+///   `assert <expression>` fails the replay with the line
 ///   `mark`             leave the frames so far out of the times at the end
 /// `scale` is the number of pixels per point, 2 on a Retina display.
 pub fn replay(
@@ -560,10 +561,10 @@ pub fn replay(
     let mut worker = Worker::spawn(setup, (width, height, scale));
     let mut clock = 0.;
     let mut sound = record.map(|_| Sound::offline());
-    let mut times = [Vec::new(), Vec::new()];
+    let mut times = [Vec::new(), Vec::new(), Vec::new()];
     let mut step = |worker: &mut Worker,
                     stage: &mut Stage,
-                    times: &mut [Vec<f64>; 2]|
+                    times: &mut [Vec<f64>; 3]|
      -> Result<(), String> {
         clock += 1. / 60.;
         worker.advance(1. / 60., start_wall + clock * 1000.);
