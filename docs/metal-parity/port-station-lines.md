@@ -33,3 +33,30 @@ CARGO_TARGET_DIR=<작업 폴더마다 다른 폴더> cargo test --release -p seo
 ## 움직이는 부분
 
 건널목 차단기는 `CrossingMotion::new(course, a, z, &mut model)`을 칸의 `finish()` 직후, 렌더러에 넘기기 전에 부른다. 차단봉과 경보등의 인스턴스 위치를 찾아 두고, 매 프레임 `update(position, elapsed, id, sink)`가 각도나 점멸이 바뀐 때만 인스턴스를 다시 쓴다. 건널목이 없는 칸은 `None`이다.
+
+## 생성 시간
+
+`cargo test --release -p seoul-port --lib -- --ignored --nocapture cost_of_a_section`이 60 m 구간마다 여섯 번 만들어 가장 짧은 값을 낸다. 아래는 M2 Pro에서 다른 빌드가 도는 동안, 이 크레이트를 최적화 1단계로 빌드해 잰 값이다. 한 칸 전체가 아니라 각 모듈의 몫만이다.
+
+| 모듈 | 구간 | 평균 | 가장 느린 구간 |
+|---|---:|---:|---:|
+| `gyeongwon_river`(유치선, 선로변, 건널목) | 2,031 | 0.013 ms | 1.31 ms(서빙고 남쪽) |
+| `yeongjong_bridge` | 74 | 0.083 ms | 0.09 ms |
+| `arex_west` | 1,067 | 0.004 ms | 0.23 ms |
+| `jungang_viaduct` | 2,031 | 0.004 ms | 0.13 ms |
+
+평균에는 아무것도 그리지 않는 구간이 들어 있다. 표지와 담쟁이 그림은 노선을 열 때 한 번만 그리며 위 값에 거의 들어 있지 않다.
+
+## 화면
+
+`scripts/port/scene-base.mjs`와 렌더러의 개발용 `--scene-port`로 웹 선로를 빼고 이식한 칸을 그려 비교했다(1440×810).
+
+| 포즈 | 웹과 다른 화소 | 남은 차이 |
+|---|---:|---|
+| `front-ke-susaek` | 0 | 없음 |
+| `front-portal-namwirye` | 3 | 먼 선로의 점 |
+| `front-ke-yeongjong` | 260 | 소실점 근처. 원인 미확인(거리별 표시 범위로 추정) |
+| `front-kc-baekbin` | 22,834 | 나무와 먼 시설. 도구가 나무 재질과 지형을 넣지 않는다 |
+| `front-kc-hangang-church` | 234,213 | 같은 이유로 `gyeongwon_verge` 전체가 빠진다 |
+
+뒤의 두 장면에서 빠진 부분은 화면으로 확인하지 못했고 형상 대조로만 확인했다. 역사(승강장, 지붕, 대합실)도 이 도구가 바꾸지 않으므로 화면 비교는 앱 연결 뒤에 한다.
