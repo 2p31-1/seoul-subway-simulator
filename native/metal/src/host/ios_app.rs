@@ -107,6 +107,9 @@ struct Public {
     gpu: Vec<f64>,
     /// Seconds from the start to the first frame of the page and of a trip.
     first: [Option<f64>; 2],
+    /// Milliseconds until the line was read, the surroundings were built and
+    /// the first picture was drawn, for the last scene.
+    open: [f64; 3],
     frames: usize,
 }
 
@@ -196,6 +199,7 @@ impl App {
             .spawn({
                 let shared = shared.clone();
                 move || {
+                    hurry();
                     let play = || {
                         run(&shared, &mut *make(&shared)?);
                         Ok(())
@@ -286,6 +290,15 @@ impl Drop for App {
             let _ = thread.join();
         }
     }
+}
+
+/// What the player sees now depends on this thread: run it on a fast core.
+fn hurry() {
+    unsafe extern "C" {
+        fn pthread_set_qos_class_self_np(class: u32, relative: i32) -> i32;
+    }
+    const QOS_CLASS_USER_INTERACTIVE: u32 = 0x21;
+    unsafe { pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0) };
 }
 
 /// What the drawing thread runs.
@@ -491,6 +504,7 @@ impl Public {
             "state": self.state,
             "frames": self.frames,
             "first_s": self.first,
+            "open_ms": self.open.map(f64::round),
             "page_ms": spread(&self.page),
             "draw_ms": spread(&self.draw),
             "gpu_ms": spread(&self.gpu),
