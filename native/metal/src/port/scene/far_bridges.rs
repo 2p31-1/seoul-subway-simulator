@@ -6,7 +6,7 @@ use super::materials::LightMode;
 use crate::course::Course;
 use crate::js;
 use crate::geom::{BoxGeometry, Color, Euler, Geometry, Matrix4, Quaternion, Vector3, v3};
-use crate::material::{Mat, Material, Program, Surfaces, mat};
+use crate::material::{Mat, Material, Program, Side, Surfaces, mat};
 use crate::model::{Draw, Instance, Model, ModelId, SceneSink};
 use std::sync::{Arc, LazyLock};
 use super::seoul_facades::MIRROR_LAYER;
@@ -565,7 +565,6 @@ impl Silhouette {
         let node = model.node(0, local);
         let mut draw = Draw::instanced(&SHAPE, SILHOUETTE, self.instances.clone());
         draw.node = node;
-        draw.vertex_colors = true;
         draw.layers |= MIRROR_LAYER;
         model.push(draw);
         model
@@ -588,8 +587,14 @@ pub struct FarBridges {
 impl FarBridges {
     pub fn new(kit: &Surfaces, c: &Course) -> Self {
         // The program is the skyline fog of seoul-landmarks.ts.
+        // The colours belong to the material itself: the copy for a draw with
+        // `vertex_colors` would lose the program.
         let material = Material { vertex_colors: true, ..Material::basic() }.with_program(Program("far-han-bridges"), vec![]);
         kit.set("far-han-bridges", material);
+        kit.edit(SILHOUETTE, false, |m| {
+            m.side = Side::Front;
+            m.force_single_pass = false;
+        });
         let near = han_bridge_models(c, &spans(c));
         let active = HAN_SPANS.iter().map(|s| near.iter().find(|v| std::ptr::eq(v.0, s)).map(|v| v.1)).collect();
         Self { decks: HAN_SPANS.iter().map(|_| None).collect(), active }
@@ -691,6 +696,10 @@ mod tests {
     fn same_as_web() {
         let kit = Surfaces::open();
         check("scene/far-bridges", |case, input| {
+            if case == "material" {
+                FarBridges::new(&kit, &course(input));
+                return (&*kit.material(SILHOUETTE)).into();
+            }
             if case == "models" {
                 FarBridges::new(&kit, &course(&crate::oracle::web("scene/bridges")["K7+"]["input"]));
                 let one = |v: &Value| {

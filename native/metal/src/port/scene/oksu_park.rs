@@ -584,7 +584,7 @@ fn geumho_garden(b: &Batch, land: &dyn Land, s: &Section, rng: &Random) {
             return;
         }
         if d < 9.5 {
-            reeds(b, x, 7.94, z, rng, true);
+            reeds(b, x, 7.94, z, &rng, true);
             if rng.next() < 0.47 {
                 tree(b, x, 8., z, 1.1 + rng.next() * 0.58, rng, 2.2 + rng.next() * 1.65, true);
             }
@@ -1369,5 +1369,142 @@ pub fn oksu_park(b: &Batch, land: &dyn Land, i: i32, j: i32) {
         if in_tile(p.x, p.z, i, j) {
             furniture(b, t, t == 457. || t == 554., t == 680.);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::material::Surfaces;
+    use crate::oracle::{Value, check, course, model};
+    use crate::scene::cheongdam::*;
+    use crate::scene::hanyang_seoul::hanyang_roads;
+    use crate::scene::land::{Cell, Surface};
+    use crate::scene::road_network::RoadNetwork;
+    use crate::scene::road_network::tests::{MAP, columns};
+    use crate::scene::ttukseom::*;
+
+    /// The same as in scripts/port/cases/scene/east-park.mjs.
+    struct Ground(Vec<(Cell, Vec<[f64; 6]>)>);
+    impl Ground {
+        fn new() -> Self {
+            let tower = |i: i32, j: i32, k: i32| {
+                [i * 250 + k * 71 % 250, j * 250 + k * 113 % 250, 9 + k, 7 + k % 5, k * 211, 12].map(f64::from)
+            };
+            let cell = |i, j| ((i, j), (0..14).map(|k| tower(i, j, k)).collect());
+            Self((8..15).flat_map(|i| (10..19).map(move |j| cell(i, j))).collect())
+        }
+    }
+    impl Surface for Ground {
+        fn ground(&self, x: f64, z: f64) -> f64 {
+            14. + js::floor(x / 64.) % 7. * 0.83 + js::floor(z / 96.) % 5. * 1.17 + 0.001 * (x % 64.)
+        }
+    }
+    impl Land for Ground {
+        fn planting_clear(&self, x: f64, _: f64, w: f64) -> bool {
+            js::floor((x - w) / 45.) % 4. != 1.
+        }
+        fn rail_pier_clear(&self, x: f64, _: f64, _: f64, paths: bool) -> bool {
+            js::floor((x + if paths { 9. } else { 0. }) / 60.) % 6. != 2.
+        }
+        fn background_towers(&self, cell: Cell) -> &[[f64; 6]] {
+            self.0.iter().find(|c| c.0 == cell).map_or(&[], |c| &c.1)
+        }
+    }
+    fn kit_with(lamps: bool) -> Arc<Surfaces> {
+        let kit = Surfaces::open();
+        kit.set("Seoul foliage", (*kit.material(Mat::BASE)).clone());
+        if lamps {
+            for key in ["Street LEDs", "Street lighting"] {
+                kit.set(key, Material { color: rgb(0.83, 0.83, 0.83), ..Material::basic() });
+            }
+        }
+        kit
+    }
+    fn made(kit: &Surfaces) -> Value {
+        cheongdam_lighting(kit);
+        let own = [
+            "Cheongdam wire mesh",
+            "Ttukseom gallery",
+            "Cheongdam V lighting",
+            "Cheongdam pier lighting",
+            "Ttukseom pools",
+            "Oksu paving",
+            "Oksu pier guide",
+            "Oksu station transfer",
+            "Oksu trails -1",
+            "Oksu trails 1",
+        ];
+        let one = |name: &str| {
+            let key = mat(name);
+            let vertex = (key == PAVING).then(|| Value::from(&*kit.vertex_material(key)));
+            Value::List(vec![(&*kit.material(key)).into(), vertex.into()])
+        };
+        Value::List(own.into_iter().filter(|n| kit.has(mat(n))).map(one).collect())
+    }
+
+    #[test]
+    fn same_as_web() {
+        let land = Ground::new();
+        let cells = || (8..=21).flat_map(|i| (5..=18).map(move |j| (i, j)));
+        check("scene/east-park", |case, input| {
+            if case == "hanyang" {
+                let mut roads = RoadNetwork::new(MAP.clone());
+                hanyang_roads(&mut roads);
+                let rows = |cell| roads.cell(cell).map(|id| columns(&roads[id])[..17].to_vec()).collect::<Vec<_>>();
+                return (16..=23).flat_map(|i| (0..=6).map(move |j| (i, j))).map(rows).collect::<Vec<_>>().into();
+            }
+            let c = course(input);
+            let kit = kit_with(input["lamps"].some().is_none_or(|v| v.bool()));
+            if case.starts_with("park") {
+                let tile = |(i, j)| {
+                    let mut b = Batch::new(&c, &kit, "");
+                    b.streets = Some(Arc::new(|x, z, gap| js::floor((x + z + gap) / 37.) % 9. == 4.));
+                    oksu_park(&b, &land, i, j);
+                    oksu_ramps(&b, &land, i, j);
+                    model(&b.finish(), &kit)
+                };
+                let draws = Value::List(cells().map(tile).collect());
+                return Value::object([("draws", draws), ("made", made(&kit))]);
+            }
+            if case.starts_with("bridge") {
+                let bridge = |s: &Value| model(&cheongdam_bridge(Batch::new(&c, &kit, ""), s[0].num(), s[1].num()), &kit);
+                let draws = Value::List(input["spans"].list().iter().map(bridge).collect());
+                return Value::object([("draws", draws), ("made", made(&kit))]);
+            }
+            let b = Batch::new(&c, &kit, "");
+            let mut roads = RoadNetwork::new(MAP.clone());
+            if case.starts_with("pier") {
+                let row = |id| {
+                    let r: &Road = &roads[id];
+                    let (a, z) = (oksu_road_level(&c, r, r.x, r.z), oksu_road_level(&c, r, r.u, r.v));
+                    let y = |level: Option<f64>, x, z| level.unwrap_or_else(|| land.ground(x, z) + 9.);
+                    let drawn = oksu_pier(&b, r, y(a, r.x, r.z), y(z, r.u, r.v), &land);
+                    Value::List(vec![a.into(), z.into(), oksu_street_grade(&c, r, r.x, r.z).into(), drawn.into()])
+                };
+                let on = Value::List(cells().flat_map(|cell| roads.cell(cell)).map(row).collect());
+                return Value::object([("on", on), ("draws", model(&b.finish(), &kit))]);
+            }
+            ttukseom_roads(&mut roads);
+            let row = |id| {
+                let r: &Road = &roads[id];
+                let mut gaps = vec![];
+                for s in [-1., 1.] {
+                    ttukseom_barrier(r, s, 0.3, js::hypot(&[r.u - r.x, r.v - r.z]) - 0.2, |a, z| gaps.extend([a, z]));
+                }
+                let top = land.ground(r.x, r.z) + 11.;
+                Value::List(vec![
+                    columns(r)[..17].to_vec().into(),
+                    ttukseom_road_level(&c, r, r.x, r.z).into(),
+                    ttukseom_road_level(&c, r, r.u, r.v).into(),
+                    cheongdam_road(&c, r, r.x, r.z, top).into(),
+                    gaps.into(),
+                    ttukseom_ramp_pier(&b, r, &land, ((r.salt + r.chain) % 3. != 0.).then_some(top)).into(),
+                ])
+            };
+            let cells = (27..=34).flat_map(|i| (14..=21).map(move |j| (i, j)));
+            let rows = Value::List(cells.flat_map(|cell| roads.cell(cell)).map(row).collect());
+            Value::object([("rows", rows), ("draws", model(&b.finish(), &kit))])
+        });
     }
 }
