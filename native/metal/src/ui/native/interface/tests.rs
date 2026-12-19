@@ -35,6 +35,7 @@ fn interface() -> Interface {
     let window = Window { width: 1200., height: 800., scale: 1. };
     let mut ui = Interface::new(catalog, &[], PathBuf::new(), Prefs::default(), window);
     ui.still(true);
+    ui.patient(true);
     ui.frame(0., 43200., None);
     ui
 }
@@ -364,4 +365,51 @@ fn repairs_give_the_same_picture_as_a_new_one() {
     let now = ui.now + 200.;
     ui.frame(now, 45296., None);
     same(&mut ui, "toast gone");
+}
+
+/// What the start screen costs while the map is dragged and zoomed.
+///
+///     START_REFERENCE=<folder> cargo test --release -p seoul-ui -- --ignored --nocapture whole_map_cost
+#[test]
+#[ignore = "Chromium 기준 폴더가 필요함"]
+fn whole_map_cost() {
+    let read = |path: PathBuf| std::fs::read(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    let root = PathBuf::from(std::env::var_os("START_REFERENCE").expect("START_REFERENCE 기준 폴더"));
+    let public = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../../../public");
+    let catalog = Catalog::new(serde_json::from_slice(&read(root.join("catalog.json"))).unwrap());
+    let ground: Vec<Vec<Vec<[f64; 2]>>> = serde_json::from_slice(&read(public.join("data/seoul-map.json"))).unwrap();
+    let window = Window { width: 1440., height: 900., scale: 2. };
+    let mut ui = Interface::new(catalog, &ground, public.join("art/seoul"), Prefs::default(), window);
+    for i in 0..30 {
+        ui.frame(f64::from(i) * 16., 43200., None);
+    }
+    let point = |phase, x, y| Event::Point { phase, id: 1, x, y, touch: false };
+    let mut now = 1000.;
+    for what in ["끌기", "확대", "축소"] {
+        ui.event(point(Phase::Move, 900., 450.));
+        if what == "끌기" {
+            ui.event(point(Phase::Down, 900., 450.));
+        }
+        let (mut cpu, mut wall, mut sent) = (Vec::new(), Vec::new(), 0);
+        for i in 0..90u8 {
+            std::thread::sleep(std::time::Duration::from_millis(8));
+            now += 16.;
+            let (start, clock) = (crate::core::check::spent(), std::time::Instant::now());
+            match what {
+                "끌기" => ui.event(point(Phase::Move, 900. - 5. * f32::from(i), 450. + 2. * f32::from(i))),
+                "확대" => ui.event(Event::Wheel { x: 900., y: 450., dx: 0., dy: -12. }),
+                _ => ui.event(Event::Wheel { x: 900., y: 450., dx: 0., dy: 12. }),
+            };
+            sent += ui.frame(now, 43200., None).iter().map(|p| p.pixels.len()).sum::<usize>();
+            cpu.push(crate::core::check::spent() - start);
+            wall.push(clock.elapsed().as_secs_f64() * 1e3);
+        }
+        ui.event(point(Phase::Up, 450., 630.));
+        now += 1000.;
+        ui.frame(now, 43200., None);
+        for t in [&mut cpu, &mut wall] {
+            t.sort_by(f64::total_cmp);
+        }
+        println!("{what}: CPU 중앙 {:.1} 95% {:.1} 최대 {:.1} ms · 걸린 시간 중앙 {:.1} ms · 한 장면 {:.1} MB", cpu[45], cpu[85], cpu[89], wall[45], sent as f64 / 90e6);
+    }
 }
