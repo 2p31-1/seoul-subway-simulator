@@ -217,6 +217,8 @@
  {"id":"front-kc-baekbin","route":"Kc","station":"용산","offset":545,"view":"front","speed":40,"tags":["front","day","rail","urban"],"note":"백빈건널목 차단기와 초소"},
  {"id":"front-kc-hangang-church","route":"Kc","station":"서빙고","offset":-720,"view":"front","tags":["front","day","rail","urban"],"note":"한강교회와 이촌 공사장, 방음벽 담쟁이"},
  {"id":"front-ke-yeongjong","route":"Ke","station":"청라국제도시","offset":3700,"view":"front","speed":100,"tags":["front","day","bridge","rail"],"note":"영종대교 트러스 안"},
- {"id":"front-ke-susaek","route":"Ke","station":"디지털미디어시티","offset":2800,"view":"front","speed":80,"tags":["front","day","bridge","rail"],"note":"수색 연결선 갱구와 고가"}
+ {"id":"front-ke-susaek","route":"Ke","station":"디지털미디어시티","offset":2800,"view":"front","speed":80,"tags":["front","day","bridge","rail"],"note":"수색 연결선 갱구와 고가"},
+ {"id":"front-yeongdeungpo","route":"K1","station":"영등포","offset":-170,"view":"front","tags":["front","day","station"],"note":"영등포역 진입, 승강장과 안내판"},
+ {"id":"drone-ke-magok","route":"Ke","station":"마곡나루","offset":1500,"view":"drone","tags":["drone","day","bridge"],"note":"마곡대교와 방화대교"}
 ]
 }

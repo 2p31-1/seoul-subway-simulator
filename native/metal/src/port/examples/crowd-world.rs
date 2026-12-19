@@ -9,6 +9,7 @@
 //!
 //! Poses must not use `aim` or `spot`, which move the camera by hand.
 #[path = "crowd/shared.rs"]
+#[allow(dead_code)]
 mod shared;
 use shared::{difference, exit};
 

@@ -24,7 +24,7 @@ const run=async p=>{
   }
   await settle()
   const w=host.world,city=w.city,land=city.land,c=w.course
-  if(!land)throw Error('도시가 없는 포즈')
+  if(!land||!city.horizon)throw Error('도시가 없는 포즈(서울 밖이거나 깊은 지하)')
   // 지형이 지평선에 더하는 선로와 교량은 도시의 몫이 아니므로 웹 물체로 남긴다.
   const rows=[],skyline=land.skyline.bind(land)
   land.skyline=(b,x,z,tower)=>{

@@ -1,6 +1,7 @@
 //! For development: a `SceneSink` that keeps the scene in memory, to
 //! compare it with the web or to count what a frame costs.
 use crate::geom::Matrix4;
+use crate::material::Mat;
 use crate::model::{Instance, Model, ModelId, SceneSink};
 use std::collections::BTreeMap;
 
@@ -9,6 +10,9 @@ pub struct Stage {
     models: BTreeMap<u64, (Model, Vec<Option<usize>>)>,
     next: u64,
     pub calls: Calls,
+    /// Materials and whether with vertex colours, in the order they were
+    /// first drawn with. Opaque draws in one plane are settled by it.
+    pub materials: Vec<(Mat, bool)>,
 }
 /// What the renderer was told since the last `take`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -57,6 +61,11 @@ impl SceneSink for Stage {
     fn insert(&mut self, model: Model) -> ModelId {
         self.next += 1;
         self.calls.inserted += 1;
+        for d in &model.draws {
+            if !self.materials.contains(&(d.material, d.vertex_colors)) {
+                self.materials.push((d.material, d.vertex_colors));
+            }
+        }
         let counts = vec![None; model.draws.len()];
         self.models.insert(self.next, (model, counts));
         ModelId(self.next)
