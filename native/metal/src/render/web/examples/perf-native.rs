@@ -272,7 +272,7 @@ fn frames(s: &Setup, public: &Path, view: View, size: [u32; 2], count: usize, ou
         t.renderer.profile(name != "준비");
         let (mut scene, mut record, mut total) = (vec![], vec![], vec![]);
         let before = load();
-        let known = t.renderer.gpu.pipelines();
+        let known = t.renderer.gpu.late();
         let mut stats = None;
         for k in 1..=count {
             let pace = Instant::now();
@@ -324,7 +324,7 @@ fn frames(s: &Setup, public: &Path, view: View, size: [u32; 2], count: usize, ou
             stats.triangles,
             t.game.sim.position,
             t.game.sim.speed * 3.6,
-            t.renderer.gpu.pipelines() - known,
+            t.renderer.gpu.late() - known,
             t.world.pending(),
         );
     }
@@ -490,7 +490,7 @@ fn ride(s: &Setup, public: &Path, view: View, size: [u32; 2], after: f64, passes
     // 다음 역에 서면 끝낸다.
     while t.game.sim.position < gate + after && t.game.sim.speed > 0. && k < 60 * 1800 {
         k += 1;
-        let known = t.renderer.gpu.pipelines();
+        let known = t.renderer.gpu.late();
         let pace = Instant::now();
         let mut calls = Calls::default();
         if k % 30 == 1 {
@@ -526,7 +526,7 @@ fn ride(s: &Setup, public: &Path, view: View, size: [u32; 2], after: f64, passes
             a[1],
             b[0],
             b[1],
-            t.renderer.gpu.pipelines() - known,
+            t.renderer.gpu.late() - known,
             stats.waiting,
             t.world.pending(),
             calls.count[0],

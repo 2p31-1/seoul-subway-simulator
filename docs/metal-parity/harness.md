@@ -27,6 +27,12 @@ node scripts/parity/run.mjs --list
 
 `<run>/index.html`이 갤러리, `summary.md`가 표, `results.json`이 카메라와 지표 전체다. 포즈별 폴더에 `web.jpg`, `metal.jpg`, `diff.jpg`, `compare.jpg`가 있다. 같은 이름으로 일부 포즈만 다시 실행하면 나머지 결과는 유지된다. 웹 화면은 배포본의 HTML, 포즈, 캡처 코드의 해시가 같으면 `web-cache`에서 재사용한다. `--fresh`로 다시 찍는다.
 
+웹 화면의 JPEG 잡음 때문에 같은 그림도 SSIM이 0.99를 넘지 못한다. 두 화면을 조금 흐리게 한 뒤 비교하면 실제로 다른 곳만 남는다. 포즈를 남은 화소 수로 줄 세우고 가장 다른 자리를 잘라 보여 준다(Pillow 필요).
+
+```sh
+python3 scripts/parity/residual.py outputs/parity/<run> --crops /tmp/residual.jpg
+```
+
 ## 포즈
 
 [poses.json](../../scripts/parity/poses.json)의 `defaults`에 각 포즈를 덮어쓴다.
