@@ -5,7 +5,7 @@ use std::{
     cell::RefCell,
     collections::HashMap,
     rc::Rc,
-    sync::Arc,
+    sync::{Arc, LazyLock, Mutex},
 };
 
 const INTER: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/inter-latin.woff2"));
@@ -98,16 +98,24 @@ impl Shape {
 }
 
 type FaceKey = (String, u16, bool);
+/// Which faces there are and what they cover. One for all threads: CoreText
+/// keeps about 270 KB for every font it has looked up substitutes for, even
+/// when that font is gone, and scenes are made by ever new threads.
 #[derive(Default)]
-struct Library {
+struct Faces {
     faces: Vec<Face>,
     family: HashMap<FaceKey, Vec<FaceId>>,
-    fonts: HashMap<(FaceId, u32, bool), Rc<Font>>,
     glyph: HashMap<(FaceId, char), bool>,
     fallback: HashMap<(FaceId, char, u16), Option<FaceId>>,
     named: HashMap<String, FaceId>,
-    shapes: HashMap<(Spec, String, bool), Rc<Shape>>,
     web: Option<[Cf; 3]>,
+}
+static FACES: LazyLock<Mutex<Faces>> = LazyLock::new(Mutex::default);
+/// The fonts and laid out texts of a thread.
+#[derive(Default)]
+struct Library {
+    fonts: HashMap<(FaceId, u32, bool), Rc<Font>>,
+    shapes: HashMap<(Spec, String, bool), Rc<Shape>>,
 }
 thread_local! {
     static LIBRARY: RefCell<Library> = RefCell::default();
@@ -124,14 +132,15 @@ pub fn words(spec: &Spec, text: &str) -> Rc<Shape> {
 /// The first available face, whose metrics set the line box.
 pub fn primary(spec: &Spec) -> Rc<Font> {
     LIBRARY.with_borrow_mut(|l| {
-        let faces = l.faces(spec);
-        l.font(faces[0], spec)
+        let mut all = FACES.lock().unwrap();
+        let faces = all.faces(spec);
+        l.font(&all, faces[0], spec)
     })
 }
 
 const NEO: &str = "Apple SD Gothic Neo";
 
-impl Library {
+impl Faces {
     fn add(&mut self, descriptor: Cf, covers: Option<fn(u32) -> bool>, embolden: bool) -> FaceId {
         self.faces.push(Face {
             descriptor,
@@ -270,61 +279,6 @@ impl Library {
         list
     }
 
-    fn font(&mut self, id: FaceId, spec: &Spec) -> Rc<Font> {
-        if let Some(font) = self.fonts.get(&(id, spec.size, spec.tabular)) {
-            return font.clone();
-        }
-        let face = &self.faces[id.0];
-        let mut descriptor = face.descriptor.clone();
-        if spec.tabular {
-            let feature = dictionary(&[
-                (unsafe { kCTFontOpenTypeFeatureTag }, &string("tnum")),
-                (unsafe { kCTFontOpenTypeFeatureValue }, &int(1)),
-            ]);
-            let attributes = dictionary(&[(
-                unsafe { kCTFontFeatureSettingsAttribute },
-                &array(&[&feature]),
-            )]);
-            if let Some(d) = Cf::own(unsafe {
-                CTFontDescriptorCreateCopyWithAttributes(descriptor.0, attributes.0)
-            }) {
-                descriptor = d;
-            }
-        }
-        let size = spec.size();
-        let ct = Cf::own(unsafe {
-            CTFontCreateWithFontDescriptor(descriptor.0, size.max(1e-3), std::ptr::null())
-        })
-        .unwrap();
-        let (ascent, descent, gap) = unsafe {
-            (
-                CTFontGetAscent(ct.0),
-                CTFontGetDescent(ct.0),
-                CTFontGetLeading(ct.0),
-            )
-        };
-        let mut ascent = ascent.round();
-        // Blink enlarges the three classic Mac families to the line height
-        // of their counterparts on other systems.
-        let family = Cf::own(unsafe { CTFontCopyFamilyName(ct.0) }).map(|f| text(f.0));
-        if matches!(family.as_deref(), Some("Helvetica" | "Times" | "Courier")) {
-            ascent += ((ascent + descent.round()) * 0.15 + 0.5).floor();
-        }
-        let font = Rc::new(Font {
-            ct,
-            size,
-            embolden: face.embolden,
-            ascent: ascent as f32,
-            descent: descent.round() as f32,
-            gap: gap as f32,
-            em: Default::default(),
-            bold: RefCell::default(),
-        });
-        self.fonts
-            .insert((id, spec.size, spec.tabular), font.clone());
-        font
-    }
-
     fn has(&mut self, id: FaceId, c: char) -> bool {
         if self.faces[id.0].covers.is_some_and(|f| !f(c as u32)) {
             return false;
@@ -386,20 +340,77 @@ impl Library {
         self.fallback.insert((base, c, weight), found);
         found
     }
+}
+impl Library {
+    fn font(&mut self, all: &Faces, id: FaceId, spec: &Spec) -> Rc<Font> {
+        if let Some(font) = self.fonts.get(&(id, spec.size, spec.tabular)) {
+            return font.clone();
+        }
+        let face = &all.faces[id.0];
+        let mut descriptor = face.descriptor.clone();
+        if spec.tabular {
+            let feature = dictionary(&[
+                (unsafe { kCTFontOpenTypeFeatureTag }, &string("tnum")),
+                (unsafe { kCTFontOpenTypeFeatureValue }, &int(1)),
+            ]);
+            let attributes = dictionary(&[(
+                unsafe { kCTFontFeatureSettingsAttribute },
+                &array(&[&feature]),
+            )]);
+            if let Some(d) = Cf::own(unsafe {
+                CTFontDescriptorCreateCopyWithAttributes(descriptor.0, attributes.0)
+            }) {
+                descriptor = d;
+            }
+        }
+        let size = spec.size();
+        let ct = Cf::own(unsafe {
+            CTFontCreateWithFontDescriptor(descriptor.0, size.max(1e-3), std::ptr::null())
+        })
+        .unwrap();
+        let (ascent, descent, gap) = unsafe {
+            (
+                CTFontGetAscent(ct.0),
+                CTFontGetDescent(ct.0),
+                CTFontGetLeading(ct.0),
+            )
+        };
+        let mut ascent = ascent.round();
+        // Blink enlarges the three classic Mac families to the line height
+        // of their counterparts on other systems.
+        let family = Cf::own(unsafe { CTFontCopyFamilyName(ct.0) }).map(|f| text(f.0));
+        if matches!(family.as_deref(), Some("Helvetica" | "Times" | "Courier")) {
+            ascent += ((ascent + descent.round()) * 0.15 + 0.5).floor();
+        }
+        let font = Rc::new(Font {
+            ct,
+            size,
+            embolden: face.embolden,
+            ascent: ascent as f32,
+            descent: descent.round() as f32,
+            gap: gap as f32,
+            em: Default::default(),
+            bold: RefCell::default(),
+        });
+        self.fonts
+            .insert((id, spec.size, spec.tabular), font.clone());
+        font
+    }
 
     fn shape(&mut self, spec: &Spec, source: &str, words: bool) -> Rc<Shape> {
         let key = (spec.clone(), source.to_owned(), words);
         if let Some(s) = self.shapes.get(&key) {
             return s.clone();
         }
-        let faces = self.faces(spec);
+        let mut all = FACES.lock().unwrap();
+        let faces = all.faces(spec);
         let chars: Vec<char> = source.chars().collect();
         let mut owner = Vec::with_capacity(chars.len());
         for &c in &chars {
-            let found = faces.iter().copied().find(|&f| self.has(f, c));
+            let found = faces.iter().copied().find(|&f| all.has(f, c));
             owner.push(
                 found
-                    .or_else(|| self.substitute(faces[0], c, spec.weight))
+                    .or_else(|| all.substitute(faces[0], c, spec.weight))
                     .unwrap_or(faces[0]),
             );
         }
@@ -415,7 +426,7 @@ impl Library {
             while end < chars.len() && owner[end] == owner[start] && !split(end) {
                 end += 1;
             }
-            let font = self.font(owner[start], spec);
+            let font = self.font(&all, owner[start], spec);
             pen = line(&font, &chars[start..end], start, pen, &mut shape);
             start = end;
         }

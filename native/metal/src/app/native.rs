@@ -382,7 +382,11 @@ fn replay(setup: &Setup, script: &str, record: Option<&Path>) -> Result<(), Stri
                 r.step();
                 r.screen.save(r.game.scene(), Path::new(rest))?;
             }
-            "memory" => println!("메모리 {rest}: {:.0} MB", super::measure::footprint()),
+            "memory" => println!(
+                "메모리 {rest}: {:.0} MB, 힙에서 쓰는 중 {:.0} MB",
+                super::measure::footprint(),
+                super::measure::heap()
+            ),
             "mark" => r.times.iter_mut().for_each(Vec::clear),
             _ => return Err(format!("알 수 없는 명령: {line}")),
         }

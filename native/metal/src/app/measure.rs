@@ -32,3 +32,23 @@ pub(super) fn footprint() -> f64 {
     };
     size.parse::<f64>().map_or(f64::NAN, |v| v * unit)
 }
+
+/// Bytes of the heap in use, in MB. What was freed does not count, even if
+/// the system has not got it back, so a leak shows here.
+pub(super) fn heap() -> f64 {
+    #[repr(C)]
+    #[derive(Default)]
+    struct Statistics {
+        blocks: u32,
+        size: usize,
+        most: usize,
+        reserved: usize,
+    }
+    unsafe extern "C" {
+        fn malloc_zone_statistics(zone: *mut std::ffi::c_void, out: *mut Statistics);
+    }
+    let mut out = Statistics::default();
+    // SAFETY: the structure is malloc_statistics_t, and null means all zones.
+    unsafe { malloc_zone_statistics(std::ptr::null_mut(), &mut out) };
+    out.size as f64 / 1048576.
+}
