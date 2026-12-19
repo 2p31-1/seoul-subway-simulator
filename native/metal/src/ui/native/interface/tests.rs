@@ -280,3 +280,44 @@ fn a_thrown_list_slows_down() {
     assert!(first > 100. && last > first + 200., "{first} {last}");
     assert!(steps.windows(2).all(|s| s[1] <= s[0] + 0.01), "{steps:?}");
 }
+
+#[test]
+fn the_keyboard_reaches_every_control() {
+    let mut ui = interface();
+    ui.event(Event::Key(Key::Tab));
+    assert_eq!(ui.ring, Some(Act::Sound));
+    ui.event(Event::Key(Key::Tab));
+    frame(&mut ui);
+    assert!(ui.tree.nodes.iter().any(|n| n.action == Some(Act::Settings) && n.style.outline.is_some()));
+    ui.event(Event::Key(Key::Enter));
+    frame(&mut ui);
+    assert!(shows(&ui, Act::Weather(0)));
+    // Round the sheet once, with a stop in the field of the time.
+    let n = ui.reachable().len();
+    let mut typed = 0;
+    for _ in 0..n {
+        ui.event(Event::Key(Key::Tab));
+        typed += usize::from(ui.focus.is_some());
+        frame(&mut ui);
+    }
+    assert_eq!(typed, 1);
+    ui.event(Event::Key(Key::Escape));
+    frame(&mut ui);
+    assert!(ui.open.is_none() && ui.ring.is_none());
+}
+
+#[test]
+fn a_resting_pointer_explains_the_control() {
+    let mut ui = interface();
+    let (x, y) = middle(&ui, Act::Fit);
+    ui.event(Event::Point { phase: Phase::Move, id: 1, x, y, touch: false });
+    let explains = |ui: &Interface| ui.elements().iter().any(|e| e.kind == "text" && e.label == "선택 노선 전체 보기");
+    frame(&mut ui);
+    assert!(!explains(&ui));
+    let now = ui.now + 800.;
+    ui.frame(now, 43200., None);
+    assert!(explains(&ui));
+    ui.event(Event::Leave);
+    frame(&mut ui);
+    assert!(!explains(&ui));
+}

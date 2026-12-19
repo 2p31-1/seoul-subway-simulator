@@ -245,6 +245,17 @@ impl Popup<'_> {
     }
 }
 
+/// What a control is for, beside the pointer.
+pub fn tip(ui: &mut Ui<Act>, text: &str, x: f32, y: f32, window: (f32, f32)) {
+    let t = Type { family: Family::System, ..Type::new(11., 400., css("#f5f7fa")) }.spacing(0.);
+    let shape = crate::canvas::font::shape(&t.spec(), text);
+    let (wide, tall) = (shape.width() + 14., line_height(t) + 8.);
+    let left = (x + 10.).min(window.0 - wide - 6.).max(6.);
+    let top = if y + 22. + tall > window.1 - 6. { y - tall - 8. } else { y + 22. };
+    let shadow = [Shadow::drop(2., 8., css("#0006")), Shadow::NONE];
+    let style = Style { z: 120, shadow, ..BLOCK.pad(sides(3., 6.)).round(4.).line(1., css("#ffffff24")).fill(css("#2a2c30f5")).text(t).nowrap() };
+    ui.text(style.absolute_at([Px(top), Auto, Auto, Px(left)]), text);
+}
 /// A short message near the lower edge.
 pub fn toast(ui: &mut Ui<Act>, text: &str, width: f32) {
     let shadow = [Shadow::drop(5., 26., css("#0007")), Shadow::NONE];

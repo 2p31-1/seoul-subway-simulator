@@ -22,6 +22,7 @@ pub struct Table<'a> {
     pub holiday: bool,
     pub kind: &'a str,
     pub time: &'a str,
+    pub typed: Option<usize>,
     /// The branch whose trains share the first part of the route.
     pub other: Option<&'a str>,
     pub chart: Option<(Image, u64)>,
@@ -59,7 +60,7 @@ impl Table<'_> {
         let controls = ui.tree.enter(Style { columns, ..BLOCK.gaps(if small { 7. } else { 10. }).fixed() });
         crate::start::choice(ui, Choice::Day, field, if self.holiday { "휴일" } else { "평일" }.into());
         crate::start::choice(ui, Choice::Kind, field, self.kind.to_owned());
-        ui.field(Act::TrainTime, field, Field::Time(self.time.to_owned()));
+        ui.field(Act::TrainTime, field, Field::Time(self.time.to_owned(), self.typed));
         let pad = if small { sides(8., 3.) } else { all(11.) };
         ui.control(Act::Free, true, MIDDLE.pad(pad).round(10.).fill(css("#1e2b30")).line(1., css("#435243")), |ui| {
             ui.say(Type::new(13., 650., LIME), "자유 운행");
