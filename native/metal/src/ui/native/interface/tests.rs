@@ -35,6 +35,7 @@ fn interface() -> Interface {
     let window = Window { width: 1200., height: 800., scale: 1. };
     let mut ui = Interface::new(catalog, &[], PathBuf::new(), Prefs::default(), window);
     ui.still(true);
+    ui.patient(true);
     ui.frame(0., 43200., None);
     ui
 }
