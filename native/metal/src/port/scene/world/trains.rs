@@ -158,6 +158,10 @@ impl OtherTrains {
             }
         }
     }
+    /// The models of the train from the other direction.
+    pub fn opposing(&self) -> impl Iterator<Item = ModelId> {
+        self.other.train.models()
+    }
     /// `checkContact` for a train that is being driven.
     pub fn contact(&self, player: &Player) -> Option<Contact> {
         let mut cars = vec![&self.other.cars[..]];
