@@ -1217,22 +1217,42 @@ pub(crate) mod tests {
         set_verge_land(c, land);
     }
 
-    /// With `PORT_COST` set, print the median time of nine builds.
+    /// With `PORT_COST` set, print the time of the first build and
+    /// the median of nine more.
     ///
     /// ```sh
     /// PORT_COST=1 cargo test -p seoul-port --release --lib -- oksu_ --nocapture
     /// ```
     pub(crate) fn cost(name: &str, build: impl Fn() -> Model) -> Model {
         if std::env::var_os("PORT_COST").is_some() {
-            let mut times = [(); 9].map(|_| {
-                let start = std::time::Instant::now();
-                std::hint::black_box(build());
-                start.elapsed().as_secs_f64() * 1000.
-            });
+            let first = spent(&build);
+            let mut times = [(); 9].map(|_| spent(&build));
             times.sort_by(f64::total_cmp);
-            println!("{name}: median {:.2} ms, worst {:.2} ms", times[4], times[8]);
+            println!("{name}: first {first:.2} ms, then median {:.2} ms, worst {:.2} ms", times[4], times[8]);
         }
         build()
+    }
+    /// Processor time of this thread in milliseconds, which other programs
+    /// hardly change.
+    pub(crate) fn spent<T>(work: impl FnOnce() -> T) -> f64 {
+        #[repr(C)]
+        struct Time {
+            seconds: i64,
+            nanoseconds: i64,
+        }
+        unsafe extern "C" {
+            fn clock_gettime(clock: i32, out: *mut Time) -> i32;
+        }
+        let now = || {
+            let mut t = Time { seconds: 0, nanoseconds: 0 };
+            // SAFETY: `t` has the layout of `struct timespec` on 64-bit
+            // Apple systems, where 16 is CLOCK_THREAD_CPUTIME_ID.
+            assert_eq!(unsafe { clock_gettime(16, &mut t) }, 0);
+            t.seconds as f64 * 1e3 + t.nanoseconds as f64 / 1e6
+        };
+        let start = now();
+        std::hint::black_box(work());
+        now() - start
     }
 
     /// Every station module of the eastern lines.
