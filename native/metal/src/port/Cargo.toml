@@ -15,7 +15,7 @@ path = "lib.rs"
 oracle = []
 
 [[example]]
-name = "scn-swap"
+name = "bridge-swap"
 required-features = ["oracle"]
 
 [[example]]
@@ -24,6 +24,26 @@ required-features = ["oracle"]
 
 [[example]]
 name = "crowd-swap"
+required-features = ["oracle"]
+
+[[example]]
+name = "play"
+required-features = ["oracle"]
+
+[[example]]
+name = "river-swap"
+required-features = ["oracle"]
+
+[[example]]
+name = "scn-swap"
+required-features = ["oracle"]
+
+[[example]]
+name = "train-swap"
+required-features = ["oracle"]
+
+[[example]]
+name = "world-scene"
 required-features = ["oracle"]
 
 [dependencies]

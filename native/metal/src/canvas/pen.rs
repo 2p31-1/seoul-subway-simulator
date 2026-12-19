@@ -298,10 +298,12 @@ pub struct Pen(RefCell<Inner>);
 unsafe impl Send for Pen {}
 impl Pen {
     /// A clear canvas.
+    #[cfg_attr(feature = "trace", track_caller)]
     pub fn new(width: f64, height: f64) -> Self {
         Self(RefCell::new(Inner::on(Surface::new(width as usize, height as usize))))
     }
     /// A black canvas without alpha.
+    #[cfg_attr(feature = "trace", track_caller)]
     pub fn opaque(width: f64, height: f64) -> Self {
         Self(RefCell::new(Inner::on(Surface::opaque(width as usize, height as usize))))
     }
@@ -522,6 +524,14 @@ impl Pen {
     }
 }
 
+#[cfg(feature = "trace")]
+impl Drop for Inner {
+    fn drop(&mut self) {
+        let (w, h) = (self.width(), self.height());
+        trace::dropped(w, h, &mut self.trace);
+    }
+}
+
 /// The state behind a pen.
 struct Inner {
     surface: Surface,
@@ -535,6 +545,7 @@ struct Inner {
 const SANS: Stack = &["sans-serif"];
 
 impl Inner {
+    #[cfg_attr(feature = "trace", track_caller)]
     fn on(mut surface: Surface) -> Self {
         surface.smooth_text(true);
         Self {

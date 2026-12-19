@@ -1,6 +1,6 @@
 //! `src/scene/seoul-facades.ts`: the streamed blocks of Seoul, their painted
 //! facades and the trees around them.
-use super::geometry::{Batch, PI, Random, UNITS, WHITE, random, tint};
+use super::geometry::{Batch, PI, Random, WHITE, random, tint};
 use super::land::Land;
 use super::materials::LightMode;
 use super::seoul_landmarks::{
@@ -78,6 +78,8 @@ pub const FOLIAGE: Mat = mat("Seoul foliage");
 pub const BARK: Mat = mat("Seoul bark");
 const CONTACT: Mat = mat("Seoul contact");
 
+/// Apart from the unit box of `Batch`, as on the web: a draw of its own.
+static AWNING: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(BoxGeometry(&[]).bound()));
 static TREES: LazyLock<[Arc<Geometry>; 4]> = LazyLock::new(|| [0, 1, 2, 3].map(|n| Arc::new(crown(n))));
 /// A pair of bent, intersecting crowns per instance. Glazing the entire cutout
 /// with one face normal made backlit leaves appear as solid black rectangles.
@@ -976,7 +978,7 @@ impl SeoulBlocks {
                         let q = *Quaternion::default().set_from_euler(Euler::ordered(0.24, yaw, 0., Order::YXZ));
                         let centre = v3(mx - 0.58 * dz, ground + 2.86, mz + 0.58 * dx);
                         let m = *Matrix4::new().compose(centre, q, v3(width + 0.38, 0.116, 1.36));
-                        b.add(&UNITS.unit_box, Mat::BASE, &m, color);
+                        b.add(&AWNING, Mat::BASE, &m, color);
                         b.block(Mat::BASE, mx - 1.21 * dz, ground + 2.64, mz + 1.21 * dx, width + 0.38, 0.23, 0.076, color, yaw);
                         let lamp = if day { 0xbdb9ad } else { 0xf9d79f };
                         b.block(Mat::LIGHT, mx - 0.41 * dz, ground + 2.71, mz + 0.41 * dx, width * 0.73, 0.03, 0.09, lamp, yaw);

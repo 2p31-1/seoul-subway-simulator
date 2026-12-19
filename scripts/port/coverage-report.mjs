@@ -1,6 +1,7 @@
 // 이식 진행표(docs/metal-parity/port-progress.md)를 다시 쓴다.
-//   node scripts/port/coverage-report.mjs [--results .cache/coverage] [--tests cargo-test.log] [--refs 'metal/p-*'] [--print]
-// --refs를 주면 아직 병합되지 않은 브랜치의 작성 상황도 센다. 시험 통과는 지금 작업 폴더의 것만 센다.
+//   node scripts/port/coverage-report.mjs [--results .cache/coverage] [--tests cargo-test.log] [--refs 'metal/p-*'] [--parts parts.json] [--print]
+//   --tree 폴더  Rust 소스를 다른 작업 폴더에서 센다(시험 기록도 그 폴더의 것을 --tests로 준다). --note 글  표 앞에 적을 설명.
+// --refs를 주면 아직 병합되지 않은 브랜치의 작성 상황도 센다. 시험 통과는 소스를 센 폴더의 것만 센다.
 import fs from 'node:fs'
 import path from 'node:path'
 import {execFileSync} from 'node:child_process'
@@ -9,7 +10,7 @@ import {loadInputs} from './coverage-inputs.mjs'
 import {passed} from './coverage-scene.mjs'
 const root=fileURLToPath(new URL('../../',import.meta.url)),doc=root+'docs/metal-parity/port-progress.md'
 const opt=name=>{const i=process.argv.indexOf('--'+name);return i<0?undefined:process.argv[i+1]}
-const results=opt('results')??root+'.cache/coverage',tests=opt('tests')??path.join(results,'cargo-test.log'),refs=opt('refs')
+const results=opt('results')??root+'.cache/coverage',tests=opt('tests')??path.join(results,'cargo-test.log'),refs=opt('refs'),tree=opt('tree')??root,note=opt('note')
 const port='native/metal/src/port/'
 const git=(...a)=>execFileSync('git',a,{cwd:root,encoding:'utf8',maxBuffer:1<<28})
 const walk=d=>fs.readdirSync(d,{withFileTypes:true}).flatMap(e=>e.isDirectory()?walk(path.join(d,e.name)):[path.join(d,e.name)])
@@ -39,7 +40,7 @@ function survey(files,load){
   }
   return out
 }
-const here=survey(walk(root+port).map(f=>path.relative(root,f)),f=>fs.readFileSync(root+f,'utf8')),drafts={}
+const here=survey(walk(path.join(tree,port)).map(f=>path.relative(tree,f)),f=>fs.readFileSync(path.join(tree,f),'utf8')),drafts={}
 const blobs=new Map(),blob=h=>blobs.get(h)??blobs.set(h,git('cat-file','blob',h)).get(h)
 if(refs)for(const ref of git('for-each-ref','--format=%(refname:short)','refs/heads/').split('\n').filter(r=>new RegExp('^'+refs.replaceAll('*','.*')+'$').test(r))){
   const tree=git('ls-tree','-r',ref,port).split('\n').filter(Boolean).map(l=>{const [info,f]=l.split('\t');return {f,hash:info.split(' ')[2]}})
@@ -66,6 +67,8 @@ for(const r of good){
   for(const [m,v] of Object.entries(r.modules)){const o=output[m]??={inputs:0,size:0,hashes:new Set()};o.inputs++;o.size+=v.vertices+v.instances;o.hashes.add(v.hash);total+=v.vertices+v.instances}
   for(const [m,v] of Object.entries(r.native??{})){const n=native[m]??={inputs:0,ok:0,first:null};n.inputs++;if(passed(v))n.ok++;else n.first??=r.id+': '+(v.first??'')}
 }
+// 선로 칸만 따로 비교한 결과(coverage-parts.mjs). 장면 전체 대조가 아니므로 상태에는 넣지 않고 따로 적는다.
+const partsFile=opt('parts')??path.join(results,'parts/parts.json'),parts=fs.existsSync(partsFile)?JSON.parse(fs.readFileSync(partsFile)):null
 const calls={},functions=path.join(results,'functions.json')
 if(fs.existsSync(functions))for(const f of Object.values(JSON.parse(fs.readFileSync(functions)))){const c=calls[f.module]??={all:0,used:0};c.all++;if(f.inputs)c.used++}
 
@@ -84,7 +87,7 @@ const sum=(test,key)=>rows.filter(test).reduce((n,r)=>n+r[key],0)
 const left=(name,test)=>`| ${name} | ${rows.filter(test).length}/${rows.length} | ${pct(lines-sum(test,'web'),lines)} | ${pct(total-sum(test,'size'),total)} |`
 const used=Object.values(calls).reduce((n,c)=>n+c.used,0),all=Object.values(calls).reduce((n,c)=>n+c.all,0)
 const groups=[['장면',m=>m.startsWith('src/scene/')],['열차',m=>m.startsWith('src/train/')],['운행 자료',m=>m.startsWith('src/seoul/')],['공통',m=>!/^src\/(scene|train|seoul)\//.test(m)]]
-const table=`${good.length}개 입력(전체 ${inputs.length}개)의 웹 장면 ${total.toLocaleString('en')}개(정점과 인스턴스의 합)를 기준으로 했다. 입력이 부른 함수는 ${used}/${all}개(${pct(used,all)})다.${runs.length>good.length?` 실행에 실패한 입력은 ${runs.length-good.length}개다.`:''}${compiled===false?' **이번 시험은 컴파일되지 않아 시험 열이 비어 있다.**':''}
+const table=`${note?note+'\n\n':''}${good.length}개 입력(전체 ${inputs.length}개)의 웹 장면 ${total.toLocaleString('en')}개(정점과 인스턴스의 합)를 기준으로 했다. 입력이 부른 함수는 ${used}/${all}개(${pct(used,all)})다.${runs.length>good.length?` 실행에 실패한 입력은 ${runs.length-good.length}개다.`:''}${compiled===false?' **이번 시험은 컴파일되지 않아 시험 열이 비어 있다.**':''}
 
 | 기준 | 모듈 | 남은 JS(웹 코드 줄) | 남은 JS(장면 출력) |
 |---|---:|---:|---:|
@@ -98,10 +101,19 @@ ${refs?left('병합 전 브랜치까지 포함해 작성 시작',r=>r.drafted)+'
 |---|---|---:|---:|---:|---:|---:|---:|
 `+rows.filter(r=>test(r.m)).map(r=>`| ${r.m.slice(4,-3)} | ${r.state} | ${r.web} | ${r.lines||(r.draft?`(${r.draft})`:'')} | ${r.unit} | ${r.inputs?`${r.inputs}(${r.kinds})`:''} | ${r.size?pct(r.size,total):''} | ${r.calls?`${r.calls.used}/${r.calls.all}`:''} |`).join('\n')).join('\n\n')+
   (rows.some(r=>r.first)?'\n\n### 처음 발견된 차이\n\n'+rows.filter(r=>r.first).map(r=>`- ${r.m}: ${r.first}`).join('\n'):'')
-if(process.argv.includes('--print'))console.log(table)
+const partsTable=!parts?'':`
+
+### 선로 칸만 따로 만든 대조
+
+열차나 도시 없이 선로 칸 세 개(180 m)만 양쪽에서 만들어 비교했다. 입력 ${Object.keys(parts.results).length}곳의 결과이고, 숫자는 그리기에서 비교한 정점과 인스턴스의 수다. 재질의 텍스처 그림은 비교하지 않는다.
+
+| 웹 모듈 | 같은 입력 | 비트 동일 | 끝자리 1 | 큰 차이 | 빠짐 | 남음 | 그림자·순서·재질 값 | 처음 발견된 차이 |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+`+Object.entries(parts.total).sort().map(([m,t])=>`| ${m.slice(4,-3)} | ${t.ok}/${t.parts} | ${t.exact} | ${t.near} | ${t.off} | ${t.missing} | ${t.extra} | ${t.flags} | ${(t.first??'').replaceAll('|','\\|').slice(0,160)} |`).join('\n')
+if(process.argv.includes('--print'))console.log(table+partsTable)
 else{
   const start='<!-- 여기부터 coverage-report.mjs가 쓴다 -->',end='<!-- 여기까지 -->',old=fs.readFileSync(doc,'utf8'),a=old.indexOf(start),b=old.indexOf(end)
   if(a<0||b<a)throw Error('진행표 표시를 찾지 못함: '+doc)
-  fs.writeFileSync(doc,old.slice(0,a+start.length)+'\n\n'+table+'\n\n'+old.slice(b))
+  fs.writeFileSync(doc,old.slice(0,a+start.length)+'\n\n'+table+partsTable+'\n\n'+old.slice(b))
   console.log(doc)
 }

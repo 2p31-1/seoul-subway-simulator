@@ -3,8 +3,8 @@
 use crate::geom::{Color, Vector2, rgb, v2};
 use crate::texture::Texture;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, RwLock};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, RwLock};
 
 /// The key of a material: a hash of its web name, worked out by the
 /// compiler for fixed names. `const PANEL: Mat = mat("oksu-web");`
@@ -341,6 +341,10 @@ struct Entry {
 pub struct Surfaces {
     items: RwLock<KeyMap<Mat, Entry>>,
     revision: AtomicU64,
+    /// Batches being filled, and the signs to release once there are none.
+    /// A batch that found a sign with `has` can own it later.
+    building: AtomicUsize,
+    unused: Mutex<Vec<Mat>>,
     /// For `WeakMap<Surfaces, …>`.
     pub memo: crate::memo::Memo,
 }
@@ -441,10 +445,19 @@ impl Surfaces {
         if let Some(entry) = items.get_mut(&key) {
             match entry.users {
                 0 => {}
-                1 => drop(items.remove(&key)),
+                1 if self.building.load(Ordering::SeqCst) == 0 => drop(items.remove(&key)),
+                1 => {
+                    entry.users = 0;
+                    self.unused.lock().unwrap().push(key);
+                }
                 _ => entry.users -= 1,
             }
         }
+    }
+    /// Keep signs without an owner until the guard goes.
+    pub fn build(self: &Arc<Self>) -> Building {
+        self.building.fetch_add(1, Ordering::SeqCst);
+        Building(self.clone())
     }
     pub fn remove(&self, keys: &[Mat]) {
         let mut items = self.items.write().unwrap();
@@ -452,6 +465,43 @@ impl Surfaces {
             items.remove(key);
         }
     }
+}
+/// Held by a batch while it is filled.
+pub struct Building(Arc<Surfaces>);
+impl Drop for Building {
+    fn drop(&mut self) {
+        let kit = &self.0;
+        if kit.building.fetch_sub(1, Ordering::SeqCst) != 1 {
+            return;
+        }
+        let mut items = kit.items.write().unwrap();
+        // Another batch may have begun. It sees the signs only after this
+        // lock, so look at the count once more while holding it.
+        if kit.building.load(Ordering::SeqCst) == 0 {
+            for key in kit.unused.lock().unwrap().drain(..) {
+                if items.get(&key).is_some_and(|e| e.users == 0) {
+                    items.remove(&key);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_sign_found_by_a_batch_stays() {
+    let kit = Arc::new(Surfaces::default());
+    let key = kit.set("board", Material::basic());
+    kit.own_sign(key);
+    let batch = kit.build();
+    assert!(kit.has(key));
+    kit.drop_sign(key);
+    kit.own_sign(key);
+    drop(batch);
+    assert!(kit.has(key));
+    let batch = kit.build();
+    kit.drop_sign(key);
+    drop(batch);
+    assert!(!kit.has(key));
 }
 
 #[test]
