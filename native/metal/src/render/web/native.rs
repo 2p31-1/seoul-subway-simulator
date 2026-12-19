@@ -126,8 +126,6 @@ struct Solid {
 #[derive(Default)]
 pub struct Native {
     kit: Option<Arc<Surfaces>>,
-    /// 장면을 열 때 이미 있던 마지막 재질의 번호.
-    opened: u64,
     /// 재질 변경을 어디까지 읽었는지.
     seen: u64,
     next: u32,
@@ -174,7 +172,6 @@ impl Renderer {
     /// 장면의 재질표를 잇는다. 이후의 변경은 [`Self::render`]가 프레임마다 읽는다.
     pub fn surfaces(&mut self, kit: Arc<Surfaces>) {
         self.clear_models();
-        self.native.opened = kit.changed(0).1;
         self.native.kit = Some(kit);
         self.native.seen = 0;
         self.prepare_frames();
@@ -492,14 +489,8 @@ impl Renderer {
     fn load_surface(&mut self, key: (Mat, bool)) -> u32 {
         let kit = self.native.kit.clone().expect("재질표를 먼저 이어야 합니다.");
         let source = if key.1 { kit.vertex_material(key.0) } else { kit.material(key.0) };
-        // 웹 재질의 번호는 모두 이보다 작다. 장면을 연 뒤의 재질은 여러 스레드가 만들어 순서가
-        // 실행마다 다르므로, 겹친 면이 흔들리지 않게 이름에서 나온 순서를 쓴다.
-        let made = kit.made(key.0, key.1);
-        let rank = if made <= self.native.opened {
-            NATIVE as u64 + made
-        } else {
-            1 << 63 | key.0.0 >> 2 << 1 | key.1 as u64
-        };
+        // 웹 재질의 번호는 모두 이보다 작다. 순번은 모델을 넣는 순서대로 매겨진다.
+        let rank = NATIVE as u64 + kit.made(key.0, key.1);
         let name = program_key(&source);
         let program = if name.is_empty() { None } else { self.native_program(&name, kind_name(source.lighting)) };
         let waiting = program.is_none() && !name.is_empty();
