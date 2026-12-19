@@ -43,6 +43,28 @@ cargo test --release -p seoul-port train::player
 cargo test --release -p seoul-port player_costs -- --ignored --nocapture   # 만드는 시간과 프레임당 시간
 ```
 
+### 실제 장면에서
+
+`cab-swap` 예제는 웹 장면 묶음에서 플레이어 열차의 인쇄물, 계기·안내 화면, 노선 화면을 이식 코드가 그린 화소로 바꾼다. `train-swap`을 먼저 돌리면 차체·운전실·객실의 정점도 이식한 것이 된다. 두 묶음을 같은 렌더러로 그려 비교하므로 남는 차이는 이식의 차이다. 조명, 셰이더, 재질 값, 나머지 장면은 웹 묶음의 것이다.
+
+```sh
+cargo build --release -p seoul-port --features oracle --example ruler --example train-swap --example cab-swap
+PORT_RULER=<ruler 실행 파일> node scripts/port/scene-base.mjs cab-k3-oksu <폴더>
+train-swap <폴더>/cab-k3-oksu && cab-swap <폴더>/cab-k3-oksu      # 텍스처마다 다른 화소 수를 적는다
+seoul-metal --headless --mute --scene <폴더>/cab-k3-oksu.cab.scn --capture port.png
+```
+
+`PORT_RULER`를 주지 않으면 Node가 글자 폭을 추정식으로 재서 일부 글자의 크기가 실제 앱과 달라진다. 폭으로 글자 크기를 고르는 운행표에서 780~3,538화소가 달랐고, 실제 폭을 쓰자 0이 됐다.
+
+2026년 12월 19일 결과(1440×810):
+
+- 완성된 화면 7장면(옥수, 강남, 영종대교, 용산, 개화 운전실과 3·9호선 객실): 다른 화소 0
+- 텍스처 23장면(위 장면에 남태령, 5호선 터널, 7호선, 사리, 발곡, 샛강, 동작, 서울역 GTX, 1호선 세 편성, 제어기 두 단계, 객실 두 곳): 인쇄물, 계기·안내 화면, 노선 화면 모두 다른 화소 0
+
+안내 화면은 역이 바뀐 때부터 쪽을 센다. `scene-base.mjs`와 `cab-swap`이 같은 순서로 화면을 갱신해 그때를 맞춘다.
+
+`PORT_CANVAS=1`로 그리기 명령까지 견주면 `train/player`에서 9호선 하나가 다르다고 나온다. 웹은 칸을 옮길 때 문 옆 표기 여덟 장을 `atlas`에 이어 그리고, 이식 코드는 작은 그림 여덟 장을 따로 그려 보내기 때문이다. 그 그림은 `train::printing` 시험이 확인한다. 전용 스레드에서 그린 화면은 이 대조에 잡히지 않아 "웹에만 있음"으로 나온다.
+
 ## 비용
 
 2026년 12월 19일, M2 Pro, 다른 작업이 함께 도는 상태에서 잰 스레드 CPU 시간이다. 16개 편성, 속도가 프레임마다 바뀌는 60프레임의 중앙값이다.

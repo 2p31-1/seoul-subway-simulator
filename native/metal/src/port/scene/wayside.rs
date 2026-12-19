@@ -569,6 +569,68 @@ mod tests {
         });
     }
 
+    /// A booked train runs, and every lamp of the line changes when and as it
+    /// does on the web. Only the instances `update` names are written.
+    #[test]
+    fn lamps_follow_a_run() {
+        use crate::scene::world::state::signals;
+        use crate::seoul::service::{Call, SignalTrain};
+        use crate::simulation::{Mode, Phase, Simulation, tests::journey};
+        let kit = Surfaces::open();
+        check("scene/signal_run", |_, input| {
+            let calls = |v: &Value| -> Vec<Call> {
+                v.list().iter().map(Value::nums).map(|c| Call::new(c[0], c[1], c[2])).collect()
+            };
+            let (c, plan) = journey(input);
+            let mut plan = (*plan).clone();
+            let mut service = (**plan.service.as_ref().unwrap()).clone();
+            service.opposing = input["opposing"].list().iter().map(calls).collect();
+            service.signal_trains = input["signal"].some().map(|l| {
+                let train = |t: &Value| SignalTrain {
+                    calls: calls(&t["calls"]),
+                    reverse: t["reverse"].bool(),
+                    express: t["express"].bool(),
+                };
+                l.list().iter().map(train).collect()
+            });
+            plan.service = Some(service.into());
+            let mut sim = Simulation::new(c.clone(), plan.into(), Mode::Ride).unwrap();
+            let b = Batch::new(&c, &kit, "");
+            let mut lamps = wayside(&b, -180., c.length + 180.).unwrap();
+            lamps.attach(&b.finish());
+            let mut written = lamps.instances.clone();
+            let mut shown = vec![[-1f32; 3]; written.len()];
+            let (estimates, mut changes) = (Estimates::default(), vec![]);
+            for tick in 0..4800 {
+                if sim.phase == Phase::End {
+                    break;
+                }
+                if let Some(range) = lamps.update(&signals(&sim, &estimates)) {
+                    written[range.clone()].copy_from_slice(&lamps.instances[range]);
+                }
+                for (i, lens) in written.iter().enumerate() {
+                    if shown[i] != lens.color {
+                        shown[i] = lens.color;
+                        changes.extend([tick as f32, i as f32]);
+                        changes.extend(lens.color);
+                    }
+                }
+                sim.step(0.25);
+            }
+            Value::object([("changes", Value::F32(changes)), ("position", sim.position.into())])
+        });
+    }
+
+    /// Milliseconds this thread has run, which other work on the machine
+    /// disturbs less than the clock on the wall.
+    fn cpu() -> f64 {
+        unsafe extern "C" {
+            fn clock_gettime_nsec_np(clock: u32) -> u64;
+        }
+        const THREAD_CPUTIME: u32 = 16;
+        unsafe { clock_gettime_nsec_np(THREAD_CPUTIME) as f64 / 1e6 }
+    }
+
     #[test]
     #[ignore = "a measurement, not a check"]
     fn cost_of_a_chunk() {
@@ -576,33 +638,33 @@ mod tests {
         let kit = Surfaces::open();
         for route in ["K1+", "K2+", "K9+"] {
             let c = course(&web[route]["input"]);
-            let start = std::time::Instant::now();
+            let start = cpu();
             let plan = WaysidePlan::of(&c);
-            let planned = start.elapsed().as_secs_f64() * 1000.;
-            // Round 0 also paints the faces.
-            for round in 0..2 {
-                let mut times = vec![];
-                let mut a = 0.;
-                while a < c.length {
-                    let start = std::time::Instant::now();
-                    let b = Batch::new(&c, &kit, "");
-                    let lamps = wayside(&b, a, a + 60.);
-                    let model = b.finish();
-                    if let Some(mut l) = lamps {
-                        l.attach(&model);
+            println!("{route}: plan {:.2} ms for {} sites", cpu() - start, plan.sites.len());
+            // Round 0 also paints the faces, round 2 does so on a new thread.
+            for round in 0..3 {
+                let kit = if round == 2 { Surfaces::open() } else { kit.clone() };
+                let run = || {
+                    let mut times = vec![];
+                    let mut a = 0.;
+                    while a < c.length {
+                        let start = cpu();
+                        let b = Batch::new(&c, &kit, "");
+                        let lamps = wayside(&b, a, a + 60.);
+                        let model = b.finish();
+                        if let Some(mut l) = lamps {
+                            l.attach(&model);
+                        }
+                        times.push((cpu() - start, a));
+                        a += 60.;
                     }
-                    times.push(start.elapsed().as_secs_f64() * 1000.);
-                    a += 60.;
-                }
-                times.sort_by(f64::total_cmp);
-                let at = |q: f64| times[((times.len() - 1) as f64 * q) as usize];
-                println!(
-                    "{route} round {round}: plan {planned:.2} ms for {} sites, chunk median {:.3} p95 {:.3} max {:.3} ms",
-                    plan.sites.len(),
-                    at(0.5),
-                    at(0.95),
-                    at(1.)
-                );
+                    times
+                };
+                let mut times = if round == 2 { std::thread::scope(|s| s.spawn(run).join().unwrap()) } else { run() };
+                times.sort_by(|a, b| a.0.total_cmp(&b.0));
+                let at = |q: f64| times[((times.len() - 1) as f64 * q) as usize].0;
+                let worst: Vec<_> = times.iter().rev().take(4).map(|t| format!("{:.2} at {}", t.0, t.1)).collect();
+                println!("{route} round {round}: median {:.3} p95 {:.3} ms, worst {}", at(0.5), at(0.95), worst.join(", "));
             }
         }
     }

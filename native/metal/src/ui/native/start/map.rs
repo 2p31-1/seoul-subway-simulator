@@ -1,0 +1,407 @@
+//! The map of all lines, as src/seoul/map.ts draws it.
+use super::catalog::{Catalog, Pick, Route};
+use crate::canvas::{
+    color::{Color, css},
+    pen::{Cap, Font, Join, Outline, Pen, Stack},
+    surface::Image,
+};
+use std::collections::HashMap;
+
+const SANS: Stack = &["sans-serif"];
+/// Lines 1 to 9.
+const COLORS: [&str; 10] = ["", "#438aff", "#18c56a", "#ff8c36", "#34c4f1", "#aa83ef", "#d98243", "#a4b63d", "#fc578b", "#d6b477"];
+fn color(r: &Route) -> Color {
+    let digit = (r.code.as_bytes()[1] as char).to_digit(10);
+    digit.map_or_else(|| Color::parse(&r.color).unwrap_or(Color::WHITE), |d| css(COLORS[d as usize]))
+}
+
+/// A station marker which can be pressed.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Hit {
+    pub route: usize,
+    pub stop: usize,
+    pub x: f64,
+    pub y: f64,
+}
+type Box4 = [f64; 4];
+
+/// Side of the squares, in metres, whose roads are drawn together.
+const TILE: f64 = 6000.;
+/// Lines of one kind near each other.
+struct Tile {
+    path: Outline,
+    bounds: Box4,
+}
+/// The same lines in squares, so that those out of sight cost nothing.
+fn tiles(lines: &[Vec<[f64; 2]>]) -> Vec<Tile> {
+    let mut all: HashMap<[i64; 2], Tile> = HashMap::new();
+    for line in lines {
+        let Some(&[x, y]) = line.first() else { continue };
+        let empty = || Tile { path: Outline::default(), bounds: [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY] };
+        let tile = all.entry([(x / TILE).floor() as i64, (y / TILE).floor() as i64]).or_insert_with(empty);
+        for (i, &[x, y]) in line.iter().enumerate() {
+            if i == 0 { tile.path.move_to(x, y) } else { tile.path.line_to(x, y) }
+            let b = tile.bounds;
+            tile.bounds = [b[0].min(x), b[1].min(y), b[2].max(x), b[3].max(y)];
+        }
+    }
+    let mut all: Vec<_> = all.into_iter().collect();
+    all.sort_by_key(|t| t.0);
+    all.into_iter().map(|t| t.1).collect()
+}
+
+/// Roads, rivers and lines of a larger area than the window shows. Dragging
+/// only moves it, because drawing it takes a while.
+struct Base {
+    image: Image,
+    center: [f64; 2],
+    zoom: f64,
+    size: [f64; 2],
+    route: usize,
+}
+
+pub struct Map {
+    center: [f64; 2],
+    zoom: f64,
+    size: [f64; 2],
+    ratio: f64,
+    pick: Pick,
+    /// The train, while a trip waits.
+    player: Option<[f64; 2]>,
+    /// Controls over the map: left, top, right, bottom.
+    controls: Vec<Box4>,
+    hits: Vec<Hit>,
+    /// Roads by width, then small and large rivers.
+    ground: Vec<Vec<Tile>>,
+    lines: Vec<Outline>,
+    base: Option<Base>,
+    /// A drag or the wheel goes on: an older base will do for the moment.
+    moving: bool,
+    /// The picture came from a base which does not fit exactly.
+    coarse: bool,
+    image: Option<(Image, u64)>,
+    version: u64,
+}
+impl Map {
+    /// `ground` is data/seoul-map.json.
+    pub fn new(catalog: &Catalog, ground: &[Vec<Vec<[f64; 2]>>], pick: Pick) -> Self {
+        let outline = |points: &[[f64; 2]]| {
+            let mut path = Outline::default();
+            for (i, &[x, y]) in points.iter().enumerate() {
+                if i == 0 { path.move_to(x, y) } else { path.line_to(x, y) }
+            }
+            path
+        };
+        Self {
+            center: [900., 2850.],
+            zoom: 0.049,
+            size: [0.; 2],
+            ratio: 1.,
+            pick,
+            player: None,
+            controls: Vec::new(),
+            hits: Vec::new(),
+            ground: ground.iter().map(|layer| tiles(layer)).collect(),
+            lines: catalog.routes.iter().map(|r| outline(&r.path)).collect(),
+            base: None,
+            moving: false,
+            coarse: false,
+            image: None,
+            version: 0,
+        }
+    }
+    pub fn center(&self) -> [f64; 2] {
+        self.center
+    }
+    pub fn zoom(&self) -> f64 {
+        self.zoom
+    }
+    pub fn hits(&self) -> &[Hit] {
+        &self.hits
+    }
+    /// Size in points. Pictures have at most two pixels per point.
+    /// Returns whether anything is new.
+    pub fn resize(&mut self, width: f64, height: f64, scale: f64, controls: &[Box4]) -> bool {
+        let ratio = scale.min(2.);
+        // Whole points, like the size which a browser reports.
+        let (width, height) = (width.round(), height.round());
+        let new = self.size != [width, height] || self.ratio != ratio || self.controls != controls;
+        if new {
+            self.size = [width, height];
+            self.ratio = ratio;
+            self.controls = controls.to_vec();
+            (self.image, self.base) = (None, None);
+        }
+        new
+    }
+    /// Keep the point under the pointer where it is. Call `settle` when the
+    /// gesture is over.
+    pub fn scale_at(&mut self, factor: f64, x: f64, y: f64) {
+        self.moving = true;
+        let next = (self.zoom * factor).clamp(0.002, 0.38);
+        let shift = 1. / self.zoom - 1. / next;
+        self.center[0] += (x - self.size[0] / 2.) * shift;
+        self.center[1] += (y - self.size[1] / 2.) * shift;
+        self.zoom = next;
+        self.image = None;
+    }
+    pub fn scale(&mut self, factor: f64) {
+        self.scale_at(factor, self.size[0] / 2., self.size[1] / 2.);
+        self.settle();
+    }
+    /// Nothing moves any more: the next picture is exact.
+    pub fn settle(&mut self) {
+        self.moving = false;
+        if std::mem::take(&mut self.coarse) {
+            self.image = None;
+        }
+    }
+    pub fn pan(&mut self, dx: f64, dy: f64) {
+        self.moving = true;
+        self.center[0] -= dx / self.zoom;
+        self.center[1] -= dy / self.zoom;
+        self.image = None;
+    }
+    /// Look at a place, in metres, with pixels per metre.
+    pub fn look(&mut self, center: [f64; 2], zoom: f64) {
+        (self.center, self.zoom) = (center, zoom);
+        self.image = None;
+    }
+    /// Show the whole route.
+    pub fn fit(&mut self, catalog: &Catalog) {
+        let stops = &catalog.routes[self.pick.route].stops;
+        let mut b = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
+        for s in stops {
+            b = [b[0].min(s.x), b[1].min(s.y), b[2].max(s.x), b[3].max(s.y)];
+        }
+        let (w, h) = (b[2] - b[0], b[3] - b[1]);
+        self.center = [b[0] + w / 2., b[1] + h / 2.];
+        self.zoom = (self.size[0] * 0.8 / w).min(self.size[1] * 0.72 / h).min(0.18);
+        self.image = None;
+    }
+    pub fn select(&mut self, catalog: &Catalog, pick: Pick, recenter: bool, player: Option<[f64; 2]>) {
+        (self.pick, self.player) = (pick, player);
+        if recenter {
+            let s = &catalog.routes[pick.route].stops[pick.stop];
+            self.center = player.unwrap_or([s.x, s.y]);
+            self.zoom = self.zoom.clamp(0.042, 0.092);
+        }
+        self.image = None;
+    }
+    /// The station under a tap.
+    pub fn at(&self, x: f64, y: f64, touch: bool) -> Option<Hit> {
+        let mut best = None;
+        let mut least = if touch { 23. } else { 19. };
+        for hit in &self.hits {
+            let d = (hit.x - x).hypot(hit.y - y);
+            if d < least {
+                (least, best) = (d, Some(*hit));
+            }
+        }
+        best
+    }
+
+    /// The current picture with its version.
+    pub fn image(&mut self, catalog: &Catalog) -> Option<(Image, u64)> {
+        if self.image.is_none() && self.size[0] >= 1. && self.size[1] >= 1. {
+            self.version += 1;
+            let image = self.draw(catalog);
+            self.image = Some((image, self.version));
+        }
+        self.image.clone()
+    }
+    /// Routes from the lowest to the topmost: the chosen one last, its line
+    /// before it.
+    fn order(&self, catalog: &Catalog) -> Vec<usize> {
+        let chosen = self.pick.route;
+        let group = catalog.routes[chosen].group();
+        let mut order: Vec<usize> = (0..catalog.routes.len()).filter(|&i| i != chosen && catalog.routes[i].code != "K9X").collect();
+        order.sort_by_key(|&i| catalog.routes[i].group() == group);
+        order.push(chosen);
+        order
+    }
+    /// Whole points around the window, so that nothing moves between pixels.
+    fn new_base(&self, catalog: &Catalog) -> Base {
+        let z = self.zoom;
+        let [w, h] = self.size.map(|v| v + 2. * (v / 4.).round());
+        let p = Pen::screen((w * self.ratio).round(), (h * self.ratio).round(), 0.);
+        p.set_transform(self.ratio, 0., 0., self.ratio, 0., 0.);
+        p.set_fill_style(css("#101b28"));
+        p.fill_rect(0., 0., w, h);
+        p.translate(w / 2. - self.center[0] * z, h / 2. - self.center[1] * z);
+        p.scale(z, z);
+        p.set_line_join(Join::Round);
+        p.set_line_cap(Cap::Round);
+        let widths = [0.8, 1.55, (z * 68.).max(2.), (z * 810.).max(4.)];
+        for ((layer, width), ink) in self.ground.iter().zip(widths).zip(["#1b2a39", "#223343", "#1d405e", "#1b435f"]) {
+            p.set_line_width(width / z);
+            p.set_stroke_style(css(ink));
+            // What can be seen, with half of the width of a line around.
+            let (u, v) = ((w / 2. + width) / z, (h / 2. + width) / z);
+            let [x, y] = self.center;
+            for t in layer {
+                let b = t.bounds;
+                if b[0] < x + u && b[2] > x - u && b[1] < y + v && b[3] > y - v {
+                    p.stroke_path(&t.path);
+                }
+            }
+        }
+        let chosen = self.pick.route;
+        let group = catalog.routes[chosen].group();
+        for i in self.order(catalog) {
+            let active = i == chosen;
+            let near = catalog.routes[i].group() == group;
+            p.set_stroke_style(css("#0b1623"));
+            p.set_line_width(if active { 9. } else { 5. } / z);
+            p.stroke_path(&self.lines[i]);
+            let alpha = if active { 255. } else if near { 220. } else { 172. };
+            p.set_stroke_style(color(&catalog.routes[i]).alpha(alpha / 255.));
+            p.set_line_width(if active { 5.4 } else if near { 3.5 } else { 2.65 } / z);
+            p.stroke_path(&self.lines[i]);
+        }
+        Base { image: p.image(), center: self.center, zoom: z, size: [w, h], route: chosen }
+    }
+    /// Where the base lies in the window: left, top, width and height.
+    fn placed(&self, b: &Base) -> [f64; 4] {
+        let k = self.zoom / b.zoom;
+        let at = |i: usize| (b.center[i] - self.center[i]) * self.zoom + (self.size[i] - b.size[i] * k) / 2.;
+        [at(0), at(1), b.size[0] * k, b.size[1] * k]
+    }
+    /// The base fits to the pixel and covers the window.
+    fn exact(&self, b: &Base) -> bool {
+        let [x, y, w, h] = self.placed(b);
+        let whole = |v: f64| ((v * self.ratio).round() - v * self.ratio).abs() < 0.02;
+        b.zoom == self.zoom && whole(x) && whole(y) && x <= 0. && y <= 0. && x + w >= self.size[0] && y + h >= self.size[1]
+    }
+    fn draw(&mut self, catalog: &Catalog) -> Image {
+        let ([w, h], z, ratio) = (self.size, self.zoom, self.ratio);
+        let chosen = self.pick.route;
+        let old = self.base.take().filter(|b| b.route == chosen);
+        let base = match old {
+            Some(b) if self.exact(&b) => b,
+            Some(b) if self.moving && (0.4..2.5).contains(&(z / b.zoom)) => {
+                self.coarse = true;
+                b
+            }
+            _ => self.new_base(catalog),
+        };
+        let p = Pen::screen((w * ratio).round(), (h * ratio).round(), -0.35);
+        p.set_transform(ratio, 0., 0., ratio, 0., 0.);
+        p.set_fill_style(css("#101b28"));
+        p.fill_rect(0., 0., w, h);
+        let [x, y, u, v] = self.placed(&base);
+        p.draw_image_sized(&base.image, x, y, u, v);
+        self.base = Some(base);
+        let (tx, ty) = (w / 2. - self.center[0] * z, h / 2. - self.center[1] * z);
+        let group = catalog.routes[chosen].group();
+        let related = |i: usize| catalog.routes[i].group() == group;
+        let order = self.order(catalog);
+
+        self.hits.clear();
+        let mut occupied = self.controls.clone();
+        let stop = &catalog.routes[chosen].stops[self.pick.stop];
+        let pin = self.player.unwrap_or([stop.x, stop.y]);
+        let (px, py) = (pin[0] * z + tx, pin[1] * z + ty);
+        occupied.push([px - 13., py - 13., px + 13., py + 13.]);
+        let mut names: HashMap<&str, Vec<[f64; 2]>> = HashMap::new();
+        for &route in order.iter().rev() {
+            for (i, s) in catalog.routes[route].stops.iter().enumerate() {
+                let (x, y) = (s.x * z + tx, s.y * z + ty);
+                if x < 0. || x > w || y < 0. || y > h || !s.boardable || !related(route) && z < 0.016 && i % 5 != 0 {
+                    continue;
+                }
+                // Only merge overlapping markers. Sinchon and Yangpyeong each
+                // refer to two separate stations.
+                let nearby = names.entry(&s.name).or_default();
+                if nearby.iter().any(|p| (p[0] - x).hypot(p[1] - y) < 10.) {
+                    continue;
+                }
+                nearby.push([x, y]);
+                self.hits.push(Hit { route, stop: i, x, y });
+                if related(route) {
+                    occupied.push([x - 6., y - 6., x + 6., y + 6.]);
+                }
+            }
+        }
+        // Place the callout away from adjacent junctions and their markers.
+        let label = if self.player.is_some() { "열차 위치".into() } else { format!("{}  {}", stop.code, stop.name) };
+        p.set_font(Font::new(SANS, 700, 15.));
+        let width = p.measure_text(&label).width + 32.;
+        let (mut at, mut way, mut best) = ([px - width / 2., py - 62.], [0., -1.], f64::INFINITY);
+        for [u, v] in [[0., -1.], [0., 1.], [1., 0.], [-1., 0.]] {
+            let (x, y) = (px - width / 2. + u * (width / 2. + 26.), py - 18. + v * 44.);
+            let mut score = if x < 0. || y < 0. || x + width > w || y + 36. > h { 1000. } else { 0. };
+            if self.controls.iter().any(|c| x < c[2] && x + width > c[0] && y < c[3] && y + 36. > c[1]) {
+                score += 500.;
+            }
+            for hit in &self.hits {
+                if hit.x > x - 7. && hit.x < x + width + 7. && hit.y > y - 7. && hit.y < y + 43. {
+                    score += if related(hit.route) { 10. } else { 1. };
+                }
+            }
+            if score < best {
+                (best, at, way) = (score, [x, y], [u, v]);
+            }
+            if score == 0. {
+                break;
+            }
+        }
+        occupied.push([at[0], at[1], at[0] + width, at[1] + 36.]);
+        let circle = |x: f64, y: f64, r: f64| {
+            p.begin_path();
+            p.arc(x, y, r, 0., std::f64::consts::TAU);
+        };
+        for &Hit { route, stop: i, x, y } in &self.hits {
+            let r = &catalog.routes[route];
+            let (active, branch) = (route == chosen, related(route));
+            circle(x, y, if active { 4.8 } else if branch { 3.8 } else { 2.8 });
+            p.set_fill_style(css(if active { "#fff" } else { "#172232" }));
+            p.fill();
+            p.set_stroke_style(color(r));
+            p.set_line_width(if active { 2.3 } else { 1.5 });
+            p.stroke();
+            if self.player.is_none() && active && i == self.pick.stop || z < 0.021 && !branch {
+                continue;
+            }
+            let name = &r.stops[i].name;
+            p.set_font(Font::new(SANS, if branch { 700 } else { 400 }, if active { 13. } else { 12. }));
+            let width = p.measure_text(name).width;
+            let places = [[x + 9., y - 9.], [x - 9. - width, y - 9.], [x - width / 2., y + 9.], [x - width / 2., y - 28.]];
+            for &[left, top] in &places[..if branch { 4 } else { 2 }] {
+                if left < 2. || top < 0. || left + width > w - 2. || top + 19. > h {
+                    continue;
+                }
+                if occupied.iter().any(|b| left < b[2] + 3. && left + width > b[0] - 3. && top < b[3] && top + 19. > b[1]) {
+                    continue;
+                }
+                occupied.push([left, top, left + width, top + 19.]);
+                p.set_line_width(3.);
+                p.set_stroke_style(css("#111d29"));
+                p.stroke_text(name, left, top + 14., None);
+                p.set_fill_style(css(if active { "#fff" } else if branch { "#e3ecfa" } else { "#b5c6d5" }));
+                p.fill_text(name, left, top + 14., None);
+                break;
+            }
+        }
+        p.set_font(Font::new(SANS, 700, 15.));
+        circle(px, py, 11.);
+        p.set_fill_style(color(&catalog.routes[chosen]));
+        p.fill();
+        p.set_stroke_style(css("#fff"));
+        p.set_line_width(3.);
+        p.stroke();
+        p.begin_path();
+        p.round_rect(at[0], at[1], width, 36., 10.);
+        p.set_fill_style(css("#fff"));
+        p.fill();
+        let [u, v] = way;
+        p.begin_path();
+        p.move_to(px + 27. * u - 7. * v, py + 27. * v + 7. * u);
+        p.line_to(px + 19. * u, py + 19. * v);
+        p.line_to(px + 27. * u + 7. * v, py + 27. * v - 7. * u);
+        p.fill();
+        p.set_fill_style(css("#142136"));
+        p.fill_text(&label, at[0] + 16., at[1] + 23., None);
+        p.image()
+    }
+}

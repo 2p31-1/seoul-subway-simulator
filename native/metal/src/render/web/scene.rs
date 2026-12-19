@@ -9,7 +9,7 @@ use super::{
     material::{Material, Side},
     native::{NATIVE, Native},
     profile::{Profiler, Stamp},
-    program::{LIBRARY, Lights, Params, Source},
+    program::{LIBRARY, Lights, Params, Source, hash, origin},
     scn::{self, Background, Bundle, Frustum, Kind, Light, Pass},
     texture::{self, Look, Mipper},
 };
@@ -111,6 +111,39 @@ pub(super) struct Instances {
     pub streams: HashMap<String, Stream>,
     pub count: u32,
     pub sphere: Option<[f64; 4]>,
+    /// [`CLUSTER`]개씩 묶은 인스턴스를 감싸는 구. 화면 밖의 묶음은 그리지 않는다. 배치가
+    /// 바뀌는 인스턴스에는 없다.
+    pub clusters: Vec<[f64; 4]>,
+}
+
+/// 한 번에 제외를 판단하는 인스턴스의 수.
+const CLUSTER: usize = 8;
+
+/// 이웃한 인스턴스를 묶는 구. 순서를 바꾸지 않으므로 그린 결과도 같다.
+pub(super) fn clusters(instances: &[Placed], sphere: Option<[f64; 4]>) -> Vec<[f64; 4]> {
+    let Some([x, y, z, r]) = sphere.filter(|_| instances.len() >= CLUSTER * 2) else {
+        return vec![];
+    };
+    let ball = |m: &Placed| {
+        let column = |c: usize| DVec3::new(m[c * 3] as f64, m[c * 3 + 1] as f64, m[c * 3 + 2] as f64);
+        let (a, b, c) = (column(0), column(1), column(2));
+        let scale = a.length_squared().max(b.length_squared()).max(c.length_squared()).sqrt();
+        (a * x + b * y + c * z + column(3), r * scale)
+    };
+    instances
+        .chunks(CLUSTER)
+        .map(|part| {
+            let (mut low, mut high) = (DVec3::INFINITY, DVec3::NEG_INFINITY);
+            for (centre, radius) in part.iter().map(ball) {
+                low = low.min(centre - radius);
+                high = high.max(centre + radius);
+            }
+            let centre = (low + high) / 2.;
+            let reach = part.iter().map(ball).map(|(c, r)| c.distance(centre) + r).fold(0., f64::max);
+            // 정점을 조금 움직이는 셰이더와 반올림의 여유.
+            [centre.x, centre.y, centre.z, reach + 1.]
+        })
+        .collect()
 }
 
 pub(super) struct Texture {
@@ -148,7 +181,8 @@ struct Item {
     geometry: u32,
     instances: Option<u32>,
     range: (u32, u32),
-    copies: u32,
+    /// 그릴 인스턴스의 구간들.
+    runs: Vec<(u32, u32)>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -162,6 +196,7 @@ struct Context {
     values: Values,
     view: DMat4,
     lights: Lights,
+    frustum: Frustum,
     fog: bool,
     environment: Option<u32>,
     reach: Option<(u32, u32)>,
@@ -234,6 +269,8 @@ pub struct Stats {
     pub draws: usize,
     pub triangles: u64,
     pub skipped: BTreeMap<String, usize>,
+    /// 셰이더가 아직 준비되지 않아 이번에 미룬 그리기. [`Renderer::patient`]를 끌 때만 생긴다.
+    pub waiting: usize,
 }
 
 pub struct Renderer {
@@ -272,6 +309,9 @@ pub struct Renderer {
     film: Option<Film>,
     samples: u32,
     drawing: [u32; 2],
+    /// 처음 보는 셰이더를 기다렸다가 그린다.
+    patient: bool,
+    waiting: usize,
     failures: BTreeMap<String, usize>,
     removed: scn::Removed,
     canvases: Canvases,
@@ -395,12 +435,6 @@ fn light_values(lights: &[Light], view: &DMat4) -> (Values, Lights) {
     (out, n)
 }
 
-pub(super) fn hash(text: &[&str]) -> u64 {
-    use std::hash::{DefaultHasher, Hash, Hasher};
-    let mut h = DefaultHasher::new();
-    text.hash(&mut h);
-    h.finish()
-}
 
 impl Renderer {
     /// 필요한 기능을 갖춘 기기를 새로 연다.
@@ -553,6 +587,8 @@ impl Renderer {
             film: None,
             samples: 4,
             drawing: [0; 2],
+            patient: true,
+            waiting: 0,
             failures: BTreeMap::new(),
             removed: Default::default(),
             canvases: Canvases::default(),
@@ -779,6 +815,7 @@ impl Renderer {
             streams: HashMap::new(),
             count: record.count,
             sphere: record.sphere,
+            clusters: vec![],
         };
         Ok(self.instances.insert(record.id, instances).is_some())
     }
@@ -1276,8 +1313,8 @@ impl Renderer {
         *self.failures.entry(reason).or_default() += 1;
     }
 
-    /// 물체와 재질의 조합에 맞는 프로그램과 파이프라인.
-    fn prepare(&mut self, c: &Context, d: &scn::Draw, m: &Material, slot: Slot) -> Result<Prepared, String> {
+    /// 물체와 재질의 조합에 맞는 셰이더 변형과 그 원문.
+    fn variant<'a>(&self, c: &Context, d: &scn::Draw, m: &'a Material, slot: Slot) -> Result<(Params, &'a str, u64, Source), String> {
         let geometry = self.geometry.get(&d.geometry).ok_or("형상이 없습니다.")?;
         let instances = d.instances.map(|i| self.instances.get(&i).ok_or("인스턴스가 없습니다."));
         let instances = instances.transpose()?;
@@ -1322,8 +1359,8 @@ impl Renderer {
             srgb_output: false,
             lights: c.lights,
         };
-        let (origin, mut source) = match custom {
-            Some((origin, source)) => (*origin, source.clone()),
+        let (from, mut source) = match custom {
+            Some((from, source)) => (*from, source.clone()),
             None => (
                 0,
                 LIBRARY
@@ -1336,15 +1373,25 @@ impl Renderer {
         if own {
             source.defines.extend(m.defines.clone());
         }
+        Ok((params, if own { &m.key } else { "" }, origin(from, &source), source))
+    }
+
+    /// 물체와 재질의 조합에 맞는 프로그램과 파이프라인.
+    /// 셰이더가 뒤에서 만들어지는 중이면 `None`이다.
+    fn prepare(&mut self, c: &Context, d: &scn::Draw, m: &Material, slot: Slot) -> Result<Option<Prepared>, String> {
+        let (shadow, masked, side) = (c.output.color.is_none(), m.masked, slot.side);
         let topology = match d.kind {
             Kind::Mesh | Kind::Points => g::PrimitiveTopology::TriangleList,
             Kind::Segments => g::PrimitiveTopology::LineList,
             Kind::Line => g::PrimitiveTopology::LineStrip,
             Kind::Unknown => return Err("그리지 않는 종류".into()),
         };
-        let defines = serde_json::to_string(&source.defines).unwrap();
-        let origin = hash(&[&origin.to_string(), &defines]);
-        let shader = self.gpu.shader(&params, if own { &m.key } else { "" }, origin, &source)?;
+        let (params, key, origin, source) = self.variant(c, d, m, slot)?;
+        if !self.patient && !self.gpu.has(&params, origin) && !self.gpu.is_broken(&params, origin) {
+            self.gpu.request(params, key, origin, source);
+            return Ok(None);
+        }
+        let shader = self.gpu.shader(&params, key, origin, &source)?;
         let geometry = &self.geometry[&d.geometry];
         let instances = d.instances.map(|i| &self.instances[&i]);
         let inputs = self.gpu.shaders[shader]
@@ -1427,7 +1474,32 @@ impl Renderer {
             samples: c.output.samples,
             fragment: !shadow || masked || custom_discards(&source, &m.kind),
         });
-        Ok(Prepared { shader, pipeline })
+        Ok(Some(Prepared { shader, pipeline }))
+    }
+
+    /// 처음 나온 조합의 셰이더를 한꺼번에 번역한다. 하나씩 하면 새 장면의 첫 화면이 늦다.
+    fn translate_new(&mut self, c: &Context, class: u32, list: &[(Arc<scn::Draw>, u32, Side)]) {
+        let mut found = vec![];
+        for (d, material, side) in list {
+            let slot = Slot {
+                draw: d.id,
+                material: *material,
+                class,
+                side: *side,
+                mirrored: d.world.determinant() < 0.,
+            };
+            if self.prepared.contains_key(&slot) {
+                continue;
+            }
+            if let Some(m) = self.materials.get(material)
+                && let Ok((params, key, origin, source)) = self.variant(c, d, m, slot)
+            {
+                found.push((params, key.to_string(), origin, source));
+            }
+        }
+        if !found.is_empty() && self.patient {
+            self.gpu.translate_all(found.iter().map(|(p, k, o, s)| (p.clone(), k.as_str(), *o, s.clone())).collect());
+        }
     }
 
     fn item(&mut self, c: &mut Context, arena: &mut Arena, materials: &mut Map<(usize, u32), u32>, class: u32, d: &scn::Draw, material: u32, side: Side) -> Option<Item> {
@@ -1448,7 +1520,18 @@ impl Renderer {
                         self.prepare(c, d, &m, slot)
                             .map_err(|e| format!("{} {}: {}", m.kind, m.key, e.lines().take(3).collect::<Vec<_>>().join(" ")))
                     });
-                let made = made.map_err(|e| self.fail(e)).ok();
+                let made = match made {
+                    Ok(Some(p)) => Some(p),
+                    Ok(None) => {
+                        // 다음 프레임에 다시 본다.
+                        self.waiting += 1;
+                        return None;
+                    }
+                    Err(e) => {
+                        self.fail(e);
+                        None
+                    }
+                };
                 self.prepared.insert(slot, made.clone());
                 made
             }
@@ -1469,6 +1552,26 @@ impl Renderer {
         if copies == 0 || range.0 >= range.1 {
             return None;
         }
+        let runs = match instances {
+            Some(i) if !i.clusters.is_empty() && d.culled => {
+                let mut runs: Vec<(u32, u32)> = vec![];
+                for (k, ball) in (0..copies).step_by(CLUSTER).zip(&i.clusters) {
+                    if !c.frustum.sees(*ball, &d.world) {
+                        continue;
+                    }
+                    let end = (k + CLUSTER as u32).min(copies);
+                    match runs.last_mut() {
+                        Some(last) if last.1 == k => last.1 = end,
+                        _ => runs.push((k, end)),
+                    }
+                }
+                if runs.is_empty() {
+                    return None;
+                }
+                runs
+            }
+            _ => vec![(0, copies)],
+        };
         let frame = match c.blocks.get(&ready.shader) {
             Some(at) => *at,
             None => {
@@ -1537,7 +1640,7 @@ impl Renderer {
             geometry: d.geometry,
             instances: d.instances,
             range,
-            copies,
+            runs,
         })
     }
 
@@ -1560,7 +1663,7 @@ impl Renderer {
             if d.culled && sphere.is_some_and(|s| !frustum.sees(s, &d.world)) {
                 continue;
             }
-            let Some(m) = self.materials.get(&d.material) else {
+            let Some(m) = self.materials.get(&d.material).filter(|m| m.visible) else {
                 continue;
             };
             let s = sphere.unwrap_or([0.; 4]);
@@ -1719,18 +1822,23 @@ impl Renderer {
             }
             let (a, b) = item.range;
             let first = instances.map_or(0, |i| i.first);
-            let copies = first..first + item.copies;
-            if program.points {
-                let each = if item.instances.is_some() { copies } else { a + geometry.base..b + geometry.base };
-                pass.draw(0..6, each);
-            } else if let Some((buffer, start, _)) = &geometry.index {
-                if index != Some(buffer) {
-                    pass.set_index_buffer(buffer.slice(..), g::IndexFormat::Uint32);
-                    index = Some(buffer);
+            if !program.points
+                && let Some((buffer, ..)) = &geometry.index
+                && index != Some(buffer)
+            {
+                pass.set_index_buffer(buffer.slice(..), g::IndexFormat::Uint32);
+                index = Some(buffer);
+            }
+            for (from, to) in &item.runs {
+                let copies = first + from..first + to;
+                if program.points {
+                    let each = if item.instances.is_some() { copies } else { a + geometry.base..b + geometry.base };
+                    pass.draw(0..6, each);
+                } else if let Some((_, start, _)) = &geometry.index {
+                    pass.draw_indexed(a + start..b + start, geometry.base as i32, copies);
+                } else {
+                    pass.draw(a + geometry.base..b + geometry.base, copies);
                 }
-                pass.draw_indexed(a + start..b + start, geometry.base as i32, copies);
-            } else {
-                pass.draw(a + geometry.base..b + geometry.base, copies);
             }
         }
     }
@@ -1757,8 +1865,10 @@ impl Renderer {
     fn scene_items(&mut self, encoder: &mut g::CommandEncoder, arena: &mut Arena, materials: &mut Map<(usize, u32), u32>, p: &Pass, output: Output) -> Vec<Item> {
         let (values, lights) = Self::pass_values(p);
         let mut values = values;
-        let size = match p.target.as_ref().and_then(|t| t.viewport) {
-            Some([.., w, h]) => [w as f64, h as f64],
+        // 점의 크기는 그리는 곳의 화소로 센다. 작은 타깃에서는 그만큼 크게 보인다.
+        let size = match &p.target {
+            Some(scn::PassTarget { viewport: Some([.., w, h]), .. }) => [*w as f64, *h as f64],
+            Some(t) => self.target_size(t.id).unwrap_or(self.drawing).map(f64::from),
             None => self.drawing.map(f64::from),
         };
         values.insert("web_viewport".into(), size.to_vec());
@@ -1767,6 +1877,7 @@ impl Renderer {
             values,
             view: p.camera.view,
             lights,
+            frustum: Frustum::new(p.camera.projection * p.camera.view),
             fog: p.fog.is_some(),
             environment: p.environment.filter(|_| reach.is_some()),
             reach,
@@ -1779,7 +1890,7 @@ impl Renderer {
         let mut list = p.list.clone();
         self.add_native(&mut list, &p.hidden, p.camera.layers as u32, p.camera.world.w_axis.truncate());
         let [solid, clear] = self.visible(&list, &(p.camera.projection * p.camera.view));
-        let mut items = vec![];
+        let mut list = vec![];
         for id in solid.into_iter().chain(clear) {
             let d = self.draws[&id].clone();
             let m = &self.materials[&d.material];
@@ -1789,9 +1900,12 @@ impl Renderer {
                 Side::Back => &[Side::Back],
                 Side::Double => &[Side::Double],
             };
-            for side in sides {
-                items.extend(self.item(&mut c, arena, materials, class, &d, d.material, *side));
-            }
+            list.extend(sides.iter().map(|side| (d.clone(), d.material, *side)));
+        }
+        self.translate_new(&c, class, &list);
+        let mut items = vec![];
+        for (d, material, side) in &list {
+            items.extend(self.item(&mut c, arena, materials, class, d, *material, *side));
         }
         items
     }
@@ -1804,6 +1918,7 @@ impl Renderer {
             values,
             view: v.view,
             lights: Lights::default(),
+            frustum: Frustum::new(v.projection * v.view),
             fog: false,
             environment: None,
             reach: None,
@@ -1817,7 +1932,7 @@ impl Renderer {
         };
         let class = self.class(&c);
         let frustum = Frustum::new(v.projection * v.view);
-        let mut items = vec![];
+        let mut throwers = vec![];
         for id in list {
             let Some(d) = self.draws.get(id) else {
                 continue;
@@ -1825,7 +1940,7 @@ impl Renderer {
             if !d.cast || d.culled && self.sphere(d).is_some_and(|s| !frustum.sees(s, &d.world)) {
                 continue;
             }
-            let Some(m) = self.materials.get(&d.material) else {
+            let Some(m) = self.materials.get(&d.material).filter(|m| m.visible) else {
                 continue;
             };
             // 앞면 재질은 뒷면을 던져 자기 그림자를 줄인다.
@@ -1835,7 +1950,12 @@ impl Renderer {
                 Side::Double => Side::Double,
             });
             let (d, material) = (d.clone(), d.depth.unwrap_or(d.material));
-            items.extend(self.item(&mut c, arena, materials, class, &d, material, side));
+            throwers.push((d, material, side));
+        }
+        self.translate_new(&c, class, &throwers);
+        let mut items = vec![];
+        for (d, material, side) in &throwers {
+            items.extend(self.item(&mut c, arena, materials, class, d, *material, *side));
         }
         items.sort_by_key(|i| (i.pipeline, i.keys[1]));
         items
@@ -1997,7 +2117,9 @@ impl Renderer {
                 shadow_jobs.push((l.id, items));
             }
         }
-        self.gpu.compile();
+        for (_, items) in &mut shadow_jobs {
+            self.make_ready(items);
+        }
         for (id, items) in &shadow_jobs {
             for item in items {
                 self.bind(item, &maps);
@@ -2023,6 +2145,7 @@ impl Renderer {
             draws: 0,
             triangles: 0,
             skipped: BTreeMap::new(),
+            waiting: 0,
         };
         for p in passes.iter().filter(|p| !self.drawn || p.target.is_none()).collect::<Vec<_>>() {
             self.run(&mut encoder, &mut arena, &mut materials, p, &maps, &mut stats);
@@ -2042,7 +2165,29 @@ impl Renderer {
         self.drawn = true;
         self.gpu.queue.submit([encoder.finish()]);
         stats.skipped = self.failures.clone();
+        stats.waiting = std::mem::take(&mut self.waiting);
         stats
+    }
+
+    /// 파이프라인을 만든다. 기다리지 않을 때는 아직 없는 것을 이번 프레임에서 뺀다.
+    fn make_ready(&mut self, items: &mut Vec<Item>) {
+        if self.patient {
+            self.gpu.compile();
+            return;
+        }
+        self.gpu.advance();
+        let all = items.len();
+        items.retain(|i| self.gpu.is_ready(i.pipeline));
+        self.waiting += all - items.len();
+    }
+
+    /// 거짓이면 처음 보는 셰이더를 다른 스레드에서 만들고, 준비될 때까지 그 물체만 건너뛴다.
+    /// 주행 중에 화면이 멈추지 않게 한다. 캡처와 첫 화면은 기본값인 참으로 그린다.
+    pub fn patient(&mut self, on: bool) {
+        if on {
+            self.gpu.receive(true);
+        }
+        self.patient = on;
     }
 
     fn run(&mut self, encoder: &mut g::CommandEncoder, arena: &mut Arena, materials: &mut Map<(usize, u32), u32>, p: &Pass, maps: &[(String, u32)], stats: &mut Stats) {
@@ -2061,8 +2206,8 @@ impl Renderer {
             let whole = v == [0, 0, info.size[0], info.size[1]];
             (v, whole, info.texture.clone(), t.face, info.cube, t.id)
         });
-        let items = self.scene_items(encoder, arena, materials, p, output);
-        self.gpu.compile();
+        let mut items = self.scene_items(encoder, arena, materials, p, output);
+        self.make_ready(&mut items);
         for item in &items {
             self.bind(item, maps);
         }
@@ -2070,7 +2215,7 @@ impl Renderer {
             stats.draws = items.len();
             stats.triangles = items
                 .iter()
-                .map(|i| (i.range.1 - i.range.0) as u64 / 3 * i.copies as u64)
+                .map(|i| (i.range.1 - i.range.0) as u64 / 3 * i.runs.iter().map(|r| (r.1 - r.0) as u64).sum::<u64>())
                 .sum();
         }
         let sky = match &p.background {
@@ -2335,6 +2480,17 @@ impl Renderer {
             .collect()
     }
 
+    /// 앱에 든 목록의 셰이더를 다른 스레드에서 미리 만든다. 앱을 열자마자 한 번 부른다.
+    pub fn warm(&self) {
+        self.warm_for(false);
+    }
+
+    /// 지금 화질의 것을 먼저 만들고 다른 화질의 것을 이어서 만든다. [`Self::loading`]은 앞의 것만
+    /// 센다. 화질을 바꿀 때 화면이 멈추지 않게 한다.
+    pub fn warm_for(&self, low: bool) {
+        self.gpu.warmer.start(&self.gpu.device, &self.gpu.memo, super::warm::order(low));
+    }
+
     pub fn profile(&mut self, on: bool) {
         self.gpu.profiler = on.then(|| Profiler::new(&self.gpu.device, &self.gpu.queue)).flatten();
     }
@@ -2347,4 +2503,29 @@ impl Renderer {
 /// 고친 깊이 재질이 화소를 버리는지. 버리지 않으면 깊이만 쓴다.
 fn custom_discards(source: &Source, kind: &str) -> bool {
     kind == "MeshDepthMaterial" && source.fragment.contains("discard")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clusters_hold_every_instance() {
+        let at = |x: f32| {
+            let mut m = PLACED;
+            (m[0], m[9]) = (2., x);
+            m
+        };
+        let list: Vec<Placed> = (0..20).map(|k| at(k as f32 * 10.)).collect();
+        let made = clusters(&list, Some([1., 0., 0., 3.]));
+        assert_eq!(made.len(), 3);
+        for (k, m) in list.iter().enumerate() {
+            let [x, y, z, r] = made[k / CLUSTER];
+            // 중심은 2배로 늘어난 축을 따라 옮겨지고 반지름도 2배다.
+            let centre = DVec3::new(m[9] as f64 + 2., 0., 0.);
+            assert!(centre.distance(DVec3::new(x, y, z)) + 6. <= r);
+        }
+        assert!(clusters(&list[..15], Some([0., 0., 0., 1.])).is_empty());
+        assert!(clusters(&list, None).is_empty());
+    }
 }

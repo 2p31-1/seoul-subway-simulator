@@ -8,64 +8,23 @@
 //! ```
 //!
 //! `.bare.scn` has the buildings taken out, to show what the swap covers.
-//! The terrain answers with the values the web gave at the same places.
+//! The city stands on the ported terrain, so this compares both at once.
 use seoul_port::geom::Matrix4;
 use seoul_port::material::Surfaces;
 use seoul_port::model::{Instance, Model, ModelId, SceneSink};
 use seoul_port::oracle::{Value, course, read};
-use seoul_port::scene::cityscape::{Blocks, City, Job, Skyline, View};
-use seoul_port::scene::land::{Land, Surface, Towers};
+use seoul_port::scene::clearance::Clearance;
+use seoul_port::scene::cityscape::{Blocks, City, Job, Piece, Skyline, View};
 use seoul_port::scene::materials::LightMode;
-use seoul_port::scene::road_network::{RoadMap, RoadNetwork};
+use seoul_port::scene::seoul_land::{LandData, SeoulLand};
 use seoul_port::scene::seoul_facades::{SeoulBlock, load_seoul_trees};
 use seoul_port::scene::shop_map::load_shop_map;
 use seoul_port::scene::street_finish::Streets;
 use seoul_port::scn::Packet;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use seoul_port::seoul::network::{Database, departure};
+use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
-
-static UNKNOWN: AtomicUsize = AtomicUsize::new(0);
-/// Answers by the bits of the arguments.
-struct Asked(HashMap<Vec<u64>, f64>);
-impl Asked {
-    fn new(v: &Value) -> Self {
-        let width = v["width"].num() as usize;
-        let rows = v["values"].nums();
-        let bits = |n: &f64| (n + 0.).to_bits();
-        Self(rows.chunks_exact(width.max(1)).map(|r| (r[..width - 1].iter().map(bits).collect(), r[width - 1])).collect())
-    }
-    fn get(&self, args: &[f64]) -> Option<f64> {
-        let found = self.0.get(&args.iter().map(|n| (n + 0.).to_bits()).collect::<Vec<_>>()).copied();
-        if found.is_none() {
-            UNKNOWN.fetch_add(1, Ordering::Relaxed);
-        }
-        found
-    }
-}
-struct Recorded {
-    ground: Asked,
-    base: Asked,
-    track: Asked,
-    water: Asked,
-}
-impl Surface for Recorded {
-    fn ground(&self, x: f64, z: f64) -> f64 {
-        self.ground.get(&[x, z]).unwrap_or(0.)
-    }
-}
-impl Land for Recorded {
-    fn road_base(&self, x: f64, z: f64) -> f64 {
-        self.base.get(&[x, z]).unwrap_or(0.)
-    }
-    fn water(&self, x: f64, z: f64) -> bool {
-        self.water.get(&[x, z]) == Some(1.)
-    }
-    fn on_track(&self, x: f64, z: f64, w: f64, l: f64, angle: f64) -> bool {
-        self.track.get(&[x, z, w, l, angle]) == Some(1.)
-    }
-}
 
 #[derive(Default)]
 struct Stage {
@@ -101,7 +60,10 @@ impl SceneSink for Stage {
         list.extend(instances);
     }
     fn set_instance_count(&mut self, id: ModelId, draw: usize, count: usize) {
-        self.model(id).draws[draw].instances.truncate(count);
+        let draw = &mut self.model(id).draws[draw];
+        draw.instances.truncate(count);
+        // An empty list would mean a single object.
+        draw.visible &= count > 0;
     }
     fn write_morph_weights(&mut self, _: ModelId, _: usize, _: &[f32]) {}
     fn write_texture(&mut self, _: u64, _: [u32; 4], _: &[u8]) {}
@@ -114,24 +76,31 @@ fn main() {
     load_shop_map(&std::fs::read(format!("{public}data/seoul-shops.bin")).unwrap()).unwrap();
     let packet = std::fs::read(format!("{base}.scn")).unwrap();
     let input = read(&mut std::fs::read(format!("{base}.city")).unwrap().as_slice());
-    let (course, kit, asked) = (course(&input), Surfaces::open(), &input["asked"]);
+    let mut course = course(&input);
+    // The clearance at Seongsu looks at all four tracks of the junction.
+    let db = Database::read(&std::fs::read(format!("{public}data/seoul.json")).unwrap()).unwrap();
+    let code = course.line.code.clone();
+    if code == "K2" || code == "K2S" {
+        let (_, tracks) = departure(&db, &code, 0, 1., None, None);
+        let line = Arc::get_mut(&mut course).unwrap();
+        Arc::make_mut(&mut line.track).seongsu = tracks[&code][0].seongsu.clone();
+    }
+    let kit = Surfaces::open();
     load_seoul_trees(&kit);
-    let ask = |name: &str| Asked::new(&asked[name]);
-    let land = Arc::new(Recorded { ground: ask("ground"), base: ask("roadBase"), track: ask("onTrack"), water: ask("water") });
-    let floor = ask("floor");
-    let map: RoadMap = serde_json::from_str(input["roads"].text()).unwrap();
-    let roads = RoadNetwork::new(Arc::new(map)).finish();
+    let data = LandData::load().unwrap();
+    let envelope = Arc::new(Clearance::new(&course));
+    let land = SeoulLand::new(&course, &data, &envelope);
     let tiles: HashSet<(i32, i32)> = input["streets"].list().iter().map(|k| (k.nums()[0] as i32, k.nums()[1] as i32)).collect();
-    let streets = Streets { roads: roads.clone(), tiles: Arc::new(tiles) };
+    let streets = Streets { roads: land.roads.clone(), tiles: Arc::new(tiles) };
     let rows: Vec<Vec<f64>> = input["rows"].list().iter().map(Value::nums).collect();
     let block = |r: &Vec<f64>| SeoulBlock { x: r[0], z: r[1], w: r[2], l: r[3], yaw: r[4], h: r[5], ..SeoulBlock::default() };
     let background = rows.iter().map(block).collect::<Vec<_>>();
     let mut city = City::new(
         course,
         kit.clone(),
-        land,
-        Box::new(move |x, z, w, l, a| floor.get(&[x, z, w, l, a]).filter(|y| *y > -1e9).unwrap_or(f64::NEG_INFINITY)),
-        roads,
+        land.clone(),
+        Box::new(move |x, z, w, l, a| envelope.floor(x, z, w, l, a)),
+        land.roads.clone(),
         Blocks::load().unwrap(),
         Box::new(move |_, _, _, tower| background.iter().for_each(tower)),
         |_, _, _, _, _, _, _| (),
@@ -143,18 +112,7 @@ fn main() {
         .find(|m| last.contains(m.0))
         .unwrap()
         .1;
-    let towers: Towers = serde_json::from_slice::<(serde::de::IgnoredAny, HashMap<String, Vec<[f64; 6]>>)>(
-        &seoul_port::seoul::city::unzip("./data/seoul-streets.bin").unwrap(),
-    )
-    .unwrap()
-    .1
-    .into_iter()
-    .map(|(k, v)| {
-        let (i, j) = k.split_once(',').unwrap();
-        ((i.parse().unwrap(), j.parse().unwrap()), v.into())
-    })
-    .collect();
-    let mut skyline = Skyline::new(Arc::new(city), &towers);
+    let mut skyline = Skyline::new(Arc::new(city), &data.towers);
     let at = input["origin"].nums();
     let view = View {
         x: at[0],
@@ -175,6 +133,12 @@ fn main() {
         if matches!(job, Job::Horizon(..)) || t.elapsed().as_millis() > 8 {
             println!("{job:?} in {:.2} ms", t.elapsed().as_secs_f64() * 1e3);
         }
+        // Every tile has signs of its own: one name for the shops, none for the cafés.
+        if let (Job::Tile((i, j), _), Piece::Tile(model)) = (job, &piece) {
+            for draw in model.draws.iter().filter(|d| matches!(&*kit.material(d.material).name, "" | "Seoul shop signs")) {
+                kit.edit(draw.material, false, |m| m.name += &format!(" {i},{j}"));
+            }
+        }
         skyline.accept(&mut stage, job, piece);
     }
     skyline.update(&mut stage, view);
@@ -186,7 +150,7 @@ fn main() {
             m
         })
         .collect();
-    println!("{} models in {:.0} ms, {} questions the web did not ask", models.len(), start.elapsed().as_secs_f64() * 1e3, UNKNOWN.load(Ordering::Relaxed));
+    println!("{} models in {:.0} ms", models.len(), start.elapsed().as_secs_f64() * 1e3);
     let objects: HashSet<u64> = input["objects"].nums().into_iter().map(|v| v as u64).collect();
     for (name, models) in [("bare", &[][..]), ("native", &models[..])] {
         let mut p = Packet::read(&packet);

@@ -59,7 +59,6 @@ export class Packer{
     this.compiled=new WeakMap()
     this.frame={}
     this.state={}
-    this.native=null
     this.clearOut()
   }
   clearOut(){
@@ -364,7 +363,7 @@ export class Packer{
   release(){
     for(const kind in this.sent)for(const id of [...this.sent[kind].keys()])this.forget(kind,id)
     this.objects=new Map();this.probeOf=new Map();this.lists=new Map();this.images=new WeakMap();this.compiled=new WeakMap()
-    this.live=new Set();this.shown=new Map();this.skipped=new Set();this.passes=[];this.scene=undefined
+    this.live=new Set();this.shown=new Map();this.passes=[];this.scene=undefined
     this.clearOut()
   }
   // --- 그리는 물체 ---
@@ -391,7 +390,7 @@ export class Packer{
     return e
   }
   project(o,camera,group,pass){
-    if(!o.visible||this.skipped.has(o))return
+    if(!o.visible)return
     if(o.layers.test(camera.layers)){
       if(o.isGroup)group=o.renderOrder
       else if(o.isLOD){if(o.autoUpdate)o.update(camera)}
@@ -408,8 +407,6 @@ export class Packer{
     for(const child of o.children)this.project(child,camera,group,pass)
   }
   shown=new Map()
-  /** 이식한 코드가 대신 그리는 물체의 뿌리. 이 나무는 어느 패스에도 넣지 않는다. */
-  skipped=new Set()
   live=new Set()
   light(o){
     const p=o.matrixWorld.elements,t=o.target?.matrixWorld.elements,s=o.castShadow?o.shadow:null,c=s?.camera
@@ -424,7 +421,6 @@ export class Packer{
     const r=this.renderer,target=r.target
     if(scene.matrixWorldAutoUpdate)scene.updateMatrixWorld()
     if(camera.parent===null&&camera.matrixWorldAutoUpdate)camera.updateMatrixWorld()
-    this.skipped=r.skip?.()??this.skipped
     const name=target===null?'main':target.isWebGLCubeRenderTarget?'probe':camera.layers.mask===1<<6?'mirror':camera.parent?'cctv':'target'
     const p={name,scene,lights:[],list:[],target:target?{id:this.target(target),face:r.face,
       viewport:target.viewport.toArray(),scissor:target.scissorTest?target.scissor.toArray():null}:null}
@@ -517,7 +513,7 @@ export class Packer{
       this.gone[kind]=this.gone[kind].filter(id=>!fresh.has(id)||!this.sent[kind]?.has(id)&&kind!=='draw')
     }
     const full=this.seq===0
-    const json={version:1,full,seq:this.seq,frame:this.frame,state:this.state,native:this.native,chunks:full?T.ShaderChunk:null,library:full?library():null,...this.out,moves,removed:this.gone}
+    const json={version:1,full,seq:this.seq,frame:this.frame,state:this.state,chunks:full?T.ShaderChunk:null,library:full?library():null,...this.out,moves,removed:this.gone}
     const head=new Uint8Array(globalThis.native?.utf8?globalThis.native.utf8(JSON.stringify(json)):new TextEncoder().encode(JSON.stringify(json)))
     const start=16+head.length+15&~15,bytes=new Uint8Array(start+this.length),view=new DataView(bytes.buffer)
     bytes.set([0x53,0x43,0x4e,0x31]);view.setUint32(4,head.length,true);view.setUint32(8,this.length,true)

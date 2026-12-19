@@ -291,7 +291,7 @@ struct State {
 pub struct StationBoard {
     course: Arc<Course>,
     st: Platform,
-    screen: PlatformScreen,
+    screen: Arc<PlatformScreen>,
     metro: bool,
     last: Option<State>,
     nearby: Option<Vec<Nearby>>,
@@ -303,7 +303,7 @@ impl StationBoard {
         Self {
             course: course.clone(),
             st: st.clone(),
-            screen: PlatformScreen::new(course, st, korail),
+            screen: Arc::new(PlatformScreen::new(course, st, korail)),
             metro: !korail && code[0] == b'K' && code.get(1).is_some_and(|c| (b'1'..=b'8').contains(c)),
             last: None,
             nearby: None,
@@ -323,6 +323,10 @@ impl StationBoard {
     }
     pub fn draw(&self, p: &Pen, d: &BoardDisplay) {
         self.screen.draw(p, d);
+    }
+    /// The screen alone, to draw on another thread.
+    pub fn screen(&self) -> Arc<PlatformScreen> {
+        self.screen.clone()
     }
     /// The new contents, or `None` while nothing shown has changed.
     pub fn update(&mut self, sim: &BoardInput) -> Option<BoardDisplay> {
@@ -518,5 +522,136 @@ impl StationBoard {
         };
         self.last = Some(state);
         Some(display)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::{Value, course, web};
+    use crate::seoul::service::{SignalTrain, read_runs};
+    use seoul_canvas::trace::{NoPictures, compare};
+
+    fn sheet(ops: &Value, draw: impl FnOnce(&Pen)) -> Result<(), String> {
+        let pen = Pen::new(1280., 360.).traced();
+        draw(&pen);
+        compare(&pen, &serde_json::from_str(ops.text()).unwrap(), &NoPictures)
+    }
+    fn call(v: &[f64]) -> Call {
+        Call { station: v[0], arr: v[1], dep: v[2], ..Call::default() }
+    }
+    fn calls(v: &Value) -> Vec<Call> {
+        v.list().iter().map(|c| call(&c.nums())).collect()
+    }
+    fn service(input: &Value) -> Option<Service> {
+        let v = input["service"].some()?;
+        let file = || std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../public/data/").to_string() + input["file"].text()).unwrap();
+        let train = |t: &Value| SignalTrain { calls: calls(&t["calls"]), reverse: t["reverse"].bool(), express: t["express"].bool() };
+        Some(Service {
+            start: v["start"].num(),
+            times: v["times"].list().iter().map(|c| c.nums()).map(|c| (c[0] as usize, call(&c[1..]))).collect(),
+            opposing: v["opposing"].list().iter().map(calls).collect(),
+            signal_trains: Some(v["signalTrains"].list().iter().map(train).collect()),
+            runs: v["runs"].bool().then(|| read_runs(&file(), input["key"].text()).unwrap()),
+            ..Service::default()
+        })
+    }
+    fn stop(v: &Value) -> Stop {
+        Stop { name: v["name"].text().into(), en: v["en"].text().into(), ..Stop::default() }
+    }
+    fn display(v: &Value) -> BoardDisplay {
+        let text = |k: &str| v[k].some().map_or(String::new(), |v| v.text().into());
+        let edge = |k: &str| v[k].some().map(|e| Edge { name: e["name"].text().into(), time: e["time"].text().into() });
+        BoardDisplay {
+            page: v["page"].num(),
+            dest: text("dest"),
+            status: text("status"),
+            marker: v["marker"].some().map(Value::num),
+            now: text("now"),
+            type_: text("type"),
+            express: v["express"].bool(),
+            second: text("second"),
+            due: text("due"),
+            minutes: v["minutes"].num(),
+            next_minutes: v["nextMinutes"].num(),
+            arriving: v["arriving"].bool(),
+            here: v["here"].bool(),
+            previous: v["previous"].bool(),
+            next: v["next"].some().map(stop),
+            number: text("number"),
+            other_train: v["otherTrain"]
+                .some()
+                .map(|o| OtherTrain { where_: o["where"].text().into(), due: o["due"].num(), express: o["express"].bool() }),
+            following: v["following"]
+                .some()
+                .map(|f| Following { stop: stop(&f["stop"]), dwell: f["dwell"].bool(), marker: f["marker"].num() }),
+            date: v["date"].some().map(|d| Calendar::new(d.num())),
+            first: edge("first"),
+            last: edge("last"),
+        }
+    }
+
+    #[test]
+    fn same_as_web() {
+        let (mut count, mut errors) = (0, vec![]);
+        for (case, v) in web("scene/board").entries() {
+            let (input, output) = (&v["input"], v["output"].some());
+            let Some(output) = output.map(Value::list) else { continue };
+            if case == "screens" {
+                let courses: Vec<_> = input["courses"].entries().iter().map(|(k, v)| (k, course(v))).collect();
+                for (v, ops) in input["list"].list().iter().zip(output) {
+                    let c = &courses.iter().find(|e| e.0 == v["course"].text()).unwrap().1;
+                    let screen = PlatformScreen::new(c, &c.stations[v["index"].num() as usize], v["korail"].bool());
+                    let d = display(&v["display"]);
+                    count += 1;
+                    if let Err(e) = sheet(ops, |p| screen.draw(p, &d)) {
+                        errors.push(format!("screen {} {} {}: {e}", v["course"].text(), v["index"].num(), d.page));
+                    }
+                }
+                continue;
+            }
+            let (c, service) = (course(input), service(input));
+            let served: Vec<usize> = input["calls"].nums().iter().map(|i| *i as usize).collect();
+            for (b, output) in input["boards"].list().iter().zip(output) {
+                let st = &c.stations[b["index"].num() as usize];
+                let mut board = StationBoard::new(&c, st, b["korail"].bool());
+                count += 1;
+                if let Err(e) = sheet(&output["first"], |p| board.paint(p)) {
+                    errors.push(format!("{case} {}: {e}", st.stop.name));
+                }
+                for (k, (s, ops)) in b["states"].list().iter().zip(output["drawn"].list()).enumerate() {
+                    let sim = BoardInput {
+                        elapsed: s["elapsed"].num(),
+                        position: s["position"].num(),
+                        stopped: s["stopped"].bool(),
+                        phase: match s["phase"].text() {
+                            "open" => BoardPhase::Open,
+                            "closing" => BoardPhase::Closing,
+                            "closed" => BoardPhase::Closed,
+                            "stopped" => BoardPhase::Stopped,
+                            "opening" => BoardPhase::Opening,
+                            _ => BoardPhase::Other,
+                        },
+                        current: s["current"].num() as usize,
+                        target: s["target"].num() as usize,
+                        last: input["final"].num() as usize,
+                        calls: &served,
+                        service: service.as_ref(),
+                        service_time: s["time"].num(),
+                        environment_start: input["environment"].num(),
+                        train: input["train"].some().map(|t| (t[0].text(), t[1].text())),
+                    };
+                    let error = match (board.update(&sim), ops.some()) {
+                        (None, None) => continue,
+                        (Some(d), Some(ops)) => sheet(ops, |p| board.draw(p, &d)).err(),
+                        (ours, _) => Some(format!("redrawn here {}, not in the web", ours.is_some())),
+                    };
+                    count += 1;
+                    errors.extend(error.map(|e| format!("{case} {} {k}: {e}", st.stop.name)));
+                }
+            }
+        }
+        println!("{count} boards, {} differ", errors.len());
+        assert!(errors.is_empty(), "{} of {count} boards differ\n{}", errors.len(), errors[..errors.len().min(12)].join("\n"));
     }
 }

@@ -1,0 +1,412 @@
+//! What the mixer and the station PA hear of a ride (src/audio.ts).
+pub use crate::scene::derailment::Cause;
+use crate::js;
+use crate::seoul::announcement::{Order, Progress, StationPa, Voice};
+use crate::seoul::announcement_scripts::Occasion;
+use crate::simulation::{Derailment, EventName, Mode, Phase, Simulation};
+
+/// Where the listener is. Aerial views hear the train from outside.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Listener {
+    #[default]
+    Cab,
+    Passenger,
+    Window,
+    Exterior,
+    Front,
+}
+/// What the simulation does not know.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Hearing {
+    pub listener: Listener,
+    pub paused: bool,
+    /// 0 to 1.
+    pub volume: f64,
+    /// Speed of the game.
+    pub rate: f64,
+    /// The selected coach.
+    pub car: usize,
+    /// Distance to the middle of an opposing train, or infinity.
+    pub passing: f64,
+}
+
+/// The train as heard at the listener's car.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Frame {
+    pub at: f64,
+    pub speed: f64,
+    /// Middle of the listener's car along the route.
+    pub position: f64,
+    pub camera: Listener,
+    /// Half the formation length.
+    pub half: f64,
+    /// Listener ahead of the middle of the formation.
+    pub ear_offset: f64,
+    /// Distance to the middle of an opposing train, or infinity.
+    pub passing: f64,
+    pub rate: f64,
+    pub paused: bool,
+    pub volume: f64,
+    pub station: f64,
+    pub clearance: f64,
+    pub tunnel: bool,
+    pub curve: f64,
+    pub power: f64,
+    pub regen: f64,
+    pub air: f64,
+    pub cut_out: bool,
+    pub car: usize,
+    pub motor: bool,
+    pub cylinder: f64,
+    pub side: f64,
+    pub doors: f64,
+    pub drive: bool,
+    pub notch: i32,
+    pub derailment: Option<Derailment>,
+}
+impl Default for Frame {
+    fn default() -> Self {
+        Self {
+            at: 0.,
+            speed: 0.,
+            position: 0.,
+            camera: Listener::Cab,
+            half: 100.,
+            ear_offset: 0.,
+            passing: f64::INFINITY,
+            rate: 1.,
+            paused: false,
+            volume: 0.,
+            station: 0.,
+            clearance: f64::INFINITY,
+            tunnel: false,
+            curve: 0.,
+            power: 0.,
+            regen: 0.,
+            air: 0.,
+            cut_out: false,
+            car: 0,
+            motor: true,
+            cylinder: 0.,
+            side: 1.,
+            doors: 0.,
+            drive: true,
+            notch: 0,
+            derailment: None,
+        }
+    }
+}
+
+/// The simulation tracks the centre of the whole formation. Position
+/// acoustic changes at the selected car, particularly when passing a tunnel
+/// portal.
+pub fn acoustic_frame(sim: &Simulation, hearing: &Hearing) -> Frame {
+    let course = &*sim.course;
+    let Hearing { listener, paused, volume, rate, car, passing } = *hearing;
+    let train = &course.line.train;
+    let car = car.min((train.count as usize).max(1) - 1);
+    let centre = sim.position + course.half_train - course.length_of_car * (car as f64 + 0.5);
+    let ear = centre
+        + match listener {
+            Listener::Cab | Listener::Front => course.length_of_car * 0.4,
+            Listener::Window => -train.doors.last().copied().unwrap_or(0.),
+            _ => 0.,
+        };
+    let nearest = course.nearest(ear);
+    let clearance = (ear - nearest.d).abs() - nearest.half;
+    let curve = (course.curvature(centre - 5.) + 2. * course.curvature(centre) + course.curvature(centre + 5.)) * 0.25;
+    // Gravity can accelerate a coasting train. Use the actual power command
+    // and brake blend, including ATO and neutral sections.
+    let powered = sim.phase == Phase::Driving
+        && !sim.auto_braking
+        && !sim.changeover.as_ref().is_some_and(|c| c.traction_blocked);
+    let blend = sim.brakes.as_ref();
+    let coach = blend.and_then(|b| b.cars.get(car));
+    Frame {
+        at: sim.elapsed,
+        speed: sim.speed,
+        position: centre,
+        camera: listener,
+        half: course.half_train,
+        ear_offset: ear - sim.position,
+        passing,
+        rate,
+        paused,
+        volume,
+        station: js::max(0., js::min(1., (25. - clearance) / 36.)),
+        clearance,
+        tunnel: course.tunnel(ear),
+        curve,
+        power: if powered { js::max(0., sim.notch as f64 / 5.) } else { 0. },
+        regen: blend.map_or(0., |b| b.regen),
+        air: blend.map_or(0., |b| b.air),
+        cut_out: blend.is_some_and(|b| b.cut_out),
+        car,
+        motor: coach.is_some_and(|c| c.motor),
+        cylinder: coach.map_or(0., |c| c.bc),
+        side: course.door_side(nearest),
+        doors: sim.doors,
+        drive: sim.phase == Phase::Driving && sim.mode == Mode::Drive,
+        notch: sim.notch,
+        derailment: sim.derailment,
+    }
+}
+
+/// For the mixer, in order.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Command {
+    Frame(Frame),
+    /// At this time of the simulation, with the platform on this side.
+    Event { name: EventName, at: f64, side: f64 },
+    Announce(Order),
+}
+
+/// The sound of one ride. `now` is a clock in seconds which runs with the
+/// display, not with the simulation.
+#[derive(Default)]
+pub struct RailAudio {
+    pa: StationPa,
+    latest: Option<Frame>,
+    commands: Vec<Command>,
+}
+impl RailAudio {
+    pub fn set_voices(&mut self, voices: Vec<Voice>, now: f64) {
+        self.pa.set_voices(voices, now);
+        self.announce();
+    }
+    /// How a line of `Order::Speak` goes.
+    pub fn spoken(&mut self, id: u64, progress: Progress, now: f64) {
+        self.pa.progress(id, progress, now);
+        self.pa.advance(now);
+        self.announce();
+    }
+    /// Once for every display frame: what the PA waits for.
+    pub fn wait(&mut self, now: f64) {
+        self.pa.advance(now);
+        self.announce();
+    }
+    /// What the listener hears now, after the events. The game calls for it
+    /// twenty times a second and when something changes.
+    pub fn update(&mut self, sim: &Simulation, hearing: &Hearing, now: f64) {
+        let silent = hearing.paused || sim.derailment.is_some();
+        self.pa.set_volume(if silent { 0. } else { hearing.volume });
+        self.pa.advance(now);
+        self.announce();
+        self.send(acoustic_frame(sim, hearing));
+    }
+    /// An entry of `Simulation::events`. Pass them on after every call that
+    /// can derail the train, not only after a step.
+    pub fn event(&mut self, (name, at): (EventName, f64), sim: &Simulation, now: f64) {
+        if name == EventName::Derail {
+            self.pa.stop();
+            self.announce();
+            // Deliver the first impact immediately, before rendering the next
+            // scene. The simulation returns to 1x at the start of this
+            // sequence.
+            if let Some(Frame { camera: listener, paused, volume, car, .. }) = self.latest {
+                let hearing = Hearing { listener, paused, volume, rate: 1., car, passing: f64::INFINITY };
+                self.update(sim, &hearing, now);
+            }
+            return;
+        }
+        if sim.derailment.is_some() {
+            return;
+        }
+        let occasion = match name {
+            EventName::Close => Some(Occasion::Close),
+            EventName::Depart => Some(Occasion::Depart),
+            EventName::Approach => Some(Occasion::Approach),
+            _ => None,
+        };
+        if let (Some(occasion), Some(heard)) = (occasion, self.latest.filter(|f| !f.paused)) {
+            self.pa.say(occasion, &sim.state(), heard.volume, heard.rate, now);
+            self.announce();
+        }
+        let side = sim.course.door_side(sim.current_platform());
+        self.commands.push(Command::Event { name, at, side });
+    }
+    /// Silence the PA, at the end of the ride or before the app stops.
+    pub fn stop(&mut self) {
+        self.pa.stop();
+        self.announce();
+    }
+    /// What to send to the mixer since the last call.
+    pub fn commands(&mut self) -> Vec<Command> {
+        std::mem::take(&mut self.commands)
+    }
+    fn send(&mut self, frame: Frame) {
+        self.latest = Some(frame);
+        self.commands.push(Command::Frame(frame));
+    }
+    fn announce(&mut self) {
+        self.commands.extend(self.pa.orders().into_iter().map(Command::Announce));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::lines::Journey;
+    use crate::oracle::{Value, check, course};
+    use crate::seoul::announcement::Language;
+    use std::sync::Arc;
+
+    fn row(f: &Frame) -> Value {
+        let on = |v: bool| v as u8 as f64;
+        let d = f.derailment;
+        Value::F64(vec![
+            f.at, f.speed, f.position, f.camera as u8 as f64, f.half, f.ear_offset, f.passing, f.rate, on(f.paused),
+            f.volume, f.station, f.clearance, on(f.tunnel), f.curve, f.power, f.regen, f.air, on(f.cut_out),
+            f.car as f64, on(f.motor), f.cylinder, f.side, f.doors, on(f.drive), f.notch as f64,
+            d.map_or(-1., |d| d.cause as u8 as f64), d.map_or(0., |d| d.speed), d.map_or(0., |d| d.side),
+            d.map_or(0., |d| d.elapsed), d.map_or(0., |d| d.duration), d.map_or(0., |d| d.car as f64),
+        ])
+    }
+    fn order(o: &Order) -> Vec<Value> {
+        match o {
+            Order::Music { cue, volume } => vec!["music".into(), (*volume).into(), cue[0].len().into()],
+            Order::MusicVolume { volume, .. } => vec!["music-volume".into(), (*volume).into()],
+            Order::MusicStop { .. } => vec!["music-stop".into()],
+            Order::Speak(l) => vec!["speak".into(), (&l.text).into(), (&l.voice).into(), l.rate.into(), l.volume.into()],
+            Order::Silence(_) => vec!["silence".into()],
+            Order::Caption(parts) => {
+                let part = |(lang, text): &(Language, String)| -> Value {
+                    Value::List(vec![lang.tag()[..2].into(), text.into()])
+                };
+                vec!["caption".into(), Value::List(parts.iter().map(part).collect())]
+            }
+        }
+    }
+    fn voices(v: &Value) -> Vec<Voice> {
+        let text = |v: &Value| v.text().to_owned();
+        let voice = |v: &Value| Voice {
+            id: text(&v["voiceURI"]),
+            name: text(&v["name"]),
+            lang: text(&v["lang"]),
+            local: true,
+            default: v["default"].some().is_some(),
+        };
+        v.list().iter().map(voice).collect()
+    }
+    /// The same ride as scripts/port/cases/audio.mjs.
+    fn ride(input: &Value) -> Value {
+        let course = course(input);
+        let setup = &input["setup"];
+        let plan = Journey {
+            service: None,
+            line: course.line.clone(),
+            start: input["start"].num() as usize,
+            dir: course.dir,
+            stop_indices: input["stops"].some().map(|s| s.nums().iter().map(|i| *i as usize).collect()),
+            train: None,
+        };
+        let derail = setup["derail"].some();
+        let mode = if derail.is_some() { Mode::Drive } else { Mode::Ride };
+        let mut sim = Simulation::new(course, Arc::new(plan), mode).unwrap();
+        let mut audio = RailAudio::default();
+        let tick = input["tick"].num();
+        let camera = match setup["camera"].text() {
+            "passenger" => Listener::Passenger,
+            "window" => Listener::Window,
+            "exterior" => Listener::Exterior,
+            "front" => Listener::Front,
+            _ => Listener::Cab,
+        };
+        let (mut log, mut frames) = (vec![], vec![]);
+        let mut spoken = 0;
+        // The line in progress, when it comes to its next stage and what then.
+        let mut line: Option<(u64, f64, Progress, Option<(f64, Progress)>)> = None;
+        for k in 0..input["ended"].num() as usize {
+            let now = k as f64 * tick;
+            let at = |v: &Value| v.num() as usize;
+            if let Some(v) = setup["voices"].list().iter().find(|v| at(&v[0]) == k) {
+                audio.set_voices(voices(&v[1]), now);
+            }
+            let paused = setup["paused"].some().is_some_and(|p| p.list().iter().any(|p| at(&p[0]) <= k && k < at(&p[1])));
+            let rate = if sim.derailment.is_some() { 1. } else { setup["rate"].some().map_or(1., Value::num) };
+            if let Some(derail) = derail {
+                match k {
+                    60 => sim.use_door(),
+                    400 => sim.set_notch(5),
+                    _ if k == at(&derail[0]) => {
+                        let cause = match derail[1].text() {
+                            "overspeed" => Cause::Overspeed,
+                            "collision" => Cause::Collision,
+                            _ => Cause::Buffer,
+                        };
+                        sim.derail(cause, at(&derail[2]), derail[3].num());
+                    }
+                    _ => {}
+                }
+            }
+            // An impact is heard before the step that follows it.
+            for event in std::mem::take(&mut sim.events) {
+                audio.event(event, &sim, now);
+            }
+            if !paused {
+                sim.step(tick * rate);
+            }
+            for event in std::mem::take(&mut sim.events) {
+                audio.event(event, &sim, now);
+            }
+            let volume = setup["volume"].some().and_then(|v| v.list().iter().rfind(|v| at(&v[0]) <= k));
+            let hearing = Hearing {
+                listener: camera,
+                paused,
+                volume: volume.map_or(0.74, |v| v[1].num()),
+                rate: if sim.derailment.is_some() { 1. } else { rate },
+                car: setup["car"].some().map_or(0, at),
+                passing: if k % 3 > 0 { f64::INFINITY } else { 500. - k as f64 / 20. },
+            };
+            audio.update(&sim, &hearing, now);
+            loop {
+                for command in audio.commands() {
+                    match command {
+                        Command::Frame(f) => {
+                            if k % 25 == 0 || f.derailment.is_some() && k < at(&derail.unwrap()[0]) + 4 {
+                                frames.push(Value::List(vec![k.into(), row(&f)]));
+                            }
+                        }
+                        Command::Event { name, at, side } => {
+                            let name = format!("{name:?}").to_lowercase();
+                            log.push(Value::List(vec![k.into(), "event".into(), name.into(), at.into(), side.into()]));
+                        }
+                        Command::Announce(o) => {
+                            let mut entry = vec![k.into()];
+                            entry.extend(order(&o));
+                            log.push(Value::List(entry));
+                            match o {
+                                Order::Silence(_) => line = None,
+                                Order::Speak(l) => {
+                                    let plans = setup["speech"].list();
+                                    let plan = &plans[spoken % plans.len()];
+                                    spoken += 1;
+                                    let (start, end) = (plan[0].num(), plan[1].num());
+                                    let last = if plan[2].text() == "end" { Progress::End } else { Progress::Error };
+                                    let rest = (end - start + 0.5) * tick;
+                                    line = match plan[2].text() {
+                                        "never" => None,
+                                        _ if start > 0. => {
+                                            Some((l.id, now + (start + 0.5) * tick, Progress::Start, Some((rest, last))))
+                                        }
+                                        _ => Some((l.id, now + rest, last, None)),
+                                    };
+                                }
+                                _ => {}
+                            }
+                        }
+                    }
+                }
+                let Some((id, _, progress, then)) = line.take_if(|l| l.1 <= now) else { break };
+                line = then.map(|(rest, last)| (id, now + rest, last, None));
+                audio.spoken(id, progress, now);
+            }
+        }
+        Value::object([("log", Value::List(log)), ("frames", Value::List(frames))])
+    }
+
+    #[test]
+    fn same_as_web() {
+        check("audio", |_, input| ride(input));
+    }
+}

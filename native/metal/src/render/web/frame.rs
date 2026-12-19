@@ -178,6 +178,7 @@ fn lights(l: &Lighting, shadows: bool, lit: bool) -> Vec<Light> {
     };
     let mut out = vec![sky, sun, lamp, spot(3, &l.fill), point(4, &l.bounce, power(l.bounce.intensity))];
     out.extend(l.dots.iter().zip(5..).map(|(p, k)| point(k, p, p.intensity)));
+    out.push(spot(9, &l.beam));
     out
 }
 
@@ -282,21 +283,16 @@ impl Renderer {
             hidden: vec![],
         };
         let mut passes = vec![];
-        if let Reflection::Probe { index, weight, yaw } = l.reflection
+        let mut probing = false;
+        if let Reflection::Probe { index, yaw, .. } = l.reflection
             && self.memory.station != Some(index)
             && !f.low
         {
             self.memory.station = Some(index);
+            probing = true;
             if !self.has_target(CUBE) {
                 self.make_cube(CUBE, 256);
             }
-            // 섞기 전의 세기를 되돌린다. 거의 다 섞인 곳에서 장면을 열면 나눌 수 없어 식으로 구한다.
-            let hall = 0.16 + 0.52 * l.station;
-            let intensity = if weight < 0.9 {
-                (l.reflection_intensity - hall * weight) / (1. - weight)
-            } else {
-                0.065 + 0.285 * l.station * (1. - l.outside)
-            };
             let at = DMat4::from_translation(-vector(f.probe));
             for k in 0..6 {
                 let (turn, projection) = face(k, 0.2, 94.);
@@ -308,7 +304,7 @@ impl Renderer {
                 };
                 passes.push(Pass {
                     environment: Some(HALL),
-                    environment_intensity: intensity,
+                    environment_intensity: l.probe_intensity,
                     environment_rotation: [0., yaw, 0.],
                     lights: lights(l, shadows, false),
                     hidden: f.hidden_from_probe.iter().map(|m| m.0).collect(),
@@ -362,7 +358,12 @@ impl Renderer {
                 quality: if f.low { "low" } else { "high" }.into(),
             },
         );
-        self.render(output)
+        let stats = self.render(output);
+        if stats.waiting > 0 && probing {
+            // 빠진 물체가 있는 채로 찍었다. 셰이더가 준비되면 다시 찍는다.
+            self.memory.station = None;
+        }
+        stats
     }
 
     /// 구름, 비와 눈, 창의 물방울. 재질의 값과 보이는지만 프레임마다 바꾼다.
@@ -483,6 +484,8 @@ mod tests {
         let l = Lighting::default();
         let kinds = |lit| lights(&l, true, lit).iter().map(|l| l.kind.clone()).collect::<Vec<_>>();
         assert_eq!(kinds(true)[..5], ["hemisphere", "directional", "spot", "spot", "point"]);
+        assert_eq!(kinds(true).len(), 10);
+        assert_eq!(kinds(true)[9], "spot");
         assert_eq!(kinds(true), kinds(false));
         assert!(lights(&l, false, true).iter().all(|l| l.shadow.is_none()));
     }

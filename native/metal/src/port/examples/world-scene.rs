@@ -84,6 +84,11 @@ fn scene(db: &Arc<Database>, net: &Arc<seoul_port::lines::Network>, id: &str, p:
     let mut world = RailWorld::open(&sim, net, Mode::Cab, 16. / 9., &mut stage).unwrap();
     let opened = start.elapsed();
 
+    // The web draws the first station before the train is moved, and keeps
+    // the tiles it has built there.
+    let mut now = 1e6;
+    world.render(&sim, &prefs, now, 0., true, &mut stage);
+
     // `arrange`
     let c = &*course;
     let (code, name) = (&stops[at].code, &stops[at].name);
@@ -109,7 +114,7 @@ fn scene(db: &Arc<Database>, net: &Arc<seoul_port::lines::Network>, id: &str, p:
     world.view.aim(-num("yaw").to_radians(), num("pitch").to_radians());
 
     let start = Instant::now();
-    let mut now = 1e6;
+    now += 250.;
     world.render(&sim, &prefs, now, 0., true, &mut stage);
     let first = start.elapsed();
     let mut frames = vec![];
@@ -131,6 +136,13 @@ fn scene(db: &Arc<Database>, net: &Arc<seoul_port::lines::Network>, id: &str, p:
         whole.draws.len(),
         stage.calls
     );
+    // Opaque draws in one plane are settled by the order of their materials.
+    let mut order: Vec<_> = stage.materials.iter().filter(|m| m.1).map(|m| m.0).collect();
+    // Asked as the renderer does, at the first draw.
+    order.iter().for_each(|m| drop((world.kit.vertex_material(*m), world.kit.made(*m, true))));
+    order.sort_by_key(|m| world.kit.made(*m, true));
+    let order: Vec<_> = order.into_iter().map(|m| world.kit.material(m).name.to_string()).collect();
+    println!("{id}: 정점색 재질 {}", order.join(", "));
     pmd::dump(id, "world", None, &whole, &world.kit);
     world.dispose(&mut stage);
     assert!(stage.is_empty(), "{id}: models left behind");

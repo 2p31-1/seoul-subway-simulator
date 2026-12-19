@@ -2,7 +2,10 @@
 //! the native simulation (drive.rs) or by the messages of the web game's own
 //! RailAudio (web.rs). Only the output queue renders, see device.rs.
 use crate::{Drive, Route};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::{
+    cell::RefCell,
+    sync::{Arc, Mutex, OnceLock},
+};
 
 pub(crate) mod apple;
 mod device;
@@ -16,9 +19,9 @@ mod web;
 pub(crate) use drive::Journey;
 use engine::Command;
 pub(crate) use rail::Event;
-use rail::{Frame, Mixer, Train};
+use rail::{Mixer, Train};
 #[allow(unused_imports)] // The web game runs on macOS only so far.
-pub(crate) use web::{Sound, Tunes};
+pub(crate) use web::{Sound, Tunes, record};
 
 const RATE: f32 = 48000.;
 /// The web game's initial volume setting.
@@ -92,6 +95,8 @@ pub struct Audio {
     volume: f32,
     ride: drive::Ride,
     output: Option<device::Queue>,
+    /// What an offline ride was told, see engine::Command's Display.
+    notes: Option<RefCell<String>>,
     #[cfg(target_os = "ios")]
     checked: Option<std::time::Instant>,
 }
@@ -111,6 +116,7 @@ impl Audio {
             volume: VOLUME,
             ride: drive::Ride::default(),
             output: device::Queue::open(),
+            notes: None,
             #[cfg(target_os = "ios")]
             checked: None,
         }
@@ -123,6 +129,7 @@ impl Audio {
             volume: VOLUME,
             ride: drive::Ride::default(),
             output: Some(device::Queue::offline()),
+            notes: Some(RefCell::default()),
             #[cfg(target_os = "ios")]
             checked: None,
         }
@@ -139,7 +146,15 @@ impl Audio {
         self.output.as_ref().is_some_and(device::Queue::audible)
     }
 
+    fn note(&self, line: impl std::fmt::Display) {
+        if let Some(notes) = &self.notes {
+            use std::fmt::Write;
+            let _ = writeln!(notes.borrow_mut(), "{line}");
+        }
+    }
+
     fn send(&self, command: Command) {
+        self.note(&command);
         if let Some(output) = &self.output {
             output.send([command]);
         }
@@ -190,6 +205,7 @@ impl Audio {
         let Some(command) = decode(message) else {
             return false;
         };
+        self.note(&command);
         if let Some(output) = &self.output {
             if let Command::Ride(Some(_)) = command {
                 let code = message["code"].as_str().unwrap_or_default();
@@ -260,9 +276,9 @@ fn decode(m: &serde_json::Value) -> Option<Command> {
                 length: number("length")?,
             },
         )))),
-        "frame" => Command::Frame(Frame::decode(m)?),
+        "frame" => Command::Frame(rail::message::frame(m)?),
         "event" => Command::Event(
-            Event::decode(m["name"].as_str()?)?,
+            rail::message::event(m["name"].as_str()?)?,
             number("at")?,
             number("side")?,
         ),

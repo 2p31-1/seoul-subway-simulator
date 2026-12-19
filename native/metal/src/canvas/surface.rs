@@ -2,7 +2,7 @@
 use super::{
     color::Color,
     ffi::*,
-    font::{Run, Shape},
+    font::{Font, Run, Shape},
 };
 use std::sync::Arc;
 
@@ -397,6 +397,9 @@ pub struct Surface {
     shadowed: Vec<bool>,
     shadow: bool,
     pub heavy: bool,
+    /// Shows a canvas. Its letters match those of the browser without the
+    /// small step away from the edge of a pixel, see `origin`.
+    canvas: bool,
     /// No alpha channel: clearing paints black.
     opaque: bool,
 }
@@ -442,8 +445,13 @@ impl Surface {
             shadowed: Vec::new(),
             shadow: false,
             heavy: false,
+            canvas: false,
             opaque: false,
         }
+    }
+    /// The picture of a canvas, which is always drawn as a whole.
+    pub fn as_canvas(&mut self) {
+        self.canvas = true;
     }
     /// The heavier glyphs macOS draws by default. A page can turn them off
     /// with `-webkit-font-smoothing`, a canvas outside the page cannot.
@@ -771,8 +779,12 @@ impl Surface {
         let m = self.matrix;
         if m.b == 0. && m.c == 0. && m.a != 0. && m.d != 0. {
             let (dx, dy) = m.apply(x, y);
-            let dx = (dx * 4. + 0.5).floor() / 4.;
-            let dy = (dy + 0.5).floor();
+            // CoreGraphics looks up the quarter below. Stay clear of its edge,
+            // where the rounding of earlier transforms would decide.
+            let clear = if self.heavy || self.canvas { 0. } else { 1. / 64. };
+            let dx = (dx * 4. + 0.5).floor() / 4. + clear;
+            // Its axis points up.
+            let dy = (dy + 0.5).floor() - clear;
             return Point {
                 x: (dx - m.e) / m.a,
                 y: (dy - m.f) / m.d,
@@ -841,13 +853,9 @@ impl Surface {
         let m = self.matrix;
         tile.set_matrix(Matrix::new(m.a, m.b, m.c, m.d, m.e - low[0], m.f - low[1]));
         if run.font.embolden {
-            let mut bold = Path::default();
             for (&glyph, p) in glyphs.iter().zip(at) {
-                if let Some(p) = thicker(run.font.ct.0, glyph, extra(run.font.size), *p) {
-                    bold.add(&p, Matrix::ONE);
-                }
+                tile.bold_glyph(&run.font, glyph, *p);
             }
-            tile.fill(&bold, &Paint::Solid(Color::BLACK), false);
         } else {
             tile.smooth_text(true);
             tile.plain_glyphs(run, part, at, Color::BLACK);
@@ -858,6 +866,35 @@ impl Surface {
         let coverage: Vec<u8> = tile.pixels.chunks_exact(4).map(|p| table[usize::from(p[3])]).collect();
         self.mask(low[0] as i32, low[1] as i32, w, h, &coverage, c);
     }
+    /// Add the coverage of one thickened glyph to the alpha. Like Skia this
+    /// rasterises each glyph by itself and keeps the result: CoreGraphics
+    /// takes long over such outlines, and is coarser when a text is one path.
+    fn bold_glyph(&mut self, font: &Font, glyph: Glyph, at: Point) {
+        let m = self.matrix;
+        let (x, y) = m.apply(at.x, at.y);
+        // Origins are snapped to quarters, but for rounding errors.
+        let whole = |v: f64| (v + 1. / 1024.).floor();
+        let part = |v: f64| ((v - whole(v)) * 256.).round() / 256.;
+        let turn = Matrix { e: part(x), f: part(y), ..m };
+        let key = (glyph, [turn.a, turn.b, turn.c, turn.d, turn.e, turn.f].map(f64::to_bits));
+        let mut made = font.bold.borrow_mut();
+        let stamp = made.entry(key).or_insert_with(|| Stamp::new(font, glyph, turn));
+        let (left, top) = (whole(x) as i32 + stamp.left, whole(y) as i32 + stamp.top);
+        for (j, row) in stamp.coverage.chunks_exact(stamp.width.max(1)).enumerate() {
+            let v = top + j as i32;
+            if !(0..self.height as i32).contains(&v) {
+                continue;
+            }
+            for (i, &c) in row.iter().enumerate() {
+                let u = left + i as i32;
+                if c > 0 && (0..self.width as i32).contains(&u) {
+                    let p = &mut self.pixels[(v as usize * self.width + u as usize) * 4 + 3];
+                    let rest = (255 - u32::from(*p)) * (255 - u32::from(c));
+                    *p = (255 - (rest + 127) / 255) as u8;
+                }
+            }
+        }
+    }
     fn plain_glyphs(&mut self, run: &Run, part: std::ops::Range<usize>, at: &[Point], c: Color) {
         self.fill_color(c);
         unsafe {
@@ -865,6 +902,11 @@ impl Surface {
             if run.font.embolden {
                 self.stroke_color(c);
                 CGContextSetLineWidth(self.ctx.0, extra(run.font.size));
+                // Not the caps, joins and dashes of the last drawing.
+                CGContextSetLineCap(self.ctx.0, 0);
+                CGContextSetLineJoin(self.ctx.0, 0);
+                CGContextSetMiterLimit(self.ctx.0, 4.);
+                CGContextSetLineDash(self.ctx.0, 0., std::ptr::null(), 0);
                 CGContextSetTextDrawingMode(self.ctx.0, 2);
             }
             // CTFontDrawGlyphs takes positions in text space.
@@ -906,24 +948,35 @@ impl Surface {
         if self.opaque && (x, y) == (0, 0) && (w, h) == (self.width, self.height) {
             return self.pixels.to_vec();
         }
-        let mut out = vec![0; w * h * 4];
         let (width, height) = (self.width as i32, self.height as i32);
-        for j in 0..h as i32 {
-            for i in 0..w as i32 {
-                let (u, v) = (x + i, y + j);
-                if !(0..width).contains(&u) || !(0..height).contains(&v) {
-                    continue;
-                }
-                let s = ((v * width + u) * 4) as usize;
-                let p = &self.pixels[s..s + 4];
-                let d = (j as usize * w + i as usize) * 4;
+        if self.opaque && x >= 0 && y >= 0 && x + w as i32 <= width && y + h as i32 <= height {
+            let mut out = Vec::with_capacity(w * h * 4);
+            for row in self.pixels.chunks_exact(self.width * 4).skip(y as usize).take(h) {
+                out.extend_from_slice(&row[x as usize * 4..][..w * 4]);
+            }
+            return out;
+        }
+        let mut out = vec![0; w * h * 4];
+        let (left, right) = (x.max(0), (x + w as i32).min(width));
+        if left >= right {
+            return out;
+        }
+        for v in y.max(0)..(y + h as i32).min(height) {
+            let from = &self.pixels[(v * width + left) as usize * 4..(v * width + right) as usize * 4];
+            let to = &mut out[((v - y) as usize * w + (left - x) as usize) * 4..];
+            for (q, p) in to.as_chunks_mut::<4>().0.iter_mut().zip(from.as_chunks::<4>().0) {
                 let a = u32::from(p[3]);
-                if a > 0 {
-                    for k in 0..3 {
-                        out[d + k] = ((u32::from(p[k]) * 255 + a / 2) / a).min(255) as u8;
+                match a {
+                    0 => {}
+                    // Dividing by the whole of it gives the same number back.
+                    255 => *q = *p,
+                    _ => {
+                        for k in 0..3 {
+                            q[k] = ((u32::from(p[k]) * 255 + a / 2) / a).min(255) as u8;
+                        }
+                        q[3] = p[3];
                     }
                 }
-                out[d + 3] = p[3];
             }
         }
         out
@@ -948,14 +1001,40 @@ impl Surface {
 }
 
 /// A glyph and its stroked edge as one shape.
-fn thicker(font: Ref, glyph: Glyph, width: f64, at: Point) -> Option<Path> {
+fn thicker(font: Ref, glyph: Glyph, width: f64) -> Option<Path> {
     let thin = Cf::own(unsafe { CTFontCreatePathForGlyph(font, glyph, std::ptr::null()) })?;
     let edge = Cf::own(unsafe { CGPathCreateCopyByStrokingPath(thin.0, std::ptr::null(), width, 0, 0, 4.) })?;
-    let m = Matrix::new(1., 0., 0., -1., at.x, at.y);
+    let m = Matrix::new(1., 0., 0., -1., 0., 0.);
     let mut out = Path::default();
     out.add(&Path(thin), m);
     out.add(&Path(edge), m);
     Some(out)
+}
+/// Coverage of a thickened glyph around its origin.
+#[derive(Debug)]
+pub struct Stamp {
+    left: i32,
+    top: i32,
+    width: usize,
+    coverage: Vec<u8>,
+}
+impl Stamp {
+    fn new(font: &Font, glyph: Glyph, m: Matrix) -> Self {
+        let blank = Self { left: 0, top: 0, width: 0, coverage: vec![] };
+        let Some(path) = thicker(font.ct.0, glyph, extra(font.size)).filter(|p| !p.empty()) else { return blank };
+        let r = path.bounds();
+        let corners = [(r.x, r.y), (r.x + r.w, r.y), (r.x, r.y + r.h), (r.x + r.w, r.y + r.h)].map(|(x, y)| m.apply(x, y));
+        let span = |pick: fn(&(f64, f64)) -> f64| {
+            let all = corners.iter().map(pick);
+            (all.clone().fold(f64::MAX, f64::min).floor() - 1., all.fold(f64::MIN, f64::max).ceil() + 1.)
+        };
+        let ((left, right), (top, bottom)) = (span(|p| p.0), span(|p| p.1));
+        let mut tile = Surface::new((right - left) as usize, (bottom - top) as usize);
+        tile.set_matrix(Matrix { e: m.e - left, f: m.f - top, ..m });
+        tile.fill(&path, &Paint::Solid(Color::BLACK), false);
+        let coverage = tile.pixels.chunks_exact(4).map(|p| p[3]).collect();
+        Self { left: left as i32, top: top as i32, width: tile.width, coverage }
+    }
 }
 
 /// Outline of a text, for strokes and gradient fills.
@@ -986,5 +1065,74 @@ mod tests {
         assert_eq!((dark[104], light[104]), (96, 155));
         // Outlines keep the light curve out: white text has plain coverage.
         assert!(bare_weight(3).iter().enumerate().all(|(v, &w)| usize::from(w).abs_diff(v) < 13));
+    }
+
+    #[test]
+    fn colours_are_divided_by_their_alpha() {
+        let mut s = Surface::new(16, 16);
+        let colours: Vec<u8> = (0..=255u8).flat_map(|a| [a.wrapping_mul(7), 200, a / 3, a]).collect();
+        s.write(&colours, 0, 0, 16);
+        for (x, y, w, h) in [(0, 0, 16, 16), (3, 2, 5, 9), (-2, -3, 9, 7), (12, 13, 9, 9), (20, 0, 3, 3), (-9, 4, 4, 4), (2, 30, 3, 3)] {
+            let out = s.read(x, y, w, h);
+            for (n, q) in out.as_chunks::<4>().0.iter().enumerate() {
+                let (u, v) = (x + (n % w) as i32, y + (n / w) as i32);
+                let inside = (0..16).contains(&u) && (0..16).contains(&v);
+                let p = if inside { &s.pixels[((v * 16 + u) * 4) as usize..][..4] } else { &[0; 4] };
+                let a = u32::from(p[3]);
+                let straight = |c: u8| if a > 0 { ((u32::from(c) * 255 + a / 2) / a).min(255) as u8 } else { 0 };
+                assert_eq!(*q, [straight(p[0]), straight(p[1]), straight(p[2]), p[3]], "{u} {v}");
+            }
+        }
+    }
+
+    #[test]
+    fn thickened_text_is_the_same_wherever_it_stands() {
+        use crate::font::{Spec, words};
+        let spec = Spec::new(["AppleMyungjo".to_string()].into(), 800., false, 29., false);
+        let shape = words(&spec, "한양식당");
+        if !shape.runs.iter().all(|r| r.font.embolden) {
+            return; // The font is missing here.
+        }
+        let draw = |x: f64, y: f64, scale: f64| {
+            let mut s = Surface::new(200, 90);
+            s.smooth_text(true);
+            s.set_matrix(Matrix::new(1., 0., 0., scale, x.floor(), y));
+            s.text(&shape, x - x.floor(), 40., 0., &Paint::Solid(Color::BLACK));
+            s.read(0, 0, 200, 90)
+        };
+        let alpha = |p: &[u8], x: usize, y: usize| p[(y * 200 + x) * 4 + 3];
+        for scale in [1., 0.5] {
+            let (here, there) = (draw(5.25, 2., scale), draw(26.25, 13., scale));
+            assert!(here.iter().any(|v| *v > 200));
+            for y in 0..75 {
+                for x in 0..170 {
+                    assert_eq!(alpha(&here, x, y), alpha(&there, x + 21, y + 11), "{x} {y}");
+                }
+            }
+        }
+        // Cut off at the edge of the canvas, the rest stays.
+        let cut = draw(-20.75, 2., 1.);
+        let whole = draw(5.25, 2., 1.);
+        for y in 0..80 {
+            for x in 0..150 {
+                assert_eq!(alpha(&cut, x, y), alpha(&whole, x + 26, y));
+            }
+        }
+    }
+
+    #[test]
+    fn a_part_is_read_as_it_is_in_the_whole() {
+        for mut s in [Surface::opaque(7, 5), Surface::new(7, 5)] {
+            let colours: Vec<u8> = (0..7 * 5).flat_map(|i| [i * 7, 200 - i, i, 255]).collect();
+            s.write(&colours, 0, 0, 7);
+            let whole = s.read(0, 0, 7, 5);
+            assert_eq!(whole, colours);
+            let part: Vec<u8> = (1..4).flat_map(|y| whole[(y * 7 + 2) * 4..][..4 * 4].to_vec()).collect();
+            assert_eq!(s.read(2, 1, 4, 3), part);
+            // Nothing lies beyond the edge.
+            let edge = s.read(5, 4, 3, 2);
+            assert_eq!(edge[..8], whole[(4 * 7 + 5) * 4..][..8]);
+            assert!(edge[8..].iter().all(|v| *v == 0));
+        }
     }
 }

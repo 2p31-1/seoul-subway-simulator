@@ -6,7 +6,7 @@ use super::{
     font::{self, Spec},
     surface::{Ellipse, Gradient, Image, Paint, Path, Stroke, Surface, outline},
 };
-use std::{collections::HashMap, rc::Rc, sync::Arc};
+use std::{collections::HashMap, sync::Arc};
 
 #[derive(Clone)]
 struct State {
@@ -62,7 +62,7 @@ pub fn parse_font(text: &str) -> Option<Spec> {
         }
     }
 }
-pub fn families(list: &str) -> Rc<[String]> {
+pub fn families(list: &str) -> Arc<[String]> {
     list.split(',')
         .map(|f| f.trim().trim_matches(['"', '\'']).to_owned())
         .filter(|f| !f.is_empty())
@@ -133,7 +133,8 @@ impl Context {
     pub fn new(width: usize, height: usize) -> Self {
         Self::on(Surface::new(width, height))
     }
-    pub fn on(surface: Surface) -> Self {
+    pub fn on(mut surface: Surface) -> Self {
+        surface.as_canvas();
         Self {
             surface,
             state: State {
@@ -422,6 +423,7 @@ impl Context {
                 let heavy = self.surface.heavy;
                 *self = Self::new(a[0] as usize, a[1] as usize);
                 self.surface.smooth_text(heavy);
+                self.surface.as_canvas();
                 2
             }
             _ => {

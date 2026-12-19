@@ -11,7 +11,8 @@ use super::{
     surface::{self, Image},
 };
 use serde_json::{Value, json};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
+use std::panic::Location;
 
 macro_rules! segment {
     ($to:ident, $name:expr, $args:expr, $($rest:tt)+) => {{
@@ -44,6 +45,8 @@ pub struct Trace {
     pub calls: Vec<Value>,
     pub(crate) path: Vec<Value>,
     clips: usize,
+    /// Where the pen was made. Nothing for the pen of a test.
+    pub(crate) made: Option<&'static Location<'static>>,
 }
 
 fn place(m: Matrix) -> [f64; 6] {
@@ -78,6 +81,9 @@ fn paint(p: &Paint) -> Value {
 
 impl Trace {
     pub(crate) fn draw(&mut self, name: &str, shape: Shape, line: bool, s: &mut State, m: Matrix) {
+        if !self.on {
+            return;
+        }
         let mut call = json!({"call": name, "matrix": place(m)});
         let mut text = false;
         match shape {
@@ -419,9 +425,113 @@ pub fn tracing<T>(run: impl FnOnce() -> T) -> T {
     out
 }
 impl Trace {
+    #[track_caller]
     pub(crate) fn begin() -> Self {
-        Self { on: ALL.get(), dry: ALL.get(), ..Self::default() }
+        // A picture of the book may be the pattern of another one.
+        let dry = ALL.get() && BOOK.with_borrow(Option::is_none);
+        Self { on: ALL.get(), dry, made: Some(Location::caller()), ..Self::default() }
     }
+}
+
+/// A picture as it was when its pen was dropped.
+pub struct Drawn {
+    pub width: f64,
+    pub height: f64,
+    pub calls: Vec<Value>,
+    pub made: String,
+}
+thread_local!(static BOOK: std::cell::RefCell<Option<Vec<Drawn>>> = const { std::cell::RefCell::new(None) });
+/// `tracing`, with every picture drawn by this thread.
+pub fn collect<T>(run: impl FnOnce() -> T) -> (T, Vec<Drawn>) {
+    BOOK.set(Some(Vec::new()));
+    let out = tracing(run);
+    (out, BOOK.take().unwrap_or_default())
+}
+pub(crate) fn dropped(width: f64, height: f64, trace: &mut Trace) {
+    // Not the pictures a test draws to compare them itself.
+    if trace.calls.is_empty() || trace.made.is_none() {
+        return;
+    }
+    // A pen kept by a thread local may go after the book.
+    let _ = BOOK.try_with(|b| {
+        if let Some(book) = &mut *b.borrow_mut() {
+            let made = trace.made.map_or_else(String::new, |l| format!("{}:{}", l.file(), l.line()));
+            book.push(Drawn { width, height, calls: std::mem::take(&mut trace.calls), made });
+        }
+    });
+}
+/// What `pair` found.
+#[derive(Default)]
+pub struct Pairs {
+    /// Equal pictures by the place in the source which makes them.
+    pub equal: BTreeMap<String, usize>,
+    /// Pictures of the port without an equal one on the web.
+    pub wrong: Vec<String>,
+    /// Pictures of the web the port did not draw. A test may leave them out.
+    pub missing: Vec<String>,
+}
+/// Pairs the pictures of the web (a list of `canvas-record.mjs`) with ours,
+/// whatever their order. Equal pictures count once.
+pub fn pair(web: &Value, ours: Vec<Drawn>) -> Pairs {
+    struct One {
+        size: (f64, f64),
+        calls: Vec<Value>,
+        /// Drawn into another one.
+        source: bool,
+        met: bool,
+        made: String,
+    }
+    fn alike(a: &One, b: &One) -> usize {
+        a.calls.iter().zip(&b.calls).take_while(|(a, b)| same(a, b)).count()
+    }
+    fn equal(a: &One, b: &One) -> bool {
+        a.size == b.size && a.calls.len() == b.calls.len() && alike(a, b) == a.calls.len()
+    }
+    fn add(to: &mut Vec<One>, one: One) {
+        match to.iter_mut().find(|o| o.made == one.made && equal(o, &one)) {
+            Some(known) => known.source &= one.source,
+            None => to.push(one),
+        }
+    }
+    let (mut theirs, mut mine) = (Vec::new(), Vec::new());
+    for d in web.as_array().unwrap() {
+        let size = (number(&d["width"]), number(&d["height"]));
+        let pen = Pen::new(size.0, size.1).traced();
+        replay(&pen, &d["ops"], &Nested(&d["canvases"]));
+        let calls = visible(&pen.calls(), size.0, size.1);
+        if !calls.is_empty() {
+            add(&mut theirs, One { size, calls, source: d["source"] == true, met: false, made: String::new() });
+        }
+    }
+    for d in ours {
+        let calls = visible(&d.calls, d.width, d.height);
+        add(&mut mine, One { size: (d.width, d.height), calls, source: false, met: false, made: d.made });
+    }
+    let mut out = Pairs::default();
+    for a in &mut mine {
+        if let Some(b) = theirs.iter_mut().find(|b| equal(a, b)) {
+            (a.met, b.met) = (true, true);
+            *out.equal.entry(a.made.clone()).or_default() += 1;
+        }
+    }
+    let show = |v: Option<&Value>| -> String { v.map_or("nothing".into(), |v| v.to_string().chars().take(900).collect()) };
+    let words = |o: &One| {
+        let list: Vec<&str> = o.calls.iter().filter_map(|c| c["text"][0].as_str()).take(6).collect();
+        format!("{}x{} {list:?}", o.size.0, o.size.1)
+    };
+    for a in mine.iter().filter(|a| !a.met) {
+        let near = theirs.iter().filter(|b| !b.met && a.size == b.size).max_by_key(|b| alike(a, b));
+        out.wrong.push(match near {
+            None => format!("{}: {} is not on the web", a.made, words(a)),
+            Some(b) => {
+                let i = alike(a, b);
+                let (n, m) = (a.calls.len(), b.calls.len());
+                format!("{}: {} call {i} of {n} and {m}\n native {}\n web    {}", a.made, words(a), show(a.calls.get(i)), show(b.calls.get(i)))
+            }
+        });
+    }
+    out.missing = theirs.iter().filter(|b| !b.met && !b.source).map(words).collect();
+    out
 }
 
 /// Drawings of `scripts/port/canvas/<module>.mjs`, run by Node on the web
@@ -480,8 +590,9 @@ impl Web {
 }
 struct Nested<'a>(&'a Value);
 impl Pictures for Nested<'_> {
-    fn image(&self, id: u64) -> Image {
-        panic!("image {id}")
+    /// A picture file. Only trains outside of Korea draw one, which the port leaves out.
+    fn image(&self, _: u64) -> Image {
+        surface::Surface::new(1, 1).image()
     }
     fn canvas(&self, id: u64) -> Image {
         let d = &self.0[id as usize];

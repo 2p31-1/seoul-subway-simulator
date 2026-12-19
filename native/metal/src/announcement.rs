@@ -5,10 +5,17 @@ use crate::{
     Drive, Route,
     audio::{self, Event, Journey},
 };
-use std::{collections::HashMap, sync::OnceLock};
+use seoul_port::seoul::announcement::{Language, Line, Progress, Voice};
+use std::{
+    collections::HashMap,
+    sync::{
+        OnceLock,
+        atomic::{AtomicU64, Ordering},
+    },
+};
 
 mod speech;
-use speech::{Language, Speaker};
+use speech::Speaker;
 
 type Pair = [&'static str; 2];
 #[derive(Clone, Copy)]
@@ -227,19 +234,36 @@ enum Stage {
 #[derive(Default)]
 pub struct Speech {
     speaker: Option<Speaker>,
-    line: Option<(u64, Stage)>,
+    line: Option<Spoken>,
     failed: Vec<u64>,
     /// Tests run off the main thread: a tone of so many seconds per line.
     #[cfg(test)]
     canned: Option<f64>,
 }
 
+struct Spoken {
+    /// What the PA calls it. Every ride begins to count anew.
+    id: u64,
+    /// What the synthesizer and the mixer call it.
+    serial: u64,
+    stage: Stage,
+}
+
 #[allow(dead_code)]
 impl Speech {
-    /// The synthesizer hands over samples on the main run loop only. Any
-    /// other thread gets a service without voices.
+    /// The synthesizer needs the run loop of the main thread. Any thread may
+    /// own the service.
     pub fn new() -> Self {
-        let speaker = audio::apple::main_thread().then(Speaker::new).flatten();
+        Self::with(Speaker::new())
+    }
+
+    /// For rides without a window, which wait for every line. Only the main
+    /// thread can, others have no voices.
+    pub fn offline() -> Self {
+        Self::with(audio::apple::main_thread().then(Speaker::new).flatten())
+    }
+
+    fn with(speaker: Option<Speaker>) -> Self {
         if let Some(speaker) = &speaker {
             speaker.warm_up();
         }
@@ -249,98 +273,125 @@ impl Speech {
         }
     }
 
-    /// Voices in the form of SpeechSynthesis.getVoices().
-    pub fn voices(&self) -> Vec<serde_json::Value> {
+    /// The voices of the system, in its order.
+    pub fn voices(&self) -> Vec<Voice> {
         #[cfg(test)]
         if self.canned.is_some() {
             return ["ko-KR", "en-US"]
-                .map(|lang| serde_json::json!({"voiceURI": lang, "name": lang, "lang": lang}))
+                .map(|lang| Voice {
+                    id: lang.into(),
+                    name: lang.into(),
+                    lang: lang.into(),
+                    ..Voice::default()
+                })
                 .into();
         }
         let voices = self.speaker.iter().flat_map(Speaker::voices);
         voices
-            .map(|v| {
-                serde_json::json!({
-                    "voiceURI": v.id, "name": v.name, "lang": v.language,
-                    "localService": true, "default": false,
-                })
+            .map(|v| Voice {
+                id: v.id.clone(),
+                name: v.name.clone(),
+                lang: v.language.clone(),
+                local: true,
+                default: false,
             })
             .collect()
     }
 
-    /// Obey a speak or silence message. Returns the line which has to stop
-    /// sounding.
+    /// Obey a speak or silence message. Returns the serial of the line which
+    /// has to stop sounding.
     pub fn message(&mut self, m: &serde_json::Value) -> Option<u64> {
         let id = m["id"].as_u64()?;
+        let text = |key: &str| m[key].as_str().unwrap_or_default().to_owned();
+        let number = |key: &str| m[key].as_f64().unwrap_or(1.);
         match m["type"].as_str()? {
-            "silence" => self.line.take_if(|(line, _)| *line == id).map(|_| id),
-            "speak" => {
-                let previous = self.line.take().map(|(line, _)| line);
-                let number = |key: &str| m[key].as_f64().unwrap_or(1.);
-                let accepted = self.speaker.as_ref().is_some_and(|speaker| {
-                    speaker.render(
-                        id,
-                        m["text"].as_str().unwrap_or_default(),
-                        m["voice"].as_str().unwrap_or_default(),
-                        number("rate"),
-                        number("volume") as f32,
-                    )
-                });
-                #[cfg(test)]
-                let accepted = accepted || self.canned.is_some_and(|s| speech::can(id, s));
-                if accepted {
-                    self.line = Some((id, Stage::Rendering));
-                } else {
-                    self.failed.push(id);
-                }
-                previous
-            }
+            "silence" => self.give_up(id),
+            "speak" => self.speak(&Line {
+                id,
+                text: text("text"),
+                voice: text("voice"),
+                language: Language::Korean, // The voice decides.
+                rate: number("rate"),
+                volume: number("volume"),
+            }),
             _ => None,
         }
     }
 
+    /// The line to silence, if this one is in progress.
+    pub fn give_up(&mut self, id: u64) -> Option<u64> {
+        self.line.take_if(|line| line.id == id).map(|line| line.serial)
+    }
+
+    /// Begin a line. Returns the one it replaces.
+    pub fn speak(&mut self, line: &Line) -> Option<u64> {
+        static SERIAL: AtomicU64 = AtomicU64::new(1);
+        let (id, serial) = (line.id, SERIAL.fetch_add(1, Ordering::Relaxed));
+        let previous = self.line.take().map(|line| line.serial);
+        let accepted = self.speaker.as_ref().is_some_and(|speaker| {
+            speaker.render(serial, &line.text, &line.voice, line.rate, line.volume as f32)
+        });
+        #[cfg(test)]
+        let accepted = accepted || self.canned.is_some_and(|s| speech::can(serial, s));
+        if accepted {
+            self.line = Some(Spoken {
+                id,
+                serial,
+                stage: Stage::Rendering,
+            });
+        } else {
+            self.failed.push(id);
+        }
+        previous
+    }
+
     /// A line which nothing would play.
-    pub fn refuse(&mut self, m: &serde_json::Value) {
-        self.failed.extend(m["id"].as_u64());
+    pub fn refuse(&mut self, id: u64) {
+        self.failed.push(id);
     }
 
     /// Wait for the current line.
     pub fn finish(&self) {
         let start = std::time::Instant::now();
-        while let Some((id, Stage::Rendering)) = self.line
-            && !speech::ready(id)
+        while let Some(Spoken {
+            serial,
+            stage: Stage::Rendering,
+            ..
+        }) = self.line
+            && !speech::ready(serial)
             && start.elapsed().as_secs() < 20
         {
             audio::apple::run_loop(0.02);
         }
     }
 
-    /// The current line once it is complete: id, sample rate and samples.
+    /// The current line once it is complete: serial, sample rate and samples.
     pub fn rendered(&mut self) -> Option<(u64, f64, Vec<f32>)> {
-        let (id, stage) = self.line.as_mut()?;
-        if *stage != Stage::Rendering {
+        let line = self.line.as_mut()?;
+        if line.stage != Stage::Rendering {
             return None;
         }
-        let (id, (hz, samples)) = (*id, speech::take(*id)?);
+        let (hz, samples) = speech::take(line.serial)?;
         if samples.is_empty() {
+            self.failed.push(line.id);
             self.line = None;
-            self.failed.push(id);
             return None;
         }
-        *stage = Stage::Queued;
-        Some((id, hz, samples))
+        line.stage = Stage::Queued;
+        Some((line.serial, hz, samples))
     }
 
-    /// The mixer began or ended a line. The event for the page, unless the
-    /// page has given up the line.
-    pub fn progress(&mut self, id: u64, began: bool) -> Option<&'static str> {
-        let (_, stage) = self.line.as_mut().filter(|(line, _)| *line == id)?;
+    /// The mixer began or ended a line. The event for the PA with its number
+    /// of the line, unless it has given up the line.
+    pub fn progress(&mut self, serial: u64, began: bool) -> Option<(u64, Progress)> {
+        let line = self.line.as_mut().filter(|line| line.serial == serial)?;
+        let id = line.id;
         if began {
-            *stage = Stage::Playing;
-            return Some("start");
+            line.stage = Stage::Playing;
+            return Some((id, Progress::Start));
         }
         self.line = None;
-        Some("end")
+        Some((id, Progress::End))
     }
 
     #[cfg(test)]
@@ -434,7 +485,7 @@ mod tests {
         let speak = serde_json::json!({"type":"speak","id":4,"text":"옥수","voice":"x","rate":1,"volume":1});
         assert_eq!(speech.message(&speak), None);
         assert_eq!(speech.failures(), [4]);
-        speech.refuse(&speak);
+        speech.refuse(4);
         assert_eq!(speech.failures(), [4]);
         for kind in ["silence", "music-stop"] {
             assert_eq!(

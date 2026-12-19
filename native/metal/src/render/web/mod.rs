@@ -12,11 +12,15 @@ fn public() -> Result<PathBuf, String> {
 /// 웹 장면 묶음 전용 옵션이면 실행하고 결과를 돌려준다. 쓰는 법은 [`tool::command`]에 있다.
 ///
 /// `.scn` 대신 포즈 JSON을 주면 앱 안의 JavaScriptCore가 만든 장면을 그린다.
+/// `--native`를 더하면 JavaScript 없이 이식한 장면만으로 그린다.
 pub fn command(args: &[String]) -> Option<Result<(), String>> {
     let public = match public() {
         Ok(p) => p,
         Err(e) => return Some(Err(e)),
     };
+    if let Some(done) = crate::host::pose::command(args, &public) {
+        return Some(done);
+    }
     #[cfg(target_os = "macos")]
     let mut open = |scene: &std::path::Path| {
         let json = scene.extension().is_some_and(|e| e == "json");

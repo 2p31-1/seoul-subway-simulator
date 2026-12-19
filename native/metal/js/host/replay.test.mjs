@@ -165,50 +165,6 @@ for(const trip of trips)test(trip.route+' '+trip.station,async()=>{
   assert.deepEqual([...box.evaluate('host.errors')],[])
 })
 
-test('이식한 부분은 모든 패스에서 빠지고 나머지는 그대로다',async()=>{
-  const box=load(source)
-  box.pose=JSON.stringify({route:'K3',station:'옥수',view:'cab',date:'2026-03-20'})
-  await box.evaluate('host.open(JSON.parse(pose))')
-  assert.equal(box.evaluate('host.error'),null)
-  // 그린 물체를 웹 장면에서 되짚어 선로 칸에 든 것과 아닌 것으로 나눈다.
-  box.evaluate(`globalThis.inTrack=()=>{const ids=[];for(const b of host.world.track.values())b.group.traverse(o=>ids.push(o.id));return ids}`)
-  const objects=m=>new Map(m.passes.map(p=>[p.name+(p.target?.viewport??''),p.draws.map(id=>m.draw.get(id).object)]))
-  const before=new Mirror(),first=parse(box.evaluate('host.resync(now=1e6)'))
-  assert.equal(first.native,null)
-  before.apply(first)
-  const track=new Set(box.evaluate('inTrack()'))
-  assert.throws(()=>box.evaluate("host.replace(['없는 부분'])"))
-  box.evaluate("host.replace(['track'])")
-  const after=new Mirror(),p=parse(box.evaluate('host.resync(now=1e6)'))
-  after.apply(p)
-  const a=objects(before),b=objects(after)
-  assert.deepEqual([...b.keys()],[...a.keys()]);assert.ok(b.size>2)
-  let gone=0
-  for(const [name,list] of a){
-    const rest=list.filter(id=>!track.has(id))
-    gone+=list.length-rest.length
-    assert.deepEqual(b.get(name),rest,name)
-  }
-  assert.ok(gone>200,'빠진 그리기 '+gone)
-  assert.deepEqual(p.native.modules,['track'])
-  assert.deepEqual(p.native.track,[...box.evaluate('[...host.world.track.keys()]')])
-  const {key,index,dir,booking,vehicle}=p.native.trip
-  assert.deepEqual({key,dir,booking,vehicle},{key:'K3',dir:1,booking:null,vehicle:'312025'})
-  assert.ok(index>=0&&index===box.evaluate('host.pose.from.index'))
-  assert.ok(Object.values(p.native.signal).every(v=>v!==undefined)&&p.native.signal.last>p.native.signal.current)
-  // 칸이 바뀌면 번호가 따라오고, 노선은 다시 싣지 않는다.
-  const next=parse(box.evaluate('host.sim.position+=120;host.frame(0)'))
-  after.apply(next)
-  assert.equal(next.native.trip,null)
-  assert.deepEqual(next.native.track.toSorted((x,y)=>x-y),p.native.track.map(i=>i+2).toSorted((x,y)=>x-y))
-  // 되돌리면 처음과 같다.
-  box.evaluate("host.sim.position-=120;host.replace([]);host.render(now=1e6)")
-  const again=parse(box.evaluate('host.resync(now=1e6)'))
-  assert.equal(again.native,null)
-  const back=new Mirror();back.apply(again)
-  assert.equal(back.passes.find(q=>q.name==='main').draws.length,before.passes.find(q=>q.name==='main').draws.length)
-})
-
 test('다시 받은 뒤에 만든 역 반사 프로브도 전해진다',async()=>{
   const box=load(source)
   box.pose=JSON.stringify({route:'K5',station:'광화문',view:'cab',date:'2026-03-20'})

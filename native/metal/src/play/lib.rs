@@ -1,0 +1,572 @@
+//! The application without its window: the interface on one side, the trip
+//! on the other. The owner passes input, time and the scene in, draws the
+//! pictures it gets back and carries out the [`Order`]s.
+//!
+//! The scene of a trip takes a while to make. The owner does that on
+//! another thread after [`Order::Open`] and answers with [`Session::opened`]
+//! or [`Session::failed`].
+pub mod convert;
+pub mod readings;
+#[cfg(test)]
+mod tests;
+
+use seoul_port::{
+    course::Course,
+    game::{Effect, Game, Key, KeyPress, Scene, Stage},
+    lines::{Journey, Network, point_at},
+    scene::world::view::Mode as Camera,
+    seoul::{
+        branches::Branch,
+        driving_keys::NotchAction,
+        environment::Preferences,
+        service::{self, Runs},
+    },
+    session::{Pick, Railway},
+    simulation::{EventName, Mode, Simulation},
+};
+use seoul_ui::{
+    act::Act,
+    core::Patch,
+    desk::{Layer, Window},
+    edit,
+    interface::{Event, Interface, Request, View},
+    prefs::Prefs,
+    sheet::diagram::Run,
+    start::catalog,
+    touch::{
+        self,
+        trip::{self, Glide},
+    },
+    trains::{Booking, Day},
+};
+use std::{collections::HashMap, path::Path, sync::Arc};
+
+/// What the owner has to do, in this order.
+#[derive(Clone)]
+pub enum Order {
+    /// Make the scene of a trip. An older scene is of no use any more.
+    Open { ticket: u64, course: Arc<Course>, plan: Arc<Journey>, view: Camera },
+    /// The trip is over: forget its scene.
+    Close,
+    /// `Event` and `Mix`, for the sound.
+    Sound(Effect),
+    /// Store the settings.
+    Save(String),
+    /// The lever of a touch screen has moved to this notch.
+    Haptic(i32),
+    Fullscreen,
+    Browse(&'static str),
+}
+const SOURCES: &str = "licenses/seoul.md";
+const MAP_SOURCE: &str = "https://www.openstreetmap.org/copyright";
+/// The mouse button, for the repetition of a held control.
+const POINTER: u64 = 1;
+
+/// A trip and what is shown of it.
+struct Ride {
+    game: Game,
+    pick: Pick,
+    journey: trip::Journey,
+    trip: trip::Trip,
+    show: trip::Scene,
+    /// Time of the timetable at the start, in ms since 1970.
+    clock: f64,
+    /// Elapsed time of the last arrival.
+    scored: Option<f64>,
+    branches: Vec<Branch>,
+}
+impl Ride {
+    fn new(game: Game, pick: Pick, wall: f64) -> Self {
+        let sim = &game.sim;
+        let clock = sim.plan.service.as_ref().map_or(wall, |s| (s.start - 32400.) * 1000.);
+        let view = Game::first_view(sim.mode);
+        let show = trip::Scene {
+            view: convert::shown(view),
+            dispatch: false,
+            car: 0,
+            seated: false,
+            glide: Glide::default(),
+            rate: 1,
+            muted: false,
+            fps: None,
+            fullscreen: true,
+            lefty: false,
+            hidden: false,
+            score: false,
+            branches: Vec::new(),
+            caption: String::new(),
+        };
+        Self { journey: readings::journey(sim), trip: readings::trip(sim, clock), show, clock, scored: None, branches: Vec::new(), pick, game }
+    }
+    fn layer(&self) -> Option<Layer> {
+        match self.game.stage {
+            Stage::Pause => Some(Layer::Pause),
+            Stage::Finish if self.game.sim.derailment.is_some() => Some(Layer::Incident),
+            Stage::Finish => Some(Layer::Finish),
+            Stage::Route => Some(Layer::Stops),
+            Stage::Loading | Stage::On | Stage::Chart => None,
+        }
+    }
+}
+/// Counts finished frames in real time.
+#[derive(Default)]
+struct Meter {
+    start: Option<f64>,
+    frames: u32,
+    text: Option<String>,
+}
+impl Meter {
+    fn reset(&mut self, on: bool) {
+        *self = Self { text: on.then(|| "— FPS".into()), ..Self::default() };
+    }
+    fn frame(&mut self, now: f64) {
+        if self.text.is_none() {
+            return;
+        }
+        let Some(start) = self.start else {
+            self.start = Some(now);
+            return;
+        };
+        self.frames += 1;
+        if now - start >= 1000. {
+            self.text = Some(format!("{} FPS", (f64::from(self.frames) * 1000. / (now - start)).round()));
+            (self.start, self.frames) = (Some(now), 0);
+        }
+    }
+}
+
+/// Timetables of a route and a kind of day.
+struct Timetable {
+    runs: Runs,
+    shown: Arc<Vec<Run>>,
+}
+pub struct Session {
+    pub ui: Interface,
+    railway: Railway,
+    timetables: HashMap<(String, bool), Timetable>,
+    /// The trip whose scene is being made.
+    next: Option<(u64, Box<Ride>)>,
+    ride: Option<Box<Ride>>,
+    ticket: u64,
+    meter: Meter,
+    /// Milliseconds since 1970.
+    wall: f64,
+    now: f64,
+    orders: Vec<Order>,
+}
+
+impl Session {
+    /// `data` is the folder with data/ and art/. `prefs` is what was stored
+    /// by `Order::Save`.
+    pub fn new(data: &Path, prefs: &str, window: Window) -> Result<Self, String> {
+        seoul_port::seoul::city::set_source_dir(data);
+        let railway = Railway::open()?;
+        let ground = std::fs::read(data.join("data/seoul-map.json")).map_err(|e| format!("data/seoul-map.json: {e}"))?;
+        let ground: Vec<Vec<Vec<[f64; 2]>>> = serde_json::from_slice(&ground).map_err(|e| format!("data/seoul-map.json: {e}"))?;
+        let catalog = convert::catalog(&railway.network);
+        let ui = Interface::new(catalog, &ground, data.join("art/seoul"), Prefs::read(prefs), window);
+        Ok(Self {
+            ui,
+            railway,
+            timetables: HashMap::new(),
+            next: None,
+            ride: None,
+            ticket: 0,
+            meter: Meter::default(),
+            wall: 0.,
+            now: 0.,
+            orders: Vec::new(),
+        })
+    }
+    pub fn game(&self) -> Option<&Game> {
+        self.ride.as_ref().map(|r| &r.game)
+    }
+    /// The trip is what the window shows.
+    pub fn riding(&self) -> bool {
+        self.ride.as_ref().is_some_and(|r| !r.game.on_map()) && self.next.is_none()
+    }
+    /// Since the last call.
+    pub fn orders(&mut self) -> Vec<Order> {
+        std::mem::take(&mut self.orders)
+    }
+
+    /// Set out without the start screen.
+    pub fn set_out(&mut self, pick: Pick, mode: Mode) {
+        self.depart(pick, mode, None);
+    }
+    pub fn network(&self) -> &Arc<Network> {
+        &self.railway.network
+    }
+    /// The settings as the trip and the scene read them.
+    pub fn preferences(&self) -> Preferences {
+        convert::preferences(&self.ui.prefs)
+    }
+
+    // The scene.
+
+    /// What the loading screen says about the scene in the making.
+    pub fn progress(&mut self, ticket: u64, note: &str) {
+        if let Some((_, ride)) = self.next.as_ref().filter(|n| n.0 == ticket) {
+            self.ui.loading(&title(ride), note);
+        }
+    }
+    /// The scene is complete. Returns whether it is still wanted.
+    pub fn opened(&mut self, ticket: u64, scene: &mut impl Scene, now: f64) -> bool {
+        if self.next.as_ref().is_none_or(|n| n.0 != ticket) {
+            return false;
+        }
+        let (_, mut ride) = self.next.take().unwrap();
+        self.now = now;
+        ride.game.begin(scene, now);
+        self.ride = Some(ride);
+        self.ui.trip();
+        self.effects(Some(scene));
+        true
+    }
+    pub fn failed(&mut self, ticket: u64) {
+        if self.next.as_ref().is_some_and(|n| n.0 == ticket) {
+            self.back();
+            self.ui.toast("3D 장면을 불러오지 못했습니다.", 6000.);
+        }
+    }
+    fn depart(&mut self, pick: Pick, mode: Mode, previous: Option<&Simulation>) {
+        let preferences = convert::preferences(&self.ui.prefs);
+        let Ok(game) = self.railway.depart(&pick, mode, preferences, self.wall, previous) else {
+            self.ui.toast("이 역에서는 출발할 수 없습니다.", 3100.);
+            return;
+        };
+        self.ticket += 1;
+        self.ride = None;
+        let ride = Box::new(Ride::new(game, pick, self.wall));
+        let sim = &ride.game.sim;
+        let view = Game::first_view(mode);
+        self.orders.push(Order::Open { ticket: self.ticket, course: sim.course.clone(), plan: sim.plan.clone(), view });
+        self.ui.loading(&title(&ride), "전동차 준비 중");
+        self.next = Some((self.ticket, ride));
+    }
+    fn back(&mut self) {
+        (self.next, self.ride) = (None, None);
+        self.orders.push(Order::Close);
+        self.ui.start(None);
+    }
+
+    // Input.
+
+    /// Returns whether the interface used the event. Otherwise it belongs to
+    /// the camera.
+    pub fn event<S: Scene>(&mut self, scene: Option<&mut S>, event: Event) -> bool {
+        let mut scene = scene;
+        if let (Some(ride), Some(scene)) = (&mut self.ride, scene.as_deref_mut()) {
+            ride.game.tick(scene, self.now);
+            if event == Event::Blur {
+                ride.game.blur(scene);
+            }
+        }
+        let used = self.ui.event(event);
+        self.carry_out(scene);
+        used
+    }
+    /// A key went down or up. Text goes to `event`. Returns whether the
+    /// interface or the trip took the key.
+    pub fn key<S: Scene>(&mut self, scene: Option<&mut S>, press: KeyPress, down: bool) -> bool {
+        let KeyPress { key, command, .. } = press;
+        let mut scene = scene;
+        if !down {
+            if let Some(ride) = &mut self.ride {
+                ride.game.key_up(key);
+            }
+            return false;
+        }
+        if self.ui.takes_keys() || self.next.is_some() {
+            return false;
+        }
+        if key == Key::Letter(b'M') && !command {
+            self.ui.sound();
+            self.carry_out(scene);
+            return true;
+        }
+        let Some(ride) = &mut self.ride else { return false };
+        if ride.game.on_map() {
+            let back = matches!(key, Key::Letter(b'G') | Key::Escape);
+            if back {
+                self.resume(scene);
+            }
+            return back;
+        }
+        if let Some(scene) = scene.as_deref_mut() {
+            ride.game.tick(scene, self.now);
+            ride.game.key(scene, press);
+        }
+        self.effects(scene);
+        true
+    }
+    /// A key for fields and lists, such as an arrow or the return key.
+    pub fn edit<S: Scene>(&mut self, scene: Option<&mut S>, key: edit::Key) -> bool {
+        // While the train runs the keys are its controls.
+        let menu = self.ride.as_ref().is_none_or(|r| r.game.stage != Stage::On);
+        (self.ui.takes_keys() || menu) && self.event(scene, Event::Key(key))
+    }
+    /// The window is hidden.
+    pub fn hide<S: Scene>(&mut self, mut scene: Option<&mut S>) {
+        if let (Some(ride), Some(scene)) = (&mut self.ride, scene.as_deref_mut()) {
+            ride.game.auto_pause(scene);
+        }
+        self.effects(scene);
+    }
+    /// Press a control by its number in `Interface::elements`.
+    pub fn activate<S: Scene>(&mut self, scene: Option<&mut S>, id: u32) -> bool {
+        let used = self.ui.activate(id);
+        self.carry_out(scene);
+        used
+    }
+    fn resume<S: Scene>(&mut self, scene: Option<&mut S>) {
+        if let Some(ride) = self.ride.as_mut().filter(|r| r.game.on_map()) {
+            ride.game.from_map();
+            self.ui.trip();
+        }
+        self.effects(scene);
+    }
+
+    /// Do what the buttons ask for.
+    fn carry_out<S: Scene>(&mut self, mut scene: Option<&mut S>) {
+        loop {
+            let requests = std::mem::take(&mut self.ui.requests);
+            if requests.is_empty() {
+                return;
+            }
+            for request in requests {
+                self.request(scene.as_deref_mut(), request);
+                self.effects(scene.as_deref_mut());
+            }
+        }
+    }
+    fn request<S: Scene>(&mut self, scene: Option<&mut S>, request: Request) {
+        match request {
+            Request::Depart { ride, pick, car, booking } => {
+                let pick = self.picked(pick, car, booking.as_ref());
+                self.depart(pick, if ride { Mode::Ride } else { Mode::Drive }, None);
+            }
+            Request::Return => self.resume(scene),
+            Request::CancelLoading => self.back(),
+            Request::Trains { pick, holiday } => {
+                let day = self.day(pick, holiday).map_err(|e| eprintln!("시간표: {e}")).ok();
+                self.ui.timetable(pick, holiday, day);
+            }
+            Request::Prefs => {
+                self.orders.push(Order::Save(self.ui.prefs.write()));
+                if let (Some(ride), Some(scene)) = (&mut self.ride, scene) {
+                    ride.game.apply_settings(scene, convert::preferences(&self.ui.prefs), self.wall);
+                }
+            }
+            Request::Fullscreen => self.orders.push(Order::Fullscreen),
+            Request::Sources => self.orders.push(Order::Browse(SOURCES)),
+            Request::MapCredit => self.orders.push(Order::Browse(MAP_SOURCE)),
+            Request::Press(act) => {
+                let held = match act {
+                    Act::Brake => NotchAction::Brake,
+                    Act::Power => NotchAction::Power,
+                    _ => return,
+                };
+                if let (Some(ride), Some(scene)) = (&mut self.ride, scene) {
+                    ride.game.press_notch(scene, POINTER, held);
+                }
+            }
+            Request::Release(_) => {
+                if let Some(ride) = &mut self.ride {
+                    ride.game.pointer_up(POINTER);
+                }
+            }
+            Request::Tap(act) => self.tap(scene, act),
+            Request::Touch(command) => self.touch(scene, command),
+        }
+    }
+    fn tap<S: Scene>(&mut self, scene: Option<&mut S>, act: Act) {
+        let Some(ride) = &mut self.ride else { return };
+        if let Act::Branch(i) = act {
+            if let Some(to) = ride.branches.get(usize::from(i)).cloned() {
+                let old = self.ride.take().unwrap();
+                // The start screen shows the same route afterwards.
+                if let Some(route) = self.ui.catalog().find(&to.key) {
+                    let pick = self.ui.catalog().choose(route, Some(to.index), if to.dir > 0. { 1 } else { -1 });
+                    self.ui.choose(pick, false);
+                }
+                self.depart(old.pick.branch(&to), old.game.sim.mode, Some(&old.game.sim));
+            }
+            return;
+        }
+        let Some(scene) = scene else { return };
+        match act {
+            Act::View(v) => ride.game.choose_view(scene, convert::view(v)),
+            _ => {
+                if let Some(action) = convert::action(act) {
+                    ride.game.act(scene, action);
+                }
+            }
+        }
+    }
+    fn touch<S: Scene>(&mut self, scene: Option<&mut S>, command: touch::Command) {
+        use touch::Command;
+        let way = |w| if w == touch::Way::Power { NotchAction::Power } else { NotchAction::Brake };
+        if let Command::Tap(part) = command {
+            match convert::part(part) {
+                Some(act) => self.tap(scene, act),
+                None if part == touch::Part::ResetCamera => {
+                    if let (Some(ride), Some(scene)) = (&mut self.ride, scene) {
+                        ride.game.reset_flight(scene);
+                    }
+                }
+                None => (),
+            }
+            return;
+        }
+        let (Some(ride), Some(scene)) = (&mut self.ride, scene) else { return };
+        let game = &mut ride.game;
+        match command {
+            Command::Notch(n) => game.set_handle(scene, n),
+            Command::Hold(w) => game.press_lever(scene, way(w)),
+            Command::Step(w) => game.step_handle(scene, way(w)),
+            Command::Release => game.release_lever(),
+            Command::EmergencyHint => self.ui.toast("비상제동은 길게 누르거나 레버를 끝까지 당기세요.", 1700.),
+            Command::Fly(m, down) => {
+                // Every direction is a finger of its own.
+                let finger = 100 + m as u64;
+                if down { game.press_flight(scene, finger, convert::flight(m)) } else { game.pointer_up(finger) }
+            }
+            Command::Tap(_) => (),
+        }
+    }
+
+    fn picked(&self, pick: catalog::Pick, car: &str, booking: Option<&Booking>) -> Pick {
+        let key = self.ui.catalog().routes[pick.route].code.clone();
+        let booking = booking.and_then(|b| {
+            let runs = self.timetables.get(&(key.clone(), b.holiday))?.runs.clone();
+            let day = if b.holiday { 1. } else { 0. };
+            Some(service::Booking { run: runs.get(b.run)?.clone(), day, at: b.at, runs })
+        });
+        Pick { key, index: pick.stop, dir: pick.way.into(), booking, vehicle: car.into() }
+    }
+    /// Trains which stop at a station.
+    fn day(&mut self, pick: catalog::Pick, holiday: bool) -> Result<Arc<Day>, String> {
+        let code = self.ui.catalog().routes[pick.route].code.clone();
+        let day = if holiday { 1. } else { 0. };
+        let key = (code.clone(), holiday);
+        if !self.timetables.contains_key(&key) {
+            let runs = self.railway.runs(&code, day)?;
+            let shown = Arc::new(runs.iter().map(|r| convert::run(r)).collect());
+            self.timetables.insert(key.clone(), Timetable { runs, shown });
+        }
+        let table = &self.timetables[&key];
+        let places: HashMap<_, _> = table.runs.iter().enumerate().map(|(i, r)| (Arc::as_ptr(r), i)).collect();
+        let departures = service::departures(&table.runs, &code, pick.stop, pick.way.into(), day);
+        let departures = departures.iter().map(|b| (places[&Arc::as_ptr(&b.run)], b.at)).collect();
+        Ok(Arc::new(Day { runs: table.shown.clone(), departures }))
+    }
+
+    /// What the station says without a voice, or nothing.
+    pub fn caption(&mut self, text: &str) {
+        if let Some(ride) = self.ride.as_mut().filter(|r| r.show.caption != text) {
+            ride.show.caption = text.into();
+        }
+    }
+
+    // Frames.
+
+    /// Move the trip on and draw what has changed. `now` in milliseconds of
+    /// a clock which never runs back, `wall` since 1970. `glide` is the state
+    /// of the glider, which only the scene knows.
+    pub fn frame<S: Scene>(&mut self, scene: Option<&mut S>, now: f64, wall: f64, glide: Option<Glide>) -> Vec<Patch> {
+        (self.now, self.wall) = (now, wall);
+        let mut scene = scene;
+        if let (Some(ride), Some(scene)) = (&mut self.ride, scene.as_deref_mut()) {
+            ride.game.frame(scene, now);
+        }
+        self.effects(scene.as_deref_mut());
+        self.meter.frame(now);
+        let prefs = &self.ui.prefs;
+        if let Some(ride) = &mut self.ride {
+            let show = &mut ride.show;
+            show.glide = glide.unwrap_or_default();
+            (show.muted, show.lefty) = (prefs.muted, prefs.lefty);
+            show.hidden = ride.game.hidden;
+            show.rate = ride.game.rate as u32;
+            show.fps.clone_from(&self.meter.text);
+            show.score = ride.scored.is_some_and(|at| ride.game.sim.elapsed - at <= 5.);
+        }
+        let clock = (wall / 1000. + 32400.).rem_euclid(86400.);
+        let view = self.ride.as_ref().map(|r| View { journey: &r.journey, trip: &r.trip, scene: &r.show, layer: r.layer() });
+        let patches = self.ui.frame(now, clock, view.as_ref());
+        self.carry_out(scene);
+        patches
+    }
+    /// What happened in the trip.
+    fn effects<S: Scene>(&mut self, mut scene: Option<&mut S>) {
+        loop {
+            let Some(ride) = &mut self.ride else { return };
+            let effects: Vec<Effect> = ride.game.effects().collect();
+            if effects.is_empty() {
+                return;
+            }
+            for effect in effects {
+                self.effect(scene.as_deref_mut(), effect);
+            }
+        }
+    }
+    fn effect<S: Scene>(&mut self, scene: Option<&mut S>, effect: Effect) {
+        // An earlier one may have ended the trip.
+        let Some(ride) = &mut self.ride else { return };
+        match effect {
+            Effect::Event(name, at) => {
+                if name == EventName::Arrival && ride.game.sim.mode == Mode::Drive {
+                    ride.scored = Some(at);
+                }
+                self.orders.push(Order::Sound(Effect::Event(name, at)));
+            }
+            Effect::Mix => self.orders.push(Order::Sound(Effect::Mix)),
+            Effect::Refresh | Effect::Mode | Effect::Pause { .. } | Effect::Route | Effect::Resume => {
+                ride.trip = readings::trip(&ride.game.sim, ride.clock);
+            }
+            Effect::View { mode, car, sitting } => {
+                (ride.show.view, ride.show.car, ride.show.seated) = (convert::shown(mode), car as u32, sitting);
+                ride.show.dispatch = false;
+            }
+            Effect::Dispatch => ride.show.dispatch = true,
+            Effect::Hidden(_) => (),
+            Effect::ResetFps | Effect::Fps => self.meter.reset(ride.game.preferences.fps),
+            Effect::ReleaseTouch => {
+                if let Some(hud) = self.ui.small() {
+                    hud.cancel();
+                }
+            }
+            Effect::Haptic(n) => self.orders.push(Order::Haptic(n)),
+            Effect::Toast(text, ms) => self.ui.toast(&text, ms),
+            Effect::Save => {
+                convert::adopt(&mut self.ui.prefs, &ride.game);
+                self.orders.push(Order::Save(self.ui.prefs.write()));
+            }
+            Effect::Branch => {
+                ride.branches = self.railway.branches(&ride.pick, &ride.game.sim);
+                ride.show.branches = ride.branches.iter().map(|b| format!("{} 분기 · {}", b.junction, b.destination)).collect();
+            }
+            Effect::Chart(d) => {
+                let p = point_at(&ride.game.sim.course.line.path, d);
+                self.ui.start(Some([p.x, p.y]));
+            }
+            Effect::Restart(mode, plan) => {
+                let pick = ride.pick.again(&plan);
+                self.depart(pick, mode, None);
+            }
+            Effect::Back => self.back(),
+            Effect::Help => self.ui.help(),
+            Effect::Settings => self.ui.settings(),
+            Effect::Full => self.orders.push(Order::Fullscreen),
+            Effect::Sound => {
+                self.ui.sound();
+                let _ = scene;
+            }
+        }
+    }
+}
+fn title(ride: &Ride) -> String {
+    let line = &ride.journey.line;
+    format!("{} · {}", line.name, line.model)
+}

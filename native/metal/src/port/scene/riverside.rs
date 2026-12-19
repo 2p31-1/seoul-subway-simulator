@@ -383,7 +383,7 @@ mod tests {
             }
             "water" => (&seoul_water(&water, input["stream"].bool())).into(),
             "cover" => {
-                let raw = Cover::decode(&unzip("data/seoul-cover.bin").unwrap()).unwrap();
+                let raw = Cover::open();
                 let out = water.river_cover(&raw);
                 Value::object([("cover", changed(&out.cover, &raw)), ("shore", changed(&out.shore, &raw))])
             }

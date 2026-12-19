@@ -42,7 +42,7 @@ fn entrance_sign(b: &Batch, n: usize) -> Mat {
     b.own_sign(key);
     key
 }
-fn totem(p: &Pen, n: usize, w: f64, h: f64) {
+pub(super) fn totem(p: &Pen, n: usize, w: f64, h: f64) {
     const INK: Ink = css("#182637");
     const PALE: Ink = css("#f4efe0");
     p.set_fill_style(css("#14697f"));
