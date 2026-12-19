@@ -2052,6 +2052,7 @@ mod tests {
     fn same_as_web() {
         check("scene/station", |_, input| {
             let kit = Surfaces::open();
+            crate::scene::seoul_facades::load_seoul_trees(&kit);
             let c = course(input);
             let net: Network = input["net"].list().iter().map(|l| Arc::new(line(l))).collect();
             let st = &c.stations[input["index"].num() as usize];
