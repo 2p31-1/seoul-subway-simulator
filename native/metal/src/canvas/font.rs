@@ -624,6 +624,18 @@ mod tests {
         Spec::new(list.into(), weight, false, size, false)
     }
 
+    #[test]
+    fn every_korean_weight_has_its_face() {
+        let name = |weight| {
+            let face = primary(&spec(&[NEO], weight, 13.));
+            text(Cf::own(unsafe { CTFontCopyPostScriptName(face.ct.0) }).unwrap().0)
+        };
+        let faces = [(400., "Regular"), (500., "Medium"), (590., "SemiBold"), (700., "Bold"), (800., "ExtraBold"), (900., "Heavy")];
+        for (weight, face) in faces {
+            assert_eq!(name(weight), format!("AppleSDGothicNeo-{face}"));
+        }
+    }
+
     // `substitute` relies on this.
     #[test]
     fn korean_syllables_are_drawn_with_gothic_neo() {
