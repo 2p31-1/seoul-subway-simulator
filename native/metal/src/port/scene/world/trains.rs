@@ -1,6 +1,6 @@
 //! The trains beside the player's: one from the other direction, one that
 //! overtakes at a station, and the intercity trains.
-use super::player::{Labels, run_canvases};
+use super::player::distant_canvases;
 use crate::course::Course;
 use crate::geom::{Euler, Matrix4, Order, Quaternion, v3};
 use crate::material::Surfaces;
@@ -11,7 +11,7 @@ use crate::scene::train_contact::{Bounds, Coach, Contact, Formation, Player, tra
 use crate::seoul::drive_state::DriveState;
 use crate::train::index::{Train, make_train, train_spec};
 use crate::train::intercity::{self, make_intercity};
-use crate::train::printing::RunLabels;
+use crate::train::printing::{RunLabels, StopLabel};
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -29,9 +29,9 @@ struct Consist {
     turns: Vec<Matrix4>,
 }
 impl Consist {
-    fn new(kit: &Surfaces, sink: &mut dyn SceneSink, id: &str, code: &str, destination: &str, service: &str, line: Labels, run: &RunLabels) -> Self {
-        let spec = train_spec(code, destination, line.stops, run);
-        let (_, canvases) = run_canvases(code, &spec, destination, service, line.stops, run);
+    fn new(kit: &Surfaces, sink: &mut dyn SceneSink, id: &str, code: &str, destination: &str, service: &str, stops: &[StopLabel], run: &RunLabels) -> Self {
+        let spec = train_spec(code, destination, stops, run);
+        let canvases = distant_canvases(code, &spec, destination, service, stops, run);
         let mut train = make_train(kit, id, code, spec, &canvases, true);
         let bodies = train.bodies();
         train.show(sink);
@@ -89,11 +89,10 @@ impl OtherTrains {
         let calls: Arc<[_]> = c.stations.iter().rev().map(|s| s.stop.clone()).collect();
         let destination = calls.last().unwrap().name.clone();
         let run = RunLabels { calls: Some(calls), type_: Some("일반".into()), low_detail: true, ..RunLabels::default() };
-        let labels = Labels { stops: &c.line.stops };
         Self {
             traffic: Traffic::new(c, start),
             intercity: IntercityTraffic::new(c),
-            other: Consist::new(kit, sink, "other", &c.line.code, &destination, "34", labels, &run),
+            other: Consist::new(kit, sink, "other", &c.line.code, &destination, "34", &c.line.stops, &run),
             passing: None,
             guests: HashMap::new(),
             shells: HashMap::new(),
@@ -108,9 +107,8 @@ impl OtherTrains {
             let destination = calls.last().unwrap().name.clone();
             let number = c.track.service.as_ref().and_then(|s| s.times.get(&c.nearest(sim.position).i)).and_then(|t| t.other.clone());
             let run = RunLabels { calls: Some(calls), type_: Some("급행".into()), low_detail: true, ..RunLabels::default() };
-            let labels = Labels { stops: &c.line.stops };
-            let number = number.unwrap_or_default();
-            self.passing = Some(Consist::new(kit, sink, "passing", &c.line.code, &destination, &number, labels, &run));
+                let number = number.unwrap_or_default();
+            self.passing = Some(Consist::new(kit, sink, "passing", &c.line.code, &destination, &number, &c.line.stops, &run));
         }
         if let Some(passing) = &mut self.passing {
             passing.update(kit, sink, &self.traffic.passing, elapsed);
