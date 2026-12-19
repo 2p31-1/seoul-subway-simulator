@@ -7,7 +7,8 @@
 //! result is one line of JSON for each of these pictures in `native.jsonl`.
 //! Normally every frame waits for all that comes into view. With `--paced`
 //! the steps take as long as in the game and pieces arrive when they are
-//! ready, as in the window.
+//! ready, as in the window. `motion --pictures <web folder> <folder>` only
+//! compares pictures of the whole game which are there already.
 #[allow(dead_code)]
 #[path = "../src/host/pose.rs"]
 mod pose;
@@ -60,6 +61,11 @@ fn main() {
 fn run() -> Result<(), String> {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let paced = args.iter().position(|a| a == "--paced").map(|i| args.remove(i)).is_some();
+    if let [flag, web, out] = &args[..]
+        && flag == "--pictures"
+    {
+        return pictures(Path::new(web), Path::new(out));
+    }
     let [file, web, out] = &args[..] else { return Err("motion drive.json <웹 폴더> <결과 폴더> [--paced]".into()) };
     let (web, out) = (Path::new(web), Path::new(out));
     let text = std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
@@ -150,6 +156,28 @@ fn run() -> Result<(), String> {
         }
         if paced {
             std::thread::sleep(Duration::from_secs_f64(dt).saturating_sub(start.elapsed()));
+        }
+    }
+    drop(send);
+    judge.join().map_err(|_| "비교 중단")?
+}
+
+/// `<step>.png` of a folder in place of a drive.
+fn pictures(web: &Path, out: &Path) -> Result<(), String> {
+    let mut files: Vec<PathBuf> = std::fs::read_dir(out).map_err(|e| e.to_string())?.flatten().map(|f| f.path()).collect();
+    files.retain(|f| f.extension().is_some_and(|e| e == "png"));
+    files.sort();
+    let Some(first) = files.first() else { return Err("비교할 화면이 없습니다".into()) };
+    let (width, height) = image::image_dimensions(first).map_err(|e| e.to_string())?;
+    let (send, list) = std::sync::mpsc::sync_channel(8);
+    let (web, folder) = (web.to_path_buf(), out.to_path_buf());
+    let judge = std::thread::spawn(move || judge(list, &web, &folder, [width, height]));
+    for file in files {
+        let step = file.file_stem().and_then(|s| s.to_str()?.parse::<usize>().ok());
+        let step = step.ok_or_else(|| format!("{}: 걸음 번호가 아님", file.display()))?;
+        let picture = image::open(&file).map_err(|e| format!("{}: {e}", file.display()))?.to_rgba8();
+        if send.send((step, json!({"step": step}), picture.into_raw())).is_err() {
+            break;
         }
     }
     drop(send);

@@ -101,6 +101,8 @@ pub struct Native {
     /// Draw complete pictures, however long a new shader takes. Otherwise
     /// things appear once their shaders are ready.
     pub patient: bool,
+    /// Also wait for every piece of the scene, for comparisons.
+    pub complete: bool,
     /// How long the last scene took, see `Scenery`.
     pub took: [Duration; 3],
     /// How long the last frame took: the trip, its scene and the interface,
@@ -197,6 +199,7 @@ impl Native {
             wall: 0.,
             moved: false,
             patient: false,
+            complete: false,
             took: [Duration::ZERO; 3],
             spent: [Duration::ZERO; 2],
             drawn: 0,
@@ -266,7 +269,8 @@ impl Native {
     /// Call the session with the scene, if there is one.
     fn with<T>(&mut self, call: impl FnOnce(&mut Session, Option<&mut Stagehand>) -> T) -> T {
         let (world, renderer) = (self.world.as_deref_mut(), self.renderer.as_deref_mut());
-        let mut scene = world.zip(renderer).map(|(world, sink)| Stagehand { world, sink });
+        let complete = self.complete;
+        let mut scene = world.zip(renderer).map(|(world, sink)| Stagehand { world, sink, complete });
         let out = call(&mut self.session, scene.as_mut());
         self.orders();
         out
@@ -405,6 +409,9 @@ impl Native {
                 return;
             }
             world.render(&game.sim, &game.preferences, self.now, 0., false, renderer);
+        }
+        if self.complete {
+            renderer.settle();
         }
         let quality = game.preferences.quality;
         if quality == Quality::Auto {
