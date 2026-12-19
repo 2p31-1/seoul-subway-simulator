@@ -1,0 +1,303 @@
+//! Boards over the instruments: pause, arrival, accident and the stops.
+use super::*;
+use crate::{
+    canvas::svg,
+    core::{
+        Picture, Shape, Span, Stroke,
+        widget::{AMBER, GLASS, STROKE},
+    },
+    touch::{
+        guide::round,
+        reading::fixed,
+        trip::{Cause, Station},
+    },
+};
+use std::rc::Rc;
+
+const TEXT: Type = Type::new(14., 400., PAPER);
+
+impl Desk<'_, '_> {
+    /// Returns the list which scrolls and the row of the current station.
+    pub(super) fn layer(&mut self, layer: Layer) -> Option<(usize, usize)> {
+        let shade = Style { justify: Align::Center, align: Align::Center, blur: 7., background: css("#03081280"), z: 4, ..COVER };
+        let at = self.ui.tree.enter(shade);
+        self.ui.tree.nodes[at].action = Some(Act::Shade);
+        let width = (self.w.width - 32.).min(390.);
+        let tall = if layer == Layer::Stops { (self.w.height * 0.72).min(720.) } else { self.w.height * 0.9 };
+        // Reports fit on a phone held sideways.
+        let flat = layer == Layer::Incident && self.w.height <= 440.;
+        let width = if flat { (self.w.width - 32.).min(430.) } else { width };
+        let tall = if flat { 0.96 * self.w.height } else { tall };
+        let board = Style {
+            max: [Auto, Px(if layer == Layer::Stops && self.w.height <= 620. { self.w.height * 0.96 } else { tall })],
+            align: Align::Auto,
+            column: true,
+            overflow: Overflow::Scroll,
+            background: css("#151c26f7"),
+            ..GLASS.width(width).pad(all(if layer == Layer::Stops && self.w.height <= 620. { 14. } else { 22. }))
+        };
+        let board = if flat { board.pad(sides(14., 18.)) } else { board };
+        let inner = self.ui.tree.enter(board);
+        let list = match layer {
+            Layer::Stops => Some(self.stops()),
+            Layer::Incident => {
+                self.incident(flat);
+                None
+            }
+            _ => {
+                self.paused(layer == Layer::Finish);
+                None
+            }
+        };
+        let notice = Type::new(10.5, 530., css("#9aabba")).spacing(0.2625).line(1.2);
+        let gap = if matches!(layer, Layer::Pause | Layer::Finish) { 7. } else { 14. };
+        self.ui.text(Style { text_align: Align::Center, ..BLOCK.text(notice).margin(gap, 0., 0., 0.).fixed() }, "비공식 시뮬레이터");
+        self.ui.tree.leave(inner);
+        self.ui.tree.leave(at);
+        list
+    }
+
+    fn choice(&mut self, act: Act, gap: f32, icon: Icon, size: f32, name: &str) {
+        let amber = matches!(act, Act::Resume | Act::Turn) || act == Act::Restart && self.t.fault.is_some();
+        let h = self.ui.over(act);
+        let style = Style { min: [Auto, Px(42.)], ..MIDDLE.height(46.).gaps(8.).pad(sides(0., 13.)).round(10.).margin(gap, 0., 0., 0.) };
+        let style = if amber {
+            let rim = Shadow { inset: true, y: 1., color: css("#ffde9b3b"), ..Shadow::NONE };
+            let glow = Shadow::drop(0., 18., css("#ffaa2729").alpha(h));
+            Style { shadow: [rim, glow], ..style.line(1., css("#ffd78f26")).fill(AMBER.mix(css("#ffbf4e"), h)) }
+        } else {
+            style.line(1., css("#a5b8d038")).fill(css("#29313f").mix(css("#374457"), h))
+        };
+        let flat = self.t.fault.is_some() && self.w.height <= 440.;
+        let letters = if flat || self.w.height <= 662. && self.w.width >= 740. { 13. } else { 14. };
+        let ink = css(if amber { "#17150d" } else { "#f6f8fc" });
+        self.ui.control(act, true, style, |ui| {
+            ui.icon(icon, size, ink);
+            ui.text(BLOCK.text(Type::new(letters, 680., ink).spacing(0.015 * letters).line(1.2)).nowrap(), name);
+        });
+    }
+
+    fn paused(&mut self, end: bool) {
+        let (j, t) = (self.j, self.t);
+        let last = &j.stations[j.last()].name;
+        let title = self.ui.tree.enter(ROW.gaps(14.).fixed());
+        self.badge(43., false);
+        self.ui.add(COLUMN, |ui| {
+            let h2 = Type::new(20., 690., PAPER).spacing(0.6);
+            let name = if end { format!("{last} 도착") } else { "일시 정지".into() };
+            ui.text(BLOCK.text(h2).margin(0., 0., 4., 0.), &name);
+            let line = format!("{} · {} → {last}", j.line.name, j.origin);
+            ui.rich(BLOCK.text(TEXT), &[Span(&line, TEXT.size(12.).color(css("#aebaca")))]);
+        });
+        self.ui.tree.leave(title);
+
+        let manual: Vec<f64> = t.results.iter().filter(|r| !r.automatic).map(|r| r.score).collect();
+        let seconds = t.elapsed.max(0.);
+        let stats = [
+            (fixed(t.distance / 1000., 2), " km", "주행 거리"),
+            (format!("{}:{:02}", (seconds / 60.).floor(), (seconds % 60.).floor()), "", "경과 시간"),
+            if manual.is_empty() {
+                (t.results.len().to_string(), " 역", "정차 횟수")
+            } else {
+                (round(manual.iter().sum::<f64>() / manual.len() as f64).to_string(), " 점", "평균 정차 점수")
+            },
+        ];
+        let band = Style { border: [1., 0., 1., 0.], border_color: STROKE, ..ROW.spread().gaps(8.).pad(sides(18., 1.)).margin(20., 0., 10., 0.).fixed() };
+        self.ui.add(band, |ui| {
+            for (value, unit, name) in &stats {
+                ui.add(COLUMN, |ui| {
+                    let small = Type::new(11., 400., css("#c0cddd")).tabular();
+                    let strong = Type::new(18., 700., WHITE).tabular();
+                    ui.rich(BLOCK.text(small), &[Span(value, strong), Span(unit, small)]);
+                    ui.text(BLOCK.text(small.color(css("#97a8bb"))).margin(3., 0., 0., 0.), name);
+                });
+            }
+        });
+        if end && !self.s.branches.is_empty() {
+            // Above the buttons, below the figures.
+            let row = self.ui.tree.enter(Style { flex_wrap: true, ..BLOCK.gaps(6.).margin(10., 0., 0., 0.).fixed() });
+            self.branches();
+            self.ui.tree.leave(row);
+        }
+        if end {
+            self.choice(Act::Turn, 10., icons::ARROW_UP_DOWN, 18., "반대 방향으로 출발");
+        } else {
+            self.choice(Act::Resume, 10., icons::PLAY, 18., "계속 운행");
+        }
+        self.choice(Act::Restart, 10., icons::ROTATE_CCW, 17., "다시 시작");
+        self.choice(Act::Exit, 10., icons::MAP_ICON, 17., "노선도로 돌아가기");
+        let tools = self.ui.tree.enter(ROW.centered().gaps(8.).margin(17., 0., 0., 0.).fixed());
+        let sound = if self.s.muted { icons::VOLUME_OFF } else { icons::VOLUME_2 };
+        for (act, icon) in [(Act::Help, icons::CIRCLE_HELP), (Act::Settings, icons::SETTINGS), (Act::Sound, sound), (Act::Full, icons::FULLSCREEN)] {
+            self.button(act, MIDDLE.square(36.), icon, 19., true, css("#c2cbd7"));
+        }
+        self.ui.tree.leave(tools);
+    }
+
+    fn incident(&mut self, flat: bool) {
+        let Some(fault) = self.t.fault else { return };
+        let j = self.j;
+        let red = css("#ffad95");
+        self.ui.add(ROW.gaps(10.).fixed(), |ui| {
+            ui.icon(icons::CIRCLE_ALERT, 29., red);
+            ui.text(BLOCK.text(Type::new(20., 690., red).spacing(0.)), "탈선으로 운행 종료");
+        });
+        // Stations which an express passes count as well.
+        let next = j.stations.iter().position(|s| s.d >= fault.position).map_or(j.stations.len() - 1, |i| i.max(1));
+        let place = format!("{} · {} → {}", j.line.name, j.stations[next - 1].name, j.stations[next].name);
+        let row = self.ui.tree.enter(ROW.gaps(8.).margin(if flat { 8. } else { 13. }, 0., 0., 0.).fixed());
+        self.badge(25., true);
+        self.ui.text(Style { wrap: Wrap::WordsAnywhere, ..BLOCK.text(TEXT.line(1.5)) }, &place);
+        self.ui.tree.leave(row);
+        let cause = match fault.cause {
+            Cause::Overspeed => "제한속도 초과",
+            Cause::Buffer => "차막이 충돌",
+            Cause::Collision => "열차 충돌",
+        };
+        let facts = [("사고 원인", cause.into()), ("사고 당시 속도", fixed(fault.speed, 1) + " km/h"), ("제한속도", format!("{} km/h", fault.limit))];
+        let table = Style { border: [1., 0., 1., 0.], border_color: STROKE, ..COLUMN.fixed() };
+        let table = if flat { table.gaps(6.).pad(sides(10., 0.)).margin(9., 0., 0., 0.) } else { table.gaps(10.).pad(sides(15., 0.)).margin(16., 0., 0., 0.) };
+        self.ui.add(table, |ui| {
+            for (name, value) in &facts {
+                ui.add(Style { align: Align::Baseline, ..BLOCK.spread().gaps(8.) }, |ui| {
+                    ui.say(TEXT.color(css("#b6c4d5")), name);
+                    ui.say(TEXT.weight(680.).tabular(), value);
+                });
+            }
+        });
+        // Side by side where the height is scarce.
+        let actions = self.ui.tree.enter(Style { column: !flat, ..BLOCK.gaps(if flat { 8. } else { 0. }).fixed() });
+        self.choice(Act::Restart, 10., icons::ROTATE_CCW, 17., "다시 시작");
+        self.choice(Act::Exit, 10., icons::MAP_ICON, 17., "노선도로 돌아가기");
+        if flat {
+            for i in self.ui.tree.nodes[actions].children.clone() {
+                let style = self.ui.tree.nodes[i].style.flexible(1.).pad(sides(0., 5.));
+                self.ui.tree.restyle(i, style);
+            }
+        }
+        self.ui.tree.leave(actions);
+    }
+
+    fn stops(&mut self) -> (usize, usize) {
+        let (j, t, route) = (self.j, self.t, self.route);
+        let last = j.last();
+        let head = self.ui.tree.enter(ROW.spread().gaps(8.).fixed());
+        self.badge(32., false);
+        self.ui.text(BLOCK.text(TEXT.weight(700.)).flexible(1.).margin(0., 0., 0., 5.), &format!("{}　{}행", j.line.name, j.stations[last].name));
+        self.button(Act::CloseStops, MIDDLE.square(36.), icons::X, 19., true, css("#c2cbd7"));
+        self.ui.tree.leave(head);
+        let train = format!("{} · {}량 · {}", j.line.model, j.line.cars, j.train.as_deref().unwrap_or("자유 운행"));
+        self.ui.text(BLOCK.text(TEXT.size(12.).color(css("#a5b5c6"))).margin(8., 0., 13., 0.).fixed(), &train);
+        if self.w.height > 620. && j.levels.len() > 1 {
+            self.profile();
+        }
+        let list = Style { border: [1., 0., 1., 0.], border_color: STROKE, overflow: Overflow::Scroll, ..COLUMN };
+        let list = self.ui.solid(Act::Stops, list, |_| ());
+        self.ui.tree.reopen(list);
+        let mut here = list;
+        for (n, &index) in j.calls.iter().enumerate() {
+            let s = &j.stations[index];
+            let now = index == t.current;
+            let style = Style { opacity: if index < t.current { 0.45 } else { 1. }, ..ROW.height(43.).gaps(8.).fixed() };
+            let row = self.ui.tree.enter(style);
+            let ends = [n == 0, n + 1 == j.calls.len()];
+            self.ui.add(Style { position: Position::Relative, align_self: Align::Stretch, ..MIDDLE.width(30.) }, |ui| {
+                let half = |end: bool| if end { Pc(0.5) } else { Px(0.) };
+                ui.add(BLOCK.width(3.).fill(route).absolute_at([half(ends[0]), Auto, half(ends[1]), Px(13.5)]), |_| ());
+                let dot = if now { BLOCK.square(16.).fill(WHITE) } else { BLOCK.square(12.).fill(css("#101823")) };
+                let glow = if now { Shadow::drop(0., 10., route) } else { Shadow::NONE };
+                ui.add(Style { position: Position::Relative, shadow: [glow, Shadow::NONE], ..dot.round(8.).line(3., route) }, |_| ());
+            });
+            let ink = if now { AMBER } else { PAPER };
+            let gray = css("#a0afbf");
+            self.ui.text(BLOCK.width(34.).text(TEXT.size(14. / 1.2).weight(550.).color(gray)), &s.code);
+            self.ui.say(TEXT.weight(610.).color(ink), &s.name);
+            let note = self.note(s, index);
+            self.ui.text(Style { margin: [Px(0.), Px(8.), Px(0.), Auto], ..BLOCK.text(TEXT.size(12.).color(gray)) }, &note);
+            self.ui.tree.leave(row);
+            if now {
+                here = row;
+            }
+        }
+        self.ui.tree.leave(list);
+        let t12 = TEXT.size(12.).color(css("#aebed0"));
+        let foot = self.ui.tree.enter(ROW.spread().gaps(8.).pad([15., 0., 0., 0.]).fixed());
+        self.ui.say(t12, &format!("{} m 주행", grouped(round(t.distance) as i64)));
+        self.ui.control(Act::CloseStops, true, MIDDLE.gaps(8.), |ui| {
+            let t = t12.weight(660.).color(css("#ffb740"));
+            ui.say(t, "주행으로 돌아가기 ");
+            ui.icon(icons::ARROW_RIGHT, 16., t.color);
+        });
+        self.ui.tree.leave(foot);
+        (list, here)
+    }
+    fn note(&self, s: &Station, index: usize) -> String {
+        let (j, t) = (self.j, self.t);
+        if let Some(call) = j.service.as_ref().and_then(|v| v.times.get(&s.i)) {
+            let other = call.other.as_ref().filter(|o| !o.is_empty()).map_or_else(String::new, |o| format!("대피 {o} · "));
+            return other + &reading::clock(if call.depart != 0. { call.depart } else { call.arrive });
+        }
+        if index == t.current {
+            return if t.stopped() { "정차" } else { "출발" }.into();
+        }
+        if index == t.target {
+            return "다음 역".into();
+        }
+        match s.depth {
+            Some(0.) => "Ground level".into(),
+            Some(d) => format!("{} {} m", if d > 0. { "지하" } else { "지상" }, fixed(d.abs(), 1)),
+            None => fixed((s.d - j.stations[j.calls[0]].d).abs() / 1000., 1) + " km",
+        }
+    }
+
+    /// Heights of the stops, exaggerated.
+    fn profile(&mut self) {
+        let (j, t, route) = (self.j, self.t, self.route);
+        let (first, last) = (&j.stations[j.calls[0]], &j.stations[j.last()]);
+        let total = (last.d - first.d).max(0.01);
+        let lo = j.levels.iter().copied().fold(f64::INFINITY, f64::min) - 2.;
+        let hi = j.levels.iter().copied().fold(f64::NEG_INFINITY, f64::max) + 2.;
+        let x = |d: f64| 4. + 312. * ((d - first.d) / total).clamp(0., 1.);
+        let y = |m: f64| 46. - 41. * (m - lo) / (hi - lo);
+        let mut trace = String::new();
+        for (i, &m) in j.levels.iter().enumerate() {
+            let at = 4. + i as f64 / (j.levels.len() - 1) as f64 * 312.;
+            trace += &format!("{}{} {}", if i == 0 { 'M' } else { 'L' }, fixed(at, 2), fixed(y(m), 2));
+        }
+        let shape = |d: String, fill: Option<Color>, stroke: Option<Stroke>| Shape { path: Rc::new(svg::path(&d)), fill, stroke };
+        let line = |width| Some(Stroke { color: route, width, dash: Vec::new(), butt: true });
+        let circle = |x: f64, y: f64, r: f64| format!("M{} {y}A{r} {r} 0 1 1 {} {y}A{r} {r} 0 1 1 {} {y}Z", x + r, x - r, x + r);
+        let mut shapes = vec![shape(trace.clone() + "L316 53H4Z", Some(route.alpha(0.13)), None), shape(trace, None, line(1.8))];
+        shapes.extend(j.calls.iter().map(|&i| shape(circle(x(j.stations[i].d), y(j.stations[i].level), 2.3), Some(WHITE), None)));
+        shapes.push(shape(circle(x(t.position), y(t.level), 4.25), Some(css("#0d1620")), line(2.5)));
+
+        let grade = t.grade * 1000.;
+        let t11 = TEXT.size(11.).color(css("#b3c0cf"));
+        let small = TEXT.size(10.).color(css("#97a7ba"));
+        self.ui.add(COLUMN.pad([11., 12., 7., 12.]).round(10.).fill(css("#0c131b")).margin(0., 0., 14., 0.).fixed(), |ui| {
+            ui.add(ROW.spread(), |ui| {
+                ui.say(t11.weight(610.).color(css("#e0e6ed")), "구간 고도");
+                ui.say(t11, &format!("추정 구배 {}{}‰", if grade > 0. { "+" } else { "" }, fixed(grade, 1)));
+            });
+            let drawing = Picture::Drawing { shapes: shapes.into(), size: [320., 53.] };
+            ui.picture(Style { aspect: Some(320. / 53.), ..BLOCK.full_width().margin(5., 0., 5., 0.) }, drawing);
+            ui.add(ROW.spread(), |ui| {
+                ui.say(small, &first.name);
+                ui.say(small.size(9.), "추정치 · 높이 강조");
+                ui.say(small, &last.name);
+            });
+        });
+    }
+}
+/// 12345 as "12,345".
+fn grouped(n: i64) -> String {
+    let digits = n.abs().to_string();
+    let mut out = String::from(if n < 0 { "-" } else { "" });
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}

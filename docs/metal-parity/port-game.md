@@ -7,7 +7,7 @@
 | `simulation.rs` | `simulation.ts` | 주행, 문, 노치, 역전기, ATO, 정차 판정, 탈선 |
 | `seoul/driving_keys.rs` | `seoul/driving-keys.ts` | 한 손잡이·두 손잡이의 노치 이동, 누르고 있을 때의 반복 |
 | `game.rs` | `game.ts` | 키·단추·포인터, 일시정지와 결과 화면, 시점 전환, 설정 반영 |
-| `scene/world/live.rs` | | `Game`이 부르는 장면을 `RailWorld`에 연결 |
+| `scene/world/controls.rs` | | `Game`이 부르는 장면을 `RailWorld`에 연결 |
 | `session.rs` | `seoul/main.ts`의 `play` | 노선 선택에서 운행 만들기, 분기, 재시작, 회차 |
 
 ## 한 프레임
