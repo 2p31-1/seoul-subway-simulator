@@ -1,11 +1,11 @@
 # iOS 장면과 화면
 
-최종 목표는 웹 코드를 실행하지 않고 macOS와 같은 Rust 엔진으로 장면·운행·화면·소리를 만드는 앱이다. 지금 배포하는 화면은 WKWebView를 쓰는 임시 방식이고, 네이티브 화면은 실행 인자로만 켠다.
+앱은 웹 코드를 실행하지 않고 macOS와 같은 Rust 엔진으로 장면·운행·화면·소리를 만든다. WKWebView를 쓰던 이전 화면은 실기기에서 네이티브 화면을 확인할 때까지만 실행 인자로 남겨 둔다.
 
 | 화면 | 켜는 방법 | 장면·운행·UI를 만드는 쪽 | 그리기·소리 |
 |---|---|---|---|
-| 웹 페이지와 Metal | 기본 | WKWebView 안의 웹 코드 | Rust(Metal) · 웹 |
-| **네이티브** | `-NativeGame 1` | Rust | Rust(Metal) · Rust |
+| **네이티브** | 기본 | Rust | Rust(Metal) · Rust |
+| 이전 화면 | `-SceneWeb 1` | WKWebView 안의 웹 코드 | Rust(Metal) · 웹 |
 | 네이티브 비교용 | `-NativeGame web`, `SEOUL_RUST_FEATURES=web-oracle`로 빌드 | 앱 안의 JavaScriptCore | Rust(Metal) · Rust |
 
 ## 네이티브 화면
@@ -46,7 +46,8 @@ Swift는 레이어, 입력, 오디오 세션, 수명주기만 맡는다. 게임�
 | 2. 장면 | 연결됨. 남은 차이는 [port-progress.md](port-progress.md) |
 | 3. 운행 | 연결됨([port-game.md](port-game.md)) |
 | 4. 화면 | 연결됨([native-ui.md](native-ui.md), [touch-ui.md](touch-ui.md)) |
-| 5. 네이티브 화면을 기본으로 바꾸고 WKWebView 화면, `Scene/`, JavaScriptCore 연결 삭제 | 하지 않음(이전 네이티브 화면만 지움). 실기기에서 프레임·메모리·발열·소리를 확인하고 전체 화면 비교 지표가 웹 경로보다 떨어지지 않아야 한다 |
+| 5. 네이티브 화면을 기본으로 | 바꿈. 시뮬레이터에서만 확인했다 |
+| 6. WKWebView 화면, `Scene/`, JavaScriptCore 연결 삭제 | 하지 않음. 실기기에서 프레임·메모리·발열·소리를 확인한 뒤에 한다 |
 
 ### 확인
 
@@ -89,15 +90,18 @@ iOS 27.0 시뮬레이터(iPhone 17 Pro)에서 3호선 옥수 터치 시험을 �
 
 | 항목 | 처음 보는 셰이더를 기다림 | 뒤에서 만듦 |
 |---|---|---|
-| 임시 화면: 기록(CPU) 최대 | 890 ms | 57 ms |
-| 임시 화면: 가장 긴 간격(첫 그림 제외) | 1,012 ms | 203 ms |
-| 임시 화면: 100 ms를 넘은 간격 | 46번 | 16번 |
+| 이전 화면: 기록(CPU) 최대 | 890 ms | 57 ms |
+| 이전 화면: 가장 긴 간격(첫 그림 제외) | 1,012 ms | 203 ms |
+| 이전 화면: 100 ms를 넘은 간격 | 46번 | 16번 |
 | 네이티브: 첫 장면까지 | 66.8초 | 29.9초 |
 | 네이티브: 가장 긴 간격 | 재지 못함 | 140 ms |
 
 뒤에서 만드는 렌더러는 이 문서를 쓸 때 합치는 중이었다. 60 Hz로 끊김 없이 달리는지는 바쁘지 않은 기계나 실기기에서 다시 재야 한다.
 
-### 기본 화면으로 바꾼 뒤 지울 것
+### 실기기에서 확인한 뒤 지울 것
+
+이전 화면의 설정은 WebKit 저장소에 있어 네이티브 화면으로 넘어오지 않는다. 앱을 갱신하면 설정은 처음 값으로 시작한다.
+
 
 - `native/ios/Scene/`, `SceneWebHost.swift`, `SceneWebViewController.swift`, `SceneMetalView.swift`, `scripts/copy-scene.sh`가 만드는 `scene*` 자료, `host/ios_view.rs`
 - `ios_app.rs`의 `Player`와 `web` 인자. macOS의 `--live`가 없어지면 `host/jsc.rs`, `sim/page.rs`, `sim/worker.rs`, `js/`도 함께 지운다
@@ -110,7 +114,7 @@ iOS 27.0 시뮬레이터(iPhone 17 Pro)에서 3호선 옥수 터치 시험을 �
 - 장면을 여는 중에 실기기에서 앱을 떠나는 경우. 시뮬레이터는 배경의 GPU 작업을 막지 않는다
 - 기기를 돌리는 동안의 중간 프레임
 
-# 임시 배포 화면(WKWebView)
+# 이전 화면(WKWebView)
 
 iOS 앱에서 웹과 같은 장면과 화면을 얻는 방법을 비교하고 고른 결과다. 장면 묶음 형식은 [scn-format.md](scn-format.md), macOS의 방법은 [lanes.md](lanes.md)에 있다.
 

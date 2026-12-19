@@ -12,7 +12,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window.backgroundColor = .black
         self.window = window
         AudioSession.shared.configure()
-        if NativeGameViewController.requested {
+        if !UserDefaults.standard.bool(forKey: "SceneWeb") {
             AudioSession.shared.onAvailabilityChange = { [weak self] in self?.native?.setAudible($0) }
             window.rootViewController = NativeGameViewController()
         } else {
