@@ -621,7 +621,7 @@ impl SeoulLand {
             && range(x).any(|i| range(z).any(|j| self.junction.get(&(i, j)).is_some_and(|points| points.iter().any(near))))
     }
     fn formation(&self, x: f64, z: f64) -> f64 {
-        self.levels.at(&self.data.sidetracks, &self.surface, &self.envelope, &self.course, x, z)
+        self.levels.at(&self.data.sidetracks, &self.surface, &|x, z| self.envelope.adjacent(x, z), &self.course, x, z)
     }
     // These tracks are scenery only. Player and traffic geometry use the route file.
     fn side_track(&self, row: [f64; 4]) -> Option<SideTrack> {
