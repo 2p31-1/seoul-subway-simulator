@@ -2,10 +2,10 @@
 use super::{
     glsl::{self, Dimension, Scalar, Slot},
     profile::{Profiler, Stamp},
-    program::{Params, Source, assemble},
+    program::{Params, Source},
+    ready::translate,
     warm::{Builder, Entry, Made, Memo, Warmer},
 };
-use crate::skins;
 use serde::{Deserialize, Serialize};
 use std::{collections::HashMap, sync::Arc};
 use wgpu::{self as g, util::DeviceExt};
@@ -81,6 +81,7 @@ pub struct Shader {
     /// 이 셰이더를 만든 변형과 고친 이름.
     pub variant: (Params, String),
     pub program: glsl::Program,
+    label: String,
     vertex: g::ShaderModule,
     fragment: g::ShaderModule,
     pub groups: [g::BindGroupLayout; 3],
@@ -185,6 +186,7 @@ impl Shader {
             frame: vec![],
             variant: Default::default(),
             program,
+            label: label.into(),
             vertex,
             fragment,
             groups,
@@ -354,6 +356,8 @@ pub struct Gpu {
     /// 전체 화면 삼각형과 안쪽에서 보는 상자. 위치와 UV를 함께 담는다.
     quad: g::Buffer,
     cube: g::Buffer,
+    /// 전체 화면 패스의 유니폼. 값은 거의 바뀌지 않으므로 내용이 같으면 버퍼를 다시 쓴다.
+    blocks: HashMap<Vec<u8>, g::Buffer>,
 }
 
 /// Metal은 다른 앱을 배려해 동시에 컴파일하는 셰이더 수를 줄인다. 장면을 여는 동안은
@@ -429,6 +433,7 @@ impl Gpu {
             profiler: None,
             quad,
             cube,
+            blocks: HashMap::new(),
         }
     }
 
@@ -446,14 +451,14 @@ impl Gpu {
 
     /// `origin`은 원문을 구별하는 값이다. 같은 변형은 한 번만 컴파일한다.
     pub fn shader(&mut self, params: &Params, key: &str, origin: u64, source: &Source) -> Result<usize, String> {
-        if let Some(&id) = self.variants.get(&(params.clone(), origin)) {
-            return Ok(id);
+        if self.has(params, origin) {
+            return Ok(self.variants[&(params.clone(), origin)]);
         }
         let start = std::time::Instant::now();
         let ready = self.memo.lock().unwrap().remove(&(params.clone(), origin));
         let program = match ready {
             Some(p) => p,
-            None => translate(params, key, source)?,
+            None => translate(params, key, origin, source)?,
         };
         let shader = Shader::new(&self.device, &format!("{} {key} {}", params.kind, params.name), program);
         let id = self.adopt(shader, params, key, origin);
@@ -476,8 +481,24 @@ impl Gpu {
         self.shaders.len() - 1
     }
 
-    pub fn has(&self, params: &Params, origin: u64) -> bool {
-        self.variants.contains_key(&(params.clone(), origin))
+    /// 이미 있거나 미리 만들어 둔 셰이더인지. 만들어 둔 것은 파이프라인까지 가져온다.
+    pub fn has(&mut self, params: &Params, origin: u64) -> bool {
+        let name = (params.clone(), origin);
+        if self.variants.contains_key(&name) {
+            return true;
+        }
+        let Some((shader, pipelines)) = self.warmer.store.lock().unwrap().remove(&name) else {
+            return false;
+        };
+        let key = shader.label.clone();
+        let shader = self.adopt(shader, params, &key, origin);
+        for (state, pipeline) in pipelines {
+            let state = State { shader, ..state };
+            self.inputs.push(state.inputs.clone());
+            self.pipelines.push(Some(pipeline));
+            self.states.insert(state, self.pipelines.len() - 1);
+        }
+        true
     }
 
     /// 셰이더를 뒤에서 만들어 달라고 한다. 이미 부탁했으면 아무 일도 없다.
@@ -517,6 +538,11 @@ impl Gpu {
         }
     }
 
+    /// 뒤에서 만드는 것이 남아 있다.
+    pub fn busy(&self) -> bool {
+        !self.pending.is_empty() || self.builder.as_ref().is_some_and(Builder::busy)
+    }
+
     /// 뒤에서 만들다 실패한 변형.
     pub fn is_broken(&self, params: &Params, origin: u64) -> bool {
         self.broken.contains(&(params.clone(), origin))
@@ -546,7 +572,7 @@ impl Gpu {
             for _ in 0..workers {
                 s.spawn(|| {
                     while let Some((params, key, origin, source)) = list.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
-                        if let Ok(p) = translate(params, key, source) {
+                        if let Ok(p) = translate(params, key, *origin, source) {
                             self.memo.lock().unwrap().insert((params.clone(), *origin), p);
                         }
                     }
@@ -561,14 +587,14 @@ impl Gpu {
         let mut out: Vec<Entry> = vec![];
         for ((params, from), id) in &self.variants {
             let key = &self.shaders[*id].variant.1;
-            let named = super::program::source(&params.kind, key).map(|(o, s)| super::program::origin(o, &s));
-            if named != Some(*from) {
+            let key = if params.kind == "ShaderMaterial" && !params.name.is_empty() { "" } else { key };
+            if seoul_shaders::named(params, key).map(|n| n.0) != Some(*from) {
                 continue;
             }
             let states = self.states.keys().filter(|s| s.shader == *id);
             out.push(Entry {
                 params: params.clone(),
-                key: key.clone(),
+                key: key.into(),
                 states: states.map(|s| State { shader: 0, ..s.clone() }).collect(),
             });
         }
@@ -661,17 +687,23 @@ impl Gpu {
         });
         self.compile();
         let stamp = self.stamp(fill.label);
+        if self.blocks.len() > 256 {
+            self.blocks.clear();
+        }
         let shader = &self.shaders[fill.shader];
+        let (device, blocks) = (&self.device, &mut self.blocks);
         let groups: Vec<_> = (0..3)
             .map(|k| {
                 let mut data = shader.block(k, &|name| fill.values.get(name));
                 data.resize(data.len().max(16), 0);
-                let buffer = self.device.create_buffer_init(&g::util::BufferInitDescriptor {
-                    label: Some("fill"),
-                    contents: &data,
-                    usage: g::BufferUsages::UNIFORM,
+                let buffer = blocks.entry(data).or_insert_with_key(|data| {
+                    device.create_buffer_init(&g::util::BufferInitDescriptor {
+                        label: Some("fill"),
+                        contents: data,
+                        usage: g::BufferUsages::UNIFORM,
+                    })
                 });
-                shader.bind(&self.device, k, &buffer, &|t| {
+                shader.bind(device, k, buffer, &|t| {
                     let (_, view, sampler) = fill
                         .textures
                         .iter()
@@ -707,15 +739,6 @@ impl Gpu {
         pass.set_vertex_buffer(0, buffer.slice(..));
         pass.draw(0..count, 0..1);
     }
-}
-
-/// 변형의 GLSL을 조립해 번역한다.
-pub fn translate(params: &Params, key: &str, source: &Source) -> Result<glsl::Program, String> {
-    let (mut vertex, mut fragment) = assemble(params, source)?;
-    if let Some(skin) = skins::find(key) {
-        (skin.patch)(&mut vertex, &mut fragment);
-    }
-    glsl::translate(&vertex, &fragment).map_err(|e| format!("{} {key} {}: {e}", params.kind, params.name))
 }
 
 pub fn build(device: &g::Device, shader: &Shader, state: &State) -> g::RenderPipeline {

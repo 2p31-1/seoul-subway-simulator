@@ -1,0 +1,43 @@
+//! 웹의 셰이더를 조립해 WGSL로 옮긴다. `seoul-render`의 빌드 스크립트가 늘 쓰는 변형을 미리
+//! 옮겨 앱에 넣고, 앱은 그 목록에 없는 변형만 실행 중에 같은 함수로 옮긴다.
+pub mod glsl;
+pub mod program;
+pub mod skins;
+
+use program::{LIBRARY, Params, Source, assemble};
+
+/// 변형의 GLSL을 조립해 번역한다.
+pub fn translate(params: &Params, key: &str, source: &Source) -> Result<glsl::Program, String> {
+    let (mut vertex, mut fragment) = assemble(params, source)?;
+    if let Some(skin) = skins::find(key) {
+        (skin.patch)(&mut vertex, &mut fragment);
+    }
+    glsl::translate(&vertex, &fragment).map_err(|e| format!("{} {key} {}: {e}", params.kind, params.name))
+}
+
+/// 미리 옮긴 셰이더를 찾는 값. 원문이 달라지면 값도 달라진다.
+pub fn name(params: &Params, origin: u64) -> u64 {
+    program::hash(&[&serde_json::to_string(params).expect("shader variant"), &origin.to_string()])
+}
+
+/// 변형의 원문과 그것을 구별하는 값. 이름으로 찾을 수 없으면 `None`이다.
+pub fn named(params: &Params, key: &str) -> Option<(u64, Source)> {
+    if key.is_empty()
+        && let Some((_, source)) = passes().into_iter().find(|p| p.0 == *params)
+    {
+        return Some((0, source.clone()));
+    }
+    let (from, source) = program::source(&params.kind, key)?;
+    Some((program::origin(from, &source), source))
+}
+
+/// 재질과 상관없이 늘 쓰는 셰이더: 하늘, 환경맵 필터, 후처리.
+pub fn passes() -> Vec<(Params, &'static Source)> {
+    let film = LIBRARY.film.iter().filter(|(name, _)| *name != "dissolve").map(|(name, s)| (Params::film(name), s));
+    let filters = LIBRARY.pmrem.iter().map(|(name, s)| (Params::faces(name), s));
+    let mut out: Vec<_> = film.chain(filters).collect();
+    out.push((Params::faces("CubemapFromEquirect"), &LIBRARY.sky));
+    out.push((Params::faces("Station radiance"), &LIBRARY.film["dissolve"]));
+    out.push((Params::background(), &LIBRARY.library["BackgroundCubeMaterial"]));
+    out
+}

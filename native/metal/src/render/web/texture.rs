@@ -310,7 +310,9 @@ impl Mipper {
 fn arrange<'a>(data: &'a [u8], stride: usize, half: bool, look: &Look) -> std::borrow::Cow<'a, [u8]> {
     let mut data = std::borrow::Cow::Borrowed(data);
     if look.flip_y {
-        data = data.chunks_exact(stride).rev().flatten().copied().collect::<Vec<_>>().into();
+        let mut turned = Vec::with_capacity(data.len());
+        data.chunks_exact(stride).rev().for_each(|row| turned.extend_from_slice(row));
+        data = turned.into();
     }
     if look.premultiply && !half {
         for p in data.to_mut().chunks_exact_mut(4) {

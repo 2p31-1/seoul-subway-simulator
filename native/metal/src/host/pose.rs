@@ -4,6 +4,10 @@
 //! ```sh
 //! seoul-metal --headless --mute --scene pose.json --native --capture out.png [--frames N] [--size WxH]
 //! ```
+//!
+//! `--act door|run` then works the doors or the power handle for `--seconds`
+//! in steps of 1/`--fps`, and keeps `--marks` pictures as out.png.1.png and so
+//! on. scripts/parity/motion.mjs makes the same steps in the web build.
 use seoul_render::{
     frame::Frame,
     scene::{Renderer, Stats},
@@ -17,7 +21,7 @@ use seoul_port::scene::world::{RailWorld, lighting::probe_position, view::Mode};
 use seoul_port::seoul::city::set_source_dir;
 use seoul_port::seoul::environment::{Preferences, Quality, Weather, environmental_start};
 use seoul_port::seoul::network::{Database, boardable, departure, seoul_network};
-use seoul_port::simulation::{self, Phase, Simulation};
+use seoul_port::simulation::{self, Phase, Reverser, Simulation};
 use serde::Deserialize;
 use std::path::Path;
 use std::sync::Arc;
@@ -102,10 +106,14 @@ pub struct Posed {
     pub prefs: Preferences,
     /// Milliseconds of the clock that paces mirrors and monitors.
     now: f64,
+    /// Code and name of the station of the pose.
+    stop: [String; 2],
 }
 
 impl Posed {
-    /// The same steps as `open` and `arrange` of js/host/index.js.
+    /// The trip as it opens, in the cab at the first platform. Draw it once
+    /// before `place`: the web takes the reflections of that station from
+    /// there, with the lamps that are lit around the cab.
     pub fn open(pose: &Pose, aspect: f64, sink: &mut dyn SceneSink) -> Result<Self, String> {
         let database = seoul_port::seoul::city::read("data/seoul.json")?;
         let database = Database::read(&database).map_err(|e| format!("seoul.json: {e}"))?;
@@ -138,11 +146,16 @@ impl Posed {
         // The web draws the first station before the train is moved. The
         // cars on its roads set out then.
         world.render(&sim, &prefs, 1e6, 0., true, sink);
-        let mut out = Self { sim, world, prefs, now: 1e6 };
-        out.arrange(pose, &stops[at].code, &stops[at].name, sink)?;
-        out.now += 250.;
-        out.world.render(&out.sim, &out.prefs, out.now, 0., true, sink);
-        Ok(out)
+        let stop = [stops[at].code.clone(), stops[at].name.clone()];
+        Ok(Self { sim, world, prefs, now: 1e6, stop })
+    }
+
+    /// Move the train and the eye to the pose.
+    pub fn place(&mut self, pose: &Pose, sink: &mut dyn SceneSink) -> Result<(), String> {
+        let [code, name] = self.stop.clone();
+        self.arrange(pose, &code, &name, sink)?;
+        self.refresh(sink);
+        Ok(())
     }
 
     /// The trip begins at a platform, so a place before one needs an
@@ -273,6 +286,9 @@ fn capture(args: &[String], public: &Path) -> Result<(), String> {
     println!("렌더러 {:.0} ms", ms(start));
     let start = Instant::now();
     let mut posed = Posed::open(&pose, size[0] as f64 / size[1] as f64, &mut renderer)?;
+    renderer.settle();
+    posed.draw(&mut renderer, size);
+    posed.place(&pose, &mut renderer)?;
     println!("장면 만들기 {:.0} ms", ms(start));
     let start = Instant::now();
     renderer.settle();
@@ -308,8 +324,51 @@ fn capture(args: &[String], public: &Path) -> Result<(), String> {
     if let Some(path) = value("--capture") {
         save(Path::new(path), size, &renderer.pixels())?;
         println!("Saved {path}");
+        if let Some(act) = value("--act") {
+            let number = |name: &str, usual: usize| value(name).map_or(Ok(usual), |n| n.parse().map_err(|_| format!("{name} 정수")));
+            let (seconds, marks, fps) = (number("--seconds", 6)?, number("--marks", 4)?, number("--fps", 15)?);
+            let run = Act { door: act == "door", every: seconds * fps / marks.max(1), marks, fps: fps as f64 };
+            run.play(&mut posed, &mut renderer, size, path)?;
+        }
     }
     Ok(())
+}
+
+/// The drive of `--act`.
+struct Act {
+    door: bool,
+    /// Steps between two pictures.
+    every: usize,
+    marks: usize,
+    fps: f64,
+}
+impl Act {
+    fn play(&self, posed: &mut Posed, renderer: &mut Renderer, size: [u32; 2], path: &str) -> Result<(), String> {
+        if self.door {
+            posed.sim.use_door();
+        } else {
+            (posed.sim.reverser, posed.sim.notch) = (Reverser::Forward, 5);
+        }
+        // The game counts the seconds after the last stop and hands them on.
+        let mut unloading = 0.;
+        for i in 1..=self.every * self.marks {
+            posed.sim.step(1. / self.fps);
+            if posed.sim.phase == Phase::End {
+                unloading += 1. / self.fps;
+            }
+            posed.now = 1e7 + i as f64 * 1000. / self.fps;
+            posed.world.render(&posed.sim, &posed.prefs, posed.now, unloading, true, renderer);
+            renderer.settle();
+            posed.draw(renderer, size);
+            renderer.wait();
+            if i % self.every == 0 {
+                let (file, s) = (format!("{path}.{}.png", i / self.every), &posed.sim);
+                save(Path::new(&file), size, &renderer.pixels())?;
+                println!("mark {:?} {} {} {}", s.phase, s.doors, s.speed, s.position);
+            }
+        }
+        Ok(())
+    }
 }
 
 #[cfg(test)]

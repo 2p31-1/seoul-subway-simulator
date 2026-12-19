@@ -130,6 +130,8 @@ pub struct Native {
     seen: u64,
     next: u32,
     models: BTreeMap<u64, Placement>,
+    /// 비교할 때 웹 재질의 차례를 물려받은 재질.
+    ranks: HashMap<Mat, u64>,
     shapes: HashMap<usize, Solid>,
     materials: Map<(Mat, bool), Surface>,
     textures: Map<u64, Loaded>,
@@ -177,6 +179,13 @@ impl Renderer {
         self.prepare_frames();
     }
 
+    /// 웹 묶음의 재질과 바꿔 비교할 때 그 재질이 그려지던 차례를 준다. 깊이가 같은 면에서 드러난다.
+    /// 모델을 넣기 전에 부른다.
+    #[cfg(feature = "oracle")]
+    pub fn rank_as(&mut self, key: Mat, web: u64) {
+        self.native.ranks.insert(key, web);
+    }
+
     /// 웹 묶음의 역 반사(`probe`) 패스에서 뺄 모델을 정한다. 웹은 그동안 열차를 숨긴다.
     /// `apply`가 패스를 새로 만들므로 그 뒤에 부른다.
     pub fn hide_from_probes(&mut self, ids: &[ModelId]) {
@@ -204,7 +213,7 @@ impl Renderer {
         self.photos().request(path);
     }
 
-    fn photos(&mut self) -> &mut Photos {
+    pub(super) fn photos(&mut self) -> &mut Photos {
         let public = &self.public;
         self.native.photos.get_or_insert_with(|| Photos::new(public.clone()))
     }
@@ -413,6 +422,7 @@ impl Renderer {
             let pixels = match pixels {
                 Ok(p) => p,
                 Err(e) => {
+                    self.wanted.remove(&path);
                     self.fail(format!("텍스처: {e}"));
                     continue;
                 }
@@ -421,6 +431,12 @@ impl Renderer {
                 self.set_panorama(id, &pixels);
             }
             self.native.panoramas.retain(|p| p.0 != path);
+            if path.ends_with(".hdr") {
+                self.keep_panorama(&path, &pixels);
+            }
+            if let Err(e) = self.photo_arrived(&path, &pixels) {
+                self.fail(format!("텍스처: {e}"));
+            }
             for (key, p) in &mut self.native.pictures {
                 if p.texture.is_some() || key.0 != Source::File(path.clone()) {
                     continue;
@@ -490,7 +506,7 @@ impl Renderer {
         let kit = self.native.kit.clone().expect("재질표를 먼저 이어야 합니다.");
         let source = if key.1 { kit.vertex_material(key.0) } else { kit.material(key.0) };
         // 웹 재질의 번호는 모두 이보다 작다. 순번은 모델을 넣는 순서대로 매겨진다.
-        let rank = NATIVE as u64 + kit.made(key.0, key.1);
+        let rank = self.native.ranks.get(&key.0).copied().unwrap_or(NATIVE as u64 + kit.made(key.0, key.1));
         let name = program_key(&source);
         let program = if name.is_empty() { None } else { self.native_program(&name, kind_name(source.lighting)) };
         let waiting = program.is_none() && !name.is_empty();
@@ -829,7 +845,11 @@ impl SceneSink for Renderer {
         i.clusters.clear();
         assert!(first + instances.len() <= i.capacity as usize, "인스턴스가 처음 개수를 넘습니다.");
         let at = (i.first as usize + first) * size_of::<Instance>();
-        self.gpu.queue.write_buffer(&i.buffer, at as u64, bytemuck::cast_slice(instances));
+        self.uploads.push(&i.buffer, at as u64, bytemuck::cast_slice(instances));
+        if self.uploads.is_heavy() {
+            let part = self.uploads.flush(&self.gpu.device);
+            self.gpu.queue.submit(part);
+        }
     }
 
     fn set_instance_count(&mut self, id: ModelId, draw: usize, count: usize) {

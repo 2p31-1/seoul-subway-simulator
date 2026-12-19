@@ -1656,18 +1656,28 @@ name = "seoul-render"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
+ "flate2",
  "glam",
  "image",
  "log",
- "naga",
  "objc2-metal 0.3.2",
  "png",
  "pollster",
  "seoul-canvas",
  "seoul-port",
+ "seoul-shaders",
  "serde",
  "serde_json",
  "wgpu",
+]
+
+[[package]]
+name = "seoul-shaders"
+version = "0.1.0"
+dependencies = [
+ "naga",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

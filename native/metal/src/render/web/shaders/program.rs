@@ -2,12 +2,16 @@
 //!
 //! 원문은 빌드 때 `scripts/web-shaders.mjs`가 설치된 three.js와 웹 소스에서 뽑는다.
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, sync::LazyLock};
+use std::{
+    collections::BTreeMap,
+    sync::{Arc, LazyLock},
+};
 
 #[derive(Deserialize, Clone, Debug)]
 pub struct Source {
-    pub vertex: String,
-    pub fragment: String,
+    // 그리기마다 베끼므로 글은 나눠 쓴다.
+    pub vertex: Arc<str>,
+    pub fragment: Arc<str>,
     #[serde(default)]
     pub defines: BTreeMap<String, serde_json::Value>,
 }
@@ -31,7 +35,7 @@ impl Cover {
     pub fn patch(&self, source: &Source, weight: f64) -> Source {
         let body = self.body.replace("WEIGHT", &format!("{weight:.3}"));
         Source {
-            fragment: self.head.clone() + &source.fragment.replacen(&self.spot, &body, 1),
+            fragment: (self.head.clone() + &source.fragment.replacen(&self.spot, &body, 1)).into(),
             ..source.clone()
         }
     }
@@ -61,8 +65,8 @@ struct Patched {
     kind: String,
     defines: BTreeMap<String, serde_json::Value>,
     /// 비어 있으면 three.js의 원문 그대로다.
-    vertex: Option<String>,
-    fragment: Option<String>,
+    vertex: Option<Arc<str>>,
+    fragment: Option<Arc<str>>,
 }
 
 /// 재질 종류와 이름으로 찾은 원문. `defines`는 재질에 붙은 것이다.
@@ -71,7 +75,7 @@ pub fn patched(kind: &str, name: &str) -> Option<Source> {
         LazyLock::new(|| serde_json::from_str(include_str!("programs.json")).expect("shader table"));
     let found = TABLE.iter().find(|p| p.kind == kind && p.name == name)?;
     let plain = LIBRARY.library.get(kind);
-    let side = |own: &Option<String>, plain: Option<&String>| own.clone().or_else(|| plain.cloned());
+    let side = |own: &Option<Arc<str>>, plain: Option<&Arc<str>>| own.clone().or_else(|| plain.cloned());
     Some(Source {
         vertex: side(&found.vertex, plain.map(|p| &p.vertex))?,
         fragment: side(&found.fragment, plain.map(|p| &p.fragment))?,
@@ -126,8 +130,7 @@ pub struct Params {
     pub instance_color: bool,
     pub instance_morph: bool,
     pub fog: bool,
-    /// 환경맵의 마지막 밉 번호와 면 크기.
-    pub environment: Option<(u32, u32)>,
+    pub environment: bool,
     /// 쓰는 맵의 이름(`normalMap` 등)과 UV 채널.
     pub maps: Vec<(String, u8)>,
     pub normals: bool,
@@ -149,6 +152,43 @@ pub struct Params {
     /// 화면에 바로 쓰는 패스만 sRGB로 내보낸다.
     pub srgb_output: bool,
     pub lights: Lights,
+}
+
+impl Params {
+    /// 후처리 한 단계.
+    pub fn film(name: &str) -> Self {
+        Self {
+            kind: "ShaderMaterial".into(),
+            name: name.into(),
+            srgb_output: name == "composite",
+            ..Default::default()
+        }
+    }
+
+    /// 환경맵의 여섯 면을 채우는 필터.
+    pub fn faces(name: &str) -> Self {
+        Self {
+            kind: "ShaderMaterial".into(),
+            name: name.into(),
+            flip: true,
+            ..Default::default()
+        }
+    }
+
+    pub fn background() -> Self {
+        Self {
+            kind: "BackgroundCubeMaterial".into(),
+            flip: true,
+            ..Default::default()
+        }
+    }
+
+    /// 낮은 화질의 변형. 그림자가 없다.
+    pub fn without_shadows(mut self) -> Self {
+        self.shadows = false;
+        (self.lights.directional_shadows, self.lights.spot_shadows) = (0, 0);
+        self
+    }
 }
 
 fn resolve(source: &str, out: &mut String) -> Result<(), String> {
@@ -300,8 +340,8 @@ pub fn assemble(p: &Params, source: &Source) -> Result<(String, String), String>
     };
     on(p.fog, "USE_FOG");
     on(p.fog, "FOG_EXP2");
-    on(p.environment.is_some(), "USE_ENVMAP");
-    on(p.environment.is_some(), "ENVMAP_MODE_REFLECTION");
+    on(p.environment, "USE_ENVMAP");
+    on(p.environment, "ENVMAP_MODE_REFLECTION");
     on(p.alphas, "USE_COLOR_ALPHA");
     on(p.points_uv, "USE_POINTS_UV");
     on(p.flat, "FLAT_SHADED");
@@ -387,13 +427,14 @@ layout(location = 0) out highp vec4 pc_fragColor;
             fragment += &format!("#define {name}\n");
         }
     };
-    if let Some((lod, size)) = p.environment {
+    if p.environment {
         on(true, "ENVMAP_TYPE_PMREM");
         // Standard 재질에는 combine이 없고 나머지는 기본값이 곱하기다.
         on(p.kind.contains("Standard") || p.kind.contains("Physical"), "ENVMAP_BLENDING_NONE");
         on(p.kind.contains("Lambert") || p.kind.contains("Phong"), "ENVMAP_BLENDING_MULTIPLY");
-        on(true, &format!("ENVMAP_MAX_LOD {lod}.0"));
-        on(true, &format!("ENVMAP_SIZE {size}.0"));
+        // three.js는 환경맵의 크기를 상수로 적는다. 그러면 크기가 다른 환경맵으로 바뀌는 갱구에서
+        // 보이는 재질이 모두 새 셰이더가 되므로 유니폼으로 받는다.
+        on(true, "ENVMAP_MAX_LOD web_envMapMaxLod");
     }
     on(p.alpha_test, "USE_ALPHATEST");
     on(p.colors || p.instance_color, "USE_COLOR");
@@ -403,6 +444,9 @@ layout(location = 0) out highp vec4 pc_fragColor;
     on(sky, "ENVMAP_TYPE_CUBE");
     if let Some(n) = p.depth_packing {
         on(true, &format!("DEPTH_PACKING {n}"));
+    }
+    if p.environment {
+        fragment += "uniform float web_envMapMaxLod;\n";
     }
     fragment += "uniform mat4 viewMatrix;\nuniform vec3 cameraPosition;\nuniform bool isOrthographic;\n";
     resolve(&LIBRARY.chunks["colorspace_pars_fragment"], &mut fragment)?;
@@ -444,7 +488,7 @@ mod tests {
         Params {
             kind: "MeshStandardMaterial".into(),
             fog: true,
-            environment: Some((5, 256)),
+            environment: true,
             normals: true,
             double: true,
             shadows: true,
@@ -538,7 +582,7 @@ mod tests {
             let p = Params {
                 kind: kind.into(),
                 depth_packing: (kind == "MeshDepthMaterial").then_some(3200),
-                environment: kind.contains("Lambert").then_some((5, 256)),
+                environment: kind.contains("Lambert"),
                 ..standard()
             };
             build(&p, &LIBRARY.library[kind]);
