@@ -546,9 +546,11 @@ pub fn replay(
             times[2].push(spent);
             let new = stage.scene.gpu.pipelines() - known;
             rows.push(format!(
-                "{clock:.3}\t{:.2}\t{applied:.2}\t{recorded:.2}\t{spent:.2}\t{:.2}\t{new}\t{waiting}",
+                "{clock:.3}\t{:.2}\t{applied:.2}\t{recorded:.2}\t{spent:.2}\t{:.2}\t{new}\t{waiting}\t{:.1}\t{:.1}",
                 update.spent,
-                began.elapsed().as_secs_f64() * 1e3
+                began.elapsed().as_secs_f64() * 1e3,
+                update.work[0],
+                update.work[1]
             ));
             if spent > 50. {
                 println!("느린 화면 {clock:.2}초 {spent:.0} ms, 새 파이프라인 {new}");
