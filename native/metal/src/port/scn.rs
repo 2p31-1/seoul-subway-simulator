@@ -119,15 +119,14 @@ impl Packet {
     /// place. Returns how many draws went and came, and the names of
     /// materials the packet does not have.
     pub fn swap(&mut self, objects: &HashSet<u64>, models: &[Model], kit: &Surfaces) -> (usize, usize, Vec<String>) {
-        let gone: HashSet<u64> = self
+        let gone: HashMap<u64, u64> = self
             .list("draw")
             .iter()
             .filter(|d| objects.contains(&d["object"].as_u64().unwrap()))
-            .map(|d| d["id"].as_u64().unwrap())
+            .map(|d| (d["id"].as_u64().unwrap(), d["material"].as_u64().unwrap()))
             .collect();
         // Materials the removed draws used come before others of one name.
-        let used: HashSet<u64> =
-            self.list("draw").iter().filter(|d| gone.contains(&d["id"].as_u64().unwrap())).map(|d| d["material"].as_u64().unwrap()).collect();
+        let used: HashSet<u64> = gone.values().copied().collect();
         let mut materials: HashMap<(String, bool), u64> = HashMap::new();
         for m in self.list("material").clone() {
             let key = (m["name"].as_str().unwrap_or("").to_string(), m["vertexColors"].as_bool().unwrap_or(false));
@@ -136,7 +135,7 @@ impl Packet {
                 materials.insert(key, id);
             }
         }
-        self.list("draw").retain(|d| !gone.contains(&d["id"].as_u64().unwrap()));
+        self.list("draw").retain(|d| !gone.contains_key(&d["id"].as_u64().unwrap()));
         let mut missing = vec![];
         let mut shapes: HashMap<usize, u64> = HashMap::new();
         let mut fresh = vec![];
@@ -163,25 +162,32 @@ impl Packet {
             let world = |i: usize| pass["camera"]["world"][i].as_f64().unwrap();
             let eye = crate::geom::v3(world(12), world(13), world(14));
             let layers = pass["camera"]["layers"].as_u64().unwrap() as u32;
+            // three.js sorts opaque draws by material, then in the order they
+            // were made. Where surfaces touch, that order decides the pixel,
+            // so each draw goes where the first of its material was.
+            // Parts that are not on screen yet appear a little later than at
+            // their full distance, as with `LOD`.
+            let mut left: Vec<(u32, u64)> = fresh
+                .iter()
+                .filter(|((_, mask, _), range)| {
+                    mask & layers != 0 && range.is_none_or(|r| (r.near..r.far * (1. - r.hysteresis)).contains(&eye.distance_to(r.center)))
+                })
+                .map(|((id, _, material), _)| (*id as u32, *material))
+                .collect();
             let mut out = vec![];
-            let mut placed = false;
             for id in self.ids(&pass["draws"]) {
-                if !gone.contains(&(id as u64)) {
+                let Some(material) = gone.get(&(id as u64)) else {
                     out.push(id);
                     continue;
-                }
-                if !placed {
-                    placed = true;
-                    for ((id, mask), range) in &fresh {
-                        // A still picture is the first look at each part, which
-                        // begins hidden.
-                        let near = range.is_none_or(|r| (r.near..r.far * (1. - r.hysteresis)).contains(&eye.distance_to(r.center)));
-                        if mask & layers != 0 && near {
-                            out.push(*id as u32);
-                        }
+                };
+                left.retain(|(new, m)| {
+                    if m == material {
+                        out.push(*new);
                     }
-                }
+                    m != material
+                });
             }
+            out.extend(left.iter().map(|d| d.0));
             let bytes: Vec<u8> = out.iter().flat_map(|i| i.to_le_bytes()).collect();
             self.json["pass"][p]["draws"] = self.array(&bytes, "u32", 1, 4);
         }
