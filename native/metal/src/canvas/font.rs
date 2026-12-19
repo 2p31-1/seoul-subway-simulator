@@ -46,8 +46,9 @@ pub struct Font {
     pub descent: f32,
     pub gap: f32,
     em: std::cell::OnceCell<(f64, f64)>,
-    /// Thickened glyphs by their transform, with the place in a pixel.
-    pub(crate) bold: RefCell<HashMap<(Glyph, [u64; 6]), super::surface::Stamp>>,
+    /// Glyphs drawn as outlines by their transform, with the place in a
+    /// pixel, and by the stroke of their edge.
+    pub(crate) stamps: RefCell<HashMap<(Glyph, [u64; 6], [u64; 3]), super::surface::Stamp>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -318,7 +319,7 @@ impl Library {
             descent: descent.round() as f32,
             gap: gap as f32,
             em: Default::default(),
-            bold: RefCell::default(),
+            stamps: RefCell::default(),
         });
         self.fonts
             .insert((id, spec.size, spec.tabular), font.clone());

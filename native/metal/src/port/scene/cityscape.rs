@@ -8,7 +8,7 @@ use super::building_clearance::{fit_building, inside_building};
 use super::distant_city::{self, DistantCity};
 use super::geometry::{Batch, OnStreet};
 use super::infill::load_seoul_buildings;
-use super::land::{Cell, Land};
+use super::land::{Cell, Land, Towers};
 use super::materials::LightMode;
 use super::riverbus::river_bus_footprint;
 use super::road_network::RoadNetwork;
