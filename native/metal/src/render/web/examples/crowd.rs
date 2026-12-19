@@ -70,8 +70,12 @@ fn compare(base: &str, public: &Path) -> Failure {
     shared::ride(&input, &course, &mut people, &mut renderer);
     shared::stroll(&input, &mut parade, &mut renderer);
     renderer.settle();
-    // 반사와 CCTV는 묶음이 올 때만 다시 그린다.
+    // 반사는 묶음이 올 때만 다시 그린다. 웹처럼 차 안 승객을 빼고 찍은 뒤 다시 보인다.
+    let aboard: Vec<_> = people.aboard().collect();
+    aboard.iter().for_each(|id| renderer.set_node_visible(*id, 0, false));
     renderer.apply(&bare)?;
+    renderer.render(SIZE);
+    aboard.iter().for_each(|id| renderer.set_node_visible(*id, 0, true));
     let ported = shoot(&mut renderer, format!("{base}.port.png"))?;
     let [_, far, _] = differ(&web, &empty);
     let [n, _, most] = differ(&web, &ported);
