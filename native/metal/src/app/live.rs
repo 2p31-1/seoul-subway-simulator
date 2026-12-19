@@ -561,10 +561,10 @@ pub fn replay(
     let mut worker = Worker::spawn(setup, (width, height, scale));
     let mut clock = 0.;
     let mut sound = record.map(|_| Sound::offline());
-    let mut times = [Vec::new(), Vec::new()];
+    let mut times = [Vec::new(), Vec::new(), Vec::new()];
     let mut step = |worker: &mut Worker,
                     stage: &mut Stage,
-                    times: &mut [Vec<f64>; 2]|
+                    times: &mut [Vec<f64>; 3]|
      -> Result<(), String> {
         clock += 1. / 60.;
         worker.advance(1. / 60., start_wall + clock * 1000.);
@@ -663,7 +663,7 @@ pub fn replay(
         }
     }
     if let (Some(path), Some(sound)) = (record, &sound) {
-        std::fs::write(path, sound.wav()).map_err(|e| format!("{}: {e}", path.display()))?;
+        sound.save(path)?;
         println!("Saved {}", path.display());
     }
     for (name, times) in ["작업 스레드", "장면 CPU 기록", "장면 GPU 완료까지"].into_iter().zip(&mut times) {

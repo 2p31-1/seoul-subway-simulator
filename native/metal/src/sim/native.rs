@@ -332,7 +332,10 @@ impl Native {
         });
         let patches = self.with(|session, scene| session.frame(scene, now, wall, glide));
         self.draw();
-        self.mix();
+        if let Some(sound) = &mut self.sound {
+            sound.wait(now / 1000.);
+            self.session.caption(&sound.caption_text());
+        }
         patches.into_iter().map(patch).collect()
     }
     fn draw(&mut self) {

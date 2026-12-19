@@ -94,6 +94,7 @@ impl Ride {
             hidden: false,
             score: false,
             branches: Vec::new(),
+            caption: String::new(),
         };
         Self { journey: readings::journey(sim), trip: readings::trip(sim, clock), show, clock, scored: None, branches: Vec::new(), pick, game }
     }
@@ -457,6 +458,13 @@ impl Session {
         let departures = service::departures(&table.runs, &code, pick.stop, pick.way.into(), day);
         let departures = departures.iter().map(|b| (places[&Arc::as_ptr(&b.run)], b.at)).collect();
         Ok(Arc::new(Day { runs: table.shown.clone(), departures }))
+    }
+
+    /// What the station says without a voice, or nothing.
+    pub fn caption(&mut self, text: &str) {
+        if let Some(ride) = self.ride.as_mut().filter(|r| r.show.caption != text) {
+            ride.show.caption = text.into();
+        }
     }
 
     // Frames.
