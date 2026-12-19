@@ -20,6 +20,7 @@ use super::sindorim::sindorim_aprons;
 use super::stop_guide::fit_stop_guide;
 use super::turnout::{platform_access, platform_end};
 use super::way::{gap_at, gate_of_tunnel, proportions, siding_at};
+use crate::texture::Texture;
 use crate::canvas::canvas_map;
 use crate::course::{Course, Platform};
 use crate::js;
@@ -237,15 +238,15 @@ impl Station {
             open: 0.,
         }
     }
-    /// Redraws the departure board when what it shows has changed.
-    pub fn update_board(&mut self, sim: &BoardInput) -> bool {
+    /// The new picture of the departure board, when what it shows has
+    /// changed. Lettering takes several milliseconds, so it is drawn on
+    /// another thread; then it goes to `labels.led`.
+    pub fn board_picture(&mut self, sim: &BoardInput) -> Option<impl FnOnce() -> Texture + Send + use<>> {
         if !self.kit.has(self.labels.led) {
-            return false;
+            return None;
         }
-        let Some(shown) = self.board.update(sim) else { return false };
-        let map = canvas_map(1280., 360., |p, _, _| self.board.draw(p, &shown));
-        self.kit.edit(self.labels.led, false, |m| m.map = Some(Arc::new(map)));
-        true
+        let (shown, screen) = (self.board.update(sim)?, self.board.screen());
+        Some(move || canvas_map(1280., 360., |p, _, _| screen.draw(p, &shown)))
     }
     /// Call `labels.update_guide` for the stopping guide.
     pub fn update(&mut self, open: f64, elapsed: f64) -> Moved {

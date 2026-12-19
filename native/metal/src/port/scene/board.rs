@@ -291,7 +291,7 @@ struct State {
 pub struct StationBoard {
     course: Arc<Course>,
     st: Platform,
-    screen: PlatformScreen,
+    screen: Arc<PlatformScreen>,
     metro: bool,
     last: Option<State>,
     nearby: Option<Vec<Nearby>>,
@@ -303,7 +303,7 @@ impl StationBoard {
         Self {
             course: course.clone(),
             st: st.clone(),
-            screen: PlatformScreen::new(course, st, korail),
+            screen: Arc::new(PlatformScreen::new(course, st, korail)),
             metro: !korail && code[0] == b'K' && code.get(1).is_some_and(|c| (b'1'..=b'8').contains(c)),
             last: None,
             nearby: None,
@@ -323,6 +323,10 @@ impl StationBoard {
     }
     pub fn draw(&self, p: &Pen, d: &BoardDisplay) {
         self.screen.draw(p, d);
+    }
+    /// The screen alone, to draw on another thread.
+    pub fn screen(&self) -> Arc<PlatformScreen> {
+        self.screen.clone()
     }
     /// The new contents, or `None` while nothing shown has changed.
     pub fn update(&mut self, sim: &BoardInput) -> Option<BoardDisplay> {
