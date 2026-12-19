@@ -569,8 +569,6 @@ mod tests {
         });
     }
 
-    /// Milliseconds this thread has run, which other work on the machine
-    /// disturbs less than the clock on the wall.
     /// A booked train runs, and every lamp of the line changes when and as it
     /// does on the web. Only the instances `update` names are written.
     #[test]
@@ -623,6 +621,8 @@ mod tests {
         });
     }
 
+    /// Milliseconds this thread has run, which other work on the machine
+    /// disturbs less than the clock on the wall.
     fn cpu() -> f64 {
         unsafe extern "C" {
             fn clock_gettime_nsec_np(clock: u32) -> u64;
