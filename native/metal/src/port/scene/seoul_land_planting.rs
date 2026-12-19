@@ -416,6 +416,78 @@ mod tests {
         });
     }
 
+    /// CPU time of this thread in ms, which other work on the machine
+    /// disturbs less than the clock on the wall.
+    fn cpu_ms() -> f64 {
+        #[repr(C)]
+        struct Timespec(i64, i64);
+        unsafe extern "C" {
+            fn clock_gettime(clock: i32, out: *mut Timespec) -> i32;
+        }
+        const THREAD_CPU: i32 = if cfg!(target_vendor = "apple") { 16 } else { 3 };
+        let mut t = Timespec(0, 0);
+        assert_eq!(unsafe { clock_gettime(THREAD_CPU, &mut t) }, 0);
+        t.0 as f64 * 1e3 + t.1 as f64 / 1e6
+    }
+    /// The cells along whole lines: made for the first time, then again.
+    #[test]
+    #[ignore = "measures"]
+    fn timing() {
+        use crate::seoul::{city::read, network::{Database, departure, seoul_network}};
+        let data = LandData::load().unwrap();
+        let db = Database::read(&read("data/seoul.json").unwrap()).unwrap();
+        let net = seoul_network(&db);
+        let kit = Surfaces::open();
+        kit.set("Seoul foliage", Material::standard());
+        street_materials(&kit);
+        for code in ["K1", "K2", "K3", "K4", "K7", "Kc"] {
+            let line = net.iter().find(|l| l.code == code).unwrap();
+            let (plan, tracks) = departure(&db, code, line.stops.len() / 3, 1., None, None);
+            let course = Arc::new(Course::new(&plan.line, plan.dir, &tracks));
+            let land = SeoulLand::new(&course, &data, &Arc::new(Clearance::new(&course)));
+            let segments =
+                |cell: Cell| land.roads.cell(cell).map(|id| &land.roads[id]).map(|r| [r.x, r.z, r.u, r.v, r.width]);
+            let hamlet = jeongok_lots(&land.cover.cover, segments);
+            let p = Planting {
+                course: &course,
+                land: &*land,
+                cover: &land.cover.cover,
+                envelope: &land.envelope,
+                water: &data.water,
+                woodland: &data.woodland,
+                hamlet: &hamlet,
+            };
+            let mut cells: Vec<Cell> = vec![];
+            for d in upto(0., course.length, 100.) {
+                let f = course.frame(d);
+                let cell = ((f.x / 250.).floor() as i32, (f.z / 250.).floor() as i32);
+                if !cells.contains(&cell) {
+                    cells.push(cell);
+                }
+            }
+            for pass in ["first", "again", "again"] {
+                let mut times: Vec<_> = cells
+                    .iter()
+                    .map(|cell| {
+                        let start = cpu_ms();
+                        let model = near_cell(&p, &course, &kit, *cell, vec![], true);
+                        (cpu_ms() - start, *cell, model.draws.len())
+                    })
+                    .collect();
+                times.sort_by(|a, b| a.0.total_cmp(&b.0));
+                let n = times.len();
+                let over = times.iter().filter(|t| t.0 > 2.).count();
+                println!("{code} {pass}: {n} cells, median {:.2}, 95% {:.2}, over 2 ms {over}, most {:.2?}", times[n / 2].0, times[n * 95 / 100].0, &times[n.saturating_sub(3)..]);
+            }
+            let f = course.frame(course.length / 2.);
+            for pass in ["first", "again"] {
+                let start = cpu_ms();
+                let model = far_cells(&p, &course, &kit, f.x, f.z);
+                println!("{code} far {pass}: {:.1} ms, {} draws", cpu_ms() - start, model.draws.len());
+            }
+        }
+    }
+
     /// The 'Fields' batch of `stream`. `rows` are the streets of the cell, and
     /// without `whole` only the trees are planted.
     fn near_cell(p: &Planting, course: &Arc<Course>, kit: &Arc<Surfaces>, cell: Cell, rows: Vec<f64>, whole: bool) -> Model {
