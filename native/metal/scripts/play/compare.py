@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """웹 코드를 실행하는 창(--live)과 JavaScript 없는 창(--native)에 같은 조작을 넣고 같은 순간의 화면을 비교한다.
 
+    cargo build --release --features web-oracle --target-dir target
     python3 scripts/play/compare.py <결과 폴더> [장면 이름...]
 
 두 쪽 모두 같은 간격으로 진행하므로 운행 상태는 같다. 60 Hz에서는 문과 부저의 끝이 프레임과 정확히

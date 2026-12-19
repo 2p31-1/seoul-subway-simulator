@@ -147,6 +147,7 @@ uint32_t seoul_metal_app_news(const SeoulMetalApp *app);
  *   "field":{"kind":"text|search|time","value":"..","rect":[x,y,w,h]},
  *   "error":"..","link":"https://.. or file in the bundle, to show when",
  *   "links":"goes up"},"frames":n,"first_s":[page,trip],
+ *  "open_ms":[line read,surroundings built,first picture],
  *  "page_ms":[median,p95,max],"draw_ms":[..],"gpu_ms":[..]} */
 size_t seoul_metal_app_state_json(const SeoulMetalApp *app, char *buf, size_t cap);
 /* [{"id":n,"kind":"button|link|field|select|range|toggle|text","label":"..",

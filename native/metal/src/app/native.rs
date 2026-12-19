@@ -322,6 +322,7 @@ fn replay(setup: &Setup, script: &str, record: Option<&Path>) -> Result<(), Stri
     let sound = record.map(|_| Sound::offline());
     let mut game = Native::new(&setup.public, &setup.settings, place, screen.device.clone(), screen.queue.clone(), sound)?;
     game.patient = !setup.hasty;
+    game.session.ui.patient(true);
     let mut r = Replay { game, screen, setup, clock: 0., times: Default::default() };
     r.step();
     let first = setup.depart.iter().map(|d| format!("depart {d}"));
@@ -391,8 +392,8 @@ fn replay(setup: &Setup, script: &str, record: Option<&Path>) -> Result<(), Stri
         println!("Saved {}", path.display());
     }
     if let (Some(path), Some(renderer)) = (&setup.collect, r.game.renderer()) {
-        let (added, all) = seoul_render::warm::collect(renderer, path)?;
-        println!("셰이더 목록: 새로 {added}, 모두 {all}");
+        let (shaders, pipelines) = seoul_render::warm::collect(renderer, path)?;
+        println!("미리 만들 목록: 셰이더 {shaders}, 파이프라인 {pipelines}");
     }
     for (name, times) in ["운행·장면·기록", "GPU 완료까지"].into_iter().zip(&mut r.times) {
         super::measure::report(name, times);

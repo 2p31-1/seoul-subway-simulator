@@ -105,6 +105,9 @@ struct Public {
     gpu: Vec<f64>,
     /// Seconds from the start to the first frame of the page and of a trip.
     first: [Option<f64>; 2],
+    /// Milliseconds until the line was read, the surroundings were built and
+    /// the first picture was drawn, for the last scene.
+    open: [f64; 3],
     frames: usize,
 }
 
@@ -185,6 +188,7 @@ impl App {
             .spawn({
                 let shared = shared.clone();
                 move || {
+                    hurry();
                     let play = || {
                         run(&shared, &mut *make(&shared)?);
                         Ok(())
@@ -277,6 +281,15 @@ impl Drop for App {
     }
 }
 
+/// What the player sees now depends on this thread: run it on a fast core.
+fn hurry() {
+    unsafe extern "C" {
+        fn pthread_set_qos_class_self_np(class: u32, relative: i32) -> i32;
+    }
+    const QOS_CLASS_USER_INTERACTIVE: u32 = 0x21;
+    unsafe { pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0) };
+}
+
 /// What the drawing thread runs.
 trait Engine {
     /// Once per display frame, with its time in seconds.
@@ -333,6 +346,7 @@ impl Public {
             "state": self.state,
             "frames": self.frames,
             "first_s": self.first,
+            "open_ms": self.open.map(f64::round),
             "page_ms": spread(&self.page),
             "draw_ms": spread(&self.draw),
             "gpu_ms": spread(&self.gpu),
@@ -666,6 +680,19 @@ mod tests {
         phone.tap("계속 운행");
         phone.until("재개", |p| p.state()["stage"] == "on");
         println!("{}", phone.json(seoul_metal_app_state_json));
+    }
+
+    #[test]
+    fn a_scene_waits_for_the_app_to_return() {
+        let mut phone = Phone::new(false);
+        phone.until("선택 화면", |p| p.state()["screen"] == "select");
+        phone.tap("직접 운전");
+        phone.until("장면 준비", |p| p.state()["screen"] == "loading");
+        unsafe { seoul_metal_app_set_active(phone.0, false) };
+        assert!(lock(&unsafe { &*phone.0 }.shared.mail).idle, "GPU를 놓지 않았다");
+        std::thread::sleep(Duration::from_secs(5));
+        unsafe { seoul_metal_app_set_active(phone.0, true) };
+        phone.until("운행", |p| p.state()["screen"] == "trip");
     }
 
     #[test]
