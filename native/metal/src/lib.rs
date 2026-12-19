@@ -9,8 +9,6 @@ mod capture;
 pub mod cli;
 mod coach;
 mod fonts;
-// Scene code in JavaScriptCore. iOS apps have no JIT for it, so there it only
-// serves the native screen until the Rust modules replace it.
 #[cfg(target_vendor = "apple")]
 mod host;
 // There the web page runs in a WKWebView and sends the same scene packets.

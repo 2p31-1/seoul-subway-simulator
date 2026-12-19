@@ -5,7 +5,8 @@ use crate::{
     render::{SurfaceSource, web::scene},
     sim::{
         page::{Setup, wall_clock},
-        worker::{Order, Update, Worker},
+        order::Order,
+        worker::{Update, Worker},
     },
     ui::event::Event,
 };
@@ -14,7 +15,7 @@ use std::{
     sync::Arc,
     time::Instant,
 };
-use super::screen::Screen;
+use super::{measure::{footprint, report}, screen::Screen};
 use winit::{
     application::ApplicationHandler,
     dpi::LogicalSize,
@@ -24,17 +25,12 @@ use winit::{
     window::{CursorIcon, Fullscreen, Window, WindowId},
 };
 
-/// The same game inside an iOS view, with this module's stage.
-#[cfg(any(target_os = "ios", test))]
-#[path = "../host/ios_app.rs"]
-mod ios_app;
-
 /// A screen with the renderer of the web scene.
-struct Stage {
+pub(crate) struct Stage {
     screen: Screen,
     scene: scene::Renderer,
     /// A scene packet has arrived and the trip is displayed.
-    shown: bool,
+    pub(crate) shown: bool,
     stale: bool,
     /// Packets which could not be applied.
     failures: usize,
@@ -51,16 +47,16 @@ impl std::ops::DerefMut for Stage {
     }
 }
 impl Stage {
-    fn new(source: SurfaceSource, size: (u32, u32), public: PathBuf) -> Result<Self, String> {
+    pub(crate) fn new(source: SurfaceSource, size: (u32, u32), public: PathBuf) -> Result<Self, String> {
         let screen = Screen::new(source, size)?;
         let scene = scene::Renderer::new(screen.device.clone(), screen.queue.clone(), public);
         Ok(Self { screen, scene, shown: false, stale: false, failures: 0 })
     }
-    fn resize(&mut self, width: u32, height: u32) {
+    pub(crate) fn resize(&mut self, width: u32, height: u32) {
         self.screen.resize(width, height);
         self.stale = true;
     }
-    fn apply(&mut self, update: &Update) {
+    pub(crate) fn apply(&mut self, update: &Update) {
         if let Some(packet) = &update.scene {
             match self.scene.apply(packet) {
                 Ok(()) => self.stale = true,
@@ -83,7 +79,7 @@ impl Stage {
             self.stale = false;
         }
     }
-    fn present(&mut self) {
+    pub(crate) fn present(&mut self) {
         self.refresh();
         let scene = self.scene.output().filter(|_| self.shown);
         self.screen.present(scene);
@@ -386,6 +382,7 @@ pub fn command(args: &[String]) -> Option<Result<(), String>> {
 }
 
 fn options(args: &[String]) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
     if !super::native::available() {
         return Err("웹 장면 자료가 빠져 있습니다(materials, art/seoul, data).".into());
     }
@@ -617,37 +614,4 @@ pub fn replay(
     } else {
         Err(format!("페이지 오류\n{errors}"))
     }
-}
-
-pub(super) fn report(name: &str, times: &mut [f64]) {
-    if times.is_empty() {
-        return;
-    }
-    let slow = times.iter().filter(|t| **t > 50.).count();
-    times.sort_by(f64::total_cmp);
-    let at = |q: f64| times[((times.len() - 1) as f64 * q) as usize];
-    println!(
-        "{name} {}프레임 ms: 중앙 {:.2}  95% {:.2}  99% {:.2}  최대 {:.2}  50 ms 초과 {slow}",
-        times.len(),
-        at(0.5),
-        at(0.95),
-        at(0.99),
-        at(1.)
-    );
-}
-
-/// Memory of this process in MB, as the activity monitor counts it. The
-/// resident size would shrink whenever other programs need the room.
-pub(super) fn footprint() -> f64 {
-    let id = std::process::id().to_string();
-    let out = std::process::Command::new("/usr/bin/footprint").args(["-p", &id]).output();
-    let text = out.map_or(String::new(), |o| String::from_utf8_lossy(&o.stdout).into_owned());
-    let line = text.lines().find_map(|l| l.trim().strip_prefix("phys_footprint: "));
-    let Some((size, unit)) = line.and_then(|l| l.split_once(' ')) else { return f64::NAN };
-    let unit = match unit.trim() {
-        "KB" => 1. / 1024.,
-        "GB" => 1024.,
-        _ => 1.,
-    };
-    size.parse::<f64>().map_or(f64::NAN, |v| v * unit)
 }

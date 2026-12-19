@@ -16,9 +16,15 @@ use winit::{
 
 include!(concat!(env!("OUT_DIR"), "/controller.rs"));
 mod host;
-#[cfg(target_vendor = "apple")]
+#[cfg(feature = "web-oracle")]
 pub(crate) mod live;
+/// The game inside an iOS view.
+#[cfg(any(target_os = "ios", test))]
+#[path = "host/ios_app.rs"]
+mod ios_app;
 mod map;
+#[cfg(any(target_os = "macos", feature = "web-oracle"))]
+mod measure;
 #[cfg(target_os = "macos")]
 pub(crate) mod native;
 mod navigation;

@@ -321,7 +321,11 @@ pub fn run() -> Result<(), String> {
         return result;
     }
     #[cfg(target_os = "macos")]
-    if let Some(result) = app::live::command(&web).or_else(|| app::native::command(&web)) {
+    if let Some(result) = app::native::command(&web) {
+        return result;
+    }
+    #[cfg(feature = "web-oracle")]
+    if let Some(result) = app::live::command(&web) {
         return result;
     }
     let Launch {
