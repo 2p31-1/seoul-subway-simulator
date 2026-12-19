@@ -276,6 +276,9 @@ final class NativeGameTests: XCTestCase {
             XCTAssertLessThanOrEqual(field.frame.maxY, edge, name)
             XCTAssertLessThanOrEqual(button("산").frame.maxY, edge, name)
         }
+        tap("도봉산")
+        let chosen = app.buttons.matching(NSPredicate(format: "label == %@ AND value CONTAINS %@", "출발역", "도봉산"))
+        XCTAssertTrue(chosen.firstMatch.waitForExistence(timeout: 10))
     }
 
     /// The same with the time wheel over the start screen and the settings.
@@ -292,10 +295,9 @@ final class NativeGameTests: XCTestCase {
         }
         app.searchFields["출발 시각"].tap()
         check("start")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03)).tap()
-        sleep(2)
-        keep("start-done")
+        // One tap closes the wheel and presses the button.
         tap("설정")
+        sleep(2)
         app.searchFields["시각 설정"].tap()
         check("settings")
     }

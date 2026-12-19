@@ -211,6 +211,9 @@ pub struct Interface {
     sent: Vec<Glass>,
     /// The keyboard came or went: show the field again.
     uncover: bool,
+    /// How much it covers now. The layout follows when no finger is down:
+    /// a finger which closes the keyboard still has to find its button there.
+    covered: f32,
     /// The start screen moves up by this, as a browser does it.
     lift: f32,
     /// Milliseconds of a clock which never runs back.
@@ -275,6 +278,7 @@ impl Interface {
             surface: Surface::new(1, 1),
             sent: Vec::new(),
             uncover: false,
+            covered: 0.,
             lift: 0.,
             now: 0.,
             blink: 0.,
@@ -308,8 +312,7 @@ impl Interface {
     /// The system keyboard covers this much of the window from below.
     /// What is typed in stays in sight above it.
     pub fn cover(&mut self, height: f32) {
-        self.uncover |= self.space.keyboard != height;
-        self.space.keyboard = height;
+        self.covered = height;
     }
     /// A key went to the trip and not through `event`.
     pub fn key_used(&mut self) {
@@ -485,6 +488,10 @@ impl Interface {
             // The way on from an accident is ready for the return key.
             self.ring = report.then_some(Act::Restart);
             self.unseen = !self.keyed;
+        }
+        if self.held.is_empty() && self.space.keyboard != self.covered {
+            self.space.keyboard = self.covered;
+            self.uncover = true;
         }
         self.build(clock, view);
         // The size of the map follows from the rest of the screen.
