@@ -5,6 +5,9 @@
 // With app the whole game runs, with its panels and menus, and the acts are
 // keys: press strikes one, down and up hold it.
 const ride=[{at:0,do:'ride'}]
+// iPhone 17 Pro: points, pixels in a point, and the parts of the screen kept
+// free at the top, right, bottom and left.
+const upright={size:[402,874],scale:3,insets:[62,0,34,0]},sideways={size:[874,402],scale:3,insets:[0,62,20,62]}
 export const drives=[
   {id:'oksu-cab',note:'옥수 운전실에서 문 닫힘, 출발, 동호대교, 압구정 정차와 문 열림',
     route:'K3',station:'옥수',doors:true,acts:ride,seconds:165,every:6},
@@ -76,7 +79,22 @@ export const drives=[
   {id:'app-terminus',app:true,note:'조작판 포함, 인천 종착과 결과 화면',
     route:'K1',station:'인천',offset:-120,speed:30,time:'08:00',acts:[{at:30,press:'Space'}],seconds:60,every:8},
   {id:'app-crash',app:true,note:'조작판 포함, 완충기 충돌과 뒤의 화면',
-    route:'K1',station:'인천',offset:-60,speed:60,notch:5,seconds:12,every:4}
+    route:'K1',station:'인천',offset:-60,speed:60,notch:5,seconds:12,every:4},
+  // Fingers on a phone: tap strikes an element, grab, pull (from where it was
+  // grabbed) and lift hold it. part is the place within it, 0 at the top.
+  {id:'phone-ato',app:true,...upright,note:'휴대폰 세로, 성수에서 문 닫기와 ATO 출발부터 다음 역의 문 열림까지',
+    route:'K2',station:'성수',doors:true,acts:[{at:0,tap:'#view',part:.3},{at:1,tap:'#door'},{at:8,tap:'#ato'},{at:20,tap:'#view',part:.3},{at:30,tap:'[data-sheet=menu]'}],seconds:120,every:16},
+  {id:'phone-lever',app:true,...sideways,note:'휴대폰 가로, 레버로 가속·타행·제동, 서랍과 시점',
+    route:'K3',station:'옥수',offset:120,speed:20,acts:[{at:0,tap:'#view',part:.3},{at:1,grab:'#driver .knob'},{at:1.25,pull:[0,-26]},{at:1.5,pull:[0,-66]},{at:2,lift:true},
+      {at:8,tap:'#driver [data-act=brake]'},{at:9,tap:'#driver [data-act=neutral]'},{at:11,tap:'#driver [data-act=power]'},
+      {at:15,tap:'[data-sheet=views]'},{at:16,tap:'[data-view=front]'},{at:20,tap:'[data-sheet=cab]'},{at:21,tap:'#sheet-cab [data-act=headlight]'},{at:24,tap:'#view',part:.3},
+      {at:26,tap:'#driver [data-act=emergency]'},{at:29,tap:'#driver [data-act=neutral]'},{at:30,grab:'#driver .knob'},{at:30.5,pull:[0,60]},{at:31,pull:[0,104]},{at:33,lift:true}],seconds:42,every:8},
+  {id:'phone-hold',app:true,...sideways,note:'휴대폰 가로, 역행을 길게 누르고 레버를 끝까지 당겨 비상제동',
+    route:'K3',station:'옥수',offset:120,speed:20,acts:[{at:0,tap:'#view',part:.3},{at:1,grab:'#driver [data-act=power]'},{at:3,lift:true},
+      {at:6,grab:'#driver .knob'},{at:6.5,pull:[0,120]},{at:7,pull:[0,240]},{at:9,lift:true}],seconds:14,every:4},
+  {id:'phone-flight',app:true,...upright,note:'휴대폰 세로, 밤의 드론과 활공, 카메라 단추',
+    route:'K2',station:'성수',offset:-300,speed:40,notch:2,time:'22:00',acts:[{at:0,tap:'#view',part:.3},{at:1,tap:'[data-sheet=views]'},{at:2,tap:'[data-view=drone]'},
+      {at:8,grab:'#flight [data-flight=right]'},{at:11,lift:true},{at:13,tap:'[data-sheet=views]'},{at:14,tap:'[data-view=glide]'},{at:17,grab:'#flight [data-flight=left]'},{at:19,lift:true}],seconds:24,every:8}
 ]
 const base={dir:1,offset:0,view:'cab',yaw:0,pitch:0,time:'12:00',date:'2026-03-20',weather:'clear',speed:0,notch:0,
   doors:false,hud:false,headlight:true,foglight:false,size:[1440,810],elapsed:3,tags:[],shake:false,hold:[],fps:30}
