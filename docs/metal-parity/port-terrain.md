@@ -105,7 +105,7 @@ cargo run --release -p seoul-render --features oracle --example land-swap -- <�
 남은 차이는 몇 화소짜리 조각이다. 원인은 가려내지 않았다.
 
 - Node의 캔버스 대역은 `getImageData`에 빈 화소를 준다. 그대로 두면 바탕의 보도블록이 검게 되므로 `land-base.mjs`가 네모로 채운 그림의 화소를 직접 계산한다. Chrome의 화면은 이식한 쪽과 같은 밝은 보도다.
-- 강물과 눈·비로 덮인 땅은 이 비교에 들어 있지 않다. 눈 덮인 지형은 장면 전체를 이식 코드로 그린 화면(`seoul-render`의 `world` 예제)에서 눈으로만 확인했다.
+- 강물과 눈·비로 덮인 땅은 이 비교에 들어 있지 않다. 장면 전체를 이식 코드로 그려 Chrome과 비교한 하네스에서 확인한다. 96296d33의 결과는 `drone-hangang` SSIM 0.988, `front-jamsil` 0.990, `front-yeoncheon-snow` 0.987, `drone-yeoncheon-snow` 0.979다.
 
 ## 옮기지 않은 것
 
@@ -113,5 +113,4 @@ cargo run --release -p seoul-render --features oracle --example land-swap -- <�
 
 ## 남은 일
 
-1. 강물을 장면 전체를 그리는 경로에서 웹과 비교한다.
-2. 조용한 환경에서 시간을 다시 잰다.
+- 조용한 환경에서 시간을 다시 잰다.
