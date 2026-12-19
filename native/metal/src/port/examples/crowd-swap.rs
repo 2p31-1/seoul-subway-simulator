@@ -34,7 +34,7 @@ impl Stage {
         self.models[id.0 as usize].as_mut().expect("the model is gone")
     }
     /// Everything on screen, without the spare room of the buffers.
-    fn shown(self) -> Vec<Model> {
+    fn shown(self) -> Vec<(ModelId, Model)> {
         let cut = |(mut m, counts): (Model, Vec<usize>)| {
             for (d, n) in m.draws.iter_mut().zip(counts) {
                 let targets = d.morph_weights.len() / d.instances.len().max(1);
@@ -44,7 +44,9 @@ impl Stage {
             m.draws.retain(|d| d.visible && !d.instances.is_empty());
             m
         };
-        self.models.into_iter().flatten().map(cut).filter(|m| !m.draws.is_empty()).collect()
+        let models = self.models.into_iter().enumerate();
+        let models = models.filter_map(|(i, m)| Some((ModelId(i as u64), cut(m?))));
+        models.filter(|(_, m)| !m.draws.is_empty()).collect()
     }
 }
 impl SceneSink for Stage {
@@ -173,9 +175,10 @@ fn main() {
     Parade::default().update(shown, s["eye"].vec3(), elapsed, clock, s["enabled"].bool(), s["low"].bool(), &mut stage);
 
     println!("{} updates, {} calls to the renderer, slowest update {slowest:?}", frames.len(), stage.calls);
-    let models = stage.shown();
+    let (aboard, outside): (Vec<_>, Vec<_>) = stage.shown().into_iter().partition(|(id, _)| people.aboard().any(|a| a == *id));
+    let [aboard, outside] = [aboard, outside].map(|list| list.into_iter().map(|(_, m)| m).collect::<Vec<Model>>());
     let web = input["web"].list();
-    let mut draws: Vec<(&Model, &Draw)> = models.iter().flat_map(|m| m.draws.iter().map(move |d| (m, d))).collect();
+    let mut draws: Vec<(&Model, &Draw)> = aboard.iter().chain(&outside).flat_map(|m| m.draws.iter().map(move |d| (m, d))).collect();
     let ported = draws.len();
     let mut same = ported == web.len();
     for w in web {
@@ -197,15 +200,21 @@ fn main() {
     }
     println!("{} draws of the web, {} ported: {}", web.len(), ported, if same { "identical" } else { "DIFFERENT" });
 
-    let objects: HashSet<u64> = web.iter().map(|w| w["object"].num() as u64).collect();
-    for (name, models) in [("bare", &[][..]), ("native", &models[..])] {
+    // Reflections of a station leave out the train and everyone in it, so
+    // the two kinds take the places of their own counterparts.
+    let objects = |inside: bool| -> HashSet<u64> {
+        web.iter().filter(|w| w["aboard"].bool() == inside).map(|w| w["object"].num() as u64).collect()
+    };
+    for (name, aboard, outside) in [("bare", &[][..], &[][..]), ("native", &aboard[..], &outside[..])] {
         let mut p = Packet::read(&packet);
-        let (gone, came, missing) = p.swap(&objects, models, &kit);
-        std::fs::write(format!("{base}.{name}.scn"), p.write()).unwrap();
-        println!("{name}: {gone} draws out, {came} in");
-        if !missing.is_empty() {
-            println!("  materials not in the packet: {}", missing.join(", "));
+        for (objects, models) in [(objects(true), aboard), (objects(false), outside)] {
+            let (gone, came, missing) = p.swap(&objects, models, &kit);
+            println!("{name}: {gone} draws out, {came} in");
+            if !missing.is_empty() {
+                println!("  materials not in the packet: {}", missing.join(", "));
+            }
         }
+        std::fs::write(format!("{base}.{name}.scn"), p.write()).unwrap();
     }
     if !same {
         std::process::exit(1);
