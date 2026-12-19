@@ -1,5 +1,84 @@
 # 화면 UI와 캔버스
 
+화면 UI에는 두 구현이 있다.
+
+| 구현 | 위치(`native/metal/`) | 쓰임 |
+|---|---|---|
+| 네이티브 화면 `seoul-ui` | `src/ui/native/`, `src/ui/touch/` | JavaScript, HTML, CSS 없이 Rust로 그린다. 앱에 연결하는 작업이 남아 있다 |
+| 웹 UI 실행기 | `src/ui/*.rs`, `js/ui/` | 웹 HTML과 CSS를 앱 안에서 해석한다. 네이티브 화면이 앱에 연결될 때까지 쓰고, 그 뒤에는 대조 시험에만 쓴다 |
+
+## 네이티브 화면
+
+`seoul-ui`는 `seoul-canvas`와 taffy만 쓰는 작은 크레이트다. 게임, 렌더러, 창을 모른다.
+
+| 파일 | 내용 |
+|---|---|
+| `core/style.rs` | 길이, 색, 글자, 그림자 등 상자의 모양. 화면마다 `const`로 적는다 |
+| `core/layout.rs`, `core/inline.rs` | 한 프레임의 상자 나무. flex와 grid는 taffy, 글줄은 직접 계산 |
+| `core/write.rs`, `core/paint.rs` | 그리기 목록을 만들고 직전 목록과 달라진 사각형만 CoreGraphics로 다시 그린다 |
+| `core/widget.rs`, `core/motion.rs` | 단추, 아이콘, 포인터가 올라갔을 때의 색 변화 |
+| `desk/` | 큰 창의 주행 HUD와 일시 정지, 도착, 탈선, 정차역 화면 |
+| `start/` | 시작 화면과 노선도. 휴대폰 세로와 가로 배치 포함 |
+| `sheet/` | 역 검색, 시간표와 운행 다이아, 환경 설정, 조작 방법, 선택 목록, 알림, 불러오는 화면 |
+| `interface/` | 화면 전환, 포인터와 키 입력, 한글 조합, 스크롤, 접근성 이름. 앱이 만나는 유일한 자리 |
+| `../touch/` | 휴대폰과 작은 창의 주행 조작계([touch-ui.md](touch-ui.md)) |
+
+창 폭이 900pt 이상이고 높이가 570pt를 넘으며 포인터가 마우스이면 `desk`, 나머지는 `touch`가 주행 화면을 맡는다. `touch`는 따로 그린 그림을 메뉴와 시트 아래에 겹친다.
+
+접근성 요소는 `Interface::elements()`가 화면에 보이는 것만 읽는 순서대로 돌려주고, 누르기는 `activate(id)`로 한다. 시트나 메뉴가 열려 있으면 그 안의 요소만 나온다.
+
+### 앱과 주고받는 것
+
+`Interface`는 사건(`Event`)과 운행 상태(`View`)를 받고, 바뀐 화소(`Patch`)와 앱이 할 일(`Request`)을 돌려준다.
+
+```rust
+let mut ui = Interface::new(catalog, &ground, pictures, prefs, window);
+ui.event(Event::Point { phase: Phase::Down, id, x, y, touch });
+for patch in ui.frame(now, clock, view.as_ref()) { pass.apply(&queue, &patch) }
+for request in ui.requests.drain(..) { /* 출발, 조작, 설정 저장, 시간표 읽기 */ }
+```
+
+- 좌표와 크기는 pt, `Patch`의 사각형은 화소다. 바뀐 것이 없으면 `frame`은 빈 목록을 돌려준다.
+- 운행 중 단추는 `Press`, `Tap`, `Release`로 전달한다. 제동과 가속은 누르는 동안 이어지므로 `Tap`만으로는 부족하다.
+- 시간표는 `Request::Trains`를 받은 앱이 읽어 `timetable()`로 넘긴다.
+- 설정은 웹과 같은 JSON 형식이다(`prefs.rs`).
+
+### 운행과 잇기
+
+`seoul-play`(`src/play/`)의 `Session`이 화면과 운행([port-game.md](port-game.md))을 잇는다. 창, 렌더러, 소리를 가진 쪽은 `Session`만 부른다.
+
+1. `event`, `key`, `edit`로 입력을 넣는다. `event`가 `false`를 돌려주면 카메라 조작이다.
+2. 매 프레임 `frame(scene, now, wall, glide)`을 부르고 돌려받은 `Patch`를 올린다.
+3. `orders()`를 순서대로 처리한다. `Open`은 장면을 만들라는 뜻이며 다른 스레드에서 해도 된다. 끝나면 `opened(ticket, scene, now)`나 `failed(ticket)`를 부른다. `Sound`는 소리 쪽으로 그대로 넘긴다.
+
+취소한 뒤 늦게 완성된 장면은 `ticket`이 맞지 않아 `opened`가 `false`를 돌려주므로 버리면 된다.
+
+`src/play/tests.rs`는 그림 없는 장면으로 시작 화면에서 출발해 문을 닫고 가속하고, 일시 정지, 노선도, 정차역, 설정, 시간표 열차, 분기, 탈선 보고, 작은 창의 레버까지 단추를 눌러 확인한다.
+
+### 웹과 대조하기
+
+`desk-reference.mjs`와 `start-reference.mjs`가 Chromium에서 화면과 글자 좌표, 그때의 운행 값을 저장한다. 시험은 같은 값으로 네이티브 화면을 그려 비교한다.
+
+```sh
+node native/metal/scripts/desk-reference.mjs <주행 폴더>
+node native/metal/scripts/start-reference.mjs <시작 폴더>            # --phones는 휴대폰 크기
+cd native/metal
+DESK_REFERENCE=<주행 폴더> DESK_OUTPUT=<그림 폴더> cargo test --release -p seoul-ui -- --ignored --nocapture desk::tests
+START_REFERENCE=<시작 폴더> START_OUTPUT=<그림 폴더> cargo test --release -p seoul-ui -- --ignored --nocapture start::tests
+```
+
+글자 조각마다 위치가 0.06pt 안에서 같아야 하고, 48단계 넘게 다른 화소는 화면의 0.6%를 넘지 않아야 한다. 2배율에서는 브라우저가 글줄을 이웃 화소로 반올림하는 일이 있어, 1화소 안에 같은 색이 있으면 같은 것으로 센다. 비교한 화면이 하나도 없으면 시험은 실패한다. `DESK_STATES=pause,1024x700`처럼 상태나 크기로 좁힌다.
+
+웹의 투명한 배경에서는 흐린 패널 아래에 흐려지기 전 그림이 남아 앱보다 조금 어둡다. 장면이 있는 실제 화면에서는 생기지 않는 차이다.
+
+### 웹과 일부러 다르게 한 것
+
+- "홈 화면에 추가" 단추와 도쿄 시뮬레이터 링크가 없다.
+- 선택 목록은 시스템 대신 앱이 그린다. 터치 화면에서는 한 줄이 44pt다.
+- 긴 목록은 보이는 행만 만든다.
+
+# 웹 UI 실행기
+
 시작 화면, 주행 HUD, 메뉴는 웹판의 HTML 문자열과 스타일시트를 앱 안에서 그대로 해석해 그린다. 좌표와 색을 Rust에 옮겨 적지 않으므로 `src/hud.ts`, `src/hud.css` 같은 웹 파일이 바뀌면 다음 빌드에 함께 반영된다.
 
 ## 구조
@@ -21,6 +100,7 @@
 
 - `js/canvas/context.js`가 호출을 숫자 배열에 모아 한 번에 넘기고 `context.rs`가 실행한다. 명령 번호는 두 파일이 공유한다.
 - 장면 묶음(`.scn`)의 캔버스 명령은 `replay.rs`가 같은 실행기로 그린다. 렌더러는 `Replay::run(ops, pictures)` 뒤에 `context.surface.pixels()`(승산 알파) 또는 `context.read()`(비승산 알파)를 읽는다.
+- 지도와 운행 다이아처럼 문서에 놓인 캔버스는 `Pen::screen`으로 그린다. 글자를 굵히지 않고, 둘러싼 화면의 글자 간격을 물려받는다.
 - 지원하지 않는 명령과 속성은 조용히 넘기지 않고 오류로 돌려준다. `filter`, `letterSpacing`, 원뿔형 그라디언트가 여기에 해당한다.
 
 ### 장면 캔버스의 글자

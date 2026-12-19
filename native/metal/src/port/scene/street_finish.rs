@@ -1,5 +1,6 @@
 //! `src/scene/street-finish.ts`.
 use super::bus_shelter::draw_stop;
+use super::cheongdam::cheongdam_lighting;
 use super::geometry::{random, Batch, OnStreet};
 use super::road_grade::{Cell, Road, RoadNetwork};
 use super::road_signs::{draw_road_sign, road_destination};
@@ -333,6 +334,7 @@ pub fn street_lighting(kit: &Surfaces, mode: LightMode, weather: Weather) {
     if kit.has(PANELS) {
         kit.edit(PANELS, false, |m| m.emissive_intensity = by(0.38, 0.26, 0.096));
     }
+    cheongdam_lighting(kit);
 }
 /// Headlamp pools share the time-of-day fade and radial falloff of the
 /// street luminaires. The material belongs to the route's surface kit.

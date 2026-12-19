@@ -41,7 +41,7 @@ fn show(folder: &str, state: &str) -> Result<Shown, String> {
     setup.wall = WALL;
     let mut page = Page::with_scene(setup, super::script::install)?;
     // The boxes do not depend on the scene. Its cameras are enough.
-    page.run("globalThis.host=undefined")?;
+    page.run("game.useWorld()")?;
     page.run(&format!("game.resize({w},{h},{scale})"))?;
     page.run("Object.defineProperty(globalThis,'__metalGame',{get:()=>game.current,configurable:true})")?;
     page.run(STATES)?;
@@ -144,7 +144,7 @@ fn run() {
     let root = PathBuf::from(std::env::var_os("UI_REFERENCE").expect("UI_REFERENCE 기준 폴더"));
     let only = std::env::var("UI_STATES").unwrap_or_default();
     let only: Vec<&str> = only.split(',').filter(|s| !s.is_empty()).collect();
-    let mut failed = 0;
+    let (mut failed, mut seen) = (0, 0);
     let mut folders: Vec<_> = std::fs::read_dir(&root).unwrap().map(|f| f.unwrap().path()).collect();
     folders.sort();
     for folder in folders {
@@ -160,6 +160,7 @@ fn run() {
             if !only.is_empty() && !only.contains(&&*state) {
                 continue;
             }
+            seen += 1;
             let want: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
             let got = match show(&name, &state) {
                 Ok(got) => got,
@@ -199,6 +200,7 @@ fn run() {
             failed += usize::from(!real.is_empty());
         }
     }
+    assert!(seen > 0, "비교한 화면이 없음: UI_REFERENCE는 크기 폴더의 위 폴더");
     assert_eq!(failed, 0, "웹과 다른 화면 {failed}개");
 }
 

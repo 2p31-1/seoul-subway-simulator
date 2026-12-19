@@ -15,6 +15,9 @@ impl Shown {
         let signs = std::mem::take(&mut model.signs);
         Self { id: sink.insert(model), signs }
     }
+    pub fn signs(&self) -> impl Iterator<Item = Mat> {
+        self.signs.iter().copied()
+    }
     pub fn remove(self, kit: &Surfaces, sink: &mut dyn SceneSink) {
         sink.remove(self.id);
         release(kit, &self.signs);

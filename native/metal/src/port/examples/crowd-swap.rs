@@ -9,13 +9,17 @@
 //! ```
 //!
 //! `.bare.scn` has nobody in it, to show what the swap covers.
+#[path = "crowd/shared.rs"]
+mod shared;
+use shared::{difference, exit};
+
 use seoul_port::geom::Matrix4;
 use seoul_port::material::{Mat, Surfaces, mat};
-use seoul_port::model::{Draw, Instance, Model, ModelId, SceneSink, Shape};
+use seoul_port::model::{Draw, Instance, Model, ModelId, SceneSink};
 use seoul_port::oracle::{Value, course, read};
 use seoul_port::scene::boarding::{Doorway, Motion, Phase};
 use seoul_port::scene::passengers::{Carriage, Coaches, Passengers};
-use seoul_port::scene::platform_access::{PlatformExit, set_platform_exits};
+use seoul_port::scene::platform_access::set_platform_exits;
 use seoul_port::scene::street_walkers::{Parade, Walker};
 use seoul_port::scn::Packet;
 use std::collections::HashSet;
@@ -82,10 +86,6 @@ impl SceneSink for Stage {
     }
 }
 
-fn exit(v: &Value) -> PlatformExit {
-    let [d, x, y, end_d, end_x, end_y, width, steps] = v.nums().try_into().unwrap();
-    PlatformExit { d, x, y, end_d, end_x, end_y, width, steps }
-}
 fn phase(v: &Value) -> Phase {
     match v.text() {
         "open" => Phase::Open,
@@ -96,31 +96,6 @@ fn phase(v: &Value) -> Phase {
         _ => Phase::Stopped,
     }
 }
-fn bits(v: &[f32]) -> Vec<u32> {
-    v.iter().map(|f| f.to_bits()).collect()
-}
-/// What differs between a draw of the web and a ported one.
-fn difference(web: &Value, model: &Model, d: &Draw) -> Vec<&'static str> {
-    let list = |name: &str| match &web[name] {
-        Value::F32(v) => bits(v),
-        _ => panic!("{name}"),
-    };
-    let Shape::Standard(g) = &d.shape else { panic!("people are no coaches") };
-    let positions: Vec<f32> = g.vertices.iter().flat_map(|v| v.position).collect();
-    let world: Vec<u64> = web["world"].nums().iter().map(|v| v.to_bits()).collect();
-    [
-        ("shape", list("position") == bits(&positions)),
-        ("instances", list("instances") == bits(bytemuck::cast_slice(&d.instances))),
-        ("weights", list("weights") == bits(&d.morph_weights)),
-        ("world", world == model.world(d.node).elements.map(f64::to_bits)),
-        ("shadows", web["cast"].bool() == d.cast_shadow && web["receive"].bool() == d.receive_shadow),
-        ("order", web["order"].num() == d.order && web["layers"].num() == d.layers as f64),
-    ]
-    .into_iter()
-    .filter_map(|(name, same)| (!same).then_some(name))
-    .collect()
-}
-
 fn main() {
     let base = std::env::args().nth(1).expect("path of the pose without its extension");
     let packet = std::fs::read(format!("{base}.scn")).unwrap();

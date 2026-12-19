@@ -2,6 +2,8 @@ use crate::{Frame, Route, Stop, lens::Lens};
 use glam::{Mat4, Vec3};
 mod flight;
 mod mirror;
+#[cfg(target_vendor = "apple")]
+pub mod native;
 pub mod page;
 #[cfg(target_vendor = "apple")]
 pub mod worker;
