@@ -223,6 +223,12 @@ impl Posed {
         self.world.render(&self.sim, &self.prefs, self.now, 0., true, sink);
     }
 
+    /// Let the clock of mirrors and monitors run on while the trip stands still.
+    pub fn refresh(&mut self, sink: &mut dyn SceneSink) {
+        self.now += 250.;
+        self.world.render(&self.sim, &self.prefs, self.now, 0., true, sink);
+    }
+
     pub fn draw(&self, renderer: &mut Renderer, size: [u32; 2]) -> Stats {
         let (world, course) = (&self.world, &self.world.course);
         let hidden = world.hidden_from_probe();
@@ -271,6 +277,11 @@ fn capture(args: &[String], public: &Path) -> Result<(), String> {
     println!("장면 만들기 {:.0} ms", ms(start));
     let start = Instant::now();
     renderer.settle();
+    // The monitors in the cab take turns, one picture a frame.
+    for _ in 0..4 {
+        posed.draw(&mut renderer, size);
+        posed.refresh(&mut renderer);
+    }
     let mut stats = posed.draw(&mut renderer, size);
     renderer.wait();
     println!("첫 화면 {:.0} ms  그리기 {}  삼각형 {}", ms(start), stats.draws, stats.triangles);
