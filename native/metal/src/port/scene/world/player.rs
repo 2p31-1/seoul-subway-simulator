@@ -66,7 +66,8 @@ pub struct Player {
     saloons: Builder<u8, Interior, Model>,
 }
 impl Player {
-    pub fn new(c: &Arc<Course>, kit: &Arc<Surfaces>, sink: &mut dyn SceneSink, sim: &Simulation, net: &Arc<Network>, dispatch: Option<Dispatch>) -> Self {
+    /// The train itself. Takes the longest, and may run on any thread.
+    pub fn assemble(c: &Course, kit: &Surfaces, sim: &Simulation, net: &Arc<Network>) -> PlayerTrain {
         let booked = sim.plan.train.as_ref();
         let run = Run {
             destination: sim.destination().into(),
@@ -76,7 +77,9 @@ impl Player {
             network: Some(net.clone()),
             clock: Some(state::clock(sim) - sim.elapsed),
         };
-        let mut own = PlayerTrain::new(kit, "player", &c.line, &run);
+        PlayerTrain::new(kit, "player", &c.line, &run)
+    }
+    pub fn new(mut own: PlayerTrain, kit: &Surfaces, sink: &mut dyn SceneSink, dispatch: Option<Dispatch>) -> Self {
         let spec = &own.train.spec;
         let (mut cars, mut turns) = (vec![], vec![]);
         for (turn, size) in own.train.bodies() {

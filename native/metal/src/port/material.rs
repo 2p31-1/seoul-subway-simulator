@@ -411,8 +411,8 @@ impl Surfaces {
     }
     /// Call it before worker threads make materials. From here on the order
     /// of `made` is that of the first draws, not of the threads.
-    pub fn order_by_draws(&self) {
-        self.by_draws.store(true, Ordering::Relaxed);
+    pub fn order_by_draws(&self, on: bool) {
+        self.by_draws.store(on, Ordering::Relaxed);
     }
     fn place(&self, revision: u64) -> u64 {
         if self.by_draws.load(Ordering::Relaxed) { 0 } else { revision }
@@ -561,7 +561,7 @@ fn materials_of_worker_threads_are_ordered_by_their_draws() {
     let kit = Surfaces::default();
     let a = kit.set("a", Material::standard());
     let early = kit.made(a, false);
-    kit.order_by_draws();
+    kit.order_by_draws(true);
     let b = kit.set("b", Material::standard());
     kit.vertex_material(a);
     kit.vertex_material(b);
