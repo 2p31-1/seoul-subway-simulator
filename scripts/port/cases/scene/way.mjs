@@ -42,7 +42,7 @@ function cells(c){
   for(const r of c.track.sections??[])r.single?.forEach(at)
   const han=c.track.han
   if(han)for(const d of [han.north,han.south,(han.north+han.south)/2,...[-600,-300,-200,0].map(v=>han.yongsan+c.dir*v),han.noryangjin-c.dir*130,han.noryangjin+c.dir*300])at(d)
-  for(let d=700,step=all?60:c.length/6;d<c.length;d+=step)at(d)
+  for(let d=all?-60:700,step=all?60:c.length/6;d<c.length;d+=step)at(d)
   return [...cut].sort((a,b)=>a-b).filter((_,i)=>Math.floor(i/2)%parts===nth-1)
 }
 // 나무 재질은 도시를 불러올 때 생긴다. 여기서는 이름만 같은 재질을 둔다.
