@@ -54,7 +54,7 @@ use crate::seoul::dispatch::Dispatch;
 use crate::seoul::environment::{Preferences, Quality, Weather};
 use crate::seoul::service::{read_runs, runs_file};
 use crate::simulation::{self, Phase, Simulation};
-use crate::train::cctv::Shot;
+use crate::train::player::FeedShots;
 use crate::train::saloon_profile::passenger_seat;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -99,7 +99,8 @@ pub struct RailWorld {
     pub lighting: Lighting,
     pub weather: WeatherEffects,
     pub reflection: Reflection,
-    pub shots: Vec<Shot>,
+    /// The saloon cameras to draw before the scene.
+    pub feed: Option<FeedShots>,
     pub resolution: ResolutionPolicy,
     pub day: LightMode,
     net: Arc<Network>,
@@ -179,7 +180,7 @@ impl RailWorld {
             lighting: Lighting::default(),
             weather: WeatherEffects::default(),
             reflection: Reflection::default(),
-            shots: vec![],
+            feed: None,
             resolution: ResolutionPolicy::new(),
             day: LightMode::Day,
             net: net.clone(),
@@ -214,11 +215,11 @@ impl RailWorld {
             self.stream.refresh();
         }
         self.view.switch_to(&self.course, &self.air, &state::motion(sim), mode);
-        self.player.set_car(sink, self.view.listener_car());
+        self.player.set_car(&self.kit, sink, self.view.listener_car());
     }
     pub fn passenger_choice(&mut self, sim: &Simulation, index: usize, sitting: bool, sink: &mut dyn SceneSink) {
         self.view.passenger_choice(&self.course, &self.air, &state::motion(sim), &self.player.body, index, sitting);
-        self.player.set_car(sink, self.view.car);
+        self.player.set_car(&self.kit, sink, self.view.car);
     }
     pub fn reset(&mut self, sim: &Simulation) {
         self.view.reset(&self.course, &self.air, &state::motion(sim));
@@ -425,6 +426,7 @@ impl RailWorld {
         let (c, low) = (&*course, prefs.quality == Quality::Low);
         let until = if whole { Some(Rank::Distant) } else { (!self.loaded).then_some(Rank::Street) };
         self.advance(sim, prefs, until, sink);
+        let settle = whole || !self.loaded;
         self.loaded = true;
 
         let motion = state::motion(sim);
@@ -433,7 +435,7 @@ impl RailWorld {
             (seat.side, seat.z)
         };
         self.view.locate(c, &self.air, &self.player.body, &motion, prefs.shake, seat);
-        self.player.place(&self.kit, sink, sim, &self.view);
+        self.player.place(&self.kit, sink, sim, &self.view, settle);
         self.player.board(sink, sim, &self.view, prefs.passengers, unloading);
 
         let lamps = Switches { headlight: sim.headlight, foglight: sim.foglight };
@@ -482,7 +484,7 @@ impl RailWorld {
                 m.set_param("mirrorVP", mirror.combined.elements.to_vec());
             }
         });
-        self.shots = if self.view.mode == Mode::Cab { self.player.watch(now, low) } else { vec![] };
+        self.feed = if self.view.mode == Mode::Cab { self.player.feed(now, low) } else { None };
     }
     /// `checkContact`: what the player's train has run into. The caller
     /// passes it on to `Simulation::derail`.
