@@ -79,9 +79,11 @@ impl Packet {
         let mut fresh = vec![];
         for model in models {
             for draw in &model.draws {
-                let name = kit.material(draw.material).name.clone();
-                let Some(material) = materials.get(&(name.clone(), draw.vertex_colors)).copied() else {
-                    let note = if draw.vertex_colors { format!("{name} (vertex colours)") } else { name };
+                let surface = kit.material(draw.material);
+                let name = surface.name.clone();
+                let coloured = draw.vertex_colors || surface.vertex_colors;
+                let Some(material) = materials.get(&(name.clone(), coloured)).copied() else {
+                    let note = if coloured { format!("{name} (vertex colours)") } else { name };
                     if !missing.contains(&note) {
                         missing.push(note);
                     }
