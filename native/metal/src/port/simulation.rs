@@ -1161,7 +1161,7 @@ impl Simulation {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::oracle::{Value, check, course};
     use crate::seoul::changeover::Power;
@@ -1183,14 +1183,28 @@ mod tests {
             ..Default::default()
         }
     }
-    fn mode(v: &Value) -> Mode {
+    /// What `written` in the case file put down.
+    pub fn journey(input: &Value) -> (Arc<Course>, Arc<Journey>) {
+        let course = course(input);
+        let plan = &input["plan"];
+        let plan = Journey {
+            service: plan["service"].some().map(|s| service(s).into()),
+            line: course.line.clone(),
+            start: plan["start"].num() as usize,
+            dir: plan["dir"].num(),
+            stop_indices: plan["stopIndices"].some().map(|v| v.nums().into_iter().map(|i| i as usize).collect()),
+            train: plan["train"].some().map(vehicle),
+        };
+        (course, plan.into())
+    }
+    pub fn mode(v: &Value) -> Mode {
         if v.text() == "ride" { Mode::Ride } else { Mode::Drive }
     }
     fn reverser(v: &Value) -> Reverser {
         [Reverser::Reverse, Reverser::Neutral, Reverser::Forward][(v.num() + 1.) as usize]
     }
     /// The name of an event, as the web spells it.
-    fn name(e: EventName) -> String {
+    pub fn name(e: EventName) -> String {
         format!("{e:?}").to_lowercase()
     }
     fn row(s: &Simulation) -> [f64; 64] {
@@ -1301,17 +1315,8 @@ mod tests {
     #[test]
     fn same_as_web() {
         check("simulation", |_, input| {
-            let course = course(input);
-            let plan = &input["plan"];
-            let plan = Journey {
-                service: plan["service"].some().map(|s| service(s).into()),
-                line: course.line.clone(),
-                start: plan["start"].num() as usize,
-                dir: plan["dir"].num(),
-                stop_indices: plan["stopIndices"].some().map(|v| v.nums().into_iter().map(|i| i as usize).collect()),
-                train: plan["train"].some().map(vehicle),
-            };
-            let mut sim = Simulation::new(course, plan.into(), mode(&input["mode"])).unwrap();
+            let (course, plan) = journey(input);
+            let mut sim = Simulation::new(course, plan, mode(&input["mode"])).unwrap();
             let (mut rows, mut events, mut notices) = (vec![], vec![], vec![]);
             let mut said = String::new();
             let mut controls = input["controls"].list().iter().peekable();
