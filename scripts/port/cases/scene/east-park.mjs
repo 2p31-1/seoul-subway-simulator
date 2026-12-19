@@ -7,6 +7,7 @@ import {hanyangRoads} from '../../../../src/scene/hanyang-seoul.ts'
 import {oksuPark,oksuPier,oksuRamps} from '../../../../src/scene/oksu-park.ts'
 import {oksuRoadLevel,oksuStreetGrade} from '../../../../src/scene/oksu-bank.ts'
 import {ttukseomBarrier,ttukseomRampPier,ttukseomRoadLevel,ttukseomRoads} from '../../../../src/scene/ttukseom.ts'
+import {vergeLand} from '../../../../src/scene/verge.ts'
 import {trip,surfaces} from '../../fixture.mjs'
 import {ground,streets} from './roads.mjs'
 
@@ -22,7 +23,7 @@ async function kitWith(lamps){
   if(lamps)for(const key of ['Street LEDs','Street lighting'])kit.set(key,new T.MeshBasicMaterial({color:new T.Color(.83,.83,.83)}))
   return kit
 }
-const own=['Cheongdam wire mesh','Ttukseom gallery','Cheongdam V lighting','Cheongdam pier lighting','Ttukseom pools','Oksu paving','Oksu pier guide',
+const own=['Cheongdam wire mesh','Ttukseom gallery','Cheongdam V lighting','Cheongdam pier lighting','Ttukseom pools','Ttukseom paths','Ttukseom pool entry','Jabeolle cycleway','Oksu paving','Oksu pier guide',
   'Oksu station transfer','Oksu trails -1','Oksu trails 1']
 /** 이 모듈이 만든 재질. 그릴 때 밝기를 정하는 것은 한 번 그린 뒤의 값을 본다. */
 const made=kit=>own.filter(k=>kit.has(k)).map(k=>{
@@ -30,13 +31,14 @@ const made=kit=>own.filter(k=>kit.has(k)).map(k=>{
   if(Object.hasOwn(m,'onBeforeRender'))m.onBeforeRender()
   return [m,k==='Oksu paving'?kit.material(k,true):null]
 })
+/** 짧은 행에 뒤쪽 열만 적으면 배열에 빈 자리가 생긴다. */
+const row=r=>Array.from({length:17},(_,i)=>Number(r[i]??0))
 const cells=[];for(let i=8;i<=21;i++)for(let j=5;j<=18;j++)cells.push([i,j])
 const cases={}
 for(const route of ['K3','Kc'])for(const lamps of [true,false])cases['park '+route+(lamps?' lit':'')]=async()=>{
   const {course:c,input}=await trip(route),kit=await kitWith(lamps),draws=[]
   for(const [i,j] of cells){
     const b=new Batch(c,kit)
-    b.onStreet=(x,z,gap)=>Math.floor((x+z+gap)/37)%9===4
     oksuPark(b,land,i,j);oksuRamps(b,land,i,j)
     draws.push(b.finish().group)
   }
@@ -52,6 +54,7 @@ for(const route of ['K3','Kc','K7'])cases['pier '+route]=async()=>{
 }
 for(const dir of [1,-1])for(const lamps of [true,false])cases['bridge '+(dir>0?'out':'back')+(lamps?' lit':'')]=async()=>{
   const {course:c,input}=await trip('K7',dir>0?0:-1,dir),kit=await kitWith(lamps)
+  vergeLand.set(c,{ground,plantingClear:()=>true})
   const draws=spans(c).map(s=>cheongdamBridge(new Batch(c,kit),s.a,s.b))
   return {input:{...input,lamps,spans:spans(c).map(s=>[s.a,s.b])},output:{draws:draws.map(g=>g.group??g),made:made(kit)}}
 }
@@ -62,14 +65,14 @@ for(const dir of [1,-1])cases['roads '+(dir>0?'out':'back')]=async()=>{
     const gaps=[],n=Math.hypot(r[2]-r[0],r[3]-r[1])
     for(const s of [-1,1])ttukseomBarrier(r,s,.3,n-.2,(a,z)=>gaps.push(a,z))
     const top=ground(r[0],r[1])+11
-    out.push([r.slice(0,17).map(Number),ttukseomRoadLevel(c,r,r[0],r[1])??null,ttukseomRoadLevel(c,r,r[2],r[3])??null,
+    out.push([row(r),ttukseomRoadLevel(c,r,r[0],r[1])??null,ttukseomRoadLevel(c,r,r[2],r[3])??null,
       cheongdamRoad(c,r,r[0],r[1],top)??null,gaps,ttukseomRampPier(b,r,land,(r[9]+r[10])%3?top:undefined)])
   }
   return {input,output:{rows:out,draws:b.finish().group}}
 }
 cases.hanyang=async()=>{
   const source=await streets(),roads=hanyangRoads(source),out=[]
-  for(let i=16;i<=23;i++)for(let j=0;j<=6;j++)out.push((roads[i+','+j]??[]).map(r=>r.slice(0,17).map(Number)))
+  for(let i=16;i<=23;i++)for(let j=0;j<=6;j++)out.push((roads[i+','+j]??[]).map(r=>row(r)))
   return {input:null,output:out}
 }
 export default cases
