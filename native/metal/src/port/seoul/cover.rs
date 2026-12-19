@@ -1,7 +1,7 @@
 //! Land cover of `src/seoul/cover.ts`: 4096 m tiles of 16 m cells from
 //! scripts/seoul/satellite.py.
 use super::pack::{self, unpack_cover};
-use std::collections::HashMap;
+use crate::material::KeyMap;
 use std::sync::{Arc, OnceLock};
 
 /// Classes by row and column, 256 × 256.
@@ -10,7 +10,7 @@ pub type CoverTile = [u8; 65536];
 /// the copies changes them.
 #[derive(Clone, Debug, Default)]
 pub struct Cover {
-    tiles: HashMap<(i32, i32), Arc<Tile>>,
+    tiles: KeyMap<(i32, i32), Arc<Tile>>,
 }
 /// Unpacked when it is first looked at: a ride sees few of them.
 #[derive(Debug)]

@@ -70,6 +70,10 @@ impl std::hash::Hasher for KeyHasher {
             self.0 = (self.0.rotate_left(5) ^ *b as u64).wrapping_mul(0x517cc1b727220a95);
         }
     }
+    /// Cells of the map.
+    fn write_i32(&mut self, v: i32) {
+        self.write_u64(v as u32 as u64);
+    }
     fn write_u64(&mut self, v: u64) {
         self.0 = (self.0.rotate_left(5) ^ v).wrapping_mul(0x517cc1b727220a95);
     }
