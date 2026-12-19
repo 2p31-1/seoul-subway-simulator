@@ -415,20 +415,27 @@ impl<A> Writer<'_, A> {
                 bar(x + 0.5, at - x, 7., *accent);
                 bar(at - 7.75, 15.5, 15.5, *accent);
             }
-            Field::Text { value, placeholder, caret } => {
+            Field::Text { value, placeholder, caret, marked } => {
                 let tint = if value.is_empty() { t.color(css("#757575")) } else { *t };
                 let shape = font::shape(&spec, if value.is_empty() { placeholder } else { value });
                 let (base, a, d) = middle(&shape);
-                let caret = caret.map(|at| {
+                let place = |at: usize| {
                     let before: String = value.chars().take(at).collect();
                     let s = font::shape(&spec, &before);
                     s.width() + t.spacing * (s.pen.len() - 1) as f32
-                });
-                // Keep the caret in sight.
-                let shift = caret.map_or(0., |c| (c + 1. - w).max(0.));
+                };
+                // Keep the caret in sight, also while it is dark.
+                let caret = caret.map(|(at, lit)| (place(at), lit));
+                let shift = caret.map_or(0., |(c, _)| (c + 1. - w).max(0.));
                 self.push(m, Draw::Clip(rect(x, y, w, h), SQUARE));
+                if let Some(r) = marked {
+                    // Chromium's colour over that of the field, on whole pixels.
+                    let (from, to) = (place(r.start), place(r.end));
+                    let area = self.snap(index, [x + from - shift, base - a, to - from, a + d]);
+                    self.push(Matrix::ONE, Draw::Fill(area, SQUARE, css("#375679")));
+                }
                 self.text(m, &shape, 0..shape.pen.len() - 1, x - shift, base, &tint);
-                if let Some(c) = caret {
+                if let Some((c, true)) = caret {
                     self.push(m, Draw::Fill(rect(x + c - shift, base - a, 1., a + d), SQUARE, t.color));
                 }
                 self.push(m, Draw::Pop);

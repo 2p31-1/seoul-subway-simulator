@@ -93,6 +93,7 @@ impl<'a> Play<'a> {
                     self.game.resize(window(width, height, scale), true, self.insets);
                     self.dirty = true;
                 }
+                Order::Audible(on) => self.game.call(!on),
                 Order::Describe(on) => {
                     self.describe = on;
                     self.dirty = true;

@@ -461,6 +461,9 @@ fn pace(s: &Setup, public: &Path, view: View, size: [u32; 2], count: usize) -> R
     }
     drop(send);
     let done = done.join().map_err(|_| "완료를 적는 스레드")?;
+    // 프레임마다 보낸 시각과 끝난 시각. 시작할 시각은 k번째 프레임이 k/60초다.
+    println!(r#"{{"columns":["sent","done"],"tick":{TICK}}}"#);
+    done.iter().for_each(|(sent, done)| println!(r#"{{"p":[{sent:.2},{done:.2}]}}"#));
     let cost = |v: f64| [v, 0., 0., 0., 0.];
     let gaps: Vec<Cost> = done.windows(2).map(|w| cost(w[1].1 - w[0].1)).collect();
     series("60 Hz CPU", &work);

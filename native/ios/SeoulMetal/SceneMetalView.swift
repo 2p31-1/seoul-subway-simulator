@@ -1,3 +1,4 @@
+#if DEBUG
 import QuartzCore
 import UIKit
 #if canImport(SeoulMetalCore)
@@ -131,4 +132,5 @@ final class PictureProbe: UIAccessibilityElement {
         set {}
     }
 }
+#endif
 #endif

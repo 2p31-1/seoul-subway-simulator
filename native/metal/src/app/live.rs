@@ -298,7 +298,7 @@ impl ApplicationHandler for Live {
             WindowEvent::Occluded(hidden) => {
                 self.script(format!("game.visibility({})", !hidden));
                 // A hidden window steps no page that could pause the sound.
-                if let Some(sound) = &self.sound {
+                if let Some(sound) = &mut self.sound {
                     sound.hold(hidden);
                 }
                 if !hidden {

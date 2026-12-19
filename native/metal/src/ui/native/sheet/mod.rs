@@ -33,8 +33,10 @@ const ROW_LINE: Color = css("#ffffff16");
 pub struct Search<'a> {
     pub catalog: &'a Catalog,
     pub text: &'a str,
-    /// Position of the caret, while it is visible.
-    pub caret: Option<usize>,
+    /// Position of the caret, and whether it is lit just now.
+    pub caret: Option<(usize, bool)>,
+    /// Characters which are marked.
+    pub marked: Option<std::ops::Range<usize>>,
     /// The text goes into the field.
     pub focus: bool,
     /// Pairs of route and stop.
@@ -76,7 +78,7 @@ pub fn sheet(ui: &mut Ui<Act>, sheet: &Sheet, space: &Space, scroll: f32) {
         // Chromium gives the timetable a layer of its own, which starts on
         // a whole pixel. Its diagram and its list are others, which do not
         // follow. On phones all sheets do, in points.
-        whole: if space.touch { ui.scale > 1. } else { matches!(sheet, Sheet::Timetable(_)) },
+        whole: if space.touch { ui.scale > 1. } else { matches!(sheet, Sheet::Timetable(_)) && !small },
         ..COLUMN.width(wide).pad(all(if small { 12. } else { 23. })).round(20.).line(1., css("#364252")).fill(css("#141e2b"))
     };
     let panel = ui.solid(Act::Sheet, panel, |_| ());
@@ -118,7 +120,7 @@ fn input(small: bool) -> Style {
 fn search(ui: &mut Ui<Act>, s: &Search, space: &Space) {
     let small = space.small();
     title(ui, "역 검색", small);
-    let field = Field::Text { value: s.text.to_owned(), placeholder: "서울역, 133, Seoul", caret: s.caret };
+    let field = Field::Text { value: s.text.to_owned(), placeholder: "서울역, 133, Seoul", caret: s.caret.map(|(at, lit)| (at, lit && s.marked.is_none())), marked: s.marked.clone() };
     let at = ui.field(Act::Query, input(small).fixed(), field);
     if s.focus {
         ui.tree.nodes[at].style.outline = Some((2., 2., css("#ffbd55")));

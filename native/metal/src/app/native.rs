@@ -2,6 +2,7 @@
 //! its replay off screen.
 use super::{mouse::Mouse, screen::Screen};
 use crate::{
+    audio::apple::{Id, NsString, class, msg, string},
     audio::Sound,
     host::pose::Pose,
     render::SurfaceSource,
@@ -16,7 +17,7 @@ use seoul_port::{
 };
 use seoul_ui::{
     desk::Window as Place,
-    edit,
+    edit::{self, Edit, Go, Reach},
     interface::{Event, Phase},
     prefs::Prefs,
 };
@@ -542,6 +543,8 @@ fn replay(setup: &Setup, script: &str, record: Option<&Path>) -> Result<(), Stri
             }
             "go" => {
                 r.still = false;
+                // `pose` stopped the buttons between two colours.
+                r.game.session.ui.still(false);
                 r.game.complete = !setup.pace.hasty;
             }
             "prefs" => r.game.session.ui.prefs = Prefs::read(rest),
@@ -663,18 +666,62 @@ fn less_motion() -> bool {
         !space.is_null() && msg!(space, "accessibilityDisplayShouldReduceMotion"; bool)
     })
 }
+/// A key which marks text or works on what is marked, with the change which
+/// it makes in the field. Copying makes none.
+fn marking(code: KeyCode, m: ModifiersState) -> Option<Option<Edit>> {
+    let (shift, option, command) = (m.shift_key(), m.alt_key(), m.super_key());
+    let reach = match () {
+        () if command => Reach::End,
+        () if option => Reach::Word,
+        () => Reach::Letter,
+    };
+    let (back, reach, act) = match code {
+        KeyCode::KeyA if command => return Some(Some(Edit::All)),
+        KeyCode::KeyC if command => return Some(None),
+        KeyCode::KeyX if command => return Some(Some(Edit::Cut)),
+        KeyCode::ArrowLeft | KeyCode::ArrowRight if shift || option || command => {
+            (code == KeyCode::ArrowLeft, reach, if shift { Go::Extend } else { Go::Move })
+        }
+        KeyCode::Home | KeyCode::End if shift => (code == KeyCode::Home, Reach::End, Go::Extend),
+        KeyCode::Backspace if option || command => (true, reach, Go::Erase),
+        KeyCode::Delete if option => (false, reach, Go::Erase),
+        _ => return None,
+    };
+    Some(Some(Edit::Go(back, reach, act)))
+}
+fn copy(text: &str) {
+    // SAFETY: the shared pasteboard lives as long as the process.
+    crate::audio::apple::pool(|| unsafe { write_to(shared(), text) });
+}
 /// The text which was copied last, on one line.
 fn clipboard() -> String {
-    use crate::audio::apple::{Id, NsString, class, msg, pool, string};
-    let Some(kind) = NsString::new("public.utf8-plain-text") else { return String::new() };
-    // SAFETY: the shared pasteboard lives as long as the process, and the
-    // text it returns as long as the pool.
-    let text = pool(|| unsafe {
-        let board = msg!(class("NSPasteboard\0"), "generalPasteboard"; Id);
-        if board.is_null() { String::new() } else { string(msg!(board, "stringForType:", kind.0 => Id; Id)) }
-    });
+    // SAFETY: as above.
+    crate::audio::apple::pool(|| unsafe { read_from(shared()) })
+}
+fn shared() -> Id {
+    // SAFETY: a class method without arguments.
+    unsafe { msg!(class("NSPasteboard\0"), "generalPasteboard"; Id) }
+}
+/// # Safety
+/// `board` is a pasteboard or null, and a pool is open.
+unsafe fn write_to(board: Id, text: &str) {
+    if let (false, Some(kind), Some(text)) = (board.is_null(), NsString::new(PLAIN), NsString::new(text)) {
+        // SAFETY: the pasteboard copies the text.
+        unsafe {
+            msg!(board, "clearContents"; isize);
+            msg!(board, "setString:forType:", text.0 => Id, kind.0 => Id; bool);
+        }
+    }
+}
+/// # Safety
+/// As for `write_to`.
+unsafe fn read_from(board: Id) -> String {
+    let (false, Some(kind)) = (board.is_null(), NsString::new(PLAIN)) else { return String::new() };
+    // SAFETY: the text which is returned lives as long as the pool.
+    let text = unsafe { string(msg!(board, "stringForType:", kind.0 => Id; Id)) };
     text.lines().collect()
 }
+const PLAIN: &str = "public.utf8-plain-text";
 /// The window in points.
 fn bounds(window: &Window) -> Place {
     let (size, scale) = (window.inner_size(), window.scale_factor() as f32);
@@ -786,6 +833,17 @@ impl Live {
             game.event(Event::Text(clipboard()));
             return;
         }
+        if down && game.session.ui.typing().is_some() && let Some(edit) = marking(code, m) {
+            if matches!(code, KeyCode::KeyC | KeyCode::KeyX)
+                && let Some(text) = game.session.ui.marked()
+            {
+                copy(&text);
+            }
+            if let Some(edit) = edit {
+                game.event(Event::Edit(edit));
+            }
+            return;
+        }
         if down && game.session.ui.takes_keys() {
             let edited = editing(code).is_some_and(|key| game.edit(key));
             let typed = text.filter(|t| !edited && !m.super_key() && !m.control_key() && !t.chars().any(char::is_control));
@@ -884,6 +942,41 @@ mod tests {
         // SAFETY: a lookup in a class which exists.
         assert!(!unsafe { class_getInstanceMethod(space, sel("accessibilityDisplayShouldReduceMotion\0")) }.is_null());
         super::less_motion();
+    }
+    /// On a pasteboard of its own, so that the user's stays as it is.
+    #[test]
+    fn text_is_copied_and_read_again() {
+        use crate::audio::apple::{Id, class, msg, pool};
+        // SAFETY: the pasteboard lives until it is released here.
+        let text = pool(|| unsafe {
+            let board = msg!(class("NSPasteboard\0"), "pasteboardWithUniqueName"; Id);
+            super::write_to(board, "서울역 133");
+            let text = super::read_from(board);
+            msg!(board, "releaseGlobally"; ());
+            text
+        });
+        assert_eq!(text, "서울역 133");
+    }
+    #[test]
+    fn keys_mark_text_as_on_a_mac() {
+        use super::{Edit, Go, KeyCode as K, ModifiersState as M, Reach, marking};
+        let go = |back, reach, act| Some(Some(Edit::Go(back, reach, act)));
+        for (code, with, change) in [
+            (K::KeyA, M::SUPER, Some(Some(Edit::All))),
+            (K::KeyC, M::SUPER, Some(None)),
+            (K::KeyX, M::SUPER, Some(Some(Edit::Cut))),
+            (K::KeyC, M::empty(), None),
+            (K::ArrowLeft, M::empty(), None),
+            (K::ArrowLeft, M::SHIFT, go(true, Reach::Letter, Go::Extend)),
+            (K::ArrowRight, M::ALT, go(false, Reach::Word, Go::Move)),
+            (K::ArrowRight, M::SHIFT | M::ALT, go(false, Reach::Word, Go::Extend)),
+            (K::ArrowLeft, M::SUPER, go(true, Reach::End, Go::Move)),
+            (K::Backspace, M::ALT, go(true, Reach::Word, Go::Erase)),
+            (K::Backspace, M::SUPER, go(true, Reach::End, Go::Erase)),
+            (K::Backspace, M::empty(), None),
+        ] {
+            assert_eq!(marking(code, with), change, "{code:?} {with:?}");
+        }
     }
     /// The call is sound. What was copied is the user's.
     #[test]

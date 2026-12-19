@@ -1,10 +1,12 @@
 // Drive the shipped WebGL build and the ported scene through the same steps
 // and compare every picture: SSIM, layout, colour, camera, and errors that
 // come or go between two pictures.
-//   node scripts/parity/motion-run.mjs <folder> [drive ...] [--fresh] [--paced] [--web-only] [--video] [--keep] [--list]
+//   node scripts/parity/motion-run.mjs <folder> [drive ...] [--fresh] [--paced] [--exact] [--web-only] [--video] [--keep] [--list]
 // The folder keeps the web pictures of a drive for the next run, and of the
 // native ones those in the report unless --keep is given. --paced lets
 // the native steps take as long as in the game instead of waiting for pieces.
+// --exact keeps the web pictures as PNG (about 2 MB each): JPEG alone lowers
+// the SSIM of a blurred picture below 0.98.
 // Without a name all drives run, but those with the panels (app-) only with
 // --app. No drive begins while the file named by MOTION_HOLD exists.
 // The drives with fingers (phone-) run by name. They need a web build with
@@ -23,9 +25,9 @@ import {loadPoses} from './poses.mjs'
 import {captureWeb,openBrowser} from './web.mjs'
 
 const {values:o,positionals:[folder,...ids]}=parseArgs({allowPositionals:true,options:{fresh:{type:'boolean'},app:{type:'boolean'},paced:{type:'boolean'},
-  'web-only':{type:'boolean'},video:{type:'boolean'},keep:{type:'boolean'},list:{type:'boolean'},drives:{type:'string'},port:{type:'string',default:'5501'}}})
+  'web-only':{type:'boolean'},exact:{type:'boolean'},video:{type:'boolean'},keep:{type:'boolean'},list:{type:'boolean'},drives:{type:'string'},port:{type:'string',default:'5501'}}})
 if(o.list){for(const d of drives)console.log(d.id.padEnd(24),d.note);process.exit()}
-if(!folder){console.error('motion-run.mjs <결과 폴더> [주행 ...] [--fresh] [--paced] [--web-only] [--video] [--keep] [--list]');process.exit(2)}
+if(!folder){console.error('motion-run.mjs <결과 폴더> [주행 ...] [--fresh] [--paced] [--exact] [--web-only] [--video] [--keep] [--list]');process.exit(2)}
 const out=resolve(folder),root=fileURLToPath(new URL('../../',import.meta.url))
 const binary=process.env.MOTION_BIN||join(root,'native/metal/target/release/examples/motion')
 const base=(process.env.PARITY_WEB||'http://127.0.0.1:5390').replace(/\/$/,'')
@@ -37,7 +39,7 @@ const chosen=all.filter(d=>ids.length?ids.includes(d.id):!!d.app===!!o.app&&!d.i
 const plain=join(out,'.poses.'+process.pid+'.json')
 await writeFile(plain,JSON.stringify({defaults:{},poses:chosen.map(({fps,seconds,every,acts,steps,shake,hold,app,insets,scale,...p})=>p)}))
 const poses=await loadPoses(plain).finally(()=>rm(plain))
-const list=chosen.map((d,i)=>({...d,...poses[i]}))
+const list=chosen.map((d,i)=>({...d,...poses[i],...(o.exact&&!d.app?{exact:true}:{})}))
 const hold=async()=>{while(process.env.MOTION_HOLD&&existsSync(process.env.MOTION_HOLD))await new Promise(r=>setTimeout(r,5000))}
 const run=(command,args)=>new Promise((ok,no)=>{
   const child=spawn(command,args,{stdio:['ignore','pipe','pipe']});let text='',said=''
@@ -208,6 +210,9 @@ async function film(page,shoot,drive,dir,fingers){
   return rows
 }
 
+/** Where the mouse lies during a drive: on the scene, clear of the panels. */
+const rest=({size:[w,h]})=>[Math.round(w/2),Math.round(h*.37)]
+
 /** Drive the application without its window through the same steps. */
 async function play(drive,out){
   await mkdir(out,{recursive:true})
@@ -215,7 +220,7 @@ async function play(drive,out){
   await writeFile(look,JSON.stringify({...drive,station:drive.code}))
   // While the game pauses its clock catches up with the one of the pose.
   // The web page was last touched by a click, which hides the ring of the focus.
-  const script=[['depart',drive.route,drive.dir,drive.from.name,'drive',drive.vehicle??''].join(' ').trim(),'pose '+look,'key KeyP','run 4','key KeyP',...(drive.insets?[]:['click 720 300']),'go']
+  const script=[['depart',drive.route,drive.dir,drive.from.name,'drive',drive.vehicle??''].join(' ').trim(),'pose '+look,'key KeyP','run 4','key KeyP',...(drive.insets?[]:['click '+rest(drive).join(' ')]),'go']
   const touches=drive.insets?JSON.parse(await readFile(join(out,'../web/touches.json'),'utf8')):[]
   let at=0
   const to=step=>{if(step>at)script.push('run '+((step-at)/drive.fps).toFixed(6));at=step}
@@ -252,7 +257,7 @@ async function web(browser,drive,dir){
     const head={'access-control-allow-origin':'*','access-control-allow-headers':'*'},name=q.url.slice(1)
     if(q.method!=='POST'||!/^\d{5}\.jpg$/.test(name)){r.writeHead(q.method==='OPTIONS'?204:404,head).end();return}
     const parts=[];for await(const b of q)parts.push(b)
-    await writeFile(join(dir,name),Buffer.concat(parts));r.writeHead(204,head).end()
+    await writeFile(join(dir,drive.exact?name.replace('jpg','png'):name),Buffer.concat(parts));r.writeHead(204,head).end()
   })
   // Pictures of the whole page are taken from outside.
   if(!drive.app)await new Promise((ok,no)=>server.once('error',no).listen(Number(o.port),'127.0.0.1',ok))
@@ -273,11 +278,17 @@ async function web(browser,drive,dir){
       }
       page.screenshot=async options=>{
         if(drive.app){
+          if(!fingers)await page.mouse.move(...rest(drive))
           rows=await film(page,shoot,drive,dir,fingers)
           if(fingers)await writeFile(join(dir,'touches.json'),JSON.stringify(fingers.list))
           return shoot(options)
         }
-        await page.evaluate(()=>{window.__name=f=>f})
+        await page.evaluate(exact=>{
+          window.__name=f=>f
+          if(!exact)return
+          const make=OffscreenCanvas.prototype.convertToBlob
+          OffscreenCanvas.prototype.convertToBlob=function(){return make.call(this,{type:'image/png'})}
+        },!!drive.exact)
         rows=await page.evaluate(steps,{drive,port:Number(o.port)})
         return shoot(options)
       }
@@ -313,7 +324,7 @@ function judge(drive,a,b){
   // A picture stands out if it is bad, much worse than its neighbours, or
   // if an error appears in or leaves a 16 px block.
   const odd=rows.filter((r,i)=>r.ssim<.98||r.ssim<usual-.01||r.jump&&Math.abs(r.jump[0])>24&&r.jumped>3||!r.same||r.apart>1e-3||r.state>1e-6)
-  return {id:drive.id,note:drive.note,frames:rows.length,ssim:{mean:mean(ssim),p5:low(ssim,.05),min:Math.min(...ssim)},
+  return {id:drive.id,note:drive.note,exact:drive.exact,frames:rows.length,ssim:{mean:mean(ssim),p5:low(ssim,.05),min:Math.min(...ssim)},
     layout:{mean:mean(rows.map(r=>r.layout)),min:Math.min(...rows.map(r=>r.layout))},
     deltaE:{mean:mean(rows.map(r=>r.deltaE)),max:Math.max(...rows.map(r=>r.deltaE))},
     jump:Math.max(...rows.map(r=>Math.abs(r.jump?.[0]??0))),apart:Math.max(...rows.map(r=>r.apart)),state:Math.max(...rows.map(r=>r.state)),
@@ -347,7 +358,7 @@ async function report(results){
   await writeFile(join(out,o.paced?'paced.html':'index.html'),`<!doctype html><html lang="ko"><meta charset="utf-8"><title>주행 비교</title><style>body{font:14px sans-serif;margin:24px;color:#1c2430}svg{display:block;font-size:12px}img{width:516px}figure{margin:8px 0}</style><h1>주행 비교</h1><pre>${table}</pre>`+
     results.map(r=>`<h2>${r.id}</h2><p>${r.note}</p>${chart(r)}`+worst(r).map(p=>{
       const n=name5(p.step)
-      return `<figure><img loading="lazy" src="${r.id}/web/${n}"> <img loading="lazy" src="${r.id}/${name}/${n}"><figcaption>${p.t.toFixed(2)}초 SSIM ${f(p.ssim)} ΔE ${f(p.deltaE,2)} 블록 변화 ${p.jump?.join(', ')??''}</figcaption></figure>`
+      return `<figure><img loading="lazy" src="${r.id}/web/${r.exact?n.replace('jpg','png'):n}"> <img loading="lazy" src="${r.id}/${name}/${n}"><figcaption>${p.t.toFixed(2)}초 SSIM ${f(p.ssim)} ΔE ${f(p.deltaE,2)} 블록 변화 ${p.jump?.join(', ')??''}</figcaption></figure>`
     }).join('')).join(''))
   console.log(table)
 }
@@ -386,7 +397,7 @@ try{
       await writeFile(join(dir,(o.paced?'paced':'native')+'.json'),JSON.stringify(r))
       results.push(r)
       for(const p of r.rows.filter(p=>!p.same||p.state>1e-6).slice(0,3))console.error(drive.id,p.t.toFixed(2)+'초 상태가 다름',p.state,p.phase,p.web.phase)
-      if(o.video)await run('ffmpeg',['-y','-loglevel','error',...['web',o.paced?'paced':'native'].flatMap(n=>['-framerate',String(drive.fps/drive.every),'-pattern_type','glob','-i',join(dir,n,'0*.jpg')]),
+      if(o.video)await run('ffmpeg',['-y','-loglevel','error',...['web',o.paced?'paced':'native'].flatMap(n=>['-framerate',String(drive.fps/drive.every),'-pattern_type','glob','-i',join(dir,n,drive.exact&&n==='web'?'0*.png':'0*.jpg')]),
         '-filter_complex','[0]scale=960:-2[a];[1]scale=960:-2[b];[a][b]hstack','-c:v','libx264','-crf','24','-pix_fmt','yuv420p',join(dir,(o.paced?'paced':'native')+'.mp4')])
       // A run makes some hundred megabytes. Keep the pictures in the report.
       if(!o.keep){

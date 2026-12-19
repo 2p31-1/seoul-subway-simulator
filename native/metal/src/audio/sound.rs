@@ -28,6 +28,8 @@ pub(crate) struct Sound {
     #[cfg(any(test, feature = "web-oracle"))]
     pub(super) introduced: bool,
     ride: Option<RailAudio>,
+    /// The PA of the ride does not know the voices yet.
+    voiceless: bool,
     /// Game speed for which the transfer music is ready.
     prepared: f64,
     caption: Vec<(Language, String)>,
@@ -35,6 +37,7 @@ pub(crate) struct Sound {
     news: Vec<(u64, Progress)>,
     /// Interleaved stereo of an offline trip, and the seconds it should last.
     record: Option<(Vec<f32>, f64)>,
+    held: bool,
     #[cfg(target_os = "ios")]
     checked: Option<std::time::Instant>,
 }
@@ -65,10 +68,12 @@ impl Sound {
             #[cfg(any(test, feature = "web-oracle"))]
             introduced: false,
             ride: None,
+            voiceless: false,
             prepared: 0.,
             caption: Vec::new(),
             news: Vec::new(),
             record: None,
+            held: false,
             #[cfg(target_os = "ios")]
             checked: None,
         }
@@ -96,7 +101,8 @@ impl Sound {
     #[cfg(target_os = "ios")]
     pub(super) fn recover(&mut self) {
         use std::time::{Duration, Instant};
-        if self.checked.is_some_and(|t| t.elapsed() < Duration::from_secs(1)) {
+        // Not while a call has the device: every try would open another.
+        if self.held || self.checked.is_some_and(|t| t.elapsed() < Duration::from_secs(1)) {
             return;
         }
         self.checked = Some(Instant::now());
@@ -118,9 +124,28 @@ impl Sound {
         );
         self.send(Command::Layer(fleet(&train.code)));
         self.send(Command::Ride(Some(Box::new(mixer))));
-        let mut ride = RailAudio::default();
-        ride.set_voices(self.speech.voices(), now);
-        self.ride = Some(ride);
+        self.ride = Some(RailAudio::default());
+        self.voiceless = true;
+        self.introduce(now);
+    }
+
+    /// Tell the PA the voices once the system has listed them. Until then it
+    /// waits for a moment at every line and shows a caption, like the web
+    /// before `voiceschanged`.
+    fn introduce(&mut self, now: f64) {
+        if self.voiceless
+            && let Some(voices) = self.voices()
+            && let Some(ride) = &mut self.ride
+        {
+            self.voiceless = false;
+            ride.set_voices(voices, now);
+            self.obey();
+        }
+    }
+
+    /// Only an offline ride has time to wait for them.
+    pub(super) fn voices(&self) -> Option<Vec<announcement::Voice>> {
+        self.speech.voices(self.record.is_some())
     }
 
     /// The end of the ride.
@@ -129,6 +154,7 @@ impl Sound {
             ride.stop();
             self.obey();
             self.ride = None;
+            self.voiceless = false;
             self.send(Command::Ride(None));
         }
     }
@@ -160,6 +186,7 @@ impl Sound {
 
     /// Once for every display frame, also while the trip stands still.
     pub fn wait(&mut self, now: f64) {
+        self.introduce(now);
         let Some(ride) = &mut self.ride else { return };
         ride.wait(now);
         self.obey();
@@ -226,8 +253,10 @@ impl Sound {
         }
     }
 
-    /// While no frames come, e.g. in a hidden window, the sound stands still.
-    pub fn hold(&self, held: bool) {
+    /// While no frames come, e.g. in a hidden window, or a call has the
+    /// device, the sound stands still.
+    pub fn hold(&mut self, held: bool) {
+        self.held = held;
         self.send(Command::Hold(held));
     }
 

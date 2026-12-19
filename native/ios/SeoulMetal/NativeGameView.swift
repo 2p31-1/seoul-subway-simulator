@@ -191,6 +191,9 @@ final class NativeGameView: UIView {
         seoul_metal_app_set_active(app, active)
     }
 
+    /// A call or an alarm takes only the sound.
+    func setAudible(_ audible: Bool) { seoul_metal_app_set_audible(app, audible) }
+
     private func json(_ get: (UnsafeMutablePointer<CChar>?, Int) -> Int) -> Data {
         var buffer = [CChar](repeating: 0, count: 16384)
         var length = get(&buffer, buffer.count)
