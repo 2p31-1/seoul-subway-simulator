@@ -887,12 +887,14 @@ fn emit(
             let ty = match (a.columns, a.integer) {
                 (4, _) => "mat4".to_string(),
                 (3, _) => "mat3".to_string(),
-                (_, true) => format!("ivec{n}"),
+                // 바이트를 그대로 읽는 속성뿐이라 모두 부호가 없다.
+                (_, true) => format!("uvec{n}"),
                 (_, false) if n == 1 => "float".into(),
                 _ => format!("vec{n}"),
             };
             if a.columns > 1 {
-                // 행렬 속성은 열마다 자리 하나를 쓴다.
+                // 행렬 속성은 열마다 자리 하나를 쓴다. 인스턴스 행렬의 마지막 행은 늘
+                // (0, 0, 0, 1)이라 버퍼에 두지 않는다. 그러면 w는 1로 읽힌다.
                 for c in 0..a.columns {
                     out += &format!("layout(location={}) in vec{n} {}_c{c};\n", a.location + c, a.name);
                 }
@@ -1034,7 +1036,13 @@ fn emit(
     out += "void main() {\n";
     if vertex {
         for a in attributes.iter().filter(|a| a.columns > 1) {
-            let columns: Vec<String> = (0..a.columns).map(|c| format!("{}_c{c}", a.name)).collect();
+            let columns: Vec<String> = (0..a.columns)
+                .map(|c| match a.columns {
+                    // 0을 상수로 쓰면 Metal이 곱셈을 다시 묶어 정점 자리가 웹과 미세하게 달라진다.
+                    4 if c < 3 => format!("vec4({0}_c{c}.xyz, {0}_c{c}.w - 1.0)", a.name),
+                    _ => format!("{}_c{c}", a.name),
+                })
+                .collect();
             out += &format!("  {} = mat{}({});\n", a.name, a.columns, columns.join(", "));
         }
     }

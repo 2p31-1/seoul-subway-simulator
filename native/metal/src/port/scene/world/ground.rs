@@ -321,6 +321,14 @@ struct Street {
     lanes: Vec<Arc<TrafficLane>>,
     walkers: Vec<Walker>,
     _signs: StreetSigns,
+    serial: u64,
+}
+/// As they were put in, like a `Map` of the web. The vehicles of the first
+/// tile take their places first.
+fn in_order(streets: &HashMap<Cell, Street>) -> impl Iterator<Item = &Street> {
+    let mut tiles: Vec<&Street> = streets.values().collect();
+    tiles.sort_by_key(|t| t.serial);
+    tiles.into_iter()
 }
 /// The viewer and the settings the ground depends on.
 #[derive(Clone, Copy)]
@@ -356,6 +364,7 @@ pub struct GroundStream {
     line: Vec<Strip>,
     power_last: Option<(i64, bool)>,
     light: Option<LightMode>,
+    serials: u64,
     /// The tiles on screen have changed since the traffic last heard of them.
     changed: bool,
 }
@@ -381,14 +390,17 @@ impl GroundStream {
             line: vec![],
             power_last: None,
             light: None,
+            serials: 0,
             changed: true,
         }
     }
+    /// The materials of the textured terrain on screen.
+    pub fn skins(&self) -> impl Iterator<Item = Mat> {
+        self.terrain.values().flat_map(|t| t.signs())
+    }
     /// The people on the sidewalks, tile by tile.
     pub fn walkers(&self) -> impl Iterator<Item = &[Walker]> {
-        let mut tiles: Vec<_> = self.streets.iter().filter(|s| !s.1.walkers.is_empty()).collect();
-        tiles.sort_by_key(|t| *t.0);
-        tiles.into_iter().map(|t| &t.1.walkers[..])
+        in_order(&self.streets).map(|t| &t.walkers[..]).filter(|w| !w.is_empty())
     }
     fn drop_plot(&mut self, plot: Plot, work: &mut Builder<Key, Job, Piece>, sink: &mut dyn SceneSink) {
         self.wanted.remove(&plot);
@@ -429,8 +441,8 @@ impl GroundStream {
     }
     /// Move the viewer. New plots are asked of `work`; hand each result to
     /// `accept`.
-    pub fn update(&mut self, view: GroundView, prefs: &Preferences, work: &mut Builder<Key, Job, Piece>, sink: &mut dyn SceneSink) {
-        let GroundView { x, z, active, time, mode, extent, distance } = view;
+    pub fn update(&mut self, view: &GroundView, prefs: &Preferences, work: &mut Builder<Key, Job, Piece>, sink: &mut dyn SceneSink) {
+        let GroundView { x, z, active, mode, extent, distance, .. } = *view;
         let grounds = self.grounds.clone();
         let kit = &grounds.kit;
         let here = ((x / 250.).floor() as i32, (z / 250.).floor() as i32);
@@ -519,10 +531,14 @@ impl GroundStream {
             }
         }
 
+    }
+    /// The vehicles. Call it after the new tiles have been accepted: lanes
+    /// fill with cars when the traffic first hears of them.
+    pub fn drive(&mut self, view: &GroundView, prefs: &Preferences, sink: &mut dyn SceneSink) {
+        let GroundView { x, z, active, time, mode, .. } = *view;
         let force = std::mem::take(&mut self.changed);
-        let mut tiles: Vec<_> = self.streets.iter().collect();
-        tiles.sort_by_key(|t| *t.0);
-        let lanes = || tiles.iter().flat_map(|t| t.1.lanes.iter().cloned()).collect();
+        let (kit, streets) = (&self.grounds.kit, &self.streets);
+        let lanes = || in_order(streets).flat_map(|t| t.lanes.iter().cloned()).collect();
         self.traffic.update(sink, kit, x, z, time, active && prefs.cars, lanes, force, mode != LightMode::Day, prefs.roads);
     }
     fn ask_layer(&mut self, i: u8, strips: Vec<Strip>, work: &mut Builder<Key, Job, Piece>) {
@@ -591,7 +607,8 @@ impl GroundStream {
                 let Plot::Street(cell) = plot else { unreachable!("a street for another plot") };
                 let StreetPiece { street, fields, pavement, fixtures, lanes, walkers, signs } = *piece;
                 let [pavement, fixtures, fields, street] = [pavement, fixtures, fields, street].map(|m| Shown::new(m, sink));
-                let street = Street { street, fields, pavement, fixtures, lanes, walkers, _signs: signs };
+                let street = Street { street, fields, pavement, fixtures, lanes, walkers, _signs: signs, serial: self.serials };
+                self.serials += 1;
                 if self.flags != [true; 3] {
                     street.show(self.flags, sink);
                 }

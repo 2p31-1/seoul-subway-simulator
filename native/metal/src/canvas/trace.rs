@@ -445,7 +445,8 @@ pub fn collect<T>(run: impl FnOnce() -> T) -> (T, Vec<Drawn>) {
     (out, BOOK.take().unwrap_or_default())
 }
 pub(crate) fn dropped(width: f64, height: f64, trace: &mut Trace) {
-    if trace.calls.is_empty() {
+    // Not the pictures of the web a test draws again.
+    if trace.calls.is_empty() || trace.made.is_some_and(|l| l.file() == file!()) {
         return;
     }
     // A pen kept by a thread local may go after the book.

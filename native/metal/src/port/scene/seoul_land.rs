@@ -29,7 +29,7 @@ use super::riverside::{RiverCover, SeoulWater, water_level};
 use super::road_grade::{Grade, RoadGrade};
 use super::road_network::{Road, RoadMap, RoadNetwork};
 use super::seoul_bridges::metro_bridge_roads;
-use super::sidetrack_support::{SidetrackLevels, SidetrackMap, draw_sidetrack_bed, sidetrack_mast_clear};
+use super::sidetrack_support::{SidetrackLevels, draw_sidetrack_bed, sidetrack_mast_clear};
 use super::ttukseom::ttukseom_roads;
 use super::verge::{VergeLand, set_verge_land};
 use super::woodland::{self, Woodland};
@@ -43,8 +43,8 @@ use crate::lines::{mix, smoothstep};
 use crate::material::{Mat, Material, Program, Surfaces, mat};
 use crate::model::Model;
 use crate::seoul::city::{read, unzip};
-use crate::seoul::cover::{Cover, tile_key};
-use serde::de::DeserializeOwned;
+use crate::seoul::cover::Cover;
+use crate::seoul::pack;
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, OnceLock};
 
@@ -78,7 +78,7 @@ pub struct Heights {
 impl Heights {
     fn raw(&self, i: i32, j: i32) -> f64 {
         let (x, z, u, v) = (i >> 6, j >> 6, i & 63, j & 63);
-        let at = |x: i32, z: i32, u: i32, v: i32| Some(self.raster.get(&(x, z))?[(v * 65 + u) as usize]);
+        let at = |x: i32, z: i32, u: i32, v: i32| Some(f64::from(self.raster.get(&(x, z))?[(v * 65 + u) as usize]));
         // The last row and column are shared with neighbouring DEM tiles.
         // Only fall back to them when a neighbouring tile is absent.
         at(x, z, u, v)
@@ -434,41 +434,29 @@ pub struct LandData {
     pub towers: Towers,
     pub cover: Cover,
     pub yards: Yards,
-    pub sidetracks: SidetrackMap,
     pub woodland: Woodland,
     pub water: Arc<SeoulWater>,
     pub ways: Vec<Way>,
 }
 impl LandData {
+    /// Most of it is packed into the program; see `seoul/pack.rs`.
     pub fn load() -> Result<Arc<Self>, String> {
-        fn json<T: DeserializeOwned>(name: &str) -> Result<T, String> {
-            serde_json::from_slice(&unzip(&format!("data/seoul-{name}.bin"))?).map_err(|e| format!("{name}: {e}"))
-        }
-        /// Rows by `"i,j"`.
-        fn tiles<T>(rows: HashMap<String, T>) -> Result<HashMap<Cell, T>, String> {
-            rows.into_iter().map(|(k, v)| Ok((tile_key(&k).ok_or_else(|| format!("tile {k}"))?, v))).collect()
-        }
         std::thread::scope(|s| {
-            let raster = s.spawn(|| tiles(json("dem")?));
-            let yards = s.spawn(|| {
-                let yards: Yards = tiles(json("yards")?)?;
-                let sidetracks = SidetrackMap::new(&yards);
-                Ok::<_, String>((yards, sidetracks))
-            });
-            let cover = s.spawn(|| Cover::decode(&unzip("data/seoul-cover.bin")?));
+            let streets = s.spawn(RoadMap::open);
+            let grids = s.spawn(|| (pack::raster(), pack::yards(), pack::towers()));
             let water = s.spawn(SeoulWater::load);
-            let (streets, towers): (RoadMap, HashMap<String, Box<[[f64; 6]]>>) = json("streets")?;
-            let (yards, sidetracks) = yards.join().unwrap()?;
+            let woodland = woodland::decode(&unzip("data/seoul-woodland.bin")?)?;
+            let ways = read_ways(&read("data/seoul-campus.json")?).map_err(|e| e.to_string())?;
+            let (raster, yards, towers) = grids.join().unwrap();
             Ok(Arc::new(Self {
-                raster: Arc::new(raster.join().unwrap()?),
-                streets: Arc::new(streets),
-                towers: tiles(towers)?,
-                cover: cover.join().unwrap()?,
+                raster: Arc::new(raster),
+                streets: Arc::new(streets.join().unwrap()),
+                towers,
+                cover: Cover::open(),
                 yards,
-                sidetracks,
-                woodland: woodland::decode(&unzip("data/seoul-woodland.bin")?)?,
+                woodland,
                 water: water.join().unwrap()?,
-                ways: read_ways(&read("data/seoul-campus.json")?).map_err(|e| e.to_string())?,
+                ways,
             }))
         })
     }
@@ -621,7 +609,7 @@ impl SeoulLand {
             && range(x).any(|i| range(z).any(|j| self.junction.get(&(i, j)).is_some_and(|points| points.iter().any(near))))
     }
     fn formation(&self, x: f64, z: f64) -> f64 {
-        self.levels.at(&self.data.sidetracks, &self.surface, &|x, z| self.envelope.adjacent(x, z), &self.course, x, z)
+        self.levels.at(&self.data.yards, &self.surface, &|x, z| self.envelope.adjacent(x, z), &self.course, x, z)
     }
     // These tracks are scenery only. Player and traffic geometry use the route file.
     fn side_track(&self, row: [f64; 4]) -> Option<SideTrack> {
@@ -820,18 +808,14 @@ pub(crate) mod tests {
     use super::*;
     use crate::oracle::{Value, check, course, model};
     use crate::seoul::seongsu::Roads;
+    use std::collections::HashSet;
 
     #[test]
     fn same_as_web() {
         let water = SeoulWater::load().unwrap();
-        let raster: HashMap<String, Box<[f64]>> =
-            serde_json::from_slice(&unzip("data/seoul-dem.bin").unwrap()).unwrap();
-        let raster: Raster = raster.into_iter().map(|(k, v)| (tile_key(&k).unwrap(), v)).collect();
-        let raster = Arc::new(raster);
-        let yards: HashMap<String, Box<[[f64; 4]]>> =
-            serde_json::from_slice(&unzip("data/seoul-yards.bin").unwrap()).unwrap();
-        let yards: Yards = yards.into_iter().map(|(k, v)| (tile_key(&k).unwrap(), v)).collect();
-        let cover = water.river_cover(&Cover::decode(&unzip("data/seoul-cover.bin").unwrap()).unwrap()).cover;
+        let raster = Arc::new(pack::raster());
+        let yards = pack::yards();
+        let cover = water.river_cover(&Cover::open()).cover;
         check("scene/seoul-land", |_, input| {
             let c = course(input);
             let mountain = input["mountain"].nums();
@@ -925,48 +909,77 @@ pub(crate) mod tests {
     #[ignore = "measures"]
     fn timing() {
         use crate::scene::far_corridor::{CorridorView, FarCorridor, Strip};
+        use crate::seoul::network::{Database, departure, seoul_network};
         use std::time::Instant;
-        let time = |name: &str, f: &mut dyn FnMut() -> usize| {
-            let start = Instant::now();
-            let n = f().max(1);
-            let ms = start.elapsed().as_secs_f64() * 1e3;
-            println!("{name}: {ms:.1} ms, {:.3} ms each of {n}", ms / n as f64);
-        };
-        let mut data = None;
-        time("files", &mut || LandData::load().map(|d| data = Some(d)).map_or(0, |_| 1));
-        let data = data.unwrap();
+        fn time<T>(name: &str, n: usize, mut f: impl FnMut() -> T) -> T {
+            // The quickest of three, as other work disturbs all of them.
+            let mut best = f64::INFINITY;
+            let mut out = None;
+            for _ in 0..3 {
+                let start = Instant::now();
+                out = Some(f());
+                best = best.min(start.elapsed().as_secs_f64() * 1e3);
+            }
+            println!("{name}: {best:.2} ms, {:.3} ms each of {n}", best / n.max(1) as f64);
+            out.unwrap()
+        }
+        time("streets", 1, RoadMap::open);
+        time("raster", 1, pack::raster);
+        time("yards", 1, pack::yards);
+        time("towers", 1, pack::towers);
+        time("cover", 1, Cover::open);
+        time("water", 1, || SeoulWater::decode(&unzip("data/seoul-han-water.bin").unwrap()).unwrap());
+        time("woodland", 1, || woodland::decode(&unzip("data/seoul-woodland.bin").unwrap()).unwrap());
+        time("campus", 1, || read_ways(&read("data/seoul-campus.json").unwrap()).unwrap());
+        let data = time("all files", 1, || LandData::load().unwrap());
         let kit = Surfaces::open();
-        let cases = crate::oracle::web("scene/seoul-land-line");
-        for case in ["K1", "K2", "K3"] {
-            let input = &cases[case]["input"];
-            println!("-- {case}");
-            let c = joined(input);
-            let envelope = Arc::new(Clearance::new(&c));
-            let mut land = None;
-            time("line", &mut || {
-                land = Some(SeoulLand::new(&c, &data, &envelope));
-                1
+        let db = Database::read(&read("data/seoul.json").unwrap()).unwrap();
+        let net = seoul_network(&db);
+        for code in ["K1", "K2", "K3"] {
+            println!("-- {code}");
+            let line = net.iter().find(|l| l.code == code).unwrap();
+            let from = line.stops.len() / 3;
+            let (plan, tracks) = departure(&db, code, from, 1., None, None);
+            let c = Arc::new(Course::new(&plan.line, plan.dir, &tracks));
+            let envelope = time("clearance", 1, || Arc::new(Clearance::new(&c)));
+            time("river cover", 1, || data.water.river_cover(&data.cover));
+            time("roads", 1, || line_roads(&c, &data));
+            let land = time("whole line", 1, || SeoulLand::new(&c, &data, &envelope));
+            time("heights", 1, || {
+                let mut nodes = TerrainNodes::new();
+                gyeongwon_cutting(&c, &mut nodes);
+                let rails = Rails { mountain: &|d| mountain_section(&c, d), anyang_x, yongsan: code == "K1", nodes };
+                Heights::new(&c, &data.raster, &land.cover.cover, rails)
             });
-            let land = land.unwrap();
-            let p = c.frame(c.length / 2.);
-            time("terrain tile", &mut || land.tiles(p.x, p.z).map(|k| land.surface.mesh(k)).count());
+            let (base, clear) = (land.surface.heights.clone(), envelope.clone());
+            let base = Arc::new(move |x: f64, z: f64| base.road_base(x, z));
+            let clear = Arc::new(move |x: f64, z: f64, w: f64, l: f64, turn: f64| clear.floor(x, z, w, l, turn));
+            time("grade", 1, || RoadGrade::new(c.clone(), base.clone(), clear.clone(), land.roads.clone()));
+            time("ground", 1, || Ground::new(&c, &land.surface.heights, &data.water, land.surface.carve.clone()));
+            let d = c.length / 2.;
+            let p = c.frame(d);
+            let tiles: Vec<Key> = land.tiles(p.x, p.z).collect();
+            let start = Instant::now();
+            tiles.iter().for_each(|k| drop(land.surface.mesh(*k)));
+            println!("terrain tiles, first: {:.2} ms for {}", start.elapsed().as_secs_f64() * 1e3, tiles.len());
+            time("terrain tiles, again", tiles.len(), || tiles.iter().for_each(|k| drop(land.surface.mesh(*k))));
             let here = ((p.x / 250.).floor() as i32, (p.z / 250.).floor() as i32);
-            time("decks", &mut || land.bridge_spans(&kit, here, false).draws.len().min(1));
-            let cells: Vec<Cell> = input["yards"].nums().chunks_exact(2).map(|k| (k[0] as i32, k[1] as i32)).collect();
-            time("side tracks of a cell", &mut || {
-                cells.iter().map(|cell| {
+            time("decks", 1, || land.bridge_spans(&kit, here, false).draws.len());
+            let cells: HashSet<Cell> = upto(0., c.length, 100.).map(|d| c.frame(d)).map(|p| ((p.x / 250.).floor() as i32, (p.z / 250.).floor() as i32)).collect();
+            let cells: Vec<Cell> = cells.into_iter().filter(|c| data.yards.contains_key(c)).collect();
+            time("side tracks", cells.len(), || {
+                cells.iter().for_each(|cell| {
                     let b = Batch::new(&c, &kit, "Street");
                     land.sidetracks(&b, *cell);
-                    b.finish()
-                }).count()
+                    b.finish();
+                })
             });
             let far = FarCorridor::new(&c, &land.roads, &land.grade);
-            let d = c.length / 2.;
             let view = CorridorView { x: p.x, z: p.z, low: false, extent: Some([d - 300., d + 480.]), distance: Some(d), bridge_models: true };
             let strips: [(&str, Vec<Strip>); 3] =
-                [("streets", far.streets(&view).collect()), ("yards", far.yards(&view).collect()), ("track", far.track(&view))];
+                [("far streets", far.streets(&view).collect()), ("far yards", far.yards(&view).collect()), ("far track", far.track(&view))];
             for (name, strips) in strips {
-                time(name, &mut || strips.iter().map(|s| far.build(&*land, *s)).count());
+                time(name, strips.len(), || strips.iter().map(|s| far.build(&*land, *s)).count());
             }
         }
     }

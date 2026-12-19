@@ -32,6 +32,7 @@ pub fn to_half(v: f32) -> u16 {
     }
 }
 
+#[derive(Clone)]
 pub struct Pixels {
     pub width: u32,
     pub height: u32,
@@ -47,33 +48,61 @@ fn expand(data: &[f32], channels: usize) -> Vec<u8> {
         .collect()
 }
 
+/// `public` 아래의 사진을 푼다.
+pub fn open(public: &Path, path: &str) -> Result<Pixels, String> {
+    let file = public.join(path);
+    let data = std::fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+    if path.ends_with(".hdr") {
+        let hdr = image::load_from_memory_with_format(&data, image::ImageFormat::Hdr)
+            .map_err(|e| format!("{path}: {e}"))?
+            .into_rgb32f();
+        // three.js는 2^(e-128)/255로, 이 디코더는 2^(e-136)으로 푼다.
+        let values: Vec<f32> = hdr.iter().map(|v| v * (256. / 255.)).collect();
+        return Ok(Pixels {
+            width: hdr.width(),
+            height: hdr.height(),
+            half: true,
+            data: expand(&values, 3),
+        });
+    }
+    let rgba = image::load_from_memory(&data)
+        .map_err(|e| format!("{path}: {e}"))?
+        .into_rgba8();
+    Ok(Pixels {
+        width: rgba.width(),
+        height: rgba.height(),
+        half: false,
+        data: rgba.into_raw(),
+    })
+}
+
+/// 바이트 자료의 성분을 넷으로 늘린다. 없는 성분은 0이고 알파는 1이다.
+fn fill(data: &[u8], channels: usize) -> Vec<u8> {
+    data.chunks_exact(channels)
+        .flat_map(|p| std::array::from_fn::<u8, 4, _>(|k| p.get(k).copied().unwrap_or(if k == 3 { 255 } else { 0 })))
+        .collect()
+}
+
+/// 이식한 코드가 만든 화소를 GPU에 올릴 RGBA로 바꾼다.
+pub fn widen(width: u32, height: u32, channels: usize, scalar: &str, data: &[u8]) -> Pixels {
+    let singles = || data.as_chunks().0.iter().map(|b| f32::from_ne_bytes(*b)).collect::<Vec<_>>();
+    let data = match (scalar, channels) {
+        ("f16", 4) | ("u8", 4) => data.to_vec(),
+        ("u8", _) => fill(data, channels),
+        _ => expand(&singles(), channels),
+    };
+    Pixels {
+        width,
+        height,
+        half: scalar != "u8",
+        data,
+    }
+}
+
 /// 이미지 레코드의 화소. 첫 행이 위쪽인 원본 순서 그대로다.
 pub fn decode(image: &scn::Image, blob: &[u8], public: &Path) -> Result<Option<Pixels>, String> {
     if let Some(path) = &image.path {
-        let file = public.join(path);
-        let data = std::fs::read(&file).map_err(|e| format!("{}: {e}", file.display()))?;
-        if path.ends_with(".hdr") {
-            let hdr = image::load_from_memory_with_format(&data, image::ImageFormat::Hdr)
-                .map_err(|e| format!("{path}: {e}"))?
-                .into_rgb32f();
-            // three.js는 2^(e-128)/255로, 이 디코더는 2^(e-136)으로 푼다.
-            let values: Vec<f32> = hdr.iter().map(|v| v * (256. / 255.)).collect();
-            return Ok(Some(Pixels {
-                width: hdr.width(),
-                height: hdr.height(),
-                half: true,
-                data: expand(&values, 3),
-            }));
-        }
-        let rgba = image::load_from_memory(&data)
-            .map_err(|e| format!("{path}: {e}"))?
-            .into_rgba8();
-        return Ok(Some(Pixels {
-            width: rgba.width(),
-            height: rgba.height(),
-            half: false,
-            data: rgba.into_raw(),
-        }));
+        return open(public, path).map(Some);
     }
     let Some(pixels) = &image.pixels else {
         return Ok(None);
@@ -86,14 +115,7 @@ pub fn decode(image: &scn::Image, blob: &[u8], public: &Path) -> Result<Option<P
     let (half, data) = match image.scalar.as_deref() {
         Some("f16" | "f32") => (true, expand(&pixels.floats(blob)?, channels)),
         _ if channels == 4 => (false, pixels.bytes(blob)?.to_vec()),
-        _ => (
-            false,
-            pixels
-                .bytes(blob)?
-                .chunks_exact(channels)
-                .flat_map(|p| std::array::from_fn::<u8, 4, _>(|k| p.get(k).copied().unwrap_or(if k == 3 { 255 } else { 0 })))
-                .collect(),
-        ),
+        _ => (false, fill(pixels.bytes(blob)?, channels)),
     };
     Ok(Some(Pixels {
         width: image.width,
@@ -101,6 +123,79 @@ pub fn decode(image: &scn::Image, blob: &[u8], public: &Path) -> Result<Option<P
         half,
         data,
     }))
+}
+
+/// 올리는 방법과 읽는 방법. 화소와 별개인 텍스처의 설정이다.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct Look {
+    pub srgb: bool,
+    pub wrap: [g::AddressMode; 2],
+    pub mag: g::FilterMode,
+    pub min: g::FilterMode,
+    /// 축소할 때 밉 사이를 고르는 방법. 없으면 밉을 쓰지 않는다.
+    pub mip: Option<g::MipmapFilterMode>,
+    pub anisotropy: u16,
+    pub flip_y: bool,
+    pub mipmaps: bool,
+    pub premultiply: bool,
+}
+
+impl Look {
+    /// 같은 화소에서 같은 GPU 텍스처가 나오는 설정끼리 같은 값.
+    pub fn storage(&self) -> [bool; 4] {
+        [self.srgb, self.flip_y, self.mipmaps && self.mip.is_some(), self.premultiply]
+    }
+}
+
+impl From<&scn::Texture> for Look {
+    fn from(t: &scn::Texture) -> Self {
+        let wrap = |s: &String| match s.as_str() {
+            "repeat" => g::AddressMode::Repeat,
+            "mirror" => g::AddressMode::MirrorRepeat,
+            _ => g::AddressMode::ClampToEdge,
+        };
+        let filter = |s: &str| if s.starts_with("linear") { g::FilterMode::Linear } else { g::FilterMode::Nearest };
+        let between = |s: &str| {
+            if s.ends_with("mip-linear") { g::MipmapFilterMode::Linear } else { g::MipmapFilterMode::Nearest }
+        };
+        Self {
+            srgb: t.color_space == "srgb",
+            wrap: t.wrap.each_ref().map(wrap),
+            mag: filter(&t.mag),
+            min: filter(&t.min),
+            mip: t.min.contains("mip").then(|| between(&t.min)),
+            anisotropy: t.anisotropy,
+            flip_y: t.flip_y,
+            mipmaps: t.mipmaps,
+            premultiply: t.premultiply,
+        }
+    }
+}
+
+impl From<&seoul_port::texture::Texture> for Look {
+    fn from(t: &seoul_port::texture::Texture) -> Self {
+        use seoul_port::texture::{Filter as F, Wrap};
+        let smooth = |linear| if linear { g::FilterMode::Linear } else { g::FilterMode::Nearest };
+        Self {
+            srgb: t.srgb,
+            wrap: t.wrap.map(|w| match w {
+                Wrap::Clamp => g::AddressMode::ClampToEdge,
+                Wrap::Repeat => g::AddressMode::Repeat,
+                Wrap::Mirror => g::AddressMode::MirrorRepeat,
+            }),
+            mag: smooth(t.mag == F::Linear),
+            min: smooth(matches!(t.min, F::Linear | F::LinearMipNearest | F::LinearMipLinear)),
+            mip: match t.min {
+                F::Nearest | F::Linear => None,
+                F::NearestMipNearest | F::LinearMipNearest => Some(g::MipmapFilterMode::Nearest),
+                F::NearestMipLinear | F::LinearMipLinear => Some(g::MipmapFilterMode::Linear),
+            },
+            anisotropy: t.anisotropy as u16,
+            flip_y: t.flip_y,
+            mipmaps: t.mipmaps,
+            premultiply: t.premultiply,
+        }
+    }
 }
 
 pub struct Mipper {
@@ -211,35 +306,42 @@ impl Mipper {
     }
 }
 
-pub fn upload(
-    device: &g::Device,
-    queue: &g::Queue,
-    mipper: &mut Mipper,
-    pixels: &Pixels,
-    texture: &scn::Texture,
-) -> g::Texture {
-    let stride = pixels.width as usize * if pixels.half { 8 } else { 4 };
-    let mut data = pixels.data.clone();
-    if texture.premultiply && !pixels.half {
-        for p in data.chunks_exact_mut(4) {
+/// 행의 순서와 알파를 설정에 맞춘 화소. 바꿀 것이 없으면 그대로 빌린다.
+fn arrange<'a>(data: &'a [u8], stride: usize, half: bool, look: &Look) -> std::borrow::Cow<'a, [u8]> {
+    let mut data = std::borrow::Cow::Borrowed(data);
+    if look.flip_y {
+        data = data.chunks_exact(stride).rev().flatten().copied().collect::<Vec<_>>().into();
+    }
+    if look.premultiply && !half {
+        for p in data.to_mut().chunks_exact_mut(4) {
             let a = p[3] as u32;
             for v in &mut p[..3] {
                 *v = ((*v as u32 * a + 127) / 255) as u8;
             }
         }
     }
-    if texture.flip_y {
-        data = data.chunks_exact(stride).rev().flatten().copied().collect();
-    }
+    data
+}
+
+pub fn upload(
+    device: &g::Device,
+    queue: &g::Queue,
+    mipper: &mut Mipper,
+    (width, height, half): (u32, u32, bool),
+    data: &[u8],
+    look: &Look,
+) -> g::Texture {
+    let stride = width as usize * if half { 8 } else { 4 };
+    let data = arrange(data, stride, half, look);
     let size = g::Extent3d {
-        width: pixels.width,
-        height: pixels.height,
+        width,
+        height,
         depth_or_array_layers: 1,
     };
-    let mips = texture.mipmaps && texture.min.contains("mip");
-    let format = match (pixels.half, texture.color_space.as_str()) {
+    let mips = look.mipmaps && look.mip.is_some();
+    let format = match (half, look.srgb) {
         (true, _) => g::TextureFormat::Rgba16Float,
-        (_, "srgb") => g::TextureFormat::Rgba8UnormSrgb,
+        (_, true) => g::TextureFormat::Rgba8UnormSrgb,
         _ => g::TextureFormat::Rgba8Unorm,
     };
     let out = device.create_texture(&g::TextureDescriptor {
@@ -276,32 +378,51 @@ pub fn upload(
     out
 }
 
-pub fn sampler(device: &g::Device, t: &scn::Texture) -> g::Sampler {
-    let wrap = |s: &str| match s {
-        "repeat" => g::AddressMode::Repeat,
-        "mirror" => g::AddressMode::MirrorRepeat,
-        _ => g::AddressMode::ClampToEdge,
+/// 올린 RGBA8 텍스처의 일부를 바꾼다. 네모는 원본의 왼쪽 위에서 잰 x, y, 너비, 높이다.
+pub fn replace(
+    device: &g::Device,
+    queue: &g::Queue,
+    mipper: &mut Mipper,
+    texture: &g::Texture,
+    look: &Look,
+    [x, y, w, h]: [u32; 4],
+    data: &[u8],
+) {
+    let data = arrange(data, w as usize * 4, false, look);
+    let mut to = texture.as_image_copy();
+    to.origin = g::Origin3d {
+        x,
+        y: if look.flip_y { texture.height() - y - h } else { y },
+        z: 0,
     };
-    let filter = |s: &str| {
-        if s.starts_with("linear") {
-            g::FilterMode::Linear
-        } else {
-            g::FilterMode::Nearest
-        }
+    let layout = g::TexelCopyBufferLayout {
+        offset: 0,
+        bytes_per_row: Some(w * 4),
+        rows_per_image: None,
     };
-    let mips = t.min.contains("mip");
-    let smooth = t.min == "linear-mip-linear" && t.mag == "linear";
+    let size = g::Extent3d {
+        width: w,
+        height: h,
+        depth_or_array_layers: 1,
+    };
+    queue.write_texture(to, &data, layout, size);
+    if texture.mip_level_count() > 1 {
+        let mut encoder = device.create_command_encoder(&Default::default());
+        mipper.generate(device, &mut encoder, texture);
+        queue.submit([encoder.finish()]);
+    }
+}
+
+pub fn sampler(device: &g::Device, t: &Look) -> g::Sampler {
+    let linear = g::FilterMode::Linear;
+    let smooth = t.mip == Some(g::MipmapFilterMode::Linear) && t.min == linear && t.mag == linear;
     device.create_sampler(&g::SamplerDescriptor {
-        address_mode_u: wrap(&t.wrap[0]),
-        address_mode_v: wrap(&t.wrap[1]),
-        mag_filter: filter(&t.mag),
-        min_filter: filter(&t.min),
-        mipmap_filter: if t.min.ends_with("mip-linear") {
-            g::MipmapFilterMode::Linear
-        } else {
-            g::MipmapFilterMode::Nearest
-        },
-        lod_max_clamp: if mips { 32. } else { 0. },
+        address_mode_u: t.wrap[0],
+        address_mode_v: t.wrap[1],
+        mag_filter: t.mag,
+        min_filter: t.min,
+        mipmap_filter: t.mip.unwrap_or(g::MipmapFilterMode::Nearest),
+        lod_max_clamp: if t.mip.is_some() { 32. } else { 0. },
         anisotropy_clamp: if smooth { t.anisotropy.clamp(1, 16) } else { 1 },
         ..Default::default()
     })
@@ -328,7 +449,7 @@ pub fn table(
             sample_count: 1,
             dimension: g::TextureDimension::D2,
             format,
-            usage: g::TextureUsages::TEXTURE_BINDING,
+            usage: g::TextureUsages::TEXTURE_BINDING | g::TextureUsages::COPY_DST,
             view_formats: &[],
         },
         g::util::TextureDataOrder::LayerMajor,

@@ -5,7 +5,6 @@ pub mod build;
 pub mod controls;
 pub mod ground;
 pub mod lighting;
-pub mod live;
 pub mod pieces;
 pub mod player;
 #[cfg(any(test, feature = "oracle"))]
@@ -46,7 +45,7 @@ use super::street_finish::{SignSheet, street_lighting, street_materials};
 use super::street_walkers::Parade;
 use super::train_contact::Contact;
 use super::wayside::Lamps;
-use super::weather::{WeatherEffects, WeatherFrame};
+use super::weather::{GroundCover, WeatherEffects, WeatherFrame};
 use crate::course::Course;
 use crate::lines::Network;
 use crate::material::{Mat, Surfaces, mat};
@@ -125,6 +124,7 @@ pub struct RailWorld {
     signs: Arc<SignSheet>,
     minute: Option<f64>,
     street_light: Option<(LightMode, Weather)>,
+    cover: Option<GroundCover>,
     loaded: bool,
 }
 
@@ -141,6 +141,7 @@ impl RailWorld {
         let c = &*course;
         assert!(c.line.code.starts_with('K'), "only the lines of Seoul are ported");
         let kit = Surfaces::open();
+        sink.begin(&kit);
         street_materials(&kit);
         water_material(&kit);
         let signs = SignSheet::of(&kit);
@@ -205,6 +206,7 @@ impl RailWorld {
             signs,
             minute: None,
             street_light: None,
+            cover: None,
             loaded: false,
             course,
             kit,
@@ -368,7 +370,7 @@ impl RailWorld {
         let (x, z) = if above { (eye.x, eye.z) } else { (c.frame(d).x, c.frame(d).z) };
         let active = above || near_daylight(c, d);
         let ground = GroundView { x, z, active, time: sim.elapsed, mode: self.day, extent: self.stream.extent(), distance: d };
-        self.ground.update(ground, prefs, &mut self.work, sink);
+        self.ground.update(&ground, prefs, &mut self.work, sink);
         if self.street_light != Some((self.day, prefs.weather)) {
             self.street_light = Some((self.day, prefs.weather));
             street_lighting(&self.kit, self.day, prefs.weather);
@@ -394,6 +396,7 @@ impl RailWorld {
         let late = self.stream.stations().iter().any(|&i| self.work.waits_for(Key::Station(i)) && urgent(&c.stations[i], d, true));
         self.collect(until.or(late.then_some(Rank::Station)), sink);
         self.signs.upload(sink);
+        self.ground.drive(&ground, prefs, sink);
 
         let active = if sim.stopped() { sim.current } else { sim.target };
         let board = state::board(sim);
@@ -468,6 +471,7 @@ impl RailWorld {
             day: self.day,
         };
         self.weather.update(&frame, &mut self.lighting);
+        self.cover = self.weather.cover_ground(&self.kit, self.ground.skins(), self.cover);
         if !low {
             self.lighting.reflect_station(c, &self.view);
         }
@@ -476,6 +480,7 @@ impl RailWorld {
         if sim.derailment.is_none_or(|d| d.cause != super::derailment::Cause::Collision) {
             self.others.update(&self.kit, sink, &sim.state());
         }
+        self.lighting.oncoming(self.others.traffic.light);
         let (eye, clock) = (self.view.eye.position, state::clock(sim));
         self.parade.update(self.ground.walkers(), eye, sim.elapsed, clock, prefs.passengers, low, sink);
         self.river_bus.update(sink, &self.kit, [eye.x, eye.y, eye.z], clock, self.day, low);
@@ -515,6 +520,11 @@ impl RailWorld {
     /// How much there is still to build.
     pub fn pending(&self) -> usize {
         self.work.pending()
+    }
+    /// The people on the sidewalks, tile by tile.
+    #[cfg(any(test, feature = "oracle"))]
+    pub fn walkers(&self) -> impl Iterator<Item = &[super::street_walkers::Walker]> {
+        self.ground.walkers()
     }
     pub fn network(&self) -> &Arc<Network> {
         &self.net

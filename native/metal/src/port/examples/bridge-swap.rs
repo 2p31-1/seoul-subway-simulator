@@ -9,7 +9,8 @@
 //!
 //! `.bare.scn` has the bridges taken out, to show what the swap covers.
 //! A second argument `track` swaps the 60 m chunks of track as well, with
-//! the tunnels in them. Their terrain is not there, so use it underground.
+//! the tunnels and portals in them. The terrain answers with the values the
+//! web gave at the same places.
 use seoul_port::geom::Matrix4;
 use seoul_port::material::Surfaces;
 use seoul_port::model::{Instance, Model, ModelId, SceneSink};
@@ -18,11 +19,29 @@ use seoul_port::scene::far_bridges::FarBridges;
 use seoul_port::scene::geometry::Batch;
 use seoul_port::scene::materials::LightMode;
 use seoul_port::scene::seoul_bridges::seoul_bridge;
-use seoul_port::scene::seoul_facades::MIRROR_LAYER;
+use seoul_port::scene::seoul_facades::{MIRROR_LAYER, load_seoul_trees};
+use seoul_port::scene::verge::{VergeLand, set_verge_land};
 use seoul_port::scene::way::track_section;
 use seoul_port::scn::Packet;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
+
+static UNKNOWN: AtomicUsize = AtomicUsize::new(0);
+/// What the web terrain answered, by the bits of the arguments.
+fn asked(v: &Value) -> impl Fn(&[f64]) -> Option<f64> + use<> {
+    let width = v["width"].num() as usize;
+    let bits = |n: &f64| (n + 0.).to_bits();
+    let key = move |args: &[f64]| args.iter().map(bits).collect::<Vec<_>>();
+    let answers: HashMap<_, _> = v["values"].nums().chunks_exact(width.max(1)).map(|r| (key(&r[..width - 1]), r[width - 1])).collect();
+    move |args| {
+        let found = answers.get(&key(args)).copied();
+        if found.is_none() {
+            UNKNOWN.fetch_add(1, Ordering::Relaxed);
+        }
+        found
+    }
+}
 
 /// Keeps the models a renderer would show.
 #[derive(Default)]
@@ -101,11 +120,21 @@ fn main() {
         });
     }
     if track {
+        load_seoul_trees(&kit);
+        if let Some(land) = input["asked"].entries().first().map(|_| &input["asked"]) {
+            let (ground, plants, piers) = (asked(&land["ground"]), asked(&land["plantingClear"]), asked(&land["railPierClear"]));
+            set_verge_land(&course, VergeLand {
+                ground: Some(Box::new(move |x, z| ground(&[x, z]).unwrap_or(0.))),
+                planting_clear: Box::new(move |x, z, w| plants(&[x, z, w]) == Some(1.)),
+                rail_pier_clear: Some(Box::new(move |x, z, r| piers(&[x, z, r]) == Some(1.))),
+            });
+        }
         for v in input["chunks"].list() {
             let at = v["index"].num() * 60.;
             timed(format!("track at {at} m"), ids(v), &mut || vec![track_section(&course, &kit, at, at + 60.).model]);
         }
     }
+    println!("{} questions the web did not ask", UNKNOWN.load(Ordering::Relaxed));
     for name in ["bare", "native"] {
         let mut p = Packet::read(&packet);
         let mut total = (0, 0);
