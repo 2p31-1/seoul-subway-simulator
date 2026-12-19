@@ -108,7 +108,7 @@ impl Sound {
         #[cfg(target_os = "ios")]
         self.mixer.recover();
         if hearing.rate != self.prepared {
-            // Up to 0.1 s, too long for the moment of the announcement.
+            // Longer than a frame, too late at the announcement.
             self.prepared = hearing.rate;
             let rate = hearing.rate;
             std::thread::spawn(move || [false, true].map(|korail| transfer_music(korail, rate)));
