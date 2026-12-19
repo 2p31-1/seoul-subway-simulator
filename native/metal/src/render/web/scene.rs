@@ -2377,7 +2377,7 @@ impl Renderer {
         pass.draw(0..3, 0..1);
     }
 
-    fn read(&self, texture: &g::Texture, texel: u32) -> Vec<u8> {
+    pub(crate) fn read(&self, texture: &g::Texture, texel: u32) -> Vec<u8> {
         let (w, h) = (texture.width(), texture.height());
         let stride = (w * texel).next_multiple_of(g::COPY_BYTES_PER_ROW_ALIGNMENT);
         let buffer = self.gpu.device.create_buffer(&g::BufferDescriptor {

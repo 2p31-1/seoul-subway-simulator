@@ -140,6 +140,19 @@ seoul-metal --headless --mute --scene <폴더>/cab-k3-oksu.native.scn --capture 
 
 모두 정지 화면이다. 움직이는 동안의 신호 변화는 앱에 연결한 뒤 확인해야 한다.
 
+### 후처리
+
+`src/scene/post.ts`의 `Film`은 장면과 따로 비교한다. 하늘, 땅, 가는 기둥과 전선, 밝은 등을 둔 선형 색과 깊이를 만들어 Chrome의 `Film`과 `render/web/film.rs`에 똑같이 넣고 화면에 나갈 화소를 견준다.
+
+```sh
+node scripts/parity/film.mjs <폴더>       # Chrome의 결과
+FILM_CASES=<폴더> cargo test --release -p seoul-render --lib -- --ignored --nocapture film   # native/metal에서
+```
+
+주간, 야간, 역, 높은 고도, 낮은 화질, 4로 나누어지지 않는 크기의 여섯 사례에서 다른 화소는 4~11개(사례마다 61만~117만 화소 중)이고 차이는 모두 1단계다(M2 Pro). 빛 번짐, 접촉 그늘, 색조, 주변 감광, 디더가 여기에 든다. 다중 표본 합치기는 한 화소의 표본이 모두 같은 그림이라 시험되지 않는다.
+
+같은 도구가 환경맵도 본다. 파노라마 둘을 `PMREMGenerator`로 거른 것과 `blendProbe`로 섞은 것(비율 0.37, 회전 0.8)을 거칠기 여섯 단계, 여섯 면에서 모두 읽어 비교하며, 가장 큰 차이는 0.09%로 반정밀도 부동소수의 한 자리다.
+
 ### 캔버스 그림의 전수 대조
 
 `check`는 캔버스 텍스처를 `"canvas"`라는 글자로만 비교한다. 그림의 내용은 같은 시험을 `PORT_CANVAS=1`로 실행해 본다.
