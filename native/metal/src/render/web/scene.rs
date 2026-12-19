@@ -2482,7 +2482,13 @@ impl Renderer {
 
     /// 앱에 든 목록의 셰이더를 다른 스레드에서 미리 만든다. 앱을 열자마자 한 번 부른다.
     pub fn warm(&self) {
-        self.gpu.warmer.start(&self.gpu.device, &self.gpu.memo, super::warm::list());
+        self.warm_for(false);
+    }
+
+    /// 지금 화질의 것을 먼저 만들고 다른 화질의 것을 이어서 만든다. [`Self::loading`]은 앞의 것만
+    /// 센다. 화질을 바꿀 때 화면이 멈추지 않게 한다.
+    pub fn warm_for(&self, low: bool) {
+        self.gpu.warmer.start(&self.gpu.device, &self.gpu.memo, super::warm::order(low));
     }
 
     pub fn profile(&mut self, on: bool) {
