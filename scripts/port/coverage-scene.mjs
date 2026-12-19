@@ -219,6 +219,13 @@ export function compare(web,native,{only,limit=1}={}){
   const size=d=>d.instances?d.instances.length/15:d.shape.attributes.position?.data.length/3||0
   // 열차마다 붙는 재질 이름의 구분은 웹에 없다.
   for(const d of native)d.key=d.key.replace(/^(Rolling stock) \w+ \//,'$1 /')
+  // 도로 표지의 색에는 시트에서 받은 자리가 들어 있다. 칸을 비우고 채운 차례에 따라 달라지며 그림에는 나타나지 않는다.
+  const unplaced=d=>{
+    if(d.key!=='Street signage'||!d.instances)return d
+    const instances=d.instances.slice();for(let i=12;i<instances.length;i+=15)instances[i]=instances[i+1]=0
+    return {...d,instances}
+  }
+  web=Object.assign(web.map(unplaced),{eye:web.eye});native=native.map(unplaced)
   const corners=s=>s.attributes.position?.data.length/3||0,kept=new Set(native.map(n=>n.key+'|'+corners(n.shape)))
   const wanted=web.filter(d=>!only||shares(d).some(s=>only.has(s.owner))).map(d=>{
     const used=d.shape.used
