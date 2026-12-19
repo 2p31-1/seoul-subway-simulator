@@ -119,10 +119,10 @@ pub fn compare(base: &str, public: &std::path::Path) -> Result<(), String> {
         }
         println!("{} 만들고 넣기 {:.1} ms", web["code"].text(), start.elapsed().as_secs_f64() * 1000.);
     }
-    renderer.hide_from_probes(hidden);
     renderer.settle();
     // CCTV와 강 반사는 묶음이 올 때만 다시 그린다.
     renderer.apply(&bare)?;
+    renderer.hide_from_probes(&hidden);
     let ported = shoot(&mut renderer, ".train")?;
     let (n, most) = differ(&web, &again);
     println!("같은 웹 묶음을 두 번 그린 차이 {n}화소, 가장 큰 차이 {most}");
