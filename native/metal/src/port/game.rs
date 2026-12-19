@@ -465,6 +465,10 @@ impl Game {
         self.effects.push(Effect::ReleaseTouch);
         self.flight_touches.clear();
     }
+    /// The keys held to look around, walk or fly.
+    pub fn held_keys(&self) -> &[Key] {
+        &self.keys
+    }
     fn held(&self, key: Key) -> f64 {
         if self.keys.contains(&key) { 1. } else { 0. }
     }
