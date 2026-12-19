@@ -828,7 +828,7 @@ pub fn replay(
         }
     }
     if let (Some(path), Some(sound)) = (record, &sound) {
-        std::fs::write(path, sound.wav()).map_err(|e| format!("{}: {e}", path.display()))?;
+        sound.save(path)?;
         println!("Saved {}", path.display());
     }
     for (name, times) in ["작업 스레드", "장면 CPU 기록", "장면 GPU 완료까지"].into_iter().zip(&mut times) {
