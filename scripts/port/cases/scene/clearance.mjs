@@ -14,4 +14,5 @@ const run=(route,from,dir)=>async()=>{
   return {input:{...input,roads,at},output:{floor:at.map(a=>e.floor(...a)),adjacent:at.map(([x,z])=>{const a=e.adjacent(x,z);return [a.distance,a.height]})}}
 }
 export default {'K1+':run('K1',0,1),'K1-':run('K1',-1,-1),'K2+':run('K2',0,1),'K2-':run('K2','신촌',-1),'K2S+':run('K2S',0,1),'K2S-':run('K2S',-1,-1),
-  'Ke+':run('Ke',0,1),'Ke-':run('Ke',-1,-1),'K9+':run('K9',0,1),'K5+':run('K5',0,1),'Kc-':run('Kc',-1,-1)}
+  'Ke+':run('Ke',0,1),'Ke-':run('Ke',-1,-1),'K9+':run('K9',0,1),'K5+':run('K5',0,1),'Kc-':run('Kc',-1,-1),
+  'K1S-':run('K1S',-1,-1),'K1G+':run('K1G',0,1),'K1G-':run('K1G',-1,-1),'K9-':run('K9',-1,-1),'K7+':run('K7',0,1)}
