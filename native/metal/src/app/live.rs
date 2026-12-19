@@ -845,7 +845,7 @@ pub fn replay(
     }
 }
 
-fn report(name: &str, times: &mut [f64]) {
+pub(super) fn report(name: &str, times: &mut [f64]) {
     if times.is_empty() {
         return;
     }
@@ -863,7 +863,7 @@ fn report(name: &str, times: &mut [f64]) {
 }
 
 /// Resident size of this process in MB, as ps counts it.
-fn resident() -> f64 {
+pub(super) fn resident() -> f64 {
     let id = std::process::id().to_string();
     let out = std::process::Command::new("ps")
         .args(["-o", "rss=", "-p", &id])
