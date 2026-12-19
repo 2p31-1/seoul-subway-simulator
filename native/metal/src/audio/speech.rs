@@ -46,9 +46,6 @@ impl Speech {
     }
 
     fn with(speaker: Option<Speaker>) -> Self {
-        if let Some(speaker) = &speaker {
-            speaker.warm_up();
-        }
         Self {
             speaker,
             ..Self::default()
