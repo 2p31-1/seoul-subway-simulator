@@ -107,5 +107,5 @@ export function texture(t){
   const d=t.source.data
   return {image:d?.getContext?'canvas':d?.path??(d?.data?d.data:null),srgb:t.colorSpace===T.SRGBColorSpace,
     wrap:[t.wrapS,t.wrapT],mag:t.magFilter,min:t.minFilter,anisotropy:t.anisotropy,flipY:t.flipY,mipmaps:t.generateMipmaps,
-    matrix:(t.updateMatrix(),t.matrix)}
+    matrix:(t.matrixAutoUpdate&&t.updateMatrix(),t.matrix)}
 }
