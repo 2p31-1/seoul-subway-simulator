@@ -122,7 +122,7 @@ impl Screens {
 }
 /// How long the end of a frame waits for its screens. What takes longer, such
 /// as the first use of a typeface, turns up in a later frame.
-const PATIENCE: Duration = Duration::from_millis(12);
+const PATIENCE: Duration = Duration::from_millis(33);
 /// The screens on a thread of their own, which draws them while the rest of
 /// the frame is worked out. While it is busy only the latest state is kept.
 struct Painter {
@@ -602,7 +602,7 @@ mod tests {
             let printed = worked() - at;
             let mut screens = Screens { code: course.line.code.clone(), prints, route: None };
             let shown = input["steps"].list().iter().find_map(|s| display(&s["display"]));
-            let (mut frames, mut paints) = (vec![], vec![]);
+            let (mut frames, mut paints, mut waits, mut idle) = (vec![], vec![], vec![], vec![]);
             for i in 0..60 {
                 let t = f64::from(i);
                 let state = PrintState {
@@ -617,15 +617,23 @@ mod tests {
                 let at = worked();
                 player.update(&kit, &mut stage, &state);
                 frames.push(worked() - at);
+                // At its longest: nothing else is done in the meantime.
+                let at = Instant::now();
+                player.finish(&mut stage);
+                waits.push(at.elapsed().as_secs_f64() * 1000.);
+                player.update(&kit, &mut stage, &state);
+                let at = Instant::now();
+                player.finish(&mut stage);
+                idle.push(at.elapsed().as_secs_f64() * 1000.);
                 let at = worked();
                 screens.paint(&Job { car: None, frame: Some(Frame::new(&state, true)) });
                 paints.push(worked() - at);
             }
-            let [frame, paint] = [frames, paints].map(|mut v| {
+            let [frame, paint, wait, idle] = [frames, paints, waits, idle].map(|mut v| {
                 v.sort_by(f64::total_cmp);
                 format!("{:.3} (worst {:.3})", v[v.len() / 2], v[v.len() - 1])
             });
-            println!("{case}: made in {made:.0} ms, of which prints {printed:.0}; a frame {frame} ms; painting {paint} ms");
+            println!("{case}: made in {made:.0} ms, of which prints {printed:.0}; a frame {frame} ms; painting {paint} ms; waiting {wait} ms, without a change {idle} ms");
         }
     }
 }
