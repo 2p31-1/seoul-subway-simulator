@@ -244,6 +244,7 @@ impl Player {
             display,
             changeover: sim.changeover.as_ref(),
             brakes: sim.brakes.as_ref(),
+            clock: Some(state::clock(sim)),
         });
         for r in repaints {
             sink.write_texture(r.texture.id, [r.x, r.y, r.bitmap.width as u32, r.bitmap.height as u32], &r.bitmap.pixels);
