@@ -169,6 +169,12 @@ pub struct Interface {
     focus: Option<Focus>,
     /// A control which was reached with the Tab key.
     ring: Option<Act>,
+    /// The ring came without a key, after a click: it works, unseen.
+    unseen: bool,
+    /// The last input came from the keyboard, or there was none.
+    keyed: bool,
+    /// The report of an accident is shown.
+    report: bool,
     /// What the pointer rests on, since when and where.
     rest: Option<(Act, f64, [f32; 2])>,
     toast: Option<(String, f64)>,
@@ -233,6 +239,9 @@ impl Interface {
             list: None,
             focus: None,
             ring: None,
+            unseen: false,
+            keyed: true,
+            report: false,
             rest: None,
             toast: None,
             scrolls: HashMap::new(),
@@ -272,6 +281,10 @@ impl Interface {
             trip: None,
             shown: false,
         });
+    }
+    /// A key went to the trip and not through `event`.
+    pub fn key_used(&mut self) {
+        self.keyed = true;
     }
     /// Colours change at once, for people who asked the system for that.
     pub fn still(&mut self, on: bool) {
@@ -425,6 +438,12 @@ impl Interface {
             self.map.settle();
         }
         self.layered = view.is_some_and(|v| v.layer.is_some());
+        let report = view.is_some_and(|v| v.layer == Some(Layer::Incident));
+        if std::mem::replace(&mut self.report, report) != report {
+            // The way on from an accident is ready for the return key.
+            self.ring = report.then_some(Act::Restart);
+            self.unseen = !self.keyed;
+        }
         self.build(clock, view);
         // The size of the map follows from the rest of the screen.
         if self.measure_map() {
@@ -519,7 +538,7 @@ impl Interface {
             Focus::Query => Act::Query,
             Focus::Clock(act, _) => act,
         });
-        self.hands.focus = field.or(self.ring);
+        self.hands.focus = field.or(self.ring.filter(|_| !self.unseen));
         let focus = self.focus;
         let part = |act: Act| match focus {
             Some(Focus::Clock(a, c)) if a == act => Some(c.part as usize),
@@ -697,7 +716,10 @@ impl Interface {
                 false
             }
             Event::Wheel { x, y, dx, dy } => self.wheel(x, y, dx, dy),
-            Event::Key(key) => self.key(key),
+            Event::Key(key) => {
+                self.keyed = true;
+                self.key(key)
+            }
             Event::Text(text) => self.typed(|l| l.insert(&text), |c| c.insert(&text)),
             Event::Compose(text) => self.typed(|l| l.compose(&text), |_| ()),
             Event::Replace(text) => {
@@ -836,7 +858,7 @@ impl Interface {
         let act = under.filter(|u| u.1).map(|u| u.0);
         match phase {
             Phase::Down => {
-                (self.ring, self.rest) = (None, None);
+                (self.ring, self.rest, self.keyed) = (None, None, false);
                 self.hands.over = act;
                 self.held.retain(|f| f.id != id);
                 if self.focus.is_some() && !matches!(act, Some(Act::Query | Act::StartTime | Act::TrainTime | Act::SceneTime)) {
@@ -1098,7 +1120,7 @@ impl Interface {
         self.blur();
         let at = now.and_then(|n| list.iter().position(|a| *a == n));
         let next: Option<Act> = list.get(at.map_or(0, |i| (i + 1) % list.len().max(1))).copied();
-        self.ring = next;
+        (self.ring, self.unseen) = (next, false);
         if let Some(act) = next {
             self.reveal(act);
         }

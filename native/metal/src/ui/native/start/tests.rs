@@ -248,8 +248,8 @@ fn matches_chromium() {
         let mut hands = Hands::default();
         hands.focus = case.typing.then_some(Act::StartTime);
         // First without the map, whose size follows from the rest.
-        let root = BLOCK.width(width).height(height);
-        let mut ui = Ui::new(root, &mut hands, scale);
+        let whole = BLOCK.width(width).height(height);
+        let mut ui = Ui::new(whole, &mut hands, scale);
         ui.tree.grid = if case.touch { 1. } else { scale };
         screen(&mut ui, &show, &space);
         let mut tree = ui.tree;
@@ -259,7 +259,7 @@ fn matches_chromium() {
         map.resize(w, h, f64::from(scale), f64::from(tree.grid), &controls);
         map.look([(w / 2. - case.map.x) / case.map.zoom, (h / 2. - case.map.y) / case.map.zoom], case.map.zoom);
         show.map = map.image(&catalog);
-        let mut ui = Ui::new(root, &mut hands, scale);
+        let mut ui = Ui::new(whole, &mut hands, scale);
         ui.tree.grid = if case.touch { 1. } else { scale };
         screen(&mut ui, &show, &space);
 
@@ -312,7 +312,9 @@ fn matches_chromium() {
         check::Shown { texts: check::texts(&tree), boxes: case.boxes, surface, width, fine: scale > 1. && case.touch, built, drawn: start.elapsed() - built }
     });
     assert_eq!(report.wrong, 0, "글자 위치가 다른 화면 {}개", report.wrong);
-    assert!(report.worst < 0.7, "크게 다른 화소 {}%", report.worst);
+    // Phones are compared with lines which the browser rounds differently.
+    let phones = root.join("15-p").is_dir();
+    assert!(report.worst < if phones { 0.7 } else { 0.3 }, "크게 다른 화소 {}%", report.worst);
 }
 
 /// Time to draw the map while it is dragged.
