@@ -3,6 +3,7 @@
 //!
 //! 무엇을 만들지는 `warm.json`에 있다. `examples/world.rs --warm`이 대표 장면들에서 모은다.
 use super::{
+    film::HDR,
     glsl,
     gpu::{Shader, State, build},
     program::{Params, Source},
@@ -110,9 +111,22 @@ fn low(list: &[Entry]) -> Vec<Entry> {
     out
 }
 
+/// 본 화면의 재질은 역 반사를 찍는 여섯 면에도 나온다. 그 면은 다중 표본을 쓰지 않아 파이프라인이
+/// 따로 필요한데, 목록을 모을 때 모든 재질이 역에서 보이지는 않으므로 여기서 채운다.
+fn probed(e: &mut Entry) {
+    let main = |s: &&State| s.color == Some(HDR) && s.samples > 1;
+    let made: Vec<State> = e.states.iter().filter(main).map(|s| State { samples: 1, ..s.clone() }).collect();
+    for state in made {
+        if !e.states.contains(&state) {
+            e.states.push(state);
+        }
+    }
+}
+
 /// 먼저 만들 것과 나중에 만들 것. 지금 화질을 앞에 두고 다른 화질은 뒤에서 이어 만든다.
 pub fn order(from: Origin, low_quality: bool) -> [Vec<Entry>; 2] {
-    let high = list(from);
+    let mut high = list(from);
+    high.iter_mut().for_each(probed);
     let low = low(&high);
     if low_quality { [low, high] } else { [high, low] }
 }
@@ -156,7 +170,12 @@ impl Warmer {
                     now: k < first,
                 });
                 match task {
-                    Some(task) => board.0.lock().unwrap().queue.push_back(task),
+                    Some(task) => {
+                        let again = add(&mut board.0.lock().unwrap().queue, task);
+                        if again {
+                            left.fetch_sub(1, Ordering::Relaxed);
+                        }
+                    }
                     None if k < first => drop(left.fetch_sub(1, Ordering::Relaxed)),
                     None => {}
                 }
@@ -204,6 +223,19 @@ impl Warmer {
         };
         std::thread::Builder::new().name("shader list".into()).spawn(fill).expect("shader list");
     }
+}
+
+/// 급한 것은 급하지 않은 것 앞에 둔다. 주행 중에 화질을 바꾸면 뒤에서 기다리던 같은 셰이더를
+/// 앞으로 옮기는 셈이다. 이미 급한 것으로 줄에 있었으면 참이다.
+fn add(queue: &mut VecDeque<Task>, task: Task) -> bool {
+    if !task.now {
+        queue.push_back(task);
+        return false;
+    }
+    let old = queue.iter().position(|t| t.name == task.name).and_then(|k| queue.remove(k));
+    let end = queue.iter().position(|t| !t.now).unwrap_or(queue.len());
+    queue.insert(end, task);
+    old.is_some_and(|t| t.now)
 }
 
 /// 만들다 패닉해도 일꾼이 남아 로딩 화면이 끝나게 한다.
@@ -362,15 +394,43 @@ mod tests {
     }
 
     #[test]
+    fn an_urgent_shader_overtakes_and_is_queued_once() {
+        let [high, low] = order(Origin::Native, false);
+        let task = |entry: &Entry, now| Task { name: (entry.params.clone(), 0), entry: entry.clone(), now };
+        let mut queue = VecDeque::new();
+        assert!(!add(&mut queue, task(&high[0], true)));
+        for e in &low[..3] {
+            assert!(!add(&mut queue, task(e, false)));
+        }
+        assert!(!add(&mut queue, task(&low[2], true)));
+        assert!(add(&mut queue, task(&high[0], true)));
+        let names: Vec<_> = queue.iter().map(|t| (t.name.0.clone(), t.now)).collect();
+        let want = [(&low[2], true), (&high[0], true), (&low[0], false), (&low[1], false)];
+        assert_eq!(names, want.map(|(e, now)| (e.params.clone(), now)));
+    }
+
+    #[test]
     fn a_panic_while_compiling_is_an_error() {
         assert!(survive(|| -> Result<(), String> { panic!("일부러 낸 패닉") }).is_err());
         assert_eq!(survive(|| Ok(1)), Ok(1));
     }
 
     #[test]
+    fn every_material_is_ready_for_the_station_probe() {
+        for from in [Origin::Native, Origin::Packets] {
+            let [high, _] = order(from, false);
+            let states = || high.iter().flat_map(|e| e.states.iter().map(move |s| (e, s)));
+            assert!(states().any(|(_, s)| s.samples == 4));
+            for (e, s) in states().filter(|(_, s)| s.samples == 4 && s.color == Some(HDR)) {
+                assert!(e.states.contains(&State { samples: 1, ..s.clone() }));
+            }
+        }
+    }
+
+    #[test]
     fn low_quality_has_its_own_shaders_without_shadows() {
         let [first, later] = order(Origin::Native, true);
-        assert_eq!(later, list(Origin::Native));
+        assert_eq!(later, order(Origin::Native, false)[0]);
         assert!(!first.is_empty() && first.len() < later.len());
         for e in &first {
             assert!(!e.params.shadows && e.params.lights.spot_shadows == 0);

@@ -5,10 +5,8 @@ use crate::{
     audio::Sound,
     host::pose::Pose,
     render::SurfaceSource,
-    sim::{
-        native::{Native, Request},
-        page::wall_clock,
-    },
+    sim::native::{Native, Request},
+    wall_clock,
 };
 use seoul_play::Session;
 use seoul_port::{
@@ -98,6 +96,8 @@ struct Setup {
     /// Frames in a second of a replay, see `live::replay`.
     hz: f64,
     pace: Pace,
+    /// Leave the interface out of the pictures.
+    bare: bool,
 }
 
 impl Setup {
@@ -108,7 +108,7 @@ impl Setup {
         let data = crate::data_path("");
         Ok(Self {
             public: data.parent().ok_or("자료 폴더를 찾지 못했습니다.")?.into(),
-            store: super::trip::settings(),
+            store: crate::settings(),
             settings: String::new(),
             size: (1280, 720),
             scale: 1.,
@@ -119,6 +119,7 @@ impl Setup {
             silent: false,
             hz: super::measure::replay_rate(),
             pace: Pace::default(),
+            bare: false,
         })
     }
     /// Read the stored settings.
@@ -126,6 +127,68 @@ impl Setup {
         let stored = self.store.as_ref().and_then(|path| std::fs::read_to_string(path).ok());
         self.settings = stored.unwrap_or_default();
     }
+}
+
+/// A picture asked for by the options in still.rs.
+#[derive(Default)]
+pub(super) struct Still {
+    /// An entry of scripts/parity/poses.json.
+    pub pose: serde_json::Map<String, serde_json::Value>,
+    pub file: PathBuf,
+    pub size: (u32, u32),
+    /// Time of day in milliseconds. None is now.
+    pub wall: Option<f64>,
+    /// Without the interface.
+    pub bare: bool,
+    /// The start screen, or the diagram of the trip.
+    pub menu: bool,
+    pub map: bool,
+    /// Frames to run before the picture.
+    pub frames: usize,
+}
+
+pub(super) fn still(mut still: Still) -> Result<(), String> {
+    let mut setup = Setup::new()?;
+    (setup.store, setup.silent, setup.hz) = (None, true, 60.);
+    (setup.size, setup.bare) = (still.size, still.bare);
+    setup.wall = still.wall.unwrap_or(setup.wall);
+    let choice = |name: &str, usual: &str| still.pose.get(name).and_then(|v| v.as_str()).unwrap_or(usual).to_string();
+    setup.settings = serde_json::json!({
+        "muted": true, "quality": "high", "shake": false, "time": choice("time", "12:00"), "weather": choice("weather", "clear"),
+    })
+    .to_string();
+    let mut r = Replay::new(&setup, None)?;
+    super::still::station(&mut still, r.game.session.network())?;
+    if still.menu {
+        let dir = if still.pose.get("dir").is_some_and(|d| d == -1.) { -1 } else { 1 };
+        let text = |name: &str| still.pose[name].as_str().unwrap_or_default();
+        r.choose(&format!("{} {dir} {}", text("route"), text("station")))?;
+        for _ in 0..30 {
+            r.step();
+        }
+    } else {
+        let pose: Pose = serde_json::from_value(still.pose.into()).map_err(|e| format!("포즈: {e}"))?;
+        let pick = pose.pick(r.game.session.network())?;
+        r.game.depart(pick, Mode::Drive);
+        r.open()?;
+        r.game.pose(&pose)?;
+        r.still = still.frames == 0;
+        for _ in 0..still.frames {
+            r.step();
+        }
+        if still.frames > 0 {
+            println!("{}프레임  {} m  {} km/h", still.frames, r.value("position")?, r.value("speed")?);
+        }
+        if still.map {
+            r.press("KeyG", true)?;
+            r.press("KeyG", false)?;
+            for _ in 0..30 {
+                r.step();
+            }
+        }
+    }
+    r.shot(&still.file)?;
+    r.game.errors.pop().map_or(Ok(()), Err)
 }
 
 fn run(args: &[String]) -> Result<(), String> {
@@ -213,7 +276,31 @@ struct Replay<'a> {
     /// Lines of `--trace`.
     rows: Vec<String>,
 }
-impl Replay<'_> {
+impl<'a> Replay<'a> {
+    fn new(setup: &'a Setup, sound: Option<Sound>) -> Result<Self, String> {
+        let place = place(setup.size, setup.scale);
+        let size = [place.width, place.height].map(|v| (v * place.scale).round() as u32);
+        let screen = Screen::new(SurfaceSource::Offscreen, size.into())?;
+        let mut game = Native::new(&setup.public, &setup.settings, place, screen.device.clone(), screen.queue.clone(), sound)?;
+        game.patient = !setup.pace.hasty;
+        game.session.ui.patient(true);
+        let mut r = Self { game, screen, setup, clock: 0., still: false, times: Default::default(), rows: vec![] };
+        r.step();
+        Ok(r)
+    }
+    /// A station on the start screen: `<route> <1|-1> <station>`.
+    fn choose(&mut self, text: &str) -> Result<(), String> {
+        let (pick, _) = pick(&self.game.session, text)?;
+        let ui = &mut self.game.session.ui;
+        let route = ui.catalog().find(&pick.key).ok_or("계통 없음")?;
+        let choice = ui.catalog().choose(route, Some(pick.index), if pick.dir > 0. { 1 } else { -1 });
+        ui.choose(choice, true);
+        Ok(())
+    }
+    fn shot(&mut self, file: &Path) -> Result<(), String> {
+        self.step();
+        self.screen.save(self.game.scene(), file)
+    }
     fn step(&mut self) {
         let running = self.game.session.game().is_some_and(|g| g.stage == Stage::On);
         if !(self.still && running) {
@@ -224,7 +311,7 @@ impl Replay<'_> {
         let known = self.game.renderer().map_or(0, |r| r.gpu.pipelines());
         let patches = self.game.frame(self.clock * 1000., self.setup.wall + self.clock * 1000.);
         let spent = start.elapsed().as_secs_f64() * 1e3;
-        for patch in &patches {
+        for patch in patches.iter().filter(|_| !self.setup.bare) {
             self.screen.apply(patch);
         }
         if self.game.drawn > drawn {
@@ -320,8 +407,11 @@ impl Replay<'_> {
 ///   `depart <route> <1|-1> <station> [drive|ride] [car]`, and waits for the scene
 ///   `pick <route> <1|-1> <station>` on the start screen
 ///   `pose <file.json>` stands still at an entry of scripts/parity/poses.json
+///   `go`               drives on from there, every frame with all its pieces
+///                      unless the replay is `--hasty`
 ///   `prefs <json>`     the settings of the trips from here on
 ///   `open`             waits for the scene of a trip that was begun by a click
+///   `set <settings>`   during a trip, as the dialog does
 ///   `run <seconds>`    at 60 frames per second
 ///   `key <code>`       press and release, `down <code>` / `up <code>`
 ///   `click <x> <y>`    in points
@@ -331,15 +421,7 @@ impl Replay<'_> {
 ///   `shot <file.png>`, `memory <label>` of this process
 ///   `mark`             leaves the frames so far out of the times at the end
 fn replay(setup: &Setup, script: &str, record: Option<&Path>) -> Result<(), String> {
-    let place = place(setup.size, setup.scale);
-    let size = [place.width, place.height].map(|v| (v * place.scale).round() as u32);
-    let screen = Screen::new(SurfaceSource::Offscreen, size.into())?;
-    let sound = record.map(|_| Sound::offline());
-    let mut game = Native::new(&setup.public, &setup.settings, place, screen.device.clone(), screen.queue.clone(), sound)?;
-    game.patient = !setup.pace.hasty;
-    game.session.ui.patient(true);
-    let mut r = Replay { game, screen, setup, clock: 0., still: false, times: Default::default(), rows: vec![] };
-    r.step();
+    let mut r = Replay::new(setup, record.map(|_| Sound::offline()))?;
     let first = setup.depart.iter().map(|d| format!("depart {d}"));
     for line in first.chain(script.lines().map(str::to_string)) {
         let line = line.trim();
@@ -354,18 +436,17 @@ fn replay(setup: &Setup, script: &str, record: Option<&Path>) -> Result<(), Stri
                 r.open()?;
             }
             "open" => r.open()?,
-            "pick" => {
-                let (pick, _) = pick(&r.game.session, rest)?;
-                let ui = &mut r.game.session.ui;
-                let route = ui.catalog().find(&pick.key).ok_or("계통 없음")?;
-                let choice = ui.catalog().choose(route, Some(pick.index), if pick.dir > 0. { 1 } else { -1 });
-                ui.choose(choice, true);
-            }
+            "pick" => r.choose(rest)?,
             "pose" => {
                 r.game.pose(&Pose::read(rest)?)?;
                 r.still = true;
             }
+            "go" => {
+                r.still = false;
+                r.game.complete = !setup.pace.hasty;
+            }
             "prefs" => r.game.session.ui.prefs = Prefs::read(rest),
+            "set" => r.game.set(Prefs::read(rest)),
             "run" => {
                 let seconds: f64 = rest.parse().map_err(|_| format!("run 초: {line}"))?;
                 for _ in 0..(seconds * setup.hz).round().max(1.) as usize {
@@ -404,10 +485,7 @@ fn replay(setup: &Setup, script: &str, record: Option<&Path>) -> Result<(), Stri
                     println!("{name} = {}", r.value(name)?);
                 }
             }
-            "shot" => {
-                r.step();
-                r.screen.save(r.game.scene(), Path::new(rest))?;
-            }
+            "shot" => r.shot(Path::new(rest))?,
             "memory" => println!(
                 "메모리 {rest}: {:.0} MB, 힙에서 쓰는 중 {:.0} MB",
                 super::measure::footprint(),

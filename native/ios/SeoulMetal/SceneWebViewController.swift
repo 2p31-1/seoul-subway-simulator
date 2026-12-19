@@ -1,7 +1,9 @@
 import UIKit
 
 /// The complete web game: the page on top, its scene in Metal below.
+/// Kept to compare with until the native screen has run on a device.
 /// Launch arguments for development:
+///   -SceneWeb 1                        this screen instead of the native one
 ///   -SceneWebQuery 'route=K3&dir=1'    part of the web address after "?"
 ///   -SceneWebPose '{"route":"K3",...}' one pose of scripts/parity/poses.json
 ///   -SceneWebSeconds 20                print counters that long after the

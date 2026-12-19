@@ -1,11 +1,11 @@
 # iOS·iPadOS 앱 시험
 
-시험은 실제 앱을 시뮬레이터에서 손가락으로 조작하는 XCUITest다. 화면의 단추와 글자는 화면 낭독기 요소로 찾는다. 배포 중인 화면(웹 페이지와 Metal)의 요소는 WebKit이, 네이티브 화면의 요소는 엔진이 만든다. 화면의 구조는 [docs/metal-parity/ios-scene.md](../../docs/metal-parity/ios-scene.md)에 있다.
+시험은 실제 앱을 시뮬레이터에서 손가락으로 조작하는 XCUITest다. 화면의 단추와 글자는 화면 낭독기 요소로 찾는다. 기본 화면의 요소는 엔진이, 이전 화면(`-SceneWeb 1`, 웹 페이지와 Metal)의 요소는 WebKit이 만든다. 화면의 구조는 [docs/metal-parity/ios-scene.md](../../docs/metal-parity/ios-scene.md)에 있다.
 
 | 파일 | 확인하는 것 |
 |---|---|
-| `WebSceneTests` | 배포 중인 화면: 출발, 문 닫기, 가속, 시점, 일시정지, 회전, 앱 전환 |
-| `NativeGameTests` | 네이티브 화면: 같은 조작과 레버 끌기, 탑승, 설정, 목록, 역 검색, 장면을 여는 중의 앱 전환 |
+| `WebSceneTests` | 이전 화면: 출발, 문 닫기, 가속, 시점, 일시정지, 회전, 앱 전환 |
+| `NativeGameTests` | 기본 화면: 같은 조작과 레버 끌기, 탑승, 설정, 목록, 역 검색, 장면을 여는 중의 앱 전환 |
 | `RotationTests` | 두 화면을 시작·주행·일시정지·설정에서 양쪽으로 돌리고 그림의 가로세로비를 검사 |
 | `PortalTests` | 1호선 서울역에서 남영까지 달리며 늦게 나온 그림을 파일에 기록(합격 기준은 없음) |
 
