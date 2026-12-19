@@ -1,20 +1,19 @@
-//! What `Game` asks of the scene, passed on to the world and the renderer
-//! it is drawn by.
+//! The scene as the controls of a trip reach it.
 use super::RailWorld;
 use super::view::Mode;
 use crate::game::Scene;
 use crate::model::SceneSink;
 use crate::scene::glide::Controls;
+use crate::scene::derailment::Cause;
 use crate::seoul::environment::Preferences;
-use crate::simulation::{Cause, Simulation};
+use crate::simulation::Simulation;
 
-pub struct Stagehand<'a> {
+/// Borrowed for a call or a frame, with the renderer it draws in.
+pub struct Live<'a> {
     pub world: &'a mut RailWorld,
     pub sink: &'a mut dyn SceneSink,
-    /// As of the last `update_settings`.
-    pub preferences: &'a mut Preferences,
 }
-impl Scene for Stagehand<'_> {
+impl Scene for Live<'_> {
     fn mode(&self) -> Mode {
         self.world.view.mode
     }
@@ -55,21 +54,20 @@ impl Scene for Stagehand<'_> {
         self.world.view.turn_head(left, up);
     }
     fn zoom(&mut self, amount: f64) {
-        self.world.zoom(amount);
+        self.world.view.zoom(&self.world.course, amount);
     }
     fn walk(&mut self, forward: f64, across: f64) {
         self.world.walk(forward, across);
     }
-    fn render(&mut self, sim: &Simulation, now: f64, unloading: f64) {
-        self.world.render(sim, self.preferences, now, unloading, false, self.sink);
+    fn render(&mut self, sim: &Simulation, preferences: &Preferences, now: f64, unloading: f64) {
+        self.world.render(sim, preferences, now, unloading, false, self.sink);
     }
     fn check_contact(&mut self, sim: &mut Simulation) {
         if let Some(hit) = self.world.contact(sim) {
             sim.derail(Cause::Collision, hit.car, hit.side);
         }
     }
-    fn update_settings(&mut self, _: &Simulation, preferences: &Preferences) {
-        self.preferences.clone_from(preferences);
+    fn update_settings(&mut self) {
         self.world.update_settings();
     }
 }
