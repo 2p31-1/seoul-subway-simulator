@@ -1187,7 +1187,6 @@ fn compile(source: &str, stage: naga::ShaderStage) -> Result<(naga::Module, Stri
     Ok((module, format!("diagnostic(off, derivative_uniformity);\n{text}")))
 }
 
-/// WebGLProgram이 컴파일하는 최종 GLSL 한 쌍을 옮긴다.
 /// 그림자 좌표의 행렬 곱을 성분마다의 합으로 풀어 적는다.
 ///
 /// 원점에서 수십 km 떨어진 곳에서는 이 곱의 반올림이 그림자 편향보다 커서, 더하는 순서가 다르면
@@ -1211,6 +1210,7 @@ fn shadow_sums(vertex: &str) -> Result<String, String> {
     Ok(out)
 }
 
+/// WebGLProgram이 컴파일하는 최종 GLSL 한 쌍을 옮긴다.
 pub fn translate(vertex: &str, fragment: &str) -> Result<Program, String> {
     let (mut v, f) = (load(&shadow_sums(vertex)?)?, load(fragment)?);
     let points = v.iter().any(|i| matches!(i, Item::Function { body, .. } if body.iter().any(|t| t == "gl_PointSize")));
