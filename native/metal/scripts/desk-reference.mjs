@@ -1,0 +1,141 @@
+// Chromium reference for the native desktop interface (src/ui/native):
+// boxes, transparent pictures and the trip behind each state.
+//   node scripts/desk-reference.mjs OUT [state...] [--size 1440x810,1440x900@2]
+import {chromium} from 'playwright'
+import {existsSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs'
+import {dirname,join,resolve} from 'node:path'
+import {fileURLToPath} from 'node:url'
+import {bundleUi} from './ui.mjs'
+
+const here=dirname(fileURLToPath(import.meta.url)),root=resolve(here,'../../..')
+const argv=process.argv.slice(2),out=argv.shift()
+const at=argv.indexOf('--size')
+const sizes=(at<0?'1440x810,1440x900@2,1920x1080,1024x700,900x600@2':argv.splice(at,2)[1]).split(',').map(name=>{
+  const [size,scale='1']=name.split('@'),[width,height]=size.split('x').map(Number)
+  return {name,width,height,scale:Number(scale)}
+})
+const {code}=await bundleUi()
+const types={js:'text/javascript',css:'text/css',html:'text/html',json:'application/json',svg:'image/svg+xml',webp:'image/webp',png:'image/png',woff2:'font/woff2',wasm:'application/wasm'}
+const shell=readFileSync(join(root,'index.html'),'utf8')
+  .replace('</head>','<link rel="stylesheet" href="/fonts/@fontsource-variable/inter/index.css"><link rel="stylesheet" href="/fonts/@fontsource/barlow-condensed/600.css"></head>')
+  .replace(/<script[^]*<\/script>/,`<script src="/states.js"></script><script src="/ui.js"></script>`)
+
+// States of js/ui/states.js, or more of the same, with what is done on top
+// of each. Variants run in order on one page.
+const variants={
+  'hud-stop':{'':'',dispatch:`g.action('dispatch')`,window:`g.hud.view('window',9,true)`,'long-name':`g.hud.view('cab');s.phase='driving';s.speed=15;s.position+=300;s.target.stop={...s.target.stop,name:'동대문역사문화공원'};g.hud.update(4)`},
+  'hud-run':{'':'',emergency:`s.setNotch(-9);g.hud.update(1)`},
+  'hud-brake':{'':'',regen:`s.brakes.regen=.353;s.brakes.air=.004;g.hud.update(1)`,
+    cut:`s.brakes.cutOut=true;s.brakes.regen=0;s.autoDoors=s.foglight=true;s.driverAssist=true;g.hud.update(1)`},
+  'hud-drone':{'':'',free:`g.hud.view('free')`},
+  'hud-glide':{'':''},
+  'hud-doors':{'':'',ato:`s.phase='driving';s.doors=0;s.speed=15;s.position+=300;s.ato=true;g.hud.update(1)`,
+    ready:`s.ato=false;s.speed=0;s.position=s.current.d;s.phase='closed';g.hud.update(1)`,
+    buzzer:`s.buzzer=3.2;g.hud.update(1)`,neutral:`s.buzzer=0;s.reverser=0;g.hud.update(1)`,
+    back:`s.reverser=-1;s.position+=4;s.speed=1;s.phase='driving';g.hud.update(1)`},
+  'hud-branch':{'':''},
+  'hud-changeover':{'':'',
+    notice:`s.changeover.active={power:'AC'};s.changeover.power='DC';s.changeover.notice='절연구간 예고 · AC 전환';s.changeover.location='남태령~선바위';s.changeover.distance=249.5;g.hud.update(1)`,
+    blocked:`s.changeover.tractionBlocked=true;s.changeover.notice='AC 전환 필요';s.changeover.distance=0;g.hud.update(1)`},
+  'hud-passenger':{'':''},'hud-ride':{'':''},'hud-score':{'':''},'hud-risk':{'':''},'hud-missed':{'':''},'hud-fps':{'':''},'hud-hidden':{'':''},
+  pause:{'':''},stops:{'':''},finish:{'':''},incident:{'':''}
+}
+const browser=await chromium.launch({...(process.env.CHROME?{executablePath:process.env.CHROME}:{channel:'chrome'}),headless:true,
+  args:['--mute-audio','--force-color-profile=srgb','--hide-scrollbars','--disable-gpu']})
+
+/** The trip in the form of src/ui/touch/trip.rs. */
+function trip(){
+  const g=__metalGame,s=g.sim,c=s.course,line=c.line,hud=g.hud
+  const service=s.plan.service,by=(o,f)=>Object.fromEntries(Object.entries(o??{}).filter(([,v])=>v!=null).map(([k,v])=>[k,f(v)]))
+  const b=s.brakes,ch=s.changeover,fault=s.derailment
+  const text=q=>document.querySelector(q)?.textContent??''
+  const from=s.calls[0].d,total=Math.max(.01,s.final.d-from)
+  return {
+    journey:{
+      line:{code:line.code,name:text('.trip-name'),short:text('.trip-title .badge'),color:line.color,cars:line.train.count,
+        twin:text('#handle-layout')==='투핸들',operator:text('#hud-operator').slice(text('.operator-symbol').length),model:line.model},
+      stations:c.stations.map(p=>({i:p.i,name:p.stop.name,d:p.d,doorSide:c.doorSide(p),code:p.stop.code,depth:p.platformDepth??null,level:c.frame(p.d).y})),
+      calls:s.calls.map(p=>p.index),
+      service:service?{times:by(service.times,v=>({arrive:v[1]??0,depart:v[2]??0,other:v[4]??null})),passes:by(service.passTimes,v=>v)}:null,
+      changeover:!!ch,changes:hud.guide?.profile??[],
+      levels:Array.from({length:181},(_,i)=>c.frame(from+total*i/180).y),
+      origin:s.plan.line.stops[s.plan.start].name,
+      train:s.plan.service&&s.plan.train?s.plan.train.number+' · '+s.plan.train.type:null
+    },
+    trip:{
+      mode:s.mode,phase:s.phase,position:s.position,speed:s.speed,notch:s.notch,reverser:s.reverser,autoDoors:s.autoDoors,buzzer:s.buzzer,
+      dwell:s.dwell,headlight:s.headlight,foglight:s.foglight,ato:s.ato,atoAvailable:s.atoAvailable,canDispatch:s.canDispatch,
+      tractionReady:s.tractionReady,autoBraking:s.autoBraking,driverAssist:s.driverAssist,overLimit:s.overLimit,atReverseBoundary:s.atReverseBoundary,
+      lineSpeed:s.lineSpeed,reference:s.reference,suggested:c.suggested(s.position),derailLimit:s.derailLimit,derailRisk:s.derailRisk,
+      brakingDistance:s.brakingDistance,terminal:s.terminalSignal??null,current:s.current.index,target:s.target.index,elapsed:s.elapsed,
+      environmentStart:s.environmentStart,clock:hud.clock,serviceTime:s.serviceTime,
+      changeover:ch?{power:ch.power,signal:ch.signal,neutral:ch.neutral,tractionBlocked:ch.tractionBlocked,distance:Number.isFinite(ch.distance)?ch.distance:null,
+        notice:ch.notice,location:ch.location,canSwitchPower:ch.canSwitchPower,canSwitchSignal:ch.canSwitchSignal}:null,
+      brakes:{regen:b.regen,air:b.air,cutOut:b.cutOut},results:s.results.map(r=>({name:r.name,error:r.error,score:r.score,automatic:!!r.automatic})),
+      distance:s.distanceTravelled,grade:c.grade(s.position),level:c.frame(s.position).y,
+      fault:fault?{cause:fault.cause,position:fault.position,speed:fault.speed,limit:fault.limit}:null
+    },
+    show:{
+      view:hud.shown[0],dispatch:document.querySelector('#desk-view')?.getAttribute('aria-pressed')==='true',car:hud.shown[1],seated:hud.shown[2],hidden:hud.hidden,
+      rate:parseInt(text('#time-rate')),muted:true,fps:document.querySelector('#fps').hidden?null:text('#fps'),
+      score:!document.querySelector('#leg-score').hidden,
+      branches:[...document.querySelectorAll('#branch-choice button')].map(b=>b.textContent),
+      glide:{speed:g.world.glide.speed,height:g.world.glide.height,boost:g.world.glide.boost,boosting:g.world.glide.boosting},
+      fullscreen:true,lefty:false,
+      layer:!document.querySelector('#pause-layer').hidden?fault?'incident':document.querySelector('#pause-layer [data-act=turn]')?'finish':'pause':
+        !document.querySelector('#route-layer').hidden?'route':null
+    }
+  }
+}
+try{
+  const names=Object.keys(variants).filter(n=>!argv.length||argv.includes(n))
+  for(const name of names){
+    const context=await browser.newContext({viewport:{width:1440,height:810},locale:'ko-KR',timezoneId:'Asia/Seoul',serviceWorkers:'block',reducedMotion:'reduce'})
+    const page=await context.newPage(),cdp=await context.newCDPSession(page)
+    page.setDefaultTimeout(180000)
+    page.on('pageerror',e=>console.log('  page error',e.message))
+    await page.route('**/*',route=>{
+      const path=decodeURIComponent(new URL(route.request().url()).pathname)
+      const reply=(body,type)=>route.fulfill({body,contentType:types[type]??'application/octet-stream'})
+      if(path==='/')return reply(shell,'html')
+      if(path==='/ui.js')return reply(code,'js')
+      if(path==='/states.js')return reply(readFileSync(join(here,'../js/ui/states.js')),'js')
+      const file=path.startsWith('/fonts/')?join(root,'node_modules',path.slice(7)):join(root,'public',path)
+      return existsSync(file)?reply(readFileSync(file),path.split('.').at(-1)):route.fulfill({status:404,body:''})
+    })
+    await page.addInitScript(now=>{
+      const RealDate=Date
+      window.Date=class extends RealDate{constructor(...a){if(a.length)super(...a);else super(now)}}
+      window.Date.now=()=>now
+      localStorage.setItem('seoul:install-guide:v1','1')
+      localStorage.setItem('ts:prefs:v1',JSON.stringify({muted:true,quality:'high',light:'real',time:'12:00',weather:'clear'}))
+      window.__metalStyle=text=>{const e=document.createElement('style');e.textContent=text;document.head.append(e)}
+    },Date.parse('2026-03-20T12:00:00+09:00'))
+    await page.goto('http://ui.test/')
+    await page.waitForSelector('#drive')
+    await page.evaluate(()=>document.fonts.ready)
+    await page.evaluate(n=>__states[n](),name)
+    await page.addStyleTag({content:`*,:before,:after{transition:none!important;animation:none!important}
+      html,body,#app,#game{background:none!important}#view,#toast{visibility:hidden!important}`})
+    for(const [variant,step] of Object.entries(variants[name])){
+      if(step)await page.evaluate(step=>{
+        const g=__metalGame,s=g.sim
+        eval(step);document.querySelector('#toast').hidden=true
+      },step)
+      for(const {name:size,width,height,scale} of sizes){
+        await cdp.send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:scale,mobile:false})
+        await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))
+        const dir=join(out,size),file=join(dir,name+(variant?'-'+variant:''))
+        mkdirSync(dir,{recursive:true})
+        const data=await page.evaluate(`({...(${trip})(),boxes:__measure()})`)
+        writeFileSync(file+'.json',JSON.stringify({size:[width,height,scale],...data}))
+        // Playwright's own screenshot would put its viewport back.
+        await cdp.send('Emulation.setDefaultBackgroundColorOverride',{color:{r:0,g:0,b:0,a:0}})
+        const {data:png}=await cdp.send('Page.captureScreenshot',{format:'png'})
+        writeFileSync(file+'.png',Buffer.from(png,'base64'))
+      }
+      console.log(name,variant)
+    }
+    await context.close()
+  }
+}finally{await browser.close()}

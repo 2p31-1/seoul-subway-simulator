@@ -106,6 +106,7 @@ pub struct Batch {
     pub boxes: RefCell<Option<Vec<BoxCall>>>,
     /// `onStreet` for this chunk, set by the tile that builds it.
     pub streets: Option<OnStreet>,
+    _building: crate::material::Building,
 }
 /// The arguments of one `box` call.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -137,6 +138,7 @@ impl Batch {
             model: RefCell::default(),
             boxes: RefCell::default(),
             streets: None,
+            _building: kit.build(),
         }
     }
     /// False where no tile has set `streets`.
@@ -291,7 +293,7 @@ impl Batch {
             let p = self.frame(d);
             let offset = o.shift.map_or(0., |f| f(d));
             let width = o.stretch.map_or(1., |f| f(d));
-            let (sine, cosine) = if o.banked { (js::sin(p.roll), js::cos(p.roll)) } else { (0., 1.) };
+            let (sine, cosine) = if o.banked { js::sin_cos(p.roll) } else { (0., 1.) };
             for j in 0..span {
                 let [xx, h, k] = points[j];
                 let y = o.height.map_or(h, |f| f(d, xx, h));
@@ -329,6 +331,12 @@ impl Batch {
     /// `b.group.add(other.finish().group)`.
     pub fn append(&self, other: Model) {
         self.model.borrow_mut().append(0, other);
+    }
+    /// Whether anything so far has this material.
+    pub fn uses(&self, key: Mat) -> bool {
+        self.index.borrow().keys().any(|k| k.1 == key)
+            || self.meshes.borrow().iter().any(|m| m.0 == key)
+            || self.model.borrow().draws.iter().any(|d| d.material == key)
     }
     /// The buffers for the renderer. Shadows follow the web rules.
     pub fn finish(self) -> Model {

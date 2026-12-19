@@ -1,7 +1,7 @@
 //! three.js `WebGLProgram`과 같은 순서로 셰이더 소스를 조립한다.
 //!
 //! 원문은 빌드 때 `scripts/web-shaders.mjs`가 설치된 three.js와 웹 소스에서 뽑는다.
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, sync::LazyLock};
 
 #[derive(Deserialize, Clone, Debug)]
@@ -18,6 +18,25 @@ pub struct Lut {
     pub data: Vec<f32>,
 }
 
+/// 젖거나 눈 덮인 땅. 땅 재질이 이미 쓰는 조각 셰이더에 덧붙인다(`WeatherEffects.surface`).
+#[derive(Deserialize)]
+pub struct Cover {
+    head: String,
+    spot: String,
+    /// `WEIGHT` 자리에 덮이는 비율이 들어간다.
+    body: String,
+}
+
+impl Cover {
+    pub fn patch(&self, source: &Source, weight: f64) -> Source {
+        let body = self.body.replace("WEIGHT", &format!("{weight:.3}"));
+        Source {
+            fragment: self.head.clone() + &source.fragment.replacen(&self.spot, &body, 1),
+            ..source.clone()
+        }
+    }
+}
+
 #[derive(Deserialize)]
 pub struct Library {
     pub chunks: BTreeMap<String, String>,
@@ -25,6 +44,8 @@ pub struct Library {
     pub pmrem: BTreeMap<String, Source>,
     pub sky: Source,
     pub film: BTreeMap<String, Source>,
+    pub weather: BTreeMap<String, Source>,
+    pub cover: Cover,
     pub dfg: Lut,
 }
 
@@ -33,8 +54,60 @@ pub static LIBRARY: LazyLock<Library> = LazyLock::new(|| {
         .expect("web shader library")
 });
 
+/// 웹 재질이 고쳐 쓰는 셰이더. `scripts/shader-table.mjs`가 만든다.
+#[derive(Deserialize)]
+struct Patched {
+    name: String,
+    kind: String,
+    defines: BTreeMap<String, serde_json::Value>,
+    /// 비어 있으면 three.js의 원문 그대로다.
+    vertex: Option<String>,
+    fragment: Option<String>,
+}
+
+/// 재질 종류와 이름으로 찾은 원문. `defines`는 재질에 붙은 것이다.
+pub fn patched(kind: &str, name: &str) -> Option<Source> {
+    static TABLE: LazyLock<Vec<Patched>> =
+        LazyLock::new(|| serde_json::from_str(include_str!("programs.json")).expect("shader table"));
+    let found = TABLE.iter().find(|p| p.kind == kind && p.name == name)?;
+    let plain = LIBRARY.library.get(kind);
+    let side = |own: &Option<String>, plain: Option<&String>| own.clone().or_else(|| plain.cloned());
+    Some(Source {
+        vertex: side(&found.vertex, plain.map(|p| &p.vertex))?,
+        fragment: side(&found.fragment, plain.map(|p| &p.fragment))?,
+        defines: found.defines.clone(),
+    })
+}
+
+/// 글자열 목록의 해시. 실행할 때마다 같다.
+pub fn hash(text: &[&str]) -> u64 {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut h = DefaultHasher::new();
+    text.hash(&mut h);
+    h.finish()
+}
+
+/// 원문을 구별하는 값. `from`은 고친 원문의 해시이고 three.js 그대로면 0이다.
+pub fn origin(from: u64, source: &Source) -> u64 {
+    hash(&[&from.to_string(), &serde_json::to_string(&source.defines).unwrap()])
+}
+
+/// 이름으로 원문을 찾는다. 이름은 이식한 재질의 `program_key`다.
+pub fn source(kind: &str, key: &str) -> Option<(u64, Source)> {
+    if key.is_empty() {
+        return Some((0, LIBRARY.library.get(kind)?.clone()));
+    }
+    let made = if let Some((base, weight)) = key.rsplit_once("-weather-") {
+        LIBRARY.cover.patch(&source(kind, base)?.1, weight.parse().ok()?)
+    } else {
+        let name = key.strip_prefix("shader:").unwrap_or(key);
+        LIBRARY.weather.get(name).cloned().or_else(|| patched(kind, name))?
+    };
+    Some((hash(&[&made.vertex, &made.fragment]), made))
+}
+
 /// 조명 개수. 셰이더의 배열 길이가 된다.
-#[derive(Clone, Copy, Default, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, Default, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
 pub struct Lights {
     pub directional: u8,
     pub spot: u8,
@@ -45,7 +118,7 @@ pub struct Lights {
 }
 
 /// 프로그램 변형을 정하는 값. three.js의 `getParameters`에 해당한다.
-#[derive(Clone, Default, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Default, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
 pub struct Params {
     pub kind: String,
     pub name: String,
@@ -69,6 +142,8 @@ pub struct Params {
     pub alpha_test: bool,
     pub opaque: bool,
     pub points_uv: bool,
+    /// 객차 정점의 `railFinish`를 바이트 그대로 읽는다.
+    pub coach: bool,
     pub size_attenuation: bool,
     pub depth_packing: Option<u32>,
     /// 화면에 바로 쓰는 패스만 sRGB로 내보낸다.
@@ -344,7 +419,16 @@ const vec3 weights = vec3( 0.2126, 0.7152, 0.0722 );
 return dot( weights, rgb );
 }
 ";
-    resolve(&source.vertex, &mut vertex)?;
+    if p.coach {
+        // WebGL은 정규화하지 않은 바이트를 실수로 바꿔 읽지만 Metal에는 그런 형식이 없다.
+        let body = source.vertex.replace(
+            "attribute vec4 railFinish;",
+            "attribute uvec4 railFinishBytes;\n#define railFinish vec4( railFinishBytes )\n",
+        );
+        resolve(&body, &mut vertex)?;
+    } else {
+        resolve(&source.vertex, &mut vertex)?;
+    }
     resolve(&source.fragment, &mut fragment)?;
     Ok((
         unroll(&counts(vertex, &p.lights))?,
@@ -407,6 +491,29 @@ mod tests {
         let matrix = rich.attributes.iter().find(|a| a.name == "instanceMatrix").unwrap();
         assert_eq!((matrix.columns, matrix.components), (4, 4));
         assert!(rich.textures.iter().any(|t| t.name == "morphTargetsTexture"));
+    }
+
+    #[test]
+    fn patched_shaders_are_found_by_kind_and_name() {
+        let body = patched("MeshStandardMaterial", "river-skyline").unwrap();
+        assert_eq!(body.vertex, LIBRARY.library["MeshStandardMaterial"].vertex);
+        assert_ne!(body.fragment, patched("MeshBasicMaterial", "river-skyline").unwrap().fragment);
+        assert!(patched("MeshBasicMaterial", "seoul-ballast").is_none());
+    }
+
+    #[test]
+    fn weather_and_wet_ground_translate() {
+        let custom = Params {
+            kind: "ShaderMaterial".into(),
+            ..Default::default()
+        };
+        for (name, source) in &LIBRARY.weather {
+            let made = build(&Params { instancing: name == "weather-field", ..custom.clone() }, source);
+            assert!(made.blocks[1].slots.contains_key("seconds"), "{name}");
+        }
+        let wet = LIBRARY.cover.patch(&LIBRARY.library["MeshStandardMaterial"], 0.7);
+        assert!(wet.fragment.contains("0.700") && !wet.fragment.contains("WEIGHT"));
+        assert!(build(&standard(), &wet).blocks[1].slots.contains_key("precipitation"));
     }
 
     #[test]

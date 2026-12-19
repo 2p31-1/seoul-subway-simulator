@@ -1,0 +1,74 @@
+# 이식한 장면을 그리는 경로
+
+`render/web`의 렌더러는 두 출처를 함께 그린다. 하나는 웹 장면 묶음(`.scn`, [scn-format.md](scn-format.md))이고 다른 하나는 이식한 Rust 장면(`seoul_port::model`)이다. 이식이 끝난 모듈부터 앞의 것을 뒤의 것으로 바꿔 간다.
+
+## 넣는 법
+
+```rust
+renderer.surfaces(kit.clone());          // 장면을 열 때 한 번
+let id = renderer.insert(model);         // SceneSink
+renderer.set_transform(id, node, &local);
+renderer.remove(id);
+```
+
+- `insert`는 모델을 통째로 받는다. 그 모델만 쓰는 형상의 정점과 색인, 모든 인스턴스를 버퍼 세 개에 이어 붙이고 그리기마다 시작 자리만 달리한다. 여러 모델이 같은 `Arc<Geometry>`를 쓰면 한 번만 올리고 함께 쓴다.
+- 객차(`CoachVertex`)는 양자화한 40바이트를 그대로 올린다. `railFinish`는 셰이더에서 정수로 읽어 실수로 바꾼다.
+- 재질의 변경은 `render()`가 프레임마다 `Surfaces::changed`로 읽는다. 값만 바뀌면 유니폼만, 구조가 바뀌면 파이프라인과 바인드 그룹을 다시 만든다.
+- 재질 사진은 별도 스레드가 푼다. 다 풀 때까지는 빈 텍스처로 그리므로, 장면을 처음 열거나 화면을 찍을 때는 `settle()`로 기다린다. `loading()`은 남은 수다.
+- 새 `.scn` 전체 묶음이 와도 넣은 모델은 남는다. 빼는 것은 부르는 쪽이 한다.
+
+## 웹과 맞춘 규칙
+
+- 패스마다 층 마스크(`camera.layers`), 마디와 그리기의 표시 여부, 거리(`Range`)로 고른다. `Range`의 중심은 월드 좌표이고, three.js의 `LOD`처럼 숨은 상태에서 시작한다.
+- 불투명 물체는 재질이 만들어진 순서(`Surfaces::made`)로 묶는다. 웹 묶음의 재질이 항상 앞에 온다. 웹에서 두 재질이 섞인 순서와 다를 수 있지만 깊이가 같은 면이 겹칠 때만 화면에 나타난다.
+- 인스턴스 행렬의 마지막 행은 버퍼에 두지 않지만 셰이더에 상수로 적지 않는다. 상수로 적으면 Metal이 곱셈을 다시 묶어 정점 자리가 조금 달라지고, 물체의 외곽과 겹친 면에서 웹과 다른 화소가 장면마다 2만~13만 개 생긴다. 정점 읽기가 빈 성분에 채우는 1에서 값을 얻는다.
+- 점은 정점 하나인 형상과 인스턴스로도 그릴 수 있다.
+
+## 대조
+
+렌더러는 앱과 떨어진 `seoul-render` 크레이트(`native/metal/src/render/web`)라 따로 빌드하고 실행할 수 있다.
+
+```sh
+node scripts/port/scene-base.mjs cab-k3-oksu <폴더>
+cargo run --release -p seoul-render --features oracle -- --scene-port <폴더>/cab-k3-oksu
+cargo run --release -p seoul-render -- --scene a.scn --capture a.png
+```
+
+웹 묶음 그대로의 화면과, 선로를 빼고 이식한 선로를 넣은 화면을 한 기기에서 그려 다른 화소를 센다. 모델을 지운 뒤 흔적이 남는지도 본다.
+
+## 웹 묶음 없이 그리기
+
+`frame.rs`의 `Renderer::frame(&Frame, output)`은 `RailWorld::render` 뒤의 시점, 조명, 날씨를 받아 한 프레임을 그린다. 패스는 웹과 같은 순서로 만든다: 역 반사 프로브(역이 바뀔 때만 여섯 면), 강 반사, CCTV, 본 화면. 하늘과 역사의 환경맵, 구름·강수·창의 물방울도 여기서 만든다.
+
+```sh
+cargo run --release -p seoul-render --example world -- K3 옥수 1 cab 결과.png
+```
+
+고친 셰이더의 원문은 세 곳에서 온다.
+
+| 원문 | 만드는 때 |
+|---|---|
+| three.js 본문, 후처리, 환경맵 필터, 구름·비, 젖은 땅의 덧붙임 | 빌드 때 `scripts/web-shaders.mjs` |
+| 재질마다 고친 것 | `render/web/programs.json`. `scripts/shader-table.mjs`로 만들고 `--check`로 웹과 같은지 본다 |
+| 표에 없는 이름 | 함께 온 웹 묶음. 없으면 기본 재질로 그리고 이름을 남긴다 |
+
+앱은 실행 중에 GLSL을 WGSL로 번역한다. JavaScript는 쓰지 않는다.
+
+## 셰이더를 미리 만들기
+
+Metal은 처음 보는 셰이더를 오래 컴파일하고 다음부터 캐시에서 꺼낸다. 앱은 열자마자 `Renderer::warm()`을 불러 `warm.json`의 변형을 다른 스레드에서 만든다. 남은 수는 `loading()`에 들어가므로 로딩 화면이 이것까지 기다린다. 목록에 없는 변형은 처음 나올 때 만들며, 한 화면에 여럿이면 나눠서 번역한다.
+
+목록은 이식한 장면을 그리며 모은다. 셰이더나 조명의 개수, 정점 배치를 바꾸면 다시 모아야 한다. 어긋나도 그림은 같고 그 변형만 늦게 만들어진다.
+
+```sh
+cargo run --release -p seoul-render --example world -- K1 용산 1 exterior 결과.png 0 12:00 rain --warm
+```
+
+부하가 큰 기계(평균 100 안팎)에서 옥수의 첫 그리기는 12.0초에서 1.7초가 됐다. 미리 만드는 데 따로 5.2초가 들었다. 한가한 기계의 값과 첫 설치의 값은 재지 않았다.
+
+## 남은 것
+
+- 첫 설치의 셰이더 컴파일이 길다. 옥수에서 셰이더 15쌍을 골라 캐시에 없는 내용으로 재면 MSL 소스 컴파일이 11.4초, GPU 코드 생성이 0.8초였다(부하가 큰 기계, 한 스레드). 미리 컴파일한 Metal 라이브러리를 넣으면 앞의 몫이 없어진다. 빌드하는 기계에 Xcode의 Metal Toolchain이 있어야 한다.
+- 역 반사를 찍을 때의 환경 세기는 섞인 값에서 되돌려 구한다. `Lighting`이 섞기 전의 값을 따로 주면 정확해진다.
+- `write_instances`는 제외용 구를 다시 계산하지 않는다. 멀리 움직이는 인스턴스는 `culled`를 끄거나 마디를 옮겨야 한다.
+- 한 번 쓴 재질은 재질표에 있는 동안 GPU에 남는다.

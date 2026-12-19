@@ -1,0 +1,266 @@
+//! The trains beside the player's: one from the other direction, one that
+//! overtakes at a station, and the intercity trains.
+use super::build::Builder;
+use super::player::distant_canvases;
+use crate::course::Course;
+use crate::geom::{Euler, Matrix4, Order, Quaternion, v3};
+use crate::material::Surfaces;
+use crate::lines::Line;
+use crate::model::{Model, ModelId, SceneSink};
+use crate::scene::intercity::{IntercityKind, IntercityTraffic, TrainId};
+use crate::scene::traffic::{CarPose, Shown, Traffic};
+use crate::scene::train_contact::{Bounds, Coach, Contact, Formation, Player, train_contact};
+use crate::seoul::drive_state::DriveState;
+use crate::train::index::{Train, make_train, train_spec};
+use crate::train::intercity::{self, make_intercity};
+use crate::train::printing::{RunLabels, StopLabel};
+use std::collections::HashMap;
+use std::sync::Arc;
+
+pub(super) fn matrix(position: [f64; 3], rotation: [f64; 3]) -> Matrix4 {
+    let ([x, y, z], [a, b, c]) = (position, rotation);
+    let turn = *Quaternion::default().set_from_euler(Euler::ordered(a, b, c, Order::YXZ));
+    *Matrix4::new().compose(v3(x, y, z), turn, v3(1., 1., 1.))
+}
+
+/// A background train whose cars are all in the scene, mostly hidden.
+struct Consist {
+    train: Train,
+    /// As last drawn, for `train_contact`.
+    cars: Vec<Coach>,
+    turns: Vec<Matrix4>,
+}
+/// How a background train is labelled.
+struct Labels {
+    id: &'static str,
+    line: Arc<Line>,
+    destination: String,
+    service: String,
+    run: RunLabels,
+}
+/// Takes a while, so it is done ahead on a thread of its own.
+fn assemble(kit: &Surfaces, order: Labels) -> Train {
+    let Labels { id, line, destination, service, run } = order;
+    let spec = train_spec(&line.code, &destination, &line.stops, &run);
+    let canvases = distant_canvases(&line.code, &spec, &destination, &service, &line.stops, &run);
+    make_train(kit, id, &line.code, spec, &canvases, true)
+}
+fn calls(list: impl Iterator<Item = StopLabel>, type_: &str) -> RunLabels {
+    RunLabels { calls: Some(list.collect()), type_: Some(type_.into()), low_detail: true, ..RunLabels::default() }
+}
+impl Consist {
+    fn new(mut train: Train, sink: &mut dyn SceneSink) -> Self {
+        let bodies = train.bodies();
+        train.show(sink);
+        let length = train.spec.length;
+        let (mut cars, mut turns) = (vec![], vec![]);
+        for (i, (turn, size)) in bodies.into_iter().enumerate() {
+            train.set_car_visible(sink, i, false);
+            let shell = Some(Bounds { min: size.min, max: size.max }).filter(|b| b.is_shell(length));
+            cars.push(Coach { visible: false, anchor: Matrix4::new(), body: turn, shell });
+            turns.push(turn);
+        }
+        Self { train, cars, turns }
+    }
+    fn update(&mut self, kit: &Surfaces, sink: &mut dyn SceneSink, shown: &Shown, elapsed: f64) {
+        for i in 0..self.cars.len() {
+            let pose = shown.cars.iter().find(|p| p.car == i);
+            let car = &mut self.cars[i];
+            if car.visible != pose.is_some() {
+                car.visible = pose.is_some();
+                self.train.set_car_visible(sink, i, car.visible);
+            }
+            if let Some(CarPose { position, rotation, .. }) = pose {
+                car.anchor = matrix(*position, *rotation);
+                car.body = *Matrix4::new().multiply_matrices(car.anchor, self.turns[i]);
+                self.train.place(sink, i, car.anchor);
+            }
+        }
+        // It may run on while none of its cars is in range.
+        if shown.updated {
+            let m = &shown.motion;
+            self.train.update(kit, sink, m.speed, 0., m.left, m.right, elapsed);
+        }
+    }
+}
+
+struct Guest {
+    id: ModelId,
+    cars: Vec<Coach>,
+}
+struct Shell {
+    turn: Matrix4,
+    bounds: Option<Bounds>,
+}
+fn shells(model: &Model, lengths: &[f64]) -> Arc<[Shell]> {
+    let car = |(i, length): (usize, &f64)| {
+        let draw = &model.draws[i];
+        let size = draw.shape.bounding_box();
+        let turn = if draw.node == i + 1 { Matrix4::new() } else { model.nodes[draw.node].local };
+        Shell { turn, bounds: Some(Bounds { min: size.min, max: size.max }).filter(|b| b.is_shell(*length)) }
+    };
+    lengths.iter().enumerate().map(car).collect()
+}
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Stock {
+    Passing,
+    Intercity(IntercityKind),
+}
+enum Made {
+    Train(Box<Train>),
+    Intercity(Model, Arc<[Shell]>),
+}
+pub struct OtherTrains {
+    pub traffic: Traffic,
+    intercity: Option<IntercityTraffic>,
+    other: Consist,
+    passing: Option<Consist>,
+    guests: HashMap<TrainId, Guest>,
+    /// One set of each kind that can turn up, and its bodies.
+    stock: HashMap<IntercityKind, (Model, Arc<[Shell]>)>,
+    works: Builder<Stock, Option<Labels>, Made>,
+}
+impl OtherTrains {
+    pub fn new(c: &Arc<Course>, kit: &Arc<Surfaces>, sink: &mut dyn SceneSink, start: f64) -> Self {
+        let run = calls(c.stations.iter().rev().map(|s| s.stop.clone()), "일반");
+        let order = Labels { id: "other", line: c.line.clone(), destination: c.stations[0].stop.name.clone(), service: "34".into(), run };
+        let shared = kit.clone();
+        let mut works = Builder::new(1, move |key, order: Option<Labels>| match key {
+            Stock::Passing => Made::Train(Box::new(assemble(&shared, order.expect("the labels of the train")))),
+            Stock::Intercity(kind) => {
+                let (model, lengths) = make_intercity(&shared, stock(kind));
+                let shells = shells(&model, &lengths);
+                Made::Intercity(model, shells)
+            }
+        });
+        let intercity = IntercityTraffic::new(c);
+        if let Some(list) = &intercity {
+            list.kinds().for_each(|kind| works.request(Stock::Intercity(kind), 1, None));
+        }
+        Self {
+            traffic: Traffic::new(c, start),
+            intercity,
+            other: Consist::new(assemble(kit, order), sink),
+            passing: None,
+            guests: HashMap::new(),
+            stock: HashMap::new(),
+            works,
+        }
+    }
+    /// The train that overtakes at `station`, if one does. The web makes it
+    /// when it is first needed and keeps its number from then on.
+    fn expect(&mut self, c: &Course, station: usize) -> bool {
+        let Some(service) = &c.track.service else { return false };
+        let st = &c.stations[station];
+        let Some(call) = service.times.get(&st.i).filter(|t| st.siding.is_some() && t.pass_at.is_some_and(|t| t != 0.)) else { return false };
+        let run = calls(c.stations.iter().map(|s| s.stop.clone()), "급행");
+        let destination = c.stations.last().unwrap().stop.name.clone();
+        let service = call.other.clone().unwrap_or_default();
+        self.works.request(Stock::Passing, 0, Some(Labels { id: "passing", line: c.line.clone(), destination, service, run }));
+        true
+    }
+    fn receive(&mut self, (key, made): (Stock, Made), sink: &mut dyn SceneSink) {
+        match (key, made) {
+            (Stock::Passing, Made::Train(train)) => self.passing = Some(Consist::new(*train, sink)),
+            (Stock::Intercity(kind), Made::Intercity(model, shells)) => drop(self.stock.insert(kind, (model, shells))),
+            _ => unreachable!("stock of another kind"),
+        }
+    }
+    pub fn update(&mut self, kit: &Surfaces, sink: &mut dyn SceneSink, sim: &DriveState) {
+        let (c, elapsed) = (sim.course, sim.elapsed);
+        while let Some(made) = self.works.poll() {
+            self.receive(made, sink);
+        }
+        self.traffic.update(c, sim.position, elapsed);
+        self.other.update(kit, sink, &self.traffic.other, elapsed);
+        if self.passing.is_none() {
+            let needed = self.traffic.passing.updated;
+            // Under way to a station where one is due, or already there.
+            if !self.works.waits_for(Stock::Passing) {
+                self.expect(c, if needed { c.nearest(sim.position).index } else { sim.target });
+            }
+            while needed && self.passing.is_none() && let Some(made) = self.works.wait() {
+                self.receive(made, sink);
+            }
+        }
+        if let Some(passing) = &mut self.passing {
+            passing.update(kit, sink, &self.traffic.passing, elapsed);
+        }
+        let Some(intercity) = &mut self.intercity else { return };
+        let opposing: Vec<[f64; 2]> = self.traffic.other.cars.iter().map(|p| [p.position[0], p.position[2]]).collect();
+        intercity.update(sim, &opposing);
+        let kinds: Vec<IntercityKind> = intercity.trains().iter().map(|t| t.kind).collect();
+        for kind in kinds {
+            while !self.stock.contains_key(&kind) && let Some(made) = self.works.wait() {
+                self.receive(made, sink);
+            }
+        }
+        let trains = self.intercity.as_ref().map_or(&[][..], |list| list.trains());
+        self.guests.retain(|id, guest| {
+            let stays = trains.iter().any(|t| t.id == *id);
+            if !stays {
+                sink.remove(guest.id);
+            }
+            stays
+        });
+        for t in trains {
+            let (model, shells) = &self.stock[&t.kind];
+            let guest = self.guests.entry(t.id).or_insert_with(|| {
+                let hidden = |s: &Shell| Coach { visible: false, anchor: Matrix4::new(), body: s.turn, shell: s.bounds };
+                let cars: Vec<Coach> = shells.iter().map(hidden).collect();
+                let id = sink.insert(model.clone());
+                (0..cars.len()).for_each(|i| sink.set_node_visible(id, i + 1, false));
+                Guest { id, cars }
+            });
+            for (i, car) in guest.cars.iter_mut().enumerate() {
+                let pose = t.cars.iter().find(|p| p.car == i);
+                if car.visible != pose.is_some() {
+                    car.visible = pose.is_some();
+                    sink.set_node_visible(guest.id, i + 1, car.visible);
+                }
+                if let Some(p) = pose {
+                    car.anchor = matrix(p.position, p.rotation);
+                    car.body = *Matrix4::new().multiply_matrices(car.anchor, shells[i].turn);
+                    sink.set_transform(guest.id, i + 1, &car.anchor);
+                }
+            }
+        }
+    }
+    /// The models of the train from the other direction.
+    pub fn opposing(&self) -> impl Iterator<Item = ModelId> {
+        self.other.train.models()
+    }
+    /// `checkContact` for a train that is being driven.
+    pub fn contact(&self, player: &Player) -> Option<Contact> {
+        let mut cars = vec![&self.other.cars[..]];
+        cars.extend(self.passing.as_ref().map(|p| &p.cars[..]));
+        let guests: Vec<Formation> = match &self.intercity {
+            None => vec![],
+            Some(list) => {
+                let train = |t: &crate::scene::intercity::Train| {
+                    Some(Formation { cars: &self.guests.get(&t.id)?.cars, lengths: t.kind.lengths() })
+                };
+                list.trains().iter().filter_map(train).collect()
+            }
+        };
+        train_contact(player, &cars, &guests)
+    }
+    pub fn dispose(&mut self, kit: &Surfaces, sink: &mut dyn SceneSink) {
+        self.other.train.dispose(kit, sink);
+        if let Some(mut passing) = self.passing.take() {
+            passing.train.dispose(kit, sink);
+        }
+        self.guests.drain().for_each(|(_, g)| sink.remove(g.id));
+    }
+}
+fn stock(kind: IntercityKind) -> intercity::IntercityKind {
+    use intercity::IntercityKind as To;
+    match kind {
+        IntercityKind::Ktx => To::Ktx,
+        IntercityKind::Sancheon => To::Sancheon,
+        IntercityKind::Eum => To::Eum,
+        IntercityKind::Cheongryong => To::Cheongryong,
+        IntercityKind::Mugunghwa => To::Mugunghwa,
+        IntercityKind::Itx => To::Itx,
+    }
+}

@@ -1,1 +1,269 @@
-//! src/scene/sidetrack-support.ts (not ported yet)
+//! `src/scene/sidetrack-support.ts`.
+use super::clearance::Adjacent;
+use super::geometry::Batch;
+use super::land::{Surface, Yards};
+use super::yongsan_tracks::yongsan_tracks;
+use crate::course::Course;
+use crate::geom::{BoxGeometry, Geometry, Matrix4};
+use crate::js;
+use crate::lines::{mix, smoothstep};
+use crate::material::Mat;
+use std::collections::HashMap;
+use std::sync::{Arc, LazyLock, Mutex};
+
+struct Edge {
+    to: usize,
+    drop: f64,
+}
+struct Node {
+    x: f64,
+    z: f64,
+    y: f64,
+    edges: Vec<Edge>,
+}
+/// Coordinates as bits, with one zero.
+type Key = (u64, u64);
+fn key(x: f64, z: f64) -> Key {
+    ((x + 0.).to_bits(), (z + 0.).to_bits())
+}
+
+// Check mapped neighbours as well as the player's clearance. The owner
+// of an 18 m section is at most 9.1 m from either end, even across tiles.
+pub fn sidetrack_mast_clear(yards: &Yards, x: f64, z: f64) -> bool {
+    let cells = |q: f64| ((q - 11.) / 250.).floor() as i32..=((q + 11.) / 250.).floor() as i32;
+    let tiles = cells(x).flat_map(|i| cells(z).filter_map(move |j| yards.get(&(i, j))));
+    !tiles.flat_map(|rows| rows.iter()).any(|&[a, b, u, v]| {
+        if (x - (a + u) / 2.).abs() > 11. || (z - (b + v) / 2.).abs() > 11. {
+            return false;
+        }
+        let (dx, dz) = (u - a, v - b);
+        let t = js::max(0., js::min(1., ((x - a) * dx + (z - b) * dz) / js::or(dx * dx + dz * dz, 1.)));
+        let (p, q) = (x - a - dx * t, z - b - dz * t);
+        p * p + q * q < 1.8 * 1.8
+    })
+}
+
+// On the Yongsan Line, a fan of ground-level roads runs under the
+// player's flyover and the KTX approach. Use the lower Line 1 alignment
+// for parallel roads. Matching by proximity alone hides the crossings.
+fn yongsan_level(ground: &dyn Surface, c: &Course, nodes: &mut [Node]) {
+    let Some(hub) = yongsan_tracks(c) else { return };
+    let road = &hub.one_down;
+    let origin = road.point(-580.);
+    for n in 0..nodes.len() {
+        let p = &nodes[n];
+        if js::hypot(&[origin.x - p.x, origin.z - p.z]) > 185. {
+            continue;
+        }
+        let mut q = origin;
+        for _ in 0..2 {
+            q = road.point(q.s + (p.x - q.x) * q.dx + (p.z - q.z) * q.dz);
+        }
+        let distance = js::hypot(&[p.x - q.x, p.z - q.z]);
+        let blend = js::max(smoothstep(51., 76., distance), smoothstep(80., 165., (q.s - origin.s).abs()));
+        if blend == 1.
+            || !p.edges.iter().any(|e| {
+                let to = &nodes[e.to];
+                let (dx, dz) = (to.x - p.x, to.z - p.z);
+                (dx * q.dx + dz * q.dz).abs() > 0.97 * js::hypot(&[dx, dz])
+            })
+        {
+            continue;
+        }
+        let y = js::max(ground.ground(p.x, p.z), mix(q.y - 0.58, p.y, blend));
+        nodes[n].y = y;
+    }
+}
+
+// yards.py splits mapped surface railways into sections at most 18 m long.
+// Solve one connected component at a time, including its neighbours across
+// tile boundaries. A junction must have the same level whichever tile loads
+// first. Only the scenery is adjusted, never the playable track profile.
+/// The sections meeting at a mapped point, whichever tiles own them.
+fn joined(yards: &Yards, x: f64, z: f64) -> impl Iterator<Item = &[f64; 4]> {
+    let cells = |q: f64| ((q - 11.) / 250.).floor() as i32..=((q + 11.) / 250.).floor() as i32;
+    let rows = cells(x).flat_map(move |i| cells(z).filter_map(move |j| yards.get(&(i, j)))).flat_map(|rows| rows.iter());
+    rows.filter(move |&&[a, b, u, v]| a == x && b == z || u == x && v == z)
+}
+/// `Clearance::adjacent`.
+pub type Near<'a> = &'a dyn Fn(f64, f64) -> Adjacent;
+/// The levels are the lowest that keep every slope, so they do not depend
+/// on where a component is entered, nor on the thread that solves it.
+#[derive(Default)]
+pub struct SidetrackLevels(Mutex<HashMap<Key, f64>>);
+impl SidetrackLevels {
+    pub fn at(&self, yards: &Yards, ground: &dyn Surface, adjacent: Near, c: &Course, x: f64, z: f64) -> f64 {
+        if let Some(y) = self.0.lock().unwrap().get(&key(x, z)) {
+            return *y;
+        }
+        let nodes = component(yards, ground, adjacent, c, x, z);
+        let mut levels = self.0.lock().unwrap();
+        levels.extend(nodes.iter().map(|p| (key(p.x, p.z), p.y)));
+        nodes[0].y
+    }
+}
+fn component(yards: &Yards, ground: &dyn Surface, adjacent: Near, c: &Course, x: f64, z: f64) -> Vec<Node> {
+    let mut nodes: Vec<Node> = vec![];
+    let mut known: HashMap<Key, usize> = HashMap::new();
+    let follow = ["K1", "Kc", "Kd", "Ke", "Kf", "Kh", "Ki"].iter().any(|k| c.line.code.starts_with(k));
+    let mut point = |nodes: &mut Vec<Node>, x: f64, z: f64| -> usize {
+        *known.entry(key(x, z)).or_insert_with(|| {
+            let level = ground.ground(x, z);
+            let mut y = level;
+            if follow {
+                let Adjacent { height, distance } = adjacent(x, z);
+                // A deep road cutting below the railway must not make one endpoint
+                // fall to the street. Conversely, never pull a surface yard underground.
+                y = mix(js::max(level, height - 0.58), level, smoothstep(23., 58., distance));
+            }
+            nodes.push(Node { x, z, y, edges: vec![] });
+            nodes.len() - 1
+        })
+    };
+    point(&mut nodes, x, z);
+    let mut n = 0;
+    while n < nodes.len() {
+        let (px, pz) = (nodes[n].x, nodes[n].z);
+        for &[x, z, u, v] in joined(yards, px, pz) {
+            let to = if px == x && pz == z { point(&mut nodes, u, v) } else { point(&mut nodes, x, z) };
+            let drop = 0.08 * js::hypot(&[px - nodes[to].x, pz - nodes[to].z]);
+            nodes[n].edges.push(Edge { to, drop });
+        }
+        n += 1;
+    }
+    if c.line.code == "Kc" {
+        yongsan_level(ground, c, &mut nodes);
+    }
+    // Carry high points out along the rails, raising only the lower end
+    // of a steep segment. 8% is a scenery limit, not a surveyed gradient.
+    let mut queue: Vec<usize> = (0..nodes.len()).collect();
+    let mut n = 0;
+    while n < queue.len() {
+        let p = queue[n];
+        for e in 0..nodes[p].edges.len() {
+            let Edge { to, drop } = nodes[p].edges[e];
+            if nodes[to].y < nodes[p].y - drop {
+                nodes[to].y = nodes[p].y - drop;
+                queue.push(to);
+            }
+        }
+        n += 1;
+    }
+    nodes
+}
+
+const WIDTH: f64 = 4.88;
+const STONE_WIDTH: f64 = 3.85;
+static WALL: LazyLock<Arc<Geometry>> = LazyLock::new(|| {
+    let mut wall = BoxGeometry(&[]);
+    for v in &mut wall.vertices {
+        if v.position[1] > 0. {
+            v.position[0] = (v.position[0] as f64 * 4.13 / WIDTH) as f32;
+        }
+    }
+    Arc::new(wall.compute_vertex_normals().bound())
+});
+
+// The cut ground is piecewise linear on 32 m triangles. The largest drop
+// below a straight bed occurs at a corner, a mesh edge crossing or an
+// enclosed grid vertex. Keep the footing centred vertically under the ramp.
+pub fn sidetrack_bed(ground: &dyn Surface, [x, z, u, v]: [f64; 4], y: f64, h: f64) -> Matrix4 {
+    let (dx, dz, dy, length) = (u - x, v - z, h - y, js::hypot(&[u - x, v - z]));
+    let (nx, nz) = (dz / length, -dx / length);
+    let extend = js::min(0.1, 0.13 / js::hypot(&[length, dy]));
+    let mut drop = 0.;
+    let mut check = |a: f64, b: f64| {
+        let t = ((a - x) * dx + (b - z) * dz) / (length * length);
+        drop = js::max(drop, y + dy * t - ground.ground(a, b));
+    };
+    let corner = |t: f64, r: f64| [x + t * dx + nx * r, z + t * dz + nz * r];
+    let corners =
+        [corner(-extend, -WIDTH / 2.), corner(-extend, WIDTH / 2.), corner(1. + extend, WIDTH / 2.), corner(1. + extend, -WIDTH / 2.)];
+    for i in 0..4 {
+        let ([a, b], [c, d]) = (corners[i], corners[(i + 1) % 4]);
+        check(a, b);
+        for [s, t] in [[a, c], [b, d], [a + b, c + d]] {
+            let grid = (js::min(s, t) / 32.).ceil() * 32.;
+            if grid > js::min(s, t) && grid < js::max(s, t) {
+                let f = (grid - s) / (t - s);
+                check(mix(a, c, f), mix(b, d, f));
+            }
+        }
+    }
+    let (a, b) = (js::round((x + u) / 64.) * 32., js::round((z + v) / 64.) * 32.);
+    if ((a - x) * nx + (b - z) * nz).abs() <= WIDTH / 2.
+        && ((a - (x + u) / 2.) * dx + (b - (z + v) / 2.) * dz).abs() <= length * length * (0.5 + extend)
+    {
+        check(a, b);
+    }
+    let scale = 1. + 2. * extend;
+    *Matrix4::new().set([
+        WIDTH * nx,
+        0.,
+        dx * scale,
+        (x + u) / 2.,
+        0.,
+        0.61 + drop,
+        dy * scale,
+        (y + h) / 2. + 0.035 - drop / 2.,
+        WIDTH * nz,
+        0.,
+        dz * scale,
+        (z + v) / 2.,
+        0.,
+        0.,
+        0.,
+        1.,
+    ])
+}
+
+// One gravel bed on level ground. For deep cuts let a tapered retaining
+// wall take the load under the ballast, including the outside of bends.
+pub fn draw_sidetrack_bed(b: &Batch, paving: &Arc<Geometry>, ground: &dyn Surface, row: [f64; 4], y: f64, h: f64) {
+    let mut bed = sidetrack_bed(ground, row, y, h);
+    let mut top = bed;
+    let e = &mut top.elements;
+    e[0] *= STONE_WIDTH / WIDTH;
+    e[2] *= STONE_WIDTH / WIDTH;
+    if e[5] > 1.25 {
+        e[5] = 0.61;
+        e[13] = (y + h) / 2. + 0.035;
+        bed.elements[5] -= 0.55;
+        bed.elements[13] -= 0.275;
+        b.add(&WALL, Mat::SEOUL_PIER, &bed, 0x99968c);
+    }
+    b.add(paving, Mat::STONE, &top, 0x80776d);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::material::Surfaces;
+    use crate::oracle::{Value, check, course, model};
+    use crate::seoul::cover::tile_key;
+
+    #[test]
+    fn levels_and_beds_equal_the_web() {
+        let kit = Surfaces::open();
+        let ground = |x: f64, z: f64| 12. + 9. * js::sin(x * 0.013) * js::cos(z * 0.017) + 3. * js::sin(z * 0.19);
+        let adjacent = |x: f64, z: f64| Adjacent { distance: (x * 0.31 + z * 0.17).abs() % 60., height: 15. + 4. * js::sin(x * 0.01) };
+        check("scene/sidetrack-support", |_, input| {
+            let c = course(input);
+            let row = |r: &Value| <[f64; 4]>::try_from(r.nums()).unwrap();
+            let tiles = input["yards"].entries().iter();
+            let tiles: Vec<_> = tiles.map(|(k, v)| (tile_key(k).unwrap(), v.list().iter().map(row).collect::<Box<_>>())).collect();
+            let yards: Yards = tiles.iter().cloned().collect();
+            let levels = SidetrackLevels::default();
+            let (mut heights, mut clear) = (vec![], vec![]);
+            let b = Batch::new(&c, &kit, "");
+            let paving = Arc::new(BoxGeometry(&[]).bound());
+            for &row in tiles.iter().flat_map(|(_, rows)| rows.iter()) {
+                let [y, h] = [0, 2].map(|k| levels.at(&yards, &ground, &adjacent, &c, row[k], row[k + 1]));
+                heights.extend([y, h]);
+                draw_sidetrack_bed(&b, &paving, &ground, row, y, h);
+                clear.extend([0., 1.7, 1.9, 11.].map(|d| sidetrack_mast_clear(&yards, row[0] + d, row[1] - d)));
+            }
+            Value::object([("heights", heights.into()), ("clear", clear.into()), ("group", model(&b.finish(), &kit))])
+        });
+    }
+}

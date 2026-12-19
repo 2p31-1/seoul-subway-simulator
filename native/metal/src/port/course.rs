@@ -70,6 +70,8 @@ pub struct Track {
     /// Distance, altitude and half length.
     pub profile: Vec<[f64; 3]>,
     pub water: Option<Vec<[f64; 2]>>,
+    /// The other roads at Seongsu, on lines K2 and K2S.
+    pub seongsu: Option<Arc<crate::seoul::seongsu::Roads>>,
 }
 pub type Tracks = HashMap<String, [Arc<Track>; 2]>;
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -447,12 +449,13 @@ impl Course {
         let i = t as usize;
         let f = t - i as f64;
         let yaw = mix(self.heading[i], self.heading[i + 1], f);
+        let (sin, cos) = js::sin_cos(yaw);
         Frame {
             x: mix(self.x[i], self.x[i + 1], f),
             y: mix(self.y[i] as f64, self.y[i + 1] as f64, f),
             z: mix(self.z[i], self.z[i + 1], f),
-            dx: -js::sin(yaw),
-            dz: -js::cos(yaw),
+            dx: -sin,
+            dz: -cos,
             yaw,
             pitch: js::atan(self.grade(d)),
             roll: mix(self.bank[i] as f64, self.bank[i + 1] as f64, f),

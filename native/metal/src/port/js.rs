@@ -9,7 +9,7 @@ pub const SQRT1_2: f64 = std::f64::consts::FRAC_1_SQRT_2;
 /// `Number.EPSILON`.
 pub const EPSILON: f64 = f64::EPSILON;
 
-pub use seoul_math::{acos, asin, asinh, atan, atan2, cbrt, cos, exp, expm1, hypot, log, log1p, log2, log10, pow, sin, sinh, tan, tanh};
+pub use seoul_math::{acos, asin, asinh, atan, atan2, cbrt, cos, exp, expm1, hypot, log, log1p, log2, log10, pow, sin, sin_cos, sinh, tan, tanh};
 
 pub fn sqrt(x: f64) -> f64 {
     x.sqrt()

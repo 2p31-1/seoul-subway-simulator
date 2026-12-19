@@ -88,7 +88,7 @@ impl Vector2 {
         js::atan2(-self.y, -self.x) + js::PI
     }
     pub fn rotate_around(&mut self, center: Self, angle: f64) -> &mut Self {
-        let (c, s) = (js::cos(angle), js::sin(angle));
+        let (s, c) = js::sin_cos(angle);
         let (x, y) = (self.x - center.x, self.y - center.y);
         self.x = x * c - y * s + center.x;
         self.y = x * s + y * c + center.y;
@@ -103,6 +103,12 @@ impl Vector2 {
     }
 }
 
+impl std::ops::Sub for Vector3 {
+    type Output = Self;
+    fn sub(self, v: Self) -> Self {
+        Self { x: self.x - v.x, y: self.y - v.y, z: self.z - v.z }
+    }
+}
 impl Vector3 {
     pub fn cross(&mut self, v: Self) -> &mut Self {
         self.cross_vectors(*self, v)
