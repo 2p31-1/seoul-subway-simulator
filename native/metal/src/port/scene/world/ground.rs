@@ -441,8 +441,8 @@ impl GroundStream {
     }
     /// Move the viewer. New plots are asked of `work`; hand each result to
     /// `accept`.
-    pub fn update(&mut self, view: GroundView, prefs: &Preferences, work: &mut Builder<Key, Job, Piece>, sink: &mut dyn SceneSink) {
-        let GroundView { x, z, active, time, mode, extent, distance } = view;
+    pub fn update(&mut self, view: &GroundView, prefs: &Preferences, work: &mut Builder<Key, Job, Piece>, sink: &mut dyn SceneSink) {
+        let &GroundView { x, z, active, mode, extent, distance, .. } = view;
         let grounds = self.grounds.clone();
         let kit = &grounds.kit;
         let here = ((x / 250.).floor() as i32, (z / 250.).floor() as i32);
@@ -530,7 +530,12 @@ impl GroundStream {
                 self.retain(&keep, |p| matches!(p, Plot::Power(..)), Rank::Distant, work, sink);
             }
         }
-
+    }
+    /// The vehicles on the streets. Call it once the tiles of this frame have
+    /// been accepted, as the web builds them before it moves the traffic.
+    pub fn drive(&mut self, view: &GroundView, prefs: &Preferences, sink: &mut dyn SceneSink) {
+        let &GroundView { x, z, active, time, mode, .. } = view;
+        let kit = &self.grounds.kit;
         let force = std::mem::take(&mut self.changed);
         let streets = &self.streets;
         let lanes = || in_order(streets).flat_map(|t| t.lanes.iter().cloned()).collect();

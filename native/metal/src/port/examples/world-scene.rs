@@ -82,8 +82,6 @@ fn scene(db: &Arc<Database>, net: &Arc<seoul_port::lines::Network>, id: &str, p:
     };
     let mut stage = Stage::default();
     let mut world = RailWorld::open(&sim, net, Mode::Cab, 16. / 9., &mut stage).unwrap();
-    // The web draws the first station before the train is moved.
-    world.render(&sim, &prefs, 1e6, 0., true, &mut stage);
     let opened = start.elapsed();
 
     // The web draws the first station before the train is moved, and keeps
