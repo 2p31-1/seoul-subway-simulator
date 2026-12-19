@@ -332,7 +332,7 @@ impl PlayerTrain {
 mod tests {
     use super::*;
     use crate::model::{Instance, Shape};
-    use crate::oracle::{Value, check, course};
+    use crate::oracle::{Pictures, Value, check_with, course};
     use crate::seoul::dispatch::{CabDisplay, Neighbour};
     use std::collections::HashMap;
 
@@ -472,7 +472,9 @@ mod tests {
 
     #[test]
     fn same_as_web() {
-        check("train/player", |_, input| {
+        // In a new car the web adds the notes at the doors of line 9 to its
+        // sheet. Here they are pictures of their own: `train::printing`.
+        check_with("train/player", Pictures::Continued(1), |_, input| {
             let (course, kit, mut stage) = (course(input), Surfaces::default(), Stage::default());
             let mut player = PlayerTrain::new(&kit, "player", &course.line, &run(input, &course.line));
             player.show(&kit, &mut stage);

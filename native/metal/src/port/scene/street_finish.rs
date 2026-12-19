@@ -542,6 +542,9 @@ mod tests {
                 Value::List(out)
             }
             "lamps" => {
+                // Nothing has lit this one yet.
+                let kit = Surfaces::open();
+                street_materials(&kit);
                 let b = Batch::new(&course(input), &kit, "");
                 let signs = StreetSigns::new(&kit);
                 for i in 0..24 {

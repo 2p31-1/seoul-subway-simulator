@@ -411,7 +411,7 @@ pub fn campus_verge(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::material::{Material, Surfaces};
+    use crate::material::Surfaces;
     use crate::oracle::{check, course, model, Value};
     use crate::scene::land::Surface;
     use crate::scene::road_network::tests::{columns, MAP};
@@ -472,7 +472,7 @@ mod tests {
             let kit = Surfaces::open();
             if case == "verge" {
                 for name in ["Seoul foliage", "Street LEDs", "Street lighting"] {
-                    kit.set(name, Material::standard());
+                    kit.set(name, kit.material(Mat::BASE).plain_copy());
                 }
                 let c = course(input);
                 let (grove, street) = (Batch::new(&c, &kit, ""), Batch::new(&c, &kit, ""));
@@ -484,7 +484,7 @@ mod tests {
                 return Value::object(draws);
             }
             for name in ["Street paving", "Sidewalk pavers"] {
-                kit.set(name, Material::standard());
+                kit.set(name, kit.material(Mat::BASE).plain_copy());
             }
             let b = Batch::new(&course(input), &kit, "");
             let links = changed.iter().flat_map(|c| roads.cell(*c)).filter(|id| roads[*id].is_campus());

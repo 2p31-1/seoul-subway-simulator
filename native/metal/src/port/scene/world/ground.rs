@@ -702,10 +702,9 @@ mod tests {
     use super::*;
     use crate::geom::Matrix4;
     use crate::model::{Instance, ModelId};
-    use crate::oracle::{Value, check};
+    use crate::oracle::{Pictures, Value, check_with, joined};
     use crate::scene::clearance::Clearance;
-    use crate::scene::seoul_land::tests::joined;
-    use crate::course::Course;
+        use crate::course::Course;
     use crate::scene::street_finish::street_materials;
     use crate::scene::world::stage::Stage;
     use crate::seoul::network::{Database, departure, seoul_network};
@@ -743,7 +742,8 @@ mod tests {
     fn power_lines_come_and_go_as_on_the_web() {
         let kit = Arc::new(Surfaces::open());
         let (files, hills, power) = Grounds::load_files().unwrap();
-        check("scene/powerlines-stream", |_, input| {
+        // `Grounds` paints what the streets need. The case of the web makes the lines alone.
+        check_with("scene/powerlines-stream", Pictures::Apart, |_, input| {
             let course = joined(input);
             let land = SeoulLand::new(&course, &files, &Arc::new(Clearance::new(&course)));
             let grounds = Grounds::new(&land, &kit, hills.clone(), power.clone());

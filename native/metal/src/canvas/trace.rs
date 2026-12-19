@@ -467,6 +467,8 @@ pub struct Pairs {
     pub equal: BTreeMap<String, usize>,
     /// Pictures of the port without an equal one on the web.
     pub wrong: Vec<String>,
+    /// Pictures of the port that equal the beginning of one on the web.
+    pub continued: Vec<String>,
     /// Pictures of the web the port did not draw. A test may leave them out.
     pub missing: Vec<String>,
 }
@@ -520,6 +522,11 @@ pub fn pair(web: &Value, ours: Vec<Drawn>) -> Pairs {
         format!("{}x{} {list:?}", o.size.0, o.size.1)
     };
     for a in mine.iter().filter(|a| !a.met) {
+        if let Some(b) = theirs.iter_mut().find(|b| !b.met && a.size == b.size && !a.calls.is_empty() && alike(a, b) == a.calls.len()) {
+            b.met = true;
+            out.continued.push(format!("{}: {} ends at call {} of {}", a.made, words(a), a.calls.len(), b.calls.len()));
+            continue;
+        }
         let near = theirs.iter().filter(|b| !b.met && a.size == b.size).max_by_key(|b| alike(a, b));
         out.wrong.push(match near {
             None => format!("{}: {} is not on the web", a.made, words(a)),

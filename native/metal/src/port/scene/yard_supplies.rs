@@ -253,7 +253,7 @@ pub fn yard_supplies(b: &Batch, a: f64, z: f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::material::{Material, Surfaces};
+    use crate::material::Surfaces;
     use crate::oracle::{check, course, model};
 
     #[test]
@@ -261,7 +261,7 @@ mod tests {
         check("scene/yard-supplies", |_, input| {
             let kit = Surfaces::open();
             if input["foliage"].bool() {
-                kit.set("Seoul foliage", Material::standard());
+                kit.set("Seoul foliage", kit.material(Mat::BASE).plain_copy());
             }
             let b = Batch::new(&course(input), &kit, "");
             for section in input["sections"].list() {

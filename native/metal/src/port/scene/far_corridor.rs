@@ -566,7 +566,7 @@ mod tests {
     use crate::oracle::{Value, check};
     use crate::scene::clearance::Clearance;
     use crate::scene::land::{SideTrack, Surface};
-    use crate::scene::seoul_land::tests::joined;
+    use crate::oracle::joined;
     use crate::scene::road_network::tests::network;
     use rayon::prelude::*;
 
