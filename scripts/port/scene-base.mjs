@@ -14,23 +14,29 @@ const root=fileURLToPath(new URL('../../',import.meta.url)),code=path.join(root,
 fs.mkdirSync(path.dirname(code),{recursive:true});fs.mkdirSync(out,{recursive:true})
 await bundle(code)
 const run=async p=>{
-  await host.open(p)
-  if(host.error)throw Error(host.error)
-  let quiet=0,now=performance.now()
-  for(let i=0;i<400&&quiet<5;i++){await new Promise(r=>setTimeout(r,30));host.render(now+=250);quiet=host.pending()?0:quiet+1}
-  const w=host.world,c=w.course
-  // 선로 칸은 지형에 높이와 빈자리를 묻는다. 칸을 다시 만들며 답을 적어 두면 이식 코드가 같은 답을 쓴다.
-  const land=w.city?.land??Object.values(w).map(v=>v?.land).find(v=>v?.plantingClear),asked={}
-  if(land){
-    for(const name of ['ground','plantingClear','railPierClear']){
-      const list=asked[name]=[],own=land[name].bind(land)
-      land[name]=(...q)=>{const v=own(...q);list.push(q[0],q[1],name==='ground'?0:q[2],+v);return v}
-    }
-    for(const b of w.track.values())b.dispose()
-    w.track.clear();w.core=NaN
-    for(let i=0;i<3;i++)host.render(now+=16)
-    for(const name in asked)delete land[name]
+  const settle=async()=>{
+    await host.open(p)
+    if(host.error)throw Error(host.error)
+    let quiet=0,now=performance.now()
+    for(let i=0;i<400&&quiet<5;i++){await new Promise(r=>setTimeout(r,30));host.render(now+=250);quiet=host.pending()?0:quiet+1}
   }
+  await settle()
+  // 선로 칸은 지형에 높이와 빈자리를 묻는다. 답을 적어 두면 이식 코드가 같은 답을 쓴다.
+  // 교각 자리처럼 처음 한 번만 묻는 것도 있어 장면을 새로 열며 적는다.
+  const land=host.world.city?.land,asked={}
+  if(land){
+    const type=Object.getPrototypeOf(land)
+    for(const name of ['ground','plantingClear','railPierClear']){
+      const list=asked[name]=[],own=type[name],seen=new Set()
+      type[name]=function(...q){
+        const v=own.apply(this,q),row=[q[0],q[1],name==='ground'?0:q[2]],key=row.join()
+        if(!(name==='railPierClear'&&q[3])&&!seen.has(key)){seen.add(key);list.push(...row,+v)}
+        return v
+      }
+    }
+    host.close();await settle()
+  }
+  const w=host.world,c=w.course
   const chunks=[...w.track].map(([i,b])=>{const ids=[];b.group.traverse(o=>ids.push(o.id));return {index:i,objects:ids}})
   return {buffer:host.take(),port:JSON.stringify({line:c.line,dir:c.dir,track:{...c.track,service:undefined},chunks,asked}),errors:host.errors}
 }

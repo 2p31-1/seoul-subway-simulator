@@ -56,15 +56,14 @@ impl Packet {
     /// place. Returns how many draws went and came, and the names of
     /// materials the packet does not have.
     pub fn swap(&mut self, objects: &HashSet<u64>, models: &[Model], kit: &Surfaces) -> (usize, usize, Vec<String>) {
-        let gone: HashSet<u64> = self
+        let gone: HashMap<u64, u64> = self
             .list("draw")
             .iter()
             .filter(|d| objects.contains(&d["object"].as_u64().unwrap()))
-            .map(|d| d["id"].as_u64().unwrap())
+            .map(|d| (d["id"].as_u64().unwrap(), d["material"].as_u64().unwrap()))
             .collect();
         // Materials the removed draws used come before others of one name.
-        let used: HashSet<u64> =
-            self.list("draw").iter().filter(|d| gone.contains(&d["id"].as_u64().unwrap())).map(|d| d["material"].as_u64().unwrap()).collect();
+        let used: HashSet<u64> = gone.values().copied().collect();
         let mut materials: HashMap<(String, bool), u64> = HashMap::new();
         for m in self.list("material").clone() {
             let key = (m["name"].as_str().unwrap_or("").to_string(), m["vertexColors"].as_bool().unwrap_or(false));
@@ -73,14 +72,17 @@ impl Packet {
                 materials.insert(key, id);
             }
         }
-        self.list("draw").retain(|d| !gone.contains(&d["id"].as_u64().unwrap()));
+        self.list("draw").retain(|d| !gone.contains_key(&d["id"].as_u64().unwrap()));
         let mut missing = vec![];
         let mut shapes: HashMap<usize, u64> = HashMap::new();
         let mut fresh = vec![];
         for model in models {
             for draw in &model.draws {
                 let name = kit.material(draw.material).name.clone();
-                let Some(material) = materials.get(&(name.clone(), draw.vertex_colors)).copied() else {
+                // A plain material can have vertex colours of its own, as the
+                // blades of grass and the foliage do.
+                let find = |coloured| materials.get(&(name.clone(), coloured)).copied();
+                let Some(material) = find(draw.vertex_colors).or_else(|| find(true).filter(|_| !draw.vertex_colors)) else {
                     let note = if draw.vertex_colors { format!("{name} (vertex colours)") } else { name };
                     if !missing.contains(&note) {
                         missing.push(note);
@@ -99,30 +101,37 @@ impl Packet {
             let world = |i: usize| pass["camera"]["world"][i].as_f64().unwrap();
             let eye = crate::geom::v3(world(12), world(13), world(14));
             let layers = pass["camera"]["layers"].as_u64().unwrap() as u32;
+            // three.js sorts opaque draws by material, then in the order they
+            // were made. Where surfaces touch, that order decides the pixel,
+            // so each draw goes where the first of its material was.
+            let mut left: Vec<(u32, u64)> = fresh
+                .iter()
+                .filter(|((_, mask, _), range)| {
+                    mask & layers != 0 && range.is_none_or(|r| (r.near..r.far).contains(&eye.distance_to(r.center)))
+                })
+                .map(|((id, _, material), _)| (*id as u32, *material))
+                .collect();
             let mut out = vec![];
-            let mut placed = false;
             for id in self.ids(&pass["draws"]) {
-                if !gone.contains(&(id as u64)) {
+                let Some(material) = gone.get(&(id as u64)) else {
                     out.push(id);
                     continue;
-                }
-                if !placed {
-                    placed = true;
-                    for ((id, mask), range) in &fresh {
-                        let near = range.is_none_or(|r| (r.near..r.far).contains(&eye.distance_to(r.center)));
-                        if mask & layers != 0 && near {
-                            out.push(*id as u32);
-                        }
+                };
+                left.retain(|(new, m)| {
+                    if m == material {
+                        out.push(*new);
                     }
-                }
+                    m != material
+                });
             }
+            out.extend(left.iter().map(|d| d.0));
             let bytes: Vec<u8> = out.iter().flat_map(|i| i.to_le_bytes()).collect();
             self.json["pass"][p]["draws"] = self.array(&bytes, "u32", 1, 4);
         }
         (gone.len(), count, missing)
     }
 
-    fn draw(&mut self, model: &Model, d: &Draw, material: u64, shapes: &mut HashMap<usize, u64>) -> (u64, u32) {
+    fn draw(&mut self, model: &Model, d: &Draw, material: u64, shapes: &mut HashMap<usize, u64>) -> (u64, u32, u64) {
         let key = match &d.shape {
             Shape::Standard(g) => Arc::as_ptr(g) as usize,
             Shape::Coach(g) => Arc::as_ptr(g) as usize,
@@ -166,7 +175,7 @@ impl Packet {
             "instances": instances, "range": range, "world": world, "group": 0, "order": d.order, "layers": d.layers,
             "cast": d.cast_shadow, "receive": d.receive_shadow, "culled": d.culled, "morph": null, "depth": null});
         self.list("draw").push(record);
-        (id, if d.visible { d.layers } else { 0 })
+        (id, if d.visible { d.layers } else { 0 }, material)
     }
     fn geometry(&mut self, d: &Draw) -> u64 {
         let id = self.id();
