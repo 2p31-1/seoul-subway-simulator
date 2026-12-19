@@ -5,6 +5,7 @@
 # PORT_OUT     결과 폴더(기본 .cache/coverage)
 # PORT_REFS    진행표에 함께 셀 병합 전 브랜치(예: 'metal/p-*')
 # PORT_PARTS_AT 선로 칸을 따로 대조할 입력(정규식, 기본은 계통마다 한 방향의 한 곳씩, 'none'이면 건너뜀)
+# PORT_WORLD_AT 장면 전체를 Rust로 만들어 대조할 입력 이름들(기본은 일곱 곳, 'none'이면 건너뜀)
 # PORT_JOBS    웹 장면을 동시에 몇 개 실행할지(기본 2, 하나에 메모리 약 1 GB)
 set -eu
 cd "$(dirname "$0")/../.."
@@ -22,16 +23,23 @@ status=0
 PORT_DUMP=$native PORT_INPUTS=$PWD/scripts/port/coverage-inputs.json cargo_run test -p seoul-port --no-fail-fast >"$out/cargo-test.log" 2>&1 || status=$?
 grep -E '^(error|test result)' "$out/cargo-test.log" | sort | uniq -c || true
 
+# 장면 전체. 시험이 지나지 않는 조립부(scene/world)를 여기서 본다.
+world=${PORT_WORLD_AT:-K3a-bridge K9a-hall K2a-surface K1b-s142 Kea-sa05 K7a-tunnel K5a-hall}
+if [ "$world" != none ];then
+  # shellcheck disable=SC2086
+  cargo_run run -p seoul-port --features oracle --example world-scene -- "$native" $world >"$out/world.log" 2>&1 || { status=1;echo "장면 만들기 실패: $out/world.log"; }
+fi
+
 # Rust 출력은 밤마다 달라지므로 처음부터 다시 잰다. 이어서 돌리려면 PORT_RESUME=1.
 [ -n "${PORT_RESUME:-}" ] || set -- --fresh "$@"
 nice -n 10 node scripts/port/coverage.mjs run "$@" --jobs "${PORT_JOBS:-2}" --out "$out" --native "$native" || status=1
-# 장면 전체를 만드는 Rust 코드가 아직 없어도 선로 칸은 따로 비교할 수 있다.
+# 선로 칸은 빨리 만들 수 있어 더 많은 곳에서 비교한다.
 at=${PORT_PARTS_AT:-'/a-hall$|^K.*b-bridge$|^K.*a-surface$/'}
 if [ "$at" != none ];then
   parts=$out/parts
   rm -rf "$parts"
   nice -n 10 node scripts/port/coverage-parts.mjs cases "$parts" "$at"
-  if PORT_PARTS=$parts PORT_DUMP=$parts cargo_run test -p seoul-port --features oracle --test coverage >"$out/parts-test.log" 2>&1;then :;else status=1;echo "선로 칸 시험 실패: $out/parts-test.log";fi
+  if PORT_PARTS=$parts PORT_DUMP=$parts cargo_run test -p seoul-port --features oracle --test coverage -- --ignored >"$out/parts-test.log" 2>&1;then :;else status=1;echo "선로 칸 시험 실패: $out/parts-test.log";fi
   # 일부 입력만 만들지 못했어도 만든 것은 비교한다.
   [ -z "$(find "$parts" -name '*.pmd' | head -1)" ] || nice -n 10 node scripts/port/coverage-parts.mjs compare "$parts" "$at" "${PORT_JOBS:-2}" >"$out/parts.log" || status=1
 fi

@@ -6,6 +6,7 @@ use seoul_port::scene::geometry::Batch;
 use seoul_port::scene::{mountain_tunnel, seoul_tunnel, way};
 
 #[test]
+#[ignore = "needs PORT_REVIEW_DIR"]
 fn tunnel_linings() {
     compare_shapes("tunnel", |c, kit, a| {
         let b = Batch::new(c, kit, "");

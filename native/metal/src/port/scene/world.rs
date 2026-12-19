@@ -500,7 +500,7 @@ impl RailWorld {
             (seat.side, seat.z)
         };
         self.view.locate(c, &self.air, &self.player.body, &motion, prefs.shake, seat);
-        self.player.place(&self.kit, sink, sim, &self.view, settle);
+        self.player.place(&self.kit, sink, sim, &self.view);
         self.player.board(sink, sim, &self.view, prefs.passengers, unloading);
 
         let lamps = Switches { headlight: sim.headlight, foglight: sim.foglight };
@@ -552,6 +552,7 @@ impl RailWorld {
             }
         });
         self.feed = if self.view.mode == Mode::Cab { self.player.feed(now, low) } else { None };
+        self.player.finish(sink, settle);
     }
     /// `checkContact`: what the player's train has run into. The caller
     /// passes it on to `Simulation::derail`.

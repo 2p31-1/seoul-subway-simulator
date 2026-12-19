@@ -180,9 +180,9 @@ impl RoadCrossings {
     pub fn model(kit: &Surfaces) -> Model {
         let mut out = Model::default();
         let share = |g: Geometry| Arc::new(g.bound());
-        let lights = kit.set("Road signals", Material::basic());
-        let leds = kit.set("Pedestrian signals", Material::basic());
-        let walkers = kit.set("Crosswalk pedestrians", Material { roughness: 0.85, ..Material::standard() });
+        let lights = kit.set_apart("Road signals", Material::basic());
+        let leds = kit.set_apart("Pedestrian signals", Material::basic());
+        let walkers = kit.set_apart("Crosswalk pedestrians", Material { roughness: 0.85, ..Material::standard() });
         out.push(pool_draw(&share(CylinderGeometry(&[0.157, 0.157, 0.085, 18.]).rotate_x(PI / 2.)), lights, 1200));
         out.push(pool_draw(&share(BoxGeometry(&[])), leds, 5000));
         out.push(pool_draw(&share(CylinderGeometry(&[0.426, 0.49, 1., 7.])), walkers, 4800));

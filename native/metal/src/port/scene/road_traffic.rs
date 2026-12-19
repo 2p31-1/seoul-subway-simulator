@@ -316,7 +316,7 @@ impl RoadTraffic {
         }
         out.push(pool_draw(&MARKING, Mat::SHADOW, 440));
         out.push(pool_draw(&MARKING, road_light_material(kit), 750));
-        let lamps = kit.set("Vehicle brake lamps", Material { color: rgb(4., 0.065, 0.024), ..Material::basic() });
+        let lamps = kit.set_apart("Vehicle brake lamps", Material { color: rgb(4., 0.065, 0.024), ..Material::basic() });
         out.push(pool_draw(&Arc::new(BoxGeometry(&[]).bound()), lamps, 480));
         out
     }

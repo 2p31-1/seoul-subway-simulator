@@ -565,7 +565,9 @@ impl GroundStream {
         // The web drops old tiles after it has built the new ones, so these
         // still see them.
         let mut present: HashSet<Cell> = self.wanted.iter().filter_map(|p| if let Plot::Street(c) = p { Some(*c) } else { None }).collect();
-        let old: Vec<Cell> = present.iter().filter(|c| !cells.contains(c)).copied().collect();
+        let mut old: Vec<Cell> = present.iter().filter(|c| !cells.contains(c)).copied().collect();
+        // As they came. The places their signs leave are taken in this order.
+        old.sort_by_key(|c| (self.streets.get(c).map_or(u64::MAX, |s| s.serial), *c));
         for &cell in &cells {
             if self.wanted.insert(Plot::Street(cell)) {
                 present.insert(cell);
@@ -614,7 +616,8 @@ impl GroundStream {
             BuiltPlot::Model(model) => model,
             BuiltPlot::Street(piece) => {
                 let Plot::Street(cell) = plot else { unreachable!("a street for another plot") };
-                let StreetPiece { street, fields, pavement, fixtures, lanes, walkers, signs } = *piece;
+                let StreetPiece { mut street, mut fields, mut pavement, mut fixtures, lanes, walkers, mut signs } = *piece;
+                signs.claim([&mut pavement, &mut fixtures, &mut fields, &mut street]);
                 let [pavement, fixtures, fields, street] = [pavement, fixtures, fields, street].map(|m| Shown::new(m, sink));
                 let street = Street { street, fields, pavement, fixtures, lanes, walkers, _signs: signs, serial: self.serials };
                 self.serials += 1;
@@ -702,10 +705,9 @@ mod tests {
     use super::*;
     use crate::geom::Matrix4;
     use crate::model::{Instance, ModelId};
-    use crate::oracle::{Value, check};
+    use crate::oracle::{Pictures, Value, check_with, joined};
     use crate::scene::clearance::Clearance;
-    use crate::scene::seoul_land::tests::joined;
-    use crate::course::Course;
+        use crate::course::Course;
     use crate::scene::street_finish::street_materials;
     use crate::scene::world::stage::Stage;
     use crate::seoul::network::{Database, departure, seoul_network};
@@ -743,7 +745,8 @@ mod tests {
     fn power_lines_come_and_go_as_on_the_web() {
         let kit = Arc::new(Surfaces::open());
         let (files, hills, power) = Grounds::load_files().unwrap();
-        check("scene/powerlines-stream", |_, input| {
+        // `Grounds` paints what the streets need. The case of the web makes the lines alone.
+        check_with("scene/powerlines-stream", Pictures::Apart, |_, input| {
             let course = joined(input);
             let land = SeoulLand::new(&course, &files, &Arc::new(Clearance::new(&course)));
             let grounds = Grounds::new(&land, &kit, hills.clone(), power.clone());

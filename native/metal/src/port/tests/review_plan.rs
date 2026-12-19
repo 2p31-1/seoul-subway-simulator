@@ -5,6 +5,7 @@ use review::*;
 use seoul_port::scene::{buffer_stop, turnout};
 
 #[test]
+#[ignore = "needs PORT_REVIEW_DIR"]
 fn turnouts_and_buffers() {
     compare("turnout", |c, _| {
         let mut out = vec![];

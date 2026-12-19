@@ -425,7 +425,8 @@ mod tests {
             // The pictures are compared in signs.rs. Here only the names count.
             let map = kit.material(Mat::SHADOW).map.clone().unwrap();
             for sheet in &sheets {
-                kit.sign(sheet.name(), &map, sheet.brightness);
+                let key = kit.sign(sheet.name(), &map, sheet.brightness);
+                kit.edit(key, false, |m| m.side = crate::material::Side::Front);
             }
             let aprons: Vec<_> =
                 input["aprons"].list().iter().map(|v| v.nums()).map(|v| Apron { left: v[0], right: v[1], fence: v[2] }).collect();

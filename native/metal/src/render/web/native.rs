@@ -97,7 +97,9 @@ struct Picture {
     look: Look,
     users: usize,
     /// 원본의 주소를 열쇠로 쓰는 동안 그 주소가 다시 쓰이지 않게 붙든다. 화소는 붙들지 않는다.
-    _pin: Option<Weak<dyn Any + Send + Sync>>,
+    pin: Option<Weak<dyn Any + Send + Sync>>,
+    /// 올린 뒤 원본이 화소를 놓았다. 다시 올릴 수 없으므로 원본이 사라질 때까지 남긴다.
+    only: bool,
 }
 
 struct Loaded {
@@ -141,6 +143,8 @@ pub struct Native {
     /// 배경과 환경맵으로 쓰는 사진의 경로와 번호.
     panoramas: Vec<(String, u32)>,
     pictures: HashMap<(Source, [bool; 4]), Picture>,
+    /// 쓰는 텍스처는 없지만 원본이 남아 있을 수 있는 그림.
+    idle: Vec<(Source, [bool; 4])>,
     /// 웹 묶음에서 새 원문이 왔다. 기다리던 재질을 다시 풀어 본다.
     pub arrived: bool,
     /// 셰이더 이름마다 가져온 원문의 번호와 정의.
@@ -346,7 +350,8 @@ impl Renderer {
                         }
                         _ => Some(self.upload_native(image, &look)),
                     };
-                    let made = Picture { texture, look, users: 0, _pin: pin };
+                    let only = matches!(image, port::Image::Canvas(c) if c.pixels().is_none());
+                    let made = Picture { texture, look, users: 0, pin, only };
                     self.native.pictures.insert(key.clone(), made);
                 }
                 let picture = self.native.pictures.get_mut(key).unwrap();
@@ -381,9 +386,19 @@ impl Renderer {
     }
 
     fn upload_native(&mut self, image: &port::Image, look: &Look) -> g::Texture {
-        let wide;
+        let (wide, drawn);
         let (size, data): (_, &[u8]) = match image {
-            port::Image::Canvas(c) => ((c.width as u32, c.height as u32, false), &c.pixels),
+            port::Image::Canvas(c) => {
+                drawn = c.pixels().unwrap_or_else(|| {
+                    self.fail("화소를 놓은 캔버스를 다시 올림".into());
+                    vec![0; c.width * c.height * 4].into()
+                });
+                // 비교 도구는 올린 뒤에도 화소를 읽는다.
+                if cfg!(not(feature = "oracle")) {
+                    c.uploaded();
+                }
+                ((c.width as u32, c.height as u32, false), &drawn)
+            }
             port::Image::Pixels { format, width, height, data } => {
                 let (channels, scalar) = match format {
                     port::Format::Rgba8 => (4, "u8"),
@@ -414,6 +429,7 @@ impl Renderer {
 
     /// 다 푼 사진을 올리고 그 사진을 쓰는 재질을 다시 묶는다.
     pub(super) fn receive_photos(&mut self, wait: bool) {
+        self.sweep_pictures();
         let Some(photos) = &mut self.native.photos else {
             return;
         };
@@ -471,10 +487,27 @@ impl Renderer {
             && let Some(p) = self.native.pictures.get_mut(&key)
         {
             p.users -= 1;
-            if p.users == 0 {
+            if p.users == 0 && p.only {
+                self.native.idle.push(key);
+            } else if p.users == 0 {
                 self.native.pictures.remove(&key);
             }
         }
+    }
+
+    /// 원본이 사라진 그림을 지운다.
+    fn sweep_pictures(&mut self) {
+        let Native { pictures, idle, .. } = &mut self.native;
+        idle.retain(|key| {
+            let Some(p) = pictures.get(key) else { return false };
+            if p.users == 0 && p.pin.as_ref().is_some_and(|w| w.strong_count() > 0) {
+                return true;
+            }
+            if p.users == 0 {
+                pictures.remove(key);
+            }
+            false
+        });
     }
 
     /// 이름으로 셰이더 원문을 찾아 번호를 준다.

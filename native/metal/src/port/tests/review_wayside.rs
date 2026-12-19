@@ -5,6 +5,7 @@ use review::*;
 use seoul_port::scene::wayside_plan::{BeaconKind, MarkerKind, SignalRole, WaysidePlan, WaysideSite};
 
 #[test]
+#[ignore = "needs PORT_REVIEW_DIR"]
 fn wayside_sites() {
     compare("wayside", |c, _| {
         let mut out: Vec<Cell> = vec![];

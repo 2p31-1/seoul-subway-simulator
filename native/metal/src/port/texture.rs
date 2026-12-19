@@ -1,8 +1,8 @@
 //! Textures as descriptions; the pixels are made when the texture is.
 use crate::canvas::Canvas;
 use crate::geom::{Matrix3, Vector2, v2};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Wrap {
@@ -28,11 +28,40 @@ pub enum Format {
     Rgba32Float,
     R32Float,
 }
+/// A finished canvas. Its pixels are needed until the renderer has uploaded
+/// them, and would otherwise stay in memory twice.
+#[derive(Debug)]
+pub struct Drawing {
+    pub width: usize,
+    pub height: usize,
+    pixels: Mutex<Option<Arc<Vec<u8>>>>,
+    /// Other textures may ask for the same pixels later.
+    shared: AtomicBool,
+}
+impl Drawing {
+    fn new(c: Canvas) -> Self {
+        Self { width: c.width, height: c.height, pixels: Mutex::new(Some(c.pixels.into())), shared: false.into() }
+    }
+    fn held(&self) -> MutexGuard<'_, Option<Arc<Vec<u8>>>> {
+        self.pixels.lock().unwrap_or_else(|e| e.into_inner())
+    }
+    /// None once they have been dropped.
+    pub fn pixels(&self) -> Option<Arc<Vec<u8>>> {
+        self.held().clone()
+    }
+    /// The renderer has the pixels, and keeps them as long as this exists.
+    pub fn uploaded(&self) {
+        if !self.shared.load(Ordering::Relaxed) {
+            self.held().take();
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub enum Image {
     /// Below `public/`: jpg, png, webp or hdr.
     File(String),
-    Canvas(Arc<Canvas>),
+    Canvas(Arc<Drawing>),
     /// The first row is at v = 0 unless `flip_y`.
     Pixels { format: Format, width: u32, height: u32, data: Arc<Vec<u8>> },
     /// Drawn by a pass of the renderer, such as the river mirror.
@@ -98,7 +127,7 @@ impl Texture {
         Self::new(Image::File(path.into()))
     }
     pub fn canvas(canvas: Canvas) -> Self {
-        Self::new(Image::Canvas(Arc::new(canvas)))
+        Self::new(Image::Canvas(Arc::new(Drawing::new(canvas))))
     }
     /// With the defaults of `T.DataTexture`.
     pub fn pixels(data: Vec<u8>, width: u32, height: u32, format: Format) -> Self {
@@ -112,6 +141,9 @@ impl Texture {
     }
     /// `texture.clone()`: the same image with settings of its own.
     pub fn copy(&self) -> Self {
+        if let Image::Canvas(c) = &self.image {
+            c.shared.store(true, Ordering::Relaxed);
+        }
         Self { id: next(), ..self.clone() }
     }
     pub fn repeating(mut self) -> Self {
@@ -125,5 +157,25 @@ impl Texture {
         }
         let (o, r, c) = (self.offset, self.repeat, self.center);
         *Matrix3::default().set_uv_transform(o.x, o.y, r.x, r.y, self.rotation, c.x, c.y)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pixels_are_dropped_after_the_upload_unless_they_are_shared() {
+        let drawing = || Canvas { width: 1, height: 1, pixels: vec![1, 2, 3, 4] };
+        let pixels = |t: &Texture| if let Image::Canvas(c) = &t.image { c.pixels() } else { panic!() };
+        let upload = |t: &Texture| if let Image::Canvas(c) = &t.image { c.uploaded() } else { panic!() };
+        let own = Texture::canvas(drawing());
+        assert_eq!(*pixels(&own).unwrap(), [1, 2, 3, 4]);
+        upload(&own);
+        assert!(pixels(&own).is_none());
+        let poster = Texture::canvas(drawing());
+        let copy = poster.copy();
+        upload(&copy);
+        assert!(pixels(&copy).is_some() && pixels(&poster.copy()).is_some());
     }
 }

@@ -135,8 +135,8 @@ impl Player {
         self.own.open_car(kit, sink, car as f64);
     }
     /// Take over the poses `View::locate` has worked out, and run the doors,
-    /// the controller and the displays. `settle` waits for the displays.
-    pub fn place(&mut self, kit: &Surfaces, sink: &mut dyn SceneSink, sim: &Simulation, view: &View, settle: bool) {
+    /// the controller and the displays. `finish` hands over the displays.
+    pub fn place(&mut self, kit: &Surfaces, sink: &mut dyn SceneSink, sim: &Simulation, view: &View) {
         self.carriages.clear();
         let size = v3(self.body.width * 1.83, self.body.length * 1.57, 1.);
         for (i, (Pose { position, rotation }, shadow)) in view.coaches.iter().zip(&view.contacts).enumerate() {
@@ -170,9 +170,11 @@ impl Player {
             clock: Some(state::clock(sim)),
         };
         self.own.update(kit, sink, &print);
-        if settle {
-            self.own.settle(sink);
-        }
+    }
+    /// The displays of this frame, drawn while the rest was worked out.
+    /// `whole` waits for them however long they take.
+    pub fn finish(&mut self, sink: &mut dyn SceneSink, whole: bool) {
+        if whole { self.own.settle(sink) } else { self.own.finish(sink) }
     }
     /// The riders, once the eye is known.
     pub fn board(&mut self, sink: &mut dyn SceneSink, sim: &Simulation, view: &View, enabled: bool, unloading: f64) {
