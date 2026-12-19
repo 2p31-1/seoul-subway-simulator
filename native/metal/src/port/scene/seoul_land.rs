@@ -621,7 +621,7 @@ impl SeoulLand {
             && range(x).any(|i| range(z).any(|j| self.junction.get(&(i, j)).is_some_and(|points| points.iter().any(near))))
     }
     fn formation(&self, x: f64, z: f64) -> f64 {
-        self.levels.at(&self.data.sidetracks, &self.surface, &self.envelope, &self.course, x, z)
+        self.levels.at(&self.data.sidetracks, &self.surface, &|x, z| self.envelope.adjacent(x, z), &self.course, x, z)
     }
     // These tracks are scenery only. Player and traffic geometry use the route file.
     fn side_track(&self, row: [f64; 4]) -> Option<SideTrack> {
@@ -918,5 +918,56 @@ pub(crate) mod tests {
                 ("decks", cells("decks").iter().enumerate().map(decks).collect::<Vec<_>>().into()),
             ])
         });
+    }
+
+    /// `cargo test --release -- --ignored --nocapture seoul_land::tests::timing`
+    #[test]
+    #[ignore = "measures"]
+    fn timing() {
+        use crate::scene::far_corridor::{CorridorView, FarCorridor, Strip};
+        use std::time::Instant;
+        let time = |name: &str, f: &mut dyn FnMut() -> usize| {
+            let start = Instant::now();
+            let n = f().max(1);
+            let ms = start.elapsed().as_secs_f64() * 1e3;
+            println!("{name}: {ms:.1} ms, {:.3} ms each of {n}", ms / n as f64);
+        };
+        let mut data = None;
+        time("files", &mut || LandData::load().map(|d| data = Some(d)).map_or(0, |_| 1));
+        let data = data.unwrap();
+        let kit = Surfaces::open();
+        let cases = crate::oracle::web("scene/seoul-land-line");
+        for case in ["K1", "K2", "K3"] {
+            let input = &cases[case]["input"];
+            println!("-- {case}");
+            let c = joined(input);
+            let envelope = Arc::new(Clearance::new(&c));
+            let mut land = None;
+            time("line", &mut || {
+                land = Some(SeoulLand::new(&c, &data, &envelope));
+                1
+            });
+            let land = land.unwrap();
+            let p = c.frame(c.length / 2.);
+            time("terrain tile", &mut || land.tiles(p.x, p.z).map(|k| land.surface.mesh(k)).count());
+            let here = ((p.x / 250.).floor() as i32, (p.z / 250.).floor() as i32);
+            time("decks", &mut || land.bridge_spans(&kit, here, false).draws.len().min(1));
+            let cells: Vec<Cell> = input["yards"].nums().chunks_exact(2).map(|k| (k[0] as i32, k[1] as i32)).collect();
+            time("side tracks of a cell", &mut || {
+                cells.iter().map(|cell| {
+                    let b = Batch::new(&c, &kit, "Street");
+                    land.sidetracks(&b, *cell);
+                    b.finish()
+                }).count()
+            });
+            let far = FarCorridor::new(&c, &land.roads, &land.grade);
+            let d = c.length / 2.;
+            let view = CorridorView { x: p.x, z: p.z, low: false, extent: Some([d - 300., d + 480.]), distance: Some(d), bridge_models: true };
+            let strips: [(&str, Vec<Strip>); 3] =
+                [("streets", far.streets(&view).collect()), ("yards", far.yards(&view).collect()), ("track", far.track(&view))];
+            for (name, strips) in strips {
+                time(name, &mut || strips.iter().map(|s| far.build(&*land, *s)).count());
+            }
+        }
     }
 }

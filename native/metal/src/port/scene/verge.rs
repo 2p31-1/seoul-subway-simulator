@@ -224,10 +224,7 @@ pub fn acoustic_texels() -> Vec<u8> {
     }
     texels
 }
-fn acoustic_panel(b: &Batch) -> Mat {
-    if b.kit.has(ABSORBER) {
-        return ABSORBER;
-    }
+static PANEL: LazyLock<Material> = LazyLock::new(|| {
     let map = Texture {
         mipmaps: true,
         min: Filter::LinearMipLinear,
@@ -235,8 +232,13 @@ fn acoustic_panel(b: &Batch) -> Mat {
         anisotropy: 4.,
         ..Texture::pixels(acoustic_texels(), PANEL_SIZE as u32, PANEL_SIZE as u32, Format::Rgba8).repeating()
     };
-    b.kit.set("absorber", Material { map: Some(Arc::new(map)), roughness: 0.79, metalness: 0.13, ..Material::standard() });
-    weather_absorber(&b.kit);
+    Material { map: Some(Arc::new(map)), roughness: 0.79, metalness: 0.13, ..Material::standard() }
+});
+fn acoustic_panel(b: &Batch) -> Mat {
+    if !b.kit.has(ABSORBER) {
+        b.kit.set("absorber", PANEL.clone());
+        weather_absorber(&b.kit);
+    }
     ABSORBER
 }
 

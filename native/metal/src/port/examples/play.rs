@@ -6,7 +6,7 @@
 //! ```
 use seoul_port::game::{Action, Effect, Game, Key, KeyPress, Stage as GameStage};
 use seoul_port::scene::world::RailWorld;
-use seoul_port::scene::world::live::Live;
+use seoul_port::scene::world::controls::Stagehand;
 use seoul_port::scene::world::stage::{Calls, Stage};
 use seoul_port::session::{Pick, Railway};
 use seoul_port::seoul::environment::{Preferences, Quality};
@@ -21,8 +21,8 @@ struct Player {
     stage: Stage,
 }
 impl Player {
-    fn with<T>(&mut self, call: impl FnOnce(&mut Game, &mut Live) -> T) -> T {
-        call(&mut self.game, &mut Live { world: &mut self.world, sink: &mut self.stage })
+    fn with<T>(&mut self, call: impl FnOnce(&mut Game, &mut Stagehand) -> T) -> T {
+        call(&mut self.game, &mut Stagehand { world: &mut self.world, sink: &mut self.stage })
     }
     fn press(&mut self, key: Key) {
         self.with(|game, scene| {

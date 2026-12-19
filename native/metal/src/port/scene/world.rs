@@ -2,9 +2,9 @@
 //! and runs one frame; what it shows goes to a `SceneSink`, and what the
 //! renderer needs besides is in its public fields.
 pub mod build;
+pub mod controls;
 pub mod ground;
 pub mod lighting;
-pub mod live;
 pub mod pieces;
 pub mod player;
 #[cfg(any(test, feature = "oracle"))]
@@ -55,7 +55,7 @@ use crate::seoul::dispatch::Dispatch;
 use crate::seoul::environment::{Preferences, Quality, Weather};
 use crate::seoul::service::{read_runs, runs_file};
 use crate::simulation::{self, Phase, Simulation};
-use crate::train::cctv::Shot;
+use crate::train::player::FeedShots;
 use crate::train::saloon_profile::passenger_seat;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -100,7 +100,8 @@ pub struct RailWorld {
     pub lighting: Lighting,
     pub weather: WeatherEffects,
     pub reflection: Reflection,
-    pub shots: Vec<Shot>,
+    /// The saloon cameras to draw before the scene.
+    pub feed: Option<FeedShots>,
     pub resolution: ResolutionPolicy,
     pub day: LightMode,
     net: Arc<Network>,
@@ -180,7 +181,7 @@ impl RailWorld {
             lighting: Lighting::default(),
             weather: WeatherEffects::default(),
             reflection: Reflection::default(),
-            shots: vec![],
+            feed: None,
             resolution: ResolutionPolicy::new(),
             day: LightMode::Day,
             net: net.clone(),
@@ -215,11 +216,11 @@ impl RailWorld {
             self.stream.refresh();
         }
         self.view.switch_to(&self.course, &self.air, &state::motion(sim), mode);
-        self.player.set_car(sink, self.view.listener_car());
+        self.player.set_car(&self.kit, sink, self.view.listener_car());
     }
     pub fn passenger_choice(&mut self, sim: &Simulation, index: usize, sitting: bool, sink: &mut dyn SceneSink) {
         self.view.passenger_choice(&self.course, &self.air, &state::motion(sim), &self.player.body, index, sitting);
-        self.player.set_car(sink, self.view.car);
+        self.player.set_car(&self.kit, sink, self.view.car);
     }
     pub fn reset(&mut self, sim: &Simulation) {
         self.view.reset(&self.course, &self.air, &state::motion(sim));
@@ -229,6 +230,15 @@ impl RailWorld {
     }
     pub fn move_cab(&mut self, metres: f64) {
         self.view.move_cab(&self.player.body, metres);
+    }
+    pub fn zoom(&mut self, amount: f64) {
+        self.view.zoom(&self.course, amount);
+    }
+    /// Lines 2 to 8 have a dispatch screen on the desk.
+    pub fn focus_dispatch(&mut self) {
+        if self.player.has_dispatch() {
+            self.view.focus_dispatch(&self.course);
+        }
     }
     pub fn walk(&mut self, forward: f64, across: f64) {
         self.view.walk(&self.player.body, forward, across);
@@ -426,6 +436,7 @@ impl RailWorld {
         let (c, low) = (&*course, prefs.quality == Quality::Low);
         let until = if whole { Some(Rank::Distant) } else { (!self.loaded).then_some(Rank::Street) };
         self.advance(sim, prefs, until, sink);
+        let settle = whole || !self.loaded;
         self.loaded = true;
 
         let motion = state::motion(sim);
@@ -434,7 +445,7 @@ impl RailWorld {
             (seat.side, seat.z)
         };
         self.view.locate(c, &self.air, &self.player.body, &motion, prefs.shake, seat);
-        self.player.place(&self.kit, sink, sim, &self.view);
+        self.player.place(&self.kit, sink, sim, &self.view, settle);
         self.player.board(sink, sim, &self.view, prefs.passengers, unloading);
 
         let lamps = Switches { headlight: sim.headlight, foglight: sim.foglight };
@@ -483,13 +494,22 @@ impl RailWorld {
                 m.set_param("mirrorVP", mirror.combined.elements.to_vec());
             }
         });
-        self.shots = if self.view.mode == Mode::Cab { self.player.watch(now, low) } else { vec![] };
+        self.feed = if self.view.mode == Mode::Cab { self.player.feed(now, low) } else { None };
     }
     /// `checkContact`: what the player's train has run into. The caller
     /// passes it on to `Simulation::derail`.
     pub fn contact(&self, sim: &Simulation) -> Option<Contact> {
         let driven = sim.brakes.is_some() && sim.mode == simulation::Mode::Drive && sim.phase == Phase::Driving && !sim.ato;
         driven.then(|| self.others.contact(&self.player.moving())).flatten()
+    }
+    /// Left out while the reflections of a station are taken: the trains,
+    /// the shadows beneath the player's, and those aboard. `bounce`, `fill`
+    /// and `lamp` of the lighting and the beam of the other train are then
+    /// at zero power.
+    pub fn hidden_from_probe(&self) -> Vec<ModelId> {
+        let mut out = self.player.models();
+        out.extend(self.others.opposing());
+        out
     }
     /// How much there is still to build.
     pub fn pending(&self) -> usize {
