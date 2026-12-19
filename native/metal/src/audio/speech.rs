@@ -22,6 +22,9 @@ pub struct Speech {
     /// Tests run off the main thread: a tone of so many seconds per line.
     #[cfg(test)]
     canned: Option<f64>,
+    /// The system has not listed its voices yet.
+    #[cfg(test)]
+    pub late: bool,
 }
 
 struct Spoken {
@@ -52,21 +55,29 @@ impl Speech {
         }
     }
 
-    /// The voices of the system, in its order.
-    pub fn voices(&self) -> Vec<Voice> {
+    /// The voices of the system, in its order. None as long as it has not
+    /// listed them, unless one can `wait`.
+    pub fn voices(&self, wait: bool) -> Option<Vec<Voice>> {
+        #[cfg(test)]
+        if self.late {
+            return None;
+        }
         #[cfg(test)]
         if self.canned.is_some() {
-            return ["ko-KR", "en-US"]
+            let voices = ["ko-KR", "en-US"]
                 .map(|lang| Voice {
                     id: lang.into(),
                     name: lang.into(),
                     lang: lang.into(),
                     ..Voice::default()
-                })
-                .into();
+                });
+            return Some(voices.into());
         }
-        let voices = self.speaker.iter().flat_map(Speaker::voices);
-        voices
+        let Some(speaker) = &self.speaker else {
+            return Some(Vec::new());
+        };
+        let voices = speaker.voices(wait)?.iter();
+        let voices = voices
             .map(|v| Voice {
                 id: v.id.clone(),
                 name: v.name.clone(),
@@ -74,7 +85,8 @@ impl Speech {
                 local: true,
                 default: false,
             })
-            .collect()
+            .collect();
+        Some(voices)
     }
 
     /// The line to silence, if this one is in progress.
@@ -191,7 +203,7 @@ mod tests {
         speech.refuse(4);
         assert_eq!(speech.failures(), [4]);
         assert_eq!(speech.give_up(4), None);
-        assert!(speech.failures().is_empty() && speech.voices().is_empty());
+        assert!(speech.failures().is_empty() && speech.voices(false).unwrap().is_empty());
         assert!(speech.rendered().is_none() && speech.progress(4, true).is_none());
     }
 }
