@@ -187,9 +187,10 @@ fn main() {
         changeover: changeover.as_ref(),
         brakes: brakes.as_ref(),
     };
-    // The pages of the displays turn with the time since the scene opened.
-    for time in [0., state.time] {
-        player.update(&kit, &mut stage, &PrintState { time, ..state });
+    // The pages of the displays turn with the time since the station changed,
+    // which scene-base.mjs makes the present by the same two calls.
+    for next in ["", state.next] {
+        player.update(&kit, &mut stage, &PrintState { next, ..state });
         player.settle(&mut stage);
     }
 

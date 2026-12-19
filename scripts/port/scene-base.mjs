@@ -34,6 +34,10 @@ const run=async p=>{
     clock:s.plan.service?s.serviceTime:s.environmentStart/1000+9*3600+s.elapsed,car:w.listenerCar,position:s.position,ride:s.mode==='ride',
     state:{speed:s.velocity,notch:s.notch,left:s.left,right:s.right,time:s.elapsed,next:at.stop.name,atStation:s.stopped,limit:s.lineSpeed,
       side:c.doorSide(at),remaining:s.stopped?0:s.target.d-s.position},display:w.dispatch?.update(s)??null,brakes:s.brakes??null,changeover:s.changeover??null}
+  // 안내 화면의 쪽은 역이 바뀐 때부터 센다. 포즈마다 그때가 달라 여기서 다시 센다. cab-swap도 똑같이 한다.
+  const v=ride.state,tell=next=>w.train.update(v.speed,v.notch,v.left,v.right,v.time,next,v.atStation,v.limit,v.side,v.remaining,
+    w.dispatch?.update(s),s.changeover,s.brakes)
+  tell('');tell(v.next);host.render(now+=250)
   const net=Object.values(w.net).map(l=>({...l,path:[]}))
   const frame=host.take()
   return {buffer:frame,port:JSON.stringify({trains,ride,net,line:c.line,dir:c.dir,track:{...c.track,service:undefined},chunks}),errors:host.errors}
