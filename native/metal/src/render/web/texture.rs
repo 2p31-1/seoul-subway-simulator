@@ -316,7 +316,9 @@ fn arrange<'a>(data: &'a [u8], stride: usize, half: bool, look: &Look) -> std::b
         data.chunks_exact(stride).rev().for_each(|row| turned.extend_from_slice(row));
         data = turned.into();
     }
-    if look.premultiply && !half {
+    // 불투명한 그림은 곱해도 값이 같다.
+    let clear = || data.chunks_exact(stride.max(4)).any(|row| row.chunks_exact(4).fold(255, |all, p| all & p[3]) < 255);
+    if look.premultiply && !half && clear() {
         for p in data.to_mut().chunks_exact_mut(4) {
             let a = p[3] as u32;
             for v in &mut p[..3] {
