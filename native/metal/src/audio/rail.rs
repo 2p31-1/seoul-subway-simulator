@@ -3,11 +3,15 @@
 //! and evaluation order, so both produce the same samples from the same
 //! frames and events. Only the Tokyo fleets are left out. See rail/parity.rs.
 //! Korean sound references are in docs/seoul-audio.md and docs/traction.md.
+pub(crate) use seoul_port::{
+    audio::{Cause, Frame, Listener as Camera},
+    simulation::{Derailment, EventName as Event},
+};
 use std::{f64::consts::PI, sync::OnceLock};
 
 mod bands;
 mod bank;
-mod message;
+pub(super) mod message;
 #[cfg(test)]
 pub(super) mod parity;
 mod space;
@@ -55,119 +59,6 @@ fn saturate(x: f64) -> f64 {
 }
 fn clamp_curve(radians_per_metre: f64) -> f64 {
     (radians_per_metre * 245.).clamp(-1., 1.)
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub(crate) enum Camera {
-    #[default]
-    Cab,
-    Passenger,
-    #[allow(dead_code)] // The window seat is not a native view yet.
-    Window,
-    Exterior,
-    Front,
-}
-
-#[allow(dead_code)] // Reported by a simulation with incidents.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum Cause {
-    Overspeed,
-    Collision,
-    Buffer,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Derailment {
-    pub cause: Cause,
-    pub speed: f64,
-    pub side: f64,
-    pub elapsed: f64,
-    pub duration: f64,
-    pub car: usize,
-}
-
-/// `acousticFrame` in src/audio.ts: the train as heard at the listener's car.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Frame {
-    pub at: f64,
-    pub speed: f64,
-    /// Middle of the listener's car along the route.
-    pub position: f64,
-    pub camera: Camera,
-    /// Half the formation length.
-    pub half: f64,
-    /// Listener ahead of the middle of the formation.
-    pub ear_offset: f64,
-    /// Distance to the middle of an opposing train, or infinity.
-    pub passing: f64,
-    pub rate: f64,
-    pub paused: bool,
-    pub volume: f64,
-    pub station: f64,
-    pub clearance: f64,
-    pub tunnel: bool,
-    pub curve: f64,
-    pub power: f64,
-    pub regen: f64,
-    pub air: f64,
-    pub cut_out: bool,
-    pub car: usize,
-    pub motor: bool,
-    pub cylinder: f64,
-    pub side: f64,
-    pub doors: f64,
-    pub drive: bool,
-    pub notch: i32,
-    pub derailment: Option<Derailment>,
-}
-
-impl Default for Frame {
-    fn default() -> Self {
-        Self {
-            at: 0.,
-            speed: 0.,
-            position: 0.,
-            camera: Camera::Cab,
-            half: 100.,
-            ear_offset: 0.,
-            passing: f64::INFINITY,
-            rate: 1.,
-            paused: false,
-            volume: 0.,
-            station: 0.,
-            clearance: f64::INFINITY,
-            tunnel: false,
-            curve: 0.,
-            power: 0.,
-            regen: 0.,
-            air: 0.,
-            cut_out: false,
-            car: 0,
-            motor: true,
-            cylinder: 0.,
-            side: 1.,
-            doors: 0.,
-            drive: true,
-            notch: 0,
-            derailment: None,
-        }
-    }
-}
-
-/// Simulation events with a sound of their own.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Event {
-    Close,
-    Buzzer,
-    Lock,
-    Unlock,
-    Opened,
-    Depart,
-    Arrival,
-    Brake,
-    Miss,
-    Approach,
-    Change,
 }
 
 /// The selected vehicle: fleet code, number of the recorded formation, and
@@ -570,7 +461,8 @@ impl Mixer {
                 self.cue("thump", 0.4, 0.81, -0.08, at, FOREVER);
                 self.cue("valve", 0.52, 1.05, -0.19, at + 0.04, FOREVER);
             }
-            Event::Lock | Event::Opened | Event::Buzzer | Event::Change => (),
+            // A mode change has no sound but advances the random stream.
+            Event::Lock | Event::Opened | Event::Buzzer | Event::Change | Event::Derail => (),
         }
     }
 

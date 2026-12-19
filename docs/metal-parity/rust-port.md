@@ -152,4 +152,5 @@ seoul-metal --headless --mute --scene <폴더>/cab-k3-oksu.native.scn --capture 
 | 월드 | world, adaptive, exterior, weather, flight, glide, `seoul/environment.rs` |
 | 차체 | fleet(`TrainSpec` 형은 기반이 둠), line5, crew_window, coatings, printing, shell, nose, korail, woojin, arex, agt, automated, equipment, intercity, conventional, emu_ktx, photo, index |
 | 객실·운전실 | `train/geometry.rs`(CoachMesh), cab, interior, seoul_saloon, saloon_*, handle_layout, metro_*, airport_*, lcd류, carriage_*, cctv, fittings, passenger_art, seated_load, cushion_data, gtx_interior, light_rail_interior, korail_seats, line2_controls, passenger_transfer |
+| 음향 | `audio.rs`, `seoul/{announcement,announcement_scripts,transfer_music}.rs`. 믹서는 앱의 `src/audio/rail*` ([audio.md](audio.md)) |
 | 운행 | `simulation.rs`와 위에 없는 `seoul/*` |
