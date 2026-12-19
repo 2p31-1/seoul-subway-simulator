@@ -5,16 +5,22 @@ const arrays=new Map([[Float32Array,5],[Float64Array,6],[Uint32Array,7],[Int32Ar
   [Uint8ClampedArray,11],[Int8Array,12]])
 
 export function encode(value){
-  const parts=[]
-  const byte=n=>parts.push(Uint8Array.of(n)),u32=n=>parts.push(new Uint8Array(Uint32Array.of(n).buffer))
-  const text=s=>{const b=Buffer.from(s);u32(b.length);parts.push(b)}
+  // 값마다 배열을 따로 만들면 큰 사례가 Node의 기본 메모리를 넘는다. 커지는 버퍼 하나에 이어 적는다.
+  let out=Buffer.allocUnsafe(1<<20),end=0
+  const room=n=>{
+    if(end+n>out.length){const wider=Buffer.allocUnsafe(Math.max(out.length*2,end+n));out.copy(wider,0,0,end);out=wider}
+    end+=n
+    return end-n
+  }
+  const byte=n=>{const at=room(1);out[at]=n},u32=n=>{const at=room(4);out.writeUInt32LE(n,at)}
+  const text=s=>{const n=Buffer.byteLength(s);u32(n);const at=room(n);out.write(s,at)}
   const walk=v=>{
     if(v===null||v===undefined)return byte(0)
     if(typeof v==='boolean')return byte(v?2:1)
-    if(typeof v==='number'){byte(3);return parts.push(new Uint8Array(Float64Array.of(v).buffer))}
+    if(typeof v==='number'){byte(3);const at=room(8);return void out.writeDoubleLE(v,at)}
     if(typeof v==='string'){byte(4);return text(v)}
     const tag=arrays.get(v.constructor)
-    if(tag){byte(tag);u32(v.length);return parts.push(new Uint8Array(v.buffer.slice(v.byteOffset,v.byteOffset+v.byteLength)))}
+    if(tag){byte(tag);u32(v.length);const at=room(v.byteLength);return void out.set(new Uint8Array(v.buffer,v.byteOffset,v.byteLength),at)}
     const plain=describe(v)
     if(Array.isArray(plain)){byte(13);u32(plain.length);return plain.forEach(walk)}
     const entries=Object.entries(plain).filter(e=>typeof e[1]!=='function'&&e[1]!==undefined)
@@ -22,7 +28,7 @@ export function encode(value){
     for(const [k,x] of entries){text(k);walk(x)}
   }
   walk(value)
-  return Buffer.concat(parts)
+  return out.subarray(0,end)
 }
 
 function describe(v){
