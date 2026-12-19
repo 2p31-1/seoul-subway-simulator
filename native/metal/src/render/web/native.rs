@@ -130,6 +130,8 @@ pub struct Native {
     seen: u64,
     next: u32,
     models: BTreeMap<u64, Placement>,
+    /// 비교할 때 웹 재질의 차례를 물려받은 재질.
+    ranks: HashMap<Mat, u64>,
     shapes: HashMap<usize, Solid>,
     materials: Map<(Mat, bool), Surface>,
     textures: Map<u64, Loaded>,
@@ -175,6 +177,13 @@ impl Renderer {
         self.native.kit = Some(kit);
         self.native.seen = 0;
         self.prepare_frames();
+    }
+
+    /// 웹 묶음의 재질과 바꿔 비교할 때 그 재질이 그려지던 차례를 준다. 깊이가 같은 면에서 드러난다.
+    /// 모델을 넣기 전에 부른다.
+    #[cfg(feature = "oracle")]
+    pub fn rank_as(&mut self, key: Mat, web: u64) {
+        self.native.ranks.insert(key, web);
     }
 
     /// 웹 묶음의 역 반사(`probe`) 패스에서 뺄 모델을 정한다. 웹은 그동안 열차를 숨긴다.
@@ -500,7 +509,7 @@ impl Renderer {
         let kit = self.native.kit.clone().expect("재질표를 먼저 이어야 합니다.");
         let source = if key.1 { kit.vertex_material(key.0) } else { kit.material(key.0) };
         // 웹 재질의 번호는 모두 이보다 작다.
-        let rank = NATIVE as u64 + kit.made(key.0, key.1);
+        let rank = self.native.ranks.get(&key.0).copied().unwrap_or(NATIVE as u64 + kit.made(key.0, key.1));
         let name = program_key(&source);
         let program = if name.is_empty() { None } else { self.native_program(&name, kind_name(source.lighting)) };
         let waiting = program.is_none() && !name.is_empty();
