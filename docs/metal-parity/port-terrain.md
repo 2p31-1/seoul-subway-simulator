@@ -75,12 +75,43 @@ cargo test --release --lib -- scene::riverside scene::rivers scene::far_land sce
 
 파일 읽기(`LandData::load`)는 46 ms다. JSON을 읽던 때는 1.76 s였다(부하 평균 240~270).
 
+## 화면 비교
+
+웹 장면의 지형만 이식한 지형으로 바꾸고 같은 렌더러로 그려 화소를 센다. 조명, 하늘, 선로, 열차, 건물, 차, 강물은 웹의 것이 그대로 남는다.
+
+```sh
+PORT_MATH_WASM=<seoul_math.wasm> node scripts/port/land-base.mjs drone-hangang,drone-unsil <폴더>
+cargo run --release -p seoul-render --features oracle --example land-swap -- <폴더>/drone-hangang <폴더>/drone-unsil
+```
+
+1440×810(1,166,400화소)에서 잰 결과다. 바꾼 것은 질감 지형, 도로와 보도, 밭과 나무, 측선, 원경 지형·도로·교량 상판, 송전선이다.
+
+| 포즈 | 지형이 바꾸는 화소 | 웹과 다른 화소 | 4 이상 차이 | 가장 큰 차이 |
+|---|---|---|---|---|
+| cab-ke-arex | 11,077 | 0 | 0 | 0 |
+| front-hangang | 5,971 | 0 | 0 | 0 |
+| drone-hangang | 82,182 | 0 | 0 | 0 |
+| drone-hangang-dusk | 48,389 | 1 | 0 | 1 |
+| front-gapyeong | 246,617 | 12 | 8 | 9 |
+| drone-cheongdam | 226,652 | 21 | 4 | 11 |
+| front-jungang-valley | 181,021 | 43 | 19 | 33 |
+| drone-jeongok | 1,042,764 | 53 | 0 | 1 |
+| glide-yeouido | 55,556 | 107 | 18 | 10 |
+| drone-guro-junction | 739,865 | 424 | 9 | 32 |
+| glide-night | 133,767 | 430 | 96 | 66 |
+| drone-unsil | 945,292 | 437 | 12 | 55 |
+| drone-oksu | 663,304 | 514 | 15 | 41 |
+
+남은 차이는 몇 화소짜리 조각이다. 원인은 가려내지 않았다.
+
+- Node의 캔버스 대역은 `getImageData`에 빈 화소를 준다. 그대로 두면 바탕의 보도블록이 검게 되므로 `land-base.mjs`가 네모로 채운 그림의 화소를 직접 계산한다. Chrome의 화면은 이식한 쪽과 같은 밝은 보도다.
+- 강물과 눈·비로 덮인 땅은 이 비교에 들어 있지 않다. 눈 덮인 지형은 장면 전체를 이식 코드로 그린 화면(`seoul-render`의 `world` 예제)에서 눈으로만 확인했다.
+
 ## 옮기지 않은 것
 
 - `riverside.ts`의 `Riverside`·`flyovers`·`riverData`와 `rivers.ts`의 트러스·제방 분기는 도쿄 노선용이라 제외했다.
 
 ## 남은 일
 
-1. 칸의 추가·제거, 스카이라인, 지형 재질, 교량 모델 연결은 월드 모듈(`scene/world`)에서 다룬다.
+1. 강물을 장면 전체를 그리는 경로에서 웹과 비교한다.
 2. 조용한 환경에서 시간을 다시 잰다.
-3. 앱 연결과 화면 비교. 이 모듈들로 그린 화면은 아직 없다.
