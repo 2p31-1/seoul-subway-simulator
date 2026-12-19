@@ -43,10 +43,12 @@ node scripts/parity/run.mjs --list
 | `time`, `date`, `weather` | 시각, 날짜(해 뜨고 지는 시각에 영향), `clear` `cloudy` `rain` `snow` `fog` |
 | `speed`, `notch`, `doors`, `headlight`, `foglight` | 속도(km/h), 노치(-9~5), 문 열림, 등화 |
 | `vehicle` | 1호선 편성: 312025(기본), 311047, 5111, 312014 |
+| `prefs` | 환경 설정. `quality` `high`·`low`, `terrain` `roads` `cars` `passengers` `true`·`false`. 쓰지 않은 값은 기본(높음, 모두 켬) |
+| `service` | `HH:MM`부터 출발역을 처음 떠나는 평일 시간표 열차. 웹에서는 시간표 창에서 고른다. `--scene native`·`app`만 지원 |
 | `hud`, `screen` | 운전 안내 표시, `select` `help` `settings` `pause` `stops` `schedule` `search` `chart` |
 | `size`, `elapsed` | 화면 크기, 주행 시작 후 흐른 시간(초) |
 
-태그 `core`는 병합할 때 확인하는 대표 장면, `world`는 월드 좌표 장면이다. 미구현 여부는 실행할 때 정한다. Metal에 없는 화면은 [metal.mjs](../../scripts/parity/metal.mjs)의 `screens`에 없어 오른쪽이 비고, 날씨처럼 카메라와 장면만 재현되고 효과가 빠지는 포즈에는 `capture.rs`의 `unsupported` 항목이 표시된다. 기능을 구현하면 이 목록에서도 지운다.
+태그 `core`는 병합할 때 확인하는 대표 장면, `world`는 월드 좌표 장면, `options`는 낮은 화질·설정·시간표·1호선 편성 장면이다. 미구현 여부는 실행할 때 정한다. Metal에 없는 화면은 [metal.mjs](../../scripts/parity/metal.mjs)의 `screens`에 없어 오른쪽이 비고, 날씨처럼 카메라와 장면만 재현되고 효과가 빠지는 포즈에는 `capture.rs`의 `unsupported` 항목이 표시된다. 기능을 구현하면 이 목록에서도 지운다.
 
 ## 같은 장면을 만드는 방법
 
