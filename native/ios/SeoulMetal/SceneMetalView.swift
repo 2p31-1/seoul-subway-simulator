@@ -68,6 +68,9 @@ private final class SceneArtist: NSObject, @unchecked Sendable {
             while true { autoreleasepool { _ = RunLoop.current.run(mode: .default, before: .distantFuture) } }
         }
         thread.name = "scene"
+        // Shaders are parsed on this thread, with deep recursion. The usual
+        // 512 KB overflow in a debug build.
+        thread.stackSize = 16 << 20
         thread.qualityOfService = .userInteractive
         thread.start()
     }
