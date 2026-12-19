@@ -24,6 +24,8 @@ required-features = ["oracle"]
 
 [[example]]
 name = "world-scene"
+
+name = "train-swap"
 required-features = ["oracle"]
 
 [dependencies]
