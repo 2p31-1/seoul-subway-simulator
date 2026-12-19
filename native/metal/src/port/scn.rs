@@ -282,7 +282,7 @@ impl Packet {
         Some(out)
     }
 
-    fn draw(&mut self, model: &Model, d: &Draw, material: u64, shapes: &mut HashMap<usize, u64>) -> (u64, u32) {
+    fn draw(&mut self, model: &Model, d: &Draw, material: u64, shapes: &mut HashMap<usize, u64>) -> (u64, u32, u64) {
         let cloud = cloud(d);
         let d = cloud.as_ref().unwrap_or(d);
         let key = match &d.shape {
@@ -340,7 +340,7 @@ impl Packet {
             "instances": instances, "range": range, "world": world, "group": 0, "order": d.order, "layers": d.layers,
             "cast": d.cast_shadow, "receive": d.receive_shadow, "culled": d.culled, "morph": null, "depth": null});
         self.list("draw").push(record);
-        (id, if d.visible { d.layers } else { 0 })
+        (id, if d.visible { d.layers } else { 0 }, material)
     }
     fn geometry(&mut self, d: &Draw) -> u64 {
         let id = self.id();

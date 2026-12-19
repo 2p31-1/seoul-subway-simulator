@@ -55,6 +55,8 @@ const MOSAIC: Mat = mat("oksu-mosaic");   // 이름의 해시. 컴파일할 때 
 - **재질 키.** `materials.ts`의 재질은 `Mat::STEEL`처럼 상수가 있다. 모듈에만 쓰는 재질은 자기 파일에 `mat("웹 이름")` 상수를 둔다. 표지는 만들 때 `kit.sign(이름, &texture, 0.92)`이 돌려주는 `Mat`을 들고 다닌다. 조회는 `finish()`에서 묶음마다 한 번뿐이다.
 - **재질 값.** `kit.set("oksu-web", Material { roughness: 0.6, ..Material::standard() })`. 고칠 때는 `kit.edit(key, 정점색 사본인가, |m| m.opacity = 0.5)`. 렌더러는 바뀐 키만 다시 읽는다.
 - **셰이더.** `onBeforeCompile`의 GLSL은 옮기지 않는다. 앱을 빌드할 때 웹 원문을 번역해 넣는다. 이식 코드는 이름과 값만 준다. `material.with_program(Program("seoul-ballast"), vec![("patina", (&texture).into())])`. 이름은 웹의 `customProgramCacheKey` 값이거나 `ShaderMaterial`의 이름이다.
+- **재질 순서.** 불투명한 물체는 그리기 순서가 같으면 재질이 만들어진 순서로 그린다. 깊이가 같은 면에서는 이 순서가 화면에 드러난다. `Surfaces::made`가 그 번호다. 작업 스레드에서 처음 만드는 재질은 실행마다 번호가 달라질 수 있으며, 아직 해결하지 않았다.
+- **그림자용 재질과 날씨.** `customDepthMaterial`은 `Draw::depth`, 젖음과 눈의 정도는 `Material::weather`에 둔다. 셰이더 이름은 렌더러가 둘을 합쳐 정한다.
 - **도형.** `Arc::new(BoxGeometry(&[1., 2.]).translate(0., 1., 0.).bound())`. 뒤쪽 인자를 생략하면 three.js의 기본값이다. 모듈에서 함께 쓰는 도형은 `static SHAPES: LazyLock<…>`로 둔다. `Batch`는 같은 `Arc`끼리 묶으므로 호출할 때마다 새로 만들지 않는다.
 - **Batch.** 한 칸에 하나를 만들어 채우고 `finish()`로 `Model`을 얻는다. 메서드는 모두 `&self`이고 콜백이 도는 동안 빌린 것이 없다. 색은 `0xffffff`, `"#fff"`, `Color`를 받으며 기본색은 `WHITE`, 단면 점은 `P(x, y)`와 `P3(x, y, 밝기)`다.
 
@@ -112,6 +114,36 @@ mod tests {
 - `Batch.finish().group`처럼 three.js 물체를 돌려주면 그리기 목록으로 바뀐다. Rust에서는 `model(&b.finish(), &kit)`이다.
 - 실패하면 처음 다른 값과 다른 개수를 보여 준다. 0과 -0도 다른 값으로 본다.
 
+<<<<<<< ours
+### 화면으로 확인하기
+
+웹 장면 묶음에서 선로의 물체를 빼고 이식한 선로를 넣어 같은 렌더러로 그린다. 묶음은 이 확인에만 쓰고 앱의 실행 경로에는 없다.
+
+```sh
+PORT_MATH_WASM=seoul_math.wasm node scripts/port/scene-base.mjs cab-k3-oksu <폴더>
+cargo run --release -p seoul-port --features oracle --example scn-swap -- <폴더>/cab-k3-oksu
+seoul-metal --headless --mute --scene <폴더>/cab-k3-oksu.native.scn --capture native.png
+```
+
+`.bare.scn`은 선로를 빼기만 한 것이다. 이 그림까지 웹과 같으면 교체가 되지 않은 것이므로 항상 함께 그린다. K3 옥수 운전실(`cab-k3-oksu`, 1440×810) 정지 화면 하나에서 웹의 선로 그리기 283개를 이식한 것으로 바꾼 그림이 웹 장면의 그림과 모든 픽셀이 같았다. 다른 포즈와 움직이는 화면은 아직 확인하지 않았다.
+=======
+### 캔버스 그림의 전수 대조
+
+`check`는 캔버스 텍스처를 `"canvas"`라는 글자로만 비교한다. 그림의 내용은 같은 시험을 `PORT_CANVAS=1`로 실행해 본다.
+
+```sh
+PORT_CANVAS=1 cargo test -p seoul-port --lib -- --nocapture
+```
+
+이때는 정점 대신, 사례를 만드는 동안 양쪽에서 그려진 모든 캔버스의 그리기 명령을 짝지어 비교한다. 출력은 세 가지다.
+
+- `equal 수 파일:줄` 웹과 같은 그림과 그것을 만든 Rust 소스의 자리
+- `missing` 웹에만 있는 그림. 시험이 대역을 쓰거나 재질표를 비워 두어 그리지 않은 것이며 실패가 아니다
+- Rust에만 있거나 명령이 다른 그림은 시험의 실패다
+
+같은 스레드에서 그린 것만 모은다. 자리 목록에 없는 `canvas_map`이나 `Pen::new`는 대조된 적이 없는 그림이다. 글자 폭은 양쪽 모두 같은 추정식으로 재므로, 실제 글꼴로 그린 화소가 같은지는 이 시험으로 알 수 없다.
+>>>>>>> theirs
+
 현재 통과한 대조: `geom`(수학, 곡선, 도형), `course`(14개 노선), `scene/geometry`(Batch, 4개 구간), `scene/materials`(재질 33종과 정점색 사본, 시간대 판정).
 
 ## 담당
@@ -138,4 +170,5 @@ mod tests {
 | 월드 | world, adaptive, exterior, weather, flight, glide, `seoul/environment.rs` |
 | 차체 | fleet(`TrainSpec` 형은 기반이 둠), line5, crew_window, coatings, printing, shell, nose, korail, woojin, arex, agt, automated, equipment, intercity, conventional, emu_ktx, photo, index |
 | 객실·운전실 | `train/geometry.rs`(CoachMesh), cab, interior, seoul_saloon, saloon_*, handle_layout, metro_*, airport_*, lcd류, carriage_*, cctv, fittings, passenger_art, seated_load, cushion_data, gtx_interior, light_rail_interior, korail_seats, line2_controls, passenger_transfer |
+| 음향 | `audio.rs`, `seoul/{announcement,announcement_scripts,transfer_music}.rs`. 믹서는 앱의 `src/audio/rail*` ([audio.md](audio.md)) |
 | 운행 | `simulation.rs`와 위에 없는 `seoul/*` |
