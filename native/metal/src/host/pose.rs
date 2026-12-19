@@ -19,7 +19,7 @@ use seoul_port::session::Pick;
 use seoul_port::geom::v3;
 use seoul_port::model::SceneSink;
 use seoul_port::scene::flight::Stand;
-use seoul_port::scene::world::{RailWorld, lighting::probe_position, view::Mode};
+use seoul_port::scene::world::{RailWorld, lighting::probe_position, view::{Mode, buffer_size}};
 use seoul_port::seoul::city::set_source_dir;
 use seoul_port::seoul::environment::{Preferences, Quality, Weather, environmental_start};
 use seoul_port::seoul::network::{Database, boardable, departure, seoul_network};
@@ -61,6 +61,20 @@ pub struct Pose {
     /// The first train of the weekday timetable from `HH:MM`.
     service: Option<String>,
     prefs: Choices,
+    /// Settings changed after the scene has been drawn.
+    then: Option<Change>,
+}
+/// The ones left out stay as they are.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+struct Change {
+    quality: Option<String>,
+    terrain: Option<bool>,
+    roads: Option<bool>,
+    cars: Option<bool>,
+    passengers: Option<bool>,
+    time: Option<String>,
+    weather: Option<String>,
 }
 /// Settings other than those of the game, under their names there.
 #[derive(Clone, Debug, Deserialize)]
@@ -109,6 +123,7 @@ impl Default for Pose {
             vehicle: "312025".into(),
             service: None,
             prefs: Choices::default(),
+            then: None,
         }
     }
 }
@@ -156,6 +171,17 @@ pub fn noon(date: &str) -> Option<f64> {
     Some(((days * 24 + 3) * 3600000) as f64)
 }
 
+fn quality(name: &str) -> Result<Quality, String> {
+    match name {
+        "high" => Ok(Quality::High),
+        "low" => Ok(Quality::Low),
+        other => Err(format!("화질 {other}")),
+    }
+}
+fn weather(name: &str) -> Result<Weather, String> {
+    Weather::parse(name).ok_or_else(|| format!("날씨 {name}"))
+}
+
 /// A trip standing at a pose.
 pub struct Posed {
     pub sim: Simulation,
@@ -163,6 +189,8 @@ pub struct Posed {
     pub prefs: Preferences,
     /// Milliseconds of the clock that paces mirrors and monitors.
     now: f64,
+    /// The day of the pose, in milliseconds since 1970.
+    wall: f64,
     /// Number and name of the station of the pose.
     station: [String; 2],
 }
@@ -192,17 +220,13 @@ impl Posed {
         let made = Simulation::new(course.clone(), Arc::new(plan), simulation::Mode::Drive);
         let mut sim = made.map_err(|_| "종점에서 출발할 수 없음")?;
         let prefs = Preferences {
-            quality: match pose.prefs.quality.as_str() {
-                "high" => Quality::High,
-                "low" => Quality::Low,
-                other => return Err(format!("화질 {other}")),
-            },
+            quality: quality(&pose.prefs.quality)?,
             terrain: pose.prefs.terrain,
             roads: pose.prefs.roads,
             cars: pose.prefs.cars,
             passengers: pose.prefs.passengers,
             time: pose.time.clone(),
-            weather: Weather::parse(&pose.weather).ok_or_else(|| format!("날씨 {}", pose.weather))?,
+            weather: weather(&pose.weather)?,
             shake: false,
             ..Preferences::default()
         };
@@ -216,7 +240,7 @@ impl Posed {
         // The web draws the first station before the train is moved. The
         // cars on its roads set out then.
         world.render(&sim, &prefs, 1e6, 0., true, sink);
-        Ok(Self { sim, world, prefs, now: 1e6, station: [stops[at].code.clone(), stops[at].name.clone()] })
+        Ok(Self { sim, world, prefs, now: 1e6, wall, station: [stops[at].code.clone(), stops[at].name.clone()] })
     }
 
     /// The first departure from `time` on.
@@ -256,6 +280,28 @@ impl Posed {
         Ok(())
     }
 
+    /// `Game::apply_settings` for the settings of `Pose::then`.
+    fn change(&mut self, to: &Change, sink: &mut dyn SceneSink) -> Result<(), String> {
+        let p = &mut self.prefs;
+        for (on, to) in [(&mut p.terrain, to.terrain), (&mut p.roads, to.roads), (&mut p.cars, to.cars), (&mut p.passengers, to.passengers)] {
+            *on = to.unwrap_or(*on);
+        }
+        if let Some(to) = &to.quality {
+            p.quality = quality(to)?;
+        }
+        if let Some(to) = &to.weather {
+            p.weather = weather(to)?;
+        }
+        if let Some(to) = &to.time {
+            p.time.clone_from(to);
+            let booked = self.sim.plan.service.as_ref().map(|s| s.start);
+            self.sim.environment_start = environmental_start(p, self.sim.elapsed, self.wall, booked);
+        }
+        self.world.update_settings();
+        self.refresh(sink);
+        Ok(())
+    }
+
     /// Run for `dt` seconds and build everything that then comes into view.
     pub fn advance(&mut self, dt: f64, sink: &mut dyn SceneSink) {
         self.sim.step(dt);
@@ -272,6 +318,7 @@ impl Posed {
     pub fn draw(&self, renderer: &mut Renderer, size: [u32; 2]) -> Stats {
         let (world, course) = (&self.world, &self.world.course);
         let hidden = world.hidden_from_probe();
+        let (width, height) = buffer_size(size[0] as f64, size[1] as f64, 1., self.prefs.quality, 1.);
         let frame = Frame {
             eye: &world.view.eye,
             lighting: &world.lighting,
@@ -280,8 +327,9 @@ impl Posed {
             mirror: world.reflection.mirror.as_ref(),
             feed: world.feed.as_ref(),
             probe: probe_position(course, course.nearest(world.view.eye_distance).index),
+            settings: world.settings,
             hidden_from_probe: &hidden,
-            size,
+            size: [width, height],
             low: self.prefs.quality == Quality::Low,
         };
         renderer.frame(&frame, size)
@@ -361,9 +409,17 @@ fn capture(args: &[String], public: &Path) -> Result<(), String> {
     let start = Instant::now();
     renderer.settle();
     // The monitors in the cab take turns, one picture a frame.
-    for _ in 0..4 {
-        posed.draw(&mut renderer, size);
-        posed.refresh(&mut renderer);
+    let turns = |posed: &mut Posed, renderer: &mut Renderer| {
+        for _ in 0..4 {
+            posed.draw(renderer, size);
+            posed.refresh(renderer);
+        }
+    };
+    turns(&mut posed, &mut renderer);
+    if let Some(then) = &pose.then {
+        posed.change(then, &mut renderer)?;
+        renderer.settle();
+        turns(&mut posed, &mut renderer);
     }
     let mut stats = posed.draw(&mut renderer, size);
     renderer.wait();

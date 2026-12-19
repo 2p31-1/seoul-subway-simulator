@@ -35,6 +35,8 @@ pub struct Frame<'a> {
     pub feed: Option<&'a FeedShots>,
     /// 역 반사를 찍는 곳(`lighting::probe_position`).
     pub probe: Vector3,
+    /// `RailWorld::settings`. 값이 달라지면 같은 역의 반사도 다시 찍는다.
+    pub settings: u32,
     /// 역 반사를 찍는 동안 숨길 모델.
     pub hidden_from_probe: &'a [ModelId],
     /// 본 화면을 그리는 화소 수.
@@ -72,8 +74,8 @@ const BEADS: Mat = mat("weather-beads");
 /// 프레임 사이에 남는 상태.
 #[derive(Default)]
 pub struct Memory {
-    /// 마지막으로 찍은 역.
-    station: Option<usize>,
+    /// 마지막으로 찍은 역과 그때의 `Frame::settings`.
+    station: Option<(usize, u32)>,
     /// 마지막으로 섞은 비율과 방향.
     mixed: Option<(f64, f64)>,
     weather: Option<ModelId>,
@@ -233,7 +235,7 @@ impl Renderer {
             Reflection::Day => DAY,
             Reflection::Hall => HALL,
             Reflection::Probe { index, weight, yaw } => {
-                let taken = self.memory.station == Some(index);
+                let taken = self.memory.station == Some((index, f.settings));
                 if !taken || self.memory.mixed != Some((weight, yaw)) {
                     // 큐브가 그대로면 걸러 둔 역 환경맵도 그대로다. 섞는 비율만 바뀔 때 버리지 않는다.
                     if !taken {
@@ -287,10 +289,10 @@ impl Renderer {
         };
         let mut passes = vec![];
         if let Reflection::Probe { index, yaw, .. } = l.reflection
-            && self.memory.station != Some(index)
+            && self.memory.station != Some((index, f.settings))
             && !f.low
         {
-            self.memory.station = Some(index);
+            self.memory.station = Some((index, f.settings));
             if !self.has_target(CUBE) {
                 self.make_cube(CUBE, 256);
             }

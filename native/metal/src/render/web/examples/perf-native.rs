@@ -232,6 +232,7 @@ impl Trip {
             mirror: world.reflection.mirror.as_ref(),
             feed: world.feed.as_ref(),
             probe: probe_position(course, course.nearest(world.view.eye_distance).index),
+            settings: world.settings,
             hidden_from_probe: &hidden,
             size: self.size,
             low: self.game.preferences.quality == Quality::Low,
