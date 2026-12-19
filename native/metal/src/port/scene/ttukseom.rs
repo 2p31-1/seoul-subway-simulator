@@ -273,7 +273,7 @@ const NORTH: f64 = 3456.;
 const WIDTH: f64 = 1280.;
 const HEIGHT: f64 = 384.;
 const SHEAR: f64 = 0.43;
-fn park_map(ctx: &Pen, w: f64, h: f64) {
+pub(super) fn park_map(ctx: &Pen, w: f64, h: f64) {
     let rx = w / WIDTH;
     let rz = h / HEIGHT;
     ctx.set_transform(rx, -SHEAR * rz, 0., rz, -WEST * rx, (WEST * SHEAR - NORTH) * rz);
@@ -1007,7 +1007,7 @@ fn pool_entrance(b: &Batch, ground: Ground) {
     b.block(Mat::BASE, p.x, p.y, p.z, 0.035, 1.31, 6.97, 0xbfced1, a);
     b.add(&SHAPES.banner, POOL_ENTRY, &placed(mat, at(-3.35, 2.65, 0.)), 0xffffff);
 }
-fn entry_banner(ctx: &Pen, w: f64, h: f64) {
+pub(super) fn entry_banner(ctx: &Pen, w: f64, h: f64) {
     let mut sky = Gradient::linear(0., 0., 0., h);
     sky.add_color_stop(0., css("#d6eef7"));
     sky.add_color_stop(0.52, css("#ffffff"));
@@ -1071,7 +1071,7 @@ fn gallery_lane(b: &Batch, ground: Ground) {
         b.block(Mat::CEMENT, p.x, 7.97 + i * 0.12, p.z, 21.6, 1.06, 0.58, 0xb2ad9f, -js::atan2(sn, cs));
     }
 }
-fn lane_marks(ctx: &Pen, w: f64, h: f64) {
+pub(super) fn lane_marks(ctx: &Pen, w: f64, h: f64) {
     ctx.set_fill_style(css("#423f39"));
     ctx.fill_rect(0., 0., w, h);
     ctx.set_fill_style(css("#764338"));
