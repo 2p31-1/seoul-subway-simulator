@@ -50,7 +50,7 @@ impl Desk<'_, '_> {
             }
         };
         let notice = Type::new(10.5, 530., css("#9aabba")).spacing(0.2625).line(1.2);
-        let gap = if matches!(layer, Layer::Pause | Layer::Finish) { 7. } else { 14. };
+        let gap = if matches!(layer, Layer::Pause | Layer::Finish) { 7. } else if flat { 8. } else { 14. };
         self.ui.text(Style { text_align: Align::Center, ..BLOCK.text(notice).margin(gap, 0., 0., 0.).fixed() }, "비공식 시뮬레이터");
         self.ui.tree.leave(inner);
         self.ui.tree.leave(at);

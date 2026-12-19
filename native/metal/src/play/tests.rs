@@ -393,3 +393,30 @@ fn a_held_lever_steps_by_its_own_clock() {
     // 54 below the safe area, which is at least 6.
     assert_eq!(hint.rect[1], 60.);
 }
+
+/// A small window has the instruments of a large one as long as the pointer
+/// is a mouse. Over them the wheel and a drag do not reach the camera.
+#[test]
+fn a_small_window_with_a_mouse_keeps_the_instruments() {
+    let mut p = Player::new(640., 400.);
+    p.click("직접 운전");
+    p.run(1.);
+    assert!(p.session.ui.small().is_none());
+    assert!(p.says("공기 제동") && p.says("문 닫기"), "{:?}", p.session.ui.elements());
+    let shares = p.session.ui.elements().iter().find(|e| e.label.contains("공기 제동")).unwrap().rect;
+    let (x, y) = (shares[0] + 4., shares[1] + shares[3] / 2.);
+    let wheel = |p: &mut Player, x, y| p.session.event(p.scene.as_mut(), Event::Wheel { x, y, dx: 0., dy: 30. });
+    let drag = |p: &mut Player, x, y| {
+        let at = |phase| Event::Point { phase, id: 1, x, y, touch: false };
+        let used = p.session.event(p.scene.as_mut(), at(Finger::Down));
+        p.session.event(p.scene.as_mut(), at(Finger::Up));
+        used
+    };
+    let (w, h) = p.at("일시 정지");
+    assert!(wheel(&mut p, x, y) && drag(&mut p, x, y) && wheel(&mut p, w, h));
+    assert!(!wheel(&mut p, 320., 200.) && !drag(&mut p, 320., 200.));
+    // Explained like by the web.
+    p.session.event(p.scene.as_mut(), Event::Point { phase: Finger::Move, id: 1, x, y, touch: false });
+    p.run(2.);
+    assert!(p.says("최대 상용제동 대비 제동량"));
+}

@@ -25,8 +25,8 @@ impl Screen {
     pub fn new(width: f32, height: f32, scale: f32, insets: [f32; 4]) -> Self {
         Self { width, height, scale, insets, whole_points: false, contrast: false }
     }
-    /// macOS uses this layout in small windows, iOS always. Up to 570 the
-    /// web has rules of its own for low screens.
+    /// Windows in which the interpreted web interface shows this layout. The
+    /// native one has it wherever fingers are the pointers.
     pub fn small(width: f32, height: f32) -> bool {
         width < 900. || height <= 570.
     }
