@@ -258,7 +258,7 @@ pub struct Renderer {
     /// 프로그램의 자리에 맞춰 쓴 재질 값.
     blocks: Map<u32, Vec<(usize, Vec<u8>)>>,
     pub(super) draws: Map<u32, Arc<scn::Draw>>,
-    passes: Vec<Pass>,
+    pub(super) passes: Vec<Pass>,
     /// 지금 패스 목록을 이미 그렸다. 렌더 타깃은 새 묶음이 올 때까지 다시 그리지 않는다.
     drawn: bool,
     lists: HashMap<(String, u32, Option<[u32; 4]>), Vec<u32>>,
