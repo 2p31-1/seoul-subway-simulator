@@ -4,11 +4,12 @@ use crate::{
     audio::Sound,
     render::{SurfaceSource, web::scene},
     sim::{
-        page::{Setup, wall_clock},
+        page::Setup,
         order::Order,
         worker::{Update, Worker},
     },
     ui::event::Event,
+    wall_clock,
 };
 use std::{
     path::{Path, PathBuf},
@@ -394,7 +395,7 @@ fn options(args: &[String]) -> Result<(), String> {
     let public = data
         .parent()
         .ok_or("자료 폴더를 찾지 못했습니다.")?;
-    let mut setup = Setup::new(public, super::trip::settings());
+    let mut setup = Setup::new(public, crate::settings());
     let mut size = (1280, 720);
     let mut scale = 1.;
     let mut hz = 60.;

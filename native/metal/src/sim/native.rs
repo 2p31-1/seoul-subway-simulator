@@ -276,6 +276,7 @@ impl Native {
     /// While the app is away the system throws out work for the GPU. A scene
     /// that is being opened then waits with it until the app is back; the
     /// caller's thread must not ask for frames meanwhile.
+    #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
     pub fn away(&self, away: bool) {
         if away { self.gate.close() } else { self.gate.open() }
     }

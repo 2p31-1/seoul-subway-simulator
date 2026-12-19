@@ -1607,16 +1607,12 @@ dependencies = [
 name = "seoul-metal"
 version = "0.1.0"
 dependencies = [
- "ab_glyph",
  "bytemuck",
  "flate2",
- "glam",
  "image",
  "naga",
- "objc2-metal 0.3.2",
  "png",
  "pollster",
- "rail-core",
  "seoul-canvas",
  "seoul-play",
  "seoul-port",

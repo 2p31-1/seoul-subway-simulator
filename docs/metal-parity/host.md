@@ -4,7 +4,7 @@
 
 ## 빌드
 
-JavaScriptCore는 비교할 때만 쓴다. 기본 빌드와 배포본에는 JavaScriptCore 연결도 웹 코드 묶음도 들어가지 않는다. Cargo 기능 `web-oracle`을 켜야 `--live`(웹 게임 전체), 포즈 JSON을 `--native` 없이 그리는 `--scene`, `--legacy` 창의 웹 운행이 생긴다. 이 기능이 없으면 `--legacy`는 자체 운전 규칙으로 돈다.
+JavaScriptCore는 비교할 때만 쓴다. 기본 빌드와 배포본에는 JavaScriptCore 연결도 웹 코드 묶음도 들어가지 않는다. Cargo 기능 `web-oracle`을 켜야 `--live`(웹 게임 전체), 포즈 JSON을 `--native` 없이 그리는 `--scene`이 생긴다.
 
 ```sh
 cargo build --release --locked --target-dir target --features web-oracle

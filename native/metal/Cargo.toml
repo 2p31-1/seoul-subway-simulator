@@ -22,7 +22,7 @@ path = "src/main.rs"
 # 이식한 장면을 웹 장면과 견주는 개발 명령(--scene-port).
 oracle = ["seoul-render/oracle"]
 # 비교 기준인 웹 코드를 JavaScriptCore로 실행하는 개발용 경로(--live, 포즈 JSON의
-# --scene, --legacy의 웹 운행). 배포본에는 넣지 않는다.
+# --scene). 배포본에는 넣지 않는다.
 web-oracle = []
 
 [[example]]
@@ -30,16 +30,10 @@ name = "scene-host"
 required-features = ["web-oracle"]
 
 [dependencies]
-ab_glyph = "0.2"
 bytemuck = { version = "1", features = ["derive"] }
 flate2 = "1"
-glam = { version = "0.30", features = ["bytemuck", "serde"] }
-image = { version = "0.25", default-features = false, features = ["hdr", "jpeg", "png", "webp"] }
-naga = { version = "30", features = ["glsl-in", "wgsl-out", "termcolor"] }
-objc2-metal = { version = "0.3", default-features = false, features = ["MTLDevice"] }
 png = "0.18"
 pollster = "0.4"
-rail-core = { path = "../core" }
 seoul-canvas = { path = "src/canvas" }
 seoul-port = { path = "src/port" }
 seoul-render = { path = "src/render/web" }
@@ -51,7 +45,6 @@ taffy = { version = "0.17", default-features = false, features = ["std", "flexbo
 wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "metal", "wgsl"] }
 winit = "0.30"
 
-[build-dependencies]
-ab_glyph = "0.2"
-png = "0.18"
-serde_json = "1"
+[dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+naga = { version = "30", features = ["glsl-in", "wgsl-out", "termcolor"] }
