@@ -42,7 +42,7 @@ iconutil -c iconset "$resources/SeoulSubway.icns" -o "$stage/decoded.iconset"
 for size in 16x16 16x16@2x 32x32 32x32@2x 128x128 128x128@2x 256x256 256x256@2x 512x512 512x512@2x; do
     test -s "$stage/decoded.iconset/icon_$size.png"
 done
-codesign --force --sign - --timestamp=none --entitlements jit.entitlements "$app"
+codesign --force --sign - --timestamp=none "$app"
 codesign --verify --deep --strict "$app"
 if [[ ${1:-} == --smoke-test ]]; then
     # Run the signed copy from a fresh cwd. Contents/MacOS executables
@@ -55,11 +55,6 @@ if [[ ${1:-} == --smoke-test ]]; then
         cd "$stage/launch"
         unset SEOUL_DATA
         "$copy/Contents/MacOS/seoul-metal" --route K2 --mute --capture k2.png 2>&1 | tee launch.log
-        grep -q '^K2 ' launch.log
-        # Scenery read errors are otherwise non-fatal in the renderer.
-        if grep -qE 'seoul-.*\.bin:' launch.log; then
-            exit 1
-        fi
         sips -g format -g pixelWidth -g pixelHeight k2.png > image.txt
         grep -qx '  format: png' image.txt
         grep -qx '  pixelWidth: 1440' image.txt

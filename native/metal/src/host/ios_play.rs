@@ -7,10 +7,10 @@ use crate::{
     render::SurfaceSource,
     sim::{
         native::{Native, Request},
-        page::wall_clock,
         order::Order,
     },
     ui::{access, event, gesture, touch},
+    wall_clock,
 };
 use seoul_port::game::{Key, KeyPress, Stage};
 use seoul_ui::{

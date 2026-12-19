@@ -56,8 +56,8 @@ fi
 app="$archive/Products/Applications/SeoulMetal.app"
 codesign --verify --deep --strict "$app"
 [[ "$(plutil -extract CFBundleVersion raw "$app/Info.plist")" == "$build" ]]
-# The engine needs its scenery and fonts; a missing phase would still link.
-for file in data/seoul-{buildings,dem,streets}.bin fonts/{Pretendard-Regular.ttf,OFL.txt}; do
+# The engine needs its scenery; a missing phase would still link.
+for file in data/seoul-{buildings,dem,streets}.bin licenses/Inter.txt; do
     test -s "$app/$file" || { echo "Missing $file in the app" >&2; exit 1; }
 done
 # No folder names of the build machine may ship.

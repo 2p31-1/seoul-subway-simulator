@@ -8,7 +8,7 @@
 - rustup의 `stable` 도구 모음과 `aarch64-apple-ios`, `aarch64-apple-ios-sim` 타깃. 빌드 단계는 타깃을 설치하지 않으며, 빠져 있으면 설치 명령을 안내하고 중단합니다. 저장소 기본 도구 모음이 오래된 버전이어도 `RUSTUP_TOOLCHAIN=stable`로 빌드합니다.
 - 엔진 `build.rs`가 쓰는 Node.js와 저장소 npm 의존성(`npm ci`)
 
-앱을 열면 웹 게임이 나옵니다. 화면과 운전은 투명한 WKWebView의 웹 페이지가 맡고, 3D 장면은 그 아래에 Metal로 그립니다. 방법과 측정은 [docs/metal-parity/ios-scene.md](../../docs/metal-parity/ios-scene.md)에 있습니다. 웹 코드 없이 도는 네이티브 화면은 실행 인자 `-NativeGame 1`로 엽니다.
+앱은 macOS의 기본 창과 같은 Rust 엔진으로 운행·장면·화면·소리를 만들고 Metal로 그립니다. 웹 코드를 실행하지 않으며, Swift는 창·입력·오디오 세션·수명주기만 맡습니다. 구조와 측정은 [docs/metal-parity/ios-scene.md](../../docs/metal-parity/ios-scene.md)에 있습니다. 실기기에서 확인할 때까지 이전 화면(WKWebView의 웹 페이지와 Metal)을 실행 인자 `-SceneWeb 1`로 남겨 둡니다.
 
 ## 구성
 
@@ -17,14 +17,14 @@
 | `project.yml` | XcodeGen 원본. 수정한 뒤 `xcodegen generate`로 `SeoulMetal.xcodeproj`를 다시 만듭니다. |
 | `SeoulMetal/` | 앱 Swift 소스. 동기화 폴더라서 새 `.swift` 파일이 자동으로 포함됩니다. |
 | `SeoulMetalUITests/` | XCUITest 번들(`SeoulMetalUITests`). 이 폴더도 자동으로 포함됩니다. 확인하는 범위와 실행 방법은 [TESTING.md](TESTING.md)에 있습니다. |
-| `Scene/` | 앱에 넣는 웹 페이지의 시작점과 빌드. `scripts/copy-scene.sh`가 자료와 함께 앱에 넣습니다. |
+| `Scene/` | 이전 화면(`-SceneWeb 1`)에 쓰는 웹 페이지의 시작점과 빌드. `scripts/copy-scene.sh`가 자료와 함께 앱에 넣습니다. |
 | `Resources/` | `Info.plist`, 앱 아이콘 자산, `PrivacyInfo.xcprivacy` |
 | `Config/` | 공통 xcconfig와 서명 설정 |
 | `scripts/build-rust.sh` | 빌드 단계 ① `cargo build --lib`로 SDK에 맞는 `libseoul_metal.a`를 만들고 Mach-O 플랫폼을 검사합니다. |
-| `scripts/copy-assets.sh` | 빌드 단계 ② 풍경 자료 10개와 시작 화면 지도 `seoul-map.json`을 `<App>.app/data/`에, Pretendard 3종과 OFL을 `<App>.app/fonts/`에, 시작 화면 열차 그림(`public/art/seoul/*.webp` 전부)를 `<App>.app/art/seoul/`에, 라이선스를 `<App>.app/licenses/`에 복사하고 대조합니다. 서울남산체·코레일체 파일이 들어가면 실패합니다. |
+| `scripts/copy-assets.sh` | 빌드 단계 ② 풍경 자료 10개와 시작 화면 지도 `seoul-map.json`을 `<App>.app/data/`에, 시작 화면 열차 그림(`public/art/seoul/*.webp` 전부)를 `<App>.app/art/seoul/`에, 라이선스를 `<App>.app/licenses/`에 복사하고 대조합니다. 서울남산체·코레일체 파일이 들어가면 실패합니다. |
 | `scripts/make-app-icon.sh` | `public/icons/seoul.svg`에서 1024px 불투명 앱 아이콘을 다시 만듭니다. |
 
-엔진이 Metal로 그리는 메뉴와 운전대 글자는 앱에 포함한 [Pretendard](../fonts/README.md) Regular·Medium·Bold(v1.3.9, SIL OFL 1.1)를 `<App>.app/fonts/`에서 읽고, 없으면 CoreText의 Apple SD Gothic Neo로 대체합니다. 서울남산체·코레일체 원본 파일은 배포하지 않으며, 빌드하는 Mac에 설치돼 있으면 해당 역의 역명 표기만 빌드 시 생성해 넣고 없으면 Pretendard Bold로 대체합니다.
+화면과 장면의 글자는 웹판과 같은 Inter와 Barlow Condensed(실행 파일에 포함)를 쓰고, 한글은 시스템의 Apple SD Gothic Neo로 그립니다. 서울남산체·코레일체 원본 파일은 배포하지 않으며 앱에 들어가면 빌드가 실패합니다.
 
 ## 시작 화면의 자료
 

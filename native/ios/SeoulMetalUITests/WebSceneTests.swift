@@ -11,7 +11,7 @@ final class WebSceneTests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
         app = XCUIApplication()
         // Silent in the simulator: AudioSession.silenced.
-        app.launchArguments = ["-SceneWebQuery", "route=K3&station=옥수&dir=1"]
+        app.launchArguments = ["-SceneWeb", "1", "-SceneWebQuery", "route=K3&station=옥수&dir=1"]
         app.launch()
     }
 

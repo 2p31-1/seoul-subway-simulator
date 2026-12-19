@@ -7,6 +7,7 @@
 node scripts/parity/motion-run.mjs --list
 node scripts/parity/motion-run.mjs /tmp/motion oksu-cab geumho-tunnel       # 기다리며 그림
 node scripts/parity/motion-run.mjs /tmp/motion oksu-cab --paced --video     # 실제 속도로 그림
+node scripts/parity/motion-run.mjs /tmp/motion app-ato app-manual          # 조작판과 메뉴까지
 ```
 
 | 파일 | 내용 |
@@ -20,7 +21,16 @@ node scripts/parity/motion-run.mjs /tmp/motion oksu-cab --paced --video     # �
 - 두 쪽 모두 `step(1/30)`과 장면 갱신을 한 번씩 한다. 운전은 공용 자동 운전(`switchMode`)이나 정해진 노치에 맡긴다.
 - 날짜, 시각, 난수 씨앗을 고정한다. 강 반사가 읽는 `performance.now()`도 걸음 수에서 구한 시각으로 바꾼다.
 - 운전실 CCTV는 네 칸을 번갈아 찍는다. 웹은 자세를 맞추며 몇 번 그렸는지에 따라 순번이 달라지므로 시작 순번을 맞춘다. 맞추기 전에는 터널 입구에서 모니터 밝기가 최대 69단계 다르게 보였다. 앱의 차이가 아니다.
-- 조작판(HUD)은 포함하지 않는다.
+- 장면만 달리는 주행에는 조작판(HUD)이 없다. 조작판은 아래의 앱 전체 주행에서 본다.
+
+## 앱 전체의 주행
+
+이름이 `app-`으로 시작하는 주행은 조작판, 안내, 일시정지, 정차역 목록, 결과 화면까지 포함한다. 조작은 키로 한다.
+
+- 웹: 게임의 `frame()`을 걸음마다 부른다. `setTimeout`, `requestAnimationFrame`, `performance.now()`와 CSS 전환을 걸음의 시각에 맞춘다. 누르고 있는 키의 반복처럼 걸음 사이에 예약된 타이머는 예약한 시각에 실행한다.
+- 네이티브: 앱의 화면 밖 재생(`--native --play`)을 쓴다. `pose`로 세운 뒤 `go`로 출발하면 모든 조각을 기다리며 그린다. `motion --pictures`가 화면을 비교한다.
+- 걸음은 1/32초다. 이 값은 2진수로 정확해서 시각을 더해도 오차가 없다. 1/30초로 했을 때는 0.5초마다 깜빡이는 정차 위치 표시기가 7.4999…초와 7.5초로 갈려 다르게 보였다. 앱의 차이가 아니다.
+- 소리는 끈다. 그래서 방송 자막도 나오지 않는다.
 
 ## 두 가지 실행
 
