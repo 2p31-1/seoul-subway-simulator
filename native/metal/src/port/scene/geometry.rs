@@ -106,6 +106,7 @@ pub struct Batch {
     pub boxes: RefCell<Option<Vec<BoxCall>>>,
     /// `onStreet` for this chunk, set by the tile that builds it.
     pub streets: Option<OnStreet>,
+    _building: crate::material::Building,
 }
 /// The arguments of one `box` call.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -137,6 +138,7 @@ impl Batch {
             model: RefCell::default(),
             boxes: RefCell::default(),
             streets: None,
+            _building: kit.build(),
         }
     }
     /// False where no tile has set `streets`.
