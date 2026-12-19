@@ -16,9 +16,28 @@ await bundle(code)
 const run=async p=>{
   await host.open(p)
   if(host.error)throw Error(host.error)
-  let quiet=0,now=performance.now()
-  for(let i=0;i<400&&quiet<5;i++){await new Promise(r=>setTimeout(r,30));host.render(now+=250);quiet=host.pending()?0:quiet+1}
-  const w=host.world,c=w.course
+  let now=performance.now()
+  const settle=async()=>{
+    for(let i=0,quiet=0;i<400&&quiet<5;i++){await new Promise(r=>setTimeout(r,30));host.render(now+=250);quiet=host.pending()?0:quiet+1}
+  }
+  await settle()
+  const w=host.world,c=w.course,land=w.city?.land
+  // 지형은 다른 모듈이므로 선로가 물은 자리의 답을 실제 지형에서 기록해 넘긴다. 물은 자리마다 [인자..., 답]
+  const asked={}
+  if(land){
+    for(const name of ['plantingClear','ground','railPierClear']){
+      const real=land[name].bind(land),seen=new Map();asked[name]=[]
+      land[name]=(...a)=>{
+        const k=a.join()
+        if(!seen.has(k)){const v=real(...a);seen.set(k,v);asked[name].push([...a.slice(0,name==='ground'?2:3),Number(v)])}
+        return seen.get(k)
+      }
+    }
+    for(const b of w.track.values())b.dispose()
+    w.track.clear();w.core=NaN
+    await settle()
+    for(const name in asked)delete land[name]
+  }
   const chunks=[...w.track].map(([i,b])=>{const ids=[];b.group.traverse(o=>ids.push(o.id));return {index:i,objects:ids}})
   // 타는 편성과 마주 오는 편성. 재질은 묶음의 물체 번호로 찾는다.
   const trains=[w.train,w.traffic?.other].filter(t=>t?.cars[0]?.visible).map(t=>{
@@ -27,8 +46,13 @@ const run=async p=>{
     return {code:t===w.train?(c.line.train.code==='KeX'?'KeX':c.line.code):c.line.code,vehicle:t===w.train?c.line.train.number:null,
       own:t===w.train,car:w.listenerCar,objects,cars:t.cars.map(car=>[...car.matrixWorld.elements])}
   })
+  // 신호등이 읽는 운행 상태
+  const s=w.sim,service=s.plan.service,calls=list=>list.map(q=>q.slice(0,3))
+  const signal={time:s.serviceTime,position:s.position,last:s.final.index,current:s.current.index,stopped:s.stopped,closed:s.phase==='closed',departure:s.departureTime,
+    service:service&&{opposing:service.opposing.map(calls),signal:service.signalTrains?.map(t=>({...t,calls:calls(t.calls)}))}}
+  if(!w.track.size)throw Error('선로 칸이 없다')
   const frame=host.take()
-  return {buffer:frame,port:JSON.stringify({trains,line:c.line,dir:c.dir,track:{...c.track,service:undefined},chunks}),errors:host.errors}
+  return {buffer:frame,port:JSON.stringify({asked,signal,trains,line:c.line,dir:c.dir,track:{...c.track,service:undefined},chunks}),errors:host.errors}
 }
 for(const p of selectPoses(await loadPoses(),[term])){
   const context=load(fs.readFileSync(code,'utf8'),code)
@@ -36,6 +60,9 @@ for(const p of selectPoses(await loadPoses(),[term])){
   const {buffer,port,errors}=await context.evaluate('('+run+')(JSON.parse(input))')
   if(errors.length)console.error(errors.join('\n'))
   fs.writeFileSync(path.join(out,p.id+'.scn'),Buffer.from(buffer))
-  fs.writeFileSync(path.join(out,p.id+'.port'),encode(JSON.parse(port)))
-  console.log(p.id,(buffer.byteLength/1e6).toFixed(1)+' MB','칸',JSON.parse(port).chunks.length)
+  const value=JSON.parse(port)
+  // 긴 수 목록은 이진 배열로 줄인다.
+  for(const k in value.asked)value.asked[k]=Float64Array.from(value.asked[k].flat())
+  fs.writeFileSync(path.join(out,p.id+'.port'),encode(value))
+  console.log(p.id,(buffer.byteLength/1e6).toFixed(1)+' MB','칸',value.chunks.length)
 }

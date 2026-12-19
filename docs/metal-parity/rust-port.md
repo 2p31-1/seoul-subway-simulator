@@ -124,7 +124,21 @@ cargo run --release -p seoul-port --features oracle --example scn-swap -- <폴�
 seoul-metal --headless --mute --scene <폴더>/cab-k3-oksu.native.scn --capture native.png
 ```
 
-`.bare.scn`은 선로를 빼기만 한 것이다. 이 그림까지 웹과 같으면 교체가 되지 않은 것이므로 항상 함께 그린다. K3 옥수 운전실(`cab-k3-oksu`, 1440×810) 정지 화면 하나에서 웹의 선로 그리기 283개를 이식한 것으로 바꾼 그림이 웹 장면의 그림과 모든 픽셀이 같았다. 다른 포즈와 움직이는 화면은 아직 확인하지 않았다.
+`.bare.scn`은 선로를 빼기만 한 것이다. 이 그림까지 웹과 같으면 교체가 되지 않은 것이므로 항상 함께 그린다. K3 옥수 운전실(`cab-k3-oksu`, 1440×810) 정지 화면에서 웹의 선로 그리기 283개를 이식한 것으로 바꾼 그림이 웹 장면의 그림과 모든 픽셀이 같았다.
+
+지형, 열차, 건물은 웹의 것을 그대로 쓰고 선로만 바꾼다. 선로가 지형에 묻는 세 가지(`plantingClear`, `ground`, `railPierClear`)는 웹의 답을 기록해 넘긴다. 이식한 지형과 함께 그린 것이 아니다. 신호등은 웹의 운행 상태를 넘겨 이식 코드가 현시를 다시 계산한다. `places the web did not ask about`는 기록에 없는 자리를 물은 횟수이며 이때는 기본값으로 답한다.
+
+| 포즈 | 보는 것 | 다른 픽셀 | 최대 차이(0~255) | 기록에 없던 자리 |
+|---|---|---|---|---|
+| `free-signal-seongsu` | 4선 고가, 폐색신호기 | 0.0002% | 1 | 23 |
+| `free-signal-dongam-night` | 복복선의 완행·급행 신호기, 야간 | 0.0001% | 1 | 1 |
+| `free-signal-seonbawi` | 터널 신호기 | 0 | 0 | 0 |
+| `cab-k4-namtaeryeong` | 절연구간 앞 터널 | 0 | 0 | 0 |
+| `cab-k1-yongsan` | 용산 구내, 거리표 | 0 | 0 | 0 |
+| `front-signal-night` | 단선, 야간 신호 | 0.0001% | 1 | 0 |
+| `front-portal-gapyeong` | 산악 터널 갱문 | 0 | 0 | 3 |
+
+모두 정지 화면이다. 움직이는 동안의 신호 변화는 앱에 연결한 뒤 확인해야 한다.
 
 현재 통과한 대조: `geom`(수학, 곡선, 도형), `course`(14개 노선), `scene/geometry`(Batch, 4개 구간), `scene/materials`(재질 33종과 정점색 사본, 시간대 판정).
 
