@@ -129,6 +129,10 @@ impl Desk<'_, '_> {
         let tools = self.ui.tree.enter(ROW.centered().gaps(8.).margin(17., 0., 0., 0.).fixed());
         let sound = if self.s.muted { icons::VOLUME_OFF } else { icons::VOLUME_2 };
         for (act, icon) in [(Act::Help, icons::CIRCLE_HELP), (Act::Settings, icons::SETTINGS), (Act::Sound, sound), (Act::Full, icons::FULLSCREEN)] {
+            // An app of the phone always fills its window; so does the web page there.
+            if act == Act::Full && cfg!(target_os = "ios") {
+                continue;
+            }
             self.button(act, MIDDLE.square(36.), icon, 19., true, css("#c2cbd7"));
         }
         self.ui.tree.leave(tools);

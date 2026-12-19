@@ -14,6 +14,8 @@ use seoul_render::{
     tool::save,
 };
 use seoul_port::course::Course;
+use seoul_port::lines::{Line, Stop};
+use seoul_port::session::Pick;
 use seoul_port::geom::v3;
 use seoul_port::model::SceneSink;
 use seoul_port::scene::flight::Stand;
@@ -129,6 +131,16 @@ impl Pose {
             other => return Err(format!("시점 {other}")),
         })
     }
+    /// The trip that leads to the pose.
+    pub fn pick(&self, network: &[Arc<Line>]) -> Result<Pick, String> {
+        let line = network.iter().find(|l| l.code == self.route).ok_or_else(|| format!("계통 없음 {}", self.route))?;
+        let named = |s: &Stop| s.name == self.station || s.code == self.station;
+        let at = line.stops.iter().position(|s| named(s) && boardable(&self.route, &s.name));
+        let at = at.ok_or_else(|| format!("역 없음 {} {}", self.route, self.station))?;
+        let from = Posed::origin(self, line.stops.len(), at, |i| boardable(&self.route, &line.stops[i].name));
+        let index = from.ok_or("출발역 없음")?;
+        Ok(Pick { key: self.route.clone(), index, dir: self.dir, booking: None, vehicle: self.vehicle.clone() })
+    }
     /// The station as it was written, a name or a number.
     pub fn station(&self) -> &str {
         &self.station
@@ -136,7 +148,7 @@ impl Pose {
 }
 
 /// Noon in Seoul on an ISO date, in milliseconds.
-fn noon(date: &str) -> Option<f64> {
+pub fn noon(date: &str) -> Option<f64> {
     let mut parts = date.split('-').map(|v| v.parse::<i64>().ok());
     let (y, m, d) = (parts.next()??, parts.next()??, parts.next()??);
     let (y, m) = if m <= 2 { (y - 1, m + 9) } else { (y, m - 3) };

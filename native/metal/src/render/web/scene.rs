@@ -354,6 +354,8 @@ pub struct Renderer {
     drawing: [u32; 2],
     /// 처음 보는 셰이더를 기다렸다가 그린다.
     patient: bool,
+    /// 셰이더를 미리 만들기 시작한 화질. 높음, 낮음 순서다.
+    warmed: [bool; 2],
     /// [`Self::live`]을 불렀다.
     streaming: bool,
     /// 지난 프레임에 미룬 그리기가 있었다.
@@ -647,6 +649,7 @@ impl Renderer {
             samples: 4,
             drawing: [0; 2],
             patient: true,
+            warmed: [false; 2],
             streaming: false,
             late: false,
             retry: vec![],
@@ -1827,14 +1830,10 @@ impl Renderer {
 
     /// 지금 보이지 않는 하늘도 첫 화면에서 걸러 둔다. 갱구를 나설 때 하면 화면이 멈춘다.
     fn prepare_skies(&mut self, encoder: &mut g::CommandEncoder) {
-        let skies: Vec<u32> = self.probes.values().filter(|p| p.kind == "equirect" && p.id >= NATIVE).map(|p| p.id).collect();
-        for id in skies {
-            self.environment(encoder, id);
+        self.filters.apart = true;
+        if self.streaming {
+            self.receive_photos(true);
         }
-        if !self.streaming {
-            return;
-        }
-        self.receive_photos(true);
         for (pixels, ready) in self.panoramas.values_mut().filter(|p| p.1.is_none()) {
             let look = Look {
                 srgb: false,
@@ -1852,6 +1851,24 @@ impl Renderer {
             let view = source.create_view(&Default::default());
             *ready = Some(self.filters.panorama(&mut self.gpu, encoder, &view, pixels.width));
         }
+        let before = (self.environments.len(), self.skies.len());
+        let skies: Vec<u32> = self.probes.values().filter(|p| p.kind == "equirect").map(|p| p.id).collect();
+        for id in skies {
+            self.environment(encoder, id);
+        }
+        // 낮과 밤의 하늘도 만들어 두고, 다 쓴 화소는 놓는다.
+        let photos: Vec<u32> = self.pixels.iter().filter(|(id, p)| **id >= NATIVE && p.half).map(|(id, _)| *id).collect();
+        for id in photos {
+            self.sky(encoder, id);
+            let probed = self.probes.get(&id).is_none_or(|_| self.environments.contains_key(&id));
+            if probed && self.skies.contains_key(&id) {
+                self.pixels.remove(&id);
+            }
+        }
+        if before != (self.environments.len(), self.skies.len()) {
+            self.gpu.turn(encoder);
+        }
+        self.filters.apart = false;
     }
 
     fn environment(&mut self, encoder: &mut g::CommandEncoder, id: u32) -> Option<(u32, u32)> {
@@ -2677,14 +2694,25 @@ impl Renderer {
     }
 
     /// 앱에 든 목록의 셰이더를 다른 스레드에서 미리 만든다. 앱을 열자마자 한 번 부른다.
-    pub fn warm(&self) {
+    pub fn warm(&mut self) {
         self.warm_for(super::warm::Origin::Native, false);
     }
 
     /// 지금 화질의 것을 먼저 만들고 다른 화질의 것을 이어서 만든다. [`Self::loading`]은 앞의 것만
     /// 센다. 화질을 바꿀 때 화면이 멈추지 않게 한다.
-    pub fn warm_for(&self, from: super::warm::Origin, low: bool) {
+    pub fn warm_for(&mut self, from: super::warm::Origin, low: bool) {
+        self.warmed[usize::from(low)] = true;
         self.gpu.warmer.start(&self.gpu.device, &self.gpu.memo, super::warm::order(from, low));
+    }
+
+    /// 주행 중에 화질을 바꾸기 전에 그 화질의 셰이더를 만든다. 다 되어 바꿔도 빠지는 물체가 없으면
+    /// 참이다. 그때까지 프레임마다 다시 부른다.
+    pub fn warm_quality(&mut self, low: bool) -> bool {
+        if !std::mem::replace(&mut self.warmed[usize::from(low)], true) {
+            let [entries, _] = super::warm::order(super::warm::Origin::Native, low);
+            self.gpu.warmer.start(&self.gpu.device, &self.gpu.memo, [entries, vec![]]);
+        }
+        self.gpu.warmer.left() == 0
     }
 
     /// 웹 장면 묶음을 창에 이어 그리는 자리가 부른다. 셰이더를 미리 만들고, 새 장면의 첫 화면만

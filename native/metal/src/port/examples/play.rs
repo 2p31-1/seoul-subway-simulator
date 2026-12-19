@@ -42,7 +42,7 @@ struct Player {
 }
 impl Player {
     fn with<T>(&mut self, call: impl FnOnce(&mut Game, &mut Stagehand) -> T) -> T {
-        call(&mut self.game, &mut Stagehand { world: &mut self.world, sink: &mut self.stage })
+        call(&mut self.game, &mut Stagehand { world: &mut self.world, sink: &mut self.stage, complete: false })
     }
     fn press(&mut self, key: Key) {
         self.with(|game, scene| {

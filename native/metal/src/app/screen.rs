@@ -228,6 +228,8 @@ impl Screen {
         let mut png = png::Encoder::new(std::io::BufWriter::new(file), width, height);
         png.set_color(png::ColorType::Rgba);
         png.set_depth(png::BitDepth::Eight);
+        // A drive keeps hundreds of pictures.
+        png.set_compression(png::Compression::Fast);
         png.write_header()
             .and_then(|mut w| w.write_image_data(&pixels))
             .map_err(|e| e.to_string())?;
