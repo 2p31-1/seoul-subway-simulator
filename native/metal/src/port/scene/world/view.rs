@@ -267,6 +267,10 @@ impl View {
             _ => {}
         }
     }
+    /// Face an angle off the straight ahead, in radians, as a capture does.
+    pub fn aim(&mut self, turn: f64, tilt: f64) {
+        self.turn = Vector2::new(turn, tilt);
+    }
     pub fn switch_to(&mut self, course: &Course, land: &impl Terrain, sim: &Motion, mode: Mode) {
         self.release_mouse();
         if let Some(flight) = mode.flight() {

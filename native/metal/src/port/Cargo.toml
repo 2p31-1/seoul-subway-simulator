@@ -19,6 +19,22 @@ name = "scn-swap"
 required-features = ["oracle"]
 
 [[example]]
+name = "crowd-swap"
+required-features = ["oracle"]
+
+[[example]]
+name = "city-swap"
+required-features = ["oracle"]
+
+[[example]]
+name = "world-scene"
+required-features = ["oracle"]
+
+[[example]]
+name = "play"
+required-features = ["oracle"]
+
+[[example]]
 name = "train-swap"
 required-features = ["oracle"]
 

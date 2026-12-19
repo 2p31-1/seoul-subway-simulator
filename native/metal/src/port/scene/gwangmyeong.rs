@@ -1,5 +1,5 @@
 //! src/scene/gwangmyeong.ts
-use crate::canvas::{canvas_map, css, Font, Stack};
+use crate::canvas::{canvas_map, css, Font, Pen, Stack};
 use crate::course::Platform;
 use crate::js;
 use crate::material::{mat, Mat};
@@ -184,37 +184,35 @@ pub fn hall_wires(b: &Batch, &Layout { start, end, center, tracks }: &Layout) {
 
 // Wayfinding reconstructed from the blue overhead blades in the station
 // photographs. Keep these specific to this hall and release them with it.
-fn blade(b: &Batch, n: f64) -> Mat {
-    let name = format!("gwangmyeong-platform-{}", js::string(n));
+const BLADE: &str = "gwangmyeong-platform-";
+fn blade(b: &Batch, n: usize) -> Mat {
+    let name = format!("{BLADE}{n}");
     let key = mat(&name);
     if !b.kit.has(key) {
-        let text = [
-            "",
-            "서울 · 용산 방면",
-            "부산 · 광주 · 목포 방면",
-            "서울 · 용산 방면",
-            "부산 · 광주 · 목포 방면",
-            "광명행 전철 내리는 곳",
-            "영등포행 셔틀전철",
-        ];
-        b.kit.sign(
-            &name,
-            &Arc::new(canvas_map(640., 104., |g, w, h| {
-                g.set_fill_style(css("#123e7c"));
-                g.fill_rect(0., 0., w, h);
-                g.set_fill_style(css("#ffdc52"));
-                g.set_font(Font::new(SANS, 700, 82.));
-                g.fill_text(&js::string(n), 24., 81., None);
-                g.set_fill_style(css("#fff"));
-                g.fill_rect(90., 10., 3., h - 20.);
-                g.set_font(Font::new(APPLE, 700, 48.));
-                g.fill_text(text[n as usize], 115., 70., 505.);
-            })),
-            0.92,
-        );
+        b.kit.sign(&name, &Arc::new(canvas_map(640., 104., |g, w, h| paint_blade(g, w, h, n))), 0.92);
     }
     b.own_sign(key);
     key
+}
+fn paint_blade(g: &Pen, w: f64, h: f64, n: usize) {
+    let text = [
+        "",
+        "서울 · 용산 방면",
+        "부산 · 광주 · 목포 방면",
+        "서울 · 용산 방면",
+        "부산 · 광주 · 목포 방면",
+        "광명행 전철 내리는 곳",
+        "영등포행 셔틀전철",
+    ];
+    g.set_fill_style(css("#123e7c"));
+    g.fill_rect(0., 0., w, h);
+    g.set_fill_style(css("#ffdc52"));
+    g.set_font(Font::new(SANS, 700, 82.));
+    g.fill_text(&n.to_string(), 24., 81., None);
+    g.set_fill_style(css("#fff"));
+    g.fill_rect(90., 10., 3., h - 20.);
+    g.set_font(Font::new(APPLE, 700, 48.));
+    g.fill_text(text[n], 115., 70., 505.);
 }
 
 fn platform(b: &Batch, hall: &Layout, l: f64, r: f64, h: f64, numbers: &[f64], labels: &Signs, bench: Bench) {
@@ -230,7 +228,7 @@ fn platform(b: &Batch, hall: &Layout, l: f64, r: f64, h: f64, numbers: &[f64], l
     for (i, &s) in edges.iter().enumerate() {
         let i = i as f64;
         let edge = if s < 0. { l } else { r };
-        let sign = blade(b, numbers[i as usize]);
+        let sign = blade(b, numbers[i as usize] as usize);
         let q = edge - s * 0.52;
         b.sweep(Mat::BUMPS, start, end, &[P(q - 0.143, h + 0.013), P(q + 0.143, h + 0.013)], 0xffdf72, 0.28, 3.2);
         b.sweep(Mat::PAINT, start, end, &[P(edge - s * 0.03, h + 0.008), P(edge - s * 0.18, h + 0.008)], 0xdedcd6, 1., 3.2);
@@ -559,8 +557,18 @@ mod tests {
             let l = gwangmyeong_layout(st.d, c.dir);
             let mut row = vec![l.center, l.start, l.end];
             row.extend(l.tracks);
-            let model = drawn(&c, |b| gwangmyeong_station(b, st, &[], &labels(&KIT, true), f, 0., &bench(b)));
-            vec![Value::from(row), model].into()
+            let model = drawn(&c, |b| gwangmyeong_station(b, st, &[], &labels(&KIT), f, 0., &bench(b)));
+            let glazing = KIT.material(mat("gwangmyeong-glazing"));
+            vec![Value::from(row), model, (&*glazing).into()].into()
         });
+    }
+
+    #[test]
+    fn boards_equal_the_web() {
+        let web = seoul_canvas::trace::Web::run("west");
+        for key in web.names().into_iter().filter(|key| key.starts_with(BLADE)) {
+            let number = key[BLADE.len()..].strip_suffix(".0").unwrap().parse().unwrap();
+            web.check(key, |p, w, h| paint_blade(p, w, h, number));
+        }
     }
 }

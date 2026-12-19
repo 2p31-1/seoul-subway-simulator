@@ -1087,6 +1087,7 @@ impl Renderer {
             self.environments.remove(&p.id);
             self.probes.insert(p.id, p);
         }
+        self.native.arrived |= !b.program.is_empty();
         for p in b.program {
             let origin = hash(&[&p.vertex, &p.fragment]);
             let source = Source {
