@@ -1,5 +1,5 @@
 // 도시의 화면 비교용 바탕 장면. 웹 장면 묶음과 함께, 도시를 이식 코드로 다시 만드는 데 필요한 값을 적는다.
-//   node scripts/port/city-base.mjs <포즈> <폴더>
+//   PORT_MATH_WASM=<seoul_math.wasm> node scripts/port/city-base.mjs <포즈> <폴더>
 // 폴더에 <포즈>.scn과 <포즈>.city가 생긴다. cargo run -p seoul-port --features oracle --example city-swap 이 읽는다.
 // 지형은 다른 모듈이므로 도시가 물은 자리의 답(땅 높이, 선로, 물, 건축 한계)을 실제 지형에서 기록해 넘긴다.
 import fs from 'node:fs'
@@ -9,6 +9,8 @@ import {loadPoses,selectPoses} from '../parity/poses.mjs'
 import {bundle} from '../../native/metal/js/host/build.mjs'
 import {load} from '../../native/metal/js/host/node.mjs'
 import {encode} from './encode.mjs'
+import {useChromeMath} from './chrome-math.mjs'
+useChromeMath()
 const [term,out]=process.argv.slice(2)
 if(!out){console.error('city-base.mjs <포즈> <폴더>');process.exit(2)}
 const root=fileURLToPath(new URL('../../',import.meta.url)),code=path.join(root,'.cache','scene-host.js')
@@ -46,8 +48,10 @@ const run=async p=>{
   }
   for(const b of city.built.values())b.dispose()
   city.built.clear();city.last='';city.farKey=''
-  if(city.distantCity)city.distantCity.previous=''
+  city.distantCity.previous='';city.icons.dispose()
   await settle()
+  // 이식 코드가 이름으로 재질을 찾는다.
+  city.icons.mesh.material.name='Seoul landmarks';city.distantCity.blocks.material.name='distant-seoul'
   const ids=o=>{const list=[];o?.traverse(m=>list.push(m.id));return list}
   const roads={},{x,z}=city.origin
   for(let i=Math.floor((x-4200)/250);i<=Math.floor((x+4200)/250);i++)for(let j=Math.floor((z-4200)/250);j<=Math.floor((z+4200)/250);j++)
@@ -60,7 +64,10 @@ const run=async p=>{
     clear:!!city.distantCity.blocks?.visible})}
 }
 for(const p of selectPoses(await loadPoses(),[term])){
-  const context=load(fs.readFileSync(code,'utf8'),code)
+  // 장면 코드를 실행하기 전에 Math를 Chrome의 값으로 바꾼다. 끝자리가 다르면 기록한 자리를 찾지 못한다.
+  const context=load(''),math=context.evaluate('Math')
+  for(const name of Object.getOwnPropertyNames(Math))if(typeof Math[name]==='function')math[name]=Math[name]
+  context.evaluate(fs.readFileSync(code,'utf8'))
   context.input=JSON.stringify(p)
   const {buffer,port,errors}=await context.evaluate('('+run+')(JSON.parse(input))')
   if(errors.length)console.error(errors.join('\n'))
