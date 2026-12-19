@@ -227,6 +227,11 @@ pub trait SceneSink {
     fn set_transform(&mut self, id: ModelId, node: usize, local: &Matrix4);
     fn set_node_visible(&mut self, id: ModelId, node: usize, visible: bool);
     fn set_draw_visible(&mut self, id: ModelId, draw: usize, visible: bool);
+    /// `castShadow` and `receiveShadow` of a draw already shown. The default
+    /// body only serves the recorders in tests that never get the call.
+    fn set_draw_shadow(&mut self, _id: ModelId, _draw: usize, _cast: bool, _receive: bool) {
+        unimplemented!("set_draw_shadow")
+    }
     /// Overwrite instances from `first` on.
     fn write_instances(&mut self, id: ModelId, draw: usize, first: usize, instances: &[Instance]);
     /// Draw only the first `count` instances.
