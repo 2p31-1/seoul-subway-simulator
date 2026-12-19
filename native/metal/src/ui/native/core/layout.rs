@@ -58,8 +58,8 @@ pub enum Fit {
 pub enum Field {
     /// Chosen entry of a list.
     Select(String),
-    /// Seconds are not shown: "14:05".
-    Time(String),
+    /// "14:05", and which of noon, hour and minute is being typed.
+    Time(String, Option<usize>),
     /// A slider from 0 to 1.
     Range { value: f32, accent: Color },
     Text { value: String, placeholder: &'static str, caret: Option<usize> },

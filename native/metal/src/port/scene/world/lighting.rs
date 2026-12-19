@@ -141,6 +141,9 @@ pub struct Lighting {
     pub backdrop_intensity: f64,
     pub reflection: Reflection,
     pub reflection_intensity: f64,
+    /// The same before a station is mixed in, as it is while the probe of
+    /// the station is taken.
+    pub probe_intensity: f64,
     pub reflection_yaw: f64,
     pub exposure: f64,
     pub daylight: f64,
@@ -388,6 +391,7 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
         reflection,
         reflection_intensity: 0.065 + 0.285 * interior + if surface { 0.27 } else { 0.36 } * exterior_light,
         reflection_yaw: if surface { 0. } else { pt.yaw + PI * 0.25 },
+        probe_intensity: 0.,
         exposure: mix(0.94 - 0.17 * station, pick(1.01, 0.81, 0.57), outside),
         daylight: if seoul { outside } else { 0. },
         outside,
@@ -414,6 +418,7 @@ impl Lighting {
     /// Near an underground station, reflect its actual walls and lamps.
     /// The renderer keeps one probe, retaken when `index` changes.
     pub fn reflect_station(&mut self, c: &Course, view: &View) {
+        self.probe_intensity = self.reflection_intensity;
         let airborne = view.flying() && view.flight.sky;
         let underground = if view.flying() { !airborne } else { c.tunnel(view.eye_distance) };
         let surface = c.line.code.starts_with('K') && !underground;

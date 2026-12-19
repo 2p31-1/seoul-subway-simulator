@@ -62,8 +62,14 @@ final class NativeGameView: UIView {
         wheel.allowedScrollTypesMask = .all
         wheel.allowedTouchTypes = []
         addGestureRecognizer(wheel)
-        NotificationCenter.default.addObserver(
-            self, selector: #selector(describe), name: UIAccessibility.voiceOverStatusDidChangeNotification, object: nil)
+        for name in [
+            UIAccessibility.voiceOverStatusDidChangeNotification,
+            UIAccessibility.switchControlStatusDidChangeNotification,
+            UIAccessibility.reduceMotionStatusDidChangeNotification,
+            UIAccessibility.darkerSystemColorsStatusDidChangeNotification,
+        ] {
+            NotificationCenter.default.addObserver(self, selector: #selector(assist), name: name, object: nil)
+        }
     }
 
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
@@ -129,6 +135,7 @@ final class NativeGameView: UIView {
             "query": query,
             "width": width, "height": height, "scale": Double(scale),
             "insets": [edge.top, edge.right, edge.bottom, edge.left].map(Double.init),
+            "silent": AudioSession.silenced,
         ]
         guard let json = try? JSONSerialization.data(withJSONObject: options),
               let text = String(data: json, encoding: .utf8) else { return }
@@ -139,7 +146,7 @@ final class NativeGameView: UIView {
             state.error = "화면을 만들지 못했습니다."
             onState?(state)
         }
-        describe()
+        assist()
     }
 
     // MARK: Frames
@@ -147,9 +154,28 @@ final class NativeGameView: UIView {
     private func tick(_ time: CFTimeInterval) {
         guard app != nil else { return }
         seoul_metal_app_frame(app, time)
+        pulse(seoul_metal_app_haptic(app))
         let news = seoul_metal_app_news(app)
         if news & UInt32(SEOUL_METAL_APP_STATE) != 0 { readState() }
         if news & UInt32(SEOUL_METAL_APP_ELEMENTS) != 0 { readElements() }
+    }
+
+    // MARK: Haptics
+
+    private let step = UISelectionFeedbackGenerator()
+    private let neutral = UIImpactFeedbackGenerator(style: .rigid)
+    private let emergency = UINotificationFeedbackGenerator()
+
+    /// The lever has a detent at every step; N and the emergency brake feel
+    /// different. The system setting for haptics applies.
+    private func pulse(_ kind: UInt32) {
+        switch kind {
+        case 1: step.selectionChanged()
+        case 2: neutral.impactOccurred()
+        case 3: emergency.notificationOccurred(.warning)
+        default: return
+        }
+        step.prepare()
     }
 
     func setActive(_ active: Bool) {
@@ -254,8 +280,11 @@ final class NativeGameView: UIView {
     /// the app that one runs.
     private static let tested = UserDefaults.standard.bool(forKey: "NativeElements")
 
-    @objc private func describe() {
-        let wanted = Self.tested || UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning
+    @objc private func assist() {
+        let reader = UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning
+        seoul_metal_app_set_comfort(app, UIAccessibility.isReduceMotionEnabled, reader,
+                                    UIAccessibility.isDarkerSystemColorsEnabled)
+        let wanted = Self.tested || reader
         guard wanted != describing else { return }
         describing = wanted
         if !wanted { elements = [] }
@@ -286,7 +315,20 @@ final class NativeGameView: UIView {
         }
     }
     override var isAccessibilityElement: Bool { get { false } set {} }
-    override var accessibilityElements: [Any]? { get { elements } set {} }
+    /// The text field being edited stands in for its picture, so that
+    /// assistive technology finds the keyboard's focus.
+    override var accessibilityElements: [Any]? {
+        get {
+            guard keyboard.isFirstResponder else { return elements }
+            let at = keyboard.frame
+            let under = elements.first {
+                $0.accessibilityTraits.contains(.searchField) && $0.accessibilityFrameInContainerSpace.intersects(at)
+            }
+            keyboard.accessibilityLabel = under?.accessibilityLabel
+            return elements.map { $0 === under ? keyboard : $0 }
+        }
+        set {}
+    }
 
     /// A tap in the middle, as a finger would do it.
     fileprivate func activate(_ rect: CGRect) {
@@ -325,9 +367,10 @@ private final class FieldProxy: UITextField, UITextFieldDelegate {
     init() {
         super.init(frame: .zero)
         // Hidden views cannot become first responder.
-        alpha = 0.01
+        alpha = 0.02
         isUserInteractionEnabled = false
-        isAccessibilityElement = false
+        textColor = .clear
+        tintColor = .clear
         autocorrectionType = .no
         autocapitalizationType = .none
         spellCheckingType = .no

@@ -18,7 +18,6 @@ mod leaves;
 mod seated;
 pub mod settings;
 #[allow(dead_code)]
-mod skins;
 pub mod surface;
 mod traffic;
 #[allow(dead_code)]

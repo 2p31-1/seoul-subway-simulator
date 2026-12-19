@@ -29,6 +29,8 @@ export function course(key,dir,type,pick=()=>true){
 }
 export const kit=new Surfaces()
 await kit.load(()=>{})
+// Rust의 KIT과 같이 처음부터 둔다. 있고 없음에 따라 나무와 차가 생긴다.
+for(const key of ['Seoul foliage','Seoul road vehicles'])kit.set(key,new MeshBasicMaterial())
 /** 한 묶음에 그린 뒤 그룹을 돌려준다. */
 export function drawn(c,draw){const b=new Batch(c,kit,'');draw(b);return b.finish().group}
 export const station=(c,code)=>c.stations.find(s=>s.stop.code===code)

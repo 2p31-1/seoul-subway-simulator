@@ -1,7 +1,7 @@
 //! 패스별 GPU 시간. `--frames`로 잴 때만 켠다.
 //!
-//! Apple GPU는 다음 패스의 정점 단계와 앞 패스의 조각 단계를 겹쳐 돌리므로
-//! 패스 시간의 합이 프레임 시간보다 클 수 있다.
+//! Apple GPU는 다음 패스의 정점 단계와 앞 패스의 조각 단계를 겹쳐 돌린다. 그래서 패스마다
+//! 앞 패스가 끝난 뒤의 몫만 센다. 이렇게 하면 합이 프레임의 GPU 시간과 같다.
 use std::collections::BTreeMap;
 use wgpu as g;
 
@@ -65,7 +65,7 @@ impl Profiler {
         })
     }
 
-    pub fn resolve(&self, encoder: &mut g::CommandEncoder) {
+    fn resolve(&self, encoder: &mut g::CommandEncoder) {
         let count = self.names.len() as u32 * 2;
         if count > 0 {
             encoder.resolve_query_set(&self.set, 0..count, &self.resolved, 0);
@@ -74,7 +74,12 @@ impl Profiler {
     }
 
     /// 제출한 프레임이 끝난 뒤 한 번 부른다.
-    pub fn collect(&mut self, device: &g::Device) {
+    ///
+    /// 마지막 패스의 눈금은 같은 명령 버퍼 안에서 옮기면 아직 쓰이지 않았을 수 있어 따로 제출한다.
+    pub fn collect(&mut self, device: &g::Device, queue: &g::Queue) {
+        let mut encoder = device.create_command_encoder(&Default::default());
+        self.resolve(&mut encoder);
+        queue.submit([encoder.finish()]);
         let names = std::mem::take(&mut self.names);
         if names.is_empty() {
             return;
@@ -85,9 +90,15 @@ impl Profiler {
         {
             let data = self.copy.slice(..).get_mapped_range().unwrap();
             let ticks: Vec<u64> = data.as_chunks().0.iter().map(|b| u64::from_le_bytes(*b)).collect();
-            for (name, t) in names.into_iter().zip(ticks.chunks_exact(2)) {
-                *frame.entry(name).or_default() += t[1].saturating_sub(t[0]) as f64 * self.period;
+            let mut passes: Vec<_> = names.into_iter().zip(ticks.chunks_exact(2)).collect();
+            passes.sort_by_key(|(_, t)| t[1]);
+            let first = passes.iter().map(|(_, t)| t[0]).min().unwrap_or(0);
+            let mut end = first;
+            for (name, t) in passes {
+                *frame.entry(name).or_default() += t[1].saturating_sub(end.max(t[0])) as f64 * self.period;
+                end = end.max(t[1]);
             }
+            frame.insert("전체".into(), (end - first) as f64 * self.period);
         }
         self.copy.unmap();
         for (name, ms) in frame {

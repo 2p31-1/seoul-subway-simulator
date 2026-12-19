@@ -32,8 +32,17 @@ pub struct Adjacent {
 pub struct Clearance {
     // Never iterated, so the order of the keys does not matter.
     bins: KeyMap<u64, Vec<Sample>>,
+    #[cfg(test)]
+    sampled: Option<Box<Floor>>,
 }
+#[cfg(test)]
+type Floor = dyn Fn(f64, f64, f64, f64, f64) -> f64 + Send + Sync;
 impl Clearance {
+    /// The stand-in `{floor: ...}` of the case files.
+    #[cfg(test)]
+    pub fn sampled(floor: impl Fn(f64, f64, f64, f64, f64) -> f64 + Send + Sync + 'static) -> Self {
+        Self { sampled: Some(Box::new(floor)), ..Self::default() }
+    }
     pub fn new(c: &Course) -> Self {
         let mut bins: KeyMap<u64, Vec<Sample>> = KeyMap::default();
         let mut push = |s: Sample| bins.entry(cell(js::floor(s.x / SIZE), js::floor(s.z / SIZE))).or_default().push(s);
@@ -72,7 +81,7 @@ impl Clearance {
             }
             d += 3.;
         }
-        Self { bins }
+        Self { bins, ..Self::default() }
     }
     pub fn adjacent(&self, x: f64, z: f64) -> Adjacent {
         let mut out = Adjacent { distance: 60., height: 0. };
@@ -90,6 +99,10 @@ impl Clearance {
         out
     }
     pub fn floor(&self, x: f64, z: f64, w: f64, l: f64, rotation: f64) -> f64 {
+        #[cfg(test)]
+        if let Some(floor) = &self.sampled {
+            return floor(x, z, w, l, rotation);
+        }
         assert!((x + z + w + l + rotation).is_finite(), "Invalid scenery footprint");
         let (cs, sn) = (js::cos(rotation), js::sin(rotation));
         let ex = (js::abs(cs) * w + js::abs(sn) * l) * 0.5 + 4.;

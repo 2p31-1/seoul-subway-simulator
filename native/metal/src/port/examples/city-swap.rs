@@ -14,13 +14,14 @@ use seoul_port::material::Surfaces;
 use seoul_port::model::{Instance, Model, ModelId, SceneSink};
 use seoul_port::oracle::{Value, course, read};
 use seoul_port::scene::clearance::Clearance;
-use seoul_port::scene::cityscape::{Blocks, City, Job, Skyline, View};
+use seoul_port::scene::cityscape::{Blocks, City, Job, Piece, Skyline, View};
 use seoul_port::scene::materials::LightMode;
 use seoul_port::scene::seoul_land::{LandData, SeoulLand};
 use seoul_port::scene::seoul_facades::{SeoulBlock, load_seoul_trees};
 use seoul_port::scene::shop_map::load_shop_map;
 use seoul_port::scene::street_finish::Streets;
 use seoul_port::scn::Packet;
+use seoul_port::seoul::network::{Database, departure};
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 use std::time::Instant;
@@ -72,7 +73,16 @@ fn main() {
     load_shop_map(&std::fs::read(format!("{public}data/seoul-shops.bin")).unwrap()).unwrap();
     let packet = std::fs::read(format!("{base}.scn")).unwrap();
     let input = read(&mut std::fs::read(format!("{base}.city")).unwrap().as_slice());
-    let (course, kit) = (course(&input), Surfaces::open());
+    let mut course = course(&input);
+    // The clearance at Seongsu looks at all four tracks of the junction.
+    let db = Database::read(&std::fs::read(format!("{public}data/seoul.json")).unwrap()).unwrap();
+    let code = course.line.code.clone();
+    if code == "K2" || code == "K2S" {
+        let (_, tracks) = departure(&db, &code, 0, 1., None, None);
+        let line = Arc::get_mut(&mut course).unwrap();
+        Arc::make_mut(&mut line.track).seongsu = tracks[&code][0].seongsu.clone();
+    }
+    let kit = Surfaces::open();
     load_seoul_trees(&kit);
     let data = LandData::load().unwrap();
     let envelope = Arc::new(Clearance::new(&course));
@@ -119,6 +129,12 @@ fn main() {
         let piece = skyline.city.make(job);
         if matches!(job, Job::Horizon(..)) || t.elapsed().as_millis() > 8 {
             println!("{job:?} in {:.2} ms", t.elapsed().as_secs_f64() * 1e3);
+        }
+        // Every tile has signs of its own: one name for the shops, none for the cafés.
+        if let (Job::Tile((i, j), _), Piece::Tile(model)) = (job, &piece) {
+            for draw in model.draws.iter().filter(|d| matches!(&*kit.material(d.material).name, "" | "Seoul shop signs")) {
+                kit.edit(draw.material, false, |m| m.name += &format!(" {i},{j}"));
+            }
         }
         skyline.accept(&mut stage, job, piece);
     }

@@ -8,13 +8,13 @@ use crate::material::Surfaces;
 use crate::model::Model;
 use crate::scene::bridges::spans;
 use crate::scene::cityscape::{self, City};
-use crate::scene::geometry::Batch;
+use crate::scene::geometry::{Batch, OnStreet};
 use crate::scene::gyeongwon_river::CrossingMotion;
 use crate::scene::magok::magok_bridge;
 use crate::scene::seoul_bridges::seoul_bridge;
 use crate::scene::seoul_facades::MIRROR_LAYER;
 use crate::scene::station::Station;
-use crate::scene::way::track_section;
+use crate::scene::way::track_beside;
 use crate::scene::wayside::Lamps;
 use std::sync::Arc;
 
@@ -42,7 +42,14 @@ pub enum Rank {
 }
 pub enum Job {
     Plain,
+    /// Trees and signs keep clear of these roads.
+    Beside(OnStreet),
     Plot(Order),
+}
+impl Job {
+    fn streets(self) -> Option<OnStreet> {
+        if let Self::Beside(streets) = self { Some(streets) } else { None }
+    }
 }
 pub enum Piece {
     Section(Section),
@@ -87,16 +94,17 @@ impl Workshop {
     pub fn make(&self, key: Key, job: Job) -> Piece {
         let (c, kit) = (&self.course, &self.kit);
         match (key, job) {
-            (Key::Section(i), _) => {
+            (Key::Section(i), job) => {
                 let (a, z) = (i as f64 * super::stream::SECTION, (i + 1) as f64 * super::stream::SECTION);
-                let mut s = track_section(c, kit, a, z);
+                let mut s = track_beside(c, kit, a, z, job.streets());
                 let crossing = (c.line.code == "Kc").then(|| CrossingMotion::new(c, a, z, &mut s.model)).flatten();
                 Piece::Section(Section { model: s.model, lamps: s.lamps, crossing })
             }
-            (Key::Station(i), _) => Piece::Station(Box::new(Station::new(c, kit, &c.stations[i], &self.net))),
-            (Key::Bridge(i), _) => {
+            (Key::Station(i), job) => Piece::Station(Box::new(Station::beside(c, kit, &c.stations[i], &self.net, job.streets()))),
+            (Key::Bridge(i), job) => {
                 let span = spans(c)[i];
-                let b = Batch::new(c, kit, "River bridge");
+                let mut b = Batch::new(c, kit, "River crossing");
+                b.streets = job.streets();
                 let magok = c.line.code == "Ke" && c.frame((span.a + span.b) / 2.).x > -25000.;
                 let mut model = if magok { magok_bridge(b, span.a, span.b) } else { seoul_bridge(b, span.a, span.b) };
                 model.draws.iter_mut().for_each(|d| d.layers |= MIRROR_LAYER);
