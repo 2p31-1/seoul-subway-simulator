@@ -128,7 +128,9 @@ fn start_cost() {
         }
     };
     time("speech", &|| drop(speech::Speech::new()));
-    time("voices", &|| drop(speech::Speech::new().voices()));
+    // What a departure takes when the system has not listed them.
+    time("voices so far", &|| println!("{:?}", speech::Speech::new().voices(false).map(|v| v.len())));
+    time("voices", &|| drop(speech::Speech::new().voices(true)));
     time("queue", &|| drop(device::Queue::offline()));
     let train = Train { code: "K3", number: "312025", length: 20. };
     time("mixer", &|| drop(Mixer::new(f64::from(RATE), &train)));

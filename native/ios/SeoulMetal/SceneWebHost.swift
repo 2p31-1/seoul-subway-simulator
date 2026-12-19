@@ -1,3 +1,4 @@
+#if DEBUG
 import UIKit
 import WebKit
 
@@ -192,3 +193,4 @@ private struct SceneReader: Sendable {
         return nil
     }
 }
+#endif

@@ -1,3 +1,4 @@
+#if DEBUG
 import UIKit
 
 /// The complete web game: the page on top, its scene in Metal below.
@@ -94,3 +95,4 @@ final class SceneWebViewController: UIViewController {
         }
     }
 }
+#endif
