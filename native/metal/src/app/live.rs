@@ -725,8 +725,8 @@ pub fn launch(
 ///   `until <expression>` for up to ten minutes of page time
 ///   `print <expression>`, `memory <label>` of this process
 ///   `shot <file.png>`
-///   `assert <expression>` fails the replay with the line
 ///   `mark`             leave the frames so far out of the times at the end
+///   `assert <expression>` fails the replay with the line
 /// `scale` is the number of pixels per point, 2 on a Retina display.
 pub fn replay(
     setup: Setup,
@@ -741,10 +741,10 @@ pub fn replay(
     let mut worker = Worker::spawn(setup, (width, height, scale));
     let mut clock = 0.;
     let mut sound = record.map(|_| Sound::offline());
-    let mut times = [Vec::new(), Vec::new()];
+    let mut times = [Vec::new(), Vec::new(), Vec::new()];
     let mut step = |worker: &mut Worker,
                     stage: &mut Stage,
-                    times: &mut [Vec<f64>; 2]|
+                    times: &mut [Vec<f64>; 3]|
      -> Result<(), String> {
         clock += 1. / 60.;
         worker.advance(1. / 60., start_wall + clock * 1000.);
@@ -763,9 +763,10 @@ pub fn replay(
         if stage.shown && stage.stale {
             let (start, known) = (Instant::now(), stage.scene.gpu.pipelines());
             stage.scene.render([stage.size.0, stage.size.1]);
+            times[1].push(start.elapsed().as_secs_f64() * 1000.);
             stage.scene.wait();
             let spent = start.elapsed().as_secs_f64() * 1000.;
-            times[1].push(spent);
+            times[2].push(spent);
             if spent > 50. {
                 let new = stage.scene.gpu.pipelines() - known;
                 println!("느린 화면 {clock:.2}초 {spent:.0} ms, 새 파이프라인 {new}");
@@ -815,13 +816,13 @@ pub fn replay(
                 step(&mut worker, &mut stage, &mut times)?;
                 stage.save(Path::new(rest))?;
             }
+            "mark" => times.iter_mut().for_each(Vec::clear),
             "assert" => {
                 if worker.ask(&format!("!!({rest})"))? != "true" {
                     return Err(format!("확인 실패: {rest}"));
                 }
             }
             "memory" => println!("메모리 {rest}: {:.0} MB", resident()),
-            "mark" => times.iter_mut().for_each(Vec::clear),
             "print" => println!("{rest} = {}", worker.ask(rest)?),
             _ => return Err(format!("알 수 없는 명령: {line}")),
         }
@@ -830,20 +831,8 @@ pub fn replay(
         std::fs::write(path, sound.wav()).map_err(|e| format!("{}: {e}", path.display()))?;
         println!("Saved {}", path.display());
     }
-    for (name, mut times) in ["작업 스레드", "GPU 완료"].into_iter().zip(times) {
-        if times.is_empty() {
-            continue;
-        }
-        let slow = times.iter().filter(|t| **t > 50.).count();
-        times.sort_by(f64::total_cmp);
-        let at = |q: f64| times[((times.len() - 1) as f64 * q) as usize];
-        println!(
-            "{name} {}프레임 ms: 중앙 {:.2}  95% {:.2}  최대 {:.2}  50 ms 초과 {slow}",
-            times.len(),
-            at(0.5),
-            at(0.95),
-            at(1.)
-        );
+    for (name, times) in ["작업 스레드", "장면 CPU 기록", "장면 GPU 완료까지"].into_iter().zip(&mut times) {
+        report(name, times);
     }
     if stage.failures > 0 {
         return Err(format!("적용하지 못한 장면 묶음 {}개", stage.failures));
@@ -854,6 +843,23 @@ pub fn replay(
     } else {
         Err(format!("페이지 오류\n{errors}"))
     }
+}
+
+fn report(name: &str, times: &mut [f64]) {
+    if times.is_empty() {
+        return;
+    }
+    let slow = times.iter().filter(|t| **t > 50.).count();
+    times.sort_by(f64::total_cmp);
+    let at = |q: f64| times[((times.len() - 1) as f64 * q) as usize];
+    println!(
+        "{name} {}프레임 ms: 중앙 {:.2}  95% {:.2}  99% {:.2}  최대 {:.2}  50 ms 초과 {slow}",
+        times.len(),
+        at(0.5),
+        at(0.95),
+        at(0.99),
+        at(1.)
+    );
 }
 
 /// Resident size of this process in MB, as ps counts it.

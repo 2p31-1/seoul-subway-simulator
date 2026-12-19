@@ -53,11 +53,11 @@ pub struct Update {
     pub cursor: String,
     /// A text field has the focus.
     pub typing: bool,
-    pub fullscreen: bool,
     /// The same, as the system keyboard needs it.
     pub field: Option<access::Field>,
     /// After `Order::Describe`, when something changed.
     pub elements: Option<Vec<access::Element>>,
+    pub fullscreen: bool,
     pub answer: Option<String>,
     /// Milliseconds the step took on the worker.
     pub spent: f64,

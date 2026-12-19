@@ -2231,4 +2231,39 @@ mod tests {
             Value::object([("probe", probe.into()), ("cells", cells.into()), ("gate", seal(model(&b.finish(), &kit)))])
         });
     }
+
+    /// `cargo test -p seoul-port --release --lib -- --ignored --nocapture cost_of_a_cell`
+    #[test]
+    #[ignore = "a measurement, not a check"]
+    fn cost_of_a_cell() {
+        let web = crate::oracle::web("scene/way");
+        let kit = Surfaces::open();
+        kit.set("Seoul foliage", crate::material::Material::standard());
+        let mut all = vec![];
+        for (case, value) in web.entries() {
+            let c = course(&value["input"]);
+            let cells = value["input"]["cells"].nums();
+            let build = |k: f64| track_section(&c, &kit, k * 60., (k + 1.) * 60.).model;
+            // The first round makes what is shared by the cells of a route.
+            cells.iter().for_each(|k| drop(build(*k)));
+            let mut times: Vec<(f64, f64)> = cells
+                .iter()
+                .map(|k| {
+                    let best = (0..3).map(|_| {
+                        let start = std::time::Instant::now();
+                        std::hint::black_box(build(*k));
+                        start.elapsed().as_secs_f64() * 1000.
+                    });
+                    (best.fold(f64::INFINITY, f64::min), *k)
+                })
+                .collect();
+            times.sort_by(|a, b| a.0.total_cmp(&b.0));
+            let (worst, at) = times[times.len() - 1];
+            println!("{case:8} median {:.2} ms, worst {worst:.2} ms at cell {at}", times[times.len() / 2].0);
+            all.extend(times.iter().map(|t| t.0));
+        }
+        all.sort_by(f64::total_cmp);
+        let n = all.len();
+        println!("{n} cells: median {:.2}, 95% {:.2}, worst {:.2} ms", all[n / 2], all[n * 95 / 100], all[n - 1]);
+    }
 }
