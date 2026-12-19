@@ -2,9 +2,7 @@
 //!
 //!     scene-host pose.json [packet.scn] [--frames n] [--write out.scn]
 // The host reads canvas pixels through this module.
-#[allow(dead_code)]
-#[path = "../src/canvas/mod.rs"]
-mod canvas;
+use seoul_canvas as canvas;
 #[path = "../src/host/mod.rs"]
 mod host;
 
