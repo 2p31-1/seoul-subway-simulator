@@ -37,7 +37,7 @@ pub struct Table<'a> {
 }
 /// Size of the diagram in points.
 pub fn chart_size(s: &Space) -> [f32; 2] {
-    let wide = (0.94 * s.width).min(690.);
+    let wide = (0.94 * s.width).min(690.).min(s.width - 34.);
     if s.small() { [wide - 26., (0.25 * s.height).clamp(150., 225.)] } else { [wide - 48., (0.27 * s.height).clamp(140., 245.)] }
 }
 pub fn train_row_height(small: bool) -> f32 {

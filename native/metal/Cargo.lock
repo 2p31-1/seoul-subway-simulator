@@ -1540,6 +1540,7 @@ dependencies = [
  "rail-core",
  "seoul-canvas",
  "seoul-port",
+ "seoul-ui",
  "serde",
  "serde_json",
  "taffy",

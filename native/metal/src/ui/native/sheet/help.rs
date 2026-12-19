@@ -21,6 +21,10 @@ const KEYS: &[&str] = &[
 
 pub(super) fn show(ui: &mut Ui<Act>, touch: bool, small: bool) {
     title(ui, "조작 방법", small);
+    if small {
+        // Paragraphs keep a distance of 14 from the title.
+        gap(ui, 6.);
+    }
     let t = Type::new(14., 400., css("#bfccdb")).line(1.85);
     let fingers = if touch { TOUCH } else { &[] };
     for text in fingers.iter().chain(KEYS) {

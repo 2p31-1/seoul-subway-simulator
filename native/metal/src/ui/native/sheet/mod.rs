@@ -60,6 +60,7 @@ pub fn sheet(ui: &mut Ui<Act>, sheet: &Sheet, space: &Space, scroll: f32) {
         _ => (0.92 * width).min(490.),
     };
     // The browser leaves some room around dialogs.
+    let wide = wide.min(width - 34.);
     let tall = match sheet {
         _ if small => (0.94 * height).min(height - insets[0] - insets[2] - 12.),
         Sheet::Timetable(_) | Sheet::Settings(_) => 0.92 * height,

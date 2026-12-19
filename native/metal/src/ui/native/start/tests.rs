@@ -200,7 +200,7 @@ fn matches_chromium() {
                 active: t.active,
                 over: false,
                 message: None,
-                touch: false,
+                touch: case.touch,
                 scroll: 0.,
             }
         });
