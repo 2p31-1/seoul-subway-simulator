@@ -1,0 +1,560 @@
+//! Keeps the bitmap of the interface: compares the list of drawing
+//! operations with the last one and redraws only what changed.
+use super::{
+    layout::Tree,
+    write::{Draw, Op, Radii, Writer, empty, inside, overlap, shrunk},
+};
+pub use super::write::Glass;
+use crate::canvas::{
+    color::Color,
+    ffi::{Matrix, Rect},
+    surface::{Paint, Path, Stroke, Surface},
+};
+use std::{collections::HashMap, rc::Rc};
+
+#[derive(Default)]
+pub struct Painter {
+    ops: Vec<Op>,
+    /// Blurred rounded rectangles by position below the pixel, size, radius
+    /// and blur.
+    masks: HashMap<[i32; 6], Rc<Mask>>,
+    glass: Vec<Glass>,
+    /// Controls from back to front with the visible device area.
+    order: Vec<(usize, [i32; 4])>,
+    scale: f64,
+}
+struct Mask {
+    coverage: Vec<u8>,
+    width: usize,
+    height: usize,
+    pad: i32,
+}
+
+/// Changed pixels of the interface, for the renderer.
+pub struct Patch {
+    /// Pixels of the whole interface.
+    pub size: (u32, u32),
+    /// Device pixels: left, top, right, bottom. The same as `size` when
+    /// everything is new.
+    pub rect: [i32; 4],
+    /// Premultiplied RGBA of the rectangle, row by row.
+    pub pixels: Vec<u8>,
+    /// All frosted panels, from back to front.
+    pub glass: Vec<Glass>,
+}
+
+/// Premultiplied pixels of a rectangle, with another picture of the same
+/// size behind them.
+pub fn behind(under: &Surface, rect: [i32; 4], pixels: &mut [u8]) {
+    let stride = under.width * 4;
+    let wide = (rect[2] - rect[0]) as usize * 4;
+    if wide == 0 {
+        return;
+    }
+    for (i, row) in pixels.chunks_exact_mut(wide).enumerate() {
+        let start = (rect[1] as usize + i) * stride + rect[0] as usize * 4;
+        for (p, q) in row.chunks_exact_mut(4).zip(under.pixels()[start..start + wide].chunks_exact(4)) {
+            if q[3] == 0 || p[3] == 255 {
+                continue;
+            }
+            let rest = 255 - u32::from(p[3]);
+            for (a, b) in p.iter_mut().zip(q) {
+                *a += ((u32::from(*b) * rest + 127) / 255) as u8;
+            }
+        }
+    }
+}
+
+impl Painter {
+    /// The next picture is drawn completely.
+    pub fn reset(&mut self) {
+        self.ops.clear();
+    }
+    pub fn glass(&self) -> &[Glass] {
+        &self.glass
+    }
+    /// Topmost control under a point of the window, in the painted tree.
+    pub fn hit<A>(&self, tree: &Tree<A>, x: f32, y: f32) -> Option<usize> {
+        let at = [f64::from(x) * self.scale, f64::from(y) * self.scale];
+        let mut found = self.order.iter().rev().filter(|(i, c)| {
+            let inside = at[0] >= f64::from(c[0]) && at[1] >= f64::from(c[1]) && at[0] < f64::from(c[2]) && at[1] < f64::from(c[3]);
+            inside && {
+                let [l, t, w, h] = tree.nodes[*i].area();
+                x >= l && y >= t && x < l + w && y < t + h
+            }
+        });
+        found.next().map(|f| f.0)
+    }
+    /// Redraw what changed. Returns the parts in device pixels: left, top,
+    /// right, bottom.
+    pub fn paint<A>(&mut self, tree: &Tree<A>, scale: f64, surface: &mut Surface) -> Vec<[i32; 4]> {
+        let full = [0, 0, surface.width as i32, surface.height as i32];
+        let mut w = Writer { tree, scale, ops: Vec::with_capacity(self.ops.len() + 16), glass: Vec::new(), clips: Vec::new(), fade: 1., limit: full, order: Vec::new() };
+        w.layer(0);
+        (self.glass, self.order, self.scale) = (w.glass, w.order, scale);
+        let next = w.ops;
+        let mut dirty = if self.ops.is_empty() { vec![full] } else { difference(&self.ops, &next) };
+        self.ops = next;
+        // A blur spreads changes below it over its whole area.
+        for d in &mut dirty {
+            for op in &self.ops {
+                if matches!(op.draw, Draw::Backdrop(..)) && !empty(overlap(*d, op.bounds)) {
+                    *d = hull(*d, op.bounds);
+                }
+            }
+            *d = overlap(*d, full);
+        }
+        dirty.retain(|d| !empty(*d));
+        let dirty = joined(dirty);
+        for d in &dirty {
+            self.redraw(*d, surface);
+        }
+        dirty
+    }
+    fn redraw(&mut self, dirty: [i32; 4], surface: &mut Surface) {
+        surface.save();
+        let area = Rect { x: f64::from(dirty[0]), y: f64::from(dirty[1]), w: f64::from(dirty[2] - dirty[0]), h: f64::from(dirty[3] - dirty[1]) };
+        surface.clip_rect(area);
+        surface.clear(area);
+        let mut hidden = 0;
+        for i in 0..self.ops.len() {
+            let op = &self.ops[i];
+            let nests = matches!(op.draw, Draw::Clip(..) | Draw::Fade(_));
+            if hidden > 0 {
+                hidden += i32::from(nests) - i32::from(matches!(op.draw, Draw::Pop));
+                continue;
+            }
+            if empty(overlap(op.bounds, dirty)) && !matches!(op.draw, Draw::Pop) {
+                hidden = i32::from(nests);
+                continue;
+            }
+            draw(&mut self.masks, op, surface);
+        }
+        surface.restore();
+    }
+
+}
+type Masks = HashMap<[i32; 6], Rc<Mask>>;
+
+fn draw(masks: &mut Masks, op: &Op, s: &mut Surface) {
+    let m = op.matrix;
+    let outline = |r: &Rect, q: &Radii| {
+        let mut p = Path::default();
+        if q.as_flattened().iter().all(|&v| v == 0.) {
+            p.rect(Matrix::ONE, *r);
+        } else {
+            p.round_rect(Matrix::ONE, *r, *q);
+        }
+        p
+    };
+    match &op.draw {
+        Draw::Clip(r, q) => {
+            s.save();
+            s.set_matrix(m);
+            s.clip(&outline(r, q), false);
+        }
+        Draw::Fade(a) => {
+            s.save();
+            s.begin_layer(f64::from(*a));
+        }
+        Draw::Pop => s.restore_layer(),
+        Draw::Fill(r, q, c) => {
+            s.set_matrix(m);
+            s.fill(&outline(r, q), &Paint::Solid(*c), false);
+        }
+        Draw::Gradient(r, q, g) => {
+            s.set_matrix(m);
+            s.fill(&outline(r, q), &Paint::Gradient(g.clone()), false);
+        }
+        Draw::Ring(r, q, r2, q2, c) => {
+            s.set_matrix(m);
+            let mut p = outline(r, q);
+            if r2.w > 0. && r2.h > 0. {
+                p.add(&outline(r2, q2), Matrix::ONE);
+            }
+            s.fill(&p, &Paint::Solid(*c), true);
+        }
+        Draw::Shadow(r, q, sh) => {
+            s.save();
+            s.set_matrix(m);
+            // Shadows are not drawn below their own box.
+            let mut p = Path::default();
+            let far = f64::from(sh.blur + sh.spread.abs() + sh.x.abs() + sh.y.abs()) * 2. + 8.;
+            p.rect(Matrix::ONE, inside(*r, [-far; 4]));
+            p.add(&outline(r, q), Matrix::ONE);
+            s.clip(&p, true);
+            let g = f64::from(sh.spread);
+            let mut b = inside(*r, [-g; 4]);
+            let q = q.map(|v| v.map(|v| if v > 0. { (v + g).max(0.) } else { 0. }));
+            b.x += f64::from(sh.x);
+            b.y += f64::from(sh.y);
+            if sh.blur == 0. {
+                s.fill(&outline(&b, &q), &Paint::Solid(sh.color), false);
+            } else {
+                soft(masks, s, b, q, f64::from(sh.blur) / 2., sh.color, false);
+            }
+            s.restore();
+        }
+        Draw::Inset(r, q, sh) => {
+            s.save();
+            s.set_matrix(m);
+            s.clip(&outline(r, q), false);
+            let g = f64::from(sh.spread);
+            let mut hole = inside(*r, [g; 4]);
+            hole.x += f64::from(sh.x);
+            hole.y += f64::from(sh.y);
+            let q = shrunk(*q, [g; 4]);
+            if sh.blur == 0. {
+                let mut p = Path::default();
+                p.rect(Matrix::ONE, inside(*r, [-100.; 4]));
+                p.add(&outline(&hole, &q), Matrix::ONE);
+                s.fill(&p, &Paint::Solid(sh.color), true);
+            } else {
+                soft(masks, s, hole, q, f64::from(sh.blur) / 2., sh.color, true);
+            }
+            s.restore();
+        }
+        Draw::Text { shape, range, x, y, spacing, color, shadow } => {
+            s.set_matrix(m);
+            let k = m.det().abs().sqrt() as f32;
+            let paint = |s: &mut Surface| {
+                for run in &shape.runs {
+                    let a = run.source.partition_point(|&i| i < range.start);
+                    let b = run.source.partition_point(|&i| i < range.end);
+                    s.glyphs(run, a..b, x - f64::from(shape.pen[range.start]), *y, |i| spacing * (i - range.start) as f64, *color);
+                }
+            };
+            // Draw the shadow alone, by moving the text out of sight.
+            if shadow.color.visible() {
+                let away = f64::from(s.width as u32) * 4.;
+                s.save();
+                s.shadow(f64::from(shadow.x * k) + away, f64::from(shadow.y * k), f64::from(shadow.blur * k), shadow.color);
+                s.set_matrix(Matrix::translate(-away, 0.).then(m));
+                paint(s);
+                s.restore();
+            }
+            paint(s);
+        }
+        Draw::Vector(v, shapes) => {
+            s.set_matrix(m.then(*v));
+            for shape in shapes.iter() {
+                if let Some(c) = shape.fill {
+                    s.fill(&shape.path, &Paint::Solid(c), false);
+                }
+                if let Some(p) = &shape.stroke {
+                    // A dash of length zero still shows its round caps.
+                    let ends = i32::from(!p.butt);
+                    let stroke = Stroke { width: f64::from(p.width), cap: ends, join: ends, miter: 4., dash: p.dash.clone(), phase: 0. };
+                    s.stroke(&shape.path, &Paint::Solid(p.color), &stroke);
+                }
+            }
+        }
+        Draw::Image { image, to, brightness, shadow, .. } => {
+            s.save();
+            s.set_matrix(m);
+            if shadow.color.visible() {
+                // The length is a standard deviation here.
+                s.shadow(f64::from(shadow.x), f64::from(shadow.y), f64::from(shadow.blur) * 2., shadow.color);
+            }
+            if *brightness != 1. {
+                let (w, h) = (to.w.round().max(1.) as usize, to.h.round().max(1.) as usize);
+                let mut t = Surface::new(w, h);
+                t.image_in(image, Rect { x: 0., y: 0., w: w as f64, h: h as f64 }, 3);
+                for p in t.pixels_mut().chunks_exact_mut(4) {
+                    for i in 0..3 {
+                        p[i] = (f32::from(p[i]) * brightness).round().min(f32::from(p[3])) as u8;
+                    }
+                }
+                s.image_in(&t.image(), *to, 3);
+            } else {
+                s.image_in(image, *to, 3);
+            }
+            s.restore();
+        }
+        Draw::Backdrop(r, q, sigma) => {
+            let b = overlap(op.bounds, [0, 0, s.width as i32, s.height as i32]);
+            if empty(b) {
+                return;
+            }
+            let (w, h) = ((b[2] - b[0]) as usize, (b[3] - b[1]) as usize);
+            let width = s.width;
+            let px = s.pixels();
+            let at = |x: usize, y: usize| {
+                let i = ((b[1] as usize + y) * width + b[0] as usize + x) * 4;
+                &px[i..i + 4]
+            };
+            let first = at(0, 0);
+            let row = |y: usize| &px[((b[1] as usize + y) * width + b[0] as usize) * 4..][..w * 4];
+            if (0..h).all(|y| row(y).chunks_exact(4).all(|p| p == first)) {
+                return;
+            }
+            // A wide blur leaves nothing that a smaller picture would lose.
+            let f = ((*sigma / 3.) as usize).clamp(1, 8);
+            let (sw, sh) = (w.div_ceil(f), h.div_ceil(f));
+            let mut tile = vec![0u8; sw * sh * 4];
+            for y in 0..sh {
+                let rows = y * f..((y + 1) * f).min(h);
+                let mut sums = vec![[0u32; 4]; sw];
+                for j in rows.clone() {
+                    for (x, cells) in row(j).chunks(f * 4).enumerate() {
+                        for p in cells.chunks_exact(4) {
+                            for k in 0..4 {
+                                sums[x][k] += u32::from(p[k]);
+                            }
+                        }
+                    }
+                }
+                for (x, sum) in sums.iter().enumerate() {
+                    let n = (rows.len() * (((x + 1) * f).min(w) - x * f)) as u32;
+                    for k in 0..4 {
+                        tile[(y * sw + x) * 4 + k] = ((sum[k] + n / 2) / n) as u8;
+                    }
+                }
+            }
+            blur(&mut tile, sw, sh, *sigma / f as f32);
+            let mut t = Surface::new(sw, sh);
+            t.pixels_mut().copy_from_slice(&tile);
+            s.save();
+            s.set_matrix(m);
+            s.clip(&outline(r, q), false);
+            s.set_matrix(Matrix::ONE);
+            let area = Rect { x: f64::from(b[0]), y: f64::from(b[1]), w: (sw * f) as f64, h: (sh * f) as f64 };
+            s.blend("copy");
+            s.image_in(&t.image(), area, if f > 1 { 2 } else { 0 });
+            s.restore();
+        }
+    }
+}
+
+
+/// A rounded rectangle blurred by a Gaussian.
+fn soft(masks: &mut Masks, s: &mut Surface, r: Rect, q: Radii, sigma: f64, c: Color, inverse: bool) {
+    let pad = (sigma * 3.).ceil() as i32 + 1;
+    let (x, y) = (r.x.floor(), r.y.floor());
+    let key = [r.x - x, r.y - y, r.w, r.h, q[0][0], sigma].map(|v| (v * 64.).round() as i32);
+    if masks.len() > 256 {
+        masks.clear();
+    }
+    let mask = masks.entry(key).or_insert_with(|| {
+        let side = |v: f64| v.ceil().max(0.) as usize + 2 * pad as usize + 1;
+        let (width, height) = (side(r.w), side(r.h));
+        let mut t = Surface::new(width, height);
+        let mut p = Path::default();
+        let at = Rect { x: r.x - x + f64::from(pad), y: r.y - y + f64::from(pad), ..r };
+        p.round_rect(Matrix::ONE, at, q);
+        t.fill(&p, &Paint::Solid(Color::BLACK), false);
+        let alpha: Vec<f32> = t.pixels().chunks_exact(4).map(|p| f32::from(p[3])).collect();
+        Rc::new(Mask { coverage: gaussian(&alpha, width, height, sigma as f32), width, height, pad })
+    });
+    let at = [x as i32 - mask.pad, y as i32 - mask.pad];
+    if inverse {
+        let flipped: Vec<u8> = mask.coverage.iter().map(|v| 255 - v).collect();
+        s.mask(at[0], at[1], mask.width, mask.height, &flipped, c);
+    } else {
+        s.mask(at[0], at[1], mask.width, mask.height, &mask.coverage, c);
+    }
+}
+
+/// Wide kernels are three running averages, whose cost does not depend on
+/// the width. They stay within one step of 255 of the exact result.
+fn gaussian(src: &[f32], w: usize, h: usize, sigma: f32) -> Vec<u8> {
+    if sigma >= 4. {
+        let mut v = src.to_vec();
+        // Two sizes whose combined variance is the wanted one.
+        let ideal = (4. * sigma * sigma + 1.).sqrt();
+        let low = ((ideal as usize - 1) | 1).max(1);
+        let m = ((12. * sigma * sigma - (3 * low * low + 12 * low + 9) as f32) / -((4 * low + 4) as f32)).round().clamp(0., 3.) as usize;
+        for i in 0..3 {
+            let r = (if i < m { low } else { low + 2 }) / 2;
+            average(&mut v, w, h, r);
+        }
+        return v.iter().map(|v| v.round().clamp(0., 255.) as u8).collect();
+    }
+    let n = (sigma * 3.).ceil() as usize;
+    let kernel: Vec<f32> = (0..=n).map(|i| (-0.5 * (i as f32 / sigma).powi(2)).exp()).collect();
+    let total = kernel[0] + 2. * kernel[1..].iter().sum::<f32>();
+    let mut mid = vec![0f32; w * h];
+    for y in 0..h {
+        for x in 0..w {
+            let mut v = src[y * w + x] * kernel[0];
+            for (i, k) in kernel.iter().enumerate().skip(1) {
+                if x >= i {
+                    v += src[y * w + x - i] * k;
+                }
+                if x + i < w {
+                    v += src[y * w + x + i] * k;
+                }
+            }
+            mid[y * w + x] = v / total;
+        }
+    }
+    let mut out = vec![0u8; w * h];
+    let mut sum = vec![0f32; w];
+    for y in 0..h {
+        for (s, v) in sum.iter_mut().zip(&mid[y * w..]) {
+            *s = v * kernel[0];
+        }
+        for (i, k) in kernel.iter().enumerate().skip(1) {
+            for row in [y.checked_sub(i), Some(y + i).filter(|&r| r < h)].into_iter().flatten() {
+                for (s, v) in sum.iter_mut().zip(&mid[row * w..]) {
+                    *s += v * k;
+                }
+            }
+        }
+        for (o, s) in out[y * w..].iter_mut().zip(&sum) {
+            *o = (s / total).round() as u8;
+        }
+    }
+    out
+}
+
+/// Mean over 2r + 1 samples in both directions. Outside is empty.
+fn average(v: &mut Vec<f32>, w: usize, h: usize, r: usize) {
+    let k = 1. / (2 * r + 1) as f32;
+    let mut out = vec![0f32; w * h];
+    for y in 0..h {
+        let row = &v[y * w..(y + 1) * w];
+        let mut sum: f64 = row[..r.min(w)].iter().map(|&v| f64::from(v)).sum();
+        for x in 0..w {
+            if x + r < w {
+                sum += f64::from(row[x + r]);
+            }
+            if x > r {
+                sum -= f64::from(row[x - r - 1]);
+            }
+            out[y * w + x] = sum as f32 * k;
+        }
+    }
+    let mut sum = vec![0f64; w];
+    for row in out.chunks_exact(w).take(r) {
+        sum.iter_mut().zip(row).for_each(|(s, v)| *s += f64::from(*v));
+    }
+    for y in 0..h {
+        if y + r < h {
+            sum.iter_mut().zip(&out[(y + r) * w..]).for_each(|(s, v)| *s += f64::from(*v));
+        }
+        if y > r {
+            sum.iter_mut().zip(&out[(y - r - 1) * w..]).for_each(|(s, v)| *s -= f64::from(*v));
+        }
+        v[y * w..(y + 1) * w].iter_mut().zip(&sum).for_each(|(o, s)| *o = *s as f32 * k);
+    }
+}
+
+/// Three box blurs of premultiplied pixels, with mirrored edges.
+pub fn blur(px: &mut [u8], w: usize, h: usize, sigma: f32) {
+    let ideal = ((12. * sigma * sigma / 3.) + 1.).sqrt();
+    let r = ((ideal - 1.) / 2.).round().max(0.) as usize;
+    if r == 0 {
+        return;
+    }
+    let mut line = Vec::new();
+    let mut pass = |px: &mut [u8], n: usize, start: usize, step: usize| {
+        let mirror = |i: isize| {
+            let n = n as isize;
+            let m = i.rem_euclid(2 * n);
+            (if m >= n { 2 * n - 1 - m } else { m }) as usize
+        };
+        let div = (2 * r + 1) as u32;
+        line.clear();
+        line.extend((0..n).map(|i| <[u8; 4]>::try_from(&px[start + i * step..start + i * step + 4]).unwrap()));
+        let mut sum = [0u32; 4];
+        for i in -(r as isize)..=r as isize {
+            for k in 0..4 {
+                sum[k] += u32::from(line[mirror(i)][k]);
+            }
+        }
+        for i in 0..n {
+            for k in 0..4 {
+                px[start + i * step + k] = ((sum[k] + div / 2) / div) as u8;
+            }
+            let (a, b) = (line[mirror(i as isize - r as isize)], line[mirror((i + r + 1) as isize)]);
+            for k in 0..4 {
+                sum[k] = sum[k] + u32::from(b[k]) - u32::from(a[k]);
+            }
+        }
+    };
+    for _ in 0..3 {
+        for y in 0..h {
+            pass(px, w, y * w * 4, 4);
+        }
+        for x in 0..w {
+            pass(px, h, x * 4, w * 4);
+        }
+    }
+}
+
+fn hull(a: [i32; 4], b: [i32; 4]) -> [i32; 4] {
+    [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]
+}
+/// Merge rectangles while that costs little more than drawing them apart.
+pub(crate) fn joined(mut list: Vec<[i32; 4]>) -> Vec<[i32; 4]> {
+    let area = |r: [i32; 4]| i64::from(r[2] - r[0]) * i64::from(r[3] - r[1]);
+    let mut i = 0;
+    while i < list.len() {
+        let close = (i + 1..list.len()).find(|&j| {
+            let (a, b) = (list[i], list[j]);
+            area(hull(a, b)) <= (area(a) + area(b)) * 5 / 4 + 4096
+        });
+        match close {
+            Some(j) => {
+                let other = list.swap_remove(j);
+                list[i] = hull(list[i], other);
+                // The larger one may now reach an earlier rectangle.
+                i = 0;
+            }
+            None => i += 1,
+        }
+    }
+    list
+}
+/// Bounds of everything which appears in only one of two lists.
+fn difference(a: &[Op], b: &[Op]) -> Vec<[i32; 4]> {
+    let head = a.iter().zip(b).take_while(|(x, y)| x.key == y.key).count();
+    let tail = a[head..].iter().rev().zip(b[head..].iter().rev()).take_while(|(x, y)| x.key == y.key).count();
+    let (a, b) = (&a[head..a.len() - tail], &b[head..b.len() - tail]);
+    let mut count: HashMap<u64, i32> = HashMap::new();
+    for op in a {
+        *count.entry(op.key).or_default() += 1;
+    }
+    for op in b {
+        *count.entry(op.key).or_default() -= 1;
+    }
+    let list = a.iter().chain(b).filter(|op| count[&op.key] != 0 && !empty(op.bounds));
+    joined(list.map(|op| op.bounds).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn distant_changes_are_drawn_apart() {
+        let (left, right) = ([0, 900, 200, 1000], [2600, 900, 2800, 1000]);
+        assert_eq!(joined(vec![left, right, [10, 910, 60, 950]]), [left, right]);
+        assert_eq!(joined(vec![[0, 0, 100, 100], [90, 0, 200, 100]]), [[0, 0, 200, 100]]);
+    }
+
+    #[test]
+    fn fast_shadows_match_the_exact_kernel() {
+        let (w, h) = (90, 70);
+        let src: Vec<f32> = (0..w * h)
+            .map(|i| if (30..60).contains(&(i % w)) && (25..45).contains(&(i / w)) { 255. } else { 0. })
+            .collect();
+        for sigma in [4f32, 6.5, 9.] {
+            let fast = gaussian(&src, w, h, sigma);
+            for (x, y) in [(45, 35), (30, 35), (45, 20), (24, 24), (60, 46)] {
+                let mut exact = (0., 0.);
+                for j in 0..h {
+                    for i in 0..w {
+                        let d = ((i as f32 - x as f32).powi(2) + (j as f32 - y as f32).powi(2)) / (2. * sigma * sigma);
+                        exact.0 += src[j * w + i] * (-d).exp();
+                        exact.1 += (-d).exp();
+                    }
+                }
+                let exact = exact.0 / (2. * std::f32::consts::PI * sigma * sigma);
+                let got = f32::from(fast[y * w + x]);
+                assert!((got - exact).abs() < 4., "{sigma} {x},{y}: {got} for {exact}");
+            }
+        }
+    }
+}

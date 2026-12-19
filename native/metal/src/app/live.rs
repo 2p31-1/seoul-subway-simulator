@@ -7,21 +7,21 @@ use crate::{
         page::{Setup, wall_clock},
         worker::{Order, Update, Worker},
     },
-    ui::{event::Event, pass::Pass},
+    ui::event::Event,
 };
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
     time::Instant,
 };
-use wgpu as g;
+use super::screen::Screen;
 use winit::{
     application::ApplicationHandler,
     dpi::LogicalSize,
     event::{ElementState, Ime, MouseButton, MouseScrollDelta, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
     keyboard::{Key, ModifiersState, NamedKey, PhysicalKey},
-    window::{CursorIcon, Window, WindowId},
+    window::{CursorIcon, Fullscreen, Window, WindowId},
 };
 
 /// The same game inside an iOS view, with this module's stage.
@@ -29,254 +29,69 @@ use winit::{
 #[path = "../host/ios_app.rs"]
 mod ios_app;
 
-const OFFSCREEN: g::TextureFormat = g::TextureFormat::Rgba8UnormSrgb;
-
-/// GPU side of one window or capture.
+/// A screen with the renderer of the web scene.
 struct Stage {
-    device: g::Device,
-    queue: g::Queue,
-    surface: Option<(g::Surface<'static>, g::SurfaceConfiguration)>,
-    size: (u32, u32),
+    screen: Screen,
     scene: scene::Renderer,
     /// A scene packet has arrived and the trip is displayed.
     shown: bool,
     stale: bool,
-    interface: Pass,
-    blit: g::RenderPipeline,
-    layout: g::BindGroupLayout,
+    /// Packets which could not be applied.
+    failures: usize,
 }
-
+impl std::ops::Deref for Stage {
+    type Target = Screen;
+    fn deref(&self) -> &Screen {
+        &self.screen
+    }
+}
+impl std::ops::DerefMut for Stage {
+    fn deref_mut(&mut self) -> &mut Screen {
+        &mut self.screen
+    }
+}
 impl Stage {
     fn new(source: SurfaceSource, size: (u32, u32), public: PathBuf) -> Result<Self, String> {
-        let mut desc = g::InstanceDescriptor::new_without_display_handle();
-        desc.backends = g::Backends::METAL;
-        let instance = g::Instance::new(desc);
-        let surface = source
-            .create(&instance)
-            .map_err(|e| format!("창 표면: {e}"))?;
-        let adapter = pollster::block_on(instance.request_adapter(&g::RequestAdapterOptions {
-            compatible_surface: surface.as_ref(),
-            power_preference: g::PowerPreference::HighPerformance,
-            ..Default::default()
-        }))
-        .map_err(|e| format!("Metal GPU: {e}"))?;
-        let (device, queue) =
-            pollster::block_on(adapter.request_device(&scene::Renderer::device(&adapter)))
-                .map_err(|e| format!("Metal device: {e}"))?;
-        let surface = match surface {
-            Some(s) => {
-                let mut config = s
-                    .get_default_config(&adapter, size.0, size.1)
-                    .ok_or("지원하지 않는 창 표면")?;
-                let formats = s.get_capabilities(&adapter).formats;
-                if let Some(format) = formats.into_iter().find(g::TextureFormat::is_srgb) {
-                    config.format = format;
-                }
-                config.present_mode = g::PresentMode::Fifo;
-                s.configure(&device, &config);
-                Some((s, config))
-            }
-            None => None,
-        };
-        let format = surface.as_ref().map_or(OFFSCREEN, |(_, c)| c.format);
-        let layout = device.create_bind_group_layout(&g::BindGroupLayoutDescriptor {
-            label: Some("Scene"),
-            entries: &[g::BindGroupLayoutEntry {
-                binding: 0,
-                visibility: g::ShaderStages::FRAGMENT,
-                ty: g::BindingType::Texture {
-                    sample_type: g::TextureSampleType::Float { filterable: false },
-                    view_dimension: g::TextureViewDimension::D2,
-                    multisampled: false,
-                },
-                count: None,
-            }],
-        });
-        let module = device.create_shader_module(g::include_wgsl!("live.wgsl"));
-        let blit = device.create_render_pipeline(&g::RenderPipelineDescriptor {
-            label: Some("Scene"),
-            layout: Some(&device.create_pipeline_layout(&g::PipelineLayoutDescriptor {
-                label: Some("Scene"),
-                bind_group_layouts: &[Some(&layout)],
-                ..Default::default()
-            })),
-            vertex: g::VertexState {
-                module: &module,
-                entry_point: Some("cover"),
-                compilation_options: Default::default(),
-                buffers: &[],
-            },
-            primitive: Default::default(),
-            depth_stencil: None,
-            multisample: Default::default(),
-            fragment: Some(g::FragmentState {
-                module: &module,
-                entry_point: Some("show"),
-                compilation_options: Default::default(),
-                targets: &[Some(format.into())],
-            }),
-            multiview_mask: None,
-            cache: None,
-        });
-        Ok(Self {
-            scene: scene::Renderer::new(device.clone(), queue.clone(), public),
-            interface: Pass::new(&device, format),
-            device,
-            queue,
-            surface,
-            size,
-            shown: false,
-            stale: false,
-            blit,
-            layout,
-        })
+        let screen = Screen::new(source, size)?;
+        let scene = scene::Renderer::new(screen.device.clone(), screen.queue.clone(), public);
+        Ok(Self { screen, scene, shown: false, stale: false, failures: 0 })
     }
-
     fn resize(&mut self, width: u32, height: u32) {
-        self.size = (width.max(1), height.max(1));
-        if let Some((surface, config)) = &mut self.surface {
-            (config.width, config.height) = self.size;
-            surface.configure(&self.device, config);
-        }
+        self.screen.resize(width, height);
         self.stale = true;
     }
-
     fn apply(&mut self, update: &Update) {
         if let Some(packet) = &update.scene {
             match self.scene.apply(packet) {
                 Ok(()) => self.stale = true,
-                Err(e) => eprintln!("장면 묶음: {e}"),
+                Err(e) => {
+                    self.failures += 1;
+                    eprintln!("장면 묶음: {e}");
+                }
             }
         }
-        if let Some(patch) = &update.interface {
-            // Creates the texture which the patch goes to.
-            self.interface.scene(&self.device, self.size);
-            self.interface.apply(&self.queue, patch);
-        }
-        for patch in &update.controls {
-            self.interface.scene(&self.device, self.size);
-            self.interface.apply(&self.queue, patch);
+        for patch in update.interface.iter().chain(&update.controls) {
+            self.screen.apply(patch);
         }
         self.shown = update.status.screen == "trip";
     }
 
-    fn compose(&mut self, target: &g::TextureView) {
+    /// Draw the scene if it has changed.
+    fn refresh(&mut self) {
         if self.shown && self.stale {
             self.scene.render([self.size.0, self.size.1]);
             self.stale = false;
         }
-        let behind = self.interface.scene(&self.device, self.size);
-        let mut encoder = self.device.create_command_encoder(&Default::default());
-        let picture = self.scene.output().filter(|_| self.shown).map(|texture| {
-            self.device.create_bind_group(&g::BindGroupDescriptor {
-                label: Some("Scene"),
-                layout: &self.layout,
-                entries: &[g::BindGroupEntry {
-                    binding: 0,
-                    resource: g::BindingResource::TextureView(
-                        &texture.create_view(&Default::default()),
-                    ),
-                }],
-            })
-        });
-        {
-            let mut pass = encoder.begin_render_pass(&g::RenderPassDescriptor {
-                label: Some("Scene"),
-                color_attachments: &[Some(g::RenderPassColorAttachment {
-                    view: &behind,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: g::Operations {
-                        load: g::LoadOp::Clear(g::Color::BLACK),
-                        store: g::StoreOp::Store,
-                    },
-                })],
-                ..Default::default()
-            });
-            if let Some(picture) = &picture {
-                pass.set_pipeline(&self.blit);
-                pass.set_bind_group(0, picture, &[]);
-                pass.draw(0..3, 0..1);
-            }
-        }
-        self.interface.draw(&self.device, &mut encoder, target);
-        self.queue.submit([encoder.finish()]);
     }
-
     fn present(&mut self) {
-        let Some((surface, config)) = &self.surface else {
-            return;
-        };
-        let frame = match surface.get_current_texture() {
-            g::CurrentSurfaceTexture::Success(frame)
-            | g::CurrentSurfaceTexture::Suboptimal(frame) => frame,
-            g::CurrentSurfaceTexture::Outdated | g::CurrentSurfaceTexture::Lost => {
-                surface.configure(&self.device, config);
-                return;
-            }
-            _ => return,
-        };
-        self.compose(&frame.texture.create_view(&Default::default()));
-        self.queue.present(frame);
+        self.refresh();
+        let scene = self.scene.output().filter(|_| self.shown);
+        self.screen.present(scene);
     }
-
-    /// Composite off screen and read it back, top row first.
     fn save(&mut self, path: &Path) -> Result<(), String> {
-        let (width, height) = self.size;
-        let texture = self.device.create_texture(&g::TextureDescriptor {
-            label: Some("Capture"),
-            size: g::Extent3d {
-                width,
-                height,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: g::TextureDimension::D2,
-            format: OFFSCREEN,
-            usage: g::TextureUsages::RENDER_ATTACHMENT | g::TextureUsages::COPY_SRC,
-            view_formats: &[],
-        });
-        self.compose(&texture.create_view(&Default::default()));
-        let stride = (width * 4).next_multiple_of(g::COPY_BYTES_PER_ROW_ALIGNMENT);
-        let buffer = self.device.create_buffer(&g::BufferDescriptor {
-            label: Some("Capture"),
-            size: u64::from(stride * height),
-            usage: g::BufferUsages::COPY_DST | g::BufferUsages::MAP_READ,
-            mapped_at_creation: false,
-        });
-        let mut encoder = self.device.create_command_encoder(&Default::default());
-        encoder.copy_texture_to_buffer(
-            texture.as_image_copy(),
-            g::TexelCopyBufferInfo {
-                buffer: &buffer,
-                layout: g::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(stride),
-                    rows_per_image: None,
-                },
-            },
-            texture.size(),
-        );
-        self.queue.submit([encoder.finish()]);
-        buffer.map_async(g::MapMode::Read, .., |r| r.expect("capture"));
-        self.device
-            .poll(g::PollType::wait_indefinitely())
-            .map_err(|e| e.to_string())?;
-        let data = buffer.slice(..).get_mapped_range().unwrap();
-        let pixels: Vec<u8> = data
-            .chunks_exact(stride as usize)
-            .flat_map(|row| row[..(width * 4) as usize].iter().copied())
-            .collect();
-        let file = std::fs::File::create(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        let mut png = png::Encoder::new(std::io::BufWriter::new(file), width, height);
-        png.set_color(png::ColorType::Rgba);
-        png.set_depth(png::BitDepth::Eight);
-        png.write_header()
-            .and_then(|mut w| w.write_image_data(&pixels))
-            .map_err(|e| e.to_string())?;
-        println!("Saved {}", path.display());
-        Ok(())
+        self.refresh();
+        let scene = self.scene.output().filter(|_| self.shown);
+        self.screen.save(scene, path)
     }
 }
 
@@ -325,7 +140,35 @@ fn key_name(key: &Key) -> String {
     }
 }
 
+/// A trip which begins without the start screen.
+pub struct Start {
+    pub route: String,
+    pub direction: i32,
+    /// Station number.
+    pub station: String,
+    /// Departure in minutes of the day. None keeps the saved choice.
+    pub minutes: Option<u16>,
+    /// Key of the first view, such as Digit6.
+    pub view: &'static str,
+}
+impl Start {
+    fn script(&self) -> String {
+        let time = self.minutes.map_or(String::new(), |m| {
+            format!("game.set('#start-time','{:02}:{:02}');", m / 60, m % 60)
+        });
+        format!(
+            "{time}game.depart({},{},{},'drive');game.first={}",
+            quoted(&self.route),
+            self.direction,
+            quoted(&self.station),
+            quoted(self.view)
+        )
+    }
+}
+
 struct Live {
+    start: Option<Start>,
+    fullscreen: bool,
     setup: Option<(Setup, (u32, u32))>,
     worker: Option<Worker>,
     stage: Option<Stage>,
@@ -336,6 +179,8 @@ struct Live {
     previous: Instant,
     cursor: String,
     typing: bool,
+    /// The input method holds an unfinished syllable and owns the keys.
+    composing: bool,
     error: Option<String>,
 }
 
@@ -377,6 +222,17 @@ impl Live {
                             "not-allowed" => CursorIcon::NotAllowed,
                             _ => CursorIcon::Default,
                         });
+                    }
+                    if self.fullscreen != update.fullscreen {
+                        self.fullscreen = update.fullscreen;
+                        window.set_fullscreen(
+                            self.fullscreen.then_some(Fullscreen::Borderless(None)),
+                        );
+                    }
+                    // The first view waits until the trip has opened.
+                    if self.start.is_some() && update.status.stage.as_deref() == Some("on") {
+                        self.start = None;
+                        worker.script("game.key(game.first,true);game.key(game.first,false)");
                     }
                     if self.typing != update.typing {
                         self.typing = update.typing;
@@ -434,6 +290,9 @@ impl ApplicationHandler for Live {
             setup,
             (size.width, size.height, window.scale_factor()),
         ));
+        if let Some(start) = &self.start {
+            self.script(start.script());
+        }
         self.previous = Instant::now();
         window.request_redraw();
         self.window = Some(window);
@@ -454,6 +313,12 @@ impl ApplicationHandler for Live {
                 }
                 if let Some(stage) = &mut self.stage {
                     stage.resize(size.width, size.height);
+                }
+                // Leaving through the window's own button.
+                let full = window.fullscreen().is_some();
+                if full != self.fullscreen {
+                    self.fullscreen = full;
+                    self.script(format!("game.setFullscreen({full})"));
                 }
                 if let Some(worker) = &self.worker {
                     worker.send(Order::Size {
@@ -514,6 +379,9 @@ impl ApplicationHandler for Live {
                     return;
                 };
                 let down = event.state == ElementState::Pressed;
+                if down && self.composing {
+                    return;
+                }
                 let name = key_name(&event.logical_key);
                 self.script(
                     self.input
@@ -530,9 +398,11 @@ impl ApplicationHandler for Live {
                 }
             }
             WindowEvent::Ime(Ime::Preedit(text, _)) => {
+                self.composing = !text.is_empty();
                 self.script(format!("ui.compose({})", quoted(&text)))
             }
             WindowEvent::Ime(Ime::Commit(text)) => {
+                self.composing = false;
                 self.script(format!("ui.compose('');ui.text({})", quoted(&text)))
             }
             _ => (),
@@ -550,7 +420,35 @@ pub fn command(args: &[String]) -> Option<Result<(), String>> {
     (args.first()? == "--live").then(|| options(&args[1..]))
 }
 
+/// Whether the files of the web scene are installed. Without them the
+/// window falls back to the native scenery.
+pub fn available() -> bool {
+    let data = crate::data_path("");
+    data.parent().is_some_and(|public| {
+        ["materials", "art/seoul", "data/service"]
+            .iter()
+            .all(|d| public.join(d).is_dir())
+            && public.join("data/seoul.json").is_file()
+    })
+}
+
+/// The ordinary window of the application.
+pub fn open(muted: bool, start: Option<Start>) -> Result<(), String> {
+    let data = crate::data_path("");
+    let public = data.parent().ok_or("자료 폴더를 찾지 못했습니다.")?;
+    let mut setup = Setup::new(public, super::trip::settings());
+    if muted {
+        setup = setup.prefer(r#"{"muted":true}"#);
+    }
+    launch(setup, (1280, 720), muted, start)
+}
+
 fn options(args: &[String]) -> Result<(), String> {
+    // The ordinary window would open the native scenery instead. A package
+    // check has to notice that its files are incomplete.
+    if !available() {
+        return Err("웹 장면 자료가 빠져 있습니다(materials, art/seoul, data).".into());
+    }
     let data = crate::data_path("");
     let public = data
         .parent()
@@ -607,15 +505,22 @@ fn options(args: &[String]) -> Result<(), String> {
             replay(setup, size, scale, &script, sound.as_deref())
         }
         None if sound.is_some() => Err("--sound는 --play와 함께 쓰세요.".into()),
-        None => launch(setup, size, silent),
+        None => launch(setup, size, silent, None),
     }
 }
 
 /// Open the window. Returns when it is closed.
-pub fn launch(setup: Setup, size: (u32, u32), silent: bool) -> Result<(), String> {
+pub fn launch(
+    setup: Setup,
+    size: (u32, u32),
+    silent: bool,
+    start: Option<Start>,
+) -> Result<(), String> {
     let event_loop = EventLoop::new().map_err(|e| e.to_string())?;
     event_loop.set_control_flow(ControlFlow::Wait);
     let mut live = Live {
+        start,
+        fullscreen: false,
         setup: Some((setup, size)),
         worker: None,
         stage: None,
@@ -625,6 +530,7 @@ pub fn launch(setup: Setup, size: (u32, u32), silent: bool) -> Result<(), String
         previous: Instant::now(),
         cursor: "default".into(),
         typing: false,
+        composing: false,
         error: None,
     };
     event_loop.run_app(&mut live).map_err(|e| e.to_string())?;
@@ -637,8 +543,9 @@ pub fn launch(setup: Setup, size: (u32, u32), silent: bool) -> Result<(), String
 ///   `point <down|move|up> <x> <y>`  the mouse, or a finger with --insets
 ///   `js <statement>`   anything else, such as a click
 ///   `until <expression>` for up to ten minutes of page time
-///   `print <expression>`
+///   `print <expression>`, `memory <label>` of this process
 ///   `shot <file.png>`
+///   `assert <expression>` fails the replay with the line
 ///   `mark`             leave the frames so far out of the times at the end
 /// `scale` is the number of pixels per point, 2 on a Retina display.
 pub fn replay(
@@ -676,9 +583,10 @@ pub fn replay(
         if stage.shown && stage.stale {
             let (start, known) = (Instant::now(), stage.scene.gpu.pipelines());
             stage.scene.render([stage.size.0, stage.size.1]);
+            times[1].push(start.elapsed().as_secs_f64() * 1000.);
             stage.scene.wait();
             let spent = start.elapsed().as_secs_f64() * 1000.;
-            times[1].push(spent);
+            times[2].push(spent);
             if spent > 50. {
                 let new = stage.scene.gpu.pipelines() - known;
                 println!("느린 화면 {clock:.2}초 {spent:.0} ms, 새 파이프라인 {new}");
@@ -744,6 +652,12 @@ pub fn replay(
                 stage.save(Path::new(rest))?;
             }
             "mark" => times.iter_mut().for_each(Vec::clear),
+            "assert" => {
+                if worker.ask(&format!("!!({rest})"))? != "true" {
+                    return Err(format!("확인 실패: {rest}"));
+                }
+            }
+            "memory" => println!("메모리 {rest}: {:.0} MB", resident()),
             "print" => println!("{rest} = {}", worker.ask(rest)?),
             _ => return Err(format!("알 수 없는 명령: {line}")),
         }
@@ -752,20 +666,11 @@ pub fn replay(
         std::fs::write(path, sound.wav()).map_err(|e| format!("{}: {e}", path.display()))?;
         println!("Saved {}", path.display());
     }
-    for (name, mut times) in ["작업 스레드", "GPU 완료"].into_iter().zip(times) {
-        if times.is_empty() {
-            continue;
-        }
-        let slow = times.iter().filter(|t| **t > 50.).count();
-        times.sort_by(f64::total_cmp);
-        let at = |q: f64| times[((times.len() - 1) as f64 * q) as usize];
-        println!(
-            "{name} {}프레임 ms: 중앙 {:.2}  95% {:.2}  최대 {:.2}  50 ms 초과 {slow}",
-            times.len(),
-            at(0.5),
-            at(0.95),
-            at(1.)
-        );
+    for (name, times) in ["작업 스레드", "장면 CPU 기록", "장면 GPU 완료까지"].into_iter().zip(&mut times) {
+        report(name, times);
+    }
+    if stage.failures > 0 {
+        return Err(format!("적용하지 못한 장면 묶음 {}개", stage.failures));
     }
     let errors = worker.ask("game.errors.join('\\n')")?;
     if errors.is_empty() {
@@ -773,4 +678,32 @@ pub fn replay(
     } else {
         Err(format!("페이지 오류\n{errors}"))
     }
+}
+
+pub(super) fn report(name: &str, times: &mut [f64]) {
+    if times.is_empty() {
+        return;
+    }
+    let slow = times.iter().filter(|t| **t > 50.).count();
+    times.sort_by(f64::total_cmp);
+    let at = |q: f64| times[((times.len() - 1) as f64 * q) as usize];
+    println!(
+        "{name} {}프레임 ms: 중앙 {:.2}  95% {:.2}  99% {:.2}  최대 {:.2}  50 ms 초과 {slow}",
+        times.len(),
+        at(0.5),
+        at(0.95),
+        at(0.99),
+        at(1.)
+    );
+}
+
+/// Resident size of this process in MB, as ps counts it.
+pub(super) fn resident() -> f64 {
+    let id = std::process::id().to_string();
+    let out = std::process::Command::new("ps")
+        .args(["-o", "rss=", "-p", &id])
+        .output();
+    out.ok()
+        .and_then(|o| String::from_utf8(o.stdout).ok()?.trim().parse::<f64>().ok())
+        .map_or(0., |kb| kb / 1024.)
 }

@@ -47,6 +47,11 @@ pub struct Line {
     /// Separate power and brake handles.
     pub twin: bool,
     pub code: String,
+    #[serde(default)]
+    pub operator: String,
+    /// Series of the train, "3000호대".
+    #[serde(default)]
+    pub model: String,
 }
 /// A station in travel order.
 #[derive(Clone, Debug, Deserialize)]
@@ -58,6 +63,14 @@ pub struct Station {
     pub d: f64,
     /// 1 right, -1 left
     pub door_side: i8,
+    #[serde(default)]
+    pub code: String,
+    /// Below the ground, negative above.
+    #[serde(default)]
+    pub depth: Option<f64>,
+    /// Height of the rails.
+    #[serde(default)]
+    pub level: f64,
 }
 #[derive(Clone, Debug, Deserialize)]
 pub struct Call {
@@ -83,6 +96,15 @@ pub struct Journey {
     /// The route has an AC/DC or signalling boundary.
     pub changeover: bool,
     pub changes: Vec<Change>,
+    /// Height of the rails at 181 places from the first stop to the last.
+    #[serde(default)]
+    pub levels: Vec<f64>,
+    /// Name of the station where the trip began.
+    #[serde(default)]
+    pub origin: String,
+    /// Number and kind of the train of the timetable.
+    #[serde(default)]
+    pub train: Option<String>,
 }
 impl Journey {
     pub fn last(&self) -> usize {
@@ -128,6 +150,25 @@ pub struct Score {
     pub name: String,
     pub error: f64,
     pub score: f64,
+    /// Stopped by the automatic operation.
+    #[serde(default)]
+    pub automatic: bool,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Cause {
+    Overspeed,
+    Buffer,
+    Collision,
+}
+/// The accident which ended the trip.
+#[derive(Clone, Copy, Debug, Deserialize)]
+pub struct Fault {
+    pub cause: Cause,
+    pub position: f64,
+    /// km/h, like the limit.
+    pub speed: f64,
+    pub limit: f64,
 }
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -175,6 +216,17 @@ pub struct Trip {
     pub brakes: Brakes,
     /// The last one is shown after an arrival.
     pub results: Vec<Score>,
+    /// Travelled since the start.
+    #[serde(default)]
+    pub distance: f64,
+    /// Rise per metre.
+    #[serde(default)]
+    pub grade: f64,
+    /// Height of the rails at the train.
+    #[serde(default)]
+    pub level: f64,
+    #[serde(default)]
+    pub fault: Option<Fault>,
 }
 impl Trip {
     /// km/h

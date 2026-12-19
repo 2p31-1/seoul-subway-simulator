@@ -1,1 +1,700 @@
-//! src/scene/rail-ground.ts (not ported yet)
+//! `src/scene/rail-ground.ts`.
+use super::geometry::{Batch, P, P3, ProfilePoint, Sweep, random};
+use super::konkuk::{HALL_BASE, HALL_HALF, konkuk};
+use super::oksu_bank::oksu_offset;
+use super::seoul_facades::tree;
+pub use super::turnout::Axis;
+use super::verge::{FOLIAGE, grass_clump, verge, verge_land};
+use crate::course::{Course, Platform};
+use crate::js;
+use crate::lines::smoothstep;
+use crate::material::{Mat, Material, mat};
+use crate::texture::{Filter, Format, Texture};
+use std::sync::{Arc, LazyLock};
+
+// OpenStreetMap contributors, South Korea extract (Dec 2026). Both ends
+// of each bridge run in metres on the same grid as scripts/seoul/extract.py.
+// Selected where the old slab had no support or a high valley exceeded the
+// standard bank. Way IDs identify a member of each contiguous bridge run.
+// The 4 m samples, widths, pier spacing and abutments are visual estimates.
+#[rustfmt::skip]
+fn anchors(line: &str) -> &'static [[f64; 4]] {
+    match line {
+        "K1" => &[
+            [7905., -52135., 8038., -51510.], // 1092503027 전곡
+            [8538., -49573., 8544., -48957.], // 833772413 청산
+        ],
+        "K1S" => &[
+            [-5481., 17275., -5406., 17393.], // 476901952 안양
+            [5160., 40538., 5734., 41923.], // 549101467 세마
+            [7330., 52013., 7327., 52040.], // 964852824 진위
+            [7158., 52659., 7143., 52709.], // 769818419 송탄
+            [7031., 53043., 7008., 53111.], // 769818405 송탄
+            [14984., 80133., 14986., 80145.], // 770547916 두정
+            [14668., 84487., 14152., 84751.], // 488291736 봉명
+            [10002., 86140., 7037., 87289.], // 112552721 탕정
+            [2890., 87298., 765., 86850.], // 624231895 온양온천
+            [523., 86878., -704., 87545.], // 602604448 온양온천
+        ],
+        "K2" => &[
+            [5798., 1105., 11172., 5591.], // 625534094 구의
+            [-4716., 8917., -7550., 7252.], // 640443230 구로디지털단지
+            [-7037., 4060., -5819., 2123.], // 640443224 당산
+        ],
+        "K2S" => &[
+            [6813., 2334., 6644., 1402.], // 619733912 성수
+        ],
+        "K3" => &[
+            [-14949., -7320., -14582., -7258.], // 351653764 대곡
+            [-13891., -7461., -13883., -7470.], // 1225419199 대곡
+            [-12007., -9534., -11740., -9984.], // 351653765 원당
+            [-6567., -9363., -5268., -8510.], // 635106272 지축
+            [3430., 2509., 4143., 3911.], // 352670190 옥수
+        ],
+        "K4" => &[
+            [17769., -14900., 16190., -13972.], // 850710257 오남
+            [9079., -11759., 5671., -9535.], // 468599630 노원
+            [464., 5449., 303., 7166.], // 65370644 동작
+            [-2813., 21980., -4256., 23274.], // 156815572 산본
+            [-4500., 23506., -4808., 24700.], // 226702957 수리산
+            [-6971., 28678., -7535., 28909.], // 226702969 반월
+            [-7902., 29035., -8159., 29123.], // 58603681 반월
+            [-9797., 29218., -10691., 28832.], // 58548722 상록수
+            [-11335., 28015., -11354., 27995.], // 58548716 한대앞
+            [-11517., 27860., -11520., 27858.], // 58548718 한대앞
+            [-11732., 27789., -15324., 27162.], // 654087839 고잔
+            [-15688., 26970., -15699., 26966.], // 774616859 초지
+            [-16960., 26392., -16991., 26374.], // 848345074 안산
+            [-18792., 25250., -18796., 25248.], // 774616851 신길온천
+            [-19332., 24784., -19355., 24738.], // 196292944 신길온천
+            [-19574., 24329., -21210., 23559.], // 553277312 정왕
+        ],
+        "K6" => &[
+            [10663., -5368., 10701., -5354.], // 769802929 신내
+            [10812., -5310., 10816., -5308.], // 887778001 신내
+            [10883., -5282., 10942., -5257.], // 887778003 신내
+        ],
+        "K7" => &[
+            [6415., -14522., 6026., -14082.], // 455642423 도봉산
+            [8131., 3048., 7447., 4844.], // 787102146 자양
+        ],
+        "Ka" => &[
+            [-21128., -597., -21059., -559.], // 95322345 계양
+        ],
+        "Kb" => &[
+            [-30913., -3208., -29251., -3451.], // 1054178840 왕길
+            [-26793., -1105., -26586., 1292.], // 1054178845 검암
+            [-20540., 13122., -19594., 13197.], // 1054178850 인천대공원
+        ],
+        "KcD" => &[
+            [-21202., -35921., -21925., -36128.], // 678444619 임진강
+        ],
+        "Kd" => &[
+            [-10422., 32588., -10518., 32440.], // 833822483 사리
+            [-10819., 31959., -10824., 31948.], // 843904508 사리
+        ],
+        "Ke" => &[
+            [-38367., 4731., -38439., 4799.], // 227332898 영종
+            [-38732., 5072., -38775., 5113.], // 316419048 영종
+        ],
+        "Kf" => &[
+            [14341., -9020., 15554., -9488.], // 456603918 퇴계원
+            [15758., -9571., 15798., -9588.], // 456603923 퇴계원
+            [16560., -9930., 16580., -9933.], // 456603925 사릉
+            [17150., -9770., 17221., -9718.], // 456603931 사릉
+            [27541., -10045., 27708., -9949.], // 203125347 천마산
+            [27801., -9903., 27964., -9836.], // 203125345 천마산
+            [28520., -9710., 29122., -9664.], // 203125342 마석
+            [35008., -11950., 35343., -12365.], // 182491024 대성리
+            [37804., -17706., 38322., -18017.], // 273294917 청평
+            [38920., -18372., 39417., -18671.], // 272839892 청평
+            [40100., -19080., 40570., -19362.], // 272838023 청평
+            [57573., -26592., 58488., -26628.], // 1390980216 강촌
+            [64102., -27158., 64681., -27622.], // 583675701 김유정
+        ],
+        "KfG" => &[
+            [8132., -3804., 8155., -3788.], // 425322312 상봉
+            [8178., -3772., 9066., -3326.], // 404546111 상봉
+        ],
+        "Kg" => &[
+            [6193., 29541., 6177., 29523.], // 549032653 광교
+            [5963., 29357., 5936., 29340.], // 669314229 광교
+        ],
+        "Kh" => &[
+            [38060., 28710., 38063., 28718.], // 584256501 신둔도예촌
+            [38134., 28942., 38157., 29015.], // 584256498 신둔도예촌
+            [38187., 29110., 38228., 29232.], // 584256491 신둔도예촌
+            [41317., 33489., 42800., 33694.], // 584256475 이천
+            [43184., 33815., 43385., 33914.], // 584256470 부발
+        ],
+        _ => &[],
+    }
+}
+
+// Project the abutments onto the chosen local or express road. Opposite
+// platform stopping points can differ by more than an entire train length.
+fn project(c: &Course, x: f64, z: f64) -> Option<f64> {
+    let path = &c.track.path;
+    let mut best = 45. * 45.;
+    let mut at = None;
+    for i in 1..path.len() {
+        let ([a, b, d], [u, v, s]) = (path[i - 1], path[i]);
+        let (dx, dz) = (u - a, v - b);
+        let t = js::max(0., js::min(1., ((x - a) * dx + (z - b) * dz) / js::or(dx * dx + dz * dz, 1.)));
+        let (p, q) = (a + dx * t - x, b + dz * t - z);
+        let r = p * p + q * q;
+        if r < best {
+            best = r;
+            at = Some(d + t * (s - d));
+        }
+    }
+    at
+}
+
+// OpenStreetMap railway=rail, bridge=yes. Distances are projections
+// onto the two game paths relative to the stop, positive towards Jipyeong.
+// Spans are estimates from
+// BR2al-OK2RI (00:55–01:30, 02:35–03:55, 07:25–07:55).
+#[rustfmt::skip]
+const APPROACHES: [(&str, f64, f64, f64); 19] = [
+    ("K114", -165., 199., 27.),     // 405486066, 405486063 Oksu
+    ("K118", 541., 1035., 29.),     // 405047362 Hoegi
+    ("K119", -711., -328., 35.),    // 1540099750 Hancheon
+    ("K119", -185., 400., 27.),     // 405047359, 404546104
+    ("K123", -1034., -232., 26.),   // 404546067, 404546064 Guri
+    ("K123", -198., -44., 26.),     // 1414146921/3 after the 33 m bank 404546063/624113704
+    ("K123", 376., 641., 33.),      // 404228929 Wangsucheon
+    ("K125", -1226., -1053., 29.),  // 404227939 Bongducheon
+    ("K125", -122., 188., 27.),     // 404084112 Sampae
+    ("K127", -109., 707., 28.),     // 403212908, 403212906 Dogok
+    ("K128", -2044., -1786., 29.),  // 403212874
+    ("K131", -981., -687., 33.),    // 398965987
+    ("K133", 521., 944., 30.),      // 400290742
+    ("K134", 120., 978., 32.),      // 400404647
+    ("K135", 1211., 2077., 31.),    // 400419512
+    ("K136", 1182., 1933., 32.),    // 400419537
+    ("K137", -1131., -577., 31.),   // 400419554
+    ("K137", 1008., 1353., 31.),    // 335212752
+    ("K138", -711., -640., 35.),    // 403234816
+];
+
+// A specified span selects the custom Jungang section in jungang.ts.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Deck {
+    pub a: f64,
+    pub z: f64,
+    pub span: Option<f64>,
+}
+pub struct Decks(Vec<Deck>);
+impl std::ops::Deref for Decks {
+    type Target = [Deck];
+    fn deref(&self) -> &[Deck] {
+        &self.0
+    }
+}
+pub fn rail_decks(c: &Course) -> Arc<Decks> {
+    c.memo.get(|| Decks(decks_of(c)))
+}
+fn decks_of(c: &Course) -> Vec<Deck> {
+    let mut result = vec![];
+    let plain = |a: f64, z: f64| Deck { a, z, span: None };
+    let key = c.line.code.as_str();
+    if key == "Kc" || key == "Kf" {
+        for (code, west, east, step) in APPROACHES {
+            let Some(st) = c.stations.iter().find(|s| s.stop.code == code) else { continue };
+            let (x, y) = (st.d + c.dir * west, st.d + c.dir * east);
+            let (a, z) = (js::min(x, y), js::max(x, y));
+            result.push(Deck { a, z, span: Some((z - a) / js::round((z - a) / step)) });
+        }
+    }
+    // The Yongin and airport guideways (554528010, 227558575) are elevated
+    // throughout their running sections. Uijeongbu has its own cross-section.
+    if key == "Kk" || key == "Kp" {
+        result.push(plain(0., c.length));
+    }
+    // At the depot throat (OSM crossover 681836510 and yard 681836511)
+    // Uijeongbu joins a common formation up to the covered stop 1026054242.
+    if key == "KjD" {
+        if let Some(throat) = project(c, 10054., -18243.) {
+            result.push(if c.dir == 1. { plain(0., throat) } else { plain(throat, c.length) });
+        }
+    }
+    // Suin–Bundang uses the Ansan Line between Hanyang University and Oido.
+    let single = [key];
+    let keys: &[&str] = if key.starts_with("K1") {
+        &["K1", "K1S"]
+    } else if key == "KfG" {
+        &["Kf", "KfG"]
+    } else if key == "Kd" {
+        &["Kd", "K4"]
+    } else {
+        &single
+    };
+    for line in keys {
+        for [x, z, u, v] in anchors(line) {
+            let (Some(p), Some(q)) = (project(c, *x, *z), project(c, *u, *v)) else { continue };
+            let (a, b) = (js::min(p, q), js::max(p, q));
+            // The two Seongsu branch stops are nearly 200 m apart. Way 417356769
+            // carries the arriving track beyond the start of 619733912.
+            if key == "K2S" {
+                let st = c.stations.iter().find(|s| s.stop.name == "성수").unwrap();
+                result.push(if c.dir == 1. { plain(st.d - st.half, b + 2.) } else { plain(a - 2., st.d + st.half) });
+            }
+            // The chosen departure can split a Line 2 bridge across the loop seam.
+            else if key == "K2" && b - a > c.length / 2. {
+                result.extend([plain(0., a + 2.), plain(b - 2., c.length)]);
+            } else {
+                result.push(plain(a - 2., b + 2.));
+            }
+        }
+    }
+    result
+}
+
+/// `railFoot(c, d, x, fallback, width, length)`; both sizes are 0 by default.
+pub fn rail_foot(c: &Course, d: f64, x: f64, fallback: f64, width: f64, length: f64) -> f64 {
+    let land = verge_land(c);
+    let Some(ground) = land.as_ref().and_then(|l| l.ground.as_ref()) else { return fallback };
+    let p = c.frame(d);
+    let r = x * c.layout_sign(d);
+    let (u, v) = (p.x - p.dz * r, p.z + p.dx * r);
+    let mut floor = ground(u, v);
+    // A column centre can land on the uphill side of a terrain triangle.
+    // Match the unbanked box transform and bury all four corners as well.
+    if js::truthy(width) {
+        let n = (width / 3.).ceil();
+        let mut i = 0.;
+        while i <= n {
+            for t in [-length / 2., length / 2.] {
+                let q = width * (i / n - 0.5);
+                floor = js::min(floor, ground(u - p.dz * q + p.dx * t, v + p.dx * q + p.dz * t));
+            }
+            i += 1.;
+        }
+    }
+    floor - p.y - 0.8
+}
+
+// The last profile point used to stop 17 m below the rail even where the
+// excavated terrain fell away further. Sample each toe on its own side.
+/// The default depth is 13.
+pub fn bank_foot<'a>(b: &'a Batch, axis: Axis<'a>, stretch: Option<Axis<'a>>, depth: f64) -> impl Fn(f64, f64, f64) -> f64 + 'a {
+    move |d, x, y| {
+        if y != -depth { y } else { js::min(y, rail_foot(&b.course, d, axis(d) + x * stretch.map_or(1., |s| s(d)), y, 0., 0.)) }
+    }
+}
+
+/// Edge of the square `bank_texels` in pixels.
+const BANK_SIZE: usize = 512;
+// Short grass and bare earth on the slope should stay matte even at the
+// low viewing angle under a viaduct. A repeating tile is shared by all runs.
+/// RGBA (sRGB), row by row.
+pub fn bank_texels() -> Vec<u8> {
+    const SIZE: usize = BANK_SIZE;
+    let mut texels = vec![0u8; SIZE * SIZE * 4];
+    let rng = random(3477.);
+    let octave = |cells: usize| {
+        let values: Vec<f32> = (0..cells * cells).map(|_| (rng.next() - 0.5) as f32).collect();
+        move |col: usize, row: usize| {
+            let at = |x: usize, y: usize| values[(y % cells) * cells + x % cells] as f64;
+            let (u, v) = ((col * cells) as f64 / SIZE as f64, (row * cells) as f64 / SIZE as f64);
+            let (x, y) = (u.floor(), v.floor());
+            let (f, g) = (smoothstep(0., 1., u - x), smoothstep(0., 1., v - y));
+            let (x, y) = (x as usize, y as usize);
+            (1. - g) * ((1. - f) * at(x, y) + f * at(x + 1, y)) + g * ((1. - f) * at(x, y + 1) + f * at(x + 1, y + 1))
+        }
+    };
+    let (broad, clump, fine) = (octave(7), octave(23), octave(91));
+    for row in 0..SIZE {
+        for col in 0..SIZE {
+            let patch = broad(col, row) + 0.74 * clump(col, row) + 0.5 * fine(col, row);
+            let light = patch * 26. + 67. * (rng.next() - 0.5);
+            let dry = 17. * smoothstep(0.05, 0.7, patch);
+            let i = 4 * (row * SIZE + col);
+            for (k, v) in [97. + light + dry, 112. + light, 76. + light * 0.75, 255.].into_iter().enumerate() {
+                texels[i + k] = js::to_int32(v) as u8;
+            }
+        }
+    }
+    texels
+}
+const RAIL_BANK: Mat = mat("rail-bank");
+static BANK: LazyLock<Material> = LazyLock::new(|| {
+    let map = Texture {
+        srgb: true,
+        mipmaps: true,
+        min: Filter::LinearMipLinear,
+        mag: Filter::Linear,
+        ..Texture::pixels(bank_texels(), BANK_SIZE as u32, BANK_SIZE as u32, Format::Rgba8).repeating()
+    };
+    Material { map: Some(Arc::new(map)), roughness: 1., ..Material::standard() }
+});
+pub fn bank_surface(b: &Batch) -> Mat {
+    if !b.kit.has(RAIL_BANK) {
+        b.kit.set("rail-bank", BANK.clone());
+    }
+    RAIL_BANK
+}
+
+fn light(d: f64, x: f64, _y: f64) -> f64 {
+    0.88 + 0.09 * js::sin(d * 0.073 + x * 0.24) + 0.06 * js::cos(d * 0.31 - x)
+}
+/// The profile of one side: mirrored and reversed for side -1.
+fn sided(side: f64, profile: &[ProfilePoint]) -> Vec<ProfilePoint> {
+    let mut points: Vec<ProfilePoint> = profile.iter().map(|[x, y, k]| [side * x, *y, *k]).collect();
+    if side <= 0. {
+        points.reverse();
+    }
+    points
+}
+
+// Preserve the gravel shoulder and its shrubs. Below them continue with
+// grassed benches instead of stretching the last few metres of gravel into
+// a vertical face where the DEM falls away (Sindundoyechon, Jeongok).
+pub fn suburban_bank(b: &Batch, a: f64, z: f64, side: f64, outer: Axis) -> bool {
+    let c = &*b.course;
+    let mid = (a + z) / 2.;
+    let st = (c.line.code == "Kc" && side == c.dir).then(|| c.nearest(mid));
+    // OSM 405575390 / 405486067. Just east of Hannam the nearest rail
+    // comes within 6 m of the cycle path. Retain the narrow shoulder and
+    // let the grassy slope spread out again as the path turns away.
+    let wall = st.filter(|st| st.stop.code == "K113" && (mid - st.d) * c.dir > 0. && (mid - st.d) * c.dir < 440.);
+    if wall.is_none() && verge(b, a, z, side, outer, false) {
+        return true;
+    }
+    let squeeze = wall.map(|st| {
+        move |d: f64| {
+            let p = c.frame(d);
+            let r = outer(d) * c.layout_sign(d);
+            let space = -oksu_offset(p.x - p.dz * r, p.z + p.dx * r) - 4.05;
+            js::max(0.004, js::min(smoothstep(275., 410., (d - st.d) * c.dir), (space - 1.72) / 11.68))
+        }
+    });
+    let spread = squeeze.as_ref().map(|f| f as Axis);
+    if wall.is_some() {
+        let curb = |d: f64| outer(d) + side * 1.94;
+        let face = [P(-0.1, -0.84), P(-0.1, 0.08), P(0.1, 0.08), P3(0.1, -13., 0.64)].map(|[x, y, k]| [x * side, y, k]);
+        let foot = bank_foot(b, &curb, None, 13.);
+        b.sweep_with(Mat::CEMENT, a, z, &face, 0xa19f96, 2.5, 2., Sweep { shift: Some(&curb), height: Some(&foot), ..Sweep::default() });
+        for h in [0.55, 1.13] {
+            b.sweep_with(
+                Mat::STEEL,
+                a,
+                z,
+                &[P(-0.03, h), P(0.03, h), P(0.03, h + 0.055)],
+                0x898983,
+                2.,
+                2.,
+                Sweep { shift: Some(&curb), ..Sweep::default() },
+            );
+        }
+        for d in super::guideway::marks(a, z, 2.5) {
+            b.box_(Mat::STEEL, d, curb(d), 0.62, 0.076, 1.18, 0.076, 0x727571);
+        }
+    }
+    let shift = |d: f64| match spread {
+        Some(spread) => outer(d) + side * 1.72 * (1. - spread(d)),
+        None => outer(d),
+    };
+    let shoulder = [P3(1.72, -0.31, 0.55), P(2.53, -0.44), P(3.06, -0.48), P3(4.8, -1.64, 0.56), P3(5.9, -3.32, 0.52)];
+    b.sweep_with(
+        Mat::STONE,
+        a,
+        z,
+        &sided(side, &shoulder),
+        0x988b75,
+        2.15,
+        2.5,
+        Sweep { shift: Some(&shift), stretch: spread, ..Sweep::default() },
+    );
+    let axis = |d: f64| shift(d) + side * 5.9 * spread.map_or(1., |s| s(d));
+    let ends: Vec<f64> = rail_decks(c).iter().flat_map(|p| [p.a, p.z]).filter(|d| *d > a - 23. && *d < z + 23.).collect();
+    let stretch = |d: f64| {
+        let mut f = 1.;
+        for end in &ends {
+            f = js::min(f, smoothstep(0., 23., (end - d).abs()));
+        }
+        (0.005 + 0.995 * f) * spread.map_or(1., |s| s(d))
+    };
+    let profile =
+        [P(0., -3.32), P(3.2, -8.2), P(6.5, -11.2), P(7.5, -11.27), P(15., -18.4), P(16., -18.47), P(23., -25.), P3(25., -36., 0.64)];
+    let foot = bank_foot(b, &axis, Some(&stretch), 36.);
+    b.sweep_with(
+        bank_surface(b),
+        a,
+        z,
+        &sided(side, &profile),
+        0xffffff,
+        23.,
+        2.5,
+        Sweep { shift: Some(&axis), lum: Some(&light), stretch: Some(&stretch), height: Some(&foot), ..Sweep::default() },
+    );
+    wall.is_some()
+}
+
+// Join the two separate 1.33 m deep slabs. Keep the outer edge under the
+// existing parapet and retain a narrow vertical face in a portal cutting.
+pub fn rail_bank(b: &Batch, a: f64, z: f64, left: Axis, right: Axis) {
+    let c = &*b.course;
+    let mid = (a + z) * 0.5;
+    let centre = |d: f64| (left(d) + right(d)) * 0.5;
+    b.sweep_with(
+        Mat::STONE,
+        a,
+        z,
+        &[P(-0.5, -0.56), P(0.5, -0.56)],
+        0x847e71,
+        2.,
+        2.5,
+        Sweep { shift: Some(&centre), stretch: Some(&|d| right(d) - left(d) + 4.9), ..Sweep::default() },
+    );
+    let retained = c.line.code == "K9" || c.surface_level(mid) >= c.frame(mid).y - 0.8;
+    // Wrap the slope into a wing wall over the last 18 m before a bridge.
+    // Also close the profile gradually where it enters a portal cutting.
+    let ends: Vec<f64> = rail_decks(c).iter().flat_map(|p| [p.a, p.z]).filter(|d| *d > a - 18. && *d < z + 18.).collect();
+    let taper = |d: f64| {
+        let mut f = smoothstep(0.8, 2.2, c.frame(d).y - c.surface_level(d));
+        for end in &ends {
+            f = js::min(f, smoothstep(0., 18., (end - d).abs()));
+        }
+        0.01 + 0.99 * f
+    };
+    let hanyang = (c.line.code == "K4" || c.line.code == "Kd") && c.nearest(mid).stop.name == "한대앞";
+    for side in [-1., 1.] {
+        let axis = |d: f64| if side < 0. { left(d) } else { right(d) } + side * 2.5;
+        // Same survey axis as hanyang-platform.ts (OSM footbridge 700446438).
+        // The near traffic lane starts about 39 m from that axis. A full slope
+        // fits on three approaches but the southbound Line 4 throat is wider.
+        let stretch = |d: f64| {
+            if !(hanyang && side == c.dir) {
+                return taper(d);
+            }
+            let p = c.frame(d);
+            let r = axis(d) * c.layout_sign(d);
+            let edge = (p.x - p.dz * r + 10994.8) * 0.787 - (p.z + p.dx * r - 28443.85) * 0.617;
+            js::min(taper(d), js::max(0.05, (36.6 - edge) / 12.))
+        };
+        let profile = [
+            P(0., -0.49),
+            P(0.41, -0.57),
+            P(0.92, -0.64),
+            P3(5.6, -4.58, 0.96),
+            P3(6.53, -4.63, 0.94),
+            P3(12., -10.4, 0.84),
+            P3(13., -10.48, 0.86),
+            P3(20., -17., 0.82),
+            P3(23., -30., 0.62),
+        ];
+        let foot = bank_foot(b, &axis, Some(&stretch), 30.);
+        b.sweep_with(
+            if retained { Mat::CEMENT } else { bank_surface(b) },
+            a,
+            z,
+            &sided(side, &profile),
+            if retained { 0xa6a39b } else { 0xffffff },
+            if retained { 2.42 } else { 23. },
+            2.5,
+            Sweep {
+                shift: Some(&axis),
+                lum: if retained { None } else { Some(&light) },
+                stretch: Some(&stretch),
+                height: Some(&foot),
+                ..Sweep::default()
+            },
+        );
+        let Some(land) = verge_land(c).filter(|_| !retained && b.kit.has(FOLIAGE)) else { continue };
+        let mut i = (a / 0.78).floor();
+        while i * 0.78 < z {
+            let rng = random(i * 17431. + side * 983.);
+            let d = (i + rng.next()) * 0.78;
+            i += 1.;
+            if d < a || d >= z || stretch(d) < 0.7 {
+                continue;
+            }
+            let t = rng.next();
+            let low = rng.next() < 0.4;
+            let x = axis(d) + side * if low { 6.53 + 5.47 * t } else { 0.92 + 4.68 * t } * stretch(d);
+            let y = if low { -4.63 - 5.77 * t } else { -0.64 - 3.94 * t };
+            let p = b.coord(d, x, y);
+            if !(land.planting_clear)(p.x, p.z, 1.9) || land.ground.as_ref().is_some_and(|g| g(p.x, p.z) > p.y) {
+                continue;
+            }
+            if rng.next() + js::sin(d * 0.23) * 0.22 > 0.77 {
+                let height = 1.05 + rng.next() * 1.16;
+                // Arguments are evaluated before the call, so the width is
+                // drawn before the tree uses the generator.
+                let width = 1.54 + rng.next();
+                tree(b, p.x, p.y, p.z, height, &rng, width, true);
+            } else {
+                let height = 0.18 + rng.next() * 0.35;
+                grass_clump(b, d, x, y, height, &rng);
+            }
+        }
+    }
+}
+
+/// Where a bent stands, and its columns relative to the centre line.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PierSite {
+    pub d: f64,
+    pub posts: Vec<f64>,
+}
+// Resolve each station on a route-wide grid, including neighbours whose
+// suggested adjustment could put them in the adjacent streaming section.
+/// The nominal post is `[0]` by default.
+pub fn rail_pier_site(c: &Course, d: f64, centre: Axis, nominal: &[f64]) -> Option<PierSite> {
+    let land = verge_land(c);
+    let Some(pier_clear) = land.as_ref().and_then(|l| l.rail_pier_clear.as_ref()) else {
+        return Some(PierSite { d, posts: nominal.to_vec() });
+    };
+    let clear = |x: f64, z: f64| {
+        pier_clear(x, z, 1.56) && (c.line.code != "Kc" || x < 3350. || x > 3900. || z < 2500. || z > 3110. || oksu_offset(x, z) < -6.)
+    };
+    // The U-Line uses a tighter 23 m pitch. Two neighbours must never
+    // exchange places or touch when they approach a crossing from both ends.
+    let mut shifts = vec![0., -3., 3., -6., 6., -9., 9.];
+    if c.line.train.code != "Kj" {
+        shifts.extend([-12., 12.]);
+    }
+    for delta in &shifts {
+        let s = d + delta;
+        let (p, x, sign) = (c.frame(s), centre(s), c.layout_sign(s));
+        let available = |offset: f64| {
+            let at = (x + offset) * sign;
+            clear(p.x - p.dz * at, p.z + p.dx * at)
+        };
+        if nominal.iter().all(|o| available(*o)) {
+            return Some(PierSite { d: s, posts: nominal.to_vec() });
+        }
+        // A slightly eccentric head at the nominal station avoids bunching
+        // several bents against the same edge of a diagonal crossing.
+        for offset in [-1., 1., -2., 2., -3., 3., -4., 4., -5., 5., -6., 6.] {
+            if available(offset) {
+                return Some(PierSite { d: s, posts: vec![offset] });
+            }
+        }
+    }
+    // On long medians (Nowon, Samga), moving along the line never leaves
+    // the carriageway. Straddle it with a crosshead and roadside columns.
+    for delta in &shifts {
+        let s = d + delta;
+        let (p, x, sign) = (c.frame(s), centre(s), c.layout_sign(s));
+        let mut posts = vec![];
+        for side in [-1., 1.] {
+            for r in 7..=34 {
+                let r = r as f64;
+                let at = (x + side * r) * sign;
+                if !clear(p.x - p.dz * at, p.z + p.dx * at) {
+                    continue;
+                }
+                posts.push(side * r);
+                break;
+            }
+        }
+        if posts.len() == 2 && posts[1] - posts[0] <= 50. {
+            return Some(PierSite { d: s, posts });
+        }
+    }
+    None
+}
+
+pub fn rail_abutment(b: &Batch, d: f64, x: f64, w: f64, gravel: bool) {
+    let foot = js::min(-1.6, rail_foot(&b.course, d, x, -12., w, 1.1));
+    b.box_(Mat::CEMENT, d, x, (foot - 0.52) * 0.5, w, -0.52 - foot, 1.1, 0xa6a399);
+    if gravel {
+        for side in [-1., 1.] {
+            let wing = x + side * (w / 2. + 1.55);
+            let bottom = js::min(-3.5, rail_foot(&b.course, d, wing, -12., 3.24, 1.));
+            b.box_(Mat::CEMENT, d, wing, (bottom - 0.7) * 0.5, 3.24, -0.7 - bottom, 1., 0x998f80);
+        }
+    }
+}
+
+// A road-spanning portal can be five times as wide as a single pier.
+// Deepen its crosshead only where the modelled grade leaves room below.
+#[allow(clippy::too_many_arguments)]
+pub fn rail_crosshead(b: &Batch, d: f64, x: f64, top: f64, w: f64, mut h: f64, mut l: f64, paint: u32) -> f64 {
+    if w > 20. {
+        let room = top - (rail_foot(&b.course, d, x, -12., 0., 0.) + 0.8) - 4.8;
+        let depth = js::max(h, js::min_of([2.4, w * 0.052, room]));
+        l += (depth - h) * 0.6;
+        h = depth;
+        b.box_(Mat::CEMENT, d, x, top - 0.1, w + 0.16, 0.17, l + 0.22, 0xafaea9);
+    }
+    b.box_(Mat::CEMENT, d, x, top - h / 2., w, h, l, paint);
+    top - h
+}
+
+pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: bool, platform: Option<&Platform>) {
+    let c = &*b.course;
+    let centre = |d: f64| (left(d) + right(d)) * 0.5;
+    let university = platform.is_some_and(|p| konkuk(c, p));
+    let width = |d: f64| right(d) - left(d) + if platform.is_some() { 10.48 } else { 5.48 };
+    // At Konkuk the station supplies the side slabs with stair openings.
+    let slab = |d: f64| match platform {
+        Some(p) if university => right(d) - left(d) + 2. * p.edge,
+        _ => width(d),
+    };
+    // The crossheads meet its floor in the middle and the platform slab
+    // at either end. Keep the same pier grid across the platform limits.
+    let hall = match platform {
+        _ if university => HALL_HALF,
+        Some(p) if p.stop.name == "성수" => 69.,
+        Some(p) if ["뚝섬", "구의", "강변", "잠실나루"].contains(&p.stop.name.as_str()) => 49.,
+        _ => 0.,
+    };
+    b.sweep_with(
+        Mat::CEMENT,
+        a,
+        z,
+        &[P(-0.5, -1.56), P(-0.5, -1.18), P(0.5, -1.18), P(0.5, -1.56), P(-0.5, -1.56)],
+        0xb7b6af,
+        2.,
+        2.5,
+        Sweep { shift: Some(&centre), stretch: Some(&slab), ..Sweep::default() },
+    );
+    let mid = (a + z) * 0.5;
+    let deck = rail_decks(c).iter().find(|p| mid >= p.a && mid < p.z).copied();
+    for d in [a, z] {
+        if if d == a { deck.map(|p| p.a) != Some(d) } else { deck.map(|p| p.z) != Some(d) } {
+            continue;
+        }
+        if d <= 0. || d >= c.length {
+            continue;
+        }
+        rail_abutment(b, d, centre(d), width(d) + 0.26, gravel);
+    }
+    let length = deck.map_or(0., |p| p.z - p.a);
+    // A short road underpass rests on its two abutments. Keep the entire
+    // opening clear, including on adjacent sections of a longer bridge.
+    if js::truthy(length) && length < 18. {
+        return;
+    }
+    let pitch = if js::truthy(length) { length / js::max(1., js::round(length / 27.)) } else { 27. };
+    let origin = deck.map_or(0., |p| p.a + pitch / 2.);
+    let mut i = ((a - 12. - origin) / pitch).ceil();
+    while origin + i * pitch < z + 12. {
+        let at = origin + i * pitch;
+        i += 1.;
+        if deck.is_some_and(|p| at < p.a || at >= p.z) {
+            continue;
+        }
+        let Some(PierSite { d, posts }) = rail_pier_site(c, at, &centre, &[0.]) else { continue };
+        if d < a || d >= z || deck.is_some_and(|p| d < p.a + 2. || d >= p.z - 2.) {
+            continue;
+        }
+        let x = centre(d);
+        let half = width(d) * 0.5 - 0.18;
+        let lo = js::min(-half, posts[0] - 1.7);
+        let hi = js::max(half, posts[posts.len() - 1] + 1.7);
+        let under_hall = platform.is_some_and(|p| js::truthy(hall) && (d - p.d).abs() < hall);
+        let ceiling = if under_hall { if university { HALL_BASE } else { -4.90 } } else { -1.53 };
+        let soffit = rail_crosshead(b, d, x + (lo + hi) * 0.5, ceiling, hi - lo, 0.92, 2.2, 0xbdb9b2);
+        let top = soffit + 0.05;
+        for at in posts {
+            let bottom = js::min(top - 0.52, rail_foot(c, d, x + at, -16., 2.32, 1.92));
+            b.box_(Mat::CEMENT, d, x + at, soffit - 0.09, if at == 0. { 5.4 } else { 3.4 }, 0.38, 2.05, 0xb5b3a8);
+            b.box_(Mat::COLUMN, d, x + at, (bottom + top) * 0.5, 2.32, top - bottom, 1.92, 0xa6a399);
+        }
+    }
+}

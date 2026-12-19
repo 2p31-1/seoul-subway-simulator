@@ -1,1 +1,374 @@
-//! src/scene/traffic.ts (not ported yet)
+//! src/scene/traffic.ts
+//!
+//! Where the nearest opposing train and an overtaking express stand. The
+//! models belong to the renderer, which moves their cars to these poses.
+use super::guil::{Guil, guil_axis, guil_limits};
+use super::guro_junction::guro_traffic;
+use super::guro_yard::guro_layout;
+use super::way::{gap_at, is_tube, siding_at};
+use crate::course::{Course, Frame, Platform};
+use crate::js;
+use crate::lines::{clamp, segment};
+use crate::seoul::service::{Call, Service, counterpart};
+use crate::seoul::track_spacing::shared_route;
+use crate::train::fleet::get_train_spec;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CarPose {
+    /// Place in the formation, from the leading end.
+    pub car: usize,
+    pub position: [f64; 3],
+    /// Radians about x, y and z, applied in the order YXZ.
+    pub rotation: [f64; 3],
+}
+/// What a train shows besides its place: `Train.update` of the web.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Motion {
+    /// km/h
+    pub speed: f64,
+    /// 0 closed, 1 open, by the sides of the train itself.
+    pub left: f64,
+    pub right: f64,
+    /// The nearest station, in `course.stations`.
+    pub station: usize,
+    pub standing: bool,
+    pub limit: f64,
+}
+#[derive(Clone, Debug, Default)]
+pub struct Shown {
+    /// The visible cars only.
+    pub cars: Vec<CarPose>,
+    /// Current while there are visible cars.
+    pub motion: Motion,
+}
+/// The headlight of the opposing train.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Beam {
+    pub position: [f64; 3],
+    pub target: [f64; 3],
+    pub intensity: f64,
+}
+
+// Snapshot the opposite-direction service spacing once at boarding. Traffic
+// proceeds on the same local simulation clock as the player, including pause
+// and fast-forward. Only the nearest visible consist gets a 3D model.
+#[derive(Clone, Copy, Debug)]
+struct PathRun {
+    at: f64,
+    v: f64,
+    /// Past the first station when none is left.
+    target: Option<usize>,
+    dwell: f64,
+    id: usize,
+}
+impl PathRun {
+    fn step(&mut self, c: &Course, dt: f64) {
+        let Some(target) = self.target.filter(|_| self.dwell <= 0.) else {
+            self.dwell -= dt;
+            return;
+        };
+        let stop = c.stations[target].d;
+        let dist = self.at - stop;
+        let desired = (dist.max(0.) * 1.47).sqrt().min(c.suggested(self.at) / 3.6);
+        let a = clamp((desired - self.v) * 2., -1.04, 0.82);
+        self.v = (self.v + a * dt).max(0.);
+        self.at -= self.v * dt;
+        if dist < 0.5 {
+            self.at = stop;
+            self.v = 0.;
+            self.dwell = 22.;
+            self.target = target.checked_sub(1);
+        }
+    }
+}
+
+pub struct Traffic {
+    trains: Vec<PathRun>,
+    /// Whether each opposing train of the timetable takes the inner pair at Guil.
+    inner: Vec<bool>,
+    cars: usize,
+    car_length: f64,
+    previous: f64,
+    trajectory: Option<usize>,
+    pub other: Shown,
+    /// Empty except while an express overtakes the player.
+    pub passing: Shown,
+    pub light: Option<Beam>,
+    /// To the opposing train, infinite when it is out of sight.
+    pub distance: f64,
+}
+impl Traffic {
+    /// `start` is where the player boards.
+    pub fn new(c: &Course, start: f64) -> Self {
+        let service = c.track.service.as_deref();
+        let mut trains = vec![];
+        // A self-contained free run has its own counter service, including at
+        // night when there are no trains on the real-world map.
+        if service.is_none() {
+            let mut s = c.length.min(start + 775.);
+            while s <= c.length {
+                if !shared_route(c, s, c.half_train + 122.) {
+                    let end = s == c.length;
+                    let target = Some(segment(&c.stations, s, |z| z.d));
+                    let (v, dwell) = if end { (0., 8.) } else { (12., 0.) };
+                    trains.push(PathRun { at: s, v, target, dwell, id: trains.len() });
+                }
+                s += 2550.;
+            }
+        }
+        let spec = get_train_spec(&c.line.code, None);
+        Self {
+            trains,
+            inner: guil_limits(c).zip(service).map_or(vec![], |(g, s)| inner_pair(c, &g, s)),
+            cars: spec.count as usize,
+            car_length: spec.length,
+            previous: 0.,
+            trajectory: None,
+            other: Shown::default(),
+            passing: Shown::default(),
+            light: None,
+            distance: f64::INFINITY,
+        }
+    }
+    /// An express passing the player's train at a station, on the siding road.
+    fn overtake(&mut self, c: &Course, guil: Option<&Guil>, service: &Service, d: f64, elapsed: f64) {
+        self.passing.cars.clear();
+        let station = c.nearest(d);
+        let time = |t: Option<f64>| t.filter(|t| *t != 0.);
+        let call = service.times.get(&station.i);
+        let Some((arrival, departure)) = call.and_then(|c| time(c.pass_at).zip(time(c.leave))) else { return };
+        let t = service.start + elapsed;
+        if station.siding.is_none() || t < arrival - 26. || t > departure + 26. || (station.d - d).abs() > 240. {
+            return;
+        }
+        let dt = if t < arrival { t - arrival } else { (t - departure).max(0.) };
+        let stop = departure > arrival;
+        let speed = if stop { (dt.abs() * 0.88).min(16.) } else { 18. };
+        let distance = if stop {
+            js::sign(dt) * (speed * speed / 1.76 + 16. * (dt.abs() - 16. / 0.88).max(0.))
+        } else {
+            dt * speed
+        };
+        let center = station.d + distance;
+        let point = |p: f64| match guil.filter(|g| p >= g.a && p <= g.b) {
+            Some(g) => {
+                let q = guil_axis(c, g, p, if c.dir > 0. { 1. } else { 2. });
+                c.place(p, q.x * c.layout_sign(p), q.y)
+            }
+            None => c.place(p, siding_at(c, p) * c.layout_sign(p), 0.),
+        };
+        for car in 0..self.cars {
+            let at = center + c.half_train - (car as f64 + 0.5) * c.length_of_car;
+            if (at - station.d).abs() >= station.half + 150. {
+                continue;
+            }
+            let (pos, a, b) = (point(at), point(at - 4.), point(at + 4.));
+            self.passing.cars.push(CarPose {
+                car,
+                position: [pos.x, pos.y, pos.z],
+                rotation: [pos.pitch, js::atan2(a.x - b.x, a.z - b.z), c.frame(at).roll],
+            });
+        }
+        let door = if station.side > 0. { clamp((t - arrival).min(departure - t) / 2., 0., 1.) } else { 0. };
+        let side = c.door_side(station);
+        self.passing.motion = Motion {
+            speed: speed * 3.6,
+            left: if side > 0. { door } else { 0. },
+            right: if side < 0. { door } else { 0. },
+            station: station.index,
+            standing: dt == 0.,
+            limit: c.limit(center),
+        };
+    }
+    /// `d` is the player's position, `elapsed` the time since boarding.
+    pub fn update(&mut self, c: &Course, d: f64, elapsed: f64) {
+        let mut dt = (elapsed - self.previous).max(0.);
+        self.previous = elapsed;
+        while dt > 0.0001 {
+            let chunk = dt.min(0.2);
+            self.trains.iter_mut().for_each(|t| t.step(c, chunk));
+            self.trains.retain(|t| t.target.is_some() || t.dwell > 0.);
+            dt -= chunk;
+        }
+        let behind = d - c.half_train * 2. - 45.;
+        let followed = self.trajectory.and_then(|id| self.trains.iter().find(|t| t.id == id));
+        let mut near = followed.filter(|t| t.at >= behind);
+        if near.is_none() {
+            for t in self.trains.iter().filter(|t| t.at > behind) {
+                if near.is_none_or(|n| (t.at - d).abs() < (n.at - d).abs()) {
+                    near = Some(t);
+                }
+            }
+        }
+        self.trajectory = near.map(|t| t.id);
+        let mut run = near.map(|t| (t.at, t.v, t.dwell));
+        let mut inner = false;
+        let guil = guil_limits(c);
+        if let Some(service) = c.track.service.as_deref() {
+            self.overtake(c, guil.as_ref(), service, d, elapsed);
+            for (i, calls) in service.opposing.iter().enumerate() {
+                let Some(other) = counterpart(calls, service.start + elapsed, true) else { continue };
+                if run.is_none_or(|r| (other.at - d).abs() < (r.0 - d).abs()) {
+                    run = Some((other.at, other.v, other.dwell));
+                    inner = self.inner.get(i).copied().unwrap_or(false);
+                }
+            }
+        }
+        self.light = None;
+        self.distance = f64::INFINITY;
+        self.other.cars.clear();
+        // The same single-track block cannot contain the player and a phantom
+        // opposing train. Only show a crossing on separated station roads.
+        let Some((at, v, dwell)) = run.filter(|r| (r.0 - d).abs() <= 480. && !shared_route(c, r.0, c.half_train + 96.)) else {
+            return;
+        };
+        let ortho = |p: f64| opposite(c, guil.as_ref(), p, inner);
+        for car in 0..self.cars {
+            let center = at - c.half_train + self.car_length * (car as f64 + 0.5);
+            let station = c.nearest(center);
+            let apart = |s: &Platform| s.layout.as_deref() == Some("stacked") || (s.d - center).abs() > s.half + 3.;
+            let separate = c.tunnel(center) && is_tube(c, center) && apart(station);
+            if separate || center >= d + 355. + c.half_train || center <= d - 180. {
+                continue;
+            }
+            let (p, a, b) = (ortho(center), ortho(center - 6.), ortho(center + 6.));
+            let frame = c.frame(center);
+            let (dx, dz) = (b[0] - a[0], b[2] - a[2]);
+            let pitch = if guil.is_some() { js::atan2(b[1] - a[1], js::hypot(&[dx, dz])) } else { frame.pitch };
+            self.other.cars.push(CarPose { car, position: p, rotation: [-pitch, js::atan2(dx, dz), -frame.roll] });
+        }
+        if self.other.cars.is_empty() {
+            return;
+        }
+        self.distance = (at - d).abs();
+        let nearest = c.nearest(at);
+        let side = c.door_side(nearest);
+        let door = clamp((dwell - 1.).min(21. - dwell) / 1.9, 0., 1.);
+        self.other.motion = Motion {
+            speed: v * 3.6,
+            left: if side < 0. { door } else { 0. },
+            right: if side > 0. { door } else { 0. },
+            station: nearest.index,
+            standing: dwell > 0.,
+            limit: c.limit(at),
+        };
+        if self.other.cars[0].car == 0 {
+            let head = at - c.half_train;
+            let ([x, y, z], [u, v, w]) = (ortho(head - 0.4), ortho(head - 35.));
+            self.light = Some(Beam {
+                position: [x, y + 2.34, z],
+                target: [u, v + 0.7, w],
+                intensity: if c.tunnel(head) { 96. } else { 5. },
+            });
+        }
+    }
+}
+
+/// For every opposing train of the timetable, in the same order.
+fn inner_pair(c: &Course, guil: &Guil, service: &Service) -> Vec<bool> {
+    let guro = guil.entry - c.dir * 1100.;
+    // Guro short workings call at Guil on the express pair.
+    let turns = |calls: &[Call]| if c.dir > 0. { calls.last() } else { calls.first() }.is_some_and(|c| c.station == guro);
+    let opposing = service.signal_trains.iter().flatten().filter(|t| t.reverse);
+    opposing.map(|t| t.express || turns(&t.calls)).collect()
+}
+/// A point of the opposing road at rail height.
+fn opposite(c: &Course, guil: Option<&Guil>, p: f64, inner: bool) -> [f64; 3] {
+    let at = |f: Frame| [f.x, f.y, f.z];
+    let pick = |a: usize, b: usize, x: usize, y: usize| match (c.dir > 0., inner) {
+        (true, true) => a,
+        (true, false) => b,
+        (false, true) => x,
+        (false, false) => y,
+    };
+    if let Some(g) = guil {
+        if p >= g.a && p <= g.b {
+            let q = guil_axis(c, g, p, pick(2, 3, 1, 0) as f64);
+            return at(c.place(p, q.x * c.layout_sign(p), q.y));
+        }
+        if let Some(junction) = guro_traffic(c, p, inner) {
+            return [junction.x, junction.y, junction.z];
+        }
+        if let Some(yard) = guro_layout(c, p) {
+            return at(c.place(p, yard.positions[pick(5, 1, 7, 3)] * c.layout_sign(p), 0.));
+        }
+        let s = c.nearest(p);
+        if (s.d - g.st.d) * c.dir > 0. && s.parallel {
+            let express = match s.siding.as_deref() {
+                Some("inner" | "bypass") => Some(true),
+                Some(_) => Some(false),
+                None => None,
+            };
+            if express.is_some_and(|express| express != inner) {
+                return at(c.place(p, (gap_at(c, p) - siding_at(c, p)) * c.layout_sign(p), 0.));
+            }
+        }
+    }
+    at(c.place(p, gap_at(c, p) * c.layout_sign(p), 0.))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::{Value, check};
+    use crate::seoul::network::{Database, departure};
+    use crate::seoul::service::{Booking, read_runs, runs_file};
+    use std::cell::Cell;
+
+    fn shown(c: &Course, s: &Shown) -> Value {
+        if s.cars.is_empty() {
+            return Value::Null;
+        }
+        let car = |p: &CarPose| {
+            let ([x, y, z], [a, b, c]) = (p.position, p.rotation);
+            [p.car as f64, x, y, z, a, b, c]
+        };
+        let m = &s.motion;
+        Value::object([
+            ("cars", Value::F64(s.cars.iter().flat_map(car).collect())),
+            ("motion", Value::List(vec![m.speed.into(), m.left.into(), m.right.into(), m.standing.into(), m.limit.into()])),
+            ("station", c.stations[m.station].stop.name.as_str().into()),
+        ])
+    }
+    #[test]
+    fn same_as_web() {
+        let file = |name: &str| std::fs::read(format!("{}/../../../../public/data/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let db = Database::read(&file("seoul.json")).unwrap();
+        // The comparison means nothing unless trains do meet and overtake.
+        let (met, overtaken) = (Cell::new(0), Cell::new(0));
+        check("scene/traffic", |_, input| {
+            let mut timetable = None;
+            let ride = |q: &Value| {
+                let (key, dir) = (q["key"].text(), q["dir"].num());
+                let booking = q["booking"].some().map(|b| {
+                    let day = b["day"].num();
+                    let runs = timetable.get_or_insert_with(|| read_runs(&file(&runs_file(key, day)), key).unwrap()).clone();
+                    let run = runs.iter().find(|r| r.number == b["number"].text()).unwrap().clone();
+                    Booking { run, day, at: b["at"].num() as usize, runs }
+                });
+                let (plan, tracks) = departure(&db, key, q["index"].num() as usize, dir, booking.as_ref(), None);
+                let c = Course::new(&plan.line, dir, &tracks);
+                let mut traffic = Traffic::new(&c, q["start"].num());
+                let tick = |t: &[f64]| {
+                    traffic.update(&c, t[0], t[1]);
+                    met.set(met.get() + traffic.other.cars.len());
+                    overtaken.set(overtaken.get() + traffic.passing.cars.len());
+                    let light = traffic.light.map(|b| {
+                        let ([x, y, z], [u, v, w]) = (b.position, b.target);
+                        [x, y, z, u, v, w, b.intensity]
+                    });
+                    Value::object([
+                        ("other", shown(&c, &traffic.other)),
+                        ("passing", shown(&c, &traffic.passing)),
+                        ("distance", traffic.distance.into()),
+                        ("light", light.into()),
+                    ])
+                };
+                Value::List(q["ticks"].nums().chunks(2).map(tick).collect())
+            };
+            Value::List(input.list().iter().map(ride).collect())
+        });
+        println!("opposing cars {}, overtaking cars {}", met.get(), overtaken.get());
+        assert!(met.get() > 10000 && overtaken.get() > 500);
+    }
+}

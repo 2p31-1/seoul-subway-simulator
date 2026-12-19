@@ -1,0 +1,110 @@
+//! Everything the scene builds on worker threads, in one queue.
+use super::build::Builder;
+use super::ground::{BuiltPlot, Grounds, Order, Plot, discard_plot};
+use super::pieces::discard;
+use crate::course::Course;
+use crate::lines::Network;
+use crate::material::Surfaces;
+use crate::model::Model;
+use crate::scene::bridges::spans;
+use crate::scene::cityscape::{self, City};
+use crate::scene::geometry::Batch;
+use crate::scene::gyeongwon_river::CrossingMotion;
+use crate::scene::magok::magok_bridge;
+use crate::scene::seoul_bridges::seoul_bridge;
+use crate::scene::seoul_facades::MIRROR_LAYER;
+use crate::scene::station::Station;
+use crate::scene::way::track_section;
+use crate::scene::wayside::Lamps;
+use std::sync::Arc;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Key {
+    /// 60 m of track.
+    Section(i64),
+    /// Index into `Course::stations`.
+    Station(usize),
+    /// Index into `spans(course)`.
+    Bridge(usize),
+    Plot(Plot),
+    Town(cityscape::Job),
+}
+/// What is built first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[repr(u8)]
+pub enum Rank {
+    Track,
+    Station,
+    Terrain,
+    Street,
+    Town,
+    Distant,
+}
+pub enum Job {
+    Plain,
+    Plot(Order),
+}
+pub enum Piece {
+    Section(Section),
+    Station(Box<Station>),
+    Bridge(Model),
+    Plot(BuiltPlot),
+    Town(cityscape::Piece),
+}
+pub struct Section {
+    pub model: Model,
+    pub lamps: Option<Lamps>,
+    pub crossing: Option<CrossingMotion>,
+}
+impl Piece {
+    /// Let go of the signs of a piece built in vain. A station gives up its
+    /// own when it is dropped for good, see `RailWorld`.
+    pub fn discard(&self, kit: &Surfaces) {
+        match self {
+            Self::Section(s) => discard(kit, &s.model),
+            Self::Station(s) => discard(kit, &s.model),
+            Self::Bridge(m) => discard(kit, m),
+            Self::Plot(p) => discard_plot(kit, p),
+            Self::Town(cityscape::Piece::Tile(m)) => discard(kit, m),
+            Self::Town(cityscape::Piece::Horizon(h)) => [&h.blocks, &h.roads, &h.parked].into_iter().for_each(|m| discard(kit, m)),
+        }
+    }
+}
+
+/// What the threads share.
+pub struct Workshop {
+    pub course: Arc<Course>,
+    pub kit: Arc<Surfaces>,
+    pub net: Arc<Network>,
+    pub grounds: Arc<Grounds>,
+    pub city: Arc<City>,
+}
+pub type Queue = Builder<Key, Job, Piece>;
+impl Workshop {
+    pub fn open(self, threads: usize) -> Queue {
+        Builder::new(threads, move |key, job| self.make(key, job))
+    }
+    pub fn make(&self, key: Key, job: Job) -> Piece {
+        let (c, kit) = (&self.course, &self.kit);
+        match (key, job) {
+            (Key::Section(i), _) => {
+                let (a, z) = (i as f64 * super::stream::SECTION, (i + 1) as f64 * super::stream::SECTION);
+                let mut s = track_section(c, kit, a, z);
+                let crossing = (c.line.code == "Kc").then(|| CrossingMotion::new(c, a, z, &mut s.model)).flatten();
+                Piece::Section(Section { model: s.model, lamps: s.lamps, crossing })
+            }
+            (Key::Station(i), _) => Piece::Station(Box::new(Station::new(c, kit, &c.stations[i], &self.net))),
+            (Key::Bridge(i), _) => {
+                let span = spans(c)[i];
+                let b = Batch::new(c, kit, "River bridge");
+                let magok = c.line.code == "Ke" && c.frame((span.a + span.b) / 2.).x > -25000.;
+                let mut model = if magok { magok_bridge(b, span.a, span.b) } else { seoul_bridge(b, span.a, span.b) };
+                model.draws.iter_mut().for_each(|d| d.layers |= MIRROR_LAYER);
+                Piece::Bridge(model)
+            }
+            (Key::Plot(plot), Job::Plot(order)) => Piece::Plot(self.grounds.build(plot, order)),
+            (Key::Town(job), _) => Piece::Town(self.city.make(job)),
+            _ => unreachable!("a plot without its order"),
+        }
+    }
+}

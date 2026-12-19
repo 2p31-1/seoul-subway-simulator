@@ -1,1 +1,482 @@
-//! src/scene/verge.ts (not ported yet)
+//! `src/scene/verge.ts`.
+use super::concrete_weathering::weather_absorber;
+use super::geometry::{Batch, P, P3, ProfilePoint, Random, Sweep, random, tint};
+use super::gyeongui::{gyeongui_bank, gyeongui_margin, outer_rail};
+use super::seoul_facades::tree;
+use super::turnout::Axis;
+use crate::course::Course;
+use crate::geom::*;
+use crate::js;
+use crate::material::{Mat, Material, mat};
+use crate::model::{Draw, Model, Range, Shape};
+use crate::seoul::noise::{ABSORBER, ACRYLIC, DANGSAN_LENGTH, NoiseRun, Run, SECTIONS, Section, centre, dangsan, noise_runs};
+use crate::texture::{Filter, Format, Texture};
+use std::sync::{Arc, LazyLock, RwLock};
+
+const BLADE: Mat = mat("blade");
+/// The foliage of seoul-facades.ts, there once its picture is loaded.
+pub(super) const FOLIAGE: Mat = mat("Seoul foliage");
+
+// Track batches can be built before the closest road tile is visible.
+/// The parts of `SeoulLand` the track asks, as far as they are known.
+pub struct VergeLand {
+    pub planting_clear: Box<dyn Fn(f64, f64, f64) -> bool + Send + Sync>,
+    pub ground: Option<Box<dyn Fn(f64, f64) -> f64 + Send + Sync>>,
+    pub rail_pier_clear: Option<Box<dyn Fn(f64, f64, f64) -> bool + Send + Sync>>,
+}
+#[derive(Default)]
+struct Slot(RwLock<Option<Arc<VergeLand>>>);
+/// `vergeLand.get(c)`.
+pub fn verge_land(c: &Course) -> Option<Arc<VergeLand>> {
+    c.memo.get(Slot::default).0.read().unwrap().clone()
+}
+/// `vergeLand.set(c, land)`.
+pub fn set_verge_land(c: &Course, land: VergeLand) {
+    *c.memo.get(Slot::default).0.write().unwrap() = Some(Arc::new(land));
+}
+
+// Observed from the Incheon → Yeoncheon cab (vVKWyFbRGKY). Distances are
+// estimated fractions of each station interval. Side is relative to that
+// recording, never to the driver's choice of local/express or direction.
+#[rustfmt::skip]
+fn walls(from: &str, to: &str) -> &'static [Run] {
+    match (from, to) {
+        ("인천", "동인천") => &[(0.66, 0.96, -1., "grey")],
+        ("동인천", "도원") => &[(0.2, 0.98, -1., "grey")],
+        ("도원", "제물포") => &[(0., 0.88, -1., "sand")],
+        ("제물포", "도화") => &[(0.08, 0.87, -1., "sand")],
+        ("도화", "주안") => &[(0., 0.84, -1., "grey")],
+        ("주안", "간석") => &[(0.26, 0.93, -1., "grey"), (0.36, 0.83, 1., "sand")],
+        ("간석", "동암") => &[(0.04, 0.74, -1., "sand"), (0.14, 0.93, 1., "grey")],
+        ("동암", "백운") => &[(0., 0.86, -1., "grey"), (0.34, 0.75, 1., "glass")],
+        ("백운", "부평") => &[(0.1, 0.46, 1., "grey")],
+        ("부평", "부개") => &[(0.71, 0.97, -1., "mint")],
+        ("부개", "송내") => &[(0.05, 0.86, -1., "grey")],
+        ("송내", "중동") => &[(0.05, 0.83, -1., "grey"), (0.37, 0.85, 1., "glass")],
+        ("중동", "부천") => &[(0.1, 0.74, -1., "grey"), (0.22, 0.82, 1., "grey")],
+        ("부천", "소사") => &[(0.05, 0.97, 0., "grey")],
+        ("소사", "역곡") => &[(0., 0.56, -1., "sand"), (0.31, 0.85, 1., "grey")],
+        ("역곡", "온수") => &[(0.08, 0.93, -1., "sand"), (0.52, 0.9, 1., "grey")],
+        ("온수", "오류동") => &[(0., 0.65, -1., "sand"), (0.13, 0.54, 1., "glass")],
+        ("오류동", "개봉") => &[(0.14, 0.72, 1., "grey"), (0.54, 0.94, -1., "grey")],
+        ("개봉", "구일") => &[(0., 0.36, -1., "grey")],
+        ("광운대", "월계") => &[(0.44, 0.98, -1., "mint")],
+        ("월계", "녹천") => &[(0.12, 0.82, -1., "mint")],
+        ("녹천", "창동") => &[(0.12, 0.74, -1., "grey")],
+        ("창동", "방학") => &[(0.08, 0.96, -1., "mint")],
+        ("방학", "도봉") => &[(0.05, 0.96, 0., "mint")],
+        ("도봉산", "망월사") => &[(0.31, 0.94, 0., "mint")],
+        ("망월사", "회룡") => &[(0.06, 0.82, -1., "mint"), (0.14, 0.74, 1., "glass")],
+        ("회룡", "의정부") => &[(0.16, 0.65, -1., "grey")],
+        ("가능", "녹양") => &[(0.11, 0.94, 1., "mint")],
+        ("녹양", "양주") => &[(0.06, 0.65, -1., "mint")],
+        ("양주", "덕계") => &[(0.54, 0.91, -1., "grey")],
+        ("덕계", "덕정") => &[(0.16, 0.78, -1., "sand"), (0.4, 0.96, 1., "grey")],
+        ("덕정", "지행") => &[(0.18, 0.83, -1., "sand"), (0.26, 0.94, 1., "mint")],
+        ("동두천중앙", "보산") => &[(0.58, 0.96, 0., "mint")],
+        ("보산", "동두천") => &[(0.05, 0.58, 0., "mint")],
+        ("동두천", "소요산") => &[(0.12, 0.51, 1., "grey")],
+        ("청산", "전곡") => &[(0.52, 0.94, -1., "glass")],
+        // Short acoustic runs visible at 2:24:10, 2:30:30 and 2:31:00.
+        ("전곡", "연천") => &[(0.018, 0.072, -1., "grey"), (0.796, 0.882, 0., "concrete"), (0.919, 0.979, 1., "glass")],
+        // Gyeongbu and Janghang sections, Kwangwoon Univ. → Sinchang
+        // S9hQu2RW5nw, station progress strip checked at 3800…8570 s.
+        ("의왕", "성균관대") => &[(0.29, 0.66, -1., "grey")],
+        ("성균관대", "화서") => &[(0.14, 0.72, 1., "glass")],
+        ("세류", "병점") => &[(0.61, 0.86, -1., "sand")],
+        ("병점", "세마") => &[(0.09, 0.57, -1., "mint")],
+        ("세마", "오산대") => &[(0.5, 0.98, -1., "mint")],
+        ("오산대", "오산") => &[(0., 0.27, -1., "mint"), (0.28, 0.79, -1., "grey"), (0.29, 0.73, 1., "sand")],
+        ("서정리", "평택지제") => &[(0.15, 0.51, -1., "grey"), (0.19, 0.42, 1., "glass")],
+        ("직산", "두정") => &[(0.32, 0.59, -1., "glass")],
+        ("두정", "천안") => &[(0.12, 0.46, -1., "grey")],
+        ("천안", "봉명") => &[(0.07, 0.95, 0., "glass")],
+        ("봉명", "쌍용") => &[(0.18, 0.77, -1., "glass"), (0.55, 0.92, 1., "grey")],
+        ("쌍용", "아산") => &[(0.08, 0.63, 0., "glass")],
+        // K5031 (0XOtOw_jRxs 560–700 s), right side towards Seoul.
+        ("월롱", "금촌") => &[(0.67, 0.94, 1., "glass")],
+        ("금촌", "금릉") => &[(0.08, 0.31, 1., "glass")],
+        // OSM ways 402146077, 402156756, 402156761 and 407977627.
+        // The mapped wall runs are approximate, finish inferred.
+        ("야당", "탄현") => &[(0.5, 0.67, -1., "grey")],
+        ("탄현", "일산") => &[(0.24, 0.37, -1., "grey"), (0.51, 0.88, -1., "grey")],
+        ("대곡", "능곡") => &[(0.58, 0.79, -1., "grey")],
+        // KORAIL Rtw5IQgPVdw: yellow lower panels with angled glazing at
+        // 730 s, cream and teal stripes at 900–1030 s before Korea Aerospace.
+        ("능곡", "행신") => &[(0.44, 0.7, -1., "hood")],
+        ("행신", "강매") => &[(0.2, 0.79, -1., "sand")],
+        ("강매", "한국항공대") => &[(0.08, 0.87, -1., "stripe")],
+        // OSM barrier=wall + wall=noise_barrier, projected onto the adjacent tracks.
+        ("왕십리", "청량리") => &[(0.22, 0.4, 1., "grey"), (0.22, 0.37, -1., "grey")],
+        ("구리", "도농") => &[(0.51, 0.78, -1., "glass"), (0.52, 0.75, 1., "glass")],
+        ("김포공항", "계양") => &[(0.81, 0.88, 1., "grey"), (0.79, 0.81, -1., "grey")],
+        ("계양", "검암") => &[(0.14, 0.24, 1., "glass")],
+        _ => &[],
+    }
+}
+
+pub fn route_barriers(c: &Course) -> Vec<NoiseRun> {
+    noise_runs(c, &walls)
+}
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Barrier {
+    pub first: f64,
+    pub last: f64,
+    pub side: f64,
+    pub style: &'static str,
+    pub a: f64,
+    pub z: f64,
+}
+pub fn barriers(c: &Course, a: f64, z: f64) -> Vec<Barrier> {
+    route_barriers(c)
+        .into_iter()
+        .filter(|r| r.first < z && r.last > a)
+        .map(|NoiseRun { first, last, side, style }| Barrier { first, last, side, style, a: js::max(a, first), z: js::min(z, last) })
+        .collect()
+}
+
+// Only the approach faces cross the boundary between the regular deck
+// and the bridge-specific mesh. The centre keeps its open railings.
+pub fn dangsan_wall(b: &Batch, a: f64, z: f64, side: f64, axis: Axis) -> bool {
+    let c = &*b.course;
+    if c.line.code != "K2" {
+        return false;
+    }
+    let p = c.before((a + z) / 2.);
+    let stop = if c.dir > 0. { p } else { &c.stations[p.index + 1] };
+    if stop.stop.code != "237" {
+        return false;
+    }
+    let start = centre(c, stop) + c.dir * stop.half;
+    let panel = |d: f64| (d - start) * c.dir / 5.;
+    let first = panel(if c.dir > 0. { a } else { z });
+    let last = panel(if c.dir > 0. { z } else { a });
+    let mut covered = 0.;
+    for n in js::max(0., first.floor()) as usize..DANGSAN_LENGTH - 1 {
+        let i = n as f64;
+        if i >= last {
+            break;
+        }
+        let ([top, bend, tie], [end, lean, _]) = (dangsan(n), dangsan(n + 1));
+        if !js::truthy(top) || !js::truthy(end) {
+            continue;
+        }
+        let (lo, hi) = (js::max(first, i), js::min(last, i + 1.));
+        let offset = |u: f64, t: f64, x: f64| {
+            let d = start + 5. * c.dir * u;
+            let f = u - i;
+            let over = js::max(0., 5. * t - 4.);
+            let inset = (bend + (lean - bend) * f) * (over * over);
+            b.coord(d, axis(d) + side * (2.57 - inset + x), 0.28 + (top + (end - top) * f - 0.28) * t)
+        };
+        let point = |u: f64, t: f64| offset(u, t, 0.);
+        let north = n as f64 > DANGSAN_LENGTH as f64 / 2.;
+        let rows = if north { 10. } else { 5. };
+        for j in 0..rows as usize {
+            let j = j as f64;
+            let (t, s, v) = (j / rows, (j + 0.06) / rows, (j + 1.) / rows);
+            b.quad(Mat::STEEL, point(lo, t), point(hi, t), point(hi, s), point(lo, s), 0x586360, 1.);
+            b.quad(Mat::PAINT, point(lo, s), point(hi, s), point(hi, v), point(lo, v), if north { 0x677681 } else { 0xbec6bf }, 1.);
+        }
+        b.quad(Mat::STEEL, offset(lo, 1., -0.08), offset(hi, 1., -0.08), offset(hi, 1., 0.08), offset(lo, 1., 0.08), 0x798482, 1.);
+        if lo == i {
+            for [t, v] in [[0., 0.8], [0.8, 0.9], [0.9, 1.]] {
+                b.rod(Mat::STEEL, point(i, t), point(i, v), 0.07, 0x657572, 0.16);
+            }
+            if js::truthy(tie) {
+                let d = start + 5. * c.dir * i;
+                let x = axis(d) + side * (2.57 - bend);
+                b.box_(Mat::STEEL, d, x, (tie + top) / 2., 0.16, tie - top, 0.14, 0x788282);
+                if side > 0. {
+                    b.box_(Mat::STEEL, d, axis(d) / 2., tie + 0.08, axis(d) + 2. * (2.65 - bend), 0.16, 0.18, 0x788282);
+                }
+            }
+        }
+        covered += hi - lo;
+    }
+    covered >= last - first - 1e-5
+}
+
+/// Edge of the square `acoustic_texels` in pixels.
+const PANEL_SIZE: usize = 512;
+// Staggered perforated facing with rain streaks. UVs follow the wall,
+// including on curves. The fine openings merge in the lower mip levels.
+/// RGBA (linear), row by row.
+pub fn acoustic_texels() -> Vec<u8> {
+    const SIZE: usize = PANEL_SIZE;
+    let mut texels = vec![0u8; SIZE * SIZE * 4];
+    let rng = random(4235.);
+    for y in 0..SIZE {
+        for x in 0..SIZE {
+            let offset = (y * SIZE + x) * 4;
+            let (u, v) = (((x + ((y >> 2) % 2) * 2) % 4) as i32 - 1, (y % 4) as i32 - 1);
+            let hole = u * u + v * v;
+            let value = if hole == 0 {
+                101.
+            } else if hole == 1 {
+                225.
+            } else {
+                244.
+            } + (rng.next() - 0.5) * 21.;
+            texels[offset..offset + 3].fill(js::min(255., value) as u8);
+            texels[offset + 3] = 255;
+        }
+    }
+    texels
+}
+static PANEL: LazyLock<Material> = LazyLock::new(|| {
+    let map = Texture {
+        mipmaps: true,
+        min: Filter::LinearMipLinear,
+        mag: Filter::Linear,
+        anisotropy: 4.,
+        ..Texture::pixels(acoustic_texels(), PANEL_SIZE as u32, PANEL_SIZE as u32, Format::Rgba8).repeating()
+    };
+    Material { map: Some(Arc::new(map)), roughness: 0.79, metalness: 0.13, ..Material::standard() }
+});
+fn acoustic_panel(b: &Batch) -> Mat {
+    if !b.kit.has(ABSORBER) {
+        b.kit.set("absorber", PANEL.clone());
+        weather_absorber(&b.kit);
+    }
+    ABSORBER
+}
+
+fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis) {
+    let Barrier { a, z, style, .. } = *run;
+    let Section { strips, ribs, cast, top, knee, foot, bend, pitch, post, setback } = &SECTIONS.iter().find(|s| s.0 == style).unwrap().1;
+    let (top, knee, foot, bend, pitch, post, setback) = (*top, *knee, *foot, *bend, *pitch, *post, *setback);
+    let c = &*b.course;
+    let dir = c.dir;
+    let origin = if dir > 0. { run.first } else { run.last } - dir * if side * dir * c.layout_sign((a + z) / 2.) > 0. { 67. } else { 0. };
+    let x = |d: f64| side * (js::max(side * axis(d), outer_rail(c, d, side)) + setback);
+    let base = if outer_rail(c, (a + z) / 2., side) > 6. { -12. } else { -1.58 };
+    b.sweep_with(
+        Mat::CEMENT,
+        a,
+        z,
+        &[P3(-0.17, base, 0.28), P3(-0.17, -0.48, 0.52), P3(-0.17, foot, 0.72), P(0.17, foot), P3(0.17, -0.48, 0.52), P3(0.17, base, 0.28)],
+        0xa49c8f,
+        2.6,
+        2.,
+        Sweep { shift: Some(&x), ..Sweep::default() },
+    );
+    // Carry the plinth back to the viaduct slab, outside the OCS feet.
+    let slab = [P(-side * (setback - 2.6), -0.51), P(-side * 0.17, -0.51)];
+    b.sweep_with(Mat::CEMENT, a, z, &slab, 0x96948b, 2., 2., Sweep { shift: Some(&x), ..Sweep::default() });
+    // Align panel joints to the wall, not the 60 m streaming boundaries.
+    let joints = |pitch: f64, draw: &dyn Fn(f64)| {
+        let count = ((run.last - run.first) / pitch).ceil();
+        let span = (run.last - run.first) / count;
+        let mut i = js::max(0., ((a - run.first) / span).floor());
+        while i <= count {
+            let d = if i == count { run.last } else { run.first + i * span };
+            if d > z || d == z && z < run.last {
+                break;
+            }
+            if d >= a {
+                draw(d);
+            }
+            i += 1.;
+        }
+    };
+    let patina = |d: f64, _x: f64, y: f64| 0.91 + 0.06 * js::cos(d * 0.73) + 0.03 * js::cos(d * 2.7) - 0.29 * js::exp(-y * 1.8);
+    for strip in strips {
+        let key = strip.material;
+        if key == ACRYLIC && !b.kit.has(key) {
+            b.kit.set(
+                "acrylic",
+                Material { opacity: 0.37, transparent: true, roughness: 0.19, metalness: 0.21, depth_write: false, ..Material::standard() },
+            );
+        }
+        let panel = key == ABSORBER;
+        let points: Vec<ProfilePoint> = strip.points.iter().map(|[u, y, k]| [side * u, *y, *k]).collect();
+        b.sweep_with(
+            if panel { acoustic_panel(b) } else { key },
+            a,
+            z,
+            &points,
+            strip.color,
+            if panel { 2.3 } else { 2.6 },
+            2.,
+            Sweep { shift: Some(&x), lum: if panel { Some(&patina) } else { None }, uv_origin: origin, ..Sweep::default() },
+        );
+    }
+    if !ribs.is_empty() {
+        joints(0.2, &|d| {
+            for [y, h, u, v] in ribs {
+                let low = x(d) + side * (u - 0.036);
+                let high = x(d) + side * (v - 0.036);
+                b.quad(
+                    Mat::STEEL,
+                    b.coord(d, low, *y),
+                    b.coord(d + 0.028, low, *y),
+                    b.coord(d + 0.028, high, *h),
+                    b.coord(d, high, *h),
+                    post,
+                    1.,
+                );
+            }
+        });
+    }
+    joints(pitch, &|d| {
+        if *cast {
+            return b.box_(Mat::BASE, d, x(d), 1.18, 0.316, 1.87, 0.029, 0x767778);
+        }
+        let mid = (knee + foot) / 2.;
+        b.box_(Mat::BASE, d, x(d), mid, 0.16, knee - foot, 0.103, post);
+        for s in [-1., 1.] {
+            b.box_(Mat::STEEL, d, x(d) + s * 0.087, mid, 0.025, knee - foot, 0.153, post);
+        }
+        b.box_(Mat::STEEL, d, x(d), foot + 0.04, 0.255, 0.09, 0.26, 0x605e57);
+        if js::truthy(bend) {
+            let lean = side * js::atan2(bend, top - knee);
+            let height = js::hypot(&[bend, top - knee]);
+            b.box_r(Mat::STEEL, d, x(d) - side * bend / 2., (knee + top) / 2., 0.185, height, 0.14, post, 0., 0., lean);
+        }
+    });
+}
+
+fn blades() -> Geometry {
+    let rng = random(943.);
+    let mut xyz: Vec<f64> = vec![];
+    let mut colors: Vec<f64> = vec![];
+    for i in 0..29 {
+        let a = i as f64 * 2.4;
+        let (s, c, r) = (js::sin(a), js::cos(a), 0.25 * rng.next());
+        let (x, z) = (r * c, r * s);
+        let h = 0.34 + rng.next() * 0.68;
+        let w = 0.009 + rng.next() * 0.022;
+        let lean = r + 0.06 + rng.next() * 0.28;
+        let base = [x - w * s, 0., z + w * c];
+        let edge = [x + w * s, 0., z - w * c];
+        let mid = [x + c * lean * 0.3, h * 0.58, z + s * lean * 0.3];
+        let tip = [x + c * lean + 0.095, h, z + s * lean];
+        let back = [mid[0] + 1.28 * w * s, mid[1], mid[2] - 1.28 * w * c];
+        for p in [base, edge, mid, edge, back, mid, mid, back, tip] {
+            xyz.extend(p);
+        }
+        let tone = 0.52 + rng.next() * 0.7;
+        for f in [0.21, 0.23, 0.89, 0.23, 0.89, 0.89, 0.89, 0.89, 1.72] {
+            colors.extend([tone * f, tone * f, tone * f * 0.84]);
+        }
+    }
+    Geometry::from_lists(&[], &xyz, None, None, Some(&colors)).compute_vertex_normals().bound()
+}
+static TUFT: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(blades()));
+
+// A tuft only spans a few pixels at distance. Cull the whole instanced
+// group per streamed section without throwing away the shared geometry.
+pub fn trim_grass(model: &mut Model) {
+    let grass = |d: &Draw| matches!(&d.shape, Shape::Standard(g) if Arc::ptr_eq(g, &TUFT));
+    // The web adds them again at the end of the group.
+    model.draws.sort_by_key(grass);
+    for draw in model.draws.iter_mut().filter(|d| grass(d)) {
+        draw.cast_shadow = false;
+        draw.range = draw.sphere.map(|s| Range { center: s.center, near: 0., far: 115., hysteresis: 0.1 });
+    }
+}
+pub fn grass_clump(b: &Batch, d: f64, x: f64, y: f64, height: f64, rng: &Random) {
+    if !b.kit.has(BLADE) {
+        b.kit.set("blade", Material { vertex_colors: true, roughness: 1., ..Material::standard() });
+    }
+    let width = 0.2 + height * 0.81;
+    let shade = tint(if rng.next() < 0.21 { 0xad9054 } else { 0x73813b }, 0.62 + 0.49 * rng.next());
+    b.place_r(&TUFT, BLADE, d, x, y - 0.025, width, height, width, shade, rng.next() * 6., 0., 0.);
+}
+
+/// `verge(b, a, z, side, axis, deck = false)`.
+pub fn verge(b: &Batch, a: f64, z: f64, side: f64, axis: Axis, deck: bool) -> bool {
+    let c = &*b.course;
+    let runs: Vec<Barrier> = barriers(c, a - 3., z + 3.).into_iter().filter(|run| !js::truthy(run.side) || run.side == side).collect();
+    for run in &runs {
+        if run.a < z && run.z > a {
+            barrier(b, &Barrier { a: js::max(a, run.a), z: js::min(z, run.z), ..*run }, side, axis);
+        }
+    }
+    if deck {
+        return runs.iter().any(|run| run.first <= a && run.last >= z);
+    }
+    let margin = gyeongui_margin(c, (a + z) / 2., side);
+    if let Some(margin) = margin.as_ref().filter(|m| m.kind != "field") {
+        gyeongui_bank(b, a, z, side, axis, margin);
+        return true;
+    }
+    // Brambles on the cut slope outside the fence. Leave access to the
+    // drainage walk and avoid shrubs poking through acoustic glazing.
+    // Sample in fixed slots from the same station in both directions.
+    // A skipped plant must not shift all its neighbours when a section reloads.
+    let p = c.before((a + z) / 2.);
+    let q = &c.stations[p.index + 1];
+    let north = match (p.stop.name.as_str(), q.stop.name.as_str()) {
+        ("연천", "전곡") => Some(p),
+        ("전곡", "연천") => Some(q),
+        _ => None,
+    };
+    let land = verge_land(c);
+    let origin = if c.dir > 0. { p.d } else { q.d };
+    let bank = side * c.layout_sign((a + z) / 2.) * c.dir;
+    let start = js::min((a - origin) * c.dir, (z - origin) * c.dir);
+    let finish = start + z - a;
+    if b.kit.has(FOLIAGE) {
+        let mut slot = (start / 2.1).floor();
+        while slot * 2.1 < finish {
+            let i = slot;
+            slot += 1.;
+            let scrub = random(js::imul(js::to_int32(i), js::to_int32(2654435761.)) as f64 + bank * 981.);
+            let s = (i + 0.1 + scrub.next() * 0.8) * 2.1;
+            let d = origin + c.dir * s;
+            if d < a || d >= z || runs.iter().any(|r| d > r.first - 3. && d < r.last + 3.) {
+                continue;
+            }
+            let f = north.map_or(0., |north| (d - north.d).abs() / (q.d - p.d));
+            // vVKWyFbRGKY 8760–8970 s. Open views across the paddies between
+            // two denser patches. Cover and station fractions are estimates.
+            let dense = f > 0.24 && f < 0.43 || f > 0.8 && f < 0.91;
+            // A margin that is left here is a field.
+            let threshold = if dense {
+                -0.5
+            } else if margin.is_some() {
+                0.83
+            } else if north.is_some() {
+                0.54
+            } else {
+                0.19
+            };
+            if js::sin(s * 0.066 + bank * 3.) + js::sin(s * 0.31 + bank) * 0.39 < scrub.next() * 0.88 + threshold {
+                continue;
+            }
+            let plant = |offset: f64, height: f64, width: f64| {
+                // Same two straight grades as the open bank in way.ts.
+                let y = if offset < 4.8 { -0.48 - (offset - 3.06) * 1.16 / 1.74 } else { -1.64 - (offset - 4.8) * 6.56 / 4.3 };
+                let pt = b.coord(d, axis(d) + side * offset, y);
+                let salt = scrub.next() * 4294967296.;
+                if land.as_ref().is_some_and(|land| !(land.planting_clear)(pt.x, pt.z, width)) {
+                    return;
+                }
+                tree(b, pt.x, pt.y, pt.z, height, &random(salt), width, true);
+            };
+            plant(4.43 + scrub.next() * 0.53, 1.6 + scrub.next() * 1.92, 1.72 + scrub.next() * 1.3);
+            if dense && scrub.next() < 0.53 {
+                plant(5.21 + scrub.next() * 0.64, 3.2 + scrub.next() * 2.3, 2.5 + scrub.next() * 1.5);
+            }
+        }
+    }
+    let rng = random((a * 7919.).floor() + side * 377.);
+    let mut d = a + rng.next();
+    while d < z {
+        let patch = 0.49 + 0.26 * js::sin(d * 0.47 + side) + 0.31 * js::sin(d * 0.124 + side * 2.);
+        if rng.next() <= patch {
+            let wall = runs.iter().any(|r| d >= r.a && d <= r.z);
+            let u = 2.97 + rng.next() * if wall { 0.13 } else { 0.72 };
+            let height = 0.13 + patch * rng.next() * if wall { 0.16 } else { 0.66 };
+            grass_clump(b, d, axis(d) + side * u, -0.48 - js::max(0., u - 3.06) * 0.67, height, &rng);
+            if rng.next() < 0.44 {
+                let inner = 1.99 + rng.next() * 0.29;
+                grass_clump(b, d, axis(d) + side * inner, -0.31 - (inner - 1.72) * 0.13 / 0.81, 0.09 + rng.next() * 0.18, &rng);
+            }
+        }
+        d += 0.27 + rng.next() * 0.8;
+    }
+    false
+}
