@@ -55,7 +55,7 @@ impl Type {
             ];
         }
         let families = FAMILIES.with(|f| f[usize::from(self.narrow)].clone());
-        Spec::new(families, self.weight, false, self.size, self.tabular)
+        Spec::new(families, self.weight, false, self.size, self.tabular).spaced(f64::from(self.spacing))
     }
 }
 

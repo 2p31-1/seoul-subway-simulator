@@ -60,6 +60,13 @@ codesign --verify --deep --strict "$app"
 for file in data/seoul-{buildings,dem,streets}.bin licenses/Inter.txt; do
     test -s "$app/$file" || { echo "Missing $file in the app" >&2; exit 1; }
 done
+# The app runs no web code.
+web="$(find "$app" -name '*.js' -o -name '*.html' -o -name '*.wasm' -o -name scene)"
+[[ -z "$web" ]] || { echo "Web code in the app: $web" >&2; exit 1; }
+if otool -L "$app/SeoulMetal" | grep -E 'WebKit|JavaScriptCore'; then
+    echo "The executable links a JavaScript engine" >&2
+    exit 1
+fi
 # No folder names of the build machine may ship.
 if LC_ALL=C grep -aq "$HOME/" "$app/SeoulMetal"; then
     echo "The executable contains local paths" >&2

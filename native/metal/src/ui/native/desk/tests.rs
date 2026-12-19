@@ -95,3 +95,50 @@ fn frame_cost() {
         println!("{file}: 배치 중앙 {:.2} ms, 95% {:.2} ms · 그리기 중앙 {:.2} ms, 95% {:.2} ms (CPU)", middle[0].0, middle[0].1, middle[1].0, middle[1].1);
     }
 }
+
+/// Choosing a camera: the letters go from grey to white within 0.16 s, the
+/// icon is orange at once. Letting go of it the icon has the colour of the
+/// letters again and follows them.
+#[test]
+fn the_icon_of_a_camera_does_not_lag_behind() {
+    use crate::canvas::color::Color;
+    use crate::core::{Picture, layout::Content};
+    let all: Value = serde_json::from_str(include_str!("../../touch/gestures.json")).unwrap();
+    let journey: Journey = serde_json::from_value(all["journey"].clone()).unwrap();
+    let trip: Trip = serde_json::from_value(all["trip"].clone()).unwrap();
+    let scene: Scene = serde_json::from_value(all["show"].clone()).unwrap();
+    let window = Window { width: 1440., height: 810., scale: 1. };
+    let mut hands = Hands::default();
+    hands.animate(true);
+    let mut look = |view: View, act: Act| {
+        hands.step(1. / 60.);
+        let scene = Scene { view, ..scene.clone() };
+        let show = Show { journey: &journey, trip: &trip, scene: &scene, bare: false, layer: None, scroll: None };
+        let mut tree = frame(window, &show, &mut hands);
+        hands.tint(&mut tree);
+        let n = tree.nodes.iter().find(|n| n.action == Some(act)).unwrap();
+        let (mut icon, mut text) = (Color::BLACK, Color::BLACK);
+        for &c in &n.children {
+            match &tree.nodes[c].content {
+                Content::Picture(Picture::Drawing { shapes, .. }) => icon = shapes[0].stroke.as_ref().unwrap().color,
+                Content::Text(items) => text = items[0].style.color,
+                _ => (),
+            }
+        }
+        (icon, text)
+    };
+    let (amber, grey) = (css("#ffbd59"), css("#b0becc"));
+    let drone = Act::View(View::Drone);
+    assert_eq!(look(View::Cab, drone), (grey, grey));
+    look(View::Drone, drone);
+    let (icon, text) = look(View::Drone, drone);
+    assert_eq!(icon, amber);
+    assert!(text != grey && text != WHITE);
+    for _ in 0..12 {
+        look(View::Drone, drone);
+    }
+    assert_eq!(look(View::Drone, drone), (amber, WHITE));
+    look(View::Cab, drone);
+    let (icon, text) = look(View::Cab, drone);
+    assert!(icon == text && text != grey && text != WHITE, "{icon:?} {text:?}");
+}

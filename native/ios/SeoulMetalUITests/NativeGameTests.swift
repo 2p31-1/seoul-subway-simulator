@@ -152,6 +152,26 @@ final class NativeGameTests: XCTestCase {
         keep("low")
     }
 
+    /// One line after another. Documents/native.txt then tells whether
+    /// the memory goes up with every trip; nothing here checks it.
+    func testChangesLines() {
+        launch()
+        for line in ["3호선", "2호선", "7호선", "1호선", "4호선", "3호선", "2호선", "7호선"] {
+            let choice = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", line)).firstMatch
+            XCTAssertTrue(choice.waitForExistence(timeout: 90), line)
+            choice.tap()
+            sleep(1)
+            tap("직접 운전", wait: 90)
+            XCTAssertTrue(button("문 닫기").waitForExistence(timeout: 180), line)
+            sleep(12)
+            keep("line-\(line)")
+            wake()
+            tap("메뉴")
+            tap("일시 정지")
+            tap("노선도로 돌아가기")
+        }
+    }
+
     /// A list has rows for fingers and changes the departure station.
     func testChoosesFromAList() {
         launch()

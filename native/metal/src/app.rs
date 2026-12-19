@@ -8,6 +8,8 @@ mod ios_app;
 #[cfg(any(target_os = "macos", feature = "web-oracle"))]
 mod measure;
 #[cfg(target_os = "macos")]
+mod mouse;
+#[cfg(target_os = "macos")]
 pub(crate) mod native;
 pub(crate) mod screen;
 #[cfg(target_os = "macos")]

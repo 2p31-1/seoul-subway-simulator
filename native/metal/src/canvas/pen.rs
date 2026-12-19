@@ -831,7 +831,7 @@ impl Inner {
         if !(x.is_finite() && y.is_finite()) || limit.is_nan() || limit <= 0. {
             return;
         }
-        let spec = self.state.font.spec();
+        let spec = self.state.font.spec().spaced(self.spacing);
         let shape = font::words(&spec, &clean(text));
         let gap = self.spacing;
         let width = f64::from(shape.width()) + gap * (shape.pen.len() - 1) as f64;
@@ -856,7 +856,7 @@ impl Inner {
         if self.trace.on {
             return trace::estimate(self.state.font.size, text);
         }
-        let spec = self.state.font.spec();
+        let spec = self.state.font.spec().spaced(self.spacing);
         let shape = font::words(&spec, &clean(text));
         let gaps = self.spacing * (shape.pen.len() - 1) as f64;
         let width = f64::from(shape.width()) + gaps;

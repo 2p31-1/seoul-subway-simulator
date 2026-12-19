@@ -107,8 +107,9 @@ impl<K: Hash + Eq + Copy> Motion<K> {
         self.tints.step(seconds) || moving
     }
     /// Give the buttons of a new tree colours on the way to their own:
-    /// background, border, two shadows, and those of the texts and icons in
-    /// order of appearance.
+    /// background, border, two shadows and letters. Icons of the colour of
+    /// the letters have it from the button and follow. Whatever has another
+    /// one changes at once, as it does without a `transition` of its own.
     pub fn tint(&mut self, tree: &mut Tree<K>) {
         if !self.enabled {
             self.tints.clear();
@@ -121,39 +122,35 @@ impl<K: Hash + Eq + Copy> Motion<K> {
             let nth = count.entry(action).or_default();
             let key = (action, *nth);
             *nth += 1;
-            let mut wanted = Vec::new();
-            colours(tree, i, &mut |c| note(&mut wanted, c));
+            let (mut letters, mut icon) = (None, None);
+            colours(tree, i, &mut |c, text| _ = if text { &mut letters } else { &mut icon }.get_or_insert(*c));
+            let ink = letters.or(icon);
             let s = &tree.nodes[i].style;
-            let to = [s.background, s.border_color, s.shadow[0].color, s.shadow[1].color].into_iter().chain(wanted.iter().copied()).collect();
+            let to = [s.background, s.border_color, s.shadow[0].color, s.shadow[1].color].into_iter().chain(ink).collect();
             let Some(now) = self.tints.follow(key, to, SECONDS) else { continue };
             let s = &mut tree.nodes[i].style;
             (s.background, s.border_color, s.shadow[0].color, s.shadow[1].color) = (now[0], now[1], now[2], now[3]);
-            colours(tree, i, &mut |c| {
-                if let Some(k) = wanted.iter().position(|w| w == c) {
-                    *c = now[4 + k];
+            colours(tree, i, &mut |c, _| {
+                if Some(*c) == ink {
+                    *c = now[4];
                 }
             });
         }
         self.tints.end();
     }
 }
-pub fn note(list: &mut Vec<Color>, c: &Color) {
-    if !list.contains(c) {
-        list.push(*c);
-    }
-}
-/// The colours of texts and icons of a box and of those inside, except for
-/// other buttons.
-fn colours<A>(tree: &mut Tree<A>, index: usize, each: &mut impl FnMut(&mut Color)) {
+/// The colours of texts (true) and icons of a box and of those inside,
+/// except for other buttons.
+fn colours<A>(tree: &mut Tree<A>, index: usize, each: &mut impl FnMut(&mut Color, bool)) {
     match &mut tree.nodes[index].content {
-        Content::Text(items) => items.iter_mut().for_each(|i| each(&mut i.style.color)),
+        Content::Text(items) => items.iter_mut().for_each(|i| each(&mut i.style.color, true)),
         Content::Picture(Picture::Drawing { shapes, .. }) => {
             let mut new = shapes.to_vec();
             let mut same = true;
             for s in &mut new {
                 for c in s.fill.iter_mut().chain(s.stroke.as_mut().map(|s| &mut s.color)) {
                     let old = *c;
-                    each(c);
+                    each(c, false);
                     same &= *c == old;
                 }
             }

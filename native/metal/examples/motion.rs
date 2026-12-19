@@ -111,7 +111,7 @@ fn run() -> Result<(), String> {
     // Milliseconds of every step, pieces still missing and new pipelines.
     let mut times = std::fs::File::create(out.join("steps.tsv")).map(std::io::BufWriter::new).map_err(|e| e.to_string())?;
     writeln!(times, "step\tscene\trecord\tgpu\tpending\tpipelines\tposition").map_err(|e| e.to_string())?;
-    let mut known = renderer.gpu.pipelines();
+    let mut known = renderer.gpu.late();
     let mut ended = 0.;
     let dt = 1. / drive.fps;
     for i in 1..=drive.steps {
@@ -143,7 +143,7 @@ fn run() -> Result<(), String> {
         let recorded = start.elapsed().as_secs_f64() * 1e3;
         renderer.wait();
         let spent = start.elapsed().as_secs_f64() * 1e3;
-        let pipelines = renderer.gpu.pipelines();
+        let pipelines = renderer.gpu.late();
         writeln!(times, "{i}\t{built:.2}\t{:.2}\t{:.2}\t{pending}\t{}\t{:.1}", recorded - built, spent - recorded, pipelines - known, posed.sim.position)
             .map_err(|e| e.to_string())?;
         known = pipelines;
@@ -191,7 +191,8 @@ fn judge(pictures: std::sync::mpsc::Receiver<(usize, Value, Vec<u8>)>, web: &Pat
     let mut before = None::<Vec<f32>>;
     for (i, mut row, rgba) in pictures {
         let name = format!("{i:05}.jpg");
-        let picture = image::open(web.join(&name)).map_err(|e| format!("{name}: {e}"))?.to_rgb8();
+        let exact = web.join(format!("{i:05}.png"));
+        let picture = image::open(if exact.exists() { exact } else { web.join(&name) }).map_err(|e| format!("{name}: {e}"))?.to_rgb8();
         if picture.dimensions() != (size[0], size[1]) {
             return Err(format!("{name}: 크기가 {:?}", picture.dimensions()));
         }

@@ -27,6 +27,12 @@ node scripts/parity/run.mjs --list
 
 `<run>/index.html`이 갤러리, `summary.md`가 표, `results.json`이 카메라와 지표 전체다. 포즈별 폴더에 `web.jpg`, `metal.jpg`, `diff.jpg`, `compare.jpg`가 있다. 같은 이름으로 일부 포즈만 다시 실행하면 나머지 결과는 유지된다. 웹 화면은 배포본의 HTML, 포즈, 캡처 코드의 해시가 같으면 `web-cache`에서 재사용한다. `--fresh`로 다시 찍는다.
 
+웹 화면의 JPEG 잡음 때문에 같은 그림도 SSIM이 0.99를 넘지 못한다. 두 화면을 조금 흐리게 한 뒤 비교하면 실제로 다른 곳만 남는다. 포즈를 남은 화소 수로 줄 세우고 가장 다른 자리를 잘라 보여 준다(Pillow 필요).
+
+```sh
+python3 scripts/parity/residual.py outputs/parity/<run> --crops /tmp/residual.jpg
+```
+
 ## 포즈
 
 [poses.json](../../scripts/parity/poses.json)의 `defaults`에 각 포즈를 덮어쓴다.
@@ -44,8 +50,8 @@ node scripts/parity/run.mjs --list
 | `speed`, `notch`, `doors`, `headlight`, `foglight` | 속도(km/h), 노치(-9~5), 문 열림, 등화 |
 | `vehicle` | 1호선 편성: 312025(기본), 311047, 5111, 312014 |
 | `prefs` | 환경 설정. `quality` `high`·`low`, `terrain` `roads` `cars` `passengers` `true`·`false`. 쓰지 않은 값은 기본(높음, 모두 켬) |
-| `service` | `HH:MM`부터 출발역을 처음 떠나는 평일 시간표 열차. 웹에서는 시간표 창에서 고른다. `--scene native`·`app`만 지원 |
-| `then` | 장면이 다 그려진 뒤에 바꿀 설정. `prefs`의 값과 `time`, `weather`. 웹에서는 환경 설정 창을 조작한다. `--scene native`만 지원 |
+| `service` | `HH:MM`부터 출발역을 처음 떠나는 평일 시간표 열차. 웹에서는 시간표 창에서 고른다. `--live`는 지원하지 않는다 |
+| `then` | 장면이 다 그려진 뒤에 바꿀 설정. `prefs`의 값과 `time`, `weather`. 웹에서는 환경 설정 창을 조작한다. `--scene native`와 `--native`만 지원. 낮은 화질의 운전실 CCTV는 네 칸을 천천히 차례로 다시 찍으므로, 승객이나 날씨를 함께 바꾸면 찍는 때에 따라 옛 칸이 남는다 |
 | `hud`, `screen` | 운전 안내 표시, `select` `help` `settings` `pause` `stops` `schedule` `search` `chart` |
 | `size`, `elapsed` | 화면 크기, 주행 시작 후 흐른 시간(초) |
 

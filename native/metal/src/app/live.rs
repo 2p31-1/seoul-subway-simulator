@@ -538,14 +538,14 @@ pub fn replay(
         // River reflections and cab monitors come in some packets only, and
         // a skipped one would stay stale. Draw each as the window does.
         if stage.shown && stage.stale {
-            let (start, known) = (Instant::now(), stage.scene.gpu.pipelines());
+            let (start, known) = (Instant::now(), stage.scene.gpu.late());
             let waiting = stage.scene.render([stage.size.0, stage.size.1]).waiting;
             let recorded = start.elapsed().as_secs_f64() * 1000.;
             times[1].push(recorded);
             stage.scene.wait();
             let spent = start.elapsed().as_secs_f64() * 1000.;
             times[2].push(spent);
-            let new = stage.scene.gpu.pipelines() - known;
+            let new = stage.scene.gpu.late() - known;
             rows.push(format!(
                 "{clock:.3}\t{:.2}\t{applied:.2}\t{recorded:.2}\t{spent:.2}\t{:.2}\t{new}\t{waiting}\t{:.1}\t{:.1}",
                 update.spent,

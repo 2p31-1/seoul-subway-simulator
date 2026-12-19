@@ -1,7 +1,7 @@
 #!/bin/bash
-# Called by copy-assets.sh: the web page for the app (native/ios/Scene) and
-# every file it reads. Paths below <App>.app are the same as in public/; the
-# page itself is built from src/ into <App>.app/scene on each build.
+# Called by copy-assets.sh in Debug builds: the web page for the app
+# (native/ios/Scene), built from src/ into <App>.app/scene on each build, and
+# the files which only it reads.
 #   copy-scene.sh <App>.app
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../../.." && pwd -P)"
@@ -16,10 +16,7 @@ copy() { # <source> <destination>
     cmp "$1" "$2"
 }
 cd "$root/public"
-for file in data/seoul.json data/seoul-{buildings,cover,dem,hills,han-water,infill,power,road-features,shops,streets,woodland,yards}.bin \
-    data/seoul-campus.json data/service/*.bin data/satellite/*.webp \
-    art/{boulevard,car-ads,facades,posters,riverside-trees}.png materials/*.{jpg,hdr} \
-    wasm/rail_core.wasm audio/{regions.json,field.wav,rail.js}; do
+for file in wasm/rail_core.wasm audio/{regions.json,field.wav,rail.js}; do
     copy "$file" "$app/$file"
 done
 fonts="$root/node_modules"
