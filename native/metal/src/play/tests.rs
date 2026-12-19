@@ -351,3 +351,45 @@ fn a_small_window_has_the_lever() {
     let show = &p.session.ride.as_ref().unwrap().show;
     assert_eq!(show.view, Seen::Cab);
 }
+
+/// The first step of a held lever comes 300 ms after the finger, before the
+/// trip moves on in that frame, and the next ones count from there. Messages
+/// keep clear of the lever.
+#[test]
+fn a_held_lever_steps_by_its_own_clock() {
+    let mut p = Player::new(852., 393.);
+    p.session.ui.resize(Window { width: 852., height: 393., scale: 1. }, true, [0., 59., 21., 59.]);
+    p.frame();
+    p.click("직접 운전");
+    p.run(12.);
+    p.click("문 닫기");
+    p.run(8.);
+    let spot = |p: &mut Player, press| p.session.ui.small().unwrap().spots().iter().find(|s| s.part == Part::Handle(press)).unwrap().area;
+    let middle = |a: touch::Area| (a.x + a.w / 2., a.y + a.h / 2.);
+    let (x, y) = middle(spot(&mut p, touch::Press::Power));
+    let down = p.now;
+    let frame = |p: &mut Player, after: f64| {
+        p.now = down + after - 1000. / 60.;
+        p.frame();
+        p.sim().notch
+    };
+    p.point(Finger::Down, x, y, true);
+    assert_eq!(frame(&mut p, 290.), 0);
+    assert_eq!(p.sim().speed, 0.);
+    assert_eq!(frame(&mut p, 330.), 1);
+    let moved = p.sim().accel;
+    assert!(moved != 0. || p.sim().speed > 0., "the trip moved on without the lever");
+    assert_eq!(frame(&mut p, 605.), 1);
+    assert_eq!(frame(&mut p, 615.), 2);
+    p.point(Finger::Up, x, y, true);
+
+    let (x, y) = middle(spot(&mut p, touch::Press::Emergency));
+    p.point(Finger::Down, x, y, true);
+    p.point(Finger::Up, x, y, true);
+    p.frame();
+    p.frame();
+    let all = p.session.ui.elements();
+    let hint = all.iter().find(|e| e.label.contains("비상제동은 길게")).expect("a hint");
+    // 54 below the safe area, which is at least 6.
+    assert_eq!(hint.rect[1], 60.);
+}

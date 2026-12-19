@@ -20,6 +20,7 @@ use crate::{
     canvas::{color::Color, surface::Surface},
     core::motion::{SECONDS, Tints, note},
 };
+pub use draw::Area;
 pub use frame::{Cue, Fly, Part, Press, Screen, Sheet, Spot};
 use frame::{Frame, Pose};
 use reading::Reading;
@@ -461,6 +462,13 @@ impl TouchHud {
         self.arming = None;
         self.pose.gripped = false;
         self.commands.push(Command::Release);
+    }
+    /// Run what is due before the next update. Returns when the lever asked
+    /// for something.
+    pub fn elapse(&mut self, now: f64) -> Option<f64> {
+        let at = self.timer.map(|t| t.0).filter(|&at| at <= now);
+        self.run_timers(now);
+        at
     }
     fn run_timers(&mut self, now: f64) {
         if let Some((at, due)) = self.timer
