@@ -111,6 +111,39 @@ pub(super) struct Instances {
     pub streams: HashMap<String, Stream>,
     pub count: u32,
     pub sphere: Option<[f64; 4]>,
+    /// [`CLUSTER`]개씩 묶은 인스턴스를 감싸는 구. 화면 밖의 묶음은 그리지 않는다. 배치가
+    /// 바뀌는 인스턴스에는 없다.
+    pub clusters: Vec<[f64; 4]>,
+}
+
+/// 한 번에 제외를 판단하는 인스턴스의 수.
+const CLUSTER: usize = 8;
+
+/// 이웃한 인스턴스를 묶는 구. 순서를 바꾸지 않으므로 그린 결과도 같다.
+pub(super) fn clusters(instances: &[Placed], sphere: Option<[f64; 4]>) -> Vec<[f64; 4]> {
+    let Some([x, y, z, r]) = sphere.filter(|_| instances.len() >= CLUSTER * 2) else {
+        return vec![];
+    };
+    let ball = |m: &Placed| {
+        let column = |c: usize| DVec3::new(m[c * 3] as f64, m[c * 3 + 1] as f64, m[c * 3 + 2] as f64);
+        let (a, b, c) = (column(0), column(1), column(2));
+        let scale = a.length_squared().max(b.length_squared()).max(c.length_squared()).sqrt();
+        (a * x + b * y + c * z + column(3), r * scale)
+    };
+    instances
+        .chunks(CLUSTER)
+        .map(|part| {
+            let (mut low, mut high) = (DVec3::INFINITY, DVec3::NEG_INFINITY);
+            for (centre, radius) in part.iter().map(ball) {
+                low = low.min(centre - radius);
+                high = high.max(centre + radius);
+            }
+            let centre = (low + high) / 2.;
+            let reach = part.iter().map(ball).map(|(c, r)| c.distance(centre) + r).fold(0., f64::max);
+            // 정점을 조금 움직이는 셰이더와 반올림의 여유.
+            [centre.x, centre.y, centre.z, reach + 1.]
+        })
+        .collect()
 }
 
 pub(super) struct Texture {
@@ -148,7 +181,8 @@ struct Item {
     geometry: u32,
     instances: Option<u32>,
     range: (u32, u32),
-    copies: u32,
+    /// 그릴 인스턴스의 구간들.
+    runs: Vec<(u32, u32)>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -162,6 +196,7 @@ struct Context {
     values: Values,
     view: DMat4,
     lights: Lights,
+    frustum: Frustum,
     fog: bool,
     environment: Option<u32>,
     reach: Option<(u32, u32)>,
@@ -773,6 +808,7 @@ impl Renderer {
             streams: HashMap::new(),
             count: record.count,
             sphere: record.sphere,
+            clusters: vec![],
         };
         Ok(self.instances.insert(record.id, instances).is_some())
     }
@@ -1493,6 +1529,26 @@ impl Renderer {
         if copies == 0 || range.0 >= range.1 {
             return None;
         }
+        let runs = match instances {
+            Some(i) if !i.clusters.is_empty() && d.culled => {
+                let mut runs: Vec<(u32, u32)> = vec![];
+                for (k, ball) in (0..copies).step_by(CLUSTER).zip(&i.clusters) {
+                    if !c.frustum.sees(*ball, &d.world) {
+                        continue;
+                    }
+                    let end = (k + CLUSTER as u32).min(copies);
+                    match runs.last_mut() {
+                        Some(last) if last.1 == k => last.1 = end,
+                        _ => runs.push((k, end)),
+                    }
+                }
+                if runs.is_empty() {
+                    return None;
+                }
+                runs
+            }
+            _ => vec![(0, copies)],
+        };
         let frame = match c.blocks.get(&ready.shader) {
             Some(at) => *at,
             None => {
@@ -1561,7 +1617,7 @@ impl Renderer {
             geometry: d.geometry,
             instances: d.instances,
             range,
-            copies,
+            runs,
         })
     }
 
@@ -1584,7 +1640,7 @@ impl Renderer {
             if d.culled && sphere.is_some_and(|s| !frustum.sees(s, &d.world)) {
                 continue;
             }
-            let Some(m) = self.materials.get(&d.material) else {
+            let Some(m) = self.materials.get(&d.material).filter(|m| m.visible) else {
                 continue;
             };
             let s = sphere.unwrap_or([0.; 4]);
@@ -1743,18 +1799,23 @@ impl Renderer {
             }
             let (a, b) = item.range;
             let first = instances.map_or(0, |i| i.first);
-            let copies = first..first + item.copies;
-            if program.points {
-                let each = if item.instances.is_some() { copies } else { a + geometry.base..b + geometry.base };
-                pass.draw(0..6, each);
-            } else if let Some((buffer, start, _)) = &geometry.index {
-                if index != Some(buffer) {
-                    pass.set_index_buffer(buffer.slice(..), g::IndexFormat::Uint32);
-                    index = Some(buffer);
+            if !program.points
+                && let Some((buffer, ..)) = &geometry.index
+                && index != Some(buffer)
+            {
+                pass.set_index_buffer(buffer.slice(..), g::IndexFormat::Uint32);
+                index = Some(buffer);
+            }
+            for (from, to) in &item.runs {
+                let copies = first + from..first + to;
+                if program.points {
+                    let each = if item.instances.is_some() { copies } else { a + geometry.base..b + geometry.base };
+                    pass.draw(0..6, each);
+                } else if let Some((_, start, _)) = &geometry.index {
+                    pass.draw_indexed(a + start..b + start, geometry.base as i32, copies);
+                } else {
+                    pass.draw(a + geometry.base..b + geometry.base, copies);
                 }
-                pass.draw_indexed(a + start..b + start, geometry.base as i32, copies);
-            } else {
-                pass.draw(a + geometry.base..b + geometry.base, copies);
             }
         }
     }
@@ -1791,6 +1852,7 @@ impl Renderer {
             values,
             view: p.camera.view,
             lights,
+            frustum: Frustum::new(p.camera.projection * p.camera.view),
             fog: p.fog.is_some(),
             environment: p.environment.filter(|_| reach.is_some()),
             reach,
@@ -1831,6 +1893,7 @@ impl Renderer {
             values,
             view: v.view,
             lights: Lights::default(),
+            frustum: Frustum::new(v.projection * v.view),
             fog: false,
             environment: None,
             reach: None,
@@ -1852,7 +1915,7 @@ impl Renderer {
             if !d.cast || d.culled && self.sphere(d).is_some_and(|s| !frustum.sees(s, &d.world)) {
                 continue;
             }
-            let Some(m) = self.materials.get(&d.material) else {
+            let Some(m) = self.materials.get(&d.material).filter(|m| m.visible) else {
                 continue;
             };
             // 앞면 재질은 뒷면을 던져 자기 그림자를 줄인다.
@@ -2102,7 +2165,7 @@ impl Renderer {
             stats.draws = items.len();
             stats.triangles = items
                 .iter()
-                .map(|i| (i.range.1 - i.range.0) as u64 / 3 * i.copies as u64)
+                .map(|i| (i.range.1 - i.range.0) as u64 / 3 * i.runs.iter().map(|r| (r.1 - r.0) as u64).sum::<u64>())
                 .sum();
         }
         let sky = match &p.background {
@@ -2384,4 +2447,29 @@ impl Renderer {
 /// 고친 깊이 재질이 화소를 버리는지. 버리지 않으면 깊이만 쓴다.
 fn custom_discards(source: &Source, kind: &str) -> bool {
     kind == "MeshDepthMaterial" && source.fragment.contains("discard")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clusters_hold_every_instance() {
+        let at = |x: f32| {
+            let mut m = PLACED;
+            (m[0], m[9]) = (2., x);
+            m
+        };
+        let list: Vec<Placed> = (0..20).map(|k| at(k as f32 * 10.)).collect();
+        let made = clusters(&list, Some([1., 0., 0., 3.]));
+        assert_eq!(made.len(), 3);
+        for (k, m) in list.iter().enumerate() {
+            let [x, y, z, r] = made[k / CLUSTER];
+            // 중심은 2배로 늘어난 축을 따라 옮겨지고 반지름도 2배다.
+            let centre = DVec3::new(m[9] as f64 + 2., 0., 0.);
+            assert!(centre.distance(DVec3::new(x, y, z)) + 6. <= r);
+        }
+        assert!(clusters(&list[..15], Some([0., 0., 0., 1.])).is_empty());
+        assert!(clusters(&list, None).is_empty());
+    }
 }
