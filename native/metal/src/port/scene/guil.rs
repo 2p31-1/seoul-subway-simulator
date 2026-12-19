@@ -1,5 +1,5 @@
 //! src/scene/guil.ts
-use crate::canvas::{canvas_map, css, Align, Font, Stack};
+use crate::canvas::{canvas_map, css, Align, Font, Pen, Stack};
 use crate::course::{Course, Platform};
 use crate::geom::{v3, BoxGeometry, Geometry, Matrix4, Vector3};
 use crate::js;
@@ -339,47 +339,43 @@ fn west_exit(b: &Batch, g: &Guil, f: f64) {
     }
 }
 
-fn placard(b: &Batch, n: f64) -> Mat {
-    let name = format!("Guil platform {}", js::string(n));
+const PLACARD: &str = "Guil platform ";
+fn placard(b: &Batch, n: usize) -> Mat {
+    let name = format!("{PLACARD}{n}");
     let key = mat(&name);
     if !b.kit.has(key) {
-        b.kit.sign(
-            &name,
-            &Arc::new(canvas_map(768., 160., |p, w, h| {
-                p.set_fill_style(css("#143878"));
-                p.fill_rect(0., 0., w, h);
-                p.set_fill_style(css("#f9f8f2"));
-                p.fill_rect(12., 14., 118., 132.);
-                p.set_fill_style(css("#142d5c"));
-                p.set_text_align(Align::Center);
-                p.set_font(Font::new(SANS, 700, 103.));
-                p.fill_text(&js::string(n), 71., 119., None);
-                let text = ["", "구로 · 서울역 방면", "구로 · 용산 방면", "부평 · 동인천 방면", "개봉 · 인천 방면"];
-                p.set_fill_style(css("#fff"));
-                p.set_font(Font::new(SANS, 700, 51.));
-                p.fill_text(text[n as usize], 448., 77., None);
-                p.set_fill_style(if n == 2. || n == 3. { css("#ffdc77") } else { css("#d9e8ff") });
-                p.set_font(Font::new(SANS, 700, 28.));
-                p.fill_text(
-                    if n == 2. || n == 3. {
-                        "급행 통과선  ·  Express bypass"
-                    } else {
-                        if n == 4. {
-                            "Gaebong  ·  Incheon"
-                        } else {
-                            "Guro  ·  Seoul Station"
-                        }
-                    },
-                    448.,
-                    129.,
-                    None,
-                );
-            })),
-            0.92,
-        );
+        b.kit.sign(&name, &Arc::new(canvas_map(768., 160., |p, w, h| paint_placard(p, w, h, n))), 0.92);
     }
     b.own_sign(key);
     key
+}
+fn paint_placard(p: &Pen, w: f64, h: f64, n: usize) {
+    p.set_fill_style(css("#143878"));
+    p.fill_rect(0., 0., w, h);
+    p.set_fill_style(css("#f9f8f2"));
+    p.fill_rect(12., 14., 118., 132.);
+    p.set_fill_style(css("#142d5c"));
+    p.set_text_align(Align::Center);
+    p.set_font(Font::new(SANS, 700, 103.));
+    p.fill_text(&n.to_string(), 71., 119., None);
+    let text = ["", "구로 · 서울역 방면", "구로 · 용산 방면", "부평 · 동인천 방면", "개봉 · 인천 방면"];
+    p.set_fill_style(css("#fff"));
+    p.set_font(Font::new(SANS, 700, 51.));
+    p.fill_text(text[n], 448., 77., None);
+    p.set_fill_style(if n == 2 || n == 3 { css("#ffdc77") } else { css("#d9e8ff") });
+    p.set_font(Font::new(SANS, 700, 28.));
+    p.fill_text(
+        if n == 2 || n == 3 {
+            "급행 통과선  ·  Express bypass"
+        } else if n == 4 {
+            "Gaebong  ·  Incheon"
+        } else {
+            "Guro  ·  Seoul Station"
+        },
+        448.,
+        129.,
+        None,
+    );
 }
 
 // 16R3CetB4Sg, 00:12, 00:37 and 05:18. The outer faces have screen
@@ -459,7 +455,7 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
             }
         };
         let outer = if i == 0. { 0xc2bacb } else { 0xabb2c2 };
-        let boards: Vec<Mat> = (if island { vec![3., 2.] } else { vec![4. - i] }).into_iter().map(|n| placard(b, n)).collect();
+        let boards: Vec<Mat> = (if island { vec![3, 2] } else { vec![4 - i as usize] }).into_iter().map(|n| placard(b, n)).collect();
         let edge_roof = width / 2. + 0.32;
         b.sweep(
             Mat::PAINT,
@@ -618,5 +614,14 @@ mod tests {
             ]
             .into()
         });
+    }
+
+    #[test]
+    fn boards_equal_the_web() {
+        let web = seoul_canvas::trace::Web::run("west");
+        for key in web.names().into_iter().filter(|key| key.starts_with(PLACARD)) {
+            let number = key[PLACARD.len()..].strip_suffix(".0").unwrap().parse().unwrap();
+            web.check(key, |p, w, h| paint_placard(p, w, h, number));
+        }
     }
 }
