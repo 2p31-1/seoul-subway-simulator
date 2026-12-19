@@ -2,11 +2,11 @@
 #![allow(non_snake_case)]
 use crate::canvas::Pen;
 use crate::js;
-use crate::seoul::dispatch::CabDisplay;
+use crate::seoul::dispatch::{CabDisplay, DisplayCall};
 use crate::geom::{Geometry, PlaneGeometry};
 use crate::train::geometry::*;
 use crate::train::line2_controls::metro_worktop;
-use crate::train::metro_display::{run_card, traffic_display};
+use crate::train::metro_display::{card_row, run_card, traffic_display};
 use crate::train::printing::{PLACARD, SCREEN};
 use crate::train::util::*;
 
@@ -136,22 +136,38 @@ pub fn route_planes(x: f64, b: f64, z: f64, six: bool, two: bool) -> [Geometry; 
     })
 }
 
-/// Draws both, the location screen on the left and the timetable on the right.
+/// Width of the location screen. The timetable is to the right of it.
+const MAP: f64 = 896.;
+/// Draws both.
 pub fn route_canvas(p: &Pen, code: &str, data: &CabDisplay, next: &str) {
+    route_map(p, code, data);
+    route_card(p, code, data, next);
+}
+fn route_map(p: &Pen, code: &str, data: &CabDisplay) {
     p.save();
     p.begin_path();
-    p.rect(0., 0., 896., 594.);
+    p.rect(0., 0., MAP, ROUTE_CANVAS[1]);
     p.clip();
     traffic_display(p, code, data);
     p.restore();
+}
+fn route_card(p: &Pen, code: &str, data: &CabDisplay, next: &str) {
     p.save();
-    p.translate(896., 0.);
+    p.translate(MAP, 0.);
     run_card(p, data, next, code);
     p.restore();
 }
+/// All that is written on the timetable.
+#[derive(Debug, PartialEq)]
+struct Card {
+    number: String,
+    calls: Vec<DisplayCall>,
+    itinerary: Vec<String>,
+    row: Option<usize>,
+}
 /// Tells when the canvas has to be drawn again.
 #[derive(Debug, Default)]
-pub struct RouteMonitor(Option<(f64, usize, String, String)>);
+pub struct RouteMonitor(Option<(f64, usize, String, String)>, Option<Card>);
 impl RouteMonitor {
     pub fn due(&mut self, data: &CabDisplay, next: &str) -> bool {
         if let Some((now, count, number, station)) = &self.0
@@ -161,6 +177,18 @@ impl RouteMonitor {
         }
         self.0 = Some((data.now, data.others.len(), data.number.clone(), next.into()));
         true
+    }
+    /// Draws what has changed and returns the width of it from the left. The
+    /// web draws the timetable each second too, to the same pixels.
+    pub fn draw(&mut self, p: &Pen, code: &str, data: &CabDisplay, next: &str) -> f64 {
+        route_map(p, code, data);
+        let row = card_row(data, next);
+        if self.1.as_ref().is_some_and(|c| c.row == row && c.number == data.number && c.calls == data.calls && c.itinerary == data.itinerary) {
+            return MAP;
+        }
+        route_card(p, code, data, next);
+        self.1 = Some(Card { number: data.number.clone(), calls: data.calls.clone(), itinerary: data.itinerary.clone(), row });
+        ROUTE_CANVAS[0]
     }
 }
 
@@ -432,6 +460,46 @@ mod tests {
     use super::super::{cab::cab_position, fleet::get_train_spec};
     use super::*;
     use crate::oracle::{Value, check};
+
+    /// The timetable is left alone while only the clock runs.
+    #[test]
+    fn route_monitor_draws_what_has_changed() {
+        let names = || (0..20).map(|i| format!("{i}역")).collect::<Vec<_>>();
+        let calls = names().into_iter().zip(0..).map(|(name, i)| DisplayCall { name, arrival: 100. * f64::from(i), departure: 100. * f64::from(i) + 30. });
+        let mut d = CabDisplay {
+            stations: names(), position: 5.4, dir: 1., others: vec![], calls: calls.collect(), number: "3124".into(), now: 1000., ato: false,
+            call_index: None, itinerary: names(), marker_dir: 1., stopped: false, delay_seconds: None,
+        };
+        let [w, h] = ROUTE_CANVAS;
+        let (pen, mut monitor) = (Pen::new(w, h), RouteMonitor::default());
+        let mut check = |d: &CabDisplay, next: &str, width: f64| {
+            assert!(monitor.due(d, next));
+            assert_eq!(monitor.draw(&pen, "K3", d, next), width);
+            let all = Pen::new(w, h);
+            route_canvas(&all, "K3", d, next);
+            let [a, b] = [&pen, &all].map(|p| p.bitmap(0, 0, w as usize, h as usize).pixels);
+            assert!(a == b, "other pixels at {}", d.now);
+            assert!(!monitor.due(d, next));
+        };
+        check(&d, "10역", w);
+        (d.now, d.position) = (1001., 5.5);
+        check(&d, "10역", MAP);
+        check(&d, "11역", w);
+        // A call which is long over no longer counts.
+        d.calls[3].name = "11역".into();
+        d.now = 1002.;
+        check(&d, "11역", w);
+        d.calls.remove(19);
+        d.now = 1003.;
+        check(&d, "11역", w);
+        d.number = "3126".into();
+        check(&d, "11역", w);
+        d.calls.clear();
+        d.now = 1004.;
+        check(&d, "11역", w);
+        d.now = 1005.;
+        check(&d, "11역", MAP);
+    }
 
     #[test]
     fn route_planes_same_as_web() {

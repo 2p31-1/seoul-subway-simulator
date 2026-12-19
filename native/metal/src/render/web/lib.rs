@@ -7,6 +7,7 @@ pub mod frame;
 pub mod gate;
 pub mod gpu;
 mod material;
+mod msl;
 mod native;
 mod photos;
 pub mod profile;
