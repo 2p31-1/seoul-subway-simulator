@@ -771,7 +771,7 @@ fn ramp_girders(b: &Batch, st: &Platform, gap: f64) {
     let cross = |p: Vector3| c.dir * ((p.x - mid.x) * dz - (p.z - mid.z) * dx);
     let section = |i: usize| {
         let p = path[i];
-        let tangent = path[(i + 1).min(path.len() - 1)] - path[i.saturating_sub(1)];
+        let tangent = *path[(i + 1).min(path.len() - 1)].clone().sub(path[i.saturating_sub(1)]);
         let n = *v3(tangent.z, 0., -tangent.x).normalize();
         move |x: f64, depth: f64| v3(p.x + n.x * x, p.y - depth, p.z + n.z * x)
     };
