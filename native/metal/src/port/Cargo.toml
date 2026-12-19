@@ -30,6 +30,10 @@ required-features = ["oracle"]
 name = "crowd-swap"
 required-features = ["oracle"]
 
+[[example]]
+name = "bridge-swap"
+required-features = ["oracle"]
+
 [dependencies]
 rail-core = { path = "../../../core" }
 bytemuck = { version = "1", features = ["derive"] }
