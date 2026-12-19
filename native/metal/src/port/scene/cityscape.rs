@@ -8,7 +8,7 @@ use super::building_clearance::{fit_building, inside_building};
 use super::distant_city::{self, DistantCity};
 use super::geometry::{Batch, OnStreet};
 use super::infill::load_seoul_buildings;
-use super::land::{Cell, Land, Towers};
+use super::land::{Cell, Land};
 use super::materials::LightMode;
 use super::riverbus::river_bus_footprint;
 use super::road_network::RoadNetwork;
@@ -37,24 +37,30 @@ fn street_cell(x: f64, z: f64) -> Cell {
 /// Every mapped building by tile. The same for all lines.
 pub struct Blocks {
     tiles: HashMap<Key, Vec<SeoulBlock>>,
+    /// The tiles as the records first name them, like the `Map` of the web.
+    order: Vec<Key>,
     /// Places in `tiles` of those seen from beyond 12 tiles.
     skyline: HashMap<Key, Vec<u32>>,
 }
 impl Blocks {
     pub fn new(rows: Vec<SeoulBlock>) -> Self {
         let (mut tiles, mut skyline) = (HashMap::<Key, Vec<SeoulBlock>>::new(), HashMap::<Key, Vec<u32>>::new());
+        let mut order = vec![];
         for b in rows {
             if river_bus_footprint(b.x, b.z) || seoul_icon(b.x, b.z, false) {
                 continue;
             }
             let k = key(b.x, b.z);
-            let tile = tiles.entry(k).or_default();
+            let tile = tiles.entry(k).or_insert_with(|| {
+                order.push(k);
+                vec![]
+            });
             if on_horizon(b.x, b.z, b.h) || seoul_icon(b.x, b.z, true) {
                 skyline.entry(k).or_default().push(tile.len() as u32);
             }
             tile.push(b);
         }
-        Self { tiles, skyline }
+        Self { tiles, order, skyline }
     }
     /// Read once and kept while any line uses them.
     pub fn load() -> Result<Arc<Self>, String> {
@@ -300,14 +306,17 @@ pub struct Skyline {
     bark: Option<bool>,
 }
 impl Skyline {
-    pub fn new(city: Arc<City>, towers: &Towers) -> Self {
+    /// `towers` in the order of their file.
+    pub fn new(city: Arc<City>, towers: impl IntoIterator<Item = [f64; 6]>) -> Self {
+        // Distant boxes run into each other. Which of two is seen depends on
+        // their order, so it must not be that of a hash map.
         let mut distant = DistantCity::default();
-        for row in city.blocks.tiles.values().flatten() {
+        for row in city.blocks.order.iter().flat_map(|k| city.blocks.tile(*k)) {
             if row.h >= 22. && !seoul_icon(row.x, row.z, true) {
                 distant.add(row, false);
             }
         }
-        for &[x, z, w, l, yaw, h] in towers.values().flatten() {
+        for [x, z, w, l, yaw, h] in towers {
             if h < 22. || seoul_icon(x, z, true) || river_bus_footprint(x, z) {
                 continue;
             }
@@ -459,6 +468,7 @@ impl Skyline {
 
 #[cfg(test)]
 mod tests {
+    use super::super::land::Towers;
     use super::*;
     use crate::geom::Matrix4;
     use crate::model::{Instance, Shape};
@@ -539,7 +549,7 @@ mod tests {
             });
             let city = City::new(course, kit.clone(), Arc::new(Ground), Box::new(covered), network(), blocks.clone(), background, park);
             let mut stage = Stage::default();
-            let mut skyline = Skyline::new(Arc::new(city), &towers);
+            let mut skyline = Skyline::new(Arc::new(city), towers.values().flat_map(|t| t.iter().copied()));
             let eyes = input["eyes"].list().iter().map(Value::nums);
             let views = eyes.map(|eye| {
                 let (x, z) = (eye[0], eye[1]);
@@ -632,7 +642,7 @@ mod tests {
         load_seoul_trees(&kit);
         let city = City::new(course, kit, Arc::new(Ground), Box::new(covered), network, blocks, Box::new(|_, _, _, _| ()), park);
         let t = Cpu::now();
-        let skyline = Skyline::new(Arc::new(city), &towers);
+        let skyline = Skyline::new(Arc::new(city), towers.values().flat_map(|t| t.iter().copied()));
         println!("index of distant towers {:?}", t.elapsed());
         let (city, night) = (&skyline.city, LightMode::Night);
         let t = Cpu::now();
