@@ -48,10 +48,13 @@ const apart=(x,y)=>Array.from({length:Math.max(x.length,y.length)},(_,i)=>gap(x[
 let failed=false
 for(const file of files){
   const name=basename(file,'.txt'),text=readFileSync(file,'utf8')
-  const live=join(out,name+'-live.play')
+  const live=join(out,name+'-live.play'),own=join(out,name+'-native.play')
   writeFileSync(live,web(text))
+  // The first frame of the trip does not count for `--native`, which goes on
+  // as soon as the scene is there.
+  writeFileSync(own,text.replace(/^depart .*$/gm,'$&\nrun 0.01'))
   const kept=join(out,name+'-web.txt')
-  const a=existsSync(kept)?frames(readFileSync(kept,'utf8')):play('--live',live,kept),b=play('--native',file,join(out,name+'-native.txt'))
+  const a=existsSync(kept)?frames(readFileSync(kept,'utf8')):play('--live',live,kept),b=play('--native',own,join(out,name+'-native.txt'))
   // The replays take a frame more or less to notice that the scene is there.
   // The clocks of both begin elsewhere, so the sums of their steps differ in
   // the last digits.

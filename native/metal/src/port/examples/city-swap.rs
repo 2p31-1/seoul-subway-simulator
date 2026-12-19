@@ -60,7 +60,10 @@ impl SceneSink for Stage {
         list.extend(instances);
     }
     fn set_instance_count(&mut self, id: ModelId, draw: usize, count: usize) {
-        self.model(id).draws[draw].instances.truncate(count);
+        let draw = &mut self.model(id).draws[draw];
+        draw.instances.truncate(count);
+        // An empty list would mean a single object.
+        draw.visible &= count > 0;
     }
     fn write_morph_weights(&mut self, _: ModelId, _: usize, _: &[f32]) {}
     fn write_texture(&mut self, _: u64, _: [u32; 4], _: &[u8]) {}
