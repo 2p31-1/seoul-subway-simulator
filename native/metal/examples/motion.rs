@@ -72,6 +72,9 @@ fn run() -> Result<(), String> {
     let size = drive.size;
     let mut renderer = Renderer::headless(public)?;
     let mut posed = Posed::open(&pose, size[0] as f64 / size[1] as f64, &mut renderer)?;
+    renderer.settle();
+    posed.draw(&mut renderer, size);
+    posed.arrange(&pose, &mut renderer)?;
     posed.prefs.shake = drive.shake;
     renderer.settle();
     for _ in 0..4 {
@@ -95,6 +98,10 @@ fn run() -> Result<(), String> {
         lift: key("up") - key("down"),
         fast: key("fast") > 0.,
     };
+    // Milliseconds of every step, pieces still missing and new pipelines.
+    let mut times = std::fs::File::create(out.join("steps.tsv")).map(std::io::BufWriter::new).map_err(|e| e.to_string())?;
+    writeln!(times, "step\tscene\trecord\tgpu\tpending\tpipelines\tposition").map_err(|e| e.to_string())?;
+    let mut known = renderer.gpu.pipelines();
     let mut ended = 0.;
     let dt = 1. / drive.fps;
     for i in 1..=drive.steps {
@@ -121,9 +128,15 @@ fn run() -> Result<(), String> {
         if !paced {
             renderer.settle();
         }
+        let built = start.elapsed().as_secs_f64() * 1e3;
         let stats = posed.draw(&mut renderer, size);
+        let recorded = start.elapsed().as_secs_f64() * 1e3;
         renderer.wait();
         let spent = start.elapsed().as_secs_f64() * 1e3;
+        let pipelines = renderer.gpu.pipelines();
+        writeln!(times, "{i}\t{built:.2}\t{:.2}\t{:.2}\t{pending}\t{}\t{:.1}", recorded - built, spent - recorded, pipelines - known, posed.sim.position)
+            .map_err(|e| e.to_string())?;
+        known = pipelines;
         if i % drive.every == 0 {
             let rgba = renderer.pixels();
             let mut row = state(&posed);
