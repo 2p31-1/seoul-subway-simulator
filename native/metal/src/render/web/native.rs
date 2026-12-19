@@ -143,6 +143,8 @@ pub struct Native {
     pub arrived: bool,
     /// 셰이더 이름마다 가져온 원문의 번호와 정의.
     programs: HashMap<(String, String), (u32, Defines)>,
+    /// `Material.visible`이 거짓인 재질. 가로등 불빛은 낮에, 나무는 지형을 끈 동안 그리지 않는다.
+    unseen: Vec<(Mat, bool)>,
 }
 
 fn matrix(m: &Matrix4) -> DMat4 {
@@ -518,6 +520,10 @@ impl Renderer {
             None => (self.number(), 0, vec![]),
         };
         self.set_material(id, made);
+        self.native.unseen.retain(|k| *k != key);
+        if !source.visible {
+            self.native.unseen.push(key);
+        }
         self.native.materials.insert(key, Surface { id, users, textures, waiting });
         // 새것을 올린 뒤에 놓아야 그대로인 텍스처를 다시 올리지 않는다.
         old.into_iter().for_each(|t| self.release_texture(t));
@@ -588,6 +594,9 @@ impl Renderer {
                     if !*shown {
                         continue;
                     }
+                }
+                if self.native.unseen.contains(&p.material) {
+                    continue;
                 }
                 list.push(p.id);
             }
