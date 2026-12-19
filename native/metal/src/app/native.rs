@@ -152,7 +152,11 @@ impl Replay<'_> {
         if self.game.drawn > drawn {
             self.times[0].push(spent);
             self.game.renderer().expect("it has drawn").wait();
-            self.times[1].push(start.elapsed().as_secs_f64() * 1e3);
+            let spent = start.elapsed().as_secs_f64() * 1e3;
+            self.times[1].push(spent);
+            if spent > 500. {
+                println!("느린 화면 {:.2}초 {spent:.0} ms", self.clock);
+            }
         }
         if let Some(sound) = &mut self.game.sound {
             sound.advance(1. / 60.);
