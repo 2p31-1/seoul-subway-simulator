@@ -28,7 +28,7 @@ use crate::scene::seoul_roads::{RoadTile, StreetSource};
 use crate::scene::shop_map::load_shop_map;
 use crate::scene::street_finish::{StreetSigns, Streets};
 use crate::scene::street_walkers::Walker;
-use crate::seoul::city::unzip;
+use crate::seoul::city::{read, unzip};
 use crate::seoul::environment::{Preferences, Quality, Weather};
 use crate::texture::Texture;
 use std::collections::{HashMap, HashSet};
@@ -104,7 +104,7 @@ impl Grounds {
                 Power::read(&text).ok_or_else(|| "power lines".to_string())
             });
             let features = s.spawn(|| load_road_features(&unzip("data/seoul-road-features.bin")?).map_err(|e| e.to_string()));
-            let shops = s.spawn(|| load_shop_map(&unzip("data/seoul-shops.bin")?));
+            let shops = s.spawn(|| load_shop_map(&read("data/seoul-shops.bin")?));
             let land = LandData::load()?;
             features.join().unwrap()?;
             shops.join().unwrap()?;
