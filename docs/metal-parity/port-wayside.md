@@ -34,3 +34,24 @@ cargo test -p seoul-port --release --lib -- scene::wayside scene::signal_traffic
 | `scene/derailment` | 탈선 252가지에서 10량의 자세 |
 
 모두 비트까지 같다(2026년 12월 19일).
+
+## 달리는 화면
+
+같은 포즈를 웹 장면 코드로, 그리고 JavaScript 없이(`--native`) 진행시켜 마지막 프레임을 비교한다. 한 프레임은 1/60초다.
+
+```sh
+seoul-metal --headless --mute --scene 포즈.json --frames 420 --capture web.png
+seoul-metal --headless --mute --scene 포즈.json --native --frames 420 --capture native.png
+```
+
+| 포즈 | 프레임 | 다른 픽셀 | 최대 차이(0~255) | 차이가 있는 곳 |
+|---|---|---|---|---|
+| `free-signal-seongsu` | 1 | 0.038% | 34 | 먼 건물 |
+| `free-signal-seongsu` | 300 | 0.0003% | 1 | |
+| `free-signal-seongsu` | 720 | 0.0001% | 9 | 픽셀 하나 |
+| `free-signal-dongam-night` | 1 | 0.0066% | 100 | 건물 창과 지면 경계 |
+| `free-signal-dongam-night` | 420 | 0.0064% | 74 | 건물 창과 지면 경계 |
+| `free-signal-seonbawi` | 420 | 0.0003% | 1 | |
+| `front-signal-night` | 300 | 0.021% | 84 | 먼 들판 끝 |
+
+동암에서는 열차가 신호기를 지나며 초록이 빨강으로 바뀌는 것이 양쪽에서 같다. 남은 차이는 선로변 시설이 아니다. 터널인 선바위의 첫 프레임은 마주 오는 열차의 전조등이 렌더러에 전달되지 않아 크게 달랐다. 그 뒤 렌더러에서 고쳤으나 이 포즈로 다시 그려 보지는 않았다. 비교 상대는 앱 안에서 실행한 웹 장면이며 Chrome 화면이 아니다.

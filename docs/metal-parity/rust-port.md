@@ -138,7 +138,7 @@ seoul-metal --headless --mute --scene <폴더>/cab-k3-oksu.native.scn --capture 
 | `front-signal-night` | 단선, 야간 신호 | 0.0001% | 1 | 0 |
 | `front-portal-gapyeong` | 산악 터널 갱문 | 0 | 0 | 3 |
 
-모두 정지 화면이다. 움직이는 동안의 신호 변화는 앱에 연결한 뒤 확인해야 한다.
+모두 정지 화면이다. 움직이는 동안의 비교는 [port-wayside.md](port-wayside.md)에 있다.
 
 ### 캔버스 그림의 전수 대조
 
