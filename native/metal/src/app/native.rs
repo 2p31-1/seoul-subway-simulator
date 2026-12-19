@@ -1,6 +1,6 @@
 //! `--native`: the window of the game that runs without JavaScript, and
 //! its replay off screen.
-use super::screen::Screen;
+use super::{mouse::Mouse, screen::Screen};
 use crate::{
     audio::Sound,
     host::pose::Pose,
@@ -275,6 +275,7 @@ struct Replay<'a> {
     clock: f64,
     /// The trip stands at a pose. Menus go on.
     still: bool,
+    mouse: Mouse,
     /// Milliseconds of the trip and the recording of the scene, and until
     /// the GPU was done.
     times: [Vec<f64>; 2],
@@ -289,7 +290,7 @@ impl<'a> Replay<'a> {
         let mut game = Native::new(&setup.public, &setup.settings, place, screen.device.clone(), screen.queue.clone(), sound)?;
         game.patient = !setup.pace.hasty;
         game.session.ui.patient(true);
-        let mut r = Self { game, screen, setup, clock: 0., still: false, times: Default::default(), rows: vec![] };
+        let mut r = Self { game, screen, setup, clock: 0., still: false, mouse: Mouse::default(), times: Default::default(), rows: vec![] };
         r.step();
         Ok(r)
     }
@@ -366,6 +367,57 @@ impl<'a> Replay<'a> {
         }
         Ok(())
     }
+    /// The commands of the mouse and the camera.
+    fn point(&mut self, word: &str, rest: &str) -> Result<bool, String> {
+        let words: Vec<&str> = rest.split_whitespace().collect();
+        let number = |i: usize| words.get(i).and_then(|v| v.parse::<f64>().ok()).ok_or_else(|| format!("{word} 값이 필요함: {rest}"));
+        match word {
+            "move" => self.mouse.moved(&mut self.game, [number(0)? as f32, number(1)? as f32]),
+            "press" | "release" => {
+                let button = match rest {
+                    "left" => MouseButton::Left,
+                    "right" => MouseButton::Right,
+                    "middle" => MouseButton::Middle,
+                    _ => return Err(format!("left, right, middle: {rest}")),
+                };
+                self.mouse.button(&mut self.game, button, word == "press");
+            }
+            "double" => {
+                for down in [true, false, true, false] {
+                    self.mouse.button(&mut self.game, MouseButton::Left, down);
+                }
+            }
+            "wheel" => {
+                let delta = MouseScrollDelta::PixelDelta((0., -number(0)?).into());
+                self.mouse.wheel(&mut self.game, delta, 1., words.get(1) == Some(&"shift"));
+            }
+            "pinch" => self.mouse.pinch(&mut self.game, number(0)? - 1.),
+            "view" => {
+                let pose: Pose = serde_json::from_value(serde_json::json!({ "view": rest })).map_err(|e| e.to_string())?;
+                self.game.show(pose.camera()?);
+                self.step();
+            }
+            "straight" => self.game.reset_view(),
+            "sight" => println!("sight {}", self.game.world().ok_or("장면이 없습니다.")?.view.sight()),
+            "under" => {
+                let step = number(0)?.max(1.) as f32;
+                let mut y = step / 2.;
+                while y < self.setup.size.1 as f32 {
+                    let mut row = String::new();
+                    let mut x = step / 2.;
+                    while x < self.setup.size.0 as f32 {
+                        self.mouse.moved(&mut self.game, [x, y]);
+                        row.push(if self.game.over() { '#' } else { '.' });
+                        x += step;
+                    }
+                    println!("under {row}");
+                    y += step;
+                }
+            }
+            _ => return Ok(false),
+        }
+        Ok(true)
+    }
     /// What `print` and `expect` can ask for.
     fn value(&self, name: &str) -> Result<String, String> {
         let game = self.game.session.game().ok_or("운행이 없습니다.")?;
@@ -422,6 +474,11 @@ impl<'a> Replay<'a> {
 ///   `run <seconds>`    at 60 frames per second
 ///   `key <code>`       press and release, `down <code>` / `up <code>`
 ///   `click <x> <y>`    in points
+///   `move <x> <y>`, `press` and `release <left|right|middle>`, `double` for
+///                      two clicks, `wheel <points> [shift]`, `pinch <scale>`
+///   `view <name>`, `straight` as after two clicks, `sight` prints where the
+///                      camera was turned to, `under <step>` what is under
+///                      the pointer on a grid of points
 ///   `until <name> = <value>`, also `<` and `>`, for up to ten minutes
 ///   `expect <name> = <value>` fails the replay with the line
 ///   `print <names>`    see `Replay::value`
@@ -512,6 +569,7 @@ fn replay(setup: &Setup, script: &str, record: Option<&Path>) -> Result<(), Stri
                 super::measure::heap()
             ),
             "mark" => r.times.iter_mut().for_each(Vec::clear),
+            _ if r.point(word, rest)? => (),
             _ => return Err(format!("알 수 없는 명령: {line}")),
         }
     }
@@ -538,10 +596,8 @@ struct Live {
     screen: Option<Screen>,
     window: Option<Arc<Window>>,
     start: Instant,
-    at: [f32; 2],
+    mouse: Mouse,
     modifiers: ModifiersState,
-    /// The last click, for a second one.
-    clicked: Option<(Instant, [f32; 2])>,
     pointing: bool,
     typing: bool,
     /// The input method holds an unfinished syllable and owns the keys.
@@ -558,9 +614,8 @@ fn window(setup: Setup) -> Result<(), String> {
         screen: None,
         window: None,
         start: Instant::now(),
-        at: [0.; 2],
+        mouse: Mouse::default(),
         modifiers: ModifiersState::default(),
-        clicked: None,
         pointing: false,
         typing: false,
         composing: false,
@@ -579,6 +634,18 @@ fn less_motion() -> bool {
         let space = msg!(class("NSWorkspace\0"), "sharedWorkspace"; Id);
         !space.is_null() && msg!(space, "accessibilityDisplayShouldReduceMotion"; bool)
     })
+}
+/// The text which was copied last, on one line.
+fn clipboard() -> String {
+    use crate::audio::apple::{Id, NsString, class, msg, pool, string};
+    let Some(kind) = NsString::new("public.utf8-plain-text") else { return String::new() };
+    // SAFETY: the shared pasteboard lives as long as the process, and the
+    // text it returns as long as the pool.
+    let text = pool(|| unsafe {
+        let board = msg!(class("NSPasteboard\0"), "generalPasteboard"; Id);
+        if board.is_null() { String::new() } else { string(msg!(board, "stringForType:", kind.0 => Id; Id)) }
+    });
+    text.lines().collect()
 }
 /// The window in points.
 fn bounds(window: &Window) -> Place {
@@ -675,25 +742,10 @@ impl Live {
         }
         if typing != self.typing {
             self.typing = typing;
+            self.composing = false;
             window.set_ime_allowed(typing);
         }
         window.request_redraw();
-    }
-    fn click(&mut self, down: bool) {
-        let Some(game) = &mut self.game else { return };
-        let [x, y] = self.at;
-        let phase = if down { Phase::Down } else { Phase::Up };
-        let used = game.event(Event::Point { phase, id: 1, x, y, touch: false });
-        if !down || used {
-            return;
-        }
-        let near = |p: [f32; 2]| (p[0] - x).hypot(p[1] - y) < 4.;
-        let again = self.clicked.take().filter(|(at, p)| at.elapsed().as_millis() < 500 && near(*p));
-        if again.is_some() {
-            game.reset_view();
-        } else {
-            self.clicked = Some((Instant::now(), self.at));
-        }
     }
     fn press(&mut self, code: KeyCode, down: bool, repeat: bool, text: Option<&str>) {
         let Some(game) = &mut self.game else { return };
@@ -702,6 +754,10 @@ impl Live {
         }
         let m = self.modifiers;
         let command = m.super_key() || m.control_key() || m.alt_key();
+        if down && code == KeyCode::KeyV && m.super_key() && game.session.ui.typing().is_some() {
+            game.event(Event::Text(clipboard()));
+            return;
+        }
         if down && game.session.ui.takes_keys() {
             let edited = editing(code).is_some_and(|key| game.edit(key));
             let typed = text.filter(|t| !edited && !m.super_key() && !m.control_key() && !t.chars().any(char::is_control));
@@ -741,7 +797,10 @@ impl ApplicationHandler for Live {
                     }
                 }
             }
-            WindowEvent::Focused(false) => _ = game.event(Event::Blur),
+            WindowEvent::Focused(false) => {
+                self.mouse.forget(game);
+                game.event(Event::Blur);
+            }
             // The setting may have changed elsewhere.
             WindowEvent::Focused(true) => game.session.ui.still(less_motion()),
             WindowEvent::Occluded(hidden) => {
@@ -753,24 +812,12 @@ impl ApplicationHandler for Live {
             WindowEvent::ModifiersChanged(m) => self.modifiers = m.state(),
             WindowEvent::CursorMoved { position, .. } => {
                 let at = position.to_logical::<f32>(scale);
-                self.at = [at.x, at.y];
-                game.event(Event::Point { phase: Phase::Move, id: 1, x: at.x, y: at.y, touch: false });
+                self.mouse.moved(game, [at.x, at.y]);
             }
             WindowEvent::CursorLeft { .. } => _ = game.event(Event::Leave),
-            WindowEvent::MouseInput { button: MouseButton::Left, state, .. } => {
-                self.click(state == ElementState::Pressed);
-            }
-            WindowEvent::MouseWheel { delta, .. } => {
-                let [dx, dy] = match delta {
-                    MouseScrollDelta::LineDelta(x, y) => [x * 25., y * 25.],
-                    MouseScrollDelta::PixelDelta(p) => {
-                        let p = p.to_logical::<f32>(scale);
-                        [p.x, p.y]
-                    }
-                };
-                // Down is positive in the interface and negative here.
-                game.wheel(self.at, [-dx, -dy], self.modifiers.shift_key());
-            }
+            WindowEvent::MouseInput { button, state, .. } => self.mouse.button(game, button, state == ElementState::Pressed),
+            WindowEvent::PinchGesture { delta, .. } => self.mouse.pinch(game, delta),
+            WindowEvent::MouseWheel { delta, .. } => self.mouse.wheel(game, delta, scale, self.modifiers.shift_key()),
             WindowEvent::KeyboardInput { event, is_synthetic, .. }
                 if !is_synthetic || event.state == ElementState::Released =>
             {
@@ -778,6 +825,9 @@ impl ApplicationHandler for Live {
                     self.press(code, event.state == ElementState::Pressed, event.repeat, event.text.as_deref());
                 }
             }
+            // Without a word about the syllable, which must not go on owning
+            // the keys of the trip.
+            WindowEvent::Ime(Ime::Disabled) => self.composing = false,
             WindowEvent::Ime(Ime::Preedit(text, _)) => {
                 self.composing = !text.is_empty();
                 game.event(Event::Compose(text));
@@ -806,5 +856,10 @@ mod tests {
         // SAFETY: a lookup in a class which exists.
         assert!(!unsafe { class_getInstanceMethod(space, sel("accessibilityDisplayShouldReduceMotion\0")) }.is_null());
         super::less_motion();
+    }
+    /// The call is sound. What was copied is the user's.
+    #[test]
+    fn the_clipboard_can_be_read() {
+        assert!(!super::clipboard().contains('\n'));
     }
 }
