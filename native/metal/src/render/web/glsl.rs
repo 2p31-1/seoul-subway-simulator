@@ -892,7 +892,9 @@ fn emit(
                 _ => format!("vec{n}"),
             };
             if a.columns > 1 {
-                // 행렬 속성은 열마다 자리 하나를 쓴다.
+                // 행렬 속성은 열마다 자리 하나를 쓴다. 인스턴스 행렬의 마지막 행은 늘
+                // (0, 0, 0, 1)이라 버퍼에 두지 않는다.
+                let n = n.min(3);
                 for c in 0..a.columns {
                     out += &format!("layout(location={}) in vec{n} {}_c{c};\n", a.location + c, a.name);
                 }
@@ -1034,7 +1036,12 @@ fn emit(
     out += "void main() {\n";
     if vertex {
         for a in attributes.iter().filter(|a| a.columns > 1) {
-            let columns: Vec<String> = (0..a.columns).map(|c| format!("{}_c{c}", a.name)).collect();
+            let columns: Vec<String> = (0..a.columns)
+                .map(|c| match a.columns {
+                    4 => format!("vec4({}_c{c}, {})", a.name, if c == 3 { "1.0" } else { "0.0" }),
+                    _ => format!("{}_c{c}", a.name),
+                })
+                .collect();
             out += &format!("  {} = mat{}({});\n", a.name, a.columns, columns.join(", "));
         }
     }

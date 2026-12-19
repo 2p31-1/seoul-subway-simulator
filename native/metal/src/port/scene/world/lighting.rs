@@ -1,0 +1,412 @@
+//! The lighting half of `RailWorld`: lamps, sky, fog and grading.
+use super::view::{Motion, View};
+use crate::course::Course;
+use crate::js::{self, PI};
+use crate::lines::{mix, smoothstep};
+use crate::scene::gwangmyeong::gwangmyeong_layout;
+use crate::scene::materials::LightMode;
+use crate::scene::way::{gap_at, is_tube};
+use crate::geom::{Color, Vector3, v3};
+use std::sync::LazyLock;
+
+struct Palette {
+    sky_blue: Color,
+    night: Color,
+    dusk: Color,
+    dark: Color,
+    inside: Color,
+    sunlit: Color,
+    sunset: Color,
+    moonlit: Color,
+    overhead: Color,
+    sky_light: Color,
+    ground_light: Color,
+    headlight: Color,
+    foglight: Color,
+    lamp: Color,
+    bounce: Color,
+    tube: Color,
+    platform: [Color; 2],
+}
+static PALETTE: LazyLock<Palette> = LazyLock::new(|| {
+    let hex = |c: u32| *Color::default().set_hex(c.into());
+    Palette {
+        sky_blue: hex(0x91b2ca),
+        night: hex(0x17283c),
+        dusk: hex(0xb38f88),
+        dark: hex(0x060910),
+        inside: hex(0x101a23),
+        sunlit: hex(0xfff4e5),
+        sunset: hex(0xffc8a0),
+        moonlit: hex(0x94b6ef),
+        overhead: hex(0xf2f8ff),
+        sky_light: hex(0xe1edff),
+        ground_light: hex(0x887568),
+        headlight: hex(0xe5ebff),
+        foglight: hex(0xffd48b),
+        lamp: hex(0xfff4dd),
+        bounce: hex(0xd4edff),
+        tube: hex(0xbbd5ff),
+        platform: [hex(0xffedcb), hex(0xecf5ff)],
+    }
+});
+
+/// The one hemisphere light.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Ambient {
+    pub sky: Color,
+    pub ground: Color,
+    pub intensity: f64,
+}
+/// The one directional light. Its shadow covers a square of `2 * extent`,
+/// from 1 to `far` metres.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Sun {
+    pub color: Color,
+    pub intensity: f64,
+    pub position: Vector3,
+    pub target: Vector3,
+    pub extent: f64,
+    pub far: f64,
+    pub bias: f64,
+    pub normal_bias: f64,
+    pub radius: f64,
+}
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Spot {
+    pub color: Color,
+    pub intensity: f64,
+    pub position: Vector3,
+    pub target: Vector3,
+    pub distance: f64,
+    pub angle: f64,
+    pub penumbra: f64,
+    pub decay: f64,
+}
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Point {
+    pub color: Color,
+    pub intensity: f64,
+    pub position: Vector3,
+    pub distance: f64,
+    pub decay: f64,
+}
+/// `FogExp2`
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Fog {
+    pub color: Color,
+    pub density: f64,
+}
+/// The panoramas behind the scene.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Backdrop {
+    /// A plain dark colour.
+    #[default]
+    None,
+    Day,
+    Dark,
+}
+/// Where reflections come from.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Reflection {
+    /// The panorama of a lit station hall.
+    #[default]
+    Hall,
+    /// The panorama of a clear day.
+    Day,
+    /// A probe taken in station `index`, over the hall panorama turned by
+    /// `yaw`. `weight` is the share of the probe.
+    Probe { index: usize, weight: f64, yaw: f64 },
+}
+
+/// Everything the renderer needs to light one frame.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Lighting {
+    pub ambient: Ambient,
+    pub sun: Sun,
+    /// The headlight, which casts a shadow, and its wide lower cone.
+    pub lamp: Spot,
+    pub fill: Spot,
+    pub dots: [Point; 4],
+    pub bounce: Point,
+    pub fog: Fog,
+    pub backdrop: Backdrop,
+    pub backdrop_color: Color,
+    pub backdrop_intensity: f64,
+    pub reflection: Reflection,
+    pub reflection_intensity: f64,
+    pub reflection_yaw: f64,
+    pub exposure: f64,
+    pub daylight: f64,
+    /// Shares of open sky and station hall at the eye.
+    pub outside: f64,
+    pub station: f64,
+    /// Colour of the hall glazing at Gwangmyeong, when that is near.
+    pub glazing: Option<Color>,
+}
+
+/// Where the line enters or leaves the ground, and which way is out.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Portal {
+    pub at: f64,
+    pub out: f64,
+}
+pub fn portals(course: &Course) -> Vec<Portal> {
+    let zones = &course.track.zones;
+    zones
+        .windows(2)
+        .filter(|z| z[0][1] != z[1][1])
+        .map(|z| Portal { at: z[1][0], out: if z[1][1] != 0. { -1. } else { 1. } })
+        .collect()
+}
+
+/// The lamps the driver has switched on.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Lamps {
+    pub headlight: bool,
+    pub foglight: bool,
+}
+
+/// `lights` up to the weather, which the caller applies next, followed by
+/// [`Lighting::reflect_station`].
+pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: Lamps, floor: f64, day: LightMode) -> Lighting {
+    let palette = &*PALETTE;
+    let seoul = c.line.code.starts_with('K');
+    let head = sim.position + c.half_train;
+    let camd = view.eye_distance;
+    let s = c.nearest(camd);
+    let pt = c.frame(camd);
+    let airborne = view.flying() && view.flight.sky;
+    let underground = if view.flying() { !airborne } else { c.tunnel(camd) };
+    let hall = (s.stop.code == "P144-1").then(|| gwangmyeong_layout(s.d, c.dir));
+    let atrium = match &hall {
+        Some(hall) if !airborne => {
+            smoothstep(hall.start - 10., hall.start + 16., camd) * (1. - smoothstep(hall.end - 16., hall.end + 10., camd))
+        }
+        _ => 0.,
+    };
+    let south = (camd - s.d) * c.dir;
+    let roof = if !airborne && s.stop.name == "용산" {
+        let reach = if c.track.han.is_none() {
+            134.
+        } else if south > 0. {
+            177.8
+        } else {
+            174.
+        };
+        1. - smoothstep(-10., 5., south.abs() - reach)
+    } else {
+        0.
+    };
+    let station = if airborne {
+        0.
+    } else {
+        js::max(js::max(atrium, roof), 1. - smoothstep(s.half - 2., s.half + 19., (camd - s.d).abs()))
+    };
+    let (night, dusk) = (day == LightMode::Night, day == LightMode::Dusk);
+    let pick = |at_night: f64, at_dusk: f64, by_day: f64| {
+        if night {
+            at_night
+        } else if dusk {
+            at_dusk
+        } else {
+            by_day
+        }
+    };
+    let sun = pick(0.028, 0.42, 1.);
+    let glazing = hall
+        .is_some()
+        .then(|| *Color::default().set_rgb(0.012 + 0.98 * sun, 0.024 + 0.98 * sun, 0.056 + 0.94 * sun));
+
+    // Camera-relative grading also follows a rear passenger still in the
+    // tunnel when the cab has already emerged. The sky can be visible long
+    // before direct sun reaches the current eye position.
+    let mut outside = if underground { 0. } else { 1. };
+    let mut sky = outside;
+    if !airborne {
+        for gate in portals {
+            let ray = (camd - gate.at) * gate.out;
+            if ray.abs() < 28. {
+                outside = smoothstep(-19., 17., ray);
+            }
+            if underground && ray <= 1. {
+                sky = js::max(sky, smoothstep(-210., -42., ray));
+            }
+        }
+    }
+    let backdrop = if sky <= 0. {
+        Backdrop::None
+    } else if day == LightMode::Day {
+        Backdrop::Day
+    } else {
+        Backdrop::Dark
+    };
+    let mut backdrop_intensity = pick(0.022, 0.72, 0.64) * sky;
+    let surface = seoul && !underground;
+    let reflection = if surface && !night { Reflection::Day } else { Reflection::Hall };
+    let exterior_light = (outside + 0.52 * atrium) * sun;
+    // Overhead station fixtures illuminate the platform, not the whole city.
+    // Only the enclosed part of the camera's portal blend needs global fill.
+    let interior = station * if seoul { 1. - outside } else { 1. };
+    let ambient = Ambient {
+        sky: palette.sky_light,
+        ground: palette.ground_light,
+        intensity: 0.091 + 0.58 * interior + if surface { 1.15 } else { 0.99 } * exterior_light * (1. - 0.44 * roof),
+    };
+
+    // Keep the shadow receiver in front of the eye, including when looking
+    // out of the side windows. Preserve the tighter frustum underground.
+    let aim = view.eye.direction();
+    let (dx, dz, scale) =
+        if surface { (pt.x + aim.x * 19., pt.z + aim.z * 19., 2.7) } else { (pt.x + 0., pt.z + 0., 1.) };
+    let sunlight = if dusk {
+        palette.sunset
+    } else if night {
+        palette.moonlit
+    } else {
+        palette.sunlit
+    };
+    let direct = Sun {
+        color: *palette.overhead.clone().lerp(sunlight, outside),
+        intensity: (0.05 + 1.42 * interior + if surface { 1.97 } else { 2.46 } * exterior_light) * (1. - 0.94 * roof),
+        position: v3(dx - 12. * scale, pt.y + 22. * scale, dz - 12. * scale),
+        target: v3(dx, pt.y, dz),
+        extent: if surface { 38. } else { 16. },
+        far: if surface { 166. } else { 64. },
+        bias: if surface { -0.00009 } else { -0.00027 },
+        normal_bias: 0.014,
+        radius: if surface { 2.4 } else { 4.2 },
+    };
+
+    let aimed = |start: f64, end: f64, sy: f64, ey: f64| {
+        let (a, b) = (c.frame(start), c.frame(end));
+        (v3(a.x, a.y + sy, a.z), v3(b.x, b.y + ey, b.z))
+    };
+    let Lamps { headlight, foglight } = lamps;
+    let (position, target) = aimed(head + 0.33, head + 29., 2.6, 1.35);
+    let lamp = Spot {
+        color: palette.lamp,
+        intensity: if headlight { mix(132. - 74. * station, if night { 124. } else { 8. }, outside) } else { 0. },
+        position,
+        target,
+        distance: 147.,
+        angle: 0.38,
+        penumbra: 0.64,
+        decay: 1.23,
+    };
+    // Reuse the lower, wider cone for warm, short-range fog illumination.
+    // Keeping the number of lights constant avoids a shader rebuild.
+    let (position, target) = aimed(head + 0.53, head + 12., 1.37, 0.67);
+    let fill = Spot {
+        color: if foglight { palette.foglight } else { palette.headlight },
+        intensity: if headlight { mix(63. - 26. * station, if night { 51. } else { 4. }, outside) } else { 0. }
+            + if foglight { 94. } else { 0. },
+        position,
+        target,
+        distance: if foglight { 37. } else { 78. },
+        angle: if foglight { 1.04 } else { 0.72 },
+        penumbra: 0.86,
+        decay: 1.48,
+    };
+    // Recycle a fitting only where its falloff is zero on BOTH ends.
+    let m = ((camd - 1.25) / 7.5).floor();
+    let dots = std::array::from_fn(|i| {
+        let n = m + i as f64 - 1.;
+        let dist = n * 7.5 + 1.25;
+        let at = c.nearest(dist);
+        let in_station = (at.d - dist).abs() < at.half;
+        let even = n % 2. == 0.;
+        let side = if even { -1. } else { 1. };
+        let x = if in_station {
+            if even { at.side * 2.16 } else { -at.side * 1.18 }
+        } else {
+            side * if is_tube(c, dist) || side <= 0. { 1.94 } else { gap_at(c, dist) + 1.93 }
+        };
+        let pos = c.place(dist, x * c.layout_sign(dist), if in_station { 3.98 } else { 2.55 });
+        let fixture = if c.tunnel(dist) {
+            1.
+        } else if roof > 0.2 {
+            0.8 * roof
+        } else if !seoul {
+            0.42
+        } else if in_station {
+            mix(0.94, 0.21, sun)
+        } else {
+            0.
+        };
+        Point {
+            color: if in_station { palette.platform[!even as usize] } else { palette.tube },
+            intensity: if in_station { 17.8 } else { 3.1 } * fixture * (1. - smoothstep(9., 15., (dist - camd).abs())),
+            position: v3(pos.x, pos.y, pos.z),
+            distance: 12.,
+            decay: 1.75,
+        }
+    });
+    let mut centre = view.coaches[view.listener_car()].position;
+    centre.y += floor + 1.82;
+    let bounce = Point { color: palette.bounce, intensity: 0.92 + 0.84 * station, position: centre, distance: 9., decay: 1.96 };
+
+    let air = if night {
+        palette.night
+    } else if dusk {
+        palette.dusk
+    } else {
+        palette.sky_blue
+    };
+    let haze = match (seoul, night) {
+        (true, true) => 0.00104,
+        (true, false) => 0.00073,
+        (false, true) => 0.0045,
+        (false, false) => 0.00116,
+    };
+    let mut density = mix(0.0175 - 0.0057 * station, haze, outside);
+    if atrium != 0. {
+        density = mix(density, 0.0034, atrium);
+    }
+    if seoul && outside != 0. && !night {
+        backdrop_intensity *= 1.48;
+    }
+    Lighting {
+        ambient,
+        sun: direct,
+        lamp,
+        fill,
+        dots,
+        bounce,
+        fog: Fog { color: *palette.dark.clone().lerp(palette.inside, station * 0.65).lerp(air, outside), density },
+        backdrop,
+        backdrop_color: palette.dark,
+        backdrop_intensity,
+        reflection,
+        reflection_intensity: 0.065 + 0.285 * interior + if surface { 0.27 } else { 0.36 } * exterior_light,
+        reflection_yaw: if surface { 0. } else { pt.yaw + PI * 0.25 },
+        exposure: mix(0.94 - 0.17 * station, pick(1.01, 0.81, 0.57), outside),
+        daylight: if seoul { outside } else { 0. },
+        outside,
+        station,
+        glazing,
+    }
+}
+
+impl Lighting {
+    /// Near an underground station, reflect its actual walls and lamps.
+    /// The renderer keeps one probe, retaken when `index` changes.
+    pub fn reflect_station(&mut self, c: &Course, view: &View) {
+        let airborne = view.flying() && view.flight.sky;
+        let underground = if view.flying() { !airborne } else { c.tunnel(view.eye_distance) };
+        let surface = c.line.code.starts_with('K') && !underground;
+        if surface || self.station <= 0.02 {
+            return;
+        }
+        let weight = smoothstep(0.02, 0.96, self.station);
+        self.reflection =
+            Reflection::Probe { index: c.nearest(view.eye_distance).index, weight, yaw: self.reflection_yaw };
+        self.reflection_yaw = 0.;
+        self.reflection_intensity = mix(self.reflection_intensity, 0.16 + 0.52 * self.station, weight);
+    }
+}
+/// Where the probe of a station is taken.
+pub fn probe_position(c: &Course, index: usize) -> Vector3 {
+    let at = c.frame(c.stations[index].d);
+    v3(at.x, at.y + 2.22, at.z)
+}
