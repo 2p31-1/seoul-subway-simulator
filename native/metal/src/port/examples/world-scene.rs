@@ -31,7 +31,7 @@ fn main() {
     let mut failed = 0;
     for id in wanted {
         let p = inputs.iter().find(|p| p["id"] == id.as_str()).unwrap_or_else(|| panic!("{id}: no such input"));
-        let made = std::panic::catch_unwind(|| scene(&db, &net, id, p));
+        let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| scene(&db, &net, id, p)));
         failed += usize::from(made.is_err());
     }
     std::process::exit(i32::from(failed > 0));
@@ -59,7 +59,7 @@ fn scene(db: &Arc<Database>, net: &Arc<seoul_port::lines::Network>, id: &str, p:
     let vehicle = p["vehicle"].as_str().unwrap_or("312025");
     let start = Instant::now();
     let (plan, tracks) = departure(db, route, from as usize, dir, None, Some(vehicle));
-    let course = Arc::new(Course::new(plan.line.clone(), plan.dir, &tracks));
+    let course = Arc::new(Course::new(&plan.line, plan.dir, &tracks));
     let mut sim = Simulation::new(course.clone(), Arc::new(plan), simulation::Mode::Drive).unwrap_or_else(|_| panic!("{id}: terminal"));
     let prefs = Preferences {
         quality: Quality::High,

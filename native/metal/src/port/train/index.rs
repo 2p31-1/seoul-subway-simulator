@@ -281,24 +281,7 @@ fn lever(f: &TrainSpec, layout: HandleLayout, notch: f64, brake: bool) -> Matrix
     posed(master_position(f), Euler::new(pitch, 0., 0.))
 }
 
-/// In the player's train everything opaque casts a shadow, and all of it
-/// receives them.
-pub fn shade(kit: &Surfaces, model: &mut Model) {
-    for draw in &mut model.draws {
-        draw.cast_shadow = !kit.material(draw.material).transparent;
-        draw.receive_shadow = true;
-    }
-}
-
 impl Train {
-    /// `shade` all that is not on screen yet.
-    pub fn shade(&mut self, kit: &Surfaces) {
-        for stage in std::iter::once(&mut self.shells).chain(&mut self.saloons) {
-            if let Stage::Ready(model) = stage {
-                shade(kit, model);
-            }
-        }
-    }
     /// The corners of the opaque body of each car as a whole, with its place
     /// in the car. Call it before `show`.
     pub fn bodies(&self) -> Vec<(Matrix4, Box3)> {
@@ -309,6 +292,10 @@ impl Train {
             Some((turn, draw.shape.bounding_box()))
         };
         self.bodies.iter().filter_map(part).collect()
+    }
+    /// What the renderer has of this train.
+    pub fn models(&self) -> impl Iterator<Item = ModelId> {
+        std::iter::once(&self.shells).chain(&self.saloons).filter_map(|s| if let Stage::Shown(id) = s { Some(*id) } else { None })
     }
     pub fn set_car_visible(&self, sink: &mut dyn SceneSink, car: usize, visible: bool) {
         if let Stage::Shown(id) = self.shells {

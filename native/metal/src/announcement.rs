@@ -5,10 +5,11 @@ use crate::{
     Drive, Route,
     audio::{self, Event, Journey},
 };
+use seoul_port::seoul::announcement::{Language, Line, Progress, Voice};
 use std::{collections::HashMap, sync::OnceLock};
 
 mod speech;
-use speech::{Language, Speaker};
+use speech::Speaker;
 
 type Pair = [&'static str; 2];
 #[derive(Clone, Copy)]
@@ -249,21 +250,27 @@ impl Speech {
         }
     }
 
-    /// Voices in the form of SpeechSynthesis.getVoices().
-    pub fn voices(&self) -> Vec<serde_json::Value> {
+    /// The voices of the system, in its order.
+    pub fn voices(&self) -> Vec<Voice> {
         #[cfg(test)]
         if self.canned.is_some() {
             return ["ko-KR", "en-US"]
-                .map(|lang| serde_json::json!({"voiceURI": lang, "name": lang, "lang": lang}))
+                .map(|lang| Voice {
+                    id: lang.into(),
+                    name: lang.into(),
+                    lang: lang.into(),
+                    ..Voice::default()
+                })
                 .into();
         }
         let voices = self.speaker.iter().flat_map(Speaker::voices);
         voices
-            .map(|v| {
-                serde_json::json!({
-                    "voiceURI": v.id, "name": v.name, "lang": v.language,
-                    "localService": true, "default": false,
-                })
+            .map(|v| Voice {
+                id: v.id.clone(),
+                name: v.name.clone(),
+                lang: v.language.clone(),
+                local: true,
+                default: false,
             })
             .collect()
     }
@@ -272,36 +279,47 @@ impl Speech {
     /// sounding.
     pub fn message(&mut self, m: &serde_json::Value) -> Option<u64> {
         let id = m["id"].as_u64()?;
+        let text = |key: &str| m[key].as_str().unwrap_or_default().to_owned();
+        let number = |key: &str| m[key].as_f64().unwrap_or(1.);
         match m["type"].as_str()? {
-            "silence" => self.line.take_if(|(line, _)| *line == id).map(|_| id),
-            "speak" => {
-                let previous = self.line.take().map(|(line, _)| line);
-                let number = |key: &str| m[key].as_f64().unwrap_or(1.);
-                let accepted = self.speaker.as_ref().is_some_and(|speaker| {
-                    speaker.render(
-                        id,
-                        m["text"].as_str().unwrap_or_default(),
-                        m["voice"].as_str().unwrap_or_default(),
-                        number("rate"),
-                        number("volume") as f32,
-                    )
-                });
-                #[cfg(test)]
-                let accepted = accepted || self.canned.is_some_and(|s| speech::can(id, s));
-                if accepted {
-                    self.line = Some((id, Stage::Rendering));
-                } else {
-                    self.failed.push(id);
-                }
-                previous
-            }
+            "silence" => self.give_up(id),
+            "speak" => self.speak(&Line {
+                id,
+                text: text("text"),
+                voice: text("voice"),
+                language: Language::Korean, // The voice decides.
+                rate: number("rate"),
+                volume: number("volume"),
+            }),
             _ => None,
         }
     }
 
+    /// The line to silence, if this one is in progress.
+    pub fn give_up(&mut self, id: u64) -> Option<u64> {
+        self.line.take_if(|(line, _)| *line == id).map(|_| id)
+    }
+
+    /// Begin a line. Returns the one it replaces.
+    pub fn speak(&mut self, line: &Line) -> Option<u64> {
+        let id = line.id;
+        let previous = self.line.take().map(|(line, _)| line);
+        let accepted = self.speaker.as_ref().is_some_and(|speaker| {
+            speaker.render(id, &line.text, &line.voice, line.rate, line.volume as f32)
+        });
+        #[cfg(test)]
+        let accepted = accepted || self.canned.is_some_and(|s| speech::can(id, s));
+        if accepted {
+            self.line = Some((id, Stage::Rendering));
+        } else {
+            self.failed.push(id);
+        }
+        previous
+    }
+
     /// A line which nothing would play.
-    pub fn refuse(&mut self, m: &serde_json::Value) {
-        self.failed.extend(m["id"].as_u64());
+    pub fn refuse(&mut self, id: u64) {
+        self.failed.push(id);
     }
 
     /// Wait for the current line.
@@ -333,14 +351,14 @@ impl Speech {
 
     /// The mixer began or ended a line. The event for the page, unless the
     /// page has given up the line.
-    pub fn progress(&mut self, id: u64, began: bool) -> Option<&'static str> {
+    pub fn progress(&mut self, id: u64, began: bool) -> Option<Progress> {
         let (_, stage) = self.line.as_mut().filter(|(line, _)| *line == id)?;
         if began {
             *stage = Stage::Playing;
-            return Some("start");
+            return Some(Progress::Start);
         }
         self.line = None;
-        Some("end")
+        Some(Progress::End)
     }
 
     #[cfg(test)]
@@ -434,7 +452,7 @@ mod tests {
         let speak = serde_json::json!({"type":"speak","id":4,"text":"옥수","voice":"x","rate":1,"volume":1});
         assert_eq!(speech.message(&speak), None);
         assert_eq!(speech.failures(), [4]);
-        speech.refuse(&speak);
+        speech.refuse(4);
         assert_eq!(speech.failures(), [4]);
         for kind in ["silence", "music-stop"] {
             assert_eq!(

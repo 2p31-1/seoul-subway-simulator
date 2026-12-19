@@ -3,7 +3,6 @@ use crate::canvas::{
     color::{Color, rgba},
     font::Spec,
 };
-use std::rc::Rc;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Length {
@@ -164,7 +163,7 @@ impl Type {
     }
     pub fn spec(&self) -> Spec {
         thread_local! {
-            static FAMILIES: [Rc<[String]>; 4] = [
+            static FAMILIES: [std::sync::Arc<[String]>; 4] = [
                 &["Inter Variable", "Apple SD Gothic Neo", "Malgun Gothic", "sans-serif"][..],
                 &["Inter Variable", "sans-serif"],
                 &["Barlow Condensed"],

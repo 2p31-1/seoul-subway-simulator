@@ -6,7 +6,7 @@ use super::{
     font::{self, Spec},
     surface::{Ellipse, Gradient, Image, Paint, Path, Stroke, Surface, outline},
 };
-use std::{collections::HashMap, rc::Rc, sync::Arc};
+use std::{collections::HashMap, sync::Arc};
 
 #[derive(Clone)]
 struct State {
@@ -62,7 +62,7 @@ pub fn parse_font(text: &str) -> Option<Spec> {
         }
     }
 }
-pub fn families(list: &str) -> Rc<[String]> {
+pub fn families(list: &str) -> Arc<[String]> {
     list.split(',')
         .map(|f| f.trim().trim_matches(['"', '\'']).to_owned())
         .filter(|f| !f.is_empty())
