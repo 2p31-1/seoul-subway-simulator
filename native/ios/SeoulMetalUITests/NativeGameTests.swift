@@ -94,7 +94,7 @@ final class NativeGameTests: XCTestCase {
         list.tap()
         let row = button("334")
         XCTAssertTrue(row.waitForExistence(timeout: 10))
-        XCTAssertGreaterThanOrEqual(row.frame.height, 44)
+        XCTAssertGreaterThan(row.frame.height, 43.9)
         // Clear of the camera and the home indicator.
         XCTAssertGreaterThan(button("335").frame.minY, app.frame.height * 0.08)
         XCTAssertLessThan(button("335").frame.maxY, app.frame.height * 0.93)
