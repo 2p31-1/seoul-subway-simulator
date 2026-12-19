@@ -109,10 +109,12 @@ impl<A> Node<A> {
     pub fn area(&self) -> Area {
         hull(self.matrix, [0., 0., self.layout.size.width, self.layout.size.height])
     }
-    /// How far the content reaches beyond the bottom.
-    pub fn scroll_range(&self) -> f32 {
+    /// How far the content reaches beyond the bottom. Like in browsers the
+    /// end is a whole pixel; `grid` is that of the tree.
+    pub fn scroll_range(&self, grid: f32) -> f32 {
         let l = &self.layout;
-        (l.scrollable_overflow_rect.bottom() - (l.size.height - l.border.top - l.border.bottom)).max(0.)
+        let range = l.scrollable_overflow_rect.bottom() - (l.size.height - l.border.top - l.border.bottom);
+        (range * grid).round().max(0.) / grid
     }
 }
 pub fn hull(m: Matrix, [x, y, w, h]: Area) -> Area {
@@ -246,7 +248,7 @@ impl<A> Tree<A> {
         n.matrix = m;
         let (mut inner, mut scroller) = (m, scroller);
         if n.style.overflow == Overflow::Scroll {
-            n.scroll = n.scroll.clamp(0., n.scroll_range());
+            n.scroll = n.scroll.clamp(0., n.scroll_range(self.grid));
             inner = m.then(Matrix::translate(0., f64::from(-n.scroll)));
             let l = &n.layout;
             let (a, z) = (l.border.top + l.padding.top, l.border.bottom + l.padding.bottom);

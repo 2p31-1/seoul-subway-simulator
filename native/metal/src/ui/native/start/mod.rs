@@ -226,7 +226,7 @@ fn header(ui: &mut Ui<Act>, s: &Start, space: &Space) {
         });
     }
     if !small {
-        let t = Type { family: Family::Latin, ..say(13., 600., css("#b3c3d5")).tabular() };
+        let t = Type { family: Family::Latin, ..say(13., 600., css("#b3c3d5")) };
         ui.text(BLOCK.text(t).nowrap().margin(0., 14., 0., 0.), &format!("{} KST", s.clock));
     }
     let sound = if s.muted { icons::VOLUME_OFF } else { icons::VOLUME_2 };

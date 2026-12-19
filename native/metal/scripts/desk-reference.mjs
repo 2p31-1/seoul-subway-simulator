@@ -137,7 +137,9 @@ try{
     await page.evaluate(()=>document.fonts.ready)
     const {state=name,...steps}=variants[name]
     await page.evaluate(n=>__states[n](),state)
-    await page.addStyleTag({content:`*,:before,:after{transition:none!important;animation:none!important}
+    // The web build puts font-variant-numeric before the font of these rules,
+    // which resets it.
+    await page.addStyleTag({content:`.dial strong,#kst,.touch-cab #kmh{font-variant-numeric:normal!important}*,:before,:after{transition:none!important;animation:none!important}
       html,body,#app,#game{background:none!important}#view,#toast{visibility:hidden!important}`})
     for(const [variant,step] of Object.entries(steps)){
       if(step)await page.evaluate(step=>{
