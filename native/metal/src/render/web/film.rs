@@ -332,3 +332,7 @@ impl Film {
         pass.draw(0..3, 0..1);
     }
 }
+
+#[cfg(test)]
+#[path = "film_tests.rs"]
+mod tests;
