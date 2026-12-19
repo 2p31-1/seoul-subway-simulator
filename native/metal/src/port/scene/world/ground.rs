@@ -16,7 +16,7 @@ use crate::scene::korean_stalls::korean_stalls;
 use crate::scene::land::{Cell, Land, Surface};
 use crate::scene::materials::LightMode;
 use crate::scene::oksu_park::oksu_park;
-use crate::scene::powerlines::{self, Data as Power};
+use crate::scene::powerlines;
 use crate::scene::road_features::load_road_features;
 use crate::scene::road_grade::Clear;
 use crate::scene::road_models::fleet_material;
@@ -31,6 +31,7 @@ use crate::scene::street_finish::{StreetSigns, Streets};
 use crate::scene::street_walkers::Walker;
 use crate::seoul::city::{read, unzip};
 use crate::seoul::environment::{Preferences, Quality, Weather};
+use crate::seoul::pack::Power;
 use crate::texture::Texture;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, RwLock};
@@ -100,16 +101,13 @@ impl Grounds {
     pub fn load_files() -> Result<(Arc<LandData>, Arc<Hills>, Arc<Power>), String> {
         std::thread::scope(|s| {
             let hills = s.spawn(|| decode_hills(&unzip("data/seoul-hills.bin")?));
-            let power = s.spawn(|| {
-                let text = String::from_utf8(unzip("data/seoul-power.bin")?).map_err(|e| e.to_string())?;
-                Power::read(&text).ok_or_else(|| "power lines".to_string())
-            });
+            let power = s.spawn(Power::open);
             let features = s.spawn(|| load_road_features(&unzip("data/seoul-road-features.bin")?).map_err(|e| e.to_string()));
             let shops = s.spawn(|| load_shop_map(&read("data/seoul-shops.bin")?));
             let land = LandData::load()?;
             features.join().unwrap()?;
             shops.join().unwrap()?;
-            Ok((land, Arc::new(hills.join().unwrap()?), Arc::new(power.join().unwrap()?)))
+            Ok((land, Arc::new(hills.join().unwrap()?), Arc::new(power.join().unwrap())))
         })
     }
     pub fn new(land: &Arc<SeoulLand>, kit: &Arc<Surfaces>, hills: Arc<Hills>, power: Arc<Power>) -> Arc<Self> {
@@ -184,7 +182,7 @@ impl Grounds {
                 let land = &*self.land;
                 let site = powerlines::Site { course: &land.course, kit: &self.kit, land, clearance: &land.envelope };
                 let tile = &self.power.grids[usize::from(high)][&k];
-                BuiltPlot::Model(powerlines::build(site, &self.power.nodes, tile, high))
+                BuiltPlot::Model(powerlines::build(site, &self.power, tile, high))
             }
             _ => unreachable!("a plot without its order"),
         }
