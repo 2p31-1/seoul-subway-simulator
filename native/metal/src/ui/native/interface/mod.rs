@@ -423,6 +423,15 @@ impl Interface {
         image.clone().map(|i| (i, version))
     }
 
+    /// What a finger held for long enough has come to ask for, with the time
+    /// when it did. Call this before the trip moves on, which a timer of the
+    /// browser does not miss either.
+    pub fn held(&mut self, now: f64) -> Option<f64> {
+        let s = self.small.as_mut().filter(|s| s.shown)?;
+        let at = s.hud.elapse(now)?;
+        self.requests.extend(std::mem::take(&mut s.hud.commands).into_iter().map(Request::Touch));
+        Some(at)
+    }
     /// Draw a frame. `now` in milliseconds of a clock which never runs back,
     /// `clock` the time of day in seconds. Returns the parts of the picture
     /// which changed.
@@ -662,7 +671,8 @@ impl Interface {
             }
         }
         if let Some((text, _)) = &self.toast {
-            sheet::toast(&mut ui, text, width);
+            let controls = self.screen == Screen::Trip && self.small.is_some();
+            sheet::toast(&mut ui, text, width, controls.then(|| self.space.insets[0].max(6.) + 54.));
         }
         if let Some(l) = &self.list {
             // The field is where the last frame had it.

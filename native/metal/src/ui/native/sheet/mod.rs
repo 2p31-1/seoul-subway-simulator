@@ -256,19 +256,26 @@ pub fn tip(ui: &mut Ui<Act>, text: &str, x: f32, y: f32, window: (f32, f32)) {
     let style = Style { z: 120, shadow, ..BLOCK.pad(sides(3., 6.)).round(4.).line(1., css("#ffffff24")).fill(css("#2a2c30f5")).text(t).nowrap() };
     ui.text(style.absolute_at([Px(top), Auto, Auto, Px(left)]), text);
 }
-/// A short message near the lower edge.
-pub fn toast(ui: &mut Ui<Act>, text: &str, width: f32) {
+/// A short message near the lower edge. Over the touch controls it keeps
+/// clear of them: `top` is its distance from the upper edge there.
+pub fn toast(ui: &mut Ui<Act>, text: &str, width: f32, top: Option<f32>) {
+    let narrow = width < 740.;
     let shadow = [Shadow::drop(5., 26., css("#0007")), Shadow::NONE];
     let style = Style {
         shadow,
         z: 110,
         shift: [-0.5, 0.],
-        max: [Px(0.8 * width), Auto],
+        // It begins in the middle, which leaves half of the window.
+        max: [Px(if narrow { 0.8 } else { 0.5 } * width), Auto],
         size: [Length::MaxContent, Auto],
         text_align: Align::Center,
         ..crate::core::widget::GLASS.round(10.).fill(css("#101720ed")).pad(sides(13., 18.)).text(Type::new(13., 540., WHITE))
     };
-    ui.text(style.absolute_at([Auto, Auto, Px(122.), Pc(0.5)]), text);
+    let place = match top {
+        Some(top) => [Px(top), Auto, Auto, Pc(0.5)],
+        None => [Auto, Auto, if narrow { Pc(0.48) } else { Px(122.) }, Pc(0.5)],
+    };
+    ui.text(style.absolute_at(place), text);
 }
 
 /// Shown while a trip is prepared. `turn` runs from 0 to 1 and back.
