@@ -83,6 +83,9 @@ struct Case {
     booked: Option<Chosen>,
     sheet: Option<String>,
     query: String,
+    /// First and last marked character, when the field has the focus.
+    #[serde(default)]
+    marked: Option<[usize; 2]>,
     table: Option<Trains>,
     settings: Option<Scenery>,
     map: Place,
@@ -295,7 +298,7 @@ fn matches_chromium() {
         });
         let caret = None;
         let open = match case.sheet.as_deref() {
-            Some("search") => Some(Sheet::Search(Search { catalog: &catalog, text: &case.query, caret, focus: false, found: &found, scroll: 0. })),
+            Some("search") => Some(Sheet::Search(Search { catalog: &catalog, text: &case.query, caret, marked: case.marked.map(|[a, b]| a..b), focus: case.marked.is_some(), found: &found, scroll: 0. })),
             Some("settings") => settings.as_ref().map(Sheet::Settings),
             Some("timetable") => table.map(|t| Sheet::Timetable(Box::leak(Box::new(t)))),
             Some(_) => Some(Sheet::Help { touch: case.touch }),
