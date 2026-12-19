@@ -9,6 +9,7 @@ use crate::scene::materials::LightMode;
 use crate::scene::riverbus_route::{JAMSIL_BUOYS, PIERS, Sailing, river_sailings};
 use crate::scene::seoul_facades::MIRROR_LAYER;
 use std::sync::Arc;
+use std::thread::JoinHandle;
 
 type Point = [f64; 3];
 const LEVEL: f64 = 5.7;
@@ -1015,6 +1016,9 @@ fn channel() -> (Model, [Instance; 8]) {
 pub struct RiverBus {
     frame: Frame,
     shown: bool,
+    /// The pictures take far longer than a frame, so they are drawn ahead on
+    /// a thread of their own, from the first update on.
+    drawing: Option<JoinHandle<[Material; 5]>>,
     open: bool,
     brightness: [f64; 3],
     terminals: [Option<ModelId>; 8],
@@ -1025,6 +1029,9 @@ pub struct RiverBus {
 }
 impl RiverBus {
     pub fn update(&mut self, scene: &mut dyn SceneSink, kit: &Surfaces, eye: Point, clock: f64, mode: LightMode, low: bool) {
+        if !self.open && self.drawing.is_none() {
+            self.drawing = Some(std::thread::spawn(|| materials(&Frame::default())));
+        }
         if !self.frame.update(eye, clock, mode, low) {
             if std::mem::take(&mut self.shown) {
                 self.hide(scene);
@@ -1077,16 +1084,18 @@ impl RiverBus {
     fn light(&mut self, kit: &Surfaces) {
         let keys = [SHELL, LIGHTS, SIGNS, FOAM, LAMPS];
         let now = [self.frame.lights, self.frame.signs, self.frame.foam];
-        if !self.open {
+        if let Some(drawing) = self.drawing.take() {
+            let drawn = drawing.join().expect("the pictures of the river bus");
             self.open = true;
             let names =
                 ["River bus shell", "River bus lights", "River bus signs", "River bus foam", "River bus channel lamps"];
-            for ((name, key), m) in names.into_iter().zip(keys).zip(materials(&self.frame)) {
+            for ((name, key), m) in names.into_iter().zip(keys).zip(drawn) {
                 let side = m.side;
                 kit.set(name, m);
                 kit.edit(key, false, |m| (m.side, m.force_single_pass) = (side, false));
             }
-        } else if self.brightness != now {
+        }
+        if self.brightness != now {
             for (key, v) in [LIGHTS, SIGNS, FOAM].into_iter().zip(now) {
                 kit.edit(key, false, |m| m.color = rgb(v, v, v));
             }
@@ -1188,6 +1197,130 @@ mod tests {
                 Value::List(input.list().iter().zip(draw).map(|(ops, (w, h, f))| drawn(w, h, f, ops)).collect())
             }
             _ => panic!("{case}"),
+        });
+    }
+
+    /// Keeps what a renderer would show.
+    #[derive(Default)]
+    struct Screen {
+        models: std::collections::BTreeMap<u64, Shown>,
+        next: u64,
+    }
+    struct Shown {
+        model: Model,
+        nodes: Vec<(Matrix4, bool)>,
+        draws: Vec<bool>,
+    }
+    impl Screen {
+        fn at(&mut self, id: ModelId) -> &mut Shown {
+            self.models.get_mut(&id.0).expect("a model on screen")
+        }
+    }
+    impl SceneSink for Screen {
+        fn insert(&mut self, model: Model) -> ModelId {
+            self.next += 1;
+            let nodes = model.nodes.iter().map(|n| (n.local, true)).collect();
+            let draws = vec![true; model.draws.len()];
+            self.models.insert(self.next, Shown { model, nodes, draws });
+            ModelId(self.next)
+        }
+        fn remove(&mut self, id: ModelId) {
+            self.models.remove(&id.0).expect("removed twice");
+        }
+        fn set_transform(&mut self, id: ModelId, node: usize, local: &Matrix4) {
+            self.at(id).nodes[node].0 = *local;
+        }
+        fn set_node_visible(&mut self, id: ModelId, node: usize, visible: bool) {
+            self.at(id).nodes[node].1 = visible;
+        }
+        fn set_draw_visible(&mut self, id: ModelId, draw: usize, visible: bool) {
+            self.at(id).draws[draw] = visible;
+        }
+        fn write_instances(&mut self, id: ModelId, draw: usize, first: usize, instances: &[Instance]) {
+            let room = &mut self.at(id).model.draws[draw].instances;
+            room[first..first + instances.len()].copy_from_slice(instances);
+        }
+        fn set_instance_count(&mut self, _: ModelId, _: usize, _: usize) {
+            unreachable!()
+        }
+        fn write_morph_weights(&mut self, _: ModelId, _: usize, _: &[f32]) {
+            unreachable!()
+        }
+        fn write_texture(&mut self, _: u64, _: [u32; 4], _: &[u8]) {
+            unreachable!()
+        }
+    }
+    /// The frames themselves are compared with the web above. What is on
+    /// screen must follow them through arrivals, departures and jumps.
+    #[test]
+    fn the_screen_follows_the_frames() {
+        let (mut bus, mut screen, kit) = (RiverBus::default(), Screen::default(), Surfaces::open());
+        let mut most = (0, 0, 0);
+        let eyes = PIERS.iter().map(|p| [p.x, 20., p.z]).chain([[0., 1., 0.]]);
+        let modes = [LightMode::Day, LightMode::Dusk, LightMode::Night];
+        for (i, eye) in eyes.cycle().take(400).enumerate() {
+            let (clock, mode) = (39000. + i as f64 * 97.3, modes[i / 9 % 3]);
+            bus.update(&mut screen, &kit, eye, clock, mode, i % 7 == 0);
+            let on = |screen: &Screen, id: ModelId| screen.models[&id.0].nodes[0].1;
+            if eye[1] < 2. {
+                assert!(screen.models.values().all(|m| !m.nodes[0].1), "the river is out of sight");
+                continue;
+            }
+            let frame = bus.frame.clone();
+            for (id, active) in bus.terminals.iter().zip(frame.terminals) {
+                assert_eq!(id.is_some_and(|id| on(&screen, id)), active);
+            }
+            assert_eq!(bus.boats.iter().filter(|id| on(&screen, **id)).count(), frame.boats.len());
+            for (id, boat) in bus.boats.iter().zip(&frame.boats) {
+                let nodes = &screen.models[&id.0].nodes;
+                assert_eq!(nodes[HULL_NODE], (boat.hull, true));
+                for (node, place) in [(FOAM_NODE, boat.foam), (BRIDGE_NODE, boat.bridge)] {
+                    assert_eq!(nodes[node].1.then_some(nodes[node].0), place);
+                }
+            }
+            if let Some((id, _)) = &bus.channel {
+                let shown = &screen.models[&id.0];
+                assert_eq!(shown.nodes[0].1, frame.channel);
+                assert_eq!(shown.draws[LAMP_DRAW], frame.lamps.is_some());
+                if let Some(colors) = frame.lamps {
+                    assert!(shown.model.draws[LAMP_DRAW].instances.iter().map(|i| i.color).eq(colors));
+                }
+            } else {
+                assert!(!frame.channel);
+            }
+            assert_eq!(kit.material(LIGHTS).color, rgb(frame.lights, frame.lights, frame.lights));
+            assert_eq!(kit.material(FOAM).color, rgb(frame.foam, frame.foam, frame.foam));
+            let bridges = frame.boats.iter().filter(|b| b.bridge.is_some()).count();
+            most = (most.0.max(frame.boats.len()), most.1 + bridges, most.2 + frame.lamps.is_some() as usize);
+        }
+        assert!(most.0 > 1 && most.1 > 0 && most.2 > 0, "every part was shown: {most:?}");
+        bus.dispose(&mut screen, &kit);
+        assert!(screen.models.is_empty() && !kit.has(SHELL) && !kit.has(LAMPS));
+    }
+
+    /// `cargo test --release riverbus -- --ignored --nocapture`
+    #[test]
+    #[ignore = "a measurement, not a check"]
+    fn speed() {
+        let time = |name: &str, n: u32, f: &mut dyn FnMut(usize)| {
+            let mut all: Vec<_> = (0..n as usize).map(|i| (std::time::Instant::now(), f(i)).0.elapsed()).collect();
+            all.sort();
+            println!("{name}: median {:?}, fastest {:?}", all[all.len() / 2], all[0]);
+        };
+        time("terminal", 40, &mut |i| drop(std::hint::black_box(terminal(i % 8))));
+        time("boat", 40, &mut |_| drop(std::hint::black_box(boat())));
+        time("materials", 10, &mut |_| drop(std::hint::black_box(materials(&Frame::default()))));
+        let (mut bus, mut screen, kit) = (RiverBus::default(), Screen::default(), Surfaces::open());
+        // Out of sight at first, as at every start away from the river.
+        bus.update(&mut screen, &kit, [0., 1., 0.], 40000., LightMode::Night, false);
+        while !bus.drawing.as_ref().unwrap().is_finished() {
+            std::thread::yield_now();
+        }
+        time("first frame in sight", 1, &mut |_| {
+            bus.update(&mut screen, &kit, [PIERS[7].x, 20., PIERS[7].z], 40000., LightMode::Night, false)
+        });
+        time("frame", 2000, &mut |i| {
+            bus.update(&mut screen, &kit, [PIERS[7].x, 20., PIERS[7].z], 40000. + i as f64 / 60., LightMode::Night, false)
         });
     }
 }

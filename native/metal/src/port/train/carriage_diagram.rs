@@ -1,4 +1,5 @@
 //! src/train/carriage-diagram.ts
+use super::passenger_art::line_of;
 use crate::lines::Line;
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -8,7 +9,7 @@ use std::collections::HashMap;
 pub fn interchange<'a>(key: &str, name: &'a str) -> Cow<'a, str> {
     match name {
         "총신대입구" => "이수".into(),
-        "양평" | "신촌" => (key[..2].to_owned() + name).into(),
+        "양평" | "신촌" => (line_of(key).to_owned() + name).into(),
         _ => name.into(),
     }
 }

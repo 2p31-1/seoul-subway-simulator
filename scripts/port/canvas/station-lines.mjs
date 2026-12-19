@@ -8,8 +8,8 @@ import {trip} from '../fixture.mjs'
 // 광역·공항 역이 직접 그리는 표지, 벽화, 담쟁이. 한 묶음에서 그린 순서대로 재질 이름을 함께 준다.
 export default async({capture,give})=>{
   const labels=new Proxy({ads:['ad']},{get:(t,k)=>k==='ads'?t.ads:k==='nameFor'?()=>'name':String(k)})
-  const pictures=(name,c,run)=>{
-    const keys=[],seen=new Set(['Seoul foliage'])
+  const pictures=(name,c,run,known=[])=>{
+    const keys=[],seen=new Set(['Seoul foliage',...known])
     const took=key=>{seen.add(key);keys.push(key)}
     const kit={has:key=>seen.has(key),keep:v=>v,sign:took,set:(key,m)=>{seen.add(key);if(m.map?.image?.getContext)keys.push(key)},material:()=>({}),ownSign(){}}
     capture(name,()=>run(new Batch(c,kit,''),()=>new Batch(c,kit,'')))
@@ -20,7 +20,8 @@ export default async({capture,give})=>{
   vergeLand.set(kc,{ground:()=>14,plantingClear:()=>true})
   const at=code=>kc.stations.find(s=>s.stop.code===code)
   for(const s of gyeongwonCrossings(kc))pictures('crossing '+s.name,kc,b=>gyeongwonRiver(b,s.d-1,s.d+1))
-  pictures('verge',kc,b=>{const a=at('K110').d,z=at('K116').d;for(let d=a;d<z;d+=500)gyeongwonRiver(b,d,Math.min(d+500,z))})
+  pictures('verge',kc,b=>{const a=at('K110').d,z=at('K116').d;for(let d=a;d<z;d+=500)gyeongwonRiver(b,d,Math.min(d+500,z))},
+    gyeongwonCrossings(kc).map(s=>'Gyeongwon-crossing-'+s.name))
   for(const code of ['K112','K115','K116'])pictures('hall '+code,kc,b=>gyeongwonHall(b,at(code),aprons(at(code)),labels,1.1))
   const {course:k1}=await trip('K1')
   const end=k1.stations.find(s=>s.stop.code==='161')

@@ -287,22 +287,25 @@ pub fn ballast_texels() -> [Vec<u8>; 2] {
     [pixels, normals]
 }
 const BALLAST: Mat = mat("ballast");
+/// Worked out once, whichever thread or scene asks first.
+static CRUSHED_STONE: LazyLock<Material> = LazyLock::new(|| {
+    let [map, normal_map] = ballast_texels().map(|bytes| Texture {
+        min: Filter::LinearMipLinear,
+        mag: Filter::Linear,
+        mipmaps: true,
+        anisotropy: 8.,
+        ..Texture::pixels(bytes, BALLAST_SIZE as u32, BALLAST_SIZE as u32, Format::Rgba8).repeating()
+    });
+    Material {
+        map: Some(Arc::new(Texture { srgb: true, ..map })),
+        normal_map: Some(Arc::new(normal_map)),
+        roughness: 0.94,
+        ..Material::standard()
+    }
+});
 pub fn ballast(kit: &Surfaces) -> Mat {
     if !kit.has(BALLAST) {
-        let [map, normal_map] = ballast_texels().map(|bytes| Texture {
-            min: Filter::LinearMipLinear,
-            mag: Filter::Linear,
-            mipmaps: true,
-            anisotropy: 8.,
-            ..Texture::pixels(bytes, BALLAST_SIZE as u32, BALLAST_SIZE as u32, Format::Rgba8).repeating()
-        });
-        let material = Material {
-            map: Some(Arc::new(Texture { srgb: true, ..map })),
-            normal_map: Some(Arc::new(normal_map)),
-            roughness: 0.94,
-            ..Material::standard()
-        };
-        kit.set("ballast", material);
+        kit.set("ballast", CRUSHED_STONE.clone());
     }
     BALLAST
 }

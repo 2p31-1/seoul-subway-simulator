@@ -17,7 +17,9 @@ use crate::js;
 use crate::lines::{main_code, Line, Network, Stop};
 use crate::material::{mat, Side, Surfaces};
 use crate::seoul::ko::sign_text;
-use std::sync::Arc;
+use crate::texture::Texture;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, OnceLock};
 
 pub use super::nine_signs::{Painter, SignKey};
 /// One drawing of the queue. Its key is in use from the start; the picture
@@ -31,7 +33,10 @@ pub struct Sheet {
     /// 0.48 where the silhouette is drawn on a clear canvas.
     pub alpha_test: f64,
     draw: Painter,
+    /// The advertisements are the same at every station.
+    poster: Option<usize>,
 }
+static POSTERS: [OnceLock<Texture>; 4] = [const { OnceLock::new() }; 4];
 impl Sheet {
     pub fn draw(&self, p: &Pen) {
         (self.draw)(p)
@@ -40,15 +45,49 @@ impl Sheet {
         &self.name
     }
     pub fn paint(&self, kit: &Surfaces) -> SignKey {
-        let map = Arc::new(canvas_map(self.width as f64, self.height as f64, |p, _, _| self.draw(p)));
-        kit.sign(&self.name, &map, self.brightness);
+        self.register(kit, self.picture());
+        self.key
+    }
+    fn picture(&self) -> Texture {
+        let paint = || canvas_map(self.width as f64, self.height as f64, |p, _, _| self.draw(p));
+        match self.poster {
+            // The pixels are shared, the texture is the station's own.
+            Some(i) => POSTERS[i].get_or_init(paint).copy(),
+            None => paint(),
+        }
+    }
+    fn register(&self, kit: &Surfaces, map: Texture) {
+        kit.sign(&self.name, &Arc::new(map), self.brightness);
         // The reverse of a passenger-facing sign must not show through
         // the screen doors. Two-sided frames have a separate face per side.
         kit.edit(self.key, false, |m| {
             m.side = Side::Front;
             m.alpha_test = self.alpha_test;
         });
-        self.key
+    }
+}
+/// Paints the sheets on a few threads at once. The materials are still made in
+/// the order of the list, which settles the order of their draws.
+pub fn paint_all(kit: &Surfaces, sheets: &[Sheet]) {
+    let next = AtomicUsize::new(0);
+    let pictures: Vec<OnceLock<Texture>> = sheets.iter().map(|_| OnceLock::new()).collect();
+    let work = || {
+        while let Some((sheet, picture)) = {
+            let i = next.fetch_add(1, Ordering::Relaxed);
+            sheets.get(i).zip(pictures.get(i))
+        } {
+            let _ = picture.set(sheet.picture());
+        }
+    };
+    let helpers = std::thread::available_parallelism().map_or(1, |n| n.get() / 2).clamp(1, 4) - 1;
+    std::thread::scope(|s| {
+        for _ in 0..helpers.min(sheets.len().saturating_sub(1)) {
+            s.spawn(work);
+        }
+        work();
+    });
+    for (sheet, picture) in sheets.iter().zip(pictures) {
+        sheet.register(kit, picture.into_inner().unwrap());
     }
 }
 
@@ -744,7 +783,7 @@ impl Maker<'_> {
             _ => false,
         };
         let key = mat(&name);
-        self.sheets.push(Sheet { key, name, width, height, brightness, alpha_test: if cut { 0.48 } else { 0. }, draw });
+        self.sheets.push(Sheet { key, name, width, height, brightness, alpha_test: if cut { 0.48 } else { 0. }, draw, poster: None });
         key
     }
     fn make(
@@ -942,7 +981,11 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     };
     let warning = m.make_if(gaehwa, "warning", (512, 152), PLAIN, Art::warning);
     let ads = [("poster0", 0), ("poster1", 1), ("poster2", 2), ("poster3", 3)]
-        .map(|(id, i)| m.make(id, (512, 512), 0.9, move |_, p| poster(p, i)));
+        .map(|(id, i)| {
+            let key = m.make(id, (512, 512), 0.9, move |_, p| poster(p, i));
+            m.sheets.last_mut().unwrap().poster = Some(i);
+            key
+        });
     let tower_ad = m.make_if(gangnam, "tower", (512, 864), 1.17, Art::tower_ad);
     let yongsan = st.stop.name == "용산";
     let mall = m.make_if(yongsan, "mall", (768, 320), PLAIN, Art::mall);
@@ -953,9 +996,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     let keys = sheets.iter().map(|s| s.key).collect();
     match queue {
         Some(queue) => queue.append(&mut sheets),
-        None => sheets.iter().for_each(|s| {
-            s.paint(kit);
-        }),
+        None => paint_all(kit, &sheets),
     }
     Signs {
         name,
@@ -1086,6 +1127,7 @@ mod tests {
     use crate::course::Track;
     use crate::oracle::{course, line, web, Value};
     use crate::seoul::service::Service;
+    use crate::texture::Image;
     use seoul_canvas::trace::{compare, NoPictures};
 
     fn check_panel(web: &Value, panel: &Option<Arc<Panel>>) {
@@ -1198,10 +1240,94 @@ mod tests {
         kit.remove(&[sheet.key]);
     }
 
+    fn network(web: &Value) -> Network {
+        web["network"]["input"].list().iter().map(|l| Arc::new(line(l))).collect()
+    }
+    /// The same pixels and the same order of materials with and without threads.
+    #[test]
+    fn painting_together_changes_nothing() {
+        let web = web("scene/signs");
+        let net = network(&web);
+        let (_, v) = web.entries().iter().find(|e| e.0 != "network").unwrap();
+        let c = course(&v["input"]);
+        let st = &c.stations[v["input"]["chosen"].nums()[0] as usize];
+        let (one, all) = (Arc::new(Surfaces::default()), Arc::new(Surfaces::default()));
+        let mut sheets = vec![];
+        signs(&one, &c, st, &net, Box::new(|_| ()), Some(&mut sheets));
+        sheets.iter().for_each(|s| {
+            s.paint(&one);
+        });
+        signs(&all, &c, st, &net, Box::new(|_| ()), None);
+        let pixels = |kit: &Surfaces, s: &Sheet| match &kit.material(s.key).map.as_ref().unwrap().image {
+            Image::Canvas(c) => c.clone(),
+            _ => panic!("{}", s.name),
+        };
+        for s in &sheets {
+            assert!(pixels(&one, s).pixels == pixels(&all, s).pixels, "{}", s.name);
+        }
+        assert!(sheets.windows(2).all(|w| all.made(w[0].key, false) < all.made(w[1].key, false)));
+    }
+    /// `cargo test -p seoul-port --release -- --ignored --nocapture cost_of_the_signs`
+    #[test]
+    #[ignore = "a measurement, not a check"]
+    fn cost_of_the_signs() {
+        // Processor time of this thread, so other work on the machine counts
+        // for little. Painting together can only be told by the clock.
+        fn cpu() -> u64 {
+            unsafe extern "C" {
+                fn clock_gettime_nsec_np(id: u32) -> u64;
+            }
+            const THREAD_CPUTIME: u32 = 16;
+            unsafe { clock_gettime_nsec_np(THREAD_CPUTIME) }
+        }
+        let start = std::time::Instant::now();
+        let clock = || start.elapsed().as_nanos() as u64;
+        let web = web("scene/signs");
+        let net = network(&web);
+        for (case, v) in web.entries().iter().filter(|e| e.0 != "network") {
+            let c = course(&v["input"]);
+            let st = &c.stations[v["input"]["chosen"].nums()[0] as usize];
+            let kit = Arc::new(Surfaces::default());
+            let least = |now: &dyn Fn() -> u64, f: &dyn Fn()| {
+                let time = || {
+                    let start = now();
+                    f();
+                    (now() - start) as f64 / 1e6
+                };
+                (0..12).map(|_| time()).fold(f64::MAX, f64::min)
+            };
+            let best = |f: &dyn Fn()| least(&cpu, f);
+            let list = || {
+                let mut sheets = vec![];
+                signs(&kit, &c, st, &net, Box::new(|_| ()), Some(&mut sheets));
+                sheets
+            };
+            let sheets = list();
+            let plan = best(&|| drop(list()));
+            let alone = || {
+                sheets.iter().for_each(|s| {
+                    s.paint(&kit);
+                })
+            };
+            let (work, one) = (best(&alone), least(&clock, &alone));
+            let all = least(&clock, &|| paint_all(&kit, &sheets));
+            println!(
+                "{case} {}: {} sheets, plan {plan:.2} ms, work {work:.1} ms; by the clock alone {one:.1} ms, together {all:.1} ms",
+                st.stop.name,
+                sheets.len()
+            );
+            if *case == web.entries().iter().find(|e| e.0 != "network").unwrap().0 {
+                let mut each: Vec<_> = sheets.iter().map(|s| (best(&|| _ = s.paint(&kit)), s.name())).collect();
+                each.sort_by(|a, b| b.0.total_cmp(&a.0));
+                each.iter().take(10).for_each(|(ms, name)| println!("  {name} {ms:.2} ms"));
+            }
+        }
+    }
+
     #[test]
     fn same_as_web() {
         let web = web("scene/signs");
-        let net: Network = web["network"]["input"].list().iter().map(|l| Arc::new(line(l))).collect();
+        let net = network(&web);
         let kit = Arc::new(Surfaces::default());
         let (mut count, mut errors) = (0, vec![]);
         for (case, v) in web.entries().iter().filter(|e| e.0 != "network") {

@@ -49,4 +49,6 @@ SSIM이나 ΔE가 얼마 이상이면 통과라는 단일 기준은 두지 않�
 - [장면 묶음 형식](scn-format.md), [웹 셰이더 번역](web-shaders.md)
 - [선로 이식](port-track.md)
 - [용산·서부 역 이식](port-west.md)
+- [광역·공항 노선 역사 이식](port-station-lines.md)
+- [동부·2호선 역사와 한강공원 이식](port-station-east.md)
 - [배포](release.md)
