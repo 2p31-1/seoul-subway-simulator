@@ -272,3 +272,27 @@ fn a_ride_without_voices_shows_captions() {
         ride.captions
     );
 }
+
+/// iOS may take minutes to list its voices. The ride goes on without them
+/// and speaks from the moment they are there.
+#[test]
+fn voices_may_come_after_the_departure() {
+    let mut late = Speech::canned(2.);
+    late.late = true;
+    let mut ride = Ride::new(trip("K3", "옥수", None), late);
+    let h = hearing(Camera::Cab);
+    let mut lines = Vec::new();
+    for tick in 0..60 * 12 {
+        if tick == 60 {
+            ride.sim.use_door();
+        }
+        // Half a second into the wait of the first line.
+        ride.sound.speech.late = tick < 90;
+        ride.step(&h);
+        let at = f64::from(tick) / 60.;
+        lines.extend(ride.sound.news.iter().map(|n| (at, n.1)));
+    }
+    assert!(ride.captions.is_empty(), "{:?}", ride.captions);
+    let begun = lines.iter().find(|l| l.1 == Progress::Start).unwrap().0;
+    assert!((begun - 1.5).abs() < 0.1, "{lines:?}");
+}

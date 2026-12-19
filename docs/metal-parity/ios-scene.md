@@ -1,12 +1,12 @@
 # iOS 장면과 화면
 
-앱은 웹 코드를 실행하지 않고 macOS와 같은 Rust 엔진으로 장면·운행·화면·소리를 만든다. WKWebView를 쓰던 이전 화면은 실기기에서 네이티브 화면을 확인할 때까지만 실행 인자로 남겨 둔다.
+앱은 웹 코드를 실행하지 않고 macOS와 같은 Rust 엔진으로 장면·운행·화면·소리를 만든다. WKWebView를 쓰던 이전 화면은 비교용으로 Debug 빌드에만 남아 있다. 배포하는 Release 빌드에는 웹 페이지, JavaScript, WASM이 없고 실행 파일도 WebKit과 JavaScriptCore에 연결되지 않는다(`testflight.sh`가 올리기 전에 검사).
 
 | 화면 | 켜는 방법 | 장면·운행·UI를 만드는 쪽 | 그리기·소리 |
 |---|---|---|---|
 | **네이티브** | 기본 | Rust | Rust(Metal) · Rust |
-| 이전 화면 | `-SceneWeb 1` | WKWebView 안의 웹 코드 | Rust(Metal) · 웹 |
-| 네이티브 비교용 | `-NativeGame web`, `SEOUL_RUST_FEATURES=web-oracle`로 빌드 | 앱 안의 JavaScriptCore | Rust(Metal) · Rust |
+| 이전 화면(Debug) | `-SceneWeb 1` | WKWebView 안의 웹 코드 | Rust(Metal) · 웹 |
+| 네이티브 비교용(Debug) | `-NativeGame web`, `SEOUL_RUST_FEATURES=web-oracle`로 빌드 | 앱 안의 JavaScriptCore | Rust(Metal) · Rust |
 
 ## 네이티브 화면
 
@@ -48,7 +48,7 @@ Swift는 레이어, 입력, 오디오 세션, 수명주기만 맡는다. 게임�
 | 3. 운행 | 연결됨([port-game.md](port-game.md)) |
 | 4. 화면 | 연결됨([native-ui.md](native-ui.md), [touch-ui.md](touch-ui.md)) |
 | 5. 네이티브 화면을 기본으로 | 바꿈. 시뮬레이터에서만 확인했다 |
-| 6. WKWebView 화면, `Scene/`, JavaScriptCore 연결 삭제 | 하지 않음. 실기기에서 프레임·메모리·발열·소리를 확인한 뒤에 한다 |
+| 6. WKWebView 화면, `Scene/`, JavaScriptCore 연결 삭제 | 배포본에서 뺌. 소스는 실기기에서 프레임·메모리·발열·소리를 확인한 뒤에 지운다 |
 
 ### 확인
 
@@ -88,7 +88,7 @@ iOS 27.0 시뮬레이터(iPhone 17 Pro)에서 3호선 옥수 터치 시험을 �
 | 제출부터 GPU 완료까지, 중앙값 / 95% | 20 / 63 ms | 60 / 152 ms |
 | 장면 열기(노선 읽기 / 주변 / 첫 그림까지, 누적) | 1.3 / 2.4 / 3.3초 | 재지 않음 |
 
-그 뒤의 최적화를 합친 앱에서 시험 세 개의 최대 메모리는 iPhone 474 / 468 / 385 MB, iPad 428 / 470 / 434 MB였다(차례로 도봉산 주행, 옥수 주행, 강남 탑승). 큰 메모리를 놓는 즉시 시스템에 돌려주게 한 뒤(`src/pages.rs`) iPhone은 475 / 459 / 381 MB로 거의 같다. 이 시험은 한 번에 한 운행만 하므로 노선을 여러 번 바꿀 때의 효과는 보이지 않는다.
+그 뒤의 최적화를 합친 앱에서 시험 세 개의 최대 메모리는 iPhone 474 / 468 / 385 MB, iPad 428 / 470 / 434 MB였다(차례로 도봉산 주행, 옥수 주행, 강남 탑승). 큰 메모리를 놓는 즉시 시스템에 돌려주게 한 뒤(`src/pages.rs`) iPhone은 475 / 459 / 381 MB로 거의 같다. 이 시험은 한 번에 한 운행만 하므로 노선을 여러 번 바꿀 때의 효과는 보이지 않는다. `testChangesLines`는 앱을 켜 둔 채 3, 2, 7, 1, 4, 3, 2, 7호선을 차례로 연다. 운행을 끝내고 시작 화면에 돌아올 때마다 211~241 MB로, 운행 횟수에 따라 늘지 않았다. 최대값은 1호선을 여는 동안의 617 MB다.
 
 두 엔진을 같은 시각에 재지 않았으므로 시간은 비율로 견줄 수 없다. 장면 열기의 목표는 3초다.
 

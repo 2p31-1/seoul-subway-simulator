@@ -1,7 +1,7 @@
 import UIKit
 
-/// Chooses the screen and passes on the scene's life cycle. The web page
-/// follows it by itself (`visibilitychange`).
+/// Chooses the screen and passes on the scene's life cycle. The web page of
+/// Debug builds follows it by itself (`visibilitychange`).
 final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
     private var native: NativeGameViewController? { window?.rootViewController as? NativeGameViewController }
@@ -12,13 +12,16 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window.backgroundColor = .black
         self.window = window
         AudioSession.shared.configure()
-        if !UserDefaults.standard.bool(forKey: "SceneWeb") {
-            AudioSession.shared.onAvailabilityChange = { [weak self] in self?.native?.setAudible($0) }
-            window.rootViewController = NativeGameViewController()
-        } else {
-            window.rootViewController = SceneWebViewController()
-        }
+        AudioSession.shared.onAvailabilityChange = { [weak self] in self?.native?.setAudible($0) }
+        window.rootViewController = screen()
         window.makeKeyAndVisible()
+    }
+
+    private func screen() -> UIViewController {
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: "SceneWeb") { return SceneWebViewController() }
+        #endif
+        return NativeGameViewController()
     }
 
     func sceneDidBecomeActive(_ scene: UIScene) { AudioSession.shared.activate() }

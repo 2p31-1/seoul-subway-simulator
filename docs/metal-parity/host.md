@@ -62,7 +62,7 @@ seoul-metal --headless --mute --scene 포즈.json --native --capture 이식.png 
 node scripts/parity/run.mjs --run 이름 --scene native cab-k3-oksu               # Chrome 화면과 비교
 ```
 
-포즈 JSON은 `scripts/parity/poses.json`의 항목 하나이며 `date`를 적어야 실행마다 같은 시각이 된다. 필드는 [비교 도구](harness.md#포즈)에 있다. `then`(장면을 그린 뒤 바꿀 설정)은 이식한 장면만 읽는다. 두 화면은 같은 렌더러를 쓰므로 차이는 모두 장면 코드의 것이다. `--frames N`을 주면 N-1번 1/60초씩 달린 뒤의 화면을 저장하고 걸린 시간을 적는다.
+포즈 JSON은 `scripts/parity/poses.json`의 항목 하나이며 `date`를 적어야 실행마다 같은 시각이 된다. 필드는 [비교 도구](harness.md#포즈)에 있다. `then`(장면을 그린 뒤 바꿀 설정)은 이식한 장면과 앱 전체(`--native --play`의 `begin`, `set`)만 읽는다. 두 화면은 같은 렌더러를 쓰므로 차이는 모두 장면 코드의 것이다. `--frames N`을 주면 N-1번 1/60초씩 달린 뒤의 화면을 저장하고 걸린 시간을 적는다.
 
 - 웹은 출발역에서 한 번 그린 뒤 열차를 옮긴다. 자동차처럼 앞선 상태가 남는 것이 같아지려면 이식 쪽도 같은 순서로 불러야 한다.
 - 역 반사는 웹이 출발 직후의 운전실 화면에서 한 번 찍는다. 천장의 점광원이 카메라를 따라 놓이므로, 포즈의 자리로 옮긴 뒤에 찍으면 금속 면의 밝기가 달라진다. 그래서 `--native`도 열자마자 한 번 그린 뒤에 옮긴다.
