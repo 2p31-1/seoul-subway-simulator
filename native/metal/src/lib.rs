@@ -1,32 +1,22 @@
 //! Seoul subway Metal engine. The macOS binary (`main.rs`) and the iOS
-//! UIKit hosts (`host/ios_*.rs`, C ABI in `include/seoul_metal.h`) share everything
-//! below: routes, simulation, renderer, audio and input handling.
-mod ato;
+//! UIKit hosts (`host/ios_*.rs`, C ABI in `include/seoul_metal.h`) share the
+//! running game, the renderer and the sound below. The trip, the scene and the
+//! interface are the crates under `port`, `render/web` and `ui/native`.
+mod app;
 mod audio;
 pub(crate) use seoul_canvas as canvas;
-mod capture;
+#[cfg(target_os = "macos")]
 pub mod cli;
-mod coach;
-mod fonts;
 #[cfg(target_vendor = "apple")]
 mod host;
 // There the web page runs in a WKWebView and sends the same scene packets.
 #[cfg(any(target_os = "ios", test))]
 #[path = "host/ios_view.rs"]
 mod ios_view;
-mod hud;
-mod lens;
-mod map_data;
-mod mesh;
 mod render;
-mod route;
-mod scenery;
 mod sim;
 #[allow(dead_code)]
 mod ui;
-pub use mesh::Mesh;
-pub use route::{Frame, Route, Stop};
-pub use sim::{Drive, View};
 
 static RESOURCES: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
 
@@ -74,8 +64,19 @@ pub fn data_path(name: &str) -> std::path::PathBuf {
     PathBuf::from("public/data").join(name)
 }
 
-mod app;
 use std::path::PathBuf;
+
+/// The time of day in milliseconds since 1970.
+pub(crate) fn wall_clock() -> f64 {
+    std::time::SystemTime::UNIX_EPOCH.elapsed().map_or(0., |t| t.as_secs_f64() * 1000.)
+}
+
+/// Where the window keeps its settings.
+#[cfg(any(target_os = "macos", feature = "web-oracle"))]
+pub(crate) fn settings() -> Option<PathBuf> {
+    let home = std::env::var_os("HOME")?;
+    Some(PathBuf::from(home).join("Library/Application Support/seoul-subway-simulator/settings.json"))
+}
 
 pub fn parse_time(text: &str) -> Option<u16> {
     let (hh, mm) = text.split_once(':')?;

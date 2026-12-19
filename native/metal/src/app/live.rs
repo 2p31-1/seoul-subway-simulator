@@ -4,11 +4,12 @@ use crate::{
     audio::Sound,
     render::{SurfaceSource, web::scene},
     sim::{
-        page::{Setup, wall_clock},
+        page::Setup,
         order::Order,
         worker::{Update, Worker},
     },
     ui::event::Event,
+    wall_clock,
 };
 use std::{
     path::{Path, PathBuf},
@@ -394,7 +395,7 @@ fn options(args: &[String]) -> Result<(), String> {
     let public = data
         .parent()
         .ok_or("자료 폴더를 찾지 못했습니다.")?;
-    let mut setup = Setup::new(public, super::trip::settings());
+    let mut setup = Setup::new(public, crate::settings());
     let mut size = (1280, 720);
     let mut scale = 1.;
     let mut hz = 60.;
@@ -546,9 +547,11 @@ pub fn replay(
             times[2].push(spent);
             let new = stage.scene.gpu.pipelines() - known;
             rows.push(format!(
-                "{clock:.3}\t{:.2}\t{applied:.2}\t{recorded:.2}\t{spent:.2}\t{:.2}\t{new}\t{waiting}",
+                "{clock:.3}\t{:.2}\t{applied:.2}\t{recorded:.2}\t{spent:.2}\t{:.2}\t{new}\t{waiting}\t{:.1}\t{:.1}",
                 update.spent,
-                began.elapsed().as_secs_f64() * 1e3
+                began.elapsed().as_secs_f64() * 1e3,
+                update.work[0],
+                update.work[1]
             ));
             if spent > 50. {
                 println!("느린 화면 {clock:.2}초 {spent:.0} ms, 새 파이프라인 {new}");

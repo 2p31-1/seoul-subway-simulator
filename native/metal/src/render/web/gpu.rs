@@ -454,6 +454,10 @@ impl Gpu {
 
     /// `origin`은 원문을 구별하는 값이다. 같은 변형은 한 번만 컴파일한다.
     pub fn shader(&mut self, params: &Params, key: &str, origin: u64, source: &Source) -> Result<usize, String> {
+        if !self.has(params, origin) {
+            // 미리 만드는 중이면 그것을 기다리는 편이 빠르다.
+            self.warmer.fetch(&[(params.clone(), origin)].into());
+        }
         if self.has(params, origin) {
             return Ok(self.variants[&(params.clone(), origin)]);
         }
@@ -558,12 +562,18 @@ impl Gpu {
     /// 처음 보는 변형들을 나눠 번역해 둔다. 실패는 [`Self::shader`]가 다시 만나 알린다.
     pub fn translate_all(&mut self, mut list: Vec<(Params, &str, u64, Source)>) {
         let start = std::time::Instant::now();
+        list.retain(|v| !self.has(&v.0, v.2));
+        if list.is_empty() {
+            return;
+        }
+        self.warmer.fetch(&list.iter().map(|v| (v.0.clone(), v.2)).collect());
+        list.retain(|v| !self.has(&v.0, v.2));
         {
             let memo = self.memo.lock().unwrap();
             let mut seen = std::collections::HashSet::new();
             list.retain(|v| {
                 let id = (v.0.clone(), v.2);
-                !self.variants.contains_key(&id) && !memo.contains_key(&id) && seen.insert(id)
+                !memo.contains_key(&id) && seen.insert(id)
             });
         }
         if list.len() < 2 {
@@ -658,6 +668,14 @@ impl Gpu {
         for (id, pipeline) in made {
             self.pipelines[id] = Some(pipeline);
         }
+    }
+
+    /// 지금까지의 명령을 제출하고 끝나기를 기다린다. Metal은 명령 버퍼에 담긴 패스마다 저장소를
+    /// 잡고 앱이 끝날 때까지 놓지 않는다. 패스 수백 개를 나눠 내면 같은 저장소를 다시 쓴다.
+    pub fn turn(&self, encoder: &mut g::CommandEncoder) {
+        let next = self.device.create_command_encoder(&Default::default());
+        self.queue.submit([std::mem::replace(encoder, next).finish()]);
+        self.device.poll(g::PollType::wait_indefinitely()).unwrap();
     }
 
     /// 필터와 후처리처럼 한 면을 통째로 채우는 패스.

@@ -109,71 +109,19 @@ open native/desktop/build/release/SeoulSubway.app
 창이나 소리 없이 Metal 화면만 저장하려면 위 빌드 후 저장소 루트에서 `open` 대신 실행 파일을 직접 호출하세요. `--headless`에는 `--capture` 또는 `--frames`가 필요합니다.
 
 ```sh
-native/metal/target/release/seoul-metal --headless --route K3 --station 옥수 --capture oksu.png
-native/metal/target/release/seoul-metal --headless --view flight --frames 60 --capture final.png
+native/metal/target/release/seoul-metal --route K3 --station 옥수 --capture oksu.png
+native/metal/target/release/seoul-metal --view glide --frames 60 --capture final.png
 ```
 
 두 앱은 로컬 실행용으로 임시 서명하며 Apple 공증은 포함하지 않습니다. Metal 앱은 Apple GPU에서 wgpu의 Metal 백엔드를 사용합니다. 브라우저와 WebKit의 WebGL 2 가속 방식은 기기와 브라우저가 결정합니다. [MetalFX](https://developer.apple.com/documentation/metalfx), [DLSS](https://developer.nvidia.com/rtx/dlss), 레이 트레이싱은 현재 사용하지 않습니다.
 
 #### Metal에서 운전하기
 
-인수 없이 열면 **운행 선택**이 먼저 나옵니다. **← →**로 계통, **V**로 방향, **↑ ↓**로 출발역을 고른 뒤 **Enter**를 누르거나 **운전 시작**을 클릭하세요. 운전 중에는 **Tab**으로 다시 선택할 수 있습니다. Retina 화면에서는 메뉴와 운전 안내를 창의 실제 픽셀 해상도로 그립니다.
-
-출발 부저가 끝나면 **W**로 가속하고 **N**으로 중립, **S**로 제동합니다. 운전대 계기는 저속에서 회생제동이 줄고 공기제동이 늘어나는 과정을 보여 줍니다. 왼쪽 위에 **정위치**가 뜨고 완전히 멈추면 **Space**로 문을 여세요. **초과**가 뜨면 [후진해서 다시 정차](native/metal/README.md#정차와-제동)하세요.
-
-**G**로 [노선도](native/metal/README.md#노선도)를 열면 운행 중인 열차의 위치를 확인하거나 역을 골라 새 운행을 시작할 수 있습니다. 기존 운전을 이어가려면 **Enter** 대신 **Esc**로 지도를 닫으세요.
-
-**F**는 한 정차역 자동운전, **6**은 승강장, **7**은 객실, **F1**은 [조작 도움말](native/metal/README.md#조작)입니다.
-
-운전 중 **Esc**를 누르면 열차와 시계가 멈추고 [일시정지 메뉴](native/metal/README.md#일시정지와-자유비행)가 열립니다. 메뉴에서 **Esc**나 **P**를 누르면 운행을 재개합니다. **멈춘 채 둘러보기**나 시점을 선택하면 운행은 멈춘 채 메뉴만 닫힙니다. **2**로 운전실에 돌아온 뒤 **P**로 재개하세요.
-
-**9**(자유)는 수평으로, **0**(비행)은 시선을 따라 전후진합니다. 운전 중 바로 누르면 운행은 멈추지 않습니다. 두 시점 모두 마우스로 방향을 돌리고 **W/S**로 전후, **A/D**로 좌우, **Space 또는 E**로 상승, **Shift 또는 Q**로 하강합니다. 휠이나 `=` / `-`로 이동 속도를 바꾸고 **R**로 열차 근처에 돌아옵니다. 이때 이동 키는 가속·제동이나 문 조작에 쓰이지 않습니다.
-
-선로에서 멀어지면 카메라 주변의 지형과 도로, 건물을 불러옵니다. 지하역에서 비행 시점으로 지상에 올라가면 터널 밖의 밝기로 바뀝니다. [자유비행 검사 방법](native/metal/README.md#주행과-장면-검사)
-
-**T**로 [구동음 샘플](native/metal/README.md#음향과-안내)을 켜거나 끕니다(`--sampled-traction on|off`, 기본 `on`). 4호선은 `SEOUL_METAL_K4_WAV`, 5호선은 `SEOUL_METAL_K5_WAV` 환경 변수에 직접 준비한 WAV 파일 경로를 지정할 수 있습니다. 해당 계통에 사용할 샘플이 없으면 합성음만 납니다.
+Metal 앱은 이 문서의 운행, 장면, 화면을 Rust로 옮긴 것이라 조작과 볼거리가 같습니다. 빌드와 조작, 화면 저장은 [Metal 상세 문서](native/metal/README.md)에 있습니다.
 
 | 3호선 옥수 → 압구정 | 1호선 용산 → 노량진 |
 | --- | --- |
 | ![동호대교의 운전실과 주행 계기](docs/images/seoul/metal/oksu.png) | ![한강철교를 지나는 1호선의 드론 시점](docs/images/seoul/metal/hangang.png) |
-| 경의중앙선 덕소역 부근 | 2호선 객실 |
-| ![원통형 시멘트 화차를 끄는 전기기관차](docs/images/seoul/metal/freight.jpg) | ![2호선 첫 번째 차량의 착석 승객과 손잡이](docs/images/seoul/metal/K2-saloon.jpg) |
-
-Metal에서 **7**을 누르면 첫 칸의 긴 좌석에 앉은 승객을 볼 수 있습니다. **6**으로 [건대입구역 승강장](docs/images/seoul/metal/konkuk.jpg)을 보면 철골 지붕 아래 반높이 안전문과 벽 쪽 벤치가 보입니다. 비행 시점에서는 [역 주변 인도를 걷는 사람](docs/images/seoul/metal/konkuk-sidewalk.jpg)도 볼 수 있습니다.
-
-**Metal 출입문**은 정위치(±1.25m)에 완전히 정차한 뒤 운전실에서 **Space**로 여닫습니다. 공통형 승강장 안전문(PSD)과 2호선 한양대역의 안전문은 정차한 열차의 승하차 쪽 차량문과 함께 약 0.8초에 걸쳐 열리거나 닫힙니다. 문이 움직일 때 **Esc → 멈춘 채 둘러보기**를 선택하면 비행 중에도 두 문이 멈춘 상태를 볼 수 있습니다. **P**로 그 위치부터 개폐를 재개합니다. 승객이 문을 통과하는 승하차는 지원하지 않습니다.
-
-2호선 건대입구의 반높이 안전문과 인천1호선 계양·공항철도 일반열차 인천공항1터미널·GTX-A 수서의 전용 안전문도 차량문과 연동합니다. 반대쪽 문은 닫혀 있고, 직접 운전에서는 정차 오차만큼 두 문 위치가 어긋날 수 있습니다.
-
-**한양대역**은 [도로 쪽](docs/images/seoul/metal/hanyang-inner.jpg)과 [교정 쪽](docs/images/seoul/metal/hanyang-outer.jpg) 두 승강장 각각 210m 전 구간에 바닥·벽·천장과 안전문 40쌍을 배치했습니다. 외부에서는 옹벽과 지붕, 왕십리 쪽 터널 입구와 뚝섬 쪽 고가 연결부, 양쪽 계단과 출입구를 볼 수 있습니다. 계단 치수와 외부 계단참 위치는 추정치이며, 역사 전체의 실측 모형이나 보행 경로는 아닙니다.
-
-7호선 청담대교 하부와 2호선 당산철교 점검 통로, 노량진수산시장과 옛 시장 터 운동장을 모델링했습니다. 뚝섬·이촌 주차장의 차량은 움직이지 않습니다. 선로 주변 도로에는 폭과 여유 공간에 따라 가로수·가로등·전주·보행자 난간을 배치합니다. 가까이에서는 아스팔트의 바퀴 자국과 보수 흔적, 경계석과 배수구, 보도블록 줄눈을 볼 수 있습니다.
-
-[한강철교](docs/images/seoul/metal/hangang.png)와 [야간 청담대교](docs/images/seoul/metal/cheongdam-night.png)에서는 강변 건물과 교각이 물결을 따라 일렁입니다. 열차와 보행자처럼 움직이는 물체는 수면에 비치지 않습니다.
-
-[성수역 서쪽](docs/images/seoul/metal/seongsu-west-1.jpg)에서는 아차산로 차선과 횡단보도, 차도를 피해 세운 고가 교각과 선로 옆 작업장의 파란 박공지붕을 볼 수 있습니다. 이 구역 밖의 가까운 일부 건물에는 상가 자료의 상호를 표시합니다. [웹·Metal 화면과 사진 비교 스크립트](native/metal/scripts/check-photo-web-metal.py)
-
-Metal에서는 선로 가까이에서 아파트의 발코니 난간과 사무실의 유리창, 평지붕의 계단실과 실외기를 구분할 수 있습니다. [한강 너머 고층 건물](docs/images/seoul/metal/hangang.png)은 거리가 멀어질수록 여러 층의 창을 한 줄로 묶고, 더 먼 곳에는 윤곽만 남깁니다. 건물별 창 배치와 옥상 설비는 추정입니다.
-
-[38개 계통의 양방향 검토 기록](docs/seoul-station-audit.md)은 실제 사진이 아닌 시뮬레이터 화면 2,088장을 기준으로 합니다. 한양대역과 기존 13개 역에 이어 2차로 **5~8호선 승강장 17곳**의 기둥·천장·안전문 등을 역별로 구분하고 의정부경전철 범골역 서쪽 운동장을 추가했습니다.
-
-3차로 **1~3호선 승강장 14곳**에 사진을 참고해 동대문의 벽돌 벽, 건대입구의 철골 지붕, 충무로의 아치형 천장 등을 반영했습니다. 환승역의 다른 노선 승강장에는 적용하지 않았습니다. 나머지 역은 주로 공용 형상을 씁니다. [성수역 입체교차와 건넘선](docs/seongsu-track-layout.md) · [역·구간별 구현 범위](native/metal/README.md#역과-선로-주변) · [화면 재현과 검사](native/metal/README.md#명령줄과-검사)
-
-4차로 **18곳**의 승강장을 손보고 동작대교의 아치와 양수철교의 신·구교, 자갈 선로의 침목과 잠실·뚝섬 일부 호안을 구분했습니다. [역별 실사 대조표](docs/photo-audit/index.md)의 노선·역번호 807건 모두에 사진 출처가 있습니다. 외관이나 표지만 보이는 사진도 포함하므로 모든 승강장을 검증했다는 뜻은 아닙니다.
-
-| 수인분당선 고잔 | 경의중앙선 운길산 → 양수 |
-| --- | --- |
-| ![고잔역의 녹색 곡면 지붕](docs/images/seoul/metal/gojan.jpg) | ![철도 복선과 갈색 구교](docs/images/seoul/metal/yangsu.jpg) |
-
-7호선 [자양역](docs/images/seoul/metal/jayang.jpg)에서는 곡면 지붕을 받치는 격자 보와 승강장 끝 유리벽을, 6호선 [신내역](docs/images/seoul/metal/sinnae.jpg)에서는 안전문 위로 길게 이어지는 조명과 노출 덕트를 볼 수 있습니다.
-
-1호선 [신도림](docs/images/seoul/metal/sindorim.jpg)과 [구로](docs/images/seoul/metal/guro.jpg)에서는 계통과 진행 방향에 따라 열차가 서는 승강장 면이 달라집니다. 3호선 [원당](docs/images/seoul/metal/wondang.jpg)은 두 선로 위로 박공지붕이 이어집니다. 2호선 신정지선은 [도림천](docs/images/seoul/metal/dorimcheon.jpg)의 가로 방향 천장등과 [신정네거리](docs/images/seoul/metal/sinjeongnegeori.jpg)의 긴 두 줄 조명을 구분했습니다.
-
-| 인천공항 자기부상철도 인천공항1터미널 | 경춘선 가평 → 굴봉산 |
-| --- | --- |
-| ![자기부상철도 승강장의 높은 천장과 흰색 보](docs/images/seoul/metal/maglev-t1.jpg) | ![북한강을 건너는 경춘선의 청록색 아치](docs/images/seoul/metal/gapyeong.jpg) |
-
-맞은편 화물열차는 배경 교통입니다. 시각표에 따른 주변 열차 운행과 승하차는 웹판 또는 WebKit 앱에서 이용하세요.
 
 ## 모바일에서 시작하기
 

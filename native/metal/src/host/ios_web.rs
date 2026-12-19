@@ -7,10 +7,11 @@ use crate::{
     render::SurfaceSource,
     sim::{
         order::Order,
-        page::{Setup, wall_clock},
+        page::Setup,
         worker::{Update, Worker},
     },
     ui::touch::Haptic,
+    wall_clock,
 };
 use std::{
     sync::{

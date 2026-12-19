@@ -28,8 +28,9 @@
 |---|---|
 | `scripts/port/cases/simulation.mjs` | 43개 운행. 사람처럼 모는 조작, 무작위 조작, 과속, 완충기, 절연구간 정지와 구원, 후진, 절연구간을 넘긴 뒤의 전환. 틱마다 값 64개와 사건, 정차 기록을 비교 |
 | `scripts/port/cases/game.mjs` | 웹의 `Game`을 기록만 하는 장면·계기판·소리 위에서 움직인다. 18개 운행의 키·단추·포인터·설정 변경·긴 멈춤에 대해 장면 호출과 요청의 순서와 값을 비교. 노치 이동은 모든 조합 |
+| `scripts/port/cases/session.mjs` | 38개 계통의 모든 역·방향에서 고를 수 있는 분기(2,084개 질문, 분기 537개). 34개 운행에서 다음 역까지 달려 분기하고 다시 시작하거나 되돌아가며 이어지는 100구간의 값 64개와 목적지, 정차 수를 비교. 웹의 `play`는 화면에 묶여 있어 그 안의 순서를 사례 파일이 그대로 밟는다 |
 
-모두 비트까지 같다. `session.rs`는 이미 대조한 함수들의 연결이어서 분기, 2호선 순환, 시간표 열차의 재시작만 따로 시험한다.
+모두 비트까지 같다.
 
 ```sh
 cd native/metal && cargo test -p seoul-port --lib -- simulation:: game:: session::
@@ -43,6 +44,8 @@ cd native/metal && cargo test -p seoul-port --lib -- simulation:: game:: session
 |---|---|
 | `src/sim/native.rs` | 창과 무관한 부분. 화면과 운행(`seoul-play`), 장면(`RailWorld`), 렌더러, 소리를 묶고 카메라 조작을 처리한다. iOS도 이것을 쓴다 |
 | `src/app/native.rs` | macOS 창과 화면 밖 재생 |
+| `src/app/still.rs` | `--capture`. 옵션을 포즈로 바꾸어 한 장 저장 |
+| `src/cli.rs` | 명령줄. 창의 시작 조건 |
 | `src/app/screen.rs` | 장면 위에 화면 UI를 합성하고 파일로 저장. `--live`와 함께 쓴다 |
 
 장면은 별도 스레드에서 연다. 그동안 렌더러를 그 스레드에 빌려 주므로 창은 로딩 화면만 그린다. 첫 프레임까지 그려 셰이더와 사진을 준비한 뒤 운행을 시작한다. 여는 중에 취소하거나 다른 운행을 고르면 끝난 장면을 버리고 마지막에 고른 것을 연다.

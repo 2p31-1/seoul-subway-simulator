@@ -1207,7 +1207,7 @@ pub(crate) mod tests {
     pub fn name(e: EventName) -> String {
         format!("{e:?}").to_lowercase()
     }
-    fn row(s: &Simulation) -> [f64; 64] {
+    pub fn row(s: &Simulation) -> [f64; 64] {
         let (c, t, b, d) = (s.changeover.as_ref(), s.terminal_signal(), s.brakes.as_ref(), s.derailment);
         let state = |pick: fn(&ChangeoverState) -> bool| c.map_or(-1., |c| truth(pick(c)));
         [
@@ -1277,7 +1277,7 @@ pub(crate) mod tests {
             d.map_or(-1., |d| d.position),
         ]
     }
-    fn control(sim: &mut Simulation, name: &str, args: &[Value]) {
+    pub fn control(sim: &mut Simulation, name: &str, args: &[Value]) {
         match name {
             "setNotch" => sim.set_notch(args[0].num() as i32),
             "useDoor" => sim.use_door(),

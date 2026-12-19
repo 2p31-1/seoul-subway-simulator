@@ -101,6 +101,8 @@ pub struct Native {
     /// Draw complete pictures, however long a new shader takes. Otherwise
     /// things appear once their shaders are ready.
     pub patient: bool,
+    /// What the trip is drawn with, behind the settings for a moment.
+    quality: Quality,
     /// Also wait for every piece of the scene, for comparisons.
     pub complete: bool,
     /// How long the last scene took, see `Scenery`.
@@ -116,7 +118,7 @@ pub struct Native {
 
 /// `low` tells which shaders are needed first.
 fn renderer(device: &g::Device, queue: &g::Queue, public: &Path, low: bool) -> Box<Renderer> {
-    let renderer = Renderer::new(device.clone(), queue.clone(), public.into());
+    let mut renderer = Renderer::new(device.clone(), queue.clone(), public.into());
     renderer.warm_for(seoul_render::warm::Origin::Native, low);
     Box::new(renderer)
 }
@@ -163,11 +165,8 @@ impl Job {
         world.render(&sim, &self.preferences, self.now, 0., false, renderer);
         let built = start.elapsed();
         renderer.settle();
-        // Shaders made in advance, while the start screen was shown.
-        while renderer.loading() > 0 {
-            std::thread::sleep(Duration::from_millis(5));
-            renderer.settle();
-        }
+        // The first picture waits for the shaders it needs. The others are
+        // still being made behind it.
         draw(renderer, &mut world, &sim, self.preferences.quality, &self.window);
         renderer.wait();
         let took = [opened, built, start.elapsed()];
@@ -201,6 +200,7 @@ impl Native {
             wall: 0.,
             moved: false,
             patient: false,
+            quality: Quality::Auto,
             complete: false,
             took: [Duration::ZERO; 3],
             spent: [Duration::ZERO; 2],
@@ -280,6 +280,7 @@ impl Native {
     /// While the app is away the system throws out work for the GPU. A scene
     /// that is being opened then waits with it until the app is back; the
     /// caller's thread must not ask for frames meanwhile.
+    #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
     pub fn away(&self, away: bool) {
         if away { self.gate.close() } else { self.gate.open() }
     }
@@ -290,6 +291,10 @@ impl Native {
         }
         self.with(|_, scene| scene.map(change));
         self.moved = true;
+    }
+    /// Change the settings as the dialog does.
+    pub fn set(&mut self, prefs: seoul_ui::prefs::Prefs) {
+        self.with(|session, scene| session.set(scene, prefs));
     }
     pub fn event(&mut self, event: Event) -> bool {
         let used = self.with(|session, scene| session.event(scene, event.clone()));
@@ -405,9 +410,19 @@ impl Native {
         let moved = std::mem::take(&mut self.moved);
         let Some(game) = self.session.game().filter(|_| self.session.riding()) else { return };
         let (Some(world), Some(renderer)) = (self.world.as_deref_mut(), self.renderer.as_deref_mut()) else { return };
+        // Almost every shader differs between the qualities. Until those of a
+        // new one are made the trip goes on in the old one, instead of
+        // standing still or leaving out the train.
+        let wanted = game.preferences.quality;
+        let low = |q| q == Quality::Low;
+        let ready = low(wanted) == low(self.quality) || self.patient || renderer.warm_quality(low(wanted));
+        let changed = ready && wanted != self.quality;
+        if ready {
+            self.quality = wanted;
+        }
         let running = matches!(game.stage, Stage::On | Stage::Finish);
         if !running {
-            if !moved {
+            if !moved && !changed {
                 return;
             }
             world.render(&game.sim, &game.preferences, self.now, 0., false, renderer);
@@ -415,7 +430,7 @@ impl Native {
         if self.complete {
             renderer.settle();
         }
-        let quality = game.preferences.quality;
+        let quality = self.quality;
         if quality == Quality::Auto {
             world.resolution.sample(self.now);
         }
@@ -505,6 +520,8 @@ impl Native {
             let mut renderer = self.renderer.take().expect("nothing else borrows it");
             renderer.patient(true);
             let ticket = job.ticket;
+            // Its first picture waits for all shaders.
+            self.quality = job.preferences.quality;
             self.session.progress(ticket, "선로와 재질 불러오는 중");
             let thread = std::thread::Builder::new().name("scene".into());
             self.opening = Some((ticket, thread.spawn(|| job.run(renderer)).expect("a thread")));

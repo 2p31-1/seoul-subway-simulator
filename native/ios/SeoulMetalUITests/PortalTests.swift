@@ -51,12 +51,12 @@ final class PortalTests: XCTestCase {
     }
 
     func testWebPage() {
-        app.launchArguments = ["-SceneWebLog", "5", "-SceneWebQuery", "route=K1&station=서울역&dir=1"]
+        app.launchArguments = ["-SceneWeb", "1", "-SceneWebLog", "5", "-SceneWebQuery", "route=K1&station=서울역&dir=1"]
         drive("web")
     }
 
     func testNative() {
-        app.launchArguments = ["-NativeGame", "1", "-NativeElements", "1", "-NativeGameSeconds", "5",
+        app.launchArguments = ["-NativeElements", "1", "-NativeGameSeconds", "5",
                                "-NativeGameQuery", "route=K1&station=서울역&dir=1"]
         drive("native")
     }
