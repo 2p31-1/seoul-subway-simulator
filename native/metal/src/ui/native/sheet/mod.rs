@@ -33,8 +33,10 @@ const ROW_LINE: Color = css("#ffffff16");
 pub struct Search<'a> {
     pub catalog: &'a Catalog,
     pub text: &'a str,
-    /// Position of the caret, while it is visible.
-    pub caret: Option<usize>,
+    /// Position of the caret, and whether it is lit just now.
+    pub caret: Option<(usize, bool)>,
+    /// Characters which are marked.
+    pub marked: Option<std::ops::Range<usize>>,
     /// The text goes into the field.
     pub focus: bool,
     /// Pairs of route and stop.
@@ -118,7 +120,7 @@ fn input(small: bool) -> Style {
 fn search(ui: &mut Ui<Act>, s: &Search, space: &Space) {
     let small = space.small();
     title(ui, "역 검색", small);
-    let field = Field::Text { value: s.text.to_owned(), placeholder: "서울역, 133, Seoul", caret: s.caret };
+    let field = Field::Text { value: s.text.to_owned(), placeholder: "서울역, 133, Seoul", caret: s.caret.map(|(at, lit)| (at, lit && s.marked.is_none())), marked: s.marked.clone() };
     let at = ui.field(Act::Query, input(small).fixed(), field);
     if s.focus {
         ui.tree.nodes[at].style.outline = Some((2., 2., css("#ffbd55")));

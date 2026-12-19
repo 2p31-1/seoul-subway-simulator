@@ -17,7 +17,7 @@ use glam::{DMat4, DVec3};
 use seoul_port::{
     geom::{self, Extra, ExtraData, Matrix4, Sphere},
     material::{Change, Mat, Surfaces},
-    model::{CoachGeometry, CoachVertex, Instance, Model, ModelId, Range, SceneSink, Shape, Topology},
+    model::{CoachGeometry, CoachVertex, Instance, LateTextures, Model, ModelId, Range, SceneSink, Shape, Topology},
     texture as port,
 };
 use std::{
@@ -147,6 +147,8 @@ pub struct Native {
     idle: Vec<(Source, [bool; 4])>,
     /// 웹 묶음에서 새 원문이 왔다. 기다리던 재질을 다시 풀어 본다.
     pub arrived: bool,
+    /// 다른 스레드가 아직 그리고 있는, 이번 프레임의 그림.
+    pub late: Option<Arc<dyn LateTextures>>,
     /// 셰이더 이름마다 가져온 원문의 번호와 정의.
     programs: HashMap<(String, String), (u32, Defines)>,
 }
@@ -920,6 +922,10 @@ impl SceneSink for Renderer {
             };
             self.gpu.queue.write_texture(table.as_image_copy(), bytemuck::cast_slice(&rows), layout, size);
         }
+    }
+
+    fn write_late(&mut self, late: Arc<dyn LateTextures>) {
+        self.native.late = Some(late);
     }
 
     fn write_texture(&mut self, texture: u64, rect: [u32; 4], pixels: &[u8]) {

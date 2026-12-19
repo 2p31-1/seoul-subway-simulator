@@ -34,6 +34,15 @@ export function pathClass(Real){
   }
 }
 
+// 앱에 든 글꼴과 macOS·iOS에 늘 있는 글꼴. 비교 도구가 plainFonts를 켜면 나머지 이름을 빼서
+// 서울남산체나 코레일체를 설치하지 않은 기기의 화면을 만든다.
+const common=/^(inter variable|barlow condensed|apple sd gothic neo|applemyungjo|arial|helvetica|helvetica neue|times|courier|(ui-)?sans-serif|serif|monospace)$/i
+const plain=font=>{
+  const [,head,list]=/^(.*?px(?:\/\S+)?)\s+(.*)$/.exec(font)??[]
+  if(!list)return font
+  const kept=list.split(',').map(f=>f.trim()).filter(f=>common.test(f.replace(/["']/g,'')))
+  return head+' '+(kept.join(',')||'plain')
+}
 /** 명령을 모으는 컨텍스트. native는 {measure(font,text,align,baseline,spacing),read(canvas,x,y,w,h)}를 줄 수 있다. */
 export class Recorder{
   constructor(canvas,real,native,options){
@@ -150,6 +159,7 @@ export class Recorder{
     for(const name in properties)Object.defineProperty(this.prototype,name,{
       get(){return this.state[name]},
       set(v){
+        if(name==='font'&&globalThis.plainFonts)v=plain(v)
         if(this.state[name]===v&&typeof v!=='object')return
         this.state[name]=v
         const encoded=this.value(v)
