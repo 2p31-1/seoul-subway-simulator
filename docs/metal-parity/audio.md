@@ -48,7 +48,7 @@ iOS는 통화나 알람 때 큐를 멈추고, 시스템의 음향 서비스가 �
 
 iOS 앱의 기본 화면은 WKWebView에서 웹 페이지를 실행하므로 소리와 방송도 웹 코드가 직접 낸다. 앱 전용 주소(`seoul://`)에서 AudioWorklet, `field.wav`, 음성 목록을 쓸 수 있는 것을 macOS의 WebKit으로 확인했다.
 
-기존 Rust 장면(macOS `--legacy`·`--speed`·`--ato`, iOS `-SceneWeb 0`)은 소리를 내지 않는다. 네이티브 운행에서 소리를 추정하던 코드(`audio/drive.rs`)는 웹과 문 동작과 배속이 달라 지웠다. `web-oracle` 빌드의 `--legacy` 창은 웹 코드의 소리를 낸다.
+기존 Rust 장면(macOS `--legacy`·`--speed`·`--ato`, iOS에서는 지움)은 소리를 내지 않는다. 네이티브 운행에서 소리를 추정하던 코드(`audio/drive.rs`)는 웹과 문 동작과 배속이 달라 지웠다. `web-oracle` 빌드의 `--legacy` 창은 웹 코드의 소리를 낸다.
 
 ## 검증
 
