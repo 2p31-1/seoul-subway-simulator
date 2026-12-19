@@ -4,8 +4,10 @@
 //!     canvas-replay <bundle.scn>... [--out folder] [--all | --id n]
 //!
 //! Bundles of one scene are applied in order. Pictures (Chrome | app |
-//! difference) are written for the canvases that differ most.
+//! difference) are written for the canvases that differ most. Text widths which
+//! Chrome measured for the same drawings are compared as well.
 use seoul_canvas::{
+    context::measure,
     replay::{Pictures, Replay},
     surface::Image,
 };
@@ -30,6 +32,65 @@ impl Bundle {
     fn bytes(&self, r: &Value) -> Option<&[u8]> {
         let at = self.start + r["at"].as_u64()? as usize;
         self.data.get(at..at + r["bytes"].as_u64()? as usize)
+    }
+}
+
+/// Chrome's `measureText` against ours: the largest difference of each metric.
+#[derive(Default)]
+struct Rulers {
+    count: usize,
+    missing: usize,
+    worst: [(f64, String); 7],
+    /// Texts whose width is more than 0.05 px off.
+    wide: Vec<(f64, String)>,
+}
+impl Rulers {
+    fn check(&mut self, json: &Value) {
+        for r in json["rulers"].as_array().into_iter().flatten() {
+            let word = |i: usize| r[i].as_str().unwrap_or("");
+            let align = match word(2) {
+                "center" => 1,
+                "right" | "end" => 2,
+                _ => 0,
+            };
+            let baseline = match word(3) {
+                "middle" => 1,
+                "top" => 2,
+                "bottom" => 3,
+                "hanging" => 4,
+                "ideographic" => 5,
+                _ => 0,
+            };
+            self.count += 1;
+            let Some(app) = measure(word(0), word(1), align, baseline, r[4].as_f64().unwrap_or(0.)) else {
+                self.missing += 1;
+                continue;
+            };
+            for (k, app) in app.into_iter().enumerate() {
+                let web = r[5][k].as_f64().unwrap_or(0.);
+                let d = (app - web).abs();
+                let name = || format!("{} \"{}\" Chrome {web} 앱 {app}", word(0), word(1));
+                if k == 0 && d > 0.05 {
+                    self.wide.push((d, name()));
+                }
+                if d > self.worst[k].0 {
+                    self.worst[k] = (d, name());
+                }
+            }
+        }
+    }
+    fn report(mut self) {
+        if self.count == 0 {
+            return;
+        }
+        println!("글자 폭 {}개, 재지 못함 {}, 폭이 0.05 px 넘게 다름 {}", self.count, self.missing, self.wide.len());
+        for (name, (d, text)) in ["폭", "왼쪽", "오른쪽", "위", "아래", "글꼴 위", "글꼴 아래"].iter().zip(&self.worst) {
+            println!("  {name} 최대 차이 {d:.4}  {text}");
+        }
+        self.wide.sort_by(|a, b| b.0.total_cmp(&a.0));
+        for (d, text) in self.wide.iter().take(12) {
+            println!("  {d:.3}  {text}");
+        }
     }
 }
 
@@ -74,11 +135,13 @@ fn main() -> Result<(), String> {
     if files.is_empty() {
         return Err("canvas-replay <묶음.scn>... [--out 폴더] [--all | --id 번호]".into());
     }
-    let shared = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../public");
+    let shared = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../../public");
     let (mut canvases, mut pictures) = (BTreeMap::<u64, Replay>::new(), BTreeMap::new());
     let (mut rows, mut failed) = (Vec::<Row>::new(), 0);
+    let mut rulers = Rulers::default();
     for (step, file) in files.iter().enumerate() {
         let bundle = Bundle::read(file)?;
+        rulers.check(&bundle.json);
         // Texture names say what a canvas is for.
         let mut uses = BTreeMap::<u64, String>::new();
         for t in bundle.json["texture"].as_array().into_iter().flatten() {
@@ -168,6 +231,7 @@ fn main() -> Result<(), String> {
             image::save_buffer(out.join(format!("{}.png", r.name)), sheet, *w, *h, image::ColorType::Rgb8).map_err(|e| e.to_string())?;
         }
     }
+    rulers.report();
     println!("캔버스 {}개, 실패 {failed}", rows.len());
     if failed > 0 { Err(format!("실행하지 못한 캔버스 {failed}개")) } else { Ok(()) }
 }

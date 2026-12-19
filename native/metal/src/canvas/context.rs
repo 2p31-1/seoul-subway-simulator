@@ -4,7 +4,7 @@ use super::{
     color::Color,
     ffi::{Matrix, Rect},
     font::{self, Spec},
-    surface::{Ellipse, Gradient, Image, Paint, Path, Stroke, Surface, outline},
+    surface::{Ellipse, Gradient, Image, Paint, Path, Stroke, Surface},
 };
 use std::{collections::HashMap, sync::Arc};
 
@@ -205,10 +205,7 @@ impl Context {
             (tx, ty) = (0., 0.);
         }
         if outlined {
-            let path = outline(&shape, tx, ty, spacing);
-            let paint = self.state.line.clone();
-            let stroke = self.state.stroke.clone();
-            self.surface.stroke(&path, &paint, &stroke);
+            self.surface.stroke_text(&shape, tx, ty, spacing, &self.state.line, &self.state.stroke);
         } else {
             let paint = self.state.fill.clone();
             self.surface.text(&shape, tx, ty, spacing, &paint);
