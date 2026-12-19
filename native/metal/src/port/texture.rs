@@ -60,6 +60,8 @@ pub struct Texture {
     pub repeat: Vector2,
     pub center: Vector2,
     pub rotation: f64,
+    /// A matrix given whole, in place of the one from the four values above.
+    pub fixed: Option<Matrix3>,
 }
 impl PartialEq for Texture {
     fn eq(&self, other: &Self) -> bool {
@@ -89,6 +91,7 @@ impl Texture {
             repeat: v2(1., 1.),
             center: v2(0., 0.),
             rotation: 0.,
+            fixed: None,
         }
     }
     pub fn file(path: &str) -> Self {
@@ -117,6 +120,9 @@ impl Texture {
     }
     /// `uvTransform`.
     pub fn matrix(&self) -> Matrix3 {
+        if let Some(m) = self.fixed {
+            return m;
+        }
         let (o, r, c) = (self.offset, self.repeat, self.center);
         *Matrix3::default().set_uv_transform(o.x, o.y, r.x, r.y, self.rotation, c.x, c.y)
     }

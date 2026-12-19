@@ -1,1 +1,375 @@
-//! src/scene/gimpo-transfer.ts (not ported yet)
+//! src/scene/gimpo-transfer.ts
+use crate::canvas::{Align, Baseline, Font, Stack, canvas_map, css};
+use crate::course::Platform;
+use crate::js;
+use crate::material::{Mat, mat};
+use crate::scene::geometry::*;
+use crate::scene::open_station::station_doors;
+use crate::scene::signs::Signs;
+use std::sync::Arc;
+
+// Seoul Metro 9, Gimpo Airport plans A-102/A-103 and section A-111.
+// https://www.g2b.go.kr/pn/pnp/pnpe/UntyAtchFile/downloadFile.do?bidPbancNo=20240909684&bidPbancOrd=000&fileSeq=15&fileType=&prcmBsneSeCd=07#page=6
+// https://www.airportrailroad.com/train/normal/info/050
+// B3/B4 wayfinding and column finishes: https://www.youtube.com/watch?v=3AtYkI4Ha9A&t=25s
+// Transverse coordinates from the Line 9 centre towards AREX, in metres.
+// The doors face the same island in both basements. The unused platform
+// and siding north of Line 9 exist only on B3. Fixtures are schematic.
+const SPAN: f64 = 21.25;
+const SPARE: f64 = -11.35;
+
+const SANS: Stack = &["sans-serif"];
+const GOLD: u32 = 0xb89d64;
+const BLUE: u32 = 0x008ac1;
+const IVORY: u32 = 0xe9e6db;
+const GREY: u32 = 0x91979a;
+
+#[derive(Clone, Copy, Debug)]
+pub struct GimpoLayout {
+    pub upper: bool,
+    pub nine: bool,
+    side: f64,
+    pub nine_track: f64,
+    pub airport_track: f64,
+    pub siding: Option<f64>,
+}
+impl GimpoLayout {
+    pub fn x(&self, u: f64) -> f64 {
+        self.side * (if self.nine { u } else { SPAN - u })
+    }
+}
+pub fn gimpo_layout(st: &Platform, dir: f64) -> GimpoLayout {
+let nine = st.stop.code == "902";
+let upper = if nine { dir > 0. } else { dir < 0. };
+let x = |u: f64| st.side * (if nine { u } else { SPAN - u });
+GimpoLayout { upper, nine, side: st.side, nine_track: x(0.), airport_track: x(SPAN), siding: upper.then(|| x(SPARE)) }
+}
+
+fn direction_sign(b: &Batch, upper: bool, nine: bool) -> Mat {
+let name = format!("gimpo-{}{}", (if upper { "B3" } else { "B4" }), (if nine { "-9" } else { "-AREX" }));
+let key = mat(&name);
+if !b.kit.has(key) {
+let line = if nine { "9호선" } else { "공항철도" };
+let to = if nine { (if upper { "중앙보훈병원" } else { "개화" }) } else { (if upper { "서울역" } else { "인천공항2터미널" }) };
+let en = if nine { (if upper { "VHS Medical Center" } else { "Gaehwa" }) } else { (if upper { "Seoul Station" } else { "Incheon Airport Terminal 2" }) };
+b.kit.sign(&name, &Arc::new(canvas_map(960., 160., |ctx, w, h| {
+ctx.set_fill_style(if nine { css("#574b35") } else { css("#007fb6") });
+ctx.fill_rect(0., 0., w, h);
+ctx.set_fill_style(if nine { css("#be9e58") } else { css("#004e82") });
+ctx.fill_rect(0., 0., 154., h);
+ctx.set_text_align(Align::Center);
+ctx.set_text_baseline(Baseline::Middle);
+ctx.set_fill_style(css("#fff"));
+ctx.set_font(Font::new(SANS, 700, 82.));
+ctx.fill_text(if upper { "B3" } else { "B4" }, 77., 83., None);
+ctx.set_font(Font::new(SANS, 700, 58.));
+ctx.fill_text(&format!("{}  {} 방면", line, to), 555., 56., 775.);
+ctx.set_font(Font::new(SANS, 400, 36.));
+ctx.fill_text(&format!("{}   {}", (if nine { "Line 9" } else { "AREX" }), en), 555., 122., 774.);
+})), 1.04);
+}
+b.own_sign(key);
+key
+}
+
+fn level_sign(b: &Batch, upper: bool, nine: bool) -> Mat {
+let name = format!("gimpo-pillar-{}{}", (if upper { "B3" } else { "B4" }), (if nine { "-9" } else { "-AREX" }));
+let key = mat(&name);
+if !b.kit.has(key) {
+b.kit.sign(&name, &Arc::new(canvas_map(384., 480., |ctx, w, h| {
+ctx.set_fill_style(css("#14171c"));
+ctx.fill_rect(0., 0., w, h);
+ctx.set_fill_style(if nine { css("#827559") } else { css("#5f727d") });
+ctx.fill_rect(0., 295., w, 185.);
+ctx.set_text_align(Align::Center);
+ctx.set_text_baseline(Baseline::Middle);
+ctx.set_fill_style(css("#ffffff"));
+ctx.set_font(Font::new(SANS, 700, 76.));
+ctx.fill_text(if upper { "지하3층" } else { "지하4층" }, 192., 85., None);
+ctx.set_font(Font::new(SANS, 700, 100.));
+ctx.fill_text(if upper { "B3" } else { "B4" }, 192., 210., None);
+ctx.set_font(Font::new(SANS, 700, 52.));
+ctx.fill_text(if nine { (if upper { "중앙보훈병원" } else { "개화 방면" }) } else { (if upper { "서울역 방면" } else { "인천공항 방면" }) }, 192., 357., 355.);
+ctx.set_font(Font::new(SANS, 400, 36.));
+ctx.fill_text(if nine { "9호선  Line 9" } else { "공항철도  AREX" }, 192., 426., 350.);
+})), 0.92);
+}
+b.own_sign(key);
+key
+}
+
+pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: [&Batch; 2], steps: &Batch) {
+let c = &b.course;
+let t = &c.line.train;
+let layout = gimpo_layout(st, c.dir);
+let GimpoLayout { upper, nine, nine_track, airport_track, siding, .. } = layout;
+let x = |u: f64| layout.x(u);
+let a = st.d - st.half;
+let z = st.d + st.half;
+let e = st.edge;
+let mid = SPAN / 2.;
+let at = |east: f64| st.d + east * (if upper { 1. } else { -1. });
+let roof = 5.82;
+let ceiling = f + (if upper { 4.27 } else { 3.16 });
+let left = if upper { SPARE - 2.51 } else { -2.55 };
+let right = SPAN + 2.55;
+let escalators: Vec<f64> = [-30., 29., 57.].into_iter().filter(|t: &f64| t.abs() + 8. <= st.half).collect();
+let strip = |material: Mat, u: f64, v: f64, y: f64, color: u32, start: f64, end: f64| {
+b.sweep(material, start, end, &[P(x(u), y), P(x(v), y)], color, 1.67, 1.8);
+};
+strip(Mat::BED, left, right, -0.425, 0x585450, a, z);
+strip(Mat::LINER, left, right, roof, 0x959596, a, z);
+// The player's rail and contact wire come from trackSection.
+for q in [Some(nine_track), Some(airport_track), siding].into_iter().flatten() {
+if q == 0. {
+continue;
+}
+b.sweep(Mat::CEMENT, a, z, &[P(q - 1.45, -0.42), P(q - 1.26, -0.23), P(q + 1.26, -0.23), P(q + 1.45, -0.42)], 0x676561, 1., 3.2);
+for s in [-1., 1.] {
+let r = q + s * 0.751;
+b.sweep(Mat::STEEL, a, z, &[P(r - 0.061, -0.16), P(r - 0.017, -0.1), P(r - 0.035, -0.019), P(r + 0.035, -0.019), P(r + 0.061, -0.16)], 0x7d6453, 1., 3.2);
+b.sweep(Mat::CHROME, a, z, &[P(r - 0.034, -0.018), P(r - 0.032, 0.), P(r + 0.032, 0.), P(r + 0.034, -0.018)], 0xc5bfb7, 1., 3.2);
+}
+for d in js::upto(a + 0.34, z, 0.63) {
+b.box_(Mat::SLEEPER, d, q, -0.21, 2.39, 0.11, 0.21, 0x959189);
+}
+b.sweep(Mat::STEEL, a, z, &[P(q - 0.025, 4.6), P(q - 0.045, 4.7), P(q + 0.045, 4.7), P(q + 0.025, 4.6)], 0x99897a, 1., 3.2);
+for d in js::upto(a + 5., z, 9.) {
+b.box_(Mat::STEEL, d, q, 5.24, 0.09, 1.14, 0.09, GREY);
+}
+}
+for [u, sign] in [[left, 1.], [right, -1.]] {
+let tint = if u == right { BLUE } else { GOLD };
+let face = js::sign(x(u + sign) - x(u));
+b.sweep(Mat::TILE, a, z, &[P3(x(u), -0.42, 0.35), P3(x(u), 1.36, 0.85), P3(x(u), 3.2, 1.14), P3(x(u), roof, 0.56)], IVORY, 1.27, 3.2);
+for h in [1.32, 3.48] {
+b.sweep(Mat::PAINT, a, z, &[P(x(u) + face * 0.02, h), P(x(u) + face * 0.02, h + 0.09)], tint, 1., 3.2);
+}
+for i in js::range_to(-((st.half - 4.) / 7.5).floor(), ((st.half - 4.) / 7.5).floor()) {
+let d = at(i * 7.5);
+if i % 2. == 0. && nine == (u == left) {
+let w = if nine { 2.18 } else { 3.85 };
+let h = if nine { 1.09 } else { 0.82 };
+b.box_(Mat::STEEL, d, x(u) + face * 0.055, 2.47, 0.108, h + 0.076, w + 0.074, 0x333839);
+b.face(labels.name_for(false), d, x(u) + face * 0.114, 2.47, w, h, face * HALF, 0xffffff, 0.);
+} else if i % 2. != 0. && !labels.ads.is_empty() {
+b.face(labels.ads[(i.abs() % labels.ads.len() as f64) as usize], d, x(u) + face * 0.03, 2.47, 1.65, 1.65, face * HALF, 0xffffff, 0.);
+}
+b.box_(Mat::STEEL, d + 2.9, x(u) + face * 0.05, 2.6, 0.12, 6., 0.035, GREY);
+}
+}
+let deck = |u: f64, v: f64, color: u32| {
+b.sweep(Mat::CEMENT, a, z, &[P(x(u), -0.42), P(x(u), f - 0.14), P(x(v), f - 0.14), P(x(v), -0.42)], 0x989896, 1., 3.2);
+b.sweep(Mat::GRANITE, a, z, &[P(x(u), f - 0.15), P(x(u), f), P(x(v), f), P(x(v), f - 0.15)], color, 1.72, 1.3);
+};
+deck(e, mid - 3.68, 0xe2dfd4);
+deck(mid + 3.68, SPAN - e, 0xe2dfd4);
+for s in [-1., 1.] {
+strip(Mat::GRANITE, mid + s * 2.15, mid + s * 3.68, f, 0x8d969a, a, z);
+}
+let mut start = a;
+if upper {
+for &centre in &escalators {
+strip(Mat::GRANITE, mid - 2.15, mid + 2.15, f, 0x8d969a, start, at(centre) - 6.94);
+start = at(centre) + 6.94;
+}
+}
+strip(Mat::GRANITE, mid - 2.15, mid + 2.15, f, 0x8d969a, start, z);
+strip(Mat::BASE, e, SPAN - e, ceiling, 0xe0ded5, a, z);
+if upper {
+deck(SPARE + e, -e, 0xb2b0ab);
+strip(Mat::BASE, SPARE + e, -e, ceiling, 0xc8c8c1, a, z);
+for u in [SPARE + e + 0.16, -e - 0.16] {
+for h in [0.17, 0.58, 1.14] {
+strip(Mat::STEEL, u - 0.045, u + 0.045, f + h, GREY, a, z);
+}
+for d in js::upto(a + 0.4, z, 1.54) {
+b.box_(Mat::STEEL, d, x(u), f + 0.57, 0.09, 1.14, 0.08, GREY);
+b.box_(Mat::GLASS, d + 0.76, x(u), f + 0.61, 0.033, 0.96, 1.46, 0x909c98);
+}
+}
+for d in js::upto(a + 3.75, z, 7.5) {
+b.pole(Mat::CEMENT, d, x(SPARE / 2.), (ceiling + f) / 2., 0.55, ceiling - f, 0xc7c4bc);
+b.box_(Mat::STRIP, d, x(SPARE / 2. + 1.38), ceiling - 0.07, 0.14, 0.084, 3.65, 0xe0e3db);
+if nine {
+b.box_(Mat::STEEL, d, x(-e - 0.23), f + 1.56, 0.1, 0.93, 1.87, 0x262e36);
+b.face(labels.name_for(false), d, x(-e - 0.16), f + 1.56, 1.76, 0.88, -js::sign(x(-e)) * HALF, 0xffffff, 0.);
+}
+}
+}
+let mut positions: Vec<f64> = vec![];
+// AREX non-stop trains have fewer passenger doors. They pass a fixed
+// set of gates laid out for the four-door commuter stock.
+let through = t.code == "KeX";
+let doors: &[f64] = if through { &[-7.08, -2.36, 2.36, 7.08] } else { &t.doors };
+for i in js::range(0., t.count) {
+let centre = st.d + c.half_train - t.length * (i + 0.5);
+let body = Some(c.coach(centre));
+for &dz in doors {
+let d = centre - dz;
+positions.push(d);
+if through {
+continue;
+}
+let sill = c.body_edge(centre, dz, st.side, body);
+if e - sill > 0.112 {
+steps.box_r(Mat::STEEL, d, st.side * (sill + 0.745), f - 0.014, t.door_width + 0.14, 0.035, 0.46, 0xc6c9cb, st.side * HALF, 0., 0.);
+}
+}
+}
+positions.sort_by(f64::total_cmp);
+let width = js::max(1.96, t.door_width + 0.44);
+for local in [true, false] {
+let edge = x(if local { e } else { SPAN - e });
+let s = if local == nine { st.side } else { -st.side };
+let key = direction_sign(b, upper, local);
+let line = if local { GOLD } else { BLUE };
+let pillar = level_sign(b, upper, local);
+let mut boards = labels.clone();
+boards.korail = false;
+boards.warning = None;
+boards.far_header = key;
+boards.header = key;
+if local != nine {
+boards.operator = key;
+}
+// Eight-car gate banks, but only the six occupied cars open.
+let reserve = st.half >= 81. && t.count == 6.;
+let split = if reserve { 60. } else { st.half };
+station_doors(b, &boards, &positions, edge, s, f, width, line as f64, st.d - split, st.d + split, (!through && local == nine).then_some(leaves));
+if reserve {
+for o in [-1., 1.] {
+let mut unused: Vec<f64> = doors.iter().map(|dz| st.d + o * 70. - dz).collect();
+unused.sort_by(f64::total_cmp);
+station_doors(b, &boards, &unused, edge, s, f, width, line as f64, if o < 0. { a } else { st.d + 60. }, if o < 0. { st.d - 60. } else { z }, None);
+}
+}
+let q = edge + s * 0.18;
+b.sweep(Mat::BASE, a, z, &[P(q - s * 0.12, f + 2.948), P(q - s * 0.12, ceiling), P(q + s * 0.12, ceiling), P(q + s * 0.12, f + 2.948)], 0xb1b4b4, 1., 3.2);
+b.sweep(Mat::STRIP, a, z, &[P(q + s * 0.13, f + 2.91), P(q + s * 0.13, f + 2.998)], 0xfff9e8, 1., 3.2);
+for i in js::range(0., 4.) {
+let h = f + 2.25 + i * 0.024;
+b.sweep(Mat::RUBBER, a, z, &[P(q + s * 0.127, h), P(q + s * 0.127, h + 0.012)], 0x282b30, 1., 3.2);
+}
+if upper {
+b.sweep(Mat::BASE, a, z, &[P(q + s * 0.14, f + 3.), P(q + s * 0.24, f + 3.48), P(q + s * 0.44, f + 3.82), P(q + s * 0.74, f + 4.09), P(q + s * 1.14, ceiling)], IVORY, 1., 3.2);
+}
+b.sweep(Mat::RIBS, a, z, &[P(edge + s * 2.95, f + 0.01), P(edge + s * 3.23, f + 0.01)], 0xedd188, 0.3, 3.2);
+for &d in &positions {
+b.sweep(Mat::BUMPS, d - 0.93, d + 0.93, &[P(edge + s * 0.56, f + 0.014), P(edge + s * 0.86, f + 0.014)], 0xffd048, 0.3, 3.2);
+if local && upper {
+for i in js::range(0., 4.) {
+b.box_(Mat::PAINT, d + i * 0.47 - 0.7, edge + s * 2.18, f + 0.019, 2.11, 0.012, 0.055, if i == 3. { 0x279663 } else { 0xc24242 });
+}
+}
+}
+for i in js::range_to(-((st.half - 4.) / 7.5).floor(), ((st.half - 4.) / 7.5).floor()) {
+let d = at(i * 7.5);
+let u = if local { 5.94 } else { 14.96 };
+b.pole(Mat::STEEL, d, x(u), (ceiling + f) / 2., 0.52, ceiling - f, 0xbfc2c1);
+b.pole(Mat::RUBBER, d, x(u), f + 0.09, 0.54, 0.175, 0x33363a);
+let q = x(u) - s * 0.531;
+b.box_(Mat::BASE, d, q, f + 1.81, 0.045, 0.88, 0.71, 0x282b2f);
+b.face(pillar, d, q - s * 0.025, f + 1.81, 0.7, 0.875, -s * HALF, 0xffffff, 0.);
+for offset in [1.62, 3.63, 5.86] {
+b.box_(Mat::BASE, d, edge + s * offset, ceiling - 0.061, 0.37, 0.115, 4.92, GREY);
+b.box_(Mat::STRIP, d, edge + s * offset, ceiling - 0.131, 0.27, 0.035, 4.75, 0xfff8e8);
+}
+if i % 2. == 0. {
+let y = f + 2.56;
+b.box_(Mat::RUBBER, d, edge + s * 2.86, y, 2.86, 0.525, 0.167, 0x252931);
+for o in [-1., 1.] {
+b.box_(Mat::STEEL, d, edge + s * 2.86 + o * 0.96, (ceiling + y) / 2., 0.035, ceiling - y, 0.04, GREY);
+b.face(key, d + o * 0.089, edge + s * 2.86, y, 2.79, 0.46, if o == 1. { PI } else { 0. }, 0xffffff, 0.);
+}
+}
+}
+}
+// Paired escalators in the middle, between the two rows of columns.
+for &centre in &escalators {
+let d = at(centre);
+b.box_(Mat::RUBBER, d, x(mid), if upper { -0.38 } else { f + 0.019 }, 4.31, 0.023, 13.9, 0x25292d);
+for i in js::range(0., 42.) {
+let y = f + (if upper { -1. } else { 1. }) * i * 0.164;
+if y < -0.29 || y > ceiling {
+break;
+}
+for o in [-1., 1.] {
+b.box_(Mat::STEEL, at(centre - 6.7 + i * 0.323), x(mid + o), y + 0.043, 1.84, 0.18, 0.327, 0x61676a);
+}
+}
+for u in [mid - 2., mid, mid + 2.] {
+let d1 = at(centre - 6.93);
+let d2 = at(centre + (if upper { 6.93 } else { -0.5 }));
+let y0 = f + 0.96;
+let y1 = if upper { y0 } else { ceiling };
+if !upper {
+b.rod(Mat::STEEL, b.coord(d1, x(u), y0 - 0.45), b.coord(d2, x(u), y1 - 0.45), 0.08, 0x9eb7b9, 0.12);
+}
+b.rod(Mat::RUBBER, b.coord(d1, x(u), y0), b.coord(d2, x(u), y1), 0.057, 0x222426, 0.);
+if upper {
+b.box_(Mat::STEEL, d, x(u), f + 0.48, 0.125, 0.96, 13.9, 0xa8aaaa);
+}
+}
+}
+let lift = at(-49.);
+b.box_(Mat::STEEL, lift, x(mid), 0.5 * (f + ceiling), 5.23, ceiling - f, 4.97, GREY);
+for o in [-1., 1.] {
+b.box_(Mat::GLASS, lift, x(mid + o * 2.63), f + 1.2, 0.052, 2.32, 4.4, 0x5d737e);
+for k in [-1., 1.] {
+b.box_(Mat::BASE, lift + k * 0.47, x(mid + o * 2.67), f + 1.11, 0.045, 2.19, 0.92, 0xbcbfbf);
+}
+}
+// Portal walls close off the passenger spaces, leaving the two live
+// running roads unobstructed through both ends of the station.
+for d in [a, z] {
+b.box_(Mat::CEMENT, d, x(mid), roof / 2., SPAN - 2. * e, roof, 0.25, 0xb1afab);
+for u in [left - 0.3, right + 0.3] {
+b.box_(Mat::CEMENT, d, x(u), 2.77, 1.55, 6.55, 0.25, 0x8d8c89);
+}
+if upper {
+b.box_(Mat::CEMENT, d, x(SPARE / 2.), roof / 2., -SPARE - 2. * e, roof, 0.25, 0x797c7a);
+}
+let roads: &[f64] = if upper { &[0., SPAN, SPARE] } else { &[0., SPAN] };
+for &u in roads {
+b.box_(Mat::CEMENT, d, x(u), 5.42, 4.64, 0.8, 0.25, 0x797b78);
+if x(u) != 0. {
+b.box_(Mat::RUBBER, d, x(u), 2.3, e * 2., 5.45, 0.18, 0x0f1316);
+}
+}
+}
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::{Value, check};
+    use crate::oracle::model;
+    use crate::scene::guro_yard::fixture::{KIT, drawn, labels, station};
+    use crate::scene::gyeongwon_yard::fixture::{course, floor};
+
+    #[test]
+    fn same_as_web() {
+        check("scene/gimpo-transfer", |_, input| {
+let c = course(input);
+let st = station(&c, if c.line.code == "Ke" { "A05" } else { "902" });
+let g = gimpo_layout(st, c.dir);
+let parts: [Batch; 3] = std::array::from_fn(|_| Batch::new(&c, &KIT, ""));
+let hall = drawn(&c, |b| gimpo_transfer(b, st, &labels(&KIT), floor(&c), [&parts[0], &parts[1]], &parts[2]));
+let layout: Vec<Value> = vec![
+    f64::from(g.upper).into(),
+    f64::from(g.nine).into(),
+    g.nine_track.into(),
+    g.airport_track.into(),
+    g.siding.into(),
+    g.x(3.3).into(),
+];
+Value::object([
+    ("layout", layout.into()),
+    ("hall", hall),
+    ("parts", parts.into_iter().map(|b| model(&b.finish(), &KIT)).collect::<Vec<_>>().into()),
+])
+        });
+    }
+}

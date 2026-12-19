@@ -2,6 +2,7 @@
 //! `Roads` record and its rows in `src/scene/road-grade.ts`.
 use super::road_survey::survey;
 use crate::js;
+use serde::de::{Deserialize, Deserializer, Error, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use std::collections::HashMap;
 use std::ops::Range;
 use std::sync::Arc;
@@ -73,6 +74,68 @@ impl Road {
     }
 }
 
+/// A row of 9 to 25 columns as roads.py writes it.
+impl<'de> Deserialize<'de> for Road {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct Row;
+        impl<'de> Visitor<'de> for Row {
+            type Value = Road;
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("a road row")
+            }
+            fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Road, A::Error> {
+                let mut n = [0f64; 22];
+                let mut columns = 0;
+                while columns < n.len() {
+                    let Some(v) = seq.next_element()? else { break };
+                    n[columns] = v;
+                    columns += 1;
+                }
+                if columns < 9 {
+                    return Err(A::Error::invalid_length(columns, &self));
+                }
+                let name = |text: Option<&str>| text.filter(|t| !t.is_empty()).map(Arc::from);
+                let (mut korean, mut english, mut divided) = (None, None, false);
+                if columns == n.len() {
+                    korean = name(seq.next_element::<std::borrow::Cow<str>>()?.as_deref());
+                    english = name(seq.next_element::<std::borrow::Cow<str>>()?.as_deref());
+                    divided = seq.next_element::<f64>()?.is_some_and(|v| v != 0.);
+                    while seq.next_element::<IgnoredAny>()?.is_some() {}
+                }
+                Ok(Road {
+                    x: n[0],
+                    z: n[1],
+                    u: n[2],
+                    v: n[3],
+                    width: n[4],
+                    bridge: n[5] != 0.,
+                    forward: n[6],
+                    back: n[7],
+                    freeway: n[8] != 0.,
+                    salt: n[9],
+                    chain: n[10],
+                    crossing: n[11],
+                    begin: n[12],
+                    end: n[13],
+                    lift: [n[14], n[15]],
+                    start: n[16],
+                    stop: n[17],
+                    centre: n[18],
+                    speed: n[19],
+                    turns: n[20],
+                    bus_lane: n[21],
+                    name: korean,
+                    english,
+                    divided,
+                    chained: columns >= 12,
+                    kind: RoadKind::Mapped,
+                })
+            }
+        }
+        d.deserialize_seq(Row)
+    }
+}
+
 /// Index of a 250 m cell.
 pub type Cell = (i32, i32);
 pub type RoadId = u32;
@@ -84,7 +147,6 @@ pub struct RoadMap {
     cells: HashMap<Cell, Range<RoadId>>,
 }
 impl RoadMap {
-    /// The first half of `seoul-streets.bin`, decompressed and parsed.
     pub fn new(cells: impl IntoIterator<Item = (Cell, Vec<Road>)>) -> Self {
         let mut map = Self::default();
         for (cell, roads) in cells {
@@ -96,6 +158,30 @@ impl RoadMap {
     }
     pub fn cells(&self) -> impl Iterator<Item = Cell> {
         self.cells.keys().copied()
+    }
+}
+/// The first half of `seoul-streets.bin`: rows by `"i,j"`.
+impl<'de> Deserialize<'de> for RoadMap {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct Cells;
+        impl<'de> Visitor<'de> for Cells {
+            type Value = RoadMap;
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("road rows by cell")
+            }
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<RoadMap, A::Error> {
+                let mut out = RoadMap::default();
+                while let Some(key) = map.next_key::<std::borrow::Cow<str>>()? {
+                    let cell = key.split_once(',').and_then(|(i, j)| Some((i.parse().ok()?, j.parse().ok()?)));
+                    let cell = cell.ok_or_else(|| A::Error::custom(format!("cell {key}")))?;
+                    let first = out.roads.len() as RoadId;
+                    out.roads.append(&mut map.next_value()?);
+                    out.cells.insert(cell, first..out.roads.len() as RoadId);
+                }
+                Ok(out)
+            }
+        }
+        d.deserialize_map(Cells)
     }
 }
 /// The roads of one line: the shared map and the changes its bridges,
@@ -217,3 +303,79 @@ impl Iterator for CellRoads<'_> {
 }
 impl ExactSizeIterator for CellRoads<'_> {}
 
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use crate::oracle::{check, Value};
+    use crate::scene::road_junction::marking_range;
+    use std::sync::LazyLock;
+
+    /// Decompressed file of public/data.
+    pub fn data(name: &str) -> Vec<u8> {
+        use std::io::Read;
+        let path = format!("{}/../../../../public/data/{name}", env!("CARGO_MANIFEST_DIR"));
+        let mut out = vec![];
+        flate2::read::GzDecoder::new(std::fs::File::open(path).unwrap()).read_to_end(&mut out).unwrap();
+        out
+    }
+    pub static MAP: LazyLock<Arc<RoadMap>> = LazyLock::new(|| {
+        let (roads, _): (RoadMap, IgnoredAny) = serde_json::from_slice(&data("seoul-streets.bin")).unwrap();
+        Arc::new(roads)
+    });
+    pub fn network() -> Arc<RoadNetwork> {
+        RoadNetwork::new(MAP.clone()).finish()
+    }
+    /// The columns the web keeps in a row, in order.
+    pub fn columns(r: &Road) -> Vec<f64> {
+        let flag = |v: bool| v as u32 as f64;
+        vec![
+            r.x,
+            r.z,
+            r.u,
+            r.v,
+            r.width,
+            flag(r.bridge),
+            r.forward,
+            r.back,
+            flag(r.freeway),
+            r.salt,
+            r.chain,
+            r.crossing,
+            r.begin,
+            r.end,
+            r.lift[0],
+            r.lift[1],
+            r.start,
+            r.stop,
+            r.centre,
+            r.speed,
+            r.turns,
+            r.bus_lane,
+            flag(r.divided),
+        ]
+    }
+
+    #[test]
+    fn same_as_web() {
+        let roads = network();
+        let list = |cell: &Value| {
+            let c = cell.nums();
+            roads.corrected((c[0] as i32, c[1] as i32))
+        };
+        check("scene/road-network", |case, input| match case {
+            "rows" => Value::F64(input.list().iter().flat_map(list).flat_map(|id| columns(&roads[id])).collect()),
+            "marks" => Value::F64(
+                input
+                    .list()
+                    .iter()
+                    .flat_map(list)
+                    .flat_map(|id| {
+                        let r = marking_range(&roads, &roads[id]);
+                        [r.from, r.to]
+                    })
+                    .collect(),
+            ),
+            _ => panic!("{case}"),
+        });
+    }
+}

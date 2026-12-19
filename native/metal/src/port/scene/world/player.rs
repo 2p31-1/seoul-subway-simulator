@@ -1,0 +1,189 @@
+//! What belongs to the player's train: the cars and their displays, the
+//! riders, and the soft shadows beneath it.
+use super::build::Builder;
+use super::state;
+use super::view::{Body, View};
+use crate::course::Course;
+use crate::geom::{Euler, Matrix4, Order, PlaneGeometry, Vector3, v3};
+use crate::lines::{Network, clamp};
+use crate::material::{Mat, Surfaces};
+use crate::model::{Draw, Model, ModelId, SceneSink};
+use crate::scene::derailment::Pose;
+use crate::scene::passengers::{Carriage, Coaches, Passengers};
+use crate::scene::train_contact::{Bounds, Coach, Player as Moving};
+use crate::seoul::dispatch::Dispatch;
+use crate::simulation::Simulation;
+use crate::train::automated::open_end;
+use crate::train::coatings::{Canvases, Coatings};
+use crate::train::crew_window::crew_limits;
+use crate::train::fleet::TrainSpec;
+use crate::train::index::{Role, saloon};
+use crate::train::player::{FeedShots, PlayerTrain, Run};
+use crate::train::printing::{PrintState, RunLabels, StopLabel, printing};
+use std::sync::Arc;
+
+/// The canvases of a train in the background.
+pub(super) fn distant_canvases(code: &str, spec: &TrainSpec, destination: &str, service: &str, stops: &[StopLabel], run: &RunLabels) -> Canvases {
+    let prints = printing(spec, destination, service, stops, run, code);
+    Canvases { atlas: prints.atlas.clone(), display: prints.display.clone(), route: None }
+}
+
+/// The measurements of a set that `View` needs.
+pub fn body(spec: &TrainSpec, cab: Vector3, passenger: Vector3) -> Body {
+    let back = if open_end(&spec.code) {
+        [-0.25, 0.28]
+    } else {
+        let rear = crew_limits(spec).cab_back;
+        [if spec.code == "Ke" { -0.35 } else { -0.42 }, clamp(rear - cab.z - 0.07, 0., 0.3)]
+    };
+    Body {
+        cars: spec.count as usize,
+        length: spec.length,
+        width: spec.width,
+        height: spec.height,
+        floor: spec.floor,
+        cab,
+        passenger,
+        last_door: *spec.doors.last().unwrap(),
+        reach: back,
+    }
+}
+/// What an interior is built from on a worker thread.
+struct Interior {
+    spec: TrainSpec,
+    coatings: Coatings,
+}
+const ROLES: [Role; 3] = [Role::Lead, Role::Coach, Role::Rear];
+pub struct Player {
+    pub body: Body,
+    own: PlayerTrain,
+    dispatch: Option<Dispatch>,
+    passengers: Passengers,
+    cars: Vec<Coach>,
+    turns: Vec<Matrix4>,
+    carriages: Vec<Carriage>,
+    contacts: ModelId,
+    saloons: Builder<u8, Interior, Model>,
+}
+impl Player {
+    pub fn new(c: &Arc<Course>, kit: &Arc<Surfaces>, sink: &mut dyn SceneSink, sim: &Simulation, net: &Arc<Network>, dispatch: Option<Dispatch>) -> Self {
+        let booked = sim.plan.train.as_ref();
+        let run = Run {
+            destination: sim.destination().into(),
+            number: booked.map(|t| t.number.clone()),
+            type_: booked.map(|t| t.type_.clone()),
+            calls: sim.calls.iter().map(|i| c.stations[*i].stop.clone()).collect(),
+            network: Some(net.clone()),
+            clock: Some(state::clock(sim) - sim.elapsed),
+        };
+        let mut own = PlayerTrain::new(kit, "player", &c.line, &run);
+        let spec = &own.train.spec;
+        let (mut cars, mut turns) = (vec![], vec![]);
+        for (turn, size) in own.train.bodies() {
+            let shell = Some(Bounds { min: size.min, max: size.max }).filter(|b| b.is_shell(spec.length));
+            cars.push(Coach { visible: true, anchor: Matrix4::new(), body: turn, shell });
+            turns.push(turn);
+        }
+        let body = body(spec, own.train.cab, own.train.passenger);
+        own.show(kit, sink);
+        let mut ground = Model::default();
+        let plane = Arc::new(PlaneGeometry(&[]).bound());
+        for _ in 0..body.cars {
+            let node = ground.node(0, Matrix4::new());
+            ground.push(Draw { node, order: 1., ..Draw::new(plane.clone(), Mat::SHADOW) });
+        }
+        Passengers::set_material(kit);
+        Self {
+            body,
+            own,
+            dispatch,
+            passengers: Passengers::default(),
+            cars,
+            turns,
+            carriages: vec![],
+            contacts: sink.insert(ground),
+            saloons: Builder::new(1, |role, Interior { spec, coatings }| saloon(&spec, ROLES[role as usize], &coatings)),
+        }
+    }
+    fn ask(&mut self, car: usize) -> bool {
+        let Some(role) = self.own.needs_saloon(car) else { return false };
+        let job = Interior { spec: self.own.train.spec.clone(), coatings: self.own.train.coatings.clone() };
+        self.saloons.request(role as u8, 0, job);
+        true
+    }
+    /// Build the interiors ahead of the viewer, so that walking on never waits.
+    pub fn prepare(&mut self) {
+        for car in [1, self.body.cars - 1] {
+            self.ask(car);
+        }
+    }
+    /// `setInteriorCar`
+    pub fn set_car(&mut self, kit: &Surfaces, sink: &mut dyn SceneSink, car: usize) {
+        while self.ask(car) {
+            let Some((role, model)) = self.saloons.wait() else { break };
+            self.own.train.set_saloon(ROLES[role as usize], model);
+        }
+        self.own.open_car(kit, sink, car as f64);
+    }
+    /// Take over the poses `View::locate` has worked out, and run the doors,
+    /// the controller and the displays. `settle` waits for the displays.
+    pub fn place(&mut self, kit: &Surfaces, sink: &mut dyn SceneSink, sim: &Simulation, view: &View, settle: bool) {
+        self.carriages.clear();
+        let size = v3(self.body.width * 1.83, self.body.length * 1.57, 1.);
+        for (i, (Pose { position, rotation }, shadow)) in view.coaches.iter().zip(&view.contacts).enumerate() {
+            let world = *Matrix4::new().compose(*position, *rotation, v3(1., 1., 1.));
+            self.own.place(sink, i, world);
+            let car = &mut self.cars[i];
+            car.anchor = world;
+            car.body = *Matrix4::new().multiply_matrices(world, self.turns[i]);
+            let yaw = Euler::default().set_from_quaternion(*rotation, Order::YXZ).y;
+            self.carriages.push(Carriage { world, yaw });
+            sink.set_transform(self.contacts, i + 1, &Matrix4::new().compose(shadow.position, shadow.rotation, size));
+        }
+        let at = if sim.stopped() { sim.current_platform() } else { sim.target_platform() };
+        let state = sim.state();
+        let display = self.dispatch.as_mut().map(|d| d.update(&state));
+        self.own.train.set_lamps(sim.headlight, sim.foglight);
+        let print = PrintState {
+            speed: sim.velocity(),
+            notch: sim.notch as f64,
+            left: sim.left(),
+            right: sim.right(),
+            next: &at.stop.name,
+            at_station: sim.stopped(),
+            line_speed: sim.line_speed(),
+            time: sim.elapsed,
+            door_side: sim.course.door_side(at),
+            remaining: if sim.stopped() { 0. } else { at.d - sim.position },
+            display: display.map(|d| &*d),
+            changeover: sim.changeover.as_ref(),
+            brakes: sim.brakes.as_ref(),
+            clock: Some(state::clock(sim)),
+        };
+        self.own.update(kit, sink, &print);
+        if settle {
+            self.own.settle(sink);
+        }
+    }
+    /// The riders, once the eye is known.
+    pub fn board(&mut self, sink: &mut dyn SceneSink, sim: &Simulation, view: &View, enabled: bool, unloading: f64) {
+        let spec = &self.own.train.spec;
+        let coaches =
+            Coaches { cars: &self.carriages, doors: &spec.doors, width: spec.width, floor: spec.floor, length: spec.length };
+        let car = view.listener_car();
+        self.passengers.update(&coaches, &state::boarding(sim), car, view.eye.position, enabled, unloading);
+        self.passengers.sync(&coaches, car, sink);
+    }
+    /// The pictures of the saloon cameras due now.
+    pub fn feed(&mut self, now: f64, low: bool) -> Option<FeedShots> {
+        self.own.feed(now, low)
+    }
+    pub fn moving(&self) -> Moving<'_> {
+        Moving { cars: &self.cars, length: self.body.length, width: self.body.width, height: self.body.height }
+    }
+    pub fn dispose(&mut self, kit: &Surfaces, sink: &mut dyn SceneSink) {
+        self.own.dispose(kit, sink);
+        self.passengers.dispose(sink);
+        sink.remove(self.contacts);
+    }
+}
