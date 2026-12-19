@@ -239,6 +239,7 @@ impl Player {
             at_station: sim.stopped(),
             line_speed: crate::js::round(sim.line_speed()),
             time: sim.elapsed,
+            clock: Some(state::clock(sim)),
             door_side: c.door_side(at),
             remaining: if sim.stopped() { 0. } else { at.d - sim.position },
             display,
