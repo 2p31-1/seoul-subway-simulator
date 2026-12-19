@@ -3,6 +3,7 @@
 //!
 //! 무엇을 만들지는 `warm.json`에 있다. `examples/world.rs --warm`이 대표 장면들에서 모은다.
 use super::{
+    film::HDR,
     glsl,
     gpu::{Shader, State, build},
     program::{Params, Source},
@@ -110,9 +111,22 @@ fn low(list: &[Entry]) -> Vec<Entry> {
     out
 }
 
+/// 본 화면의 재질은 역 반사를 찍는 여섯 면에도 나온다. 그 면은 다중 표본을 쓰지 않아 파이프라인이
+/// 따로 필요한데, 목록을 모을 때 모든 재질이 역에서 보이지는 않으므로 여기서 채운다.
+fn probed(e: &mut Entry) {
+    let main = |s: &&State| s.color == Some(HDR) && s.samples > 1;
+    let made: Vec<State> = e.states.iter().filter(main).map(|s| State { samples: 1, ..s.clone() }).collect();
+    for state in made {
+        if !e.states.contains(&state) {
+            e.states.push(state);
+        }
+    }
+}
+
 /// 먼저 만들 것과 나중에 만들 것. 지금 화질을 앞에 두고 다른 화질은 뒤에서 이어 만든다.
 pub fn order(from: Origin, low_quality: bool) -> [Vec<Entry>; 2] {
-    let high = list(from);
+    let mut high = list(from);
+    high.iter_mut().for_each(probed);
     let low = low(&high);
     if low_quality { [low, high] } else { [high, low] }
 }
@@ -368,9 +382,21 @@ mod tests {
     }
 
     #[test]
+    fn every_material_is_ready_for_the_station_probe() {
+        for from in [Origin::Native, Origin::Packets] {
+            let [high, _] = order(from, false);
+            let states = || high.iter().flat_map(|e| e.states.iter().map(move |s| (e, s)));
+            assert!(states().any(|(_, s)| s.samples == 4));
+            for (e, s) in states().filter(|(_, s)| s.samples == 4 && s.color == Some(HDR)) {
+                assert!(e.states.contains(&State { samples: 1, ..s.clone() }));
+            }
+        }
+    }
+
+    #[test]
     fn low_quality_has_its_own_shaders_without_shadows() {
         let [first, later] = order(Origin::Native, true);
-        assert_eq!(later, list(Origin::Native));
+        assert_eq!(later, order(Origin::Native, false)[0]);
         assert!(!first.is_empty() && first.len() < later.len());
         for e in &first {
             assert!(!e.params.shadows && e.params.lights.spot_shadows == 0);
