@@ -300,13 +300,14 @@ pub fn mountain_portal(b: &Batch, d: f64, gap: f64, single: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::material::Surfaces;
+    use crate::material::{Material, Surfaces};
     use crate::oracle::{Value, check, course, model};
     use crate::scene::verge::{VergeLand, set_verge_land};
 
     #[test]
     fn same_as_web() {
         let kit = Surfaces::open();
+        kit.set("Seoul foliage", Material::standard());
         check("scene/mountain-tunnel", |_, input| {
             let (bare, c) = (&course(input), &course(input));
             set_verge_land(c, VergeLand {
