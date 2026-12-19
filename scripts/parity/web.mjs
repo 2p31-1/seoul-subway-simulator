@@ -46,7 +46,7 @@ export async function captureWeb(browser,pose,file,base){
       Math.random=()=>{seed=(seed*16807)%2147483647;return seed/2147483647}
       localStorage.setItem('ts:prefs:v1',JSON.stringify(prefs))
     },{now:Date.parse(pose.date+'T12:00:00+09:00'),prefs:{muted:true,quality:'high',light:'real',time:pose.time,weather:pose.weather,
-      shake:false,assist:false,terrain:true,roads:true,cars:true,passengers:true,fps:false,mouseLook:false}})
+      shake:false,assist:false,terrain:true,roads:true,cars:true,passengers:true,fps:false,mouseLook:false,...pose.prefs}})
     await page.goto(base+'/?'+new URLSearchParams({route:pose.route,station:pose.from.name,dir:String(pose.dir),...(pose.vehicle&&{vehicle:pose.vehicle})}))
     await page.waitForSelector('#drive')
     await page.evaluate(()=>document.fonts.ready)
@@ -63,6 +63,14 @@ export async function captureWeb(browser,pose,file,base){
     const direction=page.locator(`#direction [data-dir="${pose.dir}"]`)
     assert.equal(await direction.isEnabled(),true,'direction unavailable')
     if(await direction.getAttribute('aria-pressed')!=='true')await direction.click()
+    if(pose.service){
+      await page.click('#schedule')
+      await page.fill('#sheet input[type=time]',pose.service)
+      // The list starts over for the new time.
+      await page.waitForFunction(t=>document.querySelector('#sheet .d-list button time')?.textContent>=t,pose.service)
+      await page.click('#sheet .d-list button')
+      await page.waitForSelector('#schedule.booked')
+    }
     const outside={select:'',search:'#find',settings:'#options',help:'#guide',schedule:'#schedule'}
     let state
     if(pose.screen in outside){

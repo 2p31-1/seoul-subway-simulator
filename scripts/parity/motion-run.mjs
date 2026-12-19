@@ -168,7 +168,8 @@ async function play(drive,out){
   const look=join(out,'pose.json'),list=join(out,'drive.play')
   await writeFile(look,JSON.stringify({...drive,station:drive.code}))
   // While the game pauses its clock catches up with the one of the pose.
-  const script=[['depart',drive.route,drive.dir,drive.from.name,'drive',drive.vehicle??''].join(' ').trim(),'pose '+look,'key KeyP','run 4','key KeyP','go']
+  // The web page was last touched by a click, which hides the ring of the focus.
+  const script=[['depart',drive.route,drive.dir,drive.from.name,'drive',drive.vehicle??''].join(' ').trim(),'pose '+look,'key KeyP','run 4','key KeyP','click 720 300','go']
   let at=0
   const to=step=>{if(step>at)script.push('run '+((step-at)/drive.fps).toFixed(6));at=step}
   for(let i=0;i<drive.steps;i+=drive.every){
