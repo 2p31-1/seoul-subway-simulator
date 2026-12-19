@@ -2,6 +2,7 @@
 //! and runs one frame; what it shows goes to a `SceneSink`, and what the
 //! renderer needs besides is in its public fields.
 pub mod build;
+pub mod controls;
 pub mod ground;
 pub mod lighting;
 pub mod pieces;
@@ -229,6 +230,15 @@ impl RailWorld {
     }
     pub fn move_cab(&mut self, metres: f64) {
         self.view.move_cab(&self.player.body, metres);
+    }
+    pub fn zoom(&mut self, amount: f64) {
+        self.view.zoom(&self.course, amount);
+    }
+    /// Lines 2 to 8 have a dispatch screen on the desk.
+    pub fn focus_dispatch(&mut self) {
+        if self.player.has_dispatch() {
+            self.view.focus_dispatch(&self.course);
+        }
     }
     pub fn walk(&mut self, forward: f64, across: f64) {
         self.view.walk(&self.player.body, forward, across);
@@ -491,6 +501,15 @@ impl RailWorld {
     pub fn contact(&self, sim: &Simulation) -> Option<Contact> {
         let driven = sim.brakes.is_some() && sim.mode == simulation::Mode::Drive && sim.phase == Phase::Driving && !sim.ato;
         driven.then(|| self.others.contact(&self.player.moving())).flatten()
+    }
+    /// Left out while the reflections of a station are taken: the trains,
+    /// the shadows beneath the player's, and those aboard. `bounce`, `fill`
+    /// and `lamp` of the lighting and the beam of the other train are then
+    /// at zero power.
+    pub fn hidden_from_probe(&self) -> Vec<ModelId> {
+        let mut out = self.player.models();
+        out.extend(self.others.opposing());
+        out
     }
     /// How much there is still to build.
     pub fn pending(&self) -> usize {

@@ -5,12 +5,11 @@ use super::build::Builder;
 use super::pieces::{Shown, discard};
 use super::work::{Job, Key, Piece, Rank};
 use crate::geom::{Geometry, Matrix4, color, merge_geometries, rgb, v2};
-use crate::js;
 use crate::material::{Mat, Material, Param, Program, Side, Surfaces, mat};
 use crate::model::{Draw, Model, SceneSink};
 use crate::scene::far_corridor::{CORRIDOR, CorridorView, FarCorridor, Strip, corridor_light, corridor_material, corridor_reach};
 use crate::scene::far_land::{FarLand, Hills, decode_hills};
-use crate::scene::farmland::{Lot, farm_structures, jeongok_lots, soil_shade};
+use crate::scene::farmland::{Lot, farm_structures, jeongok_lots};
 use crate::scene::fields::land_mask;
 use crate::scene::geometry::{Batch, random};
 use crate::scene::korean_stalls::korean_stalls;
@@ -21,10 +20,10 @@ use crate::scene::powerlines::{self, Data as Power};
 use crate::scene::road_features::load_road_features;
 use crate::scene::road_grade::Clear;
 use crate::scene::road_traffic::{RoadTraffic, TrafficLane};
-use crate::scene::seoul_facades::{FOLIAGE, SeoulBlock, load_seoul_trees, tree};
+use crate::scene::seoul_facades::{FOLIAGE, SeoulBlock, load_seoul_trees};
 use crate::scene::seoul_land::{LandData, SeoulLand};
-use crate::scene::seoul_land_planting::{Crown, Planting};
-use crate::scene::seoul_landmarks::{pavement, ridge_roof};
+use crate::scene::seoul_land_planting::{Crown, Planting, distant_forest};
+use crate::scene::seoul_landmarks::pavement;
 use crate::scene::seoul_roads::{RoadTile, StreetSource};
 use crate::scene::shop_map::load_shop_map;
 use crate::scene::street_finish::{StreetSigns, Streets};
@@ -282,10 +281,10 @@ impl Grounds {
     pub fn skyline(&self, b: &Batch, x: f64, z: f64, tower: &mut dyn FnMut(&SeoulBlock)) {
         let land = &*self.land;
         let planting = self.planting();
-        // OSM has just one building in this area. Keep the low-rise infill
-        // independent of which 250 m road tiles are currently resident.
-        if js::abs(x - 7900.) < 2100. && js::abs(z + 51800.) < 2100. {
-            self.hamlet(b, &planting, tower);
+        for lot in planting.houses(x, z) {
+            let &Lot { x, z, w, l, yaw, h, kind } = lot;
+            tower(&SeoulBlock { x, z, w, l, yaw, h, kind: kind as f64, ..SeoulBlock::default() });
+            planting.garden(b, lot);
         }
         let (u, v) = ((x / 250.).floor() as i32, (z / 250.).floor() as i32);
         // Only the entering row of 250 m cells needs new terrain and road
@@ -296,9 +295,7 @@ impl Grounds {
             for j in v - 9..=v + 9 {
                 if (i - u).abs().max((j - v).abs()) > 2 {
                     let list = crowns.remove(&(i, j)).unwrap_or_else(|| Arc::new(planting.crowns((i, j))));
-                    for &Crown { x, y, z, h, w, salt } in list.iter() {
-                        tree(b, x, y, z, h, &random(salt), w, true);
-                    }
+                    distant_forest(b, &list);
                     visible.insert((i, j), list);
                 }
                 for &[x, z, w, l, yaw, h] in land.background_towers((i, j)) {
@@ -307,43 +304,6 @@ impl Grounds {
             }
         }
         *self.crowns.lock().unwrap() = visible;
-    }
-    fn hamlet(&self, b: &Batch, planting: &Planting, tower: &mut dyn FnMut(&SeoulBlock)) {
-        let land = &*self.land;
-        let floor = |x: f64, z: f64, w: f64, l: f64, a: f64| land.envelope.floor(x, z, w, l, a);
-        for lot in &self.hamlet {
-            let &Lot { x: tx, z: tz, w, l, yaw, h, kind } = lot;
-            if floor(tx, tz, w, l, yaw * 0.001) != NO || land.on_track(tx, tz, w, l, yaw * 0.001) {
-                continue;
-            }
-            let row = SeoulBlock { x: tx, z: tz, w, l, yaw, h, kind: kind as f64, ..SeoulBlock::default() };
-            tower(&row);
-            let seed = random(tx * 9183. + tz);
-            let ground = land.ground(tx, tz);
-            if h <= 5. && seed.next() < 0.76 {
-                ridge_roof(b, &row, ground + h, 0x354c4d, 2.);
-            }
-            let size = js::max(w, l) * 1.73;
-            soil_shade(b, |x, z| pavement(land, x, z), tx, pavement(land, tx, tz), tz, size);
-            for side in [-1., 1.] {
-                let a = yaw * 0.001;
-                let dx = (w * 0.5 + 3.) * side;
-                let (px, pz) = (tx + dx * js::cos(a), tz + dx * js::sin(a));
-                if land.class(px, pz) != 0 || floor(px, pz, 9., 9., 0.) != NO {
-                    continue;
-                }
-                let y = pavement(land, px, pz);
-                if seed.next() < 0.68 {
-                    b.block(Mat::BASE, px, y - 0.24, pz, 0.21, 2.6, l + 2., 0x9e998a, -a);
-                }
-                for i in 0..3 {
-                    let d = (i as f64 - 1. + seed.next() * 0.4) * l * 0.43;
-                    let (x, z) = (px - d * js::sin(a), pz + d * js::cos(a));
-                    let h = if i == 1 { 4. + seed.next() * 6. } else { 1.9 + seed.next() * 2.6 };
-                    planting.plant(b, x, z, h, h * 0.64 + 2.5, &seed, false);
-                }
-            }
-        }
     }
 }
 
