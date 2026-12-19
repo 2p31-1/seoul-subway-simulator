@@ -1,10 +1,13 @@
 //! AVSpeechSynthesizer on macOS and iOS. `speak` plays through the system's
 //! own queue, `render` writes the samples to memory and plays nothing.
-use crate::audio::apple::{Id, NsString, class, default_speech_rate, msg, pool, string};
+use crate::audio::apple::{
+    Id, NsString, class, default_speech_rate, main_thread, msg, on_main, pool, string,
+};
 use seoul_port::seoul::announcement::Language;
 use std::{
     cell::RefCell,
     ffi::{c_int, c_ulong, c_void},
+    mem::ManuallyDrop,
     sync::Mutex,
 };
 
@@ -91,15 +94,20 @@ impl Drop for Synth {
     }
 }
 
-/// Lives on the app thread and is never sent.
-pub(super) struct Speaker {
-    /// Plays through the system's queue.
-    synth: Synth,
+thread_local! {
     /// Synthesizers writing to memory with the serial of their last line.
     /// Several lines at once in one synthesizer mix up their buffers: a
     /// line came out with the 0.4 s of the one queued before it. So a line
     /// takes the newest only if that has finished, otherwise another one.
-    writers: RefCell<Vec<(Synth, u64)>>,
+    /// Only the main thread has any. Its run loop brings the samples.
+    /// They are left alone when the process ends.
+    static WRITERS: RefCell<ManuallyDrop<Vec<(Synth, u64)>>> =
+        const { RefCell::new(ManuallyDrop::new(Vec::new())) };
+}
+
+pub(super) struct Speaker {
+    /// Plays through the system's queue. Only on the main thread.
+    synth: Option<Synth>,
     voices: Vec<Voice>,
     chosen: [Option<usize>; 2],
 }
@@ -107,12 +115,11 @@ pub(super) struct Speaker {
 impl Speaker {
     pub(super) fn new() -> Option<Self> {
         pool(|| {
-            let synth = Synth::new()?;
+            let synth = if main_thread() { Some(Synth::new()?) } else { None };
             // SAFETY: class-method calls on AVFoundation classes.
             let voices = unsafe { installed() };
             Some(Self {
                 synth,
-                writers: RefCell::default(),
                 chosen: [Language::Korean, Language::English].map(|l| pick(&voices, l)),
                 voices,
             })
@@ -128,7 +135,7 @@ impl Speaker {
     }
 
     pub(super) fn stop(&self) {
-        self.synth.stop();
+        self.synth.iter().for_each(Synth::stop);
     }
 
     /// Queue a line after anything already speaking.
@@ -140,12 +147,12 @@ impl Speaker {
         volume: f32,
         delay: f64,
     ) {
-        if let Some(i) = self.chosen[language as usize] {
-            self.utter(text, &self.voices[i].id, speed, volume, |line| {
+        if let (Some(i), Some(synth)) = (self.chosen[language as usize], &self.synth) {
+            utter(text, &self.voices[i].id, speed, volume, |line| {
                 // SAFETY: a live utterance which the synthesizer retains.
                 unsafe {
                     msg!(line, "setPreUtteranceDelay:", delay => f64; ());
-                    msg!(self.synth.0, "speakUtterance:", line => Id; ());
+                    msg!(synth.0, "speakUtterance:", line => Id; ());
                 }
             });
         }
@@ -153,7 +160,7 @@ impl Speaker {
 
     /// Write a line for a voice listed by `voices` to memory, giving up the
     /// one before. False if it cannot. Samples arrive on the run loop of
-    /// the calling thread, see `take`.
+    /// the main thread, see `take`. No two lines may share a serial.
     pub(super) fn render(
         &self,
         serial: u64,
@@ -162,20 +169,26 @@ impl Speaker {
         speed: f64,
         volume: f32,
     ) -> bool {
-        if let Some((writer, last)) = self.writers.borrow().last()
-            && writing(*last)
-        {
-            writer.stop();
-        }
+        on_main(|| {
+            WRITERS.with_borrow(|writers| {
+                if let Some((writer, last)) = writers.last()
+                    && writing(*last)
+                {
+                    writer.stop();
+                }
+            });
+        });
         if let Ok(mut lines) = LINES.lock() {
             // What is left is not wanted any more.
             lines.retain(|l| !l.complete);
             lines.iter_mut().for_each(Line::abandon);
         }
-        !text.is_empty()
-            && self.utter(text, voice, speed, volume, |line| {
-                self.write(line, serial, true);
-            })
+        let known = self.voices.iter().any(|v| v.id == voice);
+        if text.is_empty() || !known {
+            return false;
+        }
+        write(text, voice, (speed, volume), serial, true);
+        true
     }
 
     /// The first line of a process takes a second, as long as StationPA
@@ -189,16 +202,40 @@ impl Speaker {
                 "stop"
             };
             let serial = u64::MAX - i as u64;
-            self.utter(text, &voice.id, 1., 0., |line| {
-                self.write(line, serial, false);
-            });
+            write(text, &voice.id, (1., 0.), serial, false);
         }
     }
+}
 
-    fn write(&self, utterance: Id, serial: u64, wanted: bool) {
-        let mut writers = self.writers.borrow_mut();
+/// Let the main thread write a line. One which fails ends up empty.
+fn write(text: &str, voice: &str, (speed, volume): (f64, f32), serial: u64, wanted: bool) {
+    if let Ok(mut lines) = LINES.lock() {
+        lines.push(Line {
+            serial,
+            wanted,
+            ..Line::default()
+        });
+    }
+    let (text, voice) = (text.to_owned(), voice.to_owned());
+    on_main(move || {
+        // Given up while it waited.
+        let waits = |l: &Line| l.serial == serial && l.wanted == wanted;
+        if !LINES.lock().is_ok_and(|lines| lines.iter().any(waits)) {
+            return finish(serial);
+        }
+        let mut begun = false;
+        utter(&text, &voice, speed, volume, |line| begun = begin(line, serial));
+        if !begun {
+            finish(serial);
+        }
+    });
+}
+
+/// Hand an utterance to a synthesizer which is free. On the main thread.
+fn begin(utterance: Id, serial: u64) -> bool {
+    WRITERS.with_borrow_mut(|writers| {
         if writers.last().is_none_or(|w| writing(w.1)) {
-            let Some(synth) = Synth::new() else { return };
+            let Some(synth) = Synth::new() else { return false };
             writers.push((synth, serial));
             if writers.len() > 4 {
                 let (_, old) = writers.remove(0);
@@ -208,16 +245,9 @@ impl Speaker {
             }
         }
         let Some((synth, last)) = writers.last_mut() else {
-            return;
+            return false;
         };
         *last = serial;
-        if let Ok(mut lines) = LINES.lock() {
-            lines.push(Line {
-                serial,
-                wanted,
-                ..Line::default()
-            });
-        }
         let block = Block {
             // SAFETY: only the address of the runtime's class.
             isa: &raw const _NSConcreteStackBlock,
@@ -233,38 +263,31 @@ impl Speaker {
             msg!(synth.0, "writeUtterance:toBufferCallback:",
                 utterance => Id, &raw const block => *const Block; ());
         }
-    }
+        true
+    })
+}
 
-    fn utter(
-        &self,
-        text: &str,
-        voice: &str,
-        speed: f64,
-        volume: f32,
-        send: impl FnOnce(Id),
-    ) -> bool {
-        pool(|| {
-            let (Some(text), Some(id)) = (NsString::new(text), NsString::new(voice)) else {
-                return false;
-            };
-            // SAFETY: voice and utterance are autoreleased into this pool; the
-            // synthesizer retains the utterance for as long as it is queued.
-            unsafe {
-                let voice = msg!(class("AVSpeechSynthesisVoice\0"),
-                    "voiceWithIdentifier:", id.0 => Id; Id);
-                let utterance = msg!(class("AVSpeechUtterance\0"),
-                    "speechUtteranceWithString:", text.0 => Id; Id);
-                if voice.is_null() || utterance.is_null() {
-                    return false;
-                }
-                msg!(utterance, "setVoice:", voice => Id; ());
-                msg!(utterance, "setRate:", rate(speed) => f32; ());
-                msg!(utterance, "setVolume:", volume.clamp(0., 1.) => f32; ());
-                send(utterance);
+fn utter(text: &str, voice: &str, speed: f64, volume: f32, send: impl FnOnce(Id)) {
+    pool(|| {
+        let (Some(text), Some(id)) = (NsString::new(text), NsString::new(voice)) else {
+            return;
+        };
+        // SAFETY: voice and utterance are autoreleased into this pool; the
+        // synthesizer retains the utterance for as long as it is queued.
+        unsafe {
+            let voice = msg!(class("AVSpeechSynthesisVoice\0"),
+                "voiceWithIdentifier:", id.0 => Id; Id);
+            let utterance = msg!(class("AVSpeechUtterance\0"),
+                "speechUtteranceWithString:", text.0 => Id; Id);
+            if voice.is_null() || utterance.is_null() {
+                return;
             }
-            true
-        })
-    }
+            msg!(utterance, "setVoice:", voice => Id; ());
+            msg!(utterance, "setRate:", rate(speed) => f32; ());
+            msg!(utterance, "setVolume:", volume.clamp(0., 1.) => f32; ());
+            send(utterance);
+        }
+    });
 }
 
 /// Samples of a line being written.
@@ -284,6 +307,14 @@ impl Line {
     }
 }
 static LINES: Mutex<Vec<Line>> = Mutex::new(Vec::new());
+
+/// Nothing more comes of this line.
+fn finish(serial: u64) {
+    if let Ok(mut lines) = LINES.lock() {
+        lines.retain(|l| l.serial != serial || l.wanted);
+        lines.iter_mut().filter(|l| l.serial == serial).for_each(|l| l.complete = true);
+    }
+}
 
 /// Whether the synthesizer still works on a line.
 fn writing(serial: u64) -> bool {
@@ -362,11 +393,8 @@ unsafe extern "C" fn receive(block: *const Block, buffer: Id) {
             msg!(buffer, "frameLength"; u32) as usize
         };
         if frames == 0 {
-            line.complete = true;
-            if !line.wanted {
-                lines.retain(|l| l.serial != serial);
-            }
-            return;
+            drop(lines);
+            return finish(serial);
         }
         if !line.wanted {
             return;
