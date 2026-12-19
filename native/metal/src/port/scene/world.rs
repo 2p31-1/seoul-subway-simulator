@@ -5,6 +5,7 @@ pub mod build;
 pub mod controls;
 pub mod ground;
 pub mod lighting;
+pub mod live;
 pub mod pieces;
 pub mod player;
 #[cfg(any(test, feature = "oracle"))]
