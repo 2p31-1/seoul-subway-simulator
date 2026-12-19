@@ -1,10 +1,14 @@
 //! Edge cases across modules: missing ground, cell and clock borders,
 //! negative times, both directions. Cases: scripts/port/cases/review.
 use crate::geom::*;
+use crate::material::Surfaces;
 use crate::oracle::{self, Value};
 use crate::scene::adaptive::ResolutionPolicy;
+use crate::scene::buffer_stop::{buffer_site, buffer_stop};
+use crate::scene::buffer_stop_model::end_of_track;
 use crate::scene::bus_routes::{get_bus_route, nearby_bus_stops};
 use crate::scene::flight::{Flight, FlightMode};
+use crate::scene::geometry::Batch;
 use crate::scene::glide::{Controls, Terrain};
 use crate::scene::materials::{LightMode, lighting_mode};
 use crate::scene::riverbus_route::river_sailings;
@@ -18,6 +22,7 @@ use crate::train::fleet::{get_train_spec, line_two_reverse, metro_car, rear_numb
 use crate::js;
 use std::collections::BTreeMap;
 use std::io::Read;
+use std::sync::Arc;
 
 fn file(name: &str) -> Vec<u8> {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../public/data/");
@@ -213,6 +218,35 @@ fn policy(input: &Value) -> Value {
     }
     Value::F64(out)
 }
+fn steady(input: &Value) -> Value {
+    let mut p = ResolutionPolicy::new();
+    let resets = input["resets"].list().iter().map(|v| v.num() as usize).collect::<Vec<_>>();
+    let mut out = vec![];
+    for (i, t) in input["times"].nums().into_iter().enumerate() {
+        if resets.contains(&i) {
+            p.reset();
+        }
+        out.extend([p.sample(t) as u8 as f64, p.scale]);
+    }
+    Value::F64(out)
+}
+fn end(input: &Value) -> Value {
+    let mut c = oracle::course(input);
+    let own = c.half_train;
+    let at = |h: f64| {
+        Arc::get_mut(&mut c).unwrap().half_train = h;
+        let site = buffer_site(&c);
+        Value::List(vec![buffer_stop(&c).into(), site.map(|s| s.face).into(), site.map(|s| s.dir).into()])
+    };
+    let at: Vec<Value> = input["halves"].nums().into_iter().map(at).collect();
+    Arc::get_mut(&mut c).unwrap().half_train = own;
+    let kit = Surfaces::open();
+    let b = Batch::new(&c, &kit, "");
+    if let Some(site) = buffer_site(&c) {
+        end_of_track(&b, site, 4.2);
+    }
+    Value::object([("at", at.into()), ("model", oracle::model(&b.finish(), &kit))])
+}
 
 #[test]
 fn edges_equal_the_web() {
@@ -230,6 +264,8 @@ fn edges_equal_the_web() {
         "clocks" => clocks(input),
         "trains" => trains(input),
         "policy" => policy(input),
+        "steady" => steady(input),
+        _ if case.starts_with("end ") => end(input),
         _ if case.starts_with("fly") => fly(input),
         _ => water(input),
     });

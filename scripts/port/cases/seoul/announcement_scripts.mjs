@@ -7,6 +7,7 @@ import {network,trip} from '../../fixture.mjs'
 const services=[null,['일반','K1234'],['급행','S1234'],['특급','K77'],['일반급행','s9'],['직통','']]
 async function route(key,dir,vehicle){
   const all=await network(),{course,input}=await trip(key,dir>0?0:-1,dir,vehicle)
+  if(dir&&vehicle&&key==='K9')course.line.train={...course.line.train,number:vehicle}
   const {stations}=course,asked=[],output=[]
   const ask=(name,rate,step,at,last,service)=>{
     const calls=stations.filter(s=>s.index<=last&&(s.index%step===0||s.index===last))
@@ -30,4 +31,6 @@ async function route(key,dir,vehicle){
 const cases={}
 for(const key of Object.keys(routes))for(const dir of [1,-1])cases[key+' '+dir]=()=>route(key,dir)
 for(const number of ['311047','5111','1001'])cases['K1 1 '+number]=()=>route('K1',1,number)
+// 9036편까지의 방송
+for(const number of ['9036','9037','9523'])cases['K9 1 '+number]=()=>route('K9',1,number)
 export default cases

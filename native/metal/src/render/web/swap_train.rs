@@ -198,7 +198,7 @@ impl Sheets {
             let map = kit.material(train.coatings.keys[slot]).map.clone().unwrap();
             let Image::Canvas(canvas) = &map.image else { continue };
             let (width, height) = (canvas.width as usize, canvas.height as usize);
-            let mut mine = canvas.pixels.to_vec();
+            let mut mine = canvas.pixels().expect("이 기능에서는 화소를 놓지 않는다").to_vec();
             for (_, [x, y, w, h], pixels) in self.0.iter().filter(|w| w.0 == map.id) {
                 for row in 0..*h as usize {
                     let to = ((*y as usize + row) * width + *x as usize) * 4;

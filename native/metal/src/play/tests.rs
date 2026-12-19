@@ -304,6 +304,31 @@ fn touch_controls_are_new_in_every_trip() {
     assert!(p.session.ui.small().unwrap().sheet().is_none(), "지난 운행에서 연 판");
 }
 
+/// As in the web edition, whose page stays the same when a phone is turned.
+#[test]
+fn turning_keeps_the_touch_controls() {
+    let mut p = Player::new(393., 852.);
+    let turn = |p: &mut Player, wide: bool| {
+        let (size, insets) = if wide { ((852., 393.), [0., 59., 21., 59.]) } else { ((393., 852.), [59., 0., 34., 0.]) };
+        p.session.ui.resize(Window { width: size.0, height: size.1, scale: 1. }, true, insets);
+        p.frame();
+    };
+    turn(&mut p, false);
+    p.click("직접 운전");
+    p.run(10.);
+    turn(&mut p, true);
+    assert!(!p.session.ui.small().unwrap().awake(), "이름이 돌린 뒤에 다시 보인다");
+    p.click("메뉴");
+    p.run(1.);
+    for wide in [false, true] {
+        turn(&mut p, wide);
+        assert!(p.session.ui.small().unwrap().sheet().is_some(), "열어 둔 판이 닫혔다");
+        assert!(p.says("설정"), "{:#?}", p.session.ui.elements());
+    }
+    p.run(10.);
+    assert!(p.session.ui.small().unwrap().sheet().is_none(), "판은 쓰지 않으면 닫힌다");
+}
+
 #[test]
 fn a_small_window_has_the_lever() {
     let mut p = Player::new(852., 393.);

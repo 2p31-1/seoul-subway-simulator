@@ -62,12 +62,12 @@ pub struct Pose {
     service: Option<String>,
     prefs: Choices,
     /// Settings changed after the scene has been drawn.
-    then: Option<Change>,
+    pub then: Option<Change>,
 }
 /// The ones left out stay as they are.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-struct Change {
+pub struct Change {
     quality: Option<String>,
     terrain: Option<bool>,
     roads: Option<bool>,
@@ -277,7 +277,7 @@ impl Posed {
     }
 
     /// `Game::apply_settings` for the settings of `Pose::then`.
-    fn change(&mut self, to: &Change, sink: &mut dyn SceneSink) -> Result<(), String> {
+    pub fn change(&mut self, to: &Change, sink: &mut dyn SceneSink) -> Result<(), String> {
         let p = &mut self.prefs;
         for (on, to) in [(&mut p.terrain, to.terrain), (&mut p.roads, to.roads), (&mut p.cars, to.cars), (&mut p.passengers, to.passengers)] {
             *on = to.unwrap_or(*on);
