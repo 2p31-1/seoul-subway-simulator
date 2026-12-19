@@ -18,3 +18,4 @@ pub mod skins;
 pub mod swap;
 pub mod texture;
 pub mod tool;
+pub mod warm;
