@@ -249,3 +249,25 @@ pub fn yard_supplies(b: &Batch, a: f64, z: f64) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::material::{Material, Surfaces};
+    use crate::oracle::{check, course, model};
+
+    #[test]
+    fn same_as_web() {
+        check("scene/yard-supplies", |_, input| {
+            let kit = Surfaces::open();
+            if input["foliage"].bool() {
+                kit.set("Seoul foliage", Material::standard());
+            }
+            let b = Batch::new(&course(input), &kit, "");
+            for section in input["sections"].list() {
+                yard_supplies(&b, section[0].num(), section[1].num());
+            }
+            model(&b.finish(), &kit)
+        });
+    }
+}

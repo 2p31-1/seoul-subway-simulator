@@ -64,7 +64,8 @@ export function draws(root){
   const out=[]
   const visit=(o,visible,range)=>{
     visible&&=o.visible
-    if(o.isMesh||o.isPoints||o.isLine){
+    // 개수가 0인 InstancedMesh는 아무것도 그리지 않는다. Rust는 이런 그리기를 만들지 않는다.
+    if((o.isMesh||o.isPoints||o.isLine)&&!(o.isInstancedMesh&&!o.count)){
       const list=Array.isArray(o.material)?o.geometry.groups.map((g,i)=>[o.material[g.materialIndex],i]):[[o.material,null]]
       for(const [m,group] of list)out.push({geometry:geometry(o.geometry),material:m.name,vertexColors:m.vertexColors,instances:o.isInstancedMesh?instances(o):null,
         sphere:o.isInstancedMesh?(o.boundingSphere??(o.computeBoundingSphere(),o.boundingSphere)):null,group,world:o.matrixWorld,

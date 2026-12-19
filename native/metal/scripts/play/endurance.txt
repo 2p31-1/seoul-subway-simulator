@@ -1,0 +1,26 @@
+# 60초 주행과 노선 교체 세 번. 장면 오류, 메모리, 프레임 시간을 기록한다.
+js globalThis.s=()=>game.current.sim
+js globalThis.go=(line,dir,code)=>{document.querySelector('#pause-layer [data-act=exit]')?.click();game.depart(line,dir,code,'ride')}
+js go('K3',1,'335')
+until game.current?.stage==='on'&&s().course.line.code==='K3'
+run 60
+assert s().distanceTravelled>400&&!game.errors.length
+memory 3호선 60초
+key KeyP
+js go('K7',1,'729')
+until game.current?.stage==='on'&&s().course.line.code==='K7'
+run 20
+assert !game.errors.length
+memory 7호선
+key KeyP
+js go('K1',1,'135')
+until game.current?.stage==='on'&&s().course.line.code==='K1'
+run 20
+assert !game.errors.length
+memory 1호선
+key KeyP
+js go('K3',1,'335')
+until game.current?.stage==='on'&&s().course.line.code==='K3'
+run 60
+assert s().distanceTravelled>400&&!game.errors.length
+memory 3호선으로 돌아온 뒤 60초
