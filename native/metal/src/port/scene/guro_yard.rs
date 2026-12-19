@@ -474,6 +474,7 @@ pub(crate) mod fixture {
 mod tests {
     use super::fixture::{chunks, course, drawn, points};
     use super::*;
+    use crate::material::Surfaces;
     use crate::oracle::Value;
 
     #[test]
@@ -507,6 +508,13 @@ mod tests {
     #[ignore = "a measurement, not a check"]
     fn cost_of_the_west() {
         use super::fixture::KIT;
+        // Processor time of this thread, which other work on the machine
+        // disturbs far less than the clock on the wall.
+        unsafe extern "C" {
+            fn clock_gettime_nsec_np(clock: u32) -> u64;
+        }
+        const THREAD: u32 = 16;
+        let now = || unsafe { clock_gettime_nsec_np(THREAD) } as f64 / 1e6;
         use crate::scene::{guil, guro_junction, noryangjin_market, oryu_yard, yongsan_north_yard};
         let cost = |name: &str, case: &str, draw: &dyn Fn(&Batch, f64, f64)| {
             let web = crate::oracle::web(name);
@@ -517,11 +525,11 @@ mod tests {
                 for s in input["spans"].list() {
                     // Chunks of 60 m, as the world builds them.
                     let (a, z) = (s[0].num(), js::min(s[0].num() + 60., s[1].num()));
-                    let start = std::time::Instant::now();
+                    let start = now();
                     let b = Batch::new(&c, &KIT, "");
                     draw(&b, a, z);
                     std::hint::black_box(b.finish());
-                    times.push(start.elapsed().as_secs_f64() * 1000.);
+                    times.push(now() - start);
                 }
             }
             times.sort_by(f64::total_cmp);
@@ -538,5 +546,36 @@ mod tests {
         cost("scene/oryu-yard", "일반1", &|b, a, z| oryu_yard::oryu_yard(b, a, z));
         cost("scene/yongsan-north-yard", "K1일반1", &|b, a, z| yongsan_north_yard::yongsan_north_yard(b, a, z));
         cost("scene/noryangjin-market", "일반1", &|b, a, z| noryangjin_market::noryangjin_market(b, a, z));
+
+        // Whole stations. Signs also paint on other threads.
+        let railway = crate::session::Railway::open().unwrap();
+        for (key, names) in [
+            ("K1", &["용산", "노량진", "영등포", "신도림", "구로", "구일", "오류동"][..]),
+            ("K9", &["개화", "가양"]),
+            ("K1G", &["광명"]),
+        ] {
+            for name in names {
+                let line = railway.line(key).unwrap();
+                let index = line.stops.iter().position(|s| s.name == *name).unwrap();
+                // From the far end of the line: no trip starts at its last stop.
+                let dir = if index == line.stops.len() - 1 { -1. } else { 1. };
+                let pick = crate::session::Pick { key: key.into(), index, dir, booking: None, vehicle: "312025".into() };
+                let prefs = crate::seoul::environment::Preferences::default();
+                let game = railway.depart(&pick, crate::simulation::Mode::Drive, prefs, 1_797_562_800_000., None);
+                let game = game.unwrap_or_else(|_| panic!("{name}"));
+                let c = &game.sim.course;
+                let st = c.stations.iter().find(|s| s.stop.name == *name).unwrap();
+                let kit = Surfaces::open();
+                crate::scene::seoul_facades::load_seoul_trees(&kit);
+                let build = || {
+                    let start = now();
+                    drop(crate::scene::station::Station::new(c, &kit, st, &railway.network));
+                    now() - start
+                };
+                let first = build();
+                let again = (0..6).map(|_| build()).fold(f64::INFINITY, f64::min);
+                println!("{key} {name}: first {first:.1} ms, again {again:.1} ms");
+            }
+        }
     }
 }
