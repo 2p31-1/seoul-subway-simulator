@@ -55,7 +55,7 @@ impl Stage {
     fn picture(&self, kit: &Surfaces, key: Mat) -> Bitmap {
         let texture = kit.material(key).map.clone().unwrap();
         let Image::Canvas(first) = &texture.image else { panic!("not a canvas") };
-        let mut out = (**first).clone();
+        let mut out = Bitmap { width: first.width, height: first.height, pixels: first.pixels().unwrap().to_vec() };
         for (_, [x, y, w, h], pixels) in self.writes.iter().filter(|w| w.0 == texture.id) {
             let [x, y, w, h] = [x, y, w, h].map(|n| *n as usize);
             for row in 0..h {
