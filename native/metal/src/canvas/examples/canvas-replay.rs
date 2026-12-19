@@ -6,6 +6,9 @@
 //! Bundles of one scene are applied in order. Pictures (Chrome | app |
 //! difference) are written for the canvases that differ most. Text widths which
 //! Chrome measured for the same drawings are compared as well.
+//!
+//! The ported code draws with `Pen` instead. With `--features trace` the same
+//! operations go through a pen too, and its pixels must be equal.
 use seoul_canvas::{
     context::measure,
     replay::{Pictures, Replay},
@@ -111,6 +114,28 @@ impl Pictures for Shelf<'_> {
     }
 }
 
+/// The operations drawn by a pen, with the pictures the replay has drawn.
+#[cfg(feature = "trace")]
+fn by_pen(size: (usize, usize), opaque: bool, ops: &Value, shelf: &Shelf) -> Vec<u8> {
+    use seoul_canvas::{pen::Pen, trace};
+    struct Same<'a>(&'a Shelf<'a>);
+    impl trace::Pictures for Same<'_> {
+        fn image(&self, id: u64) -> Image {
+            self.0.image(id).expect("image")
+        }
+        fn canvas(&self, id: u64) -> Image {
+            self.0.canvas(id).expect("canvas")
+        }
+        fn pixels(&self, data: &Value) -> Vec<u8> {
+            self.0.pixels(data).expect("pixels")
+        }
+    }
+    let (w, h) = (size.0 as f64, size.1 as f64);
+    let pen = if opaque { Pen::opaque(w, h) } else { Pen::new(w, h) };
+    trace::replay(&pen, ops, &Same(shelf));
+    pen.finish().pixels
+}
+
 struct Row {
     name: String,
     /// Share of pixels, in percent, which differ by more than 16 and 64 levels.
@@ -139,6 +164,8 @@ fn main() -> Result<(), String> {
     let (mut canvases, mut pictures) = (BTreeMap::<u64, Replay>::new(), BTreeMap::new());
     let (mut rows, mut failed) = (Vec::<Row>::new(), 0);
     let mut rulers = Rulers::default();
+    #[cfg(feature = "trace")]
+    let (mut pens, mut unequal) = (0, 0);
     for (step, file) in files.iter().enumerate() {
         let bundle = Bundle::read(file)?;
         rulers.check(&bundle.json);
@@ -173,6 +200,17 @@ fn main() -> Result<(), String> {
             let result = replay.run(ops, &shelf);
             let ms = start.elapsed().as_secs_f64() * 1e3;
             let app = replay.context.read(0, 0, w, h);
+            #[cfg(feature = "trace")]
+            if image["reset"] == true {
+                let pen = by_pen((w, h), image["opaque"] == true, &image["ops"], &shelf);
+                let worst = pen.iter().zip(&app).map(|(a, b)| a.abs_diff(*b)).max().unwrap_or(0);
+                pens += 1;
+                if worst > 0 {
+                    let n = pen.chunks(4).zip(app.chunks(4)).filter(|(a, b)| a != b).count();
+                    unequal += 1;
+                    println!("펜과 다름 {step}-{id} {w}x{h}: 화소 {n}개, 최대 {worst}");
+                }
+            }
             canvases.insert(id, replay);
             let name = format!("{step}-{id}");
             if let Err(e) = result {
@@ -233,5 +271,7 @@ fn main() -> Result<(), String> {
     }
     rulers.report();
     println!("캔버스 {}개, 실패 {failed}", rows.len());
+    #[cfg(feature = "trace")]
+    println!("펜으로도 그린 캔버스 {pens}개, 다른 것 {unequal}개");
     if failed > 0 { Err(format!("실행하지 못한 캔버스 {failed}개")) } else { Ok(()) }
 }
