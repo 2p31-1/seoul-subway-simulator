@@ -1400,6 +1400,10 @@ impl Prints {
     pub fn refresh_language(&mut self) -> Vec<Repaint> {
         Vec::new()
     }
+    /// Seconds of the day for the clocks, where the service has none.
+    pub fn set_clock(&mut self, seconds: f64) {
+        self.run.clock = Some(seconds);
+    }
     pub fn update(&mut self, s: &PrintState) -> Vec<Repaint> {
         self.redraw(s);
         self.repaints()
