@@ -12,6 +12,7 @@ use seoul_port::scene::world::stage::{Calls, Stage};
 use seoul_port::session::{Pick, Railway};
 use seoul_port::seoul::environment::{Preferences, Quality};
 use seoul_port::simulation::{Mode, Phase};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 const FRAME: f64 = 1000. / 60.;
@@ -190,6 +191,19 @@ fn trip(railway: &Railway, pick: &Pick, mode: Mode, seconds: f64, paced: bool) {
     println!("{:.0} m 주행, {}역 정차, 평균 {}점, 상태 {:?}, 단계 {:?}", s.distance_travelled, s.results.len(), s.score(), s.phase, p.game.stage);
     println!("사건: {}", events.join(", "));
     p.with(|game, scene| game.act(scene, Action::Pause));
+    let (kit, course) = (Arc::downgrade(&p.world.kit), Arc::downgrade(&p.world.course));
     p.world.dispose(&mut p.stage);
     assert!(p.stage.is_empty(), "남은 모델이 있습니다");
+    drop(p.game);
+    // Building threads may still finish what they were at.
+    for _ in 0..100 {
+        if kit.strong_count() + course.strong_count() == 0 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let left = [kit.strong_count(), course.strong_count()];
+    if left != [0, 0] {
+        println!("풀리지 않은 참조: 재질표 {}, 노선 {}", left[0], left[1]);
+    }
 }

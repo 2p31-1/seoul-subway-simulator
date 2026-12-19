@@ -124,6 +124,17 @@ impl Player {
 }
 
 #[test]
+fn a_trip_without_the_start_screen_is_shown_on_the_map() {
+    let mut p = Player::new(1440., 810.);
+    let stop = p.session.network().iter().find(|l| l.code == "K7").unwrap().stops.iter().position(|s| s.name == "자양");
+    let pick = Pick { key: "K7".into(), index: stop.unwrap(), dir: -1., booking: None, vehicle: "312025".into() };
+    p.session.set_out(pick, Mode::Drive);
+    let shown = p.session.ui.pick();
+    assert_eq!(p.session.ui.catalog().routes[shown.route].code, "K7");
+    assert_eq!((Some(shown.stop), shown.way), (stop, -1));
+}
+
+#[test]
 fn a_trip_from_the_start_screen_to_the_next_station() {
     let mut p = Player::new(1440., 1300.);
     p.click("3호선");
