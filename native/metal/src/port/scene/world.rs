@@ -515,6 +515,11 @@ impl RailWorld {
     pub fn pending(&self) -> usize {
         self.work.pending()
     }
+    /// The people on the sidewalks, tile by tile.
+    #[cfg(any(test, feature = "oracle"))]
+    pub fn walkers(&self) -> impl Iterator<Item = &[super::street_walkers::Walker]> {
+        self.ground.walkers()
+    }
     pub fn network(&self) -> &Arc<Network> {
         &self.net
     }

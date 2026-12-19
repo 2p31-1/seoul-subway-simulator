@@ -116,6 +116,8 @@ impl Player {
         for car in [1, self.body.cars - 1] {
             self.ask(car);
         }
+        // The figures are kept for good, so a second trip finds them made.
+        std::thread::spawn(Passengers::prepare);
     }
     /// `setInteriorCar`
     pub fn set_car(&mut self, kit: &Surfaces, sink: &mut dyn SceneSink, car: usize) {
