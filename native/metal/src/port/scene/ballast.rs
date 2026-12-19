@@ -210,7 +210,6 @@ impl Layer {
         Self { center, far, model }
     }
     fn add(&mut self, shape: &Arc<Geometry>, instances: Vec<Instance>, vertex_colors: bool) {
-        // A draw without instances would show the part once, at full size.
         if instances.is_empty() {
             return;
         }
@@ -288,22 +287,25 @@ pub fn ballast_texels() -> [Vec<u8>; 2] {
     [pixels, normals]
 }
 const BALLAST: Mat = mat("ballast");
+/// Worked out once, whichever thread or scene asks first.
+static CRUSHED_STONE: LazyLock<Material> = LazyLock::new(|| {
+    let [map, normal_map] = ballast_texels().map(|bytes| Texture {
+        min: Filter::LinearMipLinear,
+        mag: Filter::Linear,
+        mipmaps: true,
+        anisotropy: 8.,
+        ..Texture::pixels(bytes, BALLAST_SIZE as u32, BALLAST_SIZE as u32, Format::Rgba8).repeating()
+    });
+    Material {
+        map: Some(Arc::new(Texture { srgb: true, ..map })),
+        normal_map: Some(Arc::new(normal_map)),
+        roughness: 0.94,
+        ..Material::standard()
+    }
+});
 pub fn ballast(kit: &Surfaces) -> Mat {
     if !kit.has(BALLAST) {
-        let [map, normal_map] = ballast_texels().map(|bytes| Texture {
-            min: Filter::LinearMipLinear,
-            mag: Filter::Linear,
-            mipmaps: true,
-            anisotropy: 8.,
-            ..Texture::pixels(bytes, BALLAST_SIZE as u32, BALLAST_SIZE as u32, Format::Rgba8).repeating()
-        });
-        let material = Material {
-            map: Some(Arc::new(Texture { srgb: true, ..map })),
-            normal_map: Some(Arc::new(normal_map)),
-            roughness: 0.94,
-            ..Material::standard()
-        };
-        kit.set("ballast", material);
+        kit.set("ballast", CRUSHED_STONE.clone());
     }
     BALLAST
 }
@@ -445,4 +447,28 @@ pub fn track_bed(b: &Batch, a: f64, z: f64, axis: Axis, player: bool, dim: f64) 
         spring_clips(b, a, z, axis, &mut layer, player);
     }
     b.append(layer.model);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::oracle::{Value, check, course};
+    use crate::scene::{rail_ground::bank_surface, verge::barriers, way::track_section};
+
+    #[test]
+    fn own_materials_equal_the_web() {
+        check("scene/ballast", |_, input| {
+            let (c, kit) = (course(input), Surfaces::open());
+            ballast(&kit);
+            bank_surface(&Batch::new(&c, &kit, ""));
+            for k in input["cells"].nums() {
+                track_section(&c, &kit, k * 60., (k + 1.) * 60.);
+            }
+            let keys = input["keys"].list().iter().map(|k| mat(k.text()));
+            let materials: Vec<Value> =
+                keys.flat_map(|k| [(&*kit.material(k)).into(), (&*kit.vertex_material(k)).into()]).collect();
+            let walls: Vec<_> = barriers(&c, 0., c.length).iter().map(|w| [w.a, w.z, w.first, w.last]).collect();
+            Value::object([("walls", walls.into()), ("materials", materials.into())])
+        });
+    }
 }

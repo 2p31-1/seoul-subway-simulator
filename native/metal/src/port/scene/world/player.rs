@@ -181,6 +181,13 @@ impl Player {
     pub fn moving(&self) -> Moving<'_> {
         Moving { cars: &self.cars, length: self.body.length, width: self.body.width, height: self.body.height }
     }
+    pub fn has_dispatch(&self) -> bool {
+        self.dispatch.is_some()
+    }
+    /// Everything that moves with the train.
+    pub fn models(&self) -> Vec<ModelId> {
+        self.own.models().chain(self.passengers.aboard()).chain([self.contacts]).collect()
+    }
     pub fn dispose(&mut self, kit: &Surfaces, sink: &mut dyn SceneSink) {
         self.own.dispose(kit, sink);
         self.passengers.dispose(sink);

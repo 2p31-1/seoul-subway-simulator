@@ -1,5 +1,5 @@
 //! `src/scene/sidetrack-support.ts`.
-use super::clearance::{Adjacent, Clearance};
+use super::clearance::Adjacent;
 use super::geometry::Batch;
 use super::land::{Surface, Yards};
 use super::yongsan_tracks::yongsan_tracks;
@@ -92,22 +92,24 @@ impl SidetrackMap {
         Self(at)
     }
 }
+/// `Clearance::adjacent`.
+pub type Near<'a> = &'a dyn Fn(f64, f64) -> Adjacent;
 /// The levels are the lowest that keep every slope, so they do not depend
 /// on where a component is entered, nor on the thread that solves it.
 #[derive(Default)]
 pub struct SidetrackLevels(Mutex<HashMap<Key, f64>>);
 impl SidetrackLevels {
-    pub fn at(&self, map: &SidetrackMap, ground: &dyn Surface, envelope: &Clearance, c: &Course, x: f64, z: f64) -> f64 {
+    pub fn at(&self, map: &SidetrackMap, ground: &dyn Surface, adjacent: Near, c: &Course, x: f64, z: f64) -> f64 {
         if let Some(y) = self.0.lock().unwrap().get(&key(x, z)) {
             return *y;
         }
-        let nodes = component(map, ground, envelope, c, x, z);
+        let nodes = component(map, ground, adjacent, c, x, z);
         let mut levels = self.0.lock().unwrap();
         levels.extend(nodes.iter().map(|p| (key(p.x, p.z), p.y)));
         nodes[0].y
     }
 }
-fn component(map: &SidetrackMap, ground: &dyn Surface, envelope: &Clearance, c: &Course, x: f64, z: f64) -> Vec<Node> {
+fn component(map: &SidetrackMap, ground: &dyn Surface, adjacent: Near, c: &Course, x: f64, z: f64) -> Vec<Node> {
     let mut nodes: Vec<Node> = vec![];
     let mut known: HashMap<Key, usize> = HashMap::new();
     let follow = ["K1", "Kc", "Kd", "Ke", "Kf", "Kh", "Ki"].iter().any(|k| c.line.code.starts_with(k));
@@ -116,7 +118,7 @@ fn component(map: &SidetrackMap, ground: &dyn Surface, envelope: &Clearance, c: 
             let level = ground.ground(x, z);
             let mut y = level;
             if follow {
-                let Adjacent { height, distance } = envelope.adjacent(x, z);
+                let Adjacent { height, distance } = adjacent(x, z);
                 // A deep road cutting below the railway must not make one endpoint
                 // fall to the street. Conversely, never pull a surface yard underground.
                 y = mix(js::max(level, height - 0.58), level, smoothstep(23., 58., distance));
@@ -238,4 +240,37 @@ pub fn draw_sidetrack_bed(b: &Batch, paving: &Arc<Geometry>, ground: &dyn Surfac
         b.add(&WALL, Mat::SEOUL_PIER, &bed, 0x99968c);
     }
     b.add(paving, Mat::STONE, &top, 0x80776d);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::material::Surfaces;
+    use crate::oracle::{Value, check, course, model};
+    use crate::seoul::cover::tile_key;
+
+    #[test]
+    fn levels_and_beds_equal_the_web() {
+        let kit = Surfaces::open();
+        let ground = |x: f64, z: f64| 12. + 9. * js::sin(x * 0.013) * js::cos(z * 0.017) + 3. * js::sin(z * 0.19);
+        let adjacent = |x: f64, z: f64| Adjacent { distance: (x * 0.31 + z * 0.17).abs() % 60., height: 15. + 4. * js::sin(x * 0.01) };
+        check("scene/sidetrack-support", |_, input| {
+            let c = course(input);
+            let row = |r: &Value| <[f64; 4]>::try_from(r.nums()).unwrap();
+            let tiles = input["yards"].entries().iter();
+            let tiles: Vec<_> = tiles.map(|(k, v)| (tile_key(k).unwrap(), v.list().iter().map(row).collect::<Box<_>>())).collect();
+            let yards: Yards = tiles.iter().cloned().collect();
+            let (map, levels) = (SidetrackMap::new(&yards), SidetrackLevels::default());
+            let (mut heights, mut clear) = (vec![], vec![]);
+            let b = Batch::new(&c, &kit, "");
+            let paving = Arc::new(BoxGeometry(&[]).bound());
+            for &row in tiles.iter().flat_map(|(_, rows)| rows.iter()) {
+                let [y, h] = [0, 2].map(|k| levels.at(&map, &ground, &adjacent, &c, row[k], row[k + 1]));
+                heights.extend([y, h]);
+                draw_sidetrack_bed(&b, &paving, &ground, row, y, h);
+                clear.extend([0., 1.7, 1.9, 11.].map(|d| sidetrack_mast_clear(&yards, row[0] + d, row[1] - d)));
+            }
+            Value::object([("heights", heights.into()), ("clear", clear.into()), ("group", model(&b.finish(), &kit))])
+        });
+    }
 }

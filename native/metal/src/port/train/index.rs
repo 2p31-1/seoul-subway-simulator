@@ -293,6 +293,10 @@ impl Train {
         };
         self.bodies.iter().filter_map(part).collect()
     }
+    /// What the renderer has of this train.
+    pub fn models(&self) -> impl Iterator<Item = ModelId> {
+        std::iter::once(&self.shells).chain(&self.saloons).filter_map(|s| if let Stage::Shown(id) = s { Some(*id) } else { None })
+    }
     pub fn set_car_visible(&self, sink: &mut dyn SceneSink, car: usize, visible: bool) {
         if let Stage::Shown(id) = self.shells {
             sink.set_node_visible(id, car + 1, visible);
