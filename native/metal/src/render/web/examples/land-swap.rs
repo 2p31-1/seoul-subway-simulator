@@ -39,7 +39,7 @@ fn main() -> Result<(), String> {
         let course = course(&input);
         let kit = Surfaces::open();
         street_materials(&kit);
-        let _signs = SignSheet::of(&kit);
+        let signs = SignSheet::of(&kit);
         let start = Instant::now();
         let land = SeoulLand::new(&course, &data, &Arc::new(Clearance::new(&course)));
         land.attach_verges();
@@ -98,6 +98,7 @@ fn main() -> Result<(), String> {
             }
         }
         println!("지형 만들기와 넣기 {:.0} ms", start.elapsed().as_secs_f64() * 1e3);
+        signs.upload(&mut renderer);
         renderer.settle();
         renderer.apply(&bare)?;
         let ported = shoot(&mut renderer, "port")?;
