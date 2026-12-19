@@ -330,6 +330,12 @@ impl Batch {
     pub fn append(&self, other: Model) {
         self.model.borrow_mut().append(0, other);
     }
+    /// Whether anything so far has this material.
+    pub fn uses(&self, key: Mat) -> bool {
+        self.index.borrow().keys().any(|k| k.1 == key)
+            || self.meshes.borrow().iter().any(|m| m.0 == key)
+            || self.model.borrow().draws.iter().any(|d| d.material == key)
+    }
     /// The buffers for the renderer. Shadows follow the web rules.
     pub fn finish(self) -> Model {
         let mut out = self.model.into_inner();
