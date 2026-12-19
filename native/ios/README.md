@@ -8,7 +8,7 @@
 - rustup의 `stable` 도구 모음과 `aarch64-apple-ios`, `aarch64-apple-ios-sim` 타깃. 빌드 단계는 타깃을 설치하지 않으며, 빠져 있으면 설치 명령을 안내하고 중단합니다. 저장소 기본 도구 모음이 오래된 버전이어도 `RUSTUP_TOOLCHAIN=stable`로 빌드합니다.
 - 엔진 `build.rs`가 쓰는 Node.js와 저장소 npm 의존성(`npm ci`)
 
-앱을 열면 웹 게임이 나옵니다. 화면과 운전은 투명한 WKWebView의 웹 페이지가 맡고, 3D 장면은 그 아래에 Metal로 그립니다. 방법과 측정은 [docs/metal-parity/ios-scene.md](../../docs/metal-parity/ios-scene.md)에 있습니다. 아래의 노선 선택기와 UIKit 컨트롤 설명은 실행 인자 `-SceneWeb 0`으로 여는 이전 네이티브 화면에 해당합니다.
+앱을 열면 웹 게임이 나옵니다. 화면과 운전은 투명한 WKWebView의 웹 페이지가 맡고, 3D 장면은 그 아래에 Metal로 그립니다. 방법과 측정은 [docs/metal-parity/ios-scene.md](../../docs/metal-parity/ios-scene.md)에 있습니다. 웹 코드 없이 도는 네이티브 화면은 실행 인자 `-NativeGame 1`로 엽니다.
 
 ## 구성
 
@@ -16,19 +16,19 @@
 | --- | --- |
 | `project.yml` | XcodeGen 원본. 수정한 뒤 `xcodegen generate`로 `SeoulMetal.xcodeproj`를 다시 만듭니다. |
 | `SeoulMetal/` | 앱 Swift 소스. 동기화 폴더라서 새 `.swift` 파일이 자동으로 포함됩니다. |
-| `SeoulMetalUITests/` | XCUITest 번들(`SeoulMetalUITests`). 이 폴더도 자동으로 포함됩니다. 기능별 터치 접근 매트릭스와 실행 방법은 [TESTING.md](TESTING.md)에 있습니다. |
+| `SeoulMetalUITests/` | XCUITest 번들(`SeoulMetalUITests`). 이 폴더도 자동으로 포함됩니다. 확인하는 범위와 실행 방법은 [TESTING.md](TESTING.md)에 있습니다. |
 | `Scene/` | 앱에 넣는 웹 페이지의 시작점과 빌드. `scripts/copy-scene.sh`가 자료와 함께 앱에 넣습니다. |
 | `Resources/` | `Info.plist`, 앱 아이콘 자산, `PrivacyInfo.xcprivacy` |
 | `Config/` | 공통 xcconfig와 서명 설정 |
 | `scripts/build-rust.sh` | 빌드 단계 ① `cargo build --lib`로 SDK에 맞는 `libseoul_metal.a`를 만들고 Mach-O 플랫폼을 검사합니다. |
-| `scripts/copy-assets.sh` | 빌드 단계 ② 풍경 자료 10개와 노선 선택기 지도 `seoul-map.json`을 `<App>.app/data/`에, Pretendard 3종과 OFL을 `<App>.app/fonts/`에, 노선 선택기 열차 미리보기(`public/art/seoul/*.webp` 전부)를 `<App>.app/art/seoul/`에, 라이선스를 `<App>.app/licenses/`에 복사하고 대조합니다. 서울남산체·코레일체 파일이 들어가면 실패합니다. |
+| `scripts/copy-assets.sh` | 빌드 단계 ② 풍경 자료 10개와 시작 화면 지도 `seoul-map.json`을 `<App>.app/data/`에, Pretendard 3종과 OFL을 `<App>.app/fonts/`에, 시작 화면 열차 그림(`public/art/seoul/*.webp` 전부)를 `<App>.app/art/seoul/`에, 라이선스를 `<App>.app/licenses/`에 복사하고 대조합니다. 서울남산체·코레일체 파일이 들어가면 실패합니다. |
 | `scripts/make-app-icon.sh` | `public/icons/seoul.svg`에서 1024px 불투명 앱 아이콘을 다시 만듭니다. |
 
-엔진이 Metal로 그리는 메뉴와 운전대 글자는 앱에 포함한 [Pretendard](../fonts/README.md) Regular·Medium·Bold(v1.3.9, SIL OFL 1.1)를 `<App>.app/fonts/`에서 읽고, 없으면 CoreText의 Apple SD Gothic Neo로 대체합니다. 서울남산체·코레일체 원본 파일은 배포하지 않으며, 빌드하는 Mac에 설치돼 있으면 해당 역의 역명 표기만 빌드 시 생성해 넣고 없으면 Pretendard Bold로 대체합니다. UIKit 컨트롤은 지금처럼 시스템 서체와 Dynamic Type을 따릅니다.
+엔진이 Metal로 그리는 메뉴와 운전대 글자는 앱에 포함한 [Pretendard](../fonts/README.md) Regular·Medium·Bold(v1.3.9, SIL OFL 1.1)를 `<App>.app/fonts/`에서 읽고, 없으면 CoreText의 Apple SD Gothic Neo로 대체합니다. 서울남산체·코레일체 원본 파일은 배포하지 않으며, 빌드하는 Mac에 설치돼 있으면 해당 역의 역명 표기만 빌드 시 생성해 넣고 없으면 Pretendard Bold로 대체합니다.
 
-## 노선 선택기와 에셋
+## 시작 화면의 자료
 
-노선 선택기는 서울 웹 PC UI(`src/seoul/main.ts`)와 같은 지도와 열차 미리보기를 보여 줍니다.
+시작 화면은 웹(`src/seoul/main.ts`)과 같은 지도와 열차 그림을 보여 줍니다.
 
 지도는 웹과 같은 `public/data/seoul-map.json`을 `<App>.app/data/seoul-map.json`으로 복사합니다. `scripts/seoul/map.py`가 OpenStreetMap 도로·하천을 단순화해 만든 파일입니다. 풍경 자료와 달리 gzip이 아닌 일반 JSON이므로 `gzip -t` 대신 원본과 대조한 뒤 `plutil`로 JSON 구문을 확인합니다. 출처와 ODbL 1.0 조건은 [public/licenses/seoul.md](../../public/licenses/seoul.md)에 있으며 이 문서도 `<App>.app/licenses/`에 들어갑니다.
 

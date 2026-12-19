@@ -267,10 +267,12 @@ impl Page {
     pub fn eval(&self, source: &str) -> Result<String, String> {
         self.engine.eval_text(source)
     }
+    #[cfg(feature = "web-oracle")]
     pub fn bytes(&self, source: &str) -> Result<Vec<u8>, String> {
         self.engine.eval_bytes(source)
     }
 
+    #[cfg(feature = "web-oracle")]
     /// Messages for the sound mixer and the speech service since the last
     /// call, and the samples of the melodies among them.
     pub fn sounds(&self) -> Result<(Vec<serde_json::Value>, crate::audio::Tunes), String> {

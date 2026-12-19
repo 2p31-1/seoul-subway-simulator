@@ -74,7 +74,6 @@ pub(crate) struct Launch {
     /// Pixel size of a still.
     pub size: (u32, u32),
     pub frames: Option<u64>,
-    pub sampled_traction: bool,
     /// Compact HUD key hints for touch hosts.
     pub touch: bool,
     /// `--list` / `--help`: print this and exit without a session.
@@ -108,7 +107,6 @@ pub(crate) fn configure_with(
     let mut hidden = false;
     let mut departure = 720;
     let mut mute = false;
-    let mut sampled_traction = true;
     let mut ato = false;
     let mut view = 0;
     let mut shot = still::Options::default();
@@ -176,13 +174,6 @@ pub(crate) fn configure_with(
             }
             "--ato" => ato = true,
             "--mute" => mute = true,
-            "--sampled-traction" => {
-                sampled_traction = match value()?.as_str() {
-                    "on" => true,
-                    "off" => false,
-                    _ => return Err("--sampled-traction on 또는 off".into()),
-                }
-            }
             "--hide-hud" => hidden = true,
             "--list" => {
                 let mut text = String::new();
@@ -207,7 +198,6 @@ pub(crate) fn configure_with(
                      --capture file.png: 창 없이 1440×810 PNG 저장 (--headless 생략 가능)\n\
                      --frames N: 기본은 실제 창. --headless에서는 매 프레임 1/60초 진행하며 --capture 지정 시 마지막 프레임만 저장\n\
                      --map: 열차 위치 지도 (--menu와 함께 사용하면 노선 전체 표시)\n\
-                     --sampled-traction on|off: 구동음 샘플 사용(기본 on, 운전 중 T로 전환). 미지원 계통은 합성음만 사용\n\
                      --eye / --look-at: 월드 좌표(m, +Y 위쪽), --view / --yaw / --pitch 대신 사용\n\
                      --fov: 수직 시야각(기본 64도, 승강장 49도, 0도 초과 180도 미만)\n\
                      --touch: 터치 호스트용 짧은 HUD 안내\n{}",
@@ -285,7 +275,6 @@ pub(crate) fn configure_with(
         capture,
         size: shot.size,
         frames,
-        sampled_traction,
         touch,
         print: None,
     })
@@ -304,7 +293,6 @@ impl Launch {
             capture: None,
             size: (1440, 810),
             frames: None,
-            sampled_traction: true,
             touch: false,
             print: Some(text),
         }
@@ -338,7 +326,6 @@ pub fn run() -> Result<(), String> {
         capture,
         size: (width, height),
         frames,
-        sampled_traction,
         touch: _,
         print,
     } = configure(web.iter().filter(|a| *a != "--legacy").cloned())?;
@@ -387,7 +374,7 @@ pub fn run() -> Result<(), String> {
         }
         return Ok(());
     }
-    app::launch(routes, key, index, drive, frames, sampled_traction, startup)
+    app::launch(routes, key, index, drive, frames, startup)
 }
 
 /// The game opens its window unless the options describe something only

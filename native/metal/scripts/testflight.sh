@@ -109,18 +109,15 @@ check_sandbox() {
     container="$HOME/Library/Containers/$id"
     plutil -replace CFBundleIdentifier -string "$id" "$app/Contents/Info.plist"
     codesign --force --sign - --timestamp=none --options runtime --entitlements "$entitlements" "$app"
-    (cd / && env -u SEOUL_DATA "$app/Contents/MacOS/seoul-metal" --mute --route K3 --station 옥수 --offset 417 \
-        --capture "$container/Data/tmp/check.png")
-    cp "$container/Data/tmp/check.png" "$out/sandbox.png"
-    # The web scene from the bundled files only: start screen, an elevated
+    # The window's own code from the bundled files only: start screen, an elevated
     # station (Line 3) and an underground one (Line 5), with frame times.
     local route
     for route in K3 K5; do
-        sed -e "s|@ROUTE@|$route|" -e "s|@SHOT@|$container/Data/tmp/$route|" \
+        sed -e "s|@ROUTE@|$route|" -e "s|@STATION@|$([[ $route == K3 ]] && echo 옥수 || echo 광화문)|" -e "s|@SHOT@|$container/Data/tmp/$route|" \
             release/scene-check.play > "$container/Data/tmp/$route.play"
-        (cd / && env -u SEOUL_DATA "$app/Contents/MacOS/seoul-metal" --live --mute --size 1440x810 \
+        (cd / && env -u SEOUL_DATA "$app/Contents/MacOS/seoul-metal" --native --mute --size 1440x810 \
             --wall 1774008000000 --play "$container/Data/tmp/$route.play") 2>&1 | tee "$out/scene-$route.log"
-        grep -q "stage = .*on" "$out/scene-$route.log" || { echo "The $route scene did not start" >&2; exit 1; }
+        grep -q "^stage = On" "$out/scene-$route.log" || { echo "The $route scene did not start" >&2; exit 1; }
         cp "$container/Data/tmp/$route"-{menu,drive}.png "$out/"
     done
     # A path outside the container must be refused.
@@ -130,7 +127,7 @@ check_sandbox() {
         exit 1
     fi
     rm -rf "$check" "$container"
-    echo "Sandbox render: $out/sandbox.png"
+    echo "Sandbox renders: $out/{K3,K5}-{menu,drive}.png"
 }
 
 export_archive() {

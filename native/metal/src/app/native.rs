@@ -3,6 +3,7 @@
 use super::screen::Screen;
 use crate::{
     audio::Sound,
+    host::pose::Pose,
     render::SurfaceSource,
     sim::{
         native::{Native, Request},
@@ -11,7 +12,7 @@ use crate::{
 };
 use seoul_play::Session;
 use seoul_port::{
-    game::{Key, KeyPress},
+    game::{Key, KeyPress, Stage},
     session::Pick,
     simulation::Mode,
 };
@@ -115,7 +116,7 @@ impl Setup {
             minutes: None,
             first: None,
             silent: false,
-            hz: 60.,
+            hz: super::measure::replay_rate(),
             hasty: false,
             collect: None,
         })
@@ -204,13 +205,18 @@ struct Replay<'a> {
     setup: &'a Setup,
     /// Seconds.
     clock: f64,
+    /// The trip stands at a pose. Menus go on.
+    still: bool,
     /// Milliseconds of the trip and the recording of the scene, and until
     /// the GPU was done.
     times: [Vec<f64>; 2],
 }
 impl Replay<'_> {
     fn step(&mut self) {
-        self.clock += 1. / self.setup.hz;
+        let running = self.game.session.game().is_some_and(|g| g.stage == Stage::On);
+        if !(self.still && running) {
+            self.clock += 1. / self.setup.hz;
+        }
         let start = Instant::now();
         let drawn = self.game.drawn;
         let known = self.game.renderer().map_or(0, |r| r.gpu.pipelines());
@@ -305,6 +311,8 @@ impl Replay<'_> {
 
 /// Replay a script without a window. Each line is one of
 ///   `depart <route> <1|-1> <station> [drive|ride] [car]`, and waits for the scene
+///   `pick <route> <1|-1> <station>` on the start screen
+///   `pose <file.json>` stands still at an entry of scripts/parity/poses.json
 ///   `prefs <json>`     the settings of the trips from here on
 ///   `open`             waits for the scene of a trip that was begun by a click
 ///   `run <seconds>`    at 60 frames per second
@@ -323,7 +331,7 @@ fn replay(setup: &Setup, script: &str, record: Option<&Path>) -> Result<(), Stri
     let mut game = Native::new(&setup.public, &setup.settings, place, screen.device.clone(), screen.queue.clone(), sound)?;
     game.patient = !setup.hasty;
     game.session.ui.patient(true);
-    let mut r = Replay { game, screen, setup, clock: 0., times: Default::default() };
+    let mut r = Replay { game, screen, setup, clock: 0., still: false, times: Default::default() };
     r.step();
     let first = setup.depart.iter().map(|d| format!("depart {d}"));
     for line in first.chain(script.lines().map(str::to_string)) {
@@ -339,6 +347,17 @@ fn replay(setup: &Setup, script: &str, record: Option<&Path>) -> Result<(), Stri
                 r.open()?;
             }
             "open" => r.open()?,
+            "pick" => {
+                let (pick, _) = pick(&r.game.session, rest)?;
+                let ui = &mut r.game.session.ui;
+                let route = ui.catalog().find(&pick.key).ok_or("계통 없음")?;
+                let choice = ui.catalog().choose(route, Some(pick.index), if pick.dir > 0. { 1 } else { -1 });
+                ui.choose(choice, true);
+            }
+            "pose" => {
+                r.game.pose(&Pose::read(rest)?)?;
+                r.still = true;
+            }
             "prefs" => r.game.session.ui.prefs = Prefs::read(rest),
             "run" => {
                 let seconds: f64 = rest.parse().map_err(|_| format!("run 초: {line}"))?;

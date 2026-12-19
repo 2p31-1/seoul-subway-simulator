@@ -46,8 +46,9 @@ pub struct Font {
     pub descent: f32,
     pub gap: f32,
     em: std::cell::OnceCell<(f64, f64)>,
-    /// Thickened glyphs by their transform, with the place in a pixel.
-    pub(crate) bold: RefCell<HashMap<(Glyph, [u64; 6]), super::surface::Stamp>>,
+    /// Glyphs drawn as outlines by their transform, with the place in a
+    /// pixel, and by the stroke of their edge.
+    pub(crate) stamps: RefCell<HashMap<(Glyph, [u64; 6], [u64; 3]), super::surface::Stamp>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -107,7 +108,8 @@ struct Faces {
     family: HashMap<FaceKey, Vec<FaceId>>,
     glyph: HashMap<(FaceId, char), bool>,
     fallback: HashMap<(FaceId, char, u16), Option<FaceId>>,
-    named: HashMap<String, FaceId>,
+    /// Of one family Chrome takes the face nearest to the weight it wants.
+    named: HashMap<(String, u16), FaceId>,
     web: Option<[Cf; 3]>,
 }
 static FACES: LazyLock<Mutex<Faces>> = LazyLock::new(Mutex::default);
@@ -300,8 +302,10 @@ impl Faces {
         found
     }
 
-    /// System substitute for a character missing from the whole list.
+    /// System substitute for a character missing from the whole list. Chrome
+    /// asks for it in steps of a hundred: 640 gets the semibold, not the bold.
     fn substitute(&mut self, base: FaceId, c: char, weight: u16) -> Option<FaceId> {
+        let weight = (weight + 50) / 100 * 100;
         if let Some(&v) = self.fallback.get(&(base, c, weight)) {
             return v;
         }
@@ -324,17 +328,17 @@ impl Faces {
                 return None;
             }
             let name = text(Cf::own(unsafe { CTFontCopyPostScriptName(f.0) })?.0);
-            if let Some(&id) = self.named.get(&name) {
+            if let Some(&id) = self.named.get(&(name.clone(), weight)) {
                 return Some(id);
             }
             if let Some(id) = self.installed(&family, weight, false) {
-                self.named.insert(name, id);
+                self.named.insert((name, weight), id);
                 return Some(id);
             }
             let attributes = dictionary(&[(unsafe { kCTFontNameAttribute }, &string(&name))]);
             let d = Cf::own(unsafe { CTFontDescriptorCreateWithAttributes(attributes.0) })?;
             let id = self.add(d, None, false);
-            self.named.insert(name, id);
+            self.named.insert((name, weight), id);
             Some(id)
         });
         self.fallback.insert((base, c, weight), found);
@@ -390,7 +394,7 @@ impl Library {
             descent: descent.round() as f32,
             gap: gap as f32,
             em: Default::default(),
-            bold: RefCell::default(),
+            stamps: RefCell::default(),
         });
         self.fonts
             .insert((id, spec.size, spec.tabular), font.clone());
@@ -605,6 +609,15 @@ mod tests {
     }
 
     // measureText() of Chromium 14x on macOS for the same strings.
+    #[test]
+    fn hangul_falls_back_to_the_weight_chrome_takes() {
+        // Compared with the pixels of Chrome 158.
+        for (weight, face) in [(620., "SemiBold"), (640., "SemiBold"), (650., "Bold"), (700., "Bold"), (720., "Bold"), (450., "Medium")] {
+            let shape = shape(&spec(&["Inter Variable", "sans-serif"], weight, 20.), "하");
+            let name = text(Cf::own(unsafe { CTFontCopyPostScriptName(shape.runs[0].font.ct.0) }).unwrap().0);
+            assert_eq!(name, format!("AppleSDGothicNeo-{face}"), "{weight}");
+        }
+    }
     #[test]
     fn widths_match_the_browser() {
         let inter = ["Inter Variable", NEO];
