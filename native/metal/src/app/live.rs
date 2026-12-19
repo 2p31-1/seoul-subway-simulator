@@ -657,7 +657,7 @@ pub fn replay(
                     return Err(format!("확인 실패: {rest}"));
                 }
             }
-            "memory" => println!("메모리 {rest}: {:.0} MB", resident()),
+            "memory" => println!("메모리 {rest}: {:.0} MB", footprint()),
             "print" => println!("{rest} = {}", worker.ask(rest)?),
             _ => return Err(format!("알 수 없는 명령: {line}")),
         }
@@ -697,13 +697,18 @@ pub(super) fn report(name: &str, times: &mut [f64]) {
     );
 }
 
-/// Resident size of this process in MB, as ps counts it.
-pub(super) fn resident() -> f64 {
+/// Memory of this process in MB, as the activity monitor counts it. The
+/// resident size would shrink whenever other programs need the room.
+pub(super) fn footprint() -> f64 {
     let id = std::process::id().to_string();
-    let out = std::process::Command::new("ps")
-        .args(["-o", "rss=", "-p", &id])
-        .output();
-    out.ok()
-        .and_then(|o| String::from_utf8(o.stdout).ok()?.trim().parse::<f64>().ok())
-        .map_or(0., |kb| kb / 1024.)
+    let out = std::process::Command::new("/usr/bin/footprint").args(["-p", &id]).output();
+    let text = out.map_or(String::new(), |o| String::from_utf8_lossy(&o.stdout).into_owned());
+    let line = text.lines().find_map(|l| l.trim().strip_prefix("phys_footprint: "));
+    let Some((size, unit)) = line.and_then(|l| l.split_once(' ')) else { return f64::NAN };
+    let unit = match unit.trim() {
+        "KB" => 1. / 1024.,
+        "GB" => 1024.,
+        _ => 1.,
+    };
+    size.parse::<f64>().map_or(f64::NAN, |v| v * unit)
 }
