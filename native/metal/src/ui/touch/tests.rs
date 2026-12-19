@@ -6,7 +6,7 @@
 //! TOUCH_STATES narrows the states, TOUCH_OUTPUT receives pictures.
 use super::{
     Command, Kind, Part, Pointer, Press, Screen, Sheet, TouchHud, Way,
-    draw::Draw,
+    draw::{Area, Draw},
     frame::{Cue, Frame, Pose, build},
     reading, visible_share,
     trip::{Journey, Phase, Scene, Trip, View},
@@ -564,4 +564,33 @@ fn frame_cost() {
         list.sort_by(f64::total_cmp);
     }
     println!("배치 중앙값 {:.3} ms, 그리기 중앙값 {:.3} ms, 95% {:.3} ms, 처음 {first:.2} ms (CPU)", plan[150], paint[150], paint[285]);
+}
+
+/// Like the web the buttons take 0.16 s for the colours of a new state.
+#[test]
+fn buttons_change_their_state_softly() {
+    let (journey, mut trip, scene) = example();
+    (trip.phase, trip.speed, trip.reverser) = (Phase::Closed, 0., 0);
+    let mut hud = TouchHud::new(Screen::new(393., 852., 2., [59., 0., 34., 0.]), 0.);
+    let back = |hud: &TouchHud, way| {
+        let (x, y) = at(hud, Part::Reverser(way));
+        let inside = |a: &Area| a.contains(x, y) && a.w < 100.;
+        hud.frame.draws.iter().rev().find_map(|d| match d {
+            Draw::Fill(a, _, c) if inside(a) => Some(*c),
+            _ => None,
+        })
+    };
+    hud.update(&journey, &trip, &scene, 0.);
+    let (on, off) = (back(&hud, 0), back(&hud, -1));
+    assert_ne!(on, off);
+    trip.reverser = -1;
+    hud.update(&journey, &trip, &scene, 16.);
+    assert_eq!(back(&hud, -1), off);
+    hud.update(&journey, &trip, &scene, 96.);
+    let half = back(&hud, -1);
+    assert!(half != off && half != on, "{half:?}");
+    for now in [176., 256.] {
+        hud.update(&journey, &trip, &scene, now);
+    }
+    assert_eq!((back(&hud, -1), back(&hud, 0)), (on, off));
 }

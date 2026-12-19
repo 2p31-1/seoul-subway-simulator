@@ -77,6 +77,8 @@ pub struct Node<A> {
     pub style: Style,
     /// What the pointer finds here.
     pub action: Option<A>,
+    /// Its colours change within a moment.
+    pub button: bool,
     pub enabled: bool,
     /// Chosen or switched on.
     pub on: bool,
@@ -147,6 +149,7 @@ impl<A> Tree<A> {
             taffy: convert(&quantized(&style, self.grid), &content),
             style,
             action: None,
+            button: false,
             enabled: true,
             on: false,
             content,

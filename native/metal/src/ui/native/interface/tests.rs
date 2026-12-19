@@ -413,3 +413,29 @@ fn whole_map_cost() {
         println!("{what}: CPU 중앙 {:.1} 95% {:.1} 최대 {:.1} ms · 걸린 시간 중앙 {:.1} ms · 한 장면 {:.1} MB", cpu[45], cpu[85], cpu[89], wall[45], sent as f64 / 90e6);
     }
 }
+
+/// A button takes the colours of a new state within 0.16 s, like
+/// `transition` in the style sheet, and again from where it is.
+#[test]
+fn buttons_change_their_state_softly() {
+    let mut ui = interface();
+    ui.still(false);
+    frame(&mut ui);
+    let look = |ui: &Interface, act: Act| ui.tree.nodes.iter().rfind(|n| n.action == Some(act)).unwrap().style.background;
+    let (on, off) = (look(&ui, Act::Way(1)), look(&ui, Act::Way(-1)));
+    assert_ne!(on, off);
+    ui.event(Event::Key(Key::Tab));
+    while ui.ring != Some(Act::Way(-1)) {
+        ui.event(Event::Key(Key::Tab));
+    }
+    ui.event(Event::Key(Key::Enter));
+    let mut steps = Vec::new();
+    for _ in 0..12 {
+        frame(&mut ui);
+        steps.push(look(&ui, Act::Way(-1)).0[0]);
+    }
+    assert!(steps[0] == off.0[0] || (steps[0] - off.0[0]).abs() < 0.05, "{steps:?}");
+    assert!(steps[4] != off.0[0] && steps[4] != on.0[0], "{steps:?}");
+    assert_eq!(look(&ui, Act::Way(-1)), on);
+    assert_eq!(look(&ui, Act::Way(1)), off);
+}
