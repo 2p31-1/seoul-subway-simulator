@@ -1,7 +1,7 @@
 //! src/scene/station.ts
 use super::board::{BoardInput, StationBoard};
 use super::gayang::{gayang_aprons, gayang_doors, gayang_station, update_gayang, Passing};
-use super::geometry::{random, slide, tint, Batch, ProfilePoint, Sweep, HALF, P, P3, PI, WHITE};
+use super::geometry::{OnStreet, random, slide, tint, Batch, ProfilePoint, Sweep, HALF, P, P3, PI, WHITE};
 use super::gimpo_transfer::gimpo_transfer;
 use super::guro_station::guro_aprons;
 use super::guro_yard::guro_station;
@@ -175,7 +175,12 @@ pub struct Moved {
 }
 impl Station {
     pub fn new(c: &Arc<Course>, kit: &Arc<Surfaces>, st: &Platform, net: &Network) -> Self {
-        let core = Core::new(c, kit, st, net);
+        Self::beside(c, kit, st, net, None)
+    }
+    /// `streets`: the roads on screen when the station was asked for.
+    pub fn beside(c: &Arc<Course>, kit: &Arc<Surfaces>, st: &Platform, net: &Network, streets: Option<OnStreet>) -> Self {
+        let mut core = Core::new(c, kit, st, net);
+        core.batch.streets = streets;
         let code = &*c.line.code;
         let stop = &*st.stop.code;
         let bench = |d: f64, x: f64, s: f64| core.bench(d, x, s);
@@ -2101,6 +2106,39 @@ mod tests {
         });
     }
 
+    /// Frame by frame, since the web adds each step to the same matrices.
+    #[test]
+    fn doors_move_as_in_the_web() {
+        check("scene/station-doors", |_, input| {
+            let kit = Surfaces::open();
+            crate::scene::seoul_facades::load_seoul_trees(&kit);
+            let c = course(input);
+            let net: Network = input["net"].list().iter().map(|l| Arc::new(line(l))).collect();
+            let mut station = Station::new(&c, &kit, &c.stations[input["index"].num() as usize], &net);
+            let frames = input["frames"].list();
+            let mut out = vec![];
+            for (i, f) in frames.iter().enumerate() {
+                station.update(f[0].num(), f[1].num());
+                if i % 13 == 7 || i == frames.len() - 1 {
+                    let leaves = station.passing.iter().flat_map(|p| &p.leaves).map(|l| &l.model);
+                    let models = leaves.chain([&station.model, &station.slide_a.model, &station.slide_b.model, &station.steps.model]);
+                    let draws = models.flat_map(|m| &m.draws).filter(|d| !d.instances.is_empty());
+                    out.push(Value::List(draws.map(|d| Value::F32(matrices(&d.instances))).collect()));
+                }
+            }
+            Value::List(out)
+        });
+    }
+    fn matrices(list: &[Instance]) -> Vec<f32> {
+        list.iter()
+            .take(400)
+            .flat_map(|i| {
+                let v: &[f32] = bytemuck::cast_slice(std::slice::from_ref(i));
+                (0..4).flat_map(|c| [v[c * 3], v[c * 3 + 1], v[c * 3 + 2], if c == 3 { 1. } else { 0. }]).collect::<Vec<_>>()
+            })
+            .collect()
+    }
+
     /// Where the time of a station goes. The least of several runs, since
     /// other work on the machine only ever adds to it.
     #[test]
@@ -2108,9 +2146,9 @@ mod tests {
     fn cost_of_a_station() {
         // Processor time of this thread. Signs also paint on others.
         unsafe extern "C" {
-            fn clock_gettime_nsec_np(clock: i32) -> u64;
+            fn clock_gettime_nsec_np(clock: u32) -> u64;
         }
-        const THREAD: i32 = 16;
+        const THREAD: u32 = 16;
         let now = || unsafe { clock_gettime_nsec_np(THREAD) } as f64 / 1e6;
         let cases = crate::oracle::web("scene/station");
         for (case, v) in cases.entries() {

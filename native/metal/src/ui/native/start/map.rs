@@ -25,6 +25,31 @@ pub struct Hit {
 }
 type Box4 = [f64; 4];
 
+/// Side of the squares, in metres, whose roads are drawn together.
+const TILE: f64 = 6000.;
+/// Lines of one kind near each other.
+struct Tile {
+    path: Outline,
+    bounds: Box4,
+}
+/// The same lines in squares, so that those out of sight cost nothing.
+fn tiles(lines: &[Vec<[f64; 2]>]) -> Vec<Tile> {
+    let mut all: HashMap<[i64; 2], Tile> = HashMap::new();
+    for line in lines {
+        let Some(&[x, y]) = line.first() else { continue };
+        let empty = || Tile { path: Outline::default(), bounds: [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY] };
+        let tile = all.entry([(x / TILE).floor() as i64, (y / TILE).floor() as i64]).or_insert_with(empty);
+        for (i, &[x, y]) in line.iter().enumerate() {
+            if i == 0 { tile.path.move_to(x, y) } else { tile.path.line_to(x, y) }
+            let b = tile.bounds;
+            tile.bounds = [b[0].min(x), b[1].min(y), b[2].max(x), b[3].max(y)];
+        }
+    }
+    let mut all: Vec<_> = all.into_iter().collect();
+    all.sort_by_key(|t| t.0);
+    all.into_iter().map(|t| t.1).collect()
+}
+
 pub struct Map {
     center: [f64; 2],
     zoom: f64,
@@ -37,7 +62,7 @@ pub struct Map {
     controls: Vec<Box4>,
     hits: Vec<Hit>,
     /// Roads by width, then small and large rivers.
-    ground: Vec<Outline>,
+    ground: Vec<Vec<Tile>>,
     lines: Vec<Outline>,
     image: Option<(Image, u64)>,
     version: u64,
@@ -45,12 +70,10 @@ pub struct Map {
 impl Map {
     /// `ground` is data/seoul-map.json.
     pub fn new(catalog: &Catalog, ground: &[Vec<Vec<[f64; 2]>>], pick: Pick) -> Self {
-        let outline = |parts: &mut dyn Iterator<Item = &[[f64; 2]]>| {
+        let outline = |points: &[[f64; 2]]| {
             let mut path = Outline::default();
-            for part in parts {
-                for (i, &[x, y]) in part.iter().enumerate() {
-                    if i == 0 { path.move_to(x, y) } else { path.line_to(x, y) }
-                }
+            for (i, &[x, y]) in points.iter().enumerate() {
+                if i == 0 { path.move_to(x, y) } else { path.line_to(x, y) }
             }
             path
         };
@@ -63,8 +86,8 @@ impl Map {
             player: None,
             controls: Vec::new(),
             hits: Vec::new(),
-            ground: ground.iter().map(|layer| outline(&mut layer.iter().map(Vec::as_slice))).collect(),
-            lines: catalog.routes.iter().map(|r| outline(&mut std::iter::once(&r.path[..]))).collect(),
+            ground: ground.iter().map(|layer| tiles(layer)).collect(),
+            lines: catalog.routes.iter().map(|r| outline(&r.path)).collect(),
             image: None,
             version: 0,
         }
@@ -171,10 +194,18 @@ impl Map {
         p.set_line_join(Join::Round);
         p.set_line_cap(Cap::Round);
         let widths = [0.8, 1.55, (z * 68.).max(2.), (z * 810.).max(4.)];
-        for ((path, width), ink) in self.ground.iter().zip(widths).zip(["#1b2a39", "#223343", "#1d405e", "#1b435f"]) {
+        for ((layer, width), ink) in self.ground.iter().zip(widths).zip(["#1b2a39", "#223343", "#1d405e", "#1b435f"]) {
             p.set_line_width(width / z);
             p.set_stroke_style(css(ink));
-            p.stroke_path(path);
+            // What can be seen, with half of the width of a line around.
+            let (u, v) = (w / 2. / z + width / z, h / 2. / z + width / z);
+            let [x, y] = self.center;
+            for t in layer {
+                let b = t.bounds;
+                if b[0] < x + u && b[2] > x - u && b[1] < y + v && b[3] > y - v {
+                    p.stroke_path(&t.path);
+                }
+            }
         }
         // The chosen route last, its line before it.
         let chosen = self.pick.route;

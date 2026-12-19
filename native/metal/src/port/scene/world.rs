@@ -31,6 +31,7 @@ use super::bridges::spans;
 use super::cityscape::{self, Blocks, City, Skyline, near_daylight};
 use super::clearance::Clearance;
 use super::far_bridges::FarBridges;
+use super::flight::Stand;
 use super::glide::{Controls, Terrain};
 use super::gyeongwon_river::CrossingMotion;
 use super::land::{Land, Surface};
@@ -221,6 +222,18 @@ impl RailWorld {
         self.view.switch_to(&self.course, &self.air, &state::motion(sim), mode);
         self.player.set_car(&self.kit, sink, self.view.listener_car());
     }
+    /// Put the eye in place for a capture, after `switch_to`. Angles are
+    /// radians to the right and up, `fov` in degrees.
+    pub fn stand(&mut self, sim: &Simulation, stand: Option<Stand>, turn: f64, tilt: f64, fov: Option<f64>) {
+        match self.view.mode.flight() {
+            Some(mode) => self.view.flight.stand(&self.course, &self.air, mode, sim.position, stand, turn, tilt),
+            None => self.view.aim(-turn, tilt),
+        }
+        if let Some(fov) = fov {
+            self.view.set_fov(&self.course, fov);
+        }
+        self.stream.refresh();
+    }
     pub fn passenger_choice(&mut self, sim: &Simulation, index: usize, sitting: bool, sink: &mut dyn SceneSink) {
         self.view.passenger_choice(&self.course, &self.air, &state::motion(sim), &self.player.body, index, sitting);
         self.player.set_car(&self.kit, sink, self.view.car);
@@ -338,33 +351,12 @@ impl RailWorld {
                 self.drop_station(i, sink);
             }
             for i in change.add_sections {
-                self.work.request(Key::Section(i), Rank::Track as u8, Job::Plain);
+                self.work.request(Key::Section(i), Rank::Track as u8, Job::Beside(self.ground.streets_now()));
             }
             for i in change.add_stations {
-                self.work.request(Key::Station(i), Rank::Station as u8, Job::Plain);
+                self.work.request(Key::Station(i), Rank::Station as u8, Job::Beside(self.ground.streets_now()));
             }
         }
-        // `Rivers.update`
-        for (i, q) in spans(c).iter().enumerate() {
-            let shown = q.a < d + 2160. && q.b > d - 2160.;
-            if shown && !self.bridges.contains_key(&i) {
-                self.bridges.insert(i, None);
-                self.work.request(Key::Bridge(i), Rank::Terrain as u8, Job::Plain);
-            } else if !shown && let Some(old) = self.bridges.remove(&i) {
-                self.work.cancel(Key::Bridge(i));
-                if let Some(old) = old {
-                    old.remove(&self.kit, sink);
-                }
-            }
-        }
-        for (i, (old, now)) in self.planes.iter_mut().zip(self.rivers.visible(d)).enumerate() {
-            if *old != now {
-                *old = now;
-                sink.set_draw_visible(self.water, i, now);
-            }
-        }
-        self.rivers.light(&self.kit, sim.elapsed, self.day);
-
         let eye = self.view.flight.position;
         let above = flight.is_some() && self.view.flight.sky;
         let (x, z) = if above { (eye.x, eye.z) } else { (c.frame(d).x, c.frame(d).z) };
@@ -391,6 +383,27 @@ impl RailWorld {
             self.work.request(Key::Town(job), rank as u8, Job::Plain);
         }
         self.far_bridges.update(sink, x, z, self.day, active && prefs.roads, Some(d));
+
+        // `Rivers.update`, after the streets have moved on.
+        for (i, q) in spans(c).iter().enumerate() {
+            let shown = q.a < d + 2160. && q.b > d - 2160.;
+            if shown && !self.bridges.contains_key(&i) {
+                self.bridges.insert(i, None);
+                self.work.request(Key::Bridge(i), Rank::Terrain as u8, Job::Beside(self.ground.streets_now()));
+            } else if !shown && let Some(old) = self.bridges.remove(&i) {
+                self.work.cancel(Key::Bridge(i));
+                if let Some(old) = old {
+                    old.remove(&self.kit, sink);
+                }
+            }
+        }
+        for (i, (old, now)) in self.planes.iter_mut().zip(self.rivers.visible(d)).enumerate() {
+            if *old != now {
+                *old = now;
+                sink.set_draw_visible(self.water, i, now);
+            }
+        }
+        self.rivers.light(&self.kit, sim.elapsed, self.day);
 
         // A station must be there when the train is about to enter it.
         let late = self.stream.stations().iter().any(|&i| self.work.waits_for(Key::Station(i)) && urgent(&c.stations[i], d, true));

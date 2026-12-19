@@ -177,6 +177,14 @@ impl Renderer {
         self.prepare_frames();
     }
 
+    /// 웹 묶음의 역 반사(`probe`) 패스에서 뺄 모델을 정한다. 웹은 그동안 열차를 숨긴다.
+    /// `apply`가 패스를 새로 만들므로 그 뒤에 부른다.
+    pub fn hide_from_probes(&mut self, ids: &[ModelId]) {
+        for pass in self.passes.iter_mut().filter(|p| p.name == "probe") {
+            pass.hidden = ids.iter().map(|id| id.0).collect();
+        }
+    }
+
     pub fn clear_models(&mut self) {
         for id in self.native.models.keys().copied().collect::<Vec<_>>() {
             self.remove(ModelId(id));
@@ -384,9 +392,10 @@ impl Renderer {
         texture::upload(&self.gpu.device, &self.gpu.queue, &mut self.mipper, size, data, look)
     }
 
-    /// 아직 풀고 있는 사진의 수. 장면을 처음 열 때는 0이 될 때까지 화면을 내지 않는다.
+    /// 아직 풀고 있는 사진과 미리 만들고 있는 셰이더의 수. 장면을 처음 열 때는 0이 될 때까지
+    /// 화면을 내지 않는다.
     pub fn loading(&self) -> usize {
-        self.native.photos.as_ref().map_or(0, Photos::pending)
+        self.native.photos.as_ref().map_or(0, Photos::pending) + self.gpu.warmer.left()
     }
 
     /// 풀고 있는 사진을 모두 기다린다.
@@ -459,32 +468,21 @@ impl Renderer {
         if let Some(p) = self.native.programs.get(&known) {
             return Some(p.clone());
         }
-        let (source, defines) = self.native_source(key, kind)?;
+        let (from, mut source) = match program::source(kind, key) {
+            Some(p) => p,
+            None => {
+                // 표에 없으면 함께 온 웹 묶음에서 찾는다.
+                let found = self.materials.values().find(|m| m.key == key && m.kind == kind && m.program.is_some_and(|p| p < NATIVE))?;
+                let (from, mut source) = self.programs.get(&found.program?)?.clone();
+                source.defines = found.defines.clone();
+                (from, source)
+            }
+        };
+        let defines = std::mem::take(&mut source.defines);
         let id = self.number();
-        self.programs.insert(id, (super::scene::hash(&[&source.vertex, &source.fragment]), source));
+        self.programs.insert(id, (from, source));
         self.native.programs.insert(known, (id, defines.clone()));
         Some((id, defines))
-    }
-
-    fn native_source(&self, key: &str, kind: &str) -> Option<(program::Source, Defines)> {
-        // 손대지 않은 재질의 원문. 젖은 땅의 바탕이 된다.
-        if key.is_empty() {
-            return Some((program::LIBRARY.library.get(kind)?.clone(), Defines::new()));
-        }
-        if let Some((base, weight)) = key.rsplit_once("-weather-") {
-            let (source, defines) = self.native_source(base, kind)?;
-            return Some((program::LIBRARY.cover.patch(&source, weight.parse().ok()?), defines));
-        }
-        if let Some(s) = key.strip_prefix("shader:").and_then(|name| program::LIBRARY.weather.get(name)) {
-            return Some((s.clone(), Defines::new()));
-        }
-        if let Some(mut s) = program::patched(kind, key.strip_prefix("shader:").unwrap_or(key)) {
-            let defines = std::mem::take(&mut s.defines);
-            return Some((s, defines));
-        }
-        // 표에 없으면 함께 온 웹 묶음에서 찾는다.
-        let found = self.materials.values().find(|m| m.key == key && m.kind == kind && m.program.is_some_and(|p| p < NATIVE))?;
-        Some((self.programs.get(&found.program?)?.1.clone(), found.defines.clone()))
     }
 
     /// 재질표에서 재질을 읽어 쓰는 자료로 바꾼다.
