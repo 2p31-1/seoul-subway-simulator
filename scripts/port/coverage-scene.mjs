@@ -52,7 +52,13 @@ export function webDraws(bytes,trace){
   const shape=id=>{
     const key='g'+id;if(cache.has(key))return cache.get(key)
     const g=geometry.get(id),attributes=Object.fromEntries(Object.entries(g.attributes).filter(([,r])=>!r.instanced).map(([k,r])=>[k,{size:r.size,data:view(r)}]))
-    const index=wide(view(g.index)),out={attributes,index,hash:sha(...Object.entries(attributes).sort().flatMap(([k,a])=>[k,a.data]),index??'')}
+    const print=(attributes,index)=>({attributes,index,hash:sha(...Object.entries(attributes).sort().flatMap(([k,a])=>[k,a.data]),index??'')})
+    // 그리는 구간(drawRange) 밖의 인덱스는 다음에 쓸 빈자리다.
+    const [from,many]=g.range??[0,null];let index=wide(view(g.index)),top=0
+    if(index&&many!==null){index=index.slice(from,from+many);for(const v of index)top=Math.max(top,v+1)}
+    const out=print(attributes,index)
+    // 정점도 구간만큼만 쓴 도형은 compare가 Rust의 정점 수를 보고 이것으로 바꾼다.
+    if(top)out.used=print(Object.fromEntries(Object.entries(attributes).map(([k,a])=>[k,{...a,data:a.data.slice(0,top*a.size)}])),index)
     cache.set(key,out);return out
   }
   // 준비용으로 잠깐 만들었다 지운 물체는 목록에 남아 있어도 화면에 나오지 않는다.
@@ -61,7 +67,7 @@ export function webDraws(bytes,trace){
   // 거리 때문에 어느 패스에도 없는 물체(LOD)는 양쪽에 다 있으므로 남긴다.
   const ids=p=>p.draws?[...view(p.draws)]:[],passes=json.pass??[],main=new Set(passes.at(-1)?ids(passes.at(-1)):[])
   if(main.size)for(const p of passes)for(const id of ids(p))if(!main.has(id))gone.add(id)
-  return json.draw.filter(d=>!gone.has(d.id)).map(d=>{
+  const out=json.draw.filter(d=>!gone.has(d.id)).map(d=>{
     const i=d.instances&&instances.get(d.instances),n=i?.count??0
     const matrix=i&&view(i.matrix),color=i?.color&&view(i.color),rows=i&&new Float32Array(n*15)
     for(let k=0;k<n;k++){
@@ -72,8 +78,11 @@ export function webDraws(bytes,trace){
     return {shape:shape(d.geometry),instances:rows,material:m,key:m.name||m.key||m.type,world:d.world,order:d.order,layers:d.layers,
       cast:d.cast,receive:d.receive,culled:d.culled,kind:d.kind,range:d.range,
       owner:from('object',d.object),geometryOwner:from('geometry',d.geometry),materialOwner:from('material',d.material),
-      visible:materials.has(d.material),spans:trace?.spans.get(d.geometry),parts:trace?.parts.get(d.object)}
+      visible:materials.has(d.material),shown:!main.size||main.has(d.id),spans:trace?.spans.get(d.geometry),parts:trace?.parts.get(d.object)}
   })
+  // Rust 물체의 표시 거리를 잴 카메라. 부품만 만든 묶음에는 본 화면이 없다.
+  if(main.size)out.eye=passes.at(-1).camera?.world?.slice(12,15)
+  return out
 }
 /** Rust 시험이 Model::draws를 적은 파일 → 같은 그리기 목록. 형식은 docs/metal-parity/port-progress.md. */
 export function nativeDraws(bytes){
@@ -106,7 +115,7 @@ export function shares(draw){
 
 /** 여러 모듈이 섞인 웹 그리기에서 한 모듈의 몫만 떼어 낸다. 모듈 하나만 실행한 Rust 출력과 비교할 때 쓴다. */
 export function slice(draws,owner){
-  const out=[]
+  const out=[];out.eye=draws.eye
   for(const d of draws){
     const all=shares(d),own=all.filter(s=>s.owner===owner)
     if(!own.length)continue
@@ -181,14 +190,47 @@ export function digest(draws){
   return Object.fromEntries(Object.entries(modules).sort(([a],[b])=>a<b?-1:1))
 }
 
+// 참거짓을 수로 넘기는 셰이더 변수가 있고, JSON의 -0과 0은 같은 값으로 본다.
+const same=(a,b)=>{
+  if(typeof a==='boolean'&&typeof b==='number')a=+a
+  if(Array.isArray(a)&&Array.isArray(b))return a.length===b.length&&a.every((v,i)=>same(v,b[i]))
+  return a===b||a==null&&b==null||a!==a&&b!==b
+}
+/** 재질 값의 차이. 값이 적힌 항목만 본다. 이름 없는 웹 재질은 이름을 비교하지 않는다. */
+export function materialDifferences(web,native){
+  const out=[],say=(k,a,b)=>out.push(`재질 ${k}: 웹 ${JSON.stringify(a)?.slice(0,80)} Rust ${JSON.stringify(b)?.slice(0,80)}`)
+  for(const [k,v] of Object.entries(native)){
+    if(k==='key'||k==='name'||!(k in web))continue
+    if(k==='maps'){
+      const list=m=>Object.keys(m).sort().join(' ')
+      if(list(web.maps)!==list(v)){say('그림',list(web.maps),list(v));continue}
+      for(const [m,t] of Object.entries(v))for(const f in t)if(web.maps[m]&&f in web.maps[m]&&!same(web.maps[m][f],t[f]))say(m+' '+f,web.maps[m][f],t[f])
+    }else if(k==='uniforms'){
+      for(const [u,x] of Object.entries(v))if(u in web.uniforms&&!same(web.uniforms[u],x))say('변수 '+u,web.uniforms[u],x)
+    }else if(!same(web[k],v))say(k,web[k],v)
+  }
+  return out
+}
 /** 웹과 Rust의 그리기 목록을 짝지어 모듈별로 집계한다. only를 주면 그 모듈의 몫만 본다.
- * exact는 비트 동일, near는 f32 끝자리 limit개 이내, off는 그보다 큰 차이, missing은 짝이 없음. */
+ * exact는 비트 동일, near는 f32 끝자리 limit개 이내, off는 그보다 큰 차이, missing은 짝이 없음.
+ * unseen은 짝이 없지만 본 화면에도 나오지 않는 것(표시 거리 밖이거나 숨긴 물체)이며 차이로 세지 않는다. */
 export function compare(web,native,{only,limit=1}={}){
-  const result={},at=o=>result[o]??={exact:0,near:0,off:0,missing:0,extra:0,flags:0,worst:0,first:null}
-  const wanted=web.filter(d=>!only||shares(d).some(s=>only.has(s.owner))),free=new Set(native)
+  const result={},at=o=>result[o]??={exact:0,near:0,off:0,missing:0,extra:0,flags:0,unseen:0,worst:0,first:null}
   const size=d=>d.instances?d.instances.length/15:d.shape.attributes.position?.data.length/3||0
   // 열차마다 붙는 재질 이름의 구분은 웹에 없다.
   for(const d of native)d.key=d.key.replace(/^(Rolling stock) \w+ \//,'$1 /')
+  const corners=s=>s.attributes.position?.data.length/3||0,kept=new Set(native.map(n=>n.key+'|'+corners(n.shape)))
+  const wanted=web.filter(d=>!only||shares(d).some(s=>only.has(s.owner))).map(d=>{
+    const used=d.shape.used
+    return used&&!kept.has(d.key+'|'+corners(d.shape))&&kept.has(d.key+'|'+corners(used))?{...d,shape:used}:d
+  }),free=new Set(native)
+  const eye=web.eye,seen=n=>{
+    if(n.visible===false)return false
+    if(!eye||!n.range)return true
+    const far=Math.hypot(...n.range.center.map((v,i)=>v-eye[i]))
+    // far에 가까운 곳에서는 앞서 보이고 있었는지에 따라 달라진다. 어느 쪽인지 알 수 없으므로 빠져 있어도 된다.
+    return far>=n.range.near&&far<(n.range.far??Infinity)*(1-(n.range.hysteresis??0))
+  }
   // 내용까지 같은 것부터 짝짓는다. 칸마다 같은 도형을 같은 수만큼 두는 일이 많아 개수만으로는 다른 칸과 짝지어진다.
   // 남은 것은 조건을 줄여 짝짓는다. 첫 인스턴스의 위치가 같으면 같은 칸으로 본다.
   const rows=new Map(),content=d=>{let h=rows.get(d);if(!h)rows.set(d,h=d.instances?sha(d.instances):'');return h}
@@ -208,10 +250,23 @@ export function compare(web,native,{only,limit=1}={}){
     n.instances=list
   }
   const pair=new Map()
-  for(const key of keys){
-    const index=new Map()
-    for(const d of free){const k=key(d).join('|');index.has(k)?index.get(k).push(d):index.set(k,[d])}
-    for(const d of wanted)if(!pair.has(d)){const n=index.get(key(d).join('|'))?.shift();if(n){pair.set(d,n);free.delete(n)}}
+  for(const [n,key] of keys.entries()){
+    const index=new Map(),loose=n===7||n===8
+    // 이름을 보지 않는 짝짓기(7, 8번째)는 본 화면에 나오는 것끼리만 한다.
+    for(const d of free){if(loose&&!seen(d))continue;const k=key(d).join('|');index.has(k)?index.get(k).push(d):index.set(k,[d])}
+    for(const d of wanted)if(!pair.has(d)&&!(loose&&d.shown===false)){const n=index.get(key(d).join('|'))?.shift();if(n){pair.set(d,n);free.delete(n)}}
+  }
+  // 강물처럼 한쪽은 물체의 행렬로, 다른 쪽은 정점에 자리를 넣은 것. 세계 좌표의 정점이 같으면 같은 그림이다.
+  const placed=d=>{
+    const p=d.shape.attributes.position.data,m=d.world,o=new Float32Array(p.length)
+    for(let i=0;i<p.length;i+=3)for(let k=0;k<3;k++)o[i+k]=m[k]*p[i]+m[4+k]*p[i+1]+m[8+k]*p[i+2]+m[12+k]+0
+    return o
+  }
+  for(const d of wanted)if(!pair.has(d)&&!d.material.name&&!d.instances&&d.shape.attributes.position){
+    const at=placed(d),n=[...free].find(n=>!n.instances&&size(n)===size(d)&&!placed(n).some((v,i)=>v!==at[i]))
+    if(!n)continue
+    const set=(x,p)=>({...x,world:JSON.parse(identity),shape:{...x.shape,attributes:{...x.shape.attributes,position:{size:3,data:p}}}})
+    const same=set(d,at);free.delete(n);wanted[wanted.indexOf(d)]=same;pair.set(same,set(n,at))
   }
   const row=(o,a,b,from,to,label)=>{
     let worst=0,where=-1
@@ -227,6 +282,7 @@ export function compare(web,native,{only,limit=1}={}){
     for(const s of shares(d)){
       if(only&&!only.has(s.owner))continue
       const o=at(s.owner)
+      if(!n&&d.shown===false){o.unseen+=s.z-s.a;continue}
       if(!n){o.missing+=s.z-s.a;o.first??='짝이 없는 그리기: '+d.key;continue}
       for(let i=s.a;i<s.z;i++){
         let worst=0
@@ -244,14 +300,15 @@ export function compare(web,native,{only,limit=1}={}){
     if(n&&(!only||only.has(d.owner))){
       const o=at(d.owner)
       if(size(n)>size(d)){o.extra+=size(n)-size(d);o.first??=`${d.key}: 웹 ${size(d)}개, Rust ${size(n)}개`}
+      if(d.material.name&&n.key!==d.key){o.flags++;o.first??=`재질 이름: 웹 ${d.key} Rust ${n.key}`}
       if(d.instances&&n.shape.hash!==d.shape.hash){o.flags++;o.first??=d.key+' 인스턴스의 도형이 다름'}
       for(const f of ['visible','order','layers','cast','receive','culled'])if(n[f]!==undefined&&n[f]!==d[f]){o.flags++;o.first??=`${d.key} ${f}: 웹 ${d[f]} Rust ${n[f]}`}
       if(d.shape.index&&!isDeepStrictEqual([...d.shape.index],[...n.shape.index??[]])){o.flags++;o.first??=d.key+' 인덱스가 다름'}
       if(d.world.some((v,i)=>Math.abs(v-n.world[i])>1e-9)){o.flags++;o.first??=d.key+' 배치 행렬이 다름'}
-      if(n.material)for(const [k,v] of Object.entries(n.material))if(k!=='key'&&k!=='name'&&k in d.material&&!isDeepStrictEqual(v,d.material[k])){o.flags++;o.first??=`${d.key} 재질 ${k}: 웹 ${JSON.stringify(d.material[k])} Rust ${JSON.stringify(v)}`}
+      if(n.material)for(const text of materialDifferences(d.material,n.material)){o.flags++;o.first??=d.key+' '+text}
     }
   }
-  for(const n of free){const o=at(n.owner??'?');o.extra+=size(n);o.first??=`웹에 없는 그리기: ${n.key} ${size(n)}개`}
+  for(const n of free){const o=at(n.owner??'?');if(!seen(n)){o.unseen+=size(n);continue};o.extra+=size(n);o.first??=`웹에 없는 그리기: ${n.key} ${size(n)}개`}
   return result
 }
 export const passed=r=>!r.off&&!r.missing&&!r.extra&&!r.flags
