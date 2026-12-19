@@ -13,11 +13,12 @@ mod tests;
 use seoul_port::{
     course::Course,
     game::{Effect, Game, Key, KeyPress, Scene, Stage},
-    lines::{Journey, point_at},
+    lines::{Journey, Network, point_at},
     scene::world::view::Mode as Camera,
     seoul::{
         branches::Branch,
         driving_keys::NotchAction,
+        environment::Preferences,
         service::{self, Runs},
     },
     session::{Pick, Railway},
@@ -186,6 +187,18 @@ impl Session {
     /// Since the last call.
     pub fn orders(&mut self) -> Vec<Order> {
         std::mem::take(&mut self.orders)
+    }
+
+    /// Set out without the start screen.
+    pub fn set_out(&mut self, pick: Pick, mode: Mode) {
+        self.depart(pick, mode, None);
+    }
+    pub fn network(&self) -> &Arc<Network> {
+        &self.railway.network
+    }
+    /// The settings as the trip and the scene read them.
+    pub fn preferences(&self) -> Preferences {
+        convert::preferences(&self.ui.prefs)
     }
 
     // The scene.

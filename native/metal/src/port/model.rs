@@ -1,7 +1,7 @@
 //! What the scene code hands to the renderer: flat lists of draws whose
 //! buffers can be copied to the GPU as they are.
 use crate::geom::{Box3, Extra, Geometry, Matrix4, Sphere, Vector3, v3};
-use crate::material::{Mat, Surfaces};
+use crate::material::Mat;
 use std::sync::Arc;
 
 /// One instance as the GPU reads it: the first three rows of the columns of
@@ -232,9 +232,6 @@ pub struct ModelId(pub u64);
 /// buffers, pipelines or draw lists: only `insert` and `remove` do that,
 /// and `Surfaces::changed` says which materials are new in structure.
 pub trait SceneSink {
-    /// A new scene begins with these surfaces. Nothing of an older one is
-    /// needed any more.
-    fn open(&mut self, _: &Arc<Surfaces>) {}
     /// The model is moved in, so its buffers can go straight to the GPU.
     fn insert(&mut self, model: Model) -> ModelId;
     fn remove(&mut self, id: ModelId);

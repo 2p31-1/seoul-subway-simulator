@@ -1,0 +1,484 @@
+//! The whole game without JavaScript, apart from the window: the interface,
+//! the trip, its scene and its sound. The owner passes in events and time,
+//! puts the picture of [`Native::scene`] on the screen with the interface
+//! on top, and carries out the [`Request`]s.
+//!
+//! Everything runs on the caller's thread, except for the opening of a
+//! scene. It takes seconds, and the renderer is lent to it for that time.
+use crate::audio::Sound;
+use crate::ui::{paint::Glass, view::Patch};
+use seoul_play::{Order, Session};
+use seoul_port::{
+    audio::{Hearing, Listener},
+    course::Course,
+    game::{Effect, KeyPress, Scene, Stage},
+    lines::{Journey, Network},
+    scene::world::{
+        RailWorld,
+        controls::Stagehand,
+        lighting::{Reflection, probe_position},
+        view::{Mode as Camera, buffer_size},
+    },
+    seoul::environment::{Preferences, Quality, environmental_start},
+    session::Pick,
+    simulation::{Mode, Simulation},
+};
+use seoul_render::{frame::Frame, scene::Renderer};
+use seoul_ui::{
+    core,
+    desk::Window,
+    edit,
+    interface::{Event, Phase},
+    touch::trip::Glide,
+};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+    thread::JoinHandle,
+    time::{Duration, Instant},
+};
+use wgpu as g;
+
+/// What only the owner of the window can do.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Request {
+    /// Store the settings.
+    Save(String),
+    /// A tick of the lever on a phone.
+    Haptic(i32),
+    Fullscreen,
+    Browse(&'static str),
+}
+
+/// The scene of a trip to be made.
+struct Job {
+    ticket: u64,
+    course: Arc<Course>,
+    plan: Arc<Journey>,
+    view: Camera,
+    network: Arc<Network>,
+    preferences: Preferences,
+    window: Window,
+    now: f64,
+    wall: f64,
+}
+/// With the time until the line was read, the surroundings were built and
+/// the first picture was drawn.
+type Scenery = (Box<RailWorld>, [Duration; 3]);
+type Opened = (Box<Renderer>, Result<Scenery, String>);
+
+/// A finger or the pressed mouse on the scene.
+struct Finger {
+    id: u64,
+    at: [f32; 2],
+}
+
+pub struct Native {
+    pub session: Session,
+    device: g::Device,
+    queue: g::Queue,
+    public: PathBuf,
+    /// Absent while a scene is opened on another thread.
+    renderer: Option<Box<Renderer>>,
+    world: Option<Box<RailWorld>>,
+    opening: Option<(u64, JoinHandle<Opened>)>,
+    /// What to open after that.
+    next: Option<Job>,
+    /// Absent in silent runs.
+    pub sound: Option<Sound>,
+    requests: Vec<Request>,
+    window: Window,
+    fingers: Vec<Finger>,
+    /// Distance of two fingers.
+    spread: f64,
+    now: f64,
+    wall: f64,
+    /// The camera moved while the trip stands still.
+    moved: bool,
+    /// How long the last scene took, see `Scenery`.
+    pub took: [Duration; 3],
+    /// Frames drawn, for measurements.
+    pub drawn: usize,
+    /// What went wrong, for a replay to report.
+    pub errors: Vec<String>,
+}
+
+fn pixels(w: &Window) -> [u32; 2] {
+    [w.width, w.height].map(|v| ((v * w.scale).round() as u32).max(1))
+}
+fn draw(renderer: &mut Renderer, world: &mut RailWorld, sim: &Simulation, quality: Quality, window: &Window) {
+    let (w, h, scale) = (f64::from(window.width), f64::from(window.height), f64::from(window.scale));
+    let (width, height) = buffer_size(w, h, scale, quality, world.resolution.scale);
+    let probe = match world.lighting.reflection {
+        Reflection::Probe { index, .. } => probe_position(&world.course, index),
+        _ => Default::default(),
+    };
+    let frame = Frame {
+        eye: &world.view.eye,
+        lighting: &world.lighting,
+        weather: &world.weather,
+        seconds: sim.elapsed,
+        mirror: world.reflection.mirror.as_ref(),
+        feed: world.feed.as_ref(),
+        probe,
+        hidden_from_probe: &world.hidden_from_probe(),
+        size: [width.max(1), height.max(1)],
+        low: quality == Quality::Low,
+    };
+    renderer.frame(&frame, pixels(window));
+}
+
+impl Job {
+    /// Runs on its own thread, with the first frame so that nothing has to
+    /// be loaded when the trip begins.
+    fn run(self, mut renderer: Box<Renderer>) -> Opened {
+        let world = self.open(&mut renderer);
+        (renderer, world)
+    }
+    fn open(self, renderer: &mut Renderer) -> Result<Scenery, String> {
+        let start = Instant::now();
+        let mut sim = Simulation::new(self.course, self.plan, Mode::Drive).map_err(|e| e.to_string())?;
+        let booked = sim.plan.service.as_ref().map(|s| s.start);
+        sim.environment_start = environmental_start(&self.preferences, 0., self.wall, booked);
+        let aspect = f64::from(self.window.width / self.window.height);
+        let mut world = RailWorld::open(&sim, &self.network, self.view, aspect, renderer)?;
+        let opened = start.elapsed();
+        world.render(&sim, &self.preferences, self.now, 0., false, renderer);
+        let built = start.elapsed();
+        renderer.settle();
+        draw(renderer, &mut world, &sim, self.preferences.quality, &self.window);
+        renderer.wait();
+        let took = [opened, built, start.elapsed()];
+        Ok((Box::new(world), took))
+    }
+}
+
+impl Native {
+    /// `public` is the folder with data/, art/ and materials/. `settings` is
+    /// what was stored by [`Request::Save`].
+    pub fn new(public: &Path, settings: &str, window: Window, device: g::Device, queue: g::Queue, sound: Option<Sound>) -> Result<Self, String> {
+        let session = Session::new(public, settings, window)?;
+        Ok(Self {
+            session,
+            renderer: Some(Box::new(Renderer::new(device.clone(), queue.clone(), public.into()))),
+            device,
+            queue,
+            public: public.into(),
+            world: None,
+            opening: None,
+            next: None,
+            sound,
+            requests: vec![],
+            window,
+            fingers: vec![],
+            spread: 0.,
+            now: 0.,
+            wall: 0.,
+            moved: false,
+            took: [Duration::ZERO; 3],
+            drawn: 0,
+            errors: vec![],
+        })
+    }
+    /// Since the last call.
+    pub fn requests(&mut self) -> Vec<Request> {
+        std::mem::take(&mut self.requests)
+    }
+    /// The picture of the trip, when the window shows it.
+    pub fn scene(&self) -> Option<&g::Texture> {
+        let shown = self.session.riding() && self.world.is_some() && self.opening.is_none();
+        self.renderer.as_ref().filter(|_| shown)?.output()
+    }
+    pub fn world(&self) -> Option<&RailWorld> {
+        self.world.as_deref()
+    }
+    pub fn renderer(&self) -> Option<&Renderer> {
+        self.renderer.as_deref()
+    }
+    /// A scene is on its way.
+    pub fn opening(&self) -> bool {
+        self.opening.is_some() || self.next.is_some()
+    }
+    pub fn resize(&mut self, window: Window, touch: bool, insets: [f32; 4]) {
+        self.window = window;
+        self.session.ui.resize(window, touch, insets);
+        if let Some(world) = &mut self.world {
+            world.view.eye.aspect = f64::from(window.width / window.height);
+        }
+        self.moved = true;
+    }
+    /// Set out without the start screen.
+    pub fn depart(&mut self, pick: Pick, mode: Mode) {
+        self.session.set_out(pick, mode);
+        self.orders();
+    }
+
+    // Input.
+
+    /// Call the session with the scene, if there is one.
+    fn with<T>(&mut self, call: impl FnOnce(&mut Session, Option<&mut Stagehand>) -> T) -> T {
+        let (world, renderer) = (self.world.as_deref_mut(), self.renderer.as_deref_mut());
+        let mut scene = world.zip(renderer).map(|(world, sink)| Stagehand { world, sink });
+        let out = call(&mut self.session, scene.as_mut());
+        self.orders();
+        out
+    }
+    /// Change the camera by hand. A trip that stands still is drawn again.
+    fn look(&mut self, change: impl FnOnce(&mut Stagehand)) {
+        if !self.session.riding() {
+            return;
+        }
+        self.with(|_, scene| scene.map(change));
+        self.moved = true;
+    }
+    pub fn event(&mut self, event: Event) -> bool {
+        let used = self.with(|session, scene| session.event(scene, event.clone()));
+        match event {
+            Event::Point { phase, id, x, y, touch } => self.point(phase, id, [x, y], touch, used),
+            Event::Leave => self.look(|scene| scene.follow_mouse(0., 0.)),
+            Event::Blur => self.fingers.clear(),
+            _ => (),
+        }
+        used
+    }
+    fn point(&mut self, phase: Phase, id: u64, at: [f32; 2], touch: bool, used: bool) {
+        match phase {
+            Phase::Down if !used => {
+                self.look(|scene| scene.follow_mouse(0., 0.));
+                self.fingers.push(Finger { id, at });
+                self.spread = 0.;
+            }
+            Phase::Move => {
+                let Some(finger) = self.fingers.iter_mut().find(|f| f.id == id) else {
+                    if !touch {
+                        self.hover(at);
+                    }
+                    return;
+                };
+                let [dx, dy] = [at[0] - finger.at[0], at[1] - finger.at[1]].map(f64::from);
+                finger.at = at;
+                if let [a, b] = &self.fingers[..] {
+                    let distance = f64::from((a.at[0] - b.at[0]).hypot(a.at[1] - b.at[1]));
+                    let before = std::mem::replace(&mut self.spread, distance);
+                    if before != 0. {
+                        self.look(|scene| scene.zoom((before - distance) * 7.5));
+                    }
+                } else {
+                    self.look(|scene| scene.world.view.drag(dx, dy, touch));
+                }
+            }
+            Phase::Up | Phase::Cancel => self.fingers.retain(|f| f.id != id),
+            Phase::Down => (),
+        }
+    }
+    /// The free mouse turns the head, if that is wanted.
+    fn hover(&mut self, at: [f32; 2]) {
+        let game = self.session.game().filter(|g| g.stage == Stage::On);
+        if game.is_some_and(|g| g.preferences.mouse_look) {
+            let [x, y] = [at[0] / self.window.width, at[1] / self.window.height].map(|v| f64::from(v) * 2. - 1.);
+            self.with(|_, scene| scene.map(|scene| scene.follow_mouse(x, y)));
+        }
+    }
+    /// Scrolled by points, positive to the right and down.
+    pub fn wheel(&mut self, [x, y]: [f32; 2], [dx, dy]: [f32; 2], shift: bool) {
+        if self.event(Event::Wheel { x, y, dx, dy }) {
+            return;
+        }
+        let amount = f64::from(if dy != 0. { dy } else { dx });
+        self.look(|scene| {
+            if shift && scene.mode() == Camera::Cab {
+                scene.move_cab(amount * 0.0007);
+            } else {
+                scene.zoom(amount);
+            }
+        });
+    }
+    /// Clicked twice on the scene.
+    pub fn reset_view(&mut self) {
+        let Some(sim) = self.session.game().map(|g| &g.sim) else { return };
+        if let Some(world) = self.world.as_deref_mut() {
+            world.view.release_mouse();
+            world.reset(sim);
+            self.moved = true;
+        }
+    }
+    pub fn key(&mut self, press: KeyPress, down: bool) -> bool {
+        self.with(|session, scene| session.key(scene, press, down))
+    }
+    pub fn edit(&mut self, key: edit::Key) -> bool {
+        self.with(|session, scene| session.edit(scene, key))
+    }
+    pub fn hide(&mut self, hidden: bool) {
+        if hidden {
+            self.with(|session, scene| session.hide(scene));
+        }
+        // No frame comes that could pause the sound.
+        if let Some(sound) = &self.sound {
+            sound.hold(hidden);
+        }
+    }
+
+    // Frames.
+
+    /// Move on to `now`, in ms of a clock that never runs back, and draw
+    /// the scene. `wall` is in ms since 1970. Returns what has changed in
+    /// the interface.
+    pub fn frame(&mut self, now: f64, wall: f64) -> Vec<Patch> {
+        (self.now, self.wall) = (now, wall);
+        self.receive();
+        let glide = self.world.as_ref().map(|w| {
+            let glide = &w.view.flight.glide;
+            Glide { speed: glide.speed, height: glide.height, boost: glide.boost, boosting: glide.boosting }
+        });
+        let patches = self.with(|session, scene| session.frame(scene, now, wall, glide));
+        self.draw();
+        self.mix();
+        patches.into_iter().map(patch).collect()
+    }
+    fn draw(&mut self) {
+        let moved = std::mem::take(&mut self.moved);
+        let Some(game) = self.session.game().filter(|_| self.session.riding()) else { return };
+        let (Some(world), Some(renderer)) = (self.world.as_deref_mut(), self.renderer.as_deref_mut()) else { return };
+        let running = matches!(game.stage, Stage::On | Stage::Finish);
+        if !running {
+            if !moved {
+                return;
+            }
+            world.render(&game.sim, &game.preferences, self.now, 0., false, renderer);
+        }
+        let quality = game.preferences.quality;
+        if quality == Quality::Auto {
+            world.resolution.sample(self.now);
+        }
+        draw(renderer, world, &game.sim, quality, &self.window);
+        self.drawn += 1;
+    }
+    fn hearing(&self) -> Option<Hearing> {
+        let (game, world) = (self.session.game()?, self.world.as_ref()?);
+        let p = &game.preferences;
+        Some(Hearing {
+            listener: match world.audio_mode() {
+                Camera::Cab => Listener::Cab,
+                Camera::Passenger => Listener::Passenger,
+                Camera::Window => Listener::Window,
+                Camera::Front => Listener::Front,
+                _ => Listener::Exterior,
+            },
+            paused: game.stage != Stage::On,
+            volume: if p.muted { 0. } else { p.volume * world.view.audibility() },
+            rate: game.rate,
+            car: world.view.listener_car(),
+            passing: world.others.traffic.distance,
+        })
+    }
+    fn mix(&mut self) {
+        if let (Some(hearing), Some(game), Some(sound)) = (self.hearing(), self.session.game(), &mut self.sound) {
+            sound.mix(&game.sim, &hearing, self.now / 1000.);
+        }
+    }
+
+    // Scenes.
+
+    fn orders(&mut self) {
+        for order in self.session.orders() {
+            match order {
+                Order::Open { ticket, course, plan, view } => {
+                    self.close();
+                    self.next = Some(Job {
+                        ticket,
+                        course,
+                        plan,
+                        view,
+                        network: self.session.network().clone(),
+                        preferences: self.session.preferences(),
+                        window: self.window,
+                        now: self.now,
+                        wall: self.wall,
+                    });
+                }
+                Order::Close => self.close(),
+                Order::Sound(effect) => self.hear(effect),
+                Order::Save(settings) => self.requests.push(Request::Save(settings)),
+                Order::Haptic(notch) => self.requests.push(Request::Haptic(notch)),
+                Order::Fullscreen => self.requests.push(Request::Fullscreen),
+                Order::Browse(url) => self.requests.push(Request::Browse(url)),
+            }
+        }
+        self.start();
+    }
+    fn hear(&mut self, effect: Effect) {
+        match effect {
+            Effect::Event(name, at) => {
+                if let (Some(sound), Some(game)) = (&mut self.sound, self.session.game()) {
+                    sound.event((name, at), &game.sim, self.now / 1000.);
+                }
+            }
+            _ => self.mix(),
+        }
+    }
+    /// Forget the scene of the trip.
+    fn close(&mut self) {
+        self.next = None;
+        self.fingers.clear();
+        if let Some(sound) = &mut self.sound {
+            sound.leave();
+        }
+        if let (Some(world), Some(renderer)) = (self.world.take(), self.renderer.as_deref_mut()) {
+            world.dispose(renderer);
+        }
+    }
+    /// Begin to open the scene that waits, once the renderer is here.
+    fn start(&mut self) {
+        if self.opening.is_some() {
+            return;
+        }
+        if let Some(job) = self.next.take() {
+            let renderer = self.renderer.take().expect("nothing else borrows it");
+            let ticket = job.ticket;
+            self.session.progress(ticket, "선로와 재질 불러오는 중");
+            let thread = std::thread::Builder::new().name("scene".into());
+            self.opening = Some((ticket, thread.spawn(|| job.run(renderer)).expect("a thread")));
+        }
+    }
+    /// Take back the renderer and a finished scene.
+    fn receive(&mut self) {
+        let Some((ticket, thread)) = self.opening.take_if(|o| o.1.is_finished()) else { return };
+        let (renderer, world) = thread.join().unwrap_or_else(|_| {
+            let new = Renderer::new(self.device.clone(), self.queue.clone(), self.public.clone());
+            (Box::new(new), Err("장면을 만드는 중에 멈췄습니다.".into()))
+        });
+        self.renderer = Some(renderer);
+        match world {
+            Ok((world, took)) => {
+                self.took = took;
+                if let Some(sound) = &mut self.sound {
+                    sound.depart(&world.course.line, self.now / 1000.);
+                }
+                self.world = Some(world);
+                let (now, window) = (self.now, self.window);
+                let wanted = self.with(|session, scene| {
+                    let scene = scene.expect("both are here");
+                    scene.world.view.eye.aspect = f64::from(window.width / window.height);
+                    session.opened(ticket, scene, now)
+                });
+                if !wanted {
+                    // Cancelled, or another trip was chosen meanwhile.
+                    let next = self.next.take();
+                    self.close();
+                    self.next = next;
+                }
+            }
+            Err(error) => {
+                eprintln!("장면: {error}");
+                self.errors.push(error);
+                self.session.failed(ticket);
+            }
+        }
+        self.orders();
+    }
+}
+
+fn patch(p: core::Patch) -> Patch {
+    let glass = p.glass.iter().map(|g| Glass { rect: g.rect, radius: g.radius, sigma: g.sigma, opacity: g.opacity });
+    Patch { size: p.size, rect: p.rect, glass: glass.collect(), pixels: p.pixels }
+}

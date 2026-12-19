@@ -1584,7 +1584,9 @@ dependencies = [
  "pollster",
  "rail-core",
  "seoul-canvas",
+ "seoul-play",
  "seoul-port",
+ "seoul-render",
  "seoul-ui",
  "serde",
  "serde_json",
@@ -1614,6 +1616,25 @@ dependencies = [
  "seoul-math",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "seoul-render"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "glam",
+ "image",
+ "log",
+ "naga",
+ "objc2-metal 0.3.2",
+ "png",
+ "pollster",
+ "seoul-canvas",
+ "seoul-port",
+ "serde",
+ "serde_json",
+ "wgpu",
 ]
 
 [[package]]

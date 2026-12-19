@@ -527,9 +527,6 @@ fn poolable(s: &geom::Geometry) -> bool {
 }
 
 impl SceneSink for Renderer {
-    fn open(&mut self, kit: &Arc<Surfaces>) {
-        self.surfaces(kit.clone());
-    }
     fn insert(&mut self, model: Model) -> ModelId {
         self.sync_surfaces();
         let address = |s: &Shape| match s {

@@ -19,6 +19,8 @@ mod host;
 #[cfg(target_vendor = "apple")]
 pub(crate) mod live;
 mod map;
+#[cfg(target_os = "macos")]
+pub(crate) mod native;
 mod navigation;
 mod screen;
 mod trip;

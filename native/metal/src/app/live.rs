@@ -7,14 +7,14 @@ use crate::{
         page::{Setup, wall_clock},
         worker::{Order, Update, Worker},
     },
-    ui::{event::Event, pass::Pass},
+    ui::event::Event,
 };
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
     time::Instant,
 };
-use wgpu as g;
+use super::screen::Screen;
 use winit::{
     application::ApplicationHandler,
     dpi::LogicalSize,
@@ -680,7 +680,7 @@ pub fn replay(
     }
 }
 
-fn report(name: &str, times: &mut [f64]) {
+pub(super) fn report(name: &str, times: &mut [f64]) {
     if times.is_empty() {
         return;
     }
@@ -698,7 +698,7 @@ fn report(name: &str, times: &mut [f64]) {
 }
 
 /// Resident size of this process in MB, as ps counts it.
-fn resident() -> f64 {
+pub(super) fn resident() -> f64 {
     let id = std::process::id().to_string();
     let out = std::process::Command::new("ps")
         .args(["-o", "rss=", "-p", &id])
