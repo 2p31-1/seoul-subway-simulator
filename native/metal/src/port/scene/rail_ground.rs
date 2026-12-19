@@ -10,7 +10,7 @@ use crate::js;
 use crate::lines::smoothstep;
 use crate::material::{Mat, Material, mat};
 use crate::texture::{Filter, Format, Texture};
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 // OpenStreetMap contributors, South Korea extract (Dec 2026). Both ends
 // of each bridge run in metres on the same grid as scripts/seoul/extract.py.
@@ -319,16 +319,19 @@ pub fn bank_texels() -> Vec<u8> {
     texels
 }
 const RAIL_BANK: Mat = mat("rail-bank");
+static BANK: LazyLock<Material> = LazyLock::new(|| {
+    let map = Texture {
+        srgb: true,
+        mipmaps: true,
+        min: Filter::LinearMipLinear,
+        mag: Filter::Linear,
+        ..Texture::pixels(bank_texels(), BANK_SIZE as u32, BANK_SIZE as u32, Format::Rgba8).repeating()
+    };
+    Material { map: Some(Arc::new(map)), roughness: 1., ..Material::standard() }
+});
 pub fn bank_surface(b: &Batch) -> Mat {
     if !b.kit.has(RAIL_BANK) {
-        let map = Texture {
-            srgb: true,
-            mipmaps: true,
-            min: Filter::LinearMipLinear,
-            mag: Filter::Linear,
-            ..Texture::pixels(bank_texels(), BANK_SIZE as u32, BANK_SIZE as u32, Format::Rgba8).repeating()
-        };
-        b.kit.set("rail-bank", Material { map: Some(Arc::new(map)), roughness: 1., ..Material::standard() });
+        b.kit.set("rail-bank", BANK.clone());
     }
     RAIL_BANK
 }
