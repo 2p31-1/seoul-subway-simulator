@@ -11,7 +11,7 @@ export const drives=[
   {id:'oksu-portal',note:'금호 쪽 터널에서 옥수로 진출, 운전실',
     route:'K3',station:'옥수',offset:-560,speed:55,acts:ride,seconds:45,every:3},
   {id:'seoul-portal',note:'1호선 서울역에서 남영 쪽 갱구로 진출, 운전실',
-    route:'K1',station:'서울역',offset:60,speed:40,acts:ride,seconds:45,every:3},
+    route:'K1',station:'서울역',offset:60,speed:40,acts:ride,seconds:45,every:1},
   {id:'cheongnyangni-portal',note:'1호선 청량리에서 회기 쪽 갱구로 진출, 운전실',
     route:'K1',dir:-1,station:'청량리',offset:20,speed:40,acts:ride,seconds:45,every:3},
   {id:'namyeong-tunnel',note:'1호선 남영에서 서울역 쪽 갱구로 진입, 앞 시점',

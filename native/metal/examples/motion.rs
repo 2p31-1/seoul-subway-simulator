@@ -71,6 +71,8 @@ fn run() -> Result<(), String> {
 
     let size = drive.size;
     let mut renderer = Renderer::headless(public)?;
+    // As the app does while the start screen is shown.
+    renderer.warm();
     let mut posed = Posed::open(&pose, size[0] as f64 / size[1] as f64, &mut renderer)?;
     renderer.settle();
     posed.draw(&mut renderer, size);
