@@ -71,7 +71,9 @@ const variants={
     notice:`s.changeover.active={power:'AC'};s.changeover.power='DC';s.changeover.notice='절연구간 예고 · AC 전환';s.changeover.location='남태령~선바위';s.changeover.distance=249.5;g.hud.update(1)`,
     'notice-awake':awake,
     blocked:close+`;s.changeover.tractionBlocked=true;s.changeover.notice='AC 전환 필요';s.changeover.distance=0;g.hud.update(1)`,
-    'blocked-cab':open('cab')
+    'blocked-cab':open('cab'),
+    // Past the mark as well: the direction has no room beside the power.
+    missed:close+`;s.speed=0;s.phase='missed';g.hud.update(1)`
   },
   'hud-regen':{
     cab:`s.brakes.regen=.353;s.brakes.air=.004;g.hud.update(1);`+open('cab'),
@@ -208,7 +210,9 @@ try{
     await page.evaluate(()=>document.fonts.ready)
     await page.evaluate(reading)
     await page.evaluate(n=>__states[n](),bases[name]??name)
-    await page.addStyleTag({content:`*,:before,:after{transition:none!important;animation:none!important}
+    // The web build puts font-variant-numeric before the font of these rules,
+    // which resets it.
+    await page.addStyleTag({content:`.dial strong,#kst,.touch-cab #kmh{font-variant-numeric:normal!important}*,:before,:after{transition:none!important;animation:none!important}
       html,body,#app,#game{background:none!important}#view,#toast{visibility:hidden!important}`})
     if(gestures){
       const state=await page.evaluate(()=>touchLink.read(__metalGame))
@@ -235,7 +239,9 @@ try{
         const data=await page.evaluate(()=>{
           const game=document.querySelector('#game')
           const {journey,trip,show}=touchLink.read(__metalGame)
-          return {journey,trip,boxes:__measure(),show:{...show,
+          // States change the view on the instruments alone.
+          const [view,car,seated]=__metalGame.hud.shown
+          return {journey,trip,boxes:__measure(),show:{...show,view,car,seated,
             sheet:[...document.querySelectorAll('.sheet')].find(e=>!e.hidden)?.id.slice(6)??null,
             awake:game.classList.contains('awake'),lefty:game.classList.contains('lefty'),
             gripped:document.querySelector('#driver').classList.contains('gripped')}}
