@@ -445,7 +445,7 @@ impl Simulation {
             change.update(self.position, automatic);
         }
     }
-    fn update_brakes(&mut self, dt: f64) {
+    pub fn update_brakes(&mut self, dt: f64) {
         let emergency = self.notch == -9;
         let manual = clamp(-self.notch as f64 / 8., 0., 1.);
         let assist =

@@ -239,6 +239,7 @@ fn draw(m: &Model, d: &Draw, kit: &crate::material::Surfaces) -> Value {
         ("receive", d.receive_shadow.into()),
         ("culled", d.culled.into()),
         ("order", d.order.into()),
+        ("depth", d.depth.is_some().into()),
         ("layers", d.layers.into()),
         ("visible", (d.visible && shown(d.node)).into()),
         ("range", d.range.map(|r| nums(&[r.center.x, r.center.y, r.center.z, r.near, r.far, r.hysteresis])).into()),

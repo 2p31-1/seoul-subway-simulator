@@ -20,7 +20,15 @@ const run=async p=>{
   for(let i=0;i<400&&quiet<5;i++){await new Promise(r=>setTimeout(r,30));host.render(now+=250);quiet=host.pending()?0:quiet+1}
   const w=host.world,c=w.course
   const chunks=[...w.track].map(([i,b])=>{const ids=[];b.group.traverse(o=>ids.push(o.id));return {index:i,objects:ids}})
-  return {buffer:host.take(),port:JSON.stringify({line:c.line,dir:c.dir,track:{...c.track,service:undefined},chunks}),errors:host.errors}
+  // 타는 편성과 마주 오는 편성. 재질은 묶음의 물체 번호로 찾는다.
+  const trains=[w.train,w.traffic?.other].filter(t=>t?.cars[0]?.visible).map(t=>{
+    const objects=[]
+    for(const car of t.cars)car.traverse(o=>{if(o.isMesh&&o.geometry.attributes.railFinish)objects.push(o.id)})
+    return {code:t===w.train?(c.line.train.code==='KeX'?'KeX':c.line.code):c.line.code,vehicle:t===w.train?c.line.train.number:null,
+      own:t===w.train,car:w.listenerCar,objects,cars:t.cars.map(car=>[...car.matrixWorld.elements])}
+  })
+  const frame=host.take()
+  return {buffer:frame,port:JSON.stringify({trains,line:c.line,dir:c.dir,track:{...c.track,service:undefined},chunks}),errors:host.errors}
 }
 for(const p of selectPoses(await loadPoses(),[term])){
   const context=load(fs.readFileSync(code,'utf8'),code)
