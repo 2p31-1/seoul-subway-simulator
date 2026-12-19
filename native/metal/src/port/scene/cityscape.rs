@@ -8,13 +8,14 @@ use super::building_clearance::{fit_building, inside_building};
 use super::distant_city::{self, DistantCity};
 use super::geometry::{Batch, OnStreet};
 use super::infill::load_seoul_buildings;
-use super::land::{Land, Towers};
+use super::land::{Cell, Land, Towers};
 use super::materials::LightMode;
 use super::riverbus::river_bus_footprint;
 use super::road_network::RoadNetwork;
 use super::seoul_facades::{BARK, SeoulBlock, SeoulBlocks, seoul_building_height};
 use super::seoul_icons::{SeoulIcons, seoul_icon};
 use super::seoul_landmarks::{noryangjin_market, on_horizon};
+use super::street_finish::Streets;
 use crate::course::Course;
 use crate::js;
 use crate::material::Surfaces;
@@ -28,28 +29,38 @@ type Key = (i32, i32);
 fn key(x: f64, z: f64) -> Key {
     ((x / TILE).floor() as i32, (z / TILE).floor() as i32)
 }
+/// The 250 m cell of the streets.
+fn street_cell(x: f64, z: f64) -> Cell {
+    ((x / 250.).floor() as i32, (z / 250.).floor() as i32)
+}
 
 /// Every mapped building by tile. The same for all lines.
 pub struct Blocks {
     tiles: HashMap<Key, Vec<SeoulBlock>>,
+    /// The tiles as the records first name them, like the `Map` of the web.
+    order: Vec<Key>,
     /// Places in `tiles` of those seen from beyond 12 tiles.
     skyline: HashMap<Key, Vec<u32>>,
 }
 impl Blocks {
     pub fn new(rows: Vec<SeoulBlock>) -> Self {
         let (mut tiles, mut skyline) = (HashMap::<Key, Vec<SeoulBlock>>::new(), HashMap::<Key, Vec<u32>>::new());
+        let mut order = vec![];
         for b in rows {
             if river_bus_footprint(b.x, b.z) || seoul_icon(b.x, b.z, false) {
                 continue;
             }
             let k = key(b.x, b.z);
-            let tile = tiles.entry(k).or_default();
+            let tile = tiles.entry(k).or_insert_with(|| {
+                order.push(k);
+                vec![]
+            });
             if on_horizon(b.x, b.z, b.h) || seoul_icon(b.x, b.z, true) {
                 skyline.entry(k).or_default().push(tile.len() as u32);
             }
             tile.push(b);
         }
-        Self { tiles, skyline }
+        Self { tiles, order, skyline }
     }
     /// Read once and kept while any line uses them.
     pub fn load() -> Result<Arc<Self>, String> {
@@ -86,8 +97,6 @@ pub struct City {
     pub blocks: Arc<Blocks>,
     pub background: Background,
     pub park: Parking,
-    /// `onStreet` for the roads on screen.
-    pub streets: Option<OnStreet>,
     fitted: HashMap<Key, OnceLock<Fitted>>,
 }
 impl City {
@@ -96,7 +105,7 @@ impl City {
         blocks: Arc<Blocks>, background: Background, park: Parking,
     ) -> Self {
         let fitted = blocks.tiles.keys().map(|k| (*k, OnceLock::new())).collect();
-        Self { course, kit, land, clearance, roads, blocks, background, park, streets: None, fitted }
+        Self { course, kit, land, clearance, roads, blocks, background, park, fitted }
     }
     /// A record with its outline cut back from the roads.
     fn footprint(&self, k: Key, i: usize) -> Cow<'_, SeoulBlock> {
@@ -123,14 +132,22 @@ impl City {
         }
         top
     }
-    fn blocks(&self, name: &'static str) -> SeoulBlocks {
+    /// `onStreet` for a viewer in a cell of the roads. The web lays the 5x5
+    /// streets around the viewer before it builds anything here, so the
+    /// answer does not depend on which of them have arrived.
+    fn streets(&self, (u, v): Cell) -> OnStreet {
+        let tiles = (u - 2..=u + 2).flat_map(|i| (v - 2..=v + 2).map(move |j| (i, j))).collect();
+        Streets { roads: self.roads.clone(), tiles: Arc::new(tiles) }.check()
+    }
+    fn blocks(&self, name: &'static str, near: Cell) -> SeoulBlocks {
         let mut b = SeoulBlocks::new(&self.course, &self.kit, name);
-        b.batch.streets = self.streets.clone();
+        b.batch.streets = Some(self.streets(near));
         b
     }
-    /// One detailed tile with its shops, stairwells and trees.
-    pub fn tile(&self, k: Key, mode: LightMode) -> Model {
-        let mut b = self.blocks("Seoul tile");
+    /// One detailed tile with its shops, stairwells and trees, for a viewer
+    /// in the cell `near` of the roads.
+    pub fn tile(&self, k: Key, mode: LightMode, near: Cell) -> Model {
+        let mut b = self.blocks("Seoul tile", near);
         let land = &*self.land;
         let floor = &self.clearance;
         for (i, row) in self.blocks.tile(k).iter().enumerate() {
@@ -147,9 +164,10 @@ impl City {
     /// Everything between the detailed tiles and the haze.
     pub fn horizon(&self, cx: f64, cz: f64, mode: LightMode) -> Horizon {
         const NO: f64 = f64::NEG_INFINITY;
-        let mut b = self.blocks("Seoul skyline");
-        let roads = self.blocks("Distant road bridges").batch;
-        let parked = self.blocks("Parked cars").batch;
+        let near = street_cell(cx, cz);
+        let mut b = self.blocks("Seoul skyline", near);
+        let roads = self.blocks("Distant road bridges", near).batch;
+        let parked = self.blocks("Parked cars", near).batch;
         let land = &*self.land;
         let mut towers = vec![];
         (self.background)(&b.batch, cx, cz, &mut |row| {
@@ -219,7 +237,7 @@ impl City {
     }
     pub fn make(&self, job: Job) -> Piece {
         match job {
-            Job::Tile(k, mode) => Piece::Tile(self.tile(k, mode)),
+            Job::Tile(k, mode, near) => Piece::Tile(self.tile(k, mode, near)),
             Job::Horizon([x, z], mode) => Piece::Horizon(self.horizon(f64::from_bits(x), f64::from_bits(z), mode)),
         }
     }
@@ -233,14 +251,15 @@ pub struct Horizon {
 /// Something to build on another thread with `City::make`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Job {
-    Tile(Key, LightMode),
+    /// With the cell of the roads the viewer is in.
+    Tile(Key, LightMode, Cell),
     /// The bits of the viewer's x and z.
     Horizon([u64; 2], LightMode),
 }
 impl std::hash::Hash for Job {
     fn hash<H: std::hash::Hasher>(&self, h: &mut H) {
         match *self {
-            Self::Tile(k, mode) => (k, mode as u8).hash(h),
+            Self::Tile(k, mode, near) => (k, mode as u8, near).hash(h),
             Self::Horizon(at, mode) => (at, mode as u8).hash(h),
         }
     }
@@ -287,14 +306,17 @@ pub struct Skyline {
     bark: Option<bool>,
 }
 impl Skyline {
-    pub fn new(city: Arc<City>, towers: &Towers) -> Self {
+    /// `towers` in the order of their file.
+    pub fn new(city: Arc<City>, towers: impl IntoIterator<Item = [f64; 6]>) -> Self {
+        // Distant boxes run into each other. Which of two is seen depends on
+        // their order, so it must not be that of a hash map.
         let mut distant = DistantCity::default();
-        for row in city.blocks.tiles.values().flatten() {
+        for row in city.blocks.order.iter().flat_map(|k| city.blocks.tile(*k)) {
             if row.h >= 22. && !seoul_icon(row.x, row.z, true) {
                 distant.add(row, false);
             }
         }
-        for &[x, z, w, l, yaw, h] in towers.values().flatten() {
+        for [x, z, w, l, yaw, h] in towers {
             if h < 22. || seoul_icon(x, z, true) || river_bus_footprint(x, z) {
                 continue;
             }
@@ -365,7 +387,7 @@ impl Skyline {
         missing.sort_by_key(|k| ((k.0 - here.0).abs().max((k.1 - here.1).abs()), *k));
         for k in missing {
             self.asked.insert(k, mode);
-            jobs.push(Job::Tile(k, mode));
+            jobs.push(Job::Tile(k, mode, street_cell(x, z)));
         }
         jobs
     }
@@ -401,7 +423,7 @@ impl Skyline {
     /// Put a finished piece on screen, unless the viewer has moved on.
     pub fn accept(&mut self, sink: &mut dyn SceneSink, job: Job, piece: Piece) {
         match (job, piece) {
-            (Job::Tile(k, mode), Piece::Tile(model)) => {
+            (Job::Tile(k, mode, _), Piece::Tile(model)) => {
                 if self.asked.get(&k) != Some(&mode) {
                     return;
                 }
@@ -446,6 +468,7 @@ impl Skyline {
 
 #[cfg(test)]
 mod tests {
+    use super::super::land::Towers;
     use super::*;
     use crate::geom::Matrix4;
     use crate::model::{Instance, Shape};
@@ -526,7 +549,7 @@ mod tests {
             });
             let city = City::new(course, kit.clone(), Arc::new(Ground), Box::new(covered), network(), blocks.clone(), background, park);
             let mut stage = Stage::default();
-            let mut skyline = Skyline::new(Arc::new(city), &towers);
+            let mut skyline = Skyline::new(Arc::new(city), towers.values().flat_map(|t| t.iter().copied()));
             let eyes = input["eyes"].list().iter().map(Value::nums);
             let views = eyes.map(|eye| {
                 let (x, z) = (eye[0], eye[1]);
@@ -559,7 +582,7 @@ mod tests {
                 };
                 let mut rows = find("distant-seoul").unwrap().draws[0].instances.clone();
                 rows.sort_by(|a, b| bytemuck::cast_ref::<_, [f32; 15]>(a).partial_cmp(bytemuck::cast_ref(b)).unwrap());
-                let icons = find("Seoul landmarks").map_or(0, |m| {
+                let icons = find("seoul-icons").map_or(0, |m| {
                     m.draws.iter().filter(|d| d.visible).map(|d| if let Shape::Standard(g) = &d.shape { g.indices.len() } else { 0 }).sum()
                 });
                 let roof = |i: i32| skyline.city.roof(x + (i % 20 - 10) as f64 * 37., z + (i / 20 - 10) as f64 * 41.);
@@ -619,7 +642,7 @@ mod tests {
         load_seoul_trees(&kit);
         let city = City::new(course, kit, Arc::new(Ground), Box::new(covered), network, blocks, Box::new(|_, _, _, _| ()), park);
         let t = Cpu::now();
-        let skyline = Skyline::new(Arc::new(city), &towers);
+        let skyline = Skyline::new(Arc::new(city), towers.values().flat_map(|t| t.iter().copied()));
         println!("index of distant towers {:?}", t.elapsed());
         let (city, night) = (&skyline.city, LightMode::Night);
         let t = Cpu::now();
@@ -632,7 +655,7 @@ mod tests {
                 for a in i - 3..=i + 3 {
                     for b in j - 3..=j + 3 {
                         let t = Cpu::now();
-                        let model = city.tile((a, b), night);
+                        let model = city.tile((a, b), night, street_cell(x, z));
                         let n = model.draws.iter().map(|d| d.instances.len()).sum();
                         times.push((t.elapsed().as_secs_f64() * 1e3, n));
                     }

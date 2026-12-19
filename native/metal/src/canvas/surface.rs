@@ -740,29 +740,100 @@ impl Surface {
     }
     /// Coverage in 0..=255 per device pixel, multiplied by one colour.
     pub fn mask(&mut self, x: i32, y: i32, w: usize, h: usize, coverage: &[u8], c: Color) {
+        self.stamp(&Self::tinted(w, h, coverage, c), x, y);
+    }
+    /// One colour with a coverage for each pixel.
+    pub fn tinted(w: usize, h: usize, coverage: &[u8], c: Color) -> Image {
         let mut tile = Surface::new(w, h);
         let [r, g, b, a] = c.0;
         for (p, &v) in tile.pixels.chunks_exact_mut(4).zip(coverage) {
             let k = a * f32::from(v);
             p.copy_from_slice(&[r * k, g * k, b * k, k].map(|v| v.round() as u8));
         }
-        let image = tile.image();
+        tile.image()
+    }
+    /// Put all of an opaque surface into a rectangle of pixels, regardless of
+    /// transform and clip. Takes a fraction of the time of `image_in` when
+    /// the size changes, and interpolates between neighbours only.
+    pub fn lay(&mut self, from: &Surface, to: Rect) {
+        let span = |at: f64, side: f64, limit: usize| {
+            let end = |v: f64| (v - 0.5).ceil().clamp(0., limit as f64) as usize;
+            end(at)..end(at + side)
+        };
+        let (across, down) = (span(to.x, to.w, self.width), span(to.y, to.h, self.height));
+        if across.is_empty() || down.is_empty() {
+            return;
+        }
+        // The pixels before and after each place, and 1/256 of the way between.
+        let steps = |range: std::ops::Range<usize>, at: f64, side: f64, n: usize| -> Vec<(usize, usize, u32)> {
+            let k = n as f64 / side;
+            let place = |i: usize| {
+                let v = ((i as f64 + 0.5 - at) * k - 0.5).clamp(0., (n - 1) as f64);
+                let i = (v * 256. + 0.5) as usize;
+                (i / 256, (i / 256 + 1).min(n - 1), (i % 256) as u32)
+            };
+            range.map(place).collect()
+        };
+        let columns = steps(across.clone(), to.x, to.w, from.width);
+        let rows = steps(down.clone(), to.y, to.h, from.height);
+        let plain = columns.iter().all(|c| c.2 == 0) && columns.last().unwrap().0 - columns[0].0 == columns.len() - 1;
+        let long = columns.len() * 4;
+        let stretched = |y: usize, out: &mut [u8]| {
+            let row = &from.pixels[y * from.width * 4..][..from.width * 4];
+            if plain {
+                return out.copy_from_slice(&row[columns[0].0 * 4..][..long]);
+            }
+            let at = |i: usize| u32::from_le_bytes([row[i * 4], row[i * 4 + 1], row[i * 4 + 2], row[i * 4 + 3]]);
+            for (o, &(a, b, f)) in out.chunks_exact_mut(4).zip(&columns) {
+                // Two channels at once, with room for a product between them.
+                let (a, b) = (at(a), at(b));
+                let mix = |a: u32, b: u32| (((a & 0xff00ff) * (256 - f) + (b & 0xff00ff) * f + 0x800080) >> 8) & 0xff00ff;
+                o.copy_from_slice(&(mix(a, b) | mix(a >> 8, b >> 8) << 8).to_le_bytes());
+            }
+        };
+        // The last two rows, which the next one mostly needs again.
+        let mut kept = [(usize::MAX, vec![0u8; long]), (usize::MAX, vec![0u8; long])];
+        for (y, (a, b, f)) in down.zip(rows) {
+            let out = &mut self.pixels[(y * self.width + across.start) * 4..][..long];
+            if f == 0 && plain {
+                stretched(a, out);
+                continue;
+            }
+            if kept[0].0 != a {
+                kept.swap(0, 1);
+            }
+            for (slot, want) in kept.iter_mut().zip([a, b]) {
+                if slot.0 != want {
+                    stretched(want, &mut slot.1);
+                    slot.0 = want;
+                }
+            }
+            for ((o, &p), &q) in out.iter_mut().zip(&kept[0].1).zip(&kept[1].1) {
+                *o = ((u32::from(p) * (256 - f) + u32::from(q) * f + 128) >> 8) as u8;
+            }
+        }
+    }
+    /// Draw a picture pixel by pixel, whatever the transform is.
+    pub fn stamp(&mut self, image: &Image, x: i32, y: i32) {
         let m = self.matrix;
         self.set_matrix(Matrix::ONE);
-        self.image_in(
-            &image,
-            Rect {
-                x: f64::from(x),
-                y: f64::from(y),
-                w: w as f64,
-                h: h as f64,
-            },
-            0,
-        );
+        let at = Rect { x: f64::from(x), y: f64::from(y), w: image.width() as f64, h: image.height() as f64 };
+        self.image_in(image, at, 0);
         self.set_matrix(m);
+    }
+    /// The picture covers as many pixels as it has, without turning. Between
+    /// these nothing can be interpolated.
+    fn plain(&self, image: &Image, r: Rect) -> bool {
+        let m = self.matrix;
+        let whole = |v: f64| (v - v.round()).abs() < 1e-6;
+        let (x, y) = m.apply(r.x, r.y);
+        let same = |side: f64, pixels: usize| (side - pixels as f64).abs() < 1e-6;
+        m.b == 0. && m.c == 0. && whole(x) && whole(y) && same(r.w * m.a, image.width()) && same(r.h * m.d, image.height())
     }
     /// Draw a whole image. Quality 0 is nearest neighbour, 3 the default.
     pub fn image_in(&mut self, image: &Image, r: Rect, quality: i32) {
+        // It costs several times as much, even where it changes nothing.
+        let quality = if self.plain(image, r) { 0 } else { quality };
         unsafe {
             CGContextSaveGState(self.ctx.0);
             CGContextSetInterpolationQuality(self.ctx.0, if quality == 0 { 1 } else { quality });
@@ -1113,6 +1184,54 @@ pub fn outline(shape: &Shape, x: f64, y: f64, spacing: f64) -> Path {
 mod tests {
     use super::*;
 
+    #[test]
+    fn surfaces_are_laid_into_each_other() {
+        let mut from = Surface::new(40, 30);
+        let noise = |i: usize| (i * 7919 % 251) as u8;
+        for (i, p) in from.pixels.chunks_exact_mut(4).enumerate() {
+            p.copy_from_slice(&[noise(i), noise(i + 9), noise(i * 3), 255]);
+        }
+        let of = |s: &Surface, x: usize, y: usize| <[u8; 4]>::try_from(&s.pixels[(y * s.width + x) * 4..][..4]).unwrap();
+        // In its own size, also where it reaches over the edge.
+        let mut to = Surface::new(50, 20);
+        to.lay(&from, Rect { x: 12., y: -6., w: 40., h: 30. });
+        for y in 0..20 {
+            for x in 0..50 {
+                let wanted = if x < 12 { [0; 4] } else { of(&from, x - 12, y + 6) };
+                assert_eq!(of(&to, x, y), wanted, "{x} {y}");
+            }
+        }
+        // Twice as large: three quarters of the near pixel and one of the next.
+        let mut to = Surface::new(80, 60);
+        to.lay(&from, Rect { x: 0., y: 0., w: 80., h: 60. });
+        for (x, y) in [(5, 8), (30, 41), (77, 50)] {
+            for k in 0..4 {
+                let near = |x: usize, y: usize| f64::from(of(&from, x, y)[k]);
+                let (i, j) = (x / 2, y / 2);
+                let side = |v: usize, i: usize| if v % 2 == 0 { i - 1 } else { i + 1 };
+                let (u, v) = (side(x, i), side(y, j));
+                let wanted = 0.5625 * near(i, j) + 0.1875 * (near(u, j) + near(i, v)) + 0.0625 * near(u, v);
+                assert!((f64::from(of(&to, x, y)[k]) - wanted).abs() <= 1.5, "{x} {y} {k}");
+            }
+        }
+    }
+    /// What `image_in` relies on when it saves the interpolation.
+    #[test]
+    fn whole_pixels_need_no_interpolation() {
+        let mut from = Surface::new(64, 48);
+        for (i, p) in from.pixels.chunks_exact_mut(4).enumerate() {
+            let a = (i * 31 % 256) as u8;
+            p.copy_from_slice(&[a / 2, a / 3, a, a]);
+        }
+        let image = from.image();
+        let mut to = Surface::new(80, 70);
+        to.set_matrix(Matrix::new(2., 0., 0., 2., 4., 6.));
+        to.image_in(&image, Rect { x: 1.5, y: 2., w: 32., h: 24. }, 3);
+        for y in 0..48 {
+            let row = |s: &Surface, x: usize, y: usize| s.pixels[(y * s.width + x) * 4..][..64 * 4].to_vec();
+            assert_eq!(row(&to, 7, y + 10), row(&from, 0, y), "{y}");
+        }
+    }
     #[test]
     fn light_text_is_heavier_than_dark_text() {
         let dark = weight(0);

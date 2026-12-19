@@ -199,6 +199,14 @@ export function compare(web,native,{only,limit=1}={}){
     d=>[d.key,!!d.instances,d.instances?d.shape.hash:''],d=>[!!d.instances,d.shape.hash,size(d)],
     // 이름 없는 셰이더는 웹이 쓰지 않는 속성을 빼기도 하므로 위치만 본다.
     d=>[!!d.instances,sha(d.shape.attributes.position?.data??''),size(d)],d=>[d.key,!!d.instances,size(d)],d=>[d.key,!!d.instances]]
+  const settle=(d,n)=>{
+    const at=new Map(),list=n.instances.slice(),used=new Set(),row=(a,i)=>a.subarray(i*15,i*15+15),name=r=>[...r].map(v=>v+0).join()
+    for(let i=0;i<size(n);i++){const k=name(row(n.instances,i));at.has(k)?at.get(k).push(i):at.set(k,[i])}
+    const left=[]
+    for(let i=0;i<size(d);i++){const j=at.get(name(row(d.instances,i)))?.shift();if(j===undefined)left.push(i);else{used.add(j);list.set(row(n.instances,j),i*15)}}
+    let j=0;for(const i of left){while(used.has(j))j++;used.add(j);list.set(row(n.instances,j),i*15)}
+    n.instances=list
+  }
   const pair=new Map()
   for(const key of keys){
     const index=new Map()
@@ -214,6 +222,8 @@ export function compare(web,native,{only,limit=1}={}){
   }
   for(const d of wanted){
     const n=pair.get(d)
+    // 인스턴스의 순서만 다르면 그림은 같다. 불투명한 것은 순서를 맞춰 놓고 비교한다.
+    if(n&&d.instances&&n.instances&&!d.material.transparent&&size(d)===size(n)&&content(d)!==content(n))settle(d,n)
     for(const s of shares(d)){
       if(only&&!only.has(s.owner))continue
       const o=at(s.owner)

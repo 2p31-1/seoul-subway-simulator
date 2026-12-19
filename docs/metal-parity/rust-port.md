@@ -1,6 +1,6 @@
 # Rust 이식
 
-웹 장면 코드를 Rust로 옮겨 앱에서 JavaScript 실행을 없애는 작업의 기준이다. 지금의 JavaScriptCore 장면([host.md](host.md))은 이식이 끝날 때까지의 임시 경로이자 정답이다.
+웹 장면 코드를 Rust로 옮겨 앱에서 JavaScript 실행을 없애는 작업의 기준이다. JavaScriptCore로 실행하는 웹 장면([host.md](host.md))은 비교의 정답으로 쓴다.
 
 ## 원칙
 
@@ -116,6 +116,23 @@ mod tests {
 
 ### 화면으로 확인하기
 
+이식한 장면만으로 그린 화면을 Chrome의 웹 화면과 비교한다. 웹 코드는 실행하지 않는다.
+
+```sh
+node scripts/parity/run.mjs --run <이름> --scene native cab-k3-oksu '@tunnel'
+```
+
+2026년 12월 19일 a12f03d0의 결과는 3D 포즈 204개 평균 SSIM 0.988, 구도 0.999, ΔE 0.76이다. 같은 렌더러로 웹 장면 묶음을 그렸을 때와 차이가 없다. 구도가 0.994보다 낮은 포즈는 `front-gaehwa` 하나이며 이유는 [port-west.md](port-west.md)에 있다. 모두 정지 화면이다.
+
+화면이 다르면 장면 자료부터 나눠 본다. 아래는 같은 입력의 모든 그리기를 웹과 비교해 모듈마다 다른 개수를 보여 준다([port-progress.md](port-progress.md)).
+
+```sh
+cargo run --release -p seoul-port --features oracle --example world-scene -- <폴더> K3a-bridge
+node scripts/port/coverage.mjs run K3a-bridge --native <폴더> --fresh
+```
+
+#### 선로만 바꿔 그리기
+
 웹 장면 묶음에서 선로의 물체를 빼고 이식한 선로를 넣어 같은 렌더러로 그린다. 묶음은 이 확인에만 쓰고 앱의 실행 경로에는 없다.
 
 ```sh
@@ -138,7 +155,20 @@ seoul-metal --headless --mute --scene <폴더>/cab-k3-oksu.native.scn --capture 
 | `front-signal-night` | 단선, 야간 신호 | 0.0001% | 1 | 0 |
 | `front-portal-gapyeong` | 산악 터널 갱문 | 0 | 0 | 3 |
 
-모두 정지 화면이다. 움직이는 동안의 신호 변화는 앱에 연결한 뒤 확인해야 한다.
+모두 정지 화면이다. 움직이는 동안의 비교는 [port-wayside.md](port-wayside.md)에 있다.
+
+### 후처리
+
+`src/scene/post.ts`의 `Film`은 장면과 따로 비교한다. 하늘, 땅, 가는 기둥과 전선, 밝은 등을 둔 선형 색과 깊이를 만들어 Chrome의 `Film`과 `render/web/film.rs`에 똑같이 넣고 화면에 나갈 화소를 견준다.
+
+```sh
+node scripts/parity/film.mjs <폴더>       # Chrome의 결과
+FILM_CASES=<폴더> cargo test --release -p seoul-render --lib -- --ignored --nocapture film   # native/metal에서
+```
+
+주간, 야간, 역, 높은 고도, 낮은 화질, 4로 나누어지지 않는 크기의 여섯 사례에서 다른 화소는 4~11개(사례마다 61만~117만 화소 중)이고 차이는 모두 1단계다(M2 Pro). 빛 번짐, 접촉 그늘, 색조, 주변 감광, 디더가 여기에 든다. 다중 표본 합치기는 한 화소의 표본이 모두 같은 그림이라 시험되지 않는다.
+
+같은 도구가 환경맵도 본다. 파노라마 둘을 `PMREMGenerator`로 거른 것과 `blendProbe`로 섞은 것(비율 0.37, 회전 0.8)을 거칠기 여섯 단계, 여섯 면에서 모두 읽어 비교하며, 가장 큰 차이는 0.09%로 반정밀도 부동소수의 한 자리다.
 
 ### 캔버스 그림의 전수 대조
 

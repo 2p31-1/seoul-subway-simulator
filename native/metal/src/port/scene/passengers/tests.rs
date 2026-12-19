@@ -130,16 +130,26 @@ fn the_renderer_follows_the_crowd() {
     assert!(screen.draws.iter().all(Option::is_none));
 }
 
+/// Time this thread has spent computing, which a busy machine hardly changes.
+#[cfg(target_os = "macos")]
+fn busy() -> std::time::Duration {
+    unsafe extern "C" {
+        fn clock_gettime_nsec_np(clock: u32) -> u64;
+    }
+    const THREAD_CPUTIME: u32 = 16;
+    std::time::Duration::from_nanos(unsafe { clock_gettime_nsec_np(THREAD_CPUTIME) })
+}
 /// Timings: `cargo test --release speed -- --ignored --nocapture`.
+#[cfg(target_os = "macos")]
 #[test]
 #[ignore = "measures time"]
 fn speed() {
-    let start = std::time::Instant::now();
+    let start = busy();
     let models: Vec<_> = (0..20).map(|i| commuter(i % 10, i >= 10)).collect();
     let vertices: usize = models.iter().map(|g| g.vertices.len()).sum();
-    println!("20 models, {vertices} vertices: {:?}", start.elapsed());
+    println!("20 models, {vertices} vertices: {:?}", busy() - start);
     let mut crowd = Crowd::new();
-    let start = std::time::Instant::now();
+    let start = busy();
     for i in 0..1000 {
         for k in 0..120 {
             let rider = Rider { id: k % 10, height: 1. };
@@ -150,5 +160,5 @@ fn speed() {
             g.weights.clear();
         });
     }
-    println!("120 walkers: {:?}", start.elapsed() / 1000);
+    println!("120 walkers: {:?}", (busy() - start) / 1000);
 }

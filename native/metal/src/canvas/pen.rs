@@ -468,6 +468,16 @@ impl Pen {
     pub fn draw_image_sized(&self, image: &Image, x: f64, y: f64, w: f64, h: f64) {
         self.0.borrow_mut().draw_image_sized(image, x, y, w, h);
     }
+    /// Put a surface under everything drawn later, in pixels, see
+    /// `Surface::lay`. Not part of a trace.
+    pub fn lay(&self, from: &Surface, [x, y, w, h]: [f64; 4]) {
+        self.0.borrow_mut().surface.lay(from, Rect { x, y, w, h });
+    }
+    /// The pixels, when nothing is drawn any more.
+    pub fn into_surface(self) -> Surface {
+        // A traced pen tells the recorder when it goes, so it stays whole.
+        std::mem::replace(&mut self.0.borrow_mut().surface, Surface::new(1, 1))
+    }
     /// The part `from` of an image into the rectangle `to`.
     pub fn draw_image_part(&self, image: &Image, from: [f64; 4], to: [f64; 4]) {
         self.0.borrow_mut().draw_image_part(image, from, to);
