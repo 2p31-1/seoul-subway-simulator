@@ -4,12 +4,14 @@ use super::layout::{Content, Picture, Tree};
 use crate::canvas::color::Color;
 use std::{collections::HashMap, hash::Hash};
 
-const SECONDS: f32 = 0.16;
+pub const SECONDS: f32 = 0.16;
 
 struct Tint {
     from: Vec<Color>,
     to: Vec<Color>,
     time: f32,
+    /// Of the whole way.
+    seconds: f32,
     seen: bool,
 }
 impl Tint {
@@ -34,7 +36,7 @@ impl<K: Hash + Eq> Tints<K> {
     pub fn step(&mut self, seconds: f32) -> bool {
         let mut moving = false;
         for t in self.0.values_mut().filter(|t| t.time < 1.) {
-            t.time = (t.time + seconds / SECONDS).min(1.);
+            t.time = (t.time + seconds / t.seconds).min(1.);
             moving = true;
         }
         moving
@@ -44,13 +46,13 @@ impl<K: Hash + Eq> Tints<K> {
     }
     /// Colours to show on the way to `to`, or None when these are reached.
     /// A control which was not there before has its own at once.
-    pub fn follow(&mut self, key: K, to: Vec<Color>) -> Option<Vec<Color>> {
+    pub fn follow(&mut self, key: K, to: Vec<Color>, seconds: f32) -> Option<Vec<Color>> {
         let Some(t) = self.0.get_mut(&key) else {
-            self.0.insert(key, Tint { from: Vec::new(), to, time: 1., seen: true });
+            self.0.insert(key, Tint { from: Vec::new(), to, time: 1., seconds, seen: true });
             return None;
         };
         if t.to != to {
-            *t = Tint { from: t.now(), to, time: 0., seen: true };
+            *t = Tint { from: t.now(), to, time: 0., seconds, seen: true };
         }
         t.seen = true;
         (t.time < 1.).then(|| t.now())
@@ -123,7 +125,7 @@ impl<K: Hash + Eq + Copy> Motion<K> {
             colours(tree, i, &mut |c| note(&mut wanted, c));
             let s = &tree.nodes[i].style;
             let to = [s.background, s.border_color, s.shadow[0].color, s.shadow[1].color].into_iter().chain(wanted.iter().copied()).collect();
-            let Some(now) = self.tints.follow(key, to) else { continue };
+            let Some(now) = self.tints.follow(key, to, SECONDS) else { continue };
             let s = &mut tree.nodes[i].style;
             (s.background, s.border_color, s.shadow[0].color, s.shadow[1].color) = (now[0], now[1], now[2], now[3]);
             colours(tree, i, &mut |c| {

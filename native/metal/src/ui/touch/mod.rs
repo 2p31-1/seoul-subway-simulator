@@ -18,7 +18,7 @@ pub mod trip;
 
 use crate::{
     canvas::{color::Color, surface::Surface},
-    core::motion::{Tints, note},
+    core::motion::{SECONDS, Tints, note},
 };
 pub use frame::{Cue, Fly, Part, Press, Screen, Sheet, Spot};
 use frame::{Frame, Pose};
@@ -30,6 +30,8 @@ const TOP: i32 = 5;
 const BOTTOM: i32 = -8;
 pub const EMERGENCY: i32 = -9;
 const LONG_PRESS: f64 = 300.;
+/// Seconds for another colour of the knob.
+const KNOB_TINT: f32 = 0.12;
 const DETENT: f32 = 1.6;
 const DETENT_HOLD: f64 = 180.;
 const IDLE_AFTER: f64 = 4000.;
@@ -534,8 +536,7 @@ impl TouchHud {
         self.pose.scroll = self.pose.scroll.min(self.frame.overflow);
         self.reading = Some(reading);
     }
-    /// Buttons take the colours of a new state within a moment. The lever
-    /// keeps time by itself.
+    /// Buttons and the knob take the colours of a new state within a moment.
     fn tint(&mut self, now: f64) {
         let seconds = ((now - self.last) / 1000.).clamp(0., 0.1) as f32;
         self.last = now;
@@ -544,7 +545,12 @@ impl TouchHud {
         }
         self.tints.step(seconds);
         self.tints.begin();
-        let Frame { draws, spots, .. } = &mut self.frame;
+        let Frame { draws, spots, knob, .. } = &mut self.frame;
+        if let Some((_, _, c)) = knob.and_then(|k| ink(&mut draws[k]))
+            && let Some(now) = self.tints.follow((Part::Lever, 0), vec![*c], KNOB_TINT)
+        {
+            *c = now[0];
+        }
         // Whatever has its middle in a button belongs to it.
         let mut owned: Vec<Vec<usize>> = vec![Vec::new(); spots.len()];
         for (k, d) in draws.iter_mut().enumerate() {
@@ -565,7 +571,7 @@ impl TouchHud {
                 }
             }
             for (kind, wanted) in wanted.into_iter().enumerate() {
-                let Some(now) = self.tints.follow((spot.part, kind as u8), wanted.clone()) else { continue };
+                let Some(now) = self.tints.follow((spot.part, kind as u8), wanted.clone(), SECONDS) else { continue };
                 for &k in &owned {
                     if let Some((of, _, c)) = ink(&mut draws[k])
                         && of == kind
