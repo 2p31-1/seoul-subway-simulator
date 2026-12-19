@@ -186,7 +186,8 @@ export function compare(web,native,{only,limit=1}={}){
   // 열차마다 붙는 재질 이름의 구분은 웹에 없다.
   for(const d of native)d.key=d.key.replace(/^(Rolling stock) \w+ \//,'$1 /')
   // 놓인 자리까지 같은 것, 재질 이름·도형·크기가 같은 것부터 짝짓고 남은 것은 조건을 줄여 짝짓는다.
-  const content=new Map(),rows=d=>{if(!content.has(d))content.set(d,d.instances?sha(d.instances):d.world.map(v=>v.toFixed(6)).join());return content.get(d)}
+  // 0과 -0은 같은 값이다. 인스턴스가 같은 그리기가 여럿이면 배치 행렬로 가린다.
+  const content=new Map(),rows=d=>{if(!content.has(d))content.set(d,(d.instances?sha(d.instances.map(v=>v+0)):'')+d.world.map(v=>(v+0).toFixed(6)).join());return content.get(d)}
   const keys=[d=>[d.key,!!d.instances,d.shape.hash,rows(d)],d=>[!!d.instances,d.shape.hash,rows(d)],d=>[d.key,!!d.instances,d.shape.hash,size(d)],d=>[d.key,!!d.instances,d.instances?d.shape.hash:'',size(d)],
     d=>[d.key,!!d.instances,d.instances?d.shape.hash:''],d=>[!!d.instances,d.shape.hash,size(d)],d=>[d.key,!!d.instances,size(d)],d=>[d.key,!!d.instances]]
   const pair=new Map()
