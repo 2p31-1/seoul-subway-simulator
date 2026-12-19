@@ -57,7 +57,31 @@ xcodebuild ... -only-testing:SeoulMetalUITests/NativeGameTests test     # 시뮬
 
 앞의 시험은 같은 동작을 두 엔진에서 모두 확인한다. `-NativeGameSeconds 5`를 주면 첫 운행부터 5초마다 메모리(MB, 현재와 최대)와 프레임 시간을 앱의 `Documents/native.txt`에 적는다.
 
-@MEASURE@
+### 측정
+
+iOS 27.0 시뮬레이터(iPhone 17 Pro)에서 3호선 옥수 터치 시험을 하며 쟀다. 여러 빌드가 함께 돌던 기계(부하 평균 약 300)라 시간은 불리한 값이고, **실기기에서는 재지 않았다.**
+
+| 항목 | 네이티브 | 웹 코드(JavaScriptCore, JIT 없음) |
+|---|---|---|
+| 앱 메모리, 시험 끝 / 최대 | 501 / 539 MB | 1,103 / 1,559 MB |
+| CPU 중앙값 / 95% | 10 / 18 ms(운행·장면·기록) | 11 / 72 ms(장면 스레드)와 21 / 46 ms(기록) |
+| 제출부터 GPU 완료까지, 중앙값 / 95% | 20 / 63 ms | 60 / 152 ms |
+| 장면 열기(노선 읽기 / 주변 / 첫 그림까지, 누적) | 1.3 / 2.4 / 3.3초 | 재지 않음 |
+
+두 엔진을 같은 시각에 재지 않았으므로 시간은 비율로 견줄 수 없다. 장면 열기의 목표는 3초다. 부하가 460일 때는 같은 빌드가 아닌 이전 빌드에서 10.5초가 걸렸다.
+
+### 기본 화면으로 바꾼 뒤 지울 것
+
+- `native/ios/Scene/`, `SceneWebHost.swift`, `SceneWebViewController.swift`, `SceneMetalView.swift`, `scripts/copy-scene.sh`가 만드는 `scene*` 자료, `host/ios_view.rs`
+- `GameViewController.swift`와 이전 조작판·노선 선택·설정 화면(Swift), `src/ios.rs`의 이전 C ABI. `hid_key`는 남긴다
+- `ios_app.rs`의 `Player`와 `web` 인자. macOS의 `--live`가 없어지면 `host/jsc.rs`, `sim/page.rs`, `sim/worker.rs`, `js/`도 함께 지운다
+
+### 확인하지 않은 것
+
+- 실기기의 프레임, 발열, 메모리 한도, 소리, 안내 방송, 진동, 햇빛 아래 대비, 시스템 제스처와 레버의 간섭
+- VoiceOver를 켠 조작. 요소 목록과 이름은 시험이 쓰지만 낭독 순서는 듣지 않았다
+- iOS 17. 설치된 시뮬레이터가 iOS 27뿐이다
+- 장면을 여는 중에 앱을 떠나 2.5초 안에 끝나지 않는 경우
 
 # 임시 배포 화면(WKWebView)
 
