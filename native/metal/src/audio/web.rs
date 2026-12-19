@@ -33,7 +33,7 @@ pub(crate) struct Sound {
     /// Game speed for which the transfer music is ready.
     prepared: f64,
     caption: Vec<(Language, String)>,
-    /// How the lines went during the last `mix`.
+    /// How the lines went during the last `wait`.
     news: Vec<(u64, Progress)>,
     /// Interleaved stereo of an offline trip, and the seconds it should last.
     record: Option<(Vec<f32>, f64)>,
@@ -42,18 +42,18 @@ pub(crate) struct Sound {
 #[allow(dead_code)]
 impl Sound {
     pub fn new() -> Self {
-        Self::with(Audio::new(), None)
+        Self::with(Audio::new(), Speech::new(), None)
     }
 
     /// Nothing is played. `advance` renders and `wav` returns the result.
     pub fn offline() -> Self {
-        Self::with(Audio::offline(), Some((Vec::new(), 0.)))
+        Self::with(Audio::offline(), Speech::offline(), Some((Vec::new(), 0.)))
     }
 
-    fn with(mixer: Audio, record: Option<(Vec<f32>, f64)>) -> Self {
+    fn with(mixer: Audio, speech: Speech, record: Option<(Vec<f32>, f64)>) -> Self {
         Self {
             mixer,
-            speech: Speech::new(),
+            speech,
             introduced: false,
             ride: None,
             prepared: 0.,
@@ -102,8 +102,8 @@ impl Sound {
         }
     }
 
-    /// Once for every display frame, after the events, and whenever the
-    /// pause, the volume or the view has changed.
+    /// For every `Effect::Mix` of the game. More often would sound different:
+    /// the mixer glides from one to the next.
     pub fn mix(&mut self, sim: &Simulation, hearing: &Hearing, now: f64) {
         #[cfg(target_os = "ios")]
         self.mixer.recover();
@@ -115,6 +115,14 @@ impl Sound {
         }
         let Some(ride) = &mut self.ride else { return };
         ride.update(sim, hearing, now);
+        self.obey();
+        self.wait(now);
+    }
+
+    /// Once for every display frame, also while the trip stands still.
+    pub fn wait(&mut self, now: f64) {
+        let Some(ride) = &mut self.ride else { return };
+        ride.wait(now);
         self.obey();
         self.news = self.progress();
         for (id, progress) in &self.news {
@@ -129,6 +137,12 @@ impl Sound {
     /// paragraph for each language.
     pub fn caption(&self) -> &[(Language, String)] {
         &self.caption
+    }
+
+    /// The same with one line for each language.
+    pub fn caption_text(&self) -> String {
+        let lines: Vec<_> = self.caption.iter().map(|c| c.1.as_str()).collect();
+        lines.join("\n")
     }
 
     fn obey(&mut self) {
@@ -161,6 +175,7 @@ impl Sound {
                     self.mixer.send(Command::MusicStop(MUSIC, seconds as f32));
                 }
                 Order::Speak(line) if self.mixer.audible() => {
+                    self.mixer.note(spoken(&line.text, &line.voice, line.rate, line.volume));
                     if let Some(id) = self.speech.speak(&line) {
                         self.mixer.send(Command::Silence(id));
                     }
@@ -191,8 +206,15 @@ impl Sound {
             } else if message["type"] == "speak" && !self.mixer.audible() {
                 self.speech
                     .refuse(message["id"].as_u64().unwrap_or_default());
-            } else if let Some(id) = self.speech.message(message) {
-                self.mixer.send(Command::Silence(id));
+            } else {
+                if message["type"] == "speak" {
+                    let text = |key: &str| message[key].as_str().unwrap_or_default();
+                    let number = |key: &str| message[key].as_f64().unwrap_or(1.);
+                    self.mixer.note(spoken(text("text"), text("voice"), number("rate"), number("volume")));
+                }
+                if let Some(id) = self.speech.message(message) {
+                    self.mixer.send(Command::Silence(id));
+                }
             }
         }
     }
@@ -246,7 +268,7 @@ impl Sound {
         let mut news: Vec<_> = spoken
             .into_iter()
             .flatten()
-            .filter_map(|(id, began)| Some((id, self.speech.progress(id, began)?)))
+            .filter_map(|(serial, began)| self.speech.progress(serial, began))
             .collect();
         let failures = self.speech.failures();
         news.extend(failures.into_iter().map(|id| (id, Progress::Error)));
@@ -256,6 +278,7 @@ impl Sound {
     /// Render an offline trip up to `seconds` later. Like the web's worklet
     /// in whole blocks, which take commands only between them.
     pub fn advance(&mut self, seconds: f64) {
+        self.mixer.note("tick");
         if let Some((samples, length)) = &mut self.record {
             *length += seconds;
             while ((samples.len() / 2) as f64) < *length * f64::from(RATE) - 1e-3 {
@@ -264,6 +287,15 @@ impl Sound {
                 self.mixer.record(&mut samples[start..]);
             }
         }
+    }
+
+    /// Write the recording so far: what was heard as WAV, or what led to it
+    /// as text if the file is called .txt.
+    pub fn save(&self, path: &std::path::Path) -> Result<(), String> {
+        let text = path.extension().is_some_and(|e| e == "txt");
+        let notes = self.mixer.notes.as_ref().filter(|_| text);
+        let data = notes.map_or_else(|| self.wav(), |n| n.borrow().clone().into_bytes());
+        std::fs::write(path, data).map_err(|e| format!("{}: {e}", path.display()))
     }
 
     /// The recording so far as 16-bit WAV.
@@ -276,6 +308,11 @@ impl Sound {
     pub fn samples(&self) -> &[f32] {
         self.record.as_ref().map_or(&[], |(samples, _)| samples)
     }
+}
+
+/// A line of the notes.
+fn spoken(text: &str, voice: &str, rate: f64, volume: f64) -> String {
+    format!("speak {voice} {rate} {volume} {text}")
 }
 
 /// 16-bit stereo at 48 kHz.

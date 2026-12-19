@@ -17,6 +17,7 @@ pub mod trains;
 pub mod view;
 pub mod work;
 
+use self::build::Builder;
 use self::ground::{GroundStream, GroundView, Grounds};
 use self::lighting::{Lamps as Switches, Lighting, Portal, lights, portals};
 use self::pieces::Shown;
@@ -55,6 +56,7 @@ use crate::seoul::city::read;
 use crate::seoul::dispatch::Dispatch;
 use crate::seoul::environment::{Preferences, Quality, Weather};
 use crate::seoul::service::{read_runs, runs_file};
+use crate::texture::Texture;
 use crate::simulation::{self, Phase, Simulation};
 use crate::train::player::FeedShots;
 use crate::train::saloon_profile::passenger_seat;
@@ -63,6 +65,7 @@ use std::sync::Arc;
 
 const GLAZING: Mat = mat("gwangmyeong-glazing");
 
+type Picture = Box<dyn FnOnce() -> Texture + Send>;
 struct Track {
     shown: Shown,
     lamps: Option<Lamps>,
@@ -109,6 +112,8 @@ pub struct RailWorld {
     air: Air,
     stream: Stream,
     work: Queue,
+    /// Pictures of the departure boards on their way, by material.
+    boards: Builder<Mat, Picture, Texture>,
     track: HashMap<i64, Track>,
     stations: HashMap<usize, Stop>,
     bridges: HashMap<usize, Option<Shown>>,
@@ -191,6 +196,7 @@ impl RailWorld {
             air: Air(city.clone(), land.clone()),
             stream: Stream::default(),
             work: workshop.open(threads()),
+            boards: Builder::new(1, |_, draw: Picture| draw()),
             track: HashMap::new(),
             stations: HashMap::new(),
             bridges: HashMap::new(),
@@ -430,8 +436,19 @@ impl RailWorld {
                     slide.instances().for_each(|(n, list)| sink.write_instances(id, n, 0, list));
                 }
             }
-            s.update_board(&board);
+            if let Some(draw) = s.board_picture(&board) {
+                let led = s.labels.led;
+                // Only the latest picture matters.
+                self.boards.cancel(led);
+                self.boards.request(led, 0, Box::new(draw));
+            }
         }
+        while let Some((led, map)) = if until.is_some() { self.boards.wait() } else { self.boards.poll() } {
+            if self.kit.has(led) {
+                self.kit.edit(led, false, |m| m.map = Some(Arc::new(map)));
+            }
+        }
+        self.boards.take_discarded();
         let signals = state::signals(sim, &self.estimates);
         for track in self.track.values_mut() {
             if let Some(lamps) = &mut track.lamps

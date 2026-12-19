@@ -308,6 +308,7 @@ impl Pen {
         let pen = Self::new(width, height);
         let mut p = pen.0.borrow_mut();
         p.surface.smooth_text(false);
+        p.surface.as_canvas();
         p.spacing = spacing;
         drop(p);
         pen

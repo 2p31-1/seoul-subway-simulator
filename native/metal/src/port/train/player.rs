@@ -458,7 +458,8 @@ mod tests {
     }
     fn run(input: &Value, line: &Line) -> Run {
         let word = |k: &str| input[k].some().map(|v| v.text().to_owned());
-        let call = |v: &Value| line.stops.iter().find(|s| s.name == v["name"].text()).unwrap().clone();
+        // Line 6 calls at Eungam twice.
+        let call = |v: &Value| line.stops.iter().find(|s| s.name == v["name"].text() && s.d == v["d"].num()).unwrap().clone();
         Run {
             destination: input["destination"].text().into(),
             number: word("number"),

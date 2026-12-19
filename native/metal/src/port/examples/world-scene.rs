@@ -136,6 +136,8 @@ fn scene(db: &Arc<Database>, net: &Arc<seoul_port::lines::Network>, id: &str, p:
         whole.draws.len(),
         stage.calls
     );
+    let order: Vec<_> = stage.materials.iter().filter(|m| m.1).map(|m| world.kit.material(m.0).name.to_string()).collect();
+    println!("{id}: 정점색 재질이 처음 쓰인 순서 {}", order.join(", "));
     pmd::dump(id, "world", None, &whole, &world.kit);
     world.dispose(&mut stage);
     assert!(stage.is_empty(), "{id}: models left behind");

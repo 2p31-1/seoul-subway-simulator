@@ -20,6 +20,8 @@ final class NativeGameView: UIView {
         var stage: String?
         var field: Field?
         var error: String?
+        var link: String?
+        var links = 0
     }
     private struct Report: Decodable { var state: State }
     private struct Element: Decodable {
@@ -34,6 +36,8 @@ final class NativeGameView: UIView {
 
     /// Called on the main thread when the screen, the trip or an error changes.
     var onState: ((State) -> Void)?
+    /// The player asks for a web page or a text of the bundle.
+    var onLink: ((String) -> Void)?
     private(set) var state = State()
 
     private var app: OpaquePointer?
@@ -136,6 +140,7 @@ final class NativeGameView: UIView {
             "width": width, "height": height, "scale": Double(scale),
             "insets": [edge.top, edge.right, edge.bottom, edge.left].map(Double.init),
             "silent": AudioSession.silenced,
+            "web": UserDefaults.standard.string(forKey: "NativeGame") == "web",
         ]
         guard let json = try? JSONSerialization.data(withJSONObject: options),
               let text = String(data: json, encoding: .utf8) else { return }
@@ -204,6 +209,7 @@ final class NativeGameView: UIView {
         else { return }
         let before = state
         state = report.state
+        if before.links != state.links, let link = state.link { onLink?(link) }
         if before.field != state.field { keyboard.show(state.field) }
         if (before.screen, before.stage, before.error) != (state.screen, state.stage, state.error) { onState?(state) }
     }
@@ -366,9 +372,9 @@ private final class FieldProxy: UITextField, UITextFieldDelegate {
 
     init() {
         super.init(frame: .zero)
-        // Hidden views cannot become first responder.
+        // Hidden views and those without interaction cannot become first
+        // responder. Touches go to the game, see point(inside:).
         alpha = 0.02
-        isUserInteractionEnabled = false
         textColor = .clear
         tintColor = .clear
         autocorrectionType = .no
@@ -383,6 +389,8 @@ private final class FieldProxy: UITextField, UITextFieldDelegate {
         clock.addTarget(self, action: #selector(turned), for: .valueChanged)
     }
     @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+    override func point(inside _: CGPoint, with _: UIEvent?) -> Bool { false }
 
     func show(_ field: NativeGameView.Field?) {
         guard let field else {

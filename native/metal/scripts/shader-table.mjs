@@ -11,6 +11,7 @@ import * as T from 'three'
 import {castFinish} from '../../../src/scene/concrete-weathering.ts'
 import {SeoulLand} from '../../../src/scene/seoul-land.ts'
 import {skylineFog} from '../../../src/scene/seoul-landmarks.ts'
+import {makeIntercity} from '../../../src/train/intercity.ts'
 
 const here=path.dirname(fileURLToPath(import.meta.url)),table=path.join(here,'../src/render/web/programs.json')
 const args=process.argv.slice(2),check=args.includes('--check'),sources=args.filter(a=>a!=='--check')
@@ -37,6 +38,9 @@ function* direct(){
   }
   const list=new Map(),kit={set:(key,m)=>list.set(key,m),material:key=>list.get(key),keep:v=>v}
   for(const kind of ['cast-panel','seoul-pier']){castFinish(kit,kind);yield run(kind,list.get(kind).onBeforeCompile)}
+  const express=new Map()
+  for(const car of makeIntercity('itx').cars)for(const {material:m} of car.children)express.set(m.customProgramCacheKey(),m.onBeforeCompile)
+  for(const [key,patch] of express)yield run(key,patch)
   yield run('seoul-tunnel-cut',new SeoulLand(new T.Scene()).support.onBeforeCompile)
   yield run('banghwa',s=>{s.fragmentShader=s.fragmentShader.replace('#include <fog_fragment>',skylineFog)})
 }

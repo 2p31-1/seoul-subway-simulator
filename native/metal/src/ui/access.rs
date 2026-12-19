@@ -82,11 +82,15 @@ fn label(view: &View, id: Id) -> String {
 }
 
 /// Text as it is read out: boxes on lines of their own are separate words.
+/// Controls inside speak for themselves.
 fn read(view: &View, id: Id, out: &mut String) {
     let dom = &view.page.dom;
     for &c in dom.children(id) {
         if dom.as_element(c).is_none() {
             out.push_str(&dom.content(c));
+            continue;
+        }
+        if kind(view, c).is_some() {
             continue;
         }
         let inline = view.page.styles.get(&(c, Pseudo::None)).is_none_or(|s| s.display == Display::Inline);
@@ -158,7 +162,8 @@ fn walk(view: &View, id: Id, out: &mut Vec<Element>) {
         if control.is_some() || own {
             // The label already holds what is inside, except controls.
             for &c in dom.children(id) {
-                if control.is_none() && !view.page.query(c, "button,a[href],input,select", false).is_empty() {
+                let holds = || !view.page.query(c, "button,a[href],input,select", false).is_empty();
+                if control.is_none() && (kind(view, c).is_some() || holds()) {
                     walk(view, c, out);
                 }
             }
@@ -201,7 +206,7 @@ mod tests {
              <button style='top:150px'>가려짐</button><div id='top' style='position:absolute;left:0;top:150px;width:300px;height:50px'></div>\
              <button style='top:200px;height:8px'>오금행<small style='display:block'>압구정 방면</small></button>\
              <p style='top:210px'>다음 역 <b>압구정</b></p>\
-             <label style='top:250px'><span>출발역</span><select><option>옥수</option><option selected>금호</option></select></label>",
+             <label style='top:250px'>출발역<select><option>옥수</option><option selected>금호</option></select></label>",
         );
         v.page.update();
         let list = elements(&mut v);
