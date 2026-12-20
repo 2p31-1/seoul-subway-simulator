@@ -92,6 +92,8 @@ pub struct Show<'a> {
     pub layer: Option<Layer>,
     /// Offset of the list of stops. None brings the current one to the middle.
     pub scroll: Option<f32>,
+    /// Offset of the menu in a window which is too low for it.
+    pub board: f32,
 }
 
 /// A panel of the instruments.
@@ -138,7 +140,7 @@ pub fn build<'h>(ui: Ui<'h, Act>, window: Window, show: &Show) -> (Ui<'h, Act>, 
     if t.fault.is_none() && !s.hidden && !s.caption.is_empty() {
         desk.caption();
     }
-    let list = show.layer.and_then(|l| desk.layer(l));
+    let list = show.layer.and_then(|l| desk.layer(l, show.board));
     if let Some(((list, _), at)) = list.zip(show.scroll) {
         desk.ui.tree.nodes[list].scroll = at;
     }

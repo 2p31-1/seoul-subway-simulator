@@ -192,7 +192,7 @@ fn times_settings_and_volume() {
     assert_eq!(ui.prefs.volume, 1.);
     ui.event(Event::Key(Key::Escape));
     assert!(ui.open.is_none());
-    assert!(ui.requests.iter().all(|r| matches!(r, Request::Prefs)));
+    assert!(ui.requests.iter().all(|r| matches!(r, Request::Prefs | Request::StartTime)));
 }
 use crate::act::Toggle;
 
@@ -218,7 +218,7 @@ fn a_train_is_booked() {
     frame(&mut ui);
     // The Tab key goes through all trains, also those which are not drawn.
     // Without an hour they are listed from the start of the day.
-    ui.focus_on(Act::TrainTime, 0., false);
+    ui.focus_on(Act::TrainTime, [0.; 2], false);
     ui.event(Event::Key(Key::Right));
     ui.event(Event::Key(Key::Delete));
     let Some(Open::Trains(t)) = &ui.open else { panic!() };
@@ -654,7 +654,7 @@ fn what_is_typed_in_stays_above_the_keyboard() {
         click(&mut ui, Act::CloseSheet);
 
         // On its side the panel has to be scrolled first.
-        ui.reveal(Act::StartTime);
+        ui.show(Act::StartTime.id());
         frame(&mut ui);
         click(&mut ui, Act::StartTime);
         ui.cover(keyboard);
@@ -772,4 +772,128 @@ fn the_settings_keep_what_their_fields_show() {
     // The same entry again does not take the keyboard.
     light(&mut ui, MANUAL);
     assert!(ui.focus.is_none());
+}
+
+fn click_at(ui: &mut Interface, x: f32, y: f32) {
+    for phase in [Phase::Move, Phase::Down, Phase::Up] {
+        ui.event(Event::Point { phase, id: 1, x, y, touch: false });
+    }
+    frame(ui);
+}
+fn sized(width: f32, height: f32) -> Interface {
+    let mut ui = interface();
+    ui.resize(Window { width, height, scale: 1. }, false, [0.; 4]);
+    frame(&mut ui);
+    frame(&mut ui);
+    ui
+}
+fn scroll(ui: &Interface, act: Act) -> f32 {
+    ui.tree.nodes.iter().find(|n| n.action == Some(act)).unwrap().scroll
+}
+
+/// As Chrome does it, see scripts/parity/keys.mjs --mouse.
+#[test]
+fn clicks_around_the_controls_do_what_they_do_in_a_browser() {
+    let mut ui = interface();
+    // A sheet stays open when its surroundings are clicked, and has the
+    // keyboard then.
+    click(&mut ui, Act::Settings);
+    click_at(&mut ui, 5., 400.);
+    assert!(matches!(ui.open, Some(Open::Settings(_))));
+    assert_eq!(has(&ui), None);
+    key(&mut ui, Key::Tab);
+    assert_eq!(has(&ui), Some((Act::CloseSheet, true)));
+    click_at(&mut ui, 5., 400.);
+    key(&mut ui, Key::BackTab);
+    assert_eq!(has(&ui), Some((Act::Done, true)));
+    key(&mut ui, Key::Escape);
+
+    // A click does not take the ring from a control which shows it already.
+    key(&mut ui, Key::Tab);
+    assert_eq!(has(&ui), Some((Act::Help, true)));
+    key(&mut ui, Key::BackTab);
+    click(&mut ui, Act::Settings);
+    assert_eq!(has(&ui), Some((Act::CloseSheet, true)));
+    key(&mut ui, Key::Escape);
+
+    // Back from the map to the last control before it.
+    let (x, y) = middle(&ui, Act::Plan);
+    click_at(&mut ui, x, y);
+    key(&mut ui, Key::BackTab);
+    assert_eq!(has(&ui), Some((Act::Drive, true)));
+
+    // The name of a list leads to the list, but does not open it.
+    let [x, y, ..] = ui.tree.nodes.iter().find(|n| n.action == Some(Act::NameOf(Named::List(Choice::Station)))).unwrap().area();
+    click_at(&mut ui, x + 4., y + 4.);
+    assert_eq!(has(&ui), Some((Act::Choose(Choice::Station), true)));
+    assert!(ui.list.is_none());
+
+    // Beside the parts of a time: the first, or the one in use.
+    let field = ui.tree.nodes.iter().find(|n| n.action == Some(Act::StartTime)).unwrap().area();
+    let part = |ui: &Interface| match ui.focus {
+        Some(Focus::Clock(Act::StartTime, c)) => c.part,
+        _ => panic!("the field has not the keyboard"),
+    };
+    let y = field[1] + field[3] / 2.;
+    click_at(&mut ui, field[0] + 100., y);
+    assert!(part(&ui) == Part::Noon);
+    let minute = (0..139).map(|x| field[0] + x as f32).rfind(|&x| {
+        click_at(&mut ui, x, y);
+        part(&ui) == Part::Minute
+    });
+    click_at(&mut ui, minute.unwrap() - 4., y);
+    assert!(part(&ui) == Part::Minute);
+    click_at(&mut ui, field[0] + 100., y);
+    assert!(part(&ui) == Part::Minute);
+}
+
+#[test]
+fn lists_follow_the_keyboard_as_in_a_browser() {
+    let mut ui = sized(1000., 500.);
+    click(&mut ui, Act::Help);
+    let tall = {
+        let n = ui.tree.nodes.iter().find(|n| n.action == Some(Act::Sheet)).unwrap();
+        n.size().1 - 2.
+    };
+    for (k, at) in [(Key::Down, 40.), (Key::Down, 80.), (Key::Up, 40.), (Key::PageDown, tall), (Key::PageUp, 40.), (Key::Home, 0.)] {
+        key(&mut ui, k);
+        assert!((scroll(&ui, Act::Sheet) - at).abs() < 0.01, "{k:?} {}", scroll(&ui, Act::Sheet));
+    }
+    key(&mut ui, Key::Escape);
+
+    // A row of which nothing can be seen comes to the middle, and others no
+    // further than needed.
+    click(&mut ui, Act::Find);
+    ui.event(Event::Text("ㅇ".into()));
+    key(&mut ui, Key::Back);
+    let seen = ui.tree.nodes.iter().find(|n| n.action == Some(Act::Results)).unwrap().size().1;
+    let Some(Open::Search { found, .. }) = &ui.open else { panic!() };
+    let (found, small, grid) = (found.clone(), ui.space.small(), ui.tree.grid);
+    let place = |ui: &Interface, row| sheet::result_place(&ui.catalog, &found, row, small, grid);
+    for row in 0..found.len() {
+        let (before, (top, tall)) = (scroll(&ui, Act::Results), place(&ui, row));
+        key(&mut ui, Key::Tab);
+        assert_eq!(ui.ringed_row(), Some(row));
+        let now = scroll(&ui, Act::Results);
+        let (last, end) = (place(&ui, found.len() - 1), before + seen);
+        let wanted = if top >= end { top - (seen - tall) / 2. } else { (top + tall - seen).max(before) };
+        let most = last.0 + last.1 - seen;
+        assert!((now - wanted.min(most)).abs() <= 1., "{row}: {before} {now} {wanted}");
+    }
+    // Two syllables do not fit the badge of a route.
+    let tall = |i| place(&ui, i).1;
+    let of = |code: &str| found.iter().position(|f| ui.catalog.routes[f.0].code == code).unwrap();
+    assert!(small || (tall(of("K1")), tall(of("Ka"))) == (49., 73.));
+}
+
+/// What was scrolled under the buttons at the lower end is not pressed
+/// between them.
+#[test]
+fn the_room_around_the_last_buttons_covers_the_list() {
+    let mut ui = sized(640., 400.);
+    let [_, top, _, _] = ui.tree.nodes.iter().find(|n| n.action == Some(Act::Foot)).unwrap().area();
+    for x in 0..34 {
+        click_at(&mut ui, x as f32 * 10., top + 4.);
+        assert!(ui.open.is_none() && ui.list.is_none() && ui.focus.is_none(), "{x}");
+    }
 }

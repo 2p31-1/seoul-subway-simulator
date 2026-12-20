@@ -4,11 +4,12 @@ mod access;
 pub use access::Element;
 
 use crate::{
-    act::{Act, Choice},
+    act::{Act, Choice, Named},
     ahead::Ahead,
     canvas::surface::{Image, Surface},
     core::{
         Glass, Hands, Painter, Patch, Shade, Tree, Ui,
+        layout::Content,
         paint::{behind, bounds, veiled},
         style::{BLOCK, Overflow},
     },
@@ -78,6 +79,9 @@ pub enum Request {
     Trains { pick: Pick, holiday: bool },
     /// The settings changed: save and apply them.
     Prefs,
+    /// The time at which free trips start changed. Save it, but leave the trip
+    /// which waits behind the map as it is.
+    StartTime,
     Fullscreen,
     /// Sources and licences.
     Sources,
@@ -146,6 +150,11 @@ fn field(act: Act) -> bool {
 fn renews(act: Act) -> bool {
     matches!(act, Act::Sound | Act::Rate | Act::Swap | Act::Ato | Act::Door | Act::Seat)
 }
+/// A button of the trip whose text has no box of its own in the page. A click
+/// on that is one on the button.
+fn bare_text(act: Act) -> bool {
+    matches!(act, Act::Reverser(_) | Act::DoorAuto | Act::Headlight | Act::Foglight | Act::Neutral | Act::Emergency | Act::Assist | Act::Branch(_) | Act::Resume | Act::Restart | Act::Turn | Act::Exit)
+}
 impl Focus {
     fn act(&self) -> Act {
         match self {
@@ -205,6 +214,9 @@ pub struct Interface {
     /// A trip waits behind the start screen.
     waiting: bool,
     open: Option<Open>,
+    /// A sheet was opened and has not been shown. Its button to close it has
+    /// to be seen.
+    opened: bool,
     list: Option<List>,
     /// What was typed at the control which offers a list, as long as it has
     /// the keyboard.
@@ -227,6 +239,9 @@ pub struct Interface {
     opener: (Option<Act>, usize, Option<(Act, usize)>),
     /// `from` of the trip which waits behind the map.
     behind: Option<(Act, usize)>,
+    /// The list in which the last click was. Keys scroll it while no control
+    /// has the keyboard.
+    clicked: Option<Act>,
     /// The last input came from the keyboard, or there was none.
     keyed: bool,
     /// The report of an accident is shown.
@@ -327,6 +342,8 @@ impl Interface {
             toast: None,
             clicks: (f64::NEG_INFINITY, 0, 0.),
             shift: false,
+            clicked: None,
+            opened: false,
             scrolls: HashMap::new(),
             hands,
             held: Vec::new(),
@@ -452,19 +469,25 @@ impl Interface {
     pub fn settings(&mut self) {
         let time = self.prefs.fixed_time().map_or_else(|| self.today(), str::to_owned);
         self.sheet(Open::Settings(Scenery { time, light: self.light() }));
-        self.scrolls.remove(&Act::Sheet);
     }
     pub fn help(&mut self) {
         self.sheet(Open::Help);
-        self.scrolls.remove(&Act::Sheet);
     }
     /// Open a sheet. Its first control takes the keyboard.
     fn sheet(&mut self, sheet: Open) {
         if self.open.is_none() {
             self.opener = (self.ring, self.twin, self.from);
         }
-        (self.open, self.focus) = (Some(sheet), None);
-        (self.ring, self.twin, self.unseen) = (Some(Act::CloseSheet), 0, !self.keyed);
+        (self.open, self.focus, self.opened) = (Some(sheet), None, true);
+        // The page has one panel for all of its sheets, and a browser on a
+        // computer keeps how far that was scrolled.
+        if self.space.touch {
+            self.scrolls.remove(&Act::Sheet);
+        }
+        // The button of the sheet shows the ring if that which opened it did.
+        // Those of a trip have none.
+        self.unseen = if self.ring.is_some() { self.unseen } else { !self.keyed };
+        (self.ring, self.twin) = (Some(Act::CloseSheet), 0);
     }
     /// Close it. The control which had opened it has the keyboard again.
     fn shut(&mut self) {
@@ -475,7 +498,6 @@ impl Interface {
         if self.screen == Screen::Trip && self.ring.is_none() {
             (self.from, self.before, self.pressed) = (None, None, false);
         }
-        self.unseen = !self.keyed;
         self.release();
     }
     /// Another screen takes the place of this one.
@@ -520,7 +542,7 @@ impl Interface {
     }
     /// A hand shows that something can be pressed.
     pub fn points(&self) -> bool {
-        self.over_controls || self.hands.over.is_some_and(|a| !matches!(a, Act::Plan | Act::Aside | Act::Shade | Act::Sheet | Act::Results | Act::Trains | Act::Stops | Act::Brakes | Act::Cars))
+        self.over_controls || self.hands.over.is_some_and(|a| !matches!(a, Act::Plan | Act::Aside | Act::Shade | Act::Board | Act::Foot | Act::Around | Act::NameOf(_) | Act::Sheet | Act::Results | Act::Trains | Act::Stops | Act::Brakes | Act::Cars))
     }
     /// The touch controls now in use, e.g. to keep their labels for a screen
     /// reader.
@@ -605,7 +627,7 @@ impl Interface {
         {
             self.from = Some(if bare || act != Act::Hide { (act, self.twin) } else { RETURN });
             self.pressed = false;
-        } else if !bare && start.is_some() && self.start_of_tab().is_some_and(|f| !self.there(f)) {
+        } else if !bare && start.is_some() && self.start_of_tab().is_some_and(|f| row_of(f.0).is_none() && !self.there(f)) {
             // It may come back, as the choice of the car does.
             (self.from, self.ring) = (self.start_of_tab(), None);
             let numbered = |i: usize| (before[i], before[..i].iter().filter(|a| **a == before[i]).count());
@@ -628,8 +650,12 @@ impl Interface {
                 (self.ring, self.from, self.before, self.pressed) = (None, None, None, false);
             }
         }
-        if self.ring.is_some_and(|act| !self.reachable().iter().any(|r| (r.1, r.2) == (act, self.twin))) {
+        if self.ring.is_some_and(|act| row_of(act).is_none() && !self.reachable().iter().any(|r| (r.1, r.2) == (act, self.twin))) {
             (self.from, self.ring) = (self.start_of_tab(), None);
+            self.build(clock, view);
+        }
+        if std::mem::take(&mut self.opened) && self.open.is_some() {
+            self.bring_control(Act::CloseSheet, 0);
             self.build(clock, view);
         }
         // The size of the map follows from the rest of the screen.
@@ -758,7 +784,7 @@ impl Interface {
         match (&self.screen, view) {
             (Screen::Trip, Some(v)) => {
                 let bare = self.small.is_some();
-                let show = Show { journey: v.journey, trip: v.trip, scene: v.scene, bare, layer: v.layer, scroll: self.scrolls.get(&Act::Stops).copied() };
+                let show = Show { journey: v.journey, trip: v.trip, scene: v.scene, bare, layer: v.layer, scroll: self.scrolls.get(&Act::Stops).copied(), board: offset(Act::Board) };
                 let (next, list) = desk::build(ui, self.window, &show);
                 (ui, center) = (next, list.filter(|_| show.scroll.is_none()));
             }
@@ -905,8 +931,10 @@ impl Interface {
                 }
             }
         }
-        if !tree.nodes.iter().any(|n| n.action == Some(Act::Stops)) {
-            self.scrolls.remove(&Act::Stops);
+        for list in [Act::Stops, Act::Board] {
+            if !tree.nodes.iter().any(|n| n.action == Some(list)) {
+                self.scrolls.remove(&list);
+            }
         }
         self.tree = tree;
     }
@@ -986,10 +1014,12 @@ impl Interface {
             Some(Focus::Clock(act, c)) => {
                 let before = c.shown();
                 clock(c);
+                let (act, c) = (*act, *c);
                 if c.shown() != before {
-                    let (act, c) = (*act, *c);
                     self.retime(act, c);
                 }
+                // What is typed can be seen.
+                self.bring_control(act, 0);
                 true
             }
             None => false,
@@ -1057,7 +1087,7 @@ impl Interface {
             }
         } else if self.prefs.time != time {
             (self.prefs.time, self.prefs.light) = (time, "real".into());
-            self.requests.push(Request::Prefs);
+            self.requests.push(if act == Act::StartTime { Request::StartTime } else { Request::Prefs });
         }
     }
     fn at(&self, x: f32, y: f32) -> Option<(Act, bool, usize)> {
@@ -1112,7 +1142,8 @@ impl Interface {
         let Some((act, ..)) = self.at(x, y) else { return false };
         if act == Act::Plan {
             let [l, t, ..] = self.place;
-            self.map.scale_at(f64::from(-dy * 0.002).exp(), f64::from(x - l), f64::from(y - t));
+            // A browser tells the place of the wheel in whole points.
+            self.map.scale_at(f64::from(-dy * 0.002).exp(), f64::from((x - l).round()), f64::from((y - t).round()));
             self.map_moved = self.now;
             return true;
         }
@@ -1152,7 +1183,7 @@ impl Interface {
             Phase::Down => {
                 (self.rest, self.keyed) = (None, false);
                 if self.list.is_none() {
-                    self.touch_ring(under);
+                    self.touch_ring(under, [x, y], touch);
                 }
                 self.hands.over = act;
                 self.held.retain(|f| f.id != id);
@@ -1164,7 +1195,7 @@ impl Interface {
                 self.hands.held = act;
                 match act {
                     Some(Act::Volume) => self.volume(x),
-                    Some(Act::Query | Act::StartTime | Act::TrainTime | Act::SceneTime) => self.focus_on(any, x, false),
+                    Some(Act::Query | Act::StartTime | Act::TrainTime | Act::SceneTime) => self.focus_on(any, [x, y], false),
                     Some(a) if self.screen == Screen::Trip && self.open.is_none() => self.requests.push(Request::Press(a)),
                     _ => (),
                 }
@@ -1189,7 +1220,7 @@ impl Interface {
                 f.trace.retain(|t| self.now - t.0 <= 100.);
                 match f.act {
                     Some(Act::Volume) => self.volume(x),
-                    Some(Act::Query) if !f.touch && self.clicks.1 < 2 => self.focus_on(Act::Query, x, true),
+                    Some(Act::Query) if !f.touch && self.clicks.1 < 2 => self.focus_on(Act::Query, [x, y], true),
                     Some(Act::Plan) => self.drag_map(i, dx, dy),
                     _ if f.touch => {
                         if f.scrolls.is_none() && f.way > 10. {
@@ -1225,7 +1256,14 @@ impl Interface {
                     if f.act == Some(Act::Plan) {
                         self.press_map(&f, x, y);
                     } else if let Some(a) = f.act.filter(|_| f.act == act) {
-                        if trip && self.list.is_none() { self.requests.push(Request::Tap(a)) } else { self.tap(a, x, y) }
+                        if trip && self.list.is_none() {
+                            // The page takes the keyboard from a button which
+                            // was clicked, but not if it was only pressed.
+                            self.ring = None;
+                            self.requests.push(Request::Tap(a));
+                        } else {
+                            self.tap(a, x, y);
+                        }
                     }
                 }
                 if trip {
@@ -1271,12 +1309,13 @@ impl Interface {
         }
     }
     /// `drag`: the pointer went there with its button down.
-    fn focus_on(&mut self, act: Act, x: f32, drag: bool) {
+    fn focus_on(&mut self, act: Act, [x, y]: [f32; 2], drag: bool) {
         self.blink = self.now;
-        let Some(n) = self.tree.nodes.iter().find(|n| n.action == Some(act)) else { return };
+        let Some(index) = self.place(act) else { return };
+        let n = &self.tree.nodes[index];
         let [left, _, wide_field, _] = n.content_area();
-        let (x, spec, gap) = (x - n.area()[0] - left, n.style.text.spec(), n.style.text.spacing);
         if act == Act::Query {
+            let (x, spec, gap) = (x - n.area()[0] - left, n.style.text.spec(), n.style.text.spacing);
             let drag = drag || self.shift && self.focus == Some(Focus::Query);
             self.focus = Some(Focus::Query);
             if let Some(Open::Search { line, .. }) = &mut self.open {
@@ -1293,10 +1332,15 @@ impl Interface {
             }
             return;
         }
-        // Noon, hour and minute from left to right.
-        let wide = |s: &str| crate::canvas::font::shape(&spec, s).width();
-        let noon = wide("오전 ") + 2.;
-        let part = if x < noon { Part::Noon } else if x < noon + wide("00") + 4. { Part::Hour } else { Part::Minute };
+        // Beside its parts a click leaves the one in use, or else takes the
+        // first.
+        let part = match (crate::core::write::time_part(&self.tree, index, &self.shown_time(act), [x, y]), self.focus) {
+            (Some(0), _) => Part::Noon,
+            (Some(1), _) => Part::Hour,
+            (Some(_), _) => Part::Minute,
+            (None, Some(Focus::Clock(now, c))) if now == act => c.part,
+            (None, _) => Part::Noon,
+        };
         let time = match (&self.open, act) {
             (Some(Open::Trains(t)), Act::TrainTime) => t.time.clone(),
             (Some(Open::Settings(scenery)), Act::SceneTime) => scenery.time.clone(),
@@ -1369,8 +1413,11 @@ impl Interface {
         };
         self.blink = self.now;
         if known {
-            if let Some(Focus::Clock(act, c)) = self.focus.filter(|_| changed) {
-                self.retime(act, c);
+            if let Some(Focus::Clock(act, c)) = self.focus {
+                if changed {
+                    self.retime(act, c);
+                }
+                self.bring_control(act, 0);
             }
             return true;
         }
@@ -1393,7 +1440,7 @@ impl Interface {
                 (self.ring, self.twin) = (Some(Act::Train(at as u16)), 0);
                 self.reveal_train(at, false);
             }
-            _ => return self.open.is_some(),
+            _ => return self.scroll_key(key) || self.open.is_some(),
         }
         true
     }
@@ -1435,17 +1482,60 @@ impl Interface {
     }
     /// A control was pressed with the mouse or a finger. The buttons of a
     /// trip do not keep the keyboard.
-    fn touch_ring(&mut self, under: Option<(Act, bool, usize)>) {
+    fn touch_ring(&mut self, under: Option<(Act, bool, usize)>, at: [f32; 2], touch: bool) {
         let list = self.reachable();
         let trip = self.screen == Screen::Trip && self.open.is_none();
-        (self.ring, self.unseen) = (under.filter(|u| u.1 && !trip && !field(u.0) && list.iter().any(|r| r.1 == u.0)).map(|u| u.0), true);
+        let before = (self.ring, self.twin);
+        self.ring = under.filter(|u| u.1 && !(trip && touch) && !field(u.0) && list.iter().any(|r| r.1 == u.0)).map(|u| u.0);
+        if self.open.is_some() && self.ring.is_none() {
+            // The sheet itself has the keyboard, whatever was clicked in it.
+            (self.unseen, self.from, self.twin, self.pressed) = (true, None, 0, false);
+            return;
+        }
         // Or else the last one before that place.
-        self.from = under.and_then(|u| list.iter().rfind(|r| r.0 <= self.order(u.2))).map(|r| (r.1, r.2));
+        let spot = under.map(|u| self.deepest(u.2, at));
+        self.clicked = spot.and_then(|i| self.list_around(i));
+        self.from = spot.and_then(|i| list.iter().rfind(|r| r.0 <= self.order(i))).map(|r| (r.1, r.2));
         self.twin = self.from.map_or(0, |f| f.1);
+        // One which has the ring already keeps showing it.
+        self.unseen = self.unseen || self.ring.is_none() || before != (self.ring, self.twin);
+        // Behind that one, if it is not itself which was clicked.
+        let beside = self.from.is_some_and(|f| under.is_some_and(|u| u.0 != f.0));
+        // Nor if it was something with a box of its own inside of that. The
+        // pictures do not take the pointer in the page.
+        let inside = spot.zip(under).is_some_and(|(i, u)| i != u.2 && !bare_text(u.0) && !matches!(self.tree.nodes[i].content, Content::Picture(_)));
+        self.pressed = beside || trip && (inside || self.from.is_some_and(|f| renews(f.0)));
         if trip && self.bare {
             self.from = self.from.map(|_| RETURN);
+            self.pressed = false;
         }
-        self.pressed = trip && self.from.is_some_and(|f| renews(f.0));
+    }
+    /// The action of the list which contains a node.
+    fn list_around(&self, mut i: usize) -> Option<Act> {
+        loop {
+            let n = &self.tree.nodes[i];
+            if n.style.overflow == Overflow::Scroll || i == 0 {
+                return n.action;
+            }
+            i = n.parent;
+        }
+    }
+    /// A menu lies over the instruments, and the keys for pages scroll it.
+    pub fn pages(&self) -> bool {
+        self.screen == Screen::Trip && self.layered
+    }
+    /// The innermost box under a point which is in the box `i`.
+    fn deepest(&self, mut i: usize, [x, y]: [f32; 2]) -> usize {
+        loop {
+            let here = |&&c: &&usize| {
+                let [l, t, w, h] = self.tree.nodes[c].area();
+                x >= l && y >= t && x < l + w && y < t + h
+            };
+            match self.tree.nodes[i].children.iter().rev().find(here) {
+                Some(&c) => i = c,
+                None => return i,
+            }
+        }
     }
     /// What has the keyboard, for comparisons: its name, and whether that is
     /// shown.
@@ -1455,8 +1545,16 @@ impl Interface {
             Some(Focus::Clock(act, _)) => act,
             None => self.ring?,
         };
-        let at = self.tree.nodes.iter().position(|n| n.action == Some(act))?;
-        Some((self.label(act, at), self.focus.is_some() || !self.unseen))
+        // A row which has left the window keeps the keyboard, but not its node.
+        let name = match self.place(act) {
+            Some(at) => self.label(act, at),
+            None => row_of(act).map(|_| String::new())?,
+        };
+        Some((name, self.focus.is_some() || !self.unseen))
+    }
+    /// The number of the row which has the keyboard, for comparisons.
+    pub fn ringed_row(&self) -> Option<usize> {
+        self.ring.filter(|_| self.focus.is_none()).and_then(row_of)
     }
     /// A train of the timetable is chosen.
     pub fn booked(&self) -> bool {
@@ -1481,6 +1579,18 @@ impl Interface {
             Some(Open::Settings(s)) => Some((s.light, Clock::new(&s.time, Part::Noon).time())),
             _ => None,
         }
+    }
+    /// The middle of the map and its scale, for comparisons.
+    pub fn map_look(&self) -> [f64; 3] {
+        let [x, y] = self.map.center();
+        [x, y, self.map.zoom()]
+    }
+    /// How far the lists which can move have moved, for comparisons.
+    pub fn scrolled(&self) -> Vec<f32> {
+        // Not those which lie behind a sheet.
+        let from = self.tree.nodes.iter().rposition(|n| n.action == Some(Act::Around)).unwrap_or(0);
+        let lists = self.tree.nodes.iter().skip(from).filter(|n| n.style.overflow == Overflow::Scroll);
+        lists.filter(|n| n.scroll_range(self.tree.grid) > 1.).map(|n| n.scroll).collect()
     }
     /// The name of the open sheet, for comparisons.
     pub fn sheet_name(&self) -> &'static str {
@@ -1572,8 +1682,8 @@ impl Interface {
             now
         };
         let now = now.and_then(|(act, twin)| list.iter().filter(|r| r.1 == act).take(twin + 1).last().map(|r| r.0).or(self.place(act).map(|i| self.order(i))));
-        let next = if row.is_some() {
-            // Out of the rows at one of their ends.
+        let next = if row.is_some() || now.is_none() && self.open.is_some() {
+            // Out of the rows at one of their ends, or from the sheet itself.
             let close = list.iter().find(|r| r.1 == Act::CloseSheet);
             if back { list.iter().rfind(|r| row_of(r.1).is_none() && r.1 != Act::CloseSheet) } else { close }
         } else if back {
@@ -1585,13 +1695,13 @@ impl Interface {
         self.twin = twin;
         self.blur();
         (self.ring, self.from, self.unseen) = (Some(act), Some((act, self.twin)), false);
-        self.reveal(act);
+        self.bring_control(act, twin);
         if let (Act::Train(i), Some(Open::Trains(t))) = (act, &mut self.open) {
             t.mark(i.into(), false);
         }
         if field(act) {
             self.ring = None;
-            self.focus_on(act, 0., false);
+            self.focus_on(act, [0.; 2], false);
             if let Some(Focus::Clock(_, c)) = self.focus.as_mut().filter(|_| back) {
                 c.part = Part::Minute;
             }
@@ -1630,14 +1740,103 @@ impl Interface {
             _ => Act::Result(row as u16),
         };
         (self.ring, self.from, self.twin, self.unseen) = (Some(act), Some((act, 0)), 0, false);
-        // Every row is as tall as any which is there.
-        let shown = self.tree.nodes.iter().find_map(|n| Some((n, row_of(n.action?)?)));
-        let Some((shown, at)) = shown else { return };
-        let Some(list) = self.tree.nodes.iter().find(|n| matches!(n.action, Some(Act::Trains | Act::Results))) else { return };
-        let ([_, y, _, tall], [_, top, _, seen]) = (shown.area(), list.area());
-        let place = y - top + list.scroll + (row as f32 - at as f32) * tall;
-        let scroll = list.scroll.clamp((place + tall - seen).max(0.), place.max(0.));
-        self.scrolls.extend(list.action.map(|a| (a, scroll)));
+        let Some(list) = self.place(Act::Trains).or(self.place(Act::Results)) else { return };
+        let (small, grid) = (self.space.small(), self.tree.grid);
+        let (top, tall) = match &self.open {
+            Some(Open::Search { found, .. }) => sheet::result_place(&self.catalog, found, row, small, grid),
+            _ => {
+                let tall = sheet::train_row_height(small, grid);
+                (self.above_trains() + row as f32 * tall, tall)
+            }
+        };
+        let n = &self.tree.nodes[list];
+        self.bring(list, n.area()[1] + top - n.scroll, tall);
+    }
+    fn bring_control(&mut self, act: Act, twin: usize) {
+        if let Some(i) = self.node_of((act, twin)) {
+            let [_, y, _, h] = self.tree.nodes[i].area();
+            // Of a switch only the knob with its track, without the name.
+            let (y, h) = if matches!(act, Act::Toggle(_)) { (y + (h - 19.) / 2., 19.) } else { (y, h) };
+            self.bring(self.tree.nodes[i].parent, y, h);
+        }
+    }
+    /// Scroll a list and those around it as a browser does for the control to
+    /// which the Tab key goes: to the middle if nothing of it can be seen, or
+    /// else no further than needed.
+    fn bring(&mut self, inside: usize, mut y: f32, h: f32) {
+        let mut at = inside;
+        loop {
+            let n = &self.tree.nodes[at];
+            if let Some(list) = n.action.filter(|_| n.style.overflow == Overflow::Scroll) {
+                let l = &n.layout;
+                // The start screen of a phone keeps room for its last buttons.
+                let foot = if list == Act::Aside && self.space.small() { 62. + self.space.insets[2] } else { 0. };
+                let seen = l.size.height - l.border.top - l.border.bottom - foot;
+                let from = y - n.area()[1] - l.border.top;
+                let by = if from + h <= 0. || from >= seen {
+                    from - (seen - h) / 2.
+                } else if from < 0. {
+                    from
+                } else {
+                    (from + h - seen).max(0.)
+                };
+                let (before, range) = (n.scroll, n.scroll_range(self.tree.grid));
+                if by != 0. {
+                    let now = (before + by).round().clamp(0., range);
+                    self.scrolls.insert(list, now);
+                    y -= now - before;
+                }
+            }
+            if at == 0 {
+                return;
+            }
+            at = self.tree.nodes[at].parent;
+        }
+    }
+    /// The keys which move what can be scrolled around the control with the
+    /// keyboard, as a browser has them.
+    fn scroll_key(&mut self, key: Key) -> bool {
+        let act = match self.focus {
+            Some(Focus::Query) => return false,
+            Some(Focus::Clock(act, _)) => act,
+            None => match self.ring {
+                Some(act) => act,
+                None if self.open.is_some() => Act::Sheet,
+                None => match self.clicked {
+                    Some(list) => list,
+                    None => return false,
+                },
+            },
+        };
+        let takes = match key {
+            Key::Up | Key::Down => !matches!(act, Act::Choose(_) | Act::Volume) && !field(act),
+            Key::PageUp | Key::PageDown | Key::Home | Key::End => act != Act::Volume,
+            Key::Space => matches!(act, Act::Volume | Act::Sources | Act::Credit | Act::Sheet | Act::Aside),
+            _ => false,
+        };
+        let rows = || self.place(Act::Trains).or(self.place(Act::Results));
+        let Some(mut at) = self.place(act).or_else(rows).filter(|_| takes) else { return false };
+        let on = matches!(key, Key::Down | Key::PageDown | Key::End | Key::Space);
+        loop {
+            let n = &self.tree.nodes[at];
+            let range = n.scroll_range(self.tree.grid);
+            if let Some(list) = n.action.filter(|_| n.style.overflow == Overflow::Scroll && if on { n.scroll < range } else { n.scroll > 0. }) {
+                let l = &n.layout;
+                let seen = l.size.height - l.border.top - l.border.bottom;
+                let by = match key {
+                    Key::Up | Key::Down => 40.,
+                    Key::Home | Key::End => range,
+                    _ => (seen * 0.875).max(seen - 40.),
+                };
+                let now = (n.scroll + if on { by } else { -by }).clamp(0., range);
+                self.scrolls.insert(list, now);
+                return true;
+            }
+            if at == 0 {
+                return false;
+            }
+            at = n.parent;
+        }
     }
     fn tap(&mut self, act: Act, x: f32, y: f32) {
         match act {
@@ -1650,19 +1849,32 @@ impl Interface {
                 (self.from, self.pressed) = (Some((Act::Choose(Choice::Station), 0)), true);
             }
             Act::Choose(c) => self.offer(c),
+            Act::NameOf(name) => {
+                let control = match name {
+                    Named::List(c) => Act::Choose(c),
+                    Named::StartTime => Act::StartTime,
+                    Named::SceneTime => Act::SceneTime,
+                };
+                if field(control) {
+                    self.focus_on(control, [-1.; 2], false);
+                } else {
+                    (self.ring, self.twin, self.unseen) = (Some(control), 0, false);
+                }
+                self.bring_control(control, 0);
+            }
             Act::Option(i) => self.pick_from_list(i.into()),
             Act::Options => self.list = None,
             Act::StartLive => {
                 let time = if self.prefs.fixed_time().is_some() { String::new() } else { self.shown_time(Act::StartTime) };
                 (self.prefs.time, self.prefs.light) = (time, "real".into());
-                self.requests.push(Request::Prefs);
+                self.requests.push(Request::StartTime);
             }
             Act::Timetable => {
                 let time = self.prefs.fixed_time().unwrap_or("07:00").to_owned();
                 let t = Trains::new(self.pick, self.booking.as_ref(), &time);
                 self.requests.push(Request::Trains { pick: t.pick, holiday: t.holiday });
                 self.sheet(Open::Trains(Box::new(t)));
-                self.scrolls.retain(|a, _| !matches!(a, Act::Sheet | Act::Trains));
+                self.scrolls.remove(&Act::Trains);
             }
             Act::Ride | Act::Drive => {
                 let request = Request::Depart { ride: act == Act::Ride, pick: self.pick, car: LINE_ONE_CARS[self.car], booking: self.booking.clone() };
@@ -1675,7 +1887,7 @@ impl Interface {
                 self.sheet(Open::Search { found: self.catalog.search(""), line });
                 (self.ring, self.focus) = (None, Some(Focus::Query));
                 self.blink = self.now;
-                self.scrolls.retain(|a, _| !matches!(a, Act::Sheet | Act::Results));
+                self.scrolls.remove(&Act::Results);
             }
             Act::Result(i) => {
                 if let Some(Open::Search { found, .. }) = &self.open
@@ -1736,14 +1948,17 @@ impl Interface {
         self.requests.push(Request::Prefs);
     }
     /// Scroll the list of trains to a row.
+    /// The height of the line which may stand before the trains.
+    fn above_trains(&self) -> f32 {
+        match &self.open {
+            Some(Open::Trains(t)) if t.over => 14. * 1.85 + 28.,
+            _ => 0.,
+        }
+    }
     fn reveal_train(&mut self, row: usize, middle: bool) {
         let Some(n) = self.tree.nodes.iter().find(|n| n.action == Some(Act::Trains)) else { return };
         let (seen, tall) = (n.size().1, sheet::train_row_height(self.space.small(), self.tree.grid));
-        let above = match &self.open {
-            Some(Open::Trains(t)) if t.over => 14. * 1.85 + 28.,
-            _ => 0.,
-        };
-        let top = above + row as f32 * tall;
+        let top = self.above_trains() + row as f32 * tall;
         let at = if middle { top - (seen - tall) / 2. } else { n.scroll.clamp((top + tall - seen).max(0.), top) };
         self.scrolls.insert(Act::Trains, at.max(0.));
     }

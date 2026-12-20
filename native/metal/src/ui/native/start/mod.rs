@@ -6,7 +6,7 @@ pub mod map;
 mod tests;
 
 use crate::{
-    act::{Act, Choice},
+    act::{Act, Choice, Named},
     canvas::{
         color::{Color, css},
         surface::Image,
@@ -337,6 +337,7 @@ fn form(ui: &mut Ui<Act>, s: &Start, room: &Room) {
     let label = say(13., 650., MUTED);
     let labelled = |ui: &mut Ui<Act>, name: &str, act: Choice, field: Style, value: String, at: Style| {
         let at = ui.tree.enter(Style { column: true, min: [Px(0.), Auto], ..at });
+        ui.tree.nodes[at].action = Some(Act::NameOf(Named::List(act)));
         ui.say(label, name);
         choice(ui, act, field, value);
         ui.tree.leave(at);
@@ -426,7 +427,7 @@ fn departure(ui: &mut Ui<Act>, s: &Start, space: &Space) {
     let tall = if space.width <= 760. { 44. } else { 38. };
     ui.add(ROW.gaps(8.).fixed(), |ui| {
         let ink = css("#c2cedc");
-        ui.add(Style { margin: [Px(0.), Auto, Px(0.), Px(0.)], ..ROW.gaps(6.) }, |ui| {
+        ui.solid(Act::NameOf(Named::StartTime), Style { margin: [Px(0.), Auto, Px(0.), Px(0.)], ..ROW.gaps(6.) }, |ui| {
             ui.icon(icons::CLOCK, 16., ink);
             ui.text(BLOCK.text(say(13., 650., ink)).nowrap(), "출발 시각");
         });
@@ -485,6 +486,7 @@ fn actions(ui: &mut Ui<Act>, space: &Space) {
         row.inset[2] = Px(0.);
     }
     let row = ui.tree.enter(row);
+    ui.tree.nodes[row].action = small.then_some(Act::Foot);
     let (tall, letters) = if small { (45., 15.) } else { (51., 16.) };
     for (act, icon, size, name, ink, back) in
         [(Act::Ride, icons::ARMCHAIR, 20., "탑승하기", WHITE, css("#273749")), (Act::Drive, icons::GAUGE, 21., "직접 운전", css("#122116"), LIME)]

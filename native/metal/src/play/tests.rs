@@ -641,3 +641,52 @@ fn the_tab_key_stays_at_a_button_of_the_closed_menu() {
     assert_eq!(press(&mut p, "Escape", false), None);
     assert_eq!(press(&mut p, "Tab", true).as_deref(), Some("제동 보조"));
 }
+
+/// The time at which trips start is for the next one.
+#[test]
+fn the_time_of_the_start_screen_leaves_the_waiting_trip() {
+    let mut p = Player::new(1440., 1300.);
+    p.click("직접 운전");
+    p.run(1.);
+    let began = p.session.game().unwrap().sim.environment_start;
+    p.session.press(p.scene.as_mut(), "KeyG", true, Held::default());
+    p.frame();
+    assert!(!p.session.riding());
+    p.click("실시간");
+    assert!(!p.session.ui.prefs.time.is_empty());
+    p.run(90.);
+    p.click("고정");
+    assert_eq!(p.session.game().unwrap().sim.environment_start, began);
+}
+
+/// The menu of a low window is taller than its place.
+#[test]
+fn a_menu_scrolls_in_a_low_window() {
+    for touch in [false, true] {
+        let mut p = Player::new(640., 400.);
+        if touch {
+            p.session.ui.resize(Window { width: 640., height: 400., scale: 1. }, true, [0.; 4]);
+            p.frame();
+        }
+        p.click("직접 운전");
+        p.run(1.);
+        p.session.press(p.scene.as_mut(), "KeyP", true, Held::default());
+        p.frame();
+        let moved = |p: &Player| p.session.ui.scrolled();
+        assert_eq!(moved(&p), [0.], "{touch}");
+        if touch {
+            p.point(Finger::Down, 320., 300., true);
+            p.frame();
+            p.point(Finger::Move, 320., 150., true);
+            p.frame();
+            p.point(Finger::Up, 320., 150., true);
+        } else {
+            p.session.event(p.scene.as_mut(), Event::Wheel { x: 320., y: 200., dx: 0., dy: 400. });
+        }
+        p.frame();
+        assert!(moved(&p)[0] > 20., "{touch} {:?}", moved(&p));
+        // The last button can be pressed now.
+        let (_, y) = p.at("노선도로 돌아가기");
+        assert!(y < 380.);
+    }
+}

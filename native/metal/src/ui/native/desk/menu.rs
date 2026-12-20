@@ -18,7 +18,7 @@ const TEXT: Type = Type::new(14., 400., PAPER);
 
 impl Desk<'_, '_> {
     /// Returns the list which scrolls and the row of the current station.
-    pub(super) fn layer(&mut self, layer: Layer) -> Option<(usize, usize)> {
+    pub(super) fn layer(&mut self, layer: Layer, scroll: f32) -> Option<(usize, usize)> {
         let shade = Style { justify: Align::Center, align: Align::Center, blur: 7., background: css("#03081280"), z: 4, ..COVER };
         let at = self.ui.tree.enter(shade);
         self.ui.tree.nodes[at].action = Some(Act::Shade);
@@ -38,6 +38,8 @@ impl Desk<'_, '_> {
         };
         let board = if flat { board.pad(sides(14., 18.)) } else { board };
         let inner = self.ui.tree.enter(board);
+        self.ui.tree.nodes[inner].action = Some(Act::Board);
+        self.ui.tree.nodes[inner].scroll = scroll;
         let list = match layer {
             Layer::Stops => Some(self.stops()),
             Layer::Incident => {
