@@ -83,6 +83,8 @@ pub struct Shader {
     pub variant: (Params, String),
     pub program: glsl::Program,
     label: String,
+    /// 무게중심 좌표를 읽는다. 새 판의 Metal 언어가 있어야 한다.
+    corners: bool,
     vertex: g::ShaderModule,
     fragment: g::ShaderModule,
     pub groups: [g::BindGroupLayout; 3],
@@ -186,6 +188,7 @@ impl Shader {
             objects,
             frame: vec![],
             variant: Default::default(),
+            corners: program.vertex.contains("@builtin(barycentric)") || program.fragment.contains("@builtin(barycentric)"),
             program,
             label: label.into(),
             vertex,
@@ -794,7 +797,8 @@ pub fn firm(device: &g::Device, gate: &super::gate::Gate, label: &str, make: imp
 }
 
 pub fn build(device: &g::Device, gate: &super::gate::Gate, shader: &Shader, state: &State) -> g::RenderPipeline {
-    firm(device, gate, &shader.label, || pipeline(device, shader, state))
+    let make = || pipeline(device, shader, state);
+    firm(device, gate, &shader.label, || if shader.corners { make() } else { super::msl::plain(make) })
 }
 
 /// 실패하면 `waits`의 밀리초만큼 쉬고 다시 한다. 끝내 안 되면 마지막 오류를 돌려준다.
