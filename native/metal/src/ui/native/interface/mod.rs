@@ -116,6 +116,13 @@ enum Focus {
     Query,
     Clock(Act, Clock),
 }
+/// The number of a row of the list in a sheet.
+fn row_of(act: Act) -> Option<usize> {
+    match act {
+        Act::Train(i) | Act::Result(i) => Some(i.into()),
+        _ => None,
+    }
+}
 /// Takes text, and has its own mark instead of the ring.
 fn field(act: Act) -> bool {
     matches!(act, Act::Query | Act::StartTime | Act::SceneTime | Act::TrainTime)
@@ -1456,11 +1463,21 @@ impl Interface {
             Some(Focus::Clock(act, _)) => Some((act, 0)),
             None => self.start_of_tab(),
         };
+        if let Some(row) = self.next_row(&list, now.map(|f| f.0), back) {
+            self.blur();
+            self.go_to_row(row);
+            return;
+        }
+        let row = now.and_then(|f| row_of(f.0));
         let gone = now.is_some_and(|f| !self.there(f));
         let pressed = gone || self.pressed && self.ring.is_none() && self.focus.is_none();
         let now = if gone { self.before } else { now };
         let now = now.and_then(|(act, twin)| list.iter().filter(|r| r.1 == act).take(twin + 1).last().map(|r| r.0).or(self.place(act).map(|i| self.order(i))));
-        let next = if back {
+        let next = if row.is_some() {
+            // Out of the rows at one of their ends.
+            let close = list.iter().find(|r| r.1 == Act::CloseSheet);
+            if back { list.iter().rfind(|r| row_of(r.1).is_none() && r.1 != Act::CloseSheet) } else { close }
+        } else if back {
             list.iter().rfind(|r| now.is_some_and(|at| r.0 < at || r.0 == at && pressed)).or(list.last())
         } else {
             list.iter().find(|r| now.is_none_or(|at| r.0 > at)).or(list.first())
@@ -1480,6 +1497,48 @@ impl Interface {
                 c.part = Part::Minute;
             }
         }
+    }
+    /// How many rows the list of the open sheet has.
+    fn rows(&self) -> usize {
+        match &self.open {
+            Some(Open::Search { found, .. }) => found.len(),
+            Some(Open::Trains(t)) => t.rows.len(),
+            _ => 0,
+        }
+    }
+    /// The row to which the Tab key goes, if it is one. They are the end of
+    /// their sheet, before the button that closes it, and the tree has only
+    /// those which can be seen.
+    fn next_row(&self, list: &[(usize, Act, usize)], now: Option<Act>, back: bool) -> Option<usize> {
+        let end = self.rows().checked_sub(1)?;
+        match (now.and_then(row_of), back) {
+            (Some(i), true) => Some(i.checked_sub(1)?.min(end)),
+            (Some(i), false) => (i < end).then_some(i + 1),
+            (None, true) => now.is_none_or(|act| act == Act::CloseSheet).then_some(end),
+            (None, false) => {
+                let last = list.iter().rfind(|r| row_of(r.1).is_none() && r.1 != Act::CloseSheet)?;
+                (now? == last.1).then_some(0)
+            }
+        }
+    }
+    /// Give the keyboard to a row, and scroll until it can be seen.
+    fn go_to_row(&mut self, row: usize) {
+        let act = match &mut self.open {
+            Some(Open::Trains(t)) => {
+                t.mark(row, false);
+                Act::Train(row as u16)
+            }
+            _ => Act::Result(row as u16),
+        };
+        (self.ring, self.from, self.twin, self.unseen) = (Some(act), Some((act, 0)), 0, false);
+        // Every row is as tall as any which is there.
+        let shown = self.tree.nodes.iter().find_map(|n| Some((n, row_of(n.action?)?)));
+        let Some((shown, at)) = shown else { return };
+        let Some(list) = self.tree.nodes.iter().find(|n| matches!(n.action, Some(Act::Trains | Act::Results))) else { return };
+        let ([_, y, _, tall], [_, top, _, seen]) = (shown.area(), list.area());
+        let place = y - top + list.scroll + (row as f32 - at as f32) * tall;
+        let scroll = list.scroll.clamp((place + tall - seen).max(0.), place.max(0.));
+        self.scrolls.extend(list.action.map(|a| (a, scroll)));
     }
     fn tap(&mut self, act: Act, x: f32, y: f32) {
         match act {
