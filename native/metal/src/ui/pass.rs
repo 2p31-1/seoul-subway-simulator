@@ -138,6 +138,9 @@ impl Pass {
             sampler: device.create_sampler(&g::SamplerDescriptor {
                 mag_filter: g::FilterMode::Linear,
                 min_filter: g::FilterMode::Linear,
+                // Chromium's blur sees the picture mirrored beyond its edges.
+                address_mode_u: g::AddressMode::MirrorRepeat,
+                address_mode_v: g::AddressMode::MirrorRepeat,
                 ..Default::default()
             }),
             blank: blank.create_view(&Default::default()),
@@ -444,5 +447,14 @@ mod tests {
             let seen = show(&pass)[((32 * w + 120) * 4) as usize];
             assert!(seen.abs_diff(expected) < 5, "{seen} {expected}");
         }
+
+        // Beyond the left edge lies the mirrored scene with another white
+        // half: 2 * 255 * cdf(-2), and not half of it as with the last column
+        // repeated.
+        veil.glass[0].sigma = 64.;
+        veil.glass[0].shade = None;
+        pass.apply(&queue, &veil);
+        let seen = show(&pass)[(32 * w * 4) as usize];
+        assert!(seen.abs_diff(12) < 3, "{seen}");
     }
 }
