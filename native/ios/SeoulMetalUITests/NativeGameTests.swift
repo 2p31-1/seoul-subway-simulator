@@ -341,8 +341,35 @@ final class NativeGameTests: XCTestCase {
         // One tap closes the wheel and presses the button.
         tap("설정")
         sleep(2)
-        app.searchFields["시각 설정"].tap()
+        let field = app.searchFields["시각 설정"], light = button("시간대")
+        // The settings outlive the test.
+        func follow() {
+            light.tap()
+            tap("현재 시각 · 시간표")
+            sleep(1)
+            XCTAssertEqual(light.value as? String, "현재 시각 · 시간표")
+        }
+        follow()
+        field.tap()
         check("settings")
+        // What the wheel says goes into both fields, and stays in the settings.
+        XCUIDevice.shared.orientation = .portrait
+        sleep(4)
+        let wheels = app.datePickers.firstMatch.pickerWheels
+        wheels.element(boundBy: 0).adjust(toPickerWheelValue: "09")
+        wheels.element(boundBy: 1).adjust(toPickerWheelValue: "41")
+        func chosen(_ when: String, in field: XCUIElement) {
+            let both = NSPredicate { _, _ in field.value as? String == "09:41" && light.value as? String == "직접 지정" }
+            let seen = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: both, object: nil)], timeout: 10)
+            XCTAssertEqual(seen, .completed, "\(when): \(field.value ?? "") \(light.value ?? "")")
+        }
+        // A field in use is one of the system.
+        chosen("turned", in: app.textFields.firstMatch)
+        keep("settings-turned")
+        tap("완료")
+        tap("설정")
+        chosen("opened again", in: field)
+        follow()
     }
 
     private func turned(_ check: (String) -> Void) {
