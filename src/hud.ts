@@ -61,7 +61,7 @@ function directionHint(sim:Simulation,powerKey:string){
   if(sim.autoDoors&&sim.phase==='open')return {cue:'자동문 · 닫힘 대기',key:''}
   if(sim.autoDoors&&sim.phase==='stopped')return {cue:'자동문 · 열림 대기',key:''}
   if(sim.phase==='missed'){
-    const steps=sim.notch!==0?'노치 N → ':''
+    const steps=sim.notch>0?'노치 N → ':''
     return {cue:steps+(sim.reverser===-1?'':'역전기 후진 → ')+powerKey+(powerKey==='역행'?'으로':'로')+' 정차 위치까지 이동하세요',key:''}
   }
   if(sim.phase!=='closed'&&sim.phase!=='driving')return
@@ -210,10 +210,10 @@ export class Hud {
               <button data-act="regen" aria-keyshortcuts="I"><span id="regen-action"></span><kbd>I</kbd></button>
             </div>`:''}
             <div id="driver">
-              ${seoul?`<div class="cab-options" id="reverser" role="group" aria-label="역전기 · 정차 후 노치 N에서 전환">
-                <button data-act="forward" aria-keyshortcuts="[" title="전진 선택 [ · 정차 후 노치 N에서 전환">전진</button>
-                <button data-act="direction-neutral" aria-keyshortcuts="\\" title="역전기 중립 선택 \\ · 정차 후 노치 N에서 전환">중립</button>
-                <button data-act="reverse" aria-keyshortcuts="]" title="후진 선택 ] · 정차 후 노치 N에서 전환">후진</button>
+              ${seoul?`<div class="cab-options" id="reverser" role="group" aria-label="역전기 · 정차 후 N이나 제동에서 전환">
+                <button data-act="forward" aria-keyshortcuts="[" title="전진 선택 [ · 정차 후 N이나 제동에서 전환">전진</button>
+                <button data-act="direction-neutral" aria-keyshortcuts="\\" title="역전기 중립 선택 \\ · 정차 후 N이나 제동에서 전환">중립</button>
+                <button data-act="reverse" aria-keyshortcuts="]" title="후진 선택 ] · 정차 후 N이나 제동에서 전환">후진</button>
               </div>
               <div class="cab-options" id="cab-aux">
                 <button data-act="door-auto" title="자동문 전환 (X)" aria-keyshortcuts="X">${icon('DoorOpen',15)}자동문</button>

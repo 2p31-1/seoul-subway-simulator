@@ -64,6 +64,8 @@ export class RailAudio {
     if(context&&line.code?.startsWith('K'))this.pa=new StationPA(context)
   }
   get ready() { return !!this.connected }
+  /** Earlier classical transfer cues, from the next announcement. */
+  set oldChime(on:boolean) { if (this.pa) this.pa.tune = on ? 'classic' : 'original' }
   init():Promise<void> {
     return this.pending ??= this.start().catch(error => {
       if (!this.abort.signal.aborted) console.warn('列車の音声を初期化できませんでした', error)

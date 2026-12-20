@@ -1,7 +1,7 @@
 // scene/traffic.ts: 운행하는 동안 마주 오는 열차와 앞지르는 급행의 차량 자세, 문, 전조등.
 import {Scene} from 'three'
 import {Course} from '../../../../src/course.ts'
-import {Traffic} from '../../../../src/scene/traffic.ts'
+import {Traffic,freeTimetable} from '../../../../src/scene/traffic.ts'
 import {departure,routes} from '../../../../src/seoul/network.ts'
 import {available,readRuns} from '../../../../src/seoul/service.ts'
 import {data,network} from '../../fixture.mjs'
@@ -20,15 +20,15 @@ function shown(train){
   const [speed,,left,right,,name,standing,limit]=train.seen
   return {cars:Float64Array.from(cars),motion:[speed,left,right,standing,limit],station:name}
 }
-function watched(c,start,ticks){
-  const traffic=new Traffic(new Scene(),c,start)
+function watched(c,start,ticks,timetable,clock){
+  const traffic=new Traffic(new Scene(),c,start,[],0,timetable)
   watch(traffic.other)
   // 앞지르는 편성은 처음 필요할 때 생기므로 생기는 순간 붙잡는다.
   let passing
   Object.defineProperty(traffic,'passing',{get:()=>passing,set:t=>{watch(t);passing=t}})
   const output=ticks.map(([d,elapsed])=>{
     for(const train of [traffic.other,passing])if(train)train.seen=undefined
-    traffic.update(d,elapsed)
+    traffic.update(d,elapsed,clock===undefined?undefined:clock+elapsed)
     const b=traffic.light,lit=b.intensity>0
     return {other:shown(traffic.other),passing:shown(passing),distance:traffic.distance,
       light:lit?[...b.position.toArray(),...b.target.position.toArray(),b.intensity]:null}
@@ -49,6 +49,26 @@ function free(key){
       ticks.push([d,elapsed])
     }
     asked.push({key,index:at,dir,start,ticks:Float64Array.from(ticks.flat())});output.push(watched(c,start,ticks))
+  }
+  return {input:asked,output}
+}
+// 시각표 없이 고른 운행도 그날 시각표의 맞은편 열차를 만난다. 평일 아침과
+// 휴일 낮, 그리고 03시를 넘기는 밤.
+const clocks=[Date.UTC(2026,11,20,23,0,.25)/1000,Date.UTC(2026,11,26,4,12)/1000,Date.UTC(2026,11,21,17,40)/1000]
+async function clocked(key){
+  const n=net[key].stops.length,asked=[],output=[]
+  for(const [k,[dir,at]] of [[1,0],[-1,n-1],[1,Math.floor(n*.5)]].entries()){
+    const {plan,tracks}=departure(db,key,at,dir),c=new Course(plan.line,dir,tracks)
+    const timetable=await freeTimetable({plan,course:c},net),clock=clocks[k]
+    const start=c.stations[Math.min(1,c.stations.length-1)].d,ticks=[]
+    let d=start,elapsed=0
+    for(let i=0;i<400;i++){
+      const dt=i%29===0?0:i%7?.5:i%5?6.3:20.05
+      elapsed+=dt;d=Math.min(c.length-1,d+(i%60<12?0:19.4*dt))
+      ticks.push([d,elapsed])
+    }
+    asked.push({key,index:at,dir,start,clock,ticks:Float64Array.from(ticks.flat())})
+    output.push(watched(c,start,ticks,timetable,clock))
   }
   return {input:asked,output}
 }
@@ -84,4 +104,5 @@ async function booked(key,day){
   return {input:asked,output}
 }
 export default {...Object.fromEntries(Object.keys(routes).map(key=>[key,()=>free(key)])),
+  ...Object.fromEntries(Object.keys(routes).filter(available).map(key=>[key+' clock',()=>clocked(key)])),
   ...Object.fromEntries(Object.keys(routes).filter(available).flatMap(key=>[0,1].map(day=>[key+' '+day,()=>booked(key,day)])))}

@@ -1,4 +1,4 @@
-import {cabIndicators,cabLamps,annunciator,digitalRepeater,metroDesk,metroTgis,metroSpeed,pressureGauge,arcSpeed} from './metro-display.ts'
+import {cabIndicators,cabLamps,annunciator,digitalRepeater,metroDesk,metroTgis,metroSpeed,pressureGauge,arcSpeed,cabTime} from './metro-display.ts'
 import {brakeKey,brakeMatrix,changeoverAlert,changeoverKey,changeoverStrip,switchRegion} from './metro-display.ts'
 import type {BrakeBlend} from '../seoul/brake-blend.ts'
 import type {ChangeoverState} from '../seoul/changeover.ts'
@@ -633,7 +633,7 @@ function cabPrints(c:Ctx,spec:TrainSpec,destination:string,service:string,stops:
   })
 }
 // Compact consist and equipment pages, using only live simulation inputs.
-function tgis(c:Ctx,f:TrainSpec,next:string,number:string,speed:number,notch:number,left:number,right:number,atStation:boolean,limit:number,brakes?:BrakeBlend){
+function tgis(c:Ctx,f:TrainSpec,next:string,number:string,speed:number,notch:number,left:number,right:number,atStation:boolean,limit:number,brakes?:BrakeBlend,now?:number){
   const bg='#21263a',frame='#718094',cyan='#98e5ff',active='#7ceaac',warn='#ffb349'
   block(c,0,0,512,340,bg)
   const cell=(x:number,y:number,w:number,h:number,label:string,color=cyan,fill=bg,size=16)=>{
@@ -641,10 +641,12 @@ function tgis(c:Ctx,f:TrainSpec,next:string,number:string,speed:number,notch:num
     block(c,x+1,y+1,w-2,h-2,fill)
     text(c,label,x+w/2,y+h*.52,size,color,500,w-5)
   }
-  cell(3,3,103,33,'종합 정보','#fff','#415775',19)
-  cell(106,3,117,33,'차량 '+f.number)
-  cell(223,3,116,33,number===f.number?'자유 운전':'열번 '+number)
-  cell(339,3,170,33,(atStation?'정차 ':'다음 ')+next,'#ffdc8a',bg,18)
+  // The header carries the time of day, as on the monitors of Lines 2-8.
+  cell(3,3,85,33,'종합 정보','#fff','#415775',17)
+  cell(88,3,98,33,'차량 '+f.number)
+  cell(186,3,98,33,number===f.number?'자유 운전':'열번 '+number)
+  cell(284,3,82,33,now===undefined?'':cabTime(now),'#fbef98',bg,16)
+  cell(366,3,143,33,(atStation?'정차 ':'다음 ')+next,'#ffdc8a',bg,18)
   const dx=438/f.count
   cell(3,44,64,26,'호차')
   const lamps=(y:number,x:number,opened:boolean)=>{
@@ -819,7 +821,8 @@ export function printing(spec:TrainSpec,destination:string,service:string,stops:
     const englishLed=endLed&&Math.floor((time-since)/3)%2===1
     const displayKey=[phase,doorSide,page,englishLed,left>.01,right>.01,minute,ad,/^K[lop]$/.test(spec.code)?speedKmh:''].join('|')
     const side=left>.01?'左側':right>.01?'右側':''
-    const key=[speedKmh,repeaters&&speed>limit+.4,notch,left>.01,right>.01,displayKey,limit,dispatch?.now,dispatch?.ato,
+    const second=spec.code.startsWith('K')&&!metroDesk(spec.code)&&now!==undefined?Math.floor(now):''
+    const key=[speedKmh,repeaters&&speed>limit+.4,notch,left>.01,right>.01,displayKey,limit,dispatch?.now,dispatch?.ato,second,
       changeover&&changeoverKey(changeover),brakes&&brakeKey(brakes)].join('|')
     if(oldKey===key)return
     oldKey=key
@@ -843,7 +846,7 @@ export function printing(spec:TrainSpec,destination:string,service:string,stops:
     if(!airportCab)draw(c,D.consist,'#101b25',()=>{
       if(spec.code.startsWith('K')){
         if(metroDesk(spec.code))metroTgis(c,spec,next,service,speed,notch,left,right,atStation,dispatch,brakes)
-        else tgis(c,spec,next,service,speed,notch,left,right,atStation,limit,brakes)
+        else tgis(c,spec,next,service,speed,notch,left,right,atStation,limit,brakes,now)
         if(spec.code==='K1'||spec.code==='K4')changeoverStrip(c,changeover)
         return
       }

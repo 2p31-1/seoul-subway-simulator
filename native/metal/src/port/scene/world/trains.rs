@@ -11,6 +11,7 @@ use crate::scene::intercity::{IntercityKind, IntercityTraffic, TrainId};
 use crate::scene::traffic::{CarPose, Shown, Traffic};
 use crate::scene::train_contact::{Bounds, Coach, Contact, Formation, Player, train_contact};
 use crate::seoul::drive_state::DriveState;
+use crate::seoul::service::Call;
 use crate::train::index::{Train, make_train, train_spec};
 use crate::train::intercity::{self, make_intercity};
 use crate::train::printing::{RunLabels, StopLabel};
@@ -127,7 +128,14 @@ impl OtherTrains {
         let destination = c.stations[0].stop.name.clone();
         assemble(kit, Labels { id: "other", line: c.line.clone(), destination, service: "34".into(), run })
     }
-    pub fn new(other: Train, c: &Course, kit: &Arc<Surfaces>, sink: &mut dyn SceneSink, start: f64) -> Self {
+    pub fn new(
+        other: Train,
+        c: &Course,
+        kit: &Arc<Surfaces>,
+        sink: &mut dyn SceneSink,
+        start: f64,
+        timetable: Option<[Vec<Vec<Call>>; 2]>,
+    ) -> Self {
         let shared = kit.clone();
         let mut works = Builder::new(1, move |key, order: Option<Labels>| match key {
             Stock::Passing => Made::Train(Box::new(assemble(&shared, order.expect("the labels of the train")))),
@@ -142,7 +150,7 @@ impl OtherTrains {
             list.kinds().for_each(|kind| works.request(Stock::Intercity(kind), 1, None));
         }
         Self {
-            traffic: Traffic::new(c, start),
+            traffic: Traffic::new(c, start, timetable),
             intercity,
             other: Consist::new(other, sink),
             passing: None,
@@ -175,7 +183,9 @@ impl OtherTrains {
         while let Some(made) = self.works.poll() {
             self.receive(made, sink);
         }
-        self.traffic.update(c, sim.position, elapsed);
+        // A free run keeps to the environment clock.
+        let clock = sim.service().is_none().then(|| sim.environment_start / 1000. + elapsed);
+        self.traffic.update(c, sim.position, elapsed, clock);
         self.other.update(kit, sink, &self.traffic.other, elapsed);
         if self.passing.is_none() {
             let needed = self.traffic.passing.updated;

@@ -17,7 +17,9 @@ export type Result={name:string;error:number;corrected:boolean;time:number;maxSp
 export const notchLabel=(n:number)=>n===-9?'非常':n<0?'B'+(-n):n>0?'P'+n:'N'
 export const smooth=(t:number)=>.5-.5*Math.cos(clamp(t,0,1)*Math.PI)
 export const arrivalWindow=1.25
-export const reverseSpeed=5/3.6
+// Urban rail rules require a reduced speed when backing up (도시철도운전규칙
+// 제49조) without a number. Operators' rules give 25 km/h on ATS lines.
+export const reverseSpeed=25/3.6
 
 /** All integration is in SI units. Longitudinal position is the middle of the formation. */
 export class Simulation {
@@ -97,8 +99,10 @@ export class Simulation {
     return (next===1||next===0||next===-1)&&this.selectReverser(next)
   }
   selectReverser(next:1|0|-1):boolean{
+    // A held brake keeps a stopped train in place while the direction
+    // changes. Only a power notch locks the reverser.
     if(!this.brakes||this.mode!=='drive'||this.ato||this.derailment||this.phase==='end'||
-       this.speed!==0||this.notch!==0||this.towing)return false
+       this.speed!==0||this.notch>0||this.towing)return false
     if(next!==1&&next!==0&&next!==-1)return false
     this.reverser=next
     if(next===-1){

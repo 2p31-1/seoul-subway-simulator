@@ -42,6 +42,32 @@ export function departures(runs:Run[],key:string,index:number,dir:Dir,day:number
   }).sort((a,b)=>a.run[4][a.at][2]-b.run[4][b.at][2])
 }
 
+// A run's calls as distances along the player's track. `index` is the
+// boarding station in the timetable's numbering.
+function placeCalls(other:Run,key:string,dir:Dir,index:number,track:Track){
+  const shift=Number(key==='K9X')
+  const result:Call[]=[]
+  for(const [id,a,b] of other[4]){
+    let i=key==='K2'?(id-index+43)%43:id-shift
+    if(key==='K6'&&i<6)continue
+    if(i<0)continue
+    if(key==='K2'&&i===0&&(result.length===0?other[3]<0:other[3]>0))i=43
+    const s=track.stops[dir===1?i:track.stops.length-1-i]
+    if(s)result.push([s.d,a,b])
+  }
+  return result
+}
+/** Every opposite-direction run of a service day, for a run without a booking. */
+export function opposingCalls(runs:Run[],key:string,dir:Dir,index:number,track:Track){
+  const opposing:Call[][]=[]
+  for(const other of runs){
+    if(other[3]===dir||other[2]!==corridor(key)&&!key.startsWith('K5'))continue
+    const result=placeCalls(other,key,dir,index,track)
+    if(result.length>1)opposing.push(result)
+  }
+  return opposing
+}
+
 export function applyBooking(plan:Journey,track:Track,booking:Booking,index:number){
   const {run,at,runs}=booking
   const [number,type,,,raw]=run
@@ -73,15 +99,7 @@ export function applyBooking(plan:Journey,track:Track,booking:Booking,index:numb
     const reverse=other[3]!==dir
     if(other[0]===number||calls.at(-1)![1]<t||calls[0][2]>raw.at(-1)![1]+900)continue
     if(other[2]!==corridor(key)&&!key.startsWith('K5'))continue
-    const result:Call[]=[]
-    for(const [id,a,b] of calls){
-      let i=key==='K2'?(id-index+43)%43:id-shift
-      if(key==='K6'&&i<6)continue
-      if(i<0)continue
-      if(key==='K2'&&i===0&&(result.length===0?other[3]<0:other[3]>0))i=43
-      const s=track.stops[dir===1?i:track.stops.length-1-i]
-      if(s)result.push([s.d,a,b])
-    }
+    const result=placeCalls(other,key,dir,index,track)
     if(result.length>1){
       if(reverse)opposing.push(result)
       // A Gyeongwon rapid uses the outer local pair west of Guro.

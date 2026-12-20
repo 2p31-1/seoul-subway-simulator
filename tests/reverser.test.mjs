@@ -32,8 +32,11 @@ test('서울 운전실 방향기는 한 칸씩 전환하며 전진에서만 출�
   assert.equal(s.headlight,true)
   assert.equal(s.foglight,false)
   assert.ok(!s.moveReverser(1))
+  // Only a power notch locks the reverser. A held brake does not.
   s.setNotch(-3)
-  assert.ok(!s.moveReverser(-1))
+  assert.ok(s.moveReverser(-1)&&s.moveReverser(1))
+  s.setNotch(-9)
+  assert.ok(s.selectReverser(0)&&s.selectReverser(1))
   s.setNotch(0)
   for(const direction of [0,-1]){
     assert.ok(s.moveReverser(-1))
@@ -55,17 +58,21 @@ test('서울 운전실 방향기는 한 칸씩 전환하며 전진에서만 출�
   assert.ok(s.ato&&s.velocity>0&&s.position>s.current.d)
 })
 
-for(const dir of [1,-1])test('후진은 해당 운행 구간 안에서 실제 선형을 따라 5km/h로 제한된다 '+dir,()=>{
+for(const dir of [1,-1])test('후진은 해당 운행 구간 안에서 실제 선형을 따라 25km/h로 제한된다 '+dir,()=>{
   const s=locked('K4',dir,'한대앞'),{current,target}=s
-  s.setNotch(5);s.step(9);s.setNotch(0)
+  s.setNotch(5);s.step(20);s.setNotch(0)
   assert.ok(!s.moveReverser(-1))
-  s.setNotch(-9);s.step(12)
+  s.setNotch(-9);s.step(20)
   const {position,distanceTravelled}=s
+  assert.ok(position-current.d>120)
   reverse(s)
   s.driverAssist=true
-  s.setNotch(5);s.step(6)
-  assert.equal(s.velocity,5)
-  assert.ok(s.position<position-4)
+  s.setNotch(5)
+  let top=0
+  for(let i=0;i<40;i++){s.step(.25);top=Math.max(top,s.velocity)}
+  assert.equal(top,25)
+  assert.equal(s.velocity,25)
+  assert.ok(s.position<position-25)
   assert.ok(Math.abs(s.distanceTravelled-distanceTravelled-(position-s.position))<1e-6)
   assert.equal(s.current,current)
   assert.equal(s.target,target)
@@ -75,7 +82,7 @@ for(const dir of [1,-1])test('후진은 해당 운행 구간 안에서 실제 �
   assert.equal(s.mode,'drive')
   assert.equal(s.doors,0)
   assert.equal(s.ato,false)
-  s.setNotch(-9);s.step(4)
+  s.setNotch(-9);s.step(8)
   assert.equal(s.speed,0)
   assert.ok(s.position>current.d)
   s.setNotch(5);s.step(120)
@@ -85,7 +92,7 @@ for(const dir of [1,-1])test('후진은 해당 운행 구간 안에서 실제 �
   assert.equal(s.notch,5)
   assert.equal(s.results.length,0)
   s.setNotch(-5);s.step(.25)
-  assert.ok(!s.moveReverser(1))
+  assert.ok(s.moveReverser(1)&&s.moveReverser(-1))
   s.setNotch(0)
   assert.ok(s.moveReverser(1))
   s.setNotch(5);s.step(3)
@@ -116,8 +123,8 @@ test('초과 후 직접 후진해 제동한 위치를 기록하고 역전기와 
   assert.ok(s.position<position&&s.position>target.d)
   s.setNotch(-8);s.step(4)
   assert.equal(s.phase,'missed')
-  s.setNotch(5)
-  for(let i=0;i<300&&s.position>target.d+.8;i++)s.step(.1)
+  s.setNotch(1)
+  for(let i=0;i<300&&s.position>target.d+1.8;i++)s.step(.1)
   assert.equal(s.phase,'driving')
   s.setNotch(-8);s.step(5)
   assert.equal(s.phase,'stopped')
@@ -218,7 +225,7 @@ for(const auto of [true,false])for(const brake of [-3,-9])test('정차와 문 �
   assert.equal(s.speed,0)
   assert.equal(s.notch,brake)
   assert.equal(s.reverser,1)
-  assert.ok(!s.selectReverser(0))
+  assert.ok(s.selectReverser(0)&&s.selectReverser(1))
   s.useDoor();s.step(20)
   assert.ok(!s.autoDoors&&s.phase==='open')
   assert.equal(s.notch,brake)
@@ -237,7 +244,8 @@ test('정차 범위 밖에서는 문 조작으로 이동할 수 없고 후진 �
   reverse(s)
   s.setNotch(4);s.step(8)
   assert.ok(s.speed>0&&s.position<marker-2)
-  s.setNotch(-4);s.step(6)
+  s.setNotch(-4);s.step(12)
+  assert.equal(s.speed,0)
   assert.equal(s.phase,'driving')
   assert.equal(s.results.length,0)
   s.setNotch(0);assert.ok(s.selectReverser(1))

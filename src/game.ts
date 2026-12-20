@@ -167,6 +167,7 @@ export class Game {
     if(s.phase==='end')this.pause(true)
   }
   private playAudio(){
+    this.audio.oldChime=prefs.oldChime
     if(this.sim&&this.world)this.audio.update(this.sim,this.world.audioMode,this.stage!=='on',prefs.muted?0:prefs.volume*this.world.audibility,this.rate,this.world.listenerCar,this.world.traffic?.distance)
   }
   private install(){
@@ -259,7 +260,7 @@ export class Game {
     this.hold.release()
     const s=this.sim
     if(!(direct?s.selectReverser(direction):direction&&s.moveReverser(direction))){
-      if(s.reverser!==direction)toast('정차 후 자동운전을 해제하고 노치를 N에 놓으세요.',1700)
+      if(s.reverser!==direction)toast('정차 후 자동운전을 해제하고 노치를 N이나 제동에 놓으세요.',1700)
       return
     }
     this.hud.update(this.rate)

@@ -17,6 +17,60 @@ const metro:Note[]=[
   [36,74,2.4],[39,72,1.22],[40.5,69,1.22],[42,65,4.5],
 ]
 
+// Earlier operator cues, from the public-domain Mutopia engravings of the
+// scores (no recording). Onsets and lengths are in sixteenths, played
+// lengths shortened for detached and staccato bowing. Vivaldi, L'estro
+// armonico Op. 3 No. 6 RV 356, I. Allegro, upbeat and bars 1–4 (Seoul
+// Metropolitan Rapid Transit Lines 5–8, Incheon Line 1). Mozart, Eine kleine
+// Nachtmusik K. 525, III. Menuetto, upbeat and bars 1–6 (Seoul Metro and
+// KORAIL Lines 1, 3 and 4 before 2009–2010).
+const vivaldiViolin:Note[]=[
+  [0,76,1.5,0.8],[2,81,1.5],[4,81,1.5,0.8],[6,81,1.5,0.9],[8,81,1.5,0.8],[10,81,1.5,0.9],[12,84,0.95,0.8],[13,83,0.95,0.8],
+  [14,81,1.5,0.9],[16,84,0.95,0.8],[17,83,0.95,0.8],[18,81,1.5],[20,84,0.95,0.8],[21,83,0.95,0.8],[22,81,1.5,0.9],[24,79,0.95,0.8],
+  [25,77,0.95,0.8],[26,76,1.5,0.9],[28,74,0.95,0.8],[29,72,0.95,0.8],[30,71,1.5,0.9],[32,76,1.5,0.8],[34,72,1.5],[36,69,1.5,0.8],
+  [38,69,1.5,0.9],[40,81,1.5,0.8],[42,81,1.5,0.9],[44,81,1.5,0.8],[46,81,1.5,0.9],[48,81,1.5,0.8],[50,81,0.95],[51,79,0.95,0.8],
+  [52,77,0.95,0.8],[53,76,0.95,0.8],
+]
+const vivaldiViola:Note[]=[
+  [8,76,1.5,0.8],[10,72,1.5,0.9],[12,69,1.5,0.8],[16,76,1.5,0.8],[18,72,1.5],[20,69,1.5,0.8],[24,72,1.5,0.8],[26,69,1.5,0.9],
+  [28,64,1.5,0.8],[32,68,1.5,0.8],[34,64,1.5],[36,60,1.5,0.8],[40,69,1.5,0.8],[42,73,1.5,0.9],[44,76,1.5,0.8],[48,64,1.5,0.8],
+  [50,65,1.5],[52,69,1.5,0.8],
+]
+const vivaldiCello:Note[]=[
+  [4,57,1.5,0.8],[6,60,1.5,0.9],[8,57,1.5,0.8],[12,57,1.5,0.8],[14,60,1.5,0.9],[16,57,1.5,0.8],[20,57,1.5,0.8],[22,60,1.5,0.9],
+  [24,57,1.5,0.8],[28,57,1.5,0.8],[30,56,1.5,0.9],[32,52,1.5,0.8],[34,45,1.5],[36,57,1.5,0.8],[38,60,1.5,0.9],[40,57,1.5,0.8],
+  [44,61,1.5,0.8],[46,49,1.5,0.9],[48,45,1.5,0.8],[52,62,1.5,0.8],
+]
+const mozartViolin:Note[]=[
+  [0,74,2.4,0.9],[4,79,2.4],[8,81,2.4,0.9],[12,83,2.4,0.9],[16,84,7.6],[24,81,2.4,0.9],[28,83,2.4],[32,79,2.4,0.9],
+  [36,81,2.4,0.9],[40,78,2.4],[44,76,2.1,0.9],[46,74,2.1,0.8],[48,76,2.1,0.9],[50,78,2.1,0.8],[52,79,2.4],[56,81,2.4,0.9],
+  [60,83,2.4,0.9],[64,84,2.4],[68,81,2.1,0.9],[70,79,1,0.8],[71,81,1,0.8],[72,83,2.4,0.9],[76,78,2.1],
+]
+const mozartSecond:Note[]=[
+  [0,62,2.4,0.9],[4,67,2.4],[8,69,2.4,0.9],[12,71,2.4,0.9],[16,72,7.6],[24,69,2.4,0.9],[28,71,2.4],[32,67,2.4,0.9],
+  [36,69,2.4,0.9],[40,66,2.4],[44,64,2.1,0.9],[46,62,2.1,0.8],[48,64,2.1,0.9],[50,66,2.1,0.8],[52,67,2.4],[56,69,2.4,0.9],
+  [60,71,2.4,0.9],[64,72,2.4],[68,78,2.1,0.9],[70,76,1,0.8],[71,78,1,0.8],[72,79,2.4,0.9],[76,71,2.1],
+]
+const mozartViola:Note[]=[
+  [4,71,2.4],[8,66,2.4,0.9],[12,67,2.4,0.9],[16,69,2.4],[20,64,2.4,0.9],[24,66,2.4,0.9],[28,67,2.4],[32,64,2.4,0.9],
+  [36,61,2.4,0.9],[40,62,2.1],[42,69,2.1,0.8],[44,67,2.1,0.9],[46,66,2.1,0.8],[48,67,2.1,0.9],[50,69,2.1,0.8],[52,71,2.4],
+  [56,72,2.4,0.9],[60,71,2.1,0.9],[62,67,2.1,0.8],[64,66,2.4],[68,72,2.4,0.9],[72,71,2.4,0.9],
+]
+const mozartCello:Note[]=[
+  [4,59,2.4],[8,54,2.4,0.9],[12,55,2.4,0.9],[16,57,2.4],[20,52,2.4,0.9],[24,54,2.4,0.9],[28,55,2.4],[32,52,2.4,0.9],
+  [36,49,2.4,0.9],[40,50,2.4],[44,62,2.4,0.9],[48,60,2.4,0.9],[52,59,2.4],[56,54,2.4,0.9],[60,55,2.4,0.9],[64,57,2.4],
+  [68,50,2.4,0.9],[72,55,2.4,0.9],[76,52,2.4],
+]
+
+export type TransferPiece='metro'|'rail'|'vivaldi'|'mozart'
+export type TransferTune='original'|'classic'
+// The classical option follows the operator of the line in the 2000s and
+// falls back to the Mozart cue elsewhere.
+export function transferPiece(tune:TransferTune|undefined,korail:boolean,line=''):TransferPiece{
+  if(tune!=='classic')return korail?'rail':'metro'
+  return /^K[5-8a]/.test(line)?'vivaldi':'mozart'
+}
+
 // A small bank of harmonic spectra. Read the same phase from a bright
 // and a pure table so that the upper partials die away after a pluck.
 const sampleRate=24000
@@ -40,22 +94,27 @@ const timbres={
   sogeum:table([1,.12,.18,.045]),
   piri:table([.78,.52,.63,.16,.23,.08,.11]),
   haegeum:table([.86,.36,.43,.3,.1,.18,.1,.07]),
+  violin:table([1,.72,.55,.42,.36,.27,.2,.16,.12,.09,.07]),
+  viola:table([1,.78,.5,.38,.28,.2,.14,.1,.07]),
+  cello:table([1,.85,.62,.4,.3,.22,.15,.1,.07]),
 }
 type Instrument=keyof typeof timbres
 
 // Render at a fixed pitch, changing note spacing rather than playbackRate.
 // Cache the short stereo buffer, so a busy interchange uses one live source.
-function arrange(ctx:AudioContext,korail:boolean,tempo:number,lead:number){
+function arrange(ctx:AudioContext,piece:TransferPiece,tempo:number,lead:number){
+  const korail=piece==='rail'
   const tick=sampleRate/(6*tempo)
   const frames=Math.round(48*tick)
   const dry=new Float32Array(frames)
-  let seed=korail?149:811
+  let seed={rail:149,metro:811,vivaldi:1741,mozart:1791}[piece]
   const noise=()=>((seed=Math.imul(seed,1664525)+1013904223|0)/2147483648)
   function play(instrument:Instrument,at:number,pitch:number,length:number,level:number){
     const tone=timbres[instrument]
     const silk=instrument==='gayageum',metal=instrument==='yanggeum'
     const pluck=silk||metal
     const breath=instrument==='daegeum'||instrument==='sogeum'
+    const bowed=instrument==='violin'||instrument==='viola'||instrument==='cello'
     const start=Math.round(at*tick)
     const n=Math.min(frames-start,Math.round(length*tick))
     const frequency=440*2**((pitch-69)/12)
@@ -71,7 +130,7 @@ function arrange(ctx:AudioContext,korail:boolean,tempo:number,lead:number){
       // Downward finger pressure and release on the silk string, upward
       // scoops on the reeds, and delayed vibrato on the longer notes.
       const vibrato=sine[Math.floor(j*wobble)&(size-1)]*Math.min(1,j/(sampleRate*.22))
-      const bend=metal?0:silk?.023*transient+.012*vibrato:-.029*transient+.008*vibrato
+      const bend=metal?0:silk?.023*transient+.012*vibrato:bowed?.0045*vibrato:-.029*transient+.008*vibrato
       phase+=increment*(1+bend)
       const index=Math.floor(phase)&(size-1)
       const bright=pluck?edge:.78+.22*edge
@@ -88,7 +147,28 @@ function arrange(ctx:AudioContext,korail:boolean,tempo:number,lead:number){
       transient*=slide;edge*=damp;body*=decay
     }
   }
-  if(korail){
+  // A small string section: doubled first violins, viola and cello, with
+  // the bass an octave lower.
+  const bow=(instrument:Instrument,notes:Note[],unit:number,level:number,octave=0,offset=0)=>{
+    for(const [at,pitch,len,accent=1] of notes)play(instrument,at*unit+offset,pitch+octave,len*unit,accent*level)
+  }
+  if(piece==='vivaldi'){
+    // Allegro: a sixteenth is .9 of a tick, crotchet about 100.
+    const unit=.9
+    bow('violin',vivaldiViolin,unit,.42)
+    bow('violin',vivaldiViolin,unit,.3,.06,.04)
+    bow('viola',vivaldiViola,unit,.26)
+    bow('cello',vivaldiCello,unit,.34)
+    bow('cello',vivaldiCello,unit,.18,-12,.02)
+  }else if(piece==='mozart'){
+    // Allegretto: a sixteenth is .625 of a tick, crotchet 144.
+    const unit=.625
+    bow('violin',mozartViolin,unit,.42)
+    bow('violin',mozartSecond,unit,.3)
+    bow('viola',mozartViola,unit,.24)
+    bow('cello',mozartCello,unit,.32)
+    bow('cello',mozartCello,unit,.15,-12,.02)
+  }else if(korail){
     // Jajinmori: four groups of three, punctuated by the higher drum head.
     for(const [at,pitch,len,accent=1] of rail){
       play('daegeum',at,pitch,len,accent*.56)
@@ -147,16 +227,17 @@ function arrange(ctx:AudioContext,korail:boolean,tempo:number,lead:number){
 }
 
 const cues=new WeakMap<AudioContext,Map<string,AudioBuffer>>()
-export function transferMusic(ctx:AudioContext,korail:boolean,volume:number,rate:number){
+export function transferMusic(ctx:AudioContext,cue:boolean|TransferPiece,volume:number,rate:number){
   if(!(volume>0)||ctx.state==='closed')return Object.assign(()=>{},{setVolume(_level:number){}})
+  const piece:TransferPiece=typeof cue==='boolean'?cue?'rail':'metro':cue
   const tempo=tempoFor(rate),lead=leadBeats(rate)
-  const key=String(korail)+'/'+tempo+'/'+lead
+  const key=piece+'/'+tempo+'/'+lead
   let cache=cues.get(ctx)
   if(!cache){cache=new Map();cues.set(ctx,cache)}
   let buffer=cache.get(key)
   if(!buffer){
-    buffer=arrange(ctx,korail,tempo,lead)
-    if(cache.size>=6)cache.clear()
+    buffer=arrange(ctx,piece,tempo,lead)
+    if(cache.size>=12)cache.clear()
     cache.set(key,buffer)
   }
   const player=ctx.createBufferSource(),gain=ctx.createGain()

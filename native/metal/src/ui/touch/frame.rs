@@ -551,8 +551,9 @@ impl Build<'_> {
     fn identity(&self) -> Vec<(Label, Color, f32)> {
         let mut row = Vec::new();
         let tone = rgb(0xeef4fb);
+        // The clock stays when the other readings go.
+        row.push((label(&self.read.watch, Type::new(12., 620.).spacing(0.275).line(14.4).tabular()), tone, 0.));
         if self.pose.awake {
-            row.push((label(&self.read.watch, Type::new(12., 620.).spacing(0.275).line(14.4).tabular()), tone, 0.));
             row.push((label("비공식 시뮬레이터", Type::new(11., 530.).spacing(0.275).line(13.2)), tone, 0.));
         }
         if let Some(fps) = &self.scene.fps {

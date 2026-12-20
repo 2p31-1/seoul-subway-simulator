@@ -117,7 +117,7 @@ fn plain(v: f64) -> String {
     format!("{v}")
 }
 /// km/h in reverse
-const REVERSE: f64 = 5.;
+const REVERSE: f64 = 25.;
 
 fn direction(j: &Journey, t: &Trip) -> Option<String> {
     if t.mode != Mode::Drive {
@@ -134,7 +134,7 @@ fn direction(j: &Journey, t: &Trip) -> Option<String> {
         return cue("자동문 · 열림 대기");
     }
     if t.phase == Phase::Missed {
-        let coast = if t.notch != 0 { "노치 N → " } else { "" };
+        let coast = if t.notch > 0 { "노치 N → " } else { "" };
         let back = if t.reverser == -1 { "" } else { "역전기 후진 → " };
         return Some(format!("{coast}{back}역행으로 정차 위치까지 이동하세요"));
     }

@@ -11,7 +11,8 @@ import {label,rect} from './lcd.ts'
 type Ctx=CanvasRenderingContext2D
 export const metroDesk=(code:string)=>/^K[2-8]/.test(code)
 const white='#f4f7fa',ink='#16263a',cyan='#80dffc',gold='#ffda4b',green='#87f443'
-const time=(n:number)=>[n/3600,n/60%60,n%60].map((v,i)=>String(Math.floor(v)%(i?60:24)).padStart(2,'0')).join(':')
+export const cabTime=(n:number)=>[n/3600,n/60%60,n%60].map((v,i)=>String(Math.floor(v)%(i?60:24)).padStart(2,'0')).join(':')
+const time=cabTime
 const handle=(n:number)=>n===-9?'EB':n<0?'B'+(-n):n>0?'P'+n:'N'
 function disc(p:Ctx,x:number,y:number,r:number,c:string){
   p.fillStyle=c;p.beginPath();p.arc(x,y,r,0,Math.PI*2);p.fill()
