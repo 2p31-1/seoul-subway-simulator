@@ -115,8 +115,8 @@ final class NativeGameTests: XCTestCase {
         CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), name, nil, nil, true)
     }
 
-    /// A hardware keyboard drives like that of a Mac. Escape does not reach
-    /// an app from here.
+    /// A hardware keyboard drives like that of a Mac. The test tool does not
+    /// pass on Escape, nor Return under its own name.
     func testDrivesWithKeys() {
         launch()
         depart()
@@ -130,7 +130,7 @@ final class NativeGameTests: XCTestCase {
         app.typeKey(.tab, modifierFlags: [])
         sleep(1)
         keep("keys-ring")
-        app.typeKey(.return, modifierFlags: [])
+        app.typeKey("\n", modifierFlags: [])
         XCTAssertTrue(button("계속 운행").waitForNonExistence(timeout: 10))
         wake()
         tap("문 닫기")
