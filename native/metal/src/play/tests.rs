@@ -506,6 +506,21 @@ fn the_tab_key_comes_to_the_branches_last() {
     assert!(tab(false).contains("분기"));
     assert_eq!(tab(false), "정차역과 현재 위치");
     assert_eq!(tab(false), "시간 배속");
+    // Also before the menu, and where a small window draws them elsewhere.
+    let window = seoul_ui::desk::Window { width: 640., height: 400., scale: 1. };
+    p.session.ui.resize(window, false, [0.; 4]);
+    p.session.press(p.scene.as_mut(), "KeyP", true, Held::default());
+    p.frame();
+    p.frame();
+    let mut names = vec![];
+    for _ in 0..60 {
+        p.session.press(p.scene.as_mut(), "Tab", true, Held::default());
+        p.frame();
+        names.push(p.session.ui.ringed().unwrap().0);
+    }
+    let menu = names.iter().position(|n| n == "계속 운행").unwrap();
+    assert!(names[menu - 1].contains("분기"), "{names:?}");
+    assert!(!names[menu + 1].contains("분기"), "{names:?}");
 }
 
 /// The page has the list of the stops at its very end, so that the Tab key
