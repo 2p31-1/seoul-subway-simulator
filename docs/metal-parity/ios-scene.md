@@ -41,6 +41,8 @@ Swift는 레이어, 입력, 오디오 세션, 수명주기만 맡는다. 게임�
 - **시스템 설정**: 동작 줄이기, 대비 증가, VoiceOver와 스위치 제어 실행 여부를 조작계에 알린다. 화면 낭독기가 켜져 있으면 보조 표시가 사라지지 않는다.
 - **화면 가장자리**: 주행 중에만 아래와 양옆의 시스템 제스처를 한 번 늦추고 홈 표시줄을 숨긴다. 위쪽은 알림을 위해 늦추지 않는다.
 - **요소 목록**은 VoiceOver나 스위치 제어가 켜졌을 때와 `-NativeElements 1`에서만 만든다. 대화상자나 목록이 열려 있으면 그 안의 요소만 나온다. 편집 중인 입력란은 실제 `UITextField`가 대신한다.
+- **스크롤 밖의 요소**도 목록에 `hidden`으로 나온다. 낭독기의 커서가 닿으면 목록이 스크롤해 그 요소를 보인다(`seoul_metal_app_show`). 아래에 붙어 있는 단추가 덮은 요소도 같다. 그전에는 낭독기로 이런 요소에 닿을 수 없거나, 작은 iPhone에서 출발 시각을 골랐을 때 그 위의 `직접 운전`이 눌렸다.
+- **전체 화면 단추**는 메뉴와 일시정지에 없다. 앱은 늘 화면 전체를 쓰고, iPhone의 Safari에서도 웹은 메뉴에 이 단추를 넣지 않는다.
 
 ### 이식 단계
 
@@ -64,10 +66,10 @@ xcodebuild ... -only-testing:SeoulMetalUITests/NativeGameTests test     # 시뮬
 
 ### 웹 화면과 비교
 
-`scripts/parity/phone.mjs`는 iPhone 17 Pro나 iPad Air 11과 같은 크기와 안전 영역의 웹 화면을 찍고, `phone.py`는 이것을 `PictureTests`가 남긴 같은 이름의 그림과 견준다. 앱의 `Library/Application Support/settings.json`에는 `phone.mjs`의 `prefs`와 같은 설정을 넣고 `PictureTests`만 따로 돌린다. `NativeGameTests`는 그래픽을 `낮음`으로 바꿔 놓는다.
+`scripts/parity/phone.mjs`는 iPhone 17 Pro(`phone`), iPhone SE 3세대(`small`), iPad Air 11(`tablet`), iPad mini(`mini`)와 같은 크기와 안전 영역의 웹 화면을 찍고, `phone.py`는 이것을 `PictureTests`가 남긴 같은 이름의 그림과 견준다. 앱의 `Library/Application Support/settings.json`에는 `phone.mjs`의 `prefs`와 같은 설정을 넣고 `PictureTests`만 따로 돌린다. `NativeGameTests`는 그래픽을 `낮음`으로 바꿔 놓는다.
 
 ```sh
-node scripts/parity/phone.mjs <웹 폴더> http://127.0.0.1:5423 phone     # 또는 tablet. npm run build 뒤 PORT=5423 npm start
+node scripts/parity/phone.mjs <웹 폴더> http://127.0.0.1:5423 phone     # 또는 small, tablet, mini. npm run build 뒤 PORT=5423 npm start
 python3 scripts/parity/phone.py <웹 폴더> <앱 폴더> <결과 폴더>
 ```
 
@@ -75,6 +77,7 @@ python3 scripts/parity/phone.py <웹 폴더> <앱 폴더> <결과 폴더>
 
 - 찍은 시각이 달라 생기는 것: 지나가는 자동차·열차와 걷는 승객의 위치, 시계, 깜빡이는 표시등, 4초 뒤 사라지는 단추 이름
 - 글자와 테두리의 가장자리(1화소 안)
+- 일시정지 화면 아래의 전체 화면 단추는 앱에 없다
 - 웹의 `홈 화면에 추가` 단추는 앱에 없고 그 자리가 빈다. 홈 화면에 설치한 웹 앱도 이 단추를 숨긴다
 - 목록은 웹에서 브라우저가 그리므로 비교하지 않는다
 
@@ -137,7 +140,7 @@ iOS 27.0 시뮬레이터(iPhone 17 Pro)에서 3호선 옥수 터치 시험을 �
 ### 확인하지 않은 것
 
 - 실기기의 프레임, 발열, 메모리 한도, 소리, 안내 방송, 진동, 햇빛 아래 대비, 시스템 제스처와 레버의 간섭
-- VoiceOver를 켠 조작. 요소 목록과 이름은 시험이 쓰지만 낭독 순서는 듣지 않았다
+- VoiceOver를 켠 조작. 요소 목록과 이름은 시험이 쓰고 모든 요소에 닿는지도 엔진 시험이 보지만(`a_reader_reaches_all_of_the_lists`), 커서를 옮길 때 실제로 스크롤하는지와 낭독 순서는 확인하지 않았다
 - iOS 17. 설치된 시뮬레이터가 iOS 27뿐이다
 - 장면을 여는 중에 실기기에서 앱을 떠나는 경우. 시뮬레이터는 배경의 GPU 작업을 막지 않는다
 - 기기를 돌리는 동안의 중간 프레임

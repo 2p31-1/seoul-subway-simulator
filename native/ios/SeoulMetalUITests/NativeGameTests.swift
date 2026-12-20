@@ -313,6 +313,8 @@ final class NativeGameTests: XCTestCase {
         }
         start.tap()
         check("start")
+        // On a small phone the wheel moves the top of the page out of view.
+        if !button("설정").exists { tap("오금행") }
         // One tap closes the wheel and presses the button.
         tap("설정")
         sleep(2)
