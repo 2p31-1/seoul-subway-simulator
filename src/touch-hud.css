@@ -33,8 +33,8 @@
 .touch-cab .hud-identity{margin:0;padding:0;background:none;font-size:11px;gap:7px;text-shadow:inherit;color:#eef4fb}
 .touch-cab .hud-identity .operator-symbol,.touch-cab .hud-identity #hud-operator{display:none}
 .touch-cab #watch{font-size:12px;border:0;padding:0;margin:0}
-/* Secondary readings belong to the moment after a tap. */
-.touch-cab:not(.awake) :is(.trip-title,.hud-identity :not(#fps),.thumb-row span,.game-top .ghost span,#hint.timing,#drive-guide>div:not(.near)){display:none}
+/* Secondary readings belong to the moment after a tap. The clock stays. */
+.touch-cab:not(.awake) :is(.trip-title,.hud-identity :not(#fps,#watch),.thumb-row span,.game-top .ghost span,#hint.timing,#drive-guide>div:not(.near)){display:none}
 .touch-cab:not(.awake) #heads-up #state-pill:not(.alarm,.buzzing,.derail-risk){display:none}
 .touch-cab:not(.awake,.approach,.overspeed) #guidance{display:none}
 

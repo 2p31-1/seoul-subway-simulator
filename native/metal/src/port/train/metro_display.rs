@@ -26,6 +26,10 @@ fn time(n: f64) -> String {
     let [h, m, s] = [n / 3600., n / 60. % 60., n % 60.].map(f64::floor);
     format!("{:02}:{:02}:{:02}", h % 24., m % 60., s % 60.)
 }
+/// `cabTime`: the time of day on a cab monitor.
+pub fn cab_time(n: f64) -> String {
+    time(n)
+}
 fn booked(n: f64) -> Text {
     if n != 0. { time(n).into() } else { "—".into() }
 }
