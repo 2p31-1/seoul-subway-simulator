@@ -275,6 +275,84 @@ final class NativeGameTests: XCTestCase {
         keep("drone")
     }
 
+    /// Two quick taps on the scene turn the view back, two slow ones do not.
+    func testTapsTwiceToLookAhead() {
+        launch()
+        depart()
+        // The names over the scene fade after four seconds.
+        sleep(5)
+        let first = desk("ahead")
+        let middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
+        middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: 120, dy: 0)))
+        sleep(6)
+        let turned = desk("turned")
+        XCTAssertGreaterThan(apart(first, turned), 10)
+        middle.tap()
+        sleep(1)
+        middle.tap()
+        sleep(6)
+        let slow = desk("slow-taps")
+        XCTAssertLessThan(apart(turned, slow), apart(first, turned) / 4)
+        middle.doubleTap()
+        sleep(6)
+        let back = desk("double-tap")
+        XCTAssertLessThan(apart(first, back), apart(first, turned) / 4)
+    }
+
+    /// The desk of the cab, where no other train passes by.
+    private func desk(_ name: String) -> [UInt8] {
+        grey(name, CGRect(x: 0.05, y: 0.57, width: 0.7, height: 0.16))
+    }
+    /// A part of the screen, small and without colours.
+    private func grey(_ name: String, _ share: CGRect) -> [UInt8] {
+        keep(name)
+        let image = XCUIScreen.main.screenshot().image.cgImage!
+        let part = share.applying(CGAffineTransform(scaleX: CGFloat(image.width), y: CGFloat(image.height)))
+        let side = 48
+        var grey = [UInt8](repeating: 0, count: side * side)
+        grey.withUnsafeMutableBytes { bytes in
+            let context = CGContext(data: bytes.baseAddress, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side,
+                                    space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)!
+            context.interpolationQuality = .high
+            context.draw(image.cropping(to: part)!, in: CGRect(x: 0, y: 0, width: side, height: side))
+        }
+        return grey
+    }
+    /// Mean difference of two pictures, of 255.
+    private func apart(_ a: [UInt8], _ b: [UInt8]) -> Double {
+        zip(a, b).reduce(0) { $0 + abs(Double($1.0) - Double($1.1)) } / Double(a.count)
+    }
+
+    /// Two fingers on the map zoom it and pick no station.
+    func testMovesTheMapWithTwoFingers() {
+        launch()
+        XCTAssertTrue(button("직접 운전").waitForExistence(timeout: 90))
+        sleep(2)
+        let station = app.buttons.matching(NSPredicate(format: "label == %@", "출발역")).firstMatch
+        let before = station.value as? String
+        XCTAssertNotNil(before)
+        keep("map")
+        let map = app.images["수도권 전철 지도"], frame = map.frame, all = app.frame
+        let share = CGRect(x: frame.minX / all.width, y: frame.minY / all.height,
+                           width: frame.width / all.width, height: frame.height / all.height)
+        let first = grey("map", share)
+        // Not the other way: those fingers would start in the corners, and one
+        // of them on the link to OpenStreetMap, which the map does not hear.
+        map.pinch(withScale: 2, velocity: 2)
+        sleep(1)
+        let large = grey("map-in", share)
+        XCTAssertGreaterThan(apart(first, large), 1.5)
+        XCTAssertEqual(station.value as? String, before)
+        map.twoFingerTap()
+        sleep(1)
+        XCTAssertEqual(station.value as? String, before)
+        // The buttons over the map are not behind it for a reader.
+        for name in ["확대", "축소", "출발역으로 이동", "선택 노선 전체 보기"] { XCTAssertTrue(button(name).isHittable, name) }
+        tap("선택 노선 전체 보기")
+        sleep(1)
+        XCTAssertGreaterThan(apart(large, grey("map-all", share)), 1.5)
+    }
+
     /// A passenger underground who looks around and changes the settings.
     func testRidesAndChangesSettings() {
         launch("route=K2&station=강남&dir=1")

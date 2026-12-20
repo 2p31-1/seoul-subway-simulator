@@ -369,6 +369,7 @@ final class NativeGameView: UIView {
             var traits: UIAccessibilityTraits = item.kind == "text" ? .staticText : item.kind == "link" ? .link : .button
             if item.kind == "range" { traits = .adjustable }
             if item.kind == "field" { traits = .searchField }
+            if item.kind == "image" { traits = .image }
             // On or off, as the switches of the web page.
             if item.kind == "toggle" {
                 traits = .toggleButton
