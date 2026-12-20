@@ -372,7 +372,7 @@ impl<'a> Replay<'a> {
         let ui = &self.game.session.ui;
         let mut all = serde_json::json!({
             "sheet": ui.sheet_name(), "riding": self.game.session.riding(), "muted": ui.prefs.muted, "volume": ui.prefs.volume,
-            "route": ui.catalog().routes[ui.pick().route].code, "station": ui.pick().stop, "booked": ui.booked(), "vehicle": ui.chosen().0, "trains": ui.chosen().1,
+            "route": ui.catalog().routes[ui.pick().route].code, "station": ui.pick().stop, "booked": ui.booked(), "clock": self.clock * 1000., "vehicle": ui.chosen().0, "trains": ui.chosen().1,
             "time": ui.prefs.time, "light": ui.prefs.light, "weather": ui.prefs.weather, "quality": ui.prefs.quality,
             "layers": [ui.prefs.terrain, ui.prefs.roads, ui.prefs.cars, ui.prefs.passengers],
             "focus": ui.ringed().map(|(name, shown)| if shown { name } else { name + " (숨음)" }),
@@ -405,6 +405,17 @@ impl<'a> Replay<'a> {
             self.game.event(Event::Point { phase, id: 1, x, y, touch: false });
         }
         Ok(())
+    }
+    /// Click a button by its name, after scrolling to it.
+    fn push(&mut self, name: &str) -> Result<(), String> {
+        let ui = &mut self.game.session.ui;
+        let found = ui.all_elements().into_iter().find(|e| e.kind == "button" && e.label == name);
+        let id = found.ok_or_else(|| format!("단추 없음: {name}"))?.id;
+        ui.show(id);
+        self.step();
+        let now = self.game.session.ui.elements().into_iter().find(|e| e.id == id);
+        let [x, y, w, h] = now.ok_or_else(|| format!("보이지 않음: {name}"))?.rect;
+        self.click(&format!("{} {}", x + w / 2., y + h / 2.))
     }
     /// The commands of the mouse and the camera.
     fn point(&mut self, word: &str, rest: &str) -> Result<bool, String> {
@@ -533,7 +544,7 @@ impl<'a> Replay<'a> {
 ///   `blur`             another window is in front
 ///   `derail`           an accident, 300 m further on
 ///   `state`            prints what the keys change
-///   `click <x> <y>`    in points
+///   `click <x> <y>`    in points, `push <name>` a button, wherever it is
 ///   `move <x> <y>`, `press` and `release <left|right|middle>`, `double` for
 ///                      two clicks, `wheel <points> [shift]`, `pinch <scale>`
 ///   `view <name>`, `straight` as after two clicks, `sight` prints where the
@@ -604,6 +615,10 @@ fn replay(setup: &Setup, script: &str, record: Option<&Path>) -> Result<(), Stri
             "up" => r.press(rest, false)?,
             "click" => {
                 r.click(rest)?;
+                r.step();
+            }
+            "push" => {
+                r.push(rest)?;
                 r.step();
             }
             "point" => r.finger(rest)?,
