@@ -478,6 +478,13 @@ impl Native {
         });
         let start = Instant::now();
         let patches = self.with(|session, scene| session.frame(scene, now, wall, glide));
+        // Chosen on the start screen: make its shaders while the player is
+        // still there, not while the first picture waits.
+        let low = |q| q == Quality::Low;
+        let wanted = self.session.preferences().quality;
+        if let Some(renderer) = self.renderer.as_deref_mut().filter(|_| low(wanted) != low(self.quality)) {
+            renderer.warm_quality(low(wanted));
+        }
         let moved = start.elapsed();
         self.draw();
         self.spent = [moved, start.elapsed() - moved];
