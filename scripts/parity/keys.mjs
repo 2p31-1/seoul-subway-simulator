@@ -213,6 +213,7 @@ if(browser)try{
     if(!rest.includes('late')&&await page.evaluate(()=>window.__gap>1000&&window.__gap<1e8))step+=' late'
     steps.push(step);web.push(await state())
     const at=web.at(-1)
+    if(given)continue
     if(trips?made>=trips:at.phase==='end'||at.stage==='loading'||at.stage==='off'){
       if(!trips){steps.pop();web.pop()}
       break
@@ -223,7 +224,7 @@ await writeFile(join(out,'web.json'),JSON.stringify(web.map((at,i)=>[steps[i-1]?
 console.log('웹',steps.length,'단계')
 if(o['web-only'])process.exit()
 
-const script=[(o.menu?'pick '+o.trip:`depart ${o.trip} ${o.ride?'ride':'drive'}`),'hold','state']
+const script=['pick '+o.trip,...(o.menu?[]:['run .1','push '+(o.ride?'탑승하기':'직접 운전'),'open']),'hold','state']
 for(const step of steps){
   const [word]=step.split(' ')
   if(word==='run')script.push('go',step,'hold')
@@ -246,14 +247,14 @@ const plain=v=>{
   const hidden=v.endsWith(' (숨음)'),name=v.replace(/ \(숨음\)$/,'').replace(/ view$/,'').replace(/ \([^)]*\)$/,'').replace(/ · 정차 후.*/,'').replace(/[\s\u3000]+/g,'')
   return (names[name]??(/운전전환|원핸들|투핸들/.test(name)?'운전 전환':name))+(hidden?' (숨음)':'')
 }
-const same=(key,a,b)=>a==null||b==null?a==b:
-  // The clock of the replay runs on while a scene is made.
-  key==='began'?Math.abs(((a-b)%86400+129600)%86400-43200)<900:key==='focus'?plain(a)===plain(b):typeof a==='number'&&key!=='position'?Math.abs(a-b)<1e-9:
+const same=(key,a,b,clock)=>a==null||b==null?a==b:
+  // The clock of the page stands still, that of the replay runs on.
+  key==='began'?b-a>-1e-3&&b-a<=clock:key==='focus'?plain(a)===plain(b):typeof a==='number'&&key!=='position'?Math.abs(a-b)<1e-9:
   Array.isArray(a)?a.length===b.length&&a.every((v,i)=>same('',v,b[i])):typeof a==='string'&&typeof b==='string'?a.toLowerCase()===b.toLowerCase():a===b
 let wrong=0
 const count={}
 web.forEach((w,i)=>{
-  const n=native[i],off=n?Object.keys(w).filter(k=>k!=='element'&&k!=='label'&&!same(k,w[k],n[k])):['없음']
+  const n=native[i],off=n?Object.keys(w).filter(k=>k!=='element'&&k!=='label'&&!same(k,w[k],n[k],n.clock)):['없음']
   for(const k of off)count[k]=(count[k]??0)+1
   if(!off.length)return
   if(wrong++<(o.all?1e9:12))console.log(`${i} ${steps.slice(Math.max(0,i-3),i).join(' → ')}:`,off.slice(0,6).map(k=>`${k} 웹 ${JSON.stringify(w[k])} 앱 ${JSON.stringify(n?.[k])}`).join(', '))
