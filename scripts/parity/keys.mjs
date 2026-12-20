@@ -76,7 +76,7 @@ function next(at){
   if(at.stage==='pause'&&r<(trips?.08:.2)||at.stage==='route'&&r<.3)return 'Escape'
   if(r<.45)return pick(['Tab','Tab','Tab','Tab shift'])
   if(r<.6&&!field&&!leaves)return pick(['Enter','Enter','Space'])
-  if(field)return /time/.test(at.element)?pick(['Tab','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Digit1','Digit2']):'Tab'
+  if(field)return /time/.test(at.element)?pick(['Tab','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Digit1','Digit2','Backspace','Delete']):'Tab'
   if(at.sheet&&/range/.test(at.element))return pick(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','PageUp','PageDown','Home','End'])
   // A held key turns the head or the handle while the clock runs, frame by
   // frame.
@@ -146,6 +146,7 @@ if(browser)try{
     }
   })
   web.push(await state())
+  if(!o.menu&&web[0].from!==station)throw Error(`역 없음: ${o.trip} (열린 역 ${web[0].from})`)
   for(let i=0;i<Number(o.steps);i++){
     const step=next(web.at(-1)),[word,...rest]=step.split(' ')
     if(word==='run')await page.evaluate(seconds=>{
@@ -206,7 +207,7 @@ for(const step of steps){
   if(word==='run')script.push('go',step,'hold')
   else if(word==='blur')script.push('blur')
   else script.push(word==='down'||word==='up'?step:'key '+step)
-  if(trips)script.push('open')
+  script.push('open')
   script.push('state')
 }
 const play=join(out,'play.txt')

@@ -216,6 +216,17 @@ fn a_train_is_booked() {
     ui.timetable(pick, false, Some(Arc::new(day)));
     frame(&mut ui);
     // The Tab key goes through all trains, also those which are not drawn.
+    // Without an hour they are listed from the start of the day.
+    ui.focus_on(Act::TrainTime, 0., false);
+    ui.event(Event::Key(Key::Right));
+    ui.event(Event::Key(Key::Delete));
+    let Some(Open::Trains(t)) = &ui.open else { panic!() };
+    assert_eq!((&*t.time, t.active), ("오전 --:00", 0));
+    ui.event(Event::Text("7".into()));
+    let Some(Open::Trains(t)) = &ui.open else { panic!() };
+    assert_eq!(&*t.time, "07:00");
+    frame(&mut ui);
+    (ui.focus, ui.ring, ui.from) = (None, Some(Act::CloseSheet), None);
     let mut tab = |key, act| {
         ui.event(Event::Key(key));
         frame(&mut ui);
