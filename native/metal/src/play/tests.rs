@@ -595,3 +595,27 @@ fn the_tab_key_goes_on_behind_the_instruments() {
         assert_eq!(press(&mut p, "Tab").as_deref(), Some(next));
     }
 }
+
+/// The menu repeats buttons of the trip. When it closes over one of those,
+/// the keyboard stays at its place, behind the last control of the trip.
+#[test]
+fn the_tab_key_stays_at_a_button_of_the_closed_menu() {
+    let mut p = Player::new(640., 400.);
+    let line = p.session.network().iter().find(|l| l.code == "K4").unwrap();
+    let index = line.stops.iter().position(|s| s.name == "이촌").unwrap();
+    let pick = Pick { key: "K4".into(), index, dir: 1., booking: None, vehicle: "312025".into() };
+    p.session.set_out(pick, Mode::Drive);
+    p.frame();
+    p.frame();
+    let press = |p: &mut Player, code: &str, shift| {
+        p.session.press(p.scene.as_mut(), code, true, Held { shift, ..Held::default() });
+        p.session.press(p.scene.as_mut(), code, false, Held::default());
+        p.frame();
+        p.frame();
+        p.session.ui.ringed().map(|r| r.0)
+    };
+    press(&mut p, "KeyP", false);
+    while press(&mut p, "Tab", true).as_deref() != Some("소리 전환") {}
+    assert_eq!(press(&mut p, "Escape", false), None);
+    assert_eq!(press(&mut p, "Tab", true).as_deref(), Some("제동 보조"));
+}
