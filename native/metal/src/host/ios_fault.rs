@@ -10,8 +10,11 @@ static PANICS: Mutex<Vec<String>> = Mutex::new(vec![]);
 /// Why the GPU was lost. Nothing works after that until the app is started
 /// again, so every later alert tells it too.
 static LOST: Mutex<Option<String>> = Mutex::new(None);
-/// Of several, the first ones tell most: the others often follow from them.
-const KEPT: usize = 4;
+/// The first ones often tell the cause of the others. But work in the background
+/// survives its panics, and those of earlier trips are here too: the last
+/// ones must stay as well, for they ended the scene.
+const FIRST: usize = 2;
+const LAST: usize = 4;
 /// Validation errors can quote a whole shader.
 const LENGTH: usize = 1200;
 
@@ -61,10 +64,12 @@ fn note(info: &PanicHookInfo) {
     let place = info.location().map(|l| format!("{}:{}", l.file().rsplit("/src/").next().unwrap_or("?"), l.line())).unwrap_or_default();
     let thread = std::thread::current();
     let text: String = what.chars().take(LENGTH).collect();
+    let text = format!("[{}] {place} · {}\n{text}", thread.name().unwrap_or("?"), memory());
     let mut list = lock(&PANICS);
-    if list.len() < KEPT {
-        list.push(format!("[{}] {place} · {}\n{text}", thread.name().unwrap_or("?"), memory()));
+    if list.len() == FIRST + LAST {
+        list.remove(FIRST);
     }
+    list.push(text);
 }
 
 /// wgpu tells only this callback why a device is gone. What fails after it
@@ -121,6 +126,23 @@ mod tests {
         let text = super::explain("stopped", "K1");
         assert!(text.starts_with("stopped") && text.ends_with("K1"), "{text}");
         assert!(text.contains("[scene-test]") && text.contains("ios_fault.rs:") && text.contains("only here 7"), "{text}");
+    }
+
+    #[test]
+    fn panics_of_the_background_do_not_hide_the_last() {
+        let _alone = super::lock(&ALONE);
+        super::watch();
+        super::explain("", "");
+        for k in 0..20 {
+            let _ = std::panic::catch_unwind(|| panic!("background {k}."));
+        }
+        let scene = std::thread::Builder::new().name("scene-test".into());
+        assert!(scene.spawn(|| panic!("the scene")).unwrap().join().is_err());
+        let text = super::explain("stopped", "K1");
+        for told in ["background 0.", "background 1.", "background 19.", "[scene-test]", "the scene"] {
+            assert!(text.contains(told), "{told}: {text}");
+        }
+        assert!(!text.contains("background 10."), "{text}");
     }
 
     #[test]
