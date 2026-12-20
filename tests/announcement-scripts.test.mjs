@@ -78,9 +78,10 @@ test('terminal door and belongings guidance differs by fleet, with short caption
   const end=arrival('Kd','고색',true)
   assert.match(end.ko,/마지막 역인.*고색역.*인천/)
   assert.match(end.en,/K 2 4 6.*last station.*Incheon.*Thank/)
-  assert.doesNotMatch(end.ko,/내리실 문|소지품/)
-  assert.match(arrival('K3','대화',true).ko,/종착역인.*대화역.*소지품/)
-  assert.match(arrival('K5','하남검단산',true).ko,/마지막 역인.*내리실 문.*소지품/)
+  assert.doesNotMatch(end.ko,/내리실 문|물건/)
+  assert.match(arrival('K3','대화',true).ko,/종착역인.*대화역.*두고 내리는 물건.*안녕히 가십시오/)
+  assert.match(arrival('K3','대화',true).en,/last station\. Please make sure you have all your belongings with you when you leave the train\. Thank you\.$/)
+  assert.match(arrival('K5','하남검단산',true).ko,/마지막 역인.*내리실 문.*두고 내리는 물건/)
   assert.doesNotMatch(arrival('K8','모란',true).ko,/내리실 문/)
   assert.match(arrival('Kc','문산',true).ko,/임진강/)
 })
@@ -100,7 +101,7 @@ test('KORAIL express calls out the next scheduled stop instead of a passing stat
   const sim=trip('K1','부천')
   sim.plan.train={number:'K101',type:'급행'}
   sim.final={stop:{name:'동인천',en:'Dongincheon'}}
-  assert.match(bulletin('depart',sim).ko,/동인천행 급행.*다음 정차역은 부천역/)
+  assert.match(bulletin('depart',sim).ko,/동인천 가는 급행 열차로, 다음 정차 역은 부천역/)
   assert.match(bulletin('depart',sim).en,/express.*Dongincheon.*next stop is Bucheon/)
   sim.target.index=10
   sim.calls.push({index:13,stop:{name:'송내',en:'Songnae'}})
@@ -140,5 +141,19 @@ test('every supported line produces bilingual normal and fast station messages',
       assert.match(departure.en,/[a-z]/i,code+' '+departure.ko)
       assert.doesNotMatch(en+' '+departure.en,/\p{Script=Hangul}|undefined|(?:Nat|Int)['’]l|\bUniv\./u)
     }
+  }
+})
+test('operator wording of departures, transfers and terminals follows the 2023–2026 scripts',()=>{
+  assert.match(bulletin('close',trip('Ke','계양')).ko,/^열차가 곧 출발합니다\. 출입문 닫습니다\.$/)
+  assert.equal(bulletin('close',trip('Ke','계양')).en,'Train is ready to depart. The doors are closing.')
+  assert.equal(bulletin('close',trip('Kk','기흥')).en,'The doors are closing. Please stand clear.')
+  assert.match(bulletin('close',trip('Kn','보라매')).ko,/출입문 닫습니다\. 출입문 닫습니다\.$/)
+  assert.match(arrival('K9','당산').ko,/계속해서 이번 역에서 9호선 급행열차를 이용하실 고객과 2호선으로 환승하실 고객께서는 열차를 갈아타시기 바랍니다/)
+  assert.match(arrival('K9X','김포공항',true).en,/Thank you for using the metro 9\.$/)
+  const rail=arrival('K1','영등포')
+  assert.equal(rail.korail,true)
+  {
+    assert.match(rail.ko,/빠르고 편안한 KTX를 이용하실 고객께서는 이번 역에서 내리시기 바랍니다/)
+    assert.match(rail.en,/You can transfer to the fast and convenient K T X\./)
   }
 })

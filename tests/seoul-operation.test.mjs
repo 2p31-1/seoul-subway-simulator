@@ -40,7 +40,7 @@ test('free 1호선 car number, spoken station name and side follow the selected 
   for(const n of ['312025','311047','5111','312014']){
     const s=ride('K1S','용산',1,n)
     assert.equal(s.plan.line.train.number,n)
-    assert.match(announcement('depart',s),/신창행/)
+    assert.match(announcement('depart',s),/신창(행| 가는) /)
     const text=announcement('approach',s)
     assert.match(text,/노량진역/)
     assert.ok(text.includes(s.course.doorSide(s.target)<0?'왼쪽':'오른쪽'))
