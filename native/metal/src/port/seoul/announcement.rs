@@ -4,7 +4,7 @@
 //! out the orders and reports how each spoken line went.
 use super::announcement_scripts::{Bulletin, Occasion, bulletin};
 use super::drive_state::DriveState;
-use super::transfer_music::{Cue, transfer_lead, transfer_music};
+use super::transfer_music::{Cue, Tune, transfer_lead, transfer_music, transfer_piece};
 use crate::js;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -154,6 +154,8 @@ pub struct StationPa {
     caption_end: f64,
     lines: u64,
     orders: Vec<Order>,
+    /// Which set of transfer cues plays.
+    pub tune: Tune,
 }
 
 impl StationPa {
@@ -210,7 +212,7 @@ impl StationPa {
         self.volume = volume;
         let transfer = text.transfer;
         if transfer {
-            let cue = transfer_music(text.korail, rate);
+            let cue = transfer_music(transfer_piece(self.tune, text.korail, &sim.plan.line.code), rate);
             self.music = Some(now + cue[0].len() as f64 / super::transfer_music::SAMPLE_RATE);
             self.orders.push(Order::Music { cue, volume: js::min(1., volume) });
         }

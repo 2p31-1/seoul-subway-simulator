@@ -2,6 +2,7 @@
 pub use crate::scene::derailment::Cause;
 use crate::js;
 use crate::seoul::announcement::{Order, Progress, StationPa, Voice};
+use crate::seoul::transfer_music::Tune;
 use crate::seoul::announcement_scripts::Occasion;
 use crate::simulation::{Derailment, EventName, Mode, Phase, Simulation};
 
@@ -170,6 +171,10 @@ pub struct RailAudio {
     commands: Vec<Command>,
 }
 impl RailAudio {
+    /// Earlier classical transfer cues, from the next announcement.
+    pub fn set_old_chime(&mut self, on: bool) {
+        self.pa.tune = if on { Tune::Classic } else { Tune::Original };
+    }
     pub fn set_voices(&mut self, voices: Vec<Voice>, now: f64) {
         self.pa.set_voices(voices, now);
         self.announce();

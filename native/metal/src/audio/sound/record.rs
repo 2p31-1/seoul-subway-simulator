@@ -1,4 +1,5 @@
-//! `--ride-sound <line> <1|-1> <station> <seconds> <file.wav>` rides with
+//! `--ride-sound <line> <1|-1> <station> <seconds> <file.wav> [--old-chime]`
+//! rides with
 //! the ported simulation and writes everything that is heard, the voices of
 //! this Mac included. No device is opened and no web code runs.
 use super::*;
@@ -11,23 +12,24 @@ use seoul_port::{
 
 pub(crate) fn command(args: &[String]) -> Option<Result<(), String>> {
     (args.first()? == "--ride-sound").then(|| match &args[1..] {
-        [key, dir, station, seconds, file] => {
+        [key, dir, station, seconds, file, rest @ ..] if rest.iter().all(|a| a == "--old-chime") => {
+            let old = !rest.is_empty();
             let dir = if dir == "-1" { -1. } else { 1. };
             let seconds = seconds.parse().map_err(|_| "초 형식 오류")?;
             // As in the iOS app, where the main thread only serves its loop.
             std::thread::scope(|s| {
-                let ride = s.spawn(|| ride(key, dir, station, seconds, file));
+                let ride = s.spawn(|| ride(key, dir, station, seconds, file, old));
                 while !ride.is_finished() {
                     crate::audio::apple::run_loop(0.02);
                 }
                 ride.join().unwrap_or_else(|_| Err("중단됨".into()))
             })
         }
-        _ => Err("--ride-sound 노선 방향(1|-1) 역 초 파일.wav".into()),
+        _ => Err("--ride-sound 노선 방향(1|-1) 역 초 파일.wav [--old-chime]".into()),
     })
 }
 
-fn ride(key: &str, dir: f64, station: &str, seconds: f64, file: &str) -> Result<(), String> {
+fn ride(key: &str, dir: f64, station: &str, seconds: f64, file: &str, old_chime: bool) -> Result<(), String> {
     let json = std::fs::read(crate::data_path("seoul.json")).map_err(|e| e.to_string())?;
     let db = Database::read(&json).map_err(|e| e.to_string())?;
     if !seoul_port::seoul::network::ROUTES
@@ -43,6 +45,7 @@ fn ride(key: &str, dir: f64, station: &str, seconds: f64, file: &str) -> Result<
     let course = Arc::new(Course::new(&plan.line, dir, &tracks));
     let mut sim = Simulation::new(course, Arc::new(plan), Mode::Ride).map_err(|e| e.to_string())?;
     let mut sound = Sound::recording(Speech::new());
+    sound.set_old_chime(old_chime);
     sound.depart(&sim.plan.line, 0.);
     let hearing = Hearing {
         listener: Listener::Passenger,

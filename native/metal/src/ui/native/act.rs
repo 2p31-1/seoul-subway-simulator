@@ -133,6 +133,7 @@ pub enum Toggle {
     MouseLook,
     Assist,
     Lefty,
+    OldChime,
 }
 
 /// What the click on a name leads to.

@@ -83,7 +83,7 @@ function departure(sim:Simulation,korail:boolean,brief:boolean):Pair{
   const {name}=sim.final.stop,dest=englishName(sim.final.stop.en)
   if(fast&&korail){
     const next=sim.target.stop
-    return ['우리 열차는 '+name+'행 '+(special?'특급':'급행')+' 열차입니다. 다음 정차역은 '+withStation(next.name)+'입니다.',
+    return ['우리 열차는 '+name+' 가는 '+(special?'특급':'급행')+' 열차로, 다음 정차 역은 '+withStation(next.name)+'입니다.',
       'This '+(special?'limited express':'express')+' train is bound for '+dest+'. The next stop is '+englishName(next.en)+'.']
   }
   if(base==='Kj')return ['다음 역은 '+withStation(sim.target.stop.name)+'입니다.','The next stop is '+englishName(sim.target.stop.en)+'.']
@@ -92,16 +92,19 @@ function departure(sim:Simulation,korail:boolean,brief:boolean):Pair{
   if(base==='Ke'){
     const direct=sim.plan.line.train?.code==='KeX'||sim.plan.train?.type==='직통'
     return ['이 열차는 '+name+'행 '+(direct?'직통':'일반')+'열차입니다.',
-      'This is an '+(direct?'express':'all-stop')+' train bound for '+dest+'.']
+      'This train is an '+(direct?'express':'all-stop')+' train bound for '+dest+'. Thank you.']
   }
-  const repeat=!brief&&(korail||/^K[1-9abg]/.test(base))
-  const ko=(repeat?name+', ':'')+name+'행 '
-  const en=dest+(repeat?', '+dest:'')+'.'
-  if(base==='K9')return ['이 열차는 '+ko+(fast?'급행':'일반')+' 열차입니다.',
-    'This is the '+(fast?'express':'all-stop')+' train bound for '+en]
+  const repeat=!brief&&(korail||/^K[1-9abo]/.test(base))
+  const names=(repeat?name+', ':'')+name
+  const en=dest+(repeat?', '+dest:'')+(base==='Kg'?' Station.':'.')
+  if(base==='K9')return ['이 열차는 '+names+'행 '+(fast?'급행':'일반')+' 열차입니다.',
+    'This is the '+(fast?'express':'all-stop')+' train bound for '+en+' Thank you for using the metro 9.']
   if(key==='K6'&&sim.course.dir<0&&name==='응암')return ['우리 열차는 응암순환 열차입니다.','This train is bound for Eungam Loop.']
-  return [(korail||/^K[1-8]/.test(base)?'우리':'이')+' 열차는 '+ko+'열차입니다.',
-    'This train is '+(/^K[ab]/.test(base)?'for ':'bound for ')+en]
+  // KORAIL says “가는 열차”, the others “행 열차”.
+  const ko=names+(korail?' 가는 ':'행 ')
+  const thanks=korail||/^K[1-8abgo]/.test(base)?' Thank you.':''
+  return [(korail||/^K[1-8o]/.test(base)?'우리':'이')+' 열차는 '+ko+'열차입니다.',
+    'This train is '+(/^K[abl]/.test(base)?'for ':'bound for ')+en+thanks]
 }
 
 // Some 5–8 stations retain direction-first guidance. The converse applies
@@ -149,9 +152,10 @@ function closing(sim:Simulation,korail:boolean,brief:boolean):Pair{
   const base=sim.plan.line.code.slice(0,2)
   if(base==='Kj')return ['안전문이 닫힙니다.','']
   if(brief||korail)return ['출입문 닫습니다.','']
-  if(base==='Ke')return ['곧 출발합니다. 출입문 닫습니다.','The doors are closing.']
-  if(base==='Kk')return ['출입문이 닫힙니다. 물러서 주십시오.','Please stand clear.']
-  if(base==='Kn')return ['열차 곧 출발합니다. 출입문 닫습니다.','']
+  if(base==='Ke')return ['열차가 곧 출발합니다. 출입문 닫습니다.','Train is ready to depart. The doors are closing.']
+  if(base==='Kk')return ['출입문이 닫힙니다. 물러서 주시기 바랍니다.','The doors are closing. Please stand clear.']
+  if(base==='Kn')return ['열차 곧 출발합니다. 출입문 닫습니다. 출입문 닫습니다.','']
+  if(base==='Ko')return ['출입문이 닫힙니다. 문에서 물러나 주시기 바랍니다. 출입문이 닫힙니다.','']
   if(base==='K9'&&Number(sim.plan.line.train?.number)<=9036)return ['열차 출입문 닫습니다. 출입문 닫습니다.','The doors are closing.']
   if(/^K[1-9abl]/.test(base))return ['출입문 닫습니다. 출입문 닫습니다.','']
   return ['출입문이 닫힙니다.','']
@@ -160,17 +164,17 @@ function closing(sim:Simulation,korail:boolean,brief:boolean):Pair{
 function destination(stop:Stop,base:string,korail:boolean,terminal:boolean,lead:string,left:boolean):Pair{
   const {name}=stop,[station,english]=stationName(base,stop,korail)
   const last=korail||/^K[5-8lm]/.test(base)&&name!=='별내'||['동묘앞','양주'].includes(name)
-  const prefix=/^K[1-8]/.test(base)||korail?'우리 열차의 ':'이 열차의 '
+  const prefix=/^K[1-8o]/.test(base)||korail?'우리 열차의 ':base==='Kl'?'':'이 열차의 '
   const description=terminal?prefix+(last?'마지막 역인 ':'종착역인 '):lead
   let ko='이번 역은 '+description+station+'입니다.'
-  let en=(base==='Kk'?'Now arriving at ':'This stop is ')+english+'.'
+  let en=(base==='Kk'?'Now arriving at ':base==='Ko'?'This station is ':'This stop is ')+english+'.'
   if(korail){
     const number=stop.code.split('-').map(part=>part.split('').join(' ')).join(' dash ')
     if(!terminal&&base==='Ki'&&/^S(1[7-9]|2[0-7])$/.test(stop.code)){
       en='This station number is '+number+', '+english+'.'
     }else en+=' The station number is '+number+'.'
   }
-  if(terminal)en+=korail||base==='K9'||!last&&base!=='K4'?' The last station.':' This is the last station.'
+  if(terminal)en+=korail||base==='K9'||!last&&base!=='K4'&&base!=='Ke'?' The last station.':' This is the last station.'
   if(base!=='Kj'&&(!terminal||terminalDoor(base,name,korail))){
     ko+=' 내리실 문은 '+(left?'왼쪽':'오른쪽')+'입니다.'
     const exit=base==='K9'||base==='Kk'?'You may exit on the ':/^K[abm]/.test(base)?'The exit doors are on your ':'The doors are on your '
@@ -187,24 +191,28 @@ function approach(sim:Simulation,rate:number,korail:boolean){
   const lines=(stop.transfers??[]).map(code=>lineName(code,rate>=2))
   const branch=connection(sim)
   const services=lines.map(([ko])=>ko),english=lines.map(([,en])=>en)
+  // Intercity trains at KORAIL stations, announced in a sentence of their own.
+  const trains:string[]=[],trainsEn:string[]=[]
   if(korail){
     if(railTerminals.has(name)){
       const srt=name==='수서'||name==='평택지제'
-      services.push(srt?'SRT':'KTX')
-      english.push(srt?'S R T':'K T X')
+      trains.push(srt?'SRT':'KTX')
+      trainsEn.push(srt?'S R T':'K T X')
     }
     if(regularTrains.has(name)||base==='Kc'&&name==='양평'){
-      services.push('일반열차')
-      english.push('other rail services')
+      trains.push('일반열차')
+      trainsEn.push('other rail services')
     }
   }
-  const transfer=!!(services.length||branch)
+  const transfer=!!(services.length||trains.length||branch)
   // A grade change alone on Line 9 carries no cross-line transfer music.
   const fast=base==='K9'&&express(sim)
   const change=base==='K9'&&boardable('K9X',name)&&(terminal?fast&&name==='김포공항':name!=='김포공항'||sim.course.dir===1)
   const grade=fast?'일반열차':'급행열차'
   if(change)english.push('the '+(fast?'all-stop':'express')+' train on Line number 9')
   if(rate>=2){
+    services.push(...trains)
+    english.push(...trainsEn)
     // Keep the exit even at a terminus in fast mode and fallback captions.
     let ko=(terminal?'종착역, ':'')+withStation(name)+'입니다. '+(rate>=4?'':'내리실 문은 ')+(left?'왼쪽':'오른쪽')+'입니다.'
     let en=(terminal?'Last stop, ':'')+englishName(stop.en)+'. Exit '+(left?'left.':'right.')
@@ -231,7 +239,9 @@ function approach(sim:Simulation,rate:number,korail:boolean){
       ko+=' '+route+particle+' 갈아타실 고객께서는 이번 역에서 내리시기 바랍니다.'
     }else if(base==='K9'){
       const local=(terminal?'개화 방면 ':'')+'9호선 '+grade
-      ko+=' 이번 역에서 '+[change?local:'',route].filter(Boolean).join(', ')+(route?particle:'로')+' 갈아타시기 바랍니다.'
+      ko+=change&&route?' 계속해서 이번 역에서 '+local+'를 이용하실 고객과 '+route+particle+' 환승하실 고객께서는 열차를 갈아타시기 바랍니다.':
+        change?' 계속해서 '+local+'를 이용하실 고객께서는 이번 역에서 열차를 갈아타시기 바랍니다.':
+        ' '+route+particle+' 환승하실 고객께서는 이번 역에서 열차를 갈아타시기 바랍니다.'
     }else if(base==='Ke'){
       ko+=' '+route+(/(선|인|철)$/.test(route)?'을':'를')+' 이용하실 고객께서는 이번 역에서 갈아타시기 바랍니다.'
     }else if(base==='K5'&&name==='까치산'){
@@ -240,7 +250,12 @@ function approach(sim:Simulation,rate:number,korail:boolean){
       ko+=' '+(direction?direction+' 방면은 ':'이번 역에서 ')+route+particle+' 갈아타시기 바랍니다.'
     }
   }
+  if(trains.length){
+    const fast=/KTX|SRT/.test(trains[0])
+    ko+=' '+(fast?'빠르고 편안한 ':'')+trains.join('와 ')+'를 이용하실 고객께서는 이번 역에서 내리시기 바랍니다.'
+  }
   if(english.length)en+=' You can transfer to '+joinEnglish(english)+'.'
+  if(trainsEn.length)en+=' You can '+(english.length?'also ':'')+'transfer to '+(/K T X|S R T/.test(trainsEn[0])?'the fast and convenient ':'')+joinEnglish(trainsEn)+'.'
   if(branch){
     if(/^K[1c6]/.test(key)){
       const extra=key==='K1'&&name==='구로'?'서동탄, 신창, ':key==='K1D'&&name==='병점'?'신창, ':''
@@ -269,13 +284,29 @@ function approach(sim:Simulation,rate:number,korail:boolean){
       ko+=' 인천 방면은 이번 역에서 열차를 갈아타십시오.'
       en+=' Please change here for Incheon.'
     }
-    if(!korail){
-      ko+=' 내리실 때 소지품을 확인해 주십시오. 고맙습니다.'
-      en+=' Please check your belongings.'
-    }
-    en+=' Thank you.'
+    const [bye,byeEn]=korail?['',' Thank you.']:farewell(base)
+    ko+=bye
+    en+=byeEn
   }
   return {ko,en,transfer,korail}
+}
+
+// The closing words at a terminus. KORAIL dropped the reminder about
+// belongings. Lines without a source keep a short generic reminder.
+const belongings=' Please make sure you have all your belongings with you when you leave the train.'
+function farewell(base:string):Pair{
+  if(/^K[1-8]/.test(base))return [' 내리실 때에는 차 안에 두고 내리는 물건이 없는지 다시 한번 살펴보시기 바랍니다. 안녕히 가십시오. 고맙습니다.',belongings+' Thank you.']
+  switch(base){
+    case 'K9':return [' 내리실 때에는 차 안에 두고 내리는 물건이 없는지 다시 한 번 살펴보시기 바랍니다. 오늘도 저희 메트로 9호선을 이용해 주셔서 고맙습니다. 안녕히 가십시오.',belongings+' Thank you for using the metro 9.']
+    case 'Ke':return [' 내리실 때는 두고 내리는 물건이 없는지 다시 한번 살펴보시기 바랍니다. 안녕히 가십시오.',' Thank you.']
+    case 'Kg':return [' 내리실 때에는 잊으신 물건이 없는지 다시 한번 확인해 주시기 바랍니다. 감사합니다.',' Please remember to bring your belongings with you. Thank you.']
+    case 'Kl':return [' 내리실 때에는 두고 내리는 물건이 없는지 다시 한번 확인하시기 바랍니다. 오늘도 우리 우이신설도시철도를 이용해 주셔서 고맙습니다. 안녕히 가십시오.','']
+    case 'Kn':return [' 내리실 때에는 차 안에 두고 내리는 물건이 없는지 다시 한번 살펴보시기 바랍니다. 오늘도 저희 신림선을 이용하여 주셔서 감사합니다. 안녕히 가십시오.',' When you get off, please check again if there is anything left behind in the car. Thank you.']
+    case 'Ka':case 'Kb':return [' 내리실 때에는 차 안에 물건을 두고 내리지 않도록 다시 한번 살펴보시기 바랍니다. 오늘도 인천 지하철을 이용해 주셔서 감사합니다. 안녕히 가십시오.',' Thank you.']
+    case 'Km':return [' 내리실 때에는 차 안에 두고 내리는 물건이 없는지 다시 한 번 살펴보시기 바랍니다. 오늘도 김포 골드라인을 이용해 주셔서 대단히 고맙습니다. 안녕히 가십시오.',' Thank you.']
+    case 'Ko':return [' 내리실 때는 두고 내리는 물건이 없는지 다시 한 번 살펴보시기 바랍니다. 오늘도 GTX-A를 이용해주셔서 고맙습니다. 안녕히 가십시오.',belongings+' Thank you.']
+  }
+  return [' 내리실 때 소지품을 확인해 주십시오. 고맙습니다.',' Please check your belongings. Thank you.']
 }
 
 export function bulletin(name:EventName,sim:Simulation,rate=1){

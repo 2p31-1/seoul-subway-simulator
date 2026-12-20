@@ -265,6 +265,7 @@ async function init(){
       <div class="env-row">
         <label title="마우스를 움직여 시선을 돌립니다 (Y)">마우스 따라보기 · Y<input id="env-mouseLook" role="switch" type="checkbox" ${prefs.mouseLook?'checked':''}></label>
         <label>제동 보조<input id="env-assist" role="switch" type="checkbox" ${prefs.assist?'checked':''}></label>
+        <label title="2000년대 운영사별 환승곡: 5~8호선 비발디, 그 밖의 노선 모차르트">옛 환승 음악<input id="env-oldChime" role="switch" type="checkbox" ${prefs.oldChime?'checked':''}></label>
         ${touchScreen()?`<label>왼손 배치<input id="env-lefty" role="switch" type="checkbox" ${prefs.lefty?'checked':''}></label>`:''}
       </div><div class="env-row env-bottom">
       <button id="env-done">완료</button></div>
@@ -293,8 +294,8 @@ async function init(){
       apply()
     }
     quality.onchange=()=>{prefs.quality=quality.value as Preferences['quality'];apply()}
-    for(const key of [...layers.map(([k])=>k),'assist','fps','mouseLook','lefty'] as const){
-      const toggle=$<HTMLInputElement>((key==='assist'||key==='fps'||key==='mouseLook'||key==='lefty'?'#env-':'#')+key,dialog)
+    for(const key of [...layers.map(([k])=>k),'assist','fps','mouseLook','lefty','oldChime'] as const){
+      const toggle=$<HTMLInputElement>((key==='assist'||key==='fps'||key==='mouseLook'||key==='lefty'||key==='oldChime'?'#env-':'#')+key,dialog)
       if(!toggle)continue
       toggle.onchange=()=>{prefs[key]=toggle.checked;apply()}
     }

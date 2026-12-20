@@ -14,7 +14,7 @@ use seoul_port::{
     lines::Line,
     seoul::{
         announcement::{self, Language, Order, Progress},
-        transfer_music::{SAMPLE_RATE, transfer_music},
+        transfer_music::{Piece, SAMPLE_RATE, transfer_music},
     },
     simulation::Simulation,
 };
@@ -32,6 +32,8 @@ pub(crate) struct Sound {
     voiceless: bool,
     /// Game speed for which the transfer music is ready.
     prepared: f64,
+    /// The earlier classical transfer cues are chosen.
+    old_chime: bool,
     caption: Vec<(Language, String)>,
     /// How the lines went during the last `wait`.
     news: Vec<(u64, Progress)>,
@@ -70,6 +72,7 @@ impl Sound {
             ride: None,
             voiceless: false,
             prepared: 0.,
+            old_chime: false,
             caption: Vec::new(),
             news: Vec::new(),
             record: None,
@@ -124,7 +127,9 @@ impl Sound {
         );
         self.send(Command::Layer(fleet(&train.code)));
         self.send(Command::Ride(Some(Box::new(mixer))));
-        self.ride = Some(RailAudio::default());
+        let mut ride = RailAudio::default();
+        ride.set_old_chime(self.old_chime);
+        self.ride = Some(ride);
         self.voiceless = true;
         self.introduce(now);
     }
@@ -146,6 +151,28 @@ impl Sound {
     /// Only an offline ride has time to wait for them.
     pub(super) fn voices(&self) -> Option<Vec<announcement::Voice>> {
         self.speech.voices(self.record.is_some())
+    }
+
+    /// Earlier classical transfer cues instead of the original ones, from the
+    /// next announcement. Every frame, like the web's `RailAudio.oldChime`.
+    pub fn set_old_chime(&mut self, on: bool) {
+        if on == self.old_chime {
+            return;
+        }
+        self.old_chime = on;
+        if let Some(ride) = &mut self.ride {
+            ride.set_old_chime(on);
+        }
+        if self.prepared != 0. {
+            self.prepare();
+        }
+    }
+
+    /// Render the cues of this game speed on another thread.
+    fn prepare(&self) {
+        let rate = self.prepared;
+        let pieces = if self.old_chime { [Piece::Vivaldi, Piece::Mozart] } else { [Piece::Metro, Piece::Rail] };
+        std::thread::spawn(move || pieces.map(|piece| transfer_music(piece, rate)));
     }
 
     /// The end of the ride.
@@ -175,8 +202,7 @@ impl Sound {
         if hearing.rate != self.prepared {
             // Longer than a frame, too late at the announcement.
             self.prepared = hearing.rate;
-            let rate = hearing.rate;
-            std::thread::spawn(move || [false, true].map(|korail| transfer_music(korail, rate)));
+            self.prepare();
         }
         let Some(ride) = &mut self.ride else { return };
         ride.update(sim, hearing, now);

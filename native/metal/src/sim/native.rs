@@ -597,6 +597,7 @@ impl Native {
     }
     fn mix(&mut self) {
         if let (Some(hearing), Some(game), Some(sound)) = (self.hearing(), self.session.game(), &mut self.sound) {
+            sound.set_old_chime(game.preferences.old_chime);
             sound.mix(&game.sim, &hearing, self.now / 1000.);
         }
     }

@@ -23,6 +23,100 @@ const METRO: [Note; 20] = [
     (36., 74., 2.4, 1.), (39., 72., 1.22, 1.), (40.5, 69., 1.22, 1.), (42., 65., 4.5, 1.),
 ];
 
+// Earlier operator cues, from the public-domain Mutopia engravings of the
+// scores (no recording). Onsets and lengths are in sixteenths, played
+// lengths shortened for detached and staccato bowing. Vivaldi, L'estro
+// armonico Op. 3 No. 6 RV 356, I. Allegro, upbeat and bars 1–4 (Seoul
+// Metropolitan Rapid Transit Lines 5–8, Incheon Line 1). Mozart, Eine kleine
+// Nachtmusik K. 525, III. Menuetto, upbeat and bars 1–6 (Seoul Metro and
+// KORAIL Lines 1, 3 and 4 before 2009–2010).
+#[rustfmt::skip]
+const VIVALDI_VIOLIN: [Note; 34] = [
+    (0., 76., 1.5, 0.8), (2., 81., 1.5, 1.), (4., 81., 1.5, 0.8), (6., 81., 1.5, 0.9), (8., 81., 1.5, 0.8), (10., 81., 1.5, 0.9),
+    (12., 84., 0.95, 0.8), (13., 83., 0.95, 0.8), (14., 81., 1.5, 0.9), (16., 84., 0.95, 0.8), (17., 83., 0.95, 0.8), (18., 81., 1.5, 1.),
+    (20., 84., 0.95, 0.8), (21., 83., 0.95, 0.8), (22., 81., 1.5, 0.9), (24., 79., 0.95, 0.8), (25., 77., 0.95, 0.8), (26., 76., 1.5, 0.9),
+    (28., 74., 0.95, 0.8), (29., 72., 0.95, 0.8), (30., 71., 1.5, 0.9), (32., 76., 1.5, 0.8), (34., 72., 1.5, 1.), (36., 69., 1.5, 0.8),
+    (38., 69., 1.5, 0.9), (40., 81., 1.5, 0.8), (42., 81., 1.5, 0.9), (44., 81., 1.5, 0.8), (46., 81., 1.5, 0.9), (48., 81., 1.5, 0.8),
+    (50., 81., 0.95, 1.), (51., 79., 0.95, 0.8), (52., 77., 0.95, 0.8), (53., 76., 0.95, 0.8),
+];
+#[rustfmt::skip]
+const VIVALDI_VIOLA: [Note; 18] = [
+    (8., 76., 1.5, 0.8), (10., 72., 1.5, 0.9), (12., 69., 1.5, 0.8), (16., 76., 1.5, 0.8), (18., 72., 1.5, 1.), (20., 69., 1.5, 0.8),
+    (24., 72., 1.5, 0.8), (26., 69., 1.5, 0.9), (28., 64., 1.5, 0.8), (32., 68., 1.5, 0.8), (34., 64., 1.5, 1.), (36., 60., 1.5, 0.8),
+    (40., 69., 1.5, 0.8), (42., 73., 1.5, 0.9), (44., 76., 1.5, 0.8), (48., 64., 1.5, 0.8), (50., 65., 1.5, 1.), (52., 69., 1.5, 0.8),
+];
+#[rustfmt::skip]
+const VIVALDI_CELLO: [Note; 20] = [
+    (4., 57., 1.5, 0.8), (6., 60., 1.5, 0.9), (8., 57., 1.5, 0.8), (12., 57., 1.5, 0.8), (14., 60., 1.5, 0.9), (16., 57., 1.5, 0.8),
+    (20., 57., 1.5, 0.8), (22., 60., 1.5, 0.9), (24., 57., 1.5, 0.8), (28., 57., 1.5, 0.8), (30., 56., 1.5, 0.9), (32., 52., 1.5, 0.8),
+    (34., 45., 1.5, 1.), (36., 57., 1.5, 0.8), (38., 60., 1.5, 0.9), (40., 57., 1.5, 0.8), (44., 61., 1.5, 0.8), (46., 49., 1.5, 0.9),
+    (48., 45., 1.5, 0.8), (52., 62., 1.5, 0.8),
+];
+#[rustfmt::skip]
+const MOZART_VIOLIN: [Note; 23] = [
+    (0., 74., 2.4, 0.9), (4., 79., 2.4, 1.), (8., 81., 2.4, 0.9), (12., 83., 2.4, 0.9), (16., 84., 7.6, 1.), (24., 81., 2.4, 0.9),
+    (28., 83., 2.4, 1.), (32., 79., 2.4, 0.9), (36., 81., 2.4, 0.9), (40., 78., 2.4, 1.), (44., 76., 2.1, 0.9), (46., 74., 2.1, 0.8),
+    (48., 76., 2.1, 0.9), (50., 78., 2.1, 0.8), (52., 79., 2.4, 1.), (56., 81., 2.4, 0.9), (60., 83., 2.4, 0.9), (64., 84., 2.4, 1.),
+    (68., 81., 2.1, 0.9), (70., 79., 1., 0.8), (71., 81., 1., 0.8), (72., 83., 2.4, 0.9), (76., 78., 2.1, 1.),
+];
+#[rustfmt::skip]
+const MOZART_SECOND: [Note; 23] = [
+    (0., 62., 2.4, 0.9), (4., 67., 2.4, 1.), (8., 69., 2.4, 0.9), (12., 71., 2.4, 0.9), (16., 72., 7.6, 1.), (24., 69., 2.4, 0.9),
+    (28., 71., 2.4, 1.), (32., 67., 2.4, 0.9), (36., 69., 2.4, 0.9), (40., 66., 2.4, 1.), (44., 64., 2.1, 0.9), (46., 62., 2.1, 0.8),
+    (48., 64., 2.1, 0.9), (50., 66., 2.1, 0.8), (52., 67., 2.4, 1.), (56., 69., 2.4, 0.9), (60., 71., 2.4, 0.9), (64., 72., 2.4, 1.),
+    (68., 78., 2.1, 0.9), (70., 76., 1., 0.8), (71., 78., 1., 0.8), (72., 79., 2.4, 0.9), (76., 71., 2.1, 1.),
+];
+#[rustfmt::skip]
+const MOZART_VIOLA: [Note; 22] = [
+    (4., 71., 2.4, 1.), (8., 66., 2.4, 0.9), (12., 67., 2.4, 0.9), (16., 69., 2.4, 1.), (20., 64., 2.4, 0.9), (24., 66., 2.4, 0.9),
+    (28., 67., 2.4, 1.), (32., 64., 2.4, 0.9), (36., 61., 2.4, 0.9), (40., 62., 2.1, 1.), (42., 69., 2.1, 0.8), (44., 67., 2.1, 0.9),
+    (46., 66., 2.1, 0.8), (48., 67., 2.1, 0.9), (50., 69., 2.1, 0.8), (52., 71., 2.4, 1.), (56., 72., 2.4, 0.9), (60., 71., 2.1, 0.9),
+    (62., 67., 2.1, 0.8), (64., 66., 2.4, 1.), (68., 72., 2.4, 0.9), (72., 71., 2.4, 0.9),
+];
+#[rustfmt::skip]
+const MOZART_CELLO: [Note; 19] = [
+    (4., 59., 2.4, 1.), (8., 54., 2.4, 0.9), (12., 55., 2.4, 0.9), (16., 57., 2.4, 1.), (20., 52., 2.4, 0.9), (24., 54., 2.4, 0.9),
+    (28., 55., 2.4, 1.), (32., 52., 2.4, 0.9), (36., 49., 2.4, 0.9), (40., 50., 2.4, 1.), (44., 62., 2.4, 0.9), (48., 60., 2.4, 0.9),
+    (52., 59., 2.4, 1.), (56., 54., 2.4, 0.9), (60., 55., 2.4, 0.9), (64., 57., 2.4, 1.), (68., 50., 2.4, 0.9), (72., 55., 2.4, 0.9),
+    (76., 52., 2.4, 1.),
+];
+
+/// Which cue plays at a transfer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Piece {
+    Metro,
+    Rail,
+    Vivaldi,
+    Mozart,
+}
+impl Piece {
+    pub const ALL: [Self; 4] = [Self::Metro, Self::Rail, Self::Vivaldi, Self::Mozart];
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Metro => "metro",
+            Self::Rail => "rail",
+            Self::Vivaldi => "vivaldi",
+            Self::Mozart => "mozart",
+        }
+    }
+}
+/// The set of cues chosen in the settings.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Tune {
+    #[default]
+    Original,
+    Classic,
+}
+/// The classical option follows the operator of the line in the 2000s and
+/// falls back to the Mozart cue elsewhere.
+pub fn transfer_piece(tune: Tune, korail: bool, line: &str) -> Piece {
+    if tune != Tune::Classic {
+        return if korail { Piece::Rail } else { Piece::Metro };
+    }
+    let b = line.as_bytes();
+    if b.len() >= 2 && b[0] == b'K' && matches!(b[1], b'5'..=b'8' | b'a') { Piece::Vivaldi } else { Piece::Mozart }
+}
+
 /// Hz of the rendered cue.
 pub const SAMPLE_RATE: f64 = 24000.;
 const SIZE: usize = 4096;
@@ -59,7 +153,7 @@ pub fn transfer_lead(rate: f64) -> f64 {
 struct Bank {
     sine: Table,
     /// By `Instrument`.
-    timbres: [Table; 6],
+    timbres: [Table; 9],
 }
 fn table(partials: &[f64]) -> Table {
     std::array::from_fn(|i| {
@@ -80,6 +174,9 @@ static BANK: LazyLock<Bank> = LazyLock::new(|| Bank {
         table(&[1., 0.12, 0.18, 0.045]),
         table(&[0.78, 0.52, 0.63, 0.16, 0.23, 0.08, 0.11]),
         table(&[0.86, 0.36, 0.43, 0.3, 0.1, 0.18, 0.1, 0.07]),
+        table(&[1., 0.72, 0.55, 0.42, 0.36, 0.27, 0.2, 0.16, 0.12, 0.09, 0.07]),
+        table(&[1., 0.78, 0.5, 0.38, 0.28, 0.2, 0.14, 0.1, 0.07]),
+        table(&[1., 0.85, 0.62, 0.4, 0.3, 0.22, 0.15, 0.1, 0.07]),
     ],
 });
 #[derive(Clone, Copy, PartialEq)]
@@ -90,6 +187,9 @@ enum Instrument {
     Sogeum,
     Piri,
     Haegeum,
+    Violin,
+    Viola,
+    Cello,
 }
 use Instrument::*;
 
@@ -115,6 +215,7 @@ impl Arranger {
         let metal = instrument == Yanggeum;
         let pluck = silk || metal;
         let breath = matches!(instrument, Daegeum | Sogeum);
+        let bowed = matches!(instrument, Violin | Viola | Cello);
         let start = js::round(at * self.tick) as usize;
         let n = (self.dry.len() - start).min(js::round(length * self.tick) as usize);
         let len = n as f64;
@@ -139,6 +240,8 @@ impl Arranger {
                 0.
             } else if silk {
                 0.023 * transient + 0.012 * vibrato
+            } else if bowed {
+                0.0045 * vibrato
             } else {
                 -0.029 * transient + 0.008 * vibrato
             };
@@ -210,6 +313,31 @@ impl Arranger {
             self.play(Yanggeum, at + 2.94, pitch + 19., 2.8, 0.24);
         }
     }
+    /// A small string section: doubled first violins, viola and cello, with
+    /// the bass an octave lower.
+    fn bow(&mut self, instrument: Instrument, notes: &[Note], unit: f64, level: f64, octave: f64, offset: f64) {
+        for &(at, pitch, len, accent) in notes {
+            self.play(instrument, at * unit + offset, pitch + octave, len * unit, accent * level);
+        }
+    }
+    /// Allegro: a sixteenth is .9 of a tick, crotchet about 100.
+    fn vivaldi(&mut self) {
+        let unit = 0.9;
+        self.bow(Violin, &VIVALDI_VIOLIN, unit, 0.42, 0., 0.);
+        self.bow(Violin, &VIVALDI_VIOLIN, unit, 0.3, 0.06, 0.04);
+        self.bow(Viola, &VIVALDI_VIOLA, unit, 0.26, 0., 0.);
+        self.bow(Cello, &VIVALDI_CELLO, unit, 0.34, 0., 0.);
+        self.bow(Cello, &VIVALDI_CELLO, unit, 0.18, -12., 0.02);
+    }
+    /// Allegretto: a sixteenth is .625 of a tick, crotchet 144.
+    fn mozart(&mut self) {
+        let unit = 0.625;
+        self.bow(Violin, &MOZART_VIOLIN, unit, 0.42, 0., 0.);
+        self.bow(Violin, &MOZART_SECOND, unit, 0.3, 0., 0.);
+        self.bow(Viola, &MOZART_VIOLA, unit, 0.24, 0., 0.);
+        self.bow(Cello, &MOZART_CELLO, unit, 0.32, 0., 0.);
+        self.bow(Cello, &MOZART_CELLO, unit, 0.15, -12., 0.02);
+    }
     /// A short pair of diffuse reflections and a gentle PA bandwidth limit.
     /// Duck just before the scheduled voice. Fade out the final chord.
     fn finish(&self, lead: f64, early: usize, late: usize) -> Vec<f32> {
@@ -232,18 +360,24 @@ impl Arranger {
 }
 /// Render at a fixed pitch, changing note spacing rather than the playback
 /// rate.
-fn arrange(korail: bool, Pace { tempo, lead }: Pace) -> [Vec<f32>; 2] {
+fn arrange(piece: Piece, Pace { tempo, lead }: Pace) -> [Vec<f32>; 2] {
     let tick = SAMPLE_RATE / (6. * tempo);
     let mut score = Arranger {
         bank: &BANK,
         tick,
         dry: vec![0.; js::round(48. * tick) as usize],
-        seed: if korail { 149 } else { 811 },
+        seed: match piece {
+            Piece::Rail => 149,
+            Piece::Metro => 811,
+            Piece::Vivaldi => 1741,
+            Piece::Mozart => 1791,
+        },
     };
-    if korail {
-        score.rail();
-    } else {
-        score.metro();
+    match piece {
+        Piece::Vivaldi => score.vivaldi(),
+        Piece::Mozart => score.mozart(),
+        Piece::Rail => score.rail(),
+        Piece::Metro => score.metro(),
     }
     [score.finish(lead, 276, 1101), score.finish(lead, 393, 937)]
 }
@@ -254,13 +388,13 @@ pub type Cue = Arc<[Vec<f32>; 2]>;
 /// The cue for a game speed. Rendered once for each of the speeds 1, 2 and
 /// 4. That takes longer than a frame, so ask for it ahead of time on another
 /// thread.
-pub fn transfer_music(korail: bool, rate: f64) -> Cue {
-    static CUES: [[OnceLock<Cue>; 3]; 2] = [const { [const { OnceLock::new() }; 3] }; 2];
+pub fn transfer_music(piece: Piece, rate: f64) -> Cue {
+    static CUES: [[OnceLock<Cue>; 3]; 4] = [const { [const { OnceLock::new() }; 3] }; 4];
     let pace = pace(rate);
     let speeds = [1., 2., 4.];
     match speeds.iter().position(|&r| self::pace(r) == pace) {
-        Some(i) => CUES[korail as usize][i].get_or_init(|| Arc::new(arrange(korail, pace))).clone(),
-        None => Arc::new(arrange(korail, pace)),
+        Some(i) => CUES[piece as usize][i].get_or_init(|| Arc::new(arrange(piece, pace))).clone(),
+        None => Arc::new(arrange(piece, pace)),
     }
 }
 
@@ -273,8 +407,23 @@ mod tests {
     fn same_as_web() {
         check("seoul/transfer_music", |case, input| match case {
             "lead" => Value::F64(input.nums().into_iter().map(transfer_lead).collect()),
+            "piece" => Value::List(
+                input
+                    .list()
+                    .iter()
+                    .map(|i| {
+                        let tune = if i["tune"].text() == "classic" { Tune::Classic } else { Tune::Original };
+                        transfer_piece(tune, i["korail"].bool(), i["line"].text()).key().into()
+                    })
+                    .collect(),
+            ),
             _ => {
-                let [left, right] = &*transfer_music(input["korail"].bool(), input["rate"].num());
+                let piece = match input["piece"].some() {
+                    Some(p) => *Piece::ALL.iter().find(|x| x.key() == p.text()).unwrap(),
+                    None if input["korail"].bool() => Piece::Rail,
+                    None => Piece::Metro,
+                };
+                let [left, right] = &*transfer_music(piece, input["rate"].num());
                 Value::object([("left", left.clone().into()), ("right", right.clone().into())])
             }
         });
@@ -284,10 +433,10 @@ mod tests {
     #[test]
     #[ignore = "prints a measurement"]
     fn music_cost() {
-        for korail in [false, true] {
+        for piece in Piece::ALL {
             let start = std::time::Instant::now();
-            arrange(korail, pace(1.));
-            println!("korail {korail}: {:.1} ms", start.elapsed().as_secs_f64() * 1e3);
+            arrange(piece, pace(1.));
+            println!("{}: {:.1} ms", piece.key(), start.elapsed().as_secs_f64() * 1e3);
         }
     }
 }
