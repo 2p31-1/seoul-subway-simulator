@@ -41,13 +41,29 @@ final class NativeGameViewController: UIViewController {
         let model = withUnsafeBytes(of: &name.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
         let text = "빌드 \(build) · \(model) · \(device.systemName) \(device.systemVersion) · 발열 \(heat.indices.contains(level) ? heat[level] : "?")\n\(fault)"
         Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "scene").error("\(text, privacy: .public)")
-        guard presentedViewController == nil else { return }
+        // Over the licences, but one alert at a time.
+        let top = presentedViewController ?? self
+        guard !(top is UIAlertController), !top.isBeingDismissed else { return }
+        let ended = game.state.error != nil
+        let next = ended ? "창을 닫으면 시작 화면을 다시 엽니다. " : ""
         let alert = UIAlertController(title: title,
-                                      message: "아래 내용을 복사해 보내 주시면 원인을 찾는 데 도움이 됩니다.\n\n" + text.prefix(900),
+                                      message: next + "아래 내용을 복사해 보내 주시면 원인을 찾는 데 도움이 됩니다.\n\n" + text.prefix(900),
                                       preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "오류 내용 복사", style: .default) { _ in UIPasteboard.general.string = text })
-        alert.addAction(UIAlertAction(title: "닫기", style: .cancel))
-        present(alert, animated: true)
+        alert.addAction(UIAlertAction(title: "오류 내용 복사", style: .default) { [weak self] _ in
+            UIPasteboard.general.string = text
+            self?.closed(ended)
+        })
+        alert.addAction(UIAlertAction(title: ended ? "다시 열기" : "닫기", style: .cancel) { [weak self] _ in self?.closed(ended) })
+        top.present(alert, animated: true)
+    }
+
+    /// The engine may have ended while the alert told of something else.
+    private func closed(_ ended: Bool) {
+        if ended { game.reopen() } else { stopped() }
+    }
+    private func stopped() {
+        guard let error = game.state.error else { return }
+        explain(error, title: game.state.screen.isEmpty ? "화면을 열지 못했습니다" : "화면이 멈췄습니다")
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -96,9 +112,7 @@ final class NativeGameViewController: UIViewController {
             setNeedsUpdateOfScreenEdgesDeferringSystemGestures()
             setNeedsUpdateOfHomeIndicatorAutoHidden()
         }
-        if let error = state.error, presentedViewController == nil {
-            explain(error, title: "화면을 열지 못했습니다")
-        }
+        stopped()
         let seconds = UserDefaults.standard.double(forKey: "NativeGameSeconds")
         if seconds > 0, !measured, driving {
             measured = true
