@@ -198,8 +198,9 @@ pub struct Interface {
     waiting: bool,
     open: Option<Open>,
     list: Option<List>,
-    /// What was typed at the controls which offer a list.
-    ahead: HashMap<Choice, Ahead>,
+    /// What was typed at the control which offers a list, as long as it has
+    /// the keyboard.
+    ahead: Option<(Choice, Ahead)>,
     focus: Option<Focus>,
     /// The control which has the keyboard, by the Tab key or a click.
     ring: Option<Act>,
@@ -301,7 +302,7 @@ impl Interface {
             waiting: false,
             open: None,
             list: None,
-            ahead: HashMap::new(),
+            ahead: None,
             focus: None,
             ring: None,
             unseen: false,
@@ -454,8 +455,6 @@ impl Interface {
             self.opener = (self.ring, self.twin, self.from);
         }
         (self.open, self.focus) = (Some(sheet), None);
-        // The controls of a sheet are made anew.
-        self.ahead.retain(|c, _| matches!(c, Choice::Region | Choice::Car | Choice::Route | Choice::Station));
         (self.ring, self.twin, self.unseen) = (Some(Act::CloseSheet), 0, !self.keyed);
     }
     /// Close it. The control which had opened it has the keyboard again.
@@ -589,6 +588,7 @@ impl Interface {
             list.sort_by_key(|n| n.0);
             list.into_iter().map(|n| n.1).collect()
         });
+        self.forget_letters();
         self.build(clock, view);
         let bare = view.is_some_and(|v| v.scene.hidden);
         if std::mem::replace(&mut self.bare, bare) != bare
@@ -908,6 +908,7 @@ impl Interface {
     /// Returns whether the interface uses the event. All others belong to
     /// the scene.
     pub fn event(&mut self, e: Event) -> bool {
+        self.forget_letters();
         match e {
             Event::Point { phase, id, x, y, touch } => self.point(phase, id, x, y, touch),
             Event::Leave => {
@@ -940,6 +941,13 @@ impl Interface {
                 self.hands.over = None;
                 false
             }
+        }
+    }
+    /// The letters typed at a list are gone once the keyboard is elsewhere.
+    fn forget_letters(&mut self) {
+        let here = |c| self.focus.is_none() && self.ring == Some(Act::Choose(c));
+        if self.ahead.as_ref().is_some_and(|a| !here(a.0)) {
+            self.ahead = None;
         }
     }
     fn typed(&mut self, line: impl FnOnce(&mut Line), clock: impl FnOnce(&mut Clock)) -> bool {
@@ -1380,7 +1388,7 @@ impl Interface {
                 self.set_volume(v.clamp(0., 100.) / 100.);
                 return true;
             }
-            Act::Choose(c) if key == Key::Space => !self.ahead.get(&c).is_some_and(|a| a.busy(self.now)),
+            Act::Choose(c) if key == Key::Space => !self.ahead.as_ref().is_some_and(|(at, a)| *at == c && a.busy(self.now)),
             Act::Choose(_) => matches!(key, Key::Up | Key::Down),
             Act::Toggle(_) => key == Key::Space,
             Act::Credit | Act::Sources => key == Key::Enter,
@@ -1716,7 +1724,7 @@ impl Interface {
         for letter in text.chars() {
             let Some((names, closed, at)) = self.entries(choice) else { break };
             let at = self.list.as_ref().map_or(at, |l| l.at);
-            let found = self.ahead.entry(choice).or_default().find(letter, self.now, &names, &closed, at);
+            let found = self.ahead.get_or_insert_with(|| (choice, Ahead::default())).1.find(letter, self.now, &names, &closed, at);
             let Some(i) = found.filter(|&i| i != at) else { continue };
             if open {
                 self.mark_entry(i);
