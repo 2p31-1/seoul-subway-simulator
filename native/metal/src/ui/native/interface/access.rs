@@ -13,7 +13,7 @@ use crate::{
 pub struct Element {
     /// The same for a control as long as the application runs.
     pub id: u32,
-    /// button, select, field, time, range, toggle or text.
+    /// button, select, field, time, range, toggle, image or text.
     pub kind: &'static str,
     pub label: String,
     pub value: String,
@@ -200,6 +200,11 @@ impl Interface {
             let rect = if seen { n.area() } else { self.rest(i) };
             let act = n.action.filter(|a| !a.silent());
             let Some(act) = act else {
+                // The Tab key does not stop at the map.
+                if n.action == Some(Act::Plan) && !tab {
+                    out.push((None, Element { id: Act::Plan.id(), kind: "image", label: "수도권 전철 지도".into(), value: String::new(), rect, disabled: false, on: false, hidden: !seen }));
+                    continue;
+                }
                 // Texts outside of controls.
                 if matches!(n.content, Content::Text(_)) && !self.in_control(i) {
                     let mut words = Vec::new();
@@ -325,7 +330,7 @@ impl Interface {
     }
     /// Scroll an element into view, by its number.
     pub fn show(&mut self, number: u32) {
-        let is = |(i, n): (usize, &Node<Act>)| match n.action.filter(|a| !a.silent()) {
+        let is = |(i, n): (usize, &Node<Act>)| match n.action.filter(|&a| !a.silent() || a == Act::Plan) {
             Some(act) => act.id() == number,
             None => matches!(n.content, Content::Text(_)) && id(&format!("text {i}")) == number,
         };
