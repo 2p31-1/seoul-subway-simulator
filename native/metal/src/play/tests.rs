@@ -544,6 +544,32 @@ fn the_tab_key_begins_anew_after_the_stops() {
     assert_eq!(p.session.ui.ringed().unwrap().0, "정차역과 현재 위치");
 }
 
+/// So is a sheet, which gives the keyboard back to no button of a trip.
+#[test]
+fn the_tab_key_begins_anew_after_a_sheet() {
+    for (shift, next) in [(false, "정차역과 현재 위치"), (true, "전체 화면")] {
+        let mut p = Player::new(1440., 1300.);
+        let line = p.session.network().iter().find(|l| l.code == "K4").unwrap();
+        let index = line.stops.iter().position(|s| s.name == "이촌").unwrap();
+        let pick = Pick { key: "K4".into(), index, dir: 1., booking: None, vehicle: "312025".into() };
+        p.session.set_out(pick, Mode::Drive);
+        p.frame();
+        p.frame();
+        let press = |p: &mut Player, code: &str, shift| {
+            p.session.press(p.scene.as_mut(), code, true, Held { shift, ..Held::default() });
+            p.frame();
+            p.frame();
+            p.session.ui.ringed().map(|r| r.0)
+        };
+        press(&mut p, "KeyP", false);
+        while press(&mut p, "Tab", true).as_deref() != Some("설정") {}
+        press(&mut p, "Enter", false);
+        assert_eq!(p.session.ui.sheet_name(), "환경 설정");
+        assert_eq!(press(&mut p, "Escape", false), None);
+        assert_eq!(press(&mut p, "Tab", shift).as_deref(), Some(next));
+    }
+}
+
 /// The button which shows the instruments again is behind them all and before
 /// the menu, which shows them as well.
 #[test]
