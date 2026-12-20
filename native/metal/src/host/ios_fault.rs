@@ -93,6 +93,9 @@ pub fn explain(error: &str, about: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    /// `explain` empties the list that all tests share.
+    static ALONE: super::Mutex<()> = super::Mutex::new(());
+
     #[test]
     fn memory_is_that_of_the_process() {
         let read = || {
@@ -110,6 +113,7 @@ mod tests {
 
     #[test]
     fn a_panic_on_another_thread_is_explained() {
+        let _alone = super::lock(&ALONE);
         super::watch();
         let work = || panic!("only here {}", 7);
         let thread = std::thread::Builder::new().name("scene-test".into());
@@ -121,6 +125,7 @@ mod tests {
 
     #[test]
     fn a_lost_device_is_told_every_time() {
+        let _alone = super::lock(&ALONE);
         super::lost("first");
         super::lost("second");
         for _ in 0..2 {
