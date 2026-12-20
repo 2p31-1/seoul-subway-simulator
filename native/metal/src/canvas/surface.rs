@@ -885,25 +885,41 @@ impl Surface {
         let rows = steps(down.clone(), to.y, to.h, from.height);
         let plain = columns.iter().all(|c| c.2 == 0) && columns.last().unwrap().0 - columns[0].0 == columns.len() - 1;
         let long = columns.len() * 4;
-        let stretched = |y: usize, out: &mut [u8]| {
-            let row = &from.pixels[y * from.width * 4..][..from.width * 4];
+        let source = |y: usize| &from.pixels[y * from.width * 4..][..from.width * 4];
+        let stretched = |row: &[u8], out: &mut [u8]| {
             if plain {
                 return out.copy_from_slice(&row[columns[0].0 * 4..][..long]);
             }
-            let at = |i: usize| u32::from_le_bytes([row[i * 4], row[i * 4 + 1], row[i * 4 + 2], row[i * 4 + 3]]);
-            for (o, &(a, b, f)) in out.chunks_exact_mut(4).zip(&columns) {
+            let row = row.as_chunks::<4>().0;
+            for (o, &(a, b, f)) in out.as_chunks_mut::<4>().0.iter_mut().zip(&columns) {
                 // Two channels at once, with room for a product between them.
-                let (a, b) = (at(a), at(b));
+                let (a, b) = (u32::from_le_bytes(row[a]), u32::from_le_bytes(row[b]));
                 let mix = |a: u32, b: u32| (((a & 0xff00ff) * (256 - f) + (b & 0xff00ff) * f + 0x800080) >> 8) & 0xff00ff;
-                o.copy_from_slice(&(mix(a, b) | mix(a >> 8, b >> 8) << 8).to_le_bytes());
+                *o = (mix(a, b) | mix(a >> 8, b >> 8) << 8).to_le_bytes();
             }
         };
+        let blend = |out: &mut [u8], p: &[u8], q: &[u8], f: u32| {
+            for ((o, &p), &q) in out.iter_mut().zip(p).zip(q) {
+                *o = ((u32::from(p) * (256 - f) + u32::from(q) * f + 128) >> 8) as u8;
+            }
+        };
+        // Stretching a row costs more than blending two. A smaller picture
+        // needs two new rows for most of its own, so blend these first.
+        if to.h < from.height as f64 && !plain {
+            let (low, high) = (columns[0].0 * 4, (columns.last().unwrap().1 + 1) * 4);
+            let mut row = vec![0u8; from.width * 4];
+            for (y, (a, b, f)) in down.zip(rows) {
+                blend(&mut row[low..high], &source(a)[low..high], &source(b)[low..high], f);
+                stretched(&row, &mut self.pixels[(y * self.width + across.start) * 4..][..long]);
+            }
+            return;
+        }
         // The last two rows, which the next one mostly needs again.
         let mut kept = [(usize::MAX, vec![0u8; long]), (usize::MAX, vec![0u8; long])];
         for (y, (a, b, f)) in down.zip(rows) {
             let out = &mut self.pixels[(y * self.width + across.start) * 4..][..long];
             if f == 0 && plain {
-                stretched(a, out);
+                stretched(source(a), out);
                 continue;
             }
             if kept[0].0 != a {
@@ -911,13 +927,11 @@ impl Surface {
             }
             for (slot, want) in kept.iter_mut().zip([a, b]) {
                 if slot.0 != want {
-                    stretched(want, &mut slot.1);
+                    stretched(source(want), &mut slot.1);
                     slot.0 = want;
                 }
             }
-            for ((o, &p), &q) in out.iter_mut().zip(&kept[0].1).zip(&kept[1].1) {
-                *o = ((u32::from(p) * (256 - f) + u32::from(q) * f + 128) >> 8) as u8;
-            }
+            blend(out, &kept[0].1, &kept[1].1, f);
         }
     }
     /// Draw a picture pixel by pixel, whatever the transform is.
@@ -1337,6 +1351,21 @@ mod tests {
                 let (u, v) = (side(x, i), side(y, j));
                 let wanted = 0.5625 * near(i, j) + 0.1875 * (near(u, j) + near(i, v)) + 0.0625 * near(u, v);
                 assert!((f64::from(of(&to, x, y)[k]) - wanted).abs() <= 1.5, "{x} {y} {k}");
+            }
+        }
+        // Smaller, and partly outside.
+        let mut to = Surface::new(30, 20);
+        to.lay(&from, Rect { x: -3.25, y: 2.5, w: 26., h: 19.5 });
+        for (x, y) in [(0, 3), (9, 11), (21, 19)] {
+            let place = |v: usize, at: f64| ((v as f64 + 0.5 - at) / 0.65 - 0.5).max(0.);
+            let (u, v) = (place(x, -3.25), place(y, 2.5));
+            let (i, j) = (u as usize, v as usize);
+            let (f, g) = (u.fract(), v.fract());
+            for k in 0..4 {
+                let near = |x: usize, y: usize| f64::from(of(&from, x.min(39), y.min(29))[k]);
+                let row = |y: usize| near(i, y) * (1. - f) + near(i + 1, y) * f;
+                let wanted = row(j) * (1. - g) + row(j + 1) * g;
+                assert!((f64::from(of(&to, x, y)[k]) - wanted).abs() <= 2.5, "{x} {y} {k}");
             }
         }
     }

@@ -296,7 +296,8 @@ fn frames(s: &Setup, public: &Path, view: View, size: [u32; 2], count: usize, pa
             t.renderer.wait();
             let wall = pace.elapsed().as_secs_f64() * 1e3;
             total.push([wall, a[1] + b[1], a[2] + b[2], a[3] + b[3], a[4] + b[4]]);
-            if name != "준비" && a[2] + b[2] > 45. {
+            // 명령어가 많은 프레임과, 일은 적은데 멈춘 프레임.
+            if name != "준비" && (a[2] + b[2] > 45. || a[0] + b[0] > 33.) {
                 println!(r#"{{"spike":"{name}","frame":{k},"scene":{a:.2?},"record":{b:.2?}}}"#);
             }
             scene.push(a);

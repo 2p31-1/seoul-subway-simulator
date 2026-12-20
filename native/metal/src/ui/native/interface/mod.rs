@@ -553,8 +553,13 @@ impl Interface {
             self.uncover = true;
         }
         // What precedes the control with the keyboard, in case it goes away.
-        let start = self.start_of_tab().and_then(|f| self.place(f.0));
-        let before: Vec<Act> = start.map_or(vec![], |at| self.tree.nodes[..at].iter().filter_map(|n| n.action).filter(|a| !a.silent()).collect());
+        let start = self.start_of_tab().filter(|&f| self.there(f)).and_then(|f| self.place(f.0));
+        let before: Vec<Act> = start.map_or(vec![], |at| {
+            let nodes = self.tree.nodes.iter().enumerate().filter_map(|(i, n)| Some((self.order(i), n.action?)));
+            let mut list: Vec<(usize, Act)> = nodes.filter(|n| !n.1.silent() && n.0 < self.order(at)).collect();
+            list.sort_by_key(|n| n.0);
+            list.into_iter().map(|n| n.1).collect()
+        });
         self.build(clock, view);
         let bare = view.is_some_and(|v| v.scene.hidden);
         if std::mem::replace(&mut self.bare, bare) != bare
@@ -564,7 +569,7 @@ impl Interface {
             // all, and is another one than that which puts them away.
             self.from = Some((act, self.twin)).filter(|_| bare || act != Act::Hide);
             self.pressed = false;
-        } else if !bare && start.is_some() && self.start_of_tab().is_some_and(|f| self.place(f.0).is_none()) {
+        } else if !bare && start.is_some() && self.start_of_tab().is_some_and(|f| !self.there(f)) {
             // It may come back, as the choice of the car does.
             (self.from, self.ring) = (self.start_of_tab(), None);
             let last = before.iter().rposition(|&a| self.place(a).is_some());
@@ -576,7 +581,7 @@ impl Interface {
             // from there.
             (self.from, self.pressed) = (Some((Act::Stops, 0)), false);
         }
-        if self.ring.is_some_and(|act| !self.reachable().iter().any(|r| r.1 == act)) {
+        if self.ring.is_some_and(|act| !self.reachable().iter().any(|r| (r.1, r.2) == (act, self.twin))) {
             (self.from, self.ring) = (self.start_of_tab(), None);
             self.build(clock, view);
         }
@@ -1355,7 +1360,7 @@ impl Interface {
         let trip = self.screen == Screen::Trip && self.open.is_none();
         (self.ring, self.unseen) = (under.filter(|u| u.1 && !trip && !field(u.0) && list.iter().any(|r| r.1 == u.0)).map(|u| u.0), true);
         // Or else the last one before that place.
-        self.from = under.and_then(|u| list.iter().rfind(|r| r.0 <= u.2)).map(|r| (r.1, r.2));
+        self.from = under.and_then(|u| list.iter().rfind(|r| r.0 <= self.order(u.2))).map(|r| (r.1, r.2));
         self.twin = self.from.map_or(0, |f| f.1);
         self.pressed = trip && self.from.is_some_and(|f| renews(f.0));
     }
@@ -1424,6 +1429,10 @@ impl Interface {
     fn start_of_tab(&self) -> Option<(Act, usize)> {
         self.ring.map(|act| (act, self.twin)).or(self.from)
     }
+    /// That control is shown, also if it cannot be used.
+    fn there(&self, (act, twin): (Act, usize)) -> bool {
+        self.tree.nodes.iter().filter(|n| n.action == Some(act)).nth(twin).is_some()
+    }
     fn place(&self, act: Act) -> Option<usize> {
         self.tree.nodes.iter().position(|n| n.action == Some(act))
     }
@@ -1442,10 +1451,10 @@ impl Interface {
             Some(Focus::Clock(act, _)) => Some((act, 0)),
             None => self.start_of_tab(),
         };
-        let gone = now.is_some_and(|f| self.place(f.0).is_none());
+        let gone = now.is_some_and(|f| !self.there(f));
         let pressed = gone || self.pressed && self.ring.is_none() && self.focus.is_none();
         let now = if gone { self.before } else { now };
-        let now = now.and_then(|(act, twin)| list.iter().filter(|r| r.1 == act).take(twin + 1).last().map(|r| r.0).or(self.place(act)));
+        let now = now.and_then(|(act, twin)| list.iter().filter(|r| r.1 == act).take(twin + 1).last().map(|r| r.0).or(self.place(act).map(|i| self.order(i))));
         let next = if back {
             list.iter().rfind(|r| now.is_some_and(|at| r.0 < at || r.0 == at && pressed)).or(list.last())
         } else {
