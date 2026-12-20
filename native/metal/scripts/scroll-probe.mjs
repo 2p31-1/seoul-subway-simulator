@@ -6,7 +6,8 @@
 //   node scripts/scroll-probe.mjs <folder> --pack name,name... > src/ui/native/core/pan.json
 // Leaves <name>.txt for each path in <folder>, with the offsets of the list
 // ("at") and the place and opacity of its scroll bar ("bar"). More rules for the
-// page come from PROBE_STYLE. The second command keeps some of
+// page come from PROBE_STYLE, and PROBE_STICKY=1 adds rows which stay at both
+// ends for pictures. The second command keeps some of
 // them for the tests of src/ui/native/core/pan.rs: how far the list can go,
 // the finger as [ms, phase, y] and the list as [ms, offset].
 import {execFileSync} from 'node:child_process'
@@ -49,6 +50,7 @@ const all={
   })),
   top:[60,0,finger([200,200,0],[200,200,20],[200,400,1020],[200,400,1520])],
   far:[60,0,finger([200,160,0],[200,160,20],[200,540,1020],[200,540,1520])],
+  foot:[60,2600,finger([200,500,0],[200,500,20],[200,200,820],[200,200,2500])],
   thrown:[60,0,flick(-200,1600,0,220)],
   end:[60,2300,flick(200,1600)],
   hard:[60,2300,flick(200,5000)],
@@ -79,6 +81,6 @@ const all={
 const names=only?.split(',')??Object.keys(all)
 writeFileSync(join(out,'list.txt'),names.map(n=>`${n} ${all[n].join(' ')}`).join('\n')+'\n')
 cpSync(join(dirname(fileURLToPath(import.meta.url)),'scroll-probe'),made,{recursive:true})
-const run=(...a)=>execFileSync(a[0],a.slice(1),{cwd:made,stdio:'inherit',env:{...process.env,TEST_RUNNER_PROBE_LIST:join(out,'list.txt'),TEST_RUNNER_PROBE_FOLDER:out,TEST_RUNNER_PROBE_STYLE:process.env.PROBE_STYLE??''}})
+const run=(...a)=>execFileSync(a[0],a.slice(1),{cwd:made,stdio:'inherit',env:{...process.env,TEST_RUNNER_PROBE_LIST:join(out,'list.txt'),TEST_RUNNER_PROBE_FOLDER:out,TEST_RUNNER_PROBE_STYLE:process.env.PROBE_STYLE??'',TEST_RUNNER_PROBE_STICKY:process.env.PROBE_STICKY??''}})
 run('xcodegen','generate','--quiet')
 run('xcodebuild','-quiet','-project','ScrollProbe.xcodeproj','-scheme','ScrollProbe','-destination','id='+device,'-derivedDataPath',join(made,'build'),'test')
