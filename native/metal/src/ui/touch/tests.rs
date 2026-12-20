@@ -31,7 +31,7 @@ fn load(file: &Path) -> Case {
     let show = &v["show"];
     let trip: Trip = serde_json::from_value(v["trip"].clone()).unwrap();
     let insets = std::array::from_fn(|i| number(&v["insets"][i]));
-    let mut screen = Screen::new(number(&v["size"][0]), number(&v["size"][1]), 2., insets);
+    let mut screen = Screen::new(number(&v["size"][0]), number(&v["size"][1]), v["scale"].as_f64().unwrap_or(2.) as f32, insets);
     screen.whole_points = true;
     screen.contrast = v["contrast"] == true;
     let sheet = match show["sheet"].as_str() {
