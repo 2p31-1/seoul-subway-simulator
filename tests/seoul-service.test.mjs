@@ -4,7 +4,7 @@ import {readFileSync,readdirSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
 import db from '../public/data/seoul.json' with {type:'json'}
 import {departure} from '../src/seoul/network.ts'
-import {available,departures,counterpart} from '../src/seoul/service.ts'
+import {available,departures,counterpart,opposingCalls} from '../src/seoul/service.ts'
 import {Simulation} from '../src/simulation.ts'
 import {Course} from '../src/course.ts'
 
@@ -88,6 +88,21 @@ test('Airport express has a separate alignment and no commuter calls',()=>{
   assert.equal(s.plan.line.train.code,'KeX')
   assert.equal(s.calls.length,3)
   assert.ok(Math.abs(finish(s))<5)
+})
+test('A free run meets the same opposing trains of the timetable as a booking',()=>{
+  for(const [key,origin,dir] of [['K2','강남',1],['K2','강남',-1],['K6','신내',-1],['K9','김포공항',1],['K7','자양',1],['K5','여의도',1],['K4','이촌',-1]]){
+    // An express has its own road and stop positions. Compare a local.
+    const booked=board(key,origin,dir,r=>!/급행|직통/.test(r[1]))
+    const i=db[key==='K9X'?'K9':key].stops.findIndex(s=>s[1]===origin)
+    const {plan,tracks}=departure(db,key,i,dir)
+    const c=new Course(plan.line,dir,tracks)
+    const index=key==='K2'?db.K2.stops.findIndex(s=>s[1]===plan.line.stops[plan.start].name):plan.start
+    const runs=read(key.slice(0,2)+'-0.bin').filter(r=>r[2]===(key==='K9X'?'K9':key)||key==='K5'&&r[2].startsWith('K5'))
+    const free=new Set(opposingCalls(runs,key,dir,index,c.track).map(calls=>JSON.stringify(calls)))
+    const opposing=booked.plan.service.opposing
+    assert.ok(opposing.length>5,key+" "+opposing.length)
+    for(const calls of opposing)assert.ok(free.has(JSON.stringify(calls)),key+' '+origin+' '+dir)
+  }
 })
 test('Counter service uses the same clock and stops for a dwell',()=>{
   const calls=[[1000,0,10],[500,60,80],[0,130,0]]

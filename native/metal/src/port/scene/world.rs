@@ -47,6 +47,7 @@ use super::road_traffic::park;
 use super::seoul_land::SeoulLand;
 use super::signal_traffic::Estimates;
 use super::station::Station;
+use super::traffic::free_timetable;
 use super::street_finish::{SignSheet, street_lighting, street_materials};
 use super::street_walkers::Parade;
 use super::train_contact::Contact;
@@ -160,12 +161,13 @@ impl RailWorld {
         // None of these waits for another. The trains make materials in no
         // fixed order there, so they get their places when they are shown.
         kit.order_by_draws(true);
-        let (own, other, dispatch, blocks, ground) = std::thread::scope(|s| {
+        let (own, other, dispatch, blocks, ground, timetable) = std::thread::scope(|s| {
             let own = s.spawn(|| Player::assemble(c, &kit, sim, net));
             let other = s.spawn(|| OtherTrains::assemble(c, &kit));
             let metro = matches!(c.line.code.as_bytes(), [b'K', b'2'..=b'8', ..]);
             let dispatch = s.spawn(move || metro.then(|| dispatch(sim, net)));
             let blocks = s.spawn(Blocks::load);
+            let timetable = s.spawn(|| free_timetable(&sim.plan, c, net, |f| read(&format!("data/{f}")).ok()));
             let envelope = s.spawn(|| Arc::new(Clearance::new(c)));
             fn done<T>(thread: std::thread::ScopedJoinHandle<T>) -> T {
                 thread.join().unwrap_or_else(|e| std::panic::resume_unwind(e))
@@ -173,7 +175,7 @@ impl RailWorld {
             let ground = Grounds::load_files().map(|(data, hills, power)| {
                 (SeoulLand::new(&course, &data, &done(envelope)), data, hills, power)
             });
-            (done(own), done(other), done(dispatch), done(blocks), ground)
+            (done(own), done(other), done(dispatch), done(blocks), ground, done(timetable))
         });
         kit.order_by_draws(false);
         let ((land, data, hills, power), blocks) = (ground?, blocks?);
@@ -204,7 +206,7 @@ impl RailWorld {
         let workshop = Workshop { course: course.clone(), kit: kit.clone(), net: net.clone(), grounds: grounds.clone(), city: city.clone() };
         let mut out = Self {
             view: View::new(c, mode, aspect),
-            others: OtherTrains::new(other, c, &kit, sink, sim.position),
+            others: OtherTrains::new(other, c, &kit, sink, sim.position, timetable),
             player,
             lighting: Lighting::default(),
             weather: WeatherEffects::default(),

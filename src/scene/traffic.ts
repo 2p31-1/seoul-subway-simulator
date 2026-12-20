@@ -1,13 +1,25 @@
 import * as T from 'three'
 import {type Course} from '../course.ts'
-import {clamp,position,segment,mix,type Vehicle} from '../lines.ts'
+import {clamp,position,segment,mix,type Journey,type Network,type Vehicle} from '../lines.ts'
 import {makeTrain,type Train} from '../train/index.ts'
-import {counterpart} from '../seoul/service.ts'
+import {available,counterpart,opposingCalls,readRuns,type Call} from '../seoul/service.ts'
+import {serviceClock} from '../seoul/calendar.ts'
 import {sharedRoute} from '../seoul/track-spacing.ts'
 import {sidingAt,gapAt,isTube} from './way.ts'
 import {guilAxis,guilLimits} from './guil.ts'
 import {guroTraffic} from './guro-junction.ts'
 import {guroLayout} from './guro-yard.ts'
+
+/** The opposite-direction runs of both service days, for a free run on a
+ * line with a timetable. `start` and the stops of Line 2 begin at the
+ * boarding station, which the timetable numbers by its own order. */
+export async function freeTimetable(sim:{plan:Journey,course:Course},net:Network){
+  const {line,dir,start,service}=sim.plan
+  if(service||!available(line.code))return
+  const index=line.code==='K2'?net[line.code].stops.findIndex(s=>s.name===line.stops[start].name):start
+  const days=await Promise.all([0,1].map(day=>readRuns(line.code,day).catch(()=>[])))
+  return days.map(runs=>opposingCalls(runs,line.code,dir,index,sim.course.track))
+}
 
 // Snapshot the opposite-direction service spacing once at boarding. Traffic
 // proceeds on the same local simulation clock as the player, including pause
@@ -25,11 +37,14 @@ export class Traffic {
   private scene:T.Scene
   private trajectory?:PathRun
   private disposed=false
+  private timetable?:Call[][][]
   get cars(){return this.other.cars}
   get passingCars(){return this.passing?.cars}
   get light(){return this.beam}
   distance=Infinity
-  constructor(scene:T.Scene,c:Course,start:number,vehicles:Vehicle[]=[],now=0){
+  /** `timetable` holds the opposite-direction runs of a free run, by service
+   * day (weekday, holiday), when the line has a timetable. */
+  constructor(scene:T.Scene,c:Course,start:number,vehicles:Vehicle[]=[],now=0,timetable?:Call[][][]){
     this.scene=scene;this.c=c
     this.guil=guilLimits(c)
     if(this.guil){
@@ -41,7 +56,8 @@ export class Traffic {
       }
     }
     const line=c.line
-    const tt=vehicles.filter(v=>v.line===line.code&&v.dir!==c.dir&&v.from!==v.destinationIndex)
+    // A booking keeps to its own timetable day, not to the trains of today.
+    const tt=c.track.service?[]:vehicles.filter(v=>v.line===line.code&&v.dir!==c.dir&&v.from!==v.destinationIndex)
     for(const v of tt){
       const from=c.travelIndex(v.from),to=v.to===null?from:c.travelIndex(v.to)
       if(to>from||from===0||!c.stations[from]||!c.stations[to])continue
@@ -54,9 +70,11 @@ export class Traffic {
       const speed=v.to===null?0:Math.min(c.line.max*.245,Math.sqrt(1.35*Math.max(0,s-c.stations[target].d)))
       this.trains.push({at:s,v:speed,target,dwell:v.to===null?11:0,calls,id:v.id,elapsed:0})
     }
-    // A self-contained free run has its own counter service, including at
-    // night when there are no trains on the real-world map.
-    if(!this.trains.length&&!c.track.service){
+    // Without trains on the real-world map a free run follows the timetable
+    // at the environment clock. A line without one has its own counter
+    // service, including at night.
+    if(!this.trains.length&&!c.track.service&&timetable)this.timetable=timetable
+    else if(!this.trains.length&&!c.track.service){
       for(let s=Math.min(c.length,start+775);s<=c.length;s+=2550){
         if(sharedRoute(c,s,c.halfTrain+122))continue
         const target=segment(c.stations,s,z=>z.d)
@@ -137,7 +155,8 @@ export class Traffic {
     this.passing.update(speed*3.6,0,c.doorSide(station)>0?door:0,c.doorSide(station)<0?door:0,
       elapsed,station.stop.name,!dt,c.limit(center))
   }
-  update(d:number,elapsed:number){
+  /** `clock` is the environment time of a free run, in epoch seconds. */
+  update(d:number,elapsed:number,clock?:number){
     if(this.disposed)return
     const c=this.c
     let dt=Math.max(0,elapsed-this.previous)
@@ -159,6 +178,15 @@ export class Traffic {
           run=other
           inner=this.inner.has(calls)
         }
+      }
+    }else if(this.timetable&&clock!==undefined){
+      // The service clock counts whole seconds. Keep the fraction so that
+      // trains move smoothly.
+      const {day,now}=serviceClock(clock)
+      const time=now+(clock-Math.floor(clock))
+      for(const calls of this.timetable[day]){
+        const other=counterpart(calls,time)
+        if(other&&(!run||Math.abs(other.at-d)<Math.abs(run.at-d)))run=other
       }
     }
     this.beam.intensity=0;this.distance=Infinity
