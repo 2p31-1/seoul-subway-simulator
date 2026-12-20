@@ -7,6 +7,9 @@ final class WebSceneTests: XCTestCase {
     private var app: XCUIApplication!
 
     override func setUp() async throws {
+        #if !DEBUG
+        throw XCTSkip("이전 화면은 Debug에만 있다")
+        #endif
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
         app = XCUIApplication()
