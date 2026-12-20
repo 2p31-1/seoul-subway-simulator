@@ -151,6 +151,9 @@ impl Interface {
         if act == Act::Sound && self.screen == Screen::Start {
             return "음소거".into();
         }
+        if act == Act::Help && self.screen != Screen::Start {
+            return "조작법".into();
+        }
         if let Some(name) = act.name() {
             return name.into();
         }

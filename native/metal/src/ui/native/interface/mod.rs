@@ -576,10 +576,15 @@ impl Interface {
             self.before = last.map(|i| (before[i], before[..i].iter().filter(|a| **a == before[i]).count()));
         }
         let stops = view.is_some_and(|v| v.layer == Some(Layer::Stops));
-        if std::mem::replace(&mut self.stops, stops) != stops && stops {
-            // The list was moved to the next stop, and the Tab key goes on
-            // from there.
-            (self.from, self.pressed) = (Some((Act::Stops, 0)), false);
+        if std::mem::replace(&mut self.stops, stops) != stops {
+            if stops {
+                // The list was moved to the next stop, and the Tab key goes
+                // on from there.
+                (self.from, self.pressed) = (Some((Act::Stops, 0)), false);
+            } else if self.start_of_tab().is_some_and(|f| !self.there(f)) {
+                // It is the end of the page, so that the key begins anew.
+                (self.ring, self.from, self.before, self.pressed) = (None, None, None, false);
+            }
         }
         if self.ring.is_some_and(|act| !self.reachable().iter().any(|r| (r.1, r.2) == (act, self.twin))) {
             (self.from, self.ring) = (self.start_of_tab(), None);
