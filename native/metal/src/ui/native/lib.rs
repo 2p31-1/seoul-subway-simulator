@@ -2,6 +2,7 @@
 //! boxes with typed styles into a layout tree, and a painter draws the parts
 //! of the bitmap which changed. docs/metal-parity/native-ui.md describes it.
 pub mod act;
+mod ahead;
 pub mod core;
 pub mod desk;
 pub mod edit;

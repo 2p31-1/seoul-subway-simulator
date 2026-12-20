@@ -29,6 +29,35 @@ const CODES: &[KeyCode] = {
     ]
 };
 
+/// The letter of a key on the keyboard of the replays.
+fn written(name: &str, shift: bool) -> Option<char> {
+    const SIGNS: [(&str, [char; 2]); 19] = [
+        ("Digit1", ['1', '!']),
+        ("Digit2", ['2', '@']),
+        ("Digit3", ['3', '#']),
+        ("Digit4", ['4', '$']),
+        ("Digit5", ['5', '%']),
+        ("Digit6", ['6', '^']),
+        ("Digit7", ['7', '&']),
+        ("Digit8", ['8', '*']),
+        ("Digit9", ['9', '(']),
+        ("Digit0", ['0', ')']),
+        ("Minus", ['-', '_']),
+        ("Equal", ['=', '+']),
+        ("Comma", [',', '<']),
+        ("Period", ['.', '>']),
+        ("Slash", ['/', '?']),
+        ("BracketLeft", ['[', '{']),
+        ("BracketRight", [']', '}']),
+        ("Backslash", ['\\', '|']),
+        ("Space", [' ', ' ']),
+    ];
+    match name.strip_prefix("Key") {
+        Some(one) => one.chars().next().map(|c| if shift { c } else { c.to_ascii_lowercase() }),
+        None => SIGNS.iter().find(|s| s.0 == name).map(|s| s.1[usize::from(shift)]),
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Keyboard {
     pub modifiers: ModifiersState,
@@ -115,7 +144,10 @@ impl Keyboard {
         }
         let sheet = game.session.ui.takes_keys();
         let used = game.press(&format!("{code:?}"), down, Held { repeat, shift: m.shift_key(), command, system: m.super_key() });
-        let typed = text.filter(|t| down && sheet && !used && !m.super_key() && !m.control_key() && !t.chars().any(char::is_control));
+        // The control with a list takes a letter also when it does something
+        // else, as M does.
+        let takes = sheet && !used || game.session.ui.looks_up() && !m.alt_key();
+        let typed = text.filter(|t| down && takes && !m.super_key() && !m.control_key() && !t.chars().any(char::is_control));
         if let Some(text) = typed {
             game.event(Event::Text(text.into()));
         }
@@ -148,11 +180,7 @@ impl Keyboard {
             | flag("control", ModifiersState::CONTROL)
             | flag("alt", ModifiersState::ALT);
         let code = CODES.iter().copied().find(|c| format!("{c:?}") == name).ok_or_else(|| format!("키 없음: {name}"))?;
-        let text = match (name.strip_prefix("Key").or(name.strip_prefix("Digit")), name) {
-            (Some(one), _) => Some(if self.modifiers.shift_key() { one.into() } else { one.to_lowercase() }),
-            (_, "Space") => Some(" ".into()),
-            _ => None,
-        };
+        let text = written(name, self.modifiers.shift_key()).map(String::from);
         self.press(game, code, down, how.contains(&"repeat"), text.as_deref());
         self.modifiers = ModifiersState::empty();
         Ok(())

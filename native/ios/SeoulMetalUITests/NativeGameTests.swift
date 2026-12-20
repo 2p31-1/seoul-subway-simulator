@@ -19,6 +19,7 @@ final class NativeGameTests: XCTestCase {
     private func launch(_ query: String = "route=K3&station=옥수&dir=1") {
         app.launchArguments += ["-NativeGameQuery", query]
         app.launch()
+        app.fillScreen()
     }
 
     private func keep(_ name: String) {
@@ -154,7 +155,12 @@ final class NativeGameTests: XCTestCase {
         XCUIDevice.shared.press(.home)
         sleep(6)
         app.activate()
-        XCTAssertTrue(button("메뉴").waitForExistence(timeout: 180))
+        // A scene which was ready before the app left the screen is a trip, and
+        // leaving pauses it.
+        let open = NSPredicate { [self] _, _ in button("메뉴").exists || button("계속 운행").exists }
+        XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: open, evaluatedWith: nil)], timeout: 180), .completed)
+        if button("계속 운행").exists { tap("계속 운행") }
+        XCTAssertTrue(button("메뉴").waitForExistence(timeout: 30))
         sleep(2)
         keep("opened-after-return")
     }
@@ -212,6 +218,21 @@ final class NativeGameTests: XCTestCase {
         tap("닫기")
         sleep(2)
         keep("low")
+    }
+
+    /// An express train chosen in the timetable, which a player could not open.
+    func testOpensAnExpress() {
+        launch("route=K1&station=160&dir=-1")
+        tap("시간표 ·", wait: 90)
+        tap("열차 종류")
+        tap("급행·직통")
+        let train = app.buttons.matching(NSPredicate(format: "label CONTAINS ' 급행 용산행'")).firstMatch
+        XCTAssertTrue(train.waitForExistence(timeout: 20))
+        train.tap()
+        XCTAssertTrue(button("급행 · 용산행").waitForExistence(timeout: 10))
+        depart()
+        XCTAssertFalse(app.alerts.firstMatch.exists)
+        keep("express")
     }
 
     /// One line after another. Documents/native.txt then tells whether

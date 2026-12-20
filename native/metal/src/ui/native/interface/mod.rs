@@ -5,6 +5,7 @@ pub use access::Element;
 
 use crate::{
     act::{Act, Choice},
+    ahead::Ahead,
     canvas::surface::{Image, Surface},
     core::{
         Glass, Hands, Painter, Patch, Shade, Tree, Ui,
@@ -197,6 +198,8 @@ pub struct Interface {
     waiting: bool,
     open: Option<Open>,
     list: Option<List>,
+    /// What was typed at the controls which offer a list.
+    ahead: HashMap<Choice, Ahead>,
     focus: Option<Focus>,
     /// The control which has the keyboard, by the Tab key or a click.
     ring: Option<Act>,
@@ -298,6 +301,7 @@ impl Interface {
             waiting: false,
             open: None,
             list: None,
+            ahead: HashMap::new(),
             focus: None,
             ring: None,
             unseen: false,
@@ -450,6 +454,8 @@ impl Interface {
             self.opener = (self.ring, self.twin, self.from);
         }
         (self.open, self.focus) = (Some(sheet), None);
+        // The controls of a sheet are made anew.
+        self.ahead.retain(|c, _| matches!(c, Choice::Region | Choice::Car | Choice::Route | Choice::Station));
         (self.ring, self.twin, self.unseen) = (Some(Act::CloseSheet), 0, !self.keyed);
     }
     /// Close it. The control which had opened it has the keyboard again.
@@ -499,6 +505,10 @@ impl Interface {
     /// The keyboard belongs to a sheet, not to the trip.
     pub fn takes_keys(&self) -> bool {
         self.open.is_some() || self.list.is_some() || self.focus.is_some()
+    }
+    /// Letters go to a control which offers a list.
+    pub fn looks_up(&self) -> bool {
+        self.list.is_none() && self.focus.is_none() && matches!(self.ring, Some(Act::Choose(_)))
     }
     /// A hand shows that something can be pressed.
     pub fn points(&self) -> bool {
@@ -909,7 +919,7 @@ impl Interface {
                 self.key_used();
                 self.key(key)
             }
-            Event::Text(text) => self.typed(|l| l.insert(&text), |c| c.insert(&text)),
+            Event::Text(text) => self.typed(|l| l.insert(&text), |c| c.insert(&text)) || self.look_up(&text),
             Event::Edit(edit) => self.typed(|l| match edit {
                 Edit::All => l.mark_all(),
                 Edit::Cut => _ = l.erase(),
@@ -1296,10 +1306,8 @@ impl Interface {
                     let n = l.names.len();
                     let open = |i: &usize| !l.closed.get(*i).copied().unwrap_or(false);
                     let next = if key == Key::Down { (l.at + 1..n).find(open) } else { (0..l.at).rev().find(open) };
-                    l.at = next.unwrap_or(l.at);
-                    let mut p = Popup { field: l.choice, names: &l.names, closed: &l.closed, at: l.at, scroll: l.scroll, touch: self.space.touch };
-                    p.reveal(self.window.height);
-                    l.scroll = p.scroll;
+                    let at = next.unwrap_or(l.at);
+                    self.mark_entry(at);
                 }
                 _ => (),
             }
@@ -1372,7 +1380,8 @@ impl Interface {
                 self.set_volume(v.clamp(0., 100.) / 100.);
                 return true;
             }
-            Act::Choose(_) => matches!(key, Key::Space | Key::Up | Key::Down),
+            Act::Choose(c) if key == Key::Space => !self.ahead.get(&c).is_some_and(|a| a.busy(self.now)),
+            Act::Choose(_) => matches!(key, Key::Up | Key::Down),
             Act::Toggle(_) => key == Key::Space,
             Act::Credit | Act::Sources => key == Key::Enter,
             _ => matches!(key, Key::Enter | Key::Space),
@@ -1418,6 +1427,18 @@ impl Interface {
     /// A train of the timetable is chosen.
     pub fn booked(&self) -> bool {
         self.booking.is_some()
+    }
+    /// The car of line 1, and in the timetable the day and the kind of
+    /// trains, for comparisons.
+    pub fn chosen(&self) -> (usize, Option<[usize; 2]>) {
+        (self.car, match &self.open {
+            Some(Open::Trains(t)) => Some([t.holiday.into(), t.kind as usize]),
+            _ => None,
+        })
+    }
+    /// Its number in the timetable.
+    pub fn train(&self) -> Option<&str> {
+        self.booking.as_ref().map(|b| b.day.runs[b.run].number.as_str())
     }
     /// The name of the open sheet, for comparisons.
     pub fn sheet_name(&self) -> &'static str {
@@ -1682,8 +1703,36 @@ impl Interface {
         self.scrolls.insert(Act::Trains, at.max(0.));
     }
 
-    fn offer(&mut self, choice: Choice) {
-        self.blur();
+    /// Type at the open list, or at the control with the keyboard.
+    fn look_up(&mut self, text: &str) -> bool {
+        let (open, choice) = match (&self.list, self.ring) {
+            (Some(l), _) => (true, l.choice),
+            (None, Some(Act::Choose(c))) => (false, c),
+            _ => return false,
+        };
+        for letter in text.chars() {
+            let Some((names, closed, at)) = self.entries(choice) else { break };
+            let at = self.list.as_ref().map_or(at, |l| l.at);
+            let found = self.ahead.entry(choice).or_default().find(letter, self.now, &names, &closed, at);
+            let Some(i) = found.filter(|&i| i != at) else { continue };
+            if open {
+                self.mark_entry(i);
+            } else {
+                self.pick_entry(choice, i);
+            }
+        }
+        true
+    }
+    /// Go to an entry of the open list.
+    fn mark_entry(&mut self, i: usize) {
+        let Some(l) = &mut self.list else { return };
+        l.at = i;
+        let mut p = Popup { field: l.choice, names: &l.names, closed: &l.closed, at: l.at, scroll: l.scroll, touch: self.space.touch };
+        p.reveal(self.window.height);
+        l.scroll = p.scroll;
+    }
+    /// The names, which of them cannot be chosen, and the one which is.
+    fn entries(&self, choice: Choice) -> Option<(Vec<String>, Vec<bool>, usize)> {
         let c = &self.catalog;
         let name = |s: &str| s.to_owned();
         let (names, at): (Vec<String>, usize) = match choice {
@@ -1704,7 +1753,7 @@ impl Interface {
             Choice::Light => (LIGHTS.iter().map(|l| name(l.1)).collect(), self.light()),
             Choice::Quality => (QUALITIES.iter().map(|q| name(q.1)).collect(), QUALITIES.iter().position(|q| q.0 == self.prefs.quality).unwrap_or(0)),
             Choice::Day | Choice::Kind => {
-                let Some(Open::Trains(t)) = &self.open else { return };
+                let Some(Open::Trains(t)) = &self.open else { return None };
                 if choice == Choice::Day {
                     (vec![name("평일"), name("휴일")], t.holiday.into())
                 } else {
@@ -1716,10 +1765,13 @@ impl Interface {
             Some(Open::Trains(t)) if choice == Choice::Kind => t.closed(),
             _ => Vec::new(),
         };
-        let mut popup = Popup { field: choice, names: &names, closed: &closed, at, scroll: 0., touch: self.space.touch };
-        popup.reveal(self.window.height);
-        let scroll = popup.scroll;
-        self.list = Some(List { choice, names, closed, at, scroll });
+        Some((names, closed, at))
+    }
+    fn offer(&mut self, choice: Choice) {
+        self.blur();
+        let Some((names, closed, at)) = self.entries(choice) else { return };
+        self.list = Some(List { choice, names, closed, at, scroll: 0. });
+        self.mark_entry(at);
     }
     fn pick_from_list(&mut self, i: usize) {
         let Some(l) = self.list.take() else { return };
@@ -1727,8 +1779,11 @@ impl Interface {
             self.list = Some(l);
             return;
         }
+        self.pick_entry(l.choice, i);
+    }
+    fn pick_entry(&mut self, choice: Choice, i: usize) {
         let c = &self.catalog;
-        match l.choice {
+        match choice {
             Choice::Region => {
                 let route = if i == 0 { c.find("K1") } else { c.regional().nth(i - 1).map(|r| r.0) };
                 if let Some(route) = route {
@@ -1764,7 +1819,7 @@ impl Interface {
             Choice::Day | Choice::Kind => {
                 let Some(Open::Trains(t)) = &mut self.open else { return };
                 self.scrolls.remove(&Act::Trains);
-                if l.choice == Choice::Kind {
+                if choice == Choice::Kind {
                     t.kind = Kind::LIST[i].0;
                     t.refresh(&self.catalog);
                 } else if t.holiday != (i == 1) {

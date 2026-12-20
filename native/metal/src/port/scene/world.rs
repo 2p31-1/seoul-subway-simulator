@@ -5,6 +5,8 @@ pub mod build;
 pub mod controls;
 pub mod ground;
 #[cfg(test)]
+mod express;
+#[cfg(test)]
 mod late;
 pub mod lighting;
 pub mod pieces;
