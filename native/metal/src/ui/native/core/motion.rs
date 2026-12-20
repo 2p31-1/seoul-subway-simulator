@@ -62,6 +62,16 @@ impl<K: Hash + Eq> Tints<K> {
     }
 }
 
+/// cubic-bezier(x1, y1, x2, y2) of CSS.
+pub fn bezier([x1, y1, x2, y2]: [f32; 4], x: f32) -> f32 {
+    let at = |a: f32, b: f32, u: f32| 3. * (1. - u) * (1. - u) * u * a + 3. * (1. - u) * u * u * b + u * u * u;
+    let (mut lo, mut hi) = (0f32, 1f32);
+    for _ in 0..16 {
+        let u = (lo + hi) / 2.;
+        if at(x1, x2, u) < x { lo = u } else { hi = u }
+    }
+    at(y1, y2, (lo + hi) / 2.)
+}
 /// Amounts from 0 to 1 which follow a switch, and colours which follow those
 /// of the last frame. Without motion they jump, so that still pictures are
 /// complete.
