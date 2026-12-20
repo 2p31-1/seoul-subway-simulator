@@ -19,6 +19,7 @@ final class PictureTests: XCTestCase {
     private func launch(_ query: String) {
         app.launchArguments += ["-NativeGameQuery", query]
         app.launch()
+        app.fillScreen()
     }
 
     private func button(_ label: String) -> XCUIElement {

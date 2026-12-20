@@ -1,6 +1,6 @@
 //! The game without JavaScript behind the iOS view: passes what UIKit sends
 //! to `sim::native` and tells it what changed.
-use super::{ELEMENTS, Engine, GAP, Options, Shared, State, keep, lock, log};
+use super::{ELEMENTS, Engine, GAP, Options, Shared, State, ios_fault, keep, lock, log};
 use crate::{
     app::screen::Screen,
     audio::Sound,
@@ -58,6 +58,7 @@ impl<'a> Play<'a> {
     pub fn new(shared: &'a Shared, source: SurfaceSource, options: Options, inbox: Receiver<Order>) -> Result<Self, String> {
         let size = (options.width.max(1), options.height.max(1));
         let screen = Screen::new(source, size)?;
+        ios_fault::watch_device(&screen.device);
         let sound = (!options.silent).then(Sound::new);
         let settings = std::fs::read_to_string(&options.settings).unwrap_or_default();
         let place = window(size.0, size.1, options.scale);
@@ -82,6 +83,18 @@ impl<'a> Play<'a> {
             queued: Arc::default(),
             timings: Arc::default(),
         })
+    }
+
+    /// The trip and the device, for [`ios_fault`].
+    fn about(&self) -> String {
+        let (ui, device) = (&self.game.session.ui, &self.screen.device);
+        let pick = ui.pick();
+        let info = device.adapter_info();
+        format!(
+            "{} · 역 {} · 방향 {} · 열차 {}\n{:?}\n{} · {:?} · 텍스처 {} · 버퍼 {} MB",
+            ui.catalog().routes[pick.route].code, pick.stop, pick.way, ui.train().unwrap_or("자유 운행"), ui.prefs,
+            info.name, device.features(), device.limits().max_texture_dimension_2d, device.limits().max_buffer_size >> 20,
+        )
     }
 
     fn receive(&mut self) {
@@ -277,7 +290,9 @@ impl Engine for Play<'_> {
             self.screen.apply(patch);
         }
         while let Some(error) = self.game.errors.pop() {
+            let error = ios_fault::explain(&error, &self.about());
             log(&error);
+            self.shared.state(|s| (s.fault, s.faults) = (error, s.faults + 1));
         }
         self.requests();
         self.publish(!patches.is_empty() || self.dirty);

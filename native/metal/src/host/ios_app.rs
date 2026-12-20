@@ -7,6 +7,8 @@
 //! it with (`ios_web.rs`, feature `web-oracle`), which has a further thread
 //! for the page. UIKit's main thread never waits for them, except to let the
 //! GPU finish when the app leaves the screen.
+#[path = "ios_fault.rs"]
+mod ios_fault;
 #[path = "ios_play.rs"]
 mod ios_play;
 #[cfg(feature = "web-oracle")]
@@ -91,6 +93,10 @@ struct State {
     field: Option<Field>,
     #[serde(skip_serializing_if = "String::is_empty")]
     error: String,
+    /// Why the last scene did not open, to show whenever `faults` goes up.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    fault: String,
+    faults: u32,
     /// A page or a file of the bundle to show whenever `links` goes up.
     #[serde(skip_serializing_if = "String::is_empty")]
     link: String,
@@ -185,6 +191,7 @@ impl App {
     ) -> Self {
         let shared = Arc::new(Shared::default());
         lock(&shared.mail).active = true;
+        ios_fault::watch();
         let thread = std::thread::Builder::new()
             .name("stage".into())
             .spawn({
