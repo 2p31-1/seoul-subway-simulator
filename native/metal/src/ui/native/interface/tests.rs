@@ -969,3 +969,30 @@ fn names_of_switches_and_openers_keep_the_rules_of_the_ring() {
         ui.shut();
     }
 }
+
+/// As in the page: a second finger makes it a gesture, whichever leaves first.
+#[test]
+fn two_fingers_on_the_map_pick_no_station() {
+    let mut ui = interface();
+    let at = |phase, id, x, y| Event::Point { phase, id, x, y, touch: true };
+    let hits = |ui: &Interface, x: f32, y: f32| ui.map_at(x, y) && {
+        let [l, t, ..] = ui.place;
+        ui.map.at(f64::from(x - l), f64::from(y - t), true).is_some_and(|h| (h.route, h.stop) != (ui.pick.route, ui.pick.stop))
+    };
+    let spots = (0..60).flat_map(|i| (0..40).map(move |j| (i as f32 * 20., j as f32 * 20.)));
+    let (x, y) = spots.into_iter().find(|&(x, y)| hits(&ui, x, y)).expect("another station");
+    let free = (0..40).map(|j| (x, j as f32 * 20.)).find(|&(x, b)| ui.map_at(x, b) && (b - y).abs() > 60.).unwrap();
+    let before = (ui.pick.route, ui.pick.stop);
+    for first in [1, 2] {
+        ui.event(at(Phase::Down, 1, free.0, free.1));
+        ui.event(at(Phase::Down, 2, x, y));
+        for id in [first, 3 - first] {
+            let (x, y) = if id == 2 { (x, y) } else { free };
+            ui.event(at(Phase::Up, id, x, y));
+        }
+        assert_eq!((ui.pick.route, ui.pick.stop), before);
+    }
+    ui.event(at(Phase::Down, 1, x, y));
+    ui.event(at(Phase::Up, 1, x, y));
+    assert_ne!((ui.pick.route, ui.pick.stop), before);
+}

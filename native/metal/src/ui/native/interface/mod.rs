@@ -1208,7 +1208,15 @@ impl Interface {
                     self.blur();
                 }
                 let Some((any, ..)) = under else { return false };
-                self.held.push(Finger { id, act, x, y, way: 0., touch, scrolls: self.thrown.take().map(|t| t.0).filter(|_| touch), trace: vec![(self.now, y)] });
+                // Two fingers on the map never pick a station, even if one
+                // is let go at once. It does not know a third one.
+                let others = self.held.iter_mut().filter(|f| f.act == Some(Act::Plan)).map(|f| f.way = f32::INFINITY).count();
+                let (act, way) = match act {
+                    Some(Act::Plan) if others > 1 => (None, 0.),
+                    Some(Act::Plan) if others == 1 => (act, f32::INFINITY),
+                    _ => (act, 0.),
+                };
+                self.held.push(Finger { id, act, x, y, way, touch, scrolls: self.thrown.take().map(|t| t.0).filter(|_| touch), trace: vec![(self.now, y)] });
                 self.hands.held = act;
                 match act {
                     // The knob follows the pointer once that moves.
