@@ -7,8 +7,9 @@
 // the native steps take as long as in the game instead of waiting for pieces.
 // --exact keeps the web pictures as PNG (about 2 MB each): JPEG alone lowers
 // the SSIM of a blurred picture below 0.98.
-// Without a name all drives run, but those with the panels (app-) only with
-// --app. No drive begins while the file named by MOTION_HOLD exists.
+// A name ending in * takes all that begin so. Without a name all drives run,
+// but those with the panels (app-) only with --app. No drive begins while
+// the file named by MOTION_HOLD exists.
 // The drives with fingers (phone-) run by name. They need a web build with
 // the phone controls at PARITY_WEB.
 import {spawn} from 'node:child_process'
@@ -33,8 +34,9 @@ const binary=process.env.MOTION_BIN||join(root,'native/metal/target/release/exam
 const base=(process.env.PARITY_WEB||'http://127.0.0.1:5390').replace(/\/$/,'')
 await mkdir(out,{recursive:true})
 const all=loadDrives()
-for(const id of ids)if(!all.some(d=>d.id===id))throw Error('주행 없음 '+id)
-const chosen=all.filter(d=>ids.length?ids.includes(d.id):!!d.app===!!o.app&&!d.insets)
+const named=(d,id)=>id.endsWith('*')?d.id.startsWith(id.slice(0,-1)):d.id===id
+for(const id of ids)if(!all.some(d=>named(d,id)))throw Error('주행 없음 '+id)
+const chosen=all.filter(d=>ids.length?ids.some(id=>named(d,id)):!!d.app===!!o.app&&!d.insets)
 // The pose list knows where the web trip has to begin.
 const plain=join(out,'.poses.'+process.pid+'.json')
 await writeFile(plain,JSON.stringify({defaults:{},poses:chosen.map(({fps,seconds,every,acts,steps,shake,hold,app,insets,scale,...p})=>p)}))

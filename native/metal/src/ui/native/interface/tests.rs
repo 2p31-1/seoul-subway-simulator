@@ -591,6 +591,17 @@ fn what_is_typed_in_stays_above_the_keyboard() {
         let before = area(&ui, Act::Sheet);
         ui.cover(keyboard);
         frame(&mut ui);
+        // A finger on a button closes the keyboard, but finds the button.
+        let (x, y) = middle(&ui, Act::Result(0));
+        let finger = |phase, x, y| Event::Point { phase, id: 2, x, y, touch: true };
+        ui.event(finger(Phase::Down, x, y));
+        ui.cover(0.);
+        frame(&mut ui);
+        assert_eq!(middle(&ui, Act::Result(0)), (x, y));
+        ui.event(finger(Phase::Cancel, x, y));
+        ui.cover(keyboard);
+        ui.focus = Some(Focus::Query);
+        frame(&mut ui);
         for act in [Act::Query, Act::Sheet, Act::Result(0)] {
             let [_, y, _, h] = area(&ui, act);
             assert!(y >= insets[0] && y + h <= edge, "{width}: {act:?} {y} {h}");

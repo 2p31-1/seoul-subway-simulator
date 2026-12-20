@@ -124,6 +124,14 @@ final class NativeGameTests: XCTestCase {
         XCTAssertTrue(button("계속 운행").waitForExistence(timeout: 10))
         app.typeKey("p", modifierFlags: [])
         XCTAssertTrue(button("계속 운행").waitForNonExistence(timeout: 10))
+        // From button to button.
+        app.typeKey("p", modifierFlags: [])
+        XCTAssertTrue(button("계속 운행").waitForExistence(timeout: 10))
+        app.typeKey(.tab, modifierFlags: [])
+        sleep(1)
+        keep("keys-ring")
+        app.typeKey(.return, modifierFlags: [])
+        XCTAssertTrue(button("계속 운행").waitForNonExistence(timeout: 10))
         wake()
         tap("문 닫기")
         XCTAssertTrue(button("문 닫기").waitForNonExistence(timeout: 30))
@@ -131,11 +139,9 @@ final class NativeGameTests: XCTestCase {
         for _ in 0..<5 { app.typeKey("z", modifierFlags: []) }
         sleep(6)
         keep("keys-power")
-        print("KEYS", app.debugDescription)
         app.typeKey("1", modifierFlags: [])
         sleep(3)
         keep("keys-emergency")
-        print("KEYS", app.debugDescription)
     }
 
     /// Away while the scene is being made, and back.
@@ -276,6 +282,9 @@ final class NativeGameTests: XCTestCase {
             XCTAssertLessThanOrEqual(field.frame.maxY, edge, name)
             XCTAssertLessThanOrEqual(button("산").frame.maxY, edge, name)
         }
+        tap("도봉산")
+        let chosen = app.buttons.matching(NSPredicate(format: "label == %@ AND value CONTAINS %@", "출발역", "도봉산"))
+        XCTAssertTrue(chosen.firstMatch.waitForExistence(timeout: 10))
     }
 
     /// The same with the time wheel over the start screen and the settings.
@@ -290,12 +299,11 @@ final class NativeGameTests: XCTestCase {
                 XCTAssertLessThanOrEqual(field.frame.maxY, wheel.frame.minY, "\(name) \(way)")
             }
         }
-        app.searchFields["출발 시각"].tap()
+        app.searchFields["자유 운행 출발 시각"].tap()
         check("start")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03)).tap()
-        sleep(2)
-        keep("start-done")
+        // One tap closes the wheel and presses the button.
         tap("설정")
+        sleep(2)
         app.searchFields["시각 설정"].tap()
         check("settings")
     }
