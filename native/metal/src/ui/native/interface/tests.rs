@@ -931,3 +931,41 @@ fn the_room_around_the_last_buttons_covers_the_list() {
         assert!(ui.open.is_none() && ui.list.is_none() && ui.focus.is_none(), "{x}");
     }
 }
+
+/// As Chrome does it: a press on the name beside a switch gives the keyboard
+/// to the sheet, and only the click gives it to the switch. A sheet shows the
+/// ring of the button which opened it, also if that has lost it by then.
+#[test]
+fn names_of_switches_and_openers_keep_the_rules_of_the_ring() {
+    let mut ui = interface();
+    let point = |ui: &mut Interface, phase, x, y| {
+        ui.event(Event::Point { phase, id: 1, x, y, touch: false });
+    };
+    click(&mut ui, Act::Settings);
+    let act = Act::Toggle(crate::act::Toggle::Roads);
+    let [l, t, w, h] = ui.tree.nodes[ui.place(act).unwrap()].area();
+    let middle = t + h / 2.;
+    point(&mut ui, Phase::Down, l + 40., middle);
+    assert_eq!(has(&ui), None);
+    point(&mut ui, Phase::Up, 2., 2.);
+    frame(&mut ui);
+    assert_eq!(has(&ui), None);
+    key(&mut ui, Key::Tab);
+    assert_eq!(has(&ui), Some((Act::CloseSheet, true)));
+    click_at(&mut ui, l + 40., middle);
+    assert_eq!(has(&ui), Some((act, false)));
+    key(&mut ui, Key::Escape);
+    // The switch itself takes it at once.
+    click(&mut ui, Act::Settings);
+    point(&mut ui, Phase::Down, l + w - 25., middle);
+    assert_eq!(has(&ui), Some((act, false)));
+    point(&mut ui, Phase::Up, 2., 2.);
+    key(&mut ui, Key::Escape);
+
+    for (shown, keyed) in [(true, false), (false, false), (true, true)] {
+        (ui.ring, ui.unseen, ui.keyed) = (None, !shown, keyed);
+        ui.help();
+        assert_eq!(has(&ui), Some((Act::CloseSheet, shown)));
+        ui.shut();
+    }
+}
