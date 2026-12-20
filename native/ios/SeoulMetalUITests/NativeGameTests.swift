@@ -302,7 +302,16 @@ final class NativeGameTests: XCTestCase {
                 XCTAssertLessThanOrEqual(field.frame.maxY, wheel.frame.minY, "\(name) \(way)")
             }
         }
-        app.searchFields["자유 운행 출발 시각"].tap()
+        let start = app.searchFields["자유 운행 출발 시각"]
+        // On a small phone the buttons at the lower end cover it at first.
+        // It is in the list all the same, for VoiceOver.
+        XCTAssertTrue(start.exists)
+        if start.frame.height < 30 {
+            let list = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+            list.press(forDuration: 0.05, thenDragTo: list.withOffset(CGVector(dx: 0, dy: -200)))
+            sleep(2)
+        }
+        start.tap()
         check("start")
         // One tap closes the wheel and presses the button.
         tap("설정")

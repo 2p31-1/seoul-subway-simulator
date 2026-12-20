@@ -1,5 +1,6 @@
 use super::*;
 use crate::{
+    core::style::Position,
     edit::{Go, Reach},
     sheet::diagram::{Call, Run},
     start::catalog::{Route, Stop},
@@ -633,5 +634,26 @@ fn what_is_typed_in_stays_above_the_keyboard() {
         frame(&mut ui);
         let [_, y, _, h] = area(&ui, Act::SceneTime);
         assert!(y >= area(&ui, Act::Sheet)[1] && y + h <= bar(&ui), "{width}: {y} {h}");
+    }
+}
+
+/// VoiceOver goes through all of a list, and a finger on what it says can be
+/// seen never presses the buttons which lie over the list.
+#[test]
+fn a_reader_reaches_all_of_the_lists() {
+    for (width, height) in [(375., 667.), (667., 375.), (402., 874.)] {
+        let mut ui = interface();
+        ui.resize(Window { width, height, scale: 2. }, true, [0.; 4]);
+        frame(&mut ui);
+        let all: Vec<_> = ui.all_elements().into_iter().filter(|e| e.kind != "text").collect();
+        assert!(all.iter().any(|e| e.label.contains("출발 시각")), "{width}: {all:#?}");
+        for e in all {
+            ui.show(e.id);
+            frame(&mut ui);
+            let now = ui.elements().into_iter().find(|n| n.id == e.id).unwrap_or_else(|| panic!("{width}: {} 안 보임", e.label));
+            let [x, y, w, h] = now.rect;
+            ui.event(Event::Point { phase: Phase::Move, id: 1, x: x + w / 2., y: y + h / 2., touch: false });
+            assert_eq!(ui.hands.over.map(|a| a.id()), Some(e.id), "{width}: {}", e.label);
+        }
     }
 }

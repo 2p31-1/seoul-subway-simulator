@@ -5,7 +5,7 @@ use crate::{
     core::{
         Field,
         layout::{Content, Node},
-        style::Overflow,
+        style::{Overflow, Position},
     },
 };
 
@@ -22,13 +22,16 @@ pub struct Element {
     pub disabled: bool,
     /// Chosen or switched on.
     pub on: bool,
+    /// Scrolled out of its list, or behind the buttons at its lower end.
+    /// `rect` is then what is left of it, or the edge where it went.
+    pub hidden: bool,
 }
 
 fn id(text: &str) -> u32 {
     text.bytes().fold(0x811c_9dc5, |h, b| (h ^ u32::from(b)).wrapping_mul(0x0100_0193))
 }
 impl Act {
-    fn id(self) -> u32 {
+    pub(super) fn id(self) -> u32 {
         id(&format!("{self:?}"))
     }
     /// Only marks an area.
@@ -170,21 +173,31 @@ impl Interface {
     /// Controls and texts which can be seen, in reading order. What lies
     /// under a sheet, a list or a menu is left out.
     pub fn elements(&self) -> Vec<Element> {
-        self.collect(false).into_iter().map(|e| e.1).collect()
+        self.collect(false, false).into_iter().map(|e| e.1).collect()
     }
-    /// `hidden`: with those which are scrolled out of their list.
-    /// Each with its node in the tree, if it has one.
-    fn collect(&self, hidden: bool) -> Vec<(Option<usize>, Element)> {
+    /// For a screen reader, which goes through the whole list and shows what
+    /// it has come to (`show`).
+    pub fn all_elements(&self) -> Vec<Element> {
+        self.collect(false, true).into_iter().map(|e| e.1).collect()
+    }
+    /// `tab`: in the order of the Tab key. `hidden`: with those which are
+    /// scrolled out of their list. Each with its node, if it has one.
+    fn collect(&self, tab: bool, hidden: bool) -> Vec<(Option<usize>, Element)> {
         let nodes = &self.tree.nodes;
         // The topmost cover, whose content comes after it. The Tab key also
         // goes through the instruments under a menu, as in the page.
-        let covers = |n: &Node<Act>| (matches!(n.action, Some(Act::CloseSheet | Act::Options)) || !hidden && n.action == Some(Act::Shade)) && !n.children.is_empty() && n.style.positioned();
+        let covers = |n: &Node<Act>| (matches!(n.action, Some(Act::CloseSheet | Act::Options)) || !tab && n.action == Some(Act::Shade)) && !n.children.is_empty() && n.style.positioned();
         let from = nodes.iter().rposition(|n| covers(n) && n.style.z > 0).unwrap_or(0);
         let mut out = Vec::new();
         for (i, n) in nodes.iter().enumerate().skip(from + 1) {
-            if from > 0 && !self.within(i, from) || !hidden && !self.visible(i) {
+            if from > 0 && !self.within(i, from) {
                 continue;
             }
+            let seen = self.visible(i);
+            if !seen && !tab && !(hidden && self.listed(i)) {
+                continue;
+            }
+            let rect = if seen { n.area() } else { self.rest(i) };
             let act = n.action.filter(|a| !a.silent());
             let Some(act) = act else {
                 // Texts outside of controls.
@@ -194,7 +207,7 @@ impl Interface {
                     let label = words.concat();
                     if !label.is_empty() {
                         let id = id(&format!("text {i}"));
-                        out.push((None, Element { id, kind: "text", label, value: String::new(), rect: n.area(), disabled: false, on: false }));
+                        out.push((None, Element { id, kind: "text", label, value: String::new(), rect, disabled: false, on: false, hidden: !seen }));
                     }
                 }
                 continue;
@@ -212,7 +225,7 @@ impl Interface {
             if out.last().is_some_and(|(_, e): &(_, Element)| e.kind == "text" && e.label == label) {
                 out.pop();
             }
-            out.push((Some(i), Element { id: act.id(), kind, label, value, rect: n.area(), disabled: !n.enabled, on: n.on }));
+            out.push((Some(i), Element { id: act.id(), kind, label, value, rect, disabled: !n.enabled, on: n.on, hidden: !seen }));
         }
         if from == 0
             && let Some(small) = self.small.as_ref().filter(|s| s.shown)
@@ -220,12 +233,12 @@ impl Interface {
             let texts = small.hud.texts().into_iter().enumerate();
             out.extend(texts.map(|(i, (label, a))| {
                 let rect = [a.x, a.y, a.w, a.h];
-                (None, Element { id: id(&format!("trip text {i}")), kind: "text", label, value: String::new(), rect, disabled: false, on: false })
+                (None, Element { id: id(&format!("trip text {i}")), kind: "text", label, value: String::new(), rect, disabled: false, on: false, hidden: false })
             }));
             let spots = small.hud.spots().iter().filter(|s| !s.name.is_empty());
             out.extend(spots.map(|s| {
                 let (rect, on) = ([s.area.x, s.area.y, s.area.w, s.area.h], s.on == Some(true));
-                (None, Element { id: s.number(), kind: "button", label: s.name.clone(), value: String::new(), rect, disabled: !s.enabled, on })
+                (None, Element { id: s.number(), kind: "button", label: s.name.clone(), value: String::new(), rect, disabled: !s.enabled, on, hidden: false })
             }));
         }
         out
@@ -246,7 +259,7 @@ impl Interface {
     /// before do the same.
     pub(super) fn reachable(&self) -> Vec<(usize, Act, usize)> {
         let mut out: Vec<(usize, Act, usize)> = Vec::new();
-        for (i, e) in self.collect(true) {
+        for (i, e) in self.collect(true, true) {
             if let Some((i, act)) = i.and_then(|i| Some((i, self.tree.nodes[i].action?)))
                 && !e.disabled
             {
@@ -266,13 +279,57 @@ impl Interface {
     fn in_control(&self, index: usize) -> bool {
         self.parents(index).any(|p| self.tree.nodes[p].action.is_some_and(|a| !a.silent()))
     }
-    /// The middle is in the window and in all lists around.
+    /// The button row which stays at the lower end of a list, unless the
+    /// node is in it.
+    pub(super) fn foot(&self, list: usize, index: usize) -> Option<usize> {
+        let stays = |i: &usize| self.tree.nodes[*i].style.position == Position::Sticky && self.within(*i, list);
+        (list + 1..self.tree.nodes.len()).find(stays).filter(|&f| f != index && !self.within(index, f))
+    }
+    /// Left, top, right and lower edge of what the window and the lists
+    /// around show.
+    fn frame_of(&self, index: usize) -> [f32; 4] {
+        let mut edge = [0., 0., self.window.width, self.window.height];
+        for p in self.parents(index).filter(|&p| self.tree.nodes[p].style.overflow != Overflow::Visible) {
+            let [x, y, w, h] = self.tree.nodes[p].area();
+            let foot = self.foot(p, index).map_or(y + h, |f| self.tree.nodes[f].area()[1]);
+            edge = [edge[0].max(x), edge[1].max(y), edge[2].min(x + w), edge[3].min(y + h).min(foot)];
+        }
+        edge
+    }
+    /// Scrolling a list around it can bring it into view.
+    fn listed(&self, index: usize) -> bool {
+        let [_, _, w, h] = self.tree.nodes[index].area();
+        let list = |p: usize| self.tree.nodes[p].style.overflow == Overflow::Scroll && self.tree.nodes[p].action.is_some();
+        w >= 1. && h >= 1. && self.parents(index).any(list)
+    }
+    /// The middle can be seen.
     fn visible(&self, index: usize) -> bool {
         let [x, y, w, h] = self.tree.nodes[index].area();
         let (cx, cy) = (x + w / 2., y + h / 2.);
-        let inside = |[l, t, w, h]: [f32; 4]| cx >= l && cy >= t && cx < l + w && cy < t + h;
-        w >= 1. && h >= 1. && inside([0., 0., self.window.width, self.window.height])
-            && self.parents(index).map(|p| &self.tree.nodes[p]).all(|p| p.style.overflow == Overflow::Visible || inside(p.area()))
+        let [left, top, right, low] = self.frame_of(index);
+        w >= 1. && h >= 1. && cx >= left && cy >= top && cx < right && cy < low
+    }
+    /// The part which can be seen, or a narrow one at the edge.
+    fn rest(&self, index: usize) -> [f32; 4] {
+        let [x, y, w, h] = self.tree.nodes[index].area();
+        let [left, top, right, low] = self.frame_of(index);
+        let cut = |from: f32, size: f32, low: f32, high: f32| {
+            let start = from.clamp(low, (high - 1.).max(low));
+            (start, ((from + size).min(high) - start).max(1.))
+        };
+        let ((x, w), (y, h)) = (cut(x, w, left, right), cut(y, h, top, low));
+        [x, y, w, h]
+    }
+    /// Scroll an element into view, by its number.
+    pub fn show(&mut self, number: u32) {
+        let is = |(i, n): (usize, &Node<Act>)| match n.action.filter(|a| !a.silent()) {
+            Some(act) => act.id() == number,
+            None => matches!(n.content, Content::Text(_)) && id(&format!("text {i}")) == number,
+        };
+        let found = self.tree.nodes.iter().enumerate().position(is);
+        if let Some(i) = found.filter(|&i| !self.visible(i)) {
+            self.reveal_node(i, true);
+        }
     }
     /// Press a control by its number, as with a finger on its middle.
     pub fn activate(&mut self, id: u32) -> bool {

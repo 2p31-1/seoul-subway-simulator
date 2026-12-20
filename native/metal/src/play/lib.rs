@@ -99,7 +99,9 @@ impl Ride {
             rate: 1,
             muted: false,
             fps: None,
-            fullscreen: true,
+            // An app always fills its window there, and the web page of an
+            // iPhone offers no such button either.
+            fullscreen: !cfg!(target_os = "ios"),
             lefty: false,
             hidden: false,
             score: false,

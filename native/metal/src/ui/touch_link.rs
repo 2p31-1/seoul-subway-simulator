@@ -225,6 +225,7 @@ impl Link {
             rect: [s.area.x, s.area.y, s.area.w, s.area.h],
             disabled: !s.enabled,
             on: s.on == Some(true),
+            hidden: false,
         }));
     }
 }
