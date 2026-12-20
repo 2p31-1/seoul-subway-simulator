@@ -6,6 +6,7 @@
 //! cargo run --release -p seoul-render --features oracle --example perf-native -- open K3 옥수 1          # 첫 화면까지
 //! cargo run --release -p seoul-render --features oracle --example perf-native -- ride K1 서울역 1 500    # 갱구 앞뒤의 프레임 시계열
 //! cargo run --release -p seoul-render --features oracle --example perf-native -- ride K1 남영 -1 1500 --passes  # 패스별 GPU도
+//! cargo run --release -p seoul-render --features oracle --example perf-native -- ride K3 금호 1 400 --passes --hz 0  # 쉬지 않고 그려 클럭의 영향을 본다
 //! cargo run --release -p seoul-render --features oracle --example perf-native -- overlap K3 옥수 1 600   # 두 프레임을 겹쳐 돌린 간격
 //! cargo run --release -p seoul-render --features oracle --example perf-native -- pace K1 서울역 1 5000     # 60 Hz로 보내고 완료 간격
 //! ```
@@ -545,7 +546,7 @@ impl SceneSink for Tally<'_> {
 
 /// 지하와 지상이 바뀌는 첫 갱구의 앞뒤를 창과 같은 속도로 지나며 프레임마다 잰다. 셰이더는 창처럼
 /// 기다리지 않는다. 갱구 400 m 앞까지는 드문드문 그리며 빨리 간다.
-fn ride(s: &Setup, public: &Path, view: View, size: [u32; 2], after: f64, passes: bool, out: Option<&str>) -> Result<(), String> {
+fn ride(s: &Setup, public: &Path, view: View, size: [u32; 2], after: f64, passes: bool, hz: f64, out: Option<&str>) -> Result<(), String> {
     let mut t = open(s, public, view, size, false)?;
     let course = t.world.course.clone();
     let from = t.game.sim.position;
@@ -634,7 +635,9 @@ fn ride(s: &Setup, public: &Path, view: View, size: [u32; 2], after: f64, passes
             shot = true;
             save(Path::new(out), size, &t.renderer.pixels())?;
         }
-        std::thread::sleep(Duration::from_secs_f64(1. / 60.).saturating_sub(pace.elapsed()));
+        if hz > 0. {
+            std::thread::sleep(Duration::from_secs_f64(1. / hz).saturating_sub(pace.elapsed()));
+        }
     }
     // PERF_WARM=파일이면 이 구간에서 쓴 셰이더를 미리 만들 목록에 더한다.
     if let Some(list) = std::env::var_os("PERF_WARM") {
@@ -786,6 +789,8 @@ fn main() -> Result<(), String> {
     let size = option("--size").unwrap_or("1440x810".into());
     let size = size.split_once('x').and_then(|(w, h)| Some([w.parse().ok()?, h.parse().ok()?])).ok_or("--size WxH")?;
     let out = option("--out");
+    // 갱구를 지나는 동안 프레임을 보내는 속도. 0이면 쉬지 않는다.
+    let hz: f64 = option("--hz").map_or(Ok(60.), |v| v.parse()).map_err(|_| "--hz 수")?;
     let view = match option("--view").as_deref() {
         None | Some("cab") => View::Cab,
         Some("front") => View::Front,
@@ -824,7 +829,7 @@ fn main() -> Result<(), String> {
     match what.as_str() {
         "frame" => frames(&setup, public, view, size, number as usize, passes, out.as_deref()),
         "pieces" => pieces(&setup, number),
-        "ride" => ride(&setup, public, view, size, number, passes, out.as_deref()),
+        "ride" => ride(&setup, public, view, size, number, passes, hz, out.as_deref()),
         "pace" => pace(&setup, public, view, size, number as usize),
         "overlap" => overlap(&setup, public, view, size, number as usize),
         "open" => open(&setup, public, view, size, rest.first().is_some_and(|r| r == "cold")).map(|_| ()),
