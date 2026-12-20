@@ -1,7 +1,9 @@
 // Chromium reference for the native start screen and sheets
 // (src/ui/native/start and sheet): pictures, boxes and what was chosen.
 //   node scripts/start-reference.mjs OUT [state...] [--size 1440x810,1440x900@2]
-// --phones takes the sizes and safe areas of some phones instead.
+// --phones takes the sizes and safe areas of some phones instead, and
+// --phones --webkit measures their boxes in the WebKit of this Mac, without
+// pictures; webkit-distance.mjs compares the two.
 // OUT/catalog.json lists every line and stop.
 import {chromium} from 'playwright'
 import {existsSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs'
@@ -9,12 +11,14 @@ import {gunzipSync} from 'node:zlib'
 import {dirname,join,resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {bundleUi} from './ui.mjs'
+import {launchWebKit} from './webkit.mjs'
 import {boardable,routes,seoulNetwork} from '../../../src/seoul/network.ts'
 
 const here=dirname(fileURLToPath(import.meta.url)),root=resolve(here,'../../..')
 const argv=process.argv.slice(2),out=argv.shift()
 const at=argv.indexOf('--size')
 const phones=argv.includes('--phones')&&!!argv.splice(argv.indexOf('--phones'),1)
+const apple=argv.indexOf('--webkit'),webkit=phones&&apple>=0&&argv.splice(apple,1).length>0
 const sizes=phones?[
   // Safe areas: top, right, bottom, left.
   ['15-p',393,852,[59,0,34,0]],['15-l',852,393,[0,59,21,59]],['se-p',375,667,[20,0,0,0]],['se-l',667,375,[0,0,0,0]],
@@ -81,7 +85,7 @@ try{
   for(const name of Object.keys(variants).filter(n=>!argv.length||argv.includes(n)))for(const {name:size,width,height,scale,insets,touch} of sizes){
     // The map keeps its place only as long as the window keeps its size.
     const real=touch?1:scale
-    if(!browsers.has(real))browsers.set(real,await launch(real))
+    if(!browsers.has(real))browsers.set(real,webkit?launchWebKit():await launch(real))
     const context=await browsers.get(real).newContext({...(touch?{viewport:{width,height},deviceScaleFactor:scale,hasTouch:true,isMobile:true}:{viewport:null}),
       locale:'ko-KR',timezoneId:'Asia/Seoul',serviceWorkers:'block',reducedMotion:'reduce'})
     const page=await context.newPage(),cdp=await context.newCDPSession(page),[top,right,bottom,left]=insets
@@ -123,7 +127,7 @@ try{
       mkdirSync(dir,{recursive:true})
       const data=await page.evaluate(`({...(${state})(),map:window.__map,art:document.querySelector('#s-vehicle img').getAttribute('src').split('/').at(-1),boxes:__measure()})`)
       writeFileSync(file+'.json',JSON.stringify({size:[width,height,scale],insets,touch,...data}))
-      if(touch)await page.screenshot({path:file+'.png'})
+      if(touch){if(!webkit)await page.screenshot({path:file+'.png'})}
       else{
         // Playwright's own screenshot would put its viewport back.
         const {data:png}=await cdp.send('Page.captureScreenshot',{format:'png'})
