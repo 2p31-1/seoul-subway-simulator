@@ -262,6 +262,7 @@ fn matches_chromium() {
         map.resize(w, h, f64::from(scale), f64::from(tree.grid), &controls);
         map.look([(w / 2. - case.map.x) / case.map.zoom, (h / 2. - case.map.y) / case.map.zoom], case.map.zoom);
         show.map = map.image(&catalog);
+        hands.seen = 0;
         let mut ui = Ui::new(whole, &mut hands, scale);
         ui.tree.grid = if case.touch { 1. } else { scale };
         screen(&mut ui, &show, &space);
@@ -317,8 +318,8 @@ fn matches_chromium() {
     assert_eq!(report.wrong, 0, "글자 위치가 다른 화면 {}개", report.wrong);
     // Phones are compared with lines which the browser rounds differently.
     // In the smallest windows two lines of the timetable are a pixel off.
-    let phones = root.join("15-p").is_dir() || root.join("640x400").is_dir();
-    assert!(report.worst < if phones { 0.7 } else { 0.3 }, "크게 다른 화소 {}%", report.worst);
+    let phones = root.join("15-p").is_dir();
+    assert!(report.worst < if phones { 0.7 } else { 0.24 }, "크게 다른 화소 {}%", report.worst);
 }
 
 /// Time to draw the map while it is dragged.
