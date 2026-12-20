@@ -560,7 +560,7 @@ impl Game {
         if done {
             self.effects.push(Effect::Refresh);
         } else if wanted != Some(self.sim.reverser) {
-            self.toast("정차 후 자동운전을 해제하고 노치를 N에 놓으세요.", 1700.);
+            self.toast("정차 후 자동운전을 해제하고 노치를 N이나 제동에 놓으세요.", 1700.);
         }
     }
     fn select_direction(&mut self, next: Reverser) {

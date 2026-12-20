@@ -259,7 +259,7 @@ export class Game {
     this.hold.release()
     const s=this.sim
     if(!(direct?s.selectReverser(direction):direction&&s.moveReverser(direction))){
-      if(s.reverser!==direction)toast('정차 후 자동운전을 해제하고 노치를 N에 놓으세요.',1700)
+      if(s.reverser!==direction)toast('정차 후 자동운전을 해제하고 노치를 N이나 제동에 놓으세요.',1700)
       return
     }
     this.hud.update(this.rate)
