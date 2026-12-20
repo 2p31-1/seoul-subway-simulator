@@ -1,6 +1,7 @@
 // Chromium reference for the native touch controls (src/ui/touch): boxes,
 // computed styles, transparent pictures and the trip behind each state.
-//   node scripts/touch-reference.mjs OUT [state...] [--device NAME,...] [--scale 3]
+//   node scripts/touch-reference.mjs OUT [state...] [--device NAME,...] [--scale 3] [--webkit]
+// --webkit measures the boxes in the WebKit of this Mac, without pictures.
 //   node scripts/touch-reference.mjs --gestures FILE
 // records what the web controls make of random fingers instead.
 // STYLES=1 also writes the computed style of every element.
@@ -9,11 +10,13 @@ import {existsSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs'
 import {dirname,join,resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {bundleUi} from './ui.mjs'
+import {launchWebKit} from './webkit.mjs'
 
 const here=dirname(fileURLToPath(import.meta.url)),root=resolve(here,'../../..')
 const argv=process.argv.slice(2),gestures=argv[0]==='--gestures'&&argv.splice(0,1).length>0,out=argv.shift()
 const at=argv.indexOf('--device'),wanted=at<0?undefined:argv.splice(at,2)[1].split(',')
 const zoom=argv.indexOf('--scale'),scale=zoom<0?2:+argv.splice(zoom,2)[1]
+const apple=argv.indexOf('--webkit'),webkit=apple>=0&&argv.splice(apple,1).length>0
 // Same devices as scripts/seoul/check-immersion.mjs: size and safe areas
 // (top, right, bottom, left).
 const devices=[
@@ -85,7 +88,7 @@ const variants={
 variants['hud-contrast']={'':'',awake,lefty:close+`;game.classList.add('lefty')`}
 variants['hud-contrast-ride']={'':''}
 const bases={'hud-contrast':'hud-run','hud-contrast-ride':'hud-ride','hud-more':'hud-doors','hud-alert':'hud-changeover','hud-regen':'hud-brake'}
-const browser=await chromium.launch({...(process.env.CHROME?{executablePath:process.env.CHROME}:{channel:'chrome'}),headless:true,
+const browser=webkit?launchWebKit():await chromium.launch({...(process.env.CHROME?{executablePath:process.env.CHROME}:{channel:'chrome'}),headless:true,
   args:['--mute-audio','--force-color-profile=srgb','--hide-scrollbars','--disable-gpu']})
 
 function styles(){
@@ -237,6 +240,12 @@ try{
         await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))
         const dir=join(out,device),file=join(dir,name.slice(4)+(variant?'-'+variant:''))
         mkdirSync(dir,{recursive:true})
+        // WebKit keeps the height of a button whose content was hidden until
+        // it has to lay out everything again.
+        if(webkit)await page.evaluate(()=>{
+          const hud=document.querySelector('#heads-up')
+          hud.style.display='none';hud.offsetWidth;hud.style.display=''
+        })
         const data=await page.evaluate(()=>{
           const game=document.querySelector('#game')
           const {journey,trip,show}=touchLink.read(__metalGame)
@@ -247,9 +256,9 @@ try{
             awake:game.classList.contains('awake'),lefty:game.classList.contains('lefty'),
             gripped:document.querySelector('#driver').classList.contains('gripped')}}
         })
-        writeFileSync(file+'.json',JSON.stringify({size:[width,height],scale,contrast:name.startsWith('hud-contrast'),insets:[top,right,bottom,left],...data}))
+        writeFileSync(file+'.json',JSON.stringify({size:[width,height],scale,webkit,contrast:name.startsWith('hud-contrast'),insets:[top,right,bottom,left],...data}))
         if(process.env.STYLES)writeFileSync(file+'.styles.json',JSON.stringify(await page.evaluate(styles),null,0))
-        await page.screenshot({path:file+'.png',omitBackground:true})
+        if(!webkit)await page.screenshot({path:file+'.png',omitBackground:true})
       }
       console.log(name,variant)
     }
