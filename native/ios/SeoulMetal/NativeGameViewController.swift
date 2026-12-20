@@ -25,12 +25,12 @@ final class NativeGameViewController: UIViewController {
         game = NativeGameView(query: at.flatMap { arguments.indices.contains($0) ? arguments[$0] : nil } ?? "")
         game.onState = { [weak self] in self?.changed($0) }
         game.onLink = { [weak self] in self?.show($0) }
-        game.onFault = { [weak self] in self?.explain($0) }
+        game.onFault = { [weak self] in self?.explain($0, title: "3D 장면을 불러오지 못했습니다") }
         view = game
     }
 
     /// Testers can send the reason: nothing else of it leaves the phone.
-    private func explain(_ fault: String) {
+    private func explain(_ fault: String, title: String) {
         let info = Bundle.main.infoDictionary
         let build = info?["CFBundleVersion"] as? String ?? "?"
         let device = UIDevice.current
@@ -42,7 +42,7 @@ final class NativeGameViewController: UIViewController {
         let text = "빌드 \(build) · \(model) · \(device.systemName) \(device.systemVersion) · 발열 \(heat.indices.contains(level) ? heat[level] : "?")\n\(fault)"
         Logger(subsystem: Bundle.main.bundleIdentifier ?? "", category: "scene").error("\(text, privacy: .public)")
         guard presentedViewController == nil else { return }
-        let alert = UIAlertController(title: "3D 장면을 불러오지 못했습니다",
+        let alert = UIAlertController(title: title,
                                       message: "아래 내용을 복사해 보내 주시면 원인을 찾는 데 도움이 됩니다.\n\n" + text.prefix(900),
                                       preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "오류 내용 복사", style: .default) { _ in UIPasteboard.general.string = text })
@@ -97,9 +97,7 @@ final class NativeGameViewController: UIViewController {
             setNeedsUpdateOfHomeIndicatorAutoHidden()
         }
         if let error = state.error, presentedViewController == nil {
-            let alert = UIAlertController(title: "화면을 열지 못했습니다", message: error, preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "확인", style: .default))
-            present(alert, animated: true)
+            explain(error, title: "화면을 열지 못했습니다")
         }
         let seconds = UserDefaults.standard.double(forKey: "NativeGameSeconds")
         if seconds > 0, !measured, driving {

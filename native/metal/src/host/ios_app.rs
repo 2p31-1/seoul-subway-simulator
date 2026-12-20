@@ -207,6 +207,7 @@ impl App {
                         .unwrap_or_else(|_| Err("그리기 스레드가 끝났습니다.".to_string()))
                         .err();
                     if let Some(e) = error {
+                        let e = ios_fault::explain(&e, "");
                         log(&e);
                         shared.state(|s| s.error = e);
                     }
