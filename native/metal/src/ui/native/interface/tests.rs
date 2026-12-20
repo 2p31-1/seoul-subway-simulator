@@ -215,6 +215,41 @@ fn a_train_is_booked() {
     let day = Day { runs: Arc::new((0..30).map(run).collect()), departures: (0..30).map(|i| (i, 1)).collect() };
     ui.timetable(pick, false, Some(Arc::new(day)));
     frame(&mut ui);
+    // The Tab key goes through all trains, also those which are not drawn.
+    // Without an hour they are listed from the start of the day.
+    ui.focus_on(Act::TrainTime, 0., false);
+    ui.event(Event::Key(Key::Right));
+    ui.event(Event::Key(Key::Delete));
+    let Some(Open::Trains(t)) = &ui.open else { panic!() };
+    assert_eq!((&*t.time, t.active), ("오전 --:00", 0));
+    ui.event(Event::Text("7".into()));
+    let Some(Open::Trains(t)) = &ui.open else { panic!() };
+    assert_eq!(&*t.time, "07:00");
+    frame(&mut ui);
+    (ui.focus, ui.ring, ui.from) = (None, Some(Act::CloseSheet), None);
+    let mut tab = |key, act| {
+        ui.event(Event::Key(key));
+        frame(&mut ui);
+        frame(&mut ui);
+        assert_eq!(ui.ring, Some(act));
+        let place = |act| ui.tree.nodes[ui.place(act).unwrap()].area();
+        if let Act::Train(_) = act {
+            let ([_, y, _, h], [_, top, _, seen]) = (place(act), place(Act::Trains));
+            assert!(y > top - 1. && y + h < top + seen + 1., "{act:?} is not seen");
+        }
+    };
+    tab(Key::BackTab, Act::Train(29));
+    tab(Key::BackTab, Act::Train(28));
+    tab(Key::Tab, Act::Train(29));
+    tab(Key::Tab, Act::CloseSheet);
+    for i in (0..30).rev() {
+        tab(Key::BackTab, Act::Train(i));
+    }
+    tab(Key::BackTab, Act::Free);
+    tab(Key::Tab, Act::Train(0));
+    for i in 1..30 {
+        tab(Key::Tab, Act::Train(i));
+    }
     click(&mut ui, Act::Choose(Choice::Kind));
     // No train is overtaken.
     let closed = ui.list.as_ref().unwrap().closed.clone();

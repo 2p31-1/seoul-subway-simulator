@@ -239,6 +239,8 @@ impl Interface {
                 let end = nodes.iter().position(|n| n.action == Some(Act::Shade)).unwrap_or(nodes.len());
                 end * 8 - 7 + usize::from(n).min(6)
             }
+            // In a small window it stands behind the station.
+            Some(Act::Choose(Choice::Car)) => self.place(Act::Choose(Choice::Route)).map_or(i, |route| route.min(i)) * 8 - 1,
             _ => i * 8,
         }
     }

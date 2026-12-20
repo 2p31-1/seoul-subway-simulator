@@ -221,31 +221,75 @@ pub enum Part {
     Hour,
     Minute,
 }
+/// Noon, hour and minute of a time with blanks, such as "오후 --:20".
+pub fn parts(shown: &str) -> Option<[&str; 3]> {
+    let (noon, rest) = shown.split_once(' ')?;
+    let (h, m) = rest.split_once(':')?;
+    Some([noon, h, m])
+}
 /// A time of day being typed, shown with twelve hours.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Clock {
     minutes: u32,
+    /// Parts which were erased.
+    blank: [bool; 3],
     pub part: Part,
     /// The digit before, if it belongs to the same number.
     digit: Option<u32>,
 }
 impl Clock {
     pub fn new(time: &str, part: Part) -> Self {
-        let (h, m) = time.split_once(':').unwrap_or_default();
         let number = |s: &str| s.parse().unwrap_or(0);
-        Self { minutes: (number(h) * 60 + number(m)) % 1440, part, digit: None }
+        if let Some([noon, h, m]) = parts(time) {
+            let after = u32::from(noon == "오후") * 720;
+            return Self { minutes: after + number(h) % 12 * 60 + number(m), blank: [noon, h, m].map(|p| p == "--"), part, digit: None };
+        }
+        let (h, m) = time.split_once(':').unwrap_or_default();
+        Self { minutes: (number(h) * 60 + number(m)) % 1440, blank: [false; 3], part, digit: None }
     }
+    /// What the field is worth: nothing as long as a part of it is blank.
     pub fn time(&self) -> String {
-        format!("{:02}:{:02}", self.minutes / 60, self.minutes % 60)
+        if self.blank.contains(&true) { String::new() } else { format!("{:02}:{:02}", self.minutes / 60, self.minutes % 60) }
+    }
+    /// What the field shows: the time, or else its [`parts`].
+    pub fn shown(&self) -> String {
+        if !self.blank.contains(&true) {
+            return self.time();
+        }
+        let noon = if self.minutes < 720 { "오전" } else { "오후" };
+        let all = [noon.into(), format!("{:02}", (self.minutes / 60 + 11) % 12 + 1), format!("{:02}", self.minutes % 60)];
+        let [noon, h, m] = std::array::from_fn(|i| if self.blank[i] { "--" } else { &*all[i] });
+        format!("{noon} {h}:{m}")
+    }
+    fn erase(&mut self) {
+        self.blank[self.part as usize] = true;
+        self.digit = None;
+        self.minutes = match self.part {
+            Part::Noon => self.minutes % 720,
+            Part::Hour => self.minutes / 720 * 720 + self.minutes % 60,
+            Part::Minute => self.minutes / 60 * 60,
+        };
     }
     fn step(&mut self, by: i32) {
+        if std::mem::take(&mut self.blank[self.part as usize]) {
+            // A blank part begins at one of its ends.
+            let up = by > 0;
+            let (half, h, m) = (self.minutes / 720, self.minutes / 60 % 12, self.minutes % 60);
+            let (half, h, m) = match self.part {
+                Part::Noon => (u32::from(!up), h, m),
+                Part::Hour => (half, u32::from(up), m),
+                Part::Minute => (half, h, if up { 0 } else { 59 }),
+            };
+            self.minutes = half * 720 + h * 60 + m;
+            return;
+        }
         let (h, m) = ((self.minutes / 60) as i32, (self.minutes % 60) as i32);
         let (h, m) = match self.part {
             Part::Noon => ((h + 12) % 24, m),
             Part::Hour => ((h + by).rem_euclid(24), m),
             Part::Minute => (h, (m + by).rem_euclid(60)),
         };
-        self.minutes = (h * 60 + m) as u32;
+        self.minutes = (h * 60 + m) as u32 % if self.blank[0] { 720 } else { 1440 };
     }
     pub fn key(&mut self, key: Key) -> bool {
         match key {
@@ -253,6 +297,7 @@ impl Clock {
             Key::Down => self.step(-1),
             Key::Left => self.part = if self.part == Part::Minute { Part::Hour } else { Part::Noon },
             Key::Right => self.part = if self.part == Part::Noon { Part::Hour } else { Part::Minute },
+            Key::Back | Key::Delete => self.erase(),
             _ => return false,
         }
         self.digit = None;
@@ -271,20 +316,26 @@ impl Clock {
                         _ => continue,
                     };
                     self.minutes = u32::from(after) * 720 + h * 60 + m;
+                    self.blank[0] = false;
                 }
                 // No hour yet.
                 (Part::Hour, Some(0)) if self.digit.is_none() => self.digit = Some(0),
                 (Part::Hour, Some(d)) => {
                     let first = self.digit.take();
                     self.minutes = m + 60 * match first.map_or(d, |f| f * 10 + d) {
-                        hour @ 13.. => hour,
+                        hour @ 13.. => {
+                            self.blank[0] = false;
+                            hour
+                        }
                         hour => u32::from(afternoon) * 12 + hour % 12,
                     };
+                    self.blank[1] = false;
                     if first.is_some() || d > 1 { self.part = Part::Minute } else { self.digit = Some(d) }
                 }
                 // Always the last two.
                 (Part::Minute, Some(d)) => {
                     self.minutes = self.minutes / 60 * 60 + self.digit.map_or(d, |f| f * 10 + d).min(59);
+                    self.blank[2] = false;
                     self.digit = Some(d);
                 }
                 _ => (),
@@ -349,6 +400,42 @@ mod tests {
         assert_eq!(after("15:20", Part::Hour, "1-1>4"), "13:20 12:20 13:20 13:20 13:04");
         assert_eq!(after("09:20", Part::Hour, "15"), "01:20 15:20");
         assert_eq!(after("09:20", Part::Hour, "12"), "01:20 00:20");
+    }
+
+    #[test]
+    fn parts_of_a_time_are_erased_as_in_chrome() {
+        let after = |from: &str, keys: &str| {
+            let mut c = Clock::new(from, Part::Noon);
+            let each = keys.chars().map(|k| {
+                match k {
+                    '+' => _ = c.key(Key::Up),
+                    '-' => _ = c.key(Key::Down),
+                    '>' => _ = c.key(Key::Right),
+                    '<' => _ = c.key(Key::Left),
+                    'x' => _ = c.key(Key::Back),
+                    _ => c.insert(&k.to_string()),
+                }
+                // The field may be left in between.
+                assert_eq!(Clock::new(&c.shown(), c.part), Clock { digit: None, ..c });
+                c.time()
+            });
+            each.collect::<Vec<_>>().join(" ")
+        };
+        assert_eq!((after("15:20", "x+").as_str(), after("15:20", "x-").as_str()), (" 03:20", " 15:20"));
+        assert_eq!((after("09:20", "x2").as_str(), after("09:20", "x1").as_str()), (" 21:20", " 09:20"));
+        assert_eq!(after("15:20", ">x+"), "15:20  13:20");
+        assert_eq!(after("15:20", ">x--"), "15:20  12:20 11:20");
+        assert_eq!(after("09:20", ">x++"), "09:20  01:20 02:20");
+        assert_eq!(after("15:20", ">>x+"), "15:20 15:20  15:00");
+        assert_eq!(after("15:20", ">>x-"), "15:20 15:20  15:59");
+        assert_eq!(after("15:20", ">x17"), "15:20  13:20 17:20");
+        assert_eq!(after("09:20", ">x14"), "09:20  01:20 14:20");
+        assert_eq!(after("15:20", ">x07"), "15:20   19:20");
+        assert_eq!(after("15:20", ">>x123"), "15:20 15:20  15:01 15:12 15:23");
+        assert_eq!(after("15:20", ">1x5"), "15:20 13:20  17:20");
+        assert_eq!(after("15:20", "x>x14"), "    14:20");
+        // Each part on its own.
+        assert!(after("15:20", "x>x>x5<2<<2").ends_with("  14:05"));
     }
 
     #[test]

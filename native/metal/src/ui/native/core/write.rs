@@ -559,6 +559,9 @@ impl<A> Writer<'_, A> {
 
 /// "14:05" in the order of the Korean field, with the padding of each part.
 fn clock(value: &str) -> [(String, f32); 5] {
+    if let Some([noon, h, m]) = crate::edit::parts(value) {
+        return [(noon.into(), 1.), (" ".into(), 0.), (h.into(), 1.), (":".into(), 0.), (m.into(), 1.)];
+    }
     let (h, m) = value.split_once(':').unwrap_or_default();
     let (noon, hour) = match h.parse::<u32>() {
         Ok(h) => (if h < 12 { "오전" } else { "오후" }, format!("{:02}", (h + 11) % 12 + 1)),
