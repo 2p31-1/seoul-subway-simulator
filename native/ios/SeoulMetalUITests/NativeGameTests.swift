@@ -77,6 +77,8 @@ final class NativeGameTests: XCTestCase {
         tap("계속 운행")
         XCUIDevice.shared.orientation = .landscapeLeft
         sleep(4)
+        // In a window on an iPad the home button would not pause the trip.
+        app.fillScreen()
         keep("landscape")
         // Away and back: the trip pauses and is still there.
         XCUIDevice.shared.press(.home)
