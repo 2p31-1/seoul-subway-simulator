@@ -545,6 +545,10 @@ impl Interface {
     pub fn small(&mut self) -> Option<&mut TouchHud> {
         self.small.as_mut().map(|s| &mut s.hud)
     }
+    /// The same if they are shown, for comparisons.
+    pub fn fingers(&self) -> Option<&TouchHud> {
+        self.small.as_ref().filter(|s| s.shown).map(|s| &s.hud)
+    }
     pub fn tree(&self) -> &Tree<Act> {
         &self.tree
     }
@@ -1187,6 +1191,13 @@ impl Interface {
         let act = if beside { Some(Act::CloseSheet) } else { act };
         match phase {
             Phase::Down => {
+                // Menus of the trip lie over the controls for fingers, sheets
+                // beside them.
+                if self.screen == Screen::Trip && self.open.is_none() && !matches!(act, Some(Act::Branch(_)))
+                    && let Some(small) = &mut self.small
+                {
+                    small.hud.touched(now);
+                }
                 (self.rest, self.keyed) = (None, false);
                 if self.list.is_none() {
                     self.touch_ring(under, [x, y], touch);

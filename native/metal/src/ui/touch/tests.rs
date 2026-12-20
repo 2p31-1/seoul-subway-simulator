@@ -503,6 +503,24 @@ fn one_thumb_brakes_while_the_other_looks_around() {
     assert_eq!(hud.commands, [Command::Notch(-3)]);
 }
 
+/// As in the page, where one place is kept for all fingers on the scene.
+#[test]
+fn the_last_finger_on_the_scene_tells_a_tap() {
+    let (j, t, scene) = example();
+    for (moved, awake) in [(0., true), (60., false)] {
+        let mut hud = TouchHud::new(Screen::new(393., 852., 3., [59., 0., 34., 0.]), 0.);
+        hud.update(&j, &t, &scene, 9000.);
+        assert!(!hud.awake());
+        let mut p = |kind, id, y, time| hud.pointer(&Pointer { kind, id, x: 200., y, time }, &t);
+        p(Kind::Down, 1, 300., 9010.);
+        p(Kind::Down, 2, 400., 9020.);
+        p(Kind::Move, 2, 400. + moved, 9030.);
+        p(Kind::Up, 2, 400. + moved, 9040.);
+        p(Kind::Up, 1, 300., 9050.);
+        assert_eq!(hud.awake(), awake);
+    }
+}
+
 /// Everything within reach of a thumb, on every device and in every state.
 #[test]
 fn buttons_are_large_and_the_lever_stays_free() {

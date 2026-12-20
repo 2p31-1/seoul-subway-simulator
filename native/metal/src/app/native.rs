@@ -391,6 +391,10 @@ impl<'a> Replay<'a> {
                 "began": s.environment_start, "branches": self.game.session.branches(),
                 "held": game.held_keys().iter().map(|k| format!("{k:?}")).collect::<Vec<_>>(),
                 "turn": turn["turn"], "fov": turn["fov"], "offset": turn["offset"],
+                "fingers": ui.fingers().map(|hud| serde_json::json!({
+                    "panel": hud.sheet().map_or("".into(), |s| format!("{s:?}").to_lowercase()), "awake": hud.awake(), "grip": hud.grip(),
+                    "spots": hud.spots().iter().map(|s| (&s.name, [s.area.x, s.area.y, s.area.w, s.area.h], s.enabled, s.on)).collect::<Vec<_>>(),
+                })),
             });
             if let (Some(all), serde_json::Value::Object(trip)) = (all.as_object_mut(), trip) {
                 all.extend(trip);
@@ -470,9 +474,10 @@ impl<'a> Replay<'a> {
     }
     /// The mouse, or a finger on a phone. The next frame shows what it did.
     fn finger(&mut self, what: &str) -> Result<(), String> {
-        let wrong = || format!("point down|move|up x y: {what}");
+        let wrong = || format!("point down|move|up x y [손가락]: {what}");
         let words: Vec<&str> = what.split_whitespace().collect();
-        let [kind, x, y] = words[..] else { return Err(wrong()) };
+        let [kind, x, y, ref rest @ ..] = words[..] else { return Err(wrong()) };
+        let id = rest.first().map_or(Ok(1), |id| id.parse().map_err(|_| wrong()))?;
         let phase = match kind {
             "down" => Phase::Down,
             "move" => Phase::Move,
@@ -480,7 +485,7 @@ impl<'a> Replay<'a> {
             _ => return Err(wrong()),
         };
         let [x, y] = [x.parse().map_err(|_| wrong())?, y.parse().map_err(|_| wrong())?];
-        self.game.event(Event::Point { phase, id: 1, x, y, touch: self.setup.insets.is_some() });
+        self.game.event(Event::Point { phase, id, x, y, touch: self.setup.insets.is_some() });
         Ok(())
     }
     /// What `print` and `expect` can ask for.
