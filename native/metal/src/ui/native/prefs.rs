@@ -50,6 +50,8 @@ pub const WEATHERS: [&str; 5] = ["clear", "cloudy", "rain", "snow", "fog"];
 /// Values and names of the choices.
 pub const LIGHTS: [(&str, &str); 5] =
     [("real", "현재 시각 · 시간표"), ("day", "낮"), ("dusk", "해질녘"), ("night", "밤"), ("manual", "직접 지정")];
+/// "직접 지정" in [`LIGHTS`].
+pub const MANUAL: usize = LIGHTS.len() - 1;
 pub const QUALITIES: [(&str, &str); 3] = [("auto", "자동"), ("high", "높음"), ("low", "낮음")];
 
 pub fn valid_time(s: &str) -> bool {

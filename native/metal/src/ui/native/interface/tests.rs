@@ -270,6 +270,12 @@ fn a_train_is_booked() {
     let b = ui.booking.as_ref().unwrap().describe(&ui.catalog, 3);
     assert_eq!((&*b.label, &*b.summary), ("07:52:10 · 3005 급행 · 오금행", "1개 구간 · 07:54:20 도착 예정"));
     assert!(!shows(&ui, Act::StartTime));
+    // The station which is chosen already keeps the train.
+    ui.offer(Choice::Station);
+    let at = ui.list.as_ref().unwrap().at;
+    ui.pick_from_list(at);
+    assert!(ui.booked());
+    frame(&mut ui);
     click(&mut ui, Act::Ride);
     assert!(matches!(&ui.requests[..], [.., Request::Depart { ride: true, booking: Some(_), .. }]));
 }
@@ -726,4 +732,44 @@ fn letters_choose_at_a_list() {
     assert_eq!((press(&mut ui, "1"), ui.list.as_ref().map(|l| l.at)), (0, Some(1)));
     key(&mut ui, Key::Enter);
     assert_eq!(ui.pick.stop, 1);
+}
+
+#[test]
+fn the_settings_keep_what_their_fields_show() {
+    let mut ui = interface();
+    let scenery = |ui: &Interface| ui.scenery().unwrap();
+    let saved = |ui: &Interface| (ui.prefs.light.clone(), ui.prefs.time.clone());
+    let light = |ui: &mut Interface, i| {
+        ui.offer(Choice::Light);
+        ui.pick_from_list(i);
+        frame(ui);
+    };
+    click(&mut ui, Act::Settings);
+    // The time stands still while the clock goes on.
+    ui.frame(ui.now + 16., 43200. + 600., None);
+    assert_eq!(scenery(&ui), (0, "12:00".into()));
+    // A blank time shows as one, and changes nothing.
+    click(&mut ui, Act::SceneTime);
+    key(&mut ui, Key::Back);
+    assert_eq!((scenery(&ui), saved(&ui)), ((0, String::new()), ("real".into(), String::new())));
+    key(&mut ui, Key::Tab);
+    frame(&mut ui);
+    assert!(ui.shown_time(Act::SceneTime).contains("--"));
+    light(&mut ui, MANUAL);
+    assert_eq!((scenery(&ui), saved(&ui)), ((MANUAL, String::new()), ("real".into(), String::new())));
+    light(&mut ui, 3);
+    assert_eq!((scenery(&ui), saved(&ui)), ((3, "22:00".into()), ("night".into(), String::new())));
+    // The first part takes the keys, as in Chrome.
+    light(&mut ui, MANUAL);
+    assert_eq!(saved(&ui), ("real".into(), "22:00".into()));
+    key(&mut ui, Key::Up);
+    assert_eq!((scenery(&ui), saved(&ui)), ((MANUAL, "10:00".into()), ("real".into(), "10:00".into())));
+    key(&mut ui, Key::Back);
+    ui.shut();
+    frame(&mut ui);
+    click(&mut ui, Act::Settings);
+    assert_eq!(scenery(&ui), (MANUAL, "10:00".into()));
+    // The same entry again does not take the keyboard.
+    light(&mut ui, MANUAL);
+    assert!(ui.focus.is_none());
 }

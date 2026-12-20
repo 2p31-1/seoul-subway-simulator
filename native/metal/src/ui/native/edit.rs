@@ -284,15 +284,22 @@ impl Clock {
             return;
         }
         let (h, m) = ((self.minutes / 60) as i32, (self.minutes % 60) as i32);
+        // Over noon or midnight a blank half of the day becomes the morning.
+        let over = self.part == Part::Hour && h % 12 == if by > 0 { 11 } else { 0 };
         let (h, m) = match self.part {
             Part::Noon => ((h + 12) % 24, m),
             Part::Hour => ((h + by).rem_euclid(24), m),
             Part::Minute => (h, (m + by).rem_euclid(60)),
         };
         self.minutes = (h * 60 + m) as u32 % if self.blank[0] { 720 } else { 1440 };
+        if over {
+            self.blank[0] = false;
+        }
     }
     pub fn key(&mut self, key: Key) -> bool {
         match key {
+            // There is no next part, and the number goes on.
+            Key::Right if self.part == Part::Minute => return true,
             Key::Up => self.step(1),
             Key::Down => self.step(-1),
             Key::Left => self.part = if self.part == Part::Minute { Part::Hour } else { Part::Noon },
@@ -398,6 +405,7 @@ mod tests {
         assert_eq!(after("15:20", Part::Hour, "0905"), "15:20 21:20 21:00 21:05");
         assert_eq!(after("15:20", Part::Minute, "6123"), "15:06 15:59 15:12 15:23");
         assert_eq!(after("15:20", Part::Hour, "1-1>4"), "13:20 12:20 13:20 13:20 13:04");
+        assert_eq!(after("19:59", Part::Minute, "1>1"), "19:01 19:01 19:11");
         assert_eq!(after("09:20", Part::Hour, "15"), "01:20 15:20");
         assert_eq!(after("09:20", Part::Hour, "12"), "01:20 00:20");
     }
@@ -434,6 +442,9 @@ mod tests {
         assert_eq!(after("15:20", ">>x123"), "15:20 15:20  15:01 15:12 15:23");
         assert_eq!(after("15:20", ">1x5"), "15:20 13:20  17:20");
         assert_eq!(after("15:20", "x>x14"), "    14:20");
+        assert_eq!(after("12:20", "x>-+"), "  11:20 12:20");
+        assert_eq!((after("11:20", "x>++").as_str(), after("23:20", "x>+").as_str()), ("  00:20 01:20", "  00:20"));
+        assert_eq!((after("00:20", "x>+-").as_str(), after("15:20", "x>x--").as_str()), ("   ", "    11:20"));
         // Each part on its own.
         assert!(after("15:20", "x>x>x5<2<<2").ends_with("  14:05"));
     }
