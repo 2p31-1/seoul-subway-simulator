@@ -655,6 +655,16 @@ fn replay(setup: &Setup, script: &str, record: Option<&Path>) -> Result<(), Stri
             }
             "hold" => r.still = true,
             "derail" => r.game.derail(),
+            // A phone is turned: its new size and what is covered then.
+            "turn" => {
+                let mut v = rest.split([' ', 'x', ',']).map(str::parse::<f32>);
+                let [Some(Ok(width)), Some(Ok(height)), Some(Ok(top)), Some(Ok(right)), Some(Ok(bottom)), Some(Ok(left))] = std::array::from_fn(|_| v.next()) else {
+                    return Err(format!("turn WxH 위,오른쪽,아래,왼쪽: {line}"));
+                };
+                let place = Place { width, height, scale: setup.scale };
+                r.screen.resize((width * place.scale).round() as u32, (height * place.scale).round() as u32);
+                r.game.resize(place, true, [top, right, bottom, left]);
+            }
             // Long enough that the next tap is no double one.
             "blink" => r.game.blink(),
             "blur" => _ = r.game.event(Event::Blur),
