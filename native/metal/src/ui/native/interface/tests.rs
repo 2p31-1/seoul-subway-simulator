@@ -848,6 +848,22 @@ fn clicks_around_the_controls_do_what_they_do_in_a_browser() {
 }
 
 #[test]
+fn the_knob_of_the_volume_stays_under_a_click() {
+    let mut ui = interface();
+    click(&mut ui, Act::Settings);
+    let [l, t, w, h] = ui.tree.nodes.iter().find(|n| n.action == Some(Act::Volume)).unwrap().area();
+    let place = |v: f32| l + 8. + (w - 16.) * v;
+    let (before, y) = (ui.prefs.volume, t + h / 2.);
+    click_at(&mut ui, place(before) + 6., y);
+    assert_eq!(ui.prefs.volume, before);
+    // Beside it the volume follows, also above and below the bar.
+    click_at(&mut ui, place(0.3), y);
+    assert_eq!(ui.prefs.volume, 0.3);
+    click_at(&mut ui, place(0.3) + 6., y - 12.);
+    assert!(ui.prefs.volume > 0.3);
+}
+
+#[test]
 fn lists_follow_the_keyboard_as_in_a_browser() {
     let mut ui = sized(1000., 500.);
     click(&mut ui, Act::Help);

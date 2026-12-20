@@ -1366,8 +1366,9 @@ impl Interface {
         self.place(Act::Volume).is_some_and(|i| {
             let n = &self.tree.nodes[i];
             let ([l, t, _, h], [left, _, w, _]) = (n.area(), n.content_area());
-            let at = l + left + 8. + (w - 16.) * self.prefs.volume;
-            (x - at).abs() < 8. && (y - t - h / 2.).abs() < 8.
+            // It is found from the whole point on in which it begins.
+            let (across, down) = (l + left + (w - 16.) * self.prefs.volume, t + h / 2. - 8.);
+            (across.floor()..across + 16.).contains(&x) && (down.floor()..down + 16.).contains(&y)
         })
     }
     fn volume(&mut self, x: f32) {
