@@ -617,9 +617,10 @@ impl Renderer {
             usage: g::BufferUsages::UNIFORM | g::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let (mut mipper, filters) = (Mipper::new(&device), Filters::new(&device));
+        let (mut mipper, mut filters) = (Mipper::new(&device), Filters::new(&device));
         let gpu = Gpu::new(device, queue);
         mipper.gate = gpu.gate.clone();
+        filters.mipper.gate = gpu.gate.clone();
         Self {
             mipper,
             filters,
@@ -2294,7 +2295,7 @@ impl Renderer {
         self.samples = if self.frame.quality == "low" { 1 } else { 4 };
         let stale = |f: &Film| (f.size, f.shown, f.samples) != (inner, size, self.samples);
         if self.film.as_ref().is_none_or(stale) {
-            self.film = Some(Film::new(&self.gpu.device, inner, size, self.samples));
+            self.film = Some(Film::new(&self.gpu.device, &self.gpu.gate, inner, size, self.samples));
         }
         if self.drawing != inner {
             // 점 크기가 그리는 높이를 따른다.
@@ -2759,7 +2760,7 @@ impl Renderer {
     /// 센다. 화질을 바꿀 때 화면이 멈추지 않게 한다.
     pub fn warm_for(&mut self, from: super::warm::Origin, low: bool) {
         self.warmed[usize::from(low)] = true;
-        self.gpu.warmer.start(&self.gpu.device, &self.gpu.memo, super::warm::order(from, low));
+        self.gpu.warmer.start(&self.gpu.device, &self.gpu.gate, &self.gpu.memo, super::warm::order(from, low));
     }
 
     /// 주행 중에 화질을 바꾸기 전에 그 화질의 셰이더를 만든다. 다 되어 바꿔도 빠지는 물체가 없으면
@@ -2767,7 +2768,7 @@ impl Renderer {
     pub fn warm_quality(&mut self, low: bool) -> bool {
         if !std::mem::replace(&mut self.warmed[usize::from(low)], true) {
             let [entries, _] = super::warm::order(super::warm::Origin::Native, low);
-            self.gpu.warmer.start(&self.gpu.device, &self.gpu.memo, [entries, vec![]]);
+            self.gpu.warmer.start(&self.gpu.device, &self.gpu.gate, &self.gpu.memo, [entries, vec![]]);
         }
         self.gpu.warmer.left() == 0
     }

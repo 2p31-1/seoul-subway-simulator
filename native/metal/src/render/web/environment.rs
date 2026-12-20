@@ -45,7 +45,7 @@ pub struct Filters {
     /// 거르는 동안 명령을 나눠 제출한다([`Gpu::turn`]). 같은 명령 버퍼에 아직 유니폼을 올리지 않은
     /// 다른 패스가 있으면 안 되므로 프레임을 시작할 때만 켠다.
     pub apart: bool,
-    mipper: Mipper,
+    pub(super) mipper: Mipper,
     /// 큐브 사이를 잇는 선형 샘플러.
     pub smooth: g::Sampler,
     panorama: g::Sampler,
