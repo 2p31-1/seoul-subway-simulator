@@ -58,8 +58,10 @@ pub struct Pose {
     foglight: bool,
     elapsed: f64,
     vehicle: String,
-    /// The first train of the weekday timetable from `HH:MM`.
+    /// The first train of the timetable from `HH:MM`, on a weekday unless
+    /// `holiday` is set.
     service: Option<String>,
+    holiday: bool,
     prefs: Choices,
     /// Settings changed after the scene has been drawn.
     pub then: Option<Change>,
@@ -122,6 +124,7 @@ impl Default for Pose {
             elapsed: 3.,
             vehicle: "312025".into(),
             service: None,
+            holiday: false,
             prefs: Choices::default(),
             then: None,
         }
@@ -164,9 +167,10 @@ impl Pose {
     /// The first departure from `time` on.
     fn booking(&self, time: &str, from: usize) -> Result<Booking, String> {
         let (h, m) = time.split_once(':').and_then(|(h, m)| Some((h.parse::<f64>().ok()?, m.parse::<f64>().ok()?))).ok_or("service HH:MM")?;
-        let file = seoul_port::seoul::city::read(&format!("data/{}", runs_file(&self.route, 0.)))?;
+        let day = f64::from(u8::from(self.holiday));
+        let file = seoul_port::seoul::city::read(&format!("data/{}", runs_file(&self.route, day)))?;
         let runs = read_runs(&file, &self.route).map_err(|e| format!("시간표: {e}"))?;
-        let all = departures(&runs, &self.route, from, self.dir, 0.);
+        let all = departures(&runs, &self.route, from, self.dir, day);
         let found = all.into_iter().find(|b| b.run.calls[b.at].dep >= h * 3600. + m * 60.);
         found.ok_or_else(|| format!("시간표에 없음 {} {time}", self.route))
     }
