@@ -7,9 +7,9 @@ use crate::{
     act::{Act, Choice},
     canvas::surface::{Image, Surface},
     core::{
-        Glass, Hands, Node, Painter, Patch, Shade, Tree, Ui,
+        Glass, Hands, Painter, Patch, Shade, Tree, Ui,
         paint::{behind, bounds, veiled},
-        style::{BLOCK, Overflow, Position},
+        style::{BLOCK, Overflow},
     },
     desk::{self, Layer, Show, Window},
     edit::{Clock, Edit, Key, Line, Part},
@@ -1427,7 +1427,14 @@ impl Interface {
 
     /// Scroll the lists around a control until it can be seen.
     fn reveal(&mut self, act: Act) {
-        let Some(i) = self.tree.nodes.iter().position(|n| n.action == Some(act)) else { return };
+        if let Some(i) = self.tree.nodes.iter().position(|n| n.action == Some(act)) {
+            // Above the keyboard there is so little room that the button at
+            // the lower end would hide the field.
+            self.reveal_node(i, self.space.keyboard > 0.);
+        }
+    }
+    /// `clear`: also of the buttons which stay at the lower end.
+    fn reveal_node(&mut self, i: usize, clear: bool) {
         let [_, y, _, h] = self.tree.nodes[i].area();
         let mut at = i;
         while at != 0 {
@@ -1435,17 +1442,8 @@ impl Interface {
             let n = &self.tree.nodes[at];
             if let Some(list) = n.action.filter(|_| n.style.overflow == Overflow::Scroll) {
                 let [_, top, _, tall] = n.area();
-                // Above the keyboard there is so little room that the button
-                // at the lower end would hide the field.
-                let within = |mut i: usize| {
-                    while i > at {
-                        i = self.tree.nodes[i].parent;
-                    }
-                    i == at
-                };
-                let stays = |n: &&Node<Act>| n.style.position == Position::Sticky && within(n.parent);
-                let foot = self.tree.nodes.iter().find(stays).filter(|_| self.space.keyboard > 0.);
-                let tall = tall - foot.map_or(0., |n| (top + tall - n.area()[1]).max(0.) + 8.);
+                let foot = self.foot(at, i).filter(|_| clear);
+                let tall = tall - foot.map_or(0., |f| (top + tall - self.tree.nodes[f].area()[1]).max(0.) + 8.);
                 let by = if y < top { y - top } else { (y + h - top - tall).clamp(0., (y - top).max(0.)) };
                 if by != 0. {
                     self.scroll(list, by);

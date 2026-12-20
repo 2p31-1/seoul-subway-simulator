@@ -69,6 +69,8 @@ void seoul_metal_app_end_editing(const SeoulMetalApp *app);
 
 /* Collect the elements of the page (VoiceOver, UI tests). */
 void seoul_metal_app_describe(const SeoulMetalApp *app, bool on);
+/* Scroll an element into view when VoiceOver comes to it. */
+void seoul_metal_app_show(const SeoulMetalApp *app, uint32_t element);
 /* Reduce Motion, a running screen reader and Increase Contrast. */
 void seoul_metal_app_set_comfort(const SeoulMetalApp *app, bool still, bool steady, bool contrast);
 /* What a finger on the lever should feel, once: 0 nothing, 1 a step,
@@ -86,7 +88,8 @@ uint32_t seoul_metal_app_news(const SeoulMetalApp *app);
  *  "page_ms":[median,p95,max],"draw_ms":[..],"gpu_ms":[..]} */
 size_t seoul_metal_app_state_json(const SeoulMetalApp *app, char *buf, size_t cap);
 /* [{"id":n,"kind":"button|link|field|select|range|toggle|text","label":"..",
- *   "value":"..","rect":[x,y,w,h],"disabled":bool,"on":bool}] */
+ *   "value":"..","rect":[x,y,w,h],"disabled":bool,"on":bool,
+ *   "hidden":bool}], hidden: scrolled out of view, rect is what is left */
 size_t seoul_metal_app_elements_json(const SeoulMetalApp *app, char *buf, size_t cap);
 
 /* ---- Web scene --------------------------------------------------------- */

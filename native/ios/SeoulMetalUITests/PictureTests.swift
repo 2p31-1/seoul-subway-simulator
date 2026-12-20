@@ -38,9 +38,10 @@ final class PictureTests: XCTestCase {
         add(picture)
     }
 
-    /// The same screen upright and on its side, there with the names of the
-    /// buttons if asked: they fade four seconds after the last touch.
+    /// The same screen upright and on its side, with the names of the buttons
+    /// if asked: they fade four seconds after the last touch.
     private func both(_ name: String, names: Bool = false) {
+        if names { wake() }
         sleep(1)
         keep(name)
         XCUIDevice.shared.orientation = .landscapeLeft
@@ -81,6 +82,19 @@ final class PictureTests: XCTestCase {
         tap("메뉴")
         tap("설정")
         both("settings")
+    }
+
+    /// Every button of the menu does something: an app has no full screen to
+    /// turn on.
+    func testMenuHasNoFullScreen() {
+        launch("route=K2&station=강남&dir=1")
+        tap("탑승하기", wait: 90)
+        XCTAssertTrue(button("메뉴").waitForExistence(timeout: 180))
+        sleep(1)
+        wake()
+        tap("메뉴")
+        XCTAssertTrue(button("계기 숨김").waitForExistence(timeout: 10))
+        XCTAssertFalse(button("전체 화면").exists)
     }
 
     func testRiding() {

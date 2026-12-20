@@ -95,6 +95,10 @@ impl<'a> Play<'a> {
                 }
                 Order::Audible(on) => self.game.call(!on),
                 Order::Keyboard(height) => self.game.session.ui.cover(height),
+                Order::Show(element) => {
+                    self.game.session.ui.show(element);
+                    self.dirty = true;
+                }
                 Order::Describe(on) => {
                     self.describe = on;
                     self.dirty = true;
@@ -202,7 +206,7 @@ impl<'a> Play<'a> {
             s.field = field;
         });
         if self.describe && changed {
-            let list = session.ui.elements().into_iter().map(|e| access::Element {
+            let list = session.ui.all_elements().into_iter().map(|e| access::Element {
                 id: e.id,
                 kind: e.kind,
                 label: e.label,
@@ -210,6 +214,7 @@ impl<'a> Play<'a> {
                 rect: e.rect,
                 disabled: e.disabled,
                 on: e.on,
+                hidden: e.hidden,
             });
             let list: Vec<_> = list.collect();
             let mut public = lock(&self.shared.public);

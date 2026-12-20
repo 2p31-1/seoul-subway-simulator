@@ -553,6 +553,13 @@ pub unsafe extern "C" fn seoul_metal_app_describe(app: *const App, on: bool) {
 /// # Safety
 /// See above.
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn seoul_metal_app_show(app: *const App, element: u32) {
+    unsafe { with(app, (), |a| a.send(Order::Show(element))) }
+}
+
+/// # Safety
+/// See above.
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn seoul_metal_app_set_comfort(app: *const App, still: bool, steady: bool, contrast: bool) {
     unsafe { with(app, (), |a| a.event(Event::Comfort(Comfort { still, steady, contrast }))) }
 }
