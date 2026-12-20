@@ -59,6 +59,7 @@ final class RotationTests: XCTestCase {
 
     private func tour(_ name: String) {
         app.launch()
+        app.fillScreen()
         XCTAssertTrue(button("직접 운전").waitForExistence(timeout: 90))
         turn("\(name)-select")
         tap("직접 운전")

@@ -1414,6 +1414,10 @@ impl Interface {
     pub fn booked(&self) -> bool {
         self.booking.is_some()
     }
+    /// Its number in the timetable.
+    pub fn train(&self) -> Option<&str> {
+        self.booking.as_ref().map(|b| b.day.runs[b.run].number.as_str())
+    }
     /// The name of the open sheet, for comparisons.
     pub fn sheet_name(&self) -> &'static str {
         match self.open {

@@ -17,15 +17,11 @@ final class WindowTests: XCTestCase {
         XCTAssertTrue(button("직접 운전").waitForExistence(timeout: 90))
     }
 
-    /// The system keeps the size for the next launch, and the other tests
-    /// want the whole screen.
     override func tearDown() async throws {
         guard let app, app.state == .runningForeground else { return }
         XCUIDevice.shared.orientation = .portrait
         sleep(2)
-        let screen = system.windows.firstMatch.frame.size
-        for _ in 0..<3 where app.windows.firstMatch.frame.size != screen { resize(screen.width, screen.height) }
-        XCTAssertEqual(app.windows.firstMatch.frame.size, screen)
+        app.fillScreen()
     }
 
     private func button(_ label: String) -> XCUIElement {
@@ -49,18 +45,8 @@ final class WindowTests: XCTestCase {
         add(picture)
     }
 
-    private func point(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate {
-        system.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y))
-    }
-
-    /// Pulls the lower right corner. The system may choose another size.
-    private func resize(_ width: CGFloat, _ height: CGFloat) {
-        let frame = app.windows.firstMatch.frame
-        point(frame.maxX - 4, frame.maxY - 4).press(
-            forDuration: 0.3, thenDragTo: point(frame.minX + width, frame.minY + height),
-            withVelocity: .slow, thenHoldForDuration: 0.3)
-        sleep(2)
-    }
+    /// The system may choose another size.
+    private func resize(_ width: CGFloat, _ height: CGFloat) { app.resize(width, height) }
 
     /// Nothing to press lies under the system's buttons or outside.
     private func check(_ name: String) {
@@ -119,5 +105,30 @@ final class WindowTests: XCTestCase {
         tap("도봉산")
         let chosen = app.buttons.matching(NSPredicate(format: "label == %@ AND value CONTAINS %@", "출발역", "도봉산"))
         XCTAssertTrue(chosen.firstMatch.waitForExistence(timeout: 10))
+    }
+}
+
+extension XCUIApplication {
+    private static let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+
+    /// Pulls the lower right corner of the app's window.
+    @MainActor func resize(_ width: CGFloat, _ height: CGFloat) {
+        let frame = windows.firstMatch.frame
+        func point(_ x: CGFloat, _ y: CGFloat) -> XCUICoordinate {
+            Self.system.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y))
+        }
+        point(frame.maxX - 4, frame.maxY - 4).press(
+            forDuration: 0.3, thenDragTo: point(frame.minX + width, frame.minY + height),
+            withVelocity: .slow, thenHoldForDuration: 0.3)
+        sleep(2)
+    }
+
+    /// iPadOS remembers the size of a window, even over a restart. Most
+    /// tests want the whole screen.
+    @MainActor func fillScreen() {
+        guard UIDevice.current.userInterfaceIdiom == .pad, windows.firstMatch.waitForExistence(timeout: 30) else { return }
+        let screen = Self.system.windows.firstMatch.frame.size
+        for _ in 0..<3 where windows.firstMatch.frame.size != screen { resize(screen.width, screen.height) }
+        XCTAssertEqual(windows.firstMatch.frame.size, screen)
     }
 }

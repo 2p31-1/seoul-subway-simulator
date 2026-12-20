@@ -20,6 +20,8 @@ final class NativeGameView: UIView {
         var stage: String?
         var field: Field?
         var error: String?
+        var fault: String?
+        var faults = 0
         var link: String?
         var links = 0
     }
@@ -39,6 +41,8 @@ final class NativeGameView: UIView {
     var onState: ((State) -> Void)?
     /// The player asks for a web page or a text of the bundle.
     var onLink: ((String) -> Void)?
+    /// A scene did not open, with what the engine knows about it.
+    var onFault: ((String) -> Void)?
     private(set) var state = State()
 
     private var app: OpaquePointer?
@@ -231,6 +235,7 @@ final class NativeGameView: UIView {
         let before = state
         state = report.state
         if before.links != state.links, let link = state.link { onLink?(link) }
+        if before.faults != state.faults, let fault = state.fault { onFault?(fault) }
         if before.field != state.field { keyboard.show(state.field) }
         if (before.screen, before.stage, before.error) != (state.screen, state.stage, state.error) { onState?(state) }
     }
