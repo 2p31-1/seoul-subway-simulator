@@ -24,6 +24,8 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 # 무게중심 좌표가 되는 가장 오래된 iPhone GPU(A14)와 도구에 든 가장 새것(A17 Pro).
 GPUS = ["applegpu_g13p", "applegpu_g16p"]
+# 그보다 오래된 iPhone GPU(A12, A13)는 무게중심 좌표 없이 번역한 셰이더를 쓴다.
+OLD_GPUS = ["applegpu_g11p", "applegpu_g12p"]
 EXTRA = ["src/ui/glass.wgsl", "src/app/live.wgsl"]
 
 
@@ -35,6 +37,12 @@ def limits():
     ios, mac = versions["NEWEST"]
     [plain] = versions["PLAIN"]
     return [f"ios-metal{ios}", f"macos-metal{mac}"], f"ios-metal{plain}"
+
+
+def dump(*args):
+    subprocess.run(
+        ["cargo", "run", "--release", "--locked", "--target-dir", "target", "-p", "seoul-render", "--example", "dump-msl", "--",
+         *args], cwd=ROOT, check=True)
 
 
 def compile_one(item):
@@ -77,7 +85,7 @@ def script(state):
 
 def translate_one(item):
     """셰이더 둘을 iOS용으로 컴파일하고 GPU마다 코드를 만든다."""
-    folder, number, state, newest, plain = item
+    folder, number, state, newest, plain, gpus = item
     stages = ["vertex", "fragment"] if state["fragment"] else ["vertex"]
     sources = {s: folder / f"{number}.{s}.metal" for s in stages}
     # 앱은 한쪽이라도 무게중심 좌표를 읽으면 둘 다 새 판으로 만든다.
@@ -89,12 +97,12 @@ def translate_one(item):
                        "-fpreserve-invariance", "-w", str(source), "-o", str(work / f"{stage}.metallib")]
             result = subprocess.run(command, capture_output=True, text=True)
             if result.returncode:
-                return number, [(gpu, result.stderr) for gpu in GPUS]
+                return number, [(gpu, result.stderr) for gpu in gpus]
         libraries = [{"label": s, "path": str(work / f"{s}.metallib")} for s in stages]
         (work / "a.mtlp-json").write_text(json.dumps(
             {"libraries": {"paths": libraries}, "pipelines": {"render_pipelines": [script(state)]}}))
         failed = []
-        for gpu in GPUS:
+        for gpu in gpus:
             out = work / f"{gpu}.metallib"
             command = ["xcrun", "-sdk", "iphoneos", "metal-tt", "-arch", gpu, "-platform_version", "ios", "17.0", "27.0",
                        str(work / "vertex.metallib"), str(work / "a.mtlp-json"), "-o", str(out)]
@@ -104,17 +112,17 @@ def translate_one(item):
         return number, failed
 
 
-def translate(folder, newest, plain):
+def translate(folder, newest, plain, gpus):
     """같은 셰이더와 상태는 한 번만 만든다. 실패한 수를 돌려준다."""
     unique = {}
     for path in sorted(folder.glob("*.json")):
         state = json.loads(path.read_text())
         sources = [p.read_bytes() for p in sorted(folder.glob(f"{path.stem}.*.metal"))]
         key = hashlib.sha256(b"\0".join([*sources, json.dumps(script(state)).encode()])).digest()
-        unique.setdefault(key, (folder, path.stem, state, newest, plain))
+        unique.setdefault(key, (folder, path.stem, state, newest, plain, gpus))
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
         results = list(pool.map(translate_one, unique.values()))
-    for gpu in GPUS:
+    for gpu in gpus:
         bad = [(n, text) for n, failed in results for g, text in failed if g == gpu]
         print(f"{gpu}: 파이프라인 {len(results)}개 중 {len(bad)}개 실패")
         for number, text in bad[:5]:
@@ -125,9 +133,7 @@ def translate(folder, newest, plain):
 def main():
     standards, plain = (sys.argv[1:], None) if sys.argv[1:] else limits()
     with tempfile.TemporaryDirectory() as folder:
-        subprocess.run(
-            ["cargo", "run", "--release", "--locked", "--target-dir", "target", "-p", "seoul-render", "--example", "dump-msl", "--",
-             "all", folder, *EXTRA], cwd=ROOT, check=True)
+        dump("all", folder, *EXTRA)
         files = sorted(pathlib.Path(folder).glob("*.metal"))
         # 파이프라인마다 같은 소스가 되풀이된다.
         unique = list({hashlib.sha256(p.read_bytes()).digest(): p for p in files}.values())
@@ -147,7 +153,13 @@ def main():
                 reasons.setdefault(errors[0] if errors else text[:300], []).append(name)
             for reason, names in reasons.items():
                 print(f"  {len(names)}개: {reason} (예: {names[0]})")
-        broken = translate(pathlib.Path(folder), standards[0], plain) if plain else 0
+        broken = 0
+        if plain:
+            broken = translate(pathlib.Path(folder), standards[0], plain, GPUS)
+            with tempfile.TemporaryDirectory() as old:
+                dump("old", old)
+                assert not any("barycentric_coord" in p.read_text() for p in pathlib.Path(old).glob("*.metal"))
+                broken += translate(pathlib.Path(old), plain, plain, OLD_GPUS)
     sys.exit(bool(failed or broken) or not files)
 
 
