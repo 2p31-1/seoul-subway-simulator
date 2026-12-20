@@ -372,7 +372,7 @@ impl<'a> Replay<'a> {
         let ui = &self.game.session.ui;
         let mut all = serde_json::json!({
             "sheet": ui.sheet_name(), "riding": self.game.session.riding(), "muted": ui.prefs.muted, "volume": ui.prefs.volume,
-            "route": ui.catalog().routes[ui.pick().route].code, "station": ui.pick().stop, "booked": ui.booked(),
+            "route": ui.catalog().routes[ui.pick().route].code, "station": ui.pick().stop, "booked": ui.booked(), "vehicle": ui.chosen().0, "trains": ui.chosen().1,
             "time": ui.prefs.time, "light": ui.prefs.light, "weather": ui.prefs.weather, "quality": ui.prefs.quality,
             "layers": [ui.prefs.terrain, ui.prefs.roads, ui.prefs.cars, ui.prefs.passengers],
             "focus": ui.ringed().map(|(name, shown)| if shown { name } else { name + " (숨음)" }),
@@ -518,7 +518,8 @@ impl<'a> Replay<'a> {
 ///   `depart <route> <1|-1> <station> [drive|ride] [car]`, and waits for the scene
 ///   `pick <route> <1|-1> <station>` on the start screen
 ///   `pose <file.json>` stands still at an entry of scripts/parity/poses.json
-///   `begin <file.json>` sets out on the trip of such an entry and stands there
+///   `begin <file.json> [ride]` sets out on the trip of such an entry and
+///                      stands there
 ///   `go`               drives on from there, every frame with all its pieces
 ///                      unless the replay is `--hasty`
 ///   `prefs <json>`     the settings of the trips from here on
@@ -530,6 +531,7 @@ impl<'a> Replay<'a> {
 ///                      `shift`, `super`, `control`, `alt` or `repeat`
 ///   `hold`             the clock of the trip stands still until `go`
 ///   `blur`             another window is in front
+///   `derail`           an accident, 300 m further on
 ///   `state`            prints what the keys change
 ///   `click <x> <y>`    in points
 ///   `move <x> <y>`, `press` and `release <left|right|middle>`, `double` for
@@ -566,9 +568,10 @@ fn replay(setup: &Setup, script: &str, record: Option<&Path>) -> Result<(), Stri
                 r.still = true;
             }
             "begin" => {
-                let pose = Pose::read(rest)?;
+                let (file, mode) = rest.strip_suffix(" ride").map_or((rest, Mode::Drive), |file| (file, Mode::Ride));
+                let pose = Pose::read(file)?;
                 let pick = pose.pick(r.game.session.network())?;
-                r.game.depart(pick, Mode::Drive);
+                r.game.depart(pick, mode);
                 r.open()?;
                 r.game.pose(&pose)?;
                 r.still = true;
@@ -626,6 +629,7 @@ fn replay(setup: &Setup, script: &str, record: Option<&Path>) -> Result<(), Stri
                 }
             }
             "hold" => r.still = true,
+            "derail" => r.game.derail(),
             "blur" => _ = r.game.event(Event::Blur),
             "state" => {
                 r.step();

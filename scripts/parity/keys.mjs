@@ -8,7 +8,8 @@
 // again, until that many trips were made. The clock of the trip stands still
 // except for the steps which begin with "run". --native-only repeats what
 // --web-only left in the folder, with the same options. --keys gives the steps
-// instead of chance.
+// instead of chance. "late" behind a key lets the letters typed at a select
+// begin anew, and the step "derail" causes an accident.
 import {execFile} from 'node:child_process'
 import {mkdir,readFile,writeFile} from 'node:fs/promises'
 import {join,resolve} from 'node:path'
@@ -55,7 +56,8 @@ function toward(at){
   if(at.branches?.length&&r<.35)return seek(/분기/,Math.floor(random()*at.branches.length),true)
   if(at.stage==='pause'||at.stage==='finish')return r<.8?seek(/처음부터|반대|회차|돌아가기|운행 종료/,Math.floor(random()*2)):undefined
   if(at.stage==='on'){
-    if(r<.5)return down?'blur':'run 20'
+    if(r<.04&&at.mode==='drive'&&at.phase!=='derailed')return 'derail'
+    if(r<.5)return down?'blur':at.mode==='ride'||at.ato?pick(['run 20','run 60']):'run 20'
     if(r<.62)return pick(['KeyF','KeyT','KeyC','Space'])
     if(r<.68)return 'KeyP'
   }
@@ -77,6 +79,8 @@ function next(at){
   if(at.stage==='pause'&&r<(trips?.08:.2)||at.stage==='route'&&r<.3)return 'Escape'
   if(r<.45)return pick(['Tab','Tab','Tab','Tab shift'])
   if(r<.6&&!field&&!leaves)return pick(['Enter','Enter','Space'])
+  // Space and the arrows open the list, which belongs to the system.
+  if(/^SELECT/.test(at.element)&&random()<.6)return pick(['Digit1','Digit1','Digit2','Digit3','Digit4',...digits.filter(d=>d[0]==='D'),'KeyB','KeyG shift','Minus'])+(random()<.2?' late':'')
   if(field)return /time/.test(at.element)?pick(['Tab','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Digit1','Digit2','Backspace','Delete']):'Tab'
   if(at.sheet&&/range/.test(at.element))return pick(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','PageUp','PageDown','Home','End'])
   // A held key turns the head or the handle while the clock runs, frame by
@@ -118,6 +122,9 @@ if(browser)try{
     window.addEventListener('blur',e=>{if(e.isTrusted)e.stopImmediatePropagation()},true)
     // A held control must not repeat by the time the test takes.
     const set=window.setTimeout.bind(window)
+    // How long ago the last letter was typed at the same control.
+    const typed=new WeakMap()
+    window.addEventListener('keypress',e=>{if(!e.target.matches?.('select'))return;window.__gap=e.timeStamp-(typed.get(e.target)??-1e9);typed.set(e.target,e.timeStamp)},true)
     window.setTimeout=(f,ms,...a)=>ms===310||ms===135?0:set(f,ms,...a)
   },[prefs,wall])
   await page.goto(base+'/?'+new URLSearchParams({route,station,dir}))
@@ -137,7 +144,8 @@ if(browser)try{
       sheet:sheet.open?sheet.querySelector('h2').textContent.split(' · ')[0]:'',riding:document.querySelector('#seoul').hidden,muted:kept.muted,volume:kept.volume,
       focus:e===document.body||!top?null:name+(e.matches(':focus-visible')?'':' (숨음)'),
       element:e.tagName+':'+(e.type??''),label:name+' '+e.textContent,route:document.querySelector('#route').value,station:Number(document.querySelector('#station').value),time:kept.time,light:kept.light,weather:kept.weather,quality:kept.quality,
-      layers:['terrain','roads','cars','passengers'].map(k=>kept[k]),stage:null,booked:document.querySelector('#schedule').classList.contains('booked'),...(g?{
+      layers:['terrain','roads','cars','passengers'].map(k=>kept[k]),stage:null,booked:document.querySelector('#schedule').classList.contains('booked'),
+      vehicle:document.querySelector('#car-choice').selectedIndex,trains:sheet.open&&sheet.querySelector('#service-kind')?[...sheet.querySelectorAll('select')].map(s=>s.selectedIndex):null,...(g?{
       stage:g.stage,rate:g.rate,hidden:g.hud.hidden,view:w.mode,car:w.car,sitting:w.sitting,phase:s.phase,mode:s.mode,notch:s.notch,reverser:s.reverser,
       ato:s.ato,autoDoors:s.autoDoors,headlight:s.headlight,foglight:s.foglight,cutOut:s.brakes.cutOut,position:s.position,
       trip:[s.course.line.code,s.course.dir,s.plan.start,s.calls.length,s.plan.service?.start??0,s.results.length],from:s.calls[0].stop.name,
@@ -149,17 +157,28 @@ if(browser)try{
   web.push(await state())
   if(!o.menu&&web[0].from!==station)throw Error(`역 없음: ${o.trip} (열린 역 ${web[0].from})`)
   for(let i=0;i<(given?.length??Number(o.steps));i++){
-    const step=given?given[i]:next(web.at(-1)),[word,...rest]=step.split(' ')
+    let step=given?given[i]:next(web.at(-1))
+    const [word,...rest]=step.split(' ')
+    await page.evaluate(()=>{window.__gap=null})
+    if(rest.includes('late'))await page.waitForTimeout(1200)
     if(word==='run')await page.evaluate(seconds=>{
       const g=window.__parity
       if(!g||g.stage==='off')return
       for(let i=0;i<64*seconds&&g.stage==='on';i++){const phase=g.sim.phase;g.sim.step(g.rate/64);if(g.sim.phase!==phase)g.host.branch?.(g.sim);if(g.sim.phase==='end')g.pause(true)}
       g.hud.update(g.rate)
     },Number(rest[0]))
+    else if(word==='derail')await page.evaluate(()=>{
+      const g=window.__parity,s=g?.sim
+      if(!s||g.stage==='off')return
+      s.ato=false
+      if(s.remaining>400)s.position+=300
+      s.phase='driving';s.speed=26;s.derail('overspeed',0,1)
+      g.hud.update(g.rate)
+    })
     else if(word==='blur')await page.evaluate(()=>window.dispatchEvent(new Event('blur')))
     else{
       const [key,...how]=word==='down'||word==='up'?rest:[word,...rest]
-      const keys=how.filter(h=>h!=='repeat').map(h=>({shift:'Shift',alt:'Alt',control:'Control'})[h])
+      const keys=how.filter(h=>h!=='repeat'&&h!=='late').map(h=>({shift:'Shift',alt:'Alt',control:'Control'})[h])
       // The modifier itself is no key of this test.
       const go=(type,repeat)=>page.evaluate(([type,code,how,repeat])=>window.dispatchEvent(new KeyboardEvent(type,{code,key:code,bubbles:true,cancelable:true,repeat,shiftKey:how.includes('shift'),altKey:how.includes('alt'),ctrlKey:how.includes('control')})),[type,key,how,repeat])
       if(word==='down'||word==='up'||how.includes('repeat')||how.includes('alt')||how.includes('control')){
@@ -182,14 +201,16 @@ if(browser)try{
     for(let n=0;n<3&&word==='Tab';n++){
       await page.waitForTimeout(15)
       if(!await page.evaluate(()=>{const e=document.activeElement;return e===document.body||!e.matches('button,input,select,a')||e.href?.endsWith('tokyo.html')||e.type==='time'&&!e.matches(':focus-visible')}))break
-      if(rest.length)await page.keyboard.down('Shift')
+      if(rest.includes('shift'))await page.keyboard.down('Shift')
       await page.keyboard.press('Tab')
-      if(rest.length)await page.keyboard.up('Shift')
+      if(rest.includes('shift'))await page.keyboard.up('Shift')
     }
     // The limits of a view are applied when it is drawn.
     await page.evaluate(()=>{if(document.querySelector('#seoul').hidden)window.__parity?.world.render(performance.now())})
     await page.waitForTimeout(15)
     down=word==='down'||down&&word!=='blur'
+    // The computer may have been slow as well.
+    if(!rest.includes('late')&&await page.evaluate(()=>window.__gap>1000&&window.__gap<1e8))step+=' late'
     steps.push(step);web.push(await state())
     const at=web.at(-1)
     if(trips?made>=trips:at.phase==='end'||at.stage==='loading'||at.stage==='off'){
@@ -206,7 +227,8 @@ const script=[(o.menu?'pick '+o.trip:`depart ${o.trip} ${o.ride?'ride':'drive'}`
 for(const step of steps){
   const [word]=step.split(' ')
   if(word==='run')script.push('go',step,'hold')
-  else if(word==='blur')script.push('blur')
+  else if(word==='blur'||word==='derail')script.push(word)
+  else if(step.includes(' late'))script.push('run 1.2','key '+step)
   else script.push(word==='down'||word==='up'?step:'key '+step)
   script.push('open')
   script.push('state')

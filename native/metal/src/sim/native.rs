@@ -22,7 +22,7 @@ use seoul_port::{
     },
     seoul::environment::{Preferences, Quality, environmental_start},
     session::Pick,
-    simulation::{Mode, Simulation},
+    simulation::{self, Cause, Mode, Simulation},
 };
 use seoul_render::{frame::Frame, gate::Gate, scene::Renderer};
 use seoul_ui::{
@@ -424,6 +424,20 @@ impl Native {
     #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     pub fn show(&mut self, mode: Camera) {
         self.with(|session, scene| scene.map(|scene| session.set_up(scene, |game, scene| game.choose_view(scene, mode))));
+    }
+    /// An accident, which the signals hardly ever allow, for comparisons.
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    pub fn derail(&mut self) {
+        let accident = |game: &mut Game, _: &mut Stagehand| {
+            let sim = &mut game.sim;
+            sim.ato = false;
+            if sim.remaining() > 400. {
+                sim.position += 300.;
+            }
+            (sim.phase, sim.speed) = (simulation::Phase::Driving, 26.);
+            sim.derail(Cause::Overspeed, 0, 1.);
+        };
+        self.with(|session, scene| scene.map(|scene| session.set_up(scene, accident)));
     }
     /// Clicked twice on the scene.
     pub fn reset_view(&mut self) {
