@@ -9,7 +9,9 @@ use super::way::{gap_at, is_tube, siding_at};
 use crate::course::{Course, Frame, Platform};
 use crate::js;
 use crate::lines::{clamp, segment};
-use crate::seoul::service::{Call, Service, counterpart};
+use crate::seoul::calendar::service_clock;
+use crate::lines::{Journey, Network};
+use crate::seoul::service::{Call, Service, available, counterpart, opposing_calls, read_runs, runs_file};
 use crate::seoul::track_spacing::shared_route;
 use crate::train::fleet::get_train_spec;
 
@@ -84,6 +86,28 @@ impl PathRun {
     }
 }
 
+/// `freeTimetable`: the opposite-direction runs of both service days, for a
+/// free run on a line with a timetable. `start` and the stops of Line 2 begin
+/// at the boarding station, which the timetable numbers by its own order.
+/// `read` gives a file of the data folder, as `service/K2-0.bin`.
+pub fn free_timetable(plan: &Journey, c: &Course, net: &Network, read: impl Fn(&str) -> Option<Vec<u8>>) -> Option<[Vec<Vec<Call>>; 2]> {
+    let line = &plan.line;
+    if plan.service.is_some() || !available(&line.code) {
+        return None;
+    }
+    let index = if line.code == "K2" {
+        let own = net.iter().find(|l| l.code == line.code)?;
+        let name = &line.stops[plan.start].name;
+        own.stops.iter().position(|s| s.name == *name).unwrap_or(usize::MAX)
+    } else {
+        plan.start
+    };
+    Some([0., 1.].map(|day| {
+        let runs = read(&runs_file(&line.code, day)).and_then(|file| read_runs(&file, &line.code).ok());
+        runs.map_or(vec![], |runs| opposing_calls(&runs, &line.code, plan.dir, index, &c.track))
+    }))
+}
+
 pub struct Traffic {
     trains: Vec<PathRun>,
     /// Whether each opposing train of the timetable takes the inner pair at Guil.
@@ -98,15 +122,20 @@ pub struct Traffic {
     pub light: Option<Beam>,
     /// To the opposing train, infinite when it is out of sight.
     pub distance: f64,
+    /// The opposite-direction runs of a free run, by service day.
+    timetable: Option<[Vec<Vec<Call>>; 2]>,
 }
 impl Traffic {
-    /// `start` is where the player boards.
-    pub fn new(c: &Course, start: f64) -> Self {
+    /// `start` is where the player boards. `timetable` holds the
+    /// opposite-direction runs of a free run on a line with a timetable, by
+    /// service day (weekday, holiday): see `free_timetable`.
+    pub fn new(c: &Course, start: f64, timetable: Option<[Vec<Vec<Call>>; 2]>) -> Self {
         let service = c.track.service.as_deref();
         let mut trains = vec![];
-        // A self-contained free run has its own counter service, including at
-        // night when there are no trains on the real-world map.
-        if service.is_none() {
+        // A free run follows the timetable at the environment clock. A line
+        // without one has its own counter service, including at night.
+        let timetable = timetable.filter(|_| service.is_none());
+        if service.is_none() && timetable.is_none() {
             let mut s = c.length.min(start + 775.);
             while s <= c.length {
                 if !shared_route(c, s, c.half_train + 122.) {
@@ -130,6 +159,7 @@ impl Traffic {
             passing: Shown::default(),
             light: None,
             distance: f64::INFINITY,
+            timetable,
         }
     }
     /// An express passing the player's train at a station, on the siding road.
@@ -184,8 +214,9 @@ impl Traffic {
             limit: c.limit(center),
         };
     }
-    /// `d` is the player's position, `elapsed` the time since boarding.
-    pub fn update(&mut self, c: &Course, d: f64, elapsed: f64) {
+    /// `d` is the player's position, `elapsed` the time since boarding and
+    /// `clock` the environment time of a free run in epoch seconds.
+    pub fn update(&mut self, c: &Course, d: f64, elapsed: f64, clock: Option<f64>) {
         let mut dt = (elapsed - self.previous).max(0.);
         self.previous = elapsed;
         while dt > 0.0001 {
@@ -215,6 +246,17 @@ impl Traffic {
                 if run.is_none_or(|r| (other.at - d).abs() < (r.0 - d).abs()) {
                     run = Some((other.at, other.v, other.dwell));
                     inner = self.inner.get(i).copied().unwrap_or(false);
+                }
+            }
+        } else if let Some((timetable, clock)) = self.timetable.as_ref().zip(clock) {
+            // The service clock counts whole seconds. Keep the fraction so
+            // that trains move smoothly.
+            let day = service_clock(clock);
+            let time = day.now + (clock - clock.floor());
+            for calls in &timetable[day.day] {
+                let Some(other) = counterpart(calls, time, true) else { continue };
+                if run.is_none_or(|r| (other.at - d).abs() < (r.0 - d).abs()) {
+                    run = Some((other.at, other.v, other.dwell));
                 }
             }
         }
@@ -317,7 +359,7 @@ fn opposite(c: &Course, guil: Option<&Guil>, p: f64, inner: bool) -> [f64; 3] {
 mod tests {
     use super::*;
     use crate::oracle::{Value, check};
-    use crate::seoul::network::{Database, departure};
+    use crate::seoul::network::{Database, departure, seoul_network};
     use crate::seoul::service::{Booking, read_runs, runs_file};
     use std::cell::Cell;
 
@@ -341,6 +383,7 @@ mod tests {
     fn same_as_web() {
         let file = |name: &str| std::fs::read(format!("{}/../../../../public/data/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap();
         let db = Database::read(&file("seoul.json")).unwrap();
+        let net = seoul_network(&db);
         // The comparison means nothing unless trains do meet and overtake.
         let (met, overtaken, unseen) = (Cell::new(0), Cell::new(0), Cell::new(0));
         check("scene/traffic", |_, input| {
@@ -355,9 +398,12 @@ mod tests {
                 });
                 let (plan, tracks) = departure(&db, key, q["index"].num() as usize, dir, booking.as_ref(), None);
                 let c = Course::new(&plan.line, dir, &tracks);
-                let mut traffic = Traffic::new(&c, q["start"].num());
+                // A free run that keeps to the timetable at this clock.
+                let clock = q["clock"].some().map(|v| v.num());
+                let timetable = clock.and_then(|_| free_timetable(&plan, &c, &net, |f| Some(file(f))));
+                let mut traffic = Traffic::new(&c, q["start"].num(), timetable);
                 let tick = |t: &[f64]| {
-                    traffic.update(&c, t[0], t[1]);
+                    traffic.update(&c, t[0], t[1], clock.map(|clock| clock + t[1]));
                     met.set(met.get() + traffic.other.cars.len());
                     overtaken.set(overtaken.get() + traffic.passing.cars.len());
                     unseen.set(unseen.get() + (traffic.passing.updated && traffic.passing.cars.is_empty()) as usize);

@@ -944,6 +944,7 @@ fn tgis(
     at_station: bool,
     limit: f64,
     brakes: Option<&BrakeBlend>,
+    now: Option<f64>,
 ) {
     let bg = css("#21263a");
     let frame = css("#718094");
@@ -956,19 +957,21 @@ fn tgis(
         block(c, x + 1., y + 1., w - 2., h - 2., fill, 0.);
         text(c, label, x + w / 2., y + h * 0.52, size, color, 500., w - 5.);
     };
-    cell(3., 3., 103., 33., "종합 정보", css("#fff"), css("#415775"), 19.);
-    cell(106., 3., 117., 33., &format!("차량 {}", f.number), cyan, bg, 16.);
+    // The header carries the time of day, as on the monitors of Lines 2-8.
+    cell(3., 3., 85., 33., "종합 정보", css("#fff"), css("#415775"), 17.);
+    cell(88., 3., 98., 33., &format!("차량 {}", f.number), cyan, bg, 16.);
     cell(
-        223.,
+        186.,
         3.,
-        116.,
+        98.,
         33.,
         &if number == f.number { "자유 운전".to_owned() } else { format!("열번 {number}") },
         cyan,
         bg,
         16.,
     );
-    cell(339., 3., 170., 33., &format!("{}{}", if at_station { "정차 " } else { "다음 " }, next), css("#ffdc8a"), bg, 18.);
+    cell(284., 3., 82., 33., &now.map(cab_time).unwrap_or_default(), css("#fbef98"), bg, 16.);
+    cell(366., 3., 143., 33., &format!("{}{}", if at_station { "정차 " } else { "다음 " }, next), css("#ffdc8a"), bg, 18.);
     let dx = 438. / f.count;
     cell(3., 44., 64., 26., "호차", cyan, bg, 16.);
     let lamps = |y: f64, x: f64, opened: bool| {
@@ -1250,6 +1253,8 @@ struct CabKey {
     limit: f64,
     now: Option<f64>,
     ato: Option<bool>,
+    /// The clock of the monitors other than those of Lines 2-8.
+    second: Option<f64>,
     changeover: Option<ChangeoverKey>,
     brakes: Option<Vec<i32>>,
 }
@@ -1548,6 +1553,7 @@ impl Prints {
             limit,
             now: s.display.map(|d| d.now),
             ato: s.display.map(|d| d.ato),
+            second: now.filter(|_| spec.code.starts_with('K') && !metro_desk(&spec.code)).map(f64::floor),
             changeover: s.changeover.map(changeover_key),
             brakes: s.brakes.map(brake_key),
         };
@@ -1639,6 +1645,7 @@ impl Prints {
     fn cab_displays(&mut self, spec: &TrainSpec, s: &PrintState, side: bool) {
         let PrintState { speed, notch, left, right, next, at_station, line_speed: limit, display, changeover, brakes, .. } = *s;
         let desk = metro_desk(&spec.code);
+        let now = display.map(|d| d.now).or(s.clock);
         self.draw(D.speed, css("#0c1522"), |c, _, _| {
             if spec.code == "K6" {
                 arc_speed(c, speed, limit, notch, display);
@@ -1669,7 +1676,7 @@ impl Prints {
             if desk {
                 metro_tgis(c, spec, next, &number, speed, notch, left, right, at_station, display, brakes);
             } else {
-                tgis(c, spec, next, &number, speed, notch, left, right, at_station, limit, brakes);
+                tgis(c, spec, next, &number, speed, notch, left, right, at_station, limit, brakes, now);
             }
             if matches!(spec.code.as_str(), "K1" | "K4") {
                 changeover_strip(c, changeover);

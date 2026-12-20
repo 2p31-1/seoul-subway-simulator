@@ -148,6 +148,37 @@ pub fn departures(runs: &Runs, key: &str, index: usize, dir: f64, day: f64) -> V
     out
 }
 
+/// A run's calls as distances along the player's track. `index` is the
+/// boarding station in the timetable's numbering.
+fn place_calls(other: &Run, key: &str, dir: f64, index: usize, track: &Track) -> Vec<Call> {
+    let shift = if key == "K9X" { 1 } else { 0 };
+    let mut result: Vec<Call> = vec![];
+    for c in &other.calls {
+        let id = c.station as i64;
+        let mut i = if key == "K2" { (id - index as i64 + 43) % 43 } else { id - shift };
+        if key == "K6" && i < 6 || i < 0 {
+            continue;
+        }
+        if key == "K2" && i == 0 && if result.is_empty() { other.dir < 0. } else { other.dir > 0. } {
+            i = 43;
+        }
+        let at = if dir == 1. { i } else { track.stops.len() as i64 - 1 - i };
+        if let Some(s) = usize::try_from(at).ok().and_then(|at| track.stops.get(at)) {
+            result.push(Call::new(s.d, c.arr, c.dep));
+        }
+    }
+    result
+}
+/// `opposingCalls`: every opposite-direction run of a service day, for a run
+/// without a booking.
+pub fn opposing_calls(runs: &[Arc<Run>], key: &str, dir: f64, index: usize, track: &Track) -> Vec<Vec<Call>> {
+    runs.iter()
+        .filter(|other| other.dir != dir && (other.key == corridor(key) || key.starts_with("K5")))
+        .map(|other| place_calls(other, key, dir, index, track))
+        .filter(|calls| calls.len() > 1)
+        .collect()
+}
+
 pub fn apply_booking(plan: &mut Journey, track: &mut Track, booking: &Booking, index: usize) {
     let Booking { run, at, runs, day } = booking;
     let Run {
@@ -212,21 +243,7 @@ pub fn apply_booking(plan: &mut Journey, track: &mut Track, booking: &Booking, i
         if other.key != corridor(&key) && !key.starts_with("K5") {
             continue;
         }
-        let mut result: Vec<Call> = vec![];
-        for c in calls {
-            let id = c.station as i64;
-            let mut i = if key == "K2" { (id - index as i64 + 43) % 43 } else { id - shift };
-            if key == "K6" && i < 6 || i < 0 {
-                continue;
-            }
-            if key == "K2" && i == 0 && if result.is_empty() { other.dir < 0. } else { other.dir > 0. } {
-                i = 43;
-            }
-            let at = if dir == 1. { i } else { track.stops.len() as i64 - 1 - i };
-            if let Some(s) = usize::try_from(at).ok().and_then(|at| track.stops.get(at)) {
-                result.push(Call::new(s.d, c.arr, c.dep));
-            }
-        }
+        let result = place_calls(other, &key, dir, index, track);
         if result.len() > 1 {
             if reverse {
                 opposing.push(result.clone());

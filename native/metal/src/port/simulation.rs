@@ -111,7 +111,9 @@ pub fn smooth(t: f64) -> f64 {
     0.5 - 0.5 * js::cos(clamp(t, 0., 1.) * js::PI)
 }
 pub const ARRIVAL_WINDOW: f64 = 1.25;
-pub const REVERSE_SPEED: f64 = 5. / 3.6;
+/// Urban rail rules require a reduced speed when backing up (도시철도운전규칙
+/// 제49조) without a number. Operators' rules give 25 km/h on ATS lines.
+pub const REVERSE_SPEED: f64 = 25. / 3.6;
 
 /// Towards the other terminus from here there is no further station.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -499,7 +501,9 @@ impl Simulation {
             || self.derailment.is_some()
             || self.phase == Phase::End
             || self.speed != 0.
-            || self.notch != 0
+            // A held brake keeps a stopped train in place while the direction
+            // changes. Only a power notch locks the reverser.
+            || self.notch > 0
             || self.towing
         {
             return false;

@@ -28,7 +28,7 @@ import {exterior} from './exterior.ts'
 import {Film} from './post.ts'
 import {ResolutionPolicy} from './adaptive.ts'
 import {Skyline} from './cityscape.ts'
-import {Traffic} from './traffic.ts'
+import {Traffic,freeTimetable} from './traffic.ts'
 import {IntercityTraffic} from './intercity.ts'
 import {airportLight} from './airport-stations.ts'
 import {gwangmyeongLayout} from './gwangmyeong.ts'
@@ -173,7 +173,9 @@ export class RailWorld {
     if(sim.course.line.code.startsWith('K'))this.weather=new WeatherEffects(this.scene,this.kit)
     if(/^K[2-8]/.test(sim.course.line.code))this.dispatch=new Dispatch(sim,this.net)
     if(sim.course.line.code.startsWith('K'))this.intercity=new IntercityTraffic(this.scene,this.course)
+    let timetable:Awaited<ReturnType<typeof freeTimetable>>
     await Promise.all([
+      freeTimetable(sim,this.net).then(t=>{timetable=t}),
       this.intercity?.open(),
       this.dispatch?.load(sim),
       this.kit.load(v=>{if(!this.closed)progress(tr('照明とマテリアル　','Lighting and materials · ')+Math.round(v*100)+'%')},this.course.line.code==='G'),
@@ -191,7 +193,7 @@ export class RailWorld {
     this.scene.environment=this.env.texture
     if(this.course.line.code.startsWith('K'))this.daylightEnv=this.pmrem.fromEquirectangular(this.kit.sky)
     this.buildTrain()
-    if(this.snapshot)this.traffic=new Traffic(this.scene,this.course,sim.position,this.snapshot.vehicles,this.snapshot.now)
+    if(this.snapshot)this.traffic=new Traffic(this.scene,this.course,sim.position,this.snapshot.vehicles,this.snapshot.now,timetable)
     this.contacts=this.train.cars.map(()=>{
       const mesh=new T.Mesh(this.shadowPlane,this.kit.material('shadow'))
       mesh.scale.set(this.train.width*1.83,this.train.length*1.57,1)
@@ -690,7 +692,7 @@ export class RailWorld {
     this.passengers?.update(this.train,this.sim,this.listenerCar,this.camera.position,prefs.passengers,unloading)
     this.lights()
     if(this.sim.derailment?.cause!=='collision'){
-      this.traffic?.update(this.sim.position,this.sim.elapsed)
+      this.traffic?.update(this.sim.position,this.sim.elapsed,this.sim.plan.service?undefined:this.sim.environmentStart/1000+this.sim.elapsed)
       this.intercity?.update(this.sim,this.traffic?.cars)
     }
     if(this.riverBus){

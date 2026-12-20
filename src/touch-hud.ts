@@ -85,7 +85,7 @@ export function touchHTML(sim:Simulation,views:readonly (readonly [string,string
     </div></div>
     <div class="sheet console" id="sheet-cab" role="group" aria-label="운전대" hidden>
       <button id="mode-swap" data-act="swap"></button>
-      <div id="reverser" role="group" aria-label="역전기 · 정차 후 노치 N에서 전환">
+      <div id="reverser" role="group" aria-label="역전기 · 정차 후 N이나 제동에서 전환">
         <button data-act="forward">전진</button><button data-act="direction-neutral">중립</button><button data-act="reverse">후진</button></div>
       <div class="departure-keys"><button class="key-action" data-act="door" id="door"></button><button class="key-action" data-act="ato" id="ato" hidden></button></div>
       <div id="cab-aux">

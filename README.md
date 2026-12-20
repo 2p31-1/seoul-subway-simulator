@@ -72,7 +72,7 @@ open native/metal/target/release/SeoulMetal.app --args --route K2 --station 한�
 | --- | --- |
 | W / S | 역행 5단 ↔ 중립 ↔ 제동 8단을 한 단계씩 |
 | N / 1 | 중립 / 비상제동 |
-| ↑ / ↓ 또는 `[` `\` `]` | 정차·노치 N에서 역전기 전진·중립·후진 |
+| ↑ / ↓ 또는 `[` `\` `]` | 정차 후 노치 N이나 제동에서 역전기 전진·중립·후진 |
 | Space / X | 정차 시 문 열기·닫기 / 자동·수동 출입문 전환 |
 | F | 지원 계통에서 다음 정차역까지 자동운전(ATO) 또는 해제 |
 | 2 · 3 · 4 · 5 · 6 | 운전실 · 객실 · 창가 · 외부 · 전방 |
@@ -85,7 +85,7 @@ open native/metal/target/release/SeoulMetal.app --args --route K2 --station 한�
 
 전체 키와 수인분당선 분리형 손잡이 등 계통별 차이는 [Metal 상세 문서의 조작](native/metal/README.md#조작)을 참고하세요. Mac 키보드에 따라 기능 키와 Page Up·Down은 Fn 조합이 필요합니다.
 
-- **정차를 지나쳤다면** 승강장 안에서 **초과**가 주황색으로 표시됩니다. 완전히 멈춘 뒤 N → `]`로 후진을 고르고 최고 5km/h로 되돌아오세요. [정차와 제동](native/metal/README.md#정차와-제동)
+- **정차를 지나쳤다면** 승강장 안에서 **초과**가 주황색으로 표시됩니다. 완전히 멈춘 뒤 제동을 건 채 `]`로 후진을 고르고 최고 25km/h로 되돌아오세요. [정차와 제동](native/metal/README.md#정차와-제동)
 - **Esc**는 열차와 시계를 멈추고 메뉴를 엽니다. 다시 누르면 재개합니다. [일시정지와 자유비행](native/metal/README.md#일시정지와-자유비행)
 - **G** 운행도는 지형 위에 노선과 열차 위치를 보여 줍니다. [운행도](native/metal/README.md#운행도)
 

@@ -90,6 +90,11 @@ try{
     assert.ok(await page.evaluate(()=>window.cabTest.sim.autoDoors))
     await key('s')
     await notch(-1)
+    // A held brake does not lock the reverser of a stopped train.
+    for(const [code,dir] of [[']',-1],['[',1]]){
+      await key(code)
+      assert.equal((await state()).dir,dir)
+    }
     await page.waitForFunction(()=>window.cabTest.sim.phase==='closing')
     await notch(-1)
     await key('n')
