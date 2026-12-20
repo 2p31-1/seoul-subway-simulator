@@ -22,11 +22,13 @@ EXTRA = ["src/ui/glass.wgsl", "src/app/live.wgsl"]
 
 
 def limits():
-    """앱이 정한 상한. 값은 iOS, macOS의 차례로 적혀 있다."""
+    """앱이 정한 상한. NEWEST에는 iOS, macOS의 차례로 적혀 있다. PLAIN은 무게중심 좌표를 읽지 않는 셰이더의 것이다."""
     text = (ROOT / "src/render/web/msl.rs").read_text()
-    line = re.search(r"^const NEWEST: .*$", text, re.M).group()
-    ios, mac = re.findall(r"(\d) << 16 \| (\d)", line)
-    return [f"ios-metal{'.'.join(ios)}", f"macos-metal{'.'.join(mac)}"]
+    versions = {name: [".".join(v) for v in re.findall(r"(\d) << 16 \| (\d)", value)]
+                for name, value in re.findall(r"^const (NEWEST|PLAIN): usize = (.*)$", text, re.M)}
+    ios, mac = versions["NEWEST"]
+    [plain] = versions["PLAIN"]
+    return [f"ios-metal{ios}", f"macos-metal{mac}"], f"ios-metal{plain}"
 
 
 def compile_one(item):
@@ -41,7 +43,7 @@ def compile_one(item):
 
 
 def main():
-    standards = sys.argv[1:] or limits()
+    standards, plain = (sys.argv[1:], None) if sys.argv[1:] else limits()
     with tempfile.TemporaryDirectory() as folder:
         subprocess.run(
             ["cargo", "run", "--release", "--locked", "--target-dir", "target", "-p", "seoul-render", "--example", "dump-msl", "--",
@@ -50,12 +52,15 @@ def main():
         # 파이프라인마다 같은 소스가 되풀이된다.
         unique = list({hashlib.sha256(p.read_bytes()).digest(): p for p in files}.values())
         jobs = [(s, p) for s in standards for p in unique]
+        if plain:
+            jobs += [(plain, p) for p in unique if "barycentric_coord" not in p.read_text()]
+            standards = [*standards, plain]
         with concurrent.futures.ThreadPoolExecutor(4) as pool:
             results = list(pool.map(compile_one, jobs))
         failed = [r for r in results if r[2]]
         for standard in standards:
             bad = [r for r in failed if r[0] == standard]
-            print(f"{standard}: {len(unique)}개 중 {len(bad)}개 실패")
+            print(f"{standard}: {sum(r[0] == standard for r in results)}개 중 {len(bad)}개 실패")
             reasons = {}
             for _, name, _, text in bad:
                 errors = [l.split("error: ", 1)[1] for l in text.splitlines() if "error: " in l]
