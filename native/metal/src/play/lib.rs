@@ -191,6 +191,10 @@ impl Session {
     pub fn game(&self) -> Option<&Game> {
         self.ride.as_ref().map(|r| &r.game)
     }
+    /// Names of the buttons that lead to another route.
+    pub fn branches(&self) -> &[String] {
+        self.ride.as_ref().map_or(&[], |r| &r.show.branches)
+    }
     /// The trip is what the window shows.
     pub fn riding(&self) -> bool {
         self.ride.as_ref().is_some_and(|r| !r.game.on_map()) && self.next.is_none()

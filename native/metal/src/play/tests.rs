@@ -507,3 +507,24 @@ fn the_tab_key_comes_to_the_branches_last() {
     assert_eq!(tab(false), "정차역과 현재 위치");
     assert_eq!(tab(false), "시간 배속");
 }
+
+/// The page has the list of the stops at its very end, so that the Tab key
+/// begins anew after it, also when a menu was opened since.
+#[test]
+fn the_tab_key_begins_anew_after_the_stops() {
+    let mut p = Player::new(1440., 1300.);
+    let line = p.session.network().iter().find(|l| l.code == "K4").unwrap();
+    let index = line.stops.iter().position(|s| s.name == "이촌").unwrap();
+    let pick = Pick { key: "K4".into(), index, dir: 1., booking: None, vehicle: "312025".into() };
+    p.session.set_out(pick, Mode::Drive);
+    p.frame();
+    p.frame();
+    for code in ["KeyL", "Escape", "KeyP", "Tab"] {
+        p.session.press(p.scene.as_mut(), code, true, Held::default());
+        p.session.press(p.scene.as_mut(), code, false, Held::default());
+        p.frame();
+        p.frame();
+    }
+    assert_eq!(p.session.game().unwrap().stage, Stage::Pause);
+    assert_eq!(p.session.ui.ringed().unwrap().0, "정차역과 현재 위치");
+}
