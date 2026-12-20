@@ -279,6 +279,9 @@ struct Replay<'a> {
     setup: &'a Setup,
     /// Seconds.
     clock: f64,
+    /// Seconds of them spent waiting for a scene. How many depends on how
+    /// busy the computer is, so the time of day leaves them out.
+    waited: f64,
     /// The trip stands at a pose. Menus go on.
     still: bool,
     mouse: Mouse,
@@ -300,7 +303,7 @@ impl<'a> Replay<'a> {
         if let Some(insets) = setup.insets {
             game.resize(place, true, insets);
         }
-        let mut r = Self { game, screen, setup, clock: 0., still: false, mouse: Mouse::default(), keyboard: Keyboard::default(), times: Default::default(), rows: vec![] };
+        let mut r = Self { game, screen, setup, clock: 0., waited: 0., still: false, mouse: Mouse::default(), keyboard: Keyboard::default(), times: Default::default(), rows: vec![] };
         r.step();
         Ok(r)
     }
@@ -325,7 +328,7 @@ impl<'a> Replay<'a> {
         let start = Instant::now();
         let drawn = self.game.drawn;
         let known = self.game.renderer().map_or(0, |r| r.gpu.late());
-        let patches = self.game.frame(self.clock * 1000., self.setup.wall + self.clock * 1000.);
+        let patches = self.game.frame(self.clock * 1000., self.setup.wall + (self.clock - self.waited) * 1000.);
         let spent = start.elapsed().as_secs_f64() * 1e3;
         for patch in patches.iter().filter(|_| !self.setup.bare) {
             self.screen.apply(patch);
@@ -353,12 +356,15 @@ impl<'a> Replay<'a> {
             super::measure::rest(start, self.setup.hz);
         }
     }
-    /// Until the scene is there. The clock of the trip stands still.
+    /// Until the scene is there. The clock of the trip and the time of day
+    /// stand still.
     fn open(&mut self) -> Result<(), String> {
         let start = Instant::now();
         while self.game.opening() {
             std::thread::sleep(Duration::from_millis(5));
+            let before = self.clock;
             self.step();
+            self.waited += self.clock - before;
         }
         let [opened, built, drawn] = self.game.took.map(|t| t.as_secs_f64() * 1e3);
         println!("장면 준비 {:.0} ms: 열기까지 {opened:.0}, 주변까지 {built:.0}, 첫 그림까지 {drawn:.0}", start.elapsed().as_secs_f64() * 1e3);
