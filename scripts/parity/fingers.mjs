@@ -2,11 +2,13 @@
 // replay of the native game, and compare the trip, the camera and the touch
 // controls after every step.
 //   node scripts/parity/fingers.mjs <folder> [--device phone] [--wide] [--steps 300] [--seed 1] [--trip "K3 1 옥수"] [--ride | --menu] [--given "tap 200 300,run 5"] [--web-only | --native-only]
-// Steps are chosen at random while the page runs: "tap x y", "twice x y", "down id x y",
-// "move id x y", "up id", "run seconds" and "derail". The clock of the trip and
-// of the controls, which fade and close by themselves, moves in "run" only, by
-// 64 frames in a second. With --menu the fingers stay on the start screen: its
-// map, its buttons and the sheets. --native-only repeats what --web-only left there.
+// Steps are chosen at random while the page runs: "tap x y", "twice x y",
+// "down id x y", "move id x y", "up id", "run seconds", "derail" and "turn" for
+// the phone on its side and back. The clock of the trip and of the controls,
+// which fade and close by themselves, moves in "run" only, by 64 frames in a
+// second. With --menu the fingers stay on the start screen: its map, its
+// buttons and the sheets. --native-only repeats what --web-only left there.
+// --picture keeps the last moment as web.png and app.png.
 import {execFile} from 'node:child_process'
 import {mkdir,readFile,writeFile} from 'node:fs/promises'
 import {join,resolve} from 'node:path'
@@ -16,7 +18,7 @@ import {openBrowser} from './web.mjs'
 
 const {values:o,positionals:[folder]}=parseArgs({allowPositionals:true,options:{
   device:{type:'string',default:'phone'},wide:{type:'boolean'},steps:{type:'string',default:'300'},seed:{type:'string',default:'1'},trip:{type:'string',default:'K3 1 옥수'},
-  ride:{type:'boolean'},menu:{type:'boolean'},given:{type:'string'},all:{type:'boolean'},'web-only':{type:'boolean'},'native-only':{type:'boolean'}}})
+  ride:{type:'boolean'},menu:{type:'boolean'},given:{type:'string'},picture:{type:'boolean'},all:{type:'boolean'},'web-only':{type:'boolean'},'native-only':{type:'boolean'}}})
 if(!folder){console.error('fingers.mjs <결과 폴더> [--device phone|small|tablet] [--wide] [--steps 300] [--seed 1]');process.exit(2)}
 const out=resolve(folder)
 await mkdir(out,{recursive:true})
@@ -25,7 +27,8 @@ const [size,scale,upright,flat]={
   phone:[[402,874],3,[62,0,34,0],[0,62,20,62]],small:[[375,667],2,[0,0,0,0],[0,0,0,0]],
   tablet:[[820,1180],2,[0,0,20,0],[0,0,20,0]],mini:[[744,1133],2,[0,0,20,0],[0,0,20,0]]
 }[o.device]
-const [width,height]=o.wide?size.toReversed():size,insets=o.wide?flat:upright
+let wide=!!o.wide,[width,height]=wide?size.toReversed():size
+const insets=()=>wide?flat:upright
 const base=(process.env.PARITY_WEB||'http://127.0.0.1:5417').replace(/\/$/,'')
 const prefs={muted:true,quality:'low',light:'real',time:'12:00',weather:'clear',shake:false,assist:false,mouseLook:false,fps:false,volume:.75,terrain:true,roads:true,cars:true,passengers:true}
 const [route,dir,station]=o.trip.split(' '),wall=Date.parse('2026-12-19T12:14:05+09:00'),given=o.given?.split(',')
@@ -63,6 +66,7 @@ function next(at){
     }
     // A field opens the keyboard of the phone.
     const list=free.filter(t=>!/탑승하기|직접 운전|INPUT:text|역 이름/.test(t.name+t.kind)&&(!/역 검색/.test(t.name)||random()<.5))
+    if(r<.03)return 'turn'
     if(at.sheet||r<.5||!at.open.length)return tap(r<.3&&at.sheet?at.targets.filter(t=>t.free&&/닫기/.test(t.name)):list)??'run 1'
     return r<.8?lay('map',...pick(at.open)):r<.95?'tap '+pick(at.open).join(' '):'run 1'
   }
@@ -81,6 +85,7 @@ function next(at){
     return `move ${id} ${f.x} ${f.y}`
   }
   const r=random()
+  if(random()<.02)return 'turn'
   if(at.sheet||at.stage!=='on')return r<.75?tap(free)??'run 1':'run '+pick([.5,2,5])
   if(r<.42&&free.length)return tap(free)
   if(r<.48)return scene()
@@ -106,8 +111,8 @@ if(browser)try{
     const response=await route.fetch()
     await route.fulfill({response,body:(await response.text()).replace(/(^|[^\w.$])begin\(\)\s*\{/,m=>m+launch)})
   })
-  const [top,right,bottom,left]=insets
-  await cdp.send('Emulation.setSafeAreaInsetsOverride',{insets:{top,right,bottom,left}})
+  const cover=([top,right,bottom,left])=>cdp.send('Emulation.setSafeAreaInsetsOverride',{insets:{top,right,bottom,left}})
+  await cover(insets())
   await page.addInitScript(([prefs,wall])=>{
     Date.now=()=>wall
     localStorage.setItem('ts:prefs:v1',JSON.stringify(prefs));localStorage.setItem('seoul:install-guide:v1','1')
@@ -207,6 +212,13 @@ if(browser)try{
       s.phase='driving';s.speed=26;s.derail('overspeed',0,1)
       g.hud.update(g.rate)
     })
+    else if(word==='turn'){
+      wide=!wide;[width,height]=[height,width]
+      await cover(insets())
+      await page.setViewportSize({width,height})
+      await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))
+      await page.waitForTimeout(150)
+    }
     else if(word==='twice')for(const type of ['touchStart','touchEnd','touchStart','touchEnd']){points.set(9,[a,b]);await send(type,9)}
     else if(word==='tap'){points.set(9,[a,b]);await Promise.all([send('touchStart',9),send('touchEnd',9)])}
     else if(word==='down'){points.set(a,[b,c]);await send('touchStart',a)}
@@ -229,16 +241,22 @@ if(browser)try{
     steps.push(step);web.push(await state())
     if(!given&&(web.at(-1).phase==='end'||web.at(-1).stage==='off'))break
   }
+  if(o.picture)await page.screenshot({path:join(out,'web.png')})
 }finally{await browser.close()}
 await writeFile(join(out,'web.json'),JSON.stringify(web.map((at,i)=>[steps[i-1]??'',at]),null,1))
 console.log('웹',steps.length,'단계')
 if(o['web-only'])process.exit()
 
+wide=!!o.wide;[width,height]=wide?size.toReversed():size
 const script=['pick '+o.trip,...o.menu?['run .1']:['run .1','push '+(o.ride?'탑승하기':'직접 운전'),'open'],'hold','state'],where=new Map()
 for(const step of steps){
   const [word,a,b,c]=step.split(' ')
   const tap=[`point down ${a} ${b} 9`,`point up ${a} ${b} 9`]
-  if(word==='tap')script.push('blink',...tap)
+  if(word==='turn'){
+    wide=!wide;[width,height]=[height,width]
+    script.push(`turn ${width}x${height} ${insets()}`)
+  }
+  else if(word==='tap')script.push('blink',...tap)
   else if(word==='twice')script.push('blink',...tap,...tap)
   else if(word==='run')script.push('go',step,'hold')
   else if(word==='derail')script.push(word)
@@ -249,9 +267,10 @@ for(const step of steps){
   }
   script.push('state')
 }
-const play=join(out,'play.txt')
+if(o.picture)script.push('shot '+join(out,'app.png'))
+const play=join(out,'play.txt'),start=o.wide?size.toReversed():size
 await writeFile(play,script.join('\n')+'\n')
-const {stdout}=await promisify(execFile)(binary,['--native','--mute','--hz','64','--wall',String(wall),'--size',width+'x'+height,'--scale',String(scale),'--insets',insets.join(),'--prefs',JSON.stringify(prefs),'--play',play],{maxBuffer:1<<28})
+const {stdout}=await promisify(execFile)(binary,['--native','--mute','--hz','64','--wall',String(wall),'--size',start.join('x'),'--scale',String(scale),'--insets',(o.wide?flat:upright).join(),'--prefs',JSON.stringify(prefs),'--play',play],{maxBuffer:1<<28})
 const native=stdout.split('\n').filter(l=>l.startsWith('state ')).map(l=>JSON.parse(l.slice(6)))
 await writeFile(join(out,'native.json'),JSON.stringify(native.map((at,i)=>[steps[i-1]??'',at]),null,1))
 
