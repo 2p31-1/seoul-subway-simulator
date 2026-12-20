@@ -7,6 +7,9 @@ final class RotationTests: XCTestCase {
     private var app: XCUIApplication!
 
     override func setUp() async throws {
+        #if !DEBUG
+        throw XCTSkip("그림의 크기는 Debug만 알려 준다")
+        #endif
         continueAfterFailure = true
         XCUIDevice.shared.orientation = .portrait
         app = XCUIApplication()
@@ -60,6 +63,7 @@ final class RotationTests: XCTestCase {
     private func tour(_ name: String) {
         app.launch()
         app.fillScreen()
+        app.fillScreenTurned()
         XCTAssertTrue(button("직접 운전").waitForExistence(timeout: 90))
         turn("\(name)-select")
         tap("직접 운전")
