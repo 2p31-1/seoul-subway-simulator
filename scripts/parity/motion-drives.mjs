@@ -172,7 +172,11 @@ export const drives=[
       {at:6,grab:'#driver .knob'},{at:6.5,pull:[0,120]},{at:7,pull:[0,240]},{at:9,lift:true}],seconds:14,every:4},
   {id:'phone-flight',app:true,...upright,note:'휴대폰 세로, 밤의 드론과 활공, 카메라 단추',
     route:'K2',station:'성수',offset:-300,speed:40,notch:2,time:'22:00',acts:[{at:0,tap:'#view',part:.3},{at:1,tap:'[data-sheet=views]'},{at:2,tap:'[data-view=drone]'},
-      {at:8,grab:'#flight [data-flight=right]'},{at:11,lift:true},{at:13,tap:'[data-sheet=views]'},{at:14,tap:'[data-view=glide]'},{at:17,grab:'#flight [data-flight=left]'},{at:19,lift:true}],seconds:24,every:8}
+      {at:8,grab:'#flight [data-flight=right]'},{at:11,lift:true},{at:13,tap:'[data-sheet=views]'},{at:14,tap:'[data-view=glide]'},{at:17,grab:'#flight [data-flight=left]'},{at:19,lift:true}],seconds:24,every:8},
+  {id:'phone-pause',app:true,...upright,note:'휴대폰 세로, 달리다 메뉴에서 일시정지, 화면 전체를 흐리는 덮개',
+    route:'K3',station:'옥수',offset:120,speed:40,acts:[{at:0,tap:'#view',part:.3},{at:2,tap:'[data-sheet=menu]'},{at:3,tap:'#sheet-menu [data-act=pause]'}],seconds:6,every:8},
+  {id:'phone-stops',app:true,...sideways,note:'휴대폰 가로, 달리다 메뉴에서 정차역 목록, 화면 전체를 흐리는 덮개',
+    route:'K3',station:'옥수',offset:120,speed:40,acts:[{at:0,tap:'#view',part:.3},{at:2,tap:'[data-sheet=menu]'},{at:3,tap:'#sheet-menu [data-act=line]'}],seconds:6,every:8}
 ]
 const base={dir:1,offset:0,view:'cab',yaw:0,pitch:0,time:'12:00',date:'2026-03-20',weather:'clear',speed:0,notch:0,
   doors:false,hud:false,headlight:true,foglight:false,size:[1440,810],elapsed:3,tags:[],shake:false,hold:[],fps:30}
