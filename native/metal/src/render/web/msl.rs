@@ -1,8 +1,9 @@
 //! Metal 셰이더 언어의 판에 상한을 둔다.
 //!
 //! wgpu는 OS가 아는 가장 새 판으로 컴파일한다. 새 판일수록 표준 헤더의 텍스처 템플릿이 커서, 소스를
-//! 처음 컴파일하는 시간이 몇 배 길다. `texture2d<float>`를 적기만 해도 4.0은 150 ms쯤 쓴다. 여기서
-//! 쓰는 셰이더에는 2.2까지의 기능만 있다. wgpu에는 판을 고르는 설정이 없어 값을 받는 자리에서 낮춘다.
+//! 처음 컴파일하는 시간이 몇 배 길다. `texture2d<float>`를 적기만 해도 4.0은 150 ms쯤 쓴다. wgpu에는
+//! 판을 고르는 설정이 없어 값을 받는 자리에서 낮춘다. naga는 wgpu가 고른 원래의 판으로 검사하므로,
+//! 상한보다 새 기능을 쓰면 빌드나 시뮬레이터가 아니라 실기기의 컴파일러에서야 실패한다.
 use objc2::{
     msg_send,
     rc::Retained,
@@ -11,8 +12,9 @@ use objc2::{
 };
 use std::sync::{Once, OnceLock};
 
-/// 무게중심 좌표를 조각 셰이더에서 읽을 수 있는 첫 판.
-const NEWEST: usize = 2 << 16 | 2;
+/// 무게중심 좌표(`[[barycentric_coord]]`)를 조각 셰이더에서 읽을 수 있는 첫 판. macOS는 2.2지만 iOS는
+/// 2.3이다. 시뮬레이터의 GPU는 이 기능이 없다고 알려, 이 값이 낮아도 시뮬레이터에서는 드러나지 않는다.
+const NEWEST: usize = if cfg!(target_os = "ios") { 2 << 16 | 3 } else { 2 << 16 | 2 };
 
 type Set = unsafe extern "C-unwind" fn(&AnyObject, Sel, usize);
 static PLAIN: OnceLock<Set> = OnceLock::new();
