@@ -41,6 +41,19 @@ pub fn chart_size(s: &Space) -> [f32; 2] {
     let wide = (0.94 * s.width).min(690.).min(s.width - 34.);
     if s.small() { [wide - 26., (0.25 * s.height).clamp(150., 225.)] } else { [wide - 48., (0.27 * s.height).clamp(140., 245.)] }
 }
+/// Height of the sheet while it looks for trains, as Chromium lays it out on
+/// screens with one and with two pixels per point.
+pub(super) fn empty_height(s: &Space, grid: f32) -> f32 {
+    let [title, notes, message] = if grid > 1. { [27., 15., 17.5] } else { [26., 16., 18.] };
+    let chart = chart_size(s)[1];
+    if s.small() {
+        // Border and padding, title, fields, diagram, notes, message.
+        let fields = if s.width > s.height { 44. } else { 95. };
+        26. + 52. + fields + 13. + chart + notes + 12. + message
+    } else {
+        48. + title + 22. + 44. + 19. + chart + notes + 12. + message
+    }
+}
 pub fn train_row_height(small: bool, grid: f32) -> f32 {
     let tall = line_height(Type::new(13., 400., WHITE), grid) + 25.;
     if small { tall.max(48.) } else { tall }

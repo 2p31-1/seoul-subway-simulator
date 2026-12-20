@@ -218,6 +218,9 @@ pub struct Style {
     pub scale: f32,
     /// Starts on a whole point, like dialogs of the browser.
     pub whole: bool,
+    /// Where its top was when it was painted first, in points. The browser
+    /// then moved the picture by whole pixels and did not draw it again.
+    pub began: Option<f32>,
     /// Stays where it would be if a box around were not `whole`.
     pub unmoved: bool,
     /// Frosted glass over the scene and everything drawn before.
@@ -271,6 +274,7 @@ pub const BLOCK: Style = Style {
     shift: [0.; 2],
     scale: 1.,
     whole: false,
+    began: None,
     unmoved: false,
     blur: 0.,
     column: false,
