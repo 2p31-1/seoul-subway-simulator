@@ -71,6 +71,19 @@ type Opened = (Box<Renderer>, Result<Scenery, String>);
 struct Finger {
     id: u64,
     at: [f32; 2],
+    /// Where it came down, as long as this may still become a tap.
+    tap: Option<[f32; 2]>,
+    /// It came soon after another tap there.
+    second: bool,
+}
+/// Two taps on the scene are a double click within this time between them and
+/// this distance, and a finger which moves further does not tap. Measured in
+/// Chrome as it plays a phone.
+const AGAIN: f64 = 420.;
+const NEAR: f32 = 20.;
+const STEADY: f32 = 15.;
+fn apart(a: [f32; 2], b: [f32; 2]) -> f32 {
+    (a[0] - b[0]).hypot(a[1] - b[1])
 }
 
 pub struct Native {
@@ -100,6 +113,8 @@ pub struct Native {
     pub pressed: bool,
     /// Distance of two fingers.
     spread: f64,
+    /// When and where a finger last tapped the scene.
+    tapped: Option<(f64, [f32; 2])>,
     now: f64,
     wall: f64,
     /// The camera moved while the trip stands still.
@@ -210,6 +225,7 @@ impl Native {
             over: false,
             pressed: false,
             spread: 0.,
+            tapped: None,
             now: 0.,
             wall: 0.,
             moved: false,
@@ -349,12 +365,19 @@ impl Native {
     fn hold(&mut self, id: u64, at: [f32; 2]) {
         self.look(|scene| scene.follow_mouse(0., 0.));
         self.fingers.retain(|f| f.id != id);
-        self.fingers.push(Finger { id, at });
+        self.fingers.push(Finger { id, at, tap: None, second: false });
         self.spread = 0.;
     }
     fn point(&mut self, phase: Phase, id: u64, at: [f32; 2], touch: bool, used: bool) {
         match phase {
-            Phase::Down if !used => self.hold(id, at),
+            Phase::Down if !used => {
+                let second = self.tapped.take().is_some_and(|(then, p)| self.now - then <= AGAIN && apart(p, at) <= NEAR);
+                self.hold(id, at);
+                let alone = touch && self.fingers.len() == 1;
+                for f in &mut self.fingers {
+                    (f.tap, f.second) = (alone.then_some(at), second);
+                }
+            }
             Phase::Move => {
                 let Some(finger) = self.fingers.iter_mut().find(|f| f.id == id) else {
                     if !touch {
@@ -371,6 +394,7 @@ impl Native {
                 };
                 let [dx, dy] = [at[0] - finger.at[0], at[1] - finger.at[1]].map(f64::from);
                 finger.at = at;
+                finger.tap = finger.tap.filter(|&from| apart(from, at) < STEADY);
                 if let [a, b] = &self.fingers[..] {
                     let distance = f64::from((a.at[0] - b.at[0]).hypot(a.at[1] - b.at[1]));
                     let before = std::mem::replace(&mut self.spread, distance);
@@ -381,8 +405,18 @@ impl Native {
                     self.look(|scene| scene.world.view.drag(dx, dy, touch));
                 }
             }
-            Phase::Up | Phase::Cancel => self.fingers.retain(|f| f.id != id),
-            Phase::Down => (),
+            Phase::Up | Phase::Cancel => {
+                let Some(i) = self.fingers.iter().position(|f| f.id == id) else { return };
+                let finger = self.fingers.remove(i);
+                if phase == Phase::Up && finger.tap.is_some() {
+                    if finger.second {
+                        self.reset_view();
+                    } else {
+                        self.tapped = Some((self.now, at));
+                    }
+                }
+            }
+            Phase::Down => self.tapped = None,
         }
     }
     /// The free mouse no longer turns the head.
@@ -438,6 +472,10 @@ impl Native {
             sim.derail(Cause::Overspeed, 0, 1.);
         };
         self.with(|session, scene| scene.map(|scene| session.set_up(scene, accident)));
+    }
+    /// The next tap is not the second of two. For replays, whose clock stands.
+    pub fn blink(&mut self) {
+        self.tapped = None;
     }
     /// Clicked twice on the scene.
     pub fn reset_view(&mut self) {

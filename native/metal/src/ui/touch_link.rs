@@ -165,6 +165,7 @@ impl Link {
         self.covered = read.dialog;
         self.felt = read.felt.map(haptic).or(self.felt);
         (self.hud.still, self.hud.steady) = (self.comfort.still, self.comfort.steady);
+        self.hud.follow(read.trip.phase);
         self.hud.update(&journey, &read.trip, &read.show, self.time);
         self.read = Some((read, journey));
         Ok(())

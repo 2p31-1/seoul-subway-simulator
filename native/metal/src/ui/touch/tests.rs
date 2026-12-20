@@ -366,6 +366,7 @@ fn gestures_match_the_web() {
         let mut trip = first.clone();
         let mut hud = TouchHud::new(Screen::new(393., 852., 2., [0.; 4]), 0.);
         hud.still = true;
+        hud.follow(trip.phase);
         hud.update(&journey, &trip, &scene, 0.);
         let calls = std::cell::RefCell::new(Vec::<String>::new());
         let apply = |hud: &mut TouchHud, trip: &mut Trip| {
@@ -449,6 +450,7 @@ fn gestures_match_the_web() {
                     trip.ato = set["ato"] == true;
                     trip.ato_available = set["atoAvailable"] == true;
                     trip.reverser = number(&set["reverser"]) as i32;
+                    hud.follow(trip.phase);
                 }
                 _ => (),
             }
