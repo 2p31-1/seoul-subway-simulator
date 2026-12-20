@@ -105,7 +105,19 @@ cargo run --release -p seoul-render --example world -- K1 용산 1 exterior 결�
 | 조각 셰이더 | 84 ms | 122 ms | 144 ms | 298 ms | 334 ms |
 | 정점 셰이더 | 32 ms | 51 ms | 63 ms | 80 ms | 83 ms |
 
-`msl.rs`가 판의 상한을 2.2로 둔다. wgpu에 이 설정이 없어 `MTLCompileOptions`가 판을 받는 메서드를 바꿔 건다. 2.2 뒤에 생긴 기능을 셰이더에 쓰려면 상한을 함께 올려야 한다. 역 반사에만 쓰는 파이프라인은 줄의 뒤로 떼어(`warm::apart`) 첫 화면이 기다리지 않는다. 떼어 낸 쪽도 셰이더 모듈은 본 화면의 것을 함께 쓴다(`warm::once`). 파이프라인은 자기를 만든 모듈을 놓지 않으므로 따로 만들면 모듈이 두 벌씩 남아 앱의 힙이 약 50 MB 늘어난다.
+`msl.rs`가 판의 상한을 macOS는 2.2, iOS는 2.3으로 둔다. wgpu에 이 설정이 없어 `MTLCompileOptions`가 판을 받는 메서드를 바꿔 건다. 그 뒤에 생긴 기능을 셰이더에 쓰려면 상한을 함께 올려야 한다.
+
+**iOS의 상한이 다른 까닭.** 화면 미분을 쓰는 셰이더는 무게중심 좌표(`[[barycentric_coord]]`)를 읽는데, 이 기능은 macOS에서는 2.2부터, iOS에서는 2.3부터 있다. 처음에는 두 쪽 모두 2.2로 두어 iPhone에서 이 셰이더를 쓰는 장면이 열리지 않았다(통합 10회차부터 18회차까지의 iOS 판, 동인천발 용산급행에서 신고됨). 앱의 MSL 300종 중 96종이 여기에 걸렸다. 빌드와 시뮬레이터에서는 드러나지 않았다. naga는 wgpu가 고른 원래의 판으로 검사하고, 시뮬레이터의 GPU는 무게중심 좌표가 없다고 알려 다른 셰이더를 쓰기 때문이다.
+
+셰이더나 상한을 바꾸면 실기기용으로 미리 컴파일해 본다. Xcode의 Metal Toolchain이 있어야 하며 `scripts/check.sh`도 이것을 부른다. 기기의 GPU용으로 바꾸는 마지막 단계는 보지 못한다.
+
+```sh
+xcodebuild -downloadComponent MetalToolchain   # 한 번만
+python3 scripts/check-msl.py                   # msl.rs에 적힌 상한으로 iOS와 macOS용
+python3 scripts/check-msl.py ios-metal2.2      # 다른 판을 시험할 때
+```
+
+역 반사에만 쓰는 파이프라인은 줄의 뒤로 떼어(`warm::apart`) 첫 화면이 기다리지 않는다. 떼어 낸 쪽도 셰이더 모듈은 본 화면의 것을 함께 쓴다(`warm::once`). 파이프라인은 자기를 만든 모듈을 놓지 않으므로 따로 만들면 모듈이 두 벌씩 남아 앱의 힙이 약 50 MB 늘어난다.
 
 노선을 고른 뒤 옥수의 첫 화면까지(M2 Pro, 새 번들 ID, 번갈아 4회). 다른 시험이 남아 있어 완전히 조용하지는 않았다.
 
