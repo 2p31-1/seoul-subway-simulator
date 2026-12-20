@@ -74,6 +74,7 @@ pub enum Object {
     MorphSize,
 }
 
+#[derive(Clone)]
 pub struct Shader {
     pub objects: Vec<(Object, Slot)>,
     /// 패스 묶음의 자리. 이름은 [`Gpu::names`]의 번호다.
