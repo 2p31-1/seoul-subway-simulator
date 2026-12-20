@@ -245,8 +245,15 @@ impl<A> Tree<A> {
             n.nudge = [(at[0] - m.e) as f32, (at[1] - m.f) as f32];
             [m.e, m.f] = at;
         }
+        if let Some(y) = n.style.began {
+            let k = f64::from(self.grid);
+            let pixel = |v: f64| (v * k + 0.5).floor() / k;
+            let at = f64::from(y) + pixel(m.f) - pixel(f64::from(y));
+            n.nudge = [0., (at - m.f) as f32];
+            m.f = at;
+        }
         let mut moved = moved;
-        if n.style.whole {
+        if n.style.whole || n.style.began.is_some() {
             moved = n.nudge;
         } else if n.style.unmoved {
             [m.e, m.f] = [m.e - f64::from(moved[0]), m.f - f64::from(moved[1])];

@@ -14,7 +14,7 @@ use crate::{
     },
     desk::{self, Layer, Show, Window},
     edit::{Clock, Edit, Key, Line, Part},
-    prefs::{LIGHTS, Prefs, QUALITIES, WEATHERS, valid_time},
+    prefs::{LIGHTS, MANUAL, Prefs, QUALITIES, WEATHERS, valid_time},
     sheet::{self, Popup, Search, Settings, Sheet, Table, chart_size},
     start::{
         self, Space, Start,
@@ -107,9 +107,17 @@ enum Screen {
 }
 enum Open {
     Search { line: Line, found: Vec<(usize, usize)> },
-    Settings,
+    Settings(Scenery),
     Help,
     Trains(Box<Trains>),
+}
+/// What the two fields for the time of the scenery show. They keep it while
+/// the sheet is open, also where the settings could not follow.
+struct Scenery {
+    /// As [`Clock::shown`].
+    time: String,
+    /// In [`LIGHTS`].
+    light: usize,
 }
 /// The field which takes the keyboard.
 #[derive(Clone, Copy, PartialEq)]
@@ -442,7 +450,8 @@ impl Interface {
         self.booking = Some(train);
     }
     pub fn settings(&mut self) {
-        self.sheet(Open::Settings);
+        let time = self.prefs.fixed_time().map_or_else(|| self.today(), str::to_owned);
+        self.sheet(Open::Settings(Scenery { time, light: self.light() }));
         self.scrolls.remove(&Act::Sheet);
     }
     pub fn help(&mut self) {
@@ -601,6 +610,12 @@ impl Interface {
             (self.from, self.ring) = (self.start_of_tab(), None);
             let numbered = |i: usize| (before[i], before[..i].iter().filter(|a| **a == before[i]).count());
             self.before = (0..before.len()).rev().map(numbered).find(|&f| self.there(f));
+            // The button of a passenger for the stops lies behind all of the
+            // driver's, which come when it goes.
+            if let Some((Act::Line, 1..)) = self.from {
+                let last = [Act::Assist, Act::Emergency, Act::Power].map(|act| (act, 0));
+                self.before = last.into_iter().find(|&f| self.there(f)).or(self.before);
+            }
         }
         let stops = view.is_some_and(|v| v.layer == Some(Layer::Stops));
         if std::mem::replace(&mut self.stops, stops) != stops {
@@ -724,7 +739,7 @@ impl Interface {
         let words = crate::touch::reading::clock(clock);
         let time = self.prefs.fixed_time().unwrap_or(&words[..5]).to_owned();
         let booked = self.booking.as_ref().map(|b| b.describe(&self.catalog, self.pick.route));
-        let (query, light) = (self.query(), self.light());
+        let query = self.query();
         let field = self.focus.map(|f| f.act());
         self.hands.focus = field.or(self.ring.filter(|_| !self.unseen));
         (self.hands.twins, self.hands.seen) = (if field.is_some() { 0 } else { self.twin }, 0);
@@ -791,7 +806,7 @@ impl Interface {
                 Some(Focus::Clock(a, c)) if a == act => c.shown(),
                 _ => else_is.to_owned(),
             };
-            let (scene_time, train_time);
+            let train_time;
             let sheet = match open {
                 Open::Search { line, found } => Sheet::Search(Search {
                     catalog: &self.catalog,
@@ -802,12 +817,11 @@ impl Interface {
                     found,
                     scroll: offset(Act::Results),
                 }),
-                Open::Settings => {
+                Open::Settings(scenery) => {
                     on = self.prefs.on();
-                    scene_time = typed(Act::SceneTime, &time);
                     settings = Settings {
-                        light: LIGHTS[light].1,
-                        time: &scene_time,
+                        light: LIGHTS[scenery.light].1,
+                        time: &scenery.time,
                         typed: part(Act::SceneTime),
                         weather: WEATHERS.iter().position(|w| *w == self.prefs.weather).unwrap_or(0),
                         on: &on,
@@ -898,9 +912,14 @@ impl Interface {
     }
     fn light(&self) -> usize {
         if !self.prefs.time.is_empty() {
-            return LIGHTS.len() - 1;
+            return MANUAL;
         }
         LIGHTS.iter().position(|l| l.0 == self.prefs.light).unwrap_or(0)
+    }
+
+    /// The time of day now.
+    fn today(&self) -> String {
+        crate::touch::reading::clock(self.clock)[..5].to_owned()
     }
 
     // Input.
@@ -1009,11 +1028,17 @@ impl Interface {
     /// A field of time was changed with the keyboard.
     fn retime(&mut self, act: Act, c: Clock) {
         let time = c.time();
+        if let (Act::SceneTime, Some(Open::Settings(scenery))) = (act, &mut self.open) {
+            scenery.time = c.shown();
+            if !time.is_empty() {
+                scenery.light = MANUAL;
+            }
+        }
         match act {
             Act::TrainTime => self.set_time(act, c.shown()),
             // Without a time, the trip begins now.
             Act::StartTime if time.is_empty() => {
-                let now = crate::touch::reading::clock(self.clock)[..5].to_owned();
+                let now = self.today();
                 self.focus = Some(Focus::Clock(act, Clock::new(&now, c.part)));
                 self.set_time(act, time);
             }
@@ -1274,6 +1299,7 @@ impl Interface {
         let part = if x < noon { Part::Noon } else if x < noon + wide("00") + 4. { Part::Hour } else { Part::Minute };
         let time = match (&self.open, act) {
             (Some(Open::Trains(t)), Act::TrainTime) => t.time.clone(),
+            (Some(Open::Settings(scenery)), Act::SceneTime) => scenery.time.clone(),
             _ => match self.prefs.fixed_time() {
                 Some(t) => t.to_owned(),
                 None => self.shown_time(act),
@@ -1448,12 +1474,20 @@ impl Interface {
     pub fn train(&self) -> Option<&str> {
         self.booking.as_ref().map(|b| b.day.runs[b.run].number.as_str())
     }
+    /// The choice of the time of day and the time in the settings, for
+    /// comparisons. The time is empty while a part of it is blank.
+    pub fn scenery(&self) -> Option<(usize, String)> {
+        match &self.open {
+            Some(Open::Settings(s)) => Some((s.light, Clock::new(&s.time, Part::Noon).time())),
+            _ => None,
+        }
+    }
     /// The name of the open sheet, for comparisons.
     pub fn sheet_name(&self) -> &'static str {
         match self.open {
             None => "",
             Some(Open::Search { .. }) => "역 검색",
-            Some(Open::Settings) => "환경 설정",
+            Some(Open::Settings(_)) => "환경 설정",
             Some(Open::Help) => "조작 방법",
             Some(Open::Trains(_)) => "열차 시간표",
         }
@@ -1761,7 +1795,10 @@ impl Interface {
                 let list: Vec<_> = c.stations(self.pick.route).map(|(i, _)| i).collect();
                 (list.iter().map(|&i| c.label(self.pick.route, i)).collect(), list.iter().position(|&i| i == self.pick.stop).unwrap_or(0))
             }
-            Choice::Light => (LIGHTS.iter().map(|l| name(l.1)).collect(), self.light()),
+            Choice::Light => (LIGHTS.iter().map(|l| name(l.1)).collect(), match &self.open {
+                Some(Open::Settings(scenery)) => scenery.light,
+                _ => self.light(),
+            }),
             Choice::Quality => (QUALITIES.iter().map(|q| name(q.1)).collect(), QUALITIES.iter().position(|q| q.0 == self.prefs.quality).unwrap_or(0)),
             Choice::Day | Choice::Kind => {
                 let Some(Open::Trains(t)) = &self.open else { return None };
@@ -1790,7 +1827,11 @@ impl Interface {
             self.list = Some(l);
             return;
         }
-        self.pick_entry(l.choice, i);
+        // The entry which is chosen already changes nothing, so that a train
+        // of the timetable stays booked.
+        if self.entries(l.choice).is_some_and(|(_, _, at)| at != i) {
+            self.pick_entry(l.choice, i);
+        }
     }
     fn pick_entry(&mut self, choice: Choice, i: usize) {
         let c = &self.catalog;
@@ -1814,12 +1855,16 @@ impl Interface {
                 self.choose(c.choose(self.pick.route, stop, self.pick.way), true);
             }
             Choice::Light => {
-                if LIGHTS[i].0 == "manual" {
-                    let time = self.shown_time(Act::SceneTime);
-                    self.set_time(Act::SceneTime, time.clone());
-                    self.focus = Some(Focus::Clock(Act::SceneTime, Clock::new(&time, Part::Hour)));
+                let now = self.today();
+                let Some(Open::Settings(scenery)) = &mut self.open else { return };
+                scenery.light = i;
+                if i == MANUAL {
+                    let c = Clock::new(&scenery.time, Part::Noon);
+                    self.focus = Some(Focus::Clock(Act::SceneTime, c));
+                    self.retime(Act::SceneTime, c);
                 } else {
                     (self.prefs.light, self.prefs.time) = (LIGHTS[i].0.into(), String::new());
+                    scenery.time = self.prefs.fixed_time().map_or(now, str::to_owned);
                     self.requests.push(Request::Prefs);
                 }
             }

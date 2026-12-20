@@ -78,10 +78,11 @@ pub fn sheet(ui: &mut Ui<Act>, sheet: &Sheet, space: &Space, scroll: f32) {
         max: [Auto, Px(tall)],
         overflow: Overflow::Scroll,
         position: Position::Relative,
-        // Chromium gives the timetable a layer of its own, which starts on
-        // a whole pixel. Its diagram and its list are others, which do not
-        // follow. On phones all sheets do, in points.
-        whole: if space.touch { ui.scale > 1. } else { matches!(sheet, Sheet::Timetable(_)) && !small },
+        // On phones all sheets start on a whole point.
+        whole: space.touch && ui.scale > 1.,
+        // The timetable opens before its trains are there. Its diagram and
+        // its list are layers of their own, which do not follow.
+        began: (matches!(sheet, Sheet::Timetable(_)) && !space.touch).then(|| (height - timetable::empty_height(space, ui.tree.grid)) / 2.),
         ..COLUMN.width(wide).pad(all(if small { 12. } else { 23. })).round(20.).line(1., css("#364252")).fill(css("#141e2b"))
     };
     let panel = ui.solid(Act::Sheet, panel, |_| ());
