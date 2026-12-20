@@ -38,6 +38,15 @@ shot cheongdam-night.png --route K7 --station 자양 --offset 350 --view front -
 shot route-map.png --route K5M --station 강동 --offset 430 --map
 shot gapyeong.jpg --route Kf --station P134 --offset 1592 --eye 48460,94,-28337 --look-at 48422,73,-28445 --fov 48 --hide-hud
 
+shot live-cab.jpg --route K3 --station 옥수 --offset 250 --speed 69 --notch 4
+shot live-train.jpg --route K3 --station 옥수 --offset 260 --speed 70 --notch 4 --view exterior
+shot live-saloon.jpg --route K3 --station 옥수 --view passenger --doors
+shot live-night.jpg --route K7 --station 자양 --offset 350 --speed 64 --notch 4 --time 20:30
+shot live-drone.jpg --route K1 --station 용산 --offset 1400 --speed 50 --view drone
+shot live-hanyang.jpg --route K2 --station 한양대 --view drone --hide-hud
+shot live-select.jpg --route K3 --station 옥수 --menu
+shot native-cab.jpg --route K7 --station 자양 --offset 440 --speed 33 --notch 4
+
 side hanyang-outer.jpg --route K2 --station 한양대 --direction -1
 shot hanyang-platform.jpg --route K2 --station 한양대 --direction -1 --offset -310 --time 09:52 \
     --eye 5800.98,25.19,1073.00 --look-at 5811.93,20.26,1113.00 --fov 49 --hide-hud

@@ -129,7 +129,8 @@ impl Trains {
         if !self.any(self.kind) {
             self.kind = Kind::All;
         }
-        let (h, m) = self.time.split_once(':').unwrap_or(("0", "0"));
+        // Midnight while a part of the time is blank.
+        let (h, m) = self.time.split_once(':').filter(|_| crate::edit::parts(&self.time).is_none()).unwrap_or(("0", "0"));
         let number = |s: &str| s.parse::<f64>().unwrap_or(0.);
         let mut t = number(h) * 3600. + number(m) * 60.;
         // The service day ends at three in the morning.

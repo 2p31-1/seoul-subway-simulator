@@ -248,10 +248,13 @@ impl Interface {
     pub(super) fn order(&self, i: usize) -> usize {
         let nodes = &self.tree.nodes;
         match nodes[i].action {
-            Some(Act::Branch(n)) if nodes.iter().skip(i).any(|n| n.action == Some(Act::Hide)) || !self.layered => {
+            // Those of the results are in their panel, above the shade.
+            Some(Act::Branch(n)) => {
                 let end = nodes.iter().position(|n| n.action == Some(Act::Shade)).unwrap_or(nodes.len());
-                end * 8 - 7 + usize::from(n).min(6)
+                if i < end { end * 8 - 7 + usize::from(n).min(6) } else { i * 8 }
             }
+            // In a small window it stands behind the station.
+            Some(Act::Choose(Choice::Car)) => self.place(Act::Choose(Choice::Route)).map_or(i, |route| route.min(i)) * 8 - 1,
             _ => i * 8,
         }
     }

@@ -38,7 +38,8 @@ cd native/metal
 TOUCH_REFERENCE=<기준 폴더> TOUCH_OUTPUT=<그림 폴더> cargo test --release --locked --target-dir target -- --ignored --nocapture ui::touch
 ```
 
-- **배치와 그림**: 기기 크기 16개에서 상태 57개를 Chromium으로 저장한다. 같은 운행 값으로 네이티브 화면을 만들어 글자와 그림의 좌표(허용 0.06px), 크게(48단계 넘게) 다른 화소의 비율, 가시 비율을 비교한다. 모의 브라우저는 상자를 CSS 1px 단위로 맞추므로 시험에서만 `Screen::whole_points`를 켠다. 실제 화면은 기기 화소 단위로 맞춘다.
+- **배치와 그림**: 기기 크기 16개에서 상태 57개를 Chromium으로 저장한다. 같은 운행 값으로 네이티브 화면을 만들어 글자와 그림의 좌표(허용 0.06px), 크게(48단계 넘게) 다른 화소의 비율, 가시 비율을 비교한다. 모의 브라우저는 상자를 CSS 1px 단위로 맞추므로 시험에서만 `Screen::whole_points`를 켠다. 실제 화면은 기기 화소 단위로 맞춘다. 배율은 2배가 기본이고 `--scale 3`으로 iPhone의 3배 기준을 만든다. 실제 배율 3으로 띄운 Chrome은 기준으로 쓰지 않는다. 그쪽은 글줄 높이를 기기 화소로 반올림하지만(Inter 12px에서 14.67), WebKit은 배율 1·2·3 모두에서 pt로 반올림한다(15, macOS WebKit으로 잼). 한글이 든 줄은 WebKit이 반올림하지 않아(15.75) 앱(16)과 조금 다르다.
+- **WebKit과의 거리**: `node scripts/touch-reference.mjs <폴더> --webkit --scale 3`이 같은 상태를 이 Mac의 WebKit으로 배치한다. 창은 띄우지 않고 좌표만 저장한다. `WEBKIT_REFERENCE=<폴더>`와 `stands_like_webkit` 시험이 글줄의 기준선을 견준다. iPhone 네 크기에서 가로 0.5pt, 세로 1pt 안이다. 터치 화면과 안전 영역은 CSS 조건을 바꿔 흉내 내므로 iOS의 Safari 그대로는 아니다.
 - **레버와 판**: 무작위 손가락 동작 160묶음 3,840개를 웹 `TouchHud`에 주고 명령, 노치, 보조 표시, 열린 판, 상황별 버튼을 기록했다(`touch/gestures.json`). 브라우저 없이 `cargo test`가 같은 동작을 재생해 모두 같은지 본다. 다시 기록할 때는 `touch-reference.mjs --gestures <파일>`을 쓴다.
 - **누르는 크기와 겹침**: 열 가지 화면 크기와 왼손 배치에서 레버와 다른 버튼이 겹치지 않고 버튼이 44pt 이상인지 확인한다. 폭 320에서 시점 판의 타일만 40pt다(웹과 같음).
 

@@ -506,6 +506,21 @@ fn the_tab_key_comes_to_the_branches_last() {
     assert!(tab(false).contains("분기"));
     assert_eq!(tab(false), "정차역과 현재 위치");
     assert_eq!(tab(false), "시간 배속");
+    // Also before the menu, and where a small window draws them elsewhere.
+    let window = seoul_ui::desk::Window { width: 640., height: 400., scale: 1. };
+    p.session.ui.resize(window, false, [0.; 4]);
+    p.session.press(p.scene.as_mut(), "KeyP", true, Held::default());
+    p.frame();
+    p.frame();
+    let mut names = vec![];
+    for _ in 0..60 {
+        p.session.press(p.scene.as_mut(), "Tab", true, Held::default());
+        p.frame();
+        names.push(p.session.ui.ringed().unwrap().0);
+    }
+    let menu = names.iter().position(|n| n == "계속 운행").unwrap();
+    assert!(names[menu - 1].contains("분기"), "{names:?}");
+    assert!(!names[menu + 1].contains("분기"), "{names:?}");
 }
 
 /// The page has the list of the stops at its very end, so that the Tab key
@@ -527,4 +542,30 @@ fn the_tab_key_begins_anew_after_the_stops() {
     }
     assert_eq!(p.session.game().unwrap().stage, Stage::Pause);
     assert_eq!(p.session.ui.ringed().unwrap().0, "정차역과 현재 위치");
+}
+
+/// The button which shows the instruments again is behind them all and before
+/// the menu, which shows them as well.
+#[test]
+fn the_tab_key_goes_on_behind_the_instruments() {
+    for (code, next) in [("KeyP", "계속 운행"), ("KeyH", "정차역과 현재 위치")] {
+        let mut p = Player::new(1440., 1300.);
+        let line = p.session.network().iter().find(|l| l.code == "K4").unwrap();
+        let index = line.stops.iter().position(|s| s.name == "이촌").unwrap();
+        let pick = Pick { key: "K4".into(), index, dir: 1., booking: None, vehicle: "312025".into() };
+        p.session.set_out(pick, Mode::Drive);
+        p.frame();
+        p.frame();
+        let press = |p: &mut Player, code: &str| {
+            p.session.press(p.scene.as_mut(), code, true, Held::default());
+            p.session.press(p.scene.as_mut(), code, false, Held::default());
+            p.frame();
+            p.frame();
+            p.session.ui.ringed().map(|r| r.0)
+        };
+        press(&mut p, "KeyH");
+        assert_eq!(press(&mut p, "Tab").as_deref(), Some("계기판 표시"));
+        assert_eq!(press(&mut p, code), None);
+        assert_eq!(press(&mut p, "Tab").as_deref(), Some(next));
+    }
 }
