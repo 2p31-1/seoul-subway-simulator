@@ -122,12 +122,21 @@ final class NativeGameView: UIView {
         resize()
     }
 
+    /// What the content keeps clear of. In a window on an iPad that is also
+    /// the system's window controls at the top left, and the status bar when
+    /// the window touches the top of the screen.
+    private var edges: UIEdgeInsets {
+        guard #available(iOS 26.0, *), let window, window.bounds.size != window.windowScene?.screen.bounds.size
+        else { return safeAreaInsets }
+        return edgeInsets(for: .safeArea(cornerAdaptation: .vertical))
+    }
+
     private func resize() {
         guard window != nil, bounds.width > 0, bounds.height > 0 else { return }
         let scale = density
         layer.contentsScale = scale
         let width = UInt32((bounds.width * scale).rounded()), height = UInt32((bounds.height * scale).rounded())
-        let edge = safeAreaInsets
+        let edge = edges
         if app == nil {
             open(width, height, scale)
         } else {
@@ -140,7 +149,7 @@ final class NativeGameView: UIView {
     private func open(_ width: UInt32, _ height: UInt32, _ scale: CGFloat) {
         let resources = Bundle.main.resourcePath ?? Bundle.main.bundlePath
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-        let edge = safeAreaInsets
+        let edge = edges
         let options: [String: Any] = [
             "resources": resources,
             "settings": support?.appendingPathComponent("settings.json").path ?? "",
