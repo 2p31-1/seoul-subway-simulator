@@ -370,13 +370,80 @@ fn a_thrown_list_slows_down() {
     let first = offset(&ui);
     let mut last = first;
     let mut steps = Vec::new();
-    while ui.thrown.is_some() {
+    while ui.pan.is_some() {
         frame(&mut ui);
         steps.push(offset(&ui) - last);
         last = offset(&ui);
     }
     assert!(first > 100. && last > first + 200., "{first} {last}");
-    assert!(steps.windows(2).all(|s| s[1] <= s[0] + 0.01), "{steps:?}");
+    // To whole pixels.
+    assert!(steps.windows(2).all(|s| s[1] <= s[0] + 1.01), "{steps:?}");
+}
+
+#[test]
+fn a_list_gives_at_its_end_and_a_touch_only_stops_it() {
+    let mut ui = interface();
+    ui.resize(Window { width: 393., height: 600., scale: 1. }, true, [0.; 4]);
+    click(&mut ui, Act::Help);
+    let at = |ui: &mut Interface, phase, x: f32, y: f32| {
+        ui.event(Event::Point { phase, id: 1, x, y, touch: true });
+        frame(ui);
+    };
+    let over = |ui: &Interface| ui.tree.nodes.iter().map(|n| n.over).sum::<f32>();
+    let head = |ui: &Interface| ui.tree.nodes.iter().find(|n| n.action == Some(Act::CloseSheet)).unwrap().area();
+    let before = head(&ui);
+    at(&mut ui, Phase::Down, 200., 200.);
+    for i in 1..=10 {
+        at(&mut ui, Phase::Move, 200., 200. + 10. * i as f32);
+    }
+    assert!((-50. ..-25.).contains(&over(&ui)) && ui.scrolled() == [0.], "{}", over(&ui));
+    // The title scrolls, too.
+    assert_eq!(head(&ui)[1], before[1] - over(&ui));
+    for _ in 0..10 {
+        at(&mut ui, Phase::Move, 200., 300.);
+    }
+    at(&mut ui, Phase::Up, 200., 300.);
+    for _ in 0..80 {
+        frame(&mut ui);
+    }
+    assert!(over(&ui) == 0. && ui.pan.is_none());
+    // Its bar stays for a second.
+    let bar = |ui: &Interface| ui.tree.nodes.iter().any(|n| n.style.size[0] == crate::core::style::Px(3.) && n.style.z == 100);
+    assert!(bar(&ui));
+    for _ in 0..100 {
+        frame(&mut ui);
+    }
+    assert!(!bar(&ui) && ui.bar.is_none());
+    // Across is no way to move it.
+    at(&mut ui, Phase::Down, 100., 400.);
+    for i in 1..=10 {
+        at(&mut ui, Phase::Move, 100. + 10. * i as f32, 400. - 4. * i as f32);
+    }
+    at(&mut ui, Phase::Up, 200., 360.);
+    assert!(ui.pan.is_none() && ui.scrolled() == [0.]);
+    // Thrown, then stopped: the touch presses nothing under it.
+    let throw = |ui: &mut Interface| {
+        at(ui, Phase::Down, 200., 500.);
+        for i in 1..=10 {
+            at(ui, Phase::Move, 200., 500. - 20. * i as f32);
+        }
+        at(ui, Phase::Up, 200., 300.);
+    };
+    throw(&mut ui);
+    frame(&mut ui);
+    assert!(ui.pan.is_some());
+    at(&mut ui, Phase::Down, 200., 400.);
+    assert!(ui.held[0].far && ui.hands.held.is_none());
+    let stopped = ui.scrolled();
+    at(&mut ui, Phase::Up, 200., 400.);
+    frame(&mut ui);
+    assert!(ui.pan.is_none() && ui.scrolled() == stopped);
+    // A key takes it from the finger.
+    throw(&mut ui);
+    ui.event(Event::Key(Key::Home));
+    frame(&mut ui);
+    frame(&mut ui);
+    assert!(ui.pan.is_none() && ui.scrolled() == [0.], "{:?}", ui.scrolled());
 }
 
 #[test]

@@ -90,6 +90,8 @@ pub struct Node<A> {
     /// From the box to the window, in points.
     pub matrix: Matrix,
     pub scroll: f32,
+    /// How far a finger has pulled the content beyond its end.
+    pub over: f32,
     /// How far `whole` has moved the box.
     pub nudge: [f32; 2],
     /// Out-of-flow boxes placed relative to this one.
@@ -159,6 +161,7 @@ impl<A> Tree<A> {
             layout: Layout::new(),
             matrix: Matrix::ONE,
             scroll: 0.,
+            over: 0.,
             nudge: [0.; 2],
             hoisted: Vec::new(),
             cache: Default::default(),
@@ -268,10 +271,10 @@ impl<A> Tree<A> {
         let (mut inner, mut scroller) = (m, scroller);
         if n.style.overflow == Overflow::Scroll {
             n.scroll = n.scroll.clamp(0., n.scroll_range(self.grid));
-            inner = m.then(Matrix::translate(0., f64::from(-n.scroll)));
+            inner = m.then(Matrix::translate(0., f64::from(-n.scroll - n.over)));
             let l = &n.layout;
             let (a, z) = (l.border.top + l.padding.top, l.border.bottom + l.padding.bottom);
-            scroller = Some([h - a - z, a, n.scroll]);
+            scroller = Some([h - a - z, a, n.scroll + n.over]);
         }
         for k in 0..n.hoisted.len() {
             let c = self.nodes[index].hoisted[k];
