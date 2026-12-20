@@ -75,10 +75,17 @@ function point(at){
   // Nor at the edge of a button, which shrinks by 3% while it is pressed and
   // then is not clicked.
   const edge=(x,y)=>at.targets.some(({rect:[l,t,w,h]})=>{const d=Math.min(x-l,y-t,l+w-x,t+h-y);return d>-2&&d<Math.max(w,h)*.03})
+  // A round button of a line rises by 2 points under the pointer and leaves it
+  // at the lower rim. Whether it is clicked there depends on the time.
+  const rim=(x,y)=>at.targets.some(({name,rect:[l,t,w,h]})=>{
+    if(!/^\d호선 +\d$/.test(name))return false
+    const far=up=>Math.hypot(x-l-w/2,y-t-h/2+up)
+    return far(0)<w/2+1&&Math.max(far(0),far(2))>w/2*.97-.5
+  })
   // Not on a select or the clock in a field of time, which open a list and a
   // calendar of the system, nor on what leaves the trip or the page.
   const closed=(x,y)=>at.targets.some(({kind,name,rect:[l,t,w,h]})=>y>=t-1&&y<=t+h+1&&((kind==='SELECT'||away.test(name)||!trips&&leaves.test(name))&&x>=l-1&&x<=l+w+1||kind==='INPUT:time'&&x>=l+w-34&&x<=l+w+1))
-  const anywhere=()=>{for(;;){const x=Math.round(random()*width),y=Math.round(random()*height);if(!closed(x,y)&&!edge(x,y))return x+' '+y}}
+  const anywhere=()=>{for(;;){const x=Math.min(width-1,Math.round(random()*width)),y=Math.min(height-1,Math.round(random()*height));if(!closed(x,y)&&!edge(x,y)&&!rim(x,y))return x+' '+y}}
   // The wheel and a drag belong to the map, a list or the scene.
   if(r<.12)return `roll ${anywhere()} ${pick([-240,-120,-40,40,120,240])}`
   if(r<.22){
@@ -90,7 +97,8 @@ function point(at){
   // A click on a select opens the list of the system.
   const list=at.targets.filter(t=>t.free&&t.kind!=='SELECT'&&!away.test(t.name)&&(trips||!leaves.test(t.name)))
   const spot=list.length&&within(pick(list).rect)
-  return spot&&!closed(...spot.split(' ').map(Number))?'tap '+spot:undefined
+  const free=(x,y)=>!closed(x,y)&&!rim(x,y)
+  return spot&&free(...spot.split(' ').map(Number))?'tap '+spot:undefined
 }
 /** The next key. `at` is what the page shows now. */
 function next(at){
