@@ -114,7 +114,6 @@ struct Touch {
     part: Option<Part>,
     x: f32,
     y: f32,
-    time: f64,
     /// Scrolls the sheet and no longer taps.
     scrolls: bool,
     last: f32,
@@ -128,6 +127,8 @@ pub struct TouchHud {
     painter: draw::Painter,
     grip: Option<Grip>,
     touches: Vec<Touch>,
+    /// Where and when the scene was last touched, until a finger leaves it.
+    scene: Option<(f32, f32, f64)>,
     timer: Option<(f64, Due)>,
     idle: Option<f64>,
     closing: Option<f64>,
@@ -163,6 +164,7 @@ impl TouchHud {
             last: now,
             grip: None,
             touches: Vec::new(),
+            scene: None,
             timer: None,
             idle: None,
             closing: None,
@@ -197,6 +199,14 @@ impl TouchHud {
         self.pose.awake = true;
         self.idle = Some(now + ms);
     }
+    /// A finger came down on something that lies over the controls, such as
+    /// the list of the stops. It wakes them as well.
+    pub fn touched(&mut self, now: f64) {
+        self.wake(now, IDLE_AFTER);
+        if self.closing.is_some() {
+            self.closing = Some(now + SHEET_IDLE);
+        }
+    }
     /// Everything which can be touched, the topmost last.
     pub fn spots(&self) -> &[Spot] {
         &self.frame.spots
@@ -212,6 +222,11 @@ impl TouchHud {
     /// The names and secondary readings are shown.
     pub fn awake(&self) -> bool {
         self.pose.awake
+    }
+    /// Whether a finger has the lever and whether the emergency brake waits
+    /// for it, for comparisons.
+    pub fn grip(&self) -> [bool; 2] {
+        [self.pose.gripped, self.arming.is_some()]
     }
     pub fn sheet(&self) -> Option<Sheet> {
         self.pose.sheet
@@ -247,18 +262,19 @@ impl TouchHud {
     fn down(&mut self, e: &Pointer, t: &Trip) -> bool {
         // A lost release must not leave an old finger behind.
         self.touches.retain(|f| f.id != e.id);
-        let spot = self.frame.at(e.x, e.y).map(|s| (s.part, s.enabled));
+        let spot = self.frame.at(e.x, e.y).map(|s| (s.part, s.enabled, s.sheet));
         let part = spot.map(|s| s.0);
-        let finger = Touch { id: e.id, part, x: e.x, y: e.y, time: e.time, scrolls: false, last: e.y };
-        let Some((part, enabled)) = spot else {
+        let finger = Touch { id: e.id, part, x: e.x, y: e.y, scrolls: false, last: e.y };
+        let Some((part, enabled, inside)) = spot else {
             self.open(None, e.time, SHEET_IDLE);
             self.touches.push(finger);
+            self.scene = Some((e.x, e.y, e.time));
             return false;
         };
         // Waking adds a line above these. Do not move one out from under a
         // tap.
         // In a sheet the same buttons stay where they are.
-        if self.pose.sheet.is_some() || !Self::loose(part) {
+        if inside || !Self::loose(part) {
             self.wake(e.time, IDLE_AFTER);
         }
         if self.closing.is_some() {
@@ -323,7 +339,13 @@ impl TouchHud {
             self.press = Some((e.time, self.pose.sink, false));
         }
         let Some(part) = f.part else {
-            if e.kind == Kind::Up && (e.x - f.x).hypot(e.y - f.y) < 9. && e.time - f.time < 300. {
+            // The last one which came tells whether it was a tap, also if
+            // another one leaves.
+            if e.kind == Kind::Up
+                && let Some((x, y, time)) = self.scene.take()
+                && (e.x - x).hypot(e.y - y) < 9.
+                && e.time - time < 300.
+            {
                 self.wake(e.time, IDLE_AFTER);
             }
             return false;
@@ -332,14 +354,19 @@ impl TouchHud {
             self.commands.push(Command::Fly(m, false));
             return true;
         }
-        let hit = self.frame.at(e.x, e.y).filter(|s| s.part == part && s.enabled);
-        if e.kind == Kind::Up && !f.scrolls && hit.is_some() {
-            self.tap(part, e.time);
+        let hit = self.frame.at(e.x, e.y).filter(|s| s.part == part && s.enabled).map(|s| s.sheet);
+        if let Some(inside) = hit.filter(|_| e.kind == Kind::Up && !f.scrolls) {
+            self.activate(part, inside, e.time);
         }
         true
     }
     /// Activate a button, by a finger, a key or assistive technology.
     pub fn tap(&mut self, part: Part, now: f64) {
+        let inside = self.frame.spots.iter().any(|s| s.part == part && s.sheet);
+        self.activate(part, inside, now);
+    }
+    /// `inside`: it is in the open sheet.
+    fn activate(&mut self, part: Part, inside: bool, now: f64) {
         match part {
             Part::Toggle(sheet) => {
                 let open = self.pose.sheet == Some(sheet);
@@ -359,7 +386,7 @@ impl TouchHud {
             }
             Part::View(_) | Part::Dispatch => self.open(Some(Sheet::Views), now, 3200.),
             Part::Sound | Part::Rate => (),
-            _ if self.pose.sheet == Some(Sheet::Menu) => self.open(None, now, SHEET_IDLE),
+            _ if inside && self.pose.sheet == Some(Sheet::Menu) => self.open(None, now, SHEET_IDLE),
             _ => (),
         }
         self.commands.push(Command::Tap(part));

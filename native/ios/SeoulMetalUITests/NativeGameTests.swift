@@ -177,6 +177,76 @@ final class NativeGameTests: XCTestCase {
         keep("opened-after-return")
     }
 
+    /// The pause menu does not fit a phone on its side: a finger moves it.
+    func testMovesTheLowPauseMenu() {
+        launch()
+        depart()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(4)
+        wake()
+        tap("메뉴")
+        tap("일시 정지")
+        let last = button("노선도로 돌아가기"), first = button("계속 운행")
+        XCTAssertTrue(first.waitForExistence(timeout: 10))
+        sleep(1)
+        keep("pause-low")
+        let place = first.frame
+        let x = app.frame.width / 2, y = app.frame.height
+        func swipe(from: CGFloat, to: CGFloat) {
+            let origin = app.coordinate(withNormalizedOffset: .zero)
+            origin.withOffset(CGVector(dx: x, dy: y * from))
+                .press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: x, dy: y * to)))
+            sleep(1)
+        }
+        // The finger starts on a button, which must not go off.
+        swipe(from: 0.75, to: 0.2)
+        keep("pause-low-end")
+        XCTAssertTrue(last.exists)
+        XCTAssertLessThanOrEqual(last.frame.maxY, y)
+        if UIDevice.current.userInterfaceIdiom == .phone { XCTAssertLessThan(first.frame.minY, place.minY) }
+        swipe(from: 0.3, to: 0.9)
+        XCTAssertEqual(first.frame.minY, place.minY, accuracy: 1)
+        tap("계속 운행")
+        XCTAssertTrue(first.waitForNonExistence(timeout: 10))
+    }
+
+    /// As on the page, a touch beside a dialog does not close it, and one
+    /// between the two large buttons does not reach what they cover.
+    func testTouchesBesideTheButtons() {
+        launch()
+        let ride = button("탑승하기"), drive = button("직접 운전")
+        XCTAssertTrue(drive.waitForExistence(timeout: 90))
+        let station = app.buttons.matching(NSPredicate(format: "label == %@", "출발역")).firstMatch
+        let before = station.value as? String
+        XCTAssertNotNil(before)
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        let a = ride.frame, b = drive.frame
+        let gap = a.maxX <= b.minX || b.maxX <= a.minX
+            ? CGPoint(x: (min(a.maxX, b.maxX) + max(a.minX, b.minX)) / 2, y: a.midY)
+            : CGPoint(x: a.midX, y: (min(a.maxY, b.maxY) + max(a.minY, b.minY)) / 2)
+        for point in [gap, CGPoint(x: min(a.minX, b.minX) - 6, y: a.midY)] {
+            origin.withOffset(CGVector(dx: point.x, dy: point.y)).tap()
+            sleep(1)
+            XCTAssertTrue(drive.exists, "\(point)")
+            XCTAssertEqual(station.value as? String, before, "\(point)")
+        }
+        keep("beside-buttons")
+        for name in ["역번호 검색", "설정"] {
+            tap(name)
+            XCTAssertTrue(drive.waitForNonExistence(timeout: 10), name)
+            sleep(1)
+            keep("beside-\(name)")
+            for spot in [CGVector(dx: 0.5, dy: 0.02), CGVector(dx: 0.01, dy: 0.5), CGVector(dx: 0.5, dy: 0.99)] {
+                app.coordinate(withNormalizedOffset: spot).tap()
+                sleep(1)
+                XCTAssertTrue(button("닫기").exists, "\(name) \(spot)")
+                XCTAssertFalse(drive.exists, "\(name) \(spot)")
+            }
+            tap("닫기")
+            XCTAssertTrue(drive.waitForExistence(timeout: 10), name)
+        }
+    }
+
     /// The lever under a thumb, and the camera under the other fingers.
     func testDragsTheLever() {
         launch("route=K7&station=도봉산&dir=1")
