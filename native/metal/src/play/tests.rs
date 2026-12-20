@@ -544,6 +544,28 @@ fn the_tab_key_begins_anew_after_the_stops() {
     assert_eq!(p.session.ui.ringed().unwrap().0, "정차역과 현재 위치");
 }
 
+/// The button of a passenger for the stops is behind the desk of the driver.
+#[test]
+fn the_tab_key_goes_on_behind_the_desk() {
+    for (shift, next) in [(false, "정차역과 현재 위치"), (true, "제동 보조")] {
+        let mut p = Player::new(1440., 1300.);
+        let pick = Pick { key: "K3".into(), index: 20, dir: 1., booking: None, vehicle: "312025".into() };
+        p.session.set_out(pick, Mode::Ride);
+        p.frame();
+        p.frame();
+        let press = |p: &mut Player, code: &str, shift| {
+            p.session.press(p.scene.as_mut(), code, true, Held { shift, ..Held::default() });
+            p.frame();
+            p.frame();
+            p.session.ui.ringed().map(|r| r.0)
+        };
+        assert!((0..60).any(|_| press(&mut p, "Tab", false).is_some_and(|n| n.starts_with("자동 운전"))));
+        assert_eq!(press(&mut p, "Tab", false).as_deref(), Some("정차역과 현재 위치"));
+        assert_eq!(press(&mut p, "KeyC", false), None);
+        assert_eq!(press(&mut p, "Tab", shift).as_deref(), Some(next));
+    }
+}
+
 /// So is a sheet, which gives the keyboard back to no button of a trip.
 #[test]
 fn the_tab_key_begins_anew_after_a_sheet() {

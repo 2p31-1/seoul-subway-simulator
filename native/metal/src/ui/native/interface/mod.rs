@@ -610,6 +610,12 @@ impl Interface {
             (self.from, self.ring) = (self.start_of_tab(), None);
             let numbered = |i: usize| (before[i], before[..i].iter().filter(|a| **a == before[i]).count());
             self.before = (0..before.len()).rev().map(numbered).find(|&f| self.there(f));
+            // The button of a passenger for the stops lies behind all of the
+            // driver's, which come when it goes.
+            if let Some((Act::Line, 1..)) = self.from {
+                let last = [Act::Assist, Act::Emergency, Act::Power].map(|act| (act, 0));
+                self.before = last.into_iter().find(|&f| self.there(f)).or(self.before);
+            }
         }
         let stops = view.is_some_and(|v| v.layer == Some(Layer::Stops));
         if std::mem::replace(&mut self.stops, stops) != stops {
