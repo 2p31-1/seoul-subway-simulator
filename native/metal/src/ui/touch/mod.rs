@@ -18,7 +18,10 @@ pub mod trip;
 
 use crate::{
     canvas::{color::Color, surface::Surface},
-    core::motion::{SECONDS, Tints},
+    core::{
+        motion::{SECONDS, Tints},
+        pan::{Pan, Trace, pulls},
+    },
 };
 pub use draw::Area;
 pub use frame::{Cue, Fly, Part, Press, Screen, Sheet, Spot};
@@ -114,9 +117,13 @@ struct Touch {
     part: Option<Part>,
     x: f32,
     y: f32,
-    /// Scrolls the sheet and no longer taps.
-    scrolls: bool,
+    /// It no longer taps.
+    far: bool,
+    /// Has the sheet, and whether it already pulls that along.
+    holds: bool,
+    pulls: bool,
     last: f32,
+    trace: Trace,
 }
 
 pub struct TouchHud {
@@ -127,6 +134,8 @@ pub struct TouchHud {
     painter: draw::Painter,
     grip: Option<Grip>,
     touches: Vec<Touch>,
+    /// The open sheet while it is pulled or thrown.
+    pan: Option<Pan>,
     /// Where and when the scene was last touched, until a finger leaves it.
     scene: Option<(f32, f32, f64)>,
     timer: Option<(f64, Due)>,
@@ -164,6 +173,7 @@ impl TouchHud {
             last: now,
             grip: None,
             touches: Vec::new(),
+            pan: None,
             scene: None,
             timer: None,
             idle: None,
@@ -234,7 +244,7 @@ impl TouchHud {
     /// Next time at which `update` has work without any new input.
     pub fn due(&self, now: f64) -> Option<f64> {
         let moving = !self.still && (self.arming.is_some() || self.glide.is_some() || self.press.is_some());
-        let soon = moving.then_some(now);
+        let soon = (moving || self.pan.is_some()).then_some(now);
         [self.timer.map(|t| t.0), self.idle, self.closing, soon].into_iter().flatten().reduce(f64::min)
     }
 
@@ -264,7 +274,16 @@ impl TouchHud {
         self.touches.retain(|f| f.id != e.id);
         let spot = self.frame.at(e.x, e.y).map(|s| (s.part, s.enabled, s.sheet));
         let part = spot.map(|s| s.0);
-        let finger = Touch { id: e.id, part, x: e.x, y: e.y, scrolls: false, last: e.y };
+        let mut finger = Touch { id: e.id, part, x: e.x, y: e.y, far: false, holds: false, pulls: false, last: e.y, trace: Trace::new(e.time, e.y) };
+        let room = self.frame.room();
+        if let Some(pan) = self.pan.as_mut().filter(|_| spot.is_some_and(|s| s.2 || s.0 == Part::Panel)) {
+            // Touching a sheet which moves stops it, and presses nothing.
+            (finger.holds, finger.far) = (true, true);
+            if !pan.held() {
+                pan.catch(room);
+            }
+            self.touches.iter_mut().for_each(|f| (f.holds, f.pulls) = (false, false));
+        }
         let Some((part, enabled, inside)) = spot else {
             self.open(None, e.time, SHEET_IDLE);
             self.touches.push(finger);
@@ -293,7 +312,7 @@ impl TouchHud {
             Part::Fly(m) => self.commands.push(Command::Fly(m, true)),
             _ => (),
         }
-        if enabled {
+        if enabled && !finger.far {
             let deep = if self.pose.pressed == Some(part) { self.pose.sink } else { 0. };
             self.pose.pressed = Some(part);
             self.press = Some((e.time, deep, true));
@@ -319,13 +338,29 @@ impl TouchHud {
             return false;
         }
         let in_sheet = self.pose.sheet.is_some() && inside.is_some_and(|a| a.contains(f.x, f.y));
-        if in_sheet && self.frame.overflow > 0. && !f.scrolls && (e.y - f.y).abs() >= SLACK {
-            f.scrolls = true;
-            self.press = Some((e.time, self.pose.sink, false));
-        }
-        if f.scrolls {
-            self.pose.scroll = (self.pose.scroll + f.last - e.y).clamp(0., self.frame.overflow);
+        let room = self.frame.room();
+        f.trace.add(e.time, e.y);
+        if f.pulls {
+            if let Some(pan) = &mut self.pan {
+                pan.drag(f.last - e.y, room);
+                self.pose.scroll = pan.at();
+            }
             self.closing = Some(e.time + SHEET_IDLE);
+        } else if let Some(by) = pulls(e.x - f.x, e.y - f.y).filter(|_| in_sheet && room.range > 0.) {
+            (f.far, f.holds, f.pulls, f.last) = (true, true, true, e.y);
+            self.closing = Some(e.time + SHEET_IDLE);
+            self.press = Some((e.time, self.pose.sink, false));
+            let id = f.id;
+            let pan = self.pan.get_or_insert_with(|| Pan::hold(self.pose.scroll, room));
+            if !pan.held() {
+                pan.catch(room);
+            }
+            pan.drag(-by, room);
+            self.pose.scroll = pan.at();
+            for f in self.touches.iter_mut().filter(|f| f.id != id) {
+                (f.holds, f.pulls) = (false, false);
+            }
+            return true;
         }
         f.last = e.y;
         true
@@ -335,6 +370,10 @@ impl TouchHud {
             return false;
         };
         let f = self.touches.remove(i);
+        if let Some(pan) = self.pan.as_mut().filter(|_| f.holds) {
+            let speed = if e.kind == Kind::Up && f.pulls { f.trace.speed() } else { 0. };
+            pan.throw(speed, self.frame.room());
+        }
         if self.pose.pressed == f.part && f.part.is_some() {
             self.press = Some((e.time, self.pose.sink, false));
         }
@@ -355,7 +394,7 @@ impl TouchHud {
             return true;
         }
         let hit = self.frame.at(e.x, e.y).filter(|s| s.part == part && s.enabled).map(|s| s.sheet);
-        if let Some(inside) = hit.filter(|_| e.kind == Kind::Up && !f.scrolls) {
+        if let Some(inside) = hit.filter(|_| e.kind == Kind::Up && !f.far) {
             self.activate(part, inside, e.time);
         }
         true
@@ -393,7 +432,7 @@ impl TouchHud {
     }
     fn open(&mut self, sheet: Option<Sheet>, now: f64, ms: f64) {
         if self.pose.sheet != sheet {
-            self.pose.scroll = 0.;
+            (self.pose.scroll, self.pan) = (0., None);
         }
         self.pose.sheet = sheet;
         self.closing = sheet.map(|_| now + ms);
@@ -574,10 +613,17 @@ impl TouchHud {
                 self.pose.pressed = self.pose.pressed.filter(|_| down);
             }
         }
+        if let Some(pan) = &mut self.pan {
+            let goes_on = pan.step((now - self.last).clamp(0., 100.), self.frame.room());
+            self.pose.scroll = pan.at();
+            self.pan = self.pan.take().filter(|_| goes_on);
+        }
         let reading = reading::read(j, t, scene);
         self.frame = frame::build(&self.screen, j, t, scene, &reading, &self.pose);
         self.tint(now);
-        self.pose.scroll = self.pose.scroll.min(self.frame.overflow);
+        if self.pan.is_none() {
+            self.pose.scroll = self.pose.scroll.min(self.frame.overflow);
+        }
         self.reading = Some(reading);
     }
     /// Buttons and the knob take the colours of a new state within a moment.

@@ -5,7 +5,7 @@ use super::{
     reading::{Control, Reading},
     trip::{Journey, Mode, Phase, Scene, Trip, View},
 };
-use crate::canvas::color::Color;
+use crate::{canvas::color::Color, core::pan::Room};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Screen {
@@ -193,8 +193,13 @@ pub struct Frame {
     pub knob: Option<usize>,
     /// How far the open sheet can scroll.
     pub overflow: f32,
+    /// Height of its window.
+    pub tall: f32,
 }
 impl Frame {
+    pub fn room(&self) -> Room {
+        Room { range: self.overflow, tall: self.tall }
+    }
     pub fn at(&self, x: f32, y: f32) -> Option<&Spot> {
         self.spots.iter().rev().find(|s| s.area.contains(x, y))
     }
@@ -1328,7 +1333,9 @@ impl Build<'_> {
         self.draw(Draw::Clip(area.grow(-1., -1.), 17.));
         self.within = Some(area);
         self.out.overflow = (content + 18. - area.h).max(0.);
-        let scroll = self.pose.scroll.clamp(0., self.out.overflow);
+        self.out.tall = area.h - 2.;
+        // Lists stop at pixels.
+        let scroll = (self.pose.scroll * s.scale).round() / s.scale;
         Area::new(area.x + 9., area.y + 9. - scroll, area.w - 18., content)
     }
     fn close(&mut self) {

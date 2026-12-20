@@ -8,8 +8,9 @@ use crate::{
     ahead::Ahead,
     canvas::surface::{Image, Surface},
     core::{
-        Glass, Hands, Painter, Patch, Shade, Tree, Ui,
+        Glass, Hands, Painter, Pan, Patch, Room, Shade, Trace, Tree, Ui,
         layout::Content,
+        pan::pulls,
         paint::{behind, bounds, veiled},
         style::{BLOCK, Overflow},
     },
@@ -175,10 +176,9 @@ pub struct View<'a> {
 
 /// Milliseconds after which a control explains itself.
 const TIP_AFTER: f64 = 700.;
-/// How a thrown list slows down, per millisecond, as on the phone itself.
-const DECAY: f32 = 0.998;
-/// Points per millisecond at which it stops.
-const REST: f32 = 0.02;
+/// Points a finger may wander on a button. In a list which does not move,
+/// Safari still clicks after 40.
+const WANDER: f32 = 45.;
 
 /// The controls of small windows and touch screens, on a picture of their
 /// own below everything else.
@@ -256,7 +256,7 @@ pub struct Interface {
     /// Fingers and buttons which are down, and what they went down on.
     held: Vec<Finger>,
     /// A list which still moves, in points per millisecond.
-    thrown: Option<(Act, f32)>,
+    pan: Option<Moving>,
     art: HashMap<String, Option<Image>>,
     /// Folder of the pictures of the trains.
     pictures: PathBuf,
@@ -280,6 +280,8 @@ pub struct Interface {
     lift: f32,
     /// Milliseconds of a clock which never runs back.
     now: f64,
+    /// When the next event happened, on any clock.
+    moment: Option<f64>,
     /// Time of day in seconds.
     clock: f64,
     blink: f64,
@@ -292,10 +294,21 @@ struct Finger {
     y: f32,
     way: f32,
     touch: bool,
-    /// Moves a list and no longer presses anything.
-    scrolls: Option<Act>,
-    /// Heights of the last tenth of a second, with their times.
-    trace: Vec<(f64, f32)>,
+    /// Where it went down.
+    from: [f32; 2],
+    /// It no longer presses anything.
+    far: bool,
+    /// Has the list which moves, and whether it already pulls that along.
+    holds: bool,
+    pulls: bool,
+    trace: Trace,
+}
+/// A list which a finger moves, or has thrown.
+struct Moving {
+    list: Act,
+    pan: Pan,
+    /// The offset it has given to the list. Another one came from elsewhere.
+    shown: f32,
 }
 
 impl Interface {
@@ -342,7 +355,7 @@ impl Interface {
             scrolls: HashMap::new(),
             hands,
             held: Vec::new(),
-            thrown: None,
+            pan: None,
             art: HashMap::new(),
             pictures,
             small: None,
@@ -357,6 +370,7 @@ impl Interface {
             covered: 0.,
             lift: 0.,
             now: 0.,
+            moment: None,
             clock: 0.,
             blink: 0.,
             requests: Vec::new(),
@@ -503,6 +517,12 @@ impl Interface {
     }
     fn release(&mut self) {
         for f in std::mem::take(&mut self.held) {
+            if f.holds {
+                self.pan(|pan, room| {
+                    pan.throw(0., room);
+                    true
+                });
+            }
             self.let_go(f.act);
         }
         self.hands.held = None;
@@ -590,10 +610,11 @@ impl Interface {
     /// `clock` the time of day in seconds. Returns the parts of the picture
     /// which changed.
     pub fn frame(&mut self, now: f64, clock: f64, view: Option<&View>) -> Vec<Patch> {
-        let dt = ((now - self.now) / 1000.).clamp(0., 0.1) as f32;
+        let ms = (now - self.now).clamp(0., 100.);
+        let dt = (ms / 1000.) as f32;
         (self.now, self.clock) = (now, clock);
         self.hands.step(dt);
-        self.glide(dt * 1000.);
+        self.pan(|pan, room| pan.step(ms, room));
         if self.toast.as_ref().is_some_and(|t| t.1 <= now) {
             self.toast = None;
         }
@@ -919,6 +940,14 @@ impl Interface {
         if let Some((list, row)) = center {
             desk::bring_to_middle(&mut tree, list, row);
         }
+        // A list which is drawn beyond its end.
+        if let Some(m) = &self.pan {
+            let over = self.whole(m.pan.at()) - m.shown;
+            if over != 0. && let Some(n) = tree.nodes.iter_mut().find(|n| n.action == Some(m.list) && n.style.overflow == Overflow::Scroll) {
+                n.over = over;
+                tree.settle();
+            }
+        }
         // Offsets which went too far come back.
         for n in &tree.nodes {
             if let Some(act) = n.action.filter(|_| n.style.overflow == Overflow::Scroll) {
@@ -954,6 +983,11 @@ impl Interface {
 
     /// Returns whether the interface uses the event. All others belong to
     /// the scene.
+    /// The next event of a finger is of this time in milliseconds. Only the
+    /// time between them counts. Without it they are of the last frame.
+    pub fn moment(&mut self, ms: f64) {
+        self.moment = Some(ms);
+    }
     pub fn event(&mut self, e: Event) -> bool {
         self.forget_letters();
         match e {
@@ -1107,22 +1141,26 @@ impl Interface {
     pub fn map_at(&self, x: f32, y: f32) -> bool {
         self.at(x, y).is_some_and(|u| u.0 == Act::Plan)
     }
-    /// The nearest list under a point which can move that way.
-    fn scroller(&self, x: f32, y: f32, dy: f32) -> Option<Act> {
-        let mut i = self.painter.hit(&self.tree, x, y)?;
+    /// Lists under a point, the nearest first.
+    fn lists(&self, x: f32, y: f32) -> Vec<Act> {
+        let Some(mut i) = self.painter.hit(&self.tree, x, y) else { return Vec::new() };
+        let mut lists = Vec::new();
         loop {
             let n = &self.tree.nodes[i];
-            if n.style.overflow == Overflow::Scroll {
-                let room = if dy > 0. { n.scroll_range(self.tree.grid) - n.scroll } else { n.scroll };
-                if let Some(act) = n.action.filter(|_| room > 0.5) {
-                    return Some(act);
-                }
-            }
+            lists.extend(n.action.filter(|_| n.style.overflow == Overflow::Scroll));
             if i == 0 {
-                return None;
+                return lists;
             }
             i = n.parent;
         }
+    }
+    /// The nearest list under a point which can move that way.
+    fn scroller(&self, x: f32, y: f32, dy: f32) -> Option<Act> {
+        self.lists(x, y).into_iter().find(|&l| self.room(l).is_some_and(|(at, room)| if dy > 0. { room.range - at } else { at } > 0.5))
+    }
+    /// The same for a finger, which can also pull a list beyond its end.
+    fn pannable(&self, x: f32, y: f32, dy: f32) -> Option<Act> {
+        self.scroller(x, y, dy).or_else(|| self.lists(x, y).into_iter().find(|&l| self.room(l).is_some_and(|r| r.1.range > 0.5)))
     }
     fn scroll(&mut self, act: Act, by: f32) {
         if let Some(l) = self.list.as_mut().filter(|_| act == Act::Options) {
@@ -1132,19 +1170,45 @@ impl Interface {
             *self.scrolls.entry(act).or_insert(now) = (now + by).max(0.);
         }
     }
-    /// A list which was thrown moves on and slows down.
-    fn glide(&mut self, ms: f32) {
-        let Some((list, speed)) = self.thrown else { return };
-        let Some(n) = self.tree.nodes.iter().find(|n| n.action == Some(list) && n.style.overflow == Overflow::Scroll) else {
-            self.thrown = None;
-            return;
+    /// Offset of a list, and how far it could go.
+    fn room(&self, list: Act) -> Option<(f32, Room)> {
+        let n = self.tree.nodes.iter().find(|n| n.action == Some(list) && n.style.overflow == Overflow::Scroll)?;
+        let b = n.layout.border;
+        // The last frame does not know what has moved it since.
+        let at = match &self.list {
+            Some(l) if list == Act::Options => l.scroll,
+            _ => self.scrolls.get(&list).copied().unwrap_or(n.scroll),
         };
-        let ends = if speed > 0. { n.scroll_range(self.tree.grid) - n.scroll } else { n.scroll } < 0.5;
-        // Integral of v * DECAY^t over the step.
-        let fade = DECAY.powf(ms);
-        self.scroll(list, speed * (fade - 1.) / DECAY.ln());
-        let speed = speed * fade;
-        self.thrown = (!ends && speed.abs() > REST).then_some((list, speed));
+        Some((at, Room { range: n.scroll_range(self.tree.grid), tall: n.size().1 - b.top - b.bottom }))
+    }
+    /// A finger takes a list, wherever that is on its way.
+    fn take(&mut self, list: Act) {
+        let Some((at, room)) = self.room(list) else { return };
+        match self.pan.as_mut().filter(|m| m.list == list && (m.shown - at).abs() <= 0.01) {
+            Some(m) if m.pan.held() => (),
+            Some(m) => m.pan.catch(room),
+            None => self.pan = Some(Moving { list, pan: Pan::hold(at, room), shown: at }),
+        }
+    }
+    /// Change the list which moves, and show it there. It stays as it is when
+    /// something else has moved it meanwhile.
+    fn pan(&mut self, change: impl FnOnce(&mut Pan, Room) -> bool) {
+        let Some(mut m) = self.pan.take() else { return };
+        let Some((at, room)) = self.room(m.list) else { return };
+        if (at - m.shown).abs() > 0.01 {
+            return;
+        }
+        let goes_on = change(&mut m.pan, room);
+        m.shown = room.end(self.whole(m.pan.at()));
+        match self.list.as_mut().filter(|_| m.list == Act::Options) {
+            Some(l) => l.scroll = m.shown,
+            None => _ = self.scrolls.insert(m.list, m.shown),
+        }
+        self.pan = Some(m).filter(|_| goes_on);
+    }
+    /// Lists stop at pixels.
+    fn whole(&self, y: f32) -> f32 {
+        (y * self.window.scale).round() / self.window.scale
     }
     fn wheel(&mut self, x: f32, y: f32, dx: f32, dy: f32) -> bool {
         let Some((act, ..)) = self.at(x, y) else { return false };
@@ -1165,6 +1229,7 @@ impl Interface {
 
     fn point(&mut self, phase: Phase, id: u64, x: f32, y: f32, touch: bool) -> bool {
         let now = self.now;
+        let time = self.moment.take().unwrap_or(now);
         // A finger which went down on a menu stays there.
         let held = self.held.iter().any(|f| f.id == id);
         if let Some((hud, trip)) = self.controls().filter(|_| !held) {
@@ -1216,8 +1281,13 @@ impl Interface {
                     Some(Act::Plan) if others == 1 => (act, f32::INFINITY),
                     _ => (act, 0.),
                 };
-                self.held.push(Finger { id, act, x, y, way, touch, scrolls: self.thrown.take().map(|t| t.0).filter(|_| touch), trace: vec![(self.now, y)] });
-                self.hands.held = act;
+                // Touching a list which moves stops it and presses nothing.
+                let stops = touch && self.pan.as_ref().is_some_and(|m| self.lists(x, y).contains(&m.list));
+                if let Some(list) = self.pan.as_ref().map(|m| m.list).filter(|_| stops) {
+                    self.take(list);
+                }
+                self.held.push(Finger { id, act, x, y, way, touch, from: [x, y], far: stops, holds: stops, pulls: false, trace: Trace::new(time, y) });
+                self.hands.held = act.filter(|_| !stops);
                 match act {
                     // The knob follows the pointer once that moves.
                     Some(Act::Volume) if self.on_knob(x, y) => (),
@@ -1243,22 +1313,31 @@ impl Interface {
                 let f = &mut self.held[i];
                 (f.x, f.y) = (x, y);
                 f.way += dx.hypot(dy);
-                f.trace.push((self.now, y));
-                f.trace.retain(|t| self.now - t.0 <= 100.);
+                f.trace.add(time, y);
                 match f.act {
                     Some(Act::Volume) => self.volume(x),
                     Some(Act::Query) if !f.touch && self.clicks.1 < 2 => self.focus_on(Act::Query, [x, y], true),
                     Some(Act::Plan) => self.drag_map(i, dx, dy),
+                    _ if f.touch && f.pulls => self.pan(|pan, room| {
+                        pan.drag(-dy, room);
+                        true
+                    }),
                     _ if f.touch => {
-                        if f.scrolls.is_none() && f.way > 10. {
-                            let list = self.scroller(x, y, -dy);
-                            self.held[i].scrolls = list;
-                            if list.is_some() {
-                                self.hands.held = None;
-                            }
+                        let (across, along) = (x - f.from[0], y - f.from[1]);
+                        f.far |= across.hypot(along) >= WANDER;
+                        if let Some(by) = pulls(across, along)
+                            && let Some(list) = self.pannable(x, y, -along)
+                        {
+                            self.take(list);
+                            self.pan(|pan, room| {
+                                pan.drag(-by, room);
+                                true
+                            });
+                            self.held[i].far = true;
+                            self.held.iter_mut().for_each(|f| (f.holds, f.pulls) = (f.id == id, f.id == id));
                         }
-                        if let Some(list) = self.held[i].scrolls {
-                            self.scroll(list, -dy);
+                        if self.held[i].far {
+                            self.hands.held = None;
                         }
                     }
                     _ => (),
@@ -1272,11 +1351,12 @@ impl Interface {
                 if touch {
                     self.hands.over = None;
                 }
-                if let (Phase::Up, Some(list), Some(&(t, from))) = (phase, f.scrolls, f.trace.first())
-                    && self.now - t > 4.
-                {
-                    let speed = (from - y) / (self.now - t) as f32;
-                    self.thrown = (speed.abs() > REST).then_some((list, speed));
+                if f.holds {
+                    let speed = if phase == Phase::Up && f.pulls { f.trace.speed() } else { 0. };
+                    self.pan(|pan, room| {
+                        pan.throw(speed, room);
+                        true
+                    });
                 }
                 let trip = self.screen == Screen::Trip && self.open.is_none();
                 if trip && matches!(f.act, Some(Act::Brake | Act::Power)) {
@@ -1284,7 +1364,7 @@ impl Interface {
                     // is let go.
                     self.ring = None;
                 }
-                if phase == Phase::Up && f.scrolls.is_none() {
+                if phase == Phase::Up && !f.far {
                     if f.act == Some(Act::Plan) {
                         self.press_map(&f, x, y);
                     } else if let Some(a) = f.act.filter(|_| f.act == act) {

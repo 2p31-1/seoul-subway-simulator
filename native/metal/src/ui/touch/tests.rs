@@ -581,7 +581,19 @@ fn a_tall_sheet_scrolls_under_the_finger() {
     hud.pointer(&p(Kind::Down, y, 1.), &t);
     hud.pointer(&p(Kind::Move, y - 20., 2.), &t);
     hud.pointer(&p(Kind::Up, y - 20., 3.), &t);
-    assert_eq!((hud.pose.scroll, hud.commands.len()), (20., 0));
+    // Ten points tell it from a tap.
+    assert_eq!((hud.pose.scroll, hud.commands.len()), (10., 0));
+    // Beyond its end it follows less, and comes back.
+    hud.pointer(&p(Kind::Down, y, 1000.), &t);
+    for i in 1..=10 {
+        hud.pointer(&p(Kind::Move, y + 10. * i as f32, 1000. + 16. * f64::from(i)), &t);
+    }
+    assert!((-50. ..-20.).contains(&hud.pose.scroll), "{}", hud.pose.scroll);
+    hud.pointer(&p(Kind::Up, y + 100., 1500.), &t);
+    for i in 0..120 {
+        hud.update(&j, &t, &scene, 1500. + 16. * f64::from(i));
+    }
+    assert!(hud.pose.scroll == 0. && hud.pan.is_none() && hud.commands.is_empty());
 }
 
 #[test]

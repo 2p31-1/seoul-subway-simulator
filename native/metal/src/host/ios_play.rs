@@ -125,13 +125,14 @@ impl<'a> Play<'a> {
         use event::Event as In;
         let game = &mut self.game;
         match event {
-            In::Touch { phase, id, x, y, .. } => {
+            In::Touch { phase, id, x, y, seconds } => {
                 let phase = match phase {
                     gesture::Phase::Down => Phase::Down,
                     gesture::Phase::Move => Phase::Move,
                     gesture::Phase::Up => Phase::Up,
                     gesture::Phase::Cancel => Phase::Cancel,
                 };
+                game.session.ui.moment(seconds * 1000.);
                 game.event(Event::Point { phase, id: id.into(), x, y, touch: true });
             }
             In::Wheel { x, y, dx, dy, modifiers } => {
