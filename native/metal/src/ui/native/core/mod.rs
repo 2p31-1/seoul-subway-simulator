@@ -7,7 +7,7 @@ pub mod motion;
 pub mod paint;
 pub mod style;
 pub mod widget;
-mod write;
+pub(crate) mod write;
 pub use layout::{Field, Fit, Node, Picture, Shape, Span, Stroke, Tree};
 pub use paint::{Glass, Painter, Patch, Shade};
 pub use widget::{Hands, Ui};

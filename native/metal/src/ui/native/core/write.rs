@@ -558,6 +558,25 @@ impl<A> Writer<'_, A> {
 }
 
 /// "14:05" in the order of the Korean field, with the padding of each part.
+/// Which part of a field of time a point in the window is on: noon, the hour
+/// or the minute. None beside and between them.
+pub(crate) fn time_part<A: Copy + PartialEq>(tree: &Tree<A>, index: usize, value: &str, [x, y]: [f32; 2]) -> Option<usize> {
+    let n = &tree.nodes[index];
+    let ([left, top, ..], [dx, dy, _, h], t) = (n.area(), n.content_area(), &n.style.text);
+    let (spec, mut at) = (t.spec(), left + dx);
+    for (i, (part, pad)) in clock(value).into_iter().enumerate() {
+        let shape = font::shape(&spec, &part);
+        let count = shape.pen.len() - 1;
+        let wide = shape.width() + t.spacing * count as f32 + 2. * pad;
+        if pad > 0. && (at..at + wide).contains(&x) {
+            let (a, d) = super::inline::metrics(t, Some((&shape, 0..count)), tree.grid);
+            let from = top + dy + (h - a - d) / 2.;
+            return (from..from + a + d).contains(&y).then_some(i / 2);
+        }
+        at += wide;
+    }
+    None
+}
 fn clock(value: &str) -> [(String, f32); 5] {
     if let Some([noon, h, m]) = crate::edit::parts(value) {
         return [(noon.into(), 1.), (" ".into(), 0.), (h.into(), 1.), (":".into(), 0.), (m.into(), 1.)];

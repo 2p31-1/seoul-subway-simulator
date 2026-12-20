@@ -32,11 +32,11 @@ impl Settings<'_> {
         let around = if small { 12. } else { 20. };
         let light = if space.width <= 410. { field.text(field.text.size(13.)) } else { field };
         ui.add(pair, |ui| {
-            ui.add(COLUMN, |ui| {
+            ui.solid(Act::NameOf(Named::List(Choice::Light)), COLUMN, |ui| {
                 ui.say(LABEL, "시간대");
                 crate::start::choice(ui, Choice::Light, light, self.light.to_owned());
             });
-            ui.add(COLUMN, |ui| {
+            ui.solid(Act::NameOf(Named::SceneTime), COLUMN, |ui| {
                 ui.say(LABEL, "시각 설정");
                 ui.field(Act::SceneTime, field, Field::Time(self.time.to_owned(), self.typed));
             });
@@ -71,7 +71,7 @@ impl Settings<'_> {
             ui.tree.leave(layers);
         });
         let more = ui.tree.enter(pair);
-        ui.add(COLUMN, |ui| {
+        ui.solid(Act::NameOf(Named::List(Choice::Quality)), COLUMN, |ui| {
             ui.say(LABEL, "그래픽");
             crate::start::choice(ui, Choice::Quality, field, self.quality.to_owned());
         });
@@ -98,11 +98,12 @@ impl Settings<'_> {
             last = Style { position: Position::Sticky, ..PAIR.margin(5., 0., 0., 0.).pad([8., 0., 12., 0.]).fill(css("#141e2b")) };
             last.inset[2] = Px(-12.);
         }
-        ui.add(last, |ui| {
+        let last = ui.add(last, |ui| {
             ui.control(Act::Done, true, wide, |ui| {
                 ui.say(Type::new(14., 750., css("#122016")), "완료");
             });
         });
+        ui.tree.nodes[last].action = small.then_some(Act::Foot);
     }
     fn switch(&self, ui: &mut Ui<Act>, space: &Space, toggle: Toggle, icon: Option<Icon>, name: &str) {
         let on = self.on.contains(&toggle);

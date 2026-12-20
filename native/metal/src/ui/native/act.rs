@@ -47,6 +47,14 @@ pub enum Act {
     Stops,
     /// Background of a menu.
     Shade,
+    /// The menu itself, which scrolls in a low window.
+    Board,
+    /// What lies around a sheet. As in the page, a click there does not close
+    /// it.
+    Around,
+    /// The buttons which stay at the lower end of a list, with the room around
+    /// them. What has been scrolled under it cannot be pressed.
+    Foot,
     /// Shares of the brakes and the choice of the car: panels which keep the
     /// pointer from the scene, also between their buttons.
     Brakes,
@@ -61,6 +69,9 @@ pub enum Act {
     Aside,
     /// Opens a list of choices.
     Choose(Choice),
+    /// The name of a list or of a field of time with the room around it. A
+    /// click there gives the keyboard to the control.
+    NameOf(Named),
     Way(i8),
     /// The time at which free trips start.
     StartTime,
@@ -124,3 +135,10 @@ pub enum Toggle {
     Lefty,
 }
 
+/// What the click on a name leads to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Named {
+    List(Choice),
+    StartTime,
+    SceneTime,
+}

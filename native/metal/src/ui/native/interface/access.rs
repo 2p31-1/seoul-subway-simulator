@@ -38,7 +38,7 @@ impl Act {
     pub(super) fn silent(self) -> bool {
         matches!(
             self,
-            Self::Plan | Self::Aside | Self::Shade | Self::Brakes | Self::Cars | Self::Sheet | Self::Results | Self::Trains | Self::Stops | Self::Options | Self::Chart
+            Self::Plan | Self::Aside | Self::Shade | Self::Board | Self::Around | Self::Foot | Self::NameOf(_) | Self::Brakes | Self::Cars | Self::Sheet | Self::Results | Self::Trains | Self::Stops | Self::Options | Self::Chart
         )
     }
     /// Explained after a moment, with the key which does the same.
@@ -186,7 +186,7 @@ impl Interface {
         let nodes = &self.tree.nodes;
         // The topmost cover, whose content comes after it. The Tab key also
         // goes through the instruments under a menu, as in the page.
-        let covers = |n: &Node<Act>| (matches!(n.action, Some(Act::CloseSheet | Act::Options)) || !tab && n.action == Some(Act::Shade)) && !n.children.is_empty() && n.style.positioned();
+        let covers = |n: &Node<Act>| (matches!(n.action, Some(Act::Around | Act::Options)) || !tab && n.action == Some(Act::Shade)) && !n.children.is_empty() && n.style.positioned();
         let from = nodes.iter().rposition(|n| covers(n) && n.style.z > 0).unwrap_or(0);
         let mut out = Vec::new();
         for (i, n) in nodes.iter().enumerate().skip(from + 1) {

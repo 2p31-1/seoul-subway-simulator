@@ -322,7 +322,10 @@ impl Session {
             }
             return false;
         }
-        self.ui.key_used();
+        // Commands leave the ring as it is.
+        if !command {
+            self.ui.key_used();
+        }
         if self.ui.takes_keys() || self.next.is_some() {
             return false;
         }
@@ -352,7 +355,8 @@ impl Session {
         // While a trip is shown, also under a menu, the other keys are its
         // controls. The space bar is for the doors.
         let moves = matches!(key, edit::Key::Tab | edit::Key::BackTab | edit::Key::Enter);
-        (self.ui.takes_keys() || moves || !self.riding()) && self.event(scene, Event::Key(key))
+        let pages = self.ui.pages() && matches!(key, edit::Key::PageUp | edit::Key::PageDown | edit::Key::Home | edit::Key::End);
+        (self.ui.takes_keys() || moves || pages || !self.riding()) && self.event(scene, Event::Key(key))
     }
     /// A key by its W3C code, as the page takes it: the interface first,
     /// then the trip. Text goes to `event`.
@@ -369,6 +373,9 @@ impl Session {
             return true;
         }
         if down && sheet {
+            if !command {
+                self.ui.key_used();
+            }
             return false;
         }
         // The sound heeds no other keys.
@@ -426,6 +433,7 @@ impl Session {
                 let day = self.day(pick, holiday).map_err(|e| eprintln!("시간표: {e}")).ok();
                 self.ui.timetable(pick, holiday, day);
             }
+            Request::StartTime => self.orders.push(Order::Save(self.ui.prefs.write())),
             Request::Prefs => {
                 self.orders.push(Order::Save(self.ui.prefs.write()));
                 if let (Some(ride), Some(scene)) = (&mut self.ride, scene) {

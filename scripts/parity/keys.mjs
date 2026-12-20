@@ -1,7 +1,7 @@
 // Press the same keys in the web page in Chrome and in a replay of the native
 // game, and compare what they change: the trip, the camera, the sheets and
 // which control has the keyboard.
-//   node scripts/parity/keys.mjs <folder> [--steps 400] [--seed 1] [--size 1440x810] [--trip "K3 1 옥수"] [--menu [--settings]] [--trips 8] [--ride] [--keys "KeyP,Tab,Enter"] [--web-only | --native-only]
+//   node scripts/parity/keys.mjs <folder> [--steps 400] [--seed 1] [--size 1440x810] [--trip "K3 1 옥수"] [--menu [--settings]] [--trips 8] [--ride] [--mouse] [--keys "KeyP,Tab,Enter"] [--web-only | --native-only]
 // With --menu they go to the start screen instead of a trip, and with
 // --settings mostly to the time in its settings. The keys are
 // chosen at random while the page runs, with more weight on those which are in
@@ -9,7 +9,9 @@
 // again, until that many trips were made. The clock of the trip stands still
 // except for the steps which begin with "run". --native-only repeats what
 // --web-only left in the folder, with the same options. --keys gives the steps
-// instead of chance. "late" behind a key lets the letters typed at a select
+// instead of chance. With --mouse about half of the steps are clicks on the
+// controls and beside them, drags and the wheel: "tap x y", "twice x y",
+// "pull x y to-x to-y" and "roll x y points". "late" behind a key lets the letters typed at a select
 // begin anew, "text 밤" types a syllable, and the step "derail" causes an
 // accident.
 import {execFile} from 'node:child_process'
@@ -20,7 +22,7 @@ import {binary} from './metal.mjs'
 import {openBrowser} from './web.mjs'
 
 const {values:o,positionals:[folder]}=parseArgs({allowPositionals:true,options:{
-  steps:{type:'string',default:'400'},seed:{type:'string',default:'1'},size:{type:'string',default:'1440x810'},'web-only':{type:'boolean'},'native-only':{type:'boolean'},all:{type:'boolean'},menu:{type:'boolean'},ride:{type:'boolean'},settings:{type:'boolean'},trips:{type:'string',default:'0'},keys:{type:'string'},trip:{type:'string',default:'K3 1 옥수'}}})
+  steps:{type:'string',default:'400'},seed:{type:'string',default:'1'},size:{type:'string',default:'1440x810'},'web-only':{type:'boolean'},'native-only':{type:'boolean'},all:{type:'boolean'},menu:{type:'boolean'},ride:{type:'boolean'},settings:{type:'boolean'},mouse:{type:'boolean'},trips:{type:'string',default:'0'},keys:{type:'string'},trip:{type:'string',default:'K3 1 옥수'}}})
 if(!folder){console.error('keys.mjs <결과 폴더> [--steps 400] [--seed 1] [--size 1440x810] [--web-only]');process.exit(2)}
 const out=resolve(folder),[width,height]=o.size.split('x').map(Number)
 const base=(process.env.PARITY_WEB||'http://127.0.0.1:5390').replace(/\/$/,'')
@@ -64,6 +66,29 @@ function toward(at){
     if(r<.68)return 'KeyP'
   }
 }
+/** Something to do with the mouse. `at.targets` are the controls which the
+ * pointer can reach. */
+function point(at){
+  const r=random(),away=/전체 화면|OpenStreetMap|자료 출처|도쿄|홈 화면/
+  const leaves=/탑승하기|직접 운전|운행 종료|나가기|처음부터|다시|회차|반대|분기/
+  const within=([x,y,w,h])=>[x+w*(.15+.7*random()),y+h*(.15+.7*random())].map(v=>Math.round(v*4)/4).join(' ')
+  // Not on a select or the clock in a field of time, which open a list and a
+  // calendar of the system, nor on what leaves the trip or the page.
+  const closed=(x,y)=>at.targets.some(({kind,name,rect:[l,t,w,h]})=>y>=t-1&&y<=t+h+1&&((kind==='SELECT'||away.test(name)||!trips&&leaves.test(name))&&x>=l-1&&x<=l+w+1||kind==='INPUT:time'&&x>=l+w-34&&x<=l+w+1))
+  const anywhere=()=>{for(;;){const x=Math.round(random()*width),y=Math.round(random()*height);if(!closed(x,y))return x+' '+y}}
+  // The wheel and a drag belong to the map, a list or the scene.
+  if(r<.12)return `roll ${anywhere()} ${pick([-240,-120,-40,40,120,240])}`
+  if(r<.22){
+    const on=at.targets.filter(t=>/range/.test(t.kind))
+    return `pull ${on.length&&random()<.6?within(pick(on).rect):anywhere()} ${anywhere()}`
+  }
+  if(r<.25)return 'twice '+anywhere()
+  if(r<.36)return 'tap '+anywhere()
+  // A click on a select opens the list of the system.
+  const list=at.targets.filter(t=>t.free&&t.kind!=='SELECT'&&!away.test(t.name)&&(trips||!leaves.test(t.name)))
+  const spot=list.length&&within(pick(list).rect)
+  return spot&&!closed(...spot.split(' ').map(Number))?'tap '+spot:undefined
+}
 /** The next key. `at` is what the page shows now. */
 function next(at){
   const r=random()
@@ -79,6 +104,10 @@ function next(at){
     if(/^시간대/.test(at.label))return r<.6?'text '+pick(['현','낮','해','밤','직','직'])+(random()<.7?' late':''):r<.85?'Tab':'Tab shift'
     if(/time/.test(at.element))return pick(['Tab','Tab shift','Tab shift','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Digit1','Digit2','Digit7','Backspace','Backspace','Delete'])
     return r<.5?'Tab shift':'Tab'
+  }
+  if(o.mouse&&random()<.5){
+    const step=point(at)
+    if(step)return step
   }
   if(trips){
     const step=toward(at)
@@ -134,6 +163,11 @@ if(browser)try{
     window.addEventListener('blur',e=>{if(e.isTrusted)e.stopImmediatePropagation()},true)
     // A held control must not repeat by the time the test takes.
     const set=window.setTimeout.bind(window)
+    // Where the map is drawn.
+    const shift=CanvasRenderingContext2D.prototype.translate,scale=CanvasRenderingContext2D.prototype.scale
+    let moved
+    CanvasRenderingContext2D.prototype.translate=function(x,y){if(this.canvas.id==='s-map')moved=[x,y];return shift.call(this,x,y)}
+    CanvasRenderingContext2D.prototype.scale=function(x,y){if(this.canvas.id==='s-map')window.__map=[(this.canvas.clientWidth/2-moved[0])/x,(this.canvas.clientHeight/2-moved[1])/x,x];return scale.call(this,x,y)}
     // How long ago the last letter was typed at the same control.
     const typed=new WeakMap()
     window.addEventListener('keypress',e=>{if(!e.target.matches?.('select'))return;window.__gap=e.timeStamp-(typed.get(e.target)??-1e9);typed.set(e.target,e.timeStamp)},true)
@@ -141,8 +175,18 @@ if(browser)try{
   },[prefs,wall])
   await page.goto(base+'/?'+new URLSearchParams({route,station,dir}))
   await page.waitForSelector('#drive')
+  // The application has no button to install the page. Nor has it what
+  // belongs to the browser itself: marking any text by a drag, and to hold
+  // what is seen in its place when something appears above it.
+  await page.addStyleTag({content:'#install-help{display:none!important}*{overflow-anchor:none!important}:not(input){user-select:none!important}'})
   if(!o.menu){
-    await page.click(o.ride?'#ride':'#drive')
+    // No further than needed, as the application does it.
+    await page.evaluate(()=>{
+      const e=document.querySelector('#drive'),r=e.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)
+      if(!e.contains(hit))e.scrollIntoView({block:'nearest'})
+    })
+    const at=await page.evaluate(s=>{const r=document.querySelector(s).getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]},o.ride?'#ride':'#drive')
+    await page.mouse.click(...at)
     await page.waitForFunction(()=>window.__parity)
   }
   await page.waitForTimeout(500)
@@ -152,11 +196,20 @@ if(browser)try{
     const kept=JSON.parse(localStorage.getItem('ts:prefs:v1'))
     const name=e.type==='range'?'음량':e.getAttribute('aria-label')||e.labels?.[0]?.firstChild?.textContent.trim()||e.labels?.[0]?.textContent.trim()||e.closest('#game')&&e.title||e.textContent.trim()||e.title||(e.placeholder?'역 이름 · 역번호':'')
     const top=e.closest('#sheet')||!sheet.open
+    const seen=sheet.open?sheet:document.querySelector(document.querySelector('#seoul').hidden?'#game':'#seoul')
+    const targets=[...seen.querySelectorAll('button,input,select,a')].flatMap(t=>{
+      const r=t.getBoundingClientRect(),hit=r.width&&document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)
+      const free=hit&&(t===hit||t.contains(hit))
+      return free||r.width&&(t.matches('select')||t.type==='time')?[{free,rect:[r.x,r.y,r.width,r.height],kind:t.tagName+(/range|time/.test(t.type)?':'+t.type:''),name:(t.getAttribute('aria-label')??'')+' '+t.title+' '+t.textContent}]:[]
+    })
+    const scrolled=[seen,...seen.querySelectorAll('*')].filter(t=>t.clientHeight&&t.scrollHeight>t.clientHeight+1&&/auto|scroll/.test(getComputedStyle(t).overflowY)).map(t=>t.scrollTop)
     return {
       sheet:sheet.open?sheet.querySelector('h2').textContent.split(' · ')[0]:'',riding:document.querySelector('#seoul').hidden,muted:kept.muted,volume:kept.volume,
-      focus:e===document.body||!top?null:name+(e.matches(':focus-visible')?'':' (숨음)'),
+      row:e.matches('.s-results button,.d-list button')?[...e.parentNode.querySelectorAll('button')].indexOf(e):null,
+      focus:e===document.body||e===sheet||!top?null:name+(e.matches(':focus-visible')?'':' (숨음)'),
       element:e.tagName+':'+(e.type??''),label:name+' '+e.textContent,route:document.querySelector('#route').value,station:Number(document.querySelector('#station').value),time:kept.time,light:kept.light,weather:kept.weather,quality:kept.quality,
       layers:['terrain','roads','cars','passengers'].map(k=>kept[k]),stage:null,booked:document.querySelector('#schedule').classList.contains('booked'),
+      targets,scrolled,map:document.querySelector('#seoul').hidden?null:window.__map,
       scenery:sheet.open&&sheet.querySelector('#light')?[sheet.querySelector('#light').selectedIndex,sheet.querySelector('#scene-time').value]:null,
       vehicle:document.querySelector('#car-choice').selectedIndex,trains:sheet.open&&sheet.querySelector('#service-kind')?[...sheet.querySelectorAll('select')].map(s=>s.selectedIndex):null,...(g?{
       stage:g.stage,rate:g.rate,hidden:g.hud.hidden,view:w.mode,car:w.car,sitting:w.sitting,phase:s.phase,mode:s.mode,notch:s.notch,reverser:s.reverser,
@@ -189,15 +242,33 @@ if(browser)try{
       g.hud.update(g.rate)
     })
     else if(word==='text')await cdp.send('Input.dispatchKeyEvent',{type:'char',text:rest[0]})
+    else if(word==='tap'||word==='twice'||word==='pull'||word==='roll'){
+      const [x,y,a,b]=rest.map(Number)
+      await page.mouse.move(x,y)
+      if(word==='roll')await page.mouse.wheel(0,a)
+      else if(word==='twice')await page.mouse.dblclick(x,y)
+      else{
+        await page.mouse.down()
+        if(word==='pull')await page.mouse.move(a,b)
+        await page.mouse.up()
+      }
+      await page.waitForTimeout(word==='roll'?120:15)
+    }
     else if(word==='blur')await page.evaluate(()=>window.dispatchEvent(new Event('blur')))
     else{
       const [key,...how]=word==='down'||word==='up'?rest:[word,...rest]
       const keys=how.filter(h=>h!=='repeat'&&h!=='late').map(h=>({shift:'Shift',alt:'Alt',control:'Control'})[h])
-      // The modifier itself is no key of this test.
-      const go=(type,repeat)=>page.evaluate(([type,code,how,repeat])=>window.dispatchEvent(new KeyboardEvent(type,{code,key:code,bubbles:true,cancelable:true,repeat,shiftKey:how.includes('shift'),altKey:how.includes('alt'),ctrlKey:how.includes('control')})),[type,key,how,repeat])
+      // The modifier itself is no key of this test. Without a text and a
+      // number the key means nothing to the browser, such as a shortcut.
+      const go=(type,autoRepeat)=>cdp.send('Input.dispatchKeyEvent',{type:type==='keydown'?'rawKeyDown':'keyUp',code:key,key,autoRepeat,modifiers:['alt','control','','shift'].reduce((all,name,i)=>all|(how.includes(name)?1<<i:0),0)})
       if(word==='down'||word==='up'||how.includes('repeat')||how.includes('alt')||how.includes('control')){
         if(word!=='up')await go('keydown',how.includes('repeat'))
         if(word!=='down')await go('keyup',false)
+      }else if(/^Numpad\d/.test(key)&&!keys.length){
+        // A digit also without the Num Lock of other keyboards.
+        const digit=key.slice(6),about={code:key,key:digit,windowsVirtualKeyCode:96+Number(digit),isKeypad:true}
+        await cdp.send('Input.dispatchKeyEvent',{type:'keyDown',text:digit,...about})
+        await cdp.send('Input.dispatchKeyEvent',{type:'keyUp',...about})
       }else{
         for(const k of keys)await page.keyboard.down(k)
         await page.keyboard.press(key)
@@ -221,7 +292,7 @@ if(browser)try{
     }
     // The limits of a view are applied when it is drawn.
     await page.evaluate(()=>{if(document.querySelector('#seoul').hidden)window.__parity?.world.render(performance.now())})
-    await page.waitForTimeout(15)
+    await page.waitForTimeout(/^(Arrow|Page|Home|End|Space)/.test(word)&&web.at(-1).scrolled.length?250:15)
     down=word==='down'||down&&word!=='blur'
     // The computer may have been slow as well.
     if(!rest.includes('late')&&await page.evaluate(()=>window.__gap>1000&&window.__gap<1e8))step+=' late'
@@ -240,8 +311,12 @@ if(o['web-only'])process.exit()
 
 const script=['pick '+o.trip,...(o.menu?[]:['run .1','push '+(o.ride?'탑승하기':'직접 운전'),'open']),'hold','state']
 for(const step of steps){
-  const [word]=step.split(' ')
-  if(word==='run')script.push('go',step,'hold')
+  const [word,x,y,a,b]=step.split(' ')
+  if(word==='tap')script.push(`move ${x} ${y}`,'press left','release left')
+  else if(word==='twice')script.push(`move ${x} ${y}`,'press left','release left','run .02','press left','release left')
+  else if(word==='pull')script.push(`move ${x} ${y}`,'press left',`move ${a} ${b}`,'release left')
+  else if(word==='roll')script.push(`move ${x} ${y}`,'wheel '+a)
+  else if(word==='run')script.push('go',step,'hold')
   else if(word==='blur'||word==='derail')script.push(word)
   else if(word==='text')script.push(...step.includes(' late')?['run 1.2']:[],step.replace(' late',''))
   else if(step.includes(' late'))script.push('run 1.2','key '+step)
@@ -265,18 +340,23 @@ const plain=v=>{
 const minutes=t=>t.slice(0,2)*60+Number(t.slice(3))
 // The clock of the page stands still, that of the replay runs on.
 const later=(a,b,clock)=>a===b||!!a&&!!b&&minutes(b)>=minutes(a)&&minutes(b)-minutes(a)<=Math.floor((wall%60000+clock)/60000)
-const same=(key,a,b,clock)=>a==null||b==null?a==b:
+const same=(key,a,b,clock)=>key==='map'&&a==null||(a==null||b==null?a==b:
+  key==='map'?a.every((v,i)=>Math.abs(v-b[i])<1e-4*Math.max(1,Math.abs(v))):key==='scrolled'?a.length===b.length&&a.every((v,i)=>Math.abs(v-b[i])<1.5):
   // The volume has single precision in the application.
   key==='scenery'?a[0]===b[0]&&later(a[1],b[1],clock):key==='time'?later(a,b,clock):
-  key==='began'?b-a>-1e-3&&b-a<=clock:key==='focus'?plain(a)===plain(b):key==='volume'?Math.abs(a-b)<1e-6:typeof a==='number'&&key!=='position'?Math.abs(a-b)<1e-9:
-  Array.isArray(a)?a.length===b.length&&a.every((v,i)=>same('',v,b[i])):typeof a==='string'&&typeof b==='string'?a.toLowerCase()===b.toLowerCase():a===b
-let wrong=0
+  key==='began'?b-a>-1e-3&&b-a<=clock:key==='focus'?b===''||b===' (숨음)'||plain(a)===plain(b):key==='volume'?Math.abs(a-b)<1e-6:typeof a==='number'&&key!=='position'?Math.abs(a-b)<1e-9:
+  Array.isArray(a)?a.length===b.length&&a.every((v,i)=>same('',v,b[i])):typeof a==='string'&&typeof b==='string'?a.toLowerCase()===b.toLowerCase():a===b)
+let wrong=0,shown=0,before=[]
 const count={}
 web.forEach((w,i)=>{
-  const n=native[i],off=n?Object.keys(w).filter(k=>k!=='element'&&k!=='label'&&!same(k,w[k],n[k],n.clock)):['없음']
+  const n=native[i],off=n?Object.keys(w).filter(k=>!['element','label','targets'].includes(k)&&!same(k,w[k],n[k],n.clock)):['없음']
   for(const k of off)count[k]=(count[k]??0)+1
+  // A difference stays until something else is done.
+  const fresh=off.filter(k=>!before.includes(k))
+  before=off
   if(!off.length)return
-  if(wrong++<(o.all?1e9:12))console.log(`${i} ${steps.slice(Math.max(0,i-3),i).join(' → ')}:`,off.slice(0,6).map(k=>`${k} 웹 ${JSON.stringify(w[k])} 앱 ${JSON.stringify(n?.[k])}`).join(', '))
+  wrong++
+  if(o.all||fresh.length&&shown++<30)console.log(`${i} ${steps.slice(Math.max(0,i-3),i).join(' → ')}:`,off.slice(0,6).map(k=>`${k} 웹 ${JSON.stringify(w[k])} 앱 ${JSON.stringify(n?.[k])}`).join(', '))
 })
 console.log(`${web.length-wrong}/${web.length} 같음`,JSON.stringify(count))
 process.exit(wrong?1:0)

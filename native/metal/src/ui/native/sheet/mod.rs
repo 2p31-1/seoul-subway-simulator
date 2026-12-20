@@ -6,14 +6,19 @@ mod settings;
 mod timetable;
 
 use crate::{
-    act::{Act, Choice},
-    canvas::color::{Color, css},
-    core::{Field, Tree, style::*, widget::Ui},
+    act::{Act, Choice, Named},
+    canvas::{
+        color::{Color, css},
+        surface::Path,
+    },
+    core::{Field, Picture, Shape, Tree, style::*, widget::Ui},
     icons,
     start::{LIME, Space, catalog::Catalog},
 };
 pub use settings::Settings;
 pub use timetable::{Row, Table, chart_size, train_row_height};
+
+use std::rc::Rc;
 
 const MUTED: Color = css("#a2b0c2");
 const FIELD_EDGE: Color = css("#374556");
@@ -73,7 +78,7 @@ pub fn sheet(ui: &mut Ui<Act>, sheet: &Sheet, space: &Space, scroll: f32) {
     let shade = Style { justify: Align::Center, align: Align::Center, blur: 6., background: css("#020710a8"), z: 50, ..BLOCK.absolute_at([Px(0.); 4]) };
     let shade = if keyboard > 0. { shade.pad([insets[0], 0., keyboard, 0.]) } else { shade };
     let shade = ui.tree.enter(shade);
-    ui.tree.nodes[shade].action = Some(Act::CloseSheet);
+    ui.tree.nodes[shade].action = Some(Act::Around);
     let panel = Style {
         max: [Auto, Px(tall)],
         overflow: Overflow::Scroll,
@@ -146,11 +151,19 @@ fn search(ui: &mut Ui<Act>, s: &Search, space: &Space) {
     // Only rows which can be seen. The others are empty space.
     let (names, notes) = if small { (Type::new(15., 400., WHITE), 15.) } else { (Type::new(14., 400., WHITE), 14.) };
     let notes = Type::new(notes / 1.2, 400., MUTED);
-    let tall = if small { (line_height(names, ui.tree.grid) + 3. + line_height(notes, ui.tree.grid)).max(30.) + 19. } else { 49. };
-    let last = (s.found.len() as f32 * tall - visible).max(0.);
-    let first = ((s.scroll.clamp(0., last) / tall) as usize).min(s.found.len());
-    let end = (first + (visible / tall) as usize + 2).min(s.found.len());
-    gap(ui, first as f32 * tall);
+    let heights = result_heights(s.catalog, s.found, small, ui.tree.grid);
+    let from = s.scroll.clamp(0., (heights.iter().sum::<f32>() - visible).max(0.));
+    let (mut first, mut above) = (0, 0.);
+    while first < heights.len() && above + heights[first] <= from {
+        above += heights[first];
+        first += 1;
+    }
+    let (mut end, mut low) = (first, above);
+    while end < heights.len() && low < from + visible {
+        low += heights[end];
+        end += 1;
+    }
+    gap(ui, above);
     for i in first..end {
         let (route, stop) = s.found[i];
         let r = &s.catalog.routes[route];
@@ -162,9 +175,22 @@ fn search(ui: &mut Ui<Act>, s: &Search, space: &Space) {
         ui.control(act, true, row, |ui| {
             let tint = Color::parse(&r.color).unwrap_or(LIME);
             let short: String = r.name.chars().take(2).collect();
-            let (size, letters) = if small { (30., 13.) } else { (24., 14.) };
-            let t = Type { line: LineHeight::Px(size), ..Type::new(letters, 700., WHITE) };
-            ui.text(Style { text_align: Align::Center, ..BLOCK.width(size).height(size).round(size).fill(tint).text(t).fixed() }, &short);
+            let (size, letters) = badge(small);
+            let two = !small && folded(&r.name);
+            let around = COLUMN.width(size).height(if two { 2. * size } else { size }).fixed();
+            let around = if two { Style { position: Position::Relative, ..around } } else { around.round(size).fill(tint) };
+            ui.add(around, |ui| {
+                if two {
+                    let shape = Shape { path: ELLIPSE.with(Rc::clone), fill: Some(tint), stroke: None };
+                    ui.picture(BLOCK.width(size).height(2. * size).absolute_at([Px(0.), Auto, Auto, Px(0.)]), Picture::Drawing { shapes: [shape].into(), size: [24., 48.] });
+                }
+                let line = Style { text_align: Align::Center, position: Position::Relative, ..BLOCK.width(size).text(letters) };
+                if two {
+                    short.chars().for_each(|c| _ = ui.text(line, &c.to_string()));
+                } else {
+                    ui.text(line, &short);
+                }
+            });
             let note = format!("{} · {}", stop.code, r.title);
             if small {
                 ui.add(COLUMN.gaps(3.), |ui| {
@@ -177,8 +203,32 @@ fn search(ui: &mut Ui<Act>, s: &Search, space: &Space) {
             }
         });
     }
-    gap(ui, (s.found.len() - end) as f32 * tall);
+    gap(ui, heights[end..].iter().sum());
     ui.tree.leave(list);
+}
+thread_local!(static ELLIPSE: Rc<Path> = Rc::new(crate::canvas::svg::path("M0 24a12 24 0 1 0 24 0a12 24 0 1 0-24 0Z")));
+/// The badge of a route: its width and letters.
+const fn badge(small: bool) -> (f32, Type) {
+    let (size, letters) = if small { (30., 13.) } else { (24., 14.) };
+    (size, Type { line: LineHeight::Px(size), ..Type::new(letters, 700., WHITE) })
+}
+/// Two syllables are wider than the badge, so that the page breaks them into
+/// two lines and draws an ellipse.
+fn folded(name: &str) -> bool {
+    name.chars().take(2).filter(|c| !c.is_ascii()).count() == 2
+}
+fn result_heights(catalog: &Catalog, found: &[(usize, usize)], small: bool, grid: f32) -> Vec<f32> {
+    if small {
+        let (names, notes) = (Type::new(15., 400., WHITE), Type::new(12.5, 400., MUTED));
+        let tall = (line_height(names, grid) + 3. + line_height(notes, grid)).max(30.) + 19.;
+        return vec![tall; found.len()];
+    }
+    found.iter().map(|f| if folded(&catalog.routes[f.0].name) { 73. } else { 49. }).collect()
+}
+/// Where a row of the results begins in their list, and its height.
+pub fn result_place(catalog: &Catalog, found: &[(usize, usize)], row: usize, small: bool, grid: f32) -> (f32, f32) {
+    let heights = result_heights(catalog, found, small, grid);
+    (heights[..row].iter().sum(), heights[row])
 }
 /// Height of a line with Korean and Latin letters.
 fn line_height(t: Type, grid: f32) -> f32 {

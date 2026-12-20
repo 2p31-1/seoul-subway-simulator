@@ -373,7 +373,7 @@ impl<'a> Replay<'a> {
         let mut all = serde_json::json!({
             "sheet": ui.sheet_name(), "riding": self.game.session.riding(), "muted": ui.prefs.muted, "volume": ui.prefs.volume,
             "route": ui.catalog().routes[ui.pick().route].code, "station": ui.pick().stop, "booked": ui.booked(), "scenery": ui.scenery(), "clock": self.clock * 1000., "vehicle": ui.chosen().0, "trains": ui.chosen().1,
-            "time": ui.prefs.time, "light": ui.prefs.light, "weather": ui.prefs.weather, "quality": ui.prefs.quality,
+            "map": ui.map_look(), "scrolled": ui.scrolled(), "row": ui.ringed_row(), "time": ui.prefs.time, "light": ui.prefs.light, "weather": ui.prefs.weather, "quality": ui.prefs.quality,
             "layers": [ui.prefs.terrain, ui.prefs.roads, ui.prefs.cars, ui.prefs.passengers],
             "focus": ui.ringed().map(|(name, shown)| if shown { name } else { name + " (숨음)" }),
         });
