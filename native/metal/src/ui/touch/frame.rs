@@ -521,15 +521,27 @@ impl Build<'_> {
         if shift > 0. {
             self.out.draws[start..].iter_mut().for_each(|d| lower(d, shift));
         }
-        let all = Area::new(self.left, self.top, outer, height);
+        // The button is as wide as the line below it.
+        let below = self.identity();
+        let wide = below.iter().map(|r| r.0.width + r.2).sum::<f32>() + 7. * below.len().saturating_sub(1) as f32;
+        let all = Area::new(self.left, self.top, outer.max(wide.min(most)), height);
         if s.contrast {
             self.out.draws.insert(start, Draw::Fill(all, 10., PLATE));
         }
         self.spot(Part::Stops, all, true, "정차역과 현재 위치");
-        self.identity(self.left, self.top + height + 2.);
+        let y = self.top + height + 2.;
+        let tall = below.iter().map(|r| r.0.height).fold(0., f32::max);
+        let mut x = self.left;
+        for (l, color, pad) in below {
+            x += pad;
+            let (w, top) = (l.width, y + (tall - l.height) / 2.);
+            self.text(l, x, top, color, true);
+            x += w + 7.;
+        }
     }
-    /// Clock, notice and frame counter below the next stop.
-    fn identity(&mut self, x: f32, y: f32) {
+    /// Clock, notice and frame counter below the next stop: each with its
+    /// colour and the room before it.
+    fn identity(&self) -> Vec<(Label, Color, f32)> {
         let mut row = Vec::new();
         let tone = rgb(0xeef4fb);
         if self.pose.awake {
@@ -542,14 +554,7 @@ impl Build<'_> {
             let pad = (size * 4.2 - l.width).max(0.);
             row.push((l, rgb(0x86ebc7), pad));
         }
-        let tall = row.iter().map(|r| r.0.height).fold(0., f32::max);
-        let mut x = x;
-        for (l, color, pad) in row {
-            x += pad;
-            let (w, top) = (l.width, y + (tall - l.height) / 2.);
-            self.text(l, x, top, color, true);
-            x += w + 7.;
-        }
+        row
     }
 
     fn toggle(&mut self, sheet: Sheet, x: f32, y: f32) {

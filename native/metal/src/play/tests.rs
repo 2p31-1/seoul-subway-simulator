@@ -329,6 +329,36 @@ fn turning_keeps_the_touch_controls() {
     assert!(p.session.ui.small().unwrap().sheet().is_none(), "판은 쓰지 않으면 닫힌다");
 }
 
+/// Found by scripts/parity/fingers.mjs.
+#[test]
+fn the_menu_stays_open_under_other_buttons() {
+    let mut p = Player::new(393., 852.);
+    p.session.ui.resize(Window { width: 393., height: 852., scale: 1. }, true, [59., 0., 34., 0.]);
+    p.frame();
+    p.click("직접 운전");
+    p.run(1.);
+    let sheet = |p: &mut Player| p.session.ui.small().unwrap().sheet().is_some();
+    let touch = |p: &mut Player, (x, y): (f32, f32)| {
+        p.point(Finger::Down, x, y, true);
+        p.point(Finger::Up, x, y, true);
+        p.frame();
+    };
+    let menu = p.at("메뉴");
+    touch(&mut p, menu);
+    let door = p.at("문 닫기");
+    touch(&mut p, door);
+    assert_eq!(p.sim().phase, Phase::Closing);
+    assert!(sheet(&mut p), "문은 메뉴에 있지 않다");
+    // The list of the stops wakes the names when it is touched.
+    let stops = p.at("정차역과 현재 위치");
+    touch(&mut p, stops);
+    p.run(6.);
+    assert!(!p.session.ui.small().unwrap().awake());
+    let close = p.at("닫기");
+    touch(&mut p, close);
+    assert!(p.session.ui.small().unwrap().awake());
+}
+
 #[test]
 fn a_small_window_has_the_lever() {
     let mut p = Player::new(852., 393.);
