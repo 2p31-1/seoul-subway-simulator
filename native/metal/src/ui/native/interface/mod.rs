@@ -456,6 +456,11 @@ impl Interface {
     fn shut(&mut self) {
         (self.open, self.list, self.focus) = (None, None, None);
         (self.ring, self.twin, self.from) = std::mem::take(&mut self.opener);
+        // A button of the trip does not get the keyboard back. The sheet is the
+        // end of the page, so that the Tab key begins anew.
+        if self.screen == Screen::Trip && self.ring.is_none() {
+            (self.from, self.before, self.pressed) = (None, None, false);
+        }
         self.unseen = !self.keyed;
         self.release();
     }

@@ -1,13 +1,14 @@
 // Press the same keys in the web page in Chrome and in a replay of the native
 // game, and compare what they change: the trip, the camera, the sheets and
 // which control has the keyboard.
-//   node scripts/parity/keys.mjs <folder> [--steps 400] [--seed 1] [--size 1440x810] [--trip "K3 1 옥수"] [--menu] [--trips 8] [--ride] [--web-only | --native-only]
+//   node scripts/parity/keys.mjs <folder> [--steps 400] [--seed 1] [--size 1440x810] [--trip "K3 1 옥수"] [--menu] [--trips 8] [--ride] [--keys "KeyP,Tab,Enter"] [--web-only | --native-only]
 // With --menu they go to the start screen instead of a trip. The keys are
 // chosen at random while the page runs, with more weight on those which are in
 // use. With --trips they may also leave the trip, take a branch and set out
 // again, until that many trips were made. The clock of the trip stands still
 // except for the steps which begin with "run". --native-only repeats what
-// --web-only left in the folder, with the same options.
+// --web-only left in the folder, with the same options. --keys gives the steps
+// instead of chance.
 import {execFile} from 'node:child_process'
 import {mkdir,readFile,writeFile} from 'node:fs/promises'
 import {join,resolve} from 'node:path'
@@ -16,12 +17,12 @@ import {binary} from './metal.mjs'
 import {openBrowser} from './web.mjs'
 
 const {values:o,positionals:[folder]}=parseArgs({allowPositionals:true,options:{
-  steps:{type:'string',default:'400'},seed:{type:'string',default:'1'},size:{type:'string',default:'1440x810'},'web-only':{type:'boolean'},'native-only':{type:'boolean'},all:{type:'boolean'},menu:{type:'boolean'},ride:{type:'boolean'},trips:{type:'string',default:'0'},trip:{type:'string',default:'K3 1 옥수'}}})
+  steps:{type:'string',default:'400'},seed:{type:'string',default:'1'},size:{type:'string',default:'1440x810'},'web-only':{type:'boolean'},'native-only':{type:'boolean'},all:{type:'boolean'},menu:{type:'boolean'},ride:{type:'boolean'},trips:{type:'string',default:'0'},keys:{type:'string'},trip:{type:'string',default:'K3 1 옥수'}}})
 if(!folder){console.error('keys.mjs <결과 폴더> [--steps 400] [--seed 1] [--size 1440x810] [--web-only]');process.exit(2)}
 const out=resolve(folder),[width,height]=o.size.split('x').map(Number)
 const base=(process.env.PARITY_WEB||'http://127.0.0.1:5390').replace(/\/$/,'')
 const prefs={muted:true,quality:'low',light:'real',time:'12:00',weather:'clear',shake:false,assist:false,mouseLook:false,fps:false,volume:.75,terrain:true,roads:true,cars:true,passengers:true}
-const trips=Number(o.trips)
+const trips=Number(o.trips),given=o.keys?.split(',')
 const [route,dir,station]=o.trip.split(' ')
 const wall=Date.parse('2026-12-19T12:14:05+09:00')
 await mkdir(out,{recursive:true})
@@ -147,8 +148,8 @@ if(browser)try{
   })
   web.push(await state())
   if(!o.menu&&web[0].from!==station)throw Error(`역 없음: ${o.trip} (열린 역 ${web[0].from})`)
-  for(let i=0;i<Number(o.steps);i++){
-    const step=next(web.at(-1)),[word,...rest]=step.split(' ')
+  for(let i=0;i<(given?.length??Number(o.steps));i++){
+    const step=given?given[i]:next(web.at(-1)),[word,...rest]=step.split(' ')
     if(word==='run')await page.evaluate(seconds=>{
       const g=window.__parity
       if(!g||g.stage==='off')return
