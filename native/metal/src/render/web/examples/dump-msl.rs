@@ -5,6 +5,7 @@
 //! `scripts/check-msl.py`가 이것을 iOS용으로도 컴파일한다.
 //!
 //! 파이프라인마다 `<번호>.vertex.metal`, `<번호>.fragment.metal`이 생긴다. 깊이만 쓰면 뒤의 것이 없다.
+//! `all`은 색 형식과 혼합 같은 파이프라인의 상태도 `<번호>.json`에 적는다.
 use seoul_render::{gpu, warm};
 use std::{
     collections::HashMap,
@@ -12,6 +13,8 @@ use std::{
     sync::{Mutex, OnceLock},
     thread::ThreadId,
 };
+
+static DUMP: OnceLock<Dump> = OnceLock::new();
 
 struct Dump {
     folder: PathBuf,
@@ -55,7 +58,6 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     let folder = PathBuf::from(&args[2]);
     std::fs::create_dir_all(&folder).unwrap();
-    static DUMP: OnceLock<Dump> = OnceLock::new();
     log::set_logger(DUMP.get_or_init(|| Dump { folder, state: Default::default() })).unwrap();
     log::set_max_level(log::LevelFilter::Debug);
     let public = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../../public"));
@@ -77,7 +79,13 @@ fn all(device: &wgpu::Device, folder: &str, files: &[String]) {
     for from in [warm::Origin::Native, warm::Origin::Packets] {
         for entry in warm::order(from, false).into_iter().flatten() {
             let shader = gpu::Shader::new(device, &entry.key, warm::program(&entry).unwrap());
-            entry.states.iter().for_each(|s| drop(gpu::build(device, &Default::default(), &shader, s)));
+            for state in &entry.states {
+                gpu::build(device, &Default::default(), &shader, state);
+                // 셰이더는 부른 스레드에서 옮기므로 마지막 번호가 이 파이프라인의 것이다.
+                let n = DUMP.get().unwrap().state.lock().unwrap().0;
+                let text = serde_json::to_string(state).unwrap();
+                std::fs::write(Path::new(folder).join(format!("{n:03}.json")), text).unwrap();
+            }
             made += entry.states.len();
         }
     }

@@ -5,11 +5,15 @@
 Mac이나 시뮬레이터에서 잘 돌아도 iPhone에서만 실패할 수 있다. Xcode의 Metal Toolchain이 필요하다
 (xcodebuild -downloadComponent MetalToolchain).
 
+이어서 파이프라인마다 iPhone의 GPU용 코드까지 만들어 본다. 기기에서 파이프라인을 만들 때의 마지막 단계에
+해당한다. 도구에 든 GPU만 되고, 기기의 iOS에 든 컴파일러와 판이 다를 수 있다.
+
     python3 scripts/check-msl.py                    # 앱이 쓰는 판
     python3 scripts/check-msl.py ios-metal2.2 ...   # 다른 판을 시험할 때
 """
 import concurrent.futures
 import hashlib
+import json
 import os
 import pathlib
 import re
@@ -18,6 +22,8 @@ import sys
 import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+# 무게중심 좌표가 되는 가장 오래된 iPhone GPU(A14)와 도구에 든 가장 새것(A17 Pro).
+GPUS = ["applegpu_g13p", "applegpu_g16p"]
 EXTRA = ["src/ui/glass.wgsl", "src/app/live.wgsl"]
 
 
@@ -40,6 +46,80 @@ def compile_one(item):
                "-w", "-c", str(path), "-o", os.devnull]
     result = subprocess.run(command, capture_output=True, text=True)
     return standard, path.name, result.returncode, result.stderr
+
+
+def words(name):
+    return "".join(w.capitalize() for w in name.split("-"))
+
+
+def script(state):
+    """wgpu가 MTLRenderPipelineDescriptor에 적는 것 가운데 코드에 영향을 주는 것."""
+    pipeline = {"vertex_function": "alias:vertex#main_", "input_primitive_topology": "Triangle",
+                "raster_sample_count": state["samples"]}
+    if state["fragment"]:
+        pipeline["fragment_function"] = "alias:fragment#main_"
+    if state["depth"]:
+        pipeline["depth_attachment_pixel_format"] = "Depth32Float"
+    if state["color"]:
+        color = {"pixel_format": {"rgba16float": "RGBA16Float", "rg16float": "RG16Float", "rgba8unorm": "RGBA8Unorm"}[state["color"]]}
+        assert state["writes"] == 15
+        if state["blend"]:
+            color["blending_enabled"] = True
+            for ours, theirs in [("color", "rgb"), ("alpha", "alpha")]:
+                blend = state["blend"][ours]
+                color[f"{theirs}_blend_operation"] = words(blend["operation"])
+                for side, key in [("source", "srcFactor"), ("destination", "dstFactor")]:
+                    factor = words(blend[key]).replace("Src", "Source").replace("Dst", "Destination")
+                    color[f"{side}_{theirs}_blend_factor"] = factor
+        pipeline["color_attachments"] = [color]
+    return pipeline
+
+
+def translate_one(item):
+    """셰이더 둘을 iOS용으로 컴파일하고 GPU마다 코드를 만든다."""
+    folder, number, state, newest, plain = item
+    stages = ["vertex", "fragment"] if state["fragment"] else ["vertex"]
+    sources = {s: folder / f"{number}.{s}.metal" for s in stages}
+    # 앱은 한쪽이라도 무게중심 좌표를 읽으면 둘 다 새 판으로 만든다.
+    standard = newest if any("barycentric_coord" in p.read_text() for p in sources.values()) else plain
+    with tempfile.TemporaryDirectory() as work:
+        work = pathlib.Path(work)
+        for stage, source in sources.items():
+            command = ["xcrun", "-sdk", "iphoneos", "metal", "-target", "air64-apple-ios17.0", f"-std={standard}",
+                       "-fpreserve-invariance", "-w", str(source), "-o", str(work / f"{stage}.metallib")]
+            result = subprocess.run(command, capture_output=True, text=True)
+            if result.returncode:
+                return number, [(gpu, result.stderr) for gpu in GPUS]
+        libraries = [{"label": s, "path": str(work / f"{s}.metallib")} for s in stages]
+        (work / "a.mtlp-json").write_text(json.dumps(
+            {"libraries": {"paths": libraries}, "pipelines": {"render_pipelines": [script(state)]}}))
+        failed = []
+        for gpu in GPUS:
+            out = work / f"{gpu}.metallib"
+            command = ["xcrun", "-sdk", "iphoneos", "metal-tt", "-arch", gpu, "-platform_version", "ios", "17.0", "27.0",
+                       str(work / "vertex.metallib"), str(work / "a.mtlp-json"), "-o", str(out)]
+            result = subprocess.run(command, capture_output=True, text=True)
+            if result.returncode or not out.exists():
+                failed.append((gpu, result.stderr))
+        return number, failed
+
+
+def translate(folder, newest, plain):
+    """같은 셰이더와 상태는 한 번만 만든다. 실패한 수를 돌려준다."""
+    unique = {}
+    for path in sorted(folder.glob("*.json")):
+        state = json.loads(path.read_text())
+        sources = [p.read_bytes() for p in sorted(folder.glob(f"{path.stem}.*.metal"))]
+        key = hashlib.sha256(b"\0".join([*sources, json.dumps(script(state)).encode()])).digest()
+        unique.setdefault(key, (folder, path.stem, state, newest, plain))
+    with concurrent.futures.ThreadPoolExecutor(4) as pool:
+        results = list(pool.map(translate_one, unique.values()))
+    for gpu in GPUS:
+        bad = [(n, text) for n, failed in results for g, text in failed if g == gpu]
+        print(f"{gpu}: 파이프라인 {len(results)}개 중 {len(bad)}개 실패")
+        for number, text in bad[:5]:
+            print(f"  {number}: {text.strip()[:400]}")
+    return sum(bool(failed) for _, failed in results) if results else 1
 
 
 def main():
@@ -67,7 +147,8 @@ def main():
                 reasons.setdefault(errors[0] if errors else text[:300], []).append(name)
             for reason, names in reasons.items():
                 print(f"  {len(names)}개: {reason} (예: {names[0]})")
-    sys.exit(bool(failed) or not files)
+        broken = translate(pathlib.Path(folder), standards[0], plain) if plain else 0
+    sys.exit(bool(failed or broken) or not files)
 
 
 if __name__ == "__main__":
