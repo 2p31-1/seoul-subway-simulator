@@ -19,6 +19,7 @@ final class NativeGameTests: XCTestCase {
     private func launch(_ query: String = "route=K3&station=옥수&dir=1") {
         app.launchArguments += ["-NativeGameQuery", query]
         app.launch()
+        app.fillScreen()
     }
 
     private func keep(_ name: String) {
@@ -217,6 +218,21 @@ final class NativeGameTests: XCTestCase {
         tap("닫기")
         sleep(2)
         keep("low")
+    }
+
+    /// An express train chosen in the timetable, which a player could not open.
+    func testOpensAnExpress() {
+        launch("route=K1&station=160&dir=-1")
+        tap("시간표 ·", wait: 90)
+        tap("열차 종류")
+        tap("급행·직통")
+        let train = app.buttons.matching(NSPredicate(format: "label CONTAINS ' 급행 용산행'")).firstMatch
+        XCTAssertTrue(train.waitForExistence(timeout: 20))
+        train.tap()
+        XCTAssertTrue(button("급행 · 용산행").waitForExistence(timeout: 10))
+        depart()
+        XCTAssertFalse(app.alerts.firstMatch.exists)
+        keep("express")
     }
 
     /// One line after another. Documents/native.txt then tells whether
