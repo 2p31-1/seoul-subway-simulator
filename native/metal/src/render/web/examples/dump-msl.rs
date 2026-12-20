@@ -1,7 +1,11 @@
-//! 장면 하나를 그릴 때 Metal에 넘어가는 셰이더 소스를 파일로 적는다. 컴파일 시간을 재는 자료다.
+//! Metal에 넘어가는 셰이더 소스를 파일로 적는다. 컴파일 시간을 재거나 다른 기기용으로 컴파일해 보는 자료다.
 //!
-//! `cargo run --release -p seoul-render --example dump-msl -- a.scn <폴더>`
+//! `cargo run --release -p seoul-render --example dump-msl -- a.scn <폴더>`: 장면 하나를 그릴 때의 것.
+//! `... -- all <폴더> [a.wgsl ...]`: 미리 만들 목록 전부와 후처리 패스, 그리고 적어 준 WGSL 파일.
+//! `scripts/check-msl.py`가 이것을 iOS용으로도 컴파일한다.
+//!
 //! 파이프라인마다 `<번호>.vertex.metal`, `<번호>.fragment.metal`이 생긴다. 깊이만 쓰면 뒤의 것이 없다.
+use seoul_render::{gpu, warm};
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
@@ -33,11 +37,14 @@ impl log::Log for Dump {
             state.1.insert(me, n);
             (n, "vertex")
         } else {
-            let Some(n) = state.1.get(&me) else {
-                eprintln!("{head}");
-                return;
-            };
-            (*n, "fragment")
+            // 정점 셰이더가 앞에 없는 것은 wgpu가 기기를 열 때 만드는 계산 셰이더다.
+            match state.1.get(&me) {
+                Some(n) if head.contains("Fragment") => (*n, "fragment"),
+                _ => {
+                    state.0 += 1;
+                    (state.0, "compute")
+                }
+            }
         };
         std::fs::write(self.folder.join(format!("{n:03}.{stage}.metal")), source).unwrap();
     }
@@ -53,8 +60,47 @@ fn main() {
     log::set_max_level(log::LevelFilter::Debug);
     let public = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../../public"));
     let mut renderer = seoul_render::scene::Renderer::headless(public.to_path_buf()).unwrap();
+    if args[1] == "all" {
+        return all(&renderer.gpu.device, &args[2], &args[3..]);
+    }
     renderer.apply(&std::fs::read(&args[1]).unwrap()).unwrap();
     renderer.render([1440, 810]);
     renderer.wait();
     println!("파이프라인 {}", renderer.gpu.pipelines());
+}
+
+/// 앱에 든 셰이더 전부. 목록은 그릴 때처럼 파이프라인을 만들어 기록에서 받고, 파이프라인의 상태가
+/// 목록에 없는 것은 같은 번역기(naga)로 직접 옮긴다.
+fn all(device: &wgpu::Device, folder: &str, files: &[String]) {
+    assert!(device.features().contains(wgpu::Features::SHADER_BARYCENTRICS), "무게중심 좌표를 쓰는 셰이더가 빠진다");
+    let mut made = 0;
+    for from in [warm::Origin::Native, warm::Origin::Packets] {
+        for entry in warm::order(from, false).into_iter().flatten() {
+            let shader = gpu::Shader::new(device, &entry.key, warm::program(&entry).unwrap());
+            entry.states.iter().for_each(|s| drop(gpu::build(device, &Default::default(), &shader, s)));
+            made += entry.states.len();
+        }
+    }
+    let mut texts = vec![];
+    for (params, source) in seoul_shaders::passes() {
+        let p = seoul_shaders::translate(&params, "", source).unwrap();
+        let name = format!("pass-{}-{}", params.kind, params.name);
+        texts.extend([(format!("{name}.vertex"), p.vertex), (format!("{name}.fragment"), p.fragment)]);
+    }
+    for file in files {
+        let name = Path::new(file).file_stem().unwrap().to_string_lossy().into_owned();
+        texts.push((name, std::fs::read_to_string(file).unwrap()));
+    }
+    for (name, text) in &texts {
+        std::fs::write(Path::new(folder).join(format!("{name}.metal")), metal(text)).unwrap();
+    }
+    println!("파이프라인 {made}, 그 밖의 모듈 {}", texts.len());
+}
+
+fn metal(text: &str) -> String {
+    use wgpu::naga::{back::msl, front::wgsl, valid};
+    let module = wgsl::parse_str(text).unwrap();
+    let info = valid::Validator::new(valid::ValidationFlags::all(), valid::Capabilities::all()).validate(&module).unwrap();
+    let options = msl::Options { lang_version: (4, 0), fake_missing_bindings: true, ..Default::default() };
+    msl::write_string(&module, &info, &options, &Default::default()).unwrap().0
 }
