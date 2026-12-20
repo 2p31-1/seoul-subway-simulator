@@ -7,8 +7,8 @@ use std::{
 };
 
 static PANICS: Mutex<Vec<String>> = Mutex::new(vec![]);
-/// Why the GPU was lost. Nothing works after that until the app is started
-/// again, so every later alert tells it too.
+/// Why the GPU was lost. Nothing works after that until there is a new
+/// engine, so every alert until then tells it too.
 static LOST: Mutex<Option<String>> = Mutex::new(None);
 /// The first ones often tell the cause of the others. But work in the background
 /// survives its panics, and those of earlier trips are here too: the last
@@ -75,6 +75,7 @@ fn note(info: &PanicHookInfo) {
 /// wgpu tells only this callback why a device is gone. What fails after it
 /// says no more than that the device is lost.
 pub fn watch_device(device: &wgpu::Device) {
+    *lock(&LOST) = None;
     device.set_device_lost_callback(|reason, text| {
         if reason != wgpu::DeviceLostReason::Destroyed {
             lost(&text);

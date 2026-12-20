@@ -46,6 +46,7 @@ final class NativeGameView: UIView {
     private(set) var state = State()
 
     private var app: OpaquePointer?
+    private var audible = true
     private var link: CADisplayLink?
     private var fingers: [ObjectIdentifier: UInt32] = [:]
     private var nextFinger: UInt32 = 1
@@ -174,6 +175,20 @@ final class NativeGameView: UIView {
             onState?(state)
         }
         assist()
+        if !audible { seoul_metal_app_set_audible(app, false) }
+    }
+
+    /// A new engine with the start screen, in place of one that has ended.
+    /// The settings are kept, the trip is not.
+    func reopen() {
+        keyboard.show(nil)
+        seoul_metal_app_destroy(app)
+        app = nil
+        state = State()
+        describing = false
+        elements = []
+        releaseFingers()
+        resize()
     }
 
     // MARK: Frames
@@ -211,7 +226,10 @@ final class NativeGameView: UIView {
     }
 
     /// A call or an alarm takes only the sound.
-    func setAudible(_ audible: Bool) { seoul_metal_app_set_audible(app, audible) }
+    func setAudible(_ audible: Bool) {
+        self.audible = audible
+        seoul_metal_app_set_audible(app, audible)
+    }
 
     private func json(_ get: (UnsafeMutablePointer<CChar>?, Int) -> Int) -> Data {
         var buffer = [CChar](repeating: 0, count: 16384)
