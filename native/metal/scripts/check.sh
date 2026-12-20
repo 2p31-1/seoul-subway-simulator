@@ -5,6 +5,11 @@ cd "$(dirname "$0")/.."
 export CARGO_BUILD_JOBS="${CARGO_BUILD_JOBS:-3}"
 cargo test --release --locked --target-dir target
 cargo build --release --locked --target-dir target
+if xcrun metal --version > /dev/null 2>&1; then
+    python3 scripts/check-msl.py
+else
+    echo 'Metal Toolchain이 없어 iOS용 셰이더 점검을 건너뜀' >&2
+fi
 bin=target/release/seoul-metal
 out=target/check
 mkdir -p "$out"

@@ -45,7 +45,7 @@ fn cost(device: &wgpu::Device, e: &warm::Entry) -> [f64; 4] {
     let shader = gpu::Shader::new(device, &e.key, program);
     t[1] = lap();
     for (k, state) in e.states.iter().enumerate() {
-        drop(gpu::build(device, &shader, state));
+        drop(gpu::build(device, &Default::default(), &shader, state));
         t[2 + k.min(1)] += lap();
     }
     t

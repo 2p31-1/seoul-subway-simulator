@@ -83,6 +83,8 @@ pub struct Shader {
     pub variant: (Params, String),
     pub program: glsl::Program,
     label: String,
+    /// 무게중심 좌표를 읽는다. 새 판의 Metal 언어가 있어야 한다.
+    corners: bool,
     vertex: g::ShaderModule,
     fragment: g::ShaderModule,
     pub groups: [g::BindGroupLayout; 3],
@@ -186,6 +188,7 @@ impl Shader {
             objects,
             frame: vec![],
             variant: Default::default(),
+            corners: program.vertex.contains("@builtin(barycentric)") || program.fragment.contains("@builtin(barycentric)"),
             program,
             label: label.into(),
             vertex,
@@ -524,8 +527,8 @@ impl Gpu {
 
     /// 셰이더를 뒤에서 만들어 달라고 한다. 이미 부탁했으면 아무 일도 없다.
     pub fn request(&mut self, params: Params, key: &str, origin: u64, source: Source) {
-        let (device, memo) = (&self.device, &self.memo);
-        let builder = self.builder.get_or_insert_with(|| Builder::new(device.clone(), memo.clone()));
+        let (device, gate, memo) = (&self.device, &self.gate, &self.memo);
+        let builder = self.builder.get_or_insert_with(|| Builder::new(device.clone(), gate.clone(), memo.clone()));
         builder.shader(params, key, origin, source);
     }
 
@@ -533,8 +536,8 @@ impl Gpu {
     pub fn advance(&mut self) {
         let pending = std::mem::take(&mut self.pending);
         if !pending.is_empty() {
-            let (device, memo) = (&self.device, &self.memo);
-            let builder = self.builder.get_or_insert_with(|| Builder::new(device.clone(), memo.clone()));
+            let (device, gate, memo) = (&self.device, &self.gate, &self.memo);
+            let builder = self.builder.get_or_insert_with(|| Builder::new(device.clone(), gate.clone(), memo.clone()));
             for (id, state) in pending {
                 builder.pipeline(id, self.shaders[state.shader].clone(), state);
             }
@@ -665,14 +668,14 @@ impl Gpu {
         }
         let next = std::sync::atomic::AtomicUsize::new(0);
         let workers = std::thread::available_parallelism().map_or(4, |n| n.get()).min(pending.len());
-        let (device, shaders, pending, next) = (&self.device, &self.shaders, &pending, &next);
+        let (device, gate, shaders, pending, next) = (&self.device, &*self.gate, &self.shaders, &pending, &next);
         let made: Vec<_> = std::thread::scope(|s| {
             let workers: Vec<_> = (0..workers)
                 .map(|_| {
                     s.spawn(move || {
                         let mut made = vec![];
                         while let Some((id, state)) = pending.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
-                            made.push((*id, build(device, &shaders[state.shader], state)));
+                            made.push((*id, build(device, gate, &shaders[state.shader], state)));
                         }
                         made
                     })
@@ -689,7 +692,7 @@ impl Gpu {
     /// 잡고 앱이 끝날 때까지 놓지 않는다. 패스 수백 개를 나눠 내면 같은 저장소를 다시 쓴다.
     pub fn turn(&self, encoder: &mut g::CommandEncoder) {
         let next = self.device.create_command_encoder(&Default::default());
-        self.queue.submit([std::mem::replace(encoder, next).finish()]);
+        self.gate.submit(&self.queue, std::mem::replace(encoder, next));
         self.device.poll(g::PollType::wait_indefinitely()).unwrap();
     }
 
@@ -782,13 +785,20 @@ impl Gpu {
 
 /// 파이프라인을 만든다. Metal의 컴파일러는 앱 밖의 프로세스라 메모리가 모자라면 멈출 수 있고, 그러면
 /// 멀쩡한 셰이더도 실패한다. wgpu는 이 오류를 패닉으로 바꾸므로 여기서 받아 몇 번 더 만들어 본다.
-pub fn build(device: &g::Device, shader: &Shader, state: &State) -> g::RenderPipeline {
+/// 앱이 화면에 없는 동안은 컴파일러도 멈출 수 있어, 만들기 전마다 앱이 돌아오기를 기다린다.
+pub fn firm(device: &g::Device, gate: &super::gate::Gate, label: &str, make: impl Fn() -> g::RenderPipeline) -> g::RenderPipeline {
     let make = || {
+        gate.wait();
         let scope = device.push_error_scope(g::ErrorFilter::Internal);
-        let made = pipeline(device, shader, state);
+        let made = make();
         pollster::block_on(scope.pop()).map_or(Ok(made), |e| Err(e.to_string()))
     };
-    again(&[50, 200, 800], make).unwrap_or_else(|e| panic!("{}: {e}", shader.label))
+    again(&[50, 200, 800], make).unwrap_or_else(|e| panic!("{label}: {e}"))
+}
+
+pub fn build(device: &g::Device, gate: &super::gate::Gate, shader: &Shader, state: &State) -> g::RenderPipeline {
+    let make = || pipeline(device, shader, state);
+    firm(device, gate, &shader.label, || if shader.corners { make() } else { super::msl::plain(make) })
 }
 
 /// 실패하면 `waits`의 밀리초만큼 쉬고 다시 한다. 끝내 안 되면 마지막 오류를 돌려준다.

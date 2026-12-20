@@ -303,6 +303,9 @@ impl Engine for Play<'_> {
     }
     /// A scene that is being made goes on when the app is back.
     fn rest(&mut self) {
+        // Closed already if the app came back too briefly for a step. What
+        // follows may wait for the GPU, and only this thread opens the gate.
+        self.game.away(false);
         self.receive();
         self.requests();
         self.game.away(true);

@@ -238,7 +238,7 @@ impl Mipper {
     pub fn generate(&mut self, device: &g::Device, encoder: &mut g::CommandEncoder, texture: &g::Texture) {
         let format = texture.format();
         let pipeline = self.pipelines.entry(format).or_insert_with(|| {
-            device.create_render_pipeline(&g::RenderPipelineDescriptor {
+            super::gpu::firm(device, &self.gate, "mip", || device.create_render_pipeline(&g::RenderPipelineDescriptor {
                 label: Some("mip"),
                 layout: None,
                 vertex: g::VertexState {
@@ -258,7 +258,7 @@ impl Mipper {
                 }),
                 multiview_mask: None,
                 cache: None,
-            })
+            }))
         });
         for layer in 0..texture.depth_or_array_layers() {
             let view = |level| {
