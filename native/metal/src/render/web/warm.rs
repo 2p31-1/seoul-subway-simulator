@@ -4,6 +4,7 @@
 //! 무엇을 만들지는 `warm.json`에 있다. `examples/world.rs --warm`이 대표 장면들에서 모은다.
 use super::{
     film::HDR,
+    gate::Gate,
     glsl,
     gpu::{Shader, State, build},
     program::{Params, Source},
@@ -167,7 +168,7 @@ impl Warmer {
     }
 
     /// `later`는 세지 않으므로 로딩 화면이 기다리지 않는다.
-    pub fn start(&self, device: &g::Device, memo: &Memo, [entries, later]: [Vec<Entry>; 2]) {
+    pub fn start(&self, device: &g::Device, gate: &Arc<Gate>, memo: &Memo, [entries, later]: [Vec<Entry>; 2]) {
         let (entries, probes): (Vec<_>, Vec<_>) = entries
             .into_iter()
             .map(|e| {
@@ -183,7 +184,7 @@ impl Warmer {
         let all = of(entries, true, false).chain(of(probes, true, true)).chain(of(later, false, false));
         self.board.0.lock().unwrap().filling += 1;
         let (board, left) = (self.board.clone(), self.left.clone());
-        let (store, device, memo) = (self.store.clone(), device.clone(), memo.clone());
+        let (store, device, gate, memo) = (self.store.clone(), device.clone(), gate.clone(), memo.clone());
         // 이름을 매기려면 원문을 모두 읽어야 해서 이것도 부르는 스레드 밖에서 한다.
         let fill = move || {
             for (entry, twin, now, probe) in all {
@@ -210,7 +211,8 @@ impl Warmer {
             // 화면과 장면을 만드는 스레드에 자리를 남긴다.
             let workers = std::thread::available_parallelism().map_or(4, |n| n.get()).saturating_sub(2).max(2);
             for k in 0..workers {
-                let (board, left, store, device, memo) = (board.clone(), left.clone(), store.clone(), device.clone(), memo.clone());
+                let (board, left, store, device, gate, memo) =
+                    (board.clone(), left.clone(), store.clone(), device.clone(), gate.clone(), memo.clone());
                 let work = move || {
                     let mut back = false;
                     loop {
@@ -229,7 +231,7 @@ impl Warmer {
                             behind();
                             back = true;
                         }
-                        match survive(|| compile(&device, &task)) {
+                        match survive(|| compile(&device, &gate, &task)) {
                             // 다른 화질의 것은 시스템의 캐시에만 남긴다.
                             Ok(made) if task.now => {
                                 memo.lock().unwrap().insert(task.name.clone(), made.0.program.clone());
@@ -319,13 +321,13 @@ pub fn program(entry: &Entry) -> Result<glsl::Program, String> {
     translate(params, key, origin, &source)
 }
 
-fn compile(device: &g::Device, Task { entry, twin, .. }: &Task) -> Result<Compiled, String> {
+fn compile(device: &g::Device, gate: &Gate, Task { entry, twin, .. }: &Task) -> Result<Compiled, String> {
     let make = || program(entry).map(|program| Shader::new(device, &entry.key, program));
     let shader = match twin {
         Some(twin) => once(twin, make)?,
         None => make()?,
     };
-    let made = entry.states.iter().map(|s| (s.clone(), build(device, &shader, s))).collect();
+    let made = entry.states.iter().map(|s| (s.clone(), build(device, gate, &shader, s))).collect();
     Ok((shader, made))
 }
 
@@ -413,12 +415,12 @@ pub struct Builder {
 }
 
 impl Builder {
-    pub fn new(device: g::Device, memo: Memo) -> Self {
+    pub fn new(device: g::Device, gate: Arc<Gate>, memo: Memo) -> Self {
         let (ask, jobs) = mpsc::channel::<Job>();
         let (give, got) = mpsc::channel();
         let jobs = Arc::new(Mutex::new(jobs));
         for k in 0..4 {
-            let (jobs, give, device, memo) = (jobs.clone(), give.clone(), device.clone(), memo.clone());
+            let (jobs, give, device, gate, memo) = (jobs.clone(), give.clone(), device.clone(), gate.clone(), memo.clone());
             let work = move || {
                 loop {
                     let next = jobs.lock().unwrap().recv();
@@ -431,7 +433,7 @@ impl Builder {
                             });
                             Made::Shader(params, key, origin, shader)
                         }
-                        Ok(Job::Pipeline(id, shader, state)) => Made::Pipeline(id, build(&device, &shader, &state)),
+                        Ok(Job::Pipeline(id, shader, state)) => Made::Pipeline(id, build(&device, &gate, &shader, &state)),
                         Err(_) => return,
                     };
                     if give.send(made).is_err() {

@@ -1,6 +1,7 @@
 //! 웹 `src/scene/post.ts`의 `Film`. 셰이더 원문은 빌드 때 그 파일에서 가져온다.
 use super::{
-    gpu::{Fill, Gpu, Shape, Values},
+    gate::Gate,
+    gpu::{Fill, Gpu, Shape, Values, firm},
     program::{LIBRARY, Params},
     scn::Frame,
 };
@@ -31,7 +32,7 @@ pub struct Film {
 }
 
 impl Film {
-    pub fn new(device: &g::Device, size: [u32; 2], shown: [u32; 2], samples: u32) -> Self {
+    pub fn new(device: &g::Device, gate: &Gate, size: [u32; 2], shown: [u32; 2], samples: u32) -> Self {
         let texture = |w: u32, h: u32, format, samples| {
             device.create_texture(&g::TextureDescriptor {
                 label: Some("film"),
@@ -81,7 +82,7 @@ impl Film {
                 .into(),
             ),
         });
-        let resolve = device.create_render_pipeline(&g::RenderPipelineDescriptor {
+        let resolve = firm(device, gate, "depth resolve", || device.create_render_pipeline(&g::RenderPipelineDescriptor {
             label: Some("depth resolve"),
             layout: None,
             vertex: g::VertexState {
@@ -101,7 +102,7 @@ impl Film {
             }),
             multiview_mask: None,
             cache: None,
-        });
+        }));
         let stretch = (shown != size).then(|| {
             let module = device.create_shader_module(g::ShaderModuleDescriptor {
                 label: Some("stretch"),
@@ -119,7 +120,7 @@ impl Film {
                     .into(),
                 ),
             });
-            let pipeline = device.create_render_pipeline(&g::RenderPipelineDescriptor {
+            let pipeline = firm(device, gate, "stretch", || device.create_render_pipeline(&g::RenderPipelineDescriptor {
                 label: Some("stretch"),
                 layout: None,
                 vertex: g::VertexState {
@@ -139,7 +140,7 @@ impl Film {
                 }),
                 multiview_mask: None,
                 cache: None,
-            });
+            }));
             (texture(w, h, g::TextureFormat::Rgba8Unorm, 1), pipeline)
         });
         let scene = texture(w, h, HDR, 1);
