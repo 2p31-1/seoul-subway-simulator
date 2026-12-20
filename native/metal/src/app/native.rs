@@ -655,6 +655,8 @@ fn replay(setup: &Setup, script: &str, record: Option<&Path>) -> Result<(), Stri
             }
             "hold" => r.still = true,
             "derail" => r.game.derail(),
+            // Long enough that the next tap is no double one.
+            "blink" => r.game.blink(),
             "blur" => _ = r.game.event(Event::Blur),
             "state" => {
                 r.step();

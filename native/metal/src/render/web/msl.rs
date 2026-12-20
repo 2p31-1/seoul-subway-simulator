@@ -10,18 +10,28 @@ use objc2::{
     runtime::{AnyClass, AnyObject, Imp, Sel},
     sel,
 };
-use std::sync::{Once, OnceLock};
+use std::{
+    cell::Cell,
+    sync::{Once, OnceLock},
+};
 
 /// 무게중심 좌표(`[[barycentric_coord]]`)를 조각 셰이더에서 읽을 수 있는 첫 판. macOS는 2.2지만 iOS는
 /// 2.3이다. 시뮬레이터의 GPU는 이 기능이 없다고 알려, 이 값이 낮아도 시뮬레이터에서는 드러나지 않는다.
 const NEWEST: usize = if cfg!(target_os = "ios") { 2 << 16 | 3 } else { 2 << 16 | 2 };
+/// 무게중심 좌표를 읽지 않는 셰이더의 상한. 2.3은 2.2보다 컴파일이 1.5배쯤 길다.
+const PLAIN: usize = 2 << 16 | 2;
+
+thread_local! {
+    /// 이 스레드에서 지금 만드는 셰이더의 상한.
+    static CAP: Cell<usize> = const { Cell::new(NEWEST) };
+}
 
 type Set = unsafe extern "C-unwind" fn(&AnyObject, Sel, usize);
-static PLAIN: OnceLock<Set> = OnceLock::new();
+static ORIGINAL: OnceLock<Set> = OnceLock::new();
 
 unsafe extern "C-unwind" fn set(options: &AnyObject, name: Sel, version: usize) {
     // SAFETY: 바꾸기 전의 메서드를 받은 그대로 부른다. 낮은 판을 청하면 그대로 둔다.
-    unsafe { PLAIN.get().expect("set before the method was replaced")(options, name, version.min(NEWEST)) }
+    unsafe { ORIGINAL.get().expect("set before the method was replaced")(options, name, version.min(CAP.get())) }
 }
 
 fn options() -> Retained<AnyObject> {
@@ -40,10 +50,27 @@ pub fn limit() {
         // SAFETY: 이 메서드는 공개된 속성 `MTLLanguageVersion languageVersion`을 적으며 값은 NSUInteger다.
         // 원래 것을 남긴 뒤에 서명이 같은 함수로 바꾼다.
         unsafe {
-            PLAIN.set(std::mem::transmute::<Imp, Set>(method.implementation())).expect("only once");
+            ORIGINAL.set(std::mem::transmute::<Imp, Set>(method.implementation())).expect("only once");
             method.set_implementation(std::mem::transmute::<Set, Imp>(set));
         }
     });
+}
+
+/// 무게중심 좌표를 읽지 않는 셰이더를 만든다. wgpu는 부른 스레드에서 컴파일한다.
+pub fn plain<T>(make: impl FnOnce() -> T) -> T {
+    under(PLAIN, make)
+}
+
+fn under<T>(cap: usize, make: impl FnOnce() -> T) -> T {
+    /// 만들다 패닉해도 일꾼 스레드는 살아남아 다음 셰이더를 만들므로 되돌려 놓는다.
+    struct Back(usize);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            CAP.set(self.0);
+        }
+    }
+    let _back = Back(CAP.replace(cap));
+    make()
 }
 
 #[cfg(test)]
@@ -55,13 +82,27 @@ mod tests {
         limit();
         limit();
         for (asked, got) in [(4 << 16, NEWEST), (NEWEST, NEWEST), (2 << 16, 2 << 16)] {
-            // SAFETY: 공개된 속성만 부른다.
-            let version: usize = unsafe {
-                let options = options();
-                let _: () = msg_send![&options, setLanguageVersion: asked];
-                msg_send![&options, languageVersion]
-            };
-            assert_eq!(version, got);
+            assert_eq!(version(asked), got);
+        }
+    }
+
+    #[test]
+    fn a_lower_cap_lasts_for_one_shader() {
+        limit();
+        let old = 2 << 16 | 1;
+        assert_eq!(under(old, || version(4 << 16)), old);
+        assert_eq!(version(4 << 16), NEWEST);
+        std::panic::catch_unwind(|| under(old, || panic!("컴파일 실패"))).unwrap_err();
+        assert_eq!(version(4 << 16), NEWEST);
+    }
+
+    /// 이 판을 청했을 때 실제로 적히는 판.
+    fn version(asked: usize) -> usize {
+        // SAFETY: 공개된 속성만 부른다.
+        unsafe {
+            let options = options();
+            let _: () = msg_send![&options, setLanguageVersion: asked];
+            msg_send![&options, languageVersion]
         }
     }
 }

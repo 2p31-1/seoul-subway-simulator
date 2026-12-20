@@ -490,6 +490,16 @@ impl TouchHud {
         self.pose.gripped = false;
         self.commands.push(Command::Release);
     }
+    /// An arrival, a missed stop and locked doors end what a finger was doing.
+    /// For trips which tell only their phase. Others call [`Self::cancel`] at
+    /// these events: back behind the mark a train comes to the same phase
+    /// without one.
+    pub fn follow(&mut self, phase: Phase) {
+        let ends = matches!(phase, Phase::Stopped | Phase::Missed | Phase::Closed);
+        if self.phase.replace(phase).is_some_and(|p| p != phase) && ends {
+            self.cancel();
+        }
+    }
     /// Run what is due before the next update. Returns when the lever asked
     /// for something.
     pub fn elapse(&mut self, now: f64) -> Option<f64> {
@@ -537,11 +547,7 @@ impl TouchHud {
                 self.pose.cues.retain(|&c| c != cue);
             }
         }
-        // An arrival, a missed stop and locked doors end what a finger was
-        // doing.
-        let ends = matches!(t.phase, Phase::Stopped | Phase::Missed | Phase::Closed);
-        let changed = self.phase.replace(t.phase).is_some_and(|p| p != t.phase);
-        if changed && ends || t.mode == Mode::Ride && self.grip.is_some() {
+        if t.mode == Mode::Ride && self.grip.is_some() {
             self.cancel();
         }
         self.pose.arming = self.arming.map(|from| if self.still { 1. } else { ((now - from) / 300.).min(1.) as f32 });
