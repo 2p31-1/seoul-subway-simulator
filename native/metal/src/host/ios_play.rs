@@ -58,6 +58,7 @@ impl<'a> Play<'a> {
     pub fn new(shared: &'a Shared, source: SurfaceSource, options: Options, inbox: Receiver<Order>) -> Result<Self, String> {
         let size = (options.width.max(1), options.height.max(1));
         let screen = Screen::new(source, size)?;
+        ios_fault::watch_device(&screen.device);
         let sound = (!options.silent).then(Sound::new);
         let settings = std::fs::read_to_string(&options.settings).unwrap_or_default();
         let place = window(size.0, size.1, options.scale);

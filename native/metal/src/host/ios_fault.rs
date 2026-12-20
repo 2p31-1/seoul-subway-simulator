@@ -7,6 +7,9 @@ use std::{
 };
 
 static PANICS: Mutex<Vec<String>> = Mutex::new(vec![]);
+/// Why the GPU was lost. Nothing works after that until the app is started
+/// again, so every later alert tells it too.
+static LOST: Mutex<Option<String>> = Mutex::new(None);
 /// Of several, the first ones tell most: the others often follow from them.
 const KEPT: usize = 4;
 /// Validation errors can quote a whole shader.
@@ -64,10 +67,25 @@ fn note(info: &PanicHookInfo) {
     }
 }
 
+/// wgpu tells only this callback why a device is gone. What fails after it
+/// says no more than that the device is lost.
+pub fn watch_device(device: &wgpu::Device) {
+    device.set_device_lost_callback(|reason, text| {
+        if reason != wgpu::DeviceLostReason::Destroyed {
+            lost(&text);
+        }
+    });
+}
+
+fn lost(why: &str) {
+    lock(&LOST).get_or_insert_with(|| format!("GPU 장치를 잃음 · {}\n{why}", memory()));
+}
+
 /// The error with all panics since the last call, then what else is known:
 /// a picture of the alert shows only the beginning.
 pub fn explain(error: &str, about: &str) -> String {
     let mut parts = vec![error.to_string()];
+    parts.extend(lock(&LOST).clone());
     parts.append(&mut lock(&PANICS));
     parts.push(format!("지금 {}\n{about}", memory()));
     parts.join("\n\n")
@@ -99,5 +117,15 @@ mod tests {
         let text = super::explain("stopped", "K1");
         assert!(text.starts_with("stopped") && text.ends_with("K1"), "{text}");
         assert!(text.contains("[scene-test]") && text.contains("ios_fault.rs:") && text.contains("only here 7"), "{text}");
+    }
+
+    #[test]
+    fn a_lost_device_is_told_every_time() {
+        super::lost("first");
+        super::lost("second");
+        for _ in 0..2 {
+            let text = super::explain("stopped", "K1");
+            assert!(text.contains("GPU 장치를 잃음") && text.contains("first") && !text.contains("second"), "{text}");
+        }
     }
 }

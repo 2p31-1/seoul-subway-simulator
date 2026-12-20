@@ -780,7 +780,30 @@ impl Gpu {
     }
 }
 
+/// 파이프라인을 만든다. Metal의 컴파일러는 앱 밖의 프로세스라 메모리가 모자라면 멈출 수 있고, 그러면
+/// 멀쩡한 셰이더도 실패한다. wgpu는 이 오류를 패닉으로 바꾸므로 여기서 받아 몇 번 더 만들어 본다.
 pub fn build(device: &g::Device, shader: &Shader, state: &State) -> g::RenderPipeline {
+    let make = || {
+        let scope = device.push_error_scope(g::ErrorFilter::Internal);
+        let made = pipeline(device, shader, state);
+        pollster::block_on(scope.pop()).map_or(Ok(made), |e| Err(e.to_string()))
+    };
+    again(&[50, 200, 800], make).unwrap_or_else(|e| panic!("{}: {e}", shader.label))
+}
+
+/// 실패하면 `waits`의 밀리초만큼 쉬고 다시 한다. 끝내 안 되면 마지막 오류를 돌려준다.
+fn again<T>(waits: &[u64], mut make: impl FnMut() -> Result<T, String>) -> Result<T, String> {
+    for ms in waits {
+        match make() {
+            Ok(made) => return Ok(made),
+            Err(e) => eprintln!("파이프라인을 다시 만듭니다: {e}"),
+        }
+        std::thread::sleep(std::time::Duration::from_millis(*ms));
+    }
+    make()
+}
+
+fn pipeline(device: &g::Device, shader: &Shader, state: &State) -> g::RenderPipeline {
     let mut attributes: Vec<(Input, Vec<g::VertexAttribute>)> = vec![];
     let places = places(&state.inputs);
     for ((a, input), place) in shader.program.attributes.iter().zip(&state.inputs).zip(places) {
@@ -857,6 +880,21 @@ pub fn build(device: &g::Device, shader: &Shader, state: &State) -> g::RenderPip
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failed_compilation_is_tried_again() {
+        let fails = |n: usize| {
+            let mut calls = 0;
+            let made = again(&[0, 0], || {
+                calls += 1;
+                if calls > n { Ok(calls) } else { Err(format!("실패 {calls}")) }
+            });
+            (made, calls)
+        };
+        assert_eq!(fails(0), (Ok(1), 1));
+        assert_eq!(fails(2), (Ok(3), 3));
+        assert_eq!(fails(9), (Err("실패 3".into()), 3));
+    }
 
     #[test]
     fn woven_attributes_share_one_buffer() {
