@@ -2,6 +2,9 @@
 //! read from a web page in the simulator, see `scripts/scroll-probe.mjs`;
 //! the tests replay its records.
 
+use super::motion::bezier;
+use crate::canvas::color::Color;
+
 /// Points a finger goes up or down before it moves a list.
 const SLOP: f32 = 10.;
 /// Up and down may be this part of the way across, 30 degrees.
@@ -28,6 +31,26 @@ const EASE: f64 = 0.0008;
 pub fn pulls(across: f32, along: f32) -> Option<f32> {
     let far = along.abs() >= SLOP && along.abs() > SLANT * across.abs();
     far.then(|| along - SLOP.copysign(along))
+}
+
+/// The bar at the right edge of a list which moves: how wide it is, how far it
+/// stays from the edges, how round it is, and its colour. On a page which does
+/// not call itself dark it is black, also where one hardly sees it.
+pub const BAR: f32 = 3.;
+pub const BAR_SHADE: Color = Color([0., 0., 0., 0.35]);
+/// Where it begins and how long it is, in the window of the list.
+pub fn bar(at: f32, room: Room) -> [f32; 2] {
+    let way = room.tall - 2. * BAR;
+    let long = (way * room.tall / (room.tall + room.range)).max(36.).min(way);
+    let (end, over) = (room.end(at), at - room.end(at));
+    // Beyond an end it gives way.
+    let left = (long - over.abs()).max(7.);
+    let top = if over > 0. { way - left } else { (way - long) * end / room.range.max(1.) };
+    [BAR + top, left]
+}
+/// How much of it is left so many milliseconds after the list came to rest.
+pub fn bar_fades(ms: f64) -> f32 {
+    1. - bezier([0.42, 0., 0.58, 1.], ((ms - 1000.) / 250.).clamp(0., 1.) as f32)
 }
 
 /// Where a finger has been, to tell how fast it was when it left.
@@ -247,6 +270,20 @@ mod tests {
             }
         }
         (worst, 0)
+    }
+
+    #[test]
+    fn the_bar_lies_where_safari_has_it() {
+        let room = Room { range: 2600., tall: 400. };
+        let cases = [(0., [3., 52.5]), (690., [93.6, 52.5]), (2600., [344.5, 52.5]), (-27.67, [3., 25.]), (-84.33, [3., 7.]), (2631.67, [376., 21.])];
+        for (at, want) in cases {
+            let is = bar(at, room);
+            assert!((is[0] - want[0]).abs() < 0.5 && (is[1] - want[1]).abs() < 0.5, "{at}: {is:?}");
+        }
+        assert_eq!(bar(0., Room { range: 9600., tall: 400. })[1], 36.);
+        for (ms, want) in [(900., 1.), (1066.7, 0.86), (1133.4, 0.453), (1200., 0.087), (1260., 0.)] {
+            assert!((bar_fades(ms) - want).abs() < 0.02, "{ms}: {}", bar_fades(ms));
+        }
     }
 
     #[test]

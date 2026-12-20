@@ -33,7 +33,7 @@
         NSArray *w = [line componentsSeparatedByString:@" "];
         if (w.count < 6) continue;
         NSString *out = [NSString stringWithFormat:@"%@/%@.txt", env[@"PROBE_FOLDER"], w[0]];
-        app.launchEnvironment = @{@"PROBE_OUT": out, @"PROBE_ROWS": w[1], @"PROBE_START": w[2]};
+        app.launchEnvironment = @{@"PROBE_OUT": out, @"PROBE_ROWS": w[1], @"PROBE_START": w[2], @"PROBE_STYLE": env[@"PROBE_STYLE"] ?: @""};
         [NSFileManager.defaultManager removeItemAtPath:out error:nil];
         [app launch];
         // Touches wait for a page which is not there yet.

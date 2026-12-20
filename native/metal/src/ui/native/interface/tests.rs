@@ -407,6 +407,13 @@ fn a_list_gives_at_its_end_and_a_touch_only_stops_it() {
         frame(&mut ui);
     }
     assert!(over(&ui) == 0. && ui.pan.is_none());
+    // Its bar stays for a second.
+    let bar = |ui: &Interface| ui.tree.nodes.iter().any(|n| n.style.size[0] == crate::core::style::Px(3.) && n.style.z == 100);
+    assert!(bar(&ui));
+    for _ in 0..100 {
+        frame(&mut ui);
+    }
+    assert!(!bar(&ui) && ui.bar.is_none());
     // Across is no way to move it.
     at(&mut ui, Phase::Down, 100., 400.);
     for i in 1..=10 {

@@ -4,7 +4,9 @@
 // the list come out.
 //   node scripts/scroll-probe.mjs <folder> <simulator> [name,name...]
 //   node scripts/scroll-probe.mjs <folder> --pack name,name... > src/ui/native/core/pan.json
-// Leaves <name>.txt for each path in <folder>. The second command keeps some of
+// Leaves <name>.txt for each path in <folder>, with the offsets of the list
+// ("at") and the place and opacity of its scroll bar ("bar"). More rules for the
+// page come from PROBE_STYLE. The second command keeps some of
 // them for the tests of src/ui/native/core/pan.rs: how far the list can go,
 // the finger as [ms, phase, y] and the list as [ms, offset].
 import {execFileSync} from 'node:child_process'
@@ -77,6 +79,6 @@ const all={
 const names=only?.split(',')??Object.keys(all)
 writeFileSync(join(out,'list.txt'),names.map(n=>`${n} ${all[n].join(' ')}`).join('\n')+'\n')
 cpSync(join(dirname(fileURLToPath(import.meta.url)),'scroll-probe'),made,{recursive:true})
-const run=(...a)=>execFileSync(a[0],a.slice(1),{cwd:made,stdio:'inherit',env:{...process.env,TEST_RUNNER_PROBE_LIST:join(out,'list.txt'),TEST_RUNNER_PROBE_FOLDER:out}})
+const run=(...a)=>execFileSync(a[0],a.slice(1),{cwd:made,stdio:'inherit',env:{...process.env,TEST_RUNNER_PROBE_LIST:join(out,'list.txt'),TEST_RUNNER_PROBE_FOLDER:out,TEST_RUNNER_PROBE_STYLE:process.env.PROBE_STYLE??''}})
 run('xcodegen','generate','--quiet')
 run('xcodebuild','-quiet','-project','ScrollProbe.xcodeproj','-scheme','ScrollProbe','-destination','id='+device,'-derivedDataPath',join(made,'build'),'test')

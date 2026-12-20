@@ -19,8 +19,8 @@ pub mod trip;
 use crate::{
     canvas::{color::Color, surface::Surface},
     core::{
-        motion::{SECONDS, Tints},
-        pan::{Pan, Trace, pulls},
+        motion::{SECONDS, Tints, bezier},
+        pan::{self, Pan, Trace, pulls},
     },
 };
 pub use draw::Area;
@@ -136,6 +136,8 @@ pub struct TouchHud {
     touches: Vec<Touch>,
     /// The open sheet while it is pulled or thrown.
     pan: Option<Pan>,
+    /// When it last moved.
+    moved: Option<f64>,
     /// Where and when the scene was last touched, until a finger leaves it.
     scene: Option<(f32, f32, f64)>,
     timer: Option<(f64, Due)>,
@@ -174,6 +176,7 @@ impl TouchHud {
             grip: None,
             touches: Vec::new(),
             pan: None,
+            moved: None,
             scene: None,
             timer: None,
             idle: None,
@@ -244,7 +247,7 @@ impl TouchHud {
     /// Next time at which `update` has work without any new input.
     pub fn due(&self, now: f64) -> Option<f64> {
         let moving = !self.still && (self.arming.is_some() || self.glide.is_some() || self.press.is_some());
-        let soon = (moving || self.pan.is_some()).then_some(now);
+        let soon = (moving || self.pan.is_some() || self.moved.is_some()).then_some(now);
         [self.timer.map(|t| t.0), self.idle, self.closing, soon].into_iter().flatten().reduce(f64::min)
     }
 
@@ -432,7 +435,7 @@ impl TouchHud {
     }
     fn open(&mut self, sheet: Option<Sheet>, now: f64, ms: f64) {
         if self.pose.sheet != sheet {
-            (self.pose.scroll, self.pan) = (0., None);
+            (self.pose.scroll, self.pan, self.moved) = (0., None, None);
         }
         self.pose.sheet = sheet;
         self.closing = sheet.map(|_| now + ms);
@@ -617,7 +620,10 @@ impl TouchHud {
             let goes_on = pan.step((now - self.last).clamp(0., 100.), self.frame.room());
             self.pose.scroll = pan.at();
             self.pan = self.pan.take().filter(|_| goes_on);
+            self.moved = Some(now);
         }
+        self.pose.bar = self.moved.map_or(0., |t| pan::bar_fades(now - t));
+        self.moved = self.moved.filter(|_| self.pose.bar > 0.);
         let reading = reading::read(j, t, scene);
         self.frame = frame::build(&self.screen, j, t, scene, &reading, &self.pose);
         self.tint(now);
@@ -721,16 +727,6 @@ fn ink(d: &mut draw::Draw) -> Option<(usize, (f32, f32), &mut Color)> {
     })
 }
 
-/// cubic-bezier(x1, y1, x2, y2) of CSS.
-fn bezier([x1, y1, x2, y2]: [f32; 4], x: f32) -> f32 {
-    let at = |a: f32, b: f32, u: f32| 3. * (1. - u) * (1. - u) * u * a + 3. * (1. - u) * u * u * b + u * u * u;
-    let (mut lo, mut hi) = (0f32, 1f32);
-    for _ in 0..16 {
-        let u = (lo + hi) / 2.;
-        if at(x1, x2, u) < x { lo = u } else { hi = u }
-    }
-    at(y1, y2, (lo + hi) / 2.)
-}
 fn ease_out(x: f32) -> f32 {
     bezier([0., 0., 0.58, 1.], x)
 }

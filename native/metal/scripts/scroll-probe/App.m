@@ -34,6 +34,7 @@ static NSString *env(NSString *key) { return NSProcessInfo.processInfo.environme
 @property(nonatomic) WKWebView *web;
 @property(nonatomic) UIScrollView *list;
 @property(nonatomic) CGFloat last;
+@property(nonatomic) NSString *bar;
 @end
 @implementation Scene
 - (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)options {
@@ -53,11 +54,11 @@ static NSString *env(NSString *key) { return NSProcessInfo.processInfo.environme
     NSString *page = [NSString stringWithFormat:@"<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'><style>"
         "html,body{margin:0;height:100%%;overflow:hidden;overscroll-behavior:none;user-select:none}"
         "#list{position:absolute;top:150px;left:0;right:0;height:400px;overflow:auto;overscroll-behavior:contain;background:#eee}"
-        "button{display:block;width:100%%;height:50px;touch-action:manipulation}</style><div id=list></div><script>"
+        "button{display:block;width:100%%;height:50px;touch-action:manipulation}%@</style><div id=list></div><script>"
         "for(let i=0;i<%@;i++){const b=document.createElement('button');b.textContent=i;list.append(b)}"
         "list.scrollTop=%@;const say=t=>webkit.messageHandlers.said.postMessage(t);"
         "for(const n of ['click','pointercancel'])addEventListener(n,e=>say(n+' '+e.target.textContent.slice(0,9)),true)</script>",
-        env(@"PROBE_ROWS"), env(@"PROBE_START")];
+        env(@"PROBE_STYLE"), env(@"PROBE_ROWS"), env(@"PROBE_START")];
     [self.web loadHTMLString:page baseURL:nil];
 }
 - (UIScrollView *)inside:(UIView *)view {
@@ -77,6 +78,15 @@ static NSString *env(NSString *key) { return NSProcessInfo.processInfo.environme
         if (!self.list) return;
         UIScrollView *l = self.list;
         fprintf(record, "list %s height %.2f content %.2f rate %.6f bounces %d\n", NSStringFromClass(l.class).UTF8String, l.bounds.size.height, l.contentSize.height, l.decelerationRate, l.bounces);
+    }
+    for (UIView *v in self.list.subviews) {
+        if (![NSStringFromClass(v.class) containsString:@"ScrollIndicator"] || v.bounds.size.height < v.bounds.size.width) continue;
+        CALayer *l = v.layer.presentationLayer ?: v.layer;
+        CGRect f = l.frame;
+        NSString *bar = [NSString stringWithFormat:@"%.2f %.2f %.2f %.2f %.3f", f.origin.x, f.origin.y - self.list.contentOffset.y, f.size.width, f.size.height, v.hidden ? 0 : l.opacity];
+        if ([bar isEqualToString:self.bar]) continue;
+        self.bar = bar;
+        fprintf(record, "bar %.4f %s\n", link.timestamp * 1000, bar.UTF8String);
     }
     CGFloat y = self.list.contentOffset.y;
     if (y == self.last) return;

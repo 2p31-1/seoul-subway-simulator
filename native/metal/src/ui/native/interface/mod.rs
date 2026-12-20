@@ -10,9 +10,9 @@ use crate::{
     core::{
         Glass, Hands, Painter, Pan, Patch, Room, Shade, Trace, Tree, Ui,
         layout::Content,
-        pan::pulls,
+        pan::{self, pulls},
         paint::{behind, bounds, veiled},
-        style::{BLOCK, Overflow},
+        style::{Auto, BLOCK, Overflow, Px, Style},
     },
     desk::{self, Layer, Show, Window},
     edit::{Clock, Edit, Key, Line, Part},
@@ -257,6 +257,8 @@ pub struct Interface {
     held: Vec<Finger>,
     /// A list which still moves, in points per millisecond.
     pan: Option<Moving>,
+    /// The list which moved last, and when: its scroll bar shows a little longer.
+    bar: Option<(Act, f64)>,
     art: HashMap<String, Option<Image>>,
     /// Folder of the pictures of the trains.
     pictures: PathBuf,
@@ -356,6 +358,7 @@ impl Interface {
             hands,
             held: Vec::new(),
             pan: None,
+            bar: None,
             art: HashMap::new(),
             pictures,
             small: None,
@@ -614,6 +617,9 @@ impl Interface {
         let dt = (ms / 1000.) as f32;
         (self.now, self.clock) = (now, clock);
         self.hands.step(dt);
+        if let Some(m) = &self.pan {
+            self.bar = Some((m.list, now));
+        }
         self.pan(|pan, room| pan.step(ms, room));
         if self.toast.as_ref().is_some_and(|t| t.1 <= now) {
             self.toast = None;
@@ -795,6 +801,7 @@ impl Interface {
             Some(Focus::Clock(a, c)) if a == act => Some(c.part as usize),
             _ => None,
         };
+        let bar = self.scroll_bar();
         let offset = |act: Act| self.scrolls.get(&act).copied().unwrap_or(0.);
 
         let mut ui = Ui::new(BLOCK.width(width).height(height), &mut self.hands, scale);
@@ -933,6 +940,9 @@ impl Interface {
             && let Some(text) = act.tip()
         {
             sheet::tip(&mut ui, text, x, y, (width, height));
+        }
+        if let Some(bar) = bar {
+            ui.add(bar, |_| ());
         }
         let mut tree = ui.tree;
         self.hands.tint(&mut tree);
@@ -1205,6 +1215,22 @@ impl Interface {
             None => _ = self.scrolls.insert(m.list, m.shown),
         }
         self.pan = Some(m).filter(|_| goes_on);
+    }
+    /// The bar of the list which moves or has just done so, where the last
+    /// frame had that list.
+    fn scroll_bar(&mut self) -> Option<Style> {
+        let (list, since) = self.bar?;
+        let shows = pan::bar_fades(self.now - since);
+        let n = self.tree.nodes.iter().find(|n| n.action == Some(list) && n.style.overflow == Overflow::Scroll);
+        let Some((n, (at, room))) = n.zip(self.room(list)).filter(|_| shows > 0.) else {
+            self.bar = None;
+            return None;
+        };
+        let ([x, y, w, _], edge) = (n.area(), n.layout.border);
+        let [top, long] = pan::bar(self.pan.as_ref().map_or(at, |m| m.pan.at()), room);
+        let style = BLOCK.width(pan::BAR).height(long).round(pan::BAR / 2.).fill(pan::BAR_SHADE);
+        let place = [Px(y + edge.top + top), Auto, Auto, Px(x + w - edge.right - 2. * pan::BAR)];
+        (room.range > 0.).then(|| Style { z: 100, opacity: shows, ..style.absolute_at(place) })
     }
     /// Lists stop at pixels.
     fn whole(&self, y: f32) -> f32 {

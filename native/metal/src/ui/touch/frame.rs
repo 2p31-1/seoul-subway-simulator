@@ -5,7 +5,7 @@ use super::{
     reading::{Control, Reading},
     trip::{Journey, Mode, Phase, Scene, Trip, View},
 };
-use crate::{canvas::color::Color, core::pan::Room};
+use crate::{canvas::color::Color, core::pan::{self, Room}};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Screen {
@@ -184,6 +184,8 @@ pub struct Pose {
     pub sink: f32,
     /// Distance an open sheet is scrolled.
     pub scroll: f32,
+    /// How much its scroll bar shows, 0 to 1.
+    pub bar: f32,
 }
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Frame {
@@ -1339,6 +1341,12 @@ impl Build<'_> {
         Area::new(area.x + 9., area.y + 9. - scroll, area.w - 18., content)
     }
     fn close(&mut self) {
+        if let Some(area) = self.within.filter(|_| self.pose.bar > 0. && self.out.overflow > 0.) {
+            let [top, long] = pan::bar(self.pose.scroll, self.out.room());
+            let Color([r, g, b, a]) = pan::BAR_SHADE;
+            let at = Area::new(area.x + area.w - 1. - 2. * pan::BAR, area.y + 1. + top, pan::BAR, long);
+            self.draw(Draw::Fill(at, pan::BAR / 2., Color([r, g, b, a * self.pose.bar])));
+        }
         self.draw(Draw::Pop);
         self.within = None;
     }
