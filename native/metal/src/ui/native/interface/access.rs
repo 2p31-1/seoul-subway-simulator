@@ -13,7 +13,7 @@ use crate::{
 pub struct Element {
     /// The same for a control as long as the application runs.
     pub id: u32,
-    /// button, select, field, range, toggle or text.
+    /// button, select, field, time, range, toggle or text.
     pub kind: &'static str,
     pub label: String,
     pub value: String,
@@ -214,7 +214,7 @@ impl Interface {
             };
             let (kind, value) = match &n.content {
                 Content::Field(Field::Select(v)) => ("select", v.clone()),
-                Content::Field(Field::Time(v, _)) => ("field", v.clone()),
+                Content::Field(Field::Time(v, _)) => ("time", v.clone()),
                 Content::Field(Field::Text { value, .. }) => ("field", value.clone()),
                 Content::Field(Field::Range { value, .. }) => ("range", format!("{}%", (value * 100.).round())),
                 _ if matches!(act, Act::Toggle(_)) => ("toggle", String::new()),

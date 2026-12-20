@@ -330,6 +330,7 @@ fn assistive_technology_sees_names_and_states() {
     let find = |label: &str| all.iter().find(|e| e.label == label).unwrap_or_else(|| panic!("{label}: {all:?}"));
     assert!(find("3호선").on && !find("2호선").on);
     assert_eq!((find("출발역").value.as_str(), find("출발역").kind), ("101　옥수", "select"));
+    assert_eq!(find("자유 운행 출발 시각").kind, "time");
     assert_eq!(find("설정").kind, "button");
     assert!(all.iter().all(|e| !e.label.is_empty()), "{all:?}");
     let mut ids: Vec<u32> = all.iter().filter(|e| e.kind != "text").map(|e| e.id).collect();
@@ -792,6 +793,23 @@ fn scroll(ui: &Interface, act: Act) -> f32 {
 }
 
 /// As Chrome does it, see scripts/parity/keys.mjs --mouse.
+#[test]
+fn a_finger_beside_the_small_cross_closes_the_sheet() {
+    let mut ui = interface();
+    for (away, touch, closes) in [(20., true, true), (30., true, false), (20., false, false)] {
+        click(&mut ui, Act::Settings);
+        let (x, y) = middle(&ui, Act::CloseSheet);
+        for phase in [Phase::Down, Phase::Up] {
+            ui.event(Event::Point { phase, id: 1, x: x - away, y, touch });
+        }
+        frame(&mut ui);
+        assert_eq!(ui.open.is_none(), closes, "{away} {touch}");
+        if !closes {
+            click(&mut ui, Act::CloseSheet);
+        }
+    }
+}
+
 #[test]
 fn clicks_around_the_controls_do_what_they_do_in_a_browser() {
     let mut ui = interface();
