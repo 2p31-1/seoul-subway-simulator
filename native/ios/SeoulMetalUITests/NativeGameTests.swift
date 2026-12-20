@@ -154,7 +154,12 @@ final class NativeGameTests: XCTestCase {
         XCUIDevice.shared.press(.home)
         sleep(6)
         app.activate()
-        XCTAssertTrue(button("메뉴").waitForExistence(timeout: 180))
+        // A scene which was ready before the app left the screen is a trip, and
+        // leaving pauses it.
+        let open = NSPredicate { [self] _, _ in button("메뉴").exists || button("계속 운행").exists }
+        XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: open, evaluatedWith: nil)], timeout: 180), .completed)
+        if button("계속 운행").exists { tap("계속 운행") }
+        XCTAssertTrue(button("메뉴").waitForExistence(timeout: 30))
         sleep(2)
         keep("opened-after-return")
     }
