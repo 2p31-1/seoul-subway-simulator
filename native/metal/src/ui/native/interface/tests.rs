@@ -692,3 +692,38 @@ fn a_reader_reaches_all_of_the_lists() {
         }
     }
 }
+
+/// As in Chrome: letters choose at a control with a list, the space bar is
+/// one of them, and they are forgotten when the keyboard goes elsewhere.
+#[test]
+fn letters_choose_at_a_list() {
+    let mut ui = interface();
+    // Their numbers are 100 to 103.
+    ui.choose(ui.catalog.choose(0, Some(1), 1), true);
+    frame(&mut ui);
+    let press = |ui: &mut Interface, text: &str| {
+        ui.event(Event::Text(text.into()));
+        frame(ui);
+        ui.pick.stop
+    };
+    ui.ring = Some(Act::Choose(Choice::Station));
+    assert!(ui.looks_up());
+    assert_eq!([press(&mut ui, "1"), press(&mut ui, "0"), press(&mut ui, "3")], [2, 2, 3]);
+    // The letters are not over yet.
+    assert!(!key(&mut ui, Key::Space) && ui.list.is_none());
+    for k in [Key::Tab, Key::BackTab] {
+        key(&mut ui, k);
+    }
+    assert_eq!(press(&mut ui, "3"), 3);
+    for k in [Key::Tab, Key::BackTab] {
+        key(&mut ui, k);
+    }
+    assert_eq!(press(&mut ui, "1"), 0);
+    // In the open list they only move the mark.
+    key(&mut ui, Key::Tab);
+    key(&mut ui, Key::BackTab);
+    key(&mut ui, Key::Space);
+    assert_eq!((press(&mut ui, "1"), ui.list.as_ref().map(|l| l.at)), (0, Some(1)));
+    key(&mut ui, Key::Enter);
+    assert_eq!(ui.pick.stop, 1);
+}
