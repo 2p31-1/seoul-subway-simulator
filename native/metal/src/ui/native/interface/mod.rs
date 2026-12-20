@@ -1091,6 +1091,14 @@ impl Interface {
         let n = &self.tree.nodes[i];
         n.action.map(|a| (a, n.enabled, i))
     }
+    /// A finger next to the small cross of a sheet means it. Browsers on
+    /// touch screens look around a finger for something to press, too.
+    fn beside_close(&self, x: f32, y: f32) -> bool {
+        self.place(Act::CloseSheet).is_some_and(|i| {
+            let [l, t, w, h] = self.tree.nodes[i].area();
+            (x - l - w / 2.).abs() <= 22_f32.max(w / 2.) && (y - t - h / 2.).abs() <= 22_f32.max(h / 2.)
+        })
+    }
     /// Whether the map of the start screen is under a point.
     pub fn map_at(&self, x: f32, y: f32) -> bool {
         self.at(x, y).is_some_and(|u| u.0 == Act::Plan)
@@ -1175,6 +1183,8 @@ impl Interface {
         self.over_controls = false;
         let under = self.at(x, y);
         let act = under.filter(|u| u.1).map(|u| u.0);
+        let beside = touch && self.list.is_none() && act.is_none_or(Act::silent) && self.beside_close(x, y);
+        let act = if beside { Some(Act::CloseSheet) } else { act };
         match phase {
             Phase::Down => {
                 (self.rest, self.keyed) = (None, false);

@@ -44,6 +44,16 @@ final class NativeGameTests: XCTestCase {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).tap()
     }
 
+    /// On a small phone the buttons at the lower end cover some of the start
+    /// screen. It is in the list all the same, for VoiceOver.
+    private func uncover(_ control: XCUIElement) {
+        XCTAssertTrue(control.waitForExistence(timeout: 90))
+        guard control.frame.height < 30 else { return }
+        let list = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+        list.press(forDuration: 0.05, thenDragTo: list.withOffset(CGVector(dx: 0, dy: -200)))
+        sleep(2)
+    }
+
     private func depart() {
         tap("직접 운전", wait: 90)
         // Without JIT the scene takes a while.
@@ -225,7 +235,8 @@ final class NativeGameTests: XCTestCase {
     /// An express train chosen in the timetable, which a player could not open.
     func testOpensAnExpress() {
         launch("route=K1&station=160&dir=-1")
-        tap("시간표 ·", wait: 90)
+        uncover(button("시간표 ·"))
+        tap("시간표 ·")
         tap("열차 종류")
         tap("급행·직통")
         let train = app.buttons.matching(NSPredicate(format: "label CONTAINS ' 급행 용산행'")).firstMatch
@@ -325,15 +336,8 @@ final class NativeGameTests: XCTestCase {
                 XCTAssertLessThanOrEqual(field.frame.maxY, wheel.frame.minY, "\(name) \(way)")
             }
         }
-        let start = app.searchFields["자유 운행 출발 시각"]
-        // On a small phone the buttons at the lower end cover it at first.
-        // It is in the list all the same, for VoiceOver.
-        XCTAssertTrue(start.exists)
-        if start.frame.height < 30 {
-            let list = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
-            list.press(forDuration: 0.05, thenDragTo: list.withOffset(CGVector(dx: 0, dy: -200)))
-            sleep(2)
-        }
+        let start = app.buttons["자유 운행 출발 시각"]
+        uncover(start)
         start.tap()
         check("start")
         // On a small phone the wheel moves the top of the page out of view.
@@ -341,7 +345,7 @@ final class NativeGameTests: XCTestCase {
         // One tap closes the wheel and presses the button.
         tap("설정")
         sleep(2)
-        let field = app.searchFields["시각 설정"], light = button("시간대")
+        let field = app.buttons["시각 설정"], light = button("시간대")
         // The settings outlive the test.
         func follow() {
             light.tap()

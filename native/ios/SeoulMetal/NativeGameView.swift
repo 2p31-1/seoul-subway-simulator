@@ -369,8 +369,14 @@ final class NativeGameView: UIView {
             var traits: UIAccessibilityTraits = item.kind == "text" ? .staticText : item.kind == "link" ? .link : .button
             if item.kind == "range" { traits = .adjustable }
             if item.kind == "field" { traits = .searchField }
+            // On or off, as the switches of the web page.
+            if item.kind == "toggle" {
+                traits = .toggleButton
+                e.accessibilityValue = item.on == true ? "켬" : "끔"
+            }
+            e.typed = item.kind == "field" || item.kind == "time"
             if item.disabled == true { traits.insert(.notEnabled) }
-            if item.on == true { traits.insert(.selected) }
+            if item.on == true, item.kind != "toggle" { traits.insert(.selected) }
             e.accessibilityTraits = traits
             e.hidden = item.hidden == true
             return e
@@ -393,7 +399,7 @@ final class NativeGameView: UIView {
             guard keyboard.isFirstResponder else { return elements }
             let at = keyboard.frame
             let under = elements.first {
-                $0.accessibilityTraits.contains(.searchField) && $0.accessibilityFrameInContainerSpace.intersects(at)
+                ($0 as? PageElement)?.typed == true && $0.accessibilityFrameInContainerSpace.intersects(at)
             }
             keyboard.accessibilityLabel = under?.accessibilityLabel
             return elements.map { $0 === under ? keyboard : $0 }
@@ -425,6 +431,8 @@ final class NativeGameView: UIView {
         let node: UInt32
         /// Scrolled out of view.
         var hidden = false
+        /// The system's field stands in for it while it is edited.
+        var typed = false
         private weak var view: NativeGameView?
         init(view: NativeGameView, node: UInt32) {
             self.node = node
