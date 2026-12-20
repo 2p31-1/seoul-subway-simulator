@@ -2,12 +2,13 @@
 // replay of the native game, and compare the trip, the camera and the touch
 // controls after every step.
 //   node scripts/parity/fingers.mjs <folder> [--device phone] [--wide] [--steps 300] [--seed 1] [--trip "K3 1 옥수"] [--ride | --menu] [--given "tap 200 300,run 5"] [--web-only | --native-only]
-// Steps are chosen at random while the page runs: "tap x y", "twice x y", "down id x y",
-// "move id x y", "up id", "run seconds", "derail" and "turn" for the phone on its
-// side and back. The clock of the trip and
-// of the controls, which fade and close by themselves, moves in "run" only, by
-// 64 frames in a second. With --menu the fingers stay on the start screen: its
-// map, its buttons and the sheets. --native-only repeats what --web-only left there.
+// Steps are chosen at random while the page runs: "tap x y", "twice x y",
+// "down id x y", "move id x y", "up id", "run seconds", "derail" and "turn" for
+// the phone on its side and back. The clock of the trip and of the controls,
+// which fade and close by themselves, moves in "run" only, by 64 frames in a
+// second. With --menu the fingers stay on the start screen: its map, its
+// buttons and the sheets. --native-only repeats what --web-only left there.
+// --picture keeps the last moment as web.png and app.png.
 import {execFile} from 'node:child_process'
 import {mkdir,readFile,writeFile} from 'node:fs/promises'
 import {join,resolve} from 'node:path'
@@ -17,7 +18,7 @@ import {openBrowser} from './web.mjs'
 
 const {values:o,positionals:[folder]}=parseArgs({allowPositionals:true,options:{
   device:{type:'string',default:'phone'},wide:{type:'boolean'},steps:{type:'string',default:'300'},seed:{type:'string',default:'1'},trip:{type:'string',default:'K3 1 옥수'},
-  ride:{type:'boolean'},menu:{type:'boolean'},given:{type:'string'},all:{type:'boolean'},'web-only':{type:'boolean'},'native-only':{type:'boolean'}}})
+  ride:{type:'boolean'},menu:{type:'boolean'},given:{type:'string'},picture:{type:'boolean'},all:{type:'boolean'},'web-only':{type:'boolean'},'native-only':{type:'boolean'}}})
 if(!folder){console.error('fingers.mjs <결과 폴더> [--device phone|small|tablet] [--wide] [--steps 300] [--seed 1]');process.exit(2)}
 const out=resolve(folder)
 await mkdir(out,{recursive:true})
@@ -240,6 +241,7 @@ if(browser)try{
     steps.push(step);web.push(await state())
     if(!given&&(web.at(-1).phase==='end'||web.at(-1).stage==='off'))break
   }
+  if(o.picture)await page.screenshot({path:join(out,'web.png')})
 }finally{await browser.close()}
 await writeFile(join(out,'web.json'),JSON.stringify(web.map((at,i)=>[steps[i-1]??'',at]),null,1))
 console.log('웹',steps.length,'단계')
@@ -265,6 +267,7 @@ for(const step of steps){
   }
   script.push('state')
 }
+if(o.picture)script.push('shot '+join(out,'app.png'))
 const play=join(out,'play.txt'),start=o.wide?size.toReversed():size
 await writeFile(play,script.join('\n')+'\n')
 const {stdout}=await promisify(execFile)(binary,['--native','--mute','--hz','64','--wall',String(wall),'--size',start.join('x'),'--scale',String(scale),'--insets',(o.wide?flat:upright).join(),'--prefs',JSON.stringify(prefs),'--play',play],{maxBuffer:1<<28})
