@@ -25,6 +25,9 @@ pub struct Pass {
     format: g::TextureFormat,
     sized: Option<Sized>,
     glass: Vec<Glass>,
+    /// What the interface hides below each panel.
+    shades: Vec<Option<g::TextureView>>,
+    device: g::Device,
     /// The page texture has no complete picture yet.
     stale: bool,
 }
@@ -141,6 +144,8 @@ impl Pass {
             format,
             sized: None,
             glass: Vec::new(),
+            shades: Vec::new(),
+            device: device.clone(),
             stale: true,
         }
     }
@@ -212,7 +217,10 @@ impl Pass {
             return;
         }
         self.stale = false;
-        self.glass.clone_from(&patch.glass);
+        if self.glass != patch.glass {
+            self.shades = patch.glass.iter().map(|p| self.shade(queue, p)).collect();
+            self.glass.clone_from(&patch.glass);
+        }
         let [x0, y0, x1, y1] = patch.rect;
         if x0 >= x1 || y0 >= y1 {
             return;
@@ -238,6 +246,18 @@ impl Pass {
         );
     }
 
+    fn shade(&self, queue: &g::Queue, panel: &Glass) -> Option<g::TextureView> {
+        let shade = panel.shade.as_ref()?;
+        let usage = g::TextureUsages::TEXTURE_BINDING | g::TextureUsages::COPY_DST;
+        let mask = texture(&self.device, "Hidden scene", shade.size, g::TextureFormat::R8Unorm, usage);
+        let row = g::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(shade.size.0),
+            rows_per_image: None,
+        };
+        queue.write_texture(mask.as_image_copy(), &shade.alpha, row, mask.size());
+        Some(mask.create_view(&Default::default()))
+    }
     /// Draw the scene and the interface applied last into `target`.
     pub fn draw(&self, device: &g::Device, encoder: &mut g::CommandEncoder, target: &g::TextureView) {
         let s = self.sized.as_ref().expect("scene() comes first");
@@ -266,15 +286,23 @@ impl Pass {
         let none = [0.; 12];
         let scene = s.scene.create_view(&Default::default());
         step("Scene values", &s.mix, true, &self.capture, &[self.bind(device, &scene, &self.blank, none)], 3);
-        if !glass.is_empty() {
-            let small = (s.size.0.div_ceil(4), s.size.1.div_ceil(4));
-            let drawn = g::TextureUsages::TEXTURE_BINDING | g::TextureUsages::RENDER_ATTACHMENT;
-            step("Quarter", &s.quarter, true, &self.reduce, &[self.bind(device, &s.mix, &self.blank, none)], 3);
-            let mut soft: Vec<(f32, g::TextureView)> = Vec::new();
-            for p in glass {
-                if soft.iter().any(|b| b.0 == p.sigma) {
-                    continue;
+        let small = (s.size.0.div_ceil(4), s.size.1.div_ceil(4));
+        let drawn = g::TextureUsages::TEXTURE_BINDING | g::TextureUsages::RENDER_ATTACHMENT;
+        // Blurred pictures of what lies below, by their deviation.
+        let mut soft: Vec<(f32, g::TextureView)> = Vec::new();
+        let mut reduced = false;
+        for (p, shade) in glass.iter().zip(&self.shades) {
+            if shade.is_some() || !reduced {
+                soft.clear();
+                let mut data = none;
+                if let Some(shade) = &p.shade {
+                    let span = |size: f32, n: u32| size / (n * shade.step) as f32;
+                    data[..2].copy_from_slice(&[span(size[0], shade.size.0), span(size[1], shade.size.1)]);
                 }
+                let hidden = shade.as_ref().unwrap_or(&self.blank);
+                step("Quarter", &s.quarter, true, &self.reduce, &[self.bind(device, &s.mix, hidden, data)], 3);
+            }
+            if soft.iter().all(|b| b.0 != p.sigma) {
                 let mut from = s.quarter.clone();
                 for direction in [[1., 0.], [0., 1.]] {
                     let view = texture(device, "Blur", small, PLAIN, drawn).create_view(&Default::default());
@@ -285,16 +313,12 @@ impl Pass {
                 }
                 soft.push((p.sigma, from));
             }
-            let groups: Vec<g::BindGroup> = glass
-                .iter()
-                .map(|p: &Glass| {
-                    let [x, y, w, h] = p.rect;
-                    let data = [x, y, w, h, p.radius, p.opacity, size[0], size[1], 0., 0., 0., 0.];
-                    let blurred = &soft.iter().find(|b| b.0 == p.sigma).unwrap().1;
-                    self.bind(device, blurred, &self.blank, data)
-                })
-                .collect();
-            step("Frosted panels", &s.mix, false, &self.frost, &groups, 4);
+            let [x, y, w, h] = p.rect;
+            let data = [x, y, w, h, p.radius, p.opacity, size[0], size[1], 0., 0., 0., 0.];
+            let blurred = &soft.iter().find(|b| b.0 == p.sigma).unwrap().1;
+            step("Frosted panel", &s.mix, false, &self.frost, &[self.bind(device, blurred, &self.blank, data)], 4);
+            // Panels on a veil blur what it shows.
+            reduced = shade.is_none();
         }
         step("Interface", target, true, &self.compose, &[self.bind(device, &s.mix, &s.page_view, none)], 3);
     }
@@ -343,6 +367,7 @@ mod tests {
             radius: 8.,
             sigma: 16.,
             opacity: 1.,
+            shade: None,
         }];
         // Half covered by a grey of 128, premultiplied, in the last column.
         let mut pixels = vec![0u8; (w * h * 4) as usize];
@@ -370,24 +395,27 @@ mod tests {
         last.glass.clone_from(&whole.glass);
         pass.apply(&queue, &last);
 
-        let target = texture(&device, "Target", (w, h), format, g::TextureUsages::RENDER_ATTACHMENT | g::TextureUsages::COPY_SRC);
-        let mut encoder = device.create_command_encoder(&Default::default());
-        pass.draw(&device, &mut encoder, &target.create_view(&Default::default()));
-        let buffer = device.create_buffer(&g::BufferDescriptor {
-            label: None,
-            size: u64::from(w * h * 4),
-            usage: g::BufferUsages::COPY_DST | g::BufferUsages::MAP_READ,
-            mapped_at_creation: false,
-        });
-        encoder.copy_texture_to_buffer(
-            target.as_image_copy(),
-            g::TexelCopyBufferInfo { buffer: &buffer, layout: layout(w * 4) },
-            target.size(),
-        );
-        queue.submit([encoder.finish()]);
-        buffer.map_async(g::MapMode::Read, .., |r| r.unwrap());
-        device.poll(g::PollType::wait_indefinitely()).unwrap();
-        let data = buffer.slice(..).get_mapped_range().unwrap();
+        let show = |pass: &Pass| {
+            let target = texture(&device, "Target", (w, h), format, g::TextureUsages::RENDER_ATTACHMENT | g::TextureUsages::COPY_SRC);
+            let mut encoder = device.create_command_encoder(&Default::default());
+            pass.draw(&device, &mut encoder, &target.create_view(&Default::default()));
+            let buffer = device.create_buffer(&g::BufferDescriptor {
+                label: None,
+                size: u64::from(w * h * 4),
+                usage: g::BufferUsages::COPY_DST | g::BufferUsages::MAP_READ,
+                mapped_at_creation: false,
+            });
+            encoder.copy_texture_to_buffer(
+                target.as_image_copy(),
+                g::TexelCopyBufferInfo { buffer: &buffer, layout: layout(w * 4) },
+                target.size(),
+            );
+            queue.submit([encoder.finish()]);
+            buffer.map_async(g::MapMode::Read, .., |r| r.unwrap());
+            device.poll(g::PollType::wait_indefinitely()).unwrap();
+            buffer.slice(..).get_mapped_range().unwrap().to_vec()
+        };
+        let data = show(&pass);
         let at = |x: u32, y: u32| data[((y * w + x) * 4) as usize];
         assert_eq!((at(100, 50), at(200, 50)), (0, 255), "sharp outside the panel");
         // A gaussian of sigma 16 over the edge at 128: 255 * cdf(-7.5 / 16) and 255 * cdf(8.5 / 16).
@@ -397,5 +425,24 @@ mod tests {
         // 255 * (1 - 128/255) + 64 in display values, not in linear light.
         assert!(at(255, 10).abs_diff(191) < 2, "{}", at(255, 10));
         assert_eq!(at(255, 63), 255, "a later patch replaces one pixel");
+
+        // A veil over the page. The interface below hides the white half, so
+        // none of it may spread to the left.
+        let alpha = (0..w * h).map(|i| if i % w < w / 2 { 0 } else { 255 }).collect();
+        let shade = super::super::paint::Shade { size: (w, h), step: 1, alpha };
+        let mut veil = whole;
+        veil.pixels.fill(0);
+        for (shade, expected) in [(None, 82u8), (Some(shade.into()), 0)] {
+            veil.glass = vec![Glass {
+                rect: [0., 0., w as f32, h as f32],
+                radius: 0.,
+                sigma: 16.,
+                opacity: 1.,
+                shade,
+            }];
+            pass.apply(&queue, &veil);
+            let seen = show(&pass)[((32 * w + 120) * 4) as usize];
+            assert!(seen.abs_diff(expected) < 5, "{seen} {expected}");
+        }
     }
 }

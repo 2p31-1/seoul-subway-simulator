@@ -14,11 +14,15 @@ pub struct Hands<A> {
     pub held: Option<A>,
     /// Chosen with the keyboard.
     pub focus: Option<A>,
+    /// How many controls which do the same come before that one.
+    pub twins: usize,
+    /// Those which this tree has so far.
+    pub seen: usize,
     motion: Motion<A>,
 }
 impl<A: Copy + Eq + Hash> Default for Hands<A> {
     fn default() -> Self {
-        Self { over: None, held: None, focus: None, motion: Motion::default() }
+        Self { over: None, held: None, focus: None, twins: 0, seen: 0, motion: Motion::default() }
     }
 }
 impl<A: Copy + Eq + Hash> Hands<A> {
@@ -89,9 +93,13 @@ impl<'a, A: Copy + Eq + Hash> Ui<'a, A> {
         let t = self.over(action);
         if t == 0. { from } else { from.mix(to, t) }
     }
-    fn outlined(&self, action: A, mut style: Style) -> Style {
+    fn outlined(&mut self, action: A, mut style: Style) -> Style {
         if self.hands.focus == Some(action) {
-            style.outline = Some((2., 2., css("#ffbd55")));
+            // The line which is chosen keeps its own.
+            if self.hands.seen == self.hands.twins && style.outline.is_none() {
+                style.outline = Some((2., 2., css("#ffbd55")));
+            }
+            self.hands.seen += 1;
         }
         style
     }

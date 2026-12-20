@@ -59,6 +59,16 @@ pub enum Order {
 }
 const SOURCES: &str = "licenses/seoul.md";
 const MAP_SOURCE: &str = "https://www.openstreetmap.org/copyright";
+/// How a key is held.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Held {
+    pub repeat: bool,
+    pub shift: bool,
+    /// Control, command or option.
+    pub command: bool,
+    /// Command, which is for the system and the browser.
+    pub system: bool,
+}
 /// The mouse button, for the repetition of a held control.
 const POINTER: u64 = 1;
 
@@ -180,6 +190,10 @@ impl Session {
     }
     pub fn game(&self) -> Option<&Game> {
         self.ride.as_ref().map(|r| &r.game)
+    }
+    /// Names of the buttons that lead to another route.
+    pub fn branches(&self) -> &[String] {
+        self.ride.as_ref().map_or(&[], |r| &r.show.branches)
     }
     /// The trip is what the window shows.
     pub fn riding(&self) -> bool {
@@ -330,11 +344,34 @@ impl Session {
         self.effects(scene);
         true
     }
-    /// A key for fields and lists, such as an arrow or the return key.
+    /// A key for the interface, such as an arrow or the return key. Returns
+    /// whether it was one.
     pub fn edit<S: Scene>(&mut self, scene: Option<&mut S>, key: edit::Key) -> bool {
-        // While the train runs the keys are its controls.
-        let menu = self.ride.as_ref().is_none_or(|r| r.game.stage != Stage::On);
-        (self.ui.takes_keys() || menu) && self.event(scene, Event::Key(key))
+        // While a trip is shown, also under a menu, the other keys are its
+        // controls. The space bar is for the doors.
+        let moves = matches!(key, edit::Key::Tab | edit::Key::BackTab | edit::Key::Enter);
+        (self.ui.takes_keys() || moves || !self.riding()) && self.event(scene, Event::Key(key))
+    }
+    /// A key by its W3C code, as the page takes it: the interface first,
+    /// then the trip. Text goes to `event`.
+    pub fn press<S: Scene>(&mut self, mut scene: Option<&mut S>, code: &str, down: bool, how: Held) -> bool {
+        let Held { repeat, shift, command, system } = how;
+        let sheet = self.ui.takes_keys();
+        if down
+            && (sheet || !command)
+            && let Some(key) = edit::Key::parse(code, shift)
+            // A held key presses a button once.
+            && (sheet || !repeat || !matches!(key, edit::Key::Enter | edit::Key::Space))
+            && self.edit(scene.as_deref_mut(), key)
+        {
+            return true;
+        }
+        if down && sheet {
+            return false;
+        }
+        // The sound heeds no other keys.
+        let command = command && (system || code != "KeyM");
+        Key::parse(code).is_some_and(|key| self.key(scene, KeyPress { key, repeat, shift, command }, down))
     }
     /// The window is hidden.
     pub fn hide<S: Scene>(&mut self, mut scene: Option<&mut S>) {

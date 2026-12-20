@@ -1,5 +1,5 @@
 //! What assistive technology and tests of the application see.
-use super::{Interface, Phase};
+use super::{Interface, Phase, Screen};
 use crate::{
     act::{Act, Choice, Toggle},
     core::{
@@ -32,7 +32,7 @@ impl Act {
         id(&format!("{self:?}"))
     }
     /// Only marks an area.
-    fn silent(self) -> bool {
+    pub(super) fn silent(self) -> bool {
         matches!(
             self,
             Self::Plan | Self::Aside | Self::Shade | Self::Brakes | Self::Cars | Self::Sheet | Self::Results | Self::Trains | Self::Stops | Self::Options | Self::Chart
@@ -100,12 +100,14 @@ impl Act {
             Self::PreviousCar => "앞 차량",
             Self::NextCar => "뒤 차량",
             Self::Neutral => "타행",
+            Self::Emergency => "비상 제동",
             Self::Regen => "회생제동",
             Self::Settings => "설정",
             Self::Help => "도움말",
             Self::Full => "전체 화면",
             Self::CloseStops | Self::CloseSheet => "닫기",
-            Self::StartTime | Self::TrainTime => "출발 시각",
+            Self::StartTime => "자유 운행 출발 시각",
+            Self::TrainTime => "출발 시각",
             Self::SceneTime => "시각 설정",
             Self::ZoomIn => "확대",
             Self::ZoomOut => "축소",
@@ -139,9 +141,18 @@ impl Interface {
         }
         n.children.iter().for_each(|&c| self.words(c, out));
     }
-    fn label(&self, act: Act, index: usize) -> String {
+    pub(super) fn label(&self, act: Act, index: usize) -> String {
         if let Act::Group(i) = act {
             return self.catalog.routes[usize::from(i)].name.clone();
+        }
+        if act == Act::Hide && self.bare {
+            return "계기판 표시".into();
+        }
+        if act == Act::Sound && self.screen == Screen::Start {
+            return "음소거".into();
+        }
+        if act == Act::Help && self.screen != Screen::Start {
+            return "조작법".into();
         }
         if let Some(name) = act.name() {
             return name.into();
@@ -149,18 +160,25 @@ impl Interface {
         let mut words = Vec::new();
         self.words(index, &mut words);
         words.retain(|w| !w.is_empty());
+        if words.is_empty() {
+            // Only a picture, where the window is narrow.
+            let tip = act.tip().unwrap_or_default();
+            return tip.rsplit_once(" (").map_or(tip, |t| t.0).into();
+        }
         words.join(" ")
     }
     /// Controls and texts which can be seen, in reading order. What lies
     /// under a sheet, a list or a menu is left out.
     pub fn elements(&self) -> Vec<Element> {
-        self.collect(false)
+        self.collect(false).into_iter().map(|e| e.1).collect()
     }
     /// `hidden`: with those which are scrolled out of their list.
-    fn collect(&self, hidden: bool) -> Vec<Element> {
+    /// Each with its node in the tree, if it has one.
+    fn collect(&self, hidden: bool) -> Vec<(Option<usize>, Element)> {
         let nodes = &self.tree.nodes;
-        // The topmost cover, whose content comes after it.
-        let covers = |n: &Node<Act>| matches!(n.action, Some(Act::CloseSheet | Act::Shade | Act::Options)) && !n.children.is_empty() && n.style.positioned();
+        // The topmost cover, whose content comes after it. The Tab key also
+        // goes through the instruments under a menu, as in the page.
+        let covers = |n: &Node<Act>| (matches!(n.action, Some(Act::CloseSheet | Act::Options)) || !hidden && n.action == Some(Act::Shade)) && !n.children.is_empty() && n.style.positioned();
         let from = nodes.iter().rposition(|n| covers(n) && n.style.z > 0).unwrap_or(0);
         let mut out = Vec::new();
         for (i, n) in nodes.iter().enumerate().skip(from + 1) {
@@ -176,7 +194,7 @@ impl Interface {
                     let label = words.concat();
                     if !label.is_empty() {
                         let id = id(&format!("text {i}"));
-                        out.push(Element { id, kind: "text", label, value: String::new(), rect: n.area(), disabled: false, on: false });
+                        out.push((None, Element { id, kind: "text", label, value: String::new(), rect: n.area(), disabled: false, on: false }));
                     }
                 }
                 continue;
@@ -191,42 +209,53 @@ impl Interface {
             };
             let label = self.label(act, i);
             // The name above a field is not read twice.
-            if out.last().is_some_and(|e: &Element| e.kind == "text" && e.label == label) {
+            if out.last().is_some_and(|(_, e): &(_, Element)| e.kind == "text" && e.label == label) {
                 out.pop();
             }
-            out.push(Element { id: act.id(), kind, label, value, rect: n.area(), disabled: !n.enabled, on: n.on });
+            out.push((Some(i), Element { id: act.id(), kind, label, value, rect: n.area(), disabled: !n.enabled, on: n.on }));
         }
         if from == 0
             && let Some(small) = self.small.as_ref().filter(|s| s.shown)
         {
             let texts = small.hud.texts().into_iter().enumerate();
-            out.extend(texts.map(|(i, (label, a))| Element {
-                id: id(&format!("trip text {i}")),
-                kind: "text",
-                label,
-                value: String::new(),
-                rect: [a.x, a.y, a.w, a.h],
-                disabled: false,
-                on: false,
+            out.extend(texts.map(|(i, (label, a))| {
+                let rect = [a.x, a.y, a.w, a.h];
+                (None, Element { id: id(&format!("trip text {i}")), kind: "text", label, value: String::new(), rect, disabled: false, on: false })
             }));
             let spots = small.hud.spots().iter().filter(|s| !s.name.is_empty());
-            out.extend(spots.map(|s| Element {
-                id: s.number(),
-                kind: "button",
-                label: s.name.clone(),
-                value: String::new(),
-                rect: [s.area.x, s.area.y, s.area.w, s.area.h],
-                disabled: !s.enabled,
-                on: s.on == Some(true),
+            out.extend(spots.map(|s| {
+                let (rect, on) = ([s.area.x, s.area.y, s.area.w, s.area.h], s.on == Some(true));
+                (None, Element { id: s.number(), kind: "button", label: s.name.clone(), value: String::new(), rect, disabled: !s.enabled, on })
             }));
         }
         out
     }
-    /// Controls for the keyboard, in the order of `elements`.
-    pub(super) fn reachable(&self) -> Vec<Act> {
-        let ids: Vec<u32> = self.collect(true).iter().filter(|e| e.kind != "text" && !e.disabled).map(|e| e.id).collect();
-        let acts: Vec<Act> = self.tree.nodes.iter().filter_map(|n| n.action).collect();
-        ids.iter().filter_map(|id| acts.iter().find(|a| a.id() == *id).copied()).collect()
+    /// The place of a node for the Tab key. The page has the choice of the
+    /// branches behind all other instruments, but the results have it inside.
+    pub(super) fn order(&self, i: usize) -> usize {
+        let nodes = &self.tree.nodes;
+        match nodes[i].action {
+            Some(Act::Branch(n)) if nodes.iter().skip(i).any(|n| n.action == Some(Act::Hide)) || !self.layered => {
+                let end = nodes.iter().position(|n| n.action == Some(Act::Shade)).unwrap_or(nodes.len());
+                end * 8 - 7 + usize::from(n).min(6)
+            }
+            _ => i * 8,
+        }
+    }
+    /// Controls for the keyboard, in their order: the places, and how many
+    /// before do the same.
+    pub(super) fn reachable(&self) -> Vec<(usize, Act, usize)> {
+        let mut out: Vec<(usize, Act, usize)> = Vec::new();
+        for (i, e) in self.collect(true) {
+            if let Some((i, act)) = i.and_then(|i| Some((i, self.tree.nodes[i].action?)))
+                && !e.disabled
+            {
+                let twin = out.iter().filter(|o| o.1 == act).count();
+                out.push((self.order(i), act, twin));
+            }
+        }
+        out.sort_by_key(|o| o.0);
+        out
     }
     fn parents(&self, index: usize) -> impl Iterator<Item = usize> {
         std::iter::successors(Some(index), |&i| (i > 0).then(|| self.tree.nodes[i].parent)).skip(1)

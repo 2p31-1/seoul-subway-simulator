@@ -699,6 +699,28 @@ mod tests {
         println!("{}", phone.json(seoul_metal_app_state_json));
     }
 
+    /// UIKit's keys: P pauses, Tab goes to a button and Return presses it.
+    #[test]
+    fn a_hardware_keyboard_reaches_the_buttons() {
+        let mut phone = Phone::new(false);
+        phone.until("선택 화면", |p| p.state()["screen"] == "select");
+        phone.tap("직접 운전");
+        phone.until("운행", |p| p.state()["stage"] == "on");
+        let hit = |phone: &mut Phone, usage| {
+            for down in [true, false] {
+                assert!(unsafe { seoul_metal_app_key(phone.0, usage, c"".as_ptr(), down, 0) });
+            }
+            for _ in 0..10 {
+                phone.frame();
+            }
+        };
+        hit(&mut phone, 0x13);
+        phone.until("일시정지", |p| p.state()["stage"] == "pause");
+        hit(&mut phone, 0x2B);
+        hit(&mut phone, 0x28);
+        phone.until("재개", |p| p.state()["stage"] == "on");
+    }
+
     #[test]
     fn a_call_takes_the_sound_and_not_the_screen() {
         let mut phone = Phone::new(false);

@@ -169,6 +169,9 @@ pub fn primary(spec: &Spec) -> Rc<Font> {
 }
 
 const NEO: &str = "Apple SD Gothic Neo";
+/// The family of `signs`, in place of the Lucida Grande of macOS.
+#[cfg(any(test, target_os = "ios"))]
+const LUCIDA: &str = "seoul signs";
 /// As a substitute Chrome takes its ExtraBold for 900 too, since macOS states
 /// the same weight for the Heavy. Only a list with its name gets the Heavy.
 const HEAVIEST: u16 = 800;
@@ -197,6 +200,11 @@ fn plain_sign(c: char) -> bool {
 /// Where the signs are looked for, in the order of macOS.
 const SIGNS: [&str; 5] = [NEO, "Hiragino Sans", "Menlo", "Zapf Dingbats", "Apple Symbols"];
 
+/// A font file kept in the application.
+pub(crate) fn descriptor(bytes: &[u8]) -> Cf {
+    Cf::own(unsafe { CTFontManagerCreateFontDescriptorFromData(data(bytes).0) }).expect("CoreText could not read an embedded font")
+}
+
 impl Faces {
     fn add(&mut self, descriptor: Cf, covers: Option<fn(u32) -> bool>, embolden: bool) -> FaceId {
         self.faces.push(Face {
@@ -211,10 +219,7 @@ impl Faces {
     fn web(&mut self, index: usize) -> Cf {
         self.web
             .get_or_insert_with(|| {
-                [INTER, INTER_EXT, BARLOW].map(|bytes| {
-                    Cf::own(unsafe { CTFontManagerCreateFontDescriptorFromData(data(bytes).0) })
-                        .expect("CoreText could not read an embedded font")
-                })
+                [INTER, INTER_EXT, BARLOW].map(descriptor)
             })[index]
             .clone()
     }
@@ -257,6 +262,11 @@ impl Faces {
             } else {
                 &["SeoulNamsanM", "SeoulNamsan M", "서울남산체 M"]
             }),
+            #[cfg(any(test, target_os = "ios"))]
+            LUCIDA => {
+                let d = descriptor(&super::signs::font(weight >= 600));
+                vec![self.add(d, None, false)]
+            }
             "sans-serif" | "ui-sans-serif" => self.family("Helvetica", weight, italic),
             "serif" => self.family("Times", weight, italic),
             "monospace" => self.family("Courier", weight, italic),
@@ -375,12 +385,18 @@ impl Faces {
             .clone()
     }
 
+    /// Whether macOS draws this sign, which the face lacks, with Lucida Grande.
+    #[cfg(any(test, target_os = "ios"))]
+    fn lucida(&self, base: FaceId, c: char) -> bool {
+        super::signs::has(c) && (self.sans(base) || self.name(base) == NEO)
+    }
+    fn name(&self, id: FaceId) -> String {
+        let name = unsafe { CTFontDescriptorCopyAttribute(self.faces[id.0].descriptor.0, kCTFontFamilyNameAttribute) };
+        Cf::own(name).map(|f| text(f.0)).unwrap_or_default()
+    }
     /// Inter and Barlow, which come with the application, and two of macOS.
     fn sans(&self, id: FaceId) -> bool {
-        let face = &self.faces[id.0];
-        face.covers.is_some()
-            || Cf::own(unsafe { CTFontDescriptorCopyAttribute(face.descriptor.0, kCTFontFamilyNameAttribute) })
-                .is_some_and(|f| matches!(text(f.0).as_str(), "Helvetica" | "Arial"))
+        self.faces[id.0].covers.is_some() || matches!(self.name(id).as_str(), "Helvetica" | "Arial")
     }
     /// System substitute for a character missing from the whole list. Chrome
     /// asks for it in steps of a hundred: 640 gets the semibold, not the bold.
@@ -404,6 +420,10 @@ impl Faces {
             && let Some(&neo) = self.family(NEO, weight.min(HEAVIEST), false).first()
         {
             return self.substitute(neo, c, weight);
+        }
+        #[cfg(target_os = "ios")]
+        if self.lucida(base, c) {
+            return self.family(LUCIDA, weight, false).first().copied();
         }
         let font = self.asked(base);
         let s = string(&c.to_string());
@@ -805,6 +825,26 @@ mod tests {
             let serif = l.family("Times", 700, false)[0];
             assert!(!l.sans(serif));
         }
+    }
+
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn macos_takes_lucida_grande_where_ios_takes_its_copy() {
+        let mut l = FACES.lock().unwrap();
+        for family in ["Helvetica", "Arial", "Inter Variable", "Barlow Condensed", NEO] {
+            for (weight, face) in [(400, "LucidaGrande"), (500, "LucidaGrande"), (600, "LucidaGrande-Bold"), (700, "LucidaGrande-Bold"), (900, "LucidaGrande-Bold")] {
+                let base = l.family(family, weight, false)[0];
+                for c in "←↑→↓↵∙▶".chars().filter(|&c| !l.has(base, c)).collect::<Vec<_>>() {
+                    assert!(l.lucida(base, c), "{family} {c}");
+                    let other = l.substitute(base, c, weight).unwrap();
+                    let font = l.asked(other);
+                    assert_eq!(text(Cf::own(unsafe { CTFontCopyPostScriptName(font.0) }).unwrap().0), face, "{family} {weight} {c}");
+                }
+                assert!(!l.lucida(base, '↔'));
+            }
+        }
+        let serif = l.family("Times", 400, false)[0];
+        assert!(!l.lucida(serif, '▶'));
     }
 
     // measureText() of Chromium 14x on macOS for the same strings.

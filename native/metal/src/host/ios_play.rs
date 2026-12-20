@@ -12,10 +12,10 @@ use crate::{
     ui::{access, event, gesture, touch},
     wall_clock,
 };
-use seoul_port::game::{Key, KeyPress, Stage};
+use seoul_play::Held;
+use seoul_port::game::Stage;
 use seoul_ui::{
     desk::Window,
-    edit,
     interface::{Event, Phase, TypingKind},
     touch::Screen as Panel,
 };
@@ -121,14 +121,7 @@ impl<'a> Play<'a> {
                 game.wheel([x as f32, y as f32], [dx as f32, dy as f32], modifiers & 1 != 0);
             }
             In::Key { code, down, repeat, modifiers, .. } => {
-                if down && game.session.ui.takes_keys() {
-                    if let Some(key) = editing(&code) {
-                        game.edit(key);
-                    }
-                } else if let Some(key) = Key::parse(&code) {
-                    let press = KeyPress { key, repeat, shift: modifiers & 1 != 0, command: modifiers & 14 != 0 };
-                    game.key(press, down);
-                }
+                game.press(&code, down, Held { repeat, shift: modifiers & 1 != 0, command: modifiers & 14 != 0, system: modifiers & 8 != 0 });
             }
             In::Text(text) => _ = game.event(Event::Text(text)),
             In::Compose(text) => _ = game.event(Event::Compose(text)),
@@ -316,22 +309,4 @@ fn choose(game: &mut Native, query: &str) {
     let way = if value("dir") == Some("-1") { -1 } else { 1 };
     let pick = ui.catalog().choose(route, stop, way);
     ui.choose(pick, true);
-}
-/// A key as fields and lists take it.
-fn editing(code: &str) -> Option<edit::Key> {
-    Some(match code {
-        "ArrowLeft" => edit::Key::Left,
-        "ArrowRight" => edit::Key::Right,
-        "ArrowUp" => edit::Key::Up,
-        "ArrowDown" => edit::Key::Down,
-        "Home" => edit::Key::Home,
-        "End" => edit::Key::End,
-        "Backspace" => edit::Key::Back,
-        "Delete" => edit::Key::Delete,
-        "Enter" | "NumpadEnter" => edit::Key::Enter,
-        "Space" => edit::Key::Space,
-        "Escape" => edit::Key::Escape,
-        "Tab" => edit::Key::Tab,
-        _ => return None,
-    })
 }

@@ -186,6 +186,32 @@ pub enum Key {
     Space,
     Escape,
     Tab,
+    BackTab,
+    PageUp,
+    PageDown,
+}
+impl Key {
+    /// From a W3C `KeyboardEvent.code`.
+    pub fn parse(code: &str, shift: bool) -> Option<Self> {
+        Some(match code {
+            "ArrowLeft" => Self::Left,
+            "ArrowRight" => Self::Right,
+            "ArrowUp" => Self::Up,
+            "ArrowDown" => Self::Down,
+            "Home" => Self::Home,
+            "End" => Self::End,
+            "Backspace" => Self::Back,
+            "Delete" => Self::Delete,
+            "Enter" | "NumpadEnter" => Self::Enter,
+            "Space" => Self::Space,
+            "Escape" => Self::Escape,
+            "Tab" if shift => Self::BackTab,
+            "Tab" => Self::Tab,
+            "PageUp" => Self::PageUp,
+            "PageDown" => Self::PageDown,
+            _ => return None,
+        })
+    }
 }
 
 /// Part of a time which takes the next digit.
@@ -200,7 +226,7 @@ pub enum Part {
 pub struct Clock {
     minutes: u32,
     pub part: Part,
-    /// First of two digits.
+    /// The digit before, if it belongs to the same number.
     digit: Option<u32>,
 }
 impl Clock {
@@ -216,7 +242,7 @@ impl Clock {
         let (h, m) = ((self.minutes / 60) as i32, (self.minutes % 60) as i32);
         let (h, m) = match self.part {
             Part::Noon => ((h + 12) % 24, m),
-            Part::Hour => (h / 12 * 12 + (h % 12 + by).rem_euclid(12), m),
+            Part::Hour => ((h + by).rem_euclid(24), m),
             Part::Minute => (h, (m + by).rem_euclid(60)),
         };
         self.minutes = (h * 60 + m) as u32;
@@ -232,7 +258,7 @@ impl Clock {
         self.digit = None;
         true
     }
-    /// Digits fill the part and then go on to the next.
+    /// Digits fill the part and then go on to the next, as in Chrome.
     pub fn insert(&mut self, text: &str) {
         for c in text.chars() {
             let afternoon = self.minutes >= 720;
@@ -240,24 +266,26 @@ impl Clock {
             match (self.part, c.to_digit(10)) {
                 (Part::Noon, _) => {
                     let after = match c {
-                        '오' | 'a' | 'A' | 'ㅁ' => false,
-                        'p' | 'P' | 'ㅔ' => true,
+                        '오' | '1' => false,
+                        '2' => true,
                         _ => continue,
                     };
                     self.minutes = u32::from(after) * 720 + h * 60 + m;
                 }
+                // No hour yet.
+                (Part::Hour, Some(0)) if self.digit.is_none() => self.digit = Some(0),
                 (Part::Hour, Some(d)) => {
                     let first = self.digit.take();
-                    let hour = first.map_or(d, |f| f * 10 + d).min(12);
-                    self.minutes = u32::from(afternoon) * 720 + hour % 12 * 60 + m;
+                    self.minutes = m + 60 * match first.map_or(d, |f| f * 10 + d) {
+                        hour @ 13.. => hour,
+                        hour => u32::from(afternoon) * 12 + hour % 12,
+                    };
                     if first.is_some() || d > 1 { self.part = Part::Minute } else { self.digit = Some(d) }
                 }
+                // Always the last two.
                 (Part::Minute, Some(d)) => {
-                    let first = self.digit.take();
-                    self.minutes = self.minutes / 60 * 60 + first.map_or(d, |f| f * 10 + d).min(59);
-                    if first.is_none() && d < 6 {
-                        self.digit = Some(d);
-                    }
+                    self.minutes = self.minutes / 60 * 60 + self.digit.map_or(d, |f| f * 10 + d).min(59);
+                    self.digit = Some(d);
                 }
                 _ => (),
             }
@@ -291,6 +319,36 @@ mod tests {
         l.settle();
         l.insert("역");
         assert_eq!(l.shown(), "강변역");
+    }
+
+    #[test]
+    fn times_change_as_in_chrome() {
+        // What an <input type=time> held after each key.
+        let after = |from: &str, part, keys: &str| {
+            let mut c = Clock::new(from, part);
+            let each = keys.chars().map(|k| {
+                match k {
+                    '+' => _ = c.key(Key::Up),
+                    '-' => _ = c.key(Key::Down),
+                    '>' => _ = c.key(Key::Right),
+                    _ => c.insert(&k.to_string()),
+                }
+                c.time()
+            });
+            each.collect::<Vec<_>>().join(" ")
+        };
+        assert_eq!(after("12:00", Part::Noon, "-++12p"), "00:00 12:00 00:00 00:00 12:00 12:00");
+        assert_eq!(after("12:00", Part::Hour, "--+++"), "11:00 10:00 11:00 12:00 13:00");
+        assert_eq!(after("23:00", Part::Hour, "++-"), "00:00 01:00 00:00");
+        assert_eq!(after("12:59", Part::Minute, "+--"), "12:00 12:59 12:58");
+        assert_eq!(after("12:00", Part::Hour, "215"), "14:00 14:01 14:15");
+        assert_eq!(after("12:00", Part::Hour, "135"), "13:00 13:00 13:05");
+        assert_eq!(after("15:20", Part::Hour, "1278"), "13:20 12:20 12:07 12:59");
+        assert_eq!(after("15:20", Part::Hour, "0905"), "15:20 21:20 21:00 21:05");
+        assert_eq!(after("15:20", Part::Minute, "6123"), "15:06 15:59 15:12 15:23");
+        assert_eq!(after("15:20", Part::Hour, "1-1>4"), "13:20 12:20 13:20 13:20 13:04");
+        assert_eq!(after("09:20", Part::Hour, "15"), "01:20 15:20");
+        assert_eq!(after("09:20", Part::Hour, "12"), "01:20 00:20");
     }
 
     #[test]
@@ -337,7 +395,7 @@ mod tests {
         assert_eq!(c.time(), "19:00");
         c.key(Key::Left);
         c.key(Key::Left);
-        c.insert("a");
+        c.insert("1");
         assert_eq!(c.time(), "07:00");
         c.key(Key::Down);
         assert_eq!(c.time(), "19:00");
