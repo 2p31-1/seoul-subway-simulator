@@ -1,4 +1,6 @@
 //! The windows of the application and their replays off screen.
+#[cfg(target_os = "macos")]
+mod cadence;
 #[cfg(feature = "web-oracle")]
 pub(crate) mod live;
 /// The game inside an iOS view.
