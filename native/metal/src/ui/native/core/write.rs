@@ -455,18 +455,20 @@ impl<A> Writer<'_, A> {
             Field::Time(value, typed) => {
                 self.push(m, Draw::Clip(rect(x, y, w, h), SQUARE));
                 let mut at = x;
-                // All parts stand on the line of the Korean one.
-                let base = middle(&font::shape(&spec, "오")).0;
+                // All parts stand on the line of the Korean one, if it is
+                // there, and have the height of the digits.
+                let (a, d) = super::inline::metrics(t, Some((&font::shape(&spec, "0"), 0..1)), self.tree.grid);
+                let base = middle(&font::shape(&spec, if clock(value)[0].0.starts_with('오') { "오" } else { "0" })).0;
                 // Every part which can be edited has a padding of one point.
                 for (i, (part, pad)) in clock(value).into_iter().enumerate() {
                     let shape = font::shape(&spec, &part);
                     let count = shape.pen.len() - 1;
                     let wide = shape.width() + t.spacing * count as f32 + 2. * pad;
-                    let (_, a, d) = middle(&shape);
                     // Noon, space, hour, colon and minute.
                     let chosen = pad > 0. && *typed == Some(i / 2);
                     if chosen {
-                        self.push(m, Draw::Fill(rect(at, base - a, wide, a + d), SQUARE, css("#99c8ff")));
+                        let area = self.snap(index, [at, base - a - 1., wide, a + d + 2.]);
+                        self.push(Matrix::ONE, Draw::Fill(area, SQUARE, css("#99c8ff")));
                     }
                     let ink = if chosen { t.color(Color::BLACK) } else { *t };
                     self.text(m, &shape, 0..count, at + pad, base, &ink);
@@ -569,9 +571,13 @@ pub(crate) fn time_part<A: Copy + PartialEq>(tree: &Tree<A>, index: usize, value
         let count = shape.pen.len() - 1;
         let wide = shape.width() + t.spacing * count as f32 + 2. * pad;
         if pad > 0. && (at..at + wide).contains(&x) {
-            let (a, d) = super::inline::metrics(t, Some((&shape, 0..count)), tree.grid);
-            let from = top + dy + (h - a - d) / 2.;
-            return (from..from + a + d).contains(&y).then_some(i / 2);
+            let tall = |text| {
+                let (a, d) = super::inline::metrics(t, Some((&font::shape(&spec, text), 0..1)), tree.grid);
+                (a + d, a)
+            };
+            let ((digits, up), (line, base)) = (tall("0"), tall(if clock(value)[0].0.starts_with('오') { "오" } else { "0" }));
+            let from = top + dy + (h - line) / 2. + base - up - 1.;
+            return (from..from + digits + 2.).contains(&y).then_some(i / 2);
         }
         at += wide;
     }

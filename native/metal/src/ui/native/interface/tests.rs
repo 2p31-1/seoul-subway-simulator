@@ -330,6 +330,7 @@ fn assistive_technology_sees_names_and_states() {
     let find = |label: &str| all.iter().find(|e| e.label == label).unwrap_or_else(|| panic!("{label}: {all:?}"));
     assert!(find("3호선").on && !find("2호선").on);
     assert_eq!((find("출발역").value.as_str(), find("출발역").kind), ("101　옥수", "select"));
+    assert_eq!(find("자유 운행 출발 시각").kind, "time");
     assert_eq!(find("설정").kind, "button");
     assert!(all.iter().all(|e| !e.label.is_empty()), "{all:?}");
     let mut ids: Vec<u32> = all.iter().filter(|e| e.kind != "text").map(|e| e.id).collect();
@@ -793,6 +794,23 @@ fn scroll(ui: &Interface, act: Act) -> f32 {
 
 /// As Chrome does it, see scripts/parity/keys.mjs --mouse.
 #[test]
+fn a_finger_beside_the_small_cross_closes_the_sheet() {
+    let mut ui = interface();
+    for (away, touch, closes) in [(20., true, true), (30., true, false), (20., false, false)] {
+        click(&mut ui, Act::Settings);
+        let (x, y) = middle(&ui, Act::CloseSheet);
+        for phase in [Phase::Down, Phase::Up] {
+            ui.event(Event::Point { phase, id: 1, x: x - away, y, touch });
+        }
+        frame(&mut ui);
+        assert_eq!(ui.open.is_none(), closes, "{away} {touch}");
+        if !closes {
+            click(&mut ui, Act::CloseSheet);
+        }
+    }
+}
+
+#[test]
 fn clicks_around_the_controls_do_what_they_do_in_a_browser() {
     let mut ui = interface();
     // A sheet stays open when its surroundings are clicked, and has the
@@ -845,6 +863,22 @@ fn clicks_around_the_controls_do_what_they_do_in_a_browser() {
     assert!(part(&ui) == Part::Minute);
     click_at(&mut ui, field[0] + 100., y);
     assert!(part(&ui) == Part::Minute);
+}
+
+#[test]
+fn the_knob_of_the_volume_stays_under_a_click() {
+    let mut ui = interface();
+    click(&mut ui, Act::Settings);
+    let [l, t, w, h] = ui.tree.nodes.iter().find(|n| n.action == Some(Act::Volume)).unwrap().area();
+    let place = |v: f32| l + 8. + (w - 16.) * v;
+    let (before, y) = (ui.prefs.volume, t + h / 2.);
+    click_at(&mut ui, place(before) + 6., y);
+    assert_eq!(ui.prefs.volume, before);
+    // Beside it the volume follows, also above and below the bar.
+    click_at(&mut ui, place(0.3), y);
+    assert_eq!(ui.prefs.volume, 0.3);
+    click_at(&mut ui, place(0.3) + 6., y - 12.);
+    assert!(ui.prefs.volume > 0.3);
 }
 
 #[test]
