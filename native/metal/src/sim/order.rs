@@ -15,6 +15,8 @@ pub enum Order {
     Keyboard(f32),
     /// Whether updates list the elements of the page.
     Describe(bool),
+    /// Scroll an element into view.
+    Show(u32),
     Size {
         width: u32,
         height: u32,

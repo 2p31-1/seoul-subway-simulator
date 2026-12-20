@@ -1,5 +1,6 @@
 use super::*;
 use crate::{
+    core::style::Position,
     edit::{Go, Reach},
     sheet::diagram::{Call, Run},
     start::catalog::{Route, Stop},
@@ -215,6 +216,41 @@ fn a_train_is_booked() {
     let day = Day { runs: Arc::new((0..30).map(run).collect()), departures: (0..30).map(|i| (i, 1)).collect() };
     ui.timetable(pick, false, Some(Arc::new(day)));
     frame(&mut ui);
+    // The Tab key goes through all trains, also those which are not drawn.
+    // Without an hour they are listed from the start of the day.
+    ui.focus_on(Act::TrainTime, 0., false);
+    ui.event(Event::Key(Key::Right));
+    ui.event(Event::Key(Key::Delete));
+    let Some(Open::Trains(t)) = &ui.open else { panic!() };
+    assert_eq!((&*t.time, t.active), ("오전 --:00", 0));
+    ui.event(Event::Text("7".into()));
+    let Some(Open::Trains(t)) = &ui.open else { panic!() };
+    assert_eq!(&*t.time, "07:00");
+    frame(&mut ui);
+    (ui.focus, ui.ring, ui.from) = (None, Some(Act::CloseSheet), None);
+    let mut tab = |key, act| {
+        ui.event(Event::Key(key));
+        frame(&mut ui);
+        frame(&mut ui);
+        assert_eq!(ui.ring, Some(act));
+        let place = |act| ui.tree.nodes[ui.place(act).unwrap()].area();
+        if let Act::Train(_) = act {
+            let ([_, y, _, h], [_, top, _, seen]) = (place(act), place(Act::Trains));
+            assert!(y > top - 1. && y + h < top + seen + 1., "{act:?} is not seen");
+        }
+    };
+    tab(Key::BackTab, Act::Train(29));
+    tab(Key::BackTab, Act::Train(28));
+    tab(Key::Tab, Act::Train(29));
+    tab(Key::Tab, Act::CloseSheet);
+    for i in (0..30).rev() {
+        tab(Key::BackTab, Act::Train(i));
+    }
+    tab(Key::BackTab, Act::Free);
+    tab(Key::Tab, Act::Train(0));
+    for i in 1..30 {
+        tab(Key::Tab, Act::Train(i));
+    }
     click(&mut ui, Act::Choose(Choice::Kind));
     // No train is overtaken.
     let closed = ui.list.as_ref().unwrap().closed.clone();
@@ -633,5 +669,26 @@ fn what_is_typed_in_stays_above_the_keyboard() {
         frame(&mut ui);
         let [_, y, _, h] = area(&ui, Act::SceneTime);
         assert!(y >= area(&ui, Act::Sheet)[1] && y + h <= bar(&ui), "{width}: {y} {h}");
+    }
+}
+
+/// VoiceOver goes through all of a list, and a finger on what it says can be
+/// seen never presses the buttons which lie over the list.
+#[test]
+fn a_reader_reaches_all_of_the_lists() {
+    for (width, height) in [(375., 667.), (667., 375.), (402., 874.)] {
+        let mut ui = interface();
+        ui.resize(Window { width, height, scale: 2. }, true, [0.; 4]);
+        frame(&mut ui);
+        let all: Vec<_> = ui.all_elements().into_iter().filter(|e| e.kind != "text").collect();
+        assert!(all.iter().any(|e| e.label.contains("출발 시각")), "{width}: {all:#?}");
+        for e in all {
+            ui.show(e.id);
+            frame(&mut ui);
+            let now = ui.elements().into_iter().find(|n| n.id == e.id).unwrap_or_else(|| panic!("{width}: {} 안 보임", e.label));
+            let [x, y, w, h] = now.rect;
+            ui.event(Event::Point { phase: Phase::Move, id: 1, x: x + w / 2., y: y + h / 2., touch: false });
+            assert_eq!(ui.hands.over.map(|a| a.id()), Some(e.id), "{width}: {}", e.label);
+        }
     }
 }

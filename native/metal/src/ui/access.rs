@@ -18,6 +18,9 @@ pub struct Element {
     /// Pressed, chosen or switched on.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub on: bool,
+    /// Has to be scrolled into view first.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
 }
 
 /// The text field which has the focus, for the system keyboard.
@@ -156,6 +159,7 @@ fn walk(view: &View, id: Id, out: &mut Vec<Element>) {
                     rect,
                     disabled: dom.attr(id, "disabled").is_some(),
                     on: flag("aria-pressed") || flag("aria-selected") || flag("aria-checked") || view.page.matches(id, ":checked"),
+                    hidden: false,
                 });
             }
         }

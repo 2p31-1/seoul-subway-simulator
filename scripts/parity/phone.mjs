@@ -1,23 +1,26 @@
 // The web edition on a phone or a tablet, at the moments that PictureTests of
 // the iOS app keeps pictures of.
-//   node scripts/parity/phone.mjs OUT [BASE] [phone|tablet] [NAME...]
+//   node scripts/parity/phone.mjs OUT [BASE] [phone|small|tablet|mini] [NAME...]
 // docs/metal-parity/ios-scene.md tells how to compare them.
 import {chromium} from 'playwright'
 import {mkdirSync} from 'node:fs'
 import {join} from 'node:path'
 
 const [out,base='http://127.0.0.1:5390',kind='phone',...only]=process.argv.slice(2)
-// Points and safe areas upright and on the side: iPhone 17 Pro, iPad Air 11.
+// Points and safe areas upright and on the side: iPhone 17 Pro, iPhone SE,
+// iPad Air 11, iPad mini.
 const device={
   phone:{size:{width:402,height:874},scale:3,upright:{top:62,right:0,bottom:34,left:0},wide:{top:0,right:62,bottom:20,left:62}},
-  tablet:{size:{width:820,height:1180},scale:2,upright:{top:0,right:0,bottom:20,left:0},wide:{top:0,right:0,bottom:20,left:0}}
+  small:{size:{width:375,height:667},scale:2,upright:{top:0,right:0,bottom:0,left:0},wide:{top:0,right:0,bottom:0,left:0}},
+  tablet:{size:{width:820,height:1180},scale:2,upright:{top:0,right:0,bottom:20,left:0},wide:{top:0,right:0,bottom:20,left:0}},
+  mini:{size:{width:744,height:1133},scale:2,upright:{top:0,right:0,bottom:20,left:0},wide:{top:0,right:0,bottom:20,left:0}}
 }[kind]
 // The same file goes into the app as settings.json.
 export const prefs={muted:true,quality:'high',shake:false,time:'12:00',weather:'clear'}
 
 const button=(page,name)=>page.getByRole('button',{name}).and(page.locator(':visible')).first()
-// `both` keeps a picture upright and one on the side, there with the names of
-// the buttons if asked: they fade four seconds after the last touch.
+// `both` keeps a picture upright and one on the side, with the names of the
+// buttons if asked: they fade four seconds after the last touch.
 const tours={
   async select(page,both){
     // The lists are the system's own in a browser and not in its pictures.
@@ -70,7 +73,11 @@ try{
       await page.setViewportSize(wide?{width:height,height:width}:{width,height})
     }
     await turn(false)
-    await page.addInitScript(p=>localStorage.setItem('ts:prefs:v1',JSON.stringify(p)),prefs)
+    await page.addInitScript(p=>{
+      localStorage.setItem('ts:prefs:v1',JSON.stringify(p))
+      // As in Safari on an iPhone, and as in an app.
+      Object.defineProperty(Document.prototype,'fullscreenEnabled',{get:()=>false})
+    },prefs)
     await page.goto(base+'/?'+queries[name])
     await page.waitForSelector('#drive')
     await page.evaluate(()=>document.fonts.ready)
@@ -81,6 +88,7 @@ try{
     await page.waitForTimeout(500)
     try{
       await tour(page,async (picture,names=false)=>{
+        if(names)await wake(page)
         await page.waitForTimeout(1000)
         await page.screenshot({path:join(out,picture+'.png')})
         await turn(true)

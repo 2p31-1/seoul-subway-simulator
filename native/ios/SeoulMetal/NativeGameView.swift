@@ -32,6 +32,7 @@ final class NativeGameView: UIView {
         var rect: [CGFloat]
         var disabled: Bool?
         var on: Bool?
+        var hidden: Bool?
     }
 
     /// Called on the main thread when the screen, the trip or an error changes.
@@ -339,6 +340,7 @@ final class NativeGameView: UIView {
             if item.disabled == true { traits.insert(.notEnabled) }
             if item.on == true { traits.insert(.selected) }
             e.accessibilityTraits = traits
+            e.hidden = item.hidden == true
             return e
         }
         if old != elements.map(ObjectIdentifier.init) {
@@ -367,6 +369,9 @@ final class NativeGameView: UIView {
         set {}
     }
 
+    /// The lists scroll to what the cursor of VoiceOver reaches.
+    fileprivate func show(_ element: UInt32) { seoul_metal_app_show(app, element) }
+
     /// A tap in the middle, as a finger would do it.
     fileprivate func activate(_ rect: CGRect) { tap(CGPoint(x: rect.midX, y: rect.midY)) }
     fileprivate func tap(_ point: CGPoint) {
@@ -386,13 +391,23 @@ final class NativeGameView: UIView {
 
     private final class PageElement: UIAccessibilityElement {
         let node: UInt32
+        /// Scrolled out of view.
+        var hidden = false
         private weak var view: NativeGameView?
         init(view: NativeGameView, node: UInt32) {
             self.node = node
             self.view = view
             super.init(accessibilityContainer: view)
         }
+        override func accessibilityElementDidBecomeFocused() {
+            if hidden { view?.show(node) }
+        }
         override func accessibilityActivate() -> Bool {
+            // A finger there would press what covers it.
+            if hidden {
+                view?.show(node)
+                return false
+            }
             view?.activate(accessibilityFrameInContainerSpace)
             return view != nil
         }
