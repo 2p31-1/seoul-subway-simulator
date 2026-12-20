@@ -34,13 +34,19 @@ pub struct Entry {
 pub type Memo = Arc<Mutex<HashMap<(Params, u64), glsl::Program>>>;
 
 /// 미리 만들어 둔 셰이더와 파이프라인. 처음 쓰는 프레임이 꺼내 간다.
-pub type Store = Arc<Mutex<HashMap<(Params, u64), (Shader, Vec<(State, g::RenderPipeline)>)>>>;
+pub type Store = Arc<Mutex<HashMap<Name, Compiled>>>;
 
 type Name = (Params, u64);
+
+/// 먼저 만든 쪽이 넣고 다른 쪽이 꺼낸다. 파이프라인은 자기를 만든 모듈을 놓지 않으므로, 따로 만들면
+/// 같은 모듈이 끝까지 두 벌씩 남는다.
+type Twin<T = Shader> = Arc<Mutex<Option<T>>>;
 
 struct Task {
     name: Name,
     entry: Entry,
+    /// 본 화면과 역 반사의 작업이 나눠 쓰는 셰이더.
+    twin: Option<Twin>,
     /// 역 반사의 것. 첫 화면은 기다리지 않는다.
     probe: bool,
     /// 지금 화질의 것. [`Warmer::left`]가 세고, 만든 것을 남겨 둔다.
@@ -162,20 +168,29 @@ impl Warmer {
 
     /// `later`는 세지 않으므로 로딩 화면이 기다리지 않는다.
     pub fn start(&self, device: &g::Device, memo: &Memo, [entries, later]: [Vec<Entry>; 2]) {
-        let (entries, probes): (Vec<_>, Vec<_>) = entries.into_iter().map(apart).unzip();
+        let (entries, probes): (Vec<_>, Vec<_>) = entries
+            .into_iter()
+            .map(|e| {
+                let (entry, probe) = apart(e);
+                let twin = probe.is_some().then(Twin::default);
+                ((entry, twin.clone()), probe.map(|p| (p, twin)))
+            })
+            .unzip();
         let probes: Vec<_> = probes.into_iter().flatten().collect();
+        let later = later.into_iter().map(|e| (e, None)).collect();
         self.left.fetch_add(entries.len() + probes.len(), Ordering::Relaxed);
-        let of = |list: Vec<Entry>, now, probe| list.into_iter().map(move |entry| (entry, now, probe));
+        let of = |list: Vec<(Entry, Option<Twin>)>, now, probe| list.into_iter().map(move |(entry, twin)| (entry, twin, now, probe));
         let all = of(entries, true, false).chain(of(probes, true, true)).chain(of(later, false, false));
         self.board.0.lock().unwrap().filling += 1;
         let (board, left) = (self.board.clone(), self.left.clone());
         let (store, device, memo) = (self.store.clone(), device.clone(), memo.clone());
         // 이름을 매기려면 원문을 모두 읽어야 해서 이것도 부르는 스레드 밖에서 한다.
         let fill = move || {
-            for (entry, now, probe) in all {
+            for (entry, twin, now, probe) in all {
                 let task = named(&entry.params, &entry.key).map(|(origin, _)| Task {
                     name: (entry.params.clone(), origin),
                     entry,
+                    twin,
                     now,
                     probe,
                 });
@@ -214,11 +229,11 @@ impl Warmer {
                             behind();
                             back = true;
                         }
-                        match survive(|| compile(&device, &task.entry)) {
+                        match survive(|| compile(&device, &task)) {
                             // 다른 화질의 것은 시스템의 캐시에만 남긴다.
-                            Ok((name, made, program)) if task.now => {
-                                memo.lock().unwrap().insert(name.clone(), program);
-                                keep(&mut store.lock().unwrap(), name, made);
+                            Ok(made) if task.now => {
+                                memo.lock().unwrap().insert(task.name.clone(), made.0.program.clone());
+                                keep(&mut store.lock().unwrap(), task.name.clone(), made);
                             }
                             Ok(_) => {}
                             Err(e) => eprintln!("미리 만들지 못한 셰이더: {e}"),
@@ -263,7 +278,7 @@ fn add(queue: &mut VecDeque<Task>, task: Task) -> bool {
 }
 
 /// 두 화질에 이름이 같은 셰이더가 있다. 아직 꺼내 가지 않은 것이 있으면 파이프라인만 더한다.
-fn keep(store: &mut HashMap<Name, (Shader, Vec<(State, g::RenderPipeline)>)>, name: Name, made: (Shader, Vec<(State, g::RenderPipeline)>)) {
+fn keep(store: &mut HashMap<Name, Compiled>, name: Name, made: Compiled) {
     match store.entry(name) {
         Slot::Occupied(mut old) => {
             let old = &mut old.get_mut().1;
@@ -295,24 +310,35 @@ fn survive<T>(work: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)).unwrap_or_else(|_| Err("만들다 멈췄습니다.".into()))
 }
 
-type Compiled = ((Params, u64), (Shader, Vec<(State, g::RenderPipeline)>), glsl::Program);
+type Compiled = (Shader, Vec<(State, g::RenderPipeline)>);
 
 /// 목록의 셰이더를 WGSL로. 시간을 재는 도구가 부른다.
 pub fn program(entry: &Entry) -> Result<glsl::Program, String> {
-    find(entry).map(|f| f.1)
-}
-
-fn find(Entry { params, key, .. }: &Entry) -> Result<(u64, glsl::Program), String> {
+    let Entry { params, key, .. } = entry;
     let (origin, source) = named(params, key).ok_or_else(|| format!("{} {key}의 원문이 없습니다.", params.kind))?;
-    Ok((origin, translate(params, key, origin, &source)?))
+    translate(params, key, origin, &source)
 }
 
-fn compile(device: &g::Device, entry: &Entry) -> Result<Compiled, String> {
-    let Entry { params, key, states } = entry;
-    let (origin, program) = find(entry)?;
-    let shader = Shader::new(device, key, program.clone());
-    let made = states.iter().map(|s| (s.clone(), build(device, &shader, s))).collect();
-    Ok(((params.clone(), origin), (shader, made), program))
+fn compile(device: &g::Device, Task { entry, twin, .. }: &Task) -> Result<Compiled, String> {
+    let make = || program(entry).map(|program| Shader::new(device, &entry.key, program));
+    let shader = match twin {
+        Some(twin) => once(twin, make)?,
+        None => make()?,
+    };
+    let made = entry.states.iter().map(|s| (s.clone(), build(device, &shader, s))).collect();
+    Ok((shader, made))
+}
+
+/// 둘 가운데 먼저 온 쪽만 만든다. 파이프라인을 만드는 동안에는 잡고 있지 않는다. 먼저 온 쪽이
+/// 실패하거나 패닉하면 다른 쪽이 만든다.
+fn once<T: Clone>(twin: &Twin<T>, make: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+    let mut twin = twin.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(made) = twin.take() {
+        return Ok(made);
+    }
+    let made = make()?;
+    *twin = Some(made.clone());
+    Ok(made)
 }
 
 /// 이 스레드를 화면을 그리는 스레드 뒤로 물린다. iPhone에서는 효율 코어로 간다.
@@ -479,7 +505,7 @@ mod tests {
     #[test]
     fn an_urgent_shader_overtakes_and_is_queued_once() {
         let [high, low] = order(Origin::Native, false);
-        let task = |entry: &Entry, now| Task { name: (entry.params.clone(), 0), entry: entry.clone(), now, probe: false };
+        let task = |entry: &Entry, now| Task { name: (entry.params.clone(), 0), entry: entry.clone(), twin: None, now, probe: false };
         let mut queue = VecDeque::new();
         assert!(!add(&mut queue, task(&high[0], true)));
         for e in &low[..3] {
@@ -495,7 +521,7 @@ mod tests {
     #[test]
     fn the_other_quality_does_not_replace_what_the_first_picture_waits_for() {
         let [high, _] = order(Origin::Native, false);
-        let task = |k: usize, now| Task { name: (high[k].params.clone(), 0), entry: high[k].clone(), now, probe: false };
+        let task = |k: usize, now| Task { name: (high[k].params.clone(), 0), entry: high[k].clone(), twin: None, now, probe: false };
         let names: HashSet<Name> = [task(0, true).name, task(1, true).name, task(2, true).name].into();
         // 0은 두 화질이 모두 줄에 있고, 1은 이미 만들어졌고, 2는 다른 화질의 줄에만 있다.
         let mut queue: VecDeque<Task> = [task(3, true), task(0, true), task(0, false), task(1, false), task(2, false)].into();
@@ -513,6 +539,17 @@ mod tests {
         let without = expand(all[1..].to_vec()).concat();
         let gone = absent(vec![all[0].clone(), all[1].clone()], &without);
         assert_eq!(gone, [all[0].clone()]);
+    }
+
+    #[test]
+    fn the_probe_shares_the_module_of_its_shader() {
+        let twin = Twin::<Arc<()>>::default();
+        assert!(once(&twin, || Err("원문이 없다".into())).is_err());
+        let first = once(&twin, || Ok(Arc::new(()))).unwrap();
+        let second = once(&twin, || panic!("두 번 만들면 안 된다")).unwrap();
+        assert!(Arc::ptr_eq(&first, &second));
+        // 둘 다 받은 뒤에는 남는 것이 없다.
+        assert!(twin.lock().unwrap().is_none());
     }
 
     #[test]
@@ -545,7 +582,7 @@ mod tests {
         // 낮은 화질은 본 화면도 표본이 하나라 나눌 것이 없다.
         assert!(low.into_iter().all(|e| apart(e).1.is_none()));
 
-        let task = |e: &Entry, probe| Task { name: (e.params.clone(), 0), entry: e.clone(), now: true, probe };
+        let task = |e: &Entry, probe| Task { name: (e.params.clone(), 0), entry: e.clone(), twin: None, now: true, probe };
         let mut queue = VecDeque::new();
         add(&mut queue, task(&probes[0], true));
         // 본 화면의 것이 앞지르고, 이름이 같아도 서로 바꿔치지 않는다.
