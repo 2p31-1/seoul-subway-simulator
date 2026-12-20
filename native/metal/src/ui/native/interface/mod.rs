@@ -150,11 +150,6 @@ fn field(act: Act) -> bool {
 fn renews(act: Act) -> bool {
     matches!(act, Act::Sound | Act::Rate | Act::Swap | Act::Ato | Act::Door | Act::Seat)
 }
-/// A button of the trip whose text has no box of its own in the page. A click
-/// on that is one on the button.
-fn bare_text(act: Act) -> bool {
-    matches!(act, Act::Reverser(_) | Act::DoorAuto | Act::Headlight | Act::Foglight | Act::Neutral | Act::Emergency | Act::Assist | Act::Branch(_) | Act::Resume | Act::Restart | Act::Turn | Act::Exit)
-}
 impl Focus {
     fn act(&self) -> Act {
         match self {
@@ -480,8 +475,9 @@ impl Interface {
         }
         (self.open, self.focus, self.opened) = (Some(sheet), None, true);
         // The page has one panel for all of its sheets, and a browser on a
-        // computer keeps how far that was scrolled.
-        if self.space.touch {
+        // computer keeps how far that was scrolled. That of the timetable is
+        // low until the trains are there.
+        if self.space.touch || matches!(self.open, Some(Open::Trains(_))) {
             self.scrolls.remove(&Act::Sheet);
         }
         // The button of the sheet shows the ring if that which opened it did.
@@ -1194,6 +1190,8 @@ impl Interface {
                 self.held.push(Finger { id, act, x, y, way: 0., touch, scrolls: self.thrown.take().map(|t| t.0).filter(|_| touch), trace: vec![(self.now, y)] });
                 self.hands.held = act;
                 match act {
+                    // The knob follows the pointer once that moves.
+                    Some(Act::Volume) if self.on_knob(x, y) => (),
                     Some(Act::Volume) => self.volume(x),
                     Some(Act::Query | Act::StartTime | Act::TrainTime | Act::SceneTime) => self.focus_on(any, [x, y], false),
                     Some(a) if self.screen == Screen::Trip && self.open.is_none() => self.requests.push(Request::Press(a)),
@@ -1252,6 +1250,11 @@ impl Interface {
                     self.thrown = (speed.abs() > REST).then_some((list, speed));
                 }
                 let trip = self.screen == Screen::Trip && self.open.is_none();
+                if trip && matches!(f.act, Some(Act::Brake | Act::Power)) {
+                    // These hold the pointer, so that it is a click wherever it
+                    // is let go.
+                    self.ring = None;
+                }
                 if phase == Phase::Up && f.scrolls.is_none() {
                     if f.act == Some(Act::Plan) {
                         self.press_map(&f, x, y);
@@ -1359,6 +1362,14 @@ impl Interface {
             _ => "12:00".into(),
         }
     }
+    fn on_knob(&self, x: f32, y: f32) -> bool {
+        self.place(Act::Volume).is_some_and(|i| {
+            let n = &self.tree.nodes[i];
+            let ([l, t, _, h], [left, _, w, _]) = (n.area(), n.content_area());
+            let at = l + left + 8. + (w - 16.) * self.prefs.volume;
+            (x - at).abs() < 8. && (y - t - h / 2.).abs() < 8.
+        })
+    }
     fn volume(&mut self, x: f32) {
         let Some(n) = self.tree.nodes.iter().find(|n| n.action == Some(Act::Volume)) else { return };
         let [left, _, w, _] = n.content_area();
@@ -1433,13 +1444,6 @@ impl Interface {
             (Key::Space, _) if self.focus == Some(Focus::Query) => return false,
             // Fields keep the keyboard.
             (Key::Enter, _) if self.focus.is_some() => (),
-            (Key::Up | Key::Down, Some(Open::Trains(t))) if !t.rows.is_empty() => {
-                let last = t.rows.len() - 1;
-                let at = if key == Key::Down { (t.active + 1).min(last) } else { t.active.saturating_sub(1) };
-                t.mark(at, false);
-                (self.ring, self.twin) = (Some(Act::Train(at as u16)), 0);
-                self.reveal_train(at, false);
-            }
             _ => return self.scroll_key(key) || self.open.is_some(),
         }
         true
@@ -1501,9 +1505,9 @@ impl Interface {
         self.unseen = self.unseen || self.ring.is_none() || before != (self.ring, self.twin);
         // Behind that one, if it is not itself which was clicked.
         let beside = self.from.is_some_and(|f| under.is_some_and(|u| u.0 != f.0));
-        // Nor if it was something with a box of its own inside of that. The
-        // pictures do not take the pointer in the page.
-        let inside = spot.zip(under).is_some_and(|(i, u)| i != u.2 && !bare_text(u.0) && !matches!(self.tree.nodes[i].content, Content::Picture(_)));
+        // Nor if it was the text in it. The pictures do not take the pointer in
+        // the page.
+        let inside = spot.zip(under).is_some_and(|(i, u)| i != u.2 && !matches!(self.tree.nodes[i].content, Content::Picture(_)));
         self.pressed = beside || trip && (inside || self.from.is_some_and(|f| renews(f.0)));
         if trip && self.bare {
             self.from = self.from.map(|_| RETURN);
@@ -1928,7 +1932,7 @@ impl Interface {
                     && let Some(row) = trains.press(x - l, y - t)
                 {
                     trains.mark(row, true);
-                    self.reveal_train(row, true);
+                    self.reveal_train(row);
                 }
             }
             Act::Weather(i) => {
@@ -1944,10 +1948,19 @@ impl Interface {
         }
     }
     pub fn sound(&mut self) {
+        // The page makes the menu of a pause and of the results anew, so that
+        // the keyboard goes on from its beginning.
+        if self.screen == Screen::Trip && self.layered && !self.stops {
+            let menu = self.place(Act::Shade).map_or(0, |i| self.order(i));
+            if self.report {
+                (self.ring, self.twin, self.unseen) = (Some(Act::Restart), 0, !self.keyed);
+            } else if self.start_of_tab().and_then(|f| self.node_of(f)).is_some_and(|i| self.order(i) > menu) {
+                (self.ring, self.from, self.twin, self.pressed) = (None, Some((Act::Shade, 0)), 0, false);
+            }
+        }
         self.prefs.muted = !self.prefs.muted;
         self.requests.push(Request::Prefs);
     }
-    /// Scroll the list of trains to a row.
     /// The height of the line which may stand before the trains.
     fn above_trains(&self) -> f32 {
         match &self.open {
@@ -1955,11 +1968,12 @@ impl Interface {
             _ => 0.,
         }
     }
-    fn reveal_train(&mut self, row: usize, middle: bool) {
+    /// Bring a train which was chosen in the diagram to the middle of the list.
+    fn reveal_train(&mut self, row: usize) {
         let Some(n) = self.tree.nodes.iter().find(|n| n.action == Some(Act::Trains)) else { return };
         let (seen, tall) = (n.size().1, sheet::train_row_height(self.space.small(), self.tree.grid));
         let top = self.above_trains() + row as f32 * tall;
-        let at = if middle { top - (seen - tall) / 2. } else { n.scroll.clamp((top + tall - seen).max(0.), top) };
+        let at = top - (seen - tall) / 2.;
         self.scrolls.insert(Act::Trains, at.max(0.));
     }
 

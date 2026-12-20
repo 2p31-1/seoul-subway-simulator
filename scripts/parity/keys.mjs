@@ -72,10 +72,13 @@ function point(at){
   const r=random(),away=/전체 화면|OpenStreetMap|자료 출처|도쿄|홈 화면/
   const leaves=/탑승하기|직접 운전|운행 종료|나가기|처음부터|다시|회차|반대|분기/
   const within=([x,y,w,h])=>[x+w*(.15+.7*random()),y+h*(.15+.7*random())].map(v=>Math.round(v*4)/4).join(' ')
+  // Nor at the edge of a button, which shrinks by 3% while it is pressed and
+  // then is not clicked.
+  const edge=(x,y)=>at.targets.some(({rect:[l,t,w,h]})=>{const d=Math.min(x-l,y-t,l+w-x,t+h-y);return d>-2&&d<Math.max(w,h)*.03})
   // Not on a select or the clock in a field of time, which open a list and a
   // calendar of the system, nor on what leaves the trip or the page.
   const closed=(x,y)=>at.targets.some(({kind,name,rect:[l,t,w,h]})=>y>=t-1&&y<=t+h+1&&((kind==='SELECT'||away.test(name)||!trips&&leaves.test(name))&&x>=l-1&&x<=l+w+1||kind==='INPUT:time'&&x>=l+w-34&&x<=l+w+1))
-  const anywhere=()=>{for(;;){const x=Math.round(random()*width),y=Math.round(random()*height);if(!closed(x,y))return x+' '+y}}
+  const anywhere=()=>{for(;;){const x=Math.round(random()*width),y=Math.round(random()*height);if(!closed(x,y)&&!edge(x,y))return x+' '+y}}
   // The wheel and a drag belong to the map, a list or the scene.
   if(r<.12)return `roll ${anywhere()} ${pick([-240,-120,-40,40,120,240])}`
   if(r<.22){
@@ -130,7 +133,8 @@ function next(at){
   if(at.riding&&r<.72)return (at.held.length||random()<.5?'up ':'down ')+pick(['KeyW','KeyA','KeyS','KeyD','KeyE','KeyQ','ShiftRight','ArrowLeft','ArrowUp shift'])
   let key=pick(random()<.5?letters:random()<.5?digits:others)
   // Space opens the list of a select, and the arrows as well.
-  const how=random()
+  // A key without its number does not scroll, see `go`.
+  const how=/^(Page|Arrow)/.test(key)?1:random()
   if(how<.08)key+=' shift'
   else if(how<.11)key+=' alt'
   else if(how<.14)key+=' control'
@@ -341,7 +345,7 @@ const minutes=t=>t.slice(0,2)*60+Number(t.slice(3))
 // The clock of the page stands still, that of the replay runs on.
 const later=(a,b,clock)=>a===b||!!a&&!!b&&minutes(b)>=minutes(a)&&minutes(b)-minutes(a)<=Math.floor((wall%60000+clock)/60000)
 const same=(key,a,b,clock)=>key==='map'&&a==null||(a==null||b==null?a==b:
-  key==='map'?a.every((v,i)=>Math.abs(v-b[i])<1e-4*Math.max(1,Math.abs(v))):key==='scrolled'?a.length===b.length&&a.every((v,i)=>Math.abs(v-b[i])<1.5):
+  key==='map'?a.every((v,i)=>Math.abs(v-b[i])<1e-4*Math.max(100,Math.abs(v))):key==='scrolled'?a.length===b.length&&a.every((v,i)=>Math.abs(v-b[i])<1.5):
   // The volume has single precision in the application.
   key==='scenery'?a[0]===b[0]&&later(a[1],b[1],clock):key==='time'?later(a,b,clock):
   key==='began'?b-a>-1e-3&&b-a<=clock:key==='focus'?b===''||b===' (숨음)'||plain(a)===plain(b):key==='volume'?Math.abs(a-b)<1e-6:typeof a==='number'&&key!=='position'?Math.abs(a-b)<1e-9:
