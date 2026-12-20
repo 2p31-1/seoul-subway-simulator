@@ -1,6 +1,6 @@
 // Chromium reference for the native touch controls (src/ui/touch): boxes,
 // computed styles, transparent pictures and the trip behind each state.
-//   node scripts/touch-reference.mjs OUT [state...] [--device NAME,...]
+//   node scripts/touch-reference.mjs OUT [state...] [--device NAME,...] [--scale 3]
 //   node scripts/touch-reference.mjs --gestures FILE
 // records what the web controls make of random fingers instead.
 // STYLES=1 also writes the computed style of every element.
@@ -13,6 +13,7 @@ import {bundleUi} from './ui.mjs'
 const here=dirname(fileURLToPath(import.meta.url)),root=resolve(here,'../../..')
 const argv=process.argv.slice(2),gestures=argv[0]==='--gestures'&&argv.splice(0,1).length>0,out=argv.shift()
 const at=argv.indexOf('--device'),wanted=at<0?undefined:argv.splice(at,2)[1].split(',')
+const zoom=argv.indexOf('--scale'),scale=zoom<0?2:+argv.splice(zoom,2)[1]
 // Same devices as scripts/seoul/check-immersion.mjs: size and safe areas
 // (top, right, bottom, left).
 const devices=[
@@ -183,7 +184,7 @@ function record(){
 try{
   const names=gestures?['hud-stop']:Object.keys(variants).filter(n=>!argv.length||argv.includes(n))
   for(const name of names){
-    const context=await browser.newContext({viewport:{width:393,height:852},deviceScaleFactor:2,locale:'ko-KR',timezoneId:'Asia/Seoul',
+    const context=await browser.newContext({viewport:{width:393,height:852},deviceScaleFactor:scale,locale:'ko-KR',timezoneId:'Asia/Seoul',
       serviceWorkers:'block',reducedMotion:'reduce',contrast:name.startsWith('hud-contrast')?'more':'no-preference',hasTouch:true,isMobile:true})
     const page=await context.newPage(),cdp=await context.newCDPSession(page)
     page.setDefaultTimeout(180000)
@@ -246,7 +247,7 @@ try{
             awake:game.classList.contains('awake'),lefty:game.classList.contains('lefty'),
             gripped:document.querySelector('#driver').classList.contains('gripped')}}
         })
-        writeFileSync(file+'.json',JSON.stringify({size:[width,height],contrast:name.startsWith('hud-contrast'),insets:[top,right,bottom,left],...data}))
+        writeFileSync(file+'.json',JSON.stringify({size:[width,height],scale,contrast:name.startsWith('hud-contrast'),insets:[top,right,bottom,left],...data}))
         if(process.env.STYLES)writeFileSync(file+'.styles.json',JSON.stringify(await page.evaluate(styles),null,0))
         await page.screenshot({path:file+'.png',omitBackground:true})
       }
