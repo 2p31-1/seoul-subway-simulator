@@ -50,7 +50,10 @@ final class PortalTests: XCTestCase {
         }
     }
 
-    func testWebPage() {
+    func testWebPage() throws {
+        #if !DEBUG
+        throw XCTSkip("이전 화면은 Debug에만 있다")
+        #endif
         app.launchArguments = ["-SceneWeb", "1", "-SceneWebLog", "5", "-SceneWebQuery", "route=K1&station=서울역&dir=1"]
         drive("web")
     }

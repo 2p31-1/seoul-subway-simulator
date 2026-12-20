@@ -48,11 +48,16 @@ final class WindowTests: XCTestCase {
     /// The system may choose another size.
     private func resize(_ width: CGFloat, _ height: CGFloat) { app.resize(width, height) }
 
-    /// Nothing to press lies under the system's buttons or outside.
-    private func check(_ name: String) {
+    /// Nothing to press lies under the system's buttons or outside. Some
+    /// iPads give an app that is `turned` the whole screen, which has no
+    /// such buttons.
+    private func check(_ name: String, turned: Bool = false) {
         keep(name)
         let window = app.windows.firstMatch.frame
-        XCTAssertNotEqual(window.size, system.windows.firstMatch.frame.size, "\(name): no window")
+        if window.size == system.windows.firstMatch.frame.size {
+            XCTAssertTrue(turned, "\(name): no window")
+            return
+        }
         // Where they are in a window; the system lists them only at times.
         let taken = CGRect(origin: window.origin, size: CGSize(width: 64, height: 42))
         for e in app.buttons.allElementsBoundByIndex where e.isHittable {
@@ -78,7 +83,7 @@ final class WindowTests: XCTestCase {
         XCUIDevice.shared.orientation = .landscapeLeft
         sleep(3)
         wake()
-        check("window-trip-turned")
+        check("window-trip-turned", turned: true)
         XCUIDevice.shared.orientation = .portrait
         sleep(3)
         wake()
@@ -121,6 +126,17 @@ extension XCUIApplication {
             forDuration: 0.3, thenDragTo: point(frame.minX + width, frame.minY + height),
             withVelocity: .slow, thenHoldForDuration: 0.3)
         sleep(2)
+    }
+
+    /// The same in both directions: the system may go back to a small window
+    /// when the device is turned.
+    @MainActor func fillScreenTurned() {
+        guard UIDevice.current.userInterfaceIdiom == .pad else { return }
+        for way in [UIDeviceOrientation.landscapeLeft, .portrait] {
+            XCUIDevice.shared.orientation = way
+            sleep(2)
+            fillScreen()
+        }
     }
 
     /// iPadOS remembers the size of a window, even over a restart. Most
