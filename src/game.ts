@@ -167,6 +167,7 @@ export class Game {
     if(s.phase==='end')this.pause(true)
   }
   private playAudio(){
+    this.audio.oldChime=prefs.oldChime
     if(this.sim&&this.world)this.audio.update(this.sim,this.world.audioMode,this.stage!=='on',prefs.muted?0:prefs.volume*this.world.audibility,this.rate,this.world.listenerCar,this.world.traffic?.distance)
   }
   private install(){

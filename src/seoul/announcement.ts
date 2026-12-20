@@ -1,6 +1,6 @@
 import type {Simulation, EventName} from '../simulation.ts'
 import {bulletin} from './announcement-scripts.ts'
-import {transferMusic,transferLead} from './transfer-music.ts'
+import {transferMusic,transferLead,transferPiece,type TransferTune} from './transfer-music.ts'
 
 export {bulletin}
 export function announcement(name:EventName,sim:Simulation){return bulletin(name,sim).ko}
@@ -39,6 +39,8 @@ export class StationPA {
   private caption?:HTMLElement
   private captionTimer?:ReturnType<typeof setTimeout>
   private context:AudioContext
+  /** Which set of transfer cues plays. */
+  tune:TransferTune='original'
   constructor(context:AudioContext){
     this.context=context
     this.synth?.getVoices()
@@ -109,7 +111,7 @@ export class StationPA {
     if(!ko)return
     this.stop()
     this.volume=volume
-    if(transfer)this.music=transferMusic(this.context,korail,volume,rate)
+    if(transfer)this.music=transferMusic(this.context,transferPiece(this.tune,korail,sim.plan.line.code),volume,rate)
     const brief=bulletin(name,sim,4)
     const duration=name==='close'?3.6/rate:Math.max(5,9/rate)
     const speak=(lang:Language,wait=true,previous?:SpeechSynthesisVoice)=>{

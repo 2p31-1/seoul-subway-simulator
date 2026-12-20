@@ -148,6 +148,7 @@ pub fn preferences(p: &Prefs) -> Preferences {
         fps: p.fps,
         mouse_look: p.mouse_look,
         lefty: p.lefty,
+        old_chime: p.old_chime,
     }
 }
 /// Settings which the game changes by a key.

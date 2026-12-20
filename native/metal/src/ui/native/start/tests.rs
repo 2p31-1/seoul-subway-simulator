@@ -130,6 +130,7 @@ fn toggle(id: &str) -> Toggle {
         "env-mouseLook" => Toggle::MouseLook,
         "env-assist" => Toggle::Assist,
         "env-lefty" => Toggle::Lefty,
+        "env-oldChime" => Toggle::OldChime,
         _ => panic!("{id}"),
     }
 }

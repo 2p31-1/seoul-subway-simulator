@@ -58,6 +58,8 @@ pub struct Preferences {
     pub fps: bool,
     pub mouse_look: bool,
     pub lefty: bool,
+    /// Earlier classical transfer cues instead of the original ones.
+    pub old_chime: bool,
 }
 impl Default for Preferences {
     fn default() -> Self {
@@ -77,6 +79,7 @@ impl Default for Preferences {
             fps: false,
             mouse_look: false,
             lefty: false,
+            old_chime: false,
         }
     }
 }
