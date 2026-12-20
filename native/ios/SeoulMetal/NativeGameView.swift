@@ -520,7 +520,12 @@ private final class FieldProxy: UITextField, UITextFieldDelegate {
         f.dateFormat = "HH:mm"
         return f
     }()
-    @objc private func turned() { onChange?(Self.format.string(from: clock.date)) }
+    @objc private func turned() {
+        let time = Self.format.string(from: clock.date)
+        // The picture of the engine shows it, but VoiceOver reads this field.
+        text = time
+        onChange?(time)
+    }
     @objc private func edited() { onChange?(text ?? "") }
     func textFieldShouldReturn(_: UITextField) -> Bool { resignFirstResponder(); return false }
     func textFieldDidEndEditing(_: UITextField) { if !closing { shown = nil; onEnd?() } }
