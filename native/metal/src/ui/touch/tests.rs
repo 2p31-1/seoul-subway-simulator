@@ -297,6 +297,62 @@ fn matches_chromium() {
     assert!(worst[0].0 < 0.15, "{:?}", worst[0]);
 }
 
+/// Against the engine of iPhones, which rounds other lengths than Chromium:
+/// how far the lines of text stand apart, in points.
+///
+///     node scripts/touch-reference.mjs OUT --webkit --scale 3
+#[test]
+#[ignore = "WebKit 기준 폴더가 필요함"]
+fn stands_like_webkit() {
+    let root = PathBuf::from(std::env::var_os("WEBKIT_REFERENCE").expect("WEBKIT_REFERENCE 기준 폴더"));
+    let files = std::fs::read_dir(&root).unwrap().flat_map(|d| std::fs::read_dir(d.unwrap().path()).unwrap());
+    let mut files: Vec<_> = files.map(|f| f.unwrap().path()).filter(|f| f.extension().is_some_and(|e| e == "json")).collect();
+    files.sort();
+    let mut apart: Vec<([f32; 2], String)> = Vec::new();
+    let mut lone = 0;
+    for file in &files {
+        let mut case = load(file);
+        case.screen.whole_points = false;
+        let mut own: Vec<_> = case.frame().draws.iter().filter_map(|d| match d {
+            Draw::Text { label, x, y, .. } => Some((label.text.replace(' ', ""), [*x, *y], label.width)),
+            _ => None,
+        }).collect();
+        for (text, b) in web_texts(&case.boxes) {
+            // The mark of the lever and the letter on its knob are both an N,
+            // which the width tells apart.
+            // The boxes there end at the ascent of the first font, not rounded:
+            // Barlow Condensed for the speed, else Inter.
+            let up = b[3] * if b[3] > 40. { 1. / 1.2 } else { 0.8007 };
+            let at = [b[0], b[1] + up];
+            let far = |o: &(String, [f32; 2], f32)| (o.1[0] - at[0]).abs() + (o.1[1] - at[1]).abs();
+            let near = (0..own.len()).filter(|&i| own[i].0 == text && (own[i].2 - b[2]).abs() < 1.).min_by(|&i, &j| far(&own[i]).total_cmp(&far(&own[j])));
+            if b[3] == 0. {
+                continue;
+            }
+            let Some(i) = near else {
+                lone += 1;
+                continue;
+            };
+            let o = own.remove(i);
+            let name = file.strip_prefix(&root).unwrap().with_extension("");
+            apart.push(([o.1[0] - at[0], o.1[1] - at[1]], format!("{} {text} 폭 {:.2}/{:.2}", name.display(), b[2], o.2)));
+        }
+    }
+    assert!(!apart.is_empty());
+    for (k, (way, limit)) in [("가로", 0.5), ("세로", 1.)].into_iter().enumerate() {
+        apart.sort_by(|a, b| b.0[k].abs().total_cmp(&a.0[k].abs()));
+        let n = apart.len();
+        let within = |v: f32| 100. * apart.iter().filter(|a| a.0[k].abs() <= v).count() as f32 / n as f32;
+        println!("{way}: 글 {n}개, 1/3pt 안 {:.1}%, 2/3pt 안 {:.1}%, 1pt 안 {:.1}%", within(0.34), within(0.67), within(1.));
+        let mut seen = std::collections::HashSet::new();
+        for (d, what) in apart.iter().filter(|a| seen.insert(a.1.split(' ').nth(1).unwrap().to_owned())).take(14) {
+            println!("  {:+.2} {what}", d[k]);
+        }
+        assert!(apart[0].0[k].abs() < limit, "{way} {:?}", apart[0]);
+    }
+    println!("{}개 화면, 짝이 없는 글 {lone}개", files.len());
+}
+
 /// The same fingers as on the web controls: scripts/touch-reference.mjs
 /// recorded its requests and its state after every event.
 #[test]
