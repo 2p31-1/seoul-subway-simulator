@@ -70,7 +70,7 @@ python3 scripts/parity/residual.py outputs/parity/<run> --crops /tmp/residual.jp
 
 여덟 장면(운전실, 비, 야간 교량, 외부, 드론, 비행, 문 열린 객실, 승강장)과 시간표 화면을 두 번씩 새로 찍었다. 웹 이미지는 모두 같았고 Metal은 여덟 장 중 일곱 장이 같았다. Metal은 실행에 따라 일부 화소의 밝기가 조금 달라지는 경우가 있다. 그래픽은 같은 Mac의 Chrome·ANGLE Metal, 높음 설정이다. 다른 GPU에서는 웹 화면도 달라질 수 있다.
 
-**Metal.** 옵션이 없으면 이식한 장면만 그리고(`--scene native`), 조작판이나 메뉴가 있는 포즈는 앱 전체로 찍는다(`--native`). 포즈 JSON을 그대로 넘기며 구현은 `native/metal/src/host/pose.rs`에 있다. `--native`는 시작 화면부터 여는 앱 전체를, `--live`는 웹 코드로 도는 앱 전체를 쓴다.
+**Metal.** 옵션이 없으면 이식한 장면만 그리고(`--scene native`), 조작판이나 메뉴가 있는 포즈는 앱 전체로 찍는다(`--native`). 포즈 JSON을 그대로 넘기며 구현은 `native/metal/src/host/pose.rs`에 있다. `--native`는 시작 화면부터 여는 앱 전체를, `--live`는 웹 코드로 도는 앱 전체를 쓴다. 장면이 열리기를 기다리는 동안 화면의 애니메이션은 계속 가지만 화면 위 시계의 시각은 멈추므로, 컴퓨터가 바빠도 같은 초가 찍힌다.
 
 포즈 파일 없이 한 장만 필요하면 `seoul-metal --capture a.png --route K3 --offset 417 …`처럼 같은 값을 옵션으로 준다(`--help`). 이 화면에는 조작판이 있고 `--hide-hud`로 뺀다.
 
