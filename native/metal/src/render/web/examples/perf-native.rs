@@ -10,6 +10,9 @@
 //! cargo run --release -p seoul-render --features oracle --example perf-native -- overlap K3 옥수 1 600   # 두 프레임을 겹쳐 돌린 간격
 //! cargo run --release -p seoul-render --features oracle --example perf-native -- pace K1 서울역 1 5000     # 60 Hz로 보내고 완료 간격
 //! ```
+//! `frame --passes`는 프레임마다 성능 코어와 효율 코어에서 쓴 명령어와 사이클도 적는다. `--thread`로
+//! 그리는 스레드의 스케줄링을 바꿔 코어 배치의 영향을 본다.
+//!
 //! 결과는 한 줄에 하나씩 JSON으로 표준 출력에 낸다. `scripts/perf/native.mjs`가 표로 모은다.
 //!
 //! 다른 일로 바쁜 기계에서도 견줄 수 있게 벽시계와 함께 이 스레드가 쓴 CPU 시간, 명령어, 사이클을
@@ -88,6 +91,12 @@ unsafe extern "C" {
     fn clock_gettime(clock: u32, out: *mut Time) -> i32;
     fn thread_selfcounts(kind: i32, out: *mut u64, size: usize) -> i32;
     fn getloadavg(out: *mut f64, n: i32) -> i32;
+    fn pthread_set_qos_class_self_np(class: u32, relative: i32) -> i32;
+    fn pthread_self() -> *mut std::ffi::c_void;
+    fn pthread_setschedparam(thread: *mut std::ffi::c_void, policy: i32, param: *const [i32; 2]) -> i32;
+    fn pthread_mach_thread_np(thread: *mut std::ffi::c_void) -> u32;
+    fn thread_policy_set(thread: u32, flavor: u32, info: *const u32, count: u32) -> i32;
+    fn mach_timebase_info(out: *mut [u32; 2]) -> i32;
 }
 const PROCESS: u32 = 12;
 const THREAD: u32 = 16;
@@ -103,6 +112,41 @@ fn counts() -> [u64; 2] {
     // SAFETY: 종류 1(THSC_CPI)은 u64 두 개를 쓴다.
     unsafe { thread_selfcounts(1, out.as_mut_ptr(), size_of_val(&out)) };
     out
+}
+/// 이 스레드가 성능 코어와 효율 코어에서 쓴 명령어와 사이클. [성능 명령어, 성능 사이클, 효율 명령어, 효율 사이클]
+fn cores() -> [u64; 4] {
+    let mut out = [0; 4];
+    // SAFETY: 종류 2(THSC_CPI_PER_PERF_LEVEL)는 코어 종류마다 u64 두 개를 쓴다. 애플 실리콘의 코어는 두 종류다.
+    unsafe { thread_selfcounts(2, out.as_mut_ptr(), size_of_val(&out)) };
+    out
+}
+/// 그리는 스레드를 어떻게 돌릴지 정한다.
+/// - `window`: 창을 가진 앱의 주 스레드와 같은 등급
+/// - `fixed`: 등급에서 빠져 고정된 우선순위 47
+/// - `deadline`: 16.7 ms마다 5 ms를 10 ms 안에 쓰는 시간 제약
+fn rank(kind: &str) -> Result<(), String> {
+    const USER_INTERACTIVE: u32 = 0x21;
+    const SCHED_RR: i32 = 2;
+    const TIME_CONSTRAINT: u32 = 2;
+    // SAFETY: 부르는 스레드의 스케줄링만 바꾼다. 구조체의 크기는 macOS의 머리 파일과 같다.
+    let done = unsafe {
+        match kind {
+            "window" => pthread_set_qos_class_self_np(USER_INTERACTIVE, 0),
+            "fixed" => pthread_setschedparam(pthread_self(), SCHED_RR, &[47, 0]),
+            // 시험할 값은 `deadline:계산,제약`으로 준다.
+            _ if kind.starts_with("deadline") => {
+                let own = kind.strip_prefix("deadline:").and_then(|v| v.split_once(','));
+                let (work, limit) = own.and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?))).unwrap_or((5., 10.));
+                let mut base = [1; 2];
+                mach_timebase_info(&mut base);
+                let ticks = |ms: f64| (ms * 1e6 * base[1] as f64 / base[0] as f64) as u32;
+                let info = [ticks(1e3 / 60.), ticks(work), ticks(limit), 1];
+                thread_policy_set(pthread_mach_thread_np(pthread_self()), TIME_CONSTRAINT, info.as_ptr(), 4)
+            }
+            _ => return Err(format!("--thread {kind}")),
+        }
+    };
+    if done == 0 { Ok(()) } else { Err(format!("--thread {kind}: {done}")) }
 }
 fn load() -> f64 {
     let mut out = [0.; 1];
@@ -280,6 +324,7 @@ fn frames(s: &Setup, public: &Path, view: View, size: [u32; 2], count: usize, pa
         let mut stats = None;
         for k in 1..=count {
             let pace = Instant::now();
+            let before = cores();
             let m = Meter::start();
             if moving {
                 t.advance(k);
@@ -291,6 +336,8 @@ fn frames(s: &Setup, public: &Path, view: View, size: [u32; 2], count: usize, pa
             let m = Meter::start();
             let made = t.draw();
             let b = m.stop();
+            let after = cores();
+            let million: [f64; 4] = std::array::from_fn(|i| (after[i] - before[i]) as f64 * 1e-6);
             awaited.push([made.awaited, 0., 0., 0., 0.]);
             behind += usize::from(made.behind);
             stats = Some(made);
@@ -313,9 +360,10 @@ fn frames(s: &Setup, public: &Path, view: View, size: [u32; 2], count: usize, pa
                     let before = |n: &String| names.iter().position(|m| m == n).map_or(0, |i| known[i]);
                     let cells: Vec<_> = p.times.iter().filter(|(n, v)| v.len() > before(n)).map(|(n, v)| format!(r#""{n}":{:.3}"#, v[v.len() - 1])).collect();
                     println!(
-                        r#"{{"frame":"{name}","k":{k},"d":{:.1},"cpu":{:.2},"wait":{:.2},"draws":{},"triangles":{},"gpu":{{{}}}}}"#,
+                        r#"{{"frame":"{name}","k":{k},"d":{:.1},"cpu":{:.2},"thread":{:.2},"wait":{:.2},"cores":{million:.2?},"draws":{},"triangles":{},"gpu":{{{}}}}}"#,
                         t.game.sim.position,
                         a[0] + b[0],
+                        a[1] + b[1],
                         stats.as_ref().unwrap().awaited,
                         stats.as_ref().unwrap().draws,
                         stats.as_ref().unwrap().triangles,
@@ -789,6 +837,9 @@ fn main() -> Result<(), String> {
     let size = option("--size").unwrap_or("1440x810".into());
     let size = size.split_once('x').and_then(|(w, h)| Some([w.parse().ok()?, h.parse().ok()?])).ok_or("--size WxH")?;
     let out = option("--out");
+    if let Some(kind) = option("--thread") {
+        rank(&kind)?;
+    }
     // 갱구를 지나는 동안 프레임을 보내는 속도. 0이면 쉬지 않는다.
     let hz: f64 = option("--hz").map_or(Ok(60.), |v| v.parse()).map_err(|_| "--hz 수")?;
     let view = match option("--view").as_deref() {
