@@ -1,15 +1,17 @@
 // Press the same keys in the web page in Chrome and in a replay of the native
 // game, and compare what they change: the trip, the camera, the sheets and
 // which control has the keyboard.
-//   node scripts/parity/keys.mjs <folder> [--steps 400] [--seed 1] [--size 1440x810] [--trip "K3 1 옥수"] [--menu] [--trips 8] [--ride] [--keys "KeyP,Tab,Enter"] [--web-only | --native-only]
-// With --menu they go to the start screen instead of a trip. The keys are
+//   node scripts/parity/keys.mjs <folder> [--steps 400] [--seed 1] [--size 1440x810] [--trip "K3 1 옥수"] [--menu [--settings]] [--trips 8] [--ride] [--keys "KeyP,Tab,Enter"] [--web-only | --native-only]
+// With --menu they go to the start screen instead of a trip, and with
+// --settings mostly to the time in its settings. The keys are
 // chosen at random while the page runs, with more weight on those which are in
 // use. With --trips they may also leave the trip, take a branch and set out
 // again, until that many trips were made. The clock of the trip stands still
 // except for the steps which begin with "run". --native-only repeats what
 // --web-only left in the folder, with the same options. --keys gives the steps
 // instead of chance. "late" behind a key lets the letters typed at a select
-// begin anew, and the step "derail" causes an accident.
+// begin anew, "text 밤" types a syllable, and the step "derail" causes an
+// accident.
 import {execFile} from 'node:child_process'
 import {mkdir,readFile,writeFile} from 'node:fs/promises'
 import {join,resolve} from 'node:path'
@@ -18,7 +20,7 @@ import {binary} from './metal.mjs'
 import {openBrowser} from './web.mjs'
 
 const {values:o,positionals:[folder]}=parseArgs({allowPositionals:true,options:{
-  steps:{type:'string',default:'400'},seed:{type:'string',default:'1'},size:{type:'string',default:'1440x810'},'web-only':{type:'boolean'},'native-only':{type:'boolean'},all:{type:'boolean'},menu:{type:'boolean'},ride:{type:'boolean'},trips:{type:'string',default:'0'},keys:{type:'string'},trip:{type:'string',default:'K3 1 옥수'}}})
+  steps:{type:'string',default:'400'},seed:{type:'string',default:'1'},size:{type:'string',default:'1440x810'},'web-only':{type:'boolean'},'native-only':{type:'boolean'},all:{type:'boolean'},menu:{type:'boolean'},ride:{type:'boolean'},settings:{type:'boolean'},trips:{type:'string',default:'0'},keys:{type:'string'},trip:{type:'string',default:'K3 1 옥수'}}})
 if(!folder){console.error('keys.mjs <결과 폴더> [--steps 400] [--seed 1] [--size 1440x810] [--web-only]');process.exit(2)}
 const out=resolve(folder),[width,height]=o.size.split('x').map(Number)
 const base=(process.env.PARITY_WEB||'http://127.0.0.1:5390').replace(/\/$/,'')
@@ -71,6 +73,13 @@ function next(at){
   const leaves=trips?away:away||/탑승하기|직접 운전|운행 종료|나가기|처음부터|다시|회차|반대|분기/.test(at.label)
   // A letter would choose from the list of a select.
   if(!o.menu&&!at.riding&&!at.sheet&&!field&&r<.3)return 'KeyG'
+  if(o.settings&&r<.95){
+    if(!at.sheet)return at.focus==='설정'?'Enter':'Tab'
+    if(at.sheet!=='환경 설정'||r<.05)return 'Escape'
+    if(/^시간대/.test(at.label))return r<.6?'text '+pick(['현','낮','해','밤','직','직'])+(random()<.7?' late':''):r<.85?'Tab':'Tab shift'
+    if(/time/.test(at.element))return pick(['Tab','Tab shift','Tab shift','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Digit1','Digit2','Digit7','Backspace','Backspace','Delete'])
+    return r<.5?'Tab shift':'Tab'
+  }
   if(trips){
     const step=toward(at)
     if(step)return step
@@ -79,6 +88,8 @@ function next(at){
   if(at.stage==='pause'&&r<(trips?.08:.2)||at.stage==='route'&&r<.3)return 'Escape'
   if(r<.45)return pick(['Tab','Tab','Tab','Tab shift'])
   if(r<.6&&!field&&!leaves)return pick(['Enter','Enter','Space'])
+  // The names of the times of day begin with syllables.
+  if(/^시간대/.test(at.label)&&/^SELECT/.test(at.element)&&random()<.7)return 'text '+pick(['현','낮','해','밤','직','직','직'])+(random()<.2?' late':'')
   // Space and the arrows open the list, which belongs to the system.
   if(/^SELECT/.test(at.element)&&random()<.6)return pick(['Digit1','Digit1','Digit2','Digit3','Digit4',...digits.filter(d=>d[0]==='D'),'KeyB','KeyG shift','Minus'])+(random()<.2?' late':'')
   if(field)return /time/.test(at.element)?pick(['Tab','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Digit1','Digit2','Backspace','Delete']):'Tab'
@@ -110,6 +121,7 @@ if(browser)try{
   const context=await browser.newContext({viewport:{width,height},deviceScaleFactor:1,locale:'ko-KR',timezoneId:'Asia/Seoul',serviceWorkers:'block',reducedMotion:'reduce'})
   const page=await context.newPage()
   page.setDefaultTimeout(180000)
+  const cdp=await context.newCDPSession(page)
   await page.route(/\/assets\/game-[^/]*\.js(\?|$)/,async route=>{
     const response=await route.fetch()
     await route.fulfill({response,body:(await response.text()).replace(/(^|[^\w.$])begin\(\)\s*\{/,m=>m+launch)})
@@ -138,13 +150,14 @@ if(browser)try{
     const last=window.__parity,g=last?.stage==='off'?undefined:last,s=g?.sim,w=g?.world,e=document.activeElement,sheet=document.querySelector('#sheet')
     const code=k=>k.startsWith('Key')?`Letter(${k.charCodeAt(3)})`:k.replace('Arrow','')
     const kept=JSON.parse(localStorage.getItem('ts:prefs:v1'))
-    const name=e.getAttribute('aria-label')||e.labels?.[0]?.firstChild?.textContent.trim()||e.labels?.[0]?.textContent.trim()||e.closest('#game')&&e.title||e.textContent.trim()||e.title||(e.placeholder?'역 이름 · 역번호':'')
+    const name=e.type==='range'?'음량':e.getAttribute('aria-label')||e.labels?.[0]?.firstChild?.textContent.trim()||e.labels?.[0]?.textContent.trim()||e.closest('#game')&&e.title||e.textContent.trim()||e.title||(e.placeholder?'역 이름 · 역번호':'')
     const top=e.closest('#sheet')||!sheet.open
     return {
       sheet:sheet.open?sheet.querySelector('h2').textContent.split(' · ')[0]:'',riding:document.querySelector('#seoul').hidden,muted:kept.muted,volume:kept.volume,
       focus:e===document.body||!top?null:name+(e.matches(':focus-visible')?'':' (숨음)'),
       element:e.tagName+':'+(e.type??''),label:name+' '+e.textContent,route:document.querySelector('#route').value,station:Number(document.querySelector('#station').value),time:kept.time,light:kept.light,weather:kept.weather,quality:kept.quality,
       layers:['terrain','roads','cars','passengers'].map(k=>kept[k]),stage:null,booked:document.querySelector('#schedule').classList.contains('booked'),
+      scenery:sheet.open&&sheet.querySelector('#light')?[sheet.querySelector('#light').selectedIndex,sheet.querySelector('#scene-time').value]:null,
       vehicle:document.querySelector('#car-choice').selectedIndex,trains:sheet.open&&sheet.querySelector('#service-kind')?[...sheet.querySelectorAll('select')].map(s=>s.selectedIndex):null,...(g?{
       stage:g.stage,rate:g.rate,hidden:g.hud.hidden,view:w.mode,car:w.car,sitting:w.sitting,phase:s.phase,mode:s.mode,notch:s.notch,reverser:s.reverser,
       ato:s.ato,autoDoors:s.autoDoors,headlight:s.headlight,foglight:s.foglight,cutOut:s.brakes.cutOut,position:s.position,
@@ -175,6 +188,7 @@ if(browser)try{
       s.phase='driving';s.speed=26;s.derail('overspeed',0,1)
       g.hud.update(g.rate)
     })
+    else if(word==='text')await cdp.send('Input.dispatchKeyEvent',{type:'char',text:rest[0]})
     else if(word==='blur')await page.evaluate(()=>window.dispatchEvent(new Event('blur')))
     else{
       const [key,...how]=word==='down'||word==='up'?rest:[word,...rest]
@@ -197,10 +211,10 @@ if(browser)try{
     await page.waitForFunction(()=>document.querySelector('.d-list')?.textContent!=='열차를 찾고 있습니다.')
     // Behind the last control lies the browser itself, and behind the minutes
     // of a time the button for its calendar. An application has neither, nor
-    // the link to the other edition.
+    // the link to the other edition and the help to install the page.
     for(let n=0;n<3&&word==='Tab';n++){
       await page.waitForTimeout(15)
-      if(!await page.evaluate(()=>{const e=document.activeElement;return e===document.body||!e.matches('button,input,select,a')||e.href?.endsWith('tokyo.html')||e.type==='time'&&!e.matches(':focus-visible')}))break
+      if(!await page.evaluate(()=>{const e=document.activeElement;return e===document.body||!e.matches('button,input,select,a')||e.href?.endsWith('tokyo.html')||e.id==='install-help'||e.type==='time'&&!e.matches(':focus-visible')}))break
       if(rest.includes('shift'))await page.keyboard.down('Shift')
       await page.keyboard.press('Tab')
       if(rest.includes('shift'))await page.keyboard.up('Shift')
@@ -229,6 +243,7 @@ for(const step of steps){
   const [word]=step.split(' ')
   if(word==='run')script.push('go',step,'hold')
   else if(word==='blur'||word==='derail')script.push(word)
+  else if(word==='text')script.push(...step.includes(' late')?['run 1.2']:[],step.replace(' late',''))
   else if(step.includes(' late'))script.push('run 1.2','key '+step)
   else script.push(word==='down'||word==='up'?step:'key '+step)
   script.push('open')
@@ -244,11 +259,14 @@ await writeFile(join(out,'native.json'),JSON.stringify(native.map((at,i)=>[steps
 const names=Object.fromEntries(Object.entries({'열차 위치·시각표':'열차 위치','드론 시점':'드론','자유 시점':'자유','비행 모드':'비행','회생제동 개방':'회생제동','회생제동 복귀':'회생제동','자동문 전환':'자동문','부저가 끝나고 전진·노치 N에서 다음 정차역까지 자동운전':'ATO 출발','주행으로 돌아가기':'닫기','차량 앉기':'앉기','전진 선택 [':'전진','역전기 중립 선택 \\':'중립','후진 선택 ]':'후진'}).map(e=>e.map(t=>t.replaceAll(' ',''))))
 const plain=v=>{
   if(v==null)return null
-  const hidden=v.endsWith(' (숨음)'),name=v.replace(/ \(숨음\)$/,'').replace(/ view$/,'').replace(/ \([^)]*\)$/,'').replace(/ · 정차 후.*/,'').replace(/[\s\u3000]+/g,'')
+  const hidden=v.endsWith(' (숨음)'),name=v.replace(/ \(숨음\)$/,'').replace(/ view$/,'').replace(/ \([^)]*\)$/,'').replace(/ · (정차 후.*|Y|F3)$/,'').replace(/[\s\u3000]+/g,'')
   return (names[name]??(/운전전환|원핸들|투핸들/.test(name)?'운전 전환':name))+(hidden?' (숨음)':'')
 }
+const minutes=t=>t.slice(0,2)*60+Number(t.slice(3))
+// The clock of the page stands still, that of the replay runs on.
+const later=(a,b,clock)=>a===b||!!a&&!!b&&minutes(b)>=minutes(a)&&minutes(b)-minutes(a)<=Math.floor((wall%60000+clock)/60000)
 const same=(key,a,b,clock)=>a==null||b==null?a==b:
-  // The clock of the page stands still, that of the replay runs on.
+  key==='scenery'?a[0]===b[0]&&later(a[1],b[1],clock):key==='time'?later(a,b,clock):
   key==='began'?b-a>-1e-3&&b-a<=clock:key==='focus'?plain(a)===plain(b):typeof a==='number'&&key!=='position'?Math.abs(a-b)<1e-9:
   Array.isArray(a)?a.length===b.length&&a.every((v,i)=>same('',v,b[i])):typeof a==='string'&&typeof b==='string'?a.toLowerCase()===b.toLowerCase():a===b
 let wrong=0
