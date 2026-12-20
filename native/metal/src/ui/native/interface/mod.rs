@@ -481,8 +481,8 @@ impl Interface {
             self.scrolls.remove(&Act::Sheet);
         }
         // The button of the sheet shows the ring if that which opened it did.
-        // Those of a trip have none.
-        self.unseen = if self.ring.is_some() { self.unseen } else { !self.keyed };
+        // Those of a trip have lost theirs by now.
+        self.unseen &= self.ring.is_some() || !self.keyed;
         (self.ring, self.twin) = (Some(Act::CloseSheet), 0);
     }
     /// Close it. The control which had opened it has the keyboard again.
@@ -1501,7 +1501,10 @@ impl Interface {
         let list = self.reachable();
         let trip = self.screen == Screen::Trip && self.open.is_none();
         let before = (self.ring, self.twin);
-        self.ring = under.filter(|u| u.1 && !(trip && touch) && !field(u.0) && list.iter().any(|r| r.1 == u.0)).map(|u| u.0);
+        // The name beside a switch takes the keyboard to it by a whole click
+        // only, see `tap`.
+        let name = under.is_some_and(|u| matches!(u.0, Act::Toggle(_)) && !self.on_switch(u.2, at));
+        self.ring = under.filter(|u| u.1 && !name && !(trip && touch) && !field(u.0) && list.iter().any(|r| r.1 == u.0)).map(|u| u.0);
         if self.open.is_some() && self.ring.is_none() {
             // The sheet itself has the keyboard, whatever was clicked in it.
             (self.unseen, self.from, self.twin, self.pressed) = (true, None, 0, false);
@@ -1525,6 +1528,13 @@ impl Interface {
             self.pressed = false;
         }
     }
+    /// Whether a point is on the switch at the end of its row.
+    fn on_switch(&self, row: usize, [x, y]: [f32; 2]) -> bool {
+        self.tree.nodes[row].children.last().is_some_and(|&c| {
+            let [l, t, w, h] = self.tree.nodes[c].area();
+            x >= l && y >= t && x < l + w && y < t + h
+        })
+    }
     /// The action of the list which contains a node.
     fn list_around(&self, mut i: usize) -> Option<Act> {
         loop {
@@ -1543,8 +1553,11 @@ impl Interface {
     fn deepest(&self, mut i: usize, [x, y]: [f32; 2]) -> usize {
         loop {
             let here = |&&c: &&usize| {
-                let [l, t, w, h] = self.tree.nodes[c].area();
-                x >= l && y >= t && x < l + w && y < t + h
+                let n = &self.tree.nodes[c];
+                let [l, t, w, h] = n.area();
+                // Chrome finds a text from one point before it.
+                let before = if matches!(n.content, Content::Text(_)) { 1. } else { 0. };
+                x >= l - before && y >= t - before && x < l + w && y < t + h
             };
             match self.tree.nodes[i].children.iter().rev().find(here) {
                 Some(&c) => i = c,
@@ -1951,6 +1964,9 @@ impl Interface {
                 self.requests.push(Request::Prefs);
             }
             Act::Toggle(t) => {
+                if self.ring.is_none() {
+                    (self.ring, self.twin, self.unseen) = (Some(act), 0, true);
+                }
                 let v = self.prefs.toggle(t);
                 *v = !*v;
                 self.requests.push(Request::Prefs);
