@@ -110,7 +110,9 @@ export async function captureWeb(browser,pose,file,base){
         return new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))
       })
       if(!pose.hud&&!pose.screen)await page.addStyleTag({content:'#hud-return{visibility:hidden!important}'})
-      if(pose.screen)await page.waitForTimeout(500)
+      // The pointer still rests where '#drive' was clicked, and the chart's
+      // own drive button sits there; move it off so no hover colour shows.
+      if(pose.screen){await page.mouse.move(0,0);await page.waitForTimeout(500)}
     }
     assert.ok(pose.screen in outside||patched,'game bundle hook not found')
     await page.screenshot({path:file,type:'jpeg',quality:95,animations:'disabled'})

@@ -2,7 +2,7 @@
 
 통합 브랜치에서 잰 웹·Metal 비교 지표와 남은 차이를 적는다. 화면은 [비교 도구](harness.md)로 만들고 아래 표는 `scripts/parity/status.mjs`로 갱신한다. 항목별 전체 목록은 [격차 목록](inventory.md)에 있다.
 
-SSIM과 구도는 1에, ΔE는 0에 가까울수록 같다. 웹 기준은 커밋 4689301의 정적 배포본이다. 카메라는 웹에서 읽은 값을 Metal에 그대로 전달한다.
+SSIM과 구도는 1에, ΔE는 0에 가까울수록 같다. 웹 기준은 커밋 ba8d8e3a의 정적 배포본이다(28회차부터. 27회차까지는 4689301). 카메라는 웹에서 읽은 값을 Metal에 그대로 전달한다.
 
 ## 화면 경로
 
@@ -30,7 +30,6 @@ SSIM과 구도는 1에, ΔE는 0에 가까울수록 같다. 웹 기준은 커밋
 | `menu-settings` | "홈 화면에 추가" 버튼이 없음 | 앱에 필요 없어 일부러 뺌 |
 | `then-high-hanyang`, `then-low-dongho` | 주행 중에 화질을 바꾼 뒤의 그림자 | 웹은 이미 만든 재질의 셰이더를 다시 만들지 않아, 높여도 그림자가 없고 낮춰도 옛 그림자가 남는다. 앱은 처음부터 그 화질로 연 웹 화면과 같으며, 웹의 이 동작은 옮기지 않았다 |
 | `hud-then-low-gangnam` | 화질을 낮춘 뒤 운전실 CCTV의 승객이 웹에서 더 어두움 | 바로 위와 같은 원인으로 보인다. 화질을 낮추기 전의 `cab-k2-gangnam`에서는 CCTV가 같다 |
-| `menu-chart` | "직접 운전" 단추가 웹에서만 더 밝음 | 비교 도구가 웹의 단추를 누른 뒤 포인터를 그 자리에 두어 호버 색이 찍힌다. 앱의 차이가 아니다. `web.mjs`를 고치면 저장된 웹 화면을 모두 다시 찍게 되므로, 다음에 전체를 다시 찍을 때 포인터를 치운다 |
 | `east-ttukseom-pool`, `city-bikes-ttukseom`, `east-jabeolle` | 뚝섬 한강공원 바닥에서 길과 선의 가장자리가 조금 다름 | 캔버스로 그린 공원 지도를 크게 늘려 본 것이다. 사선 가장자리의 화소가 Chrome과 다르며 텍스처를 읽는 방법은 같다 |
 | `city-cafe-ttukseom`, `cab-k9x-dongjak` | 간판 글자와 차량 번호의 가장자리 | 캔버스 글자의 가장자리 화소 |
 | `free-dongho-water-night` | 수평선의 강변 불빛 약 20화소 | 멀리 겹친 면의 앞뒤로 보이며 원인은 확인하지 않았다 |
@@ -81,10 +80,9 @@ SSIM과 구도는 1에, ΔE는 0에 가까울수록 같다. 웹 기준은 커밋
 
 | 결과 | Metal 커밋 | 측정 포즈 | SSIM | 구도 | ΔE |
 | --- | --- | ---: | ---: | ---: | ---: |
-| cycle-22-app | cda55f9b | 20 | 0.990 | 0.997 | 0.87 |
-| cycle-23-app | a7dd82ef | 20 | 0.990 | 0.997 | 0.87 |
+| cycle-28-app | ba8d8e3a | 20 | 0.991 | 0.997 | 0.86 |
 
-포즈별 값은 cycle-23-app, 괄호는 cycle-22-app 대비 변화다. `새`는 처음 측정했거나 포즈를 고쳐 비교할 수 없는 항목이다.
+포즈별 값은 cycle-28-app이다.
 
 | 포즈 | SSIM | 구도 | ΔE | 미구현·오류 |
 | --- | --- | --- | --- | --- |
@@ -96,16 +94,16 @@ SSIM과 구도는 1에, ΔE는 0에 가까울수록 같다. 웹 기준은 커밋
 | menu-select-k3 | 0.991 | 0.999 | 1.2 |  |
 | menu-select-k9x | 0.991 | 0.998 | 1.1 |  |
 | menu-help | 0.995 | 0.996 | 0.7 |  |
-| menu-settings | 0.964 | 0.975 | 1.0 |  |
+| menu-settings | 0.978 | 0.981 | 1.0 |  |
 | menu-schedule | 0.990 | 0.996 | 0.7 |  |
 | menu-search | 0.995 | 0.995 | 0.7 |  |
 | menu-pause | 0.996 | 0.998 | 0.7 |  |
 | menu-stops | 0.996 | 0.998 | 0.7 |  |
-| menu-chart | 0.991 (+0.003) | 0.999 (+0.001) | 1.3 |  |
+| menu-chart | 0.991 | 0.999 | 1.2 |  |
 | hud-run-k9x | 0.990 | 0.999 | 0.8 |  |
 | hud-run-k1-yongsan | 0.990 | 0.999 | 0.8 |  |
 | hud-run-k3-stops | 0.996 | 0.998 | 0.7 |  |
-| hud-run-k9x-chart | 0.991 (+0.003) | 0.998 (+0.001) | 1.2 |  |
+| hud-run-k9x-chart | 0.991 | 0.999 | 1.1 |  |
 | hud-then-night-oksu | 0.990 | 0.999 | 0.9 |  |
 | hud-then-low-gangnam | 0.991 | 0.998 | 0.9 |  |
 <!-- /metrics:window -->
@@ -113,14 +111,13 @@ SSIM과 구도는 1에, ΔE는 0에 가까울수록 같다. 웹 기준은 커밋
 장면만 그려 3D 포즈 전체로 잰 결과다(`--scene native`).
 
 <!-- metrics:native -->
-공통 포즈 273개의 평균
+공통 포즈 282개의 평균
 
 | 결과 | Metal 커밋 | 측정 포즈 | SSIM | 구도 | ΔE |
 | --- | --- | ---: | ---: | ---: | ---: |
-| cycle-22-native | cda55f9b | 273 | 0.988 | 0.999 | 0.77 |
-| cycle-23-native | a7dd82ef | 273 | 0.988 | 0.999 | 0.77 |
+| cycle-28-native | ba8d8e3a | 282 | 0.983 | 0.992 | 0.96 |
 
-포즈별 값은 cycle-23-native, 괄호는 cycle-22-native 대비 변화다. `새`는 처음 측정했거나 포즈를 고쳐 비교할 수 없는 항목이다.
+포즈별 값은 cycle-28-native이다.
 
 | 포즈 | SSIM | 구도 | ΔE | 미구현·오류 |
 | --- | --- | --- | --- | --- |
@@ -161,7 +158,7 @@ SSIM과 구도는 1에, ΔE는 0에 가까울수록 같다. 웹 기준은 커밋
 | front-choowol | 0.986 | 0.998 | 0.7 |  |
 | front-gaehwa | 0.986 | 0.992 | 0.9 |  |
 | front-dusk-ichon | 0.987 | 0.999 | 0.8 |  |
-| front-fog-ichon | 0.988 | 0.999 | 0.7 |  |
+| front-fog-ichon | 0.989 | 0.999 | 0.7 |  |
 | ext-k3-oksu | 0.989 | 0.999 | 0.9 |  |
 | ext-k1-noryangjin | 0.989 | 0.999 | 0.8 |  |
 | ext-k2-ttukseom | 0.989 | 0.999 | 0.8 |  |
@@ -169,7 +166,7 @@ SSIM과 구도는 1에, ΔE는 0에 가까울수록 같다. 웹 기준은 커밋
 | ext-k7-jayang | 0.989 | 0.999 | 0.7 |  |
 | ext-k7-tunnel | 0.987 | 0.998 | 0.6 |  |
 | ext-k9-night | 0.987 | 0.998 | 0.8 |  |
-| ext-kc-gapyeong-side | 0.988 | 0.999 | 0.7 |  |
+| ext-kc-gapyeong-side | 0.989 | 0.999 | 0.7 |  |
 | ext-ke-cheongna | 0.989 | 0.999 | 0.7 |  |
 | ext-kg-tunnel | 0.986 | 0.998 | 0.6 |  |
 | ext-kl-ui | 0.988 | 0.999 | 0.8 |  |
@@ -195,6 +192,20 @@ SSIM과 구도는 1에, ΔE는 0에 가까울수록 같다. 웹 기준은 커밋
 | saloon-k2-tunnel | 0.990 | 0.999 | 0.7 |  |
 | saloon-k9 | 0.990 | 0.999 | 0.7 |  |
 | window-hangang | 0.991 | 0.999 | 0.7 |  |
+| hud-cab-stop | 0.837 | 0.797 | 6.3 | hud |
+| hud-cab-run | 0.854 | 0.806 | 5.0 | hud |
+| hud-ext-brake | 0.824 | 0.776 | 9.4 | hud |
+| hud-drone | 0.806 | 0.754 | 9.2 | hud |
+| hud-doors | 0.833 | 0.793 | 6.0 | hud |
+| menu-select-k3 | – | – | – | screen:select |
+| menu-select-k9x | – | – | – | screen:select |
+| menu-help | – | – | – | screen:help |
+| menu-settings | – | – | – | screen:settings |
+| menu-schedule | – | – | – | screen:schedule |
+| menu-search | – | – | – | screen:search |
+| menu-pause | – | – | – | screen:pause |
+| menu-stops | – | – | – | screen:stops |
+| menu-chart | – | – | – | screen:chart |
 | front-dangsan | 0.990 | 0.999 | 0.7 |  |
 | front-jamsil | 0.990 | 0.999 | 0.7 |  |
 | front-dongjak-night | 0.990 | 0.999 | 0.8 |  |
@@ -270,7 +281,7 @@ SSIM과 구도는 1에, ΔE는 0에 가까울수록 같다. 웹 기준은 커밋
 | front-dongam | 0.990 | 0.999 | 0.8 |  |
 | front-jeongok-morning | 0.988 | 0.999 | 0.7 |  |
 | front-cast-wall | 0.988 | 0.999 | 0.6 |  |
-| front-galmae-wall | 0.988 | 0.999 | 0.7 |  |
+| front-galmae-wall | 0.989 | 0.999 | 0.8 |  |
 | front-portal-namwirye | 0.988 | 0.999 | 0.7 |  |
 | front-saetgang | 0.987 | 0.997 | 0.6 |  |
 | front-buffer-incheon | 0.987 | 0.999 | 0.8 |  |
@@ -302,8 +313,8 @@ SSIM과 구도는 1에, ΔE는 0에 가까울수록 같다. 웹 기준은 커밋
 | free-dongho-water | 0.989 | 0.998 | 0.6 |  |
 | free-dongho-water-night | 0.989 | 0.997 | 0.7 |  |
 | free-signal-seongsu | 0.991 | 0.999 | 0.7 |  |
-| free-signal-dongam-night | 0.989 | 0.999 | 0.8 |  |
-| free-signal-seonbawi | 0.985 | 0.998 | 0.7 |  |
+| free-signal-dongam-night | 0.988 | 0.999 | 0.8 |  |
+| free-signal-seonbawi | 0.986 | 0.998 | 0.7 |  |
 | front-dongho-dusk-snow | 0.988 | 0.999 | 0.7 |  |
 | front-dongho-dusk-cloudy | 0.989 | 0.999 | 0.7 |  |
 | drone-yeoncheon-dusk-fog | 0.985 | 0.997 | 0.6 |  |
@@ -314,7 +325,7 @@ SSIM과 구도는 1에, ΔE는 0에 가까울수록 같다. 웹 기준은 커밋
 | city-river-jamsil | 0.989 | 0.998 | 0.8 |  |
 | city-river-sailing | 0.989 | 0.998 | 0.6 |  |
 | front-kc-baekbin | 0.988 | 0.999 | 0.7 |  |
-| front-kc-hangang-church | 0.989 | 0.999 | 0.8 |  |
+| front-kc-hangang-church | 0.988 | 0.999 | 0.7 |  |
 | front-ke-yeongjong | 0.989 | 0.999 | 0.7 |  |
 | front-ke-susaek | 0.987 | 0.999 | 0.7 |  |
 | front-yeongdeungpo | 0.988 | 0.999 | 0.8 |  |
@@ -342,7 +353,7 @@ SSIM과 구도는 1에, ΔE는 0에 가까울수록 같다. 웹 기준은 커밋
 | east-jangam-drone | 0.984 | 0.999 | 0.8 |  |
 | east-oksu-gyeongui | 0.989 | 0.999 | 0.8 |  |
 | east-oksu-gyeongui-drone | 0.988 | 0.999 | 0.8 |  |
-| east-seongsu-front | 0.988 | 0.999 | 0.7 |  |
+| east-seongsu-front | 0.990 | 0.999 | 0.7 |  |
 | east-ttukseom-pool | 0.979 | 0.996 | 0.8 |  |
 | east-ttukseom-pools | 0.986 | 0.999 | 0.9 |  |
 | east-ttukseom-fountain | 0.985 | 0.998 | 0.9 |  |
@@ -370,7 +381,7 @@ SSIM과 구도는 1에, ΔE는 0에 가까울수록 같다. 웹 기준은 커밋
 | low-gapyeong-snow | 0.988 | 0.999 | 0.8 |  |
 | low-dongho-drone | 0.992 | 0.998 | 0.7 |  |
 | low-gangnam-ext | 0.987 | 0.999 | 0.9 |  |
-| low-hanyang-rain | 0.987 | 0.999 | 0.8 |  |
+| low-hanyang-rain | 0.986 | 0.999 | 0.8 |  |
 | low-jayang-night | 0.992 | 0.998 | 0.7 |  |
 | low-oksu-cab | 0.990 | 0.999 | 0.9 |  |
 | nocars-yongsan | 0.988 | 0.999 | 0.8 |  |
@@ -395,6 +406,12 @@ SSIM과 구도는 1에, ΔE는 0에 가까울수록 같다. 웹 기준은 커밋
 | then-bare-hanyang | 0.989 | 0.999 | 0.8 |  |
 | then-roads-oksu | 0.987 | 0.999 | 0.9 |  |
 | then-noroads-oksu | 0.985 | 0.999 | 0.8 |  |
+| hud-run-k9x | 0.850 | 0.802 | 5.1 | hud |
+| hud-run-k1-yongsan | 0.831 | 0.792 | 6.8 | hud |
+| hud-run-k3-stops | – | – | – | screen:stops |
+| hud-run-k9x-chart | – | – | – | screen:chart |
+| hud-then-night-oksu | 0.840 | 0.807 | 6.4 | hud |
+| hud-then-low-gangnam | 0.833 | 0.794 | 6.7 | hud |
 | world-banghwa-night | 0.989 | 0.997 | 0.7 |  |
 | city-sign-pool | 0.982 | 0.998 | 0.8 |  |
 <!-- /metrics:native -->
@@ -1135,3 +1152,12 @@ SSIM과 구도는 1에, ΔE는 0에 가까울수록 같다. 웹 기준은 커밋
 - `web-oracle` 구성의 시험, 내구 재생, `check-msl.py`, WASM 절차는 실행하지 않았다. 셰이더와 `native/core`가 바뀌지 않았다. 실제 창, 실기기, 스피커 소리는 확인하지 않았다.
 - README 화면 가운데 맞은편 열차나 길 위 차가 바뀐 8장을 다시 찍었다.
 - TestFlight 내부 테스트에 iOS 20("개인 테스트" 배정)과 macOS 2612202252(배정 안 함)를 올렸고 둘 다 `VALID`다.
+
+### 28회차 (2026-12-21)
+
+- 병합할 새 코드가 없었다. 앱 소스는 27회차에 검사한 18aa2bc2와 같다.
+- 비교의 웹 기준을 4689301에서 ba8d8e3a(18aa2bc2와 웹 소스가 같다)로 올리고 저장된 웹 화면을 모두 새로 찍었다. 27회차의 맞은편 열차 시각표, 운전대 모니터 시각, 새 설정 스위치처럼 웹과 앱을 함께 바꾼 변경이 기준에 들어가 있지 않아, 기준과 견준 지표가 앱의 차이가 아닌 이유로 떨어졌기 때문이다. 위 표는 이 회차부터 새 기준의 값이며 이전 회차의 값과 바로 견줄 수 없다.
+- 새 기준과 견준 3D 273개 포즈는 SSIM 0.988, 구도 0.999, ΔE 0.77이다(27회차 옛 기준과 0.980, 0.989, 1.07). 23회차까지와 같은 수준이며, 27회차에 떨어졌던 맞은편 열차 포즈가 모두 돌아왔다. 조작판·메뉴 20개는 SSIM 0.991, 구도 0.997, ΔE 0.86이다. 위 장면 표의 282개에는 조작판 없이 장면만 그려 웹과 크게 다른 `hud-*` 9개가 들어 있어 평균(SSIM 0.983)이 낮다.
+- 웹 화면을 다시 찍는 김에 비교 도구가 웹의 단추를 누른 뒤 포인터를 그 자리에 두던 것을 고쳤다(`scripts/parity/web.mjs`). 메뉴를 연 포즈는 찍기 전에 포인터를 화면 구석으로 옮긴다. `menu-chart`와 `hud-run-k9x-chart`의 "직접 운전" 단추 호버 색이 사라져 ΔE가 0.105씩 줄었다.
+- 시험, 조작 비교, iOS, 배포는 하지 않았다. 앱 코드가 27회차와 같다. TestFlight에는 iOS 20과 macOS 2612202252가 그대로 있다.
+
