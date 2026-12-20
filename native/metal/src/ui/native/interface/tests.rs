@@ -689,6 +689,7 @@ fn a_reader_reaches_all_of_the_lists() {
         frame(&mut ui);
         let all: Vec<_> = ui.all_elements().into_iter().filter(|e| e.kind != "text").collect();
         assert!(all.iter().any(|e| e.label.contains("출발 시각")), "{width}: {all:#?}");
+        assert_eq!(all.iter().filter(|e| e.kind == "image" && e.label == "수도권 전철 지도").count(), 1);
         for e in all {
             ui.show(e.id);
             frame(&mut ui);
