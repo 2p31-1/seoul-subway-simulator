@@ -32,7 +32,10 @@ pub(super) fn show(ui: &mut Ui<Act>, touch: bool, small: bool) {
         ui.rich(BLOCK.margin(0., 0., 14., 0.).fixed(), &spans);
     }
     let link = Type { underline: true, ..Type::new(14., 400., LIME) };
-    ui.control(Act::Sources, true, BLOCK.fixed(), |ui| {
-        ui.say(link, "자료 출처 및 이용 조건");
+    // Only the words, not the rest of their line.
+    ui.add(ROW.fixed(), |ui| {
+        ui.control(Act::Sources, true, BLOCK.fixed(), |ui| {
+            ui.say(link, "자료 출처 및 이용 조건");
+        });
     });
 }

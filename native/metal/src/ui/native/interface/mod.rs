@@ -480,8 +480,9 @@ impl Interface {
         }
         (self.open, self.focus, self.opened) = (Some(sheet), None, true);
         // The page has one panel for all of its sheets, and a browser on a
-        // computer keeps how far that was scrolled.
-        if self.space.touch {
+        // computer keeps how far that was scrolled. That of the timetable is
+        // low until the trains are there.
+        if self.space.touch || matches!(self.open, Some(Open::Trains(_))) {
             self.scrolls.remove(&Act::Sheet);
         }
         // The button of the sheet shows the ring if that which opened it did.
@@ -1944,10 +1945,19 @@ impl Interface {
         }
     }
     pub fn sound(&mut self) {
+        // The page makes the menu of a pause and of the results anew, so that
+        // the keyboard goes on from its beginning.
+        if self.screen == Screen::Trip && self.layered && !self.stops {
+            let menu = self.place(Act::Shade).map_or(0, |i| self.order(i));
+            if self.report {
+                (self.ring, self.twin, self.unseen) = (Some(Act::Restart), 0, !self.keyed);
+            } else if self.start_of_tab().and_then(|f| self.node_of(f)).is_some_and(|i| self.order(i) > menu) {
+                (self.ring, self.from, self.twin, self.pressed) = (None, Some((Act::Shade, 0)), 0, false);
+            }
+        }
         self.prefs.muted = !self.prefs.muted;
         self.requests.push(Request::Prefs);
     }
-    /// Scroll the list of trains to a row.
     /// The height of the line which may stand before the trains.
     fn above_trains(&self) -> f32 {
         match &self.open {
@@ -1955,6 +1965,7 @@ impl Interface {
             _ => 0.,
         }
     }
+    /// Scroll the list of trains to a row.
     fn reveal_train(&mut self, row: usize, middle: bool) {
         let Some(n) = self.tree.nodes.iter().find(|n| n.action == Some(Act::Trains)) else { return };
         let (seen, tall) = (n.size().1, sheet::train_row_height(self.space.small(), self.tree.grid));
