@@ -266,8 +266,9 @@ const minutes=t=>t.slice(0,2)*60+Number(t.slice(3))
 // The clock of the page stands still, that of the replay runs on.
 const later=(a,b,clock)=>a===b||!!a&&!!b&&minutes(b)>=minutes(a)&&minutes(b)-minutes(a)<=Math.floor((wall%60000+clock)/60000)
 const same=(key,a,b,clock)=>a==null||b==null?a==b:
+  // The volume has single precision in the application.
   key==='scenery'?a[0]===b[0]&&later(a[1],b[1],clock):key==='time'?later(a,b,clock):
-  key==='began'?b-a>-1e-3&&b-a<=clock:key==='focus'?plain(a)===plain(b):typeof a==='number'&&key!=='position'?Math.abs(a-b)<1e-9:
+  key==='began'?b-a>-1e-3&&b-a<=clock:key==='focus'?plain(a)===plain(b):key==='volume'?Math.abs(a-b)<1e-6:typeof a==='number'&&key!=='position'?Math.abs(a-b)<1e-9:
   Array.isArray(a)?a.length===b.length&&a.every((v,i)=>same('',v,b[i])):typeof a==='string'&&typeof b==='string'?a.toLowerCase()===b.toLowerCase():a===b
 let wrong=0
 const count={}
