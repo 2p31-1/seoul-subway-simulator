@@ -57,8 +57,9 @@ static NSString *env(NSString *key) { return NSProcessInfo.processInfo.environme
         "button{display:block;width:100%%;height:50px;touch-action:manipulation}%@</style><div id=list></div><script>"
         "for(let i=0;i<%@;i++){const b=document.createElement('button');b.textContent=i;list.append(b)}"
         "list.scrollTop=%@;const say=t=>webkit.messageHandlers.said.postMessage(t);"
+        "if(%@)for(const edge of ['top','bottom']){const b=document.createElement('button');b.textContent=edge;b.style.cssText='position:sticky;background:gold;'+edge+':0';edge==='top'?list.prepend(b):list.append(b)}"
         "for(const n of ['click','pointercancel'])addEventListener(n,e=>say(n+' '+e.target.textContent.slice(0,9)),true)</script>",
-        env(@"PROBE_STYLE"), env(@"PROBE_ROWS"), env(@"PROBE_START")];
+        env(@"PROBE_STYLE"), env(@"PROBE_ROWS"), env(@"PROBE_START"), env(@"PROBE_STICKY").length ? @"1" : @"0"];
     [self.web loadHTMLString:page baseURL:nil];
 }
 - (UIScrollView *)inside:(UIView *)view {

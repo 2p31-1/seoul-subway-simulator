@@ -988,16 +988,16 @@ impl Interface {
     fn today(&self) -> String {
         crate::touch::reading::clock(self.clock)[..5].to_owned()
     }
-
-    // Input.
-
-    /// Returns whether the interface uses the event. All others belong to
-    /// the scene.
     /// The next event of a finger is of this time in milliseconds. Only the
     /// time between them counts. Without it they are of the last frame.
     pub fn moment(&mut self, ms: f64) {
         self.moment = Some(ms);
     }
+
+    // Input.
+
+    /// Returns whether the interface uses the event. All others belong to
+    /// the scene.
     pub fn event(&mut self, e: Event) -> bool {
         self.forget_letters();
         match e {
