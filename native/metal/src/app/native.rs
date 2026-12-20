@@ -776,6 +776,8 @@ impl Live {
             game.depart(pick, mode);
         }
         game.session.ui.still(less_motion());
+        let refresh = window.current_monitor().and_then(|m| m.refresh_rate_millihertz());
+        super::cadence::keep(refresh.map(|hz| f64::from(hz) / 1e3));
         window.request_redraw();
         (self.game, self.screen, self.window) = (Some(game), Some(screen), Some(window));
         Ok(())
