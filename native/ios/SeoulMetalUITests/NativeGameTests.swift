@@ -87,7 +87,10 @@ final class NativeGameTests: XCTestCase {
 
     /// A call pauses the trip and takes the sound. The screen still answers.
     /// Debug builds only: AudioSession listens to the test there.
-    func testGoesOnDuringACall() {
+    func testGoesOnDuringACall() throws {
+        #if !DEBUG
+        throw XCTSkip("Debug에서만 가짜 통화를 받는다")
+        #endif
         launch()
         depart()
         ring("began")
