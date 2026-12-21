@@ -218,7 +218,7 @@ fn matches_chromium() {
     let (mut cases, mut bad) = (0u32, 0);
     // The scene must keep 90% of the screen; 95% while driving is the aim.
     let (mut low, mut short) = (Vec::new(), Vec::new());
-    let mut least = std::collections::BTreeMap::<String, [(f64, String); 2]>::new();
+    let mut least = std::collections::BTreeMap::<String, [(f64, String); 3]>::new();
     let mut worst: Vec<(f32, String)> = Vec::new();
     let (mut gap, mut spent) = (0f64, 0f64);
     for folder in folders {
@@ -282,16 +282,16 @@ fn matches_chromium() {
             // Warnings and choices may take more.
             let cue = |c| case.pose.cues.contains(&c);
             let calm = !case.screen.contrast && !case.trip.over_limit && !cue(Cue::Changeover) && case.scene.branches.is_empty();
-            if calm && case.pose.sheet.is_none() && !case.pose.awake {
+            if calm && case.pose.sheet.is_none() {
                 let driving = case.trip.phase == Phase::Driving;
                 let seen = share(sum[1]);
                 if seen < 90. {
                     low.push(format!("{device} {state} {seen:.2}"));
-                } else if driving && seen < 95. {
+                } else if driving && !case.pose.awake && seen < 95. {
                     short.push(format!("{device} {state} {seen:.2}"));
                 }
                 let of = least.entry(device.clone()).or_insert_with(|| std::array::from_fn(|_| (100., String::new())));
-                let of = &mut of[usize::from(!driving)];
+                let of = &mut of[if case.pose.awake { 2 } else { usize::from(!driving) }];
                 if seen < of.0 {
                     *of = (seen, state.clone());
                 }
@@ -302,8 +302,8 @@ fn matches_chromium() {
     println!("{cases}개 화면, 글자 위치가 다른 화면 {bad}개, 가시 비율 최대 차이 {gap:.3}%p");
     println!("처음 그리기 평균 {:.2} ms", spent / f64::from(cases));
     worst.iter().take(12).for_each(|(p, n)| println!("  크게 다른 화소 {p:.3}% {n}"));
-    for (device, [driving, other]) in &least {
-        println!("  가시 비율 최소 {device}: 주행 {:.2}% {}, 그 밖 {:.2}% {}", driving.0, driving.1, other.0, other.1);
+    for (device, [driving, other, awake]) in &least {
+        println!("  가시 비율 최소 {device}: 주행 {:.2}% {}, 그 밖 {:.2}% {}, 보조 표시 {:.2}% {}", driving.0, driving.1, other.0, other.1, awake.0, awake.1);
     }
     println!("경고, 주행 중 목표 95% 미만: {short:?}");
     println!("가시 비율 미달(90%): {low:?}");
