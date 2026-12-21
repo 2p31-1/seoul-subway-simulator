@@ -1250,7 +1250,8 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
                 continue;
             }
             let x = (if s < 0. { left(d) - 2.83 } else { right(d) + 2.83 });
-            if upper > -0.8 {
+            // The main line comes down to Yeongdeungpo in the open.
+            if upper > -0.8 && !(c.line.code.starts_with("K1") && yard.stop.code == "139") {
                 b.box_(Mat::CEMENT, d, x, (upper - 0.8) * 0.5, 0.38, upper + 1.6, span, 0x958d82);
                 b.box_(Mat::COLUMN, d, x, upper + 0.45, 0.46, 0.78, span, 0x777675);
                 b.box_(Mat::STEEL, d, x, upper + 0.89, 0.44, 0.09, span, 0x52565a);
@@ -1449,9 +1450,9 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
 
 // The outside face belongs to a change of zone, not to the similar
 // lintels at the ends of underground stations.
-fn exposed_portal(b: &Batch, d: f64, out: f64, wall: f64, gap: f64, h: f64) {
-    let span = gap + 2. * wall;
-    let centre = gap / 2.;
+fn exposed_portal(b: &Batch, d: f64, out: f64, wall: f64, left: f64, right: f64, h: f64) {
+    let span = right - left + 2. * wall;
+    let centre = (left + right) / 2.;
     let face = d + out * 0.39;
     b.box_(Mat::CEMENT, face, centre, h + 0.85, span + 2.36, 1.67, 0.18, 0xc6c4ba);
     b.box_(Mat::CEMENT, d, centre, h + 1.81, span + 4.68, 0.19, 1.15, 0xd1cfc5);
@@ -1459,10 +1460,10 @@ fn exposed_portal(b: &Batch, d: f64, out: f64, wall: f64, gap: f64, h: f64) {
     let panels = js::ceil(span / 2.6);
     for i in 0..=panels as usize {
         let i = i as f64;
-        b.box_(Mat::CEMENT, d + out * 0.49, -wall + span * i / panels, h + 0.83, 0.032, 1.56, 0.04, 0x726f66);
+        b.box_(Mat::CEMENT, d + out * 0.49, left - wall + span * i / panels, h + 0.83, 0.032, 1.56, 0.04, 0x726f66);
     }
     for side in [-1., 1.] {
-        let edge = (if side < 0. { -wall } else { gap + wall });
+        let edge = (if side < 0. { left - wall } else { right + wall });
         let x = edge + side * 0.58;
         b.box_(Mat::CEMENT, face, x, h / 2. - 0.2, 1.1, h + 0.44, 0.39, 0xb4b4aa);
         b.box_(Mat::CEMENT, face, x, 0.3, 1.21, 1.56, 0.59, 0x868881);
@@ -1499,7 +1500,9 @@ fn portal(b: &Batch, d: f64, narrow: bool, out: f64) {
     }
     let h = (if narrow { tube_r + cy - 0.16 } else { roof - 0.19 });
     let wall = (if narrow { tube_r - 0.1 } else { side });
-    for x in [-wall - 0.45, wall + other + 0.45] {
+    // Four roads share one mouth on the Gyeongin line.
+    let (left, right) = (left_edge(c, d), right_edge(c, d));
+    for x in [left - wall - 0.45, right + wall + 0.45] {
         b.box_(Mat::CEMENT, d, x, h / 2., 0.96, h + 1., 0.55, 0x88827d);
         b.box_(Mat::RUBBER, d, x, h * 0.5, 1.04, h - 1.3, 0.57, 0x333847);
     }
@@ -1511,10 +1514,10 @@ fn portal(b: &Batch, d: f64, narrow: bool, out: f64) {
     } else if narrow {
         b.box_(Mat::LINER, d, other, h / 2., js::max(0.1, other), h + 1., 0.45, 0x7a736e);
     }
-    b.box_(Mat::CEMENT, d, other / 2., h + 0.85, other + 2. * wall + 4.5, 1.78, 0.7, 0x7a7c78);
-    b.box_(Mat::STEEL, d, other / 2., h - 0.11, other + 2. * wall, 0.15, 0.18, 0x403732);
+    b.box_(Mat::CEMENT, d, (left + right) / 2., h + 0.85, right - left + 2. * wall + 4.5, 1.78, 0.7, 0x7a7c78);
+    b.box_(Mat::STEEL, d, (left + right) / 2., h - 0.11, right - left + 2. * wall, 0.15, 0.18, 0x403732);
     if js::truthy(out) && !narrow && c.line.code.starts_with("K") {
-        exposed_portal(b, d, out, wall, other, h);
+        exposed_portal(b, d, out, wall, left, right, h);
     }
     for side in [-1., 1.] {
         let x = (if side < 0. { -1.82 } else { 1.81 });

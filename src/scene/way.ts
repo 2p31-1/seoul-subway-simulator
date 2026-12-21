@@ -560,7 +560,8 @@ export function viaduct(b:Batch,a:number,z:number){
     for(const s of [-1,1]){
       if(joinOpenings(c,d,d+.01,s).length)continue
       const x=s<0?left(d)-2.83:right(d)+2.83
-      if(upper>-.8){
+      // The main line comes down to Yeongdeungpo in the open.
+      if(upper>-.8&&!(c.line.code.startsWith('K1')&&yard.stop.code==='139')){
         b.box('cement',d,x,(upper-.8)*.5,.38,upper+1.6,span,0x958d82)
         b.box('column',d,x,upper+.45,.46,.78,span,0x777675)
         b.box('steel',d,x,upper+.89,.44,.09,span,0x52565a)
@@ -666,18 +667,18 @@ export function viaduct(b:Batch,a:number,z:number){
 }
 // The outside face belongs to a change of zone, not to the similar
 // lintels at the ends of underground stations.
-function exposedPortal(b:Batch,d:number,out:number,wall:number,gap:number,h:number){
-  const span=gap+2*wall,centre=gap/2
+function exposedPortal(b:Batch,d:number,out:number,wall:number,left:number,right:number,h:number){
+  const span=right-left+2*wall,centre=(left+right)/2
   const face=d+out*.39
   b.box('cement',face,centre,h+.85,span+2.36,1.67,.18,0xc6c4ba)
   b.box('cement',d,centre,h+1.81,span+4.68,.19,1.15,0xd1cfc5)
   b.box('steel',face,centre,h+1.65,span+2.5,.085,.31,0x5a605e)
   const panels=Math.ceil(span/2.6)
   for(let i=0;i<=panels;i++){
-    b.box('cement',d+out*.49,-wall+span*i/panels,h+.83,.032,1.56,.04,0x726f66)
+    b.box('cement',d+out*.49,left-wall+span*i/panels,h+.83,.032,1.56,.04,0x726f66)
   }
   for(const side of [-1,1]){
-    const edge=side<0?-wall:gap+wall
+    const edge=side<0?left-wall:right+wall
     const x=edge+side*.58
     b.box('cement',face,x,h/2-.2,1.1,h+.44,.39,0xb4b4aa)
     b.box('cement',face,x,.3,1.21,1.56,.59,0x868881)
@@ -695,7 +696,9 @@ function portal(b:Batch,d:number,narrow:boolean,out=0){
   if(mountainSection(c,d))return mountainPortal(b,d,narrow?0:other,narrow)
   const h=narrow?tubeR+cy-.16:roof-.19
   const wall=narrow?tubeR-.1:side
-  for(const x of [-wall-.45,wall+other+.45]){
+  // Four roads share one mouth on the Gyeongin line.
+  const left=leftEdge(c,d),right=rightEdge(c,d)
+  for(const x of [left-wall-.45,right+wall+.45]){
     b.box('cement',d,x,h/2,.96,h+1,.55,0x88827d)
     b.box('rubber',d,x,h*.5,1.04,h-1.3,.57,0x333847)
   }
@@ -705,9 +708,9 @@ function portal(b:Batch,d:number,narrow:boolean,out=0){
     b.box('rubber',d-out*.6,wall+other/2,h/2,other,h+1,.12,0x090b0d)
     b.box('cement',d,wall+.12,h/2,.3,h+1,.5,0x7f7a74)
   }else if(narrow)b.box('liner',d,other,h/2,Math.max(.1,other),h+1,.45,0x7a736e)
-  b.box('cement',d,other/2,h+.85,other+2*wall+4.5,1.78,.7,0x7a7c78)
-  b.box('steel',d,other/2,h-.11,other+2*wall,.15,.18,0x403732)
-  if(out&&!narrow&&c.line.code.startsWith('K'))exposedPortal(b,d,out,wall,other,h)
+  b.box('cement',d,(left+right)/2,h+.85,right-left+2*wall+4.5,1.78,.7,0x7a7c78)
+  b.box('steel',d,(left+right)/2,h-.11,right-left+2*wall,.15,.18,0x403732)
+  if(out&&!narrow&&c.line.code.startsWith('K'))exposedPortal(b,d,out,wall,left,right,h)
   for(const side of [-1,1]){
     const x=side<0?-1.82:1.81
     b.box('dim',d-.4,x,.54,.13,.22,.04,0xffbd42)

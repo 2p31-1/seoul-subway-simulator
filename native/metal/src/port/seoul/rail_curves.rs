@@ -293,6 +293,12 @@ pub fn ease_rail_curves(
         let north = yongsan + js::sign(yongsan - noryangjin) * 1500.;
         hold(js::min(yongsan, north), js::max(yongsan, north), YARD_TOLERANCE, true);
     }
+    // The crossover beyond Gaebong (guro_alignment). Four fixed roads are drawn
+    // relative to this diagonal, so it keeps its length.
+    let diagonal = path.iter().find(|p| p[0] == -11377.2 || p[0] == -11374.7);
+    if let Some(p) = diagonal.filter(|_| line.code == "K1") {
+        hold(p[2] - 90., p[2] + 90., 0.05, true);
+    }
     let slope = 0.01 * step;
     let mut tolerance: Vec<f64> = room.iter().map(|r| r.tolerance).collect();
     for i in 1..n {

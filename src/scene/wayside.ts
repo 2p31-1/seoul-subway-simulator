@@ -6,6 +6,7 @@ import {sharedRoute} from '../seoul/track-spacing.ts'
 import {Batch,HALF,PI} from './geometry.ts'
 import {hanLayout,hanSiding,onHan} from './han.ts'
 import {susaekRails} from './arex-west.ts'
+import {gaebongAt} from './gyeongin-station.ts'
 import {guroLayout} from './guro-yard.ts'
 import {gyeongwonExtra} from './gyeongwon-yard.ts'
 import {incheonSpur} from './incheon-terminal.ts'
@@ -53,8 +54,20 @@ export function roadAxes(c:Course,d:number,joins=true):number[]{
   if(st.stop.code==='139'&&c.line.code.startsWith('K1')&&Math.abs(d-st.d)<475)return yeongdeungpoLayout(c,st,d)
   const guro=guroLayout(c,d)
   if(guro)return guro.positions
+  const fork=gaebongAt(c,d)
+  if(fork)return [0,...fork.roads,...fork.links].map(x=>typeof x==='number'?x:x(d))
   const gap=gapAt(c,d),extra=sidingAt(c,d)
   return [0,gap,extra,gap-extra,...gyeongwonExtra(c,d),...susaekRails(c,d),...incheonSpur(c,d),...(joins?joinAxes(c,d):[])]
+}
+/** Whether a mast at world coordinates would stand on a road. */
+export function onRoad(c:Course,x:number,z:number,near:number){
+  let d=near
+  for(let i=0;i<3;i++){
+    const p=c.frame(d)
+    d+=(x-p.x)*p.dx+(z-p.z)*p.dz
+  }
+  const p=c.frame(d),q=((z-p.z)*p.dx-(x-p.x)*p.dz)*c.layoutSign(d)
+  return roadAxes(c,d).some(a=>Math.abs(a-q)<1.85)
 }
 export function postPosition(c:Course,d:number,reverse:boolean,margin:number,height=c.line.train.height,adjacent=false){
   let axis=runningAxis(c,d,reverse)

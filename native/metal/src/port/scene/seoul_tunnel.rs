@@ -314,7 +314,7 @@ pub fn seoul_tunnel(b: &Batch, a: f64, z: f64, tube: bool) -> bool {
                 b.rod(Mat::RUBBER, b.coord(d, mid + x * span, y), b.coord(d, mid + u * span, v), if tube { 0.013 } else { 0.017 }, 0x504f4b, 0.);
                 let end = d + 1.5;
                 // The two bores swap sides at Namtaeryeong. A cable ends there.
-                if tube && (j as i64 + i % 2 * 2) % 4 == 0 && b.course.layout_sign(d) == b.course.layout_sign(end) {
+                if tube && (j as i64 + i % 2 * 2) % 4 == 0 && end <= z && b.course.layout_sign(d) == b.course.layout_sign(end) {
                     b.rod(Mat::RUBBER, b.coord(d, x, y), b.coord(end, x, y), 0.012, 0x565650, 0.);
                 }
             }

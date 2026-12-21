@@ -5,6 +5,7 @@ use std::sync::{Arc, LazyLock};
 use super::geometry::{Batch, HALF, PI};
 use super::arex_west::susaek_rails;
 use super::guro_yard::guro_layout;
+use super::gyeongin_station::gaebong_at;
 use super::gyeongwon_yard::gyeongwon_extra;
 use super::han::{han_layout, han_siding, on_han};
 use super::incheon_terminal::incheon_spur;
@@ -96,6 +97,10 @@ pub fn road_axes(c: &Course, d: f64, joins: bool) -> Vec<f64> {
     if let Some(guro) = guro_layout(c, d) {
         return guro.positions.to_vec();
     }
+    if let Some(fork) = gaebong_at(c, d) {
+        let roads = (0..4).map(|i| fork.road(c, i, d));
+        return std::iter::once(0.).chain(roads).chain((0..2).map(|i| fork.link(c, i, d))).collect();
+    }
     let (gap, extra) = (gap_at(c, d), siding_at(c, d));
     let mut out = vec![0., gap, extra, gap - extra];
     out.extend(gyeongwon_extra(c, d));
@@ -105,6 +110,17 @@ pub fn road_axes(c: &Course, d: f64, joins: bool) -> Vec<f64> {
         out.extend(join_axes(c, d));
     }
     out
+}
+/// Whether a mast at world coordinates would stand on a road.
+pub fn on_road(c: &Course, x: f64, z: f64, near: f64) -> bool {
+    let mut d = near;
+    for _ in 0..3 {
+        let p = c.frame(d);
+        d += (x - p.x) * p.dx + (z - p.z) * p.dz;
+    }
+    let p = c.frame(d);
+    let q = ((z - p.z) * p.dx - (x - p.x) * p.dz) * c.layout_sign(d);
+    road_axes(c, d, true).iter().any(|a| (a - q).abs() < 1.85)
 }
 pub fn post_position(c: &Course, d: f64, reverse: bool, margin: f64, height: f64, adjacent: bool) -> Option<f64> {
     let mut axis = running_axis(c, d, reverse)?;

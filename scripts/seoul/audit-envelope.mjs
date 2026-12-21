@@ -22,6 +22,7 @@ import {gapAt,trackSection} from '../../src/scene/way.ts'
 import {onHan} from '../../src/scene/han.ts'
 import {seongsuCell,yardCell} from '../../src/seoul/seongsu.ts'
 import {guilLimits} from '../../src/scene/guil.ts'
+import {getGaebong} from '../../src/scene/gyeongin-station.ts'
 import {guroBounds} from '../../src/scene/guro-junction.ts'
 import {sharedRoute} from '../../src/seoul/track-spacing.ts'
 import {vergeLand} from '../../src/scene/verge.ts'
@@ -77,7 +78,13 @@ function inspect({key,dir,start,booking},stations){
   let previous=[]
   // Junctions modelled in world coordinates draw every rail themselves.
   const cells=[seongsuCell(c,0,c.length),yardCell(c,0,c.length),guilLimits(c),guroBounds(c)].filter(Boolean).map(o=>[o.start??o.a,o.end??o.b].sort((p,q)=>p-q))
-  const junction=d=>cells.some(([a,b])=>d>=a-1&&d<=b+1)
+  const fork=getGaebong(c)
+  if(fork)cells.push([fork.a,fork.z])
+  const at=code=>c.stations.find(s=>s.stop.code===code)?.d
+  // Between Guro and Gaebong, and through Yeongdeungpo and Guro on the
+  // shuttle, the return road keeps to its own mapped line.
+  if(key.startsWith('K1')&&at('141')!==undefined&&at('143')!==undefined)cells.push([at('141'),at('143')].sort((p,q)=>p-q))
+  const junction=d=>cells.some(([a,b])=>d>=a-1&&d<=b+1)||key.startsWith('K1')&&Math.abs(d-at('139'))<480||key.startsWith('K1')&&at('141')!==undefined&&Math.abs(d-at('141'))<1500
   const measure=(a,z)=>{
     const {sweeps,solids,quads}=sink
     const heads=sweeps.filter(s=>s.key==='chrome'&&Math.max(...s.points.map(p=>p[1]))<.02&&Math.max(...s.points.map(p=>p[1]))>-.005&&
@@ -168,11 +175,14 @@ function inspect({key,dir,start,booking},stations){
     const probe=(points,what)=>{
       for(const [d,x,y] of points){
         const hit=inside(d,x,x,y,y)
-        if(hit)note('hit',d,hit.w-Math.abs(x-hit.x),what,hit.x)
+        // Up to 6 cm is within the accuracy of the swept width on a bend.
+        if(hit&&hit.w-Math.abs(x-hit.x)>.06)note('hit',d,hit.w-Math.abs(x-hit.x),what,hit.x)
       }
     }
     const reach=Math.max(...roads.flatMap(r=>[Math.abs(r.at(r.a)),Math.abs(r.at(r.z))]),0)+3
     for(const {shape,key,e,color} of solids){
+      // The ring round a shield bore. Its cap spans the opening below the rails.
+      if(color===0x89897f&&shape.type==='ExtrudeGeometry')continue
       const centre=local(e[12],e[13],e[14])
       const size=[0,4,8].map(i=>Math.hypot(e[i],e[i+1],e[i+2]))
       shape.boundingBox??(shape.computeBoundingBox(),0)
@@ -180,7 +190,7 @@ function inspect({key,dir,start,booking},stations){
       const r=Math.hypot(...ext)
       if(Math.abs(centre[1])>reach+r||centre[2]-r>high||centre[2]+r<low&&!deep)continue
       const vertices=shape.attributes.position
-      if(vertices.count>24&&Math.max(...size)>1.5){
+      if(shape.type==='ExtrudeGeometry'&&vertices.count>24&&Math.max(...size)>1.5){
         // An extruded front has an opening: follow its faces instead.
         const v=i=>[vertices.getX(i),vertices.getY(i),vertices.getZ(i)],index=shape.index,count=index?.count??vertices.count,points=[]
         for(let i=0;i<count;i+=3){
