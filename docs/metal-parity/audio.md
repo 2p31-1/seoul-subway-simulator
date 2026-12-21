@@ -82,9 +82,12 @@ iOS 시뮬레이터에서 녹음한 3호선 잠원 출발 150초는 음성이 �
 
 녹음은 128표본 묶음 단위로 진행되고 1/64초는 묶음의 정수배가 아니다. 그래서 한국어 문장의 끝이 프레임 경계에 걸리면 녹음을 시작한 시점에 따라 다음 영어 문장이 한 프레임(1/64초) 어긋날 수 있다. 같은 문장이 한 프레임 안에서 어긋난 것은 다른 프레임으로 세지 않고 따로 출력한다.
 
+`--live`의 웹 코드는 JavaScriptCore에서 돌고, 앱의 수학 함수는 Chrome과 같다. 두 엔진의 삼각 함수와 `Math.hypot`이 끝자리에서 달라 완화곡선의 곡률이 마지막 한 비트 다르고, 자동 제동에서 이 차이가 수백만분의 1까지 커진다. 그래서 비교할 때는 웹 쪽의 `Math`를 Chrome과 같은 `seoul_math.wasm`과 V8의 `hypot` 식으로 바꾼다.
+
 ```sh
 cargo build --release --locked --target-dir target --features web-oracle
 codesign -f -s - --entitlements jit.entitlements target/release/seoul-metal   # 웹 쪽이 빨라짐
+cargo build -p seoul-math --release --target wasm32-unknown-unknown --target-dir target
 node scripts/sound-parity.mjs <결과 폴더>
 ```
 

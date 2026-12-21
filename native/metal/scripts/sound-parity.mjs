@@ -1,9 +1,10 @@
 // The sound of the app without JavaScript against the web game in the app.
-//   node scripts/sound-parity.mjs OUT [file.txt ...] [--app target/release/seoul-metal]
+//   node scripts/sound-parity.mjs OUT [file.txt ...] [--app target/release/seoul-metal] [--kept]
 // Both play the same keys. What they tell the mixer and the voices has to be
 // the same for every display frame. No device is opened.
 // The web's part is slow unless the app is signed with jit.entitlements, and
-// is kept in OUT: delete <name>-web.txt to record it again.
+// is kept in OUT: delete <name>-web.txt to record it again. With --kept both
+// sides are read from OUT and nothing is played.
 import {spawnSync} from 'node:child_process'
 import {existsSync,mkdirSync,readFileSync,readdirSync,writeFileSync} from 'node:fs'
 import {basename,dirname,join,resolve} from 'node:path'
@@ -11,6 +12,7 @@ import {fileURLToPath} from 'node:url'
 
 const here=dirname(fileURLToPath(import.meta.url)),argv=process.argv.slice(2)
 const at=argv.indexOf('--app'),app=resolve(at<0?join(here,'../target/release/seoul-metal'):argv.splice(at,2)[1])
+const old=argv.indexOf('--kept'),kept=old>=0&&!!argv.splice(old,1)
 const out=resolve(argv.shift()),folder=join(here,'play/sound')
 const files=argv.length?argv:readdirSync(folder).sort().map(f=>join(folder,f))
 const db=JSON.parse(readFileSync(join(here,'../../../public/data/seoul.json')))
@@ -38,12 +40,18 @@ function trips(text){
     // The web reports a derailment before the emergency brake applies. The
     // sound of a derailment does not depend on the brakes.
     .replace(/air: \S+ (cut_out.*)cylinder: \S+ (.*derailment: Some)/g,'$1$2')
+    .replace(/pump: \S+ (pump_at.*derailment: Some)/g,'$1')
     // `--live` passes the end of the music on in two messages. Either way it
     // fades in 18 ms, as in src/seoul/transfer-music.ts.
     .replaceAll('music-volume 0 0.018\nmusic-stop 0.02\n','music-stop 0.018\n')
   const list=[]
   for(const frame of same.split('tick\n')){
     const lines=frame.split('\n').filter(l=>l&&!l.startsWith('layer '))
+    // A derailment ends with two frames at one moment. The web says only in
+    // the second that the ride is over, the app in both. Nothing is mixed in
+    // between, and the sound of a derailment goes by the last one.
+    const crash=lines.flatMap((l,i)=>l.startsWith('frame ')&&l.includes('derailment: Some')?[i]:[])
+    for(const i of crash.slice(0,-1).reverse())lines.splice(i,1)
     const open=lines.indexOf('ride true')
     if(open>=0){
       list.at(-1)?.push(lines.slice(0,open))
@@ -57,6 +65,19 @@ function trips(text){
     return all.slice(first,end<0?undefined:end+1)
   })
 }
+// The web runs in JavaScriptCore here. Its sines and hypot are not those of Chrome, which
+// the app follows, and the last bit of a curve of the track grows to a few
+// millionths of a brake pressure. Give it the functions of Chrome, as in
+// scripts/port/chrome-math.mjs. The file comes from
+//   cargo build -p seoul-math --release --target wasm32-unknown-unknown --target-dir target
+const wasm=process.env.PORT_MATH_WASM??join(here,'../target/wasm32-unknown-unknown/release/seoul_math.wasm')
+if(!existsSync(wasm))throw Error('seoul_math.wasm이 없음: '+wasm)
+const math=`js {const f=new WebAssembly.Instance(new WebAssembly.Module(new Uint8Array([${[...readFileSync(wasm)]}]))).exports;`+
+  `for(const n of ['sin','cos','tan','asin','acos','atan','exp','expm1','log','log1p','log2','log10','cbrt','asinh','sinh','tanh'])Math[n]=x=>f['js_'+n](+x);`+
+  `Math.atan2=(y,x)=>f.js_atan2(+y,+x);`+
+  // As V8 adds the squares: scaled by the largest, with what was lost carried on.
+  `Math.hypot=(...a)=>{a=a.map(v=>Math.abs(+v));const top=Math.max(0,...a);if(a.length<2||!(top>0&&top<Infinity))return top;`+
+  `let sum=0,lost=0;for(const v of a){const n=v/top,add=n*n-lost,next=sum+add;lost=next-sum-add;sum=next}return Math.sqrt(sum)*top}}\n`
 /** How far two lines are apart: infinitely, or by their worst number. */
 function gap(x,y){
   const number=/-?\d+(?:\.\d+)?(?:e-?\d+)?/g
@@ -86,12 +107,13 @@ let failed=false
 for(const file of files){
   const name=basename(file,'.txt'),text=readFileSync(file,'utf8')
   const live=join(out,name+'-live.play'),own=join(out,name+'-native.play')
-  writeFileSync(live,web(text))
+  writeFileSync(live,math+web(text))
   // The first frame of the trip does not count for `--native`, which goes on
   // as soon as the scene is there. Its `down` and `up` take no frame either.
   writeFileSync(own,text.replace(/^(depart|down|up) .*$/gm,'$&\nrun 0.01'))
-  const kept=join(out,name+'-web.txt')
-  const there=existsSync(kept)?trips(readFileSync(kept,'utf8')):play('--live',live,kept),ours=play('--native',own,join(out,name+'-native.txt'))
+  const reference=join(out,name+'-web.txt'),result=join(out,name+'-native.txt')
+  const there=existsSync(reference)?trips(readFileSync(reference,'utf8')):play('--live',live,reference)
+  const ours=kept?trips(readFileSync(result,'utf8')):play('--native',own,result)
   if(there.length!==ours.length)throw Error(`${name}: 운행 ${there.length}개와 ${ours.length}개`)
   for(const [n,a] of there.entries()){
     const b=ours[n]
