@@ -377,6 +377,79 @@ pub fn station_doors(
     fixed(cursor, z);
 }
 // type Bench=(d:number,x:number,s:number)=>void
+// See docs/seoul-station-survey.md. Only the outside edge of a plain
+// side platform is eligible. Distances and spacing are estimates.
+#[derive(serde::Deserialize)]
+struct Glazing(f64, f64, f64, String, String);
+static SIDE_WINDOWS: std::sync::LazyLock<HashMap<String, Glazing>> = std::sync::LazyLock::new(|| {
+    serde_json::from_str(include_str!("../../../../../src/seoul/station-glazing.json")).unwrap()
+});
+
+#[allow(clippy::too_many_arguments)]
+fn window_wall(b: &Batch, st: &Platform, x: f64, s: f64, a: f64, z: f64, f: f64, roof: f64) -> bool {
+    if st.layout.as_deref() != Some("side") || st.siding.is_some() || st.side != -1. {
+        return false;
+    }
+    let route = &b.course.line.code;
+    let key = format!("{}/{}", route.get(..2).unwrap_or(route), st.stop.code);
+    let Some(Glazing(low, high, pitch, paint, style)) = SIDE_WINDOWS.get(&key) else {
+        return false;
+    };
+    let frame = u32::from_str_radix(&paint[1..], 16).unwrap();
+    let panel = station_survey(route, &st.stop.code).tile.unwrap_or(0xd4d7d5);
+    let (sill, head, q) = (f + low, f + high, x - s * 0.064);
+    let rail = |height: f64, depth: f64| {
+        b.sweep(Mat::PAINT, a, z, &[P(q, height - depth / 2.), P(q, height + depth / 2.), P(x + s * 0.024, height + depth / 2.)], frame, 1., 3.2);
+    };
+    b.sweep(Mat::BASE, a, z, &[P(x, -1.3), P(x, sill), P(q, sill), P(q, f)], panel, 1., 3.2);
+    b.sweep(Mat::GLASS, a, z, &[P(x, sill), P(x, head)], if style == "aqua" { 0x7ac4cc } else { 0xb8d0dc }, 1., 3.2);
+    if style != "truss" {
+        b.sweep(Mat::BASE, a, z, &[P(x, head), P(x, roof), P(q, roof), P(q, head)], panel, 1., 3.2);
+    }
+    for y in [sill, head] {
+        rail(y, 0.078);
+    }
+    if style == "slider" {
+        for y in [f + 1.28, f + 1.86] {
+            rail(y, 0.063);
+        }
+    } else if style != "strip" && style != "truss" && style != "louver" {
+        rail((sill + head) / 2., 0.042);
+    }
+    if style == "tile" {
+        rail(f + low / 2., 0.017);
+    }
+    if style == "louver" {
+        for y in js::upto(head + 0.11, roof - 0.04, 0.127) {
+            rail(y, 0.044);
+        }
+    }
+    let n = js::ceil((z - a) / pitch);
+    let step = (z - a) / n;
+    for i in js::through(0., n, 1.) {
+        let d = a + i * step;
+        let post = i % 4. == 0.;
+        let bottom = if post || style == "strip" || style == "tile" { f } else { sill };
+        let top = if post || style == "strip" || style == "truss" { roof } else { head };
+        b.box_(Mat::PAINT, d, x - s * 0.033, (top + bottom) / 2., if post { 0.146 } else { 0.094 }, top - bottom, if post { 0.106 } else { 0.054 }, frame);
+        if i == n {
+            continue;
+        }
+        if style == "slider" {
+            b.box_(Mat::STEEL, d + step * 0.5, x - s * 0.046, f + 1.57, 0.083, 0.58, 0.055, 0x656f74);
+        }
+        if style == "truss" || style == "brace" {
+            let brace = style == "brace";
+            let y = if brace { f + 0.08 } else { head };
+            let v = x - s * (if brace { 0.17 } else { 0.074 });
+            let odd = i % 2. != 0.;
+            b.rod(Mat::PAINT, b.coord(d, v, if odd { roof } else { y }), b.coord(d + step, v, if odd { y } else { roof }),
+                  if brace { 0.105 } else { 0.04 }, frame, if brace { 0. } else { 0.073 });
+        }
+    }
+    true
+}
+
 pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f: f64, gap: f64, bench: Bench) {
     if b.course.line.code == "K2" && st.stop.code == "237" && aprons.len() == 2 {
         dangsan_station(b, st, aprons, labels, f, gap);
@@ -452,6 +525,9 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     let gyeongui = c.line.code.starts_with("Kc") || c.line.code.starts_with("Ki");
     let green = b.course.line.code.starts_with("K2");
     let survey = station_survey(&c.line.code, &st.stop.code);
+    // At 2^16 m an f32 step is wider than the usual sign-to-board gap.
+    let origin = b.frame(st.d);
+    let extra = if origin.x.abs().max(origin.z.abs()) >= 65536. { 0.015 } else { 0. };
     let fascia = survey.fascia.unwrap_or(if seobinggo {
         0x277566
     } else if noryangjin {
@@ -544,7 +620,9 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                     b.box_(Mat::STEEL, d, inner, (roof + f) / 2., 0.022, roof - f, 0.016, 0x818587);
                 }
             }
-        } else if fence != 0. && !campus && !bosan {
+        } else if fence != 0. && !campus && !bosan
+            && !window_wall(b, st, if fence < 0. { left } else { right }, fence, a, z, f, roof)
+        {
             let x = if fence < 0. { left } else { right };
             b.sweep(
                 Mat::CEMENT,
@@ -898,7 +976,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                     }
                     let q = x + o * (r + 0.024);
                     b.box_(Mat::BASE, d, q, f + 1.6, 0.06, 0.586, 0.45, 0x8f9395);
-                    b.face(labels.pole, d, q + o * 0.035, f + 1.6, 0.414, 0.55, o * HALF, WHITE, 0.);
+                    b.face(labels.pole, d, q + o * (0.035 + extra), f + 1.6, 0.414, 0.55, o * HALF, WHITE, 0.);
                 }
             }
             if stair_bay || i == bays - 1. {
@@ -932,7 +1010,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                         b.face(
                             labels.name_for(o == st.side),
                             mid,
-                            x + o * 0.072,
+                            x + o * (0.072 + extra),
                             y,
                             3.38,
                             0.704,
@@ -953,7 +1031,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                         b.face(
                             labels.ads[((i / 2. + (o + 1.)) % 4.) as usize],
                             mid,
-                            x + o * 0.075,
+                            x + o * (0.075 + extra),
                             f + 1.36,
                             1.4,
                             1.4,
@@ -974,7 +1052,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 for o in [-1., 1.] {
                     b.face(
                         sign,
-                        at + o * 0.091,
+                        at + o * (0.091 + extra),
                         x,
                         y,
                         2.38,

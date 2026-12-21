@@ -1,6 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import db from '../public/data/seoul.json' with {type:'json'}
+import glazing from '../src/seoul/station-glazing.json' with {type:'json'}
 import observations from '../src/seoul/station-survey.json' with {type:'json'}
 import {departure,seoulNetwork} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
@@ -37,17 +38,23 @@ test('station finishes address real route and platform pairs and never fall back
 })
 
 // Record the geometry requests without mounting a scene or uploading meshes.
-function outdoor(route,id,dir){
-  const {plan,tracks}=departure(db,route,dir===1?0:db[route].stops.length-1,dir)
-  const c=new Course(plan.line,dir,tracks),st=c.stations.find(s=>s.stop.code===id)
+let cached
+function outdoor(route,id,dir,change){
+  if(cached?.line.code!==route||cached.dir!==dir){
+    const {plan,tracks}=departure(db,route,dir===1?0:db[route].stops.length-1,dir)
+    cached=new Course(plan.line,dir,tracks)
+  }
+  const c=cached,st=c.stations.find(s=>s.stop.code===id)
   assert.ok(st.outside)
   const gap=gapAt(c,st.d),e=st.edge
   const aprons=[{left:-e-st.width,right:-e,fence:-1},{left:gap+e,right:gap+e+st.width,fence:1}]
   const b=new Batch(c,{material:()=>({}),has:()=>false,set(){}})
   const calls={box:[],pole:[],sweep:[],rod:[],face:[]}
   for(const [method,list] of Object.entries(calls))b[method]=(...args)=>list.push(args)
-  const labels={nameFor:()=>'',ads:[],exit:'exit',led:'led',platform:'platform'}
-  openStation(b,st,aprons,labels,c.line.train.floor-.026,gap,()=>{})
+  const labels={nameFor:()=>'name',ads:['ad','ad','ad','ad'],exit:'exit',led:'led',platform:'platform',pole:'pole'}
+  const f=c.line.train.floor-.026
+  openStation(b,change?{...st,...change}:st,aprons,labels,f,gap,()=>{})
+  Object.assign(calls,{aprons,f,gap})
   return calls
 }
 
@@ -103,5 +110,51 @@ test('Bosan gable panels leave both tracks clear under the continuous roof light
     assert.ok(box.some(([mat,,,,w,,,color])=>mat==='paint'&&w===.23&&color===postColor))
     assert.equal(sweep.filter(([mat,,,points])=>mat==='glass'&&points[0][1]===7.82).length,2)
     assert.ok(rod.some(([mat,,,r,,w])=>mat==='steel'&&r===.046&&w===.079))
+  }
+})
+
+test('photographed window walls sit only behind plain side platforms in both directions',()=>{
+  const net=seoulNetwork(db)
+  const used=new Set()
+  for(const route of Object.keys(net))for(const dir of [1,-1]){
+    for(const {code:id} of net[route].stops){
+      const key=route.slice(0,2)+'/'+id
+      if(!(key in glazing))continue
+      const [sill,head,pitch,frame]=glazing[key]
+      assert.ok(sill>0&&head>sill&&pitch>0)
+      assert.match(frame,/^#[0-9a-f]{6}$/i)
+      const {sweep,f,aprons,gap}=outdoor(route,id,dir)
+      const windows=sweep.filter(([mat,,,,color])=>mat==='glass'&&(color===0xb8d0dc||color===0x7ac4cc))
+      assert.equal(windows.length,2,key)
+      for(const [i,[,,,points]] of windows.entries()){
+        const x=i===0?aprons[0].left:aprons[1].right
+        assert.deepEqual(points,[[x,f+sill],[x,f+head]])
+        assert.ok(x<-4||x>gap+4,key)
+      }
+      used.add(key)
+    }
+  }
+  assert.equal(used.size,Object.keys(glazing).length)
+  for(const change of [{siding:'outer'},{layout:'island'}]){
+    const {sweep}=outdoor('K1','100',1,change)
+    assert.ok(!sweep.some(([mat,,,,color])=>mat==='glass'&&color===0xb8d0dc))
+  }
+})
+
+test('distant signs on either world axis need extra space for float32 rounding',()=>{
+  const stations={K1S:['P165','P166','P169','P171','P177'],Kf:['P139'],KfG:['P139']}
+  for(const dir of [1,-1])for(const [route,ids] of Object.entries(stations))for(const id of ids){
+    const {face,box}=outdoor(route,id,dir)
+    const extra=id==='P165'?0:.015
+    const found=new Set()
+    for(const [key,d,x,y] of face){
+      const back={pole:0x8f9395,platform:0x22272b,led:0x22272b,name:0x4a5055,ad:0x575c63}[key]
+      if(!back)continue
+      const [,, , ,width,,length]=box.find(([,at,q,h,,,,color])=>color===back&&h===y&&Math.hypot(d-at,x-q)<.12)
+      const offset=key==='platform'||key==='led'?length/2+.006:width/2+(key==='name'?.004:.005)
+      assert.ok(box.some(([,at,q,h,,,,color])=>color===back&&h===y&&Math.abs(Math.hypot(d-at,x-q)-offset-extra)<1e-8))
+      found.add(key)
+    }
+    assert.ok(found.has('pole')&&found.has('platform')&&found.has('name'))
   }
 })

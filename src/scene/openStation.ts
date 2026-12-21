@@ -1,3 +1,4 @@
+import glazing from '../seoul/station-glazing.json' with {type:'json'}
 import {dangsanStation} from './dangsan.ts'
 import {stationSurvey} from './station-survey.ts'
 import {jayangStation} from './jayang.ts'
@@ -151,6 +152,46 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
   fixed(cursor,z)
 }
 
+// docs/seoul-station-survey.md links the platform views. Only model the
+// outside edge of a plain side platform. Dimensions are estimates in metres:
+// sill, head, frame spacing, frame paint and the visible division of the panes.
+const sideWindows:Record<string,(number|string)[]>=glazing
+function windowWall(b:Batch,st:Platform,x:number,s:number,a:number,z:number,f:number,roof:number){
+  if(st.layout!=='side'||st.siding||st.side!==-1)return false
+  const route=b.course.line.code,id=st.stop.code
+  const row=sideWindows[route.slice(0,2)+'/'+id]
+  if(!row)return false
+  const [low,high,pitch,paint,style]=row as [number,number,number,string,string]
+  const frame=parseInt(paint.slice(1),16),panel=stationSurvey(route,id).tile??0xd4d7d5
+  const sill=f+low,head=f+high,q=x-s*.064
+  const rail=(height:number,depth:number)=>{
+    b.sweep('paint',a,z,[[q,height-depth/2],[q,height+depth/2],[x+s*.024,height+depth/2]],frame)
+  }
+  b.sweep('base',a,z,[[x,-1.3],[x,sill],[q,sill],[q,f]],panel)
+  b.sweep('glass',a,z,[[x,sill],[x,head]],style==='aqua'?0x7ac4cc:0xb8d0dc)
+  if(style!=='truss')b.sweep('base',a,z,[[x,head],[x,roof],[q,roof],[q,head]],panel)
+  for(const y of [sill,head])rail(y,.078)
+  if(style==='slider'){
+    for(const y of [f+1.28,f+1.86])rail(y,.063)
+  }else if(style!=='strip'&&style!=='truss'&&style!=='louver')rail((sill+head)/2,.042)
+  if(style==='tile')rail(f+low/2,.017)
+  if(style==='louver')for(let y=head+.11;y<roof-.04;y+=.127)rail(y,.044)
+  const n=Math.ceil((z-a)/pitch),step=(z-a)/n
+  for(let i=0;i<=n;i++){
+    const d=a+i*step,post=i%4===0
+    const bottom=post||style==='strip'||style==='tile'?f:sill
+    const top=post||style==='strip'||style==='truss'?roof:head
+    b.box('paint',d,x-s*.033,(top+bottom)/2,post?.146:.094,top-bottom,post?.106:.054,frame)
+    if(i===n)continue
+    if(style==='slider')b.box('steel',d+step*.5,x-s*.046,f+1.57,.083,.58,.055,0x656f74)
+    if(style==='truss'||style==='brace'){
+      const brace=style==='brace',y=brace?f+.08:head,v=x-s*(brace?.17:.074)
+      b.rod('paint',b.coord(d,v,i%2?roof:y),b.coord(d+step,v,i%2?y:roof),brace?.105:.04,frame,brace?0:.073)
+    }
+  }
+  return true
+}
+
 type Bench=(d:number,x:number,s:number)=>void
 export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:number,gap:number,bench:Bench){
   if(b.course.line.code==='K2'&&st.stop.code==='237'&&aprons.length===2){
@@ -194,6 +235,10 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   const gyeongui=/^K[ci]/.test(b.course.line.code)
   const green=b.course.line.code.startsWith('K2')
   const survey=stationSurvey(b.course.line.code,st.stop.code)
+  // At 2^16 m the float32 vertex grid is 7.8125 mm. The normal 4–6 mm
+  // gap can put a decal behind its board at Cheonan or Namchuncheon.
+  const origin=b.frame(st.d)
+  const extra=Math.max(Math.abs(origin.x),Math.abs(origin.z))>=65536?.015:0
   const fascia=survey.fascia??(seobinggo?0x277566:noryangjin?0x4284b4:green?0x337867:suin?0xa8adb1:gyeonggang?0xc7cdce:gyeongui?0xadb5b9:labels.korail?0x2e5986:0x546780)
   const roof=hub?4.73:suin?5.42:gyeonggang?5.07:gyeongui?4.85:4.62
   for(const {left,right,fence} of aprons){
@@ -228,7 +273,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         for(let y=f+.13;y<roof;y+=.67)b.sweep('steel',a,z,[[inner-fence*.008,y],[inner-fence*.008,y+.016]],0x85898c)
         for(let d=a;d<z;d+=1.48)b.box('steel',d,inner,(roof+f)/2,.022,roof-f,.016,0x818587)
       }
-    }else if(fence&&!campus&&!bosan){
+    }else if(fence&&!campus&&!bosan&&!windowWall(b,st,fence<0?left:right,fence,a,z,f,roof)){
       const x=fence<0?left:right
       b.sweep('cement',a,z,[[x,-1.3,.5],[x,f+.32],[x-fence*.16,f+.32],[x-fence*.16,f]],0x9b9c98,2)
       for(const h of [.52,.89,1.27])b.sweep('steel',a,z,[[x,f+h],[x,f+h+.042],[x-fence*.062,f+h+.042]],0x858d93)
@@ -379,7 +424,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
           if(stairBay)continue
           const q=x+o*(r+.024)
           b.box('base',d,q,f+1.6,.06,.586,.45,0x8f9395)
-          b.face(labels.pole,d,q+o*.035,f+1.6,.414,.55,o*HALF)
+          b.face(labels.pole,d,q+o*(.035+extra),f+1.6,.414,.55,o*HALF)
         }
       }
       if(stairBay||i===bays-1)continue
@@ -392,7 +437,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         b.box('steel',mid,x,y,.136,.78,3.49,0x4a5055)
         for(const o of [-1,1]){
           b.box('steel',mid+o*1.26,x,(y+bar)/2,.063,Math.abs(bar-y),.063,0x888d92)
-          if(o!==fence)b.face(labels.nameFor(o===st.side),mid,x+o*.072,y,3.38,.704,o*HALF)
+          if(o!==fence)b.face(labels.nameFor(o===st.side),mid,x+o*(.072+extra),y,3.38,.704,o*HALF)
         }
       }else if(i%3===1&&!(gyeonggang&&Math.abs(Math.abs(mid-st.d)-20)<5))bench(mid,center,side)
       else if(i%6===2&&active){
@@ -400,7 +445,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         b.box('steel',mid,x,f+1.36,.14,1.48,1.48,0x575c63)
         for(const o of [-1,1]){
           b.box('steel',mid+o*.51,x,f+.33,.074,.66,.074,0x777f86)
-          if(o!==fence)b.face(labels.ads[(i/2+(o+1))%4],mid,x+o*.075,f+1.36,1.4,1.4,o*HALF)
+          if(o!==fence)b.face(labels.ads[(i/2+(o+1))%4],mid,x+o*(.075+extra),f+1.36,1.4,1.4,o*HALF)
         }
       }
       if(active&&i%2===0&&(!gyeonggang||i%6===0)){
@@ -410,7 +455,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         const at=d+.86
         b.box('rubber',at,x,y,2.49,screen?.756:.576,.17,0x22272b)
         for(const o of [-1,1]){
-          b.face(sign,at+o*.091,x,y,2.38,screen?.67:.484,o>0?PI:0)
+          b.face(sign,at+o*(.091+extra),x,y,2.38,screen?.67:.484,o>0?PI:0)
           b.box('steel',at,x+o*.83,(h+y)/2,.035,h-y,.035,0x74787b)
         }
       }

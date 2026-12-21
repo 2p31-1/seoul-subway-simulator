@@ -461,7 +461,7 @@
   {"route":"K6","id":"626","post":"round","postColor":"#deb15b","base":"#897963","lights":"cross","ceiling":"#ccb5a0","floor":"#b9afa8"},
   {"route":"K6","id":"627","post":"round","postColor":"#8daf62","lights":"cross","ceiling":"#bfa48c","floor":"#bbb4a6"},
   {"route":"K6","id":"628","lights":"cross","ceiling":"#c1a286","floor":"#a7928b"},
-  {"route":"K6","id":"629","post":"round","postColor":"#dea8a4","lights":"cross","ceiling":"#d2bfa7","floor":"#c5b9af"},
+  {"route":"K6","id":"629","post":"round","postColor":"#686976","base":"#332f35","lights":"cross","ceiling":"#d2bfa7","floor":"#c5b9af"},
   {"route":"K6","id":"630","post":"round","postColor":"#dddcd9","ceiling":"#cdbda6","floor":"#c7bca7"},
   {"route":"K6","id":"631","post":"round","postColor":"#e6c353","tile":"#dfd5c2","ceiling":"#dacdb8","floor":"#c8c3bf"},
   {"route":"K6","id":"632","tile":"#d4bda6","floor":"#cfbeac"},

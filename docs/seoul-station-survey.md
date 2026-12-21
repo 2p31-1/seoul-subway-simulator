@@ -7,6 +7,7 @@
 - 사진·영상 열은 이미지에서 판독한 항목을 나타낸다. 기록 열은 [기존 실사 대조](photo-audit/index.md)의 해당 행과 거기서 가져온 항목을 나타낸다. 사진 파일은 게임에 포함하지 않는다. 영상 링크는 확인한 장면에서 시작한다.
 - 기둥 단면은 원형과 각형으로 단순화했고 조명은 사진에서 확인한 대표 방향이나 형태 한 가지를 쓴다. 색상은 사진 조명과 마감의 영향을 받는 근사값이다. 망월사는 2014년 사진을 참고했다. 촬영 이후 개량, 방향별 차이, 정확한 색상과 치수는 확인되지 않았다.
 - 자료의 범위는 사진에서 보인 승강장 일부다. 역명판 근접 사진은 주변 벽색, 외부 사진은 처마와 골조 등 보이는 부분만 참고했다. 구조에 따라 기둥·측벽 등이 없거나 별도 모델로 그려지는 역에서는 일부 항목이 표시되지 않을 수 있다.
+- [외측 창벽](../src/seoul/station-glazing.json)은 아래 표의 사진을 참고해 노선과 역번호 조합 42곳의 창틀·유리·하부 벽을 구분한다. 높이와 간격은 사진으로 추정했으며 반대편을 확인하지 못한 곳은 같은 형태를 적용했다.
 
 | 계통 | 번호 | 역 | 사진·영상 | 기록 |
 |---|---|---|---|---|
@@ -334,7 +335,7 @@
 | K6 | 626 | 공덕 | [기둥 하단·천장·바닥·조명·단면·기둥색](https://commons.wikimedia.org/wiki/File:20260807_6호선_공덕역_승강장.jpg) | — |
 | K6 | 627 | 효창공원앞 | [천장·바닥·조명·단면·기둥색](https://commons.wikimedia.org/wiki/File:Q487828_Hyochang_Park_B07.jpg) | — |
 | K6 | 628 | 삼각지 | [천장·바닥·조명](https://commons.wikimedia.org/wiki/File:20260220_6호선_삼각지역_승강장.jpg) | — |
-| K6 | 629 | 녹사평 | [천장·바닥·조명](https://commons.wikimedia.org/wiki/File:Noksapyeong_Station_%28Seoul_Subway_Line_6%29_20230430_003.jpg) | [단면·기둥색](photo-audit/k58.md#L150) |
+| K6 | 629 | 녹사평 | [기둥 하단·천장·바닥·조명·단면·기둥색](https://commons.wikimedia.org/wiki/File:Noksapyeong_Station_%28Seoul_Subway_Line_6%29_20230430_003.jpg) | — |
 | K6 | 630 | 이태원 | [천장·바닥·단면·기둥색](https://commons.wikimedia.org/wiki/File:Q490082_Itaewon_A02.jpg) | — |
 | K6 | 631 | 한강진 | [천장·바닥·벽](https://commons.wikimedia.org/wiki/File:Seoul-metro-631-Hangangjin-station-platform-20181126-162100.jpg) | [단면·기둥색](photo-audit/k58.md#L152) |
 | K6 | 632 | 버티고개 | [바닥·벽](https://commons.wikimedia.org/wiki/File:20260807_버티고개역_승강장.jpg) | — |
