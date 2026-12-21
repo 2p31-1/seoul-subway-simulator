@@ -1,0 +1,127 @@
+import {Vector3} from 'three'
+import {canvasMap} from './materials.ts'
+import type {Batch} from './geometry.ts'
+import type {SeoulLand} from './seoul-land.ts'
+import entries from '../seoul/subway-entrances.json' with {type:'json'}
+
+// The map contains one public entrance regardless of the number of
+// services using the platforms below it. See docs/seoul-subway-entrances.md.
+type Entry=typeof entries[number]
+const tiles=new Map<string,Entry[]>()
+for(const item of entries){
+  const key=Math.floor(item.x/176)+','+Math.floor(item.z/176)
+  if(!tiles.has(key))tiles.set(key,[])
+  tiles.get(key)!.push(item)
+}
+
+export function subwayEntrances(b:Batch,land:Pick<SeoulLand,'ground'|'onTrack'>,tile:string){
+  for(const e of tiles.get(tile)??[]){
+    const {x,z,width:w,length:l,yaw,roof,wall,tint}=e
+    if(land.onTrack(x,z,w,l,-yaw))continue
+    const s=Math.sin(yaw),c=Math.cos(yaw),front=-l/2,back=l/2,edge=w/2-.13
+    const ground=(u:number,v:number)=>land.ground(x+c*u+s*v,z-s*u+c*v)
+    const grades=[ground(0,0)]
+    for(const u of [-edge,edge])for(const v of [front,back])grades.push(ground(u,v))
+    const low=Math.min(...grades),high=Math.max(...grades)
+    if(!Number.isFinite(low+high)||high-low>2.5)continue
+    const y=high+(e.curb?.52:.12)
+    const point=(u:number,h:number,v:number)=>new Vector3(x+c*u+s*v,y+h,z-s*u+c*v)
+    const box=(mat:string,u:number,h:number,v:number,a:number,bh:number,d:number,color:number)=>
+      b.block(mat,x+c*u+s*v,y+h,z-s*u+c*v,a,bh,d,color,yaw)
+    const frame=0x959fa0,dark=0x303b40
+    const canopy=roof!=='open',attached=roof==='wall',arch=roof==='arch'
+    const skirt=y-low+.25
+    box('granite',0,-skirt/2,0,w,skirt,l,0x999991)
+    // Local pavement extends to the free space between neighbouring map footprints.
+    const [left,right,ahead,rear]=e.apron
+    const pavement=(u:number,v:number)=>point(u,ground(u,v)-y+.05,v)
+    const inside=[point(-w/2,0,front),point(w/2,0,front),point(w/2,0,back),point(-w/2,0,back)]
+    const outside=[pavement(-w/2-left,front-ahead),pavement(w/2+right,front-ahead),
+      pavement(w/2+right,back+rear),pavement(-w/2-left,back+rear)]
+    for(const [i,distance] of [ahead,right,rear,left].entries()){
+      if(distance<=0)continue
+      const j=(i+1)%4
+      b.quad('tile',inside[i],inside[j],outside[j],outside[i],0xbfbcb6,1.2)
+    }
+    if(ahead>0){
+      const end=(u:number)=>point(u,ground(u,front-ahead)-y+.08,front-ahead)
+      b.quad('paint',point(-.15,.026,front),point(.15,.026,front),end(.15),end(-.15),0xf1c046)
+    }
+    box('paint',0,.014,front+.34,w-.43,.028,.29,0xf1c046)
+    if(attached||e.above){
+      box('glass',0,1.32,back-.12,w-.32,2.64,.12,0x738e94)
+      for(const side of [-1,1])box('steel',side*.05,1.33,back-.22,.055,2.66,.085,frame)
+    }else{
+      // Only the mouth is above the terrain. Keep the opaque pavement
+      // intact and use progressively darker tread strips at the threshold.
+      box('rubber',0,.015,.39,w-.31,.03,l-.84,0x1b2021)
+      for(let i=0;i<6;i++){
+        const v=front+.91+i*.305
+        box('granite',0,.099-i*.012,v,w-.49,.061,.304,0x787875-0x101010*i)
+        box('steel',0,.135-i*.012,v-.13,w-.58,.012,.033,0xb3b3af-0x151515*i)
+      }
+      box('granite',0,.485,back-.108,w-.25,.97,.2,0xbdbbb3)
+    }
+    for(const sign of [-1,1]){
+      const u=sign*edge
+      box('granite',u,.155,0,.22,.31,l,0x938f8b)
+      const glass=wall==='glass'
+      box(glass?'glass':wall,u,.657,0,glass?.048:.181,.71,l-.13,glass?0xc5dcdf:0xbebdb6)
+      box('steel',u,1.034,0,.195,.076,l,frame)
+      b.rod('steel',point(u-sign*.14,.86,front),point(u-sign*.14,.86,back),.037,frame)
+      const n=Math.ceil(l/1.97)
+      for(let i=0;i<=n;i++){
+        const v=front+.11+i*(l-.22)/n
+        box('steel',u,.679,v,.096,.78,.083,frame)
+        box('steel',u-sign*.07,.86,v,.17,.04,.04,frame)
+        if(canopy)box('steel',u,1.87,v,.112,1.89,.112,tint)
+      }
+      if(!canopy)continue
+      box('steel',u,2.79,0,.176,.167,l,tint)
+      box('lamp',u-sign*.098,2.697,0,.083,.056,l*.61,0xf3f4e6)
+      if(roof==='glass'||arch)box('glass',u,1.91,0,.029,1.69,l-.22,0x87bfc7)
+    }
+    if(arch){
+      const hp=(i:number,v:number)=>point(w*i/10,3.38-.022*i*i,v)
+      for(let i=-5;i<5;i++){
+        b.quad('glass',hp(i,front),hp(i,back),hp(i+1,back),hp(i+1,front),tint)
+        for(const v of [front+.06,0,back-.06])b.rod('steel',hp(i,v),hp(i+1,v),.047,frame)
+      }
+    }else if(canopy){
+      const glass=roof==='glass'
+      box(glass?'glass':'base',0,2.885,0,w,glass?.065:.235,l,tint)
+      for(const v of [front+.06,0,back-.06])box('steel',0,2.83,v,w,.117,.119,frame)
+    }
+    // The compact number panel sits on the canopy fascia, or on the
+    // free-standing post at an uncovered stair. Local +Z points inside.
+    const u=canopy?0:edge-.1,h=canopy?2.526:2.05,v=front+.097
+    if(!canopy)box('steel',u,1.1,v,.116,2.2,.125,dark)
+    const width=canopy?w-.4:.465,height=canopy?.463:1.68
+    box('rubber',u,h,v,width,height,.14,dark)
+    const key='Seoul exit '+e.node
+    if(!b.kit.has(key)){
+      const map=canvasMap(canopy?384:96,canopy?64:320,(p,w,h)=>{
+        p.fillStyle='#24353e';p.fillRect(0,0,w,h)
+        p.textAlign='center';p.textBaseline='middle'
+        const title=(text:string,x:number,y:number,size:number,width:number,color='#f8f7ee')=>{
+          p.fillStyle=color
+          p.font='700 '+size+'px Seoul,"Malgun Gothic",sans-serif'
+          p.fillText(text,x,y,width)
+        }
+        if(canopy){
+          title(e.station,150,22,34,270)
+          title(e.en,150,51,18,270)
+          title(e.exit,340,33,46,76,'#ffca34')
+        }else{
+          title(e.exit,48,36,54,84,'#ffca34')
+          title('출입구',48,78,20,88)
+          const chars=Array.from(e.station),pitch=Math.min(42,205/chars.length)
+          chars.forEach((ch,i)=>title(ch,48,201+pitch*(i-(chars.length-1)/2),pitch*.88,80))
+        }
+      })
+      b.kit.sign(key,map)
+    }
+    b.ownSign(key)
+    box(key,u,h,v-.074,width-.025,height-.024,.006,0xffffff)
+  }
+}

@@ -131,6 +131,7 @@ pub mod street_finish;
 pub mod street_signals;
 pub mod street_trees;
 pub mod street_walkers;
+pub mod subway_entrances;
 pub mod terminal_markers;
 pub mod traffic;
 pub mod train_contact;

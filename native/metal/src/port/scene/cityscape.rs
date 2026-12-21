@@ -16,6 +16,7 @@ use super::seoul_facades::{BARK, SeoulBlock, SeoulBlocks, dangsan_infill, seoul_
 use super::seoul_icons::{SeoulIcons, seoul_icon};
 use super::seoul_landmarks::{noryangjin_market, on_horizon};
 use super::street_finish::Streets;
+use super::subway_entrances::{has_entrance, subway_entrances};
 use crate::course::Course;
 use crate::js;
 use crate::material::Surfaces;
@@ -160,6 +161,7 @@ impl City {
                 b.courtyard(row, land, floor);
             }
         }
+        subway_entrances(&b.batch, land, k);
         if k == (-39, 20) {
             b.dangsan_street(land);
         }
@@ -384,7 +386,7 @@ impl Skyline {
         let mut missing: Vec<Key> = need
             .into_iter()
             .filter(|k| self.built.get(k).is_none_or(|b| b.0 != mode) && self.asked.get(k) != Some(&mode))
-            .filter(|k| !city.blocks.tile(*k).is_empty())
+            .filter(|k| !city.blocks.tile(*k).is_empty() || has_entrance(*k))
             .collect();
         missing.sort_by_key(|k| ((k.0 - here.0).abs().max((k.1 - here.1).abs()), *k));
         for k in missing {

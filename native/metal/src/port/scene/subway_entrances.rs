@@ -1,0 +1,263 @@
+//! src/scene/subway-entrances.ts
+use super::geometry::Batch;
+use super::land::Land;
+use crate::canvas::{Align, Baseline, Font, canvas_map, hex};
+use crate::geom::v3;
+use crate::material::{Mat, mat};
+use serde::Deserialize;
+use std::collections::HashMap;
+use std::sync::Arc;
+use std::sync::LazyLock;
+
+#[derive(Deserialize)]
+struct Entrance<'a> {
+    x: f64,
+    z: f64,
+    yaw: f64,
+    width: f64,
+    length: f64,
+    roof: &'a str,
+    wall: &'a str,
+    exit: &'a str,
+    node: &'a str,
+    station: &'a str,
+    en: &'a str,
+    tint: u32,
+    above: bool,
+    curb: bool,
+    apron: [f64; 4],
+}
+
+type Tile = (i32, i32);
+
+static TILES: LazyLock<HashMap<Tile, Vec<Entrance<'static>>>> = LazyLock::new(|| {
+    let entries: Vec<Entrance<'static>> = serde_json::from_str(include_str!("../../../../../src/seoul/subway-entrances.json")).unwrap();
+    let mut tiles = HashMap::<Tile, Vec<Entrance<'static>>>::new();
+    for e in entries {
+        let tile = ((e.x / 176.).floor() as i32, (e.z / 176.).floor() as i32);
+        tiles.entry(tile).or_default().push(e)
+    }
+    tiles
+});
+
+pub fn has_entrance(tile: Tile) -> bool {
+    TILES.contains_key(&tile)
+}
+
+pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
+    let Some(entries) = TILES.get(&tile) else { return };
+    for e in entries {
+        let (x, z, w, l, yaw, roof, wall, tint) = (e.x, e.z, e.width, e.length, e.yaw, e.roof, e.wall, e.tint);
+        if land.on_track(x, z, w, l, -yaw) {
+            continue;
+        }
+        let (s, c) = yaw.sin_cos();
+        let (front, back, edge) = (-l / 2., l / 2., w / 2. - 0.13);
+        let ground = |u: f64, v: f64| land.ground(x + c * u + s * v, z - s * u + c * v);
+        let mut low = ground(0., 0.);
+        let mut high = low;
+        for u in [-edge, edge] {
+            for v in [front, back] {
+                let y = ground(u, v);
+                low = low.min(y);
+                high = high.max(y);
+            }
+        }
+        if !(low + high).is_finite() || high - low > 2.5 {
+            continue;
+        }
+        let y = high + if e.curb { 0.52 } else { 0.12 };
+        let point = |u: f64, h: f64, v: f64| v3(x + c * u + s * v, y + h, z - s * u + c * v);
+        let block = |mat: Mat, u: f64, h: f64, v: f64, a: f64, bh: f64, d: f64, color: u32| {
+            b.block(mat, x + c * u + s * v, y + h, z - s * u + c * v, a, bh, d, color, yaw)
+        };
+        let (frame, dark) = (0x959fa0, 0x303b40);
+        let (canopy, attached, arch) = (roof != "open", roof == "wall", roof == "arch");
+        let skirt = y - low + 0.25;
+        block(Mat::GRANITE, 0., -skirt / 2., 0., w, skirt, l, 0x999991);
+        let [left, right, ahead, rear] = e.apron;
+        let pavement = |u, v| point(u, ground(u, v) - y + 0.05, v);
+        let inside = [
+            point(-w / 2., 0., front),
+            point(w / 2., 0., front),
+            point(w / 2., 0., back),
+            point(-w / 2., 0., back),
+        ];
+        let outside = [
+            pavement(-w / 2. - left, front - ahead),
+            pavement(w / 2. + right, front - ahead),
+            pavement(w / 2. + right, back + rear),
+            pavement(-w / 2. - left, back + rear),
+        ];
+        for (i, distance) in [ahead, right, rear, left].into_iter().enumerate() {
+            if distance <= 0. {
+                continue;
+            }
+            let j = (i + 1) % 4;
+            b.quad(Mat::TILE, inside[i], inside[j], outside[j], outside[i], 0xbfbcb6, 1.2);
+        }
+        if ahead > 0. {
+            let end = |u| point(u, ground(u, front - ahead) - y + 0.08, front - ahead);
+            b.quad(
+                Mat::PAINT,
+                point(-0.15, 0.026, front),
+                point(0.15, 0.026, front),
+                end(0.15),
+                end(-0.15),
+                0xf1c046,
+                1.,
+            );
+        }
+        block(Mat::PAINT, 0., 0.014, front + 0.34, w - 0.43, 0.028, 0.29, 0xf1c046);
+        if attached || e.above {
+            block(Mat::GLASS, 0., 1.32, back - 0.12, w - 0.32, 2.64, 0.12, 0x738e94);
+            for side in [-1., 1.] {
+                block(Mat::STEEL, side * 0.05, 1.33, back - 0.22, 0.055, 2.66, 0.085, frame)
+            }
+        } else {
+            block(Mat::RUBBER, 0., 0.015, 0.39, w - 0.31, 0.03, l - 0.84, 0x1b2021);
+            for i in 0..6 {
+                let v = front + 0.91 + i as f64 * 0.305;
+                block(
+                    Mat::GRANITE,
+                    0.,
+                    0.099 - i as f64 * 0.012,
+                    v,
+                    w - 0.49,
+                    0.061,
+                    0.304,
+                    0x787875 - 0x101010 * i,
+                );
+                block(
+                    Mat::STEEL,
+                    0.,
+                    0.135 - i as f64 * 0.012,
+                    v - 0.13,
+                    w - 0.58,
+                    0.012,
+                    0.033,
+                    0xb3b3af - 0x151515 * i,
+                );
+            }
+            block(Mat::GRANITE, 0., 0.485, back - 0.108, w - 0.25, 0.97, 0.2, 0xbdbbb3);
+        }
+        for sign in [-1., 1.] {
+            let u = sign * edge;
+            block(Mat::GRANITE, u, 0.155, 0., 0.22, 0.31, l, 0x938f8b);
+            let glass = wall == "glass";
+            let material = match wall {
+                "glass" => Mat::GLASS,
+                "tile" => Mat::TILE,
+                _ => Mat::GRANITE,
+            };
+            block(
+                material,
+                u,
+                0.657,
+                0.,
+                if glass { 0.048 } else { 0.181 },
+                0.71,
+                l - 0.13,
+                if glass { 0xc5dcdf } else { 0xbebdb6 },
+            );
+            block(Mat::STEEL, u, 1.034, 0., 0.195, 0.076, l, frame);
+            b.rod(
+                Mat::STEEL,
+                point(u - sign * 0.14, 0.86, front),
+                point(u - sign * 0.14, 0.86, back),
+                0.037,
+                frame,
+                0.,
+            );
+            let n = (l / 1.97).ceil();
+            for i in 0..=n as usize {
+                let v = front + 0.11 + i as f64 * (l - 0.22) / n;
+                block(Mat::STEEL, u, 0.679, v, 0.096, 0.78, 0.083, frame);
+                block(Mat::STEEL, u - sign * 0.07, 0.86, v, 0.17, 0.04, 0.04, frame);
+                if canopy {
+                    block(Mat::STEEL, u, 1.87, v, 0.112, 1.89, 0.112, tint)
+                }
+            }
+            if !canopy {
+                continue;
+            }
+            block(Mat::STEEL, u, 2.79, 0., 0.176, 0.167, l, tint);
+            block(Mat::LAMP, u - sign * 0.098, 2.697, 0., 0.083, 0.056, l * 0.61, 0xf3f4e6);
+            if roof == "glass" || arch {
+                block(Mat::GLASS, u, 1.91, 0., 0.029, 1.69, l - 0.22, 0x87bfc7)
+            }
+        }
+        if arch {
+            let hp = |i: f64, v: f64| point(w * i / 10., 3.38 - 0.022 * i * i, v);
+            for k in -5..5 {
+                let i = k as f64;
+                b.quad(Mat::GLASS, hp(i, front), hp(i, back), hp(i + 1., back), hp(i + 1., front), tint, 1.);
+                for v in [front + 0.06, 0., back - 0.06] {
+                    b.rod(Mat::STEEL, hp(i, v), hp(i + 1., v), 0.047, frame, 0.)
+                }
+            }
+        } else if canopy {
+            let glass = roof == "glass";
+            block(
+                if glass { Mat::GLASS } else { Mat::BASE },
+                0.,
+                2.885,
+                0.,
+                w,
+                if glass { 0.065 } else { 0.235 },
+                l,
+                tint,
+            );
+            for v in [front + 0.06, 0., back - 0.06] {
+                block(Mat::STEEL, 0., 2.83, v, w, 0.117, 0.119, frame)
+            }
+        }
+        let u = if canopy { 0. } else { edge - 0.1 };
+        let h = if canopy { 2.526 } else { 2.05 };
+        let v = front + 0.097;
+        if !canopy {
+            block(Mat::STEEL, u, 1.1, v, 0.116, 2.2, 0.125, dark)
+        }
+        let (width, height) = if canopy { (w - 0.4, 0.463) } else { (0.465, 1.68) };
+        block(Mat::RUBBER, u, h, v, width, height, 0.14, dark);
+        let name = format!("Seoul exit {}", e.node);
+        let key = mat(&name);
+        if !b.kit.has(key) {
+            let (pw, ph) = if canopy { (384., 64.) } else { (96., 320.) };
+            let map = canvas_map(pw, ph, |p, w, h| {
+                p.set_fill_style(hex(0x24353e));
+                p.fill_rect(0., 0., w, h);
+                p.set_text_align(Align::Center);
+                p.set_text_baseline(Baseline::Middle);
+                let title = |text: &str, x: f64, y: f64, size: f64, width: f64, color: u32| {
+                    p.set_fill_style(hex(color));
+                    p.set_font(Font::new(&["Seoul", "Malgun Gothic", "sans-serif"], 700, size));
+                    p.fill_text(text, x, y, width);
+                };
+                if canopy {
+                    title(e.station, 150., 22., 34., 270., 0xf8f7ee);
+                    title(e.en, 150., 51., 18., 270., 0xf8f7ee);
+                    title(e.exit, 340., 33., 46., 76., 0xffca34);
+                } else {
+                    title(e.exit, 48., 36., 54., 84., 0xffca34);
+                    title("출입구", 48., 78., 20., 88., 0xf8f7ee);
+                    let count = e.station.chars().count() as f64;
+                    let pitch = 42f64.min(205. / count);
+                    for (i, ch) in e.station.chars().enumerate() {
+                        title(
+                            &ch.to_string(),
+                            48.,
+                            201. + pitch * (i as f64 - (count - 1.) / 2.),
+                            pitch * 0.88,
+                            80.,
+                            0xf8f7ee,
+                        );
+                    }
+                }
+            });
+            b.kit.sign(&name, &Arc::new(map), 0.92);
+        }
+        b.own_sign(key);
+        block(key, u, h, v - 0.074, width - 0.025, height - 0.024, 0.006, 0xffffff);
+    }
+}
