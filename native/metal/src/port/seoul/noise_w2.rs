@@ -3,6 +3,14 @@ use super::noise::NoiseRow;
 
 #[rustfmt::skip]
 pub static ROWS: &[NoiseRow] = &[
+    // 서울교통공사 gPu-4oOsXZc 24:48, 25:12–25:30. The rear view at
+    // 25:12 reverses the two sides. Fractions run south from Dangsan.
+    ("K2", "당산", "영등포구청", 0.08, 0.16, 0., "bronze"),
+    ("K2", "당산", "영등포구청", 0.16, 0.23, -1., "bronze"),
+    ("K2", "당산", "영등포구청", 0.16, 0.23, 1., "bronzeGlass"),
+    ("K2", "당산", "영등포구청", 0.23, 0.45, 0., "bronzeGlass"),
+    ("K2", "당산", "영등포구청", 0.45, 0.60, 0., "cutting"),
+
     // bviM63c_P-0 00:36–01:18. 신대방 진입 감속 전후의 낮은 판만 반영.
     ("K2", "신림", "신대방", 0.48, 0.93, 1., "lowSand"),
     // gYbxI-d9Ia8 00:39–01:49 역방향 좌창, xg1M6zGOc2A 00:20 반대편.

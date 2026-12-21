@@ -1,5 +1,5 @@
 //! `src/seoul/noise.ts`.
-use super::{noise_w1, noise_w2, noise_w3};
+use super::{noise_w1, noise_w2, noise_w3, noise_w4};
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::{Mat, mat};
@@ -35,7 +35,7 @@ pub struct Strip {
 pub const DANGSAN_LENGTH: usize = 1360 / 5 + 1;
 pub fn dangsan(i: usize) -> [f64; 3] {
     if i <= 220 / 5 {
-        return [3.03, 0., 0.];
+        return [1.63, 0., 0.]; // gPu-4oOsXZc 24:15–18
     }
     let north = i as f64 - (1360. - 240.) / 5.;
     if north < 0. {
@@ -113,10 +113,10 @@ fn section(panels: &[Panel], post: u32, pitch: f64, bend: f64, foot: f64) -> Sec
             Mesh => {
                 let mut y = bottom;
                 while y < end {
-                    add(Mat::STEEL, color, vec![[0., y, 0.64], [0., y + 0.021, 1.]]);
+                    add(Mat::STEEL, color, vec![[lean(y), y, 0.64], [lean(y + 0.021), y + 0.021, 1.]]);
                     y += 0.13;
                 }
-                ribs.push([bottom, end, 0., 0.]);
+                ribs.push([bottom, end, lean(bottom), lean(end)]);
             }
             Flat | Vertical => {
                 let spacing = if face == Vertical {
@@ -168,6 +168,23 @@ fn curved(paint: u32, glass: u32, vertical: bool) -> Section {
 #[rustfmt::skip]
 fn build() -> Vec<(&'static str, Section)> {
     vec![
+        ("bronze", with_conduits(section(&[(3.66, 0x958476, Vertical)], 0xc1b7a9, 2.5, 0., 0.28), 0.53)),
+        ("bronzeGlass", with_conduits(section(&[(2.78, 0x827469, Vertical), (3.91, 0xc0bab2, Glass), (4.36, 0x655c54, Flat)], 0xb4afa7, 2.5, 0.17, 0.28), 0.53)),
+        ("cutting", section(&[(1.68, 0x695f55, Vertical), (2.62, 0xaebabc, Glass), (3.55, 0xaebabc, Glass), (3.86, 0x655d52, Flat)], 0x827c75, 2.5, 0.18, 0.86)),
+        ("arch", section(&[(2.13, 0x9e978e, Corrugated), (3.18, 0xb4beb9, Glass), (6.42, 0xaaa399, Corrugated)], 0x8a8783, 4., 0., 0.28)),
+        ("frost", section(&[(1.81, 0xe0dfd6, Flat), (2.97, 0xb6c2c1, Glass), (3.20, 0xadaca8, Flat)], 0xa6a49f, 3., 0., 0.28)),
+        ("frostLow", section(&[(1.69, 0xdddcd5, Flat), (2.26, 0xb6c2c1, Glass)], 0xabada8, 3., 0., 0.28)),
+        ("slate", section(&[(3.19, 0x798395, Flat)], 0x737778, 3., 0., 0.28)),
+        ("slateGlass", section(&[(1.44, 0x798395, Flat), (2.49, 0xbec4c4, Glass), (3.19, 0x70788c, Flat)], 0x777f87, 3., 0., 0.28)),
+        ("stoneRib", section(&[(5.6, 0xbcb1a2, Vertical)], 0xd8d2c5, 2.5, 0., 1.38)),
+        ("stepped", section(&[(1.93, 0xa29d94, Flat), (3.43, 0xb7b3a6, Flat)], 0x837c72, 5., 0., 0.28)),
+        ("blueRib", section(&[(2.03, 0x7f8c90, Vertical)], 0x626e72, 2.5, 0., 0.47)),
+        ("fieldFence", section(&[(1.71, 0x94c97c, Mesh), (2.11, 0x94c97c, Mesh)], 0x9bc988, 2.5, 0.28, 0.28)),
+        ("foldedGrey", section(&[(1.09, 0x686a6b, Flat), (2.5, 0xc2c1bd, Corrugated)], 0x7c7c7b, 2.5, 0., 0.28)),
+        ("foldedPale", section(&[(1.04, 0xbcbfc0, Flat), (2.19, 0xc2c1bd, Corrugated)], 0x7c7c7b, 2.5, 0., 0.28)),
+        ("topMesh", section(&[(2.24, 0xa09b93, Flat), (3.5, 0x65846d, Mesh)], 0x70786f, 3., 0., 0.28)),
+        ("skyGlass", section(&[(2.52, 0x86b1c0, Glass), (4.36, 0x94c5d6, Glass), (4.88, 0x83aab5, Glass)], 0x818d91, 2.5, 0.3, 0.61)),
+        ("greyBands", section(&[(2.28, 0xcacbc6, Flat), (2.49, 0x868887, Flat), (4.4, 0xc4c5c1, Flat)], 0x898d8e, 3., 0., 0.28)),
         ("grey", section(&[(3.18, 0xb8b6ac, Flat)], 0x737c7b, 3., 0., 0.28)),
         ("sand", section(&[(4.15, 0xc5af91, Flat)], 0x737c7b, 3., 0., 0.28)),
         ("mint", section(&[(1.27, 0x468d74, Flat), (1.91, 0x98b8b2, Glass), (3.5, 0x6eaa54, Flat)], 0x737c7b, 3., 0., 0.28)),
@@ -217,8 +234,7 @@ pub struct NoiseRun {
 }
 struct Cache(Vec<NoiseRun>);
 
-// network.ts centres intermediate stations, but a rotated loop still
-// begins/ends at the cab marker. Project its map pin onto that tangent.
+// Project the map pin onto the smoothed tangent at the loop seam.
 pub fn centre(c: &Course, p: &Platform) -> f64 {
     if !c.closed_circuit() || p.index != 0 && p.index != c.stations.len() - 1 {
         return p.d;
@@ -235,7 +251,7 @@ pub fn noise_runs(c: &Course, legacy: &dyn Fn(&str, &str) -> &'static [Run]) -> 
 fn find(c: &Course, legacy: &dyn Fn(&str, &str) -> &'static [Run]) -> Vec<NoiseRun> {
     let key = c.line.code.as_str();
     let rows: Vec<&NoiseRow> =
-        noise_w1::ROWS.iter().chain(noise_w2::ROWS).chain(noise_w3::ROWS).filter(|r| r.0 == key || r.0 == "Kf" && key == "KfG").collect();
+        noise_w1::ROWS.iter().chain(noise_w2::ROWS).chain(noise_w3::ROWS).chain(noise_w4::ROWS).filter(|r| r.0 == key || r.0 == "Kf" && key == "KfG").collect();
     let mut cuts: Vec<[f64; 2]> = spans(c).iter().map(|s| [s.a, s.b]).collect();
     let zones = &c.track.zones;
     for (i, zone) in zones.iter().enumerate() {

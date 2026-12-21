@@ -25,6 +25,7 @@ pub mod noise;
 pub mod noise_w1;
 pub mod noise_w2;
 pub mod noise_w3;
+pub mod noise_w4;
 pub mod pack;
 pub mod rail_curves;
 pub mod seongsu;

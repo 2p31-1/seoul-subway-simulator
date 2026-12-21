@@ -3,6 +3,7 @@ import {spans} from '../scene/bridges.ts'
 import {rows as east} from './noise-w1.ts'
 import {rows as west} from './noise-w2.ts'
 import {rows as gyeongchun} from './noise-w3.ts'
+import {rows as cab} from './noise-w4.ts'
 
 // Metres above rail, RGB, facing. Dimensions, pitch and paint are visual
 // estimates, not construction drawings. A bend starts at the last transom.
@@ -13,7 +14,7 @@ type Strip=[material:string,rgb:number,points:Point[]]
 // from the Dangsan platform end. The river channel has no acoustic face.
 // Each 5 m vertex is [top, inward return, cross tie height (0 if absent)].
 export const dangsan=Array.from({length:1360/5+1},(_,i)=>{
-  if(i<=220/5)return [3.03,0,0]
+  if(i<=220/5)return [1.63,0,0] // gPu-4oOsXZc 24:15–18
   const north=i-(1360-240)/5
   if(north<0)return [0,0,0]
   const top=1+4.78*Math.min(1,north/6)
@@ -51,8 +52,8 @@ function section(panels:Panel[],post=0x737c7b,pitch=3,bend=0,foot=.28){
       points.push([.045,end,.54])
       strips.push(['steel',color,points])
     }else if(face==='mesh'){
-      for(let y=bottom;y<end;y+=.13)strips.push(['steel',color,[[0,y,.64],[0,y+.021,1]]])
-      ribs.push([bottom,end,0,0])
+      for(let y=bottom;y<end;y+=.13)strips.push(['steel',color,[[lean(y),y,.64],[lean(y+.021),y+.021,1]]])
+      ribs.push([bottom,end,lean(bottom),lean(end)])
     }else{
       const spacing=face==='vertical'?.85:pitch===2?.23:.51
       const rows=Math.ceil(height/spacing)
@@ -86,6 +87,25 @@ function curved(paint:number,glass:number,vertical=false){
     [4.25,glass,'glass']],vertical?0x4a5966:0x596869,2,.32)
 }
 export const sections={
+  bronze:withConduits(section([[3.66,0x958476,'vertical']],0xc1b7a9,2.5),.53),
+  bronzeGlass:withConduits(section([[2.78,0x827469,'vertical'],[3.91,0xc0bab2,'glass'],
+    [4.36,0x655c54]],0xb4afa7,2.5,.17),.53),
+  cutting:section([[1.68,0x695f55,'vertical'],[2.62,0xaebabc,'glass'],[3.55,0xaebabc,'glass'],
+    [3.86,0x655d52]],0x827c75,2.5,.18,.86),
+  arch:section([[2.13,0x9e978e,'corrugated'],[3.18,0xb4beb9,'glass'],[6.42,0xaaa399,'corrugated']],0x8a8783,4),
+  frost:section([[1.81,0xe0dfd6],[2.97,0xb6c2c1,'glass'],[3.20,0xadaca8]],0xa6a49f,3),
+  frostLow:section([[1.69,0xdddcd5],[2.26,0xb6c2c1,'glass']],0xabada8,3),
+  slate:section([[3.19,0x798395]],0x737778,3),
+  slateGlass:section([[1.44,0x798395],[2.49,0xbec4c4,'glass'],[3.19,0x70788c]],0x777f87,3),
+  stoneRib:section([[5.6,0xbcb1a2,'vertical']],0xd8d2c5,2.5,0,1.38),
+  stepped:section([[1.93,0xa29d94],[3.43,0xb7b3a6]],0x837c72,5),
+  blueRib:section([[2.03,0x7f8c90,'vertical']],0x626e72,2.5,0,.47),
+  fieldFence:section([[1.71,0x94c97c,'mesh'],[2.11,0x94c97c,'mesh']],0x9bc988,2.5,.28),
+  foldedGrey:section([[1.09,0x686a6b],[2.5,0xc2c1bd,'corrugated']],0x7c7c7b,2.5),
+  foldedPale:section([[1.04,0xbcbfc0],[2.19,0xc2c1bd,'corrugated']],0x7c7c7b,2.5),
+  topMesh:section([[2.24,0xa09b93],[3.5,0x65846d,'mesh']],0x70786f,3),
+  skyGlass:section([[2.52,0x86b1c0,'glass'],[4.36,0x94c5d6,'glass'],[4.88,0x83aab5,'glass']],0x818d91,2.5,.3,.61),
+  greyBands:section([[2.28,0xcacbc6],[2.49,0x868887],[4.4,0xc4c5c1]],0x898d8e,3),
   grey:section([[3.18,0xb8b6ac]]),
   sand:section([[4.15,0xc5af91]]),
   mint:section([[1.27,0x468d74],[1.91,0x98b8b2,'glass'],[3.5,0x6eaa54]]),
@@ -124,12 +144,11 @@ export const sections={
 type Style=keyof typeof sections
 export type NoiseRow=[route:string,from:string,to:string,start:number,end:number,side:-1|0|1,style:Style]
 export type NoiseRun={first:number,last:number,side:number,style:Style}
-const surveyed=[...east,...west,...gyeongchun]
+const surveyed=[...east,...west,...gyeongchun,...cab]
 type Runs=Record<string,[number,number,-1|0|1,Style][]>
 const cache=new WeakMap<Course,NoiseRun[]>()
 
-// network.ts centres intermediate stations, but a rotated loop still
-// begins/ends at the cab marker. Project its map pin onto that tangent.
+// Project the map pin onto the smoothed tangent at the loop seam.
 export function centre(c:Course,p:Platform){
   if(!c.closedCircuit||p.index!==0&&p.index!==c.stations.length-1)return p.d
   const f=c.frame(p.d)

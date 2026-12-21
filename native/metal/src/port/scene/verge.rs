@@ -252,21 +252,36 @@ fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis) {
     let c = &*b.course;
     let dir = c.dir;
     let origin = if dir > 0. { run.first } else { run.last } - dir * if side * dir * c.layout_sign((a + z) / 2.) > 0. { 67. } else { 0. };
-    let x = |d: f64| side * (js::max(side * axis(d), outer_rail(c, d, side)) + setback);
-    let base = if outer_rail(c, (a + z) / 2., side) > 6. { -12. } else { -1.58 };
-    b.sweep_with(
-        Mat::CEMENT,
-        a,
-        z,
-        &[P3(-0.17, base, 0.28), P3(-0.17, -0.48, 0.52), P3(-0.17, foot, 0.72), P(0.17, foot), P3(0.17, -0.48, 0.52), P3(0.17, base, 0.28)],
-        0xa49c8f,
-        2.6,
-        2.,
-        Sweep { shift: Some(&x), ..Sweep::default() },
-    );
-    // Carry the plinth back to the viaduct slab, outside the OCS feet.
-    let slab = [P(-side * (setback - 2.6), -0.51), P(-side * 0.17, -0.51)];
-    b.sweep_with(Mat::CEMENT, a, z, &slab, 0x96948b, 2., 2., Sweep { shift: Some(&x), ..Sweep::default() });
+    // The retaining wall carries the panes while cables follow the track.
+    let cutting = style == "cutting";
+    let at = (run.first + run.last) / 2.;
+    let mounted = cutting || matches!(style, "topMesh" | "frost") && c.surface_level(at) > c.frame(at).y;
+    let sill = if style == "topMesh" { 2.24 } else { foot };
+    let offset = if mounted { 2.83 } else { setback };
+    let x = |d: f64| side * (js::max(side * axis(d), outer_rail(c, d, side)) + offset);
+    let lift = |d: f64| if mounted { js::max(0., c.surface_level(d) - c.frame(d).y + 0.86 - sill) } else { 0. };
+    let height = |d: f64, _: f64, y: f64| y + lift(d);
+    if cutting {
+        for y in [0.55, 0.67, 0.79] {
+            let cable = [P(-side * 0.23, y - 0.035), P(-side * 0.30, y - 0.03), P(-side * 0.30, y + 0.03), P(-side * 0.23, y + 0.035)];
+            b.sweep_with(Mat::STEEL, a, z, &cable, 0x46433f, 2., 2., Sweep { shift: Some(&x), ..Sweep::default() });
+        }
+    } else if !mounted {
+        let base = if outer_rail(c, (a + z) / 2., side) > 6. { -12. } else { -1.58 };
+        b.sweep_with(
+            Mat::CEMENT,
+            a,
+            z,
+            &[P3(-0.17, base, 0.28), P3(-0.17, -0.48, 0.52), P3(-0.17, foot, 0.72), P(0.17, foot), P3(0.17, -0.48, 0.52), P3(0.17, base, 0.28)],
+            0xa49c8f,
+            2.6,
+            2.,
+            Sweep { shift: Some(&x), ..Sweep::default() },
+        );
+        // Carry the plinth back to the viaduct slab, outside the OCS feet.
+        let slab = [P(-side * (offset - 2.6), -0.51), P(-side * 0.17, -0.51)];
+        b.sweep_with(Mat::CEMENT, a, z, &slab, 0x96948b, 2., 2., Sweep { shift: Some(&x), ..Sweep::default() });
+    }
     // Align panel joints to the wall, not the 60 m streaming boundaries.
     let joints = |pitch: f64, draw: &dyn Fn(f64)| {
         let count = ((run.last - run.first) / pitch).ceil();
@@ -283,6 +298,26 @@ fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis) {
             i += 1.;
         }
     };
+    // One row of dividers between the two tracks (gPu-4oOsXZc 25:12).
+    if side > 0. && matches!(style, "bronze" | "bronzeGlass" | "cutting") {
+        let mid = |d: f64| axis(d) / 2.;
+        let panels = [P(-0.057, -0.39), P(-0.057, 0.91), P(0.057, 0.91), P(0.057, -0.39)];
+        b.sweep_with(Mat::CEMENT, a, z, &panels, 0xb5aca3, 2., 2., Sweep { shift: Some(&mid), ..Sweep::default() });
+        joints(2.5, &|d| b.box_(Mat::COLUMN, d, mid(d), 0.29, 0.15, 1.34, 0.08, 0xe1dbca));
+    }
+    // Gyeonggi Gwangju: corrugated shoulders, open hoops above both tracks.
+    if style == "arch" {
+        let roof = [P(0., top), P(-side * 0.14, 7.62), P(-side * 0.5, 8.45), P(-side * 1.09, 9.04)];
+        b.sweep_with(Mat::STEEL, a, z, &roof, 0xaaa399, 2., 2., Sweep { shift: Some(&x), ..Sweep::default() });
+        joints(pitch, &|d| {
+            let p = |u: f64, y: f64| b.coord(d, x(d) - side * u, y);
+            let mid = axis(d) - side * 2.15; // Half the spacing before Chowol.
+            let ribs = [p(0., top), p(0.14, 7.62), p(0.5, 8.45), p(1.09, 9.04), p(2.81, 9.74), b.coord(d, mid, 10.05)];
+            for pair in ribs.windows(2) {
+                b.rod(Mat::STEEL, pair[0], pair[1], 0.075, post, 0.13);
+            }
+        });
+    }
     let patina = |d: f64, _x: f64, y: f64| 0.91 + 0.06 * js::cos(d * 0.73) + 0.03 * js::cos(d * 2.7) - 0.29 * js::exp(-y * 1.8);
     for strip in strips {
         let key = strip.material;
@@ -302,20 +337,27 @@ fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis) {
             strip.color,
             if panel { 2.3 } else { 2.6 },
             2.,
-            Sweep { shift: Some(&x), lum: if panel { Some(&patina) } else { None }, uv_origin: origin, ..Sweep::default() },
+            Sweep {
+                shift: Some(&x),
+                lum: if panel { Some(&patina) } else { None },
+                uv_origin: origin,
+                height: if mounted { Some(&height) } else { None },
+                ..Sweep::default()
+            },
         );
     }
     if !ribs.is_empty() {
         joints(0.2, &|d| {
+            let rise = lift(d);
             for [y, h, u, v] in ribs {
                 let low = x(d) + side * (u - 0.036);
                 let high = x(d) + side * (v - 0.036);
                 b.quad(
                     Mat::STEEL,
-                    b.coord(d, low, *y),
-                    b.coord(d + 0.028, low, *y),
-                    b.coord(d + 0.028, high, *h),
-                    b.coord(d, high, *h),
+                    b.coord(d, low, *y + rise),
+                    b.coord(d + 0.028, low, *y + rise),
+                    b.coord(d + 0.028, high, *h + rise),
+                    b.coord(d, high, *h + rise),
                     post,
                     1.,
                 );
@@ -326,16 +368,17 @@ fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis) {
         if *cast {
             return b.box_(Mat::BASE, d, x(d), 1.18, 0.316, 1.87, 0.029, 0x767778);
         }
-        let mid = (knee + foot) / 2.;
+        let rise = lift(d);
+        let mid = (knee + foot) / 2. + rise;
         b.box_(Mat::BASE, d, x(d), mid, 0.16, knee - foot, 0.103, post);
         for s in [-1., 1.] {
             b.box_(Mat::STEEL, d, x(d) + s * 0.087, mid, 0.025, knee - foot, 0.153, post);
         }
-        b.box_(Mat::STEEL, d, x(d), foot + 0.04, 0.255, 0.09, 0.26, 0x605e57);
+        b.box_(Mat::STEEL, d, x(d), foot + 0.04 + rise, 0.255, 0.09, 0.26, 0x605e57);
         if js::truthy(bend) {
             let lean = side * js::atan2(bend, top - knee);
             let height = js::hypot(&[bend, top - knee]);
-            b.box_r(Mat::STEEL, d, x(d) - side * bend / 2., (knee + top) / 2., 0.185, height, 0.14, post, 0., 0., lean);
+            b.box_r(Mat::STEEL, d, x(d) - side * bend / 2., (knee + top) / 2. + rise, 0.185, height, 0.14, post, 0., 0., lean);
         }
     });
 }

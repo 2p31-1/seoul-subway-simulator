@@ -161,11 +161,28 @@ function barrier(b:Batch,run:ReturnType<typeof barriers>[number],side:number,axi
   const {a,z,style}=run
   const {strips,ribs,cast,top,knee,foot,bend,pitch,post,setback}=sections[style]
   const dir=b.course.dir,origin=(dir>0?run.first:run.last)-dir*(side*dir*b.course.layoutSign((a+z)/2)>0?67:0)
-  const x=(d:number)=>side*(Math.max(side*axis(d),outerRail(b.course,d,side))+setback)
-  const base=outerRail(b.course,(a+z)/2,side)>6?-12:-1.58
-  b.sweep('cement',a,z,[[-.17,base,.28],[-.17,-.48,.52],[-.17,foot,.72],[.17,foot],[.17,-.48,.52],[.17,base,.28]],0xa49c8f,2.6,2,x)
-  // Carry the plinth back to the viaduct slab, outside the OCS feet.
-  b.sweep('cement',a,z,[[-side*(setback-2.6),-.51],[-side*.17,-.51]],0x96948b,2,2,x)
+  // In the cutting the screen sits on the existing retaining wall. The
+  // cable brackets stay at rail level while the panes rise with the street.
+  const cutting=style==='cutting'
+  // On the Goyang and Incheon cuts the concrete is already part of the
+  // formation. Keep the mesh on its coping, even on a descending ramp.
+  const at=(run.first+run.last)/2
+  const mounted=cutting||(style==='topMesh'||style==='frost')&&b.course.surfaceLevel(at)>b.course.frame(at).y
+  const sill=style==='topMesh'?2.24:foot
+  const offset=mounted?2.83:setback
+  const x=(d:number)=>side*(Math.max(side*axis(d),outerRail(b.course,d,side))+offset)
+  const lift=(d:number)=>mounted?Math.max(0,b.course.surfaceLevel(d)-b.course.frame(d).y+.86-sill):0
+  const height=mounted?(d:number,_:number,y:number)=>y+lift(d):undefined
+  if(cutting){
+    for(const y of [.55,.67,.79]){
+      b.sweep('steel',a,z,[[-side*.23,y-.035],[-side*.30,y-.03],[-side*.30,y+.03],[-side*.23,y+.035]],0x46433f,2,2,x)
+    }
+  }else if(!mounted){
+    const base=outerRail(b.course,(a+z)/2,side)>6?-12:-1.58
+    b.sweep('cement',a,z,[[-.17,base,.28],[-.17,-.48,.52],[-.17,foot,.72],[.17,foot],[.17,-.48,.52],[.17,base,.28]],0xa49c8f,2.6,2,x)
+    // Carry the plinth back to the viaduct slab, outside the OCS feet.
+    b.sweep('cement',a,z,[[-side*(offset-2.6),-.51],[-side*.17,-.51]],0x96948b,2,2,x)
+  }
   // Align panel joints to the wall, not the 60 m streaming boundaries.
   const joints=(pitch:number,draw:(d:number)=>void)=>{
     const count=Math.ceil((run.last-run.first)/pitch),span=(run.last-run.first)/count
@@ -175,6 +192,24 @@ function barrier(b:Batch,run:ReturnType<typeof barriers>[number],side:number,axi
       if(d>=a)draw(d)
     }
   }
+  // The rear-facing cut at 25:12 shows one line of pale dividers between
+  // the tracks. Draw it once, on the midpoint of the 3.86 m track spacing.
+  if(side>0&&(style==='bronze'||style==='bronzeGlass'||cutting)){
+    const mid=(d:number)=>axis(d)/2
+    b.sweep('cement',a,z,[[-.057,-.39],[-.057,.91],[.057,.91],[.057,-.39]],0xb5aca3,2,2,mid)
+    joints(2.5,d=>b.box('column',d,mid(d),.29,.15,1.34,.08,0xe1dbca))
+  }
+  // Gyeonggi Gwangju: corrugated shoulders and open hoops spanning
+  // the two tracks. Only the ribs cross the catenary at the crown.
+  if(style==='arch'){
+    b.sweep('steel',a,z,[[0,top],[-side*.14,7.62],[-side*.5,8.45],[-side*1.09,9.04]],0xaaa399,2,2,x)
+    joints(pitch,d=>{
+      const p=(u:number,y:number)=>b.coord(d,x(d)-side*u,y)
+      // Half the track spacing on the straight before Chowol.
+      const ribs=[p(0,top),p(.14,7.62),p(.5,8.45),p(1.09,9.04),p(2.81,9.74),b.coord(d,axis(d)-side*2.15,10.05)]
+      for(let j=1;j<ribs.length;j++)b.rod('steel',ribs[j-1],ribs[j],.075,post,.13)
+    })
+  }
   const patina=(d:number,_x:number,y:number)=>.91+.06*Math.cos(d*.73)+.03*Math.cos(d*2.7)-.29*Math.exp(-y*1.8)
   for(const [key,color,points] of strips){
     if(key==='acrylic'&&!b.kit.has(key))b.kit.set(key,new T.MeshStandardMaterial({
@@ -182,22 +217,23 @@ function barrier(b:Batch,run:ReturnType<typeof barriers>[number],side:number,axi
     }))
     const panel=key==='absorber'
     b.sweep(panel?acousticPanel(b):key,a,z,points.map(([u,y,k])=>[side*u,y,k]),color,
-      panel?2.3:2.6,2,x,panel?patina:undefined,false,undefined,origin)
+      panel?2.3:2.6,2,x,panel?patina:undefined,false,undefined,origin,height)
   }
   if(ribs.length)joints(.2,d=>{
+    const rise=lift(d)
     for(const [y,h,u,v] of ribs){
       const low=x(d)+side*(u-.036),high=x(d)+side*(v-.036)
-      b.quad('steel',b.coord(d,low,y),b.coord(d+.028,low,y),
-        b.coord(d+.028,high,h),b.coord(d,high,h),post)
+      b.quad('steel',b.coord(d,low,y+rise),b.coord(d+.028,low,y+rise),
+        b.coord(d+.028,high,h+rise),b.coord(d,high,h+rise),post)
     }
   })
   joints(pitch,d=>{
     if(cast)return b.box('base',d,x(d),1.18,.316,1.87,.029,0x767778)
-    const mid=(knee+foot)/2
+    const rise=lift(d),mid=(knee+foot)/2+rise
     b.box('base',d,x(d),mid,.16,knee-foot,.103,post)
     for(const s of [-1,1])b.box('steel',d,x(d)+s*.087,mid,.025,knee-foot,.153,post)
-    b.box('steel',d,x(d),foot+.04,.255,.09,.26,0x605e57)
-    if(bend)b.box('steel',d,x(d)-side*bend/2,(knee+top)/2,.185,Math.hypot(bend,top-knee),.14,post,0,0,side*Math.atan2(bend,top-knee))
+    b.box('steel',d,x(d),foot+.04+rise,.255,.09,.26,0x605e57)
+    if(bend)b.box('steel',d,x(d)-side*bend/2,(knee+top)/2+rise,.185,Math.hypot(bend,top-knee),.14,post,0,0,side*Math.atan2(bend,top-knee))
   })
 }
 
