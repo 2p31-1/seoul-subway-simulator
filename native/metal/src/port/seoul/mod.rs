@@ -33,6 +33,7 @@ pub mod stock;
 pub mod terminal;
 pub mod track_spacing;
 pub mod transfer_music;
+pub mod turnouts;
 pub mod yongsan_profile;
 #[cfg(test)]
 pub(crate) mod tests;

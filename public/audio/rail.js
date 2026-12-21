@@ -104,6 +104,19 @@ const seoulBands = {
   Kp:[[0,410,1140,.65],[4,566,1106,.65],[8,644,1084,.61],[11,704,1064,.57]],
 }
 
+// Air compressors: shaft or rotor frequency in Hz at full speed and the
+// relative levels of its first partials, then the share of broadband noise,
+// its beat with the shaft and the level. A piston machine thumps with every
+// stroke, a screw one hums at the mesh of its lobes, a scroll one is quiet.
+// Which fleet has which is an assumption by age; see docs/seoul-audio.md.
+const PUMPS = {
+  piston:{hz:24.3, partials:[.3,.52,.86,.21,.17,.4,.1,.13,.22], noise:.34, beat:.85, level:.15},
+  screw: {hz:49.2, partials:[.31,.12,.08,.1,.72,.05,.04,.06,.09,.38], noise:.27, beat:.2, level:.135},
+  scroll:{hz:48.7, partials:[.55,.34,.09,.12], noise:.16, beat:.12, level:.09},
+}
+const pumpOf = (code,number) => /^K[bj-np]/.test(code) ? 'scroll'
+  : /^K[45678a]/.test(code) || ['311047','5111'].includes(number) ? 'piston' : 'screw'
+
 const TAU = 2 * Math.PI
 const wave = new Float32Array(16384)
 for (let i = 0; i < wave.length; i++) wave[i] = Math.sin(TAU * i / wave.length)
@@ -559,11 +572,18 @@ export class RailMixer {
     this.fan = this.auxiliary = this.whistle = this.lastNote = 0
     this.voices = Array.from({ length:32 }, () => new Sample())
     this.loop = {}
+    // Curve of a turnout under the car, and how much it rocks the body.
+    this.turning = this.sway = 0
+    this.pump = PUMPS[pumpOf(this.code,number)]
+    this.pumpSpin = this.pumpGain = this.pumpPhase = this.pumpHiss = this.pumpAir = 0
+    this.purge = this.purgeAge = 0
     this.lastValve = this.lastClick = -10
     this.length = options.length || 20
     const b = this.length * .34, w = this.linear ? .94 : 1.055
     // Two wheelsets at each bogie, plus the closest bogie of the following car.
     this.axles = [b+w, b-w, -b+w, -b-w, -this.length+b+w, -this.length+b-w]
+    // The knocks of a turnout also carry from the bogie of the car in front.
+    this.ahead = [this.length-b+w, this.length-b-w]
     if (options.pcm) this.bank(options)
   }
 
@@ -669,6 +689,11 @@ export class RailMixer {
     if (msg.air !== undefined && (!previous || msg.carIndex !== previous.carIndex))
       this.pressure = msg.cylinder ?? msg.air*360
     if (msg.paused || !previous) return
+    // The compressor stops: the dryer blows its water out.
+    if (previous.pump && !msg.pump && this.pumpSpin > .5) {
+      this.purge = 1
+      this.purgeAge = 0
+    }
     if (msg.drive && msg.notch !== previous.notch && msg.camera === 'cab' && msg.at - this.lastClick > .055) {
       this.lastClick = msg.at
       this.play('relay', .21, .86+this.random()*.06, -.48)
@@ -775,13 +800,12 @@ export class RailMixer {
     if (this.levitated || this.tyres || speed < .32 || to <= from) return
     for (let i = 0; i < this.axles.length; i++) {
       // Vary seam strength along the right of way. Most welded seams are
-      // almost silent. Turnouts before the platforms produce a harder impact.
+      // almost silent.
       const axle = this.axles[i]
       const id = Math.floor((to + axle) / 25)
       if (id === Math.floor((from + axle) / 25)) continue
-      const special = Math.abs(this.goal.clearance - axle) < 45
       const wear = ((Math.imul(id, 16807) + 47) & 255) / 255
-      const severity = special ? .71 + .22*wear : id % 5 === 0 ? .95 : .1 + .68*wear*wear
+      const severity = id % 5 === 0 ? .95 : .1 + .68*wear*wear
       const near = i < 2 ? 1 : i < 4 ? .76 - this.cab*.32 : .31
       const grade = severity * near * Math.sqrt(unit(speed/15) / rate)
       const pan = (i < 2 ? .21 : -.27) + this.random()*.117
@@ -790,6 +814,86 @@ export class RailMixer {
       this.play('thump', (.19+this.outside*.19)*grade, .61 + pitch*.44, pan, this.time+.005)
       this.impact = Math.max(this.impact, grade)
       this.ringing = Math.max(this.ringing, grade)
+    }
+  }
+
+  // Every axle meets the tip of the blades, the entry of the guard rail and
+  // the gap in front of the nose of the crossing. Over the gap a wheel drops
+  // off one rail and climbs the next one: two blows, a gap apart.
+  turnouts(from, to, speed, rate) {
+    let turning = 0
+    const list = this.goal.turnouts
+    if (list && !this.levitated && !this.tyres) {
+      const car = this.goal.carIndex ?? 0
+      const last = car >= Math.round(2*this.goal.half/this.length) - 1
+      for (const t of list) {
+        const gap = .027*t.number
+        const near = Math.min(t.toe,t.frog)-1, far = Math.max(t.toe,t.frog)+12
+        const curved = t.turn ? 1.2 : 1
+        for (let i = 0; i < 8; i++) {
+          // No car behind the last one and none before the first.
+          if (i > 5 ? !car : i > 3 && last) continue
+          const axle = i > 5 ? this.ahead[i-6] : this.axles[i]
+          const a = from + axle, b = to + axle
+          if (t.turn && i < 4 && b > near && b < far) turning += .25*t.turn
+          if (b <= a || speed < .32) continue
+          const distance = i < 2 ? 1 : i < 4 ? .8 - this.cab*.3 : i < 6 ? .34 : .37 + .1*this.cab
+          const force = distance * curved * Math.sqrt(unit(speed/15) / rate)
+          const pan = i < 2 || i > 5 ? .19 : -.24
+          if (a < t.toe && t.toe <= b) this.strike('seam2', .41*force, 1.13, .9, pan)
+          if (a < t.frog-2.6 && t.frog-2.6 <= b) this.strike('seam3', .27*force, 1.52, 1.12, -pan)
+          if (a < t.frog-gap && t.frog-gap <= b) this.strike('seam1', .99*force, .93, .74, pan)
+          if (a < t.frog+gap && t.frog+gap <= b) this.strike('seam3', .81*force, 1.04, .86, pan)
+        }
+      }
+    }
+    this.turning = turning
+  }
+  strike(key, grade, pitch, depth, pan) {
+    const scatter = this.random()*.05
+    this.play(key, .46*grade, pitch+scatter, pan)
+    this.play('thump', (.23+this.outside*.17)*grade, depth+scatter, pan, this.time)
+    this.impact = Math.max(this.impact, grade)
+    this.ringing = Math.max(this.ringing, grade)
+  }
+
+  // Under the nearest car that has one. It runs up and down in simulated
+  // time, but keeps its pitch at every speed of the game.
+  compressor(left, right, offset, size, dt, rate) {
+    const {pump, pumpAt} = this.goal
+    this.pumpSpin = smooth(this.pumpSpin, pump ? 1 : 0, 1 - Math.exp(-dt*rate*(pump ? 3.1 : 4.6)))
+    if (!pump && this.pumpSpin < .0005) this.pumpSpin = 0
+    if (!this.pumpSpin && !this.purge) return
+    const {hz, partials, noise, beat, level} = this.pump
+    const apart = Math.abs(pumpAt)/8
+    const gain = (1 + .25*this.outside - .1*this.cab) / (1 + apart*apart)
+    const step = hz*(.22+.78*this.pumpSpin)/this.rate
+    const loud = level*this.pumpSpin*gain
+    const slew = 1 - Math.exp(-1/(this.rate*.02))
+    const low = 1 - Math.exp(-TAU*920/this.rate), wide = 1 - Math.exp(-TAU*2300/this.rate)
+    const age = rate/this.rate
+    // From the side windows a train lies left and right, else ahead.
+    const pan = Math.sign(pumpAt)*unit(apart*.4)*(.1+.5*this.window+.25*this.outside)
+    const l = Math.sqrt(1-pan), r = Math.sqrt(1+pan)
+    for (let i = offset, end = offset+size; i < end; i++) {
+      this.pumpGain += slew*(loud-this.pumpGain)
+      this.pumpPhase += step
+      if (this.pumpPhase >= 1) this.pumpPhase--
+      const n = this.random(), p = this.pumpPhase
+      this.pumpHiss += low*(n-this.pumpHiss)
+      this.pumpAir += wide*(n-this.pumpAir)
+      let tone = 0
+      for (let k = 0; k < partials.length; k++) tone += partials[k]*sin((k+1)*p)
+      const stroke = .5 + .5*sin(3*p)
+      let sample = this.pumpGain*(.42*tone + noise*this.pumpHiss*(1-beat+2*beat*stroke*stroke))
+      if (this.purge) {
+        const t = this.purgeAge
+        sample += .46*gain*ramp(0,.006,t)*(.8*Math.exp(-13*t)+.2*Math.exp(-3.4*t))*(n-this.pumpAir)
+        this.purgeAge += age
+        if (this.purgeAge > 1.6) this.purge = 0
+      }
+      left[i] += l*sample
+      right[i] += r*sample
     }
   }
 
@@ -815,7 +919,9 @@ export class RailMixer {
     const rail = movement * (.07 + run*.43) * (.81 + .25*tube) * (1-.44*outside) * contact
     const roar = tube * (.11 + .46*fast) * movement * (this.linear ? 1.17 : 1)
     const draft = movement * (.12 + .88*run) * (.044 + .15*window + .07*tube + .48*outside + .17*this.front + .02*cab)
-    const flange = this.levitated || this.tyres ? 0 : unit(Math.abs(steer) * 212) * ramp(3, 10, speed)
+    // The curve of a turnout is much sharper than the line's own.
+    const bend = steer + .0034*this.sway
+    const flange = this.levitated || this.tyres ? 0 : unit(Math.abs(bend) * 212) * ramp(3, 10, speed)
     // Let the descending regenerative sound lead. Only bring up sustained pad
     // friction for the low-speed portion of the stop.
     const braking = this.goal.air===undefined
@@ -830,9 +936,9 @@ export class RailMixer {
     field.roar.mix(data, left, right, offset, size, t, ratio, roar*rough, pace*.986, .16)
     field.draft.mix(data, left, right, offset, size, t, ratio, draft*rough, .8 + run*.37, side*.29*window)
     field.flange.mix(data, left, right, offset, size, t, ratio, flange * (this.linear ? .53 : .31),
-      .86 + .15*run, -.4 * clampCurve(steer))
+      .86 + .15*run, -.4 * clampCurve(bend))
     field.friction.mix(data, left, right, offset, size, t, ratio, friction, .79 + .16*run + .017*lfo,
-      -.34 * clampCurve(steer))
+      -.34 * clampCurve(bend))
     // Air displacement, wheels and the two ends of an opposing train follow
     // its relative position. Leave the field voice turning between encounters.
     const near = Number.isFinite(this.relative)
@@ -888,6 +994,7 @@ export class RailMixer {
     const friction = this.levitated || this.tyres ? 0 : ramp(.15, 1.15, speed)*(1-ramp(2,6,speed))*(this.goal?.air===undefined ? unit(brake) : this.air)
     const doorStep = (264 + 133*seal) * inv
     const lockStep = (1655 + 46*speed + 23*sin(this.liveTime*.87)) * inv
+    const creak = .13*Math.abs(this.sway)*ramp(.8,7,speed)*(1-.8*outside)*(.62+.38*sin(1.15*this.liveTime))
     const airborne = progress*progress * (.006 + outside*.016)
     const impactDecay = Math.exp(-inv*21), ringDecay = Math.exp(-inv*58)
     const inertia = 1 - Math.exp(-inv * TAU * 118)
@@ -948,7 +1055,8 @@ export class RailMixer {
       const fan = hum * (sin(this.fan) + .64*sin(2*this.fan) + .47*sin(3*this.fan))
       const servo = seal * (.008*sin(this.auxiliary) + .014*this.contact)
       const brakeTone = .011*friction*toneFlutter*(sin(this.whistle)+.23*sin(this.whistle*2 + rotorWobble))
-      const center = fan + bogie + wheelImpact + servo + brakeTone
+      const body = creak*(this.contact-this.floor)
+      const center = fan + bogie + wheelImpact + servo + brakeTone + body
       left[i] += center + motor + airborne*noise + .23*far
       right[i] += center + .84*motor + airborne*other + .43*far
     }
@@ -995,9 +1103,12 @@ export class RailMixer {
     this.error -= correction
     const next = this.position + Math.max(0, this.speed*dt*rate + correction)
     this.joints(this.position, next, this.speed, rate)
+    this.turnouts(this.position, next, this.speed, rate)
+    this.sway = smooth(this.sway, this.turning, 1 - Math.exp(-dt * 5))
     this.position = next
     this.recordings(left, right, offset, size)
     this.traction(left, right, offset, size, dt)
+    if (g.pump !== undefined) this.compressor(left, right, offset, size, dt, rate)
     if (this.buzzerAt!==-Infinity) this.buzzer(left,right,offset,size,paused?0:rate)
     this.space.process(left, right, offset, size, this.tunnel, this.station, this.outside, this.opening, this.level, this.code.startsWith('K'))
     if (!paused) this.time += dt * rate

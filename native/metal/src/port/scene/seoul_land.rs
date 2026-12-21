@@ -847,6 +847,7 @@ impl Land for SeoulLand {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::seoul::turnouts::{rows, turnouts_between};
     use crate::scene::yard_joins::{draw_joins, join_axes, join_openings, joins_between};
     use crate::oracle::{Value, check, course, joined, model};
     use std::collections::HashSet;
@@ -938,6 +939,7 @@ pub(crate) mod tests {
             };
             let openings = |j: &Join| Value::from(join_openings(&c, j.points[0][0] - 5., j.points[0][0] + 55., j.side));
             Value::object([
+                ("turnouts", Value::F64(rows(&turnouts_between(&c, 0., c.length)))),
                 ("joins", Value::List(joins.iter().map(numbers).collect())),
                 ("axes", Value::List(joins.iter().map(|j| join_axes(&c, j.points[1][0]).into()).collect())),
                 ("openings", Value::List(joins.iter().map(openings).collect())),

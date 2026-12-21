@@ -125,6 +125,16 @@ function layout(c:Course,st:Platform){
 }
 
 const plans=new WeakMap<Course,ReturnType<typeof layout>>()
+function planOf(c:Course,st:Platform){
+  if(!plans.has(c))plans.set(c,layout(c,st))
+  return plans.get(c)!
+}
+/** The yard's own roads at d, as far as the blades of their points. */
+export function oryuAxes(c:Course,d:number){
+  const st=oryu(c)
+  if(!st||!oryuSection(c,d))return []
+  return planOf(c,st).roads.filter(r=>r.start<=d&&d<=r.end).map(r=>r.axis(d))
+}
 export function oryuYard(b:Batch,a:number,z:number){
   const c=b.course,st=oryu(c)
   if(!st)return
@@ -132,8 +142,7 @@ export function oryuYard(b:Batch,a:number,z:number){
   a=Math.max(a,Math.min(left,right))
   z=Math.min(z,Math.max(left,right))
   if(a>=z)return
-  if(!plans.has(c))plans.set(c,layout(c,st))
-  const {roads,points,staging}=plans.get(c)!
+  const {roads,points,staging}=planOf(c,st)
   const stone=ballast(b.kit),g=railCentre(c.line.train.gauge)
   const shoulder=(d:number,sign:number)=>{
     const live=through(c,d)

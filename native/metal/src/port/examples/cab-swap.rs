@@ -160,7 +160,8 @@ fn main() {
     let display = display(&ride["display"]);
     let brakes = ride["brakes"].some().map(|v| {
         let mut b = BrakeBlend::new(&own.train);
-        (b.cut_out, b.regen, b.air) = (v["cutOut"].bool(), v["regen"].num(), v["air"].num());
+        (b.cut_out, b.compressor) = (v["cutOut"].bool(), v["compressor"].bool());
+        (b.regen, b.air) = (v["regen"].num(), v["air"].num());
         let car = |c: &Value| CarBrake { motor: c["motor"].bool(), bc: c["bc"].num(), mr: c["mr"].num(), regen: c["regen"].num() };
         b.cars = v["cars"].list().iter().map(car).collect();
         b

@@ -1,6 +1,8 @@
 //! What the mixer and the station PA hear of a ride (src/audio.ts).
 pub use crate::scene::derailment::Cause;
 use crate::js;
+use crate::seoul::brake_blend::compressor_car;
+use crate::seoul::turnouts::{Turnout, turnouts_between};
 use crate::seoul::announcement::{Order, Progress, StationPa, Voice};
 use crate::seoul::transfer_music::Tune;
 use crate::seoul::announcement_scripts::Occasion;
@@ -49,13 +51,18 @@ pub struct Frame {
     pub paused: bool,
     pub volume: f64,
     pub station: f64,
-    pub clearance: f64,
     pub tunnel: bool,
     pub curve: f64,
     pub power: f64,
     pub regen: f64,
     pub air: f64,
     pub cut_out: bool,
+    /// The air compressors run.
+    pub pump: bool,
+    /// The nearest of them ahead of the listener, in metres.
+    pub pump_at: f64,
+    /// As far as the axles heard at this car can get before the next frame.
+    pub turnouts: [Option<Turnout>; 6],
     pub car: usize,
     pub motor: bool,
     pub cylinder: f64,
@@ -79,13 +86,15 @@ impl Default for Frame {
             paused: false,
             volume: 0.,
             station: 0.,
-            clearance: f64::INFINITY,
             tunnel: false,
             curve: 0.,
             power: 0.,
             regen: 0.,
             air: 0.,
             cut_out: false,
+            pump: false,
+            pump_at: f64::INFINITY,
+            turnouts: [None; 6],
             car: 0,
             motor: true,
             cylinder: 0.,
@@ -122,6 +131,16 @@ pub fn acoustic_frame(sim: &Simulation, hearing: &Hearing) -> Frame {
         && !sim.auto_braking
         && !sim.changeover.as_ref().is_some_and(|c| c.traction_blocked);
     let blend = sim.brakes.as_ref();
+    // The nearest car with an air compressor, seen from the listener.
+    let mut pump_at = f64::INFINITY;
+    let count = train.count as usize;
+    for i in (0..count).filter(|i| blend.is_some() && compressor_car(count, *i)) {
+        let at = sim.position + course.half_train - course.length_of_car * (i as f64 + 0.5) - ear;
+        if at.abs() < pump_at.abs() {
+            pump_at = at;
+        }
+    }
+    let mut near = turnouts_between(course, centre - 40., centre + 50.).into_iter();
     let coach = blend.and_then(|b| b.cars.get(car));
     Frame {
         at: sim.elapsed,
@@ -135,13 +154,15 @@ pub fn acoustic_frame(sim: &Simulation, hearing: &Hearing) -> Frame {
         paused,
         volume,
         station: js::max(0., js::min(1., (25. - clearance) / 36.)),
-        clearance,
         tunnel: course.tunnel(ear),
         curve,
         power: if powered { js::max(0., sim.notch as f64 / 5.) } else { 0. },
         regen: blend.map_or(0., |b| b.regen),
         air: blend.map_or(0., |b| b.air),
         cut_out: blend.is_some_and(|b| b.cut_out),
+        pump: blend.is_some_and(|b| b.compressor),
+        pump_at,
+        turnouts: std::array::from_fn(|_| near.next()),
         car,
         motor: coach.is_some_and(|c| c.motor),
         cylinder: coach.map_or(0., |c| c.bc),
@@ -254,18 +275,20 @@ mod tests {
     use crate::lines::Journey;
     use crate::oracle::{Value, check, course};
     use crate::seoul::announcement::Language;
+    use crate::seoul::turnouts::rows;
     use std::sync::Arc;
 
     fn row(f: &Frame) -> Value {
         let on = |v: bool| v as u8 as f64;
         let d = f.derailment;
-        Value::F64(vec![
+        let near: Vec<Turnout> = f.turnouts.iter().flatten().copied().collect();
+        Value::F64([vec![
             f.at, f.speed, f.position, f.camera as u8 as f64, f.half, f.ear_offset, f.passing, f.rate, on(f.paused),
-            f.volume, f.station, f.clearance, on(f.tunnel), f.curve, f.power, f.regen, f.air, on(f.cut_out),
+            f.volume, f.station, on(f.tunnel), f.curve, f.power, f.regen, f.air, on(f.cut_out), on(f.pump), f.pump_at,
             f.car as f64, on(f.motor), f.cylinder, f.side, f.doors, on(f.drive), f.notch as f64,
             d.map_or(-1., |d| d.cause as u8 as f64), d.map_or(0., |d| d.speed), d.map_or(0., |d| d.side),
             d.map_or(0., |d| d.elapsed), d.map_or(0., |d| d.duration), d.map_or(0., |d| d.car as f64),
-        ])
+        ], rows(&near)].concat())
     }
     fn order(o: &Order) -> Vec<Value> {
         match o {

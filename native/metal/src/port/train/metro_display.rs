@@ -120,8 +120,8 @@ fn overdue(seconds: f64) -> String {
 /// with the controller and speed unchanged.
 pub fn brake_key(b: &BrakeBlend) -> Vec<i32> {
     let shown = |v: f64| if v > 0. && v < 0.01 { -1 } else { js::round(v * 100.) as i32 };
-    let mut key = Vec::with_capacity(3 + 3 * b.cars.len());
-    key.extend([i32::from(b.cut_out), shown(b.air), shown(b.regen)]);
+    let mut key = Vec::with_capacity(4 + 3 * b.cars.len());
+    key.extend([i32::from(b.cut_out), i32::from(b.compressor), shown(b.air), shown(b.regen)]);
     for c in &b.cars {
         key.extend([js::round(c.bc) as i32, js::round(c.mr) as i32, if c.motor { shown(c.regen) } else { -2 }]);
     }

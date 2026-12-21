@@ -33,10 +33,11 @@ const trips={
   ...Object.fromEntries(['overspeed','collision','buffer'].map((cause,i)=>['derailed '+cause,['K3','옥수',1,{camera:'cab',voices:[[0,all]],speech:well,
     ticks:3200,rate:i?1:2,derail:[2700-200*i,cause,2*i,i%2?-1:1]}]])),
 }
-const listener=({type,at,speed,position,camera,half,earOffset,passing,rate,paused,volume,station,clearance,tunnel,curve,power,regen,air,cutOut,
+const listener=({type,at,speed,position,camera,half,earOffset,passing,rate,paused,volume,station,tunnel,curve,power,regen,air,cutOut,pump,pumpAt,turnouts,
   carIndex,motor,cylinder,side,doors,drive,notch,derailment:d})=>type==='frame'&&Float64Array.from([at,speed,position,['cab','passenger','window','exterior','front'].indexOf(camera),
-  half,earOffset,passing,rate,paused,volume,station,clearance,tunnel,curve,power,regen,air,cutOut,carIndex,motor,cylinder,side,doors,drive,notch,
-  d?['overspeed','collision','buffer'].indexOf(d.cause):-1,d?.speed??0,d?.side??0,d?.elapsed??0,d?.duration??0,d?.car??0],Number)
+  half,earOffset,passing,rate,paused,volume,station,tunnel,curve,power,regen,air,cutOut,pump,pumpAt,carIndex,motor,cylinder,side,doors,drive,notch,
+  d?['overspeed','collision','buffer'].indexOf(d.cause):-1,d?.speed??0,d?.side??0,d?.elapsed??0,d?.duration??0,d?.car??0,
+  ...turnouts.flatMap(t=>[t.toe,t.frog,t.side,t.turn,t.number])],Number)
 
 async function ride([route,station,dir,setup]){
   const {plan,course,input}=await trip(route,station,dir)

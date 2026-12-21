@@ -1,6 +1,8 @@
 import {StationPA} from './seoul/announcement.ts'
 import type { Line } from './lines.ts'
 import type { Simulation, EventName } from './simulation.ts'
+import {compressorCar} from './seoul/brake-blend.ts'
+import {turnoutsBetween} from './seoul/turnouts.ts'
 
 type Listener = 'cab' | 'passenger' | 'window' | 'exterior' | 'front'
 type Command = ReturnType<typeof acousticFrame> | { type:'event'; name:EventName; at:number; side:number } | { type:'dispose' }
@@ -27,16 +29,26 @@ export function acousticFrame(sim:Simulation, camera:Listener, paused:boolean, v
   const braking = Math.max(0, drive ? -sim.notch / 8 : -sim.accel * 3.6 / course.line.brake)
   const blend = sim.brakes
   const listener = blend?.cars?.[index]
+  // The nearest car with an air compressor, seen from the listener.
+  let pumpAt = Infinity
+  const count = course.line.train.count ?? 1
+  for (let i = 0; blend && i < count; i++) if (compressorCar(count,i)) {
+    const at = sim.position + course.halfTrain - course.lengthOfCar * (i+.5) - ear
+    if (Math.abs(at) < Math.abs(pumpAt)) pumpAt = at
+  }
   // Gravity can accelerate a coasting train. On Seoul services, use the
   // actual power command and brake blend, including ATO and neutral sections.
   const powered = sim.phase === 'driving' && !sim.autoBraking && !sim.changeover?.tractionBlocked
   return {
     type:'frame' as const, at:sim.elapsed, speed:sim.speed, position:centre, camera,
     half:course.halfTrain, earOffset:ear - sim.position, passing,
-    rate, paused, volume, station, clearance, tunnel:Number(course.tunnel(ear)), curve,
+    rate, paused, volume, station, tunnel:Number(course.tunnel(ear)), curve,
     power:blend ? (powered ? Math.max(0,sim.notch/5) : 0) : Math.min(1,traction),
     brake:blend ? blend.regen + blend.air : Math.min(1.3, Math.max(braking, sim.autoBraking ? -sim.accel : 0)),
     regen:blend?.regen, air:blend?.air, cutOut:blend?.cutOut,
+    pump:blend?.compressor, pumpAt,
+    // As far as the axles heard at this car can get before the next frame.
+    turnouts:turnoutsBetween(course, centre-40, centre+50),
     carIndex:index, motor:listener?.motor, cylinder:listener?.bc,
     side:course.doorSide(nearest), doors:sim.doors, drive, notch:sim.notch,
     derailment:sim.derailment && {...sim.derailment},

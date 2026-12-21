@@ -28,6 +28,11 @@ pub fn is_motor(train: &TrainSpec, i: usize) -> bool {
     formation(train).is_none_or(|roles| roles[i] == b'M')
 }
 
+/// The compressors stand on the ends, and in the middle of ten cars.
+pub fn compressor_car(count: usize, i: usize) -> bool {
+    i == 0 || i == count - 1 || count == 10 && i == 5
+}
+
 /// Normalised braking effort; both air pressures are in kPa.
 #[derive(Clone, Debug)]
 pub struct BrakeBlend {
@@ -35,6 +40,9 @@ pub struct BrakeBlend {
     pub cut_out: bool,
     pub regen: f64,
     pub air: f64,
+    /// One governor starts and stops all compressors of the train. They
+    /// stand still without the overhead supply.
+    pub compressor: bool,
     motor_share: f64,
     charging: bool,
 }
@@ -45,7 +53,7 @@ impl BrakeBlend {
             .map(|i| CarBrake { motor: roles.is_none_or(|r| r[i] == b'M'), bc: 0., mr: 900., regen: 0. })
             .collect();
         let motor_share = cars.iter().filter(|c| c.motor).count() as f64 / cars.len() as f64;
-        Self { cars, cut_out: false, regen: 0., air: 0., motor_share, charging: false }
+        Self { cars, cut_out: false, regen: 0., air: 0., compressor: false, motor_share, charging: false }
     }
 
     pub fn update(&mut self, dt: f64, demand: f64, kmh: f64, emergency: bool, supplied: bool) {
@@ -56,6 +64,7 @@ impl BrakeBlend {
         let electric = (demand * 0.8 / share).min(1.) * fade;
         let regen = electric * share;
         let air = demand - regen;
+        self.compressor = self.charging && supplied;
         if !self.charging && !emergency && regen == self.regen && air == self.air && self.cars[0].bc <= 360. {
             return;
         }
@@ -73,5 +82,6 @@ impl BrakeBlend {
             lowest = lowest.min(car.mr);
         }
         self.charging = lowest < if self.charging { 900. } else { 850. };
+        self.compressor = self.charging && supplied;
     }
 }

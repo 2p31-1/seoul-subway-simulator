@@ -1,7 +1,7 @@
 import {gapAt,gimpoLead} from './way.ts'
 import {smoothstep} from '../lines.ts'
 import * as T from 'three'
-import type {Platform} from '../course.ts'
+import type {Course,Platform} from '../course.ts'
 import {Batch,HALF,PI,random} from './geometry.ts'
 import {tree} from './seoul-facades.ts'
 import type {signs} from './signs.ts'
@@ -354,14 +354,26 @@ function tracks(b:Batch,rows:Point[][],entry:number){
 
 // Short scissors in front of the terminal (OSM 226245407/422).
 // This is scenery only. The simulation continues on its assigned route.
-function scissors(b:Batch,st:Platform){
-  const c=b.course,center=st.d+c.dir*215,half=41
-  const a=center-half,z=center+half,w=railCentre(c.line.train.gauge)
+function scissorsPlan(c:Course,st:Platform){
+  const center=st.d+c.dir*215,half=41
+  const a=center-half,z=center+half
   const span=gapAt(c,center)
   const position=(d:number)=>{
     const t=Math.min(1,Math.max(0,(d-a)/(z-a)))
     return t*t*(3-2*t)
   }
+  return {center,half,a,z,span,position}
+}
+/** The two roads of the scissors at d. */
+export function scissorsAxes(c:Course,d:number){
+  const st=c.line.code==='K9'?c.nearest(d):undefined
+  if(st?.stop.code!=='901'||Math.abs(d-st.d-c.dir*215)>41)return []
+  const {span,position}=scissorsPlan(c,st)
+  return [span*position(d),span*(1-position(d))]
+}
+function scissors(b:Batch,st:Platform){
+  const c=b.course,w=railCentre(c.line.train.gauge)
+  const {center,half,a,z,span,position}=scissorsPlan(c,st)
   for(const k of [-1,1]){
     const shift=(d:number)=>span*(k<0?position(d):1-position(d))
     for(const x of [-w,w]){

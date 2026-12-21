@@ -114,7 +114,7 @@ impl<'a> Trip<'a> {
             brakes.cut_out = cut_out == 1.;
             brakes.update(dt, demand, kmh, emergency == 1., supplied == 1.);
             let [a, b] = [brakes.cars[0], brakes.cars[1]];
-            out.extend([brakes.regen, brakes.air, a.bc, a.mr, b.bc, b.mr, b.regen]);
+            out.extend([brakes.regen, brakes.air, a.bc, a.mr, b.bc, b.mr, b.regen, truth(brakes.compressor)]);
         }
         [("formation", formation.into()), ("brakes", Value::F64(out))]
     }

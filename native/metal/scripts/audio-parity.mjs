@@ -34,7 +34,7 @@ if(out==='--replay'){
       const {type,...msg}=commands[next][1]
       if(type==='open')mix=new RailMixer(hz,{...msg,index,pcm})
       // JSON has no infinity.
-      else mix?.receive({type,...msg,...type==='frame'&&{passing:msg.passing??Infinity,clearance:msg.clearance??Infinity}})
+      else mix?.receive({type,...msg,...type==='frame'&&{passing:msg.passing??Infinity}})
     }
     mix?.render(l,r,i,block)
   }
@@ -71,6 +71,14 @@ const scenarios={
   'k2-crossing':{sim:()=>{const s=trip('K2','강남',1);cruise(s,54,0,350);return s},seconds:10,
     camera:t=>['passenger','window','cab','front','exterior'][Math.min(4,Math.floor(t/2))],car:t=>t<4?3:0,
     passing:t=>Math.abs(170-38*t),at:(sim,t)=>{if(t===7)sim.setNotch(-9)}},
+  // The points before Changdong from two cars, and a curved turnout.
+  'k1-turnouts':{sim:()=>{const s=trip('K1','방학',1);const t=s.course.stations.find(p=>p.stop.name==='창동').d;cruise(s,65,0,t-s.position-330);return s},
+    seconds:14,camera:t=>t<6?'passenger':'cab',car:t=>t<6?4:0},
+  'k9-curved-turnout':{sim:()=>{const s=trip('K9','샛강',1);cruise(s,45,0,100);return s},seconds:10,camera:'window',car:5},
+  // Full applications at a stand until the governor starts the compressors,
+  // and on to where it stops them.
+  'k4-compressor':{sim:()=>{const s=trip('K4','사당',1);cruise(s,0,0);return s},seconds:34,camera:t=>t<18?'passenger':'exterior',car:5,
+    at:(sim,t)=>{if(t<4&&t%1===0)sim.setNotch(t%2?0:-8)}},
   'k1-regen-cutout':{sim:()=>{const s=trip('K1','서울역',1,'312014');cruise(s,42,-6,300);return s},seconds:6,camera:'cab',
     at:(sim,t)=>{if(t===2)sim.toggleRegen()}},
   ...Object.fromEntries(['overspeed','collision','buffer'].map((cause,i)=>['derail-'+cause,{

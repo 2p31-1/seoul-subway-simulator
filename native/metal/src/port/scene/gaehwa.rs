@@ -1,5 +1,5 @@
 //! src/scene/gaehwa.ts
-use crate::course::Platform;
+use crate::course::{Course, Platform};
 use crate::geom::*;
 use crate::js;
 use crate::lines::smoothstep;
@@ -553,18 +553,42 @@ fn tracks(b: &Batch, rows: &[&[Point]], entry: f64) {
 
 // Short scissors in front of the terminal (OSM 226245407/422).
 // This is scenery only. The simulation continues on its assigned route.
+struct Scissors {
+    center: f64,
+    half: f64,
+    a: f64,
+    z: f64,
+    span: f64,
+}
+impl Scissors {
+    fn new(c: &Course, st: &Platform) -> Self {
+        let center = st.d + c.dir * 215.;
+        let half = 41.;
+        Self { center, half, a: center - half, z: center + half, span: gap_at(c, center) }
+    }
+    fn position(&self, d: f64) -> f64 {
+        let t = js::min(1., js::max(0., (d - self.a) / (self.z - self.a)));
+        t * t * (3. - 2. * t)
+    }
+}
+/// The two roads of the scissors at d.
+pub fn scissors_axes(c: &Course, d: f64) -> Vec<f64> {
+    if c.line.code != "K9" {
+        return vec![];
+    }
+    let st = c.nearest(d);
+    if st.stop.code != "901" || (d - st.d - c.dir * 215.).abs() > 41. {
+        return vec![];
+    }
+    let plan = Scissors::new(c, st);
+    vec![plan.span * plan.position(d), plan.span * (1. - plan.position(d))]
+}
 fn scissors(b: &Batch, st: &Platform) {
     let c = &b.course;
-    let center = st.d + c.dir * 215.;
-    let half = 41.;
-    let a = center - half;
-    let z = center + half;
+    let plan = Scissors::new(c, st);
+    let Scissors { center, half, a, z, span } = plan;
     let w = rail_centre(c.line.train.gauge);
-    let span = gap_at(c, center);
-    let position = |d: f64| {
-        let t = js::min(1., js::max(0., (d - a) / (z - a)));
-        t * t * (3. - 2. * t)
-    };
+    let position = |d: f64| plan.position(d);
     for k in [-1., 1.] {
         let shift = |d: f64| span * (if k < 0. { position(d) } else { 1. - position(d) });
         for x in [-w, w] {

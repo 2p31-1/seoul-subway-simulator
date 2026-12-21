@@ -87,7 +87,7 @@ async function operate(spec){
   sim.brakes.update=function(...args){
     update.apply(this,args)
     const [a,b]=this.cars
-    asked.push([this.cutOut,...args]);brakes.push([this.regen,this.air,a.bc,a.mr,b.bc,b.mr,b.regen])
+    asked.push([this.cutOut,...args]);brakes.push([this.regen,this.air,a.bc,a.mr,b.bc,b.mr,b.regen,+this.compressor])
   }
   const formation=sim.brakes.cars.map(x=>x.motor)
   const controls=[],state=[],trajectory=[],guided=[],cab=[],others=[]

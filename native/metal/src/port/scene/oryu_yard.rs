@@ -283,6 +283,14 @@ fn layout(c: &Course, st: &Platform) -> Plan {
     Plan { fan, equipment, ..plan }
 }
 
+/// The yard's own roads at d, as far as the blades of their points.
+pub fn oryu_axes(c: &Course, d: f64) -> Vec<f64> {
+    let Some(st) = oryu(c).filter(|_| oryu_section(c, d)) else { return vec![] };
+    let plan = c.memo.get(|| layout(c, st));
+    let sections = &Sections::new(c);
+    let here = |(_, r): &(usize, &Road)| r.start <= d && d <= r.end;
+    plan.roads.iter().enumerate().filter(here).map(|(i, _)| plan.axis(sections, Yard(i), d)).collect()
+}
 pub fn oryu_yard(b: &Batch, a: f64, z: f64) {
     let c = &b.course;
     let Some(st) = oryu(c) else { return };

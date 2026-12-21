@@ -41,7 +41,7 @@ function trip(sim){
     changeover:c?{power:c.power,signal:c.signal,neutral:c.neutral,blocked:c.tractionBlocked,
       distance:finite(c.distance),notice:c.notice,location:c.location,
       canSwitchPower:c.canSwitchPower,canSwitchSignal:c.canSwitchSignal}:null,
-    brakes:b?{regen:b.regen,air:b.air,cutOut:b.cutOut,cars:b.cars}:null,
+    brakes:b?{regen:b.regen,air:b.air,cutOut:b.cutOut,compressor:b.compressor,cars:b.cars}:null,
     derailment:derailment??null,
     results:sim.results.length,score:sim.results.at(-1)??null
   }
