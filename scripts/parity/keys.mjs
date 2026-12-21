@@ -242,7 +242,7 @@ if(browser)try{
     if(word==='run')await page.evaluate(seconds=>{
       const g=window.__parity
       if(!g||g.stage==='off')return
-      for(let i=0;i<64*seconds&&g.stage==='on';i++){const phase=g.sim.phase;g.sim.step(g.rate/64);if(g.sim.phase!==phase)g.host.branch?.(g.sim);if(g.sim.phase==='end')g.pause(true)}
+      for(let i=0;i<64*seconds&&g.stage==='on';i++){const phase=g.sim.phase;g.remember();g.sim.step(g.rate/64);if(g.sim.phase!==phase)g.host.branch?.(g.sim);if(g.sim.phase==='end')g.pause(true)}
       g.hud.update(g.rate)
     },Number(rest[0]))
     else if(word==='derail')await page.evaluate(()=>{
@@ -302,6 +302,8 @@ if(browser)try{
       await page.keyboard.press('Tab')
       if(rest.includes('shift'))await page.keyboard.up('Shift')
     }
+    // A key which ends the trip shows the report with the next frame.
+    await page.evaluate(()=>{const g=window.__parity;if(g?.stage==='on'&&g.sim.phase==='end')g.pause(true)})
     // The limits of a view are applied when it is drawn.
     await page.evaluate(()=>{if(document.querySelector('#seoul').hidden)window.__parity?.world.render(performance.now())})
     await page.waitForTimeout(/^(Arrow|Page|Home|End|Space)/.test(word)&&web.at(-1).scrolled.length?250:15)
