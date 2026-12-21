@@ -15,6 +15,9 @@ import {applyBooking,type Booking} from './service.ts'
 import levels from './height.json' with {type:'json'}
 import gates from './portals.json' with {type:'json'}
 import dips from './tunnel-dips.json' with {type:'json'}
+import numbers from './platform-numbers.json' with {type:'json'}
+// [forward, reverse] by service and station code. See docs/seoul-platform-numbers.md.
+const platformNumbers:Record<string,(number|null)[]>=numbers
 const portals:Record<string,number[]>=gates
 // Low points of a tunnel under a valley, from scripts/seoul/tunnel-dips.mjs.
 const valleys:Record<string,number[][]>=dips
@@ -402,10 +405,13 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     const gyeonginFast=noryangjin&&gyeonginRoad
     // OSM 623814229/228, side platforms 1 and 2, approximately 210 × 4.4 m.
     const ydpPlatform=line.code==='K1G'?5:type==='서울 급행'?(dir===1?8:5):gyeonginRoad?(dir===1?4:3):(dir===1?2:1)
+    const id=labels[j].code
+    const expressPair=line.code==='K1S'&&type==='서울 급행'&&(id==='P144'||id==='P153')
+    const signed=expressPair?(dir===1?2:3):platformNumbers[line.code+' '+id]?.[dir===1?0:1]
     const platform=ydp?ydpPlatform:gwangmyeong?(dir===1?5:6):jangam?1:jungnang||terminal&&labels[j].code==='A10'?(dir===1?1:2):
       line.code==='Kh'&&name==='부발'?(dir===1?3:2):noryangjin?(gyeonginFast?1:4)+(dir===1?0:1):
       name==='용산'&&line.code.startsWith('K1')?(gyeonginRoad?3:5)+(dir===1?0:1):
-      river!==undefined||name==='용산'&&line.code==='Kc'||name==='남영'?dir===1?1:2:dir===1?2:1
+      river!==undefined||name==='용산'&&line.code==='Kc'||name==='남영'?dir===1?1:2:signed??(dir===1?2:1)
     const sindorim=line.code.startsWith('K1')&&labels[j].code==='140'&&type!=='서울 급행'
     const innerPair=gyeonginRoad||line.code==='K1G'
     const face=line.code==='K1'?gyeonginPlatform(labels[j].code,dir,fast,type==='구로 착발'):undefined

@@ -94,6 +94,10 @@ static PORTALS: LazyLock<HashMap<String, Vec<f64>>> =
 /// Low points of a tunnel under a valley, from scripts/seoul/tunnel-dips.mjs.
 static VALLEYS: LazyLock<HashMap<String, Vec<[f64; 2]>>> =
     LazyLock::new(|| serde_json::from_str(include_str!("../../../../../src/seoul/tunnel-dips.json")).expect("tunnel dips"));
+/// Forward and reverse by service and station code. See docs/seoul-platform-numbers.md.
+static PLATFORM_NUMBERS: LazyLock<HashMap<String, [Option<u32>; 2]>> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../../../../../src/seoul/platform-numbers.json")).expect("station platform numbers")
+});
 /// Ground, published rail height, and 1 for an island or 0 for side platforms.
 static HEIGHTS: LazyLock<HashMap<String, Vec<f64>>> =
     LazyLock::new(|| serde_json::from_str(include_str!("../../../../../src/seoul/height.json")).expect("station heights"));
@@ -798,8 +802,13 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             if gyeongin_road { pick(3, 4) } else { pick(5, 6) }
         } else if river.is_some() || name == "용산" && kc || name == "남영" {
             pick(1, 2)
+        } else if key == "K1S" && seoul_express && matches!(code, "P144" | "P153") {
+            pick(2, 3)
         } else {
-            pick(2, 1)
+            PLATFORM_NUMBERS
+                .get(&format!("{key} {code}"))
+                .and_then(|pair| pair[if down { 0 } else { 1 }])
+                .unwrap_or_else(|| pick(2, 1))
         };
         stop.siding = siding.map(Into::into);
         stop.parallel = parallel;
@@ -1207,6 +1216,27 @@ mod tests {
             ("stops", Value::F64(t.stops.iter().flat_map(stop).collect())),
             ("labels", Value::List(t.stops.iter().map(labels).collect())),
         ])
+    }
+
+    #[test]
+    fn platform_numbers_follow_service_and_direction() {
+        let db = Database::read(include_bytes!("../../../../../public/data/seoul.json")).unwrap();
+        for (key, checks) in [
+            ("K4", &[("444", "2", "3"), ("448", "2", "3"), ("449", "3", "2"), ("456", "1", "3")][..]),
+            ("Kd", &[("K251", "4", "1"), ("K258", "2", "4")]),
+            ("K1S", &[("P157", "2", "3"), ("P165", "2", "7")]),
+            ("K1D", &[("P157", "1", "4")]),
+            ("Kc", &[("K322", "1", "4")]),
+            ("Ki", &[("S11", "2", "3")]),
+        ] {
+            let (plan, tracks) = departure(&db, key, 0, 1., None, None);
+            for &(code, forward, reverse) in checks {
+                for (side, number) in [forward, reverse].into_iter().enumerate() {
+                    let stop = tracks[key][side].stops.iter().find(|s| plan.line.stops[s.i].code == code).unwrap();
+                    assert_eq!(stop.platform.as_deref(), Some(number), "{key} {code} {side}");
+                }
+            }
+        }
     }
 
     #[test]
