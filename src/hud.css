@@ -198,13 +198,18 @@
 #incident-tools button:hover{background:#ffffff24}
 #incident-tools button[aria-pressed="true"]{background:#e5edf82e;color:#fff}
 #incident-tools button[aria-pressed="true"] .ico{color:#ffbd59}
-#incident-tools .flight-pad:not([hidden]){position:absolute;left:max(12px,env(safe-area-inset-left));bottom:calc(max(12px,env(safe-area-inset-bottom)) + 58px);display:grid;grid-template-columns:repeat(4,44px);gap:4px}
+#incident-tools .flight-pad:not([hidden]){position:absolute;left:max(12px,env(safe-area-inset-left));bottom:calc(max(12px,env(safe-area-inset-bottom)) + 58px);display:grid;grid-template:"up forward down reset" 44px "left back right ." 44px/44px 44px 44px 44px;gap:3px}
 #incident-tools .flight-pad button{font-size:0;padding:0;background:#0b111a8c}
+#incident-tools .flight-pad [data-flight=up]{grid-area:up}#incident-tools .flight-pad [data-flight=down]{grid-area:down}
+#incident-tools .flight-pad [data-flight=forward]{grid-area:forward}#incident-tools .flight-pad [data-flight=back]{grid-area:back}
+#incident-tools .flight-pad [data-flight=left]{grid-area:left}#incident-tools .flight-pad [data-flight=right]{grid-area:right}
+#incident-tools .flight-pad [data-flight=reset]{grid-area:reset}
 @media(pointer:coarse){#incident-tools button{height:44px;min-width:44px}}
 @media(max-width:620px){.incident-views button{flex-direction:column;gap:1px!important;font-size:10px!important;padding:0 3px!important}.incident-views{width:calc(100% - 20px);justify-content:space-between}}
 #pause-layer.at-scene{background:linear-gradient(90deg,#03081200 45%,#030812a8);backdrop-filter:none;place-items:center end;padding-right:max(3vw,env(safe-area-inset-right));pointer-events:none}
 #pause-layer.at-scene>*{pointer-events:auto}
-@media(max-width:620px){#pause-layer.at-scene{place-items:end center;padding:0 0 max(12px,env(safe-area-inset-bottom));background:linear-gradient(#03081200 40%,#030812a8)}.at-scene .incident-report{max-height:62dvh;padding:16px}}
+@media(max-height:360px){.incident-report dl{grid-template-columns:repeat(3,auto)}.incident-report dl div{display:block}.incident-report dt{font-size:12px}}
+@media(max-width:620px) and (min-height:441px){#pause-layer.at-scene{place-items:end center;padding:0 0 max(12px,env(safe-area-inset-bottom));background:linear-gradient(#03081200 40%,#030812a8)}.at-scene .incident-report{max-height:72dvh;padding:14px 16px}.at-scene .incident-report dl{gap:5px;margin:10px 0 4px;padding:9px 0}.at-scene .menu-board .btn{height:44px;margin-top:7px}}
 .menu-tools{justify-content:center;margin-top:17px;margin-bottom:-7px}
 .route-board{display:flex;flex-direction:column;max-height:min(72dvh,720px)}
 .route-board header b{flex:1;margin-left:5px}

@@ -148,6 +148,7 @@ export class TouchHud {
     root.addEventListener('pointerdown',e=>this.touched(e),{signal,capture:true})
     root.addEventListener('click',e=>{
       const target=e.target as Element
+      if(target.closest('#incident-tools'))return
       const toggle=target.closest<HTMLElement>('[data-sheet]')
       if(toggle)this.open(toggle.getAttribute('aria-expanded')==='true'?undefined:toggle.dataset.sheet as Sheet)
       else if(target.closest('#sheet-menu')&&!target.closest('.sound,#time-rate'))this.open()

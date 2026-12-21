@@ -41,6 +41,9 @@ export function wreckEye(mode:WreckMode,c:Course,wreck:Wreck,start:number,side:-
     const rise=clamp(.31-tilt*.8,.06,1.3)
     eye.set(target.x+Math.sin(yaw)*flat*Math.cos(rise),target.y+flat*Math.sin(rise)+1,target.z+Math.cos(yaw)*flat*Math.cos(rise))
     lift()
+    // The report stands on the right, or at the bottom of an upright phone.
+    if(small>.4)target.y-=flat*.3
+    else{target.x+=Math.cos(yaw)*flat*.17;target.z-=Math.sin(yaw)*flat*.17}
     return {eye,focus:target,up,fov:52+small*14,distance,sky:true}
   }
   if(wreck.closed){
