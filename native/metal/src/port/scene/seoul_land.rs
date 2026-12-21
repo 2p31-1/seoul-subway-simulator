@@ -33,6 +33,7 @@ use super::sidetrack_support::{SidetrackLevels, draw_sidetrack_bed, sidetrack_ma
 use super::ttukseom::ttukseom_roads;
 use super::verge::{VergeLand, set_verge_land};
 use super::woodland::{self, Woodland};
+use super::daebang::{daebang_cut, daebang_rail, underpass_roof};
 use super::yeongdeungpo::yeongdeungpo_mapped;
 use super::yongsan_north_yard::yongsan_north_mapped;
 use super::yongsan_tracks::{YongsanPoint, yongsan_tracks};
@@ -118,6 +119,17 @@ impl Heights {
                     let edge = js::max(smoothstep(57., 114., x.abs()), smoothstep(212., 316., (z - 7750.).abs()));
                     if edge < 1. {
                         out.cut.insert((i, j), js::min(out.level(i, j), 7.5 + edge * 8.));
+                    }
+                }
+            }
+        }
+        if c.track.han.is_some() {
+            for i in -82..=-56 {
+                for j in 84..=94 {
+                    let ground = out.level(i, j);
+                    let low = daebang_cut(c, i as f64 * 64., j as f64 * 64., ground);
+                    if low < ground {
+                        out.cut.insert((i, j), low);
                     }
                 }
             }
@@ -617,6 +629,9 @@ impl SeoulLand {
             && range(x).any(|i| range(z).any(|j| self.junction.get(&(i, j)).is_some_and(|points| points.iter().any(near))))
     }
     fn formation(&self, x: f64, z: f64) -> f64 {
+        if let Some(rail) = daebang_rail(&self.course, x, z) {
+            return rail - 0.58;
+        }
         self.levels.at(&self.data.yards, &self.surface, &|x, z| self.envelope.adjacent(x, z), &self.course, x, z)
     }
     // These tracks are scenery only. Player and traffic geometry use the route file.
@@ -660,8 +675,10 @@ impl SeoulLand {
                 return None;
             }
         }
+        // The other tracks pass over or under the player's at Daebang.
+        let apart = daebang_rail(c, cx, cz).is_some_and(|rail| (self.envelope.adjacent(cx, cz).height - rail).abs() > 5.5);
         if length < 0.4
-            || lead.is_none() && self.envelope.floor(cx, cz, 5., length, -js::atan2(dx, dz)) != f64::NEG_INFINITY
+            || lead.is_none() && !apart && self.envelope.floor(cx, cz, 5., length, -js::atan2(dx, dz)) != f64::NEG_INFINITY
         {
             return None;
         }
@@ -690,7 +707,11 @@ impl SeoulLand {
             p.add_scaled_vector(dir, t).add_scaled_vector(normal, q);
             b.add(&PAVING, key, Matrix4::new().compose(p, turn, size), color);
         };
-        draw_sidetrack_bed(b, &PAVING, &self.surface, [x, z, u, v], y, h);
+        let roof = if self.course.track.han.is_some() && y > 25. { underpass_roof(cx, cz) } else { None };
+        match roof {
+            Some(roof) => draw_sidetrack_bed(b, &PAVING, &move |_: f64, _: f64| roof, [x, z, u, v], y, h),
+            None => draw_sidetrack_bed(b, &PAVING, &self.surface, [x, z, u, v], y, h),
+        }
         // Contact wire and headspan. The two ends of every span share
         // the adjacent track elevation, even on sloped or curved sections.
         block(Mat::STEEL, 0., 0., 5.19, v3(0.044, 0.044, span + 0.05), 0x443d34);

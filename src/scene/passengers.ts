@@ -394,7 +394,7 @@ export class Passengers {
     const c=s.course,st=c.nearest(s.position)
     const hour=(s.plan.service?s.serviceTime:s.environmentStart/1000+32400+s.elapsed)/3600
     // The Seoul express bypasses all nine Guro platform faces.
-    const bypass=st.stop?.code==='141'&&c.track.han?.road==='main'
+    const bypass=st.stop?.code==='141'&&c.track.han?.road==='main'||!!st.absent
     const near=!bypass&&Math.abs(st.d-s.position)<st.half+c.halfTrain+85
     // Door positions follow the actual stop, including short stops and overruns.
     const aligned=s.current===st&&Math.abs(s.position-st.d)<=arrivalWindow&&!s.speed

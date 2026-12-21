@@ -180,6 +180,7 @@ export class Station {
       if(st.stop.code==='139'&&st.platform==='8')return
       fitStopGuide(this.batch,st,this.labels.stop,this.labels.indicator)
     })
+    if(st.absent)this.jobs=[]
     this.jobs.push(()=>structure.registerExits(st,this.gap,this.aprons))
     for(const b of [this.batch,this.slideA,this.slideB,this.steps])
       this.jobs.push(()=>this.group.add(b.finish().group))

@@ -36,79 +36,159 @@ export function joinExpressLeg(legs:XY[][],first:number){
   return result
 }
 
-// The two-metre grid is already continuous. Look for a turn concentrated
-// in just a few map vertices, not an ordinary circular arc. The second
-// difference on a short chord estimates the local curvature vector. The
-// wider chord estimates the sustained turn through the same point.
-export function smoothRailCurves(x:Float64Array,z:Float64Array,tunnels:Uint8Array,line:Line,track:Track,
-  halfPlatform:(s:TrackStop)=>number,step:number,margin:number){
-  const n=x.length,short=6/step,long=42/step
-  const blend=new Float32Array(n)
-  const sharp=1/225,contrast=1/750
-  let detected=false
-  for(let i=long;i<n-long;i++){
-    const dx=(x[i-short]+x[i+short]-2*x[i])/36
-    const dz=(z[i-short]+z[i+short]-2*z[i])/36
-    if(dx*dx+dz*dz<sharp*sharp)continue
-    const ex=dx-(x[i-long]+x[i+long]-2*x[i])/1764
-    const ez=dz-(z[i-long]+z[i+long]-2*z[i])/1764
-    if(ex*ex+ez*ez<contrast*contrast)continue
-    detected=true
-    blend.fill(1,i-18,i+19)
+// OSM vertices sit on the rail, but the straight chords between them make
+// every bend a polygon. Bend a stiff rail through the vertices instead:
+// among all roads within a tolerance of the map, take the one whose
+// curvature changes least along its length. A bend becomes one arc whose
+// curvature rises and falls gradually at either end like a transition curve,
+// and digitising noise of the same size cannot make an S-bend.
+//
+// Each axis minimises sum(w*(p-q)^2)+sum(third difference^2). The weight is
+// stationary at w=stiffness*(error/tolerance)^4/tolerance^2, a sixth-power
+// well that leaves small errors free and stops short of twice the tolerance.
+// The normal equations are banded and are factored as LDL' once per pass.
+const stiffness=1e-7,passes=10
+export function fairRails(x:Float64Array,z:Float64Array,tolerance:Float64Array,tightest?:Float64Array){
+  const n=x.length,w=new Float64Array(n).fill(stiffness)
+  if(n<8)return
+  const u=new Float64Array(n),v=new Float64Array(n),pivot=new Float64Array(n)
+  // Solve for the shift p-q rather than p. With weights this small, the
+  // rounding of coordinates tens of kilometres from the origin shows.
+  const right=(q:Float64Array)=>{
+    const t=new Float64Array(n)
+    for(let i=0;i+3<n;i++){
+      const k=3*(q[i+1]-q[i+2])+(q[i+3]-q[i])
+      t[i]+=k;t[i+1]-=3*k;t[i+2]+=3*k;t[i+3]-=k
+    }
+    return t
   }
-  if(!detected)return
+  const rx=right(x),rz=right(z)
+  const la=new Float64Array(n),lb=new Float64Array(n),lc=new Float64Array(n)
+  const last=tightest?passes+8:passes
+  for(let pass=0;pass<last;pass++){
+    for(let i=0;i<n;i++){
+      // Rows of D'D for the third difference, short at either end.
+      const e=Math.min(i,n-1-i),f=Math.min(i-1,n-1-i),g=Math.min(i-2,n-1-i)
+      let d=(e===0?1:e===1?10:e===2?19:20)+w[i],p=rx[i],q=rz[i]
+      let a=0,b=0,c=0
+      if(i>2){
+        c=-1/pivot[i-3]
+        d-=c*c*pivot[i-3];p-=c*u[i-3];q-=c*v[i-3]
+      }
+      if(i>1){
+        b=((g===0?3:6)-(i>2?c*pivot[i-3]*la[i-2]:0))/pivot[i-2]
+        d-=b*b*pivot[i-2];p-=b*u[i-2];q-=b*v[i-2]
+      }
+      if(i>0){
+        a=((f===0?-3:f===1?-12:-15)-(i>1?b*pivot[i-2]*la[i-1]:0)-(i>2?c*pivot[i-3]*lb[i-1]:0))/pivot[i-1]
+        d-=a*a*pivot[i-1];p-=a*u[i-1];q-=a*v[i-1]
+      }
+      pivot[i]=d;la[i]=a;lb[i]=b;lc[i]=c;u[i]=p;v[i]=q
+    }
+    for(let i=n-1;i>=0;i--){
+      let p=u[i]/pivot[i],q=v[i]/pivot[i]
+      if(i+1<n){p-=la[i+1]*u[i+1];q-=la[i+1]*v[i+1]}
+      if(i+2<n){p-=lb[i+2]*u[i+2];q-=lb[i+2]*v[i+2]}
+      if(i+3<n){p-=lc[i+3]*u[i+3];q-=lc[i+3]*v[i+3]}
+      u[i]=p;v[i]=q
+    }
+    if(pass===last-1)break
+    if(tightest)relax(x,z,u,v,tolerance,tightest)
+    for(let i=0;i<n;i++){
+      const t=tolerance[i]*tolerance[i],r=(u[i]*u[i]+v[i]*v[i])/t
+      w[i]=Math.max(1e-12,Math.min(1,Math.cbrt(w[i]*w[i]*stiffness*r*r/t)))
+    }
+  }
+  for(let i=0;i<n;i++){x[i]+=u[i];z[i]+=v[i]}
+}
 
-  // Leave the full vehicle sweep, station limits, switches, water spans
-  // and individually surveyed structures untouched. Reserve the support
-  // of the blend kernel as well, so its tails cannot enter an anchor.
-  const taper=11
-  const protect=(a:number,b:number)=>{
-    const extra=3*taper*step
-    blend.fill(0,Math.max(0,Math.floor((a+margin-extra)/step)),Math.max(0,Math.ceil((b+margin+extra)/step)+1))
+// Plans of a bored tunnel can cut a corner into a few short chords. Where
+// the fitted bend is tighter than trains of this line can take, let the rail
+// leave the map further on both sides, up to eight metres. Zero in tightest
+// keeps the tolerance as it is.
+function relax(x:Float64Array,z:Float64Array,u:Float64Array,v:Float64Array,tolerance:Float64Array,tightest:Float64Array){
+  const n=x.length,reach=40
+  let done=0
+  for(let i=7;i+7<n;i++){
+    const limit=tightest[i]
+    if(!limit)continue
+    const dx=x[i-7]+u[i-7]+x[i+7]+u[i+7]-2*(x[i]+u[i])
+    const dz=z[i-7]+v[i-7]+z[i+7]+v[i+7]-2*(z[i]+v[i])
+    // Second difference over 14 m, on the two-metre grid.
+    if((dx*dx+dz*dz)*limit*limit<=196*196)continue
+    const end=Math.min(n-1,i+reach)
+    for(let j=Math.max(done,i-reach);j<=end;j++)if(tightest[j])tolerance[j]=Math.min(8,tolerance[j]*1.3)
+    done=end+1
+  }
+}
+
+// How far the fitted rail may leave the map, in metres. Aerial photographs
+// place an open track within about half a metre, while an underground
+// alignment is drawn from plans. Surveyed yards carry structures at fixed
+// coordinates, so stay close to the mapped rail there.
+export const yardTolerance=.2
+export function easeRailCurves(x:Float64Array,z:Float64Array,tunnels:Uint8Array,line:Line,track:Track,
+  halfPlatform:(s:TrackStop)=>number,step:number,margin:number){
+  const n=x.length,path=track.path,tolerance=new Float64Array(n)
+  const slack=new Float64Array(n),dx=new Float64Array(n),dz=new Float64Array(n)
+  // Curvature of the circle through each vertex and its neighbours.
+  const bends=path.map(([a,b],i)=>{
+    if(!i||i===path.length-1)return 0
+    const [u,v,s]=path[i-1],[p,q,e]=path[i+1]
+    const dx=a-u,dz=b-v,ex=p-a,ez=q-b
+    return 2*Math.atan2(dx*ez-dz*ex,dx*ex+dz*ez)/(e-s)
+  })
+  for(let i=0,j=0;i<n;i++){
+    const d=i*step-margin
+    while(j+2<path.length&&path[j+1][2]<d)j++
+    const [a,b,s]=path[j],[u,v,e]=path[j+1],length=e-s,f=(d-s)/length
+    tolerance[i]=tunnels[i]?2:.45
+    if(f<=0||f>=1)continue
+    // Put the chord of a steady bend back on its arc. Where only one end
+    // turns, the map cannot tell a straight from a bend: allow for both.
+    // Bends are drawn with closer points, so a long chord is a straight.
+    const p=bends[j],q=bends[j+1],rise=f*(1-f)*Math.min(length*length,150**4/(length*length))/2
+    const steady=p*q>0?Math.sign(p)*Math.min(1.5,rise*Math.min(Math.abs(p),Math.abs(q))):0
+    dx[i]=steady*(v-b)/length;dz[i]=-steady*(u-a)/length
+    slack[i]=Math.min(1,rise*Math.max(Math.abs(p),Math.abs(q))-Math.abs(steady))
+  }
+  const hold=(a:number,b:number,limit:number,exact=false)=>{
+    const last=Math.min(n-1,Math.ceil((b+margin)/step))
+    for(let i=Math.max(0,Math.floor((a+margin)/step));i<=last;i++){
+      tolerance[i]=Math.min(tolerance[i],limit)
+      if(exact)slack[i]=dx[i]=dz[i]=0
+    }
   }
   for(const s of track.stops){
-    const half=halfPlatform(s)+(s.siding?170:24)
-    protect(s.d-half,s.d+half)
-    const station=line.stops[s.i]
-    if(station.name==='용산')protect(s.d-2000,s.d+2000)
-    if(line.code.startsWith('K1')&&station.name==='구로')protect(s.d-3300,s.d+3300)
-    if(station.code==='K119')protect(s.d-700,s.d+700)
+    const half=halfPlatform(s)+24,station=line.stops[s.i]
+    hold(s.d-half,s.d+half,1)
+    // Rails shared with the model of a yard or of another service.
+    if(line.code.startsWith('K1')&&station.name==='구로')hold(s.d-1500,s.d+1500,yardTolerance)
+    if(line.code==='K1'&&station.name==='구일')hold(s.d-500,s.d+500,yardTolerance,true)
+    // The rebuilt terminal at Incheon stands on straight parallel tracks.
+    if(line.code==='K1'&&station.code==='161')hold(s.d-half-120,s.d+half+120,.01,true)
+    if(station.code==='K119')hold(s.d-700,s.d+700,yardTolerance,true)
   }
+  const [from,to]=['효창공원앞','용산'].map(name=>track.stops.find(s=>line.stops[s.i].name===name))
+  if(from&&to)hold(Math.min(from.d,to.d),Math.max(from.d,to.d),yardTolerance,true)
   if(track.han){
     const {yongsan,noryangjin}=track.han
-    protect(Math.min(yongsan,noryangjin)-700,Math.max(yongsan,noryangjin)+700)
+    hold(Math.min(yongsan,noryangjin)-700,Math.max(yongsan,noryangjin)+700,yardTolerance)
+    // North of Yongsan the scenery has its own copy of both Line 1 tracks.
+    const north=yongsan+Math.sign(yongsan-noryangjin)*1500
+    hold(Math.min(yongsan,north),Math.max(yongsan,north),yardTolerance,true)
   }
-  for(const [a,b] of track.water??[])protect(a-70,b+70)
-  for(const section of track.sections??[])if(section.single){
-    for(const d of section.single)protect(d-100,d+100)
+  const slope=.01*step
+  for(let i=1;i<n;i++)tolerance[i]=Math.min(tolerance[i],tolerance[i-1]+slope)
+  for(let i=n-2;i>=0;i--)tolerance[i]=Math.min(tolerance[i],tolerance[i+1]+slope)
+  for(let i=0;i<n;i++){tolerance[i]+=slack[i];x[i]+=dx[i];z[i]+=dz[i]}
+  // Assumed design minima: the oldest downtown bends, later metros, light rail.
+  const radius=/^K[12]/.test(line.code)?140:/^K[bjklmnp]/.test(line.code)?60:180
+  const tightest=new Float64Array(n)
+  for(let i=0;i<n;i++)if(tunnels[i])tightest[i]=radius
+  for(const s of track.stops){
+    const half=halfPlatform(s)
+    tightest.fill(0,Math.max(0,Math.floor((s.d-half+margin)/step)),Math.ceil((s.d+half+margin)/step)+1)
   }
-
-  // A gentler correction on the surface keeps fixed overhead structures
-  // and nearby buildings in place. Blend through the portals too.
-  for(let i=0;i<n;i++)if(!tunnels[i])blend[i]*=.45
-
-  // Three symmetric box filters give a quadratic spline ramp at each
-  // edge. No discontinuous switch between the fitted and untouched road.
-  const work=new Float32Array(n)
-  for(let pass=0;pass<3;pass++){
-    let sum=0
-    for(let i=0;i<n;i++){
-      sum+=(blend[i+taper]??0)-(blend[i-taper-1]??0)
-      work[i]=sum/(2*taper+1)
-    }
-    blend.set(work)
-  }
-
-  // Two cubic B-spline knot averages on the control polygon (1:4:1).
-  // Keep the original chainage and elevation for every sample.
-  const h=14/step
-  for(const axis of [x,z]){
-    const original=axis.slice()
-    for(let i=h*2;i<n-h*2;i++){
-      const weight=blend[i]
-      if(weight<=0)continue
-      const offset=original[i-h*2]+original[i+h*2]+8*(original[i-h]+original[i+h])-18*original[i]
-      axis[i]+=weight*offset/36
-    }
-  }
+  fairRails(x,z,tolerance,tightest)
 }

@@ -697,6 +697,7 @@ pub fn track(v: &Value) -> Track {
                 platform: t(&s["platform"]),
                 siding: t(&s["siding"]),
                 parallel: s["parallel"].some().is_some_and(Value::bool),
+                absent: s["absent"].some().is_some_and(Value::bool),
                 ground: f(&s["ground"]),
                 rail_z: f(&s["railZ"]),
                 platform_depth: f(&s["platformDepth"]),

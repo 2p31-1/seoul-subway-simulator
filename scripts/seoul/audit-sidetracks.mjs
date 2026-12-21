@@ -1,6 +1,7 @@
 // node scripts/seoul/audit-sidetracks.mjs [K1 Kf ...]
 // Surface scenery from seoul-yards.bin only. It excludes mapped bridges
 // and tunnels. Dedicated track models have their own structure tests.
+import {underpassRoof} from '../../src/scene/daebang.ts'
 import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
 import db from '../../public/data/seoul.json' with {type:'json'}
@@ -104,11 +105,13 @@ export function audit(land,rows=visible(land)){
       if(gap>.01)throw Error('Unsupported ballast at '+row)
       bed=wall
     }
+    // Beds over the Daebang underpass stand on its roof slab.
+    const roof=land.c.track.han&&levels[0]>25?underpassRoof((x+u)/2,(z+v)/2):undefined
     const n=Math.ceil(length)
     let high=-Infinity,low=Infinity
     for(let i=0;i<=n;i++)for(const side of [-.5,0,.5]){
       const coord=k=>bed[12+k]+side*bed[k]-.5*bed[4+k]+(i/n-.5)*bed[8+k]
-      const gap=coord(1)-land.ground(coord(0),coord(2))
+      const gap=coord(1)-(roof??land.ground(coord(0),coord(2)))
       if(!Number.isFinite(gap))throw Error('Invalid bed transform at '+row)
       high=Math.max(high,gap);low=Math.min(low,gap)
       out.points++

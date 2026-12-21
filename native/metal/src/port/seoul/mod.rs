@@ -13,6 +13,7 @@ pub mod drive_state;
 pub mod driving_keys;
 pub mod dynamics;
 pub mod environment;
+pub mod daebang_profile;
 pub mod guro_profile;
 pub mod gyeongin_platforms;
 pub mod gyeongin_profile;

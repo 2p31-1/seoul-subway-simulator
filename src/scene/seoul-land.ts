@@ -29,6 +29,7 @@ import {mountainSection} from './mountain-tunnel.ts'
 import {metroBridgeRoads} from './seoul-bridges.ts'
 import {spans} from './bridges.ts'
 import {waterLevel,riverCover,riverBed,loadHanWater,shoreCover,tidalGrove} from './riverside.ts'
+import {daebangCut,daebangRail,underpassRoof} from './daebang.ts'
 import {yeongdeungpoMapped} from './yeongdeungpo.ts'
 import {oryuMappedYard} from './oryu-yard.ts'
 import {guroRightOfWay} from './guro-junction.ts'
@@ -263,6 +264,10 @@ export class SeoulLand{
         if(edge<1)this.cut.set(key(i,j),Math.min(this.level(i,j),7.5+edge*8))
       }
     }
+    if(c.track.han)for(let i=-82;i<=-56;i++)for(let j=84;j<=94;j++){
+      const ground=this.level(i,j),low=daebangCut(c,i*64,j*64,ground)
+      if(low<ground)this.cut.set(key(i,j),low)
+    }
     const ys=yongsanTracks(c)
     if(ys){
       // Keep the ground below the Gyeongui overpass at the Line 1 crossing.
@@ -321,7 +326,8 @@ export class SeoulLand{
   }
   private sideLevels=new SidetrackLevels()
   private formation(x:number,z:number){
-    return this.sideLevels.at(this,this.yards,this.envelope,this.c,x,z)
+    const rail=daebangRail(this.c,x,z)
+    return rail!==undefined?rail-.58:this.sideLevels.at(this,this.yards,this.envelope,this.c,x,z)
   }
   // These tracks are scenery only. Player and traffic geometry use the route file.
   private sideTrackProfile(row:number[]){
@@ -346,7 +352,10 @@ export class SeoulLand{
       const along=-.940686*dx+.339278*dz,across=-.339278*dx-.940686*dz
       if(along>-155&&along<560&&across>-24&&across<133)return
     }
-    if(length<.4||!lead&&this.envelope.floor(cx,cz,5,length,-Math.atan2(dx,dz))!==-Infinity)return
+    // The other tracks pass over or under the player's at Daebang.
+    const rail=daebangRail(this.c,cx,cz),own=rail===undefined?undefined:this.envelope.adjacent(cx,cz)
+    const apart=own!==undefined&&Math.abs(own.height-rail!)>5.5
+    if(length<.4||!lead&&!apart&&this.envelope.floor(cx,cz,5,length,-Math.atan2(dx,dz))!==-Infinity)return
     const y=lead?.y??oksuRailLevel(this.c,x,z,this.formation(x,z))
     const h=lead?.h??oksuRailLevel(this.c,u,v,this.formation(u,v))
     if(this.onJunction(cx,(y+h)/2+.593,cz))return
@@ -370,7 +379,8 @@ export class SeoulLand{
       const p=new T.Vector3(cx,(y+h)*.5+level,cz).addScaledVector(dir,t).addScaledVector(normal,q)
       b.add(paving,material,new T.Matrix4().compose(p,rot,new T.Vector3(w,height,l)),color)
     }
-    drawSidetrackBed(b,paving,this,row,y,h)
+    const roof=this.c.track.han&&y>25?underpassRoof(cx,cz):undefined
+    drawSidetrackBed(b,paving,roof===undefined?this:{ground:()=>roof},row,y,h)
     // Contact wire and headspan. The two ends of every span share
     // the adjacent track elevation, even on sloped or curved sections.
     box('steel',0,0,5.19,.044,.044,span+.05,0x443d34)

@@ -107,6 +107,7 @@ pub fn course(v: &Value) -> Arc<Course> {
             platform: some_text(&s["platform"]),
             siding: some_text(&s["siding"]),
             parallel: s["parallel"].as_bool().unwrap_or(false),
+            absent: s["absent"].as_bool().unwrap_or(false),
             ground: num(&s["ground"]),
             rail_z: num(&s["railZ"]),
             platform_depth: num(&s["platformDepth"]),

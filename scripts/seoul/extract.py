@@ -6,6 +6,7 @@ import sys
 
 import osmium
 import metro
+import rail_fixes
 
 # Each pair is a south/eastbound service and its return. Branches sharing
 # tracks are joined at stop positions, never at a relation's arbitrary end.
@@ -133,5 +134,6 @@ for key,(forward,back) in data.items():
         return out
     routes[key]=dict(stops=stops,forward=paths(forward),back=paths(back))
 metro.extend(routes,regional,english)
+rail_fixes.tidy(routes)
 with open('public/data/seoul.json','w') as file:
     json.dump(routes,file,ensure_ascii=False,separators=(',',':'))

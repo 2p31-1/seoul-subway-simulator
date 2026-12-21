@@ -73,7 +73,7 @@ const CORRIDORS: &[(&str, &[[f64; 5]])] = &[
             [100., 0., 30., 13., 18.],
         ],
     ),
-    ("행신 강매", &[[0., 0., 30., 13., 18.], [92.2, 0., 30., 13., 17.], [100., 0., 30., 14., 18.]]),
+    ("행신 강매", &[[0., 0., 30., 13., 18.7], [92.2, 0., 30., 13., 17.6], [100., 0., 30., 14., 18.]]),
     // At Gangmae the outermost service changes on a curve. Sample every
     // 0.2% of the leg, simplify to 0.66 m tolerance and round outwards.
     (

@@ -223,7 +223,7 @@ impl Passengers {
         let st = c.nearest(s.position);
         let hour = s.clock / 3600.;
         // The Seoul express bypasses all nine Guro platform faces.
-        let bypass = st.stop.code == "141" && c.track.han.as_ref().is_some_and(|h| h.road == "main");
+        let bypass = st.stop.code == "141" && c.track.han.as_ref().is_some_and(|h| h.road == "main") || st.absent;
         let near = !bypass && (st.d - s.position).abs() < st.half + c.half_train + 85.;
         // Door positions follow the actual stop, including short stops and overruns.
         let aligned = s.current == st.index && (s.position - st.d).abs() <= ARRIVAL_WINDOW && s.speed == 0.;

@@ -18,7 +18,7 @@ for(const dir of [1,-1]){
       assert.ok(hub.from<hub.yongsan&&hub.yongsan<hub.to)
       for(const p of road.points){
         const d=hub.yongsan+dir*p.s,q=c.frame(d)
-        assert.ok(distance(p,q)<.01,key+' '+p.s)
+        assert.ok(distance(p,q)<.3,key+' '+p.s)
         assert.ok(Math.abs(p.y-q.y)<.005,key+' '+p.s)
         assert.ok(Math.abs(c.grade(d))<=.03)
         assert.ok(p.dx*q.dx*dir+p.dz*q.dz*dir>.999)

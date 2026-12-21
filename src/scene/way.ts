@@ -38,6 +38,7 @@ import {gyeongwonExtra} from './gyeongwon-yard.ts'
 import {gwangmyeongLayout} from './gwangmyeong.ts'
 import {bufferSite} from './buffer-stop.ts'
 import {endOfTrack} from './buffer-stop-model.ts'
+import {daebangUnderpass} from './daebang.ts'
 import {noryangjinMarket} from './noryangjin-market.ts'
 import {yardSupplies} from './yard-supplies.ts'
 import {terminalMarkers} from './terminal-markers.ts'
@@ -175,8 +176,8 @@ function plate(kit:Surfaces,key:string,text:string,dark=false){
 // simulated opposite road is drawn at the standard spacing, so the two
 // approaches need different offsets to reach the same yard point (374.1, 3.1).
 export function gimpoLead(dir:number){
-  const end=dir>0?374.23638:376.31975,start=end-41
-  const width=dir>0?5.02409:6.58977
+  const end=dir>0?374.08044:376.26113,start=end-41
+  const width=dir>0?5.62925:6.92234
   const spread=(t:number)=>{
     const u=Math.min(1,Math.max(0,(t-start)/41))
     return u*u*(width*(3-2*u)+41*(dir>0?.214:.207)*(u-1))
@@ -797,7 +798,7 @@ function trackSpan(b:Batch,a:number,z:number){
     // portal or platform. Batch.sweep drops only sub-0.1 mm pieces.
     if(end-start<=.0001)continue
     if(junctions.some(j=>j&&(mid-j.start)*j.sign>0&&((mid-j.end)*j.sign<0||'links' in j&&j.branch)))continue
-    const st=c.nearest(mid),inPlatform=Math.abs(st.d-mid)<platformReach(c,st,mid-st.d)
+    const st=c.nearest(mid),inPlatform=!st.absent&&Math.abs(st.d-mid)<platformReach(c,st,mid-st.d)
     // The surveyed tunnel zone begins about 13 m beyond the platform.
     // The short throat is already under the campus, not an open viaduct.
     const covered=c.closedCircuit&&st.stop.code==='209'&&(mid-st.d)*c.dir<0
@@ -854,6 +855,7 @@ function trackSpan(b:Batch,a:number,z:number){
   if(c.track.han){
     yardSupplies(b,a,z)
     noryangjinMarket(b,a,z)
+    daebangUnderpass(b,a,z)
   }
 }
 export function gateOfTunnel(b:Batch,d:number){
