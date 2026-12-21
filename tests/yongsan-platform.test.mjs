@@ -34,7 +34,7 @@ for(const dir of [1,-1])for(const express of [false,true]){
     const {c,st,aprons,boxes,sweeps}=station(dir,'용산',express)
     assert.equal(st.platform,String(platform))
     assert.equal(c.doorSide(st),-1)
-    const {positions:p,gap}=hanLayout(c,st.d)
+    const {positions:p}=hanLayout(c,st.d)
     const roads=d=>[...hanLayout(c,d).positions,...hanSiding(c,d).slice(0,-2)]
     assert.equal(new Set(roads(st.d)).size,14)
     assert.equal(aprons.length,3)
@@ -60,14 +60,15 @@ for(const dir of [1,-1])for(const express of [false,true]){
       }
     }
     const glass=[]
-    const b=new Batch(c,{}),t=c.line.train
-    b.sweep=()=>{}
-    b.box=()=>{}
-    b.face=()=>{}
-    const leaf={box:(key,d,x)=>{if(key==='glass')glass.push({d,x})}}
-    Station.prototype.platformDoors.call({c,t,st,side:st.side,gap,edge:st.edge,batch:b,
-      floor:t.floor-.026,a:st.d-st.half,z:st.d+st.half,aprons,customAprons:aprons,
-      palette:[0,0,0],labels:{korail:true},slideA:leaf,slideB:leaf,steps:b})
+    const t=c.line.train
+    const kit={material:()=>({}),has:()=>true,ownSign(){},tile:{tile:1.2}}
+    const model=new Station(c,kit,st,{},null,{})
+    const b=model.batch
+    b.sweep=b.box=b.face=model.steps.box=()=>{}
+    model.slideA.box=model.slideB.box=(key,d,x)=>{if(key==='glass')glass.push({d,x})}
+    model.platform()
+    assert.deepEqual(model.aprons,aprons)
+    model.platformDoors()
     assert.equal(glass.length,t.count*t.doors.length*2)
     for(const {x} of glass)assert.ok(x< -st.edge&&x> -st.edge-.3)
   })
