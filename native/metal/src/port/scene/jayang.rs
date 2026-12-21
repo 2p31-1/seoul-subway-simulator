@@ -1,4 +1,5 @@
 //! src/scene/jayang.ts
+use super::platform_details::platform_details;
 use super::station_survey::station_survey;
 use super::catenary::{cheongdam_suspension, supports};
 use super::geometry::*;
@@ -214,6 +215,7 @@ pub fn jayang_station(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64
         // White ribbed barrel roof above a teal double-chord lattice, as in
         // the 2020 and February 2024 views of the Jangam platform.
         let girder = survey.beam.unwrap_or(TEAL);
+        let roof = platform_details(&b.course.line.code, &st.stop.code, -side);
         let rib = |i: f64| [x(6.86 + (limit - 6.86) * js::sin(i * HALF / 6.)), 4.54 + 2.19 * js::cos(i * HALF / 6.)];
         let mut vault = vec![P(x(3.55), 6.73)];
         for i in js::range_to(0., 6.) {
@@ -229,7 +231,7 @@ pub fn jayang_station(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64
                 4.,
             );
         }
-        strip(Mat::PAINT, -h, h, &vault, survey.ceiling.unwrap_or(0x729fa0).into(), 1., 4.);
+        strip(Mat::PAINT, -h, h, &vault, roof.ceiling.or(survey.ceiling).unwrap_or(0x729fa0).into(), 1., 4.);
         strip(Mat::BASE, -h, h, &vault.iter().map(|&[u, y, _]| P(u, y + 0.08)).collect::<Vec<_>>(), 0xd2d3cc.into(), 1., 4.);
         for t in js::upto(-h, h, 2.5) {
             let seam = |i: usize, offset: f64| point(t + offset, vault[i][0], vault[i][1] + 0.094);

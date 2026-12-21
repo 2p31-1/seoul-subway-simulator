@@ -1,3 +1,4 @@
+import {platformDetails} from './platform-details.ts'
 import {stationSurvey} from './station-survey.ts'
 import {BoxGeometry,CylinderGeometry,DataTexture,LinearFilter,LinearMipmapLinearFilter,MeshStandardMaterial,Object3D,RepeatWrapping,SRGBColorSpace} from 'three'
 import type {Course,Platform} from '../course.ts'
@@ -120,6 +121,9 @@ export function oksuStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels,f:n
   }
   for(const {left,right,fence:s} of aprons){
     const wall=s<0?left:right,edge=s<0?right:left
+    // The near and far faces swap when the driver reverses direction.
+    const detail=platformDetails(b.course.line.code,st.stop.code,-s*b.course.dir)
+    const baseHeight=detail.baseHeight??.28
     const column=mid+s*width
     const sideRoof=metro?shoulder:5.52
     const pillar=metro?column:wall-s*1.23
@@ -130,7 +134,18 @@ export function oksuStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels,f:n
     const fascia=wall+s*.061
     b.sweep('tile',a,z,[[wall,-.41],[fascia,-.41],[fascia,sil],[wall-s*.13,sil],[wall-s*.13,f]],base,1.34)
     b.sweep('paint',a,z,[[fascia+s*.019,f+.1],[fascia+s*.019,sil-.06]],metro?orange:green)
-    if(metro)b.sweep('oksu-mosaic',a,z,[[wall-s*.149,f],[wall-s*.149,sil]],0xffffff,1.09)
+    if(metro){
+      const x=wall-s*.149
+      if(s===b.course.dir){
+        // Geumho-bound window in the April 2022 view. The multicolour
+        // mosaic in the KRIC photographs is on the Apgujeong side.
+        for(let i=0;i<10;i++){
+          const y=f+1.09*i/10
+          const color=i===0?0x302e2a:i%4===0?0xac7658:survey.tile??0xd9c7a9
+          b.sweep('tile',a,z,[[x,y],[x,y+.109]],color,1.09)
+        }
+      }else b.sweep('oksu-mosaic',a,z,[[x,f],[x,sil]],0xffffff,1.09)
+    }
     b.sweep(!metro&&s===-b.course.dir?'oksu-polycarbonate':'glass',a,z,
       [[wall,sil],[wall,shoulder-(metro?1.46:0)]],metro?0x9eb4ae:0x9ed5b5)
     for(const h of metro?[sil,sil+.68,sil+1.35]:[sil,sil+.91]){
@@ -168,8 +183,9 @@ export function oksuStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels,f:n
       b.box('steel',d,wall,(h+sil)/2,.096,h-sil,.11,metro?metal:green)
       const post=metro?j%3===0:j%2===0
       if(post&&(metro?near>8:near>19.9)){
-        b.pole('paint',d,pillar,(sideRoof+f)/2,metro?.212:.149,sideRoof-f,paint)
-        b.pole('base',d,pillar,f+.135,metro?.224:.162,.28,dark)
+        b.pole('paint',d,pillar,(sideRoof+f)/2,metro?.212:.149,sideRoof-f,detail.postColor??paint)
+        b.pole('base',d,pillar,f+baseHeight/2,metro?.224:.162,baseHeight,detail.base??dark)
+        if(!metro&&detail.band!==undefined)b.pole('paint',d,pillar,f+1.36,.152,.134,detail.band)
         const trussWidth=Math.abs(pillar-inner)
         b.box(metro?'paint':'oksu-web',d,(inner+pillar)/2,sideRoof-.34,trussWidth+.24,.38,.14,paint)
         if(metro){
@@ -219,7 +235,22 @@ export function oksuStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels,f:n
         b.box('strip',m,light,sideRoof-.69,.135,.042,step-.42,0xf5f7eb)
       }
       if(Math.abs(m-st.d)<(metro?12:21)||metro&&Math.abs(m-st.d-b.course.dir*42)<5.5)continue
-      if(j%6===2)bench(m,wall-s*.69,s)
+      const bay=b.course.dir>0?j:bays-1-j
+      if(bay%6===2){
+        const x=wall-s*.69
+        if(metro&&detail.bench!==undefined){
+          // Coloured shells at the Geumho-bound window. The green pair
+          // separates the red and blue seats in the platform photograph.
+          const colors=[0x315b95,0x315b95,detail.bench,detail.bench,0xb03632,0xb03632]
+          b.box('steel',m,x,f+.363,.192,.091,2.89,metal)
+          for(const k of [-1.16,0,1.16])b.box('steel',m+k,x,f+.174,.21,.348,.064,metal)
+          colors.forEach((color,i)=>{
+            const d=m+b.course.dir*(i-2.5)*.48
+            b.box('paint',d,x,f+.438,.434,.063,.448,color)
+            b.box('paint',d,x+s*.21,f+.641,.068,.438,.448,color,0,0,-s*.14)
+          })
+        }else bench(m,x,s)
+      }
       if(metro&&j%6===4){
         const x=wall-s*.2
         b.box('paint',m,x,f+1.64,.058,.088,5.18,orange)

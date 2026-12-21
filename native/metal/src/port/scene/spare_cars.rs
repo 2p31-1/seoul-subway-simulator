@@ -47,7 +47,9 @@ pub fn chains(b: &Batch, st: &Platform, apron: &Apron, f: f64) {
         let d = st.d + dir * (c.half_train + 1.3);
         let from = left + if fence < 0. { 0.2 } else { 0.5 };
         let to = right - if fence > 0. { 0.2 } else { 0.5 };
-        let spans = js::ceil((to - from) / 1.7);
+        // Ignore sub-nanometre cancellation in the far platform offsets.
+        // A 5.10 m opening takes exactly three 1.70 m spans.
+        let spans = js::max(1., js::ceil((to - from - 1e-9) / 1.7));
         let pitch = (to - from) / spans;
         for i in js::range(0., spans + 1.) {
             let x = from + i * pitch;

@@ -1,6 +1,7 @@
 import type {Platform} from '../course.ts'
 import {HALF,PI,tint,type Batch} from './geometry.ts'
 import type {Apron} from './openStation.ts'
+import {platformDetails} from './platform-details.ts'
 import {stationSurvey} from './station-survey.ts'
 import type {signs} from './signs.ts'
 import {carCentres,chains} from './spare-cars.ts'
@@ -20,13 +21,12 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
   // Platform photographs in docs/photo-audit/airport.md. Keep phase
   // defaults where a feature is hidden, e.g. by a train or the crowd.
   const survey=stationSurvey(b.course.line.code,st.stop.code)
-  const round=survey.round??third,cross=survey.lights==='cross'
+  // The local track frame exchanges the two side platforms on reversal.
+  // A shared island only receives observations of its common structure.
+  const split=st.layout==='side'&&st.side<0&&(!st.siding||st.siding==='through'||st.siding==='bypass')
+  const detail=(side:number)=>platformDetails(b.course.line.code,st.stop.code,split?side*b.course.dir:0)
   const finish=survey.tile??(code===915?0xecf1f4:first?0xf4ecdf:0xfafcfa)
   const wallPaint=tint(finish,3.3)
-  const post=tint(survey.postColor??(round?(first?0xe5ecf7:0xf5f8fa):finish),round?3.15:3.3)
-  const base=survey.base??0x484743
-  // Scale observed ceiling colours for the emissive light material.
-  const ceiling=survey.ceiling===undefined?(first?0x95908b:0xa8a6a2):tint(survey.ceiling,.60)
   const pitches=(pitch:number,offset=0)=>{
     const ds:number[]=[]
     for(let d=mid+offset+Math.ceil((a+.5-mid-offset)/pitch)*pitch;d<z-.5;d+=pitch)ds.push(d)
@@ -36,9 +36,10 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
   // The track box continues above the passenger-side suspended ceiling.
   b.sweep('cement',a,z,[[wall,y],[farWall,y]],0x454749,2)
   for(const [x,s] of [[wall,1],[farWall,-1]]){
+    const panel=detail(s).tile
     const side=aprons.some(p=>p.left===x||p.right===x)
     b.sweep(side?'paint':'cement',a,z,[[x,-.41,.18],[x,f,.58],[x,f+1.73,1.2],[x,roof,.98],[x,y,.25]],
-      side?tint(wallPaint,1.35):0x888a89,1.8)
+      side?tint(panel===undefined?wallPaint:tint(panel,3.3),1.35):0x888a89,1.8)
     const face=x+s*.015
     if(side){
       for(const h of [.13,.84,1.63,2.42,3.21]){
@@ -52,13 +53,30 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
     }else{
       for(const h of [.42,.71,3.84])b.sweep('steel',a,z,[[face,h],[face,h+.11]],0x494f53)
     }
-    for(const d of pitches(12,3)){
+    for(const d of pitches(12,3*b.course.dir)){
       if(side&&Math.abs(d-mid)>=13&&Math.abs(d-mid)<=21)continue
       const h=f+1.55
-      b.box('steel',d,x+s*.047,h,.077,.836,1.65,0x6e7174)
-      b.face(labels.nameFor(s<0),d,x+s*.092,h,1.6,.8,s*HALF)
+      // Phase one names are ceramic inserts, flush with the panel seams.
+      const inset=side&&panel!==undefined&&first
+      b.box(inset?'base':'steel',d,x+s*(inset?.024:.047),h,inset?.018:.077,
+        inset?.814:.836,inset?1.614:1.65,inset?0x5a5650:0x6e7174)
+      b.face(labels.nameFor(s<0),d,x+s*(inset?.036:.092),h,1.6,.8,s*HALF)
+      // Glazed nameboards have upper clips. VHS Medical Center also has a lower pair.
+      if(side&&panel!==undefined&&(code===926||code===931||code===938)){
+        for(const o of [-1,1]){
+          b.box('steel',d+o*.813,x+s*.095,h,.044,.834,.029,0xb8b5b1)
+          b.box('steel',d+o*.63,x+s*.104,h+.392,.036,.061,.043,0x777776)
+          if(code===938)b.box('steel',d+o*.63,x+s*.104,h-.392,.036,.061,.043,0x777776)
+        }
+      }
+      if(code===906&&panel!==undefined&&s*b.course.dir===-1&&Math.abs(d-mid)<4){
+        // Passenger rescue equipment below the Magongnaru-bound name.
+        b.box('steel',d,x+s*.104,f+.655,.18,.97,1.57,0x858487)
+        b.box('paint',d,x+s*.201,f+1.041,.024,.165,1.53,0xb42621)
+        for(const o of [-.49,0,.49])b.box('glass',d+o,x+s*.207,f+.611,.036,.625,.459,0xb8d4d9)
+      }
     }
-    if(side)for(const d of pitches(24,8.8)){
+    if(side)for(const d of pitches(24,8.8*b.course.dir)){
       if(Math.abs(d-mid)>=12&&Math.abs(d-mid)<=23)continue
       b.box('steel',d,x+s*.045,f+1.56,.08,1.02,4.06,0x696d6e)
       b.face(labels.map,d,x+s*.093,f+1.56,3.98,.96,s*HALF)
@@ -66,7 +84,7 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
   }
 
   // Positive s points from the glazing into the walking area.
-  const doorBay=(edge:number,s:number)=>{
+  const doorBay=(edge:number,s:number,cross:boolean)=>{
     const at=(u:number)=>edge+s*u
     b.sweep('base',a,z,[[at(.058),roof],[at(.058),f+2.94],[at(.308),f+2.94],[at(.308),roof]],0x292b31)
     for(let h=2.97;h<3.25;h+=.044)
@@ -179,11 +197,20 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
 
   for(const [index,p] of aprons.entries()){
     const {left,right}=p,width=right-left,centre=(left+right)/2
+    const observed=detail(index===0?1:-1)
+    const round=observed.round??survey.round??third
+    const cross=(observed.lights??survey.lights)==='cross'
+    const enamel=first?0xe5ecf7:0xf5f8fa
+    const post=tint(observed.postColor??survey.postColor??(round?enamel:finish),round?3.15:3.3)
+    const base=observed.base??survey.base??0x484743,baseH=observed.baseHeight??.13
+    const band=observed.band??survey.band
+    const paint=observed.ceiling??survey.ceiling
+    const ceiling=paint===undefined?(first?0x95908b:0xa8a6a2):tint(paint,.60)
     const island=paired||p.fence===0
     const s=island?1:p.fence
     const at=(u:number)=>s>0?left+u:right-u
-    if(island||s===1)doorBay(left,1)
-    if(island||s===-1)doorBay(right,-1)
+    if(island||s===1)doorBay(left,1,cross)
+    if(island||s===-1)doorBay(right,-1,cross)
     const lightX=island?centre:at(width-1.1)
     // Diffuse reflected light between the ceiling fixtures. Vary it over
     // the panel bays without adding per-fixture point lights to the scene.
@@ -251,11 +278,13 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
           b.box('paint',d,x,f+h/2,.92,h,1.12,post)
           for(const dy of [.82,1.62,2.42])b.box('base',d,x,f+dy,.936,.016,1.14,0x737477)
         }
-        if(round)b.pole('base',d,x,f+.065,.486,.13,base)
-        else b.box('base',d,x,f+.065,.974,.13,1.16,base)
+        if(round)b.pole(code===913?'steel':'base',d,x,f+baseH/2,.486,baseH,base)
+        else b.box('base',d,x,f+baseH/2,.974,baseH,1.16,base)
+        if(code===913)b.pole('steel',d,x,roof-.413,.486,.094,0xbab9b5)
         b.face('shadow',d,x,f+.027,2,2,0,0xffffff,-HALF)
         if(code===913||code===930){
-          const beam=survey.beam===undefined?wallPaint:tint(survey.beam,3.3)
+          const color=observed.beam??survey.beam
+          const beam=color===undefined?wallPaint:tint(color,3.3)
           b.box('paint',d,centre,roof-.18,width-.68,.36,1.28,beam)
           if(code===913)for(const o of [-1,1])b.box('strip',d+o*.645,centre,roof-.18,width-.72,.072,.014,0xfefdf1)
           b.box('steel',d,centre,roof-.365,width-.68,.016,1.29,0x818181)
@@ -269,11 +298,16 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
           b.pole('steel',d+.63,x,f+.58,.035,.09,0x59595c)
           b.box('rubber',d+.63,x,f+.643,.19,.047,.043,0x2a2a2c)
         }
-        if(survey.band!==undefined){
-          if(round)b.pole('paint',d,x,f+2.07,.48,.21,survey.band)
-          else b.box('paint',d,x,f+2.07,.932,.21,1.13,survey.band)
+        if(band!==undefined){
+          if(round)b.pole('paint',d,x,f+2.07,.48,.21,band)
+          else b.box('paint',d,x,f+2.07,.932,.21,1.13,band)
         }
         for(const o of island?[-1,1]:[-s]){
+          if(code===913){
+            b.box('base',d,x+o*.481,f+1.54,.017,.51,1.023,0x504d47)
+            b.face(labels.nameFor(o>0),d,x+o*.494,f+1.54,1,.5,o*HALF)
+            continue
+          }
           b.box('steel',d,x+o*.504,f+1.54,.052,.7,.54,0x797b7e)
           b.face(labels.pole,d,x+o*.534,f+1.54,.5,.667,o*HALF)
         }
@@ -284,9 +318,15 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
           for(const offset of spacing){
             const x=centre+offset
             for(const o of [-1,1]){
-              const q=d+3+o*.882
+              // Centre the two slatted sections in the same physical bay
+              // from either direction, between columns rather than across them.
+              const q=d-Math.sign(d-mid)*3+o*.882
               b.box('base',q,x,f+.21,.522,.42,1.74,code===905?0xa4978d:0x544b47)
-              b.box('paint',q,x,f+.447,.533,.054,1.744,0xd4a25a)
+              const seat=observed.bench??0xd4a25a
+              if(code===913){
+                for(let i=-2;i<=2;i++)b.box('paint',q,x+i*.107,f+.447,.101,.054,1.744,tint(seat,1.68))
+                for(const k of [-1,1])b.box('steel',q+.861*k,x,f+.217,.538,.433,.02,0x524c48)
+              }else b.box('paint',q,x,f+.447,.533,.054,1.744,seat)
               for(const h of [.19,.24,.29])for(const side of [-1,1])
                 b.box('rubber',q,x+.262*side,f+h,.006,.011,1.67,0x3e3937)
             }

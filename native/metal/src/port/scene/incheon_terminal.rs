@@ -1,4 +1,5 @@
 //! src/scene/incheon-terminal.ts
+use super::platform_details::{platform_details, PlatformDetails};
 use super::station_survey::station_survey;
 use crate::canvas::{Align, Baseline, Font, Pen, canvas_map, css};
 use crate::course::{Course, Platform};
@@ -179,11 +180,15 @@ fn panel(b: &Batch, n: f64) -> Mat {
 
 // A shallow folded metal roof, with the suspended signs in the central
 // aisle. Dimensions and the spacing of the trusses are visual estimates.
-fn canopy(b: &Batch, a: f64, z: f64, m: f64, w: f64, f: f64, labels: &Signs, bench: Bench, third: bool) {
+fn canopy(b: &Batch, a: f64, z: f64, m: f64, w: f64, f: f64, labels: &Signs, bench: Bench, third: bool, detail: PlatformDetails) {
+    let dir = b.course.dir;
+    let round = detail.round == Some(true);
+    let plinth = detail.base_height.unwrap_or(0.52);
     let h = 5.16;
     let l = m - w / 2.;
     let r = m + w / 2.;
-    b.sweep(Mat::BASE, a, z, &[P(l, h), P(m, h + 0.42), P(r, h), P(r, h - 0.14), P(m, h + 0.25), P(l, h - 0.14), P(l, h)], ICE, 1., 3.2);
+    b.sweep(Mat::BASE, a, z, &[P(l, h - 0.14), P(l, h), P(m, h + 0.42), P(r, h), P(r, h - 0.14)], ICE, 1., 3.2);
+    b.sweep(Mat::BASE, a, z, &[P(r, h - 0.14), P(m, h + 0.25), P(l, h - 0.14)], detail.ceiling.unwrap_or(ICE), 1., 3.2);
     for x in [l, r] {
         b.sweep(Mat::PAINT, a, z, &[P(x, h + 0.04), P(x, h - 0.23)], NAVY, 1., 3.2);
         b.sweep(Mat::STEEL, a, z, &[P(x, h - 0.23), P(x, h - 0.26)], METAL, 1., 3.2);
@@ -200,32 +205,38 @@ fn canopy(b: &Batch, a: f64, z: f64, m: f64, w: f64, f: f64, labels: &Signs, ben
             b.box_(Mat::LAMP, d, x, h - 0.25, 0.135, 0.042, 2.54, 0xfff9eb);
         }
     }
-    for (j, d) in js::upto(a + 3., z - 1., 10.).enumerate() {
-        b.box_(Mat::PAINT, d, m, (f + h) / 2., 0.24, h - f, 0.28, ICE);
-        b.box_(Mat::CEMENT, d, m, f + 0.26, 0.41, 0.52, 0.43, 0xa8acac);
-        b.box_(Mat::PAINT, d, m, f + 0.62, 0.25, 0.2, 0.29, NAVY);
+    for (j, t) in js::upto(3., z - a - 1., 10.).enumerate() {
+        let d = if dir > 0. { a + t } else { z - t };
+        if round {
+            b.pole(Mat::TILE, d, m, (f + h) / 2., 0.298, h - f, detail.post_color.unwrap_or(ICE));
+            b.pole(Mat::BASE, d, m, f + plinth / 2., 0.306, plinth, detail.base.unwrap_or(0x373336));
+        } else {
+            b.box_(Mat::PAINT, d, m, (f + h) / 2., 0.24, h - f, 0.28, ICE);
+            b.box_(Mat::CEMENT, d, m, f + 0.26, 0.41, 0.52, 0.43, 0xa8acac);
+            b.box_(Mat::PAINT, d, m, f + 0.62, 0.25, 0.2, 0.29, NAVY);
+        }
         for s in [-1., 1.] {
-            b.rod(Mat::BASE, b.coord(d, m, f + 2.52), b.coord(d, m + s * w * 0.38, h - 0.055), 0.071, ICE, 0.131);
-            b.rod(Mat::STEEL, b.coord(d, m, h + 0.14), b.coord(d, m + s * w * 0.49, h - 0.09), 0.072, METAL, 0.115);
-            b.face(labels.pole, d, m + s * 0.125, f + 1.62, 0.36, 0.49, s * HALF, 0xffffff, 0.);
+            b.rod(Mat::BASE, b.coord(d, m, f + 2.52), b.coord(d, m + s * w * 0.38, h - 0.055), 0.071, detail.beam.unwrap_or(ICE), 0.131);
+            b.rod(Mat::STEEL, b.coord(d, m, h + 0.14), b.coord(d, m + s * w * 0.49, h - 0.09), 0.072, detail.beam.unwrap_or(METAL), 0.115);
+            b.face(labels.pole, d, m + s * (if round { 0.304 } else { 0.125 }), f + 1.62, 0.36, 0.49, s * HALF, 0xffffff, 0.);
         }
         if j % 3 == 0 {
-            b.box_(Mat::BASE, d + 3., m, f + 2.47, 0.12, 0.69, 3.22, 0x555e64);
+            b.box_(Mat::BASE, d + dir * 3., m, f + 2.47, 0.12, 0.69, 3.22, 0x555e64);
             for s in [-1., 1.] {
-                b.face(labels.name_for(s == 1.), d + 3., m + s * 0.066, f + 2.47, 3.14, 0.65, s * HALF, 0xffffff, 0.);
+                b.face(labels.name_for(s == 1.), d + dir * 3., m + s * 0.066, f + 2.47, 3.14, 0.65, s * HALF, 0xffffff, 0.);
             }
             for k in [-1., 1.] {
-                b.box_(Mat::STEEL, d + 3. + k, m, (f + 2.81 + h) / 2., 0.04, h - f - 2.81, 0.043, METAL);
+                b.box_(Mat::STEEL, d + dir * 3. + k, m, (f + 2.81 + h) / 2., 0.04, h - f - 2.81, 0.043, METAL);
             }
         } else if !third && j % 3 == 1 {
-            b.box_(Mat::RUBBER, d + 4., m, f + 2.64, 2.39, 0.71, 0.16, 0x181e24);
+            b.box_(Mat::RUBBER, d + dir * 4., m, f + 2.64, 2.39, 0.71, 0.16, 0x181e24);
             for s in [-1., 1.] {
-                b.face(labels.led, d + 4. - s * 0.083, m, f + 2.64, 2.29, 0.63, if s > 0. { 0. } else { PI }, 0xffffff, 0.);
-                b.box_(Mat::STEEL, d + 4., m + s * 0.72, h - 0.45, 0.045, 0.94, 0.04, METAL);
+                b.face(labels.led, d + dir * 4. - s * 0.083, m, f + 2.64, 2.29, 0.63, if s > 0. { 0. } else { PI }, 0xffffff, 0.);
+                b.box_(Mat::STEEL, d + dir * 4., m + s * 0.72, h - 0.45, 0.045, 0.94, 0.04, METAL);
             }
         } else if !third {
             for s in [-1., 1.] {
-                bench(d + 4., m - s * 0.39, s);
+                bench(d + dir * 4., m - s * 0.39, s);
             }
         }
     }
@@ -462,7 +473,8 @@ pub fn incheon_terminal(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f
         }
     }
     let roof = |u: f64, v: f64, q: f64, w: f64, third: bool| {
-        canopy(b, js::min(at(u), at(v)), js::max(at(u), at(v)), x(q), w, f, labels, bench, third)
+        canopy(b, js::min(at(u), at(v)), js::max(at(u), at(v)), x(q), w, f, labels, bench, third,
+            if third { PlatformDetails::default() } else { platform_details(&c.line.code, &st.stop.code, 0.) })
     };
     roof(-29., 192., gap / 2., gap - e * 2. + 0.5, false);
     roof(143., 192., side + 3.1, 5.98, true);

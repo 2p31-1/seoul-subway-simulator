@@ -1,4 +1,5 @@
 //! src/scene/dobong.ts
+use super::platform_details::platform_details;
 use super::station_survey::station_survey;
 use super::catenary::{support, supports};
 use super::geometry::*;
@@ -120,12 +121,13 @@ pub fn jangam_station(b: &Batch, st: &Platform, apron: &Apron, labels: &Signs, f
         }
     }
     if let Some(tile) = survey.tile {
+        let seat = platform_details(&c.line.code, &st.stop.code, 1.).bench.unwrap_or(0xb4552a);
         let bay = at(-20.4 + bay_width / 2.);
         b.box_(Mat::TILE, bay, back + s * 0.09, f + 1.66, 0.18, 3.32, bay_width, tile);
         for k in [-1., 1.] {
             let d = bay + k * 1.44;
-            b.box_(Mat::PAINT, d, back - s * 0.25, f + 0.45, 0.476, 0.069, 2.74, 0xb4552a);
-            b.box_(Mat::PAINT, d, back - s * 0.039, f + 0.83, 0.078, 0.16, 2.74, 0xb4552a);
+            b.box_(Mat::PAINT, d, back - s * 0.25, f + 0.45, 0.476, 0.069, 2.74, seat);
+            b.box_(Mat::PAINT, d, back - s * 0.039, f + 0.83, 0.078, 0.16, 2.74, seat);
             for end in [-1., 1.] {
                 b.box_(Mat::STEEL, d + end * 1.07, back - s * 0.2, f + 0.218, 0.268, 0.436, 0.055, STEEL);
             }

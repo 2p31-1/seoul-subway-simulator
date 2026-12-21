@@ -1,3 +1,4 @@
+import {platformDetails} from './platform-details.ts'
 import type {Course,Platform} from '../course.ts'
 import {stationSurvey} from './station-survey.ts'
 import {smoothstep} from '../lines.ts'
@@ -144,8 +145,12 @@ function nameboard(b:Batch,number=0){
 // are lower and displaced towards Sindorim. Their railheads share y = 0.
 // Front camera vVKWyFbRGKY 56:08–57:12, rear 11Lu96qJOYE 9:37–9:52.
 export function yeongdeungpoStation(b:Batch,st:Platform,_aprons:Apron[],labels:Labels,f:number,_gap:number,bench:Bench){
+  const detail=platformDetails(b.course.line.code,st.stop.code,0)
   const survey=stationSurvey(b.course.line.code,st.stop.code)
   const c=b.course,dir=c.dir,at=(t:number)=>st.d+dir*t
+  // The 2/3 island belongs to the same hall when driving the shuttle.
+  // Its observed round piers are not on the shuttle's own platform 5.
+  const local=platformDetails(c.line.code==='K1G'?'K1':c.line.code,st.stop.code,1)
   const active=Number(st.platform)-1
   const section=(d:number)=>yeongdeungpoLayout(c,st,d)
   const center=section(st.d)
@@ -196,14 +201,15 @@ export function yeongdeungpoStation(b:Batch,st:Platform,_aprons:Apron[],labels:L
     // The intercity canopies continue into daylight west of the hall.
     const start=high?-135:-70,end=high?134:354
     const roof=high?4.69:5.05
+    const soffit=high?detail.ceiling??0x6e706a:0xc2c7b7
     const l=Math.min(at(start),at(end)),r=Math.max(at(start),at(end))
     const opening=[at(-30),at(-2)]
     for(const [a,z] of [[l,Math.min(...opening)],[Math.max(...opening),r]]){
-      b.sweep('paint',a,z,[[-1,roof],[-1,roof+.25],[1,roof+.25],[1,roof],[-1,roof]],high?0x6e706a:0xc2c7b7,.62,3,mid,undefined,false,half)
+      b.sweep('paint',a,z,[[-1,roof],[-1,roof+.25],[1,roof+.25],[1,roof],[-1,roof]],soffit,.62,3,mid,undefined,false,half)
     }
     for(const side of [-1,1]){
       const band=span/2-1.38
-      b.box('paint',at(-16),x+side*(1.38+band/2),roof+.125,band,.25,28,0x6e706a)
+      b.box('paint',at(-16),x+side*(1.38+band/2),roof+.125,band,.25,28,high?soffit:0x6e706a)
     }
     for(const side of [-1,1]){
       const rim=(d:number)=>mid(d)+side*(half(d)-.84)
@@ -215,16 +221,28 @@ export function yeongdeungpoStation(b:Batch,st:Platform,_aprons:Apron[],labels:L
       const top=under?6.92:roof
       const stairs=t>-31&&t<2
       if(stairs)continue
-      b.box('cement',d,q,(top+h)/2,.73,top-h,.78,0xd3d3c9)
-      b.box('paint',d,q,h+.82,.75,1.64,.8,high?0x799e94:0x388b79)
-      b.box('paint',d,q,h+1.78,.75,.28,.8,high?0x556b76:0x9d4a4b)
-      b.box('steel',d,q,roof-.16,half(d)*1.93,.25,.21,high?survey.beam??0x767974:0x767974)
+      if(first===1&&local.round){
+        const plinth=local.baseHeight??.16
+        b.pole('paint',d,q,(top+h)/2,.36,top-h,local.postColor??0x799e94)
+        b.pole('base',d,q,h+plinth/2,.372,plinth,local.base??0x26252a)
+        b.pole('paint',d,q,h+1.42,.364,.205,local.band??0xb14f34)
+      }else{
+        b.box('cement',d,q,(top+h)/2,.73,top-h,.78,0xd3d3c9)
+        b.box('paint',d,q,h+.82,.75,1.64,.8,high?0x799e94:0x388b79)
+        b.box('paint',d,q,h+1.78,.75,.28,.8,high?0x556b76:0x9d4a4b)
+      }
+      const girder=first===1?local.beam??survey.beam:survey.beam
+      b.box('steel',d,q,roof-.16,half(d)*1.93,.25,.21,high?girder??0x767974:0x767974)
       if(t<end-10&&Math.abs(t-start-4)%36===0){
         for(const s of [-1,1]){
           b.box('base',d,q+s*.42,h+2.07,.1,.78,3.44,0x172733)
           b.face(nameboard(b,1+(s===dir?first:last)),d,q+s*.478,h+2.07,3.3,.69,s*HALF)
         }
-        if(high)bench(at(t+4),q,dir)
+        if(first===1&&local.bench!==undefined){
+          const seat=at(t+4),u=mid(seat)
+          for(const k of [-1,0,1])b.box('paint',seat,u+k*.154,h+.444,.146,.064,2.42,local.bench)
+          for(const k of [-.89,.89])b.box('steel',seat+k,u,h+.21,.34,.42,.105,0x646660)
+        }else if(high)bench(at(t+4),q,dir)
       }
     }
     // Stairs to the concourse above the platform.

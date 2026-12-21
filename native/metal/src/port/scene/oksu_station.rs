@@ -1,4 +1,5 @@
 //! src/scene/oksu-station.ts
+use super::platform_details::platform_details;
 use super::station_survey::station_survey;
 use super::catenary::{supports, suspension};
 use super::geometry::*;
@@ -207,6 +208,8 @@ pub fn oksu_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     for &Apron { left, right, fence: s } in aprons {
         let wall = if s < 0. { left } else { right };
         let edge = if s < 0. { right } else { left };
+        let detail = platform_details(&b.course.line.code, &st.stop.code, -s * b.course.dir);
+        let base_height = detail.base_height.unwrap_or(0.28);
         let column = mid + s * width;
         let side_roof = if metro { shoulder } else { 5.52 };
         let pillar = if metro { column } else { wall - s * 1.23 };
@@ -234,7 +237,16 @@ pub fn oksu_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             3.2,
         );
         if metro {
-            b.sweep(MOSAIC, a, z, &[P(wall - s * 0.149, f), P(wall - s * 0.149, sil)], 0xffffff, 1.09, 3.2);
+            let x = wall - s * 0.149;
+            if s == b.course.dir {
+                for i in 0..10 {
+                    let y = f + 1.09 * i as f64 / 10.;
+                    let color = if i == 0 { 0x302e2a } else if i % 4 == 0 { 0xac7658 } else { survey.tile.unwrap_or(0xd9c7a9) };
+                    b.sweep(Mat::TILE, a, z, &[P(x, y), P(x, y + 0.109)], color, 1.09, 3.2);
+                }
+            } else {
+                b.sweep(MOSAIC, a, z, &[P(x, f), P(x, sil)], 0xffffff, 1.09, 3.2);
+            }
         }
         b.sweep(
             if !metro && s == -b.course.dir { POLYCARBONATE } else { Mat::GLASS },
@@ -294,8 +306,11 @@ pub fn oksu_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             b.box_(Mat::STEEL, d, wall, (h + sil) / 2., 0.096, h - sil, 0.11, if metro { METAL } else { GREEN });
             let post = if metro { j % 3. == 0. } else { j % 2. == 0. };
             if post && (if metro { near > 8. } else { near > 19.9 }) {
-                b.pole(Mat::PAINT, d, pillar, (side_roof + f) / 2., if metro { 0.212 } else { 0.149 }, side_roof - f, paint);
-                b.pole(Mat::BASE, d, pillar, f + 0.135, if metro { 0.224 } else { 0.162 }, 0.28, DARK);
+                b.pole(Mat::PAINT, d, pillar, (side_roof + f) / 2., if metro { 0.212 } else { 0.149 }, side_roof - f, detail.post_color.unwrap_or(paint));
+                b.pole(Mat::BASE, d, pillar, f + base_height / 2., if metro { 0.224 } else { 0.162 }, base_height, detail.base.unwrap_or(DARK));
+                if let (false, Some(band)) = (metro, detail.band) {
+                    b.pole(Mat::PAINT, d, pillar, f + 1.36, 0.152, 0.134, band);
+                }
                 let truss_width = js::abs(pillar - inner);
                 b.box_(
                     if metro { Mat::PAINT } else { WEB },
@@ -387,8 +402,23 @@ pub fn oksu_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             if js::abs(m - st.d) < (if metro { 12. } else { 21. }) || (metro && js::abs(m - st.d - b.course.dir * 42.) < 5.5) {
                 continue;
             }
-            if j % 6. == 2. {
-                bench(m, wall - s * 0.69, s);
+            let bay = if b.course.dir > 0. { j } else { bays - 1. - j };
+            if bay % 6. == 2. {
+                let x = wall - s * 0.69;
+                if let (true, Some(seat)) = (metro, detail.bench) {
+                    let colors = [0x315b95, 0x315b95, seat, seat, 0xb03632, 0xb03632];
+                    b.box_(Mat::STEEL, m, x, f + 0.363, 0.192, 0.091, 2.89, METAL);
+                    for k in [-1.16, 0., 1.16] {
+                        b.box_(Mat::STEEL, m + k, x, f + 0.174, 0.21, 0.348, 0.064, METAL);
+                    }
+                    for (i, color) in colors.into_iter().enumerate() {
+                        let d = m + b.course.dir * (i as f64 - 2.5) * 0.48;
+                        b.box_(Mat::PAINT, d, x, f + 0.438, 0.434, 0.063, 0.448, color);
+                        b.box_r(Mat::PAINT, d, x + s * 0.21, f + 0.641, 0.068, 0.438, 0.448, color, 0., 0., -s * 0.14);
+                    }
+                } else {
+                    bench(m, x, s);
+                }
             }
             if metro && j % 6. == 4. {
                 let x = wall - s * 0.2;

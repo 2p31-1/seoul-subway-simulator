@@ -1,4 +1,5 @@
 //! src/scene/sindorim.ts
+use super::platform_details::platform_details;
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::Mat;
@@ -166,6 +167,7 @@ fn access(b: &Batch, st: &Platform, x: f64, f: f64, labels: &Signs) {
 }
 
 fn canopy(b: &Batch, st: &Platform, p: &Apron, f: f64, labels: &Signs, bench: &dyn Fn(f64, f64, f64)) {
+    let frame = platform_details(&b.course.line.code, &st.stop.code, 0.).ceiling.unwrap_or(STEEL);
     let s = b.course.dir;
     let x = (p.left + p.right) / 2.;
     let w = p.right - p.left;
@@ -202,6 +204,13 @@ fn canopy(b: &Batch, st: &Platform, p: &Apron, f: f64, labels: &Signs, bench: &d
             }
             b.sweep(Mat::STEEL, a, z, &[P(e, h + 0.18), P(e, h - 0.13), P(e - o * 0.17, h - 0.13)], METAL, 1., 3.2);
             b.sweep(Mat::PAINT, a, z, &[P(e + o * 0.009, h - 0.073), P(e + o * 0.009, h)], NAVY, 1., 3.2);
+            let rail = e - o * 0.44;
+            b.sweep(Mat::STEEL, a, z, &[P(rail - 0.045, h - 0.69), P(rail - 0.045, h - 0.62), P(rail + 0.045, h - 0.62), P(rail + 0.045, h - 0.69)], frame, 1., 3.2);
+            let n = js::ceil((v - u) / 1.65);
+            let joint = |j: f64| b.coord(at(u + (v - u) * j / n), rail, h - if j % 2. != 0. { 0.1 } else { 0.65 });
+            for i in js::range(0., n) {
+                b.rod(Mat::STEEL, joint(i), joint(i + 1.), 0.031, frame, 0.054);
+            }
             b.sweep(
                 Mat::BASE,
                 a,
@@ -235,12 +244,12 @@ fn canopy(b: &Batch, st: &Platform, p: &Apron, f: f64, labels: &Signs, bench: &d
             continue;
         }
         let d = at(t);
-        b.box_(Mat::STEEL, d, x, h - 0.066, w + 0.37, 0.175, 0.16, STEEL);
+        b.box_(Mat::STEEL, d, x, h - 0.066, w + 0.37, 0.175, 0.16, frame);
         b.box_(Mat::BASE, d, x, h + 0.134, 0.31, 0.35, 0.28, METAL);
         b.box_(Mat::PAINT, d, x, (f + h) / 2., 0.29, h - f, 0.35, 0xc2c0b8);
         b.box_(Mat::STEEL, d, x, f + 0.16, 0.45, 0.32, 0.47, STEEL);
         for o in [-1., 1.] {
-            b.rod(Mat::STEEL, b.coord(d, x, h - 0.93), b.coord(d, x + o * 1.68, h - 0.14), 0.066, METAL, 0.112);
+            b.rod(Mat::STEEL, b.coord(d, x, h - 0.93), b.coord(d, x + o * 1.68, h - 0.14), 0.066, frame, 0.112);
             b.face(labels.pole, d, x + o * 0.15, f + 1.59, 0.34, 0.454, o * HALF, WHITE, 0.);
         }
         if t == 102. || t == -30. {

@@ -27,7 +27,9 @@ export function chains(b:Batch,st:Platform,{left,right,fence}:Apron,f:number){
     // From behind the screen doors to the wall, or across an island.
     const d=st.d+dir*(c.halfTrain+1.3)
     const from=left+(fence<0?.2:.5),to=right-(fence>0?.2:.5)
-    const spans=Math.ceil((to-from)/1.7),pitch=(to-from)/spans
+    // A 5.10 m opening takes exactly three 1.70 m spans. Subtracting
+    // track offsets on the far platform can leave a sub-nanometre tail.
+    const spans=Math.max(1,Math.ceil((to-from-1e-9)/1.7)),pitch=(to-from)/spans
     for(let i=0;i<=spans;i++){
       const x=from+i*pitch
       b.pole('base',d,x,f+.018,.15,.036,0x3a3d40)

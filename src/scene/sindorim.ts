@@ -1,3 +1,4 @@
+import {platformDetails} from './platform-details.ts'
 import type {Course,Platform} from '../course.ts'
 import {HALF,PI,type Batch} from './geometry.ts'
 import {guroLayout} from './guro-yard.ts'
@@ -99,6 +100,7 @@ function access(b:Batch,st:Platform,x:number,f:number,labels:Signs){
 }
 
 function canopy(b:Batch,st:Platform,p:Apron,f:number,labels:Signs,bench:Bench){
+  const frame=platformDetails(b.course.line.code,st.stop.code,0).ceiling??steel
   const s=b.course.dir,x=(p.left+p.right)/2,w=p.right-p.left
   const active=Math.min(Math.abs(p.left-st.edge),Math.abs(p.right+st.edge))<.01
   const at=(t:number)=>st.d+t*s,h=4.98
@@ -114,6 +116,14 @@ function canopy(b:Batch,st:Platform,p:Apron,f:number,labels:Signs,bench:Bench){
       }
       b.sweep('steel',a,z,[[e,h+.18],[e,h-.13],[e-o*.17,h-.13]],metal)
       b.sweep('paint',a,z,[[e+o*.009,h-.073],[e+o*.009,h]],navy)
+      // A light strip stays open between the screen header and roof truss.
+      const rail=e-o*.44
+      b.sweep('steel',a,z,[[rail-.045,h-.69],[rail-.045,h-.62],[rail+.045,h-.62],[rail+.045,h-.69]],frame)
+      const n=Math.ceil((v-u)/1.65)
+      for(let i=0;i<n;i++){
+        const joint=(j:number)=>b.coord(at(u+(v-u)*j/n),rail,h-(j%2?.1:.65))
+        b.rod('steel',joint(i),joint(i+1),.031,frame,.054)
+      }
       b.sweep('base',a,z,[[l-.12,h-.19],[l-.12,h-.26],[l+.12,h-.26],[l+.12,h-.19]],steel)
       for(let d=a+1.42;d<z;d+=2.91)b.box('lamp',d,l,h-.29,.163,.047,2.73,0xe5ebf2)
     }
@@ -126,12 +136,12 @@ function canopy(b:Batch,st:Platform,p:Apron,f:number,labels:Signs,bench:Bench){
   for(let t=-102;t<=102;t+=6){
     if(t>=-24&&t<=3)continue
     const d=at(t)
-    b.box('steel',d,x,h-.066,w+.37,.175,.16,steel)
+    b.box('steel',d,x,h-.066,w+.37,.175,.16,frame)
     b.box('base',d,x,h+.134,.31,.35,.28,metal)
     b.box('paint',d,x,(f+h)/2,.29,h-f,.35,0xc2c0b8)
     b.box('steel',d,x,f+.16,.45,.32,.47,steel)
     for(const o of [-1,1]){
-      b.rod('steel',b.coord(d,x,h-.93),b.coord(d,x+o*1.68,h-.14),.066,metal,.112)
+      b.rod('steel',b.coord(d,x,h-.93),b.coord(d,x+o*1.68,h-.14),.066,frame,.112)
       b.face(labels.pole,d,x+o*.15,f+1.59,.34,.454,o*HALF)
     }
     if(t===102||t===-30)continue

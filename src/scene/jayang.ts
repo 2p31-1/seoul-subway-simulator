@@ -1,3 +1,4 @@
+import {platformDetails} from './platform-details.ts'
 import {stationSurvey} from './station-survey.ts'
 import {PlaneGeometry,Vector3} from 'three'
 import type {Platform} from '../course.ts'
@@ -170,6 +171,7 @@ export function jayangStation(b:Batch,st:Platform,labels:Labels,f:number,gap:num
     // White ribbed barrel roof above a teal double-chord lattice, as in
     // the 2020 and February 2024 views of the Jangam platform.
     const girder=survey.beam??teal
+    const roof=platformDetails(b.course.line.code,st.stop.code,-side)
     const rib=(i:number)=>[x(6.86+(limit-6.86)*Math.sin(i*HALF/6)),4.54+2.19*Math.cos(i*HALF/6)]
     const vault:ProfilePoint[]=[[x(3.55),6.73]]
     for(let i=0;i<=6;i++){
@@ -177,7 +179,7 @@ export function jayangStation(b:Batch,st:Platform,labels:Labels,f:number,gap:num
       vault.push([u,y])
       strip('paint',-h,h,[[u-.058,y-.09],[u-.058,y+.05],[u+.058,y+.05],[u+.058,y-.09]],girder)
     }
-    strip('paint',-h,h,vault,survey.ceiling??0x729fa0)
+    strip('paint',-h,h,vault,roof.ceiling??survey.ceiling??0x729fa0)
     strip('base',-h,h,vault.map(([u,y])=>[u,y+.08]),0xd2d3cc)
     for(let t=-h;t<h;t+=2.5){
       const seam=(i:number,offset:number)=>point(t+offset,vault[i][0],vault[i][1]+.094)

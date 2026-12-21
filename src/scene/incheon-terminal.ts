@@ -1,3 +1,4 @@
+import {platformDetails,type PlatformDetails} from './platform-details.ts'
 import type {Course,Platform} from '../course.ts'
 import {stationSurvey} from './station-survey.ts'
 import {smoothstep} from '../lines.ts'
@@ -110,9 +111,11 @@ function panel(b:Batch,n:number){
 
 // A shallow folded metal roof, with the suspended signs in the central
 // aisle. Dimensions and the spacing of the trusses are visual estimates.
-function canopy(b:Batch,a:number,z:number,m:number,w:number,f:number,labels:Labels,bench:Bench,third:boolean){
+function canopy(b:Batch,a:number,z:number,m:number,w:number,f:number,labels:Labels,bench:Bench,third:boolean,detail:PlatformDetails){
+  const dir=b.course.dir,round=detail.round===true,plinth=detail.baseHeight??.52
   const h=5.16,l=m-w/2,r=m+w/2
-  b.sweep('base',a,z,[[l,h],[m,h+.42],[r,h],[r,h-.14],[m,h+.25],[l,h-.14],[l,h]],ice)
+  b.sweep('base',a,z,[[l,h-.14],[l,h],[m,h+.42],[r,h],[r,h-.14]],ice)
+  b.sweep('base',a,z,[[r,h-.14],[m,h+.25],[l,h-.14]],detail.ceiling??ice)
   for(const x of [l,r]){
     b.sweep('paint',a,z,[[x,h+.04],[x,h-.23]],navy)
     b.sweep('steel',a,z,[[x,h-.23],[x,h-.26]],metal)
@@ -127,27 +130,34 @@ function canopy(b:Batch,a:number,z:number,m:number,w:number,f:number,labels:Labe
       b.box('lamp',d,x,h-.25,.135,.042,2.54,0xfff9eb)
     }
   }
-  for(let j=0,d=a+3;d<z-1;d+=10,j++){
-    b.box('paint',d,m,(f+h)/2,.24,h-f,.28,ice)
-    b.box('cement',d,m,f+.26,.41,.52,.43,0xa8acac)
-    b.box('paint',d,m,f+.62,.25,.2,.29,navy)
+  // Fix the support grid to the Dongincheon end, even on a return run.
+  for(let j=0,t=3;t<z-a-1;t+=10,j++){
+    const d=dir>0?a+t:z-t
+    if(round){
+      b.pole('tile',d,m,(f+h)/2,.298,h-f,detail.postColor??ice)
+      b.pole('base',d,m,f+plinth/2,.306,plinth,detail.base??0x373336)
+    }else{
+      b.box('paint',d,m,(f+h)/2,.24,h-f,.28,ice)
+      b.box('cement',d,m,f+.26,.41,.52,.43,0xa8acac)
+      b.box('paint',d,m,f+.62,.25,.2,.29,navy)
+    }
     for(const s of [-1,1]){
-      b.rod('base',b.coord(d,m,f+2.52),b.coord(d,m+s*w*.38,h-.055),.071,ice,.131)
-      b.rod('steel',b.coord(d,m,h+.14),b.coord(d,m+s*w*.49,h-.09),.072,metal,.115)
-      b.face(labels.pole,d,m+s*.125,f+1.62,.36,.49,s*HALF)
+      b.rod('base',b.coord(d,m,f+2.52),b.coord(d,m+s*w*.38,h-.055),.071,detail.beam??ice,.131)
+      b.rod('steel',b.coord(d,m,h+.14),b.coord(d,m+s*w*.49,h-.09),.072,detail.beam??metal,.115)
+      b.face(labels.pole,d,m+s*(round?.304:.125),f+1.62,.36,.49,s*HALF)
     }
     if(j%3===0){
-      b.box('base',d+3,m,f+2.47,.12,.69,3.22,0x555e64)
-      for(const s of [-1,1])b.face(labels.nameFor(s===1),d+3,m+s*.066,f+2.47,3.14,.65,s*HALF)
-      for(const k of [-1,1])b.box('steel',d+3+k,m,(f+2.81+h)/2,.04,h-f-2.81,.043,metal)
+      b.box('base',d+dir*3,m,f+2.47,.12,.69,3.22,0x555e64)
+      for(const s of [-1,1])b.face(labels.nameFor(s===1),d+dir*3,m+s*.066,f+2.47,3.14,.65,s*HALF)
+      for(const k of [-1,1])b.box('steel',d+dir*3+k,m,(f+2.81+h)/2,.04,h-f-2.81,.043,metal)
     }else if(!third&&j%3===1){
-      b.box('rubber',d+4,m,f+2.64,2.39,.71,.16,0x181e24)
+      b.box('rubber',d+dir*4,m,f+2.64,2.39,.71,.16,0x181e24)
       for(const s of [-1,1]){
-        b.face(labels.led,d+4-s*.083,m,f+2.64,2.29,.63,s>0?0:PI)
-        b.box('steel',d+4,m+s*.72,h-.45,.045,.94,.04,metal)
+        b.face(labels.led,d+dir*4-s*.083,m,f+2.64,2.29,.63,s>0?0:PI)
+        b.box('steel',d+dir*4,m+s*.72,h-.45,.045,.94,.04,metal)
       }
     }else if(!third){
-      for(const s of [-1,1])bench(d+4,m-s*.39,s)
+      for(const s of [-1,1])bench(d+dir*4,m-s*.39,s)
     }
   }
 }
@@ -309,7 +319,8 @@ export function incheonTerminal(b:Batch,st:Platform,labels:Labels,f:number,gap:n
     }
   }
   const roof=(u:number,v:number,q:number,w:number,third:boolean)=>
-    canopy(b,Math.min(at(u),at(v)),Math.max(at(u),at(v)),x(q),w,f,labels,bench,third)
+    canopy(b,Math.min(at(u),at(v)),Math.max(at(u),at(v)),x(q),w,f,labels,bench,third,
+      third?{}:platformDetails(c.line.code,st.stop.code,0))
   roof(-29,192,gap/2,gap-e*2+.5,false)
   roof(143,192,side+3.1,5.98,true)
   const fence=x(side+6.22)

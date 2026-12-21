@@ -1,4 +1,5 @@
 //! src/scene/yeongdeungpo.ts
+use super::platform_details::platform_details;
 use super::station_survey::station_survey;
 use crate::canvas::{canvas_map, css, Align, Font, Pen, Stack};
 use crate::course::{Course, Platform};
@@ -284,10 +285,12 @@ pub fn yeongdeungpo_station(
     _gap: f64,
     bench: &dyn Fn(f64, f64, f64),
 ) {
+    let detail = platform_details(&b.course.line.code, &st.stop.code, 0.);
     let survey = station_survey(&b.course.line.code, &st.stop.code);
     let c = &b.course;
     let dir = c.dir;
     let at = |t: f64| st.d + dir * t;
+    let local = platform_details(if c.line.code == "K1G" { "K1" } else { &c.line.code }, &st.stop.code, 1.);
     let active = active_road(st);
     let section = |d: f64| yeongdeungpo_layout(c, st, d);
     let center = section(st.d);
@@ -435,6 +438,7 @@ pub fn yeongdeungpo_station(
         let start = if high { -135. } else { -70. };
         let end = if high { 134. } else { 354. };
         let roof = if high { 4.69 } else { 5.05 };
+        let soffit = if high { detail.ceiling.unwrap_or(0x6e706a) } else { 0xc2c7b7 };
         let l = js::min(at(start), at(end));
         let r = js::max(at(start), at(end));
         let opening = [at(-30.), at(-2.)];
@@ -444,7 +448,7 @@ pub fn yeongdeungpo_station(
                 a,
                 z,
                 &[P(-1., roof), P(-1., roof + 0.25), P(1., roof + 0.25), P(1., roof), P(-1., roof)],
-                if high { 0x6e706a } else { 0xc2c7b7 },
+                soffit,
                 0.62,
                 3.,
                 Sweep { shift: Some(&mid), stretch: Some(&half), ..Default::default() },
@@ -452,7 +456,7 @@ pub fn yeongdeungpo_station(
         }
         for side in [-1., 1.] {
             let band = span / 2. - 1.38;
-            b.box_(Mat::PAINT, at(-16.), x + side * (1.38 + band / 2.), roof + 0.125, band, 0.25, 28., 0x6e706a);
+            b.box_(Mat::PAINT, at(-16.), x + side * (1.38 + band / 2.), roof + 0.125, band, 0.25, 28., if high { soffit } else { 0x6e706a });
         }
         for side in [-1., 1.] {
             let rim = |d: f64| mid(d) + side * (half(d) - 0.84);
@@ -486,10 +490,18 @@ pub fn yeongdeungpo_station(
             if stairs {
                 continue;
             }
-            b.box_(Mat::CEMENT, d, q, (top + h) / 2., 0.73, top - h, 0.78, 0xd3d3c9);
-            b.box_(Mat::PAINT, d, q, h + 0.82, 0.75, 1.64, 0.8, if high { 0x799e94 } else { 0x388b79 });
-            b.box_(Mat::PAINT, d, q, h + 1.78, 0.75, 0.28, 0.8, if high { 0x556b76 } else { 0x9d4a4b });
-            b.box_(Mat::STEEL, d, q, roof - 0.16, half(d) * 1.93, 0.25, 0.21, if high { survey.beam.unwrap_or(0x767974) } else { 0x767974 });
+            if first == 1. && local.round == Some(true) {
+                let plinth = local.base_height.unwrap_or(0.16);
+                b.pole(Mat::PAINT, d, q, (top + h) / 2., 0.36, top - h, local.post_color.unwrap_or(0x799e94));
+                b.pole(Mat::BASE, d, q, h + plinth / 2., 0.372, plinth, local.base.unwrap_or(0x26252a));
+                b.pole(Mat::PAINT, d, q, h + 1.42, 0.364, 0.205, local.band.unwrap_or(0xb14f34));
+            } else {
+                b.box_(Mat::CEMENT, d, q, (top + h) / 2., 0.73, top - h, 0.78, 0xd3d3c9);
+                b.box_(Mat::PAINT, d, q, h + 0.82, 0.75, 1.64, 0.8, if high { 0x799e94 } else { 0x388b79 });
+                b.box_(Mat::PAINT, d, q, h + 1.78, 0.75, 0.28, 0.8, if high { 0x556b76 } else { 0x9d4a4b });
+            }
+            let girder = if first == 1. { local.beam.or(survey.beam) } else { survey.beam };
+            b.box_(Mat::STEEL, d, q, roof - 0.16, half(d) * 1.93, 0.25, 0.21, if high { girder.unwrap_or(0x767974) } else { 0x767974 });
             if t < end - 10. && js::abs(t - start - 4.) % 36. == 0. {
                 for s in [-1., 1.] {
                     b.box_(Mat::BASE, d, q + s * 0.42, h + 2.07, 0.1, 0.78, 3.44, 0x172733);
@@ -505,7 +517,16 @@ pub fn yeongdeungpo_station(
                         0.,
                     );
                 }
-                if high {
+                if let (true, Some(wood)) = (first == 1., local.bench) {
+                    let seat = at(t + 4.);
+                    let u = mid(seat);
+                    for k in [-1., 0., 1.] {
+                        b.box_(Mat::PAINT, seat, u + k * 0.154, h + 0.444, 0.146, 0.064, 2.42, wood);
+                    }
+                    for k in [-0.89, 0.89] {
+                        b.box_(Mat::STEEL, seat + k, u, h + 0.21, 0.34, 0.42, 0.105, 0x646660);
+                    }
+                } else if high {
                     bench(at(t + 4.), q, dir);
                 }
             }

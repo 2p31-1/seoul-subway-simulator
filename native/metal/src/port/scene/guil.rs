@@ -1,4 +1,5 @@
 //! src/scene/guil.ts
+use super::platform_details::platform_details;
 use super::station_survey::station_survey;
 use crate::canvas::{canvas_map, css, Align, Font, Pen, Stack};
 use crate::course::{Course, Platform};
@@ -382,6 +383,7 @@ fn paint_placard(p: &Pen, w: f64, h: f64, n: usize) {
 // 16R3CetB4Sg, 00:12, 00:37 and 05:18. The outer faces have screen
 // doors. The middle island has open steel barriers with boarding gaps.
 pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
+    let detail = platform_details(&b.course.line.code, &st.stop.code, 0.);
     let survey = station_survey(&b.course.line.code, &st.stop.code);
     let c = &b.course;
     let Some(g) = guil_limits(c) else { return };
@@ -397,6 +399,7 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
     js::sort_by(&mut positions, |x, y| x - y);
     for i in [0., 1., 3.] {
         let lower = if i == 0. { Default::default() } else { survey };
+        let lining = if i == 3. { platform_details(&c.line.code, &st.stop.code, -1.) } else { detail };
         let q = guil_axis(c, g, st.d, i);
         let s = if i == 0. { -c.dir } else { c.dir };
         let edge = if i == g.active { st.edge } else { 1.69 };
@@ -467,6 +470,17 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
             &[
                 P(centre - edge_roof, roof - 0.19),
                 P(centre, roof + 0.17),
+                P(centre + edge_roof, roof - 0.19),
+            ],
+            lining.ceiling.unwrap_or(outer),
+            1.,
+            3.2,
+        );
+        b.sweep(
+            Mat::PAINT,
+            a,
+            z,
+            &[
                 P(centre + edge_roof, roof - 0.19),
                 P(centre + edge_roof, roof),
                 P(centre, roof + 0.36),
@@ -565,9 +579,9 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
             let d = a + (j + 0.5) * (z - a) / 34.;
             let col = if island { centre } else { back - s * 0.19 };
             b.box_(Mat::PAINT, d, col, y + 1.95, 0.24, 4.02, 0.27, lower.post_color.unwrap_or(if island { 0x8c989b } else { accent }));
-            b.box_(Mat::STEEL, d, centre, roof - 0.31, width + 0.36, 0.21, 0.17, lower.beam.unwrap_or(0x858b87));
+            b.box_(Mat::STEEL, d, centre, roof - 0.31, width + 0.36, 0.21, 0.17, lining.beam.or(lower.beam).unwrap_or(0x858b87));
             if !island {
-                b.rod(Mat::STEEL, b.coord(d, col, roof - 1.56), b.coord(d, centre, roof - 0.31), 0.071, lower.beam.unwrap_or(0xabc1be), 0.12);
+                b.rod(Mat::STEEL, b.coord(d, col, roof - 1.56), b.coord(d, centre, roof - 0.31), 0.071, lining.beam.or(lower.beam).unwrap_or(0xabc1be), 0.12);
             }
             for &sign in if island { &[-1., 1.][..] } else { &own } {
                 let x = centre + sign * (width / 2. - 1.28);
@@ -582,7 +596,21 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
                     }
                 }
             }
-            if j % 5. == 3. {
+            let bay = if c.dir > 0. { j } else { 33. - j };
+            if bay % 5. == 3. && bay < 33. {
+                if let (true, Some(seat)) = (island, detail.bench) {
+                    let at = d + c.dir * (z - a) / 68.;
+                    let x = centre + c.dir * 0.44;
+                    b.box_(Mat::STEEL, at, x, y + 0.366, 0.188, 0.09, 1.97, 0x757f81);
+                    for k in [-0.8, 0.8] {
+                        b.box_(Mat::STEEL, at + k, x, y + 0.169, 0.23, 0.336, 0.068, 0x757f81);
+                    }
+                    for k in [-0.75, -0.25, 0.25, 0.75] {
+                        b.box_(Mat::PAINT, at + k, x, y + 0.433, 0.444, 0.063, 0.453, seat);
+                        b.box_r(Mat::PAINT, at + k, x - c.dir * 0.211, y + 0.628, 0.067, 0.415, 0.453, seat, 0., 0., c.dir * 0.146);
+                    }
+                    continue;
+                }
                 b.box_(Mat::PAINT, d, col - (if island { 0. } else { s * 0.53 }), y + 0.46, 0.52, 0.11, 2.54, 0x4779a7);
                 for k in [-0.91, 0.91] {
                     b.box_(Mat::STEEL, d + k, col - (if island { 0. } else { s * 0.53 }), y + 0.24, 0.26, 0.43, 0.12, 0x777e7e);

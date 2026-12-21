@@ -1,3 +1,4 @@
+import {platformDetails} from './platform-details.ts'
 import type {Platform} from '../course.ts'
 import type {Batch} from './geometry.ts'
 import type {Apron} from './openStation.ts'
@@ -90,12 +91,14 @@ export function jangamStation(b:Batch,st:Platform,apron:Apron,labels:Labels,f:nu
   // Pink tiled wall and burnt-orange wall seats beside the exit.
   // The photograph shows one seating bay. Its chainage is estimated.
   if(survey.tile!==undefined){
+    // Board and alight on the same physical platform at this terminus.
+    const seat=platformDetails(c.line.code,st.stop.code,1).bench??0xb4552a
     const bay=at(-20.4+bayWidth/2)
     b.box('tile',bay,back+s*.09,f+1.66,.18,3.32,bayWidth,survey.tile)
     for(const k of [-1,1]){
       const d=bay+k*1.44
-      b.box('paint',d,back-s*.25,f+.45,.476,.069,2.74,0xb4552a)
-      b.box('paint',d,back-s*.039,f+.83,.078,.16,2.74,0xb4552a)
+      b.box('paint',d,back-s*.25,f+.45,.476,.069,2.74,seat)
+      b.box('paint',d,back-s*.039,f+.83,.078,.16,2.74,seat)
       for(const end of [-1,1])b.box('steel',d+end*1.07,back-s*.2,f+.218,.268,.436,.055,steel)
     }
     b.face(labels.nameFor(false),bay,back-s*.006,f+1.84,4.42,.83,-s*Math.PI/2)

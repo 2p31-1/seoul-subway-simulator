@@ -1,3 +1,4 @@
+import {platformDetails,type PlatformDetails} from './platform-details.ts'
 import type {Course,Platform} from '../course.ts'
 import type {Apron} from './openStation.ts'
 import type {signs} from './signs.ts'
@@ -49,7 +50,8 @@ function flight(b:Batch,at:Distance,q:number,start:number,end:number,w:number,f:
 }
 
 function canopy(b:Batch,at:Distance,apron:Apron,q:number,front:number,end:number,f:number,
-  active:boolean,labels:Signs,bench:Bench,survey:Survey){
+  active:boolean,labels:Signs,bench:Bench,survey:Survey,detail:PlatformDetails){
+  const plinth=detail.baseHeight??.58
   const framePaint=survey.beam??green
   const w=apron.right-apron.left
   const ridge=5.23,h=4.77,navy=0x356a9f
@@ -61,7 +63,9 @@ function canopy(b:Batch,at:Distance,apron:Apron,q:number,front:number,end:number
     for(const [a,z,left] of [[-101.5,front-13.5,q],[front-13.5,front+14.4,inner],[front+14.4,end,q]]){
       const start=Math.min(at(a),at(z)),last=Math.max(at(a),at(z))
       const top=slope(left)
-      b.sweep('paint',start,last,[[left,top],[edge,h],[edge,h-.14],[left,top-.14]],0x5285ac)
+      // Blue weather skin above the olive-grey underside.
+      b.sweep('paint',start,last,[[left,top],[edge,h],[edge,h-.14]],0x5285ac)
+      b.sweep('paint',start,last,[[edge,h-.14],[left,top-.14]],detail.ceiling??0x5285ac)
     }
     const a=Math.min(at(-101.5),at(end)),z=Math.max(at(-101.5),at(end))
     b.sweep('base',a,z,[[edge,h-.284],[edge,h+.041],[edge-side*.06,h+.041]],navy)
@@ -73,7 +77,7 @@ function canopy(b:Batch,at:Distance,apron:Apron,q:number,front:number,end:number
     const t=-98.2+i*7.13,d=at(t)
     if(Math.abs(t-front)<15.25)continue
     b.box('paint',d,q,(h+f)/2,.34,h-f,.34,survey.postColor??green)
-    b.box('steel',d,q,f+.29,.42,.58,.42,survey.base??0x85898a)
+    b.box('steel',d,q,f+plinth/2,.42,plinth,.42,survey.base??0x85898a)
     b.box('base',d,q,h-.102,w+.56,.18,.159,framePaint)
     for(const side of [-1,1]){
       b.rod('paint',b.coord(d,q,h-1.27),b.coord(d,q+side*1.58,h-.18),.088,framePaint,.127)
@@ -105,6 +109,7 @@ function canopy(b:Batch,at:Distance,apron:Apron,q:number,front:number,end:number
 // Relative to the shared platform centre. Positive t points towards
 // Guil / Gasan; u is positive towards Gyeongin-ro (platform 1).
 export function buildGuro(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:number,bench:Bench){
+  const detail=platformDetails(b.course.line.code,st.stop.code,0)
   const survey=stationSurvey(b.course.line.code,st.stop.code)
   const c=b.course,s=c.dir,d=guroStation(c)!
   const at=(t:number)=>d+t*s
@@ -245,6 +250,6 @@ export function buildGuro(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:numb
       for(let t=-105;t<=105;t+=2)beam(t,u,f+.59,.061,1.18,.061,frame)
     }
     const active=player<9&&Math.abs(q)<width/2+st.edge+.01
-    canopy(b,at,apron,q,front,end-16.7,f,active,labels,bench,survey)
+    canopy(b,at,apron,q,front,end-16.7,f,active,labels,bench,survey,detail)
   }
 }

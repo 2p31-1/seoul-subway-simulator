@@ -1,3 +1,4 @@
+import {platformDetails} from './platform-details.ts'
 import * as T from 'three'
 import type {Course,Platform} from '../course.ts'
 import {stationSurvey} from './station-survey.ts'
@@ -257,6 +258,7 @@ function placard(b:Batch,n:number){
 // 16R3CetB4Sg, 00:12, 00:37 and 05:18. The outer faces have screen
 // doors. The middle island has open steel barriers with boarding gaps.
 export function guilStation(b:Batch,st:Platform,labels:ReturnType<typeof signs>,f:number){
+  const detail=platformDetails(b.course.line.code,st.stop.code,0)
   const survey=stationSurvey(b.course.line.code,st.stop.code)
   const c=b.course,g=guilLimits(c)
   if(!g)return
@@ -268,6 +270,8 @@ export function guilStation(b:Batch,st:Platform,labels:ReturnType<typeof signs>,
   for(const i of [0,1,3]){
     // The surveyed lower platform is distinct from the red upper deck.
     const lower:typeof survey=i===0?{}:survey
+    // Platform 1 faces Guro. Its blue lining stops at this platform edge.
+    const lining=i===3?platformDetails(c.line.code,st.stop.code,-1):detail
     const q=guilAxis(c,g,st.d,i)
     const s=i===0?-c.dir:c.dir
     const edge=i===g.active?st.edge:1.69
@@ -295,8 +299,9 @@ export function guilStation(b:Batch,st:Platform,labels:ReturnType<typeof signs>,
     const outer=i===0?0xc2bacb:lower.fascia??0xabb2c2
     const boards=(island?[3,2]:[4-i]).map(n=>placard(b,n))
     const edgeRoof=width/2+.32
-    b.sweep('paint',a,z,[[centre-edgeRoof,roof-.19],[centre,roof+.17],[centre+edgeRoof,roof-.19],
-      [centre+edgeRoof,roof],[centre,roof+.36],[centre-edgeRoof,roof],[centre-edgeRoof,roof-.19]],outer)
+    b.sweep('paint',a,z,[[centre-edgeRoof,roof-.19],[centre,roof+.17],[centre+edgeRoof,roof-.19]],lining.ceiling??outer)
+    b.sweep('paint',a,z,[[centre+edgeRoof,roof-.19],[centre+edgeRoof,roof],[centre,roof+.36],
+      [centre-edgeRoof,roof],[centre-edgeRoof,roof-.19]],outer)
     // Return the coloured fascia across the ends, below a pale pitched cap.
     for(const d of [a,z]){
       b.box('paint',d,centre,roof-.29,edgeRoof*2,.2,.18,accent)
@@ -340,8 +345,8 @@ export function guilStation(b:Batch,st:Platform,labels:ReturnType<typeof signs>,
       const d=a+(j+.5)*(z-a)/34
       const col=island?centre:back-s*.19
       b.box('paint',d,col,y+1.95,.24,4.02,.27,lower.postColor??(island?0x8c989b:accent))
-      b.box('steel',d,centre,roof-.31,width+.36,.21,.17,lower.beam??0x858b87)
-      if(!island)b.rod('steel',b.coord(d,col,roof-1.56),b.coord(d,centre,roof-.31),.071,lower.beam??0xabc1be,.12)
+      b.box('steel',d,centre,roof-.31,width+.36,.21,.17,lining.beam??lower.beam??0x858b87)
+      if(!island)b.rod('steel',b.coord(d,col,roof-1.56),b.coord(d,centre,roof-.31),.071,lining.beam??lower.beam??0xabc1be,.12)
       for(const sign of island?[-1,1]:[-s]){
         const x=centre+sign*(width/2-1.28)
         b.box('base',d,x,roof-.48,.26,.094,2.96,0x96978e)
@@ -353,7 +358,20 @@ export function guilStation(b:Batch,st:Platform,labels:ReturnType<typeof signs>,
           for(const k of [-1,1])b.face(board,d+k*.075,at,y+2.98,2.52,.54,k<0?0:Math.PI)
         }
       }
-      if(j%5===3){
+      // Four individual green seats behind a column on the lower island.
+      // Centre the row between structural bays, facing the windowed side.
+      const bay=c.dir>0?j:33-j
+      if(bay%5===3&&bay<33){
+        if(island&&detail.bench!==undefined){
+          const at=d+c.dir*(z-a)/68,x=centre+c.dir*.44
+          b.box('steel',at,x,y+.366,.188,.09,1.97,0x757f81)
+          for(const k of [-.8,.8])b.box('steel',at+k,x,y+.169,.23,.336,.068,0x757f81)
+          for(const k of [-.75,-.25,.25,.75]){
+            b.box('paint',at+k,x,y+.433,.444,.063,.453,detail.bench)
+            b.box('paint',at+k,x-c.dir*.211,y+.628,.067,.415,.453,detail.bench,0,0,c.dir*.146)
+          }
+          continue
+        }
         b.box('paint',d,col-(island?0:s*.53),y+.46,.52,.11,2.54,0x4779a7)
         for(const k of [-.91,.91])b.box('steel',d+k,col-(island?0:s*.53),y+.24,.26,.43,.12,0x777e7e)
       }

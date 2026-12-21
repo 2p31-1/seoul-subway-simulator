@@ -64,8 +64,10 @@ export function gimpoTransfer(b:Batch,st:Platform,labels:Labels,f:number,leaves:
   const {upper,nine,x,nineTrack,airportTrack,siding}=gimpoLayout(st,c.dir)
   const a=st.d-st.half,z=st.d+st.half,e=st.edge,mid=span/2
   const at=(east:number)=>st.d+east*(upper?1:-1)
-  // Same physical island when approaching on AREX.
-  const survey=stationSurvey('K9','902')
+  // B3 eastbound is shown in the 2024 Line 9 photo. The 2026 AREX
+  // Incheon Airport sign identifies B4. Use the floor, not the player's
+  // train, to choose the island's finish from docs/photo-audit/airport.md.
+  const survey=upper?stationSurvey('K9','902'):stationSurvey('Ke','A05')
   const roof=5.82,ceiling=f+(upper?4.27:3.16)
   const left=upper?spare-2.51:-2.55,right=span+2.55
   const escalators=[-30,29,57].filter(t=>Math.abs(t)+8<=st.half)
@@ -200,6 +202,25 @@ export function gimpoTransfer(b:Batch,st:Platform,labels:Labels,f:number,leaves:
           b.face(key,d+o*.089,edge+s*2.86,y,2.79,.46,o===1?PI:0)
         }
       }
+    }
+  }
+  // Recessed cross lights above the centre aisle. Keep the light bank
+  // and the individual granite stools outside the lift and stair openings.
+  for(let i=-Math.floor((st.half-4)/7.5);i<=Math.floor((st.half-4)/7.5);i++){
+    const east=i*7.5
+    if(Math.abs(east+49)<4||escalators.some(c=>Math.abs(c-east)<8))continue
+    for(const o of [-1,1]){
+      const u=x(mid+o*2.14)
+      b.box('base',at(east),u,ceiling-.033,3.54,.066,.358,grey)
+      for(const k of [-1,1])b.box('strip',at(east+.071*k),u,ceiling-.073,3.42,.023,.092,0xfffef6)
+    }
+    if(!upper&&Math.abs(i)===2){
+      for(const off of [-.53,.53])for(const q of [12.32,13.25]){
+        b.box('granite',at(east+off),x(q),f+.213,.508,.426,.519,0xb3aba0)
+        b.box('paint',at(east+off),x(q),f+.447,.53,.042,.542,0x85573e)
+      }
+      b.pole('red',at(east+.68),x(14.96),f+.294,.106,.524,0xc02120)
+      b.box('rubber',at(east+.68),x(14.96),f+.579,.193,.052,.087,0x342f2b)
     }
   }
   // Paired escalators in the middle, between the two rows of columns.

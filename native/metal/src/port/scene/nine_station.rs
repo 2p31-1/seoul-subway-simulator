@@ -2,6 +2,7 @@
 use super::geometry::{tint, Batch, Sweep, HALF, P, P3, PI, WHITE};
 use super::korean_signs::address;
 use super::open_station::{Apron, Bench};
+use super::platform_details::platform_details;
 use super::signs::{SignKey, Signs};
 use super::spare_cars::{car_centres, chains};
 use super::station_survey::{station_survey, Lights};
@@ -36,25 +37,24 @@ pub fn nine_station(
     let paired = matches!(st.siding.as_deref(), Some("outer" | "inner"));
     // Platform photos in docs/photo-audit/airport.md. Use the phase for unobserved details.
     let survey = station_survey(&b.course.line.code, &st.stop.code);
-    let round = survey.round.unwrap_or(third);
-    let cross = survey.lights == Some(Lights::Cross);
+    // Only a side platform identifies the direction. An island uses
+    // common details independent of the current train.
+    let split = st.layout.as_deref() == Some("side") && st.side < 0. && matches!(st.siding.as_deref(), None | Some("through" | "bypass"));
+    let detail = |side: f64| platform_details(&b.course.line.code, &st.stop.code, if split { side * b.course.dir } else { 0. });
     let finish = survey.tile.unwrap_or(if code == 915. { 0xecf1f4 } else if first { 0xf4ecdf } else { 0xfafcfa });
     let wall_paint = tint(finish, 3.3);
-    let enamel = if first { 0xe5ecf7 } else { 0xf5f8fa };
-    let post = tint(survey.post_color.unwrap_or(if round { enamel } else { finish }), if round { 3.15 } else { 3.3 });
-    let base = survey.base.unwrap_or(0x484743);
-    let ceiling = survey.ceiling.map_or_else(|| color(if first { 0x95908b } else { 0xa8a6a2 }), |c| tint(c, 0.6));
     let pitches = |pitch: f64, offset: f64| js::upto(mid + offset + js::ceil((a + 0.5 - mid - offset) / pitch) * pitch, z - 0.5, pitch);
     // The track box continues above the passenger-side suspended ceiling.
     b.sweep(Mat::CEMENT, a, z, &[P(wall, y), P(far_wall, y)], 0x454749, 2., 3.2);
     for (x, s) in [(wall, 1.), (far_wall, -1.)] {
+        let panel = detail(s).tile;
         let side = aprons.iter().any(|p| p.left == x || p.right == x);
         b.sweep(
             if side { Mat::PAINT } else { Mat::CEMENT },
             a,
             z,
             &[P3(x, -0.41, 0.18), P3(x, f, 0.58), P3(x, f + 1.73, 1.2), P3(x, roof, 0.98), P3(x, y, 0.25)],
-            if side { tint(wall_paint, 1.35) } else { color(0x888a89) },
+            if side { tint(panel.map_or(wall_paint, |p| tint(p, 3.3)), 1.35) } else { color(0x888a89) },
             1.8,
             3.2,
         );
@@ -73,16 +73,40 @@ pub fn nine_station(
                 b.sweep(Mat::STEEL, a, z, &[P(face, h), P(face, h + 0.11)], 0x494f53, 1., 3.2);
             }
         }
-        for d in pitches(12., 3.) {
+        for d in pitches(12., 3. * b.course.dir) {
             if side && js::abs(d - mid) >= 13. && js::abs(d - mid) <= 21. {
                 continue;
             }
             let h = f + 1.55;
-            b.box_(Mat::STEEL, d, x + s * 0.047, h, 0.077, 0.836, 1.65, 0x6e7174);
-            b.face(labels.name_for(s < 0.), d, x + s * 0.092, h, 1.6, 0.8, s * HALF, WHITE, 0.);
+            let inset = side && panel.is_some() && first;
+            if inset {
+                b.box_(Mat::BASE, d, x + s * 0.024, h, 0.018, 0.814, 1.614, 0x5a5650);
+            } else {
+                b.box_(Mat::STEEL, d, x + s * 0.047, h, 0.077, 0.836, 1.65, 0x6e7174);
+            }
+            let offset = if inset { 0.036 } else { 0.092 };
+            b.face(labels.name_for(s < 0.), d, x + s * offset, h, 1.6, 0.8, s * HALF, WHITE, 0.);
+            // Glazed lightbox frame and clips on the observed side only.
+            if side && panel.is_some() && (code == 926. || code == 931. || code == 938.) {
+                for o in [-1., 1.] {
+                    b.box_(Mat::STEEL, d + o * 0.813, x + s * 0.095, h, 0.044, 0.834, 0.029, 0xb8b5b1);
+                    b.box_(Mat::STEEL, d + o * 0.63, x + s * 0.104, h + 0.392, 0.036, 0.061, 0.043, 0x777776);
+                    if code == 938. {
+                        b.box_(Mat::STEEL, d + o * 0.63, x + s * 0.104, h - 0.392, 0.036, 0.061, 0.043, 0x777776);
+                    }
+                }
+            }
+            if code == 906. && panel.is_some() && s * b.course.dir == -1. && js::abs(d - mid) < 4. {
+                // Rescue equipment under the name on the Magongnaru side.
+                b.box_(Mat::STEEL, d, x + s * 0.104, f + 0.655, 0.18, 0.97, 1.57, 0x858487);
+                b.box_(Mat::PAINT, d, x + s * 0.201, f + 1.041, 0.024, 0.165, 1.53, 0xb42621);
+                for o in [-0.49, 0., 0.49] {
+                    b.box_(Mat::GLASS, d + o, x + s * 0.207, f + 0.611, 0.036, 0.625, 0.459, 0xb8d4d9);
+                }
+            }
         }
         if side {
-            for d in pitches(24., 8.8) {
+            for d in pitches(24., 8.8 * b.course.dir) {
                 if js::abs(d - mid) >= 12. && js::abs(d - mid) <= 23. {
                     continue;
                 }
@@ -92,7 +116,7 @@ pub fn nine_station(
         }
     }
     // Positive s points from the glazing into the walking area.
-    let door_bay = |edge: f64, s: f64| {
+    let door_bay = |edge: f64, s: f64, cross: bool| {
         let at = |u: f64| edge + s * u;
         b.sweep(
             Mat::BASE,
@@ -284,14 +308,24 @@ pub fn nine_station(
         let &Apron { left, right, fence } = apron;
         let width = right - left;
         let centre = (left + right) / 2.;
+        let observed = detail(if index == 0 { 1. } else { -1. });
+        let round = observed.round.or(survey.round).unwrap_or(third);
+        let cross = observed.lights.or(survey.lights) == Some(Lights::Cross);
+        let enamel = if first { 0xe5ecf7 } else { 0xf5f8fa };
+        let post_color = observed.post_color.or(survey.post_color).unwrap_or(if round { enamel } else { finish });
+        let post = tint(post_color, if round { 3.15 } else { 3.3 });
+        let base = observed.base.or(survey.base).unwrap_or(0x484743);
+        let base_h = observed.base_height.unwrap_or(0.13);
+        let paint = observed.ceiling.or(survey.ceiling);
+        let ceiling = paint.map_or_else(|| color(if first { 0x95908b } else { 0xa8a6a2 }), |c| tint(c, 0.6));
         let island = paired || fence == 0.;
         let s = if island { 1. } else { fence };
         let at = |u: f64| if s > 0. { left + u } else { right - u };
         if island || s == 1. {
-            door_bay(left, 1.);
+            door_bay(left, 1., cross);
         }
         if island || s == -1. {
-            door_bay(right, -1.);
+            door_bay(right, -1., cross);
         }
         let light_x = if island { centre } else { at(width - 1.1) };
         // Diffuse reflected light between the ceiling fixtures. Vary it over
@@ -426,13 +460,17 @@ pub fn nine_station(
                     }
                 }
                 if round {
-                    b.pole(Mat::BASE, d, x, f + 0.065, 0.486, 0.13, base);
+                    let finish = if code == 913. { Mat::STEEL } else { Mat::BASE };
+                    b.pole(finish, d, x, f + base_h / 2., 0.486, base_h, base);
                 } else {
-                    b.box_(Mat::BASE, d, x, f + 0.065, 0.974, 0.13, 1.16, base);
+                    b.box_(Mat::BASE, d, x, f + base_h / 2., 0.974, base_h, 1.16, base);
+                }
+                if code == 913. {
+                    b.pole(Mat::STEEL, d, x, roof - 0.413, 0.486, 0.094, 0xbab9b5);
                 }
                 b.face(Mat::SHADOW, d, x, f + 0.027, 2., 2., 0., WHITE, -HALF);
                 if code == 913. || code == 930. {
-                    let beam = survey.beam.map_or(wall_paint, |c| tint(c, 3.3));
+                    let beam = observed.beam.or(survey.beam).map_or(wall_paint, |c| tint(c, 3.3));
                     b.box_(Mat::PAINT, d, centre, roof - 0.18, width - 0.68, 0.36, 1.28, beam);
                     if code == 913. {
                         for o in [-1., 1.] {
@@ -450,7 +488,7 @@ pub fn nine_station(
                     b.pole(Mat::STEEL, d + 0.63, x, f + 0.58, 0.035, 0.09, 0x59595c);
                     b.box_(Mat::RUBBER, d + 0.63, x, f + 0.643, 0.19, 0.047, 0.043, 0x2a2a2c);
                 }
-                if let Some(band) = survey.band {
+                if let Some(band) = observed.band.or(survey.band) {
                     if round {
                         b.pole(Mat::PAINT, d, x, f + 2.07, 0.48, 0.21, band);
                     } else {
@@ -458,6 +496,11 @@ pub fn nine_station(
                     }
                 }
                 for o in [-1., 1.].into_iter().filter(|o| island || *o == -s) {
+                    if code == 913. {
+                        b.box_(Mat::BASE, d, x + o * 0.481, f + 1.54, 0.017, 0.51, 1.023, 0x504d47);
+                        b.face(labels.name_for(o > 0.), d, x + o * 0.494, f + 1.54, 1., 0.5, o * HALF, WHITE, 0.);
+                        continue;
+                    }
                     b.box_(Mat::STEEL, d, x + o * 0.504, f + 1.54, 0.052, 0.7, 0.54, 0x797b7e);
                     b.face(labels.pole, d, x + o * 0.534, f + 1.54, 0.5, 0.667, o * HALF, WHITE, 0.);
                 }
@@ -468,9 +511,19 @@ pub fn nine_station(
                     for &offset in spacing {
                         let x = centre + offset;
                         for o in [-1., 1.] {
-                            let q = d + 3. + o * 0.882;
+                            let q = d - (d - mid).signum() * 3. + o * 0.882;
                             b.box_(Mat::BASE, q, x, f + 0.21, 0.522, 0.42, 1.74, if code == 905. { 0xa4978d } else { 0x544b47 });
-                            b.box_(Mat::PAINT, q, x, f + 0.447, 0.533, 0.054, 1.744, 0xd4a25a);
+                            let seat = observed.bench.unwrap_or(0xd4a25a);
+                            if code == 913. {
+                                for i in (-2..=2).map(f64::from) {
+                                    b.box_(Mat::PAINT, q, x + i * 0.107, f + 0.447, 0.101, 0.054, 1.744, tint(seat, 1.68));
+                                }
+                                for k in [-1., 1.] {
+                                    b.box_(Mat::STEEL, q + 0.861 * k, x, f + 0.217, 0.538, 0.433, 0.02, 0x524c48);
+                                }
+                            } else {
+                                b.box_(Mat::PAINT, q, x, f + 0.447, 0.533, 0.054, 1.744, seat);
+                            }
                             for h in [0.19, 0.24, 0.29] {
                                 for side in [-1., 1.] {
                                     b.box_(Mat::RUBBER, q, x + 0.262 * side, f + h, 0.006, 0.011, 1.67, 0x3e3937);

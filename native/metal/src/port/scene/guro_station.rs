@@ -1,4 +1,5 @@
 //! src/scene/guro-station.ts
+use super::platform_details::{platform_details, PlatformDetails};
 use super::station_survey::{station_survey, Survey};
 use crate::course::{Course, Platform};
 use crate::js;
@@ -72,7 +73,9 @@ fn canopy(
     labels: &Signs,
     bench: &dyn Fn(f64, f64, f64),
     survey: Survey,
+    detail: PlatformDetails,
 ) {
+    let plinth = detail.base_height.unwrap_or(0.58);
     let frame_paint = survey.beam.unwrap_or(GREEN);
     let w = apron.right - apron.left;
     let ridge = 5.23;
@@ -92,8 +95,17 @@ fn canopy(
                 Mat::PAINT,
                 start,
                 last,
-                &[P(left, top), P(edge, h), P(edge, h - 0.14), P(left, top - 0.14)],
+                &[P(left, top), P(edge, h), P(edge, h - 0.14)],
                 0x5285ac,
+                1.,
+                3.2,
+            );
+            b.sweep(
+                Mat::PAINT,
+                start,
+                last,
+                &[P(edge, h - 0.14), P(left, top - 0.14)],
+                detail.ceiling.unwrap_or(0x5285ac),
                 1.,
                 3.2,
             );
@@ -122,7 +134,7 @@ fn canopy(
             continue;
         }
         b.box_(Mat::PAINT, d, q, (h + f) / 2., 0.34, h - f, 0.34, survey.post_color.unwrap_or(GREEN));
-        b.box_(Mat::STEEL, d, q, f + 0.29, 0.42, 0.58, 0.42, survey.base.unwrap_or(0x85898a));
+        b.box_(Mat::STEEL, d, q, f + plinth / 2., 0.42, plinth, 0.42, survey.base.unwrap_or(0x85898a));
         b.box_(Mat::BASE, d, q, h - 0.102, w + 0.56, 0.18, 0.159, frame_paint);
         for side in [-1., 1.] {
             b.rod(Mat::PAINT, b.coord(d, q, h - 1.27), b.coord(d, q + side * 1.58, h - 0.18), 0.088, frame_paint, 0.127);
@@ -167,6 +179,7 @@ fn canopy(
 // Relative to the shared platform centre. Positive t points towards
 // Guil / Gasan; u is positive towards Gyeongin-ro (platform 1).
 pub fn build_guro(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f: f64, bench: &dyn Fn(f64, f64, f64)) {
+    let detail = platform_details(&b.course.line.code, &st.stop.code, 0.);
     let survey = station_survey(&b.course.line.code, &st.stop.code);
     let c = &b.course;
     let s = c.dir;
@@ -341,7 +354,7 @@ pub fn build_guro(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f:
             }
         }
         let active = player < 9. && js::abs(q) < width / 2. + st.edge + 0.01;
-        canopy(b, &at, apron, q, front, end - 16.7, f, active, labels, bench, survey);
+        canopy(b, &at, apron, q, front, end - 16.7, f, active, labels, bench, survey, detail);
     }
 }
 

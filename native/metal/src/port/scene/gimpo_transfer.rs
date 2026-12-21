@@ -129,8 +129,9 @@ pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: 
     let mid = SPAN / 2.;
     let at = |east: f64| st.d + east * (if upper { 1. } else { -1. });
     let roof = 5.82;
-    // Same physical island when approaching on AREX.
-    let survey = station_survey("K9", "902");
+    // Eastbound B3 in the Line 9 photo, Incheon Airport-bound B4 in the
+    // AREX photo. Keep the same island finish from either train.
+    let survey = if upper { station_survey("K9", "902") } else { station_survey("Ke", "A05") };
     let ceiling = f + (if upper { 4.27 } else { 3.16 });
     let left = if upper { SPARE - 2.51 } else { -2.55 };
     let right = SPAN + 2.55;
@@ -405,6 +406,31 @@ pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: 
                     b.face(key, d + o * 0.089, edge + s * 2.86, y, 2.79, 0.46, if o == 1. { PI } else { 0. }, 0xffffff, 0.);
                 }
             }
+        }
+    }
+    // Centre aisle lights and individual stools clear of stairs and lift.
+    let limit = js::floor((st.half - 4.) / 7.5);
+    for i in js::range(-limit, limit + 1.) {
+        let east = i * 7.5;
+        if js::abs(east + 49.) < 4. || escalators.iter().any(|&c| js::abs(c - east) < 8.) {
+            continue;
+        }
+        for o in [-1., 1.] {
+            let u = x(mid + o * 2.14);
+            b.box_(Mat::BASE, at(east), u, ceiling - 0.033, 3.54, 0.066, 0.358, GREY);
+            for k in [-1., 1.] {
+                b.box_(Mat::STRIP, at(east + 0.071 * k), u, ceiling - 0.073, 3.42, 0.023, 0.092, 0xfffef6);
+            }
+        }
+        if !upper && js::abs(i) == 2. {
+            for off in [-0.53, 0.53] {
+                for q in [12.32, 13.25] {
+                    b.box_(Mat::GRANITE, at(east + off), x(q), f + 0.213, 0.508, 0.426, 0.519, 0xb3aba0);
+                    b.box_(Mat::PAINT, at(east + off), x(q), f + 0.447, 0.53, 0.042, 0.542, 0x85573e);
+                }
+            }
+            b.pole(Mat::RED, at(east + 0.68), x(14.96), f + 0.294, 0.106, 0.524, 0xc02120);
+            b.box_(Mat::RUBBER, at(east + 0.68), x(14.96), f + 0.579, 0.193, 0.052, 0.087, 0x342f2b);
         }
     }
     // Paired escalators in the middle, between the two rows of columns.
