@@ -1,4 +1,5 @@
 //! What assistive technology and tests of the application see.
+use crate::touch::Fly;
 use super::{Interface, Phase, Screen};
 use crate::{
     act::{Act, Choice, Toggle},
@@ -128,6 +129,16 @@ impl Act {
                 Choice::Light => "시간대",
                 Choice::Quality => "그래픽",
             },
+            Self::Fly(way) => match way {
+                Fly::Forward => "전진",
+                Fly::Back => "후진",
+                Fly::Left => "왼쪽",
+                Fly::Right => "오른쪽",
+                Fly::Up => "상승",
+                Fly::Down => "하강",
+                Fly::Fast => "추진",
+            },
+            Self::ResetCamera => "시점 초기화",
             Self::Toggle(Toggle::Fps) => "FPS 표시",
             Self::Toggle(Toggle::MouseLook) => "마우스 따라보기",
             _ => return None,
