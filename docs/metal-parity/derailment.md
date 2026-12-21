@@ -64,6 +64,8 @@ cargo test -p seoul-port --lib -- scene::derailment scene::wreck scene::emergenc
 node scripts/parity/run.mjs --run <이름> '@derail'             # 웹과 앱 비교 포즈 15개
 ```
 
+앱의 `--native` 비교는 그리기 전에 한 프레임을 더 진행한다. 결과 시점은 천천히 돌기 때문에 그만큼 윤곽이 어긋나 SSIM이 0.93~0.95로 나온다. `--scene native`로 비교하면 0.980~0.989다.
+
 포즈의 `derail`은 `cause`(overspeed, collision, buffer), `t`(사고 뒤 초), `after`(멈춘 뒤 초), `car`, `side`를 받는다.
 
 ## 측정
@@ -76,7 +78,23 @@ node scripts/parity/run.mjs --run <이름> '@derail'             # 웹과 앱 �
 | 390x844, 2배 | 5.8 ms | 13.1 | 16.9 | 135 |
 | 844x390, 2배 | 6.6 ms | 9.3 | 12.6 | 139 |
 
-50 ms를 넘은 프레임은 크기마다 하나이며 사고가 난 순간이다. 이 프레임의 CPU 시간 약 120 ms 가운데 71 ms는 움직임 전체를 한 번에 계산하는 데 든다. 나머지는 나눠 재지 않았다. 웹은 중앙 약 3 ms, 95% 26~37 ms, 최대 102~122 ms다(`derailment-view.browser.mjs`, 렌더 함수의 시간만).
+50 ms를 넘은 프레임은 크기마다 하나이며 사고가 난 순간이다. 이 프레임의 CPU 시간 약 120 ms 가운데 71 ms는 움직임 전체를 한 번에 계산하는 데 든다. 나머지는 나눠 재지 않았다. 
+
+iPhone 17 Pro와 같은 화소 수(1206x2622)로 주행 8초와 탈선 16초(결과 창까지)를 재는 시험이 있다. 시뮬레이터는 Mac의 GPU를 쓰므로 실기기의 값이 아니다. 다른 빌드가 함께 돌던 때(부하 평균 110~140)에 쟀다.
+
+| | 주행 중앙 / 95% / 최대 | 탈선 중앙 / 95% / 최대 | 탈선 중 50 ms 초과 |
+|---|---|---|---|
+| Mac | 11.6 / 17.8 / 41 ms | 6.7 / 15.1 / 87 ms | 960장 중 3 |
+| iOS 27.0 시뮬레이터 1회 | 19.4 / 37.6 / 70 ms | 16.1 / 28.2 / 106 ms | 5 |
+| iOS 27.0 시뮬레이터 2회 | 18.3 / 29.2 / 41 ms | 13.7 / 18.5 / 103 ms | 1 |
+
+```sh
+cargo test --release --lib -- a_derailment_costs --ignored --nocapture
+# 시뮬레이터: --target aarch64-apple-ios-sim --no-run으로 빌드한 파일을
+SIMCTL_CHILD_SEOUL_DATA=<저장소>/public/data xcrun simctl spawn <기기> <파일> a_derailment_costs --ignored --nocapture
+```
+
+웹은 중앙 약 3 ms, 95% 26~37 ms, 최대 102~122 ms다(`derailment-view.browser.mjs`, 렌더 함수의 시간만).
 
 ## 남은 차이
 

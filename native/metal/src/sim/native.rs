@@ -727,3 +727,60 @@ fn patch(p: core::Patch) -> Patch {
     let glass = p.glass.iter().map(|g| Glass { rect: g.rect, radius: g.radius, sigma: g.sigma, opacity: g.opacity, shade: g.shade.clone() });
     Patch { size: p.size, rect: p.rect, glass: glass.collect(), pixels: p.pixels }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{app::screen::Screen, render::SurfaceSource};
+    use std::path::Path;
+
+    /// The frames of a drive, then those of a derailment up to its report, on
+    /// a picture as large as that of an iPhone 17 Pro. Also for the simulator,
+    /// see docs/metal-parity/derailment.md.
+    #[test]
+    #[ignore = "measures"]
+    fn a_derailment_costs_little() {
+        let public = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../public"));
+        let window = Window { width: 402., height: 874., scale: 3. };
+        let screen = Screen::new(SurfaceSource::Offscreen, (1206, 2622)).unwrap();
+        let mut game = Native::new(public, "{}", window, screen.device.clone(), screen.queue.clone(), None).unwrap();
+        game.resize(window, true, [62., 0., 34., 0.]);
+        let pose = r#"{"route":"K1","dir":1,"station":"덕계","offset":600,"speed":100,"view":"cab","date":"2026-03-20T03:00:00Z"}"#;
+        let pose: Pose = serde_json::from_str(pose).unwrap();
+        let pick = pose.pick(game.session.network()).unwrap();
+        game.depart(pick, Mode::Drive);
+        let mut now = 0.;
+        let mut run = |game: &mut Native, seconds: f64| {
+            let mut times = vec![];
+            for _ in 0..(seconds * 60.) as usize {
+                now += 1000. / 60.;
+                let (start, drawn) = (std::time::Instant::now(), game.drawn);
+                game.frame(now, 1_773_975_600_000. + now);
+                if game.drawn > drawn {
+                    game.renderer().unwrap().wait();
+                    times.push(start.elapsed().as_secs_f64() * 1e3);
+                }
+            }
+            times
+        };
+        while game.opening() {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            run(&mut game, 0.02);
+        }
+        assert!(game.errors.is_empty(), "{:?}", game.errors);
+        game.pose(&pose).unwrap();
+        game.session.ui.still(false);
+        run(&mut game, 2.);
+        let drive = run(&mut game, 8.);
+        game.derail();
+        let wreck = run(&mut game, 16.);
+        assert_eq!(game.session.game().unwrap().stage, Stage::Finish);
+        for (name, mut times) in [("주행", drive), ("탈선", wreck)] {
+            let first = times[0];
+            times.sort_by(f64::total_cmp);
+            let at = |q: f64| times[((times.len() - 1) as f64 * q) as usize];
+            let slow = times.iter().filter(|t| **t > 50.).count();
+            println!("{name} {}프레임 ms: 첫 {first:.1} 중앙 {:.1} 95% {:.1} 99% {:.1} 최대 {:.1}, 50 초과 {slow}", times.len(), at(0.5), at(0.95), at(0.99), at(1.));
+        }
+    }
+}
