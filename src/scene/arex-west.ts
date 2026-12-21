@@ -5,6 +5,7 @@ import {spacing} from '../seoul/track-spacing.ts'
 import {aerial,support,supports} from './catenary.ts'
 import {railCentre} from './turnout.ts'
 import {railAbutment,railCrosshead,railFoot,railPierSite} from './rail-ground.ts'
+import {joinOpenings} from './yard-joins.ts'
 
 // Distances and offsets projected onto the airport-bound OSM alignment from
 // A04. Map the same observations onto the two slightly different running lengths.
@@ -124,6 +125,8 @@ export function arexWest(b:Batch,a:number,z:number){
     b.sweep('cement',start,end,[[-.22,-.37],[-.22,-.2],[.22,-.2],[.22,-.37]],0xa8a6a0,1.2,2,line)
     for(let d=Math.ceil(start/2)*2;d<end;d+=2)b.box('steel',d,line(),-.19,.43,.018,.046,0x605f58)
   }
+  // Leave the edge open where a siding runs in.
+  const openings=[-1,1].map(side=>joinOpenings(c,a,z,side))
   const n=Math.ceil((z-a)/3)
   for(let i=0;i<n;i++){
     const d=a+(z-a)*(i+.5)/n,step=(z-a)/n,t=s.metres(d)
@@ -134,6 +137,7 @@ export function arexWest(b:Batch,a:number,z:number){
     const height=Math.max(.76,6.06*mouth)
     b.box('cement',d,x,-.91,hi-lo+.78,1.09,step+.39,0xa4a399)
     for(const side of [-1,1]){
+      if(openings[side<0?0:1].some(([p,q])=>d>p&&d<q))continue
       const at=side<0?lo:hi
       const delta=edge(d+step/2,side)-edge(d-step/2,side)
       const yaw=-Math.atan2(delta,step),len=Math.hypot(delta,step)+.05

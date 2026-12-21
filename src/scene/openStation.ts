@@ -1342,9 +1342,12 @@ function noryangjinStation(b:Batch,st:Platform,aprons:Apron[],f:number,labels:Si
   const lowDeck=(a:number,z:number)=>{
     const u=(a+z)/2,w=Math.abs(z-a),length=2*st.half-1
     const bottom=Math.min(grade(-st.half),grade(st.half))-.25
-    b.box('cement',st.d,u,(bottom+.37)/2,w-.12,.37-bottom,length,0x817f76)
-    b.box('cement',st.d,u,.43,w,.15,length,0xb6b5ad)
-    for(const side of [-1,1])b.box('base',st.d,u+side*(w/2-.12),.507,.24,.017,length,0xc5c2b7)
+    // The approach curves over the last cars. Bend the decks with the rails.
+    const from=st.d-length/2,to=st.d+length/2,h=w/2,k=h-.06
+    b.sweep('cement',from,to,[[-k,bottom],[-k,.37],[k,.37],[k,bottom]],0x817f76,1,3,()=>u)
+    b.sweep('cement',from,to,[[-h,.355],[-h,.505],[h,.505],[h,.355],[-h,.355]],0xb6b5ad,1,3,()=>u)
+    for(const side of [-1,1])b.sweep('base',from,to,[[-.12,.5155],[.12,.5155]],0xc5c2b7,1,3,()=>u+side*(h-.12))
+    for(const d of [from,to])b.box('cement',d,u,(bottom+.505)/2,w-.02,.505-bottom,.1,0xb6b5ad)
   }
   lowDeck(p[3]+dir*(st.edge+fifthWidth),p[4]-dir*st.edge)
   lowDeck(x(24.19),x(29.81))
