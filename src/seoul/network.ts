@@ -14,7 +14,10 @@ import {fitSections,jungnangFork} from './track-spacing.ts'
 import {applyBooking,type Booking} from './service.ts'
 import levels from './height.json' with {type:'json'}
 import gates from './portals.json' with {type:'json'}
+import dips from './tunnel-dips.json' with {type:'json'}
 const portals:Record<string,number[]>=gates
+// Low points of a tunnel under a valley, from scripts/seoul/tunnel-dips.mjs.
+const valleys:Record<string,number[][]>=dips
 const heights:Record<string,number[]>=levels
 // The Gyeongwon line follows the river bank, including three grade crossings.
 // Estimated rail levels from the surrounding bare terrain and filmed roads.
@@ -359,6 +362,9 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
       const pair=[name,next.name]
       if(pair.includes('마포')&&pair.includes('여의나루'))profile.push([(d+distances[j+1])/2,-30,0])
       if(pair.includes('천호')&&pair.includes('광나루'))profile.push([(d+distances[j+1])/2,-24,0])
+    }
+    if(next)for(const [u,y] of valleys[[line.code==='K9X'?'K9':line.code,labels[j].code,next.code].join(' ')]??[]){
+      profile.push([d+(distances[j+1]-d)*u,y,0])
     }
     const noryangjin=name==='노량진'&&line.code.startsWith('K1')
     const gyeonginFast=noryangjin&&gyeonginRoad

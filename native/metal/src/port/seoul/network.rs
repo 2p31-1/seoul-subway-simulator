@@ -91,6 +91,9 @@ impl Database {
 
 static PORTALS: LazyLock<HashMap<String, Vec<f64>>> =
     LazyLock::new(|| serde_json::from_str(include_str!("../../../../../src/seoul/portals.json")).expect("tunnel portals"));
+/// Low points of a tunnel under a valley, from scripts/seoul/tunnel-dips.mjs.
+static VALLEYS: LazyLock<HashMap<String, Vec<[f64; 2]>>> =
+    LazyLock::new(|| serde_json::from_str(include_str!("../../../../../src/seoul/tunnel-dips.json")).expect("tunnel dips"));
 /// Ground, published rail height, and 1 for an island or 0 for side platforms.
 static HEIGHTS: LazyLock<HashMap<String, Vec<f64>>> =
     LazyLock::new(|| serde_json::from_str(include_str!("../../../../../src/seoul/height.json")).expect("station heights"));
@@ -674,6 +677,10 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
                 if between("천호", "광나루") {
                     dip(-24.);
                 }
+            }
+            let source = if key == "K9X" { "K9" } else { key };
+            for [u, y] in VALLEYS.get(&format!("{source} {code} {}", next.code)).into_iter().flatten() {
+                profile.push([d + (far - d) * u, *y, 0.]);
             }
         }
         let pick = |a: u32, b: u32| if down { a } else { b };
