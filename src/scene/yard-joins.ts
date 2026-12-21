@@ -180,10 +180,13 @@ export function joinsBetween(c:Course,a:number,z:number):Join[]{
 export function joinAxes(c:Course,d:number){
   return joinsBetween(c,d,d+.01).filter(j=>Math.abs(joinOffset(j,d)-edgeRoad(c,d,j.side))>.05).map(j=>joinOffset(j,d))
 }
+const riseAt=(j:Join,d:number)=>mix(j.rise[0],j.rise[1],smoothstep(...span(j),d))
 /** Widen a row of masts to take in the joins, with their own wires where
  * they are clear of the running road. */
 export function withJoins(c:Course,d:number,rails:number[],left:number,right:number){
   for(const j of joinsBetween(c,d,d+.01)){
+    // A siding that climbs away has wires at its own height.
+    if(Math.abs(riseAt(j,d))>.4)continue
     const x=joinOffset(j,d)
     if(Math.abs(x-edgeRoad(c,d,j.side))>1.5)rails=[...rails,x]
     if(j.side<0)left=Math.min(left,x-2.5)
@@ -202,7 +205,7 @@ export function drawJoins(b:Batch,a:number,z:number){
     const [first,last]=span(join),from=Math.max(a,first),to=Math.min(z,last)
     if(to-from<.05)continue
     const x=(d:number)=>joinOffset(join,d)
-    const rise=(d:number)=>mix(join.rise[0],join.rise[1],smoothstep(first,last,d))
+    const rise=(d:number)=>riseAt(join,d)
     const height=(d:number,_x:number,y:number)=>y+rise(d)
     // One bed as far as the running road, on a bank or wall down to the ground.
     const edge=(d:number)=>x(d)+join.side*2.44,road=(d:number)=>edgeRoad(c,d,join.side),inner=(d:number)=>road(d)+join.side*1.6
@@ -222,6 +225,7 @@ export function drawJoins(b:Batch,a:number,z:number){
       const yaw=Math.atan((x(d+.3)-x(d-.3))/.6)
       b.box('sleeper',d,q,-.215+rise(d),2.41,.121,.23,0x9b9489,-yaw)
     }
-    aerial(b,from,to,x)
+    if(Math.max(...join.rise.map(Math.abs))<=.4)aerial(b,from,to,x)
+    else for(const y of [5.19,5.98])b.sweep('steel',from,to,[[-.02,y],[.02,y]],0x443d34,1,3,x,undefined,false,undefined,0,height)
   }
 }

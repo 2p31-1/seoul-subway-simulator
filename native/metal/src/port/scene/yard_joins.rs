@@ -287,10 +287,18 @@ pub fn join_axes(c: &Course, d: f64) -> Vec<f64> {
     let joins = joins_between(c, d, d + 0.01);
     joins.iter().map(|j| (join_offset(j, d), edge_road(c, d, j.side))).filter(|(x, road)| (x - road).abs() > 0.05).map(|(x, _)| x).collect()
 }
+fn rise_at(j: &Join, d: f64) -> f64 {
+    let [first, last] = span(j);
+    mix(j.rise[0], j.rise[1], smoothstep(first, last, d))
+}
 /// Widen a row of masts to take in the joins, with their own wires where
 /// they are clear of the running road.
 pub fn with_joins(c: &Course, d: f64, rails: &mut Vec<f64>, left: &mut f64, right: &mut f64) {
     for j in joins_between(c, d, d + 0.01) {
+        // A siding that climbs away has wires at its own height.
+        if rise_at(&j, d).abs() > 0.4 {
+            continue;
+        }
         let x = join_offset(&j, d);
         if (x - edge_road(c, d, j.side)).abs() > 1.5 {
             rails.push(x);
@@ -318,7 +326,7 @@ pub fn draw_joins(b: &Batch, a: f64, z: f64) {
         }
         let g = rail_centre(c.line.train.gauge);
         let x = |d: f64| join_offset(&join, d);
-        let rise = |d: f64| mix(join.rise[0], join.rise[1], smoothstep(first, last, d));
+        let rise = |d: f64| rise_at(&join, d);
         let height = |d: f64, _x: f64, y: f64| y + rise(d);
         // One bed as far as the running road, on a bank or wall down to the ground.
         let edge = |d: f64| x(d) + join.side * 2.44;
@@ -362,6 +370,12 @@ pub fn draw_joins(b: &Batch, a: f64, z: f64) {
             let yaw = js::atan((x(d + 0.3) - x(d - 0.3)) / 0.6);
             b.box_r(Mat::SLEEPER, d, q, -0.215 + rise(d), 2.41, 0.121, 0.23, 0x9b9489, -yaw, 0., 0.);
         }
-        aerial(b, from, to, &x);
+        if js::max_of(join.rise.iter().map(|r| r.abs())) <= 0.4 {
+            aerial(b, from, to, &x);
+        } else {
+            for y in [5.19, 5.98] {
+                b.sweep_with(Mat::STEEL, from, to, &[P(-0.02, y), P(0.02, y)], 0x443d34, 1., 3., along());
+            }
+        }
     }
 }
