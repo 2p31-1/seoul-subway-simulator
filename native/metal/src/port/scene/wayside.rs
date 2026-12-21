@@ -113,14 +113,18 @@ pub fn road_axes(c: &Course, d: f64, joins: bool) -> Vec<f64> {
 }
 /// Whether a mast at world coordinates would stand on a road.
 pub fn on_road(c: &Course, x: f64, z: f64, near: f64) -> bool {
+    let (d, q) = cross_section(c, x, z, near);
+    road_axes(c, d, true).iter().any(|a| (a - q).abs() < 1.85)
+}
+/// Distance and offset of world coordinates close to a known distance.
+pub fn cross_section(c: &Course, x: f64, z: f64, near: f64) -> (f64, f64) {
     let mut d = near;
     for _ in 0..3 {
         let p = c.frame(d);
         d += (x - p.x) * p.dx + (z - p.z) * p.dz;
     }
     let p = c.frame(d);
-    let q = ((z - p.z) * p.dx - (x - p.x) * p.dz) * c.layout_sign(d);
-    road_axes(c, d, true).iter().any(|a| (a - q).abs() < 1.85)
+    (d, ((z - p.z) * p.dx - (x - p.x) * p.dz) * c.layout_sign(d))
 }
 pub fn post_position(c: &Course, d: f64, reverse: bool, margin: f64, height: f64, adjacent: bool) -> Option<f64> {
     let mut axis = running_axis(c, d, reverse)?;

@@ -33,7 +33,7 @@ use super::seoul_tunnel::{
     bore_at, bore_portal, bore_spacing, early_bores, line_nine_arch, line_nine_shield, saetgang_cuts, saetgang_portal, seoul_tunnel,
 };
 use super::terminal_markers::terminal_markers;
-use super::turnout::{Axis, platform_end, platform_reach, rail_centre, switches, turnout_end};
+use super::turnout::{Axis, platform_end, platform_reach, rail_centre, swap_length, switches, turnout_end};
 use super::verge::{dangsan_wall, grass_clump, trim_grass, verge};
 use super::wayside::{Lamps, wayside};
 use super::yard_joins::{draw_joins, join_openings};
@@ -89,7 +89,11 @@ fn split_at(c: &Course, d: f64) -> f64 {
     }
     let next = if d > s.d { c.stations.get(s.index + 1) } else { s.index.checked_sub(1).map(|i| &c.stations[i]) };
     if s.parallel && next.is_some_and(|n| n.parallel && n.siding.is_some()) {
-        return 1.;
+        let side = if d > s.d { 1. } else { -1. };
+        return match swap_length(c, s, side) {
+            Some(length) => smoothstep(0., length, side * (turnout_end(c, s, side) - d)),
+            None => 1.,
+        };
     }
     let length = platform_reach(c, s, d - s.d);
     return 1. - smoothstep(length + 24., length + 164., js::abs(d - s.d));

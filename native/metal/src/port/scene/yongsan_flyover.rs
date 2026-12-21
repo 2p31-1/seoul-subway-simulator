@@ -1,7 +1,7 @@
 //! src/scene/yongsan-flyover.ts
 use super::geometry::{Batch, random};
 use super::han::{han_layout, han_siding};
-use super::wayside::on_road;
+use super::wayside::{cross_section, on_road, road_axes};
 use super::yongsan_tracks::{Junction, YongsanPoint, YongsanTrack, yongsan_tracks};
 use crate::material::Mat;
 use crate::js;
@@ -79,6 +79,25 @@ fn approaches(part: &Part, hub: &Junction) -> (YongsanTrack, YongsanTrack, Yongs
     (down, up, ktx)
 }
 
+// The Seoul express runs beside these tracks, down to four metres away and
+// up to two metres lower. Width of the deck on one side which leaves it room.
+fn deck_reach(b: &Batch, p: &YongsanPoint, s: f64, k: f64) -> f64 {
+    let c = &b.course;
+    let Some(han) = &c.track.han else { return 2.9 };
+    let near = han.yongsan + c.dir * s;
+    let (d, q) = cross_section(c, p.x, p.z, near);
+    let (_, edge) = cross_section(c, p.x - p.dz * k, p.z + p.dx * k, near);
+    let mut reach = 2.9;
+    for a in road_axes(c, d, true) {
+        let apart = (a - q) * js::sign(edge - q);
+        // A road which is any closer is about to join this one, at its level.
+        if apart > 3.2 {
+            reach = js::min(reach, apart - 1.75);
+        }
+    }
+    reach
+}
+
 fn tracks(part: &Part, r: &YongsanTrack, side: i32, active: bool, branch: bool) {
     let Part { b, lo, hi } = *part;
     let (start, end) = (js::max(lo, r.start), js::min(hi, r.end));
@@ -131,7 +150,9 @@ fn tracks(part: &Part, r: &YongsanTrack, side: i32, active: bool, branch: bool) 
             bar(Mat::STONE, 0., -2.93, 4.55, 4.64, 0x827965);
             continue;
         }
-        bar(Mat::BASE, 0., -0.74, 5.8, 0.46, 0x98988e);
+        let (left, right) = (deck_reach(b, p, m, -1.), deck_reach(b, p, m, 1.));
+        let (mid, width) = ((right - left) / 2., left + right);
+        bar(Mat::BASE, mid, -0.74, width, 0.46, 0x98988e);
         if bridge {
             bar(Mat::BASE, 0., -1.04, 5.45, 0.26, 0x565853);
             for k in [-1., 1.] {
@@ -143,8 +164,8 @@ fn tracks(part: &Part, r: &YongsanTrack, side: i32, active: bool, branch: bool) 
             // Retaining walls follow the rising tracks from the turnout and
             // the Hyochang tunnel. Only the crossing itself is open underneath.
             let depth = js::max(2., p.y - 14.);
-            bar(Mat::CEMENT, 0., -0.92 - depth / 2., 5.34, depth, CEMENT);
-            block(b, p, Mat::BASE, 0., -0.9 - depth / 2., 5.5, depth, 0.24, 0x999b96);
+            bar(Mat::CEMENT, mid, -0.92 - depth / 2., width - 0.46, depth, CEMENT);
+            block(b, p, Mat::BASE, mid, -0.9 - depth / 2., width - 0.3, depth, 0.24, 0x999b96);
         }
         let walls = if single {
             vec![-1., 1.]
@@ -154,6 +175,14 @@ fn tracks(part: &Part, r: &YongsanTrack, side: i32, active: bool, branch: bool) 
             vec![]
         };
         for k in walls {
+            let c = &b.course;
+            let fouls = |yongsan: f64, s: f64| {
+                let (p, x) = (r.point(s), k * 2.76);
+                on_road(c, p.x - p.dz * x, p.z + p.dx * x, yongsan + c.dir * s)
+            };
+            if c.track.han.as_ref().is_some_and(|h| [a, m, z].iter().any(|&s| fouls(h.yongsan, s))) {
+                continue;
+            }
             bar(Mat::BASE, k * 2.73, -0.41, 0.46, 0.65, CEMENT);
             bar(Mat::BASE, k * 2.76, -0.07, 0.52, 0.11, 0x979a90);
             for h in [0.28, 0.65, 1.04] {
@@ -353,7 +382,7 @@ pub fn yongsan_flyover(b: &Batch, a: f64, z: f64) {
         portals(part, &hub.one_down, -1279., -160., Some(&hub.one_up), true);
     }
     portals(part, &hub.down, -951., -426., Some(&hub.up), false);
-    portals(part, &hub.ktx, -1886., -772., None, false);
+    portals(part, &hub.ktx, -1820., -772., None, false);
     portals(part, &hub.ktx, -723., -425., Some(&hub.spur), false);
     portals(part, ktx, -393., -284., Some(up), false);
     portals(part, down, -261., -209., Some(up), false);

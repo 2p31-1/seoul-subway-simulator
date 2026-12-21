@@ -61,13 +61,18 @@ export function roadAxes(c:Course,d:number,joins=true):number[]{
 }
 /** Whether a mast at world coordinates would stand on a road. */
 export function onRoad(c:Course,x:number,z:number,near:number){
+  const {d,q}=crossSection(c,x,z,near)
+  return roadAxes(c,d).some(a=>Math.abs(a-q)<1.85)
+}
+/** Distance and offset of world coordinates close to a known distance. */
+export function crossSection(c:Course,x:number,z:number,near:number){
   let d=near
   for(let i=0;i<3;i++){
     const p=c.frame(d)
     d+=(x-p.x)*p.dx+(z-p.z)*p.dz
   }
-  const p=c.frame(d),q=((z-p.z)*p.dx-(x-p.x)*p.dz)*c.layoutSign(d)
-  return roadAxes(c,d).some(a=>Math.abs(a-q)<1.85)
+  const p=c.frame(d)
+  return {d,q:((z-p.z)*p.dx-(x-p.x)*p.dz)*c.layoutSign(d)}
 }
 export function postPosition(c:Course,d:number,reverse:boolean,margin:number,height=c.line.train.height,adjacent=false){
   let axis=runningAxis(c,d,reverse)

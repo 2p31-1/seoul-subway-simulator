@@ -18,7 +18,7 @@ import {hanLayout,hanSiding,onHan} from './han.ts'
 import {dangsanWall,verge,grassClump,trimGrass} from './verge.ts'
 import {ballast,trackBed,lineOneSleeper} from './ballast.ts'
 import * as T from 'three'
-import {platformEnd,platformReach,railCentre,switches,turnoutEnd} from './turnout.ts'
+import {platformEnd,platformReach,railCentre,swapLength,switches,turnoutEnd} from './turnout.ts'
 import {tyreGuide,linearMotor} from './guideway.ts'
 import {wayside} from './wayside.ts'
 import {Batch,PI,random,tint,type ProfilePoint} from './geometry.ts'
@@ -73,7 +73,10 @@ function splitAt(c:Course,d:number){
     return t*(1+t-t*t)
   }
   const next=c.stations[s.index+(d>s.d?1:-1)]
-  if(s.parallel&&next?.parallel&&next.siding)return 1
+  if(s.parallel&&next?.parallel&&next.siding){
+    const side=d>s.d?1:-1,length=swapLength(c,s,side)
+    return length?smoothstep(0,length,side*(turnoutEnd(c,s,side)-d)):1
+  }
   const length=platformReach(c,s,d-s.d)
   return 1-smoothstep(length+24,length+164,Math.abs(d-s.d))
 }

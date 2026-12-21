@@ -19,9 +19,19 @@ export function platformEnd(c:Course,st:Platform,side:number){
   return st.d+side*platformReach(c,st,side)
 }
 
+// The loop at Gunpo is left of the line, the second road from there to
+// Dangjeong on its right. One ends at a turnout midway before the other
+// begins. Length of that turnout, or zero where the roads run through.
+export function swapLength(c:Course,st:Platform,side:number){
+  const next=c.stations[st.index+side],flank=st.siding==='flank'
+  if(!st.siding||!st.parallel||!next?.parallel||!next.siding||flank===(next.siding==='flank'))return 0
+  return flank?140:240
+}
+
 // OSM 405047350 and 405047349 share the same two junctions with the
 // inner roads. From the platform centre, Hoegi is west and Sangbong east.
 export function turnoutEnd(c:Course,st:Platform,side:number){
+  if(swapLength(c,st,side))return st.d+side*(Math.abs(c.stations[st.index+side].d-st.d)/2-20)
   if(st.stop.code==='K119')return st.d+side*(side*c.dir<0?185:239)
   return platformEnd(c,st,side)+side*164
 }
@@ -68,7 +78,7 @@ export function switches(b:Batch,a:number,z:number,gap:Axis,siding:Axis){
     for(const side of [-1,1]){
       const d=turnoutEnd(c,st,side)
       if(d<a||d>=z||Math.abs(siding(d))>.01)continue
-      const end=st.stop.code==='K119'?platformEnd(c,st,side):d-side*140
+      const end=st.stop.code==='K119'?platformEnd(c,st,side):d-side*(swapLength(c,st,side)||140)
       if(Math.abs(siding(end))<2)continue
       junction(b,d,end,fixed,siding)
       junction(b,d,end,gap,x=>gap(x)-siding(x))
