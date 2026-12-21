@@ -81,7 +81,7 @@ fn messages_of_the_web_page_drive_the_same_engine() {
     let frame = |at: f64, notch: i32| {
         json!({"type":"frame","at":at,"speed":5.0,"position":1000.0 + 5. * at,"camera":"cab",
             "half":100,"earOffset":98,"passing":null,"rate":1,"paused":false,"volume":0.74,
-            "station":0,"clearance":300,"tunnel":1,"curve":0,"power":f64::from(notch) / 5.,
+            "station":0,"tunnel":1,"curve":0,"power":f64::from(notch) / 5.,
             "brake":0,"regen":0,"air":0,"cutOut":false,"carIndex":0,"motor":false,"cylinder":0,
             "side":-1,"doors":0,"drive":true,"notch":notch})
     };

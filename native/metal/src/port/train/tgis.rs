@@ -8,7 +8,7 @@ use super::passenger_art::path;
 pub use super::passenger_art::rect as rounded;
 use crate::canvas::{Align, Baseline, Font, Ink, Pen, Stack, css};
 use crate::js;
-use crate::seoul::brake_blend::{BrakeBlend, is_motor};
+use crate::seoul::brake_blend::{BrakeBlend, compressor_car, is_motor};
 use crate::seoul::changeover::{ChangeoverState, Notice, Power};
 use std::borrow::Cow;
 
@@ -182,10 +182,9 @@ pub fn car_numbers(f: &TrainSpec) -> Option<Vec<String>> {
 fn collector(f: &TrainSpec, i: usize) -> bool {
     f.wire > 0. && if f.code == "K5" { line_five_collector(&f.number, i as f64) } else { i % 3 == 1 && i < cars(f) - 1 }
 }
-/// Auxiliary converters and compressors stand on the ends, and in the middle
-/// of ten cars.
+/// Auxiliary converters stand beside the compressors.
 fn auxiliary(n: usize, i: usize) -> bool {
-    i == 0 || i == n - 1 || n == 10 && i == 5
+    compressor_car(n, i)
 }
 /// Traction is cut in a dead section, and until the supply is selected again.
 fn unpowered(s: &CabState) -> bool {
@@ -314,7 +313,7 @@ fn supply(p: &Pen, k: &Look, s: &CabState, x: f64, y: f64, dx: f64, h: f64, size
     row(p, k, s, x, y, dx, h, size, |i| fine(auxiliary(n, i)));
 }
 fn compressors(s: &CabState, i: usize, rest: &'static str) -> Option<Text> {
-    auxiliary(cars(s.train), i).then(|| if reservoir(s, i) < 850. { "가동" } else { rest }.into())
+    auxiliary(cars(s.train), i).then(|| if s.brakes.is_some_and(|b| b.compressor) { "가동" } else { rest }.into())
 }
 fn legend(p: &Pen, k: &Look, x: f64, y: f64, size: f64) {
     text(p, "열림", x - 24., y, size, WHITE, WIDE);

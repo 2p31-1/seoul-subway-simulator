@@ -3,7 +3,7 @@
 // its source and what is only an estimate. No photograph is used as a texture.
 // Every page is 512×340. Equipment lamps have no simulated faults behind them.
 import type {ChangeoverState} from '../seoul/changeover.ts'
-import {formation,type BrakeBlend} from '../seoul/brake-blend.ts'
+import {compressorCar,formation,type BrakeBlend} from '../seoul/brake-blend.ts'
 import {airportCar,metroCar,type TrainSpec} from './fleet.ts'
 import {lineFiveCollector} from './line5.ts'
 import {path,rect} from './passenger-art.ts'
@@ -77,8 +77,8 @@ export function carNumbers(f:TrainSpec):string[]|undefined{
 }
 const motors=(f:TrainSpec)=>Array.from(formation(f),c=>c==='M')
 const collector=(f:TrainSpec,i:number)=>f.wire>0&&(f.code==='K5'?lineFiveCollector(f.number,i):i%3===1&&i<f.count-1)
-/** Auxiliary converters and compressors stand on the ends, and in the middle of ten cars. */
-const auxiliary=(n:number,i:number)=>i===0||i===n-1||n===10&&i===5
+/** Auxiliary converters stand beside the compressors. */
+const auxiliary=compressorCar
 /** Traction is cut in a dead section, and until the supply is selected again. */
 const unpowered=(s:CabState)=>!!s.changeover&&(s.changeover.neutral||s.changeover.tractionBlocked)
 /** The real page only says "정상" here. While a brake acts the same cell gives
@@ -129,7 +129,7 @@ function supply(p:Ctx,k:Look,s:CabState,x:number,y:number,dx:number,h:number,siz
   }
   row(p,k,s,x,y,dx,h,size,i=>auxiliary(n,i)?'정상':undefined)
 }
-const compressors=(s:CabState,i:number,rest:string)=>auxiliary(s.train.count,i)?(s.brakes?.cars[i]?.mr??900)<850?'가동':rest:undefined
+const compressors=(s:CabState,i:number,rest:string)=>auxiliary(s.train.count,i)?s.brakes?.compressor?'가동':rest:undefined
 function legend(p:Ctx,k:Look,x:number,y:number,size:number){
   text(p,'열림',x-24,y,size);box(p,x-10,y-5,8,10,k.line,k.open)
   text(p,'닫힘',x+16,y,size);box(p,x+30,y-5,8,10,k.line,k.shut)

@@ -77,7 +77,7 @@ const effort=(v:number)=>v>0&&v<.01?'<1%':Math.round(v*100)+'%'
 // Only visible numbers trigger an atlas upload. Recharge changes MR even
 // with the controller and speed unchanged.
 export function brakeKey(b:BrakeBlend){
-  let key=Number(b.cutOut)+'/'+effort(b.air)+'/'+effort(b.regen)
+  let key=Number(b.cutOut)+'/'+Number(b.compressor)+'/'+effort(b.air)+'/'+effort(b.regen)
   for(const c of b.cars)key+='/'+Math.round(c.bc)+','+Math.round(c.mr)+','+(c.motor?effort(c.regen):'-')
   return key
 }

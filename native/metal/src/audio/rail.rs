@@ -11,6 +11,7 @@ use std::{f64::consts::PI, sync::OnceLock};
 
 mod bands;
 mod bank;
+mod pump;
 #[cfg(any(test, feature = "web-oracle"))]
 pub(super) mod message;
 #[cfg(test)]
@@ -19,6 +20,7 @@ mod space;
 mod traction;
 
 use bank::{Bank, Mix, Sample};
+use pump::Pump;
 use space::{DerailmentSound, Room, Space};
 use traction::{Axle, Drive, Motion};
 
@@ -145,6 +147,12 @@ pub(super) struct Mixer {
     last_click: f64,
     length: f64,
     axles: [f64; 6],
+    /// The bogie of the car in front.
+    ahead: [f64; 2],
+    /// Curve of a turnout under the car, and how much it rocks the body.
+    turning: f64,
+    sway: f64,
+    pump: Pump,
 }
 
 impl Mixer {
@@ -250,6 +258,12 @@ impl Mixer {
                 -train.length + b + w,
                 -train.length + b - w,
             ],
+            // The knocks of a turnout also carry from the bogie of the car
+            // in front.
+            ahead: [train.length - b + w, train.length - b - w],
+            turning: 0.,
+            sway: 0.,
+            pump: Pump::new(code, train.number),
         }
     }
 
@@ -375,6 +389,10 @@ impl Mixer {
         let Some(previous) = previous.filter(|_| !msg.paused) else {
             return;
         };
+        // The compressor stops: the dryer blows its water out.
+        if previous.pump && !msg.pump && self.pump.spin > 0.5 {
+            self.pump.purge = Some(0.);
+        }
         let cab = msg.camera == Camera::Cab;
         if msg.drive && msg.notch != previous.notch && cab && msg.at - self.last_click > 0.055 {
             self.last_click = msg.at;
@@ -478,28 +496,21 @@ impl Mixer {
         }
     }
 
-    fn joints(&mut self, from: f64, to: f64, clearance: f64, rate: f64) {
+    fn joints(&mut self, from: f64, to: f64, rate: f64) {
         let speed = self.speed;
         if self.levitated || self.tyres || speed < 0.32 || to <= from {
             return;
         }
         for (i, axle) in self.axles.into_iter().enumerate() {
             // Vary seam strength along the right of way. Most welded seams are
-            // almost silent. Turnouts before the platforms produce a harder impact.
+            // almost silent.
             let id = ((to + axle) / 25.).floor();
             if id == ((from + axle) / 25.).floor() {
                 continue;
             }
             let id = id as i32;
-            let special = (clearance - axle).abs() < 45.;
             let wear = f64::from(id.wrapping_mul(16807).wrapping_add(47) & 255) / 255.;
-            let severity = if special {
-                0.71 + 0.22 * wear
-            } else if id % 5 == 0 {
-                0.95
-            } else {
-                0.1 + 0.68 * wear * wear
-            };
+            let severity = if id % 5 == 0 { 0.95 } else { 0.1 + 0.68 * wear * wear };
             let near = match i {
                 0 | 1 => 1.,
                 2 | 3 => 0.76 - self.cab * 0.32,
@@ -522,6 +533,66 @@ impl Mixer {
         }
     }
 
+    // Every axle meets the tip of the blades, the entry of the guard rail and
+    // the gap in front of the nose of the crossing. Over the gap a wheel drops
+    // off one rail and climbs the next one: two blows, a gap apart.
+    fn turnouts(&mut self, from: f64, to: f64, goal: &Frame, rate: f64) {
+        self.turning = 0.;
+        if self.levitated || self.tyres {
+            return;
+        }
+        let speed = self.speed;
+        let last = goal.car as f64 >= (2. * goal.half / self.length + 0.5).floor() - 1.;
+        for t in goal.turnouts.iter().flatten() {
+            let gap = 0.027 * t.number;
+            let near = t.toe.min(t.frog) - 1.;
+            let far = t.toe.max(t.frog) + 12.;
+            let curved = if t.turn != 0. { 1.2 } else { 1. };
+            for i in 0..8 {
+                // No car behind the last one and none before the first.
+                if if i > 5 { goal.car == 0 } else { i > 3 && last } {
+                    continue;
+                }
+                let axle = if i > 5 { self.ahead[i - 6] } else { self.axles[i] };
+                let (a, b) = (from + axle, to + axle);
+                if t.turn != 0. && i < 4 && b > near && b < far {
+                    self.turning += 0.25 * t.turn;
+                }
+                if b <= a || speed < 0.32 {
+                    continue;
+                }
+                let distance = match i {
+                    0 | 1 => 1.,
+                    2 | 3 => 0.8 - self.cab * 0.3,
+                    4 | 5 => 0.34,
+                    _ => 0.37 + 0.1 * self.cab,
+                };
+                let force = distance * curved * (unit(speed / 15.) / rate).sqrt();
+                let pan = if !(2..=5).contains(&i) { 0.19 } else { -0.24 };
+                let passed = |d: f64| a < d && d <= b;
+                if passed(t.toe) {
+                    self.strike("seam2", 0.41 * force, 1.13, 0.9, pan);
+                }
+                if passed(t.frog - 2.6) {
+                    self.strike("seam3", 0.27 * force, 1.52, 1.12, -pan);
+                }
+                if passed(t.frog - gap) {
+                    self.strike("seam1", 0.99 * force, 0.93, 0.74, pan);
+                }
+                if passed(t.frog + gap) {
+                    self.strike("seam3", 0.81 * force, 1.04, 0.86, pan);
+                }
+            }
+        }
+    }
+    fn strike(&mut self, key: &str, grade: f64, pitch: f64, depth: f64, pan: f64) {
+        let scatter = self.random() * 0.05;
+        self.play(key, 0.46 * grade, pitch + scatter, pan);
+        self.play("thump", (0.23 + self.outside * 0.17) * grade, depth + scatter, pan);
+        self.impact = self.impact.max(grade);
+        self.ringing = self.ringing.max(grade);
+    }
+
     fn recordings(&mut self, [left, right]: [&mut [f32]; 2], goal: &Frame) {
         let &mut Self {
             station,
@@ -532,6 +603,7 @@ impl Mixer {
             front,
             speed,
             steer,
+            sway,
             opening,
             ratio,
             time: t,
@@ -565,10 +637,12 @@ impl Mixer {
         let draft = movement
             * (0.12 + 0.88 * run)
             * (0.044 + 0.15 * window + 0.07 * tube + 0.48 * outside + 0.17 * front + 0.02 * cab);
+        // The curve of a turnout is much sharper than the line's own.
+        let bend = steer + 0.0034 * sway;
         let flange = if self.levitated || self.tyres {
             0.
         } else {
-            unit(steer.abs() * 212.) * ramp(3., 10., speed)
+            unit(bend.abs() * 212.) * ramp(3., 10., speed)
         };
         // Let the descending regenerative sound lead. Only bring up sustained pad
         // friction for the low-speed portion of the stop.
@@ -577,7 +651,7 @@ impl Mixer {
         let friction = (braking * pressure * 0.22 + flange * 0.071)
             * (0.86 + 0.33 * outside + 0.18 * window)
             * contact;
-        let bend = clamp_curve(steer);
+        let bend = clamp_curve(bend);
         let (bank, field) = (&self.bank, &mut self.field);
         let mut mix = |voice: &mut Sample, level, pitch, pan| {
             voice.mix(
@@ -707,6 +781,11 @@ impl Mixer {
         };
         let door_step = (264. + 133. * seal) * inv;
         let lock_step = (1655. + 46. * speed + 23. * sin(self.live_time * 0.87)) * inv;
+        let creak = 0.13
+            * self.sway.abs()
+            * ramp(0.8, 7., speed)
+            * (1. - 0.8 * outside)
+            * (0.62 + 0.38 * sin(1.15 * self.live_time));
         let airborne = progress * progress * (0.006 + outside * 0.016);
         let impact_decay = (-inv * 21.).exp();
         let ring_decay = (-inv * 58.).exp();
@@ -771,7 +850,8 @@ impl Mixer {
                 * friction
                 * tone_flutter
                 * (sin(self.whistle) + 0.23 * sin(self.whistle * 2. + rotor_wobble));
-            let center = fan + bogie + wheel_impact + servo + brake_tone;
+            let body = creak * (self.contact - self.floor);
+            let center = fan + bogie + wheel_impact + servo + brake_tone + body;
             *left = (f64::from(*left) + (center + motor + airborne * noise + 0.23 * far)) as f32;
             *right = (f64::from(*right) + (center + 0.84 * motor + airborne * other + 0.43 * far))
                 as f32;
@@ -829,10 +909,15 @@ impl Mixer {
         let correction = self.error * fast;
         self.error -= correction;
         let next = self.position + (self.speed * dt * rate + correction).max(0.);
-        self.joints(self.position, next, g.clearance, rate);
+        self.joints(self.position, next, rate);
+        self.turnouts(self.position, next, &g, rate);
+        self.sway = smooth(self.sway, self.turning, 1. - (-dt * 5.).exp());
         self.position = next;
         self.recordings([left, right], &g);
         self.traction([left, right], dt);
+        let ear = pump::Ear { at: g.pump_at, outside: self.outside, cab: self.cab, window: self.window };
+        let seed = &mut self.seed;
+        self.pump.render([left, right], g.pump, &ear, [self.rate, dt, rate], || random(seed));
         if self.buzzer_at != f64::NEG_INFINITY {
             self.buzzer([left, right], if paused { 0. } else { rate });
         }

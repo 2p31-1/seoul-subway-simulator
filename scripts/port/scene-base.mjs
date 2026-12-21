@@ -95,7 +95,7 @@ const run=async p=>{
     // 같은 값이 이어지면 하나만 둔다.
     run.before=told.slice(0,-1).map(words).filter((v,i,l)=>!i||JSON.stringify(v)!==JSON.stringify(l[i-1]))
     run.told={...words(last),display:display??null,changeover:!!changeover,
-      brakes:brakes?{cars:brakes.cars.map(c=>({...c})),cutOut:brakes.cutOut,regen:brakes.regen,air:brakes.air}:null}
+      brakes:brakes?{cars:brakes.cars.map(c=>({...c})),cutOut:brakes.cutOut,compressor:brakes.compressor,regen:brakes.regen,air:brakes.air}:null}
   }
   const stations=[...w.stations].map(([index,s])=>{const objects=[];s.group.traverse(o=>objects.push(o.id));return {index,objects,state:states.get(index)}})
   const board={elapsed:s.elapsed,position:s.position,stopped:s.stopped,phase:s.phase,current:s.current.index,target:s.target.index,

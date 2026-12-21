@@ -14,12 +14,18 @@ export function formation(train:TrainSpec){
   }
 }
 
+/** The compressors stand on the ends, and in the middle of ten cars. */
+export const compressorCar=(count:number,i:number)=>i===0||i===count-1||count===10&&i===5
+
 /** Normalised braking effort; both air pressures are in kPa. */
 export class BrakeBlend {
   readonly cars:CarBrake[]
   cutOut=false
   regen=0
   air=0
+  // One governor starts and stops all compressors of the train. They stand
+  // still without the overhead supply.
+  compressor=false
   private motorShare:number
   private charging=false
 
@@ -35,6 +41,7 @@ export class BrakeBlend {
     const electric=Math.min(1,demand*.8/this.motorShare)*fade
     const regen=electric*this.motorShare
     const air=demand-regen
+    this.compressor=this.charging&&supplied
     if(!this.charging&&!emergency&&regen===this.regen&&air===this.air&&this.cars[0].bc<=360)return
     this.regen=regen
     this.air=air
@@ -50,5 +57,6 @@ export class BrakeBlend {
       lowest=Math.min(lowest,car.mr)
     }
     this.charging=lowest<(this.charging?900:850)
+    this.compressor=this.charging&&supplied
   }
 }
