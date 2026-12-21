@@ -217,7 +217,19 @@ if(browser)try{
       await cover(insets())
       await page.setViewportSize({width,height})
       await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))
-      await page.waitForTimeout(150)
+      // On a busy computer the page can lose the safe areas while it turns.
+      for(let n=0;;n++){
+        await page.waitForTimeout(150)
+        const got=await page.evaluate(()=>{
+          const e=document.body.appendChild(document.createElement('div'))
+          e.style.cssText='position:fixed;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)'
+          const c=getComputedStyle(e),list=[innerWidth,innerHeight,...['Top','Right','Bottom','Left'].map(k=>parseFloat(c['padding'+k]))]
+          e.remove();return list
+        })
+        if(got+''===[width,height,...insets()]+'')break
+        if(n===20)throw Error(`돌린 화면의 크기나 안전 여백이 다름: ${got}`)
+        await cover([0,0,0,0]);await cover(insets())
+      }
     }
     else if(word==='twice')for(const type of ['touchStart','touchEnd','touchStart','touchEnd']){points.set(9,[a,b]);await send(type,9)}
     else if(word==='tap'){points.set(9,[a,b]);await Promise.all([send('touchStart',9),send('touchEnd',9)])}
