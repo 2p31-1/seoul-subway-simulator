@@ -141,19 +141,21 @@ function roads(c:Course){
   return lines
 }
 
-// Feed the same axes to both of way.ts's overhead-support passes. Using
-// only the playable pair here puts poles in the diverging switch tracks.
-export function yongsanNorthAxes(c:Course,d:number){
+/** Every road of the yard at d with the playable pair, blades included. */
+export function yongsanNorthRoads(c:Course,d:number){
   const h=c.track.han
   if(!h)return
   const s=(d-h.yongsan)*c.dir
   if(s<start||s>=end)return
-  const axes=[0,gapAt(c,d)]
-  for(const road of roads(c)){
-    if(s<road.from||s>=road.to)continue
-    const x=road.x(s)*c.dir
-    if(axes.every(other=>Math.abs(other-x)>.5))axes.push(x)
-  }
+  return [0,gapAt(c,d),...roads(c).filter(r=>s>=r.from&&s<r.to).map(r=>r.x(s)*c.dir)]
+}
+// Feed the same axes to both of way.ts's overhead-support passes. Using
+// only the playable pair here puts poles in the diverging switch tracks.
+export function yongsanNorthAxes(c:Course,d:number){
+  const axes:number[]=[]
+  const all=yongsanNorthRoads(c,d)
+  if(!all)return
+  for(const [i,x] of all.entries())if(i<2||axes.every(other=>Math.abs(other-x)>.5))axes.push(x)
   return axes.sort((a,b)=>a-b)
 }
 

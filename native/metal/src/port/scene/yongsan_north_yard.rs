@@ -201,22 +201,23 @@ fn lay_out(c: &Course) -> Roads {
     Roads { main, yongsan: hub.yongsan, one_down: hub.one_down, lines }
 }
 
-// Feed the same axes to both of way.ts's overhead-support passes. Using
-// only the playable pair here puts poles in the diverging switch tracks.
-pub fn yongsan_north_axes(c: &Course, d: f64) -> Option<Vec<f64>> {
+/// Every road of the yard at d with the playable pair, blades included.
+pub fn yongsan_north_roads(c: &Course, d: f64) -> Option<Vec<f64>> {
     let h = c.track.han.as_ref()?;
     let s = (d - h.yongsan) * c.dir;
     if s < START || s >= END {
         return None;
     }
-    let mut axes: Vec<f64> = vec![0., gap_at(c, d)];
     let tracks = roads(c);
-    for road in &tracks.lines {
-        if s < road.from || s >= road.to {
-            continue;
-        }
-        let x = tracks.x(c, road, s) * c.dir;
-        if axes.iter().all(|other| js::abs(other - x) > 0.5) {
+    let lines = tracks.lines.iter().filter(|r| s >= r.from && s < r.to);
+    Some([0., gap_at(c, d)].into_iter().chain(lines.map(|r| tracks.x(c, r, s) * c.dir)).collect())
+}
+// Feed the same axes to both of way.ts's overhead-support passes. Using
+// only the playable pair here puts poles in the diverging switch tracks.
+pub fn yongsan_north_axes(c: &Course, d: f64) -> Option<Vec<f64>> {
+    let mut axes: Vec<f64> = vec![];
+    for (i, x) in yongsan_north_roads(c, d)?.into_iter().enumerate() {
+        if i < 2 || axes.iter().all(|other| js::abs(other - x) > 0.5) {
             axes.push(x);
         }
     }

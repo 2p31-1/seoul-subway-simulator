@@ -186,6 +186,14 @@ export function gimpoLead(dir:number){
   return {start,end,spread}
 }
 
+/** The depot road where it leaves the player's own at Gaehwa. */
+export function depotLead(c:Course,d:number):number[]{
+  const st=c.line.code==='K9'&&c.dir>0?c.nearest(d):undefined
+  if(st?.stop.code!=='901')return []
+  const {start,end,spread}=gimpoLead(c.dir),t=d-st.d
+  return t>=start&&t<=end?[-spread(t)]:[]
+}
+
 function depotTurnout(b:Batch,station:number,a:number,z:number,lead:ReturnType<typeof gimpoLead>){
   const c=b.course,dir=c.dir,{start,end,spread}=lead
   const at=(t:number)=>station+dir*t

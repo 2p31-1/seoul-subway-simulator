@@ -13,6 +13,7 @@ import {trip,surfaces} from '../../fixture.mjs'
 import {course as service} from './west.mjs'
 import {vergeLand} from '../../../../src/scene/verge.ts'
 import {drawJoins,joinAxes,joinOpenings,joinsBetween} from '../../../../src/scene/yard-joins.ts'
+import {turnoutsBetween} from '../../../../src/seoul/turnouts.ts'
 import {junction} from './seongsu-roads.mjs'
 const json=async name=>JSON.parse(new TextDecoder().decode(await unzip('./data/seoul-'+name+'.bin')))
 let kit
@@ -21,7 +22,8 @@ const connect=(c,land)=>{
   vergeLand.set(c,land)
   const joins=[]
   for(let d=0;d<c.length;d+=600)for(const j of joinsBetween(c,d,d+600))if(j.points[0][0]>=d||!d)joins.push(j)
-  return {joins:joins.map(j=>[...j.points.flat(),...j.rise,j.side,+j.merges]),axes:joins.map(j=>joinAxes(c,j.points[1][0])),
+  return {turnouts:Float64Array.from(turnoutsBetween(c,0,c.length).flatMap(t=>[t.toe,t.frog,t.side,t.turn,t.number])),
+    joins:joins.map(j=>[...j.points.flat(),...j.rise,j.side,+j.merges]),axes:joins.map(j=>joinAxes(c,j.points[1][0])),
     openings:joins.map(j=>joinOpenings(c,j.points[0][0]-5,j.points[0][0]+55,j.side)),
     laid:joins.slice(0,10).map(j=>{const b=new Batch(c,kit,''),d=j.points[0][0];drawJoins(b,d-5,d+55);return b.finish().group})}
 }

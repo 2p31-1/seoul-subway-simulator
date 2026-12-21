@@ -295,6 +295,20 @@ impl GimpoLead {
     }
 }
 
+/// The depot road where it leaves the player's own at Gaehwa.
+pub fn depot_lead(c: &Course, d: f64) -> Option<f64> {
+    if c.line.code != "K9" || c.dir <= 0. {
+        return None;
+    }
+    let st = c.nearest(d);
+    if st.stop.code != "901" {
+        return None;
+    }
+    let lead = gimpo_lead(c.dir);
+    let t = d - st.d;
+    (t >= lead.start && t <= lead.end).then(|| -lead.spread(t))
+}
+
 fn depot_turnout(b: &Batch, station: f64, a: f64, z: f64, lead: GimpoLead) {
     let c = &*b.course;
     let dir = c.dir;
