@@ -37,6 +37,8 @@ pub struct Street {
 pub trait Site: Surroundings {
     fn on_track(&self, x: f64, z: f64, w: f64, l: f64, yaw: f64) -> bool;
     fn water(&self, x: f64, z: f64) -> bool;
+    /// Below or on a bridge of a road.
+    fn overpass(&self, x: f64, z: f64) -> bool;
     fn street(&self, x: f64, z: f64) -> Option<Street>;
 }
 const ORDER: [Kind; 7] = [Kind::Engine, Kind::Ambulance, Kind::Police, Kind::Ambulance, Kind::Engine, Kind::Police, Kind::Ambulance];
@@ -66,8 +68,10 @@ pub fn responders(c: &Course, d: f64, wreck: &Wreck, width: f64, around: &dyn Si
     // need be.
     let closed = wreck.closed;
     let mut places: Vec<(Responder, f64)> = vec![];
-    // A mountain or a river may lie above. Then look further along the line.
-    for (reach, step) in if closed { [(420., 14.), (1700., 34.)] } else { [(66., 6.), (150., 12.)] } {
+    // A mountain or a river may lie above, or a river under a bridge. Then
+    // look further along the line.
+    let rings: &[(f64, f64)] = if closed { &[(420., 14.), (1700., 34.)] } else { &[(66., 6.), (150., 12.), (1300., 26.)] };
+    for &(reach, step) in rings {
         if places.len() > 12 {
             break;
         }
@@ -79,7 +83,7 @@ pub fn responders(c: &Course, d: f64, wreck: &Wreck, width: f64, around: &dyn Si
                 while lateral <= if closed || reach < 100. { 40. } else { 76. } {
                     let (x, z) = (p.x - p.dz * side * lateral, p.z + p.dx * side * lateral);
                     let far = lateral;
-                    lateral += if closed { 8. } else { 3. };
+                    lateral += if closed || reach > 200. { 8. } else { 3. };
                     let street = around.street(x, z);
                     let mut yaw = p.yaw + if along > 0. { 0. } else { js::PI } + side * 0.22;
                     // On a road along it, facing the train.
@@ -98,13 +102,16 @@ pub fn responders(c: &Course, d: f64, wreck: &Wreck, width: f64, around: &dyn Si
                             || around.roof(a, b) > f64::NEG_INFINITY
                             || around.water(a, b))
                     });
-                    if !flat || around.roof(x, z) > f64::NEG_INFINITY || around.on_track(x, z, 4., 10., yaw) {
+                    if !flat || around.roof(x, z) > f64::NEG_INFINITY || around.on_track(x, z, 4., 10., yaw) || around.overpass(x, z) {
                         continue;
                     }
                     if debris.iter().any(|q| (q.x - x) * (q.x - x) + (q.z - z) * (q.z - z) < 64.) {
                         continue;
                     }
-                    let cost = along.abs() * if closed { 1. } else { 0.8 }
+                    // Between walls they would hardly be seen.
+                    let walls = [[13., 0.], [-13., 0.], [0., 13.], [0., -13.]].iter().filter(|[u, v]| around.roof(x + u, z + v) > f64::NEG_INFINITY).count();
+                    let cost = walls as f64 * 9.
+                        + along.abs() * if closed { 1. } else { 0.8 }
                         + far
                         + if closed { 0. } else { (y - p.y).abs() * 2.5 }
                         + if street.is_some() {
@@ -409,6 +416,9 @@ mod tests {
         }
         fn water(&self, x: f64, _: f64) -> bool {
             (x / 90.).floor() % 8. == 0.
+        }
+        fn overpass(&self, x: f64, z: f64) -> bool {
+            ((x - z) / 22.).floor() % 7. == 0.
         }
         fn street(&self, x: f64, z: f64) -> Option<Street> {
             ((z / 30.).floor() % 6. == 0.).then_some(Street { yaw: 0.4, y: 40.6 + 0.004 * x })

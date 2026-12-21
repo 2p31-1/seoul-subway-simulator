@@ -86,16 +86,20 @@ pub fn wreck_eye(mode: WreckMode, c: &Course, wreck: &Wreck, site: Site, t: f64,
     if let (WreckMode::Scene, Some(place)) = (mode, place) {
         let p = c.frame(distance);
         let last = middle(car + 3, t);
-        let mut target = if wreck.closed { place } else { *focus.clone().lerp(last, 0.12).lerp(place, 0.66) };
         // Look across the vehicles at the train, and move slowly round them.
+        // The train may be far away, as on a bridge with the vehicles on the
+        // bank.
+        let gap = js::hypot(&[place.x - focus.x, place.z - focus.z]);
+        let mut target = place;
+        if !wreck.closed {
+            target.lerp(*focus.clone().lerp(last, 0.12), js::min(0.34, 15. / js::max(gap, 1.)));
+            // The train may stand high above them.
+            target.y = js::min(target.y, place.y + 2.);
+        }
         let base = if wreck.closed { p.yaw } else { js::atan2(place.x - focus.x, place.z - focus.z) };
         let yaw = base + angle - turn + 0.03 * js::min(after, 60.);
-        let flat = if wreck.closed {
-            21.
-        } else {
-            clamp(js::hypot(&[place.x - focus.x, place.z - focus.z]) * 0.34 + 25., 30., 56.)
-        };
-        let rise = clamp(0.31 - tilt * 0.8, 0.06, 1.3);
+        let flat = if wreck.closed { 21. } else { clamp(gap * 0.2 + 26., 28., 40.) };
+        let rise = clamp(0.37 - tilt * 0.8, 0.06, 1.3);
         let eye = lift(v3(
             target.x + js::sin(yaw) * flat * js::cos(rise),
             target.y + flat * js::sin(rise) + 1.,
@@ -105,8 +109,8 @@ pub fn wreck_eye(mode: WreckMode, c: &Course, wreck: &Wreck, site: Site, t: f64,
         if small > 0.4 {
             target.y -= flat * 0.3;
         } else {
-            target.x += js::cos(yaw) * flat * 0.17;
-            target.z -= js::sin(yaw) * flat * 0.17;
+            target.x += js::cos(yaw) * flat * 0.25;
+            target.z -= js::sin(yaw) * flat * 0.25;
         }
         return WreckEye { eye, focus: target, up, fov: 52. + small * 14., distance, sky: true };
     }
@@ -178,25 +182,64 @@ pub fn wreck_eye(mode: WreckMode, c: &Course, wreck: &Wreck, site: Site, t: f64,
 }
 
 /// The angle from which both the vehicles and the wreck are in plain sight.
-pub fn scene_angle(c: &Course, wreck: &Wreck, site: Site, place: Vector3, around: &dyn Surroundings) -> f64 {
+pub fn scene_angle(c: &Course, wreck: &Wreck, site: Site, place: Vector3, around: &dyn Surroundings, spots: &[Vector3]) -> f64 {
     let mut best = f64::NEG_INFINITY;
     let mut out = 0.62 * site.side;
+    let bodies = if wreck.closed { 0 } else { wreck.bodies() };
+    let cars: Vec<(Vector3, Vector3)> = (0..bodies)
+        .map(|i| {
+            let p = wreck.pose(i, 99., 3.);
+            (p.position, *v3(0., 0., 1.).apply_quaternion(p.rotation))
+        })
+        .collect();
+    let line = c.frame(along(c, site.start + c.half_train, place, 6));
+    // Behind the viaduct or a pier of it, or behind a car: half its length
+    // and width from the middle.
+    let hidden = |x: f64, y: f64, z: f64| {
+        !wreck.closed && y < line.y + 0.4 && ((x - line.x) * line.dz - (z - line.z) * line.dx).abs() < 4.6
+            || cars.iter().any(|(p, a)| {
+            let (dx, dz) = (x - p.x, z - p.z);
+            y < p.y + 4.2 && (dx * a.x + dz * a.z).abs() < c.length_of_car / 2. && (dx * a.z - dz * a.x).abs() < 2.
+        })
+    };
     let car = wreck.pose(wreck.broken.unwrap_or(site.car), 99., 3.).position;
+    let near = !wreck.closed && js::hypot(&[place.x - car.x, place.z - car.z]) < 190.;
     for i in 0..14 {
         let angle = if i % 2 == 1 { -1. } else { 1. } * ((i / 2) as f64 * 0.45 + 0.4) * site.side;
         let look = Look { place: Some(place), angle, ..Default::default() };
-        let eye = wreck_eye(WreckMode::Scene, c, wreck, site, wreck.duration, 0., look, around).eye;
+        let WreckEye { eye, focus, .. } = wreck_eye(WreckMode::Scene, c, wreck, site, wreck.duration, 0., look, around);
         // The rest of the picture counts for less than the way it is seen.
         let mut score = -angle.abs() * 0.7 - js::max(0., eye.y - place.y - 16.) * 0.08;
-        for to in [place, car].into_iter().take(if wreck.closed { 1 } else { 2 }) {
-            for k in 1..10 {
-                let u = k as f64 / 10.;
+        // Left of the report in a picture of 16 by 9, by the tangents of its
+        // half.
+        let (fx, fy, fz) = (focus.x - eye.x, focus.y - eye.y, focus.z - eye.z);
+        let flat = (fx * fx + fz * fz).sqrt();
+        let far = (flat * flat + fy * fy).sqrt();
+        for s in spots {
+            let (x, y, z) = (s.x - eye.x, s.y - eye.y, s.z - eye.z);
+            let level = (x * fx + z * fz) / flat;
+            let depth = js::max(0.1, (level * flat + y * fy) / far);
+            let right = (z * fx - x * fz) / flat / depth / 0.867;
+            let rise = (y * flat - level * fy) / far / depth / 0.488;
+            if !(-0.9..=0.12).contains(&right) {
+                score -= 1.5;
+            }
+            if !(-0.88..=0.8).contains(&rise) {
+                score -= 1.5;
+            }
+        }
+        for (to, weight) in spots.iter().map(|&s| (s, 0.5)).chain(near.then_some((car, 0.4))) {
+            for k in 1..20 {
+                let u = k as f64 / 20.;
                 let (x, y, z) = (mix(eye.x, to.x, u), mix(eye.y, to.y + 1., u), mix(eye.z, to.z, u));
                 if around.roof(x, z) > y {
-                    score -= 1.2;
+                    score -= 1.2 * weight;
                 }
                 if around.ground(x, z) > y {
-                    score -= 0.8;
+                    score -= 0.8 * weight;
+                }
+                if weight == 0.5 && hidden(x, y, z) {
+                    score -= 0.6;
                 }
             }
         }
@@ -225,7 +268,7 @@ mod tests {
                 let wreck = Wreck::new(&c, &i, &country);
                 let site = Site { start: i.position, side: i.side, car: i.car };
                 let place = r["place"].vec3();
-                let angle = scene_angle(&c, &wreck, site, place, &country);
+                let angle = scene_angle(&c, &wreck, site, place, &country, &[place, v3(place.x + 9., place.y, place.z - 4.)]);
                 out.push(Value::F64(vec![angle]));
                 for look in r["looks"].list() {
                     let n = look.nums();

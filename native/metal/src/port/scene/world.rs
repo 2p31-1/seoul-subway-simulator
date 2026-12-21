@@ -120,6 +120,9 @@ impl Site for Air {
     fn water(&self, x: f64, z: f64) -> bool {
         self.1.class(x, z) == 1
     }
+    fn overpass(&self, x: f64, z: f64) -> bool {
+        self.1.overpass(x, z)
+    }
     fn street(&self, x: f64, z: f64) -> Option<Way> {
         self.1.street(x, z)
     }

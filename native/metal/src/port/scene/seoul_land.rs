@@ -694,6 +694,23 @@ impl SeoulLand {
         }
         out
     }
+    /// Below or on a bridge of a road.
+    pub fn overpass(&self, x: f64, z: f64) -> bool {
+        let cells = |q: f64| ((q - 50.) / 250.).floor() as i32..=((q + 50.) / 250.).floor() as i32;
+        cells(x).flat_map(|i| cells(z).map(move |j| (i, j))).flat_map(|cell| self.roads.corrected(cell)).any(|id| {
+            let r = &self.roads[id];
+            let (dx, dz) = (r.u - r.x, r.v - r.z);
+            let t = js::max(0., js::min(1., ((x - r.x) * dx + (z - r.z) * dz) / js::or(dx * dx + dz * dz, 1.)));
+            let (ex, ez) = (x - r.x - dx * t, z - r.z - dz * t);
+            if (ex * ex + ez * ez).sqrt() > r.width * 0.5 + 2. {
+                return false;
+            }
+            r.bridge || {
+                let grade = self.grade.profile(id);
+                grade.upper || grade.overpass
+            }
+        })
+    }
     pub fn class(&self, x: f64, z: f64) -> u8 {
         if is_water(&self.cover.cover, anyang_x, x, z) { 1 } else { self.cover.cover.at(x, z) }
     }

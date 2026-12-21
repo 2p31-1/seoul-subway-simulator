@@ -4,7 +4,7 @@ import {Wreck} from '../../../../src/scene/derailment.ts'
 import {Emergency,responders} from '../../../../src/scene/emergency.ts'
 import {country} from './derailment.mjs'
 import {trip,surfaces} from '../../fixture.mjs'
-const around={...country(true),onTrack:(x,z)=>Math.floor(x/17)%6===0&&Math.floor(z/13)%5===0,water:x=>Math.floor(x/90)%8===0,
+const around={...country(true),onTrack:(x,z)=>Math.floor(x/17)%6===0&&Math.floor(z/13)%5===0,water:x=>Math.floor(x/90)%8===0,overpass:(x,z)=>Math.floor((x-z)/22)%7===0,
   street:(x,z)=>Math.floor(z/30)%6===0?{yaw:.4,y:40.6+.004*x}:undefined}
 const cases=(route,station,offset)=>async()=>{
   const {course:c,input}=await trip(route,station,1),kit=await surfaces(),at=c.stations.find(s=>s.stop.name===station).d+offset

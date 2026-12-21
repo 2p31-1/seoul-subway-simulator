@@ -12,7 +12,7 @@ const cases=(route,station,offset)=>async()=>{
     return {cause,speed,side,car,position:at,place:new Vector3(q.x,q.y,q.z),looks}
   })
   return {input:{...input,runs},output:runs.flatMap(r=>{
-    const w=new Wreck(c,{...r,limit:80,elapsed:0,duration:3.6},around),angle=sceneAngle(c,w,r.position,r.side,r.car,r.place,around)
+    const w=new Wreck(c,{...r,limit:80,elapsed:0,duration:3.6},around),angle=sceneAngle(c,w,r.position,r.side,r.car,r.place,around,[r.place,new Vector3(r.place.x+9,r.place.y,r.place.z-4)])
     return [Float64Array.of(angle),...looks.flatMap(([t,after,turn,tilt,small,place])=>['exterior','side','top','scene'].map(mode=>{
       const e=wreckEye(mode,c,w,r.position,r.side,r.car,t,after,turn,tilt,small,around,place?r.place:undefined,angle)
       return Float64Array.of(...e.eye,...e.focus,...e.up,e.fov,e.distance,Number(e.sky))

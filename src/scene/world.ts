@@ -141,16 +141,17 @@ export class RailWorld {
     const {wreck,sim,course:c}=this,land=this.city.land
     if(!wreck||this.emergency)return
     const around={ground:(x:number,z:number)=>this.city.ground(x,z),roof:(x:number,z:number)=>this.city.roof(x,z),
-      onTrack:(x:number,z:number,w:number,l:number,yaw:number)=>!!land?.onTrack(x,z,w,l,yaw),water:(x:number,z:number)=>!!land?.water(x,z),street:(x:number,z:number)=>land?.street(x,z)}
+      onTrack:(x:number,z:number,w:number,l:number,yaw:number)=>!!land?.onTrack(x,z,w,l,yaw),water:(x:number,z:number)=>!!land?.water(x,z),overpass:(x:number,z:number)=>!!land?.overpass(x,z),street:(x:number,z:number)=>land?.street(x,z)}
     const d=sim.derailment!.position+c.halfTrain-c.lengthOfCar*(sim.derailment!.car+1)
     this.emergency=new Emergency(this.kit,responders(c,d,wreck,this.train.cars.length,this.train.width,around))
     this.scene.add(this.emergency.group)
     const near=this.emergency.places.slice(0,3)
     this.place=undefined
     if(near.length){
-      this.place=near.reduce((v,p)=>v.add(new T.Vector3(p.x,p.y+1.4,p.z)),new T.Vector3()).divideScalar(near.length)
+      const spots=near.map(p=>new T.Vector3(p.x,p.y+1.4,p.z))
+      this.place=spots.reduce((v,p)=>v.add(p),new T.Vector3()).divideScalar(near.length)
       const {position,side,car}=sim.derailment!
-      this.angle=sceneAngle(c,wreck,position,side,car,this.place,around)
+      this.angle=sceneAngle(c,wreck,position,side,car,this.place,around,spots)
     }
     // The police keep the traffic away from them.
     land?.traffic?.close(this.emergency.places)

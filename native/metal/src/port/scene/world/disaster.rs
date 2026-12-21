@@ -153,12 +153,13 @@ impl Disaster {
         let places = responders(c, d, &self.wreck, c.line.train.width, around);
         let near = &places[..places.len().min(3)];
         if !near.is_empty() {
+            let spots: Vec<Vector3> = near.iter().map(|p| v3(p.x, p.y + 1.4, p.z)).collect();
             let mut sum = Vector3::default();
-            for p in near {
-                sum.add(v3(p.x, p.y + 1.4, p.z));
+            for &p in &spots {
+                sum.add(p);
             }
             let place = *sum.divide_scalar(near.len() as f64);
-            self.angle = scene_angle(c, &self.wreck, self.site, place, around);
+            self.angle = scene_angle(c, &self.wreck, self.site, place, around, &spots);
             self.place = Some(place);
         }
         let (help, model) = Emergency::new(kit, places.clone());

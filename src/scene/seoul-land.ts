@@ -486,6 +486,20 @@ export class SeoulLand{
         }
     return out
   }
+  /** Below or on a bridge of a road. */
+  overpass(x:number,z:number){
+    for(let i=Math.floor((x-50)/250);i<=Math.floor((x+50)/250);i++)
+      for(let j=Math.floor((z-50)/250);j<=Math.floor((z+50)/250);j++)
+        for(const row of corrected(this.roads[key(i,j)]??[])){
+          const [a,b,u,v,w=4,bridge]=row
+          const dx=u-a,dz=v-b,t=Math.max(0,Math.min(1,((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz||1)))
+          if(Math.sqrt((x-a-dx*t)**2+(z-b-dz*t)**2)>w*.5+2)continue
+          if(bridge)return true
+          const grade=this.roadSurface?.profile(row)
+          if(grade?.upper||grade?.overpass)return true
+        }
+    return false
+  }
   // Also keep support columns out of service tracks in the yard overlay.
   railPierClear(x:number,z:number,radius:number,ignorePaths=false){
     const reach=radius+50

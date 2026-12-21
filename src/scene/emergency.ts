@@ -18,7 +18,7 @@ const red=0xc4161c,white=0xf4f5f3,silver=0xaeb4b8
 
 /** Flat ground near `d` without rails, roofs, water or wreckage on it. */
 export function responders(c:Course,d:number,wreck:Wreck|undefined,cars:number,width:number,around:Surroundings&{
-  onTrack:(x:number,z:number,w:number,l:number,yaw:number)=>boolean;water:(x:number,z:number)=>boolean;street:(x:number,z:number)=>{yaw:number;y:number}|undefined
+  onTrack:(x:number,z:number,w:number,l:number,yaw:number)=>boolean;water:(x:number,z:number)=>boolean;overpass:(x:number,z:number)=>boolean;street:(x:number,z:number)=>{yaw:number;y:number}|undefined
 }):Responder[]{
   const out:Responder[]=[],debris:T.Vector3[]=[]
   if(wreck&&!wreck.closed)for(let i=0;i<cars+(wreck.broken<0?0:1);i++){
@@ -29,12 +29,13 @@ export function responders(c:Course,d:number,wreck:Wreck|undefined,cars:number,w
   const closed=!wreck||wreck.closed
   type Place=Responder&{cost:number}
   const places:Place[]=[]
-  // A mountain or a river may lie above. Then look further along the line.
-  for(const [reach,step] of closed?[[420,14],[1700,34]]:[[66,6],[150,12]]){
+  // A mountain or a river may lie above, or a river under a bridge. Then look
+  // further along the line.
+  for(const [reach,step] of closed?[[420,14],[1700,34]]:[[66,6],[150,12],[1300,26]]){
   if(places.length>12)break
   for(let along=-reach;along<=reach;along+=step){
     const p=c.frame(d+along)
-    for(const side of [-1,1])for(let lateral=closed?0:8;lateral<=(closed||reach<100?40:76);lateral+=closed?8:3){
+    for(const side of [-1,1])for(let lateral=closed?0:8;lateral<=(closed||reach<100?40:76);lateral+=closed||reach>200?8:3){
       const x=p.x-p.dz*side*lateral,z=p.z+p.dx*side*lateral,street=around.street(x,z)
       let yaw=p.yaw+(along>0?0:Math.PI)+side*.22
       // On a road along it, facing the train.
@@ -47,9 +48,11 @@ export function responders(c:Course,d:number,wreck:Wreck|undefined,cars:number,w
         const a=x+u*cs+v*sn,b=z-u*sn+v*cs
         if(!street&&Math.abs(around.ground(a,b)-y)>.55||around.roof(a,b)>-Infinity||around.water(a,b)){flat=false;break}
       }
-      if(!flat||around.roof(x,z)>-Infinity||around.onTrack(x,z,4,10,yaw))continue
+      if(!flat||around.roof(x,z)>-Infinity||around.onTrack(x,z,4,10,yaw)||around.overpass(x,z))continue
       if(debris.some(q=>(q.x-x)*(q.x-x)+(q.z-z)*(q.z-z)<64))continue
-      places.push({kind:'engine',x,y,z,yaw,cost:Math.abs(along)*(closed?1:.8)+lateral+(closed?0:Math.abs(y-p.y)*2.5)+(street===undefined?closed?160:14:0)})
+      // Between walls they would hardly be seen.
+      const walls=[[13,0],[-13,0],[0,13],[0,-13]].filter(([u,v])=>around.roof(x+u,z+v)>-Infinity).length
+      places.push({kind:'engine',x,y,z,yaw,cost:walls*9+Math.abs(along)*(closed?1:.8)+lateral+(closed?0:Math.abs(y-p.y)*2.5)+(street===undefined?closed?160:14:0)})
     }
   }
   }
