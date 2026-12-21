@@ -7,6 +7,7 @@ use crate::scene::catenary::{aerial, support, supports};
 use crate::scene::geometry::*;
 use crate::scene::rail_ground::{PierSite, rail_abutment, rail_crosshead, rail_foot, rail_pier_site};
 use crate::scene::turnout::rail_centre;
+use crate::scene::yard_joins::join_openings;
 use crate::seoul::track_spacing::spacing;
 
 // Distances and offsets projected onto the airport-bound OSM alignment from
@@ -258,6 +259,8 @@ pub fn arex_west(b: &Batch, a: f64, z: f64) -> bool {
             b.box_(Mat::STEEL, d, line(d), -0.19, 0.43, 0.018, 0.046, 0x605f58);
         }
     }
+    // Leave the edge open where a siding runs in.
+    let openings = [-1., 1.].map(|side| join_openings(c, a, z, side));
     let n = ((z - a) / 3.).ceil();
     for i in js::range(0., n) {
         let d = a + (z - a) * (i + 0.5) / n;
@@ -272,6 +275,9 @@ pub fn arex_west(b: &Batch, a: f64, z: f64) -> bool {
         let height = js::max(0.76, 6.06 * mouth);
         b.box_(Mat::CEMENT, d, x, -0.91, hi - lo + 0.78, 1.09, step + 0.39, 0xa4a399);
         for side in [-1., 1.] {
+            if openings[if side < 0. { 0 } else { 1 }].iter().any(|&[p, q]| d > p && d < q) {
+                continue;
+            }
             let at = if side < 0. { lo } else { hi };
             let delta = edge(d + step / 2., side) - edge(d - step / 2., side);
             let yaw = -js::atan2(delta, step);

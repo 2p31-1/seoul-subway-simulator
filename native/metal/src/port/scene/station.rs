@@ -2017,7 +2017,18 @@ impl Core {
             if self.gayang {
                 continue;
             }
-            if !self.elevated {
+            // Loops run past outside the platform of an express. Close off the
+            // platforms only.
+            if !self.elevated && siding_at(c, st.d) < 0. {
+                for (i, p) in self.aprons.borrow().iter().enumerate() {
+                    let (middle, width) = ((p.left + p.right) / 2., p.right - p.left);
+                    if i == 0 {
+                        b.box_(Mat::CEMENT, d, middle, (y + floor) / 2., width, y - floor + 0.25, 0.28, 0xa4a8a7);
+                    } else {
+                        b.box_(Mat::CEMENT, d, middle, (y + floor) / 2., width, y - floor, 0.22, 0x878580);
+                    }
+                }
+            } else if !self.elevated {
                 b.box_(
                     Mat::CEMENT,
                     d,

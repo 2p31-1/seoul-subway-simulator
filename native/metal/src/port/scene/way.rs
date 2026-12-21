@@ -1506,11 +1506,13 @@ fn portal(b: &Batch, d: f64, narrow: bool, out: f64) {
         b.box_(Mat::CEMENT, d, x, h / 2., 0.96, h + 1., 0.55, 0x88827d);
         b.box_(Mat::RUBBER, d, x, h * 0.5, 1.04, h - 1.3, 0.57, 0x333847);
     }
-    if narrow && js::truthy(out) && c.line.code.starts_with("K") {
+    if narrow && c.line.code.starts_with("K") {
         // The return road enters a bore of its own. Only its dark mouth and the
         // pier between the two are modelled.
         b.box_(Mat::RUBBER, d - out * 0.6, wall + other / 2., h / 2., other, h + 1., 0.12, 0x090b0d);
-        b.box_(Mat::CEMENT, d, wall + 0.12, h / 2., 0.3, h + 1., 0.5, 0x7f7a74);
+        if other - wall > 1.9 {
+            b.box_(Mat::CEMENT, d, wall + 0.12, h / 2., 0.3, h + 1., 0.5, 0x7f7a74);
+        }
     } else if narrow {
         b.box_(Mat::LINER, d, other, h / 2., js::max(0.1, other), h + 1., 0.45, 0x7a736e);
     }

@@ -73,7 +73,8 @@ export class SidetrackLevels{
     const id=key(x,z),cached=this.levels.get(id)
     if(cached!==undefined)return cached
     const nodes=new Map<string,Node>()
-    const follow=/^K[1c-fhi]/.test(c.line.code)
+    // Line 4 shares the Ansan line's embankments south of Geumjeong.
+    const follow=/^K[1c-fhi]/.test(c.line.code)||c.line.code==='K4'&&z>21000
     const point=(x:number,z:number):Node=>{
       const k=key(x,z),prior=nodes.get(k)
       if(prior)return prior

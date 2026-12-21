@@ -385,14 +385,47 @@ pub fn yeongdeungpo_station(
             if !high || i == active {
                 continue;
             }
-            let glass = face(st.d) - side * 0.17;
-            b.box_(Mat::GLASS, st.d, glass, h + 1.1, 0.036, 2.2, 210., 0x77948e);
-            b.box_(Mat::STEEL, st.d, glass, h + 2.57, 0.24, 0.74, 210., 0xb2b3ac);
-            b.box_(Mat::PAINT, st.d, glass + side * 0.128, h + 2.31, 0.022, 0.047, 210., 0x29507a);
+            // The screens follow the curve at the ends of the platform.
+            let glass = |d: f64| face(d) - side * 0.17;
+            let (from, to) = (st.d - 105., st.d + 105.);
+            b.sweep_with(
+                Mat::GLASS,
+                from,
+                to,
+                &[P(-0.018, h), P(-0.018, h + 2.2), P(0.018, h + 2.2), P(0.018, h)],
+                0x77948e,
+                1.,
+                3.,
+                Sweep { shift: Some(&glass), ..Default::default() },
+            );
+            b.sweep_with(
+                Mat::STEEL,
+                from,
+                to,
+                &[P(-0.12, h + 2.2), P(-0.12, h + 2.94), P(0.12, h + 2.94), P(0.12, h + 2.2), P(-0.12, h + 2.2)],
+                0xb2b3ac,
+                1.,
+                3.,
+                Sweep { shift: Some(&glass), ..Default::default() },
+            );
+            b.sweep_with(
+                Mat::PAINT,
+                from,
+                to,
+                &[P(side * 0.139, h + 2.2865), P(side * 0.139, h + 2.3335)],
+                0x29507a,
+                1.,
+                3.,
+                Sweep { shift: Some(&glass), ..Default::default() },
+            );
+            for d in [from, to] {
+                b.box_(Mat::STEEL, d, glass(d), h + 2.57, 0.23, 0.73, 0.04, 0xb2b3ac);
+            }
             for t in js::through(-104., 104., 2.) {
-                b.box_(Mat::STEEL, at(t), glass, h + 1.12, 0.1, 2.24, 0.079, 0x8a8b8a);
+                let d = at(t);
+                b.box_(Mat::STEEL, d, glass(d), h + 1.12, 0.1, 2.24, 0.079, 0x8a8b8a);
                 if t % 20. == 0. {
-                    b.face(nameboard(b, i as usize + 1), at(t), glass + side * 0.127, h + 2.64, 3.12, 0.57, side * HALF, WHITE, 0.);
+                    b.face(nameboard(b, i as usize + 1), d, glass(d) + side * 0.127, h + 2.64, 3.12, 0.57, side * HALF, WHITE, 0.);
                 }
             }
         }

@@ -814,7 +814,12 @@ export class Station {
       const endWidth=side>0?gap-edge*2:-wall-edge
       const center=side>0?gap/2:(wall-edge)/2
       if(this.gayang)continue
-      if(!this.elevated){
+      // Loops run past outside the platform of an express. Close off the
+      // platforms only.
+      const loops=!this.elevated&&sidingAt(c,st.d)<0
+      if(loops)for(const [i,p] of this.aprons.entries()){
+        b.box('cement',d,(p.left+p.right)/2,(y+floor)/2,p.right-p.left,y-floor+(i?0:.25),i?.22:.28,i?0x878580:0xa4a8a7)
+      }else if(!this.elevated){
         b.box('cement',d,center,(y+floor)/2,endWidth,y-floor+.25,.28,0xa4a8a7)
         b.box('rubber',d+dir*.142,center,floor+1.04,1.22,2.15,.047,0x393e3d)
         b.box('paint',d+dir*.193,center,floor+1.04,1.093,2.06,.069,0x787e7e)

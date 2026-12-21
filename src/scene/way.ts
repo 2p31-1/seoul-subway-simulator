@@ -702,11 +702,11 @@ function portal(b:Batch,d:number,narrow:boolean,out=0){
     b.box('cement',d,x,h/2,.96,h+1,.55,0x88827d)
     b.box('rubber',d,x,h*.5,1.04,h-1.3,.57,0x333847)
   }
-  if(narrow&&out&&c.line.code.startsWith('K')){
+  if(narrow&&c.line.code.startsWith('K')){
     // The return road enters a bore of its own. Only its dark mouth and the
     // pier between the two are modelled.
     b.box('rubber',d-out*.6,wall+other/2,h/2,other,h+1,.12,0x090b0d)
-    b.box('cement',d,wall+.12,h/2,.3,h+1,.5,0x7f7a74)
+    if(other-wall>1.9)b.box('cement',d,wall+.12,h/2,.3,h+1,.5,0x7f7a74)
   }else if(narrow)b.box('liner',d,other,h/2,Math.max(.1,other),h+1,.45,0x7a736e)
   b.box('cement',d,(left+right)/2,h+.85,right-left+2*wall+4.5,1.78,.7,0x7a7c78)
   b.box('steel',d,(left+right)/2,h-.11,right-left+2*wall,.15,.18,0x403732)

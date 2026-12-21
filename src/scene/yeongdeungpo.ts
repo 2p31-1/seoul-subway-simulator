@@ -178,13 +178,17 @@ export function yeongdeungpoStation(b:Batch,st:Platform,_aprons:Apron[],labels:L
       b.sweep('bumps',lo,hi,[[-.15,h+.012],[.15,h+.012]],0xf5ca53,.3,2,stripe)
       b.sweep('base',lo,hi,[[-.06,h+.01],[.06,h+.01]],0xe4dfc9,1,2,d=>face(d)-side*.085)
       if(!high||i===active)continue
-      const glass=face(st.d)-side*.17
-      b.box('glass',st.d,glass,h+1.1,.036,2.2,210,0x77948e)
-      b.box('steel',st.d,glass,h+2.57,.24,.74,210,0xb2b3ac)
-      b.box('paint',st.d,glass+side*.128,h+2.31,.022,.047,210,0x29507a)
+      // The screens follow the curve at the ends of the platform.
+      const glass=(d:number)=>face(d)-side*.17
+      const from=st.d-105,to=st.d+105
+      b.sweep('glass',from,to,[[-.018,h],[-.018,h+2.2],[.018,h+2.2],[.018,h]],0x77948e,1,3,glass)
+      b.sweep('steel',from,to,[[-.12,h+2.2],[-.12,h+2.94],[.12,h+2.94],[.12,h+2.2],[-.12,h+2.2]],0xb2b3ac,1,3,glass)
+      b.sweep('paint',from,to,[[side*.139,h+2.2865],[side*.139,h+2.3335]],0x29507a,1,3,glass)
+      for(const d of [from,to])b.box('steel',d,glass(d),h+2.57,.23,.73,.04,0xb2b3ac)
       for(let t=-104;t<=104;t+=2){
-        b.box('steel',at(t),glass,h+1.12,.1,2.24,.079,0x8a8b8a)
-        if(t%20===0)b.face(nameboard(b,i+1),at(t),glass+side*.127,h+2.64,3.12,.57,side*HALF)
+        const d=at(t)
+        b.box('steel',d,glass(d),h+1.12,.1,2.24,.079,0x8a8b8a)
+        if(t%20===0)b.face(nameboard(b,i+1),d,glass(d)+side*.127,h+2.64,3.12,.57,side*HALF)
       }
     }
     // The intercity canopies continue into daylight west of the hall.

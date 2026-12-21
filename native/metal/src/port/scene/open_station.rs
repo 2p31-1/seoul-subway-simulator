@@ -3008,19 +3008,44 @@ fn noryangjin_station(b: &Batch, st: &Platform, aprons: &[Apron], f: f64, labels
         let w = js::abs(z - a);
         let length = 2. * st.half - 1.;
         let bottom = js::min(grade(-st.half), grade(st.half)) - 0.25;
-        b.box_(
+        // The approach curves over the last cars. Bend the decks with the rails.
+        let (from, to) = (st.d - length / 2., st.d + length / 2.);
+        let h = w / 2.;
+        let k = h - 0.06;
+        b.sweep_with(
             Mat::CEMENT,
-            st.d,
-            u,
-            (bottom + 0.37) / 2.,
-            w - 0.12,
-            0.37 - bottom,
-            length,
+            from,
+            to,
+            &[P(-k, bottom), P(-k, 0.37), P(k, 0.37), P(k, bottom)],
             0x817f76,
+            1.,
+            3.,
+            Sweep { shift: Some(&|_| u), ..Default::default() },
         );
-        b.box_(Mat::CEMENT, st.d, u, 0.43, w, 0.15, length, 0xb6b5ad);
+        b.sweep_with(
+            Mat::CEMENT,
+            from,
+            to,
+            &[P(-h, 0.355), P(-h, 0.505), P(h, 0.505), P(h, 0.355), P(-h, 0.355)],
+            0xb6b5ad,
+            1.,
+            3.,
+            Sweep { shift: Some(&|_| u), ..Default::default() },
+        );
         for side in [-1., 1.] {
-            b.box_(Mat::BASE, st.d, u + side * (w / 2. - 0.12), 0.507, 0.24, 0.017, length, 0xc5c2b7);
+            b.sweep_with(
+                Mat::BASE,
+                from,
+                to,
+                &[P(-0.12, 0.5155), P(0.12, 0.5155)],
+                0xc5c2b7,
+                1.,
+                3.,
+                Sweep { shift: Some(&|_| u + side * (h - 0.12)), ..Default::default() },
+            );
+        }
+        for d in [from, to] {
+            b.box_(Mat::CEMENT, d, u, (bottom + 0.505) / 2., w - 0.02, 0.505 - bottom, 0.1, 0xb6b5ad);
         }
     };
     low_deck(p[3] + dir * (st.edge + FIFTH_WIDTH), p[4] - dir * st.edge);

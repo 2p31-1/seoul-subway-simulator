@@ -29,7 +29,12 @@ function station(dir,type){
       boxes.push({key,d,x,u:u(x),y,w,h,l})
       if(key==='glass'&&h>2&&y<3)doors.add(Math.round(u(x)/2)*2)
     }
-    b.sweep=(key,a,z,profile)=>{
+    b.sweep=(key,a,z,profile,color,tile,step,shift)=>{
+      const heights=profile.map(([,h])=>h),xs=profile.map(([x])=>x)
+      if(shift&&key==='cement'&&z-a>200&&Math.max(...heights)<.6){
+        const x=shift(st.d),lo=Math.min(...heights),hi=Math.max(...heights)
+        boxes.push({key,d:(a+z)/2,x,u:u(x),y:(lo+hi)/2,w:Math.max(...xs)-Math.min(...xs),h:hi-lo,l:z-a})
+      }
       if(key==='base'&&profile.some(([,y])=>y>4.6&&y<5.2))roofs.push(profile.map(([x])=>u(x)))
     }
   }

@@ -29,9 +29,15 @@ import {vergeLand} from '../../src/scene/verge.ts'
 import {scenery} from './audit-sidetracks.mjs'
 import {journeys} from './journeys.mjs'
 
+// Boards are painted on canvases that nobody looks at here.
+const pen=new Proxy(function(){},{get:(_,k)=>k===Symbol.toPrimitive?()=>0:k==='width'?10:k==='data'?new Uint8ClampedArray(4):pen,apply:()=>pen,set:()=>true})
+globalThis.document??={documentElement:{lang:'ko'},createElement:()=>({width:1,height:1,style:{},getContext:()=>pen,addEventListener(){}})}
+globalThis.Path2D??=class{moveTo(){}lineTo(){}arc(){}closePath(){}rect(){}addPath(){}bezierCurveTo(){}quadraticCurveTo(){}ellipse(){}roundRect(){}}
+globalThis.Image??=class{}
+
 const section=60
 const material=new MeshBasicMaterial()
-const kit={has:key=>key!=='Seoul foliage',material:()=>material,ownSign(){},dropSign(){},sign(){},keep:x=>x,set(){},remove(){},add(){}}
+const kit={tile:new Proxy({},{get:()=>1}),has:key=>key!=='Seoul foliage',material:()=>material,ownSign(){},dropSign(){},sign(){},keep:x=>x,set(){},remove(){},add(){}}
 let sink
 const proto=Batch.prototype
 proto.sweep=function(key,a,z,points,color=0xffffff,tile=1,step=3.2,shift,lum,banked=false,stretch,origin=0,height){
@@ -183,6 +189,8 @@ function inspect({key,dir,start,booking},stations){
     for(const {shape,key,e,color} of solids){
       // The ring round a shield bore. Its cap spans the opening below the rails.
       if(color===0x89897f&&shape.type==='ExtrudeGeometry')continue
+      // The dark mouth of a neighbouring bore, where that road goes out of sight.
+      if(color===0x090b0d)continue
       const centre=local(e[12],e[13],e[14])
       const size=[0,4,8].map(i=>Math.hypot(e[i],e[i+1],e[i+2]))
       shape.boundingBox??(shape.computeBoundingBox(),0)
@@ -245,7 +253,7 @@ function inspect({key,dir,start,booking},stations){
   if(stations)for(const s of c.stations){
     fresh()
     const a=Math.max(0,s.d-s.half-30),z=Math.min(c.length,s.d+s.half+30)
-    try{new Station(c,kit,s,{},{add(){}})}catch(e){issues.push({kind:'error',from:s.d,to:s.d,at:s.d,size:0,what:e.message.slice(0,80),x:0});continue}
+    try{new Station(c,kit,s,{},{add(){}})}catch(e){if(process.env.TRACE)console.error(e.stack);issues.push({kind:'error',from:s.d,to:s.d,at:s.d,size:0,what:e.message.slice(0,80),x:0});continue}
     const parts=sink;fresh();trackSection(c,kit,a,z)
     const track=sink
     sink={sweeps:[...track.sweeps.filter(q=>q.key==='chrome'),...parts.sweeps],solids:parts.solids,quads:parts.quads}
