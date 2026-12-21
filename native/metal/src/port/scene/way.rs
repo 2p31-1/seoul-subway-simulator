@@ -170,6 +170,12 @@ pub fn gap_at(c: &Course, d: f64) -> f64 {
         c,
         (if js::truthy(extension) && c.line.code == "Kh" { s.d + js::sign(run) * js::max(0., js::abs(run) - extension) } else { d }),
     );
+    if s.layout.as_deref() == Some("twin") && s.stop.name == "금정" {
+        // The inner pair straddles both Gyeongbu through tracks. Add both
+        // transfer islands for Line 4. Ease back before the Beomgye portals.
+        let pair = 13.9 + if c.line.code == "K4" { 2. * (s.width.unwrap() + 2. * s.edge) } else { 0. };
+        return pair + (base - pair) * smoothstep(135., 460., run.abs());
+    }
     if s.stop.code == "907" && c.line.code.starts_with("K9") {
         return gayang_gap(s, d, base, siding_at(c, d));
     }
@@ -2272,6 +2278,32 @@ mod tests {
     use super::*;
     use crate::oracle::{self, Value, check, model};
     use crate::seoul::seongsu::Roads;
+
+    #[test]
+    fn geumjeong_boards_by_direction() {
+        use crate::seoul::network::{Database, departure};
+        let db = Database::read(include_bytes!("../../../../../public/data/seoul.json")).unwrap();
+        for key in ["K4", "K1S", "K1D"] {
+            let i = db.route(key).stops.iter().position(|s| s.name == "금정").unwrap();
+            let outer = key == "K4";
+            for dir in [1., -1.] {
+                let (plan, tracks) = departure(&db, key, i, dir, None, None);
+                let c = Course::new(&plan.line, dir, &tracks);
+                let st = c.stations.iter().find(|s| s.i == i).unwrap();
+                let faces = if outer { ["4", "1"] } else { ["3", "2"] };
+                assert_eq!(st.platform.as_deref(), Some(faces[usize::from(dir < 0.)]));
+                assert_eq!(c.layout_sign(st.d), 1.);
+                assert_eq!(c.door_side(st), if outer { 1. } else { -1. });
+                let gap = gap_at(&c, st.d);
+                assert!((gap - if outer { 35.492 } else { 13.9 }).abs() < 1e-6);
+                for side in [1., -1.] {
+                    assert_eq!(gap_at(&c, st.d + side * 135.), gap);
+                    let end = st.d + side * 460.;
+                    assert!((gap_at(&c, end) - spacing(&c, end)).abs() < 1e-6);
+                }
+            }
+        }
+    }
 
     /// The course of a case, with the roads it shares Seongsu with.
     fn course(input: &Value) -> Arc<Course> {

@@ -737,6 +737,19 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             ..Default::default()
         };
         let turned = |inner: bool| if inner { -1. } else { 1. };
+        // Geumjeong shares a platform by direction: Line 4 outside, Line 1
+        // inside. Seoul expresses use the centre bypass, without these faces.
+        if name == "금정" && !seoul_express {
+            let outer = key == "K4";
+            stop.parallel = parallel;
+            stop.rail_z = rail;
+            stop.side = if outer { 1. } else { -1. };
+            stop.layout = Some("twin".into());
+            stop.width = Some(7.5);
+            stop.platform = Some(if outer { pick(4, 1) } else { pick(3, 2) }.to_string());
+            stops.push(stop);
+            continue;
+        }
         if nine && code == "907" {
             stop.siding = siding.map(Into::into);
             stop.side = turned(inner);

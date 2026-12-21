@@ -7,6 +7,7 @@ use crate::scene::ballast::ballast;
 use crate::scene::geometry::*;
 use crate::scene::gyeongwon_station::gwe_parked;
 use crate::scene::open_station::Apron;
+use crate::scene::platform_details::platform_details;
 use crate::scene::road_models::RoadVehicle;
 use crate::scene::seoul_facades::tree;
 use crate::scene::signs::Signs;
@@ -599,7 +600,25 @@ pub fn gyeonggang_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &S
         b.box_(Mat::RUBBER, d + 1.08, x - fence * 1.21, 2.34, 0.11, 0.31, 0.149, 0x333739);
         b.box_(Mat::BASE, d, x - fence * 1.21, 3.864, 0.046, 0.115, 3.22, 0x639e90);
         let q = st.d + b.course.dir * (if samdong { 19. } else { -20. });
-        b.box_(Mat::BASE, q, x, 4.12, 2.58, 0.23, 5.36, PORCELAIN);
+        let panel = if samdong { platform_details(&b.course.line.code, &st.stop.code, -fence * b.course.dir).tile } else { None };
+        b.box_(Mat::BASE, q, x, 4.12, 2.58, 0.23, 5.36, panel.unwrap_or(PORCELAIN));
+        if let Some(panel) = panel {
+            let front = x - fence * 1.172;
+            b.box_(Mat::PAINT, q, front, 3.902, 0.082, 0.16, 5.16, 0x678f7d);
+            for k in [-1., 1.] {
+                let at = q + 1.69 * k;
+                b.box_(Mat::BASE, q + 2.49 * k, x, 3.89, 2.46, 0.23, 0.145, panel);
+                b.box_(Mat::PAINT, q + 2.49 * k, x, 3.729, 2.39, 0.11, 0.123, 0x678f7d);
+                for u in [0.84, 2.48] {
+                    b.box_(Mat::BASE, q + k * u, front, 2.535, 0.152, 2.817, 0.108, panel);
+                    b.pole(Mat::STEEL, q + k * u, front - fence * 0.24, 1.314, 0.034, 0.385, METAL);
+                }
+                b.box_(Mat::STEEL, at, front - fence * 0.24, 1.5, 0.063, 0.063, 1.7, METAL);
+            }
+            for i in -2..=2 {
+                b.box_(Mat::STEEL, q + i as f64, front - fence * 0.122, 4.12, 0.018, 0.228, 0.011, 0x8f918a);
+            }
+        }
         b.box_(Mat::GLASS, q, x + fence * 1.18, 2.59, 0.051, 2.87, 5.11, 0x8eb7b0);
         for s in [-1., 1.] {
             b.box_(Mat::GLASS, q + 2.51 * s, x, 2.59, 2.39, 2.87, 0.045, 0x78afa6);

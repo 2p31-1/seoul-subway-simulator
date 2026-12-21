@@ -128,6 +128,12 @@ export function gapAt(c:Course,d:number){
   // clears the train, including the longer approach at Bubal.
   const run=d-s.d,extension=platformReach(c,s,run)-s.half
   const base=spacing(c,extension&&c.line.code==='Kh'?s.d+Math.sign(run)*Math.max(0,Math.abs(run)-extension):d)
+  if(s.layout==='twin'&&s.stop.name==='금정'){
+    // The inner pair straddles both Gyeongbu through tracks. Add both
+    // transfer islands for Line 4. Ease back before the Beomgye portals.
+    const pair=13.9+(c.line.code==='K4'?2*(s.width!+2*s.edge):0)
+    return pair+(base-pair)*smoothstep(135,460,Math.abs(run))
+  }
   if(s.stop.code==='907'&&c.line.code.startsWith('K9'))return gayangGap(s,d,base,sidingAt(c,d))
   if(s.siding==='outer'||s.siding==='through')return base+2*sidingAt(c,d)
   if(c.line.code==='K1'&&s.stop.code==='161')return incheonGap(c,s,d,base)

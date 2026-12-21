@@ -115,16 +115,19 @@ export class Surfaces{
     // intersections of narrow and wide rows, not on a uniform grid.
     const paving=this.keep(canvasMap(256,256,(c,w,h)=>{
       c.fillStyle='#5c584e';c.fillRect(0,0,w,h)
-      const stone=['#d3cec1','#c9c5bc','#cfcbbe','#c7c1b7']
+      const stone=['#b4afa8','#aba8a2','#b1ada7','#a8a6a1']
       for(let i=0;i<4;i++)for(let j=0;j<4;j++){
         const x=i*64,y=j*64
-        c.fillStyle='#6f6b64';c.fillRect(x,y,20,20)
+        c.fillStyle='#77736f';c.fillRect(x,y,20,20)
         c.fillStyle=stone[(i+2*j)%4];c.fillRect(x+21,y,42,20)
         c.fillStyle=stone[(2*i+j+1)%4];c.fillRect(x,y+21,20,42)
         c.fillStyle=stone[(i+j+2)%4];c.fillRect(x+21,y+21,42,42)
       }
     }))
     paving.wrapS=paving.wrapT=T.RepeatWrapping
+    // Diffuse polycarbonate over the aisles transmits a softer sky
+    // than the clear glazing of the platform windows.
+    this.set('dangsan-skylight',new T.MeshStandardMaterial({roughness:.46,transparent:true,opacity:.63,depthWrite:false}))
     this.set('dangsan-floor',new T.MeshStandardMaterial({map:paving,bumpMap:paving,bumpScale:.008,roughness:.43}))
   }
   keep<M extends T.Texture>(tex:M):M{if(this.released)tex.dispose();else this.textures.add(tex);return tex}

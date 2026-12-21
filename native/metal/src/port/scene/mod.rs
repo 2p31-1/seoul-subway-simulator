@@ -38,6 +38,7 @@ pub mod flight;
 pub mod gaehwa;
 pub mod gayang;
 pub mod geometry;
+pub mod geumjeong;
 pub mod gimpo_transfer;
 pub mod glide;
 pub mod guideway;

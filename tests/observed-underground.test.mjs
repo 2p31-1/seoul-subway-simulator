@@ -51,18 +51,16 @@ for(const dir of [1,-1]){
       }
     }
   })
-  test('Dangsan leaves both stair openings clear without folded floor strips in direction '+dir,()=>{
+  test('Dangsan keeps the slab continuous between its outside stairs in direction '+dir,()=>{
     const {model,sweeps}=platform('K2','237',dir)
     const floor=sweeps.filter(s=>s.key==='dangsan-floor')
     for(const {points} of floor)for(let i=1;i<points.length;i++)assert.ok(points[i][0]>=points[i-1][0])
     assert.equal(sweeps.filter(s=>s.key==='ribs').length,2)
-    for(const d of [model.st.d-44,model.st.d+44]){
-      const strips=floor.filter(s=>s.a<d&&s.z>d)
-      assert.equal(strips.length,4)
-      for(const {left,right} of model.aprons){
-        const x=(left+right)/2
-        assert.ok(strips.every(s=>s.points.at(-1)[0]<=x-1.08||s.points[0][0]>=x+1.08))
-      }
+    assert.equal(floor.length,2)
+    for(const {left,right} of model.aprons){
+      assert.ok(floor.some(s=>s.a===model.a&&s.z===model.z&&s.points[0][0]===left&&s.points.at(-1)[0]===right))
+      assert.ok(sweeps.some(s=>s.key==='cement'&&s.a===model.a&&s.z===model.z&&
+        s.points[0][0]===left&&s.points.some(([x,y])=>x===right&&y===-1.36)))
     }
   })
 }

@@ -1,8 +1,8 @@
 //! src/scene/station.ts
 use super::board::{BoardInput, StationBoard};
-use super::dangsan::dangsan_access;
 use super::gayang::{gayang_aprons, gayang_doors, gayang_station, update_gayang, Passing};
 use super::geometry::{OnStreet, random, slide, tint, Batch, ProfilePoint, Sweep, HALF, P, P3, PI, WHITE};
+use super::geumjeong::geumjeong_aprons;
 use super::gimpo_transfer::gimpo_transfer;
 use super::guro_station::guro_aprons;
 use super::guro_yard::guro_station;
@@ -15,6 +15,7 @@ use super::materials::tile;
 use super::nine_station::nine_station;
 use super::open_station::{below_concourse, noryangjin_aprons, open_station, station_doors, Apron};
 use super::platform_access::register_exits;
+use super::platform_details::{forest_bay, platform_details, PlatformDetails};
 use super::platform_screens::single_board;
 use super::signs::{paint_all, paint_shown, signs, Sheet, Signs};
 use super::sindorim::sindorim_aprons;
@@ -109,6 +110,8 @@ struct Core {
     far_wall: f64,
     palette: Palette,
     survey: Survey,
+    details: [PlatformDetails; 2],
+    platform_axis: f64,
     luxury: bool,
     historic: bool,
     shibuya: bool,
@@ -311,6 +314,9 @@ impl Core {
         if gyeongin {
             custom_aprons = Some(gyeongin_aprons(st, here, siding).to_vec());
         }
+        if name == "금정" && st.layout.as_deref() == Some("twin") {
+            custom_aprons = Some(geumjeong_aprons(c, st, gap));
+        }
         if let Some(han) = &c.track.han {
             if name == "노량진" {
                 custom_aprons = Some(noryangjin_aprons(c, st));
@@ -357,6 +363,14 @@ impl Core {
             wall = if st.side > 0. { -2.48 } else { -edge };
             far_wall = if st.side > 0. { edge } else { 2.48 };
         }
+        let split = custom_aprons.is_none() && matches!(st.siding.as_deref(), None | Some("through"))
+            && (st.layout.as_deref() == Some("side") && st.side < 0.
+                || st.layout.as_deref() == Some("island") && st.side > 0.);
+        let paired = st.siding.as_deref() == Some("outer") && st.side > 0. && (custom_aprons.is_none() || gyeongin);
+        let one_way = code == "K6" && st.i > 0 && st.i < 6;
+        let inner = st.siding.as_deref() == Some("inner") && ((code == "Kc" && stop == "K112") || (code == "Kh" && stop == "K418"));
+        let numbered = code.starts_with("K1") && stop == "139";
+        let dir = if !numbered && (split || paired || inner) { c.dir } else { 0. };
         let board = StationBoard::new(c, st, is_korail(&c.line, &st.stop.code, st.outside));
         let mut sheets = vec![];
         let labels = signs(kit, c, st, net, Box::new(move |p| board.paint(p)), Some(&mut sheets));
@@ -385,6 +399,11 @@ impl Core {
             far_wall,
             palette,
             survey: station_survey(code, stop),
+            details: [
+                platform_details(code, stop, if one_way { 1. } else { dir }),
+                platform_details(code, stop, if one_way { 0. } else { -dir }),
+            ],
+            platform_axis: here / 2.,
             luxury,
             historic,
             shibuya,
@@ -452,6 +471,7 @@ impl Core {
             return;
         }
         let [tiles, trim, dark, _] = self.palette;
+        let polished = self.c.line.code == "Kg" && ["D09", "D10"].contains(&&*st.stop.code);
         let luminous = |d: f64, _x: f64, _y: f64| {
             let pool = js::pow(js::cos((d - st.d) * js::PI / 5.8), 2.);
             let side_light = 0.35 + 0.5 * pool;
@@ -464,9 +484,11 @@ impl Core {
                     1.
                 })
         };
+        let floor_light = |d, x, y| luminous(d, x, y) * if polished { 2.45 } else { 1. };
         let university = konkuk(&self.c, st);
         let dangsan = self.c.line.code == "K2" && st.stop.code == "237";
         let suspended = university || dangsan;
+        let geumjeong = &*st.stop.name == "금정" && st.layout.as_deref() == Some("twin");
         let apron = |left: f64, right: f64, fence: Option<f64>| {
             let fence = fence.unwrap_or(if side > 0. || (self.nine && st.siding.as_deref() == Some("inner")) {
                 0.
@@ -476,6 +498,11 @@ impl Core {
                 1.
             });
             self.aprons.borrow_mut().push(Apron { left, right, fence });
+            let detail = if side > 0. && st.siding.as_deref() != Some("outer") {
+                platform_details(&self.c.line.code, &st.stop.code, 0.)
+            } else {
+                self.details[((left + right) / 2. > self.platform_axis) as usize]
+            };
             let base = if self.gyeongin { -0.59 } else { -0.39 };
             if !suspended {
                 b.sweep(
@@ -525,11 +552,11 @@ impl Core {
                         P(r, f),
                         P3(r, f - 0.16, 0.38),
                     ],
-                    self.survey.floor.unwrap_or(0xffffff),
+                    detail.floor.or(self.survey.floor).unwrap_or(0xffffff),
                     repeat,
                     1.55,
                     Sweep {
-                        lum: Some(&luminous),
+                        lum: Some(&floor_light),
                         ..Default::default()
                     },
                 );
@@ -540,7 +567,7 @@ impl Core {
                 let access = if university {
                     konkuk_access(st).to_vec()
                 } else if dangsan {
-                    dangsan_access(st).to_vec()
+                    Vec::new()
                 } else {
                     vec![platform_access(&self.c, st)]
                 };
@@ -554,7 +581,11 @@ impl Core {
             } else {
                 floor(a, z, left, right);
             }
-            for x in [left + 0.3, right - 0.3] {
+            for s in [-1., 1.] {
+                if (geumjeong || detail.forest == Some(true)) && fence == s {
+                    continue;
+                }
+                let x = if s < 0. { left + 0.3 } else { right - 0.3 };
                 b.sweep(
                     Mat::PAINT,
                     a,
@@ -576,7 +607,7 @@ impl Core {
                     }
                     express_fence(b, a, z, x, s, f);
                 }
-                if !self.nine {
+                if !self.nine && detail.forest != Some(true) {
                     let mark = x - s * 0.64;
                     b.sweep(
                         Mat::BUMPS,
@@ -609,7 +640,7 @@ impl Core {
                     3.2,
                 );
                 b.sweep(Mat::STEEL, a, z, &[P(x + s * 0.01, 0.72), P(x + s * 0.01, 0.77)], 0xb3bcc5, 1., 3.2);
-                let shine = if suspended { (right - left) / 2. - 1.08 } else { 2.48 };
+                let shine = if university { (right - left) / 2. - 1.08 } else { 2.48 };
                 b.sweep(
                     Mat::REFLECTION,
                     a,
@@ -623,7 +654,7 @@ impl Core {
                     b.box_(Mat::RUBBER, d, x - s * 0.13, f + 0.012, 0.18, 0.012, 0.055, 0x292f31);
                 }
             }
-            if !self.nine && !self.gayang && !dangsan && (left == wall || right == far_wall) {
+            if !self.nine && !self.gayang && !dangsan && !geumjeong && detail.forest != Some(true) && (left == wall || right == far_wall) {
                 let x = if left == wall { left + 1.45 } else { right - 1.45 };
                 b.sweep(
                     Mat::RIBS,
@@ -712,6 +743,16 @@ impl Core {
         let kyobashi = st.stop.code == "G10";
         let wall_mat = self.wall_finish();
         for (x, sign) in [(wall, 1.), (far_wall, -1.)] {
+            let detail = self.details[(sign < 0.) as usize];
+            let forest = detail.forest == Some(true);
+            if side < 0. && !self.stacked && (detail.bench.is_some() || detail.bench_seat_count.is_some()) {
+                let bays: &[f64] = if st.half <= 20.8 { &[-14.1, 14.1] } else { &[-37.6, -18.8, 18.8, 37.6] };
+                for &off in bays {
+                    if js::abs(off) + 2. < st.half {
+                        self.bench(st.d + off, x + sign * 0.51, -sign);
+                    }
+                }
+            }
             let high = if self.elevated {
                 (if self.shibuya { 1.68 } else { f + 1.63 })
             } else {
@@ -741,7 +782,7 @@ impl Core {
                         P3(x, 2.7, 1.05),
                         P3(x, high, 0.71),
                     ],
-                    self.survey.tile.unwrap_or(shade),
+                    detail.tile.or(self.survey.tile).unwrap_or(shade),
                     1.4,
                     1.6,
                     Sweep {
@@ -765,7 +806,7 @@ impl Core {
                     _ => tile::TILE,
                 };
                 b.sweep_with(
-                    wall_mat,
+                    if detail.forest == Some(true) { Mat::BASE } else { wall_mat },
                     a,
                     z,
                     &[
@@ -775,7 +816,7 @@ impl Core {
                         P3(x, 2.7, 1.19),
                         P3(x, high, 0.53),
                     ],
-                    self.survey.tile.unwrap_or(finish),
+                    detail.tile.or(self.survey.tile).unwrap_or(finish),
                     tile_size,
                     1.6,
                     Sweep {
@@ -784,7 +825,9 @@ impl Core {
                     },
                 );
             }
-            let bands = if let Some(plaque) = plaque {
+            let bands = if forest {
+                vec![(f + 0.054, 0.108, 0x626161)]
+            } else if let Some(plaque) = plaque {
                 [&[(f + 0.06, 0.12, 0x2a2829)][..], &plaque.bands].concat()
             } else if ginza {
                 vec![(0.89, 0.2, dark), (3.91, 0.255, trim), (3.73, 0.052, 0x908a7c)]
@@ -859,7 +902,8 @@ impl Core {
             let first = st.d - js::floor((st.half - 3.) / 4.7) * 4.7;
             for (index, d) in js::upto(first, z - 2.06, 4.7).enumerate() {
                 let index = index as f64;
-                let is_label = js::abs(d - st.d) < 1. || index % 3. == 1.;
+                let slot = js::round((d - st.d) / 4.7) * self.c.dir;
+                let is_label = if forest { slot % 4. == 0. } else { js::abs(d - st.d) < 1. || index % 3. == 1. };
                 if ginza {
                     // A continuous charcoal wall, silver street scenes and discreet
                     // joints. Alternating name boards, art and commercial panels.
@@ -934,7 +978,10 @@ impl Core {
                             WHITE,
                             0.,
                         );
-                    } else if index % 5. == 2. && side < 0. {
+                    } else if forest && js::abs(slot) != 10. {
+                        let flip = if slot % 2. == 0. { self.c.dir } else { -self.c.dir };
+                        forest_bay(b, d, x, sign, f, flip);
+                    } else if index % 5. == 2. && side < 0. || forest {
                         b.box_(Mat::PAINT, d, x + 0.113 * sign, h, 0.2, 1.25, 4.64, 0x32353d);
                         b.face(self.labels.map, d, x + 0.227 * sign, h, 4.53, 1.13, facing, WHITE, 0.);
                     } else {
@@ -1097,6 +1144,16 @@ impl Core {
                     station_doors(b, &self.labels, doors, edge_x, s, f, width, strip as f64, *a, *z, None);
                 }
                 station_doors(b, &self.labels, &positions, edge_x, s, f, width, strip as f64, start, end, leaves);
+                if self.details[(edge_x > gap / 2.) as usize].forest == Some(true) {
+                    for &d in &positions {
+                        b.sweep(Mat::BUMPS, d - width / 2., d + width / 2.,
+                            &[P(edge_x + s * 0.46, f + 0.014), P(edge_x + s * 0.764, f + 0.014)], WHITE, 0.304, 2.);
+                        for u in [d - width * 0.38, d + width * 0.38] {
+                            let p = |v: f64, w: f64| b.coord(u + v, edge_x + s * w, f + 0.017);
+                            b.quad(Mat::BASE, p(-0.113, 0.758), p(-0.008, 0.581), p(0.008, 0.581), p(0.113, 0.758), 0x292827, 1.);
+                        }
+                    }
+                }
                 if self.gangnam {
                     // White metal lining closes the gap above the doors at Gangnam.
                     let base = f + 2.92;
@@ -1318,11 +1375,26 @@ impl Core {
         let count = js::floor((st.half - 3.) / 6.2);
         let center = if s > 0. { gap / 2. } else { (self.wall - e) / 2. };
         let column = if s > 0. { e + 2.5 } else { -(e + 2.35) };
+        let paired = st.siding.as_deref() == Some("outer") && s > 0.;
+        let island_seats = s > 0. && self.details.iter().any(|p| p.bench.is_some() || p.bench_seat_count.is_some());
+        if island_seats {
+            for (i, detail) in self.details.iter().enumerate() {
+                if detail.bench.is_none() && detail.bench_seat_count.is_none() {
+                    continue;
+                }
+                let x = if i == 0 { column + 0.22 } else { 2. * self.platform_axis - column - 0.22 };
+                for off in [-34.1, -15.5, 15.5, 34.1] {
+                    if js::abs(off) + 2. < st.half {
+                        self.bench(st.d + off, x, if i == 0 { 1. } else { -1. });
+                    }
+                }
+            }
+        }
         let theme = (self.seed % 5. + 5.) % 5.;
         let ginza = st.stop.code == "G09";
         let kyobashi = st.stop.code == "G10";
         let tochomae = st.stop.code == "E28";
-        let round = self.survey.round.unwrap_or(["여의도", "강남", "동작", "성수"].contains(&&*st.stop.name)
+        let default_round = self.survey.round.unwrap_or(["여의도", "강남", "동작", "성수"].contains(&&*st.stop.name)
             || (!ginza && !kyobashi && (self.luxury || self.c.line.code == "E" || theme == 1.)));
         let height = y - f;
         let start = st.d - count * 6.2;
@@ -1363,7 +1435,10 @@ impl Core {
                 }
                 continue;
             }
-            let xs = if self.stacked { vec![column] } else { vec![column, far] };
+            let mut xs = if self.stacked { vec![column] } else { vec![column, far] };
+            if paired && self.details.iter().any(|p| p.base_height.is_some() || p.post_color.is_some()) {
+                xs.extend([2. * self.platform_axis - column, 2. * self.platform_axis - far]);
+            }
             for x in xs {
                 if s > 0. && js::abs(x - column) < 1. && x != column {
                     continue;
@@ -1371,7 +1446,11 @@ impl Core {
                 if s > 0. && near_stair && js::abs(x - center) < 1.25 {
                     continue;
                 }
-                let radius = if tochomae {
+                let detail = self.details[(x > self.platform_axis) as usize];
+                let round = detail.round.unwrap_or(default_round);
+                let radius = if detail.forest == Some(true) {
+                    0.432
+                } else if tochomae {
                     0.39
                 } else {
                     0.274 + (if theme == 3. { 0.07 } else { 0. })
@@ -1393,7 +1472,9 @@ impl Core {
                         b.box_(material, d, x, h, (radius + extra) * 2., thick, (radius + extra) * 2., color);
                     }
                 };
-                pole(f + height / 2., height, 0., if self.luxury { Mat::STEEL } else { Mat::BASE }, self.survey.post_color.unwrap_or(paint));
+                let by_exit = if js::abs(d - st.d) < 0.01 { detail.exit_post_color } else { None };
+                let post = by_exit.or(detail.post_color).or(self.survey.post_color).unwrap_or(paint);
+                pole(f + height / 2., height, 0., if self.luxury { Mat::STEEL } else { Mat::BASE }, post);
                 if ginza || kyobashi {
                     // Layer an anodised reveal, a graded translucent inset and a thin
                     // glossy cover. The glass catches the actual station reflections.
@@ -1484,13 +1565,21 @@ impl Core {
                     }
                     pole(y - 0.19, 0.38, 0.041, Mat::STEEL, 0x525656);
                 } else {
-                    pole(f + 0.17, 0.34, 0.023, Mat::STEEL, self.survey.base.unwrap_or(0x505962));
-                    pole(y - 0.22, 0.44, 0.045, Mat::PAINT, dark);
-                    pole(y - 0.5, 0.096, 0.012, Mat::PAINT, self.survey.band.unwrap_or(trim));
-                    pole(y - 0.6, 0.043, 0.012, Mat::STEEL, 0xbcc2c5);
-                    if theme == 0. || self.luxury {
-                        pole(f + 0.76, 0.026, 0.01, Mat::PAINT, self.survey.band.unwrap_or(trim));
-                        pole(f + 0.82, 0.016, 0.01, Mat::PAINT, dark);
+                    let h = detail.base_height.unwrap_or(0.34);
+                    pole(f + h / 2., h, 0.023, Mat::STEEL, detail.base.or(self.survey.base).unwrap_or(0x505962));
+                    if detail.forest == Some(true) {
+                        for j in js::range(1., 5.) {
+                            pole(f + height * j / 5., 0.011, 0.004, Mat::STEEL, 0x83857e);
+                        }
+                    } else {
+                        let band = detail.band.or(self.survey.band).unwrap_or(trim);
+                        pole(y - 0.22, 0.44, 0.045, Mat::PAINT, dark);
+                        pole(y - 0.5, 0.096, 0.012, Mat::PAINT, band);
+                        pole(y - 0.6, 0.043, 0.012, Mat::STEEL, 0xbcc2c5);
+                        if theme == 0. || self.luxury {
+                            pole(f + 0.76, 0.026, 0.01, Mat::PAINT, band);
+                            pole(f + 0.82, 0.016, 0.01, Mat::PAINT, dark);
+                        }
                     }
                 }
                 b.face(Mat::SHADOW, d, x, f + 0.026, 2., 1.7, 0., 0xffffff, -HALF);
@@ -1551,13 +1640,15 @@ impl Core {
             if near_stair {
                 continue;
             }
-            if i % 3. == 1. && i < count * 2. - 1. {
+            let near = self.details[0];
+            let wall_bench = s < 0. && !self.stacked && (near.bench.is_some() || near.bench_seat_count.is_some() || near.forest == Some(true));
+            if !wall_bench && !island_seats && i % 3. == 1. && i < count * 2. - 1. {
                 self.bench(d + 3.1, column + s * 0.22, s);
             }
-            if i % 5. == 0. && i < count * 2. - 1. {
+            if !wall_bench && i % 5. == 0. && i < count * 2. - 1. {
                 self.vending(d + 2.06, if s > 0. { center + 0.07 } else { self.wall + 0.44 }, s);
             }
-            if i % 4. == 2. && i < count * 2. - 1. {
+            if near.forest != Some(true) && !island_seats && i % 4. == 2. && i < count * 2. - 1. {
                 let x = column + s * 0.24;
                 b.box_(Mat::PAINT, d + 3.1, x, f + 1.49, 0.132, 1.12, 4.15, 0x3b4248);
                 b.face(self.labels.map, d + 3.1, x - s * 0.075, f + 1.49, 4., 1., -s * HALF, WHITE, 0.);
@@ -1621,8 +1712,11 @@ impl Core {
         let &Core {
             batch: ref b, floor: f, ..
         } = self;
-        for j in js::upto(0., 5., 1.) {
-            let dz = d + (j - 2.) * 0.485;
+        let detail = self.details[(x > self.platform_axis) as usize];
+        let count = detail.bench_seat_count.unwrap_or(5.);
+        let scale = count / 5.;
+        for j in js::upto(0., count, 1.) {
+            let dz = d + (j - (count - 1.) / 2.) * 0.485;
             b.box_(
                 Mat::PAINT,
                 dz,
@@ -1631,8 +1725,11 @@ impl Core {
                 0.446,
                 0.095,
                 0.45,
-                if self.historic { 0x975138 } else { 0x737f88 },
+                detail.bench.unwrap_or(if self.historic { 0x975138 } else { 0x737f88 }),
             );
+            if detail.forest == Some(true) {
+                continue;
+            }
             b.box_r(
                 Mat::PAINT,
                 dz,
@@ -1641,7 +1738,7 @@ impl Core {
                 0.077,
                 0.478,
                 0.45,
-                if self.luxury { 0x997d60 } else { self.palette[2] },
+                detail.bench.unwrap_or(if self.luxury { 0x997d60 } else { self.palette[2] }),
                 0.,
                 0.,
                 -s * 0.11,
@@ -1649,11 +1746,13 @@ impl Core {
             b.box_(Mat::STEEL, dz, x + s * 0.23, f + 0.812, 0.085, 0.028, 0.432, 0x979690);
         }
         for o in [-1., 1.] {
-            b.box_(Mat::STEEL, d + o * 0.86, x, f + 0.236, 0.081, 0.43, 0.088, 0x565d60);
-            b.box_(Mat::STEEL, d + o * 1.22, x, f + 0.62, 0.43, 0.06, 0.042, 0x6d7477);
+            b.box_(Mat::STEEL, d + o * 0.86 * scale, x, f + 0.236, 0.081, 0.43, 0.088, 0x565d60);
+            if detail.forest != Some(true) {
+                b.box_(Mat::STEEL, d + o * 1.22 * scale, x, f + 0.62, 0.43, 0.06, 0.042, 0x6d7477);
+            }
         }
-        b.box_(Mat::STEEL, d, x, f + 0.362, 0.128, 0.07, 2.35, 0x525b5f);
-        b.face(Mat::SHADOW, d, x, f + 0.03, 1.58, 4.4, 0., 0xffffff, -HALF);
+        b.box_(Mat::STEEL, d, x, f + 0.362, 0.128, 0.07, 2.35 * scale, 0x525b5f);
+        b.face(Mat::SHADOW, d, x, f + 0.03, 1.58, 4.4 * scale, 0., 0xffffff, -HALF);
     }
     fn vending(&self, d: f64, x: f64, s: f64) {
         let &Core {
@@ -1697,7 +1796,8 @@ impl Core {
             ..
         } = self;
         let survey = self.survey;
-        let ceiling = survey.ceiling.unwrap_or(self.palette[3]);
+        let common = platform_details(&self.c.line.code, &st.stop.code, 0.);
+        let ceiling = common.ceiling.or(survey.ceiling).unwrap_or(self.palette[3]);
         let widths = far_wall - wall;
         let open = self.elevated && !self.shibuya;
         let ginza = st.stop.code == "G09";
@@ -1743,11 +1843,12 @@ impl Core {
             let pitch = if mesh { 0.42 } else { 0.21 };
             if mesh || survey.louver == Some(true) {
                 for x in js::upto(roof_min, roof_max, pitch) {
+                    let panel = self.details[(x > self.platform_axis) as usize].ceiling.unwrap_or(ceiling);
                     let right = js::min(roof_max, x + if mesh { 0.036 } else { 0.065 });
                     b.sweep(
                         Mat::BASE, a, z,
                         &[P3(x, y + 0.19, 0.45), P(x, y + 0.043), P(right, y + 0.043), P3(right, y + 0.19, 0.45)],
-                        ceiling, 1., 4.2,
+                        panel, 1., 4.2,
                     );
                 }
                 if mesh {
@@ -1768,6 +1869,7 @@ impl Core {
                     0.56
                 };
                 for x in js::upto(roof_min, roof_max, div) {
+                    let panel = self.details[(x > self.platform_axis) as usize].ceiling.unwrap_or(ceiling);
                     b.sweep(
                         Mat::BASE,
                         a,
@@ -1783,30 +1885,32 @@ impl Core {
                         } else if self.luxury {
                             0xa69f8e
                         } else {
-                            ceiling
+                            panel
                         },
                         1.,
                         4.2,
                     );
                 }
             }
+            let fallback = common.beam.or(survey.beam).unwrap_or(if ginza {
+                0x343336
+            } else if self.metal {
+                0x77838a
+            } else {
+                0x858478
+            });
+            let near = self.details[0].beam.unwrap_or(fallback);
+            let far = self.details[1].beam.unwrap_or(fallback);
             for d in js::upto(a, z, 2.8) {
-                b.box_(
-                    Mat::STEEL,
-                    d,
-                    (roof_min + roof_max) / 2.,
-                    y - 0.037,
-                    roof_max - roof_min,
-                    0.137,
-                    0.082,
-                    survey.beam.unwrap_or(if ginza {
-                        0x343336
-                    } else if self.metal {
-                        0x77838a
-                    } else {
-                        0x858478
-                    }),
-                );
+                let beam = |left, right, color| {
+                    b.box_(Mat::STEEL, d, (left + right) / 2., y - 0.037, right - left, 0.137, 0.082, color);
+                };
+                if near == far {
+                    beam(roof_min, roof_max, near);
+                } else {
+                    beam(roof_min, self.platform_axis, near);
+                    beam(self.platform_axis, roof_max, far);
+                }
                 if ginza || kyobashi {
                     for x in [e + 0.96, gap - e - 0.96] {
                         b.box_(
@@ -1877,7 +1981,7 @@ impl Core {
                 vec![e + 0.115, gap - e - 0.115]
             };
         }
-        if survey.lights.is_some() && !self.aprons.borrow().is_empty() {
+        if (survey.lights.is_some() || self.details.iter().any(|p| p.lights.is_some())) && !self.aprons.borrow().is_empty() {
             xs.clear();
             for apron in self.aprons.borrow().iter() {
                 let width = apron.right - apron.left;
@@ -1891,7 +1995,20 @@ impl Core {
         }
         let first_lamp = st.d - js::floor((st.half - 1.4) / 2.8) * 2.8;
         for x in xs {
-            if let Some(lights) = survey.lights.filter(|l| *l != Lights::Line) {
+            let detail = self.details[(x > self.platform_axis) as usize];
+            let lighting = detail.lights.or(survey.lights);
+            let track = if x > self.platform_axis { gap } else { 0. };
+            if detail.forest == Some(true) && js::abs(x - track) < e + 1.2 {
+                for d in js::upto(first_lamp, z - 1.16, 2.8) {
+                    b.pole(Mat::STEEL, d, x, light_y + 0.088, 0.119, 0.145, 0xb6b3ab);
+                    b.pole(Mat::LAMP, d, x, light_y, 0.098, 0.033, 0xfffdf6);
+                    if d + 1.4 < z - 0.16 {
+                        b.pole(Mat::STEEL, d + 1.4, x, light_y + 0.047, 0.102, 0.081, 0x888680);
+                    }
+                }
+                continue;
+            }
+            if let Some(lights) = lighting.filter(|l| *l != Lights::Line) {
                 for d in js::upto(first_lamp, z - 1.16, 2.8) {
                     if lights == Lights::Disc {
                         b.pole(Mat::STEEL, d, x, light_y + 0.084, 0.243, 0.15, 0x767c80);
@@ -1926,7 +2043,7 @@ impl Core {
                     light_y,
                     0.182,
                     0.072,
-                    if survey.lights == Some(Lights::Line) || ginza || tochomae {
+                    if lighting == Some(Lights::Line) || ginza || tochomae {
                         2.792
                     } else if self.luxury {
                         2.738
@@ -1941,7 +2058,7 @@ impl Core {
                         0xdbeaff
                     },
                 );
-                if survey.lights != Some(Lights::Line) {
+                if lighting != Some(Lights::Line) {
                     b.box_(Mat::BASE, d + 1.25, x, light_y - 0.013, 0.207, 0.085, 0.017, 0x52565a);
                 }
             }

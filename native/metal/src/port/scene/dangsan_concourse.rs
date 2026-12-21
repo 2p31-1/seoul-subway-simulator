@@ -39,6 +39,15 @@ pub fn dangsan_concourse(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Si
             b.box_(Mat::CEMENT, d, wall + s * w, -3.24, 0.16, 3.76, 3.6, CONCRETE);
             for j in [-1., 1.] {
                 let a = d + j * 1.76;
+                if !west && run == dir && j == dir {
+                    for (from, to) in [(0., 2.7), (6.35, w)] {
+                        let mid = wall + s * (from + to) / 2.;
+                        b.box_(Mat::CEMENT, a, mid, -4.42, to - from, 1.4, 0.12, CONCRETE);
+                        b.box_(Mat::STEEL, a, mid, -2.84, to - from, 1.76, 0.08, GLASS);
+                    }
+                    b.box_(Mat::BASE, a, wall + s * w / 2., -1.66, w, 0.60, 0.12, FRAME);
+                    continue;
+                }
                 let l = if j == -run { w - 2.94 } else { w };
                 let u = wall + s * l / 2.;
                 b.box_(Mat::CEMENT, a, u, -4.42, l, 1.4, 0.12, CONCRETE);
@@ -57,22 +66,17 @@ pub fn dangsan_concourse(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Si
             }
         };
         let (first, second) = (near - 12., far + 12.);
-        for (a, z) in [
-            (-84., -80.8),
-            (-77.2, first - 1.8),
-            (first + 1.8, second - 1.8),
-            (second + 1.8, 84.),
-        ] {
+        let panels = |a: f64, z: f64, x: f64| {
             let (left, right) = (at(a).min(at(z)), at(a).max(at(z)));
-            b.sweep(Mat::CEMENT, left, right, &[P(wall, -5.12), P(wall, -3.72)], CONCRETE, 2., 3.2);
-            b.sweep(Mat::STEEL, left, right, &[P(wall, -3.72), P(wall, -1.99)], GLASS, 1., 3.2);
-            b.sweep(Mat::BASE, left, right, &[P(wall, -1.99), P(wall, -1.36)], FRAME, 1., 3.2);
+            b.sweep(Mat::CEMENT, left, right, &[P(x, -5.12), P(x, -3.72)], CONCRETE, 2., 3.2);
+            b.sweep(Mat::STEEL, left, right, &[P(x, -3.72), P(x, -1.99)], GLASS, 1., 3.2);
+            b.sweep(Mat::BASE, left, right, &[P(x, -1.99), P(x, -1.36)], FRAME, 1., 3.2);
             let count = ((z - a) / 2.).ceil();
             for i in 0..=count as usize {
                 b.box_(
                     Mat::BASE,
                     left + (right - left) * i as f64 / count,
-                    wall,
+                    x,
                     -2.855,
                     0.096,
                     1.73,
@@ -80,6 +84,28 @@ pub fn dangsan_concourse(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Si
                     FRAME,
                 );
             }
+        };
+        for (a, z) in [
+            (-84., -80.8),
+            (-77.2, first - 1.8),
+            (first + 1.8, -40.5),
+            (-37.5, 39.),
+            (45., second - 1.8),
+            (second + 1.8, 84.),
+        ] {
+            panels(a, z, wall);
+        }
+        for (a, z) in [(-54.5, -37.5), (25., 59.)] {
+            let x = wall + s * 1.32;
+            panels(a, z, wall + s * 2.64);
+            b.box_(Mat::CEMENT, at((a + z) / 2.), x, (floor - 5.12) / 2., 2.64, 5.12 + floor, z - a, CONCRETE);
+            for t in [a, z] {
+                b.box_(Mat::CEMENT, at(t), x, -3.24, 2.64, 3.76, 0.12, CONCRETE);
+            }
+        }
+        for (a, z) in [(-40.5, -37.5), (39., 45.)] {
+            b.box_(Mat::PAINT, at((a + z) / 2.), wall + s * 0.55, floor + 0.012, 1.09, 0.024, 0.29, 0xe3ac43);
+            b.box_(Mat::LAMP, at((a + z) / 2.), wall, -1.48, 0.21, 0.068, z - a - 0.32, 0xfff5df);
         }
         let (x1, x2) = if west {
             (c - side * 19., c - side * 21.)
@@ -90,6 +116,7 @@ pub fn dangsan_concourse(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Si
         wing(second, x2, dir);
         stairs(b, labels, at(near), x1, -dir, floor, if west { 2 } else { 5 });
         stairs(b, labels, at(far), x2, dir, floor, if west { 3 } else { 4 });
+        stairs(b, labels, at(-91.), c + side * if west { -26.6 } else { 25.8 }, dir, floor, if west { 1 } else { 6 });
         b.box_(
             Mat::TILE,
             st.d,
@@ -170,12 +197,19 @@ fn stairs(b: &Batch, labels: &Signs, d: f64, x: f64, run: f64, floor: f64, n: u8
     let (rise, step) = ((floor - ground) / 32., 10.2 / 32.);
     let y = |u: f64| ground + (floor - ground) * u / 10.2;
     let cream = 0xe5dfd0u32;
+    let right = run * b.course.layout_sign(d);
     b.box_(Mat::CEMENT, at(-0.73), x, ground - 0.74, 3.1, 1.48, 1.5, 0x989890);
     b.box_(Mat::PAINT, at(-0.38), x, ground + 0.014, 2.47, 0.028, 0.47, 0xf0c64c);
     for i in 0..32 {
         let (u, h) = ((i as f64 + 0.5) * step, ground + (i as f64 + 1.) * rise);
         b.box_(Mat::GRANITE, at(u), x, h - 0.15, 2.65, 0.3, step + 0.002, 0xaeadaa);
-        b.box_(Mat::STEEL, at(u - 0.117), x, h + 0.004, 2.15, 0.008, 0.046, METAL);
+        if n == 3 && i >= 6 {
+            b.box_(Mat::STEEL, at(u), x + right * 0.614, h + 0.005, 0.91, 0.012, step, 0x51585c);
+            b.box_(Mat::PAINT, at(u - 0.136), x + right * 0.614, h + 0.014, 0.91, 0.008, 0.036, 0xf0c34e);
+            b.box_(Mat::STEEL, at(u - 0.117), x - right * 0.674, h + 0.004, 1.05, 0.008, 0.046, METAL);
+        } else {
+            b.box_(Mat::STEEL, at(u - 0.117), x, h + 0.004, 2.15, 0.008, 0.046, METAL);
+        }
     }
     let bar = |m: Mat, offset: f64, h: f64, r: f64, color: u32, width: f64| {
         b.rod(
@@ -188,6 +222,7 @@ fn stairs(b: &Batch, labels: &Signs, d: f64, x: f64, run: f64, floor: f64, n: u8
         )
     };
     bar(Mat::CEMENT, 0., -0.29, 0.14, CONCRETE, 2.67);
+    let arch = n == 1 || n == 6;
     for j in [-1., 1.] {
         b.box_(Mat::CEMENT, d, x + j * 1.35, ground + 0.42, 0.158, 1.35, 0.244, CONCRETE);
         bar(Mat::CEMENT, 1.35 * j, 0.31, 0.67, CONCRETE, 0.155);
@@ -197,11 +232,51 @@ fn stairs(b: &Batch, labels: &Signs, d: f64, x: f64, run: f64, floor: f64, n: u8
             bar(Mat::STEEL, 1.16 * j, 0.228, 0.036, METAL, 0.152)
         }
         for u in [0., 5.1, 10.2] {
-            let h = if n == 4 { 1.94 } else { floor + 1.89 - y(u) };
+            let h = if arch { 1.28 } else if n == 4 { 1.94 } else { floor + 1.89 - y(u) };
             b.pole(Mat::STEEL, at(u), x + j * 1.36, y(u) + 1. + h / 2., 0.054, h, METAL);
         }
     }
-    if n == 4 {
+    if n == 3 {
+        for offset in [0.061, 1.17] {
+            let pt = |u, h| b.coord(at(u), x + right * offset, y(u) + h);
+            b.rod(Mat::STEEL, pt(1.91, 0.426), pt(10.2, 0.426), 0.531, METAL, 0.143);
+            b.rod(Mat::RUBBER, pt(1.91, 1.036), pt(10.2, 1.036), 0.078, 0x282a2c, 0.152);
+        }
+        b.box_(Mat::GLASS, at(5.1), x, floor + 2.88, 3.18, 0.092, 10.2, 0x93b4c1);
+        b.box_(Mat::LAMP, at(5.1), x, floor + 2.72, 0.112, 0.069, 9.96, 0xfff6da);
+        for i in 0..=8 {
+            b.box_(Mat::STEEL, at(1.275 * i as f64), x, floor + 2.802, 3.22, 0.094, 0.078, FRAME);
+        }
+        for j in [-1., 1.] {
+            b.box_(Mat::STEEL, at(5.1), x + j * 1.43, floor + 2.77, 0.158, 0.242, 10.28, METAL);
+            for i in 0..8 {
+                let u = (i as f64 + 0.5) * 1.275;
+                let h = floor + 1.6 - y(u);
+                b.box_(Mat::GLASS, at(u), x + j * 1.39, floor + 2.64 - h / 2., 0.047, h, 1.267, 0x77969f);
+            }
+        }
+    } else if arch {
+        let rib = |u: f64, i: f64| {
+            let angle = i * PI / 12.;
+            b.coord(at(u), x + 1.46 * crate::js::sin(angle), y(u) + 2.04 + 1.36 * crate::js::cos(angle))
+        };
+        for k in -6..6 {
+            let i = k as f64;
+            let material = if (-3..3).contains(&k) { Mat::BASE } else { Mat::GLASS };
+            let (a, c, e, g) = (rib(0., i), rib(10.2, i), rib(10.2, i + 1.), rib(0., i + 1.));
+            b.quad(material, a, c, e, g, 0x218f92, 1.);
+            b.quad(material, g, e, c, a, 0x218f92, 1.);
+            for u in [0., 2.55, 5.1, 7.65, 10.2] {
+                b.rod(Mat::BASE, rib(u, i), rib(u, i + 1.), if u == 0. { 0.11 } else { 0.041 }, METAL, 0.094);
+            }
+        }
+        for j in [-1., 1.] {
+            bar(Mat::GLASS, 1.36 * j, 1.54, 0.55, 0x3b9b9e, 0.085);
+            bar(Mat::BASE, 1.43 * j, 2.07, 0.053, METAL, 0.074);
+            bar(Mat::BASE, 1.38 * j, 1.24, 0.139, 0x228d89, 0.074);
+        }
+        b.box_(Mat::RUBBER, d, x, ground + 3.46, 1.32, 0.33, 0.14, 0x252426);
+    } else if n == 4 {
         let point = |u: f64, i: f64| b.coord(at(u), x + i * 0.4, y(u) + 3.18 - 0.0225 * i * i);
         for k in -4..4 {
             let i = k as f64;
@@ -227,19 +302,26 @@ fn stairs(b: &Batch, labels: &Signs, d: f64, x: f64, run: f64, floor: f64, n: u8
     let h = ground + 2.67;
     b.box_(Mat::RUBBER, d, x, h, 3.05, 0.392, 0.18, 0x342f31);
     b.face(labels.exterior, at(-0.094), x, h, 2.52, 0.36, face, WHITE, 0.);
-    let right = run * b.course.layout_sign(d);
-    let digit = x + right * 1.386;
-    let stroke = |u: f64, v: f64, w: f64, height: f64| b.box_(Mat::PAINT, at(-0.097), digit + right * u, h + v, w, height, 0.009, 0xf7bd34);
-    stroke(0., 0., 0.129, 0.023);
-    if n != 4 {
+    let digit = if arch { x } else { x + right * 1.386 };
+    let stroke = |u: f64, v: f64, w: f64, height: f64| {
+        let y = if arch { ground + 3.46 } else { h };
+        b.box_(Mat::PAINT, at(-0.097), digit + right * u, y + v, w, height, 0.009, 0xf7bd34);
+    };
+    if n != 1 {
+        stroke(0., 0., 0.129, 0.023);
+    }
+    if n != 1 && n != 4 {
         for v in [-0.104, 0.104] {
             stroke(0., v, 0.129, 0.023)
         }
     }
-    if n != 3 {
+    if n != 1 && n != 3 {
         stroke(-0.055, if n == 2 { -0.052 } else { 0.052 }, 0.023, 0.109)
     }
-    if n != 5 {
+    if n == 6 {
+        stroke(-0.055, -0.052, 0.023, 0.109);
+    }
+    if n != 5 && n != 6 {
         stroke(0.055, 0.052, 0.023, 0.109)
     }
     if n != 2 {

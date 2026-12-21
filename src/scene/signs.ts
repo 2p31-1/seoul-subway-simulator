@@ -1,3 +1,4 @@
+import {geumjeongSigns} from './geumjeong-signs.ts'
 import {StationBoard} from './board.ts'
 import {stopDisplay,stopGuideState,stopPlate} from './stop-guide.ts'
 import {nineSigns} from './nine-signs.ts'
@@ -151,8 +152,8 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     p.fillStyle=white;p.fillRect(0,0,1792,176)
     badge(p,79,88,64,'#187443')
     text(p,'2',79,88,95,white,100)
-    text(p,dir>0?'합정 · 시청 · 왕십리 · 건대입구':'영등포구청 · 신도림 · 사당 · 강남',530,61,53,ink,720)
-    text(p,dir>0?'Hapjeong     City Hall     Wangsimni     Konkuk Univ.':'Yeongdeungpo-gu Office     Sindorim     Sadang     Gangnam',530,123,29,ink,720)
+    text(p,dir>0?'합정 · 시청 · 왕십리 · 건대입구':'영등포구청 · 신도림 · 사당 · 선릉',530,61,53,ink,720)
+    text(p,dir>0?'Hapjeong     City Hall     Wangsimni     Konkuk Univ.':'Yeongdeungpo-gu Office     Sindorim     Sadang     Seolleung',530,123,29,ink,720)
     p.fillStyle=yellow;p.fillRect(914,0,373,176)
     text(p,'나가는 곳',1101,59,59,ink,300)
     text(p,'Exit       出口',1101,126,35,ink,272)
@@ -505,7 +506,7 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
   const doorHeader=(id:string,before?:Stop,after?:Stop)=>kh?railHeader(id,before,after):
     ko?make(id,768,128,p=>ko.header(p,toward,before,after)):undefined
   const header=nine?.header??doorHeader('header',prev,next)
-  const farHeader=nine?.farHeader??(kh||ko?.directional?doorHeader('farHeader',next,prev):header)
+  const farHeader=nine?.farHeader??(kh||dangsan||ko?.directional?doorHeader('farHeader',next,prev):header)
   const gangnamGuide=gangnam&&ko?make('gangnamGuide',1280,256,p=>ko.gangnamGuide(p,c.dir,toward)):undefined
   const wayfinding=kh&&st.outside?[0,1,2,3].map(i=>make('direction'+i,1024,192,(p,w,h)=>{
     const side=i%2?1:-1,up=yeoju||(i<2?c.dir:-c.dir)<0
@@ -550,7 +551,30 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     text(p,'Entrance',1100,107,26,ivory,118,'center',600,true)
     text(p,'2',1209,84,96,ivory,78)
   }):ko&&(line.code==='Kh'||jayang)&&st.outside?make('exterior',1280,256,ko.stationFace):name
-  const warning=gaehwa?make('warning',512,152,p=>{
+  const geumjeong=st.layout==='twin'&&((line.code==='K1S'||line.code==='K1D')&&code==='P149'||line.code==='K4'&&code==='443')
+    ?geumjeongSigns(make):undefined
+  // Red bracket sign on the two-tone post. DDU9cNd9Qlc, 1:57.
+  const geumjeongSos=geumjeong?make('gj-sos',256,256,p=>{
+    p.fillStyle='#ad2332';p.fillRect(0,0,256,256)
+    text(p,'SOS',128,37,44,white,156)
+    p.fill(new Path2D('M83 75L102 65L128 96L114 113Q125 134 148 143L164 128L195 151L184 172Q168 188 121 155Q80 124 77 89Z'))
+    text(p,'비상통화',128,215,41,white,229)
+  }):undefined
+  // Commons: 20260730 2호선 당산역 승강장. Face the connecting passage.
+  const dangsanTransfer=dangsan?make('transfer-nine',1224,160,p=>{
+    p.fillStyle=white;p.fillRect(0,0,1224,160)
+    arrow(p,73,80,-Math.PI/2,49,ink)
+    badge(p,222,80,57,'#8b7448')
+    text(p,'9',222,80,84,white,89)
+    p.fillStyle='#8b7448';p.fillRect(297,0,328,160)
+    text(p,'개화 · 김포공항',461,31,35,white,300)
+    text(p,'Gaehwa     Gimpo Intl Airport',461,66,18,white,300)
+    text(p,'여의도 · 중앙보훈병원',461,103,32,white,300)
+    text(p,'Yeouido     VHS Medical Center',461,137,18,white,300)
+    text(p,'갈아타는 곳',923,54,78,ink,532)
+    text(p,'Transfer   换乘   乗り換え',923,124,35,ink,524)
+  }):undefined
+  const warning=gaehwa||dangsan||line.code==='K2'&&code==='212'?make('warning',512,152,p=>{
     p.fillStyle='#20222c';p.beginPath();p.roundRect(0,0,512,152,76);p.fill()
     p.fillStyle='#ffe174';p.fill(new Path2D('M30 112L85 29L140 112Z'))
     text(p,'!',85,87,62,'#24272c',34)
@@ -575,7 +599,7 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     p.fillStyle='#eaa42d';p.fillRect(0,0,w,h)
     text(p,'emart',w/2,h/2,157,'#3a3a35',w*.96,'center',800,true)
   }):undefined
-  return {...nine,name,nameFor,plaque,cityGlass,exterior,liftName,warning,store,ads,towerAd,gangnamGuide,updateBoard,
+  return {...nine,name,nameFor,plaque,cityGlass,exterior,liftName,geumjeong,geumjeongSos,dangsanTransfer,warning,store,ads,towerAd,gangnamGuide,updateBoard,
     column,pole,farPole,platform,farPlatform,hangang,farHangang,exit,farExit,waiting,daiso,office,yongsanTransfer,
     map,led,stop,indicator,updateGuide,car,operator,mall,header,farHeader,wayfinding,
     korail,refreshLanguage,dispose:()=>kit.remove(keys)}

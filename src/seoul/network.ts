@@ -409,6 +409,13 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     const sindorim=line.code.startsWith('K1')&&labels[j].code==='140'&&type!=='서울 급행'
     const innerPair=gyeonginRoad||line.code==='K1G'
     const face=line.code==='K1'?gyeonginPlatform(labels[j].code,dir,fast,type==='구로 착발'):undefined
+    // Geumjeong shares a platform by direction: Line 4 outside, Line 1
+    // inside. Seoul expresses use the centre bypass, without these faces.
+    if(name==='금정'&&type!=='서울 급행'){
+      const outer=line.code==='K4'
+      return {i,d,parallel,platformLength,src:i,side:(outer?1:-1) as Dir,layout:'twin' as const,
+        ground,railZ:rail,platformDepth:ground-altitude,width:7.5,platform:String(outer?(dir===1?4:1):(dir===1?3:2))}
+    }
     if(nine&&labels[j].code==='907')return {i,d,src:i,platformLength,siding,side:(inner?-1:1) as Dir,
       layout:'twin' as const,width:6.15,ground,platformDepth:ground-altitude,platform:String(platform)}
     if(gimpo)return {i,d,src:i,platformLength,side:(nine?-dir:dir) as Dir,layout:'stacked' as const,

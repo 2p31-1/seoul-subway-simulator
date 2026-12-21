@@ -1,3 +1,4 @@
+import {geumjeongMapped} from "./geumjeong.ts"
 import {oksuPark} from './oksu-park.ts'
 import {oksuMapped} from './oksu-station.ts'
 import {ttukseomPaved,ttukseomRoads} from './ttukseom.ts'
@@ -376,7 +377,7 @@ export class SeoulLand{
     if(gyeongwonMapped(this.c,cx,cz))return
     if(oksuMapped(this.c,cx,cz))return
     if(this.c.line.code.startsWith('K1')&&yeongdeungpoMapped(cx,cz)||oryuMappedYard(this.c,cx,cz))return
-    if(guroRightOfWay(this.c,cx,cz))return
+    if(guroRightOfWay(this.c,cx,cz)||geumjeongMapped(this.c,cx,cz))return
     if(this.c.line.code==='K1'){
       const t=-.866*(cx+9573)+.5*(cz-7760),q=-.5*(cx+9573)-.866*(cz-7760)
       if(t>=-300&&t<390&&q>-6&&q<31)return

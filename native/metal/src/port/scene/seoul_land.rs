@@ -752,6 +752,7 @@ impl SeoulLand {
             || code.starts_with("K1") && yeongdeungpo_mapped(cx, cz)
             || oryu_mapped_yard(c, cx, cz)
             || guro_right_of_way(c, cx, cz)
+            || super::geumjeong::geumjeong_mapped(c, cx, cz)
         {
             return None;
         }

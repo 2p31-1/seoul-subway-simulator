@@ -3,6 +3,7 @@ import {LatheGeometry,Vector2} from 'three'
 import {Batch,HALF,PI,random} from './geometry.ts'
 import {gapAt,sidingAt} from './way.ts'
 import {ballast} from './ballast.ts'
+import {platformDetails} from './platform-details.ts'
 import {platformAccess,platformEnd} from './turnout.ts'
 import {roadBody} from './road-models.ts'
 import {tree} from './seoul-facades.ts'
@@ -371,7 +372,25 @@ export function gyeonggangStation(b:Batch,st:Platform,aprons:Apron[],labels:Labe
     b.box('rubber',d+1.08,x-fence*1.21,2.34,.11,.31,.149,0x333739)
     b.box('base',d,x-fence*1.21,3.864,.046,.115,3.22,0x639e90)
     const q=st.d+b.course.dir*(samdong?19:-20)
-    b.box('base',q,x,4.12,2.58,.23,5.36,porcelain)
+    const panel=samdong?platformDetails(b.course.line.code,st.stop.code,-fence*b.course.dir).tile:undefined
+    b.box('base',q,x,4.12,2.58,.23,5.36,panel??porcelain)
+    if(panel!==undefined){
+      // The Samdong waiting room has a mint reveal, narrow panel joints
+      // and a guard rail below each window. Keep the central opening clear.
+      const front=x-fence*1.172
+      b.box('paint',q,front,3.902,.082,.16,5.16,0x678f7d)
+      for(const k of [-1,1]){
+        const at=q+1.69*k
+        b.box('base',q+2.49*k,x,3.89,2.46,.23,.145,panel)
+        b.box('paint',q+2.49*k,x,3.729,2.39,.11,.123,0x678f7d)
+        for(const u of [.84,2.48]){
+          b.box('base',q+k*u,front,2.535,.152,2.817,.108,panel)
+          b.pole('steel',q+k*u,front-fence*.24,1.314,.034,.385,metal)
+        }
+        b.box('steel',at,front-fence*.24,1.5,.063,.063,1.7,metal)
+      }
+      for(let i=-2;i<=2;i++)b.box('steel',q+i,front-fence*.122,4.12,.018,.228,.011,0x8f918a)
+    }
     b.box('glass',q,x+fence*1.18,2.59,.051,2.87,5.11,0x8eb7b0)
     for(const s of [-1,1]){
       b.box('glass',q+2.51*s,x,2.59,2.39,2.87,.045,0x78afa6)

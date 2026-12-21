@@ -5,6 +5,7 @@ use crate::material::Mat;
 use crate::scene::catenary::{support, supports, suspension};
 use crate::scene::geometry::*;
 use crate::scene::open_station::{Apron, Bench};
+use crate::scene::platform_details::platform_details;
 use crate::scene::signs::Signs;
 use crate::scene::verge::verge;
 use crate::scene::way::gap_at;
@@ -39,6 +40,7 @@ pub fn namwirye_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
             let limit = if stairs && s == -dir { outer - 3.16 } else { outer + 0.38 };
             span(Mat::BASE, s * 4.49, s * limit, roof, IVORY);
             span(Mat::PAINT, s * 4.49, s * limit, roof - 0.105, 0x727c82);
+            let beam = platform_details(&b.course.line.code, &st.stop.code, -s * dir).beam.unwrap_or(ALUMINIUM);
             for q in [2.7, 4.48, 6.64, outer + 0.34] {
                 if q > limit {
                     continue;
@@ -49,7 +51,7 @@ pub fn namwirye_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                     x,
                     y,
                     &[P(u, roof + 0.06), P(u, roof - 0.22), P(u + 0.095, roof - 0.22), P(u + 0.095, roof + 0.06)],
-                    ALUMINIUM,
+                    beam,
                     1.,
                     3.2,
                 );

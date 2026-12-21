@@ -1,0 +1,1052 @@
+//! Same-direction platform pairs seen in src/scene/geumjeong.ts
+use super::catenary::{support, supports};
+use super::geometry::{Batch, HALF, P, PI, WHITE};
+use super::open_station::{Apron, Bench};
+use super::signs::Signs;
+use super::station_survey::station_survey;
+use super::way::gap_at;
+use crate::course::{Course, Platform};
+use crate::material::Mat;
+const WIDTH: f64 = 7.5;
+const RUN: f64 = 134.;
+
+pub fn geumjeong_aprons(c: &Course, st: &Platform, gap: f64) -> Vec<Apron> {
+    let s = if c.line.code == "K4" { 1. } else { -1. };
+    let left = if s > 0. { st.edge } else { -st.edge - WIDTH };
+    let right = left + WIDTH;
+    vec![
+        Apron {
+            left,
+            right,
+            fence: s,
+        },
+        Apron {
+            left: gap - right,
+            right: gap - left,
+            fence: -s,
+        },
+    ]
+}
+
+pub fn geumjeong_mapped(c: &Course, x: f64, z: f64) -> bool {
+    if (x + 3060.).abs() > 100. || (z - 21495.).abs() > 155. {
+        return false;
+    }
+    let Some(st) = c.stations.iter().find(|s| s.stop.name == "금정") else {
+        return false;
+    };
+    if st.layout.as_deref() != Some("twin") {
+        return false;
+    }
+    let p = c.frame(st.d);
+    let (dx, dz) = (x - p.x, z - p.z);
+    let side = dz * p.dx - dx * p.dz;
+    let offset = if st.side > 0. {
+        3.2
+    } else {
+        WIDTH + 2. * st.edge + 3.2
+    };
+    (dx * p.dx + dz * p.dz).abs() < RUN && side > -offset && side < gap_at(c, st.d) + offset
+}
+fn transfer_road(b: &Batch, d: f64, x: f64) {
+    let (a, z) = (d - RUN, d + RUN);
+    b.sweep(
+        Mat::STONE,
+        a,
+        z,
+        &[
+            P(x - 1.92, -1.43),
+            P(x - 1.39, -0.27),
+            P(x + 1.39, -0.27),
+            P(x + 1.92, -1.43),
+        ],
+        0x74685f,
+        1.65,
+        3.2,
+    );
+    let mut t = a + 0.26;
+    while t < z {
+        b.box_(Mat::SLEEPER, t, x, -0.191, 2.35, 0.14, 0.22, 0x807369);
+        t += 0.72
+    }
+    for offset in [-0.751, 0.751] {
+        let q = x + offset;
+        b.sweep(
+            Mat::STEEL,
+            a,
+            z,
+            &[
+                P(q - 0.046, -0.13),
+                P(q - 0.036, 0.),
+                P(q + 0.036, 0.),
+                P(q + 0.046, -0.13),
+            ],
+            0xa69992,
+            1.,
+            3.2,
+        );
+    }
+    for h in [5.19, 5.96] {
+        b.sweep(
+            Mat::STEEL,
+            a,
+            z,
+            &[
+                P(x - 0.017, h),
+                P(x, h + 0.029),
+                P(x + 0.017, h),
+                P(x - 0.017, h),
+            ],
+            0x443d34,
+            1.,
+            3.2,
+        );
+    }
+}
+
+fn transfer_doors(b: &Batch, st: &Platform, labels: &Signs, number: usize, x: f64, s: f64, f: f64) {
+    let (a, z) = (st.d - 101., st.d + 101.);
+    let color = if number == 2 || number == 3 {
+        0x204e9a
+    } else {
+        0x50a6c1
+    };
+    let top = f + 2.27;
+    let board = labels.geumjeong.as_ref().map(|g| g[number - 1]);
+    let slab = x - s * 0.18;
+    b.sweep(
+        Mat::BASE,
+        a,
+        z,
+        &[
+            P(slab - s * 0.12, top),
+            P(slab - s * 0.12, top + 0.65),
+            P(slab + s * 0.12, top + 0.65),
+            P(slab + s * 0.12, top),
+            P(slab - s * 0.12, top),
+        ],
+        0xbcbfc1,
+        1.,
+        3.2,
+    );
+    for u in [-1., 1.] {
+        let q = slab + u * 0.125;
+        b.sweep(
+            Mat::PAINT,
+            a,
+            z,
+            &[P(q, top + 0.063), P(q, top + 0.11)],
+            color,
+            1.,
+            3.2,
+        );
+    }
+    b.sweep(
+        Mat::BUMPS,
+        a,
+        z,
+        &[P(x - s * 0.77, f + 0.014), P(x - s * 0.47, f + 0.014)],
+        0xffffff,
+        0.304,
+        2.,
+    );
+    b.sweep(
+        Mat::PAINT,
+        a,
+        z,
+        &[P(x - s * 0.05, f + 0.005), P(x - s * 0.11, f + 0.005)],
+        0xf6f1df,
+        1.,
+        3.2,
+    );
+    let mut cursor = a;
+    let fixed = |lo: f64, hi: f64| {
+        let n = ((hi - lo) / 1.76).ceil() as usize;
+        let l = (hi - lo) / n as f64;
+        for j in 0..n {
+            let d = lo + (j as f64 + 0.5) * l;
+            b.box_(
+                Mat::GLASS,
+                d,
+                slab,
+                f + 1.2,
+                0.024,
+                2.10,
+                l - 0.045,
+                0x94a9b3,
+            );
+            b.box_(
+                Mat::STEEL,
+                d - l / 2.,
+                slab,
+                f + 1.13,
+                0.12,
+                2.26,
+                0.07,
+                0x999d9e,
+            );
+            b.box_(Mat::BASE, d, slab, f + 0.09, 0.095, 0.18, l, 0x838582);
+            b.box_(
+                Mat::PAINT,
+                d,
+                slab,
+                f + 1.02,
+                0.032,
+                0.046,
+                l - 0.05,
+                0xc2dbe2,
+            );
+        }
+    };
+    for car in 0..10 {
+        for offset in [-7.08, -2.36, 2.36, 7.08] {
+            let d = st.d - 90. + 20. * car as f64 + offset;
+            fixed(cursor, d - 0.93);
+            cursor = d + 0.93;
+            for o in [-1., 1.] {
+                let q = slab - s * 0.066;
+                b.box_(
+                    Mat::GLASS,
+                    d + o * 0.46,
+                    q,
+                    f + 1.16,
+                    0.028,
+                    2.13,
+                    0.89,
+                    0x98b3be,
+                );
+                b.box_(
+                    Mat::RUBBER,
+                    d + o * 0.03,
+                    q,
+                    f + 1.14,
+                    0.049,
+                    2.22,
+                    0.056,
+                    0x262628,
+                );
+                b.box_(
+                    Mat::STEEL,
+                    d + o * 0.92,
+                    slab,
+                    f + 1.13,
+                    0.215,
+                    2.26,
+                    0.102,
+                    0xb9babb,
+                );
+                b.box_(
+                    Mat::PAINT,
+                    d + o * 0.46,
+                    q,
+                    f + 1.02,
+                    0.036,
+                    0.053,
+                    0.85,
+                    0xbcdadd,
+                );
+            }
+            b.box_(
+                Mat::LIGHT,
+                d,
+                slab,
+                top + 0.679,
+                0.16,
+                0.055,
+                0.33,
+                0x518262,
+            );
+            if let Some(board) = board {
+                b.face(
+                    board.header,
+                    d,
+                    slab - s * 0.129,
+                    top + 0.35,
+                    2.22,
+                    0.37,
+                    -s * HALF,
+                    WHITE,
+                    0.,
+                )
+            }
+        }
+    }
+    fixed(cursor, z);
+    for t in [-1., 1.] {
+        let end = st.d + 105. * t;
+        for j in 0..5 {
+            b.box_(
+                Mat::STEEL,
+                end,
+                x - s * WIDTH / 2.,
+                f + 0.14 + j as f64 * 0.28,
+                WIDTH,
+                0.045,
+                0.063,
+                0x8d8d85,
+            )
+        }
+        for j in 0..=10 {
+            b.box_(
+                Mat::STEEL,
+                end,
+                x - s * WIDTH * j as f64 / 10.,
+                f + 0.665,
+                0.055,
+                1.33,
+                0.06,
+                0x8a8b87,
+            )
+        }
+        b.box_(
+            Mat::STEEL,
+            end - t * 2.,
+            x,
+            f + 0.64,
+            0.055,
+            1.3,
+            4.,
+            0x949491,
+        );
+    }
+}
+
+fn platform_end(b: &Batch, at: f64, mid: f64, f: f64, t: f64, down: bool) {
+    let d = at - t * 1.65;
+    b.box_(
+        Mat::BASE,
+        d,
+        mid,
+        f + 1.16,
+        3.42,
+        2.32,
+        2.68,
+        if down { 0xc6c8ca } else { 0x666b70 },
+    );
+    b.box_(Mat::STEEL, d, mid, f + 2.34, 3.6, 0.11, 2.84, 0x999c9c);
+    for u in [-1., 1.] {
+        let q = mid + u * 1.73;
+        if down {
+            b.box_(Mat::STEEL, d, q, f + 1.72, 0.06, 0.68, 1.09, 0x444749);
+            for j in 0..7 {
+                b.box_(
+                    Mat::STEEL,
+                    d,
+                    q + u * 0.032,
+                    f + 1.45 + j as f64 * 0.087,
+                    0.044,
+                    0.034,
+                    1.05,
+                    0x909197,
+                );
+            }
+        } else {
+            b.box_(
+                Mat::PAINT,
+                d - t * 1.35,
+                mid + u * 1.47,
+                f + 1.14,
+                0.17,
+                2.28,
+                0.036,
+                0xf6853b,
+            );
+            let (x, p) = (mid + u * 0.539, d - t * 2.02);
+            b.box_(
+                Mat::BASE,
+                d - t * 1.68,
+                x,
+                f + 0.987,
+                1.04,
+                1.974,
+                0.67,
+                0xb9bec2,
+            );
+            b.box_(Mat::RUBBER, p, x, f + 0.367, 0.71, 0.205, 0.032, 0x353739);
+            b.box_(
+                Mat::BASE,
+                p,
+                x,
+                f + 1.39,
+                0.896,
+                0.9,
+                0.042,
+                if u > 0. { 0x634035 } else { 0x394b4b },
+            );
+            b.box_(
+                Mat::LIGHT,
+                p,
+                x + 0.263,
+                f + 0.771,
+                0.225,
+                0.078,
+                0.065,
+                0xacf171,
+            );
+            if u > 0. {
+                b.box_(
+                    Mat::LAMP,
+                    p - t * 0.024,
+                    x - 0.094,
+                    f + 1.393,
+                    0.478,
+                    0.59,
+                    0.036,
+                    0xbfddec,
+                );
+            } else {
+                for i in 0..7 {
+                    for j in 0..3 {
+                        b.box_(
+                            Mat::PAINT,
+                            p - t * 0.031,
+                            x - 0.37 + i as f64 * 0.123,
+                            f + 1.142 + j as f64 * 0.25,
+                            0.086,
+                            0.144,
+                            0.03,
+                            [0x88c097, 0x5998bd, 0xe6a67e][(i + j) % 3],
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn communication(b: &Batch, d: f64, x: f64, s: f64, f: f64, labels: &Signs, active: bool) {
+    if active {
+        let (mid, at) = (x - s * 1.36, d + 1.12);
+        b.box_(Mat::RUBBER, at, mid, 3.91, 2.49, 0.756, 0.17, 0x22272b);
+        for k in [-1., 1.] {
+            b.face(
+                labels.led,
+                at + k * 0.091,
+                mid,
+                3.91,
+                2.38,
+                0.67,
+                if k > 0. { PI } else { 0. },
+                WHITE,
+                0.,
+            );
+            b.box_(
+                Mat::STEEL,
+                at,
+                mid + k * 0.83,
+                4.835,
+                0.035,
+                1.14,
+                0.035,
+                0x74787b,
+            );
+        }
+    }
+    let side = x + s * 0.422;
+    b.box_(Mat::PAINT, d, side, 3.845, 0.491, 0.491, 0.068, 0x862121);
+    for k in [-1., 1.] {
+        b.box_(
+            Mat::PAINT,
+            d + k * 0.214,
+            x,
+            f + 1.33,
+            0.286,
+            0.446,
+            0.102,
+            0xedbd36,
+        );
+        b.box_(
+            Mat::BASE,
+            d + k * 0.271,
+            x,
+            f + 1.294,
+            0.214,
+            0.305,
+            0.02,
+            0x4f5761,
+        );
+        if let Some(sos) = labels.geumjeong_sos {
+            b.face(
+                sos,
+                d + k * 0.037,
+                side,
+                3.845,
+                0.484,
+                0.484,
+                if k > 0. { PI } else { 0. },
+                WHITE,
+                0.,
+            );
+        }
+    }
+}
+
+fn concourse(b: &Batch, d: f64, x: f64, span: f64, north: bool) {
+    let r = if north { 2.56 } else { 12. };
+    b.box_(Mat::CEMENT, d, x, 7.15, span, 0.94, r * 2., 0x929190);
+    for k in [-1., 1.] {
+        let q = d + k * r;
+        b.box_(Mat::STEEL, q, x, 6.73, span, 0.24, 0.23, 0x6e7477);
+        b.box_(
+            Mat::GLASS,
+            q,
+            x,
+            if north { 8.31 } else { 9.06 },
+            span,
+            if north { 1.38 } else { 2.88 },
+            0.081,
+            0x69969b,
+        );
+        b.box_(
+            Mat::PAINT,
+            q,
+            x,
+            7.97,
+            span,
+            0.28,
+            0.13,
+            if north { 0x508ca6 } else { 0xb28365 },
+        );
+        let end = x + k * (span / 2. - 0.46);
+        for o in [-1., 1.] {
+            b.box_(
+                Mat::CEMENT,
+                d + o * r * 0.8,
+                end,
+                3.28,
+                0.84,
+                6.95,
+                0.84,
+                0xb8b7b2,
+            );
+        }
+        if !north {
+            b.box_(Mat::BASE, q, x, 10.07, span, 1.26, 0.25, 0x914f40);
+            b.box_(Mat::BASE, q, x, 8.03, span, 0.84, 0.25, 0xa4614c);
+            b.box_(Mat::BASE, d, end, 9.02, 0.62, 3.12, r * 2., 0x915848);
+            for j in -2i32..=2 {
+                let (at, h, u) = (
+                    d + j as f64 * 4.25,
+                    3.55 - j.abs() as f64 * 0.74,
+                    end + k * 0.44,
+                );
+                b.box_(Mat::STEEL, at, u, 7.56 + h / 2., 0.19, h, 4.22, 0x475763);
+                b.box_(
+                    Mat::PAINT,
+                    at,
+                    u + k * 0.14,
+                    7.56 + h,
+                    0.35,
+                    0.18,
+                    4.42,
+                    0xe4e3d7,
+                );
+                for o in [-1., 1.] {
+                    b.box_(
+                        Mat::PAINT,
+                        at + o * 2.04,
+                        u + k * 0.14,
+                        7.56 + h / 2.,
+                        0.29,
+                        h,
+                        0.16,
+                        0xe4e3d7,
+                    );
+                }
+                b.box_(
+                    Mat::STEEL,
+                    at,
+                    u + k * 0.13,
+                    7.56 + h / 2.,
+                    0.12,
+                    h,
+                    0.07,
+                    0xbac0bf,
+                );
+            }
+        }
+        for j in -10..=10 {
+            b.box_(
+                Mat::STEEL,
+                q,
+                x + j as f64 * span / 20.,
+                if north { 8.31 } else { 9.06 },
+                0.109,
+                if north { 1.38 } else { 2.88 },
+                0.153,
+                0xb0b2ac,
+            );
+        }
+    }
+    if north {
+        for j in -6..6 {
+            let angle = (j as f64 + 0.5) * PI / 12.;
+            let (at, y) = (d + r * angle.sin(), 9. + r * angle.cos());
+            b.box_r(
+                Mat::PAINT,
+                at,
+                x,
+                y,
+                span,
+                0.129,
+                0.704,
+                0x388c83,
+                0.,
+                -angle,
+                0.,
+            );
+            for i in -10..=10 {
+                b.box_r(
+                    Mat::STEEL,
+                    at,
+                    x + i as f64 * span / 20.,
+                    y,
+                    0.103,
+                    0.164,
+                    0.708,
+                    0x939691,
+                    0.,
+                    -angle,
+                    0.,
+                );
+            }
+        }
+    } else {
+        b.box_(Mat::BASE, d, x, 10.61, span, 0.34, 2. * r + 0.14, 0x8f6556);
+        b.box_(
+            Mat::PAINT,
+            d,
+            x,
+            10.92,
+            span + 0.48,
+            0.32,
+            2. * r + 0.62,
+            0xc0c4c4,
+        );
+        b.box_(
+            Mat::PAINT,
+            d - b.course.dir * 10.,
+            x,
+            11.24,
+            span + 0.52,
+            0.38,
+            4.28,
+            0x416b9d,
+        );
+    }
+}
+fn stair_flight(b: &Batch, at: f64, x: f64, t: f64, f: f64, labels: &Signs) {
+    let w = 2.71;
+    for i in 0..40 {
+        let d = at + t * (i as f64 + 0.5) * 0.388;
+        let h = (7.62 - f) * (i as f64 + 1.) / 40.;
+        b.box_(Mat::CEMENT, d, x, f + h / 2., w, h, 0.39, 0x868785);
+        b.box_(
+            Mat::STEEL,
+            d - t * 0.16,
+            x,
+            f + h,
+            w,
+            0.016,
+            0.053,
+            0xbec1be,
+        );
+    }
+    for u in [-1., 1.] {
+        let q = x + u * 1.38;
+        b.rod(
+            Mat::STEEL,
+            b.coord(at, q, f + 0.96),
+            b.coord(at + t * 15.52, q, 8.58),
+            0.045,
+            0xc5c6c3,
+            0.,
+        );
+        for j in 0..=10 {
+            let d = at + t * j as f64 * 1.552;
+            let y = f + (7.62 - f) * j as f64 / 10.;
+            b.box_(Mat::STEEL, d, q, y + 1.43, 0.082, 2.86, 0.082, 0x878c90);
+        }
+        b.box_r(
+            Mat::GLASS,
+            at + t * 7.76,
+            q,
+            (7.62 + f) / 2. + 1.43,
+            0.058,
+            2.64,
+            16.81,
+            0x619b9b,
+            0.,
+            t * 0.394,
+            0.,
+        );
+    }
+    b.box_r(
+        Mat::BASE,
+        at + t * 7.76,
+        x,
+        (7.62 + f) / 2. + 2.86,
+        2.93,
+        0.159,
+        16.81,
+        0x348677,
+        0.,
+        t * 0.394,
+        0.,
+    );
+    b.box_(
+        Mat::RUBBER,
+        at - t * 0.19,
+        x,
+        f + 2.54,
+        2.79,
+        0.63,
+        0.18,
+        0x1e3449,
+    );
+    b.face(
+        labels.exit,
+        at - t * 0.29,
+        x,
+        f + 2.54,
+        2.65,
+        0.56,
+        if t > 0. { 0. } else { PI },
+        WHITE,
+        0.,
+    );
+    b.box_(
+        Mat::BUMPS,
+        at - t * 0.56,
+        x,
+        f + 0.019,
+        5.63,
+        0.022,
+        0.28,
+        WHITE,
+    );
+}
+
+pub fn geumjeong_station(
+    b: &Batch,
+    st: &Platform,
+    aprons: &[Apron],
+    labels: &Signs,
+    f: f64,
+    gap: f64,
+    bench: Bench,
+) {
+    let c = &*b.course;
+    let (a, z, roof) = (st.d - 105., st.d + 105., 5.07);
+    let survey = station_survey(&c.line.code, &st.stop.code);
+    let pitch = st.edge + WIDTH + st.edge;
+    let reach = if st.side > 0. { 0. } else { pitch };
+    let local = pitch - reach;
+    let through = (gap - 2. * local) / 3.;
+    let roads = [
+        -reach,
+        local,
+        local + through,
+        gap - local - through,
+        gap - local,
+        gap + reach,
+    ];
+    for &x in &roads[2..4] {
+        transfer_road(b, st.d, x);
+    }
+    b.sweep(
+        Mat::CEMENT,
+        a,
+        z,
+        &[
+            P(-reach, -1.46),
+            P(-reach, -0.42),
+            P(gap + reach, -0.42),
+            P(gap + reach, -1.46),
+        ],
+        0x747475,
+        2.,
+        3.2,
+    );
+    for &Apron {
+        left,
+        right,
+        fence: s,
+    } in aprons
+    {
+        let start = if s < 0. { right } else { left };
+        let edge = start + s * WIDTH;
+        let mid = (start + edge) / 2.;
+        let active = s == st.side;
+        let toward = if active { 1. } else { -1. };
+        let down = toward * c.dir > 0.;
+        let main = match (c.line.code == "K4", down) {
+            (true, true) => 4,
+            (true, false) => 1,
+            (false, true) => 3,
+            (false, false) => 2,
+        };
+        let other = if down { 7 - main } else { 3 - main };
+        let facing = labels.geumjeong.as_ref().map(|g| g[other - 1]);
+        for t in [-1., 1.] {
+            let end = st.d + 105. * t;
+            b.box_(
+                Mat::CEMENT,
+                end - t * 0.058,
+                mid,
+                (f - 0.54) / 2.,
+                WIDTH,
+                f + 0.53,
+                0.114,
+                0x93938e,
+            );
+        }
+        platform_end(b, st.d + 105. * toward, mid, f, toward, down);
+        if down {
+            b.sweep(
+                Mat::GRANITE,
+                a,
+                z,
+                &[P(mid - 2.76, f + 0.006), P(mid + 2.76, f + 0.006)],
+                0xa7cec3,
+                1.47,
+                3.2,
+            );
+        }
+        transfer_road(b, st.d, edge + s * st.edge);
+        transfer_doors(b, st, labels, other, edge, s, f);
+        for t in [-1., 1.] {
+            stair_flight(b, st.d + t * 43., mid, t, f, labels);
+            for o in [-1., 1.] {
+                b.box_(
+                    Mat::BASE,
+                    st.d + t * 52.5,
+                    mid + o * 2.7,
+                    roof,
+                    2.4,
+                    0.16,
+                    21.,
+                    0x54739c,
+                );
+            }
+        }
+        for (lo, hi) in [(a, st.d - 63.), (st.d - 42., st.d + 42.), (st.d + 63., z)] {
+            b.sweep(
+                Mat::BASE,
+                lo,
+                hi,
+                &[
+                    P(mid - 3.87, roof),
+                    P(mid, roof + 0.61),
+                    P(mid + 3.87, roof),
+                    P(mid + 3.87, roof + 0.14),
+                    P(mid, roof + 0.75),
+                    P(mid - 3.87, roof + 0.14),
+                    P(mid - 3.87, roof),
+                ],
+                survey.ceiling.unwrap_or(0x79766f),
+                1.,
+                3.2,
+            );
+            for o in [-1., 1.] {
+                let q = mid + o * 2.52;
+                b.sweep(
+                    Mat::STEEL,
+                    lo,
+                    hi,
+                    &[
+                        P(q - 0.12, roof - 0.38),
+                        P(q - 0.12, roof - 0.49),
+                        P(q + 0.12, roof - 0.49),
+                        P(q + 0.12, roof - 0.38),
+                    ],
+                    0x837f76,
+                    1.,
+                    3.2,
+                );
+                b.sweep(
+                    Mat::LAMP,
+                    lo,
+                    hi,
+                    &[P(q - 0.07, roof - 0.51), P(q + 0.07, roof - 0.51)],
+                    0xe1ecf2,
+                    1.,
+                    3.2,
+                );
+            }
+        }
+        for i in -12i32..=12 {
+            if (5..=8).contains(&i.abs()) {
+                continue;
+            }
+            let d = st.d + 8. * i as f64;
+            let color = survey.beam.unwrap_or(0x958980);
+            b.box_(Mat::STEEL, d, mid, roof - 0.28, 7.42, 0.107, 0.112, color);
+            if down {
+                b.box_(
+                    Mat::PAINT,
+                    d,
+                    mid,
+                    (roof + f) / 2.,
+                    0.34,
+                    roof - f,
+                    0.34,
+                    survey.post_color.unwrap_or(0x4397b7),
+                )
+            } else {
+                b.pole(
+                    Mat::PAINT,
+                    d,
+                    mid,
+                    (roof + f) / 2.,
+                    0.187,
+                    roof - f,
+                    0x7bbdd6,
+                );
+                b.pole(
+                    Mat::PAINT,
+                    d,
+                    mid,
+                    f + 0.83,
+                    0.19,
+                    1.66,
+                    survey.post_color.unwrap_or(0x4397b7),
+                );
+            }
+            b.box_(Mat::STEEL, d, mid, f + 0.122, 0.416, 0.244, 0.416, 0x737875);
+            for o in [-1., 1.] {
+                b.rod(
+                    Mat::PAINT,
+                    b.coord(d, mid, roof - 1.01),
+                    b.coord(d, mid + o * 1.55, roof - 0.30),
+                    0.079,
+                    color,
+                    0.092,
+                );
+                for j in 0..4 {
+                    let x = mid + o * 0.91 * j as f64;
+                    let to = x + o * 0.91;
+                    b.rod(
+                        Mat::STEEL,
+                        b.coord(
+                            d,
+                            x,
+                            if j % 2 == 1 {
+                                roof + 0.6 - 0.14 * j as f64
+                            } else {
+                                roof - 0.28
+                            },
+                        ),
+                        b.coord(
+                            d,
+                            to,
+                            if j % 2 == 1 {
+                                roof - 0.28
+                            } else {
+                                roof + 0.46 - 0.14 * j as f64
+                            },
+                        ),
+                        0.039,
+                        0xcfc7b8,
+                        0.061,
+                    );
+                }
+            }
+            if i.abs() % 6 == 2 {
+                communication(b, d, mid, s, f, labels, active);
+            }
+            if i.abs() % 3 == 0 {
+                let at = d + 2.58;
+                for u in [-1., 1.] {
+                    let q = mid + u * 1.54;
+                    let board = labels
+                        .geumjeong
+                        .as_ref()
+                        .map(|g| g[(if u == s { other } else { main }) - 1]);
+                    b.box_(Mat::BASE, at, q, 3.87, 2.68, 0.54, 0.111, 0x152b55);
+                    for k in [-1., 1.] {
+                        b.box_(
+                            Mat::STEEL,
+                            at,
+                            q + k * 0.88,
+                            4.816,
+                            0.034,
+                            1.352,
+                            0.036,
+                            0x7a7a78,
+                        );
+                        if let Some(board) = board {
+                            b.face(
+                                if u * k < 0. { board.right } else { board.left },
+                                at + k * 0.064,
+                                q,
+                                3.87,
+                                2.65,
+                                0.51,
+                                if k > 0. { PI } else { 0. },
+                                WHITE,
+                                0.,
+                            )
+                        }
+                    }
+                }
+            } else if i.abs() % 3 == 1 {
+                let at = d + 2.98;
+                b.box_(Mat::BASE, at, mid, 3.93, 0.119, 0.737, 3.41, 0x3d4a59);
+                for o in [-1., 1.] {
+                    b.box_(
+                        Mat::STEEL,
+                        at + o * 1.21,
+                        mid,
+                        4.995,
+                        0.054,
+                        1.41,
+                        0.046,
+                        0x969a9d,
+                    )
+                }
+                b.face(
+                    labels.name_for(!active),
+                    at,
+                    mid - s * 0.068,
+                    3.93,
+                    3.38,
+                    0.704,
+                    -s * HALF,
+                    WHITE,
+                    0.,
+                );
+                if let Some(facing) = facing {
+                    b.face(
+                        facing.name,
+                        at,
+                        mid + s * 0.068,
+                        3.93,
+                        3.38,
+                        0.704,
+                        s * HALF,
+                        WHITE,
+                        0.,
+                    )
+                }
+            } else if i.abs() < 10 {
+                bench(d + 3.45, mid, s)
+            }
+        }
+    }
+    for t in [-1., 1.] {
+        concourse(
+            b,
+            st.d + t * (if t * c.dir < 0. { 61. } else { 70. }),
+            gap / 2.,
+            gap + 2. * reach + 6.4,
+            t * c.dir < 0.,
+        );
+    }
+    supports(a, z, |d, _| {
+        let u = (d - st.d) * c.dir;
+        if (u + 61.).abs() > 5. && (u - 70.).abs() > 13. {
+            support(b, d, &roads, -reach - 2.38, gap + reach + 2.38);
+        }
+    });
+}

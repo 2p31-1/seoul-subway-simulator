@@ -3,6 +3,7 @@ import type {Platform} from '../course.ts'
 import {HALF,PI,type Batch} from './geometry.ts'
 import type {LightMode,Surfaces} from './materials.ts'
 import type {Apron} from './openStation.ts'
+import {platformDetails} from './platform-details.ts'
 import {stationSurvey} from './station-survey.ts'
 import type {signs} from './signs.ts'
 
@@ -102,12 +103,14 @@ function platform(b:Batch,st:Platform,labels:Signs,a:number,z:number,f:number,ap
     if(d<a+1||d>z-1)continue
     for(const s of [-1,1]){
       const x=m+s*(half+.27),h=top-f
+      const detail=platformDetails(b.course.line.code,st.stop.code,-s*b.course.dir)
+      const plinth=detail.baseHeight??.084
       const shell=(key:string,y:number,r:number,height:number,color:number)=>{
         if(survey.round===false)b.box(key,d,x,y,r*2,height,r*2,color)
         else b.pole(key,d,x,y,r,height,color)
       }
       shell('base',f+h/2,.46,h,survey.postColor??white)
-      shell('steel',f+.042,.467,.084,survey.base??trim)
+      shell('steel',f+plinth/2,.467,plinth,detail.base??survey.base??trim)
       for(let j=1;j<5;j++)shell('steel',f+j*h/5,.463,.009,0x666763)
       b.box('base',d,x+s*.48,f+.40,.112,.19,.14,white)
       b.box('light',d,x+s*.54,f+.40,.018,.056,.089,0x62cda6)

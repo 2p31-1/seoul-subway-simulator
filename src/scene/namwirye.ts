@@ -2,6 +2,7 @@ import type {Platform} from '../course.ts'
 import {HALF,PI,type Batch,type ProfilePoint} from './geometry.ts'
 import {support,supports,suspension} from './catenary.ts'
 import {gapAt} from './way.ts'
+import {platformDetails} from './platform-details.ts'
 import {verge} from './verge.ts'
 import type {Apron} from './openStation.ts'
 import type {signs} from './signs.ts'
@@ -32,10 +33,11 @@ export function namwiryeStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
       const limit=stairs&&s===-dir?outer-3.16:outer+.38
       span('base',s*4.49,s*limit,roof,ivory)
       span('paint',s*4.49,s*limit,roof-.105,0x727c82)
+      const beam=platformDetails(b.course.line.code,st.stop.code,-s*dir).beam??aluminium
       for(const q of [2.7,4.48,6.64,outer+.34]){
         if(q>limit)continue
         const u=center+s*q
-        b.sweep('steel',x,y,[[u,roof+.06],[u,roof-.22],[u+.095,roof-.22],[u+.095,roof+.06]],aluminium)
+        b.sweep('steel',x,y,[[u,roof+.06],[u,roof-.22],[u+.095,roof-.22],[u+.095,roof+.06]],beam)
       }
     }
     const count=Math.ceil((hi-lo)/2.48)

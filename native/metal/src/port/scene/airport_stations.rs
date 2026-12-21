@@ -7,6 +7,7 @@ use crate::scene::geometry::*;
 use crate::scene::materials::LightMode;
 use crate::scene::open_station::{Apron, Bench};
 use crate::scene::signs::Signs;
+use crate::scene::platform_details::platform_details;
 use crate::scene::station_survey::{station_survey, Lights};
 
 const TRIM: u32 = 0x959fa3;
@@ -161,6 +162,8 @@ fn platform(b: &Batch, st: &Platform, labels: &Signs, a: f64, z: f64, f: f64, ap
         }
         for s in [-1., 1.] {
             let x = m + s * (half + 0.27);
+            let detail = platform_details(&b.course.line.code, &st.stop.code, -s * b.course.dir);
+            let plinth = detail.base_height.unwrap_or(0.084);
             let h = top - f;
             let shell = |key, y, r: f64, height, color: u32| {
                 if survey.round == Some(false) {
@@ -170,7 +173,7 @@ fn platform(b: &Batch, st: &Platform, labels: &Signs, a: f64, z: f64, f: f64, ap
                 }
             };
             shell(Mat::BASE, f + h / 2., 0.46, h, survey.post_color.unwrap_or(PALE));
-            shell(Mat::STEEL, f + 0.042, 0.467, 0.084, survey.base.unwrap_or(TRIM));
+            shell(Mat::STEEL, f + plinth / 2., 0.467, plinth, detail.base.or(survey.base).unwrap_or(TRIM));
             for j in js::range(1., 5.) {
                 shell(Mat::STEEL, f + j * h / 5., 0.463, 0.009, 0x666763);
             }

@@ -23,6 +23,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 
 pub use super::nine_signs::{Painter, SignKey};
+#[path = "geumjeong_signs.rs"]
+mod geumjeong_signs;
+pub use geumjeong_signs::GeumjeongSign;
 /// One drawing of the queue. Its key is in use from the start; the picture
 /// follows when `paint` is called, on any thread.
 pub struct Sheet {
@@ -118,6 +121,9 @@ pub struct Signs {
     pub city_glass: Option<CityGlass>,
     pub exterior: SignKey,
     pub lift_name: Option<SignKey>,
+    pub geumjeong: Option<[GeumjeongSign; 4]>,
+    pub geumjeong_sos: Option<SignKey>,
+    pub dangsan_transfer: Option<SignKey>,
     pub warning: Option<SignKey>,
     pub store: Option<SignKey>,
     pub mall: Option<SignKey>,
@@ -405,7 +411,7 @@ impl Art {
         let (ko, en) = if dir > 0. {
             ("합정 · 시청 · 왕십리 · 건대입구", "Hapjeong     City Hall     Wangsimni     Konkuk Univ.")
         } else {
-            ("영등포구청 · 신도림 · 사당 · 강남", "Yeongdeungpo-gu Office     Sindorim     Sadang     Gangnam")
+            ("영등포구청 · 신도림 · 사당 · 선릉", "Yeongdeungpo-gu Office     Sindorim     Sadang     Seolleung")
         };
         self.text(p, ko, 530., 61., 53., INK, 720., BOLD);
         self.text(p, en, 530., 123., 29., INK, 720., BOLD);
@@ -1067,7 +1073,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     let far_header = match nine {
         Some(n) => n.far_header,
         None => m
-            .make_if(kh || directional, "farHeader", header_size, PLAIN, |a, p| a.header(p, a.next.as_ref(), a.prev.as_ref()))
+            .make_if(kh || dangsan || directional, "farHeader", header_size, PLAIN, |a, p| a.header(p, a.next.as_ref(), a.prev.as_ref()))
             .unwrap_or(header),
     };
     let gangnam_guide = m.make_if(gangnam, "gangnamGuide", (1280, 256), PLAIN, |a, p| a.ko.gangnam_guide(p, a.course.dir, a.toward));
@@ -1098,7 +1104,34 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     } else {
         name
     };
-    let warning = m.make_if(gaehwa, "warning", (512, 152), PLAIN, Art::warning);
+    let geumjeong = (st.layout.as_deref() == Some("twin")
+        && (matches!(route, "K1S" | "K1D") && code == "P149" || route == "K4" && code == "443"))
+        .then(|| geumjeong_signs::signs(&mut m));
+    let geumjeong_sos = m.make_if(geumjeong.is_some(), "gj-sos", (256, 256), PLAIN, |a, p| {
+        p.set_fill_style(hex(0xad2332));
+        p.fill_rect(0., 0., 256., 256.);
+        a.text(p, "SOS", 128., 37., 44., WHITE, 156., BOLD);
+        p.fill_path(&Outline::svg(
+            "M83 75L102 65L128 96L114 113Q125 134 148 143L164 128L195 151L184 172Q168 188 121 155Q80 124 77 89Z",
+        ));
+        a.text(p, "비상통화", 128., 215., 41., WHITE, 229., BOLD);
+    });
+    let dangsan_transfer = m.make_if(dangsan, "transfer-nine", (1224, 160), PLAIN, |a, p| {
+        p.set_fill_style(WHITE);
+        p.fill_rect(0., 0., 1224., 160.);
+        arrow(p, 73., 80., -js::PI / 2., 49., INK);
+        Art::badge(p, 222., 80., 57., hex(0x8b7448));
+        a.text(p, "9", 222., 80., 84., WHITE, 89., BOLD);
+        p.set_fill_style(hex(0x8b7448));
+        p.fill_rect(297., 0., 328., 160.);
+        a.text(p, "개화 · 김포공항", 461., 31., 35., WHITE, 300., BOLD);
+        a.text(p, "Gaehwa     Gimpo Intl Airport", 461., 66., 18., WHITE, 300., BOLD);
+        a.text(p, "여의도 · 중앙보훈병원", 461., 103., 32., WHITE, 300., BOLD);
+        a.text(p, "Yeouido     VHS Medical Center", 461., 137., 18., WHITE, 300., BOLD);
+        a.text(p, "갈아타는 곳", 923., 54., 78., INK, 532., BOLD);
+        a.text(p, "Transfer   换乘   乗り換え", 923., 124., 35., INK, 524., BOLD);
+    });
+    let warning = m.make_if(gaehwa || dangsan || route == "K2" && code == "212", "warning", (512, 152), PLAIN, Art::warning);
     let ads = [("poster0", 0), ("poster1", 1), ("poster2", 2), ("poster3", 3)]
         .map(|(id, i)| {
             let key = m.make(id, (512, 512), 0.9, move |_, p| poster(p, i));
@@ -1126,6 +1159,9 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         exterior,
         lift_name,
         warning,
+        geumjeong,
+        geumjeong_sos,
+        dangsan_transfer,
         store,
         mall,
         ads,
@@ -1195,6 +1231,14 @@ impl Signs {
             city_glass: None,
             exterior: key("sign-exterior"),
             lift_name: Some(key("sign-liftName")),
+            geumjeong: Some(std::array::from_fn(|i| GeumjeongSign {
+                left: key(&format!("sign-gj-left-{i}")),
+                right: key(&format!("sign-gj-right-{i}")),
+                name: key(&format!("sign-gj-name-{i}")),
+                header: key(&format!("sign-gj-header-{i}")),
+            })),
+            geumjeong_sos: Some(key("sign-geumjeongSos")),
+            dangsan_transfer: Some(key("sign-dangsanTransfer")),
             warning: Some(key("sign-warning")),
             store: Some(key("sign-store")),
             mall: Some(key("sign-mall")),
@@ -1269,6 +1313,8 @@ mod tests {
             "exterior" => Some(s.exterior),
             "liftName" => s.lift_name,
             "warning" => s.warning,
+            "geumjeongSos" => s.geumjeong_sos,
+            "dangsanTransfer" => s.dangsan_transfer,
             "store" => s.store,
             "mall" => s.mall,
             "towerAd" => s.tower_ad,

@@ -86,11 +86,11 @@ fn reflection(c: &Pen, w: f64, h: f64) {
 fn dangsan_floor(c: &Pen, w: f64, h: f64) {
     c.set_fill_style(css("#5c584e"));
     c.fill_rect(0., 0., w, h);
-    let stone = ["#d3cec1", "#c9c5bc", "#cfcbbe", "#c7c1b7"];
+    let stone = ["#b4afa8", "#aba8a2", "#b1ada7", "#a8a6a1"];
     for i in 0..4 {
         for j in 0..4 {
             let (x, y) = (i as f64 * 64., j as f64 * 64.);
-            c.set_fill_style(css("#6f6b64"));
+            c.set_fill_style(css("#77736f"));
             c.fill_rect(x, y, 20., 20.);
             c.set_fill_style(css(stone[(i + 2 * j) % 4]));
             c.fill_rect(x + 21., y, 42., 20.);
@@ -200,6 +200,10 @@ impl Surfaces {
             kit.set(name, Material { map: texture.clone(), bump_map: texture, bump_scale: 0.04, ..standard(0.49, 0.) });
         }
         let paving = Some(Arc::new(canvas_map(256., 256., dangsan_floor).repeating()));
+        kit.set(
+            "dangsan-skylight",
+            Material { transparent: true, opacity: 0.63, depth_write: false, ..standard(0.46, 0.) },
+        );
         kit.set(
             "dangsan-floor",
             Material { map: paving.clone(), bump_map: paving, bump_scale: 0.008, ..standard(0.43, 0.) },

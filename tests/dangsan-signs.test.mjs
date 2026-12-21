@@ -35,13 +35,20 @@ for(const dir of [1,-1])test('Dangsan window, park and exit signs, direction '+d
       assert.equal(images.get(name).alphaTest,.48)
       const names=texts(name).filter(t=>t==='합정'||t==='영등포구청')
       assert.deepEqual(names,inner?['합정','영등포구청']:['영등포구청','합정'])
+      const header=texts(far?labels.farHeader:labels.header)
+      assert.deepEqual(header.filter(t=>t==='합정'||t==='영등포구청'),names.toReversed())
       const guide=texts(far?labels.farPlatform:labels.platform)
       assert.ok(guide.includes('나가는 곳'))
       assert.ok(guide.some(t=>t.startsWith(names[0])))
+      if(!inner)assert.ok(guide.some(t=>t.endsWith('선릉')))
       const park=far?labels.farHangang:labels.hangang
       assert.ok(texts(park).includes('4번 출구 방면'))
       assert.equal(ops(park).find(op=>op[0]==='rotate')[1],inner?Math.PI:0)
     }
+    assert.notEqual(labels.header,labels.farHeader)
+    assert.ok(texts(labels.warning).includes('발빠짐 주의!'))
+    const transfer=texts(labels.dangsanTransfer)
+    for(const text of ['9','개화 · 김포공항','여의도 · 중앙보훈병원','갈아타는 곳'])assert.ok(transfer.includes(text))
     assert.deepEqual(texts(labels.exterior),['당산','Dangsan'])
   }
 })
