@@ -2,7 +2,7 @@ import {BoxGeometry,IcosahedronGeometry,Matrix4,Vector3} from 'three'
 import {smoothstep} from '../lines.ts'
 import {random,type Batch} from './geometry.ts'
 import {hanLayout,hanSiding} from './han.ts'
-import {onRoad} from './wayside.ts'
+import {crossSection,onRoad,roadAxes} from './wayside.ts'
 import {yongsanTracks,type YongsanPoint,type YongsanTrack} from './yongsan-tracks.ts'
 
 // Yongsan Bridge, OSM 308993307/311 and 380059536/578. The upper
@@ -69,11 +69,27 @@ function approaches({b,hi}:Part,hub:Junction){
   return {down,up,ktx}
 }
 
+// The Seoul express runs beside these tracks, down to four metres away and
+// up to two metres lower. Width of the deck on one side which leaves it room.
+function deckReach(b:Batch,p:YongsanPoint,s:number,k:number){
+  const c=b.course,han=c.track.han
+  if(!han)return 2.9
+  const near=han.yongsan+c.dir*s
+  const {d,q}=crossSection(c,p.x,p.z,near),edge=crossSection(c,p.x-p.dz*k,p.z+p.dx*k,near).q
+  let reach=2.9
+  for(const a of roadAxes(c,d)){
+    const apart=(a-q)*Math.sign(edge-q)
+    // A road which is any closer is about to join this one, at its level.
+    if(apart>3.2)reach=Math.min(reach,apart-1.75)
+  }
+  return reach
+}
+
 function tracks(part:Part,r:YongsanTrack,side:number,active:boolean,branch=false){
   const {b,lo,hi}=part
   const start=Math.max(lo,r.start),end=Math.min(hi,r.end)
   if(end-start<.001)return
-  const upper=side!==0
+  const upper=side!==0,han=b.course.track.han
   // The skewed southern abutment clears the Line 1 down road last on
   // the west edge. Split at the bearing line, not at a batch midpoint.
   const bearing=r.bridgeEnd+(branch?2:5)
@@ -103,7 +119,9 @@ function tracks(part:Part,r:YongsanTrack,side:number,active:boolean,branch=false
       bar('stone',0,-2.93,4.55,4.64,0x827965)
       continue
     }
-    bar('base',0,-.74,5.8,.46,0x98988e)
+    const left=deckReach(b,p,m,-1),right=deckReach(b,p,m,1)
+    const mid=(right-left)/2,width=left+right
+    bar('base',mid,-.74,width,.46,0x98988e)
     if(bridge){
       bar('base',0,-1.04,5.45,.26,0x565853)
       for(const k of [-1,1]){
@@ -115,10 +133,14 @@ function tracks(part:Part,r:YongsanTrack,side:number,active:boolean,branch=false
       // Retaining walls follow the rising tracks from the turnout and
       // the Hyochang tunnel. Only the crossing itself is open underneath.
       const depth=Math.max(2,p.y-14)
-      bar('cement',0,-.92-depth/2,5.34,depth,cement)
-      block(b,p,'base',0,-.9-depth/2,5.5,depth,.24,0x999b96)
+      bar('cement',mid,-.92-depth/2,width-.46,depth,cement)
+      block(b,p,'base',mid,-.9-depth/2,width-.3,depth,.24,0x999b96)
     }
     for(const k of single?[-1,1]:edge?[side]:[]){
+      if(han&&[a,m,z].some(s=>{
+        const p=r.point(s),x=k*2.76
+        return onRoad(b.course,p.x-p.dz*x,p.z+p.dx*x,han.yongsan+b.course.dir*s)
+      }))continue
       bar('base',k*2.73,-.41,.46,.65,cement)
       bar('base',k*2.76,-.07,.52,.11,0x979a90)
       for(const h of [.28,.65,1.04])bar('steel',k*2.78,h,.062,.058,iron)
@@ -269,7 +291,7 @@ export function yongsanFlyover(b:Batch,a:number,z:number){
     portals(part,hub.oneDown,-1279,-160,hub.oneUp,true)
   }
   portals(part,hub.down,-951,-426,hub.up)
-  portals(part,hub.ktx,-1886,-772)
+  portals(part,hub.ktx,-1820,-772)
   portals(part,hub.ktx,-723,-425,hub.spur)
   portals(part,ktx,-393,-284,up)
   portals(part,down,-261,-209,up)

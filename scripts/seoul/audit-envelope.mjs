@@ -7,6 +7,7 @@
 //           start again (length in metres)
 //   step    two pieces of one rail do not meet (offset in metres)
 //   close   centres of two roads stay under 3.5 m apart for 90 m or more
+//   jump    a loop starts or ends without a turnout (offset in metres)
 //   bare    nothing under the rails
 // One JSON line per problem, joined over neighbouring samples. Totals on
 // stderr. This checks the model, not an engineering loading gauge.
@@ -18,7 +19,7 @@ import {Course} from '../../src/course.ts'
 import {departure} from '../../src/seoul/network.ts'
 import {Batch} from '../../src/scene/geometry.ts'
 import {Station} from '../../src/scene/station.ts'
-import {gapAt,trackSection} from '../../src/scene/way.ts'
+import {gapAt,sidingAt,trackSection} from '../../src/scene/way.ts'
 import {onHan} from '../../src/scene/han.ts'
 import {seongsuCell,yardCell} from '../../src/seoul/seongsu.ts'
 import {guilLimits} from '../../src/scene/guil.ts'
@@ -244,10 +245,6 @@ function inspect({key,dir,start,booking},stations){
     fresh()
     const z=Math.min(c.length,a+section)
     trackSection(c,kit,a,z)
-    if(stations)for(const s of c.stations)if(s.d-s.half-20<z&&s.d+s.half+20>a&&!s.done){
-      // Merge the platforms with the track of the section they start in; the
-      // measurement below follows the sweep itself.
-    }
     measure(a,z)
   }
   if(stations)for(const s of c.stations){
@@ -287,6 +284,13 @@ function inspect({key,dir,start,booking},stations){
     }
   }
   for(const o of close)if(o.to-o.from>=90)issues.push({kind:'close',from:o.from,to:o.to,at:(o.from+o.to)/2,size:3.5-o.least,what:'road',x:o.x})
+  // Loops have to open and close at turnouts. The depot at Seongsu and the
+  // junction at Guro draw their own roads up to the change.
+  for(let d=1,x=sidingAt(c,0);d<c.length;d++){
+    const next=sidingAt(c,d)
+    if(Math.abs(next-x)>1&&!junction(d)&&!junction(d-1)&&!onHan(c,d)&&c.nearest(d).stop.code!=='211')note('jump',d,Math.abs(next-x),'siding',next)
+    x=next
+  }
   const type=booking?.run[1]??'free'
   return issues.map(o=>({key,dir,type,kind:o.kind,km:+(o.at/1000).toFixed(3),length:Math.round(o.to-o.from),size:+o.size.toFixed(2),what:o.what,road:+o.x.toFixed(1),
     where:place(o.at),tunnel:c.tunnel(o.at),platform:c.stations.some(s=>Math.abs(s.d-o.at)<=s.half)}))
@@ -296,7 +300,7 @@ if(isMainThread){
   const options=process.argv.slice(2),n=options.indexOf('--jobs')
   const jobs=n<0?Math.max(1,Math.floor(availableParallelism()*.6)):Number(options.splice(n,2)[1])
   const keys=options.filter(k=>!k.startsWith('--')),list=[...journeys(keys,options.includes('--services'))]
-  const totals={journeys:list.length,hit:0,gap:0,step:0,close:0,bare:0,error:0}
+  const totals={journeys:list.length,hit:0,gap:0,step:0,close:0,jump:0,bare:0,error:0}
   let next=0
   await Promise.all(Array.from({length:Math.min(jobs,list.length)},()=>new Promise((done,fail)=>{
     const w=new Worker(new URL(import.meta.url),{workerData:{stations:options.includes('--stations'),yards:options.includes('--yards')}})
@@ -305,5 +309,5 @@ if(isMainThread){
     w.on('error',fail);feed()
   })))
   console.error(JSON.stringify(totals))
-  if(totals.hit+totals.gap+totals.step+totals.close+totals.bare+totals.error)process.exitCode=1
+  if(totals.hit+totals.gap+totals.step+totals.close+totals.jump+totals.bare+totals.error)process.exitCode=1
 }else parentPort.on('message',item=>parentPort.postMessage(inspect(item,workerData.stations)))
