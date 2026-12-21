@@ -13,6 +13,50 @@ import {canvasMap,type LightMode,type Surfaces} from './materials.ts'
 // The first six numbers retain the common footprint format. The remaining
 // fields are OSM building use, above-ground storeys, 동 number and offsets.
 export type SeoulBlock=[x:number,z:number,w:number,l:number,yaw:number,h:number,kind?:number,floors?:number,number?:number,outline?:number[]]
+// Seoul Institute, Seoul Landscape Archive, Jan 2015. Compare the two
+// directions along the roof, https://data.si.re.kr/photo/05T00203Db3000
+// and https://data.si.re.kr/photo/05T00204Db6000 . Resize only the three
+// approximate infill lots on the east side. Dimensions and storeys inferred
+// from the views, preserving the anchors, road clipping and roof queries.
+export function dangsanInfill(row:SeoulBlock):SeoulBlock{
+  const [x,z]=row
+  if(x===-6613&&z===3458)return [x,z,19,15,561,33,2,8]
+  if(x===-6626&&z===3471)return [x,z,19,15,561,16,0,4]
+  if(x===-6643&&z===3492)return [x,z,15,17,561,15,0,4]
+  return row
+}
+function stationFront(x:number,z:number){
+  if(x===-6591&&z===3414||x===-6613&&z===3458)return 'piers'
+  if(x===-6724&&z===3486||x===-6697&&z===3450||x===-6682&&z===3408)return 'ribbon'
+  if(x===-6626&&z===3471||x===-6643&&z===3492)return 'shops'
+  // Dong Seoul terminal, https://data.si.re.kr/photo/05F00105Dc6000
+  if(x===10276&&z===3484)return 'terminal'
+}
+// Green waterproofing, blue sheet-metal and red brick by station district.
+// Seoul Institute landscape views, https://data.si.re.kr/photo/<code>.
+// Palette samples describe the neighbourhood, not individual roof surveys.
+function roofDistrict(x:number,z:number){
+  if(x<0)return Math.abs(x+5540)<400&&Math.abs(z-8650)<230?'sindaebang':undefined // 06L03002Dc60000
+  if(Math.abs(x-6904)<250&&Math.abs(z-2379)<160)return 'seongsu' // 05P02105Dc4000, 05P02106Dc7000
+  if(Math.abs(x-8063)<250&&Math.abs(z-2839)<150)return 'konkuk' // 07F00302Dc52000생활
+  if(Math.abs(x-9563)<260&&Math.abs(z-3202)<180)return 'guui' // 06F00903Dc82000
+  if(Math.abs(x-7553)<320&&Math.abs(z+10029)<230)return 'nowon' // 07I00501Dc42000생활
+  if(Math.abs(x-6165)<150&&Math.abs(z+9678)<290)return 'changdong' // 07J02301Dc72000구조
+}
+// Two large OSM outlines cover both the low podium and a much narrower
+// tower. Retain their full heights over the tower only. Insets in local
+// metres are estimates from 07F03001Db10000생활 and 07J02301Dc72000구조.
+function stationTower(x:number,z:number){
+  if(x===10410&&z===3366)return {u:-30,v:-40,w:72,l:26,base:48,levels:10,techno:true}
+  if(x===6342&&z===-9826)return {u:-36,v:0,w:44,l:67,base:39,levels:9,techno:false}
+}
+export function seoulRoofHeight(row:SeoulBlock,x:number,z:number){
+  const [cx,cz,,,yaw,h]=row,shaft=stationTower(cx,cz)
+  if(!shaft)return seoulBuildingHeight(row)
+  const c=Math.cos(yaw*.001),s=Math.sin(yaw*.001)
+  const u=(x-cx)*c+(z-cz)*s,v=(z-cz)*c-(x-cx)*s
+  return Math.abs(u-shaft.u)<=shaft.w/2&&Math.abs(v-shaft.v)<=shaft.l/2?h:shaft.base
+}
 export function seoulBuildingHeight(row:SeoulBlock,rng=random(Math.imul(row[0],7819)^Math.imul(row[1],46187)),rural=yeoncheonForm(row)){
   const [,,w,l,,known,use]=row
   return rural?.height??(known||Math.round(use===3?8+rng()*4:Math.min(38,4+rng()*Math.sqrt(w*l)*.54)))
@@ -373,6 +417,65 @@ export class SeoulBlocks extends Batch{
       if(j)for(const n of [k,k+1])this.tris.push(n-3,n-2,n,n,n-2,n+1)
     }
   }
+  // Local metres along the viaduct towards Hapjeong and across to the east.
+  // OSM 3396415965–70, 953204654. Lift shape and braces from Seoul Institute
+  // https://data.si.re.kr/photo/05T00202Db2000 . Offsets allow for the road
+  // widths in the simulation. The street tile owns both towers, once only.
+  dangsanStreet(land:SeoulLand){
+    const point=(t:number,s:number,y:number)=>new T.Vector3(-6656+.531*t+.847*s,y,3456-.847*t+.531*s)
+    const box=(t:number,s:number,y:number,w:number,h:number,l:number,tone:number,key='base')=>{
+      const p=point(t,s,y)
+      this.block(key,p.x,y,p.z,w,h,l,tone,-Math.atan2(.531,.847))
+    }
+    const rng=random(237)
+    // Raised brick planters by exit 3 (Seoul Metro lift survey, 2020,
+    // public tender 20200802230, page 2). Canopy size is an estimate.
+    for(const [t,s] of [[80,-24],[89,-24],[-11,19.5],[9,19.5],[-38,19.5]]){
+      const p=point(t,s,0)
+      if(onStreet(this.kit,p.x,p.z,1.3))continue
+      const base=pavement(land,p.x,p.z)
+      box(t,s,base-.06,1.74,1.08,4.52,0x845e4e)
+      box(t,s,base+.48,1.82,.11,4.62,0xad8370)
+      box(t,s,base+.53,1.47,.08,4.28,0x504a35)
+      tree(this,p.x,base+.48,p.z,7.7+rng()*2.7,rng,6.2)
+      for(const q of [-1.4,1.4]){
+        const a=point(t+q,s,0)
+        tree(this,a.x,base+.55,a.z,1.35,rng,1.74,true)
+      }
+    }
+    if(this.course.line.code!=='K2')return
+    const st=this.course.stations.find(s=>s.stop.code==='237')
+    if(!st)return
+    const rail=this.course.frame(st.d-79*this.course.dir).y
+    const t=-79,floor=rail-5.05,ceiling=rail-1.4,cream=0xcccac0
+    for(const sign of [-1,1]){
+      const s=sign<0?-24.4:19.6
+      const p=point(t,s,0),base=pavement(land,p.x,p.z)-.41,top=rail+2.6
+      const start=-2+sign*9.18,stop=s-sign*1.94
+      const mid=(start+stop)/2,width=Math.abs(stop-start)
+      box(t,mid,floor+.15,width,.3,3.88,cream)
+      box(t,mid,ceiling-.14,width,.28,3.88,cream)
+      for(const side of [-1,1]){
+        const edge=t+side*1.81
+        box(edge,mid,floor+.67,width,.84,.22,cream)
+        box(edge,mid,floor+2.22,width,2.27,.1,0x617679,'steel')
+        const bays=Math.ceil(width/1.21)
+        for(let j=0;j<=bays;j++)box(edge,start+(stop-start)*j/bays,floor+2.21,.12,2.39,.21,cream)
+        this.rod('base',point(edge,start+sign*2,ceiling),point(edge,s-sign*1.73,top-.35),.1,cream)
+      }
+      box(t,s,(top+base)/2,4.04,top-base,4.04,0x516569,'steel')
+      for(const u of [-1.96,1.96])for(const v of [-1.96,1.96])box(t+u,s+v,(top+base)/2,.46,top-base,.46,cream)
+      for(const h of [base+.68,(base+floor)*.5,floor,ceiling,top])box(t,s,h,4.44,.43,4.44,cream)
+      for(const side of [-1,1]){
+        for(const u of [-1.63,1.63]){
+          this.rod('base',point(t+side*2.055,s+u,floor),point(t+side*2.055,s-u,base+.68),.073,0xa09f93)
+        }
+        box(t+side*2.04,s,(top+base)/2,.092,top-base,.14,cream)
+      }
+      box(t,s,top+.28,4.68,.22,4.68,0x9e9e96)
+      box(t-2.08,s,base+1.63,1.88,2.58,.14,0xabb2b2,'steel')
+    }
+  }
   building(row:SeoulBlock,ground:number,mode:LightMode,land?:SeoulLand,clear=-Infinity){
     const near=!!land
     const [x,z,w,l,yaw,,use,levels,number,ring]=row
@@ -393,12 +496,14 @@ export class SeoulBlocks extends Batch{
     const rng=random(Math.imul(x,7819)^Math.imul(z,46187))
     const area=w*l
     const rural=yeoncheonForm(row)
-    const h=seoulBuildingHeight(row,rng,rural)
-    const apt=use===1||!use&&h>28&&Math.max(w,l)>2*Math.min(w,l)
+    const shaft=stationTower(x,z)
+    const h=shaft?.base??seoulBuildingHeight(row,rng,rural)
+    const front=stationFront(x,z)
+    const apt=!front&&(use===1||!use&&h>28&&Math.max(w,l)>2*Math.min(w,l))
     const office=!apt&&(use===2||h>=27)
     const hotel=use===2?dragonCity(x,z):undefined
     const bridge=hotel==='bridge'
-    const floors=bridge?4:rural?.shed?1:levels||Math.max(1,Math.round(h/(office?4:3)))
+    const floors=bridge?4:rural?.shed?1:shaft?.levels||levels||Math.max(1,Math.round(h/(office?4:3)))
     const top=ground+h
     const styleSeed=(Math.imul(x>>6,4193)^Math.imul(z>>6,9209))>>>0
     const estate=apt?ichonEstate(x,z):undefined
@@ -431,6 +536,17 @@ export class SeoulBlocks extends Batch{
     const color=new T.Color((apt?[0xf5f5ef,0xfff7e9,0xe4edef,0xf3e7d5]:office?[0xe7edf5,0xd2e8ea,0xb9cece,0xdfddd1]:
       [0xe0d9ce,0xe7d2bd,0xe4e7eb,0xdadbdc])[Math.floor(rng()*4)])
     const roof=new T.Color((office?[0x73777d,0x7e8187,0x858781]:[0x507c70,0x767e7a,0x847c76,0x648d83])[styleSeed%(office?3:4)])
+    const district=!apt&&!rural&&h<=20&&Math.max(w,l)<=32?roofDistrict(x,z):undefined
+    if(district){
+      const blue=district==='konkuk'||district==='seongsu'
+      roof.set([0x5f947a,0x589875,0x77a98f,0x4b8260,0x649985,0x959996,
+        blue?0x3589a6:0x7b9f85,blue?0x497c98:0x9a9489][fascia])
+    }
+    if(shaft)color.set(shaft.techno?0xdde1e1:0x9ac9c6)
+    if(front){
+      color.set(front==='shops'?0xd7c8b7:0xf3f1e9)
+      roof.set(0x53806a)
+    }
     if(crown)color.set(crown==='parc'?0xacc6d3:crown==='conrad'?0x8b9caa:0xe3f1ff)
     if(hotel)color.set(hotel==='bands'?0xe7f6ff:0xb4cce5)
     if(estate!==undefined)color.set([0xf6f5ea,0xe3efe7,0xf5e9d8,0xf8efd9][estate])
@@ -462,7 +578,31 @@ export class SeoulBlocks extends Batch{
       let base=foot?Math.min(ground,foot[i],foot[(i+1)%foot.length])-2:ground-15
       if(land)for(let d=8;d<length;d+=12)base=Math.min(base,pavement(land,a.x+d*dx,a.y+d*dz)-2)
       const skirt=ground+(bridge?110:Math.min(h*.1,.68))
-      if(daelim){
+      if(front&&length>=4){
+        // The outer-loop side has white floor bands. Through the inner
+        // platform windows the opposite facade has wide, pale vertical fins.
+        const piers=front==='piers',lowRise=front==='shops'
+        const bays=Math.max(1,Math.round(length/(piers?3.4:5.8)))
+        const span=length/bays,step=(top-skirt)/floors
+        const short=length<13&&!lowRise
+        const trim=(start:number,width:number,y:number,height:number,depth:number,tone:number)=>{
+          const mid=start+width*.5
+          this.block('base',a.x+dx*mid-dz*depth*.33,y,a.y+dz*mid+dx*depth*.33,width,height,depth,tone,-Math.atan2(dz,dx))
+        }
+        wall(a.x,a.y,b.x,b.y,skirt,top,lowRise?shops:glass,u,u+bays*.25,v,v+floors*.125,color,.69)
+        if(near){
+          for(let j=0;j<=bays;j++){
+            const width=span*(short?.47:piers?.26:lowRise?.09:.035)
+            trim(Math.min(length-width,Math.max(0,j*span-width/2)),width,(skirt+top)/2,top-skirt,
+              piers?.44:.23,lowRise?0xbcafa1:0xe0e0d9)
+          }
+          for(let j=1;j<=floors;j++){
+            const high=skirt+step*j
+            trim(0,length,high-step*.115,step*(front==='terminal'?.52:short?.43:piers?.21:.36),.29,lowRise?0x967566:0xe1e1d9)
+          }
+          trim(0,length,top+.41,.86,.46,0xdddeda)
+        }
+      }else if(daelim){
         // Ichon Daelim's rail-facing elevation has broad white piers,
         // brown lower floors and green heads above the stair windows.
         // https://v.daum.net/v/20180601094405539
@@ -634,11 +774,11 @@ export class SeoulBlocks extends Batch{
           }
         }
       }
-      if(near&&!rural&&length>6){
-        this.block('base',(a.x+b.x)/2,top+.14,(a.y+b.y)/2,length+.21,.36,.44,color,-Math.atan2(dz,dx))
+      if(near&&!rural&&!front&&length>6){
+        this.block('base',(a.x+b.x)/2,top+(district?.33:.14),(a.y+b.y)/2,length+.21,district?.76:.36,.44,color,-Math.atan2(dz,dx))
       }
     }
-    if(near||h<20||!ring){
+    if(near||shaft||h<20||!ring){
       const k=this.p.length/3
       for(const point of outline)this.point(point.x,point.y,top,.03,.03,end,roof,1)
       if(!ring)this.idx.push(k,k+1,k+2,k,k+2,k+3)
@@ -649,6 +789,34 @@ export class SeoulBlocks extends Batch{
         this.block('base',x+c*u-s*v,top+y,z+s*u+c*v,width,height,depth,tone,-angle)
       const coreW=Math.min(6,w*.34),coreL=Math.min(6,l*.45)
       roofBox(0,0,1.2,coreW,2.65,coreL,0xa4a29c)
+      if(district&&w<30){
+        roofBox(0,0,2.58,coreW+.28,.16,coreL+.28,roof.getHex())
+        roofBox(0,-coreL*.5,1.12,1.14,2.25,.14,0x525c5c)
+        if(w>=12&&l>=9&&fascia<=3){
+          const u=w*.35,v=-l*.27
+          roofBox(u,v,.31,1.45,.66,2.82,0xa48c78)
+          const garden=random(x)
+          for(const offset of [-.71,.71]){
+            tree(this,x+c*u-s*(v+offset),top+.57,z+s*u+c*(v+offset),1.5,garden,1.76)
+          }
+        }
+      }
+      if(front==='piers'){
+        // Stainless rooftop tank, pipe stand, and planted terrace.
+        const tank=(h:number)=>new T.Vector3(x+c*5-s*3,top+h,z+s*5+c*3)
+        roofBox(5,3,.32,2.95,.66,2.95,0x696b69)
+        this.rod('base',tank(.6),tank(2.68),1.29,0xc0bfba)
+        for(const level of [.67,1.72,2.67])this.rod('steel',tank(level),tank(level+.095),1.34,0x747771)
+        roofBox(-4.8,-4.8,.3,5.7,.62,1.43,0x96785d)
+        const garden=random(x)
+        for(let i=0;i<5;i++){
+          const offset=-7+i*1.1
+          tree(this,x+c*offset+s*4.8,top+.5,z+s*offset-c*4.8,1.6+garden()*.8,garden,1.8)
+        }
+        for(const u of [2,6])for(const v of [-5.9,-3.8])roofBox(u,v,1.22,.12,2.5,.12,0x694f40)
+        for(const v of [-5.9,-3.8])roofBox(4,v,2.47,4.7,.17,.17,0x826550)
+        for(let i=0;i<9;i++)roofBox(1.8+i*.55,-4.85,2.61,.18,.16,2.94,0x8e6b51)
+      }
       for(let i=0;i<Math.min(3,w/8);i++){
         const offset=i*1.58-w*.23
         roofBox(offset,l*.31,.58,1.36,1.18,.75,0xd4d5ce)
@@ -674,6 +842,30 @@ export class SeoulBlocks extends Batch{
             roofBox(q,0,.99,2.42,1.35,3.08,0xc3c3b9)
             for(const v of [-.71,.71])roofBox(q,v,1.68,1.51,.07,1.15,0x4b5659)
           }
+        }
+      }
+    }
+    if(shaft){
+      const {u,v,w:width,l:depth,techno}=shaft
+      const cx=x+c*u-s*v,cz=z+s*u+c*v,height=row[5]-h
+      this.building([cx,cz,width,depth,yaw,height,2,levels!-floors],top,mode,undefined,top-.1)
+      const panel=(i:number,j:number,y:number,a:number,b:number,d:number,tone:number)=>
+        this.block('base',cx+c*i-s*j,top+y,cz+s*i+c*j,a,b,d,tone,-angle)
+      if(techno){
+        for(let j=0;j<=6;j++){
+          const q=(j-3)*width/6
+          for(const side of [-1,1])panel(q,side*depth/2,height/2,1.15,height,1.28,0xe2dccc)
+          panel(q,0,height+3.2,1.45,6.4,1.34,0xdcd8c5)
+          panel(q,0,height+6.4,1.45,1.4,depth+1,0xe2dccc)
+          for(const side of [-1,1])panel(q,side*depth/2,height+3.2,1.45,6.4,1.34,0xdcd8c5)
+        }
+        panel(width*.44,0,height*.5,width*.13,height+2,depth+1.7,0xd9d6ca)
+      }else{
+        for(const side of [-1,1])for(const q of [-.29,.09,.22]){
+          panel(side*width*.5,q*depth,height*.5,.4, height,1.1,0xafc3c4)
+        }
+        if(near)for(let i=0;i<4;i++)for(let j=0;j<5;j++){
+          panel(50+i*9,19+j*3,.46,8.65,.32,2.8,0x394f60)
         }
       }
     }

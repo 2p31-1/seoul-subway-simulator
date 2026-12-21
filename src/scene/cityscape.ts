@@ -6,7 +6,7 @@ import * as T from 'three'
 import {prefs} from '../ui.ts'
 import {loadSeoulBuildings} from './infill.ts'
 import {unzip} from '../city.ts'
-import {SeoulBlocks,loadSeoulTrees,seoulBuildingHeight,type SeoulBlock} from './seoul-facades.ts'
+import {SeoulBlocks,dangsanInfill,loadSeoulTrees,seoulRoofHeight,type SeoulBlock} from './seoul-facades.ts'
 import {fitBuilding,insideBuilding} from './building-clearance.ts'
 import {noryangjinMarket,onHorizon} from './seoul-landmarks.ts'
 import {streetLighting} from './street-finish.ts'
@@ -27,7 +27,8 @@ const seoulBuildings='./data/seoul-buildings.bin'
 async function parse(file='/data/buildings.bin'){
   const arr:Block[]=file===seoulBuildings?await loadSeoulBuildings(file):JSON.parse(new TextDecoder().decode(await unzip(file)))
   const all=new Map<string,Block[]>()
-  for(const b of arr){
+  for(const row of arr){
+    const b=file===seoulBuildings?dangsanInfill(row):row
     if(file===seoulBuildings&&(riverBusFootprint(b[0],b[1])||seoulIcon(b[0],b[1])))continue
     const k=key(Math.floor(b[0]/tile),Math.floor(b[1]/tile))
     if(!all.has(k))all.set(k,[])
@@ -151,7 +152,7 @@ export class Skyline{
       if(!rows)continue
       for(const row of rows){
         if(!insideBuilding(row,x,z)||!insideBuilding(this.footprint(row),x,z))continue
-        top=Math.max(top,this.ground(row[0],row[1])+seoulBuildingHeight(row))
+        top=Math.max(top,this.ground(row[0],row[1])+seoulRoofHeight(row,x,z))
       }
     }
     return top
@@ -331,6 +332,7 @@ export class Skyline{
           b.block('base',x,h+datum,y,w+.2,.27,l+.23,0x808381,-yaw*.001)
           if(w>4&&l>5)b.block('base',x,h+datum+.8,y,Math.min(4,w*.33),1.6,Math.min(4,l*.52),0x9b9e9e,-yaw*.001)
         }
+        if(a===-39&&z===20&&this.land&&b instanceof SeoulBlocks)b.dangsanStreet(this.land)
         this.built.set(id,b.finish());this.scene.add(b.group)
       }
     }

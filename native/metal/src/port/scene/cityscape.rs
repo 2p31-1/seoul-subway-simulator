@@ -12,7 +12,7 @@ use super::land::{Cell, Land, Towers};
 use super::materials::LightMode;
 use super::riverbus::river_bus_footprint;
 use super::road_network::RoadNetwork;
-use super::seoul_facades::{BARK, SeoulBlock, SeoulBlocks, seoul_building_height};
+use super::seoul_facades::{BARK, SeoulBlock, SeoulBlocks, dangsan_infill, seoul_roof_height};
 use super::seoul_icons::{SeoulIcons, seoul_icon};
 use super::seoul_landmarks::{noryangjin_market, on_horizon};
 use super::street_finish::Streets;
@@ -46,7 +46,8 @@ impl Blocks {
     pub fn new(rows: Vec<SeoulBlock>) -> Self {
         let (mut tiles, mut skyline) = (HashMap::<Key, Vec<SeoulBlock>>::new(), HashMap::<Key, Vec<u32>>::new());
         let mut order = vec![];
-        for b in rows {
+        for mut b in rows {
+            dangsan_infill(&mut b);
             if river_bus_footprint(b.x, b.z) || seoul_icon(b.x, b.z, false) {
                 continue;
             }
@@ -125,7 +126,7 @@ impl City {
             for j in v - 1..=v + 1 {
                 for (n, row) in self.blocks.tile((i, j)).iter().enumerate() {
                     if inside_building(row, x, z) && inside_building(&self.footprint((i, j), n), x, z) {
-                        top = js::max(top, self.land.ground(row.x, row.z) + seoul_building_height(row));
+                        top = js::max(top, self.land.ground(row.x, row.z) + seoul_roof_height(row, x, z));
                     }
                 }
             }
@@ -158,6 +159,9 @@ impl City {
                 b.building(&self.footprint(k, i), datum, mode, Some(land), low);
                 b.courtyard(row, land, floor);
             }
+        }
+        if k == (-39, 20) {
+            b.dangsan_street(land);
         }
         b.finish()
     }

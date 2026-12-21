@@ -36,6 +36,74 @@ pub struct SeoulBlock {
     pub number: f64,
     pub outline: Option<Vec<f64>>,
 }
+
+// Seoul Institute, January 2015, https://data.si.re.kr/photo/05T00203Db3000
+// and https://data.si.re.kr/photo/05T00204Db6000 . Adjust only estimated
+// infill lots. The same record feeds the facade, road fitting and roof test.
+pub fn dangsan_infill(b: &mut SeoulBlock) {
+    let (w, l, h, kind, floors) = match (b.x, b.z) {
+        (-6613., 3458.) => (19., 15., 33., 2., 8.),
+        (-6626., 3471.) => (19., 15., 16., 0., 4.),
+        (-6643., 3492.) => (15., 17., 15., 0., 4.),
+        _ => return,
+    };
+    (b.w, b.l, b.yaw, b.h, b.kind, b.floors) = (w, l, 561., h, kind, floors);
+}
+#[derive(Clone, Copy, PartialEq)]
+enum Front {
+    Piers,
+    Ribbon,
+    Shops,
+    Terminal,
+}
+fn station_front(x: f64, z: f64) -> Option<Front> {
+    match (x, z) {
+        (-6591., 3414.) | (-6613., 3458.) => Some(Front::Piers),
+        (-6724., 3486.) | (-6697., 3450.) | (-6682., 3408.) => Some(Front::Ribbon),
+        (-6626., 3471.) | (-6643., 3492.) => Some(Front::Shops),
+        (10276., 3484.) => Some(Front::Terminal),
+        _ => None,
+    }
+}
+
+// Seoul Institute landscape archive. See seoul-facades.ts for photo IDs.
+// The colour range describes a neighbourhood, not surveyed lots.
+fn roof_district(x: f64, z: f64) -> Option<bool> {
+    let within = |a: f64, b: f64, w: f64, h: f64| (x - a).abs() < w && (z - b).abs() < h;
+    if within(6904., 2379., 250., 160.) || within(8063., 2839., 250., 150.) {
+        Some(true) // Seongsu and Konkuk University also have blue metal roofs.
+    } else if within(-5540., 8650., 400., 230.) || within(9563., 3202., 260., 180.)
+        || within(7553., -10029., 320., 230.) || within(6165., -9678., 150., 290.)
+    {
+        Some(false)
+    } else {
+        None
+    }
+}
+#[derive(Clone, Copy)]
+struct Shaft {
+    u: f64,
+    v: f64,
+    w: f64,
+    l: f64,
+    base: f64,
+    levels: f64,
+    techno: bool,
+}
+fn station_tower(x: f64, z: f64) -> Option<Shaft> {
+    match (x, z) {
+        (10410., 3366.) => Some(Shaft { u: -30., v: -40., w: 72., l: 26., base: 48., levels: 10., techno: true }),
+        (6342., -9826.) => Some(Shaft { u: -36., v: 0., w: 44., l: 67., base: 39., levels: 9., techno: false }),
+        _ => None,
+    }
+}
+pub fn seoul_roof_height(row: &SeoulBlock, x: f64, z: f64) -> f64 {
+    let Some(shaft) = station_tower(row.x, row.z) else { return seoul_building_height(row) };
+    let (c, s) = (js::cos(row.yaw * 0.001), js::sin(row.yaw * 0.001));
+    let u = (x - row.x) * c + (z - row.z) * s;
+    let v = (z - row.z) * c - (x - row.x) * s;
+    if (u - shaft.u).abs() <= shaft.w / 2. && (v - shaft.v).abs() <= shaft.l / 2. { row.h } else { shaft.base }
+}
 /// `Clearance::floor(x, z, w, l, angle)`: the roof of a railway below.
 pub type Floor<'a> = &'a dyn Fn(f64, f64, f64, f64, f64) -> f64;
 /// `traffic.park(batch, x, y, z, yaw, color, suv)`.
@@ -624,6 +692,77 @@ impl SeoulBlocks {
             material: Mat::BASE,
         }
     }
+    /// OSM 3396415965–70 and 953204654. Seoul Institute,
+    /// https://data.si.re.kr/photo/05T00202Db2000 . The transverse axis
+    /// points east regardless of train direction.
+    pub fn dangsan_street(&self, land: &dyn Land) {
+        let b = &self.batch;
+        let point = |t: f64, s: f64, y: f64| v3(-6656. + 0.531 * t + 0.847 * s, y, 3456. - 0.847 * t + 0.531 * s);
+        let slab = |key: Mat, t, s, y, w, h, l, tone: u32| {
+            let p = point(t, s, y);
+            b.block(key, p.x, y, p.z, w, h, l, tone, -js::atan2(0.531, 0.847));
+        };
+        let panel = |t, s, y, w, h, l, tone| slab(Mat::BASE, t, s, y, w, h, l, tone);
+        let rng = random(237.);
+        // Raised brick planters at exit 3, Seoul Metro 20200802230, page 2.
+        for (t, s) in [(80., -24.), (89., -24.), (-11., 19.5), (9., 19.5), (-38., 19.5)] {
+            let p = point(t, s, 0.);
+            if b.on_street(p.x, p.z, 1.3) {
+                continue;
+            }
+            let base = pavement(land, p.x, p.z);
+            panel(t, s, base - 0.06, 1.74, 1.08, 4.52, 0x845e4e);
+            panel(t, s, base + 0.48, 1.82, 0.11, 4.62, 0xad8370);
+            panel(t, s, base + 0.53, 1.47, 0.08, 4.28, 0x504a35);
+            tree(b, p.x, base + 0.48, p.z, 7.7 + rng.next() * 2.7, &rng, 6.2, false);
+            for q in [-1.4, 1.4] {
+                let a = point(t + q, s, 0.);
+                tree(b, a.x, base + 0.55, a.z, 1.35, &rng, 1.74, true);
+            }
+        }
+        if b.course.line.code != "K2" {
+            return;
+        }
+        let Some(st) = b.course.stations.iter().find(|s| s.stop.code == "237") else { return };
+        let rail = b.course.frame(st.d - 79. * b.course.dir).y;
+        let (t, floor, ceiling, cream) = (-79., rail - 5.05, rail - 1.4, 0xcccac0);
+        for sign in [-1., 1.] {
+            let s = if sign < 0. { -24.4 } else { 19.6 };
+            let p = point(t, s, 0.);
+            let (base, top) = (pavement(land, p.x, p.z) - 0.41, rail + 2.6);
+            let (start, stop) = (-2. + sign * 9.18, s - sign * 1.94);
+            let (mid, width) = ((start + stop) / 2., (stop - start).abs());
+            panel(t, mid, floor + 0.15, width, 0.3, 3.88, cream);
+            panel(t, mid, ceiling - 0.14, width, 0.28, 3.88, cream);
+            for side in [-1., 1.] {
+                let edge = t + side * 1.81;
+                panel(edge, mid, floor + 0.67, width, 0.84, 0.22, cream);
+                slab(Mat::STEEL, edge, mid, floor + 2.22, width, 2.27, 0.1, 0x617679);
+                let bays = (width / 1.21).ceil();
+                for j in 0..=bays as usize {
+                    panel(edge, start + (stop - start) * j as f64 / bays, floor + 2.21, 0.12, 2.39, 0.21, cream);
+                }
+                b.rod(Mat::BASE, point(edge, start + sign * 2., ceiling), point(edge, s - sign * 1.73, top - 0.35), 0.1, cream, 0.);
+            }
+            slab(Mat::STEEL, t, s, (top + base) / 2., 4.04, top - base, 4.04, 0x516569);
+            for u in [-1.96, 1.96] {
+                for v in [-1.96, 1.96] {
+                    panel(t + u, s + v, (top + base) / 2., 0.46, top - base, 0.46, cream);
+                }
+            }
+            for h in [base + 0.68, (base + floor) * 0.5, floor, ceiling, top] {
+                panel(t, s, h, 4.44, 0.43, 4.44, cream);
+            }
+            for side in [-1., 1.] {
+                for u in [-1.63, 1.63] {
+                    b.rod(Mat::BASE, point(t + side * 2.055, s + u, floor), point(t + side * 2.055, s - u, base + 0.68), 0.073, 0xa09f93, 0.);
+                }
+                panel(t + side * 2.04, s, (top + base) / 2., 0.092, top - base, 0.14, cream);
+            }
+            panel(t, s, top + 0.28, 4.68, 0.22, 4.68, 0x9e9e96);
+            slab(Mat::STEEL, t - 2.08, s, base + 1.63, 1.88, 2.58, 0.14, 0xabb2b2);
+        }
+    }
     /// The web defaults are no land and `clear = -Infinity`.
     pub fn building(&mut self, row: &SeoulBlock, ground: f64, mode: LightMode, land: Option<&dyn Land>, clear: f64) {
         let near = land.is_some();
@@ -653,12 +792,16 @@ impl SeoulBlocks {
         let rng = block_random(row);
         let area = w * l;
         let rural = yeoncheon_form(row);
-        let h = height_with(row, &rng, rural);
-        let apt = usage == 1. || usage == 0. && h > 28. && js::max(w, l) > 2. * js::min(w, l);
+        let shaft = station_tower(x, z);
+        let h = shaft.map_or_else(|| height_with(row, &rng, rural), |shaft| shaft.base);
+        let front = station_front(x, z);
+        let apt = front.is_none() && (usage == 1. || usage == 0. && h > 28. && js::max(w, l) > 2. * js::min(w, l));
         let office = !apt && (usage == 2. || h >= 27.);
         let hotel = if usage == 2. { dragon_city(x, z) } else { None };
         let bridge = hotel == Some(Hotel::Bridge);
-        let floors = if bridge {
+        let floors = if let Some(shaft) = shaft {
+            shaft.levels
+        } else if bridge {
             4.
         } else if rural.is_some_and(|r| r.shed) {
             1.
@@ -727,7 +870,19 @@ impl SeoulBlocks {
         } else {
             [0x507c70, 0x767e7a, 0x847c76, 0x648d83][style_seed % 4]
         };
-        let roof = Color::of(roof);
+        let district = if !apt && rural.is_none() && h <= 20. && js::max(w, l) <= 32. { roof_district(x, z) } else { None };
+        if let Some(shaft) = shaft {
+            color.set(if shaft.techno { 0xdde1e1 } else { 0x9ac9c6 });
+        }
+        let roof = if let Some(front) = front {
+            color.set(if front == Front::Shops { 0xd7c8b7 } else { 0xf3f1e9 });
+            Color::of(0x53806a)
+        } else if let Some(blue) = district {
+            Color::of([0x5f947a, 0x589875, 0x77a98f, 0x4b8260, 0x649985, 0x959996,
+                if blue { 0x3589a6 } else { 0x7b9f85 }, if blue { 0x497c98 } else { 0x9a9489 }][fascia])
+        } else {
+            Color::of(roof)
+        };
         if let Some(crown) = crown {
             color.set(match crown {
                 Tower::Parc => 0xacc6d3,
@@ -822,7 +977,34 @@ impl SeoulBlocks {
             // A wall between two distances along this edge.
             let along = |from: f64, to: f64| ([a.x + dx * from, a.y + dz * from], [a.x + dx * to, a.y + dz * to]);
             let whole = ([a.x, a.y], [e.x, e.y]);
-            if daelim {
+            if let Some(front) = front && length >= 4. {
+                let (piers, low_rise) = (front == Front::Piers, front == Front::Shops);
+                let bays = js::max(1., js::round(length / if piers { 3.4 } else { 5.8 }));
+                let (span, step) = (length / bays, (top - skirt) / floors);
+                let short = length < 13. && !low_rise;
+                let trim = |start: f64, width: f64, y: f64, height: f64, depth: f64, tone: u32| {
+                    let mid = start + width * 0.5;
+                    let (px, pz) = (a.x + dx * mid - dz * depth * 0.33, a.y + dz * mid + dx * depth * 0.33);
+                    b.block(Mat::BASE, px, y, pz, width, height, depth, tone, turn);
+                };
+                walls.wall(Wall {
+                    a: whole.0, b: whole.1, y: skirt, high: top, style: if low_rise { SHOPS } else { GLASS },
+                    uv: [u, u + bays * 0.25, v, v + floors * 0.125], shade: color, bottom: 0.69,
+                });
+                if near {
+                    for j in 0..=bays as usize {
+                        let width = span * if short { 0.47 } else if piers { 0.26 } else if low_rise { 0.09 } else { 0.035 };
+                        let offset = js::min(length - width, js::max(0., j as f64 * span - width / 2.));
+                        trim(offset, width, (skirt + top) / 2., top - skirt, if piers { 0.44 } else { 0.23 }, if low_rise { 0xbcafa1 } else { 0xe0e0d9 });
+                    }
+                    for j in 1..=floors as usize {
+                        let high = skirt + step * j as f64;
+                        let height = step * if front == Front::Terminal { 0.52 } else if short { 0.43 } else if piers { 0.21 } else { 0.36 };
+                        trim(0., length, high - step * 0.115, height, 0.29, if low_rise { 0x967566 } else { 0xe1e1d9 });
+                    }
+                    trim(0., length, top + 0.41, 0.86, 0.46, 0xdddeda);
+                }
+            } else if daelim {
                 // Ichon Daelim's rail-facing elevation has broad white piers,
                 // brown lower floors and green heads above the stair windows.
                 // https://v.daum.net/v/20180601094405539
@@ -1102,11 +1284,12 @@ impl SeoulBlocks {
                     }
                 }
             }
-            if near && rural.is_none() && length > 6. {
-                b.block(Mat::BASE, (a.x + e.x) / 2., top + 0.14, (a.y + e.y) / 2., length + 0.21, 0.36, 0.44, color, turn);
+            if near && rural.is_none() && front.is_none() && length > 6. {
+                let (offset, depth) = if district.is_some() { (0.33, 0.76) } else { (0.14, 0.36) };
+                b.block(Mat::BASE, (a.x + e.x) / 2., top + offset, (a.y + e.y) / 2., length + 0.21, depth, 0.44, color, turn);
             }
         }
-        if near || h < 20. || ring.is_none() {
+        if near || shaft.is_some() || h < 20. || ring.is_none() {
             let k = walls.next();
             for point in &outline {
                 walls.point(point.x, point.y, top, 0.03, 0.03, END, roof, 1.);
@@ -1125,6 +1308,44 @@ impl SeoulBlocks {
             };
             let (core_w, core_l) = (js::min(6., w * 0.34), js::min(6., l * 0.45));
             roof_box(0., 0., 1.2, core_w, 2.65, core_l, 0xa4a29c);
+            if district.is_some() && w < 30. {
+                roof_box(0., 0., 2.58, core_w + 0.28, 0.16, core_l + 0.28, roof.get_hex() as u32);
+                roof_box(0., -core_l * 0.5, 1.12, 1.14, 2.25, 0.14, 0x525c5c);
+                if w >= 12. && l >= 9. && fascia <= 3 {
+                    let (u, v) = (w * 0.35, -l * 0.27);
+                    roof_box(u, v, 0.31, 1.45, 0.66, 2.82, 0xa48c78);
+                    let garden = random(x);
+                    for offset in [-0.71, 0.71] {
+                        tree(b, x + c * u - s * (v + offset), top + 0.57, z + s * u + c * (v + offset), 1.5, &garden, 1.76, false);
+                    }
+                }
+            }
+            if front == Some(Front::Piers) {
+                let tank = |h: f64| v3(x + c * 5. - s * 3., top + h, z + s * 5. + c * 3.);
+                roof_box(5., 3., 0.32, 2.95, 0.66, 2.95, 0x696b69);
+                b.rod(Mat::BASE, tank(0.6), tank(2.68), 1.29, 0xc0bfba, 0.);
+                for level in [0.67, 1.72, 2.67] {
+                    b.rod(Mat::STEEL, tank(level), tank(level + 0.095), 1.34, 0x747771, 0.);
+                }
+                roof_box(-4.8, -4.8, 0.3, 5.7, 0.62, 1.43, 0x96785d);
+                let garden = random(x);
+                for i in 0..5 {
+                    let offset = -7. + i as f64 * 1.1;
+                    let (px, pz) = (x + c * offset + s * 4.8, z + s * offset - c * 4.8);
+                    tree(b, px, top + 0.5, pz, 1.6 + garden.next() * 0.8, &garden, 1.8, false);
+                }
+                for u in [2., 6.] {
+                    for v in [-5.9, -3.8] {
+                        roof_box(u, v, 1.22, 0.12, 2.5, 0.12, 0x694f40);
+                    }
+                }
+                for v in [-5.9, -3.8] {
+                    roof_box(4., v, 2.47, 4.7, 0.17, 0.17, 0x826550);
+                }
+                for i in 0..9 {
+                    roof_box(1.8 + i as f64 * 0.55, -4.85, 2.61, 0.18, 0.16, 2.94, 0x8e6b51);
+                }
+            }
             let mut i = 0.;
             while i < js::min(3., w / 8.) {
                 let offset = i * 1.58 - w * 0.23;
@@ -1173,6 +1394,44 @@ impl SeoulBlocks {
         }
         if crown.is_some() {
             office_crown(&b, row, ground, mode);
+        }
+        if let Some(shaft) = shaft {
+            let Shaft { u, v, w, l, techno, .. } = shaft;
+            let (cx, cz, height) = (x + c * u - s * v, z + s * u + c * v, row.h - h);
+            let upper = SeoulBlock {
+                x: cx, z: cz, w, l, yaw, h: height, kind: 2., floors: levels - floors, ..Default::default()
+            };
+            self.building(&upper, top, mode, None, top - 0.1);
+            let panel = |i: f64, j: f64, y, a, b, d, tone: u32| {
+                self.batch.block(Mat::BASE, cx + c * i - s * j, top + y, cz + s * i + c * j, a, b, d, tone, -angle)
+            };
+            if techno {
+                for j in 0..=6 {
+                    let q = (j as f64 - 3.) * w / 6.;
+                    for side in [-1., 1.] {
+                        panel(q, side * l / 2., height / 2., 1.15, height, 1.28, 0xe2dccc);
+                    }
+                    panel(q, 0., height + 3.2, 1.45, 6.4, 1.34, 0xdcd8c5);
+                    panel(q, 0., height + 6.4, 1.45, 1.4, l + 1., 0xe2dccc);
+                    for side in [-1., 1.] {
+                        panel(q, side * l / 2., height + 3.2, 1.45, 6.4, 1.34, 0xdcd8c5);
+                    }
+                }
+                panel(w * 0.44, 0., height * 0.5, w * 0.13, height + 2., l + 1.7, 0xd9d6ca);
+            } else {
+                for side in [-1., 1.] {
+                    for q in [-0.29, 0.09, 0.22] {
+                        panel(side * w * 0.5, q * l, height * 0.5, 0.4, height, 1.1, 0xafc3c4);
+                    }
+                }
+                if near {
+                    for i in 0..4 {
+                        for j in 0..5 {
+                            panel(50. + i as f64 * 9., 19. + j as f64 * 3., 0.46, 8.65, 0.32, 2.8, 0x394f60);
+                        }
+                    }
+                }
+            }
         }
     }
     /// Saenamteo Memorial Catholic Church. Five rising hip roofs, with the
