@@ -1,4 +1,5 @@
 //! src/scene/yeongdeungpo.ts
+use super::station_survey::station_survey;
 use crate::canvas::{canvas_map, css, Align, Font, Pen, Stack};
 use crate::course::{Course, Platform};
 use crate::js;
@@ -283,6 +284,7 @@ pub fn yeongdeungpo_station(
     _gap: f64,
     bench: &dyn Fn(f64, f64, f64),
 ) {
+    let survey = station_survey(&b.course.line.code, &st.stop.code);
     let c = &b.course;
     let dir = c.dir;
     let at = |t: f64| st.d + dir * t;
@@ -339,7 +341,7 @@ pub fn yeongdeungpo_station(
             lo,
             hi,
             &[P(-1., h - 0.14), P(-1., h), P(1., h), P(1., h - 0.14)],
-            if high { 0xbbb9ae } else { 0x918e82 },
+            if high { survey.floor.unwrap_or(0xbbb9ae) } else { 0x918e82 },
             0.56,
             3.,
             Sweep { shift: Some(&mid), stretch: Some(&half), ..Default::default() },
@@ -469,7 +471,7 @@ pub fn yeongdeungpo_station(
                 l,
                 r,
                 &[P(-0.1, roof - 0.17), P(-0.1, roof + 0.16), P(0.1, roof + 0.16), P(0.1, roof - 0.17)],
-                0x5f676a,
+                if high { survey.fascia.unwrap_or(0x5f676a) } else { 0x5f676a },
                 1.,
                 3.,
                 Sweep { shift: Some(&|d| mid(d) + side * (half(d) - 0.14)), ..Default::default() },
@@ -487,7 +489,7 @@ pub fn yeongdeungpo_station(
             b.box_(Mat::CEMENT, d, q, (top + h) / 2., 0.73, top - h, 0.78, 0xd3d3c9);
             b.box_(Mat::PAINT, d, q, h + 0.82, 0.75, 1.64, 0.8, if high { 0x799e94 } else { 0x388b79 });
             b.box_(Mat::PAINT, d, q, h + 1.78, 0.75, 0.28, 0.8, if high { 0x556b76 } else { 0x9d4a4b });
-            b.box_(Mat::STEEL, d, q, roof - 0.16, half(d) * 1.93, 0.25, 0.21, 0x767974);
+            b.box_(Mat::STEEL, d, q, roof - 0.16, half(d) * 1.93, 0.25, 0.21, if high { survey.beam.unwrap_or(0x767974) } else { 0x767974 });
             if t < end - 10. && js::abs(t - start - 4.) % 36. == 0. {
                 for s in [-1., 1.] {
                     b.box_(Mat::BASE, d, q + s * 0.42, h + 2.07, 0.1, 0.78, 3.44, 0x172733);

@@ -3,6 +3,7 @@ import type {Platform} from '../course.ts'
 import {HALF,PI,type Batch} from './geometry.ts'
 import type {LightMode,Surfaces} from './materials.ts'
 import type {Apron} from './openStation.ts'
+import {stationSurvey} from './station-survey.ts'
 import type {signs} from './signs.ts'
 
 type Signs=ReturnType<typeof signs>
@@ -35,35 +36,52 @@ function lightWell(b:Batch,mid:number,x:number,width:number,top:number,first:boo
   b.box('paint',mid,x,high-.14,.14,.3,18,silver)
 }
 
-// T1: Korean Culture Portal, exhibition 14053 (2023). T2: Commons
-// Q31178924 ICN Terminal 2 02.jpg. Preserve the screen door header and
-// dynamic leaves supplied by Station. Only build the fascia above it.
+// AREX normal/info/100/0 and /110/0, and the two platform photographs
+// in docs/seoul-station-survey.md. T1 has round downlights in recessed
+// coffers. T2 has paired short strips between flush panel joints.
 function platform(b:Batch,st:Platform,labels:Signs,a:number,z:number,f:number,apron:Apron,bench:Bench){
   const {left,right}=apron,m=(left+right)/2,w=right-left
   const first=st.stop.code==='A10',top=f+(first?4.14:3.87)
+  const survey=stationSurvey(b.course.line.code,st.stop.code)
+  const ceiling=survey.ceiling??white
+  const disc=survey.lights?survey.lights==='disc':first
   const half=Math.min(2.1,w*.24)
   const wells=[st.d-21,st.d+21]
   let start=a
   for(const mid of wells){
-    b.sweep('base',start,mid-9,[[m-half,top],[m+half,top]],white)
+    b.sweep('base',start,mid-9,[[m-half,top],[m+half,top]],ceiling)
     lightWell(b,mid,m,half*2,top,first)
     start=mid+9
   }
-  b.sweep('base',start,z,[[m-half,top],[m+half,top]],white)
+  b.sweep('base',start,z,[[m-half,top],[m+half,top]],ceiling)
   for(const s of [-1,1]){
     const edge=s<0?left:right,x=edge-s*.18
     const r=m+s*half
     b.sweep('paint',a,z,[[x,f+2.95],[x,top+.1],[r,top+.1],[r,top],[x-s*.14,top],[x-s*.14,f+2.95]],silver)
-    b.sweep('base',a,z,[[edge-s*.29,top-.013],[r,top-.013]],first?0xbab6ad:0xe5e6e3)
-    for(let i=0;i<4;i++){
-      const q=x-s*(.15+i*(Math.abs(r-x)-.15)/3)
-      b.sweep('base',a,z,[[q,top-.015],[q,top-.073],[q+.043,top-.073]],first?0xe0dace:trim)
+    const span=Math.abs(r-x),center=(x+r)/2
+    b.sweep('base',a,z,[[edge-s*.29,top-.013],[r,top-.013]],first?0x817d75:ceiling)
+    if(survey.mesh){
+      for(let i=0;i<=5;i++){
+        const q=x-s*(.15+i*(span-.15)/5)
+        b.sweep('base',a,z,[[q,top-.013],[q,top-.073],[q+.032,top-.073]],first?ceiling:trim)
+      }
     }
-    for(let d=a+1;d<z;d+=first?.84:1.25){
-      const center=(x+r)/2
-      b.box('base',d,center,top-.051,Math.abs(r-x),.078,first?.075:.016,first?white:trim)
-      if(first)b.pole('lamp',d+.38,center,top-.083,.129,.042,0xffebd5)
-      else b.box('lamp',d+.6,center,top-.091,Math.abs(r-x)*.82,.046,.092,0xe4f5ff)
+    const pitch=first?.84:1.25
+    for(let d=a+1;d<z;d+=pitch){
+      b.box('base',d,center,top-.051,span,.078,first?.075:.016,first?ceiling:trim)
+      if(survey.mesh&&d+pitch/2<z)b.box('base',d+pitch/2,center,top-.045,span,.064,first?.05:.012,first?ceiling:trim)
+      if(d+pitch>z)continue
+      if(disc){
+        const at=d+pitch/4
+        b.pole('steel',at,center,top-.068,.165,.108,trim)
+        b.pole('lamp',at,center,top-.127,.129,.032,0xfff7e8)
+      }else{
+        for(const k of [-1,1]){
+          const q=center+k*span*.238
+          b.box('base',d+.6,q,top-.083,span*.34,.064,.113,white)
+          b.box('lamp',d+.6,q,top-.119,span*.318,.022,.076,0xe4f5ff)
+        }
+      }
     }
     for(let d=a+1;d<z;d+=2.5)b.box('steel',d,x-s*.147,top-.47,.025,.81,.016,trim)
     for(const offset of [-44,-24,4,16,36,56]){
@@ -84,25 +102,15 @@ function platform(b:Batch,st:Platform,labels:Signs,a:number,z:number,f:number,ap
     if(d<a+1||d>z-1)continue
     for(const s of [-1,1]){
       const x=m+s*(half+.27),h=top-f
-      b.pole('base',d,x,f+h/2,.46,h,first?0xddd9d0:white)
-      b.pole('steel',d,x,f+.085,.467,.17,trim)
-      for(const [j,color] of [0xd35e95,0x90bb4a,0x399ed3,0x6e71b1].entries()){
-        const y=f+.98+j*.7
-        b.pole('paint',d,x,y,.465,first?.126:.013,first?color:trim)
-        if(first)b.pole('base',d,x,y+.098,.463,.043,color)
+      const shell=(key:string,y:number,r:number,height:number,color:number)=>{
+        if(survey.round===false)b.box(key,d,x,y,r*2,height,r*2,color)
+        else b.pole(key,d,x,y,r,height,color)
       }
-      if(first){
-        // Stacked bands and a stepped tower, an original motif for the
-        // temporary cultural wraps on the round columns.
-        for(const side of [-1,1]){
-          b.box('base',d+side*.469,x,f+1.64,.32,1.14,.024,white)
-          for(let i=0;i<4;i++){
-            b.box('paint',d+side*.489,x,f+1.19+i*.22,.145-i*.019,.213,.016,0x7ababd)
-            b.box('paint',d+side*.492,x,f+1.3+i*.22,.273-i*.03,.041,.021,0x3f89ad)
-          }
-          b.box('paint',d+side*.489,x,f+2.079,.029,.22,.025,0x3f89ad)
-        }
-      }
+      shell('base',f+h/2,.46,h,survey.postColor??white)
+      shell('steel',f+.042,.467,.084,survey.base??trim)
+      for(let j=1;j<5;j++)shell('steel',f+j*h/5,.463,.009,0x666763)
+      b.box('base',d,x+s*.48,f+.40,.112,.19,.14,white)
+      b.box('light',d,x+s*.54,f+.40,.018,.056,.089,0x62cda6)
       if(!i||Math.abs(i)===4)bench(d+3,x,-s)
     }
   }

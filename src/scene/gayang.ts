@@ -3,6 +3,7 @@ import type {Platform} from '../course.ts'
 import {clamp,smoothstep} from '../lines.ts'
 import {HALF,PI,Batch,tint} from './geometry.ts'
 import type {Apron} from './openStation.ts'
+import {stationSurvey} from './station-survey.ts'
 import type {signs} from './signs.ts'
 import {carCentres} from './spare-cars.ts'
 
@@ -145,13 +146,13 @@ function stair(b:Batch,d:number,x:number,dir:number,f:number,labels:Signs){
   for(const s of [-1,1])b.pole('steel',sign,x+s*1.27,f+2.985,.019,.26,steel)
 }
 
-function lighting(b:Batch,a:number,z:number,left:number,right:number,f:number,origin:number,dir:number){
+function lighting(b:Batch,a:number,z:number,left:number,right:number,f:number,origin:number,dir:number,ceiling:number){
   const h=f+3.12,m=(left+right)/2
   // Leave an opening over the flights to the mezzanine.
   const p=origin+dir*26.6,q=origin+dir*32.6,lo=Math.min(p,q),hi=Math.max(p,q)
   const panels=(d0:number,d1:number,x0:number,x1:number)=>{
     // Shadow the panel edges against the screen headers and stair opening.
-    b.sweep('base',d0,d1,[[x0,h,.55],[x0+.22,h],[x1-.22,h],[x1,h,.55]],tint(0xe0e5ec,1.43))
+    b.sweep('base',d0,d1,[[x0,h,.55],[x0+.22,h],[x1-.22,h],[x1,h,.55]],tint(ceiling,1.43))
     for(const delta of [-2.04,-1.27,-.61,.61,1.27,2.04]){
       const x=m+delta
       if(x>x0&&x<x1)b.sweep('base',d0,d1,[[x-.005,h-.009],[x+.005,h-.009]],0x656668)
@@ -186,6 +187,7 @@ function lighting(b:Batch,a:number,z:number,left:number,right:number,f:number,or
 
 function access(b:Batch,st:Platform,labels:Signs,x:number,f:number,other:boolean){
   const dir=b.course.dir,at=(d:number)=>st.d+d*dir
+  const survey=stationSurvey(b.course.line.code,st.stop.code)
   const local=(other?labels.nineFarLocalName:labels.nineLocalName)??labels.nameFor(other)
   const express=(other?labels.nineFarExpressName:labels.nineExpressName)??local
   for(const u of [-57,-3]){
@@ -203,10 +205,10 @@ function access(b:Batch,st:Platform,labels:Signs,x:number,f:number,other:boolean
   }
   for(const u of [-68,-43,-28,-13,8,43,58,73]){
     const d=at(u)
-    b.box('steel',d,x,f+1.56,.64,3.12,.75,0xbcbab1)
-    b.box('steel',d,x,f+.084,.663,.168,.768,0x888a85)
+    b.box('steel',d,x,f+1.56,.64,3.12,.75,survey.postColor??0xbcbab1)
+    b.box('steel',d,x,f+.084,.663,.168,.768,survey.base??0x888a85)
     for(let j=1;j<6;j++)b.box('rubber',d,x,f+.52*j,.647,.011,.757,0x4e514d)
-    b.box('base',d,x,f+1.955,.659,.282,.769,0x325885)
+    b.box('base',d,x,f+1.955,.659,.282,.769,survey.band??0x325885)
     for(const s of [-1,1])b.face(labels.pole,d+s*.389,x,f+1.565,.336,.448,s<0?0:PI)
     b.box('paint',d-.399,x,f+.87,.15,.15,.052,0xb44a3b)
     b.pole('paint',d-.555,x,f+.294,.119,.508,0xb42029)
@@ -234,6 +236,7 @@ function access(b:Batch,st:Platform,labels:Signs,x:number,f:number,other:boolean
 
 export function gayangStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,a:number,z:number,
   f:number,y:number,wall:number,farWall:number,bench:Bench){
+  const survey=stationSurvey(b.course.line.code,st.stop.code)
   const mid=(wall+farWall)/2,lo=mid-13.9,hi=mid+13.9
   for(const [x,sign] of [[lo,1],[hi,-1]]){
     b.sweep('cement',a,z,[[x,-.41,.44],[x,1.15],[x,y,.6]],0x77797c,2.3)
@@ -249,7 +252,7 @@ export function gayangStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,a:
     // Fade the floor under the screens, returning to full light at the bumps.
     const floor=f+.005
     b.sweep('base',a,z,[[left,floor,.42],[left+.48,floor],[x,floor],[right-.48,floor],[right,floor,.42]],
-      0xdadbd6,1,1.5,undefined,d=>.86+.11*Math.cos((d-st.d)*2.09))
+      survey.floor??0xdadbd6,1,1.5,undefined,d=>.86+.11*Math.cos((d-st.d)*2.09))
     b.sweep('ribs',a,z,[[guide-.15,f+.022],[guide+.15,f+.022]],0xffffff,.301)
     for(let i=-81;i<=81;i++){
       const d=st.d+i
@@ -268,7 +271,7 @@ export function gayangStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,a:
       if(dz===t.doors[1]&&Math.abs(d-st.d)>5&&Math.abs((d-st.d)*b.course.dir-29)>6)
         b.box('ribs',d,x,f+.015,.301,.013,right-left-1.55,0xffffff,HALF)
     }
-    lighting(b,a,z,left+.19,right-.19,f,st.d,b.course.dir)
+    lighting(b,a,z,left+.19,right-.19,f,st.d,b.course.dir,survey.ceiling??0xe0e5ec)
     access(b,st,labels,x,f,!!index)
     // Close the back of the platform around the two end stairs. The
     // running track remains open past each side of the stair enclosure.

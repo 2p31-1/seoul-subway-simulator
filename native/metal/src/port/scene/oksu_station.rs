@@ -1,4 +1,5 @@
 //! src/scene/oksu-station.ts
+use super::station_survey::station_survey;
 use super::catenary::{supports, suspension};
 use super::geometry::*;
 use super::open_station::{Apron, Bench};
@@ -84,13 +85,14 @@ fn finishes(b: &Batch, metro: bool) {
 // the enclosed passage at 1:07 and the orange upper platform at 3:03.
 // Heights above the rail, roof sections and member sizes are estimates.
 pub fn oksu_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f: f64, gap: f64, bench: Bench) {
+    let survey = station_survey(&b.course.line.code, &st.stop.code);
     let metro = st.stop.code == "335";
     finishes(b, metro);
     let a = st.d - st.half;
     let z = st.d + st.half;
     let mid = gap / 2.;
     let out = mid - aprons[0].left;
-    let paint = if metro { ORANGE } else { GREEN };
+    let paint = if metro { ORANGE } else { survey.beam.unwrap_or(GREEN) };
     let shoulder = if metro { 5.26 } else { 3.8 };
     let width = if metro { out - 2.15 } else { out };
     let rise = if metro { 5.01 } else { 4.55 };
@@ -142,7 +144,7 @@ pub fn oksu_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 lo,
                 hi,
                 &[P(x - 0.052, y + 0.062), P(x - 0.052, y - 0.06), P(x + 0.052, y - 0.06), P(x + 0.052, y + 0.062)],
-                if metro { 0x755147 } else { GREEN },
+                if metro { 0x755147 } else { paint },
                 1.,
                 3.2,
             );
@@ -180,12 +182,12 @@ pub fn oksu_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                     js::hypot(&[x1 - x0, y1 - y0]) + 0.033,
                     0.394,
                     0.105,
-                    GREEN,
+                    paint,
                     0.,
                     0.,
                     js::atan2(y1 - y0, x1 - x0),
                 );
-                b.rod(Mat::PAINT, on(d, arc(i, 0.394)), on(d, arc(i + 1., 0.394)), 0.044, GREEN, 0.19);
+                b.rod(Mat::PAINT, on(d, arc(i, 0.394)), on(d, arc(i + 1., 0.394)), 0.044, paint, 0.19);
             }
             if truss {
                 let inner = on(d, arc(i, 0.49));
@@ -282,7 +284,7 @@ pub fn oksu_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 chord(pillar);
                 chord((inner + pillar) / 2.);
             } else {
-                b.sweep(Mat::GRIME, lo, hi, &[P(inner, side_roof), P(pillar, side_roof)], 0x51555a, 1., 3.2);
+                b.sweep(Mat::GRIME, lo, hi, &[P(inner, side_roof), P(pillar, side_roof)], survey.ceiling.unwrap_or(0x51555a), 1., 3.2);
             }
         }
         for j in js::range_to(0., bays) {

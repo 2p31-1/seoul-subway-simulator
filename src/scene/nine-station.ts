@@ -1,6 +1,7 @@
 import type {Platform} from '../course.ts'
 import {HALF,PI,tint,type Batch} from './geometry.ts'
 import type {Apron} from './openStation.ts'
+import {stationSurvey} from './station-survey.ts'
 import type {signs} from './signs.ts'
 import {carCentres,chains} from './spare-cars.ts'
 
@@ -16,8 +17,16 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
   const roof=f+3.25,mid=st.d,train=b.course.line.train
   const cars=carCentres(b.course,st)
   const paired=st.siding==='outer'||st.siding==='inner'
-  const enamel=tint(first?0xe5ecf7:0xf5f8fa,3.15)
-  const wallPaint=tint(code===915?0xecf1f4:first?0xf4ecdf:0xfafcfa,3.3)
+  // Platform photographs in docs/photo-audit/airport.md. Keep phase
+  // defaults where a feature is hidden, e.g. by a train or the crowd.
+  const survey=stationSurvey(b.course.line.code,st.stop.code)
+  const round=survey.round??third,cross=survey.lights==='cross'
+  const finish=survey.tile??(code===915?0xecf1f4:first?0xf4ecdf:0xfafcfa)
+  const wallPaint=tint(finish,3.3)
+  const post=tint(survey.postColor??(round?(first?0xe5ecf7:0xf5f8fa):finish),round?3.15:3.3)
+  const base=survey.base??0x484743
+  // Scale observed ceiling colours for the emissive light material.
+  const ceiling=survey.ceiling===undefined?(first?0x95908b:0xa8a6a2):tint(survey.ceiling,.60)
   const pitches=(pitch:number,offset=0)=>{
     const ds:number[]=[]
     for(let d=mid+offset+Math.ceil((a+.5-mid-offset)/pitch)*pitch;d<z-.5;d+=pitch)ds.push(d)
@@ -63,12 +72,13 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
     for(let h=2.97;h<3.25;h+=.044)
       b.sweep('paint',a,z,[[at(.313),f+h],[at(.313),f+h+.013]],0x656771)
     b.sweep('granite',a,z,[[at(.31),f+.006],[at(.46),f+.006]],0x7a7e81)
+    if(code===925)b.sweep('paint',mid-5,mid+5,[[at(2.2),f+.014],[at(2.39),f+.014]],0xb3374a)
     if(code===915)b.sweep('ribs',a,z,[[at(1.82),f+.011],[at(2.12),f+.011]],tint(0xfff8e6,1.64),.3)
     // Six tactile tiles per doorway, aligned to the same rolling-stock
     // coordinates as the sliding leaves, including the opposite platform.
     for(const car of cars)for(const off of train.doors){
       const d=car-off
-      b.sweep('bumps',d-.90,d+.90,[[at(.58),f+.014],[at(.88),f+.014]],tint(0xfff5e6,1.64),.30,2,
+      b.sweep('bumps',d-.90,d+.90,[[at(.58),f+.014],[at(.88),f+.014]],tint(code===924?0xffbf35:0xfff5e6,1.64),.30,2,
         undefined,undefined,false,undefined,d)
       for(const o of [-1,1]){
         const q=d+o*.746
@@ -89,10 +99,15 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
     }
     if(third){
       for(const d of pitches(3,1.5))for(const u of [.87,2.63]){
+        if(cross&&u>2){
+          b.box('steel',d,at(u),roof-.018,1.34,.04,.236,0x77787b)
+          b.box('strip',d,at(u),roof-.04,1.28,.016,.17,0xf3fbff)
+          continue
+        }
         b.box('steel',d,at(u),roof-.018,.674,.04,.674,0x77787b)
         b.box('strip',d,at(u),roof-.04,.59,.016,.59,0xf3fbff)
       }
-    }else if(!first){
+    }else if(!first&&!cross){
       b.sweep('strip',a,z,[[at(1.64),roof-.049],[at(1.81),roof-.049]],0xfafaff)
     }
   }
@@ -105,6 +120,35 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
     for(const side of [-1,1]){
       b.box('steel',d,x+side*w*.39,(roof+level+h/2)/2,.037,roof-level-h/2,.037,0x969698)
     }
+  }
+  // The photographed access bay is fitted into the existing stair footprint.
+  // The escalators are stationary. Rise, pitch and positions are estimated.
+  const escalator=(x:number,d:number,dir:number,width:number)=>{
+    const green=code===936||code===938,along=(t:number)=>d+dir*t
+    const split=code===926||code===934
+    const run=.32,rise=.17,angle=dir*Math.atan(rise/run)
+    for(const side of [-1,1]){
+      const stairs=split&&side<0
+      for(let i=0;i<19;i++){
+        const h=rise*(i+1),at=along(i*run),q=x+side*width*.25
+        b.box(stairs?'granite':'base',at,q,f+h*.5,width*.5,h,run+.002,stairs?0xbab9b8:0x26282c)
+        b.box('steel',at-dir*.137,q,f+h,width*.5,.01,.043,stairs?0xe1ded7:0x5e6060)
+      }
+    }
+    for(const q of [x-width/2,x,x+width/2]){
+      // Inclined side panels with the rubber return curving into the landing.
+      const length=Math.hypot(run,rise)*14
+      b.box('steel',along(7*run),q,f+7*rise+.15,.127,.21,length,0x747779,0,angle)
+      b.box(green?'paint':'glass',along(7*run),q,f+7*rise+.57,.082,.678,length,green?0x168163:0xa3babc,0,angle)
+      b.box('rubber',along(7*run),q,f+7*rise+.97,.123,.079,length,0x1d2223,0,angle)
+      b.box('steel',along(-.22),q,f+.473,.122,.935,.43,0x919393)
+      b.box('rubber',along(-.22),q,f+.97,.126,.081,.46,0x1d2223)
+      b.box('rubber',along(-.453),q,f+.68,.126,.59,.071,0x1d2223)
+      b.box('lamp',along(-.5),q,f+.78,.068,.064,.017,0xffcf57)
+    }
+    b.box('steel',along(-.61),x,f+.012,width+.12,.024,.87,0x858483)
+    b.box('paint',along(6),x,f+1.625,width+.12,3.25,.21,wallPaint)
+    board(along(-.9),x,labels.exit,width,.2*width)
   }
   const stair=(x:number,d:number,dir:number,width:number)=>{
     const rise=.158,run=.295,count=20
@@ -144,11 +188,18 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
     // Diffuse reflected light between the ceiling fixtures. Vary it over
     // the panel bays without adding per-fixture point lights to the scene.
     b.sweep('light',a,z,[[left,roof,.56],[left+1,roof,1.24],[centre,roof,.85],[right-1,roof,1.24],[right,roof,.56]],
-      first?0x95908b:0xa8a6a2,1,.75,undefined,d=>.9-.11*Math.cos((d-mid)*PI/1.5))
+      ceiling,1,.75,undefined,d=>.9-.11*Math.cos((d-mid)*PI/1.5))
     for(let u=1.2;u<width-.4;u+=1.2)
       b.sweep('paint',a,z,[[left+u,roof-.009],[left+u+.016,roof-.009]],0x8f9092)
     for(const d of pitches(1.5))b.box('paint',d,centre,roof-.009,width-.1,.011,.014,0x8f9092)
-    if(!third){
+    if(cross&&!third){
+      // Transverse pairs over the aisle, clear of the column line
+      // and the smaller door lights. Later phases retain square panels.
+      for(const d of pitches(3,1.5))for(const x of island?[left+2.24,right-2.24]:[at(2.44)]){
+        b.box('steel',d,x,roof-.029,1.39,.048,.224,0x868789)
+        for(const o of [-1,1])b.box('strip',d+o*.052,x,roof-.064,1.31,.032,.042,0xfffef9)
+      }
+    }else if(!third){
       const r=first?.64:.45
       b.sweep('base',a,z,[[lightX-r,roof],[lightX-r,roof-.119],[lightX+r,roof-.119],[lightX+r,roof]],0x73757a)
       for(const u of [-1,0,1]){
@@ -171,10 +222,17 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
     const access=island?centre:at(width-1.27)
     for(const dir of [-1,1]){
       const approach=mid+dir*12.89
-      stair(access,mid+dir*14,dir,island?2.24:1.94)
+      if(code===926||code===928||code>=934)escalator(access,mid+dir*14,dir,island?2.64:2.26)
+      else stair(access,mid+dir*14,dir,island?2.24:1.94)
       const dest=code===915?2.12:1.78
       const ends=island?[left+dest,right-dest]:[at(dest),access]
-      b.sweep('bumps',approach-.15,approach+.15,[[ends[0],f+.013],[ends[1],f+.013]],tint(0xfff7ea,1.8),.30)
+      const yellow=code===930||code===935||code===937
+      b.sweep('bumps',approach-.15,approach+.15,[[ends[0],f+.013],[ends[1],f+.013]],tint(yellow?0xf3bd49:0xfff7ea,1.8),.30)
+      if(yellow){
+        const x=island?centre+1.67:access
+        const start=mid+dir*6.5
+        b.sweep('ribs',Math.min(start,approach),Math.max(start,approach),[[x-.15,f+.015],[x+.15,f+.015]],0xf3bd49,.3)
+      }
     }
     for(const d of pitches(6)){
       const t=Math.round(Math.abs(d-mid))
@@ -186,24 +244,69 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
       if(island||t%12===0){
         const x=island?centre:at(width-.54)
         const h=roof-f
-        if(third){
-          b.pole('paint',d,x,f+h/2,.473,h,enamel)
+        if(round){
+          b.pole('paint',d,x,f+h/2,.473,h,post)
           for(const dy of [.14,.91,1.68,2.45,3.22])b.pole('steel',d,x,f+dy,.48,.022,0x757677)
         }else{
-          b.box('paint',d,x,f+h/2,.92,h,1.12,wallPaint)
+          b.box('paint',d,x,f+h/2,.92,h,1.12,post)
           for(const dy of [.82,1.62,2.42])b.box('base',d,x,f+dy,.936,.016,1.14,0x737477)
         }
-        if(third)b.pole('base',d,x,f+.065,.486,.13,0x484743)
-        else b.box('base',d,x,f+.065,.974,.13,1.16,0x484743)
+        if(round)b.pole('base',d,x,f+.065,.486,.13,base)
+        else b.box('base',d,x,f+.065,.974,.13,1.16,base)
         b.face('shadow',d,x,f+.027,2,2,0,0xffffff,-HALF)
+        if(code===913||code===930){
+          const beam=survey.beam===undefined?wallPaint:tint(survey.beam,3.3)
+          b.box('paint',d,centre,roof-.18,width-.68,.36,1.28,beam)
+          if(code===913)for(const o of [-1,1])b.box('strip',d+o*.645,centre,roof-.18,width-.72,.072,.014,0xfefdf1)
+          b.box('steel',d,centre,roof-.365,width-.68,.016,1.29,0x818181)
+        }
+        if(code===932&&t%12===0){
+          b.pole('granite',d,x,f+.064,.98,.128,base)
+          b.pole('paint',d,x,f+.143,1.02,.03,0x9d9c97)
+        }
+        if(code===905&&t%24===0){
+          b.pole('red',d+.63,x,f+.288,.115,.5,0xc22326)
+          b.pole('steel',d+.63,x,f+.58,.035,.09,0x59595c)
+          b.box('rubber',d+.63,x,f+.643,.19,.047,.043,0x2a2a2c)
+        }
+        if(survey.band!==undefined){
+          if(round)b.pole('paint',d,x,f+2.07,.48,.21,survey.band)
+          else b.box('paint',d,x,f+2.07,.932,.21,1.13,survey.band)
+        }
         for(const o of island?[-1,1]:[-s]){
           b.box('steel',d,x+o*.504,f+1.54,.052,.7,.54,0x797b7e)
           b.face(labels.pole,d,x+o*.534,f+1.54,.5,.667,o*HALF)
         }
       }
       if(t===6||t===42){
-        if(island){
+        if(island&&(code===905||code===913||code===920)){
+          const spacing=code===905?[0]:[-.53,.53]
+          for(const offset of spacing){
+            const x=centre+offset
+            for(const o of [-1,1]){
+              const q=d+3+o*.882
+              b.box('base',q,x,f+.21,.522,.42,1.74,code===905?0xa4978d:0x544b47)
+              b.box('paint',q,x,f+.447,.533,.054,1.744,0xd4a25a)
+              for(const h of [.19,.24,.29])for(const side of [-1,1])
+                b.box('rubber',q,x+.262*side,f+h,.006,.011,1.67,0x3e3937)
+            }
+          }
+        }else if(island){
           for(const o of [-1,1])bench(d+3,centre+o*.31,-o)
+        }else if(code===929){
+          const x=at(width-.49)
+          for(const offset of [-.62,0,.62]){
+            b.box('paint',d+offset,x,f+.42,.45,.074,.536,0x96765c)
+            for(const o of [-1,1]){
+              const q=d+offset+o*.273
+              b.box('steel',q,x,f+.57,.47,.046,.034,0xc5c7c6)
+              for(const k of [-1,1])b.box('steel',q,x+k*.21,f+.28,.043,.56,.034,0xc5c7c6)
+            }
+          }
+        }else if(code===906||code===910||code===911){
+          const x=at(width-.36)
+          b.box('steel',d,x,f+.22,.58,.44,3.45,0x97989a)
+          b.box('base',d,x,f+.452,.59,.032,3.47,0xb6b5b3)
         }else bench(d,at(width-.49),s)
       }
     }

@@ -1,4 +1,5 @@
 //! src/scene/guil.ts
+use super::station_survey::station_survey;
 use crate::canvas::{canvas_map, css, Align, Font, Pen, Stack};
 use crate::course::{Course, Platform};
 use crate::geom::{v3, BoxGeometry, Geometry, Matrix4, Vector3};
@@ -381,6 +382,7 @@ fn paint_placard(p: &Pen, w: f64, h: f64, n: usize) {
 // 16R3CetB4Sg, 00:12, 00:37 and 05:18. The outer faces have screen
 // doors. The middle island has open steel barriers with boarding gaps.
 pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
+    let survey = station_survey(&b.course.line.code, &st.stop.code);
     let c = &b.course;
     let Some(g) = guil_limits(c) else { return };
     anyangcheon(b);
@@ -394,6 +396,7 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
         .collect();
     js::sort_by(&mut positions, |x, y| x - y);
     for i in [0., 1., 3.] {
+        let lower = if i == 0. { Default::default() } else { survey };
         let q = guil_axis(c, g, st.d, i);
         let s = if i == 0. { -c.dir } else { c.dir };
         let edge = if i == g.active { st.edge } else { 1.69 };
@@ -412,7 +415,7 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
             1.,
             3.2,
         );
-        b.sweep(Mat::GRANITE, a, z, &[P(l, y - 0.13), P(l, y), P(r, y), P(r, y - 0.13)], 0xdad8ce, 1., 3.2);
+        b.sweep(Mat::GRANITE, a, z, &[P(l, y - 0.13), P(l, y), P(r, y), P(r, y - 0.13)], lower.floor.unwrap_or(0xdad8ce), 1., 3.2);
         let own = [-s];
         for &side in if i == 1. { &[-1., 1.][..] } else { &own } {
             let x = centre + side * (width / 2. - 0.63);
@@ -454,7 +457,7 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
                 0x65b3bb
             }
         };
-        let outer = if i == 0. { 0xc2bacb } else { 0xabb2c2 };
+        let outer = if i == 0. { 0xc2bacb } else { lower.fascia.unwrap_or(0xabb2c2) };
         let boards: Vec<Mat> = (if island { vec![3, 2] } else { vec![4 - i as usize] }).into_iter().map(|n| placard(b, n)).collect();
         let edge_roof = width / 2. + 0.32;
         b.sweep(
@@ -536,7 +539,7 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
                 a,
                 z,
                 &[P(back, q.y - 0.72), P(back, y + 1.03), P(back + s * 0.14, y + 1.03), P(back + s * 0.14, q.y - 0.72)],
-                0xd4d1c6,
+                lower.tile.unwrap_or(0xd4d1c6),
                 2.,
                 3.2,
             );
@@ -561,10 +564,10 @@ pub fn guil_station(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
         for j in (0..34).map(f64::from) {
             let d = a + (j + 0.5) * (z - a) / 34.;
             let col = if island { centre } else { back - s * 0.19 };
-            b.box_(Mat::PAINT, d, col, y + 1.95, 0.24, 4.02, 0.27, if island { 0x8c989b } else { accent });
-            b.box_(Mat::STEEL, d, centre, roof - 0.31, width + 0.36, 0.21, 0.17, 0x858b87);
+            b.box_(Mat::PAINT, d, col, y + 1.95, 0.24, 4.02, 0.27, lower.post_color.unwrap_or(if island { 0x8c989b } else { accent }));
+            b.box_(Mat::STEEL, d, centre, roof - 0.31, width + 0.36, 0.21, 0.17, lower.beam.unwrap_or(0x858b87));
             if !island {
-                b.rod(Mat::STEEL, b.coord(d, col, roof - 1.56), b.coord(d, centre, roof - 0.31), 0.071, 0xabc1be, 0.12);
+                b.rod(Mat::STEEL, b.coord(d, col, roof - 1.56), b.coord(d, centre, roof - 0.31), 0.071, lower.beam.unwrap_or(0xabc1be), 0.12);
             }
             for &sign in if island { &[-1., 1.][..] } else { &own } {
                 let x = centre + sign * (width / 2. - 1.28);

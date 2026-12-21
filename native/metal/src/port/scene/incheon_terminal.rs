@@ -1,4 +1,5 @@
 //! src/scene/incheon-terminal.ts
+use super::station_survey::station_survey;
 use crate::canvas::{Align, Baseline, Font, Pen, canvas_map, css};
 use crate::course::{Course, Platform};
 use crate::js;
@@ -335,6 +336,7 @@ fn concourse(b: &Batch, g: &Layout, f: f64, labels: &Signs) {
 }
 
 pub fn incheon_terminal(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64, leaves: [&Batch; 2], bench: Bench, steps: &Batch) {
+    let survey = station_survey(&b.course.line.code, &st.stop.code);
     let c = &b.course;
     let t = &c.line.train;
     let dir = c.dir;
@@ -356,7 +358,7 @@ pub fn incheon_terminal(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f
             1.5,
             3.2,
         );
-        b.sweep(Mat::GRANITE, a, z, &[P(left, f - 0.15), P(left, f), P(right, f), P(right, f - 0.15)], 0xf4f4ee, 1.54, 3.2);
+        b.sweep(Mat::GRANITE, a, z, &[P(left, f - 0.15), P(left, f), P(right, f), P(right, f - 0.15)], survey.floor.unwrap_or(0xf4f4ee), 1.54, 3.2);
         for d in [a, z] {
             b.box_(Mat::CEMENT, d, (left + right) / 2., (f - 0.56) * 0.5, right - left, f + 0.56, 0.022, 0xabab9e);
         }

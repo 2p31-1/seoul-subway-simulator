@@ -1,4 +1,5 @@
 import type {Course,Platform} from '../course.ts'
+import {stationSurvey} from './station-survey.ts'
 import {smoothstep} from '../lines.ts'
 import {HALF,PI,type Batch} from './geometry.ts'
 import {canvasMap} from './materials.ts'
@@ -143,6 +144,7 @@ function nameboard(b:Batch,number=0){
 // are lower and displaced towards Sindorim. Their railheads share y = 0.
 // Front camera vVKWyFbRGKY 56:08–57:12, rear 11Lu96qJOYE 9:37–9:52.
 export function yeongdeungpoStation(b:Batch,st:Platform,_aprons:Apron[],labels:Labels,f:number,_gap:number,bench:Bench){
+  const survey=stationSurvey(b.course.line.code,st.stop.code)
   const c=b.course,dir=c.dir,at=(t:number)=>st.d+dir*t
   const active=Number(st.platform)-1
   const section=(d:number)=>yeongdeungpoLayout(c,st,d)
@@ -163,7 +165,7 @@ export function yeongdeungpoStation(b:Batch,st:Platform,_aprons:Apron[],labels:L
     }
     const span=half(st.d)*2,x=mid(st.d)
     b.sweep('cement',lo,hi,[[-1,-.48],[-1,h-.13],[1,h-.13],[1,-.48]],0x918d84,.48,3,mid,undefined,false,half)
-    b.sweep('granite',lo,hi,[[-1,h-.14],[-1,h],[1,h],[1,h-.14]],high?0xbbb9ae:0x918e82,.56,3,mid,undefined,false,half)
+    b.sweep('granite',lo,hi,[[-1,h-.14],[-1,h],[1,h],[1,h-.14]],high?survey.floor??0xbbb9ae:0x918e82,.56,3,mid,undefined,false,half)
     for(const end of [a,z])b.box('cement',end,mid(end),(h-.47)/2,half(end)*2,h+.47,.14,0x88847e)
     for(const end of [a,z]){
       const w=half(end)*2-.6
@@ -206,7 +208,7 @@ export function yeongdeungpoStation(b:Batch,st:Platform,_aprons:Apron[],labels:L
     for(const side of [-1,1]){
       const rim=(d:number)=>mid(d)+side*(half(d)-.84)
       b.sweep('strip',l,r,[[-.06,roof-.059],[.06,roof-.059]],0xe0e7df,1,3,rim)
-      b.sweep('base',l,r,[[-.1,roof-.17],[-.1,roof+.16],[.1,roof+.16],[.1,roof-.17]],0x5f676a,1,3,d=>mid(d)+side*(half(d)-.14))
+      b.sweep('base',l,r,[[-.1,roof-.17],[-.1,roof+.16],[.1,roof+.16],[.1,roof-.17]],high?survey.fascia??0x5f676a:0x5f676a,1,3,d=>mid(d)+side*(half(d)-.14))
     }
     for(let t=start+4;t<end;t+=9){
       const d=at(t),q=mid(d),under=t<75
@@ -216,7 +218,7 @@ export function yeongdeungpoStation(b:Batch,st:Platform,_aprons:Apron[],labels:L
       b.box('cement',d,q,(top+h)/2,.73,top-h,.78,0xd3d3c9)
       b.box('paint',d,q,h+.82,.75,1.64,.8,high?0x799e94:0x388b79)
       b.box('paint',d,q,h+1.78,.75,.28,.8,high?0x556b76:0x9d4a4b)
-      b.box('steel',d,q,roof-.16,half(d)*1.93,.25,.21,0x767974)
+      b.box('steel',d,q,roof-.16,half(d)*1.93,.25,.21,high?survey.beam??0x767974:0x767974)
       if(t<end-10&&Math.abs(t-start-4)%36===0){
         for(const s of [-1,1]){
           b.box('base',d,q+s*.42,h+2.07,.1,.78,3.44,0x172733)

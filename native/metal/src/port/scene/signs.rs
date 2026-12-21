@@ -128,6 +128,8 @@ pub struct Signs {
     pub far_pole: SignKey,
     pub platform: SignKey,
     pub far_platform: Option<SignKey>,
+    pub hangang: Option<SignKey>,
+    pub far_hangang: Option<SignKey>,
     pub exit: SignKey,
     pub far_exit: SignKey,
     pub waiting: Option<SignKey>,
@@ -360,8 +362,98 @@ impl Art {
     fn gangnam(&self) -> bool {
         self.line.code == "K2" && self.code() == "222"
     }
+    // Inner circle photographs. The other platform is inferred.
+    fn badge(p: &Pen, x: f64, y: f64, r: f64, color: Ink) {
+        p.set_fill_style(color);
+        p.begin_path();
+        p.arc(x, y, r, 0., 2. * js::PI);
+        p.fill();
+    }
+    fn dangsan_name(&self, p: &Pen, before: Option<&Stop>, after: Option<&Stop>) {
+        let green = hex(0x14613d);
+        p.set_fill_style(hex(0xb3b1a5));
+        p.fill_rect(0., 73., 2048., 96.);
+        p.set_fill_style(green);
+        p.fill_rect(0., 79., 2048., 84.);
+        p.begin_path();
+        p.round_rect(677., 0., 694., 242., 121.);
+        p.fill();
+        p.set_fill_style(WHITE);
+        p.begin_path();
+        p.round_rect(699., 22., 650., 198., 99.);
+        p.fill();
+        Self::badge(p, 772., 121., 56., green);
+        self.text(p, self.code(), 772., 121., 37., WHITE, 97., BOLD);
+        self.text(p, "당 산", 1035., 76., 65., INK, 298., BOLD);
+        self.text(p, "Dangsan", 1035., 139., 34., INK, 254., BOLD);
+        self.text(p, reading("당산"), 1035., 182., 26., INK, 330., BOLD);
+        arrow(p, 638., 121., js::PI, 21., WHITE);
+        for (s, x) in [(after, 96.), (before, 1416.)] {
+            let Some(s) = s else { continue };
+            Self::badge(p, x, 121., 25., WHITE);
+            self.text(p, &s.code, x, 121., 17., green, 43., BOLD);
+            self.text(p, &s.name, x + 144., 121., 39., WHITE, 212., BOLD);
+            self.text(p, &s.en, x + 379., 103., 22., WHITE, 235., BOLD);
+            self.text(p, readings(&s.name).unwrap_or_default(), x + 379., 137., 18., WHITE, 235., BOLD);
+        }
+    }
+    fn dangsan_guide(&self, p: &Pen, dir: f64) {
+        p.set_fill_style(WHITE);
+        p.fill_rect(0., 0., 1792., 176.);
+        Self::badge(p, 79., 88., 64., hex(0x187443));
+        self.text(p, "2", 79., 88., 95., WHITE, 100., BOLD);
+        let (ko, en) = if dir > 0. {
+            ("합정 · 시청 · 왕십리 · 건대입구", "Hapjeong     City Hall     Wangsimni     Konkuk Univ.")
+        } else {
+            ("영등포구청 · 신도림 · 사당 · 강남", "Yeongdeungpo-gu Office     Sindorim     Sadang     Gangnam")
+        };
+        self.text(p, ko, 530., 61., 53., INK, 720., BOLD);
+        self.text(p, en, 530., 123., 29., INK, 720., BOLD);
+        p.set_fill_style(YELLOW);
+        p.fill_rect(914., 0., 373., 176.);
+        self.text(p, "나가는 곳", 1101., 59., 59., INK, 300., BOLD);
+        self.text(p, "Exit       出口", 1101., 126., 35., INK, 272., BOLD);
+        for i in 0..6 {
+            let x = 1330. + 48. * f64::from(i);
+            Self::badge(p, x, 53., 22., INK);
+            Self::badge(p, x, 53., 20., WHITE);
+            self.text(p, &(i + 1).to_string(), x, 53., 30., INK, 34., BOLD);
+        }
+        self.text(p, "⑦~⑬ 번 출구", 1450., 118., 36., INK, 291., BOLD);
+        arrow(p, 1696., 88., -js::PI / 2., 65., INK);
+    }
+    fn park(&self, p: &Pen, dir: f64) {
+        p.set_fill_style(YELLOW);
+        p.fill_rect(0., 0., 384., 576.);
+        arrow(p, if dir > 0. { 63. } else { 321. }, 44., if dir > 0. { js::PI } else { 0. }, 31., INK);
+        let center = if dir > 0. { 231. } else { 153. };
+        self.text(p, "한강공원방면", center, 27., 35., INK, 258., BOLD);
+        self.text(p, "To Hangang Park", center, 65., 25., INK, 257., BOLD);
+        p.set_fill_style(hex(0xece9df));
+        p.fill_rect(0., 90., 384., 390.);
+        p.set_fill_style(hex(0xbcdac3));
+        p.fill_path(&Outline::svg("M0 90H183L0 305Z"));
+        p.set_fill_style(hex(0x91bcdc));
+        p.fill_path(&Outline::svg("M0 90H119L0 198Z"));
+        p.set_fill_style(hex(0xbcbabb));
+        p.fill_path(&Outline::svg("M0 351L226 90H267L0 408Z M68 480L384 119V146L94 480Z M384 398L0 144V151L384 406Z"));
+        p.set_fill_style(hex(0x686972));
+        p.fill_path(&Outline::svg("M86 195L367 383L360 394L78 206Z"));
+        p.set_fill_style(hex(0x296746));
+        p.fill_path(&Outline::svg("M197 258L298 326L280 353L179 285Z"));
+        self.text(p, "한강공원", 111., 149., 21., INK, 114., BOLD);
+        self.text(p, "당산역", 209., 354., 21., INK, 80., BOLD);
+        for (i, (x, y)) in [(276., 388.), (246., 369.), (189., 307.), (216., 252.), (278., 293.), (309., 314.)].into_iter().enumerate() {
+            Self::badge(p, x, y, 14., YELLOW);
+            self.text(p, &(i + 1).to_string(), x, y, 19., INK, 23., BOLD);
+        }
+        self.text(p, "한강공원 연결 보행로", 192., 509., 25., INK, 344., BOLD);
+        self.text(p, "4번 출구 방면", 192., 548., 24., INK, 344., BOLD);
+    }
     fn name(&self, p: &Pen, before: Option<&Stop>, after: Option<&Stop>) {
-        if let Some(plaque) = &self.plaque {
+        if self.line.code == "K2" && self.code() == "237" {
+            self.dangsan_name(p, before, after)
+        } else if let Some(plaque) = &self.plaque {
             (plaque.paint)(p, self.direction, before, after)
         } else if self.yeoju() {
             self.end_board(p, before, after)
@@ -790,7 +882,7 @@ impl Maker<'_> {
             "warning" | "lift-name" | "arrival-sticker" => true,
             "stop" => code == "P144-1",
             "exterior" => art.line.code == "K7" && code == "728",
-            "name" | "reverse" => window,
+            "name" | "reverse" => window || art.line.code == "K2" && code == "237",
             _ => false,
         };
         let key = mat(&name);
@@ -847,6 +939,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     let gangnam = route == "K2" && code == "222";
     let square = gangnam || route == "K8" && code == "821";
     let city_hall = route == "K2" && code == "201";
+    let dangsan = route == "K2" && code == "237";
     let jayang = route == "K7" && code == "728";
     let oksu3 = route == "K3" && code == "335";
     let oksu_rail = route == "Kc" && code == "K114";
@@ -889,7 +982,9 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     });
 
     let plate = art.plaque.as_ref().map(|p| (p.px as usize, p.py as usize));
-    let board_size = plate.unwrap_or(if square {
+    let board_size = plate.unwrap_or(if dangsan {
+        (2048, 242)
+    } else if square {
         (960, 512)
     } else if oksu_rail {
         (920, 320)
@@ -922,14 +1017,20 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         m.make_if(two_faced, "column-back", col_size, 0.71, |a, p| a.pillar(p, a.next.as_ref(), a.prev.as_ref())).unwrap_or(pole);
     let platform = match nine {
         Some(n) => n.platform,
+        None if dangsan => m.make("platform", (1792, 176), 1.23, |a, p| a.dangsan_guide(p, a.course.dir)),
         None => m.make("platform", (1280, 256), 1.23, |a, p| a.ko.platform(p, &a.number, a.next.as_ref(), &a.last, a.course.dir)),
     };
-    let far_platform = m
-        .make_if(jayang || oksu3 || oksu_rail, "platform-back", (1280, 256), 1.23, |a, p| {
+    let far_platform = if dangsan {
+        Some(m.make("platform-back", (1792, 176), 1.23, |a, p| a.dangsan_guide(p, -a.course.dir)))
+    } else {
+        m.make_if(jayang || oksu3 || oksu_rail, "platform-back", (1280, 256), 1.23, |a, p| {
             let number = if a.number == "1" { "2" } else { "1" };
             a.ko.platform(p, number, a.prev.as_ref(), &a.course.stations[0].stop, -a.course.dir)
         })
-        .or(nine.map(|n| n.far_platform));
+        .or(nine.map(|n| n.far_platform))
+    };
+    let hangang = m.make_if(dangsan, "hangang", (384, 576), PLAIN, |a, p| a.park(p, a.course.dir));
+    let far_hangang = m.make_if(dangsan, "hangang-back", (384, 576), PLAIN, |a, p| a.park(p, -a.course.dir));
     let exit = match nine {
         Some(n) => n.exit,
         None => m.make("exit", (1024, 256), 1.18, |a, p| a.ko.exit(p, false)),
@@ -981,7 +1082,14 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     let gaehwa = route == "K9" && code == "901";
     let noryangjin = code == "136" && c.track.han.is_some();
     let lift_name = m.make_if(noryangjin, "lift-name", (768, 272), PLAIN, Art::lift_name);
-    let exterior = if gaehwa {
+    let exterior = if dangsan {
+        m.make("exterior", (1120, 160), PLAIN, |a, p| {
+            p.set_fill_style(hex(0x342f31));
+            p.fill_rect(0., 0., 1120., 160.);
+            a.text(p, "당산", 338., 80., 106., WHITE, 268., BOLD);
+            a.text(p, "Dangsan", 707., 89., 68., WHITE, 398., BOLD);
+        })
+    } else if gaehwa {
         m.make("exterior", (1280, 256), PLAIN, Art::gaehwa_face)
     } else if noryangjin {
         m.make("exterior", (1280, 168), PLAIN, Art::noryangjin_face)
@@ -1027,6 +1135,8 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         far_pole,
         platform,
         far_platform,
+        hangang,
+        far_hangang,
         exit,
         far_exit,
         waiting,
@@ -1095,6 +1205,8 @@ impl Signs {
             far_pole: key("sign-farPole"),
             platform: key("sign-platform"),
             far_platform: Some(key("sign-farPlatform")),
+            hangang: Some(key("sign-hangang")),
+            far_hangang: Some(key("sign-farHangang")),
             exit: key("sign-exit"),
             far_exit: key("sign-farExit"),
             waiting: Some(key("sign-waiting")),
@@ -1165,6 +1277,8 @@ mod tests {
             "farPole" => Some(s.far_pole),
             "platform" => Some(s.platform),
             "farPlatform" => s.far_platform,
+            "hangang" => s.hangang,
+            "farHangang" => s.far_hangang,
             "exit" => Some(s.exit),
             "farExit" => Some(s.far_exit),
             "waiting" => s.waiting,

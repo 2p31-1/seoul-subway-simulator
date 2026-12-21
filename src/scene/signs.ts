@@ -50,6 +50,7 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
   const namwirye=line.code==='K8'&&code==='821'
   const square=gangnam||namwirye
   const cityHall=line.code==='K2'&&code==='201'
+  const dangsan=line.code==='K2'&&code==='237'
   const jayang=line.code==='K7'&&code==='728'
   const oksu3=line.code==='K3'&&code==='335'
   const oksuRail=line.code==='Kc'&&code==='K114'
@@ -64,7 +65,7 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
         const material=kit.material(key)
         material.side=FrontSide
         if(id==='warning'||id==='lift-name'||id==='arrival-sticker'||id==='stop'&&code==='P144-1'||jayang&&id==='exterior'
-          ||(oksu3||ko?.unseo||plaque&&plaque.edge==null)&&(id==='name'||id==='reverse'))material.alphaTest=.48
+          ||(dangsan||oksu3||ko?.unseo||plaque&&plaque.edge==null)&&(id==='name'||id==='reverse'))material.alphaTest=.48
       }
       return key
     }
@@ -120,10 +121,76 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
       text(p,stop.en,x,220,34,col,371)
     }
   }
+  // Dangsan, Line 2. Window and wayfinding boards seen on the inner circle.
+  // The opposite side is inferred. The park is always at the Hapjeong end.
+  function badge(p:Ctx,x:number,y:number,r:number,color:string){
+    p.fillStyle=color;p.beginPath();p.arc(x,y,r,0,2*Math.PI);p.fill()
+  }
+  function dangsanName(p:Ctx,before?:Stop,after?:Stop){
+    const green='#14613d'
+    p.fillStyle='#b3b1a5';p.fillRect(0,73,2048,96)
+    p.fillStyle=green;p.fillRect(0,79,2048,84)
+    p.beginPath();p.roundRect(677,0,694,242,121);p.fill()
+    p.fillStyle=white;p.beginPath();p.roundRect(699,22,650,198,99);p.fill()
+    badge(p,772,121,56,green)
+    text(p,code,772,121,37,white,97)
+    text(p,'당 산',1035,76,65,ink,298)
+    text(p,'Dangsan',1035,139,34,ink,254)
+    text(p,readings['당산'],1035,182,26,ink,330)
+    arrow(p,638,121,Math.PI,21,white)
+    for(const [station,x] of [[after,96],[before,1416]] as const){
+      if(!station)continue
+      badge(p,x,121,25,white)
+      text(p,station.code,x,121,17,green,43)
+      text(p,station.name,x+144,121,39,white,212)
+      text(p,station.en,x+379,103,22,white,235)
+      text(p,readings[station.name]??'',x+379,137,18,white,235)
+    }
+  }
+  function dangsanGuide(p:Ctx,dir:number){
+    p.fillStyle=white;p.fillRect(0,0,1792,176)
+    badge(p,79,88,64,'#187443')
+    text(p,'2',79,88,95,white,100)
+    text(p,dir>0?'합정 · 시청 · 왕십리 · 건대입구':'영등포구청 · 신도림 · 사당 · 강남',530,61,53,ink,720)
+    text(p,dir>0?'Hapjeong     City Hall     Wangsimni     Konkuk Univ.':'Yeongdeungpo-gu Office     Sindorim     Sadang     Gangnam',530,123,29,ink,720)
+    p.fillStyle=yellow;p.fillRect(914,0,373,176)
+    text(p,'나가는 곳',1101,59,59,ink,300)
+    text(p,'Exit       出口',1101,126,35,ink,272)
+    for(let i=0;i<6;i++){
+      const x=1330+48*i
+      badge(p,x,53,22,ink);badge(p,x,53,20,white)
+      text(p,String(i+1),x,53,30,ink,34)
+    }
+    text(p,'⑦~⑬ 번 출구',1450,118,36,ink,291)
+    arrow(p,1696,88,-Math.PI/2,65,ink)
+  }
+  function park(p:Ctx,dir:number){
+    p.fillStyle=yellow;p.fillRect(0,0,384,576)
+    arrow(p,dir>0?63:321,44,dir>0?Math.PI:0,31,ink)
+    const center=dir>0?231:153
+    text(p,'한강공원방면',center,27,35,ink,258)
+    text(p,'To Hangang Park',center,65,25,ink,257)
+    // Schematic only. The bridge crosses the riverside highway northwest of exit 4.
+    p.fillStyle='#ece9df';p.fillRect(0,90,384,390)
+    p.fillStyle='#bcdac3';p.fill(new Path2D('M0 90H183L0 305Z'))
+    p.fillStyle='#91bcdc';p.fill(new Path2D('M0 90H119L0 198Z'))
+    p.fillStyle='#bcbabb';p.fill(new Path2D('M0 351L226 90H267L0 408Z M68 480L384 119V146L94 480Z M384 398L0 144V151L384 406Z'))
+    p.fillStyle='#686972';p.fill(new Path2D('M86 195L367 383L360 394L78 206Z'))
+    p.fillStyle='#296746';p.fill(new Path2D('M197 258L298 326L280 353L179 285Z'))
+    text(p,'한강공원',111,149,21,ink,114)
+    text(p,'당산역',209,354,21,ink,80)
+    for(const [i,[x,y]] of [[276,388],[246,369],[189,307],[216,252],[278,293],[309,314]].entries()){
+      badge(p,x,y,14,yellow)
+      text(p,String(i+1),x,y,19,ink,23)
+    }
+    text(p,'한강공원 연결 보행로',192,509,25,ink,344)
+    text(p,'4번 출구 방면',192,548,24,ink,344)
+  }
   const nine=!st.outside&&(line.code==='K9'||line.code==='K9X')?nineSigns(c,st,net.K9?.stops??line.stops,links,make):undefined
-  const boardWidth=plaque?.px??(square?960:oksuRail?920:1536)
-  const boardHeight=plaque?.py??(square?512:oksu3?256:320)
+  const boardWidth=dangsan?2048:plaque?.px??(square?960:oksuRail?920:1536)
+  const boardHeight=dangsan?242:plaque?.py??(square?512:oksu3?256:320)
   function paintKorean(p:Ctx,before?:Stop,after?:Stop){
+    if(dangsan)return dangsanName(p,before,after)
     if(plaque)return plaque.paint(p,direction,before,after)
     if(yeoju)return endBoard(p,before,after)
     if(square)return enamel(p,before,after)
@@ -173,7 +240,7 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
   },.71)
   const farPole=(jayang||cityHall||column)&&ko?make('column-back',colWidth,colHeight,p=>
     column?column.paint(p,colDirection,next,prev):ko.pillar(p,colDirection,next,prev),.71):pole
-  const platform=nine?.platform??make('platform',1280,256,(p,w,h)=>{
+  const platform=dangsan?make('platform',1792,176,p=>dangsanGuide(p,c.dir),1.23):nine?.platform??make('platform',1280,256,(p,w,h)=>{
     p.fillStyle=dark;p.fillRect(0,0,w,h)
     if(ko)return ko.platform(p,number,next,last,c.dir)
     p.fillStyle=line.color;p.fillRect(0,211,w,45);p.fillRect(0,0,174,h)
@@ -184,8 +251,10 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     text(p,route.name,202,232,29,dark,427,'left',750)
     text(p,route.en,w-25,233,27,dark,544,'right',690,true)
   },1.23)
-  const farPlatform=(jayang||oksu3||oksuRail)&&ko?make('platform-back',1280,256,p=>
+  const farPlatform=dangsan?make('platform-back',1792,176,p=>dangsanGuide(p,-c.dir),1.23):(jayang||oksu3||oksuRail)&&ko?make('platform-back',1280,256,p=>
     ko.platform(p,number==='1'?'2':'1',prev,c.stations[0].stop,-c.dir),1.23):nine?.farPlatform
+  const hangang=dangsan?make('hangang',384,576,p=>park(p,c.dir)):undefined
+  const farHangang=dangsan?make('hangang-back',384,576,p=>park(p,-c.dir)):undefined
   const exit=nine?.exit??make('exit',1024,256,(p,w,h)=>{
     if(ko)return ko.exit(p)
     p.fillStyle='#ffda27';p.fillRect(0,0,w,h)
@@ -460,7 +529,11 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     p.fillStyle=ivory;p.fillRect(43,172,682,5)
     text(p,'Noryangjin Station  鷺梁津驛',384,222,49,ivory,675)
   }):undefined
-  const exterior=gaehwa?make('exterior',1280,256,(p,w,h)=>{
+  const exterior=dangsan?make('exterior',1120,160,p=>{
+    p.fillStyle='#342f31';p.fillRect(0,0,1120,160)
+    text(p,'당산',338,80,106,white,268)
+    text(p,'Dangsan',707,89,68,white,398)
+  }):gaehwa?make('exterior',1280,256,(p,w,h)=>{
     p.fillStyle='#252b30';p.fillRect(0,0,w,h)
     disc(p,line,w*.135,h/2,91,'9')
     text(p,'개화역',521,127,159,ivory,447)
@@ -503,7 +576,7 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     text(p,'emart',w/2,h/2,157,'#3a3a35',w*.96,'center',800,true)
   }):undefined
   return {...nine,name,nameFor,plaque,cityGlass,exterior,liftName,warning,store,ads,towerAd,gangnamGuide,updateBoard,
-    column,pole,farPole,platform,farPlatform,exit,farExit,waiting,daiso,office,yongsanTransfer,
+    column,pole,farPole,platform,farPlatform,hangang,farHangang,exit,farExit,waiting,daiso,office,yongsanTransfer,
     map,led,stop,indicator,updateGuide,car,operator,mall,header,farHeader,wayfinding,
     korail,refreshLanguage,dispose:()=>kit.remove(keys)}
 }

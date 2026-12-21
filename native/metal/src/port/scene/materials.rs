@@ -83,6 +83,24 @@ fn reflection(c: &Pen, w: f64, h: f64) {
     c.set_fill_style(gr);
     c.fill_rect(0., 0., w, h);
 }
+fn dangsan_floor(c: &Pen, w: f64, h: f64) {
+    c.set_fill_style(css("#5c584e"));
+    c.fill_rect(0., 0., w, h);
+    let stone = ["#d3cec1", "#c9c5bc", "#cfcbbe", "#c7c1b7"];
+    for i in 0..4 {
+        for j in 0..4 {
+            let (x, y) = (i as f64 * 64., j as f64 * 64.);
+            c.set_fill_style(css("#6f6b64"));
+            c.fill_rect(x, y, 20., 20.);
+            c.set_fill_style(css(stone[(i + 2 * j) % 4]));
+            c.fill_rect(x + 21., y, 42., 20.);
+            c.set_fill_style(css(stone[(2 * i + j + 1) % 4]));
+            c.fill_rect(x, y + 21., 20., 42.);
+            c.set_fill_style(css(stone[(i + j + 2) % 4]));
+            c.fill_rect(x + 21., y + 21., 42., 42.);
+        }
+    }
+}
 fn draw_tactile(c: &Pen, w: f64, h: f64, bump: bool) {
     c.set_fill_style(css("#f0ad26"));
     c.fill_rect(0., 0., w, h);
@@ -181,6 +199,11 @@ impl Surfaces {
             let name = if bump { "bumps" } else { "ribs" };
             kit.set(name, Material { map: texture.clone(), bump_map: texture, bump_scale: 0.04, ..standard(0.49, 0.) });
         }
+        let paving = Some(Arc::new(canvas_map(256., 256., dangsan_floor).repeating()));
+        kit.set(
+            "dangsan-floor",
+            Material { map: paving.clone(), bump_map: paving, bump_scale: 0.008, ..standard(0.43, 0.) },
+        );
         for (key, name) in PHOTOGRAPHS {
             let photo = |kind: &str| {
                 let mut t = Texture::file(&format!("materials/{name}_{kind}.jpg")).repeating();

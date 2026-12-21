@@ -2,6 +2,7 @@ import type {Platform} from '../course.ts'
 import type {Batch} from './geometry.ts'
 import type {Apron} from './openStation.ts'
 import type {signs} from './signs.ts'
+import {stationSurvey} from './station-survey.ts'
 import {support,supports} from './catenary.ts'
 
 type Labels=ReturnType<typeof signs>
@@ -47,6 +48,7 @@ function workshops(b:Batch,ground:number){
 }
 
 export function jangamStation(b:Batch,st:Platform,apron:Apron,labels:Labels,f:number){
+  const survey=stationSurvey(b.course.line.code,st.stop.code)
   const c=b.course,s=c.dir,a=st.d-st.half,z=st.d+st.half
   const at=(t:number)=>st.d+t*s
   const back=s>0?apron.right:apron.left,mid=(apron.left+apron.right)/2
@@ -56,7 +58,8 @@ export function jangamStation(b:Batch,st:Platform,apron:Apron,labels:Labels,f:nu
   // Leave the back of the platform open at the entrance passage.
   const end=s>0?back+.27:2.55,start=s>0?-2.55:back-.27
   b.sweep('cement',a,z,[[start,ground-.17],[start,-.42],[end,-.42],[end,ground-.17]],0x94958e,2)
-  for(const [l,r] of [[-st.half,-26.8],[-20.4,st.half]]){
+  const bayWidth=survey.tile===undefined?0:7.64
+  for(const [l,r] of [[-st.half,-26.8],[-20.4+bayWidth,st.half]]){
     const u=Math.min(at(l),at(r)),v=Math.max(at(l),at(r))
     for(const y of [.24,.7,1.2])b.sweep('steel',u,v,[[back,f+y],[back,f+y+.05],[back-s*.048,f+y+.05]],steel)
     for(let t=l;t<=r;t+=1.83)b.box('base',at(t),back,f+.61,.063,1.22,.062,steel)
@@ -67,15 +70,15 @@ export function jangamStation(b:Batch,st:Platform,apron:Apron,labels:Labels,f:nu
     for(const y of [.24,.7,1.2])b.box('steel',at(t),mid,f+y,3.1,.055,.055,steel)
   }
   const near=s*1.06,outer=back+s*.48
-  b.sweep('base',a,z,[[near,4.93],[outer,4.68],[outer,4.53],[near,4.78],[near,4.93]],0xbdc2be)
+  b.sweep('base',a,z,[[near,4.93],[outer,4.68],[outer,4.53],[near,4.78],[near,4.93]],survey.ceiling??0xbdc2be)
   for(const x of [near,outer])b.sweep('paint',a,z,[[x,4.55],[x,4.91],[x+.06,4.91]],steel)
   for(let j=-10;j<=10;j++){
-    const d=at(j*8.17),x=back-s*.21
+    const d=at(j*8.17),x=back+s*(j===-2&&bayWidth>0 ? .09 : -.21)
     if(j!==-3){
       b.box('base',d,x,(4.6+f)/2,.164,4.6-f,.17,cream)
-      b.rod('steel',b.coord(d,x,3.61),b.coord(d,mid,4.51),.085,steel,.09)
+      b.rod('steel',b.coord(d,x,3.61),b.coord(d,mid,4.51),.085,survey.beam??steel,.09)
     }
-    b.box('base',d,mid,4.53,4.15,.174,.138,steel)
+    b.box('base',d,mid,4.53,4.15,.174,.138,survey.beam??steel)
     for(const k of [-1,1])b.box('lamp',d+k*1.95,mid,4.42,.13,.062,3.68,0xe3f3ff)
     if(j%4===0){
       for(const k of [-1,1])b.box('steel',d,mid+k*.83,4.26,.045,.44,.045,steel)
@@ -83,6 +86,19 @@ export function jangamStation(b:Batch,st:Platform,apron:Apron,labels:Labels,f:nu
       b.face(labels.platform,d-.075,mid,3.78,2.32,.51,0)
       b.face(labels.platform,d+.075,mid,3.78,2.32,.51,Math.PI)
     }
+  }
+  // Pink tiled wall and burnt-orange wall seats beside the exit.
+  // The photograph shows one seating bay. Its chainage is estimated.
+  if(survey.tile!==undefined){
+    const bay=at(-20.4+bayWidth/2)
+    b.box('tile',bay,back+s*.09,f+1.66,.18,3.32,bayWidth,survey.tile)
+    for(const k of [-1,1]){
+      const d=bay+k*1.44
+      b.box('paint',d,back-s*.25,f+.45,.476,.069,2.74,0xb4552a)
+      b.box('paint',d,back-s*.039,f+.83,.078,.16,2.74,0xb4552a)
+      for(const end of [-1,1])b.box('steel',d+end*1.07,back-s*.2,f+.218,.268,.436,.055,steel)
+    }
+    b.face(labels.nameFor(false),bay,back-s*.006,f+1.84,4.42,.83,-s*Math.PI/2)
   }
   const hall=at(-23.6),x=s*36.5
   b.box('cement',hall,x,(ground+5.28)/2,14.8,5.28-ground,27.8,cream)

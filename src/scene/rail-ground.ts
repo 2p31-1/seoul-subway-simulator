@@ -417,13 +417,14 @@ export function railCrosshead(b:Batch,d:number,x:number,top:number,w:number,h:nu
 export function railViaduct(b:Batch,a:number,z:number,left:Axis,right:Axis,gravel=false,platform?:Platform){
   const c=b.course
   const centre=(d:number)=>(left(d)+right(d))*.5
-  const university=platform&&konkuk(c,platform)
+  const dangsan=c.line.code==='K2'&&platform?.stop.code==='237'
+  const suspended=platform&&(dangsan||konkuk(c,platform))
   const width=(d:number)=>right(d)-left(d)+(platform?10.48:5.48)
-  // At Konkuk the station supplies the side slabs with stair openings.
-  const slab=university?(d:number)=>right(d)-left(d)+2*platform.edge:width
+  // At Konkuk and Dangsan the station supplies the side slabs with stair openings.
+  const slab=suspended?(d:number)=>right(d)-left(d)+2*platform.edge:width
   // The crossheads meet its floor in the middle and the platform slab
   // at either end. Keep the same pier grid across the platform limits.
-  const hall=university?hallHalf:platform?.stop.name==='성수'?69:platform&&['뚝섬','구의','강변','잠실나루'].includes(platform.stop.name)?49:0
+  const hall=dangsan?84:suspended?hallHalf:platform?.stop.name==='성수'?69:platform&&['뚝섬','구의','강변','잠실나루'].includes(platform.stop.name)?49:0
   b.sweep('cement',a,z,[[-.5,-1.56],[-.5,-1.18],[.5,-1.18],[.5,-1.56],[-.5,-1.56]],
     0xb7b6af,2,2.5,centre,undefined,false,slab)
   const deck=railDecks(c).find(p=>(a+z)*.5>=p.a&&(a+z)*.5<p.z)
@@ -446,7 +447,7 @@ export function railViaduct(b:Batch,a:number,z:number,left:Axis,right:Axis,grave
     const {d,posts}=site,x=centre(d),half=width(d)*.5-.18
     const lo=Math.min(-half,posts[0]-1.7),hi=Math.max(half,posts[posts.length-1]+1.7)
     const underHall=platform&&hall&&Math.abs(d-platform.d)<hall
-    const ceiling=underHall?(university?hallBase:-4.90):-1.53
+    const ceiling=underHall?(suspended?hallBase:-4.90):-1.53
     const soffit=railCrosshead(b,d,x+(lo+hi)*.5,ceiling,hi-lo,.92,2.2,0xbdb9b2)
     const top=soffit+.05
     for(const at of posts){

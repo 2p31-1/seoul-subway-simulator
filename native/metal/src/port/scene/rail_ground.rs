@@ -628,17 +628,19 @@ pub fn rail_crosshead(b: &Batch, d: f64, x: f64, top: f64, w: f64, mut h: f64, m
 pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: bool, platform: Option<&Platform>) {
     let c = &*b.course;
     let centre = |d: f64| (left(d) + right(d)) * 0.5;
-    let university = platform.is_some_and(|p| konkuk(c, p));
+    let dangsan = c.line.code == "K2" && platform.is_some_and(|p| p.stop.code == "237");
+    let suspended = dangsan || platform.is_some_and(|p| konkuk(c, p));
     let width = |d: f64| right(d) - left(d) + if platform.is_some() { 10.48 } else { 5.48 };
-    // At Konkuk the station supplies the side slabs with stair openings.
+    // At Konkuk and Dangsan the station supplies the side slabs with stair openings.
     let slab = |d: f64| match platform {
-        Some(p) if university => right(d) - left(d) + 2. * p.edge,
+        Some(p) if suspended => right(d) - left(d) + 2. * p.edge,
         _ => width(d),
     };
     // The crossheads meet its floor in the middle and the platform slab
     // at either end. Keep the same pier grid across the platform limits.
     let hall = match platform {
-        _ if university => HALL_HALF,
+        _ if dangsan => 84.,
+        _ if suspended => HALL_HALF,
         Some(p) if p.stop.name == "성수" => 69.,
         Some(p) if ["뚝섬", "구의", "강변", "잠실나루"].contains(&p.stop.name.as_str()) => 49.,
         _ => 0.,
@@ -688,7 +690,7 @@ pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: 
         let lo = js::min(-half, posts[0] - 1.7);
         let hi = js::max(half, posts[posts.len() - 1] + 1.7);
         let under_hall = platform.is_some_and(|p| js::truthy(hall) && (d - p.d).abs() < hall);
-        let ceiling = if under_hall { if university { HALL_BASE } else { -4.90 } } else { -1.53 };
+        let ceiling = if under_hall { if suspended { HALL_BASE } else { -4.90 } } else { -1.53 };
         let soffit = rail_crosshead(b, d, x + (lo + hi) * 0.5, ceiling, hi - lo, 0.92, 2.2, 0xbdb9b2);
         let top = soffit + 0.05;
         for at in posts {

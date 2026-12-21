@@ -1,4 +1,5 @@
 //! src/scene/dobong.ts
+use super::station_survey::station_survey;
 use super::catenary::{support, supports};
 use super::geometry::*;
 use super::open_station::Apron;
@@ -57,6 +58,7 @@ fn workshops(b: &Batch, ground: f64) {
     shed(6583., -15055., 2.789, 59., 26., 7.95, 4.);
 }
 pub fn jangam_station(b: &Batch, st: &Platform, apron: &Apron, labels: &Signs, f: f64) {
+    let survey = station_survey(&b.course.line.code, &st.stop.code);
     let c = &*b.course;
     let s = c.dir;
     let a = st.d - st.half;
@@ -71,7 +73,8 @@ pub fn jangam_station(b: &Batch, st: &Platform, apron: &Apron, labels: &Signs, f
     let end = if s > 0. { back + 0.27 } else { 2.55 };
     let start = if s > 0. { -2.55 } else { back - 0.27 };
     b.sweep(Mat::CEMENT, a, z, &[P(start, ground - 0.17), P(start, -0.42), P(end, -0.42), P(end, ground - 0.17)], 0x94958e, 2., 3.2);
-    for [l, r] in [[-st.half, -26.8], [-20.4, st.half]] {
+    let bay_width = if survey.tile.is_some() { 7.64 } else { 0. };
+    for [l, r] in [[-st.half, -26.8], [-20.4 + bay_width, st.half]] {
         let u = js::min(at(l), at(r));
         let v = js::max(at(l), at(r));
         for y in [0.24, 0.7, 1.2] {
@@ -92,18 +95,18 @@ pub fn jangam_station(b: &Batch, st: &Platform, apron: &Apron, labels: &Signs, f
     }
     let near = s * 1.06;
     let outer = back + s * 0.48;
-    b.sweep(Mat::BASE, a, z, &[P(near, 4.93), P(outer, 4.68), P(outer, 4.53), P(near, 4.78), P(near, 4.93)], 0xbdc2be, 1., 3.2);
+    b.sweep(Mat::BASE, a, z, &[P(near, 4.93), P(outer, 4.68), P(outer, 4.53), P(near, 4.78), P(near, 4.93)], survey.ceiling.unwrap_or(0xbdc2be), 1., 3.2);
     for x in [near, outer] {
         b.sweep(Mat::PAINT, a, z, &[P(x, 4.55), P(x, 4.91), P(x + 0.06, 4.91)], STEEL, 1., 3.2);
     }
     for j in js::range_to(-10., 10.) {
         let d = at(j * 8.17);
-        let x = back - s * 0.21;
+        let x = back + s * if j == -2. && bay_width > 0. { 0.09 } else { -0.21 };
         if j != -3. {
             b.box_(Mat::BASE, d, x, (4.6 + f) / 2., 0.164, 4.6 - f, 0.17, CREAM);
-            b.rod(Mat::STEEL, b.coord(d, x, 3.61), b.coord(d, mid, 4.51), 0.085, STEEL, 0.09);
+            b.rod(Mat::STEEL, b.coord(d, x, 3.61), b.coord(d, mid, 4.51), 0.085, survey.beam.unwrap_or(STEEL), 0.09);
         }
-        b.box_(Mat::BASE, d, mid, 4.53, 4.15, 0.174, 0.138, STEEL);
+        b.box_(Mat::BASE, d, mid, 4.53, 4.15, 0.174, 0.138, survey.beam.unwrap_or(STEEL));
         for k in [-1., 1.] {
             b.box_(Mat::LAMP, d + k * 1.95, mid, 4.42, 0.13, 0.062, 3.68, 0xe3f3ff);
         }
@@ -115,6 +118,19 @@ pub fn jangam_station(b: &Batch, st: &Platform, apron: &Apron, labels: &Signs, f
             b.face(labels.platform, d - 0.075, mid, 3.78, 2.32, 0.51, 0., WHITE, 0.);
             b.face(labels.platform, d + 0.075, mid, 3.78, 2.32, 0.51, js::PI, WHITE, 0.);
         }
+    }
+    if let Some(tile) = survey.tile {
+        let bay = at(-20.4 + bay_width / 2.);
+        b.box_(Mat::TILE, bay, back + s * 0.09, f + 1.66, 0.18, 3.32, bay_width, tile);
+        for k in [-1., 1.] {
+            let d = bay + k * 1.44;
+            b.box_(Mat::PAINT, d, back - s * 0.25, f + 0.45, 0.476, 0.069, 2.74, 0xb4552a);
+            b.box_(Mat::PAINT, d, back - s * 0.039, f + 0.83, 0.078, 0.16, 2.74, 0xb4552a);
+            for end in [-1., 1.] {
+                b.box_(Mat::STEEL, d + end * 1.07, back - s * 0.2, f + 0.218, 0.268, 0.436, 0.055, STEEL);
+            }
+        }
+        b.face(labels.name_for(false), bay, back - s * 0.006, f + 1.84, 4.42, 0.83, -s * js::PI / 2., WHITE, 0.);
     }
     let hall = at(-23.6);
     let x = s * 36.5;

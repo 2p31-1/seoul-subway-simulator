@@ -1,6 +1,7 @@
 import type {Course,Platform} from '../course.ts'
 import type {Apron} from './openStation.ts'
 import type {signs} from './signs.ts'
+import {stationSurvey,type Survey} from './station-survey.ts'
 import {type Batch,HALF,PI} from './geometry.ts'
 import {guroLayout,guroStation} from './guro-yard.ts'
 
@@ -48,7 +49,8 @@ function flight(b:Batch,at:Distance,q:number,start:number,end:number,w:number,f:
 }
 
 function canopy(b:Batch,at:Distance,apron:Apron,q:number,front:number,end:number,f:number,
-  active:boolean,labels:Signs,bench:Bench){
+  active:boolean,labels:Signs,bench:Bench,survey:Survey){
+  const framePaint=survey.beam??green
   const w=apron.right-apron.left
   const ridge=5.23,h=4.77,navy=0x356a9f
   // Leave the centre clear above the glazed stairs, preserving the
@@ -64,17 +66,17 @@ function canopy(b:Batch,at:Distance,apron:Apron,q:number,front:number,end:number
     const a=Math.min(at(-101.5),at(end)),z=Math.max(at(-101.5),at(end))
     b.sweep('base',a,z,[[edge,h-.284],[edge,h+.041],[edge-side*.06,h+.041]],navy)
     const strip=edge-side*1.05
-    b.sweep('steel',a,z,[[strip-.1,h-.23],[strip-.1,h-.08],[strip+.1,h-.08],[strip+.1,h-.23]],green)
+    b.sweep('steel',a,z,[[strip-.1,h-.23],[strip-.1,h-.08],[strip+.1,h-.08],[strip+.1,h-.23]],framePaint)
     for(let t=-99.8;t<end-1.6;t+=3.3)b.box('lamp',at(t),strip,h-.257,.142,.058,3.07,0xd9e7ed)
   }
   for(let i=0;i<29;i++){
     const t=-98.2+i*7.13,d=at(t)
     if(Math.abs(t-front)<15.25)continue
-    b.box('paint',d,q,(h+f)/2,.34,h-f,.34,green)
-    b.box('steel',d,q,f+.29,.42,.58,.42,0x85898a)
-    b.box('base',d,q,h-.102,w+.56,.18,.159,green)
+    b.box('paint',d,q,(h+f)/2,.34,h-f,.34,survey.postColor??green)
+    b.box('steel',d,q,f+.29,.42,.58,.42,survey.base??0x85898a)
+    b.box('base',d,q,h-.102,w+.56,.18,.159,framePaint)
     for(const side of [-1,1]){
-      b.rod('paint',b.coord(d,q,h-1.27),b.coord(d,q+side*1.58,h-.18),.088,green,.127)
+      b.rod('paint',b.coord(d,q,h-1.27),b.coord(d,q+side*1.58,h-.18),.088,framePaint,.127)
       b.face(labels.pole,d,q+side*.176,f+1.6,.311,.51,side*HALF)
     }
     const pos=at(t+3.58)
@@ -103,6 +105,7 @@ function canopy(b:Batch,at:Distance,apron:Apron,q:number,front:number,end:number
 // Relative to the shared platform centre. Positive t points towards
 // Guil / Gasan; u is positive towards Gyeongin-ro (platform 1).
 export function buildGuro(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:number,bench:Bench){
+  const survey=stationSurvey(b.course.line.code,st.stop.code)
   const c=b.course,s=c.dir,d=guroStation(c)!
   const at=(t:number)=>d+t*s
   const {positions:p,player}=guroLayout(c,d)!
@@ -242,6 +245,6 @@ export function buildGuro(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:numb
       for(let t=-105;t<=105;t+=2)beam(t,u,f+.59,.061,1.18,.061,frame)
     }
     const active=player<9&&Math.abs(q)<width/2+st.edge+.01
-    canopy(b,at,apron,q,front,end-16.7,f,active,labels,bench)
+    canopy(b,at,apron,q,front,end-16.7,f,active,labels,bench,survey)
   }
 }

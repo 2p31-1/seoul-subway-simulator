@@ -1,4 +1,5 @@
 import type {Course,Platform} from '../course.ts'
+import {stationSurvey} from './station-survey.ts'
 import {smoothstep} from '../lines.ts'
 import {spacing} from '../seoul/track-spacing.ts'
 import {stop as buffer} from './buffer-stop-model.ts'
@@ -229,6 +230,7 @@ function concourse(b:Batch,g:ReturnType<typeof layout>,f:number,labels:Labels){
 }
 
 export function incheonTerminal(b:Batch,st:Platform,labels:Labels,f:number,gap:number,leaves:[Batch,Batch],bench:Bench,steps:Batch){
+  const survey=stationSurvey(b.course.line.code,st.stop.code)
   const c=b.course,t=c.line.train,dir=c.dir,e=st.edge
   const g=layout(c,st,gap),{x,at,roads}=g
   const side=gap+4.32+e
@@ -236,7 +238,7 @@ export function incheonTerminal(b:Batch,st:Platform,labels:Labels,f:number,gap:n
     const a=Math.min(at(u),at(v)),z=Math.max(at(u),at(v))
     const left=Math.min(x(l),x(r)),right=Math.max(x(l),x(r))
     b.sweep('cement',a,z,[[left,-.56,.32],[left,f-.13,.64],[right,f-.13,.64],[right,-.56,.32]],0x9c9a91,1.5)
-    b.sweep('granite',a,z,[[left,f-.15],[left,f],[right,f],[right,f-.15]],0xf4f4ee,1.54)
+    b.sweep('granite',a,z,[[left,f-.15],[left,f],[right,f],[right,f-.15]],survey.floor??0xf4f4ee,1.54)
     for(const d of [a,z])b.box('cement',d,(left+right)/2,(f-.56)*.5,right-left,f+.56,.022,0xabab9e)
   }
   // Island ways 231020827 + 625094674 and side platform 625094675.

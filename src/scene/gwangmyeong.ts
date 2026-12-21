@@ -1,3 +1,4 @@
+import {stationSurvey,type Survey} from './station-survey.ts'
 import {HALF,PI,type Batch} from './geometry.ts'
 import {canvasMap} from './materials.ts'
 import {railCentre} from './turnout.ts'
@@ -100,13 +101,13 @@ function blade(b:Batch,n:number){
   return key
 }
 
-function platform(b:Batch,hall:Layout,l:number,r:number,h:number,numbers:number[],labels:Signs,bench:Bench){
+function platform(b:Batch,hall:Layout,l:number,r:number,h:number,numbers:number[],labels:Signs,bench:Bench,survey:Survey){
   const {start,end,center}=hall
+  const shuttle=numbers.length===1
   const x=(l+r)/2
   b.sweep('cement',start,end,[[l,-.46],[l,h-.16],[r,h-.16],[r,-.46]],0xaaa99f,2.3)
-  b.sweep('granite',start,end,[[l,h-.17],[l,h],[r,h],[r,h-.17]],0xe7e4df,2)
+  b.sweep('granite',start,end,[[l,h-.17],[l,h],[r,h],[r,h-.17]],shuttle?survey.floor??0xe7e4df:0xe7e4df,2)
   for(const d of [start,end])b.box('cement',d,x,h*.5-.24,r-l,h+.48,.11,0x9f9e98)
-  const shuttle=numbers.length===1
   const edges=shuttle?[x<0?1:-1]:[-1,1]
   for(const [i,s] of edges.entries()){
     const edge=s<0?l:r,sign=blade(b,numbers[i])
@@ -129,7 +130,7 @@ function platform(b:Batch,hall:Layout,l:number,r:number,h:number,numbers:number[
   if(!shuttle)return
   const side=x<0?1:-1
   const wall=side>0?l:r
-  b.sweep('tile',start,end,[[wall,h],[wall,7.83]],0xdddcd6,1.6)
+  b.sweep('tile',start,end,[[wall,h],[wall,7.83]],survey.tile??0xdddcd6,1.6)
   b.sweep('paint',start,end,[[wall+side*.04,h+2.32],[wall+side*.04,h+2.49]],navy)
   for(let j=-5;j<=5;j++){
     const d=center+j*36
@@ -149,7 +150,7 @@ function platform(b:Batch,hall:Layout,l:number,r:number,h:number,numbers:number[
 
 // Six transverse links, steel stringers and green-tinted glass balustrades.
 // Ramp pitch and column bays are estimates from the interior photographs.
-function links(b:Batch,center:number,platforms:number[][],labels:Signs){
+function links(b:Batch,center:number,platforms:number[][],labels:Signs,survey:Survey){
   const deck=8.64
   for(const j of [-5,-3,-1,1,3,5]){
     const d=center+j*25
@@ -176,7 +177,7 @@ function links(b:Batch,center:number,platforms:number[][],labels:Signs){
       const x=(l+r)/2
       for(const side of [-1,1]){
         const q=x+side*2.8
-        b.pole('base',d,q,(h+deck)/2,.355,deck-h,white)
+        b.pole('base',d,q,(h+deck)/2,.355,deck-h,h>.57?survey.postColor??white:white)
         b.pole('steel',d,q,h+.162,.399,.324,0xa0a3a4)
       }
       if(Math.abs(j)===1){
@@ -317,13 +318,14 @@ function mouths(b:Batch,{start,end,tracks}:Layout){
 }
 
 export function gwangmyeongStation(b:Batch,st:Platform,_aprons:Apron[],labels:Signs,f:number,_gap:number,bench:Bench){
+  const survey=stationSurvey(b.course.line.code,st.stop.code)
   const hall=gwangmyeongLayout(st.d,b.course.dir)
   const t=hall.tracks.toSorted((a,b)=>a-b)
   const platforms=[[-13.65,-st.edge,f],[t[1]+1.72,t[2]-1.72,.57],[t[5]+1.72,t[6]-1.72,.57],[t[7]+st.edge,75.38,f]]
   const numbers=b.course.dir===1?[[5],[2,4],[3,1],[6]]:[[6],[1,3],[4,2],[5]]
   trackHall(b,hall)
-  platforms.forEach(([l,r,h],i)=>platform(b,hall,l,r,h,numbers[i],labels,bench))
-  links(b,hall.center,platforms,labels)
+  platforms.forEach(([l,r,h],i)=>platform(b,hall,l,r,h,numbers[i],labels,bench,survey))
+  links(b,hall.center,platforms,labels,survey)
   atrium(b,hall)
   mouths(b,hall)
 }

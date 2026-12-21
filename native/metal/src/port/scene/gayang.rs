@@ -8,6 +8,7 @@ use crate::model::Model;
 use crate::scene::geometry::{slide, tint, Batch, Sweep, HALF, P, P3, PI, WHITE};
 use crate::scene::open_station::{Apron, Bench};
 use crate::scene::signs::Signs;
+use crate::scene::station_survey::station_survey;
 use crate::scene::spare_cars::car_centres;
 use std::cell::Cell;
 use std::sync::{Arc, LazyLock};
@@ -247,7 +248,7 @@ fn stair(b: &Batch, d: f64, x: f64, dir: f64, f: f64, labels: &Signs) {
     }
 }
 
-fn lighting(b: &Batch, a: f64, z: f64, left: f64, right: f64, f: f64, origin: f64, dir: f64) {
+fn lighting(b: &Batch, a: f64, z: f64, left: f64, right: f64, f: f64, origin: f64, dir: f64, ceiling: u32) {
     let h = f + 3.12;
     let m = (left + right) / 2.;
     // Leave an opening over the flights to the mezzanine.
@@ -262,7 +263,7 @@ fn lighting(b: &Batch, a: f64, z: f64, left: f64, right: f64, f: f64, origin: f6
             d0,
             d1,
             &[P3(x0, h, 0.55), P(x0 + 0.22, h), P(x1 - 0.22, h), P3(x1, h, 0.55)],
-            tint(0xe0e5ec, 1.43),
+            tint(ceiling, 1.43),
             1.,
             3.2,
         );
@@ -308,6 +309,7 @@ fn lighting(b: &Batch, a: f64, z: f64, left: f64, right: f64, f: f64, origin: f6
 }
 
 fn access(b: &Batch, st: &Platform, labels: &Signs, x: f64, f: f64, other: bool) {
+    let survey = station_survey(&b.course.line.code, &st.stop.code);
     let dir = b.course.dir;
     let at = |d: f64| st.d + d * dir;
     let local = if other { labels.nine_far_local_name } else { labels.nine_local_name };
@@ -345,12 +347,12 @@ fn access(b: &Batch, st: &Platform, labels: &Signs, x: f64, f: f64, other: bool)
     }
     for u in [-68., -43., -28., -13., 8., 43., 58., 73.] {
         let d = at(u);
-        b.box_(Mat::STEEL, d, x, f + 1.56, 0.64, 3.12, 0.75, 0xbcbab1);
-        b.box_(Mat::STEEL, d, x, f + 0.084, 0.663, 0.168, 0.768, 0x888a85);
+        b.box_(Mat::STEEL, d, x, f + 1.56, 0.64, 3.12, 0.75, survey.post_color.unwrap_or(0xbcbab1));
+        b.box_(Mat::STEEL, d, x, f + 0.084, 0.663, 0.168, 0.768, survey.base.unwrap_or(0x888a85));
         for j in (1..6).map(f64::from) {
             b.box_(Mat::RUBBER, d, x, f + 0.52 * j, 0.647, 0.011, 0.757, 0x4e514d);
         }
-        b.box_(Mat::BASE, d, x, f + 1.955, 0.659, 0.282, 0.769, 0x325885);
+        b.box_(Mat::BASE, d, x, f + 1.955, 0.659, 0.282, 0.769, survey.band.unwrap_or(0x325885));
         for s in [-1., 1.] {
             b.face(labels.pole, d + s * 0.389, x, f + 1.565, 0.336, 0.448, if s < 0. { 0. } else { PI }, WHITE, 0.);
         }
@@ -403,6 +405,7 @@ pub fn gayang_station(
     far_wall: f64,
     bench: Bench,
 ) {
+    let survey = station_survey(&b.course.line.code, &st.stop.code);
     let mid = (wall + far_wall) / 2.;
     let lo = mid - 13.9;
     let hi = mid + 13.9;
@@ -429,7 +432,7 @@ pub fn gayang_station(
             a,
             z,
             &[P3(left, floor, 0.42), P(left + 0.48, floor), P(x, floor), P(right - 0.48, floor), P3(right, floor, 0.42)],
-            0xdadbd6,
+            survey.floor.unwrap_or(0xdadbd6),
             1.,
             1.5,
             Sweep { lum: Some(&|d, _, _| 0.86 + 0.11 * js::cos((d - st.d) * 2.09)), ..Default::default() },
@@ -459,7 +462,7 @@ pub fn gayang_station(
                 }
             }
         }
-        lighting(b, a, z, left + 0.19, right - 0.19, f, st.d, b.course.dir);
+        lighting(b, a, z, left + 0.19, right - 0.19, f, st.d, b.course.dir, survey.ceiling.unwrap_or(0xe0e5ec));
         access(b, st, labels, x, f, index > 0);
         // Close the back of the platform around the two end stairs. The
         // running track remains open past each side of the stair enclosure.

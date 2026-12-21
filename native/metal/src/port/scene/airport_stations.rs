@@ -7,6 +7,7 @@ use crate::scene::geometry::*;
 use crate::scene::materials::LightMode;
 use crate::scene::open_station::{Apron, Bench};
 use crate::scene::signs::Signs;
+use crate::scene::station_survey::{station_survey, Lights};
 
 const TRIM: u32 = 0x959fa3;
 const PALE: u32 = 0xe3e5e3;
@@ -55,9 +56,9 @@ fn light_well(b: &Batch, mid: f64, x: f64, width: f64, top: f64, first: bool) {
     b.box_(Mat::PAINT, mid, x, high - 0.14, 0.14, 0.3, 18., SILVER);
 }
 
-// T1: Korean Culture Portal, exhibition 14053 (2023). T2: Commons
-// Q31178924 ICN Terminal 2 02.jpg. Preserve the screen door header and
-// dynamic leaves supplied by Station. Only build the fascia above it.
+// AREX normal/info/100/0 and /110/0, and the two platform photographs
+// in docs/seoul-station-survey.md. T1 has round downlights in recessed
+// coffers. T2 has paired short strips between flush panel joints.
 fn platform(b: &Batch, st: &Platform, labels: &Signs, a: f64, z: f64, f: f64, apron: &Apron, bench: Bench) {
     let left = apron.left;
     let right = apron.right;
@@ -65,15 +66,18 @@ fn platform(b: &Batch, st: &Platform, labels: &Signs, a: f64, z: f64, f: f64, ap
     let w = right - left;
     let first = st.stop.code == "A10";
     let top = f + (if first { 4.14 } else { 3.87 });
+    let survey = station_survey(&b.course.line.code, &st.stop.code);
+    let ceiling = survey.ceiling.unwrap_or(PALE);
+    let disc = survey.lights.map_or(first, |lights| lights == Lights::Disc);
     let half = js::min(2.1, w * 0.24);
     let wells = [st.d - 21., st.d + 21.];
     let mut start = a;
     for mid in wells {
-        b.sweep(Mat::BASE, start, mid - 9., &[P(m - half, top), P(m + half, top)], PALE, 1., 3.2);
+        b.sweep(Mat::BASE, start, mid - 9., &[P(m - half, top), P(m + half, top)], ceiling, 1., 3.2);
         light_well(b, mid, m, half * 2., top, first);
         start = mid + 9.;
     }
-    b.sweep(Mat::BASE, start, z, &[P(m - half, top), P(m + half, top)], PALE, 1., 3.2);
+    b.sweep(Mat::BASE, start, z, &[P(m - half, top), P(m + half, top)], ceiling, 1., 3.2);
     for s in [-1., 1.] {
         let edge = if s < 0. { left } else { right };
         let x = edge - s * 0.18;
@@ -87,35 +91,43 @@ fn platform(b: &Batch, st: &Platform, labels: &Signs, a: f64, z: f64, f: f64, ap
             1.,
             3.2,
         );
-        b.sweep(Mat::BASE, a, z, &[P(edge - s * 0.29, top - 0.013), P(r, top - 0.013)], if first { 0xbab6ad } else { 0xe5e6e3 }, 1., 3.2);
-        for i in js::range(0., 4.) {
-            let q = x - s * (0.15 + i * ((r - x).abs() - 0.15) / 3.);
-            b.sweep(
-                Mat::BASE,
-                a,
-                z,
-                &[P(q, top - 0.015), P(q, top - 0.073), P(q + 0.043, top - 0.073)],
-                if first { 0xe0dace } else { TRIM },
-                1.,
-                3.2,
-            );
+        let span = (r - x).abs();
+        let center = (x + r) / 2.;
+        b.sweep(
+            Mat::BASE, a, z, &[P(edge - s * 0.29, top - 0.013), P(r, top - 0.013)],
+            if first { 0x817d75 } else { ceiling }, 1., 3.2,
+        );
+        if survey.mesh == Some(true) {
+            for i in js::range_to(0., 5.) {
+                let q = x - s * (0.15 + i * (span - 0.15) / 5.);
+                b.sweep(
+                    Mat::BASE, a, z,
+                    &[P(q, top - 0.013), P(q, top - 0.073), P(q + 0.032, top - 0.073)],
+                    if first { ceiling } else { TRIM }, 1., 3.2,
+                );
+            }
         }
-        for d in js::upto(a + 1., z, if first { 0.84 } else { 1.25 }) {
-            let center = (x + r) / 2.;
-            b.box_(
-                Mat::BASE,
-                d,
-                center,
-                top - 0.051,
-                (r - x).abs(),
-                0.078,
-                if first { 0.075 } else { 0.016 },
-                if first { PALE } else { TRIM },
-            );
-            if first {
-                b.pole(Mat::LAMP, d + 0.38, center, top - 0.083, 0.129, 0.042, 0xffebd5);
+        let pitch = if first { 0.84 } else { 1.25 };
+        for d in js::upto(a + 1., z, pitch) {
+            b.box_(Mat::BASE, d, center, top - 0.051, span, 0.078,
+                if first { 0.075 } else { 0.016 }, if first { ceiling } else { TRIM });
+            if survey.mesh == Some(true) && d + pitch / 2. < z {
+                b.box_(Mat::BASE, d + pitch / 2., center, top - 0.045, span, 0.064,
+                    if first { 0.05 } else { 0.012 }, if first { ceiling } else { TRIM });
+            }
+            if d + pitch > z {
+                continue;
+            }
+            if disc {
+                let at = d + pitch / 4.;
+                b.pole(Mat::STEEL, at, center, top - 0.068, 0.165, 0.108, TRIM);
+                b.pole(Mat::LAMP, at, center, top - 0.127, 0.129, 0.032, 0xfff7e8);
             } else {
-                b.box_(Mat::LAMP, d + 0.6, center, top - 0.091, (r - x).abs() * 0.82, 0.046, 0.092, 0xe4f5ff);
+                for k in [-1., 1.] {
+                    let q = center + k * span * 0.238;
+                    b.box_(Mat::BASE, d + 0.6, q, top - 0.083, span * 0.34, 0.064, 0.113, PALE);
+                    b.box_(Mat::LAMP, d + 0.6, q, top - 0.119, span * 0.318, 0.022, 0.076, 0xe4f5ff);
+                }
             }
         }
         for d in js::upto(a + 1., z, 2.5) {
@@ -150,28 +162,20 @@ fn platform(b: &Batch, st: &Platform, labels: &Signs, a: f64, z: f64, f: f64, ap
         for s in [-1., 1.] {
             let x = m + s * (half + 0.27);
             let h = top - f;
-            b.pole(Mat::BASE, d, x, f + h / 2., 0.46, h, if first { 0xddd9d0 } else { PALE });
-            b.pole(Mat::STEEL, d, x, f + 0.085, 0.467, 0.17, TRIM);
-            for (j, color) in [0xd35e95, 0x90bb4a, 0x399ed3, 0x6e71b1].into_iter().enumerate() {
-                let j = j as f64;
-                let y = f + 0.98 + j * 0.7;
-                b.pole(Mat::PAINT, d, x, y, 0.465, if first { 0.126 } else { 0.013 }, if first { color } else { TRIM });
-                if first {
-                    b.pole(Mat::BASE, d, x, y + 0.098, 0.463, 0.043, color);
+            let shell = |key, y, r: f64, height, color: u32| {
+                if survey.round == Some(false) {
+                    b.box_(key, d, x, y, r * 2., height, r * 2., color);
+                } else {
+                    b.pole(key, d, x, y, r, height, color);
                 }
+            };
+            shell(Mat::BASE, f + h / 2., 0.46, h, survey.post_color.unwrap_or(PALE));
+            shell(Mat::STEEL, f + 0.042, 0.467, 0.084, survey.base.unwrap_or(TRIM));
+            for j in js::range(1., 5.) {
+                shell(Mat::STEEL, f + j * h / 5., 0.463, 0.009, 0x666763);
             }
-            if first {
-                // Stacked bands and a stepped tower, an original motif for the
-                // temporary cultural wraps on the round columns.
-                for side in [-1., 1.] {
-                    b.box_(Mat::BASE, d + side * 0.469, x, f + 1.64, 0.32, 1.14, 0.024, PALE);
-                    for i in js::range(0., 4.) {
-                        b.box_(Mat::PAINT, d + side * 0.489, x, f + 1.19 + i * 0.22, 0.145 - i * 0.019, 0.213, 0.016, 0x7ababd);
-                        b.box_(Mat::PAINT, d + side * 0.492, x, f + 1.3 + i * 0.22, 0.273 - i * 0.03, 0.041, 0.021, 0x3f89ad);
-                    }
-                    b.box_(Mat::PAINT, d + side * 0.489, x, f + 2.079, 0.029, 0.22, 0.025, 0x3f89ad);
-                }
-            }
+            b.box_(Mat::BASE, d, x + s * 0.48, f + 0.40, 0.112, 0.19, 0.14, PALE);
+            b.box_(Mat::LIGHT, d, x + s * 0.54, f + 0.40, 0.018, 0.056, 0.089, 0x62cda6);
             if i == 0. || i.abs() == 4. {
                 bench(d + 3., x, -s);
             }

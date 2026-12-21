@@ -1,6 +1,7 @@
 //! src/scene/openStation.ts
 use super::airport_stations::airport_station;
 use super::catenary::{aerial, support, supports, suspension};
+use super::dangsan::dangsan_station;
 use super::dobong::{dobongsan_station, jangam_station};
 use super::gaehwa::gaehwa;
 use super::geometry::{Batch, Sweep, HALF, P, P3, PI, WHITE};
@@ -22,6 +23,7 @@ use super::platform_access::underpass_steps;
 use super::rail_ground::rail_foot;
 use super::signs::Signs;
 use super::sindorim::sindorim_station;
+use super::station_survey::{station_survey, Lights};
 use super::stop_guide::indicator_distance;
 use super::turnout::{platform_access, platform_end};
 use super::way::{gap_at, siding_at};
@@ -97,6 +99,7 @@ pub fn station_doors(
         positions
     };
     let dobong = b.course.line.code == "K7" && st.stop.code == "710";
+    let dangsan = c.line.code == "K2" && st.stop.code == "237";
     let jayang = b.course.line.code == "K7" && st.stop.code == "728";
     let hongdae = b.course.line.code == "Kc" && st.stop.code == "K314";
     // The back of Yongsan platform 3 is Gyeongui–Jungang platform 2.
@@ -120,7 +123,9 @@ pub fn station_doors(
     } else {
         None
     };
-    let trim = if jayang {
+    let trim = if dangsan {
+        0x328247
+    } else if jayang {
         0x717d27
     } else if st.stop.code == "K114" {
         0x4a977e
@@ -135,7 +140,9 @@ pub fn station_doors(
     } else {
         header_trim.unwrap_or(if labels.korail { 0x175099 } else { line })
     };
-    let metal = if hongdae {
+    let metal = if dangsan {
+        0x414344
+    } else if hongdae {
         0x535860
     } else if jayang {
         0xe8eae8
@@ -166,7 +173,7 @@ pub fn station_doors(
             P(x + s * 0.12, top),
             P3(xx, top, 0.57),
         ],
-        if jayang { 0xf3f4f3 } else { metal },
+        if jayang || dangsan { 0xf3f4f3 } else { metal },
         1.,
         3.2,
     );
@@ -371,6 +378,11 @@ pub fn station_doors(
 }
 // type Bench=(d:number,x:number,s:number)=>void
 pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f: f64, gap: f64, bench: Bench) {
+    if b.course.line.code == "K2" && st.stop.code == "237" && aprons.len() == 2 {
+        dangsan_station(b, st, aprons, labels, f, gap);
+        catenary(b, st, aprons[0].left, aprons[1].right, false, true);
+        return;
+    }
     if b.course.line.code == "K7" && st.stop.code == "728" {
         jayang_station(b, st, labels, f, gap);
         return;
@@ -432,11 +444,15 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     let seongsu = shed && st.stop.name == "성수";
     let dobong = b.course.line.code == "K7" && st.stop.code == "710";
     let campus = b.course.line.code == "K2" && st.stop.code == "209";
-    let arch = campus || dobong || shed || (gyeongwon && !seobinggo) || ["고잔", "상록수"].contains(&&*st.stop.name);
+    let galmae = c.line.code.starts_with("Kf") && st.stop.code == "P123";
+    let cheonmasan = c.line.code.starts_with("Kf") && st.stop.code == "P129";
+    let bosan = c.line.code.starts_with("K1") && st.stop.code == "102";
+    let arch = bosan || galmae || campus || dobong || shed || (gyeongwon && !seobinggo) || ["고잔", "상록수"].contains(&&*st.stop.name);
     let suin = ["달월", "월곶", "소래포구", "인천논현", "호구포", "남동인더스파크", "원인재"].contains(&&*st.stop.name);
     let gyeongui = c.line.code.starts_with("Kc") || c.line.code.starts_with("Ki");
     let green = b.course.line.code.starts_with("K2");
-    let fascia = if seobinggo {
+    let survey = station_survey(&c.line.code, &st.stop.code);
+    let fascia = survey.fascia.unwrap_or(if seobinggo {
         0x277566
     } else if noryangjin {
         0x4284b4
@@ -452,7 +468,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         0x2e5986
     } else {
         0x546780
-    };
+    });
     let roof = if hub {
         4.73
     } else if suin {
@@ -492,7 +508,43 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 );
             }
         }
-        if fence != 0. && !campus {
+        if fence != 0. && (galmae || cheonmasan) {
+            // docs/photo-audit/northeast.md, Galmae and Cheonmasan.
+            let x = if fence < 0. { left } else { right };
+            if galmae {
+                let sill = f + 1.16;
+                b.sweep(
+                    Mat::BASE, a, z, &[P(x, -1.3), P(x, sill), P(x - fence * 0.14, sill), P(x - fence * 0.14, f)],
+                    0x9a9b97, 1., 3.2,
+                );
+                let side = [P(x, sill), P(x - fence * 0.08, 3.73), P(x - fence * 0.36, 4.88), P(x - fence * 0.83, 5.95)];
+                b.sweep(Mat::GLASS, a, z, &side, survey.tile.unwrap_or(0x3977b2), 1., 3.2);
+                for i in 1..side.len() {
+                    let [u, y, _] = side[i - 1];
+                    let [v, h, _] = side[i];
+                    b.sweep(
+                        Mat::STEEL, a, z,
+                        &[P(u - fence * 0.044, y - 0.045), P(u - fence * 0.044, y + 0.045), P(u + fence * 0.026, y + 0.045)],
+                        0x687573, 1., 3.2,
+                    );
+                    for d in js::upto(a, z, 3.12) {
+                        b.rod(Mat::PAINT, b.coord(d, u, y), b.coord(d, v, h), 0.089, 0x63726f, 0.183);
+                    }
+                }
+            } else {
+                let inner = x - fence * 0.136;
+                b.sweep(
+                    Mat::BASE, a, z, &[P(x, -1.3), P(x, roof), P(inner, roof), P(inner, f)],
+                    survey.tile.unwrap_or(0xe6e5dd), 1., 3.2,
+                );
+                for y in js::upto(f + 0.13, roof, 0.67) {
+                    b.sweep(Mat::STEEL, a, z, &[P(inner - fence * 0.008, y), P(inner - fence * 0.008, y + 0.016)], 0x85898c, 1., 3.2);
+                }
+                for d in js::upto(a, z, 1.48) {
+                    b.box_(Mat::STEEL, d, inner, (roof + f) / 2., 0.022, roof - f, 0.016, 0x818587);
+                }
+            }
+        } else if fence != 0. && !campus && !bosan {
             let x = if fence < 0. { left } else { right };
             b.sweep(
                 Mat::CEMENT,
@@ -532,7 +584,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 0.68
             });
         if suin {
-            curved_canopy(b, a, z, left - 0.86, right + 0.86, roof, 0.64, 0x7d8384, false, false);
+            curved_canopy(b, a, z, left - 0.86, right + 0.86, roof, 0.64, survey.beam.unwrap_or(0x7d8384), false, false);
             if fence != 0. {
                 let x = if fence < 0. { left } else { right };
                 b.sweep(Mat::GLASS, a, z, &[P(x, f + 0.33), P(x, roof)], 0xa9dacf, 1., 3.2);
@@ -550,7 +602,29 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 P3(center - span / 2., roof, 0.66),
             ];
             let panel = |start: f64, end: f64| {
-                b.sweep(Mat::BASE, start, end, &prof, if hub { 0x626568 } else { 0x858c8c }, 1., 3.2);
+                let ceiling = survey.ceiling.unwrap_or(if hub { 0x626568 } else { 0x858c8c });
+                b.sweep(Mat::BASE, start, end, &prof, ceiling, 1., 3.2);
+                // Keep both axes of the ceiling grid clear of the stairwell cutout.
+                let louver = survey.louver.unwrap_or_default();
+                let mesh = survey.mesh.unwrap_or_default();
+                if mesh || louver {
+                    let color = survey.beam.unwrap_or(0xadb5b9);
+                    let count = js::ceil(w / if louver { 0.22 } else { 0.61 });
+                    let pitch = w / count;
+                    for j in js::upto(0., count, 1.) {
+                        let x = left + (j + 0.5) * pitch;
+                        b.sweep(
+                            Mat::PAINT, start, end,
+                            &[P(x - 0.024, roof), P(x - 0.024, roof - 0.094), P(x + 0.024, roof - 0.094), P(x + 0.024, roof)],
+                            color, 1., 3.2,
+                        );
+                    }
+                    if mesh {
+                        for d in js::upto(start + pitch / 2., end, pitch) {
+                            b.box_(Mat::PAINT, d, center, roof - 0.052, w, 0.103, 0.04, color);
+                        }
+                    }
+                }
             };
             let samdong = gyeonggang && st.stop.name == "삼동";
             if samdong {
@@ -569,7 +643,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                         access - 6.,
                         access + 6.,
                         &[P(l, roof), P(l, roof + 0.21), P(r, roof + 0.21), P(r, roof), P(l, roof)],
-                        0x858c8c,
+                        survey.ceiling.unwrap_or(0x858c8c),
                         1.,
                         3.2,
                     );
@@ -591,7 +665,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                         u,
                         v,
                         &[P3(x, roof - 0.064, 0.52), P(x, roof + 0.244), P(x - s * 0.07, roof + 0.244)],
-                        if hub { 0x51565d } else { fascia },
+                        if hub && survey.fascia.is_none() { 0x51565d } else { fascia },
                         1.,
                         3.2,
                     );
@@ -609,8 +683,20 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 }
             }
         }
-        let h = if arch { 5.52 } else { roof };
+        let h = if bosan { 6.23 } else if arch { 5.52 } else { roof };
+        if shed && survey.louver.unwrap_or_default() {
+            let count = js::ceil(w / 0.22);
+            for j in js::upto(0., count, 1.) {
+                let x = left + (j + 0.5) * w / count;
+                b.sweep(
+                    Mat::PAINT, a, z,
+                    &[P(x - 0.024, h + 0.1), P(x - 0.024, h), P(x + 0.024, h), P(x + 0.024, h + 0.1)],
+                    survey.ceiling.unwrap_or(0x737879), 1., 3.2,
+                );
+            }
+        }
         for s in [-1., 1.] {
+            if bosan { continue; }
             let x = center + s * (w / 2. - 1.08);
             b.sweep(
                 Mat::STEEL,
@@ -626,8 +712,21 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 1.,
                 3.2,
             );
-            for d in js::upto(a + 1.5, z - 1., 2.95) {
-                b.box_(Mat::LAMP, d, x, h - 0.29, 0.144, 0.047, 2.79, 0xdce8f9);
+            if survey.lights == Some(Lights::Line) {
+                b.sweep(
+                    Mat::LAMP, a, z,
+                    &[P(x - 0.072, h - 0.267), P(x - 0.072, h - 0.314), P(x + 0.072, h - 0.314), P(x + 0.072, h - 0.267)],
+                    0xdce8f9, 1., 3.2,
+                );
+            } else {
+                for d in js::upto(a + 1.5, z - 1., 2.95) {
+                    match survey.lights {
+                        Some(Lights::Disc) => b.pole(Mat::LAMP, d, x, h - 0.29, 0.19, 0.047, 0xdce8f9),
+                        Some(Lights::Cross) => b.box_(Mat::LAMP, d, x, h - 0.29, 1.32, 0.047, 0.144, 0xdce8f9),
+                        Some(Lights::Panel) => b.box_(Mat::LAMP, d, x, h - 0.29, 0.48, 0.047, 0.48, 0xdce8f9),
+                        _ => b.box_(Mat::LAMP, d, x, h - 0.29, 0.144, 0.047, 2.79, 0xdce8f9),
+                    }
+                }
             }
             if arch {
                 continue;
@@ -679,12 +778,24 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         let pitch = (z - a) / bays;
         for i in js::upto(0., bays, 1.) {
             let d = a + (i + 0.5) * pitch;
-            if noryangjin || below_concourse(st) || js::abs(d - access) > 5.95 {
-                b.box_(Mat::BASE, d, center, h - 0.11, span, 0.206, 0.118, 0x606367);
-                b.box_(Mat::STEEL, d, center, h - 0.199, span, 0.034, 0.216, 0x848b8c);
+            if !bosan && (noryangjin || below_concourse(st) || js::abs(d - access) > 5.95) {
+                b.box_(Mat::BASE, d, center, h - 0.11, span, 0.206, 0.118, survey.beam.unwrap_or(0x606367));
+                b.box_(Mat::STEEL, d, center, h - 0.199, span, 0.034, 0.216, survey.beam.unwrap_or(0x848b8c));
             }
             let stair_bay = !noryangjin && entrances.iter().any(|at| js::abs(d - at) < 11.);
-            let xs: &[f64] = if stair_bay { &[center - 1.41, center + 1.41] } else { &[center] };
+            if cheonmasan {
+                let x = if fence < 0. { left + 0.13 } else { right - 0.13 };
+                b.rod(Mat::STEEL, b.coord(d, x, h - 0.98), b.coord(d, x - fence * 0.87, h - 0.14), 0.083, 0x77808c, 0.16);
+            }
+            let paired = st.stop.code == "100-3" && w >= 5.6 && js::abs(d - access) < 27.;
+            let offset = if stair_bay { 1.41 } else { js::min(1.96, w / 2. - 1.7) };
+            let xs: &[f64] = if bosan || galmae || cheonmasan {
+                &[]
+            } else if stair_bay || paired {
+                &[center - offset, center + offset]
+            } else {
+                &[center]
+            };
             for &x in xs {
                 let r = if hub {
                     0.38
@@ -694,8 +805,8 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                     0.192
                 };
                 if seongsu {
-                    b.pole(Mat::STEEL, d, x, (f + 5.57) / 2., 0.246, 5.57 - f, 0xc1c3bc);
-                    b.pole(Mat::PAINT, d, x, 6.54, 0.19, 2.2, 0x237046);
+                    b.pole(Mat::STEEL, d, x, (f + 5.57) / 2., 0.246, 5.57 - f, survey.post_color.unwrap_or(0xc1c3bc));
+                    b.pole(Mat::PAINT, d, x, 6.54, 0.19, 2.2, survey.beam.unwrap_or(0x237046));
                     for u in [3.63, 5.46] {
                         b.pole(Mat::STEEL, d, x, u, 0.255, 0.083, 0x686e70);
                     }
@@ -705,16 +816,23 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                             b.coord(d, x, 5.36),
                             b.coord(d, x + k * 1.48, 7.42),
                             0.084,
-                            0x326d48,
+                            survey.beam.unwrap_or(0x326d48),
                             0.154,
                         );
                     }
                 } else if hub {
-                    b.pole(Mat::BASE, d, x, (h + f) / 2., r, h - f, 0xd6d6d0);
+                    b.pole(Mat::BASE, d, x, (h + f) / 2., r, h - f, survey.post_color.unwrap_or(0xd6d6d0));
                 } else if seobinggo {
-                    b.pole(Mat::BASE, d, x, (h + f) / 2., 0.222, h - f, 0xcbd3d1);
-                    b.pole(Mat::PAINT, d, x, f + 1.66, 0.233, 0.45, 0x285b86);
+                    b.pole(Mat::BASE, d, x, (h + f) / 2., 0.222, h - f, survey.post_color.unwrap_or(0xcbd3d1));
+                    b.pole(Mat::PAINT, d, x, f + 1.66, 0.233, 0.45, survey.band.unwrap_or(0x285b86));
                     b.box_(Mat::PAINT, d, x, h - 0.54, 0.31, 0.89, 0.33, 0x277566);
+                } else if let Some(round) = survey.round {
+                    let color = survey.post_color.unwrap_or(if hanyang { 0x38828a } else { 0x909493 });
+                    if round {
+                        b.pole(Mat::PAINT, d, x, (h + f) / 2., r, h - f, color);
+                    } else {
+                        b.box_(Mat::PAINT, d, x, (h + f) / 2., r * 2., h - f, r * 2., color);
+                    }
                 } else {
                     b.box_(
                         Mat::PAINT,
@@ -724,10 +842,10 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                         0.25,
                         h - f,
                         0.29,
-                        if hanyang { 0x38828a } else { 0x909493 },
+                        survey.post_color.unwrap_or(if hanyang { 0x38828a } else { 0x909493 }),
                     );
                     for o in [-1., 1.] {
-                        b.box_(Mat::STEEL, d + o * 0.144, x, (h + f) / 2., 0.37, h - f, 0.037, 0xaeb5b5);
+                        b.box_(Mat::STEEL, d + o * 0.144, x, (h + f) / 2., 0.37, h - f, 0.037, survey.post_color.unwrap_or(0xaeb5b5));
                     }
                     if !stair_bay && i % 4. == 0. {
                         let drain = d + 0.25;
@@ -748,18 +866,32 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                         }
                     }
                 }
-                b.pole(Mat::STEEL, d, x, f + 0.127, r + 0.031, 0.254, 0x717a82);
+                let square = survey.round == Some(false) && !seongsu && !hub && !seobinggo;
+                let base = survey.base.unwrap_or(0x717a82);
+                if square {
+                    b.box_(Mat::STEEL, d, x, f + 0.127, 2. * r + 0.062, 0.254, 2. * r + 0.062, base);
+                } else {
+                    b.pole(Mat::STEEL, d, x, f + 0.127, r + 0.031, 0.254, base);
+                }
+                if let Some(band) = survey.band.filter(|_| !seobinggo) {
+                    if square || (survey.round.is_none() && !hub && !seongsu) {
+                        b.box_(Mat::PAINT, d, x, f + 1.6, 2. * r + 0.016, 0.36, 2. * r + 0.016, band);
+                    } else {
+                        b.pole(Mat::PAINT, d, x, f + 1.6, r + 0.008, 0.36, band);
+                    }
+                }
                 b.face(Mat::SHADOW, d, x, f + 0.036, 2.16, 2.8, 0., 0xffffff, -HALF);
                 for o in [-1., 1.] {
-                    if !hub && !seongsu {
-                        b.rod(
-                            Mat::STEEL,
-                            b.coord(d, x, h - 0.88),
-                            b.coord(d, x + o * 1.23, h - 0.18),
-                            0.06,
-                            0x777d83,
-                            0.118,
-                        );
+                    if !hub && !seongsu && !paired {
+                        let color = survey.beam.unwrap_or(0x777d83);
+                        if survey.brace.unwrap_or_default() && !stair_bay {
+                            let reach = (w / 2. - 0.56).min(1.94);
+                            let mid = x + o * reach * 0.55;
+                            b.rod(Mat::PAINT, b.coord(d, x, h - 0.96), b.coord(d, x + o * reach, h - 0.17), 0.084, color, 0.153);
+                            b.rod(Mat::PAINT, b.coord(d, mid, h - 0.53), b.coord(d, mid, h - 0.18), 0.046, color, 0.091);
+                        } else {
+                            b.rod(Mat::STEEL, b.coord(d, x, h - 0.88), b.coord(d, x + o * 1.23, h - 0.18), 0.06, color, 0.118);
+                        }
                     }
                     if stair_bay {
                         continue;
@@ -911,18 +1043,22 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         gyeonggang_station(b, st, aprons, labels, a, z, f);
     } else if dobong {
         dobongsan_station(b, st, lo, hi, labels);
+    } else if bosan {
+        bosan_shed(b, st, lo, hi, a, z, f);
+    } else if galmae {
+        curved_canopy(b, a, z, lo + 0.83, hi - 0.83, 5.95, 2.68, survey.beam.unwrap_or(0x63726f), true, false);
     } else if shed {
         green_shed(b, st, lo, hi);
     } else if arch {
         let gojan = st.stop.name == "고잔";
         let sangnok = st.stop.name == "상록수";
-        let rib = if gojan {
+        let rib = survey.beam.unwrap_or(if gojan {
             0x1f6749
         } else if sangnok {
             0x9d9c8d
         } else {
             0x275b49
-        };
+        });
         if sangnok {
             let x = (lo + hi) * 0.5;
             curved_canopy(b, a, z, lo - 0.55, x - 0.66, 6.31, 1.37, rib, false, false);
@@ -1923,7 +2059,9 @@ fn yongsan(b: &Batch, st: &Platform, labels: &Signs, mut origin: f64, f: f64) {
         }
     }
 }
-const LOW_CONCOURSE: [&str; 31] = [
+const LOW_CONCOURSE: [&str; 33] = [
+    "보산",
+    "갈매",
     "남영",
     "성수",
     "당산",
@@ -1964,6 +2102,63 @@ pub fn below_concourse(st: &Platform) -> bool {
         || st.stop.code == "K113"
         || LOW_CONCOURSE.contains(&&*st.stop.name)
 }
+// Bosan north end and continuous roof light. See the photo references in openStation.ts.
+fn bosan_shed(b: &Batch, st: &Platform, lo: f64, hi: f64, a: f64, z: f64, f: f64) {
+    let survey = station_survey(&b.course.line.code, &st.stop.code);
+    let beam = survey.beam.unwrap_or(0xdedacd);
+    let tile = survey.tile.unwrap_or(0xdcd9c7);
+    let center = (lo + hi) / 2.;
+    let r = (hi - lo) / 2.;
+    let n = js::ceil((z - a) / 5.3);
+    for s in [-1., 1.] {
+        let x = |u: f64| center + s * u;
+        let wall = x(r);
+        let q = x(r - 0.16);
+        b.sweep(Mat::BASE, a, z, &[P(wall, -1.3), P(wall, 3.94), P(q, 3.94), P(q, f)], tile, 1., 3.2);
+        b.sweep(Mat::GLASS, a, z, &[P(wall, 3.94), P(wall, 4.81)], 0x9fbbcc, 1., 3.2);
+        b.sweep(Mat::STEEL, a, z, &[P(wall, 4.81), P(wall, 5.75)], 0x555956, 1., 3.2);
+        for y in [f + 0.24, 3.94, 4.81] {
+            b.sweep(Mat::PAINT, a, z, &[P(q - s * 0.02, y - 0.05), P(q - s * 0.02, y + 0.05)], 0x6d756e, 1., 3.2);
+        }
+        let roof = [(0., 7.82), (1.36, 7.77), (5.3, 6.98), (r, 5.75)];
+        for i in 1..roof.len() {
+            let (u, y) = roof[i - 1];
+            let (v, h) = roof[i];
+            let (mat, color) = if i == 1 { (Mat::GLASS, 0x5aaaa4) } else { (Mat::BASE, 0x8b9089) };
+            b.sweep(mat, a, z, &[P(x(u), y), P(x(v), h)], color, 1., 3.2);
+            b.sweep(Mat::PAINT, a, z, &[P(x(v), h), P(x(v), h - 0.16), P(x(v - 0.08), h - 0.16), P(x(v - 0.08), h)], beam, 1., 3.2);
+            for j in js::through(0., n, 1.) {
+                let d = a + (z - a) * j / n;
+                b.rod(Mat::PAINT, b.coord(d, x(u), y - 0.17), b.coord(d, x(v), h - 0.17), 0.103, beam, 0.26);
+            }
+        }
+        for j in js::through(0., n, 1.) {
+            let d = a + (z - a) * j / n;
+            if survey.round.unwrap_or_default() {
+                b.pole(Mat::PAINT, d, q, (f + 5.75) / 2., 0.12, 5.75 - f, survey.post_color.unwrap_or(beam));
+            } else {
+                b.box_(Mat::PAINT, d, q, (f + 5.75) / 2., 0.23, 5.75 - f, 0.22, survey.post_color.unwrap_or(beam));
+            }
+            b.rod(Mat::PAINT, b.coord(d, q, 4.78), b.coord(d, x(r - 1.24), 5.92), 0.092, beam, 0.17);
+            b.box_(Mat::STEEL, d, x(5.3), 6.05, 0.04, 1.53, 0.04, 0x515657);
+            b.pole(Mat::LAMP, d, x(5.3), 5.28, 0.16, 0.082, 0xfff4dd);
+        }
+        let width = r - 4.85;
+        for end in [a, z] {
+            let d = end + if end == a { 0.24 } else { -0.24 };
+            b.box_(Mat::BASE, d, x(r - width / 2.), (f + 5.75) / 2., width, 5.75 - f, 0.15, tile);
+            for j in js::upto(0., 12., 1.) {
+                let h = 1.31 * (1. - (j + 0.5) / 12.);
+                b.box_(Mat::BASE, d, x(4.85 + width * (j + 0.5) / 12.), 5.75 + h / 2., width / 12., h, 0.15, tile);
+            }
+            b.rod(Mat::PAINT, b.coord(d, x(4.85), 5.69), b.coord(d, x(4.85), 7.01), 0.088, beam, 0.16);
+            for y in js::upto(f + 0.63, 5.75, 0.66) {
+                b.box_(Mat::STEEL, d, x(r - width / 2.), y, width, 0.015, 0.161, 0x777c76);
+            }
+        }
+    }
+}
+
 // Curved rafters and longitudinal purlins follow each platform's curvature.
 // Seongsu has a central roof light, Gojan has green translucent outer spans.
 fn curved_canopy(b: &Batch, a: f64, z: f64, lo: f64, hi: f64, y: f64, rise: f64, steel: u32, glazed: bool, green: bool) {
@@ -2028,7 +2223,8 @@ fn green_shed(b: &Batch, st: &Platform, lo: f64, hi: f64) {
     let z = st.d + st.half;
     let c = (lo + hi) / 2.;
     let r = (hi - lo) / 2. + 0.39;
-    let frame = if seongsu {
+    let survey = station_survey(&b.course.line.code, &st.stop.code);
+    let frame = survey.beam.unwrap_or(if seongsu {
         0x306943
     } else if naru {
         0x526269
@@ -2036,7 +2232,7 @@ fn green_shed(b: &Batch, st: &Platform, lo: f64, hi: f64) {
         0x476b77
     } else {
         0x476957
-    };
+    });
     let metal = 0xbac0bc;
     let glass = 0xb6cdc8;
     let peak = if seongsu {
@@ -2079,7 +2275,7 @@ fn green_shed(b: &Batch, st: &Platform, lo: f64, hi: f64) {
             let panel = if light {
                 (if seongsu { 0xc5ccb4 } else { 0xd6e1df })
             } else {
-                0x6d7475
+                survey.ceiling.unwrap_or(0x6d7475)
             };
             b.sweep(
                 if light { Mat::GLASS } else { Mat::BASE },
@@ -2217,7 +2413,7 @@ fn green_shed(b: &Batch, st: &Platform, lo: f64, hi: f64) {
                     b.coord(d + end * 0.15, side(x), y + 0.089),
                     b.coord(d + end * 0.15, side(xx), h + 0.089),
                     0.056,
-                    0xd9dedb,
+                    survey.fascia.unwrap_or(0xd9dedb),
                     0.108,
                 );
             }
@@ -2227,7 +2423,7 @@ fn green_shed(b: &Batch, st: &Platform, lo: f64, hi: f64) {
             // Return glazing above a tiled end wall leaves the track mouth clear.
             let span = r - 4.12;
             let q = side(r - span / 2.);
-            b.box_(Mat::BASE, d, q, 1.45, span, 2.17, 0.13, 0xcccfc8);
+            b.box_(Mat::BASE, d, q, 1.45, span, 2.17, 0.13, survey.tile.unwrap_or(0xcccfc8));
             b.box_(Mat::GLASS, d, q, 4.12, span, 3.17, 0.073, glass);
             for j in js::through(0., 4., 1.) {
                 b.box_(Mat::PAINT, d, wall - k * j * span / 4., 3.22, 0.104, 6.2, 0.154, frame);
@@ -2350,7 +2546,9 @@ fn catenary(b: &Batch, st: &Platform, left: f64, right: f64, hub: bool, arch: bo
             }
             let min = js::min(left, js::min_of(roads.iter().copied()) - 2.61);
             let max = js::max(right, js::max_of(roads.iter().copied()) + 2.61);
-            let vault = if st.stop.code == "209" {
+            let vault = if c.line.code == "K2" && st.stop.code == "237" {
+                6.85
+            } else if st.stop.code == "209" {
                 6.57
             } else if st.stop.code == "K116" {
                 6.89
@@ -2370,7 +2568,10 @@ fn catenary(b: &Batch, st: &Platform, left: f64, right: f64, hub: bool, arch: bo
             let top = 6.32;
             // A roof-mounted suspension has no separate mast. Its channel is
             // supported off the concourse slab or hung from the curved rafters.
-            b.box_(Mat::STEEL, d, (min + max) / 2., top, max - min, 0.123, 0.32, 0x797f81);
+            let galmae = c.line.code.starts_with("Kf") && st.stop.code == "P123";
+            let bosan = c.line.code.starts_with("K1") && st.stop.code == "102";
+            let inset = if bosan { 5.1 } else if c.line.code == "K2" && st.stop.code == "237" { 4. } else if galmae { 2.4 } else { 0. };
+            b.box_(Mat::STEEL, d, (min + max) / 2., top, max - min - 2. * inset, 0.123, 0.32, 0x797f81);
             let soffit = if hub { yongsan_ceiling((d - st.d) * c.dir) } else { 0. };
             let mut seen: Vec<f64> = vec![];
             for x in roads {
@@ -2378,10 +2579,16 @@ fn catenary(b: &Batch, st: &Platform, left: f64, right: f64, hub: bool, arch: bo
                     continue;
                 }
                 seen.push(x);
-                let t = 2. * (x - min) / (max - min) - 1.;
+                let t = if galmae {
+                    2. * (x - left - 0.83) / (right - left - 1.66) - 1.
+                } else {
+                    2. * (x - min) / (max - min) - 1.
+                };
                 let hanger = js::or(
                     js::or(vault, soffit),
-                    if st.stop.code == "710" {
+                    if bosan {
+                        7.55
+                    } else if st.stop.code == "710" {
                         6.54 + 1.94 * (1. - t * t)
                     } else if GREEN_SHEDS.contains(&&*st.stop.name) {
                         green_roof_height(&st.stop.name, left, right, x)
@@ -2391,6 +2598,11 @@ fn catenary(b: &Batch, st: &Platform, left: f64, right: f64, hub: bool, arch: bo
                         js::max(top + 0.1, 5.95 + (if st.stop.name == "고잔" { 3.07 } else { 2.68 }) * (1. - t * t))
                     },
                 );
+                if bosan && station_survey(&c.line.code, &st.stop.code).brace.unwrap_or_default() {
+                    for k in [-1., 1.] {
+                        b.rod(Mat::STEEL, b.coord(d, x, top + 0.09), b.coord(d, x + k * 1.28, 7.34), 0.046, 0x47514f, 0.079);
+                    }
+                }
                 b.box_(Mat::BASE, d, x, (top + hanger) / 2., 0.09, hanger - top, 0.12, 0x757f7f);
                 b.box_(Mat::STEEL, d, x, top + 0.093, 0.52, 0.086, 0.37, 0x8b9294);
                 suspension(b, d, x, if x < (min + max) / 2. { -1. } else { 1. }, top, None);

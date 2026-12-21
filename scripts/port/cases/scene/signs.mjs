@@ -11,7 +11,7 @@ const routes=process.env.SIGNS==='all'?Object.keys(net).flatMap(k=>[[k,0,1],[k,-
 
 const all=process.env.SIGNS==='all'
 // 코드에 이름이 나오는 역: 전용 명판, 기둥, 문 위 안내, 출입구.
-const special=new Set(('133 135 136 141 142 P142 P144-1 119 129 201 208 211 216 219 221 222 232 321 335 443 523 526 540 548 614 618 628 728 729 751 '+
+const special=new Set(('133 135 136 141 142 P142 P144-1 119 129 201 208 211 216 219 221 222 232 237 321 335 443 523 526 540 548 614 618 628 728 729 751 '+
   '804 810 811 821 901 902 905 907 910 915 920 925 926 929 931 933 938 I120 K110 K114 K210 K245 K272 K314 K418 K420 X106 D07 '+
   'A01 A02 A03 A05 A07 A08 A10 A11').split(' '))
 const color=v=>Array.isArray(v)?v.map(color):v

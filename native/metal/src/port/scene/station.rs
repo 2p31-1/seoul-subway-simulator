@@ -1,5 +1,6 @@
 //! src/scene/station.ts
 use super::board::{BoardInput, StationBoard};
+use super::dangsan::dangsan_access;
 use super::gayang::{gayang_aprons, gayang_doors, gayang_station, update_gayang, Passing};
 use super::geometry::{OnStreet, random, slide, tint, Batch, ProfilePoint, Sweep, HALF, P, P3, PI, WHITE};
 use super::gimpo_transfer::gimpo_transfer;
@@ -18,6 +19,7 @@ use super::platform_screens::single_board;
 use super::signs::{paint_all, paint_shown, signs, Sheet, Signs};
 use super::sindorim::sindorim_aprons;
 use super::spare_cars::{chains, spare_cars};
+use super::station_survey::{station_survey, Lights, Survey};
 use super::stop_guide::fit_stop_guide;
 use super::turnout::{platform_access, platform_end};
 use super::way::{gap_at, gate_of_tunnel, proportions, siding_at};
@@ -106,6 +108,7 @@ struct Core {
     wall: f64,
     far_wall: f64,
     palette: Palette,
+    survey: Survey,
     luxury: bool,
     historic: bool,
     shibuya: bool,
@@ -381,6 +384,7 @@ impl Core {
             wall,
             far_wall,
             palette,
+            survey: station_survey(code, stop),
             luxury,
             historic,
             shibuya,
@@ -461,6 +465,8 @@ impl Core {
                 })
         };
         let university = konkuk(&self.c, st);
+        let dangsan = self.c.line.code == "K2" && st.stop.code == "237";
+        let suspended = university || dangsan;
         let apron = |left: f64, right: f64, fence: Option<f64>| {
             let fence = fence.unwrap_or(if side > 0. || (self.nine && st.siding.as_deref() == Some("inner")) {
                 0.
@@ -471,7 +477,7 @@ impl Core {
             });
             self.aprons.borrow_mut().push(Apron { left, right, fence });
             let base = if self.gyeongin { -0.59 } else { -0.39 };
-            if !university {
+            if !suspended {
                 b.sweep(
                     Mat::CEMENT,
                     a,
@@ -491,7 +497,7 @@ impl Core {
             }
             let floor = |start: f64, end: f64, l: f64, r: f64| {
                 // Carry the opening through the full depth of the suspended slab.
-                if university {
+                if suspended {
                     b.sweep(
                         Mat::CEMENT,
                         start,
@@ -502,22 +508,25 @@ impl Core {
                         3.2,
                     );
                 }
+                // Keep the floor profile monotone beside the stair openings.
+                let scale = js::min(1., (r - l) / 2.2);
+                let repeat = if dangsan { ((right - left) / 2. + 1.08) * 4. / 13. } else { 2.12 };
                 b.sweep_with(
-                    Mat::GRANITE,
+                    if dangsan { mat("dangsan-floor") } else { Mat::GRANITE },
                     start,
                     end,
                     &[
                         P3(l, f - 0.16, 0.55),
                         P(l, f),
-                        P3(l + 0.31, f, 0.9),
-                        P3(l + 1.05, f, 1.28),
+                        P3(l + 0.31 * scale, f, 0.9),
+                        P3(l + 1.05 * scale, f, 1.28),
                         P3((l + r) / 2., f, 1.1),
-                        P(r - 0.45, f),
+                        P(r - 0.45 * scale, f),
                         P(r, f),
                         P3(r, f - 0.16, 0.38),
                     ],
-                    0xffffff,
-                    2.12,
+                    self.survey.floor.unwrap_or(0xffffff),
+                    repeat,
                     1.55,
                     Sweep {
                         lum: Some(&luminous),
@@ -530,6 +539,8 @@ impl Core {
                 let mut start = a;
                 let access = if university {
                     konkuk_access(st).to_vec()
+                } else if dangsan {
+                    dangsan_access(st).to_vec()
                 } else {
                     vec![platform_access(&self.c, st)]
                 };
@@ -598,7 +609,7 @@ impl Core {
                     3.2,
                 );
                 b.sweep(Mat::STEEL, a, z, &[P(x + s * 0.01, 0.72), P(x + s * 0.01, 0.77)], 0xb3bcc5, 1., 3.2);
-                let shine = if university { (right - left) / 2. - 1.08 } else { 2.48 };
+                let shine = if suspended { (right - left) / 2. - 1.08 } else { 2.48 };
                 b.sweep(
                     Mat::REFLECTION,
                     a,
@@ -612,7 +623,7 @@ impl Core {
                     b.box_(Mat::RUBBER, d, x - s * 0.13, f + 0.012, 0.18, 0.012, 0.055, 0x292f31);
                 }
             }
-            if !self.nine && !self.gayang && (left == wall || right == far_wall) {
+            if !self.nine && !self.gayang && !dangsan && (left == wall || right == far_wall) {
                 let x = if left == wall { left + 1.45 } else { right - 1.45 };
                 b.sweep(
                     Mat::RIBS,
@@ -664,7 +675,7 @@ impl Core {
             let left = js::min(0., siding_at(&self.c, st.d));
             let right = gap_at(&self.c, st.d) - left;
             gyeongin_bed(b, a, z, &|_| left, &|_| right);
-        } else if university {
+        } else if suspended {
             b.sweep(Mat::BED, a, z, &[P(-e, -0.41), P(gap + e, -0.41)], 0x4f4e4c, 2.8, 3.2);
             b.sweep(
                 Mat::CEMENT,
@@ -730,7 +741,7 @@ impl Core {
                         P3(x, 2.7, 1.05),
                         P3(x, high, 0.71),
                     ],
-                    shade,
+                    self.survey.tile.unwrap_or(shade),
                     1.4,
                     1.6,
                     Sweep {
@@ -764,7 +775,7 @@ impl Core {
                         P3(x, 2.7, 1.19),
                         P3(x, high, 0.53),
                     ],
-                    finish,
+                    self.survey.tile.unwrap_or(finish),
                     tile_size,
                     1.6,
                     Sweep {
@@ -1311,8 +1322,8 @@ impl Core {
         let ginza = st.stop.code == "G09";
         let kyobashi = st.stop.code == "G10";
         let tochomae = st.stop.code == "E28";
-        let round = ["여의도", "강남", "동작", "성수"].contains(&&*st.stop.name)
-            || (!ginza && !kyobashi && (self.luxury || self.c.line.code == "E" || theme == 1.));
+        let round = self.survey.round.unwrap_or(["여의도", "강남", "동작", "성수"].contains(&&*st.stop.name)
+            || (!ginza && !kyobashi && (self.luxury || self.c.line.code == "E" || theme == 1.)));
         let height = y - f;
         let start = st.d - count * 6.2;
         let stairs = st.d - 9.5;
@@ -1382,7 +1393,7 @@ impl Core {
                         b.box_(material, d, x, h, (radius + extra) * 2., thick, (radius + extra) * 2., color);
                     }
                 };
-                pole(f + height / 2., height, 0., if self.luxury { Mat::STEEL } else { Mat::BASE }, paint);
+                pole(f + height / 2., height, 0., if self.luxury { Mat::STEEL } else { Mat::BASE }, self.survey.post_color.unwrap_or(paint));
                 if ginza || kyobashi {
                     // Layer an anodised reveal, a graded translucent inset and a thin
                     // glossy cover. The glass catches the actual station reflections.
@@ -1473,12 +1484,12 @@ impl Core {
                     }
                     pole(y - 0.19, 0.38, 0.041, Mat::STEEL, 0x525656);
                 } else {
-                    pole(f + 0.17, 0.34, 0.023, Mat::STEEL, 0x505962);
+                    pole(f + 0.17, 0.34, 0.023, Mat::STEEL, self.survey.base.unwrap_or(0x505962));
                     pole(y - 0.22, 0.44, 0.045, Mat::PAINT, dark);
-                    pole(y - 0.5, 0.096, 0.012, Mat::PAINT, trim);
+                    pole(y - 0.5, 0.096, 0.012, Mat::PAINT, self.survey.band.unwrap_or(trim));
                     pole(y - 0.6, 0.043, 0.012, Mat::STEEL, 0xbcc2c5);
                     if theme == 0. || self.luxury {
-                        pole(f + 0.76, 0.026, 0.01, Mat::PAINT, trim);
+                        pole(f + 0.76, 0.026, 0.01, Mat::PAINT, self.survey.band.unwrap_or(trim));
                         pole(f + 0.82, 0.016, 0.01, Mat::PAINT, dark);
                     }
                 }
@@ -1685,7 +1696,8 @@ impl Core {
             edge: e,
             ..
         } = self;
-        let ceiling = self.palette[3];
+        let survey = self.survey;
+        let ceiling = survey.ceiling.unwrap_or(self.palette[3]);
         let widths = far_wall - wall;
         let open = self.elevated && !self.shibuya;
         let ginza = st.stop.code == "G09";
@@ -1727,38 +1739,56 @@ impl Core {
                 2.3,
                 3.2,
             );
-            let div = if ginza {
-                1.44
-            } else if kyobashi {
-                1.16
-            } else if self.luxury {
-                0.207
-            } else if self.metal {
-                0.38
+            let mesh = survey.mesh == Some(true);
+            let pitch = if mesh { 0.42 } else { 0.21 };
+            if mesh || survey.louver == Some(true) {
+                for x in js::upto(roof_min, roof_max, pitch) {
+                    let right = js::min(roof_max, x + if mesh { 0.036 } else { 0.065 });
+                    b.sweep(
+                        Mat::BASE, a, z,
+                        &[P3(x, y + 0.19, 0.45), P(x, y + 0.043), P(right, y + 0.043), P3(right, y + 0.19, 0.45)],
+                        ceiling, 1., 4.2,
+                    );
+                }
+                if mesh {
+                    for d in js::upto(a, z, pitch) {
+                        b.box_(Mat::BASE, d, (roof_min + roof_max) / 2., y + 0.11, roof_max - roof_min, 0.14, 0.036, ceiling);
+                    }
+                }
             } else {
-                0.56
-            };
-            for x in js::upto(roof_min, roof_max, div) {
-                b.sweep(
-                    Mat::BASE,
-                    a,
-                    z,
-                    &[
-                        P3(x, y + 0.1, 0.6),
-                        P(x, y + 0.043),
-                        P(x + div * (if ginza || kyobashi { 0.992 } else { 0.88 }), y + 0.043),
-                        P3(x + div, y + 0.107, 0.5),
-                    ],
-                    if ginza {
-                        0x202026
-                    } else if self.luxury {
-                        0xa69f8e
-                    } else {
-                        ceiling
-                    },
-                    1.,
-                    4.2,
-                );
+                let div = if ginza {
+                    1.44
+                } else if kyobashi {
+                    1.16
+                } else if self.luxury {
+                    0.207
+                } else if self.metal {
+                    0.38
+                } else {
+                    0.56
+                };
+                for x in js::upto(roof_min, roof_max, div) {
+                    b.sweep(
+                        Mat::BASE,
+                        a,
+                        z,
+                        &[
+                            P3(x, y + 0.1, 0.6),
+                            P(x, y + 0.043),
+                            P(x + div * (if ginza || kyobashi { 0.992 } else { 0.88 }), y + 0.043),
+                            P3(x + div, y + 0.107, 0.5),
+                        ],
+                        if ginza {
+                            0x202026
+                        } else if self.luxury {
+                            0xa69f8e
+                        } else {
+                            ceiling
+                        },
+                        1.,
+                        4.2,
+                    );
+                }
             }
             for d in js::upto(a, z, 2.8) {
                 b.box_(
@@ -1769,13 +1799,13 @@ impl Core {
                     roof_max - roof_min,
                     0.137,
                     0.082,
-                    if ginza {
+                    survey.beam.unwrap_or(if ginza {
                         0x343336
                     } else if self.metal {
                         0x77838a
                     } else {
                         0x858478
-                    },
+                    }),
                 );
                 if ginza || kyobashi {
                     for x in [e + 0.96, gap - e - 0.96] {
@@ -1847,7 +1877,33 @@ impl Core {
                 vec![e + 0.115, gap - e - 0.115]
             };
         }
+        if survey.lights.is_some() && !self.aprons.borrow().is_empty() {
+            xs.clear();
+            for apron in self.aprons.borrow().iter() {
+                let width = apron.right - apron.left;
+                if width > 3.2 {
+                    xs.extend([apron.left + 0.92, apron.right - 0.92]);
+                }
+                if width <= 3.2 || width > 7.2 {
+                    xs.push((apron.left + apron.right) / 2.);
+                }
+            }
+        }
+        let first_lamp = st.d - js::floor((st.half - 1.4) / 2.8) * 2.8;
         for x in xs {
+            if let Some(lights) = survey.lights.filter(|l| *l != Lights::Line) {
+                for d in js::upto(first_lamp, z - 1.16, 2.8) {
+                    if lights == Lights::Disc {
+                        b.pole(Mat::STEEL, d, x, light_y + 0.084, 0.243, 0.15, 0x767c80);
+                        b.pole(Mat::LAMP, d, x, light_y, 0.214, 0.034, 0xe8f0ff);
+                    } else {
+                        let (w, l) = if lights == Lights::Panel { (0.59, 0.59) } else { (1.18, 0.15) };
+                        b.box_(Mat::STEEL, d, x, light_y + 0.084, w + 0.074, 0.15, l + 0.074, 0x767c80);
+                        b.box_(Mat::LAMP, d, x, light_y, w, 0.034, l, 0xe8f0ff);
+                    }
+                }
+                continue;
+            }
             b.sweep(
                 Mat::STEEL,
                 a,
@@ -1862,7 +1918,7 @@ impl Core {
                 1.,
                 3.2,
             );
-            for d in js::upto(st.d - js::floor((st.half - 1.4) / 2.8) * 2.8, z - 1.16, 2.8) {
+            for d in js::upto(first_lamp, z - 1.16, 2.8) {
                 b.box_(
                     Mat::LAMP,
                     d,
@@ -1870,7 +1926,7 @@ impl Core {
                     light_y,
                     0.182,
                     0.072,
-                    if ginza || tochomae {
+                    if survey.lights == Some(Lights::Line) || ginza || tochomae {
                         2.792
                     } else if self.luxury {
                         2.738
@@ -1885,7 +1941,9 @@ impl Core {
                         0xdbeaff
                     },
                 );
-                b.box_(Mat::BASE, d + 1.25, x, light_y - 0.013, 0.207, 0.085, 0.017, 0x52565a);
+                if survey.lights != Some(Lights::Line) {
+                    b.box_(Mat::BASE, d + 1.25, x, light_y - 0.013, 0.207, 0.085, 0.017, 0x52565a);
+                }
             }
         }
         if !ginza && !kyobashi {

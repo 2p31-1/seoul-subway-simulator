@@ -1,5 +1,6 @@
 import * as T from 'three'
 import type {Course,Platform} from '../course.ts'
+import {stationSurvey} from './station-survey.ts'
 import {smoothstep} from '../lines.ts'
 import {Batch,HALF,random} from './geometry.ts'
 import type {signs} from './signs.ts'
@@ -256,6 +257,7 @@ function placard(b:Batch,n:number){
 // 16R3CetB4Sg, 00:12, 00:37 and 05:18. The outer faces have screen
 // doors. The middle island has open steel barriers with boarding gaps.
 export function guilStation(b:Batch,st:Platform,labels:ReturnType<typeof signs>,f:number){
+  const survey=stationSurvey(b.course.line.code,st.stop.code)
   const c=b.course,g=guilLimits(c)
   if(!g)return
   anyangcheon(b)
@@ -264,6 +266,8 @@ export function guilStation(b:Batch,st:Platform,labels:ReturnType<typeof signs>,
   const train=c.line.train
   const positions=Array.from({length:train.count},(_,j)=>train.doors.map(d=>st.d+c.halfTrain-(j+.5)*train.length-d)).flat().sort((x,y)=>x-y)
   for(const i of [0,1,3]){
+    // The surveyed lower platform is distinct from the red upper deck.
+    const lower:typeof survey=i===0?{}:survey
     const q=guilAxis(c,g,st.d,i)
     const s=i===0?-c.dir:c.dir
     const edge=i===g.active?st.edge:1.69
@@ -271,7 +275,7 @@ export function guilStation(b:Batch,st:Platform,labels:ReturnType<typeof signs>,
     const near=q.x+s*edge,centre=near+s*width/2,y=f+q.y
     const l=centre-width/2,r=centre+width/2
     b.sweep('cement',a,z,[[l,q.y-.6],[l,y-.12],[r,y-.12],[r,q.y-.6],[l,q.y-.6]],0xaaa598)
-    b.sweep('granite',a,z,[[l,y-.13],[l,y],[r,y],[r,y-.13]],0xdad8ce)
+    b.sweep('granite',a,z,[[l,y-.13],[l,y],[r,y],[r,y-.13]],lower.floor??0xdad8ce)
     for(const side of i===1?[-1,1]:[-s]){
       const x=centre+side*(width/2-.63)
       b.sweep('bumps',a,z,[[x-.155,y+.012],[x+.155,y+.012]],0xffffff,.31)
@@ -288,7 +292,7 @@ export function guilStation(b:Batch,st:Platform,labels:ReturnType<typeof signs>,
     }
     const island=i===1,back=centre+s*width/2,roof=y+4.03
     const accent=i===0?0xb65045:island?0x3b65a6:0x65b3bb
-    const outer=i===0?0xc2bacb:0xabb2c2
+    const outer=i===0?0xc2bacb:lower.fascia??0xabb2c2
     const boards=(island?[3,2]:[4-i]).map(n=>placard(b,n))
     const edgeRoof=width/2+.32
     b.sweep('paint',a,z,[[centre-edgeRoof,roof-.19],[centre,roof+.17],[centre+edgeRoof,roof-.19],
@@ -317,7 +321,7 @@ export function guilStation(b:Batch,st:Platform,labels:ReturnType<typeof signs>,
       }
     }
     if(!island){
-      b.sweep('tile',a,z,[[back,q.y-.72],[back,y+1.03],[back+s*.14,y+1.03],[back+s*.14,q.y-.72]],0xd4d1c6,2)
+      b.sweep('tile',a,z,[[back,q.y-.72],[back,y+1.03],[back+s*.14,y+1.03],[back+s*.14,q.y-.72]],lower.tile??0xd4d1c6,2)
       for(const [h,w] of [[q.y-.13,.17],[y+.77,.27],[y+3.12,.11]]){
         b.sweep('paint',a,z,[[back+s*.15,h],[back+s*.15,h+w]],accent)
       }
@@ -335,9 +339,9 @@ export function guilStation(b:Batch,st:Platform,labels:ReturnType<typeof signs>,
     for(let j=0;j<34;j++){
       const d=a+(j+.5)*(z-a)/34
       const col=island?centre:back-s*.19
-      b.box('paint',d,col,y+1.95,.24,4.02,.27,island?0x8c989b:accent)
-      b.box('steel',d,centre,roof-.31,width+.36,.21,.17,0x858b87)
-      if(!island)b.rod('steel',b.coord(d,col,roof-1.56),b.coord(d,centre,roof-.31),.071,0xabc1be,.12)
+      b.box('paint',d,col,y+1.95,.24,4.02,.27,lower.postColor??(island?0x8c989b:accent))
+      b.box('steel',d,centre,roof-.31,width+.36,.21,.17,lower.beam??0x858b87)
+      if(!island)b.rod('steel',b.coord(d,col,roof-1.56),b.coord(d,centre,roof-.31),.071,lower.beam??0xabc1be,.12)
       for(const sign of island?[-1,1]:[-s]){
         const x=centre+sign*(width/2-1.28)
         b.box('base',d,x,roof-.48,.26,.094,2.96,0x96978e)

@@ -1,4 +1,5 @@
 //! src/scene/gwangmyeong.ts
+use super::station_survey::{station_survey, Survey};
 use crate::canvas::{canvas_map, css, Font, Pen, Stack};
 use crate::course::Platform;
 use crate::js;
@@ -215,15 +216,15 @@ fn paint_blade(g: &Pen, w: f64, h: f64, n: usize) {
     g.fill_text(text[n], 115., 70., 505.);
 }
 
-fn platform(b: &Batch, hall: &Layout, l: f64, r: f64, h: f64, numbers: &[f64], labels: &Signs, bench: Bench) {
+fn platform(b: &Batch, hall: &Layout, l: f64, r: f64, h: f64, numbers: &[f64], labels: &Signs, bench: Bench, survey: Survey) {
     let &Layout { start, end, center, .. } = hall;
     let x = (l + r) / 2.;
+    let shuttle = numbers.len() == 1;
     b.sweep(Mat::CEMENT, start, end, &[P(l, -0.46), P(l, h - 0.16), P(r, h - 0.16), P(r, -0.46)], 0xaaa99f, 2.3, 3.2);
-    b.sweep(Mat::GRANITE, start, end, &[P(l, h - 0.17), P(l, h), P(r, h), P(r, h - 0.17)], 0xe7e4df, 2., 3.2);
+    b.sweep(Mat::GRANITE, start, end, &[P(l, h - 0.17), P(l, h), P(r, h), P(r, h - 0.17)], if shuttle { survey.floor.unwrap_or(0xe7e4df) } else { 0xe7e4df }, 2., 3.2);
     for d in [start, end] {
         b.box_(Mat::CEMENT, d, x, h * 0.5 - 0.24, r - l, h + 0.48, 0.11, 0x9f9e98);
     }
-    let shuttle = numbers.len() as f64 == 1.;
     let edges = if shuttle { vec![if x < 0. { 1. } else { -1. }] } else { vec![-1., 1.] };
     for (i, &s) in edges.iter().enumerate() {
         let i = i as f64;
@@ -254,7 +255,7 @@ fn platform(b: &Batch, hall: &Layout, l: f64, r: f64, h: f64, numbers: &[f64], l
     }
     let side = if x < 0. { 1. } else { -1. };
     let wall = if side > 0. { l } else { r };
-    b.sweep(Mat::TILE, start, end, &[P(wall, h), P(wall, 7.83)], 0xdddcd6, 1.6, 3.2);
+    b.sweep(Mat::TILE, start, end, &[P(wall, h), P(wall, 7.83)], survey.tile.unwrap_or(0xdddcd6), 1.6, 3.2);
     b.sweep(Mat::PAINT, start, end, &[P(wall + side * 0.04, h + 2.32), P(wall + side * 0.04, h + 2.49)], NAVY, 1., 3.2);
     for j in (-5..=5).map(f64::from) {
         let d = center + j * 36.;
@@ -287,7 +288,7 @@ fn platform(b: &Batch, hall: &Layout, l: f64, r: f64, h: f64, numbers: &[f64], l
 
 // Six transverse links, steel stringers and green-tinted glass balustrades.
 // Ramp pitch and column bays are estimates from the interior photographs.
-fn links(b: &Batch, center: f64, platforms: &[[f64; 3]], labels: &Signs) {
+fn links(b: &Batch, center: f64, platforms: &[[f64; 3]], labels: &Signs, survey: Survey) {
     let deck = 8.64;
     for j in [-5., -3., -1., 1., 3., 5.] {
         let d = center + j * 25.;
@@ -319,7 +320,7 @@ fn links(b: &Batch, center: f64, platforms: &[[f64; 3]], labels: &Signs) {
             let x = (l + r) / 2.;
             for side in [-1., 1.] {
                 let q = x + side * 2.8;
-                b.pole(Mat::BASE, d, q, (h + deck) / 2., 0.355, deck - h, WHITE);
+                b.pole(Mat::BASE, d, q, (h + deck) / 2., 0.355, deck - h, if h > 0.57 { survey.post_color.unwrap_or(WHITE) } else { WHITE });
                 b.pole(Mat::STEEL, d, q, h + 0.162, 0.399, 0.324, 0xa0a3a4);
             }
             if js::abs(j) == 1. {
@@ -527,6 +528,7 @@ fn mouths(b: &Batch, &Layout { start, end, tracks, .. }: &Layout) {
 }
 
 pub fn gwangmyeong_station(b: &Batch, st: &Platform, _aprons: &[Apron], labels: &Signs, f: f64, _gap: f64, bench: Bench) {
+    let survey = station_survey(&b.course.line.code, &st.stop.code);
     let hall = gwangmyeong_layout(st.d, b.course.dir);
     let mut t = hall.tracks;
     js::sort_by(&mut t, |a, b| a - b);
@@ -536,9 +538,9 @@ pub fn gwangmyeong_station(b: &Batch, st: &Platform, _aprons: &[Apron], labels: 
         if b.course.dir == 1. { [&[5.], &[2., 4.], &[3., 1.], &[6.]] } else { [&[6.], &[1., 3.], &[4., 2.], &[5.]] };
     track_hall(b, &hall);
     for (i, &[l, r, h]) in platforms.iter().enumerate() {
-        platform(b, &hall, l, r, h, numbers[i], labels, bench);
+        platform(b, &hall, l, r, h, numbers[i], labels, bench, survey);
     }
-    links(b, hall.center, &platforms, labels);
+    links(b, hall.center, &platforms, labels, survey);
     atrium(b, &hall);
     mouths(b, &hall);
 }

@@ -1,3 +1,4 @@
+import {stationSurvey} from './station-survey.ts'
 import {PlaneGeometry,Vector3} from 'three'
 import type {Platform} from '../course.ts'
 import {HALF,PI,tint,type Batch,type ProfilePoint,type Shade} from './geometry.ts'
@@ -57,6 +58,7 @@ function entranceSign(b:Batch,n:number){
 // The two navigable axes diverge slightly, so anchor the platform to the
 // active rails and the riverside link to its surveyed footprint instead.
 export function jayangStation(b:Batch,st:Platform,labels:Labels,f:number,gap:number){
+  const survey=stationSurvey(b.course.line.code,st.stop.code)
   const {dir}=b.course,h=st.half,edge=gap/2+st.edge
   const at=(t:number)=>st.d+dir*t,q=(u:number)=>gap/2+dir*u
   const point=(t:number,u:number,y:number)=>b.coord(at(t),q(u),y)
@@ -95,7 +97,7 @@ export function jayangStation(b:Batch,st:Platform,labels:Labels,f:number,gap:num
     const pave=(a:number,z:number,l:number,r:number)=>{
       const lo=side<0?-r:l,hi=side<0?-l:r
       slab(a,z,lo,hi,f-.155,f+1.385)
-      strip('granite',a,z,[[lo,f-.16],[lo,f],[hi,f],[hi,f-.16]],tint(0xe8ecf5,4.25),1.89)
+      strip('granite',a,z,[[lo,f-.16],[lo,f],[hi,f],[hi,f-.16]],tint(survey.floor??0xe8ecf5,4.25),1.89)
     }
     // A separate staircase at each end of each platform. The two pairs
     // descend into independent concourses, with no room above the wires.
@@ -167,14 +169,15 @@ export function jayangStation(b:Batch,st:Platform,labels:Labels,f:number,gap:num
 
     // White ribbed barrel roof above a teal double-chord lattice, as in
     // the 2020 and February 2024 views of the Jangam platform.
+    const girder=survey.beam??teal
     const rib=(i:number)=>[x(6.86+(limit-6.86)*Math.sin(i*HALF/6)),4.54+2.19*Math.cos(i*HALF/6)]
     const vault:ProfilePoint[]=[[x(3.55),6.73]]
     for(let i=0;i<=6;i++){
       const [u,y]=rib(i)
       vault.push([u,y])
-      strip('paint',-h,h,[[u-.058,y-.09],[u-.058,y+.05],[u+.058,y+.05],[u+.058,y-.09]],teal)
+      strip('paint',-h,h,[[u-.058,y-.09],[u-.058,y+.05],[u+.058,y+.05],[u+.058,y-.09]],girder)
     }
-    strip('paint',-h,h,vault,0x729fa0)
+    strip('paint',-h,h,vault,survey.ceiling??0x729fa0)
     strip('base',-h,h,vault.map(([u,y])=>[u,y+.08]),0xd2d3cc)
     for(let t=-h;t<h;t+=2.5){
       const seam=(i:number,offset:number)=>point(t+offset,vault[i][0],vault[i][1]+.094)
@@ -182,20 +185,20 @@ export function jayangStation(b:Batch,st:Platform,labels:Labels,f:number,gap:num
         b.quad('paint',seam(i-1,0),seam(i,0),seam(i,.054),seam(i-1,.054),0xa1acac)
       }
     }
-    for(const u of [3.75,5.88])box('paint',0,x(u),6.44,.18,.46,2*h,teal)
+    for(const u of [3.75,5.88])box('paint',0,x(u),6.44,.18,.46,2*h,girder)
     for(let j=0;j<=34;j++){
       const t=-h+2*h*j/34
       for(let i=0;i<6;i++){
         const [u,y]=rib(i),[v,z]=rib(i+1)
         const r0=x(.276*i/6),r1=x(.276*(i+1)/6)
         const a=point(t,u-r0,y-.302),z1=point(t,v-r1,z-.302)
-        b.rod('paint',a,z1,.04,teal,.08)
-        b.rod('paint',i%2?a:point(t,u,y),i%2?point(t,v,z):z1,.022,teal,.044)
+        b.rod('paint',a,z1,.04,girder,.08)
+        b.rod('paint',i%2?a:point(t,u,y),i%2?point(t,v,z):z1,.022,girder,.044)
       }
       const p=point(t,x(3.55),6.424)
-      b.rod('paint',p,point(t,x(6.86),6.424),.046,teal,.081)
+      b.rod('paint',p,point(t,x(6.86),6.424),.046,girder,.081)
       for(let i=0;i<6;i++){
-        b.rod('paint',point(t,x(3.55+.55*i),i%2?6.72:6.43),point(t,x(4.1+.55*i),i%2?6.43:6.72),.023,teal,.046)
+        b.rod('paint',point(t,x(3.55+.55*i),i%2?6.72:6.43),point(t,x(4.1+.55*i),i%2?6.43:6.72),.023,girder,.046)
       }
     }
     // Blue spandrel panels, transoms and the continuous clerestory.
@@ -209,11 +212,11 @@ export function jayangStation(b:Batch,st:Platform,labels:Labels,f:number,gap:num
     for(let i=-8;i<=8;i++){
       const t=i*10,d=at(t)
       // Rounded column, darker lower sleeve and the pale stripe between.
-      post('paint',t,column,f,5.91,.571,pillar)
+      post('paint',t,column,f,5.91,.571,survey.postColor??pillar)
       post('base',t,column,f,f+.065,.588,0x293439)
-      post('paint',t,column,f+.06,f+.93,.58,foot)
+      post('paint',t,column,f+.06,f+.93,.58,survey.base??foot)
       post('base',t,column,f+.93,f+1.044,.579,0xd6dbcb)
-      post('base',t,column,5.76,6.21,.74,pillar)
+      post('base',t,column,5.76,6.21,.74,survey.postColor??pillar)
       box('base',t,x(5.32),6.11,5.01,.47,.51,0x979892)
       box('paint',t,x(6.31),5.16,.159,.155,8.76,0x354846)
       box('lamp',t,x(6.31),5.074,.125,.027,8.72,0xe3fff1)

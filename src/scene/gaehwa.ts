@@ -4,6 +4,7 @@ import * as T from 'three'
 import type {Course,Platform} from '../course.ts'
 import {Batch,HALF,PI,random} from './geometry.ts'
 import {tree} from './seoul-facades.ts'
+import {stationSurvey} from './station-survey.ts'
 import type {signs} from './signs.ts'
 import {ballast} from './ballast.ts'
 import {railCentre} from './turnout.ts'
@@ -65,11 +66,12 @@ function shelter(b:Batch,st:Platform,c:number,f:number,labels:Labels,bench:(d:nu
   const a=Math.min(at(-37),at(65)),z=Math.max(at(-37),at(65))
   // Steel space truss under the white translucent barrel vault.
   // Platform reference: m8zceTXHcBU at 02:00 and F3eXA1j1wWw at 02:05.
-  const steel=0x9b9e9a
+  const survey=stationSurvey(b.course.line.code,st.stop.code)
+  const steel=survey.beam??0x9b9e9a
   const rise=(x:number)=>6.34-1.02*(x/4.84)**2
   for(let j=-6;j<6;j++){
     const x=j*.806,h=rise(x),xx=x+.806,y=rise(xx)
-    b.sweep('base',a,z,[[c+x,h],[c+xx,y]],0xe6e4de)
+    b.sweep('base',a,z,[[c+x,h],[c+xx,y]],survey.ceiling??0xe6e4de)
     b.sweep('steel',a,z,[[c+x,h+.027],[c+x,h-.132],[c+x+.051,h-.132],[c+x+.051,h+.027]],steel)
   }
   for(let i=0;i<=17;i++){
@@ -85,7 +87,7 @@ function shelter(b:Batch,st:Platform,c:number,f:number,labels:Labels,bench:(d:nu
       b.box('base',d,c,f+.085,1.42,.164,1.58,0x877368)
       for(const s of [-1,1]){
         const x=c+s*.39
-        b.pole('steel',d,x,4.32,.17,2.76,zinc)
+        b.pole('steel',d,x,4.32,.17,2.76,survey.postColor??zinc)
         b.pole('steel',d,x,3.13,.215,.21,steel)
         b.rod('paint',b.coord(d,x,4.7),b.coord(d,c+s*3.06,5.36),.116,steel)
         b.face(labels.pole,d,c+s*.699,f+1.38,.54,.72,s*HALF)

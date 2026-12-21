@@ -9,6 +9,7 @@ use crate::scene::geometry::{random, Batch, Sweep, HALF, P, PI, WHITE};
 use crate::scene::open_station::Bench;
 use crate::scene::seoul_facades::tree;
 use crate::scene::signs::Signs;
+use crate::scene::station_survey::station_survey;
 use crate::scene::turnout::rail_centre;
 use crate::scene::verge::grass_clump;
 use crate::scene::way::{gap_at, gimpo_lead};
@@ -74,14 +75,15 @@ fn shelter(b: &Batch, st: &Platform, c: f64, f: f64, labels: &Signs, bench: Benc
     let z = js::max(at(-37.), at(65.));
     // Steel space truss under the white translucent barrel vault.
     // Platform reference: m8zceTXHcBU at 02:00 and F3eXA1j1wWw at 02:05.
-    let steel = 0x9b9e9a;
+    let survey = station_survey(&b.course.line.code, &st.stop.code);
+    let steel = survey.beam.unwrap_or(0x9b9e9a);
     let rise = |x: f64| 6.34 - 1.02 * js::pow(x / 4.84, 2.);
     for j in (-6..6).map(f64::from) {
         let x = j * 0.806;
         let h = rise(x);
         let xx = x + 0.806;
         let y = rise(xx);
-        b.sweep(Mat::BASE, a, z, &[P(c + x, h), P(c + xx, y)], 0xe6e4de, 1., 3.2);
+        b.sweep(Mat::BASE, a, z, &[P(c + x, h), P(c + xx, y)], survey.ceiling.unwrap_or(0xe6e4de), 1., 3.2);
         b.sweep(
             Mat::STEEL,
             a,
@@ -118,7 +120,7 @@ fn shelter(b: &Batch, st: &Platform, c: f64, f: f64, labels: &Signs, bench: Benc
             b.box_(Mat::BASE, d, c, f + 0.085, 1.42, 0.164, 1.58, 0x877368);
             for s in [-1., 1.] {
                 let x = c + s * 0.39;
-                b.pole(Mat::STEEL, d, x, 4.32, 0.17, 2.76, ZINC);
+                b.pole(Mat::STEEL, d, x, 4.32, 0.17, 2.76, survey.post_color.unwrap_or(ZINC));
                 b.pole(Mat::STEEL, d, x, 3.13, 0.215, 0.21, steel);
                 b.rod(Mat::PAINT, b.coord(d, x, 4.7), b.coord(d, c + s * 3.06, 5.36), 0.116, steel, 0.);
                 b.face(labels.pole, d, c + s * 0.699, f + 1.38, 0.54, 0.72, s * HALF, WHITE, 0.);

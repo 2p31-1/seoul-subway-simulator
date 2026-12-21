@@ -1,0 +1,99 @@
+//! src/scene/station-survey.ts
+use serde::Deserialize;
+use std::collections::HashMap;
+use std::sync::LazyLock;
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Lights {
+    Line,
+    Cross,
+    Panel,
+    Disc,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Survey {
+    pub round: Option<bool>,
+    pub post_color: Option<u32>,
+    pub fascia: Option<u32>,
+    pub beam: Option<u32>,
+    pub band: Option<u32>,
+    pub base: Option<u32>,
+    pub ceiling: Option<u32>,
+    pub tile: Option<u32>,
+    pub floor: Option<u32>,
+    pub brace: Option<bool>,
+    pub louver: Option<bool>,
+    pub mesh: Option<bool>,
+    pub lights: Option<Lights>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Observation<'a> {
+    route: &'a str,
+    id: &'a str,
+    post: Option<&'a str>,
+    post_color: Option<&'a str>,
+    fascia: Option<&'a str>,
+    beam: Option<&'a str>,
+    band: Option<&'a str>,
+    base: Option<&'a str>,
+    ceiling: Option<&'a str>,
+    tile: Option<&'a str>,
+    floor: Option<&'a str>,
+    brace: Option<bool>,
+    louver: Option<bool>,
+    mesh: Option<bool>,
+    lights: Option<Lights>,
+}
+
+fn color(s: &str) -> u32 {
+    u32::from_str_radix(s.strip_prefix('#').unwrap(), 16).unwrap()
+}
+
+static STATIONS: LazyLock<HashMap<(&str, &str), Survey>> = LazyLock::new(|| {
+    let rows: Vec<Observation<'static>> =
+        serde_json::from_str(include_str!("../../../../../src/seoul/station-survey.json")).unwrap();
+    let mut stations = HashMap::new();
+    for row in rows {
+        let survey = Survey {
+            round: row.post.map(|shape| shape == "round"),
+            post_color: row.post_color.map(color),
+            fascia: row.fascia.map(color),
+            beam: row.beam.map(color),
+            band: row.band.map(color),
+            base: row.base.map(color),
+            ceiling: row.ceiling.map(color),
+            tile: row.tile.map(color),
+            floor: row.floor.map(color),
+            brace: row.brace,
+            louver: row.louver,
+            mesh: row.mesh,
+            lights: row.lights,
+        };
+        stations.insert((row.route, row.id), survey);
+    }
+    stations
+});
+
+pub fn station_survey(route: &str, id: &str) -> Survey {
+    STATIONS.get(&(route, id)).copied().unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn station_observations_are_specific_to_a_platform() {
+        assert_eq!(station_survey("G", "G09"), Survey::default());
+        assert_eq!(color("#00abcf"), 0x00abcf);
+        for (&(route, id), &survey) in STATIONS.iter() {
+            assert_ne!(survey, Survey::default(), "{route}/{id}");
+            assert_eq!(station_survey(route, id), survey);
+            assert_eq!(station_survey("", id), Survey::default());
+        }
+    }
+}

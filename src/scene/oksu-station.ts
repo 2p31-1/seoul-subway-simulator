@@ -1,3 +1,4 @@
+import {stationSurvey} from './station-survey.ts'
 import {BoxGeometry,CylinderGeometry,DataTexture,LinearFilter,LinearMipmapLinearFilter,MeshStandardMaterial,Object3D,RepeatWrapping,SRGBColorSpace} from 'three'
 import type {Course,Platform} from '../course.ts'
 import {underpassSteps} from './platform-access.ts'
@@ -56,11 +57,12 @@ function finishes(b:Batch,metro:boolean){
 // the enclosed passage at 1:07 and the orange upper platform at 3:03.
 // Heights above the rail, roof sections and member sizes are estimates.
 export function oksuStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels,f:number,gap:number,bench:Bench){
+  const survey=stationSurvey(b.course.line.code,st.stop.code)
   const metro=st.stop.code==='335'
   finishes(b,metro)
   const a=st.d-st.half,z=st.d+st.half,mid=gap/2
   const out=mid-aprons[0].left
-  const paint=metro?orange:green
+  const paint=metro?orange:survey.beam??green
   const shoulder=metro?5.26:3.8
   const width=metro?out-2.15:out
   const rise=metro?5.01:4.55
@@ -86,7 +88,7 @@ export function oksuStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels,f:n
     }
     for(let i=1;i<16;i+=2){
       const [x,y]=arc(i,.066)
-      b.sweep('steel',lo,hi,[[x-.052,y+.062],[x-.052,y-.06],[x+.052,y-.06],[x+.052,y+.062]],metro?0x755147:green)
+      b.sweep('steel',lo,hi,[[x-.052,y+.062],[x-.052,y-.06],[x+.052,y-.06],[x+.052,y+.062]],metro?0x755147:paint)
     }
     b.sweep('paint',lo,hi,[[mid-.085,ridge-.1],[mid-.08,ridge+.08],[mid+.08,ridge+.08],[mid+.085,ridge-.1]],metal)
   }
@@ -102,8 +104,8 @@ export function oksuStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels,f:n
       if(!metro){
         const [x0,y0]=arc(i,.19),[x1,y1]=arc(i+1,.19)
         b.box('oksu-web',d,(x0+x1)/2,(y0+y1)/2,Math.hypot(x1-x0,y1-y0)+.033,.394,.105,
-          green,0,0,Math.atan2(y1-y0,x1-x0))
-        b.rod('paint',b.coord(d,...arc(i,.394)),b.coord(d,...arc(i+1,.394)),.044,green,.19)
+          paint,0,0,Math.atan2(y1-y0,x1-x0))
+        b.rod('paint',b.coord(d,...arc(i,.394)),b.coord(d,...arc(i+1,.394)),.044,paint,.19)
       }
       if(truss){
         const inner=b.coord(d,...arc(i,.49))
@@ -158,7 +160,7 @@ export function oksuStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels,f:n
       if(!metro){
         chord(inner);chord(pillar);chord((inner+pillar)/2)
       }
-      else b.sweep('grime',lo,hi,[[inner,sideRoof],[pillar,sideRoof]],0x51555a)
+      else b.sweep('grime',lo,hi,[[inner,sideRoof],[pillar,sideRoof]],survey.ceiling??0x51555a)
     }
     for(let j=0;j<=bays;j++){
       const d=a+j*step,near=Math.abs(d-st.d)

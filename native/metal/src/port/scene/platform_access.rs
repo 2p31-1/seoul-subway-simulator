@@ -44,22 +44,25 @@ pub fn set_platform_exits(c: &Course, st: &Platform, list: Vec<PlatformExit>) {
     paths(&c.memo).0.write().unwrap().insert(st.index, Arc::new(list));
 }
 
-// The existing 14 m opening has guard rails and tactile paving at d-7.
+// The existing 14 m opening has guard rails and tactile paving at d-7*dir.
 // Use two flights with a level landing, down to the underpass.
 const STEP_COUNT: f64 = 38.;
 const RISER: f64 = 0.156;
 pub const UNDERPASS_DROP: f64 = STEP_COUNT * RISER;
 pub fn underpass_steps(b: &Batch, d: f64, x: f64, f: f64) {
+    underpass_steps_facing(b, d, x, f, 1.)
+}
+pub fn underpass_steps_facing(b: &Batch, d: f64, x: f64, f: f64, dir: f64) {
     b.box_(Mat::RUBBER, d, x, f - 6.17, 2.16, 0.039, 14.02, 0x202423);
     for i in 0..STEP_COUNT as usize {
         let i = i as f64;
         let landing = if i == 18. { 1.14 } else { 0. };
-        let at = d - 7. + (i + 0.5) * 0.32 + (if i > 18. { 1.14 } else { 0. }) + landing / 2.;
+        let at = d + dir * (-7. + (i + 0.5) * 0.32 + (if i > 18. { 1.14 } else { 0. }) + landing / 2.);
         let top = f - (i + 1.) * RISER;
         b.box_(Mat::GRANITE, at, x, top - 0.115, 2.12, 0.23, 0.322 + landing, 0xb7b7b2);
-        b.box_(Mat::STEEL, at - 0.137 - landing / 2., x, top + 0.002, 2.1, 0.008, 0.04, 0xd6d4d0);
+        b.box_(Mat::STEEL, at - dir * (0.137 + landing / 2.), x, top + 0.002, 2.1, 0.008, 0.04, 0xd6d4d0);
     }
-    b.box_(Mat::RUBBER, d + 6.65, x, f - UNDERPASS_DROP - 0.066, 2.14, 0.132, 0.7, 0x313339);
+    b.box_(Mat::RUBBER, d + dir * 6.65, x, f - UNDERPASS_DROP - 0.066, 2.14, 0.132, 0.7, 0x313339);
     for side in [-1., 1.] {
         b.box_(Mat::CEMENT, d, x + side * 1.08, f - 3., 0.052, 6., 14., 0xa9adab);
     }

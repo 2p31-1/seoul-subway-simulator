@@ -1,4 +1,5 @@
 //! src/scene/jayang.ts
+use super::station_survey::station_survey;
 use super::catenary::{cheongdam_suspension, supports};
 use super::geometry::*;
 use super::korean_signs::station_font;
@@ -75,6 +76,7 @@ pub(super) fn totem(p: &Pen, n: usize, w: f64, h: f64) {
 // The two navigable axes diverge slightly, so anchor the platform to the
 // active rails and the riverside link to its surveyed footprint instead.
 pub fn jayang_station(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64) {
+    let survey = station_survey(&b.course.line.code, &st.stop.code);
     let dir = b.course.dir;
     let h = st.half;
     let edge = gap / 2. + st.edge;
@@ -119,7 +121,7 @@ pub fn jayang_station(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64
             let lo = if side < 0. { -r } else { l };
             let hi = if side < 0. { -l } else { r };
             slab(a, z, lo, hi, f - 0.155, f + 1.385);
-            strip(Mat::GRANITE, a, z, &[P(lo, f - 0.16), P(lo, f), P(hi, f), P(hi, f - 0.16)], tint(0xe8ecf5, 4.25).into(), 1.89, 4.);
+            strip(Mat::GRANITE, a, z, &[P(lo, f - 0.16), P(lo, f), P(hi, f), P(hi, f - 0.16)], tint(survey.floor.unwrap_or(0xe8ecf5), 4.25).into(), 1.89, 4.);
         };
         // A separate staircase at each end of each platform. The two pairs
         // descend into independent concourses, with no room above the wires.
@@ -211,6 +213,7 @@ pub fn jayang_station(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64
         }
         // White ribbed barrel roof above a teal double-chord lattice, as in
         // the 2020 and February 2024 views of the Jangam platform.
+        let girder = survey.beam.unwrap_or(TEAL);
         let rib = |i: f64| [x(6.86 + (limit - 6.86) * js::sin(i * HALF / 6.)), 4.54 + 2.19 * js::cos(i * HALF / 6.)];
         let mut vault = vec![P(x(3.55), 6.73)];
         for i in js::range_to(0., 6.) {
@@ -221,12 +224,12 @@ pub fn jayang_station(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64
                 -h,
                 h,
                 &[P(u - 0.058, y - 0.09), P(u - 0.058, y + 0.05), P(u + 0.058, y + 0.05), P(u + 0.058, y - 0.09)],
-                TEAL.into(),
+                girder.into(),
                 1.,
                 4.,
             );
         }
-        strip(Mat::PAINT, -h, h, &vault, 0x729fa0.into(), 1., 4.);
+        strip(Mat::PAINT, -h, h, &vault, survey.ceiling.unwrap_or(0x729fa0).into(), 1., 4.);
         strip(Mat::BASE, -h, h, &vault.iter().map(|&[u, y, _]| P(u, y + 0.08)).collect::<Vec<_>>(), 0xd2d3cc.into(), 1., 4.);
         for t in js::upto(-h, h, 2.5) {
             let seam = |i: usize, offset: f64| point(t + offset, vault[i][0], vault[i][1] + 0.094);
@@ -235,7 +238,7 @@ pub fn jayang_station(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64
             }
         }
         for u in [3.75, 5.88] {
-            box_(Mat::PAINT, 0., x(u), 6.44, 0.18, 0.46, 2. * h, TEAL);
+            box_(Mat::PAINT, 0., x(u), 6.44, 0.18, 0.46, 2. * h, girder);
         }
         for j in js::range_to(0., 34.) {
             let t = -h + 2. * h * j / 34.;
@@ -246,25 +249,25 @@ pub fn jayang_station(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64
                 let r1 = x(0.276 * (i + 1.) / 6.);
                 let a = point(t, u - r0, y - 0.302);
                 let z1 = point(t, v - r1, z - 0.302);
-                b.rod(Mat::PAINT, a, z1, 0.04, TEAL, 0.08);
+                b.rod(Mat::PAINT, a, z1, 0.04, girder, 0.08);
                 b.rod(
                     Mat::PAINT,
                     if i % 2. != 0. { a } else { point(t, u, y) },
                     if i % 2. != 0. { point(t, v, z) } else { z1 },
                     0.022,
-                    TEAL,
+                    girder,
                     0.044,
                 );
             }
             let p = point(t, x(3.55), 6.424);
-            b.rod(Mat::PAINT, p, point(t, x(6.86), 6.424), 0.046, TEAL, 0.081);
+            b.rod(Mat::PAINT, p, point(t, x(6.86), 6.424), 0.046, girder, 0.081);
             for i in js::range(0., 6.) {
                 b.rod(
                     Mat::PAINT,
                     point(t, x(3.55 + 0.55 * i), if i % 2. != 0. { 6.72 } else { 6.43 }),
                     point(t, x(4.1 + 0.55 * i), if i % 2. != 0. { 6.43 } else { 6.72 }),
                     0.023,
-                    TEAL,
+                    girder,
                     0.046,
                 );
             }
@@ -285,11 +288,11 @@ pub fn jayang_station(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64
             let t = i * 10.;
             let d = at(t);
             // Rounded column, darker lower sleeve and the pale stripe between.
-            post(Mat::PAINT, t, column, f, 5.91, 0.571, PILLAR);
+            post(Mat::PAINT, t, column, f, 5.91, 0.571, survey.post_color.unwrap_or(PILLAR));
             post(Mat::BASE, t, column, f, f + 0.065, 0.588, 0x293439);
-            post(Mat::PAINT, t, column, f + 0.06, f + 0.93, 0.58, FOOT);
+            post(Mat::PAINT, t, column, f + 0.06, f + 0.93, 0.58, survey.base.unwrap_or(FOOT));
             post(Mat::BASE, t, column, f + 0.93, f + 1.044, 0.579, 0xd6dbcb);
-            post(Mat::BASE, t, column, 5.76, 6.21, 0.74, PILLAR);
+            post(Mat::BASE, t, column, 5.76, 6.21, 0.74, survey.post_color.unwrap_or(PILLAR));
             box_(Mat::BASE, t, x(5.32), 6.11, 5.01, 0.47, 0.51, 0x979892);
             box_(Mat::PAINT, t, x(6.31), 5.16, 0.159, 0.155, 8.76, 0x354846);
             box_(Mat::LAMP, t, x(6.31), 5.074, 0.125, 0.027, 8.72, 0xe3fff1);
