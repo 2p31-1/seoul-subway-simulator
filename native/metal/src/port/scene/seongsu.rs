@@ -1,5 +1,6 @@
 //! src/scene/seongsu.ts
 use super::geometry::*;
+use super::seoul_facades::{tree, FOLIAGE};
 use super::verge::verge_land;
 use crate::geom::{v3, Vector3};
 use crate::js;
@@ -23,6 +24,13 @@ pub fn junction_tracks(b: &Batch, junction: &Junction, mut a: f64, mut z: f64) {
     }
     let land = verge_land(&b.course);
     let ground = land.as_ref().and_then(|l| l.ground.as_ref());
+    // The first west junction bay is present once even on the short shuttle stub.
+    let bay = start + sign * 2.5;
+    if !yard && a <= bay && bay < z {
+        if let Some(level) = ground {
+            seongsu_street(b, level.as_ref());
+        }
+    }
     for k in js::range(0., 4.) {
         let outside = (if k < 2. { -1. } else { 1. }) * (if yard { -1. } else { 1. });
         let last = if yard && (k == 0. || k == 3.) { buffers } else { (rows.len() as f64) - 1. };
@@ -156,6 +164,133 @@ pub fn junction_tracks(b: &Batch, junction: &Junction, mut a: f64, mut z: f64) {
                 p.y += 5.5;
                 q.y += 5.5;
                 b.rod(Mat::STEEL, p, q, 0.018, 0x70523d, 0.);
+            }
+        }
+    }
+}
+
+// Seongsu, north shopping arcade and the opposite open colonnade.
+// https://data.si.re.kr/photo/06P01706Dd30000 and /photo/05P02403Dd3000
+// South pavement and piers: youtube.com/watch?v=B_aemPKmk_0&t=765s
+// Estimated dimensions. One fixed Achasan-ro axis for all four approaches.
+// u increases towards Konkuk, v south. Stop short of Seongsui-ro and exit 2.
+fn seongsu_street(b: &Batch, ground: &dyn Fn(f64, f64) -> f64) {
+    let c = js::cos(0.365);
+    let s = js::sin(0.365);
+    let point = |u: f64, y: f64, v: f64| v3(6904. + c * u - s * v, y, 2379. + s * u + c * v);
+    let block = |mat: Mat, u: f64, y: f64, v: f64, w: f64, h: f64, l: f64, color: u32| {
+        let p = point(u, y, v);
+        b.block(mat, p.x, y, p.z, w, h, l, color, -0.365);
+    };
+    let plaza = |u: f64, v: f64| {
+        let p = point(u, 0., v);
+        ground(p.x, p.z) + 0.22
+    };
+    let (north, south, soffit) = (plaza(0., -19.), plaza(0., 16.), 24.7 - 4.93);
+    let (frame, dark) = (0xb6b3a9, 0x20282c);
+    let paving = |a: f64, z: f64, y: f64, v: f64, w: f64| {
+        block(Mat::CEMENT, (a + z) / 2., y - 0.39, (v + w) / 2., z - a, 0.74, w - v, 0xb4afa6);
+        b.quad(Mat::GRANITE, point(a, y, v), point(a, y, w), point(z, y, w), point(z, y, v), 0xbdbab1, 1.94);
+    };
+    paving(-40., 40., north, -23.48, -13.27);
+    block(Mat::CEMENT, 0., soffit, -14.63, 78., 0.46, 7.52, frame);
+    for i in 0..8 {
+        let u = 9.6 * (i as f64 - 3.5);
+        let y = north;
+        // Brick infill and recessed, paired windows between shallow concrete arches.
+        block(Mat::BASE, u, (soffit + y) / 2., -15.48, 9.6, soffit - y, 4.64, 0xa65e3d);
+        block(Mat::CEMENT, u - 4.8, soffit - 1.52, -17.58, 1.16, 3.1, 0.88, frame);
+        for j in -3..3 {
+            let arch = |n: i32, h: f64| {
+                let n = n as f64;
+                point(u + n * 1.42, soffit - h * (0.49 + 0.058 * n * n), -18.01)
+            };
+            b.quad(Mat::CEMENT, arch(j, 0.), arch(j + 1, 0.), arch(j + 1, 1.), arch(j, 1.), frame, 1.);
+        }
+        for k in [-1., 1.] {
+            let x = u + k * 2.4;
+            block(Mat::BASE, x, soffit - 1.68, -17.84, 3.02, 1.12, 0.12, 0xc5b8a2);
+            block(Mat::STEEL, x, soffit - 1.68, -17.915, 2.87, 0.99, 0.05, 0x42504f);
+            for h in [-0.72, 0., 0.72] {
+                block(Mat::BASE, x + h, soffit - 1.68, -17.95, 0.045, 0.99, 0.05, 0xa19c8f);
+            }
+        }
+        if i % 3 == 0 {
+            block(Mat::BASE, u + 1.62, soffit - 2.49, -18.03, 0.84, 0.47, 0.42, 0xbab9ad);
+        }
+        // Bronze fins above the dark shop frames, red fabric with a pale edge.
+        block(Mat::BASE, u, y + 2.56, -17.95, 9.6, 5.12, 0.36, dark);
+        for j in -5..5 {
+            block(Mat::STEEL, u + j as f64 * 0.96, y + 4.18, -18.18, 0.054, 1.86, 0.16, 0x987750);
+        }
+        let warm = i == 2 || i == 5;
+        block(Mat::STEEL, u, y + 1.27, -18.16, 8.3, 2.46, 0.09, if warm { 0xcc945a } else { 0x384043 });
+        for j in -4..=4 {
+            block(Mat::BASE, u + j as f64 * 1.03, y + 1.27, -18.24, 0.083, 2.54, 0.12, dark);
+        }
+        if i == 0 {
+            continue;
+        }
+        let sail = |k: f64, h: f64| point(u + 4.18 * k, y + 2.85 - 0.26 * h, -18.08 - 1.2 * h);
+        b.quad(Mat::PAINT, sail(-1., 0.), sail(1., 0.), sail(1., 1.), sail(-1., 1.), 0xe5dfcf, 1.);
+        block(Mat::PAINT, u, y + 2.5, -19.28, 8.36, 0.2, 0.065, 0xb21f2d);
+    }
+    block(Mat::CEMENT, 38.4, soffit - 1.52, -17.58, 1.16, 3.1, 0.88, frame);
+    // South side remains open to traffic. The existing viaduct supplies the piers.
+    paving(-54., 32., south, 12.5, 20.1);
+    block(Mat::PAINT, -11., south + 0.012, 16.85, 86., 0.024, 0.31, 0xe1b747);
+    let rng = random(21104.);
+    for u in [-31., -15., 1., 17., 33., -6., 26.] {
+        let brick = u == -6. || u == 26.;
+        let (y, v) = if brick { (south, 18.64) } else { (north, -20.95) };
+        let tint = if brick { 0x965743 } else { 0xb3ab99 };
+        block(Mat::GRANITE, u, y + 0.29, v, 5.78, 0.58, 1.94, tint);
+        block(Mat::GRANITE, u, y + 0.59, v, 5.96, 0.09, 2.07, tint);
+        block(Mat::BASE, u, y + 0.64, v, 5.53, 0.04, 1.62, 0x5a4b3c);
+        if !brick {
+            block(Mat::GRANITE, u + 1.76, y + 0.18, v - 1.56, 2.24, 0.36, 1.15, tint);
+            block(Mat::BASE, u + 1.76, y + 0.38, v - 1.56, 2.03, 0.04, 1.01, 0x5a4b3c);
+        }
+        if !b.kit.has(FOLIAGE) {
+            continue;
+        }
+        if !brick {
+            for d in [1.2, 2.24] {
+                let p = point(u + d, y + 0.4, v - 1.56);
+                tree(b, p.x, p.y, p.z, 0.93, &rng, 1.69, true);
+            }
+        }
+        for d in [-2., -1., 0., 1., 2.] {
+            let p = point(u + d, y + 0.65, v);
+            tree(b, p.x, p.y, p.z, 1.08, &rng, 1.64, true);
+        }
+        for d in [-1.63, 1.63] {
+            let p = point(u + d, y + 0.65, v);
+            tree(b, p.x, p.y, p.z, 4.8 + rng.next(), &rng, if brick { 2.5 } else { 4.3 }, false);
+        }
+    }
+}
+
+// Wrap the existing south-side pier. Its offset can change with the road grid.
+pub fn seongsu_bands(b: &Batch, d: f64, post: f64) {
+    let p = b.coord(d, post, 0.);
+    let Some(land) = verge_land(&b.course) else { return };
+    let Some(ground) = land.ground.as_ref() else { return };
+    if 0.934 * (p.z - 2379.) - 0.357 * (p.x - 6904.) < 8. {
+        return;
+    }
+    let y = ground(p.x, p.z) - p.y + 1.39;
+    b.box_(Mat::PAINT, d, post, y, 2.36, 1.92, 1.96, 0xedbe3e);
+    for k in [-1., 1.] {
+        for side in [true, false] {
+            for j in -3..=2 {
+                let stripe = |h: f64, top: bool| {
+                    let r = if side { 1.18 } else { 0.98 };
+                    let x = (if top { 0.96 + h } else { h - 0.96 }).clamp(-r, r);
+                    b.coord(d + if side { k * 0.993 } else { x }, post + if side { x } else { k * 1.193 }, y + x - h)
+                };
+                let h = j as f64 * 0.56;
+                b.quad(Mat::PAINT, stripe(h, false), stripe(h, true), stripe(h + 0.24, true), stripe(h + 0.24, false), 0x20282c, 1.);
             }
         }
     }

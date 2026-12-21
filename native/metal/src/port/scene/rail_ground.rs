@@ -697,6 +697,9 @@ pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: 
             let bottom = js::min(top - 0.52, rail_foot(c, d, x + at, -16., 2.32, 1.92));
             b.box_(Mat::CEMENT, d, x + at, soffit - 0.09, if at == 0. { 5.4 } else { 3.4 }, 0.38, 2.05, 0xb5b3a8);
             b.box_(Mat::COLUMN, d, x + at, (bottom + top) * 0.5, 2.32, top - bottom, 1.92, 0xa6a399);
+            if platform.is_some_and(|p| p.stop.name == "성수") {
+                super::seongsu::seongsu_bands(b, d, x + at);
+            }
         }
     }
 }

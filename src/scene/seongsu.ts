@@ -1,5 +1,6 @@
 import {Vector3} from 'three'
-import type {Batch} from './geometry.ts'
+import {random,type Batch} from './geometry.ts'
+import {tree} from './seoul-facades.ts'
 import type {Junction,Yard} from '../seoul/seongsu.ts'
 import {vergeLand} from './verge.ts'
 
@@ -15,6 +16,9 @@ export function junctionTracks(b:Batch,junction:Junction|Yard,a:number,z:number)
     a=-Infinity;z=Infinity
   }
   const land=vergeLand.get(b.course)
+  // The first west junction bay is present once even on the short shuttle stub.
+  const bay=start+sign*2.5
+  if(!yard&&a<=bay&&bay<z&&land?.ground)seongsuStreet(b,land.ground.bind(land))
   for(let k=0;k<4;k++){
     const outside=(k<2?-1:1)*(yard?-1:1)
     const last=yard&&(k===0||k===3)?junction.buffers:rows.length-1
@@ -111,5 +115,103 @@ export function junctionTracks(b:Batch,junction:Junction|Yard,a:number,z:number)
     }
     p.y+=5.5;q.y+=5.5
     b.rod('steel',p,q,.018,0x70523d)
+  }
+}
+
+// Seongsu, north shopping arcade and the opposite open colonnade.
+// https://data.si.re.kr/photo/06P01706Dd30000 and /photo/05P02403Dd3000
+// South pavement and piers: youtube.com/watch?v=B_aemPKmk_0&t=765s
+// Estimated dimensions. One fixed Achasan-ro axis for all four approaches.
+// u increases towards Konkuk, v south. Stop short of Seongsui-ro and exit 2.
+function seongsuStreet(b:Batch,ground:(x:number,z:number)=>number){
+  const c=Math.cos(.365),s=Math.sin(.365)
+  const point=(u:number,y:number,v:number)=>new Vector3(6904+c*u-s*v,y,2379+s*u+c*v)
+  const box=(mat:string,u:number,y:number,v:number,w:number,h:number,l:number,color:number)=>{
+    const p=point(u,y,v)
+    b.block(mat,p.x,y,p.z,w,h,l,color,-.365)
+  }
+  const plaza=(u:number,v:number)=>{
+    const p=point(u,0,v)
+    return ground(p.x,p.z)+.22
+  }
+  const north=plaza(0,-19),south=plaza(0,16),soffit=24.7-4.93
+  const frame=0xb6b3a9,dark=0x20282c
+  const paving=(a:number,z:number,y:number,v:number,w:number)=>{
+    box('cement',(a+z)/2,y-.39,(v+w)/2,z-a,.74,w-v,0xb4afa6)
+    b.quad('granite',point(a,y,v),point(a,y,w),point(z,y,w),point(z,y,v),0xbdbab1,1.94)
+  }
+  paving(-40,40,north,-23.48,-13.27)
+  box('cement',0,soffit,-14.63,78,.46,7.52,frame)
+  for(let i=0;i<8;i++){
+    const u=9.6*(i-3.5),y=north
+    // Brick infill and recessed, paired windows between shallow concrete arches.
+    box('base',u,(soffit+y)/2,-15.48,9.6,soffit-y,4.64,0xa65e3d)
+    box('cement',u-4.8,soffit-1.52,-17.58,1.16,3.1,.88,frame)
+    for(let j=-3;j<3;j++){
+      const arch=(n:number,h:number)=>point(u+n*1.42,soffit-h*(.49+.058*n*n),-18.01)
+      b.quad('cement',arch(j,0),arch(j+1,0),arch(j+1,1),arch(j,1),frame)
+    }
+    for(const k of [-1,1]){
+      const x=u+k*2.4
+      box('base',x,soffit-1.68,-17.84,3.02,1.12,.12,0xc5b8a2)
+      box('steel',x,soffit-1.68,-17.915,2.87,.99,.05,0x42504f)
+      for(const h of [-.72,0,.72])box('base',x+h,soffit-1.68,-17.95,.045,.99,.05,0xa19c8f)
+    }
+    if(i%3===0)box('base',u+1.62,soffit-2.49,-18.03,.84,.47,.42,0xbab9ad)
+    // Bronze fins above the dark shop frames, red fabric with a pale edge.
+    box('base',u,y+2.56,-17.95,9.6,5.12,.36,dark)
+    for(let j=-5;j<5;j++)box('steel',u+j*.96,y+4.18,-18.18,.054,1.86,.16,0x987750)
+    const warm=i===2||i===5
+    box('steel',u,y+1.27,-18.16,8.3,2.46,.09,warm?0xcc945a:0x384043)
+    for(let j=-4;j<=4;j++)box('base',u+j*1.03,y+1.27,-18.24,.083,2.54,.12,dark)
+    if(i===0)continue
+    const sail=(k:number,h:number)=>point(u+4.18*k,y+2.85-.26*h,-18.08-1.2*h)
+    b.quad('paint',sail(-1,0),sail(1,0),sail(1,1),sail(-1,1),0xe5dfcf)
+    box('paint',u,y+2.5,-19.28,8.36,.2,.065,0xb21f2d)
+  }
+  box('cement',38.4,soffit-1.52,-17.58,1.16,3.1,.88,frame)
+  // South side remains open to traffic. The existing viaduct supplies the piers.
+  paving(-54,32,south,12.5,20.1)
+  box('paint',-11,south+.012,16.85,86,.024,.31,0xe1b747)
+  const rng=random(21104)
+  for(const u of [-31,-15,1,17,33,-6,26]){
+    const brick=u===-6||u===26,y=brick?south:north,v=brick?18.64:-20.95
+    const tint=brick?0x965743:0xb3ab99
+    box('granite',u,y+.29,v,5.78,.58,1.94,tint)
+    box('granite',u,y+.59,v,5.96,.09,2.07,tint)
+    box('base',u,y+.64,v,5.53,.04,1.62,0x5a4b3c)
+    if(!brick){
+      box('granite',u+1.76,y+.18,v-1.56,2.24,.36,1.15,tint)
+      box('base',u+1.76,y+.38,v-1.56,2.03,.04,1.01,0x5a4b3c)
+    }
+    if(!b.kit.has('Seoul foliage'))continue
+    if(!brick)for(const d of [1.2,2.24]){
+      const p=point(u+d,y+.4,v-1.56)
+      tree(b,p.x,p.y,p.z,.93,rng,1.69,true)
+    }
+    for(const d of [-2,-1,0,1,2]){
+      const p=point(u+d,y+.65,v)
+      tree(b,p.x,p.y,p.z,1.08,rng,1.64,true)
+    }
+    for(const d of [-1.63,1.63]){
+      const p=point(u+d,y+.65,v)
+      tree(b,p.x,p.y,p.z,4.8+rng(),rng,brick?2.5:4.3)
+    }
+  }
+}
+
+// Wrap the existing south-side pier. Its offset can change with the road grid.
+export function seongsuBands(b:Batch,d:number,post:number){
+  const p=b.coord(d,post,0),land=vergeLand.get(b.course)
+  if(!land?.ground||.934*(p.z-2379)-.357*(p.x-6904)<8)return
+  const y=land.ground(p.x,p.z)-p.y+1.39
+  b.box('paint',d,post,y,2.36,1.92,1.96,0xedbe3e)
+  for(const k of [-1,1])for(const side of [true,false])for(let j=-3;j<=2;j++){
+    const stripe=(h:number,top:boolean)=>{
+      const r=side?1.18:.98,x=Math.min(r,Math.max(-r,top ? .96+h : h-.96))
+      return b.coord(d+(side?k*.993:x),post+(side?x:k*1.193),y+x-h)
+    }
+    const h=j*.56
+    b.quad('paint',stripe(h,false),stripe(h,true),stripe(h+.24,true),stripe(h+.24,false),0x20282c)
   }
 }

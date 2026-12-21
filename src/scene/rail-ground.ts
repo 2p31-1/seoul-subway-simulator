@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {seongsuBands} from './seongsu.ts'
 import type {Course,Platform} from '../course.ts'
 import {smoothstep} from '../lines.ts'
 import {random,type Batch,type ProfilePoint} from './geometry.ts'
@@ -454,6 +455,7 @@ export function railViaduct(b:Batch,a:number,z:number,left:Axis,right:Axis,grave
       const bottom=Math.min(top-.52,railFoot(c,d,x+at,-16,2.32,1.92))
       b.box('cement',d,x+at,soffit-.09,at===0?5.4:3.4,.38,2.05,0xb5b3a8)
       b.box('column',d,x+at,(bottom+top)*.5,2.32,top-bottom,1.92,0xa6a399)
+      if(platform?.stop.name==='성수')seongsuBands(b,d,x+at)
     }
   }
 }
