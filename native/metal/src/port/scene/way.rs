@@ -283,8 +283,8 @@ pub struct GimpoLead {
     dir: f64,
 }
 pub fn gimpo_lead(dir: f64) -> GimpoLead {
-    let end = if dir > 0. { 374.23638 } else { 376.31975 };
-    GimpoLead { start: end - 41., end, width: if dir > 0. { 5.02409 } else { 6.58977 }, dir }
+    let end = if dir > 0. { 374.08044 } else { 376.26113 };
+    GimpoLead { start: end - 41., end, width: if dir > 0. { 5.62925 } else { 6.92234 }, dir }
 }
 impl GimpoLead {
     pub fn spread(&self, t: f64) -> f64 {

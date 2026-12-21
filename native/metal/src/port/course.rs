@@ -2,7 +2,7 @@
 use crate::js;
 use crate::lines::{Dir, Line, Point, Stop, clamp, mix, segment, smoothstep};
 use crate::memo::Memo;
-use crate::seoul::rail_curves::smooth_rail_curves;
+use crate::seoul::rail_curves::ease_rail_curves;
 use crate::seoul::service::Service;
 use crate::seoul::track_spacing::RunningSection;
 use std::collections::HashMap;
@@ -192,24 +192,25 @@ impl Course {
             tt[i] = data.zones[q][1] as u8;
             yy[i] = elevation(&data.profile, d) as f32;
         }
-        let (xs, zs) = (xx.clone(), zz.clone());
-        // Flatten cartographic vertices into a continuous tangent.
-        for i in 0..n {
-            let (mut x, mut z, mut w) = (0., 0., 0.);
-            for h in -17i32..=17 {
-                let p = (i as i64 + h as i64).clamp(0, n as i64 - 1) as usize;
-                let h = h as f64;
-                let a = js::exp(-h * h / 61.);
-                x += xs[p] * a;
-                z += zs[p] * a;
-                w += a;
-            }
-            xx[i] = x / w;
-            zz[i] = z / w;
-        }
         let seoul = line.code.starts_with('K');
         if smooth_curves && seoul {
-            smooth_rail_curves(&mut xx, &mut zz, &tt, line, &data, &half_platform, STEP, MARGIN);
+            ease_rail_curves(&mut xx, &mut zz, &tt, line, &data, &half_platform, STEP, MARGIN);
+        } else {
+            let (xs, zs) = (xx.clone(), zz.clone());
+            // Flatten cartographic vertices into a continuous tangent.
+            for i in 0..n {
+                let (mut x, mut z, mut w) = (0., 0., 0.);
+                for h in -17i32..=17 {
+                    let p = (i as i64 + h as i64).clamp(0, n as i64 - 1) as usize;
+                    let h = h as f64;
+                    let a = js::exp(-h * h / 61.);
+                    x += xs[p] * a;
+                    z += zs[p] * a;
+                    w += a;
+                }
+                xx[i] = x / w;
+                zz[i] = z / w;
+            }
         }
         for i in 0..n {
             let (a, b) = (i.saturating_sub(3), (i + 3).min(n - 1));

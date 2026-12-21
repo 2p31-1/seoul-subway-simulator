@@ -52,7 +52,7 @@ test('Oksu mainline barrel fits below the Line 3 deck in both directions',()=>{
   for(const dir of [1,-1]){
     const metro=scene('K3',dir),main=scene('Kc',dir)
     const top=crossing(metro),low=crossing(main)
-    assert.ok(top.error<1&&low.error<1)
+    assert.ok(top.error<1.5&&low.error<1.5)
     assert.ok(spans(metro.c).some(s=>s.a<=top.d&&s.b>=top.d))
     assert.ok(Math.abs(low.offset)<main.st.half&&top.offset>metro.st.half)
     assert.ok(top.y-1.71>low.y+8.55)

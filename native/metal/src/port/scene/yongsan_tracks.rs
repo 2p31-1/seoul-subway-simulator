@@ -1,4 +1,5 @@
 //! src/scene/yongsan-tracks.ts
+use crate::seoul::rail_curves::{YARD_TOLERANCE, fair_rails};
 use crate::seoul::yongsan_profile::{HYOCHANG_HEIGHT, YONGSAN_CREST, YONGSAN_HEIGHT, align_ramp};
 use crate::course::{Course, Frame, elevation};
 use crate::js;
@@ -128,7 +129,10 @@ struct Plan {
     x: f64,
     z: f64,
 }
-fn alignment(origin: f64, coords: &[(f64, f64)], profile: &[[f64; 3]], start: f64, end: f64, bridge_start: f64, bridge_end: f64) -> YongsanTrack {
+#[allow(clippy::too_many_arguments)]
+fn alignment(
+    origin: f64, coords: &[(f64, f64)], profile: &[[f64; 3]], start: f64, end: f64, bridge_start: f64, bridge_end: f64, tolerance: f64,
+) -> YongsanTrack {
     let mut s = origin;
     let mut path = vec![];
     for (i, &(x, z)) in coords.iter().enumerate() {
@@ -139,29 +143,21 @@ fn alignment(origin: f64, coords: &[(f64, f64)], profile: &[[f64; 3]], start: f6
         align_ramp(&mut px, &mut pz);
         path.push(Plan { s, x: px, z: pz });
     }
-    // Use Course's two-metre grid and 35-tap horizontal smoothing. Extend
-    // the end tangents before filtering so the approach has no flat spots.
-    let mut grid = vec![];
-    let mut d = start - 40.;
-    while d < end + 42. {
-        let j = segment(&path, d, |p| p.s);
-        let (a, b) = (path[j], path[j + 1]);
-        let f = (d - a.s) / (b.s - a.s);
-        grid.push((mix(a.x, b.x, f), mix(a.z, b.z, f)));
-        d += 2.;
-    }
-    let mut smoothed = vec![];
-    for i in 17..grid.len() - 17 {
-        let (mut x, mut z, mut w) = (0., 0., 0.);
-        for h in -17i32..=17 {
-            let k = js::exp((-h * h) as f64 / 61.);
-            let p = grid[(i as i32 + h) as usize];
-            x += p.0 * k;
-            z += p.1 * k;
-            w += k;
-        }
-        smoothed.push((x / w, z / w));
-    }
+    // Fit the rail on Course's two-metre grid with the tolerance it keeps in
+    // this yard. The two connector roads part at a switch, so keep them closer
+    // to the map. Extend the end tangents so the approach has no flat spots.
+    let n = ((end + 82. - start) / 2.).ceil() as usize;
+    let (mut x, mut z): (Vec<f64>, Vec<f64>) = (0..n)
+        .map(|i| {
+            let d = start - 40. + 2. * i as f64;
+            let j = segment(&path, d, |p| p.s);
+            let (a, b) = (path[j], path[j + 1]);
+            let f = (d - a.s) / (b.s - a.s);
+            (mix(a.x, b.x, f), mix(a.z, b.z, f))
+        })
+        .unzip();
+    fair_rails(&mut x, &mut z, &mut vec![tolerance; n], None);
+    let smoothed: Vec<(f64, f64)> = x.into_iter().zip(z).skip(17).take(n - 34).collect();
     let mut points = vec![];
     for i in 3..smoothed.len() - 3 {
         let (a, b): ((f64, f64), (f64, f64)) = (smoothed[i - 3], smoothed[i + 3]);
@@ -212,7 +208,7 @@ fn build() -> Junction {
             (-901.1, 3822.1), (-915.7, 3835.), (-942., 3861.7), (-952.8, 3874.1), (-1019.8, 3935.3), (-1157.6, 4059.2),
         ],
         &commuter(-1493.145),
-        -1008., -140., -738.26, -517.47,
+        -1008., -140., -738.26, -517.47, YARD_TOLERANCE,
     );
     let up = alignment(
         -1087.626,
@@ -224,7 +220,7 @@ fn build() -> Junction {
             (-1024.5, 3929.7), (-1028.3, 3933.3), (-1286., 4165.7),
         ],
         &commuter(-1483.491),
-        -1008., -140., -733.08, -514.98,
+        -1008., -140., -733.08, -514.98, YARD_TOLERANCE,
     );
     // OSM 308993740/317153983, Line 1 below the crossing.
     let one_down = alignment(
@@ -237,7 +233,7 @@ fn build() -> Junction {
             (-1039.2, 3903.6), (-1044., 3907.9), (-1295., 4136.5),
         ],
         &ground(-1422.62),
-        -1450., -140., -1450., -140.,
+        -1450., -140., -1450., -140., YARD_TOLERANCE,
     );
     let one_up = alignment(
         -1527.513,
@@ -249,7 +245,7 @@ fn build() -> Junction {
             (-1056.9, 3911.7), (-1309.7, 4144.8),
         ],
         &ground(-1418.36),
-        -1450., -140., -1450., -140.,
+        -1450., -140., -1450., -140., YARD_TOLERANCE,
     );
     // OSM relation 12239797. The single Gyeongbu III approach splits at
     // (-698.7,3447). Keep the parallel shunting road separate over Line 1.
@@ -266,7 +262,7 @@ fn build() -> Junction {
             (-1022.9, 3932.5), (-1029.2, 3937.7),
         ],
         &CONNECTOR,
-        -1890., -245., -664.3, -555.18,
+        -1890., -245., -664.3, -555.18, 0.05,
     );
     let spur = alignment(
         -777.035,
@@ -276,7 +272,7 @@ fn build() -> Junction {
             (-802.6, 3726.6), (-817.7, 3748.1), (-838.7, 3770.1), (-857.2, 3788.1), (-901.1, 3822.1),
         ],
         &CONNECTOR,
-        -777.03, -337.75, -656.34, -549.08,
+        -777.03, -337.75, -656.34, -549.08, 0.05,
     );
     Junction { ktx, spur, down, up, one_down, one_up, yongsan: 0., from: 0., to: 0. }
 }

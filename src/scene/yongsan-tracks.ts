@@ -1,5 +1,6 @@
 import {elevation,type Course,type Frame,type Track} from '../course.ts'
 import {clamp,mix,segment} from '../lines.ts'
+import {fairRails,yardTolerance} from '../seoul/rail-curves.ts'
 import {alignRamp,hyochangHeight,yongsanCrest,yongsanHeight} from '../seoul/yongsan-profile.ts'
 
 export type YongsanPoint=Frame&{s:number}
@@ -18,7 +19,7 @@ const commuter=(h:number):Profile=>[[h,hyochangHeight,89],[-yongsanCrest,yongsan
 const connector:Profile=[[-3000,20,100],[-1420,24.5,109],[-yongsanCrest,yongsanHeight,0],[0,22.5,89]]
 
 function alignment(origin:number,coords:[number,number][],profile:Profile,start:number,end:number,
-  bridgeStart:number,bridgeEnd:number):YongsanTrack{
+  bridgeStart:number,bridgeEnd:number,tolerance=yardTolerance):YongsanTrack{
   let s=origin
   const path=coords.map(([x,z],i)=>{
     if(i)s+=Math.hypot(x-coords[i-1][0],z-coords[i-1][1])
@@ -26,22 +27,16 @@ function alignment(origin:number,coords:[number,number][],profile:Profile,start:
     alignRamp(point)
     return {s,x:point[0],z:point[1]}
   })
-  // Use Course's two-metre grid and 35-tap horizontal smoothing. Extend
-  // the end tangents before filtering so the approach has no flat spots.
-  const grid=[]
-  for(let d=start-40;d<end+42;d+=2){
-    const j=segment(path,d,p=>p.s),a=path[j],b=path[j+1],f=(d-a.s)/(b.s-a.s)
-    grid.push({x:mix(a.x,b.x,f),z:mix(a.z,b.z,f)})
+  // Fit the rail on Course's two-metre grid with the tolerance it keeps in
+  // this yard. The two connector roads part at a switch, so keep them closer
+  // to the map. Extend the end tangents so the approach has no flat spots.
+  const n=Math.ceil((end+82-start)/2),x=new Float64Array(n),z=new Float64Array(n)
+  for(let i=0;i<n;i++){
+    const d=start-40+2*i,j=segment(path,d,p=>p.s),a=path[j],b=path[j+1],f=(d-a.s)/(b.s-a.s)
+    x[i]=mix(a.x,b.x,f);z[i]=mix(a.z,b.z,f)
   }
-  const smoothed=[]
-  for(let i=17;i<grid.length-17;i++){
-    let x=0,z=0,w=0
-    for(let h=-17;h<=17;h++){
-      const k=Math.exp(-h*h/61),p=grid[i+h]
-      x+=p.x*k;z+=p.z*k;w+=k
-    }
-    smoothed.push({x:x/w,z:z/w})
-  }
+  fairRails(x,z,new Float64Array(n).fill(tolerance))
+  const smoothed=Array.from(x.subarray(17,n-17),(x,i)=>({x,z:z[i+17]}))
   const points:YongsanPoint[]=[]
   for(let i=3;i<smoothed.length-3;i++){
     const a=smoothed[i-3],b=smoothed[i+3],d=start+2*(i-3)
@@ -113,13 +108,13 @@ function build(){
     [-853.8,3794.2],[-862.6,3802],[-882.9,3818],[-909.6,3836.7],[-942,3861.7],
     [-958.1,3874.2],[-963.6,3879.3],[-965.4,3881],[-992.7,3906.6],[-1022.9,3932.5],
     [-1029.2,3937.7]
-  ],connector,-1890,-245,-664.3,-555.18)
+  ],connector,-1890,-245,-664.3,-555.18,.05)
   const spur=alignment(-777.035,[
     [-698.7,3447],[-719.2,3479.6],[-728.8,3496.9],[-737.6,3514.8],[-746.9,3537],
     [-753.4,3554.2],[-756.4,3563.5],[-761.2,3584.2],[-765.3,3609.7],[-774.3,3659.3],
     [-779.8,3677.9],[-785.1,3691.7],[-790.4,3704.3],[-797.4,3718.6],[-802.6,3726.6],
     [-817.7,3748.1],[-838.7,3770.1],[-857.2,3788.1],[-901.1,3822.1]
-  ],connector,-777.03,-337.75,-656.34,-549.08)
+  ],connector,-777.03,-337.75,-656.34,-549.08,.05)
   return {ktx,spur,down,up,oneDown,oneUp}
 }
 

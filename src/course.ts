@@ -1,5 +1,5 @@
 import {clamp, mix, segment, smoothstep, type Dir, type Line, type Point, type Stop} from './lines.ts'
-import {smoothRailCurves} from './seoul/rail-curves.ts'
+import {easeRailCurves} from './seoul/rail-curves.ts'
 
 export interface TrackStop {
   d:number;i:number;side:Dir;src:number;span?:number;platformLength?:number;width?:number;level?:string
@@ -96,17 +96,19 @@ export class Course {
       T[i]=data.zones[q][1]
       Y[i]=elevation(data.profile,d)
     }
-    const xs=X.slice(),zs=Z.slice()
-    // Flatten cartographic vertices into a continuous tangent.
-    for(let i=0;i<n;i++){
-      let x=0,z=0,w=0
-      for(let h=-17;h<=17;h++){
-        const p=clamp(i+h,0,n-1),a=Math.exp(-h*h/61)
-        x+=xs[p]*a;z+=zs[p]*a;w+=a
+    if(smoothCurves&&line.code.startsWith('K'))easeRailCurves(X,Z,T,line,data,halfPlatform,STEP,margin)
+    else{
+      const xs=X.slice(),zs=Z.slice()
+      // Flatten cartographic vertices into a continuous tangent.
+      for(let i=0;i<n;i++){
+        let x=0,z=0,w=0
+        for(let h=-17;h<=17;h++){
+          const p=clamp(i+h,0,n-1),a=Math.exp(-h*h/61)
+          x+=xs[p]*a;z+=zs[p]*a;w+=a
+        }
+        X[i]=x/w; Z[i]=z/w
       }
-      X[i]=x/w; Z[i]=z/w
     }
-    if(smoothCurves&&line.code.startsWith('K'))smoothRailCurves(X,Z,T,line,data,halfPlatform,STEP,margin)
     for(let i=0;i<n;i++){
       const a=Math.max(i-3,0),b=Math.min(n-1,i+3)
       raw[i]=Math.atan2(X[a]-X[b],Z[a]-Z[b])

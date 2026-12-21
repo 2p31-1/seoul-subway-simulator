@@ -1308,6 +1308,8 @@ pub(crate) mod tests {
                     next.results = std::mem::take(&mut sim.results);
                     next.distance_travelled = sim.distance_travelled;
                     next.elapsed = sim.elapsed;
+                    // The web has told its listener already.
+                    next.events = std::mem::take(&mut sim.events);
                     next.continue_at_station(sim);
                     *sim = next;
                 }

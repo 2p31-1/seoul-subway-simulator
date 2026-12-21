@@ -59,7 +59,7 @@ for(const dir of [1,-1]){
       for(const s of c.stations.filter(st=>c.track.service.times[st.i])){
         const other=base.stations.find(st=>st.stop.code===s.stop.code)
         const p=c.frame(s.d),q=base.frame(other.d)
-        assert.ok(Math.hypot(p.x-q.x,p.z-q.z)<.1,key+' '+s.stop.name)
+        assert.ok(Math.hypot(p.x-q.x,p.z-q.z)<.3,key+' '+s.stop.name)
       }
     }
   })

@@ -175,8 +175,8 @@ function plate(kit:Surfaces,key:string,text:string,dark=false){
 // simulated opposite road is drawn at the standard spacing, so the two
 // approaches need different offsets to reach the same yard point (374.1, 3.1).
 export function gimpoLead(dir:number){
-  const end=dir>0?374.23638:376.31975,start=end-41
-  const width=dir>0?5.02409:6.58977
+  const end=dir>0?374.08044:376.26113,start=end-41
+  const width=dir>0?5.62925:6.92234
   const spread=(t:number)=>{
     const u=Math.min(1,Math.max(0,(t-start)/41))
     return u*u*(width*(3-2*u)+41*(dir>0?.214:.207)*(u-1))

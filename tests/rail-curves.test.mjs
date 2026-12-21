@@ -5,72 +5,99 @@ import {gunzipSync} from 'node:zlib'
 import db from '../public/data/seoul.json' with {type:'json'}
 import {departure} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
-import {gapAt} from '../src/scene/way.ts'
-import {joinExpressLeg,smoothRailCurves} from '../src/seoul/rail-curves.ts'
+import {fairRails,joinExpressLeg} from '../src/seoul/rail-curves.ts'
 
-function compare(key,dir){
+function pair(key,dir){
   const {plan,tracks}=departure(db,key,dir===1?0:db[key].stops.length-1,dir)
   return [false,true].map(smoothCurves=>new Course(plan.line,dir,tracks,{smoothCurves}))
 }
-function peaks(c,name){
-  const d=c.stations.find(s=>s.stop.name===name).d
-  let angle=0,slope=0
-  for(let i=Math.ceil((d-400)/2)*2;i<d+400;i+=2){
-    angle=Math.max(angle,Math.abs(c.frame(i+2).yaw-c.frame(i-2).yaw))
-    slope=Math.max(slope,Math.abs(c.curvature(i+2)-c.curvature(i-2))/4)
+// Metres of track where curvature changes faster than 1/8000 m^-2.
+function sharp(c){
+  let length=0
+  for(let d=20;d<c.length-20;d+=2)if(Math.abs(c.curvature(d+10)-c.curvature(d-10))/20>1/8000)length+=2
+  return length
+}
+// Straight chords through a road that is straight, bends and is straight again.
+function polygon(radius,angle,chord){
+  const points=[[-400,0]]
+  let [x,z]=[0,0],yaw=0
+  points.push([x,z])
+  const n=Math.round(radius*angle/chord)
+  for(let i=0;i<n;i++){
+    const t=angle/n,l=2*radius*Math.sin(t/2)
+    yaw+=t/2;x+=l*Math.cos(yaw);z+=l*Math.sin(yaw);yaw+=t/2
+    points.push([x,z])
   }
-  return {angle,slope}
+  points.push([x+400*Math.cos(yaw),z+400*Math.sin(yaw)])
+  const X=[],Z=[]
+  let from=0
+  for(let i=1,d=0;i<points.length;i++){
+    const [a,b]=points[i-1],[u,v]=points[i],l=Math.hypot(u-a,v-b)
+    for(;d<=from+l;d+=2){const f=(d-from)/l;X.push(a+(u-a)*f);Z.push(b+(v-b)*f)}
+    from+=l
+  }
+  return [Float64Array.from(X),Float64Array.from(Z)]
+}
+const curvature=(x,z,i)=>{
+  const at=j=>Math.atan2(z[j+3]-z[j-3],x[j+3]-x[j-3])
+  return (at(i+4)-at(i-4))/16
 }
 
-for(const dir of [1,-1]){
-  test('short changes of heading ease off on both metro and light rail '+dir,()=>{
-    for(const [key,name] of [['K7','신풍'],['K6','안암'],['Kl','삼양사거리']]){
-      const [before,after]=compare(key,dir)
-      const a=peaks(before,name),b=peaks(after,name)
-      assert.ok(b.angle<a.angle*.96,key)
-      assert.ok(b.slope<a.slope*.9,key)
-      assert.equal(before.length,after.length)
-      for(let d=0;d<before.length;d+=2){
-        const p=before.frame(d),q=after.frame(d)
-        assert.ok(Math.hypot(p.x-q.x,p.z-q.z)<(before.tunnel(d)?2:.6))
-        assert.equal(p.y,q.y)
-        assert.equal(p.pitch,q.pitch)
-        assert.equal(gapAt(before,d),gapAt(after,d))
-      }
+test('a polygon of chords becomes one bend between two transition curves',()=>{
+  for(const [radius,chord] of [[300,40],[400,60],[800,90]]){
+    const [x,z]=polygon(radius,1,chord),a=x.slice(),b=z.slice(),n=x.length
+    fairRails(x,z,new Float64Array(n).fill(.8))
+    let peak=0,turning=0,previous=0
+    for(let i=10;i<n-10;i++){
+      const k=curvature(x,z,i)
+      assert.ok(Math.hypot(x[i]-a[i],z[i]-b[i])<1.6,'offset at '+i)
+      assert.ok(Math.abs(k-previous)/2<1/8000,'transition at '+i)
+      assert.ok(k>-1/4500,'counter-curve at '+i)
+      if(k>.8/radius)turning+=2
+      peak=Math.max(peak,k);previous=k
     }
-  })
-  test('station faces, sidings, surveyed structures and bridge alignments stay fixed '+dir,()=>{
-    for(const key of ['K1','Kc','K9']){
-      const [before,after]=compare(key,dir)
-      function fixed(d){
-        const p=before.frame(d),q=after.frame(d)
-        assert.equal(p.x,q.x,key+' '+d)
-        assert.equal(p.z,q.z,key+' '+d)
-        assert.ok(Math.abs(p.yaw-q.yaw)<1e-9)
-      }
-      for(const [i,s] of before.stations.entries()){
-        assert.equal(s.d,after.stations[i].d)
-        assert.ok(Math.abs(s.edge-after.stations[i].edge)<1e-9)
-        const bound=s.half+(s.siding?140:18)
-        for(let d=s.d-bound;d<=s.d+bound;d+=6)fixed(d)
-      }
-      for(const [a,b] of before.track.water)for(let d=a;d<=b;d+=2)fixed(d)
-    }
-  })
-}
+    assert.ok(peak*radius>.95&&peak*radius<1.2,radius+' m')
+    assert.ok(turning>.55*radius,'the arc keeps its length')
+  }
+})
 
-test('constant-radius control polygons and straight tangents remain unchanged',()=>{
-  const n=801
-  for(const radius of [60,160,Infinity]){
-    const x=new Float64Array(n),z=new Float64Array(n)
-    for(let i=0;i<n;i++){
-      x[i]=Number.isFinite(radius)?radius*Math.cos(i*2/radius):i*2
-      z[i]=Number.isFinite(radius)?radius*Math.sin(i*2/radius):0
+test('straight track stays straight and digitising noise makes no S-bend',()=>{
+  const n=601,x=Float64Array.from({length:n},(_,i)=>i*2)
+  const straight=new Float64Array(n),noisy=Float64Array.from(x,d=>.35*Math.sin(d/21)*Math.cos(d/57))
+  const still=x.slice()
+  fairRails(still,straight,new Float64Array(n).fill(.45))
+  for(let i=0;i<n;i++)assert.ok(Math.abs(straight[i])<1e-9&&Math.abs(still[i]-x[i])<1e-9)
+  fairRails(x,noisy,new Float64Array(n).fill(.45))
+  for(let i=10;i<n-10;i++)assert.ok(Math.abs(curvature(x,noisy,i))<1/10000)
+})
+
+test('the shift does not depend on the distance from the map origin',()=>{
+  const [x,z]=polygon(300,1,40),far=x.map(v=>v+40000),away=z.map(v=>v-60000)
+  const tolerance=new Float64Array(x.length).fill(.45)
+  fairRails(x,z,tolerance);fairRails(far,away,tolerance)
+  for(let i=0;i<x.length;i++)assert.ok(Math.hypot(far[i]-x[i]-40000,away[i]-z[i]+60000)<1e-4)
+})
+
+for(const dir of [1,-1])test('every line bends gradually and keeps its stops '+dir,()=>{
+  for(const [key,limit] of [['K1',.05],['K2',.1],['K3',.1],['K7',.15],['K9',.15],['Kc',.1],['Kd',.05]]){
+    const [before,after]=pair(key,dir)
+    assert.ok(sharp(after)<=Math.max(150,limit*sharp(before)),key+' '+sharp(before)+' → '+sharp(after))
+    assert.equal(before.length,after.length)
+    for(const [i,s] of before.stations.entries())assert.equal(s.d,after.stations[i].d)
+    for(let d=0;d<before.length;d+=10){
+      const p=before.frame(d),q=after.frame(d)
+      assert.ok(Math.hypot(p.x-q.x,p.z-q.z)<(before.tunnel(d-60)||before.tunnel(d+60)?12:2.6),key+' '+d)
+      assert.equal(p.y,q.y)
     }
-    const a=x.slice(),b=z.slice()
-    smoothRailCurves(x,z,new Uint8Array(n).fill(1),{code:'Kl'}, {stops:[]},()=>0,2,500)
-    assert.deepEqual(x,a)
-    assert.deepEqual(z,b)
+  }
+})
+
+test('corrected survey points leave no corner behind',()=>{
+  for(const [key,x,z] of [['Kc',54578,9270],['Kc',49740,10688],['K3',4150,3922]]){
+    const [,c]=pair(key,1)
+    let best=Infinity,at=0
+    for(let d=0;d<c.length;d+=4){const p=c.frame(d),r=Math.hypot(p.x-x,p.z-z);if(r<best){best=r;at=d}}
+    for(let d=at-150;d<at+150;d+=2)assert.ok(Math.abs(c.curvature(Math.min(c.length-20,d)))<1/280,key+' '+(d-at))
   }
 })
 

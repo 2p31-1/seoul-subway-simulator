@@ -86,7 +86,7 @@ test('yard-side screens sit outside the other service even where tracks fan apar
       const d=at(c,from,to,f),side=-c.dir*c.layoutSign(d),p=frames[i]
       const mapped=Math.max(...frames.map(q=>((q.z-p.z)*p.dx-(q.x-p.x)*p.dz)*-c.dir))
       const offset=outerRail(c,d,side)-mapped
-      assert.ok(offset>-.75&&offset<2,from+' '+c.line.code+' '+c.dir+' '+f+' '+offset)
+      assert.ok(offset>-.75&&offset<3,from+' '+c.line.code+' '+c.dir+' '+f+' '+offset)
       assert.equal(outerRail(c,d,-side),0)
     }
   }

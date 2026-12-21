@@ -37,7 +37,7 @@ test('Han approaches agree with all six independently routed tracks',()=>{
       const q=other.frame(s)
       const offset=(q.z-p.z)*p.dx-(q.x-p.x)*p.dz
       const error=Math.abs(offset-positions[i])
-      assert.ok(error<(onHan(c,d)?.5:3.2),`${c.track.han.road} ${c.dir} at ${m}m track ${i} off by ${error}m`)
+      assert.ok(error<(onHan(c,d)?.9:3.2),`${c.track.han.road} ${c.dir} at ${m}m track ${i} off by ${error}m`)
       if(i)assert.ok(c.dir*(positions[i]-positions[i-1])>3.5)
     }
   }

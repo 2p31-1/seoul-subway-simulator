@@ -59,7 +59,7 @@ test('streamed Jungang decks retain both folded faces and the left Jungnang pane
     const c=course('Kf',dir,'회기')
     const at=name=>c.stations.find(p=>p.stop.name===name).d
     const materials=new Map()
-    const kit={has:()=>true,material(name){
+    const kit={has:()=>true,ownSign(){},dropSign(){},material(name){
       if(!materials.has(name))materials.set(name,new MeshBasicMaterial({name}))
       return materials.get(name)
     }}
