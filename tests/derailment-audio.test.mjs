@@ -26,42 +26,90 @@ function render(engine,seconds,derailment){
   return {l,r}
 }
 
-test('three impact patterns replace all queued cues, pan to the affected side and decay to silence',()=>{
+const blows=[[0,.8,1],[.6,.5,2],[1.4,1,1]].map(([at,force,car],i)=>({at,force,car,kind:i===2?'break':'crash'}))
+const after=(engine,seconds,from,extra={})=>{
+  const n=Math.floor(hz*seconds),l=new Float32Array(n),r=new Float32Array(n)
+  for(let i=0;i<n;i+=128){
+    if(i%1024===0)engine.receive({...frame,...extra,at:from,derailment:{...incident(),impacts:blows,elapsed:3.6,after:from+i/hz,quiet:!!extra.quiet}})
+    engine.render(l,r,i,Math.min(128,n-i))
+  }
+  return {l,r}
+}
+
+test('impacts replace all queued cues, pan to the affected side and stay below full scale',()=>{
   const levels=new Set()
   for(const cause of ['collision','overspeed','buffer']){
     const engine=mixer()
     engine.receive(frame)
     engine.receive({type:'event',name:'close',at:0,side:1})
     assert.ok(engine.voices.some(voice=>voice.frames))
-    const {l,r}=render(engine,4,incident(cause,cause==='collision'?-1:1))
+    const {l,r}=render(engine,3.5,{...incident(cause,cause==='collision'?-1:1),quiet:true})
     assert.ok(!engine.voices.some(voice=>voice.frames))
-    assert.ok(l.every(x=>Math.abs(x)<.6)&&r.every(x=>Math.abs(x)<.6))
+    for(const s of [l,r])assert.ok(s.every(x=>Math.abs(x)<.6))
     assert.equal(rms(l)>rms(r),cause==='collision')
     const level=(a,b)=>rms(l.subarray(hz*a,hz*b))
-    assert.ok(level(0,.5)>.02)
-    assert.ok(level(0,.5)>level(1,2)*2)
-    assert.ok(level(1,2)>level(2.8,3.5)*3)
-    assert.equal(level(3.6,4),0)
+    assert.ok(level(0,.5)>.01)
+    assert.ok(level(0,.5)>level(2.8,3.4)*3)
     levels.add(level(.1,.2))
   }
   assert.equal(levels.size,3)
 })
 
-test('pause, mute, disposal and a missing foreground heartbeat cannot restart an impact',()=>{
-  for(const command of [{paused:true},{volume:0},{type:'dispose'},null]){
+test('each blow of the scene is heard when it falls',()=>{
+  const {l}=render(mixer(),2,{...incident(),impacts:blows,quiet:true})
+  const level=at=>rms(l.subarray(hz*at,hz*(at+.06)))
+  for(const {at} of blows.slice(1))assert.ok(level(at)>level(at-.1)*1.5,String(at))
+})
+
+test('voices call out, and the setting leaves them out',()=>{
+  const loud=mixer(),quiet=mixer()
+  const a=render(loud,3,{...incident(),impacts:blows}),b=render(quiet,3,{...incident(),impacts:blows,quiet:true})
+  for(const s of [a.l,a.r])assert.ok(s.every(x=>Math.abs(x)<.85))
+  assert.ok(loud.derailment.crowd.frames&&loud.derailment.called>=3)
+  assert.ok(rms(a.l.subarray(hz*2))>rms(b.l.subarray(hz*2))*3)
+})
+
+test('sirens arrive after the train has stopped, and fade in the end',()=>{
+  const engine=mixer()
+  render(engine,3.6,{...incident(),impacts:blows,quiet:true})
+  assert.ok(rms(after(engine,.2,0,{quiet:true}).l)<.002)
+  const near=rms(after(engine,3,5,{quiet:true}).l)
+  assert.ok(near>.003&&near<.06)
+  assert.ok(rms(after(engine,1,80,{quiet:true}).l.subarray(hz/2))<1e-9)
+})
+
+test('a pause or mute holds the sequence, and it goes on from there',()=>{
+  for(const command of [{paused:true},{volume:0}]){
     const engine=mixer()
-    const current={...frame,derailment:incident()}
+    const current={...frame,derailment:{...incident(),impacts:blows}}
     engine.receive(current)
     assert.ok(rms(render(engine,.24).l)>.01)
-    if(command)engine.receive({...current,...command})
-    else render(engine,.9)
-    engine.receive(current)
-    engine.receive({type:'event',name:'brake',side:-1,at:1})
-    assert.equal(rms(render(engine,.2).l),0)
+    engine.receive({...current,...command})
+    render(engine,.3)
+    const age=engine.derailment.age
+    assert.ok(rms(render(engine,.2).l)<1e-4)
+    assert.equal(engine.derailment.age,age)
+    engine.receive({...current,derailment:{...current.derailment,elapsed:.3}})
+    assert.ok(rms(render(engine,.4).l)>.003)
   }
-  const fresh=mixer()
-  fresh.receive(frame)
-  assert.ok(rms(render(fresh,.3).l)>.01)
+})
+
+test('disposal and a missing foreground heartbeat are silent, and going back restores the ride',()=>{
+  const gone=mixer()
+  const current={...frame,derailment:incident()}
+  gone.receive(current);render(gone,.2)
+  gone.receive({type:'dispose'});gone.receive(current)
+  assert.equal(rms(render(gone,.2).l),0)
+  const lost=mixer()
+  lost.receive(current);render(lost,1.4)
+  assert.ok(rms(render(lost,.2).l)<1e-4)
+  const engine=mixer()
+  engine.receive(current);render(engine,.3)
+  engine.receive({type:'rewind',at:2})
+  assert.equal(rms(render(engine,.1).l),0)
+  engine.receive({...frame,at:2})
+  assert.ok(rms(render(engine,.3).l)>.01)
+  assert.equal(engine.derailment,null)
 })
 
 test('the immediate 1x frame stops PA, clears pending events and snapshots elapsed time',()=>{

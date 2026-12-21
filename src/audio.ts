@@ -5,7 +5,7 @@ import {compressorCar} from './seoul/brake-blend.ts'
 import {turnoutsBetween} from './seoul/turnouts.ts'
 
 type Listener = 'cab' | 'passenger' | 'window' | 'exterior' | 'front'
-type Command = ReturnType<typeof acousticFrame> | { type:'event'; name:EventName; at:number; side:number } | { type:'dispose' }
+type Command = ReturnType<typeof acousticFrame> | { type:'event'; name:EventName; at:number; side:number } | { type:'dispose' } | { type:'rewind'; at:number }
 type Fallback = {
   receive:(command:Command)=>void
   render:(left:Float32Array, right:Float32Array, offset:number, size:number)=>void
@@ -14,7 +14,7 @@ type Fallback = {
 // The simulation tracks the centre of the whole formation. Position acoustic
 // changes at the selected car, particularly when passing a tunnel portal.
 export function acousticFrame(sim:Simulation, camera:Listener, paused:boolean, volume:number, rate:number,
-  car = 0, passing = Infinity) {
+  car = 0, passing = Infinity, after = 0, quiet = false) {
   const { course } = sim
   const index = Math.max(0, Math.min(car, (course.line.train.count ?? 1)-1))
   const centre = sim.position + course.halfTrain - course.lengthOfCar * (index+.5)
@@ -51,7 +51,7 @@ export function acousticFrame(sim:Simulation, camera:Listener, paused:boolean, v
     turnouts:turnoutsBetween(course, centre-40, centre+50),
     carIndex:index, motor:listener?.motor, cylinder:listener?.bc,
     side:course.doorSide(nearest), doors:sim.doors, drive, notch:sim.notch,
-    derailment:sim.derailment && {...sim.derailment},
+    derailment:sim.derailment && {...sim.derailment, after, quiet},
   }
 }
 
@@ -139,11 +139,17 @@ export class RailAudio {
     this.cues.length = 0
     this.connected.connect(ctx.destination)
   }
-  update(sim:Simulation, camera:Listener, paused:boolean, volume:number, rate:number, car = 0, passing = Infinity) {
+  update(sim:Simulation, camera:Listener, paused:boolean, volume:number, rate:number, car = 0, passing = Infinity, after = 0, quiet = false) {
     if (!this.ctx || this.abort.signal.aborted) return
     this.pa?.setVolume(paused||sim.derailment?0:volume)
-    this.latest = acousticFrame(sim, camera, paused, volume, rate, car, passing)
+    this.latest = acousticFrame(sim, camera, paused, volume, rate, car, passing, after, quiet)
     this.post?.(this.latest)
+  }
+  /** Forget the derailment. The clock goes back with the train. */
+  rewind(sim:Simulation) {
+    this.cues.length = 0
+    this.latest = undefined
+    this.post?.({ type:'rewind', at:sim.elapsed })
   }
   event(name:EventName, sim:Simulation) {
     if (!this.ctx || this.abort.signal.aborted) return

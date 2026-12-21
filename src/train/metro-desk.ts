@@ -103,6 +103,11 @@ export class RouteMonitor {
     p.restore()
     this.map.needsUpdate=true
   }
+  /** The screen goes dark with the mains, and so does the reading lamp. */
+  setPower(mains:number){
+    this.material.color.setScalar(mains)
+    this.card.emissive.setHex(0x827b71).multiplyScalar(mains)
+  }
   dispose(){
     for(const v of this.views){v.removeFromParent();v.geometry.dispose()}
     this.material.dispose();this.card.dispose();this.map.dispose()

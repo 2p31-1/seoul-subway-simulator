@@ -478,63 +478,136 @@ class Space {
   }
 }
 
-// A terminal sequence replaces the running mix. No independent source,
-// timeout or queued sample can outlive the ride or start again on resume.
+// Resonances of a struck car body and of glass, in Hz, with their decay.
+const BODY = [[63,5.2],[287,7.5],[463,9],[811,12],[1279,16],[1973,21]]
+// Who calls out, and when: region, start, pitch, level and pan.
+const CRIES = [['shout',.42,1.03,.8,.2],['scream',.78,1,.95,-.28],['cry',1.62,.94,.8,.36],['scream',2.9,.87,.72,.31],
+  ['shout',3.7,.9,.62,-.36],['cry',4.9,1.07,.55,-.16],['scream',6.1,1.12,.42,.05]]
+
+// The derailment replaces the running mix: every blow to the train, the
+// wheels in the ballast, the passengers, and the sirens afterwards. All of it
+// follows the clock of the derailment, so a pause holds it and nothing can
+// outlive the ride.
 class DerailmentSound {
-  constructor({cause,speed,side,car,duration},hz) {
+  constructor({cause,speed,side,car,duration,impacts},hz) {
     this.duration = duration
     this.car = car
     this.side = side
     this.strength = .51+.49*unit(speed/110)
-    this.knocks = cause==='collision' ? [0,.087,.26,.54,1.03,1.68]
-      : cause==='buffer' ? [0,.19,.47,.92] : [0,.13,.32,.59,.96,1.45,2.13]
+    // Without a scene, the usual blows for the cause.
+    this.blows = impacts?.length ? impacts : (cause==='collision' ? [0,.087,.26,.54,1.03,1.68]
+      : cause==='buffer' ? [0,.19,.47,.92] : [0,.13,.32,.59,.96,1.45,2.13]).map((at,i)=>(
+      {at,force:1/(1+.25*i),car,kind:'crash'}))
     this.hz = hz
     this.low = 1-Math.exp(-TAU*190/hz)
     this.high = 1-Math.exp(-TAU*2300/hz)
-    this.age = this.next = this.body = this.ring = this.level = 0
-    this.bass = this.metal = this.scrape = this.hit = 0
-    this.stopped = false
+    this.edge = 1-Math.exp(-TAU*5200/hz)
+    this.age = this.next = this.body = this.ring = this.air = this.level = 0
+    this.modes = new Float64Array(BODY.length)
+    this.phases = new Float64Array(BODY.length)
+    this.scrape = this.hit = this.glass = this.shard = this.chirp = 0
+    this.crowd = new Sample()
+    this.murmur = new Sample()
+    this.voices = CRIES.map(()=>new Sample())
+    this.called = 0
+    this.wail = this.horn = this.muffleL = this.muffleR = 0
+    this.paused = false
   }
 
   update(frame) {
-    this.age = Math.max(this.age,frame.derailment?.elapsed ?? 0)
-    if (frame.paused || !frame.volume || this.age>=this.duration) this.stopped = true
+    const {elapsed=0,after=0} = frame.derailment ?? {}
+    this.age = Math.max(this.age,elapsed+after)
+    this.paused = !!frame.paused || !frame.volume
   }
 
   render(engine,left,right,offset,size) {
-    if (this.stopped) return
+    if (this.paused && this.level < .00001) return
     const frame = engine.goal
-    const distance = Math.abs((frame.carIndex??0)-this.car)
-    const pan = .26*this.side
-    const gain = this.strength*unit(frame.volume)/(1+.12*distance)
-    const inv = 1/this.hz, step = inv*frame.rate
-    const release = Math.exp(-step*14)
+    const quiet = !!frame.derailment?.quiet
+    const inside = frame.camera === 'cab' || frame.camera === 'passenger' || frame.camera === 'window' || frame.camera === 'front'
+    const inv = 1/this.hz
+    const gain = this.paused ? 0 : .56*this.strength*unit(frame.volume)
     const fade = 1-Math.exp(-inv*170)
+    const release = Math.exp(-inv*11), shatter = Math.exp(-inv*3.4), tick = Math.exp(-inv*620)
+    this.voicesTo(engine,left,right,offset,size,quiet,inside)
+    // The walls of a car hold the voices back when heard from outside.
+    const muffle = inside ? 1 : 1-Math.exp(-TAU*1500*inv)
     for(let i=offset,end=offset+size;i<end;i++){
       const t = this.age
-      if(t>=this.duration){this.stopped=true;break}
-      // The spacings grow as the car slows. A late frame skips any old
-      // transients instead of stacking them into a single loud impact.
-      while(t>=this.knocks[this.next]){
-        this.hit = Math.exp(-14*(t-this.knocks[this.next]))/(1+.25*this.next)
-        this.next++
+      // A late frame skips old blows instead of stacking them into one.
+      while(this.next<this.blows.length && t>=this.blows[this.next].at){
+        const blow = this.blows[this.next++], late = t-blow.at
+        if(late<.5){
+          const distance = Math.abs((frame.carIndex??0)-blow.car)
+          const force = blow.force*Math.exp(-11*late)/(1+.16*distance)*(quiet?.42:1)*(blow.kind==='derail'?.6:1)
+          this.hit = Math.min(1,this.hit*.5+force)
+          for(let k=0;k<BODY.length;k++)this.modes[k] = Math.min(1,this.modes[k]*.5+force*(.55+.45*Math.abs(engine.random())))
+          if(blow.kind==='break'||blow.kind==='crash'&&blow.force>.3)this.glass = Math.min(1,this.glass+force*.8)
+        }
       }
-      const remaining = 1-t/this.duration
-      const noise = engine.random()
+      const rest = Math.max(0,1-t/this.duration)
+      const noise = engine.random(), crack = engine.random()
       this.body += this.low*(noise-this.body)
       this.ring += this.high*(noise-this.ring)
-      this.bass += (54+33*this.hit)*inv
-      this.metal += (285+153*remaining)*inv
-      this.scrape += (710+960*remaining+52*this.ring)*inv
+      this.air += this.edge*(noise-this.air)
+      let metal = 0
+      for(let k=0;k<BODY.length;k++){
+        this.phases[k] += BODY[k][0]*(1+.05*this.hit)*inv
+        metal += this.modes[k]*sin(this.phases[k])
+      }
+      this.scrape += (640+930*rest+61*this.ring)*inv
+      // Splinters: short high pings, thinning out as the glass settles.
+      if(crack>1-.012*this.glass){this.shard=this.glass*(.5+.5*Math.abs(noise));this.chirp=.6+.4*crack}
+      const splinter = this.shard*(noise-this.air)*this.chirp
       this.level += fade*(gain-this.level)
-      const knock = this.hit*(.24*sin(this.bass)+.075*sin(this.metal)+.17*this.ring)
-      const grind = ramp(0,.085,t)*(.11*(this.ring-this.body)+.019*sin(this.scrape))
-      const sample = this.level*remaining*remaining*(knock+grind)
-      left[i] = sample*(1-pan)
-      right[i] = sample*(1+pan)
-      this.age += step
+      const knock = .24*metal+this.hit*(.62*this.ring+1.9*this.body)
+      const drag = ramp(0,.085,t)*rest*rest*(quiet?.5:1)
+      const grind = drag*(.23*(this.ring-this.body)+1.5*this.body+.034*sin(this.scrape)*(1+.6*this.ring))
+      let siren = 0
+      if(t>this.duration){
+        // A fire engine rises and falls, an ambulance alternates two tones.
+        const u = t-this.duration, near = ramp(.2,4,u)*(.35+.65*(1-ramp(14,24,u)))*(1-ramp(60,75,u))
+        const swing = (u/4.4)%1, rise = swing<.55 ? ramp(0,.55,swing) : 1-ramp(.55,1,swing)
+        this.wail += (480+760*rise)*inv
+        this.horn += ((u*1.35)%1<.5?960:770)*inv
+        siren = near*(.030*(sin(this.wail)+.42*sin(3*this.wail)+.16*sin(5*this.wail))+.017*(sin(this.horn)+.35*sin(3*this.horn))*ramp(2.5,7,u))*(quiet?.6:1)
+      }
+      const pan = .26*this.side*rest
+      const sample = knock+grind+.55*splinter
+      this.muffleL += muffle*(left[i]-this.muffleL)
+      this.muffleR += muffle*(right[i]-this.muffleR)
+      left[i] = saturate(this.level*(this.muffleL+sample*(1-pan)+siren*1.12))
+      right[i] = saturate(this.level*(this.muffleR+sample*(1+pan)+siren*.88))
+      if(!this.paused)this.age += inv
       this.hit *= release
+      this.glass *= shatter
+      this.shard *= tick
+      for(let k=0;k<BODY.length;k++)this.modes[k] *= 1-BODY[k][1]*inv
     }
+  }
+
+  // The people on board, louder inside the train.
+  voicesTo(engine,left,right,offset,size,quiet,inside) {
+    const {samples,regions,ratio} = engine
+    if (!samples || !regions?.panic || this.paused) return
+    const t = this.age, volume = quiet ? 0 : inside ? 1 : .6
+    if (!this.crowd.frames && t<this.duration) {
+      this.crowd.enable(regions.panic,1,1,0,0,Infinity,true)
+      this.murmur.enable(regions.crowd,1,.92,0,0,Infinity,true)
+    }
+    const after = t-this.duration
+    const panic = volume*.72*ramp(.25,1.3,t)*(1-.55*ramp(this.duration*.7,this.duration+2,t))*(1-ramp(3,16,after))
+    const rest = volume*.42*ramp(1.6,4,t)*(1-ramp(6,26,after))
+    this.crowd.mix(samples,left,right,offset,size,t,ratio,panic,.97,.1*this.side)
+    this.murmur.mix(samples,left,right,offset,size,t,ratio,rest,.92,-.18*this.side)
+    while(this.called<CRIES.length && t>=CRIES[this.called][1]){
+      const [key,at,pitch,level,pan] = CRIES[this.called]
+      // Fewer call out when the train only just leaves the rails.
+      if(t-at<.4 && at<this.duration+.5 && (this.called<2||this.strength>.68))
+        this.voices[this.called].enable(regions[key],level,pitch,pan,at,Infinity)
+      this.called++
+    }
+    for(const v of this.voices)if(v.frames)v.mix(samples,left,right,offset,size,t,ratio,v.level*volume*.85,v.pitch,v.pan)
   }
 }
 
@@ -617,6 +690,17 @@ export class RailMixer {
     quiet.enable(this.regions[door ? doorKey(key,this.goal?.rate) : key], level, pitch, pan, at, duration)
     if (door) quiet.door = key
   }
+  /** The train is back on the rails, some seconds earlier. */
+  rewind(at) {
+    this.derailment = null
+    for (const v of this.voices) v.frames = 0
+    this.goal = undefined
+    this.started = false
+    this.time = this.liveTime = at
+    this.buzzerAt = -Infinity
+    this.lastValve = this.lastClick = -10
+    this.level = 0
+  }
   receive(msg) {
     if (this.disposed) return
     if (msg.type === 'dispose') {
@@ -626,6 +710,7 @@ export class RailMixer {
       return
     }
     if (msg.type === 'bank') { this.bank(msg); return }
+    if (msg.type === 'rewind') { this.rewind(msg.at); return }
     if (msg.type === 'event') { this.event(msg); return }
     if (msg.type !== 'frame') return
     const previous = this.goal
@@ -1072,7 +1157,7 @@ export class RailMixer {
     const paused = g.paused || this.sinceFrame > .85
     this.sinceFrame += dt
     if (this.derailment) {
-      if (paused) this.derailment.stopped = true
+      if (paused) this.derailment.paused = true
       this.derailment.render(this,left,right,offset,size)
       return
     }

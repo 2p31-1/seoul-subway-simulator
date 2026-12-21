@@ -12,6 +12,10 @@ export type EventName='close'|'buzzer'|'lock'|'unlock'|'opened'|'depart'|'arriva
 export type Derailment={
   cause:'overspeed'|'collision'|'buffer'
   speed:number;limit:number;position:number;side:-1|1;elapsed:number;duration:number;car:number
+  /** `Simulation.elapsed` when it began. */
+  began?:number
+  /** Blows to the train in the order they fall, from the scene. */
+  impacts?:{at:number;force:number;car:number;kind:'derail'|'crash'|'break'|'fall'}[]
 }
 export type Result={name:string;error:number;corrected:boolean;time:number;maxSpeed:number;score:number;automatic:boolean}
 export const notchLabel=(n:number)=>n===-9?'非常':n<0?'B'+(-n):n>0?'P'+n:'N'
@@ -355,10 +359,22 @@ export class Simulation {
     this.derailRisk+=dt*rate*(1-.83*slowing)
     if(this.derailRisk>=1)this.derail('overspeed',0,bend<0?-1:1)
   }
+  /** A copy of the whole state, to come back to with `restore`. */
+  snapshot():Simulation{
+    const copy=Object.assign(Object.create(Simulation.prototype),this) as Simulation
+    copy.results=this.results.slice()
+    // Both hold plain values, some of them in lists.
+    for(const key of ['brakes','changeover'] as const){
+      const part=this[key]
+      if(part)Object.assign(copy,{[key]:Object.assign(Object.create(Object.getPrototypeOf(part)),structuredClone({...part}))})
+    }
+    return copy
+  }
+  restore(from:Simulation){Object.assign(this,from.snapshot())}
   derail(cause:Derailment['cause'],car:number,side:-1|1){
     if(this.derailment||this.phase!=='driving'||this.mode!=='drive'||this.ato||!this.brakes)return
     this.derailment={cause,speed:this.velocity,limit:cause==='overspeed'?this.derailLimit:this.lineSpeed,position:this.position,side,
-      elapsed:0,duration:3.6,car}
+      elapsed:0,duration:3.6,car,began:this.elapsed}
     this.setStage('derailed')
     this.derailRisk=0;this.overLimit=false;this.autoBraking=false
     this.notch=-9;this.towing=false

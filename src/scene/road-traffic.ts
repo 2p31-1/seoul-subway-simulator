@@ -154,6 +154,12 @@ export class RoadTraffic{
     this.matrix.makeRotationY(yaw).setPosition(x,y,z)
     batch.add(mesh.geometry,'Seoul road vehicles',this.matrix,color)
   }
+  /** Vehicles that stand still. Nothing drives through them. */
+  private standing:{point:T.Vector3;matrix:T.Matrix4}[]=[]
+  close(places:readonly {x:number;y:number;z:number;yaw:number}[]){
+    this.standing=places.map(p=>({point:new T.Vector3(p.x,p.y,p.z),matrix:new T.Matrix4().makeRotationY(p.yaw)}))
+    this.lastTime=NaN
+  }
   update(x:number,z:number,time:number,visible:boolean,lanes:Iterable<TrafficLane[]>,force:boolean){
     const changed=this.group.visible!==visible
     this.group.visible=visible
@@ -168,6 +174,7 @@ export class RoadTraffic{
     this.flow.update(this.rows,time,changed||force)
     this.lastTime=time
     this.occupied.clear()
+    for(const {point,matrix} of this.standing)this.occupied.claim(point,matrix,'blue')
     for(const mesh of this.models.values())mesh.count=0
     for(const mesh of this.distant.values())mesh.count=0
     this.contact.count=0

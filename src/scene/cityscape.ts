@@ -131,7 +131,7 @@ export class Skyline{
   private scene:T.Scene
   private kit:Surfaces
   private c:Course
-  private land?:SeoulLand
+  land?:SeoulLand
   private fitted=new WeakMap<Block,Block>()
   private footprint(row:Block){
     if(!this.land)return row

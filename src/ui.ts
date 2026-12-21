@@ -43,9 +43,11 @@ export type Preferences={muted:boolean;volume:number;quality:'auto'|'high'|'low'
   time:string;weather:Weather;terrain:boolean;roads:boolean;cars:boolean;passengers:boolean;fps:boolean;mouseLook:boolean;lefty:boolean
   /** Earlier classical transfer cues instead of the original ones. */
   oldChime:boolean
+  /** Leave out the voices, and soften the blows, of a derailment. */
+  quietDerail:boolean
 }
 export const defaults:Preferences={muted:false,volume:.74,quality:'auto',light:'real',assist:false,shake:true,
-  time:'',weather:'clear',terrain:true,roads:true,cars:true,passengers:true,fps:false,mouseLook:false,lefty:false,oldChime:false}
+  time:'',weather:'clear',terrain:true,roads:true,cars:true,passengers:true,fps:false,mouseLook:false,lefty:false,oldChime:false,quietDerail:false}
 export const prefs:Preferences={...defaults}
 try{Object.assign(prefs,JSON.parse(localStorage.getItem('ts:prefs:v1')||'{}'))}catch{}
 if(!validTime(prefs.time))prefs.time=''

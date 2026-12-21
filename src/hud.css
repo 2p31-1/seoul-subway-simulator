@@ -190,6 +190,21 @@
   .incident-actions{display:flex;gap:8px}
   .incident-actions .btn{flex:1;width:auto;font-size:13px;padding-inline:5px}
 }
+.incident-corner,.incident-views{position:absolute;display:flex;gap:6px;z-index:3}
+.incident-corner{top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right))}
+.incident-views{left:50%;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);gap:2px;padding:3px;border-radius:10px;background:#0b111a8c;max-width:calc(100% - 20px)}
+#incident-tools button{display:flex;align-items:center;justify-content:center;gap:5px;height:30px;padding:0 9px;border-radius:8px;font-size:12px;white-space:nowrap;color:#dce5ee;font-weight:560}
+.incident-corner button{background:#0b111a8c;border:1px solid #ffffff1f}
+#incident-tools button:hover{background:#ffffff24}
+#incident-tools button[aria-pressed="true"]{background:#e5edf82e;color:#fff}
+#incident-tools button[aria-pressed="true"] .ico{color:#ffbd59}
+#incident-tools .flight-pad:not([hidden]){position:absolute;left:max(12px,env(safe-area-inset-left));bottom:calc(max(12px,env(safe-area-inset-bottom)) + 58px);display:grid;grid-template-columns:repeat(4,44px);gap:4px}
+#incident-tools .flight-pad button{font-size:0;padding:0;background:#0b111a8c}
+@media(pointer:coarse){#incident-tools button{height:44px;min-width:44px}}
+@media(max-width:620px){.incident-views button{flex-direction:column;gap:1px!important;font-size:10px!important;padding:0 3px!important}.incident-views{width:calc(100% - 20px);justify-content:space-between}}
+#pause-layer.at-scene{background:linear-gradient(90deg,#03081200 45%,#030812a8);backdrop-filter:none;place-items:center end;padding-right:max(3vw,env(safe-area-inset-right));pointer-events:none}
+#pause-layer.at-scene>*{pointer-events:auto}
+@media(max-width:620px){#pause-layer.at-scene{place-items:end center;padding:0 0 max(12px,env(safe-area-inset-bottom));background:linear-gradient(#03081200 40%,#030812a8)}.at-scene .incident-report{max-height:62dvh;padding:16px}}
 .menu-tools{justify-content:center;margin-top:17px;margin-bottom:-7px}
 .route-board{display:flex;flex-direction:column;max-height:min(72dvh,720px)}
 .route-board header b{flex:1;margin-left:5px}

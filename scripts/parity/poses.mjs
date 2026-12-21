@@ -5,11 +5,11 @@ import assert from 'node:assert/strict'
 import {boardable,routes,seoulNetwork} from '../../src/seoul/network.ts'
 import {lineOneCars} from '../../src/train/fleet.ts'
 
-export const views=['cab','front','passenger','window','exterior','drone','free','glide']
+export const views=['cab','front','passenger','window','exterior','drone','free','glide','side','top','scene']
 export const screens=['select','help','settings','pause','stops','schedule','search','chart']
 const weathers=['clear','cloudy','rain','snow','fog']
 const keys=new Set(['id','tags','note','route','dir','station','offset','view','yaw','pitch','fov','spot','world','orbit',
-  'time','date','weather','speed','notch','doors','hud','screen','size','elapsed','metal','headlight','foglight','vehicle','prefs','service','then'])
+  'time','date','weather','speed','notch','doors','hud','screen','size','elapsed','metal','headlight','foglight','vehicle','prefs','service','then','derail'])
 const settings={quality:['high','low'],terrain:[true,false],roads:[true,false],cars:[true,false],passengers:[true,false]}
 const root=new URL('../../',import.meta.url)
 
@@ -32,6 +32,8 @@ export async function loadPoses(file=process.env.PARITY_POSES||new URL('poses.js
     assert.ok(!p.vehicle||p.route==='K1'&&lineOneCars.includes(p.vehicle),fail('vehicle '+p.vehicle))
     assert.ok(!p.screen||screens.includes(p.screen),fail('screen '+p.screen))
     assert.ok(!p.world||p.view==='free'&&p.world.length===6&&p.world.every(Number.isFinite),fail('world needs six numbers and the free view'))
+    assert.ok(!['side','top','scene'].includes(p.view)||p.derail,fail('view '+p.view+' needs a derailment'))
+    assert.ok(!p.derail||p.speed>0&&p.derail.t>=0&&['overspeed','collision','buffer'].includes(p.derail.cause??'overspeed'),fail('derail'))
     assert.match(p.time,/^([01]\d|2[0-3]):[0-5]\d$/,fail('time'))
     assert.match(p.service??p.time,/^([01]\d|2[0-3]):[0-5]\d$/,fail('service'))
     const {time,weather,...then}=p.then??{}

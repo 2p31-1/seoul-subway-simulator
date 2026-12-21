@@ -173,9 +173,25 @@ function arrange(p){
   }
   w.core=-999
   if(p.fov)w.fov=p.fov-w.baseFov()
+  if(p.derail){
+    // From the pose on: the cause, the seconds since then and since the end.
+    const {cause='overspeed',car=0,side=1,t,after=0}=p.derail
+    s.phase='driving';s.doors=0;s.ato=false
+    s.derail(cause,car,side)
+    for(const end=t;s.derailment.elapsed<end&&s.phase!=='end';)s.step(Math.min(1/60,end-s.derailment.elapsed+1e-9))
+    g.view(p.view)
+    w.rot.x=-p.yaw*rad;w.rot.y=p.pitch*rad
+    // Every damaged car is made before the picture is taken.
+    for(let i=0;i<20;i++)w.render(undefined,after)
+    const render=w.render.bind(w)
+    w.render=now=>render(now,after)
+    if(s.phase==='end'){g.stage='finish';if(p.hud)g.hud.pause(true)}
+    g.hud.incident(s.phase==='end')
+  }
   if(p.hud===g.hud.hidden)g.hud.toggle()
   g.hud.update(1)
-  return {marker:marker.d,position:s.position,station:s.current.stop.name,next:s.target.stop.name,tunnel:c.tunnel(s.position)}
+  return {...(p.derail&&{derail:{duration:s.derailment.duration,broken:w.wreck.broken,places:w.emergency?.places.map(q=>[q.kind,q.x-w.place.x,q.y-w.place.y,q.z-w.place.z].map(v=>v.toFixed?.(1)??v).join(' ')),
+    impacts:s.derailment.impacts.length}}),marker:marker.d,position:s.position,station:s.current.stop.name,next:s.target.stop.name,tunnel:c.tunnel(s.position)}
 }
 
 // Runs in the page. Work the settings dialog while the trip is under way.

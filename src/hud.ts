@@ -14,6 +14,11 @@ export const views:[CameraType,string,string,Icon][]=[
   ['cab','運転台','Cab','Gauge'],['passenger','客室','Interior','Armchair'],['window','窓際','Window','Eye'],
   ['exterior','車外','Exterior','TrainFront'],['front','前面','Front','Route']
 ]
+/** Where a derailment can be watched from, with the keys. */
+export const incidentViews:[CameraType,string,string,Icon,string][]=[
+  ['exterior','추적','Chase','TrainFront','5'],['side','측면','Side','Eye','1'],['top','위에서','Above','ChevronsDown','7'],
+  ['cab','운전실','Cab','Gauge','2'],['passenger','객실','Interior','Armchair','3'],['drone','드론','Drone','Drone','8'],['free','자유','Free','Move','9']
+]
 function flightControls(key:CameraType){
   const drone=key==='drone',glide=key==='glide'
   const button=(action:string,key:string,label:string,ic:Icon)=>
@@ -132,6 +137,7 @@ export class Hud {
       <div id="heads-up"></div>
       <button id="capture-credit" type="button" class="capture-credit" data-act="hide"></button>
       <button data-act="hide" id="hud-return" hidden>${icon('Eye',18)}</button>
+      <div id="incident-tools" hidden></div>
       <div id="pause-layer" hidden></div>
       <div id="route-layer" hidden></div>`
     this.refreshLanguage()
@@ -309,6 +315,11 @@ export class Hud {
     this.shown=[key,car,sitting]
     this.root.querySelector('#desk-view')?.setAttribute('aria-pressed','false')
     all('[data-view]',this.root).forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===key)))
+    const pad=this.root.querySelector<HTMLElement>('#incident-tools .flight-pad')
+    if(pad){
+      pad.hidden=!touchScreen()||key!=='drone'&&key!=='free'
+      pad.innerHTML=pad.hidden?'':(new DOMParser().parseFromString(flightControls(key),'text/html').querySelector('.flight-pad')?.innerHTML??'')
+    }
     const flight=this.root.querySelector<HTMLElement>('#flight')
     if(flight){
       flight.hidden=key!=='drone'&&key!=='free'&&key!=='glide'
@@ -334,6 +345,24 @@ export class Hud {
     this.hidden=!this.hidden
     $('#heads-up').hidden=this.hidden||!!this.sim.derailment
     $('#hud-return').hidden=!this.hidden||!!this.sim.derailment
+  }
+  /** Small buttons over the replay. The report has its own. */
+  incident(end=false){
+    const box=$('#incident-tools',this.root),on=!!this.sim.derailment&&!end
+    box.hidden=!on
+    this.root.classList.toggle('derailed',!!this.sim.derailment)
+    if(!on){box.replaceChildren();$('#heads-up',this.root).hidden=this.hidden||!!this.sim.derailment;return}
+    const ko=isKorean()
+    box.innerHTML=`<div class="incident-corner">
+        <button type="button" data-act="rewind" title="${ko?'탈선 전으로 돌아가기 (Backspace)':tr('脱線前に戻る（Backspace）','Back before the derailment (Backspace)')}">${icon('RotateCcw',14)}<span>${ko?'이전으로 돌아가기':tr('前に戻る','Go back')}</span></button>
+        <button type="button" data-act="exit">${icon('X',14)}<span>${ko?'나가기':tr('終了','Exit')}</span></button>
+      </div>
+      <div class="incident-views">
+        ${incidentViews.map(([key,ko_,en,ic,k])=>`<button type="button" data-view="${key}" title="${ko?ko_:en} (${k})" aria-label="${ko?ko_:en}">${icon(ic,15)}<span>${ko?ko_:en}</span></button>`).join('')}
+        <button type="button" data-act="skip" title="${ko?'결과 보기 (Enter)':tr('結果を見る（Enter）','Show the report (Enter)')}">${icon('ArrowRight',15)}<span>${ko?'결과':tr('結果','Report')}</span></button>
+      </div>
+      <div class="flight-pad" hidden></div>`
+    this.view(...this.shown)
   }
   arrival(){
     if(this.sim.mode==='ride')return
@@ -585,7 +614,8 @@ export class Hud {
         <div><dt>${isKorean()?'제한속도':tr('制限速度','Speed limit')}</dt><dd>${incident.limit} km/h</dd></div>
       </dl>
       <div class="incident-actions">
-        <button class="btn amber" data-act="restart">${icon('RotateCcw',17)}${tr('最初からやり直す','Restart trip')}</button>
+        <button class="btn amber" data-act="rewind">${icon('RotateCcw',17)}${isKorean()?'이전으로 돌아가기':tr('脱線前に戻る','Back before the derailment')}</button>
+        <button class="btn light" data-act="restart">${icon('Play',17)}${tr('最初からやり直す','Restart trip')}</button>
         <button class="btn light" data-act="exit">${icon('MapIcon',17)}${tr('路線マップに戻る','Back to network map')}</button>
       </div>
       <div class="identity-notice menu-identity">${identityNotice()}</div>
@@ -596,9 +626,11 @@ export class Hud {
     const s=this.sim,line=s.course.line
     const layer=$('#pause-layer')
     layer.hidden=false
+    layer.classList.remove('at-scene')
     if(end&&s.derailment){
       layer.innerHTML=this.incidentReport(s.derailment)
-      $('button[data-act=restart]',layer).focus({preventScroll:true})
+      layer.classList.add('at-scene')
+      $('button[data-act=rewind]',layer).focus({preventScroll:true})
       return
     }
     const dest=stationName(s.final.stop)
