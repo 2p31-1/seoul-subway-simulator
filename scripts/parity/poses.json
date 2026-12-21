@@ -321,7 +321,7 @@
 {"id": "portal-byeollae", "offset": 4240, "view": "drone", "route": "K4", "station": "별내별가람", "tags": ["track", "alignment"], "note": "별내별가람 뒤 갱구"},
 {"id": "daebang-approach", "offset": 6593, "view": "front", "route": "K1S", "station": "서울역", "service": "18:32", "tags": ["track", "alignment"], "note": "대방역 앞 경부 본선 지하 통과부로 내려가는 길"},
 {"id": "daebang-box", "offset": 7010, "view": "drone", "route": "K1S", "station": "서울역", "service": "18:32", "tags": ["track", "alignment"], "note": "대방역 앞 경부 본선 지하 통과부 안"},
-{"id": "daebang-local", "offset": 3900, "view": "front", "route": "K1", "station": "용산", "tags": ["track", "alignment"], "note": "완행선에서 본 입체교차"},
+{"id": "daebang-local", "offset": 3900, "view": "front", "route": "K1", "station": "용산", "tags": ["track", "alignment"], "note": "입체교차 앞 대방역 승강장의 완행선"},
 {"id": "daebang-south", "offset": 3950, "view": "free", "route": "K1", "station": "용산", "world": [-4580, 36, 5905, -4500, 23, 5862], "fov": 55, "tags": ["track", "alignment"], "note": "입체교차 남쪽 갱구"}
 ]
 }
