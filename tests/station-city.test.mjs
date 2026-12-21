@@ -69,3 +69,70 @@ test('Gangbyeon and Changdong towers sit on their podiums, with the lower roofs 
     assert.equal(seoulRoofHeight(row,...terrace),base)
   }
 })
+
+test('Yanghwa park link joins the concourse at either direction and steps down onto the bank',()=>{
+  const sample=dir=>{
+    const b=new SeoulBlocks({dir,line:{code:'K2'},stations:[{stop:{code:'237'},d:0}],frame:()=>({y:22.52})},{has:()=>true})
+    const blocks=[]
+    b.add=(_,key,matrix,tone)=>{
+      const m=matrix.elements
+      assert.ok(m.every(Number.isFinite),key)
+      if(tone===0x64473a&&Math.abs(m[9])>8)blocks.push({slope:m})
+    }
+    b.block=(key,x,y,z,w,h,l,tone,yaw)=>{
+      assert.ok([x,y,z,w,h,l,yaw].every(Number.isFinite)&&w>0&&h>0&&l>0)
+      blocks.push({key,x,y,z,w,h,l,tone,yaw})
+    }
+    b.dangsanStreet({ground:()=>7.14,plantingClear:()=>true})
+    return blocks
+  }
+  const blocks=sample(1)
+  assert.deepEqual(sample(-1),blocks)
+  const deck=blocks.find(p=>p.l>78&&p.w===3.1)
+  assert.ok(deck)
+  const end=sign=>{
+    const x=deck.x+6656+sign*deck.l/2*Math.sin(deck.yaw)
+    const z=deck.z-3456+sign*deck.l/2*Math.cos(deck.yaw)
+    return [x*.531-z*.847,x*.847+z*.531]
+  }
+  const m=blocks.find(p=>p.slope).slope
+  const x=m[12]+6656+m[8]/2,z=m[14]-3456+m[10]/2
+  const portal=x*.531-z*.847,east=x*.847+z*.531,[tower,river]=end(-1)
+  assert.ok(Math.abs(m[13]+m[9]/2+m[5]/2-17.716)<.01)
+  assert.ok(Math.abs(portal-78.56)<.2&&Math.abs(east-11.77)<.1)
+  assert.ok(Math.abs(tower-268.8)<.2&&Math.abs(river-17.47)<.1)
+  const y=deck.y+deck.h/2
+  assert.ok(Math.abs(m[13]-m[9]/2+m[5]/2-y)<.01)
+  assert.ok(y>25.5)
+  const posts=blocks.filter(p=>p.w===.094&&p.h===1.18)
+  assert.ok(posts.length>=90&&posts.every(p=>{
+    const t=((p.x+6656)*.531-(p.z-3456)*.847)/(.531**2+.847**2)
+    const floor=17.716+Math.min(1,(t-78.56)/111.44)*8.3
+    return Math.abs(p.y-p.h/2-floor)<.01
+  }))
+  const steps=blocks.filter(p=>p.w===1.92&&p.tone===0x64473a)
+  let level=y
+  for(const p of steps){
+    const next=p.y+p.h/2
+    assert.ok(next<level&&level-next<=.171)
+    level=next
+  }
+  assert.ok(Math.abs(level-7.25)<.001)
+  assert.equal(blocks.filter(p=>p.l===13.32&&p.w===3.89).length,2)
+})
+
+test('Dong Seoul coach terminal has raised entrances only on the station side',()=>{
+  const terminal=records('buildings').find(([x,z])=>x===10276&&z===3484)
+  const b=new SeoulBlocks({line:{code:'K2'},track:{},stations:[]},{has:()=>true})
+  const steps=[]
+  b.add=()=>{}
+  b.block=(_,x,y,z,w,h,l,tone)=>{
+    if(tone===0x969591)steps.push([x,y,z])
+  }
+  b.building(fitBuilding(terminal,roads),8,'day',{ground:()=>8,onTrack:()=>false})
+  assert.equal(steps.length,14)
+  for(const [x,,z] of steps){
+    assert.ok(x>terminal[0])
+    assert.ok(!insideBuilding(terminal,x,z))
+  }
+})

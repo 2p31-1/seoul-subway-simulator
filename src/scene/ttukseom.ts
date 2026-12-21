@@ -95,6 +95,17 @@ function along(points:Point[],spacing:number,place:(x:number,z:number,a:number,i
   }
 }
 
+// Seoul landscape archive 05F01303Ba6000 (inside the loop) and
+// 07F01201Ac80000변화 (riverbank). Estimated footprints keep the beds
+// clear of the station walk, the cycle lane and the stepped crossing.
+const galleryBeds:Point[][]=[
+  [[7709,3947],[7716,3933],[7723,3945],[7715,3945]],
+  [[7727,3943],[7721,3931],[7736,3936],[7741,3946]],
+  [[7712,3952],[7726,3949],[7738,3950]],
+  [[7691,4022],[7701,4026],[7715,4032]],
+  [[7694,4026],[7704,4030],[7714,4034]]
+]
+
 // Compress the long oblique footprint into a single texture. Reducing
 // the shear in UV space avoids allocating most of the map to open water.
 const west=7104,north=3456,width=1280,height=384,shear=.43
@@ -138,6 +149,10 @@ function parkMap(ctx:CanvasRenderingContext2D,w:number,h:number){
   oval(7698,3935,8,paving)
   for(const [x,z] of [[7310,3784],[7332,3796],[7353,3804],[7398,3822],[7431,3838]]){
     line([[x-10,z+16],[x+10,z-16]],paving,2.8)
+  }
+  for(const bed of galleryBeds){
+    line(bed,'#807546',3.2)
+    line(bed,'#55672e',2.1)
   }
   // Grassy terraces and circular music fountain at the river stage.
   line([[8054,3985],[8171,4010],[8150,4140],[8178,4205],[8016,4155],[8058,4120]],'#a59e89')
@@ -274,6 +289,8 @@ function planting(add:(x:number,z:number,h:number)=>void){
     if(seed()<.53)add(tx+seed()*6-3,tz-3-seed(),2+seed()*2)
   })
   for(const [x,z] of [[7830,4007],[7839,4012],[7894,3992],[7891,4004]])add(x,z,6.8)
+  for(const [x,z,h] of [[7706,3945,6.1],[7727,3927,5.3],[7740,3931,4.8],[7725,3953,5.6]])add(x,z,h)
+  for(const bed of galleryBeds)along(bed,1.42,(x,z)=>add(x,z,1.29+seed()*.59))
 }
 
 let sedan:T.BufferGeometry|undefined,suv:T.BufferGeometry|undefined

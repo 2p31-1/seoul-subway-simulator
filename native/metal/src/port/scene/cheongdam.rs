@@ -122,7 +122,9 @@ fn shell() -> Geometry {
         let Section { p, normal, w, h } = section(t);
         for j in 0..=24u32 {
             let a = j as f64 * PI / 12.;
-            let x = w * js::sin(a);
+            let u = (2048. * t - TERRACE_U) / 88.;
+            let v = (j as f64 - 6.) * 16. / 31.;
+            let x = w * js::sin(a) - 2.17 * (1. - smoothstep(0.45, 1., u * u + v * v));
             let k = vertices.len() as u32;
             vertices.push(Vertex::at([p.x + x * normal.x, p.y + h * js::cos(a), p.z + x * normal.z], [t, j as f64 / 24.]));
             if i > 0 && j > 0 {
@@ -237,6 +239,8 @@ pub(super) fn gallery_panels(ctx: &Pen, w: f64, h: f64, light: bool) {
         for x in js::upto(0., w, 111.) {
             ctx.fill_rect(x, 0., 1.8, h);
         }
+        ctx.fill_rect(0., 0., w, 1.3);
+        ctx.fill_rect(0., h - 1.3, w, 1.3);
     }
     let pane = |x: f64, y: f64, rx: f64, ry: f64| {
         ctx.save();
@@ -298,17 +302,49 @@ pub(super) fn gallery_panels(ctx: &Pen, w: f64, h: f64, light: bool) {
         [1640., 88., 49., 18.],
         [1890., 96., 42., 22.],
         [1175., 286., 48., 17.],
-        [1380., 289., 86., 31.],
-        [1590., 320., 62., 17.],
-        [1710., 291., 52., 22.],
+        [1323., 310., 56., 19.],
+        [TERRACE_U, 288., 88., 31.],
+        [1702., 291., 52., 22.],
         [1870., 324., 57., 18.],
         [2000., 279., 28., 21.],
     ] {
         pane(x, y, rx, ry);
     }
-    for x in [1260., 1495., 1522., 1806., 1829., 1944.] {
+    for x in [1260., 1378., 1396., 1806., 1829., 1944.] {
         pane(x, 271., 4.9, 4.8);
         pane(x - 24., 108., 5.1, 5.2);
+    }
+}
+// Seoul landscape archive 05F01301Ba1000, 05F01306Ba4000 and
+// 05F01310Ba2000. The recessed river terrace faces out from the bend.
+const TERRACE_U: f64 = 2048. * 70. / 96.;
+fn gallery_terrace(b: &Batch) {
+    let floor = 20.93;
+    let sections: [Section; 17] = std::array::from_fn(|i| section((66. + i as f64 * 0.5) / 96.));
+    let point = |step: i32, offset: f64, y: f64| {
+        let q = &sections[(step + 8) as usize];
+        *q.p.clone().add_scaled_vector(q.normal, q.w + offset).set_y(y)
+    };
+    for i in -7..=7 {
+        b.rod(Mat::STEEL, point(i, -0.18, floor), point(i, -0.18, floor + 1.14), 0.037, 0xdeddd1, 0.);
+        if i == 7 {
+            continue;
+        }
+        let a = point(i, -1.4, floor);
+        let z = point(i + 1, -1.4, floor);
+        let angle = js::atan2(z.x - a.x, z.z - a.z);
+        let span = js::hypot(&[z.x - a.x, z.z - a.z]);
+        b.block(Mat::BASE, (a.x + z.x) / 2., floor - 0.11, (a.z + z.z) / 2., 2.72, 0.22, span + 0.15, 0x846d5b, angle);
+        b.rod(Mat::PAINT, point(i, -0.05, floor - 0.09), point(i + 1, -0.05, floor - 0.09), 0.119, 0xe3dfcb, 0.);
+        for rise in [0.28, 0.56, 0.84, 1.14] {
+            let r = if rise > 1. { 0.042 } else { 0.021 };
+            b.rod(Mat::STEEL, point(i, -0.18, floor + rise), point(i + 1, -0.18, floor + rise), r, 0xe3e2d8, 0.);
+        }
+        b.rod(Mat::PAINT, point(i, 0.03, 23.55), point(i + 1, 0.03, 23.55), 0.19, 0xe7e3d4, 0.);
+    }
+    for s in [-1, 1] {
+        b.rod(Mat::PAINT, point(7 * s, -0.09, floor - 0.13), point(4 * s, -0.09, 23.55), 0.145, 0xe1ddcd, 0.);
+        b.rod(Mat::PAINT, point(7 * s, -0.09, 23.55), point(8 * s, -0.09, 23.55), 0.19, 0xe7e3d4, 0.);
     }
 }
 fn jabeolle(b: &Batch) {
@@ -324,14 +360,23 @@ fn jabeolle(b: &Batch) {
     }
     b.add(&SHAPES.shell, GALLERY, &Matrix4::new(), 0xffffff);
     gallery_entrance(b);
+    gallery_terrace(b);
+    // Longitudinal and transverse forks under the tube (05F01305Ba5000, 05F01309Ba3000).
     for i in js::range(0., 11.) {
-        let Section { p, normal, w, h } = section((i + 0.5) / 11.);
-        let foot = v3(p.x, p.y - h - 2.14, p.z);
+        let t = (i + 0.5) / 11.;
+        let Section { p, normal, w, h } = section(t);
+        let foot = v3(p.x, p.y - h - 3.18, p.z);
         b.rod(Mat::CEMENT, v3(p.x, 5., p.z), foot, 0.83, 0xbdbab1, 0.);
         for s in [-1., 1.] {
-            let mut top = *p.clone().add_scaled_vector(normal, w * s * 0.57);
-            top.y -= h * 0.77;
-            b.rod(Mat::PAINT, foot, top, 0.44, 0xd7dbd8, 0.);
+            let mut side = *p.clone().add_scaled_vector(normal, w * s * 0.57);
+            side.y -= h * 0.77;
+            let mut next = section(t + s * 0.019);
+            next.p.y -= next.h - 0.27;
+            for top in [side, next.p] {
+                let joint = *foot.clone().lerp(top, 0.24);
+                b.rod(Mat::CEMENT, foot, joint, 0.47, 0xbdbab1, 0.);
+                b.rod(Mat::PAINT, joint, top, 0.35, 0xe2e2d8, 0.);
+            }
         }
     }
 }

@@ -148,6 +148,8 @@ function galleryPanels(ctx:CanvasRenderingContext2D,w:number,h:number,light:bool
     for(let y=0;y<h;y+=4)ctx.fillRect(0,y,w,1)
     ctx.fillStyle='#5d615f'
     for(let x=0;x<w;x+=111)ctx.fillRect(x,0,1.8,h)
+    // Raised longitudinal joint along the crown (both edges of the UV strip).
+    ctx.fillRect(0,0,w,1.3);ctx.fillRect(0,h-1.3,w,1.3)
   }
   function pane(x:number,y:number,rx:number,ry:number){
     ctx.save();ctx.translate(x,y)
@@ -183,11 +185,40 @@ function galleryPanels(ctx:CanvasRenderingContext2D,w:number,h:number,light:bool
   }
   for(const [x,y,rx,ry] of [
     [1150,106,34,17],[1370,94,47,21],[1640,88,49,18],[1890,96,42,22],
-    [1175,286,48,17],[1380,289,86,31],[1590,320,62,17],[1710,291,52,22],
+    [1175,286,48,17],[1323,310,56,19],[terraceU,288,88,31],[1702,291,52,22],
     [1870,324,57,18],[2000,279,28,21]
   ])pane(x,y,rx,ry)
-  for(const x of [1260,1495,1522,1806,1829,1944]){
+  for(const x of [1260,1378,1396,1806,1829,1944]){
     pane(x,271,4.9,4.8);pane(x-24,108,5.1,5.2)
+  }
+}
+// Seoul landscape archive 05F01301Ba1000, 05F01306Ba4000 and
+// 05F01310Ba2000. The south opening has a recessed glazed wall behind
+// an outdoor deck, a deep crossbar and thin horizontal rails. Align the
+// estimated ellipse with column 70 of the skin, facing away from the loop.
+const terraceU=2048*70/96
+function galleryTerrace(b:Batch){
+  const floor=20.93
+  const sections=Array.from({length:17},(_,i)=>section((66+i*.5)/96))
+  const point=(step:number,offset:number,y:number)=>{
+    const {p,normal,w}=sections[step+8]
+    return p.clone().addScaledVector(normal,w+offset).setY(y)
+  }
+  for(let i=-7;i<=7;i++){
+    b.rod('steel',point(i,-.18,floor),point(i,-.18,floor+1.14),.037,0xdeddd1)
+    if(i===7)continue
+    const a=point(i,-1.4,floor),z=point(i+1,-1.4,floor)
+    const angle=Math.atan2(z.x-a.x,z.z-a.z)
+    // Overlap neighbouring boards on the outside of the bend.
+    b.block('base',(a.x+z.x)/2,floor-.11,(a.z+z.z)/2,2.72,.22,a.distanceTo(z)+.15,0x846d5b,angle)
+    b.rod('paint',point(i,-.05,floor-.09),point(i+1,-.05,floor-.09),.119,0xe3dfcb)
+    for(const rise of [.28,.56,.84,1.14])
+      b.rod('steel',point(i,-.18,floor+rise),point(i+1,-.18,floor+rise),rise>1 ? .042 : .021,0xe3e2d8)
+    b.rod('paint',point(i,.03,23.55),point(i+1,.03,23.55),.19,0xe7e3d4)
+  }
+  for(const s of [-1,1]){
+    b.rod('paint',point(7*s,-.09,floor-.13),point(4*s,-.09,23.55),.145,0xe1ddcd)
+    b.rod('paint',point(7*s,-.09,23.55),point(8*s,-.09,23.55),.19,0xe7e3d4)
   }
 }
 function jabeolle(b:Batch){
@@ -207,7 +238,9 @@ function jabeolle(b:Batch){
     for(let i=0;i<=96;i++){
       const t=i/96,{p,normal,w,h}=section(t)
       for(let j=0;j<=24;j++){
-        const a=j*Math.PI/12,x=w*Math.sin(a),k=points.length/3
+        const a=j*Math.PI/12,k=points.length/3
+        const r2=((2048*t-terraceU)/88)**2+((j-6)*16/31)**2
+        const x=w*Math.sin(a)-2.17*(1-smoothstep(.45,1,r2))
         points.push(p.x+x*normal.x,p.y+h*Math.cos(a),p.z+x*normal.z)
         uv.push(t,j/24)
         if(i&&j)index.push(k-26,k-25,k,k-26,k,k-1)
@@ -220,14 +253,23 @@ function jabeolle(b:Batch){
   }
   b.add(shell,key,new T.Matrix4(),0xffffff)
   galleryEntrance(b)
+  galleryTerrace(b)
+  // The park and station views (05F01305Ba5000, 05F01309Ba3000)
+  // show the white forks spreading along the tube as well as across it.
   for(let i=0;i<11;i++){
-    const {p,normal,w,h}=section((i+.5)/11)
-    const foot=new T.Vector3(p.x,p.y-h-2.14,p.z)
+    const t=(i+.5)/11,{p,normal,w,h}=section(t)
+    const foot=new T.Vector3(p.x,p.y-h-3.18,p.z)
     b.rod('cement',new T.Vector3(p.x,5,p.z),foot,.83,0xbdbab1)
     for(const s of [-1,1]){
-      const top=p.clone().addScaledVector(normal,w*s*.57)
-      top.y-=h*.77
-      b.rod('paint',foot,top,.44,0xd7dbd8)
+      const side=p.clone().addScaledVector(normal,w*s*.57)
+      side.y-=h*.77
+      const next=section(t+s*.019)
+      next.p.y-=next.h-.27
+      for(const top of [side,next.p]){
+        const joint=foot.clone().lerp(top,.24)
+        b.rod('cement',foot,joint,.47,0xbdbab1)
+        b.rod('paint',joint,top,.35,0xe2e2d8)
+      }
     }
   }
 }

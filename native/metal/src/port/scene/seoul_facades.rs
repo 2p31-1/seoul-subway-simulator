@@ -1,6 +1,9 @@
 //! `src/scene/seoul-facades.ts`: the streamed blocks of Seoul, their painted
 //! facades and the trees around them.
 use super::geometry::{Batch, PI, Random, WHITE, random, tint};
+#[path = "dangsan_walk.rs"]
+mod dangsan_walk;
+use dangsan_walk::dangsan_walk;
 use super::land::Land;
 use super::materials::LightMode;
 use super::seoul_landmarks::{
@@ -726,24 +729,33 @@ impl SeoulBlocks {
         let Some(st) = b.course.stations.iter().find(|s| s.stop.code == "237") else { return };
         let rail = b.course.frame(st.d - 79. * b.course.dir).y;
         let (t, floor, ceiling, cream) = (-79., rail - 5.05, rail - 1.4, 0xcccac0);
+        let level = |t, s| {
+            let p = point(t, s, 0.);
+            pavement(land, p.x, p.z)
+        };
         for sign in [-1., 1.] {
             let s = if sign < 0. { -24.4 } else { 19.6 };
-            let p = point(t, s, 0.);
+            let lift = t + 3.97;
+            let p = point(lift, s, 0.);
             let (base, top) = (pavement(land, p.x, p.z) - 0.41, rail + 2.6);
-            let (start, stop) = (-2. + sign * 9.18, s - sign * 1.94);
+            let (start, stop) = (-2. + sign * 9.18, s + sign * 6.);
             let (mid, width) = ((start + stop) / 2., (stop - start).abs());
             panel(t, mid, floor + 0.15, width, 0.3, 3.88, cream);
             panel(t, mid, ceiling - 0.14, width, 0.28, 3.88, cream);
             for side in [-1., 1.] {
                 let edge = t + side * 1.81;
-                panel(edge, mid, floor + 0.67, width, 0.84, 0.22, cream);
-                slab(Mat::STEEL, edge, mid, floor + 2.22, width, 2.27, 0.1, 0x617679);
-                let bays = (width / 1.21).ceil();
+                let span = if side < 0. { width - 3.6 } else { width };
+                let centre = start + sign * span / 2.;
+                panel(edge, centre, floor + 0.67, span, 0.84, 0.22, cream);
+                slab(Mat::STEEL, edge, centre, floor + 2.22, span, 2.27, 0.1, 0x617679);
+                let bays = (span / 1.21).ceil();
                 for j in 0..=bays as usize {
-                    panel(edge, start + (stop - start) * j as f64 / bays, floor + 2.21, 0.12, 2.39, 0.21, cream);
+                    panel(edge, start + sign * span * j as f64 / bays, floor + 2.21, 0.12, 2.39, 0.21, cream);
                 }
-                b.rod(Mat::BASE, point(edge, start + sign * 2., ceiling), point(edge, s - sign * 1.73, top - 0.35), 0.1, cream, 0.);
+                b.rod(Mat::BASE, point(edge, start + sign * 2., ceiling), point(lift - 1.75, s + side * 1.73, top - 0.35), 0.1, cream, 0.);
             }
+            panel(t, stop, floor + 1.83, 0.15, 3.6, 3.88, cream);
+            let t = lift;
             slab(Mat::STEEL, t, s, (top + base) / 2., 4.04, top - base, 4.04, 0x516569);
             for u in [-1.96, 1.96] {
                 for v in [-1.96, 1.96] {
@@ -761,6 +773,54 @@ impl SeoulBlocks {
             }
             panel(t, s, top + 0.28, 4.68, 0.22, 4.68, 0x9e9e96);
             slab(Mat::STEEL, t - 2.08, s, base + 1.63, 1.88, 2.58, 0.14, 0xabb2b2);
+            let (kerb, span) = if sign < 0. { (-20.65, 10.8) } else { (16.48, 8.91) };
+            for i in 0..11 {
+                let u = -94. + 2. * i as f64;
+                for j in 0..5 {
+                    let v = kerb + sign * span * (j as f64 + 0.5) / 5.;
+                    let tone = if (i + j) % 3 != 0 { 0xb5b5ae } else { 0xabaeaa };
+                    slab(Mat::CEMENT, u, v, level(u, v) - 0.086, span / 5., 0.294, 2., tone);
+                }
+            }
+            let v = kerb + sign * 1.86;
+            let h = level(-86., v);
+            let planted = point(-86., v, h);
+            tree(b, planted.x, h, planted.z, 6.28, &rng, 4.57, false);
+            for j in [-1., 1.] {
+                for k in [-1., 1.] {
+                    slab(Mat::STEEL, -86. + k * 0.83, v + j * 0.85, h + 0.27, 0.092, 0.54, 0.091, 0x879294);
+                }
+                for q in [-0.14, 0., 0.14] {
+                    panel(-86., v + j * 0.85 + q, h + 0.55, 0.121, 0.085, 2.31, 0x765546);
+                }
+                panel(-86. + j * 0.99, v, h + 0.55, 1.25, 0.085, 0.39, 0x765546);
+            }
+            for i in 0..4 {
+                let u = -92.9 + i as f64 * 1.12;
+                let y = level(u, v);
+                for j in [-1., 1.] {
+                    slab(Mat::STEEL, u + j * 0.41, v, y + 0.47, 0.061, 0.896, 0.061, 0xa9b2b6);
+                }
+                slab(Mat::STEEL, u, v, y + 0.9, 0.061, 0.061, 0.87, 0xa9b2b6);
+            }
+        }
+        dangsan_walk(b, land, rail);
+        for (a, s, n) in [(256., 32., 10), (266., 50., 10), (282., 6., 6), (266., -16., 8), (278., -35., 9), (156., -35., 5), (180., -25., 3)] {
+            for i in 0..n {
+                let (t, v, w) = (a + i as f64 * 5.84, s + rng.next() * 5.4 - 2.7, 4.7 + rng.next() * 3.8);
+                let p = point(t, v, 0.);
+                if !land.planting_clear(p.x, p.z, w) {
+                    continue;
+                }
+                tree(b, p.x, level(t, v), p.z, 6. + rng.next() * 4., &rng, w, false);
+                for j in [-1., 1.] {
+                    let (u, z) = (t + 2. * j, v + rng.next() * 4. - 2.);
+                    let q = point(u, z, 0.);
+                    if land.planting_clear(q.x, q.z, 2.3) {
+                        tree(b, q.x, level(u, z), q.z, 1.4 + rng.next() * 1.2, &rng, 2.3, true);
+                    }
+                }
+            }
         }
     }
     /// The web defaults are no land and `clear = -Infinity`.
@@ -1003,6 +1063,49 @@ impl SeoulBlocks {
                         trim(0., length, high - step * 0.115, height, 0.29, if low_rise { 0x967566 } else { 0xe1e1d9 });
                     }
                     trim(0., length, top + 0.41, 0.86, 0.46, 0xdddeda);
+                    if front == Front::Terminal && length > 90. && dz < -0.85 {
+                        let plant = random(214.);
+                        let point = |u: f64, v: f64, y| v3(a.x + dx * u - dz * v, y, a.y + dz * u + dx * v);
+                        for u in [length * 0.24, length * 0.67] {
+                            let panel = |key, v, y, w, h, l, tone: u32| {
+                                let p = point(u, v, ground + y);
+                                b.block(key, p.x, p.y, p.z, w, h, l, tone, turn);
+                            };
+                            for j in 0..7 {
+                                panel(Mat::CEMENT, 4.18 - j as f64 * 0.33, 0.169 * (j as f64 + 1.) - 0.47, 16., 0.94, 0.332, 0x969591);
+                            }
+                            panel(Mat::BASE, 1.03, 0.57, 16., 1.226, 2.06, 0xb7b6ae);
+                            panel(Mat::STEEL, 0.26, 3.22, 16.2, 4.06, 0.27, 0x345366);
+                            for j in -4..=4 {
+                                let p = point(u + j as f64 * 1.8, 0.43, ground + 3.16);
+                                b.block(Mat::STEEL, p.x, p.y, p.z, 0.083, 3.95, 0.1, 0xc6cccc, turn);
+                            }
+                            for j in [-1., 1.] {
+                                let col = |v, y| point(u + j * 7.48, v, ground + y);
+                                b.rod(Mat::CEMENT, col(1.41, 1.16), col(1.41, 5.22), 0.52, 0xe3e2dc, 0.);
+                                b.rod(Mat::STEEL, col(2.07, 2.11), col(4.29, 1.02), 0.042, 0xb7c0c2, 0.);
+                                for k in 0..4 {
+                                    let (v, rise) = (2.07 + k as f64 * 0.74, k as f64 * 0.362);
+                                    b.rod(Mat::STEEL, col(v, 1.18 - rise), col(v, 2.11 - rise), 0.039, 0xb7c0c2, 0.);
+                                }
+                            }
+                            panel(Mat::BASE, 1.14, 5.25, 17.34, 0.37, 2.48, 0xe4e3de);
+                            panel(Mat::LAMP, 1.52, 5.04, 13.86, 0.079, 0.134, 0xffefce);
+                        }
+                        for u in [8., 39., 48., 87., 96.] {
+                            let p = point(u, 2.19, 0.);
+                            if b.on_street(p.x, p.z, 1.44) {
+                                continue;
+                            }
+                            let y = pavement(land.unwrap(), p.x, p.z);
+                            b.block(Mat::CEMENT, p.x, y - 0.07, p.z, 5.54, 1.11, 1.5, 0xadaaa1, turn);
+                            for j in [-1., 0., 1.] {
+                                let q = point(u + j * 1.69, 2.19, y);
+                                let (h, width) = if j == 0. { (5.14, 3.72) } else { (1.27, 1.94) };
+                                tree(b, q.x, y + 0.49, q.z, h, &plant, width, j != 0.);
+                            }
+                        }
+                    }
                 }
             } else if daelim {
                 // Ichon Daelim's rail-facing elevation has broad white piers,
@@ -1156,6 +1259,39 @@ impl SeoulBlocks {
                     }
                     let sill = threshold - 0.018;
                     b.block(Mat::BASE, mx - dz * 0.56, (sill + foot) / 2., mz + dx * 0.56, width, sill - foot, 1.26, 0x958e82, yaw);
+                    let fitting = |key, q, r, y, w, h, l, tone: u32| {
+                        b.block(key, mx + q * dx - r * dz, y, mz + q * dz + r * dx, w, h, l, tone, yaw);
+                    };
+                    if district == Some(true) && x < 7500. {
+                        for j in [-1., 1.] {
+                            let q = j * (width / 2. - 0.32);
+                            fitting(Mat::BASE, q, 0.191, (threshold + ground + 4.39) / 2., 0.54, ground + 4.39 - threshold, 0.27, 0x2b484c);
+                            for v in [-0.16, 0., 0.16] {
+                                fitting(Mat::STEEL, q + v, 0.36, ground + 2.16, 0.057, 3.18, 0.109, 0x536367);
+                            }
+                        }
+                    } else if district == Some(true) && h > 6.36 {
+                        let q = width / 2. - 0.41;
+                        for y in [4.49, 5.96] {
+                            fitting(Mat::STEEL, q, 0.515, ground + y, 0.105, 0.073, 1.04, 0x35383c);
+                        }
+                        fitting(Mat::BASE, q, 0.766, ground + 5.22, 0.21, 1.44, 0.64, 0xcf4344);
+                        for j in [-1., 1.] {
+                            let lit = if day { 0xeacfc2 } else { 0xffdbab };
+                            fitting(Mat::LIGHT, q + j * 0.115, 0.766, ground + 5.22, 0.023, 1.32, 0.53, lit);
+                            for y in [4.91, 5.22, 5.53] {
+                                fitting(Mat::BASE, q + j * 0.129, 0.766, ground + y, 0.014, 0.13, 0.24, 0xa53732);
+                            }
+                        }
+                    } else if district == Some(false) && (x - 6165.).abs() < 150. && (z + 9678.).abs() < 290. && fascia % 4 != 0 {
+                        let q = -width * 0.265;
+                        fitting(Mat::BASE, q, 0.64, sill + 0.43, 2.43, 0.86, 0.83, 0x96352f);
+                        fitting(Mat::STEEL, q, 0.64, sill + 0.903, 2.52, 0.086, 0.91, 0xbec2be);
+                        for i in -2..=2 {
+                            let tone = if i % 2 != 0 { 0x9eac53 } else { 0xf5c85c };
+                            fitting(Mat::BASE, q + i as f64 * 0.472, 0.64, sill + 1.019, 0.427, 0.146, 0.64, tone);
+                        }
+                    }
                     if fascia % 4 != 0 {
                         let q = *Quaternion::default().set_from_euler(Euler::ordered(0.24, yaw, 0., Order::YXZ));
                         let centre = v3(mx - 0.58 * dz, ground + 2.86, mz + 0.58 * dx);

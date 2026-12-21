@@ -266,6 +266,16 @@ fn along(points: &[[f64; 2]], spacing: f64, mut place: impl FnMut(f64, f64, f64,
     }
 }
 
+// Low planting inside the loop and between the riverside paths.
+// Seoul landscape archive 05F01303Ba6000 and 07F01201Ac80000변화.
+const GALLERY_BEDS: &[&[[f64; 2]]] = &[
+    &[[7709., 3947.], [7716., 3933.], [7723., 3945.], [7715., 3945.]],
+    &[[7727., 3943.], [7721., 3931.], [7736., 3936.], [7741., 3946.]],
+    &[[7712., 3952.], [7726., 3949.], [7738., 3950.]],
+    &[[7691., 4022.], [7701., 4026.], [7715., 4032.]],
+    &[[7694., 4026.], [7704., 4030.], [7714., 4034.]],
+];
+
 // Compress the long oblique footprint into a single texture. Reducing
 // the shear in UV space avoids allocating most of the map to open water.
 const WEST: f64 = 7104.;
@@ -378,6 +388,10 @@ pub(super) fn park_map(ctx: &Pen, w: f64, h: f64) {
     oval(7698., 3935., 8., paving, 8.);
     for [x, z] in [[7310., 3784.], [7332., 3796.], [7353., 3804.], [7398., 3822.], [7431., 3838.]] {
         line(&[[x - 10., z + 16.], [x + 10., z - 16.]], paving, 2.8, false);
+    }
+    for &bed in GALLERY_BEDS {
+        line(bed, css("#807546"), 3.2, false);
+        line(bed, css("#55672e"), 2.1, false);
     }
     // Grassy terraces and circular music fountain at the river stage.
     line(&[[8054., 3985.], [8171., 4010.], [8150., 4140.], [8178., 4205.], [8016., 4155.], [8058., 4120.]], css("#a59e89"), 0., false);
@@ -605,6 +619,12 @@ fn planting(add: &mut dyn FnMut(f64, f64, f64)) {
     }
     for [x, z] in [[7830., 4007.], [7839., 4012.], [7894., 3992.], [7891., 4004.]] {
         add(x, z, 6.8);
+    }
+    for [x, z, h] in [[7706., 3945., 6.1], [7727., 3927., 5.3], [7740., 3931., 4.8], [7725., 3953., 5.6]] {
+        add(x, z, h);
+    }
+    for &bed in GALLERY_BEDS {
+        along(bed, 1.42, |x, z, _, _| add(x, z, 1.29 + seed.next() * 0.59));
     }
 }
 

@@ -1,3 +1,4 @@
+import {dangsanWalk} from './dangsan-walk.ts'
 import * as T from 'three'
 import {Batch,random,tint} from './geometry.ts'
 import {onStreet} from './street-finish.ts'
@@ -448,32 +449,74 @@ export class SeoulBlocks extends Batch{
     if(!st)return
     const rail=this.course.frame(st.d-79*this.course.dir).y
     const t=-79,floor=rail-5.05,ceiling=rail-1.4,cream=0xcccac0
+    const level=(t:number,s:number)=>{
+      const p=point(t,s,0)
+      return pavement(land,p.x,p.z)
+    }
     for(const sign of [-1,1]){
       const s=sign<0?-24.4:19.6
-      const p=point(t,s,0),base=pavement(land,p.x,p.z)-.41,top=rail+2.6
-      const start=-2+sign*9.18,stop=s-sign*1.94
+      const lift=t+3.97,p=point(lift,s,0),base=pavement(land,p.x,p.z)-.41,top=rail+2.6
+      const start=-2+sign*9.18,stop=s+sign*6
       const mid=(start+stop)/2,width=Math.abs(stop-start)
       box(t,mid,floor+.15,width,.3,3.88,cream)
       box(t,mid,ceiling-.14,width,.28,3.88,cream)
       for(const side of [-1,1]){
         const edge=t+side*1.81
-        box(edge,mid,floor+.67,width,.84,.22,cream)
-        box(edge,mid,floor+2.22,width,2.27,.1,0x617679,'steel')
-        const bays=Math.ceil(width/1.21)
-        for(let j=0;j<=bays;j++)box(edge,start+(stop-start)*j/bays,floor+2.21,.12,2.39,.21,cream)
-        this.rod('base',point(edge,start+sign*2,ceiling),point(edge,s-sign*1.73,top-.35),.1,cream)
+        const span=side<0?width-3.6:width,centre=start+sign*span/2
+        box(edge,centre,floor+.67,span,.84,.22,cream)
+        box(edge,centre,floor+2.22,span,2.27,.1,0x617679,'steel')
+        const bays=Math.ceil(span/1.21)
+        for(let j=0;j<=bays;j++)box(edge,start+sign*span*j/bays,floor+2.21,.12,2.39,.21,cream)
+        this.rod('base',point(edge,start+sign*2,ceiling),point(lift-1.75,s+side*1.73,top-.35),.1,cream)
       }
-      box(t,s,(top+base)/2,4.04,top-base,4.04,0x516569,'steel')
-      for(const u of [-1.96,1.96])for(const v of [-1.96,1.96])box(t+u,s+v,(top+base)/2,.46,top-base,.46,cream)
-      for(const h of [base+.68,(base+floor)*.5,floor,ceiling,top])box(t,s,h,4.44,.43,4.44,cream)
+      box(t,stop,floor+1.83,.15,3.6,3.88,cream)
+      box(lift,s,(top+base)/2,4.04,top-base,4.04,0x516569,'steel')
+      for(const u of [-1.96,1.96])for(const v of [-1.96,1.96])box(lift+u,s+v,(top+base)/2,.46,top-base,.46,cream)
+      for(const h of [base+.68,(base+floor)*.5,floor,ceiling,top])box(lift,s,h,4.44,.43,4.44,cream)
       for(const side of [-1,1]){
         for(const u of [-1.63,1.63]){
-          this.rod('base',point(t+side*2.055,s+u,floor),point(t+side*2.055,s-u,base+.68),.073,0xa09f93)
+          this.rod('base',point(lift+side*2.055,s+u,floor),point(lift+side*2.055,s-u,base+.68),.073,0xa09f93)
         }
-        box(t+side*2.04,s,(top+base)/2,.092,top-base,.14,cream)
+        box(lift+side*2.04,s,(top+base)/2,.092,top-base,.14,cream)
       }
-      box(t,s,top+.28,4.68,.22,4.68,0x9e9e96)
-      box(t-2.08,s,base+1.63,1.88,2.58,.14,0xabb2b2,'steel')
+      box(lift,s,top+.28,4.68,.22,4.68,0x9e9e96)
+      box(lift-2.08,s,base+1.63,1.88,2.58,.14,0xabb2b2,'steel')
+      // Paved forecourt, tree bench and cycle rails outside the arched exits.
+      const kerb=sign<0?-20.65:16.48,span=sign<0?10.8:8.91
+      for(let i=0;i<11;i++){
+        const u=-94+2*i
+        for(let j=0;j<5;j++){
+          const v=kerb+sign*span*(j+.5)/5
+          box(u,v,level(u,v)-.086,span/5,.294,2,(i+j)%3?0xb5b5ae:0xabaeaa,'cement')
+        }
+      }
+      const v=kerb+sign*1.86,h=level(-86,v),planted=point(-86,v,h)
+      tree(this,planted.x,h,planted.z,6.28,rng,4.57)
+      for(const j of [-1,1]){
+        for(const k of [-1,1])box(-86+k*.83,v+j*.85,h+.27,.092,.54,.091,0x879294,'steel')
+        for(const q of [-.14,0,.14])box(-86,v+j*.85+q,h+.55,.121,.085,2.31,0x765546)
+        box(-86+j*.99,v,h+.55,1.25,.085,.39,0x765546)
+      }
+      for(let i=0;i<4;i++){
+        const u=-92.9+i*1.12,y=level(u,v)
+        for(const j of [-1,1])box(u+j*.41,v,y+.47,.061,.896,.061,0xa9b2b6,'steel')
+        box(u,v,y+.9,.061,.061,.87,0xa9b2b6,'steel')
+      }
+    }
+    dangsanWalk(this,land,rail)
+    // Irregular low growth along the park path and the perimeter of the
+    // transfer centre. Use the full road and water masks before planting.
+    for(const [a,s,n] of [[256,32,10],[266,50,10],[282,6,6],[266,-16,8],[278,-35,9],[156,-35,5],[180,-25,3]]){
+      for(let i=0;i<n;i++){
+        const t=a+i*5.84,v=s+rng()*5.4-2.7,w=4.7+rng()*3.8
+        const p=point(t,v,0)
+        if(!land.plantingClear?.(p.x,p.z,w))continue
+        tree(this,p.x,level(t,v),p.z,6+rng()*4,rng,w)
+        for(const j of [-1,1]){
+          const u=t+2*j,z=v+rng()*4-2,q=point(u,z,0)
+          if(land.plantingClear(q.x,q.z,2.3))tree(this,q.x,level(u,z),q.z,1.4+rng()*1.2,rng,2.3,true)
+        }
+      }
     }
   }
   building(row:SeoulBlock,ground:number,mode:LightMode,land?:SeoulLand,clear=-Infinity){
@@ -601,6 +644,43 @@ export class SeoulBlocks extends Batch{
             trim(0,length,high-step*.115,step*(front==='terminal'?.52:short?.43:piers?.21:.36),.29,lowRise?0x967566:0xe1e1d9)
           }
           trim(0,length,top+.41,.86,.46,0xdddeda)
+          // Dong Seoul's long east frontage faces Gangbyeon. The coach yard
+          // on the west side does not have the same raised public entrances.
+          if(front==='terminal'&&length>90&&dz<-.85){
+            const yaw=-Math.atan2(dz,dx),plant=random(214)
+            const point=(u:number,v:number,y:number)=>new T.Vector3(a.x+dx*u-dz*v,y,a.y+dz*u+dx*v)
+            for(const u of [length*.24,length*.67]){
+              const panel=(key:string,v:number,y:number,w:number,h:number,l:number,tone:number)=>{
+                const p=point(u,v,ground+y)
+                this.block(key,p.x,p.y,p.z,w,h,l,tone,yaw)
+              }
+              for(let j=0;j<7;j++)panel('cement',4.18-j*.33,.169*(j+1)-.47,16,.94,.332,0x969591)
+              panel('base',1.03,.57,16,1.226,2.06,0xb7b6ae)
+              panel('steel',.26,3.22,16.2,4.06,.27,0x345366)
+              for(let j=-4;j<=4;j++){
+                const p=point(u+j*1.8,.43,ground+3.16)
+                this.block('steel',p.x,p.y,p.z,.083,3.95,.1,0xc6cccc,yaw)
+              }
+              for(const j of [-1,1]){
+                const col=(v:number,y:number)=>point(u+j*7.48,v,ground+y)
+                this.rod('cement',col(1.41,1.16),col(1.41,5.22),.52,0xe3e2dc)
+                this.rod('steel',col(2.07,2.11),col(4.29,1.02),.042,0xb7c0c2)
+                for(let k=0;k<4;k++)this.rod('steel',col(2.07+k*.74,1.18-k*.362),col(2.07+k*.74,2.11-k*.362),.039,0xb7c0c2)
+              }
+              panel('base',1.14,5.25,17.34,.37,2.48,0xe4e3de)
+              panel('lamp',1.52,5.04,13.86,.079,.134,0xffefce)
+            }
+            for(const u of [8,39,48,87,96]){
+              const p=point(u,2.19,0)
+              if(onStreet(this.kit,p.x,p.z,1.44))continue
+              const y=pavement(land!,p.x,p.z)
+              this.block('cement',p.x,y-.07,p.z,5.54,1.11,1.5,0xadaaa1,yaw)
+              for(const j of [-1,0,1]){
+                const q=point(u+j*1.69,2.19,y)
+                tree(this,q.x,y+.49,q.z,j?1.27:5.14,plant,j?1.94:3.72,!!j)
+              }
+            }
+          }
         }
       }else if(daelim){
         // Ichon Daelim's rail-facing elevation has broad white piers,
@@ -688,6 +768,30 @@ export class SeoulBlocks extends Batch{
           }
           const sill=threshold-.018
           this.block('base',mx-dz*.56,(sill+foot)/2,mz+dx*.56,width,sill-foot,1.26,0x958e82,yaw)
+          // Walk footage in docs/seoul-dangsan.md. Restrict these motifs to
+          // unmapped, road-facing retail bays with clear pavement in front.
+          const fitting=(key:string,q:number,r:number,y:number,w:number,h:number,l:number,tone:number)=>
+            this.block(key,mx+q*dx-r*dz,y,mz+q*dz+r*dx,w,h,l,tone,yaw)
+          if(district==='seongsu'){
+            for(const j of [-1,1]){
+              const q=j*(width/2-.32)
+              fitting('base',q,.191,(threshold+ground+4.39)/2,.54,ground+4.39-threshold,.27,0x2b484c)
+              for(const v of [-.16,0,.16])fitting('steel',q+v,.36,ground+2.16,.057,3.18,.109,0x536367)
+            }
+          }else if(district==='konkuk'&&h>6.36){
+            const q=width/2-.41
+            for(const y of [4.49,5.96])fitting('steel',q,.515,ground+y,.105,.073,1.04,0x35383c)
+            fitting('base',q,.766,ground+5.22,.21,1.44,.64,0xcf4344)
+            for(const j of [-1,1]){
+              fitting('light',q+j*.115,.766,ground+5.22,.023,1.32,.53,mode==='day'?0xeacfc2:0xffdbab)
+              for(const y of [4.91,5.22,5.53])fitting('base',q+j*.129,.766,ground+y,.014,.13,.24,0xa53732)
+            }
+          }else if(district==='changdong'&&fascia%4){
+            const q=-width*.265
+            fitting('base',q,.64,sill+.43,2.43,.86,.83,0x96352f)
+            fitting('steel',q,.64,sill+.903,2.52,.086,.91,0xbec2be)
+            for(let i=-2;i<=2;i++)fitting('base',q+i*.472,.64,sill+1.019,.427,.146,.64,i%2?0x9eac53:0xf5c85c)
+          }
           if(fascia%4!==0){
             const q=new T.Quaternion().setFromEuler(new T.Euler(.24,yaw,0,'YXZ'))
             this.add(awning,'base',new T.Matrix4().compose(new T.Vector3(mx-.58*dz,ground+2.86,mz+.58*dx),q,
