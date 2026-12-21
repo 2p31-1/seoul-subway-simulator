@@ -35,45 +35,47 @@ test('AREX cab has three separately mapped displays with a swept right TCMS',()=
 
 // Record the locations of actual labels and bars, including the two translated pages.
 function draw(speed,notch,left,right,brakes){
-  const layers=[],labels=[[],[],[]],bars=[]
-  let offset=0
+  const layers=[],labels=[[],[],[]],bars=[],fills=[]
+  let offset=0,scale=1
   const ctx={
-    save(){layers.push(offset)},restore(){offset=layers.pop()},
-    translate(x){offset+=x},
-    beginPath(){},rect(){},clip(){},moveTo(){},lineTo(){},arc(){},fill(){},stroke(){},
-    fillText(str,x,y){
-      const u=x+offset
-      assert.ok(u>0&&u<1024&&y>0&&y<340)
+    save(){layers.push([offset,scale])},restore(){[offset,scale]=layers.pop()},
+    translate(x){offset+=x*scale},scale(x){scale*=x},
+    beginPath(){},rect(){},clip(){},moveTo(){},lineTo(){},arc(){},fill(){},stroke(){},roundRect(){},closePath(){},
+    fillText(str,x){
+      const u=x*scale+offset
+      assert.ok(u>=0&&u<=1024)
       labels[u<340?0:u<684?1:2].push(str)
     },
     fillRect(x,y,w,h){
-      assert.ok(x+offset>=0&&x+offset+w<=1024&&y+h>=0&&y+h<=340)
+      const u=x*scale+offset
+      assert.ok(u>=0&&u+w*scale<=1024+1e-9)
       if(h<0)bars.push(-h)
+      fills.push([u<340?0:u<684?1:2,this.fillStyle,w])
     }
   }
-  airportDisplay(ctx,train,speed,110,notch,left,right,'영종',speed===0,brakes)
+  airportDisplay(ctx,{train,speed,limit:110,notch,left,right,next:'영종',destination:'서울역',number:'A2075',stopped:speed===0,remaining:640,now:32591,brakes})
   assert.equal(layers.length,0)
-  return {labels,bars}
+  return {labels,bars,open:fills.filter(([panel,c])=>panel===0&&c==='#8fc93a').length}
 }
 
 test('AREX door side, speed, notch and per-car pressures follow the simulation',()=>{
   const brakes=new BrakeBlend(train)
-  const idle=draw(0,0,0,1,brakes)
-  assert.ok(idle.labels[1].includes('오른쪽 열림'))
-  assert.ok(idle.labels[0].includes('차량 '+train.number))
+  const shut=draw(0,0,0,0,brakes).open
+  // Each door of a side fills its own cell on the consist.
+  assert.equal(draw(0,0,0,1,brakes).open-shut,train.count*train.doors.length)
+  assert.equal(draw(0,0,1,1,brakes).open-shut,2*train.count*train.doors.length)
+  const idle=draw(0,0,0,0,brakes)
+  assert.ok(idle.labels[0].includes(train.number)&&idle.labels[0].includes('정차역  영종'))
   assert.equal(idle.bars.length,train.count)
   brakes.update(.1,.7,70,false,true)
   const braking=draw(70,-5,0,0,brakes)
   assert.equal(braking.bars.length,train.count+brakes.cars.filter(car=>car.bc>0).length)
-  assert.ok(braking.labels[1].includes('닫힘'))
-  for(const labels of braking.labels){
-    assert.ok(labels.includes('70')&&labels.includes('B5'))
-    assert.ok(!labels.includes('열림'))
+  assert.equal(braking.labels[1].filter(s=>s==='70').length,1)
+  assert.ok(braking.labels[1].includes('B5'))
+  for(const panel of [0,2])assert.ok(braking.labels[panel].includes('70 km/h')&&braking.labels[panel].includes('63 %')&&braking.labels[panel].includes('A2075'))
+  assert.ok(braking.labels[0].includes('다음역  영종'))
+  for(const car of brakes.cars){
+    assert.ok(braking.labels[2].includes(String(Math.round(car.mr)))&&braking.labels[2].includes(String(Math.round(car.bc))))
+    if(car.bc>=.5)assert.ok(braking.labels[0].includes(String(Math.round(car.bc))))
   }
-  for(const car of brakes.cars)for(const pressure of [car.mr,car.bc]){
-    const value=String(Math.round(pressure))
-    assert.ok(braking.labels[0].includes(value)&&braking.labels[2].includes(value))
-  }
-  assert.ok(draw(0,0,1,0).labels[1].includes('왼쪽 열림'))
-  assert.ok(draw(111,-9,0,0).labels[1].includes('초과'))
 })

@@ -4,16 +4,13 @@
 import type {CabDisplay} from '../seoul/dispatch.ts'
 import type {ChangeoverState} from '../seoul/changeover.ts'
 import type {BrakeBlend} from '../seoul/brake-blend.ts'
-import type {TrainSpec} from './fleet.ts'
+import {cabTime as time} from './tgis.ts'
 import {stock} from '../seoul/stock.ts'
 import {label,rect} from './lcd.ts'
 
 type Ctx=CanvasRenderingContext2D
 export const metroDesk=(code:string)=>/^K[2-8]/.test(code)
-const white='#f4f7fa',ink='#16263a',cyan='#80dffc',gold='#ffda4b',green='#87f443'
-export const cabTime=(n:number)=>[n/3600,n/60%60,n%60].map((v,i)=>String(Math.floor(v)%(i?60:24)).padStart(2,'0')).join(':')
-const time=cabTime
-const handle=(n:number)=>n===-9?'EB':n<0?'B'+(-n):n>0?'P'+n:'N'
+const white='#f4f7fa',ink='#16263a',cyan='#80dffc',gold='#ffda4b'
 function disc(p:Ctx,x:number,y:number,r:number,c:string){
   p.fillStyle=c;p.beginPath();p.arc(x,y,r,0,Math.PI*2);p.fill()
 }
@@ -25,8 +22,7 @@ function stroke(p:Ctx,c:string,width:number,...xy:number[]){
 
 // The switch legends describe the selected circuit, even while coasting
 // through a dead section. They are not a measurement of catenary voltage.
-// Reuse this part of the TGIS strip on the adjacent switch panel.
-export const switchRegion=[4,296,208,40] as const
+export const switchSize=[208,40] as const
 function approachDistance(s:ChangeoverState){
   if(!Number.isFinite(s.distance)||s.distance<=0)return ''
   // Only refresh the cab atlas once per 5 m when the train is coasting.
@@ -39,22 +35,12 @@ function warningFill(s:ChangeoverState){
   return s.neutral?'#ffb63e':s.tractionBlocked?'#ff6e5c':gold
 }
 export function changeoverStrip(p:Ctx,s?:ChangeoverState){
-  const [x,y,w,h]=switchRegion
-  rect(p,0,y-2,512,340-y+2,'#101c2a')
+  const [w,h]=switchSize
   for(const [i,mode] of ['AC','DC','ATS','ATC'].entries()){
     const selected=s?.power===mode||s?.signal===mode
     const color=i<2&&s?.neutral?'#ffbb51':i<2?'#81eeb1':cyan
-    rect(p,x+i*w/4,y,w/4-2,h,selected?color:'#283d4b',2)
-    label(p,mode,x+i*w/4+w/8-1,y+h/2+1,22,selected?ink:'#a0aec3',w/4-6)
-  }
-  if(s?.notice){
-    rect(p,215,y,293,h,warningFill(s))
-    label(p,s.notice,362,y+h/2+1,23,ink,286)
-  }else{
-    for(const [i,tab] of ['종합','차량','출입문','설정'].entries()){
-      rect(p,215+i*74,y,72,h,i?'#374760':'#16669c')
-      label(p,tab,251+i*74,y+h/2+1,18,white,69)
-    }
+    rect(p,i*w/4,0,w/4-2,h,selected?color:'#283d4b',2)
+    label(p,mode,i*w/4+w/8-1,h/2+1,22,selected?ink:'#a0aec3',w/4-6)
   }
 }
 export function changeoverAlert(p:Ctx,s:ChangeoverState,metro:boolean){
@@ -70,48 +56,6 @@ export function changeoverAlert(p:Ctx,s:ChangeoverState,metro:boolean){
     label(p,warning,61,27,22,ink,104)
     label(p,distance||'확인',61,60,27,ink,104)
   }
-}
-
-export function metroSpeed(p:Ctx,speed:number,limit:number,notch:number,open:boolean,display?:CabDisplay){
-  rect(p,0,0,512,340,'#d7e7e8')
-  rect(p,0,0,512,27,'#40778c')
-  label(p,'운행 정보',65,15,17)
-  label(p,display?.ato?'ATO':'수동',273,15,17,gold)
-  label(p,display?time(display.now):'',437,15,20)
-  const cx=139,cy=155
-  p.save();p.translate(cx,cy);p.scale(1,.77);p.translate(-cx,-cy)
-  disc(p,cx,cy,122,'#8a9ea8');disc(p,cx,cy,117,'#f3f6f3')
-  const a=(v:number)=>Math.PI*(.75+Math.min(v,120)/80)
-  const point=(v:number,r:number)=>[cx+Math.cos(a(v))*r,cy+Math.sin(a(v))*r]
-  for(let i=0;i<=120;i+=2){
-    const major=i%10===0
-    stroke(p,ink,major?3:1.4,...point(i,108),...point(i,major?97:102))
-    if(major){
-      const [x,y]=point(i,81)
-      label(p,String(i),x,y,16,ink)
-    }
-  }
-  if(limit)stroke(p,'#e53a2f',6,...point(limit,113),...point(limit,92))
-  stroke(p,'#1465ac',5,...point(speed,-15),...point(speed,97))
-  disc(p,cx,cy,11,ink);disc(p,cx,cy,5,'#85abbc')
-  label(p,'km/h',cx,184,16,ink)
-  label(p,''+Math.round(speed),cx,229,53,ink)
-  p.restore()
-  rect(p,273,37,33,234,'#344454')
-  const n=Math.round(notch)
-  for(let j=-9;j<=5;j++){
-    const on=j===0||j>0&&n>=j||j<0&&n<=j
-    rect(p,277,42+(5-j)*15,25,13,on?(j===0?white:j>0?'#50e888':gold):'#6c7a80')
-  }
-  const fields=['속도 제한',limit?limit+' km/h':'—','운전 모드',display?.ato?'자동':'수동','출입문',open?'열림':'닫힘','주간제어',handle(n),'제동',n<0?'체결':'완해']
-  fields.forEach((s,i)=>{
-    const x=316+97*(i%2),y=37+48*(i>>1)
-    rect(p,x,y,92,44,i%2?(i===5&&open?'#ffd463':'#46d1dd'):'#bdced4',3)
-    label(p,s,x+46,y+23,21,ink,86)
-  })
-  rect(p,0,286,512,54,'#f3f4ef')
-  label(p,open?'출입문 열림':n===-9?'비상 제동':speed>limit&&limit?'제한 속도 초과':'출입문 닫힘',131,313,23,ink,248)
-  label(p,'열차번호   '+(display?.number??'—'),387,313,18,ink,224)
 }
 
 // Match the scheduled visit, not just the station name. In particular, a
@@ -136,100 +80,6 @@ export function brakeKey(b:BrakeBlend){
   let key=Number(b.cutOut)+'/'+effort(b.air)+'/'+effort(b.regen)
   for(const c of b.cars)key+='/'+Math.round(c.bc)+','+Math.round(c.mr)+','+(c.motor?effort(c.regen):'-')
   return key
-}
-
-// Both desk families have a car diagram above the live pressure matrix.
-// Keep each column centred on its own car. Regenerative effort belongs to
-// powered vehicles only, and the footer shows the blend across the train.
-export function brakeMatrix(p:Ctx,b:BrakeBlend,metro:boolean,notch:number,doors:string){
-  const x=metro?59:68,y=metro?149:137,h=metro?24:28
-  const dx=(metro?450:438)/b.cars.length
-  const cell=(x:number,y:number,w:number,h:number,s:string,bg:string,fg:string,size:number)=>{
-    rect(p,x,y,w-2,h-1,bg)
-    label(p,s,x+(w-2)/2,y+h*.53,size,fg,w-5,600)
-  }
-  for(const [i,name] of ['BC kPa','MR kPa','회생'].entries())
-    cell(4,y+i*h,x-4,h,name,'#234463',cyan,15)
-  for(const [i,c] of b.cars.entries()){
-    const u=x+i*dx
-    const bc=Math.round(c.bc),mr=Math.round(c.mr)
-    cell(u,y,dx,h,String(bc),bc?'#76542d':'#304764',bc?gold:white,17)
-    cell(u,y+h,dx,h,String(mr),'#26435b',cyan,17)
-    cell(u,y+2*h,dx,h,c.motor?effort(c.regen):'—',c.regen?'#165538':'#26364a',c.motor?green:'#8199ac',16)
-  }
-  const values=[notch===-9?'비상제동':handle(notch),b.cutOut?'회생제동 개방':'회생 '+effort(b.regen),'공기 '+effort(b.air),doors]
-  const colors=[notch===-9?'#ff7152':cyan,b.cutOut?gold:'#abed52',b.air?gold:cyan,doors==='닫힘'?'#abed52':gold]
-  for(const [i,title] of ['주간제어기','회생제동','공기제동','출입문'].entries()){
-    if(!metro)cell(4+i*126,225,126,24,title,'#304764',cyan,16)
-    cell(4+i*126,metro?224:250,126,metro?30:36,values[i],colors[i],ink,20)
-  }
-}
-
-export function metroTgis(p:Ctx,f:TrainSpec,next:string,number:string,speed:number,notch:number,
-  left:number,right:number,stopped:boolean,display?:CabDisplay,brakes?:BrakeBlend){
-  const bg='#13233f',base='#234463',dim='#304764',ok='#abed52',alert='#ff7152'
-  rect(p,0,0,512,340,bg)
-  const cell=(x:number,y:number,w:number,h:number,s:string,bg:string,c=white,size=17)=>{
-    rect(p,x,y,w,h,'#698aaa')
-    rect(p,x+1,y+1,w-2,h-2,bg)
-    label(p,s,x+w*.5,y+h*.53,size,c,w-4,550)
-  }
-  rect(p,4,4,75,56,'#0b334b')
-  label(p,String(Math.round(speed)),41,23,33,white,71)
-  label(p,'km/h',41,49,14,cyan)
-  cell(80,4,129,27,display?.calls.length===0?'자유 운전':'열번 '+(display?.number||number),base,cyan)
-  cell(210,4,100,27,f.number+'호',base,cyan)
-  cell(311,4,77,27,display?.ato?'자동':'수동',base)
-  cell(389,4,119,27,display?time(display.now):'',base,gold,19)
-  cell(80,32,91,28,stopped?'정차역':'다음 역',dim)
-  cell(172,32,216,28,next,bg,gold,21)
-  cell(389,32,119,28,stopped?'정차':'운행',dim)
-
-  // Door pairs follow the consist's actual opening fraction. The simulator
-  // supplies one command per side, not independent car fault indications.
-  const doors=[left,right],closed=doors.every(d=>d<=.01)
-  const n=Math.round(notch)
-  const dx=450/f.count
-  const open=left>.01?right>.01?'양쪽 열림':'왼쪽 열림':right>.01?'오른쪽 열림':'닫힘'
-  label(p,'호차',30,105,16,cyan)
-  label(p,'좌문',30,77,16,white)
-  label(p,'우문',30,136,16,white)
-  for(let i=0;i<f.count;i++){
-    const x=59+i*dx
-    if(i)rect(p,x-4,102,6,5,'#98b5ca')
-    rect(p,x,89,dx-3,32,i===0?'#72dfff':'#d0e2ec',i===0||i===f.count-1?7:2)
-    label(p,String(i+1),x+(dx-3)*.5,106,21,ink)
-    for(const [side,d] of doors.entries()){
-      const y=67+59*side,width=(dx-2)/f.doors.length
-      for(let j=0;j<f.doors.length;j++){
-        const u=x+j*width
-        rect(p,u,y,width-2,17,d>.01?gold:'#4f8d94')
-        if(d>.01){
-          const gap=1+d*(width-5)
-          rect(p,u+(width-2-gap)/2,y+2,gap,13,bg)
-        }
-      }
-    }
-    if(!brakes){
-      cell(x,149,dx-2,22,closed?'닫힘':'열림',closed?ok:gold,ink,15)
-      cell(x,172,dx-2,22,handle(n),n===-9?alert:dim,n===-9?ink:white,16)
-    }
-  }
-  if(brakes)brakeMatrix(p,brakes,true,n,open)
-  else{
-    label(p,'출입문',30,161,15,white)
-    label(p,'지령',30,184,15,white)
-    const values=[handle(n),n>0?'역행':n<0?'제동':'중립',n===-9?'비상제동':n<0?'체결':'완해',open]
-    const lights=[n===-9?alert:cyan,n===-9?alert:n<0?gold:n>0?ok:cyan,n===-9?alert:n<0?gold:ok,closed?ok:gold]
-    ;['주간제어기','운전 지령','제동','출입문'].forEach((s,i)=>{
-      cell(4+i*126,199,125,24,s,base)
-      cell(4+i*126,224,125,30,values[i],lights[i],ink,20)
-    })
-  }
-  const call=display?.calls[selectedVisit(display,next)]
-  cell(4,258,250,35,call?'도착 '+(call.arrival?time(call.arrival):'—'):'자유 운전',base,white,20)
-  cell(255,258,253,35,call?'출발 '+(call.departure?time(call.departure):'—'):'시각표 없음',base,white,20)
-  ;['종합','차량','출입문','제동','공조','설정','정보'].forEach((s,i)=>cell(4+i*72,301,71,35,s,i===0?'#1890c7':'#405483',white,16))
 }
 
 // Rounded rectangular loop, or a continuous serpentine for through routes.
@@ -446,30 +296,6 @@ export function pressureGauge(p:Ctx,index:number,brakes?:BrakeBlend){
     stroke(p,'#922528',2.3,...point(value,-8),...point(value,42))
   }
   disc(p,59,59,4,ink)
-}
-
-// Older Line 6 panel with luminous segmented speed arc and digital centre.
-export function arcSpeed(p:Ctx,speed:number,limit:number,notch:number,display?:CabDisplay){
-  rect(p,0,0,512,340,'#161921')
-  p.save();p.translate(256,167);p.scale(1,.69)
-  disc(p,0,0,156,'#6f7378');disc(p,0,0,150,'#07090e')
-  const pos=(i:number,r:number)=>[Math.cos(Math.PI*(.75+i*.015))*r,Math.sin(Math.PI*(.75+i*.015))*r]
-  for(let i=0;i<=100;i++){
-    const c=i<=speed?'#ffc32c':i<=limit?'#e44e2f':'#343844'
-    stroke(p,c,4,...pos(i,122),...pos(i,144))
-    if(i%10===0){
-      const [x,y]=pos(i,101)
-      label(p,String(i),x,y,17,white)
-    }
-  }
-  label(p,String(Math.round(speed)),0,0,73,'#ed4827')
-  label(p,'km/h',0,45,16)
-  label(p,display?.ato?'ATO':'수동',0,101,24,green)
-  p.restore()
-  label(p,handle(notch),46,68,31,cyan,83)
-  label(p,'제한',456,46,20)
-  label(p,String(limit),458,82,32,gold,81)
-  label(p,display?time(display.now):'',256,316,22)
 }
 
 // Indicators use the same door thresholds and speed rounding as the LCD.

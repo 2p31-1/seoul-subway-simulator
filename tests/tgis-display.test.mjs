@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {getTrainSpec} from '../src/train/fleet.ts'
-import {adjacentTrains,metroTgis,trafficDisplay,runCard,changeoverStrip,changeoverAlert,changeoverKey} from '../src/train/metro-display.ts'
+import {adjacentTrains,trafficDisplay,runCard,changeoverStrip,changeoverAlert,changeoverKey} from '../src/train/metro-display.ts'
+import {carDigits,carNumbers,monitorOf,trainMonitor} from '../src/train/tgis.ts'
+import {dialOf,shownDistance,trainSpeed} from '../src/train/cab-speed.ts'
 import {ChangeoverState} from '../src/seoul/changeover.ts'
 import {BrakeBlend} from '../src/seoul/brake-blend.ts'
-import {brakeKey,brakeMatrix,pressureGauge} from '../src/train/metro-display.ts'
+import {brakeKey,pressureGauge} from '../src/train/metro-display.ts'
 
 function panel(){
   const words=[],marks=[]
@@ -42,16 +44,64 @@ test('loop marker direction overrides inbound direction and distinguishes timeta
   assert.ok(!p.words.includes('S6104'))
 })
 
-test('TGIS and the paper schedule stay on the delayed visit including after midnight',()=>{
+const cab=(code,vehicle,more)=>({train:getTrainSpec(code,vehicle),next:'옥수',destination:'오금',number:'3021',speed:47.6,limit:65,notch:0,
+  left:0,right:0,stopped:false,remaining:640,now:32591,ato:false,...more})
+const read=(draw,s)=>{const p=panel();draw(p,s);return p.words}
+
+test('the paper schedule stays on the delayed visit including after midnight',()=>{
   const calls=[{name:'응암',arrival:86395,departure:86415},{name:'응암',arrival:87200,departure:87220}]
   const d={number:'S6101',calls,callIndex:0,now:87230,dir:1,ato:false}
-  const screen=panel()
-  metroTgis(screen,getTrainSpec('K6'),'응암','',0,-9,0,1,true,d)
-  for(const s of ['도착 23:59:55','출발 00:00:15','오른쪽 열림','비상제동'])assert.ok(screen.words.includes(s),s)
-  assert.ok(!screen.words.includes('출발 00:13:40'))
   const card=panel()
   runCard(card,d,'응암','K6')
   assert.deepEqual(card.marks,[{x:6,y:119,w:292,h:28}])
+})
+
+test('every train has its own generation of monitor',()=>{
+  const kinds={K1:'korail-new',K2:'metro',K2S:'metro',K3:'metro',K4:'metro',K5:'metro',K6:'rapid',K7:'rapid',K8:'amber',K9:'nine',
+    Ka:'incheon',Kb:'pair',Kc:'korail',Kd:'korail',Ke:'airport',KeX:'airport',Kf:'korail',Kg:'capsule',Kh:'korail',Ki:'korail-new',Ko:'express'}
+  for(const [code,kind] of Object.entries(kinds))assert.equal(monitorOf(getTrainSpec(code)),kind,code)
+  for(const [vehicle,kind] of [['312014','korail-new'],['311047','korail'],['5111','korail']])
+    assert.equal(monitorOf(getTrainSpec('K1',vehicle)),kind)
+})
+
+test('the time, next stop, speed and train number are on the monitor of every train',()=>{
+  for(const [code,vehicle] of [['K1'],['K1','311047'],['K2'],['K3'],['K4'],['K5'],['K6'],['K7'],['K8'],['K9'],['Ka'],['Kb'],['Kc'],['Kd'],['KeX'],['Kf'],['Kg'],['Kh'],['Ki'],['Kl'],['Ko'],['Kp']]){
+    const words=read(trainMonitor,cab(code,vehicle)).join('\n')
+    // The amber monitor and GTX-A leave the speed to the display beside it.
+    for(const s of ['09:03:11','옥수','3021',...(['K8','Ko'].includes(code)?[]:['48'])])assert.ok(words.includes(s),code+' '+s)
+  }
+})
+
+test('car numbers follow the consist as seen from the leading cab',()=>{
+  assert.deepEqual(carNumbers(getTrainSpec('K3')).slice(0,3),['3016','3116','3216'])
+  assert.deepEqual(carNumbers({...getTrainSpec('K2'),number:'2917'}).slice(0,3),['2917','2817','2717'])
+  assert.deepEqual(carDigits(getTrainSpec('K6')),['0','7','6','5','4','3','2','1'])
+  assert.deepEqual(carDigits(getTrainSpec('K8')),['0','7','6','4','2','1'])
+  assert.deepEqual(carDigits(getTrainSpec('Ke')),['8','7','4','3','2','1'])
+  assert.equal(carDigits(getTrainSpec('Kc')).at(-1),'9')
+})
+
+test('an emergency application opens the notice of the 312000 series',()=>{
+  assert.ok(read(trainMonitor,cab('K1','312025',{notch:-9})).includes('비상제동 체결'))
+  assert.ok(!read(trainMonitor,cab('K1','312025',{notch:-8})).includes('비상제동 체결'))
+})
+
+test('traction is off on the monitor in a dead section',()=>{
+  const changeover={power:'AC',signal:'ATC',neutral:true,tractionBlocked:false,notice:'절연구간 · 타행',distance:0}
+  const f=getTrainSpec('K4'),motors=new BrakeBlend(f).cars.filter(c=>c.motor).length
+  const words=read(trainMonitor,cab('K4',undefined,{changeover}))
+  assert.equal(words.filter(s=>s==='OFF').length,motors)
+  assert.ok(words.includes('절연구간 · 타행'))
+})
+
+test('speed displays show the live speed and round the way ahead',()=>{
+  for(const code of ['K2','K3','K4','K5','K6','K7','K8','K9','Kg','Kb','Ko']){
+    const kind=dialOf(code),words=read((p,s)=>trainSpeed(p,kind,s),{...cab(code),squash:1}).join('\n')
+    // Lines 6 to 9 and Shinbundang draw the figure as segments.
+    if(!['arc','adu','adu-blue'].includes(kind))assert.ok(words.includes('48'),code)
+  }
+  assert.equal(dialOf('Kd'),undefined)
+  assert.deepEqual([1840,643,42.4,-3,Infinity].map(shownDistance),[1850,640,42,0,Infinity])
 })
 
 test('free-driving card uses actual itinerary numbers and leaves out schedule columns',()=>{
@@ -67,6 +117,7 @@ function selectorDisplay(state,metro){
   const p=panel()
   changeoverStrip(p,state)
   changeoverAlert(p,state,metro)
+  trainMonitor(p,cab(metro?'K4':'K1',undefined,{changeover:state}))
   return p.words
 }
 
@@ -106,34 +157,22 @@ test('Line 4 alert shows the requested signal and clears when automatic transfer
   assert.ok(!selectorDisplay(state,true).some(s=>s.includes('자동')))
 })
 
-test('each TGIS brake column reports its own pressures and motor effort, including Line 2 branches',()=>{
-  for(const code of ['K1','K2','K2S','K2D','K3','K4','K5','K6','K7','K8','K9']){
-    const f=getTrainSpec(code)
-    const b=new BrakeBlend(f)
+test('each car reports its own cylinder pressure and motor share while braking',()=>{
+  for(const code of ['K2','K2S','K2D','K3','K4','K5','K6','K7','K8','K9']){
+    const f=getTrainSpec(code),b=new BrakeBlend(f)
+    assert.ok(!read(trainMonitor,cab(code,undefined,{brakes:b})).some(s=>/^\d+%$/.test(s)),code)
     b.update(.1,.625,54,false,true)
-    const rows=[[],[],[]]
-    const p=panel()
-    const metro=!['K1','K9'].includes(code)
-    p.fillText=(word,x,y)=>{
-      p.words.push(word)
-      const i=Math.floor((y-(metro?149:137))/(metro?24:28))
-      if(x>70&&rows[i])rows[i].push(word)
-    }
-    if(metro)metroTgis(p,f,'역','',54,-5,0,0,false,undefined,b)
-    else brakeMatrix(p,b,false,-5,'닫힘')
-    assert.equal(rows[0].length,f.count,code)
-    assert.deepEqual(rows[0],b.cars.map(c=>String(Math.round(c.bc))),code)
-    assert.deepEqual(rows[1],b.cars.map(c=>String(Math.round(c.mr))),code)
-    assert.deepEqual(rows[2],b.cars.map(c=>c.motor?Math.round(c.regen*100)+'%':'—'),code)
-    assert.ok(p.words.includes('회생 '+Math.round(b.regen*100)+'%'))
+    const shown=words=>[words.filter(s=>/^\d+%$/.test(s)),words.filter(s=>/^\d{2,3}$/.test(s)&&s!=='25'&&s!=='48'&&s!=='65')]
+    const [share,air]=shown(read(trainMonitor,cab(code,undefined,{notch:-5,brakes:b})))
+    assert.deepEqual(share,b.cars.filter(c=>c.motor).map(c=>Math.round(c.regen*100)+'%'),code)
+    assert.deepEqual(air,b.cars.filter(c=>c.bc>=.5).map(c=>String(Math.round(c.bc))),code)
     const before=brakeKey(b)
     b.cutOut=true
     b.update(.1,.625,54,false,true)
     assert.notEqual(brakeKey(b),before)
-    const q=panel()
-    brakeMatrix(q,b,metro,-5,'닫힘')
-    assert.ok(q.words.includes('회생제동 개방'))
-    assert.equal(q.words.filter(s=>s==='225').length,f.count)
+    const [none,all]=shown(read(trainMonitor,cab(code,undefined,{notch:-5,brakes:b})))
+    assert.equal(none.length,0,code)
+    assert.equal(all.filter(s=>s==='225').length,f.count,code)
     const cut=brakeKey(b)
     b.cars.at(-1).mr-=1
     assert.notEqual(brakeKey(b),cut)

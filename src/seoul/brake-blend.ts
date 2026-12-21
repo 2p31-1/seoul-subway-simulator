@@ -4,7 +4,7 @@ import type {TrainSpec} from '../train/fleet.ts'
 export type CarBrake={motor:boolean;bc:number;mr:number;regen:number}
 
 // Representative formations in lead-to-rear order. Not fleet telemetry.
-function formation(train:TrainSpec){
+export function formation(train:TrainSpec){
   switch(train.count){
     case 10:return train.code==='K4'?'TMMTMMTMMT':'TMMTMTTMMT'
     case 8:return 'TMMTTMMT'
