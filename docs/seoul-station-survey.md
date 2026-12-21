@@ -631,7 +631,7 @@
 | Kc·KcS | K320 | 행신 | [천장·바닥·조명·벽](https://commons.wikimedia.org/wiki/File:행신역_경의중앙선_승강장_2.jpg) | — |
 | Kc·KcS | K319 | 강매 | [골조·사재·천장·바닥·단면·기둥색](https://commons.wikimedia.org/wiki/File:20260704_강매역_승강장.jpg) | — |
 | Kc·KcS | K318 | 한국항공대 | [골조·천장·바닥·단면·기둥색](https://commons.wikimedia.org/wiki/File:20260703_한국항공대역_승강장.jpg) | — |
-| Kc·KcS | K317 | 수색 | [골조·천장·조명](https://commons.wikimedia.org/wiki/File:20170721_Gyeongui_Line_Susaek_Stn.jpg) | — |
+| Kc·KcS | K317 | 수색 | [골조·천장·처마·바닥·단면·기둥색](https://m.blog.naver.com/gbus909/223997847661) | — |
 | Kc·KcS | K316 | 디지털미디어시티 | [골조·천장·조명](https://commons.wikimedia.org/wiki/File:디지털미디어시티역_경의중앙선_승강장.jpg) | — |
 | Kc | K315 | 가좌 | [천장·바닥·조명·단면·기둥색·벽](https://commons.wikimedia.org/wiki/File:Korail-K315-Gajwa-station-platform-3-20191021-104216.jpg) | — |
 | Kc | K314 | 홍대입구 | [천장·바닥·조명](https://commons.wikimedia.org/wiki/File:20260429_경의중앙선_홍대입구역_승강장.jpg) | — |
@@ -677,7 +677,7 @@
 | Kf | K119 | 중랑 | [골조·천장·바닥·단면·기둥색·벽](https://commons.wikimedia.org/wiki/File:Korail-K119-Jungnang-station-platform-1-20191023-121426.jpg) | — |
 | Kf·KfG | K120 | 상봉 | [골조·천장·바닥](https://commons.wikimedia.org/wiki/File:20260729_경춘선_상봉역_승강장.jpg) | — |
 | Kf·KfG | K121 | 망우 | [기둥 하단·천장·바닥·단면·기둥색](https://m.blog.naver.com/sykongpocket/220940357274) | — |
-| Kf·KfG | P122 | 신내 | [골조·바닥·단면·기둥색](https://commons.wikimedia.org/wiki/File:Sinnae_Station_20131228_104558.JPG) | — |
+| Kf·KfG | P122 | 신내 | [기둥 하단·골조·천장·바닥·단면·기둥색](https://commons.wikimedia.org/wiki/File:Sinnae_Station_20131228_104612.JPG) | — |
 | Kf·KfG | P123 | 갈매 | [골조·천장·바닥·단면·기둥색·벽](https://commons.wikimedia.org/wiki/File:Galmae_Station_20131228_111558.JPG) | — |
 | Kf·KfG | P124 | 별내 | [골조·천장·바닥](https://commons.wikimedia.org/wiki/File:20240921_경춘선_별내역_승강장.jpg) | — |
 | Kf·KfG | P125 | 퇴계원 | [골조·천장·바닥](https://commons.wikimedia.org/wiki/File:20240921_퇴계원역_승강장.jpg) | — |
@@ -726,9 +726,9 @@
 | Kd | K235 | 구성 | [기둥 하단·천장·바닥·조명·단면·기둥색·벽](https://commons.wikimedia.org/wiki/File:K235_guseong_03.jpg) | — |
 | Kd | K236 | 신갈 | [천장·바닥·조명·벽](https://commons.wikimedia.org/wiki/File:K236_singal_02.jpg) | — |
 | Kd | K237 | 기흥 | [천장·바닥·단면·기둥색·벽](https://commons.wikimedia.org/wiki/File:K237_gihung_05.jpg) | — |
-| Kd | K238 | 상갈 | [벽](https://commons.wikimedia.org/wiki/File:K238_Sanggal01.jpg) | — |
+| Kd | K238 | 상갈 | [기둥 하단·천장·바닥·조명·단면·기둥색](https://m.blog.naver.com/valiant_story/20200419426) | [벽](photo-audit/south.md#L52) |
 | Kd | K239 | 청명 | [기둥 하단·천장·바닥·조명·단면·기둥색](https://commons.wikimedia.org/wiki/File:K239_Cheongmyeong02.jpg) | — |
-| Kd | K240 | 영통 | [벽](https://commons.wikimedia.org/wiki/File:K240Yeongtong.jpg) | [단면·기둥색](photo-audit/south.md#L54) |
+| Kd | K240 | 영통 | [기둥 하단·천장·바닥·조명·단면·기둥색](https://m.blog.naver.com/urban_ist/140174551356) · [벽](https://commons.wikimedia.org/wiki/File:K240Yeongtong.jpg) | — |
 | Kd | K241 | 망포 | [기둥 하단·천장·바닥·조명·단면·기둥색](https://commons.wikimedia.org/wiki/File:K241_Mangpo_Platform_for_Wangsimni.JPG) | — |
 | Kd | K242 | 매탄권선 | [기둥 하단·천장·바닥·조명·단면·기둥색](https://commons.wikimedia.org/wiki/File:Maetangwonseon_Station_20131130_084805.jpg) | — |
 | Kd | K243 | 수원시청 | [기둥 하단·천장·바닥·조명·단면·기둥색·벽](https://commons.wikimedia.org/wiki/File:Q702299_Suwon_City_Hall_A02.JPG) | — |
@@ -744,9 +744,9 @@
 | Kd | K253 | 고잔 | [골조·천장](https://commons.wikimedia.org/wiki/File:230909_고잔역_승강장.jpg) | — |
 | Kd | K254 | 초지 | [골조·천장·바닥·조명·벽](https://commons.wikimedia.org/wiki/File:20260429_4호선_수인분당선_초지역_승강장.jpg) | — |
 | Kd | K255 | 안산 | [기둥 하단·골조·사재·천장·바닥·단면·기둥색](https://commons.wikimedia.org/wiki/File:20200911_안산역_승강장.jpg) | — |
-| Kd | K256 | 신길온천 | [띠·골조·천장·바닥·조명·기둥색](https://commons.wikimedia.org/wiki/File:20200913_신길온천역_승강장.jpg) | — |
+| Kd | K256 | 신길온천 | [띠·골조·천장·바닥·조명·기둥색](https://commons.wikimedia.org/wiki/File:20200913_신길온천역_승강장.jpg) · [계단벽](https://commons.wikimedia.org/wiki/File:Singiloncheon_Station_Platform_20240719.jpg) | — |
 | Kd | K257 | 정왕 | [골조·사재·천장·바닥·단면·기둥색](https://commons.wikimedia.org/wiki/File:20200925_정왕역_승강장.jpg) | — |
-| Kd | K258 | 오이도 | [기둥 하단·바닥·단면·기둥색](https://commons.wikimedia.org/wiki/File:20200912_오이도_승강장.jpg) | [천장](photo-audit/south.md#L72) |
+| Kd | K258 | 오이도 | [기둥 하단·골조·천장·바닥·조명·단면·기둥색](https://commons.wikimedia.org/wiki/File:20260708_오이도역_승강장.jpg) | — |
 | Kd | K259 | 달월 | [골조·천장·바닥·단면·기둥색](https://commons.wikimedia.org/wiki/File:Darwol_Station_Platform_20240728.jpg) | [사재](photo-audit/south.md#L73) |
 | Kd | K260 | 월곶 | [골조·사재·천장·바닥·단면·기둥색](https://commons.wikimedia.org/wiki/File:Q547111_Wolgot_A02.jpg) | — |
 | Kd | K261 | 소래포구 | [골조·사재·천장·바닥·단면·기둥색](https://commons.wikimedia.org/wiki/File:20210803_소래포구역_승강장.jpg) | — |
