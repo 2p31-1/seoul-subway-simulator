@@ -338,6 +338,8 @@
 {"id": "dip-suseo", "route": "Kd", "dir": 1, "station": "수서", "offset": 0, "view": "free", "world": [11305.7, 102.7, 9264.8, 11517.5, 17.7, 9322.5], "fov": 55, "tags": ["track", "alignment"], "note": "수서–복정 터널 위의 땅"},
 {"id": "dip-nokcheon", "route": "K1", "dir": 1, "station": "녹천", "offset": 0, "view": "free", "world": [6803.6, 119.9, -8009.3, 7013, 34.9, -7949.5], "fov": 55, "tags": ["track", "alignment"], "note": "녹천 뒤 굴 입구, 흙을 돋운 곳"},
 {"id": "portal-banwol", "route": "K4", "dir": 1, "station": "반월", "offset": 230, "view": "front", "tags": ["track", "alignment"], "note": "반월 뒤 터널 안"},
-{"id": "portal-yeonsu", "route": "Kd", "dir": 1, "station": "연수", "offset": 860, "view": "front", "tags": ["track", "alignment"], "note": "연수 뒤 땅깎기와 갱구"}
+{"id": "portal-yeonsu", "route": "Kd", "dir": 1, "station": "연수", "offset": 860, "view": "front", "tags": ["track", "alignment"], "note": "연수 뒤 땅깎기와 갱구"},
+{"id": "cut-geumjeong", "route": "K4", "dir": -1, "station": "금정", "offset": 500, "view": "front", "tags": ["track", "alignment"], "note": "금정 북쪽에서 지하로 들어가는 4호선과 옆 경부선"},
+{"id": "cut-geumjeong-drone", "route": "K4", "dir": -1, "station": "금정", "offset": 600, "view": "drone", "tags": ["track", "alignment"], "note": "금정 북쪽 갱구와 경부선"}
 ]
 }
