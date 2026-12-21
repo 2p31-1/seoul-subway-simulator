@@ -1,8 +1,8 @@
 //! src/train/metro-display.ts. Displays on Seoul Metro cabs. Coordinates are
 //! screen pixels, separate from the physical panel geometry. Position always
 //! uses the timetable's station ordering, never the rotated Line 2 player route.
-use super::fleet::TrainSpec;
 use super::passenger_art::{WHITE as PALE, label, rect};
+use super::tgis::cab_time as time;
 use crate::canvas::{Ink, Pen, css, rgba};
 use crate::js;
 use crate::seoul::brake_blend::BrakeBlend;
@@ -20,29 +20,9 @@ const WHITE: Ink = css("#f4f7fa");
 const INK: Ink = css("#16263a");
 const CYAN: Ink = css("#80dffc");
 const GOLD: Ink = css("#ffda4b");
-const GREEN: Ink = css("#87f443");
 
-fn time(n: f64) -> String {
-    let [h, m, s] = [n / 3600., n / 60. % 60., n % 60.].map(f64::floor);
-    format!("{:02}:{:02}:{:02}", h % 24., m % 60., s % 60.)
-}
-/// `cabTime`: the time of day on a cab monitor.
-pub fn cab_time(n: f64) -> String {
-    time(n)
-}
 fn booked(n: f64) -> Text {
     if n != 0. { time(n).into() } else { "—".into() }
-}
-fn handle(n: f64) -> Text {
-    if n == -9. {
-        "EB".into()
-    } else if n < 0. {
-        format!("B{}", -n).into()
-    } else if n > 0. {
-        format!("P{n}").into()
-    } else {
-        "N".into()
-    }
 }
 /// The web's defaults of `label`: 620 wide, weight 700.
 fn plain(p: &Pen, s: impl AsRef<str>, x: f64, y: f64, size: f64, c: Ink) {
@@ -69,8 +49,7 @@ fn stroke(p: &Pen, c: Ink, width: f64, points: &[[f64; 2]]) {
 
 // The switch legends describe the selected circuit, even while coasting
 // through a dead section. They are not a measurement of catenary voltage.
-/// Reuse this part of the TGIS strip on the adjacent switch panel.
-pub const SWITCH_REGION: [f64; 4] = [4., 296., 208., 40.];
+pub const SWITCH_SIZE: [f64; 2] = [208., 40.];
 /// Only refresh the cab atlas once per 5 m when the train is coasting.
 fn approach_distance(s: &ChangeoverState) -> Option<f64> {
     (s.distance.is_finite() && s.distance > 0.).then(|| 5. * (s.distance / 5.).ceil())
@@ -90,25 +69,14 @@ fn warning_fill(s: &ChangeoverState) -> Ink {
     }
 }
 pub fn changeover_strip(p: &Pen, s: Option<&ChangeoverState>) {
-    let [x, y, w, h] = SWITCH_REGION;
-    rect(p, 0., y - 2., 512., 340. - y + 2., css("#101c2a"), 0.);
+    let [w, h] = SWITCH_SIZE;
     let neutral = s.is_some_and(|s| s.neutral);
     for (i, mode) in ["AC", "DC", "ATS", "ATC"].into_iter().enumerate() {
         let selected = s.is_some_and(|s| s.power.name() == mode || s.signal.name() == mode);
         let color = if i >= 2 { CYAN } else if neutral { css("#ffbb51") } else { css("#81eeb1") };
         let i = i as f64;
-        rect(p, x + i * w / 4., y, w / 4. - 2., h, if selected { color } else { css("#283d4b") }, 2.);
-        within(p, mode, x + i * w / 4. + w / 8. - 1., y + h / 2. + 1., 22., if selected { INK } else { css("#a0aec3") }, w / 4. - 6.);
-    }
-    if let Some(s) = s.filter(|s| s.notice != Notice::None) {
-        rect(p, 215., y, 293., h, warning_fill(s), 0.);
-        within(p, s.notice.to_string(), 362., y + h / 2. + 1., 23., INK, 286.);
-    } else {
-        for (i, tab) in ["종합", "차량", "출입문", "설정"].into_iter().enumerate() {
-            let x = i as f64 * 74.;
-            rect(p, 215. + x, y, 72., h, if i > 0 { css("#374760") } else { css("#16669c") }, 0.);
-            within(p, tab, 251. + x, y + h / 2. + 1., 18., WHITE, 69.);
-        }
+        rect(p, i * w / 4., 0., w / 4. - 2., h, if selected { color } else { css("#283d4b") }, 2.);
+        within(p, mode, i * w / 4. + w / 8. - 1., h / 2. + 1., 22., if selected { INK } else { css("#a0aec3") }, w / 4. - 6.);
     }
 }
 pub fn changeover_alert(p: &Pen, s: &ChangeoverState, metro: bool) {
@@ -136,96 +104,6 @@ pub fn changeover_alert(p: &Pen, s: &ChangeoverState, metro: bool) {
     }
 }
 
-pub fn metro_speed(p: &Pen, speed: f64, limit: f64, notch: f64, open: bool, display: Option<&CabDisplay>) {
-    let ato = display.is_some_and(|d| d.ato);
-    rect(p, 0., 0., 512., 340., css("#d7e7e8"), 0.);
-    rect(p, 0., 0., 512., 27., css("#40778c"), 0.);
-    plain(p, "운행 정보", 65., 15., 17., PALE);
-    plain(p, if ato { "ATO" } else { "수동" }, 273., 15., 17., GOLD);
-    plain(p, display.map_or(String::new(), |d| time(d.now)), 437., 15., 20., PALE);
-    let (cx, cy) = (139., 155.);
-    p.save();
-    p.translate(cx, cy);
-    p.scale(1., 0.77);
-    p.translate(-cx, -cy);
-    disc(p, cx, cy, 122., css("#8a9ea8"));
-    disc(p, cx, cy, 117., css("#f3f6f3"));
-    let point = |v: f64, r: f64| {
-        let a = js::PI * (0.75 + js::min(v, 120.) / 80.);
-        [cx + js::cos(a) * r, cy + js::sin(a) * r]
-    };
-    for i in js::through(0., 120., 2.) {
-        let major = i % 10. == 0.;
-        stroke(p, INK, if major { 3. } else { 1.4 }, &[point(i, 108.), point(i, if major { 97. } else { 102. })]);
-        if major {
-            let [x, y] = point(i, 81.);
-            plain(p, js::string(i), x, y, 16., INK);
-        }
-    }
-    if limit != 0. {
-        stroke(p, css("#e53a2f"), 6., &[point(limit, 113.), point(limit, 92.)]);
-    }
-    stroke(p, css("#1465ac"), 5., &[point(speed, -15.), point(speed, 97.)]);
-    disc(p, cx, cy, 11., INK);
-    disc(p, cx, cy, 5., css("#85abbc"));
-    plain(p, "km/h", cx, 184., 16., INK);
-    plain(p, js::string(js::round(speed)), cx, 229., 53., INK);
-    p.restore();
-    rect(p, 273., 37., 33., 234., css("#344454"), 0.);
-    let n = js::round(notch);
-    for j in -9..=5 {
-        let j = j as f64;
-        let on = j == 0. || j > 0. && n >= j || j < 0. && n <= j;
-        let color = if !on {
-            css("#6c7a80")
-        } else if j == 0. {
-            WHITE
-        } else if j > 0. {
-            css("#50e888")
-        } else {
-            GOLD
-        };
-        rect(p, 277., 42. + (5. - j) * 15., 25., 13., color, 0.);
-    }
-    let fields: [Text; 10] = [
-        "속도 제한".into(),
-        if limit != 0. { format!("{} km/h", js::string(limit)).into() } else { "—".into() },
-        "운전 모드".into(),
-        if ato { "자동" } else { "수동" }.into(),
-        "출입문".into(),
-        if open { "열림" } else { "닫힘" }.into(),
-        "주간제어".into(),
-        handle(n),
-        "제동".into(),
-        if n < 0. { "체결" } else { "완해" }.into(),
-    ];
-    for (i, s) in fields.iter().enumerate() {
-        let x = 316. + 97. * (i % 2) as f64;
-        let y = 37. + 48. * (i / 2) as f64;
-        let color = if i % 2 == 0 {
-            css("#bdced4")
-        } else if i == 5 && open {
-            css("#ffd463")
-        } else {
-            css("#46d1dd")
-        };
-        rect(p, x, y, 92., 44., color, 3.);
-        within(p, s, x + 46., y + 23., 21., INK, 86.);
-    }
-    rect(p, 0., 286., 512., 54., css("#f3f4ef"), 0.);
-    let state = if open {
-        "출입문 열림"
-    } else if n == -9. {
-        "비상 제동"
-    } else if speed > limit && limit != 0. {
-        "제한 속도 초과"
-    } else {
-        "출입문 닫힘"
-    };
-    within(p, state, 131., 313., 23., INK, 248.);
-    within(p, format!("열차번호   {}", display.map_or("—", |d| &d.number)), 387., 313., 18., INK, 224.);
-}
-
 /// Match the scheduled visit, not just the station name. In particular, a
 /// delayed first visit to Eungam can occur after the second scheduled arrival.
 fn selected_visit(d: &CabDisplay, next: &str) -> Option<usize> {
@@ -238,10 +116,6 @@ fn overdue(seconds: f64) -> String {
     let rest = (seconds % 60.).floor();
     if mins != 0. { format!("지연 {mins}분 {rest}초") } else { format!("지연 {rest}초") }
 }
-fn effort(v: f64) -> Text {
-    if v > 0. && v < 0.01 { "<1%".into() } else { format!("{}%", js::round(v * 100.)).into() }
-}
-
 /// Only visible numbers trigger an atlas upload. Recharge changes MR even
 /// with the controller and speed unchanged.
 pub fn brake_key(b: &BrakeBlend) -> Vec<i32> {
@@ -252,161 +126,6 @@ pub fn brake_key(b: &BrakeBlend) -> Vec<i32> {
         key.extend([js::round(c.bc) as i32, js::round(c.mr) as i32, if c.motor { shown(c.regen) } else { -2 }]);
     }
     key
-}
-
-/// Both desk families have a car diagram above the live pressure matrix.
-/// Keep each column centred on its own car. Regenerative effort belongs to
-/// powered vehicles only, and the footer shows the blend across the train.
-pub fn brake_matrix(p: &Pen, b: &BrakeBlend, metro: bool, notch: f64, doors: &str) {
-    let (x, y, h) = if metro { (59., 149., 24.) } else { (68., 137., 28.) };
-    let dx = (if metro { 450. } else { 438. }) / b.cars.len() as f64;
-    let cell = |x: f64, y: f64, w: f64, h: f64, s: &str, bg: Ink, fg: Ink, size: f64| {
-        rect(p, x, y, w - 2., h - 1., bg, 0.);
-        label(p, s, x + (w - 2.) / 2., y + h * 0.53, size, fg, w - 5., 600., false);
-    };
-    for (i, name) in ["BC kPa", "MR kPa", "회생"].into_iter().enumerate() {
-        cell(4., y + i as f64 * h, x - 4., h, name, css("#234463"), CYAN, 15.);
-    }
-    for (i, c) in b.cars.iter().enumerate() {
-        let u = x + i as f64 * dx;
-        let bc = js::round(c.bc);
-        let (bg, fg) = if bc != 0. { (css("#76542d"), GOLD) } else { (css("#304764"), WHITE) };
-        cell(u, y, dx, h, &js::string(bc), bg, fg, 17.);
-        cell(u, y + h, dx, h, &js::string(js::round(c.mr)), css("#26435b"), CYAN, 17.);
-        let regen = if c.motor { effort(c.regen) } else { "—".into() };
-        let bg = if c.regen != 0. { css("#165538") } else { css("#26364a") };
-        cell(u, y + 2. * h, dx, h, &regen, bg, if c.motor { GREEN } else { css("#8199ac") }, 16.);
-    }
-    let emergency = notch == -9.;
-    let calm = css("#abed52");
-    let values: [Text; 4] = [
-        if emergency { "비상제동".into() } else { handle(notch) },
-        if b.cut_out { "회생제동 개방".into() } else { format!("회생 {}", effort(b.regen)).into() },
-        format!("공기 {}", effort(b.air)).into(),
-        doors.to_owned().into(),
-    ];
-    let colors = [
-        if emergency { css("#ff7152") } else { CYAN },
-        if b.cut_out { GOLD } else { calm },
-        if b.air != 0. { GOLD } else { CYAN },
-        if doors == "닫힘" { calm } else { GOLD },
-    ];
-    for (i, title) in ["주간제어기", "회생제동", "공기제동", "출입문"].into_iter().enumerate() {
-        let x = 4. + i as f64 * 126.;
-        if !metro {
-            cell(x, 225., 126., 24., title, css("#304764"), CYAN, 16.);
-        }
-        cell(x, if metro { 224. } else { 250. }, 126., if metro { 30. } else { 36. }, &values[i], colors[i], INK, 20.);
-    }
-}
-
-pub fn metro_tgis(
-    p: &Pen, f: &TrainSpec, next: &str, number: &str, speed: f64, notch: f64, left: f64, right: f64, stopped: bool,
-    display: Option<&CabDisplay>, brakes: Option<&BrakeBlend>,
-) {
-    let [bg, base, dim, ok, alert] = [css("#13233f"), css("#234463"), css("#304764"), css("#abed52"), css("#ff7152")];
-    rect(p, 0., 0., 512., 340., bg, 0.);
-    let cell = |x: f64, y: f64, w: f64, h: f64, s: &str, bg: Ink, c: Ink, size: f64| {
-        rect(p, x, y, w, h, css("#698aaa"), 0.);
-        rect(p, x + 1., y + 1., w - 2., h - 2., bg, 0.);
-        label(p, s, x + w * 0.5, y + h * 0.53, size, c, w - 4., 550., false);
-    };
-    rect(p, 4., 4., 75., 56., css("#0b334b"), 0.);
-    within(p, js::string(js::round(speed)), 41., 23., 33., WHITE, 71.);
-    plain(p, "km/h", 41., 49., 14., CYAN);
-    let run = match display {
-        Some(d) if d.calls.is_empty() => "자유 운전".into(),
-        Some(d) if !d.number.is_empty() => format!("열번 {}", d.number),
-        _ => format!("열번 {number}"),
-    };
-    cell(80., 4., 129., 27., &run, base, CYAN, 17.);
-    cell(210., 4., 100., 27., &format!("{}호", f.number), base, CYAN, 17.);
-    cell(311., 4., 77., 27., if display.is_some_and(|d| d.ato) { "자동" } else { "수동" }, base, WHITE, 17.);
-    cell(389., 4., 119., 27., &display.map_or(String::new(), |d| time(d.now)), base, GOLD, 19.);
-    cell(80., 32., 91., 28., if stopped { "정차역" } else { "다음 역" }, dim, WHITE, 17.);
-    cell(172., 32., 216., 28., next, bg, GOLD, 21.);
-    cell(389., 32., 119., 28., if stopped { "정차" } else { "운행" }, dim, WHITE, 17.);
-
-    // Door pairs follow the consist's actual opening fraction. The simulator
-    // supplies one command per side, not independent car fault indications.
-    let doors = [left, right];
-    let closed = doors.iter().all(|d| *d <= 0.01);
-    let n = js::round(notch);
-    let emergency = n == -9.;
-    let dx = 450. / f.count;
-    let open = match (left > 0.01, right > 0.01) {
-        (true, true) => "양쪽 열림",
-        (true, false) => "왼쪽 열림",
-        (false, true) => "오른쪽 열림",
-        _ => "닫힘",
-    };
-    plain(p, "호차", 30., 105., 16., CYAN);
-    plain(p, "좌문", 30., 77., 16., WHITE);
-    plain(p, "우문", 30., 136., 16., WHITE);
-    for i in js::range(0., f.count) {
-        let x = 59. + i * dx;
-        if i > 0. {
-            rect(p, x - 4., 102., 6., 5., css("#98b5ca"), 0.);
-        }
-        let end = i == 0. || i == f.count - 1.;
-        rect(p, x, 89., dx - 3., 32., if i == 0. { css("#72dfff") } else { css("#d0e2ec") }, if end { 7. } else { 2. });
-        plain(p, js::string(i + 1.), x + (dx - 3.) * 0.5, 106., 21., INK);
-        for (side, d) in doors.into_iter().enumerate() {
-            let y = 67. + 59. * side as f64;
-            let width = (dx - 2.) / f.doors.len() as f64;
-            for j in 0..f.doors.len() {
-                let u = x + j as f64 * width;
-                rect(p, u, y, width - 2., 17., if d > 0.01 { GOLD } else { css("#4f8d94") }, 0.);
-                if d > 0.01 {
-                    let gap = 1. + d * (width - 5.);
-                    rect(p, u + (width - 2. - gap) / 2., y + 2., gap, 13., bg, 0.);
-                }
-            }
-        }
-        if brakes.is_none() {
-            cell(x, 149., dx - 2., 22., if closed { "닫힘" } else { "열림" }, if closed { ok } else { GOLD }, INK, 15.);
-            cell(x, 172., dx - 2., 22., &handle(n), if emergency { alert } else { dim }, if emergency { INK } else { WHITE }, 16.);
-        }
-    }
-    if let Some(brakes) = brakes {
-        brake_matrix(p, brakes, true, n, open);
-    } else {
-        plain(p, "출입문", 30., 161., 15., WHITE);
-        plain(p, "지령", 30., 184., 15., WHITE);
-        let (order, brake) = if emergency {
-            ("제동", "비상제동")
-        } else if n < 0. {
-            ("제동", "체결")
-        } else if n > 0. {
-            ("역행", "완해")
-        } else {
-            ("중립", "완해")
-        };
-        let values = [handle(n), order.into(), brake.into(), open.into()];
-        let lights = if emergency {
-            [alert; 3]
-        } else if n < 0. {
-            [CYAN, GOLD, GOLD]
-        } else {
-            [CYAN, if n > 0. { ok } else { CYAN }, ok]
-        };
-        for (i, s) in ["주간제어기", "운전 지령", "제동", "출입문"].into_iter().enumerate() {
-            let x = 4. + i as f64 * 126.;
-            cell(x, 199., 125., 24., s, base, WHITE, 17.);
-            let light = lights.get(i).copied().unwrap_or(if closed { ok } else { GOLD });
-            cell(x, 224., 125., 30., &values[i], light, INK, 20.);
-        }
-    }
-    let call = display.and_then(|d| d.calls.get(selected_visit(d, next)?));
-    let [arrival, departure] = match call {
-        Some(c) => [format!("도착 {}", booked(c.arrival)), format!("출발 {}", booked(c.departure))],
-        None => ["자유 운전".into(), "시각표 없음".into()],
-    };
-    cell(4., 258., 250., 35., &arrival, base, WHITE, 20.);
-    cell(255., 258., 253., 35., &departure, base, WHITE, 20.);
-    for (i, s) in ["종합", "차량", "출입문", "제동", "공조", "설정", "정보"].into_iter().enumerate() {
-        cell(4. + i as f64 * 72., 301., 71., 35., s, if i == 0 { css("#1890c7") } else { css("#405483") }, WHITE, 16.);
-    }
 }
 
 /// A point on the drawn line and the direction of increasing station order.
@@ -736,34 +455,6 @@ pub fn pressure_gauge(p: &Pen, index: usize, brakes: Option<&BrakeBlend>) {
     disc(p, 59., 59., 4., INK);
 }
 
-/// Older Line 6 panel with luminous segmented speed arc and digital centre.
-pub fn arc_speed(p: &Pen, speed: f64, limit: f64, notch: f64, display: Option<&CabDisplay>) {
-    rect(p, 0., 0., 512., 340., css("#161921"), 0.);
-    p.save();
-    p.translate(256., 167.);
-    p.scale(1., 0.69);
-    disc(p, 0., 0., 156., css("#6f7378"));
-    disc(p, 0., 0., 150., css("#07090e"));
-    let pos = |i: f64, r: f64| [js::cos(js::PI * (0.75 + i * 0.015)) * r, js::sin(js::PI * (0.75 + i * 0.015)) * r];
-    for i in 0..=100 {
-        let major = i % 10 == 0;
-        let i = i as f64;
-        let c = if i <= speed { css("#ffc32c") } else if i <= limit { css("#e44e2f") } else { css("#343844") };
-        stroke(p, c, 4., &[pos(i, 122.), pos(i, 144.)]);
-        if major {
-            let [x, y] = pos(i, 101.);
-            plain(p, js::string(i), x, y, 17., WHITE);
-        }
-    }
-    plain(p, js::string(js::round(speed)), 0., 0., 73., css("#ed4827"));
-    plain(p, "km/h", 0., 45., 16., PALE);
-    plain(p, if display.is_some_and(|d| d.ato) { "ATO" } else { "수동" }, 0., 101., 24., GREEN);
-    p.restore();
-    within(p, handle(notch), 46., 68., 31., CYAN, 83.);
-    plain(p, "제한", 456., 46., 20., PALE);
-    within(p, js::string(limit), 458., 82., 32., GOLD, 81.);
-    plain(p, display.map_or(String::new(), |d| time(d.now)), 256., 316., 22., PALE);
-}
 
 /// Indicators use the same door thresholds and speed rounding as the LCD.
 /// Their meanings follow available simulation signals, not individual relays.
@@ -806,8 +497,10 @@ pub fn digital_repeater(p: &Pen, speed: f64) {
 #[cfg(test)]
 mod tests {
     use super::super::airport_display::airport_display;
-    use super::super::fleet::get_train_spec;
+    use super::super::cab_speed::{Dial, train_speed};
+    use super::super::fleet::{TrainSpec, get_train_spec};
     use super::super::metro_desk::route_canvas;
+    use super::super::tgis::{CabState, train_monitor};
     use super::*;
     use crate::oracle::course;
     use crate::seoul::dispatch::{DisplayCall, Neighbour};
@@ -872,28 +565,35 @@ mod tests {
         })
     }
 
+    fn cab_state(v: &Value, changeover: Option<&ChangeoverState>, show: impl FnOnce(&CabState)) {
+        let train = get_train_spec(text(&v["code"]), v["vehicle"].as_str());
+        let brakes = brakes(&train, &v["brakes"]);
+        show(&CabState {
+            train: &train,
+            next: text(&v["next"]),
+            destination: text(&v["destination"]),
+            number: text(&v["number"]),
+            speed: num(&v["speed"]),
+            limit: num(&v["limit"]),
+            notch: num(&v["notch"]),
+            left: num(&v["left"]),
+            right: num(&v["right"]),
+            stopped: v["stopped"] == true,
+            remaining: num(&v["remaining"]),
+            now: v["now"].as_f64(),
+            ato: v["ato"] == true,
+            brakes: brakes.as_ref(),
+            changeover,
+        });
+    }
+
     #[test]
     fn displays_equal_the_web() {
         let web = seoul_canvas::trace::Web::run("cab");
         let spec = |v: &Value| get_train_spec(text(&v["code"]), v["vehicle"].as_str());
+        web.check_all("monitor.", |p, _, _, v| cab_state(v, None, |s| train_monitor(p, s)));
         web.check_all("speed.", |p, _, _, v| {
-            let d = display(&v["display"]);
-            if v["arc"] == true {
-                arc_speed(p, num(&v["speed"]), num(&v["limit"]), num(&v["notch"]), d.as_ref());
-            } else {
-                metro_speed(p, num(&v["speed"]), num(&v["limit"]), num(&v["notch"]), v["open"] == true, d.as_ref());
-            }
-        });
-        web.check_all("tgis.", |p, _, _, v| {
-            let f = spec(v);
-            metro_tgis(
-                p, &f, text(&v["next"]), text(&v["number"]), num(&v["speed"]), num(&v["notch"]), num(&v["left"]), num(&v["right"]),
-                v["stopped"] == true, display(&v["display"]).as_ref(), brakes(&f, &v["brakes"]).as_ref(),
-            );
-        });
-        web.check_all("matrix.", |p, _, _, v| {
-            let f = spec(v);
-            brake_matrix(p, &brakes(&f, &v["brakes"]).unwrap(), false, num(&v["notch"]), text(&v["doors"]));
+            cab_state(v, None, |s| train_speed(p, Dial::of(&s.train.code).unwrap(), s, num(&v["squash"])));
         });
         web.check_all("gauge.", |p, _, _, v| {
             pressure_gauge(p, num(&v["index"]) as usize, brakes(&spec(v), &v["brakes"]).as_ref());
@@ -903,13 +603,7 @@ mod tests {
         });
         web.check_all("lamp.", |p, _, _, v| annunciator(p, num(&v["i"]) as usize, v["on"] == true));
         web.check_all("digits.", |p, _, _, v| digital_repeater(p, num(&v["speed"])));
-        web.check_all("airport.", |p, _, _, v| {
-            let f = spec(v);
-            airport_display(
-                p, &f, num(&v["speed"]), num(&v["limit"]), num(&v["notch"]), num(&v["left"]), num(&v["right"]), text(&v["next"]),
-                v["stopped"] == true, brakes(&f, &v["brakes"]).as_ref(),
-            );
-        });
+        web.check_all("airport.", |p, _, _, v| cab_state(v, None, |s| airport_display(p, s)));
         let trips: Vec<_> = web.values["trips"].as_array().unwrap().iter().map(|v| course(&oracle(v))).collect();
         let state = |v: &Value| {
             let course = &trips[num(&v["trip"]) as usize];
@@ -920,6 +614,7 @@ mod tests {
             s
         };
         web.check_all("strip.", |p, _, _, v| changeover_strip(p, (!v.is_null()).then(|| state(v)).as_ref()));
+        web.check_all("dead.", |p, _, _, v| cab_state(v, Some(&state(&v["at"])), |s| train_monitor(p, s)));
         web.check_all("alert.", |p, _, _, v| changeover_alert(p, &state(v), v["metro"] == true));
         for row in web.values["indicators"].as_array().unwrap() {
             let ours = cab_indicators(num(&row[0]), num(&row[1]), num(&row[2]), row[3] == true, row[4] == true);

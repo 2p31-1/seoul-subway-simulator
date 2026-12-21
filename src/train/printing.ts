@@ -1,5 +1,7 @@
-import {cabIndicators,cabLamps,annunciator,digitalRepeater,metroDesk,metroTgis,metroSpeed,pressureGauge,arcSpeed,cabTime} from './metro-display.ts'
-import {brakeKey,brakeMatrix,changeoverAlert,changeoverKey,changeoverStrip,switchRegion} from './metro-display.ts'
+import {cabIndicators,cabLamps,annunciator,digitalRepeater,metroDesk,pressureGauge} from './metro-display.ts'
+import {brakeKey,changeoverAlert,changeoverKey,changeoverStrip,switchSize} from './metro-display.ts'
+import {displayHeight,trainMonitor} from './tgis.ts'
+import {dialOf,shownDistance,trainSpeed} from './cab-speed.ts'
 import type {BrakeBlend} from '../seoul/brake-blend.ts'
 import type {ChangeoverState} from '../seoul/changeover.ts'
 import type {CabDisplay} from '../seoul/dispatch.ts'
@@ -58,7 +60,7 @@ const airportLabels:Record<string,Region>={
 }
 for(let i=0;i<6;i++)D['indicator'+i]=[1024+21*i,192,21,22]
 for(let i=0;i<3;i++)D['dial'+i]=[1024,274+i*118,118,118]
-D.changeover=[D.consist[0]+switchRegion[0],D.consist[1]+switchRegion[1],switchRegion[2],switchRegion[3]]
+D.changeover=[0,630,...switchSize]
 const rects=(regions:Record<string,Region>,width:number,height:number)=>{
   const output:Record<string,Rect>={}
   for(const [key,[x,y,w,h]] of Object.entries(regions)){
@@ -69,7 +71,7 @@ const rects=(regions:Record<string,Region>,width:number,height:number)=>{
 }
 export const placard=rects(A,2048,atlasHeight)
 export const airportPlacard=rects(airportLabels,2048,atlasHeight)
-export const screen=rects(D,1152,628)
+export const screen=rects(D,1152,displayHeight)
 const cHex=(n:number)=>'#'+n.toString(16).padStart(6,'0')
 function sheet(width:number,height:number,scale=1) {
   const canvas=document.createElement('canvas')
@@ -632,58 +634,6 @@ function cabPrints(c:Ctx,spec:TrainSpec,destination:string,service:string,stops:
     }
   })
 }
-// Compact consist and equipment pages, using only live simulation inputs.
-function tgis(c:Ctx,f:TrainSpec,next:string,number:string,speed:number,notch:number,left:number,right:number,atStation:boolean,limit:number,brakes?:BrakeBlend,now?:number){
-  const bg='#21263a',frame='#718094',cyan='#98e5ff',active='#7ceaac',warn='#ffb349'
-  block(c,0,0,512,340,bg)
-  const cell=(x:number,y:number,w:number,h:number,label:string,color=cyan,fill=bg,size=16)=>{
-    block(c,x,y,w,h,frame)
-    block(c,x+1,y+1,w-2,h-2,fill)
-    text(c,label,x+w/2,y+h*.52,size,color,500,w-5)
-  }
-  // The header carries the time of day, as on the monitors of Lines 2-8.
-  cell(3,3,85,33,'종합 정보','#fff','#415775',17)
-  cell(88,3,98,33,'차량 '+f.number)
-  cell(186,3,98,33,number===f.number?'자유 운전':'열번 '+number)
-  cell(284,3,82,33,now===undefined?'':cabTime(now),'#fbef98',bg,16)
-  cell(366,3,143,33,(atStation?'정차 ':'다음 ')+next,'#ffdc8a',bg,18)
-  const dx=438/f.count
-  cell(3,44,64,26,'호차')
-  const lamps=(y:number,x:number,opened:boolean)=>{
-    for(let k=0;k<f.doors.length;k++){
-      const w=(dx-6)/f.doors.length
-      block(c,x+3+k*w,y,w-2,9,opened?warn:active)
-    }
-  }
-  for(let i=0;i<f.count;i++){
-    const x=68+i*dx
-    cell(x,44,dx-1,26,String(i+1),i===0?'#232434':'#fff',i===0?cyan:bg)
-    lamps(76,x,left>.01)
-    block(c,x+1,88,dx-3,24,'#cbd2dc',i===0||i===f.count-1?6:1)
-    for(let j=0;j<4;j++)block(c,x+5+j*(dx-8)/4,92,(dx-12)/4,8,'#263445')
-    for(const k of [.22,.78])circle(c,x+dx*k,112,4,frame)
-    lamps(121,x,right>.01)
-  }
-  text(c,'출입문',34,102,17,'#d7dbdb',500)
-  if(brakes){
-    const doors=left>.01?right>.01?'양쪽 열림':'왼쪽 열림':right>.01?'오른쪽 열림':'닫힘'
-    brakeMatrix(c,brakes,false,notch,doors)
-  }else{
-    for(const [j,label] of ['좌측문','우측문','제동'].entries()){
-      const y=137+j*28
-      cell(3,y,64,27,label)
-      const on=j===2?notch<0:j===0?left>.01:right>.01
-      for(let i=0;i<f.count;i++)cell(68+i*dx,y,dx-1,27,j===2?on?'체결':'완해':on?'열림':'닫힘',on?warn:active,bg,15)
-    }
-    const handle=notch===-9?'EB':notch<0?'B'+(-notch):notch>0?'P'+notch:'N'
-    for(const [j,[label,value]] of [['속도',Math.round(speed)+' km/h'],['제한',limit+' km/h'],['주간제어기',handle],['출입문',left||right?'열림':'전체 닫힘']].entries()){
-      cell(3+j*127,226,125,24,label,cyan)
-      cell(3+j*127,250,125,36,value,'#fbef98',bg,21)
-    }
-  }
-  for(const [i,title] of ['종합','차량','출입문','고장','공조','운전','설정'].entries())cell(3+i*72.5,296,71,40,title,'#f8f9fa',i?'#374760':'#16669c',17)
-}
-
 function speedDial(c:Ctx,speed:number,notch:number,old:boolean,limit:number) {
   const cx=220,cy=180,r=126
   const angle=(n:number)=>Math.PI*(.78+n/120*1.44)
@@ -738,7 +688,7 @@ export function printing(spec:TrainSpec,destination:string,service:string,stops:
     spec={...spec,number:rearNumber(spec)}
   }
   const {texture:atlas,repaintCab,repaintCar}=decals(spec,destination,service,stops,run,code)
-  const {ctx:c,texture:display}=sheet(1152,628,run?.lowDetail?.125:1)
+  const {ctx:c,texture:display}=sheet(1152,displayHeight,run?.lowDetail?.125:1)
   display.minFilter=LinearFilter
   display.generateMipmaps=false
   let oldKey='',oldPage='',callIndex=0
@@ -748,6 +698,8 @@ export function printing(spec:TrainSpec,destination:string,service:string,stops:
   const sideLcd=spec.code==='K5'||spec.code==='K6'
   const airportCab=spec.code==='Ke'&&!run?.lowDetail
   const arrivalPages=spec.code.startsWith('K'),repeaters=spec.code==='K1'||spec.code==='K2'
+  const dial=dialOf(spec.code)
+  const distances=airportCab||dial&&dial!=='dark'&&dial!=='arc'
   let sequence='',since=0,car=0
   const setCar=(index:number)=>{
     car=index
@@ -822,15 +774,17 @@ export function printing(spec:TrainSpec,destination:string,service:string,stops:
     const displayKey=[phase,doorSide,page,englishLed,left>.01,right>.01,minute,ad,/^K[lop]$/.test(spec.code)?speedKmh:''].join('|')
     const side=left>.01?'左側':right>.01?'右側':''
     const second=spec.code.startsWith('K')&&!metroDesk(spec.code)&&now!==undefined?Math.floor(now):''
-    const key=[speedKmh,repeaters&&speed>limit+.4,notch,left>.01,right>.01,displayKey,limit,dispatch?.now,dispatch?.ato,second,
+    const key=[speedKmh,repeaters&&speed>limit+.4,notch,left>.01,right>.01,displayKey,limit,dispatch?.now,dispatch?.ato,second,distances?shownDistance(remaining):'',
       changeover&&changeoverKey(changeover),brakes&&brakeKey(brakes)].join('|')
     if(oldKey===key)return
     oldKey=key
     const station=stops.find(s=>s.name===next)
     const en=isEnglish()||isKorean()
+    const state={train:spec,next,destination,number:dispatch?.number||service,speed,limit,notch,left,right,stopped:atStation,
+      now,ato:dispatch?.ato,brakes,changeover,remaining:distances?shownDistance(remaining):remaining}
     if(!airportCab)draw(c,D.speed,'#0c1522',()=>{
-      if(spec.code==='K6')arcSpeed(c,speed,limit,notch,dispatch)
-      else if(metroDesk(spec.code))metroSpeed(c,speed,limit,notch,!!side,dispatch)
+      // Circles are flattened by the ratio of the glass to the texture.
+      if(dial)trainSpeed(c,dial,{...state,squash:metroDesk(spec.code)?.77:1.04})
       else speedDial(c,speed,notch,spec.code==='N'||spec.code==='S',limit)
       if(changeover)changeoverAlert(c,changeover,spec.code==='K4')
     })
@@ -845,9 +799,7 @@ export function printing(spec:TrainSpec,destination:string,service:string,stops:
     }
     if(!airportCab)draw(c,D.consist,'#101b25',()=>{
       if(spec.code.startsWith('K')){
-        if(metroDesk(spec.code))metroTgis(c,spec,next,service,speed,notch,left,right,atStation,dispatch,brakes)
-        else tgis(c,spec,next,service,speed,notch,left,right,atStation,limit,brakes,now)
-        if(spec.code==='K1'||spec.code==='K4')changeoverStrip(c,changeover)
+        trainMonitor(c,state)
         return
       }
       block(c,0,0,512,44,'#38526f')
@@ -891,7 +843,8 @@ export function printing(spec:TrainSpec,destination:string,service:string,stops:
         text(c,label,43+i*85,317,18,'#fff',700,74)
       })
     })
-    if(airportCab)airportDisplay(c,spec,speed,limit,notch,left,right,next,atStation,brakes)
+    if(spec.code==='K1'||spec.code==='K4')draw(c,D.changeover,'#101c2a',()=>changeoverStrip(c,changeover))
+    if(airportCab)airportDisplay(c,state)
     if(oldPage!==displayKey)draw(c,D.travel,'#f9faf5',(w,height)=>{
       oldPage=displayKey
       if(lcd){

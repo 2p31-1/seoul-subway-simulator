@@ -1,6 +1,7 @@
 //! src/train/printing.ts: the two textures of a train. The atlas holds
 //! everything printed, the display everything that lights up.
 use super::airport_display::airport_display;
+use super::cab_speed::{Dial, shown_distance, train_speed};
 use super::carriage_map::{ATLAS_HEIGHT, STRIP_HEIGHT, strip_map, system_map};
 use super::carriage_signs::{line_nine_door, passenger_signs};
 use super::fleet::{AIRPORT_CARS, TrainSpec, airport_car, airport_lead, line_two_reverse, metro_car, rear_number};
@@ -9,6 +10,7 @@ use super::line_two_decals::line_two_decals;
 use super::line5::line_five_car;
 use super::metro_display::*;
 use super::passenger_art::{campaign, index_of, line_ink, line_of};
+use super::tgis::{CabState, DISPLAY_HEIGHT, train_monitor};
 use crate::canvas::*;
 use crate::i18n::tr;
 use crate::identity::{display_code, display_line, display_text, draw_mark, draw_operator};
@@ -140,7 +142,7 @@ sheet!(AirportPlacard AIRPORT_LABELS AIRPORT_PLACARD (2048., ATLAS_HEIGHT) {
     extinguisher 2. = [1580., 3854., 305., 242.];
     priority_floor 2. = [1885., 3854., 163., 242.];
 });
-sheet!(Screen D SCREEN (1152., 628.) {
+sheet!(Screen D SCREEN (1152., DISPLAY_HEIGHT) {
     speed 2. = [0., 0., 512., 340.];
     consist 2. = [512., 0., 512., 340.];
     travel 2. = [0., 340., 1024., 288.];
@@ -152,7 +154,7 @@ sheet!(Screen D SCREEN (1152., 628.) {
     car 2. = [1024., 0., 128., 94.];
     hotline 2. = [1024., 94., 128., 34.];
     car_label 2. = [1024., 128., 128., 64.];
-    changeover 2. = [512. + SWITCH_REGION[0], SWITCH_REGION[1], SWITCH_REGION[2], SWITCH_REGION[3]];
+    changeover 2. = [0., 630., SWITCH_SIZE[0], SWITCH_SIZE[1]];
     [indicator; 6] 2. = fields([1024., 192.], [21., 0.], [21., 22.], 6);
     [dial; 3] 2. = fields([1024., 274.], [0., 118.], [118., 118.], 1);
 });
@@ -931,146 +933,6 @@ fn cab_prints(c: &Pen, spec: &TrainSpec, destination: &str, service: &str, stops
         }
     });
 }
-// Compact consist and equipment pages, using only live simulation inputs.
-fn tgis(
-    c: &Pen,
-    f: &TrainSpec,
-    next: &str,
-    number: &str,
-    speed: f64,
-    notch: f64,
-    left: f64,
-    right: f64,
-    at_station: bool,
-    limit: f64,
-    brakes: Option<&BrakeBlend>,
-    now: Option<f64>,
-) {
-    let bg = css("#21263a");
-    let frame = css("#718094");
-    let cyan = css("#98e5ff");
-    let active = css("#7ceaac");
-    let warn = css("#ffb349");
-    block(c, 0., 0., 512., 340., bg, 0.);
-    let cell = |x: f64, y: f64, w: f64, h: f64, label: &str, color: Ink, fill: Ink, size: f64| {
-        block(c, x, y, w, h, frame, 0.);
-        block(c, x + 1., y + 1., w - 2., h - 2., fill, 0.);
-        text(c, label, x + w / 2., y + h * 0.52, size, color, 500., w - 5.);
-    };
-    // The header carries the time of day, as on the monitors of Lines 2-8.
-    cell(3., 3., 85., 33., "종합 정보", css("#fff"), css("#415775"), 17.);
-    cell(88., 3., 98., 33., &format!("차량 {}", f.number), cyan, bg, 16.);
-    cell(
-        186.,
-        3.,
-        98.,
-        33.,
-        &if number == f.number { "자유 운전".to_owned() } else { format!("열번 {number}") },
-        cyan,
-        bg,
-        16.,
-    );
-    cell(284., 3., 82., 33., &now.map(cab_time).unwrap_or_default(), css("#fbef98"), bg, 16.);
-    cell(366., 3., 143., 33., &format!("{}{}", if at_station { "정차 " } else { "다음 " }, next), css("#ffdc8a"), bg, 18.);
-    let dx = 438. / f.count;
-    cell(3., 44., 64., 26., "호차", cyan, bg, 16.);
-    let lamps = |y: f64, x: f64, opened: bool| {
-        for k in 0..f.doors.len() {
-            let k = k as f64;
-            let w = (dx - 6.) / f.doors.len() as f64;
-            block(c, x + 3. + k * w, y, w - 2., 9., if opened { warn } else { active }, 0.);
-        }
-    };
-    for i in 0..f.count as usize {
-        let i = i as f64;
-        let x = 68. + i * dx;
-        cell(
-            x,
-            44.,
-            dx - 1.,
-            26.,
-            &js::string(i + 1.),
-            if i == 0. { css("#232434") } else { css("#fff") },
-            if i == 0. { cyan } else { bg },
-            16.,
-        );
-        lamps(76., x, left > 0.01);
-        block(c, x + 1., 88., dx - 3., 24., css("#cbd2dc"), if i == 0. || i == f.count - 1. { 6. } else { 1. });
-        for j in 0..4 {
-            let j = j as f64;
-            block(c, x + 5. + j * (dx - 8.) / 4., 92., (dx - 12.) / 4., 8., css("#263445"), 0.);
-        }
-        for k in [0.22, 0.78] {
-            circle(c, x + dx * k, 112., 4., frame);
-        }
-        lamps(121., x, right > 0.01);
-    }
-    text(c, "출입문", 34., 102., 17., css("#d7dbdb"), 500., None);
-    if let Some(brakes) = brakes {
-        let doors = if left > 0.01 {
-            if right > 0.01 { "양쪽 열림" } else { "왼쪽 열림" }
-        } else if right > 0.01 {
-            "오른쪽 열림"
-        } else {
-            "닫힘"
-        };
-        brake_matrix(c, brakes, false, notch, doors);
-    } else {
-        for (j, label) in ["좌측문", "우측문", "제동"].into_iter().enumerate() {
-            let j = j as f64;
-            let y = 137. + j * 28.;
-            cell(3., y, 64., 27., label, cyan, bg, 16.);
-            let on = if j == 2. {
-                notch < 0.
-            } else if j == 0. {
-                left > 0.01
-            } else {
-                right > 0.01
-            };
-            for i in 0..f.count as usize {
-                let i = i as f64;
-                cell(
-                    68. + i * dx,
-                    y,
-                    dx - 1.,
-                    27.,
-                    if j == 2. {
-                        if on { "체결" } else { "완해" }
-                    } else if on {
-                        "열림"
-                    } else {
-                        "닫힘"
-                    },
-                    if on { warn } else { active },
-                    bg,
-                    15.,
-                );
-            }
-        }
-        let handle = if notch == -9. {
-            "EB".to_owned()
-        } else if notch < 0. {
-            format!("B{}", js::string(-notch))
-        } else if notch > 0. {
-            format!("P{}", js::string(notch))
-        } else {
-            "N".to_owned()
-        };
-        let doors = if left != 0. || right != 0. { "열림" } else { "전체 닫힘" };
-        let (kmh, limit) = (format!("{} km/h", js::string(js::round(speed))), format!("{} km/h", js::string(limit)));
-        for (j, (label, value)) in
-            [("속도", kmh.as_str()), ("제한", &limit), ("주간제어기", &handle), ("출입문", doors)].into_iter().enumerate()
-        {
-            let j = j as f64;
-            cell(3. + j * 127., 226., 125., 24., label, cyan, bg, 16.);
-            cell(3. + j * 127., 250., 125., 36., value, css("#fbef98"), bg, 21.);
-        }
-    }
-    for (i, title) in ["종합", "차량", "출입문", "고장", "공조", "운전", "설정"].into_iter().enumerate() {
-        let i = i as f64;
-        cell(3. + i * 72.5, 296., 71., 40., title, css("#f8f9fa"), if i != 0. { css("#374760") } else { css("#16669c") }, 17.);
-    }
-}
 fn speed_dial(c: &Pen, speed: f64, notch: f64, old: bool, limit: f64) {
     let cx = 220.;
     let cy = 180.;
@@ -1246,6 +1108,7 @@ struct TravelKey {
 /// All the displays of the cab depend on.
 #[derive(Clone, Debug, PartialEq)]
 struct CabKey {
+    distance: Option<f64>,
     speed: f64,
     over: bool,
     notch: f64,
@@ -1353,7 +1216,7 @@ impl PrintState<'_> {
 impl Prints {
     fn new(spec: TrainSpec, destination: &str, service: &str, stops: &[StopLabel], run: &RunLabels, code: &str) -> Self {
         let scale: f64 = if run.low_detail { 0.125 } else { 1. };
-        let pen = Pen::opaque((1152. * scale).floor(), (628. * scale).floor());
+        let pen = Pen::opaque((1152. * scale).floor(), (DISPLAY_HEIGHT * scale).floor());
         pen.scale(scale, scale);
         let empty = Arc::new(Texture::canvas(Bitmap { width: 0, height: 0, pixels: Vec::new() }));
         let stops: Arc<[StopLabel]> = stops.into();
@@ -1545,6 +1408,8 @@ impl Prints {
         };
         // Only what can be seen makes a difference.
         let repeaters = matches!(spec.code.as_str(), "K1" | "K2");
+        let airport = spec.code == "Ke" && !self.run.low_detail;
+        let distances = airport || Dial::of(&spec.code).is_some_and(Dial::shows_distance);
         let cab = CabKey {
             speed: kmh,
             over: repeaters && speed > limit + 0.4,
@@ -1553,6 +1418,7 @@ impl Prints {
             limit,
             now: s.display.map(|d| d.now),
             ato: s.display.map(|d| d.ato),
+            distance: distances.then(|| shown_distance(remaining)),
             second: now.filter(|_| spec.code.starts_with('K') && !metro_desk(&spec.code)).map(f64::floor),
             changeover: s.changeover.map(changeover_key),
             brakes: s.brakes.map(brake_key),
@@ -1562,11 +1428,29 @@ impl Prints {
             return;
         }
         self.cab = Some(cab);
-        if spec.code == "Ke" && !self.run.low_detail {
-            airport_display(&self.pen, &spec, speed, limit, notch, left, right, next, at_station, s.brakes);
+        let (destination, service) = (self.destination.clone(), self.service.clone());
+        let state = CabState {
+            train: &spec,
+            next,
+            destination: &destination,
+            number: s.display.map(|d| d.number.as_str()).filter(|n| !n.is_empty()).unwrap_or(&service),
+            speed,
+            limit,
+            notch,
+            left,
+            right,
+            stopped: at_station,
+            remaining: if distances { shown_distance(remaining) } else { remaining },
+            now,
+            ato: s.display.is_some_and(|d| d.ato),
+            brakes: s.brakes,
+            changeover: s.changeover,
+        };
+        if airport {
+            airport_display(&self.pen, &state);
             self.dirty.push([0., 0., 1024., 340.]);
         } else {
-            self.cab_displays(&spec, s, open[0] || open[1]);
+            self.cab_displays(&state, open[0] || open[1]);
         }
         if same {
             return;
@@ -1642,28 +1526,25 @@ impl Prints {
     }
 
     /// The instruments of every cab but that of the airport line.
-    fn cab_displays(&mut self, spec: &TrainSpec, s: &PrintState, side: bool) {
-        let PrintState { speed, notch, left, right, next, at_station, line_speed: limit, display, changeover, brakes, .. } = *s;
-        let desk = metro_desk(&spec.code);
-        let now = display.map(|d| d.now).or(s.clock);
+    fn cab_displays(&mut self, s: &CabState, side: bool) {
+        let CabState { train, speed, notch, stopped, limit, changeover, brakes, .. } = *s;
+        let desk = metro_desk(&train.code);
         self.draw(D.speed, css("#0c1522"), |c, _, _| {
-            if spec.code == "K6" {
-                arc_speed(c, speed, limit, notch, display);
-            } else if desk {
-                metro_speed(c, speed, limit, notch, side, display);
-            } else {
-                speed_dial(c, speed, notch, false, limit);
+            // Circles are flattened by the ratio of the glass to the texture.
+            match Dial::of(&train.code) {
+                Some(dial) => train_speed(c, dial, s, if desk { 0.77 } else { 1.04 }),
+                None => speed_dial(c, speed, notch, false, limit),
             }
             if let Some(changeover) = changeover {
-                changeover_alert(c, changeover, spec.code == "K4");
+                changeover_alert(c, changeover, train.code == "K4");
             }
         });
-        for i in 0..if desk || spec.code == "K1" { 3 } else { 2 } {
+        for i in 0..if desk || train.code == "K1" { 3 } else { 2 } {
             self.draw(D.dial[i], css("#191b1c"), |c, _, _| pressure_gauge(c, i, brakes));
         }
-        if matches!(spec.code.as_str(), "K1" | "K2") {
+        if matches!(train.code.as_str(), "K1" | "K2") {
             self.draw(D.speed_readout, css("#150c10"), |c, _, _| digital_repeater(c, speed));
-            for (i, on) in cab_indicators(speed, limit, notch, side, at_station).into_iter().enumerate() {
+            for (i, on) in cab_indicators(speed, limit, notch, side, stopped).into_iter().enumerate() {
                 self.draw(D.indicator[i], css("#141517"), |c, _, _| annunciator(c, i, on));
             }
         } else {
@@ -1671,17 +1552,10 @@ impl Prints {
                 text(c, format!("{:0>3}", js::string(js::round(speed))), w / 2., h / 2., 49., css("#ff3860"), 700., None);
             });
         }
-        let number = self.service.clone();
-        self.draw(D.consist, css("#101b25"), |c, _, _| {
-            if desk {
-                metro_tgis(c, spec, next, &number, speed, notch, left, right, at_station, display, brakes);
-            } else {
-                tgis(c, spec, next, &number, speed, notch, left, right, at_station, limit, brakes, now);
-            }
-            if matches!(spec.code.as_str(), "K1" | "K4") {
-                changeover_strip(c, changeover);
-            }
-        });
+        self.draw(D.consist, css("#101b25"), |c, _, _| train_monitor(c, s));
+        if matches!(train.code.as_str(), "K1" | "K4") {
+            self.draw(D.changeover, css("#101c2a"), |c, _, _| changeover_strip(c, changeover));
+        }
     }
 }
 

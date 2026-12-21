@@ -23,6 +23,11 @@ fn formation(train: &TrainSpec) -> Option<&'static [u8]> {
     }
 }
 
+/// Whether the car `i` has traction motors.
+pub fn is_motor(train: &TrainSpec, i: usize) -> bool {
+    formation(train).is_none_or(|roles| roles[i] == b'M')
+}
+
 /// Normalised braking effort; both air pressures are in kPa.
 #[derive(Clone, Debug)]
 pub struct BrakeBlend {

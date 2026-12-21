@@ -345,7 +345,8 @@ export function driverCab(m:CoachMesh,f:TrainSpec,g:CarSpace,unoccupied=false){
         m.housing(control,0x56575c,[x-.797+j*.039,b+.813,z+.807],[.025,.012,.008],.003)
       m.rod(light,0xec991b,[x-.57,b+.812,z+.803],[x-.57,b+.812,z+.811],.004,8)
     }
-    seoulPanel(m,x+.89*d,b,z,body,korail&&modern,!modern)
+    // On Line 9 the gauges stand on the left, clear of the signalling display.
+    seoulPanel(m,x+(d<0?-.98:.89),b,z,body,korail&&modern,!modern)
     m.housing(control,0x131920,[x,b+.71,z+.867],[1.16,.014,.284],.009,'y')
     const twin=handleLayout(f.code,f.number)==='twin'
     if(korail)korailWorktop(m,x,b,z,twin)

@@ -1,8 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import db from '../public/data/seoul.json' with {type:'json'}
-import {tracePosition,trafficDisplay,runCard,metroSpeed,metroTgis} from '../src/train/metro-display.ts'
-import {getTrainSpec} from '../src/train/fleet.ts'
+import {tracePosition,trafficDisplay,runCard} from '../src/train/metro-display.ts'
 
 function context(){
   const words=[],highlights=[]
@@ -35,9 +34,6 @@ test('display clocks, directional stops and operating data derive from the selec
   trafficDisplay(p,'K2',data)
   for(const str of ['00:00:03','2호선  외선순환','S2054','시각표 기준  1개 열차',...stations])
     assert.ok(p.words.includes(str),str)
-  metroSpeed(p,0,80,-3,true,data)
-  metroTgis(p,getTrainSpec('K2'),'강남','S2054',0,-3,0,1,true,data)
-  for(const str of ['자동','제동','열림','B3','출발 00:00:30'])assert.ok(p.words.includes(str),str)
 })
 
 test('only one occurrence is highlighted in a schedule with a repeated station',()=>{
