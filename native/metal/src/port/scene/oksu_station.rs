@@ -1213,7 +1213,7 @@ pub(crate) mod tests {
         14. + js::floor(x / 64.) % 7. * 0.83 + js::floor(z / 96.) % 5. * 1.17 + 0.001 * (x % 64.)
     }
     fn set_land(c: &Course) {
-        let land = VergeLand { planting_clear: Box::new(|_, _, _| true), ground: Some(Box::new(ground)), rail_pier_clear: None };
+        let land = VergeLand { planting_clear: Box::new(|_, _, _| true), ground: Some(Box::new(ground)), rail_pier_clear: None, joins: None };
         set_verge_land(c, land);
     }
 

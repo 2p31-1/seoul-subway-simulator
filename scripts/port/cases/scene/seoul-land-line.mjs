@@ -11,9 +11,20 @@ import {roadGrade} from '../../../../src/scene/seoul-roads.ts'
 import {prefs} from '../../../../src/ui.ts'
 import {trip,surfaces} from '../../fixture.mjs'
 import {course as service} from './west.mjs'
+import {vergeLand} from '../../../../src/scene/verge.ts'
+import {drawJoins,joinAxes,joinOpenings,joinsBetween} from '../../../../src/scene/yard-joins.ts'
 import {junction} from './seongsu-roads.mjs'
 const json=async name=>JSON.parse(new TextDecoder().decode(await unzip('./data/seoul-'+name+'.bin')))
 let kit
+// 지도의 측선이 본선으로 이어지는 연결선. 앞의 열 곳은 모형까지 견준다.
+const connect=(c,land)=>{
+  vergeLand.set(c,land)
+  const joins=[]
+  for(let d=0;d<c.length;d+=600)for(const j of joinsBetween(c,d,d+600))if(j.points[0][0]>=d||!d)joins.push(j)
+  return {joins:joins.map(j=>[...j.points.flat(),...j.rise,j.side,+j.merges]),axes:joins.map(j=>joinAxes(c,j.points[1][0])),
+    openings:joins.map(j=>joinOpenings(c,j.points[0][0]-5,j.points[0][0]+55,j.side)),
+    laid:joins.slice(0,10).map(j=>{const b=new Batch(c,kit,''),d=j.points[0][0];drawJoins(b,d-5,d+55);return b.finish().group})}
+}
 const booked=(...a)=>{const {c,input}=service(...a);return {course:c,input}}
 const line=(route,from=0,dir=1,type)=>async()=>{
   await loadHanWater()
@@ -60,7 +71,7 @@ const line=(route,from=0,dir=1,type)=>async()=>{
         const b=new Batch(c,kit,'Street')
         for(const row of land.yards[i+','+j])land.sidetrack(b,row)
         return b.finish().group
-      }),decks:spans}}
+      }),decks:spans,...connect(c,land)}}
 }
 export default {
   K1:line('K1'),'K1S express':line('K1S',0,1,'서울 급행'),'K1 reverse':line('K1',-1,-1),K2:line('K2'),K3:line('K3'),K4:line('K4'),K7:line('K7'),K9:line('K9'),

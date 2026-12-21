@@ -156,10 +156,13 @@ function cutting(b:Batch,yard:Yard,a:number,z:number){
     const shift=(d:number)=>mid(d)+s*5.41
     b.sweep('cement',from,to,[[0,-1.9],[0,.21],[s*2.1,.21],[s*2.1,-3.51]],0x938f86,2,2,shift,
       undefined,false,undefined,0,(d,_x,h)=>h===-1.9?h+rise(d):h)
+    // The tail track 1465570749 crosses this edge on its way in.
+    const gate=st.d-309*c.dir,open=s===-c.dir
+    const lo=open&&c.dir<0?Math.max(from,gate):from,hi=open&&c.dir>0?Math.min(to,gate):to
     for(const h of [.35,.71,1.08]){
-      b.sweep('steel',from,to,[[s*.18,h],[s*.18,h+.044],[s*.23,h+.044]],0x828786,2,2,shift)
+      b.sweep('steel',lo,hi,[[s*.18,h],[s*.18,h+.044],[s*.23,h+.044]],0x828786,2,2,shift)
     }
-    for(let d=Math.ceil(from/2.9)*2.9;d<to;d+=2.9)b.box('steel',d,shift(d)+s*.19,.61,.062,1.03,.069,0x737875)
+    for(let d=Math.ceil(lo/2.9)*2.9;d<hi;d+=2.9)b.box('steel',d,shift(d)+s*.19,.61,.062,1.03,.069,0x737875)
     for(let d=Math.ceil(from/6)*6;d<to;d+=6){
       const base=rise(d)-.56
       b.box('cement',d,shift(d),base/2,.17,.42-base,.24,0x83827c)
@@ -282,6 +285,8 @@ export function gyeongwonYardShoulder(b:Batch,a:number,z:number,side:number,axis
   const width=(d:number)=>Math.abs(limit(d)-axis(d))*.5
   b.sweep('stone',a,z,[[-1,-3.32],[-1,-.489],[1,-.489],[1,-3.32]],0x8b8069,1.54,1.6,
     centre,undefined,false,width,0,bankFoot(b,centre,width,3.32))
+  // Beside the cutting the shoulder ends at its wall.
+  if(section.tracks===wang&&side===c.dir&&(mid-section.station.d)*c.dir< -298)return true
   b.sweep('stone',a,z,[[0,-.49],[side*.71,-.54],[side*3.76,-3.32]],0x887862,1.8,1.55,
     limit,undefined,false,undefined,0,bankFoot(b,limit,undefined,3.32))
   return true

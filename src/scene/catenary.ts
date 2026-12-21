@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {withJoins} from './yard-joins.ts'
 import type {Course} from '../course.ts'
 import type {Batch} from './geometry.ts'
 import {sharedRoute} from '../seoul/track-spacing.ts'
@@ -440,6 +441,7 @@ function cheongdamPortal(b:Batch,d:number,gap:number,remaining:number){
 export function support(b:Batch,d:number,rails:number[],left:number,right:number){
   if(!b.course.line.train.wire||rigidSection(b.course,d))return
   const c=b.course,station=c.nearest(d)
+  ;({rails,left,right}=withJoins(c,d,rails,left,right))
   const deckRange=crossing(c)
   if(deckRange&&rails.length===2&&(d-deckRange.bridge)*c.dir>=0&&(deckRange.south-d)*c.dir>=0){
     return cheongdamPortal(b,d,rails[1],(deckRange.south-d)*c.dir)

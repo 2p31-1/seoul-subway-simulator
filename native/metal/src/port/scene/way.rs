@@ -36,6 +36,7 @@ use super::terminal_markers::terminal_markers;
 use super::turnout::{Axis, platform_end, platform_reach, rail_centre, switches, turnout_end};
 use super::verge::{dangsan_wall, grass_clump, trim_grass, verge};
 use super::wayside::{Lamps, wayside};
+use super::yard_joins::{draw_joins, join_openings};
 use super::yard_supplies::yard_supplies;
 use super::yeongdeungpo::yeongdeungpo_yard;
 use super::yeongjong::{yeongjong_bridge, yeongjong_span};
@@ -1245,6 +1246,9 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
         let upper = c.surface_level(d) - p.y;
         let river = c.track.water.iter().flatten().any(|&[q, r]| d > q - 10. && d < r + 10.);
         for s in [-1., 1.] {
+            if !join_openings(c, d, d + 0.01, s).is_empty() {
+                continue;
+            }
             let x = (if s < 0. { left(d) - 2.83 } else { right(d) + 2.83 });
             if upper > -0.8 {
                 b.box_(Mat::CEMENT, d, x, (upper - 0.8) * 0.5, 0.38, upper + 1.6, span, 0x958d82);
@@ -1279,12 +1283,8 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
     } else if !river_span && !jungang && !open_bank && c.line.code.starts_with("K") {
         rail_bank(b, a, z, &left, &right);
     }
-    for side in [-1., 1.] {
+    let flank = |side: f64, x0: Axis, a: f64, z: f64| {
         let edge = side * 2.48;
-        let x0: Axis = if side == -1. { &left } else { &right };
-        if north_axes.as_ref().is_some_and(|n| n.iter().any(|x| side * (x - x0(mid)) > 1.)) {
-            continue;
-        }
         if c.line.code == "K9" && yard.stop.code == "901" && js::abs(mid - yard.d) < 390. {
             // The throat at Gimpo depot shares an at-grade ballast bed with the sidings.
             let x = side * 2.4;
@@ -1298,20 +1298,20 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
                 2.,
                 Sweep { shift: Some(x0), ..Sweep::default() },
             );
-            continue;
+            return;
         }
         // Jungang's special deck supplies the slab and piers, not its screens.
         // Draw the wall only (no bank planting), in place of the generic curb.
         if !open_bank && !river_span && c.line.code.starts_with("K") && (dangsan_wall(b, a, z, side, x0) || verge(b, a, z, side, x0, true))
         {
-            continue;
+            return;
         }
         if open_bank {
             if c.line.code == "Kc" && gyeongwon_shoulder(b, a, z, side, x0) {
-                continue;
+                return;
             }
             if suburban_bank(b, a, z, side, x0) {
-                continue;
+                return;
             }
             let q = side * 2.69;
             b.sweep_with(
@@ -1339,7 +1339,7 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
                     Sweep { shift: Some(x0), ..Sweep::default() },
                 );
             }
-            continue;
+            return;
         }
         b.sweep_with(
             Mat::CEMENT,
@@ -1364,6 +1364,27 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
             );
         }
         interval(a, z, 2.4, &mut |d, _| b.box_(Mat::STEEL, d, x0(d) + edge, 1.02, 0.05, 0.5, 0.05, 0x6b7073), 0.);
+    };
+    for side in [-1., 1.] {
+        let x0: Axis = if side == -1. { &left } else { &right };
+        if north_axes.as_ref().is_some_and(|n| n.iter().any(|x| side * (x - x0(mid)) > 1.)) {
+            continue;
+        }
+        // Leave the edge open where a siding runs in.
+        let mut from = a;
+        let mut openings = join_openings(c, a, z, side);
+        js::sort_by(&mut openings, |p, q| p[0] - q[0]);
+        for [p, q] in openings {
+            if p - from > 0.05 {
+                flank(side, x0, from, p);
+            }
+            from = js::max(from, q);
+        }
+        if from == a {
+            flank(side, x0, a, z);
+        } else if z - from > 0.05 {
+            flank(side, x0, from, z);
+        }
     }
     if c.line.code.starts_with("K") {
         supports(a, z, |d, _| {
@@ -1482,7 +1503,12 @@ fn portal(b: &Batch, d: f64, narrow: bool, out: f64) {
         b.box_(Mat::CEMENT, d, x, h / 2., 0.96, h + 1., 0.55, 0x88827d);
         b.box_(Mat::RUBBER, d, x, h * 0.5, 1.04, h - 1.3, 0.57, 0x333847);
     }
-    if narrow {
+    if narrow && js::truthy(out) && c.line.code.starts_with("K") {
+        // The return road enters a bore of its own. Only its dark mouth and the
+        // pier between the two are modelled.
+        b.box_(Mat::RUBBER, d - out * 0.6, wall + other / 2., h / 2., other, h + 1., 0.12, 0x090b0d);
+        b.box_(Mat::CEMENT, d, wall + 0.12, h / 2., 0.3, h + 1., 0.5, 0x7f7a74);
+    } else if narrow {
         b.box_(Mat::LINER, d, other, h / 2., js::max(0.1, other), h + 1., 0.45, 0x7a736e);
     }
     b.box_(Mat::CEMENT, d, other / 2., h + 0.85, other + 2. * wall + 4.5, 1.78, 0.7, 0x7a7c78);
@@ -1806,6 +1832,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64) -> Option<Lamps> {
                 yeongjong_bridge(b, start, end, sea);
             } else {
                 viaduct(b, start, end);
+                draw_joins(b, start, end);
             }
         }
     }
@@ -2274,6 +2301,7 @@ mod tests {
                     planting_clear: Box::new(|x, z, w| (x * 7.3 + z * 3.1).abs() % 5. > w * 0.5),
                     ground: Some(Box::new(|x, z| 8. + 6. * js::sin(x * 0.01) * js::cos(z * 0.013))),
                     rail_pier_clear: Some(Box::new(|x, z, _| ((x / 9.).floor().abs() + (z / 7.).floor().abs()) % 3. != 0.)),
+                    joins: None,
                 },
             );
             cells.extend(list.iter().filter(|k| whole || **k % 2. == 0.).map(|k| build(*k)));

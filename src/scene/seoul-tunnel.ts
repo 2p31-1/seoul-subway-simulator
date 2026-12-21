@@ -234,7 +234,8 @@ export function seoulTunnel(b:Batch,a:number,z:number,tube:boolean){
         b.rod('rubber',b.coord(d,mid+x*span,y),b.coord(d,mid+u*span,v),tube?.013:.017,0x504f4b)
         if(tube&&(j+i%2*2)%4===0){
           const end=d+1.5
-          b.rod('rubber',b.coord(d,x,y),b.coord(end,x,y),.012,0x565650)
+          // The two bores swap sides at Namtaeryeong. A cable ends there.
+          if(b.course.layoutSign(d)===b.course.layoutSign(end))b.rod('rubber',b.coord(d,x,y),b.coord(end,x,y),.012,0x565650)
         }
       }
     })

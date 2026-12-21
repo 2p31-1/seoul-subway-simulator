@@ -358,11 +358,16 @@ fn cutting(b: &Batch, yard: &Yard, a: f64, z: f64) {
             2.,
             Sweep { shift: Some(&shift), height: Some(&|d, _x, h| if h == -1.9 { h + rise(d) } else { h }), ..Sweep::default() },
         );
+        // The tail track 1465570749 crosses this edge on its way in.
+        let gate = st.d - 309. * c.dir;
+        let open = s == -c.dir;
+        let lo = if open && c.dir < 0. { js::max(from, gate) } else { from };
+        let hi = if open && c.dir > 0. { js::min(to, gate) } else { to };
         for h in [0.35, 0.71, 1.08] {
             b.sweep_with(
                 Mat::STEEL,
-                from,
-                to,
+                lo,
+                hi,
                 &[P(s * 0.18, h), P(s * 0.18, h + 0.044), P(s * 0.23, h + 0.044)],
                 0x828786,
                 2.,
@@ -370,7 +375,7 @@ fn cutting(b: &Batch, yard: &Yard, a: f64, z: f64) {
                 Sweep { shift: Some(&shift), ..Sweep::default() },
             );
         }
-        for d in js::upto((from / 2.9).ceil() * 2.9, to, 2.9) {
+        for d in js::upto((lo / 2.9).ceil() * 2.9, hi, 2.9) {
             b.box_(Mat::STEEL, d, shift(d) + s * 0.19, 0.61, 0.062, 1.03, 0.069, 0x737875);
         }
         for d in js::upto((from / 6.).ceil() * 6., to, 6.) {
@@ -609,6 +614,10 @@ pub fn gyeongwon_yard_shoulder(b: &Batch, a: f64, z: f64, side: f64, axis: Axis)
         1.6,
         Sweep { shift: Some(&centre), stretch: Some(&width), height: Some(&bank_foot(b, &centre, Some(&width), 3.32)), ..Sweep::default() },
     );
+    // Beside the cutting the shoulder ends at its wall.
+    if !section.seob && side == c.dir && section.along(c, mid) < -298. {
+        return true;
+    }
     b.sweep_with(
         Mat::STONE,
         a,
@@ -670,6 +679,7 @@ pub(crate) mod fixture {
                     planting_clear: Box::new(|x, _, w| ((x + w) / 37.).floor() % 5. != 0.),
                     ground: Some(Box::new(ground)),
                     rail_pier_clear: None,
+                    joins: None,
                 },
             );
         }

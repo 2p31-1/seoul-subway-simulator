@@ -7,42 +7,18 @@
 //   swerve opposite bends of under 4 degrees that undo each other within 240 m
 //   tight  radius under 250 m away from a platform
 // These are comparison bins, not railway limits.
-import {readFileSync,readdirSync} from 'node:fs'
-import {gunzipSync} from 'node:zlib'
 import {pathToFileURL} from 'node:url'
 import {resolve} from 'node:path'
 import db from '../../public/data/seoul.json' with {type:'json'}
 import {Course} from '../../src/course.ts'
-import {departure,routes} from '../../src/seoul/network.ts'
-import {guroLocal} from '../../src/seoul/guro-profile.ts'
+import {departure} from '../../src/seoul/network.ts'
+import {journeys} from './journeys.mjs'
 
 const options=process.argv.slice(2)
 const take=name=>{const i=options.indexOf(name);return i<0?undefined:options.splice(i,2)[1]}
 const base=take('--base')
 const older=base?{...await import(pathToFileURL(resolve(base,'src/course.ts'))),...await import(pathToFileURL(resolve(base,'src/seoul/network.ts')))}:undefined
 const keys=options.filter(key=>!key.startsWith('--')),listing=options.includes('--spots')
-const selected=key=>!keys.length||keys.includes(key)
-function* journeys(){
-  for(const key of Object.keys(routes).filter(selected)){
-    const end=key==='K9X'?db.K9.stops.length-2:db[key].stops.length-1
-    for(const dir of [1,-1])yield {key,dir,start:dir===1||key==='K2'?0:end}
-  }
-  if(!options.includes('--services'))return
-  const url=new URL('../../public/data/service/',import.meta.url),seen=new Set()
-  for(const file of readdirSync(url).filter(f=>f.endsWith('.bin')).sort()){
-    const runs=JSON.parse(gunzipSync(readFileSync(new URL(file,url))))
-    for(const run of runs){
-      const [,type,key,dir,stops]=run
-      if(!selected(key)||type==='일반'&&!guroLocal({run}))continue
-      const branch=key==='Kd'&&stops.some(([i])=>db[key].stops[i][1]==='오이도')
-      const pass=key.startsWith('Kc')&&stops.some(([i,arrival],j)=>j>0&&!arrival&&db[key].stops[i][0]==='K119')
-      const id=JSON.stringify([key,type,dir,branch,pass])
-      if(seen.has(id))continue
-      seen.add(id)
-      yield {key,dir,start:stops[0][0],booking:{run,runs:[],day:Number(file.at(-5)),at:0}}
-    }
-  }
-}
 const step=2,degree=Math.PI/180
 function shape(c){
   const n=Math.floor(c.length/step),k=new Float64Array(n+1)
@@ -89,7 +65,7 @@ function shape(c){
 }
 const total={cases:0,km:0,before:{variation:0,sharp:0,swerves:0},after:{variation:0,sharp:0,swerves:0},maxOffset:0,errors:0}
 const round=(x,n=2)=>+x.toFixed(n)
-for(const {key,dir,start,booking} of journeys()){
+for(const {key,dir,start,booking} of journeys(keys,options.includes('--services'))){
   const {tracks,plan}=departure(db,key,start,dir,booking)
   const c=new Course(plan.line,dir,tracks)
   let old

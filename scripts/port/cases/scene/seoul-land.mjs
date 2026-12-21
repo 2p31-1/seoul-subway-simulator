@@ -4,7 +4,6 @@ import {loadHanWater,riverCover} from '../../../../src/scene/riverside.ts'
 import {decodeCover} from '../../../../src/seoul/cover.ts'
 import {unzip} from '../../../../src/city.ts'
 import {random} from '../../../../src/scene/geometry.ts'
-import {mountainSection} from '../../../../src/scene/mountain-tunnel.ts'
 import {yongsanTracks} from '../../../../src/scene/yongsan-tracks.ts'
 import {gyeongwonCutting} from '../../../../src/scene/gyeongwon-yard.ts'
 import {seobinggoRoadCut} from '../../../../src/scene/gyeongwon-road.ts'
@@ -22,8 +21,6 @@ const terrain=(route,from=0,dir=1)=>async()=>{
   const nodes=new Map()
   gyeongwonCutting(c,nodes)
   if(c.line.code==='Kc'&&c.stations.some(s=>s.stop.code==='K113'))seobinggoRoadCut(nodes)
-  const mountain=[]
-  for(let d=-128;d<c.length+128;d+=24)if(mountainSection(c,d))mountain.push(d)
   land.shapeTerrain()
   // 도로 경사 대신 식으로 깎는다. Rust 시험에도 같은 식이 있다.
   land.roadSurface={cut:(x,z,base)=>Math.min(base,30+(x*3+z*5)%41)}
@@ -40,7 +37,7 @@ const terrain=(route,from=0,dir=1)=>async()=>{
   for(const k of seen)if(land.raster[k])tiles.push(k.split(',').map(Number))
   const each=f=>{const out=[];for(let i=0;i<points.length;i+=2)out.push(f(points[i],points[i+1]));return out}
   const cut=[...land.cut].map(([k,h])=>[...k.split(',').map(Number),h]).sort(order)
-  return {input:{...input,mountain:Float64Array.from(mountain),yongsan:!!yongsanTracks(c),nodes:Float64Array.from(rows(nodes).flat()),
+  return {input:{...input,yongsan:!!yongsanTracks(c),nodes:Float64Array.from(rows(nodes).flat()),
     points:Float64Array.from(points),tiles:Float64Array.from(tiles.flat())},
     output:{cut:Float64Array.from(cut.flat()),nodes:Float64Array.from(rows(land.tunnelNodes).flat()),
       base:Float64Array.from(each((x,z)=>land.roadBase(x,z))),ground:Float64Array.from(each((x,z)=>land.ground(x,z))),

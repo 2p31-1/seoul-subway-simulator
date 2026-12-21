@@ -21,7 +21,6 @@ use super::hanyang_yard::{Overlay, hanyang_overlay};
 pub use super::land::{Land, SideTrack, Surface};
 use super::land::{Cell, TerrainNodes, Towers, TunnelNode, Yards};
 use super::magok::banghwa_deck;
-use super::mountain_tunnel::mountain_section;
 use super::oksu_bank::{oksu_ground, oksu_rail_level};
 use super::oksu_station::oksu_mapped;
 use super::oryu_yard::oryu_mapped_yard;
@@ -34,6 +33,8 @@ use super::ttukseom::ttukseom_roads;
 use super::verge::{VergeLand, set_verge_land};
 use super::woodland::{self, Woodland};
 use super::daebang::{daebang_cut, daebang_rail, underpass_roof};
+use super::wayside::road_axes;
+use super::yard_joins::{yard_joins, Join, Piece, YardMap};
 use super::yeongdeungpo::yeongdeungpo_mapped;
 use super::yongsan_north_yard::yongsan_north_mapped;
 use super::yongsan_tracks::{YongsanPoint, yongsan_tracks};
@@ -52,9 +53,7 @@ use std::sync::{Arc, LazyLock, OnceLock};
 const SIZE: f64 = 4096.;
 
 /// What the cuts need to know from the modules of the line.
-pub struct Rails<'a> {
-    /// `mountainSection(c, d)`.
-    pub mountain: &'a (dyn Fn(f64) -> bool + Sync),
+pub struct Rails {
     /// `anyangX(z)`, the middle of the Anyangcheon at Guil.
     pub anyang_x: fn(f64) -> f64,
     /// Whether the line has the tracks of the Yongsan junction.
@@ -107,7 +106,7 @@ impl Heights {
         let mut out = Self { raster: raster.clone(), cut: KeyMap::default(), nodes: rails.nodes };
         let water = |x: f64, z: f64| is_water(cover, rails.anyang_x, x, z);
         out.cut_rivers(c, &water);
-        out.cut_railway(c, rails.mountain);
+        out.cut_railway(c);
         out.level_yeongdeungpo(c);
         // The local DEM includes the bridge deck and surrounding ramps.
         // Lower the bed under the narrow Anyangcheon channel at Guil only.
@@ -173,7 +172,7 @@ impl Heights {
             }
         }
     }
-    fn cut_railway(&mut self, c: &Course, mountain: &dyn Fn(f64) -> bool) {
+    fn cut_railway(&mut self, c: &Course) {
         let code = &*c.line.code;
         let (cheongdam, central) = (code == "K7", code == "Kc");
         let stop = |code: &str| c.stations.iter().find(|s| s.stop.code == code).filter(|_| central).map(|s| s.d);
@@ -195,9 +194,10 @@ impl Heights {
             if tunnel && !near_portal(d, 480.) {
                 continue;
             }
-            // The campus paths climb over the Wangsimni tunnel. Cutting the
-            // whole hill to rail elevation leaves its roof exposed from above.
-            if tunnel && (mountain(d) || c.closed_circuit() && c.nearest(d).stop.code == "209") {
+            // Cutting the ground over a tunnel to rail elevation leaves its
+            // roof exposed from above. Mask the inside instead, and cut only
+            // right behind the mouth.
+            if tunnel {
                 self.tunnel_clearance(c, d);
                 if !near_portal(d, 24.) {
                     continue;
@@ -571,7 +571,7 @@ impl SeoulLand {
             seobinggo_road_cut(&mut nodes);
         }
         let hub = yongsan_tracks(c);
-        let rails = Rails { mountain: &|d| mountain_section(c, d), anyang_x, yongsan: hub.is_some(), nodes };
+        let rails = Rails { anyang_x, yongsan: hub.is_some(), nodes };
         let heights = Arc::new(Heights::new(c, &data.raster, &cover.cover, rails));
         let roads = line_roads(c, data);
         let base = heights.clone();
@@ -604,11 +604,12 @@ impl SeoulLand {
     }
     /// Let the verges of the track ask this land, for as long as it exists.
     pub fn attach_verges(self: &Arc<Self>) {
-        let [planting, ground, pier] = [(); 3].map(|_| Arc::downgrade(self));
+        let [planting, ground, pier, joins] = [(); 4].map(|_| Arc::downgrade(self));
         set_verge_land(&self.course, VergeLand {
             planting_clear: Box::new(move |x, z, w| planting.upgrade().is_none_or(|l| l.planting_clear(x, z, w))),
             ground: Some(Box::new(move |x, z| ground.upgrade().map_or(0., |l| l.ground(x, z)))),
             rail_pier_clear: Some(Box::new(move |x, z, r| pier.upgrade().is_none_or(|l| l.rail_pier_clear(x, z, r, false)))),
+            joins: Some(Box::new(move |i, j, near| joins.upgrade().map_or(vec![], |l| l.joins((i, j), near)))),
         });
     }
     /// `roofAt`, known once the city is there.
@@ -686,6 +687,17 @@ impl SeoulLand {
         let (y, h) = lead.unwrap_or_else(|| (level(x, z), level(u, v)));
         let sunk = (y - h).abs() > 0.18 * length || js::min(y, h) < 6. && self.water(cx, cz);
         (!sunk && !self.on_junction(cx, (y + h) / 2. + 0.593, cz)).then_some(SideTrack { x, z, u, v, y, h })
+    }
+    /// Sidings of one tile that run on into the player's formation.
+    pub fn joins(&self, (i, j): Cell, near: f64) -> Vec<Join> {
+        let c = &*self.course;
+        let shown = |row| self.side_track(row).map(|SideTrack { x, z, u, v, y, h }| Piece { x, z, u, v, y, h });
+        let fouls = |[x, z, u, v]: [f64; 4]| {
+            let (dx, dz) = (u - x, v - z);
+            self.envelope.floor((x + u) / 2., (z + v) / 2., 5., js::hypot(&[dx, dz]), -js::atan2(dx, dz)) != f64::NEG_INFINITY
+        };
+        let map = YardMap { yards: &self.data.yards, shown: &shown, fouls: &fouls };
+        yard_joins(c, &map, i, j, near, &|d| road_axes(c, d, false))
     }
     /// The mapped side tracks of a 250 m cell.
     pub fn sidetracks(&self, b: &Batch, cell: Cell) {
@@ -835,6 +847,7 @@ impl Land for SeoulLand {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::scene::yard_joins::{draw_joins, join_axes, join_openings, joins_between};
     use crate::oracle::{Value, check, course, joined, model};
     use std::collections::HashSet;
 
@@ -846,13 +859,11 @@ pub(crate) mod tests {
         let cover = water.river_cover(&Cover::open()).cover;
         check("scene/seoul-land", |_, input| {
             let c = course(input);
-            let mountain = input["mountain"].nums();
             let node = |row: &[f64]| {
                 let key = (row[0] as i32, row[1] as i32);
                 (key, TunnelNode { range: row[2], x: row[3], y: row[4], inside: row[5] })
             };
             let heights = Heights::new(&c, &raster, &cover, Rails {
-                mountain: &|d| mountain.contains(&d),
                 anyang_x,
                 yongsan: input["yongsan"].bool(),
                 nodes: input["nodes"].nums().chunks_exact(6).map(node).collect(),
@@ -911,7 +922,26 @@ pub(crate) mod tests {
                 model(&b.finish(), &kit)
             };
             let decks = |(n, cell): (usize, &Cell)| model(&land.bridge_spans(&kit, *cell, n % 2 == 1), &kit);
+            land.attach_verges();
+            let mut joins = vec![];
+            for d in js::upto(0., c.length, 600.) {
+                joins.extend(joins_between(&c, d, d + 600.).into_iter().filter(|j| j.points[0][0] >= d || d == 0.));
+            }
+            let numbers = |j: &Join| {
+                let tail = [j.rise[0], j.rise[1], j.side, j.merges as u8 as f64];
+                Value::from([j.points.concat(), tail.to_vec()].concat())
+            };
+            let laid = |j: &Join| {
+                let b = Batch::new(&c, &kit, "");
+                draw_joins(&b, j.points[0][0] - 5., j.points[0][0] + 55.);
+                model(&b.finish(), &kit)
+            };
+            let openings = |j: &Join| Value::from(join_openings(&c, j.points[0][0] - 5., j.points[0][0] + 55., j.side));
             Value::object([
+                ("joins", Value::List(joins.iter().map(numbers).collect())),
+                ("axes", Value::List(joins.iter().map(|j| join_axes(&c, j.points[1][0]).into()).collect())),
+                ("openings", Value::List(joins.iter().map(openings).collect())),
+                ("laid", joins.iter().take(10).map(laid).collect::<Vec<_>>().into()),
                 ("ground", Value::F64(points.iter().map(|p| land.ground(p.0, p.1)).collect())),
                 ("clear", flags(&|x, z| land.planting_clear(x, z, 6.))),
                 ("pier", flags(&|x, z| land.rail_pier_clear(x, z, 1.3, true))),
@@ -967,7 +997,7 @@ pub(crate) mod tests {
             time("heights", 1, || {
                 let mut nodes = TerrainNodes::new();
                 gyeongwon_cutting(&c, &mut nodes);
-                let rails = Rails { mountain: &|d| mountain_section(&c, d), anyang_x, yongsan: code == "K1", nodes };
+                let rails = Rails { anyang_x, yongsan: code == "K1", nodes };
                 Heights::new(&c, &data.raster, &land.cover.cover, rails)
             });
             let (base, clear) = (land.surface.heights.clone(), envelope.clone());

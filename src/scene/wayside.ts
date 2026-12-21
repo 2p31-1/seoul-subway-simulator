@@ -5,6 +5,13 @@ import {aspectFor,gyeonginRoad,type Aspect,type Road} from './signal-traffic.ts'
 import {sharedRoute} from '../seoul/track-spacing.ts'
 import {Batch,HALF,PI} from './geometry.ts'
 import {hanLayout,hanSiding,onHan} from './han.ts'
+import {susaekRails} from './arex-west.ts'
+import {guroLayout} from './guro-yard.ts'
+import {gyeongwonExtra} from './gyeongwon-yard.ts'
+import {incheonSpur} from './incheon-terminal.ts'
+import {joinAxes} from './yard-joins.ts'
+import {yeongdeungpoLayout} from './yeongdeungpo.ts'
+import {yongsanNorthAxes} from './yongsan-north-yard.ts'
 import {gapAt,isTube,sidingAt} from './way.ts'
 import {platformReach,railCentre} from './turnout.ts'
 import {sitesIn,type Signal,type Beacon} from './waysidePlan.ts'
@@ -35,14 +42,27 @@ function runningAxis(c:Course,d:number,reverse:boolean){
   if(gap<3.65)return
   return gap
 }
+// Every road beside the player's in this cross section, whichever model
+// draws it. A mast has to stand clear of all of them.
+export function roadAxes(c:Course,d:number,joins=true):number[]{
+  const han=hanLayout(c,d)
+  if(han)return [...han.positions,...hanSiding(c,d)]
+  const north=yongsanNorthAxes(c,d)
+  if(north)return north
+  const st=c.nearest(d)
+  if(st.stop.code==='139'&&c.line.code.startsWith('K1')&&Math.abs(d-st.d)<475)return yeongdeungpoLayout(c,st,d)
+  const guro=guroLayout(c,d)
+  if(guro)return guro.positions
+  const gap=gapAt(c,d),extra=sidingAt(c,d)
+  return [0,gap,extra,gap-extra,...gyeongwonExtra(c,d),...susaekRails(c,d),...incheonSpur(c,d),...(joins?joinAxes(c,d):[])]
+}
 export function postPosition(c:Course,d:number,reverse:boolean,margin:number,height=c.line.train.height,adjacent=false){
   let axis=runningAxis(c,d,reverse)
   if(axis===undefined)return
   const s=reverse?1:-1
-  const han=hanLayout(c,d)
-  const gap=gapAt(c,d),extra=sidingAt(c,d)
+  const extra=sidingAt(c,d)
   if(adjacent)axis-=s*extra
-  const rails=han?[...han.positions,...hanSiding(c,d)]:[0,gap,extra,gap-extra]
+  const rails=roadAxes(c,d)
   // Allow for the tilt of the coach at the top of the board or signal
   // and its end overhang on a curve. The U Line has a narrow guideway.
   const train=c.line.train,val=train.code==='Kj'

@@ -38,6 +38,7 @@ import {gyeongwonExtra} from './gyeongwon-yard.ts'
 import {gwangmyeongLayout} from './gwangmyeong.ts'
 import {bufferSite} from './buffer-stop.ts'
 import {endOfTrack} from './buffer-stop-model.ts'
+import {drawJoins,joinOpenings} from './yard-joins.ts'
 import {daebangUnderpass} from './daebang.ts'
 import {noryangjinMarket} from './noryangjin-market.ts'
 import {yardSupplies} from './yard-supplies.ts'
@@ -557,6 +558,7 @@ export function viaduct(b:Batch,a:number,z:number){
     const upper=c.surfaceLevel(d)-p.y
     const river=c.track.water?.some(([q,r])=>d>q-10&&d<r+10)
     for(const s of [-1,1]){
+      if(joinOpenings(c,d,d+.01,s).length)continue
       const x=s<0?left(d)-2.83:right(d)+2.83
       if(upper>-.8){
         b.box('cement',d,x,(upper-.8)*.5,.38,upper+1.6,span,0x958d82)
@@ -580,23 +582,21 @@ export function viaduct(b:Batch,a:number,z:number){
   if(deck)railViaduct(b,a,z,left,right,suburban)
   else if(!riverSpan&&!jungang&&!openBank&&c.line.code.startsWith('K'))
     railBank(b,a,z,left,right)
-  for(const side of [-1,1]){
+  const flank=(side:number,x0:(d:number)=>number,a:number,z:number)=>{
     const edge=side*2.48
-    const x0=side===-1?left:right
-    if(northAxes?.some(x=>side*(x-x0(mid))>1))continue
     if(c.line.code==='K9'&&yard.stop.code==='901'&&Math.abs(mid-yard.d)<390){
       // The throat at Gimpo depot shares an at-grade ballast bed with the sidings.
       const x=side*2.4
       b.sweep('stone',a,z,[[x-1.1,-.49],[x+1.1,-.49]],0x918471,1.8,2,x0)
-      continue
+      return
     }
     // Jungang's special deck supplies the slab and piers, not its screens.
     // Draw the wall only (no bank planting), in place of the generic curb.
     if(!openBank&&!riverSpan&&c.line.code.startsWith('K')&&
-      (dangsanWall(b,a,z,side,x0)||verge(b,a,z,side,x0,true)))continue
+      (dangsanWall(b,a,z,side,x0)||verge(b,a,z,side,x0,true)))return
     if(openBank){
-      if(c.line.code==='Kc'&&gyeongwonShoulder(b,a,z,side,x0))continue
-      if(suburbanBank(b,a,z,side,x0))continue
+      if(c.line.code==='Kc'&&gyeongwonShoulder(b,a,z,side,x0))return
+      if(suburbanBank(b,a,z,side,x0))return
       const q=side*2.69
       b.sweep('cement',a,z,[[q-.22,-.42],[q-.22,-.19],[q+.22,-.19],[q+.22,-.42]],0xb5afa1,1,2,x0)
       interval(a,z,1.54,d=>b.box('base',d,x0(d)+q,-.18,.44,.025,.021,0x413e36))
@@ -605,11 +605,23 @@ export function viaduct(b:Batch,a:number,z:number){
         const x=side*4
         b.sweep('steel',a,z,[[x,y-.019],[x,y+.019],[x+.032,y+.019]],0x888782,1,2,x0)
       }
-      continue
+      return
     }
     b.sweep('cement',a,z,[[edge,-.4,.7],[edge,.83],[edge+side*.23,.83],[edge+side*.23,-.4]],0xdadbd7,2,2.5,x0)
     for(const y of [1.02,1.23])b.sweep('steel',a,z,[[edge,y-.03],[edge,y+.03],[edge+.04,y+.03]],0xbec6c6,1,2,x0)
     interval(a,z,2.4,d=>b.box('steel',d,x0(d)+edge,1.02,.05,.5,.05,0x6b7073))
+  }
+  for(const side of [-1,1]){
+    const x0=side===-1?left:right
+    if(northAxes?.some(x=>side*(x-x0(mid))>1))continue
+    // Leave the edge open where a siding runs in.
+    let from=a
+    for(const [p,q] of joinOpenings(c,a,z,side).sort((p,q)=>p[0]-q[0])){
+      if(p-from>.05)flank(side,x0,from,p)
+      from=Math.max(from,q)
+    }
+    if(from===a)flank(side,x0,a,z)
+    else if(z-from>.05)flank(side,x0,from,z)
   }
   if(c.line.code.startsWith('K')){
     supports(a,z,d=>{
@@ -687,7 +699,12 @@ function portal(b:Batch,d:number,narrow:boolean,out=0){
     b.box('cement',d,x,h/2,.96,h+1,.55,0x88827d)
     b.box('rubber',d,x,h*.5,1.04,h-1.3,.57,0x333847)
   }
-  if(narrow)b.box('liner',d,other,h/2,Math.max(.1,other),h+1,.45,0x7a736e)
+  if(narrow&&out&&c.line.code.startsWith('K')){
+    // The return road enters a bore of its own. Only its dark mouth and the
+    // pier between the two are modelled.
+    b.box('rubber',d-out*.6,wall+other/2,h/2,other,h+1,.12,0x090b0d)
+    b.box('cement',d,wall+.12,h/2,.3,h+1,.5,0x7f7a74)
+  }else if(narrow)b.box('liner',d,other,h/2,Math.max(.1,other),h+1,.45,0x7a736e)
   b.box('cement',d,other/2,h+.85,other+2*wall+4.5,1.78,.7,0x7a7c78)
   b.box('steel',d,other/2,h-.11,other+2*wall,.15,.18,0x403732)
   if(out&&!narrow&&c.line.code.startsWith('K'))exposedPortal(b,d,out,wall,other,h)
@@ -839,7 +856,10 @@ function trackSpan(b:Batch,a:number,z:number){
       if(underground)tunnel(b,start,end,tube)
       else if(c.line.code==='K8'&&st.stop.code==='821')namwiryeApproach(b,start,end,st)
       else if(sea&&mid>=sea.a&&mid<=sea.b)yeongjongBridge(b,start,end,sea)
-      else viaduct(b,start,end)
+      else{
+        viaduct(b,start,end)
+        drawJoins(b,start,end)
+      }
     }
   }
   for(const {d,out} of transitions){
