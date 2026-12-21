@@ -85,7 +85,8 @@ export class Game {
     // Early enough to brake, and before the warning if there was one.
     const at=s.derailment.began??s.elapsed
     const to=this.past.findLast(p=>at-p.elapsed>=9&&p.derailRisk<.05)??this.past[0]
-    if(!to)return
+    // Nothing to go back to so soon after the departure.
+    if(!to){this.host.restart(s.mode,this.plan);return}
     this.past=this.past.slice(0,this.past.indexOf(to))
     s.restore(to)
     s.notch=0

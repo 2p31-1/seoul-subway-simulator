@@ -514,7 +514,10 @@ impl Game {
         // Early enough to brake, and before the warning if there was one.
         let to = self.past.iter().rposition(|p| at - p.elapsed >= 9. && p.derail_risk < 0.05).unwrap_or(0);
         self.past.truncate(to + 1);
-        let Some(to) = self.past.pop_back() else { return };
+        let Some(to) = self.past.pop_back() else {
+            // Nothing to go back to so soon after the departure.
+            return self.effects.push(Effect::Restart(self.sim.mode, self.sim.plan.clone()));
+        };
         self.sim = to;
         self.sim.notch = 0;
         (self.after, self.rate) = (0., 1.);

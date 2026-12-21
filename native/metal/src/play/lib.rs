@@ -380,7 +380,10 @@ impl Session {
         }
         // The sound heeds no other keys.
         let command = command && (system || code != "KeyM");
-        Key::parse(code).is_some_and(|key| self.key(scene, KeyPress { key, repeat, shift, command }, down))
+        // These two only have a meaning after a derailment.
+        let fallen = self.game().is_some_and(|g| g.sim.derailment.is_some());
+        let key = Key::parse(code).filter(|key| fallen || !matches!(key, Key::Enter | Key::Backspace));
+        key.is_some_and(|key| self.key(scene, KeyPress { key, repeat, shift, command }, down))
     }
     /// The window is hidden.
     pub fn hide<S: Scene>(&mut self, mut scene: Option<&mut S>) {

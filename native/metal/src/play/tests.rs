@@ -280,6 +280,53 @@ fn an_accident_ends_the_trip_with_a_report() {
     assert!(p.sim().derailment.is_none() && p.session.riding());
 }
 
+/// The buttons of the replay, and back to the drive before the accident.
+#[test]
+fn an_accident_can_be_watched_and_undone() {
+    for (width, height, touch) in [(1440., 810., false), (390., 844., true), (844., 390., true)] {
+        // The start screen of a low window has to be scrolled to its button.
+        let mut p = Player::new(width, 1300.);
+        let insets = if touch { [47., 0., 34., 0.] } else { [0.; 4] };
+        p.session.ui.resize(Window { width, height: 1300., scale: 1. }, touch, insets);
+        p.run(0.2);
+        p.click("직접 운전");
+        p.session.ui.resize(Window { width, height, scale: 1. }, touch, insets);
+        let sim = &mut p.session.ride.as_mut().unwrap().game.sim;
+        (sim.phase, sim.position, sim.speed, sim.doors) = (Phase::Driving, sim.position + 300., 20., 0.);
+        p.run(4.);
+        let at = p.sim().position;
+        p.session.ride.as_mut().unwrap().game.sim.derail(Cause::Overspeed, 0, 1.);
+        p.run(0.5);
+        for line in ["이전으로 돌아가기", "나가기", "추적", "측면", "위에서", "결과"] {
+            assert!(p.says(line), "{line}: {:#?}", p.session.ui.elements());
+        }
+        let least = if touch { 44. } else { 24. };
+        let mut covered = 0.;
+        for e in p.session.ui.elements() {
+            let [x, y, w, h] = e.rect;
+            assert!(h >= least && x >= 0. && y >= 0. && x + w <= width && y + h <= height, "{e:?}");
+            covered += w * h;
+        }
+        assert!(covered / (width * height) < if touch { 0.17 } else { 0.05 }, "{covered}");
+        p.click("위에서");
+        assert_eq!(p.scene.as_ref().unwrap().mode, Camera::Top);
+        p.press("KeyV");
+        assert_eq!(p.scene.as_ref().unwrap().mode, Camera::Cab);
+        p.press("Digit1");
+        assert_eq!(p.scene.as_ref().unwrap().mode, Camera::Side);
+        p.click("결과");
+        p.run(0.1);
+        assert!(p.says("탈선으로 운행 종료"));
+        assert_eq!(p.scene.as_ref().unwrap().mode, Camera::Scene);
+        p.click("이전으로 돌아가기");
+        p.run(0.1);
+        assert!(p.sim().derailment.is_none() && p.sim().position < at && p.sim().notch == 0 && p.session.riding());
+        assert_eq!(p.scene.as_ref().unwrap().mode, Camera::Cab);
+        // Neither key has a meaning in an ordinary drive.
+        assert!(!p.session.press(p.scene.as_mut(), "Backspace", true, Held::default()));
+    }
+}
+
 #[test]
 fn touch_controls_are_new_in_every_trip() {
     let mut p = Player::new(393., 852.);

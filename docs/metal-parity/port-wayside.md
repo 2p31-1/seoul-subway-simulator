@@ -9,7 +9,7 @@
 | `scene/wayside_boards.rs` | `waysideBoards.ts` | 표지 35종의 그림 |
 | `scene/signal_traffic.rs` | `signal-traffic.ts` | 앞뒤 열차에 따른 현시(R, YY, Y, YG, G) |
 | `scene/train_contact.rs` | `train-contact.ts` | 움직이는 두 편성이 닿은 차량과 방향 |
-| `scene/derailment.rs` | `derailment.ts` | 탈선한 차량의 자세 |
+| `scene/derailment.rs` | `derailment.ts` | 탈선한 차량의 움직임과 파손 정도([탈선 연출](derailment.md)) |
 
 ## 매 프레임 하는 일
 
@@ -31,7 +31,7 @@ cargo test -p seoul-port --release --lib -- scene::wayside scene::signal_traffic
 | `scene/signal_run` | 시각표 열차로 최대 20분씩 45번 달리는 동안 노선 전체 신호등의 색이 바뀐 순간과 색. 운행 계산부터 `write_instances`의 범위까지 이식 코드만 쓴다. 신호등이 없는 노선은 뺐다 |
 | `scene/train_contact` | 상자 모양 차량의 난수 자세 4,000가지 |
 | `scene/contact_trains` | 실제 편성 46종과 일반 열차 6종을 앞뒤·좌우·위아래로 떼며 이분법으로 찾은 접촉 거리. 차체를 고르는 규칙과 크기가 틀리면 거리가 달라진다 |
-| `scene/derailment` | 탈선 252가지에서 10량의 자세 |
+| `scene/derailment` | 5개 자리에서 원인·속도·방향을 바꾼 탈선 24가지씩의 모든 차량 자세, 충격, 파손 정도 |
 
 모두 비트까지 같다(2026년 12월 19일).
 
