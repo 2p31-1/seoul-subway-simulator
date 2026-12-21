@@ -345,16 +345,16 @@
 {"id": "derail-side", "route": "K1S", "dir": 1, "station": "화서", "offset": 600, "speed": 112, "view": "side", "tags": ["derail"], "note": "측면 고정 시점의 마지막 모습", "derail": {"cause": "overspeed", "t": 99}},
 {"id": "derail-top", "route": "K1", "dir": 1, "station": "동두천중앙", "offset": 600, "speed": 90, "view": "top", "tags": ["derail"], "note": "충돌 뒤 위에서 본 모습", "derail": {"cause": "collision", "t": 99}},
 {"id": "derail-drone", "route": "K1S", "dir": 1, "station": "화서", "offset": 600, "speed": 112, "view": "drone", "tags": ["derail"], "note": "지그재그로 꺾인 열차 전체", "derail": {"cause": "overspeed", "t": 5}},
-{"id": "derail-help", "route": "K1S", "dir": 1, "station": "화서", "offset": 600, "speed": 112, "view": "scene", "tags": ["derail"], "note": "결과 장면. 도로에 온 긴급차량", "derail": {"cause": "overspeed", "t": 99, "after": 4.32}},
+{"id": "derail-help", "route": "K1S", "dir": 1, "station": "화서", "offset": 600, "speed": 112, "view": "scene", "tags": ["derail"], "note": "결과 장면. 도로에 온 긴급차량", "derail": {"cause": "overspeed", "t": 99, "after": 4.88}},
 {"id": "derail-tunnel", "route": "K1", "dir": 1, "station": "종로3가", "offset": 300, "speed": 90, "view": "exterior", "tags": ["derail"], "note": "터널 안의 추적 시점과 작업등", "derail": {"cause": "overspeed", "t": 2}},
-{"id": "derail-street", "route": "K1", "dir": 1, "station": "종로3가", "offset": 300, "speed": 90, "view": "scene", "tags": ["derail"], "note": "지하 사고의 결과 장면. 위쪽 도로의 긴급차량", "derail": {"cause": "overspeed", "t": 99, "after": 4.32}},
-{"id": "derail-night", "route": "K1", "dir": 1, "station": "동두천중앙", "offset": 600, "speed": 112, "view": "scene", "tags": ["derail"], "time": "21:00", "note": "야간 결과 장면과 경광등", "derail": {"cause": "overspeed", "t": 99, "after": 4.32}},
+{"id": "derail-street", "route": "K1", "dir": 1, "station": "종로3가", "offset": 300, "speed": 90, "view": "scene", "tags": ["derail"], "note": "지하 사고의 결과 장면. 위쪽 도로의 긴급차량", "derail": {"cause": "overspeed", "t": 99, "after": 4.88}},
+{"id": "derail-night", "route": "K1", "dir": 1, "station": "동두천중앙", "offset": 600, "speed": 112, "view": "scene", "tags": ["derail"], "time": "21:00", "note": "야간 결과 장면과 경광등", "derail": {"cause": "overspeed", "t": 99, "after": 4.88}},
 {"id": "derail-cab", "route": "K1", "dir": 1, "station": "덕계", "offset": 600, "speed": 112, "view": "cab", "tags": ["derail"], "note": "계기가 꺼진 운전실", "derail": {"cause": "overspeed", "t": 4}},
 {"id": "derail-saloon", "route": "K1", "dir": 1, "station": "덕계", "offset": 600, "speed": 112, "view": "passenger", "tags": ["derail"], "note": "깜빡이는 객실등", "derail": {"cause": "overspeed", "t": 1.0}},
 {"id": "derail-dark", "route": "K1S", "dir": 1, "station": "화서", "offset": 600, "speed": 112, "view": "passenger", "tags": ["derail"], "note": "비상등만 남은 객실", "derail": {"cause": "overspeed", "t": 3}},
 {"id": "derail-crash", "route": "K1", "dir": 1, "station": "동두천중앙", "offset": 600, "speed": 90, "view": "exterior", "tags": ["derail"], "note": "충돌 2초 뒤 넘어가는 차량", "derail": {"cause": "collision", "t": 2}},
 {"id": "derail-replay", "route": "K1", "dir": 1, "station": "덕계", "offset": 600, "speed": 112, "view": "exterior", "tags": ["derail", "hud"], "hud": true, "note": "재생 중의 작은 버튼", "derail": {"cause": "overspeed", "t": 3}},
-{"id": "derail-report", "route": "K1S", "dir": 1, "station": "화서", "offset": 600, "speed": 112, "view": "scene", "tags": ["derail", "hud"], "hud": true, "note": "결과 창", "derail": {"cause": "overspeed", "t": 99, "after": 4.32}},
+{"id": "derail-report", "route": "K1S", "dir": 1, "station": "화서", "offset": 600, "speed": 112, "view": "scene", "tags": ["derail", "hud"], "hud": true, "note": "결과 창", "derail": {"cause": "overspeed", "t": 99, "after": 4.88}},
 {"id": "derail-free", "route": "K1", "dir": 1, "station": "덕계", "offset": 600, "speed": 112, "view": "free", "tags": ["derail", "hud"], "hud": true, "note": "재생 중 자유 시점", "derail": {"cause": "overspeed", "t": 4}}
 ]
 }
