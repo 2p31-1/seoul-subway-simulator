@@ -83,7 +83,9 @@ function splitAt(c:Course,d:number){
 const islandWidth=(c:Course,d:number)=>{
   const s=c.nearest(d)
   const length=platformReach(c,s,d-s.d)
-  return (clamp(s.width||8,7.4,11.4)-.92)*(1-smoothstep(length,length+85,Math.abs(d-s.d)))
+  // The roads at Gaehwa close up before the scissors 174 m from the stop.
+  const taper=c.line.code==='K9'&&s.stop.code==='901'?64:85
+  return (clamp(s.width||8,7.4,11.4)-.92)*(1-smoothstep(length,length+taper,Math.abs(d-s.d)))
 }
 export function sidingAt(c:Course,d:number){
   const crossover=gaebongAt(c,d)
@@ -125,7 +127,7 @@ export function gapAt(c:Course,d:number){
   // Delay the return to open-line spacing until the entire platform
   // clears the train, including the longer approach at Bubal.
   const run=d-s.d,extension=platformReach(c,s,run)-s.half
-  const base=spacing(c,extension&&s.stop.code!=='K119'?s.d+Math.sign(run)*Math.max(0,Math.abs(run)-extension):d)
+  const base=spacing(c,extension&&c.line.code==='Kh'?s.d+Math.sign(run)*Math.max(0,Math.abs(run)-extension):d)
   if(s.stop.code==='907'&&c.line.code.startsWith('K9'))return gayangGap(s,d,base,sidingAt(c,d))
   if(s.siding==='outer'||s.siding==='through')return base+2*sidingAt(c,d)
   if(c.line.code==='K1'&&s.stop.code==='161')return incheonGap(c,s,d,base)

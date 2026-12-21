@@ -455,7 +455,11 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         // B3 serves central Seoul and B4 serves Gaehwa and Incheon Airport.
         let gimpo = nine && code == "902" || ke && code == "A05";
         let upper = if nine { down } else { !down };
-        let gayang = nine && code == "907";
+        // Phases 1 and 2 of Line 9 were built for eight cars. Station drawings
+        // (KONEPS 20240909598, file 15: A-411, 501, 711 and 803) dimension
+        // 165 m, centred on the stop. Phase 3 is fitted out for six cars only.
+        // Gaehwa's platform is offset from its stop, see platform_reach.
+        let eight_cars = nine && code.parse::<u32>().is_ok_and(|n| (903..=930).contains(&n));
         let eungbong = on_river("K115");
         let platform_length = if seobinggo {
             Some(206.)
@@ -467,7 +471,7 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             Some(220.)
         } else if gimpo {
             Some(200.)
-        } else if gayang {
+        } else if eight_cars {
             Some(165.)
         } else {
             None
@@ -694,7 +698,7 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             ..Default::default()
         };
         let turned = |inner: bool| if inner { -1. } else { 1. };
-        if gayang {
+        if nine && code == "907" {
             stop.siding = siding.map(Into::into);
             stop.side = turned(inner);
             stop.layout = Some("twin".into());

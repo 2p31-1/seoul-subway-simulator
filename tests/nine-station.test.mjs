@@ -5,6 +5,7 @@ import {departure} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
 import {Station} from '../src/scene/station.ts'
 import {gapAt,sidingAt} from '../src/scene/way.ts'
+import {carCentres} from '../src/scene/spare-cars.ts'
 
 const near=(a,b)=>Math.abs(a-b)<.0001
 function model(c,code){
@@ -34,12 +35,15 @@ for(const dir of [1,-1])for(const key of ['K9','K9X']){
       const paired=code==='905'||code==='920'
       const marks=profiles.filter(p=>p.k==='bumps'&&p.z-p.a>1)
       const train=c.line.train
-      const expected=(paired?4:2)*train.doors.length*train.count
+      // Gates for eight cars up to Sports Complex and for six beyond.
+      const cars=carCentres(c,st)
+      assert.equal(cars.length,+code<=930?8:6,code)
+      const expected=(paired?4:2)*train.doors.length*cars.length
       assert.equal(marks.length,expected,code)
       const edges=aprons.flatMap(({left,right,fence})=>[...(fence===-1?[]:[left+.73]),...(fence===1?[]:[right-.73])])
       assert.equal(edges.length,paired?4:2)
-      for(let i=0;i<train.count;i++)for(const dz of train.doors){
-        const d=st.d+c.halfTrain-(i+.5)*train.length-dz
+      for(const car of cars)for(const dz of train.doors){
+        const d=car-dz
         const row=marks.filter(m=>near((m.a+m.z)/2,d))
         for(const x of edges)assert.ok(row.some(m=>near(m.z-m.a,1.8)&&near((m.p[0][0]+m.p[1][0])/2,x)),code)
       }
@@ -70,8 +74,8 @@ test('line 9 distinguishes recessed door pairs, linear lights and square ceiling
   const c=new Course(plan.line,1,tracks)
   const first=model(c,'916'),second=model(c,'929'),third=model(c,'933')
   const fixtures=m=>m.boxes.filter(o=>o.k==='lamp'&&o.y>m.f+3&&o.l>.2)
-  assert.equal(fixtures(first).length,96)
-  assert.equal(fixtures(second).length,48)
+  assert.equal(fixtures(first).length,128)
+  assert.equal(fixtures(second).length,64)
   assert.equal(fixtures(third).length,0)
   assert.ok(third.boxes.some(o=>o.k==='strip'&&near(o.w,o.l)&&o.w>.55))
   assert.ok(first.profiles.some(o=>o.k==='light'&&o.p[0][1]>first.f+3&&o.p.length===2))

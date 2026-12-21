@@ -3,6 +3,7 @@ use super::geometry::{tint, Batch, Sweep, HALF, P, P3, PI, WHITE};
 use super::korean_signs::address;
 use super::open_station::{Apron, Bench};
 use super::signs::{SignKey, Signs};
+use super::spare_cars::{car_centres, chains};
 use crate::course::Platform;
 use crate::geom::color;
 use crate::js;
@@ -30,6 +31,7 @@ pub fn nine_station(
     let roof = f + 3.25;
     let mid = st.d;
     let train = &b.course.line.train;
+    let cars = car_centres(&b.course, st);
     let paired = matches!(st.siding.as_deref(), Some("outer" | "inner"));
     let enamel = tint(if first { 0xe5ecf7 } else { 0xf5f8fa }, 3.15);
     let wall_paint = tint(
@@ -110,9 +112,9 @@ pub fn nine_station(
         }
         // Six tactile tiles per doorway, aligned to the same rolling-stock
         // coordinates as the sliding leaves, including the opposite platform.
-        for i in js::range(0., train.count) {
+        for car in &cars {
             for off in &train.doors {
-                let d = mid + b.course.half_train - (i + 0.5) * train.length - off;
+                let d = car - off;
                 b.sweep_with(
                     Mat::BUMPS,
                     d - 0.90,
@@ -231,7 +233,8 @@ pub fn nine_station(
         );
         board(d - dir * 0.45, x, labels.exit, width, 0.2 * width);
     };
-    for (index, &Apron { left, right, fence }) in aprons.iter().enumerate() {
+    for (index, apron) in aprons.iter().enumerate() {
+        let &Apron { left, right, fence } = apron;
         let width = right - left;
         let centre = (left + right) / 2.;
         let island = paired || fence == 0.;
@@ -401,6 +404,7 @@ pub fn nine_station(
                 board(d, x, labels.led, 2.36, 0.665);
             }
         }
+        chains(b, st, apron, f);
     }
 }
 

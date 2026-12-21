@@ -6,6 +6,8 @@ import type {Course,Platform} from '../course.ts'
 // at the front of a four-car train at Yeoju is a modelling allowance.
 export function platformReach(c:Course,st:Platform,side:number){
   if(st.stop.code==='K119')return 105
+  // OSM 226245427 at Gaehwa. Both spare cars are at the airport end.
+  if(c.line.code==='K9'&&st.stop.code==='901'&&side*c.dir>0)return 107.6
   if(c.line.code!=='Kh'||!st.outside)return st.half
   switch(st.stop.code){
     case 'K415':return Math.max(st.half,69)

@@ -2,6 +2,7 @@ import type {Platform} from '../course.ts'
 import {HALF,PI,tint,type Batch} from './geometry.ts'
 import type {Apron} from './openStation.ts'
 import type {signs} from './signs.ts'
+import {carCentres,chains} from './spare-cars.ts'
 
 type Signs=ReturnType<typeof signs>
 
@@ -13,6 +14,7 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
   bench:(d:number,x:number,s:number)=>void){
   const code=Number(st.stop.code),first=code<=925,third=code>=931
   const roof=f+3.25,mid=st.d,train=b.course.line.train
+  const cars=carCentres(b.course,st)
   const paired=st.siding==='outer'||st.siding==='inner'
   const enamel=tint(first?0xe5ecf7:0xf5f8fa,3.15)
   const wallPaint=tint(code===915?0xecf1f4:first?0xf4ecdf:0xfafcfa,3.3)
@@ -64,8 +66,8 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
     if(code===915)b.sweep('ribs',a,z,[[at(1.82),f+.011],[at(2.12),f+.011]],tint(0xfff8e6,1.64),.3)
     // Six tactile tiles per doorway, aligned to the same rolling-stock
     // coordinates as the sliding leaves, including the opposite platform.
-    for(let i=0;i<train.count;i++)for(const off of train.doors){
-      const d=mid+b.course.halfTrain-(i+.5)*train.length-off
+    for(const car of cars)for(const off of train.doors){
+      const d=car-off
       b.sweep('bumps',d-.90,d+.90,[[at(.58),f+.014],[at(.88),f+.014]],tint(0xfff5e6,1.64),.30,2,
         undefined,undefined,false,undefined,d)
       for(const o of [-1,1]){
@@ -226,5 +228,6 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
       const x=paired&&st.siding==='inner'?right-1.92:at(1.92)
       if(index===0)board(d,x,labels.led,2.36,.665)
     }
+    chains(b,st,p,f)
   }
 }

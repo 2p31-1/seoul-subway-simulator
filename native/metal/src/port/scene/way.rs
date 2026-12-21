@@ -102,7 +102,9 @@ fn split_at(c: &Course, d: f64) -> f64 {
 fn island_width(c: &Course, d: f64) -> f64 {
     let s = c.nearest(d);
     let length = platform_reach(c, s, d - s.d);
-    return (clamp(js::or(s.width.unwrap_or(0.), 8.), 7.4, 11.4) - 0.92) * (1. - smoothstep(length, length + 85., js::abs(d - s.d)));
+    // The roads at Gaehwa close up before the scissors 174 m from the stop.
+    let taper = if c.line.code == "K9" && s.stop.code == "901" { 64. } else { 85. };
+    return (clamp(js::or(s.width.unwrap_or(0.), 8.), 7.4, 11.4) - 0.92) * (1. - smoothstep(length, length + taper, js::abs(d - s.d)));
 }
 pub fn siding_at(c: &Course, d: f64) -> f64 {
     if let Some(crossover) = gaebong_at(c, d) {
@@ -166,7 +168,7 @@ pub fn gap_at(c: &Course, d: f64) -> f64 {
     let extension = platform_reach(c, s, run) - s.half;
     let base = spacing(
         c,
-        (if js::truthy(extension) && s.stop.code != "K119" { s.d + js::sign(run) * js::max(0., js::abs(run) - extension) } else { d }),
+        (if js::truthy(extension) && c.line.code == "Kh" { s.d + js::sign(run) * js::max(0., js::abs(run) - extension) } else { d }),
     );
     if s.stop.code == "907" && c.line.code.starts_with("K9") {
         return gayang_gap(s, d, base, siding_at(c, d));

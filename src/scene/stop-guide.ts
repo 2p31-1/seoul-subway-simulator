@@ -3,6 +3,7 @@ import {Euler,Vector3} from 'three'
 import {crewWindow,koreanEye} from '../train/crew-window.ts'
 import type {Batch} from './geometry.ts'
 import {isKorail,stationFont} from './koreanSigns.ts'
+import {spareCars} from './spare-cars.ts'
 
 // KRRI 2016-161, pp. 13–14, table 1-1-4. This is a visual indication.
 // The game still handles stop acceptance and re-spotting in Simulation.
@@ -76,7 +77,7 @@ export function stopDisplay(p:CanvasRenderingContext2D,w:number,h:number,state?:
 export function indicatorDistance(c:Course,st:Platform){
   // Use the fixed bay between the first two unused gates on a longer
   // platform. At Gimpo the first short bay is behind the AREX A-pillar.
-  const reserve=(st.stop.code==='902'||st.stop.code==='A05')&&st.half>=81&&c.line.train.count===6||
+  const reserve=(st.stop.code==='902'||st.stop.code==='A05')&&st.half>=81&&c.line.train.count===6||spareCars(c,st).some(d=>d>st.d)||
     c.line.code==='K1G'&&(st.stop.code==='140'||st.stop.code==='141'&&c.dir<0)
   return st.d+c.halfTrain+(reserve?5.72:3.46)
 }

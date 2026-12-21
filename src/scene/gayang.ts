@@ -4,6 +4,7 @@ import {clamp,smoothstep} from '../lines.ts'
 import {HALF,PI,Batch,tint} from './geometry.ts'
 import type {Apron} from './openStation.ts'
 import type {signs} from './signs.ts'
+import {carCentres} from './spare-cars.ts'
 
 type Signs=ReturnType<typeof signs>
 type Bench=(d:number,x:number,side:number)=>void
@@ -45,12 +46,12 @@ export function updateGayang(b:Batch,elapsed:number){
 // photograph on Wikimedia Commons. The red strips identify express doors.
 // Use each physical face to select its direction, independent of the train.
 export function gayangDoors(b:Batch,labels:Signs,positions:number[],edge:number,s:number,f:number,
-  width:number,a:number,z:number,leaves?:[Batch,Batch]){
+  width:number,a:number,z:number,leaves?:[Batch,Batch],spare=false){
   const st=b.course.nearest((a+z)/2),mid=islandHalf(st)
   const remote=edge>mid,fast=Math.abs(edge-mid)<pair*.5
   const timetable=b.course.track.service,call=timetable?.times[st.i]
   const arrival=call?.[3],departure=call?.[5]
-  const timed=fast&&!remote&&!leaves&&timetable&&arrival&&departure&&departure>arrival
+  const timed=!spare&&fast&&!remote&&!leaves&&timetable&&arrival&&departure&&departure>arrival
   if(timed){
     leaves=[new Batch(b.course,b.kit,'Gayang express A'),new Batch(b.course,b.kit,'Gayang express B')]
     passing.set(b,{arrival:arrival-timetable.start,departure:departure-timetable.start,
@@ -260,8 +261,8 @@ export function gayangStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,a:
       b.sweep('base',a,z,[[q-.004,f+.01],[q+.004,f+.01]],0xacaca4)
     }
     const t=b.course.line.train
-    for(let i=0;i<t.count;i++)for(const dz of t.doors){
-      const d=st.d+b.course.halfTrain-(i+.5)*t.length-dz
+    for(const car of carCentres(b.course,st))for(const dz of t.doors){
+      const d=car-dz
       for(const e of [left+.626,right-.626])b.box('bumps',d,e,f+.016,.297,.014,1.82)
       // A single crossing per car keeps the guidance path out of lifts.
       if(dz===t.doors[1]&&Math.abs(d-st.d)>5&&Math.abs((d-st.d)*b.course.dir-29)>6)
