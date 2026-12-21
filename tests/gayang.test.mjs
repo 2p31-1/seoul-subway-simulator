@@ -54,10 +54,12 @@ for(const dir of [1,-1])for(const key of ['K9','K9X']){
       assert.ok(stairs.some(p=>p.x>left&&p.x<right&&Math.abs(p.d-st.d-dir*24)<1))
     }
     const active=key==='K9'?model.aprons[0].left:model.aprons[0].right
+    // Only the 24 gates beside the six cars belong to the moving leaves.
     assert.equal(doors.length,24)
+    for(const {d} of doors)assert.ok(Math.abs(d-st.d)<60)
     for(const {x} of doors)near(x,active+st.side*.232)
     for(const name of ['nineLocalHeader','nineFarLocalHeader','nineExpressHeader','nineFarExpressHeader'])
-      assert.equal(headers.filter(h=>h.mat===model.labels[name]).length,24,name)
+      assert.equal(headers.filter(h=>h.mat===model.labels[name]).length,32,name)
     for(const d of [st.d-82.5,st.d,st.d+82.5]){
       const gap=gapAt(c,d),sid=sidingAt(c,d)
       near(gap/2,mid)

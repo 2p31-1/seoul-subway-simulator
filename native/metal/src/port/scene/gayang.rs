@@ -8,6 +8,7 @@ use crate::model::Model;
 use crate::scene::geometry::{slide, tint, Batch, Sweep, HALF, P, P3, PI, WHITE};
 use crate::scene::open_station::{Apron, Bench};
 use crate::scene::signs::Signs;
+use crate::scene::spare_cars::car_centres;
 use std::cell::Cell;
 use std::sync::{Arc, LazyLock};
 
@@ -93,6 +94,7 @@ pub fn gayang_doors(
     a: f64,
     z: f64,
     leaves: Option<[&Batch; 2]>,
+    spare: bool,
 ) -> Option<Passing> {
     let st = b.course.nearest((a + z) / 2.);
     let mid = island_half(st);
@@ -102,7 +104,7 @@ pub fn gayang_doors(
     let call = timetable.and_then(|t| t.times.get(&st.i));
     let arrival = call.and_then(|c| c.pass_at).unwrap_or(0.);
     let departure = call.and_then(|c| c.leave).unwrap_or(0.);
-    let timed = timetable.filter(|_| fast && !remote && leaves.is_none() && arrival != 0. && departure > arrival);
+    let timed = timetable.filter(|_| !spare && fast && !remote && leaves.is_none() && arrival != 0. && departure > arrival);
     let own = timed.map(|_| ["Gayang express A", "Gayang express B"].map(|name| Batch::new(&b.course, &b.kit, name)));
     let leaves = own.as_ref().map(|l| [&l[0], &l[1]]).or(leaves);
     let band = if fast { 0xbb1829 } else { 0x53687c };
@@ -445,9 +447,9 @@ pub fn gayang_station(
             b.sweep(Mat::BASE, a, z, &[P(q - 0.004, f + 0.01), P(q + 0.004, f + 0.01)], 0xacaca4, 1., 3.2);
         }
         let t = &b.course.line.train;
-        for i in js::range(0., t.count as f64) {
+        for car in car_centres(&b.course, st) {
             for &dz in &t.doors {
-                let d = st.d + b.course.half_train - (i + 0.5) * t.length - dz;
+                let d = car - dz;
                 for e in [left + 0.626, right - 0.626] {
                     b.box_(Mat::BUMPS, d, e, f + 0.016, 0.297, 0.014, 1.82, WHITE);
                 }
@@ -502,7 +504,7 @@ mod tests {
             if case.starts_with("안전문") {
                 let [edge, s, width, a, z] = ["edge", "s", "width", "a", "z"].map(|k| input[k].num());
                 let b = Batch::new(&c, &KIT, "");
-                let mut leaves = gayang_doors(&b, &labels(&KIT), &input["positions"].nums(), edge, s, f, width, a, z, None);
+                let mut leaves = gayang_doors(&b, &labels(&KIT), &input["positions"].nums(), edge, s, f, width, a, z, None, false);
                 let Value::List(body) = model(&b.finish(), &KIT) else { unreachable!() };
                 let body = body.into_iter().map(|d| Value::List(vec![d])).collect();
                 let first = leaves.as_ref().map_or(Value::List(vec![]), matrices);

@@ -17,6 +17,7 @@ use super::platform_access::register_exits;
 use super::platform_screens::single_board;
 use super::signs::{paint_all, paint_shown, signs, Sheet, Signs};
 use super::sindorim::sindorim_aprons;
+use super::spare_cars::{chains, spare_cars};
 use super::stop_guide::fit_stop_guide;
 use super::turnout::{platform_access, platform_end};
 use super::way::{gap_at, gate_of_tunnel, proportions, siding_at};
@@ -1011,6 +1012,23 @@ impl Core {
                 }
             }
         }
+        // The gates of Line 9 were installed for eight cars.
+        let spare = spare_cars(&self.c, st);
+        for dir in [-1., 1.] {
+            let cars = spare.iter().filter(|&&d| (d - st.d) * dir > 0.);
+            let mut doors: Vec<f64> = cars.flat_map(|d| t.doors.iter().map(move |dz| d - dz)).collect();
+            if doors.is_empty() {
+                continue;
+            }
+            let split = st.d + dir * train_half;
+            js::sort_by(&mut doors, |a, b| a - b);
+            extensions.push((if dir < 0. { self.a } else { split }, if dir < 0. { split } else { self.z }, doors));
+            if dir < 0. {
+                start = split;
+            } else {
+                end = split;
+            }
+        }
         let mut positions: Vec<f64> = vec![];
         for i in js::upto(0., t.count, 1.) {
             let centre = st.d + train_half - (i + 0.5) * t.length;
@@ -1054,7 +1072,10 @@ impl Core {
         let pattern = |edge_x: f64, s: f64, animated: bool| {
             let leaves = animated.then_some([&self.slide_a, &self.slide_b]);
             if self.gayang {
-                if let Some(passing) = gayang_doors(b, &self.labels, &positions, edge_x, s, f, width, self.a, self.z, leaves) {
+                for (a, z, doors) in &extensions {
+                    gayang_doors(b, &self.labels, doors, edge_x, s, f, width, *a, *z, None, true);
+                }
+                if let Some(passing) = gayang_doors(b, &self.labels, &positions, edge_x, s, f, width, start, end, leaves, false) {
                     self.passing.replace(Some(passing));
                 }
                 return;
@@ -1677,6 +1698,9 @@ impl Core {
                 aprons.iter_mut().for_each(|p| p.fence = 0.);
             }
             open_station(b, st, &aprons, &self.labels, self.floor, gap, &|d, x, s| self.bench(d, x, s));
+            for p in &aprons {
+                chains(b, st, p, self.floor);
+            }
             return;
         }
         if !self.shibuya {

@@ -119,6 +119,7 @@ pub mod sign_readings;
 pub mod signal_traffic;
 pub mod signs;
 pub mod sindorim;
+pub mod spare_cars;
 pub mod station;
 pub mod station_plaques;
 pub mod stop_guide;

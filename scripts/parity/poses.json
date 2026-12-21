@@ -355,6 +355,14 @@
 {"id": "derail-crash", "route": "K1", "dir": 1, "station": "동두천중앙", "offset": 600, "speed": 90, "view": "exterior", "tags": ["derail"], "note": "충돌 2초 뒤 넘어가는 차량", "derail": {"cause": "collision", "t": 2}},
 {"id": "derail-replay", "route": "K1", "dir": 1, "station": "덕계", "offset": 600, "speed": 112, "view": "exterior", "tags": ["derail", "hud"], "hud": true, "note": "재생 중의 작은 버튼", "derail": {"cause": "overspeed", "t": 3}},
 {"id": "derail-report", "route": "K1S", "dir": 1, "station": "화서", "offset": 600, "speed": 112, "view": "scene", "tags": ["derail", "hud"], "hud": true, "note": "결과 창", "derail": {"cause": "overspeed", "t": 99, "after": 4}},
-{"id": "derail-free", "route": "K1", "dir": 1, "station": "덕계", "offset": 600, "speed": 112, "view": "free", "tags": ["derail", "hud"], "hud": true, "note": "재생 중 자유 시점", "derail": {"cause": "overspeed", "t": 4}}
+{"id": "derail-free", "route": "K1", "dir": 1, "station": "덕계", "offset": 600, "speed": 112, "view": "free", "tags": ["derail", "hud"], "hud": true, "note": "재생 중 자유 시점", "derail": {"cause": "overspeed", "t": 4}},
+{"id":"free-k9-yeouido-spare","route":"K9","station":"여의도","view":"free","spot":[52,3.9,2.75],"yaw":4,"tags":["free","tunnel","station","platform","k9-eight"],"note":"6량이 닿지 않는 승강장 끝, 사슬과 닫힌 안전문"},
+{"id":"free-k9-dangsan-spare","route":"K9","station":"당산","view":"free","spot":[52,-3.7,2.75],"yaw":-3,"tags":["free","tunnel","station","platform","k9-eight"],"note":"섬식 승강장의 안 쓰는 끝"},
+{"id":"front-k9-yeouido-stop","route":"K9","station":"여의도","view":"front","tags":["front","tunnel","station","platform","k9-eight"],"note":"정차한 6량 앞으로 이어지는 안전문"},
+{"id":"front-k9-bongeunsa-stop","route":"K9","station":"봉은사","dir":-1,"view":"front","tags":["front","tunnel","station","platform","k9-eight"],"note":"2단계 역의 8량 안전문"},
+{"id":"free-k9-gaehwa-spare","route":"K9","station":"개화","view":"free","spot":[48,-3.6,2.75],"yaw":-3,"tags":["free","day","station","platform","gaehwa","k9-eight"],"note":"김포공항 쪽에 남는 2량분"},
+{"id":"drone-k9-gaehwa-platform","route":"K9","station":"개화","offset":40,"view":"drone","orbit":{"radius":75,"height":45},"tags":["drone","day","station","gaehwa","k9-eight"],"note":"지붕 밖으로 이어지는 승강장"},
+{"id":"free-k9-gayang-spare","route":"K9","station":"가양","view":"free","spot":[50,-3.6,2.75],"yaw":-3,"tags":["free","tunnel","station","platform","k9-eight"],"note":"끝 계단까지 열린 통로와 닫힌 안전문"},
+{"id":"front-k9-songpa-stop","route":"K9","station":"송파나루","view":"front","tags":["front","tunnel","station","platform","k9-eight"],"note":"3단계 역은 6량까지"}
 ]
 }

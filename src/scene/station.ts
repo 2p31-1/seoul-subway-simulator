@@ -10,6 +10,7 @@ import {type Network,clamp} from '../lines.ts'
 import type {Surfaces} from './materials.ts'
 import {signs} from './signs.ts'
 import {fitStopGuide} from './stop-guide.ts'
+import {chains,spareCars} from './spare-cars.ts'
 import {PlatformBatch} from './platform-access.ts'
 import {konkuk,konkukAccess} from './konkuk.ts'
 import {singleBoard} from './platform-screens.ts'
@@ -408,6 +409,17 @@ export class Station {
         else end=split
       }
     }
+    // The gates of Line 9 were installed for eight cars.
+    const spare=spareCars(this.c,st)
+    for(const dir of [-1,1]){
+      const cars=spare.filter(d=>(d-st.d)*dir>0)
+      if(!cars.length)continue
+      const split=st.d+dir*trainHalf
+      const doors=cars.flatMap(d=>t.doors.map(dz=>d-dz)).sort((a,b)=>a-b)
+      extensions.push({a:dir<0?this.a:split,z:dir<0?split:this.z,doors})
+      if(dir<0)start=split
+      else end=split
+    }
     const positions:number[]=[]
     for(let i=0;i<t.count;i++){
       const centre=st.d+trainHalf-(i+.5)*t.length
@@ -425,7 +437,10 @@ export class Station {
     positions.sort((a,b)=>a-b)
     const strip=this.palette[1]
     const pattern=(edgeX:number,s:number,animated:boolean)=>{
-      if(this.gayang)return gayangDoors(b,this.labels,positions,edgeX,s,f,width,this.a,this.z,animated?[this.slideA,this.slideB]:undefined)
+      if(this.gayang){
+        for(const {a,z,doors} of extensions)gayangDoors(b,this.labels,doors,edgeX,s,f,width,a,z,undefined,true)
+        return gayangDoors(b,this.labels,positions,edgeX,s,f,width,start,end,animated?[this.slideA,this.slideB]:undefined)
+      }
       const x=edgeX+s*.17
       if(korea){
         for(const {a,z,doors} of extensions)stationDoors(b,this.labels,doors,edgeX,s,f,width,strip,a,z)
@@ -700,6 +715,7 @@ export class Station {
       const aprons=this.gyeongin?this.aprons.map(p=>({...p,fence:0})):this.aprons
       openStation(b,st,aprons,this.labels,this.floor,gap,
         (d,x,s)=>this.bench(d,x,s))
+      for(const p of aprons)chains(b,st,p,this.floor)
       return
     }
     if(!this.shibuya){
