@@ -2,6 +2,7 @@ import type {Platform} from '../course.ts'
 import {Batch,HALF,PI} from './geometry.ts'
 import {canvasMap} from './materials.ts'
 import {stationDoors} from './openStation.ts'
+import {platformDetails} from './platform-details.ts'
 import {stationSurvey} from './station-survey.ts'
 import type {signs} from './signs.ts'
 
@@ -68,6 +69,9 @@ export function gimpoTransfer(b:Batch,st:Platform,labels:Labels,f:number,leaves:
   // Incheon Airport sign identifies B4. Use the floor, not the player's
   // train, to choose the island's finish from docs/photo-audit/airport.md.
   const survey=upper?stationSurvey('K9','902'):stationSurvey('Ke','A05')
+  // A05's blue Seoul Station header identifies the AREX side of B3.
+  // Match the physical track even when looking across from Line 9.
+  const arex=platformDetails('Ke','A05',upper?-1:1)
   const roof=5.82,ceiling=f+(upper?4.27:3.16)
   const left=upper?spare-2.51:-2.55,right=span+2.55
   const escalators=[-30,29,57].filter(t=>Math.abs(t)+8<=st.half)
@@ -110,7 +114,7 @@ export function gimpoTransfer(b:Batch,st:Platform,labels:Labels,f:number,leaves:
     b.sweep('granite',a,z,[[x(u),f-.15],[x(u),f],[x(v),f],[x(v),f-.15]],color,1.72,1.3)
   }
   deck(e,mid-3.68,survey.floor??0xe2dfd4)
-  deck(mid+3.68,span-e,survey.floor??0xe2dfd4)
+  deck(mid+3.68,span-e,arex.floor??survey.floor??0xe2dfd4)
   for(const s of [-1,1])strip('granite',mid+s*2.15,mid+s*3.68,f,0x8d969a)
   let start=a
   if(upper)for(const centre of escalators){
@@ -183,10 +187,12 @@ export function gimpoTransfer(b:Batch,st:Platform,labels:Labels,f:number,leaves:
       if(local&&upper)for(let i=0;i<4;i++)
         b.box('paint',d+i*.47-.7,edge+s*2.18,f+.019,2.11,.012,.055,i===3?0x279663:0xc24242)
     }
+    const detail=local?undefined:arex
+    const height=detail?.baseHeight,centre=height===undefined ? .09 : height/2
     for(let i=-Math.floor((st.half-4)/7.5);i<=Math.floor((st.half-4)/7.5);i++){
       const d=at(i*7.5),u=local?5.94:14.96
-      b.pole('steel',d,x(u),(ceiling+f)/2,.52,ceiling-f,survey.postColor??0xbfc2c1)
-      b.pole('rubber',d,x(u),f+.09,.54,.175,survey.base??0x33363a)
+      b.pole('steel',d,x(u),(ceiling+f)/2,.52,ceiling-f,detail?.postColor??survey.postColor??0xbfc2c1)
+      b.pole('rubber',d,x(u),f+centre,.54,height??.175,detail?.base??survey.base??0x33363a)
       const q=x(u)-s*.531
       b.box('base',d,q,f+1.81,.045,.88,.71,0x282b2f)
       b.face(pillar,d,q-s*.025,f+1.81,.7,.875,-s*HALF)

@@ -5,6 +5,7 @@ use crate::js;
 use crate::material::{Mat, mat};
 use crate::scene::geometry::*;
 use crate::scene::open_station::station_doors;
+use crate::scene::platform_details::platform_details;
 use crate::scene::signs::Signs;
 use crate::scene::station_survey::station_survey;
 use std::sync::Arc;
@@ -132,6 +133,8 @@ pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: 
     // Eastbound B3 in the Line 9 photo, Incheon Airport-bound B4 in the
     // AREX photo. Keep the same island finish from either train.
     let survey = if upper { station_survey("K9", "902") } else { station_survey("Ke", "A05") };
+    // Blue Seoul Station header on the AREX side of B3, as seen from either train.
+    let arex = platform_details("Ke", "A05", if upper { -1. } else { 1. });
     let ceiling = f + (if upper { 4.27 } else { 3.16 });
     let left = if upper { SPARE - 2.51 } else { -2.55 };
     let right = SPAN + 2.55;
@@ -219,7 +222,7 @@ pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: 
         b.sweep(Mat::GRANITE, a, z, &[P(x(u), f - 0.15), P(x(u), f), P(x(v), f), P(x(v), f - 0.15)], color, 1.72, 1.3);
     };
     deck(e, mid - 3.68, survey.floor.unwrap_or(0xe2dfd4));
-    deck(mid + 3.68, SPAN - e, survey.floor.unwrap_or(0xe2dfd4));
+    deck(mid + 3.68, SPAN - e, arex.floor.or(survey.floor).unwrap_or(0xe2dfd4));
     for s in [-1., 1.] {
         strip(Mat::GRANITE, mid + s * 2.15, mid + s * 3.68, f, 0x8d969a, a, z);
     }
@@ -386,11 +389,15 @@ pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: 
                 }
             }
         }
+        let detail = if local { Default::default() } else { arex };
+        let centre = detail.base_height.map_or(0.09, |h| h / 2.);
+        let post = detail.post_color.or(survey.post_color).unwrap_or(0xbfc2c1);
+        let base = detail.base.or(survey.base).unwrap_or(0x33363a);
         for i in js::range_to(-((st.half - 4.) / 7.5).floor(), ((st.half - 4.) / 7.5).floor()) {
             let d = at(i * 7.5);
             let u = if local { 5.94 } else { 14.96 };
-            b.pole(Mat::STEEL, d, x(u), (ceiling + f) / 2., 0.52, ceiling - f, survey.post_color.unwrap_or(0xbfc2c1));
-            b.pole(Mat::RUBBER, d, x(u), f + 0.09, 0.54, 0.175, survey.base.unwrap_or(0x33363a));
+            b.pole(Mat::STEEL, d, x(u), (ceiling + f) / 2., 0.52, ceiling - f, post);
+            b.pole(Mat::RUBBER, d, x(u), f + centre, 0.54, detail.base_height.unwrap_or(0.175), base);
             let q = x(u) - s * 0.531;
             b.box_(Mat::BASE, d, q, f + 1.81, 0.045, 0.88, 0.71, 0x282b2f);
             b.face(pillar, d, q - s * 0.025, f + 1.81, 0.7, 0.875, -s * HALF, 0xffffff, 0.);
