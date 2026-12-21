@@ -16,6 +16,7 @@ for(const key of Object.keys(routes)){
   const land=scenery(key,1),c=land.c,code=c.line.code==='K9X'?'K9':c.line.code
   const slope=(/^K[14c-io]/.test(code)?.02998:.03498)*.82
   const {roof,tubeR,cy}=proportions(c)
+  const mouths=c.track.zones.filter((z,i,all)=>i&&z[1]!==all[i-1][1]).map(z=>z[0])
   const ground=(x,z)=>{
     const i=Math.floor(x/64),j=Math.floor(z/64),u=x/64-i,v=z/64-j
     return (land.raw(i,j)*(1-u)+land.raw(i+1,j)*u)*(1-v)+(land.raw(i,j+1)*(1-u)+land.raw(i+1,j+1)*u)*v
@@ -29,6 +30,11 @@ for(const key of Object.keys(routes)){
     const ds=Array.from({length:count+1},(_,i)=>a+(z-a)*i/count),h=(z-a)/count
     const base=ds.map(d=>c.frame(d).y)
     const aim=[],least=[]
+    // Smaller rivers are only in the land cover, not in the list of bridges.
+    const wet=d=>c.track.water?.some(([u,v])=>d>u-30&&d<v+30)||[-45,-30,-15,0,15,30,45].some(e=>{
+      const f=c.frame(d+e)
+      return land.water(f.x,f.z)
+    })
     for(const [i,d] of ds.entries()){
       const f=c.frame(d),s=c.layoutSign(d)
       const surface=Math.min(...[-4,0,4,8].map(x=>{
@@ -38,8 +44,9 @@ for(const key of Object.keys(routes)){
       }))
       const under=c.tunnel(d)
       aim[i]=under?surface-cover-(isTube(c,d)?tubeR+cy+.3:roof+.4):Infinity
-      // In daylight the railway stays on the ground or its bridge.
-      least[i]=under?-Infinity:c.track.water?.some(([u,v])=>d>u-30&&d<v+30)?base[i]:Math.min(base[i],surface+.8)
+      // In daylight the railway keeps its height above roads and rivers. It
+      // only comes down to the ground right in front of a mouth.
+      least[i]=under?-Infinity:wet(d)||!mouths.some(p=>Math.abs(p-d)<150)?base[i]:Math.min(base[i],surface+.8)
     }
     if(!aim.some((y,i)=>base[i]-y>1.5))continue
     least[0]=base[0];least[count]=base[count]
@@ -65,6 +72,17 @@ for(const key of Object.keys(routes)){
     for(let i=0;i<nodes.length;){
       const v=y[nodes[i]],l=y[nodes[i-1]??0],r=y[nodes[i+1]??count]
       if(v>l&&v>r&&v-Math.max(l,r)<8){nodes.splice(i,1);i=0}else i++
+    }
+    // The straight runs between the nodes must not sink the open line.
+    for(let more=true;more;){
+      more=false
+      const at=[0,...nodes,count]
+      let worst=1,add=0
+      for(let i=1;i<at.length;i++)for(let k=at[i-1]+4;k<=at[i]-4;k++){
+        const under=y[k]-(y[at[i-1]]+(y[at[i]]-y[at[i-1]])*(k-at[i-1])/(at[i]-at[i-1]))
+        if(!c.tunnel(ds[k])&&under>worst){worst=under;add=k}
+      }
+      if(add){nodes.push(add);nodes.sort((p,q)=>p-q);more=true}
     }
     if(!nodes.length)continue
     const row=nodes.map(i=>[+((ds[i]-p.d)/(q.d-p.d)).toFixed(4),+y[i].toFixed(1)])

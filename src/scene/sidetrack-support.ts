@@ -84,7 +84,9 @@ export class SidetrackLevels{
         const {height,distance}=envelope.adjacent(x,z)
         // A deep road cutting below the railway must not make one endpoint
         // fall to the street. Conversely, never pull a surface yard underground.
-        y=mix(Math.max(ground,height-.58),ground,smoothstep(23,58,distance))
+        // The Gyeongbu line stays up where Line 4 goes under it.
+        const rail=c.line.code==='K4'&&z<21200?Math.max(height,45.5):height
+        y=mix(Math.max(ground,rail-.58),ground,smoothstep(23,58,distance))
       }
       const p={x,z,y,edges:[]}
       nodes.set(k,p)

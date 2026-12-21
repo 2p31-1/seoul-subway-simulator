@@ -116,7 +116,9 @@ fn component(yards: &Yards, ground: &dyn Surface, adjacent: Near, c: &Course, x:
                 let Adjacent { height, distance } = adjacent(x, z);
                 // A deep road cutting below the railway must not make one endpoint
                 // fall to the street. Conversely, never pull a surface yard underground.
-                y = mix(js::max(level, height - 0.58), level, smoothstep(23., 58., distance));
+                // The Gyeongbu line stays up where Line 4 goes under it.
+                let rail = if c.line.code == "K4" && z < 21200. { js::max(height, 45.5) } else { height };
+                y = mix(js::max(level, rail - 0.58), level, smoothstep(23., 58., distance));
             }
             nodes.push(Node { x, z, y, edges: vec![] });
             nodes.len() - 1
