@@ -330,6 +330,14 @@
 {"id": "platform-noryangjin", "route": "K1", "dir": -1, "station": "노량진", "offset": 0, "view": "free", "world": [-3361.9, 28.3, 5753.9, -3338.1, 27.7, 5750.9], "fov": 60, "tags": ["track", "alignment"], "note": "노량진 저상 승강장"},
 {"id": "platform-yeongdeungpo", "route": "K1", "dir": -1, "station": "영등포", "offset": 0, "view": "free", "world": [-6352.4, 18.8, 5650.2, -6331.2, 18.2, 5639.1], "fov": 60, "tags": ["track", "alignment"], "note": "영등포 스크린도어"},
 {"id": "join-susaek", "route": "Ke", "dir": 1, "station": "디지털미디어시티", "offset": 1780, "view": "front", "tags": ["track", "alignment"], "note": "공항철도 수색 쪽 측선과 난간"},
-{"id": "portal-onam-side", "route": "K4", "dir": 1, "station": "오남", "offset": 0, "view": "free", "world": [18771.4, 39.4, -15413, 18745, 39, -15398.7], "fov": 60, "tags": ["track", "alignment"], "note": "오남 승강장 끝에서 본 옆 선로의 굴 입구"}
+{"id": "portal-onam-side", "route": "K4", "dir": 1, "station": "오남", "offset": 0, "view": "free", "world": [18771.4, 39.4, -15413, 18745, 39, -15398.7], "fov": 60, "tags": ["track", "alignment"], "note": "오남 승강장 끝에서 본 옆 선로의 굴 입구"},
+{"id": "dip-byeollae", "route": "K4", "dir": -1, "station": "별내별가람", "offset": 0, "view": "free", "world": [15671, 223.4, -13413.8, 15752.2, 138.4, -13618.2], "fov": 55, "tags": ["track", "alignment"], "note": "별내별가람–오남 터널 위의 산"},
+{"id": "dip-songdo", "route": "Kd", "dir": 1, "station": "송도", "offset": 0, "view": "free", "world": [-28958.3, 114.5, 14753.7, -29151.3, 29.5, 14707.2], "fov": 55, "tags": ["track", "alignment"], "note": "송도–인하대 터널 위의 땅"},
+{"id": "dip-han", "route": "Kd", "dir": 1, "station": "서울숲", "offset": 0, "view": "free", "world": [5635.3, 78.7, 3357.2, 5705.9, -6.3, 3565.4], "fov": 55, "tags": ["track", "alignment"], "note": "수인분당선이 밑으로 지나는 한강"},
+{"id": "dip-gimpo", "route": "Ki", "dir": 1, "station": "능곡", "offset": 0, "view": "free", "world": [-14105.7, 78.7, -3332.6, -14107.6, -6.3, -3113.4], "fov": 55, "tags": ["track", "alignment"], "note": "서해선이 밑으로 지나는 한강"},
+{"id": "dip-suseo", "route": "Kd", "dir": 1, "station": "수서", "offset": 0, "view": "free", "world": [11305.7, 102.7, 9264.8, 11517.5, 17.7, 9322.5], "fov": 55, "tags": ["track", "alignment"], "note": "수서–복정 터널 위의 땅"},
+{"id": "dip-nokcheon", "route": "K1", "dir": 1, "station": "녹천", "offset": 0, "view": "free", "world": [6803.6, 119.9, -8009.3, 7013, 34.9, -7949.5], "fov": 55, "tags": ["track", "alignment"], "note": "녹천 뒤 굴 입구, 흙을 돋운 곳"},
+{"id": "portal-banwol", "route": "K4", "dir": 1, "station": "반월", "offset": 230, "view": "front", "tags": ["track", "alignment"], "note": "반월 뒤 터널 안"},
+{"id": "portal-yeonsu", "route": "Kd", "dir": 1, "station": "연수", "offset": 860, "view": "front", "tags": ["track", "alignment"], "note": "연수 뒤 땅깎기와 갱구"}
 ]
 }
