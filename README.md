@@ -24,6 +24,12 @@
 | 1호선 한강철교 · 드론과 조작판 | 2호선 한양대역 · 드론 |
 | ![조작판을 띄운 채 강 위에서 내려다본 한강철교의 1호선 전동차](docs/images/seoul/metal/live-drone.jpg) | ![한양대역 지붕과 왕십리로의 차량, 보도블록](docs/images/seoul/metal/live-hanyang.jpg) |
 
+제한속도를 크게 넘긴 채 계속 달리면 탈선합니다. 차량의 꺾임과 파손, 긴급차량의 자리는 실제 사고를 계산한 것이 아니라 보기에 맞게 정한 연출입니다([설명](docs/metal-parity/derailment.md)).
+
+| 탈선 · 추적 시점 | 탈선 · 결과 창 |
+| --- | --- |
+| ![가운데가 끊어진 차량과 지그재그로 꺾인 1호선 전동차](docs/images/seoul/metal/derail-chase.jpg) | ![도로에 소방차와 구급차가 서 있는 현장과 결과 창](docs/images/seoul/metal/derail-report.jpg) |
+
 ![노선도와 계통 카드가 있는 시작 화면](docs/images/seoul/metal/live-select.jpg)
 
 같은 위치와 카메라에서 왼쪽은 웹판(WebGL), 오른쪽은 이 화면입니다. 위에서부터 1호선 한강철교 드론 시점, 9호선 급행 운전실, 시작 화면이며 앞의 두 장에는 조작판이 있습니다. 비교 방법과 남은 차이는 [일치 작업 현황](docs/metal-parity/status.md)에 있습니다.
