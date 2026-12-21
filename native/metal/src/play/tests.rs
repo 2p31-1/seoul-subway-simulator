@@ -314,6 +314,14 @@ fn an_accident_can_be_watched_and_undone() {
         assert_eq!(p.scene.as_ref().unwrap().mode, Camera::Cab);
         p.press("Digit1");
         assert_eq!(p.scene.as_ref().unwrap().mode, Camera::Side);
+        // Drawings have names for those who listen.
+        p.click("자유");
+        p.run(0.1);
+        let buttons = p.session.ui.elements();
+        assert!(buttons.iter().filter(|e| e.kind == "button").all(|e| !e.label.is_empty()), "{buttons:#?}");
+        for line in ["전진", "상승", "시점 초기화"] {
+            assert_eq!(p.says(line), touch, "{line}: {buttons:#?}");
+        }
         p.click("결과");
         p.run(0.1);
         assert!(p.says("탈선으로 운행 종료"));
