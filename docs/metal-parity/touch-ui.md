@@ -35,7 +35,7 @@ seoul-metal --live --play 동작.txt --size 800x520 --mute                      
 ```sh
 node native/metal/scripts/touch-reference.mjs <기준 폴더> [상태...] [--device 15-p,320-l]
 cd native/metal
-TOUCH_REFERENCE=<기준 폴더> TOUCH_OUTPUT=<그림 폴더> cargo test --release --locked --target-dir target -- --ignored --nocapture ui::touch
+TOUCH_REFERENCE=<기준 폴더> TOUCH_OUTPUT=<그림 폴더> cargo test --release --locked --target-dir target -p seoul-ui -- --ignored --nocapture touch::tests::matches_chromium
 ```
 
 - **배치와 그림**: 기기 크기 16개에서 상태 58개를 Chromium으로 저장한다. 같은 운행 값으로 네이티브 화면을 만들어 글자와 그림의 좌표(허용 0.06px), 크게(48단계 넘게) 다른 화소의 비율, 가시 비율을 비교한다. 모의 브라우저는 상자를 CSS 1px 단위로 맞추므로 시험에서만 `Screen::whole_points`를 켠다. 실제 화면은 기기 화소 단위로 맞춘다. 배율은 2배가 기본이고 `--scale 3`으로 iPhone의 3배 기준을 만든다. 실제 배율 3으로 띄운 Chrome은 기준으로 쓰지 않는다. 그쪽은 글줄 높이를 기기 화소로 반올림하지만(Inter 12px에서 14.67), WebKit은 배율 1·2·3 모두에서 pt로 반올림한다(15, macOS WebKit으로 잼). 한글이 든 줄은 WebKit이 반올림하지 않아(15.75) 앱(16)과 조금 다르다.

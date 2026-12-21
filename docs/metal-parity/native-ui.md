@@ -278,7 +278,7 @@ node native/metal/scripts/ui-reference.mjs <출력 폴더> [상태...] [--size 1
 
 ```sh
 cd native/metal
-UI_REFERENCE=<출력 폴더> UI_OUTPUT=<그림 폴더> cargo test --release --locked --target-dir target -- --ignored --nocapture ui::reference
+UI_REFERENCE=<출력 폴더> UI_OUTPUT=<그림 폴더> cargo test --release --locked --target-dir target --features web-oracle -- --ignored --nocapture ui::reference
 ```
 
 상태마다 좌표가 0.06 px 넘게 다른 요소, 크게(64단계 넘게) 다른 화소의 비율, 주행 화면의 장면 가시 비율을 출력한다. `UI_STATES=hud-stop,pause`로 좁힌다. 설치 단추와 도쿄 시뮬레이터 링크는 앱에 없으므로 세지 않는다.
