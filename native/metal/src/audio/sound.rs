@@ -194,6 +194,13 @@ impl Sound {
         }
     }
 
+    /// For `Effect::Rewind`.
+    pub fn rewind(&mut self, at: f64) {
+        if let Some(ride) = &mut self.ride {
+            ride.rewind(at);
+        }
+        self.obey();
+    }
     /// For every `Effect::Mix` of the game. More often would sound different:
     /// the mixer glides from one to the next.
     pub fn mix(&mut self, sim: &Simulation, hearing: &Hearing, now: f64) {
@@ -243,6 +250,7 @@ impl Sound {
         for command in ride.commands() {
             match command {
                 ride::Command::Frame(frame) => self.send(Command::Frame(frame)),
+                ride::Command::Rewind(at) => self.send(Command::Rewind(at)),
                 ride::Command::Event { name, at, side } => self.send(Command::Event(name, at, side)),
                 ride::Command::Announce(order) => match order {
                     Order::Music { cue, volume } => self.send(Command::Music(music::Tune {

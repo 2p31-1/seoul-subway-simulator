@@ -11,6 +11,8 @@ pub(super) enum Command {
     Ride(Option<Box<Mixer>>),
     Frame(Frame),
     Event(Event, f64, f64),
+    /// The train is back on the rails, at this earlier time.
+    Rewind(f64),
     /// Fleet of the optional local layer.
     Layer(u8),
     Music(Tune),
@@ -35,6 +37,7 @@ impl std::fmt::Display for Command {
         match self {
             Self::Ride(mixer) => write!(f, "ride {}", mixer.is_some()),
             Self::Frame(frame) => write!(f, "frame {frame:?}"),
+            Self::Rewind(at) => write!(f, "rewind {at}"),
             Self::Event(name, at, side) => write!(f, "event {name:?} {at} {side}"),
             Self::Layer(fleet) => write!(f, "layer {fleet}"),
             Self::Music(t) => write!(f, "music {}", tune(t)),
@@ -110,6 +113,11 @@ impl Engine {
             Command::Event(event, at, side) => {
                 if let Some(mixer) = &mut self.mixer {
                     mixer.event(event, at, side);
+                }
+            }
+            Command::Rewind(at) => {
+                if let Some(mixer) = &mut self.mixer {
+                    mixer.rewind(at);
                 }
             }
             Command::Layer(fleet) => self.layer = fleet,

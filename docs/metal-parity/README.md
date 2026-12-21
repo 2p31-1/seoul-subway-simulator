@@ -46,7 +46,7 @@ SSIM이나 ΔE가 얼마 이상이면 통과라는 단일 기준은 두지 않�
 - 현황: [회차별 지표와 남은 차이](status.md), [격차 목록](inventory.md), [이식 진행표](port-progress.md), [작업 구분](lanes.md)
 - 비교와 측정: [비교 도구와 포즈](harness.md), [달리는 화면의 비교](motion.md), [성능](perf.md), [메모리](memory.md)
 - 웹 코드를 앱 안에서 실행하는 경로: [운행과 화면](game.md), [장면 호스트](host.md), [장면 묶음 형식](scn-format.md), [셰이더 번역](web-shaders.md), [화면 UI](native-ui.md), [터치 조작계](touch-ui.md), [음향](audio.md), [iOS 장면](ios-scene.md)
-- Rust 이식의 원칙과 대조 시험: [이식 방법](rust-port.md), [장면 조립](world-port.md), [렌더러](native-renderer.md), [운행과 앱](port-game.md), [운행 규칙](operations.md)
+- Rust 이식의 원칙과 대조 시험: [이식 방법](rust-port.md), [장면 조립](world-port.md), [렌더러](native-renderer.md), [운행과 앱](port-game.md), [운행 규칙](operations.md), [탈선 연출](derailment.md)
 - 이식한 장면
   - 선로: [선로](port-track.md), [전차선](port-catenary.md), [교량과 터널](port-bridges.md), [선로변과 신호](port-wayside.md)
   - 역: [공통 역사](station-port.md), [표지](station-signs.md), [용산·서부](port-west.md), [광역·공항 노선](port-station-lines.md), [동부·2호선과 한강공원](port-station-east.md)

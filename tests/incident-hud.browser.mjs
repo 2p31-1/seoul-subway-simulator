@@ -110,7 +110,7 @@ async function check(options,light,cause,reason){
   assert.ok(contrast>34,cause+' camera obstructed, contrast '+contrast)
   await page.evaluate(()=>{
     const t=window.trip
-    t.sim.step(4.5)
+    t.sim.step(t.sim.derailment.duration)
     t.frame(t.last)
     cancelAnimationFrame(t.raf)
   })
@@ -118,7 +118,7 @@ async function check(options,light,cause,reason){
   assert.equal(await report.locator('h2').innerText(),'탈선으로 운행 종료')
   assert.ok((await report.locator('.incident-route').textContent()).includes(record.segment))
   assert.deepEqual(await report.locator('dd').allTextContents(),[reason,record.speed.toFixed(1)+' km/h',record.limit+' km/h'])
-  assert.deepEqual(await report.locator('button').evaluateAll(nodes=>nodes.map(b=>b.dataset.act)),['restart','exit'])
+  assert.deepEqual(await report.locator('button').evaluateAll(nodes=>nodes.map(b=>b.dataset.act)),['rewind','restart','exit'])
   assert.ok(await report.evaluate(el=>el.scrollHeight<=el.clientHeight&&el.scrollWidth<=el.clientWidth))
   await capture('report')
   const action=cause==='buffer'?'restart':'exit'

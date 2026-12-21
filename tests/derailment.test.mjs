@@ -135,3 +135,22 @@ for(const [key,from,dir,system] of [['K1','동인천',1,'ATS'],['Kd','신포',1,
     assert.equal(sim.terminalSignal,undefined)
   })
 }
+
+test('a trip can be taken up again some seconds before the derailment',()=>{
+  const s=start('K7','장암')
+  for(let i=0;i<120&&s.velocity<40;i++)s.step(.1)
+  const kept=s.snapshot(),{position,speed,elapsed}=s,air=s.brakes.air
+  for(let i=0;i<1200&&!s.derailment;i++)s.step(.1)
+  assert.ok(s.derailment.began>elapsed)
+  s.step(20)
+  assert.equal(s.phase,'end')
+  s.restore(kept)
+  assert.deepEqual([s.position,s.speed,s.elapsed,s.phase,s.derailment,s.brakes.air],[position,speed,elapsed,'driving',undefined,air])
+  s.step(1)
+  // The copy stays as it was, for another try.
+  assert.equal(kept.position,position)
+  assert.equal(kept.brakes.air,air)
+  s.setNotch(-9);s.step(40)
+  assert.equal(s.velocity,0)
+  assert.equal(s.derailment,undefined)
+})

@@ -31,6 +31,10 @@ pub struct Hearing {
     pub car: usize,
     /// Distance to the middle of an opposing train, or infinity.
     pub passing: f64,
+    /// Seconds since a derailed train came to rest, and whether the sounds of
+    /// a derailment are to be softened.
+    pub after: f64,
+    pub quiet: bool,
 }
 
 /// The train as heard at the listener's car.
@@ -71,6 +75,10 @@ pub struct Frame {
     pub drive: bool,
     pub notch: i32,
     pub derailment: Option<Derailment>,
+    /// Seconds since the derailed train came to rest, and whether its sounds
+    /// are to be softened.
+    pub after: f64,
+    pub quiet: bool,
 }
 impl Default for Frame {
     fn default() -> Self {
@@ -103,6 +111,8 @@ impl Default for Frame {
             drive: true,
             notch: 0,
             derailment: None,
+            after: 0.,
+            quiet: false,
         }
     }
 }
@@ -112,7 +122,7 @@ impl Default for Frame {
 /// portal.
 pub fn acoustic_frame(sim: &Simulation, hearing: &Hearing) -> Frame {
     let course = &*sim.course;
-    let Hearing { listener, paused, volume, rate, car, passing } = *hearing;
+    let Hearing { listener, paused, volume, rate, car, passing, after, quiet } = *hearing;
     let train = &course.line.train;
     let car = car.min((train.count as usize).max(1) - 1);
     let centre = sim.position + course.half_train - course.length_of_car * (car as f64 + 0.5);
@@ -171,6 +181,8 @@ pub fn acoustic_frame(sim: &Simulation, hearing: &Hearing) -> Frame {
         drive: sim.phase == Phase::Driving && sim.mode == Mode::Drive,
         notch: sim.notch,
         derailment: sim.derailment,
+        after,
+        quiet,
     }
 }
 
@@ -180,6 +192,8 @@ pub enum Command {
     Frame(Frame),
     /// At this time of the simulation, with the platform on this side.
     Event { name: EventName, at: f64, side: f64 },
+    /// The train is back on the rails, at this earlier time.
+    Rewind(f64),
     Announce(Order),
 }
 
@@ -220,6 +234,11 @@ impl RailAudio {
         self.announce();
         self.send(acoustic_frame(sim, hearing));
     }
+    /// Forget the derailment. The clock goes back with the train.
+    pub fn rewind(&mut self, at: f64) {
+        self.latest = None;
+        self.commands.push(Command::Rewind(at));
+    }
     /// An entry of `Simulation::events`. Pass them on after every call that
     /// can derail the train, not only after a step.
     pub fn event(&mut self, (name, at): (EventName, f64), sim: &Simulation, now: f64) {
@@ -229,8 +248,8 @@ impl RailAudio {
             // Deliver the first impact immediately, before rendering the next
             // scene. The simulation returns to 1x at the start of this
             // sequence.
-            if let Some(Frame { camera: listener, paused, volume, car, .. }) = self.latest {
-                let hearing = Hearing { listener, paused, volume, rate: 1., car, passing: f64::INFINITY };
+            if let Some(Frame { camera: listener, paused, volume, car, quiet, .. }) = self.latest {
+                let hearing = Hearing { listener, paused, volume, rate: 1., car, passing: f64::INFINITY, after: 0., quiet };
                 self.update(sim, &hearing, now);
             }
             return;
@@ -385,11 +404,14 @@ mod tests {
                 rate: if sim.derailment.is_some() { 1. } else { rate },
                 car: setup["car"].some().map_or(0, at),
                 passing: if k % 3 > 0 { f64::INFINITY } else { 500. - k as f64 / 20. },
+                after: 0.,
+                quiet: false,
             };
             audio.update(&sim, &hearing, now);
             loop {
                 for command in audio.commands() {
                     match command {
+                        Command::Rewind(_) => unreachable!("nothing goes back here"),
                         Command::Frame(f) => {
                             if k % 25 == 0 || f.derailment.is_some() && k < at(&derail.unwrap()[0]) + 4 {
                                 frames.push(Value::List(vec![k.into(), row(&f)]));

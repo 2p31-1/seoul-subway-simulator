@@ -92,6 +92,8 @@ fn hearing(listener: Camera) -> Hearing {
         rate: 1.,
         car: 0,
         passing: f64::INFINITY,
+        after: 0.,
+        quiet: false,
     }
 }
 

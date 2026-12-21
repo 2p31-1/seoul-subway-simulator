@@ -305,6 +305,16 @@ impl Mixer {
         &mut self.voices[best]
     }
 
+    /// The train is back on the rails, some seconds earlier.
+    pub(super) fn rewind(&mut self, at: f64) {
+        self.derailment = None;
+        self.voices.iter_mut().for_each(Sample::stop);
+        (self.goal, self.started) = (None, false);
+        (self.time, self.live_time) = (at, at);
+        self.buzzer_at = f64::NEG_INFINITY;
+        (self.last_valve, self.last_click) = (-10., -10.);
+        self.level = 0.;
+    }
     pub(super) fn frame(&mut self, msg: Frame) {
         let previous = self.goal.replace(msg);
         if msg.derailment.is_some() || self.derailment.is_some() {
@@ -870,9 +880,9 @@ impl Mixer {
         let paused = g.paused || self.since_frame > 0.85;
         self.since_frame += dt;
         if let Some(sound) = &mut self.derailment {
-            sound.stopped |= paused;
+            sound.paused |= paused;
             let seed = &mut self.seed;
-            sound.render(&g, || random(seed), [left, right]);
+            sound.render(&g, &self.bank, self.ratio, || random(seed), [left, right]);
             return;
         }
         let volume = if paused { 0. } else { 1.12 * unit(g.volume) };

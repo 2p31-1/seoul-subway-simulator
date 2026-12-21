@@ -51,6 +51,7 @@ python3 scripts/parity/residual.py outputs/parity/<run> --crops /tmp/residual.jp
 | `vehicle` | 1호선 편성: 312025(기본), 311047, 5111, 312014 |
 | `prefs` | 환경 설정. `quality` `high`·`low`, `terrain` `roads` `cars` `passengers` `true`·`false`. 쓰지 않은 값은 기본(높음, 모두 켬) |
 | `service` | `HH:MM`부터 출발역을 처음 떠나는 평일 시간표 열차. 웹에서는 시간표 창에서 고른다. `--live`는 지원하지 않는다 |
+| `derail` | 이 자리에서 탈선시킨다. `cause`, `t`(사고 뒤 초), `after`(멈춘 뒤 초), `car`, `side`. 시점 `side`, `top`, `scene`은 이때만 쓴다([탈선 연출](derailment.md)) |
 | `then` | 장면이 다 그려진 뒤에 바꿀 설정. `prefs`의 값과 `time`, `weather`. 웹에서는 환경 설정 창을 조작한다. `--scene native`와 `--native`만 지원. 낮은 화질의 운전실 CCTV는 네 칸을 천천히 차례로 다시 찍으므로, 승객이나 날씨를 함께 바꾸면 찍는 때에 따라 옛 칸이 남는다 |
 | `hud`, `screen` | 운전 안내 표시, `select` `help` `settings` `pause` `stops` `schedule` `search` `chart` |
 | `size`, `elapsed` | 화면 크기, 주행 시작 후 흐른 시간(초) |

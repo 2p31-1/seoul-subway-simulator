@@ -18,16 +18,16 @@ export interface Host {
   vehicles:()=>{vehicles:Vehicle[];now:number}
 }
 import {flightKeys,type FlightMode} from './scene/flight.ts'
-export type CameraType=FlightMode|'cab'|'passenger'|'window'|'exterior'|'front'
+export type CameraType=FlightMode|'cab'|'passenger'|'window'|'exterior'|'front'|'side'|'top'|'scene'
 
 import {loadTracks,Course,type Tracks} from './course.ts'
 import {Simulation} from './simulation.ts'
 import {RailWorld} from './scene/world.ts'
 import {RailAudio} from './audio.ts'
-import {Hud,views} from './hud.ts'
+import {Hud,incidentViews,views} from './hud.ts'
 import {haptic} from './touch-hud.ts'
 import {$,prefs,toast,savePrefs} from './ui.ts'
-import {tr} from './i18n.ts'
+import {isKorean,tr} from './i18n.ts'
 import './hud.css'
 import './touch-hud.css'
 
@@ -67,6 +67,44 @@ export class Game {
   private unloading=0
   private lastObservation=-500
   private hold=new NotchHold()
+  /** Earlier moments of the drive, one a second, to go back to. */
+  private past:Simulation[]=[]
+  /** Seconds since a derailed train has come to rest. */
+  private after=0
+  private remember(){
+    const s=this.sim,last=this.past.at(-1)
+    if(!s.brakes||s.mode!=='drive'||s.derailment||s.phase!=='driving'&&s.phase!=='closed')return
+    if(last&&s.elapsed-last.elapsed<1)return
+    this.past.push(s.snapshot())
+    if(this.past.length>16)this.past.shift()
+  }
+  /** Take the controls again some seconds before the derailment. */
+  private rewind(){
+    const s=this.sim
+    if(!s.derailment)return
+    // Early enough to brake, and before the warning if there was one.
+    const at=s.derailment.began??s.elapsed
+    const to=this.past.findLast(p=>at-p.elapsed>=9&&p.derailRisk<.05)??this.past[0]
+    // Nothing to go back to so soon after the departure.
+    if(!to){this.host.restart(s.mode,this.plan);return}
+    this.past=this.past.slice(0,this.past.indexOf(to))
+    s.restore(to)
+    s.notch=0
+    this.after=0;this.rate=1
+    this.world.restore()
+    this.audio.rewind(s)
+    $('#pause-layer').hidden=true
+    this.stage='on';this.last=performance.now()
+    this.view('cab')
+    this.hud.incident()
+    this.hud.resetFps();this.hud.update(this.rate)
+    toast(isKorean()?'탈선 전으로 돌아왔습니다. 속도를 줄이세요.':tr('脱線前に戻りました。減速してください。','Back before the derailment. Slow down.'),2600)
+  }
+  private skip(){
+    const s=this.sim
+    if(!s.derailment||this.stage!=='on')return
+    s.step(s.derailment.duration)
+  }
   private settingsKey=environmentKey(prefs)
   private timeKey=prefs.time+prefs.light
   constructor(net:Network,plan:Journey,mode:Mode,audio:AudioContext|undefined,host:Host){
@@ -87,8 +125,10 @@ export class Game {
       if(name==='derail'){
         this.rate=1
         this.clearInput()
+        this.world.crash()
         this.world.switchTo('exterior')
         this.hud.view('exterior')
+        this.hud.incident()
         this.hud.update(1)
       }
       if(name==='arrival'||name==='lock'||name==='miss'){this.hold.release();this.hud.touch?.cancel()}
@@ -135,6 +175,14 @@ export class Game {
         this.lastUiTime=t
       }
     }
+    // Smoke, beacons and the camera go on behind the report.
+    if(this.stage==='finish'&&this.sim.derailment){
+      this.after+=Math.min(.2,dt)
+      if(this.keys.size)this.adjustView(Math.min(.09,dt))
+      this.world.render(t,this.after)
+      if(t-this.lastUiTime>40){this.lastUiTime=t;this.playAudio()}
+      return
+    }
     if(this.stage!=='on')return
     // The integrator already substeps at 60 Hz. Consume the entire visible
     // frame interval, including a loading hitch. A long OS suspension is
@@ -154,6 +202,7 @@ export class Game {
       this.world.walk((n('KeyS')-n('KeyW'))*dt*1.57,(n('KeyD')-n('KeyA'))*dt)
     }
     const phase=s.phase
+    this.remember()
     s.step(dt*this.rate)
     if(s.phase!==phase)this.host.branch?.(s)
     this.world.render(t)
@@ -168,7 +217,7 @@ export class Game {
   }
   private playAudio(){
     this.audio.oldChime=prefs.oldChime
-    if(this.sim&&this.world)this.audio.update(this.sim,this.world.audioMode,this.stage!=='on',prefs.muted?0:prefs.volume*this.world.audibility,this.rate,this.world.listenerCar,this.world.traffic?.distance)
+    if(this.sim&&this.world)this.audio.update(this.sim,this.world.audioMode,this.stage!=='on'&&!(this.stage==='finish'&&this.sim.derailment),prefs.muted?0:prefs.volume*this.world.audibility,this.rate,this.world.listenerCar,this.world.traffic?.distance,this.after,prefs.quietDerail)
   }
   private install(){
     const signal=this.abort.signal
@@ -201,7 +250,7 @@ export class Game {
         if(flight==='reset')this.world.reset()
         else if(e.detail===0)this.world.moveFlight(.16,k=>k===flight)
       }
-      if(view&&!this.sim.derailment)this.view(view as CameraType)
+      if(view&&this.stage!=='finish')this.view(view as CameraType)
       if(act==='brake'||act==='power'){
         // Pointer activation was handled on press. Keyboard and screen reader
         // clicks have no preceding pointerdown.
@@ -281,10 +330,12 @@ export class Game {
     const s=this.sim
     if(this.stage==='loading'||this.stage==='off')return
     this.hold.release()
-    if(s.derailment&&!['pause','resume','restart','exit','settings','sound','full','help'].includes(k))return
+    if(s.derailment&&!['pause','resume','restart','exit','settings','sound','full','help','rewind','skip'].includes(k))return
     switch(k){
       case 'pause':case 'resume':this.togglePause();return
       case 'exit':this.host.back();return
+      case 'rewind':this.rewind();return
+      case 'skip':this.skip();return
       case 'chart':
         if(this.stage==='on'){
           this.stage='chart';this.clearInput();this.playAudio()
@@ -349,6 +400,29 @@ export class Game {
     this.hud.update(this.rate)
     if(k==='door')this.host.branch?.(s)
   }
+  /** After a derailment the keys only move the camera. */
+  private watch(ev:KeyboardEvent){
+    const {code}=ev
+    if(ev.ctrlKey||ev.metaKey||ev.altKey||this.stage!=='on'&&this.stage!=='finish')return
+    if(code==='Backspace'&&!ev.repeat){ev.preventDefault();return this.rewind()}
+    if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Minus','Equal'].includes(code)||this.world.flying&&Object.hasOwn(flightKeys,code)){
+      ev.preventDefault()
+      this.keys.add(code)
+      return
+    }
+    if(ev.repeat||this.stage!=='on')return
+    if(code==='Enter'||code==='NumpadEnter'){ev.preventDefault();return this.skip()}
+    if(/^(Digit|Numpad)[0-9]$/.test(code)){
+      ev.preventDefault()
+      const modes:CameraType[]=['glide','side','cab','passenger','window','exterior','front','top','drone','free']
+      return this.view(modes[Number(code.slice(-1))])
+    }
+    if(code==='KeyV'){
+      const cycle=incidentViews.map(v=>v[0])
+      return this.view(cycle[(cycle.indexOf(this.world.mode)+1)%cycle.length])
+    }
+    if(code==='KeyR'){this.clearInput();this.world.reset()}
+  }
   key(ev:KeyboardEvent){
     if(this.stage==='off'||this.stage==='loading')return
     const code=ev.code
@@ -357,7 +431,8 @@ export class Game {
       if(!ev.repeat)this.togglePause()
       return
     }
-    if(this.stage!=='on'||this.sim.derailment||ev.ctrlKey||ev.metaKey||ev.altKey)return
+    if(this.sim.derailment)return this.watch(ev)
+    if(this.stage!=='on'||ev.ctrlKey||ev.metaKey||ev.altKey)return
     if(this.world.flying&&Object.hasOwn(flightKeys,code)){
       ev.preventDefault()
       this.keys.add(code)
@@ -433,7 +508,9 @@ export class Game {
   private pause(end=false){
     if(this.hud.hidden)this.hud.toggle()
     this.stage=end?'finish':'pause'
+    if(end&&this.sim.derailment){this.after=0;this.world.switchTo('scene')}
     this.clearInput();this.playAudio()
+    this.hud.incident(end)
     this.hud.pause(end)
     if(end)this.host.branch?.(this.sim)
   }

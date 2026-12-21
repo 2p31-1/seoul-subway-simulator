@@ -3,10 +3,11 @@ use crate::course::Course;
 use crate::js::{self, PI};
 use crate::lines::{clamp, mix, smoothstep};
 use crate::scene::buffer_stop::buffer_site;
-use crate::scene::derailment::{Cause, Derailment, Pose, derail_car};
+use crate::scene::derailment::{Pose, Wreck};
 use crate::scene::exterior::exterior;
 use crate::scene::flight::{Flight, FlightMode};
 use crate::scene::glide::{Controls, Terrain};
+use crate::scene::wreck_view::WreckEye;
 use crate::geom::{DEG2RAD, Euler, Matrix4, Order, Quaternion, Vector2, Vector3, v3};
 
 const UP: Vector3 = v3(0., 1., 0.);
@@ -22,6 +23,11 @@ pub enum Mode {
     Drone,
     Free,
     Glide,
+    /// Beside the line, above it, and with the emergency services: only
+    /// after a derailment.
+    Side,
+    Top,
+    Scene,
 }
 impl Mode {
     /// `airborneView`
@@ -48,7 +54,14 @@ impl Mode {
             Self::Drone => 57.,
             Self::Free => 66.,
             Self::Glide => 80.,
+            Self::Side => 58.,
+            Self::Top => 60.,
+            Self::Scene => 52.,
         }
+    }
+    /// Outside, but not in flight.
+    pub fn outside(self) -> bool {
+        matches!(self, Self::Exterior | Self::Side | Self::Top | Self::Scene)
     }
 }
 
@@ -81,8 +94,8 @@ pub struct Motion {
     /// Indices into `Course::stations`.
     pub current: usize,
     pub target: usize,
-    /// The incident, and the position where it began.
-    pub incident: Option<(Derailment, f64)>,
+    /// Seconds since the train left the rails.
+    pub incident: Option<f64>,
 }
 
 /// The attitude of an eye at `eye` facing `target`, without roll.
@@ -138,6 +151,9 @@ pub struct View {
     /// One per coach, and the soft shadow beneath it.
     pub coaches: Vec<Pose>,
     pub contacts: Vec<Pose>,
+    /// How the train leaves the rails, and where that is seen from.
+    pub wreck: Option<std::sync::Arc<Wreck>>,
+    pub outlook: Option<WreckEye>,
     gaze: Vector2,
     gaze_target: Vector2,
     aim_side: f64,
@@ -168,6 +184,8 @@ impl View {
             eye_distance: 0.,
             coaches: Vec::new(),
             contacts: Vec::new(),
+            wreck: None,
+            outlook: None,
             gaze: Vector2::default(),
             gaze_target: Vector2::default(),
             aim_side: 1.,
@@ -208,6 +226,10 @@ impl View {
     pub fn release_mouse(&mut self) {
         self.gaze = Vector2::default();
         self.gaze_target = Vector2::default();
+    }
+    /// Turned by dragging, in radians.
+    pub fn turned(&self) -> [f64; 2] {
+        [self.turn.x, self.turn.y]
     }
     /// `enabled`: the preference, and no derailment in progress.
     pub fn track_mouse(&mut self, dt: f64, enabled: bool) {
@@ -335,7 +357,7 @@ impl View {
     }
 
     /// Place every coach on the rails.
-    fn place_coaches(&mut self, c: &Course, body: &Body, sim: &Motion, shake: bool, restricted: bool) {
+    fn place_coaches(&mut self, c: &Course, body: &Body, sim: &Motion, shake: bool) {
         let front = sim.position + c.half_train;
         let time = sim.elapsed;
         let strength = if shake && sim.incident.is_none() { js::min(1., sim.speed * 0.12) } else { 0. };
@@ -354,14 +376,10 @@ impl View {
                 rotation: euler(p.pitch + strength * js::sin(time * 3.8) * 0.0008, p.yaw, sway + cant),
             };
             let mut flat = car.rotation;
-            if let Some((incident, _)) = &sim.incident {
-                car = derail_car(car, i, body.length, incident, restricted, self.coaches.last());
-                // The web copies Euler angles, which costs a conversion
-                // once the coach has been turned about its own axes, even
-                // if by nothing.
-                if incident.elapsed > 0. && incident.duration > 0. {
-                    flat = *Quaternion::default().set_from_euler(*Euler::default().set_from_quaternion(car.rotation, Order::YXZ));
-                }
+            if let (Some(wreck), Some(elapsed)) = (&self.wreck, sim.incident) {
+                car = wreck.pose(i, elapsed, body.width);
+                // The web copies Euler angles, which costs a conversion.
+                flat = *Quaternion::default().set_from_euler(*Euler::default().set_from_quaternion(car.rotation, Order::YXZ));
             }
             spin(&mut flat, v3(1., 0., 0.), -PI / 2.);
             let mut ground = car.position;
@@ -383,14 +401,7 @@ impl View {
         seat: impl Fn(usize, f64) -> (f64, f64),
     ) {
         let front = sim.position + c.half_train;
-        let restricted = sim.incident.is_some_and(|(incident, start)| {
-            [-c.half_train, 0., c.half_train, c.half_train + incident.speed * 0.25].into_iter().any(|offset| {
-                let at = start + offset;
-                let station = c.nearest(at);
-                c.tunnel(at) || (station.d - at).abs() < station.half + 5.
-            })
-        });
-        self.place_coaches(c, body, sim, shake, restricted);
+        self.place_coaches(c, body, sim, shake);
 
         let length = body.length;
         let car = self.coaches[self.listener_car()];
@@ -415,41 +426,29 @@ impl View {
             self.eye.rotation = self.flight.rotation(mode);
             return;
         }
-        if self.mode == Mode::Exterior {
+        if let Some(o) = &self.outlook {
+            self.eye_distance = o.distance;
+            self.eye.fov = clamp(o.fov + self.fov, 20., 112.);
+            self.eye.position = o.eye;
+            self.eye.rotation = *Quaternion::default().set_from_rotation_matrix(*Matrix4::default().look_at(o.eye, o.focus, o.up));
+            return;
+        }
+        if self.mode.outside() {
             let frame = |d: f64, x: f64, y: f64| {
                 let p = c.place(d, x, y);
                 v3(p.x, p.y, p.z)
             };
-            let out = exterior(c, front, face, turn, if sim.incident.is_some() { -0.48 } else { tilt }, small);
+            let out = exterior(c, front, face, turn, tilt, small);
             let (delta, pd) = (out.x, out.d);
             self.eye_distance = pd;
             let mut point = frame(pd, delta * c.layout_sign(pd), out.height);
-            let mut focus = frame(front - 1.62, delta * c.layout_sign(pd) * 0.24, body.height * 0.5 + tilt * 0.9);
+            let focus = frame(front - 1.62, delta * c.layout_sign(pd) * 0.24, body.height * 0.5 + tilt * 0.9);
             let wall = buffer_site(c).filter(|stop| stop.dir == 1. && c.tunnel(stop.face) && pd > stop.face + 1.94);
             if let Some(stop) = &wall {
                 // Keep both the free camera and impact replay inside the tunnel.
                 self.eye_distance = stop.face + 1.94;
                 point = frame(self.eye_distance, 0.86 * c.layout_sign(front), 2.7);
                 self.eye.fov = js::max(self.eye.fov, 87.);
-            }
-            if let Some((incident, _)) = &sim.incident {
-                // Back away from the displaced cab without steering the lens through
-                // a platform wall. Track the moving nose, not the original centreline.
-                let nose = |car: Pose, y: f64, z: f64| *v3(0., y, z).apply_quaternion(car.rotation).add(car.position);
-                focus = nose(self.coaches[0], body.height * 0.47, -length / 2. + 1.55);
-                if incident.cause == Cause::Collision {
-                    focus = nose(self.coaches[incident.car as usize], body.height * 0.5, -length / 2. + 0.55);
-                    self.eye_distance = front - incident.car * length - 1.7;
-                    point = frame(
-                        self.eye_distance,
-                        -incident.side * if restricted { 1.97 } else { 6.1 },
-                        if restricted { 3.58 } else { 4.7 },
-                    );
-                    self.eye.fov = if restricted { 94. } else { 72. };
-                } else if !restricted && wall.is_none() {
-                    self.eye_distance = pd + 3.;
-                    point = frame(self.eye_distance, -incident.side * 2.45, 4.1);
-                }
             }
             self.eye.position = point;
             self.eye.rotation = look_at(point, focus);

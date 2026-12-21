@@ -541,6 +541,10 @@ impl GroundStream {
         }
 
     }
+    /// Keep the traffic clear of the emergency services.
+    pub fn close(&mut self, places: &[crate::scene::emergency::Responder]) {
+        self.traffic.close(places.iter().map(|p| (crate::geom::v3(p.x, p.y, p.z), p.yaw)));
+    }
     /// The vehicles. Call it after the new tiles have been accepted: lanes
     /// fill with cars when the traffic first hears of them.
     pub fn drive(&mut self, view: &GroundView, prefs: &Preferences, sink: &mut dyn SceneSink) {

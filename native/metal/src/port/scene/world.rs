@@ -3,6 +3,7 @@
 //! renderer needs besides is in its public fields.
 pub mod build;
 pub mod controls;
+pub mod disaster;
 pub mod ground;
 #[cfg(test)]
 mod express;
@@ -22,6 +23,7 @@ pub mod view;
 pub mod work;
 
 use self::build::Builder;
+use self::disaster::{Beside, Disaster, heard};
 use self::ground::{GroundStream, GroundView, Grounds};
 use self::lighting::{Lamps as Switches, Lighting, Portal, lights, portals};
 use self::pieces::Shown;
@@ -36,6 +38,8 @@ use super::bridges::spans;
 use super::cityscape::{self, Blocks, City, Skyline, near_daylight};
 use super::clearance::Clearance;
 use super::far_bridges::FarBridges;
+use super::derailment::Surroundings;
+use super::emergency::{Site, Street as Way};
 use super::flight::Stand;
 use super::glide::{Controls, Terrain};
 use super::gyeongwon_river::CrossingMotion;
@@ -98,6 +102,32 @@ impl Terrain for Air {
     }
 }
 
+impl Surroundings for Air {
+    fn siding(&self, x: f64, z: f64) -> bool {
+        self.1.on_track(x, z, 1.5, 1.5, 0.)
+    }
+    fn ground(&self, x: f64, z: f64) -> f64 {
+        self.bed(x, z)
+    }
+    fn roof(&self, x: f64, z: f64) -> f64 {
+        self.0.roof(x, z)
+    }
+}
+impl Site for Air {
+    fn on_track(&self, x: f64, z: f64, w: f64, l: f64, yaw: f64) -> bool {
+        self.1.on_track(x, z, w, l, yaw)
+    }
+    fn water(&self, x: f64, z: f64) -> bool {
+        self.1.class(x, z) == 1
+    }
+    fn overpass(&self, x: f64, z: f64) -> bool {
+        self.1.overpass(x, z)
+    }
+    fn street(&self, x: f64, z: f64) -> Option<Way> {
+        self.1.street(x, z)
+    }
+}
+
 /// The scene of one trip on a line of Seoul.
 pub struct RailWorld {
     pub course: Arc<Course>,
@@ -115,6 +145,7 @@ pub struct RailWorld {
     /// Goes up when the reflections of the station have to be taken again.
     pub settings: u32,
     pub day: LightMode,
+    disaster: Option<Disaster>,
     net: Arc<Network>,
     air: Air,
     stream: Stream,
@@ -215,6 +246,7 @@ impl RailWorld {
             resolution: ResolutionPolicy::new(),
             settings: 0,
             day: LightMode::Day,
+            disaster: None,
             net: net.clone(),
             air: Air(city.clone(), land.clone()),
             stream: Stream::default(),
@@ -288,6 +320,39 @@ impl RailWorld {
     pub fn walk(&mut self, forward: f64, across: f64) {
         self.view.walk(&self.player.body, forward, across);
     }
+    /// Work out how the derailment goes. Its length depends on it.
+    pub fn crash(&mut self, sim: &mut Simulation, sink: &mut dyn SceneSink) {
+        let Some(incident) = &mut sim.derailment else { return };
+        if self.disaster.is_some() {
+            return;
+        }
+        let course = self.course.clone();
+        let around = Beside { around: &self.air, course: &course, others: self.others.places().collect() };
+        let (spec, coatings) = (self.player.spec(), self.player.coatings());
+        let disaster = Disaster::new(&course, &self.kit, sink, &incident.incident(), &around, spec, coatings);
+        incident.duration = disaster.wreck.duration;
+        incident.impacts = Default::default();
+        for (slot, blow) in incident.impacts.iter_mut().zip(heard(&disaster.wreck.impacts)) {
+            *slot = Some(blow);
+        }
+        self.view.wreck = Some(disaster.wreck.clone());
+        self.disaster = Some(disaster);
+    }
+    /// Back to the intact train, a while before the derailment.
+    pub fn restore(&mut self, sink: &mut dyn SceneSink) {
+        (self.view.wreck, self.view.outlook) = (None, None);
+        if let Some(disaster) = self.disaster.take() {
+            for car in disaster.replaced() {
+                self.player.show_car(sink, car, true);
+            }
+            disaster.dispose(sink);
+            self.ground.close(&[]);
+        }
+    }
+    /// How many emergency vehicles have come.
+    pub fn responders(&self) -> usize {
+        self.disaster.as_ref().map_or(0, Disaster::responders)
+    }
     /// `updateSettings`, after a change of the preferences.
     pub fn update_settings(&mut self) {
         self.minute = None;
@@ -296,7 +361,7 @@ impl RailWorld {
     }
     /// `audioMode`
     pub fn audio_mode(&self) -> Mode {
-        if self.view.flying() { Mode::Exterior } else { self.view.mode }
+        if self.view.flying() || self.view.mode.outside() { Mode::Exterior } else { self.view.mode }
     }
     /// New names on the signs: the stations are built again.
     pub fn refresh_signs(&mut self, sink: &mut dyn SceneSink) {
@@ -388,8 +453,9 @@ impl RailWorld {
                 self.work.request(Key::Station(i), Rank::Station as u8, Job::Beside(self.ground.streets_now()));
             }
         }
-        let eye = self.view.flight.position;
-        let above = flight.is_some() && self.view.flight.sky;
+        let high = self.disaster.as_ref().and_then(|w| w.surfaced()).map(|o| o.eye);
+        let eye = high.unwrap_or(self.view.flight.position);
+        let above = flight.is_some() && self.view.flight.sky || high.is_some();
         let (x, z) = if above { (eye.x, eye.z) } else { (c.frame(d).x, c.frame(d).z) };
         let active = above || near_daylight(c, d);
         let ground = GroundView { x, z, active, time: sim.elapsed, mode: self.day, extent: self.stream.extent(), distance: d };
@@ -494,20 +560,40 @@ impl RailWorld {
         let course = self.course.clone();
         let (c, low) = (&*course, prefs.quality == Quality::Low);
         let until = if whole { Some(Rank::Distant) } else { (!self.loaded).then_some(Rank::Street) };
+        let motion = state::motion(sim);
+        if let (Some(disaster), Some(elapsed)) = (&mut self.disaster, motion.incident) {
+            if disaster.needs_help(sim.phase == Phase::End) {
+                let places = disaster.call_help(c, &self.kit, sink, &self.air);
+                self.ground.close(&places);
+            }
+            let aspect = self.view.eye.aspect;
+            disaster.look_out(c, self.view.mode, self.view.turned(), aspect, elapsed, unloading, &self.air);
+            self.view.outlook = disaster.outlook;
+        }
         self.advance(sim, prefs, until, sink);
         let settle = whole || !self.loaded;
         self.loaded = true;
 
-        let motion = state::motion(sim);
         let seat = |car: usize, side: f64| {
             let seat = passenger_seat(&c.line.train, car as f64, side);
             (seat.side, seat.z)
         };
         self.view.locate(c, &self.air, &self.player.body, &motion, prefs.shake, seat);
-        self.player.place(&self.kit, sink, sim, &self.view);
-        self.player.board(sink, sim, &self.view, prefs.passengers, unloading);
+        let mut power = [1., 0.];
+        let mut aboard = prefs.passengers;
+        if let Some(disaster) = &mut self.disaster {
+            power = disaster.power();
+            aboard &= disaster.elapsed() <= 0.8;
+            let mode = self.view.mode;
+            let inside = (!mode.outside() && mode.flight().is_none()).then(|| self.view.listener_car());
+            let player = &self.player;
+            disaster.show(sink, inside, whole, |sink, car, hidden| player.show_car(sink, car, !hidden));
+        }
+        self.player.place(&self.kit, sink, sim, &self.view, power);
+        self.player.board(sink, sim, &self.view, aboard, if self.disaster.is_some() { 0. } else { unloading });
 
-        let lamps = Switches { headlight: sim.headlight, foglight: sim.foglight };
+        let lit = power[0] > 0.5;
+        let lamps = Switches { headlight: sim.headlight && lit, foglight: sim.foglight && lit };
         self.lighting = lights(c, &self.portals, &self.view, &motion, lamps, self.player.body.floor, self.day);
         if let Some(color) = self.lighting.glazing
             && self.kit.has(GLAZING)
@@ -515,6 +601,15 @@ impl RailWorld {
             for copy in [false, true] {
                 self.kit.edit(GLAZING, copy, |m| m.color = color);
             }
+        }
+        if let Some(disaster) = &mut self.disaster {
+            disaster.light(&mut self.lighting);
+            let day = match self.day {
+                LightMode::Night => 0.12,
+                LightMode::Dusk => 0.42,
+                LightMode::Day => 1.,
+            };
+            disaster.animate(sink, self.view.eye.position, self.lighting.outside, day);
         }
         let frame = WeatherFrame {
             course: c,
@@ -531,8 +626,8 @@ impl RailWorld {
             self.lighting.reflect_station(c, &self.view);
         }
 
-        // After a collision the other trains stand still.
-        if sim.derailment.is_none_or(|d| d.cause != super::derailment::Cause::Collision) {
+        // After a derailment the other trains stand still.
+        if sim.derailment.is_none() {
             self.others.update(&self.kit, sink, &sim.state());
         }
         self.lighting.oncoming(self.others.traffic.light);
@@ -557,7 +652,7 @@ impl RailWorld {
                 m.set_param("mirrorVP", mirror.combined.elements.to_vec());
             }
         });
-        self.feed = if self.view.mode == Mode::Cab { self.player.feed(now, low) } else { None };
+        self.feed = if self.view.mode == Mode::Cab && self.disaster.is_none() { self.player.feed(now, low) } else { None };
         self.player.finish(sink, settle);
     }
     /// `checkContact`: what the player's train has run into. The caller
@@ -589,6 +684,7 @@ impl RailWorld {
     }
     /// Take the whole scene out of the renderer.
     pub fn dispose(mut self, sink: &mut dyn SceneSink) {
+        self.restore(sink);
         let stations: Vec<usize> = self.stations.keys().copied().collect();
         stations.into_iter().for_each(|i| self.drop_station(i, sink));
         let kit = &self.kit;

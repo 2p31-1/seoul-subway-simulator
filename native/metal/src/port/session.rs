@@ -118,6 +118,8 @@ mod tests {
         fn walk(&mut self, _: f64, _: f64) {}
         fn render(&mut self, _: &Simulation, _: &Preferences, _: f64, _: f64) {}
         fn check_contact(&mut self, _: &mut Simulation) {}
+        fn crash(&mut self, _: &mut Simulation) {}
+        fn restore(&mut self) {}
         fn update_settings(&mut self) {}
     }
 

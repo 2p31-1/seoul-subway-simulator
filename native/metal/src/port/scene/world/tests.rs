@@ -7,7 +7,11 @@ use crate::course::Course;
 use crate::geom::{Color, Vector3, Vector4, v3};
 use crate::oracle::{Value, check, course};
 use crate::scene::adaptive::ResolutionPolicy;
-use crate::scene::derailment::{Cause, Derailment, Pose};
+use crate::scene::derailment::{Pose, Surroundings, Wreck, mains};
+use crate::scene::derailment::tests::incident;
+use crate::scene::wreck_view::{Look, Site, WreckMode, wreck_eye};
+use super::disaster::darken;
+use std::sync::Arc;
 use crate::scene::exterior::exterior;
 use crate::scene::flight::{Flight, FlightMode};
 use crate::scene::glide::{Controls, Terrain};
@@ -48,6 +52,15 @@ impl Terrain for Land {
     }
     fn roof(&self, x: f64, z: f64) -> f64 {
         if (x % 90.).abs() < 20. && (z % 70.).abs() < 25. { 38. } else { f64::NEG_INFINITY }
+    }
+}
+
+impl Surroundings for Land {
+    fn ground(&self, x: f64, z: f64) -> f64 {
+        self.bed(x, z)
+    }
+    fn roof(&self, x: f64, z: f64) -> f64 {
+        Terrain::roof(self, x, z)
     }
 }
 
@@ -129,24 +142,7 @@ fn motion(r: &Value) -> Motion {
         progress: r["progress"].num(),
         current: r["current"].num() as usize,
         target: r["target"].num() as usize,
-        incident: r["incident"].some().map(|i| {
-            let cause = match i["cause"].text() {
-                "overspeed" => Cause::Overspeed,
-                "collision" => Cause::Collision,
-                _ => Cause::Buffer,
-            };
-            let n = |k: &str| i[k].num();
-            let incident = Derailment {
-                cause,
-                speed: n("speed"),
-                limit: n("limit"),
-                side: n("side"),
-                elapsed: n("elapsed"),
-                duration: n("duration"),
-                car: n("car"),
-            };
-            (incident, position - 3.)
-        }),
+        incident: r["incident"].some().map(|i| i["elapsed"].num()),
     }
 }
 
@@ -167,6 +163,8 @@ fn world(input: &Value) -> Value {
             "front" => Mode::Front,
             "drone" => Mode::Drone,
             "free" => Mode::Free,
+            "side" => Mode::Side,
+            "top" => Mode::Top,
             _ => Mode::Glide,
         };
         view.eye.aspect = r["aspect"].num();
@@ -190,13 +188,36 @@ fn world(input: &Value) -> Value {
         if let Some(flight) = mode.flight() {
             view.flight.update(&c, &Land, flight, sim.position);
         }
+        (view.wreck, view.outlook) = (None, None);
+        let mut power = 1.;
+        if let Some(i) = r["incident"].some() {
+            let start = incident(i);
+            let wreck = Arc::new(Wreck::new(&c, &start, &Land));
+            let mode = match mode {
+                Mode::Exterior => Some(WreckMode::Exterior),
+                Mode::Side => Some(WreckMode::Side),
+                Mode::Top => Some(WreckMode::Top),
+                _ => None,
+            };
+            let [turn, tilt] = view.turned();
+            let look = Look { turn, tilt, small: (1.28 - view.eye.aspect).max(0.), ..Default::default() };
+            let site = Site { start: start.position, side: start.side, car: start.car };
+            let (elapsed, after) = (i["elapsed"].num(), r["after"].num());
+            power = mains(elapsed + after);
+            view.outlook = mode.map(|m| wreck_eye(m, &c, &wreck, site, elapsed, after, look, &Land));
+            view.wreck = Some(wreck);
+        }
         view.locate(&c, &Land, &body, &sim, r["shake"].bool(), |car, side| {
             let s = passenger_seat(&c.line.train, car as f64, side);
             (s.side, s.z)
         });
         let day = day(&r["day"]).unwrap();
-        let lamps = Lamps { headlight: r["headlight"].bool(), foglight: r["foglight"].bool() };
+        let lit = power > 0.5;
+        let lamps = Lamps { headlight: r["headlight"].bool() && lit, foglight: r["foglight"].bool() && lit };
         let mut light = lights(&c, &portals, &view, &sim, lamps, body.floor, day);
+        if let Some(wreck) = &view.wreck {
+            darken(&mut light, power, view.outlook.filter(|o| wreck.closed && !o.sky));
+        }
         let sky = Weather::parse(r["weather"].text()).unwrap();
         let frame =
             WeatherFrame { course: &c, view: &view, body: &body, speed: sim.speed, doors: r["doors"].num(), weather: sky, day };

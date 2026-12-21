@@ -39,7 +39,7 @@ pub(super) fn load(file: &Path) -> Case {
 /// The report of an accident opens with the focus on its first button.
 pub(super) fn hands(case: &Case) -> Hands<Act> {
     let mut hands = Hands::default();
-    hands.focus = (case.layer == Some(Layer::Incident)).then_some(Act::Restart);
+    hands.focus = (case.layer == Some(Layer::Incident)).then_some(Act::Rewind);
     hands
 }
 
@@ -49,7 +49,7 @@ fn matches_chromium() {
     let root = PathBuf::from(std::env::var_os("DESK_REFERENCE").expect("DESK_REFERENCE 기준 폴더"));
     let report = check::run(&root, "DESK", |file| {
         let case = load(file);
-        let show = Show { journey: &case.journey, trip: &case.trip, scene: &case.scene, bare: false, layer: case.layer, scroll: None, board: 0. };
+        let show = Show { journey: &case.journey, trip: &case.trip, scene: &case.scene, bare: false, layer: case.layer, scroll: None, board: 0., touch: false, insets: [0.; 4] };
         let mut hands = hands(&case);
         let start = std::time::Instant::now();
         let tree = frame(case.window, &show, &mut hands);
@@ -79,7 +79,7 @@ fn frame_cost() {
             case.trip.speed += 0.004;
             case.trip.elapsed += 1. / 60.;
             let start = check::spent();
-            let show = Show { journey: &case.journey, trip: &case.trip, scene: &case.scene, bare: false, layer: None, scroll: None, board: 0. };
+            let show = Show { journey: &case.journey, trip: &case.trip, scene: &case.scene, bare: false, layer: None, scroll: None, board: 0., touch: false, insets: [0.; 4] };
             let tree = frame(w, &show, &mut hands);
             let built = check::spent() - start;
             painter.paint(&tree, f64::from(w.scale), &mut surface);
@@ -113,7 +113,7 @@ fn the_icon_of_a_camera_does_not_lag_behind() {
     let mut look = |view: View, act: Act| {
         hands.step(1. / 60.);
         let scene = Scene { view, ..scene.clone() };
-        let show = Show { journey: &journey, trip: &trip, scene: &scene, bare: false, layer: None, scroll: None, board: 0. };
+        let show = Show { journey: &journey, trip: &trip, scene: &scene, bare: false, layer: None, scroll: None, board: 0., touch: false, insets: [0.; 4] };
         let mut tree = frame(window, &show, &mut hands);
         hands.tint(&mut tree);
         let n = tree.nodes.iter().find(|n| n.action == Some(act)).unwrap();

@@ -631,7 +631,7 @@ impl Interface {
         let report = view.is_some_and(|v| v.layer == Some(Layer::Incident));
         if std::mem::replace(&mut self.report, report) != report {
             // The way on from an accident is ready for the return key.
-            (self.ring, self.twin) = (report.then_some(Act::Restart), 0);
+            (self.ring, self.twin) = (report.then_some(Act::Rewind), 0);
             self.unseen = !self.keyed;
         }
         if self.held.is_empty() && self.space.keyboard != self.covered {
@@ -812,7 +812,7 @@ impl Interface {
         match (&self.screen, view) {
             (Screen::Trip, Some(v)) => {
                 let bare = self.small.is_some();
-                let show = Show { journey: v.journey, trip: v.trip, scene: v.scene, bare, layer: v.layer, scroll: self.scrolls.get(&Act::Stops).copied(), board: offset(Act::Board) };
+                let show = Show { journey: v.journey, trip: v.trip, scene: v.scene, bare, layer: v.layer, scroll: self.scrolls.get(&Act::Stops).copied(), board: offset(Act::Board), touch: self.space.touch, insets: self.space.insets };
                 let (next, list) = desk::build(ui, self.window, &show);
                 (ui, center) = (next, list.filter(|_| show.scroll.is_none()));
             }
@@ -2105,7 +2105,7 @@ impl Interface {
         if self.screen == Screen::Trip && self.layered && !self.stops {
             let menu = self.place(Act::Shade).map_or(0, |i| self.order(i));
             if self.report {
-                (self.ring, self.twin, self.unseen) = (Some(Act::Restart), 0, !self.keyed);
+                (self.ring, self.twin, self.unseen) = (Some(Act::Rewind), 0, !self.keyed);
             } else if self.start_of_tab().and_then(|f| self.node_of(f)).is_some_and(|i| self.order(i) > menu) {
                 (self.ring, self.from, self.twin, self.pressed) = (None, Some((Act::Shade, 0)), 0, false);
             }

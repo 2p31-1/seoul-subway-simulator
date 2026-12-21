@@ -22,7 +22,11 @@ import {gapAt,isTube,trackSection} from './way.ts'
 import {SaloonMonitor} from '../train/cctv.ts'
 import {Station} from './station.ts'
 import {bufferSite} from './buffer-stop.ts'
-import {derailCar} from './derailment.ts'
+import {Wreck,battery,heard,mains,type Surroundings} from './derailment.ts'
+import {WreckedTrain} from './wreck-train.ts'
+import {WreckEffects} from './wreck-effects.ts'
+import {sceneAngle,wreckEye,type WreckEye,type WreckMode} from './wreck-view.ts'
+import {Emergency,responders} from './emergency.ts'
 import {trainContact} from './train-contact.ts'
 import {exterior} from './exterior.ts'
 import {Film} from './post.ts'
@@ -39,7 +43,8 @@ import {Rivers} from './rivers.ts'
 const worldUp=new T.Vector3(0,1,0)
 const len=60
 function airborneView(mode:CameraType):mode is FlightMode{return mode==='free'||mode==='drone'||mode==='glide'}
-const viewSettings={passenger:65,cab:68,window:61,exterior:53,front:67,drone:57,free:66,glide:80}
+const viewSettings={passenger:65,cab:68,window:61,exterior:53,front:67,drone:57,free:66,glide:80,side:58,top:60,scene:52}
+const outside=(mode:CameraType):mode is WreckMode=>mode==='exterior'||mode==='side'||mode==='top'||mode==='scene'
 const skyBlue=new T.Color(0x91b2ca),night=new T.Color(0x17283c),dusk=new T.Color(0xb38f88)
 const dark=new T.Color(0x060910),inside=new T.Color(0x101a23)
 const sunlit=new T.Color(0xfff4e5),sunset=new T.Color(0xffc8a0),moonlit=new T.Color(0x94b6ef)
@@ -85,7 +90,10 @@ export class RailWorld {
     else if(airborneView(this.mode))this.flight.look(this.mode,(this.gaze.x-x)*185,(this.gaze.y-y)*105)
   }
   get flying(){return airborneView(this.mode)}
-  get audioMode(){return airborneView(this.mode)?'exterior':this.mode}
+  get audioMode(){
+    const {mode}=this
+    return airborneView(mode)||mode==='side'||mode==='top'||mode==='scene'?'exterior':mode
+  }
   get audibility(){
     if(!this.flying)return 1
     let nearest=Infinity
@@ -95,6 +103,80 @@ export class RailWorld {
   moveFlight(dt:number,held:(key:string)=>boolean){
     if(airborneView(this.mode))this.flight.move(this.mode,dt,held)
   }
+  wreck?:Wreck
+  private wrecked?:WreckedTrain
+  private effects?:WreckEffects
+  private emergency?:Emergency
+  private outlook?:WreckEye
+  private place?:T.Vector3
+  private angle=0
+  /** Seconds since the train came to rest. */
+  private after=0
+  /** Work out how the derailment goes. The length depends on it. */
+  crash(){
+    const incident=this.sim.derailment
+    if(!incident||this.wreck)return
+    const c=this.course,others=[...(this.traffic?.cars??[]),...(this.traffic?.passingCars??[])].filter(car=>car.visible)
+    const around:Surroundings={ground:(x,z)=>this.city.ground(x,z),roof:(x,z)=>this.city.roof(x,z),
+      siding:(x,z)=>!!this.city.land?.onTrack(x,z,1.5,1.5,0),beside:(d,side)=>{
+      const p=c.frame(d)
+      let room=Infinity
+      for(const {position:q} of others){
+        const x=q.x-p.x,z=q.z-p.z
+        if(Math.abs(x*p.dx+z*p.dz)>26)continue
+        const lateral=(z*p.dx-x*p.dz)*side
+        if(lateral>1)room=Math.min(room,lateral-3.3)
+      }
+      return room
+    }}
+    const wreck=this.wreck=new Wreck(c,incident,around)
+    incident.duration=wreck.duration
+    incident.impacts=heard(wreck.impacts).map(({at,force,car,kind})=>({at,force,car,kind}))
+    this.wrecked=new WreckedTrain(this.train,wreck)
+    this.effects=new WreckEffects(this.kit,wreck,this.train.cars.length,this.train.length,this.train.width)
+    this.scene.add(this.wrecked.group,this.effects.group)
+  }
+  /** Fire engines, ambulances and police cars, once the train has stopped. */
+  private callHelp(){
+    const {wreck,sim,course:c}=this,land=this.city.land
+    if(!wreck||this.emergency)return
+    const around={ground:(x:number,z:number)=>this.city.ground(x,z),roof:(x:number,z:number)=>this.city.roof(x,z),
+      onTrack:(x:number,z:number,w:number,l:number,yaw:number)=>!!land?.onTrack(x,z,w,l,yaw),water:(x:number,z:number)=>!!land?.water(x,z),overpass:(x:number,z:number)=>!!land?.overpass(x,z),street:(x:number,z:number)=>land?.street(x,z)}
+    const d=sim.derailment!.position+c.halfTrain-c.lengthOfCar*(sim.derailment!.car+1)
+    this.emergency=new Emergency(this.kit,responders(c,d,wreck,this.train.cars.length,this.train.width,around))
+    this.scene.add(this.emergency.group)
+    const near=this.emergency.places.slice(0,3)
+    this.place=undefined
+    if(near.length){
+      const spots=near.map(p=>new T.Vector3(p.x,p.y+1.4,p.z))
+      this.place=spots.reduce((v,p)=>v.add(p),new T.Vector3()).divideScalar(near.length)
+      const {position,side,car}=sim.derailment!
+      this.angle=sceneAngle(c,wreck,position,side,car,this.place,around,spots)
+    }
+    // The police keep the traffic away from them.
+    land?.traffic?.close(this.emergency.places)
+  }
+  /** Back to the intact train, a while before the derailment. */
+  restore(){
+    if(this.emergency)this.city.land?.traffic?.close([])
+    this.wrecked?.dispose();this.effects?.dispose();this.emergency?.dispose()
+    this.wreck=this.wrecked=this.effects=this.emergency=this.outlook=undefined
+    this.after=0
+    this.train.setPower(1,0)
+    this.saloonMonitor?.setPower(1)
+  }
+  private lookOut(){
+    const {wreck,sim,mode}=this,incident=sim.derailment
+    this.outlook=undefined
+    if(!wreck||!incident||!outside(mode))return
+    if(sim.phase==='end')this.callHelp()
+    const place=this.emergency&&this.place
+    this.outlook=wreckEye(mode==='scene'&&!place?'exterior':mode,this.course,wreck,incident.position,incident.side,incident.car,
+      incident.elapsed,this.after,this.rot.x,this.rot.y,Math.max(0,1.28-this.camera.aspect),
+      {ground:(x,z)=>this.city.ground(x,z),roof:(x,z)=>this.city.roof(x,z)},place,this.angle)
+  }
+  /** The eye is above the ground although the track is not. */
+  private get surfaced(){return !!this.outlook?.sky&&!!this.wreck?.closed}
   traffic?:Traffic
   private intercity?:IntercityTraffic
   private snapshot?:{vehicles:Vehicle[],now:number}
@@ -436,7 +518,7 @@ export class RailWorld {
       updateWayside(b,this.sim)
       if(c.line.code==='Kc')updateGyeongwonCrossings(b,this.sim)
     }
-    this.city.update(d,this.day,this.sim.elapsed,this.flying&&this.flight.sky?this.flight.position:undefined,this.extent)
+    this.city.update(d,this.day,this.sim.elapsed,this.flying&&this.flight.sky?this.flight.position:this.surfaced?this.outlook!.eye:undefined,this.extent)
     this.rivers.update(d,this.sim.elapsed,this.day)
   }
   private locate(){
@@ -445,10 +527,7 @@ export class RailWorld {
     const moving=Math.min(1,sim.speed*.12),time=sim.elapsed
     const incident=sim.derailment
     const strength=prefs.shake&&!incident?moving:0
-    const restricted=incident&&[-c.halfTrain,0,c.halfTrain,c.halfTrain+incident.speed*.25].some(offset=>{
-      const at=incident.position+offset,station=c.nearest(at)
-      return c.tunnel(at)||Math.abs(station.d-at)<station.half+5
-    })
+    const wreck=incident&&this.wreck
     for(let i=0;i<t.cars.length;i++){
       const car=t.cars[i],pos=front-t.length*(i+.5),p=c.coach(pos)
       const yaw=p.yaw
@@ -456,13 +535,19 @@ export class RailWorld {
       const cant=c.line.code.startsWith('K')?p.roll:-clamp(c.curvature(pos)*sim.speed**2*.014,-.036,.036)
       car.position.set(p.x,p.y+Math.cos(pos*3.87)*strength*.0017,p.z)
       car.rotation.set(p.pitch+strength*Math.sin(time*3.8)*.0008,yaw,sway+cant,'YXZ')
-      if(incident)derailCar(car,i,t.length,incident,!!restricted,t.cars[i-1])
+      if(wreck)wreck.pose(i,incident.elapsed,t.width,{position:car.position,rotation:car.quaternion})
       const contact=this.contacts[i]
       contact.position.copy(car.position);contact.position.y+=.034
       contact.rotation.copy(car.rotation);contact.rotateX(-PI/2)
     }
     t.update(sim.velocity,sim.notch,sim.left,sim.right,time,sim.stopped?sim.current.stop.name:sim.target.stop.name,sim.stopped,sim.lineSpeed,
       c.doorSide(sim.stopped?sim.current:sim.target),sim.stopped?0:sim.target.d-d,this.dispatch?.update(sim),sim.changeover,sim.brakes)
+    if(wreck){
+      const moment=incident.elapsed+this.after,power=mains(moment)
+      t.setPower(power,battery(moment))
+      this.saloonMonitor?.setPower(power)
+      this.wrecked!.update(incident.elapsed,outside(this.mode)||this.flying?-1:this.listenerCar)
+    }
     const a=t.cars[this.listenerCar]
     const camera=this.camera,mode=this.mode
     const small=Math.max(0,1.28-camera.aspect)
@@ -481,8 +566,14 @@ export class RailWorld {
     if(airborneView(mode)){
       this.eyeDistance=this.flight.distance
       this.flight.place(camera,mode)
-    }else if(mode==='exterior'){
-      const {x:delta,d:pd,height}=exterior(c,front,face,turn,incident?-.48:tilt,small)
+    }else if(this.outlook){
+      const {eye,focus,up,fov,distance}=this.outlook
+      this.eyeDistance=distance
+      camera.fov=clamp(fov+this.fov,20,112)
+      camera.updateProjectionMatrix()
+      camera.position.copy(eye);camera.up.copy(up);camera.lookAt(focus)
+    }else if(outside(mode)){
+      const {x:delta,d:pd,height}=exterior(c,front,face,turn,tilt,small)
       this.eyeDistance=pd
       const p=c.place(pd,delta*c.layoutSign(pd),height)
       this.point.set(p.x,p.y,p.z)
@@ -497,25 +588,6 @@ export class RailWorld {
         this.point.set(eye.x,eye.y,eye.z)
         camera.fov=Math.max(camera.fov,87)
         camera.updateProjectionMatrix()
-      }
-      if(incident){
-        // Back away from the displaced cab without steering the lens through
-        // a platform wall. Track the moving nose, not the original centreline.
-        const lead=t.cars[0]
-        this.focus.set(0,t.height*.47,-t.length/2+1.55).applyQuaternion(lead.quaternion).add(lead.position)
-        if(incident.cause==='collision'){
-          const contact=t.cars[incident.car]
-          this.focus.set(0,t.height*.5,-t.length/2+.55).applyQuaternion(contact.quaternion).add(contact.position)
-          this.eyeDistance=front-incident.car*t.length-1.7
-          const eye=c.place(this.eyeDistance,-incident.side*(restricted?1.97:6.1),restricted?3.58:4.7)
-          this.point.set(eye.x,eye.y,eye.z)
-          camera.fov=restricted?94:72
-          camera.updateProjectionMatrix()
-        }else if(!restricted&&!endWall){
-          this.eyeDistance=pd+3
-          const eye=c.place(this.eyeDistance,-incident.side*2.45,4.1)
-          this.point.set(eye.x,eye.y,eye.z)
-        }
       }
       camera.position.copy(this.point);camera.up.copy(worldUp);camera.lookAt(this.focus)
     }else{
@@ -543,8 +615,8 @@ export class RailWorld {
     const sim=this.sim,c=this.course,head=sim.position+c.halfTrain
     const camd=this.eyeDistance
     const s=c.nearest(camd),pt=c.frame(camd)
-    const airborne=this.flying&&this.flight.sky
-    const underground=this.flying?!airborne:c.tunnel(camd)
+    const airborne=this.flying&&this.flight.sky||this.surfaced
+    const underground=this.flying||this.surfaced?!airborne:c.tunnel(camd)
     const hall=s.stop.code==='P144-1'?gwangmyeongLayout(s.d,c.dir):undefined
     const atrium=hall&&!airborne?smoothstep(hall.start-10,hall.start+16,camd)*(1-smoothstep(hall.end-16,hall.end+10,camd)):0
     const south=(camd-s.d)*c.dir
@@ -603,7 +675,8 @@ export class RailWorld {
     }
     luminaire(this.lamp,head+.33,head+29,2.6,1.35)
     luminaire(this.fill,head+.53,head+12,1.37,.67)
-    const {headlight,foglight}=sim
+    const moment=this.wreck?sim.derailment!.elapsed+this.after:0,power=this.wreck?mains(moment):1
+    const headlight=sim.headlight&&power>.5,foglight=sim.foglight&&power>.5
     this.train.setLamps(headlight,foglight)
     this.lamp.intensity=headlight?mix(132-74*station,nightTime?124:8,outside):0
     // Reuse the lower, wider cone for warm, short-range fog illumination.
@@ -612,6 +685,13 @@ export class RailWorld {
     this.fill.distance=foglight?37:78
     this.fill.angle=foglight?1.04:.72
     this.fill.intensity=(headlight?mix(63-26*station,nightTime?51:4,outside):0)+(foglight?94:0)
+    if(this.outlook&&this.wreck?.closed&&!this.surfaced){
+      // Nothing lights a tunnel once the train is dark. Work lamps by the lens.
+      const {eye,focus}=this.outlook
+      this.fill.position.copy(eye).y+=.4;this.fill.target.position.copy(focus)
+      this.fill.color.setHex(0xfff0d8);this.fill.angle=1.04;this.fill.distance=78
+      this.fill.intensity=mix(150,20,power)
+    }
     // Recycle a fitting only where its falloff is zero on BOTH ends.
     const m=Math.floor((camd-1.25)/7.5)
     for(let i=0;i<this.dots.length;i++){
@@ -629,7 +709,17 @@ export class RailWorld {
     }
     const centre=this.train.cars[this.listenerCar].position
     this.bounce.position.copy(centre).y+=this.train.floor+1.82
-    this.bounce.intensity=.92+.84*station
+    this.bounce.intensity=(.92+.84*station)*(.12+.88*power)
+    this.bounce.color.setHex(power<.5?0xff9a4a:0xd4edff)
+    if(this.wreck){
+      const glow=mix(.10,nightTime?.12:twilight?.42:1,outside)
+      this.effects!.update(moment,this.camera.position,glow)
+      // Out of doors the tunnel lamps are free. They carry the beacons.
+      if(this.emergency){
+        this.emergency.update(moment)
+        if(outside>.5)this.dots.forEach((dot,i)=>this.emergency!.light(i,moment,dot))
+      }
+    }
     this.fog.color.copy(dark).lerp(inside,station*.65).lerp(nightTime?night:twilight?dusk:skyBlue,outside)
     const seoul=c.line.code.startsWith('K')
     this.fog.density=mix(.0175-.0057*station,seoul?(nightTime?.00104:.00073):nightTime?.0045:.00116,outside)
@@ -687,11 +777,13 @@ export class RailWorld {
   }
   render(now=performance.now(),unloading=0){
     if(!this.loaded||this.closed)return
+    this.after=this.wreck?unloading:0
+    this.lookOut()
     if(prefs.quality==='auto'&&this.resolution.sample(now))this.resize()
     this.advance();this.locate()
-    this.passengers?.update(this.train,this.sim,this.listenerCar,this.camera.position,prefs.passengers,unloading)
+    this.passengers?.update(this.train,this.sim,this.listenerCar,this.camera.position,prefs.passengers&&!(this.wreck&&this.sim.derailment!.elapsed>.8),this.wreck?0:unloading)
     this.lights()
-    if(this.sim.derailment?.cause!=='collision'){
+    if(!this.sim.derailment){
       this.traffic?.update(this.sim.position,this.sim.elapsed,this.sim.plan.service?undefined:this.sim.environmentStart/1000+this.sim.elapsed)
       this.intercity?.update(this.sim,this.traffic?.cars)
     }
@@ -702,13 +794,14 @@ export class RailWorld {
       this.riverBus.update(this.camera.position,clock,this.day,prefs.quality==='low')
     }
     if(prefs.quality!=='low')this.rivers.reflect(this.renderer,this.camera,this.flying?this.eyeDistance:this.sim.position,this.day)
-    if(this.mode==='cab')this.saloonMonitor?.update(this.renderer,this.scene,now,prefs.quality==='low')
+    if(this.mode==='cab'&&!this.wreck)this.saloonMonitor?.update(this.renderer,this.scene,now,prefs.quality==='low')
     this.film.render(this.scene,this.camera)
 
   }
   dispose(){
     if(this.closed)return
     this.closed=true;this.signal.abort()
+    this.restore()
     for(const b of this.track.values())b.dispose()
     for(const b of this.stations.values())b.dispose()
     this.track.clear();this.stations.clear()

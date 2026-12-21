@@ -54,6 +54,8 @@ fn ride(key: &str, dir: f64, station: &str, seconds: f64, file: &str, old_chime:
         rate: 1.,
         car: 0,
         passing: f64::INFINITY,
+        after: 0.,
+        quiet: false,
     };
     let mut caption = Vec::new();
     for tick in 0..(seconds * 60.) as u32 {

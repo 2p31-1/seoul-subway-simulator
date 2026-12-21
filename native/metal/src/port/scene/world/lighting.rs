@@ -185,8 +185,10 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
     let camd = view.eye_distance;
     let s = c.nearest(camd);
     let pt = c.frame(camd);
-    let airborne = view.flying() && view.flight.sky;
-    let underground = if view.flying() { !airborne } else { c.tunnel(camd) };
+    // The eye may be above the ground although the track is not.
+    let surfaced = view.outlook.is_some_and(|o| o.sky) && view.wreck.as_ref().is_some_and(|w| w.closed);
+    let airborne = view.flying() && view.flight.sky || surfaced;
+    let underground = if view.flying() || surfaced { !airborne } else { c.tunnel(camd) };
     let hall = (s.stop.code == "P144-1").then(|| gwangmyeong_layout(s.d, c.dir));
     let atrium = match &hall {
         Some(hall) if !airborne => {

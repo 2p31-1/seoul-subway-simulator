@@ -187,6 +187,9 @@ pub enum Wash {
     Bar(f32, Color, Color),
     /// Clear at the top.
     Down(Color),
+    /// Clear on the left or at the top up to a share of the box.
+    Right(f32, Color),
+    Low(f32, Color),
     /// Picture of the chosen train on the colour of its line.
     Train(Color),
 }

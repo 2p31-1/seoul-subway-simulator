@@ -21,6 +21,7 @@ import {PowerLines} from './powerlines.ts'
 import {prefs} from '../ui.ts'
 import {RoadTraffic,type TrafficLane} from './road-traffic.ts'
 import {roadGrade,RoadTile} from './seoul-roads.ts'
+import {corrected} from './road-grade.ts'
 import {koreanStalls} from './korean-stalls.ts'
 import {loadShopMap} from './shop-map.ts'
 import {loadRoadFeatures} from './road-features.ts'
@@ -465,6 +466,39 @@ export class SeoulLand{
       for(let j=Math.floor((z-radius)/16);j<=Math.floor((z+radius)/16);j++)
         if(this.water(i*16+8,j*16+8))return false
     return this.railPierClear(x,z,radius+.4)
+  }
+  /** Direction and surface of a level road on the ground at a point. */
+  street(x:number,z:number):{yaw:number;y:number}|undefined{
+    if(!this.roadSurface)return
+    let best=-.8,out:{yaw:number;y:number}|undefined
+    for(let i=Math.floor((x-50)/250);i<=Math.floor((x+50)/250);i++)
+      for(let j=Math.floor((z-50)/250);j<=Math.floor((z+50)/250);j++)
+        for(const row of corrected(this.roads[key(i,j)]??[])){
+          const [a,b,u,v,w=4,bridge]=row
+          if(w<6||bridge||campusLinks.has(row))continue
+          const dx=u-a,dz=v-b,t=Math.max(0,Math.min(1,((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz||1)))
+          const inside=w*.5-Math.sqrt((x-a-dx*t)**2+(z-b-dz*t)**2)-1.6
+          if(inside<=best)continue
+          const grade=this.roadSurface.profile(row),y=grade.a+(grade.b-grade.a)*t
+          best=inside
+          const rise=Math.abs(grade.b-grade.a)/(Math.sqrt(dx*dx+dz*dz)||1)
+          out=grade.upper||grade.overpass||rise>.06||Math.abs(y-this.ground(x,z))>2.4?undefined:{yaw:Math.atan2(dx,dz),y}
+        }
+    return out
+  }
+  /** Below or on a bridge of a road. */
+  overpass(x:number,z:number){
+    for(let i=Math.floor((x-50)/250);i<=Math.floor((x+50)/250);i++)
+      for(let j=Math.floor((z-50)/250);j<=Math.floor((z+50)/250);j++)
+        for(const row of corrected(this.roads[key(i,j)]??[])){
+          const [a,b,u,v,w=4,bridge]=row
+          const dx=u-a,dz=v-b,t=Math.max(0,Math.min(1,((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz||1)))
+          if(Math.sqrt((x-a-dx*t)**2+(z-b-dz*t)**2)>w*.5+2)continue
+          if(bridge)return true
+          const grade=this.roadSurface?.profile(row)
+          if(grade?.upper||grade?.overpass)return true
+        }
+    return false
   }
   // Also keep support columns out of service tracks in the yard overlay.
   railPierClear(x:number,z:number,radius:number,ignorePaths=false){

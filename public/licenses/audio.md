@@ -24,6 +24,17 @@
 
 公開されている高音質MP3からアナウンスや発車メロディーを避けて23の区間を選び、帯域・左右バランス・音量を調整し、ループの継ぎ目をクロスフェードしました。配布素材は `public/audio/field.wav`（24 kHz、16 bit、2チャンネル）と `public/audio/regions.json` です。
 
+脱線時の車内の声には、同じくFreesoundでCC0 1.0として公開されている次の4点を使います。
+
+| 作者 | 原音 | 使用箇所 |
+| --- | --- | --- |
+| IENBA | [Crowd in panic](https://freesound.org/people/IENBA/sounds/491405/) | 大勢の悲鳴（`panic`） |
+| magician5 | [Screaming_Crowd.wav](https://freesound.org/people/magician5/sounds/124022/) | 続くざわめき（`crowd`） |
+| NachtmahrTV | [Woman Scream](https://freesound.org/people/NachtmahrTV/sounds/618112/) | 女性の悲鳴（`scream`） |
+| marc3122 | [Male Screams [1]](https://freesound.org/people/marc3122/sounds/556976/) | 男性の叫び（`shout`、`cry`） |
+
+各ページのライセンス表示は2026年12月21日に確認しました。公開MP3から区間を切り出し、帯域と音量をそろえて `field.wav` の末尾に加えました（`scripts/audio/voices.mjs`）。
+
 ## 実装と検証
 
 `src/audio.ts` が走行状態を受け取り、`public/audio/rail.js` がWeb AudioのAudioWorkletで音を合成します。AudioWorkletを使えない環境では、利用できる場合に限りScriptProcessorによる互換再生を試みます。

@@ -24,7 +24,7 @@ use seoul_port::seoul::city::set_source_dir;
 use seoul_port::seoul::environment::{Preferences, Quality, Weather, environmental_start};
 use seoul_port::seoul::network::{Database, boardable, departure, seoul_network};
 use seoul_port::seoul::service::{Booking, departures, read_runs, runs_file};
-use seoul_port::simulation::{self, Phase, Reverser, Simulation};
+use seoul_port::simulation::{Cause, self, Phase, Reverser, Simulation};
 use serde::Deserialize;
 use std::path::Path;
 use std::sync::Arc;
@@ -65,6 +65,18 @@ pub struct Pose {
     prefs: Choices,
     /// Settings changed after the scene has been drawn.
     pub then: Option<Change>,
+    /// The train leaves the rails here.
+    pub derail: Option<Accident>,
+}
+/// `t`: seconds since then, `after`: seconds since the end of the slide.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Accident {
+    cause: Option<String>,
+    car: usize,
+    side: Option<f64>,
+    t: f64,
+    pub after: f64,
 }
 /// The ones left out stay as they are.
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -127,6 +139,7 @@ impl Default for Pose {
             holiday: false,
             prefs: Choices::default(),
             then: None,
+            derail: None,
         }
     }
 }
@@ -146,6 +159,9 @@ impl Pose {
             "drone" => Mode::Drone,
             "free" => Mode::Free,
             "glide" => Mode::Glide,
+            "side" => Mode::Side,
+            "top" => Mode::Top,
+            "scene" => Mode::Scene,
             other => return Err(format!("시점 {other}")),
         })
     }
@@ -211,6 +227,8 @@ pub struct Posed {
     wall: f64,
     /// Number and name of the station of the pose.
     station: [String; 2],
+    /// Seconds since a derailed train has come to rest.
+    after: f64,
 }
 
 impl Posed {
@@ -250,7 +268,7 @@ impl Posed {
         // The web draws the first station before the train is moved. The
         // cars on its roads set out then.
         world.render(&sim, &prefs, 1e6, 0., true, sink);
-        Ok(Self { sim, world, prefs, now: 1e6, wall, station: [at.code, at.name] })
+        Ok(Self { sim, world, prefs, now: 1e6, wall, station: [at.code, at.name], after: 0. })
     }
 
     /// The trip begins at a platform, so a place before one needs an
@@ -276,6 +294,7 @@ impl Posed {
 
     pub fn arrange(&mut self, p: &Pose, sink: &mut dyn SceneSink) -> Result<(), String> {
         place(p, &self.station, &mut self.sim, &mut self.world, sink)?;
+        self.after = p.derail.as_ref().map_or(0., |d| d.after);
         self.refresh(sink);
         Ok(())
     }
@@ -312,7 +331,7 @@ impl Posed {
     /// Let the clock of mirrors and monitors run on while the trip stands still.
     pub fn refresh(&mut self, sink: &mut dyn SceneSink) {
         self.now += 250.;
-        self.world.render(&self.sim, &self.prefs, self.now, 0., true, sink);
+        self.world.render(&self.sim, &self.prefs, self.now, self.after, true, sink);
     }
 
     pub fn draw(&self, renderer: &mut Renderer, size: [u32; 2]) -> Stats {
@@ -374,6 +393,26 @@ pub fn place(p: &Pose, [code, name]: &[String; 2], sim: &mut Simulation, world: 
         _ => None,
     };
     world.stand(sim, stand, p.yaw.to_radians(), p.pitch.to_radians(), p.fov);
+    if let Some(d) = &p.derail {
+        let cause = match d.cause.as_deref().unwrap_or("overspeed") {
+            "overspeed" => Cause::Overspeed,
+            "collision" => Cause::Collision,
+            "buffer" => Cause::Buffer,
+            other => return Err(format!("탈선 원인 {other}")),
+        };
+        (sim.phase, sim.doors, sim.ato) = (Phase::Driving, 0., false);
+        sim.derail(cause, d.car, d.side.unwrap_or(1.));
+        world.crash(sim, sink);
+        while sim.phase != Phase::End
+            && let Some(left) = sim.derailment.map(|now| d.t - now.elapsed).filter(|left| *left > 0.)
+        {
+            sim.step((1. / 60_f64).min(left + 1e-9));
+        }
+        // The game would answer these with another view.
+        sim.events.clear();
+        world.switch_to(sim, mode, sink);
+        world.stand(sim, None, p.yaw.to_radians(), p.pitch.to_radians(), p.fov);
+    }
     Ok(())
 }
 

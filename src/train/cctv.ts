@@ -54,6 +54,7 @@ export class SaloonMonitor {
       this.display.visible=true
     }
   }
+  setPower(mains:number){this.display.material.color.setScalar(mains)}
   dispose(){
     this.camera.removeFromParent()
     this.display.removeFromParent()

@@ -131,6 +131,7 @@ fn toggle(id: &str) -> Toggle {
         "env-assist" => Toggle::Assist,
         "env-lefty" => Toggle::Lefty,
         "env-oldChime" => Toggle::OldChime,
+        "env-quietDerail" => Toggle::QuietDerail,
         _ => panic!("{id}"),
     }
 }

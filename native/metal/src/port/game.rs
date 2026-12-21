@@ -15,6 +15,7 @@ use crate::seoul::environment::{Preferences, environment_key, environmental_star
 use crate::simulation::{AtTerminal, EventName, Mode, Phase, Reverser, Simulation};
 use crate::train::handle_layout::handle_layout;
 use std::borrow::Cow;
+use std::collections::VecDeque;
 use std::sync::Arc;
 
 /// The world around the train, as far as the controls reach into it.
@@ -41,6 +42,10 @@ pub trait Scene {
     fn render(&mut self, sim: &Simulation, preferences: &Preferences, now: f64, unloading: f64);
     /// Derail the train if it touches another.
     fn check_contact(&mut self, sim: &mut Simulation);
+    /// The train has just left the rails. Works out how that goes.
+    fn crash(&mut self, sim: &mut Simulation);
+    /// Back to the intact train.
+    fn restore(&mut self);
     /// The preferences that change the surroundings are others now.
     fn update_settings(&mut self);
 }
@@ -71,6 +76,8 @@ pub enum Key {
     ShiftLeft,
     ShiftRight,
     F3,
+    Backspace,
+    Enter,
 }
 impl Key {
     /// From a W3C `KeyboardEvent.code`.
@@ -96,6 +103,8 @@ impl Key {
             "ShiftLeft" => Self::ShiftLeft,
             "ShiftRight" => Self::ShiftRight,
             "F3" => Self::F3,
+            "Backspace" => Self::Backspace,
+            "Enter" | "NumpadEnter" => Self::Enter,
             _ if code.len() == 4 && code.starts_with("Key") && last().is_ascii_uppercase() => Self::Letter(last()),
             _ if code.len() == 6 && code.starts_with("Digit") && last().is_ascii_digit() => Self::Digit(last() - b'0'),
             _ if code.len() == 7 && code.starts_with("Numpad") && last().is_ascii_digit() => Self::Numpad(last() - b'0'),
@@ -189,6 +198,9 @@ pub enum Action {
     Coast,
     Emergency,
     Door,
+    /// Back to some seconds before the derailment, or on to its end.
+    Rewind,
+    Skip,
 }
 impl Action {
     /// From the `data-act` of a button.
@@ -227,13 +239,15 @@ impl Action {
             "neutral" => Self::Coast,
             "emergency" => Self::Emergency,
             "door" => Self::Door,
+            "rewind" => Self::Rewind,
+            "skip" => Self::Skip,
             _ => return None,
         })
     }
     /// Still of use after a derailment.
     fn after_derailment(self) -> bool {
         use Action::*;
-        matches!(self, Pause | Resume | Restart | Exit | Settings | Sound | Full | Help)
+        matches!(self, Pause | Resume | Restart | Exit | Settings | Sound | Full | Help | Rewind | Skip)
     }
 }
 
@@ -267,6 +281,10 @@ pub enum Effect {
     /// Show the pause menu, or the results at the end.
     Pause { end: bool },
     Route,
+    /// The controls of the replay of a derailment, or none.
+    Incident { end: bool },
+    /// The sound of the derailment is over, at this time of the simulation.
+    Rewind(f64),
     /// Put the menus away.
     Resume,
     /// Show the network map at this distance along the line.
@@ -312,6 +330,10 @@ pub struct Game {
     last: f64,
     last_ui: f64,
     unloading: f64,
+    /// Earlier moments of the drive, one a second, to go back to.
+    past: VecDeque<Simulation>,
+    /// Seconds since a derailed train has come to rest.
+    pub after: f64,
     settings_key: String,
     time_key: (String, Option<LightMode>),
 }
@@ -348,6 +370,8 @@ impl Game {
             last: 0.,
             last_ui: 0.,
             unloading: 0.,
+            past: VecDeque::new(),
+            after: 0.,
         })
     }
     /// The view a trip starts with.
@@ -396,6 +420,19 @@ impl Game {
                 self.last_ui = now;
             }
         }
+        // Smoke, beacons and the camera go on behind the report.
+        if self.stage == Stage::Finish && self.sim.derailment.is_some() {
+            self.after += js::min(0.2, dt);
+            if !self.keys.is_empty() {
+                self.adjust_view(scene, js::min(0.09, dt), None);
+            }
+            scene.render(&self.sim, &self.preferences, now, self.after);
+            if now - self.last_ui > 40. {
+                self.last_ui = now;
+                self.effects.push(Effect::Mix);
+            }
+            return;
+        }
         if self.stage != Stage::On {
             return;
         }
@@ -417,6 +454,7 @@ impl Game {
             scene.walk((n(b'S') - n(b'W')) * dt * 1.57, (n(b'D') - n(b'A')) * dt);
         }
         let phase = self.sim.phase;
+        self.remember();
         self.sim.step(dt * self.rate);
         self.notify(scene);
         if self.sim.phase != phase {
@@ -443,9 +481,10 @@ impl Game {
                 EventName::Derail => {
                     self.rate = 1.;
                     self.clear_input(scene);
+                    scene.crash(&mut self.sim);
                     scene.switch_to(&self.sim, View::Exterior);
                     let view = Effect::View { mode: View::Exterior, car: 0, sitting: false };
-                    self.effects.extend([view, Effect::Refresh]);
+                    self.effects.extend([view, Effect::Incident { end: false }, Effect::Refresh]);
                 }
                 EventName::Arrival | EventName::Lock | EventName::Miss => {
                     self.hold.release();
@@ -456,6 +495,45 @@ impl Game {
             self.effects.push(Effect::Event(name, at));
         }
         self.sim.events.clear();
+    }
+
+    fn remember(&mut self) {
+        let s = &self.sim;
+        let driven = s.mode == Mode::Drive && s.derailment.is_none() && matches!(s.phase, Phase::Driving | Phase::Closed);
+        if !driven || self.past.back().is_some_and(|last| s.elapsed - last.elapsed < 1.) {
+            return;
+        }
+        if self.past.len() == 16 {
+            self.past.pop_front();
+        }
+        self.past.push_back(s.clone());
+    }
+    /// Take the controls again some seconds before the derailment.
+    fn rewind(&mut self, scene: &mut impl Scene) {
+        let Some(at) = self.sim.derailment.map(|d| d.began) else { return };
+        // Early enough to brake, and before the warning if there was one.
+        let to = self.past.iter().rposition(|p| at - p.elapsed >= 9. && p.derail_risk < 0.05).unwrap_or(0);
+        self.past.truncate(to + 1);
+        let Some(to) = self.past.pop_back() else {
+            // Nothing to go back to so soon after the departure.
+            return self.effects.push(Effect::Restart(self.sim.mode, self.sim.plan.clone()));
+        };
+        self.sim = to;
+        self.sim.notch = 0;
+        (self.after, self.rate) = (0., 1.);
+        scene.restore();
+        self.effects.extend([Effect::Rewind(self.sim.elapsed), Effect::Resume]);
+        self.stage = Stage::On;
+        self.last = self.now;
+        self.view(scene, View::Cab);
+        self.effects.extend([Effect::Incident { end: false }, Effect::ResetFps, Effect::Refresh]);
+        self.toast("탈선 전으로 돌아왔습니다. 속도를 줄이세요.", 2600.);
+    }
+    fn skip(&mut self, scene: &mut impl Scene) {
+        if let Some(incident) = self.sim.derailment.filter(|_| self.stage == Stage::On) {
+            self.sim.step(incident.duration);
+            self.notify(scene);
+        }
     }
 
     fn clear_input(&mut self, scene: &mut impl Scene) {
@@ -574,7 +652,7 @@ impl Game {
     }
     /// The buttons of the views work while the trip is paused, too.
     pub fn choose_view(&mut self, scene: &mut impl Scene, mode: View) {
-        if self.sim.derailment.is_none() {
+        if self.stage != Stage::Finish {
             self.view(scene, mode);
         }
     }
@@ -646,6 +724,8 @@ impl Game {
             Action::Help => return self.effects.push(Effect::Help),
             Action::Full => return self.effects.push(Effect::Full),
             Action::Sound => return self.effects.push(Effect::Sound),
+            Action::Rewind => return self.rewind(scene),
+            Action::Skip => return self.skip(scene),
             _ => (),
         }
         if self.stage != Stage::On {
@@ -729,7 +809,10 @@ impl Game {
             }
             return;
         }
-        if self.stage != Stage::On || self.sim.derailment.is_some() || command {
+        if self.sim.derailment.is_some() {
+            return self.watch(scene, press);
+        }
+        if self.stage != Stage::On || command {
             return;
         }
         let flying = scene.mode().flight().is_some() && key.flight().is_some();
@@ -813,6 +896,37 @@ impl Game {
         };
         self.view(scene, view);
     }
+    /// After a derailment the keys only move the camera.
+    fn watch(&mut self, scene: &mut impl Scene, KeyPress { key, repeat, command, .. }: KeyPress) {
+        if command || !matches!(self.stage, Stage::On | Stage::Finish) {
+            return;
+        }
+        if key == Key::Backspace && !repeat {
+            return self.rewind(scene);
+        }
+        let turns = matches!(key, Key::Left | Key::Right | Key::Up | Key::Down | Key::Minus | Key::Equal);
+        if turns || scene.mode().flight().is_some() && key.flight().is_some() {
+            return self.hold_key(key);
+        }
+        if repeat || self.stage != Stage::On {
+            return;
+        }
+        use View::*;
+        let view = match key {
+            Key::Enter => return self.skip(scene),
+            Key::Digit(n) | Key::Numpad(n) => [Glide, Side, Cab, Passenger, Window, Exterior, Front, Top, Drone, Free][n as usize],
+            Key::Letter(b'V') => {
+                let at = INCIDENT_VIEWS.iter().position(|v| *v == scene.mode());
+                INCIDENT_VIEWS[at.map_or(0, |i| i + 1) % INCIDENT_VIEWS.len()]
+            }
+            Key::Letter(b'R') => {
+                self.clear_input(scene);
+                return scene.reset(&self.sim);
+            }
+            _ => return,
+        };
+        self.view(scene, view);
+    }
     fn hold_key(&mut self, key: Key) {
         if !self.keys.contains(&key) {
             self.keys.push(key);
@@ -866,8 +980,12 @@ impl Game {
             self.toggle_hud();
         }
         self.stage = if end { Stage::Finish } else { Stage::Pause };
+        if end && self.sim.derailment.is_some() {
+            self.after = 0.;
+            scene.switch_to(&self.sim, View::Scene);
+        }
         self.clear_input(scene);
-        self.effects.extend([Effect::Mix, Effect::Pause { end }]);
+        self.effects.extend([Effect::Mix, Effect::Incident { end }, Effect::Pause { end }]);
         if end {
             self.effects.push(Effect::Branch);
         }
@@ -933,6 +1051,9 @@ pub const VIEWS: [View; 8] = [
     View::Glide,
 ];
 
+/// Where a derailment can be watched from, in the order of the buttons.
+pub const INCIDENT_VIEWS: [View; 7] = [View::Exterior, View::Side, View::Top, View::Cab, View::Passenger, View::Drone, View::Free];
+
 fn controls(held: impl Iterator<Item = FlightKey>) -> Controls {
     let mut on = [false; 7];
     held.for_each(|k| on[k as usize] = true);
@@ -955,12 +1076,15 @@ mod tests {
     use crate::simulation::tests::{journey, mode, name};
     use crate::train::handle_layout::HandleLayout;
 
-    const NAMES: [&str; 8] = ["cab", "passenger", "window", "exterior", "front", "drone", "free", "glide"];
+    const NAMES: [&str; 11] = ["cab", "passenger", "window", "exterior", "front", "drone", "free", "glide", "side", "top", "scene"];
+    fn all_views() -> impl Iterator<Item = View> {
+        VIEWS.into_iter().chain([View::Side, View::Top, View::Scene])
+    }
     fn view(v: &Value) -> View {
-        VIEWS[NAMES.iter().position(|n| *n == v.text()).unwrap()]
+        all_views().collect::<Vec<_>>()[NAMES.iter().position(|n| *n == v.text()).unwrap()]
     }
     fn view_name(v: View) -> Value {
-        NAMES[VIEWS.iter().position(|w| *w == v).unwrap()].into()
+        NAMES[all_views().position(|w| w == v).unwrap()].into()
     }
     fn notch(v: &Value) -> NotchAction {
         match v.text() {
@@ -1061,6 +1185,15 @@ mod tests {
                 sim.derail(Cause::Collision, 1, -1.);
             }
         }
+        fn crash(&mut self, sim: &mut Simulation) {
+            self.call("crash", []);
+            if let Some(d) = &mut sim.derailment {
+                d.duration = 6.4;
+            }
+        }
+        fn restore(&mut self) {
+            self.call("restore", []);
+        }
         fn update_settings(&mut self) {
             self.call("updateSettings", []);
         }
@@ -1145,6 +1278,8 @@ mod tests {
             Effect::Branch => vec!["branch".into()],
             Effect::Pause { end } => vec!["pause".into(), end.into()],
             Effect::Route => vec!["route".into()],
+            Effect::Incident { end } => vec!["incident".into(), end.into()],
+            Effect::Rewind(at) => vec!["rewind".into(), at.into()],
             Effect::Chart(d) => vec!["chart".into(), d.into()],
             Effect::Restart(mode, plan) => {
                 let mode = if mode == Mode::Ride { "ride" } else { "drive" };

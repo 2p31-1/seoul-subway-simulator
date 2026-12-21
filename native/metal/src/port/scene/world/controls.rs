@@ -68,6 +68,12 @@ impl Scene for Stagehand<'_> {
             sim.derail(Cause::Collision, hit.car, hit.side);
         }
     }
+    fn crash(&mut self, sim: &mut Simulation) {
+        self.world.crash(sim, self.sink);
+    }
+    fn restore(&mut self) {
+        self.world.restore(self.sink);
+    }
     fn update_settings(&mut self) {
         self.world.update_settings();
     }

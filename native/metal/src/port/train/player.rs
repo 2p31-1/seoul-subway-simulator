@@ -352,6 +352,23 @@ impl PlayerTrain {
             sink.set_transform(id, 1, &world);
         }
     }
+    /// Show or hide a car with all that is in it.
+    pub fn show_car(&self, sink: &mut dyn SceneSink, car: usize, visible: bool) {
+        self.train.set_whole_visible(sink, car, visible);
+        if car == 0
+            && let Some(id) = self.feed.as_ref().and_then(|f| f.model)
+        {
+            sink.set_node_visible(id, 1, visible);
+        }
+    }
+    /// Shares of the lights on the mains and on the battery.
+    pub fn set_power(&mut self, kit: &Surfaces, power: [f64; 2]) {
+        self.train.set_power(kit, power);
+        if let Some(feed) = &self.feed {
+            let mains = power[0];
+            kit.edit(feed.material, false, |m| m.color = crate::geom::rgb(mains, mains, mains));
+        }
+    }
     /// The kind of interior to prepare on a worker thread before the player
     /// walks into a car: pass it to `index::saloon` and `Train::set_saloon`.
     pub fn needs_saloon(&self, car: usize) -> Option<Role> {

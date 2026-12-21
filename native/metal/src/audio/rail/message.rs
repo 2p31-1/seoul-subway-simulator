@@ -51,6 +51,8 @@ pub(crate) fn frame(m: &Value) -> Option<Frame> {
             .get("derailment")
             .filter(|d| !d.is_null())
             .and_then(derailment),
+        after: m["after"].as_f64().unwrap_or(0.),
+        quiet: on("quiet"),
     })
 }
 
@@ -64,6 +66,23 @@ fn turnouts(list: &Value) -> [Option<Turnout>; 6] {
     };
     let mut near = list.as_array().into_iter().flatten().map(of);
     std::array::from_fn(|_| near.next())
+}
+
+fn impacts(list: &Value) -> seoul_port::simulation::Blows {
+    use seoul_port::scene::derailment::{Blow, Impact};
+    let of = |k: &Value| Impact {
+        at: number(&k["at"]),
+        force: number(&k["force"]),
+        car: k["car"].as_u64().unwrap_or(0) as usize,
+        kind: match k["kind"].as_str() {
+            Some("derail") => Blow::Derail,
+            Some("break") => Blow::Break,
+            Some("fall") => Blow::Fall,
+            _ => Blow::Crash,
+        },
+    };
+    let mut all = list.as_array().into_iter().flatten().map(of);
+    std::array::from_fn(|_| all.next())
 }
 
 fn derailment(d: &Value) -> Option<Derailment> {
@@ -81,6 +100,8 @@ fn derailment(d: &Value) -> Option<Derailment> {
         // The mixer does not use these.
         limit: 0.,
         position: 0.,
+        began: 0.,
+        impacts: impacts(&d["impacts"]),
     })
 }
 

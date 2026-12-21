@@ -37,6 +37,11 @@ export interface Train {
   /** Select the visible passenger interior without moving any axle or parent transform. */
   setInteriorCar:(index:number)=>void
   setLamps:(headlight:boolean,foglight:boolean)=>void
+  /** Share of the lights and screens on the mains, and of the battery lamps. */
+  setPower:(mains:number,battery:number)=>void
+  /** Everything fixed to a car but the detailed interior. `turned`: built
+   * facing the back of the car. */
+  fixtures:(car:number)=>{node:Group;turned:boolean}[]
   refreshLanguage:()=>void
   update:(speedKmh:number,notch:number,leftDoor:number,rightDoor:number,timeSeconds:number,stationName:string,atStation?:boolean,lineSpeed?:number,doorSide?:number,remaining?:number,display?:CabDisplay,changeover?:ChangeoverState,brakes?:BrakeBlend)=>void
   dispose:()=>void
@@ -185,6 +190,14 @@ export function makeTrain(code:string,destination:string,service:string,stops:re
     setInteriorCar,
     setLamps(headlight,foglight){
       if(seoul)materials.headlamps.set(Number(headlight),Number(foglight))
+    },
+    setPower(mains,battery){
+      materials.power.set(mains,battery)
+      routeMonitor?.setPower(mains)
+    },
+    fixtures(car){
+      const own=saloons.get(role(car)),nodes=cars[car].children.filter(node=>node!==own&&node!==base[car])
+      return [base[car],...nodes].map(node=>({node:node as Group,turned:node.rotation.y!==0}))
     },
     refreshLanguage:prints.refreshLanguage,
     update(speed,notch,left,right,time,next,atStation,lineSpeed,doorSide,remaining,display,changeover,brakes){

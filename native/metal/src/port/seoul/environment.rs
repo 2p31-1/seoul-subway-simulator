@@ -60,6 +60,8 @@ pub struct Preferences {
     pub lefty: bool,
     /// Earlier classical transfer cues instead of the original ones.
     pub old_chime: bool,
+    /// Leave out the voices, and soften the blows, of a derailment.
+    pub quiet_derail: bool,
 }
 impl Default for Preferences {
     fn default() -> Self {
@@ -80,6 +82,7 @@ impl Default for Preferences {
             mouse_look: false,
             lefty: false,
             old_chime: false,
+            quiet_derail: false,
         }
     }
 }

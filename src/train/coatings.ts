@@ -485,6 +485,22 @@ const shading=`
     }
   }
 `
+// Without the mains only a few battery lamps light the saloon and the desk.
+const blackout=`
+  if(lumen>.13&&abs(coat-14.0)>.25&&railPower.x<1.0){
+    float open=0.0;
+    #if NUM_HEMI_LIGHTS > 0
+      open=smoothstep(.2,1.0,hemisphereLights[0].skyColor.g);
+    #endif
+    float lampZ=abs(fract(vCar.z/7.2+.5)-.5)*7.2;
+    float lampY=2.05-vCar.y+railSize.y;
+    float reach=1.0/(1.0+1.5*lampZ*lampZ+.42*lampY*lampY);
+    vec3 dim=outgoingLight*(.03+.17*open);
+    dim+=diffuseColor.rgb*vec3(1.0,.39,.10)*reach*.46*railPower.y;
+    if(lumen>1.85)dim=diffuseColor.rgb*(.02+.05*open)+vec3(1.5,.52,.12)*railPower.y*step(lampZ,.16)*step(1.6,vCar.y-railSize.y);
+    outgoingLight=mix(dim,outgoingLight,railPower.x);
+  }
+`
 const labels=`
   if(vRail.w>10.5 && gl_FrontFacing)discard;
   if(lumen>1.15) {
@@ -511,6 +527,7 @@ const labels=`
   } else {
     outgoingLight=diffuseColor.rgb*.78+totalDiffuse*.43+totalSpecular*.17;
   }
+  if(lumen>.18)outgoingLight*=mix(.035,1.0,railPower.x);
 `
 const glazing=`
   float daylight=1.0;
@@ -662,6 +679,7 @@ const glazing=`
 export function makeCoatings(spec:TrainSpec,atlas:Texture,display:Texture) {
   const doors=new Vector2()
   const headlamps=new Vector2(1,0)
+  const power=new Vector2(1,0)
   const plug=spec.code==='Ko'?spec.doorWidth+.039:0
   const size=new Vector4(spec.width/2,spec.floor,spec.length/2,spec.height)
   const bays=new Vector4(spec.doors[0],spec.doors[1]-spec.doors[0],spec.doorWidth/2,0)
@@ -700,6 +718,7 @@ export function makeCoatings(spec:TrainSpec,atlas:Texture,display:Texture) {
     m.onBeforeCompile=shader=>{
       shader.uniforms.railDoors={value:doors}
       shader.uniforms.railHeadlamps={value:headlamps}
+      shader.uniforms.railPower={value:power}
       shader.uniforms.railNoise={value:grain}
       shader.uniforms.railSize={value:size}
       shader.uniforms.railBays={value:bays}
@@ -745,6 +764,7 @@ export function makeCoatings(spec:TrainSpec,atlas:Texture,display:Texture) {
         uniform vec4 railMotion;
         uniform vec2 railDoors;
         uniform vec2 railHeadlamps;
+        uniform vec2 railPower;
         uniform vec3 railSeat;
         uniform vec2 railFloor;
         uniform float railCloth;
@@ -762,10 +782,10 @@ export function makeCoatings(spec:TrainSpec,atlas:Texture,display:Texture) {
           float deckGlow=0.0;
         `)
         .replace('#include <metalnessmap_fragment>','')
-        .replace('#include <opaque_fragment>',(key==='body'?shading:key==='glass'?glazing:labels)+'\n#include <opaque_fragment>')
+        .replace('#include <opaque_fragment>',(key==='body'?shading+blackout:key==='glass'?glazing:labels)+'\n#include <opaque_fragment>')
     }
   }
-  return {coatings,doors,headlamps,bays,motion,depth,dispose:()=>{
+  return {coatings,doors,headlamps,power,bays,motion,depth,dispose:()=>{
     depth.dispose()
     grain.dispose()
     atlas.dispose()
