@@ -136,6 +136,7 @@ pub mod wayside_plan;
 pub mod weather;
 pub mod woodland;
 pub mod world;
+pub mod yard_joins;
 pub mod yard_supplies;
 pub mod yeongdeungpo;
 pub mod yeongjong;

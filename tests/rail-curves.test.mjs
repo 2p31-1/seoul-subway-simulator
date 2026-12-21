@@ -5,6 +5,7 @@ import {gunzipSync} from 'node:zlib'
 import db from '../public/data/seoul.json' with {type:'json'}
 import {departure} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
+import {getGaebong} from '../src/scene/gyeongin-station.ts'
 import {fairRails,joinExpressLeg} from '../src/seoul/rail-curves.ts'
 
 function pair(key,dir){
@@ -127,5 +128,17 @@ test('a local stop pin cannot send an express backwards or sideways at departure
       assert.ok(p.dx*(x-a)+p.dz*(z-b)>.9*Math.hypot(x-a,z-b),station)
       assert.ok(Math.abs(c.frame(d+2).yaw-c.frame(d-2).yaw)<Math.PI/120,station)
     }
+  }
+})
+
+test('the crossover at Gaebong does not bend the four fixed roads beside it',()=>{
+  const runs=JSON.parse(gunzipSync(readFileSync(new URL('../public/data/service/K1-0.bin',import.meta.url))))
+  for(const dir of [1,-1]){
+    const run=runs.find(r=>r[2]==='K1'&&r[1]==='일반'&&r[3]===dir&&(dir===1?r[4][0]:r[4].at(-1))[0]===44)
+    const {plan,tracks}=departure(db,'K1',run[4][0][0],dir,{run,at:0,day:0,runs:[]})
+    const c=new Course(plan.line,dir,tracks),{start,end,left}=getGaebong(c),mid=(start+end)/2
+    const at=d=>c.place(d,left(d)*c.layoutSign(d)),a=at(mid-70),b=at(mid+70),length=Math.hypot(b.x-a.x,b.z-a.z)
+    const off=Array.from({length:71},(_,i)=>at(mid-70+2*i)).map(p=>((p.z-a.z)*(b.x-a.x)-(p.x-a.x)*(b.z-a.z))/length)
+    assert.ok(Math.max(...off)-Math.min(...off)<.8,'dir '+dir)
   }
 })

@@ -1,4 +1,5 @@
 //! `src/scene/catenary.ts`.
+use super::yard_joins::with_joins;
 use super::bridges::{cheongdam_roof_end, spans};
 use super::catenary_types::{SupportType, feeder_height, k_line, support_type};
 use super::geometry::Batch;
@@ -642,6 +643,9 @@ pub fn support(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) 
         return;
     }
     let c = b.course.clone();
+    let mut rails = rails.to_vec();
+    with_joins(&c, d, &mut rails, &mut left, &mut right);
+    let rails = &rails[..];
     let station = c.nearest(d);
     if let Some(deck) = crossing(&c) {
         if rails.len() == 2 && (d - deck.bridge) * c.dir >= 0. && (deck.south - d) * c.dir >= 0. {

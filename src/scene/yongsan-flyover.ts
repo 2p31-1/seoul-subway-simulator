@@ -2,6 +2,7 @@ import {BoxGeometry,IcosahedronGeometry,Matrix4,Vector3} from 'three'
 import {smoothstep} from '../lines.ts'
 import {random,type Batch} from './geometry.ts'
 import {hanLayout,hanSiding} from './han.ts'
+import {onRoad} from './wayside.ts'
 import {yongsanTracks,type YongsanPoint,type YongsanTrack} from './yongsan-tracks.ts'
 
 // Yongsan Bridge, OSM 308993307/311 and 380059536/578. The upper
@@ -160,7 +161,11 @@ function portals(part:Part,r:YongsanTrack,from:number,to:number,pair?:YongsanTra
     }
     const place=(x:number,h:number,w:number,height:number,l:number,c=iron)=>
       block(b,p,'base',x,h,w,height,l,c)
+    const han=b.course.track.han
     for(const x of [-2.57,width+2.57]){
+      // The Seoul express runs close to this approach. Hang the frame from
+      // the other leg where one would stand on its track.
+      if(han&&onRoad(b.course,p.x-p.dz*x,p.z+p.dx*x,han.yongsan+b.course.dir*s))continue
       place(x,3.48,.23,7.72,.23,0x808582)
       place(x,.12,.48,.54,.48,cement)
       place(x,7.28,.28,.16,.28,flange)

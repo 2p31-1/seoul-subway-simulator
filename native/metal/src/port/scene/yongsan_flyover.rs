@@ -1,6 +1,7 @@
 //! src/scene/yongsan-flyover.ts
 use super::geometry::{Batch, random};
 use super::han::{han_layout, han_siding};
+use super::wayside::on_road;
 use super::yongsan_tracks::{Junction, YongsanPoint, YongsanTrack, yongsan_tracks};
 use crate::material::Mat;
 use crate::js;
@@ -206,6 +207,13 @@ fn portals(part: &Part, r: &YongsanTrack, from: f64, to: f64, pair: Option<&Yong
         }
         let place = |x: f64, h: f64, w: f64, height: f64, l: f64, c: u32| block(b, p, Mat::BASE, x, h, w, height, l, c);
         for x in [-2.57, width + 2.57] {
+            // The Seoul express runs close to this approach. Hang the frame from
+            // the other leg where one would stand on its track.
+            let c = &b.course;
+            let near = |yongsan: f64| on_road(c, p.x - p.dz * x, p.z + p.dx * x, yongsan + c.dir * s);
+            if c.track.han.as_ref().is_some_and(|h| near(h.yongsan)) {
+                continue;
+            }
             place(x, 3.48, 0.23, 7.72, 0.23, 0x808582);
             place(x, 0.12, 0.48, 0.54, 0.48, CEMENT);
             place(x, 7.28, 0.28, 0.16, 0.28, FLANGE);

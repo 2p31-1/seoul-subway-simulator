@@ -3,12 +3,20 @@ use std::ops::Range;
 use std::sync::{Arc, LazyLock};
 
 use super::geometry::{Batch, HALF, PI};
+use super::arex_west::susaek_rails;
+use super::guro_yard::guro_layout;
+use super::gyeongin_station::gaebong_at;
+use super::gyeongwon_yard::gyeongwon_extra;
 use super::han::{han_layout, han_siding, on_han};
+use super::incheon_terminal::incheon_spur;
 use super::signal_traffic::{aspect_on, gyeongin_road, Aspect, Road, SignalState};
 use super::turnout::{platform_reach, rail_centre};
 use super::way::{gap_at, is_tube, siding_at};
 use super::wayside_boards::{identifier, lens, marker};
 use super::wayside_plan::{Beacon, BeaconKind, Control, MarkerKind, Signal, SignalRole, WaysidePlan, WaysideSite};
+use super::yard_joins::join_axes;
+use super::yeongdeungpo::yeongdeungpo_layout;
+use super::yongsan_north_yard::yongsan_north_axes;
 use crate::course::Course;
 use crate::geom::{color, rgb, CircleGeometry, Color, CylinderGeometry, Geometry};
 use crate::js;
@@ -73,18 +81,55 @@ fn running_axis(c: &Course, d: f64, reverse: bool) -> Option<f64> {
     let gap = gap_at(c, d);
     (!(gap < 3.65)).then_some(gap)
 }
+// Every road beside the player's in this cross section, whichever model
+// draws it. A mast has to stand clear of all of them.
+pub fn road_axes(c: &Course, d: f64, joins: bool) -> Vec<f64> {
+    if let Some(han) = han_layout(c, d) {
+        return han.positions.iter().copied().chain(han_siding(c, d)).collect();
+    }
+    if let Some(north) = yongsan_north_axes(c, d) {
+        return north;
+    }
+    let st = c.nearest(d);
+    if st.stop.code == "139" && c.line.code.starts_with("K1") && (d - st.d).abs() < 475. {
+        return yeongdeungpo_layout(c, st, d).to_vec();
+    }
+    if let Some(guro) = guro_layout(c, d) {
+        return guro.positions.to_vec();
+    }
+    if let Some(fork) = gaebong_at(c, d) {
+        let roads = (0..4).map(|i| fork.road(c, i, d));
+        return std::iter::once(0.).chain(roads).chain((0..2).map(|i| fork.link(c, i, d))).collect();
+    }
+    let (gap, extra) = (gap_at(c, d), siding_at(c, d));
+    let mut out = vec![0., gap, extra, gap - extra];
+    out.extend(gyeongwon_extra(c, d));
+    out.extend(susaek_rails(c, d));
+    out.extend(incheon_spur(c, d));
+    if joins {
+        out.extend(join_axes(c, d));
+    }
+    out
+}
+/// Whether a mast at world coordinates would stand on a road.
+pub fn on_road(c: &Course, x: f64, z: f64, near: f64) -> bool {
+    let mut d = near;
+    for _ in 0..3 {
+        let p = c.frame(d);
+        d += (x - p.x) * p.dx + (z - p.z) * p.dz;
+    }
+    let p = c.frame(d);
+    let q = ((z - p.z) * p.dx - (x - p.x) * p.dz) * c.layout_sign(d);
+    road_axes(c, d, true).iter().any(|a| (a - q).abs() < 1.85)
+}
 pub fn post_position(c: &Course, d: f64, reverse: bool, margin: f64, height: f64, adjacent: bool) -> Option<f64> {
     let mut axis = running_axis(c, d, reverse)?;
     let s = if reverse { 1. } else { -1. };
-    let han = han_layout(c, d);
-    let (gap, extra) = (gap_at(c, d), siding_at(c, d));
+    let extra = siding_at(c, d);
     if adjacent {
         axis -= s * extra;
     }
-    let rails = match han {
-        Some(han) => han.positions.iter().copied().chain(han_siding(c, d)).collect(),
-        None => vec![0., gap, extra, gap - extra],
-    };
+    let rails = road_axes(c, d, true);
     // Allow for the tilt of the coach at the top of the board or signal
     // and its end overhang on a curve. The U Line has a narrow guideway.
     let train = &c.line.train;

@@ -20,6 +20,10 @@ const SANS: Stack = &["sans-serif"];
 const ROADS: [f64; 9] = [2.15, -2.15, -15., -19.3, -30.8, -35.3, -47., -52.1, -64.1];
 const NORTH: [f64; 9] = [2.15, -2.15, -8.1, -12.4, -17.2, -21.8, -26.6, -31.3, -36.4];
 const SOUTH: [f64; 9] = [2.15, -2.15, -7.5, -11.8, -19., -24., -35., -40.2, -49.7];
+// The mapped yard takes over 465 and 475 m out. Meet its tracks there. On
+// the Singil side the platform roads have run together by then.
+const NORTH_SEAM: [f64; 9] = [2.15, -2.15, -6.15, -10.35, -14.55, -18.95, -20.35, -22.85, -22.85];
+const SOUTH_SEAM: [f64; 9] = [2.15, -2.15, -6.75, -11.45, -17.25, -23.85, -35.55, -41.15, -49.25];
 /// `Number(st.platform) - 1`.
 fn active_road(st: &Platform) -> f64 {
     st.platform.as_ref().and_then(|p| p.parse::<f64>().ok()).unwrap_or(f64::NAN) - 1.
@@ -28,12 +32,14 @@ pub fn yeongdeungpo_layout(c: &Course, st: &Platform, d: f64) -> [f64; 9] {
     let t = (d - st.d) * c.dir;
     let active = active_road(st);
     let approach = smoothstep(139., 415., js::abs(t));
-    let points = if t < 0. { NORTH } else { SOUTH };
+    let (points, seam) = if t < 0. { (NORTH, NORTH_SEAM) } else { (SOUTH, SOUTH_SEAM) };
     let position = |i: f64| {
         // On the Sindorim side the two low islands continue well beyond
         // the end of all three high platforms.
         let k = if t > 0. && i >= 5. { smoothstep(139., 460., t) } else { approach };
-        ROADS[i as usize] + k * (points[i as usize] - ROADS[i as usize])
+        let i = i as usize;
+        let x = ROADS[i] + k * (points[i] - ROADS[i]);
+        x + smoothstep(382., 462., js::abs(t)) * (seam[i] - x)
     };
     let origin = position(active);
     std::array::from_fn(|i| (position(i as f64) - origin) * c.dir)

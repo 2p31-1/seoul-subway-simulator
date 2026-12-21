@@ -178,6 +178,10 @@ export function easeRailCurves(x:Float64Array,z:Float64Array,tunnels:Uint8Array,
     const north=yongsan+Math.sign(yongsan-noryangjin)*1500
     hold(Math.min(yongsan,north),Math.max(yongsan,north),yardTolerance,true)
   }
+  // The crossover beyond Gaebong (guroAlignment). Four fixed roads are drawn
+  // relative to this diagonal, so it keeps its length.
+  const diagonal=path.find(([x])=>x===-11377.2||x===-11374.7)
+  if(line.code==='K1'&&diagonal)hold(diagonal[2]-90,diagonal[2]+90,.05,true)
   const slope=.01*step
   for(let i=1;i<n;i++)tolerance[i]=Math.min(tolerance[i],tolerance[i-1]+slope)
   for(let i=n-2;i>=0;i--)tolerance[i]=Math.min(tolerance[i],tolerance[i+1]+slope)

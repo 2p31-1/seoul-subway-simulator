@@ -6,6 +6,7 @@ use crate::material::Mat;
 use crate::scene::geometry::{Batch, Sweep, P};
 use crate::scene::han::{han_layout, han_siding};
 use crate::scene::rail_ground::rail_foot;
+use crate::scene::way::gap_at;
 use crate::scene::yongsan_tracks::{yongsan_tracks, YongsanTrack};
 use std::sync::Arc;
 
@@ -208,7 +209,7 @@ pub fn yongsan_north_axes(c: &Course, d: f64) -> Option<Vec<f64>> {
     if s < START || s >= END {
         return None;
     }
-    let mut axes: Vec<f64> = vec![0., 3.86];
+    let mut axes: Vec<f64> = vec![0., gap_at(c, d)];
     let tracks = roads(c);
     for road in &tracks.lines {
         if s < road.from || s >= road.to {
@@ -240,7 +241,7 @@ pub fn yongsan_north_yard(b: &Batch, a: f64, z: f64) {
     // Centre and width.
     let bounds = |d: f64| {
         let mut left = 0.;
-        let mut right = 3.86;
+        let mut right = gap_at(c, d);
         let s = (d - h.yongsan) * c.dir;
         for road in &tracks.lines {
             if s < road.from || s > road.to {

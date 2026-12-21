@@ -31,6 +31,15 @@ export function incheonGap(c:Course,st:Platform,d:number,base:number){
   return base+(2*st.edge+st.width!-base)*smoothstep(throat,-105,u)
 }
 
+/** The spur beside track 2 or 3, where it is drawn. */
+export function incheonSpur(c:Course,d:number){
+  const start=incheonStart(c)
+  if(start===undefined||(d-start)*c.dir<0)return []
+  const st=c.dir>0?c.stations.at(-1)!:c.stations[0]
+  const main=c.dir>0?incheonGap(c,st,d,spacing(c,d)):0
+  return [main+c.dir*4.32*smoothstep(throat,-99,(d-origin(c,st))*c.dir)]
+}
+
 // Local x is positive from track 1 to track 3. Reverse the whole plan,
 // including the spur and concourse, when driving out of the station.
 function layout(c:Course,st:Platform,gap:number){
@@ -54,7 +63,7 @@ export function incheonTrack(b:Batch,a:number,z:number,rails:Rails){
   const main=(d:number)=>dir>0?gap(d):0
   // Spur 317148744 diverges about 197 m before the datum. The pair of
   // crossovers to the remaining yard is outside this three-track model.
-  const spur=(d:number)=>main(d)+dir*4.32*smoothstep(throat,-99,(d-zero)*dir)
+  const spur=(d:number)=>incheonSpur(c,d)[0]??main(d)
   const tracks=[(d:number)=>dir>0?0:gap(d),main,spur]
   for(const [i,{x:q,face}] of roads.entries()){
     const start=dir>0?a:Math.max(a,face-2.26)

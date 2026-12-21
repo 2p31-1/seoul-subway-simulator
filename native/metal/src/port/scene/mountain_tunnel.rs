@@ -315,6 +315,7 @@ mod tests {
                 ground: Some(Box::new(|x, z| 30. + x * 0.0001 + 3. * js::sin(x * 0.031 + z * 0.017))),
                 planting_clear: Box::new(|x, z, w| js::sin(x * 0.05) * js::cos(z * 0.07) * 20. + 20. > w),
                 rail_pier_clear: None,
+                joins: None,
             });
             let at: Vec<_> = input["at"].list().iter().map(Value::nums).collect();
             let portal = |q: &Vec<f64>| {

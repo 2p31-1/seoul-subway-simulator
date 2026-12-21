@@ -417,7 +417,8 @@ fn grade_crossing(b: &Batch, site: &Crossing) {
     // Small keeper's cabin and blue pitched shed on opposite corners of
     // Baekbin. Local coordinates keep them on the same side in reverse.
     let side = b.course.dir;
-    let u = side * 10.1;
+    // Clear of a train on the nearer track, across the skew.
+    let u = side * 12.1;
     let v = side * 5.86;
     part(Mat::CEMENT, u, v, -0.7, 3.07, 1.46, 3.43, CONCRETE, 0.);
     part(Mat::BASE, u, v, 1.21, 2.84, 2.54, 3.13, 0xd7c9a9, 0.);

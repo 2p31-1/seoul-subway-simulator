@@ -1,4 +1,5 @@
 //! `src/scene/verge.ts`.
+use super::yard_joins::Join;
 use super::concrete_weathering::weather_absorber;
 use super::geometry::{Batch, P, P3, ProfilePoint, Random, Sweep, random, tint};
 use super::gyeongui::{gyeongui_bank, gyeongui_margin, outer_rail};
@@ -23,6 +24,8 @@ pub struct VergeLand {
     pub planting_clear: Box<dyn Fn(f64, f64, f64) -> bool + Send + Sync>,
     pub ground: Option<Box<dyn Fn(f64, f64) -> f64 + Send + Sync>>,
     pub rail_pier_clear: Option<Box<dyn Fn(f64, f64, f64) -> bool + Send + Sync>>,
+    /// `joins(i, j, near)`.
+    pub joins: Option<Box<dyn Fn(i32, i32, f64) -> Vec<Join> + Send + Sync>>,
 }
 #[derive(Default)]
 struct Slot(RwLock<Option<Arc<VergeLand>>>);

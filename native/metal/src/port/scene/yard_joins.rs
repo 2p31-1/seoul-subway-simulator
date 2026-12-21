@@ -1,0 +1,367 @@
+//! src/scene/yard-joins.ts
+use super::ballast::ballast;
+use super::catenary::aerial;
+use super::geometry::{Batch, Sweep, P};
+use super::guro_yard::guro_layout;
+use super::han::han_layout;
+use super::rail_ground::bank_foot;
+use super::turnout::rail_centre;
+use super::verge::verge_land;
+use super::wayside::road_axes;
+use super::yongsan_north_yard::yongsan_north_axes;
+use crate::course::Course;
+use crate::js;
+use crate::lines::{mix, smoothstep};
+use crate::material::Mat;
+use super::land::Yards;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+// Mapped sidings stop short of the player's formation, where the generic
+// scenery would foul a passing train. Follow the map from the last piece that
+// is drawn to the point where the siding joins a running road, or to where it
+// moves clear again. The track is laid on the player's own centre line, so
+// both ends meet.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Join {
+    /// Distance along the course and offset to the right of travel.
+    pub points: Vec<[f64; 2]>,
+    /// Height above the running rails at either end.
+    pub rise: [f64; 2],
+    pub side: f64,
+    pub merges: bool,
+}
+#[derive(Clone, Copy, Debug)]
+pub struct Piece {
+    pub x: f64,
+    pub z: f64,
+    pub u: f64,
+    pub v: f64,
+    pub y: f64,
+    pub h: f64,
+}
+type Row = [f64; 4];
+pub struct YardMap<'a> {
+    pub yards: &'a Yards,
+    /// The scenery piece of a mapped row, unless something else replaces it.
+    pub shown: &'a dyn Fn(Row) -> Option<Piece>,
+    /// Left out because of the player's own clearance, not for a model.
+    pub fouls: &'a dyn Fn(Row) -> bool,
+}
+
+// Yards with a model of their own bring all their roads together.
+fn modelled(c: &Course, d: f64) -> bool {
+    let st = c.nearest(d);
+    han_layout(c, d).is_some()
+        || yongsan_north_axes(c, d).is_some()
+        || guro_layout(c, d).is_some()
+        || c.line.code.starts_with("K1") && st.stop.code == "139" && (d - st.d).abs() < 500.
+}
+// The running road nearest to a siding on this side.
+fn outermost(roads: Vec<f64>, side: f64) -> f64 {
+    if side < 0. { js::min_of(roads) } else { js::max_of(roads) }
+}
+fn edge_road(c: &Course, d: f64, side: f64) -> f64 {
+    outermost(road_axes(c, d, false), side)
+}
+fn around(map: &YardMap, x: f64, z: f64) -> Vec<Row> {
+    let cells = |q: f64| ((q - 10.) / 250.).floor() as i32..=((q + 10.) / 250.).floor() as i32;
+    let mut out = vec![];
+    for i in cells(x) {
+        for j in cells(z) {
+            let rows = map.yards.get(&(i, j)).into_iter().flat_map(|rows| rows.iter());
+            out.extend(rows.filter(|r| r[0] == x && r[1] == z || r[2] == x && r[3] == z));
+        }
+    }
+    out
+}
+// The other pieces at a node. A piece can be in the map twice.
+fn except(mut list: Vec<Row>, row: Row) -> Vec<Row> {
+    if let Some(at) = list.iter().position(|r| *r == row) {
+        list.remove(at);
+    }
+    list
+}
+struct Spot {
+    d: f64,
+    x: f64,
+    y: f64,
+}
+fn project(c: &Course, x: f64, z: f64, mut d: f64) -> Spot {
+    for _ in 0..5 {
+        let p = c.frame(d);
+        d += (x - p.x) * p.dx + (z - p.z) * p.dz;
+    }
+    let p = c.frame(d);
+    Spot { d, x: ((z - p.z) * p.dx - (x - p.x) * p.dz) * c.layout_sign(d), y: p.y }
+}
+
+/// Joins which leave the drawn sidings in one 250 m tile. `roads` gives the
+/// centres of the running roads in a cross section.
+pub fn yard_joins(c: &Course, map: &YardMap, i: i32, j: i32, near: f64, roads: &dyn Fn(f64) -> Vec<f64>) -> Vec<Join> {
+    let mut out = vec![];
+    for row in map.yards.get(&(i, j)).into_iter().flat_map(|rows| rows.iter().copied()) {
+        let mid = project(c, (row[0] + row[2]) / 2., (row[1] + row[3]) / 2., near);
+        if mid.d < 0. || mid.d > c.length || js::min_of(roads(mid.d).into_iter().map(|x| (x - mid.x).abs())) > 17. {
+            continue;
+        }
+        let Some(piece) = (map.shown)(row) else { continue };
+        for end in [false, true] {
+            let (x, z, level) = if end { (piece.u, piece.v, piece.h) } else { (piece.x, piece.z, piece.y) };
+            let others = except(around(map, x, z), row);
+            if others.is_empty() || others.iter().any(|r| (map.shown)(*r).is_some()) {
+                continue;
+            }
+            let start = project(c, x, z, mid.d);
+            if (level + 0.58 - start.y).abs() > 1.6 || modelled(c, start.d) {
+                continue;
+            }
+            let here = roads(start.d);
+            let first = here.iter().copied().fold(here[0], |p, q| if (q - start.x).abs() < (p - start.x).abs() { q } else { p });
+            let side = js::sign(start.x - first);
+            let back = if end { project(c, piece.x, piece.z, mid.d) } else { project(c, piece.u, piece.v, mid.d) };
+            let heading = js::sign(start.d - back.d);
+            // Only a siding outside of every road can be joined at the edge.
+            if side == 0. || heading == 0. || here.iter().any(|q| (q - first) * side > 0.5) {
+                continue;
+            }
+            let outside = |d: f64, x: f64| (x - outermost(roads(d), side)) * side;
+            let mut points = vec![[start.d, start.x]];
+            let (mut from, mut at, mut rise, mut merges, mut done) = (row, [x, z], 0., false, false);
+            for _ in 0..24 {
+                if done {
+                    break;
+                }
+                let [d0, x0] = points[points.len() - 1];
+                let last = d0;
+                let next = except(around(map, at[0], at[1]), from)
+                    .into_iter()
+                    .filter(|r| (map.fouls)(*r))
+                    .map(|r| {
+                        let to = if r[0] == at[0] && r[1] == at[1] { [r[2], r[3]] } else { [r[0], r[1]] };
+                        (r, to, project(c, to[0], to[1], last))
+                    })
+                    .filter(|(_, _, p)| (p.d - last) * heading > 0.5);
+                // At a switch take the leg towards the running road.
+                let off = |p: &Spot| outside(p.d, p.x);
+                let next = next.reduce(|a, b| if off(&b.2) < off(&a.2) { b } else { a });
+                let Some((r, to, p)) = next.filter(|_| !modelled(c, last)) else { break };
+                // Beside a platform the running road itself can swing out to meet it.
+                let steps = ((p.d - d0).abs() / 2.).ceil();
+                let meet = js::through(1., steps, 1.)
+                    .find(|k| outside(d0 + (p.d - d0) * k / steps, x0 + (p.x - x0) * k / steps) < 1.7)
+                    .map(|k| d0 + (p.d - d0) * k / steps);
+                if let Some(meet) = meet {
+                    // The last metre and a half closes at the angle of a turnout.
+                    let blade = meet + 16. * heading;
+                    if modelled(c, blade) {
+                        break;
+                    }
+                    points.push([blade, outermost(roads(blade), side)]);
+                    merges = true;
+                    done = true;
+                } else {
+                    points.push([p.d, p.x]);
+                    let again = except(around(map, to[0], to[1]), r).into_iter().find_map(|q| (map.shown)(q));
+                    if let Some(again) = again {
+                        rise = (if again.x == to[0] && again.z == to[1] { again.y } else { again.h }) + 0.58 - p.y;
+                        done = true;
+                    }
+                }
+                from = r;
+                at = to;
+            }
+            // Two ends of the same stretch find each other. Keep the first.
+            if !done || !merges && heading < 0. {
+                continue;
+            }
+            let lift = level + 0.58 - start.y;
+            if heading < 0. {
+                points.reverse();
+            }
+            out.push(Join { points, rise: if heading < 0. { [rise, lift] } else { [lift, rise] }, side, merges });
+        }
+    }
+    out
+}
+
+/// Offset of a join at d, on a smooth curve through the mapped points.
+pub fn join_offset(join: &Join, d: f64) -> f64 {
+    let p = &join.points;
+    let n = p.len();
+    if d <= p[0][0] {
+        return p[0][1];
+    }
+    if d >= p[n - 1][0] {
+        return p[n - 1][1];
+    }
+    let mut j = 1;
+    while p[j][0] < d {
+        j += 1;
+    }
+    let ([a, x], [z, y]) = (p[j - 1], p[j]);
+    let slope = |i: usize| (p[i][1] - p[i - 1][1]) / (p[i][0] - p[i - 1][0]);
+    let tangent = |i: usize| {
+        if i == 0 {
+            slope(1)
+        } else if i == n - 1 {
+            slope(n - 1)
+        } else {
+            (slope(i) + slope(i + 1)) / 2.
+        }
+    };
+    let u = (d - a) / (z - a);
+    let v = 1. - u;
+    x + (y - x) * u * u * (3. - 2. * u) + (z - a) * u * v * (v * tangent(j - 1) - u * tangent(j))
+}
+fn span(j: &Join) -> [f64; 2] {
+    [j.points[0][0], j.points[j.points.len() - 1][0]]
+}
+
+// Where the 2 km from reach on comes closest to the middle of a tile. The
+// answers must not depend on which section asks first.
+fn closest(c: &Course, i: i32, j: i32, reach: i32) -> f64 {
+    let (mut best, mut at) = (f64::INFINITY, 0.);
+    for n in 0..=33 {
+        let d = js::min(c.length, reach as f64 * 2000. + n as f64 * 60.);
+        let p = c.frame(d);
+        let (dx, dz) = (p.x - i as f64 * 250. - 125., p.z - j as f64 * 250. - 125.);
+        let r = dx * dx + dz * dz;
+        if r < best {
+            best = r;
+            at = d;
+        }
+    }
+    at
+}
+type Tile = (i32, i32, i32);
+#[derive(Default)]
+struct Tiles(Mutex<HashMap<Tile, Arc<Vec<Join>>>>);
+
+/// Joins that touch the stretch from a to z. None before the land is loaded.
+pub fn joins_between(c: &Course, a: f64, z: f64) -> Vec<Join> {
+    let Some(land) = verge_land(c) else { return vec![] };
+    let Some(find) = &land.joins else { return vec![] };
+    let tiles = c.memo.peek(Tiles::default);
+    let mut out: Vec<Join> = vec![];
+    let mut seen: Vec<Tile> = vec![];
+    let mut n = ((a - 330.) / 60.).floor();
+    while n * 60. <= z + 330. {
+        let d = n * 60.;
+        n += 1.;
+        if d < 0. || d > c.length || c.tunnel(d) {
+            continue;
+        }
+        let p = c.frame(d);
+        let (u, v) = ((p.x / 250.).floor() as i32, (p.z / 250.).floor() as i32);
+        for i in u - 1..=u + 1 {
+            for j in v - 1..=v + 1 {
+                // A line can come back to the same tile. Distances tell them apart.
+                let id = (i, j, (d / 2000.).floor() as i32);
+                if seen.contains(&id) {
+                    continue;
+                }
+                seen.push(id);
+                let known = tiles.0.lock().unwrap().get(&id).cloned();
+                let list = known.unwrap_or_else(|| {
+                    let list = Arc::new(find(i, j, closest(c, i, j, id.2)));
+                    tiles.0.lock().unwrap().insert(id, list.clone());
+                    list
+                });
+                for join in list.iter() {
+                    let [from, to] = span(join);
+                    let same = |o: &Join| {
+                        (o.points[0][0] - from).abs() < 0.01 && o.side == join.side && o.points.len() == join.points.len()
+                    };
+                    if from < z && to > a && !out.iter().any(same) {
+                        out.push(join.clone());
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+/// Offsets of the joins at d, as far as the blades of the points.
+pub fn join_axes(c: &Course, d: f64) -> Vec<f64> {
+    let joins = joins_between(c, d, d + 0.01);
+    joins.iter().map(|j| (join_offset(j, d), edge_road(c, d, j.side))).filter(|(x, road)| (x - road).abs() > 0.05).map(|(x, _)| x).collect()
+}
+/// Widen a row of masts to take in the joins, with their own wires where
+/// they are clear of the running road.
+pub fn with_joins(c: &Course, d: f64, rails: &mut Vec<f64>, left: &mut f64, right: &mut f64) {
+    for j in joins_between(c, d, d + 0.01) {
+        let x = join_offset(&j, d);
+        if (x - edge_road(c, d, j.side)).abs() > 1.5 {
+            rails.push(x);
+        }
+        if j.side < 0. {
+            *left = js::min(*left, x - 2.5);
+        } else {
+            *right = js::max(*right, x + 2.5);
+        }
+    }
+}
+/// Where walls and fences on one side make room for a join.
+pub fn join_openings(c: &Course, a: f64, z: f64, side: f64) -> Vec<[f64; 2]> {
+    let joins = joins_between(c, a, z);
+    joins.iter().filter(|j| j.side == side).map(span).map(|[p, q]| [js::max(a, p - 2.), js::min(z, q + 2.)]).collect()
+}
+
+pub fn draw_joins(b: &Batch, a: f64, z: f64) {
+    let c = b.course.clone();
+    for join in joins_between(&c, a, z) {
+        let [first, last] = span(&join);
+        let (from, to) = (js::max(a, first), js::min(z, last));
+        if to - from < 0.05 {
+            continue;
+        }
+        let g = rail_centre(c.line.train.gauge);
+        let x = |d: f64| join_offset(&join, d);
+        let rise = |d: f64| mix(join.rise[0], join.rise[1], smoothstep(first, last, d));
+        let height = |d: f64, _x: f64, y: f64| y + rise(d);
+        // One bed as far as the running road, on a bank or wall down to the ground.
+        let edge = |d: f64| x(d) + join.side * 2.44;
+        let road = |d: f64| edge_road(&c, d, join.side);
+        let inner = |d: f64| road(d) + join.side * 1.6;
+        let centre = |d: f64| (edge(d) + inner(d)) / 2.;
+        let half = |d: f64| js::max(0.02, (edge(d) - inner(d)).abs() / 2.);
+        b.sweep_with(
+            Mat::STONE,
+            from,
+            to,
+            &[P(-1., -3.32), P(-1., -0.53), P(1., -0.53), P(1., -3.32)],
+            0x8b8069,
+            1.54,
+            1.6,
+            Sweep { shift: Some(&centre), stretch: Some(&half), height: Some(&bank_foot(b, &centre, Some(&half), 3.32)), ..Sweep::default() },
+        );
+        let along = || Sweep { shift: Some(&x), height: Some(&height), ..Sweep::default() };
+        b.sweep_with(ballast(&b.kit), from, to, &[P(-2.13, -0.56), P(-1.41, -0.258), P(1.41, -0.258), P(2.13, -0.56)], 0xaba08f, 1.8, 1.28, along());
+        for q in [-g, g] {
+            let web = [
+                P(q - 0.067, -0.163),
+                P(q - 0.014, -0.14),
+                P(q - 0.014, -0.018),
+                P(q + 0.014, -0.018),
+                P(q + 0.014, -0.14),
+                P(q + 0.067, -0.163),
+            ];
+            b.sweep_with(Mat::GRIME, from, to, &web, 0x6e4632, 1., 1.25, along());
+            let head = [P(q - 0.034, -0.019), P(q - 0.0335, 0.), P(q + 0.0335, 0.), P(q + 0.034, -0.019)];
+            b.sweep_with(Mat::CHROME, from, to, &head, 0xcac8bb, 1., 1.25, along());
+        }
+        let mut i = (from / 0.625).ceil();
+        while i * 0.625 < to {
+            let d = i * 0.625;
+            i += 1.;
+            let q = x(d);
+            if (q - road(d)).abs() < 1.3 {
+                continue;
+            }
+            let yaw = js::atan((x(d + 0.3) - x(d - 0.3)) / 0.6);
+            b.box_r(Mat::SLEEPER, d, q, -0.215 + rise(d), 2.41, 0.121, 0.23, 0x9b9489, -yaw, 0., 0.);
+        }
+        aerial(b, from, to, &x);
+    }
+}

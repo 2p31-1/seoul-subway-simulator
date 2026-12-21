@@ -15,9 +15,9 @@ import {SeoulLand,bridgeRoads} from '../../src/scene/seoul-land.ts'
 
 const bytes=name=>gunzipSync(readFileSync(new URL('../../public/data/seoul-'+name+'.bin',import.meta.url)))
 let loaded
-export function scenery(key,dir){
-  const start=dir>0?0:(db[key]??db.K9).stops.length-1
-  const {plan,tracks}=departure(db,key,start,dir)
+export function scenery(key,dir,booking){
+  const start=booking?booking.run[4][0][0]:dir>0||key==='K2'?0:key==='K9X'?db.K9.stops.length-2:db[key].stops.length-1
+  const {plan,tracks}=departure(db,key,start,dir,booking)
   const c=new Course(plan.line,dir,tracks),clearance=new Clearance(c)
   if(!loaded)setHanWater(Uint8Array.from(bytes('han-water')).buffer)
   const {source,raster,cover,yards}=loaded??={

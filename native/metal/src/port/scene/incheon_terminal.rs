@@ -48,6 +48,17 @@ pub fn incheon_gap(c: &Course, st: &Platform, d: f64, base: f64) -> f64 {
     base + (2. * st.edge + st.width.unwrap() - base) * smoothstep(THROAT, -105., u)
 }
 
+/// The spur beside track 2 or 3, where it is drawn.
+pub fn incheon_spur(c: &Course, d: f64) -> Option<f64> {
+    let start = incheon_start(c)?;
+    if (d - start) * c.dir < 0. {
+        return None;
+    }
+    let st = end_station(c);
+    let main = if c.dir > 0. { incheon_gap(c, st, d, spacing(c, d)) } else { 0. };
+    Some(main + c.dir * 4.32 * smoothstep(THROAT, -99., (d - origin(c, st)) * c.dir))
+}
+
 // Local x is positive from track 1 to track 3. Reverse the whole plan,
 // including the spur and concourse, when driving out of the station.
 #[derive(Clone, Copy)]
@@ -104,7 +115,7 @@ fn lay_track(b: &Batch, a: f64, z: f64, rails: Rails) {
     let main = |d: f64| if dir > 0. { gap(d) } else { 0. };
     // Spur 317148744 diverges about 197 m before the datum. The pair of
     // crossovers to the remaining yard is outside this three-track model.
-    let spur = |d: f64| main(d) + dir * 4.32 * smoothstep(THROAT, -99., (d - zero) * dir);
+    let spur = |d: f64| incheon_spur(c, d).unwrap_or_else(|| main(d));
     let first = |d: f64| if dir > 0. { 0. } else { gap(d) };
     let tracks: [&dyn Fn(f64) -> f64; 3] = [&first, &main, &spur];
     for (i, Road { x: q, face, .. }) in g.roads.into_iter().enumerate() {

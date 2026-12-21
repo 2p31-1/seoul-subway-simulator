@@ -1,6 +1,7 @@
 import type {Course} from '../course.ts'
 import {mix,smoothstep} from '../lines.ts'
 import type {Batch} from './geometry.ts'
+import {gapAt} from './way.ts'
 import {hanLayout,hanSiding} from './han.ts'
 import {yongsanTracks} from './yongsan-tracks.ts'
 import {railFoot} from './rail-ground.ts'
@@ -147,7 +148,7 @@ export function yongsanNorthAxes(c:Course,d:number){
   if(!h)return
   const s=(d-h.yongsan)*c.dir
   if(s<start||s>=end)return
-  const axes=[0,3.86]
+  const axes=[0,gapAt(c,d)]
   for(const road of roads(c)){
     if(s<road.from||s>=road.to)continue
     const x=road.x(s)*c.dir
@@ -167,7 +168,7 @@ export function yongsanNorthYard(b:Batch,a:number,z:number){
   // wide. Keep a single bed underneath the whole yard across this seam.
   const u=at(Math.max(start,lo)),v=at(Math.min(end,hi))
   const bounds=(d:number)=>{
-    let left=0,right=3.86
+    let left=0,right=gapAt(c,d)
     const s=(d-h.yongsan)*c.dir
     for(const road of tracks){
       if(s<road.from||s>road.to)continue

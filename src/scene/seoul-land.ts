@@ -25,11 +25,12 @@ import {koreanStalls} from './korean-stalls.ts'
 import {loadShopMap} from './shop-map.ts'
 import {loadRoadFeatures} from './road-features.ts'
 import {banghwaDeck} from './magok.ts'
-import {mountainSection} from './mountain-tunnel.ts'
 import {metroBridgeRoads} from './seoul-bridges.ts'
 import {spans} from './bridges.ts'
 import {waterLevel,riverCover,riverBed,loadHanWater,shoreCover,tidalGrove} from './riverside.ts'
 import {daebangCut,daebangRail,underpassRoof} from './daebang.ts'
+import {yardJoins} from './yard-joins.ts'
+import {roadAxes} from './wayside.ts'
 import {yeongdeungpoMapped} from './yeongdeungpo.ts'
 import {oryuMappedYard} from './oryu-yard.ts'
 import {guroRightOfWay} from './guro-junction.ts'
@@ -198,9 +199,10 @@ export class SeoulLand{
       // Testing just two points misses short stretches of daylight
       // between adjoining cuts, for example south of Gimyujeong.
       if(tunnel&&!portals.some(p=>Math.abs(p-d)<480))continue
-      // The campus paths climb over the Wangsimni tunnel. Cutting the
-      // whole hill to rail elevation leaves its roof exposed from above.
-      if(tunnel&&(mountainSection(c,d)||c.closedCircuit&&c.nearest(d).stop.code==='209')){
+      // Cutting the ground over a tunnel to rail elevation leaves its
+      // roof exposed from above. Mask the inside instead, and cut only
+      // right behind the mouth.
+      if(tunnel){
         this.tunnelClearance(d)
         if(!portals.some(p=>Math.abs(p-d)<24))continue
       }
@@ -361,6 +363,11 @@ export class SeoulLand{
     if(this.onJunction(cx,(y+h)/2+.593,cz))return
     if(Math.abs(y-h)>.18*length||Math.min(y,h)<6&&this.water(cx,cz))return
     return {row,x,z,u,v,dx,dz,cx,cz,y,h,length}
+  }
+  /** Sidings of one tile that run on into the player's formation. */
+  joins(i:number,j:number,near:number){
+    return yardJoins(this.c,{yards:this.yards,shown:row=>this.sideTrackProfile(row),fouls:([x,z,u,v])=>
+      this.envelope.floor((x+u)/2,(z+v)/2,5,Math.hypot(u-x,v-z),-Math.atan2(u-x,v-z))!==-Infinity},i,j,near,d=>roadAxes(this.c,d,false))
   }
   *backgroundTracks(i:number,j:number){
     for(const row of this.yards[key(i,j)]??[]){
