@@ -9,9 +9,7 @@ export const islandPitch=8.4
 const base=3.86
 export function west(c:Course,station:number,d:number){
   if(c.line.code==='K2S')return (d-station+marker)*c.dir
-  // On a rotated loop the endpoints, unlike intermediate stops, still
-  // denote the leading cab. Do not move the stop to correct the chainage.
-  return (station-d-(c.line.stops[0].code==='211'?marker:0))*c.dir
+  return (station-d)*c.dir
 }
 
 // https://m.blog.naver.com/ianhan/120116566741 (west-facing platform)
@@ -27,7 +25,7 @@ export function seongsuProfile(profile:Track['profile'],stops:{d:number}[],label
       profile.find(p=>p[0]===d)![2]=149-dir*marker
       profile.push([centre+dir*454,21.4,24])
     }else if(labels[i-dir]?.code==='210'){
-      profile.push([d-(labels[0].code==='211'?marker:0)-dir*448,30.7,24])
+      profile.push([d-dir*448,30.7,24])
     }
   }
   profile.sort((a,b)=>a[0]-b[0])
@@ -124,8 +122,8 @@ export function eastYard(c:Course){
   const start=5*Math.round((branch&&c.dir===1?s.d-45:centre+sign*110)/5)
   const first=(start-centre)*sign
   // Ways 909585304/305 stop at nodes 5906079882/3 (498 m east).
-  // Leave another 2 m of slab for the frame behind each buffer.
-  const count=Math.round((500-first)/5)
+  // Leave at least 2 m of slab for the frame behind each buffer.
+  const count=Math.ceil((500-first)/5)
   const [east,westbound]=sources.get(c.track)!()
   const origin=(r:Course)=>r.stations.find(st=>st.stop.code==='211')!.d
   const a=origin(east),b=origin(westbound)
@@ -136,12 +134,9 @@ export function eastYard(c:Course){
     const south=east.frame(a+u),north=westbound.frame(b-u)
     // The yard narrows beyond the islands. Ease the map's two sharp
     // vertices before the lateral crossovers, leaving room for both cars.
-    // A loop starting at 211 still places the platform around its
-    // directional cab marker. Keep the entire boarding envelope clear.
-    const shifted=!branch&&c.line.stops[0].code==='211'&&c.dir===1
-    const factor=shifted?smoothstep(205,247,u):smoothstep(145,200,u)
+    const factor=smoothstep(145,200,u)
     const pitch=mix(islandPitch,4.05,factor)
-    const blend=shifted?factor:branch&&c.dir===-1?smoothstep(145,195,u):smoothstep(first,branch?90:158,u)
+    const blend=branch&&c.dir===-1?smoothstep(145,195,u):smoothstep(first,branch?90:158,u)
     return offsets.map((offset,k):RoadPoint=>{
       const local=c.place(d,sign*(offset-offsets[own]))
       const main=k<2?south:north

@@ -238,6 +238,37 @@ fn trace(legs: &Legs) -> (Vec<Point>, Vec<f64>) {
     }
     (path, distances)
 }
+// On a closed line the selected departure is also a through platform.
+// Cut the same polyline at its projected centre, retaining every bend and
+// the original survey markers used for portal fractions on the two legs.
+fn centre_loop(path: &mut Vec<Point>, distances: &mut [f64], markers: &mut [f64]) {
+    let shift = distances[0];
+    let length = *markers.last().unwrap();
+    distances[0] = 0.;
+    if shift.abs() < 1e-6 {
+        return;
+    }
+    let cut = if shift < 0. { length + shift } else { shift };
+    let j = path.partition_point(|p| p[2] < cut);
+    let ([x, z, a], [u, v, b]) = (path[j - 1], path[j]);
+    let t = (cut - a) / (b - a);
+    let (cx, cz) = (x + (u - x) * t, z + (v - z) * t);
+    path.pop();
+    path.rotate_left(j);
+    for p in path.iter_mut() {
+        p[2] += if p[2] < cut { length - cut } else { -cut };
+    }
+    path.retain(|p| p[2] > 1e-6 && p[2] < length - 1e-6);
+    path.insert(0, [cx, cz, 0.]);
+    path.push([cx, cz, length]);
+    let last = distances.len() - 1;
+    for d in &mut distances[1..last] {
+        *d -= shift;
+    }
+    for m in markers {
+        *m -= shift;
+    }
+}
 /// The station relation follows the outside platform roads. For a booked
 /// non-stop run, splice in the inner Jungang mains between the same switches
 /// (OSM 405047359/361). Keep the map pin and the source database unchanged.
@@ -338,27 +369,32 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             *d -= shift;
         }
     }
-    let markers = distances.clone();
+    let mut markers = distances.clone();
     // A stop_position at the leading end of a train is not the centre of
     // its platform. Project the shared map pin back onto each physical rail,
     // restricting the search window so a neighbouring line cannot win.
     if key != "K6" {
-        for index in 1..labels.len() - 1 {
+        let first = if key == "K2" { 0 } else { 1 };
+        for index in first..labels.len() - 1 {
             let stop = labels[index];
+            let lap = if index == 0 { markers[markers.len() - 1] } else { 0. };
+            let previous = if index == 0 { markers[markers.len() - 2] - lap } else { distances[index - 1] };
             let target = distances[index];
             let mut best = f64::INFINITY;
             for w in path.windows(2) {
                 let ([x, z, a], [u, v, b]) = (w[0], w[1]);
-                if b < target - 235. || a > target + 235. {
+                // At the loop seam the approaching rail has negative chainage.
+                let wrap = if a > lap / 2. { lap } else { 0. };
+                if b - wrap < target - 235. || a - wrap > target + 235. {
                     continue;
                 }
                 let t = (((stop.x - x) * (u - x) + (stop.y - z) * (v - z)) / ((b - a) * (b - a))).min(1.).max(0.);
                 let error = hypot(&[x + (u - x) * t - stop.x, z + (v - z) * t - stop.y]);
-                let projected = a + t * (b - a);
+                let projected = a + t * (b - a) - wrap;
                 if error < best
                     && error < 45.
                     && (projected - target).abs() < 216.
-                    && projected - distances[index - 1] > 320.
+                    && projected - previous > 320.
                     && markers[index + 1] - projected > 320.
                 {
                     best = error;
@@ -366,6 +402,9 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
                 }
             }
         }
+    }
+    if key == "K2" {
+        centre_loop(&mut path, &mut distances, &mut markers);
     }
     if key == "K1G"
         && let Some(sindorim) = find("140")
@@ -1155,6 +1194,33 @@ mod tests {
             ("stops", Value::F64(t.stops.iter().flat_map(stop).collect())),
             ("labels", Value::List(t.stops.iter().map(labels).collect())),
         ])
+    }
+
+    #[test]
+    fn line_two_loop_keeps_platforms_fixed() {
+        let db = Database::read(include_bytes!("../../../../../public/data/seoul.json")).unwrap();
+        let count = db.route("K2").stops.len() - 1;
+        for dir in [1., -1.] {
+            let (reference, rails) = departure(&db, "K2", 0, dir, None, None);
+            let base = Course::new(&reference.line, dir, &rails);
+            for start in 0..count {
+                let (plan, tracks) = departure(&db, "K2", start, dir, None, None);
+                let c = Course::new(&plan.line, dir, &tracks);
+                let origin = if dir == 1. { start } else { count - start };
+                let centre = base.frame(base.stations[origin].d);
+                for d in [0., c.length] {
+                    let p = c.frame(d);
+                    assert!((p.x - centre.x).hypot(p.z - centre.z) < 0.15, "{start} {dir}");
+                    assert!((p.dx - centre.dx).hypot(p.dz - centre.dz) < 0.005, "{start} {dir}");
+                }
+                for i in 0..count {
+                    let j = (origin + i) % count;
+                    let gap = c.stations[i + 1].d - c.stations[i].d;
+                    let expected = base.stations[j + 1].d - base.stations[j].d;
+                    assert!((gap - expected).abs() < 1e-6, "{start} {dir} {i}");
+                }
+            }
+        }
     }
 
     #[test]

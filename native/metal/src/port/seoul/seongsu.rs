@@ -13,9 +13,7 @@ pub fn west(c: &Course, station: f64, d: f64) -> f64 {
     if c.line.code == "K2S" {
         return (d - station + MARKER) * c.dir;
     }
-    // On a rotated loop the endpoints, unlike intermediate stops, still
-    // denote the leading cab. Do not move the stop to correct the chainage.
-    (station - d - if c.line.stops[0].code == "211" { MARKER } else { 0. }) * c.dir
+    (station - d) * c.dir
 }
 
 // https://m.blog.naver.com/ianhan/120116566741 (west-facing platform)
@@ -34,7 +32,7 @@ pub fn seongsu_profile(profile: &mut Vec<[f64; 3]>, stops: &[f64], labels: &[Sto
             profile.iter_mut().find(|p| p[0] == d).expect("no level at 211")[2] = 149. - dir * MARKER;
             profile.push([centre + dir * 454., 21.4, 24.]);
         } else if neighbour(labels, i, -dir).is_some_and(|s| s.code == "210") {
-            profile.push([d - (if labels[0].code == "211" { MARKER } else { 0. }) - dir * 448., 30.7, 24.]);
+            profile.push([d - dir * 448., 30.7, 24.]);
         }
     }
     profile.sort_by(|a, b| a[0].partial_cmp(&b[0]).unwrap());
@@ -199,8 +197,8 @@ pub fn east_yard(c: &Course) -> Option<Junction> {
     let start = 5. * js::round((if branch && c.dir == 1. { s.d - 45. } else { centre + sign * 110. }) / 5.);
     let first = (start - centre) * sign;
     // Ways 909585304/305 stop at nodes 5906079882/3 (498 m east).
-    // Leave another 2 m of slab for the frame behind each buffer.
-    let count = js::round((500. - first) / 5.);
+    // Leave at least 2 m of slab for the frame behind each buffer.
+    let count = ((500. - first) / 5.).ceil();
     let [east, westbound, ..] = sources.courses();
     let (a, b) = (origin(east), origin(westbound));
     let own = own_road(branch, c.dir);
@@ -213,14 +211,9 @@ pub fn east_yard(c: &Course) -> Option<Junction> {
             let north = westbound.frame(b - u);
             // The yard narrows beyond the islands. Ease the map's two sharp
             // vertices before the lateral crossovers, leaving room for both cars.
-            // A loop starting at 211 still places the platform around its
-            // directional cab marker. Keep the entire boarding envelope clear.
-            let shifted = !branch && c.line.stops[0].code == "211" && c.dir == 1.;
-            let factor = if shifted { smoothstep(205., 247., u) } else { smoothstep(145., 200., u) };
+            let factor = smoothstep(145., 200., u);
             let pitch = mix(ISLAND_PITCH, 4.05, factor);
-            let blend = if shifted {
-                factor
-            } else if branch && c.dir == -1. {
+            let blend = if branch && c.dir == -1. {
                 smoothstep(145., 195., u)
             } else {
                 smoothstep(first, if branch { 90. } else { 158. }, u)

@@ -138,6 +138,20 @@ pub fn elevation(profile: &[[f64; 3]], d: f64) -> f64 {
     mix(y, z, run / (length - ease))
 }
 
+fn loop_path(path: &[Point], lap: f64) -> Vec<Point> {
+    let n = path.len();
+    let ([x, z, _], [a, b, _], [u, v, _]) = (path[0], path[n - 2], path[1]);
+    // The cut inside an existing chord is not an extra survey vertex.
+    let split = usize::from(((x - a) * (v - z) - (z - b) * (u - x)).abs() < 1e-7);
+    let before = path.partition_point(|p| p[2] < lap - MARGIN).saturating_sub(2);
+    let after = (path.partition_point(|p| p[2] < MARGIN) + 2).min(n);
+    let mut points = Vec::with_capacity(n - before + n + after);
+    points.extend(path[before..n - 1].iter().map(|&[x, z, d]| [x, z, d - lap]));
+    points.extend_from_slice(&path[split..n - split]);
+    points.extend(path[1..after].iter().map(|&[x, z, d]| [x, z, d + lap]));
+    points
+}
+
 /// Physical metres along the chosen directional track. East +X, north -Z.
 pub struct Course {
     pub line: Arc<Line>,
@@ -177,16 +191,25 @@ impl Course {
         let (mut xx, mut zz, mut hh) = (vec![0.; n], vec![0.; n], vec![0f64; n]);
         let (mut yy, mut cc, mut vv, mut signs) = (vec![0f32; n], vec![0f32; n], vec![0f32; n], vec![0f32; n]);
         let mut tt = vec![0u8; n];
+        // Sample the real approach on both sides of the loop seam. Include
+        // adjacent vertices so the curve fit sees the same bend at both ends.
+        let padded;
+        let rails = if line.code == "K2" && line.stops[0].code == line.stops.last().unwrap().code && length > 2. * MARGIN {
+            padded = Track { path: loop_path(&data.path, length), stops: data.stops.clone(), ..Track::default() };
+            &padded
+        } else {
+            data.as_ref()
+        };
         let (mut j, mut q) = (0, 0);
         for i in 0..n {
             let d = i as f64 * STEP - MARGIN;
-            while j + 2 < data.path.len() && data.path[j + 1][2] < d {
+            while j + 2 < rails.path.len() && rails.path[j + 1][2] < d {
                 j += 1;
             }
             while q + 1 < data.zones.len() && data.zones[q + 1][0] <= d {
                 q += 1;
             }
-            let (a, b) = (data.path[j], data.path[j + 1]);
+            let (a, b) = (rails.path[j], rails.path[j + 1]);
             let f = (d - a[2]) / (b[2] - a[2]);
             xx[i] = mix(a[0], b[0], f);
             zz[i] = mix(a[1], b[1], f);
@@ -196,7 +219,7 @@ impl Course {
         }
         let seoul = line.code.starts_with('K');
         if smooth_curves && seoul {
-            ease_rail_curves(&mut xx, &mut zz, &tt, line, &data, &half_platform, STEP, MARGIN);
+            ease_rail_curves(&mut xx, &mut zz, &tt, line, rails, &half_platform, STEP, MARGIN);
         } else {
             let (xs, zs) = (xx.clone(), zz.clone());
             // Flatten cartographic vertices into a continuous tangent.
@@ -287,10 +310,10 @@ impl Course {
             for s in &data.stops {
                 let half = half_platform(s) + 35.;
                 bank[ix(s.d - half)..=ix(s.d + half)].fill(0.);
-                // All four Seongsu roads leave one level slab. The branch stop
-                // nodes and rotated loop endpoints are at the leading cab.
+                // All four Seongsu roads leave one level slab. Only branch stop
+                // nodes are at the leading cab.
                 if (line.code == "K2" || line.code == "K2S") && line.stops[s.i].code == "211" {
-                    let centre = s.d - if line.code == "K2S" || line.stops[0].code == "211" { 99. } else { 0. };
+                    let centre = s.d - if line.code == "K2S" { 99. } else { 0. };
                     bank[ix(centre - 155.)..=ix(centre + 155.)].fill(0.);
                 }
             }

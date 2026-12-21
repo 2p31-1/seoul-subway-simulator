@@ -114,6 +114,28 @@ function trace(legs:XY[][]){
   }
   return {path,distances}
 }
+// On a closed line the selected departure is also a through platform.
+// Cut the same polyline at its projected centre, retaining every bend and
+// the original survey markers used for portal fractions on the two legs.
+function centreLoop(path:Point[],distances:number[],markers:number[]){
+  const shift=distances[0],length=markers.at(-1)!
+  distances[0]=0
+  if(Math.abs(shift)<1e-6)return
+  const cut=shift<0?length+shift:shift
+  const j=path.findIndex(p=>p[2]>=cut)
+  const [x,z,a]=path[j-1],[u,v,b]=path[j],t=(cut-a)/(b-a)
+  const cx=x+(u-x)*t,cz=z+(v-z)*t
+  const points=[...path.slice(j,-1),...path.slice(0,j)]
+  path.length=0
+  path.push([cx,cz,0])
+  for(const p of points){
+    p[2]+=p[2]<cut?length-cut:-cut
+    if(p[2]>1e-6&&p[2]<length-1e-6)path.push(p)
+  }
+  path.push([cx,cz,length])
+  for(let i=1;i<distances.length-1;i++)distances[i]-=shift
+  for(let i=0;i<markers.length;i++)markers[i]-=shift
+}
 // The station relation follows the outside platform roads. For a booked
 // non-stop run, splice in the inner Jungang mains between the same switches
 // (OSM 405047359/361). Keep the map pin and the source database unchanged.
@@ -177,21 +199,26 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
   // restricting the search window so a neighbouring line cannot win.
   if(line.code!=='K6'){
     for(const [index,stop] of labels.entries()){
-      if(!index||index===labels.length-1)continue
+      if((!index&&line.code!=='K2')||index===labels.length-1)continue
+      const loop=index===0?markers.at(-1)!:0
+      const previous=index===0?markers.at(-2)!-loop:distances[index-1]
       const target=distances[index]
       let best=Infinity
       for(let j=1;j<path.length;j++){
         const [x,z,a]=path[j-1],[u,v,b]=path[j]
-        if(b<target-235||a>target+235)continue
+        // At the loop seam the approaching rail has negative chainage.
+        const wrap=loop&&a>loop/2?loop:0
+        if(b-wrap<target-235||a-wrap>target+235)continue
         const t=Math.max(0,Math.min(1,((stop.x-x)*(u-x)+(stop.y-z)*(v-z))/(b-a)**2))
         const error=Math.hypot(x+(u-x)*t-stop.x,z+(v-z)*t-stop.y)
-        const projected=a+t*(b-a)
-        if(error<best&&error<45&&Math.abs(projected-target)<216&&projected-distances[index-1]>320&&markers[index+1]-projected>320){
+        const projected=a+t*(b-a)-wrap
+        if(error<best&&error<45&&Math.abs(projected-target)<216&&projected-previous>320&&markers[index+1]-projected>320){
           best=error;distances[index]=projected
         }
       }
     }
   }
+  if(line.code==='K2')centreLoop(path,distances,markers)
   if(line.code==='K1G'){
     const sindorim=labels.findIndex(s=>s.code==='140')
     if(sindorim>0&&sindorim<distances.length-1)distances[sindorim]+=85*dir

@@ -52,6 +52,18 @@ export function elevation(profile:Track['profile'],d:number){
   const run=x<ease?x*x/(2*ease):x>length-ease?length-ease-(length-x)**2/(2*ease):x-ease/2
   return mix(y,z,run/(length-ease))
 }
+function loopPath(path:Point[],lap:number){
+  const [x,z]=path[0],[a,b]=path.at(-2)!,[u,v]=path[1]
+  // The cut inside an existing chord is not an extra survey vertex.
+  const split=Math.abs((x-a)*(v-z)-(z-b)*(u-x))<1e-7
+  const before=path.findIndex(p=>p[2]>=lap-margin)
+  const after=path.findIndex(p=>p[2]>=margin)
+  return [
+    ...path.slice(Math.max(0,before-2),-1).map<Point>(([x,z,d])=>[x,z,d-lap]),
+    ...path.slice(split?1:0,split?-1:undefined),
+    ...path.slice(1,after+2).map<Point>(([x,z,d])=>[x,z,d+lap])
+  ]
+}
 /** Physical metres along the chosen directional track. East +X, north -Z. */
 export class Course {
   line:Line
@@ -87,18 +99,21 @@ export class Course {
     const T=this.tunnels=new Uint8Array(n)
     const signs=this.advisory=new Float32Array(n)
     const raw=new Float64Array(n)
+    // Sample the real approach on both sides of the loop seam. Include
+    // adjacent vertices so the curve fit sees the same bend at both ends.
+    const path=this.closedCircuit&&this.length>2*margin?loopPath(data.path,this.length):data.path
     let j=0,q=0
     for(let i=0;i<n;i++){
       const d=i*STEP-margin
-      while(j+2<data.path.length && data.path[j+1][2]<d)j++
+      while(j+2<path.length && path[j+1][2]<d)j++
       while(q+1<data.zones.length && data.zones[q+1][0]<=d)q++
-      const a=data.path[j],b=data.path[j+1],f=(d-a[2])/(b[2]-a[2])
+      const a=path[j],b=path[j+1],f=(d-a[2])/(b[2]-a[2])
       X[i]=mix(a[0],b[0],f); Z[i]=mix(a[1],b[1],f)
       V[i]=Math.min(line.max,data.zones[q][2]||line.max)
       T[i]=data.zones[q][1]
       Y[i]=elevation(data.profile,d)
     }
-    if(smoothCurves&&line.code.startsWith('K'))easeRailCurves(X,Z,T,line,data,halfPlatform,STEP,margin)
+    if(smoothCurves&&line.code.startsWith('K'))easeRailCurves(X,Z,T,line,path===data.path?data:{...data,path},halfPlatform,STEP,margin)
     else{
       const xs=X.slice(),zs=Z.slice()
       // Flatten cartographic vertices into a continuous tangent.
@@ -166,10 +181,10 @@ export class Course {
       for(const s of data.stops){
         const half=halfPlatform(s)+35
         filtered.fill(0,this.ix(s.d-half),this.ix(s.d+half)+1)
-        // All four Seongsu roads leave one level slab. The branch stop
-        // nodes and rotated loop endpoints are at the leading cab.
+        // All four Seongsu roads leave one level slab. Only branch stop
+        // nodes are at the leading cab.
         if((line.code==='K2'||line.code==='K2S')&&line.stops[s.i].code==='211'){
-          const centre=s.d-(line.code==='K2S'||line.stops[0].code==='211'?99:0)
+          const centre=s.d-(line.code==='K2S'?99:0)
           filtered.fill(0,this.ix(centre-155),this.ix(centre+155)+1)
         }
       }
