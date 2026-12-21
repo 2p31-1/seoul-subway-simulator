@@ -36,6 +36,7 @@ pub mod gimpo_transfer;
 pub mod glide;
 pub mod guideway;
 pub mod guil;
+pub mod daebang;
 pub mod guro_junction;
 pub mod guro_station;
 pub mod guro_yard;

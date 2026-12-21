@@ -10,12 +10,14 @@ import {Clearance} from '../../../../src/scene/clearance.ts'
 import {roadGrade} from '../../../../src/scene/seoul-roads.ts'
 import {prefs} from '../../../../src/ui.ts'
 import {trip,surfaces} from '../../fixture.mjs'
+import {course as service} from './west.mjs'
 import {junction} from './seongsu-roads.mjs'
 const json=async name=>JSON.parse(new TextDecoder().decode(await unzip('./data/seoul-'+name+'.bin')))
 let kit
-const line=(route,from=0,dir=1)=>async()=>{
+const booked=(...a)=>{const {c,input}=service(...a);return {course:c,input}}
+const line=(route,from=0,dir=1,type)=>async()=>{
   await loadHanWater()
-  const {course:c,input}=await trip(route,from,dir)
+  const {course:c,input}=type?booked(route,dir,type):await trip(route,from,dir)
   kit??=await surfaces()
   const scene=new T.Scene(),land=new SeoulLand(scene,c,kit,new Clearance(c))
   land.raster=await json('dem');land.yards=await json('yards')
@@ -61,6 +63,6 @@ const line=(route,from=0,dir=1)=>async()=>{
       }),decks:spans}}
 }
 export default {
-  K1:line('K1'),'K1 reverse':line('K1',-1,-1),K2:line('K2'),K3:line('K3'),K4:line('K4'),K7:line('K7'),K9:line('K9'),
+  K1:line('K1'),'K1S express':line('K1S',0,1,'서울 급행'),'K1 reverse':line('K1',-1,-1),K2:line('K2'),K3:line('K3'),K4:line('K4'),K7:line('K7'),K9:line('K9'),
   Kc:line('Kc'),'Kc reverse':line('Kc',-1,-1),Kd:line('Kd'),Ke:line('Ke'),Kf:line('Kf')
 }

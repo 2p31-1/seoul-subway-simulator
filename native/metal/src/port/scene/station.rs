@@ -188,7 +188,9 @@ impl Station {
         let leaves = [&core.slide_a, &core.slide_b];
         // Gwangmyeong builds the outer shuttle platforms and the KTX
         // islands together. There is no screen-door line at this station.
-        if core.stacked && ["902", "A05"].contains(&stop) {
+        if st.absent {
+            // Another road of the same line has the platforms.
+        } else if core.stacked && ["902", "A05"].contains(&stop) {
             gimpo_transfer(&core.batch, st, &core.labels, core.floor, leaves, &core.steps);
         } else if stop == "P144-1" {
             core.canopy();
@@ -204,7 +206,7 @@ impl Station {
             core.canopy();
             core.ends();
         }
-        if code.starts_with('K') {
+        if code.starts_with('K') && !st.absent {
             core.stop_guide();
         }
         let boxes = core.batch.boxes.take().unwrap_or_default();

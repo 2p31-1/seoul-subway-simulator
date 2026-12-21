@@ -21,6 +21,7 @@ use super::incheon_terminal::{incheon_gap, incheon_start, incheon_track};
 use super::jungang::jungang_viaduct;
 use super::mountain_tunnel::{mountain_lining, mountain_portal, mountain_section};
 use super::namwirye::namwirye_approach;
+use super::daebang::daebang_underpass;
 use super::noryangjin_market::noryangjin_market;
 use super::oryu_yard::{oryu_limits, oryu_section, oryu_yard};
 use super::rail_ground::{
@@ -1710,7 +1711,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64) -> Option<Lamps> {
             continue;
         }
         let st = c.nearest(mid);
-        let in_platform = js::abs(st.d - mid) < platform_reach(c, st, mid - st.d);
+        let in_platform = !st.absent && js::abs(st.d - mid) < platform_reach(c, st, mid - st.d);
         // The surveyed tunnel zone begins about 13 m beyond the platform.
         // The short throat is already under the campus, not an open viaduct.
         let covered = c.closed_circuit() && st.stop.code == "209" && (mid - st.d) * c.dir < 0.;
@@ -1823,6 +1824,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64) -> Option<Lamps> {
     if c.track.han.is_some() {
         yard_supplies(b, a, z);
         noryangjin_market(b, a, z);
+        daebang_underpass(b, a, z);
     }
     lamps
 }

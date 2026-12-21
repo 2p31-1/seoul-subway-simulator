@@ -26,6 +26,8 @@ pub struct TrackStop {
     /// outer, inner, through, bypass or flank
     pub siding: Option<String>,
     pub parallel: bool,
+    /// The road passes this station without a platform of its own.
+    pub absent: bool,
     pub ground: Option<f64>,
     pub rail_z: Option<f64>,
     pub platform_depth: Option<f64>,

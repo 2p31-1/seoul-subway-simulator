@@ -1,6 +1,7 @@
 //! src/seoul/network.ts
 use super::gyeongin_platforms::gyeongin_platform;
 use super::gyeongin_profile::fit_gyeongin_profile;
+use super::daebang_profile::fit_daebang;
 use super::guro_profile::{fit_guro_profile, guro_alignment, guro_local};
 use super::rail_curves::join_express_leg;
 use super::seongsu::{Roads, seongsu_profile};
@@ -796,6 +797,7 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         yongsan_profile(&mut profile, &names, &distances, Some(&mut path));
     }
     if k1 {
+        fit_daebang(line, dir, &mut stops, &mut profile, &mut zones, &path, seoul_express);
         fit_guro_profile(line, dir, &mut stops, &mut profile, fast, kind);
     }
     if key == "K1" {
@@ -1117,7 +1119,7 @@ mod tests {
             let length = s.platform_length.unwrap_or(-1.);
             let levels = [s.ground.unwrap(), s.rail_z.unwrap_or(-1e9), s.platform_depth.unwrap()];
             let parallel = if s.parallel { 1. } else { 0. };
-            [s.d, s.i as f64, s.side, s.src, length, s.width.unwrap(), levels[0], levels[1], levels[2], parallel]
+            [s.d, s.i as f64, s.side, s.src, length, s.width.unwrap(), levels[0], levels[1], levels[2], parallel, if s.absent { 1. } else { 0. }]
         };
         let labels = |s: &TrackStop| {
             let list = [&s.level, &s.layout, &s.platform, &s.siding, &s.elevation_source];

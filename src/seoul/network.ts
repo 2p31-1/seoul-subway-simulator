@@ -3,6 +3,7 @@ import {registerSeongsu,seongsuProfile} from './seongsu.ts'
 import {gyeonginPlatform} from './gyeongin-platforms.ts'
 import {yongsanProfile} from './yongsan-profile.ts'
 import {joinExpressLeg} from './rail-curves.ts'
+import {fitDaebang} from './daebang-profile.ts'
 import {fitGuroProfile,guroLocal,guroAlignment} from './guro-profile.ts'
 import {smoothstep,type Dir,type Journey,type Line,type Point,type Stop,type Network} from '../lines.ts'
 import type {Track,Tracks} from '../course.ts'
@@ -198,7 +199,7 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
   const zones:Track['zones']=[],profile:Track['profile']=[],water:[number,number][]=[]
   let han:Track['han']
   const outside=labels.map(s=>line.code==='KcS'&&s.name==='가좌'||type==='서울 급행'&&s.name==='서울역'||openAir(line.code.slice(0,2),s.code,s.name))
-  const stops=labels.map(({name},j)=>{
+  const stops:Track['stops']=labels.map(({name},j)=>{
     const d=distances[j],i=dir===1?j:labels.length-1-j
     const [terrain,recorded,shape]=heights[line.code[1]+name]
     // The station pin is on top of the department store. Sample the open
@@ -381,6 +382,7 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
   })
   if(line.code==='K2'||line.code==='K2S')seongsuProfile(profile,stops,labels,dir,line.code==='K2S')
   if(line.code==='Kc')yongsanProfile(profile,labels,distances,path)
+  if(line.code.startsWith('K1'))fitDaebang(line,dir,stops,{profile,zones,path},type==='서울 급행')
   if(line.code.startsWith('K1'))fitGuroProfile(line,dir,stops,profile,fast,type)
   if(line.code==='K1')fitGyeonginProfile(line,stops,profile)
   // Bound the slope of the eased curve, excluding both flat platform halves.
@@ -395,7 +397,7 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     }
   }
   const fitted=new Map(profile.map(([d,alt])=>[d,alt]))
-  for(const s of stops)s.platformDepth=s.ground-fitted.get(s.d)!
+  for(const s of stops)s.platformDepth=s.ground!-fitted.get(s.d)!
   const fourth=line.code==='K4'
   const opposite=/^K[1c-io]/.test(line.code)||fourth&&dir===-1?1:-1
   const crossing=fourth?labels.findIndex(s=>s.name==='남태령'):-1
