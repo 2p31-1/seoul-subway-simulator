@@ -1,13 +1,17 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
+import {readFileSync} from 'node:fs'
+import {gunzipSync} from 'node:zlib'
 import db from '../public/data/seoul.json' with {type:'json'}
 import {departure} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
 import {Batch} from '../src/scene/geometry.ts'
 import {openStation} from '../src/scene/openStation.ts'
 import {gapAt} from '../src/scene/way.ts'
-import {geumjeongMapped,geumjeongAprons} from '../src/scene/geumjeong.ts'
+import {geumjeongMapped,geumjeongAprons,geumjeongLevel} from '../src/scene/geumjeong.ts'
 
+const map=JSON.parse(gunzipSync(readFileSync(new URL('../public/data/seoul-yards.bin',import.meta.url))))
+const yard=Object.values(map).flat().filter(([x,z])=>Math.abs(x+3060)<150&&Math.abs(z-21495)<205)
 const close=(a,b)=>Math.abs(a-b)<1e-6
 const geumjeong=[1,2,3,4].map(n=>({left:'left'+n,right:'right'+n,header:'header'+n,name:'name'+n}))
 const labels={geumjeong,geumjeongSos:'sos',nameFor:()=>'name',exit:'exit',led:'led',platform:'platform',pole:'pole'}
@@ -74,6 +78,24 @@ for(const route of ['K1S','K1D','K4'])for(const dir of [1,-1]){
     assert.equal(rails.length,8)
     for(const axis of axes.filter(x=>!close(x,0)&&!close(x,gap))){
       for(const o of [-.751,.751])assert.ok(rails.some(([,,,p])=>close((p[1][0]+p[2][0])/2,axis+o)))
+    }
+    // Every visual road must run into a mapped endpoint or ease onto
+    // the running pair. Check the two ends in both driving directions.
+    const beds=calls.sweep.filter(([mat,,,p])=>mat==='cement'&&p[0][1]<=-8)
+    assert.equal(beds.length,4)
+    for(const [,a,z,p,,,,shift] of beds){
+      const axis=(p[1][0]+p[2][0])/2
+      for(const d of [a,z]){
+        const q=axis+shift(d)
+        if(!four&&axis>0&&axis<gap){
+          assert.ok(close(q,axis<gap/2?0:gapAt(c,d)))
+          continue
+        }
+        const {x,y,z}=b.coord(d,q,0)
+        assert.ok(yard.some(([i,j,u,v])=>!geumjeongMapped(c,(i+u)/2,(j+v)/2)&&
+          Math.min(Math.hypot(x-i,z-j),Math.hypot(x-u,z-v))<.001))
+        assert.ok(close(geumjeongLevel(c,x,z,40)+.593,y))
+      }
     }
     for(const [mat,d,x,y,w,h] of calls.box){
       if(y+h/2<0||y-h/2>4.22)continue

@@ -1,4 +1,4 @@
-import {geumjeongMapped} from "./geumjeong.ts"
+import {geumjeongMapped,geumjeongLevel} from './geumjeong.ts'
 import {oksuPark} from './oksu-park.ts'
 import {oksuMapped} from './oksu-station.ts'
 import {ttukseomPaved,ttukseomRoads} from './ttukseom.ts'
@@ -392,8 +392,8 @@ export class SeoulLand{
     const rail=daebangRail(this.c,cx,cz),own=rail===undefined?undefined:this.envelope.adjacent(cx,cz)
     const apart=own!==undefined&&Math.abs(own.height-rail!)>5.5
     if(length<.4||!lead&&!apart&&this.envelope.floor(cx,cz,5,length,-Math.atan2(dx,dz))!==-Infinity)return
-    const y=lead?.y??oksuRailLevel(this.c,x,z,this.formation(x,z))
-    const h=lead?.h??oksuRailLevel(this.c,u,v,this.formation(u,v))
+    const y=lead?.y??geumjeongLevel(this.c,x,z,oksuRailLevel(this.c,x,z,this.formation(x,z)))
+    const h=lead?.h??geumjeongLevel(this.c,u,v,oksuRailLevel(this.c,u,v,this.formation(u,v)))
     if(this.onJunction(cx,(y+h)/2+.593,cz))return
     if(Math.abs(y-h)>.18*length||Math.min(y,h)<6&&this.water(cx,cz))return
     return {row,x,z,u,v,dx,dz,cx,cz,y,h,length}

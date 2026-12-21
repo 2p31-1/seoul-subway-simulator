@@ -1,5 +1,6 @@
 // The two island platforms are shared by Lines 1 and 4. The opposite
 // face serves the same compass direction. See docs/seoul-geumjeong.md.
+import {smoothstep} from '../lines.ts'
 import type {Course,Platform} from '../course.ts'
 import {type Batch,HALF,PI} from './geometry.ts'
 import type {signs} from './signs.ts'
@@ -28,20 +29,80 @@ export function geumjeongMapped(c:Course,x:number,z:number){
   if(st?.layout!=='twin')return false
   const p=c.frame(st.d),dx=x-p.x,dz=z-p.z
   const side=dz*p.dx-dx*p.dz
-  const offset=st.side>0?3.2:width+2*st.edge+3.2
+  const offset=st.side>0?3.2:width+2*st.edge+3.65
   return Math.abs(dx*p.dx+dz*p.dz)<run&&side> -offset&&side<gapAt(c,st.d)+offset
 }
 
+// End nodes of the mapped yard immediately outside the station cut,
+// north then south, in track order looking toward Gunpo (seoul-yards.bin).
+const throats=[
+  [[-3091,21361.5],[-3100,21371],[-3104.4,21370.4],[-3108.2,21372.7],[-3113.2,21373],[-3127.7,21369.1]],
+  [[-2995.6,21617.5],[-3009.2,21612.4],[-3013.5,21614.6],[-3017.5,21616.3],[-3022.2,21618.6],[-3031.4,21628.4]]
+]
+
+// The yard is drawn in world space. Project the shared node onto the
+// active line, including the approach curvature, not its tangent at the stop.
+function project(c:Course,d:number,x:number,z:number){
+  for(let i=0;i<4;i++){
+    const p=c.frame(d)
+    d+=(x-p.x)*p.dx+(z-p.z)*p.dz
+  }
+  const p=c.frame(d)
+  return {d,x:(z-p.z)*p.dx-(x-p.x)*p.dz,y:p.y}
+}
+
+// The secondary tracks use a rail top .593 m above their formation.
+// Blend only this short section so the same yard node has one elevation
+// even when the two sides of a tile are loaded in a different order.
+export function geumjeongLevel(c:Course,x:number,z:number,y:number){
+  if(Math.abs(x+3060)>125||Math.abs(z-21495)>211)return y
+  const st=c.stations.find(s=>s.stop.name==='금정')
+  if(st?.layout!=='twin')return y
+  const p=project(c,st.d,x,z)
+  const offset=st.side>0?0:width+2*st.edge
+  if(p.x< -offset-3.5||p.x>gapAt(c,st.d)+offset+3.5)return y
+  const t=1-smoothstep(145,204,Math.abs(p.d-st.d))
+  return y+(p.y-.593-y)*t
+}
+
 type Signs=ReturnType<typeof signs>
-function transferRoad(b:Batch,d:number,x:number){
-  const a=d-run,z=d+run
-  b.sweep('stone',a,z,[[x-1.92,-1.43],[x-1.39,-.27],[x+1.39,-.27],[x+1.92,-1.43]],0x74685f,1.65)
-  for(let t=a+.26;t<z;t+=.72)b.box('sleeper',t,x,-.191,2.35,.14,.22,0x807369)
+function transferRoad(b:Batch,d:number,roads:number[],index:number){
+  const c=b.course,x=roads[index],gap=gapAt(c,d)
+  // Line 1 compresses to one pair beyond the station. Ease both scenery
+  // through tracks into that pair. The other tracks meet the mapped yard.
+  const merge=c.line.code!=='K4'&&(index===2||index===3)
+  const end=(s:number)=>{
+    if(merge)return {d:d+s*258,x:0}
+    const [u,v]=throats[s*c.dir<0?0:1][c.dir>0?index:5-index]
+    return project(c,d,u,v)
+  }
+  const left=end(-1),right=end(1),a=left.d,z=right.d
+  const shift=(at:number)=>{
+    const r=Math.abs(at-d)
+    if(r<=105)return 0
+    if(merge){
+      const g=gapAt(c,at),q=g*(1-smoothstep(134,258,r))/3
+      return (x<gap/2?q:g-q)-x
+    }
+    const tip=at<d?left:right
+    return (tip.x-x)*smoothstep(105,Math.abs(tip.d-d),r)
+  }
+  // Extend the side walls well below the cut terrain. Hide the turnout
+  // ballast under the main bed where the common sleepers take over.
+  const sink=(at:number)=>merge?.26*smoothstep(169,228,Math.abs(at-d)):0
+  b.sweep('cement',a,z,[[x-2.16,-9],[x-2.02,-.56],[x+2.02,-.56],[x+2.16,-9]],0x89847c,2,2,shift)
+  b.sweep('stone',a,z,[[x-1.91,-.59],[x-1.39,-.27],[x+1.39,-.27],[x+1.91,-.59]],0x74685f,1.65,2,shift,undefined,false,undefined,0,(at,_,y)=>y-sink(at))
+  for(let t=a+.26;t<z;t+=.72){
+    const q=x+shift(t)
+    if(merge&&Math.min(q,gapAt(c,t)-q)<1.45)continue
+    b.box('sleeper',t,q,-.191,2.35,.14,.22,0x807369,Math.atan(shift(t-.5)-shift(t+.5)))
+  }
   for(const offset of [-.751,.751]){
     const q=x+offset
-    b.sweep('steel',a,z,[[q-.046,-.13],[q-.036,0],[q+.036,0],[q+.046,-.13]],0xa69992)
+    b.sweep('steel',a,z,[[q-.046,-.13],[q-.036,0],[q+.036,0],[q+.046,-.13]],0xa69992,1,1.5,shift)
   }
-  for(const h of [5.19,5.96])b.sweep('steel',a,z,[[x-.017,h],[x,h+.029],[x+.017,h],[x-.017,h]],0x443d34)
+  for(const h of [5.19,5.96])b.sweep('steel',a,z,[[x-.017,h],[x,h+.029],[x+.017,h],[x-.017,h]],0x443d34,1,2,shift,undefined,false,undefined,0,
+    (at,_,y)=>y-(merge?0:.593*smoothstep(105,Math.abs((at<d?a:z)-d),Math.abs(at-d))))
 }
 
 function transferDoors(b:Batch,st:Platform,labels:Signs,number:number,x:number,s:number,f:number){
@@ -206,7 +267,11 @@ export function geumjeongStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs
   // Local tracks bracket two Gyeongbu through roads. Nominal spacing
   // inside the local pair is inferred from their two measured centre lines.
   const roads=[-reach,local,local+through,gap-local-through,gap-local,gap+reach]
-  for(const x of roads.slice(2,4))transferRoad(b,st.d,x)
+  for(const index of st.side>0?[1,2,3,4]:[0,2,3,5])transferRoad(b,st.d,roads,index)
+  // Continuous earth between the two running lines, sloping into the
+  // cut on approach. The mapped yard supplies its own beds beyond.
+  if(st.side<0)b.sweep('stone',st.d-259,st.d+259,[[0,-.58],[1,-.58]],0x796c5e,.5,2,undefined,undefined,false,
+    at=>gapAt(c,at),0,(at,_,y)=>y-7*smoothstep(214,259,Math.abs(at-st.d)))
   b.sweep('cement',a,z,[[-reach,-1.46],[-reach,-.42],[gap+reach,-.42],[gap+reach,-1.46]],0x747475,2)
   for(const {left,right,fence:s} of aprons){
     const start=s<0?right:left,edge=start+s*width,mid=(start+edge)/2
@@ -222,7 +287,6 @@ export function geumjeongStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs
     if(down){
       b.sweep('granite',a,z,[[mid-2.76,f+.006],[mid+2.76,f+.006]],0xa7cec3,1.47)
     }
-    transferRoad(b,st.d,edge+s*st.edge)
     transferDoors(b,st,labels,other,edge,s,f)
     // Corrugated canopy and open lattice visible above both PSD headers.
     for(const t of [-1,1]){

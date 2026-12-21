@@ -778,7 +778,9 @@ impl SeoulLand {
         {
             return None;
         }
-        let level = |x: f64, z: f64| oksu_rail_level(c, x, z, self.formation(x, z));
+        let level = |x: f64, z: f64| {
+            super::geumjeong::geumjeong_level(c, x, z, oksu_rail_level(c, x, z, self.formation(x, z)))
+        };
         let (y, h) = lead.unwrap_or_else(|| (level(x, z), level(u, v)));
         let sunk = (y - h).abs() > 0.18 * length || js::min(y, h) < 6. && self.water(cx, cz);
         (!sunk && !self.on_junction(cx, (y + h) / 2. + 0.593, cz)).then_some(SideTrack { x, z, u, v, y, h })

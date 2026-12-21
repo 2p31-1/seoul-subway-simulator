@@ -1,11 +1,12 @@
 //! Same-direction platform pairs seen in src/scene/geumjeong.ts
 use super::catenary::{support, supports};
-use super::geometry::{Batch, HALF, P, PI, WHITE};
+use super::geometry::{Batch, Sweep, HALF, P, PI, WHITE};
 use super::open_station::{Apron, Bench};
 use super::signs::Signs;
 use super::station_survey::station_survey;
 use super::way::gap_at;
 use crate::course::{Course, Platform};
+use crate::lines::smoothstep;
 use crate::material::Mat;
 const WIDTH: f64 = 7.5;
 const RUN: f64 = 134.;
@@ -44,34 +45,158 @@ pub fn geumjeong_mapped(c: &Course, x: f64, z: f64) -> bool {
     let offset = if st.side > 0. {
         3.2
     } else {
-        WIDTH + 2. * st.edge + 3.2
+        WIDTH + 2. * st.edge + 3.65
     };
     (dx * p.dx + dz * p.dz).abs() < RUN && side > -offset && side < gap_at(c, st.d) + offset
 }
-fn transfer_road(b: &Batch, d: f64, x: f64) {
-    let (a, z) = (d - RUN, d + RUN);
-    b.sweep(
+// North and south cut nodes in seoul-yards.bin. Physical order looking
+// toward Gunpo. Reverse the order for the northbound driving frame.
+const THROATS: [[(f64, f64); 6]; 2] = [
+    [
+        (-3091., 21361.5),
+        (-3100., 21371.),
+        (-3104.4, 21370.4),
+        (-3108.2, 21372.7),
+        (-3113.2, 21373.),
+        (-3127.7, 21369.1),
+    ],
+    [
+        (-2995.6, 21617.5),
+        (-3009.2, 21612.4),
+        (-3013.5, 21614.6),
+        (-3017.5, 21616.3),
+        (-3022.2, 21618.6),
+        (-3031.4, 21628.4),
+    ],
+];
+
+fn project(c: &Course, mut d: f64, x: f64, z: f64) -> (f64, f64, f64) {
+    for _ in 0..4 {
+        let p = c.frame(d);
+        d += (x - p.x) * p.dx + (z - p.z) * p.dz;
+    }
+    let p = c.frame(d);
+    (d, (z - p.z) * p.dx - (x - p.x) * p.dz, p.y)
+}
+
+pub fn geumjeong_level(c: &Course, x: f64, z: f64, y: f64) -> f64 {
+    if (x + 3060.).abs() > 125. || (z - 21495.).abs() > 211. {
+        return y;
+    }
+    let Some(st) = c.stations.iter().find(|s| s.stop.name == "금정") else {
+        return y;
+    };
+    if st.layout.as_deref() != Some("twin") {
+        return y;
+    }
+    let (d, q, h) = project(c, st.d, x, z);
+    let offset = if st.side > 0. {
+        0.
+    } else {
+        WIDTH + 2. * st.edge
+    };
+    if q < -offset - 3.5 || q > gap_at(c, st.d) + offset + 3.5 {
+        return y;
+    }
+    let t = 1. - smoothstep(145., 204., (d - st.d).abs());
+    y + (h - 0.593 - y) * t
+}
+
+fn transfer_road(b: &Batch, d: f64, roads: &[f64], index: usize) {
+    let c = &*b.course;
+    let x = roads[index];
+    let gap = gap_at(c, d);
+    let merge = c.line.code != "K4" && (index == 2 || index == 3);
+    let end = |s: f64| {
+        if merge {
+            return (d + s * 258., 0., 0.);
+        }
+        let (u, v) =
+            THROATS[if s * c.dir < 0. { 0 } else { 1 }][if c.dir > 0. { index } else { 5 - index }];
+        project(c, d, u, v)
+    };
+    let left = end(-1.);
+    let right = end(1.);
+    let (a, z) = (left.0, right.0);
+    let shift = |at: f64| {
+        let r = (at - d).abs();
+        if r <= 105. {
+            return 0.;
+        }
+        if merge {
+            let g = gap_at(c, at);
+            let q = g * (1. - smoothstep(134., 258., r)) / 3.;
+            return (if x < gap / 2. { q } else { g - q }) - x;
+        }
+        let tip = if at < d { left } else { right };
+        (tip.1 - x) * smoothstep(105., (tip.0 - d).abs(), r)
+    };
+    let opts = || Sweep {
+        shift: Some(&shift),
+        ..Sweep::default()
+    };
+    b.sweep_with(
+        Mat::CEMENT,
+        a,
+        z,
+        &[
+            P(x - 2.16, -9.),
+            P(x - 2.02, -0.56),
+            P(x + 2.02, -0.56),
+            P(x + 2.16, -9.),
+        ],
+        0x89847c,
+        2.,
+        2.,
+        opts(),
+    );
+    b.sweep_with(
         Mat::STONE,
         a,
         z,
         &[
-            P(x - 1.92, -1.43),
+            P(x - 1.91, -0.59),
             P(x - 1.39, -0.27),
             P(x + 1.39, -0.27),
-            P(x + 1.92, -1.43),
+            P(x + 1.91, -0.59),
         ],
         0x74685f,
         1.65,
-        3.2,
+        2.,
+        Sweep {
+            height: Some(&|at, _, y| {
+                y - if merge {
+                    0.26 * smoothstep(169., 228., (at - d).abs())
+                } else {
+                    0.
+                }
+            }),
+            ..opts()
+        },
     );
     let mut t = a + 0.26;
     while t < z {
-        b.box_(Mat::SLEEPER, t, x, -0.191, 2.35, 0.14, 0.22, 0x807369);
-        t += 0.72
+        let q = x + shift(t);
+        if !merge || q.min(gap_at(c, t) - q) >= 1.45 {
+            b.box_r(
+                Mat::SLEEPER,
+                t,
+                q,
+                -0.191,
+                2.35,
+                0.14,
+                0.22,
+                0x807369,
+                (shift(t - 0.5) - shift(t + 0.5)).atan(),
+                0.,
+                0.,
+            );
+        }
+        t += 0.72;
     }
     for offset in [-0.751, 0.751] {
         let q = x + offset;
-        b.sweep(
+        b.sweep_with(
             Mat::STEEL,
             a,
             z,
@@ -83,11 +208,12 @@ fn transfer_road(b: &Batch, d: f64, x: f64) {
             ],
             0xa69992,
             1.,
-            3.2,
+            1.5,
+            opts(),
         );
     }
     for h in [5.19, 5.96] {
-        b.sweep(
+        b.sweep_with(
             Mat::STEEL,
             a,
             z,
@@ -99,7 +225,22 @@ fn transfer_road(b: &Batch, d: f64, x: f64) {
             ],
             0x443d34,
             1.,
-            3.2,
+            2.,
+            Sweep {
+                height: Some(&|at, _, y| {
+                    y - if merge {
+                        0.
+                    } else {
+                        0.593
+                            * smoothstep(
+                                105.,
+                                ((if at < d { a } else { z }) - d).abs(),
+                                (at - d).abs(),
+                            )
+                    }
+                }),
+                ..opts()
+            },
         );
     }
 }
@@ -751,8 +892,28 @@ pub fn geumjeong_station(
         gap - local,
         gap + reach,
     ];
-    for &x in &roads[2..4] {
-        transfer_road(b, st.d, x);
+    for index in if st.side > 0. {
+        [1, 2, 3, 4]
+    } else {
+        [0, 2, 3, 5]
+    } {
+        transfer_road(b, st.d, &roads, index);
+    }
+    if st.side < 0. {
+        b.sweep_with(
+            Mat::STONE,
+            st.d - 259.,
+            st.d + 259.,
+            &[P(0., -0.58), P(1., -0.58)],
+            0x796c5e,
+            0.5,
+            2.,
+            Sweep {
+                stretch: Some(&|at| gap_at(c, at)),
+                height: Some(&|at, _, y| y - 7. * smoothstep(214., 259., (at - st.d).abs())),
+                ..Sweep::default()
+            },
+        );
     }
     b.sweep(
         Mat::CEMENT,
@@ -813,7 +974,6 @@ pub fn geumjeong_station(
                 3.2,
             );
         }
-        transfer_road(b, st.d, edge + s * st.edge);
         transfer_doors(b, st, labels, other, edge, s, f);
         for t in [-1., 1.] {
             stair_flight(b, st.d + t * 43., mid, t, f, labels);
