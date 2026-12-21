@@ -33,6 +33,7 @@ use super::ttukseom::ttukseom_roads;
 use super::verge::{VergeLand, set_verge_land};
 use super::woodland::{self, Woodland};
 use super::daebang::{daebang_cut, daebang_rail, underpass_roof};
+use super::way::{Proportions, gap_at, is_tube, proportions};
 use super::wayside::road_axes;
 use super::yard_joins::{yard_joins, Join, Piece, YardMap};
 use super::yeongdeungpo::yeongdeungpo_mapped;
@@ -65,6 +66,10 @@ pub struct Rails {
 /// `water(x, z)` of SeoulLand.
 pub fn is_water(cover: &Cover, anyang_x: fn(f64) -> f64, x: f64, z: f64) -> bool {
     (z - 7750.).abs() < 224. && (x - anyang_x(z)).abs() < 35. || cover.at(x, z) == 1
+}
+
+fn portals(c: &Course) -> Vec<f64> {
+    c.track.zones.windows(2).filter(|z| z[0][1] != z[1][1]).map(|z| z[1][0]).collect()
 }
 
 /// Elevations every 64 m, in the same local metres as the track. Only the
@@ -107,6 +112,7 @@ impl Heights {
         let water = |x: f64, z: f64| is_water(cover, rails.anyang_x, x, z);
         out.cut_rivers(c, &water);
         out.cut_railway(c);
+        out.cover_tunnels(c, &water);
         out.level_yeongdeungpo(c);
         // The local DEM includes the bridge deck and surrounding ramps.
         // Lower the bed under the narrow Anyangcheon channel at Guil only.
@@ -178,7 +184,7 @@ impl Heights {
         let stop = |code: &str| c.stations.iter().find(|s| s.stop.code == code).filter(|_| central).map(|s| s.d);
         let yongsan = c.stations.iter().find(|s| s.stop.name == "용산").map(|s| s.d);
         let (hannam, wangsimni) = (stop("K113"), stop("K116"));
-        let portals: Vec<f64> = c.track.zones.windows(2).filter(|z| z[0][1] != z[1][1]).map(|z| z[1][0]).collect();
+        let portals = portals(c);
         let near_portal = |d: f64, reach: f64| portals.iter().any(|p| (p - d).abs() < reach);
         let mut yard_range: HashMap<(i32, i32), f64> = HashMap::new();
         for d in upto(-128., c.length + 128., 24.) {
@@ -224,7 +230,11 @@ impl Heights {
             } else if plain {
                 p.y - 2.1
             } else {
-                js::min(p.y - 2., c.surface_level(d) - 0.6)
+                // Take no more off a hillside than the formation needs in front of a
+                // tunnel, or the bore stands above the ground behind its mouth.
+                let mouth = js::min_of(portals.iter().map(|p| (p - d).abs()));
+                let low = js::min(p.y - 2., c.surface_level(d) - 0.6);
+                mix(p.y - 2., low, smoothstep(120., 360., mouth))
             };
             for u in i - 2..=i + 2 {
                 for v in j - 2..=j + 2 {
@@ -257,6 +267,40 @@ impl Heights {
             }
         }
     }
+    // Estimated depths leave some bores above the ground where a valley is too
+    // short for the ruling grade. Bank earth over them, clear of the mouths.
+    fn cover_tunnels(&mut self, c: &Course, water: &dyn Fn(f64, f64) -> bool) {
+        let portals = portals(c);
+        let mut nodes: HashMap<(i32, i32), (f64, f64)> = HashMap::new();
+        let Proportions { roof, tube_r, cy, .. } = proportions(c);
+        for d in upto(0., c.length, 16.) {
+            let (p, tunnel) = (c.frame(d), c.tunnel(d));
+            let side = if tunnel { 1.93 * c.layout_sign(d) } else { 0. };
+            let (x, z) = (p.x - p.dz * side, p.z + p.dx * side);
+            let covered = tunnel && !portals.iter().any(|q| (q - d).abs() < 36.);
+            let level = if covered {
+                p.y + (if is_tube(c, d) { tube_r + cy + 0.3 } else { roof + 0.4 }) + 1.8
+            } else {
+                f64::NEG_INFINITY
+            };
+            let (i, j) = (js::round(x / 64.) as i32, js::round(z / 64.) as i32);
+            for u in i - 3..=i + 3 {
+                for v in j - 3..=j + 3 {
+                    let range = js::hypot(&[u as f64 * 64. - x, v as f64 * 64. - z]);
+                    if range < 160. && nodes.get(&(u, v)).is_none_or(|n| range < n.0) {
+                        nodes.insert((u, v), (range, level));
+                    }
+                }
+            }
+        }
+        for ((i, j), (range, level)) in nodes {
+            let low = self.level(i, j);
+            if level <= low || water(i as f64 * 64., j as f64 * 64.) {
+                continue;
+            }
+            self.cut.insert((i, j), mix(level, low, smoothstep(92., 160., range)));
+        }
+    }
     // The station building in the DEM spans the entire rail fan. Level
     // the underlying ground across both sides, including the shuttle stub.
     fn level_yeongdeungpo(&mut self, c: &Course) {
@@ -282,6 +326,13 @@ impl Heights {
     fn tunnel_clearance(&mut self, c: &Course, d: f64) {
         let p = c.frame(d);
         let (i, j) = (js::round(p.x / 32.) as i32, js::round(p.z / 32.) as i32);
+        // The mask is 12.8 m wide and ends 7.32 m above the rails. Fit it to the
+        // bore, or daylight shows through the ground around a narrow one.
+        let Proportions { side, tube_r, cy, .. } = proportions(c);
+        let tube = is_tube(c, d);
+        let centre = if tube { 0. } else { gap_at(c, d) / 2. };
+        let scale = 6.4 / if tube { tube_r * 0.8 } else { js::min(6.4, centre + side + 0.2) };
+        let drop = if tube { 7.22 - tube_r - cy } else { 0. };
         for u in i - 2..=i + 2 {
             for v in j - 2..=j + 2 {
                 let (dx, dz) = (u as f64 * 32. - p.x, v as f64 * 32. - p.z);
@@ -289,10 +340,10 @@ impl Heights {
                 if range > 64. * 64. || self.nodes.get(&(u, v)).is_some_and(|n| range >= n.range) {
                     continue;
                 }
-                let x = (dz * p.dx - dx * p.dz) * c.layout_sign(d) - 1.93;
+                let x = ((dz * p.dx - dx * p.dz) * c.layout_sign(d) - centre) * scale;
                 let s = d + dx * p.dx + dz * p.dz;
                 let inside = if c.tunnel(s) { 1. } else { -1. };
-                self.nodes.insert((u, v), TunnelNode { range, x, y: c.frame(s).y, inside });
+                self.nodes.insert((u, v), TunnelNode { range, x, y: c.frame(s).y - drop, inside });
             }
         }
     }

@@ -30,6 +30,7 @@ import {spans} from './bridges.ts'
 import {waterLevel,riverCover,riverBed,loadHanWater,shoreCover,tidalGrove} from './riverside.ts'
 import {daebangCut,daebangRail,underpassRoof} from './daebang.ts'
 import {yardJoins} from './yard-joins.ts'
+import {gapAt,isTube,proportions} from './way.ts'
 import {roadAxes} from './wayside.ts'
 import {yeongdeungpoMapped} from './yeongdeungpo.ts'
 import {oryuMappedYard} from './oryu-yard.ts'
@@ -219,7 +220,11 @@ export class SeoulLand{
       // close to the ballast, preserving river banks beyond the railway.
       const gyeongwon=hannam!==undefined&&yongsan!==undefined&&(d-yongsan)*c.dir>=460&&(d-hannam)*c.dir<150
         ||wangsimni!==undefined&&(d-wangsimni)*c.dir>=-155&&(d-wangsimni)*c.dir<234
-      const target=river?5:plain?p.y-2.1:Math.min(p.y-2,c.surfaceLevel(d)-.6)
+      // Take no more off a hillside than the formation needs in front of a
+      // tunnel, or the bore stands above the ground behind its mouth.
+      const mouth=Math.min(...portals.map(p=>Math.abs(p-d)))
+      const low=Math.min(p.y-2,c.surfaceLevel(d)-.6)
+      const target=river?5:plain?p.y-2.1:mix(p.y-2,low,smoothstep(120,360,mouth))
       for(let u=i-range;u<=i+range;u++)for(let v=j-range;v<=j+range;v++){
         const r=Math.hypot(p.x-u*64,p.z-v*64)
         if(r>130)continue
@@ -244,6 +249,7 @@ export class SeoulLand{
         }
       }
     }
+    this.coverTunnels(portals)
     // The station building in the DEM spans the entire rail fan. Level
     // the underlying ground across both sides, including the shuttle stub.
     const yd=c.line.code.startsWith('K1')&&c.stations.find(s=>s.stop.code==='139')
@@ -284,19 +290,45 @@ export class SeoulLand{
       }
     }
   }
+  // Estimated depths leave some bores above the ground where a valley is too
+  // short for the ruling grade. Bank earth over them, clear of the mouths.
+  private coverTunnels(portals:number[]){
+    const c=this.c,nodes=new Map<string,{range:number,level:number}>()
+    const {roof,tubeR,cy}=proportions(c)
+    for(let d=0;d<c.length;d+=16){
+      const p=c.frame(d),s=c.layoutSign(d),mid=c.tunnel(d)?1.93*s:0
+      const x=p.x-p.dz*mid,z=p.z+p.dx*mid
+      const covered=c.tunnel(d)&&!portals.some(q=>Math.abs(q-d)<36)
+      const level=covered?p.y+(isTube(c,d)?tubeR+cy+.3:roof+.4)+1.8:-Infinity
+      const i=Math.round(x/64),j=Math.round(z/64)
+      for(let u=i-3;u<=i+3;u++)for(let v=j-3;v<=j+3;v++){
+        const k=key(u,v),range=Math.hypot(u*64-x,v*64-z)
+        if(range<160&&range<(nodes.get(k)?.range??Infinity))nodes.set(k,{range,level})
+      }
+    }
+    for(const [k,{range,level}] of nodes){
+      const [i,j]=k.split(',').map(Number),low=this.level(i,j)
+      if(level<=low||this.water(i*64,j*64))continue
+      this.cut.set(k,mix(level,low,smoothstep(92,160,range)))
+    }
+  }
   // Keep the hill intact beyond the mouth. Only mask fragments that
   // intrude into the tunnel, for both textured and plain ground materials.
   // Signed offsets interpolate over the same triangles as the surface.
   private tunnelClearance(d:number){
     const p=this.c.frame(d)
     const i=Math.round(p.x/32),j=Math.round(p.z/32)
+    // The mask is 12.8 m wide and ends 7.32 m above the rails. Fit it to the
+    // bore, or daylight shows through the ground around a narrow one.
+    const {side,tubeR,cy}=proportions(this.c),tube=isTube(this.c,d),centre=tube?0:gapAt(this.c,d)/2
+    const scale=6.4/(tube?tubeR*.8:Math.min(6.4,centre+side+.2)),drop=tube?7.22-tubeR-cy:0
     for(let u=i-2;u<=i+2;u++)for(let v=j-2;v<=j+2;v++){
       const dx=u*32-p.x,dz=v*32-p.z,range=dx*dx+dz*dz
       const id=u*65536+v
       if(range>64*64||range>=(this.tunnelNodes.get(id)?.range??Infinity))continue
-      const x=(dz*p.dx-dx*p.dz)*this.c.layoutSign(d)-1.93
+      const x=((dz*p.dx-dx*p.dz)*this.c.layoutSign(d)-centre)*scale
       const s=d+dx*p.dx+dz*p.dz
-      this.tunnelNodes.set(id,{range,x,y:this.c.frame(s).y,inside:this.c.tunnel(s)?1:-1})
+      this.tunnelNodes.set(id,{range,x,y:this.c.frame(s).y-drop,inside:this.c.tunnel(s)?1:-1})
     }
   }
   private onJunction(x:number,y:number,z:number){
