@@ -280,6 +280,8 @@ pub struct RoadTraffic {
     visible: bool,
     last_time: f64,
     lamps_on: bool,
+    /// Vehicles that stand still. Nothing drives through them.
+    standing: Vec<(Vector3, f64)>,
     ids: Option<[ModelId; 2]>,
 }
 impl Default for RoadTraffic {
@@ -301,8 +303,14 @@ impl RoadTraffic {
             visible: true,
             last_time: -1.,
             lamps_on: false,
+            standing: vec![],
             ids: None,
         }
+    }
+    /// Keep clear of vehicles at these places, each with its yaw.
+    pub fn close(&mut self, places: impl Iterator<Item = (Vector3, f64)>) {
+        self.standing = places.collect();
+        self.last_time = f64::NAN;
     }
     /// The draws the pools fill.
     pub fn model(kit: &Surfaces) -> Model {
@@ -348,6 +356,9 @@ impl RoadTraffic {
         self.flow.update(&self.lanes, time, changed || force);
         self.last_time = time;
         self.occupied.clear();
+        for (p, yaw) in &self.standing {
+            self.occupied.claim(*p, js::sin(*yaw), js::cos(*yaw), RoadVehicle::Blue);
+        }
         self.pools.iter_mut().for_each(Pool::clear);
         self.routes.values_mut().for_each(|b| b.pool.clear());
         let Self { flow, occupied, pools, routes, .. } = self;

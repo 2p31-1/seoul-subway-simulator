@@ -1,5 +1,5 @@
 //! Everything which can be pointed at.
-use crate::touch::trip::View;
+use crate::touch::{Fly, trip::View};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Act {
@@ -37,6 +37,12 @@ pub enum Act {
     Branch(u8),
     Resume,
     Restart,
+    /// Back before a derailment, and on to its report.
+    Rewind,
+    Skip,
+    /// Held to move the free camera on a touch screen.
+    Fly(Fly),
+    ResetCamera,
     Turn,
     Exit,
     Help,
@@ -134,6 +140,7 @@ pub enum Toggle {
     Assist,
     Lefty,
     OldChime,
+    QuietDerail,
 }
 
 /// What the click on a name leads to.

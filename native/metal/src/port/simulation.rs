@@ -4,7 +4,7 @@ use crate::js;
 use crate::lines::{Dir, Journey, Vehicle, clamp, dest_index, mix, progress_at};
 use crate::scene::buffer_stop::buffer_stop;
 pub use crate::scene::derailment::Cause;
-use crate::scene::derailment::Derailment as Pose;
+use crate::scene::derailment::{Impact, Incident};
 use crate::seoul::brake_blend::BrakeBlend;
 use crate::seoul::changeover::{ChangeoverState, Notice, Signal, changeover_sections};
 use crate::seoul::drive_state::{DriveState, TerminalSignal, derail_limit_at};
@@ -72,18 +72,22 @@ pub struct Derailment {
     pub elapsed: f64,
     pub duration: f64,
     pub car: usize,
+    /// `Simulation::elapsed` when it began.
+    pub began: f64,
+    /// Blows to the train in the order they fall, from the scene.
+    pub impacts: Blows,
 }
+/// As many as are heard.
+pub type Blows = [Option<Impact>; crate::scene::world::disaster::HEARD];
 impl Derailment {
     /// What moves the coaches off the rail.
-    pub fn pose(&self) -> Pose {
-        Pose {
+    pub fn incident(&self) -> Incident {
+        Incident {
             cause: self.cause,
             speed: self.speed,
-            limit: self.limit,
+            position: self.position,
             side: self.side,
-            elapsed: self.elapsed,
-            duration: self.duration,
-            car: self.car as f64,
+            car: self.car,
         }
     }
 }
@@ -126,7 +130,9 @@ impl std::fmt::Display for AtTerminal {
 impl std::error::Error for AtTerminal {}
 
 /// All integration is in SI units. Longitudinal position is the middle of
-/// the formation. Stations are positions in `course.stations`.
+/// the formation. Stations are positions in `course.stations`. A copy holds
+/// the whole state, to come back to.
+#[derive(Clone)]
 pub struct Simulation {
     pub course: Arc<Course>,
     pub plan: Arc<Journey>,
@@ -809,6 +815,8 @@ impl Simulation {
             elapsed: 0.,
             duration: 3.6,
             car,
+            began: self.elapsed,
+            impacts: Default::default(),
         });
         self.set_stage(Phase::Derailed);
         self.derail_risk = 0.;

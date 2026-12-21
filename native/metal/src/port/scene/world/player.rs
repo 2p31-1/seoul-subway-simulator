@@ -136,7 +136,9 @@ impl Player {
     }
     /// Take over the poses `View::locate` has worked out, and run the doors,
     /// the controller and the displays. `finish` hands over the displays.
-    pub fn place(&mut self, kit: &Surfaces, sink: &mut dyn SceneSink, sim: &Simulation, view: &View) {
+    pub fn place(&mut self, kit: &Surfaces, sink: &mut dyn SceneSink, sim: &Simulation, view: &View, power: [f64; 2]) {
+        self.own.set_power(kit, power);
+        let lit = power[0] > 0.5;
         self.carriages.clear();
         let size = v3(self.body.width * 1.83, self.body.length * 1.57, 1.);
         for (i, (Pose { position, rotation }, shadow)) in view.coaches.iter().zip(&view.contacts).enumerate() {
@@ -152,7 +154,7 @@ impl Player {
         let at = if sim.stopped() { sim.current_platform() } else { sim.target_platform() };
         let state = sim.state();
         let display = self.dispatch.as_mut().map(|d| d.update(&state));
-        self.own.train.set_lamps(sim.headlight, sim.foglight);
+        self.own.train.set_lamps(sim.headlight && lit, sim.foglight && lit);
         let print = PrintState {
             speed: sim.velocity(),
             notch: sim.notch as f64,
@@ -170,6 +172,16 @@ impl Player {
             clock: Some(state::clock(sim)),
         };
         self.own.update(kit, sink, &print);
+    }
+    /// A damaged car takes the place of the whole one.
+    pub fn show_car(&self, sink: &mut dyn SceneSink, car: usize, visible: bool) {
+        self.own.show_car(sink, car, visible);
+    }
+    pub fn spec(&self) -> &TrainSpec {
+        &self.own.train.spec
+    }
+    pub fn coatings(&self) -> &Coatings {
+        &self.own.train.coatings
     }
     /// The displays of this frame, drawn while the rest was worked out.
     /// `whole` waits for them however long they take.

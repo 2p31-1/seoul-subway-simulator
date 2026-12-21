@@ -270,6 +270,11 @@ pub enum View {
     Drone,
     Free,
     Glide,
+    /// Only after a derailment: beside the line, above it, and with the
+    /// emergency services.
+    Side,
+    Top,
+    Scene,
 }
 impl View {
     pub fn flying(self) -> bool {

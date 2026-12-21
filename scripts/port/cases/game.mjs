@@ -13,7 +13,7 @@ import {written} from './simulation.mjs'
 const double=globalThis.portGame={}
 const doubles={
   './scene/world.ts':'export const RailWorld=portGame.World',
-  './hud.ts':'export const Hud=portGame.Hud;export const views=["cab","passenger","window","exterior","front"].map(v=>[v])',
+  './hud.ts':'export const Hud=portGame.Hud;export const views=["cab","passenger","window","exterior","front"].map(v=>[v]);export const incidentViews=["exterior","side","top","cab","passenger","drone","free"].map(v=>[v])',
   './audio.ts':'export const RailAudio=portGame.Audio',
   './touch-hud.ts':'export const haptic=n=>portGame.ask("haptic",n)',
   './ui.ts':'export const {$,prefs,toast,savePrefs}=portGame'
@@ -62,6 +62,8 @@ double.World=class{
   walk(a,b){call('walk',a,b)}
   render(now,unloading=0){call('render',now===undefined?performance.now():now,unloading)}
   checkContact(){call('checkContact');if(double.contact){double.contact=false;this.sim.derail('collision',1,-1)}}
+  crash(){call('crash');this.sim.derailment.duration=6.4}
+  restore(){call('restore')}
   updateSettings(){call('updateSettings')}
   resize(){}
   dispose(){}
@@ -78,6 +80,7 @@ double.Hud=class{
   toggleFps(){double.prefs.fps=!double.prefs.fps;ask('save');ask('fps')}
   pause(end){ask('pause',end)}
   route(){ask('route')}
+  incident(end=false){ask('incident',end)}
   arrival(){}
   frame(){}
   gliding(){}
@@ -88,6 +91,7 @@ double.Audio=class{
   async init(){}
   event(name,sim){ask('event',name,sim.elapsed)}
   update(){ask('mix')}
+  rewind(sim){ask('rewind',sim.elapsed)}
   dispose(){}
 }
 const {Game}=await import('../../../src/game.ts')
@@ -96,6 +100,8 @@ const random=seed=>()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return see
 const codes=[...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map(c=>'Key'+c).concat([...'0123456789'].flatMap(n=>['Digit'+n,'Numpad'+n]),
   ['Escape','Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','PageUp','PageDown','Minus','Equal','Comma','Period','Slash',
     'BracketLeft','BracketRight','Backslash','ShiftLeft','ShiftRight','F3'])
+// 탈선 뒤에만 쓰는 키와 버튼. 다른 사례의 난수 순서를 바꾸지 않게 따로 둔다.
+const watching=['Backspace','Enter','KeyV','KeyR','Digit1','Digit2','Digit5','Digit7','Digit9','ArrowLeft','Minus','KeyW']
 const actions=['pause','resume','exit','chart','line','route-close','restart','turn','settings','help','full','sound','hide','prev-car','next-car',
   'seat','speed','swap','assist','dispatch','ato','switch-power','switch-signal','regen','forward','direction-neutral','reverse','door-auto',
   'headlight','foglight','neutral','emergency','door']
@@ -105,12 +111,12 @@ const phases=['open','closing','closed','driving','stopped','opening','missed','
 // [이름, 노선, 방향, 출발역, 모드, 초, 무작위 정도, 선택 사항]
 const trips=[
   ['drive','K3',1,'옥수','drive',420,0,{}],['ride','K2',1,'강남','ride',300,0,{}],['booked','K4',1,'남태령','drive',420,.02,{day:0}],
-  ['collision','K5',1,'여의도','drive',150,0,{contact:100}],['end','K7',-1,'도봉산','drive',260,.004,{run:true}],
+  ['collision','K5',1,'여의도','drive',150,0,{contact:100}],['watch','K5',1,'여의도','drive',110,0,{contact:50,watch:true}],['watch 1','K7',1,'장암','drive',150,.01,{contact:70,watch:true,seed:57}],['end','K7',-1,'도봉산','drive',260,.004,{run:true}],
   ['twin','Kd',1,'정자','drive',300,.03,{}],['twin 1','K1',1,'용산','drive',300,.03,{vehicle:'5111'}],['ride end','K8',-1,'강동구청','ride',420,.002,{last:true}],
   ...Array.from({length:10},(_,i)=>['keys '+i,['K1','K3','K4','K9','Kf','K6','K2','K7','Ke','K5'][i],i%2?-1:1,null,i%3?'drive':'ride',240,.06+i*.01,
     {seed:11+i*101,contact:i===4?200:undefined}])
 ]
-async function play([name,key,dir,from,mode,seconds,wild,{day,contact,seed=3,vehicle,last,run}]){
+async function play([name,key,dir,from,mode,seconds,wild,{day,contact,seed=3,vehicle,last,run,watch}]){
   const db=await data(),stops=db[key].stops,all=(departure(db,key,0,1).plan.line.stops)
   let index=last?1:from?all.findIndex(s=>s.name===from):Math.floor(all.length/2),booking
   if(index<0)throw Error(name+' '+from)
@@ -194,6 +200,9 @@ async function play([name,key,dir,from,mode,seconds,wild,{day,contact,seed=3,veh
           else add('key',c[1]>0?'ArrowUp':'ArrowDown',false,false,false)
         }
       }
+      if(watch&&sim.derailment&&tick%23===0)add('key',watching[(tick/23*5)%watching.length],false,false,false)
+      if(watch&&sim.derailment&&tick%211===0)add('act',tick%2?'rewind':'skip')
+      if(watch&&sim.derailment&&tick%97===0)add('view',tick%2?'top':'side')
       if(r()<wild){
         const kind=r()
         if(kind<.45){

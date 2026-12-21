@@ -26,6 +26,8 @@ pub struct Prefs {
     pub lefty: bool,
     /// Earlier classical transfer cues instead of the original ones.
     pub old_chime: bool,
+    /// No voices and softer blows in a derailment.
+    pub quiet_derail: bool,
 }
 impl Default for Prefs {
     fn default() -> Self {
@@ -46,6 +48,7 @@ impl Default for Prefs {
             mouse_look: false,
             lefty: false,
             old_chime: false,
+            quiet_derail: false,
         }
     }
 }
@@ -98,6 +101,7 @@ impl Prefs {
             Toggle::Assist => &mut self.assist,
             Toggle::Lefty => &mut self.lefty,
             Toggle::OldChime => &mut self.old_chime,
+            Toggle::QuietDerail => &mut self.quiet_derail,
         }
     }
     pub fn on(&self) -> Vec<Toggle> {
@@ -111,6 +115,7 @@ impl Prefs {
             (Toggle::Assist, self.assist),
             (Toggle::Lefty, self.lefty),
             (Toggle::OldChime, self.old_chime),
+            (Toggle::QuietDerail, self.quiet_derail),
         ];
         all.into_iter().filter(|t| t.1).map(|t| t.0).collect()
     }

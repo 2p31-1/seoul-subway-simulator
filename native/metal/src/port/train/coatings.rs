@@ -43,6 +43,8 @@ pub struct Motion {
     pub travel: f64,
     /// Time, sway of the straps, vibration and the first advertisement.
     pub motion: [f64; 4],
+    /// Share of the lights on the mains, and of the battery lamps.
+    pub power: [f64; 2],
 }
 /// Keys in the order of `geometry::KINDS`. The shadow pass uses the program
 /// "rail-depth" with the uniforms of the body.
@@ -72,7 +74,7 @@ pub fn make_coatings(kit: &Surfaces, id: &str, spec: &TrainSpec, canvases: &Canv
     let Canvases { atlas, display, route } = canvases;
     let code = &*spec.code;
     // `new Vector4()` starts with w = 1.
-    let state = Motion { doors: [0.; 2], headlamps: [1., 0.], travel: 0., motion: [0., 0., 0., 1.] };
+    let state = Motion { doors: [0.; 2], headlamps: [1., 0.], travel: 0., motion: [0., 0., 0., 1.], power: [1., 0.] };
     let plug = if code == "Ko" { spec.door_width + 0.039 } else { 0. };
     let size = vec![spec.width / 2., spec.floor, spec.length / 2., spec.height];
     let bays = [spec.doors[0], spec.doors[1] - spec.doors[0], spec.door_width / 2.];
@@ -121,12 +123,13 @@ pub fn make_coatings(kit: &Surfaces, id: &str, spec: &TrainSpec, canvases: &Canv
     let pitch = plan.map_or_else(|| bench / js::max(1., js::round(bench / 0.457)), |p| p.pitch);
     let mut out = Coatings { keys: [Mat(0); 4], depth: Mat(0), route: None, state, bays };
     let flag = |on: bool| Param::Number(f64::from(on));
-    // `moving` relies on the first four staying in front.
+    // `moving` relies on the first five staying in front.
     let params: Vec<(&'static str, Param)> = vec![
         ("railDoors", state.doors.to_vec().into()),
         ("railHeadlamps", state.headlamps.to_vec().into()),
         ("railBays", out.bays().to_vec().into()),
         ("railMotion", state.motion.to_vec().into()),
+        ("railPower", state.power.to_vec().into()),
         ("railNoise", (&*GRAIN).into()),
         ("railSize", size.into()),
         ("railSeat", seat.into()),
@@ -172,6 +175,9 @@ pub fn make_coatings(kit: &Surfaces, id: &str, spec: &TrainSpec, canvases: &Canv
     });
     out
 }
+fn rgb1(v: f64) -> crate::geom::Color {
+    crate::geom::rgb(v, v, v)
+}
 impl Coatings {
     fn bays(&self) -> [f64; 4] {
         [self.bays[0], self.bays[1], self.bays[2], self.state.travel]
@@ -179,7 +185,7 @@ impl Coatings {
     /// Hand this frame's numbers to the renderer.
     pub fn apply(&self, kit: &Surfaces) {
         let bays = self.bays();
-        let moving: [&[f64]; 4] = [&self.state.doors, &self.state.headlamps, &bays, &self.state.motion];
+        let moving: [&[f64]; 5] = [&self.state.doors, &self.state.headlamps, &bays, &self.state.motion, &self.state.power];
         for key in self.keys {
             kit.edit(key, false, |m| {
                 for (slot, values) in m.params.iter_mut().zip(moving) {
@@ -196,6 +202,15 @@ impl Coatings {
                 }
             }
         })
+    }
+    /// `RouteMonitor.setPower`: the screen goes dark with the mains, and so
+    /// does the reading lamp.
+    pub fn power_route(&self, kit: &Surfaces) {
+        let mains = self.state.power[0];
+        if let Some([screen, card]) = self.route {
+            kit.edit(screen, false, |m| m.color = rgb1(mains));
+            kit.edit(card, false, |m| m.emissive = *color(0x827b71).multiply_scalar(mains));
+        }
     }
     pub fn dispose(&self, kit: &Surfaces) {
         kit.remove(&self.keys);

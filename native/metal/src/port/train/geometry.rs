@@ -151,7 +151,7 @@ impl CoachBuffers {
     }
 }
 /// `BufferGeometry.computeBoundingSphere`: around the centre of the box.
-fn sphere(vertices: &[CoachVertex]) -> Sphere {
+pub(crate) fn sphere(vertices: &[CoachVertex]) -> Sphere {
     if vertices.is_empty() {
         return Sphere::default();
     }

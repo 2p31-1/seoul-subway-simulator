@@ -4,6 +4,7 @@ import type {Derailment} from '../simulation.ts'
 import {clamp,mix,smoothstep} from '../lines.ts'
 import {random} from './geometry.ts'
 import {spans} from './bridges.ts'
+import {gapAt} from './way.ts'
 import {railDecks} from './rail-ground.ts'
 
 // The course of a derailment, worked out once when it begins. The couplers of
@@ -19,12 +20,16 @@ export interface Surroundings {
   roof:(x:number,z:number)=>number
   /** How far a coupler may leave the track towards another train, by side. */
   beside?:(d:number,side:-1|1)=>number
+  /** Whether a side track lies there. */
+  siding?:(x:number,z:number)=>boolean
 }
 export type Impact={at:number;force:number;car:number;kind:'derail'|'crash'|'break'|'fall'}
 export type Pose={position:Vector3;rotation:Quaternion}
 /** Damage of a car: how far each end is crushed, in metres and from 0 to 1. */
 export type Damage={front:number;rear:number;short:number;side:number;force:number}
-type Limits={left:number;right:number;deck:boolean;closed:boolean}
+type Limits={left:number;right:number;deck:boolean;closed:boolean
+  /** Where the level ground beside the tracks ends. */
+  verge:[left:number,right:number]}
 
 const tick=1/120,every=2,cell=10
 const columns=6
@@ -35,8 +40,9 @@ const unit=(x:number)=>Math.min(1,Math.max(0,x))
  * buildings hold the train back. */
 function limits(c:Course,d:number,around:Surroundings):Limits{
   const station=c.nearest(d)
-  if(c.tunnel(d)||Math.abs(station.d-d)<station.half+8)return {left:.34,right:.34,deck:false,closed:true}
-  const p=c.frame(d),out={left:10.5,right:10.5,deck:false,closed:false}
+  if(c.tunnel(d)||Math.abs(station.d-d)<station.half+8)return {left:.34,right:.34,deck:false,closed:true,verge:[3.2,3.2]}
+  const p=c.frame(d),gap=gapAt(c,d)*c.layoutSign(d)
+  const out:Limits={left:10.5,right:10.5,deck:false,closed:false,verge:[3.2+Math.max(0,-gap),3.2+Math.max(0,gap)]}
   for(const side of [-1,1] as const){
     let room=10.5
     const at=(offset:number)=>[p.x-p.dz*side*offset,p.z+p.dx*side*offset] as const
@@ -53,6 +59,10 @@ function limits(c:Course,d:number,around:Surroundings):Limits{
     room=Math.min(room,Math.max(.4,around.beside?.(d,side)??room))
     if(side<0)out.left=room
     else out.right=room
+    for(const offset of [5,8,11])if(around.siding?.(...at(offset))){
+      const i=side<0?0:1
+      out.verge[i]=Math.max(out.verge[i],offset+3)
+    }
   }
   return out
 }
@@ -202,7 +212,7 @@ function run(c:Course,incident:Derailment,area:(d:number)=>Limits,around:Surroun
       const r=room[j],reach=Math.abs(side),low=q.y-.33
       if(step%6===j%6){
         const earth=around.ground(x[j],z[j])
-        ys[j]=r.closed||r.deck||!Number.isFinite(earth)?low:mix(low,clamp(earth+.02,q.y-.4-Math.max(0,reach-3.2)*.62,q.y+.7),smoothstep(2.1,5.4,reach))
+        ys[j]=r.closed||r.deck||!Number.isFinite(earth)?low:mix(low,clamp(earth+.02,q.y-.4-Math.max(0,reach-r.verge[side<0?0:1])*.62,q.y+.7),smoothstep(2.1,5.4,reach))
       }
       vy[j]-=9.8*tick
       // Sleepers and rails under the wheels.
@@ -327,3 +337,8 @@ export function mains(elapsed:number){
 }
 /** The few battery lamps that come on after that. */
 export const battery=(elapsed:number)=>smoothstep(1.55,2.1,elapsed)
+/** The blows that are heard: the hardest, in the order they fall. */
+export function heard(list:readonly Impact[],most=32){
+  const order=list.map((_,i)=>i).sort((a,b)=>list[b].force-list[a].force).slice(0,most).sort((a,b)=>a-b)
+  return order.map(i=>list[i])
+}

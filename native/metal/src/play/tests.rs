@@ -51,6 +51,8 @@ impl Scene for Still {
         self.frames += 1;
     }
     fn check_contact(&mut self, _: &mut Simulation) {}
+    fn crash(&mut self, _: &mut Simulation) {}
+    fn restore(&mut self) {}
     fn update_settings(&mut self) {}
 }
 

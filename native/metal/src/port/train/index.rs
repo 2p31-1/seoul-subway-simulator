@@ -21,7 +21,7 @@ use crate::js;
 use crate::material::{Mat, Surfaces};
 use crate::model::{CoachGeometry, Draw, Model, ModelId, SceneSink, Shape};
 use std::ops::Range;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role {
@@ -101,7 +101,60 @@ pub(super) fn posed(position: Vector3, turn: Euler) -> Matrix4 {
 }
 /// The rear car faces the other way.
 fn facing(model: &mut Model, car: usize, rear: bool) -> usize {
-    if rear { model.node(car, posed(v3(0., 0., 0.), Euler::new(0., js::PI, 0.))) } else { car }
+    if rear { model.node(car, about()) } else { car }
+}
+
+/// Something fixed to a car that is not its detailed interior.
+#[derive(Clone)]
+pub struct Fixture {
+    pub shape: Arc<CoachGeometry>,
+    /// Number of the material.
+    pub kind: usize,
+    /// Built facing the back of the car.
+    pub turned: bool,
+    /// Moves in the shadow pass too.
+    pub depth: bool,
+    /// The plain body of the lead car, which keeps its own shadows.
+    pub own: bool,
+}
+/// The plain bodies of a set, made when one is asked for.
+#[derive(Default)]
+pub struct Wardrobe([OnceLock<Parts>; 3]);
+impl Wardrobe {
+    /// `Train.fixtures`: what a car carries, in the order of the web.
+    pub fn fixtures(&self, f: &TrainSpec, car: usize) -> Vec<Fixture> {
+        let kind = role(f, car);
+        let rear = kind == Role::Rear;
+        let body = self.0[kind as usize].get_or_init(|| parts(build_coach(f, kind, false, false)));
+        let mut out = vec![];
+        let mut hang = |parts: &Parts, turned: bool, depth: bool, own: bool| {
+            out.extend(parts.iter().map(|(kind, shape)| Fixture { shape: shape.clone(), kind: *kind, turned, depth, own }));
+        };
+        hang(body, rear, true, kind == Role::Lead);
+        extras(f, car, |parts, turned, collector| hang(&parts, turned, !collector, false));
+        out
+    }
+}
+/// End bays, number plates and current collectors: the parts, whether they
+/// face back, and whether it is a collector.
+fn extras(f: &TrainSpec, car: usize, mut hang: impl FnMut(Parts, bool, bool)) {
+    let (role, cars) = (role(f, car), f.count as usize);
+    if f.code == "Ko" || f.code == "K3" {
+        let bay = CoachMesh::new(true, false, false);
+        individual_end_bay(&bay, f, &car_space(f, role != Role::Coach), car as f64);
+        hang(parts(bay.take()), role == Role::Rear, false);
+    }
+    if f.code == "K5" {
+        hang(parts(mesh(|m| woojin_numbers(m, f, car as f64))), false, false);
+    }
+    let powered = if f.code == "K5" { line_five_collector(&f.number, car as f64) } else { car % 3 == 1 && car < cars - 1 };
+    if f.wire != 0. && powered {
+        hang(parts(mesh(|m| pantograph(m, f))), f.code == "K5" && f.number == "5001", true);
+    }
+}
+/// The turn of what faces the back of a car.
+pub fn about() -> Matrix4 {
+    posed(v3(0., 0., 0.), Euler::new(0., js::PI, 0.))
 }
 
 /// A model on its way to the renderer.
@@ -297,6 +350,15 @@ impl Train {
     pub fn models(&self) -> impl Iterator<Item = ModelId> {
         std::iter::once(&self.shells).chain(&self.saloons).filter_map(|s| if let Stage::Shown(id) = s { Some(*id) } else { None })
     }
+    /// The car with its interior.
+    pub fn set_whole_visible(&self, sink: &mut dyn SceneSink, car: usize, visible: bool) {
+        self.set_car_visible(sink, car, visible);
+        if self.selected == Some(car)
+            && let Stage::Shown(id) = self.saloons[role(&self.spec, car) as usize]
+        {
+            sink.set_node_visible(id, 1, visible);
+        }
+    }
     pub fn set_car_visible(&self, sink: &mut dyn SceneSink, car: usize, visible: bool) {
         if let Stage::Shown(id) = self.shells {
             sink.set_node_visible(id, car + 1, visible);
@@ -411,6 +473,12 @@ impl Train {
         // Seoul coach sheets include fixed livery marks and priority placards.
         self.coatings.state.motion[3] = self.first_card.map_or(0., |card| (card + index as f64) % 8.);
         self.selected = Some(index);
+    }
+    pub fn set_power(&mut self, kit: &Surfaces, power: [f64; 2]) {
+        if self.coatings.state.power != power {
+            self.coatings.state.power = power;
+            self.coatings.power_route(kit);
+        }
     }
     pub fn set_lamps(&mut self, headlight: bool, foglight: bool) {
         if self.spec.code.starts_with('K') {

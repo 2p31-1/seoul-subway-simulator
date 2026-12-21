@@ -8,6 +8,7 @@ mod menu;
 mod tests;
 #[cfg(test)]
 mod over;
+mod replay;
 
 use crate::{
     act::Act,
@@ -94,6 +95,9 @@ pub struct Show<'a> {
     pub scroll: Option<f32>,
     /// Offset of the menu in a window which is too low for it.
     pub board: f32,
+    /// Large buttons for fingers, and what covers the edges of the screen.
+    pub touch: bool,
+    pub insets: [f32; 4],
 }
 
 /// A panel of the instruments.
@@ -140,7 +144,10 @@ pub fn build<'h>(ui: Ui<'h, Act>, window: Window, show: &Show) -> (Ui<'h, Act>, 
     if t.fault.is_none() && !s.hidden && !s.caption.is_empty() {
         desk.caption();
     }
-    let list = show.layer.and_then(|l| desk.layer(l, show.board));
+    if t.fault.is_some() && show.layer.is_none() {
+        desk.replay(show.touch, show.insets);
+    }
+    let list = show.layer.and_then(|l| desk.layer(l, show.board, show.insets));
     if let Some(((list, _), at)) = list.zip(show.scroll) {
         desk.ui.tree.nodes[list].scroll = at;
     }

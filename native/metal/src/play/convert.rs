@@ -27,6 +27,9 @@ pub fn view(v: View) -> Mode {
         View::Drone => Mode::Drone,
         View::Free => Mode::Free,
         View::Glide => Mode::Glide,
+        View::Side => Mode::Side,
+        View::Top => Mode::Top,
+        View::Scene => Mode::Scene,
     }
 }
 pub fn shown(m: Mode) -> View {
@@ -39,6 +42,9 @@ pub fn shown(m: Mode) -> View {
         Mode::Drone => View::Drone,
         Mode::Free => View::Free,
         Mode::Glide => View::Glide,
+        Mode::Side => View::Side,
+        Mode::Top => View::Top,
+        Mode::Scene => View::Scene,
     }
 }
 
@@ -72,6 +78,8 @@ pub fn action(act: Act) -> Option<Action> {
         Act::SwitchPower => Action::SwitchPower,
         Act::SwitchSignal => Action::SwitchSignal,
         Act::Restart => Action::Restart,
+        Act::Rewind => Action::Rewind,
+        Act::Skip => Action::Skip,
         Act::Turn => Action::Turn,
         Act::Exit => Action::Exit,
         Act::Help => Action::Help,
@@ -149,6 +157,7 @@ pub fn preferences(p: &Prefs) -> Preferences {
         mouse_look: p.mouse_look,
         lefty: p.lefty,
         old_chime: p.old_chime,
+        quiet_derail: p.quiet_derail,
     }
 }
 /// Settings which the game changes by a key.

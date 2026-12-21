@@ -19,7 +19,7 @@ pub fn motion(sim: &Simulation) -> Motion {
         progress: sim.progress(),
         current: sim.current,
         target: sim.target,
-        incident: sim.derailment.as_ref().map(|d| (d.pose(), d.position)),
+        incident: sim.derailment.as_ref().map(|d| d.elapsed),
     }
 }
 pub fn signals<'a>(sim: &'a Simulation, estimates: &'a Estimates) -> SignalState<'a> {

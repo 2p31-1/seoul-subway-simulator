@@ -109,7 +109,7 @@ export async function captureWeb(browser,pose,file,base){
         document.querySelector('#toast').hidden=true
         return new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))
       })
-      if(!pose.hud&&!pose.screen)await page.addStyleTag({content:'#hud-return{visibility:hidden!important}'})
+      if(!pose.hud&&!pose.screen)await page.addStyleTag({content:'#hud-return,#incident-tools{visibility:hidden!important}'})
       // The pointer still rests where '#drive' was clicked, and the chart's
       // own drive button sits there; move it off so no hover colour shows.
       if(pose.screen){await page.mouse.move(0,0);await page.waitForTimeout(500)}

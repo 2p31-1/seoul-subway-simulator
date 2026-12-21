@@ -515,15 +515,14 @@ class DerailmentSound {
   }
 
   update(frame) {
-    const {elapsed=0,after=0} = frame.derailment ?? {}
-    this.age = Math.max(this.age,elapsed+after)
+    this.age = Math.max(this.age,(frame.derailment?.elapsed ?? 0)+(frame.after ?? 0))
     this.paused = !!frame.paused || !frame.volume
   }
 
   render(engine,left,right,offset,size) {
     if (this.paused && this.level < .00001) return
     const frame = engine.goal
-    const quiet = !!frame.derailment?.quiet
+    const quiet = !!frame.quiet
     const inside = frame.camera === 'cab' || frame.camera === 'passenger' || frame.camera === 'window' || frame.camera === 'front'
     const inv = 1/this.hz
     const gain = this.paused ? 0 : .56*this.strength*unit(frame.volume)

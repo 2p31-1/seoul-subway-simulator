@@ -18,16 +18,30 @@ const TEXT: Type = Type::new(14., 400., PAPER);
 
 impl Desk<'_, '_> {
     /// Returns the list which scrolls and the row of the current station.
-    pub(super) fn layer(&mut self, layer: Layer, scroll: f32) -> Option<(usize, usize)> {
+    pub(super) fn layer(&mut self, layer: Layer, scroll: f32, insets: [f32; 4]) -> Option<(usize, usize)> {
         let shade = Style { justify: Align::Center, align: Align::Center, blur: 7., background: css("#03081280"), z: 4, ..COVER };
+        // The report leaves the scene behind it in sight and within reach.
+        let scene = layer == Layer::Incident;
+        let low = scene && self.w.width <= 620. && self.w.height > 440.;
+        let shade = match () {
+            () if low => {
+                let edge = [0., 0., insets[2].max(12.), 0.];
+                Style { justify: Align::Center, align: Align::End, z: 4, wash: Wash::Low(0.4, css("#030812a8")), ..COVER.pad(edge) }
+            }
+            () if scene => {
+                let edge = [0., insets[1].max(0.03 * self.w.width), 0., 0.];
+                Style { justify: Align::End, align: Align::Center, z: 4, wash: Wash::Right(0.45, css("#030812a8")), ..COVER.pad(edge) }
+            }
+            () => shade,
+        };
         let at = self.ui.tree.enter(shade);
-        self.ui.tree.nodes[at].action = Some(Act::Shade);
+        self.ui.tree.nodes[at].action = (!scene).then_some(Act::Shade);
         let width = (self.w.width - 32.).min(390.);
         let tall = if layer == Layer::Stops { (self.w.height * 0.72).min(720.) } else { self.w.height * 0.9 };
         // Reports fit on a phone held sideways.
         let flat = layer == Layer::Incident && self.w.height <= 440.;
         let width = if flat { (self.w.width - 32.).min(430.) } else { width };
-        let tall = if flat { 0.96 * self.w.height } else { tall };
+        let tall = if flat { 0.96 * self.w.height } else if low { 0.72 * self.w.height } else { tall };
         let board = Style {
             max: [Auto, Px(if layer == Layer::Stops && self.w.height <= 620. { self.w.height * 0.96 } else { tall })],
             align: Align::Auto,
@@ -36,14 +50,14 @@ impl Desk<'_, '_> {
             background: css("#151c26f7"),
             ..GLASS.width(width).pad(all(if layer == Layer::Stops && self.w.height <= 620. { 14. } else { 22. }))
         };
-        let board = if flat { board.pad(sides(14., 18.)) } else { board };
+        let board = if flat { board.pad(sides(14., 18.)) } else if low { board.pad(sides(14., 16.)) } else { board };
         let inner = self.ui.tree.enter(board);
         self.ui.tree.nodes[inner].action = Some(Act::Board);
         self.ui.tree.nodes[inner].scroll = scroll;
         let list = match layer {
             Layer::Stops => Some(self.stops()),
             Layer::Incident => {
-                self.incident(flat);
+                self.incident(flat, low);
                 None
             }
             _ => {
@@ -60,7 +74,7 @@ impl Desk<'_, '_> {
     }
 
     fn choice(&mut self, act: Act, gap: f32, icon: Icon, size: f32, name: &str) {
-        let amber = matches!(act, Act::Resume | Act::Turn) || act == Act::Restart && self.t.fault.is_some();
+        let amber = matches!(act, Act::Resume | Act::Turn | Act::Rewind);
         let h = self.ui.over(act);
         let style = Style { min: [Auto, Px(42.)], ..MIDDLE.height(46.).gaps(8.).pad(sides(0., 13.)).round(10.).margin(gap, 0., 0., 0.) };
         let style = if amber {
@@ -140,7 +154,7 @@ impl Desk<'_, '_> {
         self.ui.tree.leave(tools);
     }
 
-    fn incident(&mut self, flat: bool) {
+    fn incident(&mut self, flat: bool, low: bool) {
         let Some(fault) = self.t.fault else { return };
         let j = self.j;
         let red = css("#ffad95");
@@ -163,18 +177,25 @@ impl Desk<'_, '_> {
         let facts = [("사고 원인", cause.into()), ("사고 당시 속도", fixed(fault.speed, 1) + " km/h"), ("제한속도", format!("{} km/h", fault.limit))];
         let table = Style { border: [1., 0., 1., 0.], border_color: STROKE, ..COLUMN.fixed() };
         let table = if flat { table.gaps(6.).pad(sides(10., 0.)).margin(9., 0., 0., 0.) } else { table.gaps(10.).pad(sides(15., 0.)).margin(16., 0., 0., 0.) };
+        let table = if low { table.gaps(5.).pad(sides(9., 0.)).margin(10., 0., 0., 0.) } else { table };
+        // The three facts side by side in the lowest windows.
+        let beside = self.w.height <= 360.;
+        let table = if beside { Style { column: false, ..table.spread() } } else { table };
         self.ui.add(table, |ui| {
             for (name, value) in &facts {
-                ui.add(Style { align: Align::Baseline, ..BLOCK.spread().gaps(8.) }, |ui| {
-                    ui.say(TEXT.color(css("#b6c4d5")), name);
+                let row = if beside { COLUMN } else { Style { align: Align::Baseline, ..BLOCK.spread().gaps(8.) } };
+                ui.add(row, |ui| {
+                    ui.say(TEXT.size(if beside { 12. } else { 14. }).color(css("#b6c4d5")), name);
                     ui.say(TEXT.weight(680.).tabular(), value);
                 });
             }
         });
         // Side by side where the height is scarce.
         let actions = self.ui.tree.enter(Style { column: !flat, ..BLOCK.gaps(if flat { 8. } else { 0. }).fixed() });
-        self.choice(Act::Restart, 10., icons::ROTATE_CCW, 17., "다시 시작");
-        self.choice(Act::Exit, 10., icons::MAP_ICON, 17., "노선도로 돌아가기");
+        let gap = if low { 7. } else { 10. };
+        self.choice(Act::Rewind, gap, icons::ROTATE_CCW, 17., "이전으로 돌아가기");
+        self.choice(Act::Restart, gap, icons::PLAY, 17., "다시 시작");
+        self.choice(Act::Exit, gap, icons::MAP_ICON, 17., "노선도로 돌아가기");
         if flat {
             for i in self.ui.tree.nodes[actions].children.clone() {
                 let style = self.ui.tree.nodes[i].style.flexible(1.).pad(sides(0., 5.));

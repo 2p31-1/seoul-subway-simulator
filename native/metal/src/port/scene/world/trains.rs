@@ -3,7 +3,7 @@
 use super::build::Builder;
 use super::player::distant_canvases;
 use crate::course::Course;
-use crate::geom::{Euler, Matrix4, Order, Quaternion, v3};
+use crate::geom::{Euler, Matrix4, Order, Quaternion, Vector3, v3};
 use crate::material::Surfaces;
 use crate::lines::Line;
 use crate::model::{Model, ModelId, SceneSink};
@@ -239,6 +239,14 @@ impl OtherTrains {
                 }
             }
         }
+    }
+    /// Where the cars of the trains on this line stand that can be seen.
+    pub fn places(&self) -> impl Iterator<Item = Vector3> {
+        let cars = self.other.cars.iter().chain(self.passing.iter().flat_map(|p| &p.cars));
+        cars.filter(|c| c.visible).map(|c| {
+            let e = &c.anchor.elements;
+            v3(e[12], e[13], e[14])
+        })
     }
     /// The models of the train from the other direction.
     pub fn opposing(&self) -> impl Iterator<Item = ModelId> {

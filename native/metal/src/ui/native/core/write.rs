@@ -644,6 +644,8 @@ fn washes(wash: Wash, r: Rect, k: f64) -> Vec<Gradient> {
             let at = f64::from(at.clamp(0., 1.));
             vec![linear(r, 90., vec![(0., a), (at, a), (at, b), (1., b)])]
         }
+        Wash::Right(at, c) => vec![linear(r, 90., vec![(0., c.alpha(0.)), (f64::from(at), c.alpha(0.)), (1., c)])],
+        Wash::Low(at, c) => vec![linear(r, 180., vec![(0., c.alpha(0.)), (f64::from(at), c.alpha(0.)), (1., c)])],
         Wash::Down(c) => vec![linear(r, 180., vec![(0., Color::CLEAR), (1., c)])],
         Wash::Train(tint) => {
             // Mixed colours blend in Oklab: short steps along that curve.

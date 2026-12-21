@@ -22,7 +22,7 @@ import {gapAt,isTube,trackSection} from './way.ts'
 import {SaloonMonitor} from '../train/cctv.ts'
 import {Station} from './station.ts'
 import {bufferSite} from './buffer-stop.ts'
-import {Wreck,battery,mains,type Surroundings} from './derailment.ts'
+import {Wreck,battery,heard,mains,type Surroundings} from './derailment.ts'
 import {WreckedTrain} from './wreck-train.ts'
 import {WreckEffects} from './wreck-effects.ts'
 import {sceneAngle,wreckEye,type WreckEye,type WreckMode} from './wreck-view.ts'
@@ -117,7 +117,8 @@ export class RailWorld {
     const incident=this.sim.derailment
     if(!incident||this.wreck)return
     const c=this.course,others=[...(this.traffic?.cars??[]),...(this.traffic?.passingCars??[])].filter(car=>car.visible)
-    const around:Surroundings={ground:(x,z)=>this.city.ground(x,z),roof:(x,z)=>this.city.roof(x,z),beside:(d,side)=>{
+    const around:Surroundings={ground:(x,z)=>this.city.ground(x,z),roof:(x,z)=>this.city.roof(x,z),
+      siding:(x,z)=>!!this.city.land?.onTrack(x,z,1.5,1.5,0),beside:(d,side)=>{
       const p=c.frame(d)
       let room=Infinity
       for(const {position:q} of others){
@@ -130,7 +131,7 @@ export class RailWorld {
     }}
     const wreck=this.wreck=new Wreck(c,incident,around)
     incident.duration=wreck.duration
-    incident.impacts=wreck.impacts.map(({at,force,car,kind})=>({at,force,car,kind}))
+    incident.impacts=heard(wreck.impacts).map(({at,force,car,kind})=>({at,force,car,kind}))
     this.wrecked=new WreckedTrain(this.train,wreck)
     this.effects=new WreckEffects(this.kit,wreck,this.train.cars.length,this.train.length,this.train.width)
     this.scene.add(this.wrecked.group,this.effects.group)

@@ -51,7 +51,9 @@ export function acousticFrame(sim:Simulation, camera:Listener, paused:boolean, v
     turnouts:turnoutsBetween(course, centre-40, centre+50),
     carIndex:index, motor:listener?.motor, cylinder:listener?.bc,
     side:course.doorSide(nearest), doors:sim.doors, drive, notch:sim.notch,
-    derailment:sim.derailment && {...sim.derailment, after, quiet},
+    derailment:sim.derailment && {...sim.derailment},
+    // Seconds since a derailed train came to rest, and the setting for less.
+    after, quiet,
   }
 }
 
@@ -159,7 +161,7 @@ export class RailAudio {
       // Deliver the first impact immediately, before rendering the next
       // scene. The simulation returns to 1x at the start of this sequence.
       const frame=this.latest
-      if(frame)this.update(sim,frame.camera,frame.paused,frame.volume,1,frame.carIndex)
+      if(frame)this.update(sim,frame.camera,frame.paused,frame.volume,1,frame.carIndex,Infinity,0,frame.quiet)
       return
     }
     if(sim.derailment)return

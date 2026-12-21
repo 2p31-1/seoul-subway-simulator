@@ -19,7 +19,7 @@ function render(engine,seconds,derailment){
   for(let i=0;i<n;i+=128){
     if(derailment&&i%1024===0){
       const elapsed=i/hz
-      engine.receive({...frame,at:elapsed,derailment:{...derailment,elapsed}})
+      engine.receive({...frame,at:elapsed,quiet:!!derailment.quiet,derailment:{...derailment,elapsed}})
     }
     engine.render(l,r,i,Math.min(128,n-i))
   }
@@ -30,7 +30,7 @@ const blows=[[0,.8,1],[.6,.5,2],[1.4,1,1]].map(([at,force,car],i)=>({at,force,ca
 const after=(engine,seconds,from,extra={})=>{
   const n=Math.floor(hz*seconds),l=new Float32Array(n),r=new Float32Array(n)
   for(let i=0;i<n;i+=128){
-    if(i%1024===0)engine.receive({...frame,...extra,at:from,derailment:{...incident(),impacts:blows,elapsed:3.6,after:from+i/hz,quiet:!!extra.quiet}})
+    if(i%1024===0)engine.receive({...frame,...extra,at:from,after:from+i/hz,derailment:{...incident(),impacts:blows,elapsed:3.6}})
     engine.render(l,r,i,Math.min(128,n-i))
   }
   return {l,r}

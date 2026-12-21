@@ -668,6 +668,32 @@ impl SeoulLand {
         let _ = self.roofs.set(Box::new(roof));
     }
     /// `type(x, z)`.
+    /// Direction and surface of a level road on the ground at a point.
+    pub fn street(&self, x: f64, z: f64) -> Option<super::emergency::Street> {
+        let mut best = -0.8;
+        let mut out = None;
+        let cells = |q: f64| ((q - 50.) / 250.).floor() as i32..=((q + 50.) / 250.).floor() as i32;
+        for id in cells(x).flat_map(|i| cells(z).map(move |j| (i, j))).flat_map(|cell| self.roads.corrected(cell)) {
+            let r = &self.roads[id];
+            if r.width < 6. || r.bridge || r.is_campus() {
+                continue;
+            }
+            let (dx, dz) = (r.u - r.x, r.v - r.z);
+            let t = js::max(0., js::min(1., ((x - r.x) * dx + (z - r.z) * dz) / js::or(dx * dx + dz * dz, 1.)));
+            let (ex, ez) = (x - r.x - dx * t, z - r.z - dz * t);
+            let inside = r.width * 0.5 - (ex * ex + ez * ez).sqrt() - 1.6;
+            if inside <= best {
+                continue;
+            }
+            let grade = self.grade.profile(id);
+            let y = grade.a + (grade.b - grade.a) * t;
+            best = inside;
+            let rise = (grade.b - grade.a).abs() / js::or((dx * dx + dz * dz).sqrt(), 1.);
+            let level = !grade.upper && !grade.overpass && rise <= 0.06 && (y - self.ground(x, z)).abs() <= 2.4;
+            out = level.then(|| super::emergency::Street { yaw: js::atan2(dx, dz), y });
+        }
+        out
+    }
     pub fn class(&self, x: f64, z: f64) -> u8 {
         if is_water(&self.cover.cover, anyang_x, x, z) { 1 } else { self.cover.cover.at(x, z) }
     }

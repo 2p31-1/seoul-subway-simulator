@@ -443,6 +443,11 @@ impl Session {
             Request::Fullscreen => self.orders.push(Order::Fullscreen),
             Request::Sources => self.orders.push(Order::Browse(SOURCES)),
             Request::MapCredit => self.orders.push(Order::Browse(MAP_SOURCE)),
+            Request::Press(Act::Fly(m)) => {
+                if let (Some(ride), Some(scene)) = (&mut self.ride, scene) {
+                    ride.game.press_flight(scene, POINTER, convert::flight(m));
+                }
+            }
             Request::Press(act) => {
                 let held = match act {
                     Act::Brake => NotchAction::Brake,
@@ -475,6 +480,7 @@ impl Session {
         let Some(scene) = scene else { return };
         match act {
             Act::View(v) => ride.game.choose_view(scene, convert::view(v)),
+            Act::ResetCamera => ride.game.reset_flight(scene),
             _ => {
                 if let Some(action) = convert::action(act) {
                     ride.game.act(scene, action);
@@ -606,7 +612,8 @@ impl Session {
                 self.orders.push(Order::Sound(Effect::Event(name, at)));
             }
             Effect::Mix => self.orders.push(Order::Sound(Effect::Mix)),
-            Effect::Refresh | Effect::Mode | Effect::Pause { .. } | Effect::Route | Effect::Resume => {
+            Effect::Rewind(at) => self.orders.push(Order::Sound(Effect::Rewind(at))),
+            Effect::Refresh | Effect::Incident { .. } | Effect::Mode | Effect::Pause { .. } | Effect::Route | Effect::Resume => {
                 ride.trip = readings::trip(&ride.game.sim, ride.clock);
             }
             Effect::View { mode, car, sitting } => {

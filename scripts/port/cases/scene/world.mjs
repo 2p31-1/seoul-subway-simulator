@@ -9,6 +9,7 @@ import {ResolutionPolicy} from '../../../../src/scene/adaptive.ts'
 import {random} from '../../../../src/scene/geometry.ts'
 import {spans} from '../../../../src/scene/bridges.ts'
 import {yeongjongSpan} from '../../../../src/scene/yeongjong.ts'
+import {Wreck} from '../../../../src/scene/derailment.ts'
 import {trip} from '../../fixture.mjs'
 import {cabPosition} from '../../../../src/train/cab.ts'
 import {environmentalStart} from '../../../../src/seoul/environment.ts'
@@ -35,7 +36,7 @@ async function stage(code,dir){
   Object.assign(w,{course,scene,camera:new T.PerspectiveCamera(65,16/9,.035,13000),
     gaze:new T.Vector2(),gazeTarget:new T.Vector2(),car:0,sitting:false,aimSide:1,rot:{x:0,y:0},desk:false,fov:0,eyeDistance:0,
     point:new T.Vector3(),focus:new T.Vector3(),sunTarget:new T.Vector3(),offset:0,seat:0,portals:[],mode:'cab',
-    city:{ground},flight:new Flight(course,surface,roof),fog:scene.fog,
+    city:{ground,roof},flight:new Flight(course,surface,roof),fog:scene.fog,
     ambient:new T.HemisphereLight(0xe1edff,0x887568,1.1),direct:shadow(),lamp:new T.SpotLight(0xfff4dd,240,147,.38,.64,1.23),
     fill:new T.SpotLight(0xe5ebff,78,46,.76,.86,1.48),dots:[0,1,2,3].map(()=>new T.PointLight(0xffedce,10,12,1.75)),
     bounce:new T.PointLight(0xd4edff,6,9,1.96),
@@ -46,7 +47,7 @@ async function stage(code,dir){
     train:{length:f.length,width:f.width,height:f.height,floor:f.floor,doors:f.doors,
       cars:Array.from({length:f.count},()=>new T.Group()),
       cab:cabPosition(f),passenger:new T.Vector3(-.038,f.floor+1.48,f.doors.at(-1)+.055),
-      update(){},setInteriorCar(){},setLamps(){}}})
+      update(){},setInteriorCar(){},setLamps(){},setPower(){}}})
   Object.assign(w.direct.shadow.camera,{top:16,bottom:-16,left:-16,right:16,near:1,far:64})
   w.direct.shadow.bias=-.00027;w.direct.shadow.radius=4.2
   w.contacts=w.train.cars.map(()=>new T.Object3D())
@@ -75,8 +76,9 @@ async function world(code,station,dir){
         progress:(position-current.d)/(target.d-current.d||1),headlight:r()<.7,foglight:r()<.3,
         derailment:incident&&{...incident,position:position-3}}
       w.sim=sim
+      const after=n%4?0:r()*20
       const day=['day','dusk','night'][n%3],weather=['clear','cloudy','rain','snow','fog'][Math.floor(r()*5)]
-      const aspect=[16/9,4/3,.46,1][n%4],shake=r()<.5,mode=modes[n%8]
+      const aspect=[16/9,4/3,.46,1][n%4],shake=r()<.5,mode=incident&&n%8===3?['exterior','side','top'][Math.floor(r()*3)]:modes[n%8]
       Object.assign(prefs,{weather,shake})
       w.day=day;w.camera.aspect=aspect;w.camera.updateProjectionMatrix()
       w.switchTo(mode)
@@ -87,13 +89,19 @@ async function world(code,station,dir){
       w.zoom(zoom);w.look(...look);w.walk(...walk);w.turnHead(...head);w.moveCab(move)
       w.followMouse(...mouse);w.trackMouse(dt)
       if(w.flying)w.flight.update(w.mode,position)
+      w.wreck=undefined;w.outlook=undefined
+      if(incident){
+        w.wreck=new Wreck(c,sim.derailment,{ground,roof});w.after=after
+        w.wrecked=w.effects={update(){}}
+        w.lookOut()
+      }
       w.locate();w.film.blend=undefined;w.lights()
       const u=name=>w.scene.getObjectByName(name),field=u('Precipitation'),glass=u('Window rain'),sky=u('Weather sky')
       const value=(o,...keys)=>keys.map(k=>o.material.uniforms[k].value)
       const lamp=l=>[l.color,l.intensity,l.position,...l.target?[l.target.position]:[],l.distance??0,l.angle??0]
       inputs.push({position,speed:sim.speed,accel:sim.accel,elapsed:sim.elapsed,stopped,doors:sim.doors,
         current:current.index,target:target.index,progress:sim.progress,headlight:sim.headlight,foglight:sim.foglight,
-        incident:incident??null,day,weather,aspect,shake,mode,look,zoom,walk,mouse,dt,head,choose,car,sitting,move})
+        incident:sim.derailment??null,after,day,weather,aspect,shake,mode,look,zoom,walk,mouse,dt,head,choose,car,sitting,move})
       outputs.push({
           eye:numbers([w.camera.position,w.camera.quaternion,w.camera.fov,w.camera.near,w.eyeDistance,w.audibility]),
           coaches:each(w.train.cars,o=>numbers([o.position,o.quaternion])),

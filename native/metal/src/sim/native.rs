@@ -282,7 +282,14 @@ impl Native {
         self.with(|session, scene| {
             let set = |game: &mut Game, scene: &mut Stagehand| {
                 game.choose_view(scene, pose.camera()?);
-                place(pose, &station, &mut game.sim, scene.world, scene.sink)
+                place(pose, &station, &mut game.sim, scene.world, scene.sink)?;
+                if let Some(d) = &pose.derail {
+                    game.after = d.after;
+                    if game.sim.phase == simulation::Phase::End {
+                        game.stage = Stage::Finish;
+                    }
+                }
+                Ok::<(), String>(())
             };
             session.set_up(scene.ok_or("장면이 없습니다.")?, set).ok_or("운행이 없습니다.")?
         })?;
@@ -297,7 +304,7 @@ impl Native {
         // on from the last time, else they would keep their old pictures.
         for _ in 0..12 {
             self.ahead += 250.;
-            world.render(&game.sim, &game.preferences, self.now + self.ahead, 0., true, renderer);
+            world.render(&game.sim, &game.preferences, self.now + self.ahead, game.after, true, renderer);
             renderer.settle();
             draw(renderer, world, &game.sim, game.preferences.quality, &self.window);
         }
@@ -588,11 +595,13 @@ impl Native {
                 Camera::Front => Listener::Front,
                 _ => Listener::Exterior,
             },
-            paused: game.stage != Stage::On,
+            paused: game.stage != Stage::On && !(game.stage == Stage::Finish && game.sim.derailment.is_some()),
             volume: if p.muted { 0. } else { p.volume * world.view.audibility() },
             rate: game.rate,
             car: world.view.listener_car(),
             passing: world.others.traffic.distance,
+            after: game.after,
+            quiet: p.quiet_derail,
         })
     }
     fn mix(&mut self) {
@@ -636,6 +645,11 @@ impl Native {
             Effect::Event(name, at) => {
                 if let (Some(sound), Some(game)) = (&mut self.sound, self.session.game()) {
                     sound.event((name, at), &game.sim, self.now / 1000.);
+                }
+            }
+            Effect::Rewind(at) => {
+                if let Some(sound) = &mut self.sound {
+                    sound.rewind(at);
                 }
             }
             _ => self.mix(),

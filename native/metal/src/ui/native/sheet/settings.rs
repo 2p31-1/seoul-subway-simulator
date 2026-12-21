@@ -88,6 +88,7 @@ impl Settings<'_> {
         self.switch(ui, space, Toggle::MouseLook, None, "마우스 따라보기 · Y");
         self.switch(ui, space, Toggle::Assist, None, "제동 보조");
         self.switch(ui, space, Toggle::OldChime, None, "옛 환승 음악");
+        self.switch(ui, space, Toggle::QuietDerail, None, "탈선 음향 줄이기");
         if self.touch {
             self.switch(ui, space, Toggle::Lefty, None, "왼손 배치");
         }
