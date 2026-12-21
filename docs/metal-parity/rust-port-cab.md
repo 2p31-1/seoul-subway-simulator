@@ -9,7 +9,8 @@
 | `world.ts`의 `buildTrain`, `passengerChoice` | `player.rs` | `PlayerTrain`: 편성, 인쇄물, 노선 화면, 객실 감시 화면 |
 | `cab.ts`, `metro-desk.ts`, `airport-desk.ts`, `line2-controls.ts` | 같은 이름(밑줄) | 운전대와 제어기, 계기판 |
 | `interior.ts`, `seoul-saloon.ts`, `saloon-*.ts`, 차종별 `*-interior.ts` | 같은 이름 | 객실 |
-| `metro-display.ts`, `airport-display.ts` | 같은 이름 | 운전실 화면 |
+| `tgis.ts`, `cab-speed.ts`, `airport-display.ts` | 같은 이름(밑줄) | [편성별 열차 정보 화면과 속도 표시](../seoul-tgis.md) |
+| `metro-display.ts` | `metro_display.rs` | 열차 위치 화면, 종이 시각표, 압력계, 표시등 |
 | `lcd.ts`와 차종별 `*-lcd.ts`, `carriage-*.ts`, `passenger-*.ts`, `printing.ts` | 같은 이름 | 안내 화면, 노선도, 인쇄물 |
 | `cctv.ts` | `cctv.rs` | 감시 카메라의 자리와 찍을 차례 |
 
@@ -69,6 +70,8 @@ seoul-metal --headless --mute --scene <폴더>/cab-k3-oksu.cab.scn --capture por
 
 계기와 안내 화면은 전용 스레드가 그린다. 초마다 바뀌는 열차 위치 화면은 스레드를 따로 쓰고, 옆의 종이 시각표는 적힌 내용이 바뀔 때만 다시 그린다. 웹은 시각표도 초마다 그리지만 화소는 같다. 프레임의 앞부분에서 그릴 상태를 넘기고(`PlayerTrain::update`), 렌더러가 명령을 모두 기록한 뒤 GPU에 보내기 직전에 결과를 받는다(`SceneSink::write_late`). 웹처럼 같은 프레임에 나타나면서, 그리는 시간은 장면 갱신과 기록에 겹친다. 그리기가 기록보다 늦게 끝난 프레임만 그 차이만큼 기다린다. 기다림은 최대 33 ms이며, 그보다 오래 걸린 그림은 다음 프레임에 나온다. 기다린 시간과 넘긴 여부는 `Stats::awaited`와 `Stats::behind`에 적히고, `perf-native frame`이 "화면 기다림"과 `late_screens`로 낸다.
 
+`display` 텍스처는 1152×672이다. 맨 아래 줄에 1·4호선 운전대의 AC·DC·ATS·ATC 표시창이 들어간다. 목표 거리를 보이는 화면은 거리를 1·10·50 m로 끊어, 보이지 않는 변화로 다시 그리지 않는다.
+
 ## 비용
 
 2026년 12월 19일, M2 Pro, 다른 작업이 함께 도는 상태에서 잰 스레드 CPU 시간이다. 16개 편성, 속도가 프레임마다 바뀌는 60프레임의 중앙값이다.
@@ -80,3 +83,5 @@ seoul-metal --headless --mute --scene <폴더>/cab-k3-oksu.cab.scn --capture por
 | 인쇄물 한 벌 | 39~71 ms |
 
 편성 전체를 만드는 경과 시간은 0.17~2.5초였지만 부하의 영향이 커서 기준으로 쓸 수 없다. 조용한 상태에서 다시 재야 한다.
+
+편성별 화면으로 바꾼 뒤인 2026년 12월 21일에 `display_time`으로 잰 갱신 한 번의 경과 시간은 중앙값 1.7~3.2 ms, 95% 2.6~8.2 ms다(2·3·7호선과 공항철도, 다른 작업이 함께 도는 상태).

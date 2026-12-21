@@ -294,6 +294,22 @@
 {"id":"hud-then-night-oksu","route":"K3","station":"옥수","then":{"time":"21:00","weather":"rain"},"hud":true,"tags":["options","hud","then"],"note":"맑은 낮에서 비 오는 밤으로, 조작판"},
 {"id":"hud-then-low-gangnam","route":"K2","station":"강남","then":{"quality":"low"},"hud":true,"tags":["options","hud","then"],"note":"화질을 낮춤, 조작판"},
 {"id":"world-banghwa-night","route":"Ke","station":"마곡나루","offset":1500,"view":"free","world":[-14046.0,60,-3069.7,-13417,40,-2426],"fov":22,"time":"22:00","tags":["world","night","bridge"],"note":"방화대교 아치와 조명 띠"},
-{"id":"city-sign-pool","route":"K7","station":"자양","view":"free","world":[7806.5,12.4,3995.6,7814.9,12.7,3998.8],"fov":50,"tags":["city","world","sign"],"note":"뚝섬 수영장 간판"}
+{"id":"city-sign-pool","route":"K7","station":"자양","view":"free","world":[7806.5,12.4,3995.6,7814.9,12.7,3998.8],"fov":50,"tags":["city","world","sign"],"note":"뚝섬 수영장 간판"},
+{"id": "tgis-k1", "route": "K1", "station": "용산", "service": "17:30", "yaw": 10, "pitch": -20, "fov": 42, "tags": ["cab", "tgis"], "note": "운전실 화면 K1"},
+{"id": "tgis-k1-311047", "route": "K1", "station": "용산", "offset": 180, "vehicle": "311047", "yaw": 10, "pitch": -20, "fov": 42, "tags": ["cab", "tgis"], "note": "운전실 화면 K1-311047"},
+{"id": "tgis-k2", "route": "K2", "station": "강남", "offset": 300, "speed": 52, "notch": 3, "yaw": 8, "pitch": -22, "fov": 48, "tags": ["cab", "tgis"], "note": "운전실 화면 K2"},
+{"id": "tgis-k3", "route": "K3", "station": "옥수", "offset": 417, "speed": 61, "notch": -4, "yaw": 8, "pitch": -22, "fov": 48, "tags": ["cab", "tgis"], "note": "운전실 화면 K3"},
+{"id": "tgis-k4", "route": "K4", "station": "남태령", "offset": 760, "speed": 45, "yaw": 8, "pitch": -22, "fov": 48, "tags": ["cab", "tgis"], "note": "운전실 화면 K4"},
+{"id": "tgis-k5", "route": "K5", "station": "광화문", "offset": 320, "speed": 50, "notch": 2, "yaw": 8, "pitch": -22, "fov": 48, "tags": ["cab", "tgis"], "note": "운전실 화면 K5"},
+{"id": "tgis-k6", "route": "K6", "station": "삼각지", "offset": 300, "speed": 41, "notch": 2, "yaw": 8, "pitch": -22, "fov": 48, "tags": ["cab", "tgis"], "note": "운전실 화면 K6"},
+{"id": "tgis-k7", "route": "K7", "station": "자양", "offset": 360, "speed": 61, "notch": 2, "yaw": 8, "pitch": -22, "fov": 48, "tags": ["cab", "tgis"], "note": "운전실 화면 K7"},
+{"id": "tgis-k8", "route": "K8", "station": "복정", "offset": 300, "speed": 50, "notch": 2, "yaw": 8, "pitch": -22, "fov": 48, "tags": ["cab", "tgis"], "note": "운전실 화면 K8"},
+{"id": "tgis-k9", "route": "K9", "station": "여의도", "offset": 300, "speed": 39, "notch": 4, "yaw": 0, "pitch": -22, "fov": 42, "tags": ["cab", "tgis"], "note": "운전실 화면 K9"},
+{"id": "tgis-ka", "route": "Ka", "station": "부평", "offset": 200, "speed": 45, "notch": 2, "yaw": 0, "pitch": -22, "fov": 42, "tags": ["cab", "tgis"], "note": "운전실 화면 KA"},
+{"id": "tgis-kb", "route": "Kb", "station": "주안", "offset": 200, "speed": 45, "notch": 2, "yaw": 0, "pitch": -22, "fov": 42, "tags": ["cab", "tgis"], "note": "운전실 화면 KB"},
+{"id": "tgis-kc", "route": "Kc", "station": "옥수", "offset": 200, "speed": 45, "notch": 2, "yaw": 0, "pitch": -22, "fov": 42, "tags": ["cab", "tgis"], "note": "운전실 화면 KC"},
+{"id": "tgis-ke", "route": "Ke", "station": "청라국제도시", "offset": 4200, "speed": 100, "notch": 4, "yaw": 0, "pitch": -22, "fov": 42, "tags": ["cab", "tgis"], "note": "운전실 화면 KE"},
+{"id": "tgis-kg", "route": "Kg", "station": "양재", "offset": 300, "speed": 70, "notch": 4, "yaw": 0, "pitch": -22, "fov": 42, "tags": ["cab", "tgis"], "note": "운전실 화면 KG"},
+{"id": "tgis-ko", "route": "Ko", "station": "서울역", "offset": -40, "yaw": 0, "pitch": -22, "fov": 42, "tags": ["cab", "tgis"], "note": "운전실 화면 KO"}
 ]
 }
