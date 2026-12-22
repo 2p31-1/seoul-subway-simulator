@@ -4,7 +4,7 @@ import type {Derailment} from '../simulation.ts'
 import {clamp,mix,smoothstep} from '../lines.ts'
 import {random} from './geometry.ts'
 import {spans} from './bridges.ts'
-import {gapAt,outerAxis} from './way.ts'
+import {fenceOffset,gapAt,outerAxis,type Gap} from './way.ts'
 import {railDecks} from './rail-ground.ts'
 
 // The course of a derailment, worked out once when it begins. The couplers of
@@ -371,6 +371,32 @@ export class Wreck {
     out.rotation.setFromEuler(euler.set(at(4)+this.start[s+4]*ease,at(3)+this.start[s+3]*ease,roll,'YXZ'))
     return out
   }
+}
+
+/** The fences beside the track which the cars have run down in the end. */
+export function trampled(c:Course,wreck:Wreck,start:number,width:number):Gap[]{
+  if(wreck.closed)return []
+  const pose={position:new Vector3(),rotation:new Quaternion()},corner=new Vector3(),out:Gap[]=[]
+  for(let i=0;i<c.line.train.count+(wreck.broken<0?0:1);i++){
+    wreck.pose(i,99,width,pose)
+    let at=start+c.halfTrain-c.lengthOfCar*(i+.5)
+    for(let k=0;k<6;k++){const q=c.frame(at);at+=(pose.position.x-q.x)*q.dx+(pose.position.z-q.z)*q.dz}
+    const q=c.frame(at),sign=c.layoutSign(at)
+    let low=0,high=0
+    const reach=[-Infinity,-Infinity]
+    for(const [u,v] of [[1,1],[-1,1],[1,-1],[-1,-1]]){
+      corner.set(u*width/2,0,v*c.lengthOfCar/2).applyQuaternion(pose.rotation)
+      const x=pose.position.x+corner.x-q.x,z=pose.position.z+corner.z-q.z
+      const along=x*q.dx+z*q.dz,lateral=(z*q.dx-x*q.dz)*sign
+      low=Math.min(low,along);high=Math.max(high,along)
+      for(const s of [0,1])reach[s]=Math.max(reach[s],(s*2-1)*lateral)
+    }
+    for(const s of [0,1]){
+      const side=s*2-1
+      if(reach[s]>side*outerAxis(c,at,side)+fenceOffset-.3)out.push({side,a:at+low-1,z:at+high+1})
+    }
+  }
+  return out
 }
 
 /** Share of the mains that still lights the train: it flickers and fails. */

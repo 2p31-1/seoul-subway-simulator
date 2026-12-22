@@ -28,7 +28,7 @@ use self::ground::{GroundStream, GroundView, Grounds};
 use self::lighting::{Lamps as Switches, Lighting, Portal, lights, portals};
 use self::pieces::Shown;
 use self::player::Player;
-use self::stream::{Stream, urgent};
+use self::stream::{SECTION, Stream, urgent};
 use self::trains::OtherTrains;
 use self::view::{Mode, View};
 use self::work::{Job, Key, Piece, Queue, Rank, Section, Workshop};
@@ -55,6 +55,7 @@ use super::traffic::free_timetable;
 use super::street_finish::{SignSheet, street_lighting, street_materials};
 use super::street_walkers::Parade;
 use super::train_contact::Contact;
+use super::way::{Gap, flatten};
 use super::wayside::Lamps;
 use super::weather::{GroundCover, WeatherEffects, WeatherFrame};
 use crate::course::Course;
@@ -159,6 +160,8 @@ pub struct RailWorld {
     /// Pictures of the departure boards on their way, by material.
     boards: Builder<Mat, Picture, Texture>,
     track: HashMap<i64, Track>,
+    /// Fences on the ground.
+    gaps: Vec<Gap>,
     stations: HashMap<usize, Stop>,
     bridges: HashMap<usize, Option<Shown>>,
     ground: GroundStream,
@@ -259,6 +262,7 @@ impl RailWorld {
             work: workshop.open(threads()),
             boards: Builder::new(1, |_, draw: Picture| draw()),
             track: HashMap::new(),
+            gaps: vec![],
             stations: HashMap::new(),
             bridges: HashMap::new(),
             ground: GroundStream::new(&grounds),
@@ -341,8 +345,21 @@ impl RailWorld {
         for (slot, blow) in incident.impacts.iter_mut().zip(heard(&disaster.wreck.impacts)) {
             *slot = Some(blow);
         }
+        self.run_down(disaster.wreck.trampled(&course, incident.position, disaster.wreck.width));
         self.view.wreck = Some(disaster.wreck.clone());
         self.disaster = Some(disaster);
+    }
+    /// Build the sections again whose fences fall or stand up. The old ones
+    /// stay until then.
+    fn run_down(&mut self, list: Vec<Gap>) {
+        let touched = |i: &i64| self.gaps.iter().chain(&list).any(|g| g.a < (i + 1) as f64 * SECTION && g.z > *i as f64 * SECTION);
+        let stale: Vec<i64> = self.track.keys().copied().filter(touched).collect();
+        flatten(&self.course, list.clone());
+        self.gaps = list;
+        for i in stale {
+            self.work.cancel(Key::Section(i));
+            self.work.request(Key::Section(i), Rank::Track as u8, Job::Beside(self.ground.streets_now()));
+        }
     }
     /// Back to the intact train, a while before the derailment.
     pub fn restore(&mut self, sink: &mut dyn SceneSink) {
@@ -353,6 +370,7 @@ impl RailWorld {
             }
             disaster.dispose(sink);
             self.ground.close(&[]);
+            self.run_down(vec![]);
         }
     }
     /// How many emergency vehicles have come.
@@ -402,7 +420,9 @@ impl RailWorld {
     fn accept(&mut self, key: Key, piece: Piece, sink: &mut dyn SceneSink) {
         match (key, piece) {
             (Key::Section(i), Piece::Section(Section { model, lamps, crossing })) => {
-                self.track.insert(i, Track { shown: Shown::new(model, sink), lamps, crossing });
+                if let Some(old) = self.track.insert(i, Track { shown: Shown::new(model, sink), lamps, crossing }) {
+                    old.shown.remove(&self.kit, sink);
+                }
             }
             (Key::Station(i), Piece::Station(mut station)) => {
                 let leaves = station.passing.as_ref().map(|p| p.leaves.each_ref().map(|l| sink.insert(l.model.clone())));
@@ -443,9 +463,8 @@ impl RailWorld {
         let d = if flight.is_some() { self.view.flight.distance } else { sim.position };
         if let Some(change) = self.stream.update(c, d, flight.is_some()) {
             for i in change.drop_sections {
-                if !self.work.cancel(Key::Section(i))
-                    && let Some(track) = self.track.remove(&i)
-                {
+                self.work.cancel(Key::Section(i));
+                if let Some(track) = self.track.remove(&i) {
                     track.shown.remove(&self.kit, sink);
                 }
             }

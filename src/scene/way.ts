@@ -145,6 +145,19 @@ const rightEdge=(c:Course,d:number)=>gapAt(c,d)-leftEdge(c,d)
 export function outerAxis(c:Course,d:number,side:number){
   return side<0?leftEdge(c,d)-hanyangSide(c,d,-1):rightEdge(c,d)+hanyangSide(c,d,1)
 }
+/** Metres from the outermost track to the low fence beside it. */
+export const fenceOffset=4
+/** A stretch of the fence on one side that a derailed train has run down. */
+export type Gap={side:number,a:number,z:number}
+const gaps=new WeakMap<Course,Gap[]>()
+/** For the sections built from now on. */
+export function flatten(c:Course,list:Gap[]){gaps.set(c,list)}
+/** What still stands between `a` and `z`. */
+function standing(c:Course,side:number,a:number,z:number){
+  let out=[[a,z]]
+  for(const g of gaps.get(c)??[])if(g.side===side)out=out.flatMap(([p,q])=>g.a>=q||g.z<=p?[[p,q]]:[[p,g.a],[g.z,q]].filter(([u,v])=>v-u>.01))
+  return out
+}
 // Single-track box approaches to the stacked Gimpo Airport interchange.
 // Length outside the station is estimated. The opposing service runs on
 // the other level, so it must disappear with its track and power rail.
@@ -620,10 +633,12 @@ export function viaduct(b:Batch,a:number,z:number){
       const q=side*2.69
       b.sweep('cement',a,z,[[q-.22,-.42],[q-.22,-.19],[q+.22,-.19],[q+.22,-.42]],0xb5afa1,1,2,x0)
       interval(a,z,1.54,d=>b.box('base',d,x0(d)+q,-.18,.44,.025,.021,0x413e36))
-      interval(a,z,3.2,d=>b.box('steel',d,x0(d)+side*4,-.52,.07,2.11,.07,0x767971))
-      for(const y of [-.44,.03,.48]){
-        const x=side*4
-        b.sweep('steel',a,z,[[x,y-.019],[x,y+.019],[x+.032,y+.019]],0x888782,1,2,x0)
+      for(const [a1,z1] of standing(c,side,a,z)){
+        interval(a1,z1,3.2,d=>b.box('steel',d,x0(d)+side*fenceOffset,-.52,.07,2.11,.07,0x767971))
+        for(const y of [-.44,.03,.48]){
+          const x=side*fenceOffset
+          b.sweep('steel',a1,z1,[[x,y-.019],[x,y+.019],[x+.032,y+.019]],0x888782,1,2,x0)
+        }
       }
       return
     }

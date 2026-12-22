@@ -1,6 +1,6 @@
 // derailment.ts: 노선·원인·속도·방향마다 사고의 모든 차량 자세와 충격, 파손 정도를 기록한다.
 import {Quaternion,Vector3} from 'three'
-import {Wreck,battery,mains} from '../../../../src/scene/derailment.ts'
+import {Wreck,battery,mains,trampled} from '../../../../src/scene/derailment.ts'
 import {trip} from '../../fixture.mjs'
 
 export const country=on=>on?{ground:(x,z)=>40+.004*x-.003*z,
@@ -19,7 +19,7 @@ const cases=(route,station,offset)=>async()=>{
       const p=w.pose(i,t,3.12,{position:new Vector3(),rotation:new Quaternion()})
       poses.push([p.position,p.rotation])
     }
-    return {duration:w.duration,broken:w.broken,breaks:w.breaks,closed:w.closed,loose:w.loose,
+    return {gaps:trampled(course,w,r.position,3.12).map(g=>[g.side,g.a,g.z]),duration:w.duration,broken:w.broken,breaks:w.breaks,closed:w.closed,loose:w.loose,
       damage:w.damage.map(d=>Float64Array.of(d.front,d.rear,d.short,d.side,d.force)),
       impacts:w.impacts.map(k=>[k.at,k.force,k.car,k.kind]),poses,power:Float64Array.from(times.flatMap(t=>[mains(t),battery(t)]))}
   })}

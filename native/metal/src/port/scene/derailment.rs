@@ -8,7 +8,7 @@
 use super::bridges::spans;
 use super::geometry::random;
 use super::rail_ground::rail_decks;
-use super::way::{gap_at, outer_axis};
+use super::way::{FENCE, Gap, gap_at, outer_axis};
 use crate::course::{Course, Frame};
 use crate::geom::{Euler, Matrix4, Order, Quaternion, Vector3, v3};
 use crate::js;
@@ -713,6 +713,34 @@ impl Wreck {
     }
     /// Car `i`, or the rear part of the broken one at `i` = the number of
     /// cars. `width` lifts a car lying on its side out of the ground.
+    /// The fences beside the track which the cars have run down in the end.
+    pub fn trampled(&self, c: &Course, start: f64, width: f64) -> Vec<Gap> {
+        let mut out = vec![];
+        for i in 0..if self.closed { 0 } else { self.bodies() } {
+            let pose = self.pose(i, 99., width);
+            let mut at = start + c.half_train - c.length_of_car * (i as f64 + 0.5);
+            for _ in 0..6 {
+                let q = c.frame(at);
+                at += (pose.position.x - q.x) * q.dx + (pose.position.z - q.z) * q.dz;
+            }
+            let (q, sign) = (c.frame(at), c.layout_sign(at));
+            let (mut low, mut high) = (0., 0.);
+            let mut reach = [f64::NEG_INFINITY; 2];
+            for [u, v] in [[1., 1.], [-1., 1.], [1., -1.], [-1., -1.]] {
+                let corner = *v3(u * width / 2., 0., v * c.length_of_car / 2.).apply_quaternion(pose.rotation);
+                let (x, z) = (pose.position.x + corner.x - q.x, pose.position.z + corner.z - q.z);
+                let (along, lateral) = (x * q.dx + z * q.dz, (z * q.dx - x * q.dz) * sign);
+                (low, high) = (js::min(low, along), js::max(high, along));
+                reach = [js::max(reach[0], -lateral), js::max(reach[1], lateral)];
+            }
+            for (reach, side) in reach.into_iter().zip([-1., 1.]) {
+                if reach > side * outer_axis(c, at, side) + FENCE - 0.3 {
+                    out.push(Gap { side, a: at + low - 1., z: at + high + 1. });
+                }
+            }
+        }
+        out
+    }
     pub fn pose(&self, i: usize, elapsed: f64, width: f64) -> Pose {
         let bodies = self.cars + 1;
         let last = (self.poses.len() / bodies - 1) as f64;
@@ -809,7 +837,9 @@ pub(crate) mod tests {
                 let kind = |k: Blow| format!("{k:?}").to_lowercase();
                 let blows = w.impacts.iter().map(|k| Value::List(vec![k.at.into(), k.force.into(), k.car.into(), kind(k.kind).into()]));
                 let damage = w.damage.iter().map(|d| Value::F64(vec![d.front, d.rear, d.short, d.side, d.force]));
+                let gaps = w.trampled(&c, r["position"].num(), 3.12);
                 Value::object([
+                    ("gaps", Value::List(gaps.iter().map(|g| Value::List(vec![g.side.into(), g.a.into(), g.z.into()])).collect())),
                     ("duration", w.duration.into()),
                     ("broken", w.broken.map_or(-1., |b| b as f64).into()),
                     ("breaks", w.breaks.into()),

@@ -782,7 +782,7 @@ impl Interface {
             for y in rows {
                 pixels.extend_from_slice(&self.surface.pixels()[y * row + from..y * row + to]);
             }
-            if let Some(small) = &self.small {
+            if let Some(small) = self.small.as_ref().filter(|s| s.shown) {
                 behind(small.veiled.as_ref().map_or(&small.surface, |v| &v.0), rect, &mut pixels);
             }
             Patch { size, rect, pixels, glass: glass.clone() }
