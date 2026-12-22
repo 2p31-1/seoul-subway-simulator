@@ -97,7 +97,8 @@ export function formMaterials(kit:Surfaces,key:string){
 
 export type Room={a:number,z:number,f:number,y:number,d:number,wall:number,farWall:number,gap:number,
   aprons:readonly {left:number,right:number}[],side:number,single:boolean,ceiling:number,
-  lights?:'line'|'cross'|'panel'|'disc',stairs:readonly [d:number,x:number,width:number]}
+  /** Lamplight on a ceiling whose colour comes from the station survey. */
+  glow:number,  lights?:'line'|'cross'|'panel'|'disc',stairs:readonly [d:number,x:number,width:number]}
 
 /** Part of a profile between two offsets, cut on the straight pieces. */
 function clip(points:ProfilePoint[],lo:number,hi:number){
@@ -124,9 +125,18 @@ export function edgeCeiling(form:Form|undefined,island:boolean,f:number,y:number
   return f+form.height+(form.ceiling==='scoop'?.32:0)
 }
 
+/** Survey photographs were taken under warm lamps. The scene lights the
+ * panel again, so take a quarter of the tint out. */
+function lit(color:number,glow:number){
+  if(glow===1)return color
+  const c=new T.Color(color),grey=.2126*c.r+.7152*c.g+.0722*c.b
+  return c.lerp(new T.Color(grey,grey,grey),.25).getHex()
+}
+
 /** Draws the ceiling and its lights. The caller keeps the slab above. */
 export function formCeiling(b:Batch,form:Form,r:Room){
-  const {a,z,f,y}=r,aisle=form.height,panel=form.panel??r.ceiling,inner=form.inner??panel
+  const {a,z,f,y}=r,aisle=form.height,panel=form.panel??lit(r.ceiling,r.glow),inner=form.inner??panel
+  const glow=form.panel===undefined?r.glow:1
   const lamps=(fn:(d:number)=>void,step:number)=>{
     for(let d=r.d-Math.floor((r.d-a-1)/step)*step;d<z-1;d+=step)fn(d)
   }
@@ -134,7 +144,7 @@ export function formCeiling(b:Batch,form:Form,r:Room){
   const [foot,sx,width]=r.stairs,well=[foot-.3,foot+9.4],lo=sx-width/2-.1,hi=sx+width/2+.1
   const inWell=(d:number,x:number,m=.7)=>d>well[0]-m&&d<well[1]+m&&x>lo-.2&&x<hi+.2
   const plane=(points:ProfilePoint[],color=panel)=>{
-    const span=(u:number,v:number,p:ProfilePoint[])=>{if(p.length>1)b.sweep('base',u,v,p,color,1,4.2)}
+    const span=(u:number,v:number,p:ProfilePoint[])=>{if(p.length>1)b.sweep('base',u,v,color===panel?p.map(([x,h,k])=>[x,h,(k??1)*glow]):p,color,1,4.2)}
     if(points.every(p=>p[0]<lo)||points.every(p=>p[0]>hi))return span(a,z,points)
     span(a,well[0],points);span(well[1],z,points)
     span(well[0],well[1],clip(points,-99,lo));span(well[0],well[1],clip(points,hi,99))
@@ -315,7 +325,7 @@ export function formDado(b:Batch,form:Form,a:number,z:number,x:number,s:number,f
   if(form.ribs!==undefined)ribbedWall(b,a,z,x,s,f,form.height,form.ribs)
   if(form.dado===undefined)return
   const h=f+form.dadoHeight
-  b.sweep(form.dadoStone?'wall-marble':'granite',a,z,[[x+s*.016,f+.1],[x+s*.016,h]],form.dado,1.2)
+  b.sweep(form.dadoStone?'wall-marble':'wall-granite',a,z,[[x+s*.016,f+.1],[x+s*.016,h]],form.dado,form.dadoStone?1.2:1.6)
   b.sweep('steel',a,z,[[x+s*.012,h],[x+s*.045,h+.012],[x+s*.012,h+.03]],0x8d9091)
 }
 

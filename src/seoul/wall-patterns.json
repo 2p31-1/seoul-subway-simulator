@@ -80,5 +80,6 @@
 {"route":"K6","id":"626","dir":0,"layers":[{"kind":"band","from":0,"to":0.6,"color":"#d9cf86"}]},
 {"route":"K6","id":"635","dir":0,"wall":"panel"},
 {"route":"K6","id":"636","dir":0,"wall":"panel","tile":"#ddd8c8","layers":[{"kind":"band","from":1.5,"color":"#d3a92a"}]},
-{"route":"K6","id":"642","dir":0,"wall":"panel","tile":"#dcdccb"}
+{"route":"K6","id":"642","dir":0,"wall":"panel","tile":"#dcdccb"},
+{"route":"K6","id":"632","dir":0,"wall":"panel","tile":"#e2dacb"}
 ]

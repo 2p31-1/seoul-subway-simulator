@@ -63,7 +63,8 @@ export function platformFinish(route:string,id:string,side:number):Finish|undefi
     guide:!second&&!metro&&!/^K[iln]$/.test(route),doors:second?'studs':/^K[ilmn]$/.test(route)?'pads':undefined,wood:second,cabinet:second||metro,
     // Survey colours of lines 3 and 4 were read from lit ceilings. The lamps
     // of the scene shine down, so the panel would show about half of that.
-    ceiling:/^K[34]/.test(route)?1.8:1,
+    // The panels of lines 5 and 6 are paler, see docs/seoul-platform-form.md.
+    ceiling:/^K[34]/.test(route)?1.8:/^K[56]/.test(route)?1.5:1,
     ...known.get(route.slice(0,2)+'/'+id)
   }
 }
