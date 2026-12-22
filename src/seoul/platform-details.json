@@ -1229,7 +1229,7 @@
   {"route":"Kk","id":"Y116","dir":0,"beam":"#98958b","ceiling":"#6a6964"},
   {"route":"Kk","id":"Y117","dir":0,"ceiling":"#6c645c"},
   {"route":"Kk","id":"Y118","dir":0,"ceiling":"#716a62"},
-  {"route":"Kk","id":"Y118","dir":1,"post":"round","postColor":"#c7bfb3","floor":"#dedfdd"},
+  {"route":"Kk","id":"Y118","dir":1,"post":"round","postColor":"#c7bfb3","floor":"#bfc0be"},
   {"route":"Kk","id":"Y119","dir":0,"ceiling":"#706a64"},
   {"route":"Kk","id":"Y120","dir":0,"ceiling":"#6d6862"},
   {"route":"Kk","id":"Y121","dir":-1,"beam":"#b69d7e","ceiling":"#967f64"},

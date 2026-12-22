@@ -51,7 +51,7 @@ export type Fit={
   /** Every second wall panel in another stone. */
   second?:number
   /** Round columns: radius, pitch, colour, and the look of the shaft. */
-  columns?:{r:number,pitch:number,color:number,u?:number,base?:number,style?:'steel'|'rings',
+  columns?:{r:number,pitch:number,color:number,u?:number,base?:number,style?:'steel'|'rings'|'clay',
     /** Colour of the columns next to the stairs, and columns without a station plate. */
     exit?:number,bare?:boolean,
     /** Square on plan, r being half the side. */
@@ -65,7 +65,7 @@ export type Fit={
   /** Darker panels along the foot of the wall: height and colour. */
   dado?:[number,number]
   /** Glazed tiles instead of large panels. */
-  tile?:'square'|'brick'|'upright'
+  tile?:'square'|'brick'|'upright'|'clay'|'herringbone'
   /** Coloured courses along the wall: height of the middle, width and colour. */
   bands?:[number,number,number][]
   /** Folded steel sheet with upright ribs instead of wall panels. */
@@ -268,7 +268,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
   function wallFace(x:number,s:number,width:number){
     const top=fit.form==='fold'?roof-.62:fit.form==='battens'?roof+.3:fit.form==='arch'?f+2.2:fit.form==='round'?roof-.68:roof
     b.sweep(fit.ribbed?'roof-deck':fit.tile?`wall-${fit.tile}`:'paint',a,z,[[x,-.41,.2],[x,f,.78],[x,f+1.5,1.06],[x,top,1.12],[x,y,.3]],
-      fit.tile?tint(fit.wall,1.5):white,fit.ribbed?.8:fit.tile?finishPitch[`wall-${fit.tile}`]:1.8)
+      fit.tile==='clay'||fit.tile==='herringbone'?0xffffff:fit.tile?tint(fit.wall,1.5):white,fit.ribbed?.8:fit.tile?finishPitch[`wall-${fit.tile}`]:1.8)
     const face=x+s*.012,[length,course]=fit.panel
     b.sweep('granite',a,z,[[x+s*.022,f],[x+s*.022,f+fit.skirt]],0x2b2d30)
     if(fit.dado)b.sweep('paint',a,z,[[x+s*.006,f+fit.skirt],[x+s*.006,f+fit.dado[0]]],tint(fit.dado[1],1.98))
@@ -459,7 +459,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     const color=near&&exit!==undefined?exit:fit.columns!.color
     const shaft=(key:string,y:number,extra:number,h:number,color:Parameters<typeof tint>[0])=>fit.columns!.square?
       b.box(key,d,x,y,(r+extra)*2,h,(r+extra)*2,color):b.pole(key,d,x,y,r+extra,h,color)
-    shaft('paint',f+h/2,0,h,tint(color,1.8))
+    shaft(style==='clay'?'post-clay':'paint',f+h/2,0,h,style==='clay'?0xffffff:tint(color,1.8))
     shaft('base',f+.07,.012,.14,base??0x303337)
     if(ring)shaft('paint',f+ring[0],.008,ring[1],tint(ring[2],1.8))
     b.face('shadow',d,x,f+.027,r*4,r*4,0,0xffffff,-HALF)
@@ -470,6 +470,9 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       b.pole('steel',d,x,f+2.75,r+.05,.09,0xc9cccd)
     }else if(style==='rings'){
       for(const k of [.9,1.8,2.7])b.pole('base',d,x,f+k,r+.004,.012,0x6c7073)
+    }else if(style==='clay'){
+      // Narrow stainless bands divide the tiled shaft.
+      for(const k of [.86,1.72,2.58])b.pole('steel',d,x,f+k,r+.012,.05,0xb9bdbf)
     }else for(const k of [1.42,2.84])if(k<h)b.pole('base',d,x,f+k,r+.003,.008,0x7f8386)
     if(i%2||bare)return
     for(const o of face?[-face]:[-1,1]){
