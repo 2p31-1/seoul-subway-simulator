@@ -18,6 +18,7 @@ import {uiBench,uiFascia,uiMarks,uiRail} from './stations/ui.ts'
 import {nineStation} from './nine-station.ts'
 import {fitStation,fitting,type Fit} from './stations/fitout.ts'
 import {incheon1Interior,incheon1Underground} from './stations/incheon1-underground.ts'
+import {shutScreens} from './stations/incheon1-islands.ts'
 import {incheon2Interior,incheon2Underground} from './stations/incheon2-underground.ts'
 import {seohaeInterior,seohaeUnderground} from './stations/seohae-underground.ts'
 import {gayangStation,gayangAprons,gayangDoors,updateGayang} from './gayang.ts'
@@ -396,7 +397,8 @@ export class Station {
         b.sweep('steel',a,z,[[x+s*.01,.72],[x+s*.01,.77]],0xb3bcc5)
         const shine=university?(right-left)/2-1.08:2.48
         b.sweep('reflection',a,z,[[x-s*1.27,f+.022],[x-s*shine,f+.022]],0xe2ebff,1)
-        for(let d=a+.3;d<z-.3;d+=.75){
+        const turning=this.fitted&&st.siding==='middle'&&x>e+1&&x<gapAt(this.c,st.d)-e-1
+        if(!turning)for(let d=a+.3;d<z-.3;d+=.75){
           b.box('rubber',d,x-s*.13,f+.012,.18,.012,.055,0x292f31)
         }
       }
@@ -647,6 +649,11 @@ export class Station {
         return gayangDoors(b,this.labels,positions,edgeX,s,f,width,start,end,animated?[this.slideA,this.slideB]:undefined)
       }
       const x=edgeX+s*.17
+      const turning=this.fitted&&st.siding==='middle'&&(edgeX>edge+1&&edgeX<gapAt(this.c,st.d)-edge-1)
+      if(turning){
+        shutScreens(b,this.a,this.z,positions,edgeX,s,f,width)
+        return doorwayMarks(b,positions,edgeX,s,f,width,this.y,false)
+      }
       if(korea){
         for(const {a,z,doors} of extensions)stationDoors(b,this.labels,doors,edgeX,s,f,width,strip,a,z)
         stationDoors(b,this.labels,positions,edgeX,s,f,width,strip,start,end,animated?[this.slideA,this.slideB]:undefined)

@@ -60,7 +60,8 @@ export const incheon2Underground=(c:Course,st:Platform)=>
 
 const joint=0x585a5b,charcoal=0x2a2c2f
 // Service rooms narrow the platform beyond the stairs.
-const room=16.2,aisle=3.5,foot=12.4,rise=.157,run=.292,steps=33
+export const aisle=3.5
+const room=16.2,foot=12.4,rise=.157,run=.292,steps=33
 
 export function incheon2Interior(b:Batch,st:Platform,aprons:Apron[],labels:Labels,
   a:number,z:number,f:number,y:number){
@@ -256,7 +257,7 @@ function deck(b:Batch,a:number,z:number,x:X,width:number,y:number,f:number){
 // Stairs from one side and a pair of escalators from the other lead to the
 // same landing above. White panels close the space under both flights.
 export function access(b:Batch,x:X,width:number,f:number,roof:number,upper:number,at:At,run_:Run,
-  white:ReturnType<typeof tint>,dir:number){
+  white:ReturnType<typeof tint>,dir:number,open=false){
   const lo=aisle+.12,hi=width-.12,w=hi-lo,mid=x((lo+hi)/2),hall=f+steps*rise
   const top=-foot+steps*run
   for(let j=0;j<steps;j++){
@@ -311,7 +312,7 @@ export function access(b:Batch,x:X,width:number,f:number,roof:number,upper:numbe
   }
   for(let j=0;j<=8;j++){
     const t=-foot+(top+foot)*j/8,h=f+(hall-f)*j/8
-    b.box('steel',at(t),x(lo-.02),h+.46,.035,.92,.035,0xd3d5d4)
+    for(const u of open?[lo-.02,hi+.02]:[lo-.02])b.box('steel',at(t),x(u),h+.46,.035,.92,.035,0xd3d5d4)
   }
   run_(top,finish,(d,e)=>b.sweep('granite',d,e,[[x(lo),hall],[x(hi),hall]],stone(0xb9b7b1,4.2),2))
   // The opening through the ceiling and the lit hall above it.

@@ -72,7 +72,7 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
         material.side=FrontSide
         if(ko?.flush&&(id==='header'||id==='farHeader')){material.transparent=true;material.depthWrite=false}
         if(id==='warning'||id==='caution'||id.startsWith('disc-')||id==='lift-name'||id==='arrival-sticker'||id==='stop'&&code==='P144-1'||(jayang||house||arexShed||line.code==='Kp'||line.code==='Kk'||line.code==='Kd'&&plainFace.has(code))&&id==='exterior'
-          ||(dangsan||oksu3||line.code==='Kp'||ko?.unseo||plaque&&plaque.edge==null)&&(id==='name'||id==='reverse'))material.alphaTest=.48
+          ||(dangsan||oksu3||line.code==='Kp'||ko?.unseo||plaque&&plaque.edge==null)&&/^(name|reverse)/.test(id))material.alphaTest=.48
       }
       return key
     }
@@ -84,7 +84,10 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
   const number=st.platform??((c.dir===1)===lowerNumbers?'1':'2')
   // Underground boards face the train from the left tunnel wall even
   // when the island and the passenger doors are on the opposite side.
-  const direction=code==='A05'&&line.code==='Ke'?c.doorSide(st):ko&&!st.outside?c.layoutSign(st.d):-c.doorSide(st)
+  // The islands of Incheon Line 1 and the Seohae Line carry their boards on
+  // the platform itself, where the passenger looks away from the train.
+  const isle=!st.outside&&st.side>0&&['Ka','Ki'].includes(line.code)
+  const direction=isle?-c.doorSide(st):code==='A05'&&line.code==='Ke'?c.doorSide(st):ko&&!st.outside?c.layoutSign(st.d):-c.doorSide(st)
   // The window-mounted enamel board of Namwirye station 821.jpg.
   const enamel=(p:Ctx,before:Stop|undefined,after:Stop|undefined)=>{
     p.fillStyle='#fbfaf6';p.fillRect(0,0,960,512)
@@ -196,12 +199,12 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
   const nine=!st.outside&&(line.code==='K9'||line.code==='K9X')?nineSigns(c,st,net.K9?.stops??line.stops,links,make):undefined
   const boardWidth=dangsan?2048:plaque?.px??(square?960:oksuRail?920:1536)
   const boardHeight=dangsan?242:plaque?.py??(square?512:oksu3?256:320)
-  function paintKorean(p:Ctx,before?:Stop,after?:Stop){
+  function paintKorean(p:Ctx,before?:Stop,after?:Stop,direction_=direction){
     if(dangsan)return dangsanName(p,before,after)
-    if(plaque)return plaque.paint(p,direction,before,after)
+    if(plaque)return plaque.paint(p,direction_,before,after)
     if(yeoju)return endBoard(p,before,after)
     if(square)return enamel(p,before,after)
-    ko?.board(p,direction,before,after)
+    ko?.board(p,direction_,before,after)
   }
   const name=nine?.name??make('name',boardWidth,boardHeight,(p,w,h)=>{
     const s=st.stop,side=direction
@@ -230,7 +233,12 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
   // On the other track both the traveller and the board normal reverse.
   // Keep the stations in geographical order, with the arrow at the new head.
   const opposite=nine?.opposite??(ko?make('reverse',boardWidth,boardHeight,p=>paintKorean(p,next,prev)):name)
-  const nameFor=(other:boolean)=>other?opposite:name
+  // Both faces of a paired island serve one direction, so the arrow turns
+  // over on the face towards the middle.
+  const paired=isle&&(st.siding==='outer'||st.siding==='middle')
+  const inward=paired?[make('name-inner',boardWidth,boardHeight,p=>paintKorean(p,prev,next,-direction)),
+    make('reverse-inner',boardWidth,boardHeight,p=>paintKorean(p,next,prev,-direction))]:undefined
+  const nameFor=(other:boolean,inner=false)=>inner&&inward?inward[+other]:other?opposite:name
   const colWidth=column?.px??(oksuRail?288:ko&&!oksu3?384:256)
   const colHeight=column?.py??(ko&&!oksuRail?512:1024)
   const colDirection=column||cityHall?-c.doorSide(st):direction
@@ -258,7 +266,7 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     text(p,route.name,202,232,29,dark,427,'left',750)
     text(p,route.en,w-25,233,27,dark,544,'right',690,true)
   },1.23)
-  const farPlatform=dangsan?make('platform-back',1792,176,p=>dangsanGuide(p,-c.dir),1.23):(jayang||oksu3||oksuRail)&&ko?make('platform-back',1280,256,p=>
+  const farPlatform=dangsan?make('platform-back',1792,176,p=>dangsanGuide(p,-c.dir),1.23):(jayang||oksu3||oksuRail||isle)&&ko?make('platform-back',1280,256,p=>
     ko.platform(p,number==='1'?'2':'1',prev,c.stations[0].stop,-c.dir),1.23):nine?.farPlatform
   const hangang=dangsan?make('hangang',384,576,p=>park(p,c.dir)):undefined
   const farHangang=dangsan?make('hangang-back',384,576,p=>park(p,-c.dir)):undefined

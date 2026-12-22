@@ -13,7 +13,7 @@ type Labels=ReturnType<typeof signs>
 // described by a plan: lined wall, hood over the screen doors, ceiling with
 // its fixtures, posts, floor inlays and two banks of stairs and escalators.
 export type Stripe=readonly [h:number,height:number,color:number]
-type Motif='drip'|'steps'|'zigzag'|'plaid'|'arcs'|'bows'|'deltas'
+type Motif='drip'|'steps'|'plaid'|'arcs'|'bows'|'deltas'
 export type Post={
   kind:'tile'|'enamel'|'square'|'mosaic'|'panel'|'chamfer'
   color:number
@@ -25,6 +25,12 @@ export type Post={
   base?:number
   /** Shade of the ornamental panel at the middle of the post. */
   sash?:number
+  /** Blue tiles climb and fall around the shaft (Dongmak). */
+  zigzag?:number
+  /** Shade of a stone ring in the floor around the foot. */
+  halo?:number
+  /** A round plate where the shaft meets the ceiling. */
+  crown?:boolean
 }
 export type Plan={
   wall:'tile'|'panel'|'granite'
@@ -45,6 +51,8 @@ export type Plan={
   floor?:'studs'|'bars'|'diamonds'|'bands'|'gems'|'chips'
   /** Ribbed guide line beside the stairs, by its distance from the doors. */
   lane?:number
+  /** Shade of the inlays of `floor`. */
+  inlay?:number
 }
 /** How the hood meets the ceiling, and where the fittings stand. Positions
  * count from the middle of the platform. */
@@ -60,8 +68,8 @@ export type Style={
 
 const navyTile=0x3b5a80,joint=0x646665,charcoal=0x2a2c2f
 // Two banks of stairs and escalators face one another across the middle.
-const mouth=10.5,rail=12.9
-const inner=3.5
+export const mouth=10.5,rail=12.9
+const aisle=3.5
 
 export function fitOut(b:Batch,st:Platform,aprons:Apron[],labels:Labels,
   a:number,z:number,f:number,y:number,plan:Plan,style:Style){
@@ -158,9 +166,9 @@ export function fitOut(b:Batch,st:Platform,aprons:Apron[],labels:Labels,
   }
 }
 
-type At=(t:number)=>number
-type Run=(from:number,to:number,draw:(lo:number,hi:number)=>void)=>void
-type Span=(from:number,to:number,pitch:number,draw:(t:number,i:number)=>void)=>void
+export type At=(t:number)=>number
+export type Run=(from:number,to:number,draw:(lo:number,hi:number)=>void)=>void
+export type Span=(from:number,to:number,pitch:number,draw:(t:number,i:number)=>void)=>void
 type Bays=readonly (readonly [number,number])[]
 
 // The wall between the stairs may bend over the platform; beside them it
@@ -225,14 +233,6 @@ function lining(b:Batch,plan:Plan,x:X,s:number,width:number,f:number,roof:number
       b.pole('lamp',at(t),x(width-.14),f+2.79,.2,.13,0xffe9c4)
     })
   }
-  if(plan.motif==='zigzag'){
-    const p=(t:number,h:number)=>b.coord(at(t),x(width)+s*.01,f+h)
-    span(-end+.5,end-1.5,1.38,t=>{
-      if(!free(t)||!free(t+1.38))return
-      b.quad('paint',p(t,.5),p(t+.69,1.3),p(t+.69,1.62),p(t,.82),tint(0x7fb3d6,gain))
-      b.quad('paint',p(t+.69,1.3),p(t+1.38,.5),p(t+1.38,.82),p(t+.69,1.62),tint(0x7fb3d6,gain))
-    })
-  }
   if(plan.motif==='arcs'||plan.motif==='bows'){
     const wide=plan.motif==='arcs'?1.15:.34,pitch=plan.motif==='arcs'?3.45:2.4
     const tones=plan.motif==='bows'?[0xc9764b,0xc9764b]:plan.color===0xd9c98b?[0xe9e3c8,0xcbb666]:[0x8fc4de,0xb5d8e6]
@@ -245,15 +245,16 @@ function lining(b:Batch,plan:Plan,x:X,s:number,width:number,f:number,roof:number
 }
 
 // Flat hood of the later stations: plain panels up to the ceiling.
-function flat(b:Batch,a:number,z:number,x:X,f:number,roof:number,y:number,at:At,end:number,span:Span){
+export function flat(b:Batch,a:number,z:number,x:X,f:number,roof:number,y:number,at:At,end:number,span:Span){
   const sill=f+3.21,skin=tint(0xd2d2d0,3)
   b.sweep('base',a,z,[[x(.05),sill,.4],[x(.05),y+.16,.3]],0x9b9d9e)
   b.sweep('paint',a,z,[[x(.05),sill,.6],[x(.3),sill,.84],[x(.32),roof,1]],skin)
-  span(-end+.5,end-.5,2.1,t=>b.box('base',at(t),x(.318),(sill+roof)/2,.012,roof-sill,.014,joint))
+  const p=(t:number,u:number,h:number)=>b.coord(at(t),x(u),h)
+  span(-end+.5,end-.5,2.1,t=>b.quad('base',p(t-.007,.306,sill),p(t+.007,.306,sill),p(t+.007,.326,roof),p(t-.007,.326,roof),joint))
 }
 
-function ceiling(b:Batch,plan:Plan,x:X,width:number,roof:number,pale:ReturnType<typeof tint>,style:Style['hood'],
-  at:At,run:Run,span:Span,bays:Bays,end:number,beside:(t:number,reach?:number)=>boolean){
+export function ceiling(b:Batch,plan:Plan,x:X,width:number,roof:number,pale:ReturnType<typeof tint>,style:Style['hood'],
+  at:At,run:Run,span:Span,bays:Bays,end:number,beside:(t:number,reach?:number)=>boolean,inner=aisle){
   const from=style==='flat'?.32:style==='cove'?.98:.62,deep=plan.curved?width-1.36:width
   const lit=(lo:number,hi:number,u:number,v:number)=>b.sweep('light',lo,hi,[[x(u),roof,.8],[x((u+v)/2),roof,1],[x(v),roof,.82]],pale,1,2.1)
   run(-end,end,(lo,hi)=>lit(lo,hi,from,inner))
@@ -266,7 +267,8 @@ function ceiling(b:Batch,plan:Plan,x:X,width:number,roof:number,pale:ReturnType<
       if(u<inner)run(-end,end,line)
       else for(const [p,q] of bays)run(p,q,line)
     }
-    span(-end+.3,end-.3,1.2,t=>{const v=across(t);b.box('paint',at(t),x((from+v)/2),roof-.005,v-from,.008,thick,seam)})
+    const p=(t:number,u:number)=>b.coord(at(t),x(u),roof-.007)
+    span(-end+.3,end-.3,1.2,t=>{const v=across(t),e=thick/2;b.quad('paint',p(t-e,from),p(t+e,from),p(t+e,v),p(t-e,v),seam)})
   }else if(plan.ceiling==='slats')span(-end+.1,end-.1,.46,t=>{
     // Narrow metal strips lie across the platform with open joints.
     const v=across(t);b.box('rubber',at(t),x((from+v)/2),roof-.004,v-from,.006,.035,0x55534e)
@@ -326,6 +328,12 @@ function ceiling(b:Batch,plan:Plan,x:X,width:number,roof:number,pale:ReturnType<
   })
 }
 
+// A flat round plate of sixteen sides, on the floor or below the ceiling.
+function plate(b:Batch,at:At,x:X,t:number,u:number,r:number,h:number,key:string,c:number|ReturnType<typeof tint>){
+  const p=(i:number)=>b.coord(at(t)+Math.cos(PI*i/8)*r,x(u)+Math.sin(PI*i/8)*r,h)
+  for(let i=0;i<7;i++)b.quad(key,p(i),p(i+1),p(14-i),p(15-i),c)
+}
+
 // A flat eight-sided plate below the ceiling.
 function octagon(b:Batch,at:At,x:X,t:number,u:number,e:number,h:number,key:string,c:number|ReturnType<typeof tint>){
   const g=e*.414,p=(o:number,q:number)=>b.coord(at(t)+o,x(u)+q,h)
@@ -334,11 +342,11 @@ function octagon(b:Batch,at:At,x:X,t:number,u:number,e:number,h:number,key:strin
   b.quad(key,p(-e,g),p(e,g),p(g,e),p(-g,e),c)
 }
 
-function posts(b:Batch,post:Post,x:X,f:number,roof:number,at:At,end:number,beside:(t:number,reach?:number)=>boolean){
-  const u=3.95,h=roof-f
+export function posts(b:Batch,post:Post,x:X,f:number,roof:number,at:At,end:number,beside:(t:number,reach?:number)=>boolean,u=3.95){
+  const h=roof-f
   // Tiles need facets as wide as two of them; the joints then stay true.
   const drum=(t:number,r:number,lo:number,hi:number,color:number,key='square-tile')=>{
-    const n=11,at_=(i:number,k:number)=>{
+    const n=post.zigzag?12:11,at_=(i:number,k:number)=>{
       const q=2*PI*i/n;return b.coord(at(t)+Math.cos(q)*r,x(u)+Math.sin(q)*r,f+k)
     }
     for(let i=0;i<n;i++)b.quad(key,at_(i,lo),at_(i+1,lo),at_(i+1,hi),at_(i,hi),tint(color,3),post.fine?.345:.69)
@@ -346,9 +354,20 @@ function posts(b:Batch,post:Post,x:X,f:number,roof:number,at:At,end:number,besid
   for(let i=-8;i<=8;i++){
     const t=i*8.4,d=at(t)
     if(Math.abs(t)>end-3||beside(t,rail+1.3))continue
+    if(post.halo){
+      plate(b,at,x,t,u,1.3,f+.005,'granite',stone(post.halo,4.6))
+      plate(b,at,x,t,u,.96,f+.008,'granite',stone(0xaca7a1,4.6))
+    }
+    if(post.crown)plate(b,at,x,t,u,1.12,roof-.034,'paint',tint(0xb9bab8,1.7))
     if(post.kind==='tile'){
       drum(t,.61,0,h,post.color)
       for(const [q,k,c] of post.stripes??[])drum(t,.617,q,q+k,c)
+      if(post.zigzag)for(let i=0;i<12;i++){
+        // The band rises over two facets and falls over the next two.
+        const p=(j:number,k:number)=>b.coord(d+Math.cos(PI*j/6)*.618,x(u)+Math.sin(PI*j/6)*.618,f+k)
+        const lo=[.4,.85,1.3,.85][i%4],hi=[.85,1.3,.85,.4][i%4]
+        b.quad('square-tile',p(i,lo),p(i+1,hi),p(i+1,hi+.26),p(i,lo+.26),tint(post.zigzag,3),.345)
+      }
       b.pole(post.base?'steel':'granite',d,x(u),f+.07,.63,.14,post.base??0x2f3031)
     }else if(post.kind==='enamel'){
       b.pole('paint',d,x(u),f+h/2,.55,h,tint(post.color,2.5))
@@ -390,8 +409,8 @@ function posts(b:Batch,post:Post,x:X,f:number,roof:number,at:At,end:number,besid
   }
 }
 
-function pavement(b:Batch,plan:Plan,x:X,width:number,f:number,at:At,run:Run,span:Span,end:number,beside:(t:number,reach?:number)=>boolean,bank:number){
-  const dark=0x55504e,wide=(t:number)=>beside(t,rail)?inner:width
+export function pavement(b:Batch,plan:Plan,x:X,width:number,f:number,at:At,run:Run,span:Span,end:number,beside:(t:number,reach?:number)=>boolean,bank:number,inner=aisle){
+  const dark=plan.inlay??0x55504e,wide=(t:number)=>beside(t,rail)?inner:width
   const tile=(t:number,u:number,w:number,l:number,c=dark)=>b.box('granite',at(t),x(u),f+.004,w,.007,l,stone(c,4))
   if(plan.floor==='bars')span(-end+1,end-1,4.8,t=>{const w=wide(t);tile(t,(w+.95)/2,w-.95,.3)})
   if(plan.floor==='bands')span(-end+4,end-2,9,t=>{const w=wide(t);tile(t,(w+.8)/2,w-.8,.3,0x3a393b)})

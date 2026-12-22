@@ -264,7 +264,7 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     // The platforms opposite stand against the wall.
     const second=/^K[5-7]/.test(line.code),mixed=second&&['강동','광명사거리','새절'].includes(name)
     const isle=mixed&&dir===(name==='새절'?1:-1)
-    if(second&&sig==='RPRPR')siding='middle'
+    if(second&&sig==='RPRPR'||line.code==='Ka'&&['I112','I138'].includes(labels[j].code))siding='middle'
     else if(isle)siding=line.code==='K5M'||name==='새절'?'beside':'behind'
     else if(sig==='XLPLX'||name==='군포')siding='flank'
     else if(sig==='PLXXLP'||/^PRT+RP$/.test(sig)||gyeongin&&name==='구일')siding=inner?'bypass':'through'
@@ -353,7 +353,7 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     const gwangun=name==='광운대'&&line.code.startsWith('K1')&&dir===1
     // PRRPS: Sinnonhyeon's third track lies behind the Gaehwa-bound platform.
     const island=jangam||dobongsan||yongsan||cheongnyangni||looped||siding==='behind'||mixed&&!isle||nine&&labels[j].code==='925'?false:gwangun||line.code==='KcS'&&name==='가좌'||wangsimni||line.code==='Kd'&&labels[j].code==='K210'||terminal||line.code==='Kh'&&name==='여주'||line.code==='Kk'&&name==='기흥'||line.code.startsWith('K1')&&(name==='남영'||name==='용산'||name==='회기')?true:siding?['outer','flank','middle','beside'].includes(siding):
-      shape!==undefined?shape===1:sig==='RPR'||sig==='LPL'||sig==='RPPR'?true:sig==='PRRP'?false:line.code==='Kp'?labels[j].code==='101':line.code==='Km'?name==='구래':islands.has(name)
+      shape!==undefined?shape===1:sig==='RPR'||sig==='LPL'||sig==='RPPR'?true:sig==='PRRP'?false:line.code==='Kp'?labels[j].code==='101':line.code==='Km'?name==='구래':islands.has(name)||line.code==='Ka'&&['I116','I129','I132'].includes(labels[j].code)
     const tunnel=outside[j]?0:1
     const limit=outside[j]?line.max:tunnelLimit
     const next=labels[j+1]

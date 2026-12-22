@@ -74,7 +74,9 @@ test('Wonjong has two islands without posts, each with its own name boards and c
     for(const [i,p] of model.aprons.entries()){
       const boards=faces.filter(([key,,x,,w])=>w===2.3&&x>p.left&&x<p.right)
       assert.equal(boards.length,8)
-      assert.ok(boards.every(([key])=>key===model.labels.nameFor(i===1)))
+      // The arrow turns over between the two faces of an island.
+      const mid=(p.left+p.right)/2
+      assert.ok(boards.every(([key,,x])=>key===model.labels.nameFor(i===1,(x>mid)===(i===0))))
       for(const [key,d,x,y,w,h] of boxes){
         if(x<p.left||x>p.right||y+h/2<f+.03||y-h/2>f+2.1||w>p.right-p.left-.1)continue
         assert.ok(x-w/2>p.left+1.9&&x+w/2<p.right-1.9,key+' '+(d-st.d))

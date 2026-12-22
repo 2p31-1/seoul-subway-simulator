@@ -73,10 +73,10 @@ export function wonjongInterior(b:Batch,st:Platform,aprons:Apron[],labels:Return
         const w=2.3,h=.72,c=low-.46,k=mid+s*.62
         for(const o of [-.8,.8])b.box('rubber',at(t)+o,k,(low+c)/2,.032,low-c,.032,0x24262a)
         b.box('rubber',at(t),k,c,.12,h*.68+.07,w+.07,0x1c2550)
-        b.face(labels.nameFor(!!index),at(t),k+s*.064,c,w,h*.68,s*HALF)
+        b.face(labels.nameFor(!!index,(s>0)!==!!index),at(t),k+s*.064,c,w,h*.68,s*HALF)
       }
       for(const t of [-41,-10.5,10.5,41]){
-        for(const [key,o,w,h,dark] of [[labels.platform,0,2.2,.42,0x1c2550],[labels.led,2.6,1.9,.54,0x15171a]] as const){
+        for(const [key,o,w,h,dark] of [[index?labels.farPlatform??labels.platform:labels.platform,0,2.2,.42,0x1c2550],[labels.led,2.6,1.9,.54,0x15171a]] as const){
           const d=at(t)+o*(t<0?1:-1)*dir,q=x(2.05),c=f+2.72
           for(const e of [-.32,.32])b.box('rubber',d,q+e*w,(roof+c)/2,.032,roof-c,.032,0x24262a)
           b.box('rubber',d,q,c,w+.08,h+.07,.15,dark)
