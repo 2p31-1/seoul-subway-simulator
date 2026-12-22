@@ -107,6 +107,7 @@ final class NativeGameViewController: UIViewController {
         // Nobody touches the screen on a long run.
         let driving = state.screen == "trip" && state.stage == "on"
         UIApplication.shared.isIdleTimerDisabled = driving
+        if driving, !self.driving { AudioSession.shared.resume() }
         if driving != self.driving {
             self.driving = driving
             setNeedsUpdateOfScreenEdgesDeferringSystemGestures()

@@ -123,6 +123,8 @@ pub struct Line {
 /// How a line went.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Progress {
+    /// The voice is being made and will come. Browsers do not tell this.
+    Working,
     Start,
     End,
     Error,
@@ -151,20 +153,20 @@ struct Message {
     /// Seconds a caption stays.
     duration: f64,
 }
-fn spoken_text(message: &Message, lang: Language) -> &str {
-    match (lang, message.text.en.as_str()) {
-        (Language::Korean, _) => &message.text.ko,
+fn spoken_text(text: &Bulletin, lang: Language) -> &str {
+    match (lang, text.en.as_str()) {
+        (Language::Korean, _) => &text.ko,
         (_, "") => "Doors closing.",
         (_, en) => en,
     }
 }
-fn line_rate(message: &Message, lang: Language) -> f64 {
-    let pace = match (message.closing, lang) {
+fn line_rate(closing: bool, lang: Language, rate: f64) -> f64 {
+    let pace = match (closing, lang) {
         (true, _) => 1.22,
         (_, Language::Korean) => 1.,
         _ => 1.03,
     };
-    js::min(1.85, js::max(0.95, message.rate * pace))
+    js::min(1.85, js::max(0.95, rate * pace))
 }
 #[derive(Clone, Debug)]
 enum Wait {
@@ -183,6 +185,15 @@ struct Active {
     /// The second voice for the same text.
     retry: bool,
     started: bool,
+    /// How long the line may be made, at most.
+    due: f64,
+}
+
+/// What a voice says of a message, with its speed.
+fn wording(text: &Bulletin, closing: bool, lang: Language, rate: f64) -> (String, f64) {
+    let words = spoken_text(text, lang);
+    let words = if lang == Language::Korean { pronounce(words) } else { words.into() };
+    (words, line_rate(closing, lang, rate))
 }
 
 /// The line being spoken, and the part it has come to.
@@ -280,6 +291,24 @@ impl StationPa {
             self.orders.push(Order::MusicVolume { volume: js::min(1., volume), seconds: 0.012 });
         }
     }
+    /// What will be said at the next stop, as far as one knows now: text,
+    /// `Voice::id` and speed factor. To make the voice before it is due.
+    pub fn upcoming(&self, sim: &DriveState, rate: f64) -> Vec<(String, String, f64)> {
+        let voices = [Language::Korean, Language::English]
+            .map(|l| (l, local_voice(&self.voices, l, None).map(|i| &self.voices[i].id)));
+        let mut lines = Vec::new();
+        for occasion in [Occasion::Close, Occasion::Depart, Occasion::Approach] {
+            let text = bulletin(occasion, sim, rate);
+            for (lang, voice) in voices {
+                let said = if lang == Language::Korean { &text.ko } else { &text.en };
+                if let Some(voice) = voice.filter(|_| !said.is_empty()) {
+                    let (words, pace) = wording(&text, occasion == Occasion::Close, lang, rate);
+                    lines.push((words, voice.clone(), pace));
+                }
+            }
+        }
+        lines
+    }
     pub fn stop(&mut self) {
         self.waiting = None;
         self.message = None;
@@ -337,7 +366,6 @@ impl StationPa {
 
     fn speak(&mut self, lang: Language, wait: bool, previous: Option<&str>, now: f64) {
         let Some(message) = &self.message else { return };
-        let korean = lang == Language::Korean;
         // An empty list or a failed voice is not permission to use the
         // system default. It may read the entire message in another language.
         let Some(selected) = local_voice(&self.voices, lang, previous) else {
@@ -349,9 +377,8 @@ impl StationPa {
             }
             return;
         };
-        let text = spoken_text(message, lang);
-        let text = if korean { pronounce(&text) } else { text.into() };
-        let (rate, pace) = (message.rate, line_rate(message, lang));
+        let (text, pace) = wording(&message.text, message.closing, lang, message.rate);
+        let rate = message.rate;
         let voice = self.voices[selected].id.clone();
         self.lines += 1;
         self.active = Some(Active {
@@ -360,6 +387,7 @@ impl StationPa {
             voice: voice.clone(),
             retry: previous.is_some(),
             started: false,
+            due: now + if message.closing { 2.5 } else { 5. } / rate,
         });
         // A voice service can accept a line but never start it.
         self.waiting = Some((now + js::min(1.8, 3. / rate), Wait::Start));
@@ -394,13 +422,20 @@ impl StationPa {
     /// News of a line, unless it has been given up since.
     pub fn progress(&mut self, id: u64, progress: Progress, now: f64) {
         let Some(line) = self.active.as_mut().filter(|line| line.id == id) else { return };
+        if progress == Progress::Working {
+            // Late is better than never, but not when the train is elsewhere.
+            if let Some((due, Wait::Start)) = &mut self.waiting {
+                *due = js::max(*due, js::min(now + 0.5, line.due));
+            }
+            return;
+        }
         self.waiting = None;
         if progress == Progress::Start {
             line.started = true;
             let lang = line.lang;
             let Some(message) = &self.message else { return };
-            let rate = line_rate(message, lang);
-            let parts = subtitles(spoken_text(message, lang), lang, rate);
+            let rate = line_rate(message.closing, lang, message.rate);
+            let parts = subtitles(spoken_text(&message.text, lang), lang, rate);
             let next = parts.get(1).map(|p| now + p.0);
             self.spoken = Some(Spoken { lang, parts, at: 0, next });
             self.write(now);
