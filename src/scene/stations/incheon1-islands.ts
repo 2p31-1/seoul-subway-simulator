@@ -5,7 +5,7 @@ import {platformDetails} from '../platform-details.ts'
 import {stationSurvey} from '../station-survey.ts'
 import type {signs} from '../signs.ts'
 import {ceiling,flat,mouth,pavement,posts,type Plan,type Style} from './fit-out.ts'
-import {access,aisle,hood,type X} from './incheon2-underground.ts'
+import {access,aisle,hood,lid,type X} from './incheon2-underground.ts'
 import {stone} from './incheon2.ts'
 
 // Incheon Line 1 has an island at Jakjeon, Sinyeonsu and Dongmak, and two
@@ -33,7 +33,7 @@ export function islands(b:Batch,st:Platform,aprons:Apron[],labels:ReturnType<typ
 
   // The box around the tracks. Its walls are seen across the outer roads.
   const left=-2.48,right=aprons[0].left+aprons.at(-1)!.right-left
-  b.sweep('cement',a,z,[[left,y+.16],[right,y+.16]],0x454749,2)
+  lid(b,a,z,left,right,y+.16,[at(-bank),at(bank)],aprons.map(p=>[(p.left+p.right-block)/2,(p.left+p.right+block)/2] as const))
   const tile=plan.wall==='tile',back=tile?'square-tile':'paint'
   // The eastern platform of Dongmak is shut and unlit, beyond the track
   // towards Geomdan. That road lies on the near side of the return trip.

@@ -4,7 +4,7 @@ import type {Apron} from '../openStation.ts'
 import {platformDetails} from '../platform-details.ts'
 import {stationSurvey} from '../station-survey.ts'
 import type {signs} from '../signs.ts'
-import {access,hood,type X} from './incheon2-underground.ts'
+import {access,hood,lid,type X} from './incheon2-underground.ts'
 import {band,seat,stone} from './incheon2.ts'
 
 type Labels=ReturnType<typeof signs>
@@ -90,7 +90,7 @@ export function fitOut(b:Batch,st:Platform,aprons:Apron[],labels:Labels,
   const bays=[[-end,-bank-mouth],[-bank+mouth,bank-mouth],[bank+mouth,end]] as const
   const roof=f+3.55,upper=y+2.1
 
-  b.sweep('cement',a,z,[[aprons[0].left,y+.16],[aprons[1].right,y+.16]],0x454749,2)
+  lid(b,a,z,aprons[0].left,aprons[1].right,y+.16,[at(-bank),at(bank)],[[aprons[0].left,aprons[0].right-aisle],[aprons[1].left+aisle,aprons[1].right]])
   // Piers and a beam carry the box between the tracks.
   const axis=(aprons[0].right+aprons[1].left)/2
   b.sweep('cement',a,z,[[axis-.14,y+.16],[axis-.14,y-.62],[axis+.14,y-.62],[axis+.14,y+.16]],tint(0x8b918b,1.2),2)
