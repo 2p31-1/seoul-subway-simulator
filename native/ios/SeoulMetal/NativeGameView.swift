@@ -24,6 +24,8 @@ final class NativeGameView: UIView {
         var faults = 0
         var link: String?
         var links = 0
+        /// What the engine knows about its sound, with the frame counter.
+        var sound: String?
     }
     private struct Report: Decodable { var state: State }
     private struct Element: Decodable {
@@ -255,7 +257,36 @@ final class NativeGameView: UIView {
         if before.links != state.links, let link = state.link { onLink?(link) }
         if before.faults != state.faults, let fault = state.fault { onFault?(fault) }
         if before.field != state.field { keyboard.show(state.field) }
+        if before.sound != state.sound { tell(state.sound) }
         if (before.screen, before.stage, before.error) != (state.screen, state.stage, state.error) { onState?(state) }
+    }
+
+    /// The state of the sound below the counter, for reports from testers.
+    private var notice: UILabel?
+    private func tell(_ sound: String?) {
+        guard let sound, !sound.isEmpty else {
+            notice?.removeFromSuperview()
+            notice = nil
+            return
+        }
+        let label = notice ?? {
+            let label = UILabel()
+            label.numberOfLines = 0
+            label.font = .systemFont(ofSize: 9, weight: .medium)
+            label.textColor = UIColor(red: 0.53, green: 0.92, blue: 0.78, alpha: 1)
+            label.backgroundColor = UIColor(white: 0, alpha: 0.45)
+            // Only the interface tests read it.
+            label.isAccessibilityElement = AudioSession.hushed
+            label.accessibilityIdentifier = "sound"
+            addSubview(label)
+            return label
+        }()
+        notice = label
+        label.text = "\(AudioSession.shared.describe())\n\(sound)"
+        let room = bounds.inset(by: safeAreaInsets)
+        if AudioSession.hushed { NSLog("SeoulMetal sound: %@", label.text ?? "") }
+        let size = label.sizeThatFits(CGSize(width: room.width * 0.6, height: .infinity))
+        label.frame = CGRect(x: room.minX + 12, y: room.minY + 92, width: size.width, height: size.height)
     }
 
     // MARK: Fingers
@@ -397,6 +428,7 @@ final class NativeGameView: UIView {
             #if DEBUG
             if PictureProbe.wanted { return elements + [probe] }
             #endif
+            if AudioSession.hushed, let notice { return elements + [notice] }
             guard keyboard.isFirstResponder else { return elements }
             let at = keyboard.frame
             let under = elements.first {
