@@ -76,6 +76,9 @@ export const plainFace=new Set(['K248','K249','K250','K260','K261','K262','K263'
 // Surface stations of the Suin section with a blue board above the way in,
 // and those with a name pylon in the forecourt.
 export const suinGates=new Set([...plainFace,'K259'])
+// Round plates on the columns between the tracks, photographed at Seolleung,
+// Suseo, Taepyeong, Moran, Imae, Sunae, Jeongja and Migeum.
+export const discs=new Set(['K215','K221','K224','K225','K227','K229','K230','K231'])
 export const pylons=new Set(['K248','K259','K263','K267'])
 export const everlineHues=['#594a92','#3c69a8','#2683b3','#218d86','#3a9850']
 /** Platforms of Line 1 rebuilt by 2021 in pale stone with steel lintels. */
@@ -735,6 +738,27 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
     label(p,stationReading(s),930,110,38,330,white,500)
     label(p,'출입구',1186,80,36,130,white,600)
   }
+  // Amber ring with the station inside, and the station on the reader's left
+  // on a small plate below it. The rest of the texture is cut away.
+  function disc(p:Ctx,left:Stop|undefined){
+    const amber='#c98a1e',yellow='#f0b61c'
+    p.clearRect(0,0,256,352)
+    p.fillStyle=amber;p.beginPath();p.arc(128,126,124,0,Math.PI*2);p.fill()
+    p.fillStyle=white;p.beginPath();p.arc(128,126,90,0,Math.PI*2);p.fill()
+    p.fillStyle=yellow;p.beginPath();p.arc(128,72,29,0,Math.PI*2);p.fill()
+    label(p,s.code,128,73,25,54,ink)
+    label(p,[...name].join(name.length<4?'  ':''),128,130,41,150,ink)
+    label(p,english(s),128,162,20,140,ink,600)
+    label(p,stationReading(s),128,185,18,120,ink,600)
+    if(!left)return
+    p.fillStyle='#24292c';p.fillRect(19,294,218,54)
+    p.fillStyle=white;p.fillRect(24,299,208,44)
+    label(p,'←',46,320,38,40,ink,800)
+    p.fillStyle=yellow;p.beginPath();p.arc(91,321,20,0,Math.PI*2);p.fill()
+    label(p,left.code,91,322,16,38,ink)
+    label(p,shortName(left),171,314,24,108,ink)
+    label(p,english(left),171,334,13,108,ink,600)
+  }
   // Upright name on the pylon in the forecourt.
   function pylon(p:Ctx){
     if(everline){
@@ -1236,7 +1260,7 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
     label(p,name,301,66,73,278,rail?ink:white)
     label(p,english(s),596,64,45,270,rail?ink:white,500)
   }
-  return {board,pillar,exit,stationFace,entrance,suinGate,pylon,header,platform,gangnamGuide,directional,unseo}
+  return {board,pillar,exit,stationFace,entrance,suinGate,pylon,disc,header,platform,gangnamGuide,directional,unseo}
 }
 
 // Original square poster artwork for the paired wall frames. The route

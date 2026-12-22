@@ -6,8 +6,8 @@ import {railFoot,railPierSite} from '../rail-ground.ts'
 import {platformEnd} from '../turnout.ts'
 import {Batch,HALF,PI,tint,type ProfilePoint} from '../geometry.ts'
 import type {Shade} from '../geometry.ts'
-import {access as exitway,accesses,plazaSteps} from './everline-access.ts'
-import {pave,type pavements} from './forecourt.ts'
+import {access as exitway,accesses,endStairs,namePylon,plazaSteps} from './everline-access.ts'
+import {pave,street,type pavements} from './forecourt.ts'
 import {everlineHues} from '../koreanSigns.ts'
 import type {signs} from '../signs.ts'
 import type {Course,Platform} from '../../course.ts'
@@ -406,13 +406,16 @@ const facades:Record<string,Facade>={
 const plazas:Record<string,[from:number,to:number,near:number,far:number,kind:keyof typeof pavements]>={
   Y113:[-16,14,7,20,'block'],Y114:[-24,24,.2,18,'slab'],Y115:[-24,24,.2,24,'block']
 }
-const grounded=new Set(['Y114','Y115','Y117'])
+const grounded=new Set(['Y114','Y115'])
+// Stairs and lift outside the end towards Everland.
+const towers=new Set(['Y112','Y119','Y121','Y122','Y123'])
 
 function body(b:Batch,st:Platform,a:number,z:number,lo:number,hi:number,axis:number,labels:Signs){
   const c=b.course,l=lo-.16,r=hi+.16,mid=(l+r)/2,u=a-.4,v=z+.4,look=facades[st.stop.code],clad=look.clad
   const foot=Math.min(railFoot(c,a,mid,-30,r-l,1),railFoot(c,z,mid,-30,r-l,1),railFoot(c,st.d,mid,-30,r-l,1))
-  // The walls of Dongbaek, Chodang and City Hall·Yongin Univ. reach the plaza.
-  const bottom=foot>-9.4||grounded.has(st.stop.code)?Math.min(-6.2,foot):-6.2
+  // The walls of Dongbaek and Chodang reach the plaza. City Hall·Yongin
+  // Univ. stands on piers above lower ground.
+  const bottom=st.stop.code!=='Y117'&&(foot>-9.4||grounded.has(st.stop.code))?Math.min(-6.2,foot):-6.2
   for(const s of [-1,1]){
     const x=s<0?l:r
     b.sweep('base',u,v,[[x,bottom],[x,.5],[x-s*.3,.5]],clad,1.6,5)
@@ -456,6 +459,15 @@ function body(b:Batch,st:Platform,a:number,z:number,lo:number,hi:number,axis:num
     pave(b,Math.min(m(from),m(to)),Math.max(m(from),m(to)),wall+c.dir*near,wall+c.dir*far,kind)
   }
   if(st.stop.code==='Y115')plazaSteps(b,st.d+c.dir*4,c.dir>0?r:l,deck,c.dir)
+  if(towers.has(st.stop.code)){
+    const end=c.dir>0?v:u,f=c.line.train.floor-.026
+    for(const s of [-1,1]){
+      const wall=s<0?l:r,exit=st.stop.code==='Y121'&&s===-c.dir
+      const ground=exit?street(b,end+c.dir*1.75,wall-s*1.4):undefined
+      endStairs(b,end,wall,c.dir,-s,f,-5.9,f+4.4,ground)
+      if(exit)namePylon(b,labels.pylon,end+c.dir*5.5,wall+s*1.2,tone)
+    }
+  }
   if(bottom<-6.2)return
   b.sweep('cement',u,v,[[l,bottom],[r,bottom]],0x9d9a92,2.4,5)
   // Three pairs of square piers carry the hall over the street or stream.

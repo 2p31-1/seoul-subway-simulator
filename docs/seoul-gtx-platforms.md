@@ -12,7 +12,7 @@
 | 수서 | 가운데 승강장 하나에 굵은 밝은 기둥이 있다. | [역명판](https://commons.wikimedia.org/wiki/File:20240330_gtx_%EC%88%98%EC%84%9C%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
 | 성남 | 베이지색 벽판 위쪽이 천장으로 휘어진다. | [승강장](https://commons.wikimedia.org/wiki/File:20240330_%EC%84%B1%EB%82%A8%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [역명판](https://commons.wikimedia.org/wiki/File:20240330_%EC%84%B1%EB%82%A8%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
 | 구성 | 세로로 골이 진 금속 벽과 검은 바닥. | [승강장](https://commons.wikimedia.org/wiki/File:20240704_GTX_%EA%B5%AC%EC%84%B1%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [벽과 바닥](https://www.kric.go.kr/jsp/board/portal/sub05/res/themeEssayDetail.jsp?board_seq=4128), [역명판](https://www.kric.go.kr/jsp/board/portal/sub05/res/themeEssayDetail.jsp?board_seq=4128) |
-| 동탄 | 긴 줄 조명과 밝은 석재 바닥. | [승강장](https://commons.wikimedia.org/wiki/File:20260307GTX_A_%EB%8F%99%ED%83%84%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [역명판](https://commons.wikimedia.org/wiki/File:20260307_GTX_A_%EB%8F%99%ED%83%84%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
+| 동탄 | 긴 줄 조명과 회색 석재 바닥. 벽 앞에 굵은 회색 기둥이 서고 구간에 따라 녹색, 분홍, 하늘색 세로 줄무늬가 둘러 있다. 두 승강장 사이로 다른 열차의 선로가 지나간다. | [기둥](https://commons.wikimedia.org/wiki/File:%EB%8F%99%ED%83%84%EC%97%AD_002.jpg), [2024년](https://m.blog.naver.com/digmon2001/223415114981), [승강장](https://commons.wikimedia.org/wiki/File:20260307GTX_A_%EB%8F%99%ED%83%84%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [역명판](https://commons.wikimedia.org/wiki/File:20260307_GTX_A_%EB%8F%99%ED%83%84%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
 
 역명판은 구간마다 다르다. 운정중앙~서울역은 말풍선 모양이고 수서~동탄은 자주색 테를 두른 긴 알약 모양이다. 두 형식 모두 다음 역은 밝게, 지나온 역은 흐리게 적는다. [역명판 모듈](../src/scene/stations/express-plaques.ts)에서 그린다.
 
@@ -28,3 +28,7 @@
 - 성남~동탄의 나머지: 운전실 영상에 보이는 복선 아치다.
 
 벽 등은 창 안에 들어온 비율로 간격을 어림해 운정중앙~서울역 20 m, 수서~동탄 아치 48 m, 원형 16 m로 했다. 운정중앙~서울역 벽에는 전선 받침이 두 줄 있고 수서~동탄에는 거의 보이지 않아 전선 한 줄만 두었다. 도상은 운전실 영상처럼 레일 밑 블록이 박힌 평평한 콘크리트이며, 운정중앙~서울역은 같은 방식으로 본 추정이다. 원형 터널의 반지름은 공용 값이다.
+
+동탄은 지도에 승강장 사이 통과 선로가 네 개 있으나 성남·구성과 같은 공용 배치를 써서 두 개만 그린다. 기둥의 지름과 간격, 줄무늬 색이 바뀌는 자리는 추정이다.
+
+구성과 동탄에는 승강장 선로와 통과 선로 사이에 콘크리트 기둥을 세웠다. 운전실 영상에서 기둥 줄을 확인했고 길이 1 m, 간격 3.2 m는 추정이다. 성남은 둥근 터널 벽이라 넣지 않았다.

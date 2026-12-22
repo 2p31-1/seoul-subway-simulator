@@ -93,3 +93,22 @@ test('mapped exits have stairs, lifts and pylons outside the guideways in both d
     }
   }
 })
+
+test('end stairs stand beyond the Everland end and keep clear of both guideways',()=>{
+  for(const dir of [1,-1]){
+    const c=course(dir),half=c.line.train.width/2+.2
+    for(const id of ['Y112','Y119','Y121','Y122','Y123']){
+      const st=c.stations.find(s=>s.stop.code===id)
+      vergeLand.set(c,{plantingClear:()=>true,ground:()=>c.frame(st.d).y-10})
+      const r=record(c,st),steps=r.box.filter(([key,,,,w,h])=>key==='steel'&&w===1.04&&h===.045)
+      assert.equal(steps.length,64,id)
+      for(const [,d,x,y,w,,l] of steps){
+        assert.ok((d-st.d)*dir>20,`${id} step at ${d-st.d}`)
+        assert.ok(y<r.f+.1)
+        assert.ok([0,r.gap].every(axis=>Math.abs(x-axis)-w/2>=half),`${id} step ${x} ${l}`)
+      }
+      // Only Gojin meets the street here.
+      assert.equal(r.face.filter(([key])=>key==='pylon').length-2*(accesses[id]??[]).length,id==='Y121'?2:0,id)
+    }
+  }
+})

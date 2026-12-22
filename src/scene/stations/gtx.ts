@@ -13,6 +13,8 @@ const south:Fit={
   floor:0xcac7c1,pads:true,wall:0xd9d3c9,panel:[1.4,.74],joint:0x5a5754,skirt:.16,roof:3.3,ceiling:0xdcdcd9,
   lining:[0xeeecea,true],lights:[[1.45,'spot',2.4],[2.6,'along',2.4]],wells:20,bench:[0x8a4a2f,0x4b4e52]
 }
+// Columns between the platform tracks and the passing tracks.
+const median={form:'slab' as const,length:1,pitch:3.2,color:0x8f8f8b}
 export const gtx:Record<string,Fit>={
   X101:north,
   X102:north,
@@ -24,6 +26,9 @@ export const gtx:Record<string,Fit>={
   X108:{...south,lights:[[1.45,'spot',2.4],[2.7,'cross',2.4]],columns:{r:.62,pitch:9.6,color:0xdedbd4,base:0x6a6865,style:'rings',bare:true}},
   X109:south,
   // Guseong: ribbed steel walls over a black floor.
-  X110:{...south,floor:0x45474a,wall:0xb9bcbe,ribbed:true,lights:[[1.45,'spot',2.4],[2.6,'cross',2.4]]},
-  X111:{...south,floor:0xc3c1bb}
+  X110:{...south,median,floor:0x45474a,wall:0xb9bcbe,ribbed:true,lights:[[1.45,'spot',2.4],[2.6,'cross',2.4]]},
+  // Dongtan: broad grey columns before the wall, with upright stripes in green,
+  // pink or blue by section, and grey stone behind them.
+  X111:{...south,median,floor:0xb7b5b0,wall:0xbdb5ac,ceiling:0xc6c5c2,row:true,lights:[[1.45,'spot',4.8],[2.4,'cross',3.2]],
+    columns:{r:.92,pitch:9.6,u:4.35,color:0x9d948c,base:0x8d8b87,style:'rings',bare:true,slats:[1.95,.95,[0x9dc05a,0xc78fb0,0x8fa9c4]]}}
 }

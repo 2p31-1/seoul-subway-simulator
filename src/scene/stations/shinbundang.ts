@@ -7,7 +7,9 @@ import type {Fit} from './fitout.ts'
 const base:Fit={
   floor:0xcfccc6,pads:true,wall:0xe9e9e6,panel:[1.2,.62],joint:0x85868a,skirt:.16,roof:3.24,ceiling:0xe2e3e2,
   lining:[0xecedec,true],lights:[[1.35,'spot',1.6],[2.45,'cross',2.4],[-1.3,'cross',4.8]],wells:16,
-  bench:[0xc6a983,0xa9aaa8]
+  bench:[0xc6a983,0xa9aaa8],
+  // Close rows of deep columns between the tracks, seen from the cab.
+  median:{form:'slab',length:1,pitch:3,color:0x8f8b80}
 }
 const early:Fit={...base,inlay:['long',0x5b5c5e]}
 const thick={r:.64,pitch:9.6,color:0xe6e6e3,u:3.3,base:0x9a9b9b,style:'rings' as const,bare:true}
@@ -17,7 +19,8 @@ export const shinbundang:Record<string,Fit>={
   D04:{...base,columns:{...thick,pitch:19.2}},
   // One wide island at Nonhyeon, white columns in two rows of light.
   D05:{...base,lights:[[1.35,'spot',1.6],[2.5,'cross',2.4]],columns:{...thick,exit:yellow}},
-  D06:base,
+  // Sinnonhyeon has one wall between the tracks instead.
+  D06:{...base,median:{form:'wall',length:0,pitch:0,color:0x8f8b80}},
   D07:{...early,columns:thick},
   D08:{...early,columns:thick},
   // Wall reliefs of plum trees between the magenta name panels.

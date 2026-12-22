@@ -27,7 +27,7 @@ export type Access={
 }
 
 // Offsets come from the map. Reach is the distance to the mapped stairs.
-// Gojin, Giheung and City Hall·Yongin Univ. have exits of another shape.
+// Gojin leaves by the end tower and Giheung through the Bundang Line passage.
 export const accesses:Record<string,Access[]>={
   Y111:[{at:-4.6,side:1,reach:4.2,run:-1,twin:true,lift:true,deck:7.7},{at:8,side:-1,reach:4.2,run:1,deck:8}],
   Y112:[{at:-6,side:1,reach:7.4,run:1,lift:true},{at:-5.3,side:-1,reach:20,run:-1,twin:true}],
@@ -35,6 +35,7 @@ export const accesses:Record<string,Access[]>={
   Y114:[{at:-6,side:1,reach:3.4,run:1,twin:true,lift:true},{at:0,side:-1,reach:3.2,run:1}],
   Y115:[{at:6,side:-1,reach:3.2,run:1}],
   Y116:[{at:-10,side:1,reach:17,run:-1,lift:true},{at:13,side:-1,reach:11,run:1}],
+  Y117:[{at:-12,side:-1,reach:3.4,run:-1,lift:true}],
   Y118:[{at:-3,side:1,reach:4.4,run:-1,lift:true},{at:19,side:1,reach:4.4,run:1}],
   Y119:[{at:-13,side:1,reach:4.2,run:-1},{at:18,side:1,reach:4.2,run:1,lift:true}],
   Y120:[{at:-8,side:1,reach:5.6,run:-1,lift:true},{at:7,side:1,reach:6.6,run:1},{at:-17,side:-1,reach:4.2,run:-1}],
@@ -191,4 +192,43 @@ export function plazaSteps(b:Batch,d:number,wall:number,y:number,s:number){
     b.quad('base',b.coord(d+u,wall,h(u)),b.coord(d+u+1.3,wall,h(u+1.3)),b.coord(d+u+1.3,wall+s*2.8,h(u+1.3)),b.coord(d+u,wall+s*2.8,h(u)),0xb5b1a8)
   }
   for(const k of [-1,1])b.pole('paint',d+k*3.6,wall+s*2.5,y+1.5,.07,3,frame)
+}
+
+/** Open steel stairs and a glass lift shaft outside the end of a raised hall,
+ * between the platform and the ticket hall. Photographs of Jiseok,
+ * Gimnyangjang, Gojin, Bopyeong and Dunjeon show them beside the viaduct.
+ * out points away from the hall and s from the wall towards the track. */
+export function endStairs(b:Batch,end:number,wall:number,out:number,s:number,f:number,low:number,eave:number,ground?:number){
+  const x=wall+s*1.4,d=end+out*1.75,base=ground??low,l=1.08
+  for(const u of [-1,1])for(const v of [-1,1])b.box('paint',d+u*l,x+v*l,(eave+base)/2,.2,eave-base,.2,frame)
+  for(const y of [low,(low+f)/2,f,f+2.7,eave,...(ground===undefined?[]:[(low+base)/2])])for(const u of [-1,1]){
+    b.box('paint',d+u*l,x,y,2*l,.18,.18,frame);b.box('paint',d,x+u*l,y,.18,.18,2*l,frame)
+  }
+  for(const u of [-1,1]){
+    b.box('glass',d+u*l,x,(eave+base)/2,2*l-.2,eave-base,.03,pane)
+    b.box('glass',d,x+u*l,(eave+base)/2,.03,eave-base,2*l-.2,pane)
+  }
+  b.box('base',d,x,eave+.12,2*l+.4,.14,2*l+.4,roof)
+  // Flights turn back on themselves beside each other.
+  const near=end+out*3.3,run=3.3,n=4,h=(f-low)/n
+  const at=(t:number)=>near+out*(1+t*run)
+  for(let i=0;i<n;i++){
+    const down=i%2===0,lane=x+(i%2?-.62:.62),y=f-i*h,to=y-h
+    for(let k=0;k<8;k++){
+      const t=(k+.5)/8
+      b.box('steel',at(down?t:1-t),lane,y-h*(k+1)/8+.02,1.04,.045,.34,0xb4b6b3)
+    }
+    for(const o of [-.55,.55]){
+      const p=(t:number,q:number)=>b.coord(at(down?t:1-t),lane+o,q)
+      b.rod('paint',p(0,y-.12),p(1,to-.12),.1,frame,.05)
+      b.rod('steel',p(0,y+.98),p(1,to+.98),.025,rail)
+      b.rod('steel',p(0,y+.52),p(1,to+.52),.018,rail)
+    }
+    const landing=down?near+out*(1+run+.5):near+out*.5
+    b.box('paint',landing,x,to-.09,2.4,.18,1.05,frame)
+    b.box('steel',landing+(down?1:-1)*out*.5,x,to+1,2.4,.05,.05,rail)
+  }
+  b.box('paint',near+out*.5,x,f-.09,2.4,.18,1.05,frame)
+  b.box('cement',(near+out*(run+2)+end)/2,x,low-.2,2.7,.4,run+5.3,0xa9a59b)
+  for(const o of [-1.25,1.25])for(const q of [near+out*.05,near+out*(run+1.98)])b.box('paint',q,x+o,(f+1+low)/2,.12,f+1-low,.12,frame)
 }

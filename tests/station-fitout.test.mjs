@@ -100,3 +100,37 @@ test('every fitted station is modelled as an enclosed platform, not as an open o
     }
   }
 })
+
+test('Dongtan keeps the passing tracks between its platforms',()=>{
+  const {plan,tracks}=departure(db,'KoS',0,1),c=new Course(plan.line,1,tracks)
+  const st=c.stations.find(s=>s.stop.code==='X111')
+  assert.equal(st.siding,'through')
+  assert.ok(gapAt(c,st.d)>12)
+})
+
+test('columns between the tracks stay clear of all of them and carry plates on the older Bundang stations',()=>{
+  for(const [code,start,id,plates,rows] of [['Kd',0,'K221',true,[2.15]],['Kd',0,'K245',false,[2.15]],['Kg',0,'D07',false,[1.93]],['KoS',0,'X111',false,[2.075,10.085]]]){
+    const {plan,tracks}=departure(db,code,start,1),c=new Course(plan.line,1,tracks),st=c.stations.find(s=>s.stop.code===id)
+    const boxes=[],faces=[],b=new Proxy({course:c},{get:(o,k)=>k in o?o[k]:(...p)=>{
+      if(k==='box'||k==='pole')boxes.push([k,...p])
+      if(k==='face')faces.push(p)
+      return [0,0,0]
+    }})
+    const gap=gapAt(c,st.d),e=st.edge,w=st.width
+    fitStation(b,st,fitting(c,st),[{left:-e-w,right:-e,fence:-1},{left:gap+e,right:gap+e+w,fence:1}],{...labels,disc:plates?['prev','next']:undefined},
+      st.d-st.half,st.d+st.half,1.1,5,-e-w,gap+e+w)
+    const shafts=boxes.filter(p=>p[1]==='cement'&&p[3]>-1&&p[3]<gap+1&&(p[0]==='pole'?p[6]>4:p[6]>4&&p[7]<2))
+    assert.deepEqual([...new Set(shafts.map(p=>+p[3].toFixed(3)))].sort((a,b)=>a-b),rows,id)
+    assert.ok(shafts.length>30*rows.length,id)
+    const roads=st.siding==='through'?[0,4.15,gap-4.15,gap]:[0,gap]
+    for(const p of shafts){
+      const half=p[0]==='pole'?p[5]:p[5]/2
+      for(const road of roads)assert.ok(Math.abs(p[3]-road)-half>=c.line.train.width/2+.2,id)
+    }
+    const signs=faces.filter(([k])=>k==='prev'||k==='next')
+    assert.equal(signs.length>0,plates,id)
+    // The reader stands across the track: the previous stop is on the left hand
+    // of a platform to the right of the running direction.
+    for(const [k,,x] of signs)assert.equal(k==='prev',(x>gap/2)===(c.layoutSign(st.d)>0),id)
+  }
+})
