@@ -87,7 +87,8 @@ export function goldlineTunnel(b:Batch,a:number,z:number){
   const pitch=14
   const light=(d:number,_x:number,y:number)=>{
     const pool=.5+.5*Math.cos(2*PI*(d-1.25)/pitch)
-    return (.78+.42*pool*pool)*(.7+.3*Math.min(1,Math.max(0,y)/1.5))
+    // The lamps light the whole lining in the footage, more than elsewhere.
+    return (1.35+.75*pool*pool)*(.7+.3*Math.min(1,Math.max(0,y)/1.5))
   }
   const vault=shape==='vault'
   b.sweep('liner',a,z,vault?goldlineVault(side):tunnelProfile('box',side,roof),0xb9bbb1,4.8,1.5,centre,light,false,width)
