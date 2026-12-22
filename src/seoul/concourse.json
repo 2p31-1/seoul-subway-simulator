@@ -93,6 +93,7 @@
   {"route": "K7", "ids": ["731"], "wall": "#e2ded4", "floor": "#8f8b86", "post": "#e6e2da"},
   {"route": "K7", "ids": ["736"], "floor": "#b5b0a8", "post": "#e8e6e0"},
   {"route": "K7", "ids": ["742"], "wall": "#d4cbb4", "floor": "#b5aa9c", "inlay": "#77716c"},
+  {"route": "K7", "ids": ["744"], "wall": "#dcc3b2", "floor": "#aaa39a", "post": "#dcc3b2", "dado": "#8f867d"},
   {"route": "K7", "ids": ["746"], "pattern": "dash", "floor": "#a39b92", "inlay": "#55565a", "post": "#c9c4ba"},
   {"route": "K7", "ids": ["751"], "floor": "#cfcabc", "post": "#b9a88c"},
   {"route": "K7", "ids": ["753"], "floor": "#b9b7b2", "post": "#8fc0da"},
