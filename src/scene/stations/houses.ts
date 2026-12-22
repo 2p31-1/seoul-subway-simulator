@@ -3,6 +3,7 @@ import type {Platform} from '../../course.ts'
 import {HALF,type Batch} from '../geometry.ts'
 import {vergeLand} from '../verge.ts'
 import {crossSection} from '../wayside.ts'
+import {viaductHouse} from './viaduct-house.ts'
 import {glazed,joints,pale,tiled,white,type Labels,type Site} from './house-parts.ts'
 import {cheonmasan,chuncheon,jipyeong,sinnae,yongmun} from './houses-east.ts'
 
@@ -29,7 +30,7 @@ const jungang:Record<string,House>={
   K138:{x:57605,z:9892,court:12,draw:jipyeong}
 }
 const rowOf=(line:string)=>line==='Kf'||line==='KfG'?gyeongchun:line==='Kc'?jungang:undefined
-export const stationHouse=(line:string,code:string)=>code in (rowOf(line)??{})
+export const stationHouse=(line:string,code:string)=>code in (rowOf(line)??{})||viaductHouse(line,code)
 // Footprints whose model has its origin elsewhere.
 const replaced=['47125 -27549','54029 -29391','31033 2230','54509 9303','65303 -35388','27181 -10327','11077 -5175']
 /** Footprints drawn here instead of with the generic town. */
