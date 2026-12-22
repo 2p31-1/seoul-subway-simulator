@@ -46,7 +46,7 @@ export function stools(b:Batch,d:number,x:number,f:number,count:number,wood:numb
 
 /** A board across the platform, read from both ends. */
 export function crossBoard(b:Batch,key:string,d:number,x:number,y:number,w:number,h:number,roof:number){
-  b.box('rubber',d,x,y,w+.09,h+.08,.15,0x22262b)
+  b.box('paint',d,x,y,w+.09,h+.08,.15,0x22262b)
   for(const s of [-1,1]){
     b.face(key,d+s*.081,x,y,w,h,s>0?PI:0)
     b.box('steel',d,x+s*w*.36,(roof+y)/2,.036,roof-y,.036,0x33383c)
@@ -54,7 +54,7 @@ export function crossBoard(b:Batch,key:string,d:number,x:number,y:number,w:numbe
 }
 /** The station name between two hangers, read from either platform edge. */
 export function nameBoard(b:Batch,labels:Labels,st:Platform,d:number,x:number,y:number,roof:number){
-  b.box('rubber',d,x,y,.13,.7,3.05,0x1f2327)
+  b.box('paint',d,x,y,.13,.7,3.05,0x1f2327)
   for(const s of [-1,1]){
     b.face(labels.nameFor(s===st.side),d,x+s*.072,y,2.96,.62,s*HALF)
     b.box('steel',d+s*1.1,x,(roof+y)/2,.036,roof-y,.036,0x33383c)
@@ -66,8 +66,8 @@ export function ends(s:Shed){
   for(const {left,right} of s.aprons){
     const w=right-left,m=(left+right)/2
     for(const end of [a,z]){
-      b.box('cement',end,m,(f-.51)/2,w,f+.51,.16,0x777875)
-      b.box('granite',end,m,f-.085,w,.161,.18,0xc9ccc8)
+      b.box('base',end,m,(f-.51)/2,w,f+.51,.16,0x777875)
+      b.box('base',end,m,f-.085,w,.161,.18,0xc9ccc8)
       for(const h of [.42,.8,1.18])b.box('steel',end,m,f+h,w,.04,.04,0xb4babc)
       const n=Math.ceil(w/1.4)
       for(let j=0;j<=n;j++)b.box('steel',end,left+.043+j*(w-.086)/n,f+.6,.05,1.2,.05,0xa2a8aa)
@@ -94,7 +94,7 @@ export function paving(s:Shed,bands:number,color=0x5b5d5e){
 export function lamps(b:Batch,d:number,x:number,y:number,reach:number){
   for(const s of [-1,1]){
     b.box('steel',d,x+s*reach/2,y+.09,reach,.05,.07,0xb7bec1)
-    b.pole('steel',d,x+s*reach,y+.05,.17,.12,0xc6cccf)
+    b.pole('paint',d,x+s*reach,y+.05,.17,.12,0xc6cccf)
     b.pole('lamp',d,x+s*reach,y-.03,.15,.04,0xf3f7fb)
   }
 }
