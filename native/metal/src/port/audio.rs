@@ -220,6 +220,13 @@ impl RailAudio {
         self.pa.advance(now);
         self.announce();
     }
+    /// See `StationPa::upcoming`. Nothing while announcements are silent.
+    pub fn upcoming(&self, sim: &Simulation) -> Vec<(String, String, f64)> {
+        match self.latest {
+            Some(f) if f.volume > 0. && f.derailment.is_none() => self.pa.upcoming(&sim.state(), f.rate),
+            _ => Vec::new(),
+        }
+    }
     /// Once for every display frame: what the PA waits for.
     pub fn wait(&mut self, now: f64) {
         self.pa.advance(now);
