@@ -33,9 +33,9 @@
 
 ## 바깥벽
 
-대향식 승강장의 바깥쪽 끝은 역마다 다르다. 형상은 `src/scene/stations/platform-backs.ts`에 있다. 높이는 1.96m로 잡은 기둥 역명판과 2.1m 안전문을 자로 삼아 사진에서 읽은 추정값이다. 월계·진위·평택지제·봉명은 한쪽 승강장의 사진뿐이고, 반대쪽도 같은 벽으로 추정했다.
+대향식 승강장의 바깥쪽 끝은 역마다 다르다. 형상은 `src/scene/stations/platform-backs.ts`에 있다. 높이는 1.96m로 잡은 기둥 역명판과 2.1m 안전문을 자로 삼아 사진에서 읽은 추정값이다. 진위·평택지제·봉명은 한쪽 승강장의 사진뿐이고, 반대쪽도 같은 벽으로 추정했다.
 
-- **월계**: 흰 골판을 녹색 틀에 끼우고 두 칸마다 작은 창을 냈다([승강장](https://commons.wikimedia.org/wiki/File:Q490241_Wolgye_A02.jpg), [벽](https://commons.wikimedia.org/wiki/File:Q490241_Wolgye_A01.jpg)). 안전문을 달기 전 사진이다.
+- **월계**: 흰 골판을 녹색 틀에 끼우고 두 칸마다 작은 창을 냈다([승강장](https://commons.wikimedia.org/wiki/File:Q490241_Wolgye_A02.jpg), [벽](https://commons.wikimedia.org/wiki/File:Q490241_Wolgye_A01.jpg)). 안전문을 달기 전 사진이다. 어느 쪽 승강장인지 적혀 있지 않아 1번(의정부 방면)으로 추정했다. 2번(인천 방면)은 아이보리 판벽 위에 안쪽으로 기운 철망이 있고, 녹색 기둥 아래를 이음 줄이 있는 굵은 아이보리 원통이 감싼다([2018년 승강장](https://commons.wikimedia.org/wiki/File:Korail-118-Wolgye-station-platform-20181126-134020.jpg)). 원통 높이 1.95m와 지름 0.88m는 안전문에 견준 추정값이다.
 - **당정**: 벽돌 허리벽 위에 어두운 나무 살, 그 위에 녹색 틀의 기운 유리. 사진으로 본 서울 방면에만 세운다([승강장](https://m.blog.naver.com/qkrtmdwns0x/222788397422)).
 - **오산대**: 흰 타일 허리벽과 네모 창. 이 벽도 서울 방면만 확인했다([승강장](https://m.blog.naver.com/qkrtmdwns0x/222898334402)).
 - **진위·평택지제**: 다듬은 돌 허리벽, 녹색 기둥, 낮은 환기창 줄과 높은 창([진위](https://m.blog.naver.com/qkrtmdwns0x/222898373672), [평택지제 2024](https://commons.wikimedia.org/wiki/File:202403_Southbound_Line_1_Platform_of_PyeongtaekJije_Station.jpg)).
@@ -68,7 +68,9 @@
 
 도봉산의 바깥쪽 홈에는 안전문 대신 난간이 있다([승강장 2018](https://commons.wikimedia.org/wiki/File:Korail-113-Dobongsan-station-platform-20181122-124704.jpg)).
 
-회기의 1호선은 섬식 하나를 두 방향이 함께 쓴다. 두 번째 섬은 경의중앙선·경춘선 승강장이다([승강장](https://commons.wikimedia.org/wiki/File:Hoegista02.jpg)).
+회기의 1호선은 섬식 하나를 두 방향이 함께 쓴다. 두 번째 섬은 경의중앙선·경춘선 승강장이다([승강장](https://commons.wikimedia.org/wiki/File:Hoegista02.jpg)). 두 줄 기둥은 베이지 덮개를 씌운 지름 약 0.6m의 원기둥이다.
+
+명학과 신이문의 기둥은 붉은 띠 사이에 노란 띠가 있다. 명학은 역사 계단을 지난 첫 기둥만 띠 없는 굵은 원기둥이다([명학](https://commons.wikimedia.org/wiki/File:20260707_%EB%AA%85%ED%95%99%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg)). 사진에서 그 기둥의 정확한 자리는 알 수 없어 추정했다.
 
 ## 대방과 신길의 세 승강장
 

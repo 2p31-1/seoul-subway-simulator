@@ -1,4 +1,4 @@
-import type {Platform} from '../../course.ts'
+import type {Course,Platform} from '../../course.ts'
 import type {Batch,ProfilePoint} from '../geometry.ts'
 import {gapAt} from '../way.ts'
 
@@ -18,6 +18,12 @@ const paned:Record<string,Paned>={
 
 // Only the Seoul-bound wall of these two has been seen (#5961, #2023, #993).
 const northOnly=new Set(['P151','P159'])
+
+/** Running direction served by the side platform at `x`: 1 away from the head of the line. */
+export function bound(c:Course,d:number,x:number){
+  const gap=gapAt(c,d)
+  return Math.sign(gap/2-x)===Math.sign(gap)?c.dir:-c.dir
+}
 
 export function platformBack(b:Batch,id:string,x:number,s:number,a:number,z:number,f:number,roof:number,tile?:number){
   if(northOnly.has(id)&&s!==b.course.dir)return false
@@ -56,8 +62,24 @@ export function platformBack(b:Batch,id:string,x:number,s:number,a:number,z:numb
     }
     return true
   }
+  if(id==='118'&&bound(b.course,(a+z)/2,x)===1){
+    // Wolgye platform 2 (#787): ivory panels with dark joints, and a wire
+    // fence on top which leans in over the platform.
+    const top=f+2.22,q=x-s*.16,n=Math.round((z-a)/1.9),pitch=(z-a)/n
+    b.sweep('base',a,z,[[x,-1.3,.6],[x,top],[q,top],[q,f,.8]],0xe3dfd2,2)
+    b.sweep('cement',a,z,[[q-s*.02,f],[q-s*.02,f+.12],[q,f+.12]],0x8d8a82)
+    b.sweep('base',a,z,[[q-s*.004,f+1.12],[q-s*.004,f+1.135]],0x8f8b80)
+    const lean=(t:number):[number,number]=>[x-s*(.08+.5*t),top+.72*t]
+    for(let t=0;t<=1;t+=.25){const [u,h]=lean(t);b.sweep('steel',a,z,[[u,h-.012],[u-s*.012,h+.012]],0x7f8683)}
+    for(let i=0;i<=n;i++){
+      const d=Math.min(z-.05,Math.max(a+.05,a+i*pitch))
+      b.box('base',d,q-s*.004,f+1.15,.012,2.1,.035,0x7c7970)
+      b.rod('steel',b.coord(d,...lean(0)),b.coord(d,...lean(1)),.022,0x6d7472)
+    }
+    return true
+  }
   if(id==='118'){
-    // Wolgye (#27805, #3469): ribbed white sheets between green rails, with a
+    // Wolgye platform 1 (#27805, #3469; which side #27805 shows is assumed): ribbed white sheets between green rails, with a
     // small window in every other bay.
     const top=Math.min(f+2.62,roof-.1),q=x-s*.07,green=0x5f9f7e,n=Math.round((z-a)/4.8),pitch=(z-a)/n
     b.sweep('cement',a,z,[[x,-1.3,.5],[x,f+.16],[x-s*.2,f+.16],[x-s*.2,f]],0x9b9c98,2)
