@@ -120,8 +120,7 @@ export class Station {
     this.luxury=['銀座','表参道','日本橋','三越前','六本木','日比谷','大手町','新宿三丁目','東京'].includes(st.stop.name)
     this.historic=['浅草','田原町','稲荷町','上野','門前仲町','浅草橋'].includes(st.stop.name)
     this.shibuya=st.stop.code==='G01'
-    const airport=c.line.code==='Ke'&&['A10','A11'].includes(st.stop.code)
-    this.elevated=st.outside||airport||st.stop.code==='P144-1'
+    this.elevated=st.outside||st.stop.code==='P144-1'
     this.outdoor=this.elevated&&c.line.code.startsWith('K')
     this.gangnam=c.line.code==='K2'&&st.stop.code==='222'
     this.metal=['H','M','Z','E','N','I'].includes(c.line.code)

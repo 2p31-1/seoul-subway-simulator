@@ -7,6 +7,7 @@ import {Course} from '../src/course.ts'
 import {Batch} from '../src/scene/geometry.ts'
 import {fitStation,fitting} from '../src/scene/stations/fitout.ts'
 import {gapAt,proportions} from '../src/scene/way.ts'
+import {Station} from '../src/scene/station.ts'
 
 const labels={nameFor:()=>'name',exit:'exit',platform:'platform',led:'led',pole:'pole',farPole:'pole'}
 // Vertices of every mesh in station coordinates: along, across and height.
@@ -67,5 +68,22 @@ for(const [code,last,codes] of [
     }
     assert.deepEqual(blocked.slice(0,3),[],id)
     assert.ok(count>1000&&count<150000,id+' '+count)
+  }
+})
+
+test('every fitted station is modelled as an enclosed platform, not as an open one',()=>{
+  for(const code of ['Km','Ke']){
+    const {plan,tracks}=departure(db,code,0,1),course=new Course(plan.line,1,tracks)
+    for(const st of course.stations.filter(st=>fitting(course,st))){
+      const m=new Station(course,{material:()=>({}),ownSign(){},has:()=>true,tile:{tile:1.2}},st,{},null,{})
+      assert.equal(m.outdoor,false,st.stop.code)
+      // The fit-out lays its own ceiling from wall to wall.
+      const ceilings=[]
+      m.batch.sweep=(key,a,z,profile)=>{if(profile.every(([,y])=>y>m.floor+3))ceilings.push(key)}
+      m.batch.finish=()=>{}
+      for(const key of ['box','pole','rod','face','quad','wrap','pipe','block','add'])m.batch[key]=()=>{}
+      m.platform()
+      assert.ok(ceilings.length>0,st.stop.code+' has no ceiling')
+    }
   }
 })
