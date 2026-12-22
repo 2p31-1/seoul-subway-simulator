@@ -34,6 +34,7 @@ import {namwiryeStation} from './namwirye.ts'
 import {airportStation} from './airport-stations.ts'
 import {gwangmyeongStation} from './gwangmyeong.ts'
 import {jangamStation} from './dobong.ts'
+import {sinnaeStation} from './stations/sinnae.ts'
 import {dobongsanChord,dobongsanInset,dobongsanStation} from './stations/dobongsan.ts'
 import {gyeonggangStation,hallHeight} from './gyeonggang.ts'
 import {platformAccess,platformEnd} from './turnout.ts'
@@ -166,8 +167,8 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
       }else if(labels.warning){
         leaf.box('paint',mid,px,f+1.036,.033,.036,span-.106,0x9c5148)
         for(const k of [-1,1])leaf.face(labels.warning,mid,px+k*.024,f+1.38,.691,.207,k*HALF)
-        b.box('paint',mid,edge+s*.421,f+.016,.174,.014,.79,0xe5ac38)
-        for(const k of [-1,1])b.box('paint',mid+k*.187,edge+s*.571,f+.022,.069,.012,.48,0xe5ac38,s*k*.69)
+        if(b.course.line.code!=='K6')b.box('paint',mid,edge+s*.421,f+.016,.174,.014,.79,0xe5ac38)
+        if(b.course.line.code!=='K6')for(const k of [-1,1])b.box('paint',mid+k*.187,edge+s*.571,f+.022,.069,.012,.48,0xe5ac38,s*k*.69)
       }else{
         leaf.box('paint',mid,px,f+1.036,.033,kk?.09:.058,span-.106,kh?0xc03526:kk?0x4d5253:0xbfe1c8)
         // Yellow gap warning along the foot of each EverLine leaf.
@@ -296,6 +297,8 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   const gyeongwon=gyeongwonStation(b.course,st)
   const seobinggo=gyeongwon&&st.stop.code==='K112'
   if(b.course.line.code==='K7'&&st.stop.code==='709')return jangamStation(b,st,aprons[0],labels,f)
+  if(b.course.line.code==='K6'&&st.stop.code==='648')
+    return sinnaeStation(b,st,aprons[0],labels,f,b.course.surfaceLevel(st.d)-b.course.frame(st.d).y)
   if(b.course.line.code==='K7'&&st.stop.code==='710'){
     const lo=Math.min(...aprons.map(p=>p.left)),hi=Math.max(...aprons.map(p=>p.right))
     dobongsanStation(b,st,aprons,labels,f,x=>stairs(b,st,x,f,labels,false,4.9,access))

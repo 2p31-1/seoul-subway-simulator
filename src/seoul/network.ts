@@ -275,6 +275,8 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     const jungnang=labels[j].code==='K119'
     if(jungnang)siding=passJungnang?'bypass':'through'
     const jangam=line.code==='K7'&&labels[j].code==='709'
+    // One road ends at one platform inside the depot hall at Sinnae.
+    const sinnae=line.code==='K6'&&labels[j].code==='648'
     const dobongsan=line.code==='K7'&&labels[j].code==='710'
     const terminal=line.code==='Ke'&&['A10','A11'].includes(labels[j].code)
     // At Gimpo Airport the two operators share an island on each level.
@@ -291,7 +293,7 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     // 7.5 m (A-102 and A-103).
     const eightCars=gimpo||nine&&+labels[j].code>=903&&+labels[j].code<=930
     const platformLength=seobinggo?206:wangsimni?230:eungbong?240:oksu?220:eightCars?165:undefined
-    if(jangam||dobongsan||terminal||gimpo)siding=undefined
+    if(jangam||sinnae||dobongsan||terminal||gimpo)siding=undefined
     // Yongsan 3/4 and 5/6 face outwards from their respective track
     // pairs. Platforms 2–3 and 4–5 share islands, 6 has its own side.
     const yongsan=name==='용산'&&line.code.startsWith('K1')&&type!=='서울 급행'
@@ -423,7 +425,7 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     const id=labels[j].code
     const expressPair=line.code==='K1S'&&type==='서울 급행'&&(id==='P144'||id==='P153')
     const signed=expressPair?(dir===1?2:3):platformNumbers[line.code+' '+id]?.[dir===1?0:1]
-    const platform=ydp?ydpPlatform:gwangmyeong?(dir===1?5:6):jangam?1:jungnang||terminal&&labels[j].code==='A10'?(dir===1?1:2):
+    const platform=ydp?ydpPlatform:gwangmyeong?(dir===1?5:6):jangam||sinnae?1:jungnang||terminal&&labels[j].code==='A10'?(dir===1?1:2):
       line.code==='Kh'&&name==='부발'?(dir===1?3:2):noryangjin?(gyeonginFast?1:4)+(dir===1?0:1):
       name==='용산'&&line.code.startsWith('K1')?(gyeonginRoad?3:5)+(dir===1?0:1):
       river!==undefined||name==='용산'&&line.code==='Kc'||name==='남영'?dir===1?1:2:signed??(dir===1?2:1)
@@ -441,10 +443,10 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
       layout:'twin' as const,width:6.15,ground,platformDepth:ground-altitude,platform:String(platform)}
     if(gimpo)return {i,d,src:i,platformLength,side:(nine?-dir:dir) as Dir,layout:'stacked' as const,
       level:upper?'B3':'B4',ground,platformDepth:ground-altitude,width:18,platform:String(dir===1?2:1)}
-    return {i,d,siding,parallel,platformLength,src:i,side:(sindorim?(dir<0&&!innerPair?-1:1):ydp?(line.code==='K1G'?dir:-1):jangam?dir:leftDoors||island||gyeonginFast&&dir===-1?1:-1) as Dir,
-      layout:jangam||looped?'stacked' as const:island?'island' as const:'side' as const,
+    return {i,d,siding,parallel,platformLength,src:i,side:(sindorim?(dir<0&&!innerPair?-1:1):ydp?(line.code==='K1G'?dir:-1):jangam?dir:sinnae?-dir:leftDoors||island||gyeonginFast&&dir===-1?1:-1) as Dir,
+      layout:jangam||sinnae||looped?'stacked' as const:island?'island' as const:'side' as const,
       ground,railZ:rail,platformDepth:ground-altitude,platform:String(sindorim?(innerPair?3:1)+(dir===1?1:0):platform),
-      width:oksu?7.1:line.code==='K3'&&name==='옥수'?4.1:seobinggo?6.5:eungbong?5.1:river!==undefined&&name==='한남'?4.1:jangam?3.2:looped?5:jungnang?4.4:yongsan?8.7:island||siding==='behind'?9:5.8,...face}
+      width:oksu?7.1:line.code==='K3'&&name==='옥수'?4.1:seobinggo?6.5:eungbong?5.1:river!==undefined&&name==='한남'?4.1:jangam?3.2:sinnae?4.4:looped?5:jungnang?4.4:yongsan?8.7:island||siding==='behind'?9:5.8,...face}
   })
   if(line.code==='K2'||line.code==='K2S')seongsuProfile(profile,stops,labels,dir,line.code==='K2S')
   if(line.code==='Kc')yongsanProfile(profile,labels,distances,path)

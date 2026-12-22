@@ -753,6 +753,14 @@ export class Station {
           if(round)thick<=.2&&extra<.007?b.hoop(mat,d,x,h,radius+extra,thick,color):b.pole(mat,d,x,h,radius+extra,thick,color)
           else b.box(mat,d,x,h,(radius+extra)*2,thick,(radius+extra)*2,color)
         }
+        if(this.form?.collar!==undefined){
+          // A dark square recess rings the column where it meets the panels.
+          const top=f+this.form.height
+          b.box('base',d,x,top-.012,2.1,.02,2.1,this.form.collar)
+          for(const o of [-1,1]){
+            b.box('steel',d,x+o*1.05,top-.02,.05,.045,2.15,0xb9b9b5);b.box('steel',d+o*1.05,x,top-.02,2.15,.045,.05,0xb9b9b5)
+          }
+        }
         const byExit=Math.abs(d-st.d)<.01?detail.exitPostColor:undefined
         const clad=finish&&!detail.forest?finish.clad:undefined
         pole(f+height/2,height,0,clad==='brick'?'post-brick':clad==='marble'?'post-marble':clad==='tile'?round?'post-tile':'post-tile-flat':clad==='steel'||this.luxury?'steel':'base',byExit??detail.postColor??this.survey.postColor??paint)
@@ -976,7 +984,7 @@ export class Station {
       // Keep the void between slats open. Cross rails complete the grid
       // only where the reference shows an egg-crate ceiling.
       const pitch=survey.mesh?.42:.21,form=this.form
-      if(form?.ceiling)formCeiling(b,form,{a,z,f:this.floor,y,d:st.d,wall,farWall,gap,aprons:this.aprons,side:s,single:this.single,mixed:this.mixed,ceiling,
+      if(form?.ceiling)formCeiling(b,form,{a,z,f:this.floor,y,d:st.d,wall,farWall,gap,aprons:this.aprons,side:s,single:this.single,mixed:this.mixed,row:this.finish?.row===1,ceiling,
         glow:/^K[56]/.test(this.c.line.code)?this.finish?.ceiling??1:1,lights:survey.lights,stairs:[st.d-9.5,this.stairAxis,this.stairWidth]})
       if(survey.mesh||survey.louver){
         for(let x=roofMin;x<roofMax;x+=pitch){

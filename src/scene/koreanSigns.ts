@@ -719,6 +719,15 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
   }
   function header(p:Ctx,side=1,prev?:Stop,next?:Stop){
     if(everline)return everlineHeader(p,side,prev,next)
+    // Sinnae prints its own name alone, in white on the dark door head.
+    if(line.code==='K6'&&s.code==='648'){
+      p.fillStyle='#4b504c';p.fillRect(0,0,768,128)
+      badge(p,232,64,34,s.code,color)
+      label(p,s.name,346,64,66,150,white)
+      label(p,s.en,508,44,34,150,white,500)
+      label(p,stationReading(s),508,88,27,150,white,500)
+      return
+    }
     // Directional door lintels include the adjacent station numbers.
     // Keep the fare gates and exit arrows on the suspended signs.
     if(hongikRail){

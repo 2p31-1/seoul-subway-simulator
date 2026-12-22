@@ -329,6 +329,8 @@ function routeBoard(stop:Stop,hue:string,edge:number,width=1.2,height=.6):Panel{
   const py=Math.round(960*height/width),k=py/480,z=Math.min(1.25,k)
   return {width,height,px:960,py,edge,paint(p,side,prev,next){
     const {name}=stop,size=(name.length>5?68:86)*z,line=289*k
+    // The only board at Sinnae points back to Bonghwasan.
+    const head=stop.code==='648'&&!next?-side:side
     p.fillStyle=hue;p.fillRect(0,0,960,py)
     p.fillStyle=white;p.fillRect(24,24,912,py-48)
     const wide=Math.min(560,name.length*size*1.02),x=480+52*z,r=48*z,left=x-wide/2-26*z-2*r
@@ -338,12 +340,12 @@ function routeBoard(stop:Stop,hue:string,edge:number,width=1.2,height=.6):Panel{
     p.strokeStyle='#59555c';p.lineWidth=7;p.setLineDash([7,6]);p.beginPath()
     p.moveTo(68,line);p.lineTo(893,line);p.stroke();p.setLineDash([])
     pill(p,452,line-28,56,56,28,'#59555c');pill(p,459,line-21,42,42,21,white)
-    arrow(p,480+side*381,line,side,76,'#59555c')
+    arrow(p,480+head*381,line,head,76,'#59555c')
     for(const [near,o] of [[prev,-side],[next,side]] as const){
       const u=480+o*225
       pill(p,u-16,line-16,32,32,16,'#59555c')
       if(!near)continue
-      const c=near===next?ink:'#8a878c'
+      const c=near===next||head!==side?ink:'#8a878c'
       text(p,near.name,u,348*k,42*z,320,c);text(p,near.en,u,389*k,24*z,320,c,500)
       text(p,readings[near.name]??'',u,422*k,20*z,320,c,500)
     }
@@ -549,6 +551,7 @@ function metroCapsule(route:string,stop:Stop):Panel|undefined{
 export function stationPlaque(line:Line,st:Platform):Panel|undefined{
   if(line.code==='K7'&&st.stop.code==='710')return {width:1.34,height:1.12,px:960,py:800,paint:dobongsan}
   if(line.code==='K7'&&st.stop.code==='709')return wing(line.code,st)
+  if(line.code==='K6'&&st.stop.code==='648')return routeBoard(st.stop,'#a8522b',0xa8522b,1.5,1.05)
   if(st.outside)return line.code==='Kb'?{width:1.74,height:.98,px:1044,py:588,edge:0x34363a,paint:incheonOrange(st.stop)}:
     /^K2S?$/.test(line.code)?elevatedPlaque(st.stop):undefined
   if(line.code==='K7'&&!st.outside){

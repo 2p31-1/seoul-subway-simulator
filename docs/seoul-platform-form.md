@@ -176,16 +176,28 @@
 
 문이 열리는 쪽은 안전문 머리판에서 읽었다. 안전문을 보고 섰을 때 다음 역이 오른쪽이면 승강장이 열차 오른쪽, 왼쪽이면 열차 왼쪽에 있다. [불광](https://commons.wikimedia.org/wiki/File:Seoul-metro-612-Bulgwang-station-sign-20191022-120246.jpg)과 [독바위](https://commons.wikimedia.org/wiki/File:Seoul-metro-613-Dokbawi-station-sign-20191022-110122.jpg)는 왼쪽, [역촌](https://commons.wikimedia.org/wiki/File:Seoul-metro-611-Yeokchon-station-sign-20191022-105132.jpg), [연신내](https://commons.wikimedia.org/wiki/File:Seoul-metro-614-Yeonsinnae-station-sign-20191021-092056.jpg), [구산](https://commons.wikimedia.org/wiki/File:Seoul-metro-615-Gusan-station-sign-20191022-113012.jpg)은 오른쪽이다. 승강장 폭 5 m는 사진 추정이다.
 
-[새절](https://commons.wikimedia.org/wiki/File:%EC%83%88%EC%A0%88%EC%97%AD_%EB%B4%89%ED%99%94%EC%82%B0%ED%96%89_%EC%8A%B9%EA%B0%95%EC%9E%A5-2.jpg)은 두 선로 사이에 노란 기둥이 서고 그 너머에 다른 승강장이 보여 상대식으로 두었다. 안전문 머리판의 [다음 역](https://commons.wikimedia.org/wiki/File:Seoul-metro-616-Saejeol-station-sign-20191022-095820.jpg)도 오른쪽이다.
+새절은 선로가 셋인 역이다. 배치는 [지하 승강장 문서](seoul-underground-platforms.md)의 '선로가 셋인 역'에 적었다.
+
+## 금속 격자 천장과 바닥 띠
+
+| 역 | 사진에서 읽은 것 | 사진 |
+|---|---|---|
+| 5호선 목동 | 기둥 뒤쪽 천장에 네모난 금속 격자가 군데군데 있음 | [사진](https://commons.wikimedia.org/wiki/File:Mok-dong_Stn._Platform.jpg) |
+| 5호선 답십리 | 벽 의자 위 천장에서 조금 내려온 파란 격자 판 | [사진](https://commons.wikimedia.org/wiki/File:Q490841_Dapsimni_A01.jpg) |
+| 5호선 광나루 | 천장 전체가 승강장 방향으로 긴 갈색 살 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-546-Gwangnaru-station-platform-20180914-112002.jpg) |
+| 5호선 여의나루 | 기둥 옆 바닥에 승강장을 따라 이어진 짙은 돌 띠 | [사진](https://commons.wikimedia.org/wiki/File:Yeouinaru_Station_20210628_004.jpg) |
+| 6호선 대흥 | 기둥 위 천장에 어두운 네모 틀, 바닥에 밝은 돌 띠 두 줄 | [사진](https://commons.wikimedia.org/wiki/File:Daeheung_Station_Platform.JPG) |
+
+하남시청은 벽 위쪽이 둥글게 말려 천장으로 이어진다([사진](https://m.blog.naver.com/digmon2001/222314751168)). 휘는 반경 1.25 m는 추정이다. 이태원과 창신은 기둥 줄 위의 보 양쪽으로 완만한 둥근 천장이 하나씩 있다([이태원](https://commons.wikimedia.org/wiki/File:Seoul-metro-630-Itaewon-station-platform-20181126-155148.jpg), [창신](https://commons.wikimedia.org/wiki/File:Seoul-metro-637-Changsin-station-platform-20181125-154400.jpg)).
+
+격자 한 칸 0.15 m, 살 간격 0.1 m, 격자 판의 크기 3.6 m와 놓인 간격 12.4 m, 띠의 폭은 추정이다. 격자는 뚫린 살을 하나씩 만들지 않고 무늬로 그렸다.
 
 ## 남은 차이
 
-- 강동과 상일동은 실제로 승강장이 여러 개지만 모형은 섬식 하나다.
 - 신금호와 광흥창 가운데 벽의 두께와 두 승강장을 잇는 통로의 자리는 확인하지 못했다. 모형은 계단 둘레만 트여 있다.
 - 버티고개 전차선 기둥의 간격 5.6 m와 굵기는 사진에서 추정한 값이다.
 - 상일동과 장한평 바닥의 무늬 배치는 사진 속 한 부분을 보고 되풀이한 것이다.
 - 영등포시장에는 벽 위쪽이 울퉁불퉁한 바위 모양인 옛 사진이 있으나 최근 사진은 평평한 판이라 넣지 않았다.
-- 새절에는 벽을 마주 본 선로가 하나 더 있는 사진이 있다. 모형은 본선 두 선로와 상대식 승강장만 둔다.
 - 응암 승강장 일부에도 한쪽이 벽인 구간이 있으나 모형은 트인 섬식이다.
 - 마천에는 벽 일부가 인공 바위인 사진이 있으나 자리를 확인하지 못해 넣지 않았다.
 - 개롱 바닥의 칸은 분홍 타일 네 장과 회색 돌 한 줄로 그렸다. 타일 한 변 0.2 m는 추정이다.

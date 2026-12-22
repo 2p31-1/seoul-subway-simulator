@@ -577,7 +577,7 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     text(p,'갈아타는 곳',923,54,78,ink,532)
     text(p,'Transfer   换乘   乗り換え',923,124,35,ink,524)
   }):undefined
-  const warning=gaehwa||dangsan||line.code==='K2'&&code==='212'?make('warning',512,152,p=>{
+  const warning=gaehwa||dangsan||line.code==='K2'&&code==='212'||line.code==='K6'&&code==='648'?make('warning',512,152,p=>{
     p.fillStyle='#20222c';p.beginPath();p.roundRect(0,0,512,152,76);p.fill()
     p.fillStyle='#ffe174';p.fill(new Path2D('M30 112L85 29L140 112Z'))
     text(p,'!',85,87,62,'#24272c',34)
