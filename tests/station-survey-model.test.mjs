@@ -60,13 +60,13 @@ function outdoor(route,id,dir,change){
 }
 
 test('round and square post cladding and painted knee braces follow both running directions',()=>{
-  const north=stationSurvey('K1','100-3'),east=stationSurvey('K1','103')
+  const north=stationSurvey('K1','100-3'),east=stationSurvey('K2','212')
   assert.equal(north.round,true)
   assert.equal(east.round,false)
   for(const dir of [1,-1]){
     const yeoncheon=outdoor('K1','100-3',dir)
-    assert.ok(yeoncheon.pole.some(([, , , ,r,h,color])=>r===.192&&h>3&&color===north.postColor))
-    const square=outdoor('K1','103',dir)
+    assert.ok(yeoncheon.pole.some(([, , , ,r,h,color])=>r===.165&&h>3&&color===north.postColor))
+    const square=outdoor('K2','212',dir)
     assert.ok(square.box.some(([, , , ,w,h,l,color])=>w===l&&h>3&&color===east.postColor))
     assert.ok(square.rod.some(([, , ,r,color,width])=>r===.084&&width===.153&&color===east.beam))
   }
