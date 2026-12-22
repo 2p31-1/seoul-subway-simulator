@@ -68,7 +68,7 @@ import {sinchonCeiling,sinchonHall,sinchonStation} from './stations/sinchon.ts'
 import {canopies,canopyWires,pairOf,stationRoof,vendors,waitingRoom} from './stations/canopies.ts'
 import {undercroft} from './stations/undercroft.ts'
 import {neighbourRoads,bridgeSpan,neighbours} from './stations/neighbour.ts'
-import {hallLook,hallVault,hallWings,type HallLook} from './stations/over-halls.ts'
+import {hallGable,hallLook,hallVault,hallWings,type HallLook} from './stations/over-halls.ts'
 import {pungsan,stoneWalls} from './stations/pungsan.ts'
 import {sangbong,sangbongFence,sangbongJungang,sangbongIsland,sangbongWells} from './stations/sangbong.ts'
 import {uLineBoard,uLineEave,uLineHall,uLineLift,uLineRoof} from './stations/uline.ts'
@@ -1088,10 +1088,12 @@ export function stairs(b:Batch,st:Platform,x:number,f:number,labels:Signs,hub:bo
 export function overpass(b:Batch,d:number,left:number,right:number,fascia:number,inset:boolean,look?:HallLook){
   const x=(left+right)/2,span=right-left+(inset?0:2.6)
   if(look?.vault)hallVault(b,d,x,span+.6,look.vault)
+  const gable=look?.gable
+  if(look&&gable)hallGable(b,d,x,{...look,gable})
   b.box('cement',d,x,7.04,span,1.16,14.2,0x8b8984)
   b.box('base',d,x,9.69,span-.44,4.33,13.62,look?.wall??0x9c9fa1)
   b.box('paint',d,x,11.93,span+.64,.36,14.85,look?.trim??fascia)
-  for(const q of look?.vault?[]:[-.36,.36]){
+  for(const q of look?.vault||gable?[]:[-.36,.36]){
     const vent=x+q*span
     b.box('base',d,vent,12.72,2.52,1.24,4.67,0xbec0bb)
     for(let j=0;j<5;j++)b.box('steel',d,vent,12.34+j*.172,2.17,.113,4.77,0x626c70)
@@ -1102,7 +1104,7 @@ export function overpass(b:Batch,d:number,left:number,right:number,fascia:number
   }
   for(const s of [-1,1]){
     const end=d+s*6.85
-    b.box('steel',end,x,9.54,span-.65,2.5,.09,look?.glass??0x436072)
+    b.box('steel',end,x,9.54,span-.65,2.5,.09,(gable?look?.wall:look?.glass)??0x436072)
     b.box('paint',end,x,8.45,span-.43,.19,.2,0xc6c7c3)
     b.box('steel',end,x,10.13,span-.65,.066,.17,0xa7abab)
     const n=Math.floor(span/1.52)

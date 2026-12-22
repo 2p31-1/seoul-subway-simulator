@@ -5,7 +5,7 @@ import {depotOpenings,serviceWalk} from './stations/everline-yard.ts'
 import {splitSide} from './split-side.ts'
 import {gayangSiding,gayangGap} from './gayang.ts'
 import {stoneCut} from './stations/pungsan.ts'
-import {gwangunVerge} from './gwangun-verge.ts'
+import {gwangunCover,gwangunVerge} from './gwangun-verge.ts'
 import {heungseonWood} from './heungseon-wood.ts'
 import {islandPitch,seongsuCell,west,yardCell} from '../seoul/seongsu.ts'
 import {junctionTracks} from './seongsu.ts'
@@ -678,7 +678,7 @@ export function viaduct(b:Batch,a:number,z:number){
       if(joinOpenings(c,d,d+.01,s).length)continue
       const x=s<0?left(d)-2.83:right(d)+2.83
       // The main line comes down to Yeongdeungpo in the open.
-      if(upper>-.8&&!(c.line.code.startsWith('K1')&&yard.stop.code==='139')&&!walledCut(c,d)&&!stoneCut(c,d)){
+      if(upper>-.8&&!(c.line.code.startsWith('K1')&&yard.stop.code==='139')&&!walledCut(c,d)&&!stoneCut(c,d)&&!gwangunCover(c,d,s)){
         b.box('cement',d,x,(upper-.8)*.5,.38,upper+1.6,span,ilsan?cutting.wall:0xe3dccd)
         b.box(ilsan?'cement':'column',d,x,upper+.45,.46,.78,span,ilsan?cutting.cap:0xc3beb2)
         b.box('steel',d,x,upper+.89,.44,.09,span,0x52565a)
