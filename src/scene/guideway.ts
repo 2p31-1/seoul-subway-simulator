@@ -1,5 +1,5 @@
 import type {Batch,ProfilePoint} from './geometry.ts'
-import {crossovers,walkwayRuns} from './stations/everline-yard.ts'
+import {crossovers,depotTriangle,walkwayRuns} from './stations/everline-yard.ts'
 import {gapAt} from './way.ts'
 import {railCentre} from './turnout.ts'
 
@@ -60,6 +60,7 @@ export function guidewayDeck(b:Batch,a:number,z:number,axis:(d:number)=>number,s
     for(const s of [-1,1])b.sweep('paint',p,q,[[s*.3-.025,.504],[s*.3+.025,.504]],0xcdb95e,1,2.5,mid)
   }
   crossovers(b,a,z,railCentre(b.course.line.train.gauge))
+  depotTriangle(b,a,z,railCentre(b.course.line.train.gauge))
 }
 /** EverLine supply rail under a pale cover. Between stations it runs beside the
  * parapet (Jt-wJk5vgaQ and RPyeaOIIqRE). The 1.5 m offset is an estimate. */
