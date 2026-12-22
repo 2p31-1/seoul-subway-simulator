@@ -234,9 +234,8 @@ test('the railing moves to the loop when trains stop at the inner tracks',()=>{
 })
 
 test('post tiles stay near 0.1 by 0.2 m on every post size',()=>{
-  for(const [route,id] of [['K5','527'],['K7','725'],['K3','349']]){
-    // The last one ends at a low ceiling.
-    const {shafts}=furnish(route,id,1),post=shafts.find(p=>p.key==='post-tile')
+  for(const [route,id] of [['K5','527'],['K7','720'],['K3','342']]){
+    const {posts}=furnish(route,id,1),post=posts.find(p=>p.key==='post-tile')
     assert.ok(post,route)
     // Four tiles to a repeat.
     const uv=[...post.shape.getAttribute('uv').array]

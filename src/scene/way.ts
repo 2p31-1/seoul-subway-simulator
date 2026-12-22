@@ -884,7 +884,7 @@ function trackSpan(b:Batch,a:number,z:number){
     for(const d of [junction.start,junction.end])if(d>a&&d<z)split.push(d)
     junctionTracks(b,junction,a,z)
   }
-  for(const d of [...saetgangCuts(c),...westernVaults(c).flat(),...cityVaults(c).flat()]){
+  for(const d of [...saetgangCuts(c),...cityVaults(c).flat(),...westernVaults(c).flat()]){
     if(d>a&&d<z)split.push(d)
     if(d>=a&&d<z)saetgangPortal(b,d)
   }

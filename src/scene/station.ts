@@ -7,7 +7,7 @@ import {fretKey,twinSeats,octagonBench,plasticSeats,ringSeats,slabSeats,wallSeat
 import {stationKey} from './stations/ansan-line.ts'
 import {floorPattern,layFloor} from './stations/line-floors.ts'
 import {paintWall,wallPattern} from './stations/wall-patterns.ts'
-import {bucketSeats,columnHead,doorwayMarks,finishPitch,floorFinish,platformFinish,railwayOpen,secondPhase,slabBench,tactileTint,throughRail,steelStools,loopBench,tileShaft,wallLight,type Finish} from './platform-finish.ts'
+import {bucketSeats,columnHead,doorwayMarks,finishPitch,floorFinish,platformFinish,railwayOpen,secondPhase,slabBench,tactileTint,throughRail,steelStools,loopBench,tileShaft,postLight,wallLight,type Finish} from './platform-finish.ts'
 import {centreBoards,centreWall,wallHalf} from './stations/centre-wall.ts'
 import {elevated,finish,lineTwoLook,repeats,stairAxis} from './stations/line2-finish.ts'
 import {agedYellow,edgeCeiling,formBetween,formCeiling,formDado,formFloor,formOuter,formPiers,formSpine,escalator,formStep,liftWidth,wallRuns,platformForm,type Form} from './stations/platform-form.ts'
@@ -993,7 +993,7 @@ export class Station {
         const skin=byExit??detail.postColor??this.survey.postColor??paint
         const stone=plastic?.octagon
         if(stone)stoneColumn(b,d,x,f,f+(this.form?.height??3.3),detail.postColor??this.survey.postColor??paint)
-        else if(clad==='tile'||clad==='small'&&!round)b.place(tileShaft(radius,shaft,round),round?'post-tile':'post-tile-flat',d,x,f+shaft/2,radius*2,shaft,radius*2,skin)
+        else if(clad==='tile'||clad==='small'&&!round)b.place(tileShaft(radius,shaft,round),round?'post-tile':'post-tile-flat',d,x,f+shaft/2,radius*2,shaft,radius*2,/^K[56]/.test(this.c.line.code)?new T.Color(skin).multiplyScalar(postLight):skin)
         else pole(f+shaft/2,shaft,0,plastic?.spiral&&round?spiralKeys[plastic.spiral]:clad==='small'?'post-small':clad==='brick'?'post-brick':clad==='marble'?'post-marble':clad==='stone'?'post-stone':clad==='reed'?'post-reed':clad==='steel'||this.luxury?'steel':'base',skin)
         if(stone){
           // The stone already carries its joints, plinth and head.
@@ -1357,8 +1357,8 @@ export class Station {
       const pitch=survey.mesh?.42:.21,form=this.form
       if(form?.ceiling)formCeiling(b,form,{a,z,f:this.floor,y,d:st.d,wall,farWall,gap,aprons:this.aprons,side:s,single:this.single,mixed:this.mixed,dir:this.c.dir,row:this.finish?.row===1,ceiling,
         walls:this.details.map((v,i)=>(this.finish&&wallPattern(this.c.line.code,st.stop.code,i?-this.c.dir:this.c.dir))?.tile??v.tile??survey.tile??this.palette[0]),
-        glow:this.finish?.ceiling??1,lights:survey.lights,columns:s>0?Math.max(.4,gap/2-this.edge-2.5):0,stairs:[st.d-9.5,...this.stairWell],
-        openings:holes.length?{well:[st.d-9.8,well?.[1]??st.d-.1],spans:holes}:undefined})
+        glow:this.finish?.ceiling??1,lights:survey.lights,columns:s>0?Math.max(.4,gap/2-this.edge-2.5):0,
+        well:[st.d-9.8,well?.[1]??st.d-.1],holes:holes.length?holes:[[this.stairWell[0]-this.stairWell[1]/2-.1,this.stairWell[0]+this.stairWell[1]/2+.1]]})
       if(survey.mesh||survey.louver){
         for(let x=roofMin;x<roofMax;x+=pitch){
           const panel=this.details?.[x>this.platformAxis?1:0].ceiling??ceiling

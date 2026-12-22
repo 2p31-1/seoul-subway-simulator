@@ -95,7 +95,7 @@ test('a wall down the middle leaves both aisles and the stairs open',()=>{
     assert.ok(m.side>0,id)
     m.platform()
     const walls=[],posts=[]
-    b.pole=(key,d,x,y,r)=>r>.3&&posts.push(x);b.box=b.face=b.wrap=b.rod=()=>{}
+    b.pole=(key,d,x,y,r)=>r>.3&&posts.push(x);b.place=(shape,key,d,x)=>key.startsWith('post')&&posts.push(x);b.box=b.face=b.wrap=b.rod=()=>{}
     b.sweep=(key,a,z,points)=>points[0][1]===m.floor&&Math.abs(Math.abs(points[0][0]-m.gap/2)-.9)<.01&&walls.push({a:a-st.d,z:z-st.d,x:points[0][0]})
     m.furniture()
     assert.equal(walls.length,4,id);assert.equal(posts.length,0,id+' columns')
@@ -236,6 +236,7 @@ test('the yellow path runs between doors and columns, only where the platform is
     const lanes=[],posts=[]
     b.sweep=(key,a,z,points,color)=>{if(color===0xd9a24a)lanes.push({a:a-st.d,z:z-st.d,x:(points[0][0]+points[1][0])/2})}
     b.pole=(key,d,x,y,r,h)=>{if(h>2.5&&r>.5)posts.push({d:d-st.d,x,r})}
+    b.place=(shape,key,d,x,y,w,h)=>{if(key.startsWith('post'))b.pole(key,d,x,y,w/2,h)}
     m.platform();m.furniture()
     assert.ok(lanes.length>=8&&posts.length>4,tag)
     for(const s of [-1,1]){
@@ -260,6 +261,7 @@ test('guiding paths stay clear of the columns and off the platform edge',()=>{
     const lanes=[],posts=[],post=(d,x,r)=>posts.push({d:d-st.d,x,r})
     b.sweep=(key,a,z,points,c)=>{if(key==='base'&&c===color&&points[0][1]<m.floor+.03)lanes.push({a:a-st.d,z:z-st.d,x:(points[0][0]+points[1][0])/2})}
     b.pole=b.octagon=(key,d,x,y,r,h)=>{if(h>2.5&&r>.3)post(d,x,r)}
+    b.place=(shape,key,d,x,y,w,h)=>{if(key.startsWith('post'))b.pole(key,d,x,y,w/2,h)}
     b.box=(key,d,x,y,w,h)=>{if(h>2.5&&w>.5&&w<1.2)post(d,x,w/2)}
     m.platform();m.furniture()
     assert.ok(lanes.length,tag)
@@ -274,7 +276,7 @@ test('ceilings leave a hole for every flight that goes on through the slab',()=>
     const form=platformForm(route,ids[0]),sweeps=[]
     const b=new Proxy({kit:{has:()=>true},course:{line:{}},coord:()=>({}),sweep:(_k,a,z,points)=>sweeps.push({a,z,points})},{get:(t,k)=>t[k]??(()=>{})})
     formCeiling(b,form,{a:-60,z:60,f:1.13,y:6.05,d:0,wall:-7.6,farWall:11.1,gap:3.5,side:-1,single:false,ceiling:0xffffff,walls:[0xffffff,0xffffff],glow:1,
-      aprons:[{left:-7.6,right:-1.6,fence:-1.6},{left:5.1,right:11.1,fence:5.1}],stairs:[-9.5,-6.34,1.64],openings:{well,spans}})
+      aprons:[{left:-7.6,right:-1.6,fence:-1.6},{left:5.1,right:11.1,fence:5.1}],well,holes:spans})
     const lid=sweeps.filter(s=>s.z-s.a>1&&s.points.every(p=>p[1]>3.8&&p[1]<6))
     assert.ok(lid.length>1,ids[0])
     for(const {a,z,points} of lid)for(const [lo,hi] of spans){
