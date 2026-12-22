@@ -17,7 +17,7 @@ import {aerial,hanSupport,overhead,support,supports} from './catenary.ts'
 import {hanLayout,hanSiding,onHan} from './han.ts'
 import {line1Lineside} from './line1-lineside.ts'
 import {dangsanRail,jamsilRail,pickets} from './stations/line2-rails.ts'
-import {dangsanWall,verge,grassClump,trimGrass} from './verge.ts'
+import {bareEdges,dangsanWall,verge,grassClump,trimGrass} from './verge.ts'
 import {ballast,trackBed,lineOneSleeper} from './ballast.ts'
 import * as T from 'three'
 import {platformEnd,platformReach,railCentre,swapLength,switches,turnoutEnd} from './turnout.ts'
@@ -648,9 +648,11 @@ export function viaduct(b:Batch,a:number,z:number){
       }
       return
     }
-    b.sweep('cement',a,z,[[edge,-.4,.7],[edge,.83],[edge+side*.23,.83],[edge+side*.23,-.4]],0xdadbd7,2,2.5,x0)
-    for(const y of [1.02,1.23])b.sweep('steel',a,z,[[edge,y-.03],[edge,y+.03],[edge+.04,y+.03]],0xbec6c6,1,2,x0)
-    interval(a,z,2.4,d=>b.box('steel',d,x0(d)+edge,1.02,.05,.5,.05,0x6b7073))
+    for(const [u,v] of c.line.code.startsWith('K')&&!riverSpan?bareEdges(c,a,z,side):[[a,z]]){
+      b.sweep('cement',u,v,[[edge,-.4,.7],[edge,.83],[edge+side*.23,.83],[edge+side*.23,-.4]],0xdadbd7,2,2.5,x0)
+      for(const y of [1.02,1.23])b.sweep('steel',u,v,[[edge,y-.03],[edge,y+.03],[edge+.04,y+.03]],0xbec6c6,1,2,x0)
+      interval(u,v,2.4,d=>b.box('steel',d,x0(d)+edge,1.02,.05,.5,.05,0x6b7073))
+    }
   }
   for(const side of [-1,1]){
     const x0=side===-1?left:right

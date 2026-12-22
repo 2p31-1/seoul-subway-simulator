@@ -4,7 +4,7 @@ import {MeshBasicMaterial} from 'three'
 import db from '../public/data/seoul.json' with {type:'json'}
 import {Course} from '../src/course.ts'
 import {departure} from '../src/seoul/network.ts'
-import {barriers,routeBarriers} from '../src/scene/verge.ts'
+import {bareEdges,barriers,routeBarriers} from '../src/scene/verge.ts'
 import {trackSection} from '../src/scene/way.ts'
 import {sections,dangsan} from '../src/seoul/noise.ts'
 
@@ -49,6 +49,18 @@ test('line 2 branch and bridge remain separate; section export is finite',()=>{
     assert.ok(routeBarriers(c).some(r=>r.style==='greenMesh'&&r.side*c.layoutSign(r.first)===dir))
     assert.ok(!routeBarriers(c).some(r=>r.style==='teal'))
   }
+  // The depot lies on the left of trains running from Sindap to Yongdap.
+  const c=course('K2S',-1,'신답'),from=c.stations.find(s=>s.stop.name==='신답')
+  const to=c.stations.find(s=>s.stop.name==='용답')
+  for(const [t,style] of [[.1,'masonry'],[.2,'greyTall'],[.5,'curb']]){
+    const d=from.d+(to.d-from.d)*t
+    assert.deepEqual(barriers(c,d-1,d+1).filter(r=>r.side*c.layoutSign(d)<0).map(r=>r.style),[style])
+  }
+  // Two kinds of wall meet here. No parapet is left standing beside them.
+  const seam=from.d+(to.d-from.d)*.14,left=-c.layoutSign(seam)
+  assert.deepEqual(bareEdges(c,seam-20,seam+20,left),[])
+  const end=from.d+(to.d-from.d)*.93,[gap]=bareEdges(c,end-10,end+10,left)
+  assert.ok(Math.abs(gap[0]-end)<1&&gap[1]===end+10)
   assert.equal(dangsan[120][0],0)
   assert.ok(dangsan[226][0]<dangsan[230][0]&&dangsan[230][1]===0&&dangsan[236][2]>8)
   assert.doesNotMatch(JSON.stringify(sections),/null/)

@@ -282,6 +282,17 @@ export function grassClump(b:Batch,d:number,x:number,y:number,height:number,rng:
   b.place(tuft,'blade',d,x,y-.025,width,height,width,tint(rng()<.21?0xad9054:0x73813b,.62+.49*rng()),rng()*6)
 }
 
+/** Stretches of [a,z] without a surveyed wall, where the plain parapet stands. */
+export function bareEdges(c:Course,a:number,z:number,side:number):[number,number][]{
+  const gaps:[number,number][]=[];let from=a
+  for(const r of barriers(c,a,z).filter(r=>!r.side||r.side===side).sort((p,q)=>p.first-q.first)){
+    if(r.first-from>.05)gaps.push([from,Math.min(r.first,z)])
+    from=Math.max(from,r.last)
+  }
+  if(z-from>.05)gaps.push([from,z])
+  return gaps
+}
+
 export function verge(b:Batch,a:number,z:number,side:number,axis:(d:number)=>number,deck=false){
   const runs=barriers(b.course,a-3,z+3).filter(run=>!run.side||run.side===side)
   for(const run of runs)if(run.a<z&&run.z>a)
