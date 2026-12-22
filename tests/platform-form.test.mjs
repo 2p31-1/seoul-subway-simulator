@@ -6,6 +6,7 @@ import {departure,seoulNetwork} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
 import {Station} from '../src/scene/station.ts'
 import {formFloor,platformForm} from '../src/scene/stations/platform-form.ts'
+import {transferOpening} from '../src/scene/stations/transfer-stairs.ts'
 import {gapAt} from '../src/scene/way.ts'
 
 test('each platform form names one real station',()=>{
@@ -220,5 +221,34 @@ test('guiding paths stay clear of the columns and off the platform edge',()=>{
     m.platform();m.furniture()
     assert.ok(lanes.length,tag)
     for(const l of lanes)for(const p of posts)if(p.d>l.a&&p.d<l.z)assert.ok(Math.abs(p.x-l.x)>p.r+.15,tag+' '+[l.x,p.x,p.r].map(v=>v.toFixed(2)))
+  }
+})
+
+test('nothing covers the stairs down to another line, and no column blocks them',()=>{
+  const ids=rows.filter(r=>r.down!==undefined).flatMap(r=>r.ids.map(id=>[r.route,id]))
+  assert.ok(ids.length)
+  for(const [route,id] of ids)for(const dir of [1,-1]){
+    const {plan,tracks}=departure(db,route,dir===1?0:db[route].stops.length-1,dir)
+    const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code===id)
+    const m=new Station(course,{has:()=>true,material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{}),b=m.batch,tag=id+' '+dir
+    for(const part of [b,m.slideA,m.slideB,m.steps])part.add=()=>{}
+    const o=transferOpening(platformForm(route,id),st.d,dir),mid=m.gap/2,f=m.floor
+    assert.ok(o.from>st.d-st.half+8&&o.to<st.d+st.half-8,tag)
+    const flat=[],posts=[]
+    b.sweep=(key,a,z,points)=>{if(z>o.from+.05&&a<o.to-.05)flat.push({key,points})}
+    b.pole=(key,d,x,y,r,h)=>{if(h>2.5)posts.push({d,x,r})}
+    b.place=(shape,key,d,x,y,w,h)=>b.pole(key,d,x,y,w/2,h)
+    b.box=(key,d,x,y,w,h,l)=>{
+      if(h>2.5)posts.push({d,x,r:w/2})
+      else if(y>f+.1&&y<f+2&&w>.2)assert.ok(d+l/2<o.from+.1||d-l/2>o.to-.1||Math.abs(x-mid)>w/2+1||Math.abs(d-o.end)<.1,tag+' '+key+' '+(d-st.d).toFixed(1))
+    }
+    m.platform();m.furniture()
+    // Track bed, slab and paving all stop at the edges of the opening.
+    for(const {key,points} of flat)for(let i=1;i<points.length;i++){
+      const [p,q]=[points[i-1],points[i]]
+      if(p[1]>f+.05||Math.abs(p[1]-q[1])>.3)continue
+      assert.ok(Math.max(p[0],q[0])<=mid-o.half+.01||Math.min(p[0],q[0])>=mid+o.half-.01,tag+' '+key+' '+[p,q])
+    }
+    for(const p of posts)if(p.d>o.from-1.5&&p.d<o.to)assert.ok(Math.abs(p.x-mid)>o.half+p.r,tag+' '+(p.d-st.d).toFixed(1))
   }
 })

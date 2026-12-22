@@ -181,5 +181,6 @@
  {"route":"K7","ids":["742"],"lane":"#c99a4e","laneSides":1.7},
  {"route":"K8","ids":["822"],"between":"#cfc6b6","betweenBand":"#d2487e"},
  {"route":"K7","ids":["750"],"lane":"#c99a4e","laneSides":1.7},
- {"route":"K7","ids":["760"],"width":7}
+ {"route":"K7","ids":["760"],"width":7},
+ {"route":"K8","ids":["820"],"down":38}
 ]
