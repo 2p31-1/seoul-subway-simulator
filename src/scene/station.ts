@@ -4,8 +4,9 @@ import {plasticSeats,ringSeats} from './stations/plastic-seats.ts'
 import {paintWall,wallPattern} from './stations/wall-patterns.ts'
 import {bucketSeats,doorwayMarks,finishPitch,platformFinish,railwayOpen,slabBench,tileShaft,loopBench,type Finish} from './platform-finish.ts'
 import {centreBoards,centreWall,wallHalf} from './stations/centre-wall.ts'
+import {stairWalls} from './stations/stair-walls.ts'
 import {hallAt,hallFloor,wideHall} from './stations/wide-hall.ts'
-import {transferOpening,transferStairs} from './stations/transfer-stairs.ts'
+import {pitAt,transferOpening,transferStairs,type Pit} from './stations/transfer-stairs.ts'
 import {elevated,finish,lineTwoLook,repeats,stairAxis} from './stations/line2-finish.ts'
 import {edgeCeiling,formBetween,formCeiling,formDado,formFloor,formOuter,formPiers,escalator,formStep,liftWidth,platformForm,wallRuns,type Form} from './stations/platform-form.ts'
 import {nineStation} from './nine-station.ts'
@@ -280,11 +281,11 @@ export class Station {
       const detail=side>0&&!['outer','middle','beside'].includes(st.siding!)?platformDetails(this.c.line.code,st.stop.code,0):
         this.details[(left+right)/2>this.platformAxis?1:0]
       const base=this.gyeongin?-.59:-.39
-      const down=this.downStairs,mid=(left+right)/2
+      const down=this.pits.find(p=>p.x>left&&p.x<right)
       // The base stops on both sides of stairs that lead down.
       if(down)for(const s of [-1,1]){
-        const e=s<0?left:right
-        b.sweep('cement',down.from,down.to,[[e,base,.17],[e,.37,.38],[e-s*.135,f-.15,.54],[mid+s*down.half,f-.15,.54]],0xa4a39d,2)
+        const e=s<0?left:right,q=down.x+s*down.half
+        if((e-q)*s>.3)b.sweep('cement',down.from,down.to,[[e,base,.17],[e,.37,.38],[e-s*.135,f-.15,.54],[q,f-.15,.54]],0xa4a39d,2)
       }
       if(!suspended)for(const [a1,z1] of down?[[a,down.from],[down.to,z]]:[[a,z]])b.sweep('cement',a1,z1,[[left,base,.17],[left,.37,.38],[left+.135,f-.15,.54],[right-.135,f-.15,.54],[right,.37,.38],[right,base,.17]],0xa4a39d,2)
       const floor=(start:number,end:number,l:number,r:number)=>{
@@ -314,7 +315,7 @@ export class Station {
         floor(start,z,left,right)
       }else if(down){
         floor(a,down.from,left,right);floor(down.to,z,left,right)
-        floor(down.from,down.to,left,mid-down.half);floor(down.from,down.to,mid+down.half,right)
+        floor(down.from,down.to,left,down.x-down.half);floor(down.from,down.to,down.x+down.half,right)
       }else floor(a,z,left,right)
       const hall=left===wall||right===farWall?hallAt(this.form,st.d,left===wall?wall:farWall,left===wall?1:-1,this.c.dir):undefined
       if(hall)hallFloor(hall,floor)
@@ -324,7 +325,7 @@ export class Station {
         b.sweep('granite',a,z,[[x+fence*.05,f+.004],[x+fence*1.5,f+.004]],look.border,1.6,1.55,undefined,floorLight)
       }
       if(this.form)for(const [a1,z1] of down?[[a,down.from],[down.to,z]]:[[a,z]])formFloor(b,this.form,a1,z1,left,right,f,[left===wall?.02:1.02,right===farWall?.02:1.02],[st.d-9.5,...this.stairWell],this.side<0?left===wall?[right-(this.form.row??2.35),-1]:[left+(this.form.row??2.35),1]:undefined)
-      if(this.form&&down)for(const s of [-1,1])formFloor(b,{...this.form,lane:undefined},down.from,down.to,s<0?left:mid+down.half,s<0?mid-down.half:right,f,s<0?[1.02,.11]:[.11,1.02])
+      if(this.form&&down)for(const s of [-1,1])formFloor(b,{...this.form,lane:undefined},down.from,down.to,s<0?left:down.x+down.half,s<0?down.x-down.half:right,f,s<0?[1.02,.11]:[.11,1.02])
       if(this.finish?.inlay&&!this.outdoor){
         // Dark granite bands cross the platform at every column.
         const color=parseInt(this.finish.inlay.slice(1),16)
@@ -334,8 +335,9 @@ export class Station {
       for(const s of [-1,1]){
         if((geumjeong||detail.forest||look)&&fence===s)continue
         const x=s<0?left+.3:right-.3
-        // The line along the wall breaks off where a hall opens behind.
-        for(const [a1,z1] of hall&&Math.abs(x-hall.wall)<.4?[[a,hall.from],[hall.to,z]]:[[a,z]])b.sweep('paint',a1,z1,[[x-.025,f+.003],[x+.025,f+.003]],0xebe7d6)
+        // The line along the wall breaks off at a hall or an opening.
+        const gap=hall&&Math.abs(x-hall.wall)<.4?hall:down&&Math.abs(x-down.x)<down.half?down:undefined
+        for(const [a1,z1] of gap?[[a,gap.from],[gap.to,z]]:[[a,z]])b.sweep('paint',a1,z1,[[x-.025,f+.003],[x+.025,f+.003]],0xebe7d6)
       }
       for(const s of [-1,1]){
         if(this.gayang)continue
@@ -402,9 +404,13 @@ export class Station {
       b.sweep('cement',a,z,[[-e,-1.36],[-e,-.42],[gap+e,-.42],[gap+e,-1.36]],0x767771,2.2)
     }else{
       // The stairs to another line pass below the bed between the tracks.
-      const down=this.downStairs
-      for(const [a1,z1] of down?[[a,down.from],[down.to,z]]:[[a,z]])b.sweep('bed',a1,z1,[[wall,-.41],[farWall,-.41]],0x4f4e4c,2.8)
-      if(down)for(const [l,r] of [[wall,gap/2-down.half],[gap/2+down.half,farWall]])b.sweep('bed',down.from,down.to,[[l,-.41],[r,-.41]],0x4f4e4c,2.8)
+      let start=a
+      for(const p of [...this.pits].sort((p,q)=>p.from-q.from)){
+        b.sweep('bed',start,p.from,[[wall,-.41],[farWall,-.41]],0x4f4e4c,2.8)
+        for(const [l,r] of [[wall,p.x-p.half],[p.x+p.half,farWall]])b.sweep('bed',p.from,p.to,[[l,-.41],[r,-.41]],0x4f4e4c,2.8)
+        start=p.to
+      }
+      b.sweep('bed',start,z,[[wall,-.41],[farWall,-.41]],0x4f4e4c,2.8)
     }
     if(this.outdoor||this.gayang)return
     if(this.nine)return nineStation(b,st,this.aprons,this.labels,a,z,f,y,wall,farWall,(d,x,s)=>this.bench(d,x,s))
@@ -418,9 +424,7 @@ export class Station {
     // The wall of a station can step forward past the stairs.
     const runs=[...wallRuns(this.form,a,z,st.d,wall,1,this.c.dir),...wallRuns(this.form,a,z,st.d,farWall,-1,this.c.dir)]
     for(const [x,sign,a,z] of runs){
-      const detail=this.details[sign>0?0:1]
-      const pattern=this.finish&&wallPattern(this.c.line.code,st.stop.code,sign>0?this.c.dir:-this.c.dir)
-      const wallKind=pattern?.wall??this.finish?.wall
+      const {detail,pattern,kind:wallKind}=this.wallLook(sign)
       const wallMat=wallKind?`wall-${wallKind}` as const:this.wallFinish()
       const beside=this.single?sign===-side:this.mixed?sign<0:side<0
       if(beside&&(this.single||!this.stacked)&&(this.finish||detail.bench!==undefined||detail.benchSeatCount)){
@@ -907,6 +911,10 @@ export class Station {
     }
     this.stairs(stairs,this.stairAxis)
     if(down)transferStairs(b,down,center,f,y,this.labels.transferDown??this.labels.exit)
+    else for(const p of this.pits){
+      const {detail,pattern,kind}=this.wallLook(p.x<this.platformAxis?1:-1),wall=kind?`wall-${kind}` as const:this.wallFinish()
+      transferStairs(b,p,p.x,f,y,undefined,{wall,tile:kind?finishPitch[`wall-${kind}`]:1,color:pattern?.tile??detail.tile??this.survey.tile??tiles,glass:0x8fb0a8,bare:p.x<this.platformAxis?-1:1})
+    }
     if(finish?.cabinet)for(const near of [-25.85,30.55]){
       const o=isle&&!this.single?near:this.lockerBay(near)
       if(Math.abs(o)+2>=st.half)continue
@@ -987,12 +995,22 @@ export class Station {
   }
   /** Stairs down to another line, on islands between the two tracks only. */
   private get downStairs(){
-    return this.side>0&&!this.single?transferOpening(this.form,this.st.d,this.c.dir):undefined
+    return this.side>0&&!this.single?transferOpening(this.form,this.st.d,this.c.dir,this.gap/2):undefined
+  }
+  /** Openings in the floor, also those beside the wall of a side platform. */
+  private get pits():Pit[]{
+    const {form,st,wall,farWall,c:{dir}}=this
+    return [this.downStairs,...this.side<0?[pitAt(form,st.d,wall,1,dir),pitAt(form,st.d,farWall,-1,dir)]:[]].filter(p=>p!==undefined)
   }
   /** Centre and width of the opening in the ceiling, with the escalators. */
   private get stairWell():[number,number]{
     const lift=this.form?.lift?liftWidth:0
     return this.onIsland?[this.stairAxis,this.stairWidth+lift*2]:[this.stairAxis-lift/2,this.stairWidth+lift]
+  }
+  /** Finish of the wall on the near side of the station or on the far one. */
+  private wallLook(sign:number){
+    const pattern=this.finish&&wallPattern(this.c.line.code,this.st.stop.code,sign>0?this.c.dir:-this.c.dir)
+    return {detail:this.details[sign>0?0:1],pattern,kind:pattern?.wall??this.finish?.wall}
   }
   private stairs(d:number,x:number){
     const {batch:b,floor:f,y}=this
@@ -1019,6 +1037,12 @@ export class Station {
       b.rod('steel',b.coord(d,xx-inset,f+.82),b.coord(d+count*.292,xx-inset,y+.82),.038,0xddd5c8)
       if(open)b.rod('steel',b.coord(d,xx,f+.5),b.coord(d+count*.292,xx,y+.5),.02,0xc4c6c4)
       else b.rod('strip',b.coord(d,xx-o*.059,f+.39),b.coord(d+count*.292,xx-o*.059,y+.39),.018,0xffe7ad)
+    }
+    if(open){
+      const {detail,pattern,kind}=this.wallLook(1),wall=kind?`wall-${kind}` as const:this.wallFinish()
+      const tile=kind?finishPitch[`wall-${kind}`]:b.kit.tile[wall as keyof typeof b.kit.tile]
+      stairWalls(b,{d,lo:axis-span/2,hi:axis+span/2,sides:this.onIsland?[-1,1]:[1],door:this.onIsland?0:-1,count,f,y,
+        wall,tile,color:pattern?.tile??detail.tile??this.survey.tile??this.palette[0],origin:this.origin(tile)})
     }
     const board=Math.min(width,2.14)
     b.box('rubber',d-.48,x,top-.7,board+.29,.56,.14,0x22252a)
