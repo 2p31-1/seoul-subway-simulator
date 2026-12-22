@@ -76,8 +76,7 @@ export function maglevStation(s:Shed,stairs:(x:number)=>void,bench:(d:number,x:n
     const mid=d+pitch/2
     for(let j=0;j<n;j++){
       const x=at(j),y=roofHeight(s,x)-.1,q=at(j+1),h=roofHeight(s,q)-.1
-      const inner=Math.abs((x+q)/2-c)<4.7
-      const lit=form.dome?inner&&Math.abs(mid-st.d)<13:form.light>0
+      const lit=form.dome?((mid-st.d)/13)**2+(((x+q)/2-c)/4.7)**2<1:form.light>0
       if(!lit)continue
       const l=form.dome?pitch-.5:form.light
       beam(b,daylight,mid,x,y,q,h,.03,l,0xf2f4ee)
