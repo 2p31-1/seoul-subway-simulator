@@ -85,7 +85,9 @@ function splitAt(c:Course,d:number){
 }
 const islandWidth=(c:Course,d:number)=>{
   const s=c.nearest(d)
-  const length=platformReach(c,s,d-s.d)
+  // Both guideways at Terminal 1 leave the dome through mouths of their own
+  // and only close in beyond them (photos 55734 and 55735).
+  const length=c.line.code==='Kp'&&s.stop.code==='101'?82:platformReach(c,s,d-s.d)
   // The roads at Gaehwa close up before the scissors 174 m from the stop.
   const taper=c.line.code==='K9'&&s.stop.code==='901'?64:85
   return (clamp(s.width||8,7.4,11.4)-.92)*(1-smoothstep(length,length+taper,Math.abs(d-s.d)))
