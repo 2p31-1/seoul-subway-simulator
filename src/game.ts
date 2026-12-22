@@ -16,8 +16,13 @@ export interface Host {
   full:()=>void
   sound:()=>void
   vehicles:()=>{vehicles:Vehicle[];now:number}
+  /** Keep this moment to go on from later, or if undefined none any more. */
+  keep?:(sim:Simulation|undefined,look:Look)=>void
+  /** The moment to begin with, standing still. */
+  saved?:Saved
 }
-import {flightKeys,type FlightMode} from './scene/flight.ts'
+import {restore,settle,type Look,type Saved} from './seoul/saved.ts'
+import {flightKey,type FlightMode} from './scene/flight.ts'
 export type CameraType=FlightMode|'cab'|'passenger'|'window'|'exterior'|'front'|'side'|'top'|'scene'
 
 import {loadTracks,Course,type Tracks} from './course.ts'
@@ -47,17 +52,54 @@ export class Game {
   private stage:'loading'|'on'|'pause'|'route'|'chart'|'finish'|'off'='loading'
   private keys=new Set<string>()
   private flightTouches=new Map<number,string>()
+  /** Pressed since the last frame. A quick tap may be over before the next. */
+  private flightTaps=new Set<string>()
+  /** How often each was pressed since the last frame, and what that frame held. */
+  private flightPresses=new Map<string,number>()
+  private flightWas=new Set<string>()
   private clearInput(){
     this.world?.releaseMouse()
     this.keys.clear()
     this.hold.release()
     this.hud?.touch?.cancel()
     this.flightTouches.clear()
+    this.flightTaps.clear()
+    this.flightPresses.clear()
   }
   private flyingHeld=(key:string)=>{
-    for(const code of this.keys)if(flightKeys[code]===key)return true
-    for(const held of this.flightTouches.values())if(held===key)return true
+    if(this.flightTaps.has(key))return true
+    for(const code of this.keys)if(flightKey(this.world.mode,code)===key)return true
+    for(const held of this.flightTouches.values())if(held.split(' ').includes(key))return true
     return false
+  }
+  /** People take off and land by themselves, which changes the view. */
+  private moveFlight(dt:number,held:(key:string)=>boolean){
+    const {mode}=this.world
+    this.world.moveFlight(dt,held)
+    if(this.world.mode!==mode)this.hud.view(this.world.mode,this.world.car)
+  }
+  /** The keys of a frame. Pressed twice before a slow frame counts as twice. */
+  private stepFlight(dt:number){
+    let left=dt
+    const slice=dt*.01,held=this.flyingHeld,counted=['up','forward','crouch']
+    for(const key of counted){
+      const presses=Math.min(this.flightPresses.get(key)??0,3)
+      for(let i=0;i<presses;i++){
+        if(i>0||this.flightWas.has(key)){this.moveFlight(slice,k=>k!==key&&held(k));left-=slice}
+        if(i<presses-1){this.moveFlight(slice,held);left-=slice}
+      }
+    }
+    this.moveFlight(left,held)
+    // A frame without time moves nobody. The tap waits for the next.
+    if(!(dt>0))return
+    this.flightWas.clear()
+    for(const key of counted)if(held(key))this.flightWas.add(key)
+    this.flightTaps.clear()
+    this.flightPresses.clear()
+  }
+  private pressFlight(key:string){
+    this.flightTaps.add(key)
+    this.flightPresses.set(key,(this.flightPresses.get(key)??0)+1)
   }
   private abort=new AbortController()
   private raf=0
@@ -71,6 +113,20 @@ export class Game {
   private past:Simulation[]=[]
   /** Seconds since a derailed train has come to rest. */
   private after=0
+  /** When this moment was kept last, on the clock of the frames. */
+  private keptAt=0
+  /** The page may be gone at any time without a word. */
+  keep(){
+    const s=this.sim,w=this.world
+    if(!this.host.keep||!s?.brakes||s.derailment||s.phase==='end'||!['on','pause','route','chart'].includes(this.stage))return
+    this.keptAt=this.last
+    this.host.keep(s,{view:w.mode,car:w.car,sitting:w.sitting})
+  }
+  /** Where to go back to from a derailment that began at this time. */
+  private before(began:number){
+    // Early enough to brake, and before the warning if there was one.
+    return this.past.findLast(p=>began-p.elapsed>=9&&p.derailRisk<.05)??this.past[0]
+  }
   private remember(){
     const s=this.sim,last=this.past.at(-1)
     if(!s.brakes||s.mode!=='drive'||s.derailment||s.phase!=='driving'&&s.phase!=='closed')return
@@ -82,9 +138,7 @@ export class Game {
   private rewind(){
     const s=this.sim
     if(!s.derailment)return
-    // Early enough to brake, and before the warning if there was one.
-    const at=s.derailment.began??s.elapsed
-    const to=this.past.findLast(p=>at-p.elapsed>=9&&p.derailRisk<.05)??this.past[0]
+    const to=this.before(s.derailment.began??s.elapsed)
     // Nothing to go back to so soon after the departure.
     if(!to){this.host.restart(s.mode,this.plan);return}
     this.past=this.past.slice(0,this.past.indexOf(to))
@@ -120,6 +174,8 @@ export class Game {
     if(this.abort.signal.aborted)return
     this.sim=new Simulation(new Course(this.plan.line,this.plan.dir,tracks),this.plan,this.mode)
     if(this.plan.line.code.startsWith('K'))this.sim.environmentStart=environmentalStart(prefs,0,Date.now(),this.plan.service?.start)
+    const {saved}=this.host
+    if(saved){restore(this.sim,saved);settle(this.sim,saved,prefs,this.plan)}
     this.sim.driverAssist=prefs.assist
     this.sim.events=name=>{
       if(name==='derail'){
@@ -130,17 +186,21 @@ export class Game {
         this.hud.view('exterior')
         this.hud.incident()
         this.hud.update(1)
+        // Do not come back to the wreck.
+        const to=this.before(this.sim.elapsed)?.snapshot()
+        if(to){to.notch=0;this.host.keep?.(to,{view:'cab',car:0,sitting:false})}
       }
       if(name==='arrival'||name==='lock'||name==='miss'){this.hold.release();this.hud.touch?.cancel()}
       this.audio.event(name,this.sim)
       if(name==='arrival')this.hud.arrival()
+      if(name==='arrival'||name==='depart')this.keptAt=-Infinity
     }
     this.hud=new Hud(this.game,this.sim,this.plan.service?(this.plan.service.start-32400)*1000:Date.now(),{
       notch:n=>this.setHandle(n),step:action=>this.stepHandle(action),
       press:action=>this.hold.press('lever',()=>this.stepHandle(action)),
       release:()=>this.hold.release('lever'),hint:text=>toast(text,1700)
     })
-    this.world=new RailWorld($<HTMLCanvasElement>('#view'),this.sim,this.net,this.mode==='ride'?'passenger':'cab',this.host.vehicles())
+    this.world=new RailWorld($<HTMLCanvasElement>('#view'),this.sim,this.net,this.sim.mode==='ride'?'passenger':'cab',this.host.vehicles())
     this.hud.view(this.world.mode)
     this.world.onDrag=()=>{if(this.stage==='pause')this.world.render()}
     this.install()
@@ -160,6 +220,16 @@ export class Game {
     this.hud.update(this.rate)
     this.host.branch?.(this.sim)
     this.frame(this.last)
+    const look=this.host.saved?.look
+    if(look){
+      this.view(look.view)
+      if(look.view==='passenger'||look.view==='window'){
+        this.world.passengerChoice(look.car,look.sitting)
+        this.hud.view(this.world.mode,this.world.car,this.world.sitting)
+      }
+      this.pause()
+      this.world.render()
+    }else this.keep()
     if(!this.audioContext||!this.audio.ready)toast(tr('音声を開始できませんでした。サウンド設定をご確認ください。','Audio couldn’t start. Check your sound settings.'))
   }
   private frame=(t:number)=>{
@@ -196,8 +266,9 @@ export class Game {
     }
     if(this.keys.size)this.adjustView(Math.min(.09,dt))
     if(s.brakes)this.world.trackMouse(Math.min(.1,dt))
-    if(this.world.flying)this.world.moveFlight(dt,this.flyingHeld)
-    else if(this.keys.size){
+    if(this.world.flying){
+      this.stepFlight(dt)
+    }else if(this.keys.size){
       const n=(k:string)=>Number(this.keys.has(k))
       this.world.walk((n('KeyS')-n('KeyW'))*dt*1.57,(n('KeyD')-n('KeyA'))*dt)
     }
@@ -210,13 +281,15 @@ export class Game {
     if(dt>0)this.world.checkContact()
     if(t-this.lastUiTime>40||dt===0){
       this.hud.update(this.rate);this.lastUiTime=t
-      if(this.world.mode==='glide')this.hud.gliding(this.world.glide)
+      if(this.world.mode==='glide')this.hud.gliding(this.world.person)
       this.playAudio()
     }
     if(s.phase==='end')this.pause(true)
+    else if(t-this.keptAt>=5000)this.keep()
   }
   private playAudio(){
     this.audio.oldChime=prefs.oldChime
+    this.audio.captions=prefs.captions
     if(this.sim&&this.world)this.audio.update(this.sim,this.world.audioMode,this.stage!=='on'&&!(this.stage==='finish'&&this.sim.derailment),prefs.muted?0:prefs.volume*this.world.audibility,this.rate,this.world.listenerCar,this.world.traffic?.distance,this.after,prefs.quietDerail)
   }
   private install(){
@@ -248,7 +321,7 @@ export class Game {
       const {act,view,flight}=button.dataset
       if(flight&&this.stage==='on'&&this.world.flying){
         if(flight==='reset')this.world.reset()
-        else if(e.detail===0)this.world.moveFlight(.16,k=>k===flight)
+        else if(e.detail===0)this.moveFlight(.16,k=>k===flight)
       }
       if(view&&this.stage!=='finish')this.view(view as CameraType)
       if(act==='brake'||act==='power'){
@@ -257,11 +330,30 @@ export class Game {
         if(e.detail===0)this.stepHandle(act)
       }else if(act)this.action(act)
     },{signal})
+    // A thumb resting on the pad steers by sliding: past the edge of the
+    // middle column it adds a sideways step, so forward turns into a diagonal.
+    let steering:{id:number,left:DOMRect,back:DOMRect}|undefined
+    this.game.addEventListener('pointermove',e=>{
+      if(steering?.id!==e.pointerId||!this.flightTouches.has(e.pointerId))return
+      const {left,back}=steering,ways:string[]=[]
+      const side=e.clientX<back.left?'left':e.clientX>back.right?'right':''
+      if(e.clientY<left.top)ways.push('forward')
+      // A short screen has back in the same row as left and right.
+      else if(e.clientY>left.bottom||back.top===left.top&&!side)ways.push('back')
+      if(side)ways.push(side)
+      this.flightTouches.set(e.pointerId,ways.join(' '))
+    },{signal})
     this.game.addEventListener('pointerdown',e=>{
       const btn=(e.target as HTMLElement).closest<HTMLButtonElement>('button')
       if(btn?.dataset.flight&&this.stage==='on'&&this.world.flying){
         btn.setPointerCapture(e.pointerId)
         this.flightTouches.set(e.pointerId,btn.dataset.flight)
+        this.pressFlight(btn.dataset.flight)
+        const pad=btn.closest('.flight-pad.person')
+        if(pad&&['forward','back','left','right'].includes(btn.dataset.flight))steering={id:e.pointerId,
+          left:pad.querySelector('[data-flight=left]')!.getBoundingClientRect(),
+          back:pad.querySelector('[data-flight=back]')!.getBoundingClientRect()}
+        else if(steering?.id===e.pointerId)steering=undefined
         return
       }
       const act=btn?.dataset.act
@@ -333,12 +425,12 @@ export class Game {
     if(s.derailment&&!['pause','resume','restart','exit','settings','sound','full','help','rewind','skip'].includes(k))return
     switch(k){
       case 'pause':case 'resume':this.togglePause();return
-      case 'exit':this.host.back();return
+      case 'exit':this.forget();this.host.back();return
       case 'rewind':this.rewind();return
       case 'skip':this.skip();return
       case 'chart':
         if(this.stage==='on'){
-          this.stage='chart';this.clearInput();this.playAudio()
+          this.stage='chart';this.clearInput();this.playAudio();this.keep()
           this.host.chart(s.course.line,s.course.chainage(s.position),s.course.dir)
         }
         return
@@ -400,12 +492,16 @@ export class Game {
     this.hud.update(this.rate)
     if(k==='door')this.host.branch?.(s)
   }
+  /** Control runs, except where Control and W would close the tab. */
+  private sprinting(code:string){
+    return this.world.flying&&this.world.mode!=='drone'&&/Mac|iPhone|iPad/.test(navigator.platform)&&!!flightKey(this.world.mode,code)
+  }
   /** After a derailment the keys only move the camera. */
   private watch(ev:KeyboardEvent){
     const {code}=ev
-    if(ev.ctrlKey||ev.metaKey||ev.altKey||this.stage!=='on'&&this.stage!=='finish')return
+    if(ev.ctrlKey&&!this.sprinting(code)||ev.metaKey||ev.altKey||this.stage!=='on'&&this.stage!=='finish')return
     if(code==='Backspace'&&!ev.repeat){ev.preventDefault();return this.rewind()}
-    if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Minus','Equal'].includes(code)||this.world.flying&&Object.hasOwn(flightKeys,code)){
+    if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Minus','Equal'].includes(code)||this.world.flying&&flightKey(this.world.mode,code)){
       ev.preventDefault()
       this.keys.add(code)
       return
@@ -432,10 +528,13 @@ export class Game {
       return
     }
     if(this.sim.derailment)return this.watch(ev)
-    if(this.stage!=='on'||ev.ctrlKey||ev.metaKey||ev.altKey)return
-    if(this.world.flying&&Object.hasOwn(flightKeys,code)){
+    if(this.stage!=='on'||ev.ctrlKey&&!this.sprinting(code)||ev.metaKey||ev.altKey)return
+    const flight=this.world.flying&&flightKey(this.world.mode,code)
+    if(flight){
       ev.preventDefault()
       this.keys.add(code)
+      if(ev.repeat)this.flightTaps.add(flight)
+      else this.pressFlight(flight)
       return
     }
     if(this.sim.mode==='ride'&&['KeyW','KeyS','KeyA','KeyD'].includes(code)){
@@ -513,7 +612,11 @@ export class Game {
     this.hud.incident(end)
     this.hud.pause(end)
     if(end)this.host.branch?.(this.sim)
+    if(end&&!this.sim.derailment)this.forget()
+    else this.keep()
   }
+  /** The trip has come to its end, or the player has ended it. */
+  private forget(){this.host.keep?.(undefined,{view:'cab',car:0,sitting:false})}
   autoPause(){
     if(this.stage==='on')this.pause()
   }
@@ -537,7 +640,7 @@ export class Game {
     else if(this.stage==='pause'||this.stage==='route')this.resume()
   }
   private route(){
-    this.stage='route';this.clearInput();this.hud.route();this.playAudio()
+    this.stage='route';this.clearInput();this.hud.route();this.playAudio();this.keep()
   }
   private resume(){
     $('#route-layer').hidden=true;$('#pause-layer').hidden=true
@@ -561,6 +664,7 @@ export class Game {
     this.sim.driverAssist=prefs.assist
     if(this.stage==='pause'||this.stage==='finish')this.hud.pause(this.stage==='finish')
     this.playAudio()
+    this.keep()
   }
   dispose(reuseAudio=false){
     this.stage='off';this.abort.abort();cancelAnimationFrame(this.raf);this.clearInput()

@@ -6,6 +6,7 @@
 //   native.measure(font,text,align,baseline,spacing) -> measureText의 수 일곱 개 (선택)
 // 진짜 브라우저(화소까지 담는 덤프)에서는 캔버스 생성만 가로챈다.
 import {makeCanvas,pathClass,reader,ruler} from './canvas.js'
+import {clone} from './clone.js'
 const g=globalThis,native=g.native??{}
 const real=typeof g.document?.createElement==='function'?g.document:undefined
 export const clean=url=>String(url?.url??url).replace(/^https?:\/\/[^/]+/,'').replace(/^\.?\//,'').replace(/[?#].*$/,'')
@@ -40,6 +41,7 @@ if(real){
   set('devicePixelRatio',1);set('innerWidth',1440);set('innerHeight',810)
   fill('performance',{now:()=>native.now()})
   fill('queueMicrotask',f=>{Promise.resolve().then(f).catch(report)})
+  fill('structuredClone',clone)
   if(!g.console?.log||native.log){
     const show=a=>a?.stack?String(a)+'\n'+a.stack:typeof a==='object'?(()=>{try{return JSON.stringify(a)}catch{return String(a)}})():String(a)
     const out={};for(const k of ['log','warn','error','info','debug','trace'])out[k]=(...a)=>native.log(k,a.map(show).join(' '))

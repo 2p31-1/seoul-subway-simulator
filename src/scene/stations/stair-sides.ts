@@ -29,7 +29,8 @@ export function stairSides(b:Batch,route:string,id:string,d:number,x:number,f:nu
   const z=d+steps*.2985,a=d-steps*.0065
   for(const o of [-1,1]){
     const cheek=x+o*(width/2+.057)
-    for(const q of [-1,1])b.sweep(skin,a,z,[[cheek+q*.058,f],[cheek+q*.058,y]],color,tile)
+    // Outside, in front of the plain tiles of Station.stairs.
+    for(const u of [cheek-o*.058,cheek+o*.071])b.sweep(skin,a,z,[[u,f],[u,y]],color,tile)
     const inner=cheek-o*.07,outer=inner+o*pier,front=d-.2-pier/2,back=front+pier
     for(const u of [inner,outer])b.sweep(skin,front,back,[[u,f],[u,top]],color,tile)
     for(const v of [front,back])b.quad(skin,b.coord(v,inner,f),b.coord(v,inner,top),b.coord(v,outer,top),b.coord(v,outer,f),color,tile)

@@ -42,8 +42,8 @@ try{
           game.stage='pause'
           const x=target[0]-eye[0],y=target[1]-eye[1],z=target[2]-eye[2]
           w.flight.position.set(...eye)
-          w.flight.yaw=Math.atan2(-x,-z)
-          w.flight.pitch=Math.atan2(y,Math.hypot(x,z))
+          w.flight.person.yaw=Math.atan2(-x,-z)
+          w.flight.person.pitch=Math.atan2(y,Math.hypot(x,z))
           w.fov=-36
           for(let i=0;i<4;i++){
             w.render()

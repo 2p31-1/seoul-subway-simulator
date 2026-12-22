@@ -11,7 +11,7 @@ export interface TrackStop {
 }
 export type Platform = TrackStop & {stop:Stop; index:number; half:number; outside:boolean; edge:number}
 export type HanCrossing = {north:number;south:number;yongsan:number;noryangjin:number;road:'main'|'local'|'express'}
-export type Track = {sections?:import('./seoul/track-spacing.ts').RunningSection[];han?:HanCrossing;service?:import('./seoul/service.ts').Service;opposite?:Dir;changeAt?:number;path:Point[];stops:TrackStop[];zones:[distance:number,tunnel:0|1,kmh:number][];profile:[d:number,altitude:number,half:number][];water?:[number,number][];surface?:[d:number,y:number][]}
+export type Track = {sections?:import('./seoul/track-spacing.ts').RunningSection[];han?:HanCrossing;service?:import('./seoul/service.ts').Service;opposite?:Dir;changeAt?:number;path:Point[];stops:TrackStop[];zones:[distance:number,tunnel:0|1,kmh:number][];profile:[d:number,altitude:number,half:number][];surface?:[d:number,level:number][][];water?:[number,number][]}
 export type Tracks = Record<string,[Track,Track]>
 export type Frame = {x:number;y:number;z:number;dx:number;dz:number;yaw:number;pitch:number;roll:number}
 export type Profile = {tunnel:boolean;limit:number;curve:number;grade:number}
@@ -244,15 +244,12 @@ export class Course {
   before(d:number){return this.stations[range(this.stations,d)]}
   nearest(d:number){const first=this.before(d),second=this.stations[first.index+1]; return d-first.d<second.d-d?first:second}
   surfaceLevel(d:number){
-    const a=this.before(d),b=this.stations[a.index+1]
-    // The ground between two stations is a straight line unless the leg
-    // has points of its own.
-    let from=a.d,to=b.d,low=a.ground??0,high=b.ground??0
-    for(const [at,y] of this.track.surface??[]){
-      if(at>from&&at<=d){from=at;low=y}
-      else if(at>d&&at<to){to=at;high=y}
+    for(const leg of this.track.surface??[])if(d>=leg[0][0]&&d<=leg.at(-1)![0]){
+      const i=Math.max(1,leg.findIndex(p=>p[0]>=d)),p=leg[i-1],q=leg[i]
+      return mix(p[1],q[1],(d-p[0])/(q[0]-p[0]))
     }
-    return mix(low,high,clamp((d-from)/(to-from),0,1))
+    const a=this.before(d),b=this.stations[a.index+1]
+    return mix(a.ground??0,b.ground??0,clamp((d-a.d)/(b.d-a.d),0,1))
   }
   /** Route distance for the generalised map. */
   chainage(d:number){

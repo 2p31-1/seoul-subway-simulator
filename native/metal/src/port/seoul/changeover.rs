@@ -1,8 +1,10 @@
 //! src/seoul/changeover.ts
 use crate::course::Course;
 use crate::js;
+use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "UPPERCASE")]
 pub enum Power {
     Ac,
     Dc,
@@ -15,7 +17,8 @@ impl Power {
         }
     }
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "UPPERCASE")]
 pub enum Signal {
     Ats,
     Atc,
@@ -131,9 +134,9 @@ pub struct ChangeoverState {
     pub distance: f64,
     pub location: &'static str,
     pub notice: Notice,
-    sections: Vec<Section>,
-    next: usize,
-    active: Option<usize>,
+    pub(crate) sections: Vec<Section>,
+    pub(crate) next: usize,
+    pub(crate) active: Option<usize>,
 }
 impl ChangeoverState {
     /// `new ChangeoverState(course, position, final, automatic)`.

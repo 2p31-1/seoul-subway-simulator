@@ -4,6 +4,7 @@ use super::{ELEMENTS, Engine, GAP, Options, Shared, State, ios_fault, keep, lock
 use crate::{
     app::screen::Screen,
     audio::Sound,
+    host::ride_store::RideStore,
     render::SurfaceSource,
     sim::{
         native::{Native, Request},
@@ -36,6 +37,7 @@ pub struct Play<'a> {
     inbox: Receiver<Order>,
     /// File of the settings, if they are kept.
     store: PathBuf,
+    trips: RideStore,
     insets: [f32; 4],
     comfort: event::Comfort,
     describe: bool,
@@ -43,6 +45,8 @@ pub struct Play<'a> {
     previous: Option<f64>,
     /// Milliseconds of the trip. Stands still while the app is away.
     clock: f64,
+    /// The state of the sound as shown, and the clock when it was read.
+    sound: (String, f64),
     dirty: bool,
     drawn: usize,
     queued: Arc<AtomicUsize>,
@@ -66,18 +70,24 @@ impl<'a> Play<'a> {
         let mut game = Native::new(&options.resources, &settings, place, device, queue, sound)?;
         game.resize(place, true, options.insets);
         choose(&mut game, &options.query);
+        let trips = RideStore::beside(Some(&options.settings));
+        if let Some(trip) = trips.read() {
+            game.session.remember(&trip);
+        }
         Ok(Self {
             shared,
             game,
             screen,
             inbox,
             store: options.settings,
+            trips,
             insets: options.insets,
             comfort: Default::default(),
             describe: false,
             started: Instant::now(),
             previous: None,
             clock: 0.,
+            sound: (String::new(), f64::NEG_INFINITY),
             dirty: true,
             drawn: 0,
             queued: Arc::default(),
@@ -139,7 +149,7 @@ impl<'a> Play<'a> {
                 game.wheel([x as f32, y as f32], [dx as f32, dy as f32], modifiers & 1 != 0);
             }
             In::Key { code, down, repeat, modifiers, .. } => {
-                game.press(&code, down, Held { repeat, shift: modifiers & 1 != 0, command: modifiers & 14 != 0, system: modifiers & 8 != 0 });
+                game.press(&code, down, Held { repeat, shift: modifiers & 1 != 0, control: modifiers & 2 != 0, command: modifiers & 12 != 0, system: modifiers & 8 != 0 });
             }
             In::Text(text) => _ = game.event(Event::Text(text)),
             In::Compose(text) => _ = game.event(Event::Compose(text)),
@@ -175,6 +185,7 @@ impl<'a> Play<'a> {
                         log(&format!("설정 저장: {e}"));
                     }
                 }
+                Request::Keep(trip) => self.trips.keep(trip),
                 Request::Haptic(notch) => {
                     let kind = match touch::haptic(notch) {
                         touch::Haptic::Step => 1,
@@ -210,7 +221,17 @@ impl<'a> Play<'a> {
             value: t.value,
             rect: t.rect,
         });
+        if self.clock - self.sound.1 >= 1000. {
+            // Also for the tests, which cannot hear anything.
+            let shown = crate::audio::hushed() || session.game().is_some_and(|g| g.preferences.fps);
+            let sound = self.game.sound.as_ref().filter(|_| shown).map(Sound::describe);
+            self.sound = (sound.unwrap_or_default(), self.clock);
+        }
+        let sound = &self.sound.0;
         self.shared.state(|s: &mut State| {
+            if s.sound != *sound {
+                s.sound.clone_from(sound);
+            }
             if s.screen != screen {
                 s.screen = screen.into();
             }
@@ -309,6 +330,8 @@ impl Engine for Play<'_> {
         self.game.away(false);
         self.receive();
         self.requests();
+        // The app may be ended without a word from here on.
+        self.trips.flush();
         self.game.away(true);
         self.previous = None;
         self.dirty = true;

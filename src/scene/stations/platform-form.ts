@@ -149,7 +149,9 @@ export function formMaterials(kit:Surfaces,key:string){
 
 export type Room={a:number,z:number,f:number,y:number,d:number,wall:number,farWall:number,gap:number,
   aprons:readonly {left:number,right:number}[],side:number,dir:number,ceiling:number,
-  lights?:'line'|'cross'|'panel'|'disc',columns:number,stairs:readonly [d:number,x:number,width:number]}
+  lights?:'line'|'cross'|'panel'|'disc',columns:number,
+  /** Opening above the stairs: its ends along the platform, its sides. */
+  well:readonly [number,number],holes:readonly (readonly [number,number])[]}
 
 /** Part of a profile between two offsets, cut on the straight pieces. */
 function clip(points:ProfilePoint[],lo:number,hi:number){
@@ -192,17 +194,20 @@ export function formCeiling(b:Batch,form:Form,r:Room){
     for(let d=r.d-Math.floor((r.d-a-1)/step)*step;d<z-1;d+=step)fn(d)
   }
   // Leave the well open where the stairs climb through the ceiling.
-  const [foot,sx,width]=r.stairs,well=[foot-.3,foot+9.4],lo=sx-width/2-.1,hi=sx+width/2+.1
-  const inWell=(d:number,x:number,m=.7)=>d>well[0]-m&&d<well[1]+m&&x>lo-.2&&x<hi+.2
+  const {well}=r,holes=[...r.holes].sort((p,q)=>p[0]-q[0])
+  const inWell=(d:number,x:number,m=.7)=>d>well[0]-m&&d<well[1]+m&&holes.some(([l,h])=>x>l-.2&&x<h+.2)
   const plane=(points:ProfilePoint[],color:number|T.Color=panel,skin?:'ceiling-board'|'ceiling-boss')=>{
     const span=(u:number,v:number,p:ProfilePoint[])=>{
       if(p.length<2)return
       if(skin)b.sweep(skin,u,v,p,color,finishPitch[skin],4.2,...origin(r.d,finishPitch[skin]))
       else b.sweep('base',u,v,p,color,1,4.2)
     }
-    if(points.every(p=>p[0]<lo)||points.every(p=>p[0]>hi))return span(a,z,points)
+    const cut=holes.filter(([l,h])=>points.some(p=>p[0]>l)&&points.some(p=>p[0]<h))
+    if(!cut.length)return span(a,z,points)
     span(a,well[0],points);span(well[1],z,points)
-    span(well[0],well[1],clip(points,-99,lo));span(well[0],well[1],clip(points,hi,99))
+    let from=-99
+    for(const [l,h] of cut){span(well[0],well[1],clip(points,from,l));from=h}
+    span(well[0],well[1],clip(points,from,99))
   }
   const seams=(points:ProfilePoint[],step:number)=>{
     // One joint across the panels at every bay, a hand's breadth of shadow.

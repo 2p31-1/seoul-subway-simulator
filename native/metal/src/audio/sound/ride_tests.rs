@@ -1,5 +1,6 @@
 //! Rides of the ported simulation, rendered to memory without any web code
 //! in between, against the web's simulation and mixer.
+use std::sync::Arc;
 use super::*;
 use crate::audio::rail::{
     Camera, Cause,
@@ -297,4 +298,8 @@ fn voices_may_come_after_the_departure() {
     assert!(ride.captions.is_empty(), "{:?}", ride.captions);
     let begun = lines.iter().find(|l| l.1 == Progress::Start).unwrap().0;
     assert!((begun - 1.5).abs() < 0.1, "{lines:?}");
+    // The switch for captions follows the last list, not an earlier one.
+    assert_eq!(ride.sound.voiced(), Some(true));
+    ride.sound.voiced = Some((0, false));
+    assert_eq!(ride.sound.voiced(), Some(true));
 }

@@ -3,7 +3,7 @@
 use super::{keyboard::Keyboard, mouse::Mouse, screen::Screen};
 use crate::{
     audio::Sound,
-    host::pose::Pose,
+    host::{pose::Pose, ride_store::RideStore},
     render::SurfaceSource,
     sim::native::{Native, Request},
     wall_clock,
@@ -40,7 +40,8 @@ use winit::{
 /// `--hide-hud` to leave the interface out of the pictures,
 /// `--sound file.wav` to keep what would be heard, `--hasty` to leave out
 /// what still waits for its shader, as the window does, and
-/// `--collect warm.json` to add the shaders used to that list.
+/// `--ride file.json` for the trip to go on with, which a replay else does
+/// not keep, and `--collect warm.json` to add the shaders used to that list.
 pub fn command(args: &[String]) -> Option<Result<(), String>> {
     (args.first()? == "--native").then(|| run(&args[1..]))
 }
@@ -85,6 +86,8 @@ struct Setup {
     /// Where the settings are kept. None leaves the stored ones alone.
     store: Option<PathBuf>,
     settings: String,
+    /// The file of the trip to go on with, if not beside the settings.
+    ride: Option<PathBuf>,
     size: (u32, u32),
     scale: f32,
     wall: f64,
@@ -112,6 +115,7 @@ impl Setup {
             public: data.parent().ok_or("자료 폴더를 찾지 못했습니다.")?.into(),
             store: crate::settings(),
             settings: String::new(),
+            ride: None,
             size: (1280, 720),
             scale: 1.,
             wall: wall_clock(),
@@ -124,6 +128,12 @@ impl Setup {
             bare: false,
             insets: None,
         })
+    }
+    fn trips(&self) -> RideStore {
+        match &self.ride {
+            Some(path) => RideStore::at(Some(path.clone())),
+            None => RideStore::beside(self.store.as_deref()),
+        }
     }
     /// Read the stored settings.
     fn restore(&mut self) {
@@ -217,6 +227,7 @@ fn run(args: &[String]) -> Result<(), String> {
             "--play" => play = Some(value),
             "--sound" => record = Some(Path::new(value)),
             "--prefs" => given = Some(value.clone()),
+            "--ride" => setup.ride = Some(value.into()),
             "--depart" => setup.depart = Some(value.clone()),
             "--wall" => setup.wall = value.parse().map_err(|_| "--wall 밀리초")?,
             "--scale" => setup.scale = value.parse().ok().filter(|v| (1. ..=3.).contains(v)).ok_or("--scale 1..3")?,
@@ -275,6 +286,7 @@ fn place((width, height): (u32, u32), scale: f32) -> Place {
 
 struct Replay<'a> {
     game: Native,
+    trips: RideStore,
     screen: Screen,
     setup: &'a Setup,
     /// Seconds.
@@ -303,7 +315,11 @@ impl<'a> Replay<'a> {
         if let Some(insets) = setup.insets {
             game.resize(place, true, insets);
         }
-        let mut r = Self { game, screen, setup, clock: 0., waited: 0., still: false, mouse: Mouse::default(), keyboard: Keyboard::default(), times: Default::default(), rows: vec![] };
+        let trips = setup.trips();
+        if let Some(trip) = trips.read() {
+            game.session.remember(&trip);
+        }
+        let mut r = Self { game, trips, screen, setup, clock: 0., waited: 0., still: false, mouse: Mouse::default(), keyboard: Keyboard::default(), times: Default::default(), rows: vec![] };
         r.step();
         Ok(r)
     }
@@ -350,7 +366,14 @@ impl<'a> Replay<'a> {
             sound.advance(1. / self.setup.hz);
         }
         for request in self.game.requests() {
-            println!("{:.2}초 {request:?}", self.clock);
+            match request {
+                Request::Keep(trip) => {
+                    let what = trip.as_ref().map_or("지움".into(), |t| format!("{}바이트", t.len()));
+                    println!("{:.2}초 이어 갈 운행 {what}", self.clock);
+                    self.trips.keep(trip);
+                }
+                request => println!("{:.2}초 {request:?}", self.clock),
+            }
         }
         if self.setup.pace.real {
             super::measure::rest(start, self.setup.hz);
@@ -419,7 +442,10 @@ impl<'a> Replay<'a> {
     /// Click a button by its name, after scrolling to it.
     fn push(&mut self, name: &str) -> Result<(), String> {
         let ui = &mut self.game.session.ui;
-        let found = ui.all_elements().into_iter().find(|e| e.kind == "button" && e.label == name);
+        // Else the first words of a button with more to say.
+        let mut all: Vec<_> = ui.all_elements().into_iter().filter(|e| e.kind == "button" && e.label.starts_with(name)).collect();
+        all.sort_by_key(|e| e.label != name);
+        let found = all.into_iter().next();
         let id = found.ok_or_else(|| format!("단추 없음: {name}"))?.id;
         ui.show(id);
         self.step();
@@ -544,6 +570,7 @@ impl<'a> Replay<'a> {
 ///                      stands there
 ///   `go`               drives on from there, every frame with all its pieces
 ///                      unless the replay is `--hasty`
+///   `rest`             the window is hidden, as when the app is left
 ///   `prefs <json>`     the settings of the trips from here on
 ///   `open`             waits for the scene of a trip that was begun by a click
 ///   `set <settings>`   during a trip, as the dialog does. At a pose, waits
@@ -673,6 +700,7 @@ fn replay(setup: &Setup, script: &str, record: Option<&Path>) -> Result<(), Stri
             }
             // Long enough that the next tap is no double one.
             "blink" => r.game.blink(),
+            "rest" => r.game.hide(true),
             "blur" => _ = r.game.event(Event::Blur),
             "state" => {
                 r.step();
@@ -708,6 +736,7 @@ fn replay(setup: &Setup, script: &str, record: Option<&Path>) -> Result<(), Stri
 
 struct Live {
     setup: Setup,
+    trips: RideStore,
     game: Option<Native>,
     screen: Option<Screen>,
     window: Option<Arc<Window>>,
@@ -723,6 +752,7 @@ fn window(setup: Setup) -> Result<(), String> {
     let event_loop = EventLoop::new().map_err(|e| e.to_string())?;
     event_loop.set_control_flow(ControlFlow::Wait);
     let mut live = Live {
+        trips: setup.trips(),
         setup,
         game: None,
         screen: None,
@@ -768,6 +798,9 @@ impl Live {
         let sound = (!self.setup.silent).then(Sound::new);
         let (device, queue) = (screen.device.clone(), screen.queue.clone());
         let mut game = Native::new(&self.setup.public, &self.setup.settings, bounds(&window), device, queue, sound)?;
+        if let Some(trip) = self.trips.read() {
+            game.session.remember(&trip);
+        }
         if let Some(minutes) = self.setup.minutes {
             game.session.ui.prefs.time = format!("{:02}:{:02}", minutes / 60, minutes % 60);
         }
@@ -790,7 +823,7 @@ impl Live {
         if game.scene().is_some()
             && let Some(key) = self.setup.first.take()
         {
-            let press = KeyPress { key, repeat: false, shift: false, command: false };
+            let press = KeyPress { key, repeat: false, shift: false, control: false, command: false };
             game.key(press, true);
             game.key(press, false);
         }
@@ -815,6 +848,7 @@ impl Live {
                         eprintln!("{url}: {e}");
                     }
                 }
+                Request::Keep(trip) => self.trips.keep(trip),
                 Request::Haptic(_) => (),
             }
         }
@@ -841,6 +875,18 @@ impl ApplicationHandler for Live {
             self.error = Some(e);
             el.exit();
         }
+    }
+    /// Also when the system ends the app: that never returns to `window`.
+    fn exiting(&mut self, _: &ActiveEventLoop) {
+        if let Some(game) = &mut self.game {
+            game.hide(true);
+            for request in game.requests() {
+                if let Request::Keep(trip) = request {
+                    self.trips.keep(trip);
+                }
+            }
+        }
+        self.trips.flush();
     }
     fn window_event(&mut self, el: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
         let Some(window) = self.window.clone() else { return };

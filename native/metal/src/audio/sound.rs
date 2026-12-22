@@ -18,7 +18,7 @@ use seoul_port::{
     },
     simulation::Simulation,
 };
-use std::{cell::RefCell, sync::Arc};
+use std::cell::RefCell;
 
 pub(crate) struct Sound {
     output: device::Queue,
@@ -28,25 +28,32 @@ pub(crate) struct Sound {
     #[cfg(any(test, feature = "web-oracle"))]
     pub(super) introduced: bool,
     ride: Option<RailAudio>,
-    /// The PA of the ride does not know the voices yet.
-    voiceless: bool,
+    /// Which list of voices the PA of the ride knows, 0 for none.
+    voices: u32,
+    /// When the lines of the next stop were looked for, in seconds of `now`.
+    looked: f64,
     /// Game speed for which the transfer music is ready.
     prepared: f64,
     /// The earlier classical transfer cues are chosen.
     old_chime: bool,
+    /// Whether announcements are also written.
+    captions: Option<bool>,
+    /// Announcements can be heard.
+    voiced: Option<(u32, bool)>,
     caption: Vec<(Language, String)>,
     /// How the lines went during the last `wait`.
     news: Vec<(u64, Progress)>,
     /// Interleaved stereo of an offline trip, and the seconds it should last.
     record: Option<(Vec<f32>, f64)>,
-    held: bool,
-    #[cfg(target_os = "ios")]
-    checked: Option<std::time::Instant>,
+    /// A recording with the clock of the wall, which does not wait for voices.
+    live: bool,
 }
 
 impl Sound {
     pub fn new() -> Self {
-        Self::with(device::Queue::open(), Speech::new())
+        let mut speech = Speech::new();
+        speech.allow_aloud();
+        Self::with(device::Queue::open(), speech)
     }
 
     /// Nothing is played. `advance` renders and `wav` returns the result.
@@ -70,15 +77,16 @@ impl Sound {
             #[cfg(any(test, feature = "web-oracle"))]
             introduced: false,
             ride: None,
-            voiceless: false,
+            voices: 0,
+            looked: f64::NEG_INFINITY,
             prepared: 0.,
             old_chime: false,
+            captions: None,
+            voiced: None,
             caption: Vec::new(),
             news: Vec::new(),
             record: None,
-            held: false,
-            #[cfg(target_os = "ios")]
-            checked: None,
+            live: false,
         }
     }
 
@@ -94,22 +102,14 @@ impl Sound {
         self.output.send([command]);
     }
 
-    /// iOS stops the queue for interruptions (calls, Siri, alarms), may
-    /// leave it stopped after the app returns to the foreground, and tears
-    /// it down when its media services restart. The first queue may fail to
-    /// open while the host's activation is still in flight. So at most once
-    /// a second: restart the queue or open another. The session itself is
-    /// never (re)activated here: AudioSession.swift does that off the main
-    /// thread, and an ambient session also starts with its first queue.
-    #[cfg(target_os = "ios")]
-    pub(super) fn recover(&mut self) {
-        use std::time::{Duration, Instant};
-        // Not while a call has the device: every try would open another.
-        if self.held || self.checked.is_some_and(|t| t.elapsed() < Duration::from_secs(1)) {
-            return;
-        }
-        self.checked = Some(Instant::now());
-        self.output.recover();
+    /// See `device::Queue::tend`.
+    pub(super) fn tend(&mut self) {
+        self.output.tend();
+    }
+
+    /// Whether every line is to be waited for.
+    fn patient(&self) -> bool {
+        self.record.is_some() && !self.live
     }
 
     /// Begin a ride. `now` is a clock in seconds which runs with the
@@ -129,8 +129,10 @@ impl Sound {
         self.send(Command::Ride(Some(Box::new(mixer))));
         let mut ride = RailAudio::default();
         ride.set_old_chime(self.old_chime);
+        ride.set_captions(self.captions, now);
         self.ride = Some(ride);
-        self.voiceless = true;
+        self.voices = 0;
+        self.looked = f64::NEG_INFINITY;
         self.introduce(now);
     }
 
@@ -138,11 +140,14 @@ impl Sound {
     /// waits for a moment at every line and shows a caption, like the web
     /// before `voiceschanged`.
     fn introduce(&mut self, now: f64) {
-        if self.voiceless
+        // The first list may lack a voice which comes with a later one.
+        let lists = self.speech.lists().max(1);
+        if self.ride.is_some()
+            && self.voices != lists
             && let Some(voices) = self.voices()
             && let Some(ride) = &mut self.ride
         {
-            self.voiceless = false;
+            self.voices = lists;
             ride.set_voices(voices, now);
             self.obey();
         }
@@ -150,7 +155,7 @@ impl Sound {
 
     /// Only an offline ride has time to wait for them.
     pub(super) fn voices(&self) -> Option<Vec<announcement::Voice>> {
-        self.speech.voices(self.record.is_some())
+        self.speech.voices(self.patient())
     }
 
     /// Earlier classical transfer cues instead of the original ones, from the
@@ -168,6 +173,24 @@ impl Sound {
         }
     }
 
+    /// Announcements in writing: always, never, or where a voice is missing.
+    pub fn set_captions(&mut self, on: Option<bool>, now: f64) {
+        self.captions = on;
+        if let Some(ride) = &mut self.ride {
+            ride.set_captions(on, now);
+            self.obey();
+        }
+    }
+    /// Whether announcements can be heard, once the system has told.
+    pub fn voiced(&mut self) -> Option<bool> {
+        // The first list may lack a voice which comes with a later one.
+        let lists = self.speech.lists();
+        if self.voiced.is_none_or(|(of, _)| of != lists) {
+            self.voiced = self.speech.voices(false).map(|voices| (lists, announcement::has_voice(&voices)));
+        }
+        self.voiced.map(|(_, any)| any)
+    }
+
     /// Render the cues of this game speed on another thread.
     fn prepare(&self) {
         let rate = self.prepared;
@@ -181,7 +204,7 @@ impl Sound {
             ride.stop();
             self.obey();
             self.ride = None;
-            self.voiceless = false;
+            self.speech.ahead(Vec::new());
             self.send(Command::Ride(None));
         }
     }
@@ -204,21 +227,26 @@ impl Sound {
     /// For every `Effect::Mix` of the game. More often would sound different:
     /// the mixer glides from one to the next.
     pub fn mix(&mut self, sim: &Simulation, hearing: &Hearing, now: f64) {
-        #[cfg(target_os = "ios")]
-        self.recover();
         if hearing.rate != self.prepared {
             // Longer than a frame, too late at the announcement.
             self.prepared = hearing.rate;
             self.prepare();
         }
+        let patient = self.patient();
         let Some(ride) = &mut self.ride else { return };
         ride.update(sim, hearing, now);
+        if !patient && now - self.looked >= 0.5 {
+            // A voice may take longer to make a line than there is time.
+            self.looked = now;
+            self.speech.ahead(ride.upcoming(sim));
+        }
         self.obey();
         self.wait(now);
     }
 
     /// Once for every display frame, also while the trip stands still.
     pub fn wait(&mut self, now: f64) {
+        self.tend();
         self.introduce(now);
         let Some(ride) = &mut self.ride else { return };
         ride.wait(now);
@@ -257,7 +285,7 @@ impl Sound {
                         id: MUSIC,
                         volume: volume as f32,
                         hz: SAMPLE_RATE as f32,
-                        channels: cue,
+                        source: music::Source::Cue(cue),
                     })),
                     Order::MusicVolume { volume, seconds } => {
                         self.send(Command::MusicVolume(MUSIC, volume as f32, seconds as f32));
@@ -290,23 +318,30 @@ impl Sound {
     /// While no frames come, e.g. in a hidden window, or a call has the
     /// device, the sound stands still.
     pub fn hold(&mut self, held: bool) {
-        self.held = held;
         self.send(Command::Hold(held));
+        #[cfg(target_os = "ios")]
+        {
+            if held {
+                self.speech.rest();
+            }
+            self.output.rest(held);
+        }
+    }
+
+    /// The device, the voices and the last line in a few words.
+    #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
+    pub fn describe(&self) -> String {
+        format!("소리 {}\n{}", self.output.describe(), self.speech.describe())
     }
 
     /// Hand finished lines to the mixer. Returns how the lines go.
     pub(super) fn progress(&mut self) -> Vec<(u64, Progress)> {
-        if self.record.is_some() {
+        if self.patient() {
             // The clock of the ride stands still for the synthesis.
             self.speech.finish();
         }
-        if let Some((id, hz, samples)) = self.speech.rendered() {
-            self.send(Command::Speech(music::Tune {
-                id,
-                volume: 1.,
-                hz: RATE,
-                channels: Arc::new(music::resample(&samples, hz)),
-            }));
+        if let Some(line) = self.speech.rendered(self.patient()) {
+            self.send(Command::Speech(line));
         }
         let mut news: Vec<_> = self
             .output
@@ -314,8 +349,10 @@ impl Sound {
             .into_iter()
             .filter_map(|(serial, began)| self.speech.progress(serial, began))
             .collect();
+        news.extend(self.speech.heard());
         let failures = self.speech.failures();
         news.extend(failures.into_iter().map(|id| (id, Progress::Error)));
+        news.extend(self.speech.working().map(|id| (id, Progress::Working)));
         news
     }
 

@@ -71,6 +71,10 @@ name = "train-swap"
 required-features = ["oracle"]
 
 [[example]]
+name = "walk"
+required-features = ["oracle"]
+
+[[example]]
 name = "world-scene"
 required-features = ["oracle"]
 

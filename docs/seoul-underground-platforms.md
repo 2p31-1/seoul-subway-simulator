@@ -31,6 +31,16 @@
 
 줄눈은 텍스처로 그리므로 타일 수가 늘어도 삼각형은 늘지 않는다.
 
+## 안전문 상부와 기둥 줄눈
+
+서울교통공사 역의 안전문 상부는 문틀과 같은 밝은 회색 면이고 역명과 노선색 띠가 그 위에 바로 인쇄되어 있다. 어두운 명판을 따로 붙이지 않는다. 5~8호선은 노선색 띠가 넓고, 다른 노선은 가늘다. 기둥 타일은 가로 줄눈이 세로 줄눈보다 눈에 띄므로 두 폭을 나눴다. 타일 한 칸은 폭 0.1 m, 높이 0.18 m로 두었다. [여의나루 사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-527-Yeouinaru-station-platform-20180915-141340.jpg)에서 눈으로 센 줄 수와 비율을 따른 것이며 자로 잰 값이 아니다. 띠 높이와 줄눈 폭은 사진 추정이다.
+
+## 벽 노선도, 계단 옆면과 점자블록
+
+5~8호선 2기 역의 상대식 벽에는 큰 노선도를 두지 않는다. 다음 여덟 역 사진에서 벽에는 역명판, 의자와 작은 게시물만 보이고 노선도는 안전문에 붙어 있다: [개화산](https://commons.wikimedia.org/wiki/File:Seoul-metro-511-Gaehwasan-station-platform-20180914-170934.jpg), [송정](https://commons.wikimedia.org/wiki/File:Seoul-metro-513-Songjeong-station-platform-20180915-170418.jpg), [돌곶이](https://m.blog.naver.com/digmon2001/50189495444), [상봉](https://commons.wikimedia.org/wiki/File:20260729_7%ED%98%B8%EC%84%A0_%EC%83%81%EB%B4%89%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [용마산](https://commons.wikimedia.org/wiki/File:Seoul-metro-723-Yongmasan-station-platform-20181123-094014.jpg), [남성](https://commons.wikimedia.org/wiki/File:20230322_%EB%82%A8%EC%84%B1%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [숭실대입구](https://commons.wikimedia.org/wiki/File:20260729_%EC%88%AD%EC%8B%A4%EB%8C%80%EC%9E%85%EA%B5%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [강남구청](https://commons.wikimedia.org/wiki/File:Seoul-metro-730-Gangnam-gu-office-station-platform-20181123-111528.jpg). 나머지 역은 같은 시기에 지은 역이라 같다고 추정했다.
+
+벽 쪽 계단의 옆면은 승강장 벽과 같은 타일로 덮는다. 역마다 확인한 값이 아니라 공용 모형이다. 점자블록은 위 사진들을 보고 주황에 가까운 노랑으로 맞췄다.
+
 ## 역별로 확인한 배치
 
 승강장 사진 세 장 안팎을 함께 보고 정했다. 사진에 보이지 않는 구간의 기둥 유무는 확인하지 못했다. 적지 않은 역은 위 규칙을 따른다. 이 사진에 기둥이 없어도 색 조사에 기둥이 적힌 역은 계단 부근에만 둔다.

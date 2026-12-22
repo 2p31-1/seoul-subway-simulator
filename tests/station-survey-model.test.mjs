@@ -96,7 +96,7 @@ test('Gyeongchun curved glazing and flat side panels meet their respective roofs
     }
     const panels=cheonmasan.sweep.filter(([mat,,,,color])=>mat==='base'&&color===stationSurvey(route,'P129').tile)
     assert.equal(panels.length,2)
-    assert.ok(cheonmasan.pole.some(([mat,,,,r])=>mat==='lamp'&&r===.19))
+    assert.ok(cheonmasan.pole.some(([mat,,,,r])=>mat==='canopy-lamp'&&r===.19))
   }
 })
 
@@ -172,4 +172,13 @@ test('railway platform decks rest on purlins and beams that meet above the posts
     }
   }
   assert.equal(outdoor('Kd','K210',1).sweep.filter(([mat])=>mat==='roof-deck').length,0)
+})
+
+test('contact shadows of the stair posts end at the edge of a narrow platform',()=>{
+  for(const [route,id] of [['Kc','K113'],['Kc','K119'],['Kf','K119']])for(const dir of [1,-1]){
+    const m=outdoor(route,id,dir),marks=m.face.filter(([mat, , , , ,h])=>mat==='shadow'&&h===2.8)
+    assert.ok(marks.length,id)
+    for(const [, ,x, ,w] of marks)
+      assert.ok(m.aprons.some(p=>x-w/2>p.left-1e-6&&x+w/2<p.right+1e-6),id)
+  }
 })

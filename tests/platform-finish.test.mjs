@@ -7,8 +7,9 @@ import details from '../src/seoul/platform-details.json' with {type:'json'}
 import {departure,seoulNetwork} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
 import {Station} from '../src/scene/station.ts'
+import {gapAt} from '../src/scene/way.ts'
 import {stationPlaque} from '../src/scene/station-plaques.ts'
-import {doorwayMarks,finishPitch,platformFinish,secondPhase} from '../src/scene/platform-finish.ts'
+import {doorwayMarks,finishPitch,platformFinish,postTiles,secondPhase} from '../src/scene/platform-finish.ts'
 
 test('platform finishes name real stations once per field',()=>{
   const net=seoulNetwork(db),seen=new Set()
@@ -22,6 +23,7 @@ test('platform finishes name real stations once per field',()=>{
       else if(field==='clad')assert.ok(['tile','small','panel','steel'].includes(value),key)
       else if(field==='radius')assert.ok(value>.2&&value<.9,key)
       else if(field==='doors')assert.ok(['studs','pads'].includes(value),key)
+      else if(field==='through')assert.ok(['rail','glass','mesh'].includes(value),key)
       else if(field==='ledge')assert.match(value,/^#[0-9a-f]{6}$/)
       else if(field.startsWith('seats'))assert.ok(value.length>4&&value.every(c=>/^#[0-9a-f]{6}$/.test(c)),key)
       else assert.ok(field==='guide'&&value===true,key)
@@ -135,5 +137,72 @@ test('platforms with door pads have no continuous stud strip',()=>{
     m.batch.sweep=(key,a,z)=>{if(key==='bumps'&&z-a>10)strips.push(key)}
     m.platform()
     assert.equal(strips.length===0,pads,route+'/'+id)
+  }
+})
+
+test('the passing track keeps a railing with a gap at every door position',()=>{
+  for(const [route,id] of [['Kc','K131'],['Kf','P126']])for(const dir of [1,-1]){
+    const {plan,tracks}=departure(db,route,dir===1?0:db[route].stops.length-1,dir)
+    const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code===id)
+    const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
+    const glass=[],rails=[],b=m.batch
+    for(const part of [b,m.slideA,m.slideB,m.steps]){
+      part.add=()=>{}
+      part.box=(key,d,x)=>{if(key==='glass')glass.push(x)}
+    }
+    b.sweep=(key,a,z,points)=>{if(key==='steel'&&points.every(p=>p[1]>m.floor+1.1&&p[1]<m.floor+1.2))rails.push({a,z,x:points[0][0]})}
+    m.platformDoors()
+    assert.ok(rails.length>40)
+    const outer=gapAt(course,st.d),inner=[m.gap,outer-m.gap]
+    for(const r of rails)assert.ok(inner.some(x=>Math.abs(Math.abs(r.x-x)-m.edge-.2)<.1),'beside a passing track')
+    for(const x of glass)assert.ok(inner.every(q=>Math.abs(x-q)>m.edge+1),'no screen door there')
+    assert.ok(glass.length>20)
+    const train=course.line.train,half=train.length*train.count/2
+    for(let i=0;i<train.count;i++)for(const dz of train.doors){
+      const d=st.d+half-(i+.5)*train.length-dz
+      assert.ok(!rails.some(r=>r.a<d&&r.z>d),'door position stays open')
+    }
+  }
+})
+
+test('the stair well is tiled like the platform wall and phase two walls carry no route map',()=>{
+  for(const [route,id,maps] of [['K7','720',false],['K5','513',false],['K3','337',true]])for(const dir of [1,-1]){
+    const {plan,tracks}=departure(db,route,dir===1?0:db[route].stops.length-1,dir)
+    const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code===id)
+    const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
+    const faces=[],walls=[],b=m.batch
+    for(const part of [b,m.slideA,m.slideB,m.steps])part.add=()=>{}
+    b.face=key=>faces.push(key)
+    b.sweep=(key,a,z,points)=>{if(key.startsWith('wall-')&&z-a<12)walls.push(points)}
+    m.platform();m.furniture()
+    assert.equal(faces.includes(m.labels.map),maps,route)
+    // Single coloured tiles set in the wall are a course high.
+    const full=walls.filter(p=>p[1][1]-p[0][1]>.5)
+    assert.ok(full.length>=2)
+    for(const p of full)assert.ok(p[0][1]===m.floor&&p[1][1]===m.y,'from floor to ceiling')
+  }
+})
+
+test('the railing moves to the loop when trains stop at the inner tracks',()=>{
+  const {plan,tracks}=departure(db,'Kc',0,1),course=new Course(plan.line,1,tracks)
+  const st=course.stations.find(p=>p.stop.code==='K112')
+  assert.equal(st.siding,'inner')
+  const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
+  m.finish={...m.finish,through:'rail'}
+  const rails=[],b=m.batch
+  for(const part of [b,m.slideA,m.slideB,m.steps])part.add=()=>{}
+  b.sweep=(key,a,z,points)=>{if(key==='steel'&&points.every(p=>p[1]>m.floor+1.1&&p[1]<m.floor+1.2))rails.push(points[0][0])}
+  m.platformDoors()
+  assert.ok(rails.length>40)
+  for(const x of rails)assert.ok(x<-m.edge-1||x>m.gap+m.edge+1,'behind the platform')
+})
+
+test('post tiles keep their upright 0.1 by 0.18 m shape on the full height of a post',()=>{
+  for(const [route,id] of [['K5','527'],['K7','720'],['K3','349']]){
+    const {m,posts}=furnish(route,id,1)
+    const post=posts.find(p=>p.key==='post-tile')
+    assert.ok(post,route)
+    assert.ok(Math.abs((m.y-m.floor)/postTiles.up-.176)<.01,route)
+    assert.ok(Math.abs(2*Math.PI*post.r/postTiles.around-.1)<.015,route)
   }
 })
