@@ -347,15 +347,15 @@ export function waitingRoom(b:Batch,d:number,x:number,f:number,color:number){
 }
 
 // Drink and snack machines side by side, without the operators' marks.
-export function vendors(b:Batch,d:number,x:number,f:number,s:number){
-  for(const [o,color] of [[-.62,0x2f7d4b],[.62,0xd9d5bf]] as const){
+export function vendors(b:Batch,d:number,x:number,f:number,s:number,count=2){
+  for(const [o,color] of ([[-.62,0x2f7d4b],[.62,0xd9d5bf]] as const).slice(0,count)){
     b.box('paint',d+o,x,f+.93,.78,1.84,1.14,color)
     b.box('light',d+o-.12,x+s*.395,f+1.24,.02,.98,.74,0xdfe6e4)
     for(let i=0;i<3;i++)b.box('base',d+o-.12,x+s*.408,f+.98+.29*i,.012,.13,.66,[0x9c4a3f,0x4a7f9c,0xb98f3e][i])
     b.box('rubber',d+o-.12,x+s*.4,f+.4,.02,.2,.62,0x22262a)
     b.box('rubber',d+o+.42,x+s*.4,f+1.15,.02,.5,.18,0x2e3338)
   }
-  b.face('shadow',d,x,f+.03,1.5,3.2,0,0xffffff,-HALF)
+  if(count>1)b.face('shadow',d,x,f+.03,1.5,3.2,0,0xffffff,-HALF)
 }
 
 // Geumchon: blue louvres on steel posts behind the loop tracks.

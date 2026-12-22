@@ -93,7 +93,8 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
   const gwanggyo=b.course.line.code==='Kg'&&id==='D19'
   const uline=b.course.line.code.startsWith('Kj')&&id>='U110'&&id<='U125'
   // Only Hoeryong still had its red runners in the recent platform photographs.
-  const mat=uline&&id==='U111'
+  // Balgok and Beomgol lay dark mats at some of the doors.
+  const mat=uline?({U110:3,U111:1,U112:2} as Record<string,number>)[id]??0:0
   const jamb=orange?0xeb923a:uline||gwanggyo?0xe6e6e2:metal
   const whiteHead=orange||uline||gwanggyo||jayang||dangsan||b.course.line.code==='Kg'&&['D09','D10'].includes(st.stop.code)
   const xx=x-s*.12
@@ -178,9 +179,9 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
     }
     // Separate red runners on the photographed U Line platform faces.
     // Leave gaps at the fixed panels and keep the mats on the slab.
-    if(mat){
+    if(mat&&i%mat===0){
       const length=Math.min(width+1.46,2*(d-a),2*(z-d))
-      if(length>0)b.box('base',d,edge+s*.819,f+.016,1.022,.032,length,0xad3028)
+      if(length>0)b.box('base',d,edge+s*.819,f+.016,1.022,.032,length,mat===1?0xad3028:0x45484b)
     }
     b.box('rubber',d,x,top+.662,.241,.067,.44,0x313638)
     for(let j=-1;j<=1;j++)b.box('light',d+j*.141,x,top+.675,.248,.029,.126,j===0?0xd48b39:0x539778)
@@ -225,7 +226,7 @@ function windowWall(b:Batch,st:Platform,x:number,s:number,a:number,z:number,f:nu
     b.sweep('paint',a,z,[[q,height-depth/2],[q,height+depth/2],[x+s*.024,height+depth/2]],frame)
   }
   // Gulbongsan: white panels under the yellow window band.
-  b.sweep('base',a,z,[[x,-1.3],[x,sill],[q,sill],[q,f]],route.startsWith('Kf')&&id==='P135'?0xdfe1e2:panel)
+  b.sweep('base',a,z,[[x,-1.3],[x,sill],[q,sill],[q,f]],route.startsWith('Kf')&&id==='P135'?0xdfe1e2:style==='uline'?0x5d6771:panel)
   b.sweep('glass',a,z,[[x,sill],[x,head]],style==='aqua'?0x7ac4cc:0xb8d0dc)
   if(style!=='truss')b.sweep('base',a,z,[[x,head],[x,roof],[q,roof],[q,head]],panel)
   for(const y of [sill,head])rail(y,.078)
@@ -527,6 +528,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
       }
     }
     const bays=Math.ceil((z-a)/7.3),pitch=(z-a)/bays
+    let vended=false
     for(let i=0;i<bays;i++){
       const d=a+(i+.5)*pitch
       if(!coffers&&!bosan&&!hannam&&!own&&!light&&(noryangjin||belowConcourse(st)||Math.abs(d-access)>5.95)){
@@ -653,6 +655,10 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         if(i===bays-7)vendors(b,d+pitch/2,center+(fence?fence*(w/2-.75):0),f,fence?-fence:side)
       }
       const mid=d+pitch/2
+      if(uline&&!vended){
+        vendors(b,d+pitch/2+.62,(fence<0?left:right)-fence*.55,f,-fence,1)
+        vended=true
+      }
       // U Line stations are named on the columns and door heads only.
       if(i%3===0&&!uline){
         // Korail hangs its boards from the canopy. Seoul Station stands them by the fence.

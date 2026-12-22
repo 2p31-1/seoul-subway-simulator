@@ -113,6 +113,16 @@ export function uLineRoof(b:Batch,st:Platform,lo:number,hi:number,a:number,z:num
 /** Tactile pads and dark stones behind the warning strip at each door. */
 export function uLineMarks(b:Batch,doors:number[],edge:number,s:number,f:number){
   const h=f+.018,near=edge+s*.95,far=edge+s*1.25,strip=edge+s*.79
+  if(!doors.length)return
+  // A steel drain cover runs along the granite, crossed by narrow red-brown
+  // courses between the grey slabs. The course spacing is estimated.
+  const from=Math.min(...doors)-2,to=Math.max(...doors)+2,drain=edge+s*1.5
+  b.sweep('steel',from,to,[[drain-.05,f+.013],[drain+.05,f+.013]],0x8d9194,1,6.4)
+  for(let i=1;i<doors.length;i++)for(const k of [.35,.65]){
+    const d=doors[i-1]+(doors[i]-doors[i-1])*k
+    if(doors[i]-doors[i-1]<2)continue
+    b.quad('base',b.coord(d-.06,edge+s*1.57,f+.012),b.coord(d-.06,edge+s*2.6,f+.012),b.coord(d+.06,edge+s*2.6,f+.012),b.coord(d+.06,edge+s*1.57,f+.012),0x7d6659)
+  }
   for(const d of doors){
     b.sweep('bumps',d-.75,d+.75,[[near,h],[far,h]],0xffffff,.3,2)
     for(const o of [-1,1]){
