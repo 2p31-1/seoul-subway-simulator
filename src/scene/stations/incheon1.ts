@@ -1,5 +1,6 @@
 import type {Course,Platform} from '../../course.ts'
 import {HALF,PI,type Batch,type ProfilePoint} from '../geometry.ts'
+import {canvasMap} from '../materials.ts'
 import type {Apron} from '../openStation.ts'
 import type {signs} from '../signs.ts'
 import {stationSurvey} from '../station-survey.ts'
@@ -218,7 +219,43 @@ function yard({b,st,labels,f,a,z,c,r}:Section){
     for(const [t,led] of [[-41,true],[-28,false],[26,true],[43,false]] as const)
       board(b,led?labels.led:labels.platform,st.d+t*dir,x((e+r)/2-.15),f+2.62,led?2.1:2.5,led?.6:.484,roof)
   }
+  // Bare concrete columns between the tracks, some with an upright board.
+  for(let i=-2;i<=2;i++){
+    const d=st.d+i*7.6
+    b.box('cement',d,c,(6.3-1.36)/2,.56,6.3+1.36,.8,0x9b9996)
+    if(i%2)for(const s of [-1,1]){
+      b.box('steel',d,c+s*.29,f+1.62,.03,1.02,.52,0x7f8a80)
+      b.face(s===st.side?labels.pole:labels.farPole,d,c+s*.31,f+1.62,.5,1,s*HALF)
+    }
+  }
   house(b,st,lo,hi,c,wall,f)
+  roofName(b,st,lo,hi,c,wall)
+}
+
+// Blue cut-out letters on a light frame along the edges of the roof. Views
+// from the platform and from the street show them on an end and on a front.
+function roofName(b:Batch,st:Platform,lo:number,hi:number,c:number,wall:number){
+  const key='Gyulhyeon roof name',w=9.6,h=1.2,y=12.5
+  if(!b.kit.has(key)){
+    b.kit.sign(key,canvasMap(1024,128,(p,u,v)=>{
+      p.clearRect(0,0,u,v);p.fillStyle=p.strokeStyle='#2563a0';p.lineJoin='round';p.textBaseline='middle';p.textAlign='left'
+      p.font='800 118px Seoul,sans-serif'
+      ;[...'귤현역'].forEach((ch,i)=>{p.lineWidth=7;p.strokeText(ch,8+i*158,68);p.fillText(ch,8+i*158,68)})
+      p.font='700 66px Seoul,sans-serif';p.lineWidth=4;p.strokeText('Gyulhyeon Station',474,82,542);p.fillText('Gyulhyeon Station',474,82,542)
+    }))
+    b.kit.material(key).alphaTest=.48
+  }
+  b.ownSign(key)
+  const board=(d:number,x:number,yaw:number)=>{
+    const along=Math.abs(yaw)===HALF,at=(t:number,q:number)=>along?b.coord(d+t,x,q):b.coord(d,x+t,q)
+    b.face(key,d,x,y,w,h,yaw)
+    const back=yaw===PI?-.05:yaw===0?.05:0,side=along?-Math.sign(yaw)*.05:0
+    const p=(t:number,q:number)=>{const v=at(t,q);return v.add(b.coord(d+back,x+side,q).sub(b.coord(d,x,q)))}
+    for(const q of [y-.55,y+.55])b.rod('steel',p(-w/2,q),p(w/2,q),.025,0xa9b0b4)
+    for(let i=0;i<=6;i++)b.rod('steel',p((i/6-.5)*w,11.58),p((i/6-.5)*w,y+.6),.025,0xa9b0b4)
+  }
+  board(lo-.2,c,0);board(hi+.2,c,PI)
+  for(const s of [-1,1])board(st.d,c+s*(wall+.3),s*HALF)
 }
 
 // The treads rise by the outer wall towards the running direction. Their

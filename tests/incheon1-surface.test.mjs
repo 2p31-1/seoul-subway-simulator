@@ -8,13 +8,13 @@ import {openStation,belowConcourse} from '../src/scene/openStation.ts'
 import {incheon1} from '../src/scene/stations/incheon1.ts'
 import {gapAt} from '../src/scene/way.ts'
 
-const labels={exit:'exit',led:'led',platform:'platform',nameFor:far=>far?'other':'here'}
+const labels={exit:'exit',led:'led',platform:'platform',pole:'pole',farPole:'farPole',nameFor:far=>far?'other':'here'}
 function draw(code,dir){
   const {plan,tracks}=departure(db,'Ka',dir===1?0:db.Ka.stops.length-1,dir)
   const c=new Course(plan.line,dir,tracks),st=c.stations.find(s=>s.stop.code===code)
   const gap=gapAt(c,st.d),e=st.edge
   const aprons=[{left:-e-st.width,right:-e,fence:-1},{left:gap+e,right:gap+e+st.width,fence:1}]
-  const b=new PlatformBatch(c,{material:()=>({}),has:()=>false,set(){}})
+  const b=new PlatformBatch(c,{material:()=>({}),has:()=>true,set(){},ownSign(){}})
   const boxes=[],faces=[],sweeps=[],rods=[]
   const box=b.box.bind(b)
   b.box=(...args)=>{boxes.push(args);box(...args)}
@@ -47,6 +47,11 @@ test('Gyeyang and Gyulhyeon keep both tracks clear, face their boards inwards an
         assert.ok(Math.abs(w/h-816/600)<.01)
       }
     }
+    // The upright boards face the platform whose trains they describe.
+    for(const [,,x,,,,yaw] of faces.filter(([key])=>key==='pole')){
+      assert.equal(Math.sign(x-gap/2),st.side);assert.ok(yaw*(x-gap/2)>0)
+    }
+    assert.equal(faces.filter(([key])=>key==='farPole').length,kind==='yard'?2:0)
     const exits=platformExits(c,st)
     assert.ok(exits.length>=1,code+' '+dir+' has no exit')
     assert.ok(exits.every(e=>kind==='shed'?e.endY<0:e.endY>7))
