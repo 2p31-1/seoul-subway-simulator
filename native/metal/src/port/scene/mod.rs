@@ -128,6 +128,7 @@ pub mod spare_cars;
 pub mod station;
 pub mod station_plaques;
 pub mod station_survey;
+pub mod stations;
 pub mod stop_guide;
 pub mod storefronts;
 pub mod street_finish;

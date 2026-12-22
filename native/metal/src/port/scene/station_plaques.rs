@@ -3,7 +3,7 @@
 use super::korean_signs::{airport_mark, among, same, station_font};
 use super::platform_finish::second_phase;
 use super::sign_readings::{reading, readings};
-use crate::canvas::{css, hex, Align, Baseline, Font, Gradient, Ink, Join, Outline, Pen};
+use crate::canvas::{css, hex, Align, Baseline, Cap, Font, Gradient, Ink, Join, Outline, Pen};
 use crate::course::Platform;
 use crate::js;
 use crate::lines::{Line, Stop};
@@ -96,6 +96,60 @@ fn bupyeong(p: &Pen, side: f64, prev: Option<&Stop>, next: Option<&Stop>) {
         let c = if same(stop, next) { WHITE } else { hex(0x9a9da1) };
         text(p, &stop.name, x, 533., 29., 137., c, 600, false);
         text(p, &stop.en, x, 565., 15., 147., c, 500, false);
+    }
+}
+// Commons, Q20823454 Geomdan Oryu A01, Q20823455 Wangil A01, Q208234780
+// Incheon Grand Park A01 and Q20823481 Unyeon A02. The four photographed
+// stations of Incheon Line 2 share this board, underground Unyeon included.
+// The chevrons stand beside the next stop.
+fn incheon_orange(p: &Pen, stop: &Stop, side: f64, prev: Option<&Stop>, next: Option<&Stop>) {
+    let orange = hex(0xf08a24);
+    p.set_fill_style(hex(0xe5861f));
+    p.fill_rect(0., 0., 1044., 588.);
+    p.set_fill_style(hex(0xb9b7ae));
+    p.fill_rect(30., 30., 984., 528.);
+    p.set_fill_style(hex(0x35383b));
+    p.fill_rect(33., 33., 978., 522.);
+    let wide = if stop.name.chars().count() > 2 { stop.name.to_string() } else { spread(&stop.name, " ") };
+    text(p, &wide, 540., 136., 102., 560., WHITE, 700, false);
+    let left = 540. - js::min(560., p.measure_text(&wide).width) / 2. - 22.;
+    p.set_text_align(Align::Right);
+    p.set_font(Font::new(station_font(false, "I"), 600, 44.));
+    p.set_fill_style(orange);
+    p.fill_text(&stop.code.replacen('I', "I ", 1), left, 108., 120.);
+    text(p, &stop.en, 522., 226., 54., 640., WHITE, 600, false);
+    text(p, reading(&stop.name), 522., 290., 36., 640., WHITE, 500, false);
+    p.set_fill_style(hex(0xc9c9c4));
+    p.fill_rect(100., 341., 844., 5.);
+    p.fill_rect(519., 356., 5., 160.);
+    if next.is_some() {
+        let x = 522. + side * 395.;
+        p.set_line_width(10.);
+        p.set_line_cap(Cap::Butt);
+        p.set_line_join(Join::Miter);
+        for (i, c) in [(0., orange), (1., WHITE)] {
+            let u = x - side * i * 26.;
+            p.set_stroke_style(c);
+            p.begin_path();
+            p.move_to(u - side * 17., 400.);
+            p.line_to(u + side * 17., 434.);
+            p.line_to(u - side * 17., 468.);
+            p.stroke();
+        }
+    }
+    for (other, o) in [(prev, -side), (next, side)] {
+        let ahead = o == side;
+        let x = 522. + o * (if ahead { 196. } else { 216. });
+        let c = if ahead { WHITE } else { hex(0x8f9294) };
+        if let Some(other) = other {
+            text(p, &other.name, x, 394., 43., 270., c, 600, false);
+            text(p, &other.en, x, 440., 30., 270., c, 500, false);
+            text(p, reading(&other.name), x, 481., 23., 270., c, 500, false);
+        } else if !ahead {
+            text(p, "당역종착", x, 394., 43., 270., c, 600, false);
+            text(p, "Terminal Station", x, 440., 30., 270., c, 500, false);
+            text(p, "终点站   終着駅", x, 481., 23., 270., c, 500, false);
+        }
     }
 }
 // Commons, 20240907 신분당선 강남역 역명판. Aqua dotted glass occupies
@@ -588,7 +642,11 @@ fn green_plaque(stop: &Stop) -> Panel {
 // fittings. Panels without a steel edge use the canvas silhouette.
 pub fn station_plaque(line: &Line, st: &Platform) -> Option<Panel> {
     if st.outside {
-        return None;
+        let stop = st.stop.clone();
+        return (line.code == "Kb").then(|| Panel {
+            edge: Some(0x34363a),
+            ..Panel::new(1.74, 0.98, 1044., 588., move |p, side, prev, next| incheon_orange(p, &stop, side, prev, next))
+        });
     }
     if among(&line.code, "5678") && (wings(&st.stop.code).is_some() || second_phase(&line.code, &st.stop.code)) {
         return Some(wing(&line.code, st));

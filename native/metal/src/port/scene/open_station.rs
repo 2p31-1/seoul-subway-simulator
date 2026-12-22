@@ -27,6 +27,7 @@ use super::signs::Signs;
 use super::sindorim::sindorim_station;
 use super::platform_finish::door_finish;
 use super::platform_details::platform_details;
+use super::stations::incheon2::{incheon2, incheon2_station};
 use super::station_survey::{station_survey, Lights, Survey};
 use super::stop_guide::indicator_distance;
 use super::turnout::{platform_access, platform_end};
@@ -562,6 +563,10 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     let gyeonggang = c.line.code == "Kh";
     let a = platform_end(&b.course, st, -1.);
     let z = platform_end(&b.course, st, 1.);
+    if let Some(kind) = incheon2(c, st) {
+        incheon2_station(b, st, kind, aprons, labels, f, gap, a, z);
+        return;
+    }
     // Both D19 platform starts are near the mapped station because the
     // existing arrival and departure centres lie on opposite sides of it.
     let gwanggyo = c.line.code == "Kg" && st.stop.code == "D19";
@@ -2402,7 +2407,7 @@ fn yongsan(b: &Batch, st: &Platform, labels: &Signs, mut origin: f64, f: f64) {
         }
     }
 }
-const LOW_CONCOURSE: [&str; 33] = [
+const LOW_CONCOURSE: [&str; 37] = [
     "보산",
     "갈매",
     "남영",
@@ -2423,6 +2428,10 @@ const LOW_CONCOURSE: [&str; 33] = [
     "부발",
     "세종대왕릉",
     "여주",
+    "검단오류",
+    "왕길",
+    "검바위",
+    "인천대공원",
     "고잔",
     "상록수",
     "중앙",
@@ -2445,6 +2454,7 @@ pub fn below_concourse(st: &Platform) -> bool {
         || st.stop.code == "K113"
         || st.stop.code == "A07"
         || st.stop.code == "A08"
+        || st.stop.code == "I207"
         || LOW_CONCOURSE.contains(&&*st.stop.name)
 }
 // Bosan north end and continuous roof light. See the photo references in openStation.ts.
