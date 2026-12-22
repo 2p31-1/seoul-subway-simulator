@@ -130,6 +130,9 @@ function inspect({key,dir,start,booking},stations,near){
       const end=previous.filter(p=>Math.abs(p.z-h.a)<.02)
       if(!end.length)continue
       const x=h.at(h.a),off=Math.min(...end.map(p=>Math.abs(p.at(h.a)-x)))
+      // A road that forks here starts beside a rail which itself runs on.
+      const from=end.find(p=>Math.abs(p.at(h.a)-x)===off).at(h.a)
+      if(heads.some(o=>o!==h&&Math.abs(o.a-h.a)<.02&&Math.abs(o.at(o.a)-from)<.015))continue
       if(off>.015&&off<.5)note('step',h.a,off,'rail',x)
     }
     previous=heads

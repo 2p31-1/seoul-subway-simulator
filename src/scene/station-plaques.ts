@@ -4,6 +4,7 @@ import {airportMark,renewed,stationFont} from './koreanSigns.ts'
 import {readings} from './signReadings.ts'
 import {columnSheet} from './stations/column-sheet.ts'
 import {linePlaque} from './stations/line-plaques.ts'
+import {metroPillar} from './stations/metro-pillar.ts'
 import {secondPhase} from './platform-finish.ts'
 import {elevatedPlaque} from './stations/line2-signs.ts'
 import {expressPlaque,islandPlate} from './stations/express-plaques.ts'
@@ -999,11 +1000,11 @@ export function columnPlaque(line:Line,st:Platform):Panel|undefined{
   if(line.code.startsWith('K5')&&st.stop.code==='548'){
     return {width:.54,height:.486,px:640,py:576,paint:gangdong}
   }
-  if(line.code==='K6'&&st.stop.code==='628'||line.code==='K7'&&st.stop.code==='729')return roundColumn(st.stop)
+  if(line.code==='K6'&&st.stop.code==='628'||line.code==='K7'&&st.stop.code==='729')return {...roundColumn(st.stop),bend:line.code==='K6'}
   if(line.code==='K7'&&st.stop.code==='748'&&st.side>0)return {width:.6,height:1,px:480,py:800,bend:true,paint:gwangmyeong}
   if(line.code==='K7'&&st.stop.code==='750')return {width:.76,height:1.04,px:480,py:656,bend:true,paint:onsu}
   if(line.code==='K7'&&['751','752','753'].includes(st.stop.code))return bucheon(st.stop)
-  return columnSheet(line,st)
+  return metroPillar(line,st)??columnSheet(line,st)
 }
 
 // Fixed concourse diagram. The two services and connections follow the

@@ -9,7 +9,7 @@ import {paintWall,wallPattern} from './stations/wall-patterns.ts'
 import {bucketSeats,columnHead,doorwayMarks,finishPitch,floorFinish,platformFinish,railwayOpen,secondPhase,slabBench,tactileTint,throughRail,steelStools,loopBench,type Finish} from './platform-finish.ts'
 import {centreBoards,centreWall,wallHalf} from './stations/centre-wall.ts'
 import {elevated,finish,lineTwoLook,repeats,stairAxis} from './stations/line2-finish.ts'
-import {edgeCeiling,formBetween,formCeiling,formDado,formFloor,formOuter,formPiers,formSpine,escalator,formStep,liftWidth,wallRuns,platformForm,type Form} from './stations/platform-form.ts'
+import {agedYellow,edgeCeiling,formBetween,formCeiling,formDado,formFloor,formOuter,formPiers,formSpine,escalator,formStep,liftWidth,wallRuns,platformForm,type Form} from './stations/platform-form.ts'
 import {daebangAprons} from './daebang-platforms.ts'
 import {splitAprons,splitSide} from './split-side.ts'
 import {loopRail,passingRail} from './stations/gyeongin.ts'
@@ -109,6 +109,8 @@ export class Station {
   /** Open platform with studs at the doors only. */
   private readonly padded:boolean
   private readonly platformAxis:number
+  /** Tactile paving. Photographs of Lines 5 and 6 show a duller, warmer yellow. */
+  private get yellow(){return /^K[56]/.test(this.c.line.code)?agedYellow:this.finish?tactileTint:0xffffff}
   private readonly luxury:boolean
   private readonly historic:boolean
   private readonly shibuya:boolean
@@ -302,7 +304,7 @@ export class Station {
     if(st.stop.code==='728'&&this.c.line.code==='K7')return
     const [tiles,trim,dark]=this.palette
     // Seoul's blocks are nearer orange than the lemon yellow of Tokyo.
-    const tactile=this.finish?tactileTint:0xffffff
+    const tactile=this.yellow
     // The polished, pale stone on this pair of platforms reflects the
     // ceiling lights even in the wall-side aisle behind the columns.
     const polished=this.c.line.code==='Kg'&&['D09','D10'].includes(st.stop.code)
@@ -421,7 +423,7 @@ export class Station {
         if(detail.guide===undefined){
           // At Namwirye the guiding path only serves the middle of the platform.
           const half=this.outdoor&&this.doorPads?40:st.half+100
-          b.sweep('ribs',Math.max(a,st.d-half),Math.min(z,st.d+half),[[x-.15,f+.009],[x+.15,f+.009]],0xfbd484,.3)
+          b.sweep('ribs',Math.max(a,st.d-half),Math.min(z,st.d+half),[[x-.15,f+.009],[x+.15,f+.009]],/^K[56]/.test(this.c.line.code)?this.yellow:0xfbd484,.3)
         }
         else b.sweep('base',a,z,[[x-.15,f+.009],[x+.15,f+.009]],detail.guide)
       }
@@ -677,11 +679,11 @@ export class Station {
         else if(this.c.line.code==='Kh'&&this.outdoor)doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,true,true,0xe0c4e6)
         else if(open)doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,this.padded&&'single',false)
         else if(this.finish?.doors&&!this.fit&&(!this.outdoor||this.doorPads)&&!this.details[edgeX>gap/2?1:0].forest)
-          doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,edgeCeiling(this.form,this.mixed?edgeX<gapAt(this.c,st.d):side>0&&!this.single,f,this.y),this.c.line.code==='Kl'?'single':this.doorPads)
+          doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,edgeCeiling(this.form,this.mixed?edgeX<gapAt(this.c,st.d):side>0&&!this.single,f,this.y),this.c.line.code==='Kl'?'single':this.doorPads,true,this.yellow)
         if(uLineHall(this.c.line.code,st.stop.code))uLineMarks(b,positions,edgeX,s,f)
         if(!this.fit&&this.details[edgeX>gap/2?1:0].forest){
           for(const d of positions){
-            b.sweep('bumps',d-width/2,d+width/2,[[edgeX+s*.46,f+.014],[edgeX+s*.764,f+.014]],0xffffff,.304,2)
+            b.sweep('bumps',d-width/2,d+width/2,[[edgeX+s*.46,f+.014],[edgeX+s*.764,f+.014]],this.yellow,.304,2)
             for(const u of [d-width*.38,d+width*.38]){
               const p=(v:number,w:number)=>b.coord(u+v,edgeX+s*w,f+.017)
               b.quad('base',p(-.113,.758),p(-.008,.581),p(.008,.581),p(.113,.758),0x292827)

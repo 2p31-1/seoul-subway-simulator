@@ -40,7 +40,7 @@ test('lowered ceilings clear the door heads, leave the wire alone and open over 
     const line=id.startsWith('P')?route+'M':route
     for(const dir of [1,-1]){
       const {m,sweeps,lamps}=ceiling(line,id,dir),tag=[id,kind,dir].join(' ')
-      const f=m.floor,low=sweeps.filter(s=>s.key==='base'&&Math.max(...s.points.map(p=>p[1]))<m.y+.15)
+      const f=m.floor,low=sweeps.filter(s=>(s.key==='base'||s.key==='ceiling-panel'&&s.points[0][1]!==m.y+.043)&&Math.max(...s.points.map(p=>p[1]))<m.y+.15)
       assert.ok(low.length&&lamps.length,tag)
       for(const s of low)for(const [x,h] of s.points){
         assert.ok(h>f+2.7,tag+' headroom '+(h-f))
