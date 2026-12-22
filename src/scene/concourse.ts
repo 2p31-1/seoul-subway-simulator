@@ -93,18 +93,19 @@ export function buried(c:Course,hall:Hall,ground:(x:number,z:number)=>number){
 /** Length of the stairs of an exit, with the landing behind them. */
 export const mouthRun=(hall:Hall)=>.6+(hall.climb??0)*.3+1.1
 
-/** Cross bands, bands both ways, a chequerboard, or short dark dashes. */
-type Pattern='cross'|'grid'|'check'|'dash'
+/** Cross bands, bands both ways, a chequerboard, small groups of dark slabs
+ * far apart, or short dark dashes. */
+type Pattern='cross'|'grid'|'check'|'patch'|'dash'
 const shades=['wall','floor','inlay','post','mate','stripe','ceiling','booth','door','dado'] as const
 /** Square panels, tubes along the hall, unbroken rows of them, or downlights. */
 type Lights='panel'|'along'|'line'|'spot'
 /** Shape and facing of the columns where they differ from the platform's. */
 type Column={column?:'round'|'square',shell?:'tile'|'panel'}
-type Row={route:string,ids:string[],pattern?:Pattern,lights?:Lights,bench?:boolean,tall?:number}&Column&Partial<Record<typeof shades[number],string>>
-type Paint={pattern?:Pattern,open?:boolean,lights?:Lights,bench?:boolean,tall?:number}&Column&Partial<Record<typeof shades[number],number>>
+type Row={route:string,ids:string[],pattern?:Pattern,lights?:Lights,bench?:boolean,tiled?:boolean,tall?:number}&Column&Partial<Record<typeof shades[number],string>>
+type Paint={pattern?:Pattern,open?:boolean,lights?:Lights,bench?:boolean,tiled?:boolean,tall?:number}&Column&Partial<Record<typeof shades[number],number>>
 const paints=new Map<string,Paint>()
 for(const row of rows as Row[]){
-  const paint:Paint={pattern:row.pattern,open:row.booth==='none',lights:row.lights,bench:row.bench,tall:row.tall,column:row.column,shell:row.shell}
+  const paint:Paint={pattern:row.pattern,open:row.booth==='none',lights:row.lights,bench:row.bench,tiled:row.tiled,tall:row.tall,column:row.column,shell:row.shell}
   for(const key of shades){const v=row[key];if(v?.startsWith('#'))paint[key]=parseInt(v.slice(1),16)}
   for(const id of row.ids)paints.set(row.route+'/'+id,paint)
 }
@@ -289,11 +290,13 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   const round=paint.column?paint.column==='round':dress.round,shell=paint.shell??finish.clad
   const top=y+room,key='wall-'+finish.wall,pitch=finishPitch[key as keyof typeof finishPitch]
   const print=hallSigns(b,st)
+  // Polished 0.6 m slabs, or matt tiles of 0.4 m.
+  const stone=paint.tiled?'paving':'paving-gloss',slabs=paint.tiled?finishPitch.paving:2.4
   const holes=hallHoles(hall),{open}=hall
   // Light falls off slightly between the rows of tubes and towards the walls.
   const lit=(d:number)=>1.02+.1*Math.cos((d-gate)*PI/1.5)
   const floor=(u:number,v:number,l:number,r:number)=>
-    b.sweep('paving',u,v,[[l,y],[r,y]],slab,finishPitch.paving,3.2,undefined,lit)
+    b.sweep(stone,u,v,[[l,y],[r,y]],slab,slabs,3.2,undefined,lit)
   floor(a,w0,left,right);floor(moving?.[1]??w1,z,left,right)
   let from=left
   const wells=moving?[[w0,w1],moving]:[[w0,w1]]
@@ -302,18 +305,20 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
     for(const [l,r] of [...holes,[right,right] as const]){if(l>from+.01)floor(u,v,from,l);from=r}
   }
   // The landing between the two openings lies just over that of the stairs.
-  if(moving)b.sweep('paving',w1,moving[0],[[left,y+.003],[right,y+.003]],slab,finishPitch.paving,3.2,undefined,lit)
+  if(moving)b.sweep(stone,w1,moving[0],[[left,y+.003],[right,y+.003]],slab,slabs,3.2,undefined,lit)
   // A darker border and bands across the open area.
   const inlay=paint.inlay??0x77756f
-  const band=(u:number,v:number,l:number,r:number)=>b.sweep('paving',u,v,[[l,y+.004],[r,y+.004]],inlay,finishPitch.paving)
+  const band=(u:number,v:number,l:number,r:number)=>b.sweep(stone,u,v,[[l,y+.004],[r,y+.004]],inlay,slabs)
   for(const [l,r] of [[left,left+.42],[right-.42,right]])for(const [u,v] of !open?[[a,z]]:[[a,w0],[w1,z]])band(u,v,l,r)
   const pattern=paint.pattern??'cross',l0=left+.42,r0=right-.42
   // Whole squares on both sides of the gates, clear of the stairs.
   const fields:[number,number][]=[[(moving?.[1]??w1)+3.2,gate-1.4],[gate+1.4,z-.8]]
   if(pattern==='cross'||pattern==='grid')for(let d=gate+3.2;d<z-1;d+=4.8)band(d,d+.6,l0,r0)
   if(pattern==='grid')for(const x of [left+(right-left)*.36,left+(right-left)*.64])band(gate+1.4,z-.8,x-.2,x+.2)
-  if(pattern==='check')for(const [u,v] of fields)for(let i=0,d=u;d+.8<=v;i++,d+=.8)
-    for(let x=l0+(i%2)*.8;x+.8<=r0;x+=1.6)band(d,d+.8,x,x+.8)
+  if(pattern==='check')for(const [u,v] of fields)for(let i=0,d=u;d+.6<=v;i++,d+=.6)
+    for(let x=l0+(i%2)*.6;x+.6<=r0;x+=1.2)band(d,d+.6,x,x+.6)
+  if(pattern==='patch')for(const [u,v] of fields)for(let i=0,d=u+.9;d+1.8<=v;i++,d+=4.2)
+    for(let x=l0+1.2+(i%2)*2.4;x+1.8<=r0;x+=4.8)for(const [p,q] of [[0,.6],[.6,0],[.6,1.2],[1.2,.6]])band(d+p,d+p+.6,x+q,x+q+.6)
   if(pattern==='dash')for(const [u,v] of fields)for(let i=0,d=u;d+.6<=v;i++,d+=.6)
     for(let x=l0+.3+(i%2)*.6;x+.5<r0;x+=1.2)b.face('base',d,x+.25,y+.005,.5,.09,0,inlay,-HALF)
   // Tactile path from the stairs through the wide gate to both exits.
@@ -426,7 +431,7 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
       b.face('shadow',d,x,y+.016,2,2,0,0xffffff,-HALF)
       // A round bench hugs the second pair of columns outside the gates where one is photographed.
       if(s>0&&k===1&&round&&paint.bench){
-        b.pole('steel',d,x,y+.2,r+.24,.4,0x8d9294);b.pole('paint',d,x,y+.425,r+.46,.05,0x9a6f45)
+        b.pole('base',d,x,y+.19,r+.1,.38,0x4a4644);b.pole('paint',d,x,y+.41,r+.42,.055,0x9a6f45)
       }
     }
   }
