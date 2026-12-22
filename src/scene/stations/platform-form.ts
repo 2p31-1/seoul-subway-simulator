@@ -8,8 +8,8 @@ import rows from '../../seoul/platform-form.json' with {type:'json'}
 // flat room. Heights are above the platform, estimated from photographs
 // against 2.1 m screen-door leaves. Sources in docs/seoul-platform-form.md.
 export type Ceiling='flat'|'gable'|'raised'|'vault'|'scoop'|'cove'|'cavern'
-type Row={route:string,ids:string[],ceiling?:Ceiling,panel?:string,inner?:string,floor?:'checker',dado?:string,dadoHeight?:number,lamps?:'cone',height?:number,stripe?:string,upper?:string,skirt?:string,pier?:string,pierLow?:string,pierShape?:'round'}
-export type Form=Readonly<{ceiling?:Ceiling,panel?:number,inner?:number,floor?:'checker',dado?:number,dadoHeight:number,lamps?:'cone',height:number,stripe?:number,upper?:number,skirt?:number,pier?:number,pierLow?:number,pierShape?:'round'}>
+type Row={route:string,ids:string[],ceiling?:Ceiling,panel?:string,inner?:string,floor?:'checker',dado?:string,dadoHeight?:number,lamps?:'cone',height?:number,stripe?:string,upper?:string,skirt?:string,pier?:string,pierLow?:string,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:string}
+export type Form=Readonly<{ceiling?:Ceiling,panel?:number,inner?:number,floor?:'checker',dado?:number,dadoHeight:number,lamps?:'cone',height:number,stripe?:number,upper?:number,skirt?:number,pier?:number,pierLow?:number,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:number}>
 const hex=(s?:string)=>s===undefined?undefined:parseInt(s.slice(1),16)
 const merged=new Map<string,Row>()
 for(const r of rows as Row[])for(const id of r.ids)merged.set(r.route+'/'+id,{...merged.get(r.route+'/'+id),...r})
@@ -17,7 +17,7 @@ const forms=new Map<string,Form>()
 for(const [key,r] of merged)forms.set(key,{
   ceiling:r.ceiling,panel:hex(r.panel),inner:hex(r.inner),floor:r.floor,dado:hex(r.dado),dadoHeight:r.dadoHeight??1.1,lamps:r.lamps,height:r.height??3.3,
   stripe:hex(r.stripe),upper:hex(r.upper),
-  skirt:hex(r.skirt),pier:hex(r.pier),pierLow:hex(r.pierLow),pierShape:r.pierShape
+  skirt:hex(r.skirt),pier:hex(r.pier),pierLow:hex(r.pierLow),pierShape:r.pierShape,outer:r.outer,outerTop:hex(r.outerTop)
 })
 /** Branch trains to Macheon share the platforms of Line 5. */
 export function platformForm(route:string,id:string){return forms.get(route.replace(/^K5M$/,'K5')+'/'+id)}
@@ -241,9 +241,28 @@ export function formFloor(b:Batch,form:Form,a:number,z:number,left:number,right:
   if(form.floor==='checker')b.sweep('checker',a,z,[[left+inset[0],f+.006],[(left+right)/2,f+.006,1.1],[right-inset[1],f+.006]],0xffffff,checkerPitch,1.55)
 }
 
-/** Coloured foot along the wall across the tracks from an island. */
-export function formSkirt(b:Batch,form:Form,a:number,z:number,x:number,s:number,f:number){
-  if(form.skirt!==undefined)b.sweep('base',a,z,[[x+s*.006,.12],[x+s*.006,f+.72]],form.skirt,1,1.6)
+/** Wall across the tracks from an island: coloured foot, joints of the
+ * panels, and the lining that leans over the track above the name band. */
+export function formOuter(b:Batch,form:Form,a:number,z:number,x:number,s:number,f:number,y:number,tile:number){
+  if(form.skirt!==undefined)b.sweep('base',a,z,[[x+s*.006,-.36,.5],[x+s*.006,.3],[x+s*.006,f+.72]],form.skirt,1,1.6)
+  if(!form.outer)return
+  const face=x+s*.009,joint=0x4e4d4a
+  if(form.outer==='lines'){
+    for(let h=.45;h<y-.2;h+=.32)if(h<3.2||h>3.55)b.sweep('base',a,z,[[face,h],[face,h+.014]],joint,1,8)
+    return
+  }
+  const spring=3.72,line:ProfilePoint[]=[[face,.3],[face,3.26]],top:ProfilePoint[]=[]
+  if(form.outer==='curve'){
+    for(let i=0;i<=5;i++){
+      const t=PI/2*i/5
+      top.push([x+s*(.004+.95*(1-Math.cos(t))),spring+(y-spring)*Math.sin(t),.62-.24*Math.sin(t)])
+    }
+    b.sweep('base',a,z,top,form.outerTop??tile,1,4.2)
+  }else top.push([x,spring],[x,y])
+  for(let d=a+1.2;d<z;d+=1.4){
+    b.sweep('base',d-.007,d+.007,line,joint)
+    b.sweep('base',d-.007,d+.007,top.map(([u,h])=>[u+s*.006,h] as ProfilePoint),0x2f2e2c)
+  }
 }
 
 /** Columns standing between the two tracks, slimmer than the real ones

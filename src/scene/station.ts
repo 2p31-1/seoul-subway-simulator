@@ -1,7 +1,7 @@
 import {forestBay,platformDetails,type PlatformDetails} from './platform-details.ts'
 import {stationSurvey,type Survey} from './station-survey.ts'
 import {finishPitch,platformFinish,type Finish} from './platform-finish.ts'
-import {formCeiling,formDado,formFloor,formPiers,formSkirt,platformForm,type Form} from './stations/platform-form.ts'
+import {formCeiling,formDado,formFloor,formOuter,formPiers,platformForm,type Form} from './stations/platform-form.ts'
 import {nineStation} from './nine-station.ts'
 import {gayangStation,gayangAprons,gayangDoors,updateGayang} from './gayang.ts'
 import {gimpoTransfer} from './gimpo-transfer.ts'
@@ -374,7 +374,8 @@ export class Station {
         b.sweep('steel',a,z,[[x,high-.03],[x,high+.065]],0x777f86)
         if(this.shibuya)b.sweep('glass',a,z,[[x,high],[x,5.9]],0xabcfe7)
       }
-      if(this.form)(side<0?formDado:formSkirt)(b,this.form,a,z,x,sign,f)
+      if(this.form&&side<0)formDado(b,this.form,a,z,x,sign,f)
+      else if(this.form)formOuter(b,this.form,a,z,x,sign,f,y,detail.tile??this.survey.tile??tiles)
       const facing=sign*HALF
       // Count the boards that actually exist. A route map, exit or name
       // sign must not consume an advert slot. Opposite walls start two

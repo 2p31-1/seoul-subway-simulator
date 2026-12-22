@@ -26,5 +26,10 @@
  {"route":"K6","ids":["626"],"pier":"#dcdc9c","pierLow":"#b9cc4a"},
  {"route":"K6","ids":["631"],"pier":"#c7ad62","pierLow":"#6f7a48"},
  {"route":"K6","ids":["639"],"pier":"#b98783"},
- {"route":"K6","ids":["640"],"pier":"#cbc8c6"}
+ {"route":"K6","ids":["640"],"pier":"#cbc8c6"},
+ {"route":"K5","ids":["527","533","535","536"],"outer":"curve"},
+ {"route":"K6","ids":["624","629","630","637"],"outer":"curve"},
+ {"route":"K6","ids":["628"],"outer":"curve","outerTop":"#83b3b1"},
+ {"route":"K6","ids":["610"],"outer":"joints"},
+ {"route":"K5","ids":["532"],"outer":"lines"}
 ]

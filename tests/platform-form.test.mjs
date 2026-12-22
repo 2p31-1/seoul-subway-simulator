@@ -56,7 +56,7 @@ test('lowered ceilings clear the door heads, leave the wire alone and open over 
 })
 
 test('columns between the tracks leave room for both trains, and island skirts have an outer wall',()=>{
-  for(const {route,ids,pier,skirt} of rows)if(pier||skirt)for(const id of ids)for(const dir of [1,-1]){
+  for(const {route,ids,pier,skirt,outer} of rows)if(pier||skirt||outer)for(const id of ids)for(const dir of [1,-1]){
     const line=id.startsWith('P')?route+'M':route
     const {plan,tracks}=departure(db,line,dir===1?0:db[line].stops.length-1,dir)
     const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code===id)
