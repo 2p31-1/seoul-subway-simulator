@@ -1,0 +1,116 @@
+import {ExtrudeGeometry,Shape} from 'three'
+import type {Course} from '../course.ts'
+import type {Batch,ProfilePoint} from './geometry.ts'
+import {seoulTunnel,tunnelProfile} from './seoul-tunnel.ts'
+import {gapAt,proportions} from './way.ts'
+
+// Gimpo Goldline. The rear-cab ride ptJN14apaVc shows one twin-track vault
+// all the way from Gurae to Gimpo Airport, opening into a box with piers just
+// before each station, and a plain box between Yangchon and Gurae. A raised
+// walkway with a baluster railing runs between the roads. Heights, spacings
+// and the lengths of the boxes are read off the frames and are estimates.
+const {PI}=Math
+const spring=2.35,rise=3.3
+const reach=64,islandReach=100
+const deck=.83,halfDeck=.3,rail=1.2
+const cutsOf=new WeakMap<Course,number[]>()
+
+export const goldlineSlab=(c:Course)=>c.line.code==='Km'
+const boxed=(s:Course['stations'][number])=>s.stop.code==='G101'?islandReach:reach
+/** Distances at which the lining changes between vault and box. */
+export function goldlineCuts(c:Course){
+  if(c.line.code!=='Km')return []
+  let cuts=cutsOf.get(c)
+  if(!cuts)cutsOf.set(c,cuts=c.stations.filter(s=>s.stop.code!=='G100')
+    .flatMap(s=>[s.d-boxed(s),s.d+boxed(s)]).filter(d=>d>0&&d<c.length))
+  return cuts
+}
+export function goldlineShape(c:Course,d:number):'vault'|'piers'|'box'{
+  const st=c.nearest(d)
+  if(st.stop.code!=='G100'&&Math.abs(d-st.d)<boxed(st))return 'piers'
+  const [first,second]=['G100','G101'].map(code=>c.stations.find(s=>s.stop.code===code)?.d)
+  if(first===undefined||second===undefined)return 'vault'
+  return (d-second)*(first-second)>0?'box':'vault'
+}
+export function goldlineVault(wall:number):ProfilePoint[]{
+  const line:ProfilePoint[]=[[-wall,-.4,.55]]
+  for(let i=0;i<=24;i++){
+    const t=PI*i/24
+    line.push([-wall*Math.cos(t),spring+rise*Math.sin(t),.94+.06*Math.cos(t*4)])
+  }
+  line.push([wall,-.4,.55])
+  return line
+}
+
+function repeat(a:number,z:number,pitch:number,draw:(d:number,i:number)=>void,offset=0){
+  for(let i=Math.ceil((a-offset)/pitch);i*pitch+offset<z-1e-5;i++)draw(i*pitch+offset,i)
+}
+
+let collar:ExtrudeGeometry|undefined
+/** The end wall that closes the corners between a box and the vault. */
+export function goldlinePortal(b:Batch,d:number){
+  const c=b.course,centre=gapAt(c,d)/2,{side,roof}=proportions(c),span=centre+side
+  // Drawn at the scale of the box, so only the width is stretched.
+  if(!collar){
+    const face=new Shape(),top=roof+.12
+    face.moveTo(-1,spring)
+    for(let i=1;i<=32;i++){const t=PI*i/32;face.lineTo(-Math.cos(t),spring+rise*Math.sin(t))}
+    face.lineTo(1,top);face.lineTo(-1,top);face.closePath()
+    collar=new ExtrudeGeometry(face,{depth:.3,bevelEnabled:false}).translate(0,0,-.15)
+  }
+  b.place(collar,'cement',d,centre,0,span,1,1,0x9a9b93)
+}
+
+export function goldlineTunnel(b:Batch,a:number,z:number){
+  const c=b.course,shape=goldlineShape(c,(a+z)/2)
+  if(shape==='piers')return seoulTunnel(b,a,z,false)
+  const {side,roof}=proportions(c)
+  const centre=(d:number)=>gapAt(c,d)/2,half=(d:number)=>side+centre(d),width=(d:number)=>half(d)/side
+  const pitch=14
+  const light=(d:number,_x:number,y:number)=>{
+    const pool=.5+.5*Math.cos(2*PI*(d-1.25)/pitch)
+    return (.78+.42*pool*pool)*(.7+.3*Math.min(1,Math.max(0,y)/1.5))
+  }
+  const vault=shape==='vault'
+  b.sweep('liner',a,z,vault?goldlineVault(side):tunnelProfile('box',side,roof),0xb9bbb1,4.8,1.5,centre,light,false,width)
+  b.sweep('bed',a,z,[[-side,-.38],[side,-.38]],0x4c4d4d,3,1.5,centre,undefined,false,width)
+  // Lining joints of the travelling formwork.
+  if(vault)repeat(a,z,10,d=>{
+    const line=goldlineVault(side),w=width(d),m=centre(d)
+    for(let i=1;i<line.length;i+=2){
+      const p=line[i-1],q=line[Math.min(i+1,line.length-1)]
+      b.rod('rubber',b.coord(d,m+p[0]*w,p[1]),b.coord(d,m+q[0]*w,q[1]),.014,0x5b5c57)
+    }
+  })
+  // Raised walkway between the roads, low enough to step onto from a car.
+  b.sweep('cement',a,z,[[-halfDeck,deck-.13,.6],[-halfDeck,deck],[halfDeck,deck],[halfDeck,deck-.13,.6],[-halfDeck,deck-.13,.4]],0x8f918c,2,1.5,centre,light)
+  for(const s of [-1,1])b.sweep('steel',a,z,[[s*halfDeck-.02,deck-.1],[s*halfDeck-.02,deck+.025],[s*halfDeck+.02,deck+.025],[s*halfDeck+.02,deck-.1]],0xa9acab,1,3,centre)
+  repeat(a,z,2,d=>{for(const s of [-1,1])b.box('steel',d,centre(d)+s*(halfDeck-.05),(deck-.51)/2,.07,deck+.25,.07,0xa09f9b)})
+  b.sweep('steel',a,z,[[-.035,deck+rail-.05],[-.035,deck+rail],[.035,deck+rail],[.035,deck+rail-.05],[-.035,deck+rail-.05]],0xb4b6b3,1,3,centre)
+  repeat(a,z,.8,d=>b.box('steel',d,centre(d),deck+rail/2,.05,rail,.07,0xb4b6b3))
+  for(const s of [-1,1]){
+    const edge=(d:number)=>centre(d)+s*half(d),x=-s
+    b.sweep('cement',a,z,[[0,.12],[x*.62,.12],[x*.62,-.4]],0x83847f,3,2,edge,light)
+    // Two cable trays on the wall, and the supply cable up on the vault.
+    for(const y of [1.33,2.55]){
+      b.sweep('steel',a,z,[[0,y-.07],[x*.17,y-.07],[x*.17,y+.05]],0xbcc0bb,1,2,edge,light)
+      for(const q of [.05,.11])b.sweep('rubber',a,z,[[x*(q-.022),y-.06],[x*q,y-.018],[x*(q+.022),y-.06]],0x2d2f30,1,5,edge)
+    }
+    const u=vault?.8:1,high=vault?spring+rise*Math.sqrt(1-u*u)-.05:4.3
+    const conduit=(d:number)=>centre(d)+s*(half(d)*u-.03)
+    b.sweep('rubber',a,z,[[-.03,high],[0,high-.035],[.03,high],[0,high+.035],[-.03,high]],0x3a3c3b,1,5,conduit)
+    repeat(a,z,4,d=>{for(const y of [1.33,2.55])b.box('steel',d,edge(d)+x*.085,y-.1,.17,.045,.05,0x8b8e8a)})
+    const v=vault?.88:1,lamp=vault?spring+rise*Math.sqrt(1-v*v)-.04:3.7
+    repeat(a,z,pitch,d=>{
+      const q=centre(d)+s*(half(d)*v-.09)
+      b.pole('steel',d,q+s*.05,lamp+.09,.1,.05,0x777a78)
+      b.pole('lamp',d,q,lamp,.11,.17,0xf2fbf4)
+    },1.25)
+    // Lit guide panels low on the wall.
+    repeat(a,z,56,d=>{
+      b.box('steel',d,edge(d)+x*.03,.92,.06,.42,.36,0x808381)
+      b.box('lamp',d,edge(d)+x*.066,.92,.012,.36,.3,0xe6f3ff)
+    },s>0?20:48)
+  }
+  return true
+}

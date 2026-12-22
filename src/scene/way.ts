@@ -5,6 +5,7 @@ import {incheonStart,incheonTrack,incheonGap} from './incheon-terminal.ts'
 import {gyeonginSiding,gyeonginBed,getGaebong,gaebongAt,gaebongJunction} from './gyeongin-station.ts'
 import {yongsanFlyover} from './yongsan-flyover.ts'
 import {yongsanNorthAxes,yongsanNorthYard} from './yongsan-north-yard.ts'
+import {goldlineCuts,goldlinePortal,goldlineSlab,goldlineTunnel} from './goldline-tunnel.ts'
 import {seoulTunnel,lineNineArch,lineNineShield,earlyBores,boreAt,boreSpacing,borePortal,saetgangCuts,saetgangPortal} from './seoul-tunnel.ts'
 import {yeongdeungpoYard} from './yeongdeungpo.ts'
 import {guroYard,guroLayout,guroLimits} from './guro-yard.ts'
@@ -316,6 +317,9 @@ export function rails(b:Batch,a:number,z:number,second:boolean,siding=0,axis?:(d
   if(c.line.code==='E'){
     b.sweep('steel',a,z,[[-.18,-.095],[-.145,-.074],[.145,-.074],[.18,-.095]],0xa9a8a1,1,2,x0)
   }
+  // The Goldline bores carry the rails on plain slabs, without sleepers.
+  const slab=!ground&&goldlineSlab(c)
+  if(slab)b.sweep('cement',a,z,[[-1.18,-.34,.6],[-1.14,-.154],[1.14,-.154],[1.18,-.34,.6]],0x8d8b85,3,2.5,x0,pat,true)
   const rng=random(Math.round(a*112))
   interval(a,z,.625,d=>{
     const x=x0(d),roll=b.frame(d).roll*c.layoutSign(d)
@@ -327,7 +331,7 @@ export function rails(b:Batch,a:number,z:number,second:boolean,siding=0,axis?:(d
     if((single&&second||siding)&&Math.abs(spread)<2.47)return
     const extra=Math.abs(spread)<2.47?spread:0
     if(concrete&&stone)return lineOneSleeper(b,d,x,extra,g)
-    b.box('sleeper',d,x+extra*.5,-.212,(concrete?2.47:2.26)+Math.abs(extra),.124,concrete?.248:.216,tint(bridge?0x553d32:concrete?0x9e9488:ground?0x716862:0x544f4a,.61+rng()*.42),0,0,roll)
+    if(!slab)b.box('sleeper',d,x+extra*.5,-.212,(concrete?2.47:2.26)+Math.abs(extra),.124,concrete?.248:.216,tint(bridge?0x553d32:concrete?0x9e9488:ground?0x716862:0x544f4a,.61+rng()*.42),0,0,roll)
     if(second)return
     for(const side of [-1,1]){
       const h=side*g*Math.sin(roll)
@@ -408,6 +412,7 @@ export function contactRun(b:Batch,a:number,z:number,x0:(d:number)=>number){
 function tunnel(b:Batch,a:number,z:number,tube:boolean){
   const c=b.course,dim=proportions(c),r=dim.tubeR,cy=dim.cy
   if(!tube&&mountainSection(c,(a+z)/2))return mountainLining(b,a,z,d=>gapAt(c,d))
+  if(c.line.code==='Km')return goldlineTunnel(b,a,z)
   if(c.line.code.startsWith('K'))return seoulTunnel(b,a,z,tube)
   const h=dim.roof,wall=tube?r:dim.side
   const other=(d:number)=>rightEdge(c,d),left=(d:number)=>leftEdge(c,d)
@@ -786,6 +791,7 @@ function trackSpan(b:Batch,a:number,z:number){
     if(d>a&&d<z)split.push(d)
     if(d>=a&&d<z)saetgangPortal(b,d)
   }
+  for(const d of goldlineCuts(c))if(d>=a&&d<z)goldlinePortal(b,d)
   for(const bore of earlyBores(c))for(const d of [bore.a,bore.z]){
     if(d>a&&d<z)split.push(d)
     if(!bore.partition&&d>=a&&d<z)borePortal(b,d)
@@ -804,6 +810,7 @@ function trackSpan(b:Batch,a:number,z:number){
   if(hall)for(const d of [hall.start,hall.end])if(d>a&&d<z)split.push(d)
   if(sea)for(const d of [sea.a,sea.b])if(d>a&&d<z)split.push(d)
   if(c.line.code==='Ke')for(const d of arexWestCuts(c))if(d>a&&d<z)split.push(d)
+  for(const d of goldlineCuts(c))if(d>a&&d<z)split.push(d)
   if(c.line.code==='K7')for(const span of spans(c)){
     const d=cheongdamRoofEnd(c,span)
     if(d>a&&d<z)split.push(d)
