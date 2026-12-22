@@ -7,7 +7,7 @@ import {rows as cab} from './noise-w4.ts'
 
 // Metres above rail, RGB, facing. Dimensions, pitch and paint are visual
 // estimates, not construction drawings. A bend starts at the last transom.
-type Panel=[top:number,rgb:number,face?:'glass'|'vertical'|'cast'|'mesh'|'corrugated'|'slab']
+type Panel=[top:number,rgb:number,face?:'glass'|'vertical'|'cast'|'mesh'|'corrugated'|'slab'|'pane']
 type Point=[out:number,y:number,light:number]
 type Strip=[material:string,rgb:number,points:Point[]]
 // ngVqFz-l5hg 00:12–19, 00:52. Dedicated bridge panels, numbered
@@ -35,6 +35,9 @@ function section(panels:Panel[],post=0x737c7b,pitch=3,bend=0,foot=.28){
     const height=end-bottom
     if(face==='glass'){
       strips.push(['acrylic',color,[[lean(bottom),bottom,1],[lean(end),end,1]]])
+      rail(bottom,.055,.063)
+    }else if(face==='pane'){
+      strips.push(['paint',color,[[lean(bottom),bottom,.92],[lean(end),end,1]]])
       rail(bottom,.055,.063)
     }else if(face==='cast'){
       strips.push(['cast-panel',color,[[-.15,bottom,.57],[-.15,.53,.82],[-.15,2.01,1],[-.15,2.13,.72],
@@ -116,11 +119,13 @@ export const sections={
   concrete:section([[2.21,0x999d9c,'cast']],0xc7c7bb,4),
   hood:section([[1.73,0xd5a135],[3.18,0x7d9f9e,'glass'],[4.7,0x7d9f9e,'glass'],[5.56,0x92abad,'glass']],0x656e68,3,.48),
   stripe:section([[1.23,0xc7b596],[2.25,0x2f6259],[4.4,0xc7b596]]),
-  silver:curved(0xc1c2bc,0x96b9b4),
+  silver:curved(0xc1c2bc,0x9fb4b8,false,0x868b8a),
+  // Opaque cream and pale green sheets east of Konkuk Univ. (8NF0WlI 2055 s).
+  cream:section([[2.1,0xc1c2bc],[3.19,0xd8d3ae,'pane'],[4.25,0xb9ceb2,'pane']],0x6c7474,2,.32),
   hanyang:withConduits(section([[3.33,0xa6c2bf,'glass'],[4.32,0xa6c2bf,'glass']],0x596969,2,.31,2.27),.21),
   riverLow:section([[1.54,0x958e82,'vertical']],0x716e66,2.4),
   jamsillaru:withConduits(section([[4.17,0xc8cdcc,'corrugated']],0x9ca4a6,2),.72),
-  teal:curved(0xc1c2bc,0x43bbbb),
+  teal:curved(0xc1c2bc,0x46a9cc,false,0x7b8484),
   ivory:curved(0xd6d6c9,0xb9b5a0,true),
   blue:curved(0xe2e2dc,0xa9bbc0,true,0x868b8a),
   // Seongsu branch viaduct: a low parapet and higher ribbed panels.
