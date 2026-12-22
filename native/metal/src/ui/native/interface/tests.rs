@@ -881,6 +881,96 @@ fn a_click_beside_the_parts_of_a_time_shows_one() {
     assert_eq!(ui.scrolls[&Act::Sheet] - first, 21.);
 }
 
+/// Measured in Chromium at 1024x700.
+#[test]
+fn only_another_part_of_a_time_is_brought_into_view() {
+    let mut ui = interface();
+    ui.resize(Window { width: 1024., height: 400., scale: 1. }, false, [0.; 4]);
+    click(&mut ui, Act::Settings);
+    let top = |ui: &Interface, act| ui.tree.nodes[ui.place(act).unwrap()].area()[1];
+    let first = top(&ui, Act::SceneTime) - top(&ui, Act::Sheet) - 1.;
+    let hide = |ui: &mut Interface| {
+        ui.scrolls.insert(Act::Sheet, first + 20.);
+        frame(ui);
+    };
+    let moved = |ui: &Interface| ui.scrolls[&Act::Sheet] - first - 20.;
+    click(&mut ui, Act::SceneTime);
+    key(&mut ui, Key::Left);
+    key(&mut ui, Key::Left);
+    // Nothing goes to another part.
+    for k in [Key::Back, Key::Up, Key::Left] {
+        hide(&mut ui);
+        key(&mut ui, k);
+        assert_eq!(moved(&ui), 0., "{k:?}");
+    }
+    for k in [Key::Right, Key::Tab, Key::Left] {
+        hide(&mut ui);
+        key(&mut ui, k);
+        assert_eq!(moved(&ui), -8., "{k:?}");
+    }
+    // The first digit of an hour may have a second one.
+    hide(&mut ui);
+    ui.event(Event::Text("1".into()));
+    assert_eq!(moved(&ui), 0.);
+    ui.event(Event::Text("2".into()));
+    assert_eq!(moved(&ui), -8.);
+    // The minute takes both digits, also with a click on it between them, but
+    // not beside it.
+    for (spot, minute) in [(72., ":59"), (150., ":02")] {
+        ui.scrolls.insert(Act::Sheet, 0.);
+        frame(&mut ui);
+        let [x, y, _, h] = ui.tree.nodes[ui.place(Act::SceneTime).unwrap()].area();
+        let press = |ui: &mut Interface, spot| {
+            for phase in [Phase::Move, Phase::Down, Phase::Up] {
+                ui.event(Event::Point { phase, id: 1, x: x + spot, y: y + h / 2., touch: false });
+            }
+        };
+        press(&mut ui, 24.);
+        press(&mut ui, 72.);
+        ui.event(Event::Text("7".into()));
+        frame(&mut ui);
+        press(&mut ui, spot);
+        ui.event(Event::Text("2".into()));
+        assert!(ui.scenery().unwrap().1.ends_with(minute), "{:?}", ui.scenery());
+    }
+    // Forwards the field gets the keyboard, backwards its last part.
+    for (from, k, by) in [(Act::Choose(Choice::Light), Key::Tab, -20.), (Act::Weather(0), Key::BackTab, -8.)] {
+        ui.blur();
+        ui.ring = Some(from);
+        hide(&mut ui);
+        key(&mut ui, k);
+        assert_eq!((moved(&ui), ui.focus.is_some()), (by, true), "{k:?}");
+    }
+}
+
+#[test]
+fn the_name_of_a_switch_shows_all_of_it() {
+    let mut ui = interface();
+    ui.resize(Window { width: 1024., height: 400., scale: 1. }, false, [0.; 4]);
+    click(&mut ui, Act::Settings);
+    let row = |ui: &Interface| ui.tree.nodes[ui.place(Act::Toggle(Toggle::Roads)).unwrap()].area();
+    let sheet = ui.tree.nodes[ui.place(Act::Sheet).unwrap()].area()[1] + 1.;
+    // Ten points of the switch are above the edge of the sheet.
+    let knob = |[_, y, _, h]: [f32; 4]| y + (h - 19.) / 2.;
+    let at = knob(row(&ui)) - sheet + 10.;
+    let press = |ui: &mut Interface, right: bool| {
+        ui.scrolls.insert(Act::Sheet, at);
+        frame(ui);
+        let [x, _, w, _] = row(ui);
+        for phase in [Phase::Move, Phase::Down, Phase::Up] {
+            ui.event(Event::Point { phase, id: 1, x: if right { x + w - 24. } else { x + 20. }, y: sheet + 4., touch: false });
+        }
+        frame(ui);
+        assert_eq!(ui.ring, Some(Act::Toggle(Toggle::Roads)));
+        ui.scrolls[&Act::Sheet] - at
+    };
+    assert_eq!(press(&mut ui, true), 0.);
+    // Also if it has the keyboard already.
+    for _ in 0..2 {
+        assert_eq!(press(&mut ui, false).round(), -10.);
+    }
+}
+
 #[test]
 fn the_settings_keep_what_their_fields_show() {
     let mut ui = interface();
