@@ -460,7 +460,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       b.quad('paint',p(0,0),p(foot,0),p(foot,peak+.12),p(0,.12),tint(fit.wall,1.5))
       b.quad('steel',p(0,.12),p(foot,peak+.12),p(foot,peak+.2),p(0,.2),0xb4b8ba)
       if(shaft-foot>.05)b.quad('paint',p(foot,0),p(shaft,0),p(shaft,top-f),p(foot,top-f),tint(fit.wall,1.5))
-      b.quad('base',p(0,0),p(shaft,0),p(shaft,.12),p(0,.12),fit.skirt)
+      b.quad('base',p(0,0),p(shaft,0),p(shaft,fit.skirt),p(0,fit.skirt),0x2b2d30)
       for(let t=1.2;t<foot;t+=1.2)b.box('paint',along(t),lane(u),f+rise*t/run/2,.008,rise*t/run,.012,fit.joint??0x55575a)
     }
     // Panelled back of the shaft with the doors of a store room and a grille.
@@ -468,7 +468,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     const back=along(shaft)+e*.034,seam=fit.joint??0x55575a
     for(const u of [.5,2.24])b.box('paint',back,lane(u),(f+top)/2,.012,top-f,.008,seam)
     for(let h=fit.panel[1];h<top-f;h+=fit.panel[1])b.box('paint',back,lane(1.37),f+h,2.7,.012,.008,seam)
-    b.box('base',back,lane(1.37),f+.06,2.7,.12,.02,fit.skirt)
+    b.box('base',back,lane(1.37),f+fit.skirt/2,2.7,fit.skirt,.02,0x2b2d30)
     b.box('steel',back,lane(1.37),f+1.07,1.7,2.14,.02,0x9a9fa2)
     for(const o of [-1,1]){
       b.box('paint',back+e*.012,lane(1.37+o*.4),f+1.05,.77,2.04,.02,0xc3c5c4)

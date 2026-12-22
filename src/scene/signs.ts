@@ -605,7 +605,7 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
   }):undefined
   const suin=ko&&line.code==='Kd'&&suinGates.has(st.stop.code)
   const entrance=ko&&line.code==='Kp'?make('entrance',1280,256,ko.entrance):suin?make('entrance',1280,160,ko.suinGate):exterior
-  const pylon=suin&&pylons.has(st.stop.code)?make('pylon',256,1080,ko.pylon):undefined
+  const pylon=suin&&pylons.has(st.stop.code)?make('pylon',256,1080,ko.pylon):ko&&line.code==='Kk'&&st.outside?make('pylon',160,1080,ko.pylon):undefined
   return {...nine,entrance,pylon,name,nameFor,plaque,cityGlass,exterior,liftName,geumjeong,geumjeongSos,dangsanTransfer,warning,store,ads,towerAd,gangnamGuide,updateBoard,
     column,pole,farPole,platform,farPlatform,hangang,farHangang,exit,farExit,waiting,daiso,office,yongsanTransfer,
     map,led,stop,indicator,updateGuide,car,operator,mall,header,farHeader,wayfinding,

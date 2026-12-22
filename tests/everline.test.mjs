@@ -5,9 +5,11 @@ import {departure} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
 import {Batch} from '../src/scene/geometry.ts'
 import {everline,everlineStation,everlineUpper} from '../src/scene/stations/everline.ts'
+import {accesses} from '../src/scene/stations/everline-access.ts'
+import {vergeLand} from '../src/scene/verge.ts'
 import {gapAt} from '../src/scene/way.ts'
 
-const labels={nameFor:()=>'name',ads:['ad'],exit:'exit',led:'led',platform:'platform',pole:'pole',exterior:'exterior'}
+const labels={nameFor:()=>'name',ads:['ad'],exit:'exit',led:'led',platform:'platform',pole:'pole',exterior:'exterior',pylon:'pylon'}
 const stops=db.Kk.stops
 function course(dir){
   const {plan,tracks}=departure(db,'Kk',dir===1?0:stops.length-1,dir)
@@ -72,4 +74,22 @@ test('halls over streets stand on piers and keep their own window bands',()=>{
   const band=id=>of(id).sweep.filter(([key,,,,color])=>key==='glass'&&color===0x7d9da0).map(([,a,z])=>z-a)
   assert.deepEqual(band('Y114'),[])
   assert.ok(band('Y121')[0]>band('Y118')[0]&&band('Y118')[0]>band('Y119')[0])
+})
+
+test('mapped exits have stairs, lifts and pylons outside the guideways in both directions',()=>{
+  for(const dir of [1,-1]){
+    const c=course(dir)
+    for(const [id,list] of Object.entries(accesses)){
+      const st=c.stations.find(s=>s.stop.code===id),side=st.edge+st.width
+      vergeLand.set(c,{plantingClear:()=>true,ground:()=>c.frame(st.d).y-10})
+      const r=record(c,st)
+      const boards=r.face.filter(([key])=>key==='pylon')
+      assert.equal(boards.length,2*list.length,id)
+      const steps=r.box.filter(([key,,x,,w,h,l])=>key==='granite'&&h===.18&&l===.3)
+      assert.ok(steps.length>=8*list.length,`${id} ${steps.length}`)
+      for(const [,,x,,w] of steps)assert.ok(x+w/2<-side||x-w/2>r.gap+side,`${id} step ${x}`)
+      // The mapped side changes with the direction of travel.
+      for(const o of list)assert.ok(boards.some(([,d,x])=>(x>r.gap/2?1:-1)===o.side*dir&&(d-st.d)*dir*o.run>o.at*o.run),id)
+    }
+  }
 })
