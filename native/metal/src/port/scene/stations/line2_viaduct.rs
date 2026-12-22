@@ -1,7 +1,7 @@
 //! src/scene/stations/line2-viaduct.ts
 use super::line2_finish::{LINE_TWO_HALL, Tile, finish};
 use crate::course::Platform;
-use crate::geom::Axis;
+use crate::scene::rail_ground::Axis;
 use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::*;

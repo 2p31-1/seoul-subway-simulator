@@ -9,6 +9,13 @@
 | `station.rs` | `Station::new`가 역 하나를 만든다. 작업 스레드에서 불러도 된다 |
 | `open_station.rs` | 지상역의 지붕, 벽, 계단, 승강장문, 역 앞 선로 |
 | `platform_finish.rs` | 지하 승강장의 공용 마감([설명](../seoul-underground-platforms.md)). 역별 선택값, 바닥·벽·기둥의 줄눈 그림, 안전문 색. 재질은 역을 처음 만들 때 한 번 만든다 |
+| `stations/incheon2.rs` | 인천2호선 고가역 다섯 곳. 타원 지붕, 드러난 보, 접힌 유리벽의 세 가지 |
+| `stations/line_sheds.rs` | 3·4호선 지상역의 지붕. 역마다 다른 단면과 기둥을 표 하나로 적는다 |
+| `stations/wall_patterns.rs` | 지하역 벽의 색 띠·기둥·타일 그림. `src/seoul/wall-patterns.json`을 웹과 함께 읽는다 |
+| `stations/line_plaques.rs` | 3·4호선 역명판 |
+| `stations/everline.rs` | 용인경전철 역. 선로 바닥과 받침은 `guideway.rs` |
+| `stations/line2_*.rs` | 2호선 지상역 열 곳. `finish`가 역별 값과 코드로 그린 재질 아홉 가지, `elevated`가 1980년대 고가역 일곱 곳, `campus`가 한양대, `viaduct`가 선로 밑 거더와 교각 띠, `signs`가 역명판 |
+| `stations/dobongsan.rs`, `stations/jangam_hall.rs` | 도봉산역의 접힌 지붕과 장암역의 역사·육교 |
 | `platform_access.rs` | 계단 자리. `platform_exits(course, st)`를 승객이 읽는다 |
 | `platform_screens.rs` | 행선 안내판의 화면 열 종류 |
 | `board.rs` | 시각표와 열차 위치로 안내판에 적을 내용을 정한다 |
