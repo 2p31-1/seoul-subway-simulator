@@ -164,5 +164,6 @@ function maglevSide(s:Shed,wall:number,k:number,from:number,to:number){
   for(let i=0;i<=n;i++)b.box('paint',from+i*step,wall-k*.01,(sill+top)/2,.13,top-sill,.075,frame)
   // Paradise City has red panes just before the way down: photo 6440.
   if(st.stop.code==='104')for(const t of [-10.4,-8.85])
-    b.box('glass',platformAccess(b.course,st)+t,wall-k*.05,(sill+head)/2,.02,head-sill,1.45,0xd8302c)
+for(const l of [.03,.05,.07,.09,.11])
+    b.box('glass',platformAccess(b.course,st)+t,wall-k*l,(sill+head)/2,.02,head-sill,1.45,0xd8201c)
 }

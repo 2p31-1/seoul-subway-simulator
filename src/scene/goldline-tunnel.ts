@@ -123,7 +123,8 @@ export function goldlineTunnel(b:Batch,a:number,z:number){
   if(shape==='piers')return seoulTunnel(b,a,z,false)
   const {side,roof}=proportions(c)
   const centre=(d:number)=>gapAt(c,d)/2,half=(d:number)=>side+centre(d),width=(d:number)=>half(d)/side
-  const pitch=14
+  // Frames 60626 and 9092 show the lamps 7 to 8 m apart, 60404 rather more.
+  const pitch=9
   const light=(d:number,_x:number,y:number)=>{
     const pool=.5+.5*Math.cos(2*PI*(d-1.25)/pitch)
     return (.78+.42*pool*pool)*(.7+.3*Math.min(1,Math.max(0,y)/1.5))
