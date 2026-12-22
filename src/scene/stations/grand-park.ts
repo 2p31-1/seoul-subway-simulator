@@ -92,6 +92,7 @@ function flight(b:Batch,p:Point,box:Box,ground:(t:number,u:number)=>number,sign:
     }
   }
   b.quad('base',p(from,inner,h(from)-.55),p(to,inner,foot-.12),p(to,outer,foot-.12),p(from,outer,h(from)-.55),0xa7aca9)
+  forecourt(b,p,ground,to,to+s*6.5,inner-1.9,outer+.6)
   // The covering keeps parallel to the flight and levels out at the foot.
   const eave=to+s*1.9
   for(const w of [inner-.2,outer+.2]){
@@ -114,6 +115,14 @@ function flight(b:Batch,p:Point,box:Box,ground:(t:number,u:number)=>number,sign:
   const q=inner-1.1,t=eave+s*2.4,base=ground(t,q)
   box('steel',t,q,base+1.95,.42,3.9,.42,0x8b8e90)
   for(const k of [-1,1])sign(post,t+k*.215,q,base+1.95,.42,3.9,k*b.course.dir>0?PI:0)
+}
+
+/** Greenish pavers in front of a flight, laid on the slope of the ground. */
+export function forecourt(b:Batch,p:Point,ground:(t:number,u:number)=>number,from:number,to:number,u0:number,u1:number){
+  const n=4,q=(i:number,j:number)=>{
+    const t=from+(to-from)*i/n,u=u0+(u1-u0)*j/2;return p(t,u,ground(t,u)+.07)
+  }
+  for(let i=0;i<n;i++)for(let j=0;j<2;j++)b.quad('tile',q(i,j),q(i+1,j),q(i+1,j+1),q(i,j+1),0x93a598,1.2)
 }
 
 // Station name over the mouth of an exit and on the pillar beside it, as

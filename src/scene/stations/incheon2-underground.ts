@@ -257,7 +257,7 @@ function deck(b:Batch,a:number,z:number,x:X,width:number,y:number,f:number){
 // Stairs from one side and a pair of escalators from the other lead to the
 // same landing above. White panels close the space under both flights.
 export function access(b:Batch,x:X,width:number,f:number,roof:number,upper:number,at:At,run_:Run,
-  white:ReturnType<typeof tint>,dir:number,open=false){
+  white:ReturnType<typeof tint>,dir:number,open=false,unlit=false){
   const lo=aisle+.12,hi=width-.12,w=hi-lo,mid=x((lo+hi)/2),hall=f+steps*rise
   const top=-foot+steps*run
   for(let j=0;j<steps;j++){
@@ -315,6 +315,7 @@ export function access(b:Batch,x:X,width:number,f:number,roof:number,upper:numbe
     for(const u of open?[lo-.02,hi+.02]:[lo-.02])b.box('steel',at(t),x(u),h+.46,.035,.92,.035,0xd3d5d4)
   }
   run_(top,finish,(d,e)=>b.sweep('granite',d,e,[[x(lo),hall],[x(hi),hall]],stone(0xb9b7b1,4.2),2))
+  if(unlit)return
   // The opening through the ceiling and the lit hall above it.
   const mouth=foot-1.9,shaft=tint(0xdddcd8,.8)
   run_(-mouth,mouth,(d,e)=>{

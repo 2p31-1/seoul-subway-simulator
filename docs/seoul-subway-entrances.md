@@ -559,8 +559,6 @@
 | 신둔도예촌 | 2 | 건물 | 건물 외벽 | 1.60m | [위치](https://www.openstreetmap.org/node/5021767518) | [사진](https://commons.wikimedia.org/wiki/File:Shindun-Doyechon_Station_Exit_2.jpg) |
 | 광교중앙 | 1 | 유리 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/5021801269) | [사진](https://commons.wikimedia.org/wiki/File:Gwanggyo_Jungang_Station_Exit_1.jpg) |
 | 주안국가산단 | 2 | 유리 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/5021826302) | [사진](https://commons.wikimedia.org/wiki/File:Q20823472_Juan_National_Industrial_Complex_Exit_2.jpg) |
-| 검바위 | 2 | 개방 | 계단 | 0.00m | [위치](https://www.openstreetmap.org/node/5021872851) | [사진](https://commons.wikimedia.org/wiki/File:Q20823461_Geombawi_I208_Exit2.jpg) |
-| 검바위 | 3 | 개방 | 계단 | 2.00m | [위치](https://www.openstreetmap.org/node/5021872852) | [사진](https://commons.wikimedia.org/wiki/File:Q20823461_Geombawi_I208_Exit3.jpg) |
 | 검바위 | 4 | 판형 | 계단 | 1.00m | [위치](https://www.openstreetmap.org/node/5021872853) | [사진](https://commons.wikimedia.org/wiki/File:Q20823461_Geombawi_I208_Exit4.jpg) |
 | 가재울 | 2 | 유리 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/5021881854) | [사진](https://commons.wikimedia.org/wiki/File:ITC-Gajaeul_Stn-Exit_2.jpg) |
 | 가재울 | 3 | 유리 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/5021881855) | [사진](https://commons.wikimedia.org/wiki/File:ITC-Gajaeul_Stn-Exit_3.jpg) |
@@ -700,7 +698,6 @@
 | 삼양사거리 | 1 | 판형 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/5087059946) | [사진](https://m.blog.naver.com/qkrtmdwns0x/221108660085) |
 | 북한산보국문 | 1 | 판형 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/5087059950) | [사진](https://m.blog.naver.com/qkrtmdwns0x/221108655252) |
 | 인천가좌 | 1 | 아치 | 사진과 도로 | 2.00m | [위치](https://www.openstreetmap.org/node/5213531120) | [사진](https://m.blog.naver.com/qkrtmdwns0x/220804339728) |
-| 인천대공원 | 2 | 판형 | 사진과 도로 | 7.00m | [위치](https://www.openstreetmap.org/node/5219266728) | [사진](https://m.blog.naver.com/qkrtmdwns0x/220804373118) |
 | 석천사거리 | 1 | 판형 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/5219283303) | [사진](https://m.blog.naver.com/qkrtmdwns0x/220804361421) |
 | 석천사거리 | 3 | 아치 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/5219283305) | [사진](https://commons.wikimedia.org/wiki/File:%EC%84%9D%EC%B2%9C%EC%82%AC%EA%B1%B0%EB%A6%AC_3%EB%B2%88_%EC%B6%9C%EC%9E%85%EA%B5%AC.jpg) |
 | 곤지암 | 1 | 건물 | 건물 외벽 | 0.00m | [위치](https://www.openstreetmap.org/node/5219306850) | [사진](https://m.blog.naver.com/qkrtmdwns0x/220820290102) |

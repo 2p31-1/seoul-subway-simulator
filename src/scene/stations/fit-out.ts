@@ -31,6 +31,8 @@ export type Post={
   halo?:number
   /** A round plate where the shaft meets the ceiling. */
   crown?:boolean
+  /** Share of the light, on a platform out of use. */
+  dim?:number
 }
 export type Plan={
   wall:'tile'|'panel'|'granite'
@@ -343,13 +345,13 @@ function octagon(b:Batch,at:At,x:X,t:number,u:number,e:number,h:number,key:strin
 }
 
 export function posts(b:Batch,post:Post,x:X,f:number,roof:number,at:At,end:number,beside:(t:number,reach?:number)=>boolean,u=3.95){
-  const h=roof-f
+  const h=roof-f,glow=post.dim??1
   // Tiles need facets as wide as two of them; the joints then stay true.
   const drum=(t:number,r:number,lo:number,hi:number,color:number,key='square-tile')=>{
     const n=post.zigzag?12:11,at_=(i:number,k:number)=>{
       const q=2*PI*i/n;return b.coord(at(t)+Math.cos(q)*r,x(u)+Math.sin(q)*r,f+k)
     }
-    for(let i=0;i<n;i++)b.quad(key,at_(i,lo),at_(i+1,lo),at_(i+1,hi),at_(i,hi),tint(color,3),post.fine?.345:.69)
+    for(let i=0;i<n;i++)b.quad(key,at_(i,lo),at_(i+1,lo),at_(i+1,hi),at_(i,hi),tint(color,3*glow),post.fine?.345:.69)
   }
   for(let i=-8;i<=8;i++){
     const t=i*8.4,d=at(t)
@@ -366,7 +368,7 @@ export function posts(b:Batch,post:Post,x:X,f:number,roof:number,at:At,end:numbe
         // The band rises over two facets and falls over the next two.
         const p=(j:number,k:number)=>b.coord(d+Math.cos(PI*j/6)*.618,x(u)+Math.sin(PI*j/6)*.618,f+k)
         const lo=[.4,.85,1.3,.85][i%4],hi=[.85,1.3,.85,.4][i%4]
-        b.quad('square-tile',p(i,lo),p(i+1,hi),p(i+1,hi+.26),p(i,lo+.26),tint(post.zigzag,3),.345)
+        b.quad('square-tile',p(i,lo),p(i+1,hi),p(i+1,hi+.26),p(i,lo+.26),tint(post.zigzag,3*glow),.345)
       }
       b.pole(post.base?'steel':'granite',d,x(u),f+.07,.63,.14,post.base??0x2f3031)
     }else if(post.kind==='enamel'){
