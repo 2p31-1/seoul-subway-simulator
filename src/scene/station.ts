@@ -24,6 +24,7 @@ import {fitStation,fitting,type Fit} from './stations/fitout.ts'
 import {incheon1Interior,incheon1Underground} from './stations/incheon1-underground.ts'
 import {shutScreens} from './stations/incheon1-islands.ts'
 import {incheon2Interior,incheon2Underground} from './stations/incheon2-underground.ts'
+import {barEdge,barFence} from './stations/seohae.ts'
 import {seohaeInterior,seohaeUnderground} from './stations/seohae-underground.ts'
 import {gayangStation,gayangAprons,gayangDoors,updateGayang} from './gayang.ts'
 import {gimpoTransfer} from './gimpo-transfer.ts'
@@ -38,7 +39,7 @@ import type {Surfaces} from './materials.ts'
 import {signs} from './signs.ts'
 import {fitStopGuide} from './stop-guide.ts'
 import {chains,spareCars} from './spare-cars.ts'
-import {PlatformBatch,pierce} from './platform-access.ts'
+import {PlatformBatch,pierce,stairwell} from './platform-access.ts'
 import {konkuk,konkukAccess} from './konkuk.ts'
 import {singleBoard} from './platform-screens.ts'
 import {openStation,stationDoors,stairWells,wellCentre,wellCentres,belowConcourse,noryangjinAprons,type Apron} from './openStation.ts'
@@ -447,8 +448,9 @@ export class Station {
         if(this.gayang)continue
         const x=s<0?left:right
         if(fence===s){
-          if(!this.gyeongin)continue
-          expressFence(b,a,z,x,s,f)
+          if(this.gyeongin)expressFence(b,a,z,x,s,f)
+          else if(barEdge(this.c,st))barFence(b,a,z,x,s,f)
+          else continue
         }
         if(!this.nine&&!this.fit&&!detail.forest&&!pads&&!this.doorPads&&!this.padded){
           const mark=x-s*.64
@@ -479,7 +481,7 @@ export class Station {
           b.box('rubber',d,x-s*.13,f+.012,.18,.012,.055,0x292f31)
         }
       }
-      if(!this.nine&&!this.fit&&!this.gayang&&!dangsan&&!geumjeong&&!detail.forest&&!oneGuide(this.c.line.code,st.stop.code)&&!look&&!pads&&!(this.outdoor&&this.c.line.code.startsWith('K1'))&&(this.outdoor&&!this.padded&&!/^K[34]$/.test(this.c.line.code)||this.finish?.guide!==false)&&(left===wall||right===farWall)){
+      if(!this.nine&&!this.fit&&!this.gayang&&!dangsan&&!geumjeong&&!detail.forest&&stairwell(this.c,st).outer<1.1&&!oneGuide(this.c.line.code,st.stop.code)&&!look&&!pads&&!(this.outdoor&&this.c.line.code.startsWith('K1'))&&(this.outdoor&&!this.padded&&!/^K[34]$/.test(this.c.line.code)||this.finish?.guide!==false)&&(left===wall||right===farWall)){
         const x=left===wall?left+1.45:right-1.45
         // Older stations keep their pale guiding slabs instead of yellow ones.
         if(detail.guide===undefined){
@@ -497,8 +499,8 @@ export class Station {
     }else if(st.siding==='beside'){
       apron(e,gap-e);apron(gapAt(this.c,st.d)+e,farWall,1)
     }else if(st.siding==='outer'||st.siding==='middle'){
-      const right=gapAt(this.c,st.d)
-      apron(e,gap-e);apron(right-gap+e,right-e)
+      const right=gapAt(this.c,st.d),bars=barEdge(this.c,st)?1:undefined
+      apron(e,gap-e,bars);apron(right-gap+e,right-e,bars&&-1)
     }else if(st.siding==='inner'){
       const extra=sidingAt(this.c,st.d)
       apron(extra+e,-e);apron(gap+e,gap-extra-e)
@@ -852,6 +854,7 @@ export class Station {
         idle(right-gap+edge,1,rail);idle(gap-edge*side,-side,rail)
         return pattern(edge*side,side,true)
       }
+      if(barEdge(this.c,st))return pattern(edge*side,side,true)
       pattern(right-gap+edge,1,false)
     }else if(st.siding==='inner'){
       const extra=sidingAt(this.c,st.d),plain=loopRail(this.c.line.code,st.stop.code,this.c.dir)

@@ -235,6 +235,10 @@ export function railFoot(c:Course,d:number,x:number,fallback:number,width=0,leng
   return floor-p.y-.8
 }
 
+// Level of the ground itself, for paving and the foot of a flight. railFoot
+// lies .8 m deeper to bury the base of a column.
+export const railStreet=(c:Course,d:number,x:number,fallback:number)=>railFoot(c,d,x,fallback-.8)+.8
+
 // The last profile point used to stop 17 m below the rail even where the
 // excavated terrain fell away further. Sample each toe on its own side.
 export function bankFoot(b:Batch,axis:Axis,stretch?:Axis,depth=13){

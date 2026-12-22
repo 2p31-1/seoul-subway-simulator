@@ -10,7 +10,7 @@ import {doorHead} from './stations/door-heads.ts'
 import {stationSurvey} from './station-survey.ts'
 import {jayangStation} from './jayang.ts'
 import {indicatorDistance} from './stop-guide.ts'
-import {belowConcourse,pierce,underpassEnd,underpassSteps} from './platform-access.ts'
+import {belowConcourse,pierce,stairwell,underpassEnd,underpassSteps} from './platform-access.ts'
 export {belowConcourse}
 import {konkuk,konkukAccess,konkukHall,konkukRoof,konkukSide,konkukDoors} from './konkuk.ts'
 import {oksuStation} from './oksu-station.ts'
@@ -995,7 +995,8 @@ export function stairWells(c:Course,st:Platform){
   if(sangbong(c.line.code,st.stop.code))return sangbongWells(c,st).sort((p,q)=>p.d-q.d)
   // Konkuk Univ., Dangsan and the sheds of Line 2 lay their own slabs.
   if(konkuk(c,st)||c.line.code==='K2'&&st.stop.code==='237'||elevated(c,st))return []
-  return belowConcourse(st)?[{d:platformAccess(c,st),half:1.08}]:[]
+  const {inner,outer}=stairwell(c,st)
+  return belowConcourse(st)?[{d:platformAccess(c,st),half:(inner+outer)/2}]:[]
 }
 
 /** Lateral centre of the opening down to the concourse. On the U Line it lies
@@ -1003,7 +1004,11 @@ export function stairWells(c:Course,st:Platform){
  * (photographs 29353, 29355, 29351 and 43862). */
 export function wellCentre(c:Course,st:Platform,left:number,right:number){
   const mid=(left+right)/2
-  if(!uLineHall(c.line.code,st.stop.code))return mid
+  if(!uLineHall(c.line.code,st.stop.code)){
+    // An escalator beside the steps widens the opening towards the wall.
+    const {inner,outer}=stairwell(c,st)
+    return mid+Math.sign(mid-gapAt(c,st.d)/2)*(outer-inner)/2
+  }
   return mid>gapAt(c,st.d)/2?right-1.62:left+1.62
 }
 

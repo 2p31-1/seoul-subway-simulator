@@ -85,9 +85,6 @@ export function underpassEnd(b:Batch,d:number,x:number,f:number,hall:boolean){
   for(const side of [-1,1])b.box('base',mid,x+side*1.1,(foot+head)/2,.06,head-foot,run,0xd5d3ca)
 }
 
-// Half widths of the stairwell, towards the track and towards the wall.
-export const stairwell=(_c:Course,_st:Platform)=>({inner:1.08,outer:1.08})
-
 // Lateral spans of the openings for the steps down to a ticket hall or a
 // street passage, from the middle of the outermost tracks. `gap` is the
 // distance between those tracks.
@@ -118,6 +115,20 @@ export function aroundWells(b:Batch,wells:readonly (readonly [number,number])[],
   let from=left
   for(const [p,q] of cut){part(lo,hi,from,p);from=Math.max(from,q)}
   part(lo,hi,from,right)
+}
+
+// Half widths of the stairwell, towards the track and towards the wall.
+// Gyeyang has an escalator beside the stairs, so its opening reaches the
+// wall-side columns. Every other surface station keeps the common opening.
+export const stairwell=(c:Course,st:Platform)=>c.line.code==='Ka'&&st.stop.code==='I110'?{inner:1.08,outer:1.6}:{inner:1.08,outer:1.08}
+
+// Structural deck under both platforms and the tracks. The holes keep the 14 m
+// opening of the steps free through its full depth.
+export function underDeck(b:Batch,d:number,a:number,z:number,lo:number,hi:number,holes:readonly (readonly [number,number])[],color:number){
+  const strip=(u:number,v:number,l:number,r:number)=>b.sweep('cement',u,v,[[l,-1.36],[l,-.42],[r,-.42],[r,-1.36]],color,2.2)
+  strip(a,d-7,lo,hi);strip(d+7,z,lo,hi)
+  let edge=lo
+  for(const [l,r] of [...holes,[hi,hi] as const]){if(l>edge+.01)strip(d-7,d+7,edge,l);edge=r}
 }
 
 // Capture the same treads used by the station meshes, before Batch converts

@@ -5,7 +5,7 @@ import {departure} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
 import {PlatformBatch,platformExits} from '../src/scene/platform-access.ts'
 import {openStation} from '../src/scene/openStation.ts'
-import {seohae} from '../src/scene/stations/seohae.ts'
+import {barEdge,barFence,seohae} from '../src/scene/stations/seohae.ts'
 import {gapAt,sidingAt} from '../src/scene/way.ts'
 
 // Islands lie between a through road and the platform loop next to it.
@@ -25,6 +25,14 @@ test('Daegok and Neunggok islands stay clear of all four roads and lead up to th
     b.face=(...a)=>faces.push(a)
     b.sweep=(key,a,z,profile)=>{for(const [x,y] of profile)if(y>.1)solids.push([key,x,0,y,0])}
     openStation(b,st,aprons,labels,c.line.train.floor-.026,gap,()=>{})
+    // Neunggok has railings instead of doors along the two inner roads.
+    assert.equal(barEdge(c,st),code==='S12')
+    if(barEdge(c,st))for(const [x,out] of [[siding-e,1],[gap-siding+e,-1]]){
+      const from=solids.length
+      barFence(b,st.d-st.half,st.d+st.half,x,out,c.line.train.floor-.026)
+      assert.ok(solids.length-from>200)
+      for(const [,u] of solids.slice(from))assert.ok((x-u)*out>.3&&(x-u)*out<.5)
+    }
     const limit=c.line.train.height+.16
     for(const [key,x,half,y,h] of solids){
       if(y-h/2>limit||y+h/2<0)continue
