@@ -152,5 +152,6 @@
 {"route":"K7","ids":["754"],"guide":false,"radius":0.64,"bandHeight":0.74,"collar":true},
 {"route":"K7","ids":["755"],"radius":0.64},
 {"route":"K7","ids":["730"],"clad":"marble"},
-{"route":"K7","ids":["744"],"guide":true}
+{"route":"K7","ids":["744"],"guide":true},
+{"route":"K7","ids":["712","713","742"],"row":1}
 ]

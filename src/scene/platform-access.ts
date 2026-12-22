@@ -51,21 +51,22 @@ export function underpassSteps(b:Batch,d:number,x:number,f:number,dir=1,half=1.0
 }
 
 // Lay a slab in pieces around the stair openings, 14 m long, that every
-// platform centred on `mids` repeats.
-export function pierce(a:number,z:number,left:number,right:number,wells:readonly {d:number,half:number}[],mids:readonly number[],
+// platform centred on `mids` repeats. An opening with its own `x` is single,
+// and `run` is half its length.
+export function pierce(a:number,z:number,left:number,right:number,wells:readonly {d:number,half:number,run?:number,x?:number}[],mids:readonly number[],
   lay:(a:number,z:number,left:number,right:number)=>void){
   let start=a
-  for(const {d,half} of wells){
-    lay(start,d-7,left,right)
+  for(const {d,half,run=7,x:own} of wells){
+    lay(start,d-run,left,right)
     let x=left
-    for(const mid of mids){
+    for(const mid of own===undefined?mids:[own]){
       // A platform beside the slab leaves it whole.
       if(mid+half<=left||mid-half>=right)continue
-      if(mid-half>x+.01)lay(d-7,d+7,x,mid-half)
+      if(mid-half>x+.01)lay(d-run,d+run,x,mid-half)
       x=mid+half
     }
-    if(right>x+.01)lay(d-7,d+7,x,right)
-    start=d+7
+    if(right>x+.01)lay(d-run,d+run,x,right)
+    start=d+run
   }
   lay(start,z,left,right)
 }
