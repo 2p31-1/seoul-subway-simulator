@@ -5,7 +5,10 @@
 //! below the deck. Three roofs are told apart in the photographs linked from
 //! docs/seoul-elevated-platforms.md. All dimensions are estimated from the
 //! people, doors and trains in the pictures.
+use super::geombawi::geombawi_passages;
+use super::grand_park::grand_park_bridge;
 use crate::course::{Course, Platform};
+use crate::geom::Color;
 use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::*;
@@ -15,6 +18,15 @@ use crate::scene::platform_details::platform_details;
 use crate::scene::rail_ground::{rail_crosshead, rail_foot};
 use crate::scene::signs::Signs;
 use crate::scene::station_survey::station_survey;
+
+/// Open band round a post, without the hidden faces of a full disc.
+#[allow(clippy::too_many_arguments)]
+pub fn band(b: &Batch, key: Mat, d: f64, x: f64, low: f64, high: f64, r: f64, color: u32) {
+    let p = |i: f64, y: f64| b.coord(d + r * js::cos(PI * i / 7.), x + r * js::sin(PI * i / 7.), y);
+    for i in js::range(0., 14.) {
+        b.quad(key, p(i, low), p(i + 1., low), p(i + 1., high), p(i, high), color, 1.);
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Kind {
@@ -43,6 +55,7 @@ const CHARCOAL: u32 = 0x34363a;
 const ORANGE: u32 = 0xe07b2c;
 const WOOD: u32 = 0x90613a;
 const PANE: u32 = 0xb9d2d8;
+const CLADDING: u32 = 0xb9bbbd;
 const HALL_BOTTOM: f64 = -5.62;
 
 struct Section<'a> {
@@ -65,8 +78,16 @@ pub fn incheon2_station(b: &Batch, st: &Platform, kind: Kind, aprons: &[Apron], 
     b.sweep(Mat::CEMENT, a, z, &[P(c - r, -1.36), P(c - r, -0.42), P(c + r, -0.42), P(c + r, -1.36)], 0x8e8f8a, 2.2, 3.2);
     match kind {
         Kind::Shell => shell(s),
-        Kind::Deck => deck(s),
-        Kind::Hall => hall(s),
+        Kind::Deck => {
+            deck(s);
+            if st.stop.code == "I208" {
+                geombawi_passages(b, st, c);
+            }
+        }
+        Kind::Hall => {
+            hall(s);
+            grand_park_bridge(b, st, c);
+        }
     }
     for side in [-1., 1.] {
         platform(s, side, kind);
@@ -99,7 +120,7 @@ fn shell(&Section { b, st, a, z, c, r, f, .. }: &Section) {
     let low = a - 3.4;
     let high = z + 3.4;
     let top = |x: f64| yc + 5.02 * js::max(0., 1. - js::pow(x / span, 2.)).sqrt();
-    let sill = f + 0.97;
+    let sill = f + 0.62;
     let head = f + 2.72;
     let out = |y: f64| span * (1. - js::pow((y - yc) / (if y > yc { 5.02 } else { 11. }), 2.)).sqrt();
     // Equal steps of the angle keep the tight shoulder round.
@@ -112,10 +133,11 @@ fn shell(&Section { b, st, a, z, c, r, f, .. }: &Section) {
     });
     for s in [-1., 1.] {
         let (beam, ceiling) = paints(b, st, s);
-        let line =
-            |points: &[[f64; 2]], inset: f64| points.iter().map(|[x, y]| P(c + s * (x - inset), y - inset * 0.7)).collect::<Vec<_>>();
-        b.sweep(Mat::BASE, low, high, &line(&roof, 0.), ALUMINIUM, 1., 3.2);
-        b.sweep(Mat::BASE, low, high, &line(&roof, 0.1), ceiling, 1., 3.2);
+        let line = |points: &[[f64; 2]], inset: f64, light: f64| {
+            points.iter().map(|[x, y]| P3(c + s * (x - inset), y - inset * 0.7, light)).collect::<Vec<_>>()
+        };
+        b.sweep(Mat::BASE, low, high, &line(&roof, 0., 1.), ALUMINIUM, 1., 3.2);
+        b.sweep(Mat::BASE, low, high, &line(&roof, 0.1, 1.5), ceiling, 1., 3.2);
         b.sweep(
             Mat::BASE,
             low,
@@ -127,11 +149,11 @@ fn shell(&Section { b, st, a, z, c, r, f, .. }: &Section) {
         );
         // Window band with a deep white sill, then the smooth lower panels.
         let glazing = [[out(head), head], [out((head + sill) / 2.), (head + sill) / 2.], [out(sill), sill]];
-        b.sweep(Mat::GLASS, low, high, &line(&glazing, 0.), PANE, 1., 3.2);
+        b.sweep(Mat::GLASS, low, high, &line(&glazing, 0., 1.), PANE, 1., 3.2);
         let skirt = [sill, 0.95, -0.3, -1.4].map(|y| [out(y), y]);
-        b.sweep(Mat::BASE, low, high, &line(&skirt, 0.), ALUMINIUM, 1., 3.2);
+        b.sweep(Mat::BASE, low, high, &line(&skirt, 0., 1.), CLADDING, 1., 3.2);
         b.sweep(Mat::BASE, a, z, &[P(c + s * out(sill), sill), P(c + s * (r - 0.14), sill), P(c + s * (r - 0.14), f)], PALE, 1., 3.2);
-        for y in [sill, f + 1.86, head] {
+        for y in [sill, f + 1.2, f + 1.86, head] {
             let x = c + s * (out(y) - 0.07);
             b.sweep(
                 Mat::PAINT,
@@ -207,6 +229,21 @@ pub fn end_glass(b: &Batch, ends: [f64; 2], c: f64, s: f64, from: f64, to: f64, 
     }
 }
 
+/// Panelled screens flank the tracks at either end of the building. They
+/// stand out past the roof in the front views of all three stations.
+#[allow(clippy::too_many_arguments)]
+fn end_walls(b: &Batch, ends: [f64; 2], c: f64, s: f64, from: f64, to: f64, top: f64) {
+    for d in ends {
+        b.box_(Mat::BASE, d, c + s * (from + to) / 2., (top - 1.4) / 2., to - from, top + 1.4, 0.18, 0xd9dcdb);
+        for y in js::upto(0.3, top, 1.24) {
+            b.box_(Mat::STEEL, d, c + s * (from + to) / 2., y, to - from + 0.01, 0.018, 0.19, 0x8f9698);
+        }
+        for i in js::range(1., 4.) {
+            b.box_(Mat::STEEL, d, c + s * (from + (to - from) * i / 4.), (top - 1.4) / 2., 0.018, top + 1.4, 0.19, 0x8f9698);
+        }
+    }
+}
+
 // Commons Q54257 Geomam B02; platform photographs of Geombawi, 2016.
 fn deck(&Section { b, st, a, z, c, r, f, .. }: &Section) {
     let geomam = st.stop.code == "I207";
@@ -275,6 +312,25 @@ fn deck(&Section { b, st, a, z, c, r, f, .. }: &Section) {
                 );
             }
         }
+        if geomam {
+            // White balusters stand before the windows, behind the name boards.
+            let u = x(r - 0.23);
+            for (h, w) in [(f + 0.12, 0.018), (f + 1.3, 0.026)] {
+                b.sweep(Mat::PAINT, a, z, &[P(u - s * w, h), P(u - s * w, h + 2. * w), P(u + s * w, h + 2. * w)], PALE, 1., 3.2);
+            }
+            for d in js::upto(a + 0.1, z, 0.17) {
+                b.quad(
+                    Mat::PAINT,
+                    b.coord(d, u, f + 0.12),
+                    b.coord(d + 0.024, u, f + 0.12),
+                    b.coord(d + 0.024, u, f + 1.32),
+                    b.coord(d, u, f + 1.32),
+                    PALE,
+                    1.,
+                );
+            }
+            frames(a + 0.1, z - 0.1, 2.2, |d, _, _| b.box_(Mat::PAINT, d, u, f + 0.66, 0.04, 1.32, 0.045, PALE));
+        }
         frames(low, high, if geomam { 4.5 } else { 4.1 }, |d, next, i| {
             b.box_(Mat::PAINT, d, x(wall - 0.16), (eave + f) / 2., 0.24, eave - f, 0.26, beam);
             b.rod(Mat::PAINT, b.coord(d, x(open), ridge - 0.24), b.coord(d, x(wall - 0.1), eave - 0.24), 0.18, beam, 0.17);
@@ -292,7 +348,7 @@ fn deck(&Section { b, st, a, z, c, r, f, .. }: &Section) {
                 }
             }
         });
-        end_glass(b, [a - 0.12, z + 0.12], c, s, st.edge + c + 0.42, wall - 0.1, f, |u| y(u) - 0.05);
+        end_walls(b, [low - 0.1, high + 0.1], c, s, st.edge + c + 0.5, wall + 0.9, ridge + 0.75);
     }
     frames(low, high, if geomam { 4.5 } else { 4.1 }, |d, _, _| b.box_(Mat::PAINT, d, c, ridge - 0.2, 2. * open, 0.34, 0.22, PALE));
 }
@@ -363,8 +419,8 @@ fn hall(&Section { b, st, a, z, c, r, f, .. }: &Section) {
         });
         for d in [low, high] {
             b.box_(Mat::BASE, d, x((open + wall + 0.5) / 2.), (roof + ceiling_y) / 2., wall + 0.5 - open, roof - ceiling_y, 0.2, PALE);
-            b.box_(Mat::BASE, d, x(wall - 0.5), (roof - 1.4) / 2., 1.3, roof + 1.4, 0.2, PALE);
         }
+        end_walls(b, [low - 0.12, high + 0.12], c, s, st.edge + c + 0.5, wall + 1.2, roof + 0.3);
     }
     frames(low, high, 8., |d, _, _| b.box_(Mat::PAINT, d, c, ceiling_y + 0.72, 2. * open, 0.56, 0.5, PALE));
 }
@@ -471,6 +527,12 @@ fn platform(&Section { b, st, labels, f, a, z, c, r, .. }: &Section, s: f64, kin
     }
 }
 
+/// The scanned granite is dark and brown. Pale grey stone needs its cast
+/// taken out and more light than paint.
+pub fn stone(color: u32, gain: f64) -> Color {
+    let Color { r, g, b } = tint(color, gain);
+    Color { r: r * 0.87, g: g * 1.02, b: b * 1.25 }
+}
 pub fn seat(b: &Batch, d: f64, x: f64, f: f64) {
     b.box_(Mat::PAINT, d, x, f + 0.43, 0.42, 0.07, 1.9, WOOD);
     for j in [-1., 1.] {
@@ -505,6 +567,53 @@ pub fn stairs(b: &Batch, st: &Platform, labels: &Signs, x: f64, s: f64, f: f64) 
     }
 }
 
+/// Panoramas of Geomdan Oryu and Wanggil: the glazing of the hall narrows
+/// towards the foot, and a glass lift shaft stands before it.
+fn curtain(b: &Batch, st: &Platform, x: &dyn Fn(f64) -> f64, w: f64, low: f64, high: f64) {
+    let top = -1.36;
+    let foot = HALL_BOTTOM;
+    let u = |h: f64| w - 0.2 * (top - h) / (top - foot);
+    let wide = 13.;
+    let narrow = 5.5;
+    let sill = foot + 0.9;
+    let side = |h: f64| narrow + (wide - narrow) * (h - sill) / (top - sill);
+    let p = |t: f64, h: f64, out: f64| b.coord(st.d + t, x(u(h) + out), h);
+    for [a, z] in [[low, st.d - wide], [st.d + wide, high]] {
+        b.sweep(Mat::BASE, a, z, &[P(x(u(top)), top), P(x(u(foot)), foot)], CLADDING, 1., 3.2);
+    }
+    b.sweep(Mat::BASE, st.d - wide, st.d + wide, &[P(x(u(sill)), sill), P(x(u(foot)), foot)], CLADDING, 1., 3.2);
+    let frame = 0xdfe3e2;
+    for k in [-1., 1.] {
+        b.quad(Mat::BASE, p(k * narrow, sill, 0.), p(k * wide, sill, 0.), p(k * wide, top, 0.), p(k * wide, top, 0.), CLADDING, 1.);
+        b.rod(Mat::PAINT, p(k * narrow, sill, 0.03), p(k * wide, top, 0.03), 0.09, frame, 0.);
+    }
+    b.quad(Mat::GLASS, p(-narrow, sill, 0.), p(narrow, sill, 0.), p(wide, top, 0.), p(-wide, top, 0.), 0x8fc4bf, 1.);
+    for t in js::through(-12., 12., 1.5) {
+        let h = if js::abs(t) <= narrow { sill } else { sill + (js::abs(t) - narrow) * (top - sill) / (wide - narrow) };
+        b.rod(Mat::PAINT, p(t, h, 0.02), p(t, top, 0.02), 0.045, frame, 0.);
+    }
+    let mid = (sill + top) / 2.;
+    b.rod(Mat::PAINT, p(-side(mid), mid, 0.02), p(side(mid), mid, 0.02), 0.05, frame, 0.);
+    // The shaft passes the window band and ends in a panelled head.
+    let q = x(w + 1.25);
+    let h = 6.9;
+    b.box_(Mat::BASE, st.d, q, (foot + sill) / 2., 2.1, sill - foot, 2.7, CLADDING);
+    b.box_(Mat::BASE, st.d, q, h + 0.45, 2.1, 0.9, 2.7, CLADDING);
+    b.box_(Mat::BASE, st.d, q, 0.1, 2.12, 0.5, 2.72, CLADDING);
+    b.box_(Mat::GLASS, st.d, q, (sill + h) / 2., 2., h - sill, 2.6, 0x9fcac8);
+    b.box_(Mat::STEEL, st.d, q, (sill + h) / 2., 0.5, h - sill, 0.14, 0x9aa1a6);
+    for d in [-1.3, 1.3] {
+        for o in [-1., 1.] {
+            b.box_(Mat::PAINT, st.d + d, q + o, (sill + h) / 2., 0.12, h - sill, 0.12, 0xd7dbda);
+        }
+    }
+    for y in js::upto(sill + 1.3, h, 1.3) {
+        for o in [-1., 1.] {
+            b.box_(Mat::PAINT, st.d, q + o * 1.01, y, 0.05, 0.07, 2.6, 0xd7dbda);
+        }
+    }
+}
+
 fn ticket_hall(&Section { b, st, f, a, z, c, r, .. }: &Section, kind: Kind) {
     let floor = f - UNDERPASS_DROP;
     let low = a - 1.6;
@@ -520,7 +629,9 @@ fn ticket_hall(&Section { b, st, f, a, z, c, r, .. }: &Section, kind: Kind) {
     }
     for s in [-1., 1.] {
         let x = |u: f64| c + s * u;
-        if !front {
+        if kind == Kind::Shell {
+            curtain(b, st, &x, w, low, high);
+        } else if !front {
             // Metal cladding with a ribbon window along the middle of the hall.
             let from = st.d - 13.;
             let to = st.d + 13.;

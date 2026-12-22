@@ -4,6 +4,7 @@ use crate::geom::Vector3;
 use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::*;
+use crate::scene::signs::SignKey;
 
 const PANEL: u32 = 0xe6e7e4;
 const STRIPE: u32 = 0xa49d90;
@@ -27,7 +28,7 @@ fn front(t: f64) -> f64 {
 fn roof(t: f64) -> f64 {
     13.7 + (t - NEAR) * 0.0225
 }
-pub fn namwirye_hall(b: &Batch, st: &Platform, center: f64) {
+pub fn namwirye_hall(b: &Batch, st: &Platform, center: f64, name: SignKey) {
     let dir = b.course.dir;
     let at = |t: f64| st.d + t * dir;
     let x = |q: f64| center + dir * q;
@@ -153,6 +154,23 @@ pub fn namwirye_hall(b: &Batch, st: &Platform, center: f64) {
         let q = front(t) - 1.35;
         b.pole(Mat::BASE, at(t), x(q), (UNDER - 3.4) / 2., 0.47, UNDER + 3.4, 0xdadbd8);
     }
+    // The end over the car park shelters a panelled wall with service doors.
+    let inner = FAR - 3.2;
+    let reach = front(FAR) - 7.;
+    let ground = |q0: f64, q1: f64, y0: f64, y1: f64, color: u32, key: Mat, out: f64| {
+        let t = inner + out;
+        b.quad(key, p(t, q0, y0), p(t, q1, y0), p(t, q1, y1), p(t, q0, y1), color, 1.);
+    };
+    ground(BACK, reach, -3.4, UNDER, 0xd9dad6, Mat::BASE, 0.);
+    for y in [-2., -0.6, 0.8] {
+        b.rod(Mat::BASE, p(inner + 0.012, BACK, y), p(inner + 0.012, reach, y), 0.012, LINE, 0.03);
+    }
+    ground(BACK + 4.2, BACK + 5.3, -3.4, -1.1, 0x8f979a, Mat::PAINT, 0.03);
+    ground(BACK + 7.2, BACK + 9.6, -3.4, -0.6, 0x9aa1a3, Mat::PAINT, 0.03);
+    for q in [BACK + 1.6, BACK + 10.4, BACK + 18.6] {
+        b.pole(Mat::BASE, at(FAR - 1.1), x(q), (UNDER - 3.4) / 2., 0.47, UNDER + 3.4, 0xdadbd8);
+    }
+    b.face(name, at(FAR + LEAN * 0.95 + 0.12), x(BACK + 5.6), 14.2, 8.4, 1.68, if dir > 0. { PI } else { 0. }, WHITE, 0.);
     stair(b, p, &|t, low, high, y| b.box_(Mat::CEMENT, at(t), x((low + high) / 2.), y, high - low, 0.15, 0.66, 0xb4b5b1));
 }
 

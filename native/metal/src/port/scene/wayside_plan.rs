@@ -347,9 +347,9 @@ fn station_pair(
         .and_then(|r| r.single);
     let start = signal_boundary(c, s, dir) + dir * 26.;
     let end = signal_boundary(c, t, -dir) - dir * 58.;
-    // Line 7's single road continues through Jangam to the buffer stop.
+    // The single roads of Lines 6 and 7 run through to the buffer stop.
     let approach = match single {
-        Some(pair) if c.line.code != "K7" => pair[if reverse { 0 } else { 1 }] - dir * 54.,
+        Some(pair) if !matches!(&*c.line.code, "K6" | "K7") => pair[if reverse { 0 } else { 1 }] - dir * 54.,
         _ => end,
     };
     let span = (approach - start) * dir;

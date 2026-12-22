@@ -15,9 +15,13 @@ use super::guil::anyang_x;
 use super::guro_junction::guro_right_of_way;
 use super::gyeongwon_road::{gyeongwon_roads, oksu_approach_roads, seobinggo_road_cut};
 use super::gyeongwon_yard::{gyeongwon_building, gyeongwon_cutting, gyeongwon_mapped};
+use super::stations::houses::house_site;
 use super::han_crossings::far_bridge_deck;
 use super::hanyang_seoul::{HILL_GRID, campus_offset, hanyang_roads, hill_level, on_hanyang_hill, refine_hanyang};
+use super::daebang_platforms::{beside_island, on_island};
 use super::hanyang_yard::{Overlay, hanyang_overlay};
+use super::stations::neighbour::neighbour_mapped;
+use super::wide_yards::{on_suwon_island, wide_row};
 pub use super::land::{Land, SideTrack, Surface};
 use super::land::{Cell, TerrainNodes, Towers, TunnelNode, Yards};
 use super::magok::banghwa_deck;
@@ -32,6 +36,7 @@ use super::sidetrack_support::{SidetrackLevels, draw_sidetrack_bed, on_platform,
 use super::ttukseom::ttukseom_roads;
 use super::verge::{VergeLand, set_verge_land};
 use super::woodland::{self, Woodland};
+use super::stations::sindun::walled_cut;
 use super::daebang::{daebang_cut, daebang_rail, underpass_roof};
 use super::way::{Proportions, gap_at, is_tube, proportions, siding_at};
 use super::wayside::road_axes;
@@ -242,6 +247,7 @@ impl Heights {
                 let low = js::min(p.y - 2., c.surface_level(d) - 0.6);
                 mix(p.y - 2., low, smoothstep(120., 360., mouth))
             };
+            let [near, far] = walled_cut(c, d).unwrap_or([if tunnel { 95. } else { 66. }, 130.]);
             for u in i - 2..=i + 2 {
                 for v in j - 2..=j + 2 {
                     let r = js::hypot(&[p.x - u as f64 * 64., p.z - v as f64 * 64.]);
@@ -265,7 +271,7 @@ impl Heights {
                             yard_range.insert(k, r);
                         }
                     } else if !yard_range.contains_key(&k) {
-                        let slope = smoothstep(if tunnel { 95. } else { 66. }, 130., r);
+                        let slope = smoothstep(near, far, r);
                         let old = self.cut.get(&k).copied().unwrap_or(f64::INFINITY);
                         self.cut.insert(k, js::min_of([raw, mix(target, raw, slope), old]));
                     }
@@ -757,16 +763,19 @@ impl SeoulLand {
             Overlay::Remove => return None,
             Overlay::Lead { row, y, h } => (row, Some((y, h))),
         };
+        let (row, wide) = if code.starts_with("K1") { wide_row(c, beside_island(c, row))? } else { (row, false) };
         let [x, z, u, v] = row;
         let (dx, dz, cx, cz) = (u - x, v - z, (x + u) / 2., (z + v) / 2.);
         let length = js::hypot(&[dx, dz]);
         if yongsan_north_mapped(c, cx, cz)
             || gyeongwon_mapped(c, cx, cz)
             || oksu_mapped(c, cx, cz)
+            || neighbour_mapped(c, cx, cz)
             || code.starts_with("K1") && yeongdeungpo_mapped(cx, cz)
             || oryu_mapped_yard(c, cx, cz)
             || guro_right_of_way(c, cx, cz)
             || super::geumjeong::geumjeong_mapped(c, cx, cz)
+            || super::stations::arex_halls::arex_mapped_siding(c, cx, cz)
         {
             return None;
         }
@@ -788,7 +797,7 @@ impl SeoulLand {
         // The other tracks pass over or under the player's at Daebang.
         let apart = daebang_rail(c, cx, cz).is_some_and(|rail| (self.envelope.adjacent(cx, cz).height - rail).abs() > 5.5);
         if length < 0.4
-            || lead.is_none() && !apart && self.envelope.floor(cx, cz, 5., length, -js::atan2(dx, dz)) != f64::NEG_INFINITY
+            || lead.is_none() && !apart && !wide && self.envelope.floor(cx, cz, 5., length, -js::atan2(dx, dz)) != f64::NEG_INFINITY
         {
             return None;
         }
@@ -851,6 +860,8 @@ impl SeoulLand {
                 self.envelope.floor(px, pz, 1.52, 1.52, 0.) == f64::NEG_INFINITY
                     && sidetrack_mast_clear(&self.data.yards, px, pz)
                     && !on_platform(&self.course, px, pz)
+                    && !on_island(&self.course, px, pz)
+                    && !on_suwon_island(&self.course, px, pz)
             };
             if let Some(q) = [2.32, -2.32, 2., -2.].into_iter().find(free) {
                 let (side, end) = (js::sign(q), -span / 2.);
@@ -936,7 +947,9 @@ impl Land for SeoulLand {
     }
     // Keep simplified building rectangles out of the surface track footprint.
     fn on_track(&self, x: f64, z: f64, w: f64, l: f64, angle: f64) -> bool {
-        self.course.line.code == "Kc" && gyeongwon_building(x, z) || on_track(&self.data.yards, x, z, w, l, angle)
+        self.course.line.code == "Kc" && gyeongwon_building(x, z)
+            || house_site(&self.course.line.code, x, z)
+            || on_track(&self.data.yards, x, z, w, l, angle)
     }
     fn planting_clear(&self, x: f64, z: f64, width: f64) -> bool {
         planting_clear(|x, z| self.water(x, z), &self.roads, &self.data.yards, x, z, width)

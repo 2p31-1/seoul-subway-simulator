@@ -707,6 +707,8 @@ pub fn track(v: &Value) -> Track {
         zones: triples("zones"),
         profile: triples("profile"),
         water: v["water"].some().map(|l| l.list().iter().map(pair).collect()),
+        ground: v["ground"].some().map(|l| l.list().iter().map(pair).collect()),
+        surface: v["surface"].some().map_or(vec![], |l| l.list().iter().map(pair).collect()),
     }
 }
 /// The course of `trip(..).input` in scripts/port/fixture.mjs.

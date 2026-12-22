@@ -1,5 +1,5 @@
 //! `src/seoul/noise.ts`.
-use super::{noise_w1, noise_w2, noise_w3, noise_w4};
+use super::{noise_w1, noise_w2, noise_w3, noise_w4, noise_w5};
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::material::{Mat, mat};
@@ -17,13 +17,20 @@ enum Face {
     Mesh,
     Corrugated,
     Slab,
+    Pane,
+    Bars,
+    Creeper,
+    Smoke,
+    Slats,
 }
 use Face::*;
 type Panel = (f64, u32, Face);
 /// Out from the wall, height and brightness.
 pub type Point = [f64; 3];
 pub const ACRYLIC: Mat = mat("acrylic");
+pub const SMOKE: Mat = mat("acrylic-smoke");
 pub const ABSORBER: Mat = mat("absorber");
+pub const CREEPER: Mat = mat("creeper");
 #[derive(Clone, Debug)]
 pub struct Strip {
     pub material: Mat,
@@ -59,6 +66,8 @@ pub struct Section {
     pub knee: f64,
     pub cast: bool,
     pub setback: f64,
+    /// Colour of the concrete parapet that carries the screen.
+    pub parapet: Option<u32>,
 }
 fn section(panels: &[Panel], post: u32, pitch: f64, bend: f64, foot: f64) -> Section {
     let top = panels[panels.len() - 1].0;
@@ -75,8 +84,12 @@ fn section(panels: &[Panel], post: u32, pitch: f64, bend: f64, foot: f64) -> Sec
     for (end, color, face) in panels.iter().copied() {
         let height = end - bottom;
         match face {
-            Glass => {
-                add(ACRYLIC, color, vec![[lean(bottom), bottom, 1.], [lean(end), end, 1.]]);
+            Glass | Smoke => {
+                add(if face == Smoke { SMOKE } else { ACRYLIC }, color, vec![[lean(bottom), bottom, 1.], [lean(end), end, 1.]]);
+                add(Mat::STEEL, post, rail(bottom, 0.055, 0.063));
+            }
+            Pane => {
+                add(Mat::PAINT, color, vec![[lean(bottom), bottom, 0.92], [lean(end), end, 1.]]);
                 add(Mat::STEEL, post, rail(bottom, 0.055, 0.063));
             }
             Cast => add(
@@ -93,7 +106,7 @@ fn section(panels: &[Panel], post: u32, pitch: f64, bend: f64, foot: f64) -> Sec
                     [0.15, bottom, 0.57],
                 ],
             ),
-            Corrugated => {
+            Corrugated | Slats => {
                 // F3u_jO7YET8 08:12: deep folded sheet, not a flat absorber with
                 // painted joints. Leave room for the inner flange of the H post.
                 let mut points = vec![];
@@ -109,7 +122,7 @@ fn section(panels: &[Panel], post: u32, pitch: f64, bend: f64, foot: f64) -> Sec
                     ]);
                 }
                 points.push([0.045, end, 0.54]);
-                add(Mat::STEEL, color, points);
+                add(if face == Slats { Mat::PAINT } else { Mat::STEEL }, color, points);
             }
             // Plain concrete between ribs, with a thin coping.
             Slab => add(
@@ -125,6 +138,23 @@ fn section(panels: &[Panel], post: u32, pitch: f64, bend: f64, foot: f64) -> Sec
                     [0.14, bottom, 0.6],
                 ],
             ),
+            Creeper => {
+                // Leaves stand proud of the panel and hang over its top.
+                let rows = (height / 0.8).ceil();
+                let mut points: Vec<Point> = (0..=rows as usize)
+                    .map(|n| {
+                        let i = n as f64;
+                        [-0.09 - 0.07 * ((n * 5) % 3) as f64, bottom + height * i / rows, 0.62 + 0.38 * i / rows]
+                    })
+                    .collect();
+                points.extend([[0.02, end + 0.13, 1.], [0.16, end - 0.3, 0.8]]);
+                add(CREEPER, color, points);
+            }
+            Bars => {
+                // Upright bars only, between a low and a top rail.
+                add(Mat::STEEL, post, rail(bottom + 0.12, 0.024, 0.045));
+                ribs.push([bottom + 0.12, end, lean(bottom), lean(end)]);
+            }
             Mesh => {
                 let mut y = bottom;
                 while y < end {
@@ -163,7 +193,12 @@ fn section(panels: &[Panel], post: u32, pitch: f64, bend: f64, foot: f64) -> Sec
     let cast = panels[0].2 == Cast;
     add(Mat::STEEL, post, if cast { rail(top, 0.19, 0.11) } else { rail(top, 0.103, 0.088) });
     let setback = if js::truthy(bend) { 3.5 } else { 3.16 };
-    Section { strips, ribs, post, pitch, bend, foot, top, knee, cast, setback }
+    Section { strips, ribs, post, pitch, bend, foot, top, knee, cast, setback, parapet: None }
+}
+/// EverLine screens stand on its own concrete parapet, whose top is 1.14 m
+/// above rail. The parapet keeps its line and colour where a screen starts.
+fn on_parapet(panels: &[Panel], post: u32, bend: f64, foot: f64) -> Section {
+    Section { setback: 2.5, parapet: Some(0xc9c1b1), ..section(panels, post, 2.5, bend, foot) }
 }
 fn with_conduits(mut profile: Section, bottom: f64) -> Section {
     for i in 0..3 {
@@ -173,6 +208,19 @@ fn with_conduits(mut profile: Section, bottom: f64) -> Section {
             color: 0x424644,
             points: vec![[-0.194, y, 0.46], [-0.247, y + 0.016, 0.69], [-0.247, y + 0.055, 1.], [-0.194, y + 0.069, 0.83]],
         });
+    }
+    profile
+}
+/// DRWXtPhUCZU 05:24–06:36: a broad sill, twin rails at eye level and a top
+/// pane that leans in, on pale posts. Heights are scaled from the car window.
+fn lattice() -> Section {
+    let mut profile = section(&[(2., 0x9eb9bf, Glass), (2.9, 0x9eb9bf, Glass), (3.75, 0x9eb9bf, Glass)], 0x8a9792, 3., 0.42, 0.61);
+    for points in [
+        vec![[-0.13, 1.9, 0.62], [-0.13, 2.1, 0.94], [0.05, 2.1, 1.], [0.05, 1.9, 0.7]],
+        vec![[-0.1, 2.72, 0.6], [-0.1, 2.79, 0.95], [0.05, 2.79, 1.], [0.05, 2.72, 0.7]],
+        vec![[-0.1, 2.87, 0.6], [-0.1, 2.94, 0.95], [0.05, 2.94, 1.], [0.05, 2.87, 0.7]],
+    ] {
+        profile.strips.push(Strip { material: Mat::STEEL, color: 0x8a9792, points });
     }
     profile
 }
@@ -193,10 +241,16 @@ fn build() -> Vec<(&'static str, Section)> {
         ("slateGlass", section(&[(1.44, 0x798395, Flat), (2.49, 0xbec4c4, Glass), (3.19, 0x70788c, Flat)], 0x777f87, 3., 0., 0.28)),
         ("stoneRib", section(&[(5.6, 0xbcb1a2, Vertical)], 0xd8d2c5, 2.5, 0., 1.38)),
         ("stepped", section(&[(1.93, 0xa29d94, Flat), (3.43, 0xb7b3a6, Flat)], 0x837c72, 5., 0., 0.28)),
-        ("blueRib", section(&[(2.03, 0x7f8c90, Vertical)], 0x626e72, 2.5, 0., 0.47)),
-        ("fieldFence", section(&[(1.71, 0x94c97c, Mesh), (2.11, 0x94c97c, Mesh)], 0x9bc988, 2.5, 0.28, 0.28)),
-        ("foldedGrey", section(&[(1.09, 0x686a6b, Flat), (2.5, 0xc2c1bd, Corrugated)], 0x7c7c7b, 2.5, 0., 0.28)),
-        ("foldedPale", section(&[(1.04, 0xbcbfc0, Flat), (2.19, 0xc2c1bd, Corrugated)], 0x7c7c7b, 2.5, 0., 0.28)),
+        // Tall green mesh on a pale concrete base before the Wanggil portal.
+        ("wireFence", section(&[(1.02, 0xd6cebd, Flat), (3.3, 0x3f9c62, Mesh), (3.62, 0x3f9c62, Mesh)], 0x3f9c62, 2.5, 0.3, 0.28)),
+        // EverLine, RPyeaOIIqRE and Jt-wJk5vgaQ in opposite directions.
+        ("parapetRib", on_parapet(&[(3.05, 0x929a96, Vertical)], 0x7b8580, 0., 1.15)),
+        ("fieldFence", on_parapet(&[(1.71, 0x94c97c, Mesh), (2.11, 0x94c97c, Mesh)], 0x9bc988, 0.28, 0.62)),
+        ("parapetMesh", on_parapet(&[(2.4, 0x7fae68, Mesh)], 0x84b56c, 0., 1.15)),
+        ("parapetClear", on_parapet(&[(1.87, 0x8f866f, Smoke)], 0xaeb1ae, 0., 1.15)),
+        ("parapetPale", on_parapet(&[(1.87, 0xbcbfc0, Flat)], 0xaeb1ae, 0., 1.15)),
+        ("foldedClear", on_parapet(&[(1.87, 0x8a7c5c, Smoke), (3., 0xf2efe6, Slats)], 0xaeb1ae, 0., 1.15)),
+        ("foldedPale", on_parapet(&[(1.87, 0xbcbfc0, Flat), (3., 0xf2efe6, Slats)], 0xaeb1ae, 0., 1.15)),
         ("topMesh", section(&[(2.24, 0xa09b93, Flat), (3.5, 0x65846d, Mesh)], 0x70786f, 3., 0., 0.28)),
         ("skyGlass", section(&[(2.52, 0x86b1c0, Glass), (4.36, 0x94c5d6, Glass), (4.88, 0x83aab5, Glass)], 0x818d91, 2.5, 0.3, 0.61)),
         ("greyBands", section(&[(2.28, 0xcacbc6, Flat), (2.49, 0x868887, Flat), (4.4, 0xc4c5c1, Flat)], 0x898d8e, 3., 0., 0.28)),
@@ -207,20 +261,28 @@ fn build() -> Vec<(&'static str, Section)> {
         ("concrete", section(&[(2.21, 0x999d9c, Cast)], 0xc7c7bb, 4., 0., 0.28)),
         ("hood", section(&[(1.73, 0xd5a135, Flat), (3.18, 0x7d9f9e, Glass), (4.7, 0x7d9f9e, Glass), (5.56, 0x92abad, Glass)], 0x656e68, 3., 0.48, 0.28)),
         ("stripe", section(&[(1.23, 0xc7b596, Flat), (2.25, 0x2f6259, Flat), (4.4, 0xc7b596, Flat)], 0x737c7b, 3., 0., 0.28)),
-        ("silver", curved(0xc1c2bc, 0x96b9b4, false, 0x596869)),
+        ("silver", curved(0xc1c2bc, 0x9fb4b8, false, 0x868b8a)),
+        // Opaque cream and pale green sheets east of Konkuk Univ. (8NF0WlI 2055 s).
+        ("cream", section(&[(2.1, 0xc1c2bc, Flat), (3.19, 0xd8d3ae, Pane), (4.25, 0xb9ceb2, Pane)], 0x6c7474, 2., 0.32, 0.28)),
         ("hanyang", with_conduits(section(&[(3.33, 0xa6c2bf, Glass), (4.32, 0xa6c2bf, Glass)], 0x596969, 2., 0.31, 2.27), 0.21)),
         ("riverLow", section(&[(1.54, 0x958e82, Vertical)], 0x716e66, 2.4, 0., 0.28)),
         ("jamsillaru", with_conduits(section(&[(4.17, 0xc8cdcc, Corrugated)], 0x9ca4a6, 2., 0., 0.28), 0.72)),
-        ("teal", curved(0xc1c2bc, 0x43bbbb, false, 0x596869)),
+        ("teal", curved(0xc1c2bc, 0x46a9cc, false, 0x7b8484)),
         ("ivory", curved(0xd6d6c9, 0xb9b5a0, true, 0x4a5966)),
         ("blue", curved(0xe2e2dc, 0xa9bbc0, true, 0x868b8a)),
         // Seongsu branch viaduct: a low parapet and higher ribbed panels.
         ("parapet", section(&[(1.3, 0xa39a8d, Slab)], 0x958c80, 5., 0., 0.28)),
         ("precast", section(&[(1.98, 0xc2beb6, Slab)], 0x9d998f, 2.5, 0., 0.28)),
         ("louver", section(&[(2.3, 0x8b9084, Flat)], 0x7b7f75, 2.5, 0., 0.28)),
+        // Beside the depot east of Sindap: a kerb, tall grooved sheets on a
+        // concrete foot, then masonry under pale boards (0bzcHL 111-126 s).
+        ("curb", section(&[(0.05, 0x8f897d, Slab)], 0x8f897d, 5., 0., -0.45)),
+        ("greyTall", section(&[(0.72, 0x8d877c, Slab), (3.75, 0x8f8c8f, Flat)], 0x77757a, 2.5, 0., -0.45)),
+        ("masonry", section(&[(1.95, 0x7d6f64, Flat), (3.45, 0xdce1de, Pane)], 0xa9aca6, 2.5, 0., -0.45)),
         ("low", section(&[(1.75, 0xc8cac4, Flat)], 0x949894, 2., 0., 0.28)),
         ("lowSand", section(&[(1.76, 0x9e9489, Vertical)], 0x766d64, 2., 0., 0.28)),
         ("upright", section(&[(1.68, 0x9eb9bf, Glass), (2.86, 0x9eb9bf, Glass), (4., 0x9eb9bf, Glass)], 0x838c8e, 2., 0., 0.61)),
+        ("lattice", lattice()),
         ("opaque", section(&[(3.25, 0xd5d5c9, Vertical), (4.15, 0xd5d5c9, Vertical)], 0x7e888c, 2., 0.36, 0.28)),
         ("beige", section(&[(3.25, 0xcabcaa, Vertical), (4.15, 0xcabcaa, Vertical)], 0x847d72, 2., 0.36, 0.28)),
         ("charcoal", section(&[(2.85, 0x646664, Flat)], 0x535558, 2., 0., 0.28)),
@@ -232,7 +294,33 @@ fn build() -> Vec<(&'static str, Section)> {
         ("lime", section(&[(1., 0x89afbe, Vertical), (1.87, 0x84a579, Vertical), (2.76, 0xbaca9f, Vertical), (3.38, 0xabbcb6, Vertical), (4.3, 0xb9ca8d, Vertical)], 0x889488, 2.5, 0., 0.28)),
         ("pastel", section(&[(1.1, 0x95bcca, Flat), (1.93, 0xbaca8e, Flat), (2.76, 0xd1d8c1, Flat), (3.55, 0x75a880, Flat)], 0x718076, 2.5, 0.29, 0.28)),
         ("meadow", section(&[(1.74, 0x97bf78, Vertical), (2.65, 0xabc3b7, Glass), (3.56, 0xabc3b7, Glass), (3.87, 0x9abd76, Flat)], 0x658069, 2.5, 0., 0.28)),
+        ("greenBand", section(&[(1.62, 0xb4bab5, Flat), (2.18, 0x82cb88, Flat), (3.05, 0xbcc1bb, Flat)], 0x9aa29d, 2.5, 0., 0.28)),
+        // Creeper over a tall screen, and over a chain-link fence (Seobinggo).
+        ("ivyWall", section(&[(4.9, 0xffffff, Creeper)], 0x4d5a3c, 5., 0., 0.28)),
+        ("ivyFence", section(&[(1.7, 0xffffff, Creeper)], 0x55653f, 5., 0., -0.42)),
+        ("lowFence", section(&[(1.6, 0x5f8068, Mesh)], 0x70876f, 2.5, 0., -0.42)),
+        ("bars", section(&[(1.05, 0x9a9f9f, Bars)], 0x8b9090, 2., 0., -0.2)),
+        ("ivy", section(&[(2.95, 0x4c6732, Vertical)], 0x55653f, 2.5, 0., 0.28)),
+        ("plank", section(&[(2.72, 0xaca89b, Vertical), (3.1, 0xb7b3a6, Vertical)], 0x9b988d, 2.5, 0.2, 0.28)),
         ("mosaic", section(&[(1.64, 0x85aa70, Flat), (2.51, 0xc9c7a4, Flat), (4.15, 0x8fbfc5, Flat)], 0x50585b, 2., 0., 0.28)),
+        (
+            "ansanBands",
+            section(
+                &[
+                    (0.62, 0xb4b5af, Flat),
+                    (0.84, 0x86d8c6, Flat),
+                    (1.02, 0xa3e0b0, Flat),
+                    (1.24, 0xd6eaa6, Flat),
+                    (1.5, 0x9fd070, Flat),
+                    (1.66, 0xdfe9cf, Flat),
+                    (1.8, 0xa4a8a6, Flat),
+                ],
+                0x9da2a1,
+                2.5,
+                0.,
+                0.28,
+            ),
+        ),
         ("mesh", section(&[(2.3, 0x899192, Mesh)], 0x666f72, 2.5, 0., 0.28)),
         // Between Guro and Sindorim: green panels in pale frames above the shrubs.
         ("greenPanel", section(&[(1.05, 0xb7b9b1, Flat), (3.62, 0x2f8a67, Vertical)], 0xdfe2dc, 2.5, 0., 0.28)),
@@ -273,7 +361,7 @@ pub fn noise_runs(c: &Course, legacy: &dyn Fn(&str, &str) -> &'static [Run]) -> 
 fn find(c: &Course, legacy: &dyn Fn(&str, &str) -> &'static [Run]) -> Vec<NoiseRun> {
     let key = c.line.code.as_str();
     let rows: Vec<&NoiseRow> =
-        noise_w1::ROWS.iter().chain(noise_w2::ROWS).chain(noise_w3::ROWS).chain(noise_w4::ROWS).filter(|r| r.0 == key || r.0 == "Kf" && key == "KfG").collect();
+        noise_w1::ROWS.iter().chain(noise_w2::ROWS).chain(noise_w3::ROWS).chain(noise_w4::ROWS).chain(noise_w5::RIVERSIDE).chain(noise_w5::VIADUCT).filter(|r| r.0 == key || r.0 == "Kf" && key == "KfG").collect();
     let mut cuts: Vec<[f64; 2]> = spans(c).iter().map(|s| [s.a, s.b]).collect();
     let zones = &c.track.zones;
     for (i, zone) in zones.iter().enumerate() {

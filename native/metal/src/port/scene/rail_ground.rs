@@ -250,6 +250,18 @@ fn decks_of(c: &Course) -> Vec<Deck> {
             }
         }
     }
+    // The viaduct runs on past the terminus at Geomdan Oryu, as photographed
+    // from the south (Commons, Q20823454_GeomdanOryu_Station_Panorama.jpg).
+    if key == "Kb" {
+        for span in &mut result {
+            if span.a < 5. {
+                span.a = -600.;
+            }
+            if span.z > c.length - 5. {
+                span.z = c.length + 600.;
+            }
+        }
+    }
     result
 }
 

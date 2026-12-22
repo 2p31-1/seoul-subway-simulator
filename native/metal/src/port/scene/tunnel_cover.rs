@@ -297,6 +297,7 @@ mod tests {
                     ground: Some(Box::new(move |x, z| base + 4. * js::sin(x * 0.031 + z * 0.017))),
                     planting_clear: Box::new(|_, _, _| true),
                     rail_pier_clear: Some(Box::new(|_, _, _| true)),
+                    water: None,
                     joins: None,
                 });
                 let build = || {

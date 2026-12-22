@@ -68,9 +68,9 @@ pub fn line_two_elevated(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Si
                 screen(b, labels, d, &x, &y, f, s);
             } else if i % 6. == 4. {
                 guide(b, labels, d, &x, &y, f);
-            } else if i % 6. == 2. {
+            } else if look.vendor == Some(i) {
                 machine(b, d, &x, f);
-            } else {
+            } else if i % 6. == 5. {
                 tidy(b, d, &x, f);
             }
         }
@@ -185,7 +185,7 @@ fn outer_wall(b: &Batch, look: &Elevated, a: f64, z: f64, x: &dyn Fn(f64) -> f64
     // Orange chevrons at Daerim, pale blue waves at Guro Digital Complex.
     let wave = look.tile == Tile::Upright;
     let u = 0.146;
-    for i in js::upto(1., bays * 2., (if wave { 3. } else { 2. })) {
+    for i in js::upto(1., bays * 2., if wave { 3. } else { 2. }) {
         let d = a + i * pitch / 2.;
         for j in (0..8).map(f64::from) {
             let t = (j + 0.5) / 8.;
@@ -297,18 +297,18 @@ fn roof(b: &Batch, look: &Elevated, a: f64, z: f64, x: &dyn Fn(f64) -> f64, y: &
         );
         if main && look.light == Skylight::Patch {
             // Triangulated chords below the rafters of Sindaebang.
-            b.rod(Mat::PAINT, b.coord(d, x(0.9), y(0.9) - 0.5), b.coord(d, x(radius), 6.98), 0.06, look.beam, 0.12);
+            b.rod(Mat::PAINT, b.coord(d, x(0.9), y(0.9) - 0.5), b.coord(d, x(radius), 6.98), 0.11, look.beam, 0.17);
             for j in (0..5).map(f64::from) {
                 let u = 1.2 + j * 1.55;
                 let low = |v: f64| y(0.9) - 0.5 + (6.98 - y(0.9) + 0.5) * (v - 0.9) / (radius - 0.9);
-                b.rod(Mat::PAINT, b.coord(d, x(u), low(u)), b.coord(d, x(u + 0.78), y(u + 0.78) - 0.16), 0.035, look.beam, 0.06);
+                b.rod(Mat::PAINT, b.coord(d, x(u), low(u)), b.coord(d, x(u + 0.78), y(u + 0.78) - 0.16), 0.07, look.beam, 0.1);
                 b.rod(
                     Mat::PAINT,
                     b.coord(d, x(u + 0.78), y(u + 0.78) - 0.16),
                     b.coord(d, x(u + 1.55), low(u + 1.55)),
-                    0.035,
+                    0.07,
                     look.beam,
-                    0.06,
+                    0.1,
                 );
             }
         } else if main && look.light == Skylight::Ridge {

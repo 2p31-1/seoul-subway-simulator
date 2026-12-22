@@ -1,11 +1,90 @@
 //! src/scene/seongsu.ts
 use super::geometry::*;
 use super::seoul_facades::{tree, FOLIAGE};
-use super::verge::verge_land;
+use super::verge::{Barrier, Place, barrier, barriers, verge_land};
 use crate::geom::{v3, Vector3};
 use crate::js;
+use crate::lines::smoothstep;
 use crate::material::Mat;
+use crate::seoul::noise::SECTIONS;
 use crate::seoul::seongsu::{Junction, Link};
+
+// The four roads at Seongsu lie on their own deck, so the ordinary edge of
+// the viaduct never reaches its screens. Front views between Ttukseom and
+// Konkuk (gPu-4oOsXZc, 66 s and 90 s; 8NF0WlI, 1845 s and 1935 s) show them
+// outside all tracks first and against the main pair once a branch has
+// dropped below its deck.
+struct ScreenLine<'a> {
+    b: &'a Batch,
+    junction: &'a Junction,
+    branch: usize,
+    main: usize,
+    /// Row from which the screen follows the main instead of the branch.
+    split: usize,
+}
+impl<'a> ScreenLine<'a> {
+    fn new(b: &'a Batch, junction: &'a Junction, side: f64) -> Self {
+        let mut line = Self { b, junction, branch: 0, main: 1, split: junction.rows.len() - 1 };
+        line.branch = if side * line.lateral(0, 0) > 0. { 0 } else { 3 };
+        line.main = if side * line.lateral(1, 0) > side * line.lateral(2, 0) { 1 } else { 2 };
+        if junction.yard.is_none() {
+            if let Some(i) = junction.rows.iter().position(|row| row[line.branch][1] < row[line.main][1] - 1.) {
+                line.split = i;
+            }
+        }
+        line
+    }
+    fn chainage(&self, i: usize) -> f64 {
+        self.junction.start + self.junction.sign * i as f64 * 5.
+    }
+    fn lateral(&self, k: usize, i: usize) -> f64 {
+        let (c, d) = (&self.b.course, self.chainage(i));
+        let p = c.frame(d);
+        let [x, _, z, _] = self.junction.rows[i][k];
+        ((z - p.z) * p.dx - (x - p.x) * p.dz) * c.layout_sign(d)
+    }
+    /// The branch train still passes close by on its ramp, so the screen of
+    /// the mains stands nearer to them until the branch is underneath.
+    fn inset(&self, d: f64) -> f64 {
+        if self.junction.yard.is_some() { 0. } else { 0.86 * (1. - smoothstep(60., 72., (d - self.junction.start) * self.junction.sign / 5.)) }
+    }
+    /// Offset and level of road `k`.
+    fn at(&self, k: usize, d: f64) -> [f64; 2] {
+        let rows = &self.junction.rows;
+        let u = js::max(0., js::min(rows.len() as f64 - 1.001, (d - self.junction.start) * self.junction.sign / 5.));
+        let i = js::floor(u);
+        let (t, i) = (u - i, i as usize);
+        let base = |n: usize| rows[n][k][1] - self.b.course.frame(self.chainage(n)).y;
+        [self.lateral(k, i) * (1. - t) + self.lateral(k, i + 1) * t, base(i) * (1. - t) + base(i + 1) * t]
+    }
+}
+fn junction_screens(b: &Batch, junction: &Junction, a: f64, z: f64) {
+    let Junction { start, sign, ref rows, .. } = *junction;
+    let end = start + sign * (rows.len() as f64 - 1.) * 5.;
+    let (lo, hi) = (js::max(a, js::min(start, end)), js::min(z, js::max(start, end)));
+    if hi <= lo {
+        return;
+    }
+    for side in [-1., 1.] {
+        let line = ScreenLine::new(b, junction, side);
+        let cut = line.chainage(line.split);
+        for run in barriers(&b.course, lo, hi) {
+            if js::truthy(run.side) && run.side != side {
+                continue;
+            }
+            let offset = side * SECTIONS.iter().find(|s| s.0 == run.style).unwrap().1.setback;
+            for (k, p, q) in [(line.branch, start, cut), (line.main, cut, end)] {
+                let (from, to) = (js::max(run.a, js::min(p, q)), js::min(run.z, js::max(p, q)));
+                if to - from > 0.01 {
+                    let main = k == line.main;
+                    let x = |d: f64| line.at(k, d)[0] + offset - if main { side * line.inset(d) } else { 0. };
+                    let place = Place { x: &x, lift: &|d| line.at(k, d)[1], deep: if main { 0.55 } else { 1.58 } };
+                    barrier(b, &Barrier { a: from, z: to, ..run }, side, &|_| 0., Some(place));
+                }
+            }
+        }
+    }
+}
 
 // Use world sections, not offsets on the player track: beyond the flyunder
 // the adjacent formation turns through almost a right angle.
@@ -24,6 +103,10 @@ pub fn junction_tracks(b: &Batch, junction: &Junction, mut a: f64, mut z: f64) {
     }
     let land = verge_land(&b.course);
     let ground = land.as_ref().and_then(|l| l.ground.as_ref());
+    let screened = if junction.branch { vec![] } else { [-1., 1.].map(|side| ScreenLine::new(b, junction, side)).into() };
+    if !junction.branch {
+        junction_screens(b, junction, a, z);
+    }
     // The first west junction bay is present once even on the short shuttle stub.
     let bay = start + sign * 2.5;
     if !yard && a <= bay && bay < z {
@@ -36,8 +119,8 @@ pub fn junction_tracks(b: &Batch, junction: &Junction, mut a: f64, mut z: f64) {
         let last = if yard && (k == 0. || k == 3.) { buffers } else { (rows.len() as f64) - 1. };
         let section = |i: f64| {
             let [x, y, v, roll] = rows[i as usize][k as usize];
-            let mut p = rows[(js::max(0., i - 1.)) as usize][k as usize];
-            let mut q = rows[(js::min(last, i + 1.)) as usize][k as usize];
+            let p = rows[(js::max(0., i - 1.)) as usize][k as usize];
+            let q = rows[(js::min(last, i + 1.)) as usize][k as usize];
             let right = *v3(p[2] - q[2], 0., q[0] - p[0]).normalize();
             move |r: f64, h: f64| {
                 let offset = r * js::cos(roll) - h * js::sin(roll);
@@ -52,8 +135,8 @@ pub fn junction_tracks(b: &Batch, junction: &Junction, mut a: f64, mut z: f64) {
             if d + sign * 2.5 < a || d + sign * 2.5 >= z {
                 continue;
             }
-            let mut p = section(i);
-            let mut q = section(i + 1.);
+            let p = section(i);
+            let q = section(i + 1.);
             let strip =
                 |material: Mat, x: f64, y: f64, u: f64, v: f64, color: u32| b.quad(material, p(x, y), q(x, y), q(u, v), p(u, v), color, 1.);
             if yard && k == (if extension { 1. } else { 0. }) {
@@ -81,7 +164,7 @@ pub fn junction_tracks(b: &Batch, junction: &Junction, mut a: f64, mut z: f64) {
             }
             let n = js::round(p(0., 0.).distance_to(q(0., 0.)) / 0.625);
             for j in js::range(0., n) {
-                let mut tie = |r: f64| *p(r, -0.22).lerp(q(r, -0.22), j / n);
+                let tie = |r: f64| *p(r, -0.22).lerp(q(r, -0.22), j / n);
                 b.rod(Mat::SLEEPER, tie(-1.24), tie(1.24), 0.07, 0x938c81, 0.24);
             }
             for h in [5.5, 6.26] {
@@ -101,9 +184,15 @@ pub fn junction_tracks(b: &Batch, junction: &Junction, mut a: f64, mut z: f64) {
                 }
             }
             let edge = outside * 2.32;
-            strip(Mat::CEMENT, edge, -0.45, edge, 0.25, 0x98968b);
-            b.rod(Mat::STEEL, p(edge, 0.93), q(edge, 0.93), 0.04, 0x707571, 0.);
-            b.rod(Mat::STEEL, p(edge, 0.24), p(edge, 0.93), 0.04, 0x707571, 0.);
+            // The deck carries on to the foot of the screen in place of a railing.
+            let beside = |s: &ScreenLine| k as usize == if (i as usize) < s.split { s.branch } else { s.main };
+            if screened.iter().any(beside) && !barriers(&b.course, d, d + 0.1).is_empty() {
+                strip(Mat::CEMENT, 2.45 * outside, -0.46, 3.5 * outside, -0.46, 0xa8a398);
+            } else {
+                strip(Mat::CEMENT, edge, -0.45, edge, 0.25, 0x98968b);
+                b.rod(Mat::STEEL, p(edge, 0.93), q(edge, 0.93), 0.04, 0x707571, 0.);
+                b.rod(Mat::STEEL, p(edge, 0.24), p(edge, 0.93), 0.04, 0x707571, 0.);
+            }
             if i % 6. != 0. {
                 continue;
             }

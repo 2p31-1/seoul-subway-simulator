@@ -17,12 +17,16 @@ enum Shape {
     Band(u32),
     /// Upright strips. `names` centres them on the station name boards.
     Pier { width: f64, every: f64, at: Vec<f64>, names: bool, color: u32 },
-    /// Panels of a fixed width in a repeating order of colours.
-    Run { width: f64, colors: Vec<u32> },
+    /// Panels of a fixed width in a repeating order of colours. Above `cove`
+    /// they bend over to the ceiling in a quarter circle of that radius.
+    Run { width: f64, colors: Vec<u32>, cove: f64 },
     /// Tile pictures, top course first. A dot leaves the wall as it is.
     Tiles { rows: Vec<&'static str>, colors: HashMap<char, u32>, every: Option<f64> },
-    /// Diagonal stripes at 45 degrees.
-    Slant { width: f64, every: f64, color: u32 },
+    /// Diagonal stripes. `lean` is their run per rise.
+    Slant { width: f64, every: f64, color: u32, lean: f64 },
+    /// Glazed panels of long tiles, `at` from the middle of each bay. Every
+    /// column repeats its own two colours upwards.
+    Glazed { every: f64, at: f64, cell: [f64; 2], columns: Vec<[u32; 2]> },
     /// Half discs standing on the skirting inside a stone rim.
     Arch { radius: f64, rim: f64, every: f64, rim_color: u32, colors: Vec<u32> },
 }
@@ -30,6 +34,8 @@ struct Layer {
     from: Option<f64>,
     to: Option<f64>,
     plain: bool,
+    /// Another tile than the wall behind.
+    wall: Option<Wall>,
     shape: Shape,
 }
 pub struct WallPattern {
@@ -46,15 +52,24 @@ enum Colors<'a> {
     Tiles(HashMap<char, &'a str>),
 }
 #[derive(Deserialize)]
+#[serde(untagged)]
+enum Places {
+    One(f64),
+    Many(Vec<f64>),
+}
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Observed<'a> {
     kind: &'a str,
     from: Option<f64>,
     to: Option<f64>,
     plain: Option<bool>,
+    wall: Option<Wall>,
     width: Option<f64>,
     every: Option<f64>,
-    at: Option<Vec<f64>>,
+    cove: Option<f64>,
+    lean: Option<f64>,
+    at: Option<Places>,
     names: Option<bool>,
     radius: Option<f64>,
     rim: Option<f64>,
@@ -63,6 +78,8 @@ struct Observed<'a> {
     #[serde(borrow)]
     colors: Option<Colors<'a>>,
     rows: Option<Vec<&'a str>>,
+    cell: Option<[f64; 2]>,
+    columns: Option<Vec<[&'a str; 2]>>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -89,12 +106,16 @@ impl Layer {
             "band" => Shape::Band(color(o.color)),
             "pier" => Shape::Pier {
                 width: o.width.unwrap(),
-                every: o.every.unwrap(),
-                at: o.at.unwrap_or_else(|| vec![0.]),
+                every: o.every.unwrap_or_default(),
+                at: match o.at {
+                    Some(Places::Many(at)) => at,
+                    Some(Places::One(at)) => vec![at],
+                    None => vec![0.],
+                },
                 names: o.names.unwrap_or_default(),
                 color: color(o.color),
             },
-            "run" => Shape::Run { width: o.width.unwrap(), colors: list(o.colors) },
+            "run" => Shape::Run { width: o.width.unwrap(), colors: list(o.colors), cove: o.cove.unwrap_or(0.) },
             "tiles" => Shape::Tiles {
                 rows: o.rows.unwrap(),
                 colors: match o.colors {
@@ -103,7 +124,16 @@ impl Layer {
                 },
                 every: o.every,
             },
-            "slant" => Shape::Slant { width: o.width.unwrap(), every: o.every.unwrap(), color: color(o.color) },
+            "slant" => Shape::Slant { width: o.width.unwrap(), every: o.every.unwrap(), color: color(o.color), lean: o.lean.unwrap_or(1.) },
+            "glazed" => Shape::Glazed {
+                every: o.every.unwrap(),
+                at: match o.at {
+                    Some(Places::One(at)) => at,
+                    _ => panic!("glazed panels need one place"),
+                },
+                cell: o.cell.unwrap(),
+                columns: o.columns.unwrap().into_iter().map(|pair| pair.map(paint)).collect(),
+            },
             "arch" => Shape::Arch {
                 radius: o.radius.unwrap(),
                 rim: o.rim.unwrap(),
@@ -113,7 +143,7 @@ impl Layer {
             },
             kind => panic!("unknown layer {kind}"),
         };
-        Self { from: o.from, to: o.to, plain: o.plain.unwrap_or_default(), shape }
+        Self { from: o.from, to: o.to, plain: o.plain.unwrap_or_default(), wall: o.wall, shape }
     }
 }
 
@@ -137,9 +167,18 @@ pub fn wall_pattern(route: &str, id: &str, dir: f64) -> Option<&'static WallPatt
 fn unit(wall: Wall) -> (f64, f64) {
     match wall {
         Wall::Square => (0.2, 0.2),
+        Wall::Mosaic => (0.1, 0.1),
         Wall::Brick => (0.1, 0.2),
+        Wall::Course => (0.1, 0.2),
         Wall::Upright => (0.2, 0.1),
         Wall::Panel => (0.6, 1.2),
+        Wall::Ribbed => (0.48, 0.48),
+        Wall::Marble => (0.6, 0.6),
+        Wall::Granite => (0.4, 0.8),
+        Wall::Speckle => (0.6, 1.2),
+        Wall::Board => (2.7, 0.45),
+        // Laid in the tunnel halls only, which have no patterns.
+        Wall::Clay | Wall::Herringbone => unreachable!("a wall without patterns"),
     }
 }
 pub struct WallFace<'a> {
@@ -165,10 +204,6 @@ fn shade(h: f64, top: f64) -> f64 {
 }
 pub fn paint_wall(b: &Batch, pattern: &WallPattern, w: WallFace) {
     let WallFace { a, z, x, sign, floor, top, centre, half, dir, wall, light } = w;
-    let (rise, run) = unit(wall);
-    let origin = js::round(centre / wall.pitch()) * wall.pitch();
-    let course = |h: f64| FOOT + js::round(((if h < 0. { top + h } else { floor + h }) - FOOT) / rise) * rise;
-    let joint = |d: f64| js::round(d / run) * run;
     // Name boards repeat at every third bay counted from the first one.
     let mut boards = vec![centre];
     let first = centre - js::floor((half - 3.) / 4.7) * 4.7 + 4.7;
@@ -176,6 +211,11 @@ pub fn paint_wall(b: &Batch, pattern: &WallPattern, w: WallFace) {
     // Repeats counted from the middle of the platform.
     let repeats = |every: f64| js::through(-js::ceil(half / every), half / every, 1.);
     for (order, layer) in pattern.layers.iter().enumerate() {
+        let wall = layer.wall.unwrap_or(wall);
+        let (rise, run) = unit(wall);
+        let origin = js::round(centre / wall.pitch()) * wall.pitch();
+        let course = |h: f64| FOOT + js::round(((if h < 0. { top + h } else { floor + h }) - FOOT) / rise) * rise;
+        let joint = |d: f64| js::round(d / run) * run;
         let plain = layer.plain;
         let face = x + sign * (0.007 + 0.003 * order as f64);
         let mat = if plain { Mat::PAINT } else { wall.material() };
@@ -217,14 +257,30 @@ pub fn paint_wall(b: &Batch, pattern: &WallPattern, w: WallFace) {
                     }
                 }
             }
-            Shape::Run { width, colors } => {
+            Shape::Run { width, colors, cove } => {
+                let r = *cove;
                 let n = colors.len() as f64;
                 let start = joint(a);
                 let count = js::ceil((z - start) / width);
                 let middle = js::round((centre - start) / width);
                 for i in js::range_to(0., count) {
                     let j = ((i - middle) * dir % n + n) % n;
-                    strip(start + i * width, start + (i + 1.) * width, low, high, colors[j as usize]);
+                    let color = colors[j as usize];
+                    let from = start + i * width;
+                    strip(from, from + width, low, js::min(high, top - r), color);
+                    let (d, e) = (js::max(a, from), js::min(z, from + width));
+                    if r == 0. || e - d < 0.02 {
+                        continue;
+                    }
+                    let bend: Vec<_> = (0..=6)
+                        .map(|k| {
+                            let u = k as f64 * PI / 12.;
+                            let h = top - r + r * js::sin(u);
+                            P3(face + sign * r * (1. - js::cos(u)), h, shade(h, top))
+                        })
+                        .collect();
+                    let bent = Sweep { lum: Some(&lum), uv_origin: if plain { 0. } else { origin }, ..Default::default() };
+                    b.sweep_with(mat, d, e, &bend, color, tile, 3.2, bent);
                 }
             }
             Shape::Tiles { rows, colors, every } => {
@@ -248,25 +304,46 @@ pub fn paint_wall(b: &Batch, pattern: &WallPattern, w: WallFace) {
                     }
                 }
             }
-            &Shape::Slant { width, every, color } => {
+            &Shape::Glazed { every, at, cell: [width, height], ref columns } => {
+                let n = columns.len() as f64;
+                let rows = js::round((high - low) / height);
+                for i in repeats(every) {
+                    for (j, &[tile, ground]) in columns.iter().enumerate() {
+                        let d = centre + (i * every + at) * dir + (j as f64 - n / 2.) * width;
+                        // The second colour fills the column, the first lies over every other tile.
+                        strip(d, d + width, low, high, ground);
+                        if d <= a || d + width >= z {
+                            continue;
+                        }
+                        let u = face + sign * 0.002;
+                        for k in js::upto(0., rows, 2.) {
+                            let (y, h) = (low + k * height, low + (k + 1.) * height);
+                            let piece = [P3(u, y, shade(y, top)), P3(u, js::min(high, h), shade(h, top))];
+                            b.sweep_with(Mat::PAINT, d, d + width, &piece, tile, 1., 3.2, Sweep { lum: Some(&lum), ..Default::default() });
+                        }
+                    }
+                }
+            }
+            &Shape::Slant { width, every, color, lean } => {
+                let lean = lean * dir;
                 let color = Color::of(color);
                 let h = high - low;
                 for i in repeats(every) {
                     let d = centre + i * every * dir;
-                    if js::min(d, d + h * dir) < a || js::max(d, d + h * dir) + width > z {
+                    if js::min(d, d + h * lean) < a || js::max(d, d + h * lean) + width > z {
                         continue;
                     }
                     // Three lifts follow the vertical falloff of the lamps.
                     for j in js::range(0., 3.) {
                         let u = h * j / 3.;
                         let v = h * (j + 1.) / 3.;
-                        let k = shade(low + (u + v) / 2., top) * light(d + (u + v) / 2. * dir);
+                        let k = shade(low + (u + v) / 2., top) * light(d + (u + v) / 2. * lean);
                         b.quad(
                             mat,
-                            b.coord(d + u * dir, face, low + u),
-                            b.coord(d + u * dir + width, face, low + u),
-                            b.coord(d + v * dir + width, face, low + v),
-                            b.coord(d + v * dir, face, low + v),
+                            b.coord(d + u * lean, face, low + u),
+                            b.coord(d + u * lean + width, face, low + u),
+                            b.coord(d + v * lean + width, face, low + v),
+                            b.coord(d + v * lean, face, low + v),
                             *color.clone().multiply_scalar(k),
                             tile,
                         );

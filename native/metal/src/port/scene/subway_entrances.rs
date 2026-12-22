@@ -78,7 +78,8 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         let form = exit_form(e);
         let site = Site { point: &point, block: &block, ground: &|u, v| ground(u, v) - y };
         let skirt = y - low + 0.25;
-        block(Mat::GRANITE, 0., -skirt / 2., 0., w, skirt, l, 0x999991);
+        // Exits stand on pale granite. The scanned granite map is dark brown.
+        block(Mat::BASE, 0., -skirt / 2., 0., w, skirt, l, 0x999991);
         let [left, right, ahead, rear] = e.apron;
         let pavement = |u, v| point(u, ground(u, v) - y + 0.05, v);
         let inside = [
@@ -143,16 +144,16 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
                     0xb3b3af - 0x151515 * i,
                 );
             }
-            block(Mat::GRANITE, 0., 0.485, back - 0.108, w - 0.25, 0.97, 0.2, 0xbdbbb3);
+            block(Mat::BASE, 0., 0.485, back - 0.108, w - 0.25, 0.97, 0.2, 0xbdbbb3);
         }
         for sign in [-1., 1.] {
             let u = sign * edge;
-            block(Mat::GRANITE, u, 0.155, 0., 0.22, 0.31, l, 0x938f8b);
+            block(Mat::BASE, u, 0.155, 0., 0.22, 0.31, l, 0x938f8b);
             let glass = wall == "glass";
             let material = match wall {
                 "glass" => Mat::GLASS,
                 "tile" => Mat::TILE,
-                _ => Mat::GRANITE,
+                _ => Mat::BASE,
             };
             block(
                 material,

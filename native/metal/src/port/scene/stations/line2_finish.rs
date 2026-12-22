@@ -69,12 +69,14 @@ pub struct Elevated {
     pub slit: f64,
     pub look: Look,
     pub seat: Seat,
+    /// Bay with a drinks machine.
+    pub vendor: Option<f64>,
 }
 const fn look(floor: Tile, paving: u32) -> Look {
     Look { floor, paving, border: None, gates: false, bare: false }
 }
 /// Daerim, and what the others have in common with it.
-static DAERIM: Elevated = PLAIN;
+static DAERIM: Elevated = Elevated { vendor: Some(14.), ..PLAIN };
 const PLAIN: Elevated = Elevated {
     brick: 0xf0ebdc,
     tile: Tile::Brick,
@@ -94,6 +96,7 @@ const PLAIN: Elevated = Elevated {
     slit: 0.1,
     look: look(Tile::Lattice, 0xdedad4),
     seat: Seat::Tiled,
+    vendor: None,
 };
 static TTUKSEOM: Elevated = Elevated {
     brick: 0xccd8b6,
@@ -108,8 +111,9 @@ static TTUKSEOM: Elevated = Elevated {
     deck: 0x5a6b64,
     light: Skylight::Ridge,
     slit: 1.24,
-    look: Look { border: Some(0x8d9095), ..look(Tile::Herringbone, 0xbcb4ac) },
+    look: Look { border: Some(0x8d9095), ..look(Tile::Herringbone, 0xa0938b) },
     seat: Seat::Plank,
+    vendor: Some(26.),
     ..PLAIN
 };
 static GUUI: Elevated = Elevated {
@@ -125,8 +129,9 @@ static GUUI: Elevated = Elevated {
     deck: 0x4c5856,
     light: Skylight::Ridge,
     slit: 0.36,
-    look: look(Tile::Terrazzo, 0xb4aea2),
+    look: look(Tile::Terrazzo, 0xa39d92),
     seat: Seat::Shells,
+    vendor: Some(8.),
     ..PLAIN
 };
 static GANGBYEON: Elevated = Elevated {
@@ -142,8 +147,9 @@ static GANGBYEON: Elevated = Elevated {
     deck: 0x49565c,
     light: Skylight::Ridge,
     slit: 0.36,
-    look: Look { gates: true, ..look(Tile::Terrazzo, 0xbab6ae) },
+    look: Look { gates: true, ..look(Tile::Terrazzo, 0xa8a49c) },
     seat: Seat::Shells,
+    vendor: Some(20.),
     ..PLAIN
 };
 static JAMSILLARU: Elevated = Elevated {
@@ -159,26 +165,27 @@ static JAMSILLARU: Elevated = Elevated {
     deck: 0x4b5658,
     light: Skylight::Ridge,
     slit: 0.42,
-    look: look(Tile::Terrazzo, 0xaca79e),
+    look: look(Tile::Terrazzo, 0x9d988f),
     seat: Seat::Shells,
+    vendor: Some(26.),
     ..PLAIN
 };
 static SINDAEBANG: Elevated = Elevated {
-    brick: 0xc2a89d,
+    brick: 0xa6938c,
     stone: true,
     accent: None,
     sill: 1.04,
     head: 3.45,
     pane: Some(0.66),
     sash: 0xb3b8b4,
-    cladding: 0xd2bbb0,
+    cladding: 0xb9aba5,
     louvre: None,
-    post: 0xc6ada2,
+    post: 0xada09a,
     round: true,
-    beam: 0xa9aca2,
-    deck: 0xa3937f,
+    beam: 0xb4b9b7,
+    deck: 0x7f8584,
     light: Skylight::Patch,
-    look: look(Tile::Slabs, 0xa3a5a2),
+    look: look(Tile::Slabs, 0x868c8a),
     seat: Seat::Metal,
     ..PLAIN
 };
@@ -193,7 +200,7 @@ static GURO_DIGITAL: Elevated = Elevated {
     post: 0x2b8263,
     beam: 0x2f7d5d,
     deck: 0x3f4343,
-    look: look(Tile::Terrazzo, 0xa9a49b),
+    look: look(Tile::Terrazzo, 0x8f8a83),
     seat: Seat::Plank,
     ..PLAIN
 };
@@ -220,9 +227,9 @@ pub fn line_two_look(c: &Course, st: &Platform) -> Option<Look> {
     }
     match &*st.stop.code {
         _ if !["K2", "K2S"].contains(&&*c.line.code) => None,
-        "209" => Some(look(Tile::Terrazzo, 0xb3a99c)),
-        "211" => Some(Look { bare: true, ..look(Tile::Terrazzo, 0xbcae9b) }),
-        "212" => Some(look(Tile::Terrazzo, 0xaeaaa2)),
+        "209" => Some(look(Tile::Terrazzo, 0x998b79)),
+        "211" => Some(Look { bare: true, ..look(Tile::Terrazzo, 0x9f8d77) }),
+        "212" => Some(look(Tile::Terrazzo, 0x8b8983)),
         "211-1" => Some(look(Tile::Terrazzo, 0xafb1b1)),
         "211-2" => Some(look(Tile::Terrazzo, 0x9d9a95)),
         _ => None,
@@ -245,7 +252,8 @@ pub enum Tile {
     Brick,
     Upright,
     Terrazzo,
-    Small,
+    Quarry,
+    Pavers,
     Octagon,
     Steps,
     Herringbone,
@@ -262,7 +270,8 @@ impl Tile {
             Self::Brick => 0.96,
             Self::Upright => 0.88,
             Self::Terrazzo | Self::Steps => 1.6,
-            Self::Small => 1.2,
+            Self::Quarry => 0.96,
+            Self::Pavers => 0.6,
             Self::Octagon => 0.8,
             Self::Herringbone => 0.9,
             Self::Lattice => 0.92,
@@ -276,7 +285,8 @@ impl Tile {
             Self::Brick => ("line2-brick", brick),
             Self::Upright => ("line2-upright", upright),
             Self::Terrazzo => ("line2-terrazzo", terrazzo),
-            Self::Small => ("line2-small", small),
+            Self::Quarry => ("line2-quarry", quarry),
+            Self::Pavers => ("line2-pavers", pavers),
             Self::Octagon => ("line2-octagon", octagon),
             Self::Steps => ("line2-steps", steps),
             Self::Herringbone => ("line2-herringbone", herringbone),
@@ -290,7 +300,7 @@ impl Tile {
 }
 
 #[derive(Default)]
-struct Made([OnceLock<Mat>; 12]);
+struct Made([OnceLock<Mat>; 13]);
 /// The material of a surface, drawn when a station first asks for it.
 pub fn finish(kit: &Surfaces, kind: Tile) -> Mat {
     *kit.memo.peek(Made::default).0[kind as usize].get_or_init(|| {
@@ -455,16 +465,30 @@ fn slabs(p: &Pen, w: f64, h: f64) {
         }
     }
 }
-/// Unglazed 0.15 m squares with open joints.
-fn small(p: &Pen, w: f64, h: f64) {
-    let rng = random(202.);
-    p.set_fill_style(css("#807b74"));
+/// Quarry tiles 0.24 m square between wide dark joints.
+fn quarry(p: &Pen, w: f64, h: f64) {
+    let rng = random(242.);
+    p.set_fill_style(css("#5f5a54"));
     p.fill_rect(0., 0., w, h);
-    for i in 0..8 {
-        for j in 0..8 {
-            let v = js::round(218. + 28. * rng.next());
+    for i in 0..4 {
+        for j in 0..4 {
+            let v = js::round(214. + 30. * rng.next());
             p.set_fill_style(rgb(v, v - 2., v - 5.));
-            p.fill_rect(i as f64 * 32. + 1., j as f64 * 32. + 1., 30., 30.);
+            p.fill_rect(i as f64 * 64. + 1.5, j as f64 * 64. + 1.5, 61., 61.);
+        }
+    }
+}
+/// Clay pavers 0.3 by 0.1 m in running bond, long side along the platform.
+fn pavers(p: &Pen, w: f64, h: f64) {
+    let rng = random(222.);
+    p.set_fill_style(css("#4d4b48"));
+    p.fill_rect(0., 0., w, h);
+    for i in 0..6 {
+        for j in 0..3 {
+            let v = js::round(208. + 34. * ((i * 5 + (j + 1) % 2 * 3) % 7) as f64 / 7. + 8. * rng.next());
+            p.set_fill_style(rgb(v, v - 1., v - 4.));
+            let shift = if i % 2 == 1 { 64. } else { 0. };
+            p.fill_rect(i as f64 * w / 6. + 1.5, (j as f64 - 1.) * 128. + shift + 1.5, w / 6. - 3., 125.);
         }
     }
 }

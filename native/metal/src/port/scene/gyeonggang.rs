@@ -11,6 +11,8 @@ use crate::scene::platform_details::platform_details;
 use crate::scene::road_models::RoadVehicle;
 use crate::scene::seoul_facades::tree;
 use crate::scene::signs::Signs;
+use crate::scene::stations::gyeonggang_canopy::{gull_room, gull_room_at, gull_waiting};
+use crate::scene::stations::sindun::{sindun, sindun_station};
 use crate::scene::turnout::{platform_access, platform_end};
 use crate::scene::way::{gap_at, siding_at};
 use std::sync::{Arc, LazyLock};
@@ -24,7 +26,7 @@ const STEEL: u32 = 0x737d82;
 // OSM platform outlines 627904277/8, 627907299/300 and 628199134/7.
 // Actual section is asymmetric along its length. The high roof covers
 // the hall and the side canopies continue beyond it on the viaduct.
-fn vault_length(name: &str) -> f64 {
+pub fn vault_length(name: &str) -> f64 {
     if name == "삼동" { 40. } else { if name == "경기광주" { 36. } else { 0. } }
 }
 
@@ -212,7 +214,6 @@ type Frontage = (f64, f64, f64, f64, f64, u32, u32);
 fn frontage(name: &str) -> Option<Frontage> {
     Some(match name {
         "곤지암" => (-5., 0., 78., 43., 6.11, 0xd5cfac, 0xe3c738),
-        "신둔도예촌" => (19., 9., 30., 43., 6.2, 0xe0d0b7, 0xd99146),
         "이천" => (19., -33., 91., 18., 8.3, 0xb7bba6, 0xd3ac39),
         "부발" => (-21., 65., 92., 17., 9.7, 0xb4aca2, 0xe08730),
         "세종대왕릉" => (4., -32., 58., 16., 9.44, 0x92523c, 0x364555),
@@ -238,8 +239,8 @@ fn forecourt(b: &Batch, st: &Platform, labels: &Signs) {
     let s = if q < 0. { -dir } else { dir };
     let front = x + s * w / 2.;
     let roof = ground + height;
-    let side = name == "신둔도예촌" || name == "곤지암";
-    // On these two elevated stations the hall is below the tracks.
+    let side = name == "곤지암";
+    // The hall of this elevated station is below the tracks.
     let top = if side { -0.84 } else { roof };
     let h = top - ground;
     b.box_(Mat::BASE, d, x, ground + h / 2., w, h, l, wall);
@@ -321,23 +322,6 @@ fn forecourt(b: &Batch, st: &Platform, labels: &Signs) {
             }
         }
         b.box_(Mat::BASE, d, front + s * 2.11, -1.33, 4.28, 0.204, 63.27, trim);
-    } else if name == "신둔도예촌" {
-        for i in js::range_to(-5., 5.) {
-            b.box_r(
-                Mat::PAINT,
-                d + 2.14 * i,
-                front + s * 0.44,
-                -2.26,
-                0.087,
-                1.36,
-                0.44,
-                trim,
-                0.,
-                if i % 2. != 0. { 0.21 } else { -0.31 },
-                0.,
-            );
-        }
-        b.box_(Mat::STEEL, d + dir * 12., front, -1.78, 4.04, 9.52, 3.94, TEAL);
     } else {
         for i in js::range_to(-3., 3.) {
             b.pole(Mat::PAINT, d + i * 4.66, front + s * 0.95, -3.87, 0.46, 5.31, trim);
@@ -507,7 +491,12 @@ fn undercroft(b: &Batch, st: &Platform, mid: f64, r: f64, a: f64, z: f64) {
 }
 
 pub fn gyeonggang_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, a: f64, z: f64, f: f64) {
-    forecourt(b, st, labels);
+    let cut = sindun(&b.course, st);
+    if cut {
+        sindun_station(b, st, aprons, labels, a, z, f);
+    } else {
+        forecourt(b, st, labels);
+    }
     if st.siding.as_deref() == Some("inner") || st.side > 0. {
         station_deck(b, st);
     }
@@ -516,7 +505,7 @@ pub fn gyeonggang_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &S
     let r = js::max_of(aprons.iter().map(|p| p.right)) - mid + 0.28;
     let samdong = name == "삼동";
     let gwangju = name == "경기광주";
-    if st.siding.is_none() && st.side < 0. {
+    if st.siding.is_none() && st.side < 0. && !cut {
         undercroft(b, st, mid, r, a, z);
     }
     if samdong || gwangju {
@@ -567,7 +556,11 @@ pub fn gyeonggang_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &S
                 b.box_(Mat::STEEL, t, sign_x + k * 0.93, f + 3.31, 0.045, 1.15, 0.04, STEEL);
             }
         }
+        let room = gull_room(&b.course, st);
         if fence == 0. {
+            if let Some(room) = room {
+                gull_waiting(b, gull_room_at(&b.course, st), center, f, 0., room, 2.5, 7.2);
+            }
             continue;
         }
         let edge = if fence < 0. { left } else { right };
@@ -593,12 +586,17 @@ pub fn gyeonggang_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &S
         // Trains run past a glazed waiting room and platform lift. The facing
         // side of the lift has a pair of steel doors under the call panel.
         let d = st.d + b.course.dir * (if samdong { -20. } else { 19. });
-        let x = center + fence * 0.77;
-        b.box_(Mat::BASE, d, x, 2.89, 2.37, 3.54, 3.32, PORCELAIN);
+        let x = center + fence * if room.is_none() { 0.77 } else { 1.6 };
+        let front = if b.course.line.code == "Kh" && st.stop.code == "K419" { 0xc98a83 } else { PORCELAIN };
+        lift_shaft(b, d, x, fence, if room.is_none() { 0x8fc0ae } else { 0xb5d3cc }, front);
         b.box_(Mat::STEEL, d, x - fence * 1.19, 2.36, 0.096, 2.37, 1.56, 0x929897);
         b.box_(Mat::RUBBER, d, x - fence * 1.25, 2.36, 0.03, 2.37, 0.024, 0x26292b);
         b.box_(Mat::RUBBER, d + 1.08, x - fence * 1.21, 2.34, 0.11, 0.31, 0.149, 0x333739);
         b.box_(Mat::BASE, d, x - fence * 1.21, 3.864, 0.046, 0.115, 3.22, 0x639e90);
+        if let Some(room) = room {
+            gull_waiting(b, gull_room_at(&b.course, st), center + fence * 1.55, f, -fence, room, 2.3, 5.6);
+            continue;
+        }
         let q = st.d + b.course.dir * (if samdong { 19. } else { -20. });
         let panel = if samdong { platform_details(&b.course.line.code, &st.stop.code, -fence * b.course.dir).tile } else { None };
         b.box_(Mat::BASE, q, x, 4.12, 2.58, 0.23, 5.36, panel.unwrap_or(PORCELAIN));
@@ -633,6 +631,38 @@ pub fn gyeonggang_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &S
     }
 }
 
+/// Lift tower of frosted green glass in a steel frame. The panelled front
+/// faces the nearer platform edge (photographs 677, 19697 and 19796).
+fn lift_shaft(b: &Batch, d: f64, x: f64, fence: f64, glass: u32, front: u32) {
+    let (w, l, lo, hi) = (2.37, 3.32, 1.12, 4.66);
+    let face = x - fence * w / 2.;
+    let mid = (lo + hi) / 2.;
+    b.box_(Mat::BASE, d, x, lo + 0.09, w, 0.18, l, 0x55595b);
+    b.box_(Mat::BASE, d, x, hi - 0.2, w, 0.4, l, PORCELAIN);
+    b.box_(Mat::BASE, d, face + fence * 0.06, mid, 0.12, hi - lo - 0.1, l - 0.1, front);
+    for k in [-1., 1.] {
+        for e in [-1., 1.] {
+            b.box_(Mat::STEEL, d + k * (l / 2. - 0.06), x + e * (w / 2. - 0.06), mid, 0.12, hi - lo, 0.12, METAL);
+        }
+        b.box_(Mat::BASE, d + k * (l / 2. - 0.04), x, 2.79, w - 0.24, 2.98, 0.04, glass);
+        b.box_(Mat::STEEL, d + k * (l / 2. - 0.02), x, 2.75, w - 0.2, 0.06, 0.05, METAL);
+    }
+    let back = x + fence * (w / 2. - 0.04);
+    b.box_(Mat::BASE, d, back, 2.79, 0.04, 2.98, l - 0.24, glass);
+    b.box_(Mat::STEEL, d, back + fence * 0.02, 2.75, 0.05, 0.06, l - 0.2, METAL);
+    b.box_(Mat::STEEL, d, back + fence * 0.02, 2.79, 0.05, 2.98, 0.06, METAL);
+}
+
+/// Samdong: a thick bowed arm springing from the round column to the roof.
+pub fn samdong_arm(b: &Batch, d: f64, x: f64, h: f64, side: f64, reach: f64, color: u32) {
+    let at = |t: f64| [x + side * (0.2 + (reach - 0.2) * (1. - js::cos(t * HALF))), h - 1.75 + 1.62 * js::sin(t * HALF)];
+    for i in js::range(0., 5.) {
+        let [u, p] = at(i / 5.);
+        let [v, q] = at((i + 1.) / 5.);
+        b.rod(Mat::PAINT, b.coord(d, u, p), b.coord(d, v, q), 0.1, color, 0.2);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -646,10 +676,11 @@ mod tests {
             let c = course(input);
             let hall = |st: &Platform| {
                 // Odd stations get one island between the tracks, without a fence.
+                // Sindundoyechon needs its two side platforms.
                 let gap = gap_at(&c, st.d);
                 let island = [Apron { left: st.edge, right: gap - st.edge, fence: 0. }];
                 let sides = sides(&c, st);
-                let aprons = if st.index % 2 == 1 { &island[..] } else { &sides[..] };
+                let aprons = if st.index % 2 == 1 && st.stop.code != "K416" { &island[..] } else { &sides[..] };
                 drawn(&c, |b| gyeonggang_station(b, st, aprons, &labels(&KIT), st.d - st.half, st.d + st.half, floor(&c)))
             };
             Value::object([

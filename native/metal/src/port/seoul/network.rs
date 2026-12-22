@@ -1,13 +1,14 @@
 //! src/seoul/network.ts
 use super::gyeongin_platforms::gyeongin_platform;
 use super::gyeongin_profile::fit_gyeongin_profile;
+use super::line1_profile::fit_surface_profile;
 use super::daebang_profile::fit_daebang;
 use super::guro_profile::{fit_guro_profile, guro_alignment, guro_local};
 use super::rail_curves::join_express_leg;
 use super::seongsu::{Roads, seongsu_profile};
 use super::service::{Booking, apply_booking};
 use super::stock::{seoul_label, stock};
-use super::track_spacing::{JUNGNANG_FORK, fit_sections};
+use super::track_spacing::{JUNGNANG_FORK, fit_sections, loop_station};
 use super::yongsan_profile::yongsan_profile;
 use crate::course::{Course, HanCrossing, Track, TrackStop, Tracks};
 use crate::js::hypot;
@@ -98,6 +99,14 @@ static VALLEYS: LazyLock<HashMap<String, Vec<[f64; 2]>>> =
 static PLATFORM_NUMBERS: LazyLock<HashMap<String, [Option<u32>; 2]>> = LazyLock::new(|| {
     serde_json::from_str(include_str!("../../../../../src/seoul/platform-numbers.json")).expect("station platform numbers")
 });
+/// The ground along a leg that leaves the straight line between its stations.
+static SURFACE_POINTS: LazyLock<HashMap<String, Vec<[f64; 2]>>> =
+    LazyLock::new(|| serde_json::from_str(include_str!("../../../../../src/seoul/surface-points.json")).expect("ground between stations"));
+/// Platforms outside two or more through roads, as at Dongtan.
+fn through_section(section: &str) -> bool {
+    let middle = section.strip_prefix("PR").and_then(|s| s.strip_suffix("RP"));
+    middle.is_some_and(|roads| !roads.is_empty() && roads.bytes().all(|b| b == b'T'))
+}
 /// Ground, published rail height, and 1 for an island or 0 for side platforms.
 static HEIGHTS: LazyLock<HashMap<String, Vec<f64>>> =
     LazyLock::new(|| serde_json::from_str(include_str!("../../../../../src/seoul/height.json")).expect("station heights"));
@@ -114,6 +123,17 @@ fn gyeongwon_level(code: &str) -> Option<f64> {
         "K116" => 22.3,
         _ => return None,
     })
+}
+/// The U Line passes over Line 1 at Hoeryong, where its platforms span the
+/// tracks, and again between Heungseon and Uijeongbu Jungang. Extra height of
+/// the viaduct leaves 7.5 m between the rails, an estimate for wires and deck.
+fn viaduct(key: &str, code: &str) -> f64 {
+    match code {
+        _ if !key.starts_with("Kj") => 0.,
+        "U111" => 5.5,
+        "U117" => 6.,
+        _ => 0.,
+    }
 }
 /// Code, title, and the station a new player starts from.
 pub const ROUTES: [(&str, &str, &str); 38] = [
@@ -165,8 +185,8 @@ pub fn boardable(key: &str, name: &str) -> bool {
     key != "K9X" || EXPRESS.contains(&name)
 }
 #[rustfmt::skip]
-const ISLANDS: [&str; 28] = [
-    "서울역", "종각", "종로3가", "종로5가", "청량리", "용산", "구로", "병점", "수원", "인천", "천안", "신창", "강남", "신도림",
+const ISLANDS: [&str; 29] = [
+    "석계", "서울역", "종각", "종로3가", "종로5가", "청량리", "용산", "구로", "병점", "수원", "인천", "천안", "신창", "강남", "신도림",
     "성수", "대화", "구파발", "고속터미널", "동작", "사당", "김포공항", "여의도", "신논현", "올림픽공원", "연천", "응암", "신내", "모란",
 ];
 
@@ -423,6 +443,7 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
     let mut zones: Vec<[f64; 3]> = vec![];
     let mut profile: Vec<[f64; 3]> = vec![];
     let mut water: Vec<[f64; 2]> = vec![];
+    let mut surface: Vec<[f64; 2]> = vec![];
     let mut han = None;
     let is_outside =
         |s: &&Stop| key == "KcS" && s.name == "가좌" || seoul_express && s.name == "서울역" || open_air(&key[..2], &s.code, &s.name);
@@ -454,9 +475,21 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         // Normalise each cross section relative to the player's road. The
         // local and fast trains may use opposite faces of the same island.
         let inner = fast && (gyeongin || !parallel);
-        let mut siding = if sig == "XLPLX" || name == "군포" {
+        // Three roads at two platforms. A middle road between two islands
+        // turns trains back. At Gangdong the trains from Hanam and Macheon use
+        // the two faces of one island, trains to Jangam the near face at
+        // Gwangmyeongsageori, and trains to Sinnae the far face at Saejeol.
+        // The platforms opposite stand against the wall.
+        let second = ["K5", "K6", "K7"].iter().any(|line| key.starts_with(line));
+        let mixed = second && matches!(name, "강동" | "광명사거리" | "새절");
+        let isle = mixed && dir == if name == "새절" { 1. } else { -1. };
+        let mut siding = if second && sig == "RPRPR" || key == "Ka" && matches!(code, "I112" | "I138") {
+            Some("middle")
+        } else if isle {
+            Some(if key == "K5M" || name == "새절" { "beside" } else { "behind" })
+        } else if sig == "XLPLX" || name == "군포" {
             Some("flank")
-        } else if sig == "PLXXLP" || sig == "PRTTRP" || gyeongin && name == "구일" {
+        } else if sig == "PLXXLP" || through_section(sig) || gyeongin && name == "구일" {
             Some(if inner { "bypass" } else { "through" })
         } else if gyeongin
             || sig.contains("SPRRPS")
@@ -475,6 +508,14 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         if kh && matches!(name, "곤지암" | "부발") {
             siding = Some("inner");
         }
+        // The booked OSM ways on these lines are 3 to 9 m apart, so trains keep to
+        // the middle pair and the outer faces are loops. At Handaeap the
+        // two directions really are two islands apart. At Wangsimni they share
+        // one island, and the other belongs to Kc.
+        let middle_pair = matches!(key, "Kd" | "Kg");
+        if middle_pair && siding == Some("outer") && code != "K251" {
+            siding = if code == "K210" { None } else { Some("inner") };
+        }
         // OSM 416550385/386: Seobinggo's booked tracks use the inner faces.
         // At Wangsimni 848399340 serves Kc. The next island belongs to Kd.
         let (seobinggo, wangsimni) = (on_river("K112"), on_river("K116"));
@@ -484,14 +525,73 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         if wangsimni {
             siding = None;
         }
+        // Gyeongui, Jungang and Gyeongchun trains call on the mains between two
+        // islands. Only the refuge loops run round the outside (signs 2 and 3).
+        let kcf = key.starts_with("Kc") || key.starts_with("Kf");
+        if kcf && sig.contains("SPRRPS") {
+            siding = Some("inner");
+        }
+        // Trains for Seoul Station keep to the middle pair here (sign 2 at Haengsin).
+        if key == "KcS" && matches!(name, "행신" | "강매") {
+            siding = Some("inner");
+        }
+        // Both directions share one face-to-face island at Hoegi, beside Line 1's.
+        if kcf && name == "회기" {
+            siding = None;
+        }
+        // Yangpyeong has two islands with the through roads between them.
+        if key == "Kc" && code == "K135" {
+            siding = Some("outer");
+        }
         if key == "K2" && name == "성수" {
             siding = Some("inner");
+        }
+        // Jiksan and Dujeong: the Gyeongbu main runs between two islands.
+        // Every train, express or not, stops at their outer faces.
+        if key == "K1S" && matches!(name, "직산" | "두정") {
+            siding = Some("outer");
+        }
+        // Line 4 calls at the inner pair of the double islands, platforms 2 and
+        // 3. The booked ways are 3 to 5 m apart. Oido, where trains turn back,
+        // keeps the outer roads. See docs/seoul-line34-platforms.md.
+        if key == "K4" && matches!(name, "산본" | "상록수" | "한대앞" | "안산" | "신길온천") {
+            siding = Some("inner");
+        }
+        // Cheonan: Line 1 has platforms 5 and 8, the outer faces of two islands
+        // 32 m apart. The Janghang line uses the inner faces.
+        if key == "K1S" && name == "천안" {
+            siding = Some("outer");
+        }
+        // Two islands north of Changdong. The booked OSM ways are 4 to 7 m apart,
+        // so trains use the middle pair, platforms 2 and 3. The outer faces belong
+        // to loops. Uijeongbu differs: its main roads are platform 1, the outer
+        // face for Incheon, and platform 3, the inner face for Soyosan.
+        // Baebang, Onyangoncheon and Sinchang: the same layout, with doors on
+        // platforms 2 and 3 only.
+        if k1 && matches!(code, "101" | "103" | "104" | "105" | "107" | "113" | "116")
+            || key == "K1S" && matches!(code, "P174" | "P176" | "P177")
+        {
+            siding = Some("inner");
+        }
+        // Asan: Line 1 has platforms 1 and 4, the outer faces of two islands. The
+        // Janghang line uses the inner faces.
+        if key == "K1S" && code == "P172" {
+            siding = Some("outer");
+        }
+        if k1 && name == "의정부" {
+            siding = Some(if down { "outer" } else { "inner" });
+        }
+        // Hoegi: Line 1 has an island of its own, west of the Gyeongui–Jungang one.
+        if k1 && name == "회기" {
+            siding = None;
         }
         let jungnang = code == "K119";
         if jungnang {
             siding = Some(if pass_jungnang { "bypass" } else { "through" });
         }
         let jangam = key == "K7" && code == "709";
+        // One road ends at one platform inside the depot hall at Sinnae.
+        let sinnae = key == "K6" && code == "648";
         let dobongsan = key == "K7" && code == "710";
         let terminal = ke && matches!(code, "A10" | "A11");
         // At Gimpo Airport the two operators share an island on each level.
@@ -519,22 +619,63 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         } else {
             None
         };
-        if jangam || dobongsan || terminal || gimpo {
+        if jangam || sinnae || dobongsan || terminal || gimpo {
             siding = None;
         }
         // Yongsan 3/4 and 5/6 face outwards from their respective track
         // pairs. Platforms 2–3 and 4–5 share islands, 6 has its own side.
         let yongsan = name == "용산" && k1 && !seoul_express;
-        let island = if jangam || dobongsan || yongsan {
+        // Only Line 1 has an island at Cheongnyangni.
+        let cheongnyangni = kcf && name == "청량리";
+        // Platforms 2 and 3 share one wide deck there. The other pair of
+        // tracks and the side platform beyond are in stations/neighbour.rs.
+        let aero_dmc = matches!(key, "Kc" | "KcS") && matches!(name, "한국항공대" | "디지털미디어시티");
+        // Line 6 turns back over a one-way loop. Its five stations have one
+        // track and one platform, on the left only at Bulgwang and Dokbawi.
+        let looped = key == "K6" && loop_station(code);
+        let left_doors = looped && matches!(code, "612" | "613");
+        // Kwangwoon University: trains for Seoul share the island 2/3 (OSM
+        // 624711397 and 425545580). Those from Seoul stop at side platform 1.
+        // Hankuk Univ. of Foreign Studies has the same plan (#26741, #790).
+        let gwangun = matches!(name, "광운대" | "외대앞") && k1 && dir == 1.;
+        // The map draws one island at Sinjung-dong and Bucheon City Hall, but
+        // photos show a wall opposite the doors with signs for both directions.
+        let walled = key == "K7" && matches!(code, "754" | "755");
+        let island = if jangam
+            || dobongsan
+            || walled
+            || yongsan
+            || cheongnyangni
+            || looped
+            || siding == Some("behind")
+            || mixed && !isle
+            || nine && code == "925"
+        {
+            // PRRPS: Sinnonhyeon's third track lies behind the Gaehwa-bound platform.
             false
-        } else if wangsimni || terminal || kh && name == "여주" || k1 && matches!(name, "남영" | "용산") {
+        } else if gwangun
+            || key == "KcS" && name == "가좌"
+            || wangsimni
+            || key == "Kd" && code == "K210"
+            || terminal
+            || kh && name == "여주"
+            || key == "Kk" && name == "기흥"
+            || k1 && matches!(name, "남영" | "용산" | "회기")
+        {
             true
         } else if let Some(siding) = siding {
-            matches!(siding, "outer" | "flank")
+            matches!(siding, "outer" | "flank" | "middle" | "beside")
         } else if let Some(shape) = shape {
             *shape == 1.
         } else {
-            matches!(sig, "RPR" | "LPL") || sig != "PRRP" && ISLANDS.contains(&name)
+            matches!(sig, "RPR" | "LPL" | "RPPR")
+                || sig != "PRRP"
+                    && match key {
+                        "Kp" => code == "101",
+                        "Km" => name == "구래",
+                        "Ka" if matches!(code, "I116" | "I129" | "I132") => true,
+                        _ => ISLANDS.contains(&name),
+                    }
         };
         let tunnel = !outside[j];
         let limit = |tunnel: bool| if tunnel { tunnel_limit } else { line.max };
@@ -646,7 +787,7 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
                 } else if name == "초월" {
                     -4.8
                 } else if outside[j] {
-                    6.5
+                    6.5 + viaduct(key, code)
                 } else if key.as_bytes()[1] == b'o' {
                     -45.
                 } else {
@@ -700,18 +841,6 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
                     approach("청라국제도시", 1670., 6090., &[(1670., 21.), (3650., 39.), (4200., 39.), (6090., 24.)]);
                 }
             }
-            // The Chatancheon valley crosses a higher plain within this 8.6 km
-            // station interval. Approximate from 64 m DEM samples and the bridge /
-            // embankment transitions in the Yeoncheon cab ride. Distances are from
-            // the north end in both directions, independent of platform pin offsets.
-            if k1 && between("연천", "전곡") {
-                let plain = [(0.118, 66.), (0.21, 65.), (0.30, 76.), (0.461, 79.), (0.68, 75.), (0.82, 73.), (0.928, 71.)];
-                if name == "연천" {
-                    profile.extend(plain.iter().map(|(u, y)| [d + (far - d) * u, *y, 0.]));
-                } else {
-                    profile.extend(plain.iter().rev().map(|(u, y)| [d + (far - d) * (1. - u), *y, 0.]));
-                }
-            }
             // Approximate low points between the published station elevations.
             let mut dip = |y: f64| profile.push([(d + far) / 2., y, 0.]);
             if key == "K8" && between("장자호수공원", "암사역사공원") {
@@ -728,6 +857,9 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             let source = if key == "K9X" { "K9" } else { key };
             for [u, y] in VALLEYS.get(&format!("{source} {code} {}", next.code)).into_iter().flatten() {
                 profile.push([d + (far - d) * u, *y, 0.]);
+            }
+            for [u, y] in SURFACE_POINTS.get(&format!("{key} {code} {}", next.code)).into_iter().flatten() {
+                surface.push([d + (far - d) * u, *y]);
             }
         }
         let pick = |a: u32, b: u32| if down { a } else { b };
@@ -775,6 +907,7 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         let gyeongin_fast = name == "노량진" && k1 && gyeongin_road;
         let sindorim = k1 && code == "140" && !seoul_express;
         let inner_pair = gyeongin_road || key == "K1G";
+        let signed = PLATFORM_NUMBERS.get(&format!("{key} {code}")).and_then(|pair| pair[if down { 0 } else { 1 }]);
         let platform = if sindorim {
             if inner_pair { pick(4, 3) } else { pick(2, 1) }
         } else if ydp {
@@ -790,7 +923,7 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             }
         } else if gwangmyeong {
             pick(5, 6)
-        } else if jangam {
+        } else if jangam || sinnae {
             1
         } else if jungnang || terminal && code == "A10" {
             pick(1, 2)
@@ -800,15 +933,14 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             if gyeongin_fast { pick(1, 2) } else { pick(4, 5) }
         } else if name == "용산" && k1 {
             if gyeongin_road { pick(3, 4) } else { pick(5, 6) }
+        } else if let Some(number) = signed.filter(|_| key == "Kc") {
+            number
         } else if river.is_some() || name == "용산" && kc || name == "남영" {
             pick(1, 2)
         } else if key == "K1S" && seoul_express && matches!(code, "P144" | "P153") {
             pick(2, 3)
         } else {
-            PLATFORM_NUMBERS
-                .get(&format!("{key} {code}"))
-                .and_then(|pair| pair[if down { 0 } else { 1 }])
-                .unwrap_or_else(|| pick(2, 1))
+            signed.unwrap_or_else(|| pick(2, 1))
         };
         stop.siding = siding.map(Into::into);
         stop.parallel = parallel;
@@ -820,11 +952,13 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             if key == "K1G" { dir } else { -1. }
         } else if jangam {
             dir
+        } else if sinnae {
+            -dir
         } else {
-            turned(!(island || gyeongin_fast && !down))
+            turned(!(left_doors || island || gyeongin_fast && !down))
         };
         stop.layout = Some(
-            if jangam {
+            if jangam || sinnae || looped {
                 "stacked"
             } else if island {
                 "island"
@@ -845,12 +979,42 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             4.1
         } else if jangam {
             3.2
+        } else if sinnae {
+            4.4
+        } else if looped {
+            5.
         } else if jungnang {
             4.4
         } else if yongsan {
             8.7
-        } else if island {
+        } else if key.starts_with("Kf") && matches!(name, "상봉" | "춘천") {
+            10.8
+        } else if kcf && name == "회기" {
+            9.3
+        } else if key == "KcS" && name == "가좌" {
+            7.5
+        } else if cheongnyangni || aero_dmc {
+            7.7
+        } else if key == "Kc" && name == "지평" {
+            6.2
+        } else if key == "K3" && name == "충무로" {
+            11.4
+        } else if key == "Kp" && island {
+            10.
+        } else if key == "K1S" && code == "P172" {
+            11.4
+        } else if ke && code == "A072" {
+            7.
+        } else if ke && matches!(code, "A02" | "A03" | "A09") {
+            7.5
+        } else if island || siding == Some("behind") || (middle_pair || k1 && !gyeongin) && siding == Some("inner") {
             9.
+        } else if nine && code == "909" {
+            6.6
+        } else if nine && code == "917" {
+            6.8
+        } else if nine && code == "927" {
+            7.2
         } else {
             5.8
         });
@@ -875,6 +1039,7 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
     if key == "K1" {
         fit_gyeongin_profile(line, &mut stops, &mut profile);
     }
+    let ground = fit_surface_profile(line, &mut stops, &mut profile);
     // Bound the slope of the eased curve, excluding both flat platform halves.
     // Clamp only the estimate used for rendering, retaining published railZ.
     let main_line = matches!(key.as_bytes()[1], b'1' | b'c'..=b'i' | b'o');
@@ -906,6 +1071,8 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         zones,
         profile,
         water: Some(water),
+        ground,
+        surface,
         opposite: Some(opposite),
         change_at,
         han,
@@ -1209,6 +1376,8 @@ mod tests {
             ("zones", Value::F64(t.zones.concat())),
             ("profile", Value::F64(t.profile.concat())),
             ("water", Value::F64(t.water.as_ref().unwrap().concat())),
+            ("ground", t.ground.as_ref().map_or(Value::Null, |g| Value::F64(g.concat()))),
+            ("surface", Value::F64(t.surface.concat())),
             ("opposite", t.opposite.into()),
             ("changeAt", t.change_at.into()),
             ("han", t.han.as_ref().map_or(Value::Null, han)),
