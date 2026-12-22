@@ -98,7 +98,9 @@ function canopy(b:Batch,[a,z]:Span,x:number,form:Form,r:number,reach:number,look
       skin(p,q,form.roof==='fold'?[-r,-.55]:inner.slice(0,l))
       skin(p,q,form.roof==='fold'?[.55,r]:inner.slice(l+1))
       const c=form.roof==='fold'?.55:r*.33
-      b.sweep('glass',p,q,[[x-c,y(c)+.1],[x,y(0)+.1],[x+c,y(c)+.1]],form.skylight,1,6)
+      // Daylight through milky sheets, carried on glazing bars.
+      b.sweep('base',p,q,[[x-c,y(c)+.1,3.4],[x,y(0)+.1,3.4],[x+c,y(c)+.1,3.4]],form.skylight,1,6)
+      for(let d=p+.6;d<q-.3;d+=1.2)for(const s of [-1,1])b.rod('paint',b.coord(d,x+s*c,y(c)+.06),b.coord(d,x,y(0)+.06),.03,steel)
     }else skin(p,q,inner)
     if(alone)continue
     // Purlins follow the sheets. The ridge member is deeper.
