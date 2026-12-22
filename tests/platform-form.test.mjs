@@ -131,3 +131,26 @@ test('the wall of Songpa steps forward past the stairs, with its boards, seats a
     assert.equal(steps.length,6)
   }
 })
+
+test('stairs of Lines 7 and 8 are open to the platform, with escalators at three stations',()=>{
+  for(const [route,id] of [['K7','718'],['K7','757'],['K7','734'],['K7','752'],['K8','826']])for(const dir of [1,-1]){
+    const {plan,tracks}=departure(db,route,dir===1?0:db[route].stops.length-1,dir)
+    const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code===id)
+    const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
+    for(const part of [m.batch,m.slideA,m.slideB,m.steps])part.add=()=>{}
+    const b=m.batch,boxes=[]
+    b.box=(key,d,x,y,w,h,l)=>boxes.push({key,d,x,y,w,h,l})
+    m.stairs(st.d-9.5,m.stairAxis)
+    const f=m.floor,treads=boxes.filter(q=>q.key==='base'&&q.w>1.2),belt=boxes.filter(q=>q.key==='rubber'&&q.w===.94)
+    // No side wall reaches down to the platform.
+    assert.ok(boxes.filter(q=>q.key==='paint'&&q.l>5&&q.w===.1).every(q=>q.y-q.h/2>f+2.8),id)
+    assert.equal(belt.length>0,platformForm(route,id).lift===true,id)
+    const side=m.side>0?m.gap/2:m.wall,inner=Math.min(...treads.map(q=>q.x-q.w/2)),outer=Math.max(...[...treads,...belt].map(q=>q.x+q.w/2))
+    if(m.side<0){
+      assert.ok(Math.abs((belt.length?inner-1.3:inner)-side)<1e-6,id)
+      // Queues and the row of columns keep their floor.
+      assert.ok(outer<-m.edge-1.9,id)
+    }else assert.ok(m.gap/2-(outer-m.gap/2)>m.edge+1.9,id)
+    for(const q of belt)for(const t of treads)assert.ok(Math.abs(q.x-t.x)>(q.w+t.w)/2)
+  }
+})

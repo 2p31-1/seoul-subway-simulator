@@ -208,8 +208,8 @@ const wings:Record<string,[string,string,string?]>={
   '540':['#615b94','#169a8b'], // 5호선 역명판 2017.12.22, Wangsimni
   '614':['#c48841','#df925c'], // 20260626 6호선 연신내역 역명판
   '618':['#b06816','#167fbc','数码媒体城'], // Digital Media City, 20191022-092436
-  '810':['#ba4174','#ba4174'], // 20240810 암사역 역명판
-  '811':['#ba4174','#4a367c']  // 20240810 8호선 천호역 역명판
+  '810':['#c0607a','#c0607a'], // 20240810 암사역 역명판
+  '811':['#c0607a','#4a367c']  // 20240810 8호선 천호역 역명판
 }
 // Lines 7 and 8 keep the same strip along the wall. Every stop listed here
 // was checked in a photograph (docs/seoul-elevated-platforms.md). Wings on
@@ -219,14 +219,14 @@ type WallWing={hue:string,strip?:string,panels?:Panel['panels'],old?:boolean,swe
 export const jangamStrip=0x4f7a35
 const slab=(shade:number):WallWing['panels']=>[1.2,4,shade]
 const wallWings:Record<string,WallWing>={}
-const olive='#4f7a35',late='#707a35',rose='#c64573'
+const olive='#606d3d',late='#69763f',rose='#c0607a'
 for(const code of [716,717,718,719,724,725,726,730,733,734,736,737,738,739,741,743,745,747,749])
   wallWings[code]={hue:olive,old:true}
 for(const code of [720,721,722,723,727,731,735])wallWings[code]={hue:late}
 wallWings[732]={hue:late,panels:[.6,3,0xe6e6e2]}
 wallWings[740]={hue:olive,panels:slab(0xe4e2dd),old:true}
-wallWings[744]={hue:olive,strip:'#2f9e74',panels:slab(0xe5c9bb),old:true}
-wallWings[709]={hue:olive,old:true,swept:true}
+wallWings[744]={hue:'#567537',strip:'#2f9e74',panels:slab(0xe5c9bb),old:true}
+wallWings[709]={hue:'#4f7a35',old:true,swept:true}
 wallWings[748]={hue:late,old:true,swept:true}
 for(const [code,shade] of [[712,0x67a84c],[713,0x6fa3a8],[714,0xcfc5c1],[715,0xcfc9c9],[729,0xcac7c2],[742,0xa3c2a6],[750,0xc6c5c2]])
   wallWings[code]={hue:olive,panels:slab(shade),old:true,swept:true}
@@ -240,7 +240,7 @@ wallWings[817]={hue:rose,panels:slab(0xb9b2a8)}
 // tiled side walls end square. The tunnel wall opposite an island and the
 // Eungam loop have wings swept back on both edges. Photographs are listed
 // in docs/seoul-underground-platforms.md.
-const wingTone:Record<string,string>={K5:'#4e4585',K6:'#b06f2c',K7:'#5d6c36',K8:'#b8426b'}
+const wingTone:Record<string,string>={K5:'#4e4585',K6:'#b06f2c',K7:'#5d6c36',K8:'#b85a74'}
 // Strip of the crossing line above the plain strip, on tiled walls. Tones
 // are estimates from the sign photographs in docs/seoul-platform-form.md.
 const transferStrips:Record<string,string>={
@@ -675,7 +675,7 @@ function samseong(p:Ctx,side:number,prev?:Stop,next?:Stop){
 // Commons, 20190323_온수역 7호선 역명판(1). Green sheet, black frame.
 function onsu(p:Ctx,side:number,prev?:Stop,next?:Stop){
   p.fillStyle='#1c1e1c';p.fillRect(0,0,480,656)
-  p.fillStyle='#437f22';p.fillRect(9,9,462,638)
+  p.fillStyle='#4f8430';p.fillRect(9,9,462,638)
   const ring=(x:number,y:number,r:number,s:string)=>{
     p.beginPath();p.arc(x,y,r,0,Math.PI*2);p.strokeStyle=white;p.lineWidth=r*.06;p.stroke()
     text(p,s,x,y+1,r*.88,r*1.74,white)
@@ -696,17 +696,16 @@ function onsu(p:Ctx,side:number,prev?:Stop,next?:Stop){
 }
 
 // Commons, 까치울역·춘의역 승강장 2012 and 부천종합운동장역 역명판. Lit sheets
-// lie across the columns west of Onsu. The one at Bucheon Stadium is dark.
+// lie across the columns west of Onsu.
 function bucheon(stop:Stop):Panel{
-  const dark=stop.code==='752'
   return {width:.76,height:.51,px:720,py:480,bend:true,paint(p,side,prev,next){
     const label=(s:string,x:number,y:number,size:number,w:number,color=white,weight=600)=>{
       p.fillStyle=color;p.font=weight+' '+size+'px '+stationFont(false,s)
       p.textAlign='right';p.textBaseline='middle';p.fillText(s,x,y,w)
     }
-    p.fillStyle=dark?'#6d5355':'#55584a';p.fillRect(0,0,720,480)
+    p.fillStyle='#55584a';p.fillRect(0,0,720,480)
     const glow=p.createLinearGradient(0,18,0,462)
-    for(const [t,c] of dark?[[0,'#3b3c31'],[1,'#33352b']] as const:[[0,'#6fa42a'],[.45,'#4f8a35'],[1,'#7bb02b']] as const)glow.addColorStop(t,c)
+    for(const [t,c] of [[0,'#6fa42a'],[.45,'#4f8a35'],[1,'#7bb02b']] as const)glow.addColorStop(t,c)
     p.fillStyle=glow;p.fillRect(18,18,684,444)
     const long=stop.name.length>4,edge=long?470:430
     label(stop.name,edge,138,long?74:82,430)

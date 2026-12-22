@@ -5,7 +5,7 @@ import {paintWall,wallPattern} from './stations/wall-patterns.ts'
 import {bucketSeats,doorwayMarks,finishPitch,platformFinish,railwayOpen,slabBench,loopBench,type Finish} from './platform-finish.ts'
 import {centreBoards,centreWall,wallHalf} from './stations/centre-wall.ts'
 import {elevated,finish,lineTwoLook,repeats,stairAxis} from './stations/line2-finish.ts'
-import {edgeCeiling,formBetween,formCeiling,formDado,formFloor,formOuter,formPiers,formStep,platformForm,wallRuns,type Form} from './stations/platform-form.ts'
+import {edgeCeiling,formBetween,formCeiling,formDado,formFloor,formOuter,formPiers,escalator,formStep,liftWidth,platformForm,wallRuns,type Form} from './stations/platform-form.ts'
 import {nineStation} from './nine-station.ts'
 import {gayangStation,gayangAprons,gayangDoors,updateGayang} from './gayang.ts'
 import {gimpoTransfer} from './gimpo-transfer.ts'
@@ -310,7 +310,7 @@ export class Station {
         const x=fence<0?right:left
         b.sweep('granite',a,z,[[x+fence*.05,f+.004],[x+fence*1.5,f+.004]],look.border,1.6,1.55,undefined,floorLight)
       }
-      if(this.form)formFloor(b,this.form,a,z,left,right,f,[left===wall?.02:1.02,right===farWall?.02:1.02],[st.d-9.5,this.stairAxis,this.stairWidth],this.side<0?left===wall?[right-(this.form.row??2.35),-1]:[left+(this.form.row??2.35),1]:undefined)
+      if(this.form)formFloor(b,this.form,a,z,left,right,f,[left===wall?.02:1.02,right===farWall?.02:1.02],[st.d-9.5,...this.stairWell],this.side<0?left===wall?[right-(this.form.row??2.35),-1]:[left+(this.form.row??2.35),1]:undefined)
       if(this.finish?.inlay&&!this.outdoor){
         // Dark granite bands cross the platform at every column.
         const color=parseInt(this.finish.inlay.slice(1),16)
@@ -914,20 +914,31 @@ export class Station {
     for(const o of [-1,1])b.face('locker',d+o*(l/2+.006),x,f+1.3,.38,1.235,o<0?0:PI)
     if(s)b.face('locker',d,x+s*(w/2+.006),f+1.3,.38,1.235,s*HALF)
   }
+  /** Stairs of Lines 7 and 8 stand open to the platform, against the wall. */
+  private get openStairs(){return !!this.form?.ceiling&&/^K[78]$/.test(this.c.line.code)}
+  private get onIsland(){return (this.side>0||this.isle)&&!this.single}
   /** Stairs climb in the middle of an island, else along the wall. */
   private get stairAxis(){
+    if(this.openStairs&&!this.onIsland)return this.wall+(this.form?.lift?liftWidth:0)+this.stairWidth/2
     return this.single&&this.side>0?this.farWall-1.26:this.side>0?this.gap/2:this.isle?sidingAt(this.c,this.st.d)/2:this.wall+.44+this.stairWidth/2
   }
   private get stairWidth(){
-    if((this.side>0||this.isle)&&!this.single)return 2.14
+    const lift=!!this.form?.lift
+    if(this.onIsland)return lift?1.7:2.14
     // Broad platforms fill the space behind the columns with a wide flight.
     const {width,row=2.35}=this.form??{}
-    return width&&!this.single?clamp(width-row-1.06,1.64,2.9):1.64
+    const clear=width&&!this.single?clamp(width-row-1.06,1.64,lift?3.5:2.9):1.64
+    return this.openStairs?clear+.44-(lift?liftWidth:0):clear
+  }
+  /** Centre and width of the opening in the ceiling, with the escalators. */
+  private get stairWell():[number,number]{
+    const lift=this.form?.lift?liftWidth:0
+    return this.onIsland?[this.stairAxis,this.stairWidth+lift*2]:[this.stairAxis-lift/2,this.stairWidth+lift]
   }
   private stairs(d:number,x:number){
     const {batch:b,floor:f,y}=this
     const count=Math.ceil((y-f)/.157)
-    const width=this.stairWidth
+    const width=this.stairWidth,open=this.openStairs
     // The board hangs under the ceiling at the foot of the stairs.
     const top=this.form?.ceiling?Math.min(y,f+this.form.height+.33):y
     for(let j=0;j<count;j++){
@@ -936,11 +947,19 @@ export class Station {
       b.box('steel',d+j*.292-.132,x,f+h,width,.014,.048,0xc0b9aa)
       if(j%6===0)b.box('paint',d+j*.292-.112,x,f+h+.007,width,.014,.036,0xd9ad48)
     }
+    const [axis,span]=this.stairWell
+    if(open&&this.form?.lift)for(const o of this.onIsland?[-1,1]:[-1])
+      escalator(b,d,x+o*(width+liftWidth)/2,f,count)
     for(const o of [-1,1]){
-      const xx=x+o*(width/2+.057)
-      b.box('paint',d+count*.146,xx,(f+y)/2,.106,y-f,count*.305,0x8c8e8d)
-      b.rod('steel',b.coord(d,xx-o*.11,f+.82),b.coord(d+count*.292,xx-o*.11,y+.82),.038,0xddd5c8)
-      b.rod('strip',b.coord(d,xx-o*.059,f+.39),b.coord(d+count*.292,xx-o*.059,y+.39),.018,0xffe7ad)
+      const xx=x+o*(width/2+(open?-.05:.057)),inset=open?0:o*.11
+      if(open){
+        // Only the opening through the ceiling is walled.
+        if(y-top>.02&&(o>0||this.onIsland))b.box('paint',d+count*.146,axis+o*(span/2+.05),(top+y)/2,.1,y-top,count*.305,0xb9b5ac)
+        for(let j=1;j<count;j+=6)b.pole('steel',d+j*.292,xx,f+(j+1)*.157+.41,.02,.82,0xc4c6c4)
+      }else b.box('paint',d+count*.146,xx,(f+y)/2,.106,y-f,count*.305,0x8c8e8d)
+      b.rod('steel',b.coord(d,xx-inset,f+.82),b.coord(d+count*.292,xx-inset,y+.82),.038,0xddd5c8)
+      if(open)b.rod('steel',b.coord(d,xx,f+.5),b.coord(d+count*.292,xx,y+.5),.02,0xc4c6c4)
+      else b.rod('strip',b.coord(d,xx-o*.059,f+.39),b.coord(d+count*.292,xx-o*.059,y+.39),.018,0xffe7ad)
     }
     const board=Math.min(width,2.14)
     b.box('rubber',d-.48,x,top-.7,board+.29,.56,.14,0x22252a)
@@ -1029,7 +1048,7 @@ export class Station {
       // only where the reference shows an egg-crate ceiling.
       const pitch=survey.mesh?.42:.21,form=this.form
       if(form?.ceiling)formCeiling(b,form,{a,z,f:this.floor,y,d:st.d,wall,farWall,gap,aprons:this.aprons,side:s,single:this.single,mixed:this.mixed,ceiling,
-        glow:/^K[56]/.test(this.c.line.code)?this.finish?.ceiling??1:1,lights:survey.lights,stairs:[st.d-9.5,this.stairAxis,this.stairWidth]})
+        glow:/^K[56]/.test(this.c.line.code)?this.finish?.ceiling??1:1,lights:survey.lights,stairs:[st.d-9.5,...this.stairWell]})
       if(survey.mesh||survey.louver){
         for(let x=roofMin;x<roofMax;x+=pitch){
           const panel=this.details?.[x>this.platformAxis?1:0].ceiling??ceiling
