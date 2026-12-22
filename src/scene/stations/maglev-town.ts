@@ -1,98 +1,10 @@
-import {ShapeUtils,Vector2,Vector3} from 'three'
-import type {Batch} from '../geometry.ts'
-import type {LightMode} from '../materials.ts'
-import type {SeoulBlock} from '../seoul-facades.ts'
+import type {Vector3} from 'three'
+import {hash,length,round,type Block,type Grid,type P,type Pen} from './town-parts.ts'
 
 // Buildings beside the airport maglev between stops 102 and 106. Plans are
 // OpenStreetMap outlines. Cladding, storey rhythm and heights are read from
 // the 2019 cab films listed in docs/seoul-maglev.md. No brand is copied.
-type P=[x:number,z:number]
-type Grid={
-  kind:'grid';h:number;floors:number;bay:number;base:number
-  /** Window size as a share of the bay and of the storey. */
-  open:[number,number];wall:number;pane:number;foot?:number
-}
-type Bands={kind:'bands';h:number;floors:number;base:number;wall:number;pane:number;share:number}
-type Block={plan?:P[];form:Grid|Bands|'airjoy'|'nest'|'plaza'|'gold'|'none';extra?:(d:Pen)=>void;height:number}
-
 const concrete=0xc9c6bf,white=0xe3e4e2
-const hash=(...n:number[])=>{
-  let v=17
-  for(const k of n)v=Math.imul(v^Math.round(k*8),0x45d9f3b)^(v>>>15)
-  return (v>>>0)/4294967296
-}
-
-class Pen{
-  b:Batch;y:number;mode:LightMode
-  constructor(b:Batch,y:number,mode:LightMode){this.b=b;this.y=y;this.mode=mode}
-  at(p:P,y:number){return new Vector3(p[0],this.y+y,p[1])}
-  /** Corners in the order that puts the outside on the right hand. */
-  turn(plan:P[]):P[]{
-    let area=0
-    plan.forEach((p,i)=>{const q=plan[(i+1)%plan.length];area+=p[0]*q[1]-q[0]*p[1]})
-    return area>0?plan.slice().reverse():plan
-  }
-  wall(a:P,z:P,low:number,high:number,color:number,out=0,key='cement'){
-    const l=Math.hypot(z[0]-a[0],z[1]-a[1])
-    if(l<.05||high-low<.02)return
-    const x=-(z[1]-a[1])/l*out,y=(z[0]-a[0])/l*out
-    const p:P=[a[0]+x,a[1]+y],q:P=[z[0]+x,z[1]+y]
-    this.b.quad(key,this.at(p,low),this.at(q,low),this.at(q,high),this.at(p,high),color,6)
-  }
-  lid(plan:P[],y:number,color:number,down=false,height?:(i:number)=>number){
-    const flat=plan.map(p=>new Vector2(...p))
-    for(const f of ShapeUtils.triangulateShape(flat,[])){
-      let [i,j,k]=f
-      const cross=(plan[j][0]-plan[i][0])*(plan[k][1]-plan[i][1])-(plan[k][0]-plan[i][0])*(plan[j][1]-plan[i][1])
-      if(cross>0!==down)[j,k]=[k,j]
-      const [a,b,c]=[i,j,k].map(n=>this.at(plan[n],height?height(n):y))
-      this.b.quad('cement',a,b,c,c,color,6)
-    }
-  }
-  /** A solid with a flat roof, its walls taken a little below the ground. */
-  prism(plan:P[],low:number,high:number,color:number,roof=0x8d908f){
-    plan.forEach((p,i)=>this.wall(p,plan[(i+1)%plan.length],low,high,color))
-    this.lid(plan,high,roof)
-  }
-  pane(a:P,z:P,from:number,to:number,low:number,high:number,color:number,seed:number,out=.12){
-    const on=(u:number):P=>[a[0]+(z[0]-a[0])*u,a[1]+(z[1]-a[1])*u]
-    const lit=this.mode!=='day'&&hash(from,low,seed)<(this.mode==='night'?.34:.22)
-    this.wall(on(from),on(to),low,high,lit?0xffdca6:color,out,lit?'light':'paint')
-  }
-}
-const length=(a:P,z:P)=>Math.hypot(z[0]-a[0],z[1]-a[1])
-
-function grid(d:Pen,plan:P[],g:Grid){
-  d.prism(plan,-3,g.h,g.wall)
-  const storey=(g.h-g.base-1.2)/g.floors
-  plan.forEach((a,i)=>{
-    const z=plan[(i+1)%plan.length],l=length(a,z),n=Math.floor(l/g.bay)
-    if(g.foot!==undefined&&l>2)d.pane(a,z,.03,.97,.5,g.base-.7,g.foot,i)
-    if(!n)return
-    for(let f=0;f<g.floors;f++)for(let j=0;j<n;j++){
-      const low=g.base+storey*(f+(1-g.open[1])*.6),c=(j+.5)/n,w=g.open[0]/n/2
-      d.pane(a,z,c-w,c+w,low,low+storey*g.open[1],g.pane,i*31+j)
-    }
-  })
-}
-function bands(d:Pen,plan:P[],g:Bands){
-  d.prism(plan,-3,g.h,g.wall)
-  const storey=(g.h-g.base-.8)/g.floors
-  plan.forEach((a,i)=>{
-    const z=plan[(i+1)%plan.length]
-    if(length(a,z)<.6)return
-    for(let f=0;f<g.floors;f++){
-      const low=g.base+storey*f+storey*(1-g.share)
-      // Long fronts are cut into suites, so that evening light is uneven.
-      const n=Math.max(1,Math.round(length(a,z)/9))
-      for(let j=0;j<n;j++)d.pane(a,z,j/n,(j+1)/n,low,low+storey*g.share,g.pane,i*31+j)
-    }
-  })
-}
-const round=(x:number,z:number,r:number,n=14):P[]=>Array.from({length:n},(_,i)=>{
-  const e=-2*Math.PI*i/n
-  return [x+r*Math.cos(e),z+r*Math.sin(e)]
-})
 
 /** White cargo and shopping block: blue glass towards stop 103 (55582). */
 function airjoy(d:Pen,plan:P[]){
@@ -206,16 +118,16 @@ const gold=(d:Pen,plan:P[])=>{
 }
 
 const pale=(h:number,floors:number):Grid=>({kind:'grid',h,floors,bay:4,base:5,open:[.62,.55],wall:0xcfd0cd,pane:0x46606b,foot:0x33434c})
-const blocks:Record<string,Block>={
-  '-48595,15657':{form:'nest',height:39},
-  '-45999,14254':{form:'plaza',height:21},
-  '-45929,14281':{form:'none',height:9},
-  '-45977,14400':{form:'gold',height:16,plan:[[-46007.9,14423.5],[-45986.8,14434.9],[-45980.6,14440.2],[-45945.3,14375],[-45973.4,14359.9]]},
-  '-45937,14012':{form:'airjoy',height:30,plan:[[-45976.7,13998.2],[-45968.9,13984.8],[-45957.9,13969.8],[-45952.9,13967.5],[-45947,13967.1],
+export const maglevBlocks:Record<string,Block>={
+  '-48595,15657':{draw:d=>nest(d),height:39},
+  '-45999,14254':{draw:d=>plaza(d),height:21},
+  '-45929,14281':{height:9},
+  '-45977,14400':{draw:gold,height:16,plan:[[-46007.9,14423.5],[-45986.8,14434.9],[-45980.6,14440.2],[-45945.3,14375],[-45973.4,14359.9]]},
+  '-45937,14012':{draw:airjoy,height:30,plan:[[-45976.7,13998.2],[-45968.9,13984.8],[-45957.9,13969.8],[-45952.9,13967.5],[-45947,13967.1],
     [-45941.2,13968.5],[-45930.4,13977.9],[-45919.4,13978.8],[-45902.3,13991.1],[-45888.5,14007.7],[-45916.9,14064.3],[-45990,14023.8]]},
   '-45780,14092':{form:{kind:'grid',h:40,floors:11,bay:4.1,base:4.4,open:[.66,.58],wall:0xd3cec5,pane:0x3f5a55,foot:0x3a4446},height:40,
     plan:[[-45779.3,14054.6],[-45789.4,14053],[-45797.6,14059],[-45822.5,14107.7],[-45804.3,14117.1],[-45793,14098],[-45777.7,14096.6],[-45760,14086.2],[-45746.8,14092.9],[-45741,14074.1]],
-    extra:d=>{
+    draw:d=>{
       // Blue glazed drum on the corner by the road, under a thin round cap.
       const drum=d.turn(round(-45790.5,14059.5,7.6))
       drum.forEach((a,i)=>{for(let f=0;f<11;f++)d.pane(a,drum[(i+1)%14],0,1,4.4+f*3.2,7.4+f*3.2,0x2f5478,i+f*3,0)})
@@ -224,7 +136,7 @@ const blocks:Record<string,Block>={
     }},
   '-45806,14169':{form:{kind:'grid',h:31,floors:8,bay:3.1,base:5,open:[.5,.72],wall:0xd9d9d6,pane:0x4a5c64,foot:0x2f6a5c},height:31,
     plan:[[-45793.8,14196.2],[-45785.1,14179.2],[-45808.3,14168.8],[-45799.5,14152.5],[-45818.8,14141.9],[-45835.8,14175.5]],
-    extra:d=>{
+    draw:d=>{
       // Green glazing on the corner by the guideway, below a raised screen.
       const corner:P=[-45835.8,14175.5],north:P=[-45833.4,14170.8],south:P=[-45828.5,14179]
       for(const [a,z] of [[north,corner],[corner,south]] as const)for(const [p,q] of [[a,z],[z,a]])
@@ -237,12 +149,12 @@ const blocks:Record<string,Block>={
   '-45528,14125':{form:pale(36,10),height:36,plan:[[-45563.1,14164],[-45562.4,14110.3],[-45564.2,14101.5],[-45546.9,14085],[-45538.7,14088.5],[-45490.8,14089.6],[-45491.3,14110.6],[-45525.5,14109.9],[-45536.7,14130.9],[-45543.8,14127.1],[-45544.3,14164.3]]},
   '-45451,14087':{form:{kind:'bands',h:30,floors:8,base:4,wall:0x555d63,pane:0x24384a,share:.7},height:30,plan:[[-45486,14082.9],[-45480.5,14106.5],[-45415.7,14091.4],[-45421.2,14067.8]]},
   // The outline in the common data repeats the east tower.
-  '-46012,13922':{form:'none',height:6},
+  '-46012,13922':{height:6},
   '-46011,13920':{form:{kind:'bands',h:39,floors:10,base:5,wall:0x3d4a55,pane:0x1d3346,share:.72},height:39},
   '-46136,13995':{form:{kind:'bands',h:51,floors:11,base:6,wall:0x3d4a55,pane:0x1d3346,share:.72},height:51},
   '-45654,13824':{form:{kind:'bands',h:32,floors:8,base:4,wall:0xb4bcc0,pane:0x2c5773,share:.62},height:32},
   '-45671,13940':{form:{kind:'bands',h:32,floors:8,base:4,wall:0xb4bcc0,pane:0x2f5f6e,share:.62},height:32,
-    extra:d=>d.prism(d.turn(round(-45656,13918,6)),-3,38,0xc3c7c7,0xd2d5d4)},
+    draw:d=>d.prism(d.turn(round(-45656,13918,6)),-3,38,0xc3c7c7,0xd2d5d4)},
   // Hotel Paradise, whose outline is missing from the common data.
   '-46204,14246':{form:{kind:'grid',h:29,floors:7,bay:4.4,base:4,open:[.55,.62],wall:0xbdb09c,pane:0x2f383d,foot:0x3a3f40},height:29,
     plan:[[-46303.3,14274.3],[-46303,14294.4],[-46186.4,14294.6],[-46174.2,14300.8],[-46157.5,14327.6],[-46115.6,14403.3],[-46099.4,14393.8],[-46145.1,14320.4],
@@ -251,30 +163,4 @@ const blocks:Record<string,Block>={
   '-46101,14168':{form:{kind:'grid',h:15,floors:2,bay:9,base:3,open:[.4,.6],wall:0xc9bfae,pane:0x39434a},height:15,
     plan:[[-46191.4,14165.6],[-46182.9,14170.2],[-46191,14185.1],[-46149.6,14207.4],[-46125.3,14162.6],[-46108,14171.9],[-46133.9,14219.6],[-46105.1,14238.2],
       [-46071.5,14217.2],[-46071.8,14205.4],[-46029.4,14204.2],[-46031,14151.2],[-46040.3,14151.5],[-46041,14129.3],[-46117.2,14127.9],[-46133.8,14123.9],[-46164.3,14115.5]]}
-}
-const lookup=(row:SeoulBlock)=>row[0]<-45400&&row[0]>-48700?blocks[row[0]+','+row[1]]:undefined
-
-/** Corrects the height that the far view and the roof queries use. */
-export function maglevRow(row:SeoulBlock):SeoulBlock{
-  const block=lookup(row)
-  if(!block)return row
-  const copy=[...row] as SeoulBlock
-  copy[5]=block.height
-  return copy
-}
-export const maglevBlocks=Object.keys(blocks)
-
-/** Draws a named building and reports whether the common one is replaced. */
-export function maglevTown(b:Batch,row:SeoulBlock,ground:number,mode:LightMode){
-  const block=lookup(row)
-  if(!block)return false
-  const d=new Pen(b,ground,mode),{form}=block,[x,z,,,,,,,,ring]=row
-  const plan=d.turn(block.plan??(ring?Array.from({length:ring.length/2},(_,i)=>[x+ring[2*i],z+ring[2*i+1]] as P):[]))
-  if(form==='nest')nest(d)
-  else if(form==='plaza')plaza(d)
-  else if(form==='gold')gold(d,plan)
-  else if(form==='airjoy')airjoy(d,plan)
-  else if(form!=='none'&&plan.length)form.kind==='grid'?grid(d,plan,form):bands(d,plan,form)
-  block.extra?.(d)
-  return true
 }
