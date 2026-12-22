@@ -1,7 +1,7 @@
 import {forestBay,platformDetails,type PlatformDetails} from './platform-details.ts'
 import {stationSurvey,type Survey} from './station-survey.ts'
 import {uLineHall,uLineMarks,uLineSeats} from './stations/uline.ts'
-import {uiBench,uiFascia,uiMarks,uiStairs} from './stations/ui.ts'
+import {uiBench,uiFascia,uiHydrant,uiLamps,uiMarks,uiStairs} from './stations/ui.ts'
 import {bucketSeats,doorwayMarks,finishPitch,platformFinish,railwayOpen,secondPhase,slabBench,tactileTint,throughRail,type Finish} from './platform-finish.ts'
 import {nineStation} from './nine-station.ts'
 import {gayangStation,gayangAprons,gayangDoors,updateGayang} from './gayang.ts'
@@ -804,7 +804,10 @@ export class Station {
         for(const o of [-1,1])b.box('steel',d+3.1+o*1.7,x,f+.52,.085,1.04,.085,0x636a70)
       }
     }
-    if(this.c.line.code==='Kl'&&s<0)uiStairs(b,stairs,this.wall,this.floor,this.y)
+    if(this.c.line.code==='Kl'&&s<0){
+      uiStairs(b,stairs,this.wall,this.floor,this.y)
+      uiHydrant(b,st.d+2.15,this.wall,this.floor)
+    }
     else this.stairs(stairs,s>0?center:this.wall+1.26)
     this.machines()
     if(finish?.cabinet)for(const near of [-25.85,30.55]){
@@ -1041,6 +1044,13 @@ export class Station {
             b.box('lamp',d,x,lightY,w,.034,l,0xe8f0ff)
           }
         }
+        continue
+      }
+      if(this.c.line.code==='Kl'){
+        // Only the row beside the doors runs through (ui.ts).
+        const doors=Math.min(...[0,gap].map(q=>Math.abs(x-q)))<e+1.4
+        uiLamps(b,a,z,firstLamp,x,lightY,doors,st.stop.code==='S120',
+          s<0&&Math.abs(x-wall)<2.1?[st.d-10,st.d-3.2]:undefined)
         continue
       }
       b.sweep('steel',a,z,[[x-.145,lightY-.035],[x-.145,lightY+.091],[x+.145,lightY+.091],[x+.145,lightY-.035]],0x7b8081)
