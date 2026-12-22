@@ -465,7 +465,10 @@ impl Game {
         if scene.mode().flight().is_some() {
             let held = self.flight_controls(scene);
             self.move_flight(scene, dt, held);
-            self.flight_taps = Controls::default();
+            // A frame without time moves nobody. The tap waits for the next.
+            if dt > 0. {
+                self.flight_taps = Controls::default();
+            }
         } else if !self.keys.is_empty() {
             let n = |letter| self.held(Key::Letter(letter));
             scene.walk((n(b'S') - n(b'W')) * dt * 1.57, (n(b'D') - n(b'A')) * dt);

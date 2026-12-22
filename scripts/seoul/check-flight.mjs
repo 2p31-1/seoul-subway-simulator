@@ -162,6 +162,9 @@ try{
       if(mobile)await press('[data-flight=up]',20)
       else await page.keyboard.press('Space',{delay:20})
     }
+    // 안전문 옆에서는 문틀에 머리가 걸리므로 처음 자리에서 뛴다.
+    await page.keyboard.press('r');await wait(150)
+    await settled()
     const floor=(await read()).feet
     // 느린 기계에서도 놓치지 않도록 가장 높은 자리를 화면 안에서 적는다.
     await page.evaluate(()=>{

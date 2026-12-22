@@ -208,7 +208,8 @@ export class Game {
     if(s.brakes)this.world.trackMouse(Math.min(.1,dt))
     if(this.world.flying){
       this.moveFlight(dt,this.flyingHeld)
-      this.flightTaps.clear()
+      // A frame without time moves nobody. The tap waits for the next.
+      if(dt>0)this.flightTaps.clear()
     }else if(this.keys.size){
       const n=(k:string)=>Number(this.keys.has(k))
       this.world.walk((n('KeyS')-n('KeyW'))*dt*1.57,(n('KeyD')-n('KeyA'))*dt)
