@@ -26,10 +26,11 @@ test('bridge railings keep a fixed grid across streamed sections and stay see-th
 })
 test('the Seongsu branch parapets keep their side in both directions',()=>{
   const spot=(dir,style)=>{
-    const c=course('K2S',dir),st=c.stations.find(s=>s.stop.name==='성수')
+    const c=course('K2S',dir),[st,end]=['성수','용답'].map(n=>c.stations.find(s=>s.stop.name===n))
+    // The two tracks reach the junction over different lengths.
     return routeBarriers(c).filter(r=>r.style===style).map(r=>{
       const d=(r.first+r.last)/2
-      return {from:Math.abs(d-st.d),side:r.side*dir*c.layoutSign(d)}
+      return {from:(d-st.d)/(end.d-st.d),side:r.side*dir*c.layoutSign(d)}
     }).sort((p,q)=>p.from-q.from)
   }
   for(const style of ['parapet','precast','louver']){
@@ -37,7 +38,7 @@ test('the Seongsu branch parapets keep their side in both directions',()=>{
     assert.equal(out.length,style==='parapet'?2:1)
     out.forEach((r,i)=>{
       assert.equal(r.side,back[i].side)
-      assert.ok(Math.abs(r.from-back[i].from)<12)
+      assert.ok(Math.abs(r.from-back[i].from)<.01)
     })
   }
 })
