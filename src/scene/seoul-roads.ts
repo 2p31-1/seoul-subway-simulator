@@ -131,7 +131,8 @@ export class RoadTile{
     const ground=land.ground(cx,cz)
     // High approaches need a slab and supports. Continuing a solid
     // embankment through the rail cut would block the space below.
-    const raised=!!bridge||h-ground>(narrow?6:3.25)||roof!==-Infinity&&h>roof
+    // Over a railway in the open as well, but not over a buried tunnel.
+    const raised=!!bridge||h-ground>(narrow?6:3.25)||roof!==-Infinity&&h>roof&&roof>ground
     const shoulder=narrow&&!raised&&roof===-Infinity
     const base=raised?.7:shoulder?.21:Math.max(.7,h-ground+.9)
     if(shoulder){

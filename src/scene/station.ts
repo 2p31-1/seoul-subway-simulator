@@ -1031,7 +1031,7 @@ export class Station {
       const near=this.details[0]
       const wallBench=(this.single||!isle&&!this.stacked)&&(finish||near.bench!==undefined||near.benchSeatCount||near.forest)
       if(!wallBench&&!islandSeats&&!plastic?.ring&&plastic?.twin===undefined&&i%3===1&&i<count*2-1)this.bench(d+3.1,column+s*.22,s)
-      if(!wallBench&&divider===undefined&&i%5===0&&i<count*2-1)this.vending(d+2.06,isle?center+.07:this.wall+.44,s)
+      if(!wallBench&&divider===undefined&&i%5===0&&i<count*2-1)this.vending(d+2.06,isle?center+.07:this.wall+.44,s,isle&&finish?.vending?new T.Color(finish.vending).getHex():undefined)
       if(!near.forest&&!islandSeats&&plastic?.twin===undefined&&i%4===2&&i<count*2-1&&!(finish&&(!isle||this.single))){
         const x=column+s*.24
         b.box('paint',d+3.1,x,f+1.49,.132,1.12,4.15,0x3b4248)
@@ -1054,6 +1054,8 @@ export class Station {
       if(this.single)this.cabinet(st.d+o,s>0?this.farWall-.27:this.wall+.27,-s)
       // Island lockers on lines 5 and 6 stand against a column.
       else if(isle&&/^K[56]/.test(this.c.line.code))this.cabinet(st.d+Math.round(o/6.2)*6.2+1.05,column,0)
+      // On line 7 the case and its end panel follow the column.
+      else if(isle&&this.c.line.code==='K7'&&finish.posts==='all'&&!row)this.cabinet(st.d+Math.round(o/6.2)*6.2+1.6,column,0)
       else if(s>0)this.cabinet(st.d+o,center,0)
       else for(const [w,q] of this.stacked?[[this.wall,1]]:[[this.wall,1],[this.farWall,-1]]){
         const [x]=wallRuns(this.form,this.a,this.z,st.d,w,q).find(([,,a,z])=>st.d+o>=a&&st.d+o<z)!
