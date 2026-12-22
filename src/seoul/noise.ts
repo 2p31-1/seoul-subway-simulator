@@ -4,10 +4,11 @@ import {rows as east} from './noise-w1.ts'
 import {rows as west} from './noise-w2.ts'
 import {rows as gyeongchun} from './noise-w3.ts'
 import {rows as cab} from './noise-w4.ts'
+import {rows as riverside} from './noise-w5.ts'
 
 // Metres above rail, RGB, facing. Dimensions, pitch and paint are visual
 // estimates, not construction drawings. A bend starts at the last transom.
-type Panel=[top:number,rgb:number,face?:'glass'|'vertical'|'cast'|'mesh'|'corrugated']
+type Panel=[top:number,rgb:number,face?:'glass'|'vertical'|'cast'|'mesh'|'corrugated'|'bars'|'creeper']
 type Point=[out:number,y:number,light:number]
 type Strip=[material:string,rgb:number,points:Point[]]
 // ngVqFz-l5hg 00:12–19, 00:52. Dedicated bridge panels, numbered
@@ -51,6 +52,16 @@ function section(panels:Panel[],post=0x737c7b,pitch=3,bend=0,foot=.28){
       }
       points.push([.045,end,.54])
       strips.push(['steel',color,points])
+    }else if(face==='creeper'){
+      // Leaves stand proud of the panel and hang over its top.
+      const points:Point[]=[]
+      const rows=Math.ceil(height/.8)
+      for(let i=0;i<=rows;i++)points.push([-.09-.07*((i*5)%3),bottom+height*i/rows,.62+.38*i/rows])
+      strips.push(['creeper',color,[...points,[.02,end+.13,1],[.16,end-.3,.8]]])
+    }else if(face==='bars'){
+      // Upright bars only, between a low and a top rail.
+      rail(bottom+.12,.024,.045)
+      ribs.push([bottom+.12,end,lean(bottom),lean(end)])
     }else if(face==='mesh'){
       for(let y=bottom;y<end;y+=.13)strips.push(['steel',color,[[lean(y),y,.64],[lean(y+.021),y+.021,1]]])
       ribs.push([bottom,end,lean(bottom),lean(end)])
@@ -138,6 +149,11 @@ export const sections={
   pastel:section([[1.1,0x95bcca],[1.93,0xbaca8e],[2.76,0xd1d8c1],[3.55,0x75a880]],0x718076,2.5,.29),
   meadow:section([[1.74,0x97bf78,'vertical'],[2.65,0xabc3b7,'glass'],[3.56,0xabc3b7,'glass'],[3.87,0x9abd76]],0x658069,2.5),
   greenBand:section([[1.62,0xb4bab5],[2.18,0x82cb88],[3.05,0xbcc1bb]],0x9aa29d,2.5),
+  // Creeper over a tall screen, and over a chain-link fence (Seobinggo).
+  ivyWall:section([[4.9,0xffffff,'creeper']],0x4d5a3c,5),
+  ivyFence:section([[1.7,0xffffff,'creeper']],0x55653f,5,0,-.42),
+  wireFence:section([[1.6,0x5f8068,'mesh']],0x70876f,2.5,0,-.42),
+  bars:section([[1.05,0x9a9f9f,'bars']],0x8b9090,2,0,-.2),
   ivy:section([[2.95,0x4c6732,'vertical']],0x55653f,2.5),
   plank:section([[2.72,0xaca89b,'vertical'],[3.1,0xb7b3a6,'vertical']],0x9b988d,2.5,.2),
   mosaic:section([[1.64,0x85aa70],[2.51,0xc9c7a4],[4.15,0x8fbfc5]],0x50585b,2),
@@ -147,7 +163,7 @@ export const sections={
 type Style=keyof typeof sections
 export type NoiseRow=[route:string,from:string,to:string,start:number,end:number,side:-1|0|1,style:Style]
 export type NoiseRun={first:number,last:number,side:number,style:Style}
-const surveyed=[...east,...west,...gyeongchun,...cab]
+const surveyed=[...east,...west,...gyeongchun,...cab,...riverside]
 type Runs=Record<string,[number,number,-1|0|1,Style][]>
 const cache=new WeakMap<Course,NoiseRun[]>()
 
