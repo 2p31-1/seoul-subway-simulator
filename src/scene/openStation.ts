@@ -24,7 +24,7 @@ import {hanyangSeoul} from './hanyang-seoul.ts'
 import {hanyangSide} from './hanyang-yard.ts'
 import {railFoot} from './rail-ground.ts'
 import {yongsanRoof} from './yongsan-roof.ts'
-import {railwayOpen} from './platform-finish.ts'
+import {railwayOpen,unlitByDay} from './platform-finish.ts'
 import {guilStation} from './guil.ts'
 import {buildGuro} from './guro-station.ts'
 import {sindorimStation} from './sindorim.ts'
@@ -90,8 +90,18 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
   const whiteHead=orange||uline||gwanggyo||jayang||dangsan||b.course.line.code==='Kg'&&['D09','D10'].includes(st.stop.code)
   const xx=x-s*.12
   b.sweep('base',a,z,[[xx,top,.57],[xx,top+.65],[x+s*.12,top+.65],[x+s*.12,top],[xx,top,.57]],whiteHead?0xf3f4f3:maker?.head??metal)
+  // A separate plate keeps the lit face of the lintel flat.
+  const flush=!!maker&&labels.flushHeader
+  if(flush)b.sweep('base',a,z,[[x+s*.1225,top,1.25],[x+s*.1225,top+.65,1.25]],maker.head)
   for(const v of [-1,1]){
-    const q=x+v*.124
+    const print=flush&&v===s,q=x+v*(print?.128:.124)
+    if(print){
+      // Lines 5 to 8 run the line colour above the names.
+      const h=/^K[5-8]/.test(b.course.line.code)?.5:.068
+      b.sweep('paint',a,z,[[q,top+h],[q,top+h+.031]],trim)
+      b.sweep('base',a,z,[[q,top+.56],[q,top+.566]],0x9a9ea2)
+      continue
+    }
     if(orange)b.sweep('paint',a,z,[[q,top],[q,top+.064]],jamb)
     else b.sweep('paint',a,z,[[q,top+.068],[q,top+.099]],trim)
     for(const h of [.32,.55])b.sweep('base',a,z,[[q,top+h],[q,top+h+.009]],0x787e85)
@@ -178,7 +188,7 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
     for(let j=-1;j<=1;j++)b.box('light',d+j*.141,x,top+.675,.248,.029,.126,j===0?0xd48b39:0x539778)
     // Name strips belong on the passenger side of the door head. Keep
     // the rail side clear for the maintenance covers and pilot lights.
-    if(!transfer&&header&&(headerTrim!==undefined||i%2===0))b.face(header,d,x+s*.132,top+.33,2.22,.37,s*HALF)
+    if(!transfer&&header&&(headerTrim!==undefined||i%2===0))b.face(header,d,x+s*(flush?.134:.132),top+.33,2.22,.37,s*HALF)
   })
   fixed(cursor,z)
   if(dangsan)dangsanDoors(b,st,labels,positions,edge,s,f,width)
@@ -461,15 +471,16 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         b.sweep('paint',a,z,[[x-.024,h+.1],[x-.024,h],[x+.024,h],[x+.024,h+.1]],survey.ceiling??0x737879)
       }
     }
+    const tube=unlitByDay(b.course.line.code)?'canopy-lamp':'lamp'
     if(!bosan)for(const s of [-1,1]){
       const x=center+s*(w/2-1.08)
       b.sweep('steel',a,z,[[x-.11,h-.27],[x-.11,h-.18],[x+.11,h-.18],[x+.11,h-.27]],0x83878b)
-      if(survey.lights==='line')b.sweep('lamp',a,z,[[x-.072,h-.267],[x-.072,h-.314],[x+.072,h-.314],[x+.072,h-.267]],0xdce8f9)
+      if(survey.lights==='line')b.sweep(tube,a,z,[[x-.072,h-.267],[x-.072,h-.314],[x+.072,h-.314],[x+.072,h-.267]],0xdce8f9)
       else for(let d=a+1.5;d<z-1;d+=2.95){
-        if(survey.lights==='disc')b.pole('lamp',d,x,h-.29,.19,.047,0xdce8f9)
-        else if(survey.lights==='cross')b.box('lamp',d,x,h-.29,1.32,.047,.144,0xdce8f9)
-        else if(survey.lights==='panel')b.box('lamp',d,x,h-.29,.48,.047,.48,0xdce8f9)
-        else b.box('lamp',d,x,h-.29,.144,.047,2.79,0xdce8f9)
+        if(survey.lights==='disc')b.pole(tube,d,x,h-.29,.19,.047,0xdce8f9)
+        else if(survey.lights==='cross')b.box(tube,d,x,h-.29,1.32,.047,.144,0xdce8f9)
+        else if(survey.lights==='panel')b.box(tube,d,x,h-.29,.48,.047,.48,0xdce8f9)
+        else b.box(tube,d,x,h-.29,.144,.047,2.79,0xdce8f9)
       }
       if(arch)continue
       const gutter=center+s*(span/2-.09)
@@ -579,7 +590,8 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
           if(square||survey.round===undefined&&!hub&&!seongsu)b.box('paint',d,x,f+1.6,2*r+.016,.36,2*r+.016,survey.band)
           else b.pole('paint',d,x,f+1.6,r+.008,.36,survey.band)
         }
-        b.face('shadow',d,x,f+.036,2.16,2.8,0,0xffffff,-HALF)
+        // Posts beside the stairs of a narrow platform stand near its edge.
+        b.face('shadow',d,x,f+.036,Math.min(2.16,w-2*Math.abs(x-center)),2.8,0,0xffffff,-HALF)
         for(const o of [-1,1]){
           if(!hub&&!seongsu&&!paired){
             if(survey.brace&&!stairBay){

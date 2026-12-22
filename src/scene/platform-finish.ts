@@ -16,7 +16,9 @@ export type Finish=Readonly<{wall:Wall,posts:Posts,clad:'tile'|'panel'|'steel',r
   /** Colours of moulded single seats on the wall ledge, in order. */
   seats?:readonly string[],
   /** The platform of trains towards the first stop, where it differs. */
-  seatsBack?:readonly string[],ledge?:string}>
+  seatsBack?:readonly string[],ledge?:string,
+  /** Barrier on the edge of the passing track, which has no screen doors. */
+  through?:'rail'|'glass'|'mesh'}>
 
 const known=new Map<string,Omit<Row,'route'|'ids'>>()
 for(const {route,ids,...row} of rows as Row[])for(const id of ids){
@@ -35,6 +37,8 @@ export function secondPhase(route:string,id:string){
 /** Gyeongui–Jungang, Suin–Bundang and Gyeongchun surface platforms share
  * folded roof decks, timber slab benches and red studs at the doors. */
 export const railwayOpen=(route:string)=>/^K[cdf]/.test(route)
+/** Daytime photographs of these lines show the platform tubes switched off. */
+export const unlitByDay=(route:string)=>/^K[cf]/.test(route)
 /** Backless timber slab on two steel blocks, with a pair of low arm rests. */
 export function slabBench(b:Batch,d:number,x:number,f:number,wood=0xa8703f){
   b.box('paint',d,x,f+.415,.46,.07,1.8,wood)
@@ -44,6 +48,31 @@ export function slabBench(b:Batch,d:number,x:number,f:number,wood=0xa8703f){
     b.box('steel',d+o*.3,x,f+.54,.284,.024,.03,0xb9bdbe)
   }
   b.face('shadow',d,x,f+.03,1.3,3,0,0xffffff,-HALF)
+}
+
+/** Bent tube rails beside the passing track. Each length stops short of the
+ * door positions, where the platform is left open. s points inwards. */
+export function throughRail(b:Batch,doors:readonly number[],start:number,end:number,edge:number,s:number,f:number,width:number,kind:'rail'|'glass'|'mesh'){
+  const x=edge+s*.21,steel=0xa9adad,at=[...doors].sort((p,q)=>p-q)
+  // Carry the same rhythm to both ends of the platform.
+  while(at[0]-4.9>start)at.unshift(at[0]-4.9)
+  while(at[at.length-1]+4.9<end)at.push(at[at.length-1]+4.9)
+  const tube=(a:number,z:number,h:number,r=.022)=>b.sweep('steel',a,z,[[x-r,f+h-r],[x-r,f+h+r],[x+r,f+h+r],[x+r,f+h-r],[x-r,f+h-r]],steel)
+  for(let i=1;i<at.length;i++){
+    const a=at[i-1]+width/2+.18,z=at[i]-width/2-.18
+    if(z-a<.9)continue
+    tube(a+.12,z-.12,1.16)
+    if(kind==='rail')for(const h of [.42,.79])tube(a,z,h,.014)
+    for(const [d,o] of [[a,1],[z,-1]]){
+      b.pole('steel',d,x,f+.52,.023,1.04,steel)
+      b.rod('steel',b.coord(d,x,f+1.03),b.coord(d+o*.13,x,f+1.16),.044,steel)
+      b.box('steel',d,x,f+.012,.13,.024,.13,0x8d9192)
+    }
+    if(z-a>2.4)b.pole('steel',(a+z)/2,x,f+.58,.021,1.14,steel)
+    if(kind==='rail')continue
+    tube(a,z,.17,.014)
+    b.sweep('paint',a+.05,z-.05,[[x,f+.2],[x,f+1.08]],kind==='glass'?0xb9cfc6:0x86b79a)
+  }
 }
 
 /** Undefined for the Tokyo lines, which keep their own finishes. */
@@ -64,7 +93,7 @@ export function platformFinish(route:string,id:string,side:number):Finish|undefi
 
 const tone=['#eeeeec','#e6e6e4','#ebebe9','#e3e3e1']
 /** Materials drawn by finishMaterials(). */
-export const finishKeys:readonly string[]=['paving','paving-open','wall-square','wall-brick','wall-upright','wall-panel','ceiling-panel','post-tile','post-tile-flat','locker','door-studs','roof-deck']
+export const finishKeys:readonly string[]=['paving','paving-open','wall-square','wall-brick','wall-upright','wall-panel','ceiling-panel','post-tile','post-tile-flat','locker','door-studs','roof-deck','canopy-lamp']
 /** Surfaces calls this on the first request. Tokyo never draws them. */
 export function finishMaterials(kit:Surfaces){
   // Trapezoidal ribs of a steel roof deck, 0.2 m apart. V runs along the track.
@@ -74,6 +103,8 @@ export function finishMaterials(kit:Surfaces){
     }
   }))
   deck.wrapS=deck.wrapT=T.RepeatWrapping
+  // Tubes under an open roof. World switches them off by day.
+  kit.set('canopy-lamp',new T.MeshBasicMaterial({color:new T.Color(3.6,3.56,3.39)}))
   kit.set('roof-deck',new T.MeshStandardMaterial({map:deck,roughness:.6,metalness:.1}))
   // 16 stones on 512 px. Polished granite and terrazzo keep a fine speckle.
   const paving=kit.keep(canvasMap(512,512,(c,w,h)=>{
@@ -88,7 +119,7 @@ export function finishMaterials(kit:Surfaces){
     }
   }))
   // U runs up the wall and V along the track.
-  const tiles=(name:string,rows:number,columns:number,joint:number,color:string,bond=false,roughness=.31)=>{
+  const tiles=(name:string,rows:number,columns:number,joint:number,color:string,bond=false,roughness=.31,bed=joint)=>{
     const map=kit.keep(canvasMap(256,256,(c,w,h)=>{
       c.fillStyle=color;c.fillRect(0,0,w,h)
       const u=w/rows,v=h/columns
@@ -96,7 +127,7 @@ export function finishMaterials(kit:Surfaces){
         const shift=bond&&i%2?v/2:0
         for(let j=-1;j<columns;j++){
           c.fillStyle=tone[(i*3+(j+columns)%columns*2)%4]
-          c.fillRect(i*u+joint/2,j*v+shift+joint/2,u-joint,v-joint)
+          c.fillRect(i*u+joint/2,j*v+shift+bed/2,u-joint,v-bed)
         }
       }
     }))
@@ -115,7 +146,7 @@ export function finishMaterials(kit:Surfaces){
   tiles('ceiling-panel',2,1,1.4,'#8c8a86',false,.82)
   // A unit cylinder carries U around and V up. 0.1 × 0.2 m tiles on a
   // post about 1.06 m across and 2.9 m high.
-  const post=tiles('post-tile',4,4,5,'#4d4b47')
+  const post=tiles('post-tile',4,4,3,'#59554e',false,.31,1.6)
   post.repeat.set(8.25,3.5)
   const face=kit.keep(post.clone())
   face.repeat.set(2,3.5)
@@ -175,6 +206,12 @@ export function doorFinish(route:string,id:string):DoorFinish|undefined{
   if(/^K[57]/.test(route))return pale
   if(/^K[68]/.test(route))return Number(id)<810?pale:grey
   if(/^K2/.test(route))return {...pale,frame:0x8e9295,glass:0x8b9da0}
+}
+
+/** Shade of a lintel that carries its station names without a backing plate. */
+export function lintel(route:string,id:string){
+  const finish=doorFinish(route,id)
+  return finish&&(finish.head===grey.head?'grey':'pale') as 'grey'|'pale'|undefined
 }
 
 /** Second-phase platforms lay red studs across each doorway. Dark arrows at

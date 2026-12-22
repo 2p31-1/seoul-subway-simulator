@@ -54,5 +54,9 @@
 {"route":"K3","ids":["337"],"seats":["#1f63b4","#1f63b4","#1f63b4","#1f63b4","#1f63b4","#1f63b4"],"seatsBack":["#b32a30","#b32a30","#b32a30","#b32a30","#b32a30","#b32a30"]},
 {"route":"K3","ids":["342"],"seats":["#b32a30","#b32a30","#1f7d4c","#1f7d4c","#1f7d4c","#1f63b4"]},
 {"route":"K4","ids":["430"],"seats":["#1f7d4c","#1f7d4c","#1f7d4c","#1f63b4","#1f63b4","#1f63b4"]},
-{"route":"K4","ids":["429"],"seats":["#1f5fb0","#1f5fb0","#1f5fb0","#1f5fb0","#1f5fb0","#1f5fb0","#1f5fb0"],"ledge":"#7a5238"}
+{"route":"K4","ids":["429"],"seats":["#1f5fb0","#1f5fb0","#1f5fb0","#1f5fb0","#1f5fb0","#1f5fb0","#1f5fb0"],"ledge":"#7a5238"},
+{"route":"Kc","ids":["K129","K131","K136","K333","K334"],"through":"rail"},
+{"route":"Kc","ids":["K130","K133"],"through":"mesh"},
+{"route":"Kf","ids":["P128","P130","P131","P134","P137"],"through":"rail"},
+{"route":"Kf","ids":["P126"],"through":"glass"}
 ]

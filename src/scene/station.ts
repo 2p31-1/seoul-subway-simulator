@@ -1,6 +1,6 @@
 import {forestBay,platformDetails,type PlatformDetails} from './platform-details.ts'
 import {stationSurvey,type Survey} from './station-survey.ts'
-import {bucketSeats,doorwayMarks,finishPitch,platformFinish,railwayOpen,slabBench,type Finish} from './platform-finish.ts'
+import {bucketSeats,doorwayMarks,finishPitch,platformFinish,railwayOpen,slabBench,throughRail,type Finish} from './platform-finish.ts'
 import {nineStation} from './nine-station.ts'
 import {gayangStation,gayangAprons,gayangDoors,updateGayang} from './gayang.ts'
 import {gimpoTransfer} from './gimpo-transfer.ts'
@@ -590,8 +590,16 @@ export class Station {
       return
     }
     if(st.siding==='outer'){
-      const right=gapAt(this.c,st.d)
-      pattern(right-gap+edge,1,false);pattern(right-edge,-1,false)
+      const right=gapAt(this.c,st.d),rail=this.outdoor?this.finish?.through:undefined
+      pattern(right-edge,-1,false)
+      if(rail){
+        // Trains stop on the outer tracks only. The edges of the two tracks
+        // between the islands keep a plain railing.
+        const doors=[...extensions.flatMap(e=>e.doors),...positions]
+        throughRail(b,doors,this.a,this.z,right-gap+edge,1,f,width,rail);throughRail(b,doors,this.a,this.z,gap-edge*side,-side,f,width,rail)
+        return pattern(edge*side,side,true)
+      }
+      pattern(right-gap+edge,1,false)
     }else if(st.siding==='inner'){
       const extra=sidingAt(this.c,st.d)
       pattern(extra+edge,1,false);pattern(gap-extra-edge,-1,false)
