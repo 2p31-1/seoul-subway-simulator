@@ -26,7 +26,7 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
   const detail=(side:number)=>platformDetails(b.course.line.code,st.stop.code,split?side*b.course.dir:0)
   const finish=survey.tile??(code===915?0xecf1f4:first?0xf4ecdf:0xfafcfa)
   // Straight-down ceiling light needs less lift on upright faces.
-  const lift=1.98,wallPaint=tint(finish,lift)
+  const lift=1.25,wallPaint=tint(finish,lift)
   const pitches=(pitch:number,offset=0)=>{
     const ds:number[]=[]
     for(let d=mid+offset+Math.ceil((a+.5-mid-offset)/pitch)*pitch;d<z-.5;d+=pitch)ds.push(d)
@@ -214,8 +214,6 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
         b.box('base',d+length*.5*dir,x+o*(width/2+.106),f+dy-height/2,.014,height,length+.341,0x65686c)
       b.box('base',last,x,f+dy-height/2,width+.218,height,.155,0x65686c)
     }
-    b.box('steel',last+.124*dir,x,f+1.58,1.49,1.49,.106,0x65686c)
-    b.face(labels.ads[dir>0?0:1],last+.184*dir,x,f+1.58,1.42,1.42,dir>0?PI:0)
     board(d-dir*.45,x,labels.exit,width,.2*width)
   }
 
@@ -225,7 +223,7 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
     const round=observed.round??survey.round??third
     const cross=(observed.lights??survey.lights)==='cross'
     const enamel=first?0xe5ecf7:0xf5f8fa
-    const post=tint(observed.postColor??survey.postColor??(round?enamel:finish),round?1.9:lift)
+    const post=tint(observed.postColor??survey.postColor??(round?enamel:finish),lift)
     const base=observed.base??survey.base??0x484743,baseH=observed.baseHeight??.13
     const band=observed.band??survey.band
     const paint=observed.ceiling??survey.ceiling
@@ -285,6 +283,8 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
         b.sweep('ribs',Math.min(start,approach),Math.max(start,approach),[[x-.15,f+.015],[x+.15,f+.015]],0xf3bd49,.3)
       }
     }
+    // Sports Complex has one broad dark band along the foot of the wall.
+    if(code===930&&!island)b.sweep('granite',a,z,[[Math.min(at(width-1.7),at(width-1.2)),f+.006],[Math.max(at(width-1.7),at(width-1.2)),f+.006]],0x44464b,1)
     for(const d of pitches(6)){
       const t=Math.round(Math.abs(d-mid))
       const span=island?width-2.1:width-1.28

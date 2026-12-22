@@ -322,7 +322,7 @@ export class Station {
       }
       if(inlay&&!fence&&this.finish)layFloor(b,inlay,a,z,left,right,f,this.origin(finishPitch.paving),floorLight)
       for(const s of [-1,1]){
-        if((geumjeong||detail.forest||look)&&fence===s)continue
+        if((geumjeong||detail.forest||look||this.nine||this.fit)&&fence===s)continue
         const x=s<0?left+.3:right-.3
         b.sweep('paint',a,z,[[x-.025,f+.003],[x+.025,f+.003]],0xebe7d6)
       }
@@ -680,7 +680,7 @@ export class Station {
   private furniture(){
     if(this.nine||this.fit)return
     if(this.gayang)return gayangStation(this.batch,this.st,this.aprons,this.labels,this.a,this.z,
-      this.floor,this.y,this.wall,this.farWall,(d,x,s)=>this.bench(d,x,s))
+      this.floor,this.y,this.wall,this.farWall)
     const {side:s,batch:b,st,floor:f,y,edge:e,gap}=this
     if(this.outdoor||st.siding==='bypass')return
     const [tiles,trim,dark]=this.palette

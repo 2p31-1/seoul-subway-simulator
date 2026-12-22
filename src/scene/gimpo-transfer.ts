@@ -238,7 +238,12 @@ export function gimpoTransfer(b:Batch,st:Platform,labels:Labels,f:number,leaves:
   // Paired escalators in the middle, between the two rows of columns.
   for(const centre of escalators){
     const d=at(centre)
-    b.box('rubber',d,x(mid),upper?-.38:f+.019,4.31,.023,13.9,0x25292d)
+    if(upper)b.box('rubber',d,x(mid),-.38,4.31,.023,13.9,0x25292d)
+    // Pale casing under the two flights.
+    else{
+      const run=6.1,rise=ceiling-f,way=Math.sign(at(1)-at(0))
+      b.box('paint',at(centre-6.6+run/2),x(mid),f+rise/2-.13,4.1,.08,Math.hypot(run,rise),0xc6c9ca,0,way*Math.atan(rise/run))
+    }
     for(let i=0;i<42;i++){
       const y=f+(upper?-1:1)*i*.164
       if(y<-.29||y>ceiling)break

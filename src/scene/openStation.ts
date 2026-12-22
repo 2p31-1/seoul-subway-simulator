@@ -91,8 +91,11 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
   // Cheongna and Yeongjong have charcoal door heads without the blue line.
   const charcoal=b.course.line.code==='Ke'&&['A071','A072'].includes(st.stop.code)
   // Below ground the airport railway has bare steel heads, dark mullions
-  // and a row of red marks. Only the last three stations show a blue line.
+  // and a row of red marks. Cargo Terminal and Terminal 1 show a blue line.
   const airport=b.course.line.code==='Ke'&&!st.outside
+  // Line 9 marks the emergency panes in red and leaves the sliding doors
+  // plain, with three round notices low on the glass.
+  const nine=b.course.line.code.startsWith('K9')&&st.stop.code!=='901'
   // Ribbed pale lintels with a sky-blue name strip, on the airport maglev.
   const maglev=b.course.line.code==='Kp'
   // White enamel frames, dark green glass and one golden line.
@@ -107,7 +110,7 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
   // The Suin section has an orange stripe. Choji keeps the blue of Line 4.
   const bundang=(b.course.line.code==='Kd'||b.course.line.code==='Kh')&&!st.outside
   const amber=bundang&&!kh||b.course.line.code==='Kd'&&/^K(209|210|233|24[89]|250|259|26[0-79]|270)$/.test(st.stop.code)
-  const trim=gtx||shin?headerTrim!:dangsan?0x328247:look?.bare?0x74787b:amber?0xeda22c:b.course.line.code==='Kd'&&st.stop.code==='K254'?0x52abc8:jayang?0x717d27:st.stop.code==='K114'?0x4a977e:dobong?0x576923:namwirye?0xe4e2dc:kh?0x3f74bd:labels.warning?0x777a78:headerTrim??(labels.korail?0x175099:line)
+  const trim=gtx||shin?headerTrim!:dangsan?0x328247:look?.bare?0x74787b:amber?0xeda22c:b.course.line.code==='Kd'&&st.stop.code==='K254'?0x52abc8:jayang?0x717d27:st.stop.code==='K114'?0x4a977e:dobong?0x576923:namwirye?0xe4e2dc:kh?0x3f74bd:labels.warning?0x777a78:headerTrim??(labels.korail?0x175099:nine?0xb9bec1:line)
   // Korail stops on Lines 1, 3 and 4 keep the operator's own doors.
   const maker=labels.korail?undefined:doorFinish(b.course.line.code,st.stop.code)
   const metal=gtx?0xdcdad5:shin?0xe6e8e7:gold?0xeff0ee:maglev?0xb3b9be:charcoal?0x74777d:dangsan||shed?0x414344:look?0x74787b:hongdae?0x535860:jayang?0xe8eae8:st.stop.code==='K114'?0xc1e1d8:dobong?0xd9dad6:namwirye?0xe6e2d9:kh?0xd6d6d0:kk?0xdfe2df:labels.warning?0x48494b:labels.korail?0xc6c8c8:maker?.frame??0x9b9fa3
@@ -160,7 +163,7 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
       }else b.box('glass',d,pane,f+1.205,.024,2.02,l-.08,gold?0x3f6f63:gtx||shin||bundang?0x66747a:maker?.glass??0x95abb0)
       for(const h of [f+.201,top-.044])b.box('rubber',d,pane,h,.063,.046,l-.08,0x222528)
       for(const dir of [-1,1])b.box('rubber',d+dir*(l*.5-.055),pane,f+1.196,.061,1.955,.032,0x222628)
-      b.box('paint',d,pane,f+1.02,.031,kh?.041:kk?.085:.041,l-.11,kh&&!bundang?0xc03526:kk?0xb23238:airport?0xb5463e:gtx?0x8e2f42:shin?0xb3282f:bundang?0xa9adb0:0x9ebec3)
+      b.box('paint',d,pane,f+1.02,.031,kh?.041:kk?.085:nine?.068:.041,l-.11,kh&&!bundang?0xc03526:kk?0xb23238:airport||nine?0xb5463e:gtx?0x8e2f42:shin?0xb3282f:bundang?0xa9adb0:0x9ebec3)
       if(labels.cityGlass&&l>.95&&j===0){
         for(const k of [-1,1])b.face(labels.cityGlass.name,d,pane+k*.023,f+1.5,.77,.294,k*HALF)
       }else if(band&&l>.8){
@@ -205,6 +208,8 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
         // A dark strip at waist height and a rounded notice above it.
         leaf.box('paint',mid,px,f+1.1,.033,.085,span-.106,0x3c4f57)
         leaf.face(labels.caution,mid,px+s*.018,f+1.38,.62,.155,s*HALF)
+      }else if(nine){
+        for(const k of [-1,0,1])leaf.box('paint',mid+k*.085,px,f+.92,.034,.058,.058,0xdfe2e3)
       }else{
         leaf.box('paint',mid,px,f+1.036,.033,kk?.09:.058,span-.106,kh&&!bundang?0xc03526:kk?0x4d5253:airport?0xb5463e:bundang?0xb13a3c:0xbfe1c8)
         // Yellow gap warning along the foot of each EverLine leaf.
@@ -213,7 +218,7 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
         leaf.box('paint',d+o*.128,px,f+1.344,.042,.051,.076,0x2760a1)
       }
       b.box('base',d+o*(width*.5+.023),x,f+1.137,.235,2.274,.111,jamb)
-      if(!shin&&!gtx)b.box('paint',d+o*(width*.5+.19),edge+s*1.28,f+.017,.61,.01,.066,trim)
+      if(!shin&&!gtx&&!nine&&!airport)b.box('paint',d+o*(width*.5+.19),edge+s*1.28,f+.017,.61,.01,.066,trim)
       b.box('base',d+o*width*.5,x,top+.33,.25,.657,.014,0x777f82)
     }
     // Separate red runners on the photographed U Line platform faces.

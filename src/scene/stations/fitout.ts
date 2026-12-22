@@ -3,7 +3,7 @@ import {HALF,PI,tint,type Batch,type ProfilePoint} from '../geometry.ts'
 import type {Apron} from '../openStation.ts'
 import {carCentres} from '../spare-cars.ts'
 import type {signs} from '../signs.ts'
-import {goldline} from './goldline.ts'
+import {goldline,purifier,queueMarks} from './goldline.ts'
 import {arexUnderground} from './arex-underground.ts'
 import {shinbundang} from './shinbundang.ts'
 import {gtx} from './gtx.ts'
@@ -76,6 +76,10 @@ export type Fit={
   bench?:[wood:number,frame:number]
   /** The plum branch relief of Yangjae Citizen's Forest between the boards. */
   forest?:boolean
+  /** Queue marks in front of the doors: mats with chevrons or thin lines. */
+  queue?:['mat'|'line',number]
+  /** White air purifiers along the wall. */
+  purifier?:boolean
 }
 
 export const fitting=(c:Course,st:Platform):Fit|undefined=>
@@ -162,6 +166,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
         b.sweep('paint',q-.13,q+.13,[[0,f+.018],[-s*.2,f+.018]],0x26272a,1,.13,
           ()=>at(1.02),undefined,false,t=>Math.max(0,1-Math.abs(t-q)/.13))
       }
+      if(fit.queue)queueMarks(b,fit.queue,d,at,f)
       if(fit.pads&&!goldLine)continue
       b.sweep('ribs',d-.15,d+.15,[[at(1.04),f+.014],[at(1.46),f+.014]],tint(0xfff0dc,.9),.29)
       // Sprayed queue arrows on either side of the doorway.
@@ -437,6 +442,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       if((well-q)*e<2.4)continue
       stool(q,x-s*.36)
     }
+    if(fit.purifier)for(const d of [-11.3,-2.3])purifier(b,mid+e*d,x,-s,f)
   }
 
   /** Timber seat between two black end blocks, with thin steel dividers. */

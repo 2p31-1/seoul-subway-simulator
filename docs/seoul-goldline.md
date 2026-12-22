@@ -32,6 +32,10 @@
 
 사진: [승강장](https://commons.wikimedia.org/wiki/File:%EC%96%91%EC%B4%8C%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.png), [역명판](https://commons.wikimedia.org/wiki/File:Yangchon_Station3.JPG), [창가와 출입구](https://m.blog.naver.com/digmon2001/221762249365), [선로 쪽 외관](https://m.blog.naver.com/jihwan090428/221662291652), [눈 온 날의 주행 영상](https://www.youtube.com/watch?v=ptJN14apaVc&t=552s)
 
+## 바닥 표시와 공기청정기
+
+마산과 장기는 문마다 파란 대기 표시 두 장, 운양은 옅은 파란 표시, 풍무는 남색 줄을 둔다. 사진의 글자는 옮기지 않고 화살표만 그렸다. 마산, 장기, 운양, 걸포북변의 벽 앞에는 흰 공기청정기가 있다. 표시의 길이와 청정기의 자리는 사진에서 어림했다. 모두 떼거나 옮길 수 있는 물건이라 지금과 다를 수 있다.
+
 ## 알고 있는 차이
 
 - 승강장 폭은 자료가 없어 상대식 5.8 m, 섬식 9 m를 쓴다. 구래와 김포공항은 사진에서 더 넓어 보인다.

@@ -56,9 +56,9 @@ export function gyeyangRoof(s:Shed){
       b.rod('paint',b.coord(d+step/2,x-k*.12,f),b.coord(d+step/2,x-k*.12,height(x)-.15),.1,white,.2)
       if(Math.abs(d-st.d)<9)continue
       const top=height(m)-.2,radius=.56
-      b.pole('base',d,m,(f+top)/2,radius,top-f,0xf0f0ec)
-      b.pole('base',d,m,f+.06,radius+.008,.12,0x2c2b2c)
-      for(let y=f+.98;y<top;y+=.98)b.pole('base',d,m,y,radius+.004,.014,0x8c908f)
+      b.pole('paint',d,m,(f+top)/2,radius,top-f,0xf0f0ec)
+      b.pole('paint',d,m,f+.06,radius+.008,.12,0x2c2b2c)
+      for(let y=f+.98;y<top;y+=.98)b.pole('paint',d,m,y,radius+.004,.014,0x8c908f)
       for(const [u,v] of [[1,0],[-1,0],[0,1],[0,-1]])b.box('steel',d+v*radius,m+u*radius,(f+top)/2,.014,top-f-.2,.014,0x8c908f)
       b.face('shadow',d,m,f+.03,3.4,3.4,0,0xffffff,-HALF)
       b.box('base',d,m-k*(radius+.012),f+1.66,.03,.78,.6,0x4a3f57)

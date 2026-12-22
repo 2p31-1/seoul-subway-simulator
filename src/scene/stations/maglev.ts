@@ -3,6 +3,7 @@ import type {Course,Platform} from '../../course.ts'
 import {HALF} from '../geometry.ts'
 import {daylight} from '../airport-stations.ts'
 import {beam,crossBoard,ends,type Shed} from './arex-parts.ts'
+import {platformAccess} from '../turnout.ts'
 import {maglevBody} from './maglev-body.ts'
 import {maglevTerminal,paradiseArch} from './maglev-terminal.ts'
 
@@ -116,9 +117,27 @@ export function maglevStation(s:Shed,stairs:(x:number)=>void,bench:(d:number,x:n
     // Hand rail in front of the glass.
     for(const y of [.62,1.02])b.sweep('steel',from,to,[[wall-k*.24,f+y],[wall-k*.24,f+y+.05],[wall-k*.29,f+y+.05],[wall-k*.29,f+y]],0xb7bdbf)
     stairs(m)
+    balustrades(s,m)
     maglevSide(s,wall,k,from,to)
   }
   maglevBody(s,form)
+}
+
+/** Glass sides, dark hand belts and gate posts around the way down. */
+function balustrades({b,st,f}:Shed,m:number){
+  const d=platformAccess(b.course,st),drop=.4875,run=5.4,tilt=Math.atan(drop),l=run/Math.cos(tilt)
+  for(const k of [-1,1]){
+    const x=m+k*.98,belt=(from:number,to:number,y:number,h:number)=>
+      b.rod('paint',b.coord(d+from,x,f+y),b.coord(d+to,x,f+h),.035,0x1b1e20,.075)
+    b.box('glass',d,m+k*1.09,f+.68,.02,.6,13.9,0x8fc4b8)
+    belt(-7.5,-7.62,.52,.72);belt(-7.62,-7.5,.72,.93);belt(-7.5,-6.6,.93,.95);belt(-6.6,-6.6+run,.95,.95-run*drop)
+    // The balustrade follows the belt and stays clear of the treads.
+    b.box('glass',d-7.05,x,f+.6,.02,.6,.9,0x8fc4b8)
+    b.box('glass',d-6.6+run/2,x,f+.62-run*drop/2,.02,.6*Math.cos(tilt),l,0x8fc4b8,0,tilt)
+    b.box('paint',d-7.62,m+k*1.24,f+.56,.13,1.12,.16,0xe4e6e5)
+    b.box('paint',d-7.705,m+k*1.24,f+.98,.1,.2,.012,0x1f2327)
+    b.box('paint',d-7.705,m+k*1.24,f+.72,.09,.16,.012,0x3a78c4)
+  }
 }
 
 /** Full height glazing of one side with slats below the eaves. */

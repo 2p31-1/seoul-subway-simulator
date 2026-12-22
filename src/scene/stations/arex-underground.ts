@@ -12,7 +12,7 @@ export const arexUnderground:Record<string,Fit>={
   A02:{floor:0x7b7f82,wall:0xa3a5a4,second:0x5a5d60,panel:[.62,3.4],skirt:.1,roof:3.35,ceiling:0xbdbebc,lining:steel,row:true,pads:true,
     lights:[[2.3,'panel',2.7],[-1.2,'panel',5.4]],wells:16,columns:{r:.56,pitch:9.6,color:0xdcdddb,u:3.15},cubes:true},
   // Hongik Univ.: grey stone from wall to floor, crosswise tube pairs.
-  A03:{floor:0x777a7c,wall:0x7f8284,panel:[1.8,.9],bond:true,joint:0x424547,skirt:.1,roof:3.3,ceiling:0xb7b6b3,lining:steel,row:true,pads:true,
+  A03:{floor:0x777a7c,wall:0x64676a,panel:[1.8,.9],bond:true,joint:0x424547,skirt:.1,roof:3.3,ceiling:0xb7b6b3,lining:steel,row:true,pads:true,
     lights:[[2.35,'cross',2.4],[-1.3,'cross',4.8]],wells:16},
   // Digital Media City: slate floor, ribbed columns, beige-grey stone.
   A04:{floor:0x787a7b,wall:0xa6a29a,panel:[1.8,.9],skirt:.12,roof:3.35,ceiling:0xc0c0bd,lining:steel,row:true,pads:true,
@@ -21,12 +21,12 @@ export const arexUnderground:Record<string,Fit>={
   A042:{floor:0xcfcdc8,inlay:['bands',0x6b6c6e],wall:0xd3ccc1,panel:[1.8,1.15],skirt:.14,roof:3.35,ceiling:0xcfd0d0,form:'round',lining:[0x84878c,true],row:true,
     lights:[[1.75,'spot',2.4],[2.7,'panel',4.8]],wells:16},
   // Cargo Terminal: a lit cove above a fluted band, stone seats.
-  A09:{floor:0xc3c3c0,inlay:['bands',0x707274],wall:0xc3c4c3,panel:[2.4,.78],skirt:.1,roof:3.4,ceiling:0xd2d3d2,form:'arch',lining:[0xaeb1b3,true],row:true,
+  A09:{pads:true,floor:0xc3c3c0,inlay:['bands',0x707274],wall:0xc3c4c3,panel:[2.4,.78],skirt:.1,roof:3.4,ceiling:0xd2d3d2,form:'arch',lining:[0xaeb1b3,true],row:true,
     lights:[[1.75,'spot',1.8],[2.8,'spot',3.6]],wells:16,cubes:true},
   // Terminal 1: waffle slab, columns cased in steel, polished pale floor.
   A10:{floor:0xcacac6,wall:0x8b8d8a,panel:[2.4,1.2],skirt:.1,roof:3.5,ceiling:0x9c9a94,form:'coffer',lining:[0x9da1a4,true],
     lights:[[2.05,'spot',2.7]],wells:14,columns:{r:.7,pitch:12,color:0xbcbdba,style:'steel'},cubes:true},
   // Terminal 2: white tiled columns under short crosswise lights.
-  A11:{floor:0xc6c7c3,wall:0xdadad6,panel:[1.8,.9],bond:true,skirt:.12,roof:3.4,ceiling:0xc9cbca,lining:[0xb4b7b9,true],
+  A11:{pads:true,floor:0xc6c7c3,wall:0xdadad6,panel:[1.8,.9],bond:true,skirt:.12,roof:3.4,ceiling:0xc9cbca,lining:[0xb4b7b9,true],
     lights:[[2,'cross',1.8],[3.3,'cross',3.6]],wells:14,columns:{r:.72,pitch:10.8,color:0xe6e6e3,style:'rings'}}
 }
