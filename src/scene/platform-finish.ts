@@ -95,7 +95,7 @@ const tone=['#eeeeec','#e6e6e4','#ebebe9','#e3e3e1']
 /** Materials drawn by finishMaterials(). */
 /** Multiplies the yellow tactile sheets. Matched to platform photographs by eye. */
 export const tactileTint=0xf0cc9c
-export const finishKeys:readonly string[]=['paving','paving-open','wall-square','wall-brick','wall-upright','wall-panel','ceiling-panel','post-tile','post-tile-flat','locker','door-studs','roof-deck','canopy-lamp']
+export const finishKeys:readonly string[]=['paving','paving-open','wall-square','wall-brick','wall-upright','wall-panel','ceiling-panel','post-tile','post-tile-flat','locker','ui-exit','ui-way','door-studs','roof-deck','canopy-lamp']
 /** Surfaces calls this on the first request. Tokyo never draws them. */
 export function finishMaterials(kit:Surfaces){
   // Trapezoidal ribs of a steel roof deck, 0.2 m apart. V runs along the track.
@@ -175,6 +175,25 @@ export function finishMaterials(kit:Surfaces){
     c.textAlign='center';c.textBaseline='middle'
     for(const [i,t] of [...'구호장비함'].entries())c.fillText(t,64,167+i*51)
   }),.74)
+  // Way out posts and wall panels of the Ui-Sinseol Line, black on yellow.
+  const up=(c:CanvasRenderingContext2D,x:number,y:number,r:number,turn:number)=>{
+    c.save();c.translate(x,y);c.rotate(turn);c.strokeStyle='#1d1e20';c.lineWidth=r*.2;c.beginPath()
+    c.moveTo(0,r);c.lineTo(0,-r);c.moveTo(-r*.7,-r*.3);c.lineTo(0,-r);c.lineTo(r*.7,-r*.3);c.stroke();c.restore()
+  }
+  kit.sign('ui-exit',canvasMap(96,464,(c,w,h)=>{
+    c.fillStyle='#ecb81c';c.fillRect(0,0,w,h);up(c,48,52,27,0)
+    c.fillStyle='#1d1e20';c.textAlign='center';c.textBaseline='middle'
+    c.font='700 52px '+stationFont(false,'나가는곳')
+    for(const [i,t] of [...'나가는곳'].entries())c.fillText(t,48,138+i*62)
+    c.font='600 25px '+stationFont(false,'Exit');c.fillText('Exit',48,384)
+    c.font='500 21px '+stationFont(false,'出口');c.fillText('出口',48,420)
+  }),.8)
+  kit.sign('ui-way',canvasMap(168,512,(c,w,h)=>{
+    c.fillStyle='#ecb81c';c.fillRect(0,0,w,h);up(c,84,70,34,-Math.PI/4)
+    c.fillStyle='#1d1e20';c.textAlign='center';c.textBaseline='middle'
+    c.font='700 31px '+stationFont(false,'나가는 곳');c.fillText('나가는 곳',84,168)
+    c.font='500 21px '+stationFont(false,'Exit');c.fillText('Exit  出口',84,204)
+  }),.8)
 }
 /** Physical length of one texture repeat, in metres. */
 export const finishPitch={paving:1.6,'wall-square':.8,'wall-brick':.4,'wall-upright':.4,'wall-panel':1.2,'ceiling-panel':1.2} as const

@@ -1,7 +1,7 @@
 import {forestBay,platformDetails,type PlatformDetails} from './platform-details.ts'
 import {stationSurvey,type Survey} from './station-survey.ts'
 import {uLineHall,uLineMarks} from './stations/uline.ts'
-import {uiBench,uiFascia,uiMarks,uiRail} from './stations/ui.ts'
+import {uiBench,uiFascia,uiMarks,uiStairs} from './stations/ui.ts'
 import {bucketSeats,doorwayMarks,finishPitch,platformFinish,railwayOpen,secondPhase,slabBench,tactileTint,throughRail,type Finish} from './platform-finish.ts'
 import {nineStation} from './nine-station.ts'
 import {gayangStation,gayangAprons,gayangDoors,updateGayang} from './gayang.ts'
@@ -403,6 +403,8 @@ export class Station {
       }
       let index=0
       for(let d=st.d-Math.floor((st.half-3)/4.7)*4.7;d<z-2.06;d+=4.7,index++){
+        // The flight and the way out panel take this stretch of the near wall.
+        if(this.c.line.code==='Kl'&&sign>0&&side<0&&d>st.d-13.5&&d<st.d-2)continue
         const slot=Math.round((d-st.d)/4.7)*this.c.dir
         const isLabel=detail.forest?slot%4===0:Math.abs(d-st.d)<1||index%3===1
         if(ginza){
@@ -789,7 +791,8 @@ export class Station {
         for(const o of [-1,1])b.box('steel',d+3.1+o*1.7,x,f+.52,.085,1.04,.085,0x636a70)
       }
     }
-    this.stairs(stairs,s>0?center:this.wall+1.26)
+    if(this.c.line.code==='Kl'&&s<0)uiStairs(b,stairs,this.wall,this.floor,this.y)
+    else this.stairs(stairs,s>0?center:this.wall+1.26)
     if(finish?.cabinet)for(const near of [-25.85,30.55]){
       const o=s>0?near:this.lockerBay(near)
       if(Math.abs(o)+2>=st.half)continue
@@ -817,7 +820,7 @@ export class Station {
     if(s)b.face('locker',d,x+s*(w/2+.006),f+1.3,.38,1.235,s*HALF)
   }
   private stairs(d:number,x:number){
-    const {batch:b,floor:f,y}=this,ui=this.c.line.code==='Kl'
+    const {batch:b,floor:f,y}=this
     const count=Math.ceil((y-f)/.157)
     const width=this.side>0?2.14:1.64
     for(let j=0;j<count;j++){
@@ -828,21 +831,18 @@ export class Station {
     }
     for(const o of [-1,1]){
       const xx=x+o*(width/2+.057)
-      if(ui)uiRail(b,d,d+count*.292,xx,f,y)
-      else{
-        // The outside of the stair well carries the tiles of the platform wall.
-        const tile=this.finish&&!this.outdoor?this.details[x>this.platformAxis?1:0].tile??this.survey.tile??this.palette[0]:undefined
-        // Short lengths stay behind the tiles where the platform is curved.
-        const parts=tile===undefined?1:4,part=count*.305/parts
-        for(let i=0;i<parts;i++)b.box('paint',d+count*.146+(i-(parts-1)/2)*part,xx,(f+y)/2,.106,y-f,part,tile??0x8c8e8d)
-        if(tile!==undefined&&this.finish){
-          const face=xx+o*.064,l=count*.1525,mid=d+count*.146
-          b.sweep(this.wallFinish(),mid-l,mid+l,[[face,f],[face,y]],tile,finishPitch[`wall-${this.finish.wall}`])
-          b.sweep('base',mid-l,mid+l,[[face+o*.006,f],[face+o*.006,f+.12]],0x2a2829)
-        }
+      // The outside of the stair well carries the tiles of the platform wall.
+      const tile=this.finish&&!this.outdoor?this.details[x>this.platformAxis?1:0].tile??this.survey.tile??this.palette[0]:undefined
+      // Short lengths stay behind the tiles where the platform is curved.
+      const parts=tile===undefined?1:4,part=count*.305/parts
+      for(let i=0;i<parts;i++)b.box('paint',d+count*.146+(i-(parts-1)/2)*part,xx,(f+y)/2,.106,y-f,part,tile??0x8c8e8d)
+      if(tile!==undefined&&this.finish){
+        const face=xx+o*.064,l=count*.1525,mid=d+count*.146
+        b.sweep(this.wallFinish(),mid-l,mid+l,[[face,f],[face,y]],tile,finishPitch[`wall-${this.finish.wall}`])
+        b.sweep('base',mid-l,mid+l,[[face+o*.006,f],[face+o*.006,f+.12]],0x2a2829)
       }
       b.rod('steel',b.coord(d,xx-o*.11,f+.82),b.coord(d+count*.292,xx-o*.11,y+.82),.038,0xddd5c8)
-      if(!ui)b.rod('strip',b.coord(d,xx-o*.059,f+.39),b.coord(d+count*.292,xx-o*.059,y+.39),.018,0xffe7ad)
+      b.rod('strip',b.coord(d,xx-o*.059,f+.39),b.coord(d+count*.292,xx-o*.059,y+.39),.018,0xffe7ad)
     }
     b.box('rubber',d-.48,x,y-.7,width+.29,.56,.14,0x22252a)
     b.face(this.labels.exit,d-.556,x,y-.7,width+.19,.51,0)
