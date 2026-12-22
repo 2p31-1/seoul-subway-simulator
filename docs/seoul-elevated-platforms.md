@@ -53,6 +53,10 @@
 | 역명판 | [수락산 방면 답사](https://m.blog.naver.com/gtree5115/224476708588) | 집 모양의 녹색 판을 창살 앞에 달았다. 간격은 추정이다. |
 | 1호선 환승 통로 | 항공사진 | 서쪽 벽에서 나가는 통로의 길이는 이전 모형을 따랐다. |
 
+### 남위례
+
+역사는 복정 방면 홈 바깥에 있으며 지도 윤곽은 84×35 m다. [2022년 답사](https://m.blog.naver.com/digmon2001/222663498417)와 [2021년 개통 무렵 답사](https://m.blog.naver.com/jeon704/222602895475)에서 산성 쪽 끝이 바깥으로 기운 흰 외벽, 길이가 제각각인 갈회색 띠, 오목하게 휜 유리벽, 둥근 기둥, 도로 쪽의 지붕 덮인 계단을 확인했다. 지붕 높이 13.7~15.5 m와 끝벽의 기울기, 띠의 위치는 추정이다. 이전 모형에 있던 도로 쪽 긴 연결 통로와 태양광판은 사진에서 확인되지 않아 뺐다.
+
 ## 경전철과 자기부상열차
 
 의정부경전철 범골부터 탑석까지 13개 역에서 두 계통 모두 바깥 창과 청색 사재, 은회색 기둥을 창 쪽에 배치했다. 청색 사재와 상부 차광부는 [범골](https://commons.wikimedia.org/wiki/File:U112_Bumgol_01.jpg), [동오](https://commons.wikimedia.org/wiki/File:U118_Dongo_01.jpg), [효자](https://commons.wikimedia.org/wiki/File:U121_Hyoja_01.jpg), [탑석](https://commons.wikimedia.org/wiki/File:U125_Tapseok_01.jpg) 등에서 확인했다. 방향별 기둥색은 [의정부시청](https://m.blog.naver.com/qkrtmdwns0x/223414882418) 등 [역별 자료](seoul-platform-details.md)를 따른다. 창 분할과 사재 간격을 한 형식으로 추정했고 반대편 홈까지의 연속성은 실측하지 않았다. 발곡·회룡·임시승강장은 이 창벽 적용 범위에서 제외했다.
