@@ -27,7 +27,7 @@ export function maglevTerminal(s:Shed){
     }
     for(let j=1;j<line.length-1;j++){
       const [x,y]=line[j]
-      b.sweep('paint',from,to,[[x-.04,y-.05],[x-.04,y+.05],[x+.04,y+.05],[x+.04,y-.05]],white)
+      b.sweep('paint',from,to,[[x-.04,y-.05],[x-.04,y+.05],[x+.04,y+.05],[x+.04,y-.05]],white,1,6.4)
     }
   }
   const [from,to]=[along(s,st.half),along(s,62)].sort((p,q)=>p-q)
@@ -39,13 +39,13 @@ export function maglevTerminal(s:Shed){
     tube(a,z,Array.from({length:10},(_,i)=>{
       const t=land*i/9
       return [axis+k*reach*Math.cos(t),foot+rise*Math.sin(t)] as Point
-    }),3.1)
+    }),3.4)
     // Beyond the platform it is a full arch over the one track.
     const open:Point[]=Array.from({length:11},(_,i)=>{
       const t=Math.PI*i/10
       return [axis+k*(.65+3.25*Math.cos(t)),foot+5.6*Math.sin(t)]
     })
-    tube(from,to,open,3.3)
+    tube(from,to,open,3.6)
     const [low,high]=[Math.min(a,from),Math.max(z,to)],wall=axis+k*reach
     b.sweep('cement',low,high,[[wall+k*.15,-1.2],[wall+k*.15,.35],[wall-k*.15,.35],[wall-k*.15,-.5]],tint(0xc3cfdf,1.4))
     b.sweep('base',low,high,[[wall-k*.15,-.06],[axis+k*1.75,-.06],[axis+k*1.75,-.7]],0x2f7a44)

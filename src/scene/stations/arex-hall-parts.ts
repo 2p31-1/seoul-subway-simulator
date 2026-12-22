@@ -13,7 +13,7 @@ export function panel(s:Shed,key:string,a:Spot,b:Spot,c:Spot,d:Spot,color:Shade,
   s.b.quad(key,spot(s,a),spot(s,b),spot(s,c),spot(s,d),color,tile)
 }
 /** An upright box, w metres across the track and l metres along it. */
-export function mass(s:Shed,key:string,t:number,q:number,y:number,w:number,h:number,l:number,color:number){
+export function mass(s:Shed,key:string,t:number,q:number,y:number,w:number,h:number,l:number,color:Shade){
   s.b.box(key,along(s,t),across(s,q),y,w,h,l,color)
 }
 export function bar(s:Shed,a:Spot,b:Spot,r:number,color:number,key='paint'){

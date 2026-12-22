@@ -32,7 +32,10 @@
 | --- | --- | --- |
 | 신논현(925), 중앙보훈병원(938) | 2면 3선. 중앙보훈병원 방면은 벽 쪽 승강장, 개화 방면은 양쪽에 열차가 서는 섬식([`nine-loop.ts`](../src/scene/nine-loop.ts)) | 형식은 노선 자료의 단면과 OSM 선로, 사진으로 확인. 섬의 폭 9 m는 사진 추정. 세 번째 선로의 분기기는 만들지 않아 승강장 밖 46 m에서 어둠 속에 끝난다 |
 | 당산(913) | 가운데 계단 사이가 높게 트인 홀, 기둥마다 긴 조명을 단 깊은 보([`nine-hall.ts`](../src/scene/nine-hall.ts)) | 있다는 것은 사진 확인, 길이 22.6 m와 높이는 추정 |
-| 샛강(916) | 벽 타일이 위까지 이어지는 높은 홀, 벽에서 떨어진 네모 기둥 | 있다는 것은 사진 확인, 길이와 높이는 추정 |
+| 샛강(916) | 벽 타일이 위까지 이어지는 높은 홀, 벽에서 떨어진 네모 기둥과 그 위의 세로 보, 끝벽 위쪽의 창 | 있다는 것은 사진 확인, 길이와 높이(7.35 m)는 추정 |
+| 등촌(909), 노량진(917), 선정릉(927) | 벽에서 떨어져 선 굵은 원기둥과 그 뒤의 통로. 지름 1.36, 1.4, 1.6 m, 승강장 폭 6.6, 6.8, 7.2 m | 기둥이 떨어져 선 것은 사진 확인([등촌](https://m.blog.naver.com/qkrtmdwns0x/222692091851), [노량진](https://commons.wikimedia.org/wiki/File:20260905_9%ED%98%B8%EC%84%A0_%EB%85%B8%EB%9F%89%EC%A7%84%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [선정릉](https://commons.wikimedia.org/wiki/File:Seonjeongneung_Station_20150328_143401398.JPG)). 지름은 안전문 높이에 견준 사진 추정, 폭과 간격은 추정 |
+| 언주(926), 봉은사(929) | 에스컬레이터 앞 벽의 노란 세로 띠. 봉은사는 에스컬레이터 두 대와 ㄷ자 유도 띠 | 있다는 것은 사진 확인([봉은사](https://commons.wikimedia.org/wiki/File:Bongeunsa_Station_Platform_201604.JPG), [언주](https://commons.wikimedia.org/wiki/File:Eonju_Station_20150328_141133947.JPG)), 자리와 크기, 대수는 추정 |
+| 지하역의 계단과 에스컬레이터 | 옆이 트인 비탈 옆판 위에 난간이나 유리 옆판을 두고, 밝은 천장 구멍으로 올라간다. 뒤쪽은 벽과 같은 판으로 막는다 | 모양은 사진 확인([신반포](https://m.blog.naver.com/qkrtmdwns0x/222694028682), [삼성중앙](https://commons.wikimedia.org/wiki/File:Seoul-metro-line-9-928-Samseong-jungang-station-platform-20181124-105824.jpg), [송파나루](https://commons.wikimedia.org/wiki/File:934_Songpanaru_platform.jpg)), 자리·수·기울기는 추정 |
 | 석촌고분(932) | 가운데 기둥 둘레에 타원형으로 파인 천장([`nine-oval.ts`](../src/scene/nine-oval.ts)) | 사진 추정 |
 
 - 사진: 신논현 [2026-08](https://commons.wikimedia.org/wiki/File:20260814_9%ED%98%B8%EC%84%A0_%EC%8B%A0%EB%85%BC%ED%98%84%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5_3.jpg), [2022-06](https://commons.wikimedia.org/wiki/File:20220606_9%ED%98%B8%EC%84%A0_%EC%8B%A0%EB%85%BC%ED%98%84%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [중앙보훈병원](https://m.blog.naver.com/qkrtmdwns0x/222694353273), 당산 [2026-07](https://commons.wikimedia.org/wiki/File:20260730_9%ED%98%B8%EC%84%A0_%EB%8B%B9%EC%82%B0%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [홀](https://m.blog.naver.com/qkrtmdwns0x/222692191976), [샛강 2026-11](https://m.blog.naver.com/gtree5115/224477670879), [석촌고분](https://commons.wikimedia.org/wiki/File:Seokchon_Gobun_Station_2.JPG)
@@ -60,7 +63,7 @@
 | 의자 | 회색 철제 상자에 밝은 나무 뚜껑. 증미·선유도·사평은 짙은 나무 | 회색 철제 틀에 짙은 나무 살. 선정릉·삼성중앙은 밝은 살과 가운데 팔걸이 |
 
 - 사진: [염창 승강장](https://commons.wikimedia.org/wiki/File:Yeomchang_Station_Platform.jpg), [등촌 승강장 2025-07](https://commons.wikimedia.org/wiki/File:20250702_%EB%93%B1%EC%B4%8C%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [공항시장 의자](https://m.blog.naver.com/qkrtmdwns0x/222691997732), [마곡나루 기둥 명판](https://m.blog.naver.com/jeon704/222910552260), [봉은사 의자](https://m.blog.naver.com/qkrtmdwns0x/222694183664), [석촌고분 기둥 명판](https://m.blog.naver.com/qkrtmdwns0x/222694234448)
-- 기둥 반지름은 섬식에서 0.58 m로 그렸다. 실제 기둥은 더 굵어 보인다.
+- 섬식의 둥근 기둥 반지름은 마곡나루·국회의사당·동작 0.7 m, 석촌고분·둔촌오륜·중앙보훈병원 0.8 m로 천장 높이에 견주어 읽었다(사진 추정). 나머지 역은 0.58 m다(공용 모델).
 
 바닥은 902~938 모두 윤나는 밝은 화강석이며 공용 바닥 재질을 쓴다. 색은 역마다 [승강장 조사](seoul-station-survey.md)의 값을 쓴다. 여의도, 동작, 고속터미널에는 안전문과 나란한 노란 유도 띠가 이어진다(사진 확인). 한성백제와 둔촌오륜의 기둥 둘레에는 짙은 돌이 깔려 있다(사진 확인, 크기는 추정).
 

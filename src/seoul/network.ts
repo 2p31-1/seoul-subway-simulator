@@ -467,7 +467,7 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     return {i,d,siding,parallel,platformLength,src:i,side:(sindorim?(dir<0&&!innerPair?-1:1):ydp?(line.code==='K1G'?dir:-1):jangam?dir:leftDoors||island||gyeonginFast&&dir===-1?1:-1) as Dir,
       layout:jangam||looped?'stacked' as const:island?'island' as const:'side' as const,
       ground,railZ:rail,platformDepth:ground-altitude,platform:String(sindorim?(innerPair?3:1)+(dir===1?1:0):platform),
-      width:oksu?7.1:line.code==='K3'&&name==='옥수'?4.1:seobinggo?6.5:eungbong?5.1:river!==undefined&&name==='한남'?4.1:jangam?3.2:looped?5:jungnang?4.4:yongsan?8.7:line.code.startsWith('Kf')&&(name==='상봉'||name==='춘천')?10.8:line.code==='K3'&&name==='충무로'?11.4:line.code==='Kp'&&island?10:island||siding==='behind'||siding==='inner'&&(line.code==='Kd'||line.code==='Kg')?9:5.8,...face}
+      width:oksu?7.1:line.code==='K3'&&name==='옥수'?4.1:seobinggo?6.5:eungbong?5.1:river!==undefined&&name==='한남'?4.1:jangam?3.2:looped?5:jungnang?4.4:yongsan?8.7:line.code.startsWith('Kf')&&(name==='상봉'||name==='춘천')?10.8:line.code==='K3'&&name==='충무로'?11.4:line.code==='Kp'&&island?10:line.code==='Ke'&&labels[j].code==='A072'?7:line.code==='Ke'&&['A02','A03','A09'].includes(labels[j].code)?7.5:island||siding==='behind'||siding==='inner'&&(line.code==='Kd'||line.code==='Kg')?9:line.code.startsWith('K9')?({'909':6.6,'917':6.8,'927':7.2} as Record<string,number>)[labels[j].code]??5.8:5.8,...face}
   })
   if(line.code==='K2'||line.code==='K2S')seongsuProfile(profile,stops,labels,dir,line.code==='K2S')
   if(line.code==='Kc')yongsanProfile(profile,labels,distances,path)

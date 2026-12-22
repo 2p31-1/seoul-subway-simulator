@@ -12,6 +12,7 @@ import {gyeonggang} from './gyeonggang.ts'
 import {finishPitch,floorFinish} from '../platform-finish.ts'
 import {gapAt} from '../way.ts'
 import {forestBay,platformDetails} from '../platform-details.ts'
+import {terminalHall,underVault} from './arex-terminal.ts'
 
 export type Signs=ReturnType<typeof signs>
 // Interior finish of an underground platform, read from photographs. Heights
@@ -30,7 +31,7 @@ export type Fit={
   roof:number
   ceiling:number
   /** Raised middle, folded wall top, barrel vault or dark slats over the doors. */
-  form?:'fold'|'vault'|'slats'|'battens'|'cove'|'arch'|'round'|'coffer'
+  form?:'fold'|'vault'|'slats'|'battens'|'cove'|'arch'|'round'|'hall'
   /** Rows of fittings: distance from the doors (negative: from the wall), kind, pitch. */
   lights:[number,'panel'|'cross'|'line'|'spot'|'along',number][]
   /** Continuous indirect light at the wall top or over the doors. */
@@ -152,9 +153,11 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
   const stone=polished?'paving-gloss':'granite'
   const goldLine=b.course.line.code==='Km'
   const white=tint(fit.wall,1.98),joint=fit.joint??0x55575a
+  // Free height of Terminal 1, with one end under the glass vault.
+  const hall=fit.form==='hall',open=(d:number,margin=1)=>hall&&underVault((d-mid)*dir,margin)
   // Each flight: where it starts, its direction and its length.
   const flights:[number,number,number][]=fit.wells?
-    [-1,1].map(e=>[mid+e*fit.wells!,e,7.2]):
+    [-1,1].map(e=>[mid+e*fit.wells!,e,hall?10.9:7.2]):
     [[mid+end*Math.min(12.1,st.half-6.5),end,st.half-Math.min(12.1,st.half-6.5)-.15]]
   const inWell=(d:number,margin=0)=>flights.some(([q,e,l])=>(d-q)*e>-margin&&(d-q)*e<l+margin)
   const marks=(pitch:number,offset=0)=>{
@@ -162,9 +165,9 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     for(let d=mid+offset+Math.ceil((a+.4-mid-offset)/pitch)*pitch;d<z-.4;d+=pitch)ds.push(d)
     return ds
   }
-  b.sweep('cement',a,z,[[wall,y],[farWall,y]],0x55585b,2)
+  if(!hall)b.sweep('cement',a,z,[[wall,y],[farWall,y]],0x55585b,2)
   // Concrete and cable brackets where the wall faces the track.
-  for(const [x,s] of [[wall,1],[farWall,-1]])if(!aprons.some(p=>p.left===x||p.right===x)){
+  for(const [x,s] of [[wall,1],[farWall,-1]])if(!aprons.some(p=>p.left===x||p.right===x)&&!(hall&&s===dir)){
     b.sweep('cement',a,z,[[x,-.41,.3],[x,f,.7],[x,y,.4]],0x9a9d9d,1.8)
     for(const h of [.42,.71,3.84])b.sweep('steel',a,z,[[x+s*.015,h],[x+s*.015,h+.11]],0x494f53)
   }
@@ -213,8 +216,8 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     // The enamel leans out from the door heads up to the ceiling.
     const foot=f+2.94,lip=1.02
     const [enamel,plain]=fit.lining??[0xb9bcbe,false]
-    b.sweep('light',a,z,[[at(.31),foot,.8],[at(.42),foot+.1,.92],[at(lip),roof,1.06]],enamel)
-    if(plain)for(const d of marks(2.4))b.rod('light',b.coord(d,at(.44),foot+.1),b.coord(d,at(lip),roof-.01),.004,tint(enamel,.62),.02)
+    if(!hall)b.sweep('light',a,z,[[at(.31),foot,.8],[at(.42),foot+.1,.92],[at(lip),roof,1.06]],enamel)
+    if(plain&&!hall)for(const d of marks(2.4))b.rod('light',b.coord(d,at(.44),foot+.1),b.coord(d,at(lip),roof-.01),.004,tint(enamel,.62),.02)
     if(fit.row){
       b.sweep('steel',a,z,[[at(1.12),roof-.004],[at(1.12),roof-.05],[at(1.34),roof-.05],[at(1.34),roof-.004]],0x8d9194)
       b.sweep('strip',a,z,[[at(1.15),roof-.054],[at(1.31),roof-.054]],0xfafcfa)
@@ -259,7 +262,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       const lo=1.95,hi=w-1.2,points:ProfilePoint[]=[[lip,roof,1.02],[lo,roof,.95]]
       for(let i=0;i<=12;i++){
         const t=i/12
-        points.push([lo+(hi-lo)*t,roof+(i&&i<12?.1:0)+.92*Math.sin(PI*t),i%2?.98:1.2])
+        points.push([lo+(hi-lo)*t,roof+(i&&i<12?.1:0)+.92*Math.sin(PI*t),1.24-.46*Math.sin(PI*t)])
       }
       points.push([hi,roof,.95],[w,roof,.98]);return points
     }
@@ -289,6 +292,15 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     if(z>from+.2)ceiling(open,width,from,z)
     for(const d of marks(1.2))b.box('light',d,at((1.05+(fit.form?1.7:width))/2),roof-.004,(fit.form?.7:width-1.1),.008,.01,0x74787b)
     if(!fit.form)for(let u=2.2;u<open;u+=1.2)b.sweep('light',a,z,[[at(u),roof-.005],[at(u)+.012,roof-.005]],0x7c8083)
+    if(fit.form==='vault'){
+      // Shallow arch ribs across the vault, in shade on one edge: 521, 30571.
+      const arc=points.slice(2,-2),lit=tint(fit.ceiling,.98),shade=tint(fit.ceiling,.47)
+      for(const d of marks(1.7))if(!inWell(d,.3))for(let i=2;i<arc.length;i+=2){
+        const [p,q]=[arc[i-2],arc[i]],on=(o:number,[u,h]:ProfilePoint,low:number)=>b.coord(d+o,at(u),h-low)
+        b.quad('light',on(-.05,p,.05),on(.13,p,.05),on(.13,q,.05),on(-.05,q,.05),lit)
+        b.quad('light',on(-.05,p,.05),on(-.05,p,-.03),on(-.05,q,-.03),on(-.05,q,.05),shade)
+      }
+    }
     wallFace(x,-s,width)
     if(fit.form==='slats')for(let u=1.24;u<2.86;u+=.17){
       b.sweep('light',a,z,[[at(u),roof+.12,.5],[at(u),roof-.01],[at(u+.05),roof-.01],[at(u+.05),roof+.12,.5]],0x3a3d42)
@@ -521,11 +533,11 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     }
     b.box('paint',along(1.35),lane(1.37),(roof+top)/2,2.7,top-roof,.06,white)
     b.box('light',along((shaft+1.35)/2),lane(1.37),top,2.7,.04,shaft-1.35,0xa3a6a8)
-    const run=.3,rise=.163,steps=Math.min(20,Math.floor(shaft/run))
+    const run=.3,rise=.163,steps=Math.min(hall?32:20,Math.floor(shaft/run))
     const slope=Math.atan(rise/run),length=Math.hypot(run,rise)*steps
     for(let i=0;i<steps;i++){
       const h=rise*(i+1),t=(i+.5)*run
-      b.box('granite',along(t),lane(2.08),f+h/2,1.14,h,run+.002,0xcfcdc8)
+      b.box('light',along(t),lane(2.08),f+h/2,1.14,h,run+.002,i%2?0x8b8a85:0x93928c)
       b.box('paint',along(t-.13),lane(2.08),f+h+.002,1.14,.012,.04,0x55585a)
       for(const u of [.42,1.08]){
         b.box('rubber',along(t),lane(u),f+h/2,.62,h,run+.002,0x24272a)
@@ -618,7 +630,8 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
 
   /** Concrete or steel column with a dark plinth and the station plate. */
   function column(d:number,x:number,i:number,face=0,near=false){
-    const {r,base,style,exit,bare,ring}=fit.columns!,h=roof-f
+    const {r,base,style,exit,bare,ring}=fit.columns!,h=hall?2.95:roof-f
+    if(hall)b.pole('steel',d,x,f+h,r+.13,.15,0xb4b8ba)
     const color=near&&exit!==undefined?exit:fit.columns!.color
     const shaft=(key:string,y:number,extra:number,h:number,color:Parameters<typeof tint>[0])=>fit.columns!.square?
       b.box(key,d,x,y,(r+extra)*2,h,(r+extra)*2,color):b.pole(key,d,x,y,r+extra,h,color)
@@ -770,31 +783,25 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
   /** Island platform with central columns, stairs and two rows of light. */
   function isle(left:number,right:number){
     const centre=(left+right)/2,half=(right-left)/2,span=half-1.02
-    const coffer=fit.form==='coffer',high=coffer?roof+.45:roof
     const slab=(lo:number,hi:number,from:number,to:number)=>b.sweep('light',from,to,
-      [[centre+lo,high,1.02],[centre+(lo+hi)/2,high,.92],[centre+hi,high,1.02]],tint(fit.ceiling,coffer?.42:.78),1,.8,undefined,
+      [[centre+lo,roof,1.02],[centre+(lo+hi)/2,roof,.92],[centre+hi,roof,1.02]],tint(fit.ceiling,.78),1,.8,undefined,
       d=>.96-.05*Math.cos((d-mid)*PI/1.6))
-    slab(-span,-1.5,a,z);slab(1.5,span,a,z)
-    let from=a
-    for(const [q,e,l] of flights.toSorted((p,o)=>p[0]-o[0])){
-      const [lo,hi]=[q+e*1.35,q+e*l].sort((p,o)=>p-o)
-      slab(-1.5,1.5,from,lo);from=hi
-    }
-    slab(-1.5,1.5,from,z)
-    if(coffer){
-      // Waffle slab of fair-faced concrete, with a lamp in every other cell.
-      for(const s of [-1,1])b.sweep('light',a,z,[[centre+s*span,high],[centre+s*span,roof]],tint(fit.ceiling,.6))
-      for(let u=-span;u<span+.1;u+=span/3)if(Math.abs(u)>1.6)
-        b.sweep('light',a,z,[[centre+u-.17,roof+.4,.5],[centre+u-.12,roof],[centre+u+.12,roof],[centre+u+.17,roof+.4,.5]],tint(fit.ceiling,.68))
-      for(const d of marks(1.35)){
-        if(!inWell(d,-1))b.box('light',d,centre,roof+.2,span*2,.4,.26,tint(fit.ceiling,.62))
-        else for(const s of [-1,1])b.box('light',d,centre+s*(1.5+span)/2,roof+.2,span-1.5,.4,.26,tint(fit.ceiling,.62))
+    if(hall)terminalHall({b,st,aprons,labels,a,z,f,gap:left+right},roof,
+      flights.map(([q,e,l])=>[(q+e*1.35-mid)*dir,(q+e*l-mid)*dir].sort((p,o)=>p-o) as [number,number]),centre)
+    else{
+      slab(-span,-1.5,a,z);slab(1.5,span,a,z)
+      let from=a
+      for(const [q,e,l] of flights.toSorted((p,o)=>p[0]-o[0])){
+        const [lo,hi]=[q+e*1.35,q+e*l].sort((p,o)=>p-o)
+        slab(-1.5,1.5,from,lo);from=hi
       }
-    }else for(const d of marks(1.35))if(!inWell(d,-1.3))b.box('light',d,centre,roof-.004,span*2,.008,.012,tint(fit.ceiling,.5))
+      slab(-1.5,1.5,from,z)
+      for(const d of marks(1.35))if(!inWell(d,-1.3))b.box('light',d,centre,roof-.004,span*2,.008,.012,tint(fit.ceiling,.5))
+    }
     for(const s of [-1,1]){
       const at=(u:number)=>centre+s*(half-u)
       for(const [row,kind,pitch] of fit.lights)for(const d of marks(pitch,pitch/2)){
-        if(row>=half-1.5&&inWell(d,-1))continue
+        if(row>=half-1.5&&inWell(d,-1)||open(d,.2))continue
         if(kind==='spot'){
           b.pole('steel',d,at(row),roof+.02,.15,.08,0x8f9395)
           b.pole('lamp',d,at(row),roof-.03,.115,.02,0xfffaf0)
@@ -805,8 +812,8 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
         b.box('strip',d,at(row),roof-.02,w,.014,l,0xfafcfa)
       }
       const u=fit.arcade?1.5:2.2
-      for(const d of marks(26,-6))hang(d,at(u),labels.led,2.1,.59)
-      for(const d of marks(26,7))hang(d,at(u),s<0===dir>0?labels.platform:labels.farPlatform??labels.platform,2.3,.46)
+      for(const d of marks(26,-6))if(!open(d))hang(d,at(u),labels.led,2.1,.59)
+      for(const d of marks(26,7))if(!open(d))hang(d,at(u),s<0===dir>0?labels.platform:labels.farPlatform??labels.platform,2.3,.46)
     }
     for(const [i,d] of marks(fit.columns!.pitch,fit.columns!.pitch/2).entries()){
       if(inWell(d,fit.columns!.r+.5)||fit.arcade&&Math.abs(d-mid)<12.6)continue
