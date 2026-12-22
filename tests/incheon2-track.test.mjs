@@ -5,7 +5,7 @@ import {departure} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
 import {Batch} from '../src/scene/geometry.ts'
 import {twinBores,inTwinBore} from '../src/scene/twin-bore.ts'
-import {centreWalk,slabLine,slabParapet,slabTrack} from '../src/scene/incheon2-track.ts'
+import {centreWalk,onPiers,slabLine,slabParapet,slabTrack} from '../src/scene/incheon2-track.ts'
 import {gapAt} from '../src/scene/way.ts'
 
 function course(line,dir=1){
@@ -88,4 +88,24 @@ test('the Seohae Line runs in a vault from Sosa to Wonsi, clear of the open stre
     return bores.length
   })
   assert.deepEqual(lists,[10,10])
+})
+
+test('the walk on piers with one long handrail covers the same stretch both ways and clears the trains',()=>{
+  const spans=[1,-1].map(dir=>{
+    const c=course('Kb',dir),half=c.line.train.width/2,on=[]
+    for(let d=0;d<c.length;d+=20)if(onPiers(c,d))on.push(dir===1?d:c.length-d)
+    const st=c.stations.find(s=>s.stop.code==='I208'),at=st.d-dir*300,gap=d=>gapAt(c,d)
+    const {poles,boxes,sweeps}=record(c,b=>{centreWalk(b,at-20,at+20);slabParapet(b,at-20,at+20,-Math.sign(gap(at)),()=>0)})
+    assert.ok(poles.length>10&&boxes.length>10)
+    for(const [,d,x,,r] of poles){
+      for(const axis of [0,gap(d)])assert.ok(Math.abs(x-axis)-r>half+.25)
+      // On the side of the road towards Geomdan Oryu.
+      assert.equal(Math.sign(x-gap(d)/2),dir*Math.sign(gap(d)))
+    }
+    for(const [key,a,,profile,color,,,shift] of sweeps)for(const [x,y] of profile)
+      for(const axis of [0,gap(a)])if(y>.2)assert.ok(Math.abs(x+shift(a)-axis)>half+.25,key+' '+color)
+    return [Math.min(...on),Math.max(...on)]
+  })
+  for(const i of [0,1])assert.ok(Math.abs(spans[0][i]-spans[1][i])<100)
+  assert.ok(spans[0][1]-spans[0][0]>1500&&spans[0][1]-spans[0][0]<3500)
 })

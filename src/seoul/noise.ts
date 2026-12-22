@@ -141,8 +141,11 @@ export const sections={
   foldedClear:onParapet([[1.87,0x8a7c5c,'smoke'],[3,0xf2efe6,'slats']],0xaeb1ae),
   foldedPale:onParapet([[1.87,0xbcbfc0],[3,0xf2efe6,'slats']],0xaeb1ae),
   topMesh:section([[2.24,0xa09b93],[3.5,0x65846d,'mesh']],0x70786f,3),
-  skyGlass:section([[2.52,0x86b1c0,'glass'],[4.36,0x94c5d6,'glass'],[4.88,0x83aab5,'glass']],0x818d91,2.5,.3,.61),
-  greyBands:section([[2.28,0xcacbc6],[2.49,0x868887],[4.4,0xc4c5c1]],0x898d8e,3),
+  // Heights of these three were read against the rail gauge in the front view.
+  // Two rows of milky panes, and a clear one leaning in on top.
+  skyGlass:section([[1.85,0xc0d3d4,'pane'],[2.85,0xa3cec9,'pane'],[3.4,0xc3d0d2,'glass']],0x818d91,2.5,.3,.61),
+  greyBands:section([[1.52,0xcacbc6],[1.68,0x868887],[2.9,0xc4c5c1]],0x898d8e,3),
+  greyLow:section([[1.75,0xc4c5c1]],0x898d8e,3),
   grey:section([[3.18,0xb8b6ac]]),
   sand:section([[4.15,0xc5af91]]),
   tan:section([[1.7,0xb3a496,'vertical'],[3.4,0xb3a496,'vertical']],0x8b8176,2),

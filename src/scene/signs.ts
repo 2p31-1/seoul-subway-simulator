@@ -536,7 +536,7 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
       text(p,stop.name,x,i%2?96:44,17,stop.code===code?'#b72718':ink,step*1.9)
     })
   }):undefined
-  const farHeader=nine?.farHeader??(kh||dangsan||ko?.directional||line.code==='Kg'||line.code.startsWith('Ko')?doorHeader('farHeader',next,prev):header)
+  const farHeader=nine?.farHeader??(kh||dangsan||ko?.directional||line.code==='Kg'||line.code.startsWith('Ko')||(line.code==='Ka'||line.code==='Ki')&&!st.outside||line.code==='Kb'?doorHeader('farHeader',next,prev):header)
   const gangnamGuide=gangnam&&ko?make('gangnamGuide',1280,256,p=>ko.gangnamGuide(p,c.dir,toward)):undefined
   const transferDown=c.line.code==='K8'&&['811','820'].includes(code)&&ko?make('transferDown',1536,256,p=>ko.transferDown(p)):undefined
   const wayfinding=kh&&st.outside?[0,1,2,3].map(i=>make('direction'+i,1024,192,(p,w,h)=>{

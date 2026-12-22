@@ -145,6 +145,8 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
     k.box('steel',d,x,f+1.04,.062,.062,l,metal)
   }
   const headerTrim=gtx?0xb36fae:shin?0xd3d5d4:gold?0xd9a035:maglev?0xb3b9be:transfer||jungang?0x76bdae:b.course.line.code==='Ki'&&st.outside&&id==='S11'?0x45bfa0:b.course.line.code==='Ki'&&(!st.outside||id==='S12')?0xa2d532:hongdae?0x43a5a1:b.course.line.code==='Ke'&&st.stop.code==='A06'?0x5cb6dc:charcoal?0x54575c:
+    // Incheon Line 1 has no blue line at the stations of 2009 and 2025.
+    b.course.line.code==='Ka'&&id>'I132'?0x8f8886:b.course.line.code==='Ka'&&id<'I110'?0xb9bdc0:
     airport?['A09','A10','A11'].includes(st.stop.code)?0x3f8fc4:0x9b9fa3:
     st.stop.code==='K245'?0xe6a62d:st.stop.code==='443'?0x52abc8:st.stop.code==='141'?0x1a317b:undefined
   // The Suin section has an orange stripe. Choji keeps the blue of Line 4.
