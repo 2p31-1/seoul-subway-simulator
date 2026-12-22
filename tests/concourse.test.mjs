@@ -7,6 +7,7 @@ import {Course} from '../src/course.ts'
 import {Station} from '../src/scene/station.ts'
 import {Passages} from '../src/scene/passages.ts'
 import {Batch} from '../src/scene/geometry.ts'
+import {crownOval,crowns,inOval} from '../src/scene/stations/hall-crown.ts'
 import {buildHall,buried,exitNumbers,mouthRun,mouthWidth,stationHall} from '../src/scene/concourse.ts'
 
 const net=seoulNetwork(db)
@@ -44,6 +45,24 @@ test('halls of Lines 7 and 8 open over the stairs and escalators of the near pla
     // The hole stays inside the hall and leaves out no step or belt.
     assert.ok(x-width/2-.11>hall.left,name)
     assert.ok(x-width/2-.11<=Math.max(axis-span/2,m.wall+.02)&&x+width/2>=axis+span/2-1e-9,name)
+  }
+})
+test('the Byeollae extension has ovals, a disc and hoops over the open area',()=>{
+  for(const dir of [1,-1])for(const [name,kind] of [['별내','louver'],['다산','halo'],['동구릉','drop'],['암사역사공원','rings']]){
+    const {hall,m}=visit('K8',name,dir),o=crownOval(kind,hall.gate,hall.z,hall.left,hall.right),top=hall.y+2.95
+    assert.ok(o.x-o.rx>hall.left+1&&o.d-o.rd>hall.gate+2&&o.d+o.rd<hall.z-1.8,name)
+    const kit={material:()=>({}),has:()=>true,ownSign(){},sign(){}},b=new Batch(m.c,kit),posts=[],lid=[],low=[]
+    const pole=b.pole.bind(b),sweep=b.sweep.bind(b)
+    b.pole=(k,d,x,y,r,h,c)=>{if(h>2.5)posts.push([d,x,y+h/2]);if(k==='lamp')low.push(y);pole(k,d,x,y,r,h,c)}
+    b.sweep=(k,u,v,p,...rest)=>{if(k==='ceiling-panel'&&p.every(q=>Math.abs(q[1]-top)<.001))lid.push([u,v,...p.map(q=>q[0])]);sweep(k,u,v,p,...rest)}
+    buildHall(b,m.st,hall,m.dress(),m.labels)
+    const inside=posts.filter(([d,x])=>inOval(o,d,x)),open=kind==='louver'||kind==='halo'
+    if(kind!=='rings')assert.equal(inside.length,kind==='louver'?0:1,name)
+    // Columns end at the ceiling above them, and no panel hides the oval.
+    for(const [,,h] of inside)assert.ok(Math.abs(h-top-(kind==='halo'?.28:0))<.001,name)
+    const over=lid.some(([u,v,l,r])=>[0,.3,.6,.9].some(t=>[-1,1].some(s=>{const d=o.d,x=o.x+s*t*o.rx;return d>u&&d<v&&x>l&&x<r})))
+    assert.equal(over,!open,name)
+    assert.ok(low.every(h=>h>hall.y+2.4),name)
   }
 })
 test('one pair of flights at a Line 9 station leads on to a hall, both ways',()=>{
@@ -108,8 +127,11 @@ test('colours of halls name real stations once',()=>{
     assert.ok(lines.some(([k,l])=>k.startsWith(route)&&l.stops.some(s=>s.code===id)),route+'/'+id)
     assert.ok(!seen.has(route+id));seen.add(route+id)
     for(const [k,v] of Object.entries(paint)){
+      if(k==='column'){assert.ok(['round','square'].includes(v));continue}
+      if(k==='shell'){assert.ok(['tile','panel'].includes(v));continue}
+      if(k==='crown'){assert.ok(crowns.includes(v));continue}
       if(k==='pattern'){assert.ok(['cross','grid','check','dash'].includes(v));continue}
-      assert.ok(['wall','floor','inlay','post','stripe','ceiling','booth','door','dado'].includes(k));if(k!=='booth'||v!=='none')assert.match(v,/^#[0-9a-f]{6}$/)
+      assert.ok(['wall','floor','inlay','post','stripe','ceiling','booth','door','dado','crownColor'].includes(k));if(k!=='booth'||v!=='none')assert.match(v,/^#[0-9a-f]{6}$/)
     }
   }
 })

@@ -27,6 +27,18 @@
 
 안내판의 글과 출구 번호는 역 자료에서 만든다. 광고는 기존의 가상 광고를 쓴다.
 
+## 별내선 대합실 천장
+2024년에 연 여섯 역 가운데 다섯 역은 바깥 구역 천장에 큰 모양이 하나씩 있다(`crown`, `src/scene/stations/hall-crown.ts`). 모양은 사진에서 보았고 크기와 자리는 추정이다.
+
+| 값 | 모양 | 역과 사진 |
+|---|---|---|
+| louver | 파란 긴 살과 짧은 형광등이 든 큰 타원 | 별내([1](https://mediahub.seoul.go.kr/archives/2011952), [2](https://m.blog.naver.com/digmon2001/223615555863)) |
+| halo | 테두리에 빛이 도는 타원 우물천장. 다산은 안쪽이 푸른 회색 | 다산([1](https://mediahub.seoul.go.kr/archives/2011952), [2](https://m.blog.naver.com/qkrtmdwns0x/223549812739)), 장자호수공원([1](https://mediahub.seoul.go.kr/archives/2011952), [2](https://m.blog.naver.com/qkrtmdwns0x/223543796251)) |
+| drop | 가운데 기둥 머리를 감싼 원판에 매입등이 여러 줄 | 동구릉([1](https://mediahub.seoul.go.kr/archives/2011952), [2](https://mediahub.seoul.go.kr/archives/2011979)) |
+| rings | 드러난 검은 천장 아래 둥근 고리등 | 암사역사공원([1](https://mediahub.seoul.go.kr/archives/2011952), [2](https://m.blog.naver.com/qkrtmdwns0x/223543791230)) |
+
+장자호수공원은 땅이 얕아 대합실이 나오지 않는다(위 `buried()`). 구리는 이런 모양을 사진에서 찾지 못했다.
+
 ## 역별 자료
 `concourse.json` 한 줄은 `route`, `ids`와 색(`wall`, `floor`, `inlay`, `post`, `stripe`, `ceiling`, `booth`, `door`, `dado`), `pattern`(`cross`, `grid`, `check`, `dash`)이다. `door`는 역무실 문, `dado`는 벽과 기둥 아래쪽 1.2 m에 두른 돌의 색이다. 둥근 안내소가 없는 역은 `booth`에 `none`을 적는다. 적지 않은 값은 승강장 자료를 따른다. 1~9호선, 수인분당선, 인천1호선 274역의 값은 답사 사진을 보고 눈으로 적었다. 3·4호선은 약수만 대합실 사진을 찾지 못해 승강장 색을 따른다. 불광의 주황 기둥, 동대입구의 벽돌 벽과 황토 타일 바닥, 안국의 벽돌 벽, 평촌의 작은 검은 돌이 여기에 들어 있다. 모양은 공용이라 고속터미널·대청·도곡의 두 층 홀, 오남의 원형 천장, 진접의 유리 돔은 아직 없다. 3·4호선과 5·6호선 37역 밖의 역은 대합실 사진을 한 장씩만 보았다. 조명에 따라 색이 치우쳤을 수 있고, 같은 역 안에서도 자리마다 다른 색은 담지 못한다.
 
