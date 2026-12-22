@@ -1,5 +1,5 @@
 import type {Platform} from '../../course.ts'
-import {type Batch,type ProfilePoint} from '../geometry.ts'
+import {HALF,type Batch,type ProfilePoint} from '../geometry.ts'
 import {gapAt,sidingAt} from '../way.ts'
 import {supports,suspension} from '../catenary.ts'
 import {platformEnd} from '../turnout.ts'
@@ -333,7 +333,7 @@ export function canopies(b:Batch,st:Platform,aprons:Apron[],a:number,z:number,f:
 }
 
 // Glass waiting rooms on the island and side platforms (2010s fit-out).
-function waitingRoom(b:Batch,d:number,x:number,f:number,color:number){
+export function waitingRoom(b:Batch,d:number,x:number,f:number,color:number){
   const w=2.02,l=5.2,h=2.35
   for(const s of [-1,1]){
     b.box('glass',d,x+s*w/2,f+h/2,.03,h,l,color)
@@ -344,6 +344,18 @@ function waitingRoom(b:Batch,d:number,x:number,f:number,color:number){
   b.box('base',d,x,f+h+.21,w+.16,.42,l+.16,0x343b43)
   for(let j=0;j<3;j++)b.box('steel',d,x,f+h+.08+j*.13,w+.19,.025,l+.19,0x5a626a)
   b.box('lamp',d,x,f+h-.03,.2,.03,l-.9,0xdce8f9)
+}
+
+// Drink and snack machines side by side, without the operators' marks.
+export function vendors(b:Batch,d:number,x:number,f:number,s:number){
+  for(const [o,color] of [[-.62,0x2f7d4b],[.62,0xd9d5bf]] as const){
+    b.box('paint',d+o,x,f+.93,.78,1.84,1.14,color)
+    b.box('light',d+o-.12,x+s*.395,f+1.24,.02,.98,.74,0xdfe6e4)
+    for(let i=0;i<3;i++)b.box('base',d+o-.12,x+s*.408,f+.98+.29*i,.012,.13,.66,[0x9c4a3f,0x4a7f9c,0xb98f3e][i])
+    b.box('rubber',d+o-.12,x+s*.4,f+.4,.02,.2,.62,0x22262a)
+    b.box('rubber',d+o+.42,x+s*.4,f+1.15,.02,.5,.18,0x2e3338)
+  }
+  b.face('shadow',d,x,f+.03,1.5,3.2,0,0xffffff,-HALF)
 }
 
 // Geumchon: blue louvres on steel posts behind the loop tracks.

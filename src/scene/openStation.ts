@@ -37,7 +37,7 @@ import {gyeonggangStation,hallHeight} from './gyeonggang.ts'
 import {platformAccess,platformEnd} from './turnout.ts'
 import {stationHouses} from './stations/houses.ts'
 import {sinchonCeiling,sinchonHall,sinchonStation} from './stations/sinchon.ts'
-import {canopies,canopyWires,pairOffset,stationRoof} from './stations/canopies.ts'
+import {canopies,canopyWires,pairOffset,stationRoof,vendors,waitingRoom} from './stations/canopies.ts'
 import {uLineEave,uLineHall,uLineRoof} from './stations/uline.ts'
 import {hannamHanger,hannamInset,hannamShed,hannamStation} from './stations/hannam.ts'
 
@@ -396,8 +396,12 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
     }else if(fence&&!skylight&&!campus&&!bosan&&!windowWall(b,st,fence<0?left:right,fence,a,z,f,own?.wall??(light?uLineEave:roof),survey.tile)){
       const x=fence<0?left:right
       b.sweep('cement',a,z,[[x,-1.3,.5],[x,f+.32],[x-fence*.16,f+.32],[x-fence*.16,f]],0x9b9c98,2)
-      for(const h of [.52,.89,1.27])b.sweep('steel',a,z,[[x,f+h],[x,f+h+.042],[x-fence*.062,f+h+.042]],0x858d93)
+      // Ichon and Eungbong have upright bars between two rails.
+      const bars=b.course.line.code==='Kc'&&['K111','K115'].includes(st.stop.code)
+      for(const h of bars?[.42,1.27]:[.52,.89,1.27])b.sweep('steel',a,z,[[x,f+h],[x,f+h+.042],[x-fence*.062,f+h+.042]],0x858d93)
       for(let d=a;d<z;d+=1.8)b.box('steel',d,x,f+.8,.091,1.12,.063,0x8d9499)
+      if(bars)for(let d=a+.15;d<z;d+=.15)
+        b.quad('steel',b.coord(d-.012,x,f+.44),b.coord(d+.012,x,f+.44),b.coord(d+.012,x,f+1.29),b.coord(d-.012,x,f+1.29),0xaeb4b8)
     }
     const exposed=!arch&&!suin&&!hub&&railwayOpen(b.course.line.code)&&!survey.mesh&&!survey.louver&&!coveredStops.has(st.stop.name)
     const span=w+(gyeonggang||gyeongui?1.23:noryangjin&&fence===b.course.dir?0:.68)
@@ -446,13 +450,14 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         if(grid){
           // Pale panels between flat grey strips.
           const strips=Math.round(span/1.75),u=span/strips,n=Math.round((end-start)/1.9),l=(end-start)/n
+          b.sweep('base',start,end,[[center+span/2,roof-.008,4],[center-span/2,roof-.008,4]],0xd8d4ca)
           for(let j=1;j<strips;j++){
             const x=center-span/2+j*u
-            b.sweep('base',start,end,[[x+.15,roof-.012],[x-.15,roof-.012]],0x787a79)
+            b.sweep('base',start,end,[[x+.15,roof-.012,3.4],[x-.15,roof-.012,3.4]],0x787a79)
           }
           for(let j=0;j<n;j++){
             const d=start+(j+.5)*l
-            b.sweep('base',d-.15,d+.15,[[center+span/2,roof-.016],[center-span/2,roof-.016]],0x787a79)
+            b.sweep('base',d-.15,d+.15,[[center+span/2,roof-.016,3.4],[center-span/2,roof-.016,3.4]],0x787a79)
           }
         }
         // Ceiling strips stop at the stairwell cutout. The spacing is
@@ -641,6 +646,12 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         }
       }
       if(stairBay||i===bays-1)continue
+      if(b.course.line.code==='Kc'&&['K112','K113','K115'].includes(st.stop.code)&&Math.abs(d+pitch/2-access)>13){
+        // Glass waiting room and drink machines, photographed on each
+        // platform. Their places along it are estimates.
+        if(i===5)waitingRoom(b,d+pitch/2,center,f,0xa8bcc0)
+        if(i===bays-7)vendors(b,d+pitch/2,center+(fence?fence*(w/2-.75):0),f,fence?-fence:side)
+      }
       const mid=d+pitch/2
       // U Line stations are named on the columns and door heads only.
       if(i%3===0&&!uline){
