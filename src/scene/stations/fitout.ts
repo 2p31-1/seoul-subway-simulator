@@ -348,6 +348,10 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     hang(along(.9),lane(1.6),labels.exit,2.2,.4)
     // Panelled back of the shaft.
     b.box('paint',along(shaft),lane(1.37),(f+top)/2,2.7,top-f,.06,tint(fit.wall,1.62))
+    const [,course]=fit.panel
+    for(let h=course;h<roof-f-.2;h+=course)b.box('base',along(shaft),lane(1.37),f+h,2.708,.012,.068,joint)
+    for(const u of [.47,1.37,2.27])b.box('base',along(shaft),lane(u),(f+roof)/2,.012,roof-f,.068,joint)
+    b.box('base',along(shaft),lane(1.37),f+fit.skirt/2,2.72,fit.skirt,.085,0x303337)
   }
 
   /** Black sign case on two black hangers. */
