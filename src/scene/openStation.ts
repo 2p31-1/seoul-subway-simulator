@@ -616,7 +616,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         b.face(labels.pole,d,x-fence*.232,f+1.72,.34,1.24,-fence*HALF)
       }
       const croft=undercroft(b.course,st),off=Math.abs(d-access)
-      const xs=croft&&off>6.1&&off<croft+.3||coffers||lantern||light||uline||bosan||galmae||cheonmasan||own?.wallPosts||(own?.lattice||own?.tubes||own?.twin)&&!stairBay?[]:stairBay||paired?[center-offset,center+offset]:[center]
+      const xs=croft&&off>6.1&&off<croft+.3||coffers||lantern||light||uline||bosan||galmae||cheonmasan||own?.wallPosts||(own?.lattice||own?.tubes||own?.twin||own?.mast)&&!stairBay?[]:stairBay||paired?[center-offset,center+offset]:[center]
       for(const x of xs){
         const r=hub?.38:seongsu?.246:.192
         if(seongsu){
