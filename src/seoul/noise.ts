@@ -8,7 +8,7 @@ import {riverside,viaduct} from './noise-w5.ts'
 
 // Metres above rail, RGB, facing. Dimensions, pitch and paint are visual
 // estimates, not construction drawings. A bend starts at the last transom.
-type Panel=[top:number,rgb:number,face?:'glass'|'vertical'|'cast'|'mesh'|'corrugated'|'slab'|'pane'|'bars'|'creeper'|'smoke'|'slats']
+type Panel=[top:number,rgb:number,face?:'glass'|'vertical'|'cast'|'mesh'|'corrugated'|'slab'|'pane'|'bars'|'rails'|'creeper'|'smoke'|'slats']
 type Point=[out:number,y:number,light:number]
 type Strip=[material:string,rgb:number,points:Point[]]
 // ngVqFz-l5hg 00:12–19, 00:52. Dedicated bridge panels, numbered
@@ -68,6 +68,10 @@ function section(panels:Panel[],post=0x737c7b,pitch=3,bend=0,foot=.28){
       // Upright bars only, between a low and a top rail.
       rail(bottom+.12,.024,.045)
       ribs.push([bottom+.12,end,lean(bottom),lean(end)])
+    }else if(face==='rails'){
+      // Thin tubes only, evenly spaced under the top rail.
+      const n=Math.max(1,Math.round(height/.42))
+      for(let i=0;i<n;i++)rail(bottom+height*i/n+.05,.024,.045)
     }else if(face==='mesh'){
       for(let y=bottom;y<end;y+=.13)strips.push(['steel',color,[[lean(y),y,.64],[lean(y+.021),y+.021,1]]])
       ribs.push([bottom,end,lean(bottom),lean(end)])
@@ -189,10 +193,16 @@ export const sections={
   // Creeper over a tall screen, and over a chain-link fence (Seobinggo).
   ivyWall:section([[4.9,0xffffff,'creeper']],0x4d5a3c,5),
   ivyFence:section([[1.7,0xffffff,'creeper']],0x55653f,5,0,-.42),
+  ivyBank:section([[2.3,0xffffff,'creeper']],0x55653f,5,0,-.42),
+  twinRail:section([[.72,0xb6bcbd,'rails']],0xa9b0b1,2,0,-.12),
+  whiteRail:section([[.22,0xe3e6e2],[1.4,0xe9ebe8,'rails']],0xe3e6e2,2.5,0,-.42),
   lowFence:section([[1.6,0x5f8068,'mesh']],0x70876f,2.5,0,-.42),
   bars:section([[1.05,0x9a9f9f,'bars']],0x8b9090,2,0,-.2),
   ivy:section([[2.95,0xffffff,'creeper']],0x55653f,2.5),
-  plank:section([[2.72,0xaca89b,'vertical'],[3.1,0xb7b3a6,'vertical']],0x9b988d,2.5,.2),
+  plank:section([[3.02,0xaca89b,'vertical'],[3.42,0xb7b3a6,'vertical']],0x9b988d,2.5,.2),
+  plankGreen:section([[2.3,0xb3b0a4,'vertical'],[2.52,0x79bd93,'vertical'],[3.42,0xb3b0a4,'vertical']],0x9b988d,2.5),
+  creamGreen:section([[2.25,0xd3d5c2,'vertical'],[2.62,0x8bcb7a,'vertical'],[3.42,0xd3d5c2,'vertical']],0xb9bdac,2.5),
+  greenShed:section([[3.2,0x2b8574,'vertical'],[3.44,0x37907f]],0x256f62,5),
   mosaic:section([[1.64,0x85aa70],[2.51,0xc9c7a4],[4.15,0x8fbfc5]],0x50585b,2),
   ansanBands:section([[.62,0xb4b5af],[.84,0x86d8c6],[1.02,0xa3e0b0],[1.24,0xd6eaa6],[1.5,0x9fd070],[1.66,0xdfe9cf],[1.8,0xa4a8a6]],0x9da2a1,2.5),
   mesh:section([[2.3,0x899192,'mesh']],0x666f72,2.5),

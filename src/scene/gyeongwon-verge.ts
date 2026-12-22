@@ -10,7 +10,7 @@ import {gweParked} from './gyeongwon-station.ts'
 // Window observations Xvh-pNZYm0U 5–75 s, Xh5pBU8MKYw 3:46–7:53,
 // csWeFl3leX8 0:10–0:50. Endpoints and seasonal cover are estimates.
 // Each distance is signed from the station centre toward Wangsimni.
-type Verge={code:string,start:number,end:number,side:number,offset?:number,wall?:'stripe'|'light'|'blue'|'screen'|'mesh',dense?:boolean,wood?:boolean,meadow?:boolean,brush?:boolean}
+type Verge={code:string,start:number,end:number,side:number,offset?:number,wall?:'stripe'|'light'|'blue'|'screen'|'mesh',dense?:boolean,wood?:boolean,meadow?:boolean,brush?:boolean,climb?:number,planes?:boolean,crest?:boolean}
 const workFence=14.6
 const strips:Verge[]=[
   {code:'K110',start:495,end:616,side:-1,dense:true},
@@ -18,6 +18,8 @@ const strips:Verge[]=[
   {code:'K110',start:679,end:876,side:1,dense:true},
   {code:'K110',start:685,end:871,side:-1},
   {code:'K111',start:-973,end:-120,side:1,dense:true},
+  // Overgrown bank up to the window sill, a green fence on top (59637-59644).
+  {code:'K111',start:-640,end:-195,side:1,crest:true},
   {code:'K111',start:-987,end:-184,side:-1,dense:true},
   {code:'K111',start:113,end:702,side:-1,dense:true},
   {code:'K111',start:119,end:259,side:1,wall:'light'},
@@ -31,13 +33,20 @@ const strips:Verge[]=[
   {code:'K112',start:-76,end:84,side:1,offset:36.1},
   {code:'K112',start:183,end:294,side:1,offset:36.8,wall:'blue'},
   {code:'K112',start:318,end:452,side:-1},
+  // Grass from the ballast on and thick scrub behind (59678, 59679).
+  {code:'K112',start:300,end:528,side:1,meadow:true,dense:true},
   {code:'K112',start:528,end:886,side:1,dense:true},
   {code:'K112',start:925,end:1141,side:1},
   {code:'K113',start:-1072,end:-132,side:1,dense:true},
   {code:'K113',start:-911,end:-174,side:-1},
   // Undergrowth climbs the foot of the riverside road wall (59692, 59693).
   {code:'K113',start:-560,end:-370,side:1,brush:true},
+  // Creeper that swells over the top of its fence (59687, 59688, 59707).
+  {code:'K113',start:-1078,end:-726,side:1,climb:.75},
+  {code:'K113',start:130,end:425,side:1,climb:.15},
   {code:'K114',start:800,end:1400,side:1,meadow:true,dense:true},
+  // Plane trees close the view of the river (59739, 59740).
+  {code:'K115',start:-400,end:-235,side:1,meadow:true,planes:true},
   {code:'K115',start:178,end:705,side:1,wall:'stripe',dense:true},
   {code:'K115',start:176,end:667,side:-1,dense:true}
 ]
@@ -136,6 +145,21 @@ function vegetation(b:Batch,st:Platform,strip:Verge,a:number,z:number){
       }
     }
   }
+  if(strip.crest){
+    const ramp=(d:number)=>Math.min(1,Math.max(.05,Math.min(along(d)-strip.start,strip.end-along(d))/25))
+    const x=(d:number)=>outer(d)+sign*2.7
+    const rise=(d:number,_:number,y:number)=>y<=-.6?y:-.6+(y+.6)*ramp(d)
+    const bank:[number,number][]=[[0,-.6],[sign*2.2,.5],[sign*5.4,1.7],[sign*8,1.7],[sign*9.5,-1]]
+    b.sweep('base',lo,hi,sign>0?bank:bank.reverse(),0x4d5a34,3,4,x,undefined,false,undefined,st.d,rise)
+    const f=(d:number)=>outer(d)+sign*9.2
+    for(let y=1.75;y<3.2;y+=.12)b.sweep('steel',lo,hi,[[0,y],[0,y+.03]],0x4fa07c,2,6,f,undefined,false,undefined,st.d,rise)
+    for(let y=1.75;y<3.2;y+=.12)b.sweep('steel',lo,hi,[[0,y+.03],[0,y]],0x4fa07c,2,6,f,undefined,false,undefined,st.d,rise)
+    const start=Math.min(along(lo),along(hi))
+    for(let j=Math.ceil(start/2.5);j*2.5<=start+hi-lo;j++){
+      const d=st.d+s*j*2.5,y=rise(d,0,2.4)
+      if(d>=lo&&d<hi)b.box('steel',d,f(d),y,.07,1.6,.07,0x3f8f6c)
+    }
+  }
   const low=Math.min(along(lo),along(hi)),high=Math.max(along(lo),along(hi))
   const thick=!!strip.dense
   for(let n=Math.floor(low);n<=high;n++){
@@ -143,6 +167,23 @@ function vegetation(b:Batch,st:Platform,strip:Verge,a:number,z:number){
     const d=st.d+s*(n+rng())
     if(d<lo||d>=hi)continue
     const patch=.47+.27*Math.sin(n*.157)+.24*Math.sin(n*.43)+.11*Math.cos(n*.84)
+    if(strip.crest){
+      const u=along(d),k=Math.min(1,Math.max(.05,Math.min(u-strip.start,strip.end-u)/25))
+      for(const [o,y] of [[3.3,-.4],[4.9,.4],[6.7,1.2],[8.2,1.6]]){
+        if(rng()<.22)continue
+        const p=b.coord(d+rng(),outer(d)+sign*(o+rng()*.8),-.6+(y+.35)*k)
+        tree(b,p.x,p.y,p.z,.8+rng()**2*1.1,rng,1.7+rng()*1.2,true)
+      }
+      for(let k=0;k<3;k++)grassClump(b,d+.3*k,outer(d)+sign*(2.45+rng()*.6),-.6,.25+rng()*.4,rng)
+      continue
+    }
+    if(strip.climb!==undefined){
+      if(n%3===2)continue
+      const p=b.coord(d,outer(d)+sign*(3.2+rng()*.25),strip.climb)
+      tree(b,p.x,p.y,p.z,1.35+rng()**2*1.1,rng,1.9+rng()*.9,true)
+      for(let k=0;k<2;k++)grassClump(b,d+.4*k,outer(d)+sign*(2.5+rng()*.35),-.5,.3+rng()*.4,rng)
+      continue
+    }
     if(strip.brush){
       for(const k of [0,.5]){
         const p=b.coord(d+k,outer(d)+sign*(2.72+rng()*.2),-.62)
@@ -176,6 +217,7 @@ function vegetation(b:Batch,st:Platform,strip:Verge,a:number,z:number){
       if(n%3===0)plant(8.6+rng()*2,6.4+rng()*3,5.2+rng()*2.4,true)
       if(n%4===0)plant(12+rng()*3,9+rng()*4,6.4+rng()*2.6,true)
     }
+    if(strip.planes&&n%4===0)plant(9.4+rng()*2.4,10.5+rng()*3.4,6.8+rng()*2.2,true)
     // Tall grass with white umbels between Oksu and Eungbong.
     if(strip.meadow)for(let k=0;k<3;k++){
       const o=3.4+rng()*4.4

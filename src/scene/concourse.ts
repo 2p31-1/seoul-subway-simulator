@@ -1,3 +1,4 @@
+import * as T from 'three'
 import type {Course,Platform} from '../course.ts'
 import {Batch,HALF,PI,type ProfilePoint} from './geometry.ts'
 import {canvasMap} from './materials.ts'
@@ -34,11 +35,19 @@ export type Hall={
    * the other side. */
   moving?:[number,number]
   mouths:number[]
+  /** The ceiling of the platform at height `under` is left out this far from
+   * both walls, not just over the stairs. The way up crosses at `middle`. */
+  open?:{reach:number,middle:number,under:number}
   /** Treads of the exits, as many as fit under the street. Unknown until
    * the land has been asked, and -1 where the hall would break through it. */
   climb?:number}
 
 const halls=new WeakMap<Platform,Hall>()
+/** Sides of the openings in the floor, in order. */
+export const hallHoles=({left,right,open,flights}:Hall)=>!open?
+  flights.map(({x,width})=>[x-width/2-.11,x+width/2+.11] as const).sort((p,q)=>p[0]-q[0]):
+  [[left,left+open.reach],[right-open.reach,right]] as const
+export const keepHall=(st:Platform,hall:Hall)=>{halls.set(st,hall);return hall}
 export const stationHall=(st:Platform)=>halls.get(st)
 
 /** Treads from the platform to its ceiling, and to the hall above that. */
@@ -77,14 +86,21 @@ export const mouthRun=(hall:Hall)=>.6+(hall.climb??0)*.3+1.1
 
 /** Cross bands, bands both ways, a chequerboard, or short dark dashes. */
 type Pattern='cross'|'grid'|'check'|'dash'
-const shades=['wall','floor','inlay','post','stripe','ceiling','booth','door','dado'] as const
-type Row={route:string,ids:string[],pattern?:Pattern}&Partial<Record<typeof shades[number],string>>
-type Paint={pattern?:Pattern,open?:boolean}&Partial<Record<typeof shades[number],number>>
+const shades=['wall','floor','inlay','post','mate','stripe','ceiling','booth','door','dado'] as const
+type Row={route:string,ids:string[],pattern?:Pattern,lights?:string}&Partial<Record<typeof shades[number],string>>
+type Paint={pattern?:Pattern,open?:boolean,panel?:boolean}&Partial<Record<typeof shades[number],number>>
 const paints=new Map<string,Paint>()
 for(const row of rows as Row[]){
-  const paint:Paint={pattern:row.pattern,open:row.booth==='none'}
+  const paint:Paint={pattern:row.pattern,open:row.booth==='none',panel:row.lights==='panel'}
   for(const key of shades){const v=row[key];if(v?.startsWith('#'))paint[key]=parseInt(v.slice(1),16)}
   for(const id of row.ids)paints.set(row.route+'/'+id,paint)
+}
+
+/** Ceilings are lit by the floor, which turns them brown. Photographs show
+ * them nearly as pale as the walls. */
+const pale=(color:number)=>{
+  const c=new T.Color(color),g=(c.r+c.g+c.b)/3
+  return c.lerp(new T.Color(g,g,g),.35).multiply(new T.Color(.92,.98,1.12))
 }
 
 export type Dress={finish:Finish,wall:number,post:number,ceiling:number,floor:number,line:number,round:boolean}
@@ -166,6 +182,9 @@ function hallSigns(b:Batch,st:Platform){
 /** Fare gates, 1.25 m long. Old lines turn three arms, newer ones have
  * flaps that stand open. Nobody has to pay, so arms do not block the way. */
 function gates(b:Batch,hall:Hall,arms:boolean,line:number){
+  // Line 6 has orange end panels with a grab rail that rises from them
+  // (photographs 27386, 24850), lines 5 and 7 red panels on plain steel (23435, 25212).
+  const code=b.course.line.code.slice(0,2),orange=code==='K6',red=/K[578]/.test(code),lime=code==='Kl',shell=0xd98a35
   const {y,gate:g,left,right}=hall,steel=0xb4b9ba
   const pitch=.92,wide=1.36,from=left+1.5,to=right-4.6
   const lanes=Math.max(2,Math.min(9,Math.floor((to-from-wide)/pitch)))
@@ -179,7 +198,18 @@ function gates(b:Batch,hall:Hall,arms:boolean,line:number){
       const open=i===posts.length-1||(i%3===0?s<0:s>0)
       b.box(open?'light':'red',g+s*.631,x,y+.81,.075,.075,.008,open?0x35e070:0xffffff)
       b.box('steel',g+s*.36,x,y+.12,.275,.24,.5,0x90979a)
+      if(orange){
+        for(const o of [-1,1])b.box('paint',g+s*.605,x+o*.105,y+.57,.062,.78,.06,shell)
+        b.box('paint',g+s*.615,x,y+1.0,.28,.05,.12,shell)
+        b.box('paint',g+s*.615,x,y+.2,.285,.09,.06,shell)
+        // The rail starts at one side of the housing and leans inwards.
+        b.rod('paint',b.coord(g+s*.6,x-.1,y+1),b.coord(g+s*.5,x-.1,y+1.33),.024,shell)
+      }
+      // Lime end panels under dark rounded tops on the Ui line (23931, 32956).
+      if(lime){b.box('paint',g+s*.6,x,y+.5,.05,.98,.325,0xa3c62f);b.box('rubber',g+s*.42,x,y+1.01,.4,.06,.3,0x2a2d2f)}
+      if(red)for(const o of [-1,1])b.box('paint',g+s*.42,x+o*.139,y+.72,.008,.2,.26,0x8f2f2c)
     }
+    if(orange)b.box('paint',g,x-.1,y+1.33,.05,.035,1.02,shell)
     b.box('steel',g,x,y+.72,.25,.42,.68,steel)
     b.box('steel',g,x,y+1.0,.29,.055,1.27,0xd4d7d6)
     b.box('rubber',g+.3,x,y+1.031,.2,.012,.3,0x20262a)
@@ -227,14 +257,20 @@ function booth(b:Batch,hall:Hall,color:number,print:string){
   b.face('shadow',d,x,y+.03,4,4,0,0xffffff,-HALF)
 }
 
+/** Platform walls that go on through the ceiling to the floor of the hall. */
+function openWalls(b:Batch,{open,left,right,well:[w0,w1],y}:Hall,wall:number,key:string,pitch:number){
+  if(open)for(const x of [left,right])b.sweep(key,w0,w1,[[x,open.under-.02],[x,y,.8]],wall,pitch)
+}
+
+const seated=['삼산체육관','아라','수원시청']
 /** Everything above the platform ceiling, apart from the stairs. */
 export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Labels){
   const {y,a,z,gate,left,right,well:[w0,w1],flights,mouths,moving}=hall,{finish}=dress
   const paint=paints.get(b.course.line.code.slice(0,2)+'/'+st.stop.code)??{}
-  const wall=paint.wall??dress.wall,post=paint.post??dress.post,slab=paint.floor??dress.floor
+  const wall=paint.wall??dress.wall,tint=paint.post??dress.post,slab=paint.floor??dress.floor
   const top=y+room,key='wall-'+finish.wall,pitch=finishPitch[key as keyof typeof finishPitch]
   const print=hallSigns(b,st)
-  const holes=flights.map(({x,width})=>[x-width/2-.11,x+width/2+.11] as const).sort((p,q)=>p[0]-q[0])
+  const holes=hallHoles(hall),{open}=hall
   // Light falls off slightly between the rows of tubes and towards the walls.
   const lit=(d:number)=>1.02+.1*Math.cos((d-gate)*PI/1.5)
   const floor=(u:number,v:number,l:number,r:number)=>
@@ -244,14 +280,14 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   const wells=moving?[[w0,w1],moving]:[[w0,w1]]
   for(const [u,v] of wells){
     from=left
-    for(const [l,r] of [...holes,[right,right] as const]){floor(u,v,from,l);from=r}
+    for(const [l,r] of [...holes,[right,right] as const]){if(l>from+.01)floor(u,v,from,l);from=r}
   }
   // The landing between the two openings lies just over that of the stairs.
   if(moving)b.sweep('paving',w1,moving[0],[[left,y+.003],[right,y+.003]],slab,finishPitch.paving,3.2,undefined,lit)
   // A darker border and bands across the open area.
   const inlay=paint.inlay??0x77756f
   const band=(u:number,v:number,l:number,r:number)=>b.sweep('paving',u,v,[[l,y+.004],[r,y+.004]],inlay,finishPitch.paving)
-  for(const [l,r] of [[left,left+.42],[right-.42,right]])band(a,z,l,r)
+  for(const [l,r] of [[left,left+.42],[right-.42,right]])for(const [u,v] of !open?[[a,z]]:[[a,w0],[w1,z]])band(u,v,l,r)
   const pattern=paint.pattern??'cross',l0=left+.42,r0=right-.42
   // Whole squares on both sides of the gates, clear of the stairs.
   const fields:[number,number][]=[[(moving?.[1]??w1)+3.2,gate-1.4],[gate+1.4,z-.8]]
@@ -264,9 +300,17 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   // Tactile path from the stairs through the wide gate to both exits.
   const guide=(u:number,v:number,l:number,r:number,dots=false)=>
     b.sweep(dots?'bumps':'ribs',u,v,[[l,y+.012],[r,y+.012]],tactileTint,.3)
-  const row=gates(b,hall,/^K[1-8]/.test(b.course.line.code),dress.line)
+  const row=gates(b,hall,/^K[1-4]/.test(b.course.line.code),dress.line)
   const lane=row.x1-.68
-  for(const {x,width} of flights){
+  if(open){
+    const {middle,reach}=open
+    // From the tops of both short flights to the middle, then on to the gates.
+    const x=(left+right)/2
+    guide(middle-.15,middle+.15,left+reach+.3,right-reach-.3)
+    for(const o of [-1,1])guide(middle-1,middle+1,x+o*((right-left)/2-reach-.17)-.15,x+o*((right-left)/2-reach-.17)+.15,true)
+    guide(middle+.15,w1+2.4,x-.15,x+.15)
+    if(Math.abs(x-lane)>.3)guide(w1+2.4,w1+2.7,Math.min(x,lane)-.15,Math.max(x,lane)+.15)
+  }else for(const {x,width} of flights){
     guide(w1+.3,w1+.6,x-width/2,x+width/2,true)
     if(moving){guide(w1+.8,w1+1.1,Math.min(x,lane)-.15,Math.max(x,lane)+.15);continue}
     guide(w1+.6,w1+2.4,x-.15,x+.15)
@@ -284,6 +328,7 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
     b.sweep('base',a,z,[[x+s*.012,y],[x+s*.012,y+.13]],0x2a2829)
     b.sweep('paint',a,z,[[x+s*.012,top-.4],[x+s*.012,top-.28]],dress.line)
   }
+  openWalls(b,hall,wall,key,pitch)
   const sheet=(k:string,d:number,l:number,r:number,low:number,high:number,color:number,tile=1)=>
     b.quad(k,b.coord(d,l,low),b.coord(d,l,high),b.coord(d,r,high),b.coord(d,r,low),color,tile)
   // Some halls have stone along the foot of the walls and columns.
@@ -304,14 +349,15 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
     from=l+mouthWidth
   }
   // Suspended panels, cross tubes in rows.
-  b.sweep('ceiling-panel',a,z,[[left,top],[right,top]],paint.ceiling??dress.ceiling,finishPitch['ceiling-panel'],1.5,undefined,
-    d=>1.4+.12*Math.cos((d-gate)*PI/1.5))
+  b.sweep('ceiling-panel',a,z,[[left,top],[right,top]],pale(paint.ceiling??dress.ceiling),finishPitch['ceiling-panel'],1.5,undefined,
+    d=>2.2+.12*Math.cos((d-gate)*PI/1.5))
   const tubes=Math.max(3,Math.round((right-left)/3.4))
   for(let d=gate-Math.floor((gate-a-1)/3)*3;d<z-.8;d+=3)for(let i=0;i<tubes;i++){
     const x=left+(right-left)*(i+.5)/tubes
     // Swept, as a box would drop a shadow on the floor below.
-    b.sweep('steel',d-.15,d+.15,[[x-.66,top],[x-.66,top-.045],[x+.66,top-.045],[x+.66,top]],0xc6c9c8)
-    b.box('lamp',d,x,top-.052,1.22,.02,.2,0xe8f0ff)
+    const [w,l]=paint.panel?[.33,.33]:[.66,.15]
+    b.sweep('steel',d-l,d+l,[[x-w,top],[x-w,top-.045],[x+w,top-.045],[x+w,top]],0xc6c9c8)
+    b.box('lamp',d,x,top-.052,w*2-.1,.02,l*2-.1,0xe8f0ff)
     // No reflection hangs over the open stairs.
     if(d<w0-1||d>(moving?.[1]??w1)+1||!flights.some(f=>Math.abs(x-f.x)<f.width/2+1.7))b.face('glint',d,x,y+.02,3.2,1.9,0,0xe8f0ff,-HALF)
   }
@@ -321,26 +367,28 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
     const d=gate+s*3.9+s*k*7
     if(d<a+1.2||d>z-2.4)continue
     for(const x of [left+off,right-off]){
-      const h=room,r=finish.radius*.95
+      const h=room,r=finish.radius*.95,post=paint.mate!==undefined&&k%2?paint.mate:tint
       // None stands in the way of the stairs, where islands lie off the middle.
       if(d>w0-r-.2&&d<(moving?.[1]??w1)+1.5&&flights.some(f=>Math.abs(x-f.x)<f.width/2+r+.3))continue
-      const skin=finish.clad==='tile'?dress.round?'post-tile':'post-tile-flat':finish.clad==='steel'?'steel':'base'
       const part=(m:string,at:number,tall:number,grow:number,c:number)=>dress.round?b.pole(m,d,x,at,r+grow,tall,c)
         :b.box(m,d,x,at,(r+grow)*1.6,tall,(r+grow)*1.6,c)
-      if(finish.clad==='tile')b.place(tileShaft(dress.round?r:r*.8,h,dress.round),skin,d,x,y+h/2,r*(dress.round?2:1.6),h,r*(dress.round?2:1.6),post)
-      else part(skin,y+h/2,h,0,post)
+      if(finish.clad==='tile'){
+        const q=dress.round?r:r*.8
+        b.place(tileShaft(q,h,dress.round),dress.round?'post-tile':'post-tile-flat',d,x,y+h/2,q*2,h,q*2,post)
+      }else part(finish.clad==='steel'?'steel':'base',y+h/2,h,0,post)
       part('base',y+.07,.14,.012,0x2a2829);part('steel',top-.04,.08,.02,0x9a9c9d)
       if(paint.stripe!==undefined)for(const at of [.62,2.24])part('paint',y+at,.2,.006,paint.stripe)
       if(dado!==undefined)part('base',y+.67,1.06,.004,dado)
       b.face('shadow',d,x,y+.016,2,2,0,0xffffff,-HALF)
-      // A round bench hugs the second pair of columns outside the gates.
-      if(s>0&&k===1&&dress.round){
+      // A round bench hugs the second pair of columns outside the gates where one is photographed.
+      if(s>0&&k===1&&dress.round&&seated.includes(st.stop.name)){
         b.pole('steel',d,x,y+.2,r+.24,.4,0x8d9294);b.pole('paint',d,x,y+.425,r+.46,.05,0x9a6f45)
       }
     }
   }
   // Tiled parapets round the stairs, with a rail on top.
-  for(const [i,[u,v]] of wells.entries())for(const [l,r] of holes){
+  // Halls open to the platform have glass round the opening (ui-atrium.ts).
+  if(!hall.open)for(const [i,[u,v]] of wells.entries())for(const [l,r] of holes){
     // People come out at `open`, where the parapet ends.
     const [shut,open,out]=i?[v,u,1]:[u,v,-1]
     for(const x of [l,r]){
@@ -363,7 +411,7 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   const span=Math.min(8.8,row.x1-row.x0+.8),centre=(row.x0+row.x1)/2
   hang(gate+1.1,centre,y+2.42,span,span/16,undefined,print.tracks)
   hang(gate-1.1,centre,y+2.42,span*.72,span*.72*96/1024,print.out)
-  for(const x of flights.map(f=>f.x)){
+  for(const x of !open?flights.map(f=>f.x):[centre]){
     hang(w1+.5,x,y+2.45,3.2,.3,print.out);b.face(print.tracks,w1+.566,x,y+2.45,3.2,.2,PI)
   }
   for(const x of mouths)hang(z-1.6,x,y+2.5,2.7,.253,print.out)
@@ -383,8 +431,8 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
     b.box('steel',d,x+s*.03,y+at,.06,h+.1,w+.1,0x5e666b);b.face(k,d,x+s*.066,y+at,w,h,s*HALF)
   }
   if(labels.map){board(gate+9.6,1,labels.map,4.4,1.1);board(gate-4.4,-1,labels.map,4.4,1.1)}
-  for(let i=0;i<4;i++)board(gate+5.6+i*2.1,-1,'ad'+i,1.5,1.5)
-  for(let i=0;i<2;i++)board(gate-3.4-i*2.1,1,'ad'+(i+1),1.5,1.5)
+  for(let i=0;i<4;i++)board(gate+5.6+i*2.1,-1,labels.ads[i]??'ad'+i,1.5,1.5)
+  for(let i=0;i<2;i++)board(gate-3.4-i*2.1,1,labels.ads[i+1]??'ad'+(i+1),1.5,1.5)
   // Staff room, extinguishers and a hydrant.
   const door=z-2.6
   b.box('steel',door,right-.03,y+1.12,.06,2.24,1.86,0x8a9296)
@@ -425,6 +473,17 @@ function exits(b:Batch,hall:Hall,wall:number,key:string,pitch:number,
 export function buildShaft(b:Batch,hall:Hall,wall:number,finish:Finish,ceiling:number){
   const [w0,w1]=hall.well,end=hall.moving?.[1]??w1+2.4,top=hall.y+2.7,key='wall-'+finish.wall
   const pitch=finishPitch[key as keyof typeof finishPitch]
+  openWalls(b,hall,wall,key,pitch)
+  if(hall.open){
+    // The part of the hall that is seen from the platform and the trains.
+    const {y,left,right,open:{reach}}=hall,a=w0-3,z=w1+3,high=y+room
+    for(const x of [left,right])b.sweep(key,a,z,[[x,y],[x,high,.8]],wall,pitch)
+    for(const d of [a,z])b.quad(key,b.coord(d,left,y),b.coord(d,left,high),b.coord(d,right,high),b.coord(d,right,y),wall,pitch)
+    for(const [u,v,l,r] of [[a,w0,left,right],[w1,z,left,right],[w0,w1,left+reach,right-reach]])b.sweep('paving',u,v,[[l,y],[r,y]],0xd8d8d4,finishPitch.paving)
+    b.sweep('ceiling-panel',a,z,[[left,high],[right,high]],pale(ceiling),finishPitch['ceiling-panel'],1.5,undefined,()=>2)
+    for(let d=a+1.5;d<z;d+=3)for(const x of [left+1.6,left+4.4,(left+right)/2,right-4.4,right-1.6])b.box('lamp',d,x,high-.02,.6,.02,.6,0xe8f0ff)
+    return
+  }
   for(const {x,width} of hall.flights){
     const l=x-width/2-.11,r=x+width/2+.11,low=hall.y-.52
     for(const side of [l,r])b.sweep(key,w0,end,[[side,low],[side,top,.8]],wall,pitch)

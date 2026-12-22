@@ -5,7 +5,7 @@ import {depotOpenings,serviceWalk} from './stations/everline-yard.ts'
 import {splitSide} from './split-side.ts'
 import {gayangSiding,gayangGap} from './gayang.ts'
 import {stoneCut} from './stations/pungsan.ts'
-import {gwangunVerge} from './gwangun-verge.ts'
+import {gwangunCover,gwangunVerge} from './gwangun-verge.ts'
 import {heungseonWood} from './heungseon-wood.ts'
 import {islandPitch,seongsuCell,west,yardCell} from '../seoul/seongsu.ts'
 import {junctionTracks} from './seongsu.ts'
@@ -570,6 +570,8 @@ function tunnel(b:Batch,a:number,z:number,tube:boolean){
     b.box('base',d-.077,x,1.49,.084,.084,.036,0x422d28)
   },42)
 }
+/** The cement print is dark. This brings it up to clean, dry concrete. */
+const paleCement=new T.Color(0xe3dccd).multiplyScalar(2.2)
 export function viaduct(b:Batch,a:number,z:number){
   const c=b.course
   if(c.line.code==='Ke'&&arexWest(b,a,z))return
@@ -678,11 +680,12 @@ export function viaduct(b:Batch,a:number,z:number){
       if(joinOpenings(c,d,d+.01,s).length)continue
       const x=s<0?left(d)-2.83:right(d)+2.83
       // The main line comes down to Yeongdeungpo in the open.
-      if(upper>-.8&&!(c.line.code.startsWith('K1')&&yard.stop.code==='139')&&!walledCut(c,d)&&!stoneCut(c,d)){
-        b.box('cement',d,x,(upper-.8)*.5,.38,upper+1.6,span,ilsan?cutting.wall:0x958d82)
-        b.box(ilsan?'cement':'column',d,x,upper+.45,.46,.78,span,ilsan?cutting.cap:0x777675)
+      if(upper>-.8&&!(c.line.code.startsWith('K1')&&yard.stop.code==='139')&&!walledCut(c,d)&&!stoneCut(c,d)&&!gwangunCover(c,d,s)){
+        b.box('cement',d,x,(upper-.8)*.5,.38,upper+1.6,span,ilsan?cutting.wall:paleCement)
+        b.box(ilsan?'cement':'column',d,x,upper+.45,.46,.78,span,ilsan?cutting.cap:0xc3beb2)
         b.box('steel',d,x,upper+.89,.44,.09,span,0x52565a)
-        if(!ilsan)b.box('column',d,x-s*.22,(upper+.78)*.5,.084,upper+.91,.087,0x514e48)
+        // Smooth pale concrete at Sillim, with a joint between the pours.
+        if(!ilsan)b.box('column',d,x-s*.192,(upper-.8)*.5,.012,upper+1.6,.045,0x8f897d)
       }
       if(!river&&!c.line.code.startsWith('K')){
         b.box('base',d,x+s*12.54,upper-.32,25,.53,span+1.31,0x696c67)

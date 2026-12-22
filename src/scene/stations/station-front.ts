@@ -3,6 +3,7 @@ import {canvasMap} from '../materials.ts'
 import {stationKey} from './ansan-line.ts'
 import {finishPitch} from '../platform-finish.ts'
 import {tint,type Batch,type ProfilePoint} from '../geometry.ts'
+import {vergeLand} from '../verge.ts'
 import {lineShed} from './line-sheds.ts'
 import type {Course,Platform} from '../../course.ts'
 
@@ -43,9 +44,19 @@ type Front=Readonly<{
   windows?:readonly (readonly [at:number,width:number,sill:number,height:number])[]
   /** Doorways: centre and width. */
   doors:readonly (readonly [at:number,width:number])[]
-  canopy?:Readonly<{color:number,out:number,height:number,piers?:number}>
+  canopy?:Readonly<{color:number,out:number,height:number,piers?:number,/** Depth of the fascia. */tall?:number}>
   lift?:Readonly<{at:number,width:number,top:number,color:number}>
   name?:Name
+  /** Lower building with a deep fascia under a tiled hip roof and a lantern. */
+  pavilion?:Readonly<{at:number,length:number,fascia:number,tiles:number,lantern:number}>
+  /** Glazed gallery on slanted struts. Its foot rises along the front. */
+  gallery?:Readonly<{at:number,width:number,out:number,low:number,high:number,top:number,glass:number,strut:number}>
+  /** Round posts under an edge beam: spacing, height, colour of the shaft and the foot. */
+  posts?:readonly [every:number,height:number,shaft:number,foot:number]
+  /** Barrel roof of tinted panes behind the parapet: rise and colour. */
+  vault?:Readonly<{rise:number,color:number}>
+  /** Blocks that step forward and up: centre, width, top and depth. */
+  blocks?:readonly (readonly [at:number,width:number,top:number,out:number])[]
   /** Stairs beside the building under a half round roof of coloured glass:
    * centre along the front, clear width and glass colour. */
   stair?:Readonly<{at:number,width:number,color:number}>
@@ -54,7 +65,7 @@ type Front=Readonly<{
 const fronts:Readonly<Record<string,Front>>={
   // Daegok. Red tiled building with dark ribs, a strip of dark windows below
   // the eaves, a pale lift shaft and a blue board on the roof.
-  'K3/314':{sides:[-1],at:0,length:72,depth:3.2,top:12.6,wall:0xb98a80,finish:'wall-square',
+  'K3/314':{sides:[-1],at:0,length:72,depth:3.2,top:12.6,wall:0xb9807a,finish:'wall-square',
     ribbons:[[10.2,11.9,0x33454c],[5.3,6.9,0x3e5158]],stripes:[[9.6,.34,0x96655c],[7.5,.3,0x96655c],[4.5,.3,0x96655c]],
     doors:[[-9,6],[2,6]],canopy:{color:0x7a5650,out:1.4,height:3.5},lift:{at:15,width:6,top:7.6,color:0xc9c6ba},
     name:{style:'board',color:0x2f66b4,width:7}},
@@ -62,17 +73,22 @@ const fronts:Readonly<Record<string,Front>>={
   'K3/316':{sides:[1,-1],at:0,length:90,depth:1.6,top:12.9,foot:5.2,wall:0xdcdfde,
     ribbons:[[10.4,11.9,0x2e3b42],[6.2,7.5,0x2e3b42]],stripes:[[12.1,.6,0xc9694a],[8.3,.42,0xc9694a]],
     doors:[],name:{style:'board',color:0x2f7fa6,width:7}},
-  // Surisan. Pale panels and a glazed bay on slanted green struts.
+  // Surisan. Pale panels and a glazed gallery on slanted green struts (#44225).
   'K4/445':{sides:[-1],at:0,length:56,depth:3.4,top:12.8,wall:0xd6d3ca,
     ribbons:[[8.2,11,0x3f5a62]],doors:[[-12,7]],canopy:{color:0xcfccc4,out:1.5,height:3.4},
-    feature:{kind:'grid',width:24,y:4.4,top:11.2,color:0x46646a},name:{style:'letters',color:0x3f74c0,width:9,at:16}},
-  // Daeyami. An orange concrete edge above the road and a slatted board.
+    feature:{kind:'grid',width:24,y:4.4,top:8.6,color:0x3b5358},gallery:{at:0,width:26,out:2.6,low:6.3,high:8.9,top:11.4,glass:0x4f7078,strut:0x4f9a84},
+    name:{style:'letters',color:0x3f74c0,width:9,at:20}},
+  // Daeyami. An orange concrete edge on round posts above the road and a
+  // slatted board (#28697).
   'K4/446':{sides:[-1],at:0,length:0,depth:.6,top:9.4,wall:0xd9d9d2,doors:[],
-    stripes:[[5.9,1.35,0xcf8a4a]],name:{style:'slats',color:0xd9dcd9,text:0x2f55a8,width:9.4,y:8.2}},
-  // Banwol. Low brick house below the railway with a slatted roof board.
-  'K4/447':{sides:[-1],at:62,length:27,depth:10,gap:16,top:4.1,wall:0xa57a6c,finish:'wall-brick',
-    stripes:[[3.4,.72,0x8fa2bd]],doors:[[-6,6.4],[7,3.4]],canopy:{color:0x9fb0c6,out:2.1,height:3.4},
-    ribbons:[],name:{style:'slats',color:0xe4e6e3,text:0x2f55a8,width:8,at:8}},
+    stripes:[[5.9,1.35,0xcf8a4a]],posts:[9.6,5.9,0xdcd3bd,0xc98a56],name:{style:'slats',color:0xd9dcd9,text:0x2f55a8,width:9.4,y:8.2}},
+  // Banwol. Low brick house below the railway: an entrance pavilion under a
+  // brown hip roof, a flat wing and a slatted board on it (#18990, #46570).
+  // Place and size follow the footprint on the map.
+  'K4/447':{sides:[-1],at:64,length:56,depth:16,gap:14,top:4.1,wall:0x9a6a5c,finish:'wall-brick',
+    stripes:[[3.4,.72,0xb7c0cc]],doors:[[-13,6.4],[4,3.4]],canopy:{color:0xb7c0cc,out:2.1,height:3.05},
+    windows:[[-4.5,3.6,1,1.5],[12,4.6,1,1.5],[21,4.6,1,1.5]],pavilion:{at:-14,length:25,fascia:0xc2cad4,tiles:0x7d5b4c,lantern:0x9cc4ba},
+    ribbons:[],name:{style:'slats',color:0xe4e6e3,text:0x2f55a8,width:8,at:5}},
   // Sangnoksu. Cream panels, one window strip between fine pink lines and
   // large blue letters on the wall itself.
   'K4/448':{sides:[1,-1],at:0,length:84,depth:1.5,top:13,foot:3.6,wall:0xe3ded0,
@@ -82,11 +98,11 @@ const fronts:Readonly<Record<string,Front>>={
   'K4/450':{sides:[1,-1],at:0,length:110,depth:1.5,top:12.4,foot:3.8,wall:0xe6dfca,
     ribbons:[[7.6,9.1,0x323d42]],stripes:[[9.15,.55,0x8fb8cc],[7,.55,0x8fb8cc],[5.1,.26,0xdcbca8]],base:[3.8,0x9c7268,'wall-brick'],windows:[[-47,7,1.7,1.5],[-22,8,1.7,1.5],[14,8,1.7,1.5],[27,8,1.7,1.5],[40,8,1.7,1.5],[50,5,1.7,1.5]],
     doors:[[0,9],[-34,5]],name:{style:'letters',color:0x35404f,width:6.4,y:5.5,at:-14}},
-  // Gojan. Pale stone panels under a strip of green glass, a black porch
-  // and a green glass lift tower.
+  // Gojan. Pale stone panels under a strip of green glass, a black porch,
+  // a green glass lift tower and the pale blue vault of the shed (#26208).
   'K4/451':{sides:[1,-1],at:0,length:60,depth:2.4,top:12.2,wall:0xd3cbc6,
     ribbons:[[9,11.6,0x62907f]],base:[.9,0xaaa49c,'cement'],windows:[[-25,6,1.6,2],[-15,6,1.6,2],[25,6,1.6,2]],
-    doors:[[0,8]],canopy:{color:0x35353a,out:1.6,height:3.3},lift:{at:17,width:4.6,top:14.6,color:0x86b8ad},
+    doors:[[0,8]],canopy:{color:0x2b2b30,out:1.6,height:3.1,tall:1.5},vault:{rise:1.7,color:0x9cc6d6},lift:{at:17,width:4.6,top:14.6,color:0x86b8ad},
     name:{style:'letters',color:0x5a9fd0,width:9}},
   // Choji. White panels with blue and lilac fields, tall glass above the
   // porch and blue letters on the roof edge.
@@ -101,12 +117,15 @@ const fronts:Readonly<Record<string,Front>>={
     doors:[[12,6]],canopy:{color:0x3f9a5e,out:2.2,height:3.6},stair:{at:26.6,width:5,color:0x2f9c76},name:{style:'letters',color:0xe9ecee,width:10,y:14.1}},
   // Jeongwang. A great white arch between dark gridded glass.
   'K4/455':{sides:[1,-1],at:0,length:52,depth:2,top:12,wall:0x4a4d4c,
-    ribbons:[],feature:{kind:'arch',width:19,y:0,top:16.4,color:0xe6e5e0},doors:[[0,8]],name:{style:'dome',color:0xe8ebe4,width:6.4,y:15.4}},
-  // Oido. Stepped white building with a glazed half drum above the porch.
-  'K4/456':{sides:[-1],at:0,length:64,depth:10,gap:4,top:11.4,wall:0xe6e6e1,
-    ribbons:[[4.6,6.2,0x3f7f78]],feature:{kind:'drum',width:9,y:3.9,top:14.6,color:0x4c8f86},
+    ribbons:[],feature:{kind:'arch',width:19,y:0,top:16.4,color:0xe6e5e0},doors:[[0,8]],vault:{rise:2.7,color:0x8d8074},name:{style:'dome',color:0xe8ebe4,width:6.4,y:15.4}},
+  // Oido. Stepped white building with a glazed half drum above the porch
+  // (#46319). It stands south of the platforms on the map.
+  'K4/456':{sides:[-1],at:-92,length:64,depth:10,gap:4,top:11.4,wall:0xe6e6e1,
+    ribbons:[[4.6,6.2,0x3f7f78]],blocks:[[-8.6,7,13.4,1.6],[8.6,7,13.4,1.6],[-18.5,11,12.2,2.8],[19.5,12,9.2,2.8]],feature:{kind:'drum',width:9,y:3.9,top:14.6,color:0x4c8f86},
     doors:[[0,9]],canopy:{color:0x8b8d8c,out:3.6,height:3.6},name:{style:'letters',color:0x3b6fc4,width:9,y:15.6}}
 }
+/** Footprint on the map that the front at Banwol replaces. */
+export const frontSite=(line:string,x:number,z:number)=>line==='K4'&&x===-6568&&z===28211
 export const stationFrontOf=(c:Course,st:Platform):Front|undefined=>st.stop.code==='K256'?undefined:fronts[stationKey(c.line.code,st.stop.code)]
 
 const css=(c:number)=>'#'+c.toString(16).padStart(6,'0')
@@ -177,6 +196,13 @@ export function stationFront(b:Batch,st:Platform,lo:number,hi:number){
     if(!f.length){
       // Only the edge beam and the board of an open station.
       for(const [h,tall,color] of f.stripes??[])strip('paint',-st.half,st.half,h,h+tall,.05,color)
+      const land=vergeLand.get(c)
+      if(f.posts)for(let [every,h,shaft,foot]=f.posts,t=-Math.floor(st.half/every)*every;t<st.half;t+=every){
+        const p=point(t,0,-.7)
+        if(land?.railPierClear&&!land.railPierClear(p.x,p.z,1.6))continue
+        b.pole('cement',at(t),out-s*.7,y(h/2-.4),.42,h+.8,shaft)
+        b.pole('paint',at(t),out-s*.7,y(.3),.47,1.8,foot)
+      }
     }else{
       const [a,z]=[at(-half),at(half)].sort((p,q)=>p-q)
       const low=foot?foot:-1.2
@@ -240,13 +266,23 @@ export function stationFront(b:Batch,st:Platform,lo:number,hi:number){
       box('tile',t,.06,o+1.5,w+1.2,.16,2.8,0xb9b2a8)
       const canopy=f.canopy
       if(canopy){
-        box('paint',t,canopy.height+.36,canopy.out/2,w+1.4,.72,canopy.out,canopy.color)
-        b.face(porchSign(b,st),at(t),out+s*(canopy.out+.03),y(canopy.height+.36),4.6,.575,yaw)
+        const tall=canopy.tall??.72
+        box('paint',t,canopy.height+tall/2,canopy.out/2,w+1.4,tall,canopy.out,canopy.color)
+        b.face(porchSign(b,st),at(t),out+s*(canopy.out+.03),y(canopy.height+tall/2),4.6,.575,yaw)
         if(canopy.piers)for(const k of [-1,1])box('wall-brick',t+k*w/2,canopy.height/2,canopy.out-.5,.75,canopy.height,.75,canopy.piers)
       }else b.face(porchSign(b,st),at(t),out+s*.08,y(foot?foot+.34:3.45),4.6,.575,yaw)
     }
     const g=f.feature
     if(g)feature(b,g,point,box,strip)
+    if(f.pavilion)pavilion(b,f.pavilion,f.top,f.depth,point,box)
+    if(f.gallery)gallery(b,f.gallery,point,box)
+    if(f.vault)barrel(b,f.vault,half,f.top,f.depth,point,strip)
+    for(const [t,w,top,o] of f.blocks??[]){
+      box(finish,t,top/2-.6,o/2,w,top+1.2,o,f.wall)
+      box('steel',t,top+.04,o/2,w+.16,.14,o+.16,0x9da2a1)
+      // Small green windows on two floors.
+      for(const h of [5.3,top-2])for(const k of [-.25,.25])box('base',t+k*w,h,o+.03,w*.3,1.3,.06,0x3f7f78)
+    }
     if(f.lift){
       const {at:t,width:w,top,color}=f.lift,glass=color!==0xc9c6ba
       for(const [dt,o,along,deep] of [[0,w*.8,w,.06],[-w/2,w*.4,.06,w*.8],[w/2,w*.4,.06,w*.8]]){
@@ -337,6 +373,66 @@ function feature(b:Batch,g:NonNullable<Front['feature']>,point:(t:number,h:numbe
       for(let t=p;t<=q;t+=1.55)box('steel',t,6.8,.08,.08,9.6,.09,0xa9acab)
     }
   }
+}
+type Point=(t:number,h:number,o?:number)=>T.Vector3
+/** A deep pale fascia round the entrance, the hip roof and its lantern. */
+function pavilion(b:Batch,g:NonNullable<Front['pavilion']>,top:number,depth:number,point:Point,box:Box){
+  const {at:t,length:l,fascia,tiles}=g,over=1.5,front=over,back=-depth-.4,h=top+.12
+  box('paint',t,h-.42,(front+back)/2,l+2*over,.84,front-back,fascia)
+  // Four slopes up to a flat ridge.
+  const rise=2.1,run=5,ring=(k:number,y:number)=>[[-1,front-k],[1,front-k],[1,back+k],[-1,back+k]]
+    .map(([e,o])=>point(t+e*(l/2+over-.15-k),y,o))
+  const low=ring(.15,h),high=ring(run,h+rise)
+  for(let i=0;i<4;i++){
+    const j=(i+1)%4
+    b.quad('roof-deck',low[i],low[j],high[j],high[i],tiles,1)
+    b.rod('base',low[i],high[i],.09,0x6b4b3e)
+  }
+  b.quad('cement',high[0],high[1],high[2],high[3],0x8b8f8a)
+  box('paint',t,h+rise+.35,(front+back)/2,l-2*run-1,.9,front-back-2*run-.6,g.lantern)
+  box('steel',t,h+rise+.84,(front+back)/2,l-2*run-.6,.08,front-back-2*run-.2,0xb9cfc9)
+  // Pale piers splay out under the eaves on both sides of the doors.
+  for(const k of [-1,1])b.rod('paint',point(t+k*5.4,-.2,.95),point(t+k*4.7,h-.8,.5),.62,0xc9cfca,.5)
+}
+function gallery(b:Batch,g:NonNullable<Front['gallery']>,point:Point,box:Box){
+  const {at,width:w,out,low,high,top,strut}=g,n=Math.round(w/1.6),half=w/2
+  const foot=(t:number)=>low+(high-low)*(t/w+.5)
+  const p=(t:number,h:number,o:number)=>point(at+t,h,o)
+  // Glass in front and at both ends, over a pale sloping edge.
+  b.quad('base',p(-half,foot(-half),out),p(half,foot(half),out),p(half,top,out),p(-half,top,out),g.glass)
+  b.quad('glass',p(-half,foot(-half),out+.04),p(half,foot(half),out+.04),p(half,top,out+.04),p(-half,top,out+.04),0xa9c6ca)
+  for(const e of [-half,half])b.quad('base',p(e,foot(e),0),p(e,foot(e),out),p(e,top,out),p(e,top,0),g.glass)
+  b.quad('cement',p(-half,foot(-half)-.3,out),p(half,foot(half)-.3,out),p(half,foot(half)-.3,0),p(-half,foot(-half)-.3,0),0xb9b6ac)
+  b.rod('paint',p(-half-.1,foot(-half)-.12,out),p(half+.1,foot(half)-.12,out),.36,0xd9d6cc,.7)
+  box('paint',at,top+.2,out/2-.1,w+1,.44,out+.9,0xc3bdac)
+  for(let i=0;i<=n;i++){
+    const t=(i/n-.5)*w
+    box('steel',at+t,(foot(t)+top)/2,out+.06,.07,top-foot(t),.09,0x5d6766)
+  }
+  for(const k of [.36,.7]){
+    const h=(t:number)=>foot(t)+(top-foot(t))*k
+    b.rod('steel',p(-half,h(-half),out+.06),p(half,h(half),out+.06),.06,0x5d6766)
+  }
+  // Pairs of struts lean out from the foot of the glass below.
+  for(const c of [-.38,-.08,.22,.44])for(const k of [-1,1]){
+    const t=c*w+k*1.3
+    b.rod('paint',p(c*w+k*.25,4.5,.25),p(t,foot(t)-.35,out-.35),.24,strut)
+  }
+}
+function barrel(b:Batch,g:NonNullable<Front['vault']>,half:number,top:number,deep:number,point:Point,strip:Strip){
+  const n=6,arc=(i:number,o=0)=>[top+.15+Math.sin(i*Math.PI/2/n)*(g.rise+o),-(1-Math.cos(i*Math.PI/2/n))*deep+o] as const
+  const bays=Math.round(half*2/3.1)
+  for(let i=0;i<n;i++){
+    const [h,o]=arc(i),[k,q]=arc(i+1)
+    b.quad('base',point(-half,h,o),point(half,h,o),point(half,k,q),point(-half,k,q),g.color)
+    const [u,v]=arc(i+1,.05)
+    b.rod('steel',point(-half,u,v),point(half,u,v),.05,0xb3aca2)
+    for(let j=0;j<=bays;j++){
+      const t=-half+j*half*2/bays,[a,c]=arc(i,.05)
+      b.rod('steel',point(t,a,c),point(t,u,v),.07,0xb3aca2)
+    }
+  }
+  strip('paint',-half,half,top-.35,top+.2,.1,0xd9d8d2)
 }
 /** Broad steps between two walls. The round glass roof runs over them. */
 function stairPorch(b:Batch,g:NonNullable<Front['stair']>,depth:number,wall:number,
