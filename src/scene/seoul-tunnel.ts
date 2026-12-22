@@ -97,6 +97,21 @@ export function saetgangCuts(c:Course){
   return cuts
 }
 
+// Open twin-track vaults between Gimpo Airport and Yeomchang, in metres from
+// a station towards VHS Medical Center. Timed against the stations in the cab
+// footage at 0:30, 6:03 and 7:15, so each end may be some 40 m out.
+// https://www.youtube.com/watch?v=E-UYelvslIA
+const vaults=[['903',-330,-100],['909',-660,-150],['909',115,265]] as const
+const vaultSpans=new WeakMap<Course,[number,number][]>()
+export function westernVaults(c:Course){
+  let list=vaultSpans.get(c)
+  if(!list)vaultSpans.set(c,list=!c.line.code.startsWith('K9')?[]:vaults.flatMap(([code,from,to])=>{
+    const stop=c.stations.find(s=>s.stop.code===code)
+    return stop?[[stop.d+c.dir*from,stop.d+c.dir*to].sort((a,b)=>a-b) as [number,number]]:[]
+  }))
+  return list
+}
+
 // The outer corners above the haunches are closed, with a smooth
 // intrados and a level central soffit. Scale only the horizontal axis.
 let collar:ExtrudeGeometry|undefined
@@ -128,6 +143,7 @@ export function lineNineArch(c:Course,d:number){
     const [a,b,u,v]=saetgangCuts(c)
     return d>=a&&d<b||d>=u&&d<v
   }
+  if(westernVaults(c).some(([a,z])=>d>=a&&d<z))return true
   return pair>=917&&pair<920||pair>=925&&pair<930||!!boreAt(c,d)?.partition
 }
 
@@ -137,9 +153,9 @@ export function lineNineArch(c:Course,d:number){
 const drives:Record<string,[string,string,number,number][]>={
   K3:[['348','349',420,1130]],K4:[['417','418',118,1165]]
 }
-const vaults=new WeakMap<Course,[number,number][]>()
+const citySpans=new WeakMap<Course,[number,number][]>()
 export function cityVaults(c:Course){
-  let list=vaults.get(c)
+  let list=citySpans.get(c)
   if(list)return list
   list=[]
   for(const [from,to,near,far] of drives[c.line.code]??[]){
@@ -148,10 +164,9 @@ export function cityVaults(c:Course){
     const way=Math.sign(e.d-s.d),p=s.d+way*near,q=s.d+way*far
     list.push([Math.min(p,q),Math.max(p,q)])
   }
-  vaults.set(c,list)
+  citySpans.set(c,list)
   return list
 }
-/** Whether both roads share one vault without piers. */
 /** Both roads under one vault, on any Korean line. */
 export function sharedArch(c:Course,d:number){
   return c.line.code.startsWith('K9')?lineNineArch(c,d):boreForm(c,d)==='arch'||inTwinBore(c,d)||cityVaults(c).some(([a,z])=>d>=a&&d<z)
@@ -326,14 +341,25 @@ export function seoulTunnel(b:Batch,a:number,z:number,tube:boolean){
     const stride=low?2:1
     repeat(a,z,low?12:tube?1.5:10,(d,i)=>{
       const span=width(d),mid=centre(d)
+      if(tube&&!low){
+        // Flat seams a centimetre off the lining. There are so many that
+        // round ones would weigh more than the rest of the station.
+        const near=([x,y]:ProfilePoint):ProfilePoint=>{
+          const X=mid+x*span,dx=X-mid,dy=y-cy,k=1-.01/Math.hypot(dx,dy)
+          return [mid+dx*k,cy+dy*k]
+        }
+        b.sweep('rubber',d-.013,d+.013,profile.map(near),0x504f4b)
+        const end=d+1.5
+        // The two bores swap sides at Namtaeryeong. A seam ends there.
+        if(end<=z&&b.course.layoutSign(d)===b.course.layoutSign(end))for(let j=1;j<profile.length;j++)if((j+i%2*2)%4===0){
+          const p=near(profile[j-1]),q=near(profile[j]),t=.024/Math.hypot(q[0]-p[0],q[1]-p[1])
+          b.sweep('rubber',d,end,[p,[p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t]],0x565650)
+        }
+        return
+      }
       for(let j=stride;j<profile.length;j+=stride){
         const [x,y]=profile[j-stride],[u,v]=profile[j]
         b.rod('rubber',b.coord(d,mid+x*span,y),b.coord(d,mid+u*span,v),tube?.013:.017,0x504f4b)
-        if(tube&&!low&&(j+i%2*2)%4===0){
-          const end=d+1.5
-          // The two bores swap sides at Namtaeryeong. A cable ends there.
-          if(end<=z&&b.course.layoutSign(d)===b.course.layoutSign(end))b.rod('rubber',b.coord(d,x,y),b.coord(end,x,y),.012,0x565650)
-        }
       }
     })
     // The existing trolley-wire hangers end at the standard box roof.

@@ -5,7 +5,7 @@ import rows from '../src/seoul/platform-form.json' with {type:'json'}
 import {departure,seoulNetwork} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
 import {Station} from '../src/scene/station.ts'
-import {formFloor,platformForm} from '../src/scene/stations/platform-form.ts'
+import {formCeiling,formFloor,platformForm} from '../src/scene/stations/platform-form.ts'
 import {gapAt} from '../src/scene/way.ts'
 
 test('each platform form names one real station',()=>{
@@ -43,7 +43,9 @@ test('lowered ceilings clear the door heads, leave the wire alone and open over 
       const f=m.floor,low=sweeps.filter(s=>(s.key==='base'||s.key==='ceiling-panel'&&s.points[0][1]!==m.y+.043)&&Math.max(...s.points.map(p=>p[1]))<m.y+.15)
       assert.ok(low.length&&lamps.length,tag)
       for(const s of low)for(const [x,h] of s.points){
-        assert.ok(h>f+2.7,tag+' headroom '+(h-f))
+        // A cove may leave the wall lower down, where nobody walks.
+        const reach=Math.min(Math.abs(x-m.wall),Math.abs(x-m.farWall))
+        assert.ok(h>f+(kind==='cove'&&reach<.4?2.2:2.7),tag+' headroom '+(h-f))
         // Trains and the contact line pass within 1.6 m of either track.
         if(kind!=='cavern')assert.ok(Math.min(Math.abs(x),Math.abs(x-m.gap))>1.6,tag+' track '+x)
       }
@@ -89,7 +91,7 @@ test('a wall down the middle leaves both aisles and the stairs open',()=>{
   for(const {route,ids,core} of rows)if(core)for(const id of ids)for(const dir of [1,-1]){
     const {plan,tracks}=departure(db,route,dir===1?0:db[route].stops.length-1,dir)
     const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code===id)
-    const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{}),b=m.batch
+    const m=new Station(course,{has:()=>true,material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{}),b=m.batch
     assert.ok(m.side>0,id)
     m.platform()
     const walls=[],posts=[]
@@ -150,6 +152,7 @@ test('the wall of Songpa steps forward past the stairs, with its boards, seats a
     b.sweep=(key,a,z,p)=>{if(key==='wall-upright')walls.push({a:a-st.d,z:z-st.d,x:p[0][0]})}
     b.quad=(key,...p)=>steps.push([key,p])
     b.pole=(key,d,x)=>{if(key.startsWith('post'))posts.push({d:d-st.d,x})}
+    b.place=(shape,key,d,x)=>b.pole(key,d,x)
     m.platform();m.furniture()
     const at=(d,left)=>walls.filter(w=>w.a<=d&&w.z>=d&&w.x<gapAt(course,st.d)/2===left).map(w=>w.x)
     assert.deepEqual(at(0,true).map(x=>+(near-x).toFixed(3)),[width])
@@ -220,6 +223,63 @@ test('ceilings of the older stations curve down to the screen-door heads',()=>{
       const h=points.map(p=>p[1]-m.floor)
       assert.ok(Math.abs(h[0]-top)<1e-9&&Math.abs(h[5]-2.94)<1e-9)
       assert.ok(h.every((v,i)=>!i||v<h[i-1]),'falls towards the doors')
+    }
+  }
+})
+
+test('the yellow path runs between doors and columns, only where the platform is wide',()=>{
+  for(const id of ['754','755'])for(const dir of [1,-1]){
+    const {plan,tracks}=departure(db,'K7',dir===1?0:db.K7.stops.length-1,dir)
+    const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code===id)
+    const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{}),b=m.batch,tag=id+' '+dir
+    for(const part of [b,m.slideA,m.slideB,m.steps])part.add=()=>{}
+    const lanes=[],posts=[]
+    b.sweep=(key,a,z,points,color)=>{if(color===0xd9a24a)lanes.push({a:a-st.d,z:z-st.d,x:(points[0][0]+points[1][0])/2})}
+    b.pole=(key,d,x,y,r,h)=>{if(h>2.5&&r>.5)posts.push({d:d-st.d,x,r})}
+    m.platform();m.furniture()
+    assert.ok(lanes.length>=8&&posts.length>4,tag)
+    for(const s of [-1,1]){
+      // Near side towards the wall behind the passenger, far side opposite.
+      const mine=lanes.filter(l=>Math.sign(l.x-m.platformAxis)===s),row=posts.filter(p=>Math.sign(p.x-m.platformAxis)===s)
+      assert.ok(mine.length&&row.length,tag)
+      for(const l of mine)for(const p of row)assert.ok(s*(p.x-l.x)>p.r+.4,tag)
+      const from=Math.min(...mine.map(l=>l.a)),to=Math.max(...mine.map(l=>l.z))
+      assert.ok(Math.min(-from,to)<16.6&&Math.max(-from,to)>40,tag+' '+from+' '+to)
+      for(const l of mine)assert.ok(s*(l.x-m.platformAxis)>m.gap/2-m.platformAxis+m.edge,tag)
+    }
+  }
+})
+
+test('guiding paths stay clear of the columns and off the platform edge',()=>{
+  const ids=rows.filter(r=>r.lane).flatMap(r=>r.ids.map(id=>[r.route,id,parseInt(r.lane.slice(1),16)]))
+  for(const [route,id,color] of ids)for(const dir of [1,-1]){
+    const {plan,tracks}=departure(db,route,dir===1?0:db[route].stops.length-1,dir)
+    const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code===id)
+    const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{}),b=m.batch,tag=route+'/'+id+' '+dir
+    for(const part of [b,m.slideA,m.slideB,m.steps])part.add=()=>{}
+    const lanes=[],posts=[],post=(d,x,r)=>posts.push({d:d-st.d,x,r})
+    b.sweep=(key,a,z,points,c)=>{if(key==='base'&&c===color&&points[0][1]<m.floor+.03)lanes.push({a:a-st.d,z:z-st.d,x:(points[0][0]+points[1][0])/2})}
+    b.pole=b.octagon=(key,d,x,y,r,h)=>{if(h>2.5&&r>.3)post(d,x,r)}
+    b.box=(key,d,x,y,w,h)=>{if(h>2.5&&w>.5&&w<1.2)post(d,x,w/2)}
+    m.platform();m.furniture()
+    assert.ok(lanes.length,tag)
+    for(const l of lanes)for(const p of posts)if(p.d>l.a&&p.d<l.z)assert.ok(Math.abs(p.x-l.x)>p.r+.15,tag+' '+[l.x,p.x,p.r].map(v=>v.toFixed(2)))
+  }
+})
+
+test('ceilings leave a hole for every flight that goes on through the slab',()=>{
+  // Beside both walls, where the flights of a side platform stand.
+  const spans=[[-7.27,-5.41],[8.91,10.77]],well=[-10,-1]
+  for(const {route,ids} of rows.filter(r=>r.ceiling&&!['cavern','core'].includes(r.ceiling))){
+    const form=platformForm(route,ids[0]),sweeps=[]
+    const b=new Proxy({kit:{has:()=>true},course:{line:{}},coord:()=>({}),sweep:(_k,a,z,points)=>sweeps.push({a,z,points})},{get:(t,k)=>t[k]??(()=>{})})
+    formCeiling(b,form,{a:-60,z:60,f:1.13,y:6.05,d:0,wall:-7.6,farWall:11.1,gap:3.5,side:-1,single:false,ceiling:0xffffff,walls:[0xffffff,0xffffff],glow:1,
+      aprons:[{left:-7.6,right:-1.6,fence:-1.6},{left:5.1,right:11.1,fence:5.1}],stairs:[-9.5,-6.34,1.64],openings:{well,spans}})
+    const lid=sweeps.filter(s=>s.z-s.a>1&&s.points.every(p=>p[1]>3.8&&p[1]<6))
+    assert.ok(lid.length>1,ids[0])
+    for(const {a,z,points} of lid)for(const [lo,hi] of spans){
+      const xs=points.map(p=>p[0])
+      if(a<-9&&z>-9||a<-2&&z>-2)assert.ok(Math.max(...xs)<=lo+.01||Math.min(...xs)>=hi-.01,ids[0]+' '+lo)
     }
   }
 })

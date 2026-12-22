@@ -28,6 +28,8 @@
 | K1S, K1D | 성균관대 (P153) | 1 | 4 | 서울·광운대 방면 4번. 서울 급행은 안쪽 2·3번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222788435211) [승강장](https://ko.wikipedia.org/wiki/성균관대역) |
 | K1D | 병점 (P157) | 1 | 4 | 서동탄 1번, 신창 2번을 나란히 표기. 서동탄발 4번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/224336858447) [승강장](https://www.redaily.co.kr/news/articleView.html?idxno=2103) |
 | K1S | 병점 (P157) | 2 | 3 | 신창 방면 2번, 수원 방면은 본선 3번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/224336858447) [승강장](https://www.redaily.co.kr/news/articleView.html?idxno=2103) |
+| K1S | 오산 (P160) | 2 | 7 | 1·2번과 7·8번 중 본선 2번과 7번 | [승강장](https://ko.wikipedia.org/wiki/오산역) |
+| K1S | 서정리 (P163) | 2 | 7 | 1·2번과 7·8번 중 본선 2번과 7번 | [승강장](https://ko.wikipedia.org/wiki/서정리역) |
 | K1S | 평택 (P165) | 2 | 7 | 수원 방면 7·8번 중 본선 7번 | [사진1](https://commons.wikimedia.org/wiki/File:20201003_%ED%8F%89%ED%83%9D%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) [승강장](https://namu.moe/w/평택역) |
 | K1S | 성환 (P166) | 2 | 7 | 수원 방면 7·8번 중 본선 7번 | [사진1](https://commons.wikimedia.org/wiki/File:Seonghwan_Station_Platform_20240720_%283%29.jpg) [승강장](https://ko.wikipedia.org/wiki/성환역) |
 | K1S | 두정 (P168) | 1 | 4 | 구로 방면 3·4번 중 안전문 설치 홈 4번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/223861903871) [승강장](https://namu.moe/w/두정역) |

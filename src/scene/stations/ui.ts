@@ -47,6 +47,35 @@ export function uiStairs(b:Batch,d:number,wall:number,f:number,y:number){
   b.face('ui-way',d-1.5,wall+.02,f+1.45,.82,2.5,HALF)
 }
 
+/** Ceiling lamps (photographs 962, 408, 964, 1004). Twin tubes run beside the
+ * doors. Behind them short tubes lie across the walk, or square panels at
+ * Sungshin Women's University (30050). `gap` is the stretch over the stairs. */
+export function uiLamps(b:Batch,a:number,z:number,first:number,x:number,y:number,doors:boolean,square:boolean,gap?:number[]){
+  if(doors){
+    b.sweep('steel',a,z,[[x-.27,y-.03],[x-.27,y+.091],[x+.27,y+.091],[x+.27,y-.03]],0x9a9fa1)
+    for(const q of [-.17,.17])for(let d=first;d<z-1.16;d+=2.8)b.box('lamp',d,x+q,y,.115,.072,2.76,0xe4eeff)
+    return
+  }
+  const w=square?.6:1.2,l=square?.6:.16
+  for(let d=first+.7;d<z-1;d+=4.2){
+    if(gap&&d>gap[0]&&d<gap[1])continue
+    b.box('steel',d,x,y+.1,w+.06,.12,l+.06,0xb9bdbe)
+    b.box('lamp',d,x,y+.036,w,.034,l,0xe8f0ff)
+  }
+}
+
+/** Off-white fire cabinet let into the side wall (photograph 965): bell and
+ * call button above, a plain door with a dark pull below. */
+export function uiHydrant(b:Batch,d:number,wall:number,f:number){
+  const x=wall+.05,front=x+.052
+  b.box('base',d,x,f+.84,.1,1.42,1.3,0xdeddd6)
+  b.box('base',d,front,f+1.02,.004,.012,1.24,0x8b8c88)
+  b.box('base',d+.5,front+.004,f+.62,.016,.2,.05,0x3d4244)
+  b.box('paint',d-.3,front+.012,f+1.29,.03,.17,.17,0xb5281f)
+  b.box('paint',d,front+.008,f+1.31,.02,.075,.13,0xc23a2c)
+  b.box('base',d+.42,front+.006,f+1.29,.014,.2,.13,0x33383b)
+}
+
 /** Timber slab between two charcoal end panels, with two low arm rests. */
 export function uiBench(b:Batch,d:number,x:number,f:number,wood=0xa5673f){
   b.box('paint',d,x,f+.425,.46,.09,1.8,wood)

@@ -2,7 +2,7 @@ import type {Course,Platform} from '../course.ts'
 import {Batch,HALF,PI,type ProfilePoint} from './geometry.ts'
 import {canvasMap} from './materials.ts'
 import {stationFont} from './koreanSigns.ts'
-import {finishPitch,tactileTint,type Finish} from './platform-finish.ts'
+import {finishPitch,tactileTint,tileShaft,type Finish} from './platform-finish.ts'
 import {entrances} from './subway-entrances.ts'
 import type {signs} from './signs.ts'
 import rows from '../seoul/concourse.json' with {type:'json'}
@@ -306,7 +306,9 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
       const skin=finish.clad==='tile'?dress.round?'post-tile':'post-tile-flat':finish.clad==='steel'?'steel':'base'
       const part=(m:string,at:number,tall:number,grow:number,c:number)=>dress.round?b.pole(m,d,x,at,r+grow,tall,c)
         :b.box(m,d,x,at,(r+grow)*1.6,tall,(r+grow)*1.6,c)
-      part(skin,y+h/2,h,0,post);part('base',y+.07,.14,.012,0x2a2829);part('steel',top-.04,.08,.02,0x9a9c9d)
+      if(finish.clad==='tile')b.place(tileShaft(dress.round?r:r*.8,h,dress.round),skin,d,x,y+h/2,r*(dress.round?2:1.6),h,r*(dress.round?2:1.6),post)
+      else part(skin,y+h/2,h,0,post)
+      part('base',y+.07,.14,.012,0x2a2829);part('steel',top-.04,.08,.02,0x9a9c9d)
       if(paint.stripe!==undefined)for(const at of [.62,2.24])part('paint',y+at,.2,.006,paint.stripe)
       b.face('shadow',d,x,y+.016,2,2,0,0xffffff,-HALF)
       // A round bench hugs the second pair of columns outside the gates.

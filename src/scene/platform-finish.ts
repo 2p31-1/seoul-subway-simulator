@@ -2,12 +2,13 @@ import * as T from 'three'
 import {HALF,random,type Batch} from './geometry.ts'
 import {canvasMap,type Surfaces} from './materials.ts'
 import {stationFont} from './koreanSigns.ts'
+import {doorHead} from './stations/door-heads.ts'
 import rows from '../seoul/platform-finish.json' with {type:'json'}
 
 // Masonry shared by the underground platforms. Joints are printed at a
 // physical pitch, so a survey colour is the colour of the stone itself.
 // Sizes are read off platform photographs against the 2.1 m door leaves.
-export type Wall='square'|'mosaic'|'brick'|'course'|'upright'|'panel'|'ribbed'|'marble'|'granite'|'speckle'|'board'
+export type Wall='square'|'mosaic'|'brick'|'course'|'upright'|'wide'|'panel'|'ribbed'|'marble'|'granite'|'speckle'|'board'
 export type Clad='tile'|'small'|'brick'|'panel'|'steel'|'marble'|'stone'|'reed'
 /** Tile floors of Line 2, drawn by stations/line2-finish.ts. */
 export type Floor='terrazzo'|'octagon'|'steps'|'quarry'|'pavers'
@@ -15,7 +16,7 @@ export type Floor='terrazzo'|'octagon'|'steps'|'quarry'|'pavers'
 export type Posts='all'|'stairs'|'foot'|'none'
 /** `facing` holds the columns of the platform against the wall where a station
  * has both an island and a side platform. */
-type Row={route:string,ids:string[],wall?:Wall,posts?:Posts,facing?:Posts,row?:1,clad?:Clad,radius?:number,/** Square head that spreads under the ceiling. */capital?:boolean,/** Colour of backless timber slab benches. */slab?:string,guide?:boolean,doors?:'studs'|'pads',floor?:Floor,inlay?:string,seats?:string[],seatsBack?:string[],ledge?:string,stools?:boolean}
+type Row={route:string,ids:string[],wall?:Wall,posts?:Posts,facing?:Posts,row?:1,clad?:Clad,radius?:number,/** Square head that spreads under the ceiling. */capital?:boolean,/** Colour of backless timber slab benches. */slab?:string,guide?:boolean,doors?:'studs'|'pads',floor?:Floor,inlay?:string,seats?:string[],seatsBack?:string[],ledge?:string,stools?:boolean,vending?:string,hoops?:boolean,bandHeight?:number,collar?:boolean}
 export type Finish=Readonly<{wall:Wall,posts:Posts,row?:1,clad:Clad,radius:number,capital?:boolean,slab?:string,round?:boolean,guide:boolean,
   /** Marking at the doors: red studs in the strip, or yellow pads without a strip. */
   doors?:'studs'|'pads',wood:boolean,cabinet:boolean,ceiling:number,floor?:Floor,inlay?:string,
@@ -26,7 +27,17 @@ export type Finish=Readonly<{wall:Wall,posts:Posts,row?:1,clad:Clad,radius:numbe
   /** Separate stools of folded steel sheet instead of a bench. */
   stools?:boolean
   /** Barrier on the platform edge where no train stops. */
-  through?:'rail'|'glass'|'mesh'}>
+  through?:'rail'|'glass'|'mesh',
+  /** Drinks machine of this colour and a glazed bottle bank by the wall. */
+  vending?:string,
+  /** Two polished steel hoops round tiled columns. */
+  hoops?:boolean,
+  /** Middle of the coloured band above the platform, 2.36 m otherwise. */
+  bandHeight?:number,
+  /** Raised rings under the ceiling. */
+  collar?:boolean,
+  /** Height of the metal foot of a column. */
+  plinth?:number}>
 
 const known=new Map<string,Omit<Row,'route'|'ids'>>()
 for(const {route,ids,...row} of rows as Row[])for(const id of ids){
@@ -102,6 +113,8 @@ export function platformFinish(route:string,id:string,side:number):Finish|undefi
     clad:second||/^K[34]/.test(route)?'tile':'panel',
     radius:second?.53:metro?.48:.44,
     round:second||route==='K3'||undefined,
+    // Columns of lines 7 and 8 stand on a low foot in every photograph.
+    plinth:/^K[78]/.test(route)?.1:undefined,
     guide:!second&&!metro&&!/^K[ailn]$/.test(route),doors:second?'studs':/^K[ilmn]$/.test(route)?'pads':undefined,wood:second,cabinet:second||metro,
     // The ceilings of lines 5 and 6 were read under lit lamps. The lamps of the
     // scene shine down on the floor, see docs/seoul-platform-form.md.
@@ -114,7 +127,13 @@ const tone=['#eeeeec','#e6e6e4','#ebebe9','#e3e3e1']
 /** Materials drawn by finishMaterials(). */
 /** Multiplies the yellow tactile sheets. Matched to platform photographs by eye. */
 export const tactileTint=0xf0cc9c
-export const finishKeys:readonly string[]=['paving','paving-gloss','paving-open','wall-square','wall-mosaic','wall-brick','wall-course','wall-upright','wall-clay','post-clay','wall-herringbone','wall-panel','wall-ribbed','wall-marble','wall-granite','wall-speckle','wall-board','ceiling-panel','ceiling-board','ceiling-boss','post-tile','post-tile-flat','post-small','post-brick','post-marble','post-stone','post-reed','locker','ui-exit','ui-way','door-studs','roof-deck','canopy-lamp','gate-arm','glint']
+export const finishKeys:readonly string[]=['paving','paving-gloss','paving-open','wall-square','wall-mosaic','wall-brick','wall-course','wall-upright','wall-wide','wall-clay','post-clay','wall-herringbone','wall-panel','wall-ribbed','wall-marble','wall-granite','wall-speckle','wall-board','ceiling-panel','ceiling-board','ceiling-boss','post-tile','post-tile-flat','post-small','post-brick','post-marble','post-stone','post-reed','locker','ui-exit','ui-way','door-studs','roof-deck','canopy-lamp','gate-arm','glint','wave-tile']
+// Line 1 surface platforms whose stone keeps its polish under a wide roof:
+// Deokgye (#24516), Yangju (#30097), Nogyang (#20624), Ganeung (#20501),
+// Uijeongbu (#19352), Seokgye (#268), Yongsan (#19178), Yeokgok (#503),
+// Bucheon (#27779), Jemulpo (#2041) and Byeongjeom (#800).
+const polished=new Set(['106','107','108','109','110','120','135','146','148','158','P157'])
+export const openPaving=(line:string,code:string)=>line.startsWith('K1')&&polished.has(code)?'paving':'paving-open'
 /** Surfaces calls this on the first request. Tokyo never draws them. */
 export function finishMaterials(kit:Surfaces){
   // Trapezoidal ribs of a steel roof deck, 0.2 m apart. V runs along the track.
@@ -173,8 +192,29 @@ export function finishMaterials(kit:Surfaces){
       c.fillRect(rng()*w,rng()*h,1.5+rng()*1.5,1.5+rng()*1.5)
     }
   }))
+  // Four embossed cement tiles of 0.4 m. Raised lines nest around the middle
+  // of one edge, and the tiles are laid turned (#543, Gasan Digital Complex).
+  const wave=kit.keep(canvasMap(256,256,(c,w,h)=>{
+    c.fillStyle='#77796f';c.fillRect(0,0,w,h)
+    for(let i=0;i<4;i++){
+      c.save();c.translate(64+i%2*128,64+(i>>1)*128);c.rotate([0,1,3,2][i]*Math.PI/2)
+      c.fillStyle=tone[i];c.fillRect(-62,-62,124,124)
+      c.lineWidth=5
+      for(let r=20;r<62;r+=13)for(const [o,color] of [[1.6,'#8f928c'],[-1,'#fbfbf9']] as const){
+        c.strokeStyle=color;c.beginPath()
+        for(let k=0;k<=4;k++){
+          const t=Math.PI*(k+.5)/5-Math.PI/10*(k<1?1:k>3?-1:0),x=-Math.cos(t)*r,y=-62+Math.sin(t)*r*1.25
+          if(k)c.lineTo(x,y+o);else c.moveTo(x,y+o)
+        }
+        c.stroke()
+      }
+      c.restore()
+    }
+  }))
+  wave.wrapS=wave.wrapT=T.RepeatWrapping
+  kit.set('wave-tile',new T.MeshStandardMaterial({map:wave,roughness:.78}))
   // U runs up the wall and V along the track.
-  const tiles=(name:string,rows:number,columns:number,joint:number,color:string,bond=false,roughness=.31,bed=joint)=>{
+  const tiles=(name:string,rows:number,columns:number,joint:number,color:string,bond=false,roughness=.31,course=joint)=>{
     const map=kit.keep(canvasMap(256,256,(c,w,h)=>{
       c.fillStyle=color;c.fillRect(0,0,w,h)
       const u=w/rows,v=h/columns
@@ -182,7 +222,7 @@ export function finishMaterials(kit:Surfaces){
         const shift=bond&&i%2?v/2:0
         for(let j=-1;j<columns;j++){
           c.fillStyle=tone[(i*3+(j+columns)%columns*2)%4]
-          c.fillRect(i*u+joint/2,j*v+shift+bed/2,u-joint,v-bed)
+          c.fillRect(i*u+joint/2,j*v+shift+course/2,u-joint,v-course)
         }
       }
     }))
@@ -204,6 +244,7 @@ export function finishMaterials(kit:Surfaces){
   // Daecheong lays the same tile without a bond, Hangnyeoul on end.
   tiles('wall-course',4,2,3.6,'#3f3e3b')
   tiles('wall-upright',2,4,3.6,'#3f3e3b')
+  tiles('wall-wide',3,2,2.2,'#55534e')
   tiles('wall-panel',2,1,1.6,'#6c6b69')
   // Red bricks of Taepyeong laid in a diagonal herringbone, 0.1 × 0.2 m. A
   // square of 4√2 units holds the pattern without a visible seam.
@@ -329,17 +370,14 @@ export function finishMaterials(kit:Surfaces){
   }))
   coarse.wrapS=coarse.wrapT=T.RepeatWrapping
   kit.set('wall-speckle',new T.MeshStandardMaterial({map:coarse,roughness:.42,metalness:.02}))
-  // A unit cylinder carries U around and V up. 0.1 × 0.18 m tiles on a
-  // post about 1.06 m across. The post runs on above a lowered ceiling.
-  const post=tiles('post-tile',4,4,3,'#59554e',false,.31,1.6)
-  post.repeat.set(postTiles.around/4,postTiles.up/4)
-  const face=kit.keep(post.clone())
-  face.repeat.set(2,postTiles.up/4)
-  kit.set('post-tile-flat',new T.MeshStandardMaterial({map:face,roughness:.31,metalness:.02}))
+  // Tiles of 0.1 × 0.2 m, U around the post and V up. The shaft carries its
+  // own size in its coordinates, see tileShaft.
+  const post=tiles('post-tile',4,4,5,'#57554f',false,.31,2.6)
+  kit.set('post-tile-flat',new T.MeshStandardMaterial({map:post,roughness:.31,metalness:.02}))
   // Dongnimmun and Seoul Station: small square tiles.
   const small=kit.keep(post.clone())
-  // 0.12 m high on a post that runs on above the low ceiling.
-  small.repeat.set(8.25,10.25)
+  // 0.12 m high on a post that ends at the low ceiling.
+  small.repeat.set(8.25,7)
   kit.set('post-small',new T.MeshStandardMaterial({map:small,roughness:.28,metalness:.02}))
   // Uncoloured warning studs, tinted where they are laid.
   const studs=kit.keep(canvasMap(256,256,(c,w,h)=>{
@@ -406,12 +444,28 @@ export function finishMaterials(kit:Surfaces){
     c.font='500 21px '+stationFont(false,'Exit');c.fillText('Exit  出口',84,204)
   }),.8)
 }
-/** Tiles round a post and from the platform floor to the structural roof.
- * Counted by eye on photographs of Yeouinaru, about 33 round a wide post
- * and 1.7 times as high as wide. */
-export const postTiles={around:33,up:28} as const
+const shafts=new Map<string,T.BufferGeometry>()
+/** Unit post whose tiles keep their size whatever its girth and height. Whole
+ * tiles go round it, so no seam shows. */
+export function tileShaft(radius:number,height:number,round:boolean){
+  const around=round?Math.round(2*Math.PI*radius/.1)/4:Math.round(2*radius/.1)/4,up=Math.round(height/.05)/16,key=`${round}/${around}/${up}`
+  let shape=shafts.get(key)
+  if(!shape){
+    shape=round?new T.CylinderGeometry(.5,.5,1,28,1):new T.BoxGeometry()
+    const uv=shape.getAttribute('uv')
+    for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*around,uv.getY(i)*up)
+    shafts.set(key,shape)
+  }
+  return shape
+}
+/** Lamplight on a wall as [height above the rail, level], from the skirting to
+ * the slab. The walls of lines 5 and 6 are lit more evenly: on six platform
+ * photographs the tiles low on the wall are as bright as those at eye level. */
+export function wallLight(route:string,top:number):[number,number][]{
+  return /^K[56]/.test(route)?[[-.36,.3],[.86,.8],[1.36,1.12],[2.7,1.4],[top,.8]]:[[-.36,.19],[.86,.52],[1.36,.83],[2.7,1.19],[top,.53]]
+}
 /** Physical length of one texture repeat, in metres. */
-export const finishPitch={paving:1.6,'wall-square':.8,'wall-mosaic':.4,'wall-brick':.4,'wall-course':.4,'wall-upright':.4,'wall-clay':1.2,'wall-herringbone':.58,'wall-panel':1.2,'wall-ribbed':.48,'wall-marble':2.4,'wall-granite':1.6,'wall-speckle':1.2,'wall-board':.9,'ceiling-panel':1.2,'ceiling-board':1.2,'ceiling-boss':.75} as const
+export const finishPitch={paving:1.6,'wall-square':.8,'wall-mosaic':.4,'wall-brick':.4,'wall-course':.4,'wall-upright':.4,'wall-wide':.6,'wall-clay':1.2,'wall-herringbone':.58,'wall-panel':1.2,'wall-ribbed':.48,'wall-marble':2.4,'wall-granite':1.6,'wall-speckle':1.2,'wall-board':.9,'ceiling-panel':1.2,'ceiling-board':1.2,'ceiling-boss':.75} as const
 
 /** Moulded plastic seats fixed to a ledge along the wall. Photographs of
  * Muakjae, Apgujeong, Sinsa, Yangjae and Ichon with the screen doors in place.
@@ -478,7 +532,8 @@ const cream:DoorFinish={head:0xe6e2d9,frame:0xe6e2d9,glass:0x7da7a5}
 const tinted:DoorFinish={...pale,rim:0x6f9c9a}
 const slate:DoorFinish={...grey,rim:0x6f9c9a,plain:true}
 /** Full-height screens differ by installer. Lines 3 and 4 have black
- * frames, 5 and 7 pale ones, 6 and 8 a grey head with the names in white. Sinnae opened in 2019 with
+ * frames, 5 and 7 pale ones, 8 a grey head with the names in white. Bare metal
+ * encloses the slate strip of Line 6 and eastern Line 5. Sinnae opened in 2019 with
  * dark frames and a dark head. */
 export function doorFinish(route:string,id:string):DoorFinish|undefined{
   // White heads on Line 1. Frames are bare metal at Jongno 3-ga (#26214),
@@ -497,6 +552,8 @@ export function doorFinish(route:string,id:string):DoorFinish|undefined{
   // Gangnam-gu Office and Hak-dong still have white heads, Nonhyeon and the
   // stations beyond it grey ones.
   if(route==='K7')return Number(id)<732?tinted:slate
+  // Bare metal encloses the slate strip of Line 6 and eastern Line 5.
+  if(doorHead(route,id)?.band!==undefined)return {...pale,head:0xc3c7ca}
   if(/^K5/.test(route))return pale
   if(route==='Kn')return white
   if(route==='K8'&&id==='821')return cream
@@ -548,6 +605,6 @@ export function doorwayMarks(b:Batch,positions:number[],edge:number,s:number,f:n
 export function floorFinish(route:string,id:string,outdoor:boolean){
   // Every EverLine hall is roofed. Its dark granite is polished.
   if(route==='Kk')return 'paving-gloss'
-  if(outdoor)return 'paving-open'
-  return !outdoor&&(/^K[dgh]$/.test(route)||route.startsWith('Ko')&&id!=='X110')?'paving-gloss':'paving'
+  if(outdoor)return openPaving(route,id)
+  return (/^K[dgh]$/.test(route)||route.startsWith('Ko')&&id!=='X110')?'paving-gloss':'paving'
 }

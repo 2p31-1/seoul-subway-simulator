@@ -10,7 +10,7 @@ import type {Course} from '../course.ts'
 import type {SeoulLand} from './seoul-land.ts'
 
 // Track batches can be built before the closest road tile is visible.
-export const vergeLand=new WeakMap<Course,Pick<SeoulLand,'plantingClear'>&Partial<Pick<SeoulLand,'ground'|'railPierClear'|'joins'|'water'>>>()
+export const vergeLand=new WeakMap<Course,Pick<SeoulLand,'plantingClear'>&Partial<Pick<SeoulLand,'ground'|'railPierClear'|'joins'|'water'|'roofAt'|'street'>>>()
 
 // Observed from the Incheon → Yeoncheon cab (vVKWyFbRGKY). Distances are
 // estimated fractions of each station interval. Side is relative to that
@@ -90,6 +90,8 @@ const walls:Record<string,Run[]>={
 }
 
 export const routeBarriers=(c:Course)=>noiseRuns(c,walls)
+// Fences on a kerb below the ballast top, open to what grows behind them.
+export const openFence=/^(lowFence|bars|ivyFence)$/
 export function barriers(c:Course,a:number,z:number){
   return routeBarriers(c).filter(r=>r.first<z&&r.last>a)
     .map(r=>({...r,a:Math.max(a,r.first),z:Math.min(z,r.last)}))
@@ -265,11 +267,12 @@ export function barrier(b:Batch,run:ReturnType<typeof barriers>[number],side:num
   joints(pitch,d=>{
     if(cast)return b.box('base',d,x(d),1.18,.316,1.87,.029,0x767778)
     const rise=lift(d),mid=(knee+foot)/2+rise
-    const slim=parapet?.55:1
+    // Wire fences on the EverLine hang between thin posts.
+    const slim=/Mesh|Fence/.test(style)&&parapet?.3:parapet?.55:1
     b.box('base',d,x(d),mid,.16*slim,knee-foot,.103*slim,post)
     for(const s of [-1,1])b.box('steel',d,x(d)+s*.087*slim,mid,.025,knee-foot,.153*slim,post)
     b.box('steel',d,x(d),foot+.04+rise,.255*slim,.09,.26*slim,0x605e57)
-    if(bend)b.box('steel',d,x(d)-side*bend/2,(knee+top)/2+rise,.185,Math.hypot(bend,top-knee),.14,post,0,0,side*Math.atan2(bend,top-knee))
+    if(bend)b.box('steel',d,x(d)-side*bend/2,(knee+top)/2+rise,slim<.5?.06:.185,Math.hypot(bend,top-knee),slim<.5?.05:.14,post,0,0,side*Math.atan2(bend,top-knee))
   })
 }
 
@@ -353,7 +356,7 @@ export function verge(b:Batch,a:number,z:number,side:number,axis:(d:number)=>num
   const start=Math.min((a-origin)*c.dir,(z-origin)*c.dir)
   const wild=scrub(c,(a+z)/2,side)
   // A chain-link fence does not hide the bushes behind it.
-  const hides=runs.filter(r=>!/^(lowFence|bars|ivyFence)$/.test(r.style))
+  const hides=runs.filter(r=>!openFence.test(r.style))
   const finish=start+z-a
   if(b.kit.has('Seoul foliage'))for(let i=Math.floor(start/2.1);i*2.1<finish;i++){
     const rng=random(Math.imul(i,2654435761)+bank*981)

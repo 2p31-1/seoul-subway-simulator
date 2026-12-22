@@ -24,7 +24,7 @@ test('platform detail keys match a station and override shared observations one 
         assert.match(v,/^#[0-9a-f]{6}$/i)
         assert.equal(record[k],parseInt(v.slice(1),16))
       }else{
-        if(k==='lights')assert.ok(['line','disc','panel','cross'].includes(v))
+        if(k==='lights')assert.ok(['line','disc','panel','cross','along'].includes(v))
         else if(k==='baseHeight')assert.ok(v>0&&v<2)
         else if(k==='benchSeatCount')assert.ok(Number.isInteger(v)&&v>=1&&v<=8)
         else assert.equal(k,'forest')

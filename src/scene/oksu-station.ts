@@ -10,6 +10,7 @@ import type {Apron} from './openStation.ts'
 import {supports,suspension} from './catenary.ts'
 import {vergeLand} from './verge.ts'
 import {waitingBooth} from './stations/line-sheds.ts'
+import {oksuRooms,oksuTaken} from './stations/oksu-rooms.ts'
 
 type Labels=ReturnType<typeof signs>
 type Bench=(d:number,x:number,side:number)=>void
@@ -252,6 +253,7 @@ export function oksuStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels,f:n
       if(Math.abs(m-st.d)<(metro?12:21)||metro&&Math.abs(m-st.d-b.course.dir*42)<5.5)continue
       const bay=b.course.dir>0?j:bays-1-j
       if(metro&&bay===8){waitingBooth(b,m,wall-s*.3,s,f,[0xb4b7b9,0x4b47a4]);continue}
+      if(!metro&&oksuTaken((m-st.d)*b.course.dir))continue
       if(bay%6===2){
         const x=wall-s*.69
         if(metro&&detail.bench!==undefined){
@@ -292,6 +294,7 @@ export function oksuStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels,f:n
     }else{
       const stair=wall-s*2.42
       upstairs(b,st,stair,f,labels)
+      oksuRooms(b,st,wall,s,f)
       if(s===-b.course.dir&&labels.office){
         const q=stair-s*1.56
         b.box('base',st.d,stair,f+1.7,3.08,3.4,19.3,ivory)

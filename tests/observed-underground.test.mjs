@@ -16,6 +16,8 @@ function platform(route,id,dir){
   b.add=b.rod=b.quad=()=>{}
   b.pole=(key,d,x,y,r,h,color)=>solids.push({shape:'round',key,d,x,y,w:2*r,h,color})
   b.box=(key,d,x,y,w,h,l,color)=>solids.push({shape:'square',key,d,x,y,w,h,l,color})
+  // Tiled posts carry their size in their own shape.
+  b.place=(shape,key,d,x,y,w,h,l,color)=>solids.push({shape:key==='post-tile'?'round':'square',key,d,x,y,w,h,l,color})
   b.sweep=(key,a,z,points,color)=>sweeps.push({key,a,z,points,color})
   model.platform()
   if(!model.outdoor){
