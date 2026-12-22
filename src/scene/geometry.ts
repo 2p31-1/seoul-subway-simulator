@@ -107,6 +107,14 @@ export class Batch{
   face(key:string,d:number,x:number,y:number,w:number,h:number,yaw:number,c:Shade=white,rx=0){
     this.place(unitPlane,key,d,x,y,w,h,1,c,yaw,rx)
   }
+  /** Face mounted on an object at d, raised along its own normal. Offsetting
+   *  d instead sinks the face into its board on the inside of a curve. */
+  plate(key:string,d:number,x:number,y:number,w:number,h:number,yaw:number,out:number,c:Shade=white){
+    const p=this.frame(d),side=this.course.layoutSign(d),turn=p.yaw+yaw*side
+    tmp.position.set(p.x-p.dz*x*side+Math.sin(turn)*out,p.y+y,p.z+p.dx*x*side+Math.cos(turn)*out)
+    tmp.scale.set(w,h,1);tmp.rotation.set(0,turn,0,'YXZ')
+    tmp.updateMatrix();this.add(unitPlane,key,tmp.matrix,c)
+  }
   /** Print bent round a column of radius r. The arc is r × wrapAngle long. */
   wrap(key:string,d:number,x:number,y:number,r:number,h:number,yaw:number,c:Shade=white){
     this.place(unitWrap,key,d,x,y,r*2,h,r*2,c,yaw)

@@ -199,7 +199,7 @@ function concourse(b:Batch,st:Platform,labels:Labels,f:number,center:number,oute
     }
   }
   passage(-outer,outer+3.1,5,8)
-  namwiryeHall(b,st,center)
+  namwiryeHall(b,st,center,labels.exterior)
 }
 
 // 2024 trackside photo (Commons 54220767709), EFLHdRhwE2o 00:30–00:53

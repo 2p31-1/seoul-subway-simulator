@@ -542,6 +542,9 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     disc(p,line,w*.135,h/2,91,'9')
     text(p,'개화역',521,127,159,ivory,447)
     text(p,'Gaehwa',997,138,95,ivory,397,'center',550,true)
+  }):namwirye?make('exterior',800,160,(p,w,h)=>{
+    p.fillStyle='#e6e7e4';p.fillRect(0,0,w,h)
+    text(p,'8호선 남위례역',w/2,84,116,'#34393b',770)
   }):noryangjin?make('exterior',1280,168,(p,w,h)=>{
     p.fillStyle='#102e57';p.fillRect(0,0,w,h)
     p.strokeStyle=ivory;p.lineWidth=4;p.beginPath();p.arc(97,84,59,0,2*Math.PI);p.stroke()

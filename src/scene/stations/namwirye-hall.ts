@@ -1,5 +1,5 @@
 import type {Platform} from '../../course.ts'
-import {random,type Batch} from '../geometry.ts'
+import {PI,random,type Batch} from '../geometry.ts'
 
 const panel=0xe6e7e4,stripe=0xa49d90,pane=0x2b4a52,dark=0x23343d,line=0xc3c6c4
 
@@ -12,7 +12,7 @@ const back=12.5,near=-49,far=31,lean=4.4,split=-1,under=2.35
 const front=(t:number)=>33+13*((t+7)/42)**2
 const roof=(t:number)=>13.7+(t-near)*.0225
 
-export function namwiryeHall(b:Batch,st:Platform,center:number){
+export function namwiryeHall(b:Batch,st:Platform,center:number,name?:string){
   const dir=b.course.dir,at=(t:number)=>st.d+t*dir,x=(q:number)=>center+dir*q
   const p=(t:number,q:number,y:number)=>b.coord(at(t),x(q),y)
   const top=(q:number,t:number)=>p(t,q,roof(t))
@@ -83,6 +83,15 @@ export function namwiryeHall(b:Batch,st:Platform,center:number){
     const q=front(t)-1.35
     b.pole('base',at(t),x(q),(under-3.4)/2,.47,under+3.4,0xdadbd8)
   }
+  // The end over the car park shelters a panelled wall with service doors.
+  const inner=far-3.2,reach=front(far)-7,ground=(q0:number,q1:number,y0:number,y1:number,color:number,key='base',out=0)=>
+    b.quad(key,p(inner+out,q0,y0),p(inner+out,q1,y0),p(inner+out,q1,y1),p(inner+out,q0,y1),color)
+  ground(back,reach,-3.4,under,0xd9dad6)
+  for(const y of [-2,-.6,.8])b.rod('base',p(inner+.012,back,y),p(inner+.012,reach,y),.012,line,.03)
+  ground(back+4.2,back+5.3,-3.4,-1.1,0x8f979a,'paint',.03)
+  ground(back+7.2,back+9.6,-3.4,-.6,0x9aa1a3,'paint',.03)
+  for(const q of [back+1.6,back+10.4,back+18.6])b.pole('base',at(far-1.1),x(q),(under-3.4)/2,.47,under+3.4,0xdadbd8)
+  if(name)b.face(name,at(far+lean*.95+.12),x(back+5.6),14.2,8.4,1.68,dir>0?PI:0)
   stair(b,p,(t,low,high,y)=>b.box('cement',at(t),x((low+high)/2),y,high-low,.15,.66,0xb4b5b1))
 }
 
