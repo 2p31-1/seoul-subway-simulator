@@ -65,3 +65,11 @@ test('plain EverLine roofs rise towards Everland in both directions',()=>{
     }
   }
 })
+
+test('halls over streets stand on piers and keep their own window bands',()=>{
+  const c=course(1),of=id=>record(c,c.stations.find(s=>s.stop.code===id))
+  for(const id of ['Y118','Y119','Y120','Y121'])assert.equal(of(id).box.filter(([key,,,y])=>key==='column'&&y<-6.2).length,6,id)
+  const band=id=>of(id).sweep.filter(([key,,,,color])=>key==='glass'&&color===0x7d9da0).map(([,a,z])=>z-a)
+  assert.deepEqual(band('Y114'),[])
+  assert.ok(band('Y121')[0]>band('Y118')[0]&&band('Y118')[0]>band('Y119')[0])
+})
