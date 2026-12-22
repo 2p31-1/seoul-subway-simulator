@@ -5,8 +5,8 @@ import type {NoiseRow} from './noise.ts'
 export const rows:NoiseRow[]=[
   // yHWBW80aEOk 261–273 s
   ['K3','대곡','화정',0.525,0.635,0,'topMesh'],
-  // yHWBW80aEOk 453–456 s
-  ['K3','화정','원당',0.533,0.584,-1,'sand'],
+  // yHWBW80aEOk 453–459 s, between the two bores (449 s and 463 s)
+  ['K3','화정','원당',0.56,0.615,-1,'tan'],
   // yHWBW80aEOk 489–492 s
   ['K3','화정','원당',0.82,0.85,0,'topMesh'],
   // yHWBW80aEOk 588–597 s

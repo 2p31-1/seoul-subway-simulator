@@ -18,7 +18,8 @@ export type Floor='checker'|'fan'|'octagon'|'patch'|'rosette'|'squares'|'clay'|'
 /** Open metal ceilings: long slats over the whole platform, square patches
  * behind the columns, or rafts hung below the panels along the wall. */
 export type Grille='all'|'patch'|'raft'
-type Row={route:string,ids:string[],ceiling?:Ceiling,panel?:string,inner?:string,floor?:Floor,dado?:string,dadoHeight?:number,dadoStone?:'marble'|'speckle'|'panel',lamps?:'cone'|'strip',coffer?:boolean,eave?:boolean,plank?:number,doorSpots?:boolean,lampPitch?:number,lampRows?:2,lampLine?:boolean,height?:number,width?:number,row?:number,jut?:[number,number],lift?:boolean|'pair'|'one',flight?:[number,number?],beside?:string,tilt?:boolean,barrel?:number,after?:number,afterColor?:string,drum?:number,down?:number,pit?:[number,number,number],hall?:[number,number,number,number,number],rib?:number,rise?:number,squares?:boolean,coveFrom?:number,stripe?:string,cross?:string,course?:string,lane?:string,laneGap?:number,laneFoot?:number,laneSides?:number,stone?:string,lines?:string,stud?:string,studRows?:boolean,ladder?:string,slabs?:string,girder?:string,girderPitch?:number,crossWidth?:number,crossPitch?:number,upper?:string,skirt?:string,pier?:string,pierLow?:string,pierShape?:'round'|'wall',roundel?:boolean,outer?:'curve'|'joints'|'lines',outerTop?:string,band?:string,core?:string,coreShape?:'bore',between?:string,betweenBand?:string,ribs?:string,bars?:string,pad?:string,groove?:string,baffle?:number,arches?:string,spine?:string,coping?:string,slats?:string,boards?:boolean,bosses?:boolean,trough?:string,bright?:number,patches?:[string,string],lining?:'bow',pierWall?:string,/** Wall between two platforms in separate tunnels. */divider?:string,grille?:string,grilleAt?:Grille,collar?:string,edging?:string,reach?:number,trail?:number[],trailTone?:string,crossGap?:number,conduit?:boolean,spots?:boolean,tray?:boolean,tube?:false,lean?:number,doorLines?:string,doorLineWidth?:number,dots?:string,chequer?:string,crown?:number,bay?:number,trailWidth?:number,slots?:number}
+export type Flight='open'|'glass'|'stone'|'lift'
+type Row={route:string,ids:string[],ceiling?:Ceiling,panel?:string,inner?:string,floor?:Floor,dado?:string,dadoHeight?:number,dadoStone?:'marble'|'speckle'|'panel',lamps?:'cone'|'strip',coffer?:boolean,eave?:boolean,plank?:number,doorSpots?:boolean,lampPitch?:number,lampRows?:2,lampLine?:boolean,height?:number,width?:number,row?:number,jut?:[number,number],lift?:boolean|'pair'|'one',flight?:[number,number?],beside?:string,tilt?:boolean,barrel?:number,after?:number,afterColor?:string,drum?:number,down?:number,pit?:[number,number,number],hall?:[number,number,number,number,number],rib?:number,rise?:number,squares?:boolean,coveFrom?:number,stripe?:string,cross?:string,course?:string,lane?:string,laneGap?:number,laneFoot?:number,laneSides?:number,stone?:string,lines?:string,stud?:string,studRows?:boolean,ladder?:string,slabs?:string,girder?:string,girderPitch?:number,crossWidth?:number,crossPitch?:number,upper?:string,skirt?:string,pier?:string,pierLow?:string,pierShape?:'round'|'wall',roundel?:boolean,outer?:'curve'|'joints'|'lines',outerTop?:string,band?:string,core?:string,coreShape?:'bore',between?:string,betweenBand?:string,ribs?:string,bars?:string,pad?:string,groove?:string,baffle?:number,arches?:string,spine?:string,coping?:string,slats?:string,boards?:boolean,bosses?:boolean,trough?:string,bright?:number,patches?:[string,string],lining?:'bow',pierWall?:string,/** Wall between two platforms in separate tunnels. */divider?:string,grille?:string,grilleAt?:Grille,collar?:string,edging?:string,reach?:number,trail?:number[],trailTone?:string,crossGap?:number,conduit?:boolean,spots?:boolean,tray?:boolean,tube?:false,lean?:number,doorLines?:string,doorLineWidth?:number,dots?:string,chequer?:string,crown?:number,bay?:number,trailWidth?:number,slots?:number,vents?:'round'|'square',flightWidth?:number,flightKind?:Flight}
 export type Form=Readonly<{ceiling?:Ceiling,panel?:number,inner?:number,floor?:Floor,dado?:number,dadoHeight:number,dadoStone?:'marble'|'speckle'|'panel',lamps?:'cone'|'strip',coffer?:boolean,/** The ceiling curves down to the screen-door heads outside the row of tubes. */eave?:boolean,/** Width of long ceiling panels laid along the platform. */plank?:number,height:number,/** Broad side platforms: depth to the wall and to the columns, from the edge. */width?:number,row?:number,/** Beyond this distance past the centre the wall steps forward to the given depth. */jut?:[from:number,depth:number],/** Distance between the ribs of a coved ceiling. */rib?:number,rise?:number,stripe?:number,cross?:number,course?:number,lane?:number,stud?:number,studRows?:boolean,ladder?:number,slabs?:number,girder?:number,girderPitch:number,crossWidth:number,crossPitch:number,upper?:number,skirt?:number,pier?:number,pierLow?:number,pierShape?:'round'|'wall',roundel?:boolean,outer?:'curve'|'joints'|'lines',outerTop?:number,band?:number,core?:number,coreShape?:'bore',between?:number,ribs?:number,bars?:number,pad?:number,glow:number,
   /** Escalators beside the stairs. One stands on either side of an island and
    * against the wall of a side platform, a pair on its platform side. With
@@ -131,6 +132,12 @@ export type Form=Readonly<{ceiling?:Ceiling,panel?:number,inner?:number,floor?:F
   trailWidth?:number,
   /** Width of ceiling boards along the platform, with an open joint at each. */
   slots?:number,
+  /** Air outlets in the flat ceiling. */
+  vents?:'round'|'square',
+  /** Clear width of the stairs where it differs from the usual one. */
+  flightWidth?:number,
+  /** Stairs that are not enclosed: railings, glass or stone at the sides, or an escalator instead. */
+  flightKind?:Flight,
   /** The joints of the ceiling panels are in the map. */
   sheet:boolean,
   /** Direction of the platform whose ceiling is open between long slats. */
@@ -145,7 +152,7 @@ for(const [key,r] of merged)forms.set(key,{
   skirt:hex(r.skirt),pier:hex(r.pier),pierLow:hex(r.pierLow),pierShape:r.pierShape,roundel:r.roundel,outer:r.outer,outerTop:hex(r.outerTop),band:hex(r.band),core:hex(r.core),coreShape:r.coreShape,between:hex(r.between),betweenBand:hex(r.betweenBand),ribs:hex(r.ribs),bars:hex(r.bars),pad:hex(r.pad),groove:hex(r.groove),baffle:r.baffle,arches:hex(r.arches),spine:hex(r.spine),lining:r.lining,pierWall:hex(r.pierWall),divider:hex(r.divider),
   grille:hex(r.grille),grilleAt:r.grilleAt,collar:hex(r.collar),edging:hex(r.edging),reach:r.reach,
   coping:hex(r.coping),slats:hex(r.slats),boards:r.boards,bosses:r.bosses,trough:hex(r.trough),bright:r.bright,patches:r.patches&&[hex(r.patches[0])!,hex(r.patches[1])!],
-  trail:r.trail,trailTone:hex(r.trailTone),crossGap:r.crossGap,conduit:r.conduit,spots:r.spots,tray:r.tray,tube:r.tube,lean:r.lean,doorLines:hex(r.doorLines),doorLineWidth:r.doorLineWidth,dots:hex(r.dots),chequer:hex(r.chequer),crown:r.crown,bay:r.bay,trailWidth:r.trailWidth,slots:r.slots,sheet:/^K[3-6]\//.test(key),
+  trail:r.trail,trailTone:hex(r.trailTone),crossGap:r.crossGap,conduit:r.conduit,spots:r.spots,tray:r.tray,tube:r.tube,lean:r.lean,doorLines:hex(r.doorLines),doorLineWidth:r.doorLineWidth,dots:hex(r.dots),chequer:hex(r.chequer),crown:r.crown,bay:r.bay,trailWidth:r.trailWidth,slots:r.slots,vents:r.vents,flightWidth:r.flightWidth,flightKind:r.flightKind,sheet:/^K[3-6]\//.test(key),
   // Lines 7 and 8 were surveyed from lit ceilings. The scene lamps point
   // down and leave these colours at about a fifth of the photographs.
   glow:/^K[78]\//.test(key)?2.4:1
@@ -612,6 +619,17 @@ export function formCeiling(b:Batch,form:Form,r:Room){
       }
       // Round downlights along the doors, between the long tubes.
       if(form.spots)lamps(d=>{b.pole('lamp',d+1.4,edge-s*1.5,h-.008,.13,.03,casing);b.pole('lamp',d+1.4,edge-s*1.5,h-.022,.11,.025,0xf2f4f4)},2.8)
+      // Air outlets between the fixtures: stepped rings of 0.62 m across, or
+      // square louvres.
+      if(form.vents)for(const x of centre?[left+w*.2,right-w*.2]:[edge-s*w*.52])lamps(o=>{
+        const d=o+1.4
+        if(d>z-1||inWell(d,x))return
+        if(form.vents==='round')for(const [i,q] of [.31,.24,.17,.1].entries())b.pole('base',d,x,h-.012-i*.012,q,.024,i%2?0x8b8984:0xd9d7d1)
+        else{
+          b.box('base',d,x,h-.012,.62,.024,.62,0xd3d1cb)
+          for(let i=-2;i<=2;i++)b.box('base',d+i*.105,x,h-.022,.52,.02,.05,0x55534f)
+        }
+      },8.4)
       for(const x of rows)gloss(x)
       if(form.lampLine){
         const x=rows.shift()!,line=(u:number,v:number)=>{
@@ -879,6 +897,33 @@ export function escalator(b:Batch,d:number,x:number,f:number,count:number){
     b.box('rubber',d-.45,q,f+.88,.11,.08,.7,0x1d2223)
   }
   b.box('steel',d-.55,x,f+.012,1.06,.024,.8,0x8a8b8a)
+}
+/** What closes the sides of a flight in place of the tiled shaft. */
+export function flightSides(b:Batch,kind:Flight,d:number,x:number,f:number,count:number,width:number){
+  const run=.292,rise=.157,length=Math.hypot(run,rise)*count,angle=Math.atan(rise/run),mid=d+count*run/2,h=f+count*rise/2
+  if(kind==='lift'){
+    escalator(b,d,x,f,count)
+    // The truss is boxed in down to the floor.
+    b.box('steel',mid,x,h-.5,1.2,.5,length,0xa9acac,0,angle)
+    for(let j=4;j<count;j+=2)b.box('paint',d+(j+.5)*run,x,f+(j*rise-.6)/2,1.16,Math.max(.02,j*rise-.6),run*2,0xb9b8b3)
+    return
+  }
+  for(const o of [-1,1]){
+    const q=x+o*(width/2-.02)
+    if(kind==='stone'){
+      b.box('granite',mid,q,h+.28,.2,.86,length,0x9d9b96,0,angle)
+      b.box('granite',mid,q,h+.74,.26,.07,length+.1,0xb3b1ab,0,angle)
+      b.box('granite',d-.2,q,f+.5,.3,1,.34,0xa5a39e)
+      continue
+    }
+    for(let j=0;j<=count;j+=5)b.pole('steel',d+j*run,q,f+j*rise+.52,.022,.92,0xc4c6c4)
+    if(kind==='open')for(const e of [.3,.46,.62,.78])
+      b.rod('steel',b.coord(d,q,f+e),b.coord(d+count*run,q,f+count*rise+e),.012,0xb9bbba)
+    else for(let j=0;j<count;j+=5){
+      const k=Math.min(count,j+5),at=(i:number,up:number)=>b.coord(d+i*run,q,f+i*rise+up)
+      b.quad('glass',at(j,.9),at(j,.14),at(k,.14),at(k,.9),0xc9dcd8)
+    }
+  }
 }
 export type WallRun=[x:number,sign:number,a:number,z:number]
 /** One wall in stretches of equal depth. The far wall belongs to the other

@@ -14,7 +14,7 @@ import {stairWalls} from './stations/stair-walls.ts'
 import {hallAt,hallFloor,wideHall} from './stations/wide-hall.ts'
 import {pitAt,transferOpening,transferStairs,type Pit} from './stations/transfer-stairs.ts'
 import {elevated,finish,lineTwoLook,repeats,stairAxis} from './stations/line2-finish.ts'
-import {agedYellow,edgeCeiling,formBetween,formCeiling,formDado,formFloor,formOuter,formPiers,formSpine,escalator,formStep,liftWidth,wallRuns,platformForm,type Form} from './stations/platform-form.ts'
+import {agedYellow,edgeCeiling,formBetween,formCeiling,formDado,formFloor,formOuter,formPiers,formSpine,escalator,flightSides,formStep,liftWidth,wallRuns,platformForm,type Form} from './stations/platform-form.ts'
 import {daebangAprons} from './daebang-platforms.ts'
 import {splitAprons,splitSide} from './split-side.ts'
 import {fourAprons} from './wide-yards.ts'
@@ -1188,7 +1188,7 @@ export class Station {
       const near=this.stairAxis
       for(const [i,x] of (this.hall?.flights.length===2?[near,this.wall+this.farWall-near]:[near]).entries()){
         this.stairs(stairs,x,i?-1:1)
-        stairSides(b,this.c.line.code,st.stop.code,stairs,x,f,y,top,s>0)
+        if(!this.form?.flightKind)stairSides(b,this.c.line.code,st.stop.code,stairs,x,f,y,top,s>0)
       }
     }
     if(down)transferStairs(b,down,center,f,y,this.labels.transferDown??this.labels.exit)
@@ -1281,9 +1281,10 @@ export class Station {
   }
   private get stairWidth(){
     const lift=!!this.form?.lift
-    if(this.onIsland)return this.form?.flight?.[0]??(lift?1.7:2.14)
+    if(this.onIsland)return this.form?.flight?.[0]??this.form?.flightWidth??(lift?1.7:2.14)
     // Broad platforms fill the space behind the columns with a wide flight.
-    const {width,row=2.35}=this.form??{}
+    const {width,row=2.35,flightWidth}=this.form??{}
+    if(flightWidth!==undefined)return flightWidth
     const clear=width&&!this.single?clamp(width-row-1.06,1.64,lift?3.5:2.9):1.64
     const [inner,outer]=this.lifts
     return this.openStairs?(outer?clamp(width!-row-1.06,1.64,4.4):clear)+.44+this.lean-(inner+outer)*liftWidth:clear
@@ -1322,11 +1323,12 @@ export class Station {
   private stairs(d:number,x:number,turn=1){
     const {batch:b,floor:f,y}=this
     const low=Math.ceil((y-f)/.157),count=this.hall?.flights[0].count??low
-    const width=this.stairWidth,open=this.openStairs
+    const width=this.stairWidth,open=this.openStairs,kind=open?undefined:this.form?.flightKind
     // The board hangs under the ceiling at the foot of the stairs.
     const top=this.form?.ceiling?Math.min(y,f+this.form.height+.33):y
     const head=this.hall?f+count*.157:y
-    for(let j=0;j<count;j++){
+    if(kind)flightSides(b,kind,d,x,f,count,width)
+    if(kind!=='lift')for(let j=0;j<count;j++){
       const h=(j+1)*.157
       b.box('base',d+j*.292,x,f+h/2,width,h,.294,0xaaa49c)
       b.box('steel',d+j*.292-.132,x,f+h,width,.014,.048,0xc0b9aa)
@@ -1335,9 +1337,18 @@ export class Station {
     const [own,span]=this.stairWell,axis=turn>0?own:this.wall+this.farWall-own
     if(open)for(const [i,o] of [-1,1].entries())for(let k=0;k<this.lifts[i];k++)
       escalator(b,d,x+turn*o*(width/2+(k+.5)*liftWidth),f,count)
+    // Broad flights have a double rail down the middle.
+    if(width>=2.4&&kind!=='lift'&&!open)for(const q of [-.07,.07]){
+      b.rod('steel',b.coord(d,x+q,f+.86),b.coord(d+count*.292,x+q,head+.86),.026,0xc9cbca)
+      for(let j=0;j<=count;j+=6)b.pole('steel',d+j*.292,x+q,f+j*.157+.43,.018,.86,0xc4c6c4)
+    }
     for(const o of [-1,1]){
       const xx=x+o*(width/2+(open?-.05:.057)),inset=open?0:o*.11
-      if(open){
+      if(kind){
+        // Only the edge of the ceiling above the flight is closed.
+        if(y-top>.02)b.box('paint',d+count*.146,x+o*(width/2+.06),(top+y)/2,.1,y-top,count*.305,0xb9b5ac)
+        if(kind==='lift')continue
+      }else if(open){
         // Only the opening through the ceiling is walled.
         if(y-top>.02&&(o*turn>0||this.onIsland))b.box('paint',d+count*.146,axis+o*(span/2+.05),(top+y)/2,.1,y-top,count*.305,0xb9b5ac)
         for(let j=1;j<count;j+=6)b.pole('steel',d+j*.292,xx,f+(j+1)*.157+.41,.02,.82,0xc4c6c4)

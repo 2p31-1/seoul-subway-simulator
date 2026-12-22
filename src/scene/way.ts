@@ -1,4 +1,4 @@
-import {cutting,openBankAt,unfencedAt} from './open-bank.ts'
+import {cutting,openBankAt,ribTop,ribbedAt,unfencedAt} from './open-bank.ts'
 import {walledCut} from './stations/sindun.ts'
 import {besideNeighbours,neighbourRoads} from './stations/neighbour.ts'
 import {depotOpenings,serviceWalk} from './stations/everline-yard.ts'
@@ -670,7 +670,7 @@ export function viaduct(b:Batch,a:number,z:number){
       })
     }
   }
-  const banks=Math.max(1,Math.ceil((z-a)/4))
+  const banks=Math.max(1,Math.ceil((z-a)/4)),walls:[from:number,to:number,side:number,ribbed:boolean][]=[]
   for(let n=0;n<banks;n++){
     const start=a+n*(z-a)/banks,end=a+(n+1)*(z-a)/banks
     const d=(start+end)*.5,span=end-start+.09,p=c.frame(d)
@@ -681,17 +681,39 @@ export function viaduct(b:Batch,a:number,z:number){
       const x=s<0?left(d)-2.83:right(d)+2.83
       // The main line comes down to Yeongdeungpo in the open.
       if(upper>-.8&&!(c.line.code.startsWith('K1')&&yard.stop.code==='139')&&!walledCut(c,d)&&!stoneCut(c,d)&&!gwangunCover(c,d,s)){
-        b.box('cement',d,x,(upper-.8)*.5,.38,upper+1.6,span,ilsan?cutting.wall:paleCement)
-        b.box(ilsan?'cement':'column',d,x,upper+.45,.46,.78,span,ilsan?cutting.cap:0xc3beb2)
-        b.box('steel',d,x,upper+.89,.44,.09,span,0x52565a)
-        // Smooth pale concrete at Sillim, with a joint between the pours.
-        if(!ilsan)b.box('column',d,x-s*.192,(upper-.8)*.5,.012,upper+1.6,.045,0x8f897d)
+        if(ilsan){
+          const last=walls.findLast(w=>w[2]===s),ribbed=upper<ribTop&&ribbedAt(c,d)
+          if(last&&last[3]===ribbed&&Math.abs(last[1]-start)<.01)last[1]=end
+          else walls.push([start,end,s,ribbed])
+        }else{
+          b.box('cement',d,x,(upper-.8)*.5,.38,upper+1.6,span,paleCement)
+          b.box('column',d,x,upper+.45,.46,.78,span,0xc3beb2)
+          b.box('steel',d,x,upper+.89,.44,.09,span,0x52565a)
+          // Smooth pale concrete at Sillim, with a joint between the pours.
+          b.box('column',d,x-s*.192,(upper-.8)*.5,.012,upper+1.6,.045,0x8f897d)
+        }
       }
       if(!river&&!c.line.code.startsWith('K')){
         b.box('base',d,x+s*12.54,upper-.32,25,.53,span+1.31,0x696c67)
         b.box('base',d,x+s*2.4,upper-.08,4,.12,span+.25,0x777976)
       }
     }
+  }
+  // The coping follows the slope of the ground instead of stepping with it.
+  for(const [u,v,s,ribbed] of walls){
+    const shift=(d:number)=>s<0?left(d)-2.83:right(d)+2.83
+    const over=(d:number,_:number,h:number)=>h<0?h:h+Math.max(-.79,c.surfaceLevel(d)-c.frame(d).y)
+    const strip=(key:'cement'|'steel',half:number,low:number,high:number,color:number|T.Color)=>
+      b.sweep(key,u,v,[[-half,low],[-half,high],[half,high],[half,low]],color,2,4,shift,undefined,false,undefined,0,over)
+    strip('cement',.19,-1.6,0,cutting.wall)
+    if(ribbed){
+      // Low parapet at the mouth of the cutting: a pale rib every 1.6 m on a
+      // darker wall, with a pipe rail along the top.
+      strip('cement',.15,.06,1.2,cutting.recess);strip('cement',.23,1.2,1.32,cutting.cap)
+      interval(u,v,1.6,d=>b.box('cement',d,shift(d)-s*.17,over(d,0,.63),.1,1.14,.62,cutting.cap))
+      strip('steel',.03,1.58,1.64,0x8c8f8c)
+      interval(u,v,3.2,d=>b.box('steel',d,shift(d),over(d,0,1.45),.04,.26,.04,0x8c8f8c))
+    }else{strip('cement',.23,.06,.84,cutting.cap);strip('steel',.22,.845,.935,0x52565a)}
   }
   if(c.line.code==='K1'&&yard.layout==='twin'){
     gyeonginBed(b,a,z,d=>leftEdge(c,d),d=>rightEdge(c,d))

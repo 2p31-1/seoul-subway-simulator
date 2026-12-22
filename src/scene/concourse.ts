@@ -2,7 +2,7 @@ import * as T from 'three'
 import type {Course,Platform} from '../course.ts'
 import {Batch,HALF,PI,type ProfilePoint} from './geometry.ts'
 import {canvasMap} from './materials.ts'
-import {stationFont} from './koreanSigns.ts'
+import {isKorail,stationFont} from './koreanSigns.ts'
 import {finishPitch,tactileTint,tileShaft,type Finish} from './platform-finish.ts'
 import {entrances} from './subway-entrances.ts'
 import type {signs} from './signs.ts'
@@ -89,11 +89,13 @@ type Pattern='cross'|'grid'|'check'|'dash'
 const shades=['wall','floor','inlay','post','mate','stripe','ceiling','booth','door','dado'] as const
 /** Square panels, tubes along the hall, unbroken rows of them, or downlights. */
 type Lights='panel'|'along'|'line'|'spot'
-type Row={route:string,ids:string[],pattern?:Pattern,lights?:Lights,bench?:boolean}&Partial<Record<typeof shades[number],string>>
-type Paint={pattern?:Pattern,open?:boolean,lights?:Lights,bench?:boolean}&Partial<Record<typeof shades[number],number>>
+/** Shape and facing of the columns where they differ from the platform's. */
+type Column={column?:'round'|'square',shell?:'tile'|'panel'}
+type Row={route:string,ids:string[],pattern?:Pattern,lights?:Lights,bench?:boolean}&Column&Partial<Record<typeof shades[number],string>>
+type Paint={pattern?:Pattern,open?:boolean,lights?:Lights,bench?:boolean}&Column&Partial<Record<typeof shades[number],number>>
 const paints=new Map<string,Paint>()
 for(const row of rows as Row[]){
-  const paint:Paint={pattern:row.pattern,open:row.booth==='none',lights:row.lights,bench:row.bench}
+  const paint:Paint={pattern:row.pattern,open:row.booth==='none',lights:row.lights,bench:row.bench,column:row.column,shell:row.shell}
   for(const key of shades){const v=row[key];if(v?.startsWith('#'))paint[key]=parseInt(v.slice(1),16)}
   for(const id of row.ids)paints.set(row.route+'/'+id,paint)
 }
@@ -135,14 +137,17 @@ function hallSigns(b:Batch,st:Platform){
     return key
   }
   const ends=[c.line.stops[0].name,c.line.stops[c.line.stops.length-1].name]
+  // Korail prints the whole beam navy, the number in a disc of the line colour.
+  const rail=isKorail(c.line,st.stop.code,st.outside)
   const tracks=sign(id+' tracks',1536,96,p=>{
-    box(p,color,0,0,1536,96);box(p,'#f7f7f3',560,0,416,96)
-    write(p,'타는 곳',700,48,62,240,'#1c2024');write(p,'Tracks',898,48,34,130,'#1c2024',500)
+    box(p,rail?'#263f80':color,0,0,1536,96);if(!rail)box(p,'#f7f7f3',560,0,416,96)
+    const ink=rail?'#fff':'#1c2024'
+    write(p,'타는 곳',700,48,62,240,ink);write(p,'Tracks',898,48,34,130,ink,500)
     for(const [i,x] of [270,1266].entries()){
       write(p,ends[i],x,48,50,300,'#fff')
       const s=i?1:-1,o=x+s*(-215)
-      p.fillStyle='#fff';p.beginPath();p.arc(o,48,36,0,PI*2);p.fill()
-      write(p,number||c.line.name.slice(0,2),o,50,number?54:26,58,color)
+      p.fillStyle=rail?color:'#fff';p.beginPath();p.arc(o,48,36,0,PI*2);p.fill()
+      write(p,number||c.line.name.slice(0,2),o,50,number?54:26,58,rail?'#fff':color)
       arrow(p,x+s*215,48,30,PI,'#fff')
     }
   })
@@ -269,6 +274,7 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   const {y,a,z,gate,left,right,well:[w0,w1],flights,mouths,moving}=hall,{finish}=dress
   const paint=paints.get(b.course.line.code.slice(0,2)+'/'+st.stop.code)??{}
   const wall=paint.wall??dress.wall,tint=paint.post??dress.post,slab=paint.floor??dress.floor
+  const round=paint.column?paint.column==='round':dress.round,shell=paint.shell??finish.clad
   const top=y+room,key='wall-'+finish.wall,pitch=finishPitch[key as keyof typeof finishPitch]
   const print=hallSigns(b,st)
   const holes=hallHoles(hall),{open}=hall
@@ -380,18 +386,17 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
       const h=room,r=finish.radius*.95,post=paint.mate!==undefined&&k%2?paint.mate:tint
       // None stands in the way of the stairs, where islands lie off the middle.
       if(d>w0-r-.2&&d<(moving?.[1]??w1)+1.5&&flights.some(f=>Math.abs(x-f.x)<f.width/2+r+.3))continue
-      const part=(m:string,at:number,tall:number,grow:number,c:number)=>dress.round?b.pole(m,d,x,at,r+grow,tall,c)
+      const skin=shell==='tile'?round?'post-tile':'post-tile-flat':shell==='steel'?'steel':'base'
+      const part=(m:string,at:number,tall:number,grow:number,c:number)=>round?b.pole(m,d,x,at,r+grow,tall,c)
         :b.box(m,d,x,at,(r+grow)*1.6,tall,(r+grow)*1.6,c)
-      if(finish.clad==='tile'){
-        const q=dress.round?r:r*.8
-        b.place(tileShaft(q,h,dress.round),dress.round?'post-tile':'post-tile-flat',d,x,y+h/2,q*2,h,q*2,post)
-      }else part(finish.clad==='steel'?'steel':'base',y+h/2,h,0,post)
+      if(shell==='tile')b.place(tileShaft(round?r:r*.8,h,round),skin,d,x,y+h/2,r*(round?2:1.6),h,r*(round?2:1.6),post)
+      else part(skin,y+h/2,h,0,post)
       part('base',y+.07,.14,.012,0x2a2829);part('steel',top-.04,.08,.02,0x9a9c9d)
       if(paint.stripe!==undefined)for(const at of [.62,2.24])part('paint',y+at,.2,.006,paint.stripe)
       if(dado!==undefined)part('base',y+.67,1.06,.004,dado)
       b.face('shadow',d,x,y+.016,2,2,0,0xffffff,-HALF)
       // A round bench hugs the second pair of columns outside the gates where one is photographed.
-      if(s>0&&k===1&&dress.round&&paint.bench){
+      if(s>0&&k===1&&round&&paint.bench){
         b.pole('steel',d,x,y+.2,r+.24,.4,0x8d9294);b.pole('paint',d,x,y+.425,r+.46,.05,0x9a6f45)
       }
     }
