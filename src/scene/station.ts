@@ -2,7 +2,7 @@ import {forestBay,platformDetails,type PlatformDetails} from './platform-details
 import {stationSurvey,type Survey} from './station-survey.ts'
 import {bucketSeats,doorwayMarks,finishPitch,platformFinish,railwayOpen,slabBench,type Finish} from './platform-finish.ts'
 import {centreBoards,centreWall,wallHalf} from './stations/centre-wall.ts'
-import {edgeCeiling,formCeiling,formDado,formFloor,formOuter,formPiers,platformForm,type Form} from './stations/platform-form.ts'
+import {edgeCeiling,formBetween,formCeiling,formDado,formFloor,formOuter,formPiers,platformForm,type Form} from './stations/platform-form.ts'
 import {nineStation} from './nine-station.ts'
 import {gayangStation,gayangAprons,gayangDoors,updateGayang} from './gayang.ts'
 import {gimpoTransfer} from './gimpo-transfer.ts'
@@ -345,7 +345,7 @@ export class Station {
     if(this.outdoor||this.gayang)return
     if(this.nine)return nineStation(b,st,this.aprons,this.labels,a,z,f,y,wall,farWall,(d,x,s)=>this.bench(d,x,s))
     const ginza=st.stop.code==='G09',kyobashi=st.stop.code==='G10'
-    if(this.form&&side<0&&!this.stacked)formPiers(b,this.form,a,z,st.d,gap,y)
+    if(this.form&&side<0&&!this.stacked){formPiers(b,this.form,a,z,st.d,gap,y);formBetween(b,this.form,a,z,st.d,gap,y)}
     const wallMat=this.wallFinish()
     const metro=side<0&&!!this.finish&&/^K[1-4]/.test(this.c.line.code)
     for(const [x,sign] of [[wall,1],[farWall,-1]]){
