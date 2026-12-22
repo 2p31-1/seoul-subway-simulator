@@ -5,7 +5,7 @@ import {incheonStart,incheonTrack,incheonGap} from './incheon-terminal.ts'
 import {gyeonginSiding,gyeonginBed,getGaebong,gaebongAt,gaebongJunction} from './gyeongin-station.ts'
 import {yongsanFlyover} from './yongsan-flyover.ts'
 import {yongsanNorthAxes,yongsanNorthYard} from './yongsan-north-yard.ts'
-import {seoulTunnel,lineNineArch,lineNineShield,earlyBores,boreAt,boreSpacing,borePortal,saetgangCuts,saetgangPortal} from './seoul-tunnel.ts'
+import {seoulTunnel,lineNineArch,lineNineShield,earlyBores,boreAt,boreSpacing,borePortal,saetgangCuts,saetgangPortal,sillimCuts,sillimPortal} from './seoul-tunnel.ts'
 import {yeongdeungpoYard} from './yeongdeungpo.ts'
 import {guroYard,guroLayout,guroLimits} from './guro-yard.ts'
 import {guroJunction,guroBounds} from './guro-junction.ts'
@@ -794,6 +794,10 @@ function trackSpan(b:Batch,a:number,z:number){
   for(const d of saetgangCuts(c)){
     if(d>a&&d<z)split.push(d)
     if(d>=a&&d<z)saetgangPortal(b,d)
+  }
+  for(const d of sillimCuts(c)){
+    if(d>a&&d<z)split.push(d)
+    if(d>=a&&d<z&&c.tunnel(d))sillimPortal(b,d)
   }
   for(const bore of earlyBores(c))for(const d of [bore.a,bore.z]){
     if(d>a&&d<z)split.push(d)

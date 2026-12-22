@@ -127,21 +127,81 @@ export function lineNineArch(c:Course,d:number){
   return pair>=917&&pair<920||pair>=925&&pair<930||!!boreAt(c,d)?.partition
 }
 
+// Sillim Line cab footage shows one horseshoe vault for both roads, with a
+// railed walkway between them. Boxes with a row of piers remain at the
+// stations and, briefly, partway along three of the runs. Their positions
+// come from 5 s frames, so each end may be some 40 m out.
+const sillim=new WeakMap<Course,number[]>()
+const sillimBoxes=[['S405','S406',.67,80],['S404','S405',.58,60],['S408','S409',.38,60]] as const
+export function sillimCuts(c:Course){
+  let cuts=sillim.get(c)
+  if(cuts)return cuts
+  const boxes:[number,number][]=[]
+  if(c.line.code==='Kn'){
+    for(const st of c.stations){
+      const reach=st.half+(st.stop.code==='S405'?110:st.layout==='island'?100:30)
+      boxes.push([st.d-reach,st.d+reach])
+    }
+    for(const [from,to,part,length] of sillimBoxes){
+      const a=c.stations.find(s=>s.stop.code===from),b=c.stations.find(s=>s.stop.code===to)
+      if(!a||!b)continue
+      const d=a.d+(b.d-a.d)*part
+      boxes.push([d-length/2,d+length/2])
+    }
+    boxes.sort((a,b)=>a[0]-b[0])
+  }
+  cuts=boxes.flat()
+  sillim.set(c,cuts)
+  return cuts
+}
+// Pairs of cuts bound the boxes, so an even count before `d` is a vault.
+export function sillimArch(c:Course,d:number){
+  const cuts=sillimCuts(c)
+  return cuts.length>0&&d>cuts[0]&&d<cuts[cuts.length-1]&&cuts.filter(v=>v<=d).length%2===0
+}
+const vault=(c:Course)=>c.line.code==='Kn'?{base:2,rise:3.5}:{base:2.54,rise:4.05}
+let sillimFace:ExtrudeGeometry|undefined
+export function sillimPortal(b:Batch,d:number){
+  const centre=gapAt(b.course,d)/2,{side,roof}=proportions(b.course),{base,rise}=vault(b.course)
+  if(!sillimFace){
+    const face=new Shape()
+    face.moveTo(-1,base)
+    for(let i=1;i<=48;i++){
+      const t=PI*i/48
+      face.lineTo(-Math.cos(t),Math.min(roof-.12,base+rise*Math.sin(t)))
+    }
+    face.lineTo(1,5.72)
+    face.lineTo(-1,5.72)
+    face.closePath()
+    sillimFace=new ExtrudeGeometry(face,{depth:.5,bevelEnabled:false}).translate(0,0,-.25)
+  }
+  b.place(sillimFace,'cement',d,centre,0,centre+side,1,1,0x9a978e)
+}
+// The walkway lies clear of both guide rails. Heights and the 2.5 m post
+// spacing are estimated against the car floor in the footage.
+function sillimWalk(b:Batch,a:number,z:number,centre:(d:number)=>number){
+  b.sweep('cement',a,z,[[-.4,-.38,.6],[-.4,.36],[.4,.36],[.4,-.38,.6]],0xa3a097,2,2,centre)
+  for(const x of [-.34,.34]){
+    for(const y of [.88,1.38])b.sweep('steel',a,z,[[x-.022,y-.02],[x,y+.02],[x+.022,y-.02]],0x9c9d99,1,4,centre)
+    repeat(a,z,2.5,d=>b.box('steel',d,centre(d)+x,.87,.045,1.02,.045,0x9c9d99))
+  }
+}
+
 type TunnelShape='box'|'arch'|'shield'
 function repeat(a:number,z:number,pitch:number,draw:(d:number,i:number)=>void,offset=0){
   for(let i=Math.ceil((a-offset)/pitch);i*pitch+offset<z-1e-5;i++)draw(i*pitch+offset,i)
 }
 
-export function tunnelProfile(shape:TunnelShape,wall:number,roof:number,cy=2.59):ProfilePoint[]{
+export function tunnelProfile(shape:TunnelShape,wall:number,roof:number,cy=2.59,base=2.54,rise=4.05,facets=24):ProfilePoint[]{
   if(shape==='box')return [
     [-wall,-.4,.49],[-wall,1],[-wall,roof-.55],[-wall+.41,roof,.76],
     [wall-.41,roof,.76],[wall,roof-.55],[wall,1],[wall,-.4,.49]]
   const profile:ProfilePoint[]=[]
   if(shape==='arch'){
     profile.push([-wall,-.4,.49])
-    for(let i=0;i<=24;i++){
-      const t=PI*i/24
-      profile.push([-wall*Math.cos(t),2.54+4.05*Math.sin(t),.92+.08*Math.cos(t*4)])
+    for(let i=0;i<=facets;i++){
+      const t=PI*i/facets
+      profile.push([-wall*Math.cos(t),base+rise*Math.sin(t),.92+.08*Math.cos(t*4)])
     }
     profile.push([wall,-.4,.49])
   }else{
@@ -156,7 +216,7 @@ export function tunnelProfile(shape:TunnelShape,wall:number,roof:number,cy=2.59)
 export function seoulTunnel(b:Batch,a:number,z:number,tube:boolean){
   const c=b.course,nine=c.line.code.startsWith('K9')
   const singleBox=tube&&c.nearest((a+z)/2).layout==='stacked'
-  const shape:TunnelShape=singleBox?'box':tube?'shield':nine&&lineNineArch(c,(a+z)/2)?'arch':'box'
+  const shape:TunnelShape=singleBox?'box':tube?'shield':nine&&lineNineArch(c,(a+z)/2)||sillimArch(c,(a+z)/2)?'arch':'box'
   const dim=proportions(c),roof=dim.roof,wall=shape==='shield'?(nine?3.42:dim.tubeR):dim.side
   const cy=nine?2.59:dim.cy
   const centre=(d:number)=>tube?0:gapAt(c,d)*.5
@@ -167,7 +227,8 @@ export function seoulTunnel(b:Batch,a:number,z:number,tube:boolean){
     const pool=.5+.5*Math.cos(2*PI*(d-1.25)/pitch)
     return (.53+.63*pool*pool)*(.65+.35*Math.min(1,Math.max(0,y)/1.5))
   }
-  const profile=tunnelProfile(shape,wall,roof,cy)
+  const {base,rise}=vault(c)
+  const profile=tunnelProfile(shape,wall,roof,cy,base,rise,c.line.code==='Kn'?12:24)
   b.sweep(shape==='shield'?'liner':'cement',a,z,profile,nine?0xc1beb4:0xaaa7a0,4.8,1.5,centre,illumination,false,width)
   b.sweep('bed',a,z,[[-wall,-.38],[wall,-.38]],0x454648,3,1.5,centre,undefined,false,width)
   const bore=nine&&boreAt(c,(a+z)/2)
@@ -240,13 +301,19 @@ export function seoulTunnel(b:Batch,a:number,z:number,tube:boolean){
       }
     })
     // The existing trolley-wire hangers end at the standard box roof.
-    repeat(a,z,7.5,d=>{
+    // Rubber-tyred Sillim trains collect current beside the track instead.
+    if(c.line.code!=='Kn')repeat(a,z,7.5,d=>{
       const span=half(d),x=centre(d)
-      const crown=tube?cy+wall:2.54+4.05*Math.sqrt(1-(x/span)**2)
+      const crown=tube?cy+wall:base+rise*Math.sqrt(1-(x/span)**2)
       if(crown>roof-.2)for(const rail of tube?[0]:[0,2*x]){
         b.box('steel',d,rail,(roof-.18+crown)/2,.072,crown-roof+.2,.07,0x646464)
       }
     },.23)
+  }
+  if(shape==='arch'&&c.line.code==='Kn'){
+    sillimWalk(b,a,z,centre)
+    // A radiating cable clipped to each haunch, well above the lamps.
+    for(const sign of [-1,1])b.sweep('rubber',a,z,[[-.04,3.42],[0,3.36],[.04,3.42]],0x2b2b2b,1,4,d=>centre(d)+sign*(half(d)*.917-.06))
   }
   for(const sign of [-1,1]){
     const edge=(d:number)=>centre(d)+sign*(half(d)-(shape==='shield'?.48:0))
