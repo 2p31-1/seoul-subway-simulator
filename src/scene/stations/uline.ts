@@ -4,6 +4,7 @@ import {lift} from './canopies.ts'
 import {vergeLand} from '../verge.ts'
 import {canvasMap} from '../materials.ts'
 import {stationFont} from '../koreanSigns.ts'
+import {uLineStreet} from './uline-street.ts'
 
 // Every U Line station is the same elevated hall: one arched roof across both
 // tracks, blue rooflights over them, and the concourse on the floor below.
@@ -127,7 +128,9 @@ export function uLineRoof(b:Batch,st:Platform,lo:number,hi:number,a:number,z:num
 // an ochre frame, and one teal V from the eaves to the frame (photographs
 // 25065, 44740 and 25063). Lengths are read against the 29 m of glazing above.
 function storey(b:Batch,st:Platform,lo:number,hi:number,a:number,z:number){
-  const c=b.course,land=vergeLand.get(c),mid=(lo+hi)/2,teal=0x4fb2c6,panel=0xd3d7db,ochre=0xe0a02d
+  const c=b.course,land=vergeLand.get(c),mid=(lo+hi)/2,teal=0x4fb2c6,ochre=0xe0a02d
+  // Hoeryong is clad in amber all round (photographs 41808 and 41813).
+  const panel=st.stop.code==='U111'?0xd9992b:0xd3d7db
   const below=[a,st.d,z].map(d=>{
     const p=c.frame(d),q=mid*c.layoutSign(d)
     return (land?.ground?.(p.x-p.dz*q,p.z+p.dx*q)??p.y-11)-p.y
@@ -159,6 +162,7 @@ function storey(b:Batch,st:Platform,lo:number,hi:number,a:number,z:number){
     else b.quad('paint',p[3],p[2],p[1],p[0],0xc6cbd0)
   }
   b.sweep('cement',a-.32,z+.32,[[lo-.13,base],[hi+.13,base]],0x9b9d9c,2.2)
+  if(full)uLineStreet(b,st,lo,hi,a,z,base+.1)
 }
 
 function nameplate(b:Batch,st:Platform){

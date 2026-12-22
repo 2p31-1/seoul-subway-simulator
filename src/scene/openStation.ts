@@ -619,7 +619,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
       const croft=undercroft(b.course,st),off=Math.abs(d-access)
       const xs=croft&&off>6.1&&off<croft+.3||coffers||lantern||light||uline||bosan||galmae||cheonmasan||own?.wallPosts||(own?.lattice||own?.tubes||own?.twin||own?.mast)&&!stairBay?[]:stairBay||paired?[center-offset,center+offset]:[center]
       for(const x of xs){
-        const r=hub?.38:seongsu?.246:.192
+        const r=hub?.38:seongsu?.246:st.stop.code==='K111'&&b.course.line.code==='Kc'?.3:.192
         if(seongsu){
           b.pole('steel',d,x,(f+5.57)/2,.246,5.57-f,survey.postColor??0xc1c3bc)
           b.pole('paint',d,x,6.54,.19,2.2,survey.beam??0x237046)
@@ -685,8 +685,8 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         else if(i>=bays-7&&!vended){vended=true;vendors(b,d+pitch/2,center+(fence?fence*(w/2-.75):0),f,fence?-fence:side)}
       }
       const mid=d+pitch/2
-      // Lit drink machines stand between the columns of Yongsan.
-      if(grid&&(i===5||i===bays-6)&&i%3===2&&Math.abs(mid-access)>13)vendors(b,mid,center,f,side,2,[0xb9bec1,0xe0dcae])
+      // Single lit drink machines stand between the columns of Yongsan.
+      if(grid&&(i===5||i===bays-6)&&i%3===2&&Math.abs(mid-access)>13)vendors(b,mid,center,f,side,1,[0xe0dcae])
       if(uline&&!vended){
         vendors(b,d+pitch/2+.62,(fence<0?left:right)-fence*.55,f,-fence,1)
         vended=true

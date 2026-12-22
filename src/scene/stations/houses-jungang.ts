@@ -215,7 +215,6 @@ export function maseok(s:Site,labels:Labels){
   // White fin that carries the name over the roof.
   s.box('base',cu+4,1,16.1,9.4,.9,4,white)
   s.box('paint',cu,cv+r+2.4,3.05,6,.14,.62,blue)
-  s.box('paint',cu+12,front+9,3.8,1.5,.4,8.4,blue)
   if(labels.exterior)s.sign(labels.exterior,cu+4,1.5,16.4,9,1.8)
 }
 

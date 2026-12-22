@@ -28,7 +28,7 @@ test('Station houses, forecourts and viaduct storeys read the terrain they stand
     vergeLand.set(c,new Land())
     let paved=0,storeys=0
     for(const st of c.stations){
-      const b=new Batch(c,{})
+      const b=new Batch(c,{ownSign(){}})
       const gap=gapAt(c,st.d)
       b.block=(material,x,y,z,w,h,l)=>{
         const {d,q}=crossSection(c,x,z,st.d)
@@ -69,5 +69,29 @@ test('Structures over the Gyeongchun tracks leave the running gauge open',()=>{
       stationCrossing(b,st,-edge,gap+edge,st.d-90,st.d+90,st.d+5,st.d,f)
     }
     assert.ok(seen>20)
+  }
+})
+
+test('U Line street stairs hang below the deck and meet the ground',async()=>{
+  const {uLineStreet}=await import('../src/scene/stations/uline-street.ts')
+  for(const dir of [1,-1]){
+    const c=course('Kj',dir)
+    vergeLand.set(c,{ground:()=>12})
+    let flights=0
+    for(const st of c.stations){
+      const b=new Batch(c,{ownSign(){}}),rail=c.frame(st.d).y
+      // Hall floor 4.6 m above the street, as in uline.ts.
+      const base=12+4.6-rail
+      let low=Infinity
+      b.add=()=>{};b.quad=()=>{};b.rod=()=>{}
+      b.face=()=>{flights++}
+      b.box=(key,d,x,y,w,h)=>{
+        assert.ok(y+h/2<-1,`${st.stop.name}: ${key} reaches ${y+h/2}`)
+        low=Math.min(low,y-h/2)
+      }
+      uLineStreet(b,st,-6,10,st.d-15,st.d+15,Math.min(-6.4,base))
+      if(low<Infinity)assert.ok(low>12-rail-1.2,`${st.stop.name}: ${low} under the ground`)
+    }
+    assert.ok(flights>20,`${dir}: ${flights}`)
   }
 })

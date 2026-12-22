@@ -1039,7 +1039,7 @@ export class Station {
             b.pole('steel',d,x,lightY+.084,.243,.15,0x767c80)
             b.pole('lamp',d,x,lightY,.214,.034,0xe8f0ff)
           }else{
-            const w=lights==='panel'?.59:1.18,l=lights==='panel'?.59:.15
+            const [w,l]=lights==='panel'?[.59,.59]:lights==='along'?[.3,1.2]:[1.18,.15]
             b.box('steel',d,x,lightY+.084,w+.074,.15,l+.074,0x767c80)
             b.box('lamp',d,x,lightY,w,.034,l,0xe8f0ff)
           }
