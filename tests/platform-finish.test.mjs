@@ -78,9 +78,9 @@ test('side platforms only have columns beside the stairs and keep the door passa
 
 test('a platform with one pier has it where the stairs land',()=>{
   for(const dir of [1,-1])for(const [route,id,key] of [['K8','819','post-tile-flat'],['K7','739','post-tile-flat']]){
-    const {m,boxes,posts}=furnish(route,id,dir)
-    assert.equal(posts.length,0,'no round columns')
-    const piers=boxes.filter(p=>p.key===key&&p.h===m.y-m.floor)
+    const {posts}=furnish(route,id,dir)
+    const piers=posts.filter(p=>p.key===key)
+    assert.equal(posts.length,piers.length,'no round columns')
     assert.equal(piers.length,2,route+id);assert.ok(piers.every(p=>p.d>-15.2&&p.d<=-8.9))
   }
 })
