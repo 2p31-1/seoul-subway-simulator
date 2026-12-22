@@ -538,6 +538,7 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
   }):undefined
   const farHeader=nine?.farHeader??(kh||dangsan||ko?.directional||line.code==='Kg'||line.code.startsWith('Ko')?doorHeader('farHeader',next,prev):header)
   const gangnamGuide=gangnam&&ko?make('gangnamGuide',1280,256,p=>ko.gangnamGuide(p,c.dir,toward)):undefined
+  const transferDown=c.line.code==='K8'&&['811','820'].includes(code)&&ko?make('transferDown',1536,256,p=>ko.transferDown(p)):undefined
   const wayfinding=kh&&st.outside?[0,1,2,3].map(i=>make('direction'+i,1024,192,(p,w,h)=>{
     const side=i%2?1:-1,up=yeoju||(i<2?c.dir:-c.dir)<0
     const east=Number(code.slice(1))>=418
@@ -645,7 +646,7 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
   const pylon=suin&&pylons.has(st.stop.code)?make('pylon',256,1080,ko.pylon):ko&&line.code==='Kk'&&st.outside?make('pylon',160,1080,ko.pylon):undefined
   const plates=ko&&line.code==='Kd'&&discs.has(st.stop.code)?
     [make('disc-prev',256,352,p=>ko.disc(p,prev)),make('disc-next',256,352,p=>ko.disc(p,next))]:undefined
-  return {...nine,flushHeader:!!ko?.flush,entrance,pylon,disc:plates,name,nameFor,plaque,cityGlass,exterior,liftName,geumjeong,geumjeongSos,dangsanTransfer,warning,caution,store,ads,towerAd,gangnamGuide,updateBoard,
+  return {...nine,flushHeader:!!ko?.flush,entrance,pylon,disc:plates,name,nameFor,plaque,cityGlass,exterior,liftName,geumjeong,geumjeongSos,dangsanTransfer,warning,caution,store,ads,towerAd,gangnamGuide,transferDown,updateBoard,
     column,pole,farPole,platform,farPlatform,hangang,farHangang,exit,farExit,waiting,daiso,office,yongsanTransfer,
     map,led,stop,indicator,updateGuide,car,operator,mall,header,farHeader,headMap,wayfinding,
     korail,refreshLanguage,dispose:()=>kit.remove(keys)}
