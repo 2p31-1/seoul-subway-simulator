@@ -17,8 +17,9 @@ const yellow=0xd9a51c
 export const shinbundang:Record<string,Fit>={
   // Sinsa and Sinnonhyeon opened in 2022, with columns only near the stairs.
   D04:{...base,columns:{...thick,pitch:19.2}},
-  // One wide island at Nonhyeon, white columns in two rows of light.
-  D05:{...base,lights:[[1.35,'spot',1.6],[2.5,'cross',2.4]],columns:{...thick,exit:yellow}},
+  // One wide island at Nonhyeon. Broad white columns stand in two rows with a
+  // line of benches between them (photographs 7472, 25023 and 41848).
+  D05:{...base,lights:[[1.35,'spot',1.6],[2.5,'cross',2.4]],columns:{...thick,r:.7,pitch:8.4,twin:2.95}},
   // Sinnonhyeon has one wall between the tracks instead.
   D06:{...base,median:{form:'wall',length:0,pitch:0,color:0x8f8b80}},
   D07:{...early,columns:thick},

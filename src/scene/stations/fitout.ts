@@ -68,6 +68,8 @@ export type Fit={
   columns?:{r:number,pitch:number,color:number,u?:number,base?:number,style?:'steel'|'rings'|'clay'|'tiled',
     /** Colour of the columns next to the stairs, and columns without a station plate. */
     exit?:number,bare?:boolean,mosaic?:boolean,
+    /** Two rows on an island, each this far from its centre line, with benches between. */
+    twin?:number,
     /** Square on plan, r being half the side. */
     square?:boolean,
     /** Timber bench round the shaft, with a rail to lean on. */
@@ -822,11 +824,16 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
         b.box('light',d,at(row),roof-.008,w+.06,.02,l+.06,0x9fa3a5)
         b.box('strip',d,at(row),roof-.02,w,.014,l,0xfafcfa)
       }
-      const u=fit.arcade?1.5:2.2
+      const u=fit.arcade?1.5:fit.columns!.twin!==undefined?1.6:2.2
       for(const d of marks(26,-6))hang(d,at(u),labels.led,2.1,.59)
       for(const d of marks(26,7))hang(d,at(u),s<0===dir>0?labels.platform:labels.farPlatform??labels.platform,2.3,.46)
     }
-    for(const [i,d] of marks(fit.columns!.pitch,fit.columns!.pitch/2).entries()){
+    const twin=fit.columns!.twin
+    if(twin!==undefined){
+      for(const [i,d] of marks(fit.columns!.pitch,fit.columns!.pitch/2).entries())for(const s of [-1,1])
+        column(d,centre+s*twin,i,0,inWell(d,2))
+      for(const d of marks(4.8,1))if(!inWell(d,2.6))stool(d,centre)
+    }else for(const [i,d] of marks(fit.columns!.pitch,fit.columns!.pitch/2).entries()){
       if(inWell(d,fit.columns!.r+.5)||fit.arcade&&Math.abs(d-mid)<12.6)continue
       column(d,centre,i)
       if(fit.plinth!==undefined)b.box(stone,d,centre,f+.006,2.9,.009,2.9,fit.plinth)
