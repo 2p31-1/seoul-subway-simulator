@@ -6,6 +6,7 @@ import {gapAt,proportions,sidingAt} from './way.ts'
 import {slabLine} from './incheon2-track.ts'
 import {inTwinBore} from './twin-bore.ts'
 import {boreForm,lowFittings,wallFittings} from './bores.ts'
+import {uiTunnel} from './stations/ui-tunnel.ts'
 
 // The same physical pair is numbered in opposite orders on the return run.
 function lineNinePair(c:Course,d:number){
@@ -162,6 +163,7 @@ export function tunnelProfile(shape:TunnelShape,wall:number,roof:number,cy=2.59)
 }
 
 export function seoulTunnel(b:Batch,a:number,z:number,tube:boolean){
+  if(b.course.line.code==='Kl')return uiTunnel(b,a,z,tube)
   const c=b.course,nine=c.line.code.startsWith('K9')
   const singleBox=tube&&c.nearest((a+z)/2).layout==='stacked'
   const shape:TunnelShape=singleBox?'box':tube?'shield':sharedArch(c,(a+z)/2)?'arch':'box'

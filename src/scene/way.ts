@@ -7,6 +7,7 @@ import {incheonStart,incheonTrack,incheonGap} from './incheon-terminal.ts'
 import {gyeonginSiding,gyeonginBed,getGaebong,gaebongAt,gaebongJunction} from './gyeongin-station.ts'
 import {yongsanFlyover} from './yongsan-flyover.ts'
 import {yongsanNorthAxes,yongsanNorthYard} from './yongsan-north-yard.ts'
+import {uiBore,uiMouth,uiMouths,uiSpacing} from './stations/ui-tunnel.ts'
 import {seoulTunnel,lineNineShield,earlyBores,boreAt,boreSpacing,borePortal,saetgangCuts,saetgangPortal,sharedArch} from './seoul-tunnel.ts'
 import {boreEnds,boreForm,ringWall,slabTrack as blockSlab} from './bores.ts'
 import {yeongdeungpoYard} from './yeongdeungpo.ts'
@@ -22,7 +23,7 @@ import {line1Lineside} from './line1-lineside.ts'
 import {dangsanRail,jamsilRail,pickets} from './stations/line2-rails.ts'
 import {centreWalk,slabLine,slabParapet,slabTrack} from './incheon2-track.ts'
 import {inTwinBore,twinBores} from './twin-bore.ts'
-import {dangsanWall,verge,grassClump,trimGrass} from './verge.ts'
+import {dangsanWall,verge,grassClump,scrub,trimGrass} from './verge.ts'
 import {ballast,trackBed,lineOneSleeper} from './ballast.ts'
 import * as T from 'three'
 import {platformEnd,platformReach,railCentre,swapLength,switches,turnoutEnd} from './turnout.ts'
@@ -146,7 +147,7 @@ export function gapAt(c:Course,d:number){
   if(s.siding==='outer'||s.siding==='through')return base+2*sidingAt(c,d)
   if(c.line.code==='K1'&&s.stop.code==='161')return incheonGap(c,s,d,base)
   const gap=s.side<0?base:base+islandWidth(c,d)
-  return c.line.code.startsWith('K9')?boreSpacing(c,d,gap):gap
+  return c.line.code.startsWith('K9')?boreSpacing(c,d,gap):c.line.code==='Kl'?uiSpacing(c,d,gap):gap
 }
 const leftEdge=(c:Course,d:number)=>gaebongAt(c,d)?.left(d)??Math.min(0,sidingAt(c,d))
 const rightEdge=(c:Course,d:number)=>gapAt(c,d)-leftEdge(c,d)
@@ -184,6 +185,7 @@ export function isTube(c:Course,d:number){
     if(c.line.code.startsWith('K9'))return lineNineShield(c,d)
     if(boreForm(c,d)==='ring')return true
     if(c.track.changeAt!==undefined&&Math.abs(d-c.track.changeAt)<430)return true
+    if(c.line.code==='Kl')return uiBore(c,d)
     // The Eungam loop is a single bore from the first junction to the last.
     if(c.line.code==='K6'){
       const s=c.before(d)
@@ -196,6 +198,9 @@ export function isTube(c:Course,d:number){
 }
 export function proportions(c:Course){
   if(c.line.code==='Kn')return {roof:4.53,side:2.49,tubeR:2.63,cy:2.07}
+  // Ui-Sinseol Line: conductor rail, and a ceiling 3.7 m above the platforms
+  // (Hwagye and Bukhansan Ui photographs, read off the screen doors).
+  if(c.line.code==='Kl')return {roof:4.5,side:2.94,tubeR:2.85,cy:2.1}
   if(c.line.code.startsWith('K'))return {roof:5.86,side:2.94,tubeR:3.06,cy:2.51}
   const small=c.line.code==='E',older=c.line.code==='G'
   return {roof:small?4.45:older?4.78:5.48,side:small?2.38:2.66,tubeR:small?2.44:2.83,cy:small?1.87:2.2}
@@ -531,11 +536,20 @@ export function viaduct(b:Batch,a:number,z:number){
       const x=(d:number)=>side<0?0:gapAt(c,d)
       const edge=side*1.702
       b.sweep('cement',a,z,[[-1.88,-1.58],[-1.88,-.41],[1.88,-.41],[1.88,-1.58]],0x9c978b,1.6,2,x)
-      b.sweep('cement',a,z,[[edge,-.42],[edge,.19],[edge+side*.19,.19],[edge+side*.19,-.42]],0xb0a998,1.8,2,x)
-      for(const y of [.44,.75,1.076]){
-        b.sweep('steel',a,z,[[edge,y-.022],[edge,y+.022],[edge+side*.04,y+.022],[edge+side*.04,y-.022]],0x938e83,.85,1.6,x)
+      // Cab view between Eoryong and Gonje, about 1.3 m above the running
+      // beams: a stout parapet with a wide coping, and three rails on
+      // cranked posts bolted to its outer face.
+      const wall=(u:number,y:number):[number,number]=>[edge+side*u,y]
+      b.sweep('cement',a,z,[wall(.06,-.42),wall(.06,.5),wall(0,.5),wall(0,.62),wall(.38,.62),wall(.38,.5),wall(.33,.5),wall(.33,-1.02),wall(.1,-1.02)],0xb9b2a2,1.8,2,x)
+      for(const y of [.95,1.15,1.36]){
+        const rail=y>1.3?.03:.022
+        b.sweep('steel',a,z,[wall(.5-rail,y-rail),wall(.5-rail,y+rail),wall(.5+rail,y+rail),wall(.5+rail,y-rail)],0xb4babb,.85,1.6,x)
       }
-      interval(a,z,2.5,d=>b.box('steel',d,x(d)+edge,.632,.055,.976,.064,0x958a77))
+      interval(a,z,2,d=>{
+        const p=(u:number,y:number)=>b.coord(d,x(d)+edge+side*u,y)
+        b.rod('steel',p(.38,.4),p(.5,.86),.02,0xa4abad,.05)
+        b.box('steel',d,x(d)+edge+side*.5,1.11,.04,.5,.05,0xa4abad)
+      })
     }
     const depot=railDecks(c)[0]
     if(depot){
@@ -654,7 +668,7 @@ export function viaduct(b:Batch,a:number,z:number){
       (dangsanWall(b,a,z,side,x0)||verge(b,a,z,side,x0,true)))return
     if(openBank){
       if(c.line.code==='Kc'&&gyeongwonShoulder(b,a,z,side,x0))return
-      if(suburbanBank(b,a,z,side,x0))return
+      if(suburbanBank(b,a,z,side,x0)||scrub(c,(a+z)/2,side))return
       const q=side*2.69
       b.sweep('cement',a,z,[[q-.22,-.42],[q-.22,-.19],[q+.22,-.19],[q+.22,-.42]],0xb5afa1,1,2,x0)
       interval(a,z,1.54,d=>b.box('base',d,x0(d)+q,-.18,.44,.025,.021,0x413e36))
@@ -833,6 +847,10 @@ function trackSpan(b:Batch,a:number,z:number){
   for(const bore of earlyBores(c))for(const d of [bore.a,bore.z]){
     if(d>a&&d<z)split.push(d)
     if(!bore.partition&&d>=a&&d<z)borePortal(b,d)
+  }
+  for(const {d,into} of uiMouths(c)){
+    if(d>a&&d<z)split.push(d)
+    if(d>=a&&d<z)uiMouth(b,d,into)
   }
   if(turn!==undefined&&turn>a&&turn<z)split.push(turn)
   const gaebong=getGaebong(c)

@@ -10,6 +10,8 @@ import {edgeCeiling,formBetween,formCeiling,formDado,formFloor,formOuter,formPie
 import {passingRail} from './stations/gyeongin.ts'
 import {passingRails} from './stations/platform-backs.ts'
 import {jongnoPosts} from './stations/jongno-posts.ts'
+import {uLineHall,uLineMarks} from './stations/uline.ts'
+import {uiBench,uiFascia,uiRail} from './stations/ui.ts'
 import {nineStation} from './nine-station.ts'
 import {fitStation,fitting,type Fit} from './stations/fitout.ts'
 import {incheon1Interior,incheon1Underground} from './stations/incheon1-underground.ts'
@@ -68,6 +70,8 @@ const landmarks:Record<string,number[]>={
   T09:[0xcdd7d9,0x1f94c1,0x475667,0x848890],
   A18:[0xe8d6c8,0xa73b36,0x46201b,0x785c51]
 }
+// Photos of these side platforms show a single tactile line, by the doors.
+const oneGuide=(route:string,id:string)=>route.startsWith('Kj')||/^KcS?$/.test(route)&&(id==='K111'||id==='K113')
 export class Station {
   batch:Batch
   slideA:Batch
@@ -95,6 +99,8 @@ export class Station {
   private readonly doorPads:boolean
   // Room shapes of single stations: ceilings, wall bases and floors.
   private readonly form?:Form
+  /** Open platform with studs at the doors only. */
+  private readonly padded:boolean
   private readonly platformAxis:number
   private readonly luxury:boolean
   private readonly historic:boolean
@@ -154,6 +160,7 @@ export class Station {
     this.finish=platformFinish(c.line.code,st.stop.code,st.side)
     this.doorPads=this.finish?.doors==='pads'&&(!this.outdoor||c.line.code==='K8')
     this.form=this.outdoor?undefined:platformForm(c.line.code,st.stop.code)
+    this.padded=this.finish?.doors==='pads'&&(railwayOpen(c.line.code)||c.line.code.startsWith('Ki'))
     if(this.gayang)this.customAprons=gayangAprons(st,gapAt(c,st.d),sidingAt(c,st.d))
     if(this.gyeongin)this.customAprons=gyeonginAprons(st,gapAt(c,st.d),sidingAt(c,st.d))
     if(st.stop.name==='금정'&&st.layout==='twin')this.customAprons=geumjeongAprons(c,st,this.gap)
@@ -343,7 +350,7 @@ export class Station {
           if(!this.gyeongin)continue
           expressFence(b,a,z,x,s,f)
         }
-        if(!this.nine&&!this.fit&&!detail.forest&&!pads&&!this.doorPads){
+        if(!this.nine&&!this.fit&&!detail.forest&&!pads&&!this.doorPads&&!this.padded){
           const mark=x-s*.64
           // One row of ochre studs on the Line 1 surface platforms (#20497, #20490, #285).
           if(this.outdoor&&this.c.line.code.startsWith('K1'))b.sweep('door-studs',a,z,[[mark-.152,f+.014],[mark+.152,f+.014]],0xdba951,.304,2)
@@ -362,7 +369,7 @@ export class Station {
           b.box('rubber',d,x-s*.13,f+.012,.18,.012,.055,0x292f31)
         }
       }
-      if(!this.nine&&!this.gayang&&!dangsan&&!geumjeong&&!detail.forest&&!look&&!pads&&!(this.outdoor&&this.c.line.code.startsWith('K1'))&&(this.outdoor||this.finish?.guide!==false)&&(left===wall||right===farWall)){
+      if(!this.nine&&!this.gayang&&!dangsan&&!geumjeong&&!detail.forest&&!oneGuide(this.c.line.code,st.stop.code)&&!look&&!pads&&!(this.outdoor&&this.c.line.code.startsWith('K1'))&&(this.outdoor&&!this.padded||this.finish?.guide!==false)&&(left===wall||right===farWall)){
         const x=left===wall?left+1.45:right-1.45
         // Older stations keep their pale guiding slabs instead of yellow ones.
         if(detail.guide===undefined){
@@ -407,7 +414,7 @@ export class Station {
     if(this.fitted)return (this.c.line.code==='Ka'?incheon1Interior:this.c.line.code==='Ki'?seohaeInterior:incheon2Interior)(b,st,this.aprons,this.labels,a,z,f,y)
     const ginza=st.stop.code==='G09',kyobashi=st.stop.code==='G10'
     if(this.form&&side<0&&!this.stacked){formPiers(b,this.form,a,z,st.d,gap,y);formBetween(b,this.form,a,z,st.d,gap,y)}
-    const metro=side<0&&!!this.finish&&/^K[1-4]/.test(this.c.line.code)
+    const metro=side<0&&!!this.finish&&/^K[1-4l]/.test(this.c.line.code)
     for(const [x,sign] of [[wall,1],[farWall,-1]]){
       const detail=this.details[sign>0?0:1]
       const pattern=this.finish&&wallPattern(this.c.line.code,st.stop.code,sign>0?this.c.dir:-this.c.dir)
@@ -427,9 +434,12 @@ export class Station {
         // enamel bands and terminate them at the existing 4.7 m bay frames.
         const [pitch,count,shade]=panels,face=x+.008*sign
         b.sweep('paint',a,z,[[x,-.36,.19],[x,.86,.52],[x,1.36,.86],[x,2.7,1.05],[x,high,.71]],detail.tile??this.survey.tile??shade,1.4,1.6,undefined,luminous)
+        const stripe=this.labels.plaque!.stripe,first=st.d-2.38-Math.ceil(st.half/4.7)*4.7,wide=4.7/count
+        if(stripe!==undefined)for(let i=0,d=first;d<z;d=first+wide*++i)
+          if(i%2&&d+wide>a)b.sweep('paint',Math.max(a,d),Math.min(z,d+wide),[[face-.003*sign,-.36,.19],[face-.003*sign,.86,.52],[face-.003*sign,1.36,.86],[face-.003*sign,2.7,1.05],[face-.003*sign,high,.71]],stripe,1.4,1.6,undefined,luminous)
         for(let h=2.49-2.5*pitch;h<high;h+=pitch)
           b.sweep('base',a,z,[[face,h],[face,h+.009]],0x696968)
-        for(let d=st.d-2.38-Math.ceil(st.half/4.7)*4.7;d<z;d+=4.7/count)
+        for(let d=first;d<z;d+=wide)
           if(d>a)b.sweep('base',d-.004,d+.004,[[face,-.36],[face,high]],0x686866)
       }else{
         const tileSize=wallKind?finishPitch[`wall-${wallKind}`]:b.kit.tile[wallMat as keyof typeof b.kit.tile]
@@ -512,7 +522,8 @@ export class Station {
             if(this.finish?.doors==='studs')b.box('steel',d,x+.113*sign,h,.2,w/4+.06,w+.05,0xb4b8ba)
             else b.box('paint',d,x+.113*sign,h,.2,w/4+.12,w+.11,0x32353d)
             b.face(this.labels.map,d,x+.227*sign,h,w,w/4,facing)
-          }else{
+          }else if(this.c.line.code!=='Kl'){
+            // The Ui-Sinseol Line sells no advertising space on its platforms.
             posters(d,h,.061)
           }
           if(!this.finish)b.box('base',d+2.32,x+.023*sign,high/2,.048,high,.029,0x62676b)
@@ -591,11 +602,12 @@ export class Station {
       if(korea){
         for(const {a,z,doors} of extensions)stationDoors(b,this.labels,doors,edgeX,s,f,width,strip,a,z)
         stationDoors(b,this.labels,positions,edgeX,s,f,width,strip,start,end,animated?[this.slideA,this.slideB]:undefined)
-        const open=this.outdoor&&(railwayOpen(this.c.line.code)||this.c.line.code.startsWith('K1'))
+        const open=this.outdoor&&(this.padded||railwayOpen(this.c.line.code)||this.c.line.code.startsWith('K1'))
         if(this.c.line.code==='K9'&&st.stop.code==='901')doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,true)
-        else if(open)doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,false,false)
+        else if(open)doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,this.padded&&'single',false)
         else if(this.finish?.doors&&!this.fit&&(!this.outdoor||this.doorPads)&&!this.details[edgeX>gap/2?1:0].forest)
           doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,edgeCeiling(this.form,side>0&&!this.single,f,this.y),this.doorPads)
+        if(uLineHall(this.c.line.code,st.stop.code))uLineMarks(b,positions,edgeX,s,f)
         if(!this.fit&&this.details[edgeX>gap/2?1:0].forest){
           for(const d of positions){
             b.sweep('bumps',d-width/2,d+width/2,[[edgeX+s*.46,f+.014],[edgeX+s*.764,f+.014]],0xffffff,.304,2)
@@ -605,6 +617,7 @@ export class Station {
             }
           }
         }
+        if(this.c.line.code==='Kl')uiFascia(b,this.a,this.z,x,s,top+.65,this.y)
         if(this.gangnam){
           // White metal lining closes the gap above the doors at Gangnam.
           const base=f+2.92,q=x-s*.115
@@ -925,7 +938,7 @@ export class Station {
   }
   private get stairWidth(){return this.side>0&&!this.single?2.14:1.64}
   private stairs(d:number,x:number){
-    const {batch:b,floor:f,y}=this
+    const {batch:b,floor:f,y}=this,ui=this.c.line.code==='Kl'
     const count=Math.ceil((y-f)/.157)
     const width=this.stairWidth
     // The board hangs under the ceiling at the foot of the stairs.
@@ -938,9 +951,10 @@ export class Station {
     }
     for(const o of [-1,1]){
       const xx=x+o*(width/2+.057)
-      b.box('paint',d+count*.146,xx,(f+y)/2,.106,y-f,count*.305,0x8c8e8d)
+      if(ui)uiRail(b,d,d+count*.292,xx,f,y)
+      else b.box('paint',d+count*.146,xx,(f+y)/2,.106,y-f,count*.305,0x8c8e8d)
       b.rod('steel',b.coord(d,xx-o*.11,f+.82),b.coord(d+count*.292,xx-o*.11,y+.82),.038,0xddd5c8)
-      b.rod('strip',b.coord(d,xx-o*.059,f+.39),b.coord(d+count*.292,xx-o*.059,y+.39),.018,0xffe7ad)
+      if(!ui)b.rod('strip',b.coord(d,xx-o*.059,f+.39),b.coord(d+count*.292,xx-o*.059,y+.39),.018,0xffe7ad)
     }
     b.box('rubber',d-.48,x,top-.7,width+.29,.56,.14,0x22252a)
     b.face(this.labels.exit,d-.556,x,top-.7,width+.19,.51,0)
@@ -956,6 +970,7 @@ export class Station {
     }
     if(this.outdoor&&railwayOpen(this.c.line.code)&&!detail.benchSeatCount)return slabBench(b,d,x,f,detail.bench)
     if(this.c.line.code==='K8'&&Number(this.st.stop.code)<810)return loopBench(b,d,x,f)
+    if(this.c.line.code==='Kl')return uiBench(b,d,x,f,detail.bench)
     const count=detail.benchSeatCount??5,scale=count/5
     if(this.finish?.wood&&!detail.benchSeatCount){
       // Three varnished planks on a pair of steel frames. The back rail of

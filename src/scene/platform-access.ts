@@ -10,6 +10,16 @@ const lowConcourse=new Set(['장기주차장','합동청사','파라다이스시
 export const belowConcourse=(st:Platform)=>lineStairs.has(st.stop.code)||st.stop.code==='212'||st.stop.code==='K233'||st.stop.code==='710'||st.stop.code==='335'||
   // AREX evacuation diagrams show both platforms above the concourse.
   st.stop.code==='A06'||st.stop.code==='A07'||st.stop.code==='A08'||st.stop.code==='I207'||st.stop.code==='I110'||
+  // Stairs lead down from these Gyeongchun and Jungang platforms. Sareung,
+  // Cheonmasan, Chuncheon, Yangsu, Asin and Yangpyeong to Jipyeong have the
+  // concourse overhead. So do Munsan and Geumneung to Goksan, but not Geumchon,
+  // Wollong and Paju. Jungnang, Sangbong, Guri, Yangjeong and Korea Aerospace
+  // University also have it below.
+  /^K(1(19|2[035789]|3[124])|318|33[134])$/.test(st.stop.code)||
+  /^P1(24|25|27|28|3\d)$/.test(st.stop.code)||
+  // U Line exit signs point down. Hoeryong and the depot platform have the
+  // gates beside the platform, so no stairs are drawn there.
+  /^U1(1[02-9]|2[0-5])$/.test(st.stop.code)||
   st.stop.code==='K111'||st.stop.code==='K113'||/^Y1(1[02-9]|2[0-3])$/.test(st.stop.code)||lowConcourse.has(st.stop.name)
 
 // Absolute chainage, c.place lateral coordinates, rail-relative floor heights.

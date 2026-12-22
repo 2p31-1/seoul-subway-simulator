@@ -326,10 +326,19 @@ export function steelStools(b:Batch,d:number,x:number,f:number){
 
 /** rim is the tinted edge of the glass in Lines 7 and 8. The grey heads of
  * the later screens are plain and carry the names in white. */
-type DoorFinish={head:number,frame:number,glass:number,rim?:number,plain?:boolean}
+type DoorFinish={head:number,frame:number,glass:number,rim?:number,plain?:boolean,
+  /** Height of the coloured strip under the head, where it is broad. */
+  strip?:number
+  /** Warning bar across every pane. */
+  bar?:number}
 const pale:DoorFinish={head:0xf1f2f1,frame:0xc6cac8,glass:0x7da7a5}
 const dark:DoorFinish={head:0xf1f2f1,frame:0x4b4d50,glass:0x8b9698}
 const white:DoorFinish={head:0xf0f1ee,frame:0xe4e5e1,glass:0x6f7d7c}
+// Ui-Sinseol Line: charcoal head over a lime strip, white frames and a red
+// bar on smoked glass at all thirteen stations.
+const lime:DoorFinish={head:0x4a5156,frame:0xe0e2e1,glass:0x6d787c,strip:.105,bar:0xb23a40}
+// Gyeongui Line below ground: grey head, near-black frames, smoked glass.
+const smoked:DoorFinish={head:0x7b8187,frame:0x474b50,glass:0x6a7577}
 const grey:DoorFinish={head:0x8d9397,frame:0x9fb0ae,glass:0x7da7a5}
 /** Byeollae extension: warm grey frames around dark glass. */
 const taupe:DoorFinish={head:0xe4e0da,frame:0xb3aaa2,glass:0x5d666b}
@@ -344,6 +353,8 @@ export function doorFinish(route:string,id:string):DoorFinish|undefined{
   // City Hall (#24852) and Seoul (#25566), dark at the other stops.
   if(/^K1/.test(route))return ['130','132','133'].includes(id)?{...dark,frame:0xb4b8b8}:dark
   if(/^K[34]/.test(route))return dark
+  if(route==='Kl')return lime
+  if(route==='Kc')return smoked
   // Gangnam-gu Office and Hak-dong still have white heads, Nonhyeon and the
   // stations beyond it grey ones.
   if(route==='K7')return Number(id)<732?tinted:slate
@@ -359,11 +370,12 @@ export function doorFinish(route:string,id:string):DoorFinish|undefined{
 /** Second-phase platforms lay red studs across each doorway. Dark arrows at
  * both ends point to the train and one in the middle points out of it.
  * Information screens hang over the doors, turned along the platform.
- * Lines opened since 2016 lay yellow studs in front of the doors only.
+ * Lines opened since 2016 lay yellow studs in front of the doors only. So do
+ * most Korail platforms rebuilt with screen doors, in a single row.
  * Songjeong, Junggok, Taereung and Children's Grand Park photographs in
  * docs/seoul-underground-platforms.md. Sizes are read off the doors. */
-export function doorwayMarks(b:Batch,positions:number[],edge:number,s:number,f:number,width:number,y:number,pads=false,screens=true){
-  const near=edge+s*(pads?.45:.488),far=edge+s*(pads?1.05:.792),h=f+.018,half=width/2+(pads?.2:0)
+export function doorwayMarks(b:Batch,positions:number[],edge:number,s:number,f:number,width:number,y:number,pads:boolean|'single'=false,screens=true){
+  const near=edge+s*(pads?.45:.488),far=edge+s*(pads==='single'?.754:pads?1.05:.792),h=f+.018,half=width/2+(pads?.2:0)
   positions.forEach((d,i)=>{
     b.sweep(pads?'bumps':'door-studs',d-half,d+half,[[near,h],[far,h]],pads?0xffffff:0xb9626b,pads?.3:.304,2)
     // Broad end on one edge of the studs, point towards the other.
