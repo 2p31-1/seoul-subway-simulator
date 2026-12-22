@@ -65,7 +65,7 @@ test('side platforms only have columns beside the stairs and keep the door passa
 test('benches and lockers of a side platform stand on the wall side',()=>{
   for(const dir of [1,-1]){
     const {m,boxes}=furnish('K7','721',dir)
-    const planks=boxes.filter(b=>b.key==='paint'&&b.l===1.86),lockers=boxes.filter(b=>b.h===2.02)
+    const planks=boxes.filter(b=>b.key==='paint'&&b.l===1.86),lockers=boxes.filter(b=>b.h===2.08) // 7호선은 파란 끝판이 2.08 m다.
     assert.ok(planks.length&&lockers.length===4)
     for(const b of [...planks,...lockers]){
       const back=b.x<m.gap/2?b.x-b.w/2-m.wall:m.farWall-b.x-b.w/2
