@@ -10,7 +10,7 @@ import rows from '../seoul/platform-finish.json' with {type:'json'}
 export type Wall='square'|'brick'|'upright'|'panel'
 export type Posts='all'|'stairs'|'none'
 type Row={route:string,ids:string[],wall?:Wall,posts?:Posts,clad?:'tile'|'panel'|'steel',radius?:number,guide?:boolean}
-export type Finish=Readonly<{wall:Wall,posts:Posts,clad:'tile'|'panel'|'steel',radius:number,round?:boolean,guide:boolean,wood:boolean,cabinet:boolean}>
+export type Finish=Readonly<{wall:Wall,posts:Posts,clad:'tile'|'panel'|'steel',radius:number,round?:boolean,guide:boolean,wood:boolean,cabinet:boolean,ceiling:number}>
 
 const known=new Map<string,Omit<Row,'route'|'ids'>>()
 for(const {route,ids,...row} of rows as Row[])for(const id of ids){
@@ -37,6 +37,9 @@ export function platformFinish(route:string,id:string,side:number):Finish|undefi
     radius:second?.53:metro?.48:.44,
     round:second||route==='K3'||undefined,
     guide:!second&&!metro,wood:second,cabinet:second||metro,
+    // Survey colours of lines 3 and 4 were read from lit ceilings. The lamps
+    // of the scene shine down, so the panel would show about half of that.
+    ceiling:/^K[34]/.test(route)?1.8:1,
     ...known.get(route.replace(/^(K5)M$/,'$1')+'/'+id)
   }
 }
