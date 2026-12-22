@@ -42,7 +42,7 @@ function lean(b:Batch,[a,z]:Span,x:number,w:number,s:number,look:Finish){
   const wall=x+s*(w/2+.02),edge=x-s*(w/2+.42),run=w+.44
   const y=(u:number)=>leanWall+(leanEdge-leanWall)*Math.abs(u-wall)/run
   const steel=look.beam??0x706b73,under=look.ceiling??0x5d5a60,ends=s<0?[wall,edge]:[edge,wall]
-  b.sweep('base',a,z,ends.map((u):ProfilePoint=>[u,y(u)+.05,2.2]),under,1,6)
+  b.sweep('roof-deck',a,z,ends.map((u):ProfilePoint=>[u,y(u)+.05,2.2]),under,.8,6)
   b.sweep('base',a,z,ends.map((u):ProfilePoint=>[u,y(u)+.14]),0x8b9094,1,6)
   for(const [u,h] of [[wall-s*.95,.34],[x-s*.4,.12],[x-s*1.9,.12]])
     b.sweep('paint',a,z,[[u-.06,y(u)+.03],[u-.06,y(u)-h],[u+.06,y(u)-h],[u+.06,y(u)+.03]],steel,1,6)
@@ -110,7 +110,8 @@ function canopy(b:Batch,[a,z]:Span,x:number,form:Form,r:number,reach:number,look
   const outer=form.roof==='gull'?[0,.22,.45,.72,1].map(t=>r+(reach-r)*t):form.roof!=='arch'?[r,reach]:[r,r+(reach-r)*.4,reach]
   const skin=(p:number,q:number,us:number[])=>{
     const line=(h:number,k=1):ProfilePoint[]=>us.map(u=>[x+u,y(u)+h,k])
-    b.sweep('base',p,q,line(.05,glow),under,1,6)
+    // Ribs of the folded sheets run down the slope, as in every photograph.
+    b.sweep('roof-deck',p,q,line(.05,glow),under,.8,6)
     b.sweep('base',p,q,line(.13),0x6f9fbd,1,6)
   }
   for(const [p,q] of clear([a,z],holes)){
@@ -182,7 +183,7 @@ function hangar(b:Batch,a:number,z:number,lo:number,hi:number,form:Form,look:Fin
   const us=bow?[open,half*.55,half*.78,half]:[open,half]
   for(const s of [-1,1]){
     const line=(h:number,k=1):ProfilePoint[]=>us.map(u=>[x+s*u,y(u)+h,k])
-    b.sweep('base',a,z,line(.05,1.9),under,1,8)
+    b.sweep('roof-deck',a,z,line(.05,1.9),under,.8,8)
     b.sweep('base',a,z,line(.14),0x8fa7a4,1,8)
     b.sweep('glass',a,z,[[x+s*open,y(open)+.1],[x+s*open*.5,y(open*.5)+.1],[x,y(0)+.1]],0xcfe3dc,1,8)
     for(const u of [open,half*.68])b.sweep('paint',a,z,[[x+s*u-.06,y(u)+.03],[x+s*u-.06,y(u)-.16],[x+s*u+.06,y(u)-.16],[x+s*u+.06,y(u)+.03]],steel,1,8)
@@ -275,6 +276,24 @@ function edge(b:Batch,st:Platform,x:number,s:number,a:number,z:number,f:number,l
   b.sweep('cement',a,z,[[x,-1.3,.5],[x,f+.32],[x-s*.16,f+.32],[x-s*.16,f]],0x9b9c98,2)
   for(const h of [.52,.89,1.27])b.sweep('steel',a,z,[[x,f+h],[x,f+h+.042],[x-s*.062,f+h+.042]],0x858d93)
   for(let d=a;d<z;d+=1.8)b.box('steel',d,x,f+.8,.091,1.12,.063,0x8d9499)
+}
+
+// Seoksu (#64, #42740), Gwanak (#280), Myeonghak (#282), Uiwang (#18858),
+// Jiksan (#5963) and Dujeong (#29242): local trains use the outer faces only.
+const passing=new Set(['P145','P146','P148','P152','P167','P168'])
+export const passingRail=(line:string,code:string)=>line.startsWith('K1')&&passing.has(code)
+/** Steel hoops with pickets, 2.4 m long, inside the edge of a through road. */
+export function passingRails(b:Batch,edge:number,s:number,a:number,z:number,f:number){
+  const x=edge+s*.62,n=Math.max(1,Math.floor((z-a-.6)/2.65)),pitch=(z-a-.6)/n,half=pitch/2-.12
+  for(let i=0;i<n;i++){
+    const d=a+.3+(i+.5)*pitch
+    for(const [h,r] of [[1.1,.05],[.94,.032],[.2,.032]])b.box('steel',d,x,f+h,r,r,2*half,0xa9adac)
+    for(const o of [-1,1]){
+      b.box('steel',d+o*half,x,f+.55,.05,1.1,.05,0xa9adac)
+      b.box('paint',d+o*half,x,f+.98,.062,.16,.062,0xd9a72c)
+    }
+    for(let j=1;j<14;j++)b.box('steel',d-half+j*half/7,x,f+.57,.016,.74,.016,0x9a9e9d)
+  }
 }
 
 // Backless timber seats, Dohwa and Ganseok platform photographs.
@@ -476,11 +495,13 @@ export function gyeonginStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
   if(bridge)holes.push([st.d-1,st.d+11])
   const below=!hall||under
   // Observations of one side stay on that side when the course reverses.
-  const split=st.layout==='twin'?st.side>0:st.layout==='side'&&st.side===-1&&(!st.siding||st.siding==='through')
+  const split=st.siding==='outer'||(st.layout==='twin'?st.side>0:st.layout==='side'&&st.side===-1&&(!st.siding||st.siding==='through'))
   for(const {left,right,fence} of aprons){
     const w=right-left,x=(left+right)/2,active=left<=st.edge+.05&&right>=-st.edge-.05
     const side=left>0?1:-1
-    const look:Finish={...common,...(form.beam===undefined?{}:{beam:form.beam,postColor:form.beam}),...platformDetails(c.line.code,st.stop.code,!split?0:active?c.dir:-c.dir)}
+    // Both islands have the same sheets, although only one was photographed.
+    const sheets=common.ceiling??[1,-1].map(dir=>platformDetails(c.line.code,st.stop.code,dir).ceiling).find(v=>v!==undefined)
+    const look:Finish={...common,ceiling:sheets,...(form.beam===undefined?{}:{beam:form.beam,postColor:form.beam}),...platformDetails(c.line.code,st.stop.code,!split?0:active?c.dir:-c.dir)}
     const reach=w/2+.42,r=single(form)?.2:form.rows===2?Math.min(2.1,w/2-1.62):Math.min(1.9,w*.21)
     for(const end of [a,z]){
       b.box('cement',end,x,(f-.51)/2,w,f+.51,.16,0x777875)

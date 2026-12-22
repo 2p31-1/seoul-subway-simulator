@@ -291,8 +291,6 @@
   {"route":"K1S","id":"P166","dir":-1,"postColor":"#47866B","floor":"#AC9A82"},
   {"route":"K1S","id":"P166","dir":1,"postColor":"#80AC93","bench":"#A97446"},
   {"route":"K1S","id":"P167","dir":0,"base":"#9B978D","baseHeight":0.14},
-  {"route":"K1S","id":"P167","dir":1,"beam":"#8da467"},
-  {"route":"K1S","id":"P168","dir":-1,"beam":"#8FB445","ceiling":"#679260"},
   {"route":"K1S","id":"P169","dir":0,"bench":"#B38C6A"},
   {"route":"K1S","id":"P170","dir":1,"ceiling":"#898870"},
   {"route":"K1S","id":"P171","dir":-1,"tile":"#C9C7C5","bench":"#A68B71"},

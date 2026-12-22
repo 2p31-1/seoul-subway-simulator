@@ -264,6 +264,9 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     if(seobinggo)siding='inner'
     if(wangsimni)siding=undefined
     if(line.code==='K2'&&name==='성수')siding='inner'
+    // Jiksan and Dujeong: the Gyeongbu main runs between two islands.
+    // Every train, express or not, stops at their outer faces.
+    if(line.code==='K1S'&&(name==='직산'||name==='두정'))siding='outer'
     const jungnang=labels[j].code==='K119'
     if(jungnang)siding=passJungnang?'bypass':'through'
     const jangam=line.code==='K7'&&labels[j].code==='709'

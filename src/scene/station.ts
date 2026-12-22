@@ -1,5 +1,6 @@
 import {forestBay,platformDetails,type PlatformDetails} from './platform-details.ts'
 import {stationSurvey,type Survey} from './station-survey.ts'
+import {passingRail,passingRails} from './stations/gyeongin.ts'
 import {bucketSeats,doorwayMarks,finishPitch,platformFinish,railwayOpen,slabBench,type Finish} from './platform-finish.ts'
 import {nineStation} from './nine-station.ts'
 import {gayangStation,gayangAprons,gayangDoors,updateGayang} from './gayang.ts'
@@ -591,6 +592,12 @@ export class Station {
     }
     if(st.siding==='outer'){
       const right=gapAt(this.c,st.d)
+      if(passingRail(this.c.line.code,st.stop.code)){
+        // Nothing stops at the inner faces, which only have hand rails.
+        passingRails(b,right-gap+edge,1,this.a,this.z,f);passingRails(b,gap-edge*side,-side,this.a,this.z,f)
+        pattern(right-edge,-1,false);pattern(edge*side,side,true)
+        return
+      }
       pattern(right-gap+edge,1,false);pattern(right-edge,-1,false)
     }else if(st.siding==='inner'){
       const extra=sidingAt(this.c,st.d)
