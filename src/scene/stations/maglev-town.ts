@@ -140,7 +140,7 @@ export const maglevBlocks:Record<string,Block>={
       // Green glazing on the corner by the guideway, below a raised screen.
       const corner:P=[-45835.8,14175.5],north:P=[-45833.4,14170.8],south:P=[-45828.5,14179]
       for(const [a,z] of [[north,corner],[corner,south]] as const)for(const [p,q] of [[a,z],[z,a]])
-        for(let f=0;f<9;f++)d.pane(p,q,0,1,1+f*3.2,4+f*3.2,0x4a6a70,f,.35)
+        for(let f=0;f<9;f++)d.pane(p,q,0,1,1+f*3.2,4+f*3.2,0x5f7c84,f,.35)
       const screen=d.turn([[-45836.6,14175.6],[-45819.2,14141.2],[-45816,14143],[-45833.4,14177]])
       d.prism(screen,29.8,33.4,0xe6e6e3,0xb9bab7)
     }},
