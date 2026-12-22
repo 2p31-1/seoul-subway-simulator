@@ -12,7 +12,7 @@ import {guroJunction,guroBounds} from './guro-junction.ts'
 import {guilTrack,guilLimits} from './guil.ts'
 import {oryuYard,oryuSection,oryuLimits} from './oryu-yard.ts'
 import {mountainLining,mountainPortal,mountainSection} from './mountain-tunnel.ts'
-import {sharedRoute,spacing} from '../seoul/track-spacing.ts'
+import {loopStation,sharedRoute,spacing} from '../seoul/track-spacing.ts'
 import {aerial,hanSupport,overhead,support,supports} from './catenary.ts'
 import {hanLayout,hanSiding,onHan} from './han.ts'
 import {dangsanWall,verge,grassClump,trimGrass} from './verge.ts'
@@ -176,6 +176,11 @@ export function isTube(c:Course,d:number){
     if(splitAt(c,d))return false
     if(c.line.code.startsWith('K9'))return lineNineShield(c,d)
     if(c.track.changeAt!==undefined&&Math.abs(d-c.track.changeAt)<430)return true
+    // The Eungam loop is a single bore from the first junction to the last.
+    if(c.line.code==='K6'){
+      const s=c.before(d)
+      return loopStation(s.stop.code)||loopStation(c.stations[s.index+1]?.stop.code??'')
+    }
     const n=Number(c.before(d).stop.code)
     return n>=405&&n<=408||n>=554&&n<=558||n>=804&&n<=809
   }

@@ -79,7 +79,7 @@ export function formMaterials(kit:Surfaces,key:string){
 }
 
 export type Room={a:number,z:number,f:number,y:number,d:number,wall:number,farWall:number,gap:number,
-  aprons:readonly {left:number,right:number}[],side:number,ceiling:number,
+  aprons:readonly {left:number,right:number}[],side:number,single:boolean,ceiling:number,
   lights?:'line'|'cross'|'panel'|'disc',stairs:readonly [d:number,x:number,width:number]}
 
 /** Part of a profile between two offsets, cut on the straight pieces. */
@@ -152,9 +152,9 @@ export function formCeiling(b:Batch,form:Form,r:Room){
     return
   }
   for(const {left,right} of r.aprons){
-    const mid=(left+right)/2,w=right-left,centre=r.side>0
+    const mid=(left+right)/2,w=right-left,centre=r.side>0&&!r.single
     // The nearer end of a side platform faces its own track.
-    const s=mid<r.gap/2?1:-1,edge=s>0?right:left,back=s>0?left:right
+    const s=(r.single?mid<0:mid<r.gap/2)?1:-1,edge=s>0?right:left,back=s>0?left:right
     const slats=(x:number,h:number)=>{
       b.sweep('steel',a,z,[[x-.16,h],[x-.16,h+.09],[x+.16,h+.09],[x+.16,h]],0x9a9c9c)
       lamps(d=>b.box('lamp',d,x,h+.01,.21,.045,2.66,0xe8f0ff),2.8)

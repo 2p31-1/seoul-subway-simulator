@@ -61,7 +61,7 @@ test('columns between the tracks leave room for both trains, and island skirts h
     const {plan,tracks}=departure(db,line,dir===1?0:db[line].stops.length-1,dir)
     const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code===id)
     const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
-    assert.equal(m.side<0,!!pier,id)
+    assert.equal(m.side<0&&!m.single,!!pier,id)
     if(!pier)continue
     let count=0
     m.batch.box=(key,d,x,y,w)=>{if(Math.abs(x-m.gap/2)<.01){count++;assert.ok(m.gap/2-w/2>1.74,id+' '+w)}}

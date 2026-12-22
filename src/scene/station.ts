@@ -84,6 +84,8 @@ export class Station {
   private readonly historic:boolean
   private readonly shibuya:boolean
   private readonly stacked:boolean
+  /** One track and one platform against its own wall, as on the Eungam loop. */
+  private readonly single:boolean
   private readonly elevated:boolean
   private readonly outdoor:boolean
   private readonly gangnam:boolean
@@ -116,6 +118,7 @@ export class Station {
       this.palette=presets[st.stop.name]??this.palette
     }
     this.stacked=st.layout==='stacked'
+    this.single=this.stacked&&c.line.code==='K6'
     this.luxury=['銀座','表参道','日本橋','三越前','六本木','日比谷','大手町','新宿三丁目','東京'].includes(st.stop.name)
     this.historic=['浅草','田原町','稲荷町','上野','門前仲町','浅草橋'].includes(st.stop.name)
     this.shibuya=st.stop.code==='G01'
@@ -124,7 +127,7 @@ export class Station {
     this.outdoor=this.elevated&&c.line.code.startsWith('K')
     this.gangnam=c.line.code==='K2'&&st.stop.code==='222'
     this.metal=['H','M','Z','E','N','I'].includes(c.line.code)
-    this.gap=st.siding==='outer'?sidingAt(c,st.d):gapAt(c,st.d)
+    this.gap=this.single?2*st.edge+st.width!:st.siding==='outer'?sidingAt(c,st.d):gapAt(c,st.d)
     this.edge=st.edge
     this.gyeongin=c.line.code==='K1'&&st.layout==='twin'
     this.gayang=c.line.code.startsWith('K9')&&st.stop.code==='907'
@@ -160,6 +163,7 @@ export class Station {
     const dir=!numbered&&(split||paired||inner)?c.dir:0
     this.platformAxis=gapAt(c,st.d)/2
     this.details=[platformDetails(c.line.code,st.stop.code,loop?1:dir),platformDetails(c.line.code,st.stop.code,loop?0:-dir)]
+    if(this.single)this.details[1]=this.details[0]
     this.floor=this.t.floor-.026
     this.y=proportions(c).roof+(this.luxury?.46:.18)+(this.shibuya?1.25:0)
     const extra=Math.min(0,sidingAt(c,st.d))
@@ -325,7 +329,8 @@ export class Station {
     }else if(this.c.line.code==='K7'&&st.stop.code==='709'){
       if(side>0)apron(e,farWall,1)
       else apron(wall,-e,-1)
-    }else if(side>0)apron(e,gap-e)
+    }else if(this.single&&side>0)apron(e,farWall,1)
+    else if(side>0)apron(e,gap-e)
     else {apron(wall,-e);if(!this.stacked)apron(gap+e,farWall)}
     if(this.gyeongin){
       // The Oryu-dong freight yard spans the station and already owns
@@ -345,7 +350,8 @@ export class Station {
     const metro=side<0&&!!this.finish&&/^K[1-4]/.test(this.c.line.code)
     for(const [x,sign] of [[wall,1],[farWall,-1]]){
       const detail=this.details[sign>0?0:1]
-      if(side<0&&!this.stacked&&(this.finish||detail.bench!==undefined||detail.benchSeatCount)){
+      const beside=this.single?sign===-side:side<0
+      if(beside&&(this.single||!this.stacked)&&(this.finish||detail.bench!==undefined||detail.benchSeatCount)){
         for(const off of st.half<=20.8?[-14.1,14.1]:[-37.6,-18.8,18.8,37.6]){
           if(Math.abs(off)+2<st.half)this.bench(st.d+off,x+sign*.51,-sign)
         }
@@ -381,7 +387,7 @@ export class Station {
         b.sweep('steel',a,z,[[x,high-.03],[x,high+.065]],0x777f86)
         if(this.shibuya)b.sweep('glass',a,z,[[x,high],[x,5.9]],0xabcfe7)
       }
-      if(this.form&&side<0)formDado(b,this.form,a,z,x,sign,f)
+      if(this.form&&beside)formDado(b,this.form,a,z,x,sign,f)
       else if(this.form)formOuter(b,this.form,a,z,x,sign,f,y,detail.tile??this.survey.tile??tiles)
       const facing=sign*HALF
       // Count the boards that actually exist. A route map, exit or name
@@ -434,7 +440,7 @@ export class Station {
           }else if(metro&&!detail.forest&&index%5===2&&index%10!==2){
             // Metro walls stay bare between a few framed charts. Route maps
             // are mostly on the screen doors.
-          }else if(index%5===2&&side<0||detail.forest){
+          }else if(index%5===2&&beside||detail.forest){
             if(this.finish?.doors==='studs')b.box('steel',d,x+.113*sign,h,.2,1.19,4.58,0xb4b8ba)
             else b.box('paint',d,x+.113*sign,h,.2,1.25,4.64,0x32353d)
             b.face(this.labels.map,d,x+.227*sign,h,4.53,1.13,facing)
@@ -520,7 +526,7 @@ export class Station {
         const open=this.outdoor&&railwayOpen(this.c.line.code)
         if(open)doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,false,false)
         else if(this.finish?.doors&&!this.outdoor&&!this.details[edgeX>gap/2?1:0].forest)
-          doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,edgeCeiling(this.form,side>0,f,this.y),this.finish.doors==='pads')
+          doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,edgeCeiling(this.form,side>0&&!this.single,f,this.y),this.finish.doors==='pads')
         if(this.details[edgeX>gap/2?1:0].forest){
           for(const d of positions){
             b.sweep('bumps',d-width/2,d+width/2,[[edgeX+s*.46,f+.014],[edgeX+s*.764,f+.014]],0xffffff,.304,2)
@@ -624,7 +630,7 @@ export class Station {
     const center=s>0?gap/2:(this.wall-e)/2
     const column=s>0?e+2.5:-(e+2.35)
     const paired=st.siding==='outer'&&s>0
-    const islandSeats=s>0&&this.details.some(p=>p.bench!==undefined||p.benchSeatCount)
+    const islandSeats=s>0&&!this.single&&this.details.some(p=>p.bench!==undefined||p.benchSeatCount)
     if(islandSeats)for(const i of [0,1]){
       const detail=this.details[i]
       if(detail.bench===undefined&&!detail.benchSeatCount)continue
@@ -767,21 +773,22 @@ export class Station {
       }
       if(nearStair)continue
       const near=this.details[0]
-      const wallBench=s<0&&!this.stacked&&(finish||near.bench!==undefined||near.benchSeatCount||near.forest)
+      const wallBench=(this.single||s<0&&!this.stacked)&&(finish||near.bench!==undefined||near.benchSeatCount||near.forest)
       if(!wallBench&&!islandSeats&&i%3===1&&i<count*2-1)this.bench(d+3.1,column+s*.22,s)
       if(!wallBench&&i%5===0&&i<count*2-1)this.vending(d+2.06,s>0?center+.07:this.wall+.44,s)
-      if(!near.forest&&!islandSeats&&i%4===2&&i<count*2-1&&!(finish&&s<0)){
+      if(!near.forest&&!islandSeats&&i%4===2&&i<count*2-1&&!(finish&&(s<0||this.single))){
         const x=column+s*.24
         b.box('paint',d+3.1,x,f+1.49,.132,1.12,4.15,0x3b4248)
         b.face(this.labels.map,d+3.1,x-s*.075,f+1.49,4,1,-s*HALF)
         for(const o of [-1,1])b.box('steel',d+3.1+o*1.7,x,f+.52,.085,1.04,.085,0x636a70)
       }
     }
-    this.stairs(stairs,s>0?center:this.wall+1.26)
+    this.stairs(stairs,this.stairAxis)
     if(finish?.cabinet)for(const near of [-25.85,30.55]){
-      const o=s>0?near:this.lockerBay(near)
+      const o=s>0&&!this.single?near:this.lockerBay(near)
       if(Math.abs(o)+2>=st.half)continue
-      if(s>0)this.cabinet(st.d+o,center,0)
+      if(this.single)this.cabinet(st.d+o,s>0?this.farWall-.27:this.wall+.27,-s)
+      else if(s>0)this.cabinet(st.d+o,center,0)
       else for(const [x,q] of this.stacked?[[this.wall,1]]:[[this.wall,1],[this.farWall,-1]])this.cabinet(st.d+o,x+q*.27,q)
     }
   }
@@ -804,10 +811,15 @@ export class Station {
     for(const o of [-1,1])b.face('locker',d+o*(l/2+.006),x,f+1.3,.38,1.235,o<0?0:PI)
     if(s)b.face('locker',d,x+s*(w/2+.006),f+1.3,.38,1.235,s*HALF)
   }
+  /** Stairs climb in the middle of an island, else along the wall. */
+  private get stairAxis(){
+    return this.single&&this.side>0?this.farWall-1.26:this.side>0?this.gap/2:this.wall+1.26
+  }
+  private get stairWidth(){return this.side>0&&!this.single?2.14:1.64}
   private stairs(d:number,x:number){
     const {batch:b,floor:f,y}=this
     const count=Math.ceil((y-f)/.157)
-    const width=this.side>0?2.14:1.64
+    const width=this.stairWidth
     // The board hangs under the ceiling at the foot of the stairs.
     const top=this.form?.ceiling?Math.min(y,f+this.form.height+.33):y
     for(let j=0;j<count;j++){
@@ -838,7 +850,7 @@ export class Station {
     if(this.finish?.wood&&!detail.benchSeatCount){
       // Three varnished planks on a pair of steel frames. The back rail of
       // a wall bench is fixed to the tiles, an island bench has none.
-      const wood=detail.bench??0x7d4526,wall=this.side<0&&!this.outdoor
+      const wood=detail.bench??0x7d4526,wall=(this.side<0||this.single)&&!this.outdoor
       for(const o of [-1,0,1])b.box('paint',d,x+o*.152,f+.432,.143,.06,1.86,wood)
       if(wall)b.box('paint',d,x+s*.44,f+.8,.04,.15,1.86,wood)
       for(const o of [-.62,.62]){
@@ -906,8 +918,8 @@ export class Station {
       // Keep the void between slats open. Cross rails complete the grid
       // only where the reference shows an egg-crate ceiling.
       const pitch=survey.mesh?.42:.21,form=this.form
-      if(form?.ceiling)formCeiling(b,form,{a,z,f:this.floor,y,d:st.d,wall,farWall,gap,aprons:this.aprons,side:s,ceiling,
-        lights:survey.lights,stairs:[st.d-9.5,s>0?gap/2:wall+1.26,s>0?2.14:1.64]})
+      if(form?.ceiling)formCeiling(b,form,{a,z,f:this.floor,y,d:st.d,wall,farWall,gap,aprons:this.aprons,side:s,single:this.single,ceiling,
+        lights:survey.lights,stairs:[st.d-9.5,this.stairAxis,this.stairWidth]})
       if(survey.mesh||survey.louver){
         for(let x=roofMin;x<roofMax;x+=pitch){
           const panel=this.details?.[x>this.platformAxis?1:0].ceiling??ceiling
