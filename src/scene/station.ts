@@ -4,6 +4,7 @@ import {plasticSeats,ringSeats} from './stations/plastic-seats.ts'
 import {paintWall,wallPattern} from './stations/wall-patterns.ts'
 import {bucketSeats,doorwayMarks,finishPitch,platformFinish,railwayOpen,slabBench,tileShaft,loopBench,type Finish} from './platform-finish.ts'
 import {centreBoards,centreWall,wallHalf} from './stations/centre-wall.ts'
+import {leanDepth,leanWall} from './stations/lean-wall.ts'
 import {stairWalls} from './stations/stair-walls.ts'
 import {hallAt,hallFloor,wideHall} from './stations/wide-hall.ts'
 import {pitAt,transferOpening,transferStairs,type Pit} from './stations/transfer-stairs.ts'
@@ -434,8 +435,10 @@ export class Station {
       }
       const high=this.elevated?(this.shibuya?1.68:f+1.63):y
       const finish=landmarks[st.stop.code]?tiles:this.luxury?0xb8c1ce:tiles
-      const panels=this.labels.plaque?.panels
-      if(panels){
+      const panels=this.labels.plaque?.panels,leaning=!!this.form?.lean&&beside
+      if(leaning)leanWall(b,{a,z,x,sign,f,ceiling:f+this.form!.height,y:high,key:wallMat,tile:wallKind?finishPitch[`wall-${wallKind}`]:b.kit.tile[wallMat as keyof typeof b.kit.tile],
+        color:pattern?.tile??detail.tile??this.survey.tile??finish,dado:this.form!.dado,well:sign>0?[st.d-9.8,st.d-.14]:undefined})
+      else if(panels){
         // Large panels behind the name strip. Keep their joints behind the
         // enamel bands and terminate them at the existing 4.7 m bay frames.
         const [pitch,count,shade]=panels,face=x+.008*sign
@@ -455,7 +458,7 @@ export class Station {
         kyobashi?[[f+.11,.22,dark],[3.53,.17,0x795d41],[3.76,.27,0xb6a28a]]:[[f+.11,.22,dark],[f+.48,.056,trim],[3.34,.11,trim],[3.5,.03,dark]]
       if(kyobashi)b.sweep('strip',a,z,[[x+.037*sign,3.35],[x+.037*sign,3.53]],0xffb260)
       for(const [height,size,color] of bands){
-        if(height>=high)continue
+        if(height>=high||leaning)continue
         // Match the light level of the printed sign across wall joints.
         const enamel=this.labels.plaque?.enamel&&height>f+.1
         const q=x+.022*sign,light=enamel?.647:1
@@ -468,7 +471,8 @@ export class Station {
         b.sweep('steel',a,z,[[x,high-.03],[x,high+.065]],0x777f86)
         if(this.shibuya)b.sweep('glass',a,z,[[x,high],[x,5.9]],0xabcfe7)
       }
-      if(this.form&&beside)formDado(b,this.form,a,z,x,sign,f)
+      if(leaning){/* The dado leans with its wall. */}
+      else if(this.form&&beside)formDado(b,this.form,a,z,x,sign,f)
       else if(this.form)formOuter(b,this.form,a,z,x,sign,f,y,detail.tile??this.survey.tile??tiles)
       const facing=sign*HALF
       // Count the boards that actually exist. A route map, exit or name
@@ -982,7 +986,7 @@ export class Station {
   private get onIsland(){return (this.side>0||this.isle)&&!this.single}
   /** Stairs climb in the middle of an island, else along the wall. */
   private get stairAxis(){
-    if(this.openStairs&&!this.onIsland)return this.wall+(this.form?.lift?liftWidth:0)+this.stairWidth/2
+    if(this.openStairs&&!this.onIsland)return this.wall+this.lifts[0]*liftWidth-this.lean+this.stairWidth/2
     return this.single&&this.side>0?this.farWall-1.26:this.side>0?this.gap/2:this.isle?sidingAt(this.c,this.st.d)/2:this.wall+.44+this.stairWidth/2
   }
   private get stairWidth(){
@@ -991,8 +995,16 @@ export class Station {
     // Broad platforms fill the space behind the columns with a wide flight.
     const {width,row=2.35}=this.form??{}
     const clear=width&&!this.single?clamp(width-row-1.06,1.64,lift?3.5:2.9):1.64
-    return this.openStairs?clear+.44-(lift?liftWidth:0):clear
+    const [inner,outer]=this.lifts
+    return this.openStairs?(outer?clamp(width!-row-1.06,1.64,4.4):clear)+.44+this.lean-(inner+outer)*liftWidth:clear
   }
+  /** Escalators on the wall side of the stairs and on the platform side. */
+  private get lifts():[number,number]{
+    const lift=this.form?.lift
+    return !lift?[0,0]:this.onIsland?[1,1]:lift==='pair'?[0,2]:[1,0]
+  }
+  /** A leaning wall leaves this much more room for the stairs. */
+  private get lean(){return this.form?.lean?leanDepth:0}
   /** Stairs down to another line, on islands between the two tracks only. */
   private get downStairs(){
     return this.side>0&&!this.single?transferOpening(this.form,this.st.d,this.c.dir,this.gap/2):undefined
@@ -1004,8 +1016,8 @@ export class Station {
   }
   /** Centre and width of the opening in the ceiling, with the escalators. */
   private get stairWell():[number,number]{
-    const lift=this.form?.lift?liftWidth:0
-    return this.onIsland?[this.stairAxis,this.stairWidth+lift*2]:[this.stairAxis-lift/2,this.stairWidth+lift]
+    const [inner,outer]=this.lifts
+    return [this.stairAxis+(outer-inner)*liftWidth/2,this.stairWidth+(inner+outer)*liftWidth]
   }
   /** Finish of the wall on the near side of the station or on the far one. */
   private wallLook(sign:number){
@@ -1025,8 +1037,8 @@ export class Station {
       if(j%6===0)b.box('paint',d+j*.292-.112,x,f+h+.007,width,.014,.036,0xd9ad48)
     }
     const [axis,span]=this.stairWell
-    if(open&&this.form?.lift)for(const o of this.onIsland?[-1,1]:[-1])
-      escalator(b,d,x+o*(width+liftWidth)/2,f,count)
+    if(open)for(const [i,o] of [-1,1].entries())for(let k=0;k<this.lifts[i];k++)
+      escalator(b,d,x+o*(width/2+(k+.5)*liftWidth),f,count)
     for(const o of [-1,1]){
       const xx=x+o*(width/2+(open?-.05:.057)),inset=open?0:o*.11
       if(open){
@@ -1045,9 +1057,10 @@ export class Station {
         wall,tile,color:pattern?.tile??detail.tile??this.survey.tile??this.palette[0],origin:this.origin(tile)})
     }
     const board=Math.min(width,2.14)
-    b.box('rubber',d-.48,x,top-.7,board+.29,.56,.14,0x22252a)
-    b.plate(this.labels.exit,d-.48,x,top-.7,board+.19,.51,0,.076)
-    for(const o of [-1,1])b.box('steel',d-.48,x+o*width*.35,top-.35,.04,.7,.04,0x8a8c8b)
+    const middle=this.lifts[1]?axis:x
+    b.box('rubber',d-.48,middle,top-.7,board+.29,.56,.14,0x22252a)
+    b.plate(this.labels.exit,d-.48,middle,top-.7,board+.19,.51,0,.076)
+    for(const o of [-1,1])b.box('steel',d-.48,middle+o*width*.35,top-.35,.04,.7,.04,0x8a8c8b)
   }
   private bench(d:number,x:number,s:number){
     const {batch:b,floor:f}=this

@@ -304,3 +304,36 @@ test('the platform of Cheonho towards Amsa opens into a hall with square posts a
     for(const p of posts)assert.ok(p.d<o.from-p.r||p.d>o.to+p.r||Math.abs(p.x-o.x)>o.half+p.r,tag)
   }
 })
+
+test('Seongnam has leaning walls and a pair of escalators between the stairs and the doors',()=>{
+  for(const dir of [1,-1]){
+    const {plan,tracks}=departure(db,'K7',dir===1?0:db.K7.stops.length-1,dir)
+    const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code==='761')
+    const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{}),b=m.batch,f=m.floor
+    for(const part of [b,m.slideA,m.slideB,m.steps])part.add=()=>{}
+    const belts=new Set(),treads=[],walls=[],lanes=[]
+    b.box=(key,d,x,y,w,h,l)=>{
+      if(key==='rubber'&&w===.94)belts.add(+x.toFixed(3))
+      if(key==='base'&&w>1.2&&l>.2&&l<.4)treads.push({x,w})
+    }
+    b.sweep=(key,a,z,points,color)=>{
+      if(key.startsWith('wall')&&points.length>4)walls.push({a:a-st.d,z:z-st.d,points})
+      if(color===0xdba44a)lanes.push({a:a-st.d,z:z-st.d,x:(points[0][0]+points[1][0])/2})
+    }
+    m.platform();m.furniture()
+    const [near,far]=[...belts].sort((p,q)=>p-q)
+    assert.equal(belts.size,2);assert.ok(Math.abs(far-near-1.3)<.01)
+    assert.ok(treads.every(t=>t.x+t.w/2<near-.5&&t.w>1.6))
+    // Two people can still pass between the doors and the escalators.
+    assert.ok(-m.edge-(far+.65)>2.4)
+    const long=walls.filter(w=>w.z-w.a>30)
+    assert.ok(long.length>=3)
+    for(const {points} of long){
+      const s=points[0][0]<m.platformAxis?1:-1,q=points.map(([x])=>x*s),deep=Math.min(...q)
+      assert.ok(q[0]-deep>.6&&q.at(-1)-deep>.6)
+      assert.ok(points.at(-1)[1]>f+3.2&&points.at(-1)[1]<f+3.4)
+    }
+    const [axis,span]=m.stairWell
+    for(const l of lanes)if(l.x<m.platformAxis&&l.a<-.2&&l.z>-9.5)assert.ok(Math.abs(l.x-axis)>span/2+.15,l.a+' '+l.z)
+  }
+})
