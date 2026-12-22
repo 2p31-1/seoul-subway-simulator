@@ -15,7 +15,9 @@ export type Track = {sections?:import('./seoul/track-spacing.ts').RunningSection
   /** Ground along the track, where stations alone do not describe it. */
   ground?:[d:number,altitude:number][];
   /** Points of the ground between two stations that leave the straight line. */
-  surface?:[d:number,altitude:number][]}
+  field?:[d:number,altitude:number][];
+  /** The land beside open cuts, distance and level, one list for each leg. */
+  surface?:[d:number,level:number][][]}
 export type Tracks = Record<string,[Track,Track]>
 export type Frame = {x:number;y:number;z:number;dx:number;dz:number;yaw:number;pitch:number;roll:number}
 export type Profile = {tunnel:boolean;limit:number;curve:number;grade:number}
@@ -255,11 +257,15 @@ export class Course {
       const [a,b]=[land[i-1],land[i]]
       return mix(a[1],b[1],clamp((d-a[0])/(b[0]-a[0]),0,1))
     }
+    for(const leg of this.track.surface??[])if(d>=leg[0][0]&&d<=leg.at(-1)![0]){
+      const i=Math.max(1,leg.findIndex(p=>p[0]>=d)),p=leg[i-1],q=leg[i]
+      return mix(p[1],q[1],(d-p[0])/(q[0]-p[0]))
+    }
     const a=this.before(d),b=this.stations[a.index+1]
     // The ground between two stations is a straight line unless the leg
     // has points of its own.
     let from=a.d,to=b.d,low=a.ground??0,high=b.ground??0
-    for(const [at,y] of this.track.surface??[]){
+    for(const [at,y] of this.track.field??[]){
       if(at>from&&at<=d){from=at;low=y}
       else if(at>d&&at<to){to=at;high=y}
     }

@@ -109,13 +109,13 @@ export function hanyangSeoul(b:Batch,st:Platform,lo:number,hi:number,f:number){
   const slab=(from:number,to:number,l:number,r:number)=>{
     b.sweep('cement',from,to,[[l,6.57],[l,7.42],[r,7.42],[r,6.57],[l,6.57]],0xbdbbb0,3)
   }
-  // Leave both stair flights open to the upper concourse.
+  // Leave both stair flights open to the upper concourse, up to the last step.
   const left=(lo-st.edge)/2,right=(hi+2*mid+st.edge)/2
   slab(a,st.d-3,lo-.32,hi+.32)
-  slab(st.d-3,st.d+7,lo-.32,left-1.18)
-  slab(st.d-3,st.d+7,left+1.18,right-1.18)
-  slab(st.d-3,st.d+7,right+1.18,hi+.32)
-  slab(st.d+7,z,lo-.32,hi+.32)
+  slab(st.d-3,st.d+6.45,lo-.32,left-1.18)
+  slab(st.d-3,st.d+6.45,left+1.18,right-1.18)
+  slab(st.d-3,st.d+6.45,right+1.18,hi+.32)
+  slab(st.d+6.45,z,lo-.32,hi+.32)
   // Low coping and drainage seams on the part exposed towards Ttukseom.
   const start=at(9),end=at(st.half)
   for(const x of [lo,hi]){

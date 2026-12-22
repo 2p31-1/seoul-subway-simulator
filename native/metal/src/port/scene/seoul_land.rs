@@ -13,6 +13,7 @@ use super::far_land::{Key, Raster};
 use super::geometry::Batch;
 use super::guil::anyang_x;
 use super::guro_junction::guro_right_of_way;
+use super::cut_roads::cut_roads;
 use super::gyeongwon_road::{gyeongwon_roads, oksu_approach_roads, seobinggo_road_cut};
 use super::gyeongwon_yard::{gyeongwon_building, gyeongwon_cutting, gyeongwon_mapped};
 use super::stations::houses::house_site;
@@ -38,7 +39,7 @@ use super::verge::{VergeLand, set_verge_land};
 use super::woodland::{self, Woodland};
 use super::stations::sindun::walled_cut;
 use super::daebang::{daebang_cut, daebang_rail, underpass_roof};
-use super::way::{Proportions, gap_at, is_tube, proportions, siding_at};
+use super::way::{Proportions, gap_at, is_tube, outer_axis, proportions, siding_at};
 use super::wayside::road_axes;
 use super::yard_joins::{yard_joins, Join, Piece, YardMap};
 use super::yeongdeungpo::yeongdeungpo_mapped;
@@ -75,6 +76,21 @@ pub fn is_water(cover: &Cover, anyang_x: fn(f64) -> f64, x: f64, z: f64) -> bool
 
 fn portals(c: &Course) -> Vec<f64> {
     c.track.zones.windows(2).filter(|z| z[0][1] != z[1][1]).map(|z| z[1][0]).collect()
+}
+
+/// The map has a motorway and its ramp cross the airport line in a shallow cut
+/// west of Digital Media City without a bridge. Leave the ground there below
+/// the rails, or the carriageways lie in the way of the trains.
+fn under_motorway(c: &Course, d: f64) -> bool {
+    &*c.line.code == "Ke"
+        && c.stations.iter().find(|s| s.stop.name == "디지털미디어시티").is_some_and(|s| {
+            let from = (d - s.d) * c.dir;
+            from > 2360. && from < 2560.
+        })
+}
+/// Ground beside a walled cut, above the rails.
+fn cut_top(upper: f64, mouth: f64) -> f64 {
+    js::min(upper, 6.5) + js::max(0., upper - 6.5) * smoothstep(24., 64., mouth)
 }
 
 /// Elevations every 64 m, in the same local metres as the track. Only the
@@ -192,6 +208,34 @@ impl Heights {
         let portals = portals(c);
         let near_portal = |d: f64, reach: f64| portals.iter().any(|p| (p - d).abs() < reach);
         let mut yard_range: HashMap<(i32, i32), f64> = HashMap::new();
+        // Upstream of the city the viaduct approaches cross fields and roads.
+        // Only the classified channel above should be cut to the waterline.
+        let upstream = cheongdam || ["Kc", "Ke", "Kf"].iter().any(|k| code.starts_with(k));
+        let river = |d: f64| !upstream && c.track.water.iter().flatten().any(|[a, b]| a - 42. < d && d < b + 42.);
+        let plain = |d: f64| {
+            let first = c.before(d);
+            code.starts_with("K1") && (first.stop.name == "연천" || c.stations[first.index + 1].stop.name == "연천")
+        };
+        // From the Baekbin approach to Hannam the transverse roads and the
+        // station yards sit on the ground. Keep the adjacent DEM triangles
+        // close to the ballast, preserving river banks beyond the railway.
+        let gyeongwon = |d: f64| {
+            let from = |at: f64| (d - at) * c.dir;
+            hannam.zip(yongsan).is_some_and(|(h, y)| from(y) >= 460. && from(h) < 150.)
+                || wangsimni.is_some_and(|w| from(w) >= -155. && from(w) < 234.)
+        };
+        let yard = |d: f64| {
+            code.starts_with("K1") && yongsan.is_some_and(|y| (d - y) * c.dir > -740. && (d - y) * c.dir < 510.)
+        };
+        // Retaining walls hold the ground up beside the line, see way.rs.
+        let walled = |d: f64| {
+            code.starts_with('K')
+                && d > 0.
+                && d < c.length
+                && c.surface_level(d) - c.frame(d).y > 0.8
+                && !(river(d) || plain(d) || gyeongwon(d) || yard(d) || under_motorway(c, d) || walled_cut(c, d).is_some())
+                && !(code.starts_with("K1") && c.nearest(d).stop.code == "139")
+        };
         for d in upto(-128., c.length + 128., 24.) {
             // A DEM triangle crossing the track behind a tunnel mouth can
             // hide the rails. Continue the terrain cut through the visible
@@ -207,7 +251,7 @@ impl Heights {
                 // than the roof. The raster only knows the bank beside a channel.
                 let p = c.frame(d);
                 if self.raw(js::round(p.x / 64.) as i32, js::round(p.z / 64.) as i32) < p.y + 30. {
-                    self.tunnel_clearance(c, d, &portals);
+                    self.tunnel_clearance(c, d, &portals, &walled);
                 }
                 continue;
             }
@@ -215,35 +259,29 @@ impl Heights {
             // roof exposed from above. Mask the inside instead, and cut only
             // right behind the mouth.
             if tunnel {
-                self.tunnel_clearance(c, d, &portals);
-                if !near_portal(d, 24.) {
+                self.tunnel_clearance(c, d, &portals, &walled);
+                if walled(d) || !near_portal(d, 24.) {
                     continue;
                 }
             }
             let p = c.frame(d);
-            // Upstream of the city the viaduct approaches cross fields and roads.
-            // Only the classified channel above should be cut to the waterline.
-            let upstream = cheongdam || ["Kc", "Ke", "Kf"].iter().any(|k| code.starts_with(k));
-            let river = !upstream && c.track.water.iter().flatten().any(|[a, b]| a - 42. < d && d < b + 42.);
             let (i, j) = (js::round(p.x / 64.) as i32, js::round(p.z / 64.) as i32);
-            let first = c.before(d);
-            let plain = code.starts_with("K1")
-                && (first.stop.name == "연천" || c.stations[first.index + 1].stop.name == "연천");
-            // From the Baekbin approach to Hannam the transverse roads and the
-            // station yards sit on the ground. Keep the adjacent DEM triangles
-            // close to the ballast, preserving river banks beyond the railway.
-            let from = |at: f64| (d - at) * c.dir;
-            let gyeongwon = hannam.zip(yongsan).is_some_and(|(h, y)| from(y) >= 460. && from(h) < 150.)
-                || wangsimni.is_some_and(|w| from(w) >= -155. && from(w) < 234.);
-            let yard = code.starts_with("K1") && yongsan.is_some_and(|y| from(y) > -740. && from(y) < 510.);
-            let target = if river {
+            // Between walls the ground stays up to their coping, and only the space
+            // inside is left out. That space is 7 m high, less in front of a mouth.
+            let mouth = js::min_of(portals.iter().map(|p| (p - d).abs()));
+            let top = cut_top(c.surface_level(d) - p.y - 0.1, mouth);
+            if !tunnel && [-48., -24., 0., 24., 48.].iter().any(|e| walled(d + e)) {
+                self.cut_clearance(c, d, top - 6.5);
+            }
+            let target = if river(d) {
                 5.
-            } else if plain {
+            } else if plain(d) {
                 p.y - 2.1
+            } else if walled(d) {
+                p.y + top
             } else {
                 // Take no more off a hillside than the formation needs in front of a
                 // tunnel, or the bore stands above the ground behind its mouth.
-                let mouth = js::min_of(portals.iter().map(|p| (p - d).abs()));
                 let low = js::min(p.y - 2., c.surface_level(d) - 0.6);
                 mix(p.y - 2., low, smoothstep(120., 360., mouth))
             };
@@ -256,13 +294,13 @@ impl Heights {
                     }
                     let (k, raw) = ((u, v), self.raw(u, v));
                     let closest = r < yard_range.get(&k).copied().unwrap_or(f64::INFINITY);
-                    if gyeongwon && r < 112. {
+                    if gyeongwon(d) && r < 112. {
                         if closest {
                             let level = p.y - 0.78;
                             self.cut.insert(k, mix(level, js::min(level, raw), smoothstep(55., 112., r)));
                             yard_range.insert(k, r);
                         }
-                    } else if yard {
+                    } else if yard(d) {
                         // Adjacent track samples share terrain vertices. The closest
                         // sample controls the flat yard, including at oblique crossings.
                         if closest {
@@ -335,7 +373,7 @@ impl Heights {
     // Keep the hill intact beyond the mouth. Only mask fragments that
     // intrude into the tunnel, for both textured and plain ground materials.
     // Signed offsets interpolate over the same triangles as the surface.
-    fn tunnel_clearance(&mut self, c: &Course, d: f64, portals: &[f64]) {
+    fn tunnel_clearance(&mut self, c: &Course, d: f64, portals: &[f64], walled: &dyn Fn(f64) -> bool) {
         let p = c.frame(d);
         let (i, j) = (js::round(p.x / 32.) as i32, js::round(p.z / 32.) as i32);
         // The mask is 12.8 m wide and ends 7.32 m above the rails. Fit it to the
@@ -356,9 +394,35 @@ impl Heights {
                 let x = ((dz * p.dx - dx * p.dz) * c.layout_sign(d) - centre) * scale;
                 let s = d + dx * p.dx + dz * p.dz;
                 // Fall through zero at the headwall, wherever it is between the vertices.
+                // Between retaining walls the space in front of it is open as well.
                 let mouth = portals.iter().fold(1., |m, p| js::min(m, (p - s).abs() / 32.));
-                let inside = if c.tunnel(s) { mouth } else { -mouth };
+                let inside = if c.tunnel(s) {
+                    mouth
+                } else if walled(s) {
+                    js::max(0.01, mouth)
+                } else {
+                    -mouth
+                };
                 self.nodes.insert((u, v), TunnelNode { range, x, y: c.frame(s).y - drop, inside });
+            }
+        }
+    }
+    // The same mask between the walls of an open cut, raised by `lift`.
+    fn cut_clearance(&mut self, c: &Course, d: f64, lift: f64) {
+        let p = c.frame(d);
+        let (i, j) = (js::round(p.x / 32.) as i32, js::round(p.z / 32.) as i32);
+        let (left, right) = (outer_axis(c, d, -1.), outer_axis(c, d, 1.));
+        let (centre, scale, up) = ((left + right) / 2., 6.4 / ((right - left) / 2. + 2.83), js::max(0., lift));
+        for u in i - 2..=i + 2 {
+            for v in j - 2..=j + 2 {
+                let (dx, dz) = (u as f64 * 32. - p.x, v as f64 * 32. - p.z);
+                let range = dx * dx + dz * dz;
+                if range > 64. * 64. || self.nodes.get(&(u, v)).is_some_and(|n| range >= n.range) {
+                    continue;
+                }
+                let s = d + dx * p.dx + dz * p.dz;
+                let x = ((dz * p.dx - dx * p.dz) * c.layout_sign(d) - centre) * scale;
+                self.nodes.insert((u, v), TunnelNode { range, x, y: c.frame(s).y + up, inside: 1. });
             }
         }
     }
@@ -411,6 +475,32 @@ impl Ground {
             (u + v - 1.) * self.node(i + 1, j + 1) + (1. - v) * right + (1. - u) * bottom
         }
     }
+    /// `tunnelFrame` of a vertex of the terrain, for `excludeTunnel`.
+    fn mask(&self, x: f64, z: f64) -> [f64; 3] {
+        if self.course.closed_circuit() && on_hanyang_hill(x, z) && z > 954. && z < 1248. {
+            // Mask the buried part of both platforms, leaving the roof garden.
+            let span = if z < 1034. { 6.4 } else { 10.3 };
+            return [campus_offset(x, z) * 6.4 / span, 22.48, 1.];
+        }
+        let whole = x % 32. == 0. && z % 32. == 0.;
+        let node = || self.heights.nodes.get(&((x / 32.) as i32, (z / 32.) as i32));
+        whole.then(node).flatten().map_or([0., 0., -10.], |q| [q.x, q.y, q.inside])
+    }
+    /// Whether the terrain has a hole here, as `excludeTunnel` cuts it.
+    pub fn open(&self, x: f64, z: f64) -> bool {
+        let size = if self.course.closed_circuit() && on_hanyang_hill(x, z) { HILL_GRID } else { 32. };
+        let (a, b) = ((x / size).floor() * size, (z / size).floor() * size);
+        let (u, v) = ((x - a) / size, (z - b) / size);
+        let (right, bottom, lower) = (self.mask(a + size, b), self.mask(a, b + size), u + v <= 1.);
+        let corner = if lower { self.mask(a, b) } else { self.mask(a + size, b + size) };
+        let [k, r, s] = if lower { [1. - u - v, u, v] } else { [u + v - 1., 1. - v, 1. - u] };
+        let at = |i: usize| k * corner[i] + r * right[i] + s * bottom[i];
+        if at(2) <= 0. || at(0).abs() >= 6.4 {
+            return false;
+        }
+        let y = self.ground(x, z) - at(1);
+        y > -0.64 && y < 7.32
+    }
     /// The textured terrain of one tile, about its middle.
     pub fn mesh(&self, (i, j): Key) -> Geometry {
         let mut geometry = PlaneGeometry(&[SIZE, SIZE, 128., 128.]).rotate_x(-js::PI / 2.);
@@ -424,18 +514,7 @@ impl Ground {
             let p = vertex.p();
             let (x, z) = (ox + p.x, oz + p.z);
             vertex.set_p(v3(p.x, self.ground(x, z), p.z));
-            let whole = x % 32. == 0. && z % 32. == 0.;
-            let node = || self.heights.nodes.get(&((x / 32.) as i32, (z / 32.) as i32));
-            let frame = if campus && on_hanyang_hill(x, z) && z > 954. && z < 1248. {
-                // Mask the buried part of both platforms, leaving the roof garden.
-                let span = if z < 1034. { 6.4 } else { 10.3 };
-                [campus_offset(x, z) * 6.4 / span, 22.48, 1.]
-            } else if let Some(q) = whole.then(node).flatten() {
-                [q.x, q.y, q.inside]
-            } else {
-                [0., 0., -10.]
-            };
-            frames.extend(frame.map(|v| v as f32));
+            frames.extend(self.mask(x, z).map(|v| v as f32));
         }
         geometry.extra.push(Extra::f32("tunnelFrame", 3, frames));
         geometry.compute_vertex_normals().bound()
@@ -570,6 +649,7 @@ pub fn line_roads(c: &Course, data: &LandData) -> Arc<RoadNetwork> {
         "Ke" => airport_roads(c, &mut roads),
         _ => {}
     }
+    cut_roads(c, &mut roads);
     roads.finish()
 }
 /// Drop the decks of the bridges the airport line shares with a motorway.

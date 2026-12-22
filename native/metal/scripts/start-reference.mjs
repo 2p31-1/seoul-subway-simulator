@@ -47,7 +47,10 @@ const shell=readFileSync(join(root,'index.html'),'utf8')
 // Start states of js/ui/states.js and what is done on top. Sheets are closed
 // and opened again at every size.
 const variants={
-  select:{'':'',fixed:`$('#start-live').click()`,typing:`$('#start-time').focus()`},
+  select:{'':'',fixed:`$('#start-live').click()`,typing:`$('#start-time').focus()`,
+    saved:`$('#saved').hidden=false;$('#go-on time').textContent='20:41 저장';$('#go-on small').textContent='3호선 오금행 · 옥수 → 압구정';$('#locate').click()`,
+    // Longer than the card.
+    long:`$('#go-on time').textContent='12월 22일 20:41 저장';$('#go-on small').textContent='수인·분당선 왕십리행 · 서울대벤처타운 → 관악산(서울대) 급행';$('#locate').click()`},
   'select-k1':{'':''},'select-k9x':{'':''},'select-ke':{'':''},
   'select-k2':{'':'',back:`$('#direction [data-dir="-1"]').click()`,fit:`$('#fit').click()`,far:`$('#zoom-out').click();$('#zoom-out').click();$('#zoom-out').click()`},
   search:{'':'',text:`const i=$('#sheet input');i.value='가';i.oninput()`,none:`const i=$('#sheet input');i.value='없는 역';i.oninput()`,
@@ -70,6 +73,7 @@ function state(){
     route:$('#route').value,stop:Number($('#station').value),way:Number($('#direction [aria-pressed=true]').dataset.dir),
     car:$('#car-choice').selectedIndex,time:$('#start-time').value,aside:$('.s-layout aside').scrollTop,typing:document.activeElement?.id==='start-time',fixed:$('#start-live').getAttribute('aria-pressed')==='true',clock:text('#kst').slice(0,8),
     booked:$('.s-departure').hidden?{label:text('#schedule'),summary:text('#s-summary'),kind:text('#schedule').split(' ')[3]??''}:null,
+    saved:$('#saved').hidden?null:{place:text('#go-on small'),when:text('#go-on time')},
     sheet:!dialog.open?null:$('#environment')?'settings':$('#diagram')?'timetable':$('.s-results')?'search':'help',
     query:$('#sheet input[placeholder]')?.value??'',
     marked:(i=>i&&document.activeElement===i&&i.selectionStart<i.selectionEnd?[i.selectionStart,i.selectionEnd]:null)($('#sheet input[placeholder]')),

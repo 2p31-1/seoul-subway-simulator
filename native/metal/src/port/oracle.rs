@@ -706,6 +706,7 @@ pub fn track(v: &Value) -> Track {
             .collect(),
         zones: triples("zones"),
         profile: triples("profile"),
+        surface: v["surface"].some().map_or(vec![], |l| l.list().iter().map(|leg| leg.list().iter().map(pair).collect()).collect()),
         water: v["water"].some().map(|l| l.list().iter().map(pair).collect()),
         ground: v["ground"].some().map(|l| l.list().iter().map(pair).collect()),
         surface: v["surface"].some().map_or(vec![], |l| l.list().iter().map(pair).collect()),

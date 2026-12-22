@@ -2,12 +2,18 @@ import type {PerspectiveCamera} from 'three'
 import {Vector3} from 'three'
 import type {Course} from '../course.ts'
 import {clamp} from '../lines.ts'
-import {Glide} from './glide.ts'
+import type {Arrival} from './passages.ts'
+import {Person,type Around} from './person.ts'
 
+/** On foot in `free`, in the air in `glide`. A double jump changes between them. */
 export type FlightMode='drone'|'free'|'glide'
-export const flightKeys:Record<string,string>={
-  KeyW:'forward',KeyS:'back',KeyA:'left',KeyD:'right',KeyE:'up',KeyQ:'down',
-  ShiftLeft:'fast',ShiftRight:'fast'
+const moves:Record<string,string>={KeyW:'forward',KeyS:'back',KeyA:'left',KeyD:'right',KeyE:'up',KeyQ:'down'}
+const flightKeys:Record<string,string>={...moves,ShiftLeft:'fast',ShiftRight:'fast'}
+const personKeys:Record<string,string>={...moves,Space:'up',ShiftLeft:'down',ShiftRight:'down',
+  ControlLeft:'fast',ControlRight:'fast'}
+export function flightKey(mode:string,code:string):string|undefined{
+  const keys=mode==='drone'?flightKeys:personKeys
+  return Object.hasOwn(keys,code)?keys[code]:undefined
 }
 const vertical=new Vector3(0,1,0)
 const normalRadius=78
@@ -17,39 +23,33 @@ const normalRadius=78
  * the train leaves the station. All speeds are per wall-clock second. */
 export class Flight {
   readonly position=new Vector3()
-  readonly glide:Glide
+  readonly person:Person
   private target=new Vector3()
   distance=0
   sky=false
   private yaw=0
-  private pitch=0
+  /** Look for a free place to stand as soon as the surroundings are there. */
+  private unsettled=false
+  private way?:Arrival['way']
   private height=54
   private radius=normalRadius
   private course:Course
-  private ground:(x:number,z:number)=>number
-  constructor(course:Course,ground:(x:number,z:number)=>number,roof?:(x:number,z:number)=>number){
+  private world:Around
+  constructor(course:Course,world:Around){
     this.course=course
-    this.ground=ground
-    this.glide=new Glide(this.position,ground,roof)
+    this.world=world
+    this.person=new Person(this.position,world)
   }
+  private ground(x:number,z:number){return this.world.ground(x,z)}
   private mall(d:number){
     const st=this.course.nearest(d)
     return st.stop.name==='용산'&&Math.abs(st.d-d)<215
   }
   reset(mode:FlightMode,d:number,from?:PerspectiveCamera){
     this.distance=d
-    if(mode==='glide'){
-      const p=this.course.frame(d)
-      if(from){
-        this.position.copy(from.position)
-        const look=from.getWorldDirection(this.target)
-        this.glide.reset(p.y,Math.atan2(-look.x,-look.z),Math.asin(clamp(look.y,-1,1)))
-      }else{
-        const y=this.ground(p.x,p.z)
-        this.position.set(p.x,Math.max(p.y,Number.isFinite(y)?y:0)+115,p.z)
-        this.glide.reset(p.y,p.yaw)
-      }
-    }else if(mode==='drone'){
+    this.unsettled=false
+    this.way=undefined
+    if(mode==='drone'){
       if(this.mall(d)){
         // Start south of the I'Park Mall deck, looking past the apron.
         this.radius=274;this.height=102;this.yaw=this.course.dir===1?2.93:-.21
@@ -59,47 +59,90 @@ export class Flight {
     }else if(from){
       this.position.copy(from.position)
       const v=from.getWorldDirection(this.target)
-      this.yaw=Math.atan2(-v.x,-v.z)
-      this.pitch=Math.asin(clamp(v.y,-1,1))
-    }else if(this.mall(d)){
-      this.distance=d+this.course.dir*245
-      const p=this.course.frame(this.distance)
-      this.position.set(p.x,p.y+31,p.z)
-      this.yaw=p.yaw+(this.course.dir===1?Math.PI:0)
-      this.pitch=-.26
-    }else{
-      this.distance=d+this.course.halfTrain+1
-      const p=this.course.frame(this.distance)
-      const tunnel=this.course.tunnel(this.distance)
-      const side=tunnel?0:12
-      this.position.set(p.x-p.dz*side,p.y+(tunnel?2.55:13),p.z+p.dx*side)
-      this.yaw=tunnel?p.yaw:p.yaw+Math.PI-.62
-      this.pitch=tunnel?0:-.44
-    }
+      this.person.place(Math.atan2(-v.x,-v.z),Math.asin(clamp(v.y,-1,1)),mode==='glide')
+    }else if(mode==='glide'){
+      const p=this.course.frame(d),y=this.ground(p.x,p.z)
+      this.position.set(p.x,Math.max(p.y,Number.isFinite(y)?y:0)+115,p.z)
+      this.person.place(p.yaw,-.11,true)
+    }else this.alight(d)
     this.update(mode,d)
   }
+  /** On the platform beside the first car, or by the track ahead of the train. */
+  private alight(d:number){
+    const c=this.course,front=d+c.halfTrain,st=c.nearest(front-14)
+    if(Math.abs(st.d-front+14)<st.half-2){
+      this.distance=front-14
+      const x=st.side*(st.edge+1.3)*c.layoutSign(this.distance)
+      const p=c.place(this.distance,x,c.line.train.floor+1.62)
+      this.position.set(p.x,p.y,p.z)
+      this.person.place(c.frame(this.distance).yaw+Math.sign(x)*.5,-.06,false)
+      this.unsettled=true
+      return
+    }
+    this.distance=front+1
+    const p=c.frame(this.distance),tunnel=c.tunnel(this.distance),side=tunnel?0:12
+    this.position.set(p.x-p.dz*side,p.y+(tunnel?2.55:13),p.z+p.dx*side)
+    this.person.place(tunnel?p.yaw:p.yaw+Math.PI-.62,tunnel?0:-.44,false)
+  }
+  /** Come out at another place, facing along the track or into the street. */
+  arrive({x,y,z,yaw,d,way}:Arrival){
+    this.position.set(x,y+1.62,z)
+    this.distance=d
+    this.person.place(yaw,-.1,false)
+    this.unsettled=true
+    this.way=way
+  }
+  /** Columns and benches differ from station to station. Take the nearest gap. */
+  private settle(){
+    const {position:v,person,way}=this,{x,y,z}=v,feet=y-1.62
+    // The wide room keeps out of hollow columns, too.
+    const to=(x:number,y:number,z:number,room?:number)=>{
+      const floor=person.footing(x,y,z,1.6,room)
+      if(floor===undefined)return false
+      v.set(x,floor+1.62,z)
+      person.feet=floor
+      return true
+    }
+    this.way=undefined
+    if(way){
+      let last=false
+      walk:for(let k=1;k<way.length;k++){
+        const a=way[k-1],b=way[k]
+        const n=Math.ceil(Math.sqrt((b.x-a.x)*(b.x-a.x)+(b.z-a.z)*(b.z-a.z))/.4)
+        for(let i=k>1?1:0;i<=n;i++){
+          if(!to(a.x+(b.x-a.x)*i/n,a.y+(b.y-a.y)*i/n+.1,a.z+(b.z-a.z)*i/n)){
+            // Something may stand at the foot of the stairs.
+            if(last||k>1)break walk
+          }else last=true
+        }
+      }
+      if(last)return
+    }
+    const p=this.course.frame(this.distance)
+    if(to(x,feet,z,.45))return
+    for(let r=.8;r<8;r+=.8)for(const [a,b] of [[1,0],[-1,0],[0,1],[0,-1],[.7,.7],[-.7,.7],[.7,-.7],[-.7,-.7]])
+      if(to(x+(p.dx*a-p.dz*b)*r,feet,z+(p.dz*a+p.dx*b)*r,.45))return
+  }
   look(mode:FlightMode,dx:number,dy:number){
-    if(mode==='glide')return this.glide.look(dx,dy)
+    if(mode!=='drone')return this.person.look(dx,dy)
     this.yaw-=dx*.005
-    if(mode==='drone')this.height=clamp(this.height+dy*.32,3,320)
-    else this.pitch=clamp(this.pitch-dy*.004,-1.56,1.56)
+    this.height=clamp(this.height+dy*.32,3,320)
   }
   zoom(delta:number){this.radius=clamp(this.radius*Math.exp(delta*.0016),5,350)}
-  move(mode:FlightMode,dt:number,held:(key:string)=>boolean){
-    if(mode==='glide')return this.glide.move(dt,held)
+  /** Returns the mode afterwards: people take off and land. */
+  move(mode:FlightMode,dt:number,held:(key:string)=>boolean):FlightMode{
+    if(mode!=='drone'){
+      if(this.unsettled&&this.world.ready()){this.unsettled=false;this.settle()}
+      this.person.move(dt,held)
+      return this.person.flying?'glide':'free'
+    }
     const axis=(a:string,b:string)=>Number(held(a))-Number(held(b))
     const forward=axis('forward','back'),lateral=axis('right','left'),lift=axis('up','down')
     const seconds=clamp(dt,0,.2)*(held('fast')?3:1)
-    if(mode==='drone'){
-      this.height=clamp(this.height+lift*seconds*26,3,320)
-      this.radius=clamp(this.radius-forward*seconds*36,5,350)
-      this.yaw-=lateral*seconds*1.1
-    }else{
-      const step=seconds*14/Math.max(1,Math.hypot(forward,lateral,lift))
-      this.position.x+=step*(lateral*Math.cos(this.yaw)-forward*Math.sin(this.yaw))
-      this.position.z-=step*(lateral*Math.sin(this.yaw)+forward*Math.cos(this.yaw))
-      this.position.y+=step*lift
-    }
+    this.height=clamp(this.height+lift*seconds*26,3,320)
+    this.radius=clamp(this.radius-forward*seconds*36,5,350)
+    this.yaw-=lateral*seconds*1.1
+    return mode
   }
   update(mode:FlightMode,d:number){
     const c=this.course,v=this.position
@@ -132,23 +175,16 @@ export class Flight {
       const step=(v.x-p.x)*p.dx+(v.z-p.z)*p.dz
       this.distance=clamp(this.distance+clamp(step,-40,40),-180,c.length+180)
       const track=c.frame(this.distance)
-      if(mode==='glide'){
-        this.sky=true
-        this.glide.update(track.y)
-        return
-      }
       const sampled=this.ground(v.x,v.z)
       const earth=Number.isFinite(sampled)?sampled:track.y
       this.sky=Number.isFinite(sampled)&&(!c.tunnel(this.distance)||v.y>Math.max(track.y+6,earth-.3))
-      const floor=this.sky?earth+.6:track.y+.3
-      v.y=clamp(v.y,floor,Number.isFinite(sampled)?Math.max(earth,track.y)+460:track.y+4.2)
+      this.person.within(Math.min(track.y,earth)-40,Math.max(earth,track.y)+460)
     }
   }
   place(camera:PerspectiveCamera,mode:FlightMode){
     camera.position.copy(this.position)
     camera.up.copy(vertical)
-    if(mode==='glide')this.glide.place(camera)
-    else if(mode==='drone')camera.lookAt(this.target)
-    else camera.rotation.set(this.pitch,this.yaw,0,'YXZ')
+    if(mode==='drone')camera.lookAt(this.target)
+    else camera.rotation.set(this.person.pitch,this.person.yaw,0,'YXZ')
   }
 }

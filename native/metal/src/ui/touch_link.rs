@@ -132,10 +132,11 @@ impl Link {
                         Fly::Right => "right",
                         Fly::Up => "up",
                         Fly::Down => "down",
-                        Fly::Fast => "fast",
+                        Fly::Crouch => "crouch",
                     };
                     format!("fly('{name}',{down})")
                 }
+                Command::Steer { key, x, y, left, back } => format!("steer({},{x},{y},{left:?},{back:?})", key as u32),
                 Command::Tap(part) => match request(part) {
                     Some(call) => call,
                     None => continue,

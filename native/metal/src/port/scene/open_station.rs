@@ -1676,6 +1676,10 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                     arch_arms(b, d, x, span, h, survey.beam.unwrap_or(0x898884));
                 }
                 for o in [-1., 1.] {
+                    // Between the posts beside a stair, a brace would bar the way up.
+                    if stair_bay && (x - center) * o < 0. {
+                        continue;
+                    }
                     if !hub && !seongsu && !paired && own.is_none() && !below && cover.is_none() && !wings && !bow && !web {
                         let color = survey.beam.unwrap_or(0x777d83);
                         if samdong {
@@ -3395,8 +3399,10 @@ pub(super) fn catenary(b: &Batch, st: &Platform, left: f64, right: f64, hub: boo
             let galmae = c.line.code.starts_with("Kf") && st.stop.code == "P123";
             let bosan = c.line.code.starts_with("K1") && st.stop.code == "102";
             let skylight = c.line.code == "Kg" && st.stop.code == "D19";
+            // At Hanyang the stairs to the concourse come up through this height.
+            let stairwell = st.stop.code == "209" && js::abs(d - st.d - 2.) < 5.5;
             let dobong = c.line.code == "K7" && st.stop.code == "710";
-            let inset = if dobong { dobongsan_inset(top, min, max) } else if let Some(shed) = shed { shed_inset(shed, reach, top) + js::max(0., left - min) } else if skylight { ((max - min) * 0.085).min(2.26) } else if bosan { 5.1 } else if sindun(c, st) { 5. } else if konkuk(c, st) || c.line.code == "K2" && st.stop.code == "237" { 4. } else if elevated(c, st).is_some() { 4.3 } else if galmae { 2.4 } else if hannam_station(&c.line.code, &st.stop.code) { HANNAM_INSET } else { 0. };
+            let inset = if stairwell { 4.3 } else if dobong { dobongsan_inset(top, min, max) } else if let Some(shed) = shed { shed_inset(shed, reach, top) + js::max(0., left - min) } else if skylight { ((max - min) * 0.085).min(2.26) } else if bosan { 5.1 } else if sindun(c, st) { 5. } else if konkuk(c, st) || c.line.code == "K2" && st.stop.code == "237" { 4. } else if elevated(c, st).is_some() { 4.3 } else if galmae { 2.4 } else if hannam_station(&c.line.code, &st.stop.code) { HANNAM_INSET } else { 0. };
             // Island canopies lie between the tracks under these halls.
             if js::truthy(slab) {
                 for &x in &roads {

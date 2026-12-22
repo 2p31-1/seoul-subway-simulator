@@ -14,7 +14,8 @@ use super::disaster::darken;
 use std::sync::Arc;
 use crate::scene::exterior::exterior;
 use crate::scene::flight::{Flight, FlightMode};
-use crate::scene::glide::{Controls, Terrain};
+use crate::scene::person::{Controls, Terrain};
+use crate::scene::solids::Shell;
 use crate::scene::materials::LightMode;
 use crate::scene::weather::{Cover, WeatherEffects, WeatherFrame, bridge_cover, weather_opening};
 use crate::seoul::environment::{Preferences, Weather, environmental_start};
@@ -50,9 +51,16 @@ impl Terrain for Land {
         let (bed, water) = (self.bed(x, z), if (z % 800.).abs() < 250. { 14. } else { f64::NEG_INFINITY });
         if bed.is_nan() { bed } else { bed.max(water) }
     }
-    fn roof(&self, x: f64, z: f64) -> f64 {
-        if (x % 90.).abs() < 20. && (z % 70.).abs() < 25. { 38. } else { f64::NEG_INFINITY }
+    fn open(&self, x: f64, z: f64) -> bool {
+        (x % 90.).abs() < 20. && (z % 70.).abs() < 25.
     }
+    fn ready(&self, _: f64, _: f64, _: f64) -> bool {
+        true
+    }
+    fn stamp(&self) -> u64 {
+        0
+    }
+    fn shells(&self, _: f64, _: f64, _: f64, _: &mut dyn FnMut(&Shell)) {}
 }
 
 impl Surroundings for Land {
@@ -60,7 +68,7 @@ impl Surroundings for Land {
         self.bed(x, z)
     }
     fn roof(&self, x: f64, z: f64) -> f64 {
-        Terrain::roof(self, x, z)
+        if (x % 90.).abs() < 20. && (z % 70.).abs() < 25. { 38. } else { f64::NEG_INFINITY }
     }
 }
 
@@ -313,24 +321,23 @@ fn flight(input: &Value) -> Value {
     let start = input["start"].num();
     let mut out = vec![];
     for run in input["runs"].list() {
-        let mode = flight_mode(&run["mode"]);
+        let mut mode = flight_mode(&run["mode"]);
         let mut f = Flight::default();
         f.reset(&c, &Land, mode, start, None);
         for (i, s) in run["steps"].list().iter().enumerate() {
-            let held = |k: &str| f64::from(s["held"].list().iter().any(|h| h.text() == k));
-            let keys = Controls {
-                forward: held("forward") - held("back"),
-                lateral: held("right") - held("left"),
-                lift: held("up") - held("down"),
-                fast: held("fast") != 0.,
-            };
+            let held = |k: &str| s["held"].list().iter().any(|h| h.text() == k);
+            let [forward, back, left, right] = ["forward", "back", "left", "right"].map(held);
+            let [up, down, fast, crouch] = ["up", "down", "fast", "crouch"].map(held);
+            let keys = Controls { forward, back, left, right, up, down, fast, crouch };
             let [x, y] = pair(&s["look"]);
             f.look(mode, x, y);
             f.zoom(s["zoom"].num());
-            f.advance(&Land, mode, s["dt"].num(), keys);
+            mode = f.advance(&c, &Land, mode, s["dt"].num(), keys);
             f.update(&c, &Land, mode, start + i as f64);
-            let (q, g) = (f.rotation(mode), &f.glide);
-            let rest = [q.x, q.y, q.z, q.w, f.distance, f64::from(f.sky), g.speed, g.height, g.boost, f64::from(g.boosting)];
+            let (q, g) = (f.rotation(mode), &f.person);
+            let height = if mode == FlightMode::Drone { 0. } else { g.height(&Land) };
+            let on = [f64::from(f.sky), g.speed(), height, g.stuck, f64::from(g.grounded), f64::from(g.flying)];
+            let rest = [&[q.x, q.y, q.z, q.w, f.distance][..], &on].concat();
             out.push(list(&[&p3(f.position), &rest]));
         }
     }

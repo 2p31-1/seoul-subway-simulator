@@ -133,7 +133,7 @@ impl OtherTrains {
         c: &Course,
         kit: &Arc<Surfaces>,
         sink: &mut dyn SceneSink,
-        start: f64,
+        [start, elapsed]: [f64; 2],
         timetable: Option<[Vec<Vec<Call>>; 2]>,
     ) -> Self {
         let shared = kit.clone();
@@ -150,7 +150,7 @@ impl OtherTrains {
             list.kinds().for_each(|kind| works.request(Stock::Intercity(kind), 1, None));
         }
         Self {
-            traffic: Traffic::new(c, start, timetable),
+            traffic: Traffic::new(c, start, elapsed, timetable),
             intercity,
             other: Consist::new(other, sink),
             passing: None,

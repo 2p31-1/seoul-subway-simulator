@@ -130,6 +130,9 @@ export class Skyline{
   private bridges?:FarBridges
   private origin={x:0,z:0}
   private built=new Map<string,Batch>()
+  /** Goes up when tiles or streets come and go. */
+  get revision(){return this.changes+(this.land?.changes??0)}
+  private changes=0
   private last=''
   private scene:T.Scene
   private kit:Surfaces
@@ -341,6 +344,16 @@ export class Skyline{
     }
     if(this.floor)this.floor.visible=active
     for(const [key,b] of this.built)if(!need.has(key)){b.dispose();this.built.delete(key)}
+    this.changes++
+  }
+  /** What bears a person near a point. Buildings reach out of their tile. */
+  *solid(x:number,z:number){
+    for(let i=Math.floor((x-70)/tile);i<=Math.floor((x+70)/tile);i++)
+      for(let j=Math.floor((z-70)/tile);j<=Math.floor((z+70)/tile);j++){
+        const b=this.built.get(key(i,j))
+        if(b)yield b.group
+      }
+    if(this.land)yield* this.land.solid(x,z,60)
   }
   ground(x:number,y:number){
     if(this.land)return this.land.ground(x,y)

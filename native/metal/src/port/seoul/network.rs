@@ -95,6 +95,9 @@ static PORTALS: LazyLock<HashMap<String, Vec<f64>>> =
 /// Low points of a tunnel under a valley, from scripts/seoul/tunnel-dips.mjs.
 static VALLEYS: LazyLock<HashMap<String, Vec<[f64; 2]>>> =
     LazyLock::new(|| serde_json::from_str(include_str!("../../../../../src/seoul/tunnel-dips.json")).expect("tunnel dips"));
+/// The land beside open cuts between two stations, from scripts/seoul/surface-levels.mjs.
+static SURFACES: LazyLock<HashMap<String, Vec<[f64; 2]>>> =
+    LazyLock::new(|| serde_json::from_str(include_str!("../../../../../src/seoul/surface-levels.json")).expect("surface levels"));
 /// Forward and reverse by service and station code. See docs/seoul-platform-numbers.md.
 static PLATFORM_NUMBERS: LazyLock<HashMap<String, [Option<u32>; 2]>> = LazyLock::new(|| {
     serde_json::from_str(include_str!("../../../../../src/seoul/platform-numbers.json")).expect("station platform numbers")
@@ -443,7 +446,8 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
     let mut zones: Vec<[f64; 3]> = vec![];
     let mut profile: Vec<[f64; 3]> = vec![];
     let mut water: Vec<[f64; 2]> = vec![];
-    let mut surface: Vec<[f64; 2]> = vec![];
+    let mut field: Vec<[f64; 2]> = vec![];
+    let mut surface: Vec<Vec<[f64; 2]>> = vec![];
     let mut han = None;
     let is_outside =
         |s: &&Stop| key == "KcS" && s.name == "가좌" || seoul_express && s.name == "서울역" || open_air(&key[..2], &s.code, &s.name);
@@ -855,11 +859,15 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
                 }
             }
             let source = if key == "K9X" { "K9" } else { key };
-            for [u, y] in VALLEYS.get(&format!("{source} {code} {}", next.code)).into_iter().flatten() {
+            let leg = format!("{source} {code} {}", next.code);
+            for [u, y] in VALLEYS.get(&leg).into_iter().flatten() {
                 profile.push([d + (far - d) * u, *y, 0.]);
             }
-            for [u, y] in SURFACE_POINTS.get(&format!("{key} {code} {}", next.code)).into_iter().flatten() {
-                surface.push([d + (far - d) * u, *y]);
+            // Levels read from cab recordings come before the computed ones.
+            if let Some(read) = SURFACE_POINTS.get(&format!("{key} {code} {}", next.code)) {
+                field.extend(read.iter().map(|[u, y]| [d + (far - d) * u, *y]));
+            } else {
+                surface.extend(SURFACES.get(&leg).map(|l| l.iter().map(|[u, y]| [d + (far - d) * u, *y]).collect::<Vec<_>>()));
             }
         }
         let pick = |a: u32, b: u32| if down { a } else { b };
@@ -1070,9 +1078,10 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         stops,
         zones,
         profile,
+        surface,
         water: Some(water),
         ground,
-        surface,
+        field,
         opposite: Some(opposite),
         change_at,
         han,
@@ -1377,7 +1386,8 @@ mod tests {
             ("profile", Value::F64(t.profile.concat())),
             ("water", Value::F64(t.water.as_ref().unwrap().concat())),
             ("ground", t.ground.as_ref().map_or(Value::Null, |g| Value::F64(g.concat()))),
-            ("surface", Value::F64(t.surface.concat())),
+            ("surface", Value::F64(t.surface.concat().concat())),
+            ("field", Value::F64(t.field.concat())),
             ("opposite", t.opposite.into()),
             ("changeAt", t.change_at.into()),
             ("han", t.han.as_ref().map_or(Value::Null, han)),

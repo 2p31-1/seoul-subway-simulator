@@ -81,6 +81,15 @@ pub enum BuiltPlot {
     Model(Model),
     Street(Box<StreetPiece>),
 }
+impl BuiltPlot {
+    /// What a person walks on. The fields are only planted.
+    pub fn solid(&self) -> Vec<&Model> {
+        match self {
+            Self::Model(m) => vec![m],
+            Self::Street(s) => vec![&s.street, &s.pavement, &s.fixtures],
+        }
+    }
+}
 
 /// The fixed part, shared by the threads that build.
 pub struct Grounds {
@@ -404,6 +413,9 @@ impl GroundStream {
     }
     pub fn streets_now(&self) -> OnStreet {
         self.grounds.streets_now()
+    }
+    pub fn tiles_now(&self) -> Arc<HashSet<Cell>> {
+        self.grounds.streets.read().unwrap().tiles.clone()
     }
     /// The materials of the textured terrain on screen.
     pub fn skins(&self) -> impl Iterator<Item = Mat> {

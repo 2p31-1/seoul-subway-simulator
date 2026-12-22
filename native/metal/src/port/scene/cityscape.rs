@@ -26,7 +26,7 @@ use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock};
 
-const TILE: f64 = 176.;
+pub const TILE: f64 = 176.;
 type Key = (i32, i32);
 fn key(x: f64, z: f64) -> Key {
     ((x / TILE).floor() as i32, (z / TILE).floor() as i32)

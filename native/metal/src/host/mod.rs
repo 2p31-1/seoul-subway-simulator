@@ -6,6 +6,7 @@ pub mod gaps;
 #[cfg(any(target_os = "ios", test))]
 pub mod hid;
 pub mod pose;
+pub(crate) mod ride_store;
 
 #[cfg(feature = "web-oracle")]
 #[allow(dead_code)]
