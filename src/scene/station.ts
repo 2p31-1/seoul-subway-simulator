@@ -1347,8 +1347,8 @@ export class Station {
       const pitch=survey.mesh?.42:.21,form=this.form
       if(form?.ceiling)formCeiling(b,form,{a,z,f:this.floor,y,d:st.d,wall,farWall,gap,aprons:this.aprons,side:s,single:this.single,mixed:this.mixed,dir:this.c.dir,row:this.finish?.row===1,ceiling,
         walls:this.details.map((v,i)=>(this.finish&&wallPattern(this.c.line.code,st.stop.code,i?-this.c.dir:this.c.dir))?.tile??v.tile??survey.tile??this.palette[0]),
-        glow:this.finish?.ceiling??1,lights:survey.lights,columns:s>0?Math.max(.4,gap/2-this.edge-2.5):0,
-        well:[st.d-9.8,well?.[1]??st.d-.1],holes:holes.length?holes:[[this.stairWell[0]-this.stairWell[1]/2-.1,this.stairWell[0]+this.stairWell[1]/2+.1]]})
+        glow:this.finish?.ceiling??1,lights:survey.lights,columns:s>0?Math.max(.4,gap/2-this.edge-2.5):0,stairs:[st.d-9.5,...this.stairWell],
+        openings:holes.length?{well:[st.d-9.8,well?.[1]??st.d-.1],spans:holes}:undefined})
       if(survey.mesh||survey.louver){
         for(let x=roofMin;x<roofMax;x+=pitch){
           const panel=this.details?.[x>this.platformAxis?1:0].ceiling??ceiling

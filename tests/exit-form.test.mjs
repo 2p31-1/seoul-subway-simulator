@@ -27,10 +27,10 @@ test('Exit forms name existing exits and suit their roofs',()=>{
   assert.ok(!form.teal.some(id=>form.black.includes(id)))
   assert.ok(!form.blue.some(id=>form.black.includes(id)||form.teal.includes(id)))
   for(const id of form.slope)assert.ok(['glass','arch'].includes(byId.get(id).roof),id)
-  assert.ok(!form.round.some(id=>form.iron.includes(id)))
-  for(const id of [...form.stone,...form.iron,...form.round])assert.equal(byId.get(id).roof,'open',id)
   for(const id of form.cap)assert.equal(byId.get(id).roof,'slab',id)
   for(const id of form.pier)assert.ok(['slab','glass'].includes(byId.get(id).roof)&&!form.cap.includes(id)&&!form.slope.includes(id),id)
+  assert.ok(!form.round.some(id=>form.iron.includes(id)))
+  for(const id of [...form.stone,...form.iron,...form.round])assert.equal(byId.get(id).roof,'open',id)
 })
 
 test('Exit pillars, posts and railings stay on the free ground around the stairs',()=>{

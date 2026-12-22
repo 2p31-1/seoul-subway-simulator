@@ -6,13 +6,13 @@ import form from '../../seoul/exit-form.json' with {type:'json'}
 // Street furniture read from photographs of each exit. Exits that are not
 // listed keep the plain shape. Sources in docs/seoul-exit-form.md.
 type Exit={node:string,station:string,exit:string,en:string,width:number,length:number,apron:number[]}
-const sets={teal:new Set(form.teal),black:new Set(form.black),blue:new Set(form.blue),slope:new Set(form.slope),stone:new Set(form.stone),iron:new Set(form.iron),round:new Set(form.round),cap:new Set(form.cap),pier:new Set(form.pier),visor:new Set(form.visor),gate:new Set(form.gate)}
+const sets={teal:new Set(form.teal),black:new Set(form.black),blue:new Set(form.blue),slope:new Set(form.slope),stone:new Set(form.stone),iron:new Set(form.iron),round:new Set(form.round),visor:new Set(form.visor),gate:new Set(form.gate),cap:new Set(form.cap),pier:new Set(form.pier)}
 const steps=new Map(Object.entries(form.steps))
 const glaze=new Map(Object.entries(form.glaze as Record<string,string[]>).map(([id,c])=>[id,c.map(t=>parseInt(t.slice(1),16))]))
-export type ExitForm=Readonly<{/** Risers between the pavement and the landing. */steps:number,pole?:'teal'|'black'|'blue',slope:boolean,stone:boolean,iron:boolean,round:boolean,cap:boolean,pier:boolean,visor:boolean,gate:boolean,/** Coloured panes over the roof, then along the sides. */glaze?:readonly number[]}>
+export type ExitForm=Readonly<{/** Risers between the pavement and the landing. */steps:number,pole?:'teal'|'black'|'blue',slope:boolean,stone:boolean,iron:boolean,round:boolean,visor:boolean,gate:boolean,cap:boolean,pier:boolean,/** Coloured panes over the roof, then along the sides. */glaze?:readonly number[]}>
 export function exitForm(e:{station:string,exit:string}):ExitForm{
   const id=e.station+'/'+e.exit
-  return {steps:steps.get(id)??0,pole:sets.teal.has(id)?'teal':sets.black.has(id)?'black':sets.blue.has(id)?'blue':undefined,slope:sets.slope.has(id),stone:sets.stone.has(id),iron:sets.iron.has(id),round:sets.round.has(id),cap:sets.cap.has(id),pier:sets.pier.has(id),visor:sets.visor.has(id),gate:sets.gate.has(id),glaze:glaze.get(id)}
+  return {steps:steps.get(id)??0,pole:sets.teal.has(id)?'teal':sets.black.has(id)?'black':sets.blue.has(id)?'blue':undefined,slope:sets.slope.has(id),stone:sets.stone.has(id),iron:sets.iron.has(id),round:sets.round.has(id),visor:sets.visor.has(id),gate:sets.gate.has(id),cap:sets.cap.has(id),pier:sets.pier.has(id),glaze:glaze.get(id)}
 }
 type Point=(u:number,h:number,v:number)=>T.Vector3
 type Box=(mat:string,u:number,h:number,v:number,a:number,bh:number,d:number,color:number)=>void

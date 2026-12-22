@@ -110,6 +110,7 @@
 {"route":"K5M","id":"517","dir":0,"wall":"panel","tile":"#7fa9a0"},
 {"route":"K5M","id":"543","dir":0,"wall":"panel","tile":"#b99c90"},
 {"route":"K5","id":"553","dir":0,"tile":"#8d6d5e"},
+{"route":"K6","id":"620","dir":0,"wall":"course","tile":"#e8e6df"},
 {"route":"K6","id":"626","dir":0,"layers":[{"kind":"band","from":0,"to":0.6,"color":"#d9cf86"}]},
 {"route":"K6","id":"635","dir":0,"wall":"panel"},
 {"route":"K6","id":"636","dir":0,"wall":"panel","tile":"#ddd8c8","layers":[{"kind":"band","from":1.5,"color":"#d3a92a"}]},
