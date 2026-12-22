@@ -266,7 +266,7 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     const isle=mixed&&dir===(name==='새절'?1:-1)
     if(second&&sig==='RPRPR'||line.code==='Ka'&&['I112','I138'].includes(labels[j].code))siding='middle'
     else if(isle)siding=line.code==='K5M'||name==='새절'?'beside':'behind'
-    else if(sig==='XLPLX'||name==='군포')siding='flank'
+    else if(sig==='XLPLX'||name==='군포'||/^K3$/.test(line.code)&&name==='지축'&&sig==='RRPRR')siding='flank'
     else if(sig==='PLXXLP'||/^PRT+RP$/.test(sig)||gyeongin&&name==='구일')siding=inner?'bypass':'through'
     else if(gyeongin||sig.includes('SPRRPS')||sig==='RPRRPR'||sig==='RPSSPR'||sig.includes('LPXXPL')||
       /^SP.+PS$/.test(sig)||name==='수원'&&line.code.startsWith('K1'))siding=inner?'inner':'outer'
