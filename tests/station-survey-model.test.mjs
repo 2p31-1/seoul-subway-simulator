@@ -142,10 +142,10 @@ test('photographed window walls sit only behind plain side platforms in both dir
 })
 
 test('distant signs on either world axis need extra space for float32 rounding',()=>{
-  const stations={K1S:['P165','P166','P169','P171','P177'],Kf:['P139'],KfG:['P139']}
+  const stations={K1S:['P165','P166','P169','P171','P177'],Kf:['P139'],KfG:['P139'],Kc:['K133','K137','K115']}
   for(const dir of [1,-1])for(const [route,ids] of Object.entries(stations))for(const id of ids){
     const {face,box}=outdoor(route,id,dir)
-    const extra=id==='P165'?0:.015
+    const extra=id==='K115'?0:.015
     const found=new Set()
     for(const [key,d,x,y] of face){
       const back={pole:0x8f9395,platform:0x22272b,led:0x22272b,name:0x4a5055,ad:0x575c63}[key]
@@ -157,4 +157,19 @@ test('distant signs on either world axis need extra space for float32 rounding',
     }
     assert.ok(found.has('pole')&&found.has('platform')&&found.has('name'))
   }
+})
+
+test('railway platform decks rest on purlins and beams that meet above the posts',()=>{
+  for(const [route,id] of [['Kc','K111'],['Kd','K249']])for(const dir of [1,-1]){
+    const m=outdoor(route,id,dir)
+    const decks=m.sweep.filter(([mat])=>mat==='roof-deck')
+    assert.ok(decks.length,route+id)
+    for(const [, , ,profile] of decks){
+      const middle=Math.max(...profile.map(p=>p[1])),edge=Math.min(...profile.map(p=>p[1]))
+      assert.ok(Math.abs(middle-edge-.2)<1e-6)
+      const purlins=m.sweep.filter(([mat, , ,p])=>mat==='steel'&&p.length===4&&Math.abs(p[0][1]-p[1][1]-.09)<1e-6)
+      assert.ok(purlins.length>=6&&purlins.every(([, , ,p])=>p[1][1]>edge-.1&&p[0][1]<middle))
+    }
+  }
+  assert.equal(outdoor('Kd','K210',1).sweep.filter(([mat])=>mat==='roof-deck').length,0)
 })

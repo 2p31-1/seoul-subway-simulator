@@ -30,7 +30,7 @@ export function uLineRoof(b:Batch,st:Platform,lo:number,hi:number,a:number,z:num
   const bay=(z-a)/Math.ceil((z-a)/7.3),light=half*span
   const cover=(from:number,to:number,u:number,v:number,n:number)=>{
     b.sweep('base',from,to,line(u,v,n),0x9fa9ae,2)
-    b.sweep('base',from,to,line(v,u,n,.07),soffit,2)
+    b.sweep('roof-deck',from,to,line(v,u,n,.07),soffit,.8,3.2,undefined,()=>1.5)
   }
   cover(start,end,mid-half,mid-light,5)
   cover(start,end,mid+light,mid+half,5)

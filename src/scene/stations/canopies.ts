@@ -175,7 +175,7 @@ export function canopies(b:Batch,st:Platform,aprons:Apron[],a:number,z:number,f:
       const top:ProfilePoint[]=[line[i-1],line[i]].map(([q,y])=>[s*q,y] as ProfilePoint)
       if(glass)return b.sweep(row.tint===undefined?'glass':'dangsan-skylight',u,v,top,row.tint??0xdfe7e4,1,3.2,centre)
       b.sweep('base',u,v,top,skin,2,3.2,centre)
-      b.sweep('base',u,v,top.map(([q,y])=>[q,y-.06] as ProfilePoint),ceiling,2,3.2,centre)
+      b.sweep('roof-deck',u,v,top.map(([q,y])=>[q,y-.06] as ProfilePoint),ceiling,.8,3.2,centre,()=>1.5)
     }
     for(const [u,v] of spans){
       const open=row.open??0
