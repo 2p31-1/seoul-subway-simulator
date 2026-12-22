@@ -20,7 +20,7 @@ export type Signs=ReturnType<typeof signs>
 export type Fit={
   /** Tile colour, and dark insets: [kind, colour]. */
   floor:number
-  inlay?:['bars'|'squares'|'bands'|'long'|'weave'|'chevron'|'rows'|'lines'|'planks'|'checker'|'blocks',number]
+  inlay?:['bars'|'squares'|'bands'|'long'|'weave'|'chevron'|'rows'|'lines'|'planks'|'checker'|'blocks'|'staves',number]
   wall:number
   /** Panel length and course height. Odd courses shift by half a panel. */
   panel:[number,number]
@@ -441,6 +441,12 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
         for(let j=0;j<4;j++)slab(d,from+(to-from)*(j+.5)/4,.3,2.2)
         slab(d+1.65,middle,to-from,.28,0xdedbd4)
       }
+      return
+    }
+    if(kind==='staves'){
+      // Long slabs along the platform in two greys, each row half a step on.
+      for(const [i,d] of marks(1.6).entries())for(let j=0;j<4;j++)
+        if((i+j)%2)slab(d,from+(to-from)*(j+.5)/4,.58,1.76,(i+j)%4===1?color:tint(color,1.35).getHex())
       return
     }
     if(kind==='blocks'){
