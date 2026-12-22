@@ -305,16 +305,18 @@
 |---|---|---|
 | 대곡 314 | 붉은 타일 3층, 처마 밑의 짙은 띠창, 밝은 승강기 탑, 지붕 위의 파란 판 | [사진](https://m.blog.naver.com/digmon2001/223738495706) |
 | 원당 316 | 흰 판벽과 주황 띠 두 줄. 아래로 도로가 지난다 | [사진](https://commons.wikimedia.org/wiki/File:Wondang_Station.JPG) |
-| 수리산 445 | 밝은 판벽에 튀어나온 유리 창, 지붕 위의 파란 글자 | [사진](https://m.blog.naver.com/digmon2001/224447033632) |
-| 대야미 446 | 도로 위의 주황색 콘크리트 테두리와 살로 된 이름판 | [2021년 사진](https://commons.wikimedia.org/wiki/File:Daeyami_Station_in_2021.jpg) |
-| 반월 447 | 선로 아래쪽에 따로 선 낮은 벽돌 역사 | [사진](https://commons.wikimedia.org/wiki/File:Korail_Banwol_Stn.JPG) |
+| 수리산 445 | 밝은 판벽에서 앞으로 나온 유리 복도와 이를 받치는 초록 빗기둥, 지붕 위의 파란 글자 | [사진](https://m.blog.naver.com/digmon2001/224447033632) |
+| 대야미 446 | 도로 위의 주황색 콘크리트 테두리와 이를 받치는 둥근 기둥, 살로 된 이름판 | [2021년 사진](https://commons.wikimedia.org/wiki/File:Daeyami_Station_in_2021.jpg) |
+| 반월 447 | 선로 아래쪽에 따로 선 낮은 벽돌 역사. 흰 처마와 갈색 모임지붕, 위로 솟은 채광창 | [사진](https://commons.wikimedia.org/wiki/File:Korail_Banwol_Stn.JPG) |
 | 상록수 448 | 크림색 판벽, 분홍 가는 줄 사이의 띠창, 벽에 붙은 파란 글자 | [사진](https://commons.wikimedia.org/wiki/File:448_Sangnoksu_Main.jpg) |
 | 중앙 450 | 붉은 벽돌 위에 얹힌 긴 크림색 벽, 하늘색 줄 사이의 띠창 | [사진](https://commons.wikimedia.org/wiki/File:450_Jungang_1.jpg) |
 | 고잔 451 | 밝은 돌판 위의 초록 유리 띠, 검은 차양, 초록 유리 승강기 탑 | [사진](https://commons.wikimedia.org/wiki/File:Gojan_Station_10.JPG) |
 | 초지 452 | 하늘색과 연보라 칸이 섞인 흰 판벽, 차양 위의 높은 격자창 | [사진](https://commons.wikimedia.org/wiki/File:Choji_station_1.JPG) |
 | 신길온천 454 | 위가 반원이고 아래로 좁아지는 초록 유리창 | [2024년 사진](https://commons.wikimedia.org/wiki/File:Singiloncheon_Station_Exit_1_20240719_%281%29.jpg) |
 | 정왕 455 | 짙은 격자 유리벽 사이의 큰 흰 아치 | [사진](https://commons.wikimedia.org/wiki/File:31_big.jpg) |
-| 오이도 456 | 흰 판벽 가운데의 반원통 유리창 | [사진](https://m.blog.naver.com/digmon2001/220635631675) |
+| 오이도 456 | 여러 단으로 나오고 물러난 흰 판벽 가운데의 반원통 유리창 | [사진](https://m.blog.naver.com/digmon2001/220635631675) |
+
+반월과 오이도의 자리와 크기는 지도의 건물 윤곽을 따랐다. 오이도 역사는 승강장 가운데에서 남쪽으로 약 92 m 떨어져 있다. 반월은 지도의 낮은 건물 대신 이 모형을 세운다.
 
 정면이 어느 쪽인지는 사진의 배경과 지도의 도로·출입구 자리를 견주어 골랐다. 상록수, 중앙, 고잔, 초지, 정왕, 원당은 양쪽에 같은 모양을 두었다. 반대쪽 정면을 확인할 사진은 없다. 승강장 창 뒤에는 밝은 판을 대어 정면의 뒷면이 비치지 않게 했다.
 
