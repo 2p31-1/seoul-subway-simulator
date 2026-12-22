@@ -9,9 +9,13 @@ use std::{
     ptr,
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU32, Ordering},
     },
+    time::Instant,
 };
+
+mod watch;
+use watch::{Act, Watch};
 
 const FRAMES: usize = 512;
 const BYTES: u32 = (FRAMES * 2 * size_of::<f32>()) as u32;
@@ -72,8 +76,7 @@ unsafe extern "C" {
     fn AudioQueueStart(queue: Handle, time: *const c_void) -> i32;
     fn AudioQueueStop(queue: Handle, immediate: u8) -> i32;
     fn AudioQueueDispose(queue: Handle, immediate: u8) -> i32;
-    #[cfg(target_os = "ios")]
-    fn AudioQueueGetProperty(queue: Handle, id: u32, data: *mut c_void, size: *mut u32) -> i32;
+    fn AudioQueueSetParameter(queue: Handle, id: u32, value: f32) -> i32;
 }
 
 #[derive(Default)]
@@ -99,6 +102,10 @@ struct Link {
     state: Mutex<Option<Arc<State>>>,
     /// A buffer could not be enqueued again.
     failed: AtomicBool,
+    /// How often the queue asked for samples.
+    beats: AtomicU32,
+    /// The loudest sample since `describe`, as its bits.
+    level: AtomicU32,
 }
 
 impl State {
@@ -136,6 +143,9 @@ pub(super) struct Queue {
     /// Rendered by `record` rather than by a device.
     offline: bool,
     state: Arc<State>,
+    watch: Watch,
+    /// Put away while the app is away or a call has the sound.
+    resting: bool,
 }
 
 impl Queue {
@@ -155,6 +165,8 @@ impl Queue {
             device: None,
             offline,
             state,
+            watch: Watch::new(Instant::now()),
+            resting: false,
         }
     }
 
@@ -166,9 +178,7 @@ impl Queue {
     /// Without a device if there is none or this process is silent.
     pub(super) fn open() -> Self {
         let mut queue = Self::idle(false);
-        if !super::silenced() {
-            queue.device = Device::open(&queue.state);
-        }
+        queue.tend();
         queue
     }
 
@@ -190,25 +200,78 @@ impl Queue {
         mail.map_or_else(|_| Vec::new(), |mut mail| mail.spoken.drain(..).collect())
     }
 
-    /// Play on, on a new device if the old one was torn down or none ever
-    /// opened. The ride, the music and a spoken line go on where they were.
-    #[cfg(target_os = "ios")]
-    pub(super) fn recover(&mut self) {
-        if super::silenced() || self.device.as_ref().is_some_and(|d| d.running() || d.restart()) {
+    /// Once per frame: play on, on a new device if the old one fell silent or
+    /// none ever opened. The ride, the music and a spoken line go on where
+    /// they were. The system may stop a queue for a call, leave it stopped
+    /// when the app returns, tear it down when its media services restart or
+    /// refuse the first one while the session is being activated. The session
+    /// itself is the business of AudioSession.swift.
+    pub(super) fn tend(&mut self) {
+        if self.offline || self.resting || super::silenced() {
             return;
         }
-        // Drop the dead queue first so only one ever owns the hardware.
-        self.device = None;
-        self.device = Device::open(&self.state);
+        let now = Instant::now();
+        let link = self.device.as_ref().map(|d| d.link);
+        let beats = link.map(|l| l.beats.load(Ordering::Relaxed));
+        let broken = link.is_some_and(|l| l.failed.load(Ordering::Acquire));
+        match self.watch.judge(beats, broken, now) {
+            Act::Wait => {}
+            Act::Start => {
+                if let Some(device) = &self.device {
+                    device.start();
+                }
+            }
+            Act::Open => {
+                // Drop the dead queue first so only one ever owns the hardware.
+                self.device = None;
+                self.device = Device::open(&self.state);
+                self.watch.opened(Instant::now());
+            }
+        }
+    }
+
+    /// Give the device back, or take one again. iOS suspends an app that is
+    /// away and may keep a queue from then on which never plays again.
+    #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
+    pub(super) fn rest(&mut self, resting: bool) {
+        if resting && !self.resting && self.device.is_some() {
+            // The engine has just been told to fall silent, which takes 20 ms.
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            self.device = None;
+        }
+        self.resting = resting;
+        self.watch.hurry();
+        self.tend();
+    }
+
+    /// For the information on the screen.
+    #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
+    pub(super) fn describe(&self) -> String {
+        match &self.device {
+            _ if super::silenced() => "무음 실행".into(),
+            _ if self.resting => "쉼".into(),
+            None => "장치 없음".into(),
+            Some(d) => {
+                let beats = d.link.beats.load(Ordering::Relaxed);
+                let level = f32::from_bits(d.link.level.swap(0, Ordering::Relaxed));
+                format!("재생 {beats}회, 크기 {:.0}, {:.0}초 전", 1000. * level, self.watch.silence(Instant::now()).floor())
+            }
+        }
     }
 
     pub(super) fn send(&self, commands: impl IntoIterator<Item = Command>) {
         if !self.audible() {
-            // Nobody renders. Know the train in case a device comes.
-            if let Ok(mut engine) = self.state.engine.lock() {
-                let lasting = |c: &Command| matches!(c, Command::Ride(_) | Command::Layer(_) | Command::Hold(_));
-                commands.into_iter().filter(lasting).for_each(|c| engine.receive(c));
+            // Nobody renders. Know the train in case a device comes. What was
+            // sent before the last one went comes first.
+            if let (Ok(mut engine), Ok(mut mail)) = (self.state.engine.lock(), self.state.mailbox.lock()) {
+                let mail = &mut *mail;
+                mail.commands
+                    .drain(..)
+                    .chain(commands)
+                    .filter(Command::lasts)
+                    .for_each(|c| engine.receive(c));
                 engine.retired.clear();
+                mail.retired.clear();
             }
             return;
         }
@@ -235,8 +298,17 @@ impl Queue {
 impl Device {
     fn open(state: &Arc<State>) -> Option<Self> {
         let device = Self::prime(state)?;
+        if super::hushed() {
+            const VOLUME: u32 = 1; // kAudioQueueParam_Volume
+            // SAFETY: a live queue. Its samples are zero as well, see refill.
+            unsafe { AudioQueueSetParameter(device.raw, VOLUME, 0.) };
+        }
+        device.start().then_some(device)
+    }
+
+    fn start(&self) -> bool {
         // SAFETY: a live queue with its buffers enqueued.
-        (unsafe { AudioQueueStart(device.raw, ptr::null()) } == 0).then_some(device)
+        unsafe { AudioQueueStart(self.raw, ptr::null()) == 0 }
     }
 
     /// A queue with its buffers, not started: no hardware is in use yet.
@@ -244,6 +316,8 @@ impl Device {
         let link = Box::into_raw(Box::new(Link {
             state: Mutex::new(Some(state.clone())),
             failed: AtomicBool::new(false),
+            beats: AtomicU32::new(0),
+            level: AtomicU32::new(0),
         }));
         let mut raw = ptr::null_mut();
         // SAFETY: the context is freed only if there is no queue to use it.
@@ -284,36 +358,12 @@ impl Device {
             Some(device)
         }
     }
-
-    /// False once the queue stopped or could not re-enqueue a buffer.
-    #[cfg(target_os = "ios")]
-    fn running(&self) -> bool {
-        const IS_RUNNING: u32 = u32::from_be_bytes(*b"aqrn");
-        if self.link.failed.load(Ordering::Acquire) {
-            return false;
-        }
-        let mut value = 0u32;
-        let mut size = size_of::<u32>() as u32;
-        // SAFETY: a UInt32 property read into a correctly sized buffer.
-        let status = unsafe {
-            AudioQueueGetProperty(self.raw, IS_RUNNING, (&raw mut value).cast(), &mut size)
-        };
-        status == 0 && value != 0
-    }
-
-    /// Resume a queue the system stopped. Its primed buffers are still
-    /// enqueued unless a refill failed, in which case it must be rebuilt.
-    #[cfg(target_os = "ios")]
-    fn restart(&self) -> bool {
-        // SAFETY: the queue is alive and owned by self.
-        !self.link.failed.load(Ordering::Acquire)
-            && unsafe { AudioQueueStart(self.raw, ptr::null()) } == 0
-    }
 }
 
 unsafe extern "C" fn refill(ctx: Handle, queue: Handle, buffer: *mut Buffer) {
     // SAFETY: a Link outlives every callback.
     let link = unsafe { &*ctx.cast::<Link>() };
+    link.beats.fetch_add(1, Ordering::Relaxed);
     // Held until the buffer is back. Only `Device::drop` competes for it.
     let Ok(state) = link.state.try_lock() else { return };
     let Some(state) = &*state else { return };
@@ -321,7 +371,14 @@ unsafe extern "C" fn refill(ctx: Handle, queue: Handle, buffer: *mut Buffer) {
     // disposing of it. Only our primed buffers can be returned here, and they
     // are ours until enqueued.
     unsafe {
-        state.fill(std::slice::from_raw_parts_mut((*buffer).data, FRAMES * 2));
+        let samples = std::slice::from_raw_parts_mut((*buffer).data, FRAMES * 2);
+        state.fill(samples);
+        // Bits of positive numbers are in the order of the numbers.
+        let level = samples.iter().fold(0f32, |most, x| most.max(x.abs()));
+        link.level.fetch_max(level.to_bits(), Ordering::Relaxed);
+        if super::hushed() {
+            samples.fill(0.);
+        }
         (*buffer).size = BYTES;
         if AudioQueueEnqueueBuffer(queue, buffer, 0, ptr::null()) != 0 {
             link.failed.store(true, Ordering::Release);
@@ -348,7 +405,7 @@ impl Drop for Device {
 mod tests {
     use super::*;
     use crate::audio::{
-        music::Tune,
+        music::{Source, Tune},
         rail::{Mixer, Train},
     };
     use std::{
@@ -392,6 +449,26 @@ mod tests {
         assert!(!queue.state.engine.lock().unwrap().riding());
         queue.offline = true;
         assert!(queue.audible());
+    }
+
+    /// The app is told to be silent when it leaves, but its queue has stopped
+    /// already and never takes the command. Back again, no queue opens at
+    /// first. The late command must not silence what follows.
+    #[test]
+    fn a_command_nobody_took_does_not_come_after_newer_ones() {
+        let mut queue = Queue::idle(true);
+        let (line, _) = tune();
+        queue.send([line, Command::Hold(true), Command::Silence(7)]);
+        queue.offline = false;
+        queue.send([Command::Hold(false)]);
+        assert!(queue.state.mailbox.lock().unwrap().commands.is_empty());
+        queue.offline = true;
+        let (line, wave) = tune();
+        queue.send([line]);
+        let mut samples = vec![0.; 4096];
+        queue.record(&mut samples);
+        // It fades in from the silence of the first hold, if there was one.
+        assert!((samples[4094] - wave[2047]).abs() < 1e-6);
     }
 
     /// AudioToolbox's mode for exports: the queue and its callback work as
@@ -491,8 +568,8 @@ mod tests {
     /// None of them is zero.
     fn tune() -> (Command, Vec<f32>) {
         let wave: Vec<f32> = (1..=480_000u32).map(|i| i.wrapping_mul(2_654_435_761) as f32 / u32::MAX as f32 * 0.4).collect();
-        let channels = Arc::new([wave.clone(), wave.iter().map(|x| -x).collect()]);
-        (Command::Speech(Tune { id: 7, volume: 1., hz: RATE, channels }), wave)
+        let source = Source::Cue(Arc::new([wave.clone(), wave.iter().map(|x| -x).collect()]));
+        (Command::Speech(Tune { id: 7, volume: 1., hz: RATE, source }), wave)
     }
 
     #[test]
