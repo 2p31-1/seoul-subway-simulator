@@ -90,6 +90,8 @@ const walls:Record<string,Run[]>={
 }
 
 export const routeBarriers=(c:Course)=>noiseRuns(c,walls)
+// Fences on a kerb below the ballast top, open to what grows behind them.
+export const openFence=/^(lowFence|bars|ivyFence)$/
 export function barriers(c:Course,a:number,z:number){
   return routeBarriers(c).filter(r=>r.first<z&&r.last>a)
     .map(r=>({...r,a:Math.max(a,r.first),z:Math.min(z,r.last)}))
@@ -354,7 +356,7 @@ export function verge(b:Batch,a:number,z:number,side:number,axis:(d:number)=>num
   const start=Math.min((a-origin)*c.dir,(z-origin)*c.dir)
   const wild=scrub(c,(a+z)/2,side)
   // A chain-link fence does not hide the bushes behind it.
-  const hides=runs.filter(r=>!/^(lowFence|bars|ivyFence)$/.test(r.style))
+  const hides=runs.filter(r=>!openFence.test(r.style))
   const finish=start+z-a
   if(b.kit.has('Seoul foliage'))for(let i=Math.floor(start/2.1);i*2.1<finish;i++){
     const rng=random(Math.imul(i,2654435761)+bank*981)
