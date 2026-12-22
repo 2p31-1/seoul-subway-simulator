@@ -273,6 +273,15 @@ function wing(route:string,st:Platform):Panel{
       p.fillStyle=strip;p.fillRect(0,212,1536,49)
       if(stop.code==='618'){p.fillStyle='#064dca';p.fillRect(0,242,1536,12)}
     }
+    // Transfer guide on the trailing side: printed on the green strip at
+    // Jamsil (7524), on a separate orange plate at Garak Market (5505).
+    if(wall&&(stop.code==='814'||stop.code==='817')){
+      const x=768-side*(stop.code==='817'?485:560),orange=stop.code==='817'
+      if(orange){p.fillStyle='#e07a34';p.fillRect(x-270,196,540,66)}
+      p.save();p.translate(x+side*(orange?232:165),orange?229:237);p.scale(side,1)
+      p.strokeStyle=white;p.lineWidth=7;p.beginPath();p.moveTo(-20,0);p.lineTo(16,0);p.moveTo(1,-15);p.lineTo(17,0);p.lineTo(1,15);p.stroke();p.restore()
+      text(p,orange?'3호선 갈아타는 곳':'2호선 갈아타는 곳',x,orange?229:237,orange?44:34,orange?380:270,white)
+    }
     p.save();p.translate(768,329);p.scale(-side,1)
     const top=swept?'M-184 -65L70 -326H486L232 -65Z':'M-184 -65L42 -326H200V-65Z'
     const bottom=swept?'M-184 65L130 405H543L232 65Z':'M-184 65L88 405H200V65Z'
