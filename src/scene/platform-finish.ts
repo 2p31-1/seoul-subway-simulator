@@ -15,7 +15,7 @@ export type Posts='all'|'stairs'|'none'
 type Row={route:string,ids:string[],wall?:Wall,posts?:Posts,clad?:Clad,radius?:number,guide?:boolean,doors?:'studs'|'pads',floor?:Floor,inlay?:string,seats?:string[],seatsBack?:string[],ledge?:string}
 export type Finish=Readonly<{wall:Wall,posts:Posts,clad:Clad,radius:number,round?:boolean,guide:boolean,
   /** Marking at the doors: red studs in the strip, or yellow pads without a strip. */
-  doors?:'studs'|'pads',wood:boolean,cabinet:boolean,floor?:Floor,inlay?:string,
+  doors?:'studs'|'pads',wood:boolean,cabinet:boolean,ceiling:number,floor?:Floor,inlay?:string,
   /** Colours of moulded single seats on the wall ledge, in order. */
   seats?:readonly string[],
   /** The platform of trains towards the first stop, where it differs. */
@@ -61,6 +61,9 @@ export function platformFinish(route:string,id:string,side:number):Finish|undefi
     radius:second?.53:metro?.48:.44,
     round:second||route==='K3'||undefined,
     guide:!second&&!metro&&!/^K[iln]$/.test(route),doors:second?'studs':/^K[ilmn]$/.test(route)?'pads':undefined,wood:second,cabinet:second||metro,
+    // The ceilings of lines 5 and 6 were read under lit lamps. The lamps of the
+    // scene shine down on the floor, see docs/seoul-platform-form.md.
+    ceiling:/^K[56]/.test(route)?1.5:1,
     ...known.get(route.slice(0,2)+'/'+id)
   }
 }

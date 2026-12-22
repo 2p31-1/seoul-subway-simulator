@@ -142,3 +142,9 @@ test('platforms with door pads have no continuous stud strip',()=>{
     assert.equal(strips.length===0,pads,route+'/'+id)
   }
 })
+
+test('only lines 5 and 6 lift the surveyed ceiling colour',()=>{
+  for(const [route,id] of [['K5','513'],['K5M','P550'],['K6','646']])assert.equal(platformFinish(route,id,1).ceiling,1.5)
+  for(const [route,id] of [['K2','222'],['K3','325'],['K4','440'],['K7','721'],['Ka','A01']])
+    assert.equal(platformFinish(route,id,1).ceiling,1)
+})

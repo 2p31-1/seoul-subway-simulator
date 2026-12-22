@@ -50,7 +50,7 @@ export function centreWall(b:Batch,form:Form,h:Hall,map:string,sign:Sign){
     if(v-u<4)continue
     for(const s of [-1,1]){
       const face=x+s*wallHalf,bend:ProfilePoint[]=[]
-      b.sweep(stone===undefined?'base':'granite',u,v,[[face+s*.004,f,.5],[face+s*.004,rail]],stone??0x2a2829,1.2)
+      b.sweep(stone===undefined?'base':'wall-granite',u,v,[[face+s*.004,f,.5],[face+s*.004,rail]],stone??0x2a2829,1.6)
       if(stone!==undefined)b.sweep('steel',u,v,[[face,rail-.09,.8],[face+s*.03,rail-.08],[face+s*.03,rail,1.1],[face,rail+.012]],0xa9abac)
       if(bore)for(let i=0;i<=6;i++){
         const t=HALF*i/6
@@ -73,7 +73,7 @@ export function centreWall(b:Batch,form:Form,h:Hall,map:string,sign:Sign){
     }
     // Ends of each half: stone below, the same panels above.
     for(const d of [u+.05,v-.05]){
-      b.box(stone===undefined?'base':'granite',d,x,(f+rail)/2,wallHalf*2-.004,rail-f,.1,stone??0x2a2829)
+      b.box(stone===undefined?'base':'wall-granite',d,x,(f+rail)/2,wallHalf*2-.004,rail-f,.1,stone??0x2a2829)
       b.box('base',d,x,(rail+top)/2,wallHalf*2-.004,top-rail,.1,colour)
     }
   }
