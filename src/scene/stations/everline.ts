@@ -23,7 +23,7 @@ const shed=new Set(['Y112','Y113','Y114','Y115','Y116','Y121','Y122'])
 const vault=new Set(['Y117','Y118','Y119','Y120','Y123'])
 const under=new Set(['Y111','Y124'])
 /** Platforms above the ticket hall. The stairs lead down. */
-export const everlineUpper=(st:Platform)=>shed.has(st.stop.code)||vault.has(st.stop.code)||st.stop.code==='Y110'
+const everlineUpper=(st:Platform)=>shed.has(st.stop.code)||vault.has(st.stop.code)||st.stop.code==='Y110'
 export const everline=(c:Course,st:Platform)=>c.line.code==='Kk'&&(everlineUpper(st)||under.has(st.stop.code))
 
 const everlineHue=(st:Platform)=>everlineHues[(Number(st.stop.code.slice(1))-110)%5]

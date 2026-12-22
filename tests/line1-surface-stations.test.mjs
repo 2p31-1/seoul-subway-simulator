@@ -91,3 +91,24 @@ test('Station halls replace existing city rows and carry the wires at one height
   assert.equal(gyeonginForm(course('K2',1),course('K2',1).stations[0]),undefined)
   assert.ok(Object.keys(forms).length>=40)
 })
+
+test('Seokgye is one island, and Kwangwoon University one island for trains to Seoul',()=>{
+  for(const key of ['K1','K1S','K1D'])for(const dir of [1,-1]){
+    const stops=course(key,dir).stations,at=code=>stops.find(s=>s.stop.code===code)
+    assert.equal(at('120').layout,'island',key+dir)
+    assert.equal(at('119').layout,dir===1?'island':'side',key+dir)
+    for(const code of ['118','121'])assert.equal(at(code).layout,'side',key+code)
+  }
+})
+
+test('Dongducheon, Deokjeong and Uijeongbu have two islands of four faces',()=>{
+  for(const key of ['K1','K1S'])for(const dir of [1,-1]){
+    const c=course(key,dir)
+    for(const code of ['101','105','110']){
+      const st=c.stations.find(s=>s.stop.code===code),list=aprons(c,st)
+      assert.equal(st.layout,'island',code)
+      assert.equal(list.length,2,code)
+      for(const p of list)assert.ok(p.right-p.left>8.5&&p.fence===0,code)
+    }
+  }
+})

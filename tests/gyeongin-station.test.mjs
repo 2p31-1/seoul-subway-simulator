@@ -70,8 +70,8 @@ for(const dir of [1,-1])for(const kind of ['local','express','guro']){
         close(r-q.right,st.edge)
         close(p.right-p.left,st.width)
         close(q.right-q.left,st.width)
-        assert.equal(p.fence,express?0:1)
-        assert.equal(q.fence,express?0:-1)
+        assert.equal(p.fence,express||st.stop.code==='147'?0:1)
+        assert.equal(q.fence,express||st.stop.code==='147'?0:-1)
       }
       if(['143','144','149','160'].includes(st.stop.code))checkStation(c,st,express)
     }

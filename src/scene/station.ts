@@ -3,11 +3,12 @@ import {stationSurvey,type Survey} from './station-survey.ts'
 import {octagonBench,plasticSeats,ringSeats} from './stations/plastic-seats.ts'
 import {floorPattern,layFloor} from './stations/line-floors.ts'
 import {paintWall,wallPattern} from './stations/wall-patterns.ts'
-import {bucketSeats,doorwayMarks,finishPitch,floorFinish,platformFinish,railwayOpen,slabBench,loopBench,type Finish} from './platform-finish.ts'
+import {bucketSeats,doorwayMarks,finishPitch,floorFinish,platformFinish,railwayOpen,slabBench,steelStools,loopBench,type Finish} from './platform-finish.ts'
 import {centreBoards,centreWall,wallHalf} from './stations/centre-wall.ts'
 import {elevated,finish,lineTwoLook,repeats,stairAxis} from './stations/line2-finish.ts'
 import {edgeCeiling,formBetween,formCeiling,formDado,formFloor,formOuter,formPiers,platformForm,type Form} from './stations/platform-form.ts'
-import {passingRail,passingRails} from './stations/gyeongin.ts'
+import {passingRail} from './stations/gyeongin.ts'
+import {passingRails} from './stations/platform-backs.ts'
 import {jongnoPosts} from './stations/jongno-posts.ts'
 import {nineStation} from './nine-station.ts'
 import {fitStation,fitting,type Fit} from './stations/fitout.ts'
@@ -344,9 +345,13 @@ export class Station {
         }
         if(!this.nine&&!this.fit&&!detail.forest&&!pads&&!this.doorPads){
           const mark=x-s*.64
-          b.sweep('bumps',a,z,[[mark-.152,f+.014],[mark+.152,f+.014]],0xffffff,.304,2)
-          const x2=mark-s*.23
-          b.sweep('ribs',a,z,[[x2-.068,f+.011],[x2+.068,f+.011]],0xffffff,.29,2)
+          // One row of ochre studs on the Line 1 surface platforms (#20497, #20490, #285).
+          if(this.outdoor&&this.c.line.code.startsWith('K1'))b.sweep('door-studs',a,z,[[mark-.152,f+.014],[mark+.152,f+.014]],0xdba951,.304,2)
+          else{
+            b.sweep('bumps',a,z,[[mark-.152,f+.014],[mark+.152,f+.014]],0xffffff,.304,2)
+            const x2=mark-s*.23
+            b.sweep('ribs',a,z,[[x2-.068,f+.011],[x2+.068,f+.011]],0xffffff,.29,2)
+          }
         }
         const strip=x-s*.042
         b.sweep('base',a,z,[[strip-.034,f+.005],[strip+.034,f+.005]],0xe3e1d6)
@@ -357,7 +362,7 @@ export class Station {
           b.box('rubber',d,x-s*.13,f+.012,.18,.012,.055,0x292f31)
         }
       }
-      if(!this.nine&&!this.gayang&&!dangsan&&!geumjeong&&!detail.forest&&!look&&!pads&&(this.outdoor||this.finish?.guide!==false)&&(left===wall||right===farWall)){
+      if(!this.nine&&!this.gayang&&!dangsan&&!geumjeong&&!detail.forest&&!look&&!pads&&!(this.outdoor&&this.c.line.code.startsWith('K1'))&&(this.outdoor||this.finish?.guide!==false)&&(left===wall||right===farWall)){
         const x=left===wall?left+1.45:right-1.45
         // Older stations keep their pale guiding slabs instead of yellow ones.
         if(detail.guide===undefined){
@@ -586,7 +591,7 @@ export class Station {
       if(korea){
         for(const {a,z,doors} of extensions)stationDoors(b,this.labels,doors,edgeX,s,f,width,strip,a,z)
         stationDoors(b,this.labels,positions,edgeX,s,f,width,strip,start,end,animated?[this.slideA,this.slideB]:undefined)
-        const open=this.outdoor&&railwayOpen(this.c.line.code)
+        const open=this.outdoor&&(railwayOpen(this.c.line.code)||this.c.line.code.startsWith('K1'))
         if(this.c.line.code==='K9'&&st.stop.code==='901')doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,true)
         else if(open)doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,false,false)
         else if(this.finish?.doors&&!this.fit&&(!this.outdoor||this.doorPads)&&!this.details[edgeX>gap/2?1:0].forest)
@@ -944,6 +949,7 @@ export class Station {
   private bench(d:number,x:number,s:number){
     const {batch:b,floor:f}=this
     const detail=this.details[x>this.platformAxis?1:0]
+    if(this.finish?.stools&&this.side<0)return steelStools(b,d,x,f)
     if(this.finish?.seats&&this.side<0&&!this.outdoor){
       const back=(x>this.platformAxis?-1:1)*this.c.dir<0
       return bucketSeats(b,d,x,s,f,back&&this.finish.seatsBack||this.finish.seats,this.finish.ledge)

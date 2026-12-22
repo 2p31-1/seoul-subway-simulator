@@ -64,14 +64,20 @@ for(const dir of [1,-1]){
   test('Through roads stay clear of the northbound wall and cladding, direction '+dir,()=>{
     for(const [route,id] of [['K1S','P151'],['K1S','P159'],['K1D','P151']]){
       const {sweep,box,pole,axis,aprons}=observe(route,id,dir)
-      const wall=sweep.filter(([mat,,,,paint])=>mat==='glass'&&paint===(id==='P151'?0x7ac4cc:0xb8d0dc))
+      const wall=sweep.filter(([mat,,,,paint])=>mat==='glass'&&paint===(id==='P151'?0x8fc4aa:0x9fb7bd))
       assert.equal(wall.length,1)
       const edge=dir>0?aprons[1].right:aprons[0].left
-      assert.ok(wall[0][3].every(([x])=>x===edge))
+      // The panes stand just inside the outer edge; Dangjeong's lean in at the top.
+      const inset=wall[0][3].map(([x])=>(edge-x)*dir)
+      assert.ok(inset.every(v=>v>0&&v<.65)&&Math.abs(inset[0]-.06)<1e-9)
       const detail=platformDetails(route,id,-1)
       const posts=detail.round?pole.filter(([,,,,,h,paint])=>h>3&&paint===detail.postColor):
         box.filter(([,,,,,h,,paint])=>h>3&&paint===detail.postColor)
-      assert.ok(posts.length>5&&posts.every(([,,x])=>(x-axis)*dir>0))
+      const north=posts.filter(([,,x])=>(x-axis)*dir>0)
+      assert.ok(north.length>5)
+      assert.ok(posts.every(([,,x])=>aprons.some(p=>x>p.left+.3&&x<p.right-.3)))
+      // Both Osan College platforms have the same green posts.
+      if(id==='P151')assert.equal(north.length,posts.length)
     }
   })
 

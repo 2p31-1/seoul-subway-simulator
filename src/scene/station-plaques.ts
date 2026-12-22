@@ -1,6 +1,6 @@
 import type {Line,Stop} from '../lines.ts'
 import type {Platform} from '../course.ts'
-import {airportMark,stationFont} from './koreanSigns.ts'
+import {airportMark,renewed,stationFont} from './koreanSigns.ts'
 import {readings} from './signReadings.ts'
 import {linePlaque} from './stations/line-plaques.ts'
 import {secondPhase} from './platform-finish.ts'
@@ -629,28 +629,55 @@ function pillBoard(stop:Stop,width:number,px:number,hue:string,from:number,to:nu
 // in the line colour. Photographs are linked in
 // docs/seoul-underground-platforms.md. Lines 3 and 4 use line-plaques.ts.
 const metroTone:Record<string,string>={K1:'#2b4a8f',K2:'#12763f'}
-// Transfer stations of Line 1 add the colour of the crossing line: Sinseol-dong
-// (#26312), Dongmyo (#3510, #25765) and Jongno 3-ga (#26246, without navy).
-const crossing:Record<string,{band?:string,over?:string,under?:string}>={
-  '126':{over:'#2f9a63'},'127':{over:'#cf8257'},'130':{band:'#6b56a4',under:'#e08a35'}}
+// Dongmyo adds the orange of Line 6 above the navy band (#3510, #25765).
+// Jongno 3-ga has orange over purple between its boards and navy only beside
+// the name (#271 of July 2024, #41364).
+const crossing:Record<string,[height:number,width:number,color:number][]>={
+  '127':[[2.655,.15,0xcf8257],[2.49,.18,0x2b4a8f]],
+  '130':[[2.575,.17,0xe88a2c],[2.405,.17,0x5f3f86]]}
+// Square boards at Sinseol-dong (#1297, #34006), Dongdaemun (#1299, #34013)
+// and Jongno 5-ga (#52, #2243).
+function framed(stop:Stop):Panel{
+  const navy='#25408f',grey='#55585c'
+  return {width:1.36,height:1.1,px:680,py:550,edge:0x27418c,bands:[[2.98,.3,0x8f9395]],
+    paint(p,side,prev,next){
+      p.fillStyle=navy;p.fillRect(0,0,680,550)
+      p.fillStyle='#f3f4f5';p.fillRect(13,13,654,524)
+      const long=stop.name.length>3
+      pill(p,long?144:158,72,92,92,46,navy)
+      text(p,stop.code,long?190:204,119,41,82,white)
+      text(p,stop.name,long?384:390,118,86,long?290:270)
+      text(p,stop.en,340,200,37,420,ink,500)
+      text(p,readings[stop.name]??'',340,248,29,440,ink,500)
+      p.strokeStyle=grey;p.lineWidth=4;p.setLineDash([5,5]);p.beginPath()
+      p.moveTo(65,334);p.lineTo(615,334);p.stroke();p.setLineDash([])
+      pill(p,322,316,36,36,18,grey);pill(p,328,322,24,24,12,white)
+      for(const [near,o] of [[prev,-side],[next,side]] as const){
+        if(!near)continue
+        const x=340+o*156,c=near===next?ink:'#7b7e82'
+        pill(p,x-11,323,22,22,11,grey)
+        text(p,near.name,x,407,42,210,c)
+        text(p,near.en,x,449,21,200,c,500)
+        text(p,readings[near.name]??'',x,481,18,200,c,500)
+      }
+      if(next)arrow(p,340+side*276,334,side,64,grey)
+    }}
+}
 function metroCapsule(route:string,stop:Stop):Panel|undefined{
   const n=Number(stop.code.split('-')[0]),tone=metroTone[route.slice(0,2)]
   if(!tone||route.startsWith('K1')&&!(n>124&&n<132))return
-  const w=2048
-  const extra=route.startsWith('K1')?crossing[stop.code]:undefined,stripe=extra?.band??tone
-  const hue=(c:string)=>parseInt(c.slice(1),16)
-  const bands:[number,number,number][]=[[2.49,.18,hue(stripe)]]
-  if(extra?.over)bands.push([2.655,.15,hue(extra.over)])
-  if(extra?.under)bands.push([2.325,.15,hue(extra.under)])
+  const metro1=route.startsWith('K1')
+  if(metro1&&renewed.has(stop.code))return framed(stop)
+  const w=2048,bands:Panel['bands']=metro1&&crossing[stop.code]||[[2.49,.18,parseInt(tone.slice(1),16)]]
   return {width:4.16,height:.52,px:w,py:256,
     bands,enamel:true,
     paint(p,side,prev,next){
-      p.fillStyle=stripe;p.fillRect(0,84,w,88)
+      p.fillStyle=tone;p.fillRect(0,84,w,88)
       for(const [station,o] of [[prev,-side],[next,side]] as const){
         if(!station)continue
         const x=1024+o*791
         pill(p,x-160,100,56,56,28,white)
-        text(p,station.code,x-132,128,26,48,stripe)
+        text(p,station.code,x-132,128,26,48,tone)
         text(p,station.name,x-34,128,45,113,white)
         text(p,station.en,x+97,111,26,123,white)
         text(p,readings[station.name]??'',x+97,147,18,126,white)
