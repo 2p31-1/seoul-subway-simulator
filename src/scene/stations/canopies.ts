@@ -27,6 +27,8 @@ type Roof={
   rim?:number
   wall?:number
   windows?:boolean
+  // Every frame carries on across the opening over the tracks.
+  tie?:boolean
   arches?:boolean
   forks?:boolean
   cladding?:boolean
@@ -85,12 +87,12 @@ const gyeongchun:Record<string,Roof>={
   P125:{h:5.05,shape:barrel(5.1,1.05,.5),rib:'beam',booth:0x9db4b0},
   P126:{h:5.05,shape:bent(5.82,5.16,5.82,.5),rib:'beam',booth:0xa3b9b0},
   P127:{h:5.4,shape:vaulted(.95,8.3,5.74,.12,2.1),rib:'truss',hung:true,wall:5.7},
-  P128:{h:5.55,shape:({far})=>vaulted(1.35,8.35,6.95,3.75,1.8)({near:0,far,post:0}),rib:'beam',hung:true,sky:[1,1.35,7],windows:true,booth:0x86b7a8},
+  P128:{h:5.55,shape:({far})=>vaulted(1.35,8.35,6.95,3.75,1.8)({near:0,far,post:0}),rib:'beam',hung:true,sky:[1,1.35,7],windows:true,tie:true,booth:0x86b7a8},
   P130:{h:5,shape:barrel(5.02,1.02,.55),rib:'truss',twin:true,booth:0x5fa39f},
   P131:{h:4.95,shape:barrel(4.98,1,.55),rib:'beam',booth:0x9fb3b4},
   P132:{h:5.05,shape:bent(5.12,5.62,5.12,.7),rib:'beam',booth:0x8fb0bb,lattice:true},
   P133:{h:4.98,shape:barrel(5.02,.72,.4),rib:'beam',skirt:0x4f9ea2,booth:0x2f5f95},
-  P134:{h:5.3,shape:({near,far,post})=>[[.62,7.12],[near-2.1,7.06],[near,6.86],[(near+post)/2,6.6],[post,6.28],[(far+post)/2,5.92],[far-.35,5.56],[far+.25,5.2],[far+.42,4.86]],rib:'beam',hung:true,booth:0x55b3ae},
+  P134:{h:5.3,shape:({near,far,post})=>[[.62,7.12],[near-2.1,7.06],[near,6.86],[(near+post)/2,6.6],[post,6.28],[(far+post)/2,5.92],[far-.35,5.56],[far+.25,5.2],[far+.42,4.86]],rib:'beam',hung:true,tie:true,booth:0x55b3ae},
   P135:{h:4.95,shape:barrel(5,1.05,.35),rib:'beam',wall:4.98,wallPosts:true},
   P136:{h:5.5,shape:vaulted(1.35,7.75,5.75,.75,2.2),rib:'truss',hung:true,forks:true,booth:0x2f5f95},
   P137:{h:5.5,shape:({near,far,post})=>[[1.15,7.5],[near-2.5,7.32],[near,6.98],[(near+post)/2,6.72],[post,6.42],[(far+post)/2,6.3],[far+.1,6.2]],rib:'tube',hung:true,sky:[0,2.2],arches:true,booth:0x3f8d70},
@@ -249,6 +251,10 @@ export function canopies(b:Batch,st:Platform,aprons:Apron[],a:number,z:number,f:
         const low=(k:number)=>line[k][1]-drop-.52*Math.sin(Math.PI*(.12+.76*k/(line.length-1)))
         b.rod('paint',at(d,u,low(j-1)),at(d,v,low(j)),.05,paint,.09)
         b.rod('paint',at(d,j%2?u:v,j%2?y-drop:h-drop),at(d,j%2?v:u,low(j%2?j:j-1)),.032,paint,.06)
+      }
+      if(row.tie&&s>0){
+        const [q,y]=line[0]
+        b.rod('paint',at(d,-q,y-drop),at(d,q,y-drop),r,paint,.2)
       }
       const stair=Math.abs(d-access)<11,x=centre(d)+s*post
       if(row.wallPosts)continue
