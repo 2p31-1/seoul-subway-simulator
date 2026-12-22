@@ -44,7 +44,7 @@ export function maglevBody(s:Shed,form:Form){
     }
     for(const i of [0,rows])for(let j=0;j<cols;j++)
       panel(s,'paint',at(i,j,-.02),at(i,j+1,-.02),at(i,j+1,form.rim),at(i,j,form.rim),0xdfe2e2)
-    // Glazed oval ridge of Paradise City seen from outside.
+    // Glazed oval ridge of Paradise City and Water Park seen from outside.
     if(form.dome){
       const r=3.8,l=12,m=16
       for(let i=0;i<m;i++){

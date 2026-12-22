@@ -23,7 +23,7 @@ const forms:Record<string,Form>={
   '102':{from:-25,to:25,half:t=>15.4*Math.sqrt(Math.max(.02,1-(t/29)**2)),base:4.8,rise:0,dome:false,light:1.15,rim:0},
   '103':{from:-23,to:22,half:t=>t>8?12.6*(Math.max(.02,1-((t-8)/21)**3))**(1/3):12.6,base:4.7,rise:.35,dome:false,light:1.15,rim:.6},
   '104':{from:-46,to:27,half:()=>12,base:4.35,rise:1.3,dome:true,light:0,rim:.36},
-  '105':{from:-29,to:36,half:t=>13-Math.max(0,Math.abs(t-3.5)-32)*.8,base:4.8,rise:.15,dome:false,light:0,rim:.8},
+  '105':{from:-29,to:36,half:t=>13-Math.max(0,Math.abs(t-3.5)-32)*.8,base:4.8,rise:.15,dome:true,light:0,rim:.8},
   '106':{from:-26,to:26,half:t=>12.4*(Math.max(.02,1-(Math.abs(t)/31)**4))**.25,base:4.7,rise:.35,dome:false,light:1.15,rim:.8}
 }
 export const maglevStop=(c:Course,st:Platform)=>c.line.code==='Kp'&&(st.stop.code==='101'||st.stop.code in forms)
@@ -66,7 +66,7 @@ export function maglevStation(s:Shed,stairs:(x:number)=>void,bench:(d:number,x:n
 
   // Frames across the hall, with purlins between them. Most roofs are flat
   // and have a skylight in every bay: photos 6550, 6516 and 6505. Paradise
-  // City has a glass lantern instead, and Water Park a closed deck (8824).
+  // City and Water Park have one glass lantern in a closed deck instead (18430, 8823).
   const bays=Math.round((to-from)/(form.dome?3.65:3.1)),pitch=(to-from)/bays,n=8
   const at=(i:number)=>lo+(hi-lo)*i/n
   for(let i=0;i<=bays;i++){
