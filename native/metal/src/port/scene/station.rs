@@ -2391,7 +2391,7 @@ impl Core {
             } else if !self.outdoor {
                 b.box_(Mat::STEEL, d, center, floor + 0.65, end_width, 1.22, 0.1, 0x76777b);
             }
-            if self.custom_aprons.is_some() || (c.line.code == "K1" && st.stop.code == "142") {
+            if self.custom_aprons.is_some() || c.line.code == "Kk" || (c.line.code == "K1" && st.stop.code == "142") {
                 continue;
             }
             let marker = side * (edge + 0.36);

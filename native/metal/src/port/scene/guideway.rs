@@ -1,6 +1,8 @@
 //! `src/scene/guideway.ts`.
 use super::geometry::{Batch, P, P3, ProfilePoint, Sweep};
 use super::turnout::Axis;
+use super::way::gap_at;
+use crate::js;
 use crate::material::Mat;
 
 /// `for (let d = Math.ceil(a / step) * step; d < z; d += step)`.
@@ -94,6 +96,36 @@ pub fn linear_motor(b: &Batch, a: f64, z: f64, axis: Axis) {
         b.box_r(Mat::RUBBER, d, axis(d), -0.033, 0.48, 0.007, 0.019, 0x474039, 0., 0., roll);
         for x in [-0.19, 0.19] {
             b.box_r(Mat::BASE, d + 0.09, axis(d) + x, -0.031 + x * roll, 0.023, 0.012, 0.028, 0x726d5d, 0., 0., roll);
+        }
+    }
+}
+
+// EverLine deck. A pale slab carries the rails on separate concrete seats.
+// The raised cable walkway between the tracks has yellow edge lines.
+// Widths follow the front views at Eojeong and Dunjeon and are estimates.
+pub fn guideway_deck(b: &Batch, a: f64, z: f64, axis: Axis, second: bool) {
+    let slab = [P3(-1.77, -0.3, 0.72), P(-1.2, -0.29), P(0., -0.29), P(1.2, -0.29), P3(1.77, -0.3, 0.72)];
+    b.sweep_with(Mat::CEMENT, a, z, &slab, 0xe2ddd2, 2.4, 2.5, Sweep { shift: Some(axis), ..Sweep::default() });
+    if second {
+        return;
+    }
+    let mid = |d: f64| gap_at(&b.course, d) / 2.;
+    let walkway = [P3(-0.36, -0.31, 0.6), P(-0.36, 0.09), P(0.36, 0.09), P3(0.36, -0.31, 0.6)];
+    b.sweep_with(Mat::CEMENT, a, z, &walkway, 0xdcd6c6, 2., 2.5, Sweep { shift: Some(&mid), ..Sweep::default() });
+    for s in [-1., 1.] {
+        let line = [P(s * 0.3 - 0.025, 0.094), P(s * 0.3 + 0.025, 0.094)];
+        b.sweep_with(Mat::PAINT, a, z, &line, 0xd8b63c, 1., 2.5, Sweep { shift: Some(&mid), ..Sweep::default() });
+    }
+}
+pub fn plinth(b: &Batch, d: f64, x: f64, g: f64, roll: f64, detail: bool) {
+    for s in [-1., 1.] {
+        let y = s * g * js::sin(roll);
+        b.box_r(Mat::CEMENT, d, x + s * g, y - 0.225, 0.44, 0.13, 0.36, 0xb9b4a8, 0., 0., roll);
+        b.box_r(Mat::STEEL, d, x + s * g, y - 0.15, 0.3, 0.02, 0.17, 0x54473d, 0., 0., roll);
+        if detail {
+            for k in [-1., 1.] {
+                b.box_r(Mat::BASE, d, x + s * g + k * 0.092, y - 0.122, 0.05, 0.044, 0.075, 0x594336, 0., 0.14, roll);
+            }
         }
     }
 }

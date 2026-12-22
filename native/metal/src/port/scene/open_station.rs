@@ -27,6 +27,7 @@ use super::signs::Signs;
 use super::sindorim::sindorim_station;
 use super::platform_finish::door_finish;
 use super::platform_details::platform_details;
+use super::stations::everline::{everline, everline_station, everline_upper};
 use super::stations::incheon2::{incheon2, incheon2_station};
 use super::stations::line_sheds::{
     arch_arms, arch_roof, arched, build_line_shed, butterfly, butterfly_roof, lattice_roof, latticed, line_shed, shed_height, shed_inset,
@@ -75,6 +76,7 @@ pub fn station_doors(
     let x = edge + s * 0.18;
     let top = f + 2.27;
     let kh = b.course.line.code == "Kh";
+    let kk = b.course.line.code == "Kk";
     let st = c.nearest((a + z) / 2.);
     if konkuk(c, st) {
         konkuk_doors(b, positions, x, s, f, width, a, z, labels.warning, leaves);
@@ -169,6 +171,8 @@ pub fn station_doors(
         0xe6e2d9
     } else if kh {
         0xd6d6d0
+    } else if kk {
+        0xdfe2df
     } else if labels.warning.is_some() {
         0x48494b
     } else if labels.korail {
@@ -202,7 +206,7 @@ pub fn station_doors(
             P(x + s * 0.12, top),
             P3(xx, top, 0.57),
         ],
-        if orange || uline || gwanggyo || jayang || dangsan || c.line.code == "Kg" && matches!(&*st.stop.code, "D09" | "D10") {
+        if kk || orange || uline || gwanggyo || jayang || dangsan || c.line.code == "Kg" && matches!(&*st.stop.code, "D09" | "D10") {
             0xf3f4f3
         } else {
             maker.map_or(metal, |m| m.head)
@@ -285,9 +289,9 @@ pub fn station_doors(
                 pane,
                 f + 1.02,
                 0.031,
-                if kh { 0.068 } else { 0.041 },
+                if kh { 0.068 } else if kk { 0.085 } else { 0.041 },
                 l - 0.11,
-                if kh { 0xc03526 } else { 0x9ebec3 },
+                if kh { 0xc03526 } else if kk { 0xb23238 } else { 0x9ebec3 },
             );
             if let (Some(glass), true) = (&labels.city_glass, l > 0.95 && j == 0.) {
                 for k in [-1., 1.] {
@@ -374,10 +378,14 @@ pub fn station_doors(
                     px,
                     f + 1.036,
                     0.033,
-                    0.058,
+                    if kk { 0.09 } else { 0.058 },
                     span - 0.106,
-                    if kh { 0xc03526 } else { 0xbfe1c8 },
+                    if kh { 0xc03526 } else if kk { 0x4d5253 } else { 0xbfe1c8 },
                 );
+                // Yellow gap warning along the foot of each EverLine leaf.
+                if kk {
+                    leaf.box_(Mat::PAINT, mid, px, f + 0.27, 0.034, 0.15, span - 0.106, 0xe9c51f);
+                }
                 leaf.box_(Mat::PAINT, d + o * 0.128, px, f + 1.36, 0.04, 0.143, 0.098, 0xf0f0f0);
                 leaf.box_(Mat::PAINT, d + o * 0.128, px, f + 1.344, 0.042, 0.051, 0.076, 0x2760a1);
             }
@@ -543,6 +551,10 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     }
     if b.course.line.code == "K7" && st.stop.code == "728" {
         jayang_station(b, st, labels, f, gap);
+        return;
+    }
+    if everline(&b.course, st) {
+        everline_station(b, st, aprons, labels, f, gap);
         return;
     }
     if st.stop.name == "옥수" {
@@ -1475,7 +1487,7 @@ fn sindap_garden(b: &Batch, st: &Platform, x: f64, s: f64, f: f64) {
     }
 }
 
-fn stairs(b: &Batch, st: &Platform, x: f64, f: f64, labels: &Signs, hub: bool, roof: f64, d: f64) {
+pub(super) fn stairs(b: &Batch, st: &Platform, x: f64, f: f64, labels: &Signs, hub: bool, roof: f64, d: f64) {
     if below_concourse(st) {
         underpass_steps(b, d, x, f);
         b.box_(Mat::BUMPS, d - 7.32, x, f + 0.013, 2.18, 0.025, 0.4, WHITE);
@@ -2494,6 +2506,7 @@ pub fn below_concourse(st: &Platform) -> bool {
         || st.stop.code == "A07"
         || st.stop.code == "A08"
         || st.stop.code == "I207"
+        || everline_upper(st)
         || LOW_CONCOURSE.contains(&&*st.stop.name)
 }
 // Bosan north end and continuous roof light. See the photo references in openStation.ts.

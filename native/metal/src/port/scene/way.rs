@@ -7,7 +7,7 @@ use super::buffer_stop_model::end_of_track;
 use super::catenary::{aerial, han_support, overhead, support, supports};
 use super::gayang::{gayang_gap, gayang_siding};
 use super::geometry::*;
-use super::guideway::{linear_motor, tyre_guide};
+use super::guideway::{guideway_deck, linear_motor, plinth, tyre_guide};
 use super::guil::{guil_limits, guil_track};
 use super::guro_junction::{guro_bounds, guro_junction};
 use super::guro_yard::{guro_layout, guro_limits, guro_yard};
@@ -583,6 +583,8 @@ pub fn rails(b: &Batch, a: f64, z: f64, second: bool, siding: u8, axis: Option<A
         interval(a, z, 1.25, &mut |d, _| b.box_(Mat::STEEL, d, x0(d), -0.118, 0.466, 0.015, 0.023, 0x4d413c), 0.);
     } else if stone && korean {
         track_bed(b, a, z, x0, !second, pat((a + z) / 2., 0., 0.));
+    } else if t.code == "Kk" {
+        guideway_deck(b, a, z, x0, second);
     } else {
         b.sweep_with(
             (if stone { Mat::STONE } else { Mat::BED }),
@@ -676,6 +678,9 @@ pub fn rails(b: &Batch, a: f64, z: f64, second: bool, siding: u8, axis: Option<A
             let extra = (if js::abs(spread) < 2.47 { spread } else { 0. });
             if concrete && stone {
                 return line_one_sleeper(b, d, x, extra, g);
+            }
+            if t.code == "Kk" && extra == 0. {
+                return plinth(b, d, x, g, roll, !second);
             }
             b.box_r(
                 Mat::SLEEPER,
