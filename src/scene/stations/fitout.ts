@@ -19,7 +19,7 @@ export type Signs=ReturnType<typeof signs>
 export type Fit={
   /** Tile colour, and dark insets: [kind, colour]. */
   floor:number
-  inlay?:['bars'|'squares'|'bands'|'long'|'weave'|'chevron'|'rows'|'lines'|'planks'|'checker',number]
+  inlay?:['bars'|'squares'|'bands'|'long'|'weave'|'chevron'|'rows'|'lines'|'planks'|'checker'|'blocks',number]
   wall:number
   /** Panel length and course height. Odd courses shift by half a panel. */
   panel:[number,number]
@@ -62,7 +62,9 @@ export type Fit={
     /** Square on plan, r being half the side. */
     square?:boolean,
     /** Painted ring: height, width and colour. */
-    ring?:[number,number,number]}
+    ring?:[number,number,number],
+    /** Tiled shafts: courses in other colours, height of the middle, width and colour. */
+    hoops?:[number,number,number][]}
   /** Stone cubes with timber tops instead of the long benches. */
   cubes?:boolean
   /** Timber slats under the ceiling in front of the stairs. */
@@ -296,6 +298,10 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     if(fit.stripe){
       const [wide,pitch,color,[cap,low]]=fit.stripe
       for(const d of marks(pitch,pitch/2)){
+        if(fit.tile==='square'){
+          b.sweep('wall-square',d-wide/2,d+wide/2,[[x+s*.012,f+fit.skirt],[x+s*.012,top]],tint(color,1.5),finishPitch['wall-square'])
+          continue
+        }
         b.box('paint',d,x+s*.006,(f+top)/2,.01,top-f,wide,tint(color,1.98))
         b.box('paint',d,x+s*.009,f+2.94,.01,.6,wide,tint(cap,1.98))
         b.box('paint',d,x+s*.009,f+2.53,.01,.24,wide,tint(low,1.98))
@@ -317,7 +323,11 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       const near=section(width)[1][0]
       b.box('light',d,across((width-near+width-1.4)/2+.01),roof-.012,width-1.4-(width-near)+.02,.012,.34,0x4c4f53)
     }
-    for(const [h,size,color] of fit.bands??[])b.sweep('paint',a,z,[[x+s*.018,f+h-size/2],[x+s*.018,f+h+size/2]],tint(color,1.8))
+    // Coloured courses are laid in the same small tiles below the printed strip.
+    for(const [h,size,color] of fit.bands??[]){
+      const glazed=fit.tile==='square'&&h<2.7
+      b.sweep(glazed?'wall-square':'paint',a,z,[[x+s*.018,f+h-size/2],[x+s*.018,f+h+size/2]],tint(color,glazed?1.5:1.8),glazed?finishPitch['wall-square']:1)
+    }
     let row=0
     for(let h=fit.skirt;h<top-f&&!fit.ribbed&&!fit.tile;h+=course,row++){
       if(row)b.sweep('base',a,z,[[face,f+h-.006],[face,f+h+.006]],joint)
@@ -388,6 +398,16 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       for(const d of marks(3.3)){
         for(let j=0;j<4;j++)slab(d,from+(to-from)*(j+.5)/4,.3,2.2)
         slab(d+1.65,middle,to-from,.28,0xdedbd4)
+      }
+      return
+    }
+    if(kind==='blocks'){
+      // Blocks of five dark and four grey squares, two abreast.
+      for(const d of marks(3.6))for(let u=from+1;u<to-.6;u+=2.4)for(let i=-1;i<2;i++)for(let j=-1;j<2;j++){
+        const l=d+i*.46,v=u+j*.46
+        if(inWell(l,.3))continue
+        const p=(o:number,k:number)=>b.coord(l+o*.225,at(v+k*.225),f+.008)
+        b.quad('granite',p(-1,-1),p(1,-1),p(1,1),p(-1,1),(i+j)%2?0x96958f:color)
       }
       return
     }
@@ -541,7 +561,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       b.box(key,d,x,y,(r+extra)*2,h,(r+extra)*2,color):b.pole(key,d,x,y,r+extra,h,color)
     shaft(style==='clay'?'post-clay':'paint',f+h/2,0,h,style==='clay'?0xffffff:tint(color,1.8))
     shaft('base',f+.07,.012,.14,base??0x303337)
-    if(ring&&style!=='tiled')shaft('paint',f+ring[0],.008,ring[1],tint(ring[2],1.8))
+    if(ring)shaft('paint',f+ring[0],.008,ring[1],tint(ring[2],1.8))
     b.face('shadow',d,x,f+.027,r*4,r*4,0,0xffffff,-HALF)
     if(style==='steel'){
       // Brushed casing below a louvred grille.
@@ -554,10 +574,13 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       // Narrow stainless bands divide the tiled shaft.
       for(const k of [.86,1.72,2.58])b.pole('steel',d,x,f+k,r+.012,.05,0xb9bdbf)
     }else if(style==='tiled'){
-      // The glazed wall tiles run round the shaft, above a foot in the ring colour.
-      const p=(k:number,y:number)=>b.coord(d+Math.sin(k*PI/8)*(r+.012),x+Math.cos(k*PI/8)*(r+.012),y)
-      for(let k=0;k<16;k++)for(const [lo,hi,c] of [[f+.14,f+.94,ring?.[2]??color],[f+.94,roof,color]] as const)
-        b.quad('wall-square',p(k,lo),p(k+1,lo),p(k+1,hi),p(k,hi),tint(c,1.5),finishPitch['wall-square'])
+      // The glazed wall tiles run round the shaft, some courses in colour.
+      const glaze=(lo:number,hi:number,q:number,c:number)=>{
+        const p=(k:number,y:number)=>b.coord(d+Math.sin(k*PI/8)*q,x+Math.cos(k*PI/8)*q,y)
+        for(let k=0;k<16;k++)b.quad('wall-square',p(k,lo),p(k+1,lo),p(k+1,hi),p(k,hi),tint(c,1.5),finishPitch['wall-square'])
+      }
+      glaze(f+.14,roof,r+.01,color)
+      for(const [y,tall,c] of fit.columns!.hoops??[])glaze(f+y-tall/2,f+y+tall/2,r+.018,c)
     }else for(const k of [1.42,2.84])if(k<h)b.pole('base',d,x,f+k,r+.003,.008,0x7f8386)
     if(i%2||bare)return
     for(const o of face?[-face]:[-1,1]){
