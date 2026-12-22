@@ -108,7 +108,8 @@ export function neighbours(b:Batch,st:Platform,f:number){
     const ends=row.bend?[row.bend[0][0],row.bend.at(-1)![0]].map(t=>st.d+t*c.dir).sort((p,q)=>p-q):[from,to]
     const [a,z]=ends,shift=(d:number)=>{
       if(!row.bend)return 0
-      const t=(d-st.d)*c.dir,j=Math.max(1,row.bend.findIndex(p=>p[0]>=t)),[u,p]=row.bend[j-1],[v,q]=row.bend[j]
+      // Rounding may carry the last frame past the end of the table.
+      const t=Math.min((d-st.d)*c.dir,row.bend.at(-1)![0]),j=Math.max(1,row.bend.findIndex(p=>p[0]>=t)),[u,p]=row.bend[j-1],[v,q]=row.bend[j]
       return c.dir*(p+(q-p)*Math.min(1,Math.max(0,(t-u)/(v-u))))
     }
     const [l,r]=c.dir>0?[row.left,row.right]:[gap-row.right,gap-row.left]
