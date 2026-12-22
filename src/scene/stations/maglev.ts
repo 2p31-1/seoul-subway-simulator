@@ -8,21 +8,23 @@ import {maglevBody} from './maglev-body.ts'
 import {maglevParking} from './maglev-parking.ts'
 import {maglevTerminal,paradiseArch} from './maglev-terminal.ts'
 
-// Incheon Airport Maglev, 102 to 106. White steel sheds with translucent
-// strips, dark lamp standards on yellow feet and fully glazed sides. The
+// Incheon Airport Maglev, 102 to 106. White steel sheds with skylights,
+// dark lamp standards on yellow feet and fully glazed sides. The
 // plan sizes follow the mapped outlines. Heights are read from photos.
 export type Form={
   from:number;to:number
   /** Half width of the roof outline t metres from the station centre. */
   half:(t:number)=>number
   base:number;rise:number;dome:boolean
+  /** Length of the skylight in every bay, and the depth of the rim. */
+  light:number;rim:number
 }
 const forms:Record<string,Form>={
-  '102':{from:-25,to:25,half:t=>15.4*Math.sqrt(Math.max(.02,1-(t/29)**2)),base:4.8,rise:0,dome:false},
-  '103':{from:-23,to:22,half:t=>t>8?12.6*(Math.max(.02,1-((t-8)/21)**3))**(1/3):12.6,base:4.35,rise:2.2,dome:false},
-  '104':{from:-46,to:27,half:()=>12,base:4.35,rise:1.9,dome:true},
-  '105':{from:-29,to:36,half:t=>13-Math.max(0,Math.abs(t-3.5)-32)*.8,base:4.5,rise:1.1,dome:true},
-  '106':{from:-26,to:26,half:t=>12.4*(Math.max(.02,1-(Math.abs(t)/31)**4))**.25,base:4.35,rise:1.8,dome:false}
+  '102':{from:-25,to:25,half:t=>15.4*Math.sqrt(Math.max(.02,1-(t/29)**2)),base:4.8,rise:0,dome:false,light:1.15,rim:0},
+  '103':{from:-23,to:22,half:t=>t>8?12.6*(Math.max(.02,1-((t-8)/21)**3))**(1/3):12.6,base:4.7,rise:.35,dome:false,light:1.15,rim:.6},
+  '104':{from:-46,to:27,half:()=>12,base:4.35,rise:1.3,dome:true,light:0,rim:.36},
+  '105':{from:-29,to:36,half:t=>13-Math.max(0,Math.abs(t-3.5)-32)*.8,base:4.8,rise:.15,dome:false,light:0,rim:.8},
+  '106':{from:-26,to:26,half:t=>12.4*(Math.max(.02,1-(Math.abs(t)/31)**4))**.25,base:4.7,rise:.35,dome:false,light:1.15,rim:.8}
 }
 export const maglevStop=(c:Course,st:Platform)=>c.line.code==='Kp'&&(st.stop.code==='101'||st.stop.code in forms)
 export const maglevForm=(st:Platform)=>forms[st.stop.code]
@@ -62,8 +64,9 @@ export function maglevStation(s:Shed,stairs:(x:number)=>void,bench:(d:number,x:n
   ends(s)
   b.sweep('cement',from,to,[[lo+.06,-1.36],[lo+.06,-.42],[hi-.06,-.42],[hi-.06,-1.36]],0x8b8c88,2.2)
 
-  // Frames across the hall, with purlins between them and a translucent
-  // strip in every bay. Two stations have an oval lantern above the tracks.
+  // Frames across the hall, with purlins between them. Most roofs are flat
+  // and have a skylight in every bay: photos 6550, 6516 and 6505. Paradise
+  // City has a glass lantern instead, and Water Park a closed deck (8824).
   const bays=Math.round((to-from)/(form.dome?3.65:3.1)),pitch=(to-from)/bays,n=8
   const at=(i:number)=>lo+(hi-lo)*i/n
   for(let i=0;i<=bays;i++){
@@ -74,9 +77,9 @@ export function maglevStation(s:Shed,stairs:(x:number)=>void,bench:(d:number,x:n
     for(let j=0;j<n;j++){
       const x=at(j),y=roofHeight(s,x)-.1,q=at(j+1),h=roofHeight(s,q)-.1
       const inner=Math.abs((x+q)/2-c)<4.7
-      const lit=form.dome?inner&&Math.abs(mid-st.d)<13:true
+      const lit=form.dome?inner&&Math.abs(mid-st.d)<13:form.light>0
       if(!lit)continue
-      const l=form.dome?pitch-.5:st.stop.code==='102'?1.15:.72
+      const l=form.dome?pitch-.5:form.light
       beam(b,daylight,mid,x,y,q,h,.03,l,0xf2f4ee)
       if(form.dome)for(const k of [-1,0,1])beam(b,'paint',mid+k*l/4,x,y-.04,q,h-.04,.05,.05,white)
     }
