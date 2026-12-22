@@ -135,6 +135,9 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
   const mid=st.d,roof=f+fit.roof,dir=b.course.dir,train=b.course.line.train
   const cars=carCentres(b.course,st),end=(fit.stairs??1)*dir
   const polished=floorFinish(b.course.line.code,st.stop.code,false)==='paving-gloss'
+  // The granite picture is brown and dark. Inlays in a polished floor take the
+  // floor's own neutral stone, so that greys and straw keep their colour.
+  const stone=polished?'paving-gloss':'granite'
   const goldLine=b.course.line.code==='Km'
   const white=tint(fit.wall,1.98),joint=fit.joint??0x55575a
   // Each flight: where it starts, its direction and its length.
@@ -413,11 +416,11 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     if(!fit.inlay)return
     const [kind,color]=fit.inlay,middle=(from+to)/2
     if(kind==='bands'){
-      for(const d of marks(4.2))b.box('granite',d,at(middle),f+.004,to-from,.007,.42,color)
-      b.sweep('granite',a,z,[[at(width-.36),f+.005],[at(width-.02),f+.005]],color,1)
+      for(const d of marks(4.2))b.box(stone,d,at(middle),f+.004,to-from,.007,.42,color)
+      b.sweep(stone,a,z,[[at(width-.36),f+.005],[at(width-.02),f+.005]],color,1)
       return
     }
-    const slab=(d:number,u:number,w:number,l:number,c=color)=>{if(u-w/2>from-.05&&u+w/2<to+.05)b.box('granite',d,at(u),f+.004,w,.007,l,c)}
+    const slab=(d:number,u:number,w:number,l:number,c=color)=>{if(u-w/2>from-.05&&u+w/2<to+.05)b.box(stone,d,at(u),f+.004,w,.007,l,c)}
     if(kind==='weave'){
       // Dark slabs laid crosswise and lengthwise in turn.
       for(const [i,d] of marks(1.8).entries())for(let j=0;j<6;j++){
@@ -429,7 +432,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     }
     if(kind==='lines'){
       // Thin slate courses across the platform.
-      for(const d of marks(1.8))if(!inWell(d,.1))b.box('granite',d,at(middle),f+.004,to-from,.007,.16,color)
+      for(const d of marks(1.8))if(!inWell(d,.1))b.box(stone,d,at(middle),f+.004,to-from,.007,.16,color)
       return
     }
     if(kind==='planks'){
@@ -446,7 +449,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
         const l=d+i*.46,v=u+j*.46
         if(inWell(l,.3))continue
         const p=(o:number,k:number)=>b.coord(l+o*.225,at(v+k*.225),f+.008)
-        b.quad('granite',p(-1,-1),p(1,-1),p(1,1),p(-1,1),(i+j)%2?0x96958f:color)
+        b.quad(stone,p(-1,-1),p(1,-1),p(1,1),p(-1,1),(i+j)%2?0x96958f:color)
       }
       return
     }
@@ -456,7 +459,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
         const l=d-1.8+i*.4,u=to-.75-j*.4
         if(inWell(l,.3)||u<from)continue
         const p=(o:number,k:number)=>b.coord(l+o*.2,at(u+k*.2),f+.008)
-        b.quad('granite',p(-1,-1),p(1,-1),p(1,1),p(-1,1),color)
+        b.quad(stone,p(-1,-1),p(1,-1),p(1,1),p(-1,1),color)
       }
       return
     }
@@ -475,15 +478,15 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
         const p=(l:number,u:number)=>b.coord(d+o*l,at(u),f+.012),deep=tip-from
         if(deep<.8)continue
         const [q,v]=[p(0,tip),p(.42,tip)],[g,h]=[p(reach,from),p(reach+.42,from)]
-        if(o*Math.sign(at(1)-at(0))>0)b.quad('granite',q,g,h,v,color);else b.quad('granite',v,h,g,q,color)
+        if(o*Math.sign(at(1)-at(0))>0)b.quad(stone,q,g,h,v,color);else b.quad(stone,v,h,g,q,color)
       }
       return
     }
     for(const [i,d] of marks(kind==='squares'?1.8:1.5).entries()){
       const u=from+(to-from)*[.16,.62,.36,.84,.5][i%5]
-      if(kind==='squares')b.box('granite',d,at(u),f+.004,.58,.007,.58,color)
-      else if(kind==='long')b.box('granite',d,at(u),f+.004,.15,.007,1.18,color)
-      else b.box('granite',d,at(u),f+.004,1.18,.007,.15,color)
+      if(kind==='squares')b.box(stone,d,at(u),f+.004,.58,.007,.58,color)
+      else if(kind==='long')b.box(stone,d,at(u),f+.004,.15,.007,1.18,color)
+      else b.box(stone,d,at(u),f+.004,1.18,.007,.15,color)
     }
   }
 
@@ -652,8 +655,8 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       if(inWell(d,w/2+.3))continue
       if(fit.flare!==undefined){
         const p=(q:number,h:number)=>b.coord(d+q,x+s*.016,h)
-        b.box('granite',d,x+s*.008,(f+roof)/2,.014,roof-f,.96,fit.flare)
-        for(const o of [-1,1])b.quad('granite',p(o*.48,roof-.62),p(o*.48,roof),p(o*1.2,roof),p(o*1.2,roof-.02),fit.flare)
+        b.box(stone,d,x+s*.008,(f+roof)/2,.014,roof-f,.96,fit.flare)
+        for(const o of [-1,1])b.quad(stone,p(o*.48,roof-.62),p(o*.48,roof),p(o*1.2,roof),p(o*1.2,roof-.02),fit.flare)
       }
       if(!fit.upright&&fit.form!=='arch'&&(!plaque||plaque.edge!==undefined))b.box('paint',d,x+s*.03,level,.05,h+.03,w+.03,0x3a4148)
       if(fit.upright){

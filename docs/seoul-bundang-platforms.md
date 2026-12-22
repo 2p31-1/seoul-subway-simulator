@@ -6,7 +6,7 @@
 |---|---|---|
 | 서울숲 | 회색 벽판, 노란 알약 모양 역명판 | [사진 1](https://commons.wikimedia.org/wiki/File:20260505_%EC%84%9C%EC%9A%B8%EC%88%B2%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:K211Seoulforest.jpg) |
 | 압구정로데오 | 옅은 초록이 도는 흰 벽판과 붉은 기가 도는 바닥 | [사진 1](https://commons.wikimedia.org/wiki/File:20260813_%EC%95%95%EA%B5%AC%EC%A0%95%EB%A1%9C%EB%8D%B0%EC%98%A4%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:K212Apgujeongrodeo.jpg) |
-| 강남구청 | 점박이 화강석 벽, 검은 굽을 두른 타일 원기둥 | [사진 1](https://commons.wikimedia.org/wiki/File:20250709_%EC%88%98%EC%9D%B8%EB%B6%84%EB%8B%B9%EC%84%A0_%EA%B0%95%EB%82%A8%EA%B5%AC%EC%B2%AD%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:K213Gangnamguoffice.jpg) |
+| 강남구청 | 점박이 화강석 벽과 같은 돌을 두른 굵은 원기둥, 검은 굽, 바닥의 짙은 가로 막대 | [사진 1](https://commons.wikimedia.org/wiki/File:20250709_%EC%88%98%EC%9D%B8%EB%B6%84%EB%8B%B9%EC%84%A0_%EA%B0%95%EB%82%A8%EA%B5%AC%EC%B2%AD%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:K213Gangnamguoffice.jpg) |
 | 선정릉 | 점박이 화강석 벽, 역명판 뒤에서 천장 쪽으로 벌어지는 짙은 석재, 검정·황토·황토·검정 네모를 한 줄로 놓고 그 사이에 가는 검은 줄을 넣은 바닥 | [사진 1](https://commons.wikimedia.org/wiki/File:20260505_%EC%88%98%EC%9D%B8%EB%B6%84%EB%8B%B9%EC%84%A0_%EC%84%A0%EC%A0%95%EB%A6%89%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:20260505_%EC%88%98%EC%9D%B8%EB%B6%84%EB%8B%B9%EC%84%A0_%EC%84%A0%EC%A0%95%EB%A6%89%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg), [사진 3](https://commons.wikimedia.org/wiki/File:Korail-Bundang-line-K214-Seonjeongneung-station-platform-20181124-103718.jpg), [사진 4](https://commons.wikimedia.org/wiki/File:20260505_%EC%88%98%EC%9D%B8%EB%B6%84%EB%8B%B9%EC%84%A0_%EC%84%A0%EC%A0%95%EB%A6%89%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
 | 선릉 | 화강석 벽을 가로지르는 노란 띠와 초록 줄, 초록 원기둥, 길이 방향으로 놓인 짙은 판과 옅은 가로 줄 바닥 | [사진 1](https://commons.wikimedia.org/wiki/File:20260730_%EC%88%98%EC%9D%B8%EB%B6%84%EB%8B%B9%EC%84%A0_%EC%84%A0%EB%A6%89%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Q20204_Seolleung_A01.JPG), [사진 3](https://commons.wikimedia.org/wiki/File:20250709_%EC%88%98%EC%9D%B8%EB%B6%84%EB%8B%B9%EC%84%A0_%EC%84%A0%EB%A6%89%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | 한티 | 거친 회색 화강석 벽과 노란 띠, 빨간 네모 기둥, 흰색·회색·짙은 회색 판이 엇갈린 바닥 | [사진 1](https://commons.wikimedia.org/wiki/File:Korail-Bundang-line-K216-Hanti-station-platform-20181121-153334.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Korail-Bundang-line-K216-Hanti-station-platform-20181121-154500.jpg), [사진 3](https://m.blog.naver.com/simbumgi0723/221353275070) |
@@ -63,6 +63,7 @@
 - 기둥 길이 1.15 m와 간격 3.4 m는 사진에서 어림했다. 폭은 양쪽 차체에서 0.25 m씩 떨어지도록 정했다. 역명판 아래 화살표는 보는 사람의 왼쪽 역을 가리킨다. 정자와 미금 사진이 모두 그렇다.
 - 천장 높이 3.24 m와 벽판, 기둥 크기는 안전문과 견주어 잡았다. 기둥 간격과 계단 자리는 공통값이다.
 - 역명판, 의자, 자판기, 게시판의 간격은 공통값이다. 실제 자리와 개수는 역마다 다르다. 자판기 상품과 게시물 내용은 색 네모로만 나타냈다.
+- 윤 나는 바닥의 짙은 토막은 바닥과 같은 돌 재질로 그린다. 전에는 갈색이 짙은 화강석 그림 위에 색을 얹어 회색과 베이지 토막이 검게 보였다.
 - 한티, 수서, 선정릉 바닥 무늬의 치수와 되풀이 간격은 사진에서 어림했다.
 - 야탑 벽돌은 가로로 쌓은 무늬로 줄였다. 벽돌 아치는 사진에 역명판 위의 한 곳만 보여 모든 역명판에 같은 크기로 되풀이했다.
 - 수서 기둥의 간격과 굵기, 야탑 바둑판 무늬가 끊기는 간격은 추정이다.

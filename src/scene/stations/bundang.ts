@@ -22,8 +22,8 @@ export const bundang:Record<string,Fit>={
   // Seoul Forest: tall grey enamel below, shallow courses above.
   K211:{...base,wall:0xc4c9cc,panel:[1.25,.82],floor:0xbab7b0},
   K212:{...base,wall:0xd6dad4,panel:[1.5,.62],floor:0xc5b9ac,joint:0x9a9f9b},
-  // Gangnam-gu Office: speckled granite, wide tiled columns on a black foot.
-  K213:{...base,wall:0xb4b1a6,panel:[1.2,.6],joint:0x8a877e,floor:0xb9b1a6,columns:{...white,color:0xbdb9b1}},
+  // Gangnam-gu Office: speckled granite on the walls and the wide columns, dark bars in the floor.
+  K213:{...base,wall:0xb4b1a6,panel:[1.2,.6],joint:0x8a877e,floor:0xb9b1a6,inlay:['bars',0x5a5957],columns:{...white,color:0x98938a}},
   // Seonjeongneung: speckled granite, a dark slab spreading behind each board, amber and slate floor squares.
   K214:{...base,wall:0xb9b0a4,panel:[1.2,.6],joint:0x8b8379,flare:0x34383d,floor:0xb6a898,inlay:['rows',0x2c2a29],lights:[[2.5,'panel',3],[-1.3,'panel',6]]},
   // Seolleung: granite cut by an amber and a green line, green columns and dark
