@@ -1,0 +1,51 @@
+# 경강선 곤지암~여주 지상역의 승강장 지붕
+
+[지붕 모듈](../src/scene/stations/gyeonggang-canopy.ts)은 곤지암, 신둔도예촌, 이천, 부발, 세종대왕릉, 여주의 승강장 지붕과 기둥, 바닥의 짙은 판석, 고객대기실을 만든다. 삼동과 경기광주는 선로까지 덮는 큰 지붕이 있어 [기존 모형](../src/scene/gyeonggang.ts)을 쓴다. 의자, 역명판, 행선판, 안전문, 계단은 공용 승강장 모델이다.
+
+여섯 역의 지붕은 같은 형식이다. 승강장 가운데를 따라 굵은 보가 지나가고, 그 보에서 휘어진 갈비보가 양쪽으로 올라간다. 그래서 천장은 가운데가 가장 낮고 바깥쪽이 높다. 천장은 골이 진 짙은 회갈색 판이며 그 아래로 밝은 중도리가 선로와 나란히 놓인다. 기둥은 밝은 원기둥이고 옆에 반짝이는 빗물관이 붙어 있다.
+
+| 역 | 사진에서 확인한 차이 | 근거 |
+|---|---|---|
+| 곤지암 | 상아색 보. 계단 양옆은 기둥이 두 줄이다. 바닥에 짙은 판석이 엇갈려 놓인다. | [2020년 승강장](https://commons.wikimedia.org/wiki/File:20200725_%EA%B3%A4%EC%A7%80%EC%95%94%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| 신둔도예촌 | 바닥을 가로지르는 짙은 띠가 일정하게 되풀이된다. | [승강장과 연결 통로](https://elecs.tistory.com/193), [승강장](https://sta.nuttari.net/overseas/korea/gyeonggang/sindundoyechon) |
+| 이천 | 흰 보와 흰 대기실, 바닥의 짙은 띠. | [승강장](https://sta.nuttari.net/overseas/korea/gyeonggang/icheon) |
+| 부발 | 갈색으로 바랜 보. 다른 역보다 짙다. 대기실은 주황색이다. | [승강장](https://commons.wikimedia.org/wiki/File:%EB%B6%80%EB%B0%9C%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.png) |
+| 세종대왕릉 | 붉은 벽판의 대기실. 창이 허리 높이에서 이어진다. | [승강장](https://sta.nuttari.net/overseas/korea/gyeonggang/sejongdaewangneung) |
+| 여주 | 섬식 승강장이라 기둥이 끝까지 두 줄이다. 붉은 대기실이 승강장 가운데에 있다. | [승강장](https://sta.nuttari.net/overseas/korea/gyeonggang/yeoju) |
+
+도면은 구하지 못했다. 다음 값은 사진 속 안전문, 표지, 사람 크기로 추정했다. 높이는 레일 윗면 기준이다.
+
+- 가운데 천장 4.98 m, 가장 높은 곳 6.0 m
+- 기둥 간격 약 7.3 m, 갈비보 간격 그 3분의 1
+- 대기실 높이 2.95 m, 길이 5.6 m(여주 7.2 m). 승강장 안에서의 위치도 추정이다.
+
+지붕의 이음매와 골은 형상으로 만들지 않고 색으로만 나타냈다.
+
+## 신둔도예촌의 절개지
+
+[신둔도예촌 모듈](../src/scene/stations/sindun.ts)은 땅을 파낸 자리에 놓인 역을 따로 만든다. 사진에서 확인한 것은 다음과 같다.
+
+- 승강장 양쪽에 돌무늬 옹벽이 서고, 그 위로 풀과 나무가 자란 비탈이 이어진다.
+- 대합실은 선로 위를 가로지른다. 승강장에서 계단과 에스컬레이터로 올라간다.
+- 대합실 지붕은 은색이며 완만하게 휘었다. 길 쪽에는 유리 정면과 승강기 탑, 항아리 모양 조형물이 있다.
+
+근거는 [외관](https://commons.wikimedia.org/wiki/File:Shindun-Doyechon_Station_Panorama.jpg)과 위 표의 승강장 사진이다. 레일 높이 80.0 m, 옹벽 높이와 비탈 폭, 대합실 크기는 추정이다. 이전 모형은 레일을 땅보다 6.5 m 높은 90.5 m에 두었다. 절개지가 되도록 [역 높이](../src/seoul/height.json)와 [앞뒤 구간의 높이점](../src/seoul/tunnel-dips.json)을 함께 낮췄다. 길 쪽 조형물의 무늬와 매장은 만들지 않았다.
+
+[신둔도예촌 검사](../tests/sindun-station.test.mjs)는 옹벽과 대합실이 차량, 전차선 공간을 침범하지 않는지 확인한다.
+
+[검사](../tests/gyeonggang-canopy.test.mjs)는 두 방향에서 지붕의 높낮이, 기둥과 대기실의 간격, 지붕 부재의 범위를 확인한다. 차량 공간은 [지상역 검사](../tests/open-station.test.mjs)가 확인한다.
+
+## 지하역
+
+[지하역 자료](../src/scene/stations/gyeonggang.ts)는 판교, 성남, 이매, 초월의 벽, 기둥, 천장, 등을 정한다. 벽과 천장을 그리는 코드는 [공용 지하역 마감](../src/scene/stations/fitout.ts)이다.
+
+| 역 | 사진에서 확인한 모습 | 근거 |
+|---|---|---|
+| 판교 | 흰 벽판 위아래로 회색 석재 띠, 흰 원기둥 | [2024년 승강장](https://commons.wikimedia.org/wiki/File:20240429_%EA%B2%BD%EA%B0%95%EC%84%A0_%ED%8C%90%EA%B5%90%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [역명판](https://commons.wikimedia.org/wiki/File:20240429_%EA%B2%BD%EA%B0%95%EC%84%A0_%ED%8C%90%EA%B5%90%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
+| 성남 | 흰 벽판, 굵은 흰 원기둥과 바닥의 회색 원판, 십자로 놓인 등 | [2024년 승강장](https://commons.wikimedia.org/wiki/File:20240330_%EA%B2%BD%EA%B0%95%EC%84%A0_%EC%84%B1%EB%82%A8%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [답사](https://m.blog.naver.com/digmon2001/223415192415) |
+| 이매 | 벽판 사이에 회색 세로 띠, 화강석 바닥 | [역명판](https://commons.wikimedia.org/wiki/File:20240429_%EA%B2%BD%EA%B0%95%EC%84%A0_%EC%9D%B4%EB%A7%A4%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg), [승강장](https://sta.nuttari.net/overseas/korea/gyeonggang/imae) |
+| 초월 | 벽 아래 회색 띠, 계단 옆의 짙은 초록 타일 기둥 | [승강장](https://sta.nuttari.net/overseas/korea/gyeonggang/chowol), [답사](https://elecs.tistory.com/195) |
+
+네 역 모두 안전문 위에 파란 띠가 있고 벽에 파란 타원 역명판이 붙는다. 벽판 크기, 기둥 간격과 굵기, 천장 높이는 문과 역명판에 견주어 추정했다. 판교와 이매의 계단 옆 구조와 성남의 에스컬레이터 배치는 공용 모델이다.
+
+지상역 안전문의 띠도 회색에서 파란색으로 고쳤다. 삼동, 경기광주, 곤지암, 신둔도예촌, 이천, 세종대왕릉의 승강장 사진에서 확인했고, 부발과 여주는 같은 형식으로 보고 맞췄다.

@@ -293,7 +293,7 @@ export class Station {
         // Keep the same inset tile pitch across the full Dangsan slab.
         const laid=own?undefined:look?.floor??this.finish?.floor
         const repeat=dangsan?((right-left)/2+1.08)*4/13:laid?repeats[laid]:this.finish&&!own?finishPitch.paving:2.12
-        b.sweep(dangsan?'dangsan-floor':laid?finish(b.kit,laid):this.finish&&!own?this.outdoor?'paving-open':'paving':'granite',start,end,[[l,f-.16,.55],[l,f],[l+.31*scale,f,.9],[l+1.05*scale,f,1.28],[(l+r)/2,f,1.1],[r-.45*scale,f],[r,f],[r,f-.16,.38]],look?.paving??own?.color??this.fit?.floor??detail.floor??this.survey.floor??0xffffff,repeat,1.55,undefined,floorLight,false,undefined,this.origin(repeat))
+        b.sweep(dangsan?'dangsan-floor':laid?finish(b.kit,laid):this.finish&&!own?this.outdoor&&this.c.line.code!=='Kk'?'paving-open':'paving':'granite',start,end,[[l,f-.16,.55],[l,f],[l+.31*scale,f,.9],[l+1.05*scale,f,1.28],[(l+r)/2,f,1.1],[r-.45*scale,f],[r,f],[r,f-.16,.38]],look?.paving??own?.color??this.fit?.floor??detail.floor??this.survey.floor??0xffffff,repeat,1.55,undefined,floorLight,false,undefined,this.origin(repeat))
       }
       if(this.outdoor&&belowConcourse(st)){
         const mid=shed?stairAxis(left,right,fence):(left+right)/2
@@ -571,7 +571,7 @@ export class Station {
         else if(open)doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,false,false)
         else if(this.finish?.doors&&!this.fit&&(!this.outdoor||this.doorPads)&&!this.details[edgeX>gap/2?1:0].forest)
           doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,edgeCeiling(this.form,side>0&&!this.single,f,this.y),this.doorPads)
-        if(this.details[edgeX>gap/2?1:0].forest){
+        if(!this.fit&&this.details[edgeX>gap/2?1:0].forest){
           for(const d of positions){
             b.sweep('bumps',d-width/2,d+width/2,[[edgeX+s*.46,f+.014],[edgeX+s*.764,f+.014]],0xffffff,.304,2)
             for(const u of [d-width*.38,d+width*.38]){

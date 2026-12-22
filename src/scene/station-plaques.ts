@@ -5,6 +5,7 @@ import {readings} from './signReadings.ts'
 import {linePlaque} from './stations/line-plaques.ts'
 import {secondPhase} from './platform-finish.ts'
 import {elevatedPlaque} from './stations/line2-signs.ts'
+import {expressPlaque} from './stations/express-plaques.ts'
 
 export type Ctx=CanvasRenderingContext2D
 export type Panel={
@@ -674,7 +675,7 @@ export function stationPlaque(line:Line,st:Platform):Panel|undefined{
     case 'Kd-K245':return {width:3.84,height:.56,px:1536,py:224,paint:korailCapsule,
       bands:[[1.617,.746,0x68625c]],panels:[.96,4,0xe6e3de]}
   }
-  return metroCapsule(line.code,st.stop)
+  return expressPlaque(line,st.stop)??metroCapsule(line.code,st.stop)
 }
 
 // Commons, Seoul-metro-548-Gangdong-station-sign-20180915-082516.

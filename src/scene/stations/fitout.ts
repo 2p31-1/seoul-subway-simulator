@@ -5,6 +5,12 @@ import {carCentres} from '../spare-cars.ts'
 import type {signs} from '../signs.ts'
 import {goldline} from './goldline.ts'
 import {arexUnderground} from './arex-underground.ts'
+import {shinbundang} from './shinbundang.ts'
+import {gtx} from './gtx.ts'
+import {bundang} from './bundang.ts'
+import {gyeonggang} from './gyeonggang.ts'
+import {finishPitch} from '../platform-finish.ts'
+import {forestBay,platformDetails} from '../platform-details.ts'
 
 export type Signs=ReturnType<typeof signs>
 // Interior finish of an underground platform, read from photographs. Heights
@@ -45,14 +51,40 @@ export type Fit={
   /** Every second wall panel in another stone. */
   second?:number
   /** Round columns: radius, pitch, colour, and the look of the shaft. */
-  columns?:{r:number,pitch:number,color:number,u?:number,base?:number,style?:'steel'|'rings'}
+  columns?:{r:number,pitch:number,color:number,u?:number,base?:number,style?:'steel'|'rings',
+    /** Colour of the columns next to the stairs, and columns without a station plate. */
+    exit?:number,bare?:boolean,
+    /** Square on plan, r being half the side. */
+    square?:boolean,
+    /** Painted ring: height, width and colour. */
+    ring?:[number,number,number]}
   /** Stone cubes with timber tops instead of the long benches. */
   cubes?:boolean
+  /** Timber slats under the ceiling in front of the stairs. */
+  timber?:number
+  /** Darker panels along the foot of the wall: height and colour. */
+  dado?:[number,number]
+  /** Glazed tiles instead of large panels. */
+  tile?:'square'|'brick'|'upright'
+  /** Coloured courses along the wall: height of the middle, width and colour. */
+  bands?:[number,number,number][]
+  /** Folded steel sheet with upright ribs instead of wall panels. */
+  ribbed?:boolean
+  /** Colour of the fire cabinets, where they stand out from the wall. */
+  cabinet?:number
+  /** Bench seat and the frame around it. */
+  bench?:[wood:number,frame:number]
+  /** The plum branch relief of Yangjae Citizen's Forest between the boards. */
+  forest?:boolean
 }
 
 export const fitting=(c:Course,st:Platform):Fit|undefined=>
   st.outside?undefined:c.line.code==='Km'?goldline[st.stop.code]:
-    c.line.code==='Ke'?arexUnderground[st.stop.code]:undefined
+    c.line.code==='Ke'?arexUnderground[st.stop.code]:
+    c.line.code==='Kg'?shinbundang[st.stop.code]:
+    c.line.code.startsWith('Ko')?gtx[st.stop.code]:
+    c.line.code==='Kd'?bundang[st.stop.code]:
+    c.line.code==='Kh'?gyeonggang[st.stop.code]:undefined
 
 const cut=(points:ProfilePoint[],lo:number,hi:number)=>{
   const out:ProfilePoint[]=[]
@@ -189,12 +221,17 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       b.sweep('light',a,Math.min(z,Math.max(a,well)),[[at(u),roof+.12,.7],[at(u),roof],[at(u+.09),roof],[at(u+.09),roof+.12,.7]],0xaaa9a4)
     }
     fittings(at,width)
+    if(fit.timber!==undefined)for(const [q,e] of flights){
+      const [lo,hi]=[q-e*8.4,q+e*1.3].sort((p,o)=>p-o)
+      for(let u=width-2.7;u<width-.06;u+=.2)b.sweep('light',Math.max(a,lo),Math.min(z,hi),
+        [[at(u),roof,.6],[at(u),roof-.16],[at(u+.07),roof-.16],[at(u+.07),roof,.6]],fit.timber)
+    }
     for(const flight of flights)descent(at,width,...flight)
     furniture(at,x,s,well)
     inlay(at,width,1.9,width-.3)
     if(fit.columns){
       const u=fit.columns.u??3
-      for(const [i,d] of marks(fit.columns.pitch,fit.columns.pitch/2).entries())if(!inWell(d,1.2))column(d,at(u),i,s)
+      for(const [i,d] of marks(fit.columns.pitch,fit.columns.pitch/2).entries())if(!inWell(d,1.2))column(d,at(u),i,s,inWell(d,fit.columns.pitch+1.2))
     }
     // Panels, a grey door and a green lamp on the plain end of the platform.
     const back=end>0?a:z,q=back-(-end)*.2
@@ -230,9 +267,11 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
 
   function wallFace(x:number,s:number,width:number){
     const top=fit.form==='fold'?roof-.62:fit.form==='battens'?roof+.3:fit.form==='arch'?f+2.2:fit.form==='round'?roof-.68:roof
-    b.sweep('paint',a,z,[[x,-.41,.2],[x,f,.78],[x,f+1.5,1.06],[x,top,1.12],[x,y,.3]],white,1.8)
+    b.sweep(fit.ribbed?'roof-deck':fit.tile?`wall-${fit.tile}`:'paint',a,z,[[x,-.41,.2],[x,f,.78],[x,f+1.5,1.06],[x,top,1.12],[x,y,.3]],
+      fit.tile?tint(fit.wall,1.5):white,fit.ribbed?.8:fit.tile?finishPitch[`wall-${fit.tile}`]:1.8)
     const face=x+s*.012,[length,course]=fit.panel
     b.sweep('granite',a,z,[[x+s*.022,f],[x+s*.022,f+fit.skirt]],0x2b2d30)
+    if(fit.dado)b.sweep('paint',a,z,[[x+s*.006,f+fit.skirt],[x+s*.006,f+fit.dado[0]]],tint(fit.dado[1],1.98))
     if(fit.second!==undefined)for(const d of marks(length*2))
       b.box('paint',d+length/2,x+s*.006,(f+top)/2,.01,top-f,length,tint(fit.second,1.98))
     if(fit.form==='arch'){
@@ -251,8 +290,9 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       const near=section(width)[1][0]
       b.box('light',d,across((width-near+width-1.4)/2+.01),roof-.012,width-1.4-(width-near)+.02,.012,.34,0x4c4f53)
     }
+    for(const [h,size,color] of fit.bands??[])b.sweep('paint',a,z,[[x+s*.018,f+h-size/2],[x+s*.018,f+h+size/2]],tint(color,1.8))
     let row=0
-    for(let h=fit.skirt;h<top-f;h+=course,row++){
+    for(let h=fit.skirt;h<top-f&&!fit.ribbed&&!fit.tile;h+=course,row++){
       if(row)b.sweep('base',a,z,[[face,f+h-.006],[face,f+h+.006]],joint)
       const high=Math.min(course,top-f-h)
       if(fit.bond||!row)for(const d of marks(length,fit.bond&&row%2?length/2:0))
@@ -385,18 +425,27 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
 
   /** Timber seat between two black end blocks, with thin steel dividers. */
   function stool(d:number,x:number){
-    for(const o of [-1,1])b.box('rubber',d+o*.86,x,f+.23,.47,.46,.09,0x26282c)
-    b.box('paint',d,x,f+.435,.44,.05,1.64,tint(0xa87443,.9))
-    b.box('rubber',d,x,f+.18,.3,.06,1.64,0x26282c)
+    // A seat photographed on one side is not repeated on the other.
+    const seen=st.layout==='side'?platformDetails(b.course.line.code,st.stop.code,x<0?dir:-dir).bench:undefined
+    if(fit.forest&&seen===undefined)return
+    const [wood,frame]=fit.bench?[seen??fit.bench[0],fit.bench[1]]:[tint(0xa87443,.9),0x26282c]
+    for(const o of [-1,1])b.box(fit.bench?'paint':'rubber',d+o*.86,x,f+.23,.47,.46,.09,frame)
+    b.box('paint',d,x,f+.435,.44,.05,1.64,wood)
+    b.box(fit.bench?'paint':'rubber',d,x,f+.18,.3,.06,1.64,frame)
+    if(fit.bench)return b.face('shadow',d,x,f+.026,.9,2.2,0,0xffffff,-HALF)
     for(const o of [-.29,.29])for(const k of [-1,1])b.box('steel',d+o,x+k*.12,f+.5,.02,.1,.02,0xc3c6c7)
     b.face('shadow',d,x,f+.026,.9,2.2,0,0xffffff,-HALF)
   }
 
   /** Concrete or steel column with a dark plinth and the station plate. */
-  function column(d:number,x:number,i:number,face=0){
-    const {r,color,base,style}=fit.columns!,h=roof-f
-    b.pole('paint',d,x,f+h/2,r,h,tint(color,1.8))
-    b.pole('base',d,x,f+.07,r+.012,.14,base??0x303337)
+  function column(d:number,x:number,i:number,face=0,near=false){
+    const {r,base,style,exit,bare,ring}=fit.columns!,h=roof-f
+    const color=near&&exit!==undefined?exit:fit.columns!.color
+    const shaft=(key:string,y:number,extra:number,h:number,color:Parameters<typeof tint>[0])=>fit.columns!.square?
+      b.box(key,d,x,y,(r+extra)*2,h,(r+extra)*2,color):b.pole(key,d,x,y,r+extra,h,color)
+    shaft('paint',f+h/2,0,h,tint(color,1.8))
+    shaft('base',f+.07,.012,.14,base??0x303337)
+    if(ring)shaft('paint',f+ring[0],.008,ring[1],tint(ring[2],1.8))
     b.face('shadow',d,x,f+.027,r*4,r*4,0,0xffffff,-HALF)
     if(style==='steel'){
       // Brushed casing below a louvred grille.
@@ -406,7 +455,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     }else if(style==='rings'){
       for(const k of [.9,1.8,2.7])b.pole('base',d,x,f+k,r+.004,.012,0x6c7073)
     }else for(const k of [1.42,2.84])if(k<h)b.pole('base',d,x,f+k,r+.003,.008,0x7f8386)
-    if(i%2)return
+    if(i%2||bare)return
     for(const o of face?[-face]:[-1,1]){
       const q=x+o*(r+(style==='steel'?.06:.03))
       b.box('paint',d,q,f+1.6,.05,.9,.68,0x343b43)
@@ -423,15 +472,22 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
   /** Airport railway: name boards, notice cases and call points on the wall. */
   function airport(x:number,s:number){
     const plaque=labels.plaque,w=plaque?.width??1.6,h=plaque?.height??.8
-    const level=fit.form==='arch'?f+1.9:f+1.62
+    // Full-height glass panels fill the wall from the skirting to the ceiling.
+    const level=h>2?f+(fit.skirt+fit.roof)/2:fit.form==='arch'?f+1.9:f+1.62
     for(const d of marks(16,8*dir)){
       if(inWell(d,w/2+.3))continue
-      if(fit.form!=='arch')b.box('paint',d,x+s*.03,level,.05,h+.03,w+.03,0x3a4148)
+      if(fit.form!=='arch'&&(!plaque||plaque.edge!==undefined))b.box('paint',d,x+s*.03,level,.05,h+.03,w+.03,0x3a4148)
       b.face(labels.nameFor(s<0),d,x+s*.066,level,w,h,s*HALF)
     }
     for(const [k,d] of marks(16,0).entries()){
       if(inWell(d,1.4))continue
-      if(k%2){
+      if(fit.forest){forestBay(b,d,x,s,f,k%2?1:-1);continue}
+      if(k%2&&fit.cabinet!==undefined){
+        b.box('paint',d,x+s*.05,f+.95,.1,1.5,1.1,fit.cabinet)
+        for(const o of [-.27,.27])b.box('steel',d+o,x+s*.104,f+.95,.008,.16,.03,0x3b3d40)
+        // Yellow way-out panel beside the cabinet.
+        b.box('paint',d+1.5,x+s*.03,f+1.25,.05,2.1,.9,0xf0bd16)
+      }else if(k%2){
         b.box('light',d,x+s*.05,f+1.2,.08,1.5,1.1,0xaeb6ba)
         b.box('steel',d,x+s*.03,f+1.2,.05,1.62,1.22,0x4b4f53)
       }else{

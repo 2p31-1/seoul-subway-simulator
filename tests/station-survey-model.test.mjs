@@ -91,16 +91,17 @@ test('Line 2 elevated sheds keep both tracks and the walkway beside their stairs
   }
 })
 
-test('the Wangsimni ceiling grid spans the sides and leaves the stair opening clear',()=>{
+test('the Wangsimni coffers span the sides and leave the stair opening clear',()=>{
   for(const dir of [1,-1]){
     const roof=outdoor('Kd','K210',dir)
-    const rails=roof.box.filter(([mat,,,,,h,l])=>mat==='paint'&&h===.103&&l===.04)
-    const strips=roof.sweep.filter(([mat,,,profile])=>mat==='paint'&&profile.length===4&&Math.abs(profile[0][1]-profile[1][1]-.094)<1e-6)
-    assert.ok(rails.length>100&&strips.length>10)
-    const spans=[...new Set(strips.map(([,a,z])=>a+'/'+z))].map(pair=>pair.split('/').map(Number)).sort((a,b)=>a[0]-b[0])
-    assert.equal(spans.length,2)
-    assert.equal(spans[1][0]-spans[0][1],12)
-    assert.ok(rails.every(([,d])=>spans.some(([a,z])=>d>=a&&d<=z)))
+    const ribs=roof.sweep.filter(([mat,,,profile])=>mat==='base'&&profile.length===4&&Math.abs(profile[0][1]-profile[1][1]-.07)<1e-6)
+    const split=ribs.filter(([,a,z])=>ribs.some(([,u])=>Math.abs(u-z-12.2)<1e-6)||ribs.some(([,,v])=>Math.abs(a-v-12.2)<1e-6))
+    assert.ok(ribs.length>10&&split.length>=2)
+    const cross=roof.box.filter(([mat,,,y,,h,l])=>mat==='base'&&h===.07&&l===.42&&y>4)
+    assert.ok(cross.length>100)
+    // The slab over the tracks stays above the wire and its hangers.
+    const slab=roof.sweep.filter(([mat,,,profile])=>mat==='cement'&&profile.length===5&&profile[1][1]===7.3)
+    assert.equal(slab.length,1)
   }
 })
 
@@ -187,7 +188,7 @@ test('distant signs on either world axis need extra space for float32 rounding',
 })
 
 test('railway platform decks rest on purlins and beams that meet above the posts',()=>{
-  for(const [route,id] of [['Kc','K131'],['Kd','K249'],['Kf','P132']])for(const dir of [1,-1]){
+  for(const [route,id] of [['Kc','K131'],['Kd','K259'],['Kf','P132']])for(const dir of [1,-1]){
     const m=outdoor(route,id,dir)
     const decks=m.sweep.filter(([mat])=>mat==='roof-deck')
     assert.ok(decks.length,route+id)

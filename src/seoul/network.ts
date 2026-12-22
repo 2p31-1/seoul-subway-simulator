@@ -293,8 +293,8 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     const looped=line.code==='K6'&&loopStation(labels[j].code)
     const leftDoors=looped&&['612','613'].includes(labels[j].code)
     const saejeol=line.code==='K6'&&labels[j].code==='616'
-    const island=jangam||dobongsan||yongsan||looped||saejeol?false:wangsimni||terminal||line.code==='Kh'&&name==='여주'||line.code.startsWith('K1')&&(name==='남영'||name==='용산')?true:siding?siding==='outer'||siding==='flank':
-      shape!==undefined?shape===1:sig==='RPR'||sig==='LPL'?true:sig==='PRRP'?false:line.code==='Km'?name==='구래':islands.has(name)
+    const island=jangam||dobongsan||yongsan||looped||saejeol?false:wangsimni||terminal||line.code==='Kh'&&name==='여주'||line.code==='Kk'&&name==='기흥'||line.code.startsWith('K1')&&(name==='남영'||name==='용산')?true:siding?siding==='outer'||siding==='flank':
+      shape!==undefined?shape===1:sig==='RPR'||sig==='LPL'||sig==='RPPR'?true:sig==='PRRP'?false:line.code==='Km'?name==='구래':islands.has(name)
     const tunnel=outside[j]?0:1
     const limit=outside[j]?line.max:tunnelLimit
     const next=labels[j+1]

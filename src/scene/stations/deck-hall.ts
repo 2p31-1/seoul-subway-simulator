@@ -1,0 +1,54 @@
+import {stationSurvey} from '../station-survey.ts'
+import {platformAccess} from '../turnout.ts'
+import {Batch,tint} from '../geometry.ts'
+import type {Course,Platform} from '../../course.ts'
+
+// Suin–Bundang platforms below the station buildings at Cheongnyangni and
+// Wangsimni. Sources are in docs/seoul-suin-platforms.md. The slab height,
+// girders and bays are estimated from the doors and signs, in metres.
+type Apron={left:number,right:number,fence:number}
+export const deckHall=(c:Course,st:Platform)=>c.line.code==='Kd'&&(st.stop.code==='K209'||st.stop.code==='K210')
+/** Underside of the slab, clear of the overhead line and its hangers. */
+export const deckSoffit=7.3
+const roof=4.62
+
+export function deckStation(b:Batch,st:Platform,aprons:Apron[],a:number,z:number,lo:number,hi:number){
+  const u=a-5,v=z+5,l=lo-6,r=hi+6,mid=(l+r)/2,dark=0x57585a
+  b.sweep('cement',u,v,[[l,deckSoffit+.9],[l,deckSoffit],[r,deckSoffit],[r,deckSoffit+.9],[l,deckSoffit+.9]],dark,3,8)
+  const n=Math.round((v-u)/8.4),pitch=(v-u)/n
+  for(let i=0;i<=n;i++){
+    const d=u+i*pitch
+    b.box('cement',d,mid,deckSoffit-.24,r-l,.48,.7,0x646567)
+    // The outer row stands between this platform's roads and the yard.
+    for(const x of [lo-.12,hi+.12])b.box('column',d,x,(deckSoffit-1.4)/2,.5,deckSoffit+1.4,.8,0x7d7c79)
+  }
+  for(const s of [-1,1]){
+    const x=s<0?l:r
+    b.sweep('base',u,v,[[x,deckSoffit-.7],[x,deckSoffit+3.4],[x-s*.3,deckSoffit+3.4],[x-s*.3,deckSoffit-.7]],0x9a9c9d,2.2,8)
+  }
+  for(const d of [u,v])b.box('base',d,mid,deckSoffit+1.35,r-l,4.1,.3,0x9a9c9d)
+  b.sweep('base',u,v,[[l,deckSoffit+3.3],[r,deckSoffit+3.3]],0x858789,3,8)
+  for(const p of aprons)ceiling(b,st,p,a,z)
+}
+
+// Wangsimni has wide pale ribs with grey coffers. The Cheongnyangni panels are
+// plain, with narrow joints and square lights.
+function ceiling(b:Batch,st:Platform,p:Apron,a:number,z:number){
+  const access=platformAccess(b.course,st),lattice=st.stop.code==='K210'
+  const tone=stationSurvey(b.course.line.code,st.stop.code),mid=(p.left+p.right)/2
+  const n=lattice?Math.round((p.right-p.left)/1.5):Math.round((p.right-p.left)/1.2),w=(p.right-p.left)/n
+  const color=lattice?tint(tone.beam??0xcfcabc,1.5):0x8c8a86,width=lattice?.42:.025,drop=lattice?.07:.012
+  const free=(x:number)=>Math.abs(x-mid)>1.45
+  for(let i=0;i<=n;i++){
+    const x=p.left+i*w
+    const run=(u:number,v:number)=>b.sweep('base',u,v,[[x-width/2,roof],[x-width/2,roof-drop],[x+width/2,roof-drop],[x+width/2,roof]],color,1.4)
+    if(free(x))run(a,z)
+    else{run(a,access-6.1);run(access+6.1,z)}
+  }
+  const step=lattice?1.5:1.2
+  for(let d=a+step/2;d<z;d+=step){
+    if(Math.abs(d-access)<6.4){
+      for(const s of [-1,1])b.box('base',d,mid+s*((p.right-p.left)/4+.72),roof-drop/2,(p.right-p.left)/2-1.44,drop,width,color)
+    }else b.box('base',d,mid,roof-drop/2,p.right-p.left,drop,width,color)
+  }
+}

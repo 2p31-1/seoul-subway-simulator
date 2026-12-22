@@ -69,6 +69,8 @@ export function signOperator(line:Line,code:string,outside=false){
 }
 
 // Violet, blue, sky, teal and green repeat along the line from Giheung.
+/** Suin buildings with separate metal letters on the wall. */
+export const plainFace=new Set(['K248','K249','K250','K264','K266','K267'])
 const everlineHues=['#594a92','#3c69a8','#2683b3','#218d86','#3a9850']
 export function koreanSigns(line:Line,st:Platform,links:Line[]){
   const s=st.stop,rail=isKorail(line,s.code,st.outside),nine=line.code.startsWith('K9')
@@ -83,7 +85,8 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
   const color=line.color,name=s.name,extra=namwirye?namwiryeReading:cityHall?cityHall201:stationReading(s)
   const spaced=shortName(s)
   const kwangwoon=rail&&s.code==='119'
-  const suwon=line.code==='Kd'&&s.code==='K245'
+  // Door heads below ground on the Suin–Bundang line share one enamel strip.
+  const suwon=(line.code==='Kd'||line.code==='Kh')&&!st.outside,kh=line.code==='Kh'
   const wangsimni=line.code==='Kd'&&s.code==='K210'
   const arex=line.code==='Ke',maglev=line.code==='Kp',gold=line.code==='Km'
   const airport=arex&&(s.code==='A10'||s.code==='A11')
@@ -240,7 +243,7 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
     }
   }
   function everlineExit(p:Ctx){
-    const down=!['Y110','Y111','Y124'].includes(s.code)
+    const down=!['Y111','Y124'].includes(s.code)
     p.fillStyle=everline!;p.fillRect(0,0,1024,256)
     p.save();p.translate(118,128);if(down)p.rotate(Math.PI)
     up(p,0,0,76,white);p.restore()
@@ -602,6 +605,12 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
       label(p,english(s)+'  '+stationReading(s),640,212,56,1000,'#f0f0ea',600)
       return
     }
+    if(line.code==='Kd'&&plainFace.has(s.code)){
+      // Raised navy letters on the panels or glass, without a board.
+      label(p,name+'역',640,98,name.length>5?120:155,1200,'#2a3a75')
+      label(p,english(s)+' Station',640,212,50,1000,'#2a3a75',600)
+      return
+    }
     if(jayang){
       // Blue cladding with raised lettering. Jayang Station 20260416.jpg.
       const navy='#172448'
@@ -913,10 +922,10 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
     // Suwon and Geumjeong use left badges on their light grey fascias.
     if(gangnam||kwangwoon||namwirye||suwon||geumjeong||guroStation){
       const rightBadge=kwangwoon||guroStation&&prev?.code!=='P142'&&next?.code!=='P142'
-      const stripe=suwon?'#e6a62d':geumjeong?'#52abc8':color
+      const stripe=suwon?kh?'#2c62b4':'#e6a62d':geumjeong?'#52abc8':color
       p.fillStyle=gangnam?'#f2f3f1':'#e7e8e3';p.fillRect(0,0,768,128)
       if(!namwirye){p.fillStyle=stripe;p.fillRect(0,116,768,12)}
-      badge(p,rightBadge?481:290,43,25,s.code,stripe,suwon?ink:white)
+      badge(p,rightBadge?481:290,43,25,s.code,stripe,suwon&&!kh?ink:white)
       const middle=rightBadge?371:408
       label(p,name,middle,33,46,146)
       label(p,kwangwoon?'Kwangwoon Univ.':english(s),middle,72,21,170)
@@ -924,7 +933,7 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
       for(const [station,o] of [[prev,-side],[next,side]] as const){
         if(!station)continue
         const x=384+o*249,hue=station===next?ink:'#61656b'
-        badge(p,x+(rightBadge?63:-63),53,18,station.code,stripe,suwon?ink:white)
+        badge(p,x+(rightBadge?63:-63),53,18,station.code,stripe,suwon&&!kh?ink:white)
         label(p,station.name,x,48,30,86,hue)
         label(p,english(station),x,76,17,126,hue,600)
         label(p,readings[station.name]??'',x,96,13,134,hue,500)

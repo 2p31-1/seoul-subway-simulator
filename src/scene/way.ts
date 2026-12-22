@@ -1,4 +1,5 @@
 import {cutting,openBankAt} from './open-bank.ts'
+import {walledCut} from './stations/sindun.ts'
 import {gayangSiding,gayangGap} from './gayang.ts'
 import {islandPitch,seongsuCell,west,yardCell} from '../seoul/seongsu.ts'
 import {junctionTracks} from './seongsu.ts'
@@ -6,7 +7,8 @@ import {incheonStart,incheonTrack,incheonGap} from './incheon-terminal.ts'
 import {gyeonginSiding,gyeonginBed,getGaebong,gaebongAt,gaebongJunction} from './gyeongin-station.ts'
 import {yongsanFlyover} from './yongsan-flyover.ts'
 import {yongsanNorthAxes,yongsanNorthYard} from './yongsan-north-yard.ts'
-import {seoulTunnel,lineNineArch,lineNineShield,earlyBores,boreAt,boreSpacing,borePortal,saetgangCuts,saetgangPortal} from './seoul-tunnel.ts'
+import {seoulTunnel,lineNineShield,earlyBores,boreAt,boreSpacing,borePortal,saetgangCuts,saetgangPortal,sharedArch} from './seoul-tunnel.ts'
+import {boreEnds,boreForm,ringWall,slabTrack as blockSlab} from './bores.ts'
 import {yeongdeungpoYard} from './yeongdeungpo.ts'
 import {guroYard,guroLayout,guroLimits} from './guro-yard.ts'
 import {guroJunction,guroBounds} from './guro-junction.ts'
@@ -180,6 +182,7 @@ export function isTube(c:Course,d:number){
     if(sharedRoute(c,d))return true
     if(splitAt(c,d))return false
     if(c.line.code.startsWith('K9'))return lineNineShield(c,d)
+    if(boreForm(c,d)==='ring')return true
     if(c.track.changeAt!==undefined&&Math.abs(d-c.track.changeAt)<430)return true
     // The Eungam loop is a single bore from the first junction to the last.
     if(c.line.code==='K6'){
@@ -303,7 +306,7 @@ function rails(b:Batch,a:number,z:number,second:boolean,siding=0,axis?:(d:number
   const covered=coveredCheongdam(c,(a+z)/2)
   const bridge=ground&&(deck||c.line.code==='T'&&onTruss(c,(a+z)/2))
   const stone=ground&&c.line.code!=='G'&&!bridge&&t.code!=='Kk'
-  const width=1.82
+  const width=1.82,slab=!ground&&blockSlab(c)
   const pat=(d:number)=>covered?.44:ground?1:.54+.12*Math.cos(d*.83)**2
   if(bridge){
     // The open deck shows dark steel stringers and a narrow grated walk.
@@ -320,6 +323,9 @@ function rails(b:Batch,a:number,z:number,second:boolean,siding=0,axis?:(d:number
     trackBed(b,a,z,x0,!second,pat((a+z)/2))
   }else if(t.code==='Kk'){
     guidewayDeck(b,a,z,x0,second)
+  }else if(slab){
+    // The slab lies level between two shallow gutters.
+    b.sweep('cement',a,z,[[-width,-.34],[-1.36,-.34],[-1.36,-.2],[1.36,-.2],[1.36,-.34],[width,-.34]],0x8d897f,2.4,2.5,x0,pat)
   }else b.sweep(stone?'stone':'bed',a,z,[[-width,-.32,.2],[-1.34,-.274,.64],[-1,-.264],[-.5,-.29],[0,-.28],[1.1,-.275],[1.5,-.28,.55],[width,-.32,.2]],stone?0xada9a5:0x9d9b99,stone?1.35:2.4,2.5,x0,pat)
   if(!bridge)b.sweep('rubber',a,z,[[-1.77,-.42],[1.77,-.42]],0x252226,1,3,x0)
   for(const s of [-1,1]){
@@ -343,7 +349,10 @@ function rails(b:Batch,a:number,z:number,second:boolean,siding=0,axis?:(d:number
     const extra=Math.abs(spread)<2.47?spread:0
     if(concrete&&stone)return lineOneSleeper(b,d,x,extra,g)
     if(t.code==='Kk'&&!extra)return plinth(b,d,x,g,roll,!second)
-    b.box('sleeper',d,x+extra*.5,-.212,(concrete?2.47:2.26)+Math.abs(extra),.124,concrete?.248:.216,tint(bridge?0x553d32:concrete?0x9e9488:ground?0x716862:0x544f4a,.61+rng()*.42),0,0,roll)
+    if(slab&&!extra){
+      for(const side of [-1,1])b.box('cement',d,x+side*g,-.205,.7,.1,.3,0xa39e90,0,0,roll)
+      if(second)return
+    }else b.box('sleeper',d,x+extra*.5,-.212,(concrete?2.47:2.26)+Math.abs(extra),.124,concrete?.248:.216,tint(bridge?0x553d32:concrete?0x9e9488:ground?0x716862:0x544f4a,.61+rng()*.42),0,0,roll)
     if(second)return
     for(const side of [-1,1]){
       const h=side*g*Math.sin(roll)
@@ -391,7 +400,7 @@ export function contactRun(b:Batch,a:number,z:number,x0:(d:number)=>number){
   if(korean){
     const dim=proportions(c),nine=c.line.code.startsWith('K9')
     const tube=isTube(c,mid),mountain=!tube&&mountainSection(c,mid)
-    const arch=!tube&&(nine&&lineNineArch(c,mid)||inTwinBore(c,mid))
+    const arch=!tube&&sharedArch(c,mid)
     const station=Math.abs(mid-m.d)<platformReach(c,m,mid-m.d)
     // Intersect the hangers with the same box, shield or vault used by
     // seoulTunnel and mountainLining. The station has a higher slab.
@@ -608,7 +617,7 @@ export function viaduct(b:Batch,a:number,z:number){
       if(joinOpenings(c,d,d+.01,s).length)continue
       const x=s<0?left(d)-2.83:right(d)+2.83
       // The main line comes down to Yeongdeungpo in the open.
-      if(upper>-.8&&!(c.line.code.startsWith('K1')&&yard.stop.code==='139')){
+      if(upper>-.8&&!(c.line.code.startsWith('K1')&&yard.stop.code==='139')&&!walledCut(c,d)){
         b.box('cement',d,x,(upper-.8)*.5,.38,upper+1.6,span,ilsan?cutting.wall:0x958d82)
         b.box(ilsan?'cement':'column',d,x,upper+.45,.46,.78,span,ilsan?cutting.cap:0x777675)
         b.box('steel',d,x,upper+.89,.44,.09,span,0x52565a)
@@ -659,6 +668,15 @@ export function viaduct(b:Batch,a:number,z:number){
       return
     }
     if(slabLine(c))return slabParapet(b,a,z,side,x0)
+    if(c.line.code==='Kk'){
+      // EverLine parapets are plain concrete without a rail, almost as high
+      // as the front window (RPyeaOIIqRE and Jt-wJk5vgaQ, whole line).
+      const q=side*2.36
+      b.sweep('cement',a,z,[[q,-.4,.6],[q,1.14],[q+side*.27,1.14],[q+side*.27,-.4]],0xc9c1b1,2,2.5,x0)
+      b.sweep('cement',a,z,[[q-side*.02,1.142],[q+side*.29,1.142]],0xd8d1c2,2,2.5,x0)
+      interval(a,z,10,d=>b.box('base',d,x0(d)+q-side*.003,.37,.008,1.52,.03,0x8b8577))
+      return
+    }
     b.sweep('cement',a,z,[[edge,-.4,.7],[edge,.83],[edge+side*.23,.83],[edge+side*.23,-.4]],0xdadbd7,2,2.5,x0)
     for(const y of [1.02,1.23])b.sweep('steel',a,z,[[edge,y-.03],[edge,y+.03],[edge+.04,y+.03]],0xbec6c6,1,2,x0)
     interval(a,z,2.4,d=>b.box('steel',d,x0(d)+edge,1.02,.05,.5,.05,0x6b7073))
@@ -808,6 +826,10 @@ function trackSpan(b:Batch,a:number,z:number){
     if(d>a&&d<z)split.push(d)
     if(d>=a&&d<z)saetgangPortal(b,d)
   }
+  for(const d of boreEnds(c)){
+    if(d>a&&d<z)split.push(d)
+    if(d>=a&&d<z&&c.tunnel(d)&&sharedArch(c,d-.01)!==sharedArch(c,d+.01))saetgangPortal(b,d)
+  }
   for(const bore of earlyBores(c))for(const d of [bore.a,bore.z]){
     if(d>a&&d<z)split.push(d)
     if(!bore.partition&&d>=a&&d<z)borePortal(b,d)
@@ -867,6 +889,11 @@ function trackSpan(b:Batch,a:number,z:number){
     }
   }
   split.sort((x,y)=>x-y)
+  if(boreEnds(c).length)for(const d of new Set(split))if(d>=a&&d<z){
+    const before=boreForm(c,d-.01)==='ring'&&isTube(c,d-.01),after=boreForm(c,d+.01)==='ring'&&isTube(c,d+.01)
+    const {side,tubeR,cy}=proportions(c)
+    if(before!==after)ringWall(b,d,before?1:-1,gapAt(c,d),side,tubeR,cy)
+  }
   for(let j=0;j<split.length-1;j++){
     const start=split[j],end=split[j+1],mid=(start+end)/2
     // Keep short nonzero spans where a cell cut nearly coincides with a
