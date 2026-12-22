@@ -43,3 +43,20 @@ test('The garden plan is consistent and other tiles stay empty',()=>{
   assert.ok(decks.some(line=>line.some(([x,z])=>within(ponds[0],x,z))))
   for(const group of build([[26,-55],[23,-56],[24,-57+4]]))assert.equal(group.children.length,0)
 })
+
+test('The footbridge clears the trains at the tunnel mouth',()=>{
+  const {plan,tracks}=departure(db,'K7',0,1),course=new Course(plan.line,1,tracks)
+  const box=new T.Box3()
+  for(const group of build(near))group.traverse(o=>{
+    if(!o.isMesh||o.material.name!=='cement'||o.isInstancedMesh)return
+    box.setFromBufferAttribute(o.geometry.attributes.position)
+  })
+  assert.ok(!box.isEmpty())
+  for(let d=0;d<course.length;d+=2){
+    const p=course.place(d,0)
+    if(p.x<6118||p.x>6134||p.z<-13566||p.z>-13540)continue
+    // The bridge is the only slab over the track. Its underside is .7 m
+    // below the walking surface.
+    assert.ok(40.4-.7-p.y>6.6,String(40.4-.7-p.y))
+  }
+})

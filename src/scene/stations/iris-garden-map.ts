@@ -252,6 +252,12 @@ export const groves:readonly Grove[]=[
   ]}
 ]
 
+// Lift, footbridge over the tunnel mouth (472564036) and its stairs
+// (1273251624), listed from the lift outwards.
+export const footbridge:readonly XY[]=[[6152.6,-13581.9],[6130.7,-13552.2],[6122.4,-13535.9]]
+export const stairs:readonly XY[]=[[6152.6,-13581.9],[6141.2,-13594.7],[6144.2,-13596.3],[6151.6,-13587],
+  [6154,-13589.4],[6146.9,-13598.3],[6149.1,-13599.9],[6158.1,-13587.7]]
+
 const [west,north,east,south]=outline.reduce((r,[x,z])=>
   [Math.min(r[0],x),Math.min(r[1],z),Math.max(r[2],x),Math.max(r[3],z)],[Infinity,Infinity,-Infinity,-Infinity])
 export function within(line:readonly XY[],x:number,z:number){

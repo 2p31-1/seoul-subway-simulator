@@ -4,7 +4,7 @@ import type {Clearance} from '../clearance.ts'
 import type {SeoulLand} from '../seoul-land.ts'
 import {tree} from '../seoul-facades.ts'
 import {pavement} from '../seoul-landmarks.ts'
-import {beds,decks,groves,plazas,ponds,walks,irisTile,within,type XY} from './iris-garden-map.ts'
+import {beds,decks,footbridge,groves,plazas,ponds,stairs,walks,irisTile,within,type XY} from './iris-garden-map.ts'
 
 // Seoul Iris Garden, east of Dobongsan station. Paths, ponds and the park
 // edge follow the map; hedge, tree and boardwalk sizes are estimates from
@@ -19,7 +19,8 @@ function away(line:readonly XY[],x:number,z:number,closed=false){
   return r
 }
 const clearOfWalks=(x:number,z:number,r:number)=>walks.every(p=>away(p.line,x,z)>r+p.width/2)&&
-  decks.every(p=>away(p,x,z)>r+1.1)&&plazas.every(p=>!within(p,x,z))
+  decks.every(p=>away(p,x,z)>r+1.1)&&plazas.every(p=>!within(p,x,z))&&
+  [footbridge,stairs].every(p=>away(p,x,z)>r+1.4)
 const clearOfPonds=(x:number,z:number,r:number)=>ponds.every(p=>!within(p,x,z)&&away(p,x,z,true)>r)
 
 // Short pieces, so that a strip bends with the ground it lies on.
@@ -29,6 +30,54 @@ function pieces(line:readonly XY[],step:number,put:(a:XY,b:XY)=>void,closed=fals
     const n=Math.max(1,Math.ceil(Math.hypot(c-a,d-b)/step))
     for(let k=0;k<n;k++)put([a+(c-a)*k/n,b+(d-b)*k/n],[a+(c-a)*(k+1)/n,b+(d-b)*(k+1)/n])
   }
+}
+
+// The lift tower at the south walk and the level bridge from it to the
+// hillside above the tunnel mouth. The deck height is an estimate from the
+// ground at the far end, which the photographs show it meeting.
+function crossing(b:Batch,land:SeoulLand){
+  const end=footbridge[footbridge.length-1],[x,z]=footbridge[0]
+  const deck=Math.max(40.4,pavement(land,end[0],end[1])+.12),grey=0xa9aba8,rail=0xc7cbca,teal=0x3f7f78
+  const slab=(a:V,c:V,width:number,depth:number)=>{
+    const l=Math.hypot(c.x-a.x,c.z-a.z)||1,dx=(c.z-a.z)/l*width/2,dz=(a.x-c.x)/l*width/2
+    const side=(s:number,p:V,y:number)=>new V(p.x+s*dx,p.y+y,p.z+s*dz)
+    b.quad('cement',side(1,a,0),side(-1,a,0),side(-1,c,0),side(1,c,0),grey,2.4)
+    b.quad('cement',side(-1,a,-depth),side(1,a,-depth),side(1,c,-depth),side(-1,c,-depth),0x7b7d7a,2.4)
+    b.quad('cement',side(-1,a,0),side(-1,a,-depth),side(-1,c,-depth),side(-1,c,0),grey,2.4)
+    b.quad('cement',side(1,c,0),side(1,c,-depth),side(1,a,-depth),side(1,a,0),grey,2.4)
+    for(const s of [-1,1]){
+      for(const h of [.12,.6,1.1])b.rod('steel',side(s*.94,a,h),side(s*.94,c,h),.028,rail,.056)
+      const n=Math.max(1,Math.round(l/2))
+      for(let k=0;k<=n;k++){
+        const p=side(s*.94,a.clone().lerp(c,k/n),0)
+        b.rod('steel',p,new V(p.x,p.y+1.1,p.z),.032,rail,.064)
+      }
+    }
+  }
+  const [mid]=footbridge.slice(1)
+  slab(new V(x,deck,z),new V(mid[0],deck,mid[1]),2.6,.7)
+  slab(new V(mid[0],deck,mid[1]),new V(end[0],deck,end[1]),2.6,.7)
+  const px=x+(mid[0]-x)*.42,pz=z+(mid[1]-z)*.42,foot=pavement(land,px,pz)-.4
+  b.block('cement',px,(foot+deck-.7)/2,pz,.9,deck-.7-foot,.9,grey,.63)
+  // Stairs fall evenly over their mapped length.
+  const run=[0]
+  for(let k=1;k<stairs.length;k++)run.push(run[k-1]+Math.hypot(stairs[k][0]-stairs[k-1][0],stairs[k][1]-stairs[k-1][1]))
+  const last=stairs[stairs.length-1],low=pavement(land,last[0],last[1])+.08
+  const step=(k:number)=>new V(stairs[k][0],deck+(low-deck)*run[k]/run[run.length-1],stairs[k][1])
+  for(let k=1;k<stairs.length;k++){
+    slab(step(k-1),step(k),1.5,.28)
+    const p=step(k),y=pavement(land,p.x,p.z)-.4
+    if(p.y-y>1.2)b.block('steel',p.x,(y+p.y-.28)/2,p.z,.2,p.y-.28-y,.2,0x8c918f)
+  }
+  // Glazed shaft in a teal frame under a white cap.
+  const yaw=Math.atan2(mid[0]-x,mid[1]-z),c=Math.cos(yaw),n=Math.sin(yaw)
+  const cx=x-2.1*n,cz=z-2.1*c,base=pavement(land,cx,cz)-.3,top=deck+3.5
+  b.block('glass',cx,(base+top)/2,cz,2.5,top-base,2.5,0x8fc4bd,yaw)
+  b.block('base',cx,(base+top)/2,cz,1.1,top-base,1.1,0x5b6f6c,yaw)
+  for(const s of [-1,1])for(const t of [-1,1])
+    b.block('base',cx+1.25*(s*c+t*n),(base+top)/2,cz+1.25*(t*c-s*n),.18,top-base,.18,teal,yaw)
+  for(let y=base+.4;y<top;y+=2.4)b.block('base',cx,y,cz,2.62,.14,2.62,teal,yaw)
+  b.block('base',cx,top+.2,cz,3,.42,3,0xe9ebe8,yaw)
 }
 
 export function irisGarden(b:Batch,land:SeoulLand,i:number,j:number,envelope:Clearance){
@@ -110,6 +159,7 @@ export function irisGarden(b:Batch,land:SeoulLand,i:number,j:number,envelope:Cle
       }
     })
   }
+  if(mine(footbridge[0][0],footbridge[0][1]))crossing(b,land)
   // The tree cards need the same clearances as every other planting.
   const plant=(x:number,z:number,h:number,w:number,rng:()=>number)=>{
     if(!mine(x,z)||!land.plantingClear(x,z,w)||land.onTrack(x,z,w,w,0)||
