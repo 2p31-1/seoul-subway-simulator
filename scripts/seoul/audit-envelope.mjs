@@ -92,6 +92,8 @@ function inspect({key,dir,start,booking},stations){
   // shuttle, the return road keeps to its own mapped line.
   if(key.startsWith('K1')&&at('141')!==undefined&&at('143')!==undefined)cells.push([at('141'),at('143')].sort((p,q)=>p-q))
   const junction=d=>cells.some(([a,b])=>d>=a-1&&d<=b+1)||key.startsWith('K1')&&Math.abs(d-at('139'))<480||key.startsWith('K1')&&at('141')!==undefined&&Math.abs(d-at('141'))<1500
+  // The road being driven is whole through the crossover past Gaebong.
+  const crossing=d=>fork&&d>=fork.a&&d<=fork.z
   const measure=(a,z)=>{
     const {sweeps,solids,quads}=sink
     const heads=sweeps.filter(s=>s.key==='chrome'&&Math.max(...s.points.map(p=>p[1]))<.02&&Math.max(...s.points.map(p=>p[1]))>-.005&&
@@ -283,7 +285,7 @@ function inspect({key,dir,start,booking},stations){
         let hidden=0
         for(let d=to+.5;d<a;d+=1){
           const s=c.nearest(d)
-          if(junction(d)||name==='beside'&&(c.tunnel(d)||sharedRoute(c,d,1)||s.layout==='stacked'||gapAt(c,d)<1.6))hidden++
+          if(junction(d)&&!(name==='own'&&crossing(d))||name==='beside'&&(c.tunnel(d)||sharedRoute(c,d,1)||s.layout==='stacked'||gapAt(c,d)<1.6))hidden++
         }
         if(hidden<(a-to)*.9)note('gap',to,a-to,name)
       }

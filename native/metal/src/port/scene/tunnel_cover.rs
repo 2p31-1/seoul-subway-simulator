@@ -279,4 +279,37 @@ mod tests {
             Value::object([("parts", input["parts"].list().iter().map(Value::nums).map(part).collect::<Vec<_>>().into())])
         });
     }
+
+    /// `cargo test -p seoul-port --release --lib -- --ignored --nocapture cost_of_a_cover`
+    #[test]
+    #[ignore = "a measurement, not a check"]
+    fn cost_of_a_cover() {
+        let web = crate::oracle::web("scene/tunnel-cover");
+        let kit = Surfaces::open();
+        let mut times = vec![];
+        for (_, value) in web.entries() {
+            let c = &course(&value["input"]);
+            for q in value["input"]["parts"].list().iter().map(Value::nums) {
+                let [a, z, narrow, gap, lift] = q[..] else { panic!("five numbers") };
+                let base = c.frame(a).y + lift;
+                set_verge_land(c, VergeLand {
+                    ground: Some(Box::new(move |x, z| base + 4. * js::sin(x * 0.031 + z * 0.017))),
+                    planting_clear: Box::new(|_, _, _| true),
+                    rail_pier_clear: Some(Box::new(|_, _, _| true)),
+                    joins: None,
+                });
+                let build = || {
+                    let start = std::time::Instant::now();
+                    let b = Batch::new(c, &kit, "");
+                    tunnel_cover(&b, a, z, narrow != 0., &|_| 0., &|_| gap);
+                    std::hint::black_box(b.finish());
+                    start.elapsed().as_secs_f64() * 1000.
+                };
+                times.push((0..20).map(|_| build()).fold(f64::INFINITY, f64::min));
+            }
+        }
+        times.sort_by(f64::total_cmp);
+        let n = times.len();
+        println!("{n} covers: median {:.2}, 95% {:.2}, worst {:.2} ms", times[n / 2], times[n * 95 / 100], times[n - 1]);
+    }
 }
