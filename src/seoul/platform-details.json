@@ -317,7 +317,6 @@
   {"route":"K2","id":"209","dir":-1,"bench":"#DDDDE1"},
   {"route":"K2","id":"210","dir":-1,"beam":"#9d9e96","ceiling":"#68767c"},
   {"route":"K2","id":"210","dir":1,"base":"#494548","baseHeight":0.13},
-  {"route":"K2","id":"211","dir":0,"band":"#393838"},
   {"route":"K2","id":"212","dir":-1,"beam":"#bbbcae","ceiling":"#45474a"},
   {"route":"K2","id":"212","dir":1,"bench":"#1c4833","postColor":"#dedacd","base":"#918372","baseHeight":0.78,"floor":"#b4ada8"},
   {"route":"K2","id":"213","dir":-1,"ceiling":"#48504E"},

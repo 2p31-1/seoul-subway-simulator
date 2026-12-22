@@ -4,6 +4,7 @@ import {airportMark,stationFont} from './koreanSigns.ts'
 import {readings} from './signReadings.ts'
 import {linePlaque} from './stations/line-plaques.ts'
 import {secondPhase} from './platform-finish.ts'
+import {elevatedPlaque} from './stations/line2-signs.ts'
 
 export type Ctx=CanvasRenderingContext2D
 export type Panel={
@@ -371,7 +372,8 @@ function greenPlaque(stop:Stop):Panel{
 // Physical dimensions are estimated from wall tiles and neighbouring
 // fittings. Panels without a steel edge use the canvas silhouette.
 export function stationPlaque(line:Line,st:Platform):Panel|undefined{
-  if(st.outside)return line.code==='Kb'?{width:1.74,height:.98,px:1044,py:588,edge:0x34363a,paint:incheonOrange(st.stop)}:undefined
+  if(st.outside)return line.code==='Kb'?{width:1.74,height:.98,px:1044,py:588,edge:0x34363a,paint:incheonOrange(st.stop)}:
+    line.code==='K2'?elevatedPlaque(st.stop):undefined
   if(/^K[5-8]/.test(line.code)&&(wings[st.stop.code]||secondPhase(line.code,st.stop.code)))return wing(line.code,st)
   if(line.code==='K2'&&['208','216','221'].includes(st.stop.code))return greenPlaque(st.stop)
   if(line.code==='K3'||line.code==='K4')return linePlaque(line,st)
