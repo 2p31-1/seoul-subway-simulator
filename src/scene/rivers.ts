@@ -202,7 +202,8 @@ export class Rivers{
   private channels:T.Mesh[]=[]
   private banks:Batch[]=[]
   private events:ReturnType<typeof spans>
-  private current=new Map<number,Batch>()
+  private current=new Map<number,Batch>();
+  *solid(){for(const b of this.current.values())yield b.group}
   private c:Course
   private kit:Surfaces
   private scene:T.Scene

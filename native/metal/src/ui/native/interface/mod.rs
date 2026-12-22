@@ -68,6 +68,9 @@ pub enum Request {
     Depart { ride: bool, pick: Pick, car: &'static str, booking: Option<Booking> },
     /// From the map back to the trip.
     Return,
+    /// Go on with the trip that was cut short, or forget it.
+    GoOn,
+    Forget,
     CancelLoading,
     /// A control of the trip goes down and up. `Tap` comes between them when
     /// the pointer is still there.
@@ -205,6 +208,10 @@ pub struct Interface {
     car: usize,
     booking: Option<Booking>,
     pub prefs: Prefs,
+    /// Announcements can be heard, as far as is known.
+    pub voiced: bool,
+    /// The trip that was cut short.
+    pub saved: Option<start::Saved>,
     screen: Screen,
     /// A trip waits behind the start screen.
     waiting: bool,
@@ -337,6 +344,8 @@ impl Interface {
             car: 0,
             booking: None,
             prefs,
+            voiced: true,
+            saved: None,
             screen: Screen::Start,
             waiting: false,
             open: None,
@@ -478,6 +487,10 @@ impl Interface {
             // These are other rows, also where the pointer is.
             self.entered = None;
         }
+    }
+    /// The car of line 1 with this number leads, if there is one.
+    pub fn lead(&mut self, car: &str) {
+        self.car = LINE_ONE_CARS.iter().position(|c| *c == car).unwrap_or(self.car);
     }
     /// Choose a trip, as the buttons do.
     pub fn choose(&mut self, pick: Pick, center: bool) {
@@ -868,6 +881,7 @@ impl Interface {
                     clock: &words,
                     muted: self.prefs.muted,
                     waiting: self.waiting,
+                    saved: self.saved.as_ref().filter(|_| !self.waiting),
                     map,
                     moving: self.map.moving(),
                     art,
@@ -907,7 +921,7 @@ impl Interface {
                     scroll: offset(Act::Results),
                 }),
                 Open::Settings(scenery) => {
-                    on = self.prefs.on();
+                    on = self.prefs.on(self.voiced);
                     settings = Settings {
                         light: LIGHTS[scenery.light].1,
                         time: &scenery.time,
@@ -2126,6 +2140,8 @@ impl Interface {
                 self.requests.push(request);
             }
             Act::Return => self.requests.push(Request::Return),
+            Act::GoOn => self.requests.push(Request::GoOn),
+            Act::Forget => self.requests.push(Request::Forget),
             Act::CancelLoading => self.requests.push(Request::CancelLoading),
             Act::Find => {
                 let line = Line::default();
@@ -2187,8 +2203,7 @@ impl Interface {
                     (self.ring, self.twin, self.unseen) = (Some(act), 0, true);
                     self.bring_control(act, 0);
                 }
-                let v = self.prefs.toggle(t);
-                *v = !*v;
+                self.prefs.toggle(t, self.voiced);
                 self.requests.push(Request::Prefs);
             }
             _ => (),

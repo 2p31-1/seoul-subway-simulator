@@ -69,6 +69,9 @@ pub enum Act {
     // The start screen.
     /// Back to the trip which waits.
     Return,
+    /// Go on with the trip that was cut short, or forget it.
+    GoOn,
+    Forget,
     /// A numbered line.
     Group(u8),
     /// The panel beside the map, which scrolls.
@@ -140,6 +143,7 @@ pub enum Toggle {
     Assist,
     Lefty,
     OldChime,
+    Captions,
     QuietDerail,
 }
 

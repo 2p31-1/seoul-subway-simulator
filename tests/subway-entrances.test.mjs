@@ -8,12 +8,15 @@ const tile=e=>Math.floor(e.x/176)+','+Math.floor(e.z/176)
 test('Street entrances use one map node per shared exit',()=>{
   const nodes=new Set(),roofs=new Set()
   for(const e of entries){
-    assert.match(e.node,/^\d+$/)
+    // 지도에 쓸 출구가 없는 역의 입구는 추정한 자리라 번호가 없다.
+    const guessed=e.node.startsWith('+')
+    assert.match(e.node,guessed?/^\+\S+( \w+)?$/:/^\d+$/)
+    if(guessed)assert.ok(e.node.split(' ')[0]==='+'+e.station)
     assert.ok(!nodes.has(e.node),e.node)
     nodes.add(e.node)
     roofs.add(e.roof)
     assert.ok(e.station&&e.en)
-    assert.match(e.exit,/^\d+(-\d+)?$/)
+    assert.match(e.exit,guessed?/^$/:/^\d+(-\d+)?$/)
     assert.ok(['granite','glass','tile'].includes(e.wall))
     assert.ok([e.x,e.z,e.yaw,e.width,e.length,e.tint].every(Number.isFinite))
     assert.equal(e.apron.length,4)

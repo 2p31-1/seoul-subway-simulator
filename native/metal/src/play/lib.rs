@@ -22,7 +22,10 @@ use seoul_port::{
         service::{self, Runs},
     },
     session::{Pick, Railway},
-    simulation::{EventName, Mode, Simulation},
+    simulation::{
+        EventName, Mode, Simulation,
+        saved::{Look, Saved, Unfit, when},
+    },
 };
 use seoul_ui::{
     act::Act,
@@ -32,7 +35,7 @@ use seoul_ui::{
     interface::{Event, Interface, Request, View},
     prefs::Prefs,
     sheet::diagram::Run,
-    start::catalog,
+    start::{self, catalog},
     touch::{
         self,
         trip::{self, Glide},
@@ -45,13 +48,16 @@ use std::{collections::HashMap, path::Path, sync::Arc};
 #[derive(Clone)]
 pub enum Order {
     /// Make the scene of a trip. An older scene is of no use any more.
-    Open { ticket: u64, course: Arc<Course>, plan: Arc<Journey>, view: Camera },
+    /// `saved` is where a trip that was cut short begins.
+    Open { ticket: u64, course: Arc<Course>, plan: Arc<Journey>, view: Camera, saved: Option<Box<Simulation>> },
     /// The trip is over: forget its scene.
     Close,
     /// `Event` and `Mix`, for the sound.
     Sound(Effect),
     /// Store the settings.
     Save(String),
+    /// Store the trip to go on with, or that there is none any more.
+    Keep(Option<String>),
     /// The lever of a touch screen has moved to this notch.
     Haptic(i32),
     Fullscreen,
@@ -64,7 +70,8 @@ const MAP_SOURCE: &str = "https://www.openstreetmap.org/copyright";
 pub struct Held {
     pub repeat: bool,
     pub shift: bool,
-    /// Control, command or option.
+    pub control: bool,
+    /// Command or option.
     pub command: bool,
     /// Command, which is for the system and the browser.
     pub system: bool,
@@ -160,6 +167,10 @@ pub struct Session {
     next: Option<(u64, Box<Ride>)>,
     ride: Option<Box<Ride>>,
     ticket: u64,
+    /// The trip that was cut short, or would be now.
+    saved: Option<Saved>,
+    /// The start screen has to tell of it.
+    news: bool,
     meter: Meter,
     /// Milliseconds since 1970.
     wall: f64,
@@ -184,11 +195,58 @@ impl Session {
             next: None,
             ride: None,
             ticket: 0,
+            saved: None,
+            news: false,
             meter: Meter::default(),
             wall: 0.,
             now: 0.,
             orders: Vec::new(),
         })
+    }
+    /// What was stored by `Order::Keep`. Text that cannot be used is thrown
+    /// away.
+    pub fn remember(&mut self, text: &str) {
+        self.saved = Saved::read(text, &self.railway.network);
+        self.news = true;
+        if self.saved.is_none() {
+            self.orders.push(Order::Keep(None));
+        }
+    }
+    fn forget(&mut self) {
+        (self.saved, self.news) = (None, true);
+        self.orders.push(Order::Keep(None));
+    }
+    fn keep(&mut self, look: Look, sim: Option<&Simulation>) {
+        let Some(ride) = &self.ride else { return };
+        let clock = clock(&self.ui.prefs);
+        self.saved = Saved::new(sim.unwrap_or(&ride.game.sim), &ride.pick, look, &clock, self.wall);
+        self.orders.push(Order::Keep(self.saved.as_ref().map(Saved::write)));
+    }
+    /// Go on with the trip that was cut short.
+    fn go_on(&mut self) {
+        let Some(saved) = self.saved.clone() else { return };
+        if self.take_up(&saved).is_err() {
+            self.forget();
+            self.ui.toast("저장한 운행을 이어 갈 수 없습니다.", 3100.);
+        }
+    }
+    fn take_up(&mut self, saved: &Saved) -> Result<(), Unfit> {
+        let runs = match saved.timetable() {
+            Some((key, day)) => Some(self.table(key, day != 0.).map_err(|_| Unfit)?.runs.clone()),
+            None => None,
+        };
+        let pick = saved.pick(runs)?;
+        let preferences = convert::preferences(&self.ui.prefs);
+        let mut game = self.railway.depart(&pick, saved.mode(), preferences, self.wall, None).map_err(|_| Unfit)?;
+        game.resume_from(saved, &clock(&self.ui.prefs), self.wall)?;
+        self.ui.lead(&pick.vehicle);
+        self.select(&pick.key, pick.index, pick.dir);
+        if let Some(train) = &pick.booking {
+            self.book(train);
+        }
+        let sim = game.sim.clone();
+        self.open(game, pick, Some(sim.into()));
+        Ok(())
     }
     pub fn game(&self) -> Option<&Game> {
         self.ride.as_ref().map(|r| &r.game)
@@ -280,17 +338,20 @@ impl Session {
             self.ui.toast("이 역에서는 출발할 수 없습니다.", 3100.);
             return;
         };
+        self.open(game, pick, None);
+    }
+    fn open(&mut self, game: Game, pick: Pick, saved: Option<Box<Simulation>>) {
         self.ticket += 1;
         self.ride = None;
         let ride = Box::new(Ride::new(game, pick, self.wall));
         let sim = &ride.game.sim;
-        let view = Game::first_view(mode);
-        self.orders.push(Order::Open { ticket: self.ticket, course: sim.course.clone(), plan: sim.plan.clone(), view });
+        let view = Game::first_view(sim.mode);
+        self.orders.push(Order::Open { ticket: self.ticket, course: sim.course.clone(), plan: sim.plan.clone(), view, saved });
         self.ui.loading(&title(&ride), "전동차 준비 중");
         self.next = Some((self.ticket, ride));
     }
     fn back(&mut self) {
-        (self.next, self.ride) = (None, None);
+        (self.next, self.ride, self.news) = (None, None, true);
         self.orders.push(Order::Close);
         self.ui.start(None);
     }
@@ -314,7 +375,8 @@ impl Session {
     /// A key went down or up. Text goes to `event`. Returns whether the
     /// interface or the trip took the key.
     pub fn key<S: Scene>(&mut self, scene: Option<&mut S>, press: KeyPress, down: bool) -> bool {
-        let KeyPress { key, command, .. } = press;
+        let KeyPress { key, control, command, .. } = press;
+        let command = command || control;
         let mut scene = scene;
         if !down {
             if let Some(ride) = &mut self.ride {
@@ -361,7 +423,8 @@ impl Session {
     /// A key by its W3C code, as the page takes it: the interface first,
     /// then the trip. Text goes to `event`.
     pub fn press<S: Scene>(&mut self, mut scene: Option<&mut S>, code: &str, down: bool, how: Held) -> bool {
-        let Held { repeat, shift, command, system } = how;
+        let Held { repeat, shift, control, command: other, system } = how;
+        let command = control || other;
         let sheet = self.ui.takes_keys();
         if down
             && (sheet || !command)
@@ -379,11 +442,12 @@ impl Session {
             return false;
         }
         // The sound heeds no other keys.
-        let command = command && (system || code != "KeyM");
+        let sound = code == "KeyM";
+        let (control, command) = (control && !sound, other && (system || !sound));
         // These two only have a meaning after a derailment.
         let fallen = self.game().is_some_and(|g| g.sim.derailment.is_some());
         let key = Key::parse(code).filter(|key| fallen || !matches!(key, Key::Enter | Key::Backspace));
-        key.is_some_and(|key| self.key(scene, KeyPress { key, repeat, shift, command }, down))
+        key.is_some_and(|key| self.key(scene, KeyPress { key, repeat, shift, control, command }, down))
     }
     /// The window is hidden.
     pub fn hide<S: Scene>(&mut self, mut scene: Option<&mut S>) {
@@ -431,6 +495,11 @@ impl Session {
                 self.depart(pick, if ride { Mode::Ride } else { Mode::Drive }, None);
             }
             Request::Return => self.resume(scene),
+            Request::GoOn => self.go_on(),
+            Request::Forget => {
+                self.forget();
+                self.ui.toast("저장한 운행을 지웠습니다.", 3100.);
+            }
             Request::CancelLoading => self.back(),
             Request::Trains { pick, holiday } => {
                 let day = self.day(pick, holiday).map_err(|e| eprintln!("시간표: {e}")).ok();
@@ -519,6 +588,10 @@ impl Session {
                 let finger = 100 + m as u64;
                 if down { game.press_flight(scene, finger, convert::flight(m)) } else { game.pointer_up(finger) }
             }
+            Command::Steer { key, x, y, left, back } => {
+                let wide = |edges: [f32; 4]| edges.map(f64::from);
+                game.steer_flight(100 + key as u64, x.into(), y.into(), wide(left), wide(back));
+            }
             Command::Tap(_) => (),
         }
     }
@@ -532,17 +605,20 @@ impl Session {
         });
         Pick { key, index: pick.stop, dir: pick.way.into(), booking, vehicle: car.into() }
     }
+    fn table(&mut self, code: &str, holiday: bool) -> Result<&Timetable, String> {
+        let key = (code.to_owned(), holiday);
+        if !self.timetables.contains_key(&key) {
+            let runs = self.railway.runs(code, if holiday { 1. } else { 0. })?;
+            let shown = Arc::new(runs.iter().map(|r| convert::run(r)).collect());
+            self.timetables.insert(key.clone(), Timetable { runs, shown });
+        }
+        Ok(&self.timetables[&key])
+    }
     /// Trains which stop at a station.
     fn day(&mut self, pick: catalog::Pick, holiday: bool) -> Result<Arc<Day>, String> {
         let code = self.ui.catalog().routes[pick.route].code.clone();
         let day = if holiday { 1. } else { 0. };
-        let key = (code.clone(), holiday);
-        if !self.timetables.contains_key(&key) {
-            let runs = self.railway.runs(&code, day)?;
-            let shown = Arc::new(runs.iter().map(|r| convert::run(r)).collect());
-            self.timetables.insert(key.clone(), Timetable { runs, shown });
-        }
-        let table = &self.timetables[&key];
+        let table = self.table(&code, holiday)?;
         let places: HashMap<_, _> = table.runs.iter().enumerate().map(|(i, r)| (Arc::as_ptr(r), i)).collect();
         let departures = service::departures(&table.runs, &code, pick.stop, pick.way.into(), day);
         let departures = departures.iter().map(|b| (places[&Arc::as_ptr(&b.run)], b.at)).collect();
@@ -584,6 +660,11 @@ impl Session {
             show.rate = ride.game.rate as u32;
             show.fps.clone_from(&self.meter.text);
             show.score = ride.scored.is_some_and(|at| ride.game.sim.elapsed - at <= 5.);
+        }
+        if std::mem::take(&mut self.news) {
+            let line = |s: &Saved| self.railway.line(&s.key).map_or(String::new(), |l| l.name.clone());
+            let card = |s: &Saved| start::Saved { place: format!("{} {} · {}", line(s), s.bound, s.place()), when: when(s.saved, wall) };
+            self.ui.saved = self.saved.as_ref().map(card);
         }
         let clock = (wall / 1000. + 32400.).rem_euclid(86400.);
         let view = self.ride.as_ref().map(|r| View { journey: &r.journey, trip: &r.trip, scene: &r.show, layer: r.layer() });
@@ -649,6 +730,8 @@ impl Session {
                 let pick = ride.pick.again(&plan);
                 self.depart(pick, mode, None);
             }
+            Effect::Keep(look, sim) => self.keep(look, sim.as_deref()),
+            Effect::Forget => self.forget(),
             Effect::Back => self.back(),
             Effect::Help => self.ui.help(),
             Effect::Settings => self.ui.settings(),
@@ -659,6 +742,10 @@ impl Session {
             }
         }
     }
+}
+/// Which time of day is set, for `Saved`.
+fn clock(p: &Prefs) -> String {
+    format!("{}{}", p.time, p.light)
 }
 fn title(ride: &Ride) -> String {
     let line = &ride.journey.line;

@@ -19,6 +19,11 @@ test('웹 시뮬레이션과 위치·속도가 같다 '+route+' '+station,async(
   const {plan,tracks}=departure(db,route,a.plan.start,dir)
   const b=new Simulation(new Course(plan.line,dir,tracks),plan,'drive')
   for(const key of ['elapsed','stage','position'])b[key]=a[key]
+  // Too fast on a curve, the train derails. The scene works out how long that
+  // takes, and only the game has one.
+  b.events=event=>{
+    if(event==='derail'){const {duration,impacts}=a.derailment;Object.assign(b.derailment,{duration,impacts})}
+  }
   const same=at=>{
     for(const key of ['position','speed','accel','notch','doors','phase','derailRisk','distanceTravelled','autoBraking'])
       assert.equal(a[key],b[key],at+' s '+key)

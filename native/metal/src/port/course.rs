@@ -71,6 +71,8 @@ pub struct Track {
     pub zones: Vec<[f64; 3]>,
     /// Distance, altitude and half length.
     pub profile: Vec<[f64; 3]>,
+    /// The land beside open cuts, distance and level, one list for each leg.
+    pub surface: Vec<Vec<[f64; 2]>>,
     pub water: Option<Vec<[f64; 2]>>,
     /// The other roads at Seongsu, on lines K2 and K2S.
     pub seongsu: Option<Arc<crate::seoul::seongsu::Roads>>,
@@ -441,6 +443,11 @@ impl Course {
         if d - first.d < second.d - d { first } else { second }
     }
     pub fn surface_level(&self, d: f64) -> f64 {
+        if let Some(leg) = self.track.surface.iter().find(|l| d >= l[0][0] && d <= l[l.len() - 1][0]) {
+            let i = leg.partition_point(|p| p[0] < d).max(1);
+            let ([a, y], [b, z]) = (leg[i - 1], leg[i]);
+            return mix(y, z, (d - a) / (b - a));
+        }
         let a = self.before(d);
         let b = &self.stations[a.index + 1];
         mix(a.ground.unwrap_or(0.), b.ground.unwrap_or(0.), clamp((d - a.d) / (b.d - a.d), 0., 1.))

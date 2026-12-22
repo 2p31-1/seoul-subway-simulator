@@ -10,9 +10,13 @@ use crate::seoul::changeover::{ChangeoverState, Notice, Signal, changeover_secti
 use crate::seoul::drive_state::{DriveState, TerminalSignal, derail_limit_at};
 use crate::seoul::dynamics;
 use crate::seoul::terminal::terminal_system;
+use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub mod saved;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Phase {
     Open,
     Closing,
@@ -24,7 +28,8 @@ pub enum Phase {
     Derailed,
     End,
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Mode {
     Ride,
     Drive,
@@ -92,7 +97,8 @@ impl Derailment {
     }
 }
 /// How a stop went.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Arrival {
     pub name: String,
     /// Metres past the marker.

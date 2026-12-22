@@ -32,6 +32,14 @@ pub struct Booked {
     /// Kind of the train: 일반, 급행 or 직통.
     pub kind: String,
 }
+/// A trip that was cut short.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Saved {
+    /// "3호선 오금행 · 옥수 → 압구정"
+    pub place: String,
+    /// "20:41 저장"
+    pub when: String,
+}
 pub struct Start<'a> {
     pub catalog: &'a Catalog,
     pub pick: Pick,
@@ -48,6 +56,7 @@ pub struct Start<'a> {
     pub muted: bool,
     /// A trip waits for the player.
     pub waiting: bool,
+    pub saved: Option<&'a Saved>,
     pub map: Option<(Image, u64)>,
     /// The map follows a finger or the wheel.
     pub moving: bool,
@@ -172,12 +181,13 @@ pub fn map_place(tree: &Tree<Act>) -> Option<([f32; 4], Vec<[f64; 4]>)> {
     let find = |act: Act| tree.nodes.iter().find(|n| n.action == Some(act));
     let map = find(Act::Plan)?.area();
     let zoom = &tree.nodes[find(Act::ZoomIn)?.parent];
-    let controls = [find(Act::Find)?, zoom, find(Act::Credit)?].map(|n| {
+    let saved = find(Act::GoOn).map(|n| &tree.nodes[n.parent]);
+    let controls = [find(Act::Find)?, zoom, find(Act::Credit)?].into_iter().chain(saved).map(|n| {
         let [x, y, w, h] = n.area().map(f64::from);
         let (x, y) = (x - f64::from(map[0]), y - f64::from(map[1]));
         [x, y, x + w, y + h]
     });
-    Some((map, controls.to_vec()))
+    Some((map, controls.collect()))
 }
 const CREDIT: &str = "© OpenStreetMap contributors";
 
@@ -550,9 +560,52 @@ fn map(ui: &mut Ui<Act>, s: &Start, space: &Space) {
         });
     }
     ui.tree.leave(zoom);
+    if let Some(saved) = s.saved {
+        go_on(ui, saved, small);
+    }
     let credit = BLOCK.pad(sides(5., 9.)).fill(css("#0e1825d9"));
     ui.control(Act::Credit, true, credit.absolute_at([Auto, Px(0.), Px(0.), Auto]), |ui| {
         ui.text(BLOCK.text(say(10., 400., css("#9db0c3"))).nowrap(), CREDIT);
     });
     ui.tree.leave(at);
+}
+
+/// A trip that was cut short, over the lower edge of the map.
+fn go_on(ui: &mut Ui<Act>, saved: &Saved, small: bool) {
+    const PARTS: [Track; 2] = [Track::Fraction(1.), Track::Size(Auto)];
+    let shadow = [Shadow::drop(6., 24., css("#0008")), Shadow::NONE];
+    let card = Style { shadow, overflow: Overflow::Hidden, ..BLOCK.gaps(1.).round(14.) };
+    // As wide as the map allows beside its buttons.
+    let card = if small {
+        Style { max: [Px(380.), Auto], ..card.absolute_at([Auto, Px(8.), Px(26.), Px(8.)]) }
+    } else {
+        Style { max: [Px(380.), Auto], ..card.absolute_at([Auto, Px(82.), Px(36.), Px(22.)]) }
+    };
+    let card = ui.tree.enter(card);
+    let ink = css("#122116");
+    let h = ui.over(Act::GoOn);
+    let lit = |c: Color, over: f32| {
+        let [r, g, b, a] = c.0;
+        let k = 1. + 0.08 * over;
+        Color([(r * k).min(1.), (g * k).min(1.), (b * k).min(1.), a])
+    };
+    let button = Style { min: [Px(0.), Auto], ..ROW.flexible(1.) }.fill(lit(LIME, h));
+    let button = if small { button.gaps(10.).pad(sides(8., 12.)) } else { button.gaps(12.).pad(sides(12., 16.)) };
+    let (title, place) = if small { (15., 12.) } else { (16., 13.) };
+    let ink = lit(ink, h);
+    ui.control(Act::GoOn, true, button, |ui| {
+        ui.icon(icons::PLAY, 22., ink);
+        let words = Style { columns: &PARTS, gap: [8., 4.], align: Align::Baseline, min: [Px(0.), Auto], ..BLOCK.flexible(1.) };
+        ui.add(words, |ui| {
+            ui.say(say(title, 800., ink), "계속하기");
+            ui.text(BLOCK.text(say(11., 600., ink)).nowrap(), &saved.when);
+            let line = Style { at_column: WHOLE, ellipsis: true, overflow: Overflow::Hidden, min: [Px(0.), Auto], ..BLOCK };
+            ui.text(line.text(say(place, 600., ink)).nowrap(), &saved.place);
+        });
+    });
+    let h = ui.over(Act::Forget);
+    ui.control(Act::Forget, true, MIDDLE.width(44.).fixed().fill(lit(css("#273749"), h)), |ui| {
+        ui.icon(icons::X, 18., lit(css("#d0dbe9"), h));
+    });
+    ui.tree.leave(card);
 }

@@ -13,7 +13,7 @@
 mod pose;
 
 use pose::{Pose, Posed};
-use seoul_port::scene::glide::Controls;
+use seoul_port::scene::person::Controls;
 use seoul_port::seoul::city::set_source_dir;
 use seoul_render::{scene::Renderer, warm};
 use serde::Deserialize;
@@ -114,13 +114,10 @@ fn play(scene: &Scene, pose: &Pose, renderer: &mut Renderer) -> Result<Vec<Strin
         renderer.settle();
         posed.draw(renderer, SIZE);
     }
-    let key = |name: &str| f64::from(u8::from(scene.hold.iter().any(|k| k == name)));
-    let held = Controls {
-        forward: key("forward") - key("back"),
-        lateral: key("right") - key("left"),
-        lift: key("up") - key("down"),
-        fast: key("fast") > 0.,
-    };
+    let key = |name: &str| scene.hold.iter().any(|k| k == name);
+    let [forward, back, left, right] = ["forward", "back", "left", "right"].map(key);
+    let [up, down, fast, crouch] = ["up", "down", "fast", "crouch"].map(key);
+    let held = Controls { forward, back, left, right, up, down, fast, crouch };
     for i in 1..=scene.steps {
         for act in scene.acts.iter().filter(|a| a.step == i) {
             let sim = &mut posed.sim;

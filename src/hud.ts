@@ -1,6 +1,6 @@
 import {formatTime} from './seoul/service.ts'
 import {DriveGuide,type GuideReading} from './seoul/drive-guide.ts'
-import type {Glide} from './scene/glide.ts'
+import type {Person} from './scene/person.ts'
 import type {CameraType} from './game.ts'
 import {icon,action,badge,escape,basis,$,all,prefs,savePrefs,identityNotice,operatorLabel,type Icon} from './ui.ts'
 import {displayCode} from './identity.ts'
@@ -17,24 +17,33 @@ export const views:[CameraType,string,string,Icon][]=[
 /** Where a derailment can be watched from, with the keys. */
 export const incidentViews:[CameraType,string,string,Icon,string][]=[
   ['exterior','추적','Chase','TrainFront','5'],['side','측면','Side','Eye','1'],['top','위에서','Above','ChevronsDown','7'],
-  ['cab','운전실','Cab','Gauge','2'],['passenger','객실','Interior','Armchair','3'],['drone','드론','Drone','Drone','8'],['free','자유','Free','Move','9']
+  ['cab','운전실','Cab','Gauge','2'],['passenger','객실','Interior','Armchair','3'],['drone','드론','Drone','Drone','8'],['free','걷기','Walk','Move','9']
 ]
 function flightControls(key:CameraType){
-  const drone=key==='drone',glide=key==='glide'
+  const drone=key==='drone',air=key==='glide'
   const button=(action:string,key:string,label:string,ic:Icon)=>
-    `<button type="button" data-flight="${action}" title="${label} (${key})">${icon(ic,18)}${label}</button>`
-  return `${glide?'<div id="glide-stats"><b>비행</b><span id="air-speed"></span><span id="air-height"></span><span id="air-boost"></span></div>':''}
-    <div class="flight-keys">${glide?'W/S 가속·감속 · A/D 선회 · 마우스 조향':drone?'W/S·휠 거리 조절 · A/D·드래그 회전':'WASD 이동 · 드래그 회전 · 휠 화각'}
-    <br>E 상승 · Q 하강 · Shift ${glide?'추진':'가속'} · R 초기화</div>
+    `<button type="button" data-flight="${action}" title="${label} (${key})" aria-label="${label}">${icon(ic,18)}${label}</button>`
+  if(drone)return `<div class="flight-keys">W/S·휠 거리 조절 · A/D·드래그 회전<br>E 상승 · Q 하강 · Shift 가속 · R 초기화</div>
     <div class="flight-pad">
-      ${button('left','A',drone?'좌회전':'왼쪽','ChevronLeft')}
-      ${button('forward','W',glide?'가속':drone?'가까이':'전진',drone?'Plus':'ChevronUp')}
-      ${button('back','S',glide?'감속':drone?'멀리':'후진',drone?'Minus':'ChevronDown')}
-      ${button('right','D',drone?'우회전':'오른쪽','ChevronRight')}
+      ${button('left','A','좌회전','ChevronLeft')}
+      ${button('forward','W','가까이','Plus')}
+      ${button('back','S','멀리','Minus')}
+      ${button('right','D','우회전','ChevronRight')}
       ${button('up','E','상승','ChevronsUp')}
       ${button('down','Q','하강','ChevronsDown')}
-      ${glide?button('fast','Shift','추진','Zap'):''}
       ${button('reset','R','초기화','RotateCcw')}
+    </div>`
+  return `${air?'<div id="glide-stats"><b>날기</b><span id="air-speed"></span><span id="air-height"></span></div>':''}
+    <div class="flight-keys">${air?'WASD 이동 · W 두 번 빠르게 · 드래그·Y 시선<br>Space 상승, 두 번 걷기 · Shift 하강 · R 초기화'
+      :'WASD 이동 · W 두 번 달리기 · 드래그·Y 시선<br>Space 점프, 두 번 날기 · Shift 웅크리기 · R 초기화'}</div>
+    <div class="flight-pad person">
+      ${button('left','A','왼쪽','ChevronLeft')}
+      ${button('forward','W','앞으로','ChevronUp')}
+      ${button('back','S','뒤로','ChevronDown')}
+      ${button('right','D','오른쪽','ChevronRight')}
+      ${button('crouch','Shift',air?'계속 하강':'웅크리기','Minus')}
+      ${button('reset','R','초기화','RotateCcw')}
+      <div class="flight-jump">${button('up','Space',air?'상승':'점프','ChevronsUp')}${air?button('down','Shift','하강','ChevronsDown'):''}</div>
     </div>`
 }
 function verticalProfile(sim:Simulation){
@@ -124,6 +133,8 @@ export class Hud {
   private frames=0
   private powerKey='↑'
   private brakeKey='↓'
+  /** None on foot and in the air, where Space jumps. */
+  private doorKey='Space'
   hidden=false
   touch?:TouchHud
   private handle?:HandleHost
@@ -204,8 +215,8 @@ export class Hud {
               `<button type="button" data-view="${key}" aria-label="${tr(ja+'視点',en+' view')}" title="${tr(ja+'（'+(i+1)+'）',en+' ('+(i+(seoul?2:1))+')')}">${icon(ic,17)}<span>${tr(ja,en)}</span></button>`
             ).join('')}${/^K[2-8]/.test(this.sim.plan.line.code)?`<button id="desk-view" data-act="dispatch" title="열차 위치·시각표 (7)" aria-label="열차 위치·시각표">${icon('LocateFixed',17)}<span>열차 위치</span></button>`:''}
             ${seoul?`<button type="button" data-view="drone" title="드론 시점 (8)" aria-label="드론 시점">${icon('Drone',17)}<span>드론</span></button>
-              <button type="button" data-view="free" title="자유 시점 (9)" aria-label="자유 시점">${icon('Move',17)}<span>자유</span></button>
-              <button type="button" data-view="glide" title="비행 모드 (0)" aria-label="비행 모드">${icon('Navigation',17)}<span>비행</span></button>`:''}
+              <button type="button" data-view="free" title="걷기 (9)" aria-label="걷기">${icon('Move',17)}<span>걷기</span></button>
+              <button type="button" data-view="glide" title="날기 (0)" aria-label="날기">${icon('Navigation',17)}<span>날기</span></button>`:''}
             </div>
           </div>
           <div class="console glass">
@@ -306,10 +317,9 @@ export class Hud {
     this.view(...this.shown)
     return true
   }
-  gliding(g:Glide){
+  gliding(g:Person){
     this.put('air-speed',Math.round(g.speed*3.6)+' km/h')
     this.put('air-height','지상 '+Math.round(g.height)+' m')
-    this.put('air-boost',(g.boosting?'추진 중 ':'추진 ')+Math.round(g.boost*100)+'%')
   }
   view(key:CameraType,car=0,sitting=false){
     this.shown=[key,car,sitting]
@@ -317,7 +327,8 @@ export class Hud {
     all('[data-view]',this.root).forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===key)))
     const pad=this.root.querySelector<HTMLElement>('#incident-tools .flight-pad')
     if(pad){
-      pad.hidden=!touchScreen()||key!=='drone'&&key!=='free'
+      pad.hidden=!touchScreen()||key!=='drone'&&key!=='free'&&key!=='glide'
+      pad.classList.toggle('person',key!=='drone')
       pad.innerHTML=pad.hidden?'':(new DOMParser().parseFromString(flightControls(key),'text/html').querySelector('.flight-pad')?.innerHTML??'')
     }
     const flight=this.root.querySelector<HTMLElement>('#flight')
@@ -325,13 +336,14 @@ export class Hud {
       flight.hidden=key!=='drone'&&key!=='free'&&key!=='glide'
       this.powerKey=this.touch?'역행':flight.hidden?'W':'Z'
       this.brakeKey=flight.hidden?'S':'마침표'
+      this.doorKey=key==='free'||key==='glide'?'':'Space'
       if(!this.touch){
         $('[data-act=power]',this.root).title='가속 ('+this.powerKey+')'
         $('[data-act=brake]',this.root).title='제동 ('+this.brakeKey+')'
       }
       if(!flight.hidden&&flight.dataset.camera!==key){
         flight.dataset.camera=key
-        for(const id of ['air-speed','air-height','air-boost'])this.text.delete(id)
+        for(const id of ['air-speed','air-height'])this.text.delete(id)
         flight.innerHTML=flightControls(key)
       }
     }
@@ -505,7 +517,7 @@ export class Hud {
       sim.phase==='driving'&&sim.speed<.035&&d<20?tr('停止位置まで '+d.toFixed(1)+' m',Math.abs(d).toFixed(1)+(d<0?' m past the stop marker':' m to the stop marker')):
       brake?tr('ブレーキ　目安 '+ideal+' km/h','Brake to '+ideal+' km/h'):timing
     const departureKey=blocked?(changeover.canSwitchPower?'J':'K'):this.powerKey
-    const kbd=this.touch?'':direction?direction.key:auto?'':sim.phase==='open'||sim.phase==='stopped'?'Space':sim.phase==='closed'?departureKey:brake?this.brakeKey:''
+    const kbd=this.touch?'':direction?direction.key:auto?'':sim.phase==='open'||sim.phase==='stopped'?this.doorKey:sim.phase==='closed'?departureKey:brake?this.brakeKey:''
     const hint=$('#hint')
     hint.hidden=!cue
     hint.classList.toggle('timing',cue===timing)
@@ -560,7 +572,7 @@ export class Hud {
         button.disabled=!correction&&!['open','closed','stopped'].includes(sim.phase)
         const label=correction?tr('停止位置を修正','Adjust stop'):sim.phase==='open'?tr('ドアを閉める','Close doors'):sim.phase==='driving'||missed?tr('ドア閉鎖中','Doors locked'):
           sim.phase==='closing'?tr('閉扉中','Closing doors'):sim.phase==='opening'?tr('開扉中','Opening doors'):tr('ドアを開ける','Open doors')
-        button.title=button.disabled?label:label+tr('（Space）',' (Space)')
+        button.title=button.disabled?label:label+(this.doorKey&&tr('（Space）',' (Space)'))
         button.innerHTML=icon(correction?'RotateCcw':sim.phase==='open'?'DoorClosed':'DoorOpen',16)+label
         all<HTMLButtonElement>('.keys-drive button,[data-act=emergency]').forEach(b=>b.disabled=!available)
         if(inhibitPower)$<HTMLButtonElement>('[data-act=power]').disabled=true

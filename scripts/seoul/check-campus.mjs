@@ -32,8 +32,7 @@ try{
   await page.screenshot({path:`${dir}/hanyang-front-${light}-${direction}.jpg`,quality:92})
   await page.keyboard.press('9')
   await page.waitForFunction(()=>window.fly.world.mode==='free')
-  // The normal free camera stays above the terrain. Hold its pose for
-  // interior inspections below the campus, without changing the game.
+  // Hold the camera where it is put. Nobody could stand there.
   await page.evaluate(()=>{window.fly.world.flight.update=()=>{}})
   await page.addStyleTag({content:'body *:not(canvas):not(:has(canvas)){visibility:hidden!important}'})
   for(const [id,...pos] of [
@@ -51,7 +50,7 @@ try{
     await page.evaluate(([x,y,z,yaw,pitch])=>{
       const {flight}=window.fly.world
       flight.position.set(x,y,z)
-      Object.assign(flight,{yaw,pitch})
+      Object.assign(flight.person,{yaw,pitch})
     },pos)
     await page.waitForFunction(([x,y,z])=>{
       const {camera,renderer}=window.fly.world
