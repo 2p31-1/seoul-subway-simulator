@@ -387,7 +387,12 @@ export function formDado(b:Batch,form:Form,a:number,z:number,x:number,s:number,f
 
 /** Patterned stones or two bands of coloured stone, laid over the paving. */
 export function formFloor(b:Batch,form:Form,a:number,z:number,left:number,right:number,f:number,inset:[number,number],stairs?:Room['stairs'],posts?:[number,number]){
-  if(form.stripe!==undefined)for(const t of [.36,.66]){
+  const lo=left+inset[0],hi=right-inset[1]
+  if(form.stripe!==undefined&&form.floor==='clay'){
+    // White joints beside both rows of columns and across at each bay.
+    for(const x of [left+1.95,right-1.95])b.sweep('paving',a,z,[[x-.06,f+.011],[x+.06,f+.011]],form.stripe,finishPitch.paving,1.55)
+    for(let d=a+1.55;d<z-.5;d+=3.1)b.sweep('paving',d-.05,d+.05,[[lo,f+.012],[hi,f+.012]],form.stripe,finishPitch.paving,1.55)
+  }else if(form.stripe!==undefined)for(const t of [.36,.66]){
     const x=left+(right-left)*t
     b.sweep('paving',a,z,[[x-.2,f+.004],[x+.2,f+.004]],form.stripe,finishPitch.paving,1.55)
   }
@@ -396,7 +401,6 @@ export function formFloor(b:Batch,form:Form,a:number,z:number,left:number,right:
     const x=left+(right-left)*(i%2?.36:.66)
     b.sweep('paving',d-.2,d+.2,[[x-.6,f+.004],[x+.6,f+.004]],form.bars,finishPitch.paving,1.55)
   }
-  const lo=left+inset[0],hi=right-inset[1]
   // Pale studs guide along the platform, down the middle of an island or
   // between the doors and the row of columns.
   if(form.lane!==undefined){
