@@ -93,6 +93,10 @@ for(const dir of [1,-1]){
         assert.deepEqual([...keys(false)],[paired?model.labels.nameFor(!!i,i===1):model.labels.nameFor(false)],id)
         assert.deepEqual([...keys(true)],[paired?model.labels.nameFor(!!i,i===0):model.labels.nameFor(true)],id)
       }
+      // The eastern platform of Dongmak is out of use: posts, no doors.
+      const beyond=poles.filter(([,,x,,r])=>r>.5&&(x<-5||x>gapAt(c,st.d)+5))
+      assert.equal(beyond.length>0,id==='I132',id)
+      assert.ok(beyond.every(p=>(p[2]>0)===(dir>0)),id)
       if(paired)for(const s of [-1,1]){
         const d=st.d+s*(st.half+190),[u,v]=sideRoads(c,d)
         assert.ok(Math.abs(u)<.05&&Math.abs(v-gapAt(c,d))<.05,id)

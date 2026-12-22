@@ -1,7 +1,7 @@
 import type {Platform} from '../../course.ts'
 import {HALF,PI,type Batch} from '../geometry.ts'
 import {railFoot} from '../rail-ground.ts'
-import {exitBoards} from './grand-park.ts'
+import {exitBoards,forecourt} from './grand-park.ts'
 import {stone} from './incheon2.ts'
 
 // Side passages of Geombawi Station, from Naver blog views of its four
@@ -85,8 +85,8 @@ export function geombawiPassages(b:Batch,st:Platform,c:number){
     b.rod('paint',p(lamp,q,base),p(lamp,q,base+4.6),.06,dark);b.rod('paint',p(lamp,q,base),p(lamp,q,base+.7),.12,dark)
     b.rod('paint',p(lamp,q,base+4.5),p(lamp-s*.75,q,base+4.75),.035,dark)
     for(const [y,w] of [[4.32,.24],[4.46,.34],[4.6,.24]] as const)box('base',lamp-s*.75,q,base+y,w,.14,w,0xe9ece8)
-    if(exit!=='1')continue
-    // Exit 1 is absent from the map, so its pillar belongs to the stairs.
+    forecourt(b,p,ground,to,to+s*4.5,u-2.6,u+2.6)
+    // The numbered pillar at the foot of the flight.
     const [,post]=exitBoards(b,'검바위','Geombawi',exit),t=to+s*1.4,e=u-2.1,g=ground(t,e)
     box('steel',t,e,g+1.95,.42,3.9,.42,0x8b8e90)
     for(const k of [-1,1]){
