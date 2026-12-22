@@ -112,7 +112,6 @@ export function maglevStation(s:Shed,stairs:(x:number)=>void,bench:(d:number,x:n
       crossBoard(b,i?labels.platform:labels.led,d,m-k*.25,f+2.75,2.2,.46,roofHeight(s,m)-.3)
       bench(d,wall-k*1.05,-k)
     }
-    crossBoard(b,labels.exit,st.d-8,m,f+2.6,1.9,.475,roofHeight(s,m)-.3)
     // The name plate hangs on the glazing and faces the train.
     for(const t of [-11.4,0,11.4]){
       const d=st.d+t,x=wall-k*.82
