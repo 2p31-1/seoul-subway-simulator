@@ -56,6 +56,24 @@ type Crown=[x:number,y:number,z:number,height:number,width:number,seed:number]
 type Surface=T.Mesh<T.PlaneGeometry,T.MeshStandardMaterial>
 const size=4096
 const key=(x:number,z:number)=>x+','+z
+// Trees, banks and columns ask about points a few metres apart, so keep the
+// few rows of a tile which reach each 16 m square. Rows never change once a
+// line is open.
+const close=6,nearby=new WeakMap<number[][],Map<number,number[][]>>(),none:number[][]=[]
+function near(rows:number[][],x:number,z:number){
+  let squares=nearby.get(rows)
+  if(!squares)nearby.set(rows,squares=new Map())
+  const i=Math.floor(x/16),j=Math.floor(z/16),id=i*65536+j
+  let list=squares.get(id)
+  if(!list){
+    list=rows.filter(([a,b,u,v,w=4])=>{
+      const r=w*.5+close+.01
+      return Math.min(a,u)-r<i*16+16&&Math.max(a,u)+r>i*16&&Math.min(b,v)-r<j*16+16&&Math.max(b,v)+r>j*16
+    })
+    squares.set(id,list=list.length?list:none)
+  }
+  return list
+}
 // Jamsil, Dongho and Dongjak already include the two roadways
 // in seoulBridge. Generic OSM road heights would draw another deck below.
 // Keep crossing streets, ramps and the original shared map for other lines.
@@ -521,7 +539,7 @@ export class SeoulLand{
         const k=key(i,j)
         for(const rows of [this.roads[k],this.yards[k]]){
           if(!rows)continue
-          for(const row of rows){
+          for(const row of radius<=close?near(rows,x,z):rows){
             const [a,b,u,v,w=4]=row
             if(ignorePaths&&!row[6]&&campusLinks.has(row))continue
             const dx=u-a,dz=v-b
