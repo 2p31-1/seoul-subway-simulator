@@ -9,9 +9,9 @@ import rows from '../../seoul/platform-form.json' with {type:'json'}
 // flat room. Heights are above the platform, estimated from photographs
 // against 2.1 m screen-door leaves. Sources in docs/seoul-platform-form.md.
 export type Ceiling='flat'|'beams'|'gable'|'raised'|'vault'|'scoop'|'cove'|'cavern'
-export type Floor='checker'|'fan'|'patch'|'clay'|'spot'|'slate'|'marble'|'grid'
-type Row={route:string,ids:string[],ceiling?:Ceiling,panel?:string,inner?:string,floor?:Floor,dado?:string,dadoHeight?:number,dadoStone?:'marble',lamps?:'cone',height?:number,rise?:number,stripe?:string,cross?:string,course?:string,lane?:string,stud?:string,studRows?:boolean,ladder?:string,slabs?:string,girder?:string,girderPitch?:number,crossWidth?:number,crossPitch?:number,upper?:string,skirt?:string,pier?:string,pierLow?:string,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:string,band?:string,core?:string,coreShape?:'bore',between?:string,ribs?:string,bars?:string}
-export type Form=Readonly<{ceiling?:Ceiling,panel?:number,inner?:number,floor?:Floor,dado?:number,dadoHeight:number,dadoStone?:'marble',lamps?:'cone',height:number,rise?:number,stripe?:number,cross?:number,course?:number,lane?:number,stud?:number,studRows?:boolean,ladder?:number,slabs?:number,girder?:number,girderPitch:number,crossWidth:number,crossPitch:number,upper?:number,skirt?:number,pier?:number,pierLow?:number,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:number,band?:number,core?:number,coreShape?:'bore',between?:number,ribs?:number,bars?:number,glow:number}>
+export type Floor='checker'|'fan'|'patch'|'clay'|'spot'|'slate'|'marble'|'grid'|'lattice'
+type Row={route:string,ids:string[],ceiling?:Ceiling,panel?:string,inner?:string,floor?:Floor,dado?:string,dadoHeight?:number,dadoStone?:'marble',lamps?:'cone',height?:number,rise?:number,stripe?:string,cross?:string,course?:string,lane?:string,stud?:string,studRows?:boolean,ladder?:string,slabs?:string,girder?:string,girderPitch?:number,crossWidth?:number,crossPitch?:number,upper?:string,skirt?:string,pier?:string,pierLow?:string,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:string,band?:string,core?:string,coreShape?:'bore',between?:string,ribs?:string,bars?:string,pad?:string}
+export type Form=Readonly<{ceiling?:Ceiling,panel?:number,inner?:number,floor?:Floor,dado?:number,dadoHeight:number,dadoStone?:'marble',lamps?:'cone',height:number,rise?:number,stripe?:number,cross?:number,course?:number,lane?:number,stud?:number,studRows?:boolean,ladder?:number,slabs?:number,girder?:number,girderPitch:number,crossWidth:number,crossPitch:number,upper?:number,skirt?:number,pier?:number,pierLow?:number,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:number,band?:number,core?:number,coreShape?:'bore',between?:number,ribs?:number,bars?:number,pad?:number,glow:number}>
 const hex=(s?:string)=>s===undefined?undefined:parseInt(s.slice(1),16)
 const merged=new Map<string,Row>()
 for(const r of rows as Row[])for(const id of r.ids)merged.set(r.route+'/'+id,{...merged.get(r.route+'/'+id),...r})
@@ -19,7 +19,7 @@ const forms=new Map<string,Form>()
 for(const [key,r] of merged)forms.set(key,{
   ceiling:r.ceiling,panel:hex(r.panel),inner:hex(r.inner),floor:r.floor,dado:hex(r.dado),dadoHeight:r.dadoHeight??1.1,dadoStone:r.dadoStone,lamps:r.lamps,height:r.height??3.3,rise:r.rise,
   stripe:hex(r.stripe),cross:hex(r.cross),course:hex(r.course),lane:hex(r.lane),stud:hex(r.stud),studRows:r.studRows,ladder:hex(r.ladder),slabs:hex(r.slabs),girder:hex(r.girder),girderPitch:r.girderPitch??5.6,crossWidth:r.crossWidth??.3,crossPitch:r.crossPitch??8.4,upper:hex(r.upper),
-  skirt:hex(r.skirt),pier:hex(r.pier),pierLow:hex(r.pierLow),pierShape:r.pierShape,outer:r.outer,outerTop:hex(r.outerTop),band:hex(r.band),core:hex(r.core),coreShape:r.coreShape,between:hex(r.between),ribs:hex(r.ribs),bars:hex(r.bars),
+  skirt:hex(r.skirt),pier:hex(r.pier),pierLow:hex(r.pierLow),pierShape:r.pierShape,outer:r.outer,outerTop:hex(r.outerTop),band:hex(r.band),core:hex(r.core),coreShape:r.coreShape,between:hex(r.between),ribs:hex(r.ribs),bars:hex(r.bars),pad:hex(r.pad),
   // Lines 7 and 8 were surveyed from lit ceilings. The scene lamps point
   // down and leave these colours at about a fifth of the photographs.
   glow:/^K[78]\//.test(key)?2.4:1
@@ -29,10 +29,11 @@ export function platformForm(route:string,id:string){return forms.get(route.repl
 
 /** Repeat of each floor pattern in metres: 0.4 m black and white stones,
  * fans of small setts 0.6 m across, 0.3 m clay tiles with odd patches,
- * plain yellow-brown clay, pale 0.4 m stones with a few black ones, and
- * dark 0.3 × 0.6 m slabs laid aslant in running bond. */
-const floorPitch={checker:1.6,fan:1.2,patch:4.8,clay:2.4,spot:4.8,slate:1.2*Math.SQRT2} as const
-export const formKeys=['floor-checker','floor-fan','floor-patch','floor-clay','floor-spot','floor-slate']
+ * plain yellow-brown clay, pale 0.4 m stones with a few black ones, dark
+ * 0.3 × 0.6 m slabs laid aslant in running bond, and 0.2 m pink tiles in
+ * fours between single rows of grey stone. */
+const floorPitch={checker:1.6,fan:1.2,patch:4.8,clay:2.4,spot:4.8,slate:1.2*Math.SQRT2,lattice:2} as const
+export const formKeys=['floor-checker','floor-fan','floor-patch','floor-clay','floor-spot','floor-slate','floor-lattice']
 const drawFloor:Record<keyof typeof floorPitch,(c:CanvasRenderingContext2D,rng:()=>number)=>void>={
   checker(c){
     c.fillStyle='#77746f';c.fillRect(0,0,512,512)
@@ -89,6 +90,14 @@ const drawFloor:Record<keyof typeof floorPitch,(c:CanvasRenderingContext2D,rng:(
     }
     c.restore()
     for(let n=0;n<2600;n++){c.fillStyle=n%2?'#8b8e9030':'#3b3e4030';c.fillRect(rng()*512,rng()*512,2+rng()*9,1.4)}
+  },
+  lattice(c,rng){
+    c.fillStyle='#7d6c62';c.fillRect(0,0,512,512)
+    const size=512/10
+    for(let i=0;i<10;i++)for(let j=0;j<10;j++){
+      c.fillStyle=i%5===4||j%5===4?['#6f6862','#77706a'][(i+j)%2]:['#c9aca0','#c3a497','#cdb2a6'][Math.floor(rng()*3)]
+      c.fillRect(i*size+1,j*size+1,size-2,size-2)
+    }
   },
   spot(c,rng){
     c.fillStyle='#8a867e';c.fillRect(0,0,512,512)
@@ -292,26 +301,30 @@ export function formCeiling(b:Batch,form:Form,r:Room){
       slats(e-o*.62,top-.12)
     }
     if(form.ceiling==='gable'){
-      const rise=Math.min(1.2,(q-l)*.42)
+      const rise=form.rise??Math.min(1.2,(q-l)*.42)
       for(const o of [-1,1]){
         const e=o<0?l:q,p:ProfilePoint[]=[[e,h,.6],[e,h+.22,.82],[mid,h+.22+rise,1.05]]
         plane(p,inner);seams([p[1],p[2]],2.8)
-        b.sweep('steel',a,z,[[e-o*.28,h+.02],[e-o*.05,h-.03],[e,h+.06]],0xc2c5c3)
+        if(form.rise===undefined)b.sweep('steel',a,z,[[e-o*.28,h+.02],[e-o*.05,h-.03],[e,h+.06]],0xc2c5c3)
         // Tubes climb the slope, end to end, between the ribs.
-        lamps(d=>{
+        // A shallow gable has one row along its foot instead.
+        if(form.rise!==undefined)lamps(d=>b.box('lamp',d,e+o*.3,h-.012,.16,.03,1.36,0xe8f0ff),1.4)
+        else lamps(d=>{
           for(const [u,v] of [[.12,.45],[.53,.86]]){
             const at=(t:number)=>b.coord(d+1.4,e+(mid-e)*t,h+.22+rise*t-.07)
             b.rod('lamp',at(u),at(v),.03,0xeef2ff,.17)
           }
         },2.8)
       }
-      b.sweep('steel',a,z,[[mid-.16,h+rise+.13],[mid,h+rise+.04],[mid+.16,h+rise+.13]],0xd6d7d3)
+      if(form.rise===undefined)b.sweep('steel',a,z,[[mid-.16,h+rise+.13],[mid,h+rise+.04],[mid+.16,h+rise+.13]],0xd6d7d3)
     }else if(form.ceiling==='raised'||form.ceiling==='vault'){
       const vault=form.ceiling==='vault',half=(q-l)/2,flat=vault?0:half*.34,top=form.rise??Math.min(1.35,half*.92),points:ProfilePoint[]=[]
       // Hidden tubes behind the lip wash the curve from below.
       for(const o of [-1,1]){
         const e=o<0?l:q
-        b.sweep('steel',a,z,[[e,h,.9],[e-o*.02,h-.09],[e-o*.34,h-.05],[e-o*.34,h+.14]],vault?0x8b8a86:0xb1ada4)
+        // A shallow vault without hidden tubes only has a slim trim.
+        if(form.rise!==undefined)b.sweep('base',a,z,[[e+o*.06,h-.004,1.02],[e-o*.03,h-.03,1.02],[e-o*.03,h+.06,1.02]],panel,1,4.2)
+        else b.sweep('steel',a,z,[[e,h,.9],[e-o*.02,h-.09],[e-o*.34,h-.05],[e-o*.34,h+.14]],vault?0x8b8a86:0xb1ada4)
         if(form.rise===undefined)b.sweep('strip',a,z,[[e-o*.12,h+.12],[e-o*.3,h+.12]],vault?0xfff1d6:0xffe58c)
       }
       for(let i=0;i<=16;i++){

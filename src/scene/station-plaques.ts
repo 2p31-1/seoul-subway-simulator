@@ -281,7 +281,7 @@ function wing(route:string,st:Platform):Panel{
   if(stop.code==='618')bands.push([2.878,.102,0x167fbc],[2.81,.033,0x064dca])
   else if(strip!==line)bands.push([2.86,.138,parseInt(strip.slice(1),16)])
   // Joints of square and upright tiles are already in the wall finish.
-  const panels:Panel['panels']=wall?wall.panels&&wall.panels[1]>4?undefined:wall.panels:!wings[stop.code]||stop.code==='523'||stop.code==='810'?undefined:
+  const panels:Panel['panels']=wall?wall.panels&&wall.panels[1]>4?undefined:wall.panels:!wings[stop.code]||/^(523|540|810)$/.test(stop.code)?undefined:
     stop.code==='526'?[.55,6,0xe4dfd8]:[.69,5,0xe6e5df]
   return {width:4.32,height:2.07,px:1536,py:736,bands,panels,enamel:true,paint(p,side,prev,next){
     if(strip!==line){
@@ -690,6 +690,8 @@ export function stationPlaque(line:Line,st:Platform):Panel|undefined{
     if(n>756)return routeBoard(st.stop,'#67702c',n<760?0x67702c:0x24241f)
   }
   if(line.code==='K8'&&+st.stop.code<810)return st.stop.code==='809'?routeBoard(st.stop,'#ad1858',0x454b4b,1.2,.98):routeBoard(st.stop,'#ad1858',0x27252c)
+  // The Hanam extension has bare panel walls with framed boards.
+  if(line.code==='K5'&&/^55[4-8]$/.test(st.stop.code))return routeBoard(st.stop,'#5b3f96',0x5b3f96)
   if(line.code==='K8'&&st.stop.code==='820')return routeBoard(st.stop,'#cf4356',0xcf4356,1.1,.68)
   if(line.code==='K7'&&st.stop.code==='746')return pillBoard(st.stop,3.6,1880,'#7b8420',480,1392,true)
   if(line.code==='K8'&&st.stop.code==='822')return pillBoard(st.stop,2.3,1472,'#bf3d78',462,1108,false)

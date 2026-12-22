@@ -50,7 +50,7 @@ function furnish(route,id,dir){
 
 test('side platforms only have columns beside the stairs and keep the door passage clear',()=>{
   for(const dir of [1,-1]){
-    assert.equal(furnish('K5','514',dir).posts.length,0)
+    assert.equal(furnish('K5','524',dir).posts.length,0)
     const some=furnish('K5','513',dir),every=furnish('K5','539',dir),island=furnish('K5','537',dir)
     assert.ok(some.posts.length>=8&&some.posts.every(p=>Math.abs(p.d)<22))
     assert.ok(every.posts.length>some.posts.length*2)
@@ -104,7 +104,7 @@ test('every second phase stop has the winged wall sign and later extensions keep
         const pill={746:3.6,820:1.1,822:2.3}[st.stop.code]
         assert.equal(plaque?.width,pill??4.32,st.stop.name)
         if(plaque&&!pill)assert.ok(plaque.bands.length)
-      }else if(!st.outside)assert.equal(plaque?.width,/^K[78]$/.test(route)?1.2:undefined,st.stop.name)
+      }else if(!st.outside)assert.equal(plaque?.width,/^K[578]$/.test(route)?1.2:undefined,st.stop.name)
     }
   }
 })
