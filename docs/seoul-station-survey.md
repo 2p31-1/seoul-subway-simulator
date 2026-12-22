@@ -85,13 +85,13 @@
 | K1·K1S·K1D | 132 | 시청 | [바닥·조명·벽](https://commons.wikimedia.org/wiki/File:132cityhall.jpg) | — |
 | K1·K1S·K1D | 133 | 서울역 | [천장·바닥·조명·단면·기둥색](https://commons.wikimedia.org/wiki/File:20260718_1호선_서울역_섬식_승강장.jpg) | — |
 | K1·K1S·K1D | 134 | 남영 | [띠·골조·바닥·단면·기둥색](https://commons.wikimedia.org/wiki/File:Q137143_Namyeong_A01.JPG) | — |
-| K1·K1S·K1D | 135 | 용산 | [띠·기둥 하단·천장·조명·단면·기둥색](https://commons.wikimedia.org/wiki/File:20250815_1호선_용산역_승강장.jpg) | — |
+| K1·K1S·K1D | 135 | 용산 | [기둥 하단·천장·조명·단면·기둥색](https://commons.wikimedia.org/wiki/File:20250815_1호선_용산역_승강장.jpg) | — |
 | K1·K1S·K1D | 136 | 노량진 | [골조·바닥·단면·기둥색](https://commons.wikimedia.org/wiki/File:20250815_1호선_노량진역_승강장.jpg) | — |
 | K1·K1S·K1D | 137 | 대방 | [골조·천장·바닥·단면·기둥색](https://commons.wikimedia.org/wiki/File:20250517_1호선_대방역_승강장.jpg) | — |
 | K1·K1S·K1D | 138 | 신길 | [기둥 하단·골조·천장·바닥·단면·기둥색](https://commons.wikimedia.org/wiki/File:20230711_신길역_승강장.jpg) | — |
 | K1·K1S·K1D·K1G | 139 | 영등포 | [골조·처마·바닥](https://commons.wikimedia.org/wiki/File:202403_L1_Platforms_at_Yeongdeungpo_Station.jpg) | — |
 | K1·K1S·K1D·K1G | 140 | 신도림 | [골조·사재·바닥](https://commons.wikimedia.org/wiki/File:20260815_1호선_신도림역_승강장.jpg) | — |
-| K1·K1S·K1D·K1G | 141 | 구로 | [기둥 하단·골조·단면·기둥색](https://commons.wikimedia.org/wiki/File:141_Guro_Platform_4_and_5.JPG) | — |
+| K1·K1S·K1D·K1G | 141 | 구로 | [기둥 하단·골조·바닥·단면·기둥색](https://commons.wikimedia.org/wiki/File:141_Guro_Platform_4_and_5.JPG) | — |
 | K1 | 142 | 구일 | [골조·처마·바닥·단면·기둥색·벽](https://commons.wikimedia.org/wiki/File:Korail_guil_station_platform_1st_floor.jpg) | — |
 | K1 | 143 | 개봉 | [띠·골조·천장·바닥·단면·기둥색](https://commons.wikimedia.org/wiki/File:20240914_개봉역_승강장.jpg) | — |
 | K1 | 144 | 오류동 | [바닥·조명](https://commons.wikimedia.org/wiki/File:144oryudong.jpg) | — |

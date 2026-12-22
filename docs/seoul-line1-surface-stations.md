@@ -8,7 +8,7 @@
 - **사진으로 추정한 값**: 역사 높이와 색, 지붕 모양, 기둥 줄 수, 타일 기둥의 띠. 오류동 본관, 군포·의왕·명학·수원·금천구청·두정에서 외곽선이 승강장을 다 덮지 않는 쪽의 끝도 추정이다.
 - **공통 모델**: 지붕의 높이와 단면, 기둥 간격 9.6m, 대합실 바닥 밑면 6.46m, 덮개 있는 계단의 길이 14.4m, 역명판 간격. 실측한 값이 아니다.
 
-아래 표에 없는 역의 기둥 줄 수(역곡·부천·송내·백운·동암·간석·도화·대방)는 같은 구간 사진에서 미루어 정했다.
+아래 표에 없는 역의 기둥 줄 수(역곡·부천·송내·백운·동암·간석·도화)는 같은 구간 사진에서 미루어 정했다.
 
 ## 지붕
 
@@ -16,7 +16,8 @@
 - **둥근 지붕**: 같은 뼈대에 휜 골판을 얹었다. 주안부터 동인천까지 쓴다.
 - **곧은 날개·휜 날개**: 가운데 가로보 하나에서 양쪽 날개가 올라간다. 경부선 역 대부분이 이 모양이다.
 - **두 선로를 덮는 지붕**: 승강장 바깥벽에서 벽까지 이어지고 선로 위는 채광판이다. 가능·망월사·도봉·방학은 박공, 덕계·녹양은 둥근 모양이다. 처마 4.95m, 용마루 7.55m는 방학역 사진으로 추정했다.
-- **반원 지붕**: 동두천중앙·지행·양주는 네 선로와 두 승강장을 한 지붕이 덮는다. 가운데에 채광창이 있고 어깨부터 난간까지 휜 유리다. 꼭대기 9.7m는 추정값이다.
+- **반원 지붕**: 동두천중앙·지행·양주는 네 선로와 두 승강장을 한 지붕이 덮는다. 가운데에 채광창이 있고 어깨부터 난간까지 휜 유리다. 꼭대기 9.7m는 추정값이다. 양주는 어깨까지 회색 골판이고 바깥쪽은 환기살과 창이 난 흰 벽이다([승강장](https://m.blog.naver.com/qkrtmdwns0x/222704815788)).
+- **벽에 붙은 기둥**: 덕계·가능·망월사·도봉은 승강장 가운데가 비어 있고 기둥이 바깥벽을 따라 선다. 덕계는 휜 틀과 흰 판을 댄 깊은 창턱([승강장](https://commons.wikimedia.org/wiki/File:Deokgye-pf.png)), 가능은 촘촘한 강관 트러스([승강장](https://m.blog.naver.com/qkrtmdwns0x/222884897978)), 망월사는 흰 타일 사이의 황토색 칸과 그 위의 골판([승강장](https://commons.wikimedia.org/wiki/File:Mangwolsa_Stn._platform.jpg)), 도봉은 밝은 벽과 창이다([승강장](https://commons.wikimedia.org/wiki/File:Korail-114-Dobong-station-platform-20181126-123608.jpg)).
 
 지붕은 승강장 끝에서 8m 안쪽에서 끝나고, 선로 위 역사 밑에서는 역사의 바닥이 지붕을 대신한다. 전차선은 그 바닥에 매단다.
 
@@ -25,6 +26,8 @@
 ## 통과선 쪽의 난간
 
 석수·관악·명학·의왕·직산·두정은 섬식 승강장의 바깥쪽에만 전철이 선다. 바깥쪽에는 안전문이, 통과선 쪽에는 살 난간이 있다([석수](https://commons.wikimedia.org/wiki/File:20230711_%EC%84%9D%EC%88%98%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [관악](https://commons.wikimedia.org/wiki/File:20230712_%EA%B4%80%EC%95%85%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [명학 2026](https://commons.wikimedia.org/wiki/File:20260707_%EB%AA%85%ED%95%99%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [의왕](https://commons.wikimedia.org/wiki/File:1%ED%98%B8%EC%84%A0_uiwang_platform.JPG), [직산](https://m.blog.naver.com/qkrtmdwns0x/222898480757), [두정](https://m.blog.naver.com/qkrtmdwns0x/223861903871)). 의왕 사진은 안전문을 달기 전이라 통과선 쪽이 지금도 난간인지는 미루어 정했다. 금천구청·안양·성균관대·수원·병점·평택·성환은 사진에서 양쪽 모두 안전문이다. 난간 높이 1.1m와 한 짝 2.4m는 추정이다.
+
+천안은 1호선이 5번과 8번, 곧 32m 떨어진 두 섬의 바깥쪽에만 서고 안쪽 6·7번은 장항선이 쓴다([승강장 2026](https://commons.wikimedia.org/wiki/File:20260725_%EC%B2%9C%EC%95%88%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg)). 섬 하나를 두 방향이 함께 쓰던 것을 고쳤다.
 
 직산과 두정은 상대식으로 그리던 것을 섬식 두 개로 바로잡았다. 두 섬 사이의 통과선은 두 줄만 그린다. 두정의 실제 선로는 더 많다.
 
@@ -53,9 +56,41 @@
 
 ## 섬식으로 바로잡은 석계와 광운대, 동두천·덕정·의정부
 
-동두천·덕정·의정부는 섬식 승강장이 두 개다. 의정부는 1·2번이 모두 인천 방면이다([표지](https://m.blog.naver.com/qkrtmdwns0x/223746625107)). 동두천은 1·2번에서 인천 방면, 3·4번에서 소요산 방면 열차를 타고, 덕정은 3·4번이 인천 방면이다([동두천 3번](https://commons.wikimedia.org/wiki/File:Dongducheon_Station_Platform.jpg), [동두천 표지](https://m.blog.naver.com/qkrtmdwns0x/223307695927), [덕정 표지](https://m.blog.naver.com/qkrtmdwns0x/222704807379)). 상대식으로 그리던 것을 양주와 같은 배치로 바꿨다.
+동두천·덕정·의정부는 섬식 승강장이 두 개다. 의정부는 1·2번이 모두 인천 방면이다([표지](https://m.blog.naver.com/qkrtmdwns0x/223746625107)). 동두천은 1·2번에서 인천 방면, 3·4번에서 소요산 방면 열차를 타고, 덕정은 3·4번이 인천 방면이다([동두천 3번](https://commons.wikimedia.org/wiki/File:Dongducheon_Station_Platform.jpg), [동두천 표지](https://m.blog.naver.com/qkrtmdwns0x/223307695927), [덕정 표지](https://m.blog.naver.com/qkrtmdwns0x/222704807379)). 상대식으로 그리던 것을 섬식 두 개로 바꿨다.
+
+### 열차가 서는 선로
+
+섬식 승강장이 둘인 역에서 열차는 대개 두 섬 사이의 본선 두 줄에 서고, 바깥 두 줄은 대피선이다. 지도에서 상·하행 운행 선로의 간격은 동두천 4.4m, 동두천중앙 4.2m, 지행 4.8m, 덕정 4.4m, 양주 4.8m, 도봉산 4.3m, 창동 6.6m다. 예전에는 두 선로를 28m로 벌려 바깥쪽 홈에 세웠다. 이제 이 일곱 역은 안쪽 2·3번 홈에 선다. 승강장 번호의 근거는 [승강장 번호](seoul-platform-numbers.md)에 있다. 창동의 두 본선은 실제로 더 벌어지지만 모델은 4.3m로 둔다.
+
+의정부는 다르다. 본선이 인천 방면 바깥쪽 1번과 소요산 방면 안쪽 3번이고, 두 선로는 지도에서 17m 떨어져 있다. 2번은 시종착, 4번은 대피에 쓰며 4번에는 안전문이 없다([승강장 설명](https://ko.wikipedia.org/wiki/의정부역)).
+
+신창도 섬식 두 개다. 안전문은 안쪽 2·3번에만 있고 바깥 1·4번에는 난간이 있다([설명](https://ko.wikipedia.org/wiki/신창역_(아산))). 지도의 두 본선은 4m 떨어져 있다. 예전 모델은 단식 승강장 두 개였다.
+
+도봉산의 바깥쪽 홈에는 안전문 대신 난간이 있다([승강장 2018](https://commons.wikimedia.org/wiki/File:Korail-113-Dobongsan-station-platform-20181122-124704.jpg)).
+
+회기의 1호선은 섬식 하나를 두 방향이 함께 쓴다. 두 번째 섬은 경의중앙선·경춘선 승강장이다([승강장](https://commons.wikimedia.org/wiki/File:Hoegista02.jpg)).
+
+## 대방과 신길의 세 승강장
+
+두 역에는 승강장이 셋 있다. 동인천 급행만 서는 1번 단식, 용산 급행 2번과 인천·신창 방면 3번이 함께 쓰는 섬식, 서울 방면 4번 단식이다([대방](https://commons.wikimedia.org/wiki/File:Daebang_Stn._Platform.jpg), [신길](https://commons.wikimedia.org/wiki/File:20230711_%EC%8B%A0%EA%B8%B8%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [신길 1번](https://m.blog.naver.com/correctgame/224519523854), [신길 4번](https://m.blog.naver.com/correctgame/224521069548)). 예전에는 완행 두 선로의 바깥에 단식 두 개만 있었다. 배치는 `src/scene/daebang-platforms.ts`에 있다.
+
+- 섬의 폭은 대방 8.8m, 신길 11.6m다. 지도에서 승강장 가운데의 급행·완행 선로 간격(12.3m, 15m)에서 얻었다.
+- 1번 승강장의 폭은 대방 5.5m, 신길 3.6m로 사진에서 어림했다.
+- 지도의 급행 두 선로는 간격이 2.7m로 겹칠 만큼 가깝고 승강장 끝에서 완행 쪽으로 9m까지 다가온다. 승강장 옆에서만 4.3m 간격으로 옮기고 230m 밖에서 지도의 자리로 되돌린다.
+- 대방은 기둥 한 줄, 신길은 섬에 두 줄이고 단식 승강장에 한 줄이다. 대방 단식 승강장의 바깥벽은 흰 블록 위에 작은 창이 이어진다([벽](https://blog.hamatokotan.com/station/kr/daebang/)).
 
 석계는 두 선로가 섬식 승강장 하나를 함께 쓴다([승강장](https://commons.wikimedia.org/wiki/File:1%EC%84%9D%EA%B3%84%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.JPG), OSM 425371597·624711395). 광운대는 서울 방면 열차만 2·3번 섬식 승강장에 서고, 의정부 방면은 1번 단식 승강장에 선다([승강장](https://commons.wikimedia.org/wiki/File:Korail-119-Kwangwoon-university-station-platform-20181122-123400.jpg), OSM 624711397·425545580·425545581). 광운대의 맞은편 승강장과 유치선 배치는 단순하게 그린 모델이다. 석계의 세로 줄무늬와 신이문의 격자 바닥은 사진에서 보이는 줄 수로 간격을 정했다([신이문](https://commons.wikimedia.org/wiki/File:Korail-121-Sinimun-station-platform-20180914-094326.jpg)).
+
+## 수원의 네 승강장
+
+수원 지상역은 4면 8선이다. 1호선은 바깥쪽의 높은 섬 두 개를, 일반열차는 그 사이의 낮은 섬 두 개를 쓴다. 1번 선에는 승강장이 없어 번호가 2번에서 시작한다([승강장 설명](https://ko.wikipedia.org/wiki/수원역)). 예전 모델은 1호선 섬 둘을 붙여 놓고 일반열차 승강장을 그리지 않았다. 배치는 `src/scene/suwon-yard.ts`에 있다.
+
+- 신창 방면 선로에서 잰 지도의 선로 위치는 0, 14, 19, 31, 37, 48, 52, 64m다. 모델은 1호선 두 선로를 64.2m 벌린다. 섬의 폭을 다른 역과 같게 두어 안쪽 선로는 12.2m와 52.0m에 온다. 네 번째 일반 선로는 이 선로와 4.3m가 되도록 최대 3m 옮긴다.
+- 화서 쪽 540m부터 벌어지고 세류 쪽 760m에서 되돌아온다. 가운데 두 본선은 세류 쪽 650m에서 2복선의 안쪽 두 선로와 이어지며 일반열차가 이 길로 다닌다. 화서 쪽은 300m까지만 그린다.
+- 낮은 승강장의 높이 0.5m와 길이 385m, 지붕의 모양과 높이는 추정이다. 흰 기둥의 청록 밑동, 두 줄 형광등은 [선로 건너편에서 찍은 사진](https://m.blog.naver.com/qkrtmdwns0x/222782572073)에서 읽었다.
+- 1호선 승강장 지붕은 초록 활 모양 보에 골판을 얹은 형태다([승강장 끝](https://commons.wikimedia.org/wiki/File:Q54306_Suwon_A10.jpg)).
+- 지도의 역사 외곽은 두 번째 일반 선로 부근까지만 있다. 네 섬으로 내려가는 계단이 있으므로 서쪽 섬 위까지 넓혔다. 넓힌 부분은 추정이다.
+- 상행 완행은 주로 8번에 선다고 한다. 지도의 운행 노선은 9번 선로를 지나므로 9번에 세운다.
 
 ## 역별 근거
 
@@ -70,7 +105,7 @@
 | 104 지행 | 반원 지붕, 어깨는 유리 | 승강장 아래 대합실 | [승강장](https://commons.wikimedia.org/wiki/File:Jihaeng_Station_Platforms.JPG) · [바깥](https://commons.wikimedia.org/wiki/File:Jihaeng_Station_-_Looking_North.JPG) |
 | 105 덕정 | 휜 날개, 섬식 두 개 | 승강장 아래 대합실 | [승강장](https://commons.wikimedia.org/wiki/File:20210626_%EB%8D%95%EC%A0%95%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | 106 덕계 | 두 선로를 덮는 둥근 지붕 | 승강장 아래 대합실 | [승강장](https://commons.wikimedia.org/wiki/File:Deokgye_Stn._Platform.jpg) |
-| 107 양주 | 반원 지붕, 어깨는 유리 | 승강장 아래 대합실 | [승강장 2023](https://commons.wikimedia.org/wiki/File:20230617_%EC%96%91%EC%A3%BC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| 107 양주 | 반원 지붕, 어깨는 골판 | 승강장 아래 대합실 | [승강장 2023](https://commons.wikimedia.org/wiki/File:20230617_%EC%96%91%EC%A3%BC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | 108 녹양 | 두 선로를 덮는 둥근 지붕 | 승강장 아래 대합실 | [승강장](https://commons.wikimedia.org/wiki/File:Nogyang-pf.jpg) |
 | 109 가능 | 두 선로를 덮는 박공 | 승강장 아래 대합실 | [승강장](https://commons.wikimedia.org/wiki/File:109_Ganeung.jpg) |
 | 110 의정부 | 곧은 날개 | 선로 위 역사와 백화점 건물 | [광장](https://commons.wikimedia.org/wiki/File:Uijeongbu_Station.JPG) · [승강장](https://commons.wikimedia.org/wiki/File:Q490234_Uijeongbu_A02.JPG) |
@@ -79,14 +114,14 @@
 | 113 도봉산 | 휜 날개 | 승강장 아래 통로 | [승강장 2018](https://commons.wikimedia.org/wiki/File:Korail-113-Dobongsan-station-platform-20181122-124704.jpg) · [녹색 보](https://commons.wikimedia.org/wiki/File:Korail-Dobongsan-station-platform.jpg) |
 | 114 도봉 | 두 선로를 덮는 박공, 타일 벽 | 승강장 아래 대합실 | [승강장](https://commons.wikimedia.org/wiki/File:%EB%8F%84%EB%B4%89%EC%97%AD_%EB%B0%A9%ED%95%99%EB%B0%A9%EB%A9%B4_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | 115 방학 | 두 선로를 덮는 박공, 창 달린 벽 | 승강장 아래 대합실 | [승강장](https://commons.wikimedia.org/wiki/File:Korail-115-Banghak-station-platform-20181126-132324.jpg) · [다른 사진](https://blog.hamatokotan.com/station/kr/banghak/) |
-| 116 창동 | 곧은 날개 | 선로 위 상업 건물 | [승강장](https://commons.wikimedia.org/wiki/File:20260710_1%ED%98%B8%EC%84%A0_%EC%B0%BD%EB%8F%99%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) · [공사 중 전경](https://data.si.re.kr/photo/06J03102Dc62000) |
+| 116 창동 | 곧은 날개, 섬식 두 개 | 선로 위 상업 건물 | [승강장](https://commons.wikimedia.org/wiki/File:20260710_1%ED%98%B8%EC%84%A0_%EC%B0%BD%EB%8F%99%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) · [공사 중 전경](https://data.si.re.kr/photo/06J03102Dc62000) |
 | 117 녹천 | 휜 날개 | 남쪽, 선로 위 | [승강장](https://commons.wikimedia.org/wiki/File:Korail-117-Nokcheon-station-platform-20181126-142406.jpg) |
 | 118 월계 | 곧은 날개 | 남쪽, 선로 위 | [승강장](https://commons.wikimedia.org/wiki/File:Korail-118-Wolgye-station-platform-20181126-134020.jpg) |
 | 119 광운대 | 곧은 날개, 서울 방면은 섬식 | 승강장 아래 통로 | [승강장](https://commons.wikimedia.org/wiki/File:Korail-119-Kwangwoon-university-station-platform-20181122-123400.jpg) |
 | 120 석계 | 둥근 지붕, 두 줄, 섬식 | 승강장 아래 통로 | [승강장](https://commons.wikimedia.org/wiki/File:1%EC%84%9D%EA%B3%84%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.JPG) |
-| 121 신이문 | 휜 날개 | 선로 위 | [승강장](https://commons.wikimedia.org/wiki/File:Korail-121-Sinimun-station-platform-20180914-094326.jpg) |
+| 121 신이문 | 휜 날개, 벽돌 난간벽 | 선로 위. 타일 기둥은 바깥벽 쪽 | [승강장](https://commons.wikimedia.org/wiki/File:Korail-121-Sinimun-station-platform-20180914-094326.jpg) |
 | 122 외대앞 | 곧은 날개 | 남쪽, 선로 위 | [승강장](https://commons.wikimedia.org/wiki/File:Hankuk_Univ._of_Foreign_Studies_Stn-Platform.JPG) |
-| 123 회기 | 둥근 지붕, 두 줄 | 선로 위 | [승강장](https://commons.wikimedia.org/wiki/File:20260801_1%ED%98%B8%EC%84%A0_%ED%9A%8C%EA%B8%B0%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) · [다른 사진](https://commons.wikimedia.org/wiki/File:Hoegista02.jpg) |
+| 123 회기 | 섬식 하나, 둥근 지붕, 두 줄 | 선로 위 | [승강장](https://commons.wikimedia.org/wiki/File:20260801_1%ED%98%B8%EC%84%A0_%ED%9A%8C%EA%B8%B0%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) · [다른 사진](https://commons.wikimedia.org/wiki/File:Hoegista02.jpg) |
 | 134 남영 | 휜 날개 | 승강장 아래 대합실 | [승강장](https://sta.nuttari.net/overseas/korea/gyeongbu/namyeong) |
 | 138 신길 | 꺾인 지붕, 기둥 두 줄 | 승강장 아래 통로 | [승강장 2023](https://commons.wikimedia.org/wiki/File:20230711_%EC%8B%A0%EA%B8%B8%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | 143 개봉 | 꺾인 지붕, 두 줄 | 선로 위 | [승강장 2024](https://commons.wikimedia.org/wiki/File:20240914_%EA%B0%9C%EB%B4%89%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) · [끝쪽](https://blog.hamatokotan.com/station/kr/gaebong/) |
@@ -112,7 +147,7 @@
 | P152 의왕 | 곧은 날개 | 선로 위 | [승강장](https://commons.wikimedia.org/wiki/File:1%ED%98%B8%EC%84%A0_uiwang_platform.JPG) · [역사](https://commons.wikimedia.org/wiki/File:Q54302_Uiwang_A01.jpg) |
 | P153 성균관대 | 휜 날개 | 선로 위, 녹색 기와 | [승강장 2023](https://commons.wikimedia.org/wiki/File:20230712_%EC%84%B1%EA%B7%A0%EA%B4%80%EB%8C%80%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) · [역사](https://commons.wikimedia.org/wiki/File:Korail_Sungkyunkwan_University_Station_building.jpg) |
 | P154 화서 | 곧은 날개, 벽돌 담 | 선로 위 | [승강장](https://m.blog.naver.com/sindorimstation/224406498271) · [역사](https://commons.wikimedia.org/wiki/File:Hwaseo_Station_-_Front.JPG) |
-| P155 수원 | 휜 날개 | 선로 위 역사 | [승강장 2018](https://commons.wikimedia.org/wiki/File:Korail-P155-Suwon-station-platform-20181127-111254.jpg) · [광장](https://commons.wikimedia.org/wiki/File:SuwonStation.jpg) |
+| P155 수원 | 활 모양 보 | 선로 위 역사 | [승강장 2018](https://commons.wikimedia.org/wiki/File:Korail-P155-Suwon-station-platform-20181127-111254.jpg) · [광장](https://commons.wikimedia.org/wiki/File:SuwonStation.jpg) |
 | P156 세류 | 곧은 날개 | 승강장 아래 통로 | [승강장 2019](https://commons.wikimedia.org/wiki/File:Korail-P156-Seryu-station-platform-20191021-150330.jpg) · [통로](https://m.blog.naver.com/jeon704/223850375752) |
 | P157 병점 | 휜 날개 | 선로 위 | [승강장 2018](https://commons.wikimedia.org/wiki/File:Korail-P157-Byeongjeom-station-platform-20181127-104600.jpg) · [역사](https://commons.wikimedia.org/wiki/File:Byeongjeomsta.jpg) |
 | P158 세마 | 곧은 날개 | 승강장 아래 대합실 | [올라가는 계단](https://m.blog.naver.com/qkrtmdwns0x/222898323209) |
@@ -126,7 +161,7 @@
 | P166 성환 | 휜 날개 | 선로 위, 녹색 둥근 지붕 | [승강장 2024](https://commons.wikimedia.org/wiki/File:Seonghwan_Station_Platform_20240720_%281%29.jpg) · [기둥머리](https://m.blog.naver.com/qkrtmdwns0x/222898468690) · [역사](https://commons.wikimedia.org/wiki/File:Seonghwan_Station.jpg) |
 | P167 직산 | 휜 날개 | 선로 위 | [승강장](https://commons.wikimedia.org/wiki/File:Jiksan_Stn._platform.jpg) · [역사](https://commons.wikimedia.org/wiki/File:Jiksan_Station.jpg) |
 | P168 두정 | 휜 날개 | 남쪽 끝, 둥근 지붕 | [승강장 2020](https://commons.wikimedia.org/wiki/File:%EB%91%90%EC%A0%95%EC%97%AD20200711_191300.jpg) · [선로 2008](https://commons.wikimedia.org/wiki/File:2008-11-08_-_Dujeong_Station_Tracks.JPG) · [역사](https://commons.wikimedia.org/wiki/File:Korail_Dujeong_station.jpg) |
-| P169 천안 | 곧은 날개 | 기존 육교 유지 | [승강장 2026](https://commons.wikimedia.org/wiki/File:20260725_%EC%B2%9C%EC%95%88%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| P169 천안 | 곧은 날개, 섬식 두 개 | 기존 육교 유지 | [승강장 2026](https://commons.wikimedia.org/wiki/File:20260725_%EC%B2%9C%EC%95%88%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | P170 봉명 | 곧은 날개 | 선로 위 | [승강장](https://commons.wikimedia.org/wiki/File:%EB%B4%89%EB%AA%85%EC%97%AD20200529_174640.jpg) · [역사](https://commons.wikimedia.org/wiki/File:Bongmyeong_Station2.jpg) |
 | P171 쌍용 | 곧은 날개 | 승강장 아래 대합실 | [승강장](https://commons.wikimedia.org/wiki/File:%EC%8C%8D%EC%9A%A9%EC%97%AD20200529_194059.jpg) · [역사](https://commons.wikimedia.org/wiki/File:Ssangyong_korea_nazarene_univ_station.jpg) |
 | P172 아산 | 두 선로를 덮는 박공, 유리벽 | 승강장 아래 대합실 | [승강장 2021](https://commons.wikimedia.org/wiki/File:20211209_%EC%95%84%EC%82%B0%EC%97%AD_1%ED%98%B8%EC%84%A0_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) · [역사](https://commons.wikimedia.org/wiki/File:AsanSta.jpg) |
@@ -146,6 +181,8 @@
 
 - **지도에서 옮긴 벽**: OpenStreetMap의 `barrier=wall`, `barrier=retaining_wall`, `wall=noise_barrier` 선. 선로에서 12m 안쪽만 쓰고 선로와 겹치는 부분은 뺐다. 높이와 마감은 추정이다.
 - **신도림**: 승강장은 셋이다. 의정부 방면만 타는 1번 승강장, 1번 선로 건너편의 인천·신창 방면 섬, 급행 섬이 북쪽부터 놓인다. 배치는 지도의 선로와 승강장 외곽을 쓴다. 지붕은 청록 강관을 엮은 입체 트러스에 골판을 얹고 용마루를 따라 채광창을 냈으며, 띠를 두른 원기둥이 가장자리에서 2.4m 들어간 두 줄로 선다([승강장 2013](https://commons.wikimedia.org/wiki/File:Sindorim_station_platform_2.jpg), [2023](https://commons.wikimedia.org/wiki/File:Sindorim_Station_%28Seoul_Subway_Line_1%29_20230430_003.jpg)). 두 섬의 영등포 쪽 끝은 보와 도리만 있는 날개 지붕과 네모 기둥이다([승강장](https://sta.nuttari.net/overseas/korea/gyeongbu/sindorim)). 두 섬의 바닥은 연두색 타일이고 1번 승강장은 회색이다([승강장](https://m.blog.naver.com/qkrtmdwns0x/222659669503)). 1번 선로 쪽 난간과 노랑·파랑 판은 [2026년 사진](https://commons.wikimedia.org/wiki/File:20260815_1%ED%98%B8%EC%84%A0_%EC%8B%A0%EB%8F%84%EB%A6%BC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg)을 따랐다. 트러스 높이와 칸 크기, 두 지붕이 바뀌는 자리, 기둥 간격 12m, 1번 승강장 뒤쪽 방의 자리는 사진 추정이다.
+- **영등포**: 1~5번 승강장은 역 건물을 벗어난 신도림 쪽에서, 일반열차 승강장은 건물 밖 전체에서 강관 트러스 지붕을 쓴다. 갈색 골판과 용마루의 채광창, 주황 띠를 두른 옥색 원기둥 한 줄이다([승강장](https://commons.wikimedia.org/wiki/File:Ydpsta05.jpg), [일반열차 승강장 2024](https://commons.wikimedia.org/wiki/File:202403_Ordinary_Train_Platforms_at_Yeongdeungpo_Station.jpg)). 건물 밑에서는 가운데에만 골판 천장이 달리고 네모 기둥은 위가 미색, 아래가 녹색이다([승강장 2025](https://commons.wikimedia.org/wiki/File:20250517_%EC%98%81%EB%93%B1%ED%8F%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg)). 트러스 간격과 높이는 추정이다.
+- **노량진·용산·구로**: 노량진은 1번 승강장 지붕이 녹색 보와 회색 골판, 나머지는 미색 보와 파란 골판이다([1번](https://sta.nuttari.net/overseas/korea/gyeongbu/noryangjin), [급행 승강장](https://m.blog.naver.com/qkrtmdwns0x/222693965879)). 용산의 기둥은 띠가 없는 흰 네모 기둥이다([승강장](https://sta.nuttari.net/overseas/korea/gyeongbu/yongsan)). 구로 바닥은 회색 돌이다([승강장](https://commons.wikimedia.org/wiki/File:Q497916_Guro_A04.JPG)).
 - **차창 영상에서 읽은 벽**: [금천구청~영등포 오른쪽 창](https://www.youtube.com/watch?v=7IZCumA9B_c). 구로~신도림의 초록 방음벽과 덤불, 신도림~영등포의 골판 벽과 낮은 담, 독산~가산디지털단지의 콘크리트 담과 초록 울타리, 금천구청~독산의 투명 방음벽이다. 시작과 끝은 80m쯤 틀릴 수 있고, 선로에서 떨어진 거리는 가장 바깥 측선에서 5.2m로 정했다.
 
 벽은 노반 높이에 서고 밑동은 비탈 아래까지 내려간다. 도로와 물이 지나는 곳에서는 끊는다.

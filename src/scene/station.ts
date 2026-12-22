@@ -9,7 +9,8 @@ import {bucketSeats,columnHead,doorwayMarks,finishPitch,floorFinish,platformFini
 import {centreBoards,centreWall,wallHalf} from './stations/centre-wall.ts'
 import {elevated,finish,lineTwoLook,repeats,stairAxis} from './stations/line2-finish.ts'
 import {edgeCeiling,formBetween,formCeiling,formDado,formFloor,formOuter,formPiers,formSpine,escalator,formStep,liftWidth,wallRuns,platformForm,type Form} from './stations/platform-form.ts'
-import {passingRail} from './stations/gyeongin.ts'
+import {daebangAprons} from './daebang-platforms.ts'
+import {loopRail,passingRail} from './stations/gyeongin.ts'
 import {passingRails} from './stations/platform-backs.ts'
 import {jongnoPosts} from './stations/jongno-posts.ts'
 import {uLineHall,uLineMarks} from './stations/uline.ts'
@@ -179,6 +180,7 @@ export class Station {
     if(st.stop.name==='금정'&&st.layout==='twin')this.customAprons=geumjeongAprons(c,st,this.gap)
     if(st.stop.name==='노량진'&&c.track.han)this.customAprons=noryangjinAprons(c,st)
     if(st.stop.name==='용산'&&c.track.han&&c.track.han.road!=='main')this.customAprons=yongsanAprons(c,st)
+    this.customAprons??=daebangAprons(c,st)
     if(st.stop.code==='140'&&c.line.code.startsWith('K1')){
       this.a=st.d-105;this.z=st.d+105
       this.customAprons=sindorimAprons(c,st)
@@ -196,7 +198,7 @@ export class Station {
       (st.layout==='side'&&st.side<0||st.layout==='island'&&st.side>0)
     const paired=(st.siding==='outer'||st.siding==='middle')&&st.side>0&&(!this.customAprons||this.gyeongin)
     const loop=c.line.code==='K6'&&st.i>0&&st.i<6
-    const inner=st.siding==='inner'&&(/^K[cf]/.test(c.line.code)||['Kd','Kg'].includes(c.line.code)||c.line.code==='Kh'&&st.stop.code==='K418'||middlePair(c.line.code,st))
+    const inner=st.siding==='inner'&&(c.line.code.startsWith('K1')&&!this.gyeongin||/^K[cf]/.test(c.line.code)||['Kd','Kg'].includes(c.line.code)||c.line.code==='Kh'&&st.stop.code==='K418'||middlePair(c.line.code,st))
     // At Yeongdeungpo a direction can use several different platforms.
     // Its dedicated model selects the photographed numbered platform.
     const numbered=c.line.code.startsWith('K1')&&st.stop.code==='139'
@@ -306,7 +308,7 @@ export class Station {
     const geumjeong=st.stop.name==='금정'&&st.layout==='twin'
     const shed=elevated(this.c,st),look=lineTwoLook(this.c,st)
     const suspended=university?konkukAccess(st):dangsan?[]:shed?[platformAccess(this.c,st)]:undefined
-    const apron=(left:number,right:number,fence=side>0||(this.nine||['Kd','Kg'].includes(this.c.line.code))&&st.siding==='inner'||middlePair(this.c.line.code,st)?0:left===wall?-1:1)=>{
+    const apron=(left:number,right:number,fence=side>0||(this.nine||this.c.line.code.startsWith('K1')||['Kd','Kg'].includes(this.c.line.code))&&st.siding==='inner'||middlePair(this.c.line.code,st)?0:left===wall?-1:1)=>{
       this.aprons.push({left,right,fence})
       const detail=side>0&&!['outer','middle','beside'].includes(st.siding!)?platformDetails(this.c.line.code,st.stop.code,0):
         this.details[(left+right)/2>this.platformAxis?1:0]
@@ -745,7 +747,8 @@ export class Station {
         pattern(right-edge,-1,false);pattern(edge*side,side,true)
         return
       }
-      pattern(right-edge,-1,false)
+      if(loopRail(this.c.line.code,st.stop.code,this.c.dir)[1])passingRails(b,right-edge,-1,this.a,this.z,f)
+      else pattern(right-edge,-1,false)
       if(rail){
         // Trains stop on the outer tracks only. The edges of the two tracks
         // between the islands keep a plain railing.
@@ -755,11 +758,14 @@ export class Station {
       }
       pattern(right-gap+edge,1,false)
     }else if(st.siding==='inner'){
-      const extra=sidingAt(this.c,st.d)
+      const extra=sidingAt(this.c,st.d),plain=loopRail(this.c.line.code,st.stop.code,this.c.dir)
       // The loops at Songdo have a plain railing, see suin.ts.
       if(this.c.line.code!=='Kd'||st.stop.code!=='K267'){
         if(idleOuter(this.c.line.code,st))for(const [x,s] of [[extra+edge,1],[gap-extra-edge,-1]])idleEdge(b,positions,x,s,f,width,this.a,this.z)
-        else{pattern(extra+edge,1,false);pattern(gap-extra-edge,-1,false)}
+        else{
+          if(plain[0])passingRails(b,extra+edge,1,this.a,this.z,f);else pattern(extra+edge,1,false)
+          if(plain[1])passingRails(b,gap-extra-edge,-1,this.a,this.z,f);else pattern(gap-extra-edge,-1,false)
+        }
       }
     }
     pattern(edge*side,side,true)

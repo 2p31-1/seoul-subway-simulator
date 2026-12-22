@@ -5,6 +5,7 @@ import type {Simulation} from '../simulation.ts'
 import type {IntercityKind,makeIntercity} from '../train/intercity.ts'
 import {hanLayout} from './han.ts'
 import {gapAt,sidingAt} from './way.ts'
+import {suwonMain} from './suwon-yard.ts'
 import {gwangmyeongLayout} from './gwangmyeong.ts'
 import {yongsanCars,yongsanTraffic,type YongsanPassage} from './yongsan-traffic.ts'
 import {yeongdeungpoAxis} from './yeongdeungpo.ts'
@@ -174,6 +175,7 @@ export function intercityAxis(c:Course,path:Path,d:number){
       return path.forward>0?x:gapAt(c,d)-x
     }
   }
+  if(station.stop.code==='P155'&&c.line.code.startsWith('K1'))return suwonMain(c,station,d,down)
   if(!station.siding)return
   const code=station.stop.code
   if(c.line.code.startsWith('K1')){

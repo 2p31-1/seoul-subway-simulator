@@ -9,6 +9,8 @@ import {platformEnd} from '../src/scene/turnout.ts'
 import {forms,gyeonginForm,gyeonginHallRow,hallsOver,soffitAt} from '../src/scene/stations/gyeongin-halls.ts'
 import {gyeonginAprons} from '../src/scene/gyeongin-station.ts'
 import {gyeonginStation} from '../src/scene/stations/gyeongin.ts'
+import {suwonMain,suwonRoad,suwonRow} from '../src/scene/suwon-yard.ts'
+import {besideIsland,daebangAprons} from '../src/scene/daebang-platforms.ts'
 import {gunzipSync} from 'node:zlib'
 
 const db=JSON.parse(readFileSync('public/data/seoul.json','utf8'))
@@ -27,6 +29,9 @@ function aprons(c,st){
     return siding>0?[first,{left:gap-siding+st.edge,right:gap-st.edge,fence:0}]:[first]
   }
   if(st.layout!=='side')return []
+  const three=daebangAprons(c,st)
+  if(three)return three
+  if(st.siding==='inner')return [{left:siding+st.edge,right:-st.edge,fence:0},{left:gap+st.edge,right:gap-siding-st.edge,fence:0}]
   const lo=Math.min(...roads),hi=Math.max(...roads)
   return [{left:lo-st.edge-w,right:lo-st.edge,fence:-1},{left:hi+st.edge,right:hi+st.edge+w,fence:1}]
 }
@@ -101,14 +106,88 @@ test('Seokgye is one island, and Kwangwoon University one island for trains to S
   }
 })
 
-test('Dongducheon, Deokjeong and Uijeongbu have two islands of four faces',()=>{
+test('Stations with two islands north of Changdong stop on the mapped main pair',()=>{
   for(const key of ['K1','K1S'])for(const dir of [1,-1]){
-    const c=course(key,dir)
-    for(const code of ['101','105','110']){
-      const st=c.stations.find(s=>s.stop.code===code),list=aprons(c,st)
-      assert.equal(st.layout,'island',code)
+    const c=course(key,dir),at=code=>c.stations.find(s=>s.stop.code===code)
+    for(const code of ['101','103','104','105','107','110','113','116']){
+      const st=at(code),list=aprons(c,st),outer=code==='110'&&dir===1
+      assert.equal(st.siding,outer?'outer':'inner',code)
       assert.equal(list.length,2,code)
       for(const p of list)assert.ok(p.right-p.left>8.5&&p.fence===0,code)
+      // Main roads next to each other, 4 to 7 m apart on the map.
+      if(!outer)assert.ok(gapAt(c,st.d)<5&&sidingAt(c,st.d)<-11,code)
     }
+    if(key==='K1S'){
+      assert.equal(at('P169').siding,'outer')
+      assert.equal(at('P177').siding,'inner')
+      assert.deepEqual(aprons(c,at('P177')).map(p=>p.fence),[0,0])
+    }
+    assert.equal(at('123').siding,undefined)
+    assert.equal(at('123').layout,'island')
+  }
+})
+
+test('Daebang and Singil have an island between the express and local roads, and the mapped pair clears it',()=>{
+  const yards=Object.values(JSON.parse(gunzipSync(readFileSync('public/data/seoul-yards.bin')))).flat()
+  const runs=JSON.parse(gunzipSync(readFileSync('public/data/service/K1-0.bin')))
+  for(const dir of [1,-1])for(const type of ['일반','급행']){
+    const run=runs.find(r=>r[2]==='K1'&&r[1]===type&&r[3]===dir&&['영등포','대방','신길'].every(n=>r[4].some(([i])=>db.K1.stops[i][1]===n)))
+    const {plan,tracks}=departure(db,'K1',run[4][0][0],dir,{run,at:0,runs:[],day:0}),c=new Course(plan.line,dir,tracks)
+    for(const code of ['137','138']){
+      const st=c.stations.find(s=>s.stop.code===code),list=daebangAprons(c,st)
+      assert.deepEqual(list.map(p=>p.fence),[-1,0,1],code)
+      const island=list[1]
+      assert.ok(island.right-island.left>8.5)
+      // The player's own road is at one face of the island or of a side platform.
+      assert.ok(list.some(p=>Math.abs(p.left-st.edge)<.01||Math.abs(p.right+st.edge)<.01))
+      const p=c.frame(st.d),own=[0,gapAt(c,st.d)],seen=new Set()
+      for(const row of yards){
+        if(Math.hypot(row[0]-p.x,row[1]-p.z)>130)continue
+        const moved=besideIsland(c,row)
+        for(let u=0;u<=1;u+=.25){
+          const x=moved[0]+(moved[2]-moved[0])*u,z=moved[1]+(moved[3]-moved[1])*u
+          let d=st.d,q=c.frame(d)
+          for(let i=0;i<4;i++){d+=(x-q.x)*q.dx+(z-q.z)*q.dz;q=c.frame(d)}
+          const v=(z-q.z)*q.dx-(x-q.x)*q.dz
+          // The player's roads are not drawn from the map.
+          if(Math.abs(d-st.d)>100||own.some(o=>Math.abs(o-v)<2.2))continue
+          for(const a of list)assert.ok(v<a.left-1.35||v>a.right+1.35,`${code} ${dir} ${type} ${(d-st.d).toFixed(0)} ${v.toFixed(2)}`)
+          seen.add(Math.round(v))
+        }
+      }
+      assert.ok(seen.size>=2,code)
+    }
+  }
+})
+
+test('Suwon has two low islands on four Gyeongbu roads between the Line 1 islands',()=>{
+  const yards=Object.values(JSON.parse(gunzipSync(readFileSync('public/data/seoul-yards.bin')))).flat()
+  for(const dir of [1,-1]){
+    const c=course('K1S',dir),st=c.stations.find(s=>s.stop.code==='P155'),list=aprons(c,st)
+    assert.equal(list.length,2)
+    for(let t=-100;t<=100;t+=20){
+      const d=st.d+t*dir,gap=gapAt(c,d),inner=sidingAt(c,d)
+      assert.ok(Math.abs(gap-64.2)<.01)
+      const roads=[1,2,3,4].map(n=>suwonRoad(c,st,d,n)).sort((a,b)=>a-b)
+      // Cars are 3.2 m wide. Neighbours keep at least 4 m from centre to centre.
+      const all=[0,inner,...roads,gap-inner,gap]
+      for(let i=1;i<all.length;i++)assert.ok(all[i]-all[i-1]>4,`${dir} ${t} ${all.map(x=>x.toFixed(1))}`)
+      // The low platforms are at least 6 m wide.
+      assert.ok(roads[1]-roads[0]>9.6&&roads[3]-roads[2]>9.6,`${t} ${roads}`)
+    }
+    // The main roads run on without a step to the four-track line.
+    for(const down of [true,false])for(let t=-300,last;t<=900;t+=4){
+      const x=suwonMain(c,st,st.d+t*dir,down)
+      if(last!==undefined)assert.ok(Math.abs(x-last)<1.5,`${dir} ${down} ${t}`)
+      last=x
+    }
+    let own=0
+    for(const row of yards){
+      const moved=suwonRow(c,row)
+      if(!moved?.own)continue
+      own++
+      assert.ok(Math.hypot(moved.row[0]-row[0],moved.row[1]-row[1])<4)
+    }
+    assert.ok(own>100)
   }
 })

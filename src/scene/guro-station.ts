@@ -65,7 +65,7 @@ function canopy(b:Batch,at:Distance,apron:Apron,q:number,front:number,end:number
       const top=slope(left)
       // Blue weather skin above the olive-grey underside.
       b.sweep('paint',start,last,[[left,top],[edge,h],[edge,h-.14]],0x5285ac)
-      b.sweep('paint',start,last,[[edge,h-.14],[left,top-.14]],detail.ceiling??0x5285ac)
+      b.sweep('roof-deck',start,last,[[edge,h-.14],[left,top-.14]],detail.ceiling??0x5285ac,.8,3.2,undefined,()=>2.6)
     }
     const a=Math.min(at(-101.5),at(end)),z=Math.max(at(-101.5),at(end))
     b.sweep('base',a,z,[[edge,h-.284],[edge,h+.041],[edge-side*.06,h+.041]],navy)
