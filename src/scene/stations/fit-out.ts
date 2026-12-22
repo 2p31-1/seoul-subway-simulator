@@ -238,10 +238,10 @@ function lining(b:Batch,plan:Plan,x:X,s:number,width:number,f:number,roof:number
   if(plan.motif==='arcs'||plan.motif==='bows'){
     const wide=plan.motif==='arcs'?1.15:.34,pitch=plan.motif==='arcs'?3.45:2.4
     const tones=plan.motif==='bows'?[0xc9764b,0xc9764b]:plan.color===0xd9c98b?[0xe9e3c8,0xcbb666]:[0x8fc4de,0xb5d8e6]
-    span(-end+1,end-3,pitch,(t,i)=>{
+    span(-end+1,end-3,pitch,t=>{
       if(!free(t)||!free(t+wide*2))return
       for(const j of plan.motif==='arcs'?[0,1]:[0])run(t+j*wide,t+(j+1)*wide,(lo,hi)=>
-        b.sweep('paint',lo,hi,bend.map(([u,h])=>[x(width-u-.012),f+Math.max(.14,h-.012)]),tint(tones[(j+i*2)%2],gain),1,2.4))
+        b.sweep('paint',lo,hi,bend.map(([u,h])=>[x(width-u-.012),f+Math.max(.14,h-.012)]),tint(tones[j],gain),1,2.4))
     })
   }
 }
