@@ -232,3 +232,44 @@ export function endStairs(b:Batch,end:number,wall:number,out:number,s:number,f:n
   b.box('cement',(near+out*(run+2)+end)/2,x,low-.2,2.7,.4,run+5.3,0xa9a59b)
   for(const o of [-1.25,1.25])for(const q of [near+out*.05,near+out*(run+1.98)])b.box('paint',q,x+o,(f+1+low)/2,.12,f+1-low,.12,frame)
 }
+
+// Footbridges with bends, from OpenStreetMap: distance along the line towards
+// Everland, and out from the line on the side of the second track. The first
+// distance out is from the wall instead. The last leg comes down to the street.
+// Bopyeong: way 408516807, across the Gyeongan stream to exit 1.
+// Jiseok: way 1307357196, the ramp from the lift to exit 1.
+export const footbridges:Record<string,[number,number][]>={
+  Y112:[[-6.2,8.9],[-55.4,37.1]],
+  Y122:[[3.2,0],[.9,49.1],[2.6,81.8],[6.8,93.2],[34.3,123.5]]
+}
+export function footbridge(b:Batch,centre:number,axis:number,wall:number,y:number,route:[number,number][],dir:number,key:string|undefined,tone:Shade){
+  const half=1.6,plan=route.map(([t,q],i):[number,number]=>[centre+dir*t,(i?axis:wall)+dir*q])
+  const last=plan.length-1,ground=street(b,...plan[last])+.12
+  const level=(i:number)=>i===last?Math.min(y,ground):y
+  const land=vergeLand.get(b.course)
+  for(let i=0;i<last;i++){
+    const [p,q]=[plan[i],plan[i+1]],l=Math.hypot(q[0]-p[0],q[1]-p[1]),u=[(q[0]-p[0])/l,(q[1]-p[1])/l]
+    const at=(t:number,o:number,h:number)=>b.coord(p[0]+u[0]*t-u[1]*o,p[1]+u[1]*t+u[0]*o,level(i)+(level(i+1)-level(i))*t/l+h)
+    // Both windings, because the plan is mirrored for trains to Giheung.
+    const plate=(mat:string,c:Parameters<typeof at>[],paint:number)=>{
+      const [e,f,g,h]=c.map(v=>at(...v))
+      b.quad(mat,e,f,g,h,paint);b.quad(mat,h,g,f,e,paint)
+    }
+    plate('granite',[[0,-half,0],[l,-half,0],[l,half,0],[0,half,0]],0xa8a49b)
+    plate('cement',[[0,-half,-.62],[l,-half,-.62],[l,half,-.62],[0,half,-.62]],0x96938b)
+    const n=Math.max(1,Math.round(l/2.4))
+    for(const o of [-half,half]){
+      plate('base',[[0,o,-.62],[l,o,-.62],[l,o,.06],[0,o,.06]],0xb5b1a7)
+      for(const h of [.14,.62,1.16])b.rod('steel',at(0,o,h),at(l,o,h),.028,rail)
+      for(let k=0;k<=n;k++)b.rod('steel',at(l*k/n,o,0),at(l*k/n,o,1.16),.032,rail)
+    }
+    for(let t=i?l:Math.min(l,30);t<=l+.1&&(i<last-1||last===1&&t<l-9);t+=30){
+      const d=p[0]+u[0]*Math.min(t,l),x=p[1]+u[1]*Math.min(t,l),foot=street(b,d,x),c=b.coord(d,x,0)
+      const top=level(i)+(level(i+1)-level(i))*Math.min(t,l)/l
+      if(top-foot<1.4||land?.railPierClear&&!land.railPierClear(c.x,c.z,1))continue
+      b.pole('cement',d,x,(top-.7+foot)/2-.6,.62,top-.7-foot+1.2,0xaaa69c)
+      b.box('cement',d,x,top-.86,3.1,.5,1.3,0xaaa69c)
+    }
+  }
+  namePylon(b,key,plan[last][0],plan[last][1]+dir*2.6,tone)
+}

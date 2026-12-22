@@ -6,7 +6,7 @@ import {railFoot,railPierSite} from '../rail-ground.ts'
 import {platformEnd} from '../turnout.ts'
 import {Batch,HALF,PI,tint,type ProfilePoint} from '../geometry.ts'
 import type {Shade} from '../geometry.ts'
-import {access as exitway,accesses,endStairs,namePylon,plazaSteps} from './everline-access.ts'
+import {access as exitway,accesses,endStairs,footbridge,footbridges,namePylon,plazaSteps} from './everline-access.ts'
 import {pave,street,type pavements} from './forecourt.ts'
 import {everlineHues} from '../koreanSigns.ts'
 import type {signs} from '../signs.ts'
@@ -451,6 +451,8 @@ function body(b:Batch,st:Platform,a:number,z:number,lo:number,hi:number,axis:num
   }
   const tone=everlineHue(st),deck=Math.max(bottom,-6.2)+.7
   for(const o of accesses[st.stop.code]??[])exitway(b,st.d,o.side*c.dir<0?l:r,deck,o,c.dir,labels.pylon,tone)
+  const route=footbridges[st.stop.code]
+  if(route)footbridge(b,st.d,axis,c.dir>0?r:l,deck,route,c.dir,labels.pylon,tone)
   // Paving seen in front of the halls. It follows the terrain and leaves roads free.
   const plaza=plazas[st.stop.code]
   if(plaza){
