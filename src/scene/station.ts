@@ -130,7 +130,7 @@ export class Station {
     this.gyeongin=c.line.code==='K1'&&st.layout==='twin'
     this.gayang=c.line.code.startsWith('K9')&&st.stop.code==='907'
     this.nine=c.line.code.startsWith('K9')&&!this.gayang&&!this.stacked&&!this.outdoor
-    this.finish=platformFinish(c.line.code,st.stop.code,st.side)
+    this.finish=platformFinish(c.line.code,st.stop.code,st.side,c.dir)
     if(this.gayang)this.customAprons=gayangAprons(st,gapAt(c,st.d),sidingAt(c,st.d))
     if(this.gyeongin)this.customAprons=gyeonginAprons(st,gapAt(c,st.d),sidingAt(c,st.d))
     if(st.stop.name==='금정'&&st.layout==='twin')this.customAprons=geumjeongAprons(c,st,this.gap)
@@ -258,7 +258,9 @@ export class Station {
       const detail=side>0&&st.siding!=='outer'?platformDetails(this.c.line.code,st.stop.code,0):
         this.details[(left+right)/2>this.platformAxis?1:0]
       const base=this.gyeongin?-.59:-.39
-      if(!suspended)b.sweep('cement',a,z,[[left,base,.17],[left,.37,.38],[left+.135,f-.15,.54],[right-.135,f-.15,.54],[right,.37,.38],[right,base,.17]],0xa4a39d,2)
+      // The rear wall of an open platform stands on its outer face.
+      const [l,r]=[left+(this.outdoor&&fence<0?.03:0),right-(this.outdoor&&fence>0?.03:0)]
+      if(!suspended)b.sweep('cement',a,z,[[l,base,.17],[l,.37,.38],[l+.135,f-.15,.54],[r-.135,f-.15,.54],[r,.37,.38],[r,base,.17]],0xa4a39d,2)
       const floor=(start:number,end:number,l:number,r:number)=>{
         // Carry the opening through the full depth of the suspended slab.
         if(suspended)b.sweep('cement',start,end,[[l,f-.15],[l,-1.36],[r,-1.36],[r,f-.15],[l,f-.15]],0xa4a39d,2)
