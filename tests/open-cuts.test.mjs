@@ -27,3 +27,14 @@ test('levels between stations read the same from both ends',()=>{
     assert.deepEqual(back.toReversed().map(([u,y])=>[+(1-u).toFixed(4),y]),rows,id)
   }
 })
+// 수색에서는 땅만 14 m까지 올라와 낮은 난간 너머가 비고 측선이 묻혔다.
+test('the open stretch west of Digital Media City keeps its low ground',async()=>{
+  const {scenery}=await import('../scripts/seoul/audit-sidetracks.mjs')
+  for(const dir of [1,-1]){
+    const land=scenery('Ke',dir,undefined,false),c=land.c
+    const d=c.stations.find(s=>s.stop.name==='디지털미디어시티').d+c.dir*1780
+    assert.equal(c.tunnel(d),false)
+    const p=c.frame(d)
+    for(const x of [-15,-9,9,15])assert.ok(land.ground(p.x-p.dz*x,p.z+p.dx*x)<p.y-.3,dir+' '+x)
+  }
+})
