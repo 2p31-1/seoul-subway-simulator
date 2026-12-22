@@ -37,7 +37,7 @@ import {maglevStation,maglevStop} from './stations/maglev.ts'
 import {yangchonStation} from './stations/yangchon.ts'
 import {gwangmyeongStation} from './gwangmyeong.ts'
 import {dobongsanStation,jangamStation} from './dobong.ts'
-import {gyeonggangStation,hallHeight,vaultLength} from './gyeonggang.ts'
+import {gyeonggangStation,hallHeight,samdongArm,vaultLength} from './gyeonggang.ts'
 import {platformAccess,platformEnd} from './turnout.ts'
 import {everline,everlineStation,everlineUpper} from './stations/everline.ts'
 import {gullRoof,gullRoomAt,gullCanopy} from './stations/gyeonggang-canopy.ts'
@@ -571,7 +571,8 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
       const clear=high===36&&Math.abs(d-st.d)<high
       const xs=clear||uline||dome||gull||bosan||galmae||cheonmasan?[]:stairBay||paired?[center-offset,center+offset]:[gwanggyo?wallPost:center]
       for(const x of xs){
-        const r=hub?.38:seongsu?.246:deckHall(b.course,st)?.42:.192
+        const samdong=gyeonggang&&st.stop.code==='K412'
+        const r=hub?.38:seongsu?.246:deckHall(b.course,st)?.42:samdong?.3:.192
         if(seongsu){
           b.pole('steel',d,x,(f+5.57)/2,.246,5.57-f,survey.postColor??0xc1c3bc)
           b.pole('paint',d,x,6.54,.19,2.2,survey.beam??0x237046)
@@ -610,7 +611,8 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         b.face('shadow',d,x,f+.036,2.16,2.8,0,0xffffff,-HALF)
         for(const o of [-1,1]){
           if(!hub&&!seongsu&&!paired&&!deckHall(b.course,st)){
-            if(survey.brace&&!stairBay){
+            if(samdong)samdongArm(b,d,x,h,o,stairBay?1.05:Math.min(2.3,w/2-.5),survey.beam??0x8fa3a0)
+            else if(survey.brace&&!stairBay){
               // Stop the knee braces inside the platform, clear of the door heads.
               const reach=Math.min(1.94,w/2-.56),color=survey.beam??0x777d83
               b.rod('paint',b.coord(d,x,h-.96),b.coord(d,x+o*reach,h-.17),.084,color,.153)

@@ -19,7 +19,7 @@ export type Signs=ReturnType<typeof signs>
 export type Fit={
   /** Tile colour, and dark insets: [kind, colour]. */
   floor:number
-  inlay?:['bars'|'squares'|'bands'|'long'|'weave'|'chevron'|'rows'|'lines'|'planks',number]
+  inlay?:['bars'|'squares'|'bands'|'long'|'weave'|'chevron'|'rows'|'lines'|'planks'|'checker',number]
   wall:number
   /** Panel length and course height. Odd courses shift by half a panel. */
   panel:[number,number]
@@ -56,7 +56,7 @@ export type Fit={
   /** Dark polished slab behind each name board, spreading out at the ceiling. */
   flare?:number
   /** Round columns: radius, pitch, colour, and the look of the shaft. */
-  columns?:{r:number,pitch:number,color:number,u?:number,base?:number,style?:'steel'|'rings'|'clay',
+  columns?:{r:number,pitch:number,color:number,u?:number,base?:number,style?:'steel'|'rings'|'clay'|'tiled',
     /** Colour of the columns next to the stairs, and columns without a station plate. */
     exit?:number,bare?:boolean,
     /** Square on plan, r being half the side. */
@@ -82,6 +82,8 @@ export type Fit={
   /** Two benches below every name board, with a timber back on the wall or
    * without. Bundang line photographs, see docs/seoul-bundang-platforms.md. */
   pairs?:'back'|'plain'
+  /** Raised brick arch over every name board, in this colour. */
+  arches?:number
   /** Slate slabs in front of the doors. */
   slate?:number
   /** Upright station plates on the wall instead of the long name boards. */
@@ -389,6 +391,16 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       }
       return
     }
+    if(kind==='checker'){
+      // Chequered field of small slabs along the wall, broken at intervals.
+      for(const d of marks(6))for(let i=0;i<9;i++)for(let j=0;j<3;j++)if((i+j)%2){
+        const l=d-1.8+i*.4,u=to-.75-j*.4
+        if(inWell(l,.3)||u<from)continue
+        const p=(o:number,k:number)=>b.coord(l+o*.2,at(u+k*.2),f+.008)
+        b.quad('granite',p(-1,-1),p(1,-1),p(1,1),p(-1,1),color)
+      }
+      return
+    }
     if(kind==='rows'){
       // A row of four squares, black at the ends and straw in the middle,
       // then a thin black bar.
@@ -529,7 +541,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       b.box(key,d,x,y,(r+extra)*2,h,(r+extra)*2,color):b.pole(key,d,x,y,r+extra,h,color)
     shaft(style==='clay'?'post-clay':'paint',f+h/2,0,h,style==='clay'?0xffffff:tint(color,1.8))
     shaft('base',f+.07,.012,.14,base??0x303337)
-    if(ring)shaft('paint',f+ring[0],.008,ring[1],tint(ring[2],1.8))
+    if(ring&&style!=='tiled')shaft('paint',f+ring[0],.008,ring[1],tint(ring[2],1.8))
     b.face('shadow',d,x,f+.027,r*4,r*4,0,0xffffff,-HALF)
     if(style==='steel'){
       // Brushed casing below a louvred grille.
@@ -541,6 +553,11 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     }else if(style==='clay'){
       // Narrow stainless bands divide the tiled shaft.
       for(const k of [.86,1.72,2.58])b.pole('steel',d,x,f+k,r+.012,.05,0xb9bdbf)
+    }else if(style==='tiled'){
+      // The glazed wall tiles run round the shaft, above a foot in the ring colour.
+      const p=(k:number,y:number)=>b.coord(d+Math.sin(k*PI/8)*(r+.012),x+Math.cos(k*PI/8)*(r+.012),y)
+      for(let k=0;k<16;k++)for(const [lo,hi,c] of [[f+.14,f+.94,ring?.[2]??color],[f+.94,roof,color]] as const)
+        b.quad('wall-square',p(k,lo),p(k+1,lo),p(k+1,hi),p(k,hi),tint(c,1.5),finishPitch['wall-square'])
     }else for(const k of [1.42,2.84])if(k<h)b.pole('base',d,x,f+k,r+.003,.008,0x7f8386)
     if(i%2||bare)return
     for(const o of face?[-face]:[-1,1]){
@@ -573,6 +590,13 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
         b.box('steel',d,x+s*.025,f+1.62,.05,1.26,.94,0xb4b8ba)
         b.face(s*dir>0===dir>0?labels.farPole:labels.pole,d,x+s*.056,f+1.62,.88,1.2,s*HALF)
       }else b.face(labels.nameFor(s<0),d,x+s*.066,level,w,h,s*HALF)
+      if(fit.arches!==undefined){
+        const p=(t:number,k:number)=>b.coord(d-Math.cos(t*PI)*(2.35+k),x+s*.03,f+1.5+Math.sin(t*PI)*(1.02+k))
+        for(let i=0;i<12;i++){
+          b.quad('paint',p(i/12,0),p((i+1)/12,0),p((i+1)/12,.22),p(i/12,.22),i%2?fit.arches:tint(fit.arches,.86))
+        }
+        for(const o of [-1,1])b.box('paint',d+o*2.46,x+s*.015,(f+1.5+fit.skirt+f)/2,.03,1.5-fit.skirt,.22,fit.arches)
+      }
       if(fit.pairs)for(const o of [-1.2,1.2]){
         if(inWell(d+o,1.2))continue
         stool(d+o,x+s*.4)

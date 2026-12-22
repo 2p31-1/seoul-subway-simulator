@@ -39,7 +39,8 @@ export const bundang:Record<string,Fit>={
   K219:{...base,pairs:'back',wall:0xe4e2dd,panel:[1.2,.62],bands:[sign],floor:0xc3beb4},
   K220:{...base,pairs:'back',wall:0xe4e4df,dado:[1.44,0xcdc3a2],panel:[1.2,.62],bands:[sign],floor:0xc8c3b9},
   // Suseo: small cream tiles with blue courses, diagonal dark bars on the floor.
-  K221:{...base,tile:'square',wall:0xe6dfc8,bands:[[2.42,.34,amber],[.86,.32,0x86b0cf],[.4,.2,0x3a6d9f]],floor:0xcbc6be,inlay:['chevron',0x4b4d50]},
+  K221:{...base,tile:'square',wall:0xe6dfc8,bands:[cornice,[1.12,.19,0xc5cade],[.86,.19,0x9cc2d8],[.6,.19,0x5f9dc6],[.34,.19,0x2c5d92]],floor:0xcbc6be,inlay:['chevron',0x4b4d50],
+    columns:{r:.5,pitch:8.4,u:3.15,color:0xe6e1d2,base:0x23497a,ring:[.5,.62,0x3f86bb],style:'tiled',bare:true}},
   // Bokjeong: one island with coral columns ringed by timber seats.
   K222:{...base,wall:0xd8cfc2,floor:0xc9bdb0,inlay:['squares',0x8d857b],lights:[[2.2,'cross',2.4]],
     columns:{...white,r:.68,pitch:9.6,color:0xcf4a40,ring:[.56,.12,0x7b4526],base:0x7d2f2b}},
@@ -48,7 +49,7 @@ export const bundang:Record<string,Fit>={
   // Taepyeong: herringbone brick. Yatap: plain courses under an amber cornice.
   K224:{...base,tile:'herringbone',wall:0x9b4a38,dado:[.6,0xb7b1a6],floor:0xccc3b7,inlay:['squares',0x827d76],lights:[[2.3,'cross',1.8],[-1.2,'cross',1.8]]},
   K225:{...base,wall:0xe3e0db,panel:[1.5,.72],floor:0xc7bbad,lights:[[2.4,'along',1.5],[-1.2,'along',3]]},
-  K226:{...base,tile:'brick',wall:0x75503f,bands:[cornice],floor:0xc9c6be,inlay:['squares',0x77777a],lights:[[2.4,'along',1.8],[-1.2,'along',3.6]]},
+  K226:{...base,tile:'brick',wall:0x75503f,arches:0x5f3a2e,bands:[cornice],floor:0xc9c6be,inlay:['checker',0x77777a],lights:[[2.4,'along',1.8],[-1.2,'along',3.6]]},
   // Imae: narrow cream stripes with brown caps on grey tile, white columns.
   K227:{...base,pairs:'back',wall:0xb3b9c1,panel:[1.05,.8],stripe:[.36,1.05,0xe2dcca,[0x4b4844,0x8c867b]],bands:[[1.62,.36,0xdfc940]],floor:0xbcb0a5,columns:{...white,r:.46,color:0xe6e4df}},
   // Seohyeon: an unlined dark ceiling, tiled columns and a brown step pattern.

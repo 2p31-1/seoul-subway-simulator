@@ -406,3 +406,12 @@ export function gyeonggangStation(b:Batch,st:Platform,aprons:Apron[],labels:Labe
     for(const h of [1.21,1.37,3.95])b.box('steel',q,x+fence*1.18,h,.084,.067,5.08,metal)
   }
 }
+
+/** Samdong: a thick bowed arm springing from the round column to the roof. */
+export function samdongArm(b:Batch,d:number,x:number,h:number,side:number,reach:number,color:number){
+  const at=(t:number):[number,number]=>[x+side*(.2+(reach-.2)*(1-Math.cos(t*HALF))),h-1.75+1.62*Math.sin(t*HALF)]
+  for(let i=0;i<5;i++){
+    const [u,p]=at(i/5),[v,q]=at((i+1)/5)
+    b.rod('paint',b.coord(d,u,p),b.coord(d,v,q),.1,color,.2)
+  }
+}
