@@ -292,7 +292,7 @@ function lift(b:Batch,d:number,x:number,f:number){
   b.box('base',d,x,f+h+.12,2.3,.26,2.3,0x9e9d97)
 }
 
-function furniture(b:Batch,st:Platform,labels:Signs,wall:number,s:number,f:number,top:(d:number)=>number,a:number,z:number,mid:number){
+function furniture(b:Batch,st:Platform,labels:Signs,wall:number,s:number,f:number,top:(d:number)=>number,a:number,z:number,mid:number,moving=false){
   const x=wall-s*.62,dir=b.course.dir
   // Timber seats on concrete feet below the windows.
   for(const off of [-12.5,12.5]){
@@ -300,7 +300,7 @@ function furniture(b:Batch,st:Platform,labels:Signs,wall:number,s:number,f:numbe
     for(const k of [-1,1])b.box('cement',d+k*.92,x,f+.2,.42,.4,.26,0xaaa69d)
     b.box('paint',d,x,f+.44,.48,.09,2.5,0xb98a56)
   }
-  for(const off of [-12.5,-2.5,12.5]){
+  for(const off of moving?[-12.5,12.5]:[-12.5,-2.5,12.5]){
     const d=st.d+off*dir
     if(d<a+1.6||d>z-1.6)continue
     const q=wall-s*.86,y=f+2.36,h=top(d)-.35
@@ -310,13 +310,13 @@ function furniture(b:Batch,st:Platform,labels:Signs,wall:number,s:number,f:numbe
     for(const k of [-1,1])b.pole('steel',d+k*.95,q,(h+y)/2,.018,h-y,0x8b8d8b)
   }
   // Fire cabinet with the station plan, extinguisher and drinks machine.
-  const c=st.d-7.5*dir
+  const c=st.d-(moving?9.9:7.5)*dir
   b.box('steel',c,x,f+.98,.36,1.96,1.05,0xa8abaa)
   b.box('rubber',c-.26,x-s*.186,f+1.45,.014,.5,.4,0x25282b)
   b.box('paint',c-.26,x-s*.197,f+1.36,.01,.2,.2,0xc42c31)
   b.box('red',c+.3,x-s*.19,f+1.1,.03,.13,.13,0xb42a29)
   b.box('red',c+.78,x,f+.27,.16,.5,.16,0xb42a29)
-  const v=st.d+7.5*dir
+  const v=st.d+(moving?9.9:7.5)*dir
   b.box('paint',v,x,f+.93,.72,1.84,1.02,0x2a7f4a)
   b.box('lamp',v,x-s*.366,f+1.32,.012,.86,.82,0x6f8693)
   b.box('rubber',v,x-s*.37,f+.45,.014,.2,.7,0x1b2422)
@@ -407,6 +407,26 @@ function body(b:Batch,st:Platform,a:number,z:number,lo:number,hi:number,axis:num
   }
 }
 
+// Parallel to stairs() in openStation: the same foot, run and rise.
+function escalator(b:Batch,foot:number,x:number,f:number){
+  const top=7.62,run=14.4,n=Math.ceil((top-f)/.2)
+  for(let i=0;i<n;i++){
+    const h=f+(top-f)*(i+1)/n
+    b.box('rubber',foot+run*(i+.5)/n,x,h-.16,.84,.32,run/n+.006,0x3b3e40)
+    b.box('paint',foot+run*(i+.04)/n,x,h+.003,.84,.012,.03,0xd9b23a)
+  }
+  for(const s of [-1,1]){
+    const q=x+s*.52
+    b.rod('steel',b.coord(foot-.3,q,f+.02),b.coord(foot+run,q,top+.02),.3,0xa9adae,.1)
+    // Glass balustrade under the moving handrail, level at the newel.
+    b.quad('glass',b.coord(foot,q,f+.2),b.coord(foot+run,q,top+.2),b.coord(foot+run,q,top+.92),b.coord(foot,q,f+.92),0x7fa9a4)
+    b.rod('rubber',b.coord(foot-.1,q,f+.96),b.coord(foot+run,q,top+.96),.045,0x1c2023)
+    b.pipe('rubber',foot-1.05,foot-.1,q,f+.96,.045,0x1c2023)
+    b.box('steel',foot-.55,q,f+.47,.1,.92,1,0xa9adae)
+  }
+  b.box('steel',foot-.7,x,f+.012,.94,.024,1.3,0x8f9394)
+}
+
 // Gangnam Univ. and Jeondae·Everland have the ticket hall over the tracks.
 function lowerHall(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:number,a:number,z:number,lo:number,hi:number,stairs:Stairs){
   const tone=paint(b,st),mid=(lo+hi)/2,dir=b.course.dir,y=f+3.62
@@ -414,20 +434,26 @@ function lowerHall(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:number,a:nu
   const panel=(u:number,v:number,l:number,r:number)=>{
     b.sweep('paint',u,v,[[l,y],[r,y]],ceiling,1.2,20)
   }
-  const wells=aprons.map(p=>(p.left+p.right)/2).sort((p,q)=>p-q)
+  // An escalator runs beside the stairs, on the window side, at Kangnam Univ.
+  const moving=st.stop.code==='Y111',side=(p:Apron)=>p.fence||(p.left<mid?-1:1)
+  const wells=aprons.map(p=>{
+    const x=(p.left+p.right)/2,s=side(p),far=moving?2.42:1.17
+    return s<0?[x-far,x+1.17]:[x-1.17,x+far]
+  }).sort((p,q)=>p[0]-q[0])
+  const over=(x:number)=>wells.some(([p,q])=>x>p-.03&&x<q+.03)
   panel(a,access-6,lo,hi);panel(access+6,z,lo,hi)
   let from=lo
-  for(const x of wells){panel(access-6,access+6,from,x-1.17);from=x+1.17}
+  for(const [p,q] of wells){panel(access-6,access+6,from,p);from=q}
   panel(access-6,access+6,from,hi)
-  const clear=(x:number,d:number)=>Math.abs(d-access)>6.1||wells.every(q=>Math.abs(x-q)>1.2)
+  const clear=(x:number,d:number)=>Math.abs(d-access)>6.1||!over(x)
   for(let x=lo+.6;x<hi;x+=1.2){
-    if(wells.every(q=>Math.abs(x-q)>1.2))b.sweep('base',a,z,[[x-.012,y-.006],[x+.012,y-.006]],joint,1,20)
+    if(!over(x))b.sweep('base',a,z,[[x-.012,y-.006],[x+.012,y-.006]],joint,1,20)
     else for(const [u,v] of [[a,access-6],[access+6,z]])b.sweep('base',u,v,[[x-.012,y-.006],[x+.012,y-.006]],joint,1,20)
   }
   for(let d=a+.6;d<z;d+=.6)if(Math.abs(d-access)>6)b.box('base',d,mid,y-.004,hi-lo,.006,.02,joint)
   const cx=(p:Apron)=>(p.left+p.right)/2
   for(const p of aprons){
-    const s=p.fence||(p.left<mid?-1:1),wall=s<0?p.left:p.right,edge=s<0?p.right:p.left
+    const s=side(p),wall=s<0?p.left:p.right,edge=s<0?p.right:p.left
     const row=edge+s*.95
     b.sweep('steel',a,z,[[row-.1,y-.01],[row-.1,y-.07],[row+.1,y-.07],[row+.1,y-.01]],0xd6d6d0,1,20)
     b.sweep('lamp',a,z,[[row-.062,y-.074],[row+.062,y-.074]],0xeef2f4,1,20)
@@ -444,9 +470,10 @@ function lowerHall(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:number,a:nu
       for(let j=0;j<4;j++)b.pole('paint',d,x,y-.64+j*.18,.58+j*.075,.18,0xa9a49a)
     }
     stairs(b,st,cx(p),f,labels,false,y,access)
+    if(moving)escalator(b,st.d-7.8,cx(p)+s*1.76,f)
     glazing(b,a,z,wall,s,f,()=>y,false)
     endScreens(b,a,z,wall,s,f,()=>y+.4,edge+s*.55)
-    furniture(b,st,labels,wall,s,f,()=>y,a,z,mid)
+    furniture(b,st,labels,wall,s,f,()=>y,a,z,mid,moving)
     for(const d of [a-1.3,z+1.3])tower(b,d,wall-s*1.55,f)
   }
   // Glazed upper storey and light spandrel over the tracks. The roof bows
