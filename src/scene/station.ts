@@ -1,6 +1,7 @@
 import {forestBay,platformDetails,type PlatformDetails} from './platform-details.ts'
 import {stationSurvey,type Survey} from './station-survey.ts'
-import {plasticSeats,ringSeats} from './stations/plastic-seats.ts'
+import {octagonBench,plasticSeats,ringSeats} from './stations/plastic-seats.ts'
+import {floorPattern,layFloor} from './stations/line-floors.ts'
 import {paintWall,wallPattern} from './stations/wall-patterns.ts'
 import {bucketSeats,doorwayMarks,finishPitch,platformFinish,railwayOpen,slabBench,type Finish} from './platform-finish.ts'
 import {edgeCeiling,formCeiling,formDado,formFloor,formOuter,formPiers,platformForm,type Form} from './stations/platform-form.ts'
@@ -248,6 +249,7 @@ export class Station {
     const floorLight=polished?(d:number)=>luminous(d)*1.12:luminous
     const university=konkuk(this.c,st)
     const dangsan=this.c.line.code==='K2'&&st.stop.code==='237'
+    const inlay=floorPattern(this.c.line.code,st.stop.code)
     const geumjeong=st.stop.name==='금정'&&st.layout==='twin'
     const suspended=university?konkukAccess(st):dangsan?[]:undefined
     const apron=(left:number,right:number,fence=side>0||this.nine&&st.siding==='inner'?0:left===wall?-1:1)=>{
@@ -278,6 +280,7 @@ export class Station {
         floor(start,z,left,right)
       }else floor(a,z,left,right)
       if(this.form)formFloor(b,this.form,a,z,left,right,f,[left===wall?.02:1.02,right===farWall?.02:1.02])
+      if(inlay&&!fence&&this.finish)layFloor(b,inlay,a,z,left,right,f,this.origin(finishPitch.paving),floorLight)
       for(const s of [-1,1]){
         if((geumjeong||detail.forest)&&fence===s)continue
         const x=s<0?left+.3:right-.3
@@ -724,7 +727,8 @@ export class Station {
             if(clad!=='tile')for(let j=1;j<4;j++)pole(f+height*j/4,.012,.003,'base',0x77767a)
             if(detail.band??this.survey.band)pole(f+2.36,.2,.006,'paint',(detail.band??this.survey.band)!)
             if(this.form?.band)pole(f+2.56,.2,.006,'paint',this.form.band)
-            pole(y-.05,.1,.02,'steel',0x9a9c9d)
+            // A low ceiling hides the collar.
+            if(!this.form?.ceiling||f+this.form.height>y-.2)pole(y-.05,.1,.02,'steel',0x9a9c9d)
           }else if(detail.forest){
             for(let j=1;j<=4;j++)pole(f+height*j/5,.011,.004,'steel',0x83857e)
           }else{
@@ -739,6 +743,8 @@ export class Station {
         }
         if(plastic){
           for(const [h,thick,color] of plastic.bands)pole(f+h,thick,.004,'paint',color)
+          for(const [h,thick,extra] of plastic.steel)if(f+h<y)pole(f+h,thick,extra,'steel',0xa9adae)
+          if(plastic.octagon&&x===column&&i%4===1&&(d<stairs-4||d>stairs+13))octagonBench(b,d+3.1,center,f)
           // Leave the way to the stairs free on both sides.
           if(plastic.ring&&i%4===(x===column?1:3)&&(d<stairs-3||d>stairs+12))ringSeats(b,plastic,plastic.ring,d,x,f,radius)
         }

@@ -1,0 +1,32 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {floorPattern,layFloor} from '../src/scene/stations/line-floors.ts'
+
+const lay=(id,a,z,left=-6,right=6)=>{
+  const out=[]
+  layFloor({sweep:(key,from,to,p)=>out.push({from,to,l:p[0][0],r:p[1][0]})},floorPattern(...id.split('/')),a,z,left,right,0,100.8,()=>1)
+  return out
+}
+test('floor stones mirror at both edges and stay off the safety strip',()=>{
+  for(const id of ['K3/324','K3/326','K3/332','K3/333','K3/334','K4/425','K4/426']){
+    const out=lay(id,100,140)
+    assert.ok(out.length,id)
+    for(const s of out){
+      assert.ok(s.l>=-6+1.5&&s.r<=6-1.5&&s.r>s.l,id)
+      assert.ok(out.some(o=>o.from===s.from&&Math.abs(o.l+s.r)<1e-9&&Math.abs(o.r+s.l)<1e-9),id)
+    }
+  }
+})
+test('a pattern cut into two sections covers the same length once',()=>{
+  const length=list=>list.reduce((sum,s)=>sum+s.to-s.from,0)
+  for(const id of ['K3/324','K3/332','K3/334'])
+    assert.ok(Math.abs(length(lay(id,100,140))-length(lay(id,100,121))-length(lay(id,121,140)))<.2,id)
+})
+test('stones never overlap, which would flicker',()=>{
+  for(const id of ['K3/324','K3/326','K3/332','K3/333','K3/334']){
+    const out=lay(id,100,130)
+    out.forEach((s,i)=>out.slice(i+1).forEach(o=>assert.ok(
+      Math.min(s.to,o.to)-Math.max(s.from,o.from)<1e-6||Math.min(s.r,o.r)-Math.max(s.l,o.l)<1e-6,id)))
+  }
+})
+test('no pattern outside the listed stations',()=>assert.equal(floorPattern('K3','325'),undefined))
