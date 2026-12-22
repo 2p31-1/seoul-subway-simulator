@@ -77,6 +77,7 @@
 | 지붕과 골조 | [승강장 전경](https://commons.wikimedia.org/wiki/File:Seoul-Metropolitan-Rapid-Transit-7-Dobongsan-station-platform.jpg), [2026년 답사](https://m.blog.naver.com/gtree5115/224476708588) | 칸마다 접혀 올라간 박공과 마름모 창살, 비스듬한 트러스를 만들었다. 용마루 높이 10.0 m와 처마 높이는 사람 키로 추정했다. |
 | 벽과 바닥 | [안전문이 있는 승강장](https://commons.wikimedia.org/wiki/File:Q68633_Dobongsan_A04.JPG) | 흰 타일과 남색 띠, 미닫이창, 회색 석재 바닥, 흰 점자 유도선, 나무 벤치를 양쪽 홈에 적용했다. |
 | 역명판 | [수락산 방면 답사](https://m.blog.naver.com/gtree5115/224476708588) | 집 모양의 녹색 판을 창살 앞에 달았다. 간격은 추정이다. |
+| 안내판 | [수락산 방면](https://commons.wikimedia.org/wiki/File:Seoul-metro-710-Dobongsan-station-platform-20181122-125514.jpg), [환승 안내](https://m.blog.naver.com/gtree5115/224476708588) | 검은 테를 두른 긴 흰 판에 나가는 곳과 1호선 갈아타는 곳을 적어 승강장에 매달았다. 출구 이름의 글자 크기와 판 폭 3.8 m, 다는 간격은 추정이다. |
 | 지붕 가새 | [승강장 전경](https://commons.wikimedia.org/wiki/File:Seoul-Metropolitan-Rapid-Transit-7-Dobongsan-station-platform.jpg) | 트러스 사이에 비스듬한 가새와 중간 서까래를 더했다. 부재 굵기는 추정이다. |
 | 1호선 승강장과 역사 | [서쪽 상공](https://data.si.re.kr/photo/06J03513Ac32000), [남동쪽 상공](https://data.si.re.kr/photo/06J01004Dc82000), [도로 쪽 외관](https://blog.hamatokotan.com/station/kr/dobongsan/) | 네 선로 사이의 섬식 승강장 두 곳에 긴 평지붕을 씌우고, 남쪽 끝에 선로를 넘는 회색 역사와 지붕 덮인 계단 네 곳을 세웠다. 역사의 크기와 방향은 지도 윤곽(108×61 m)을 따랐다. 서쪽은 낮은 철판 지붕, 동쪽은 남으로 갈수록 좁아지는 높은 지붕이고, 7호선 쪽 끝에는 작은 창만 있는 높은 벽체가 선다. 층 높이와 안쪽 구획, 기둥 자리는 추정이다. |
 | 서울창포원 방문자센터 | [남쪽 상공](https://data.si.re.kr/photo/06J03502Ac42000), [동쪽 상공](https://data.si.re.kr/photo/06J03504Ac62000) | 지도 윤곽 46×18 m 위에 나무색 띠 두 줄, 1층 유리벽, 동쪽 흰 벽체, 갈색 지붕과 태양광판을 만들었다. 층 높이는 추정이다. |
