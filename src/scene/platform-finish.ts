@@ -106,7 +106,7 @@ export function finishMaterials(kit:Surfaces){
   }
   paving.wrapS=paving.wrapT=T.RepeatWrapping
   kit.set('paving',new T.MeshStandardMaterial({map:paving,roughness:.33}))
-  // Mirror-polished granite of Shinbundang and GTX-A. It throws back the
+  // Mirror-polished granite of Shinbundang, Bundang and GTX-A. It throws back the
   // separate ceiling lights instead of a broad sheen.
   kit.set('paving-gloss',new T.MeshStandardMaterial({map:paving,color:0xdcdbd9,roughness:.09,metalness:.05}))
   // Open platforms are walked on in the rain. The same stone has lost its polish.
@@ -213,5 +213,5 @@ export function doorwayMarks(b:Batch,positions:number[],edge:number,s:number,f:n
 /** Stone laid on the platforms of a station. Guseong has matt slate. */
 export function floorFinish(route:string,id:string,outdoor:boolean){
   if(outdoor&&route!=='Kk')return 'paving-open'
-  return !outdoor&&(route==='Kg'||route.startsWith('Ko')&&id!=='X110')?'paving-gloss':'paving'
+  return !outdoor&&(/^K[dg]$/.test(route)||route.startsWith('Ko')&&id!=='X110')?'paving-gloss':'paving'
 }

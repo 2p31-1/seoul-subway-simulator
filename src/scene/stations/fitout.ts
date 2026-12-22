@@ -386,8 +386,28 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     b.box('steel',along(-.42),lane(.75),f+.008,1.3,.016,.8,0x7a7e80)
     b.sweep('bumps',Math.min(along(-1.75),along(-1.45)),Math.max(along(-1.75),along(-1.45)),[[lane(0.1),f+.013],[lane(2.65),f+.013]],tint(0xfff0dc,.9),.3)
     hang(along(.9),lane(1.6),labels.exit,2.2,.4)
-    // Panelled back of the shaft.
+    // Cladding below the flight, following the slope of the steps.
+    const foot=steps*run,peak=steps*rise
+    for(const u of [-.01,2.75]){
+      const p=(t:number,h:number)=>b.coord(along(t),lane(u),f+h)
+      b.quad('paint',p(0,0),p(foot,0),p(foot,peak+.12),p(0,.12),tint(fit.wall,1.5))
+      b.quad('steel',p(0,.12),p(foot,peak+.12),p(foot,peak+.2),p(0,.2),0xb4b8ba)
+      if(shaft-foot>.05)b.quad('paint',p(foot,0),p(shaft,0),p(shaft,top-f),p(foot,top-f),tint(fit.wall,1.5))
+      b.quad('base',p(0,0),p(shaft,0),p(shaft,.12),p(0,.12),fit.skirt)
+      for(let t=1.2;t<foot;t+=1.2)b.box('paint',along(t),lane(u),f+rise*t/run/2,.008,rise*t/run,.012,fit.joint??0x55575a)
+    }
+    // Panelled back of the shaft with the doors of a store room and a grille.
     b.box('paint',along(shaft),lane(1.37),(f+top)/2,2.7,top-f,.06,tint(fit.wall,1.62))
+    const back=along(shaft)+e*.034,seam=fit.joint??0x55575a
+    for(const u of [.5,2.24])b.box('paint',back,lane(u),(f+top)/2,.012,top-f,.008,seam)
+    for(let h=fit.panel[1];h<top-f;h+=fit.panel[1])b.box('paint',back,lane(1.37),f+h,2.7,.012,.008,seam)
+    b.box('base',back,lane(1.37),f+.06,2.7,.12,.02,fit.skirt)
+    b.box('steel',back,lane(1.37),f+1.07,1.7,2.14,.02,0x9a9fa2)
+    for(const o of [-1,1]){
+      b.box('paint',back+e*.012,lane(1.37+o*.4),f+1.05,.77,2.04,.02,0xc3c5c4)
+      b.box('steel',back+e*.045,lane(1.37+o*.09),f+1.05,.03,.2,.05,0x6f7477)
+    }
+    for(let i=0;i<5;i++)b.box('steel',back+e*.012,lane(1.37),f+2.32+i*.06,1.1,.034,.02,0x8d9295)
   }
 
   /** Black sign case on two black hangers. */
