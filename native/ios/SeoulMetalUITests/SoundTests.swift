@@ -124,10 +124,13 @@ final class SoundTests: XCTestCase {
         XCUIDevice.shared.press(.home)
         sleep(5)
         app.activate()
-        ring()
         let go = button("계속 운행")
         XCTAssertTrue(go.waitForExistence(timeout: 20))
-        sleep(4)
+        // Only now, with the session active again: the activation would
+        // answer an earlier notice.
+        ring()
+        sleep(2)
+        XCTContext.runActivity(named: "늦은 알림 뒤: \(text())") { _ in }
         go.tap()
         sleep(4)
         for _ in 0..<5 {
