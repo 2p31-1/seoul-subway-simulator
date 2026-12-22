@@ -51,8 +51,8 @@ export function lineTwoElevated(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
       if(i%3===0)nameBay(b,look,labels,d,x,s,f,far)
       else if(i%6===1)screen(b,labels,d,x,y,f,s)
       else if(i%6===4)guide(b,labels,d,x,y,f)
-      else if(i%6===2)machine(b,d,x,f)
-      else tidy(b,d,x,f)
+      else if(i===look.vendor)machine(b,d,x,f)
+      else if(i%6===5)tidy(b,d,x,f)
     }
     lower(b,st,x,axis)
   }
@@ -161,11 +161,11 @@ function roof(b:Batch,look:Elevated,a:number,z:number,x:(u:number)=>number,y:(u:
     b.rod('paint',b.coord(d,x(0),y(0)-(main?.17:.09)),b.coord(d,x(edge),y(edge)-(main?.17:.09)),main?.12:.05,look.beam,main?.15:.09)
     if(main&&look.light==='patch'){
       // Triangulated chords below the rafters of Sindaebang.
-      b.rod('paint',b.coord(d,x(.9),y(.9)-.5),b.coord(d,x(radius),6.98),.06,look.beam,.12)
+      b.rod('paint',b.coord(d,x(.9),y(.9)-.5),b.coord(d,x(radius),6.98),.11,look.beam,.17)
       for(let j=0;j<5;j++){
         const u=1.2+j*1.55,low=(v:number)=>y(.9)-.5+(6.98-y(.9)+.5)*(v-.9)/(radius-.9)
-        b.rod('paint',b.coord(d,x(u),low(u)),b.coord(d,x(u+.78),y(u+.78)-.16),.035,look.beam,.06)
-        b.rod('paint',b.coord(d,x(u+.78),y(u+.78)-.16),b.coord(d,x(u+1.55),low(u+1.55)),.035,look.beam,.06)
+        b.rod('paint',b.coord(d,x(u),low(u)),b.coord(d,x(u+.78),y(u+.78)-.16),.07,look.beam,.1)
+        b.rod('paint',b.coord(d,x(u+.78),y(u+.78)-.16),b.coord(d,x(u+1.55),low(u+1.55)),.07,look.beam,.1)
       }
     }else if(main&&look.light==='ridge'){
       // Diagonal ties between alternate bays, as seen from the platform.

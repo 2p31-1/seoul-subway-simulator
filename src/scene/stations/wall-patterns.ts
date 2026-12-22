@@ -8,7 +8,7 @@ import data from '../../seoul/wall-patterns.json' with {type:'json'}
 // only have to supply heights, widths and colours. Heights are in metres
 // above the platform. A negative height counts down from the ceiling.
 type Span={from?:number,to?:number}
-type Layer=Span&{plain?:boolean}&(
+type Layer=Span&{plain?:boolean,/** Another tile than the wall behind. */wall?:Wall}&(
   /** Courses along the whole wall. */
   {kind:'band',from:number,to:number,color:string}|
   /** Upright strips. `names` centres them on the station name boards. */
@@ -49,16 +49,16 @@ function shade(h:number,top:number){
 }
 export function paintWall(b:Batch,pattern:WallPattern,w:WallFace){
   const {a,z,x,sign,floor,top,centre,half,dir,wall,light}=w
-  const [rise,run]=unit[wall],key='wall-'+wall,pitch=finishPitch[`wall-${wall}`]
-  const origin=Math.round(centre/pitch)*pitch
-  const course=(h:number)=>foot+Math.round(((h<0?top+h:floor+h)-foot)/rise)*rise
-  const level=(h:number|undefined,rest:number,plain?:boolean)=>
-    h===undefined?rest:Math.min(top,plain?h<0?top+h:floor+h:course(h))
-  const joint=(d:number)=>Math.round(d/run)*run
   // Name boards repeat at every third bay counted from the first one.
   const boards=[centre]
   for(let d=centre-Math.floor((half-3)/4.7)*4.7+4.7;d<z-2.06;d+=14.1)if(Math.abs(d-centre)>=1)boards.push(d)
   pattern.layers.forEach((layer,order)=>{
+    const kind=layer.wall??wall,[rise,run]=unit[kind],key='wall-'+kind,pitch=finishPitch[`wall-${kind}`]
+    const origin=Math.round(centre/pitch)*pitch
+    const course=(h:number)=>foot+Math.round(((h<0?top+h:floor+h)-foot)/rise)*rise
+    const level=(h:number|undefined,rest:number,plain?:boolean)=>
+      h===undefined?rest:Math.min(top,plain?h<0?top+h:floor+h:course(h))
+    const joint=(d:number)=>Math.round(d/run)*run
     const face=x+sign*(.007+.003*order),mat=layer.plain?'paint':key,tile=layer.plain?1:pitch
     const strip=(d:number,e:number,low:number,high:number,color:string)=>{
       d=Math.max(a,d);e=Math.min(z,e)

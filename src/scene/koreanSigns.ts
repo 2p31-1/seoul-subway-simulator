@@ -754,8 +754,10 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
   function metroHeader(p:Ctx,side:number,prev?:Stop,next?:Stop){
     const stripe=/^K[5-8]/.test(line.code)?0:117
     const tone=jayang?'#697623':color
-    p.fillStyle='#f4f4f2';p.fillRect(0,0,768,128)
-    p.fillStyle=tone;p.fillRect(0,stripe,768,11)
+    // Seongsu prints the names in white straight on its bare metal head.
+    const bare=line.code.startsWith('K2')&&s.code==='211',hue=bare?white:ink
+    p.fillStyle=bare?'#74787b':'#f4f4f2';p.fillRect(0,0,768,128)
+    if(!bare){p.fillStyle=tone;p.fillRect(0,stripe,768,11)}
     const y=stripe===0?69:59
     badge(p,274,y,jayang?22:20,s.code,tone)
     if(jayang){
@@ -765,23 +767,23 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
       label(p,'(Ttukseom Hangang Park)',456,y+3,12,110,ink,500)
       label(p,extra,451,y+21,11,91,ink,500)
     }else if(name.length<=3){
-      label(p,spaced,353,y+2,39,105)
-      label(p,english(s),459,y-12,19,110,ink,500)
-      label(p,extra,460,y+13,15,113,ink,500)
+      label(p,spaced,353,y+2,39,105,hue)
+      label(p,english(s),459,y-12,19,110,hue,500)
+      label(p,extra,460,y+13,15,113,hue,500)
     }else{
-      label(p,name,403,y-15,36,208)
-      label(p,english(s),403,y+14,17,218,ink,500)
-      label(p,extra,403,y+34,13,218,ink,500)
+      label(p,name,403,y-15,36,208,hue)
+      label(p,english(s),403,y+14,17,218,hue,500)
+      label(p,extra,403,y+34,13,218,hue,500)
     }
     for(const [o,stop] of [[-side,prev],[side,next]] as const){
       if(!stop)continue
       const x=384+o*275
       badge(p,x-83,y,15,stop.code,tone)
-      label(p,stop.name,x-27,y,23,73)
-      label(p,english(stop),x+57,y-9,13,84,ink,500)
-      label(p,stationReading(stop),x+57,y+10,11,85,ink,500)
+      label(p,stop.name,x-27,y,23,73,hue)
+      label(p,english(stop),x+57,y-9,13,84,hue,500)
+      label(p,stationReading(stop),x+57,y+10,11,85,hue,500)
     }
-    if(next)horizontal(p,side>0?536:231,y,side,29,ink)
+    if(next)horizontal(p,side>0?536:231,y,side,29,hue)
   }
   function railHeader(p:Ctx,side:number,prev?:Stop,next?:Stop){
     p.fillStyle=oksuRail?'#b7dacb':'#e9e9e7';p.fillRect(0,0,768,128)
