@@ -1,6 +1,14 @@
 import type {Course,Platform} from '../course.ts'
 import {Batch} from './geometry.ts'
 
+const lowConcourse=new Set(['소요산','청산','부평','소사','동암','주안','동인천','세류','세마','덕정','덕계','녹양','가능','동두천중앙','지행','양주','아산','탕정','온양온천','쌍용','배방','신창','도봉산','광운대','석계','대방','신길','망월사','도봉','방학','보산','갈매','남영','성수','당산','구의','강변','뚝섬','신대방','대림','구로디지털단지','잠실나루',
+  '삼동','경기광주','곤지암','신둔도예촌','이천','부발','세종대왕릉','여주',
+  '고잔','상록수','중앙','초지','정왕','신길온천','원인재','호구포','월곶','인천논현','소래포구','남동인더스파크','달월'])
+export const belowConcourse=(st:Platform)=>st.stop.code==='212'||st.stop.code==='710'||st.stop.code==='335'||
+  // AREX evacuation diagrams show both platforms above the concourse.
+  st.stop.code==='A07'||st.stop.code==='A08'||
+  st.stop.code==='K111'||st.stop.code==='K113'||lowConcourse.has(st.stop.name)
+
 // Absolute chainage, c.place lateral coordinates, rail-relative floor heights.
 // A level connection (steps === 0) leads into a concourse or an exit passage.
 export type PlatformExit={d:number,x:number,y:number,endD:number,endX:number,endY:number,width:number,steps:number}

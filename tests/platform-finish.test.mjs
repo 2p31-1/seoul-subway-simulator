@@ -24,7 +24,7 @@ test('platform finishes name real stations once per field',()=>{
       else if(field==='doors')assert.ok(['studs','pads'].includes(value),key)
       else if(field==='ledge')assert.match(value,/^#[0-9a-f]{6}$/)
       else if(field.startsWith('seats'))assert.ok(value.length>4&&value.every(c=>/^#[0-9a-f]{6}$/.test(c)),key)
-      else assert.ok(field==='guide'&&value===true,key)
+      else assert.ok(['guide','stools'].includes(field)&&value===true,key)
       assert.equal(platformFinish(route,id,-1)[field],value)
     }
   }

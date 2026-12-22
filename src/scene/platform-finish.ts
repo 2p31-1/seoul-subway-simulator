@@ -9,14 +9,16 @@ import rows from '../seoul/platform-finish.json' with {type:'json'}
 // Sizes are read off platform photographs against the 2.1 m door leaves.
 export type Wall='square'|'brick'|'upright'|'panel'
 export type Posts='all'|'stairs'|'none'
-type Row={route:string,ids:string[],wall?:Wall,posts?:Posts,clad?:'tile'|'panel'|'steel',radius?:number,guide?:boolean,doors?:'studs'|'pads',seats?:string[],seatsBack?:string[],ledge?:string}
+type Row={route:string,ids:string[],wall?:Wall,posts?:Posts,clad?:'tile'|'panel'|'steel',radius?:number,guide?:boolean,doors?:'studs'|'pads',seats?:string[],seatsBack?:string[],ledge?:string,stools?:boolean}
 export type Finish=Readonly<{wall:Wall,posts:Posts,clad:'tile'|'panel'|'steel',radius:number,round?:boolean,guide:boolean,
   /** Marking at the doors: red studs in the strip, or yellow pads without a strip. */
   doors?:'studs'|'pads',wood:boolean,cabinet:boolean,
   /** Colours of moulded single seats on the wall ledge, in order. */
   seats?:readonly string[],
   /** The platform of trains towards the first stop, where it differs. */
-  seatsBack?:readonly string[],ledge?:string}>
+  seatsBack?:readonly string[],ledge?:string,
+  /** Separate stools of folded steel sheet instead of a bench. */
+  stools?:boolean}>
 
 const known=new Map<string,Omit<Row,'route'|'ids'>>()
 for(const {route,ids,...row} of rows as Row[])for(const id of ids){
@@ -162,6 +164,16 @@ export function bucketSeats(b:Batch,d:number,x:number,s:number,f:number,seats:re
     for(const o of [-1,1])b.box('paint',at+o*.225,wall-s*.31,f+.41,.42,.07,.02,parseInt(color.slice(1),16))
   })
   b.face('shadow',d,wall-s*.3,f+.03,1.2,length+.7,0,0xffffff,-HALF)
+}
+
+/** Folded steel stools in front of the wall at the rebuilt stops of Line 1
+ * (#1299, #2096, #21089). Open towards the platform. */
+export function steelStools(b:Batch,d:number,x:number,f:number){
+  for(const o of [-1.95,-.65,.65,1.95]){
+    b.box('steel',d+o,x,f+.43,.4,.02,.46,0xc3c6c6)
+    for(const q of [-1,1])b.box('steel',d+o+q*.22,x,f+.21,.4,.42,.02,0xaeb2b2)
+    b.face('shadow',d+o,x,f+.03,.9,.9,0,0xffffff,-HALF)
+  }
 }
 
 type DoorFinish={head:number,frame:number,glass:number}

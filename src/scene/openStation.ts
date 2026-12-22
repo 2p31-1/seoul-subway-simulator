@@ -6,7 +6,8 @@ import {doorFinish} from './platform-finish.ts'
 import {stationSurvey} from './station-survey.ts'
 import {jayangStation} from './jayang.ts'
 import {indicatorDistance} from './stop-guide.ts'
-import {underpassSteps} from './platform-access.ts'
+import {belowConcourse,underpassSteps} from './platform-access.ts'
+export {belowConcourse}
 import {konkuk,konkukAccess,konkukHall,konkukRoof,konkukSide,konkukDoors} from './konkuk.ts'
 import {oksuStation} from './oksu-station.ts'
 import {gyeongwonAccess,gyeongwonHall,gyeongwonStation} from './gyeongwon-station.ts'
@@ -63,6 +64,11 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
   // The return train at Yeoju faces the opposite end of the island.
   if(kh&&other&&st.stop.code==='K420')positions=positions.toReversed().map(d=>a+z-d)
   const dobong=b.course.line.code==='K7'&&st.stop.code==='710'
+  // Line 1 surface platforms have no painted lines beside the doors. From
+  // Gaebong to Incheon a dull red band crosses the glass (#4413, #4329,
+  // #4821, #4820, #277); Songnae has none (#30890).
+  const line1=b.course.line.code.startsWith('K1')&&!!labels.korail
+  const red=line1&&/^1(4[3-9]|5[1-9]|6[01])$/.test(st.stop.code)
   const dangsan=b.course.line.code==='K2'&&st.stop.code==='237'
   const jayang=b.course.line.code==='K7'&&st.stop.code==='728'
   const hongdae=b.course.line.code==='Kc'&&st.stop.code==='K314'
@@ -126,7 +132,7 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
       }else b.box('glass',d,pane,f+1.205,.024,2.02,l-.08,maker?.glass??0x95abb0)
       for(const h of [f+.201,top-.044])b.box('rubber',d,pane,h,.063,.046,l-.08,0x222528)
       for(const dir of [-1,1])b.box('rubber',d+dir*(l*.5-.055),pane,f+1.196,.061,1.955,.032,0x222628)
-      b.box('paint',d,pane,f+1.02,.031,kh?.068:.041,l-.11,kh?0xc03526:0x9ebec3)
+      b.box('paint',d,pane,f+1.02,.031,kh?.068:red?.085:.041,l-.11,kh?0xc03526:red?0x9c4543:0x9ebec3)
       if(labels.cityGlass&&l>.95&&j===0){
         for(const k of [-1,1])b.face(labels.cityGlass.name,d,pane+k*.023,f+1.5,.77,.294,k*HALF)
       }else if(band&&l>.8){
@@ -162,12 +168,12 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
         b.box('paint',mid,edge+s*.421,f+.016,.174,.014,.79,0xe5ac38)
         for(const k of [-1,1])b.box('paint',mid+k*.187,edge+s*.571,f+.022,.069,.012,.48,0xe5ac38,s*k*.69)
       }else{
-        leaf.box('paint',mid,px,f+1.036,.033,.058,span-.106,kh?0xc03526:0xbfe1c8)
+        leaf.box('paint',mid,px,f+1.036,.033,red?.085:.058,span-.106,kh?0xc03526:red?0x9c4543:0xbfe1c8)
         leaf.box('paint',d+o*.128,px,f+1.36,.04,.143,.098,0xf0f0f0)
         leaf.box('paint',d+o*.128,px,f+1.344,.042,.051,.076,0x2760a1)
       }
       b.box('base',d+o*(width*.5+.023),x,f+1.137,.235,2.274,.111,jamb)
-      b.box('paint',d+o*(width*.5+.19),edge+s*1.28,f+.017,.61,.01,.066,trim)
+      if(!line1)b.box('paint',d+o*(width*.5+.19),edge+s*1.28,f+.017,.61,.01,.066,trim)
       b.box('base',d+o*width*.5,x,top+.33,.25,.657,.014,0x777f82)
     }
     // Separate red runners on the photographed U Line platform faces.
@@ -1195,14 +1201,6 @@ function yongsan(b:Batch,st:Platform,labels:Signs,origin:number,f:number){
     }
   }
 }
-
-const lowConcourse=new Set(['소요산','청산','부평','동암','주안','동인천','세류','세마','덕정','덕계','녹양','가능','동두천중앙','지행','양주','아산','탕정','온양온천','망월사','도봉','방학','보산','갈매','남영','성수','당산','구의','강변','뚝섬','신대방','대림','구로디지털단지','잠실나루',
-  '삼동','경기광주','곤지암','신둔도예촌','이천','부발','세종대왕릉','여주',
-  '고잔','상록수','중앙','초지','정왕','신길온천','원인재','호구포','월곶','인천논현','소래포구','남동인더스파크','달월'])
-export const belowConcourse=(st:Platform)=>st.stop.code==='212'||st.stop.code==='710'||st.stop.code==='335'||
-  // AREX evacuation diagrams show both platforms above the concourse.
-  st.stop.code==='A07'||st.stop.code==='A08'||
-  st.stop.code==='K111'||st.stop.code==='K113'||lowConcourse.has(st.stop.name)
 
 // https://commons.wikimedia.org/wiki/File:Bosan_train_station_north.jpg
 // https://www.youtube.com/watch?v=qFa0jgVU304 — continuous ridge light and

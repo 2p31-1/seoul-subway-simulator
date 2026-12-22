@@ -68,7 +68,27 @@ export function signOperator(line:Line,code:string,outside=false){
   return {ko:operator,en:operatorEn}
 }
 
-export function koreanSigns(line:Line,st:Platform,links:Line[]){
+/** Platforms of Line 1 rebuilt by 2021 in pale stone with steel lintels. */
+export const renewed=new Set(['126','128','129'])
+// Hanging signs of the Line 1 tunnel name fixed hubs, whatever the service.
+// Read at Jonggak (#62, #4611), Jegi-dong (#5237), Dongmyo (#25647), Jongno
+// 5-ga (#4433, #27843) and Seoul Station (#25566).
+const hubNames:Record<string,string>={'종로3가':'Jongno 3(sam)-ga','시청':'City Hall','서울역':'Seoul Station','용산':'Yongsan',
+  '신길':'Singil','신도림':'Sindorim','인천':'Incheon','천안':'Cheonan','신창':'Sinchang','동대문':'Dongdaemun',
+  '청량리':'Cheongnyangni','광운대':'Kwangwoon Univ.','연천':'Yeoncheon'}
+function line1Hubs(code:string,dir:number){
+  const n=+code
+  if(!(n>=125&&n<=133))return
+  const names=dir<0?[...(n>128?['동대문']:[]),'청량리','광운대','연천']:
+    n===133?['용산','신길','신도림','천안','인천']:
+    n===129?['종로3가','시청','서울역','신도림','인천','신창']:
+    n===127?['동대문','서울역','신도림','인천','천안']:
+    n===125?['서울역','용산','신도림','신창','인천']:['서울역','신도림','신창','인천']
+  return names.map(name=>({name,en:hubNames[name]})as Stop)
+}
+
+/** `low` marks a concourse below the tracks, whose exit boards point down. */
+export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
   const s=st.stop,rail=isKorail(line,s.code,st.outside),nine=line.code.startsWith('K9')
   const modern=nine&&+s.code>=931,metro=/^K[1-4]/.test(line.code)
   const capsule=metro&&!rail||line.code.startsWith('Kd')&&!st.outside
@@ -459,7 +479,7 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
       // Seoul Institute, 2016-CR-06-02, pp. 17–18. At a transfer the
       // dark portion and the coloured route symbols have their own space.
       p.fillStyle='#24272c';p.fillRect(0,0,1024,256)
-      up(p,81,126,74,white)
+      up(p,81,126,low?-74:74,white)
       p.fillStyle=yellow;p.fillRect(142,15,369,226)
       label(p,'나가는 곳',326,95,78,334,ink,600)
       label(p,'Exit     出口',326,179,45,308,ink,500)
@@ -471,7 +491,8 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
     }
     p.fillStyle=yellow;p.fillRect(0,0,1024,256)
     if(!gangnam){
-      p.fillStyle=ink;p.fill(new Path2D('M78 211V93L25 146V106L92 39L159 106V146L106 93V211Z'))
+      p.save();if(low){p.translate(0,250);p.scale(1,-1)}
+      p.fillStyle=ink;p.fill(new Path2D('M78 211V93L25 146V106L92 39L159 106V146L106 93V211Z'));p.restore()
     }
     label(p,'나가는 곳',combined?374:gangnam?393:482,130,combined?103:152,combined?397:588,ink,600)
     const x=combined?651:895
@@ -598,6 +619,23 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
         label(p,stop.name,x,88,48,174,white)
         label(p,english(stop),x,148,24,175,white,500)
         label(p,stationReading(stop).split(' ')[0],x,185,26,173,white,500)
+      })
+      return
+    }
+    const hubs=line.code.startsWith('K1')&&!rail?line1Hubs(s.code,dir):undefined
+    if(hubs){
+      // White lightboxes, and charcoal ones where the platform was rebuilt.
+      // Both leave out the platform number.
+      const lit=!renewed.has(s.code)&&s.code!=='132',hue=lit?ink:white
+      p.fillStyle=lit?'#2a2c30':'#2c2e33';p.fillRect(0,0,1280,256)
+      if(lit){p.fillStyle='#f5f5f3';p.fillRect(12,12,1256,232);p.fillStyle='#8b8d90';p.fillRect(236,12,3,232)}
+      badge(p,126,128,lit?84:72,'1',lit?'#25408f':'#2f7fc4')
+      const w=1000/hubs.length
+      hubs.forEach((stop,i)=>{
+        const x=258+w*(i+.5)
+        if(i&&lit)label(p,'·',258+w*i,102,66,20,hue)
+        label(p,stop.name,x,102,62,w-26,hue)
+        label(p,english(stop),x,176,29,w-24,hue,500)
       })
       return
     }

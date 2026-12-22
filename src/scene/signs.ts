@@ -1,6 +1,7 @@
 import {secondPhase} from './platform-finish.ts'
 import {geumjeongSigns} from './geumjeong-signs.ts'
 import {StationBoard} from './board.ts'
+import {belowConcourse} from './platform-access.ts'
 import {stopDisplay,stopGuideState,stopPlate} from './stop-guide.ts'
 import {nineSigns} from './nine-signs.ts'
 import {airportDiagram,columnPlaque,stationPlaque} from './station-plaques.ts'
@@ -44,7 +45,7 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
   const transfers=(stop:Stop)=>Object.values(net).filter(l=>stop.transfers?stop.transfers.includes(mainCode(l.code)):l.code!=='Mb'&&l.stops.some(s=>s.name===stop.name))
     .filter((l,i,list)=>mainCode(l.code)!==mainCode(line.code)&&list.findIndex(a=>mainCode(a.code)===mainCode(l.code))===i)
   const links=transfers(st.stop)
-  const ko=korean?koreanSigns(line,st,links):undefined
+  const ko=korean?koreanSigns(line,st,links,belowConcourse(st)):undefined
   const plaque=korean?stationPlaque(line,st):undefined
   const column=korean?columnPlaque(line,st):undefined
   const kh=line.code==='Kh'
