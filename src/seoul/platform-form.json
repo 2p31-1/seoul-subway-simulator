@@ -73,6 +73,7 @@
  {"route":"K7","ids":["750"],"cross":"#a58f74"},
  {"route":"K8","ids":["805"],"cross":"#6f7275"},
  {"route":"K8","ids":["810"],"cross":"#8f7c69"},
+ {"route":"K8","ids":["817"],"slabs":"#3a3638"},
  {"route":"K8","ids":["819"],"ladder":"#7b7d7f"},
  {"route":"K7","ids":["716"],"pier":"#cdbf8b","pierShape":"round"},
  {"route":"K7","ids":["718"],"pier":"#979b97","pierLow":"#4f7678"},

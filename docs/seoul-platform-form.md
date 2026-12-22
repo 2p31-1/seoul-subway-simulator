@@ -14,6 +14,7 @@
 | panel, inner | 천장 판과 가운데 부분의 색. 적지 않으면 [역별 자료](seoul-station-survey.md)의 천장색 |
 | floor | checker 0.4 m 흑백 돌, fan 지름 0.6 m 부채꼴로 놓은 작은 돌, patch 0.3 m 점토 타일에 다른 색 조각, marble 결이 있는 석재, grid 밝은 바닥 위의 검은 돌 격자, clay 0.3 m 황갈색 점토 타일, spot 밝은 0.4 m 돌 사이에 드문드문 놓인 검은 돌 |
 | cross | 승강장을 가로지르는 어두운 돌 띠의 색. 간격 8.4 m는 추정이다. |
+| slabs | 기둥 줄 밑에 가로로 놓인 검은 돌의 색. 기둥 사이마다 세 장이고 너비는 추정이다. |
 | stripe | 승강장을 따라 놓인 돌 띠 두 줄의 색. 띠의 자리와 폭은 공용 모형이다. |
 | upper | 노선색 띠 위쪽 타일의 색 |
 | dado, dadoHeight, dadoStone | 벽 하단 석재의 색과 높이, marble이면 결이 있는 석재 |
@@ -183,3 +184,17 @@
 - 영등포시장에는 벽 위쪽이 울퉁불퉁한 바위 모양인 옛 사진이 있으나 최근 사진은 평평한 판이라 넣지 않았다.
 - 새절에는 벽을 마주 본 선로가 하나 더 있는 사진이 있다. 모형은 본선 두 선로와 상대식 승강장만 둔다.
 - 응암 승강장 일부에도 한쪽이 벽인 구간이 있으나 모형은 트인 섬식이다.
+
+## 7·8호선 기둥 마감
+
+`src/seoul/platform-finish.json`의 `clad`로 고른다. 기둥 지름은 사람과 안전문에 견준 추정이다.
+
+| 역 | 모양 | 사진 |
+|---|---|---|
+| 노원 | 파란 띠를 두른 팔각 회색 화강석(`stone`) | [1](https://m.blog.naver.com/gtree5115/224364645939) [2](https://commons.wikimedia.org/wiki/File:Seoul-metro-713-Nowon-station-platform-20181122-135330.jpg) [3](https://m.blog.naver.com/gtree5115/224364645939) |
+| 태릉입구(7호선) | 가로 줄눈이 있는 크림색 둥근 판(`panel`) | [1](https://commons.wikimedia.org/wiki/File:20260504_7%ED%98%B8%EC%84%A0_%ED%83%9C%EB%A6%89%EC%9E%85%EA%B5%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) [2](https://commons.wikimedia.org/wiki/File:20210528_7%ED%98%B8%EC%84%A0_%ED%83%9C%EB%A6%89%EC%9E%85%EA%B5%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| 논현 | 흰 둥근 판 | [1](https://commons.wikimedia.org/wiki/File:20250721_7%ED%98%B8%EC%84%A0_%EB%85%BC%ED%98%84%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| 몽촌토성 | 흰 띠가 있는 초록 둥근 판 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-813-Mongchontoseong-station-platform-20181125-123038.jpg) |
+| 복정 | 노란 띠가 있는 붉은 둥근 판 | [1](https://commons.wikimedia.org/wiki/File:820_Bokjeong_Platform.JPG) |
+| 문정 | 계단 옆 초록 타일 원기둥 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-818-Munjeong-station-platform-20181124-161232.jpg) |
+| 가락시장 | 노란 둥근 판과 기둥 줄 밑의 검은 돌 | [1](https://m.blog.naver.com/jeon704/223202297055) [2](https://m.blog.naver.com/gtree5115/223511112473) [3](https://m.blog.naver.com/gtree5115/223511112473) |

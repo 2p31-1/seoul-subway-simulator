@@ -8,7 +8,7 @@ import rows from '../seoul/platform-finish.json' with {type:'json'}
 // physical pitch, so a survey colour is the colour of the stone itself.
 // Sizes are read off platform photographs against the 2.1 m door leaves.
 export type Wall='square'|'brick'|'upright'|'panel'|'marble'|'granite'
-export type Clad='tile'|'brick'|'panel'|'steel'|'marble'
+export type Clad='tile'|'brick'|'panel'|'steel'|'marble'|'stone'
 /** Tile floors of Line 2, drawn by stations/line2-finish.ts. */
 export type Floor='terrazzo'|'small'|'octagon'|'steps'
 export type Posts='all'|'stairs'|'none'
@@ -70,7 +70,7 @@ export function platformFinish(route:string,id:string,side:number):Finish|undefi
 
 const tone=['#eeeeec','#e6e6e4','#ebebe9','#e3e3e1']
 /** Materials drawn by finishMaterials(). */
-export const finishKeys:readonly string[]=['paving','paving-open','wall-square','wall-brick','wall-upright','wall-panel','wall-marble','wall-granite','ceiling-panel','post-tile','post-tile-flat','post-brick','post-marble','locker','door-studs','roof-deck']
+export const finishKeys:readonly string[]=['paving','paving-open','wall-square','wall-brick','wall-upright','wall-panel','wall-marble','wall-granite','ceiling-panel','post-tile','post-tile-flat','post-brick','post-marble','post-stone','locker','door-studs','roof-deck']
 /** Surfaces calls this on the first request. Tokyo never draws them. */
 export function finishMaterials(kit:Surfaces){
   // Trapezoidal ribs of a steel roof deck, 0.2 m apart. V runs along the track.
@@ -170,6 +170,17 @@ export function finishMaterials(kit:Surfaces){
   // Square post 0.85 m wide. Each face of the unit box carries the whole map.
   const slab=kit.keep(marble.clone());slab.repeat.set(.35,1.2)
   kit.set('post-marble',new T.MeshStandardMaterial({map:slab,roughness:.24,metalness:.02}))
+  // Polished speckled granite of the eight-sided posts at Nowon.
+  const speckle=kit.keep(canvasMap(256,256,(c,w,h)=>{
+    c.fillStyle='#d9d6d2';c.fillRect(0,0,w,h)
+    const rng=random(713)
+    for(let n=0;n<5200;n++){
+      c.fillStyle=['#8a868370','#ffffff80','#5e5a5860','#b7a99c70'][n%4]
+      c.fillRect(rng()*w,rng()*h,1+rng()*2.2,1+rng()*2.2)
+    }
+  }))
+  speckle.wrapS=speckle.wrapT=T.RepeatWrapping;speckle.repeat.set(4,3)
+  kit.set('post-stone',new T.MeshStandardMaterial({map:speckle,roughness:.3,metalness:.02}))
   // A unit cylinder carries U around and V up. 0.1 × 0.2 m tiles on a
   // post about 1.06 m across and 2.9 m high.
   const post=tiles('post-tile',4,4,5,'#4d4b47')

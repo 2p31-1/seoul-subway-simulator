@@ -85,6 +85,8 @@ export class Station {
   private readonly details:[PlatformDetails,PlatformDetails]
   // Shared masonry and column layout of the Seoul underground platforms.
   private readonly finish?:Finish
+  /** Yellow pads at the doors instead of a strip along the whole edge. */
+  private readonly doorPads:boolean
   // Room shapes of single stations: ceilings, wall bases and floors.
   private readonly form?:Form
   private readonly platformAxis:number
@@ -142,6 +144,7 @@ export class Station {
     this.nine=c.line.code.startsWith('K9')&&!this.gayang&&!this.stacked&&!this.outdoor
     this.fit=fitting(c,st)
     this.finish=platformFinish(c.line.code,st.stop.code,st.side)
+    this.doorPads=this.finish?.doors==='pads'&&(!this.outdoor||c.line.code==='K8')
     this.form=this.outdoor?undefined:platformForm(c.line.code,st.stop.code)
     if(this.gayang)this.customAprons=gayangAprons(st,gapAt(c,st.d),sidingAt(c,st.d))
     if(this.gyeongin)this.customAprons=gyeonginAprons(st,gapAt(c,st.d),sidingAt(c,st.d))
@@ -308,7 +311,7 @@ export class Station {
         const x=fence<0?right:left
         b.sweep('granite',a,z,[[x+fence*.05,f+.004],[x+fence*1.5,f+.004]],look.border,1.6,1.55,undefined,floorLight)
       }
-      if(this.form)formFloor(b,this.form,a,z,left,right,f,[left===wall?.02:1.02,right===farWall?.02:1.02],[st.d-9.5,this.side>0?gap/2:wall+1.26,this.side>0?2.14:1.64])
+      if(this.form)formFloor(b,this.form,a,z,left,right,f,[left===wall?.02:1.02,right===farWall?.02:1.02],[st.d-9.5,this.side>0?gap/2:wall+1.26,this.side>0?2.14:1.64],this.side<0?left===wall?[right-2.35,-1]:[left+2.35,1]:undefined)
       if(this.finish?.inlay&&!this.outdoor){
         // Dark granite bands cross the platform at every column.
         const color=parseInt(this.finish.inlay.slice(1),16)
@@ -328,7 +331,7 @@ export class Station {
           if(!this.gyeongin)continue
           expressFence(b,a,z,x,s,f)
         }
-        if(!this.nine&&!this.fit&&!detail.forest&&!pads&&(this.outdoor||this.finish?.doors!=='pads')){
+        if(!this.nine&&!this.fit&&!detail.forest&&!pads&&!this.doorPads){
           const mark=x-s*.64
           b.sweep('bumps',a,z,[[mark-.152,f+.014],[mark+.152,f+.014]],0xffffff,.304,2)
           const x2=mark-s*.23
@@ -346,7 +349,11 @@ export class Station {
       if(!this.nine&&!this.gayang&&!dangsan&&!geumjeong&&!detail.forest&&!look&&!pads&&(this.outdoor||this.finish?.guide!==false)&&(left===wall||right===farWall)){
         const x=left===wall?left+1.45:right-1.45
         // Older stations keep their pale guiding slabs instead of yellow ones.
-        if(detail.guide===undefined)b.sweep('ribs',a,z,[[x-.15,f+.009],[x+.15,f+.009]],0xfbd484,.3)
+        if(detail.guide===undefined){
+          // At Namwirye the guiding path only serves the middle of the platform.
+          const half=this.outdoor&&this.doorPads?40:st.half+100
+          b.sweep('ribs',Math.max(a,st.d-half),Math.min(z,st.d+half),[[x-.15,f+.009],[x+.15,f+.009]],0xfbd484,.3)
+        }
         else b.sweep('base',a,z,[[x-.15,f+.009],[x+.15,f+.009]],detail.guide)
       }
     }
@@ -560,11 +567,10 @@ export class Station {
         for(const {a,z,doors} of extensions)stationDoors(b,this.labels,doors,edgeX,s,f,width,strip,a,z)
         stationDoors(b,this.labels,positions,edgeX,s,f,width,strip,start,end,animated?[this.slideA,this.slideB]:undefined)
         const open=this.outdoor&&railwayOpen(this.c.line.code)
-        const doorPads=this.c.line.code==='K9'&&st.stop.code==='901'
-        if(doorPads)doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,true)
+        if(this.c.line.code==='K9'&&st.stop.code==='901')doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,true)
         else if(open)doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,false,false)
-        else if(this.finish?.doors&&!this.fit&&!this.outdoor&&!this.details[edgeX>gap/2?1:0].forest)
-          doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,edgeCeiling(this.form,side>0&&!this.single,f,this.y),this.finish.doors==='pads')
+        else if(this.finish?.doors&&!this.fit&&(!this.outdoor||this.doorPads)&&!this.details[edgeX>gap/2?1:0].forest)
+          doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,edgeCeiling(this.form,side>0&&!this.single,f,this.y),this.doorPads)
         if(this.details[edgeX>gap/2?1:0].forest){
           for(const d of positions){
             b.sweep('bumps',d-width/2,d+width/2,[[edgeX+s*.46,f+.014],[edgeX+s*.764,f+.014]],0xffffff,.304,2)
@@ -681,7 +687,7 @@ export class Station {
     const theme=(this.seed%5+5)%5
     const {finish}=this
     const ginza=st.stop.code==='G09',kyobashi=st.stop.code==='G10',tochomae=st.stop.code==='E28'
-    const defaultRound=this.survey.round??finish?.round??(['여의도','강남','동작','성수'].includes(st.stop.name)||!ginza&&!kyobashi&&(this.luxury||this.c.line.code==='E'||theme===1))
+    const defaultRound=finish?.clad==='stone'?false:this.survey.round??finish?.round??(['여의도','강남','동작','성수'].includes(st.stop.name)||!ginza&&!kyobashi&&(this.luxury||this.c.line.code==='E'||theme===1))
     const height=y-f
     const start=st.d-count*6.2
     const stairs=st.d-9.5
@@ -744,11 +750,12 @@ export class Station {
         const delta=x===column?-s:s
         const pole=(h:number,thick:number,extra:number,mat:string,color:number)=>{
           if(round)thick<=.2&&extra<.007?b.hoop(mat,d,x,h,radius+extra,thick,color):b.pole(mat,d,x,h,radius+extra,thick,color)
+          else if(finish?.clad==='stone')b.octagon(mat,d,x,h,radius+extra,thick,color)
           else b.box(mat,d,x,h,(radius+extra)*2,thick,(radius+extra)*2,color)
         }
         const byExit=Math.abs(d-st.d)<.01?detail.exitPostColor:undefined
         const clad=finish&&!detail.forest?finish.clad:undefined
-        pole(f+height/2,height,0,clad==='brick'?'post-brick':clad==='marble'?'post-marble':clad==='tile'?round?'post-tile':'post-tile-flat':clad==='steel'||this.luxury?'steel':'base',byExit??detail.postColor??this.survey.postColor??paint)
+        pole(f+height/2,height,0,clad==='brick'?'post-brick':clad==='marble'?'post-marble':clad==='stone'?'post-stone':clad==='tile'?round?'post-tile':'post-tile-flat':clad==='steel'||this.luxury?'steel':'base',byExit??detail.postColor??this.survey.postColor??paint)
         if(ginza||kyobashi){
           // Layer an anodised reveal, a graded translucent inset and a thin
           // glossy cover. The glass catches the actual station reflections.
@@ -776,7 +783,7 @@ export class Station {
           pole(f+h/2,h,.023,'steel',detail.base??this.survey.base??0x505962)
           if(clad){
             // Enamelled panels meet at open joints. Tiles run to the ceiling.
-            if(clad==='panel'||clad==='steel')for(let j=1;j<4;j++)pole(f+height*j/4,.012,.003,'base',0x77767a)
+            if(clad!=='tile'&&clad!=='brick'&&clad!=='marble')for(let j=1;j<4;j++)pole(f+height*j/4,.012,.003,'base',0x77767a)
             if(detail.band??this.survey.band)pole(f+2.36,.2,.006,'paint',(detail.band??this.survey.band)!)
             if(this.form?.band)pole(f+2.56,.2,.006,'paint',this.form.band)
             // A low ceiling hides the collar.

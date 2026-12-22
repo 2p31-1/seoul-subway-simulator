@@ -5,7 +5,7 @@ import rows from '../src/seoul/platform-form.json' with {type:'json'}
 import {departure,seoulNetwork} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
 import {Station} from '../src/scene/station.ts'
-import {platformForm} from '../src/scene/stations/platform-form.ts'
+import {formFloor,platformForm} from '../src/scene/stations/platform-form.ts'
 
 test('each platform form names one real station',()=>{
   const net=seoulNetwork(db),seen=new Set()
@@ -88,5 +88,17 @@ test('a wall down the middle leaves both aisles and the stairs open',()=>{
       assert.ok(Math.min(w.x-m.edge,m.gap-m.edge-w.x)>3,id+' aisle')
       assert.ok(w.z<-13||w.a>-.2,id+' foot of the stairs')
     }
+  }
+})
+
+test('Garak Market lays dark slabs under its columns, clear of the platform edge',()=>{
+  const form=platformForm('K8','817'),seen=[]
+  const b={sweep(){},box:(key,d,x,y,w,h,l)=>seen.push({key,d,x,w,l})}
+  formFloor(b,form,-85,85,-7,-1.65,1.1,[.02,1.02],undefined,[-4,-1])
+  assert.ok(seen.length>70)
+  for(const p of seen){
+    assert.equal(p.key,'granite')
+    assert.ok(p.x+p.w/2<=-1.65-1.02+1e-6&&p.x-p.w/2>=-7+.02-1e-6)
+    assert.ok(Math.abs(p.d)+p.l/2<85)
   }
 })
