@@ -1,3 +1,4 @@
+import {walledCut} from './stations/sindun.ts'
 import {gayangSiding,gayangGap} from './gayang.ts'
 import {islandPitch,seongsuCell,west,yardCell} from '../seoul/seongsu.ts'
 import {junctionTracks} from './seongsu.ts'
@@ -597,7 +598,7 @@ export function viaduct(b:Batch,a:number,z:number){
       if(joinOpenings(c,d,d+.01,s).length)continue
       const x=s<0?left(d)-2.83:right(d)+2.83
       // The main line comes down to Yeongdeungpo in the open.
-      if(upper>-.8&&!(c.line.code.startsWith('K1')&&yard.stop.code==='139')){
+      if(upper>-.8&&!(c.line.code.startsWith('K1')&&yard.stop.code==='139')&&!walledCut(c,d)){
         b.box('cement',d,x,(upper-.8)*.5,.38,upper+1.6,span,0x958d82)
         b.box('column',d,x,upper+.45,.46,.78,span,0x777675)
         b.box('steel',d,x,upper+.89,.44,.09,span,0x52565a)
