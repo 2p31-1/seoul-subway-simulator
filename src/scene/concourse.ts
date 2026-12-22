@@ -74,13 +74,13 @@ export const mouthRun=(hall:Hall)=>.6+(hall.climb??0)*.3+1.1
 
 /** Cross bands, bands both ways, a chequerboard, or short dark dashes. */
 type Pattern='cross'|'grid'|'check'|'dash'
-const shades=['wall','floor','inlay','post','stripe','ceiling','booth'] as const
+const shades=['wall','floor','inlay','post','stripe','ceiling','booth','door','dado'] as const
 type Row={route:string,ids:string[],pattern?:Pattern}&Partial<Record<typeof shades[number],string>>
-type Paint={pattern?:Pattern}&Partial<Record<typeof shades[number],number>>
+type Paint={pattern?:Pattern,open?:boolean}&Partial<Record<typeof shades[number],number>>
 const paints=new Map<string,Paint>()
 for(const row of rows as Row[]){
-  const paint:Paint={pattern:row.pattern}
-  for(const key of shades){const v=row[key];if(v)paint[key]=parseInt(v.slice(1),16)}
+  const paint:Paint={pattern:row.pattern,open:row.booth==='none'}
+  for(const key of shades){const v=row[key];if(v?.startsWith('#'))paint[key]=parseInt(v.slice(1),16)}
   for(const id of row.ids)paints.set(row.route+'/'+id,paint)
 }
 
@@ -276,12 +276,20 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   }
   const sheet=(k:string,d:number,l:number,r:number,low:number,high:number,color:number,tile=1)=>
     b.quad(k,b.coord(d,l,low),b.coord(d,l,high),b.coord(d,r,high),b.coord(d,r,low),color,tile)
+  // Some halls have stone along the foot of the walls and columns.
+  const {dado}=paint
+  if(dado!==undefined){
+    for(const [x,s] of [[left,1],[right,-1]] as const)
+      b.sweep('paving',a,z,[[x+s*.008,y+.13],[x+s*.008,y+1.2]],dado,finishPitch.paving)
+    sheet('paving',a+.008,left,right,y+.13,y+1.2,dado,finishPitch.paving)
+  }
   sheet(key,a,left,right,y,top,wall,pitch);sheet('base',a+.012,left,right,y,y+.13,0x2a2829)
   from=left
   const head=y+2.48
   for(const x of [...mouths,right+mouthWidth/2]){
     const l=x-mouthWidth/2
     sheet(key,z,from,l,y,top,wall,pitch);sheet('base',z-.012,from,l,y,y+.13,0x2a2829)
+    if(dado!==undefined&&l-from>.01)sheet('paving',z-.008,from,l,y+.13,y+1.2,dado,finishPitch.paving)
     if(l<right)sheet(key,z,l,l+mouthWidth,head,top,wall,pitch)
     from=l+mouthWidth
   }
@@ -294,7 +302,8 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
     // Swept, as a box would drop a shadow on the floor below.
     b.sweep('steel',d-.15,d+.15,[[x-.66,top],[x-.66,top-.045],[x+.66,top-.045],[x+.66,top]],0xc6c9c8)
     b.box('lamp',d,x,top-.052,1.22,.02,.2,0xe8f0ff)
-    b.face('glint',d,x,y+.02,3.2,1.9,0,0xe8f0ff,-HALF)
+    // No reflection hangs over the open stairs.
+    if(d<w0-1||d>w1+1||!flights.some(f=>Math.abs(x-f.x)<f.width/2+1.7))b.face('glint',d,x,y+.02,3.2,1.9,0,0xe8f0ff,-HALF)
   }
   // Two rows of columns clear of the stairs, the gates and the way out.
   const island=flights.length===1,off=(right-left)*(island?.27:.34)
@@ -303,6 +312,8 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
     if(d<a+1.2||d>z-2.4)continue
     for(const x of [left+off,right-off]){
       const h=room,r=finish.radius*.95
+      // None stands in the way of the stairs, where islands lie off the middle.
+      if(d>w0-r-.2&&d<w1+1.5&&flights.some(f=>Math.abs(x-f.x)<f.width/2+r+.3))continue
       const skin=finish.clad==='tile'?dress.round?'post-tile':'post-tile-flat':finish.clad==='steel'?'steel':'base'
       const part=(m:string,at:number,tall:number,grow:number,c:number)=>dress.round?b.pole(m,d,x,at,r+grow,tall,c)
         :b.box(m,d,x,at,(r+grow)*1.6,tall,(r+grow)*1.6,c)
@@ -310,6 +321,7 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
       else part(skin,y+h/2,h,0,post)
       part('base',y+.07,.14,.012,0x2a2829);part('steel',top-.04,.08,.02,0x9a9c9d)
       if(paint.stripe!==undefined)for(const at of [.62,2.24])part('paint',y+at,.2,.006,paint.stripe)
+      if(dado!==undefined)part('base',y+.67,1.06,.004,dado)
       b.face('shadow',d,x,y+.016,2,2,0,0xffffff,-HALF)
       // A round bench hugs the second pair of columns outside the gates.
       if(s>0&&k===1&&dress.round){
@@ -328,7 +340,7 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
     sheet(key,w0,l-.12,r+.12,y-.55,y+1.02,wall,pitch);sheet(key,w0-.12,l-.12,r+.12,y,y+1.02,wall,pitch)
     b.box('steel',w0-.06,(l+r)/2,y+1.045,r-l+.24,.05,.14,0xc3c8c9)
   }
-  booth(b,hall,paint.booth??0x8f7e70,print.booth)
+  if(!paint.open)booth(b,hall,paint.booth??0x8f7e70,print.booth)
   // Suspended signs over the gates. Each side reads its own.
   const hang=(d:number,x:number,h:number,w:number,tall:number,front?:string,rear?:string)=>{
     b.box('rubber',d,x,h,w+.06,tall+.06,.12,0x24282b)
@@ -364,7 +376,7 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   // Staff room, extinguishers and a hydrant.
   const door=z-2.6
   b.box('steel',door,right-.03,y+1.12,.06,2.24,1.86,0x8a9296)
-  for(const o of [-.45,.45])b.box('paint',door+o,right-.065,y+1.05,.05,2.08,.86,0x6d777c)
+  for(const o of [-.45,.45])b.box('paint',door+o,right-.065,y+1.05,.05,2.08,.86,paint.door??0x6d777c)
   b.face(print.office,door,right-.1,y+2.36,1.5,.34,-HALF)
   b.box('paint',door-1.9,right-.09,y+.75,.18,1.3,.72,0xc9cccb);b.box('red',door-1.9,right-.19,y+1.52,.05,.11,.11,0xffffff)
   for(const d of [gate+7.6,gate-6.6])b.pole('paint',d,left+.2,y+.3,.085,.5,0xb0231c)

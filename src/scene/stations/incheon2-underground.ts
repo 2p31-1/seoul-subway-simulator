@@ -51,7 +51,7 @@ const plans:Record<string,Plan>={
   I221:{lamps:[['disc',1.2,2.8],['disc',2.4,4.2],['cross',3.2,8.4]],posts:red},
   I222:{lamps:[['cross',2.9,4.2],['disc',1.2,4.2]]},
   I223:{lamps:[['cross',2.8,2.8],['disc',1.2,4.2]],stone:true},
-  I224:{lamps:[['cross',1.3,4.2],['long',2.9,4.2]],floor:'bars'},
+  I224:{lamps:[['cross',1.3,4.2],['long',2.9,4.2],['disc',2.1,4.2]],floor:'bars'},
   I225:{lamps:[['cross',1.3,4.2],['long',3,4.2],['disc',2.1,4.2]],floor:'bars'},
   I227:{lamps:[],deck:true}
 }

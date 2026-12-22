@@ -1,7 +1,7 @@
 import {closedFace} from '../split-side.ts'
 import type {Course,Platform} from '../../course.ts'
 import type {Apron} from '../openStation.ts'
-import {belowConcourse,catenary,overpass,stairs,windowWall} from '../openStation.ts'
+import {belowConcourse,catenary,layDeck,overpass,stairs,windowWall} from '../openStation.ts'
 import {platformDetails} from '../platform-details.ts'
 import {stationSurvey} from '../station-survey.ts'
 import {platformEnd} from '../turnout.ts'
@@ -652,7 +652,7 @@ export function gyeonginStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
       for(let j=0;j<=n;j++)b.box('steel',end,left+.043+j*(w-.086)/n,f+.56,.05,1.13,.06,0x888d90)
     }
     if(fence)edge(b,st,fence<0?left:right,fence,a,z,f,look,form)
-    pavingPattern(b,st.stop.code,left,right,a,z,f)
+    pavingPattern(b,st.stop.code,left,right,a,z,f,st.d)
     if(leaning)for(const span of roofs)lean(b,span,x,w,fence||side,look)
     else if(!whole)for(const span of roofs)canopy(b,span,x,form,r,reach,look,holes)
     for(const [d,s] of flights)hallStairs(b,x,f,d,s,labels,look.beam??0x5c7f78)
@@ -739,7 +739,7 @@ export function gyeonginStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
     const out=Math.min(0,sidingAt(c,st.d)),left=Math.min(...aprons.map(p=>p.left),out-far)
     const right=Math.max(...aprons.map(p=>p.right),gapAt(c,st.d)-out+far)
     const wide=tall?.5:0
-    b.sweep('cement',a,z,[[left-wide,-1.36],[left-wide,-.42],[right+wide,-.42],[right+wide,-1.36]],0x767771,2.2)
+    layDeck(b,st,aprons,a,z,left-wide,right+wide)
     if(tall)barrel(b,a,z,(left+right)/2,(right-left)/2+wide-.17,{...common,...platformDetails(c.line.code,st.stop.code,0)})
     else if(whole)hangar(b,a,z,left+.02,right-.02,shape,common)
     // Asan (#290, #33427): the glazed walls stand beyond the outer roads.

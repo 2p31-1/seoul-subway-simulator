@@ -1,3 +1,4 @@
+import {layDeck} from '../openStation.ts'
 import {Color,MeshBasicMaterial} from 'three'
 import type {Course,Platform} from '../../course.ts'
 import {HALF} from '../geometry.ts'
@@ -62,7 +63,7 @@ export function maglevStation(s:Shed,stairs:(x:number)=>void,bench:(d:number,x:n
   const lo=Math.min(...aprons.map(p=>p.left)),hi=Math.max(...aprons.map(p=>p.right))
   if(!b.kit.has(daylight))b.kit.set(daylight,new MeshBasicMaterial({color:0xc5e7ff}))
   ends(s)
-  b.sweep('cement',from,to,[[lo+.06,-1.36],[lo+.06,-.42],[hi-.06,-.42],[hi-.06,-1.36]],0x8b8c88,2.2)
+  layDeck(b,st,aprons,from,to,lo+.06,hi-.06,0x8b8c88)
 
   // Frames across the hall, with purlins between them. Most roofs are flat
   // and have a skylight in every bay: photos 6550, 6516 and 6505. Paradise

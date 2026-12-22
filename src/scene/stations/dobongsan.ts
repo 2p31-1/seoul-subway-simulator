@@ -1,3 +1,4 @@
+import {layDeck} from '../openStation.ts'
 import type {Platform} from '../../course.ts'
 import type {Batch,ProfilePoint} from '../geometry.ts'
 import type {Apron} from '../openStation.ts'
@@ -72,7 +73,7 @@ export function dobongsanStation(b:Batch,st:Platform,aprons:Apron[],labels:Label
     ends(b,a,z,left,right,f)
     steps((left+right)/2)
   }
-  b.sweep('cement',a,z,[[lo,-1.36],[lo,-.42],[hi,-.42],[hi,-1.36]],0x767771,2.2)
+  layDeck(b,st,aprons,a,z,lo,hi)
   irisGardenCentre(b,c.surfaceLevel(st.d))
   passage(b,st,at(door+.5),west<0?lo:hi,west,f,pitch,labels)
 }

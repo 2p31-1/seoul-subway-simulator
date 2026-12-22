@@ -19,11 +19,12 @@ import {passingRails} from './stations/platform-backs.ts'
 import {jongnoPosts} from './stations/jongno-posts.ts'
 import {uLineHall,uLineMarks,uLineSeats} from './stations/uline.ts'
 import {uiBench,uiFascia,uiHydrant,uiLamps,uiMarks,uiStairs} from './stations/ui.ts'
-import {nineStation} from './nine-station.ts'
+import {nineConcourse,nineFinish,nineStation} from './nine-station.ts'
 import {fitStation,fitting,type Fit} from './stations/fitout.ts'
 import {incheon1Interior,incheon1Underground} from './stations/incheon1-underground.ts'
 import {shutScreens} from './stations/incheon1-islands.ts'
 import {incheon2Interior,incheon2Underground} from './stations/incheon2-underground.ts'
+import {barEdge,barFence} from './stations/seohae.ts'
 import {seohaeInterior,seohaeUnderground} from './stations/seohae-underground.ts'
 import {gayangStation,gayangAprons,gayangDoors,updateGayang} from './gayang.ts'
 import {gimpoTransfer} from './gimpo-transfer.ts'
@@ -38,10 +39,10 @@ import type {Surfaces} from './materials.ts'
 import {signs} from './signs.ts'
 import {fitStopGuide} from './stop-guide.ts'
 import {chains,spareCars} from './spare-cars.ts'
-import {PlatformBatch,pierce} from './platform-access.ts'
+import {PlatformBatch,pierce,stairwell} from './platform-access.ts'
 import {konkuk,konkukAccess} from './konkuk.ts'
 import {singleBoard} from './platform-screens.ts'
-import {openStation,stationDoors,stairWells,wellCentre,belowConcourse,noryangjinAprons,type Apron} from './openStation.ts'
+import {openStation,stationDoors,stairWells,wellCentre,wellCentres,belowConcourse,noryangjinAprons,type Apron} from './openStation.ts'
 import {platformAccess,platformEnd} from './turnout.ts'
 import {arexSurface} from './stations/arex.ts'
 import {maglevFloor,maglevStop} from './stations/maglev.ts'
@@ -145,7 +146,7 @@ export class Station {
   private readonly group:T.Group
   /** Ticket hall over the platform, and the batches that show it or, from
    * the platform, only the lining of its stairs. */
-  private readonly hall?:Hall
+  private hall?:Hall
   private shaft?:Batch
   private upstairs?:Batch
   private last=0
@@ -300,9 +301,9 @@ export class Station {
     })
     if(st.absent)this.jobs=[]
     this.jobs.push(()=>structure.registerExits(st,this.gap,this.aprons))
-    if(this.hall)this.jobs.push(()=>{
-      const {wall,ceiling}=this.dress(),shaft=this.shaft=new Batch(c,kit,'Stair lining')
-      buildShaft(shaft,this.hall!,wall,this.finish!,ceiling)
+    if(this.hall||this.nine)this.jobs.push(()=>{
+      const {wall,ceiling,finish}=this.dress(),shaft=this.shaft=new Batch(c,kit,'Stair lining')
+      buildShaft(shaft,this.hall!,wall,finish,ceiling)
       this.group.add(shaft.finish().group)
     })
     for(const b of [this.batch,this.slideA,this.slideB,this.steps])
@@ -337,6 +338,9 @@ export class Station {
   private dress():Dress{
     const {details:[near],survey,palette:[tiles,trim,,ceiling],finish}=this
     const common=platformDetails(this.c.line.code,this.st.stop.code,0)
+    // Nearly every hall of Line 9 has broad round columns: photos 30259, 30205 and 28159.
+    if(this.nine)return {finish:nineFinish,wall:0xe6e7e5,line:trim,post:0xe9eae8,floor:0xcfcfca,ceiling:nineFinish.ceiling,
+      round:!['915','930','931','933'].includes(this.st.stop.code)}
     return {finish:finish!,wall:near.tile??survey.tile??tiles,line:trim,
       post:near.postColor??survey.postColor??tiles,floor:near.floor??survey.floor??0xffffff,
       ceiling:common.ceiling??survey.ceiling??ceiling,round:near.round??survey.round??finish!.round??false}
@@ -385,7 +389,7 @@ export class Station {
         this.details[(left+right)/2>this.platformAxis?1:0]
       const base=this.gyeongin?-.59:-.39
       const wells=this.outdoor?stairWells(this.c,st):[]
-      if(!suspended)pierce(a,z,left,right,wells,[(left+right)/2],(u,v,l,r)=>{
+      if(!suspended)pierce(a,z,left,right,wells,[wellCentre(this.c,st,left,right)],(u,v,l,r)=>{
         // The lip of the slab follows the platform edge, not the stair opening.
         const near:ProfilePoint[]=l===left?[[l,base,.17],[l,.37,.38],[l+.135,f-.15,.54]]:[[l,base,.17],[l,f-.15,.54]]
         const far:ProfilePoint[]=r===right?[[r-.135,f-.15,.54],[r,.37,.38],[r,base,.17]]:[[r,f-.15,.54],[r,base,.17]]
@@ -447,8 +451,9 @@ export class Station {
         if(this.gayang)continue
         const x=s<0?left:right
         if(fence===s){
-          if(!this.gyeongin)continue
-          expressFence(b,a,z,x,s,f)
+          if(this.gyeongin)expressFence(b,a,z,x,s,f)
+          else if(barEdge(this.c,st))barFence(b,a,z,x,s,f)
+          else continue
         }
         if(!this.nine&&!this.fit&&!detail.forest&&!pads&&!this.doorPads&&!this.padded){
           const mark=x-s*.64
@@ -464,13 +469,22 @@ export class Station {
         b.sweep('base',a,z,[[strip-.034,f+.005],[strip+.034,f+.005]],0xe3e1d6)
         b.sweep('steel',a,z,[[x+s*.01,.72],[x+s*.01,.77]],0xb3bcc5)
         const shine=university?(right-left)/2-1.08:2.48
-        b.sweep('reflection',a,z,[[x-s*1.27,f+.022],[x-s*shine,f+.022]],0xe2ebff,1)
+        const gleam=(start:number,end:number,reach:number)=>{
+          if(reach>1.3)b.sweep('reflection',start,end,[[x-s*1.27,f+.022],[x-s*reach,f+.022]],0xe2ebff,1)
+        }
+        // No sheen in the air over the steps.
+        let lit=a
+        for(const {d,half} of wells){
+          const mid=wellCentre(this.c,st,left,right)
+          gleam(lit,d-7,shine);gleam(d-7,d+7,Math.min(shine,Math.abs(x-mid)-half));lit=d+7
+        }
+        gleam(lit,z,shine)
         const turning=this.fitted&&st.siding==='middle'&&x>e+1&&x<gapAt(this.c,st.d)-e-1
         if(!turning)for(let d=a+.3;d<z-.3;d+=.75){
           b.box('rubber',d,x-s*.13,f+.012,.18,.012,.055,0x292f31)
         }
       }
-      if(!this.nine&&!this.fit&&!this.gayang&&!dangsan&&!geumjeong&&!detail.forest&&!oneGuide(this.c.line.code,st.stop.code)&&!look&&!pads&&!(this.outdoor&&this.c.line.code.startsWith('K1'))&&(this.outdoor&&!this.padded&&!/^K[34]$/.test(this.c.line.code)||this.finish?.guide!==false)&&(left===wall||right===farWall)){
+      if(!this.nine&&!this.fit&&!this.gayang&&!dangsan&&!geumjeong&&!detail.forest&&stairwell(this.c,st).outer<1.1&&!oneGuide(this.c.line.code,st.stop.code)&&!look&&!pads&&!(this.outdoor&&this.c.line.code.startsWith('K1'))&&(this.outdoor&&!this.padded&&!/^K[34]$/.test(this.c.line.code)||this.finish?.guide!==false)&&(left===wall||right===farWall)){
         const x=left===wall?left+1.45:right-1.45
         // Older stations keep their pale guiding slabs instead of yellow ones.
         if(detail.guide===undefined){
@@ -488,8 +502,8 @@ export class Station {
     }else if(st.siding==='beside'){
       apron(e,gap-e);apron(gapAt(this.c,st.d)+e,farWall,1)
     }else if(st.siding==='outer'||st.siding==='middle'){
-      const right=gapAt(this.c,st.d)
-      apron(e,gap-e);apron(right-gap+e,right-e)
+      const right=gapAt(this.c,st.d),bars=barEdge(this.c,st)?1:undefined
+      apron(e,gap-e,bars);apron(right-gap+e,right-e,bars&&-1)
     }else if(st.siding==='inner'){
       const extra=sidingAt(this.c,st.d)
       apron(extra+e,-e);apron(gap+e,gap-extra-e)
@@ -507,16 +521,20 @@ export class Station {
       // the continuous formation under the main lines.
       if(st.stop.code==='144')return
       const left=Math.min(0,sidingAt(this.c,st.d)),right=gapAt(this.c,st.d)-left
-      gyeonginBed(b,a,z,()=>left,()=>right)
+      pierce(a,z,left-2.62,right+2.62,stairWells(this.c,st),wellCentres(this.c,st,this.aprons),
+        (u,v,l,r)=>gyeonginBed(b,u,v,()=>l+2.62,()=>r-2.62))
     }else if(suspended){
       b.sweep('bed',a,z,[[-e,-.41],[gap+e,-.41]],0x4f4e4c,2.8)
       b.sweep('cement',a,z,[[-e,-1.36],[-e,-.42],[gap+e,-.42],[gap+e,-1.36]],0x767771,2.2)
-    }else pierce(a,z,wall,farWall,this.outdoor?stairWells(this.c,st):[],this.aprons.map(p=>(p.left+p.right)/2).sort((p,q)=>p-q),
+    }else pierce(a,z,wall,farWall,this.outdoor?stairWells(this.c,st):[],wellCentres(this.c,st,this.aprons),
       (u,v,l,r)=>b.sweep('bed',u,v,[[l,-.41],[r,-.41]],0x4f4e4c,2.8))
     if(this.outdoor||this.gayang)return
     if(!this.outdoor)jongnoPosts(b,st,a,z,f,y)
     if(this.loop)loopRoad(b,this.loop,a,z,y,rails)
-    if(this.nine)return nineStation(b,st,this.aprons,this.labels,a,z,f,y,wall,farWall)
+    if(this.nine){
+      this.hall=nineConcourse(st,this.aprons,f,y,wall,farWall)
+      return nineStation(b,st,this.aprons,this.labels,a,z,f,y,wall,farWall,this.hall)
+    }
     if(this.fit)return fitStation(b,st,this.fit,this.aprons,this.labels,a,z,f,y,wall,farWall)
     if(this.fitted)return (this.c.line.code==='Ka'?incheon1Interior:this.c.line.code==='Ki'?seohaeInterior:incheon2Interior)(b,st,this.aprons,this.labels,a,z,f,y)
     const ginza=st.stop.code==='G09',kyobashi=st.stop.code==='G10'
@@ -842,6 +860,7 @@ export class Station {
         idle(right-gap+edge,1,rail);idle(gap-edge*side,-side,rail)
         return pattern(edge*side,side,true)
       }
+      if(barEdge(this.c,st))return pattern(edge*side,side,true)
       pattern(right-gap+edge,1,false)
     }else if(st.siding==='inner'){
       const extra=sidingAt(this.c,st.d),plain=loopRail(this.c.line.code,st.stop.code,this.c.dir)

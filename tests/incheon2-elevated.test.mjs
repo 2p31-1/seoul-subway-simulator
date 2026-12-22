@@ -9,6 +9,9 @@ import {openStation,belowConcourse} from '../src/scene/openStation.ts'
 import {incheon2} from '../src/scene/stations/incheon2.ts'
 import {stationPlaque} from '../src/scene/station-plaques.ts'
 import {gapAt} from '../src/scene/way.ts'
+import {Station} from '../src/scene/station.ts'
+import {stairHoles} from '../src/scene/platform-access.ts'
+import {railViaduct} from '../src/scene/rail-ground.ts'
 
 const kinds={I201:'shell',I202:'shell',I207:'deck',I208:'deck',I226:'hall'}
 const labels={exit:'exit',led:'led',platform:'platform',nameFor:far=>far?'other':'here'}
@@ -123,5 +126,67 @@ test('the stairs of Geombawi end behind the mapped exits and leave the road clea
       const off=Math.min(...spots.map(p=>Math.hypot(p.x-x,p.z-z)))
       assert.ok(off>3.75&&off<7,'gap to the mapped exit '+off)
     }
+  }
+})
+
+test('the closed way of Geombawi starts at mapped exit 4 and joins the box above exit 3',()=>{
+  for(const dir of [1,-1]){
+    const {quads}=draw('I208',dir)
+    // OpenStreetMap node 5021872853. The mouth and its pavement meet there.
+    const at=new Vector3(-26579.29,0,473.76),flat=p=>new Vector3(p.x,0,p.z)
+    const treads=quads.filter(q=>q.every(p=>Math.abs(p.y-q[0].y)<.02)&&Math.abs(q[0].distanceTo(q[1])-1.4)<.02&&q[1].distanceTo(q[2])<.4)
+    assert.ok(treads.length>20&&treads.length<50,'treads '+treads.length)
+    const low=treads[0],high=treads.at(-1)
+    assert.ok(high[0].y-low[0].y>3.5)
+    const mouth=quads.map(q=>Math.min(...q.map(p=>flat(p).distanceTo(at))))
+    assert.ok(Math.min(...mouth)<2)
+    // It climbs away from the mouth, towards the station.
+    assert.ok(flat(high[0]).distanceTo(at)>flat(low[0]).distanceTo(at)+7)
+  }
+})
+
+test('the covered stairs of Geomdan Oryu and Wanggil stand in one place for both directions',()=>{
+  for(const [code,moving] of [['I201','2'],['I202','1']]){
+    const spots=[1,-1].map(dir=>{
+      const {b,faces,quads}=draw(code,dir)
+      const names=faces.filter(([key])=>/ exit [12]$/.test(key))
+      assert.equal(names.length,2,code)
+      const steps=quads.filter(q=>q.every(p=>Math.abs(p.y-q[0].y)<.01)&&Math.abs(q[0].distanceTo(q[1])-3.06)<.02&&q[1].distanceTo(q[2])<.4)
+      assert.ok(steps.length>25&&steps.length<50,code+' steps '+steps.length)
+      const place=key=>{const [,d,x,y]=names.find(([k])=>k.endsWith(key));return b.coord(d,x,y)}
+      const one=place('1'),two=place('2'),far=place(moving)
+      // The steps belong to the exit without escalators and climb to the middle.
+      const still=moving==='1'?two:one,foot=steps[0][0],head=steps.at(-1)[0]
+      assert.ok(foot.distanceTo(still)<foot.distanceTo(far))
+      assert.ok(head.y-foot.y>4.5&&head.distanceTo(far)<foot.distanceTo(far))
+      return [one,two]
+    })
+    // The first course begins some 70 m along from where the return one ends,
+    // and the terminus moves with it. Only the order can be compared there.
+    for(const i of [0,1]){
+      const [out,back]=spots
+      if(code==='I202')assert.ok(out[i].distanceTo(back[i])<2.5,code+' '+out[i].distanceTo(back[i]))
+      else assert.ok(out[1].clone().sub(out[0]).dot(back[1].clone().sub(back[0]))>0)
+    }
+  }
+})
+
+test('no slab closes the steps down to the ticket hall',()=>{
+  const all=[['Ka','I110'],...Object.keys(kinds).map(code=>['Kb',code])]
+  for(const [route,code] of all)for(const dir of [1,-1]){
+    const {plan,tracks}=departure(db,route,dir===1?0:db[route].stops.length-1,dir)
+    const c=new Course(plan.line,dir,tracks),st=c.stations.find(s=>s.stop.code===code)
+    const kit={material:()=>({}),has:()=>true,ownSign(){},tile:new Proxy({},{get:()=>1})}
+    const model=new Station(c,kit,st,{},null,{}),b=model.batch,slabs=[]
+    b.add=()=>{};b.quad=()=>{}
+    b.sweep=(key,a,z,p,_c,_t,_s,shift,_l,_b,stretch)=>{
+      const x=p.map(q=>q[0]*(stretch?.(st.d)??1)+(shift?.(st.d)??0)),y=p.map(q=>q[1])
+      if(['cement','granite','paving','paving-open'].includes(key)&&Math.max(...y)<model.floor+.02&&Math.min(...y)>-2)slabs.push([a,z,Math.min(...x),Math.max(...x),key])
+    }
+    model.platform();model.canopy()
+    railViaduct(b,st.d-26,st.d+26,()=>0,()=>model.gap,false,st)
+    const holes=stairHoles(c,st,model.gap);assert.equal(holes.length,2)
+    for(const [l,r] of holes)for(const [a,z,lo,hi,key] of slabs)
+      assert.ok(z<=st.d-6.99||a>=st.d+6.99||hi<=model.gap/2+l+.01||lo>=model.gap/2+r-.01,code+' '+dir+' '+key+' '+[a-st.d,z-st.d,lo,hi].map(v=>v.toFixed(2)))
   }
 })

@@ -3,8 +3,10 @@ import {HALF,PI,type Batch,type ProfilePoint} from '../geometry.ts'
 import {canvasMap} from '../materials.ts'
 import type {Apron} from '../openStation.ts'
 import type {signs} from '../signs.ts'
+import {stairHoles,underDeck} from '../platform-access.ts'
 import {stationSurvey} from '../station-survey.ts'
-import {frames,seat,stairs} from './incheon2.ts'
+import {gyeyangAccess} from './gyeyang-access.ts'
+import {frames,seat} from './incheon2.ts'
 
 type Labels=ReturnType<typeof signs>
 
@@ -21,8 +23,10 @@ type Section={b:Batch,st:Platform,labels:Labels,f:number,a:number,z:number,c:num
 
 export function incheon1Station(b:Batch,st:Platform,aprons:Apron[],labels:Labels,f:number,gap:number,a:number,z:number){
   const c=gap/2,s:Section={b,st,labels,f,a,z,c,r:aprons[1].right-c}
-  b.sweep('cement',a,z,[[c-s.r,-1.36],[c-s.r,-.42],[c+s.r,-.42],[c+s.r,-1.36]],0x8e8f8a,2.2)
-  if(incheon1(b.course,st)==='shed')shed(s)
+  // Gyeyang has its stairs below the platforms, Gyulhyeon above them.
+  const below=incheon1(b.course,st)==='shed'
+  underDeck(b,st.d,a,z,c-s.r,c+s.r,stairHoles(b.course,st,gap).map(([l,r])=>[c+l,c+r] as const),0x8e8f8a)
+  if(below)shed(s)
   else yard(s)
 }
 
@@ -64,7 +68,7 @@ function shed({b,st,labels,f,a,z,c,r}:Section){
     for(let i=0;i<m;i++){
       b.rod('paint',b.coord(d,c+at(i),y(at(i))-.16),b.coord(d,c+at(i+1),y(at(i+1))-.16),.075,rib)
       b.rod('paint',b.coord(d,c+at(i),low(i)),b.coord(d,c+at(i+1),low(i+1)),.055,rib)
-      b.rod('paint',b.coord(d,c+at(i),i%2?y(at(i))-.16:low(i)),b.coord(d,c+at(i+1),i%2?low(i+1):y(at(i+1))-.16),.032,rib)
+      b.rod('paint',b.coord(d,c+at(i),i%2?y(at(i))-.16:low(i)),b.coord(d,c+at(i+1),i%2?low(i+1):y(at(i+1))-.16),.03,rib,.06)
     }
   })
   for(const s of [-1,1]){
@@ -95,7 +99,7 @@ function shed({b,st,labels,f,a,z,c,r}:Section){
     b.sweep('lamp',a+1,z-1,[[lamp-.05,hang-.035],[lamp+.05,hang-.035]],0xf4f8ff,1,6)
     frames(a+2,z-2,bay/2,d=>b.pole('steel',d,lamp,(hang+y(lamp-c))/2,.022,y(lamp-c)-hang,0xe0e1de))
     const own=(s===-1)===(st.side===-1)
-    stairs(b,st,labels,c+s*(e+r)/2,s,f)
+    gyeyangAccess(b,st,labels,c+s*(e+r)/2,s,f)
     for(const t of [-61,-46,-23,23,46,61])seat(b,st.d+t*dir,x(r-1.5),f)
     for(const t of [-54,-31,-15.5,15.5,31,54]){
       const d=st.d+t*dir
@@ -121,7 +125,7 @@ function shed({b,st,labels,f,a,z,c,r}:Section){
 // Loose shapes in the four colours of the tile dado. The pattern itself is
 // made up; the photographs show plants and flowers cut into large panels.
 function mural(b:Batch,a:number,z:number,x:number,s:number,f:number){
-  b.sweep('porcelain',a+.3,z-.3,[[x,f+.05],[x,f+.86]],0xf0ece0,1.9,6)
+  b.sweep('paint',a+.3,z-.3,[[x,f+.05],[x,f+.86]],0xe9e6dc,1.9,6)
   const tones=[0x24408e,0xe3b92c,0x3b4249,0x4c8fae,0xd77b32],n=Math.floor((z-a-2)/2.6)
   for(let i=0;i<n;i++){
     const d=a+1.6+i*2.6+(i*7%5)*.12,k=i*3%5,h=.26+(i*5%4)*.07
