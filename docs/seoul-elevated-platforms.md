@@ -131,3 +131,25 @@
 짙은 회색 바탕에 주황 테두리를 두른 역명판은 [검단오류](https://commons.wikimedia.org/wiki/File:Q20823454_Geomdan_Oryu_A01.jpg), [왕길](https://commons.wikimedia.org/wiki/File:Q20823455_Wangil_A01.jpg), 인천대공원, [운연](https://commons.wikimedia.org/wiki/File:Q20823481_Unyeon_A02.jpg) 사진에서 같은 모양을 확인했다. 지금은 다섯 고가역에만 달았고 검암·검바위의 판은 같은 노선의 사진으로 추정한 것이다. 판과 의자·자판기의 자리와 수량도 추정이다.
 
 승강장 가운데 계단 아래의 대합실은 외벽과 창, 이를 받치는 기둥까지만 있다. 레일 높이는 공용값인 지면 위 6.5 m를 그대로 쓴다. 사진의 역은 이보다 훨씬 높아 보이지만 실측 자료를 찾지 못했다.
+
+## 인천1호선의 지상역
+
+계양과 귤현도 바깥쪽에 승강장이 하나씩 있는 상대식이다. `src/scene/stations/incheon1.ts`에 두 역을 따로 만들었다. 치수는 추정이다.
+
+| 역 | 실사에서 확인한 부분 | 적용 범위와 추정 |
+|---|---|---|
+| 계양 | [승강장과 승강기](https://commons.wikimedia.org/wiki/File:Incheon-Rapid-Transit-1-Gyeyang-station-platform.jpg), [양방향 승강장과 역명판](https://m.blog.naver.com/digmon2001/223925333863), [끝 칸막이와 의자](https://m.blog.naver.com/gtree5115/224476542325) | 두 승강장과 선로를 한꺼번에 덮는 활꼴 트러스 지붕, 가로 채광띠, 바깥벽 쪽 흰 원기둥과 공 모양 등, 두 단으로 나뉜 유리벽, 세 줄 난간, 녹색 유리 승강기를 만들었다. 벽 아래 타일 그림은 색만 따온 임의의 무늬다. 실제로는 계단과 에스컬레이터가 여러 곳이지만 승강장마다 계단 한 곳만 있다. 공항철도와 함께 쓰는 역사 건물은 아직 없다. |
+| 귤현 | [승강장과 계단](https://commons.wikimedia.org/wiki/File:ITC-Gyulhyeon_Station-Platform.jpg), [양방향 승강장](https://m.blog.naver.com/gtree5115/224476551895), [길 쪽 외벽](https://commons.wikimedia.org/wiki/File:%EA%B7%A4%ED%98%84%EC%97%AD.JPG), [지붕 없는 끝에서 본 역사](https://commons.wikimedia.org/wiki/File:IRTC_Incheon_Subway_Line_1_Gyulhyeon_Station.jpg) | 선로 위 역사 아래의 짙은 녹색 기둥과 바깥벽 쪽 오르막 계단, 앞뒤 두 줄의 가는 기둥이 받치는 낮은 지붕, 지붕 없는 양 끝과 물결 난간을 만들었다. 길 쪽 외벽에는 아치창과 둥근 창을 냈다. 지붕과 역사의 길이, 아치 수는 추정이다. |
+
+두 역의 역명판은 짙은 회갈색 바탕 위쪽에 하늘색 띠가 있다. 계양의 가로형을 귤현에도 달았다. 귤현 사진에 있는 세로형은 아직 구분하지 않았다.
+
+## 서해선의 지상역
+
+대곡과 능곡은 섬식 승강장 두 개가 네 선로 사이에 놓인다. `src/scene/stations/seohae.ts`에 만들었고 서해선으로 들어갈 때만 적용한다. 치수는 추정이다.
+
+| 역 | 실사에서 확인한 부분 | 적용 범위와 추정 |
+|---|---|---|
+| 대곡 | [승강장 기둥과 지붕](https://commons.wikimedia.org/wiki/File:20260429_%EB%8C%80%EA%B3%A1%EC%97%AD_%EA%B2%BD%EC%9D%98%EC%A4%91%EC%95%99%EC%84%A0_%EC%84%9C%ED%95%B4%EC%84%A0_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [휜 보](https://m.blog.naver.com/digmon2001/223738495706), [안전문](https://www.redaily.co.kr/news/articleView.html?idxno=4721) | 두 줄로 선 굵은 미색 원기둥, 가운데가 활처럼 솟고 양쪽이 다시 들리는 골판 지붕, 휜 받침, 안전문 위 청록색 띠를 만들었다. |
+| 능곡 | [승강장](https://commons.wikimedia.org/wiki/File:20230701_%EC%84%9C%ED%95%B4%EC%84%A0_%EB%8A%A5%EA%B3%A1%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [한 줄 기둥](https://m.blog.naver.com/jihwan090428/223983341910), [선로 위 통로](https://m.blog.naver.com/jeon704/223159745235) | 한 줄로 선 회색 원기둥, 가장자리로 갈수록 높아지는 지붕과 반투명 채광판, 청록 유리를 끼운 계단, 물결 모양 통로 지붕, 안전문 위 연두색 띠를 만들었다. |
+
+일산·풍산·백마·곡산은 경의중앙선과 승강장을 함께 쓴다. 확인한 사진이 역마다 세 장 안팎이라 아직 고치지 않았다.

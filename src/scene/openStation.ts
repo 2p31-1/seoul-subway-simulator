@@ -40,12 +40,14 @@ import {jangamStation} from './dobong.ts'
 import {dobongsanChord,dobongsanInset,dobongsanStation} from './stations/dobongsan.ts'
 import {gyeonggangStation,hallHeight} from './gyeonggang.ts'
 import {platformAccess,platformEnd} from './turnout.ts'
+import {incheon1,incheon1Station} from './stations/incheon1.ts'
 import {incheon2,incheon2Station} from './stations/incheon2.ts'
 import {archArms,arched,archRoof,buildLineShed,butterfly,butterflyRoof,latticed,latticeRoof,lineShed,shedHeight,shedInset,valley,vaulted,vaultRoof} from './stations/line-sheds.ts'
 import {everline,everlineStation,everlineUpper} from './stations/everline.ts'
 import {elevated,finish,lineTwoLook,repeats} from './stations/line2-finish.ts'
 import {campusPlatforms} from './stations/line2-campus.ts'
 import {lineTwoElevated} from './stations/line2-elevated.ts'
+import {seohae,seohaeStation} from './stations/seohae.ts'
 
 type Signs=ReturnType<typeof signs>
 export type Apron={left:number,right:number,fence:number}
@@ -89,7 +91,8 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
   const maglev=b.course.line.code==='Kp'
   // White enamel frames, dark green glass and one golden line.
   const gold=b.course.line.code==='Km'
-  const headerTrim=gold?0xd9a035:maglev?0xb3b9be:transfer?0x76bdae:hongdae?0x43a5a1:b.course.line.code==='Ke'&&st.stop.code==='A06'?0x5cb6dc:charcoal?0x54575c:
+  const id=st.stop.code
+  const headerTrim=gold?0xd9a035:maglev?0xb3b9be:transfer?0x76bdae:b.course.line.code==='Ki'&&st.outside&&id==='S11'?0x45bfa0:b.course.line.code==='Ki'&&st.outside&&id==='S12'?0xa2d532:hongdae?0x43a5a1:b.course.line.code==='Ke'&&st.stop.code==='A06'?0x5cb6dc:charcoal?0x54575c:
     airport?['A09','A10','A11'].includes(st.stop.code)?0x3f8fc4:0x9b9fa3:
     st.stop.code==='K245'?0xe6a62d:st.stop.code==='443'?0x52abc8:st.stop.code==='141'?0x1a317b:undefined
   const trim=dangsan?0x328247:look?.bare?0x74787b:jayang?0x717d27:st.stop.code==='K114'?0x4a977e:dobong?0x576923:namwirye?0xe4e2dc:kh?0xb0b2ae:labels.warning?0x777a78:headerTrim??(labels.korail?0x175099:line)
@@ -98,7 +101,6 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
   const metal=gold?0xeff0ee:maglev?0xb3b9be:charcoal?0x74777d:dangsan||shed?0x414344:look?0x74787b:hongdae?0x535860:jayang?0xe8eae8:st.stop.code==='K114'?0xc1e1d8:dobong?0xd9dad6:namwirye?0xe6e2d9:kh?0xd6d6d0:kk?0xdfe2df:labels.warning?0x48494b:labels.korail?0xc6c8c8:maker?.frame??0x9b9fa3
   // Photo series in docs/seoul-station-survey.md. The orange reveal
   // surrounds each opening, while the broad band travels with each leaf.
-  const id=st.stop.code
   const orange=b.course.line.code==='Kb'&&[
     'I201','I202','I203','I205','I207','I208','I210','I211','I212','I213',
     'I215','I216','I218','I219','I221','I226','I227'
@@ -296,6 +298,17 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   const gyeonggang=b.course.line.code==='Kh'
   const a=platformEnd(b.course,st,-1),z=platformEnd(b.course,st,1)
   if(incheon2(b.course,st))return incheon2Station(b,st,aprons,labels,f,gap,a,z)
+  const inc=incheon1(b.course,st)
+  if(inc){
+    incheon1Station(b,st,aprons,labels,f,gap,a,z)
+    catenary(b,st,aprons[0].left,aprons[1].right,false,inc==='shed')
+    return
+  }
+  if(seohae(b.course,st)){
+    seohaeStation(b,st,aprons,labels,f,a,z)
+    catenary(b,st,aprons[0].left,aprons.at(-1)!.right,false,false)
+    return
+  }
   // Shinsa to Gwanggyo front view, 42:06–42:24. Enter the headhouse
   // before the glazed span. The two existing D19 stopping centres are
   // offset along the line. Their low-chainage ends meet at the mapped
@@ -1243,7 +1256,7 @@ const lowConcourse=new Set(['장기주차장','합동청사','파라다이스시
   '검단오류','왕길','검바위','인천대공원','고잔','상록수','중앙','초지','정왕','신길온천','원인재','호구포','월곶','인천논현','소래포구','남동인더스파크','달월'])
 export const belowConcourse=(st:Platform)=>lineStairs.has(st.stop.code)||st.stop.code==='212'||st.stop.code==='710'||st.stop.code==='335'||
   // AREX evacuation diagrams show both platforms above the concourse.
-  st.stop.code==='A06'||st.stop.code==='A07'||st.stop.code==='A08'||st.stop.code==='I207'||
+  st.stop.code==='A06'||st.stop.code==='A07'||st.stop.code==='A08'||st.stop.code==='I207'||st.stop.code==='I110'||
   st.stop.code==='K111'||st.stop.code==='K113'||everlineUpper(st)||lowConcourse.has(st.stop.name)
 
 // https://commons.wikimedia.org/wiki/File:Bosan_train_station_north.jpg

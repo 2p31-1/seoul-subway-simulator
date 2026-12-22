@@ -880,7 +880,7 @@
   {"route":"Ki","id":"S09","postColor":"#d0c8ba","base":"#1f2121","ceiling":"#bcb8ae","mesh":true,"lights":"panel","floor":"#aa9f96"},
   {"route":"Ki","id":"S10","post":"square","postColor":"#9d9991","beam":"#a4805c","ceiling":"#787066","floor":"#a5a29a"},
   {"route":"Ki","id":"S11","brace":true,"post":"round","postColor":"#ded6c9","base":"#716a62","beam":"#beb3a4","ceiling":"#c8bcac","floor":"#a89f94"},
-  {"route":"Ki","id":"S12","post":"round","postColor":"#9da8b0","beam":"#777e83","ceiling":"#b4b1a5","band":"#cb793b","floor":"#9c9c98"},
+  {"route":"Ki","id":"S12","post":"round","postColor":"#9da8b0","beam":"#777e83","ceiling":"#b4b1a5","floor":"#dcdbd7"},
   {"route":"Ki","id":"S13","post":"round","postColor":"#d4d3cf","base":"#e3dbcf","tile":"#d1ceca","ceiling":"#ccc9c3","lights":"panel","floor":"#bcafa3"},
   {"route":"Ki","id":"S14","ceiling":"#bebdbb","lights":"cross","floor":"#ab9f8f"},
   {"route":"Ki","id":"S15","tile":"#d9d6d0","ceiling":"#cccbc5","floor":"#bcaf9a"},
