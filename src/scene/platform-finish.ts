@@ -328,6 +328,9 @@ const slate:DoorFinish={...grey,rim:0x6f9c9a,plain:true}
 /** Full-height screens differ by installer. Lines 3 and 4 have black
  * frames, 5 and 7 pale ones, 6 and 8 a grey head with the names in white. */
 export function doorFinish(route:string,id:string):DoorFinish|undefined{
+  // White heads on Line 1. Frames are bare metal at Jongno 3-ga (#26214),
+  // City Hall (#24852) and Seoul (#25566), dark at the other stops.
+  if(/^K1/.test(route))return ['130','132','133'].includes(id)?{...dark,frame:0xb4b8b8}:dark
   if(/^K[34]/.test(route))return dark
   // Gangnam-gu Office and Hak-dong still have white heads, Nonhyeon and the
   // stations beyond it grey ones.

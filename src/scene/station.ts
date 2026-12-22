@@ -7,6 +7,8 @@ import {bucketSeats,doorwayMarks,finishPitch,floorFinish,platformFinish,railwayO
 import {centreBoards,centreWall,wallHalf} from './stations/centre-wall.ts'
 import {elevated,finish,lineTwoLook,repeats,stairAxis} from './stations/line2-finish.ts'
 import {edgeCeiling,formBetween,formCeiling,formDado,formFloor,formOuter,formPiers,platformForm,type Form} from './stations/platform-form.ts'
+import {passingRail,passingRails} from './stations/gyeongin.ts'
+import {jongnoPosts} from './stations/jongno-posts.ts'
 import {nineStation} from './nine-station.ts'
 import {fitStation,fitting,type Fit} from './stations/fitout.ts'
 import {gayangStation,gayangAprons,gayangDoors,updateGayang} from './gayang.ts'
@@ -385,6 +387,7 @@ export class Station {
       b.sweep('cement',a,z,[[-e,-1.36],[-e,-.42],[gap+e,-.42],[gap+e,-1.36]],0x767771,2.2)
     }else b.sweep('bed',a,z,[[wall,-.41],[farWall,-.41]],0x4f4e4c,2.8)
     if(this.outdoor||this.gayang)return
+    if(!this.outdoor)jongnoPosts(b,st,a,z,f,y)
     if(this.nine)return nineStation(b,st,this.aprons,this.labels,a,z,f,y,wall,farWall)
     if(this.fit)return fitStation(b,st,this.fit,this.aprons,this.labels,a,z,f,y,wall,farWall)
     const ginza=st.stop.code==='G09',kyobashi=st.stop.code==='G10'
@@ -660,6 +663,12 @@ export class Station {
     }
     if(st.siding==='outer'){
       const right=gapAt(this.c,st.d)
+      if(passingRail(this.c.line.code,st.stop.code)){
+        // Nothing stops at the inner faces, which only have hand rails.
+        passingRails(b,right-gap+edge,1,this.a,this.z,f);passingRails(b,gap-edge*side,-side,this.a,this.z,f)
+        pattern(right-edge,-1,false);pattern(edge*side,side,true)
+        return
+      }
       pattern(right-gap+edge,1,false);pattern(right-edge,-1,false)
     }else if(st.siding==='inner'){
       const extra=sidingAt(this.c,st.d)

@@ -20,6 +20,14 @@
 
 지붕은 승강장 끝에서 8m 안쪽에서 끝나고, 선로 위 역사 밑에서는 역사의 바닥이 지붕을 대신한다. 전차선은 그 바닥에 매단다.
 
+지붕 밑면은 골이 비탈을 따라 내려가는 접은 강판으로 그린다. 골 간격 0.2m는 추정이다.
+
+## 통과선 쪽의 난간
+
+석수·관악·명학·의왕·직산·두정은 섬식 승강장의 바깥쪽에만 전철이 선다. 바깥쪽에는 안전문이, 통과선 쪽에는 살 난간이 있다([석수](https://commons.wikimedia.org/wiki/File:20230711_%EC%84%9D%EC%88%98%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [관악](https://commons.wikimedia.org/wiki/File:20230712_%EA%B4%80%EC%95%85%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [명학 2026](https://commons.wikimedia.org/wiki/File:20260707_%EB%AA%85%ED%95%99%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [의왕](https://commons.wikimedia.org/wiki/File:1%ED%98%B8%EC%84%A0_uiwang_platform.JPG), [직산](https://m.blog.naver.com/qkrtmdwns0x/222898480757), [두정](https://m.blog.naver.com/qkrtmdwns0x/223861903871)). 의왕 사진은 안전문을 달기 전이라 통과선 쪽이 지금도 난간인지는 미루어 정했다. 금천구청·안양·성균관대·수원·병점·평택·성환은 사진에서 양쪽 모두 안전문이다. 난간 높이 1.1m와 한 짝 2.4m는 추정이다.
+
+직산과 두정은 상대식으로 그리던 것을 섬식 두 개로 바로잡았다. 두 섬 사이의 통과선은 두 줄만 그린다. 두정의 실제 선로는 더 많다.
+
 ## 역별 근거
 
 | 역 | 지붕 | 역사 | 사진 |
