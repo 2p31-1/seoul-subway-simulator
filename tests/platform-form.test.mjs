@@ -164,3 +164,16 @@ test('Sinjung-dong and Bucheon City Hall stand against a wall',()=>{
     assert.equal(side('752'),1)
   }
 })
+
+test('ceilings of the older stations curve down to the screen-door heads',()=>{
+  for(const [route,id] of [['K7','745'],['K7','712'],['K8','819']])for(const dir of [1,-1]){
+    const {m,sweeps}=ceiling(route,id,dir),top=platformForm(route,id).height
+    const curves=sweeps.filter(p=>p.key==='base'&&p.points.length===6&&p.z-p.a>30)
+    assert.ok(curves.length>=2,id)
+    for(const {points} of curves){
+      const h=points.map(p=>p[1]-m.floor)
+      assert.ok(Math.abs(h[0]-top)<1e-9&&Math.abs(h[5]-2.94)<1e-9)
+      assert.ok(h.every((v,i)=>!i||v<h[i-1]),'falls towards the doors')
+    }
+  }
+})
