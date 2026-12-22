@@ -12,6 +12,7 @@ use super::seoul_landmarks::{
 };
 use super::shop_map::shops_at;
 use super::shopfronts::{Shopfronts, shop_layout};
+use super::stations::gyeongin_halls::gyeongin_hall_row;
 use super::storefronts::{Storefronts, storefront_site};
 use crate::canvas::{Align, Font, Gradient, Ink, Pen, Picture, Stack, css};
 use crate::course::Course;
@@ -834,6 +835,9 @@ impl SeoulBlocks {
         let code = self.batch.course.line.code.as_str();
         let at = |list: &[(f64, f64)]| list.contains(&(x, z));
         if self.station.as_ref().is_some_and(|s| s.covers(x, z, w, l, angle)) || at(&[(-3337., 5122.)]) {
+            return;
+        }
+        if code.starts_with("K1") && gyeongin_hall_row(x, z) {
             return;
         }
         if code == "Kh" && at(&GYEONGGANG_HALLS) || code == "K7" && (at(&JABEOLLE) || at(&JANGAM)) || code == "K8" && at(&[NAMWIRYE]) {

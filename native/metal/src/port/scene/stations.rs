@@ -2,6 +2,8 @@
 pub mod dobongsan;
 pub mod everline;
 pub mod exit_form;
+pub mod gyeongin;
+pub mod gyeongin_halls;
 pub mod incheon2;
 pub mod jangam_hall;
 pub mod line2_campus;
@@ -12,6 +14,7 @@ pub mod line2_viaduct;
 pub mod line_plaques;
 pub mod line_sheds;
 pub mod namwirye_hall;
+pub mod oryudong;
 pub mod platform_form;
 pub mod tiles;
 pub mod wall_patterns;

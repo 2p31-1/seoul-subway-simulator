@@ -27,6 +27,8 @@ use super::signs::Signs;
 use super::sindorim::sindorim_station;
 use super::platform_finish::door_finish;
 use super::platform_details::platform_details;
+use super::stations::gyeongin::gyeongin_station;
+use super::stations::gyeongin_halls::gyeongin_form;
 use super::stations::everline::{everline, everline_station, everline_upper};
 use super::stations::incheon2::{incheon2, incheon2_station};
 use super::stations::dobongsan::{dobongsan_chord, dobongsan_inset, dobongsan_station};
@@ -454,7 +456,7 @@ fn u_line_wall(route: &str, id: &str) -> bool {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn window_wall(b: &Batch, st: &Platform, x: f64, s: f64, a: f64, z: f64, f: f64, roof: f64, tile: Option<u32>) -> bool {
+pub(super) fn window_wall(b: &Batch, st: &Platform, x: f64, s: f64, a: f64, z: f64, f: f64, roof: f64, tile: Option<u32>) -> bool {
     if st.layout.as_deref() != Some("side") || st.side != -1. {
         return false;
     }
@@ -589,6 +591,9 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     if b.course.line.code.starts_with("K1") && st.stop.code == "139" {
         yeongdeungpo_station(b, st, aprons, labels, f, gap, bench);
         return;
+    }
+    if gyeongin_form(&b.course, st).is_some() {
+        return gyeongin_station(b, st, aprons, labels, f);
     }
     let c = &*b.course;
     let gyeonggang = c.line.code == "Kh";
@@ -1605,7 +1610,7 @@ pub(super) fn stairs(b: &Batch, st: &Platform, x: f64, f: f64, labels: &Signs, h
     b.face(labels.exit, base - climb * 0.77, x, f + 2.41, 2.29, 0.55, if climb == 1. { 0. } else { PI }, WHITE, 0.);
     b.box_(Mat::BUMPS, base - climb * 1.1, x, f + 0.011, w, 0.024, 0.33, WHITE);
 }
-fn overpass(b: &Batch, d: f64, left: f64, right: f64, fascia: u32, inset: bool) {
+pub(super) fn overpass(b: &Batch, d: f64, left: f64, right: f64, fascia: u32, inset: bool) {
     let x = (left + right) / 2.;
     let span = right - left + if inset { 0. } else { 2.6 };
     b.box_(Mat::CEMENT, d, x, 7.04, span, 1.16, 14.2, 0x8b8984);
@@ -2488,7 +2493,20 @@ fn yongsan(b: &Batch, st: &Platform, labels: &Signs, mut origin: f64, f: f64) {
         }
     }
 }
-const LOW_CONCOURSE: [&str; 37] = [
+const LOW_CONCOURSE: [&str; 50] = [
+    "부평",
+    "동암",
+    "주안",
+    "동인천",
+    "세류",
+    "세마",
+    "덕정",
+    "덕계",
+    "녹양",
+    "가능",
+    "망월사",
+    "도봉",
+    "방학",
     "보산",
     "갈매",
     "남영",
@@ -2909,7 +2927,7 @@ fn green_shed(b: &Batch, st: &Platform, lo: f64, hi: f64, f: f64) {
 fn green_roof_height(lo: f64, hi: f64, x: f64) -> f64 {
     if js::abs(x - (lo + hi) / 2.) > 8. { 6.64 } else { 8.31 }
 }
-fn catenary(b: &Batch, st: &Platform, left: f64, right: f64, hub: bool, arch: bool) {
+pub(super) fn catenary(b: &Batch, st: &Platform, left: f64, right: f64, hub: bool, arch: bool) {
     let c = &*b.course;
     let h = c.line.train.wire;
     if !js::truthy(h) {

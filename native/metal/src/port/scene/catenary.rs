@@ -5,6 +5,8 @@ use super::catenary_types::{SupportType, feeder_height, k_line, support_type};
 use super::geometry::Batch;
 use super::han::han_position;
 use super::rigid_ocs::rigid_section;
+use super::stations::gyeongin::under_slab;
+use super::stations::gyeongin_halls::soffit_at;
 use super::turnout::platform_reach;
 use crate::course::Course;
 use crate::js;
@@ -664,6 +666,9 @@ pub fn support(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) 
         }
     }
     if c.line.code.starts_with("K1") {
+        if let Some(soffit) = soffit_at(&c, d) {
+            return under_slab(b, d, &live, soffit);
+        }
         // The elevated Gyeongui / KTX line crosses the lower approach.
         if let Some(han) = &c.track.han {
             let f = c.frame(d);
