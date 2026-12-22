@@ -64,7 +64,8 @@ const MAP_SOURCE: &str = "https://www.openstreetmap.org/copyright";
 pub struct Held {
     pub repeat: bool,
     pub shift: bool,
-    /// Control, command or option.
+    pub control: bool,
+    /// Command or option.
     pub command: bool,
     /// Command, which is for the system and the browser.
     pub system: bool,
@@ -314,7 +315,8 @@ impl Session {
     /// A key went down or up. Text goes to `event`. Returns whether the
     /// interface or the trip took the key.
     pub fn key<S: Scene>(&mut self, scene: Option<&mut S>, press: KeyPress, down: bool) -> bool {
-        let KeyPress { key, command, .. } = press;
+        let KeyPress { key, control, command, .. } = press;
+        let command = command || control;
         let mut scene = scene;
         if !down {
             if let Some(ride) = &mut self.ride {
@@ -361,7 +363,8 @@ impl Session {
     /// A key by its W3C code, as the page takes it: the interface first,
     /// then the trip. Text goes to `event`.
     pub fn press<S: Scene>(&mut self, mut scene: Option<&mut S>, code: &str, down: bool, how: Held) -> bool {
-        let Held { repeat, shift, command, system } = how;
+        let Held { repeat, shift, control, command: other, system } = how;
+        let command = control || other;
         let sheet = self.ui.takes_keys();
         if down
             && (sheet || !command)
@@ -379,11 +382,12 @@ impl Session {
             return false;
         }
         // The sound heeds no other keys.
-        let command = command && (system || code != "KeyM");
+        let sound = code == "KeyM";
+        let (control, command) = (control && !sound, other && (system || !sound));
         // These two only have a meaning after a derailment.
         let fallen = self.game().is_some_and(|g| g.sim.derailment.is_some());
         let key = Key::parse(code).filter(|key| fallen || !matches!(key, Key::Enter | Key::Backspace));
-        key.is_some_and(|key| self.key(scene, KeyPress { key, repeat, shift, command }, down))
+        key.is_some_and(|key| self.key(scene, KeyPress { key, repeat, shift, control, command }, down))
     }
     /// The window is hidden.
     pub fn hide<S: Scene>(&mut self, mut scene: Option<&mut S>) {
@@ -518,6 +522,10 @@ impl Session {
                 // Every direction is a finger of its own.
                 let finger = 100 + m as u64;
                 if down { game.press_flight(scene, finger, convert::flight(m)) } else { game.pointer_up(finger) }
+            }
+            Command::Steer { key, x, y, left, back } => {
+                let wide = |edges: [f32; 4]| edges.map(f64::from);
+                game.steer_flight(100 + key as u64, x.into(), y.into(), wide(left), wide(back));
             }
             Command::Tap(_) => (),
         }

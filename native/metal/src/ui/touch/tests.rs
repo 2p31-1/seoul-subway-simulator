@@ -103,7 +103,7 @@ fn own_texts(f: &Frame) -> Vec<(String, [f32; 4])> {
         .collect()
 }
 const LABELS: [&str; 22] = [
-    "운전실", "객실", "창가", "외부", "전방", "열차위치", "드론", "자유", "비행", "자동문", "전조등", "안개등",
+    "운전실", "객실", "창가", "외부", "전방", "열차위치", "드론", "걷기", "날기", "자동문", "전조등", "안개등",
     "제동보조", "일시정지", "배속", "소리", "지도", "정차역", "설정", "도움말", "전체화면", "계기숨김",
 ];
 /// Positions of texts which differ, and texts on one side only.
@@ -404,7 +404,7 @@ fn gestures_match_the_web() {
                     }
                     Command::Release => calls.borrow_mut().push("release".into()),
                     Command::EmergencyHint => calls.borrow_mut().push("hint".into()),
-                    Command::Tap(_) | Command::Fly(..) => (),
+                    Command::Tap(_) | Command::Fly(..) | Command::Steer { .. } => (),
                 }
             }
         };
@@ -557,8 +557,8 @@ fn buttons_are_large_and_the_lever_stays_free() {
         (899., 700., [0.; 4]),
         (1280., 540., [0.; 4]),
     ] {
-        for lefty in [false, true] {
-            scene.lefty = lefty;
+        for (lefty, view) in [false, true].into_iter().flat_map(|l| [View::Cab, View::Drone, View::Free, View::Glide].map(|v| (l, v))) {
+            (scene.lefty, scene.view) = (lefty, view);
             for sheet in [None, Some(Sheet::Views), Some(Sheet::Cab), Some(Sheet::Menu)] {
                 let mut hud = TouchHud::new(Screen::new(w, h, 2., insets), 0.);
                 hud.pose.sheet = sheet;
@@ -569,7 +569,7 @@ fn buttons_are_large_and_the_lever_stays_free() {
                 let lever = hud.spots().iter().find(|s| s.part == Part::Lever).unwrap().area;
                 for s in hud.spots().iter().filter(|s| s.part != Part::Lever && !matches!(s.part, Part::Handle(_))) {
                     let a = s.area;
-                    let name = format!("{w}x{h} {sheet:?} {:?} {a:?}", s.part);
+                    let name = format!("{w}x{h} {view:?} {sheet:?} {:?} {a:?}", s.part);
                     let clear = a.right() <= lever.x || a.x >= lever.right() || a.bottom() <= lever.y || a.y >= lever.bottom();
                     assert!(clear, "레버와 겹침: {name}");
                     assert!(a.x >= 0. && a.right() <= w && a.y >= 0. && a.bottom() <= h, "화면 밖: {name}");

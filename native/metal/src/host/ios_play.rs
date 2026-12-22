@@ -139,7 +139,7 @@ impl<'a> Play<'a> {
                 game.wheel([x as f32, y as f32], [dx as f32, dy as f32], modifiers & 1 != 0);
             }
             In::Key { code, down, repeat, modifiers, .. } => {
-                game.press(&code, down, Held { repeat, shift: modifiers & 1 != 0, command: modifiers & 14 != 0, system: modifiers & 8 != 0 });
+                game.press(&code, down, Held { repeat, shift: modifiers & 1 != 0, control: modifiers & 2 != 0, command: modifiers & 12 != 0, system: modifiers & 8 != 0 });
             }
             In::Text(text) => _ = game.event(Event::Text(text)),
             In::Compose(text) => _ = game.event(Event::Compose(text)),
