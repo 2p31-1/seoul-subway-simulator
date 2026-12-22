@@ -64,8 +64,9 @@ export const bundang:Record<string,Fit>={
   // an amber cornice with the route over the name boards.
   K230:{...base,median:slab,tile:'square',wall:0xdcd6c0,bands:[cornice,[2.02,.1,0x86a878],[1.2,.1,0x86a878]],floor:0xc3beb7,inlay:['blocks',0x47484a],lights:[[2.3,'cross',1.8],[-1.2,'cross',3.6]]},
   K231:{...base,median:slab,tile:'square',wall:0xe3dfcf,bands:[cornice,[.7,.3,0xa9c49a]],floor:0xc8c3b7,lights:[[2.4,'along',1.8]]},
-  // Ori: two islands with lilac tiled columns and lime rings.
-  K232:{...base,wall:0xc9cf9c,floor:0xc9bdae,lights:[[2.2,'panel',2.6]],
+  // Ori: two islands with lilac tiled columns and lime rings. Trains use the
+  // middle pair, with columns and round plates between them.
+  K232:{...base,median:slab,wall:0xc9cf9c,floor:0xc9bdae,lights:[[2.2,'panel',2.6]],
     columns:{...white,r:.6,pitch:9.6,color:0xcdb0ba,hoops:[[2.3,.2,0xb5bd74]],base:0x9a9b9b,style:'tiled'}},
   // Bojeong: ochre panels below pale ones.
   K234:{...base,wall:0xd9d8cf,dado:[1.05,0xa28052],panel:[1.5,.8],floor:0xb9b9af},

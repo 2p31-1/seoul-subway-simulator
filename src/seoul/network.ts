@@ -256,6 +256,10 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     // Gonjiam and Bubal use the centre pair, with a platform and an
     // outer siding on each side. Yeoju has one shared island.
     if(line.code==='Kh'&&(name==='곤지암'||name==='부발'))siding='inner'
+    // The booked OSM ways on these lines are 3 to 9 m apart, so trains keep to
+    // the middle pair and the outer faces are loops. At Wangsimni and
+    // Handaeap the two directions really are an island or more apart.
+    if((line.code==='Kd'||line.code==='Kg')&&siding==='outer'&&labels[j].code!=='K210'&&labels[j].code!=='K251')siding='inner'
     // OSM 416550385/386: Seobinggo's booked tracks use the inner faces.
     // At Wangsimni 848399340 serves Kc. The next island belongs to Kd.
     const seobinggo=river!==undefined&&labels[j].code==='K112'
@@ -431,7 +435,7 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     return {i,d,siding,parallel,platformLength,src:i,side:(sindorim?(dir<0&&!innerPair?-1:1):ydp?(line.code==='K1G'?dir:-1):jangam?dir:island||gyeonginFast&&dir===-1?1:-1) as Dir,
       layout:jangam?'stacked' as const:island?'island' as const:'side' as const,
       ground,railZ:rail,platformDepth:ground-altitude,platform:String(sindorim?(innerPair?3:1)+(dir===1?1:0):platform),
-      width:oksu?7.1:line.code==='K3'&&name==='옥수'?4.1:seobinggo?6.5:eungbong?5.1:river!==undefined&&name==='한남'?4.1:jangam?3.2:jungnang?4.4:yongsan?8.7:island?9:5.8,...face}
+      width:oksu?7.1:line.code==='K3'&&name==='옥수'?4.1:seobinggo?6.5:eungbong?5.1:river!==undefined&&name==='한남'?4.1:jangam?3.2:jungnang?4.4:yongsan?8.7:island||siding==='inner'&&(line.code==='Kd'||line.code==='Kg')?9:5.8,...face}
   })
   if(line.code==='K2'||line.code==='K2S')seongsuProfile(profile,stops,labels,dir,line.code==='K2S')
   if(line.code==='Kc')yongsanProfile(profile,labels,distances,path)

@@ -154,7 +154,7 @@ export class Station {
       (st.layout==='side'&&st.side<0||st.layout==='island'&&st.side>0)
     const paired=st.siding==='outer'&&st.side>0&&(!this.customAprons||this.gyeongin)
     const loop=c.line.code==='K6'&&st.i>0&&st.i<6
-    const inner=st.siding==='inner'&&(c.line.code==='Kc'&&st.stop.code==='K112'||c.line.code==='Kh'&&st.stop.code==='K418')
+    const inner=st.siding==='inner'&&(['Kd','Kg'].includes(c.line.code)||c.line.code==='Kc'&&st.stop.code==='K112'||c.line.code==='Kh'&&st.stop.code==='K418')
     // At Yeongdeungpo a direction can use several different platforms.
     // Its dedicated model selects the photographed numbered platform.
     const numbered=c.line.code.startsWith('K1')&&st.stop.code==='139'
@@ -254,7 +254,7 @@ export class Station {
     const dangsan=this.c.line.code==='K2'&&st.stop.code==='237'
     const geumjeong=st.stop.name==='금정'&&st.layout==='twin'
     const suspended=university?konkukAccess(st):dangsan?[]:undefined
-    const apron=(left:number,right:number,fence=side>0||this.nine&&st.siding==='inner'?0:left===wall?-1:1)=>{
+    const apron=(left:number,right:number,fence=side>0||(this.nine||['Kd','Kg'].includes(this.c.line.code))&&st.siding==='inner'?0:left===wall?-1:1)=>{
       this.aprons.push({left,right,fence})
       const detail=side>0&&st.siding!=='outer'?platformDetails(this.c.line.code,st.stop.code,0):
         this.details[(left+right)/2>this.platformAxis?1:0]
@@ -610,7 +610,10 @@ export class Station {
       pattern(right-gap+edge,1,false);pattern(right-edge,-1,false)
     }else if(st.siding==='inner'){
       const extra=sidingAt(this.c,st.d)
-      pattern(extra+edge,1,false);pattern(gap-extra-edge,-1,false)
+      // The loops at Songdo have a plain railing, see suin.ts.
+      if(this.c.line.code!=='Kd'||st.stop.code!=='K267'){
+        pattern(extra+edge,1,false);pattern(gap-extra-edge,-1,false)
+      }
     }
     pattern(edge*side,side,true)
     if(!this.stacked)pattern(gap-edge*side,-side,false)

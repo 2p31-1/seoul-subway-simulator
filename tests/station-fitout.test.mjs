@@ -6,7 +6,7 @@ import {departure} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
 import {Batch} from '../src/scene/geometry.ts'
 import {fitStation,fitting} from '../src/scene/stations/fitout.ts'
-import {gapAt,proportions} from '../src/scene/way.ts'
+import {gapAt,proportions,sidingAt} from '../src/scene/way.ts'
 
 const labels={nameFor:()=>'name',exit:'exit',platform:'platform',led:'led',pole:'pole',farPole:'pole'}
 // Vertices of every mesh in station coordinates: along, across and height.
@@ -44,9 +44,10 @@ for(const [code,last,codes] of [
   assert.deepEqual(found.map(st=>st.stop.code).sort(),codes)
   for(const st of found){
     const id=st.stop.code,gap=gapAt(course,st.d),w=st.width,e=st.edge
-    const aprons=st.layout==='side'?[{left:-e-w,right:-e,fence:-1},{left:gap+e,right:gap+e+w,fence:1}]:
+    const extra=st.siding==='inner'?sidingAt(course,st.d):0
+    const aprons=extra?[{left:extra+e,right:-e,fence:0},{left:gap+e,right:gap-extra-e,fence:0}]:st.layout==='side'?[{left:-e-w,right:-e,fence:-1},{left:gap+e,right:gap+e+w,fence:1}]:
       gap>20?[{left:e,right:e+w,fence:0},{left:gap-e-w,right:gap-e,fence:0}]:[{left:e,right:gap-e,fence:0}]
-    const wall=st.layout==='side'?-e-w:-2.48
+    const wall=extra?extra-2.48:st.layout==='side'?-e-w:-2.48
     const mats=new Map(),kit={has:k=>mats.has(k),set:(k,m)=>mats.set(k,m),material:k=>{
       if(!mats.has(k))mats.set(k,new MeshBasicMaterial())
       return mats.get(k)
@@ -62,7 +63,7 @@ for(const [code,last,codes] of [
     for(const [t,q,h] of corners(b,course,st)){
       count++
       assert.ok(Number.isFinite(q+h),id+' has a vertex without a position')
-      for(const track of [0,gap])if(Math.abs(q-track)<train.width/2&&h>.1&&h<3.8)blocked.push(['track',t.toFixed(1),q.toFixed(2),h.toFixed(2)])
+      for(const track of extra?[0,gap,extra,gap-extra]:[0,gap])if(Math.abs(q-track)<train.width/2&&h>.1&&h<3.8)blocked.push(['track',t.toFixed(1),q.toFixed(2),h.toFixed(2)])
       // Nothing stands in the first metre behind the screen doors.
       for(const {left,right,fence} of aprons)for(const [edge,s,open] of [[left,1,fence!==-1],[right,-1,fence!==1]]){
         const u=(q-edge)*s
@@ -79,7 +80,7 @@ test('Nonhyeon on the Shinbundang line is one island between its two tracks',()=
     const {plan,tracks}=departure(db,'Kg',dir>0?0:15,dir),course=new Course(plan.line,dir,tracks)
     const st=course.stations.find(s=>s.stop.code==='D05')
     assert.equal(st.layout,'island');assert.equal(st.side,1);assert.ok(gapAt(course,st.d)>11)
-    assert.equal(course.stations.filter(s=>s.layout==='side').length,14)
+    assert.equal(course.stations.filter(s=>s.layout==='side').length,15)
   }
 })
 

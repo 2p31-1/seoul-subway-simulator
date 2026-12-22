@@ -330,7 +330,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   const uline=uLineWall(b.course.line.code,st.stop.code)
   const sindap=b.course.line.code==='K2S'&&st.stop.code==='211-2'
   const yongdap=b.course.line.code==='K2S'&&st.stop.code==='211-1'
-  const twin=aprons.length===2&&(st.siding==='outer'&&st.side>0||(seobinggo||gyeonggang&&st.stop.code==='K418')&&st.siding==='inner')
+  const twin=aprons.length===2&&(st.siding==='outer'&&st.side>0||(seobinggo||b.course.line.code==='Kd'||gyeonggang&&st.stop.code==='K418')&&st.siding==='inner')
   const bosan=b.course.line.code.startsWith('K1')&&st.stop.code==='102'
   const arch=gwanggyo||university||bosan||galmae||campus||dobong||shed||gyeongwon&&!seobinggo||['고잔','상록수'].includes(st.stop.name)
   const suin=['월곶','소래포구','인천논현','호구포','남동인더스파크','원인재'].includes(st.stop.name)

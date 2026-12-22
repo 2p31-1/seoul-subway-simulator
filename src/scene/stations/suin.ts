@@ -102,6 +102,15 @@ export function suinStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,a:nu
     if(solid)arches(b,a,z,s<0?lo:hi,s,n,f+1.3,f+3,f+3.55,plan.eave,-3.1)
     else wallLine(b,a,z,s<0?lo:hi,s,f,plan,st.d)
   }
+  // Songdo has doors towards the running lines only. The faces of the loops
+  // have a steel railing behind the yellow line.
+  if(st.stop.code==='K267')for(const p of aprons){
+    const outer=p.left+p.right<lo+hi?p.left:p.right,s=outer===p.left?1:-1,x=outer+s*.42
+    b.sweep('ribs',a,z,[[x+s*.3,f+.012],[x+s*.6,f+.012]],0xfbd484,.29)
+    for(const h of [.34,.72,1.12])b.sweep('steel',a+.4,z-.4,[[x,f+h-.022],[x-s*.03,f+h],[x,f+h+.022],[x+s*.03,f+h],[x,f+h-.022]],0xa9aeb0)
+    const n=Math.round((z-a-.8)/2)
+    for(let i=0;i<=n;i++)b.pole('steel',a+.4+(z-a-.8)*i/n,x,f+.57,.026,1.14,0xa9aeb0)
+  }
   if(!solid)columns(b,st,aprons,f,a,z,roof,post,tone.round,tone.base)
   building(b,st,a,z,lo,hi,kind,labels)
 }
@@ -192,7 +201,7 @@ function wallLine(b:Batch,a:number,z:number,x:number,s:number,f:number,plan:Plan
 
 function columns(b:Batch,st:Platform,aprons:Apron[],f:number,a:number,z:number,{plan,at}:SuinRoof,post:number,round:boolean|undefined,base:number|undefined){
   const access=platformAccess(b.course,st),n=Math.ceil((z-a)/plan.pitch),pitch=(z-a)/n
-  const island=st.layout==='island'
+  const island=st.layout==='island'||st.siding==='inner'
   for(const p of aprons){
     const s=p.left>0?1:-1,w=p.right-p.left
     const x=(p.left+p.right)/2+(island?0:s*(w/2-2.15))

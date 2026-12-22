@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import db from '../public/data/seoul.json' with {type:'json'}
 import numbers from '../src/seoul/platform-numbers.json' with {type:'json'}
 import {departure} from '../src/seoul/network.ts'
+import {Course} from '../src/course.ts'
+import {gapAt,sidingAt} from '../src/scene/way.ts'
 
 const pairs=new Map()
 function platforms(route,code){
@@ -43,4 +45,21 @@ test('branches have their own platform numbers',()=>{
   assert.deepEqual(platforms('K1','104'),['3','2'])
   assert.deepEqual(platforms('Kc','K322'),['1','4'])
   assert.deepEqual(platforms('Ki','S11'),['2','3'])
+})
+
+test('Bundang and Shinbundang trains keep to the middle pair between two islands',()=>{
+  for(const [code,ids] of [['Kd',['K232','K233','K237','K241','K246','K249','K255','K256','K258','K260','K262','K264','K267']],['Kg',['D18']]]){
+    const last=db[code].stops.length-1
+    for(const dir of [1,-1]){
+      const {plan,tracks}=departure(db,code,dir>0?0:last,dir),c=new Course(plan.line,dir,tracks)
+      const pairs=c.stations.filter(s=>s.siding)
+      assert.deepEqual(pairs.filter(s=>s.siding==='inner').map(s=>s.stop.code).sort(),ids)
+      for(const s of pairs)if(ids.includes(s.stop.code)){
+        assert.ok(gapAt(c,s.d)<4.6,s.stop.name)
+        assert.ok(sidingAt(c,s.d)<-12,s.stop.name)
+        assert.equal(s.side,-1)
+      }
+    }
+  }
+  for(const id of ['K232','K233','K237','K241','K246','K249','K260','K262','K264','K267'])assert.deepEqual(platforms('Kd',id),['2','3'])
 })
