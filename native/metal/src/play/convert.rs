@@ -158,6 +158,7 @@ pub fn preferences(p: &Prefs) -> Preferences {
         lefty: p.lefty,
         old_chime: p.old_chime,
         quiet_derail: p.quiet_derail,
+        captions: p.captions,
     }
 }
 /// Settings which the game changes by a key.
