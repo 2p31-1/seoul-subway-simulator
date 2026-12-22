@@ -256,6 +256,8 @@ export function canopies(b:Batch,st:Platform,aprons:Apron[],a:number,z:number,f:
       for(const o of row.pair&&!stair?[-pairOffset,pairOffset]:[0]){
         const top=level(line,post+o)-.2
         if(top>row.h)b.box('paint',d,x+s*o,(row.h+top)/2,.2,top-row.h,.22,row.cap?paint:survey.postColor??paint)
+        // Munsan: the green shaft shows above the white casing.
+        if(row.cap&&!stair)b.box('paint',d,x+s*o,(f+2.9+row.h)/2,.46,row.h-f-2.9,.46,paint)
         if(row.cladding&&!stair)b.pole('paint',d,x+s*o,f+1.45,.37,2.9,survey.postColor??0xc0bec1)
       }
       if(row.skirt!==undefined)for(const o of stair?[-1.41,1.41]:[0])
