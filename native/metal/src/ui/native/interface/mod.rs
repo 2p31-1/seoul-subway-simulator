@@ -1738,7 +1738,15 @@ impl Interface {
         let beside = self.from.is_some_and(|f| under.is_some_and(|u| u.0 != f.0));
         // Nor if it was the text in it. The pictures do not take the pointer in
         // the page.
-        let inside = spot.zip(under).is_some_and(|(i, u)| i != u.2 && !matches!(self.tree.nodes[i].content, Content::Picture(_)));
+        // Text is hit by the middle of the pointer, which is one point wide,
+        // unlike the boxes around it.
+        let middle = |i: usize| {
+            let n = &self.tree.nodes[i];
+            let [l, t, w, h] = n.area();
+            let hit = (l..l + w).contains(&(at[0] + 0.5)) && (t..t + h).contains(&(at[1] + 0.5));
+            if hit || !matches!(n.content, Content::Text(..)) { i } else { n.parent }
+        };
+        let inside = spot.map(middle).zip(under).is_some_and(|(i, u)| i != u.2 && !matches!(self.tree.nodes[i].content, Content::Picture(_)));
         self.pressed = beside || trip && (inside || self.from.is_some_and(|f| renews(f.0)));
         if trip && self.bare {
             self.from = self.from.map(|_| RETURN);
@@ -2212,6 +2220,12 @@ impl Interface {
             }
             _ => (),
         }
+    }
+    /// The page makes the menu of a pause anew with every setting that is
+    /// changed, and its list begins at the top again.
+    pub fn renew_menu(&mut self) {
+        self.scrolls.remove(&Act::Board);
+        self.pan = self.pan.take().filter(|m| m.list != Act::Board);
     }
     pub fn sound(&mut self) {
         // The page makes the menu of a pause and of the results anew, so that
