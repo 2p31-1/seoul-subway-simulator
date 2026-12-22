@@ -18,6 +18,7 @@ import {loopRail,passingRail} from './stations/gyeongin.ts'
 import {passingRails} from './stations/platform-backs.ts'
 import {jongnoPosts} from './stations/jongno-posts.ts'
 import {uLineHall,uLineMarks,uLineSeats} from './stations/uline.ts'
+import {atriumStairs,planAtrium,uiAtrium} from './stations/ui-atrium.ts'
 import {uiBench,uiFascia,uiHydrant,uiLamps,uiMarks,uiStairs} from './stations/ui.ts'
 import {nineStation} from './nine-station.ts'
 import {fitStation,fitting,type Fit} from './stations/fitout.ts'
@@ -54,7 +55,7 @@ import {vendors} from './stations/canopies.ts'
 import {expressFence,gyeonginAprons,gyeonginBed} from './gyeongin-station.ts'
 import {sindorimAprons} from './sindorim.ts'
 import {yongsanAprons} from './han.ts'
-import {buildHall,buildShaft,buried,flight,planHall,type Dress,type Hall} from './concourse.ts'
+import {buildHall,buildShaft,buried,flight,hallHoles,keepHall,planHall,type Dress,type Hall} from './concourse.ts'
 
 const themes:Record<string,[number,number,number,number]>={
  // tile, trim, lower dado, ceiling
@@ -251,6 +252,7 @@ export class Station {
       const {floor,y,wall,farWall,stairAxis:low,stairWidth:width}=this
       this.hall=planHall(st,floor,y,wall,farWall,(st.side>0?[low]:[low,wall+farWall-low]).map(x=>flight(st.d-9.5,x,width,y-floor)))
     }
+    if(this.finish&&uiAtrium(c,st))this.hall=keepHall(st,planAtrium(st,this.floor,this.y,this.wall,this.farWall))
     const structure=new PlatformBatch(c,kit,'Station / '+st.stop.name)
     this.batch=structure
     this.slideA=new Batch(c,kit,'Screen doors A');this.slideB=new Batch(c,kit,'Screen doors B')
@@ -610,6 +612,7 @@ export class Station {
         if(d<a)continue
         // The flight and the way out panel take this stretch of the near wall.
         if(this.c.line.code==='Kl'&&sign>0&&side<0&&d>st.d-13.5&&d<st.d-2)continue
+        if(this.hall?.open!==undefined&&d>st.d-22&&d<st.d-2)continue
         const slot=Math.round((d-st.d)/4.7)*this.c.dir
         const isLabel=detail.forest?slot%4===0:Math.abs(d-st.d)<1||index%3===1
         if(ginza){
@@ -1102,7 +1105,8 @@ export class Station {
       }
     }
     if(this.c.line.code==='Kl'&&s<0){
-      uiStairs(b,stairs,this.wall,this.floor,this.y)
+      if(this.hall)atriumStairs(b,st,this.hall,this.floor,this.y)
+      else uiStairs(b,stairs,this.wall,this.floor,this.y)
       uiHydrant(b,st.d+2.15,this.wall,this.floor)
     }
     else{
@@ -1266,6 +1270,8 @@ export class Station {
     if(this.finish?.slab)return slabBench(b,d,x,f,parseInt(this.finish.slab.slice(1),16))
     if(this.c.line.code==='K8'&&Number(this.st.stop.code)<810)return loopBench(b,d,x,f)
     if(uLineHall(this.c.line.code,this.st.stop.code))return uLineSeats(b,d,x,s,f)
+    // Benches of the open stairs stand below their flights (ui-atrium.ts).
+    if(this.hall?.open&&d>this.hall.well[0]&&d<this.hall.well[1])return
     if(this.c.line.code==='Kl')return uiBench(b,d,x,f,detail.bench)
     const count=detail.benchSeatCount??5,scale=count/5
     if(this.finish?.wood&&!detail.benchSeatCount){
@@ -1336,7 +1342,7 @@ export class Station {
     if(!this.shibuya){
       const roofMin=open&&!st.siding?Math.max(wall,-4.6):wall-.24,roofMax=open&&!st.siding?Math.min(farWall,gap+4.6):farWall+.24
       // The stairs to the ticket hall go through the ceiling.
-      const well=this.hall?.well,holes=(this.hall?.flights??[]).map(({x,width})=>[x-width/2-.11,x+width/2+.11] as const)
+      const well=this.hall?.well,holes=this.hall?hallHoles(this.hall):[]
       const lengths=(l:number,r:number)=>well&&holes.some(h=>l<h[1]&&r>h[0])?[[a,well[0]],[well[1],z]]:[[a,z]]
       const around=(l:number,r:number)=>{
         const out:[number,number][]=[]
@@ -1433,10 +1439,11 @@ export class Station {
     const firstLamp=st.d-Math.floor((st.half-1.4)/2.8)*2.8
     const {hall}=this
     const wellAt=(d:number,x:number)=>!!hall&&d>hall.well[0]-1.3&&d<hall.well[1]+1.3&&
-      hall.flights.some(f=>Math.abs(x-f.x)<f.width/2+.2)
+      hallHoles(hall).some(([l,r])=>x>l-.09&&x<r+.09)
     for(const x of xs){
       const detail=this.details?.[x>this.platformAxis?1:0]
-      const lights=detail?.lights??survey.lights
+      // The four open Ui stations carry tubes and panels (photographs 7184, 7188).
+      const lights=hall?.open?undefined:detail?.lights??survey.lights
       // Yangjae has round downlights over the doors, with cross strips
       // confined to the corridor behind the columns.
       if(detail?.forest&&Math.abs(x-(x>this.platformAxis?gap:0))<e+1.2){
@@ -1471,7 +1478,7 @@ export class Station {
         // Only the row beside the doors runs through (ui.ts).
         const doors=Math.min(...[0,gap].map(q=>Math.abs(x-q)))<e+1.4
         uiLamps(b,a,z,firstLamp,x,lightY,doors,st.stop.code==='S120',
-          s<0&&Math.abs(x-wall)<2.1?[st.d-10,st.d-3.2]:undefined)
+          hall&&wellAt(hall.well[0],x)?[hall.well[0],hall.well[1]]:s<0&&Math.abs(x-wall)<2.1?[st.d-10,st.d-3.2]:undefined)
         continue
       }
       for(const [u,v] of hall&&wellAt(hall.well[0],x)?[[a,hall.well[0]],[hall.well[1],z]]:[[a,z]])b.sweep('steel',u,v,[[x-.145,lightY-.035],[x-.145,lightY+.091],[x+.145,lightY+.091],[x+.145,lightY-.035]],0x7b8081)

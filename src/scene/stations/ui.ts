@@ -52,8 +52,10 @@ export function uiStairs(b:Batch,d:number,wall:number,f:number,y:number){
  * Sungshin Women's University (30050). `gap` is the stretch over the stairs. */
 export function uiLamps(b:Batch,a:number,z:number,first:number,x:number,y:number,doors:boolean,square:boolean,gap?:number[]){
   if(doors){
-    b.sweep('steel',a,z,[[x-.27,y-.03],[x-.27,y+.091],[x+.27,y+.091],[x+.27,y-.03]],0x9a9fa1)
-    for(const q of [-.17,.17])for(let d=first;d<z-1.16;d+=2.8)b.box('lamp',d,x+q,y,.115,.072,2.76,0xe4eeff)
+    // Where the ceiling is open the row goes on under the hall (ui-atrium.ts).
+    for(const [u,v] of gap?[[a,gap[0]],[gap[1],z]]:[[a,z]])
+      b.sweep('steel',u,v,[[x-.27,y-.03],[x-.27,y+.091],[x+.27,y+.091],[x+.27,y-.03]],0x9a9fa1)
+    for(const q of [-.17,.17])for(let d=first;d<z-1.16;d+=2.8)if(!gap||d+1.38<gap[0]||d-1.38>gap[1])b.box('lamp',d,x+q,y,.115,.072,2.76,0xe4eeff)
     return
   }
   const w=square?.6:1.2,l=square?.6:.16
