@@ -22,6 +22,8 @@ export class CameraWorld extends Object{
       point:new Vector3(),focus:new Vector3(),offset:0,seat:0,contacts:[],
       // Track pressed into the ground by a derailment. No track is drawn here.
       gaps:[],stale:[],track:new Map(),
+      // A crash is worked out as on the web, but its parts are not drawn.
+      scene:{add(){}},kit:{has:()=>true,material(){},set(){},keep:x=>x},
       city:{ground},
       flight:new Flight(sim.course,ground),
       train:{length:f.length,width:f.width,height:f.height,floor:f.floor,doors:f.doors,
