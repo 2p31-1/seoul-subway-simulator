@@ -1,5 +1,5 @@
 import {finishKeys,finishMaterials} from './platform-finish.ts'
-import {formMaterials} from './stations/platform-form.ts'
+import {formKeys,formMaterials} from './stations/platform-form.ts'
 import * as T from 'three'
 import {HDRLoader} from 'three/addons/loaders/HDRLoader.js'
 import {random} from './geometry.ts'
@@ -166,7 +166,7 @@ export class Surfaces{
     }
   }
   material(key:string,vertex=false):Mat{
-    if(key==='checker'&&!this.items.has(key))formMaterials(this)
+    if(!this.items.has(key)&&formKeys.includes(key))formMaterials(this,key)
     if(!this.items.has(key)&&finishKeys.includes(key))finishMaterials(this)
     const mat=this.items.get(key)
     if(!mat)throw Error('Unknown material '+key)
