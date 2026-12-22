@@ -57,6 +57,11 @@
 - 사진에서 읽은 것: 가로 줄눈이 두 개인 회색 판 벽, 벽 위의 긴 창, 벽에서 튀어나온 네모 기둥, 덕트와 배선 받침이 드러난 어두운 천장, 안전문 위로 이어진 밝은 등, 어두운 안전문 틀, 적갈색 살 의자, 주황색 테의 역명판, 승강장 끝의 유리문, 벽이 끊기고 넓어지는 한쪽 끝. [사진 1](https://commons.wikimedia.org/wiki/File:SinnaeStationLine6Platform.jpg) [사진 2](https://m.blog.naver.com/digmon2001/221768352275)
 - 추정한 것: 벽·천장·창의 높이와 기둥 간격, 승강장 폭 4.4 m, 넓은 부분의 길이 23 m와 그 깊이, 열차 뒤쪽 벽, 건물 바깥 모습. 바깥에서 이 건물을 찍은 사진은 찾지 못했다.
 - 두 방향의 선로는 지도에서 정차 위치부터 약 120 m까지 같은 선이다. 그 밖에서 둘로 갈라지게 했고, 분기기 자리는 추정이다.
+## 벽 노선도, 계단 옆면과 점자블록
+
+5~8호선 2기 역의 상대식 벽에는 큰 노선도를 두지 않는다. 다음 여덟 역 사진에서 벽에는 역명판, 의자와 작은 게시물만 보이고 노선도는 안전문에 붙어 있다: [개화산](https://commons.wikimedia.org/wiki/File:Seoul-metro-511-Gaehwasan-station-platform-20180914-170934.jpg), [송정](https://commons.wikimedia.org/wiki/File:Seoul-metro-513-Songjeong-station-platform-20180915-170418.jpg), [돌곶이](https://m.blog.naver.com/digmon2001/50189495444), [상봉](https://commons.wikimedia.org/wiki/File:20260729_7%ED%98%B8%EC%84%A0_%EC%83%81%EB%B4%89%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [용마산](https://commons.wikimedia.org/wiki/File:Seoul-metro-723-Yongmasan-station-platform-20181123-094014.jpg), [남성](https://commons.wikimedia.org/wiki/File:20230322_%EB%82%A8%EC%84%B1%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [숭실대입구](https://commons.wikimedia.org/wiki/File:20260729_%EC%88%AD%EC%8B%A4%EB%8C%80%EC%9E%85%EA%B5%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [강남구청](https://commons.wikimedia.org/wiki/File:Seoul-metro-730-Gangnam-gu-office-station-platform-20181123-111528.jpg). 나머지 역은 같은 시기에 지은 역이라 같다고 추정했다.
+
+벽 쪽 계단의 옆면은 승강장 벽과 같은 타일로 덮는다. 역마다 확인한 값이 아니라 공용 모형이다. 점자블록은 위 사진들을 보고 주황에 가까운 노랑으로 맞췄다.
 
 ## 역별로 확인한 배치
 

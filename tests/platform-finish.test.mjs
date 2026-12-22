@@ -7,7 +7,7 @@ import details from '../src/seoul/platform-details.json' with {type:'json'}
 import {departure,seoulNetwork} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
 import {Station} from '../src/scene/station.ts'
-import {gapAt} from '../src/scene/way.ts'
+import {gapAt,sidingAt} from '../src/scene/way.ts'
 import {stationPlaque} from '../src/scene/station-plaques.ts'
 import {repeats} from '../src/scene/stations/line2-finish.ts'
 import {doorwayMarks,finishPitch,platformFinish,secondPhase} from '../src/scene/platform-finish.ts'
@@ -169,9 +169,11 @@ test('the passing track keeps a railing with a gap at every door position',()=>{
     b.sweep=(key,a,z,points)=>{if(key==='steel'&&points.every(p=>p[1]>m.floor+1.1&&p[1]<m.floor+1.2))rails.push({a,z,x:points[0][0]})}
     m.platformDoors()
     assert.ok(rails.length>40)
-    const outer=gapAt(course,st.d),inner=[m.gap,outer-m.gap]
-    for(const r of rails)assert.ok(inner.some(x=>Math.abs(Math.abs(r.x-x)-m.edge-.2)<.1),'beside a passing track')
-    for(const x of glass)assert.ok(inner.every(q=>Math.abs(x-q)>m.edge+1),'no screen door there')
+    // Trains stand on the main tracks, so the loops outside the islands pass.
+    assert.equal(st.siding,'inner')
+    const loop=sidingAt(course,st.d),idle=[loop,gapAt(course,st.d)-loop]
+    for(const r of rails)assert.ok(idle.some(x=>Math.abs(Math.abs(r.x-x)-m.edge-.2)<.1),'beside a passing track')
+    for(const x of glass)assert.ok(idle.every(q=>Math.abs(x-q)>m.edge+1),'no screen door there')
     assert.ok(glass.length>20)
     const train=course.line.train,half=train.length*train.count/2
     for(let i=0;i<train.count;i++)for(const dz of train.doors){
@@ -179,4 +181,34 @@ test('the passing track keeps a railing with a gap at every door position',()=>{
       assert.ok(!rails.some(r=>r.a<d&&r.z>d),'door position stays open')
     }
   }
+})
+
+test('the stair well is tiled like the platform wall and phase two walls carry no route map',()=>{
+  for(const [route,id,maps] of [['K7','720',false],['K5','513',false],['K3','337',true]])for(const dir of [1,-1]){
+    const {plan,tracks}=departure(db,route,dir===1?0:db[route].stops.length-1,dir)
+    const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code===id)
+    const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
+    const faces=[],walls=[],b=m.batch
+    for(const part of [b,m.slideA,m.slideB,m.steps])part.add=()=>{}
+    b.face=key=>faces.push(key)
+    b.sweep=(key,a,z,points)=>{if(key.startsWith('wall-')&&z-a<12)walls.push(points)}
+    m.platform();m.furniture()
+    assert.equal(faces.includes(m.labels.map),maps,route)
+    assert.ok(walls.length>=2)
+    for(const p of walls)assert.ok(p[0][1]===m.floor&&p[1][1]===m.y,'from floor to ceiling')
+  }
+})
+
+test('the railing moves to the loop when trains stop at the inner tracks',()=>{
+  const {plan,tracks}=departure(db,'Kc',0,1),course=new Course(plan.line,1,tracks)
+  const st=course.stations.find(p=>p.stop.code==='K112')
+  assert.equal(st.siding,'inner')
+  const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
+  m.finish={...m.finish,through:'rail'}
+  const rails=[],b=m.batch
+  for(const part of [b,m.slideA,m.slideB,m.steps])part.add=()=>{}
+  b.sweep=(key,a,z,points)=>{if(key==='steel'&&points.every(p=>p[1]>m.floor+1.1&&p[1]<m.floor+1.2))rails.push(points[0][0])}
+  m.platformDoors()
+  assert.ok(rails.length>40)
+  for(const x of rails)assert.ok(x<-m.edge-1||x>m.gap+m.edge+1,'behind the platform')
 })

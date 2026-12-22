@@ -203,7 +203,7 @@ test('railway platform decks rest on purlins and beams that meet above the posts
 })
 
 test('contact shadows of the stair posts end at the edge of a narrow platform',()=>{
-  for(const [route,id] of [['Kc','K113']])for(const dir of [1,-1]){
+  for(const [route,id] of [['Kc','K113'],['Kc','K117'],['Kf','K117']])for(const dir of [1,-1]){
     const m=outdoor(route,id,dir),marks=m.face.filter(([mat, , , , ,h])=>mat==='shadow'&&h===2.8)
     assert.ok(marks.length,id)
     for(const [, ,x, ,w] of marks)
