@@ -35,7 +35,8 @@ for(const [code,last,codes] of [
   ['Ke',13,['A01','A02','A03','A04','A042','A09','A10','A11']],
   ['Kg',15,['D04','D05','D06','D07','D08','D09','D10','D11','D12','D13','D14','D15','D16','D17','D18']],
   ['Ko',4,['X101','X102','X103','X105','X106']],['KoS',3,['X108','X109','X110','X111']],
-  ['Kd',62,[...Array(22)].map((_,i)=>'K'+(211+i)).concat([...Array(14)].map((_,i)=>'K'+(234+i)),['K269','K270','K271','K272'])]
+  ['Kd',62,[...Array(22)].map((_,i)=>'K'+(211+i)).concat([...Array(14)].map((_,i)=>'K'+(234+i)),['K269','K270','K271','K272'])],
+  ['Kh',11,['K409','K410','K411','K414']]
 ])for(const dir of [-1,1])test(code+' underground fit-out keeps the tracks and the aisles clear, direction '+dir,()=>{
   const {plan,tracks}=departure(db,code,dir>0?0:last,dir)
   const course=new Course(plan.line,dir,tracks),train=plan.line.train,f=train.floor-.026

@@ -8,6 +8,7 @@ import {arexUnderground} from './arex-underground.ts'
 import {shinbundang} from './shinbundang.ts'
 import {gtx} from './gtx.ts'
 import {bundang} from './bundang.ts'
+import {gyeonggang} from './gyeonggang.ts'
 import {finishPitch} from '../platform-finish.ts'
 import {forestBay,platformDetails} from '../platform-details.ts'
 
@@ -82,7 +83,8 @@ export const fitting=(c:Course,st:Platform):Fit|undefined=>
     c.line.code==='Ke'?arexUnderground[st.stop.code]:
     c.line.code==='Kg'?shinbundang[st.stop.code]:
     c.line.code.startsWith('Ko')?gtx[st.stop.code]:
-    c.line.code==='Kd'?bundang[st.stop.code]:undefined
+    c.line.code==='Kd'?bundang[st.stop.code]:
+    c.line.code==='Kh'?gyeonggang[st.stop.code]:undefined
 
 const cut=(points:ProfilePoint[],lo:number,hi:number)=>{
   const out:ProfilePoint[]=[]

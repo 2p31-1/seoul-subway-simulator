@@ -86,7 +86,7 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
   const spaced=shortName(s)
   const kwangwoon=rail&&s.code==='119'
   // Door heads below ground on the Suin–Bundang line share one enamel strip.
-  const suwon=line.code==='Kd'&&!st.outside
+  const suwon=(line.code==='Kd'||line.code==='Kh')&&!st.outside,kh=line.code==='Kh'
   const wangsimni=line.code==='Kd'&&s.code==='K210'
   const arex=line.code==='Ke',maglev=line.code==='Kp',gold=line.code==='Km'
   const airport=arex&&(s.code==='A10'||s.code==='A11')
@@ -920,10 +920,10 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
     // Suwon and Geumjeong use left badges on their light grey fascias.
     if(gangnam||kwangwoon||namwirye||suwon||geumjeong||guroStation){
       const rightBadge=kwangwoon||guroStation&&prev?.code!=='P142'&&next?.code!=='P142'
-      const stripe=suwon?'#e6a62d':geumjeong?'#52abc8':color
+      const stripe=suwon?kh?'#2c62b4':'#e6a62d':geumjeong?'#52abc8':color
       p.fillStyle=gangnam?'#f2f3f1':'#e7e8e3';p.fillRect(0,0,768,128)
       if(!namwirye){p.fillStyle=stripe;p.fillRect(0,116,768,12)}
-      badge(p,rightBadge?481:290,43,25,s.code,stripe,suwon?ink:white)
+      badge(p,rightBadge?481:290,43,25,s.code,stripe,suwon&&!kh?ink:white)
       const middle=rightBadge?371:408
       label(p,name,middle,33,46,146)
       label(p,kwangwoon?'Kwangwoon Univ.':english(s),middle,72,21,170)
@@ -931,7 +931,7 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
       for(const [station,o] of [[prev,-side],[next,side]] as const){
         if(!station)continue
         const x=384+o*249,hue=station===next?ink:'#61656b'
-        badge(p,x+(rightBadge?63:-63),53,18,station.code,stripe,suwon?ink:white)
+        badge(p,x+(rightBadge?63:-63),53,18,station.code,stripe,suwon&&!kh?ink:white)
         label(p,station.name,x,48,30,86,hue)
         label(p,english(station),x,76,17,126,hue,600)
         label(p,readings[station.name]??'',x,96,13,134,hue,500)
