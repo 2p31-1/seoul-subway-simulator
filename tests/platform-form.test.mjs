@@ -423,3 +423,43 @@ test('Jangji has a barrel over the bay before the stairs and round columns behin
   for(const {a,z,points} of sweeps)if(a<-12&&z>-12&&z-a>1&&points.every(p=>Math.abs(p[1]-flat)<.01))
     assert.ok(Math.max(...points.map(p=>p[0]))<=-7.3||Math.min(...points.map(p=>p[0]))>=-4.88)
 })
+
+// Tiled columns and the slabs of the stairs, measured from the station centre.
+function columns(route,id){
+  const {m}=ceiling(route,id,1),posts=[],treads=[],b=m.batch,mid=m.gap/2
+  b.place=(_g,key,d,x)=>{if(/^post-tile/.test(key))posts.push({flat:key.endsWith('flat'),d:d-m.st.d,x})}
+  b.octagon=(_k,d,x,h,r,thick)=>{if(thick>2)posts.push({flat:false,d:d-m.st.d,x})}
+  b.box=(_k,d,x,_h,w,thick,l)=>{if(Math.abs(l-.294)<.001)treads.push({d:d-m.st.d,x,w})}
+  m.furniture()
+  return {m,mid,posts,treads}
+}
+
+test('Madeul, Nowon and Boramae keep one row of columns in line with the island stairs',()=>{
+  for(const [id,gate,lifts] of [['712',2,0],['713',0,0],['742',2,1]]){
+    const {m,mid,posts,treads}=columns('K7',id),flight=platformForm('K7',id).flight
+    const middle=posts.filter(p=>Math.abs(p.x-mid)<.01),square=posts.filter(p=>p.flat)
+    assert.ok(middle.length>10,id);assert.equal(square.length,gate,id);assert.equal(middle.length+gate,posts.length,id)
+    // Nothing stands in the way between the stairs and the first column.
+    assert.ok(middle.every(p=>p.d<-14.5||p.d>0),id)
+    const steps=treads.filter(t=>t.w===flight[0])
+    assert.ok(steps.length>20&&steps.every(t=>Math.abs(t.x-mid)<=lifts*.65+.01),id)
+    const [axis,span]=m.stairWell
+    assert.ok(Math.abs(axis-mid)<.01,id)
+    for(const p of square)assert.ok(Math.abs(p.x-axis)>span/2+.2&&Math.abs(p.x-mid)<mid-m.edge-1.2,id)
+  }
+})
+
+test('square tiled piers line the stairs of three stations on Line 8 and round columns the rest',()=>{
+  for(const id of ['818','823','826']){
+    const {posts}=columns('K8',id),square=posts.filter(p=>p.flat)
+    assert.ok(square.length>=2,id)
+    for(const p of posts.filter(p=>p.x<0))assert.equal(p.flat,p.d>-10.5&&p.d<.5,id+' '+p.d)
+  }
+})
+
+test('the platforms of five older Line 7 stations narrow past the stairs',()=>{
+  for(const id of ['718','719','723','726','733']){
+    const {width,jut:[from,depth]}=platformForm('K7',id)
+    assert.ok(from>10&&depth>=4&&width-depth>=1.4,id)
+  }
+})

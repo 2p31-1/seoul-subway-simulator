@@ -967,7 +967,10 @@ export class Station {
     for(let i=0;i<count*2+1;i++){
       const grid=start+i*6.2
       const single=corner&&grid>stairs-5.6&&grid<=stairs+.6
-      const d=single?stairs+.1-drum:grid
+      // Square posts take the place of the last column before a broad flight.
+      const gate=row&&!!this.form?.flight&&grid>stairs-5.6&&grid<=stairs+.6
+      const ahead=gate?this.form.flight![1]:undefined
+      const d=single?stairs+.1-drum:ahead!==undefined?stairs-ahead:grid
       const nearStair=d>stairs-1.5&&d<stairs+10.4
       const far=row?column:this.isle?behind+e+2.5:s<0?gap-line:gap-e-2.5
       const towardYeoksam=(count-i)*this.c.dir
@@ -991,7 +994,8 @@ export class Station {
         }
         continue
       }
-      const xs=!posts?[]:this.stacked||row?[line]:[line,far]
+      const [mouth,span]=this.stairWell,wing=span/2+.4
+      const xs=!posts||gate&&ahead===undefined?[]:gate?[mouth-wing,mouth+wing]:this.stacked||row?[line]:[line,far]
       if(posts&&paired&&(st.siding==='middle'||this.details.some(p=>p.baseHeight||p.postColor)))xs.push(...xs.map(x=>2*this.platformAxis-x))
       for(const x of xs){
         if(isle&&Math.abs(x-column)<1&&x!==column)continue
@@ -1004,8 +1008,11 @@ export class Station {
         const detail=this.details[x>this.platformAxis?1:0]
         // Square white posts stand around the stairs to the other line.
         const byDown=!!down&&d>down.from-1&&d<down.to+1
-        const round=beyond>0&&after(i)||drum>0||!byDown&&(detail.round??defaultRound)
-        const radius=plastic?.octagon?stoneRadius:detail.forest?.432:tochomae?.39:finish?finish.radius*(round?1:.8):.274+(theme===3?.07:0)
+        // Square piers, often in another colour, carry the edge of the stairs.
+        const pier=!isle&&d>stairs-1&&d<stairs+10?this.form?.beside:undefined
+        const square=byDown||gate||pier!==undefined
+        const round=beyond>0&&after(i)||drum>0||!square&&(detail.round??defaultRound)
+        const radius=plastic?.octagon?stoneRadius:detail.forest?.432:tochomae?.39:finish?finish.radius*(round?1:gate?.55:.8):.274+(theme===3?.07:0)
         const paint=st.stop.code==='E23'?0x2c2b30:this.luxury?0xc1bab1:this.historic?0x963d2b:tiles
         const delta=x===line?-s:s
         const pole=(h:number,thick:number,extra:number,mat:string,color:number)=>{
@@ -1025,7 +1032,7 @@ export class Station {
         const shaft=this.form?.ceiling==='flat'&&/^K[34]$/.test(this.c.line.code)?Math.min(height,this.form.height+.06):height
         const byExit=Math.abs(d-st.d)<.01?detail.exitPostColor:undefined
         const clad=finish&&!detail.forest?finish.clad:undefined
-        const skin=byDown?0xe9e7e1:byExit??(beyond>0&&after(i)?this.form?.afterColor:undefined)??detail.postColor??this.survey.postColor??paint
+        const skin=byDown?0xe9e7e1:pier??byExit??(beyond>0&&after(i)?this.form?.afterColor:undefined)??detail.postColor??this.survey.postColor??paint
         const stone=!byDown&&plastic?.octagon
         if(stone)stoneColumn(b,d,x,f,f+(this.form?.height??3.3),detail.postColor??this.survey.postColor??paint)
         else if(clad==='tile'||clad==='small'&&!round)b.place(tileShaft(radius,shaft,round),round?'post-tile':'post-tile-flat',d,x,f+shaft/2,radius*2,shaft,radius*2,/^K[56]/.test(this.c.line.code)?new T.Color(skin).multiplyScalar(postLight):skin)
@@ -1230,11 +1237,11 @@ export class Station {
   /** Stairs climb in the middle of an island, else along the wall. */
   private get stairAxis(){
     if(this.openStairs&&!this.onIsland)return this.wall+this.lifts[0]*liftWidth-this.lean+this.stairWidth/2
-    return this.single&&this.side>0?this.farWall-1.26:this.side>0?this.gap/2:this.isle?sidingAt(this.c,this.st.d)/2:this.wall+.44+this.stairWidth/2
+    return this.single&&this.side>0?this.farWall-1.26:this.side>0?this.gap/2-(this.form?.lift==='one'?liftWidth/2:0):this.isle?sidingAt(this.c,this.st.d)/2:this.wall+.44+this.stairWidth/2
   }
   private get stairWidth(){
     const lift=!!this.form?.lift
-    if(this.onIsland)return lift?1.7:2.14
+    if(this.onIsland)return this.form?.flight?.[0]??(lift?1.7:2.14)
     // Broad platforms fill the space behind the columns with a wide flight.
     const {width,row=2.35}=this.form??{}
     const clear=width&&!this.single?clamp(width-row-1.06,1.64,lift?3.5:2.9):1.64
@@ -1244,7 +1251,7 @@ export class Station {
   /** Escalators on the wall side of the stairs and on the platform side. */
   private get lifts():[number,number]{
     const lift=this.form?.lift
-    return !lift?[0,0]:this.onIsland?[1,1]:lift==='pair'?[0,2]:[1,0]
+    return !lift?[0,0]:this.onIsland?[lift==='one'?0:1,1]:lift==='pair'?[0,2]:[1,0]
   }
   /** A leaning wall leaves this much more room for the stairs. */
   private get lean(){return this.form?.tilt?leanDepth:0}
