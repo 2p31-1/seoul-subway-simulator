@@ -781,7 +781,7 @@ export class Station {
         const delta=x===line?-s:s
         const pole=(h:number,thick:number,extra:number,mat:string,color:number)=>{
           if(round)thick<=.2&&extra<.007?b.hoop(mat,d,x,h,radius+extra,thick,color):b.pole(mat,d,x,h,radius+extra,thick,color)
-          else if(finish?.clad==='stone'||finish?.clad==='marble')b.octagon(mat,d,x,h,radius+extra,thick,color)
+          else if(finish?.clad==='stone'||finish?.clad==='marble'&&finish.posts==='all')b.octagon(mat,d,x,h,radius+extra,thick,color)
           else b.box(mat,d,x,h,(radius+extra)*2,thick,(radius+extra)*2,color)
         }
         const byExit=Math.abs(d-st.d)<.01?detail.exitPostColor:undefined

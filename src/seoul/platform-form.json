@@ -168,5 +168,8 @@
  {"route":"K8","ids":["814"],"lane":"#dcd8ce","laneGap":2.4},
  {"route":"K8","ids":["815"],"lane":"#e6e1d6","laneGap":1.2},
  {"route":"K8","ids":["823"],"pad":"#8b8781"},
- {"route":"K8","ids":["826"],"pad":"#8b7f74"}
+ {"route":"K8","ids":["826"],"pad":"#8b7f74"},
+ {"route":"K7","ids":["720"],"panel":"#6b6058"},
+ {"route":"K7","ids":["730"],"lane":"#c99a4e","laneGap":-0.5,"lampLine":true},
+ {"route":"K7","ids":["746"],"lane":"#c99a4e","laneGap":-0.1}
 ]
