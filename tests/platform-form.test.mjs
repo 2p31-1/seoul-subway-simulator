@@ -61,7 +61,7 @@ test('columns between the tracks leave room for both trains, and island skirts h
     const {plan,tracks}=departure(db,line,dir===1?0:db[line].stops.length-1,dir)
     const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code===id)
     const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
-    assert.equal(m.side<0,!!pier,id)
+    assert.equal(m.side<0&&!m.single,!!pier,id)
     if(!pier)continue
     let count=0
     m.batch.box=(key,d,x,y,w)=>{if(Math.abs(x-m.gap/2)<.01){count++;assert.ok(m.gap/2-w/2>1.74,id+' '+w)}}
@@ -69,5 +69,24 @@ test('columns between the tracks leave room for both trains, and island skirts h
     m.batch.sweep=()=>{}
     m.platform()
     assert.ok(count>40,id+' '+count)
+  }
+})
+
+test('a wall down the middle leaves both aisles and the stairs open',()=>{
+  for(const {route,ids,core} of rows)if(core)for(const id of ids)for(const dir of [1,-1]){
+    const {plan,tracks}=departure(db,route,dir===1?0:db[route].stops.length-1,dir)
+    const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code===id)
+    const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{}),b=m.batch
+    assert.ok(m.side>0,id)
+    m.platform()
+    const walls=[],posts=[]
+    b.pole=(key,d,x,y,r)=>r>.3&&posts.push(x);b.box=b.face=b.wrap=b.rod=()=>{}
+    b.sweep=(key,a,z,points)=>points[0][1]===m.floor&&Math.abs(Math.abs(points[0][0]-m.gap/2)-.9)<.01&&walls.push({a:a-st.d,z:z-st.d,x:points[0][0]})
+    m.furniture()
+    assert.equal(walls.length,4,id);assert.equal(posts.length,0,id+' columns')
+    for(const w of walls){
+      assert.ok(Math.min(w.x-m.edge,m.gap-m.edge-w.x)>3,id+' aisle')
+      assert.ok(w.z<-13||w.a>-.2,id+' foot of the stairs')
+    }
   }
 })
