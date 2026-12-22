@@ -15,7 +15,7 @@ const white={r:.6,pitch:8.4,color:0xe8e8e4,u:3.15,base:0x26272a,style:'rings' as
 const cornice:[number,number,number]=[2.98,.4,0xe2b422]
 const sign:[number,number,number]=[1.62,.36,amber]
 const suwon:Fit={...base,wall:0xe6e5e1,dado:[1.1,slate],joint:0x77787a,columns:white,lights:[[2.5,'panel',2.6],[-1.2,'panel',5.2]]}
-const suin:Fit={...base,floor:0xd0cec9,inlay:['long',0x5e6164],wall:0xdfe0de,panel:[1.8,.8],lights:[[2.2,'panel',2.2],[3.6,'panel',2.2]]}
+const suin:Fit={...base,floor:0xd0cec9,slate:0x6a6e71,upright:true,inlay:['lines',0x5e6164],wall:0xdfe0de,dado:[.52,0xa9a6a1],panel:[1.8,.8],lights:[[2.2,'panel',2.2],[3.6,'panel',2.2]]}
 export const bundang:Record<string,Fit>={
   // Seoul Forest: tall grey enamel below, shallow courses above.
   K211:{...base,wall:0xc4c9cc,panel:[1.25,.82],floor:0xbab7b0},
@@ -78,9 +78,11 @@ export const bundang:Record<string,Fit>={
   K245:{...suwon,wall:0xe1dcd7,floor:0xc6baad,dado:[1.05,0x6a6462],columns:{...white,pitch:9.6}},
   K246:{...suwon,floor:0xc5beb4,lights:[[2.2,'panel',2.6]],columns:{...white,pitch:9.6,color:0x737a88}},
   K247:{...suwon,floor:0xc8c1b9,columns:undefined},
-  // The Incheon end of 2016: pale panels and lamps mirrored in dark-edged floors.
+  // The Incheon end of 2016: pale panels over a granite foot, slate slabs at the
+  // doors and slate courses across the floor.
   K269:{...suin,columns:{...white,base:0x8a8b8c}},
   K270:suin,
   K271:suin,
-  K272:{...suin,lights:[[2.2,'panel',2.2]],columns:{...white,r:.72,pitch:12,color:0xddd6d3,base:0x5a5452}}
+  // Incheon: brick arches along the middle of the island.
+  K272:{...suin,arcade:true,lights:[[2.2,'panel',2.2]],columns:{...white,r:.72,pitch:12,color:0xddd6d3,base:0x5a5452}}
 }

@@ -19,7 +19,7 @@ export type Signs=ReturnType<typeof signs>
 export type Fit={
   /** Tile colour, and dark insets: [kind, colour]. */
   floor:number
-  inlay?:['bars'|'squares'|'bands'|'long'|'weave'|'chevron'|'rows',number]
+  inlay?:['bars'|'squares'|'bands'|'long'|'weave'|'chevron'|'rows'|'lines',number]
   wall:number
   /** Panel length and course height. Odd courses shift by half a panel. */
   panel:[number,number]
@@ -77,6 +77,12 @@ export type Fit={
   /** Two benches below every name board, with a timber back on the wall or
    * without. Bundang line photographs, see docs/seoul-bundang-platforms.md. */
   pairs?:'back'|'plain'
+  /** Slate slabs in front of the doors. */
+  slate?:number
+  /** Upright station plates on the wall instead of the long name boards. */
+  upright?:boolean
+  /** Brick arches along both sides of the middle of an island. */
+  arcade?:boolean
   /** Vending machines and a wide notice case between the name boards. */
   shops?:boolean
   /** The plum branch relief of Yangjae Citizen's Forest between the boards. */
@@ -157,6 +163,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       const t=i/9,u=.42+(lip-.42)*t,h=foot+.1+(roof-foot-.1)*t
       b.sweep('light',a,z,[[at(u+.004),h-.006],[at(u+.018),h+.008]],0x83878a)
     }
+    if(fit.slate!==undefined)b.sweep('paving-gloss',a,z,[[at(.32),f+.006],[at(1.62),f+.006]],fit.slate,finishPitch.paving)
     if(fit.glow?.includes('door'))b.sweep('strip',a,z,[[at(lip),roof-.012],[at(lip+.26),roof-.012]],0xf6f8f6)
     // Golden studs at each door, joined by one guide line along the platform.
     for(const car of cars)for(const off of train.doors){
@@ -355,6 +362,11 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       }
       return
     }
+    if(kind==='lines'){
+      // Thin slate courses across the platform.
+      for(const d of marks(1.8))if(!inWell(d,.1))b.box('granite',d,at(middle),f+.004,to-from,.007,.16,color)
+      return
+    }
     if(kind==='rows'){
       // A row of four squares, black at the ends and straw in the middle,
       // then a thin black bar.
@@ -529,8 +541,11 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     const level=h>2?f+(fit.skirt+fit.roof)/2:fit.form==='arch'?f+1.9:f+1.62
     for(const d of marks(16,8*dir)){
       if(inWell(d,w/2+.3))continue
-      if(fit.form!=='arch'&&(!plaque||plaque.edge!==undefined))b.box('paint',d,x+s*.03,level,.05,h+.03,w+.03,0x3a4148)
-      b.face(labels.nameFor(s<0),d,x+s*.066,level,w,h,s*HALF)
+      if(!fit.upright&&fit.form!=='arch'&&(!plaque||plaque.edge!==undefined))b.box('paint',d,x+s*.03,level,.05,h+.03,w+.03,0x3a4148)
+      if(fit.upright){
+        b.box('steel',d,x+s*.025,f+1.62,.05,1.26,.94,0xb4b8ba)
+        b.face(s*dir>0===dir>0?labels.farPole:labels.pole,d,x+s*.056,f+1.62,.88,1.2,s*HALF)
+      }else b.face(labels.nameFor(s<0),d,x+s*.066,level,w,h,s*HALF)
       if(fit.pairs)for(const o of [-1.2,1.2]){
         if(inWell(d+o,1.2))continue
         stool(d+o,x+s*.4)
@@ -627,19 +642,71 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
         b.box('light',d,at(row),roof-.008,w+.06,.02,l+.06,0x9fa3a5)
         b.box('strip',d,at(row),roof-.02,w,.014,l,0xfafcfa)
       }
-      for(const d of marks(26,-6))hang(d,at(2.2),labels.led,2.1,.59)
-      for(const d of marks(26,7))hang(d,at(2.2),s<0===dir>0?labels.platform:labels.farPlatform??labels.platform,2.3,.46)
+      const u=fit.arcade?1.5:2.2
+      for(const d of marks(26,-6))hang(d,at(u),labels.led,2.1,.59)
+      for(const d of marks(26,7))hang(d,at(u),s<0===dir>0?labels.platform:labels.farPlatform??labels.platform,2.3,.46)
     }
     for(const [i,d] of marks(fit.columns!.pitch,fit.columns!.pitch/2).entries()){
-      if(inWell(d,fit.columns!.r+.5))continue
+      if(inWell(d,fit.columns!.r+.5)||fit.arcade&&Math.abs(d-mid)<12.6)continue
       column(d,centre,i)
       if(i%2===0)for(const o of [-1,1])for(const k of [-.36,.36])
         if(!inWell(d+o*(fit.columns!.r+1.2),.6))cube(d+o*(fit.columns!.r+1.1),centre+k)
     }
+    if(fit.arcade)for(const s of [-1,1])arcade(centre,s)
     // The flights rise beside each other in the middle of the island.
     for(const flight of flights)descent(u=>centre-1.37+u,2.74,...flight)
     inlay(u=>centre+u,2*half,-half+1.9,half-1.9)
     for(const d of [a+.2,z-.2])b.box('paint',d,centre,(f+y)/2,2*half-.4,y-f,.05,tint(fit.wall,1.32))
+  }
+
+  /** Grey brick wall with six arches trimmed in red brick, a carved stone panel
+   * on every pier and a bench behind it. Incheon, Naver 220645849211 and
+   * Commons Q497898. Openings 1.9 m wide are estimated from the doors. */
+  function arcade(centre:number,s:number){
+    const x=centre+s*1.76,deep=.42,open=.95,spring=1.72,pitch=3.8,top=roof
+    const grey=0x8a888d,red=0xa8573c
+    const at=(d:number,u:number,h:number)=>b.coord(d,x+u,f+h)
+    const pier=(d:number)=>{
+      const l=pitch-open*2
+      for(const o of [-1,1]){
+        const u=o*deep/2
+        b.quad('wall-brick',at(d-l/2,u,0),at(d-l/2,u,spring),at(d+l/2,u,spring),at(d+l/2,u,0),grey,finishPitch['wall-brick'])
+      }
+      // Carved panel in a red frame towards the doors.
+      const u=x+s*deep/2
+      b.box('wall-brick',d,u,f+1.32,.05,1.34,1.02,red)
+      b.box('granite',d,u+s*.022,f+1.32,.03,1.2,.88,0x46464a)
+      for(let k=0;k<6;k++)b.box('granite',d,u+s*.038,f+.86+k*.185,.012,.035,.8,0x5f5f63)
+      stool(d,x-s*.44)
+      for(const o of [-1,1])b.box('wall-brick',d+o*(l/2-.12),x,f+spring/2,deep+.04,spring,.24,red)
+    }
+    for(let i=0;i<=6;i++)pier(mid+(i-3)*pitch)
+    for(let i=0;i<6;i++){
+      const d=mid+(i-2.5)*pitch,n=12
+      const arc=(k:number,q:number)=>[d-Math.cos(k*PI/n)*q,spring+Math.sin(k*PI/n)*q] as const
+      for(const o of [-1,1]){
+        const u=o*deep/2,edge=o*(deep/2+.02)
+        for(let k=0;k<n;k++){
+          const [g,h]=arc(k,open),[m,v]=arc(k+1,open)
+          b.quad('wall-brick',at(g,u,h),at(g,u,top-f),at(m,u,top-f),at(m,u,v),grey,finishPitch['wall-brick'])
+          const [q,w]=arc(k,open+.24),[e,j]=arc(k+1,open+.24)
+          b.quad('wall-brick',at(g,edge,h),at(q,edge,w),at(e,edge,j),at(m,edge,v),red,finishPitch['wall-brick'])
+        }
+        // Brickwork over the piers.
+        for(const [q,e] of [[d-pitch/2,d-open],[d+open,d+pitch/2]])
+          b.quad('wall-brick',at(q,u,spring),at(q,u,top-f),at(e,u,top-f),at(e,u,spring),grey,finishPitch['wall-brick'])
+      }
+      for(let k=0;k<n;k++){
+        const [g,h]=arc(k,open),[m,v]=arc(k+1,open)
+        b.quad('wall-brick',at(g,-deep/2-.02,h),at(g,deep/2+.02,h),at(m,deep/2+.02,v),at(m,-deep/2-.02,v),red,finishPitch['wall-brick'])
+      }
+    }
+    // Plain ends of the wall.
+    for(const o of [-1,1]){
+      const d=mid+o*(3*pitch+pitch/2-open)
+      b.box('wall-brick',d,x,(f+top)/2,deep+.02,top-f,.06,grey)
+      b.box('wall-brick',mid+o*(3*pitch+(pitch/2-open)/2),x,(f+spring+top)/2,deep,top-f-spring,pitch/2-open,grey)
+    }
   }
 
   // An island with a raised, wavy light well between two low ceilings.

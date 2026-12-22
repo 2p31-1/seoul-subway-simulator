@@ -40,10 +40,10 @@
 | 수원 | 옅은 분홍빛 벽판 아래 회색 판, 굵은 원기둥 | [사진 1](https://commons.wikimedia.org/wiki/File:20260707_%EC%88%98%EC%9D%B8%EB%B6%84%EB%8B%B9%EC%84%A0_%EC%88%98%EC%9B%90%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Korail-Bundang-line-K245-Suwon-station-platform-20181127-112558.jpg), [사진 3](https://commons.wikimedia.org/wiki/File:Q54306_Suwon_A01.JPG) |
 | 고색 | 두 승강장, 네모 판 조명 | [사진 1](https://m.blog.naver.com/ianhan/222918097847), [사진 2](https://m.blog.naver.com/ianhan/222918097847) |
 | 오목천 | 네모 판 조명, 벽 아래 회색 판 | [사진 1](https://commons.wikimedia.org/wiki/File:20200917_%EC%98%A4%EB%AA%A9%EC%B2%9C%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
-| 인하대 | 흰 원기둥, 짙은 띠가 있는 윤이 나는 바닥 | [사진 1](https://commons.wikimedia.org/wiki/File:Q1593043_Inha_University_A02.jpg) |
-| 숭의 | 네모 조명이 두 줄로 놓인 천장 | [사진 1](https://commons.wikimedia.org/wiki/File:Q16095154_Sungui_A01.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Q16095154_Sungui_Station_A01.jpeg) |
-| 신포 | 옅은 벽판과 네모 조명 | [사진 1](https://commons.wikimedia.org/wiki/File:Sinpo_station%2C_Platform_1.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Q18815348_Sinpo_Station_A01.jpeg) |
-| 인천 | 굵은 분홍빛 원기둥 | [사진 1](https://commons.wikimedia.org/wiki/File:20260708_%EC%88%98%EC%9D%B8%EB%B6%84%EB%8B%B9%EC%84%A0_%EC%9D%B8%EC%B2%9C%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Q497898_Incheon_B05.jpg) |
+| 인하대 | 흰 원기둥, 네모난 세로 역명판, 안전문 앞의 짙은 석재 띠와 바닥을 가로지르는 가는 짙은 줄 | [사진 1](https://commons.wikimedia.org/wiki/File:Q1593043_Inha_University_A02.jpg) |
+| 숭의 | 네모 조명이 두 줄로 놓인 천장, 벽 아래 화강석, 안전문 앞의 짙은 석재 띠와 바닥을 가로지르는 가는 짙은 줄 | [사진 1](https://commons.wikimedia.org/wiki/File:Q16095154_Sungui_A01.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Q16095154_Sungui_Station_A01.jpeg) |
+| 신포 | 옅은 벽판과 네모 조명, 네모난 세로 역명판, 안전문 앞의 짙은 석재 띠와 바닥을 가로지르는 가는 짙은 줄 | [사진 1](https://commons.wikimedia.org/wiki/File:Sinpo_station%2C_Platform_1.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Q18815348_Sinpo_Station_A01.jpeg) |
+| 인천 | 굵은 분홍빛 원기둥, 섬식 승강장 가운데 양쪽에 선 회색 벽돌 벽과 붉은 벽돌 아치, 안전문 앞의 짙은 석재 띠와 바닥을 가로지르는 가는 짙은 줄 | [사진 1](https://commons.wikimedia.org/wiki/File:20260708_%EC%88%98%EC%9D%B8%EB%B6%84%EB%8B%B9%EC%84%A0_%EC%9D%B8%EC%B2%9C%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Q497898_Incheon_B05.jpg), [사진 3](https://m.blog.naver.com/digmon2001/220645849211) |
 
 역명판은 노란 테를 두른 흰 알약 모양이고 양옆 날개에 이웃역을 적는다. 모양과 글자 자리는 서울숲, 압구정로데오, 매탄권선 사진을 따랐다. 수서, 복정, 오리, 고색처럼 다른 형식의 판도 함께 쓰는 역이 있으나 승강장 벽에는 같은 형식을 둔다. 괄호 안의 병기 역명은 적지 않았다.
 
@@ -61,4 +61,4 @@
 - 수내 벽 일부에는 흰색과 파란색 띠가 있는 구간이 사진에 보이지만 전체를 같은 벽돌로 두었다.
 - 수서와 서현, 정자, 미금의 타일 그림은 색 띠로만 나타냈다.
 - 선릉과 서현의 열린 천장은 어두운 면으로 두고 배관은 만들지 않았다.
-- 신포와 인천 통로의 아치와 벽돌 장식은 아직 없다.
+- 인천 승강장의 아치는 가운데 23 m에 양쪽 여섯 칸씩 세웠다. 아치 폭 1.9 m와 칸 수는 사진에서 어림했고, 기둥에 붙은 돋을새김 판의 무늬는 가로줄로 줄였다. 인천과 신포 통로의 아치와 벽돌 장식은 아직 없다.
