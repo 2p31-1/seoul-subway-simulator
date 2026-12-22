@@ -251,6 +251,7 @@ export class Game {
         else if(e.detail===0)this.world.moveFlight(.16,k=>k===flight)
       }
       if(view&&this.stage!=='finish')this.view(view as CameraType)
+    this.audio.captions=prefs.captions
       if(act==='brake'||act==='power'){
         // Pointer activation was handled on press. Keyboard and screen reader
         // clicks have no preceding pointerdown.

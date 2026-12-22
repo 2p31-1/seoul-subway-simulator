@@ -16,6 +16,7 @@ import {MapView} from './map.ts'
 import {installGuide,standalone} from './install.ts'
 import {enterFullscreen,leaveFullscreen} from './fullscreen.ts'
 import {touchScreen} from '../touch-hud.ts'
+import {hasVoice} from './announcement.ts'
 
 async function init(){
   const db:Database=await (await fetch('./data/seoul.json')).json()
@@ -279,6 +280,7 @@ async function init(){
     const changeTime=()=>{
       if(!validTime(time.value))return
       light.value='manual';prefs.time=time.value;prefs.light='real';apply()
+        <label title="차내와 승강장의 안내방송을 글로도 보여 줍니다">자막<input id="env-captions" role="switch" type="checkbox" ${prefs.captions??!hasVoice()?'checked':''}></label>
     }
     time.onchange=changeTime
     light.onchange=()=>{
@@ -295,8 +297,8 @@ async function init(){
       apply()
     }
     quality.onchange=()=>{prefs.quality=quality.value as Preferences['quality'];apply()}
-    for(const key of [...layers.map(([k])=>k),'assist','fps','mouseLook','lefty','oldChime','quietDerail'] as const){
-      const toggle=$<HTMLInputElement>((key==='assist'||key==='fps'||key==='mouseLook'||key==='lefty'||key==='oldChime'||key==='quietDerail'?'#env-':'#')+key,dialog)
+    for(const key of [...layers.map(([k])=>k),'assist','fps','mouseLook','lefty','oldChime','quietDerail','captions'] as const){
+      const toggle=$<HTMLInputElement>((key==='assist'||key==='fps'||key==='mouseLook'||key==='lefty'||key==='oldChime'||key==='quietDerail'||key==='captions'?'#env-':'#')+key,dialog)
       if(!toggle)continue
       toggle.onchange=()=>{prefs[key]=toggle.checked;apply()}
     }
