@@ -18,7 +18,7 @@ export type Form={
   base:number;rise:number;dome:boolean
 }
 const forms:Record<string,Form>={
-  '102':{from:-25,to:25,half:t=>15.4*Math.sqrt(Math.max(.02,1-(t/29)**2)),base:4.5,rise:2.3,dome:false},
+  '102':{from:-25,to:25,half:t=>15.4*Math.sqrt(Math.max(.02,1-(t/29)**2)),base:4.8,rise:0,dome:false},
   '103':{from:-23,to:22,half:t=>t>8?12.6*(Math.max(.02,1-((t-8)/21)**3))**(1/3):12.6,base:4.35,rise:2.2,dome:false},
   '104':{from:-46,to:27,half:()=>12,base:4.35,rise:1.9,dome:true},
   '105':{from:-29,to:36,half:t=>13-Math.max(0,Math.abs(t-3.5)-32)*.8,base:4.5,rise:1.1,dome:true},
@@ -76,7 +76,7 @@ export function maglevStation(s:Shed,stairs:(x:number)=>void,bench:(d:number,x:n
       const inner=Math.abs((x+q)/2-c)<4.7
       const lit=form.dome?inner&&Math.abs(mid-st.d)<13:true
       if(!lit)continue
-      const l=form.dome?pitch-.5:.72
+      const l=form.dome?pitch-.5:st.stop.code==='102'?1.15:.72
       beam(b,daylight,mid,x,y,q,h,.03,l,0xf2f4ee)
       if(form.dome)for(const k of [-1,0,1])beam(b,'paint',mid+k*l/4,x,y-.04,q,h-.04,.05,.05,white)
     }
@@ -97,10 +97,10 @@ export function maglevStation(s:Shed,stairs:(x:number)=>void,bench:(d:number,x:n
     }
     // Long Term Parking has dark bands across the floor, the others rows of
     // dark tiles, staggered as in the photographs.
-    if(st.stop.code==='102')for(let d=from+2;d<to-1;d+=3.1){
+    if(st.stop.code==='102')for(let d=from+2;d<to-1;d+=2.4){
       const near=Math.abs(d-st.d)<7.6
       for(const [u,v] of near?[[track+k*.75,m-k*1.25],[m+k*1.25,wall-k*.3]]:[[track+k*.75,wall-k*.3]])
-        b.box('base',d,(u+v)/2,f+.004,Math.abs(v-u),.012,.42,0x55585b)
+        b.box('base',d,(u+v)/2,f+.004,Math.abs(v-u),.012,.95,0x4b4d50)
     }else for(let d=a+1.1,i=0;d<z-.6;d+=1.5,i++)for(let j=0;j<2;j++){
       const x=track+k*(1.55+j*1.9+(i%2)*.95)
       if(Math.abs(x-m)<1.3&&Math.abs(d-st.d)<7.6)continue
