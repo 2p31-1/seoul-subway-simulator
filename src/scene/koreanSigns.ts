@@ -578,6 +578,19 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
     p.fill(new Path2D('M-61 66V48H-27V20H6V-8H39V-36H58V10H24V38H-9V66Z M-62 -4L-18 -48H-51V-67H14V-2H-5V-35L-49 9Z'))
     p.restore()
   }
+  // Bokjeong, photographs 305 and 25029: the board over the stairs down to
+  // the Suin-Bundang Line, in four panels framed in black.
+  function transferDown(p:Ctx){
+    const orange='#e9a23a'
+    p.fillStyle='#22252a';p.fillRect(0,0,1536,256)
+    for(const [x,w,c] of [[10,196,'#d3ccbe'],[210,206,'#eef0f2'],[420,214,orange],[638,888,'#eef0f2']] as const){p.fillStyle=c;p.fillRect(x,10,w,232)}
+    p.fillStyle=ink;p.fill(new Path2D('M94 48H122V142L154 112V150L108 202L62 150V112L94 142Z'))
+    p.fillStyle=orange;p.beginPath();p.arc(313,126,80,0,Math.PI*2);p.fill()
+    label(p,'수인·분당',313,112,44,152);label(p,'Suin-Bundang',313,152,23,134,ink,600)
+    label(p,'청량리',514,54,54,160);label(p,'Cheongnyangni',527,97,25,170,ink,500)
+    label(p,'인천',496,154,54,120);label(p,'Incheon',496,200,27,110,ink,500)
+    label(p,'갈아타는 곳',1082,92,96,520);label(p,'Transfer  换乘  乗り換え',1082,182,52,560,ink,500)
+  }
   function stationFace(p:Ctx){
     if(everline){
       // Raised metal letters without a backing panel.
@@ -924,7 +937,7 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
     label(p,name,301,66,73,278,rail?ink:white)
     label(p,english(s),596,64,45,270,rail?ink:white,500)
   }
-  return {board,pillar,exit,stationFace,header,platform,gangnamGuide,directional,unseo}
+  return {board,pillar,exit,stationFace,header,platform,gangnamGuide,transferDown,directional,unseo}
 }
 
 // Original square poster artwork for the paired wall frames. The route

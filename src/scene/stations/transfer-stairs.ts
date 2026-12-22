@@ -14,7 +14,7 @@ export function transferOpening(form:Form|undefined,d:number,dir:number):Opening
   const top=d+dir*form.down,end=top+dir*length
   return {top,end,sign:dir,from:Math.min(top,end),to:Math.max(top,end),half:width/2}
 }
-export function transferStairs(b:Batch,o:Opening,x:number,f:number,exit:string){
+export function transferStairs(b:Batch,o:Opening,x:number,f:number,y:number,board:string){
   const {top,end,sign,from,to,half}=o,base=f-drop,at=(t:number)=>top+sign*t
   for(let j=0;j<count;j++){
     const h=f-j*rise-rise
@@ -34,12 +34,12 @@ export function transferStairs(b:Batch,o:Opening,x:number,f:number,exit:string){
     for(let t=0;t<=6;t++)b.box('steel',at(length*t/6),x+o*(half+.05),f+.58,.05,.92,.05,0x9da1a2)
   }
   const back=(lo:number,hi:number,k:number)=>b.quad('wall-square',b.coord(end,x-half,hi),b.coord(end,x-half,lo),b.coord(end,x+half,lo),b.coord(end,x+half,hi),k,pitch)
-  back(base-.1,f-1.6,0xa9a7a2);back(f-1.6,f+.14,0xe4e2dc)
-  b.box('granite',end,x,f+.07,width+.2,.16,.12,0xb9b4aa)
-  for(const h of [.42,.72,1.02])b.box('steel',end,x,f+h,width+.1,.045,.045,0xb4b7b8)
+  back(base-.1,f-1.6,0xa9a7a2);back(f-1.6,y-.04,0xe4e2dc)
+  // Seen from the platform beyond, this wall is the end of the shaft.
+  b.box('base',end+sign*.09,x,(f+y)/2,width+.2,y-f,.16,0xdedbd3)
   // Warning studs before the first step and the board above it.
   b.sweep('bumps',Math.min(at(-.75),at(-.45)),Math.max(at(-.75),at(-.45)),[[x-half,f+.014],[x+half,f+.014]],0xffffff,.304,2)
-  b.box('rubber',at(-.3),x,f+2.62,2.43,.56,.14,0x22252a)
-  for(const k of [-1,1])b.box('steel',at(-.3),x+k*.9,f+3.05,.03,.36,.03,0x55595c)
-  b.plate(exit,at(-.3),x,f+2.62,2.33,.51,sign>0?0:Math.PI,.076)
+  b.box('rubber',at(-.3),x,f+2.62,2.96,.52,.14,0x22252a)
+  for(const k of [-1,1])b.box('steel',at(-.3),x+k*1.2,f+3.05,.03,.36,.03,0x55595c)
+  b.plate(board,at(-.3),x,f+2.62,2.88,.48,sign>0?0:Math.PI,.076)
 }

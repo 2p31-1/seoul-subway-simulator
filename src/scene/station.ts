@@ -837,8 +837,8 @@ export class Station {
           if(clad){
             // Enamelled panels meet at open joints. Tiles run to the ceiling.
             if(clad!=='tile'&&clad!=='brick'&&clad!=='marble')for(let j=1;j<4;j++)pole(f+height*j/4,.012,.003,'steel',0x77767a)
-            if(detail.band??this.survey.band)pole(f+(finish?.bandHeight??2.36),.2,.006,'paint',(detail.band??this.survey.band)!)
-            if(this.form?.band)pole(f+2.56,.2,.006,'paint',this.form.band)
+            if(!byDown&&(detail.band??this.survey.band))pole(f+(finish?.bandHeight??2.36),.2,.006,'paint',(detail.band??this.survey.band)!)
+            if(this.form?.band&&!byDown)pole(f+2.56,.2,.006,'paint',this.form.band)
             if(finish?.hoops)for(const h of [1.35,2.35])pole(f+h,.12,.004,'steel',0xb4b7b8)
             if(finish?.collar)for(let j=0;j<4;j++)pole(y-.2-j*.12,.07,.006,'steel',0xb9babb)
             pole(y-.05,.1,.02,'steel',0x9a9c9d)
@@ -895,7 +895,7 @@ export class Station {
       }
     }
     this.stairs(stairs,this.stairAxis)
-    if(down)transferStairs(b,down,center,f,this.labels.exit)
+    if(down)transferStairs(b,down,center,f,y,this.labels.transferDown??this.labels.exit)
     if(finish?.cabinet)for(const near of [-25.85,30.55]){
       const o=isle&&!this.single?near:this.lockerBay(near)
       if(Math.abs(o)+2>=st.half)continue
