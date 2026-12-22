@@ -157,9 +157,22 @@
 
 남은 차이가 있다. 고속터미널 벽의 큰 글자, 대화 천장의 연두·주황 판, 신사의 45도로 놓인 타일 줄눈, 삼각지 일부 구간의 흰 타일은 아직 없다. 남태령과 선바위 벽은 사진에서 안쪽으로 기울거나 휘지만 여기서는 곧은 벽이다.
 
-정발산, 화정, 원당, 원흥, 매봉, 오남, 미아, 불암산, 대공원, 과천, 평촌, 초지, 오이도의 긴 의자는 등받이 없는 나무 평상이다. 색은 사진에서 읽었고 자리는 공용 배치를 따른다.
+정발산, 화정, 원당, 원흥, 미아, 대공원, 과천, 평촌, 초지, 오이도의 긴 의자는 등받이 없는 나무 평상이다. 색은 사진에서 읽었고 자리는 공용 배치를 따른다.
 
-대곡, 상계, 미아사거리, 충무로 4호선, 반월, 한대앞도 나무 평상, 동대문은 은색 평상으로 바꿨다. 쌍문은 팔걸이가 있는 흰 의자와 흰 돌 의자, 수유는 등받이가 있는 검은 돌 의자다. 크기는 사진에서 추정했다. [상계](https://m.blog.naver.com/qkrtmdwns0x/223885034167), [쌍문](https://m.blog.naver.com/qkrtmdwns0x/222718022559), [수유](https://m.blog.naver.com/qkrtmdwns0x/222718027426), [동대문](https://m.blog.naver.com/qkrtmdwns0x/222616606081), [한대앞](https://m.blog.naver.com/jeon704/222417008687), [미아사거리](https://m.blog.naver.com/pigpig8235/224312170037)
+대곡, 미아사거리, 충무로 4호선, 반월, 한대앞도 나무 평상, 동대문은 은색 평상으로 바꿨다. 쌍문은 팔걸이가 있는 흰 의자와 흰 돌 의자, 수유는 등받이가 있는 검은 돌 의자다. 크기는 사진에서 추정했다. [상계](https://m.blog.naver.com/qkrtmdwns0x/223885034167), [쌍문](https://m.blog.naver.com/qkrtmdwns0x/222718022559), [수유](https://m.blog.naver.com/qkrtmdwns0x/222718027426), [동대문](https://m.blog.naver.com/qkrtmdwns0x/222616606081), [한대앞](https://m.blog.naver.com/jeon704/222417008687), [미아사거리](https://m.blog.naver.com/pigpig8235/224312170037)
+
+받침이나 틀이 남다른 의자는 역마다 따로 그린다. 모양과 색은 사진에서 읽었고 치수와 자리는 추정이다.
+
+| 모양 | 역 |
+| --- | --- |
+| 납작한 강철 고리 두 개 사이에 나무판 | [진접](https://m.blog.naver.com/qkrtmdwns0x/223061825159), [오남](https://m.blog.naver.com/qkrtmdwns0x/222677708556), [별내별가람](https://m.blog.naver.com/qkrtmdwns0x/222680069678) |
+| 강철 고리 사이에 회색이나 흰 판 | [성신여대입구](https://m.blog.naver.com/qkrtmdwns0x/222719326440), [숙대입구](https://m.blog.naver.com/qkrtmdwns0x/222647597081), [남태령](https://m.blog.naver.com/qkrtmdwns0x/222721719273) |
+| 화강석 받침 둘 사이에 나무판 | [매봉](https://m.blog.naver.com/qkrtmdwns0x/222664074301), [도곡](https://m.blog.naver.com/qkrtmdwns0x/222624409178), [불암산](https://m.blog.naver.com/qkrtmdwns0x/223872186375) |
+| 주물 다리에 살을 댄 등받이 의자 | [남부터미널](https://m.blog.naver.com/qkrtmdwns0x/222726402820), [학여울](https://m.blog.naver.com/qkrtmdwns0x/222664172195) |
+| 통나무 받침 위의 나무판 | [상계](https://m.blog.naver.com/qkrtmdwns0x/223885034167) |
+| 양 끝이 바닥까지 굽은 주황색 판 | [동대문역사문화공원](https://m.blog.naver.com/qkrtmdwns0x/222616528175) |
+| 가로 살을 댄 나무 의자 | [대청](https://m.blog.naver.com/qkrtmdwns0x/223312679691) |
+| 회색 상자 두 개 | [오금](https://m.blog.naver.com/qkrtmdwns0x/222657333009) |
 
 벽에 붙은 플라스틱 의자 대신 나무나 돌 평상이 놓인 역도 있다. [대화](https://m.blog.naver.com/qkrtmdwns0x/222669274581), [주엽](https://m.blog.naver.com/qkrtmdwns0x/223437680876), [삼송](https://m.blog.naver.com/qkrtmdwns0x/223535894011), [종로3가](https://m.blog.naver.com/qkrtmdwns0x/223268783509), [진접](https://m.blog.naver.com/qkrtmdwns0x/223061825159) 등 열네 역을 평상으로 바꾸었다. [불광](https://m.blog.naver.com/digmon2001/220026467638)은 노란 의자 셋과 하늘색 의자 셋이 갈색 받침 위에 있다.
 
