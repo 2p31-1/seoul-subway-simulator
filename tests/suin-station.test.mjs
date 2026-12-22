@@ -39,5 +39,5 @@ for(const dir of [1,-1])test(`Suin halls keep the trains and the wire clear, dir
     // One continuous light over the middle, except under the plain Eocheon roof.
     assert.equal(calls.sweep.filter(([key,,,points,color])=>key==='glass'&&points.length===3&&color===0xe6eff0).length,st.stop.name==='어천'?0:1)
   }
-  assert.deepEqual(seen.sort(),['소래포구','어천','월곶','원인재','인천논현','호구포'].sort())
+  assert.deepEqual(seen.sort(),['죽전','소래포구','어천','월곶','원인재','인천논현','호구포'].sort())
 })

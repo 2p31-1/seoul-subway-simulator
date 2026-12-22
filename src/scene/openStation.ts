@@ -42,6 +42,7 @@ import {everline,everlineStation,everlineUpper} from './stations/everline.ts'
 import {gullRoof,gullRoomAt,gullCanopy} from './stations/gyeonggang-canopy.ts'
 import {sindun,sindunHall,sindunOpening} from './stations/sindun.ts'
 import {suinRoof,suinStation,type SuinRoof} from './stations/suin.ts'
+import {deckHall,deckSoffit,deckStation} from './stations/deck-hall.ts'
 import {suinHall,suinHalls,suinSlab} from './stations/suin-hall.ts'
 
 type Signs=ReturnType<typeof signs>
@@ -93,7 +94,7 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
     st.stop.code==='K245'?0xe6a62d:st.stop.code==='443'?0x52abc8:st.stop.code==='141'?0x1a317b:undefined
   // The Suin section has an orange stripe. Choji keeps the blue of Line 4.
   const bundang=b.course.line.code==='Kd'&&!st.outside
-  const amber=bundang||b.course.line.code==='Kd'&&/^K(24[89]|250|259|26[0-79]|270)$/.test(st.stop.code)
+  const amber=bundang||b.course.line.code==='Kd'&&/^K(209|210|233|24[89]|250|259|26[0-79]|270)$/.test(st.stop.code)
   const trim=gtx||shin?headerTrim!:dangsan?0x328247:amber?0xeda22c:b.course.line.code==='Kd'&&st.stop.code==='K254'?0x52abc8:jayang?0x717d27:st.stop.code==='K114'?0x4a977e:dobong?0x576923:namwirye?0xe4e2dc:kh?0xb0b2ae:labels.warning?0x777a78:headerTrim??(labels.korail?0x175099:line)
   // Korail stops on Lines 1, 3 and 4 keep the operator's own doors.
   const maker=labels.korail?undefined:doorFinish(b.course.line.code,st.stop.code)
@@ -565,7 +566,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
       }
       const xs=uline||dome||gull||bosan||galmae||cheonmasan?[]:stairBay||paired?[center-offset,center+offset]:[center]
       for(const x of xs){
-        const r=hub?.38:seongsu?.246:.192
+        const r=hub?.38:seongsu?.246:deckHall(b.course,st)?.42:.192
         if(seongsu){
           b.pole('steel',d,x,(f+5.57)/2,.246,5.57-f,survey.postColor??0xc1c3bc)
           b.pole('paint',d,x,6.54,.19,2.2,survey.beam??0x237046)
@@ -603,7 +604,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         }
         b.face('shadow',d,x,f+.036,2.16,2.8,0,0xffffff,-HALF)
         for(const o of [-1,1]){
-          if(!hub&&!seongsu&&!paired){
+          if(!hub&&!seongsu&&!paired&&!deckHall(b.course,st)){
             if(survey.brace&&!stairBay){
               // Stop the knee braces inside the platform, clear of the door heads.
               const reach=Math.min(1.94,w/2-.56),color=survey.beam??0x777d83
@@ -716,6 +717,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   }else if(local)suinHalls(b,st,labels,a,z,f,lo,hi)
   else if(noryangjin)noryangjinStation(b,st,aprons,f,labels)
   else if(hub)yongsan(b,st,labels,gap/2,f)
+  else if(deckHall(b.course,st))deckStation(b,st,aprons,a,z,lo,hi)
   else if(!belowConcourse(st))overpass(b,hall,lo,hi,fascia,false)
   catenary(b,st,lo,hi,hub,arch,dome)
 }
@@ -1221,7 +1223,7 @@ function yongsan(b:Batch,st:Platform,labels:Signs,origin:number,f:number){
 const lowConcourse=new Set(['장기주차장','합동청사','파라다이스시티','워터파크','용유','보산','갈매','남영','성수','당산','구의','강변','뚝섬','신대방','대림','구로디지털단지','잠실나루',
   '삼동','경기광주','곤지암','이천','부발','세종대왕릉','여주',
   '고잔','상록수','중앙','초지','정왕','신길온천','원인재','호구포','월곶','인천논현','소래포구','남동인더스파크','달월','어천'])
-export const belowConcourse=(st:Platform)=>st.stop.code==='212'||st.stop.code==='710'||st.stop.code==='335'||
+export const belowConcourse=(st:Platform)=>st.stop.code==='212'||st.stop.code==='K233'||st.stop.code==='710'||st.stop.code==='335'||
   // AREX evacuation diagrams show both platforms above the concourse.
   st.stop.code==='A06'||st.stop.code==='A07'||st.stop.code==='A08'||
   st.stop.code==='K111'||st.stop.code==='K113'||everlineUpper(st)||lowConcourse.has(st.stop.name)
@@ -1453,7 +1455,7 @@ function catenary(b:Batch,st:Platform,left:number,right:number,hub:boolean,arch:
     if(gyeongwonStation(c,st))roads.push(...gyeongwonExtra(c,d))
     if(hub&&c.line.code.startsWith('Kc'))roads.push(...yardRoads(gap/2+32*c.dir,c.dir))
     const min=Math.min(left,Math.min(...roads)-2.61),max=Math.max(right,Math.max(...roads)+2.61)
-    const vault=konkuk(c,st)?7.38:c.line.code==='K2'&&st.stop.code==='237'?6.85:st.stop.code==='209'?6.57:st.stop.code==='K116'?6.89:st.stop.code==='K115'?8.21:sindunHall(c,st,d)?6.52:suinSlab(c,st,d)?suinSlab(c,st,d):kh?hallHeight(st,d):st.stop.name==='한대앞'&&Math.abs(d-st.d)<8?6.65:0
+    const vault=deckHall(c,st)?deckSoffit:konkuk(c,st)?7.38:c.line.code==='K2'&&st.stop.code==='237'?6.85:st.stop.code==='209'?6.57:st.stop.code==='K116'?6.89:st.stop.code==='K115'?8.21:sindunHall(c,st,d)?6.52:suinSlab(c,st,d)?suinSlab(c,st,d):kh?hallHeight(st,d):st.stop.name==='한대앞'&&Math.abs(d-st.d)<8?6.65:0
     if(!hub&&!arch&&!vault&&!dome){
       support(b,d,roads,min,max)
       return

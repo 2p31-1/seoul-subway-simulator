@@ -13,10 +13,13 @@ import type {Course,Platform} from '../../course.ts'
 // bays and panel sizes are estimated from people, doors and signs, in metres.
 type Signs=ReturnType<typeof signs>
 type Apron={left:number,right:number,fence:number}
-type Kind='truss'|'gable'|'shell'|'tent'|'wing'|'vault'
+type Kind='truss'|'gable'|'shell'|'tent'|'wing'|'vault'|'hall'
 type Plan={kind:Kind,eave:number,crown:number,slit:number,power:number,pitch:number,over:number}
 
 const plans:Record<string,Plan>={
+  // Jukjeon. One pale steel roof over two islands and four roads. Its edges
+  // curve down to the windows, with roof lights along the slopes.
+  K233:{kind:'hall',eave:5.3,crown:9.6,slit:1.5,power:2.5,pitch:7.6,over:.5},
   // Eocheon. Green curved girders over tall arched windows between white piers.
   K248:{kind:'vault',eave:5.6,crown:9.1,slit:0,power:2,pitch:6.5,over:.9},
   // Wolgot. White fabric over curved white ribs, pointed at the outer edge.
@@ -61,6 +64,11 @@ export function suinStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,a:nu
       const x=mid+s*q,y=at(x)
       b.sweep('paint',a,z,[[x-.05,y],[x-.05,y-.15],[x+.05,y-.15],[x+.05,y]],beam)
     }
+  }
+  if(kind==='hall')for(let i=0;i<n;i++)for(const s of [-1,1])for(const q of [.42,.68]){
+    // Flat roof lights between the purlins, read from below as bright panels.
+    const x=mid+s*half*q,u=x-.62,v=x+.62,d=a+(i+.5)*pitch
+    b.sweep('lamp',d-1.5,d+1.5,[[u,at(u)-.012],[v,at(v)-.012]],0xe2ebee)
   }
   const lid=at(mid+slit)+.42
   if(!solid)b.sweep('glass',a-.8,z+.8,[[mid-slit,lid],[mid,lid+(kind==='truss'?.35:.12)],[mid+slit,lid]],0xe6eff0)
@@ -155,9 +163,9 @@ function tent(b:Batch,d:number,pitch:number,bay:boolean,wall:number,s:number,pla
 
 function wallLine(b:Batch,a:number,z:number,x:number,s:number,f:number,plan:Plan,centre:number){
   const {kind,eave}=plan
-  const panel={truss:0xe3e0d8,gable:0x8d8a86,shell:0xc6bcae,tent:0xd9d8d2,wing:0xdcdbd7,vault:0xd6d2c9}[kind]
+  const panel={hall:0xcdc8ba,truss:0xe3e0d8,gable:0x8d8a86,shell:0xc6bcae,tent:0xd9d8d2,wing:0xdcdbd7,vault:0xd6d2c9}[kind]
   const pane=kind==='truss'?0xb6d6d6:0x9fcfc6,metal=kind==='gable'?0x7b7d7e:0xd2d4d2
-  const sill=f+(kind==='shell'?1.15:kind==='gable'?.95:kind==='truss'?.5:1.25)
+  const sill=f+(kind==='shell'||kind==='hall'?1.15:kind==='gable'?.95:kind==='truss'?.5:1.25)
   const head=kind==='tent'?f+3.1:kind==='wing'?f+3.2:kind==='gable'?f+2.35:eave
   b.sweep('base',a,z,[[x,-3.1],[x,sill],[x-s*.15,sill],[x-s*.15,f-.1]],panel,1.6)
   b.sweep('glass',a,z,[[x,sill],[x,head]],pane)
@@ -165,7 +173,7 @@ function wallLine(b:Batch,a:number,z:number,x:number,s:number,f:number,plan:Plan
     b.sweep('base',a,z,[[x,head],[x,eave],[x-s*.12,eave],[x-s*.12,head]],panel,1.6)
     for(let y=head+.5;y<eave;y+=.5)b.sweep('base',a,z,[[x+s*.012,y],[x+s*.012,y+.03]],0x6f6d6a)
   }
-  const rows=kind==='shell'?[sill,f+1.95,f+3.5,head-.06]:kind==='truss'?[sill,f+1.35,f+2.6,f+3.9,head-.06]:[sill,(sill+head)/2,head-.06]
+  const rows=kind==='shell'||kind==='hall'?[sill,f+1.95,f+3.5,head-.06]:kind==='truss'?[sill,f+1.35,f+2.6,f+3.9,head-.06]:[sill,(sill+head)/2,head-.06]
   for(const y of rows)b.sweep('paint',a,z,[[x-s*.06,y],[x-s*.06,y+.07],[x+s*.05,y+.07]],metal)
   const n=Math.round((z-a)/1.8)
   for(let i=0;i<=n;i++)b.box('paint',a+(z-a)*i/n,x,(sill+head)/2,.12,head-sill,.07,metal)
@@ -210,6 +218,14 @@ function columns(b:Batch,st:Platform,aprons:Apron[],f:number,a:number,z:number,{
         b.box('steel',d,x,f+3.7,.36,.07,.36,0xa3a19d)
         continue
       }
+      if(plan.kind==='hall'){
+        // White columns stand on a waist-high olive base.
+        const h=at(x)-.3,low=base??0xaba58f
+        b.pole('paint',d,x,(h+f)/2,.36,h-f,post)
+        b.pole('base',d,x,f+.7,.375,1.4,low)
+        b.pole('steel',d,x,f+.06,.4,.12,0x4a4642)
+        continue
+      }
       const h=at(x)-.3,r=plan.kind==='wing'?.33:.24
       if(plan.kind==='shell'&&i%2)continue
       if(round===false)b.box('paint',d,x,(h+f)/2,r*1.7,h-f,r*1.7,post)
@@ -229,8 +245,8 @@ function building(b:Batch,st:Platform,a:number,z:number,lo:number,hi:number,kind
   const u=Math.max(a,st.d-span/2),v=Math.min(z,st.d+span/2)
   const foot=Math.min(...[u,st.d,v].map(d=>railFoot(b.course,d,mid,-30,r-l,1)))
   if(foot>-4.6)return
-  const wall={truss:0xe2dfd7,gable:0xa09d98,shell:0xcfc5b7,tent:0x9fb4bd,wing:0xe0dfdb,vault:0xd6d2c9}[kind]
-  const trim={truss:0x6ea3a4,gable:0x5f7f7c,shell:0x9b8f82,tent:0x4a6f9b,wing:0x5d7f72,vault:0x5a4338}[kind]
+  const wall={hall:0xcac5b7,truss:0xe2dfd7,gable:0xa09d98,shell:0xcfc5b7,tent:0x9fb4bd,wing:0xe0dfdb,vault:0xd6d2c9}[kind]
+  const trim={hall:0x6d7a78,truss:0x6ea3a4,gable:0x5f7f7c,shell:0x9b8f82,tent:0x4a6f9b,wing:0x5d7f72,vault:0x5a4338}[kind]
   for(const s of [-1,1]){
     const x=s<0?l:r
     if(kind==='vault'){
