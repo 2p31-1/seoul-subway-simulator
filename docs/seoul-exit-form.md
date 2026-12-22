@@ -6,11 +6,11 @@
 
 | 자료 | 모양 | 출구 수 |
 |---|---|---:|
-| `teal` | 노란 머리와 청록 몸체를 원기둥 위에 올린 표지. 역명을 세로로 쓴다. | 96 |
-| `black` | 땅에서 바로 서는 검은 사각 표지 기둥. 노란 머리 아래에 출구 번호가 있다. | 105 |
-| `slope` | 계단을 따라 뒤로 낮아지는 유리 지붕과 옆 유리 | 77 |
-| `stone` | 덮개 없는 계단 입구 양쪽의 화강암 기둥. "지하철입구"를 새겼다. | 86 |
-| `iron` | 낮은 벽 위의 검은 무늬 난간 | 86 |
+| `teal` | 노란 머리와 청록 몸체를 원기둥 위에 올린 표지. 역명을 세로로 쓴다. | 100 |
+| `black` | 땅에서 바로 서는 검은 사각 표지 기둥. 노란 머리 아래에 출구 번호가 있다. | 117 |
+| `slope` | 계단을 따라 뒤로 낮아지는 유리 지붕과 옆 유리 | 80 |
+| `stone` | 덮개 없는 계단 입구 양쪽의 화강암 기둥. "지하철입구"를 새겼다. | 89 |
+| `iron` | 낮은 벽 위의 검은 무늬 난간 | 89 |
 
 높이와 굵기는 사진 속 사람과 계단에 견준 추정이다. 청록 표지의 꼭대기는 약 4.0 m, 검은 표지는 약 3.8 m, 돌기둥은 약 1.5 m, 난간 위는 약 1.5 m로 두었다. 표지 기둥은 출구 옆이나 앞에 빈 보도가 있을 때만 세우며, 실제로 선 쪽과 다를 수 있다.
 
@@ -19,8 +19,11 @@
 | 역 | 출구 | 적용 | 사진 |
 |---|---:|---|---|
 | 가산디지털단지 | 3 | 청록 표지, 경사 지붕 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-746-Gasan-digital-complex-station-entrance-3-20191023-180232.jpg) |
+| 가산디지털단지 | 9 | 검은 표지 | [사진](https://commons.wikimedia.org/wiki/File:%EA%B0%80%EC%82%B0%EB%94%94%EC%A7%80%ED%84%B8%EB%8B%A8%EC%A7%80%EC%97%AD_9%EB%B2%88_%EC%B6%9C%EA%B5%AC%2C_2025%EB%85%84_12%EC%9B%94_%EA%B2%A8%EC%9A%B8_%ED%92%8D%EA%B2%BD.jpg) |
+| 강남구청 | 1 | 청록 표지, 경사 지붕 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-730-Gangnam-gu-office-station-entrance-1-20181123-114554.jpg) |
 | 강남구청 | 2 | 청록 표지 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-730-Gangnam-gu-office-station-entrance-2-20181123-112200.jpg) |
 | 강동 | 1 | 검은 표지 | [사진](https://m.blog.naver.com/qkrtmdwns0x/223281423925) |
+| 강동구청 | 3 | 검은 표지, 돌기둥, 난간 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-812-Gangdong-gu-office-station-entrance-3-20181125-125938.jpg) |
 | 강동구청 | 5 | 검은 표지, 난간, 돌기둥 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-812-Gangdong-gu-office-station-entrance-5-20181125-125502.jpg) |
 | 개롱 | 3 | 청록 표지, 경사 지붕 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-P553-Gaerong-station-entrance-3-20180915-103206.jpg) |
 | 개롱 | 4 | 검은 표지, 돌기둥, 난간 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-P553-Gaerong-station-entrance-4-20180915-103020.jpg) |
@@ -32,6 +35,7 @@
 | 고덕 | 4 | 청록 표지 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-552-Godeok-station-entrance-4-20180914-124006.jpg) |
 | 고려대 | 4 | 청록 표지, 경사 지붕 | [사진](https://www.kric.go.kr/jsp/board/portal/sub05/res/themeEssayDetail.jsp?board_seq=4061) |
 | 공릉 | 3 | 검은 표지, 경사 지붕 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-716-Gongneung-station-entrance-2-20181122-145122.jpg) |
+| 공릉 | 4 | 청록 표지, 경사 지붕 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-716-Gongneung-station-entrance-4-20181122-145024.jpg) |
 | 광나루 | 2 | 돌기둥, 난간 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-546-Gwangnaru-station-entrance-2-20180914-112532.jpg) |
 | 광나루 | 4 | 청록 표지 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-546-Gwangnaru-station-entrance-4-20180914-112816.jpg) |
 | 광화문 | 1 | 돌기둥 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-533-Gwanghwamun-station-entrance-1-20180915-125414.jpg) |
@@ -90,6 +94,9 @@
 | 디지털미디어시티 | 2 | 청록 표지, 경사 지붕 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-618-Digital-media-city-station-entrance-2-20191022-092106.jpg) |
 | 디지털미디어시티 | 5 | 경사 지붕 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-618-Digital-media-city-station-entrance-5-20191023-085902.jpg) |
 | 마곡 | 1 | 청록 표지 | [사진](https://commons.wikimedia.org/wiki/File:20241026_%EB%A7%88%EA%B3%A1%EC%97%AD_1%EB%B2%88%EC%B6%9C%EA%B5%AC.jpg) |
+| 마들 | 6 | 청록 표지 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-712-Madeul-station-entrance-6-20181122-134200.jpg) |
+| 마들 | 7 | 검은 표지 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-712-Madeul-station-entrance-7-20181122-134440.jpg) |
+| 마들 | 8 | 청록 표지 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-712-Madeul-station-entrance-8-20181122-134622.jpg) |
 | 마장 | 1 | 검은 표지, 돌기둥 | [사진](https://m.blog.naver.com/qkrtmdwns0x/222657261571) |
 | 마장 | 3 | 돌기둥, 난간 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-541-Majang-station-entrance-3-20180915-073814.jpg) |
 | 마장 | 4 | 경사 지붕 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-541-Majang-station-entrance-4-20180915-073644.jpg) |
@@ -132,6 +139,7 @@
 | 별내 | 4 | 검은 표지 | [사진](https://m.blog.naver.com/qkrtmdwns0x/223559869677) |
 | 보라매 | 5 | 청록 표지 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-742-Boramae-station-entrance-5-20191023-150722.jpg) |
 | 보라매 | 6 | 청록 표지 | [사진](https://commons.wikimedia.org/wiki/File:20240130_%EB%B3%B4%EB%9D%BC%EB%A7%A4%EC%97%AD_6%EB%B2%88%EC%B6%9C%EA%B5%AC.jpg) |
+| 보라매 | 7 | 검은 표지, 돌기둥, 난간 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-742-Boramae-station-entrance-7-20191023-150302.jpg) |
 | 보라매 | 8 | 청록 표지 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-742-Boramae-station-entrance-8-20191023-150142.jpg) |
 | 보문 | 3 | 검은 표지, 돌기둥, 난간 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-638-Bomun-station-entrance-3-20181125-164240.jpg) |
 | 복정 | 1 | 검은 표지, 난간 | [사진](https://commons.wikimedia.org/wiki/File:820_Bokjeong_exit_1.JPG) |
@@ -139,7 +147,9 @@
 | 봉화산 | 3 | 청록 표지 | [사진](https://m.blog.naver.com/qkrtmdwns0x/223587721570) |
 | 봉화산 | 4 | 청록 표지, 돌기둥, 난간 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-647-Bonghwasan-station-entrance-4-20181125-135838.jpg) |
 | 봉화산 | 5 | 청록 표지, 돌기둥, 난간 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-647-Bonghwasan-station-entrance-5-20181125-135642.jpg) |
+| 부천종합운동장 | 1 | 검은 표지 | [사진](https://m.blog.naver.com/digmon2001/223242304101) |
 | 부천종합운동장 | 2 | 검은 표지 | [사진](https://m.blog.naver.com/qkrtmdwns0x/223659081221) |
+| 부천종합운동장 | 5 | 검은 표지 | [사진](https://commons.wikimedia.org/wiki/File:20230629_%EB%B6%80%EC%B2%9C%EC%A2%85%ED%95%A9%EC%9A%B4%EB%8F%99%EC%9E%A5%EC%97%AD_5%EB%B2%88%EC%B6%9C%EA%B5%AC.jpg) |
 | 사가정 | 1 | 검은 표지 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-722-Sagajeong-station-entrance-1-20181123-092938.jpg) |
 | 사가정 | 2 | 경사 지붕 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-722-Sagajeong-station-entrance-2-20181123-093122.jpg) |
 | 산곡 | 7 | 검은 표지 | [사진](https://m.blog.naver.com/qkrtmdwns0x/222787059768) |
@@ -152,6 +162,7 @@
 | 상도 | 3 | 난간 | [사진](https://commons.wikimedia.org/wiki/File:20211115_%EC%83%81%EB%8F%84%EC%97%AD_3%EB%B2%88%EC%B6%9C%EA%B5%AC.jpg) |
 | 상도 | 4 | 경사 지붕 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-739-Sangdo-station-entrance-4-20191023-140102.jpg) |
 | 상동 | 1 | 검은 표지 | [사진](https://m.blog.naver.com/qkrtmdwns0x/223466753296) |
+| 상봉 | 1 | 검은 표지, 경사 지붕 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-720-Sangbong-station-entrance-1-20181122-160352.jpg) |
 | 상수 | 1 | 청록 표지, 돌기둥, 난간 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-623-Sangsu-station-entrance-1-20191022-080026.jpg) |
 | 상수 | 2 | 청록 표지, 돌기둥, 난간 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-623-Sangsu-station-entrance-2-20191022-075832.jpg) |
 | 상수 | 3 | 경사 지붕 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-623-Sangsu-station-entrance-3-20191022-075652.jpg) |
@@ -171,6 +182,7 @@
 | 송정 | 3 | 검은 표지, 경사 지붕 | [사진](https://m.blog.naver.com/qkrtmdwns0x/222800015621) |
 | 송파 | 1 | 검은 표지 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-816-Songpa-station-entrance-1-20181125-113952.jpg) |
 | 송파 | 2 | 검은 표지, 돌기둥 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-816-Songpa-station-entrance-2-20181125-114118.jpg) |
+| 수락산 | 2 | 검은 표지, 돌기둥, 난간 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-711-Suraksan-station-entrance-2-20181122-132624.jpg) |
 | 수락산 | 3 | 청록 표지 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-711-Suraksan-station-entrance-3-20181122-132432.jpg) |
 | 수진 | 3 | 난간 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-825-Sujin-station-entrance-3-20181124-143822.jpg) |
 | 수진 | 4 | 청록 표지 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-825-Sujin-station-entrance-4-20181124-144022.jpg) |
@@ -247,7 +259,11 @@
 | 청담 | 10 | 청록 표지, 경사 지붕 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-729-Cheongdam-station-entrance-10-20181123-110100.jpg) |
 | 청담 | 11 | 난간, 돌기둥 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-729-Cheongdam-station-entrance-11-20181123-110216.jpg) |
 | 청담 | 12 | 청록 표지, 난간, 돌기둥 | [사진](https://m.blog.naver.com/qkrtmdwns0x/222928107790) |
+| 춘의 | 1 | 검은 표지 | [사진](https://m.blog.naver.com/digmon2001/220027742815) |
 | 춘의 | 3 | 검은 표지 | [사진](https://m.blog.naver.com/qkrtmdwns0x/223466738904) |
+| 춘의 | 4 | 검은 표지 | [사진](https://m.blog.naver.com/digmon2001/220027742815) |
+| 춘의 | 5 | 검은 표지 | [사진](https://m.blog.naver.com/digmon2001/220027742815) |
+| 춘의 | 8 | 검은 표지 | [사진](https://m.blog.naver.com/digmon2001/220027742815) |
 | 하계 | 2 | 검은 표지, 경사 지붕 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-715-Hagye-station-entrance-2-20181122-143526.jpg) |
 | 하계 | 3 | 검은 표지, 경사 지붕 | [사진](https://m.blog.naver.com/qkrtmdwns0x/222750273408) |
 | 하남검단산 | 3 | 검은 표지 | [사진](https://m.blog.naver.com/qkrtmdwns0x/222295561659) |
