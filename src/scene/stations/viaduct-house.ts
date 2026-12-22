@@ -10,10 +10,10 @@ const codes=['P123','P139']
 export const viaductHouse=(line:string,code:string)=>line.startsWith('Kf')&&codes.includes(code)
 
 export function viaductStorey(b:Batch,st:Platform,lo:number,hi:number,a:number,z:number,f:number,labels:Labels){
-  const c=b.course,ground=vergeLand.get(c)?.ground,nam=st.stop.code==='P139'
+  const c=b.course,land=vergeLand.get(c),nam=st.stop.code==='P139'
   const depth=(d:number,x:number)=>{
     const p=c.frame(d),q=x*c.layoutSign(d)
-    return Math.min(-4,(ground?.(p.x-p.dz*q,p.z+p.dx*q)??p.y-8.2)-p.y)
+    return Math.min(-4,(land?.ground?.(p.x-p.dz*q,p.z+p.dx*q)??p.y-8.2)-p.y)
   }
   const front=c.dir*c.layoutSign(st.d)
   for(const s of [-1,1]){

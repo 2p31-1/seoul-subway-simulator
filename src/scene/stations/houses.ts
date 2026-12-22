@@ -66,12 +66,12 @@ export function stationHouses(b:Batch,st:Platform,labels:Labels){
     sign(key,u,v,y,w,h){b.face(key,d+c.dir*u,q+s*v,base-p.y+y,w,h,s*HALF)}
   },labels)
   // Paved forecourt draped over the ground. Its outline is an estimate.
-  const land=vergeLand.get(c)?.ground,deep=row.court??0
-  if(!land||!deep)return
+  const land=vergeLand.get(c),deep=row.court??0
+  if(!land?.ground||!deep)return
   const step=3,n=2*Math.ceil(Math.min(half,24)/step),rows=Math.ceil(deep/step)
   const on=(i:number,j:number)=>{
     const o=at((i-n/2)*step,front-1.5+j*step,0)
-    o.y=land(o.x,o.z)+.09
+    o.y=land.ground!(o.x,o.z)+.09
     return o
   }
   for(let i=0;i<n;i++)for(let j=0;j<rows;j++)
