@@ -168,7 +168,7 @@ export function seoulTunnel(b:Batch,a:number,z:number,tube:boolean){
   const centre=(d:number)=>tube?0:gapAt(c,d)*.5
   const half=(d:number)=>wall+centre(d)-(tube?0:Math.min(0,sidingAt(c,d)))
   const width=(d:number)=>half(d)/wall
-  const low=lowFittings(c),divided=boreForm(c,(a+z)/2)==='divided'
+  const low=lowFittings(c,(a+z)/2),divided=boreForm(c,(a+z)/2)==='divided'
   const pitch=nine?12:low?.pitch??15
   const illumination=(d:number,_x:number,y:number)=>{
     const pool=.5+.5*Math.cos(2*PI*(d-1.25)/pitch)

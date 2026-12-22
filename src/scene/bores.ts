@@ -32,16 +32,30 @@ const rows:readonly Row[]=[
   ['Kg','성복','상현',0,.95,'arch'],
   ['Kg','상현','광교중앙',.003,.63,'arch'],
   ['Kg','광교중앙','광교',.26,.49,'arch'],
-  // SkpbnbSmwIE
-  ['KoS','동탄','구성',.13,.97,'arch'],
-  ['KoS','구성','성남',.03,.77,'arch'],
-  ['KoS','구성','성남',.77,1,'ring']
+  // cDKVLZ-aFDw, seen through a side window facing the opposite road. No pier
+  // ever crosses the view; close walls and passing trains set the limits.
+  ['Ko','운정중앙','킨텍스',.004,.93,'arch'],
+  ['Ko','킨텍스','대곡',.008,.915,'arch'],
+  ['Ko','킨텍스','대곡',.915,.97,'divided'],
+  ['Ko','대곡','연신내',.006,.55,'arch'],
+  ['Ko','대곡','연신내',.55,.585,'divided'],
+  ['Ko','대곡','연신내',.585,.93,'arch'],
+  ['Ko','연신내','서울역',.008,.935,'arch'],
+  ['KoS','수서','성남',.015,.185,'arch'],
+  ['KoS','수서','성남',.185,.345,'divided'],
+  ['KoS','수서','성남',.345,.955,'arch'],
+  ['KoS','수서','성남',.955,1,'ring'],
+  // SkpbnbSmwIE and cDKVLZ-aFDw together. The first is timed evenly, so its
+  // slow run into Seongnam is taken from the second.
+  ['KoS','성남','구성',0,.055,'ring'],
+  ['KoS','성남','구성',.055,.96,'arch'],
+  ['KoS','구성','동탄',.03,.87,'arch']
 ]
 export type Bore={a:number,z:number,form:BoreForm}
 const cache=new WeakMap<Course,Bore[]>()
 const none:Bore[]=[]
 export function surveyedBores(c:Course):Bore[]{
-  if(c.line.code!=='Kg'&&c.line.code!=='KoS')return none
+  if(!rows.some(([route])=>route===c.line.code))return none
   let out=cache.get(c)
   if(out)return out
   out=[]
@@ -69,20 +83,28 @@ export function boreEnds(c:Course){
 export function slabTrack(c:Course){
   return c.line.code==='Kg'||c.line.code.startsWith('Ko')
 }
-/** Low wall lamps under two open cable shelves, scaled from the rail gauge. */
-export function lowFittings(c:Course){
-  return c.line.code==='Kg'?{lamp:1.65,pitch:8}:c.line.code==='KoS'?{lamp:1.9,pitch:16}:undefined
+/** Low wall lamps, with cable shelves above them where the footage has any. */
+export type Fittings={lamp:number,pitch:number,shelves:boolean}
+export function lowFittings(c:Course,d:number):Fittings|undefined{
+  // Shinbundang heights are scaled from the rail gauge. The GTX pitches come
+  // from how often a lamp falls inside the side window.
+  if(c.line.code==='Kg')return {lamp:1.65,pitch:8,shelves:true}
+  if(c.line.code==='Ko')return {lamp:1.65,pitch:20,shelves:true}
+  if(c.line.code==='KoS')return {lamp:1.9,pitch:boreForm(c,d)==='arch'?48:16,shelves:false}
+  return undefined
 }
-export function wallFittings(b:Batch,a:number,z:number,sign:number,edge:(d:number)=>number,lean:number,fit:{lamp:number,pitch:number}){
+export function wallFittings(b:Batch,a:number,z:number,sign:number,edge:(d:number)=>number,lean:number,fit:Fittings){
   const each=(pitch:number,offset:number,draw:(d:number)=>void)=>{
     for(let i=Math.ceil((a-offset)/pitch);i*pitch+offset<z-1e-5;i++)draw(i*pitch+offset)
   }
   const line=(x:number,y:number,r:number,color:number)=>b.sweep('rubber',a,z,
     [[-sign*x-r,y],[-sign*x,y+r],[-sign*x+r,y],[-sign*x,y-r],[-sign*x-r,y]],color,1,3,edge)
-  line(lean+.12,2.14,.045,0x2d2d2e)
-  line(lean+.22,2.14,.036,0x3a3a3a)
+  if(fit.shelves){
+    line(lean+.12,2.14,.045,0x2d2d2e)
+    line(lean+.22,2.14,.036,0x3a3a3a)
+  }
   line(lean+.12,2.72,.045,0x2d2d2e)
-  each(3,0,d=>{
+  if(fit.shelves)each(3,0,d=>{
     const x=edge(d)
     for(const y of [2.08,2.66])b.box('steel',d,x-sign*(lean+.15),y,.3,.044,.058,0x8c8a72)
   })
