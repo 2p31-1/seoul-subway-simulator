@@ -3,7 +3,7 @@ import {stationSurvey,type Survey} from './station-survey.ts'
 import {octagonBench,plasticSeats,ringSeats} from './stations/plastic-seats.ts'
 import {floorPattern,layFloor} from './stations/line-floors.ts'
 import {paintWall,wallPattern} from './stations/wall-patterns.ts'
-import {bucketSeats,doorwayMarks,finishPitch,floorFinish,platformFinish,railwayOpen,slabBench,steelStools,loopBench,type Finish} from './platform-finish.ts'
+import {bucketSeats,doorwayMarks,finishPitch,floorFinish,platformFinish,railwayOpen,slabBench,throughRail,steelStools,loopBench,type Finish} from './platform-finish.ts'
 import {centreBoards,centreWall,wallHalf} from './stations/centre-wall.ts'
 import {elevated,finish,lineTwoLook,repeats,stairAxis} from './stations/line2-finish.ts'
 import {edgeCeiling,formBetween,formCeiling,formDado,formFloor,formOuter,formPiers,platformForm,type Form} from './stations/platform-form.ts'
@@ -698,14 +698,22 @@ export class Station {
       return
     }
     if(st.siding==='outer'){
-      const right=gapAt(this.c,st.d)
+      const right=gapAt(this.c,st.d),rail=this.outdoor?this.finish?.through:undefined
       if(passingRail(this.c.line.code,st.stop.code)){
         // Nothing stops at the inner faces, which only have hand rails.
         passingRails(b,right-gap+edge,1,this.a,this.z,f);passingRails(b,gap-edge*side,-side,this.a,this.z,f)
         pattern(right-edge,-1,false);pattern(edge*side,side,true)
         return
       }
-      pattern(right-gap+edge,1,false);pattern(right-edge,-1,false)
+      pattern(right-edge,-1,false)
+      if(rail){
+        // Trains stop on the outer tracks only. The edges of the two tracks
+        // between the islands keep a plain railing.
+        const doors=[...extensions.flatMap(e=>e.doors),...positions]
+        throughRail(b,doors,this.a,this.z,right-gap+edge,1,f,width,rail);throughRail(b,doors,this.a,this.z,gap-edge*side,-side,f,width,rail)
+        return pattern(edge*side,side,true)
+      }
+      pattern(right-gap+edge,1,false)
     }else if(st.siding==='inner'){
       const extra=sidingAt(this.c,st.d)
       // The loops at Songdo have a plain railing, see suin.ts.

@@ -1,3 +1,4 @@
+import {lintel} from './platform-finish.ts'
 import type {Line,Stop} from '../lines.ts'
 import type {Platform} from '../course.ts'
 import {displayLine} from '../identity.ts'
@@ -1002,14 +1003,20 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
   }
   // Fixed addresses stay on the panel when the service is express or turns
   // short. The screen-door header is viewed from inside the platform.
+  const special=gangnam||kwangwoon||namwirye||suwon||geumjeong||guroStation||hongikRail
+  const bare=line.code.startsWith('K2')&&s.code==='211'
+  const flush=seoulMetro&&!jayang&&!special&&!bare?lintel(line.code,s.code):undefined
   function metroHeader(p:Ctx,side:number,prev?:Stop,next?:Stop){
     const stripe=/^K[5-8]/.test(line.code)?0:117
     const tone=jayang?'#697623':color
-    // Seongsu prints the names in white straight on its bare metal head.
-    // So do the grey heads of the later screens.
-    const bare=line.code.startsWith('K2')&&s.code==='211',grey=doorFinish(line.code,s.code)?.plain===true,plain=bare||grey,hue=plain?white:ink
-    p.fillStyle=bare?'#74787b':grey?'#62676c':'#f4f4f2';p.fillRect(0,0,768,128)
-    if(!plain){p.fillStyle=tone;p.fillRect(0,stripe,768,11)}
+    // Names are printed straight onto the lintel, which carries its own stripe.
+    // Seongsu prints them in white on its bare metal head, and so do the grey
+    // heads of the later screens.
+    const plain=bare||flush==='grey'||doorFinish(line.code,s.code)?.plain===true,hue=plain?white:ink
+    if(!flush){
+      p.fillStyle=bare?'#74787b':plain?'#62676c':'#f4f4f2';p.fillRect(0,0,768,128)
+      if(!plain){p.fillStyle=tone;p.fillRect(0,stripe,768,11)}
+    }
     const y=stripe===0?69:59
     badge(p,274,y,jayang?22:20,s.code,tone)
     if(jayang){
@@ -1260,7 +1267,7 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
     label(p,name,301,66,73,278,rail?ink:white)
     label(p,english(s),596,64,45,270,rail?ink:white,500)
   }
-  return {board,pillar,exit,stationFace,entrance,suinGate,pylon,disc,header,platform,gangnamGuide,directional,unseo}
+  return {flush,board,pillar,exit,stationFace,entrance,suinGate,pylon,disc,header,platform,gangnamGuide,directional,unseo}
 }
 
 // Original square poster artwork for the paired wall frames. The route
