@@ -296,7 +296,11 @@ export function tiledPost(b:Batch,d:number,x:number,f:number,top:number,hall:Hal
     b.pole('base',d,x,f+.1,.42,.2,0x373634)
   }else{
     b.box('base',d,x,y,.76,h,.76,hall.tile)
-    for(let j=1;j<h/.66;j++)b.box('base',d,x,f+j*.66,.766,.014,.766,0x77726a)
+    for(let j=1;j<h/.33;j++)b.box('base',d,x,f+j*.33,.766,.012,.766,0x8d857d)
+    for(const o of [-.19,0,.19]){
+      b.box('base',d,x+o,y,.012,h,.766,0x8d857d)
+      b.box('base',d+o,x,y,.766,h,.012,0x8d857d)
+    }
     if(hall.belt!==undefined)b.box('base',d,x,f+2.17,.772,.29,.772,hall.belt)
     b.box('base',d,x,f+.1,.78,.2,.78,0x373634)
   }
@@ -464,7 +468,8 @@ export function gyeonginStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
   if(deck)covered.push(deck)
   // The sheets end short of the platforms, which stay open to the sky.
   const leaning=form.roof==='lean',whole=covers(form),tall=whole&&st.layout==='island',roofs=clear([a+8,z-8],covered)
-  const flights=(hall?covered.slice(0,1):[]).flatMap(([p,q]):[number,number][]=>
+  // Bupyeong is reached from below. The building over its tracks has no stairs.
+  const flights=(hall&&!belowConcourse(st)?covered.slice(0,1):[]).flatMap(([p,q]):[number,number][]=>
     [[p,1],[q,-1]]).filter(([d,s])=>d-s*(flight+3)>a&&d-s*(flight+3)<z)
   const under=belowConcourse(st),bridge=!hall&&!under
   const holes=flights.map(([d,s]):Span=>s>0?[d-flight*.72,d]:[d,d+flight*.72])
