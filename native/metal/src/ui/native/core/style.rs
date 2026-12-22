@@ -209,6 +209,9 @@ pub struct Style {
     pub border: [f32; 4],
     pub border_color: Color,
     pub radius: f32,
+    /// How far around it, up and down and to the sides, it is found by a
+    /// pointer as well.
+    pub reach: [f32; 2],
     pub background: Color,
     pub wash: Wash,
     /// The first one lies on top.
@@ -268,6 +271,7 @@ pub const BLOCK: Style = Style {
     border: [0.; 4],
     border_color: Color::CLEAR,
     radius: 0.,
+    reach: [0.; 2],
     background: Color::CLEAR,
     wash: Wash::None,
     shadow: [Shadow::NONE; 2],

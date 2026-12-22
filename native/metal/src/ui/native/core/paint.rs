@@ -111,6 +111,21 @@ pub fn bounds(g: &Glass) -> [i32; 4] {
     [x.floor() as i32, y.floor() as i32, (x + w).ceil() as i32, (y + h).ceil() as i32]
 }
 
+/// Whether a box is under the pointer. For a browser that is no point but a
+/// square of one point to the right and below, so that a box is found one point
+/// before its left and upper edge. Of two which touch the later one gets it.
+pub(crate) fn under([l, t, w, h]: [f32; 4], x: f32, y: f32) -> bool {
+    x > l - 1. && y > t - 1. && x < l + w && y < t + h
+}
+/// Whether that square lies in one of the four pieces which a round corner cuts
+/// from the box.
+fn beside_corner([l, t, w, h]: [f32; 4], radius: f32, x: f32, y: f32) -> bool {
+    let r = radius.min(w / 2.).min(h / 2.);
+    let far = |low: f32, size: f32, at: f32| (low + r - at - 1.).max(at - low - size + r).max(0.);
+    let (across, down) = (far(l, w, x), far(t, h, y));
+    across * across + down * down > r * r
+}
+
 impl Painter {
     /// The next picture is drawn completely.
     pub fn reset(&mut self) {
@@ -124,10 +139,10 @@ impl Painter {
         let at = [f64::from(x) * self.scale, f64::from(y) * self.scale];
         let mut found = self.order.iter().rev().filter(|(i, c)| {
             let inside = at[0] >= f64::from(c[0]) && at[1] >= f64::from(c[1]) && at[0] < f64::from(c[2]) && at[1] < f64::from(c[3]);
-            inside && {
-                let [l, t, w, h] = tree.nodes[*i].area();
-                x >= l && y >= t && x < l + w && y < t + h
-            }
+            let (n, area) = (&tree.nodes[*i], tree.nodes[*i].area());
+            let ([l, t, w, h], [up, side]) = (area, n.style.reach);
+            let near = up + side > 0. && under([l - side, t - up, w + 2. * side, h + 2. * up], x, y);
+            inside && (near || under(area, x, y) && !beside_corner(area, n.style.radius, x, y))
         });
         found.next().map(|f| f.0)
     }

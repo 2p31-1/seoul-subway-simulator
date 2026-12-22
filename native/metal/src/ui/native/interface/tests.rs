@@ -971,6 +971,48 @@ fn the_name_of_a_switch_shows_all_of_it() {
     }
 }
 
+/// Chromium finds a box one point before its left and upper edge, and of two
+/// which touch the later one.
+#[test]
+fn the_pointer_is_one_point_wide() {
+    let mut ui = interface();
+    click(&mut ui, Act::Settings);
+    let area = |act| ui.tree.nodes[ui.place(act).unwrap()].area();
+    let (above, below) = (area(Act::Toggle(Toggle::Fps)), area(Act::Toggle(Toggle::MouseLook)));
+    assert_eq!(above[1] + above[3], below[1]);
+    let at = |y| ui.at(below[0] + 9., y).map(|u| u.0);
+    assert_eq!(at(below[1] - 1.), Some(Act::Toggle(Toggle::Fps)));
+    assert_eq!(at(below[1] - 0.75), Some(Act::Toggle(Toggle::MouseLook)));
+    // Round corners do not belong to it: 0.29 of their radius on the diagonal.
+    let [l, t, w, h] = area(Act::Weather(0));
+    let sunny = |d: f32, e: f32| ui.at(if d < 0. { l + w + d } else { l + d }, if e < 0. { t + h + e } else { t + e }).map(|u| u.0) == Some(Act::Weather(0));
+    for (d, e, on) in [(2.25, 2.25, false), (2.625, 2.625, true), (-3., 3., false), (-3.75, 3.75, true), (-3.25, -3.25, false), (-3.75, -3.75, true), (-0.5, 30., true)] {
+        assert_eq!(sunny(d, e), on, "{d} {e}");
+    }
+    let [x, y, w, h] = area(Act::Volume);
+    let middle = y + h / 2.;
+    let knob = x + 1. + (w - 18.) * ui.prefs.volume;
+    for (x, y, on) in [(knob - 1., 0., false), (knob - 0.75, 0., true), (knob + 15.75, 0., true), (knob + 16., 0., false), (knob + 5., -9., false), (knob + 5., -8.75, true), (knob + 5., 8., false)] {
+        assert_eq!(ui.on_knob(x, middle + y), on, "{x} {y}");
+    }
+}
+
+/// The page makes the round buttons of the lines easier to press there.
+#[test]
+fn lines_are_found_around_their_buttons_in_a_small_window() {
+    for (width, height, small) in [(640., 400., true), (1440., 810., false)] {
+        let mut ui = interface();
+        ui.resize(Window { width, height, scale: 1. }, false, [0.; 4]);
+        frame(&mut ui);
+        let [x, y, w, h] = ui.tree.nodes[ui.place(Act::Group(3)).unwrap()].area();
+        let found = |x, y| ui.at(x, y).map(|u| u.0) == Some(Act::Group(3));
+        assert!(found(x + w / 2., y + h / 2.));
+        for (x, y) in [(x + w / 2., y - 6.5), (x + w / 2., y + h + 5.5), (x + w + 0.5, y + 1.), (x, y)] {
+            assert_eq!(found(x, y), small, "{width} {x} {y}");
+        }
+    }
+}
+
 #[test]
 fn the_settings_keep_what_their_fields_show() {
     let mut ui = interface();
