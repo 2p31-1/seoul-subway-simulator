@@ -84,7 +84,17 @@ const arts:Record<string,Art>={
       p.restore()
     }
   }],
-  D10:['#2f8f2f','#27742c','#63b264','#1c581f',(p,w,h,tone,light)=>trunks(p,w,h,tone,light,10,1010,60)],
+  // Few broad trunks which fork upwards, pale ones over darker ones.
+  D10:['#2f7a2c','#276326','#74a180','#1c4f1e',(p,w,h,tone,light)=>{
+    const rng=random(1010)
+    for(const [q,wide,pale] of [[.07,12,0],[.27,13,0],[.45,16,0],[.93,14,0],[.18,10,1],[.62,30,1],[.8,22,1]]){
+      const x=q*w,sway=()=>(rng()-.5)*46
+      p.strokeStyle=pale?light:tone;p.lineWidth=wide
+      p.beginPath();p.moveTo(x,h);p.bezierCurveTo(x+sway(),h*.7,x+sway(),h*.45,x+sway()*.6,h*.3);p.lineTo(x+sway(),0);p.stroke()
+      p.lineWidth=wide*.55
+      p.beginPath();p.moveTo(x+sway()*.3,h*.36);p.quadraticCurveTo(x+(rng()<.5?-1:1)*w*.06,h*.2,x+(rng()<.5?-1:1)*w*.1,0);p.stroke()
+    }
+  }],
   D11:['#1c6ccb','#6fabe8','#3b86d8','#17256f',(p,w,h,tone,light)=>{
     for(const [x,y,n] of [[.12,.9,5],[.86,.78,5],[.6,.12,3],[.88,.36,4],[.2,.38,3],[.42,.95,3]])
       for(let i=1;i<=n;i++){p.strokeStyle=i%2?tone:light;ring(p,x*w,y*h,i*24,i%2?4:9)}
@@ -102,7 +112,7 @@ const arts:Record<string,Art>={
       p.stroke()
     }
   }],
-  D15:['#1f97b8','#48b2cc','#1583a4','#0d5c9f',(p,w,h,tone,light)=>{
+  D15:['#1c7aa5','#3f93b8','#176c95','#0a4b8f',(p,w,h,tone,light)=>{
     for(let i=0;i<9;i++){
       p.strokeStyle=i%2?tone:light;p.lineWidth=3+i%3*5
       p.beginPath();p.moveTo(0,h*(.04+i*.13));p.lineTo(w,h*(i*.13-.09+(i%2)*.05));p.stroke()
@@ -123,8 +133,8 @@ const arts:Record<string,Art>={
   }],
   D17:['#4aa58e','#27796a','#a9cfbb','#155d4d',(p,w,h,tone,light)=>{
     const s=w/4
-    for(let j=0;j*s<h+s;j++)for(let i=0;i<5;i++)for(const r of [.46,.32,.17]){
-      p.strokeStyle=(i*2+j)%5===0?light:tone;ring(p,(i+j%2/2)*s,j*s*.94,s*r,7)
+    for(let j=0;j*s<h+s;j++)for(let i=0;i<5;i++)for(const r of [.43,.29,.15]){
+      p.strokeStyle=(i*2+j)%5===0?light:tone;ring(p,(i+.4)*s,(j+.3)*s,s*r,8)
     }
   }],
   D18:['#36405f','#4d5a82','#7c7f9c','#2a3b60',(p,w,h,tone,light)=>{
