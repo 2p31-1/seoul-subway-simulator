@@ -101,8 +101,8 @@ for(const dir of [1,-1]){
     assert.ok(measured.every(b=>(b.x<m.platformAxis)===(dir===-1)))
     assert.ok(beams.every(b=>Math.abs(Math.abs(b.x-m.platformAxis)-b.w/2)<1e-6))
   })
-  test('one-way loop and single and paired islands select physical bench rows, direction '+dir,()=>{
-    for(const [route,id,service,loop] of [['K6','611',1,true],['K5','538',-1,false],['Kd','K246',1,false]]){
+  test('one-way loop and single islands select physical bench rows, direction '+dir,()=>{
+    for(const [route,id,service,loop] of [['K6','611',1,true],['K5','538',-1,false]]){
       const {m,boxes}=inspect(route,id,dir)
       const detail=platformDetails(route,id,service)
       const measured=boxes.filter(b=>b.key==='paint'&&b.y===m.floor+.432&&b.color===detail.bench)

@@ -92,7 +92,8 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
     airport?['A09','A10','A11'].includes(st.stop.code)?0x3f8fc4:0x9b9fa3:
     st.stop.code==='K245'?0xe6a62d:st.stop.code==='443'?0x52abc8:st.stop.code==='141'?0x1a317b:undefined
   // The Suin section has an orange stripe. Choji keeps the blue of Line 4.
-  const amber=b.course.line.code==='Kd'&&/^K(24[89]|250|259|26[0-79]|270)$/.test(st.stop.code)
+  const bundang=b.course.line.code==='Kd'&&!st.outside
+  const amber=bundang||b.course.line.code==='Kd'&&/^K(24[89]|250|259|26[0-79]|270)$/.test(st.stop.code)
   const trim=gtx||shin?headerTrim!:dangsan?0x328247:amber?0xeda22c:b.course.line.code==='Kd'&&st.stop.code==='K254'?0x52abc8:jayang?0x717d27:st.stop.code==='K114'?0x4a977e:dobong?0x576923:namwirye?0xe4e2dc:kh?0xb0b2ae:labels.warning?0x777a78:headerTrim??(labels.korail?0x175099:line)
   // Korail stops on Lines 1, 3 and 4 keep the operator's own doors.
   const maker=labels.korail?undefined:doorFinish(b.course.line.code,st.stop.code)
@@ -112,7 +113,7 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
   const jamb=orange?0xeb923a:gtx?0xb36fae:uline||gwanggyo?0xe6e6e2:metal
   const whiteHead=kk||gtx||shin||orange||gold||uline||gwanggyo||jayang||dangsan||b.course.line.code==='Kg'&&['D09','D10'].includes(st.stop.code)
   const xx=x-s*.12
-  b.sweep('base',a,z,[[xx,top,.57],[xx,top+.65],[x+s*.12,top+.65],[x+s*.12,top],[xx,top,.57]],whiteHead?0xf3f4f3:maker?.head??metal)
+  b.sweep('base',a,z,[[xx,top,.57],[xx,top+.65],[x+s*.12,top+.65],[x+s*.12,top],[xx,top,.57]],whiteHead?0xf3f4f3:bundang?0xe2e5e6:maker?.head??metal)
   for(const v of [-1,1]){
     const q=x+v*.124
     if(orange)b.sweep('paint',a,z,[[q,top],[q,top+.064]],jamb)

@@ -1,0 +1,58 @@
+# 수인분당선 지하 승강장
+
+지하역 40곳은 [역별 값](../src/scene/stations/bundang.ts)과 [공용 지하 승강장 모듈](../src/scene/stations/fitout.ts)로 만든다. 문 위에서 천장으로 기울어지는 밝은 판, 판과 천장이 만나는 자리의 줄 조명, 문마다 놓인 짧은 노란 점자판, 문 위의 노란 줄은 노선 공통이다. 벽, 기둥, 바닥은 역마다 다르다.
+
+| 역 | 사진에서 확인한 모습 | 근거 |
+|---|---|---|
+| 서울숲 | 회색 벽판, 노란 알약 모양 역명판 | [사진 1](https://commons.wikimedia.org/wiki/File:20260505_%EC%84%9C%EC%9A%B8%EC%88%B2%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:K211Seoulforest.jpg) |
+| 압구정로데오 | 옅은 초록이 도는 흰 벽판과 붉은 기가 도는 바닥 | [사진 1](https://commons.wikimedia.org/wiki/File:20260813_%EC%95%95%EA%B5%AC%EC%A0%95%EB%A1%9C%EB%8D%B0%EC%98%A4%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:K212Apgujeongrodeo.jpg) |
+| 강남구청 | 점박이 화강석 벽, 검은 굽을 두른 타일 원기둥 | [사진 1](https://commons.wikimedia.org/wiki/File:20250709_%EC%88%98%EC%9D%B8%EB%B6%84%EB%8B%B9%EC%84%A0_%EA%B0%95%EB%82%A8%EA%B5%AC%EC%B2%AD%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:K213Gangnamguoffice.jpg) |
+| 선정릉 | 화강석 벽 사이의 짙은 세로 띠, 짙은 색과 황토색 네모가 섞인 바닥 | [사진 1](https://commons.wikimedia.org/wiki/File:20260505_%EC%88%98%EC%9D%B8%EB%B6%84%EB%8B%B9%EC%84%A0_%EC%84%A0%EC%A0%95%EB%A6%89%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:20260505_%EC%88%98%EC%9D%B8%EB%B6%84%EB%8B%B9%EC%84%A0_%EC%84%A0%EC%A0%95%EB%A6%89%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
+| 선릉 | 마감판이 없는 어두운 천장, 화강석 벽을 가로지르는 노란 띠 | [사진 1](https://commons.wikimedia.org/wiki/File:20260730_%EC%88%98%EC%9D%B8%EB%B6%84%EB%8B%B9%EC%84%A0_%EC%84%A0%EB%A6%89%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Q20204_Seolleung_A01.JPG) |
+| 한티 | 빨간 네모 기둥과 검은 막대 무늬 바닥 | [사진 1](https://commons.wikimedia.org/wiki/File:Korail-Bundang-line-K216-Hanti-station-platform-20181121-153334.jpg) |
+| 도곡 | 가운데 승강장, 주황 띠를 두른 노란 원기둥 | [사진 1](https://commons.wikimedia.org/wiki/File:Dogok_Station_4.JPG), [사진 2](https://commons.wikimedia.org/wiki/File:Korail-Bundang-line-K217-Dogok-station-platform-20181123-144006.jpg) |
+| 구룡 | 화강석 벽의 검은 세로줄과 노란 띠 | [사진 1](https://commons.wikimedia.org/wiki/File:Q491571_Guryong_A01.JPG) |
+| 개포동 | 흰 벽판과 노란 띠 | [사진 1](https://commons.wikimedia.org/wiki/File:Korail-Bundang-line-K219-Gaepo-dong-station-platform-20181124-114118.jpg) |
+| 대모산입구 | 크림색 벽판과 노란 띠 | [사진 1](https://commons.wikimedia.org/wiki/File:Korail-Bundang-line-K220-Daemosan-station-platform-20181124-121638.jpg) |
+| 수서 | 작은 크림색 타일과 파란 띠, 사선 무늬 바닥 | [사진 1](https://commons.wikimedia.org/wiki/File:Q46157_Suseo_A01.JPG), [사진 2](https://commons.wikimedia.org/wiki/File:Korail-bundang-line-Suseo-station-platform.jpg) |
+| 복정 | 가운데 승강장, 나무 의자를 두른 산호색 원기둥 | [사진 1](https://commons.wikimedia.org/wiki/File:20250713_%EC%88%98%EC%9D%B8%EB%B6%84%EB%8B%B9%EC%84%A0_%EB%B3%B5%EC%A0%95%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:20250713_%EC%88%98%EC%9D%B8%EB%B6%84%EB%8B%B9%EC%84%A0_%EB%B3%B5%EC%A0%95%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
+| 가천대 | 밀짚색 타일 벽과 위쪽 노란 띠, 회색 네모 바닥 | [사진 1](https://commons.wikimedia.org/wiki/File:Korail-Bundang-line-K223-Gachon-university-station-platform-20181124-152922.jpg) |
+| 태평 | 엇갈려 쌓은 붉은 벽돌 벽 | [사진 1](https://commons.wikimedia.org/wiki/File:Korail-Bundang-line-K224-Taepyeong-station-sign-20181124-151326.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Korail-Bundang-line-K224-Taepyeong-station-platform-20181124-151432.jpg) |
+| 모란 | 흰 벽판, 길이 방향 줄 조명 | [사진 1](https://commons.wikimedia.org/wiki/File:20240902_%EC%88%98%EC%9D%B8%EB%B6%84%EB%8B%B9%EC%84%A0_%EB%AA%A8%EB%9E%80%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:20240902_%EC%88%98%EC%9D%B8%EB%B6%84%EB%8B%B9%EC%84%A0_%EB%AA%A8%EB%9E%80%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
+| 야탑 | 짙은 벽돌 벽과 회색 네모 바닥 | [사진 1](https://commons.wikimedia.org/wiki/File:Q46186_Yatap_A02.JPG), [사진 2](https://m.blog.naver.com/qkrtmdwns0x/222624449304) |
+| 이매 | 옅은 청회색과 크림색 세로 줄무늬 벽, 흰 원기둥 | [사진 1](https://commons.wikimedia.org/wiki/File:Q46188_Imae_A01.JPG), [사진 2](https://commons.wikimedia.org/wiki/File:K227_imae_01.jpg) |
+| 서현 | 마감판이 없는 천장, 타일 원기둥, 갈색 계단 무늬 벽 | [사진 1](https://commons.wikimedia.org/wiki/File:%EC%84%9C%ED%98%84%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:20240429_%EC%84%9C%ED%98%84%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
+| 수내 | 장미색과 갈색 세로 벽돌 | [사진 1](https://commons.wikimedia.org/wiki/File:Q46201_Sunae_B01.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Q46201_Sunae_B02.jpg) |
+| 정자 | 크림색 타일, 검은 네모가 섞인 바닥 | [사진 1](https://commons.wikimedia.org/wiki/File:Q31038_Jeongja_C02.jpg) |
+| 미금 | 크림색 타일의 옅은 초록 무늬 | [사진 1](https://commons.wikimedia.org/wiki/File:K231_Migeum_02.jpg) |
+| 오리 | 두 승강장, 연두 띠를 두른 연보라 타일 기둥 | [사진 1](https://www.kric.go.kr/jsp/board/portal/sub05/res/themeEssayDetail.jsp?board_seq=4069), [사진 2](https://commons.wikimedia.org/wiki/File:20250713_%EC%98%A4%EB%A6%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| 보정 | 흰 벽판 아래 황토색 판 | [사진 1](https://commons.wikimedia.org/wiki/File:K234_bojeong_04.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Q46203_Bojeong_A01.JPG) |
+| 구성 | 회색 화강석 벽과 황토색 원기둥 | [사진 1](https://commons.wikimedia.org/wiki/File:K235_guseong_03.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Q46207_Guseong_A01.JPG) |
+| 신갈 | 밝은 벽판과 윤이 나는 회색 바닥 | [사진 1](https://m.blog.naver.com/qkrtmdwns0x/222698204219) |
+| 기흥 | 두 승강장, 흰 원기둥, 벽 아래 올리브색 판 | [사진 1](https://commons.wikimedia.org/wiki/File:K237_gihung_05.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:%EA%B8%B0%ED%9D%A5%EC%97%AD_%282%29.jpg) |
+| 상갈 | 검은 굽을 두른 굵은 흰 원기둥 | [사진 1](https://m.blog.naver.com/valiant_story/20200419426), [사진 2](https://m.blog.naver.com/valiant_story/20200419426) |
+| 청명 | 굵은 흰 원기둥 | [사진 1](https://commons.wikimedia.org/wiki/File:K239_Cheongmyeong02.jpg) |
+| 영통 | 굵은 흰 원기둥과 벽 아래 회색 판 | [사진 1](https://m.blog.naver.com/urban_ist/140174551356) |
+| 망포 | 두 승강장, 굵은 흰 원기둥 | [사진 1](https://commons.wikimedia.org/wiki/File:K241_Mangpo_Platform_for_Wangsimni.JPG) |
+| 매탄권선 | 흰 벽판 아래 청회색 판 | [사진 1](https://commons.wikimedia.org/wiki/File:Maetangwonseon_Station_20131130_084752.jpg) |
+| 수원시청 | 흰 원기둥과 청회색 아랫벽 | [사진 1](https://commons.wikimedia.org/wiki/File:Q702299_Suwon_City_Hall_A02.JPG), [사진 2](https://commons.wikimedia.org/wiki/File:Q702299_Suwon_City_Hall_A01.JPG) |
+| 매교 | 흰 원기둥과 청회색 아랫벽 | [사진 1](https://commons.wikimedia.org/wiki/File:Maegyo_Station_20131130_081025.jpg) |
+| 수원 | 분홍빛 벽판과 굵은 원기둥 | [사진 1](https://commons.wikimedia.org/wiki/File:20260707_%EC%88%98%EC%9D%B8%EB%B6%84%EB%8B%B9%EC%84%A0_%EC%88%98%EC%9B%90%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Korail-Bundang-line-K245-Suwon-station-platform-20181127-112558.jpg) |
+| 고색 | 두 승강장, 네모 판 조명 | [사진 1](https://m.blog.naver.com/ianhan/222918097847), [사진 2](https://m.blog.naver.com/ianhan/222918097847) |
+| 오목천 | 네모 판 조명, 벽 아래 회색 판 | [사진 1](https://commons.wikimedia.org/wiki/File:20200917_%EC%98%A4%EB%AA%A9%EC%B2%9C%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| 인하대 | 흰 원기둥, 짙은 띠가 있는 윤이 나는 바닥 | [사진 1](https://commons.wikimedia.org/wiki/File:Q1593043_Inha_University_A02.jpg) |
+| 숭의 | 네모 조명이 두 줄로 놓인 천장 | [사진 1](https://commons.wikimedia.org/wiki/File:Q16095154_Sungui_A01.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Q16095154_Sungui_Station_A01.jpeg) |
+| 신포 | 옅은 벽판과 네모 조명 | [사진 1](https://commons.wikimedia.org/wiki/File:Sinpo_station%2C_Platform_1.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Q18815348_Sinpo_Station_A01.jpeg) |
+| 인천 | 굵은 분홍빛 원기둥 | [사진 1](https://commons.wikimedia.org/wiki/File:20260708_%EC%88%98%EC%9D%B8%EB%B6%84%EB%8B%B9%EC%84%A0_%EC%9D%B8%EC%B2%9C%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Q497898_Incheon_B05.jpg) |
+
+역명판은 노란 테를 두른 흰 알약 모양이고 양옆 날개에 이웃역을 적는다. 모양과 글자 자리는 서울숲, 압구정로데오, 매탄권선 사진을 따랐다. 수서, 복정, 오리, 고색처럼 다른 형식의 판도 함께 쓰는 역이 있으나 승강장 벽에는 같은 형식을 둔다. 괄호 안의 병기 역명은 적지 않았다.
+
+문 위 역명 줄은 회백색 판에 노란 번호, 역명, 이웃역, 화살표를 적는다. 모든 지하역에 같은 형식을 쓴다.
+
+## 추정하거나 줄인 것
+
+- 천장 높이 3.24 m와 벽판, 기둥 크기는 안전문과 견주어 잡았다. 기둥 간격과 계단 자리는 공통값이다.
+- 태평과 야탑의 벽돌은 가로로 쌓은 무늬로 줄였다. 실제 태평은 엇갈려 쌓았다.
+- 수서와 서현, 정자, 미금의 타일 그림은 색 띠로만 나타냈다.
+- 선릉과 서현의 열린 천장은 어두운 면으로 두고 배관은 만들지 않았다.
+- 신포와 인천 통로의 아치와 벽돌 장식은 아직 없다.

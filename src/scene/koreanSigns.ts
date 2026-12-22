@@ -85,7 +85,8 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
   const color=line.color,name=s.name,extra=namwirye?namwiryeReading:cityHall?cityHall201:stationReading(s)
   const spaced=shortName(s)
   const kwangwoon=rail&&s.code==='119'
-  const suwon=line.code==='Kd'&&s.code==='K245'
+  // Door heads below ground on the Suin–Bundang line share one enamel strip.
+  const suwon=line.code==='Kd'&&!st.outside
   const wangsimni=line.code==='Kd'&&s.code==='K210'
   const arex=line.code==='Ke',maglev=line.code==='Kp',gold=line.code==='Km'
   const airport=arex&&(s.code==='A10'||s.code==='A11')

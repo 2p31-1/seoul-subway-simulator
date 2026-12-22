@@ -240,11 +240,36 @@ function capsule(stop:Stop):Panel{
   }}
 }
 
+/** Suin–Bundang: an amber capsule with wings for the neighbouring stops.
+ * The institutions some boards add in brackets are left out. */
+function amberCapsule(stop:Stop):Panel{
+  const tone='#eaa623'
+  return {width:3.6,height:.525,px:1536,py:224,paint(p,side,prev,next){
+    for(const [station,o] of [[prev,-side],[next,side]] as const){
+      if(!station)continue
+      p.save();p.translate(768,112);p.scale(o,1);p.fillStyle=tone
+      p.fill(new Path2D('M417 -76H690A76 76 0 0 1 690 76H417Q478 0 417 -76Z'));p.restore()
+      const x=768+o*570,c=station===next?ink:'#fff1cf'
+      text(p,station.code,x,68,24,94,c,500)
+      text(p,station.name,x,110,40,190,c,700)
+      text(p,station.en,x,150,20,180,c,500)
+    }
+    pill(p,335,4,866,216,108,tone);pill(p,358,27,820,170,85,white)
+    pill(p,382,47,130,130,65,tone)
+    text(p,stop.code,447,115,52,118,ink,600)
+    const long=stop.name.length>3
+    text(p,spaced(stop.name),long?690:670,112,long?84:92,long?330:270,ink,700)
+    text(p,stop.en,1016,84,40,270,ink,600)
+    text(p,hanja(stop.name),1016,143,34,250,ink,500)
+  }}
+}
+
 /** Undefined at Nonhyeon, whose wall panel no photograph shows, and at
  * Gangnam, Seoul Station and Gwanggyo, which have their own boards. */
 export function expressPlaque(line:Line,stop:Stop):Panel|undefined{
   const art=line.code==='Kg'?arts[stop.code]:undefined
   if(art)return {...(Number(stop.code.slice(1))>=8&&Number(stop.code.slice(1))<=12?wide:narrow)(stop,art),panels:[.62,4,plain]}
+  if(line.code==='Kd')return stop.code<'K248'||stop.code>'K268'?amberCapsule(stop):undefined
   if(!line.code.startsWith('Ko')||stop.code==='X106')return
   return stop.code<'X106'?balloon(stop):capsule(stop)
 }

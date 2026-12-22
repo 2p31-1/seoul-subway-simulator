@@ -7,6 +7,8 @@ import {goldline} from './goldline.ts'
 import {arexUnderground} from './arex-underground.ts'
 import {shinbundang} from './shinbundang.ts'
 import {gtx} from './gtx.ts'
+import {bundang} from './bundang.ts'
+import {finishPitch} from '../platform-finish.ts'
 import {forestBay,platformDetails} from '../platform-details.ts'
 
 export type Signs=ReturnType<typeof signs>
@@ -50,13 +52,21 @@ export type Fit={
   /** Round columns: radius, pitch, colour, and the look of the shaft. */
   columns?:{r:number,pitch:number,color:number,u?:number,base?:number,style?:'steel'|'rings',
     /** Colour of the columns next to the stairs, and columns without a station plate. */
-    exit?:number,bare?:boolean}
+    exit?:number,bare?:boolean,
+    /** Square on plan, r being half the side. */
+    square?:boolean,
+    /** Painted ring: height, width and colour. */
+    ring?:[number,number,number]}
   /** Stone cubes with timber tops instead of the long benches. */
   cubes?:boolean
   /** Timber slats under the ceiling in front of the stairs. */
   timber?:number
   /** Darker panels along the foot of the wall: height and colour. */
   dado?:[number,number]
+  /** Glazed tiles instead of large panels. */
+  tile?:'square'|'brick'|'upright'
+  /** Coloured courses along the wall: height of the middle, width and colour. */
+  bands?:[number,number,number][]
   /** Folded steel sheet with upright ribs instead of wall panels. */
   ribbed?:boolean
   /** Colour of the fire cabinets, where they stand out from the wall. */
@@ -71,7 +81,8 @@ export const fitting=(c:Course,st:Platform):Fit|undefined=>
   st.outside?undefined:c.line.code==='Km'?goldline[st.stop.code]:
     c.line.code==='Ke'?arexUnderground[st.stop.code]:
     c.line.code==='Kg'?shinbundang[st.stop.code]:
-    c.line.code.startsWith('Ko')?gtx[st.stop.code]:undefined
+    c.line.code.startsWith('Ko')?gtx[st.stop.code]:
+    c.line.code==='Kd'?bundang[st.stop.code]:undefined
 
 const cut=(points:ProfilePoint[],lo:number,hi:number)=>{
   const out:ProfilePoint[]=[]
@@ -254,7 +265,8 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
 
   function wallFace(x:number,s:number,width:number){
     const top=fit.form==='fold'?roof-.62:fit.form==='battens'?roof+.3:fit.form==='arch'?f+2.2:fit.form==='round'?roof-.68:roof
-    b.sweep(fit.ribbed?'roof-deck':'paint',a,z,[[x,-.41,.2],[x,f,.78],[x,f+1.5,1.06],[x,top,1.12],[x,y,.3]],white,fit.ribbed?.8:1.8)
+    b.sweep(fit.ribbed?'roof-deck':fit.tile?`wall-${fit.tile}`:'paint',a,z,[[x,-.41,.2],[x,f,.78],[x,f+1.5,1.06],[x,top,1.12],[x,y,.3]],
+      fit.tile?tint(fit.wall,1.5):white,fit.ribbed?.8:fit.tile?finishPitch[`wall-${fit.tile}`]:1.8)
     const face=x+s*.012,[length,course]=fit.panel
     b.sweep('granite',a,z,[[x+s*.022,f],[x+s*.022,f+fit.skirt]],0x2b2d30)
     if(fit.dado)b.sweep('paint',a,z,[[x+s*.006,f+fit.skirt],[x+s*.006,f+fit.dado[0]]],tint(fit.dado[1],1.98))
@@ -276,8 +288,9 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       const near=section(width)[1][0]
       b.box('light',d,across((width-near+width-1.4)/2+.01),roof-.012,width-1.4-(width-near)+.02,.012,.34,0x4c4f53)
     }
+    for(const [h,size,color] of fit.bands??[])b.sweep('paint',a,z,[[x+s*.018,f+h-size/2],[x+s*.018,f+h+size/2]],tint(color,1.8))
     let row=0
-    for(let h=fit.skirt;h<top-f&&!fit.ribbed;h+=course,row++){
+    for(let h=fit.skirt;h<top-f&&!fit.ribbed&&!fit.tile;h+=course,row++){
       if(row)b.sweep('base',a,z,[[face,f+h-.006],[face,f+h+.006]],joint)
       const high=Math.min(course,top-f-h)
       if(fit.bond||!row)for(const d of marks(length,fit.bond&&row%2?length/2:0))
@@ -420,10 +433,13 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
 
   /** Concrete or steel column with a dark plinth and the station plate. */
   function column(d:number,x:number,i:number,face=0,near=false){
-    const {r,base,style,exit,bare}=fit.columns!,h=roof-f
+    const {r,base,style,exit,bare,ring}=fit.columns!,h=roof-f
     const color=near&&exit!==undefined?exit:fit.columns!.color
-    b.pole('paint',d,x,f+h/2,r,h,tint(color,1.8))
-    b.pole('base',d,x,f+.07,r+.012,.14,base??0x303337)
+    const shaft=(key:string,y:number,extra:number,h:number,color:Parameters<typeof tint>[0])=>fit.columns!.square?
+      b.box(key,d,x,y,(r+extra)*2,h,(r+extra)*2,color):b.pole(key,d,x,y,r+extra,h,color)
+    shaft('paint',f+h/2,0,h,tint(color,1.8))
+    shaft('base',f+.07,.012,.14,base??0x303337)
+    if(ring)shaft('paint',f+ring[0],.008,ring[1],tint(ring[2],1.8))
     b.face('shadow',d,x,f+.027,r*4,r*4,0,0xffffff,-HALF)
     if(style==='steel'){
       // Brushed casing below a louvred grille.
