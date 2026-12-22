@@ -4,7 +4,7 @@ import {stopDisplay,stopGuideState,stopPlate} from './stop-guide.ts'
 import {nineSigns} from './nine-signs.ts'
 import {airportDiagram,columnPlaque,stationPlaque} from './station-plaques.ts'
 import {FrontSide} from 'three'
-import {isKorail,koreanSigns,namwiryeReading,poster,signOperator,stationFont} from './koreanSigns.ts'
+import {isKorail,koreanSigns,plainFace,namwiryeReading,poster,signOperator,stationFont} from './koreanSigns.ts'
 import type {Course,Platform} from '../course.ts'
 import {type Network,isToei,type Line,type Stop,mainCode} from '../lines.ts'
 import {canvasMap,font,latin,type Surfaces} from './materials.ts'
@@ -65,7 +65,7 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
         // the screen doors. Two-sided frames have a separate face per side.
         const material=kit.material(key)
         material.side=FrontSide
-        if(id==='warning'||id==='lift-name'||id==='arrival-sticker'||id==='stop'&&code==='P144-1'||(jayang||line.code==='Kk')&&id==='exterior'
+        if(id==='warning'||id==='lift-name'||id==='arrival-sticker'||id==='stop'&&code==='P144-1'||(jayang||line.code==='Kk'||line.code==='Kd'&&plainFace.has(code))&&id==='exterior'
           ||(dangsan||oksu3||ko?.unseo||plaque&&plaque.edge==null)&&(id==='name'||id==='reverse'))material.alphaTest=.48
       }
       return key
@@ -550,7 +550,7 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     text(p,'출입구',1100,63,31,ivory,115)
     text(p,'Entrance',1100,107,26,ivory,118,'center',600,true)
     text(p,'2',1209,84,96,ivory,78)
-  }):ko&&(line.code==='Kh'||line.code==='Kk'||line.code==='Kd'&&['K260','K261','K262','K263','K265'].includes(st.stop.code)||jayang)&&st.outside?make('exterior',1280,256,ko.stationFace):name
+  }):ko&&(line.code==='Kh'||line.code==='Kk'||line.code==='Kd'&&(plainFace.has(st.stop.code)||['K260','K261','K262','K263','K265'].includes(st.stop.code))||jayang)&&st.outside?make('exterior',1280,256,ko.stationFace):name
   const geumjeong=st.layout==='twin'&&((line.code==='K1S'||line.code==='K1D')&&code==='P149'||line.code==='K4'&&code==='443')
     ?geumjeongSigns(make):undefined
   // Red bracket sign on the two-tone post. DDU9cNd9Qlc, 1:57.

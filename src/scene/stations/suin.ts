@@ -2,21 +2,23 @@ import {crossBeam} from './cross-beam.ts'
 import {stationSurvey} from '../station-survey.ts'
 import {platformAccess} from '../turnout.ts'
 import {railFoot} from '../rail-ground.ts'
-import {Batch,HALF,PI} from '../geometry.ts'
+import {Batch,HALF,PI,tint} from '../geometry.ts'
 import type {ProfilePoint} from '../geometry.ts'
 import type {signs} from '../signs.ts'
 import type {Course,Platform} from '../../course.ts'
 
-// Suin section between Wolgot and Woninjae. One roof with a long central
-// skylight covers both platforms at these stops. Darwol and Namdong keep
-// separate canopies. Sources are in docs/seoul-suin-platforms.md. Heights,
+// Suin section between Wolgot and Woninjae, and Eocheon. One roof covers both
+// platforms at these stops, with a long central skylight except at Eocheon.
+// Stations with separate canopies are in suin-canopy.ts. Sources are in docs/seoul-suin-platforms.md. Heights,
 // bays and panel sizes are estimated from people, doors and signs, in metres.
 type Signs=ReturnType<typeof signs>
 type Apron={left:number,right:number,fence:number}
-type Kind='truss'|'gable'|'shell'|'tent'|'wing'
+type Kind='truss'|'gable'|'shell'|'tent'|'wing'|'vault'
 type Plan={kind:Kind,eave:number,crown:number,slit:number,power:number,pitch:number,over:number}
 
 const plans:Record<string,Plan>={
+  // Eocheon. Green curved girders over tall arched windows between white piers.
+  K248:{kind:'vault',eave:5.6,crown:9.1,slit:0,power:2,pitch:6.5,over:.9},
   // Wolgot. White fabric over curved white ribs, pointed at the outer edge.
   K260:{kind:'tent',eave:5.7,crown:9.6,slit:2.1,power:2,pitch:8.2,over:.5},
   // Soraepogu. Curved girders with openings in the web and brown decking.
@@ -41,9 +43,9 @@ export function suinRoof(c:Course,st:Platform,lo:number,hi:number):SuinRoof|unde
 export function suinStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,a:number,z:number,lo:number,hi:number,f:number,roof:SuinRoof){
   const {plan,mid,half,at}=roof,{kind,slit}=plan
   const tone=stationSurvey(b.course.line.code,st.stop.code)
-  const white=kind==='tent'
-  const beam=white?0xe9e9e4:tone.beam??0x8b8986,ceiling=white?0xf3f1ea:tone.ceiling??0x6b6966
-  const post=tone.postColor??0xa5a29d,skin=white?0xf0eee8:0x8f9294
+  const white=kind==='tent',solid=kind==='vault'
+  const beam=white?0xe9e9e4:solid?0x2c8a73:tone.beam??0x8b8986,ceiling=white?0xf3f1ea:tint(solid?0x5f7f76:tone.ceiling??0x6b6966,1.8)
+  const post=tone.postColor??0xa5a29d,skin=white?0xf0eee8:solid?0xd9dbd8:0x8f9294
   const n=Math.round((z-a)/plan.pitch),pitch=(z-a)/n
   const parts=plan.power===1?3:6
   const cuts=Array.from({length:parts+1},(_,i)=>half-(half-slit)*i/parts)
@@ -52,8 +54,8 @@ export function suinStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,a:nu
     const over:ProfilePoint[]=row.map(x=>[x,at(x)+.3]),under:ProfilePoint[]=row.map(x=>[x,at(x)])
     b.sweep('base',a-.8,z+.8,over,skin,1.6)
     b.sweep('base',a-.8,z+.8,under,ceiling,1.6)
-    b.sweep('paint',a-.8,z+.8,[[mid+s*half,plan.eave-.12],[mid+s*(half+.1),plan.eave-.12],[mid+s*(half+.1),plan.eave+.36],[mid+s*half,plan.eave+.36]],beam)
-    b.sweep('paint',a-.8,z+.8,[[mid+s*slit,at(mid+slit)-.1],[mid+s*slit,at(mid+slit)+.5],[mid+s*(slit+.13),at(mid+slit)+.5]],beam)
+    b.sweep('paint',a-.8,z+.8,[[mid+s*half,plan.eave-.12],[mid+s*(half+.1),plan.eave-.12],[mid+s*(half+.1),plan.eave+.36],[mid+s*half,plan.eave+.36]],solid?0xe2e3de:beam)
+    if(!solid)b.sweep('paint',a-.8,z+.8,[[mid+s*slit,at(mid+slit)-.1],[mid+s*slit,at(mid+slit)+.5],[mid+s*(slit+.13),at(mid+slit)+.5]],beam)
     // Purlins run between the main frames.
     if(!white)for(let q=slit+1.2;q<half-.3;q+=kind==='truss'?1.55:1.9){
       const x=mid+s*q,y=at(x)
@@ -61,11 +63,11 @@ export function suinStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,a:nu
     }
   }
   const lid=at(mid+slit)+.42
-  b.sweep('glass',a-.8,z+.8,[[mid-slit,lid],[mid,lid+(kind==='truss'?.35:.12)],[mid+slit,lid]],0xe6eff0)
+  if(!solid)b.sweep('glass',a-.8,z+.8,[[mid-slit,lid],[mid,lid+(kind==='truss'?.35:.12)],[mid+slit,lid]],0xe6eff0)
   for(let i=0;i<=n;i++){
     const d=i===0?a+.2:i===n?z-.2:a+i*pitch
     frame(b,d,roof,cuts,beam)
-    if(i<n)for(let k=1;k<3;k++)b.box('paint',d+pitch*k/3,mid,lid-.05,2*slit,.08,.07,beam)
+    if(i<n&&!solid)for(let k=1;k<3;k++)b.box('paint',d+pitch*k/3,mid,lid-.05,2*slit,.08,.07,beam)
     for(const s of [-1,1]){
       const wall=s<0?lo:hi,y=plan.eave-.2
       if(kind==='truss'){
@@ -75,14 +77,48 @@ export function suinStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,a:nu
         b.box('paint',d,wall-s*.2,(y+f)/2,.34,y-f,.26,beam)
         crossBeam(b,'paint',d,wall-s*.3,f+3.1,wall-s*1.15,at(wall-s*1.15)-.36,.2,.24,beam)
       }else if(kind==='shell')b.box('paint',d,wall-s*.12,(y+f)/2,.3,y-f,.62,post)
+      else if(solid){
+        // Deep plastered piers stand on both sides of the wall.
+        b.box('base',d,wall-s*.2,(y+f)/2,.78,y-f,.72,0xdcdcd6)
+        b.box('base',d,wall+s*.24,1.25,.36,8.7,.62,0xd3d0c7)
+        b.rod('paint',b.coord(d,wall+s*.3,y-.9),b.coord(d,mid+s*(half-.1),y+.02),.06,0xd9dad6)
+      }
       else if(kind==='wing'){
         b.box('paint',d,wall,(y-1)/2+.5,.24,y+1,.24,beam)
       }else tent(b,d,pitch,i<n,wall,s,plan,beam)
     }
   }
-  for(const s of [-1,1])wallLine(b,a,z,s<0?lo:hi,s,f,plan,st.d)
-  columns(b,st,aprons,f,a,z,roof,post,tone.round,tone.base)
+  for(const s of [-1,1]){
+    if(solid)arches(b,a,z,s<0?lo:hi,s,n,f+1.3,f+3,f+3.55,plan.eave,-3.1)
+    else wallLine(b,a,z,s<0?lo:hi,s,f,plan,st.d)
+  }
+  if(!solid)columns(b,st,aprons,f,a,z,roof,post,tone.round,tone.base)
   building(b,st,a,z,lo,hi,kind,labels)
+}
+
+// Plastered wall with one flat-arched window in every bay.
+function arches(b:Batch,a:number,z:number,x:number,s:number,n:number,sill:number,spring:number,head:number,top:number,foot:number,glass=0x7fa3a6){
+  const w=(z-a)/n,r=w/2-.42,wall=0xd6d2c9
+  b.sweep('base',a,z,[[x+s*.07,foot],[x+s*.07,sill],[x-s*.09,sill],[x-s*.09,foot]],wall,1.6)
+  b.sweep('glass',a,z,[[x,sill],[x,head]],glass)
+  b.sweep('base',a,z,[[x+s*.07,head],[x+s*.07,top]],wall,1.6)
+  b.sweep('base',a,z,[[x-s*.09,top],[x-s*.09,head]],0xe0e0da,1.6)
+  for(const y of [sill+.03,sill+.55])b.sweep('paint',a,z,[[x-s*.05,y],[x-s*.05,y+.06],[x+s*.05,y+.06]],0x5d686b)
+  const arc=(u:number)=>spring+(head-spring)*(1-(u/r)**2)
+  for(let i=0;i<n;i++){
+    const d=a+(i+.5)*w
+    for(const k of [-1,-.5,0,.5,1])b.box('paint',d+k*r*.98,x,(sill+arc(k*r*.98))/2,.1,arc(k*r*.98)-sill,.06,0x5d686b)
+    for(const o of [-1,1])b.box('base',d+o*(w/2-.21),x,(sill+head)/2,.15,head-sill,.42,wall)
+    // Infill between the arch and the wall above it.
+    for(let j=0;j<6;j++){
+      const u=-r+2*r*j/6,v=-r+2*r*(j+1)/6
+      for(const q of [x-s*.085,x+s*.065]){
+        const p=[b.coord(d+u,q,arc(u)),b.coord(d+v,q,arc(v)),b.coord(d+v,q,head),b.coord(d+u,q,head)]
+        b.quad('base',p[0],p[1],p[2],p[3],wall)
+        b.quad('base',p[3],p[2],p[1],p[0],wall)
+      }
+    }
+  }
 }
 
 // Main frame. The pierced girders have two chords with short webs.
@@ -119,7 +155,7 @@ function tent(b:Batch,d:number,pitch:number,bay:boolean,wall:number,s:number,pla
 
 function wallLine(b:Batch,a:number,z:number,x:number,s:number,f:number,plan:Plan,centre:number){
   const {kind,eave}=plan
-  const panel={truss:0xe3e0d8,gable:0x8d8a86,shell:0xc6bcae,tent:0xd9d8d2,wing:0xdcdbd7}[kind]
+  const panel={truss:0xe3e0d8,gable:0x8d8a86,shell:0xc6bcae,tent:0xd9d8d2,wing:0xdcdbd7,vault:0xd6d2c9}[kind]
   const pane=kind==='truss'?0xb6d6d6:0x9fcfc6,metal=kind==='gable'?0x7b7d7e:0xd2d4d2
   const sill=f+(kind==='shell'?1.15:kind==='gable'?.95:kind==='truss'?.5:1.25)
   const head=kind==='tent'?f+3.1:kind==='wing'?f+3.2:kind==='gable'?f+2.35:eave
@@ -189,15 +225,20 @@ function columns(b:Batch,st:Platform,aprons:Apron[],f:number,a:number,z:number,{
 // The hall stands on the street below the platforms. Side skirts follow the
 // whole deck, and the enclosed part is limited to the middle of the station.
 function building(b:Batch,st:Platform,a:number,z:number,lo:number,hi:number,kind:Kind,labels:Signs){
-  const l=lo-.12,r=hi+.12,mid=(l+r)/2,span=kind==='gable'?40:46
+  const l=lo-.12,r=hi+.12,mid=(l+r)/2,span=kind==='vault'?z-a:kind==='gable'?40:46
   const u=Math.max(a,st.d-span/2),v=Math.min(z,st.d+span/2)
   const foot=Math.min(...[u,st.d,v].map(d=>railFoot(b.course,d,mid,-30,r-l,1)))
   if(foot>-4.6)return
-  const wall={truss:0xe2dfd7,gable:0xa09d98,shell:0xcfc5b7,tent:0x9fb4bd,wing:0xe0dfdb}[kind]
-  const trim={truss:0x6ea3a4,gable:0x5f7f7c,shell:0x9b8f82,tent:0x4a6f9b,wing:0x5d7f72}[kind]
+  const wall={truss:0xe2dfd7,gable:0xa09d98,shell:0xcfc5b7,tent:0x9fb4bd,wing:0xe0dfdb,vault:0xd6d2c9}[kind]
+  const trim={truss:0x6ea3a4,gable:0x5f7f7c,shell:0x9b8f82,tent:0x4a6f9b,wing:0x5d7f72,vault:0x5a4338}[kind]
   for(const s of [-1,1]){
     const x=s<0?l:r
-    b.sweep('base',u,v,[[x,foot],[x,-3.1]],wall,1.6)
+    if(kind==='vault'){
+      // The arcade continues below the whole length of the platforms.
+      const n=Math.round((v-u)/6.5)
+      arches(b,u,v,x,s,n,foot+.5,foot+2.4,foot+3.3,-3.1,foot,0x3f7f80)
+      for(let i=0;i<=n;i++)b.box('base',u+(v-u)*i/n,x+s*.14,(foot-3.1)/2,.36,-3.1-foot,.62,0xd3d0c7)
+    }else b.sweep('base',u,v,[[x,foot],[x,-3.1]],wall,1.6)
     for(let y=foot+1.3;y<-3.2;y+=1.3)b.sweep('base',u,v,[[x+s*.006,y],[x+s*.006,y+.025]],0x9b9890)
     // Glazed entrance bays below a coloured beam.
     b.box('glass',st.d,x+s*.03,foot+1.75,.05,3.3,14.4,0x40605f)

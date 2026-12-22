@@ -69,6 +69,8 @@ export function signOperator(line:Line,code:string,outside=false){
 }
 
 // Violet, blue, sky, teal and green repeat along the line from Giheung.
+/** Suin buildings with separate metal letters on the wall. */
+export const plainFace=new Set(['K248','K249','K250','K264','K266','K267'])
 const everlineHues=['#594a92','#3c69a8','#2683b3','#218d86','#3a9850']
 export function koreanSigns(line:Line,st:Platform,links:Line[]){
   const s=st.stop,rail=isKorail(line,s.code,st.outside),nine=line.code.startsWith('K9')
@@ -548,6 +550,12 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
       // Raised metal letters without a backing panel.
       label(p,name+'역',640,100,142,1100,'#f0f0ea')
       label(p,english(s)+'  '+stationReading(s),640,212,56,1000,'#f0f0ea',600)
+      return
+    }
+    if(line.code==='Kd'&&plainFace.has(s.code)){
+      // Raised navy letters on the panels or glass, without a board.
+      label(p,name+'역',640,98,name.length>5?120:155,1200,'#2a3a75')
+      label(p,english(s)+' Station',640,212,50,1000,'#2a3a75',600)
       return
     }
     if(jayang){

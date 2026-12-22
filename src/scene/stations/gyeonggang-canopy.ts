@@ -5,11 +5,18 @@ import {stationSurvey} from '../station-survey.ts'
 import {platformAccess} from '../turnout.ts'
 import type {Course,Platform} from '../../course.ts'
 
-// Gonjiam to Yeoju. Every platform has its own roof with a box girder along
+// Gonjiam to Yeoju, and four ground-level Suin stops. Every platform has its own roof with a box girder along
 // the middle and arched ribs that rise from it to both edges. Photographs
-// are listed in docs/seoul-gyeonggang-platforms.md. Heights and bays are
+// are listed in docs/seoul-gyeonggang-platforms.md and in
+// docs/seoul-suin-platforms.md. Heights and bays are
 // estimated from the screen doors, signs and people, in metres.
 type Plan={ceiling:number,beam:number,post:number,floor?:'band'|'patch',room?:number}
+const suin:Record<string,Plan>={
+  K249:{ceiling:0x8d8683,beam:0x2f8f78,post:0x3d9585},
+  K250:{ceiling:0x7d7672,beam:0x2f8a74,post:0x35877a},
+  K266:{ceiling:0x857b72,beam:0xcfc6ba,post:0xd9d1c8},
+  K267:{ceiling:0x75695f,beam:0xb99f82,post:0xc9b79c}
+}
 const plans:Record<string,Plan>={
   K415:{ceiling:0x6f655c,beam:0xe0dacd,post:0xe4dfd8,floor:'patch'},
   K416:{ceiling:0x6d645c,beam:0xdcdad3,post:0xe3e6e7,floor:'band'},
@@ -21,7 +28,7 @@ const plans:Record<string,Plan>={
 
 export type GullRoof={plan:Plan,valley:number,rise:number,at:(x:number,center:number,half:number)=>number}
 export function gullRoof(c:Course,st:Platform):GullRoof|undefined{
-  const plan=c.line.code==='Kh'?plans[st.stop.code]:undefined
+  const plan=c.line.code==='Kh'?plans[st.stop.code]:c.line.code==='Kd'?suin[st.stop.code]:undefined
   if(!plan)return
   const valley=4.98,rise=1.02
   // The underside is highest a little inside the outer edge.
@@ -38,39 +45,49 @@ export const gullRoom=(c:Course,st:Platform)=>gullRoof(c,st)?.plan.room
 
 const steps=[.06,.24,.44,.66,.85,1]
 export function gullCanopy(b:Batch,st:Platform,roof:GullRoof,a:number,z:number,left:number,right:number,f:number,access:number,plinth:number,
-  open?:{a:number,z:number,side:number}){
+  open?:{a:number,z:number,side:number},well?:[number,number]){
   const {plan,valley}=roof,center=(left+right)/2,half=(right-left)/2+.12
   const at=(x:number)=>roof.at(x,center,half)
   const tone=stationSurvey(b.course.line.code,st.stop.code)
   const beam=plan.beam,wide=right-left>7
-  for(const s of [-1,1])for(const [u,v] of open?.side===s?[[a-.35,open.a],[open.z,z+.35]]:[[a-.35,z+.35]]){
-    const row=[0,...steps].map(t=>center+s*half*t)
+  const clear=1.24/half,runs=well?[[a-.35,well[0]],[well[1],z+.35],[...well]]:[[a-.35,z+.35]]
+  for(const s of [-1,1])for(const [u,v] of open?.side===s?[[a-.35,open.a],[open.z,z+.35]]:runs){
+    // The roof parts in the middle where steps climb through it.
+    const cut=well&&u===well[0]
+    const row=(cut?[clear,...steps.filter(t=>t>clear+.04)]:[0,...steps]).map(t=>center+s*half*t)
     b.sweep('base',u,v,row.map((x):ProfilePoint=>[x,at(x)+.27]),0x9a9c9b,1.6)
     b.sweep('base',u,v,row.map((x):ProfilePoint=>[x,at(x)+.13]),plan.ceiling,1.6)
     // Folded gutter along the outer edge.
     const x=center+s*half,y=at(x)
     b.sweep('paint',u,v,[[x-s*.2,y+.02],[x+s*.05,y-.04],[x+s*.07,y+.33],[x-s*.02,y+.33]],beam)
-    for(const t of [.3,.55,.8]){
+    for(const t of cut?[.6,.8]:[.3,.55,.8]){
       const q=center+s*half*t,h=at(q)
       b.sweep('paint',u,v,[[q-.045,h+.12],[q-.045,h],[q+.045,h],[q+.045,h+.12]],beam)
     }
   }
   // The girder and the cable tray beside it.
-  b.sweep('paint',a-.2,z+.2,[[center-.19,valley+.12],[center-.19,valley-.3],[center+.19,valley-.3],[center+.19,valley+.12]],beam)
-  for(const s of [-1,1])b.sweep('steel',a,z,[[center+s*.38,valley+.1],[center+s*.38,valley-.02],[center+s*.62,valley-.02],[center+s*.62,valley+.16]],0x7e8283)
+  for(const [u,v] of well?[[a-.2,well[0]],[well[1],z+.2]]:[[a-.2,z+.2]]){
+    b.sweep('paint',u,v,[[center-.19,valley+.12],[center-.19,valley-.3],[center+.19,valley-.3],[center+.19,valley+.12]],beam)
+    for(const s of [-1,1])b.sweep('steel',u,v,[[center+s*.38,valley+.1],[center+s*.38,valley-.02],[center+s*.62,valley-.02],[center+s*.62,valley+.16]],0x7e8283)
+  }
   const bays=Math.ceil((z-a)/7.3),pitch=(z-a)/bays
   for(let i=0;i<bays;i++){
     const d=a+(i+.5)*pitch
     for(const off of [-pitch/3,0,pitch/3]){
       const gone=open&&d+off>open.a-.1&&d+off<open.z+.1?open.side:0
-      rib(b,d+off,center,half,at,off===0,beam,gone)
+      rib(b,d+off,center,half,at,off===0,beam,gone,well&&d+off>well[0]-.1&&d+off<well[1]+.1?clear:0)
     }
     // Pairs stand clear of the steps. Yeoju has two rows all along.
     const stairs=Math.abs(d-access)<11&&!open,pair=wide||stairs,lone=open?center-open.side*.75:center
     for(const x of pair?[center-(wide?1.95:1.41),center+(wide?1.95:1.41)]:[lone]){
       const top=pair||open?at(x)-.16:valley-.28
-      b.pole('paint',d,x,(f+top)/2,.165,top-f,tone.postColor??plan.post)
-      b.pole('steel',d,x,f+plinth/2,.2,plinth,0x9a9d9e)
+      if(tone.round===false){
+        b.box('paint',d,x,(f+top)/2,.44,top-f,.44,tone.postColor??plan.post)
+        b.box('steel',d,x,f+plinth/2,.48,plinth,.48,0x8f8d8a)
+      }else{
+        b.pole('paint',d,x,(f+top)/2,.165,top-f,tone.postColor??plan.post)
+        b.pole('steel',d,x,f+plinth/2,.2,plinth,0x9a9d9e)
+      }
       b.pole('granite',d,x,f+.006,.52,.014,0x565759)
       b.face('shadow',d,x,f+.036,2.16,2.8,0,0xffffff,-Math.PI/2)
       if(i%2===0){
@@ -96,8 +113,9 @@ export function gullCanopy(b:Batch,st:Platform,roof:GullRoof,a:number,z:number,l
   }
 }
 
-function rib(b:Batch,d:number,center:number,half:number,at:(x:number)=>number,main:boolean,color:number,gone:number){
-  const cuts=main?[0,.24,.5,.76,1]:[.06,.36,.68,1]
+function rib(b:Batch,d:number,center:number,half:number,at:(x:number)=>number,main:boolean,color:number,gone:number,from=0){
+  const cuts=(main?[0,.24,.5,.76,1]:[.06,.36,.68,1]).filter(t=>t>from)
+  if(from)cuts.unshift(from)
   const deep=main?.26:.13,wide=main?.15:.1
   for(const s of [-1,1])if(s!==gone)for(let i=1;i<cuts.length;i++){
     const u=center+s*half*cuts[i-1],v=center+s*half*cuts[i]
