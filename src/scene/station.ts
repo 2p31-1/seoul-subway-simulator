@@ -18,7 +18,7 @@ import type {Surfaces} from './materials.ts'
 import {signs} from './signs.ts'
 import {fitStopGuide} from './stop-guide.ts'
 import {chains,spareCars} from './spare-cars.ts'
-import {PlatformBatch} from './platform-access.ts'
+import {PlatformBatch,stairHoles,stairwell} from './platform-access.ts'
 import {konkuk,konkukAccess} from './konkuk.ts'
 import {singleBoard} from './platform-screens.ts'
 import {openStation,stationDoors,belowConcourse,noryangjinAprons,type Apron} from './openStation.ts'
@@ -252,7 +252,11 @@ export class Station {
       const detail=side>0&&st.siding!=='outer'&&st.siding!=='middle'?platformDetails(this.c.line.code,st.stop.code,0):
         this.details[(left+right)/2>this.platformAxis?1:0]
       const base=this.gyeongin?-.59:-.39
-      if(!suspended)b.sweep('cement',a,z,[[left,base,.17],[left,.37,.38],[left+.135,f-.15,.54],[right-.135,f-.15,.54],[right,.37,.38],[right,base,.17]],0xa4a39d,2)
+      const slab=(from:number,to:number,l=left,r=right)=>b.sweep('cement',from,to,[[l,base,.17],[l,.37,.38],[l===left?l+.135:l,f-.15,.54],[r===right?r-.135:r,f-.15,.54],[r,.37,.38],[r,base,.17]],0xa4a39d,2)
+      const [hole]=stairHoles(this.c,st,gap).map(([l,r])=>[gap/2+l,gap/2+r]).filter(([l,r])=>l>left&&r<right)
+      if(hole){
+        slab(a,st.d-7);slab(st.d+7,z);slab(st.d-7,st.d+7,left,hole[0]);slab(st.d-7,st.d+7,hole[1],right)
+      }else if(!suspended)slab(a,z)
       const floor=(start:number,end:number,l:number,r:number)=>{
         // Carry the opening through the full depth of the suspended slab.
         if(suspended)b.sweep('cement',start,end,[[l,f-.15],[l,-1.36],[r,-1.36],[r,f-.15],[l,f-.15]],0xa4a39d,2)
@@ -264,12 +268,12 @@ export class Station {
         b.sweep(dangsan?'dangsan-floor':this.finish?this.outdoor?'paving-open':'paving':'granite',start,end,[[l,f-.16,.55],[l,f],[l+.31*scale,f,.9],[l+1.05*scale,f,1.28],[(l+r)/2,f,1.1],[r-.45*scale,f],[r,f],[r,f-.16,.38]],detail.floor??this.survey.floor??0xffffff,repeat,1.55,undefined,floorLight)
       }
       if(this.outdoor&&belowConcourse(st)){
-        const mid=(left+right)/2
+        const mid=(left+right)/2,well=stairwell(this.c,st),out=mid>gap/2
         let start=a
         for(const d of suspended??[platformAccess(this.c,st)]){
           floor(start,d-7,left,right)
-          floor(d-7,d+7,left,mid-1.08)
-          floor(d-7,d+7,mid+1.08,right)
+          floor(d-7,d+7,left,mid-(out?well.inner:well.outer))
+          floor(d-7,d+7,mid+(out?well.outer:well.inner),right)
           start=d+7
         }
         floor(start,z,left,right)
@@ -302,7 +306,7 @@ export class Station {
           b.box('rubber',d,x-s*.13,f+.012,.18,.012,.055,0x292f31)
         }
       }
-      if(!this.nine&&!this.gayang&&!dangsan&&!geumjeong&&!detail.forest&&(this.outdoor||this.finish?.guide!==false)&&(left===wall||right===farWall)){
+      if(!this.nine&&!this.gayang&&!dangsan&&!geumjeong&&!detail.forest&&(this.outdoor||this.finish?.guide!==false)&&stairwell(this.c,st).outer<1.1&&(left===wall||right===farWall)){
         const x=left===wall?left+1.45:right-1.45
         b.sweep('ribs',a,z,[[x-.15,f+.009],[x+.15,f+.009]],0xfbd484,.3)
       }

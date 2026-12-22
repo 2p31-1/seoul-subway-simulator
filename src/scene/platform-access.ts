@@ -28,6 +28,29 @@ export function underpassSteps(b:Batch,d:number,x:number,f:number,dir=1){
   for(const side of [-1,1])b.box('cement',d,x+side*1.08,f-3,.052,6,14,0xa9adab)
 }
 
+// Half widths of the stairwell, towards the track and towards the wall.
+// Gyeyang has an escalator beside the stairs, so its opening reaches the
+// wall-side columns. Every other surface station keeps the common opening.
+export const stairwell=(c:Course,st:Platform)=>c.line.code==='Ka'&&st.stop.code==='I110'?{inner:1.08,outer:1.6}:{inner:1.08,outer:1.08}
+
+// Elevated stations of Incheon with their own steps down to the ticket hall.
+// Lateral spans of the two openings, from the middle of the track pair.
+export function stairHoles(c:Course,st:Platform,gap:number):[number,number][]{
+  const own=c.line.code==='Ka'&&st.stop.code==='I110'||c.line.code==='Kb'&&['I201','I202','I207','I208','I226'].includes(st.stop.code)
+  if(!own)return []
+  const mid=gap/2+st.edge+(st.width??0)/2,{inner,outer}=stairwell(c,st)
+  return [[-mid-outer,-mid+inner],[mid-inner,mid+outer]]
+}
+
+// Structural deck under both platforms and the tracks. The holes keep the 14 m
+// opening of the steps free through its full depth.
+export function underDeck(b:Batch,d:number,a:number,z:number,lo:number,hi:number,holes:readonly (readonly [number,number])[],color:number){
+  const strip=(u:number,v:number,l:number,r:number)=>b.sweep('cement',u,v,[[l,-1.36],[l,-.42],[r,-.42],[r,-1.36]],color,2.2)
+  strip(a,d-7,lo,hi);strip(d+7,z,lo,hi)
+  let edge=lo
+  for(const [l,r] of [...holes,[hi,hi] as const]){if(l>edge+.01)strip(d-7,d+7,edge,l);edge=r}
+}
+
 // Capture the same treads used by the station meshes, before Batch converts
 // them to world matrices. This covers custom stair locations and handedness
 // without maintaining a second station-by-station set of coordinates.

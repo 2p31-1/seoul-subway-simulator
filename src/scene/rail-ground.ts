@@ -7,6 +7,7 @@ import {grassClump,verge,vergeLand} from './verge.ts'
 import {tree} from './seoul-facades.ts'
 import {oksuOffset} from './oksu-bank.ts'
 import {konkuk,hallHalf,hallBase} from './konkuk.ts'
+import {stairHoles} from './platform-access.ts'
 
 // OpenStreetMap contributors, South Korea extract (Dec 2026). Both ends
 // of each bridge run in metres on the same grid as scripts/seoul/extract.py.
@@ -232,6 +233,10 @@ export function railFoot(c:Course,d:number,x:number,fallback:number,width=0,leng
   return floor-p.y-.8
 }
 
+// Level of the ground itself, for paving and the foot of a flight. railFoot
+// lies .8 m deeper to bury the base of a column.
+export const railStreet=(c:Course,d:number,x:number,fallback:number)=>railFoot(c,d,x,fallback-.8)+.8
+
 // The last profile point used to stop 17 m below the rail even where the
 // excavated terrain fell away further. Sample each toe on its own side.
 export function bankFoot(b:Batch,axis:Axis,stretch?:Axis,depth=13){
@@ -432,8 +437,19 @@ export function railViaduct(b:Batch,a:number,z:number,left:Axis,right:Axis,grave
   // The crossheads meet its floor in the middle and the platform slab
   // at either end. Keep the same pier grid across the platform limits.
   const hall=dangsan?84:suspended?hallHalf:platform?.stop.name==='성수'?69:platform&&['뚝섬','구의','강변','잠실나루'].includes(platform.stop.name)?49:0
-  b.sweep('cement',a,z,[[-.5,-1.56],[-.5,-1.18],[.5,-1.18],[.5,-1.56],[-.5,-1.56]],
+  const full=(from:number,to:number)=>b.sweep('cement',from,to,[[-.5,-1.56],[-.5,-1.18],[.5,-1.18],[.5,-1.56],[-.5,-1.56]],
     0xb7b6af,2,2.5,centre,undefined,false,slab)
+  // Steps down to a ticket hall pass through the slab as well.
+  const holes=platform?stairHoles(c,platform,right(platform.d)-left(platform.d)):[]
+  if(holes.length){
+    const lo=Math.min(z,Math.max(a,platform!.d-7)),hi=Math.max(a,Math.min(z,platform!.d+7)),half=slab(platform!.d)/2
+    full(a,lo);full(hi,z)
+    let from=-half
+    for(const [l,r] of [...holes,[half,half]]){
+      if(l>from+.01)b.sweep('cement',lo,hi,[[from,-1.56],[from,-1.18],[l,-1.18],[l,-1.56],[from,-1.56]],0xb7b6af,2,2.5,centre)
+      from=r
+    }
+  }else full(a,z)
   const deck=railDecks(c).find(p=>(a+z)*.5>=p.a&&(a+z)*.5<p.z)
   for(const d of [a,z]){
     if(d===a?deck?.a!==d:deck?.z!==d)continue
@@ -452,7 +468,9 @@ export function railViaduct(b:Batch,a:number,z:number,left:Axis,right:Axis,grave
     const site=railPierSite(c,at,centre)
     if(!site||site.d<a||site.d>=z||deck&&(site.d<deck.a+2||site.d>=deck.z-2))continue
     const {d,posts}=site,x=centre(d),half=width(d)*.5-.18
-    const lo=Math.min(-half,posts[0]-1.7),hi=Math.max(half,posts[posts.length-1]+1.7)
+    // A crosshead beside the steps stops short of their openings.
+    const room=holes.length&&Math.abs(d-platform!.d)<8.2?holes[1][0]-.1:Infinity
+    const lo=Math.max(-room,Math.min(-half,posts[0]-1.7)),hi=Math.min(room,Math.max(half,posts[posts.length-1]+1.7))
     const underHall=platform&&hall&&Math.abs(d-platform.d)<hall
     const ceiling=underHall?(suspended?hallBase:-4.90):-1.53
     const soffit=railCrosshead(b,d,x+(lo+hi)*.5,ceiling,hi-lo,.92,2.2,0xbdb9b2)
