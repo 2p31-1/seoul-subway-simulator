@@ -45,6 +45,7 @@ const len=60
 function airborneView(mode:CameraType):mode is FlightMode{return mode==='free'||mode==='drone'||mode==='glide'}
 const viewSettings={passenger:65,cab:68,window:61,exterior:53,front:67,drone:57,free:66,glide:80,side:58,top:60,scene:52}
 const outside=(mode:CameraType):mode is WreckMode=>mode==='exterior'||mode==='side'||mode==='top'||mode==='scene'
+const paleFloor=new T.Color(0xa8a7a3)
 const skyBlue=new T.Color(0x91b2ca),night=new T.Color(0x17283c),dusk=new T.Color(0xb38f88)
 const dark=new T.Color(0x060910),inside=new T.Color(0x101a23)
 const sunlit=new T.Color(0xfff4e5),sunset=new T.Color(0xffc8a0),moonlit=new T.Color(0x94b6ef)
@@ -669,7 +670,12 @@ export class RailWorld {
     const interior=station*(this.daylightEnv?1-outside:1)
     this.film.daylight=this.daylightEnv?outside:0
     this.scene.environmentIntensity=.065+.285*interior+(surface?.27:.36)*exteriorLight
-    this.ambient.intensity=.091+.58*interior+(surface?1.15:.99)*exteriorLight*(1-.44*roof)
+    // Rows of ceiling fittings light a Seoul platform from straight above, and
+    // pale stone floors return the light to the ceiling. A slanted key light
+    // would lay sun-like column shadows across the floor.
+    const fittings=c.line.code.startsWith('K')?interior:0
+    this.ambient.intensity=.091+mix(.58,.95,fittings)*interior+(surface?1.15:.99)*exteriorLight*(1-.44*roof)
+    this.ambient.groundColor.setHex(0x887568).lerp(paleFloor,fittings)
     // Keep the shadow receiver in front of the eye, including when looking
     // out of the side windows. Preserve the tighter frustum underground.
     const radius=surface?38:16,cam=this.direct.shadow.camera
@@ -681,9 +687,10 @@ export class RailWorld {
     }
     const aim=this.camera.getWorldDirection(this.sunTarget)
     const dx=pt.x+(surface?aim.x*19:0),dz=pt.z+(surface?aim.z*19:0),scale=surface?2.7:1
-    this.direct.position.set(dx-12*scale,pt.y+22*scale,dz-12*scale)
+    const slant=mix(12,2.6,fittings)*scale
+    this.direct.position.set(dx-slant,pt.y+22*scale,dz-slant)
     this.direct.target.position.set(dx,pt.y,dz)
-    this.direct.intensity=(.05+1.42*interior+(surface?1.97:2.46)*exteriorLight)*(1-.94*roof)
+    this.direct.intensity=(.05+mix(1.42,.86,fittings)*interior+(surface?1.97:2.46)*exteriorLight)*(1-.94*roof)
     this.direct.color.set(0xf2f8ff).lerp(twilight?sunset:nightTime?moonlit:sunlit,outside)
     const luminaire=(light:T.SpotLight,start:number,end:number,sy:number,ey:number)=>{
       const a=c.frame(start),b=c.frame(end)
@@ -718,7 +725,9 @@ export class RailWorld {
       const side=n%2===0?-1:1
       const x=inStation?(n%2===0?at.side*2.16:-at.side*1.18):side*(isTube(c,dist)?1.94:side>0?gapAt(c,dist)+1.93:1.94)
       const pos=c.place(dist,x*c.layoutSign(dist),inStation?3.98:2.55)
-      light.color.set(inStation?n%2?0xecf5ff:0xffedcb:0xbbd5ff)
+      // Seoul's platform tubes are all daylight white. The older warm mix
+      // turned pale ceiling panels brown.
+      light.color.set(inStation?n%2?0xecf5ff:c.line.code.startsWith('K')?0xf6f7fb:0xffedcb:0xbbd5ff)
       light.position.set(pos.x,pos.y,pos.z)
       const fixture=c.tunnel(dist)?1:roof>.2?.8*roof:!this.daylightEnv?.42:inStation?mix(.94,.21,sun):0
       light.intensity=(inStation?17.8:3.1)*fixture*(1-smoothstep(9,15,Math.abs(dist-camd)))

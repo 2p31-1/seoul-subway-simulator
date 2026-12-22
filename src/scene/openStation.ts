@@ -24,6 +24,7 @@ import {hanyangSeoul} from './hanyang-seoul.ts'
 import {hanyangSide} from './hanyang-yard.ts'
 import {railFoot} from './rail-ground.ts'
 import {yongsanRoof} from './yongsan-roof.ts'
+import {railwayOpen} from './platform-finish.ts'
 import {guilStation} from './guil.ts'
 import {buildGuro} from './guro-station.ts'
 import {sindorimStation} from './sindorim.ts'
@@ -247,6 +248,8 @@ function windowWall(b:Batch,st:Platform,x:number,s:number,a:number,z:number,f:nu
 }
 
 type Bench=(d:number,x:number,s:number)=>void
+// Platforms under a concourse slab have a finished ceiling instead.
+const coveredStops=new Set(['청량리','왕십리','백마','덕소','도농','죽전'])
 export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:number,gap:number,bench:Bench){
   if(st.stop.name==='금정'&&st.layout==='twin'&&aprons.length===2)return geumjeongStation(b,st,aprons,labels,f,gap,bench)
   if(b.course.line.code==='K2'&&st.stop.code==='237'&&aprons.length===2){
@@ -374,6 +377,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
       for(const h of [.52,.89,1.27])b.sweep('steel',a,z,[[x,f+h],[x,f+h+.042],[x-fence*.062,f+h+.042]],0x858d93)
       for(let d=a;d<z;d+=1.8)b.box('steel',d,x,f+.8,.091,1.12,.063,0x8d9499)
     }
+    const exposed=!arch&&!suin&&!hub&&railwayOpen(b.course.line.code)&&!survey.mesh&&!survey.louver&&!coveredStops.has(st.stop.name)
     const span=w+(gyeonggang||gyeongui?1.23:noryangjin&&fence===b.course.dir?0:.68)
     if(suin){
       curvedCanopy(b,a,z,left-.86,right+.86,roof,.64,survey.beam??0x7d8384)
@@ -391,6 +395,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         [center+span/2,roof,.66],[center,roof,.92],[center-span/2,roof,.66]]
       // The surveyed ceiling is the underside. The weather skin keeps its own colour.
       const cover=prof.slice(0,4),soffit=prof.slice(3)
+      if(exposed)soffit[1]=[center,roof+.2,.8]
       const panel=(start:number,end:number)=>{
         if(sindap){
           const n=Math.ceil((end-start)/5.9),pitch=(end-start)/n
@@ -409,7 +414,16 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         }else{
           const skin=hub?0x626568:0x858c8c
           b.sweep('base',start,end,cover,skin)
-          b.sweep('base',start,end,soffit,survey.ceiling??skin)
+          if(!exposed)b.sweep('base',start,end,soffit,survey.ceiling??skin)
+          else{
+            // Folded deck on purlins. Its ribs run down the slope.
+            // The pale platform and ballast light it from below.
+            b.sweep('roof-deck',start,end,soffit,survey.ceiling??skin,.8,3.2,undefined,()=>2.6)
+            for(const s of [-1,1])for(const k of [.2,.52,.84]){
+              const x=center+s*k*span/2,y=roof+.2*(1-k)
+              b.sweep('steel',start,end,[[x-.035,y],[x-.035,y-.09],[x+.035,y-.09],[x+.035,y]],survey.beam??0x8b9294)
+            }
+          }
         }
         // Ceiling strips stop at the stairwell cutout. The spacing is
         // estimated from the platform width, independent of track curvature.
@@ -481,8 +495,15 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
     for(let i=0;i<bays;i++){
       const d=a+(i+.5)*pitch
       if(!bosan&&!cover&&!wings&&!bow&&!web&&(noryangjin||belowConcourse(st)||Math.abs(d-access)>5.95)){
-        b.box('base',d,center,h-.11,span,.206,.118,survey.beam??0x606367)
-        b.box('steel',d,center,h-.199,span,.034,.216,survey.beam??0x848b8c)
+        if(exposed)for(const s of [-1,1]){
+          // Two H beams rise to the post and carry the purlins.
+          const x=center+s*span/4,tilt=-s*Math.atan(.4/span)
+          b.box('base',d,x,h-.12,span/2,.2,.05,survey.beam??0x7d8486,0,0,tilt)
+          b.box('steel',d,x,h-.225,span/2,.03,.2,survey.beam??0x848b8c,0,0,tilt)
+        }else{
+          b.box('base',d,center,h-.11,span,.206,.118,survey.beam??0x606367)
+          b.box('steel',d,center,h-.199,span,.034,.216,survey.beam??0x848b8c)
+        }
       }
       const stairBay=!noryangjin&&entrances.some(at=>Math.abs(d-at)<11)
       if(skylight&&!stairBay){
