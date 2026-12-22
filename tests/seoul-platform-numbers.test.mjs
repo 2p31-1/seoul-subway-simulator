@@ -61,5 +61,12 @@ test('Bundang and Shinbundang trains keep to the middle pair between two islands
       }
     }
   }
+  // Both directions share the Bundang island at Wangsimni.
+  for(const dir of [1,-1]){
+    const {plan,tracks}=departure(db,'Kd',dir>0?0:db.Kd.stops.length-1,dir),c=new Course(plan.line,dir,tracks)
+    const st=c.stations.find(s=>s.stop.code==='K210')
+    assert.deepEqual([st.layout,st.siding,st.side],['island',undefined,1])
+    assert.ok(Math.abs(gapAt(c,st.d)-12.4)<.6)
+  }
   for(const id of ['K232','K233','K237','K241','K246','K249','K260','K262','K264','K267'])assert.deepEqual(platforms('Kd',id),['2','3'])
 })

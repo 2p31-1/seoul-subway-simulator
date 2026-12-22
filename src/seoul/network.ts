@@ -257,9 +257,10 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     // outer siding on each side. Yeoju has one shared island.
     if(line.code==='Kh'&&(name==='곤지암'||name==='부발'))siding='inner'
     // The booked OSM ways on these lines are 3 to 9 m apart, so trains keep to
-    // the middle pair and the outer faces are loops. At Wangsimni and
-    // Handaeap the two directions really are an island or more apart.
-    if((line.code==='Kd'||line.code==='Kg')&&siding==='outer'&&labels[j].code!=='K210'&&labels[j].code!=='K251')siding='inner'
+    // the middle pair and the outer faces are loops. At Handaeap the
+    // two directions really are two islands apart. At Wangsimni they share
+    // one island, and the other belongs to Kc.
+    if((line.code==='Kd'||line.code==='Kg')&&siding==='outer'&&labels[j].code!=='K251')siding=labels[j].code==='K210'?undefined:'inner'
     // OSM 416550385/386: Seobinggo's booked tracks use the inner faces.
     // At Wangsimni 848399340 serves Kc. The next island belongs to Kd.
     const seobinggo=river!==undefined&&labels[j].code==='K112'
@@ -290,7 +291,7 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     // Yongsan 3/4 and 5/6 face outwards from their respective track
     // pairs. Platforms 2–3 and 4–5 share islands, 6 has its own side.
     const yongsan=name==='용산'&&line.code.startsWith('K1')&&type!=='서울 급행'
-    const island=jangam||dobongsan||yongsan?false:wangsimni||terminal||line.code==='Kh'&&name==='여주'||line.code==='Kk'&&name==='기흥'||line.code.startsWith('K1')&&(name==='남영'||name==='용산')?true:siding?siding==='outer'||siding==='flank':
+    const island=jangam||dobongsan||yongsan?false:wangsimni||line.code==='Kd'&&labels[j].code==='K210'||terminal||line.code==='Kh'&&name==='여주'||line.code==='Kk'&&name==='기흥'||line.code.startsWith('K1')&&(name==='남영'||name==='용산')?true:siding?siding==='outer'||siding==='flank':
       shape!==undefined?shape===1:sig==='RPR'||sig==='LPL'||sig==='RPPR'?true:sig==='PRRP'?false:line.code==='Km'?name==='구래':islands.has(name)
     const tunnel=outside[j]?0:1
     const limit=outside[j]?line.max:tunnelLimit
