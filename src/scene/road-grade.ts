@@ -65,7 +65,7 @@ export function corrected(rows:number[][]){
 }
 
 type Point={
-  local:boolean,base:number,cap:number,fixed?:number,floor:number,y:number,eased:number,queued:boolean,
+  local:boolean,over?:boolean,base:number,cap:number,fixed?:number,floor:number,y:number,eased:number,queued:boolean,
   links:{to:Point,drop:number}[]
 }
 type Grade={a:number,b:number,upper:boolean,overpass:boolean,roof:number}
@@ -141,6 +141,9 @@ export class RoadGrade{
       // the lane ran across the field above the bore, open to the sky.
       // https://map.kakao.com/?panoid=1202946488&pan=354.6&map_attribute=ROADVIEW
       const gyeongchun=c.line.code.startsWith('Kf')
+      // The Gyeongui and Jungang mains keep to the ground. A road bridge
+      // there spans the tracks unless they stand on a tall viaduct.
+      const level=/^K[cf]/.test(c.line.code)
       const maseok=gyeongchun&&x===31118&&z===-10086&&u===31119&&v===-10112
       if(maseok||gyeongchun&&x>=11310&&x<=11460&&z>=-6188&&z<=-6020){
         const top=roof+(maseok?4:5.65)
@@ -148,7 +151,7 @@ export class RoadGrade{
         last.fixed=Math.max(last.fixed??-Infinity,top)
         first.cap=first.fixed
         last.cap=last.fixed
-      }else if(!gw&&roof>=Math.max(a,b)+(bridge&&!overpass&&!upper?5.5:9.1)){
+      }else if(!gw&&roof>=Math.max(a,b)+(bridge&&!overpass&&!upper?level?10.5:5.5:9.1)){
         // A road under a viaduct must not be promoted onto the tracks.
         first.cap=Math.min(first.cap,roof-9.1)
         last.cap=Math.min(last.cap,roof-9.1)
@@ -156,6 +159,7 @@ export class RoadGrade{
         const floor=roof+(overpass||upper?1.88:.86)
         first.floor=Math.max(first.floor,floor)
         last.floor=Math.max(last.floor,floor)
+        if(level&&bridge)first.over=last.over=true
       }
     }
     if(w>=6||bridge||roof!==-Infinity)first.local=last.local=false
@@ -212,12 +216,15 @@ export class RoadGrade{
       // Local streets contour the hillside. A full arterial fill here
       // creates a false viaduct across every low point in a village.
       p.cap=Math.min(p.cap,Math.max(3,p.base,p.floor)+(p.local?.5:11))
+      if(p.over)p.cap=Math.max(p.cap,p.floor)
     }
     for(let n=0;n<queue.length;n++){
       const p=queue[n]
       p.queued=false
-      for(const {to,drop} of p.links)if(to.cap>p.cap+drop){
-        to.cap=p.cap+drop
+      for(const {to,drop} of p.links){
+        const cap=to.over?Math.max(p.cap+drop,to.floor):p.cap+drop
+        if(to.cap<=cap)continue
+        to.cap=cap
         if(!to.queued){queue.push(to);to.queued=true}
       }
     }

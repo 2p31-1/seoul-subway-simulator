@@ -1,5 +1,8 @@
 import {besideNeighbours,neighbourRoads} from './stations/neighbour.ts'
 import {gayangSiding,gayangGap} from './gayang.ts'
+import {stoneCut} from './stations/pungsan.ts'
+import {gwangunVerge} from './gwangun-verge.ts'
+import {heungseonWood} from './heungseon-wood.ts'
 import {islandPitch,seongsuCell,west,yardCell} from '../seoul/seongsu.ts'
 import {junctionTracks} from './seongsu.ts'
 import {incheonStart,incheonTrack,incheonGap} from './incheon-terminal.ts'
@@ -616,7 +619,7 @@ export function viaduct(b:Batch,a:number,z:number){
       if(joinOpenings(c,d,d+.01,s).length)continue
       const x=s<0?left(d)-2.83:right(d)+2.83
       // The main line comes down to Yeongdeungpo in the open.
-      if(upper>-.8&&!(c.line.code.startsWith('K1')&&yard.stop.code==='139')){
+      if(upper>-.8&&!(c.line.code.startsWith('K1')&&yard.stop.code==='139')&&!stoneCut(c,d)){
         b.box('cement',d,x,(upper-.8)*.5,.38,upper+1.6,span,0x958d82)
         b.box('column',d,x,upper+.45,.46,.78,span,0x777675)
         b.box('steel',d,x,upper+.89,.44,.09,span,0x52565a)
@@ -845,6 +848,8 @@ function trackSpan(b:Batch,a:number,z:number){
     const ys=c.stations.find(st=>st.stop.name==='용산')
     if(ys)for(const d of [ys.d-c.dir*965,ys.d-c.dir*185])if(d>a&&d<z)split.push(d)
   }
+  gwangunVerge(b,a,z)
+  heungseonWood(b,a,z)
   const han=c.track.han
   if(han)for(const d of [han.north,han.south,han.yongsan-c.dir*1100,han.yongsan-c.dir*650,han.yongsan-c.dir*260,han.yongsan-c.dir*180,han.noryangjin+c.dir*460])if(d>a&&d<z)split.push(d)
   const transitions:{d:number,out:number}[]=[]

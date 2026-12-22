@@ -155,7 +155,7 @@ export const sections={
   ivyFence:section([[1.7,0xffffff,'creeper']],0x55653f,5,0,-.42),
   wireFence:section([[1.6,0x5f8068,'mesh']],0x70876f,2.5,0,-.42),
   bars:section([[1.05,0x9a9f9f,'bars']],0x8b9090,2,0,-.2),
-  ivy:section([[2.95,0x4c6732,'vertical']],0x55653f,2.5),
+  ivy:section([[2.95,0xffffff,'creeper']],0x55653f,2.5),
   plank:section([[2.72,0xaca89b,'vertical'],[3.1,0xb7b3a6,'vertical']],0x9b988d,2.5,.2),
   mosaic:section([[1.64,0x85aa70],[2.51,0xc9c7a4],[4.15,0x8fbfc5]],0x50585b,2),
   mesh:section([[2.3,0x899192,'mesh']],0x666f72,2.5),

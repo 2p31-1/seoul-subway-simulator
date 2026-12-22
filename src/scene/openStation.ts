@@ -43,6 +43,7 @@ import {canopies,canopyWires,pairOf,stationRoof,vendors,waitingRoom} from './sta
 import {undercroft} from './stations/undercroft.ts'
 import {neighbourRoads,bridgeSpan,neighbours} from './stations/neighbour.ts'
 import {hallLook,hallVault,hallWings,type HallLook} from './stations/over-halls.ts'
+import {pungsan,stoneWalls} from './stations/pungsan.ts'
 import {sangbong,sangbongFence,sangbongJungang,sangbongIsland,sangbongWells} from './stations/sangbong.ts'
 import {uLineBoard,uLineEave,uLineHall,uLineLift,uLineRoof} from './stations/uline.ts'
 import {hannamHanger,hannamInset,hannamShed,hannamStation} from './stations/hannam.ts'
@@ -555,7 +556,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
       }
     }
     const bays=Math.ceil((z-a)/7.3),pitch=(z-a)/bays
-    let vended=false
+    let vended=false,roomed=false
     for(let i=0;i<bays;i++){
       const d=a+(i+.5)*pitch
       if(!coffers&&!bosan&&!hannam&&!own&&!light&&(noryangjin||belowConcourse(st)||Math.abs(d-access)>5.95)){
@@ -679,8 +680,9 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
       if(b.course.line.code==='Kc'&&['K112','K113','K115'].includes(st.stop.code)&&Math.abs(d+pitch/2-access)>13){
         // Glass waiting room and drink machines, photographed on each
         // platform. Their places along it are estimates.
-        if(i===5)waitingRoom(b,d+pitch/2,center,f,0xa8bcc0)
-        if(i===bays-7)vendors(b,d+pitch/2,center+(fence?fence*(w/2-.75):0),f,fence?-fence:side)
+        // Either gives way to the stairs and takes the next free bay.
+        if(i>=5&&!roomed){waitingRoom(b,d+pitch/2,center,f,0xa8bcc0);roomed=true}
+        else if(i>=bays-7&&!vended){vended=true;vendors(b,d+pitch/2,center+(fence?fence*(w/2-.75):0),f,fence?-fence:side)}
       }
       const mid=d+pitch/2
       // Lit drink machines stand between the columns of Yongsan.
@@ -774,6 +776,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
     stationHouses(b,st,labels)
     neighbours(b,st,f)
     hallWings(b,st,lo,hi)
+    if(pungsan(b.course,st))stoneWalls(b,st,lo,hi)
   }
   else if(light)uLineRoof(b,st,lo,hi,a,z,st.edge,common.beam??0x9aafbe,common.ceiling??0xa2a6a5)
   else if(hannam)hannamShed(b,st,aprons,a,z,f,common.beam??0x8e949c,common.ceiling??0x575250)

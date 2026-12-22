@@ -286,8 +286,10 @@ export function suburbanBank(b:Batch,a:number,z:number,side:number,outer:Axis){
     const face:ProfilePoint[]=[[-.1,-.84],[-.1,.08],[.1,.08],[.1,-13,.64]]
     b.sweep('cement',a,z,face.map(([x,y,k])=>[x*side,y,k]),0xa19f96,2.5,2,curb,
       undefined,false,undefined,0,bankFoot(b,curb))
-    for(const h of [.55,1.13])b.sweep('steel',a,z,[[-.03,h],[.03,h],[.03,h+.055]],0x898983,2,2,curb)
-    for(let d=Math.ceil(a/2.5)*2.5;d<z;d+=2.5)b.box('steel',d,curb(d),.62,.076,1.18,.076,0x727571)
+    // A surveyed screen stands in for the open railing.
+    const screened=verge(b,a,z,side,outer,true)
+    if(!screened)for(const h of [.55,1.13])b.sweep('steel',a,z,[[-.03,h],[.03,h],[.03,h+.055]],0x898983,2,2,curb)
+    if(!screened)for(let d=Math.ceil(a/2.5)*2.5;d<z;d+=2.5)b.box('steel',d,curb(d),.62,.076,1.18,.076,0x727571)
   }
   const shift=spread?(d:number)=>outer(d)+side*1.72*(1-spread(d)):outer
   const shoulder:ProfilePoint[]=[[1.72,-.31,.55],[2.53,-.44],[3.06,-.48],[4.8,-1.64,.56],[5.9,-3.32,.52]]
