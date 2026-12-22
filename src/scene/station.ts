@@ -1686,7 +1686,7 @@ export class Station {
     const {batch:b,a,z,st,c,side,edge,gap,wall,y,floor}=this
     const x=side*(edge+.29)
     for(const d of [a,z]){
-      gateOfTunnel(b,d)
+      gateOfTunnel(b,d,this.hall&&d>this.hall.a-.5&&d<this.hall.z+.5?this.hall.y-.05:undefined)
       const dir=d===z?-1:1
       const endWidth=side>0?gap-edge*2:-wall-edge
       const center=side>0?gap/2:(wall-edge)/2

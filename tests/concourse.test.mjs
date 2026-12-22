@@ -182,10 +182,12 @@ test('colours of halls name real stations once',()=>{
       if(k==='pattern'){assert.ok(['cross','grid','check','patch','dash','strips'].includes(v));continue}
       if(k==='lights'){assert.ok(['panel','along','line','spot'].includes(v));continue}
       if(k==='bench'||k==='tiled'){assert.equal(v,true);continue}
+      if(k==='polish'){assert.equal(v,true);continue}
+      if(k==='band'){assert.equal(v,'none');continue}
       if(k==='tall'){assert.ok(v>2&&v<5);continue}
       if(k==='column'){assert.ok(['round','square'].includes(v));continue}
       if(k==='shell'){assert.ok(['tile','panel'].includes(v));continue}
-      assert.ok(['wall','floor','inlay','post','mate','stripe','ceiling','booth','door','dado','crownColor'].includes(k));if(k!=='booth'||v!=='none')assert.match(v,/^#[0-9a-f]{6}$/)
+      assert.ok(['wall','floor','inlay','post','mate','stripe','ceiling','booth','door','dado','crownColor','guide','counter'].includes(k));if(k!=='booth'||v!=='none')assert.match(v,/^#[0-9a-f]{6}$/)
     }
   }
 })

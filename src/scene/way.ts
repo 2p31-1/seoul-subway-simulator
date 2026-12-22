@@ -850,7 +850,7 @@ function exposedPortal(b:Batch,d:number,out:number,wall:number,left:number,right
     }
   }
 }
-function portal(b:Batch,d:number,narrow:boolean,out=0){
+function portal(b:Batch,d:number,narrow:boolean,out=0,under=Infinity){
   const c=b.course,{roof,side,tubeR,cy}=proportions(c)
   const other=gapAt(c,d)
   if(mountainSection(c,d))return mountainPortal(b,d,narrow?0:other,narrow)
@@ -868,7 +868,8 @@ function portal(b:Batch,d:number,narrow:boolean,out=0){
     b.box('rubber',d-out*.6,wall+other/2,h/2,other,h+1,.12,0x090b0d)
     if(other-wall>1.9)b.box('cement',d,wall+.12,h/2,.3,h+1,.5,0x7f7a74)
   }else if(narrow)b.box('liner',d,other,h/2,Math.max(.1,other),h+1,.45,0x7a736e)
-  b.box('cement',d,(left+right)/2,h+.85,right-left+2*wall+4.5,1.78,.7,0x7a7c78)
+  const top=Math.min(h+1.74,under)
+  b.box('cement',d,(left+right)/2,(h-.04+top)/2,right-left+2*wall+4.5,top-h+.04,.7,0x7a7c78)
   b.box('steel',d,(left+right)/2,h-.11,right-left+2*wall,.15,.18,0x403732)
   if(out&&!narrow&&c.line.code.startsWith('K'))exposedPortal(b,d,out,wall,left,right,h)
   for(const side of [-1,1]){
@@ -1086,8 +1087,9 @@ function trackSpan(b:Batch,a:number,z:number){
     daebangUnderpass(b,a,z)
   }
 }
-export function gateOfTunnel(b:Batch,d:number){
-  if(b.course.tunnel(d))portal(b,d,isTube(b.course,d))
+/** `under` is the floor of a hall that runs on over the end of the platform. */
+export function gateOfTunnel(b:Batch,d:number,under?:number){
+  if(b.course.tunnel(d))portal(b,d,isTube(b.course,d),0,under)
 }
 
 // Beyond the platform ends the loops close on the mains over one level bed,
