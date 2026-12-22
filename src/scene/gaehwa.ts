@@ -577,6 +577,18 @@ function landscape(b:Batch,st:Platform){
       for(const h of [-.34,.51,1.24])block(b,'steel',t+1.625,q,h,.046,.044,3.26,0x538273)
     }
   }
+  // White polytunnels of the farm behind the pines (NRUz2h4sTOs 00:24).
+  // Their number, place and size are estimates.
+  for(const [t,l] of [[196,42],[246,38],[292,34]])for(const q of [-46,-54.5]){
+    const n=8,half=3.2,rise=2.7,at=(i:number,d:number)=>point(d,q+half*Math.cos(PI*i/n),-.66+rise*Math.sin(PI*i/n)**.8)
+    for(let i=0;i<n;i++){
+      b.quad('paint',at(i,t),at(i,t+l),at(i+1,t+l),at(i+1,t),i===0||i===n-1?0x9fa8a2:0xdde3e2)
+      for(const [d,p,r] of [[t,i,i+1],[t+l,i+1,i]]){
+        const foot=point(d,q,-.66)
+        b.quad('paint',at(p,d),at(r,d),foot,foot,0xc6cecb)
+      }
+    }
+  }
   // Alternating tree rows and paved service roads, visible in F3eXA1j1wWw.
   if(b.kit.has('Seoul foliage')){
     // Tall pines stand close together along the farm road, on the side

@@ -66,6 +66,7 @@
 | 기둥 받침 | 모서리가 둥근 크림색 큰 타일 3단, 높이 1.7 m | 사진 추정 |
 | 바닥 | 밝은 화강석, 점자블록은 문 앞에만 | 사진 확인 |
 | 차량기지 반대쪽 | 농로를 따라 촘촘한 소나무 줄 | 영상 확인. 간격 2.9~5.2 m와 높이 5.4~10.1 m는 추정이고, 수형은 공용 나무 모델 |
+| 비닐하우스 | 소나무 줄 뒤 흰 비닐하우스 6동 | 있다는 것은 영상 확인, 자리·크기·수는 추정 |
 | 검수고 | 흰 벽에 띄엄띄엄한 창, 앞쪽의 둥근 관목 | 사진 확인, 창 치수는 추정 |
 
 - 사진: [승강장 2026-06](https://commons.wikimedia.org/wiki/File:20260618_%EA%B0%9C%ED%99%94%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [승강장 2018](https://commons.wikimedia.org/wiki/File:Seoul-metro-line-9-901-Gaehwa-station-platform-20180914-163906.jpg), [지붕](https://m.blog.naver.com/jihwan090428/223934484759), [검수고와 관목](https://m.blog.naver.com/qkrtmdwns0x/222690995640), [소나무 줄 영상](https://www.youtube.com/watch?v=NRUz2h4sTOs&t=6s)
