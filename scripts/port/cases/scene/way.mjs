@@ -67,8 +67,12 @@ const run=(route,dir,from,code)=>async()=>{
   if(code){c=new Course({...c.line,code},c.dir,{[code]:[c.track,c.track]});input=courseInput(c)}
   const probe=[],list=code?tunnels(c):cells(c),output=[]
   for(let d=-100;d<c.length+100;d+=c.length/400)probe.push(gapAt(c,d),sidingAt(c,d),outerAxis(c,d,-1),outerAxis(c,d,1),+isTube(c,d))
-  // 자갈의 사진은 처음 쓸 때 불러온다. 그림이 들어온 뒤의 재질 값을 적도록 한 칸을 먼저 지어 본다.
-  if(!kit.has('track-ballast')){trackSection(c,kit,list[0]*60,list[0]*60+60).dispose();await new Promise(r=>setTimeout(r,0))}
+  // 자갈의 사진은 처음 쓸 때 불러온다. 그림이 들어온 뒤의 재질 값을 적도록 자갈이 나오는 칸까지 먼저 지어 본다.
+  for(const k of list){
+    if(kit.has('track-ballast'))break
+    trackSection(c,kit,k*60,k*60+60).dispose()
+  }
+  await new Promise(r=>setTimeout(r,0))
   const build=k=>{
     // 인스턴스가 하나도 없는 메시는 이식 코드가 만들지 않는다.
     const b=trackSection(c,kit,k*60,(k+1)*60),list=draws(b.group).filter(m=>m.instances?.length!==0)
