@@ -678,7 +678,7 @@
   {"route":"K7","id":"730","dir":1,"postColor":"#ccc3ae","floor":"#afa18c"},
   {"route":"K7","id":"731","dir":1,"ceiling":"#ddcba6"},
   {"route":"K7","id":"732","dir":-1,"tile":"#eceae6"},
-  {"route":"K7","id":"732","dir":1,"ceiling":"#a1a34f"},
+  {"route":"K7","id":"732","dir":1,"ceiling":"#a9bd88"},
   {"route":"K7","id":"733","dir":1,"bench":"#70422e"},
   {"route":"K7","id":"734","dir":1,"tile":"#ece4de"},
   {"route":"K7","id":"735","dir":-1,"bench":"#af5827"},
