@@ -64,8 +64,8 @@ import {viaductHouse,viaductStorey} from './stations/viaduct-house.ts'
 import {sinchonCeiling,sinchonHall,sinchonStation} from './stations/sinchon.ts'
 import {canopies,canopyWires,pairOf,stationRoof,vendors,waitingRoom} from './stations/canopies.ts'
 import {undercroft} from './stations/undercroft.ts'
-import {neighbours} from './stations/neighbour.ts'
-import {sangbong,sangbongIsland,sangbongWells} from './stations/sangbong.ts'
+import {bridgeSpan,neighbours} from './stations/neighbour.ts'
+import {sangbong,sangbongFence,sangbongJungang,sangbongIsland,sangbongWells} from './stations/sangbong.ts'
 import {uLineEave,uLineHall,uLineRoof} from './stations/uline.ts'
 import {hannamHanger,hannamInset,hannamShed,hannamStation} from './stations/hannam.ts'
 
@@ -88,7 +88,8 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
   // At a four-track station the two faces of each island serve the
   // same direction. Read the sign for the physical road behind the glass.
   const paired=!!labels.nineLocalHeader
-  const other=paired?edge>gapAt(b.course,st.d)/2:s!==st.side
+  // The refuge track behind platform 2 at Sangbong runs the same way.
+  const other=paired?edge>gapAt(b.course,st.d)/2:sangbongJungang(b.course.line.code,st.stop.code)?edge>0:s!==st.side
   const rapid=paired&&s===(other?1:-1)
   const band=rapid?labels.nineExpressBand:labels.nineLocalBand
   const header=paired?other?
@@ -504,6 +505,8 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
       b.sweep('base',a,z,[[x,f+.08],[x,f+2.32],[q,f+2.32],[q,f+.08]],0x6d5444,2)
       for(let y=f+.27;y<f+2.3;y+=.19)b.sweep('base',a,z,[[q-fence*.006,y],[q-fence*.006,y+.022]],0x3a2c24)
       for(let d=a;d<=z;d+=2.45)b.box('paint',d,q-fence*.02,f+1.2,.07,2.4,.09,0x4a3a31)
+    }else if(fence&&sangbongJungang(b.course.line.code,st.stop.code)){
+      sangbongFence(b,a,z,fence<0?left:right,fence,f)
     }else if(fence&&(galmae||cheonmasan)){
       // Galmae (2013) and Cheonmasan (2014), docs/photo-audit/northeast.md.
       // Both have a clear aisle. Only Galmae continues across the tracks.
@@ -882,7 +885,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
     const crossed=hasCrossing(b.course.line.code,st.stop.code)
     canopies(b,st,aprons,a,z,f,access,!belowConcourse(st)||crossed&&st.stop.code==='K119')
     if(crossed)stationCrossing(b,st,lo,hi,a,z,hall,access,f)
-    else if(!belowConcourse(st))overpass(b,hall,lo,hi,fascia,false)
+    else if(!belowConcourse(st))overpass(b,hall,...bridgeSpan(b.course,st,lo,hi),fascia,false)
     stationHouses(b,st,labels)
     neighbours(b,st,f)
   }

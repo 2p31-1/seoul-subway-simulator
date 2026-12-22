@@ -1,6 +1,6 @@
 import {cutting,openBankAt} from './open-bank.ts'
 import {walledCut} from './stations/sindun.ts'
-import {neighbourRoads} from './stations/neighbour.ts'
+import {besideNeighbours,neighbourRoads} from './stations/neighbour.ts'
 import {depotOpenings,serviceWalk} from './stations/everline-yard.ts'
 import {splitSide} from './split-side.ts'
 import {gayangSiding,gayangGap} from './gayang.ts'
@@ -714,7 +714,7 @@ export function viaduct(b:Batch,a:number,z:number){
       const q=side*2.69
       b.sweep('cement',a,z,[[q-.22,-.42],[q-.22,-.19],[q+.22,-.19],[q+.22,-.42]],0xb5afa1,1,2,x0)
       interval(a,z,1.54,d=>b.box('base',d,x0(d)+q,-.18,.44,.025,.021,0x413e36))
-      for(const [a1,z1] of standing(c,side,a,z)){
+      for(const [a1,z1] of standing(c,side,a,z).flatMap(([u,v])=>besideNeighbours(c,u,v,d=>x0(d)+side*fenceOffset))){
         interval(a1,z1,3.2,d=>b.box('steel',d,x0(d)+side*fenceOffset,-.52,.07,2.11,.07,0x767971))
         for(const y of [-.44,.03,.48]){
           const x=side*fenceOffset

@@ -46,6 +46,7 @@ import {maglevFloor,maglevStop} from './stations/maglev.ts'
 import {guroAprons} from './guro-station.ts'
 import {guroStation} from './guro-yard.ts'
 import {geumjeongAprons} from './geumjeong.ts'
+import {sangbongAprons,sangbongJungang} from './stations/sangbong.ts'
 import {expressFence,gyeonginAprons,gyeonginBed} from './gyeongin-station.ts'
 import {sindorimAprons} from './sindorim.ts'
 import {yongsanAprons} from './han.ts'
@@ -180,6 +181,8 @@ export class Station {
     if(this.loop)this.customAprons=this.loop.aprons
     if(this.gayang)this.customAprons=gayangAprons(st,gapAt(c,st.d),sidingAt(c,st.d))
     if(this.gyeongin)this.customAprons=gyeonginAprons(st,gapAt(c,st.d),sidingAt(c,st.d))
+    const sangbong=sangbongJungang(c.line.code,st.stop.code)
+    if(sangbong)this.customAprons=sangbongAprons(c,st,gapAt(c,st.d))
     if(st.stop.name==='금정'&&st.layout==='twin')this.customAprons=geumjeongAprons(c,st,this.gap)
     if(st.stop.name==='노량진'&&c.track.han)this.customAprons=noryangjinAprons(c,st)
     if(st.stop.name==='용산'&&c.track.han&&c.track.han.road!=='main')this.customAprons=yongsanAprons(c,st)
@@ -197,7 +200,7 @@ export class Station {
     // train. Reversing the course exchanges both the near and far faces.
     // On paired islands the two faces of the first island serve one
     // direction. The Eungam loop runs in the same direction on both trips.
-    const split=(!this.customAprons||!!this.loop)&&(!st.siding||st.siding==='through'||this.mixed)&&
+    const split=(!this.customAprons||!!this.loop||sangbong)&&(!st.siding||st.siding==='through'||this.mixed)&&
       (st.layout==='side'&&st.side<0||st.layout==='island'&&st.side>0)
     const paired=(st.siding==='outer'||st.siding==='middle')&&st.side>0&&(!this.customAprons||this.gyeongin)
     const loop=c.line.code==='K6'&&st.i>0&&st.i<6
@@ -217,6 +220,9 @@ export class Station {
     if(splitSide(c.line.code,st.stop.code)){
       this.wall=Math.min(-2.48,this.customAprons![0].left)
       this.farWall=Math.max(this.gap+2.48,this.customAprons![1].right)
+    }
+    if(sangbong){
+      this.wall=this.customAprons![0].left;this.farWall=this.customAprons![1].right
     }
     if(c.line.code==='K7'&&st.stop.code==='709'){
       const edge=st.edge+(st.width||3.2)

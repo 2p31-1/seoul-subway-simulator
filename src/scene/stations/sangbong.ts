@@ -1,4 +1,5 @@
 import type {Course,Platform} from '../../course.ts'
+import type {Apron} from '../openStation.ts'
 import {PI,type Batch,type ProfilePoint} from '../geometry.ts'
 import {platformEnd} from '../turnout.ts'
 import {underpassDrop,underpassSteps} from '../platform-access.ts'
@@ -8,6 +9,33 @@ import {underpassDrop,underpassSteps} from '../platform-access.ts'
 // (docs/seoul-station-survey.md). Lengths and places along the platform are
 // estimates.
 export const sangbong=(line:string,code:string)=>line.startsWith('Kf')&&code==='K120'
+
+// Platforms 1 and 2 of the Gyeongui–Jungang Line. Platform 2 is an island with
+// the refuge track (No. 3) at its back, 12.2 m from the main line. Platform 1
+// is a side platform. Widths are estimates from the mapped track centres.
+export const sangbongJungang=(line:string,code:string)=>line==='Kc'&&code==='K120'
+export function sangbongAprons(c:Course,st:Platform,gap:number):Apron[]{
+  const e=st.edge,island=12.2-e,single=e+5.8
+  return c.dir>0?
+    [{left:-island,right:-e,fence:0},{left:gap+e,right:gap+single,fence:1}]:
+    [{left:-single,right:-e,fence:-1},{left:gap+e,right:gap+island,fence:0}]
+}
+/** Upright bars with a ribbed metal sheet leaning over the platform. */
+export function sangbongFence(b:Batch,a:number,z:number,x:number,s:number,f:number){
+  b.sweep('cement',a,z,[[x,-1.3,.5],[x,f+.12],[x-s*.16,f+.12],[x-s*.16,f]],0x9b9c98,2)
+  const low=f+1.3,high=f+2.2,lean=.5
+  for(const h of [f+.2,low])b.sweep('steel',a,z,[[x,h],[x,h+.05],[x-s*.05,h+.05]],0x9aa0a3)
+  const sheet:ProfilePoint[]=[[x,low+.05],[x-s*lean,high]]
+  b.sweep('paint',a,z,sheet,0xc3c8c8,2);b.sweep('paint',a,z,[sheet[1],sheet[0]],0xe6e9e8,2)
+  b.sweep('steel',a,z,[[x-s*lean,high-.05],[x-s*lean,high+.03],[x-s*(lean-.05),high+.03]],0xb9bdbd)
+  for(let d=a;d<z;d+=2.4)b.box('steel',d,x,f+.68,.08,1.3,.07,0x8f9699)
+  for(let d=a+.16;d<z;d+=.16)
+    b.quad('steel',b.coord(d-.014,x,f+.22),b.coord(d+.014,x,f+.22),b.coord(d+.014,x,low),b.coord(d-.014,x,low),0xb4b9bb)
+  for(let d=a+.3;d<z;d+=.3){
+    const p=(o:number,t:number)=>b.coord(d+o,x-s*(lean*t+.012),low+.05+(high-low-.05)*t)
+    b.quad('steel',p(-.018,0),p(.018,0),p(.018,1),p(-.018,1),0xb7bdbd)
+  }
+}
 
 export type Well={d:number,half:number,dir:number,moving:boolean}
 /** Openings in the platform. `dir` points down the flight. */
@@ -119,7 +147,8 @@ function shop(b:Batch,d:number,x:number,f:number,side:number){
 }
 
 // Drink machines in a red cabinet with a rounded top.
-function kiosk(b:Batch,d:number,x:number,f:number){
+/** Red Gyeongchun Line stand with drink machines on both faces. */
+export function kiosk(b:Batch,d:number,x:number,f:number){
   const w=1.7,l=4.6
   b.sweep('paint',d-l/2,d+l/2,[[x-w/2,f],[x-w/2,f+1.95],[x-w/2+.2,f+2.2],[x+w/2-.2,f+2.2],[x+w/2,f+1.95],[x+w/2,f]],0xb3262a)
   for(const s of [-1,1]){
