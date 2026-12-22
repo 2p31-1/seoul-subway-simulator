@@ -43,13 +43,15 @@ export function elevated(c:Course,st:Platform):Elevated|undefined{
   return c.line.code==='K2'?finishes[st.stop.code]:undefined
 }
 
-// Hanyang University, Seongsu and Konkuk University have shells of their
-// own but share the floor and signs. Seongsu's door heads are bare metal.
+// Hanyang University, Seongsu, Konkuk University, Yongdap and Sindap have
+// shells of their own but share the floor and signs. Seongsu's door heads are bare metal.
 type Look=Pick<Elevated,'floor'|'paving'|'border'|'gates'>&{bare?:boolean}
 const others:Record<string,Look>={
   '209':{floor:'terrazzo',paving:0xb3a99c},
   '211':{floor:'terrazzo',paving:0xbcae9b,bare:true},
-  '212':{floor:'terrazzo',paving:0xaeaaa2}
+  '212':{floor:'terrazzo',paving:0xaeaaa2},
+  '211-1':{floor:'terrazzo',paving:0xafb1b1},
+  '211-2':{floor:'terrazzo',paving:0x9d9a95}
 }
 export function lineTwoLook(c:Course,st:Platform):Look|undefined{
   return elevated(c,st)??(/^K2S?$/.test(c.line.code)?others[st.stop.code]:undefined)

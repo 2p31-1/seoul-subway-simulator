@@ -154,7 +154,7 @@ export function hanyangSeoul(b:Batch,st:Platform,lo:number,hi:number,f:number){
     if((t+st.half)%5)continue
     b.box('paint',at(t),mid,3.1,.34,6.96,.4,0x666c68)
     b.box('cement',at(t),mid,6.21,.92,.73,.85,0xaba99f)
-    for(const x of [west,east])b.box('cement',at(t),x,2.91,.35,7.4,.41,0xb9b8ae)
+    for(const x of [west,east])b.box('cement',at(t),x,2.91,.29,7.4,.41,0xb9b8ae)
   }
   for(const x of [west,east]){
     const s=x===west?dir:-dir

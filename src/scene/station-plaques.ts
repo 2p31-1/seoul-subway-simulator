@@ -326,7 +326,7 @@ function greenPlaque(stop:Stop):Panel{
 // Physical dimensions are estimated from wall tiles and neighbouring
 // fittings. Panels without a steel edge use the canvas silhouette.
 export function stationPlaque(line:Line,st:Platform):Panel|undefined{
-  if(st.outside)return line.code==='K2'?elevatedPlaque(st.stop):undefined
+  if(st.outside)return /^K2S?$/.test(line.code)?elevatedPlaque(st.stop):undefined
   if(/^K[568]/.test(line.code)&&wings[st.stop.code])return wing(st.stop)
   if(line.code==='K2'&&['208','216','221'].includes(st.stop.code))return greenPlaque(st.stop)
   switch(line.code+'-'+st.stop.code){
