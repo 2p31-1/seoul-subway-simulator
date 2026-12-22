@@ -71,6 +71,7 @@ pub mod korean_cafes;
 pub mod korean_signs;
 pub mod korean_stalls;
 pub mod land;
+pub mod line1_lineside;
 pub mod magok;
 pub mod materials;
 pub mod mountain_tunnel;

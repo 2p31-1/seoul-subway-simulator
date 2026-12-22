@@ -270,6 +270,7 @@ mod tests {
                     ground: Some(Box::new(move |x, z| base + 4. * js::sin(x * 0.031 + z * 0.017))),
                     planting_clear: Box::new(|x, z, w| js::sin(x * 0.05) * js::cos(z * 0.07) * 20. + 14. > w),
                     rail_pier_clear: Some(Box::new(|x, _, w| js::sin(x * 0.02) * 9. + 6. > w)),
+                    water: None,
                     joins: None,
                 });
                 let b = Batch::new(c, &kit, "");

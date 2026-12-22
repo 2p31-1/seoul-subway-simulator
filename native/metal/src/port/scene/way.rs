@@ -22,6 +22,7 @@ use super::jungang::jungang_viaduct;
 use super::mountain_tunnel::{mountain_lining, mountain_portal, mountain_section};
 use super::namwirye::namwirye_approach;
 use super::daebang::daebang_underpass;
+use super::line1_lineside::line1_lineside;
 use super::noryangjin_market::noryangjin_market;
 use super::oryu_yard::{oryu_limits, oryu_section, oryu_yard};
 use super::rail_ground::{
@@ -32,6 +33,7 @@ use super::seongsu::junction_tracks;
 use super::seoul_tunnel::{
     bore_at, bore_portal, bore_spacing, early_bores, line_nine_arch, line_nine_shield, saetgang_cuts, saetgang_portal, seoul_tunnel,
 };
+use super::stations::line2_rails::{DANGSAN_RAIL, JAMSIL_RAIL, pickets};
 use super::terminal_markers::terminal_markers;
 use super::tunnel_cover::tunnel_cover;
 use super::turnout::{Axis, platform_end, platform_reach, rail_centre, swap_length, switches, turnout_end};
@@ -1914,6 +1916,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64) -> Option<Lamps> {
     let lamps = wayside(b, a, z);
     terminal_markers(b, a, z);
     oryu_yard(b, a, z);
+    line1_lineside(b, a, z);
     yongsan_flyover(b, a, z);
     yongsan_north_yard(b, a, z);
     if c.track.han.is_some() {
@@ -2254,17 +2257,35 @@ fn metro_viaduct(b: &Batch, a: f64, z: f64) {
         );
         interval(a, z, 1.6, &mut |d, _| b.box_(Mat::RUBBER, d, walk, 0.058, 0.81, 0.01, 0.025, 0x403d32), 0.);
         let acoustic = !jamsil && dangsan_wall(b, a, z, side, &|_| track);
-        let sidewall = (if acoustic { 0.28 } else { (if code == "K7" { 0.61 } else { (if dongjak { 0.44 } else { 0.82 }) }) });
+        let open = if code != "K2" || acoustic {
+            None
+        } else if !jamsil {
+            Some(&DANGSAN_RAIL)
+        } else if side * c.layout_sign(mid) * c.dir > 0. {
+            Some(&JAMSIL_RAIL)
+        } else {
+            None
+        };
+        let sidewall = match open {
+            _ if acoustic => 0.28,
+            Some(rail) => js::max(-0.2, rail.from),
+            None if code == "K7" => 0.61,
+            None if dongjak => 0.44,
+            None => 0.82,
+        };
         b.sweep(
             Mat::PAINT,
             a,
             z,
             &[P(x - 0.084, -0.58), P(x - 0.084, sidewall), P(x + 0.084, sidewall), P(x + 0.084, -0.58)],
-            blue,
+            open.map_or(blue, |rail| rail.color),
             1.37,
             3.2,
         );
-        for y in if acoustic { vec![] } else { vec![sidewall + 0.1, sidewall + 0.36] } {
+        if let Some(rail) = open {
+            pickets(b, a, z, x, rail);
+        }
+        for y in if acoustic || open.is_some() { vec![] } else { vec![sidewall + 0.1, sidewall + 0.36] } {
             b.sweep(
                 Mat::STEEL,
                 a,
@@ -2275,7 +2296,7 @@ fn metro_viaduct(b: &Batch, a: f64, z: f64) {
                 3.2,
             );
         }
-        if !acoustic {
+        if !acoustic && open.is_none() {
             interval(a, z, 2.56, &mut |d, _| b.box_(Mat::STEEL, d, x, sidewall + 0.18, 0.067, 0.44, 0.065, 0x6f7a7b), 0.);
         }
         if covered {
@@ -2395,6 +2416,7 @@ mod tests {
                     planting_clear: Box::new(|x, z, w| (x * 7.3 + z * 3.1).abs() % 5. > w * 0.5),
                     ground: Some(Box::new(|x, z| 8. + 6. * js::sin(x * 0.01) * js::cos(z * 0.013))),
                     rail_pier_clear: Some(Box::new(|x, z, _| ((x / 9.).floor().abs() + (z / 7.).floor().abs()) % 3. != 0.)),
+                    water: None,
                     joins: None,
                 },
             );
