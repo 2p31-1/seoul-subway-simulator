@@ -21,11 +21,12 @@ import {uLineHall,uLineMarks,uLineSeats} from './stations/uline.ts'
 import {uiBench,uiFascia,uiHydrant,uiLamps,uiMarks,uiStairs} from './stations/ui.ts'
 import {nineConcourse,nineFinish,nineStation} from './nine-station.ts'
 import {fitStation,fitting,type Fit} from './stations/fitout.ts'
-import {incheon1Interior,incheon1Underground} from './stations/incheon1-underground.ts'
+import {block} from './stations/incheon1-islands.ts'
+import {incheon1Bank,incheon1Interior,incheon1Underground} from './stations/incheon1-underground.ts'
 import {shutScreens} from './stations/incheon1-islands.ts'
-import {incheon2Interior,incheon2Underground} from './stations/incheon2-underground.ts'
+import {aisle,bankFlight,incheon2Interior,incheon2Underground} from './stations/incheon2-underground.ts'
 import {barEdge,barFence} from './stations/seohae.ts'
-import {seohaeInterior,seohaeUnderground} from './stations/seohae-underground.ts'
+import {seohaeBank,seohaeInterior,seohaeUnderground} from './stations/seohae-underground.ts'
 import {gayangStation,gayangAprons,gayangDoors,updateGayang} from './gayang.ts'
 import {gimpoTransfer} from './gimpo-transfer.ts'
 import {incheonTerminal} from './incheon-terminal.ts'
@@ -249,7 +250,13 @@ export class Station {
     if(this.finish&&!this.outdoor&&!this.stacked&&!this.nine&&!this.gayang&&!this.customAprons&&!this.gangnam&&!this.fit&&!this.loop&&!this.mixed&&!this.openStairs&&c.line.code!=='Kl'&&
       (!st.siding||st.siding==='through')&&st.half>28&&!konkuk(c,st)&&!['709','142','728'].includes(st.stop.code)){
       const {floor,y,wall,farWall,stairAxis:low,stairWidth:width}=this
-      this.hall=planHall(st,floor,y,wall,farWall,(st.side>0?[low]:[low,wall+farWall-low]).map(x=>flight(st.d-9.5,x,width,y-floor)))
+      if(this.fitted){
+        // The hall takes the bank of stairs which climbs along the track.
+        const bank=st.d+(c.line.code==='Ka'?incheon1Bank:seohaeBank),mid=(wall+farWall)/2
+        const near=(wall-st.edge-aisle)/2,wide=st.side>0?block:-st.edge-aisle-wall
+        const stairs=(st.side>0?[mid]:[near,wall+farWall-near]).map(x=>bankFlight(bank,x,wide))
+        this.hall=planHall(st,floor,y,wall,farWall,stairs.map(s=>s.flight),stairs[0])
+      }else this.hall=planHall(st,floor,y,wall,farWall,(st.side>0?[low]:[low,wall+farWall-low]).map(x=>flight(st.d-9.5,x,width,y-floor)))
     }
     const structure=new PlatformBatch(c,kit,'Station / '+st.stop.name)
     this.batch=structure

@@ -1,10 +1,11 @@
 import type {Platform} from '../../course.ts'
 import {HALF,PI,tint,type Batch} from '../geometry.ts'
 import type {Apron} from '../openStation.ts'
+import {stationHall} from '../concourse.ts'
 import {platformDetails} from '../platform-details.ts'
 import {stationSurvey} from '../station-survey.ts'
 import type {signs} from '../signs.ts'
-import {access,hood,lid,type X} from './incheon2-underground.ts'
+import {access,hallSill,hood,lid,type X} from './incheon2-underground.ts'
 import {band,seat,stone} from './incheon2.ts'
 
 type Labels=ReturnType<typeof signs>
@@ -121,7 +122,7 @@ export function fitOut(b:Batch,st:Platform,aprons:Apron[],labels:Labels,
     else hood(b,a,z,x,f,roof,y,{},white)
     ceiling(b,plan,x,width,roof,pale,style.hood,at,run,span,bays,end,beside)
     for(const k of [-1,1])access(b,x,width,f,roof,upper,t=>at(k*(bank+t)),
-      (from,to,draw)=>run(k*(bank+from),k*(bank+to),draw),white,dir*k)
+      (from,to,draw)=>run(k*(bank+from),k*(bank+to),draw),white,dir*k,false,false,dir*k>0&&stationHall(st)?hallSill(f):upper)
     pavement(b,plan,x,width,f,at,run,span,end,beside,bank)
     if(plan.posts)posts(b,plan.posts,x,f,roof,at,end,beside)
 

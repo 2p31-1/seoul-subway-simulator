@@ -1,11 +1,12 @@
 import type {Platform} from '../../course.ts'
 import {HALF,PI,tint,type Batch} from '../geometry.ts'
 import type {Apron} from '../openStation.ts'
+import {stationHall} from '../concourse.ts'
 import {platformDetails} from '../platform-details.ts'
 import {stationSurvey} from '../station-survey.ts'
 import type {signs} from '../signs.ts'
 import {ceiling,flat,mouth,pavement,posts,type Plan,type Style} from './fit-out.ts'
-import {access,aisle,hood,lid,type X} from './incheon2-underground.ts'
+import {access,hallSill,aisle,hood,lid,type X} from './incheon2-underground.ts'
 import {stone} from './incheon2.ts'
 
 // Incheon Line 1 has an island at Jakjeon, Sinyeonsu and Dongmak, and two
@@ -14,7 +15,7 @@ import {stone} from './incheon2.ts'
 // and benches keep to that row, and screen doors line both edges.
 // Photographs are listed in docs/seoul-underground-platforms.md. Dimensions
 // and the plan of the stairs are estimates.
-const block=3.3
+export const block=3.3
 export function islands(b:Batch,st:Platform,aprons:Apron[],labels:ReturnType<typeof signs>,
   a:number,z:number,f:number,y:number,plan:Plan,style:Style){
   const {dir,line}=b.course,{bank}=style,old=style.hood==='tubes'
@@ -79,7 +80,7 @@ export function islands(b:Batch,st:Platform,aprons:Apron[],labels:ReturnType<typ
     }
     const middle:X=u=>mid+u-aisle-block/2
     for(const k of [-1,1])access(b,middle,aisle+block,f,roof,upper,t=>at(k*(bank+t)),
-      (from,to,draw)=>run(k*(bank+from),k*(bank+to),draw),white,dir*k,true)
+      (from,to,draw)=>run(k*(bank+from),k*(bank+to),draw),white,dir*k,true,false,dir*k>0&&stationHall(st)?hallSill(f):upper)
     if(plan.posts)posts(b,plan.posts,u=>mid+u,f,roof,at,end,beside,0)
 
     for(const t of [-12.6,12.6]){

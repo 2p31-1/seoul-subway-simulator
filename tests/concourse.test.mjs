@@ -8,6 +8,7 @@ import {Station} from '../src/scene/station.ts'
 import {Passages} from '../src/scene/passages.ts'
 import {Batch} from '../src/scene/geometry.ts'
 import {buildHall,buried,exitNumbers,mouthRun,mouthWidth,stationHall} from '../src/scene/concourse.ts'
+import {platformExits} from '../src/scene/platform-access.ts'
 
 const net=seoulNetwork(db)
 function visit(route,name,dir,cover=20){
@@ -33,6 +34,31 @@ test('side platforms get two flights into the hall and islands one, both ways',(
     for(const x of hall.mouths)assert.ok(x-mouthWidth/2>hall.left+.3&&x+mouthWidth/2<hall.right-.3)
     assert.ok(hall.mouths[1]-hall.mouths[0]>mouthWidth+.3)
     assert.ok(Math.abs(hall.z-st.d)<st.half+30)
+  }
+})
+test('Incheon Line 1 and the Seohae Line lead up their own stairs into the hall',()=>{
+  for(const dir of [1,-1])for(const [route,name,flights] of [['Ka','경인교대입구',2],['Ka','신연수',1],['Ka','검단호수공원',2],['Ki','신현',2]]){
+    const {hall,st,m,course}=visit(route,name,dir),{batch:b}=m,flat=[]
+    b.add=b.quad=()=>{}
+    b.sweep=(key,a,z,p)=>{if(p.length===2&&Math.abs(p[0][1]-p[1][1])<1e-6&&p[0][1]>m.floor+3.8)flat.push({key,a,z,l:Math.min(p[0][0],p[1][0]),r:Math.max(p[0][0],p[1][0]),h:p[0][1]})}
+    m.platform();m.furniture();m.canopy();b.registerExits(st,m.gap,m.aprons)
+    const own=platformExits(course,st)
+    assert.equal(hall.flights.length,flights,name)
+    const {well:[from,to],moving:[back,end]}=hall
+    // Only the platform next to the train counts its ways out.
+    for(const f of hall.flights.slice(0,1)){
+      // The last tread of the platform stairs is the edge of the hall.
+      const x=f.x*course.layoutSign(f.d),way=own.find(e=>Math.abs(e.x-x)<.1&&e.endD>e.d&&Math.abs(e.endD-to)<.05)
+      assert.ok(way,name+' '+dir+' '+own.map(e=>[e.x,e.d-st.d,e.endD-st.d].map(v=>v.toFixed(2))))
+      assert.ok(Math.abs(way.endY-hall.y)<.12,name+' '+(way.endY-hall.y))
+    }
+    assert.ok(from<to&&to<back-1.5&&back<end&&end<hall.gate-5)
+    assert.ok(hall.y>m.y+.2)
+    // Nothing of the platform closes the openings below the hall.
+    for(const f of hall.flights)for(const s of flat)
+      assert.ok(s.z<=from+.01||s.a>=end-.01||s.r<=f.x-f.width/2+.05||s.l>=f.x+f.width/2-.05||s.key==='granite',name+' '+s.key+' '+s.h)
+    // The other bank still leads to the street.
+    assert.ok(own.some(e=>e.endD<hall.a),name)
   }
 })
 test('one pair of flights at a Line 9 station leads on to a hall, both ways',()=>{
