@@ -5,6 +5,7 @@ import {cheongdamRoad} from './cheongdam.ts'
 import {banghwaDeck} from './magok.ts'
 import {metroDeckLevel} from './seoul-bridges.ts'
 import {donghoApproach,hallimLevel,hanDeckFloor} from './han-crossings.ts'
+import {gyeyangOverpass} from './arex-road.ts'
 import {gyeongwonOverpass} from './gyeongwon-road.ts'
 import {oksuRoadLevel} from './oksu-bank.ts'
 import {ttukseomRoadLevel} from './ttukseom.ts'
@@ -130,7 +131,7 @@ export class RoadGrade{
       return y
     }
     const a=initialLevel(first,0,x,z),b=initialLevel(last,1,u,v)
-    const gw=gyeongwonOverpass(c,r)
+    const gyeyang=gyeyangOverpass(c,r),gw=gyeyang||gyeongwonOverpass(c,r)
     const overpass=!!bridge&&(deck===2||gw)
     if(roof!==-Infinity){
       // The wide street and its side roads east of Sinnae run over a
@@ -153,7 +154,7 @@ export class RoadGrade{
         first.cap=Math.min(first.cap,roof-9.1)
         last.cap=Math.min(last.cap,roof-9.1)
       }else if(bridge||Math.min(a,b)>=roof){
-        const floor=roof+(overpass||upper?1.88:.86)
+        const floor=roof+(gyeyang?4.2:overpass||upper?1.88:.86)
         first.floor=Math.max(first.floor,floor)
         last.floor=Math.max(last.floor,floor)
       }
