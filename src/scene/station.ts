@@ -51,6 +51,8 @@ const landmarks:Record<string,number[]>={
   T09:[0xcdd7d9,0x1f94c1,0x475667,0x848890],
   A18:[0xe8d6c8,0xa73b36,0x46201b,0x785c51]
 }
+// Photos of these side platforms show a single tactile line, by the doors.
+const oneGuide=(route:string,id:string)=>route.startsWith('Kj')||/^KcS?$/.test(route)&&(id==='K111'||id==='K113')
 export class Station {
   batch:Batch
   slideA:Batch
@@ -290,7 +292,7 @@ export class Station {
           b.box('rubber',d,x-s*.13,f+.012,.18,.012,.055,0x292f31)
         }
       }
-      if(!this.nine&&!this.gayang&&!dangsan&&!geumjeong&&!detail.forest&&(left===wall||right===farWall)){
+      if(!this.nine&&!this.gayang&&!dangsan&&!geumjeong&&!detail.forest&&!oneGuide(this.c.line.code,st.stop.code)&&(left===wall||right===farWall)){
         const x=left===wall?left+1.45:right-1.45
         b.sweep('ribs',a,z,[[x-.15,f+.009],[x+.15,f+.009]],0xfbd484,.3)
       }

@@ -27,7 +27,7 @@ export function gyeongwonAccess(c:Course,st:Platform){
   return st.d+c.dir*(st.stop.code==='K112'?88:st.stop.code==='K115'?78:0)
 }
 
-function board(b:Batch,text:string,sub:string){
+export function board(b:Batch,text:string,sub:string){
   const k='Gyeongwon station '+text
   if(typeof document==='undefined')return k
   if(!b.kit.has(k))b.kit.sign(k,canvasMap(640,132,(g,w,h)=>{

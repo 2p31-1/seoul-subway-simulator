@@ -137,6 +137,9 @@ export const sections={
     [3.38,0xabbcb6,'vertical'],[4.3,0xb9ca8d,'vertical']],0x889488,2.5),
   pastel:section([[1.1,0x95bcca],[1.93,0xbaca8e],[2.76,0xd1d8c1],[3.55,0x75a880]],0x718076,2.5,.29),
   meadow:section([[1.74,0x97bf78,'vertical'],[2.65,0xabc3b7,'glass'],[3.56,0xabc3b7,'glass'],[3.87,0x9abd76]],0x658069,2.5),
+  greenBand:section([[1.62,0xb4bab5],[2.18,0x82cb88],[3.05,0xbcc1bb]],0x9aa29d,2.5),
+  ivy:section([[2.95,0x4c6732,'vertical']],0x55653f,2.5),
+  plank:section([[2.72,0xaca89b,'vertical'],[3.1,0xb7b3a6,'vertical']],0x9b988d,2.5,.2),
   mosaic:section([[1.64,0x85aa70],[2.51,0xc9c7a4],[4.15,0x8fbfc5]],0x50585b,2),
   mesh:section([[2.3,0x899192,'mesh']],0x666f72,2.5),
   greenMesh:section([[2.3,0x588369,'mesh']],0x466750,2.5)
