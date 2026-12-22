@@ -68,6 +68,8 @@ export type Fit={
   columns?:{r:number,pitch:number,color:number,u?:number,base?:number,style?:'steel'|'rings'|'clay'|'tiled',
     /** Colour of the columns next to the stairs, and columns without a station plate. */
     exit?:number,bare?:boolean,mosaic?:boolean,
+    /** Colour of every second column on an island, with timber benches between them. */
+    other?:number,
     /** Two rows on an island, each this far from its centre line, with benches between. */
     twin?:number,
     /** Square on plan, r being half the side. */
@@ -625,7 +627,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
   /** Concrete or steel column with a dark plinth and the station plate. */
   function column(d:number,x:number,i:number,face=0,near=false){
     const {r,base,style,exit,bare,ring}=fit.columns!,h=roof-f
-    const color=near&&exit!==undefined?exit:fit.columns!.color
+    const color=near&&exit!==undefined?exit:i%2&&fit.columns!.other!==undefined?fit.columns!.other:fit.columns!.color
     const shaft=(key:string,y:number,extra:number,h:number,color:Parameters<typeof tint>[0])=>fit.columns!.square?
       b.box(key,d,x,y,(r+extra)*2,h,(r+extra)*2,color):b.pole(key,d,x,y,r+extra,h,color)
     shaft(style==='clay'?'post-clay':'paint',f+h/2,0,h,style==='clay'?0xffffff:tint(color,1.8))
@@ -836,6 +838,11 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     }else for(const [i,d] of marks(fit.columns!.pitch,fit.columns!.pitch/2).entries()){
       if(inWell(d,fit.columns!.r+.5)||fit.arcade&&Math.abs(d-mid)<12.6)continue
       column(d,centre,i)
+      if(fit.columns!.other!==undefined){
+        const o=d+fit.columns!.pitch/2
+        if(o<z-2&&!inWell(o,1.3))stool(o,centre)
+        continue
+      }
       if(fit.plinth!==undefined)b.box(stone,d,centre,f+.006,2.9,.009,2.9,fit.plinth)
       if(i%2===0&&fit.columns!.seat===undefined)for(const o of [-1,1])for(const k of [-.36,.36])
         if(!inWell(d+o*(fit.columns!.r+1.2),.6))cube(d+o*(fit.columns!.r+1.1),centre+k)

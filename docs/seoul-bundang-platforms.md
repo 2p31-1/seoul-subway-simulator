@@ -38,7 +38,7 @@
 | 수원시청 | 흰 원기둥과 청회색 아랫벽 | [사진 1](https://commons.wikimedia.org/wiki/File:Q702299_Suwon_City_Hall_A02.JPG), [사진 2](https://commons.wikimedia.org/wiki/File:Q702299_Suwon_City_Hall_A01.JPG) |
 | 매교 | 흰 원기둥과 청회색 아랫벽 | [사진 1](https://commons.wikimedia.org/wiki/File:Maegyo_Station_20131130_081025.jpg) |
 | 수원 | 옅은 분홍빛 벽판 아래 회색 판, 굵은 원기둥 | [사진 1](https://commons.wikimedia.org/wiki/File:20260707_%EC%88%98%EC%9D%B8%EB%B6%84%EB%8B%B9%EC%84%A0_%EC%88%98%EC%9B%90%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Korail-Bundang-line-K245-Suwon-station-platform-20181127-112558.jpg), [사진 3](https://commons.wikimedia.org/wiki/File:Q54306_Suwon_A01.JPG) |
-| 고색 | 두 승강장, 네모 판 조명 | [사진 1](https://m.blog.naver.com/ianhan/222918097847), [사진 2](https://m.blog.naver.com/ianhan/222918097847) |
+| 고색 | 섬식 승강장 두 개, 네모 판 조명. 굵은 청회색 원기둥과 흰 원기둥이 번갈아 서고 사이에 나무 의자가 놓인다. 번갈아 서는 차례는 사진 한 장의 추정이다 | [사진 1](https://m.blog.naver.com/ianhan/222918097847), [사진 2](https://m.blog.naver.com/ianhan/222918097847) |
 | 오목천 | 네모 판 조명, 벽 아래 회색 판 | [사진 1](https://commons.wikimedia.org/wiki/File:20200917_%EC%98%A4%EB%AA%A9%EC%B2%9C%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | 인하대 | 흰 원기둥, 네모난 세로 역명판, 안전문 앞의 짙은 석재 띠와 바닥을 가로지르는 가는 짙은 줄 | [사진 1](https://commons.wikimedia.org/wiki/File:Q1593043_Inha_University_A02.jpg) |
 | 숭의 | 네모 조명이 두 줄로 놓인 천장, 벽 아래 화강석, 안전문 앞의 짙은 석재 띠와 바닥을 가로지르는 가는 짙은 줄 | [사진 1](https://commons.wikimedia.org/wiki/File:Q16095154_Sungui_A01.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Q16095154_Sungui_Station_A01.jpeg) |
