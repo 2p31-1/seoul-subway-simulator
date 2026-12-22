@@ -92,11 +92,35 @@
 
 서울교통공사 구간의 벽 역명판은 검은 상자를 없애고, 벽 전체를 지나는 노선색 띠와 폭 2.08m의 둥근 판으로 바꾸었다. 코레일 구간은 둥근 판만 벽에 붙이고 노선색 띠를 그 위에 둔다. 위 띠의 역 이름은 그리지 않았다.
 
-승강장 천장은 사진에서 거의 흰색이다. 화면의 등은 아래만 비추어서 관찰한 색을 그대로 칠하면 누런 갈색으로 보였다. 3·4호선은 천장판을 1.8배로 밝힌다. 배율은 화면과 사진을 나란히 놓고 맞춘 값이다. 진접선, 과천선과 4호선 일부 역은 사진을 다시 보고 바탕색도 흰색에 가깝게 고쳤다.
+승강장 천장은 사진에서 거의 흰색이다. 진접선, 과천선과 4호선 일부 역은 사진을 다시 보고 바탕색을 흰색에 가깝게 고쳤다.
 
 과천, 정부과천청사, 인덕원, 범계는 사진에 승강장 안쪽 기둥이 없어 없앴다. 근거는 [과천](https://commons.wikimedia.org/wiki/File:20260725_%EA%B3%BC%EC%B2%9C%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg), [인덕원](https://commons.wikimedia.org/wiki/File:20260725_%EC%9D%B8%EB%8D%95%EC%9B%90%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) 등 승강장을 길게 찍은 사진이다. 사진에 나오지 않은 끝부분은 확인하지 못했다.
 
-남은 차이가 있다. 실제 승강장 천장은 바닥에서 3m쯤인데 화면의 천장은 공용 모델을 따라 4.9m이다. 그래서 무늬가 사진보다 높이 이어진다. 고속터미널의 사선 벽과 나선 무늬 기둥, 신사의 45도로 놓인 타일 줄눈, 삼각지 일부 구간의 흰 타일은 아직 없다. 남태령과 선바위 벽은 사진에서 안쪽으로 기울거나 휘지만 여기서는 곧은 벽이다.
+지하역 천장은 바닥에서 3.3m로 낮추었다. 모양을 고르는 표는 [방 모양 문서](seoul-platform-form.md)에 있다. 대부분 평천장이고 네 역이 다르다.
+
+| 역 | 사진 | 천장 |
+|---|---|---|
+| 경복궁 327 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-327-Gyeongbokgung-station-platform-20181126-084528.jpg) | 가운데가 둥글게 솟은 흰 천장, 양쪽은 어두운 낮은 천장 |
+| 회현 425 | [사진](https://commons.wikimedia.org/wiki/File:425_Hoehyeon_station_20240702_110833.jpg) | 가운데가 둥글게 솟은 천장 |
+| 충무로 331 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-331-Chungmuro-station-platform-20181124-084930.jpg) | 뒷벽에서 휘어 오르는 천장 |
+| 잠원 338 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-338-Jamwon-station-platform-20181125-101012.jpg) | 뒷벽에서 휘어 오르는 천장 |
+
+[불광](https://commons.wikimedia.org/wiki/File:%EB%B6%88%EA%B4%91%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.JPG)과 [삼송](https://commons.wikimedia.org/wiki/File:Samsong_Station_Platform.JPG)에는 두 선로 사이의 회색 각기둥을 넣었다.
+
+## 플라스틱 의자
+
+서울교통공사 구간의 섬식 역에는 기둥을 둥글게 두른 단 위에 색깔 있는 플라스틱 의자가 놓여 있다. 색과 단의 재질은 `src/seoul/plastic-seats.json`에 있다.
+
+| 구분 | 역 |
+|---|---|
+| 기둥을 두른 의자 | [구파발](https://commons.wikimedia.org/wiki/File:Gupabal_Station_platform_in_2018.jpg), [홍제](https://commons.wikimedia.org/wiki/File:Seoul-metro-324-Hongje-station-sign-20191022-135030.jpg), [독립문](https://commons.wikimedia.org/wiki/File:Seoul-metro-326-Dongnimmun-station-platform-20181123-170640.jpg), [동대입구](https://commons.wikimedia.org/wiki/File:Seoul-metro-332-Dongguk-university-station-platform-20181124-085626.jpg), [약수](https://commons.wikimedia.org/wiki/File:Seoul-metro-333-Yaksu-station-platform-20181125-083352.jpg), [금호](https://commons.wikimedia.org/wiki/File:Seoul-metro-334-Geumho-station-platform-20181125-091716.jpg), [명동](https://commons.wikimedia.org/wiki/File:Myeongdong_Station_001.jpg), [4호선 서울역](https://commons.wikimedia.org/wiki/File:Seoul-metro-426-Seoul-station-platform-20181122-172938.jpg) |
+| 의자 없는 검은 원형 단 | [연신내](https://commons.wikimedia.org/wiki/File:Yeonsinnae_Station_%28Seoul_Subway_Line_3%29_20230408_001.jpg) |
+
+미아사거리 기둥의 흰 타일 띠 두 줄과 대공원 기둥의 회색 석재 띠 네 줄도 같은 자료에 있다.
+
+의자 색은 사진에서 읽었다. 어느 기둥에 의자가 있는지, 한 단에 몇 개인지, 단의 지름은 사진 추정이다. 독립문 기둥의 파랑·남색·빨강 띠와 홍제 기둥의 갈색 띠도 함께 넣었다.
+
+남은 차이가 있다. 고속터미널의 사선 벽과 나선 무늬 기둥, 신사의 45도로 놓인 타일 줄눈, 삼각지 일부 구간의 흰 타일은 아직 없다. 남태령과 선바위 벽은 사진에서 안쪽으로 기울거나 휘지만 여기서는 곧은 벽이다. 경복궁 승강장 가운데의 팔각 의자도 없다.
 
 ## 색을 다루는 방법
 
