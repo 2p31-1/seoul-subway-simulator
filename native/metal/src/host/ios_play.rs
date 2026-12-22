@@ -43,6 +43,8 @@ pub struct Play<'a> {
     previous: Option<f64>,
     /// Milliseconds of the trip. Stands still while the app is away.
     clock: f64,
+    /// The state of the sound as shown, and the clock when it was read.
+    sound: (String, f64),
     dirty: bool,
     drawn: usize,
     queued: Arc<AtomicUsize>,
@@ -78,6 +80,7 @@ impl<'a> Play<'a> {
             started: Instant::now(),
             previous: None,
             clock: 0.,
+            sound: (String::new(), f64::NEG_INFINITY),
             dirty: true,
             drawn: 0,
             queued: Arc::default(),
@@ -210,7 +213,17 @@ impl<'a> Play<'a> {
             value: t.value,
             rect: t.rect,
         });
+        if self.clock - self.sound.1 >= 1000. {
+            // Also for the tests, which cannot hear anything.
+            let shown = crate::audio::hushed() || session.game().is_some_and(|g| g.preferences.fps);
+            let sound = self.game.sound.as_ref().filter(|_| shown).map(Sound::describe);
+            self.sound = (sound.unwrap_or_default(), self.clock);
+        }
+        let sound = &self.sound.0;
         self.shared.state(|s: &mut State| {
+            if s.sound != *sound {
+                s.sound.clone_from(sound);
+            }
             if s.screen != screen {
                 s.screen = screen.into();
             }
