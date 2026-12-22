@@ -35,6 +35,7 @@ import {gyeonggangStation,hallHeight} from './gyeonggang.ts'
 import {platformAccess,platformEnd} from './turnout.ts'
 import {incheon1,incheon1Station} from './stations/incheon1.ts'
 import {incheon2,incheon2Station} from './stations/incheon2.ts'
+import {seohae,seohaeStation} from './stations/seohae.ts'
 
 type Signs=ReturnType<typeof signs>
 export type Apron={left:number,right:number,fence:number}
@@ -68,13 +69,13 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
   // Keep the mint stripe and omit the Line 1 next-station strip here.
   const transfer=st.stop.name==='용산'&&b.course.track.han&&s===b.course.dir&&
     Math.abs(edge-hanLayout(b.course,st.d)!.positions[0]+s*(12-st.edge))<.01
-  const headerTrim=transfer?0x76bdae:hongdae?0x43a5a1:b.course.line.code==='Ke'&&st.stop.code==='A06'?0x5cb6dc:
+  const id=st.stop.code
+  const headerTrim=transfer?0x76bdae:b.course.line.code==='Ki'&&st.outside&&id==='S11'?0x45bfa0:b.course.line.code==='Ki'&&st.outside&&id==='S12'?0xa2d532:hongdae?0x43a5a1:b.course.line.code==='Ke'&&st.stop.code==='A06'?0x5cb6dc:
     st.stop.code==='K245'?0xe6a62d:st.stop.code==='443'?0x52abc8:st.stop.code==='141'?0x1a317b:undefined
   const trim=dangsan?0x328247:jayang?0x717d27:st.stop.code==='K114'?0x4a977e:dobong?0x576923:namwirye?0xe4e2dc:kh?0xb0b2ae:labels.warning?0x777a78:headerTrim??(labels.korail?0x175099:line)
   const metal=dangsan?0x414344:hongdae?0x535860:jayang?0xe8eae8:st.stop.code==='K114'?0xc1e1d8:dobong?0xd9dad6:namwirye?0xe6e2d9:kh?0xd6d6d0:labels.warning?0x48494b:labels.korail?0xc6c8c8:0x9b9fa3
   // Photo series in docs/seoul-station-survey.md. The orange reveal
   // surrounds each opening, while the broad band travels with each leaf.
-  const id=st.stop.code
   const orange=b.course.line.code==='Kb'&&[
     'I201','I202','I203','I205','I207','I208','I210','I211','I212','I213',
     'I215','I216','I218','I219','I221','I226','I227'
@@ -263,6 +264,11 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   if(inc){
     incheon1Station(b,st,aprons,labels,f,gap,a,z)
     catenary(b,st,aprons[0].left,aprons[1].right,false,inc==='shed')
+    return
+  }
+  if(seohae(b.course,st)){
+    seohaeStation(b,st,aprons,labels,f,a,z)
+    catenary(b,st,aprons[0].left,aprons.at(-1)!.right,false,false)
     return
   }
   // Shinsa to Gwanggyo front view, 42:06–42:24. Enter the headhouse
