@@ -13,12 +13,13 @@ type Layer=Span&{plain?:boolean,/** Another tile than the wall behind. */wall?:W
   {kind:'band',from:number,to:number,color:string}|
   /** Upright strips. `names` centres them on the station name boards. */
   {kind:'pier',width:number,every:number,at?:number[],names?:boolean,color:string}|
-  /** Panels of a fixed width in a repeating order of colours. */
-  {kind:'run',width:number,colors:string[]}|
+  /** Panels of a fixed width in a repeating order of colours. With `cove`
+   * they bend over to the ceiling in a quarter circle of that radius. */
+  {kind:'run',width:number,colors:string[],cove?:number}|
   /** Tile pictures, top course first. A dot leaves the wall as it is. */
   {kind:'tiles',from:number,rows:string[],colors:Record<string,string>,every?:number}|
-  /** Diagonal stripes at 45 degrees. */
-  {kind:'slant',width:number,every:number,color:string}|
+  /** Diagonal stripes, at 45 degrees unless `lean` gives another run per rise. */
+  {kind:'slant',width:number,every:number,color:string,lean?:number}|
   /** Half discs standing on the skirting inside a stone rim. */
   {kind:'arch',radius:number,rim:number,every:number,rimColor:string,colors:string[]}
 )
@@ -79,8 +80,16 @@ export function paintWall(b:Batch,pattern:WallPattern,w:WallFace){
       const n=layer.colors.length,start=joint(a),count=Math.ceil((z-start)/layer.width)
       const middle=Math.round((centre-start)/layer.width)
       for(let i=0;i<=count;i++){
-        const j=((i-middle)*dir%n+n)%n
-        strip(start+i*layer.width,start+(i+1)*layer.width,low,high,layer.colors[j])
+        const color=layer.colors[((i-middle)*dir%n+n)%n],from=start+i*layer.width,r=layer.cove??0
+        strip(from,from+layer.width,low,Math.min(high,top-r),color)
+        const d=Math.max(a,from),e=Math.min(z,from+layer.width)
+        if(!r||e-d<.02)continue
+        const bend:ProfilePoint[]=[]
+        for(let k=0;k<=6;k++){
+          const u=k*Math.PI/12,h=top-r+r*Math.sin(u)
+          bend.push([face+sign*r*(1-Math.cos(u)),h,shade(h,top)])
+        }
+        b.sweep(key,d,e,bend,color,pitch,3.2,undefined,light,false,undefined,origin)
       }
     }else if(layer.kind==='tiles'){
       const length=layer.rows[0].length,every=layer.every??length*run,base=course(layer.from)
@@ -98,15 +107,15 @@ export function paintWall(b:Batch,pattern:WallPattern,w:WallFace){
         }
       })
     }else if(layer.kind==='slant'){
-      const color=new T.Color(layer.color),h=high-low
+      const color=new T.Color(layer.color),h=high-low,lean=(layer.lean??1)*dir
       for(let i=-Math.ceil(half/layer.every);i<=half/layer.every;i++){
         const d=centre+i*layer.every*dir
-        if(Math.min(d,d+h*dir)<a||Math.max(d,d+h*dir)+layer.width>z)continue
+        if(Math.min(d,d+h*lean)<a||Math.max(d,d+h*lean)+layer.width>z)continue
         // Three lifts follow the vertical falloff of the lamps.
         for(let j=0;j<3;j++){
           const u=h*j/3,v=h*(j+1)/3
-          b.quad(mat,b.coord(d+u*dir,face,low+u),b.coord(d+u*dir+layer.width,face,low+u),b.coord(d+v*dir+layer.width,face,low+v),b.coord(d+v*dir,face,low+v),
-            color.clone().multiplyScalar(shade(low+(u+v)/2,top)*light(d+(u+v)/2*dir)),tile)
+          b.quad(mat,b.coord(d+u*lean,face,low+u),b.coord(d+u*lean+layer.width,face,low+u),b.coord(d+v*lean+layer.width,face,low+v),b.coord(d+v*lean,face,low+v),
+            color.clone().multiplyScalar(shade(low+(u+v)/2,top)*light(d+(u+v)/2*lean)),tile)
         }
       }
     }else{

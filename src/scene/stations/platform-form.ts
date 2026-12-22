@@ -1,6 +1,8 @@
 import * as T from 'three'
-import {type Batch,PI,type ProfilePoint,random} from '../geometry.ts'
+import {type Batch,HALF,PI,type ProfilePoint,random} from '../geometry.ts'
 import {canvasMap,type Surfaces} from '../materials.ts'
+import type {Stop} from '../../lines.ts'
+import {pierPlates} from './pier-signs.ts'
 import {finishPitch} from '../platform-finish.ts'
 import rows from '../../seoul/platform-form.json' with {type:'json'}
 
@@ -9,8 +11,8 @@ import rows from '../../seoul/platform-form.json' with {type:'json'}
 // against 2.1 m screen-door leaves. Sources in docs/seoul-platform-form.md.
 export type Ceiling='flat'|'gable'|'raised'|'vault'|'scoop'|'cove'|'cavern'
 export type Floor='checker'|'fan'|'patch'
-type Row={route:string,ids:string[],ceiling?:Ceiling,panel?:string,inner?:string,floor?:Floor,dado?:string,dadoHeight?:number,lamps?:'cone',height?:number,stripe?:string,upper?:string,skirt?:string,pier?:string,pierLow?:string,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:string,band?:string}
-export type Form=Readonly<{ceiling?:Ceiling,panel?:number,inner?:number,floor?:Floor,dado?:number,dadoHeight:number,lamps?:'cone',height:number,stripe?:number,upper?:number,skirt?:number,pier?:number,pierLow?:number,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:number,band?:number}>
+type Row={route:string,ids:string[],ceiling?:Ceiling,panel?:string,inner?:string,floor?:Floor,dado?:string,dadoHeight?:number,lamps?:'cone',height?:number,stripe?:string,upper?:string,skirt?:string,pier?:string,pierLow?:string,pierShape?:'round'|'wall',roundel?:boolean,spine?:string,outer?:'curve'|'joints'|'lines',outerTop?:string,band?:string}
+export type Form=Readonly<{ceiling?:Ceiling,panel?:number,inner?:number,floor?:Floor,dado?:number,dadoHeight:number,lamps?:'cone',height:number,stripe?:number,upper?:number,skirt?:number,pier?:number,pierLow?:number,pierShape?:'round'|'wall',roundel?:boolean,spine?:number,outer?:'curve'|'joints'|'lines',outerTop?:number,band?:number}>
 const hex=(s?:string)=>s===undefined?undefined:parseInt(s.slice(1),16)
 const merged=new Map<string,Row>()
 for(const r of rows as Row[])for(const id of r.ids)merged.set(r.route+'/'+id,{...merged.get(r.route+'/'+id),...r})
@@ -18,7 +20,7 @@ const forms=new Map<string,Form>()
 for(const [key,r] of merged)forms.set(key,{
   ceiling:r.ceiling,panel:hex(r.panel),inner:hex(r.inner),floor:r.floor,dado:hex(r.dado),dadoHeight:r.dadoHeight??1.1,lamps:r.lamps,height:r.height??3.3,
   stripe:hex(r.stripe),upper:hex(r.upper),
-  skirt:hex(r.skirt),pier:hex(r.pier),pierLow:hex(r.pierLow),pierShape:r.pierShape,outer:r.outer,outerTop:hex(r.outerTop),band:hex(r.band)
+  skirt:hex(r.skirt),pier:hex(r.pier),pierLow:hex(r.pierLow),pierShape:r.pierShape,roundel:r.roundel,spine:hex(r.spine),outer:r.outer,outerTop:hex(r.outerTop),band:hex(r.band)
 })
 /** Branch trains to Macheon share the platforms of Line 5. */
 export function platformForm(route:string,id:string){return forms.get(route.replace(/^K5M$/,'K5')+'/'+id)}
@@ -313,16 +315,75 @@ export function formOuter(b:Batch,form:Form,a:number,z:number,x:number,s:number,
   }
 }
 
+/** At Ahyeon a boarded wall with three green bands closes the gap. */
+function dividingWall(b:Batch,tone:number,green:number,a:number,z:number,x:number,top:number){
+  const high=top+.4
+  b.sweep('base',a,z,[[x-.15,-.41,.5],[x-.15,1.2,.8],[x-.15,2.8],[x-.15,high,.6],[x+.15,high,.6],[x+.15,2.8],[x+.15,1.2,.8],[x+.15,-.41,.5]],tone,1,3.2)
+  for(const s of [-1,1]){
+    const face=x+s*.154
+    for(const [y,h] of [[1.12,.2],[2.42,.46],[3.74,.2]])b.sweep('base',a,z,[[face,y],[face,y+h]],green,1,3.2)
+    for(let y=.3;y<high;y+=.3)b.sweep('base',a,z,[[face+s*.003,y],[face+s*.003,y+.016]],0x55513f,1,3.2)
+  }
+}
+
 /** Columns standing between the two tracks, slimmer than the real ones
  * because the modelled tracks are only 3.86 m apart. */
-export function formPiers(b:Batch,form:Form,a:number,z:number,d:number,gap:number,top:number){
+export function formPiers(b:Batch,form:Form,a:number,z:number,d:number,gap:number,top:number,stop:Stop){
   if(form.pier===undefined)return
+  if(form.pierShape==='wall')return dividingWall(b,form.pier,form.band??0x3f7f52,a,z,gap/2,top)
+  // Line 2's piers are wide enough along the track to carry a name plate.
+  const long=form.roundel?.96:.66
   const pitch=form.pierShape?6.3:5.6,x=gap/2,h=top+.42
   b.sweep('cement',a,z,[[x-.24,-.41],[x-.24,-.2],[x+.24,-.2],[x+.24,-.41]],0x7c7b77,2)
   for(let u=d+pitch/2-Math.floor((d+pitch/2-a-1)/pitch)*pitch;u<z-1;u+=pitch){
     if(form.pierShape)b.pole('base',u,x,top-h/2,.17,h,form.pier)
-    else b.box('base',u,x,top-h/2,.34,h,.66,form.pier)
-    b.box('base',u,x,.02,.352,.44,form.pierShape?.352:.672,0x34332f)
-    if(form.pierLow!==undefined)b.box('base',u,x,.72,.348,.96,.668,form.pierLow)
+    else b.box('base',u,x,top-h/2,.34,h,long,form.pier)
+    b.box('base',u,x,.02,.352,.44,form.pierShape?.352:long+.012,0x34332f)
+    if(form.pierLow!==undefined)b.box('base',u,x,.72,.348,.96,long+.008,form.pierLow)
+    if(form.roundel&&Math.round((u-d)/pitch-.5)%2===0)pierPlates(b,stop,u,x,.17,2.5,.86)
   }
+}
+
+export type Spine={a:number,z:number,d:number,f:number,y:number,near:number,far:number,
+  /** Ways through between the two platforms, where the stairs land. */
+  open:readonly (readonly [number,number])[],bands:readonly (readonly [height:number,size:number,color:number])[],
+  board?:{width:number,height:number,name:(back:boolean)=>string}}
+
+/** Two platforms in separate tunnels, joined by cross passages. Panelled
+ * walls stand back to back between them and bend over into the ceiling.
+ * Ewha Womans University, Commons photographs of both platforms. */
+export function formSpine(b:Batch,tone:number,r:Spine){
+  const {a,z,f,y,near,far}=r,top=y+.04,radius=1.25,cuts=[...r.open].sort((p,q)=>p[0]-q[0])
+  const spans:[number,number][]=[];let from=a+2.4
+  for(const [u,v] of cuts){if(u-from>1)spans.push([from,u]);from=Math.max(from,v)}
+  if(z-2.4-from>1)spans.push([from,z-2.4])
+  for(const s of [-1,1]){
+    const x=s<0?near:far
+    const curve:ProfilePoint[]=[]
+    for(let i=0;i<=8;i++){
+      const t=i*PI/16
+      curve.push([x+s*radius*(1-Math.cos(t)),top-radius+radius*Math.sin(t),1.12-.4*Math.sin(t)])
+    }
+    const skin:ProfilePoint[]=[[x,f,.5],[x,f+.9,.8],[x,f+1.6,1.05],...curve]
+    for(const [u,v] of spans){
+      b.sweep('base',u,v,skin,tone,1,4.7)
+      b.sweep('paint',u,v,[[x+s*.012,f],[x+s*.012,f+.12]],0x2a2829)
+      for(const [h,size,color] of r.bands)if(h>f+.2)b.sweep('paint',u,v,[[x+s*.014,h-size/2],[x+s*.014,h+size/2]],color)
+      // Lime panels between the white ones, and an open joint at each.
+      for(let d=r.d-Math.floor((r.d-u)/1.2)*1.2,i=Math.round((d-r.d)/1.2);d<v-.02;d+=1.2,i++){
+        b.sweep('base',d-.006,d+.006,skin.map(([p,h])=>[p+s*.004,h-.004]),0x4b4c4a)
+        if(((i%11)+11)%11===4&&d+1.2<v)b.sweep('base',d+.01,d+1.19,skin.map(([p,h,k])=>[p+s*.003,h-.003,k]),0xb7cd72,1,4.7)
+      }
+      for(const h of [f+.72,f+1.98])b.sweep('base',u,v,[[x+s*.005,h],[x+s*.005,h+.012]],0x4b4c4a)
+      // The solid corner over the bend shows at the ways through.
+      for(const d of [u,v])for(let i=1;i<curve.length;i++)
+        b.quad('base',b.coord(d,x,top),b.coord(d,curve[i-1][0],curve[i-1][1]),b.coord(d,curve[i][0],curve[i][1]),b.coord(d,x,top),tone)
+    }
+    if(r.board)for(let d=r.d-Math.floor((r.d-a)/14.1)*14.1;d<z;d+=14.1){
+      const half=r.board.width/2+.1
+      if(spans.some(([u,v])=>d-half>u&&d+half<v))b.face(r.board.name(s<0),d,x+s*.05,2.49,r.board.width,r.board.height,s*HALF)
+    }
+  }
+  for(const [u,v] of spans)for(const d of [u,v])
+    b.box('base',d,(near+far)/2,(f+top)/2,far-near,top-f,.1,tone)
 }

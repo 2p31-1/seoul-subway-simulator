@@ -2,9 +2,9 @@ import {forestBay,platformDetails,type PlatformDetails} from './platform-details
 import {stationSurvey,type Survey} from './station-survey.ts'
 import {plasticSeats,ringSeats} from './stations/plastic-seats.ts'
 import {paintWall,wallPattern} from './stations/wall-patterns.ts'
-import {bucketSeats,doorwayMarks,finishPitch,platformFinish,railwayOpen,slabBench,type Finish} from './platform-finish.ts'
+import {bucketSeats,columnHead,doorwayMarks,finishPitch,platformFinish,railwayOpen,slabBench,type Finish} from './platform-finish.ts'
 import {elevated,finish,lineTwoLook,repeats,stairAxis} from './stations/line2-finish.ts'
-import {edgeCeiling,formCeiling,formDado,formFloor,formOuter,formPiers,platformForm,type Form} from './stations/platform-form.ts'
+import {edgeCeiling,formCeiling,formDado,formFloor,formOuter,formPiers,formSpine,platformForm,type Form} from './stations/platform-form.ts'
 import {nineStation} from './nine-station.ts'
 import {gayangStation,gayangAprons,gayangDoors,updateGayang} from './gayang.ts'
 import {gimpoTransfer} from './gimpo-transfer.ts'
@@ -355,7 +355,7 @@ export class Station {
     if(this.outdoor||this.gayang)return
     if(this.nine)return nineStation(b,st,this.aprons,this.labels,a,z,f,y,wall,farWall,(d,x,s)=>this.bench(d,x,s))
     const ginza=st.stop.code==='G09',kyobashi=st.stop.code==='G10'
-    if(this.form&&side<0&&!this.stacked)formPiers(b,this.form,a,z,st.d,gap,y)
+    if(this.form&&side<0&&!this.stacked)formPiers(b,this.form,a,z,st.d,gap,y,st.stop)
     const metro=side<0&&!!this.finish&&/^K[1-4]/.test(this.c.line.code)
     for(const [x,sign] of [[wall,1],[farWall,-1]]){
       const detail=this.details[sign>0?0:1]
@@ -653,7 +653,7 @@ export class Station {
     const {finish}=this
     const ginza=st.stop.code==='G09',kyobashi=st.stop.code==='G10',tochomae=st.stop.code==='E28'
     const defaultRound=this.survey.round??finish?.round??(['여의도','강남','동작','성수'].includes(st.stop.name)||!ginza&&!kyobashi&&(this.luxury||this.c.line.code==='E'||theme===1))
-    const height=y-f
+    const height=y-f,spine=s>0?this.form?.spine:undefined
     const start=st.d-count*6.2
     const stairs=st.d-9.5
     // Two banks of eight four-sided screens are set back from the edge
@@ -706,7 +706,7 @@ export class Station {
         }
         const byExit=Math.abs(d-st.d)<.01?detail.exitPostColor:undefined
         const clad=finish&&!detail.forest?finish.clad:undefined
-        pole(f+height/2,height,0,clad==='brick'?'post-brick':clad==='tile'?round?'post-tile':'post-tile-flat':clad==='steel'||this.luxury?'steel':'base',byExit??detail.postColor??this.survey.postColor??paint)
+        pole(f+height/2,height,0,clad==='brick'?'post-brick':clad==='reed'?'post-reed':clad==='tile'?round?'post-tile':'post-tile-flat':clad==='steel'||this.luxury?'steel':'base',byExit??detail.postColor??this.survey.postColor??paint)
         if(ginza||kyobashi){
           // Layer an anodised reveal, a graded translucent inset and a thin
           // glossy cover. The glass catches the actual station reflections.
@@ -737,7 +737,8 @@ export class Station {
             if(clad==='panel'||clad==='steel')for(let j=1;j<4;j++)pole(f+height*j/4,.012,.003,'base',0x77767a)
             if(detail.band??this.survey.band)pole(f+2.36,.2,.006,'paint',(detail.band??this.survey.band)!)
             if(this.form?.band)pole(f+2.56,.2,.006,'paint',this.form.band)
-            pole(y-.05,.1,.02,'steel',0x9a9c9d)
+            if(finish?.capital)columnHead(b,d,x,y,radius,detail.postColor??this.survey.postColor??paint)
+            else pole(y-.05,.1,.02,'steel',0x9a9c9d)
           }else if(detail.forest){
             for(let j=1;j<=4;j++)pole(f+height*j/5,.011,.004,'steel',0x83857e)
           }else{
@@ -780,7 +781,7 @@ export class Station {
       const near=this.details[0]
       const wallBench=s<0&&!this.stacked&&(finish||near.bench!==undefined||near.benchSeatCount||near.forest)
       if(!wallBench&&!islandSeats&&!plastic?.ring&&i%3===1&&i<count*2-1)this.bench(d+3.1,column+s*.22,s)
-      if(!wallBench&&i%5===0&&i<count*2-1)this.vending(d+2.06,s>0?center+.07:this.wall+.44,s)
+      if(!wallBench&&spine===undefined&&i%5===0&&i<count*2-1)this.vending(d+2.06,s>0?center+.07:this.wall+.44,s)
       if(!near.forest&&!islandSeats&&i%4===2&&i<count*2-1&&!(finish&&s<0)){
         const x=column+s*.24
         b.box('paint',d+3.1,x,f+1.49,.132,1.12,4.15,0x3b4248)
@@ -789,7 +790,13 @@ export class Station {
       }
     }
     this.stairs(stairs,s>0?center:this.wall+1.26)
-    if(finish?.cabinet)for(const near of [-25.85,30.55]){
+    if(spine!==undefined){
+      const p=this.labels.plaque
+      formSpine(b,spine,{a:this.a,z:this.z,d:st.d,f,y,near:column+.5,far:gap-column-.5,
+        open:[[stairs-3.4,stairs+12.6],[st.d-49,st.d-43.6],[st.d+43.6,st.d+49]],bands:p?.bands??[],
+        board:p&&{width:p.width,height:p.height,name:back=>this.labels.nameFor(back)}})
+    }
+    if(finish?.cabinet&&spine===undefined)for(const near of [-25.85,30.55]){
       const o=s>0?near:this.lockerBay(near)
       if(Math.abs(o)+2>=st.half)continue
       if(s>0)this.cabinet(st.d+o,center,0)
@@ -845,6 +852,7 @@ export class Station {
       return bucketSeats(b,d,x,s,f,back&&this.finish.seatsBack||this.finish.seats,this.finish.ledge)
     }
     if(this.outdoor&&railwayOpen(this.c.line.code)&&!detail.benchSeatCount)return slabBench(b,d,x,f,detail.bench)
+    if(this.finish?.slab)return slabBench(b,d,x,f,parseInt(this.finish.slab.slice(1),16))
     const count=detail.benchSeatCount??5,scale=count/5
     if(this.finish?.wood&&!detail.benchSeatCount){
       // Three varnished planks on a pair of steel frames. The back rail of

@@ -148,13 +148,23 @@ const paints:Record<string,Paint>={
     }
   }
 }
-// Unglazed 0.15 m squares with open joints.
-paints.small=(p,w,h)=>{
-  const rng=random(202)
-  p.fillStyle='#807b74';p.fillRect(0,0,w,h)
-  for(let i=0;i<8;i++)for(let j=0;j<8;j++){
-    const v=Math.round(218+28*rng())
-    p.fillStyle=`rgb(${v},${v-2},${v-5})`;p.fillRect(i*32+1,j*32+1,30,30)
+// Quarry tiles 0.24 m square between wide dark joints.
+paints.quarry=(p,w,h)=>{
+  const rng=random(242)
+  p.fillStyle='#5f5a54';p.fillRect(0,0,w,h)
+  for(let i=0;i<4;i++)for(let j=0;j<4;j++){
+    const v=Math.round(214+30*rng())
+    p.fillStyle=`rgb(${v},${v-2},${v-5})`;p.fillRect(i*64+1.5,j*64+1.5,61,61)
+  }
+}
+// Clay pavers 0.3 by 0.1 m in running bond, long side along the platform.
+paints.pavers=(p,w,h)=>{
+  const rng=random(222)
+  p.fillStyle='#4d4b48';p.fillRect(0,0,w,h)
+  for(let i=0;i<6;i++)for(let j=-1;j<2;j++){
+    const v=Math.round(208+34*((i*5+(j+2)%2*3)%7)/7+8*rng())
+    p.fillStyle=`rgb(${v},${v-1},${v-4})`
+    p.fillRect(i*w/6+1.5,j*128+(i%2?64:0)+1.5,w/6-3,125)
   }
 }
 // Octagons of 0.2 m around small set-in squares.
@@ -211,7 +221,7 @@ paints.sheeting=(p,w,h)=>{
   p.fillStyle='#8f8c80';p.fillRect(0,0,3,h)
 }
 // Metres covered by one repeat of each canvas.
-export const repeats:Record<string,number>={brick:.96,upright:.88,terrazzo:1.6,small:1.2,octagon:.8,steps:1.6,herringbone:.9,lattice:.92,slabs:2.4,sheeting:1.7,panels:2.4}
+export const repeats:Record<string,number>={brick:.96,upright:.88,terrazzo:1.6,quarry:.96,pavers:.6,octagon:.8,steps:1.6,herringbone:.9,lattice:.92,slabs:2.4,sheeting:1.7,panels:2.4}
 export function finish(kit:Surfaces,kind:string){
   const key='line2-'+kind
   if(!kit.has(key)){
