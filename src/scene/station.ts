@@ -1,5 +1,6 @@
 import {stoneCore,stoneCoreAt} from './stations/stone-core.ts'
 import {idleEdge,idleOuter,middlePair} from './stations/idle-edge.ts'
+import {loopRail as chainedRail,railedLoop} from './stations/loop-rail.ts'
 import {forestBay,platformDetails,type PlatformDetails} from './platform-details.ts'
 import {stationSurvey,type Survey} from './station-survey.ts'
 import {stairSides} from './stations/stair-sides.ts'
@@ -920,7 +921,11 @@ export class Station {
       if(this.c.line.code!=='Kd'||st.stop.code!=='K267'){
         if(idleOuter(this.c.line.code,st))for(const [x,s] of [[extra+edge,1],[gap-extra-edge,-1]])idleEdge(b,positions,x,s,f,width,this.a,this.z)
         else if(rail){idle(extra+edge,1,rail);idle(gap-extra-edge,-1,rail)}
-        else{
+        else if(railedLoop(this.c.line.code,st,this.c.dir,true)||railedLoop(this.c.line.code,st,this.c.dir,false)){
+          for(const [x,s,near] of [[extra+edge,1,true],[gap-extra-edge,-1,false]] as const)
+            if(railedLoop(this.c.line.code,st,this.c.dir,near))chainedRail(b,this.a,this.z,x,s,f)
+            else pattern(x,s,false)
+        }else{
           if(plain[0])passingRails(b,extra+edge,1,this.a,this.z,f);else pattern(extra+edge,1,false)
           if(plain[1])passingRails(b,gap-extra-edge,-1,this.a,this.z,f);else pattern(gap-extra-edge,-1,false)
         }

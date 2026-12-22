@@ -691,7 +691,8 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       // Glazed mosaic of 3 cm tiles, dark at the foot and paler towards the
       // ceiling with single tiles in other shades. Commons photograph 673 of
       // Chowol shows the run of the colours. The places are not surveyed.
-      const n=16,q=r+.01,chord=2*q*Math.sin(PI/n),low=f+.14,rows=8,tall=(roof-low)/rows
+      // The flat sides must clear the round shaft inside them.
+      const n=16,q=(r+.006)/Math.cos(PI/n),chord=2*q*Math.sin(PI/n),low=f+.14,rows=20,tall=(roof-low)/rows
       const p=(k:number,y:number,o=0)=>{
         const e=Math.floor(k),u=k-e,at=(m:number)=>[Math.sin(m*2*PI/n)*(q+o),Math.cos(m*2*PI/n)*(q+o)]
         const [v,w]=at(e),[g,h]=at(e+1)
@@ -702,13 +703,13 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       for(let k=0;k<n;k++)for(let j=0;j<rows;j++)
         b.quad('wall-square',p(k,low+j*tall),p(k+1,low+j*tall),p(k+1,low+(j+1)*tall),p(k,low+(j+1)*tall),shade((j+.5)/rows),chord/2)
       const size=1/8,rng=random(673)
-      for(let i=0;i<420;i++){
+      for(let i=0;i<640;i++){
         // Most of the odd tiles lie in the middle of the shaft.
         const t=.28+.68*(rng()+rng())/2,k=Math.floor(rng()*n*8)*size,y=low+Math.floor(t*(roof-low)/(chord*size))*chord*size
         const c=rng()<.5?tint(dark,rng()<.4?.6:1.7):tint(pale,1.2)
         b.quad('paint',p(k+.012,y+.003,.003),p(k+size-.012,y+.003,.003),p(k+size-.012,y+chord*size-.003,.003),p(k+.012,y+chord*size-.003,.003),c)
       }
-      b.pole('steel',d,x,f+.08,r+.02,.16,0x9da1a2)
+      b.pole('steel',d,x,f+.08,r+.03,.16,0x9da1a2)
       b.pole('paint',d,x,roof-.05,r+.42,.1,tint(pale,1.2))
       b.pole('granite',d,x,f+.006,r+.3,.012,0x6a6b6c)
     }else if(style==='rings'){
@@ -719,7 +720,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     }else if(style==='tiled'){
       // The glazed wall tiles run round the shaft, some courses in colour.
       const glaze=(lo:number,hi:number,q:number,c:number)=>{
-        const n=fit.columns!.square?4:16,o=n===4?.5:0,e=n===4?q*Math.SQRT2:q
+        const n=fit.columns!.square?4:16,o=n===4?.5:0,e=q/Math.cos(PI/n)
         const p=(k:number,y:number)=>b.coord(d+Math.sin((k+o)*2*PI/n)*e,x+Math.cos((k+o)*2*PI/n)*e,y)
         for(let k=0;k<n;k++)b.quad('wall-square',p(k,lo),p(k+1,lo),p(k+1,hi),p(k,hi),tint(c,1.5),finishPitch['wall-square'])
       }

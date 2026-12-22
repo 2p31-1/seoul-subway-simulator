@@ -109,5 +109,5 @@ export const rows:NoiseRow[]=[
   // Jt-wJk5vgaQ 144–159 s, RPyeaOIIqRE 1640–1660 s
   ['Kk','전대·에버랜드','둔전',0.186,0.298,-1,'parapetRib'],
   // Jt-wJk5vgaQ 195–204 s, RPyeaOIIqRE 1599–1608 s
-  ['Kk','전대·에버랜드','둔전',0.527,0.602,1,'fieldFence'],
+  ['Kk','전대·에버랜드','둔전',0.552,0.614,1,'fieldFence'],
 ]
