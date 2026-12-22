@@ -11,7 +11,7 @@ import {trip} from '../../fixture.mjs'
 const json=async name=>JSON.parse(new TextDecoder().decode(await unzip('./data/seoul-'+name+'.bin')))
 const order=(a,b)=>a[0]-b[0]||a[1]-b[1]
 // 열쇠 i*65536+j를 두 수로 되돌린다.
-const rows=nodes=>[...nodes].map(([k,n])=>{const i=Math.round(k/65536);return [i,k-i*65536,n.range,n.x,n.y,n.inside]}).sort(order)
+const rows=nodes=>[...nodes].map(([k,n])=>{const i=Math.round(k/65536)+0;return [i,k-i*65536,n.range,n.x,n.y,n.inside]}).sort(order)
 const terrain=(route,from=0,dir=1)=>async()=>{
   await loadHanWater()
   const {course:c,input}=await trip(route,from,dir)
