@@ -214,8 +214,6 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
         b.box('base',d+length*.5*dir,x+o*(width/2+.106),f+dy-height/2,.014,height,length+.341,0x65686c)
       b.box('base',last,x,f+dy-height/2,width+.218,height,.155,0x65686c)
     }
-    b.box('steel',last+.124*dir,x,f+1.58,1.49,1.49,.106,0x65686c)
-    b.face(labels.ads[dir>0?0:1],last+.184*dir,x,f+1.58,1.42,1.42,dir>0?PI:0)
     board(d-dir*.45,x,labels.exit,width,.2*width)
   }
 

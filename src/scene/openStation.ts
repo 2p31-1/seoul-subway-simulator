@@ -76,6 +76,9 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
   // Below ground the airport railway has bare steel heads, dark mullions
   // and a row of red marks. Only the last three stations show a blue line.
   const airport=b.course.line.code==='Ke'&&!st.outside
+  // Line 9 marks the emergency panes in red and leaves the sliding doors
+  // plain, with three round notices low on the glass.
+  const nine=b.course.line.code.startsWith('K9')&&st.stop.code!=='901'
   // Ribbed pale lintels with a sky-blue name strip, on the airport maglev.
   const maglev=b.course.line.code==='Kp'
   // White enamel frames, dark green glass and one golden line.
@@ -137,7 +140,7 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
       }else b.box('glass',d,pane,f+1.205,.024,2.02,l-.08,gold?0x3f6f63:maker?.glass??0x95abb0)
       for(const h of [f+.201,top-.044])b.box('rubber',d,pane,h,.063,.046,l-.08,0x222528)
       for(const dir of [-1,1])b.box('rubber',d+dir*(l*.5-.055),pane,f+1.196,.061,1.955,.032,0x222628)
-      b.box('paint',d,pane,f+1.02,.031,kh?.068:.041,l-.11,kh?0xc03526:airport?0xb5463e:0x9ebec3)
+      b.box('paint',d,pane,f+1.02,.031,kh||nine?.068:.041,l-.11,kh?0xc03526:airport||nine?0xb5463e:0x9ebec3)
       if(labels.cityGlass&&l>.95&&j===0){
         for(const k of [-1,1])b.face(labels.cityGlass.name,d,pane+k*.023,f+1.5,.77,.294,k*HALF)
       }else if(band&&l>.8){
@@ -173,6 +176,8 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
         for(const k of [-1,1])leaf.face(labels.warning,mid,px+k*.024,f+1.38,.691,.207,k*HALF)
         b.box('paint',mid,edge+s*.421,f+.016,.174,.014,.79,0xe5ac38)
         for(const k of [-1,1])b.box('paint',mid+k*.187,edge+s*.571,f+.022,.069,.012,.48,0xe5ac38,s*k*.69)
+      }else if(nine){
+        for(const k of [-1,0,1])leaf.box('paint',mid+k*.085,px,f+.92,.034,.058,.058,0xdfe2e3)
       }else{
         leaf.box('paint',mid,px,f+1.036,.033,.058,span-.106,kh?0xc03526:airport?0xb5463e:0xbfe1c8)
         leaf.box('paint',d+o*.128,px,f+1.36,.04,.143,.098,0xf0f0f0)
