@@ -447,6 +447,11 @@ impl Core {
         }
         fit_stop_guide(&self.batch, st, self.labels.stop, self.labels.indicator);
     }
+    /// Count texture repeats from the station. Joints laid out from the far
+    /// end of a long line fray where 32-bit coordinates run out of digits.
+    fn origin(&self, pitch: f64) -> f64 {
+        if self.finish.is_some() { js::round(self.st.d / pitch) * pitch } else { 0. }
+    }
     fn wall_finish(&self) -> Mat {
         if let Some(finish) = &self.finish {
             finish.wall.material()
@@ -578,6 +583,7 @@ impl Core {
                     1.55,
                     Sweep {
                         lum: Some(&floor_light),
+                        uv_origin: self.origin(repeat),
                         ..Default::default()
                     },
                 );
@@ -852,6 +858,7 @@ impl Core {
                     1.6,
                     Sweep {
                         lum: Some(&luminous),
+                        uv_origin: self.origin(tile_size),
                         ..Default::default()
                     },
                 );
@@ -1994,7 +2001,7 @@ impl Core {
                 }
             } else if self.finish.is_some() {
                 let pitch = platform_finish::CEILING_PITCH;
-                b.sweep(platform_finish::CEILING, a, z, &[P(roof_min, y + 0.043), P(roof_max, y + 0.043)], ceiling, pitch, 4.2);
+                b.sweep_with(platform_finish::CEILING, a, z, &[P(roof_min, y + 0.043), P(roof_max, y + 0.043)], ceiling, pitch, 4.2, Sweep { uv_origin: self.origin(pitch), ..Default::default() });
             } else {
                 let div = if ginza {
                     1.44

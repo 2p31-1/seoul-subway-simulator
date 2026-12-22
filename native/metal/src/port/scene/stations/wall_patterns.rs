@@ -120,7 +120,7 @@ impl Layer {
     }
 }
 
-static ROWS: LazyLock<HashMap<(&str, &str, i8), WallPattern>> = LazyLock::new(|| {
+static ROWS: LazyLock<Vec<((&str, &str, i8), WallPattern)>> = LazyLock::new(|| {
     let rows: Vec<Row<'static>> = serde_json::from_str(include_str!("../../../../../../src/seoul/wall-patterns.json")).unwrap();
     rows.into_iter()
         .map(|r| {
@@ -132,7 +132,8 @@ static ROWS: LazyLock<HashMap<(&str, &str, i8), WallPattern>> = LazyLock::new(||
 /// Direction zero is the finish common to both walls. A row for one
 /// direction replaces it, because the two sides are often different.
 pub fn wall_pattern(route: &str, id: &str, dir: f64) -> Option<&'static WallPattern> {
-    ROWS.get(&(route, id, dir as i8)).or_else(|| ROWS.get(&(route, id, 0)))
+    let find = |dir: i8| ROWS.iter().find(|(key, _)| *key == (route, id, dir)).map(|(_, pattern)| pattern);
+    find(dir as i8).or_else(|| find(0))
 }
 
 /// Height and length of one tile on each kind of wall.
@@ -168,6 +169,7 @@ fn shade(h: f64, top: f64) -> f64 {
 pub fn paint_wall(b: &Batch, pattern: &WallPattern, w: WallFace) {
     let WallFace { a, z, x, sign, floor, top, centre, half, dir, wall, light } = w;
     let (rise, run) = unit(wall);
+    let origin = js::round(centre / wall.pitch()) * wall.pitch();
     let course = |h: f64| FOOT + js::round(((if h < 0. { top + h } else { floor + h }) - FOOT) / rise) * rise;
     let joint = |d: f64| js::round(d / run) * run;
     // Name boards repeat at every third bay counted from the first one.
@@ -193,7 +195,7 @@ pub fn paint_wall(b: &Batch, pattern: &WallPattern, w: WallFace) {
             }
             let inner = [0.86, 1.36, 2.7].into_iter().filter(|&h| h > low + 0.02 && h < high - 0.02);
             let points: Vec<_> = std::iter::once(low).chain(inner).chain([high]).map(|h| P3(face, h, shade(h, top))).collect();
-            b.sweep_with(mat, d, e, &points, color, tile, 3.2, Sweep { lum: Some(&lum), ..Default::default() });
+            b.sweep_with(mat, d, e, &points, color, tile, 3.2, Sweep { lum: Some(&lum), uv_origin: if plain { 0. } else { origin }, ..Default::default() });
         };
         let low = level(layer.from, FOOT);
         let high = level(layer.to, top);
@@ -296,7 +298,7 @@ pub fn paint_wall(b: &Batch, pattern: &WallPattern, w: WallFace) {
                                 tone,
                                 tile,
                                 9.,
-                                Sweep { lum: Some(&lum), height: Some(&height), ..Default::default() },
+                                Sweep { lum: Some(&lum), height: Some(&height), uv_origin: origin, ..Default::default() },
                             );
                         }
                     };
