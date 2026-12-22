@@ -245,7 +245,7 @@ function framedSeat(b:Batch,{kind,seat,frame,...o}:Frame,d:number,x:number,s:num
   }else if(kind==='stone'){
     long=2.1
     for(const q of [-.13,.13])b.box('paint',d,x+q,f+.4,.24,.09,1.5,seat)
-    for(const q of [-.92,.92])b.box('cement',d+q,x,f+.24,.52,.48,.36,frame)
+    for(const q of [-.92,.92])b.box('base',d+q,x,f+.24,.52,.48,.36,frame)
   }else if(kind==='iron'){
     for(const q of [-.18,-.06,.06,.18])b.box('paint',d,x-s*q,f+.43,.095,.035,1.7,seat)
     for(const [q,y] of [[.25,.54],[.275,.66],[.3,.78],[.325,.9]] as const)b.box('paint',d,x+s*q,f+y,.03,.095,1.7,seat)
