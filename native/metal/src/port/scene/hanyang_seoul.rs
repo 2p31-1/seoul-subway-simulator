@@ -137,14 +137,14 @@ pub fn hanyang_seoul(b: &Batch, st: &Platform, lo: f64, hi: f64, f: f64) {
     let slab = |from: f64, to: f64, l: f64, r: f64| {
         b.sweep(Mat::CEMENT, from, to, &[P(l, 6.57), P(l, 7.42), P(r, 7.42), P(r, 6.57), P(l, 6.57)], 0xbdbbb0, 3., 3.2);
     };
-    // Leave both stair flights open to the upper concourse.
+    // Leave both stair flights open to the upper concourse, up to the last step.
     let left = (lo - st.edge) / 2.;
     let right = (hi + 2. * mid + st.edge) / 2.;
     slab(a, st.d - 3., lo - 0.32, hi + 0.32);
-    slab(st.d - 3., st.d + 7., lo - 0.32, left - 1.18);
-    slab(st.d - 3., st.d + 7., left + 1.18, right - 1.18);
-    slab(st.d - 3., st.d + 7., right + 1.18, hi + 0.32);
-    slab(st.d + 7., z, lo - 0.32, hi + 0.32);
+    slab(st.d - 3., st.d + 6.45, lo - 0.32, left - 1.18);
+    slab(st.d - 3., st.d + 6.45, left + 1.18, right - 1.18);
+    slab(st.d - 3., st.d + 6.45, right + 1.18, hi + 0.32);
+    slab(st.d + 6.45, z, lo - 0.32, hi + 0.32);
     // Low coping and drainage seams on the part exposed towards Ttukseom.
     let start = at(9.);
     let end = at(st.half);

@@ -37,6 +37,8 @@ function trips(text){
   const same=text
     // The web does not tell the mixer where and at which limit a train derailed.
     .replace(/limit: \S+ position: \S+ (side:.*duration:)/g,'$1')
+    // Nor when it did. The mixer goes by the time since then, which stays.
+    .replace(/ began: \S+ (impacts:)/g,' $1')
     // The web reports a derailment before the emergency brake applies. The
     // sound of a derailment does not depend on the brakes.
     .replace(/air: \S+ (cut_out.*)cylinder: \S+ (.*derailment: Some)/g,'$1$2')

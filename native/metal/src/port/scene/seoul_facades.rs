@@ -13,6 +13,7 @@ use super::seoul_landmarks::{
 use super::shop_map::shops_at;
 use super::shopfronts::{Shopfronts, shop_layout};
 use super::stations::gyeongin_halls::gyeongin_hall_row;
+use super::stations::town::named_building;
 use super::storefronts::{Storefronts, storefront_site};
 use crate::canvas::{Align, Font, Gradient, Ink, Pen, Picture, Stack, css};
 use crate::course::Course;
@@ -144,6 +145,29 @@ const END: f64 = 6.;
 const LABELS: f64 = 7.;
 const BRONZE: f64 = 8.;
 const BLUE_GLASS: f64 = 9.;
+const TILED: f64 = 10.;
+/// Style, colour and gain of a cladding. Offices seen from the Line 2 viaduct
+/// between Yongdap, Seongsu and Ttukseom are a mix of tiled walls with punched
+/// windows, ribbon windows, pale or dark glass and brick. The shares and tones
+/// are estimates from those views, and a building without its own survey takes
+/// one of them by its map position.
+const OFFICES: [(f64, u32, f64); 12] = [
+    (TILED, 0xf1f1ec, 1.),
+    (TILED, 0xd9d9d4, 1.),
+    (TILED, 0xe6ddcc, 1.),
+    (TILED, 0xb4b6b7, 1.),
+    (SHOPS, 0xf2f2ee, 1.08),
+    (SHOPS, 0xd5d2c8, 1.),
+    (SHOPS, 0xb9c2c6, 1.),
+    (GLASS, 0xd3ecfa, 3.6),
+    (GLASS, 0xc6e4de, 3.),
+    (GLASS, 0xe7edf5, 1.),
+    (GLASS, 0xd8d2c6, 2.),
+    (BRICK, 0xf0e2d8, 1.),
+];
+const TOWERS: [usize; 8] = [7, 7, 8, 9, 10, 4, 1, 8];
+const BLOCKS: [usize; 10] = [0, 1, 2, 3, 0, 4, 5, 2, 11, 11];
+const HOUSES: [usize; 5] = [0, 1, 2, 3, 2];
 /// Seen by the camera that draws the river's reflection (layer 6).
 pub const MIRROR_LAYER: u32 = 1 << 6;
 pub const FOLIAGE: Mat = mat("Seoul foliage");
@@ -530,7 +554,7 @@ pub fn seoul_facade(kit: &Surfaces, mode: LightMode) -> Mat {
         },
         ..Material::standard()
     };
-    let program = Program(if day { "seoul-blocks-day-v4" } else { "seoul-blocks-lit-v4" });
+    let program = Program(if day { "seoul-blocks-day-v5" } else { "seoul-blocks-lit-v5" });
     kit.set(name, material.with_program(program, vec![]))
 }
 /// Darkening where a wall meets the ground.
@@ -588,6 +612,10 @@ const JABEOLLE: [(f64, f64); 5] = [(7738., 3922.), (7933., 3995.), (7976., 4008.
 const NAMWIRYE: (f64, f64) = (14263., 11428.);
 /// The platform scene builds Jangam's hall and the depot workshops.
 const JANGAM: [(f64, f64); 4] = [(6680., -14887.), (6563., -14892.), (6583., -15055.), (6528., -14923.)];
+
+/// The platform scene builds the iris garden's visitor centre and the
+/// Line 1 concourse at Dobongsan.
+const DOBONGSAN: [(f64, f64); 2] = [(6117., -13712.), (6032., -13634.)];
 
 /// One quad of a facade: bottom edge, heights, sheet and its texture window.
 struct Wall {
@@ -840,7 +868,10 @@ impl SeoulBlocks {
         if code.starts_with("K1") && gyeongin_hall_row(x, z) {
             return;
         }
-        if code == "Kh" && at(&GYEONGGANG_HALLS) || code == "K7" && (at(&JABEOLLE) || at(&JANGAM)) || code == "K8" && at(&[NAMWIRYE]) {
+        if code == "Kh" && at(&GYEONGGANG_HALLS) || code == "K7" && (at(&JABEOLLE) || at(&JANGAM) || at(&DOBONGSAN)) || code == "K8" && at(&[NAMWIRYE]) {
+            return;
+        }
+        if named_building(&self.batch, row, ground, mode) {
             return;
         }
         // The station and embedded service wing at Noryangjin are part of
@@ -937,6 +968,24 @@ impl SeoulBlocks {
             [0x507c70, 0x767e7a, 0x847c76, 0x648d83][style_seed % 4]
         };
         let district = if !apt && rural.is_none() && h <= 20. && js::max(w, l) <= 32. { roof_district(x, z) } else { None };
+        // Surveyed towers, hotels and station fronts keep their own cladding.
+        let bare = shaft.is_none() && front.is_none() && hotel.is_none();
+        let seed = ((js::imul(js::to_int32(x), 2371) ^ js::imul(js::to_int32(z), 6043)) as u32 >> 4) as usize;
+        // Lower shops and workshops follow the same views. Half of the small ones stay brick.
+        let small = h < 14. && area < 300.;
+        let cladding = if office && bare && crown.is_none() {
+            Some(if h >= 60. { TOWERS[seed % TOWERS.len()] } else { seed % OFFICES.len() })
+        } else if office || apt || rural.is_some() || !bare || usage == 3. {
+            None
+        } else if !small {
+            Some(BLOCKS[seed % BLOCKS.len()])
+        } else {
+            (seed % 2 == 1).then(|| HOUSES[(seed >> 1) % HOUSES.len()])
+        }
+        .map(|i| OFFICES[i]);
+        if let Some((_, tone, gain)) = cladding {
+            color.set(tone).multiply_scalar(gain);
+        }
         if let Some(shaft) = shaft {
             color.set(if shaft.techno { 0xdde1e1 } else { 0x9ac9c6 });
         }
@@ -995,6 +1044,8 @@ impl SeoulBlocks {
                 }
             } else if usage == 3. {
                 STORAGE
+            } else if let Some((style, ..)) = cladding {
+                style
             } else if office {
                 GLASS
             } else if h < 14. && area < 300. {
@@ -1839,6 +1890,7 @@ pub(super) mod tests {
     use crate::scene::land::Surface;
     use crate::scene::road_network::tests::network;
     use crate::scene::shop_map::load_shop_map;
+    use crate::scene::stations::town::named_row;
     use crate::scene::seoul_icons::{seoul_icon, tests::whole};
     use crate::scene::seoul_landmarks::{noryangjin_market, on_horizon};
 
@@ -1964,6 +2016,13 @@ pub(super) mod tests {
                 Value::List(rows(input).into_iter().map(fitted).collect())
             }
             "icons" => whole(&rolling),
+            "townHeights" => {
+                let height = |mut r: SeoulBlock| {
+                    named_row(&mut r);
+                    r.h
+                };
+                Value::F64(rows(input).into_iter().map(height).collect())
+            }
             "roofs" => Value::F64(
                 rows(input)
                     .iter()
@@ -1980,7 +2039,7 @@ pub(super) mod tests {
                 b.dangsan_street(&Ground);
                 merged(&b.finish(), &kit)
             }
-            "stationDay" | "stationNight" => {
+            "stationDay" | "stationNight" | "townDay" | "townNight" => {
                 let (course, kit, mode) = (course(input), Surfaces::open(), mode(input));
                 load_seoul_trees(&kit);
                 load_shop_map(&std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../public/data/seoul-shops.bin")).unwrap()).unwrap();

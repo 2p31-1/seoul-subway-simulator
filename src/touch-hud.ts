@@ -81,7 +81,7 @@ export function touchHTML(sim:Simulation,views:readonly (readonly [string,string
     <div class="sheet" id="sheet-views" role="group" aria-label="시점 선택" hidden><div class="views">
       ${views.map(([key,ja,en,ic])=>tile(`data-view="${key}"`,tr(ja,en),ic)).join('')}
       ${desk?tile('id="desk-view" data-act="dispatch"','열차 위치','LocateFixed','열차 위치·시각표'):''}
-      ${tile('data-view="drone"','드론','Drone')}${tile('data-view="free"','자유','Move')}${tile('data-view="glide"','비행','Navigation')}
+      ${tile('data-view="drone"','드론','Drone')}${tile('data-view="free"','걷기','Move')}${tile('data-view="glide"','날기','Navigation')}
     </div></div>
     <div class="sheet console" id="sheet-cab" role="group" aria-label="운전대" hidden>
       <button id="mode-swap" data-act="swap"></button>

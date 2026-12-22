@@ -14,7 +14,7 @@
 mod pose;
 
 use pose::{Pose, Posed};
-use seoul_port::scene::glide::Controls;
+use seoul_port::scene::person::Controls;
 use seoul_port::seoul::city::set_source_dir;
 use seoul_render::scene::Renderer;
 use serde::Deserialize;
@@ -101,13 +101,10 @@ fn run() -> Result<(), String> {
     let (send, pictures) = std::sync::mpsc::sync_channel::<(usize, Value, Vec<u8>)>(64);
     let (web, folder) = (web.to_path_buf(), out.to_path_buf());
     let judge = std::thread::spawn(move || judge(pictures, &web, &folder, size));
-    let key = |name: &str| f64::from(u8::from(drive.hold.iter().any(|k| k == name)));
-    let held = Controls {
-        forward: key("forward") - key("back"),
-        lateral: key("right") - key("left"),
-        lift: key("up") - key("down"),
-        fast: key("fast") > 0.,
-    };
+    let key = |name: &str| drive.hold.iter().any(|k| k == name);
+    let [forward, back, left, right] = ["forward", "back", "left", "right"].map(key);
+    let [up, down, fast, crouch] = ["up", "down", "fast", "crouch"].map(key);
+    let held = Controls { forward, back, left, right, up, down, fast, crouch };
     // Milliseconds of every step, pieces still missing, new pipelines, the wait
     // for the screens of the cab and whether some of them missed the frame.
     let mut times = std::fs::File::create(out.join("steps.tsv")).map(std::io::BufWriter::new).map_err(|e| e.to_string())?;

@@ -2,7 +2,51 @@ import {Vector3} from 'three'
 import {random,type Batch} from './geometry.ts'
 import {tree} from './seoul-facades.ts'
 import type {Junction,Yard} from '../seoul/seongsu.ts'
-import {vergeLand} from './verge.ts'
+import {barrier,barriers,vergeLand} from './verge.ts'
+import {sections} from '../seoul/noise.ts'
+import {smoothstep} from '../lines.ts'
+
+// The four roads at Seongsu lie on their own deck, so the ordinary edge of
+// the viaduct never reaches its screens. Front views between Ttukseom and
+// Konkuk (gPu-4oOsXZc, 66 s and 90 s; 8NF0WlI, 1845 s and 1935 s) show them
+// outside all tracks first and against the main pair once a branch has
+// dropped below its deck.
+function screenLine(b:Batch,junction:Junction|Yard,side:number){
+  const c=b.course,{start,sign,rows}=junction,yard='links' in junction
+  const lateral=(k:number,i:number)=>{
+    const p=c.frame(start+sign*i*5),[x,,z]=rows[i][k]
+    return ((z-p.z)*p.dx-(x-p.x)*p.dz)*c.layoutSign(start+sign*i*5)
+  }
+  const branch=side*lateral(0,0)>0?0:3,main=side*lateral(1,0)>side*lateral(2,0)?1:2
+  let split=rows.length-1
+  if(!yard)for(let i=0;i<rows.length;i++)
+    if(rows[i][branch][1]<rows[i][main][1]-1){split=i;break}
+  // The branch train still passes close by on its ramp, so the screen of
+  // the mains stands nearer to them until the branch is underneath.
+  const inset=(d:number)=>yard?0:.86*(1-smoothstep(60,72,(d-start)*sign/5))
+  const at=(k:number)=>(d:number)=>{
+    const u=Math.max(0,Math.min(rows.length-1.001,(d-start)*sign/5)),i=Math.floor(u),t=u-i
+    const base=(n:number)=>rows[n][k][1]-c.frame(start+sign*n*5).y
+    return [lateral(k,i)*(1-t)+lateral(k,i+1)*t,base(i)*(1-t)+base(i+1)*t]
+  }
+  return {branch,main,split,at,inset}
+}
+function junctionScreens(b:Batch,junction:Junction|Yard,a:number,z:number){
+  const {start,sign,rows}=junction,end=start+sign*(rows.length-1)*5
+  const lo=Math.max(a,Math.min(start,end)),hi=Math.min(z,Math.max(start,end))
+  if(hi<=lo)return
+  for(const side of [-1,1]){
+    const line=screenLine(b,junction,side),cut=start+sign*line.split*5
+    for(const run of barriers(b.course,lo,hi)){
+      if(run.side&&run.side!==side)continue
+      const offset=side*sections[run.style].setback
+      for(const [k,p,q] of [[line.branch,start,cut],[line.main,cut,end]]){
+        const from=Math.max(run.a,Math.min(p,q)),to=Math.min(run.z,Math.max(p,q)),at=line.at(k)
+        if(to-from>.01)barrier(b,{...run,a:from,z:to},side,()=>0,{x:d=>at(d)[0]+offset-(k===line.main?side*line.inset(d):0),lift:d=>at(d)[1],deep:k===line.main?.55:1.58})
+      }
+    }
+  }
+}
 
 // Use world sections, not offsets on the player track: beyond the flyunder
 // the adjacent formation turns through almost a right angle.
@@ -16,6 +60,8 @@ export function junctionTracks(b:Batch,junction:Junction|Yard,a:number,z:number)
     a=-Infinity;z=Infinity
   }
   const land=vergeLand.get(b.course)
+  const screened=[-1,1].map(side=>junction.branch?undefined:screenLine(b,junction,side))
+  if(!junction.branch)junctionScreens(b,junction,a,z)
   // The first west junction bay is present once even on the short shuttle stub.
   const bay=start+sign*2.5
   if(!yard&&a<=bay&&bay<z&&land?.ground)seongsuStreet(b,land.ground.bind(land))
@@ -73,9 +119,14 @@ export function junctionTracks(b:Batch,junction:Junction|Yard,a:number,z:number)
         for(const r of [-1,0,1])b.rod('paint',p(r-.2,1),p(r+.2,1),.18,0xaa3029,.25)
       }
       const edge=outside*2.32
-      strip('cement',edge,-.45,edge,.25,0x98968b)
-      b.rod('steel',p(edge,.93),q(edge,.93),.04,0x707571)
-      b.rod('steel',p(edge,.24),p(edge,.93),.04,0x707571)
+      // The deck carries on to the foot of the screen in place of a railing.
+      if(screened.some(s=>s&&k===(i<s.split?s.branch:s.main)&&barriers(b.course,d,d+.1).length))
+        strip('cement',2.45*outside,-.46,3.5*outside,-.46,0xa8a398)
+      else{
+        strip('cement',edge,-.45,edge,.25,0x98968b)
+        b.rod('steel',p(edge,.93),q(edge,.93),.04,0x707571)
+        b.rod('steel',p(edge,.24),p(edge,.93),.04,0x707571)
+      }
       if(i%6!==0)continue
       b.rod('steel',p(edge,-.4),p(edge,6.7),.118,0x878885)
       b.rod('steel',p(edge,6.5),p(0,6.5),.091,0x878885)

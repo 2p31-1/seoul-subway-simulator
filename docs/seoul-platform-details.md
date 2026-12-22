@@ -28,8 +28,9 @@
 | K1·K1S | 101 | 동두천 | 보산 방면 (+) | 보산 쪽 표지 위 황갈색 격자 보와 골판 | [골조·천장](https://commons.wikimedia.org/wiki/File:Dongducheon-GW-Y.JPG) |
 | K1·K1S | 101 | 동두천 | 소요산 방면 (−) | 3번 승강장의 소요산 방면 표지와 선로 위 육교가 보인다. 옛 사진의 지붕 아랫면은 짙은 회갈색이다. | [천장](https://commons.wikimedia.org/wiki/File:Dongducheon_Station_Platform.jpg) |
 | K1·K1S | 102 | 보산 | 공통부 | 선로 건너편 안전문 위쪽의 연속 창과 금속 보 사이에 짙은 베이지색 골판 천장이 보인다. | [천장](https://www.youtube.com/watch?v=qFa0jgVU304&t=0s) |
+| K1·K1S | 103 | 동두천중앙 | 공통부 | 채광창 옆 갈색 골판 천장을 확인했다. 색은 사진 추정이다. | [천장](https://m.blog.naver.com/qkrtmdwns0x/222704799971) |
 | K1·K1S | 103 | 동두천중앙 | 지행 방면 (+) | 오른쪽 안전문 지행 화살표, 흰 각주 아래 짧은 회색 철제 덮개, 계단실 아래 흰 타일을 확인했다. | [기둥 하단·하단 높이·벽](https://m.blog.naver.com/qkrtmdwns0x/222704799971) |
-| K1·K1S | 104 | 지행 | 공통부 | 지행 승강장 위 흰 채광창과 도리 사이의 회색 경사진 천장을 확인했다. | [천장](https://commons.wikimedia.org/wiki/File:Jihaeng_Station_Platforms.JPG) |
+| K1·K1S | 104 | 지행 | 공통부 | 지행 승강장 위 흰 채광창과 도리 사이의 회색 경사진 천장과 칠이 벗겨진 청록 보를 확인했다. | [천장](https://commons.wikimedia.org/wiki/File:Jihaeng_Station_Platforms.JPG), [골조](https://m.blog.naver.com/qkrtmdwns0x/222704803714) |
 | K1·K1S | 104 | 지행 | 덕정 방면 (+) | 인천행 양쪽 안내판 사이 흰 원주와 상부 회백색 보 | [기둥색·골조](https://m.blog.naver.com/qkrtmdwns0x/222704803714) |
 | K1·K1S | 105 | 덕정 | 덕계 방면 (+) | 안전문 위 덕계 방향 왼쪽 화살표. 매점 옆 기둥 위에 연한 보와 어두운 회색 천장이 보인다. | [천장](https://commons.wikimedia.org/wiki/File:20210626_%EB%8D%95%EC%A0%95%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | K1·K1S | 106 | 덕계 | 양주 방면 (+) | 안전문 위 양주 방향 왼쪽 화살표. 계단 옆에 연회색의 각진 지주와 어두운 굽이 보인다. | [단면·기둥색·기둥 하단·하단 높이](https://commons.wikimedia.org/wiki/File:Deokgye-pf.png) |
@@ -57,7 +58,7 @@
 | K1·K1S·K1D | 120 | 석계 | 공통부 | 구로·인천·서동탄 방면 2번 표지 아래 진녹색 등받이 좌석이 서로 등을 맞댄다. 공용 부분에만 반영한다. | [의자·좌석 수·천장](https://commons.wikimedia.org/wiki/File:1%EC%84%9D%EA%B3%84%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.JPG) |
 | K1·K1S·K1D | 120 | 석계 | 신이문 방면 (+) | 구로·서동탄 2번 위 녹색 곡선보와 짙은 골판 | [골조·천장](https://commons.wikimedia.org/wiki/File:1%EC%84%9D%EA%B3%84%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.JPG) |
 | K1·K1S·K1D | 120 | 석계 | 광운대 방면 (−) | 성북 쪽 역명판 지지 녹색 보 | [골조](https://commons.wikimedia.org/wiki/File:120_%EC%84%9D%EA%B3%84.JPG) |
-| K1·K1S·K1D | 121 | 신이문 | 외대앞 방면 (+) | 외대앞 쪽 역명판 부근 옥색 보 | [골조](https://commons.wikimedia.org/wiki/File:121_sinimun_01.jpg) |
+| K1·K1S·K1D | 121 | 신이문 | 외대앞 방면 (+) | 외대앞 쪽 역명판 부근 옥색 보와 어른 허리 위까지 칠한 짙은 녹색 기둥 아랫부분 | [골조·하단 높이](https://commons.wikimedia.org/wiki/File:121_sinimun_01.jpg) |
 | K1·K1S·K1D | 121 | 신이문 | 석계 방면 (−) | 석계를 향한 노란 방향 표지. 기둥의 검녹색 하부 도장이 노란 띠 바로 아래까지 올라오고 옆에 목재 벤치가 있다. | [하단 높이·의자](https://commons.wikimedia.org/wiki/File:Korail-121-Sinimun-station-platform-20180914-094326.jpg) |
 | K1·K1S·K1D | 122 | 외대앞 | 회기 방면 (+) | 서동탄·인천·구로 방향 2번 안내판 위 청록색 보와 짙은 회색 지붕이 보인다. | [천장·골조](https://m.blog.naver.com/qkrtmdwns0x/223089140405) |
 | K1·K1S·K1D | 122 | 외대앞 | 신이문 방면 (−) | 안전문 위에 신이문 쪽 화살표. 청록색 골조 위쪽에 어두운 회청색 골판 천장이 보인다. | [천장·하단 높이](https://commons.wikimedia.org/wiki/File:Korail-122-Hankuk-university-of-foreign-studies-station-platform-20180914-085450.jpg) |
@@ -82,14 +83,14 @@
 | K1·K1S·K1D | 133 | 서울역 | 시청 방면 (−) | 시청 화살표 위 검은 노출 천장과 회갈색 바닥 | [천장](https://commons.wikimedia.org/wiki/File:20260718_1%ED%98%B8%EC%84%A0_%EC%84%9C%EC%9A%B8%EC%97%AD_%EC%84%AC%EC%8B%9D_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | K1·K1S·K1D | 134 | 남영 | 공통부 | 승강장 중앙 은색 원주 중간에 남색 띠가 있고 지붕 밑은 짙은 회색이다. | [천장](https://commons.wikimedia.org/wiki/File:Q137143_Namyeong_A01.JPG) |
 | K1·K1S·K1D | 135 | 용산 | 공통부 | 승강장 안전문에서 노량진을 향한 노란 삼각형 표시와 계단의 연회색 벽타일을 확인했다. 공용 부분에만 반영한다. | [벽·바닥](https://commons.wikimedia.org/wiki/File:20250815_1%ED%98%B8%EC%84%A0_%EC%9A%A9%EC%82%B0%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
-| K1·K1S·K1D | 135 | 용산 | 노량진 방면 (+) | 노량진 화살표 쪽 계단 위 어두운 지붕과 회갈색 발판 | [천장](https://commons.wikimedia.org/wiki/File:20250815_1%ED%98%B8%EC%84%A0_%EC%9A%A9%EC%82%B0%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| K1·K1S·K1D | 135 | 용산 | 노량진 방면 (+) | 역사 밑 승강장에 회색 판 천장과 두 줄 형광등이 이어진다. | [천장](https://sta.nuttari.net/overseas/korea/gyeongbu/yongsan) |
 | K1·K1S·K1D | 136 | 노량진 | 공통부 | 전광판에는 신창 급행이 표시된다. 기둥 위 지붕 밑면이 짙은 회갈색이다. 공용 부분에만 반영한다. | [천장](https://commons.wikimedia.org/wiki/File:20250815_1%ED%98%B8%EC%84%A0_%EB%85%B8%EB%9F%89%EC%A7%84%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | K1·K1S·K1D | 136 | 노량진 | 대방 방면 (+) | 신창 급행 전광판 위 짙은 회갈색 철골과 지붕판 | [천장·골조](https://commons.wikimedia.org/wiki/File:20250815_1%ED%98%B8%EC%84%A0_%EB%85%B8%EB%9F%89%EC%A7%84%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | K1·K1S·K1D | 137 | 대방 | 공통부 | 용산 종착과 반대편 급행 표지 사이 중앙부 갈색 목재 벤치가 보인다. 방향은 양면이다. | [의자](https://commons.wikimedia.org/wiki/File:20250517_1%ED%98%B8%EC%84%A0_%EB%8C%80%EB%B0%A9%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | K1·K1S·K1D | 138 | 신길 | 공통부 | 푸른 지붕과 양쪽 안전문 사이 옥색 각주에 짧은 검은 받침이 있다. | [하단 높이](https://commons.wikimedia.org/wiki/File:20230711_%EC%8B%A0%EA%B8%B8%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | K1·K1S·K1D | 139 | 영등포 | 신도림 방면 (+) | 2번 신창·천안·인천 방면 안내판 아래 청록색 원주에 적색 띠와 검은색 발판, 나무 좌석이 보인다. | [단면·기둥색·띠·기둥 하단·하단 높이·의자·골조](https://commons.wikimedia.org/wiki/File:20260703_%EC%98%81%EB%93%B1%ED%8F%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | K1·K1S·K1D·K1G | 139 | 영등포 | 공통부 | 역사 바깥쪽으로 이어지는 지붕의 황회색 금속판과 골조가 보인다. | [천장](https://commons.wikimedia.org/wiki/File:202403_L1_Platforms_at_Yeongdeungpo_Station.jpg) |
-| K1·K1S·K1D·K1G | 140 | 신도림 | 공통부 | 1호선 신도림 승강장 줄무늬 타일 바닥과 안전문 위 채광대, 어두운 회색 천장 골조가 보인다. | [천장](https://commons.wikimedia.org/wiki/File:20260815_1%ED%98%B8%EC%84%A0_%EC%8B%A0%EB%8F%84%EB%A6%BC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| K1·K1S·K1D·K1G | 140 | 신도림 | 공통부 | 안전문 위로 드러난 청록 입체 트러스와 채광대가 보인다. 역광 사진이라 색은 [2023년 사진](https://commons.wikimedia.org/wiki/File:Sindorim_Station_%28Seoul_Subway_Line_1%29_20230430_003.jpg)에서 읽었다. | [천장](https://commons.wikimedia.org/wiki/File:20260815_1%ED%98%B8%EC%84%A0_%EC%8B%A0%EB%8F%84%EB%A6%BC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | K1·K1D·K1G | 141 | 구로 | 공통부 | 승강장 초록 철골 기둥 밑의 콘크리트 덮개는 바닥에서 무릎 정도 높이다. | [하단 높이·천장](https://commons.wikimedia.org/wiki/File:141_Guro_Platform_4_and_5.JPG) |
 | K1 | 142 | 구일 | 공통부 | 구일역 고가 승강장 난간 옆 청록색 기둥 뒤로 녹색 개별 좌석이 보인다. | [의자](https://commons.wikimedia.org/wiki/File:Korail_guil_station_platform_1st_floor.jpg) |
 | K1 | 142 | 구일 | 구로 방면 (−) | 연천·서울역·구로 표지 위로 회색 강재 사이에 파란 골판 천장이 보인다. | [천장·골조](https://m.blog.naver.com/qkrtmdwns0x/224372815649) |
@@ -139,8 +140,8 @@
 | K1S·K1D | P152 | 의왕 | 공통부 | 구형 난간과 청색 처마 건너편에 연녹색 지붕과 회색 타일이 보인다. | [바닥·천장](https://commons.wikimedia.org/wiki/File:1%ED%98%B8%EC%84%A0_uiwang_platform.JPG) |
 | K1S·K1D | P153 | 성균관대 | 의왕 방면 (−) | 왼쪽 표시기에 동묘앞행·청량리 급행·광운대역행이 표시되고 승강장 가운데 목재 벤치와 녹색 지붕이 보인다. | [의자·천장](https://commons.wikimedia.org/wiki/File:20230712_%EC%84%B1%EA%B7%A0%EA%B4%80%EB%8C%80%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | K1S·K1D | P154 | 화서 | 성균관대 방면 (−) | 성균관대 화살표 위로 짙은 녹색 보와 골판 지붕 | [천장·골조](https://commons.wikimedia.org/wiki/File:Q54305_Hwaseo_A01.jpg) |
-| K1S·K1D | P155 | 수원 | 세류 방면 (+) | 수원역의 세류 방향 황색 화살표와 회갈색 천장판을 확인했다. | [천장](https://commons.wikimedia.org/wiki/File:%EC%88%98%EC%9B%90%EC%97%AD_1%ED%98%B8%EC%84%A0_%ED%8F%B4%EC%82%AC%EC%9D%B8%28%EC%84%B8%EB%A5%98_%EB%B0%A9%EB%A9%B4%29.jpg) |
-| K1S·K1D | P155 | 수원 | 화서 방면 (−) | 안전문의 화서 방향 표시. 녹색 원주 앞 광택 있는 갈색 나무 벤치와 갈색 지붕 밑면이 보인다. | [의자·천장](https://commons.wikimedia.org/wiki/File:Korail-P155-Suwon-station-platform-20181127-111254.jpg) |
+| K1S·K1D | P155 | 수원 | 세류 방면 (+) | 수원역의 세류 방향 황색 화살표와 회색 천장판을 확인했다. | [천장](https://commons.wikimedia.org/wiki/File:%EC%88%98%EC%9B%90%EC%97%AD_1%ED%98%B8%EC%84%A0_%ED%8F%B4%EC%82%AC%EC%9D%B8%28%EC%84%B8%EB%A5%98_%EB%B0%A9%EB%A9%B4%29.jpg) |
+| K1S·K1D | P155 | 수원 | 화서 방면 (−) | 안전문의 화서 방향 표시. 녹색 원주 앞 광택 있는 갈색 나무 벤치와 회색 지붕 밑면이 보인다. | [의자·천장](https://commons.wikimedia.org/wiki/File:Korail-P155-Suwon-station-platform-20181127-111254.jpg) |
 | K1S·K1D | P156 | 세류 | 병점 방면 (+) | 세류 역명판 밑 황색 화살표가 병점 쪽이다. 기둥 아래 베이지색이 허벅지 높이까지 올라오고 옆에 짙은색 목재 벤치가 있다. | [의자·기둥 하단·하단 높이·기둥색·천장](https://commons.wikimedia.org/wiki/File:Korail-P156-Seryu-station-platform-20191021-150330.jpg) |
 | K1S | P157 | 병점 | 세마 방면 (+) | 신창·서동탄 방향 표시 위 옥색 보와 짙은 회갈색 덮개 | [골조·천장](https://m.blog.naver.com/qkrtmdwns0x/224336858447) |
 | K1S | P157 | 병점 | 세류 방면 (−) | 병점에서 세류를 가리키는 노란 표시가 있다. 중앙부 연청색 각주 위 지붕 밑면은 짙은 갈색이다. | [천장](https://commons.wikimedia.org/wiki/File:Korail-P157-Byeongjeom-station-platform-20181127-104600.jpg) |
@@ -638,7 +639,7 @@
 | Kc·KcS | K335 | 문산 | 파주 방면 (+) | 문산역 1·2번 표지와 같은 답사에서 서울역·용문 쪽 안전문과 녹색 아치 아래 흰 원주를 확인. 진녹색 골판과 밝은 녹색 보가 교차함. | [골조·천장](https://m.blog.naver.com/qkrtmdwns0x/223119806621) |
 | Kc·KcS | K334 | 파주 | 문산 방면 (−) | 파주역 3·4번 양쪽에 문산행 표시. 기둥 끝의 회색 받침은 원주 지름의 절반 이하로 추정. | [하단 높이](https://commons.wikimedia.org/wiki/File:Paju-pf.jpg) |
 | Kc·KcS | K333 | 월롱 | 공통부 | 월롱역 안전문과 낮은 난간 사이 연회색 원주 옆에 황갈색 목재 긴 의자가 놓임. | [의자](https://commons.wikimedia.org/wiki/File:%EC%9B%94%EB%A1%B1%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.png) |
-| Kc·KcS | K333 | 월롱 | 금촌 방면 (+) | 용산행 2번 표지 뒤 녹색 철골과 청록색 채광부 | [골조·천장](https://m.blog.naver.com/qkrtmdwns0x/221176112147) |
+| Kc·KcS | K333 | 월롱 | 금촌 방면 (+) | 용산행 2번 표지 뒤 녹색 철골과 회갈색 골판, 골판 사이 반투명 채광판 | [골조·천장](https://m.blog.naver.com/qkrtmdwns0x/221176112147) |
 | Kc·KcS | K333 | 월롱 | 파주 방면 (−) | 파주 방향 역명판 위 녹색 철골과 회갈색 골판 | [골조·천장](https://commons.wikimedia.org/wiki/File:Wollong_Station_3.JPG) |
 | Kc·KcS | K331 | 금촌 | 금릉 방면 (+) | 금촌역 2번 승강장 금릉·운정·서울역 방면. 흰 원주 하단의 회색 띠가 벤치 좌면 절반 정도로 보임. | [하단 높이](https://commons.wikimedia.org/wiki/File:Q59875_Geumchon_A02-b.jpg) |
 | Kc·KcS | K330 | 금릉 | 공통부 | 금릉역 흰색 원주 밑에 사각으로 덧댄 검은 받침이 보임. 지름에 비해 높이가 낮아 비율로 추정. | [하단 높이](https://m.blog.naver.com/qkrtmdwns0x/221176102024) |
@@ -676,6 +677,7 @@
 | Kc | K311 | 효창공원앞 | 용산 방면 (+) | 효창공원앞역 효창공원앞 안전문 상부 화살표가 용산을 가리킴. 회색 벽 앞에 어두운 나무색 긴 의자가 보임. | [의자](https://commons.wikimedia.org/wiki/File:Q487828_Hyochang_Park_B02.jpg) |
 | Kc | K311 | 효창공원앞 | 공덕 방면 (−) | 공덕 화살표 아래 밝은 석재 바닥 | [바닥](https://commons.wikimedia.org/wiki/File:Korail-K311-Hyochang-park-station-platform-20191023-073744.jpg) |
 | Kc | K110 | 용산 | 공통부 | 안전문과 계단 사이 천장 사각 격자에 회갈색 보와 밝은 판재, 아래에는 갈색 판석 | [골조·천장·바닥](https://m.blog.naver.com/qkrtmdwns0x/222788634221) |
+| Kc | K111 | 이촌 | 공통부 | 이촌역 지상 승강장 지붕 밑면이 짙은 녹색 골판이고 골조도 어두운 녹색임. 기둥 사이에 나무 좌판 의자가 놓임. | [골조·천장](https://commons.wikimedia.org/wiki/File:Q58957_Ichon_A04.JPG) |
 | Kc | K111 | 이촌 | 서빙고 방면 (+) | 이촌역 이촌 안전문 위 노란 화살표가 서빙고 쪽을 가리킴. 파란 띠 아래 금속 받침은 난간 아랫단 높이로 추정. | [하단 높이](https://commons.wikimedia.org/wiki/File:Q58957_Ichon_A04.JPG) |
 | Kc | K112 | 서빙고 | 공통부 | 서빙고역 서빙고 파란 기둥 역명판과 난간 안쪽에 나무색 긴 의자. 서빙고역 한남을 가리키는 서빙고 역명판과 원주 아래 낮은 회색 사각 받침. 받침 높이는 기둥 지름의 1/4 정도. 공용부만 반영. | [의자·하단 높이·기둥 하단](https://commons.wikimedia.org/wiki/File:202403_Platform_1_of_Seobinggo_Station.jpg) [대조](https://commons.wikimedia.org/wiki/File:Korail-K112-Seobinggo-station-platform-20191023-093548.jpg) |
 | Kc | K112 | 서빙고 | 한남 방면 (+) | 한남 화살표 위 녹색 보와 짙은 골판 | [골조·천장](https://commons.wikimedia.org/wiki/File:Korail-K112-Seobinggo-station-platform-20191023-093548.jpg) |
@@ -685,7 +687,7 @@
 | Kc | K114 | 옥수 | 응봉 방면 (+) | 옥수역 안전문과 옥수 역명판이 응봉을 가리킴. 휘어진 녹색 창틀 앞 황색 띠가 있는 기둥과 적갈색 의자가 보임. | [단면·기둥색·띠·의자](https://commons.wikimedia.org/wiki/File:Korail-K114-Oksu-station-platform-20181122-165646.jpg) |
 | Kc | K114 | 옥수 | 한남 방면 (−) | 옥수역 1번 용산·문산 방면 표지와 휘어진 녹색 창벽 안쪽의 갈색 나무 좌판. | [의자](https://commons.wikimedia.org/wiki/File:Oksu_Station_%28Gyeongui_Jungang_Line%29_20220430_002.jpg) |
 | Kc | K115 | 응봉 | 왕십리 방면 (+) | 응봉역 안전문에 왕십리 방면 화살표. 외측 난간 옆 의자는 주황 갈색. | [의자](https://commons.wikimedia.org/wiki/File:Korail-K115-Eungbong-station-platform-20191023-100414.jpg) |
-| Kc | K116 | 왕십리 | 공통부 | 왕십리역 양방향 안내가 있는 공용 승강장 중앙에 짙은 갈색 긴 의자가 놓임. | [의자](https://commons.wikimedia.org/wiki/File:20260719_%EA%B2%BD%EC%9D%98%EC%A4%91%EC%95%99%EC%84%A0_%EC%99%95%EC%8B%AD%EB%A6%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| Kc | K116 | 왕십리 | 공통부 | 왕십리역 양방향 안내가 있는 공용 승강장 중앙에 짙은 갈색 긴 의자가 놓이고 바닥은 밝은 회색 화강석임. | [바닥·의자](https://commons.wikimedia.org/wiki/File:20260719_%EA%B2%BD%EC%9D%98%EC%A4%91%EC%95%99%EC%84%A0_%EC%99%95%EC%8B%AD%EB%A6%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | Kc | K117 | 청량리 | 공통부 | 청량리역 둥근 기둥 하단 갈색 마감의 위끝이 곁에 선 승객의 허리 부근이라 높이를 추정. 청량리역 청량리 K117에서 왕십리 방면 노란 화살표. 승강장 중앙에 갈색 목재 좌판이 보임. 공용부만 반영. | [하단 높이·의자](https://commons.wikimedia.org/wiki/File:Q20417_Cheongnyangni_B02.JPG) [대조](https://commons.wikimedia.org/wiki/File:Korail-K117-Cheongnyangni-station-platform-20191023-103456.jpg) |
 | Kc | K118 | 회기 | 공통부 | 회기역 경의중앙선 안전문 양쪽 사이에 녹색 보와 목재색 긴 의자가 이어짐. | [의자](https://commons.wikimedia.org/wiki/File:20260801_%EA%B2%BD%EC%9D%98%EC%A4%91%EC%95%99%EC%84%A0_%ED%9A%8C%EA%B8%B0%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | Kc | K119 | 중랑 | 상봉 방면 (+) | 중랑역 중랑 안전문 상부에 상봉 화살표. 벽 하부 민트색 패널과 갈색 목재 좌판이 보임. | [벽·의자](https://commons.wikimedia.org/wiki/File:20211126_%EC%A4%91%EB%9E%91%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
@@ -694,11 +696,11 @@
 | Kc | K122 | 양원 | 공통부 | 양원역 노출 금속 원주의 검은색 하단 높이를 기둥 지름의 약 1/5로 추정. | [하단 높이](https://m.blog.naver.com/j0508jh/222201676086) |
 | Kc | K122 | 양원 | 망우 방면 (−) | 문산 방면 2번 쪽 갈색 보와 짙은 덮개 | [골조·천장](https://m.blog.naver.com/qkrtmdwns0x/222837119538) |
 | Kc | K123 | 구리 | 양원 방면 (−) | 양원·문산 방면 표지 위의 회갈색 지붕 골조와 승강장 회색 바닥 | [골조·천장·바닥](https://commons.wikimedia.org/wiki/File:20240810_%EA%B2%BD%EC%9D%98%EC%A4%91%EC%95%99%EC%84%A0_%EA%B5%AC%EB%A6%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
-| Kc | K124 | 도농 | 구리 방면 (−) | 도농역 3·4번 모두 회기·용산·문산 방면. 청록색 원주 위쪽이 두 갈래로 갈림. | [단면·기둥색](https://m.blog.naver.com/qkrtmdwns0x/222837123038) |
+| Kc | K124 | 도농 | 공통부 | 두 섬식 승강장 모두 청록색 원주 위쪽이 두 갈래로 갈림. | [단면·기둥색](https://m.blog.naver.com/qkrtmdwns0x/222837123038) |
 | Kc | K125 | 양정 | 공통부 | 양정역 바깥 유리창의 기울어진 지주 사이 갈색 긴 의자가 보임. | [의자](https://m.blog.naver.com/stculture09/221510629496) |
 | Kc | K125 | 양정 | 덕소 방면 (+) | 덕소 쪽 안전문 앞 연분홍색 석재 | [바닥](https://m.blog.naver.com/stculture09/221510629496) |
 | Kc | K126 | 덕소 | 공통부 | 덕소역 양측 안전문 사이 흰 기둥을 둘러싼 짙은 청색 밑단은 가는 허리띠와 비슷한 높이로 추정. | [하단 높이](https://commons.wikimedia.org/wiki/File:20240921_%EB%8D%95%EC%86%8C%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
-| Kc | K126 | 덕소 | 양정 방면 (−) | 문산 방면 3번 안내 뒤 청록색 철골과 반투명 덮개 | [골조·천장](https://m.blog.naver.com/qkrtmdwns0x/223080594905) |
+| Kc | K126 | 덕소 | 공통부 | 문산 방면 3번 안내 뒤 청록색 철골과 반투명 덮개. 두 승강장 지붕이 같은 모양임 | [골조·천장](https://m.blog.naver.com/qkrtmdwns0x/223080594905) |
 | Kc | K127 | 도심 | 덕소 방면 (−) | 도심역 도심에서 덕소 쪽 화살표와 2번 문산·용산·회기 안내 대조. 기울어진 원주 아래에 목재 좌판이 놓임. | [의자](https://m.blog.naver.com/qkrtmdwns0x/222829115445) |
 | Kc | K128 | 팔당 | 공통부 | 팔당역 팔당 승강장 원주의 철제 받침과 옆에 놓인 회색 긴 좌판, 회갈색 바닥 타일이 보임. | [기둥 하단·하단 높이·의자·바닥](https://m.blog.naver.com/qkrtmdwns0x/222829148197) |
 | Kc | K129 | 운길산 | 양수 방면 (+) | 운길산역 1·2번 모두 국수·양평·용문 표지. 가운데 갈색 목재형 긴 의자가 이어짐. | [의자](https://m.blog.naver.com/sykongpocket/221211154875) |
@@ -833,7 +835,7 @@
 | Kf·KfG | P124 | 별내 | 갈매 방면 (−) | 별내역 별내 2번 상봉·망우·갈매 표지와 대조. 승강장에 금속색 각주와 황갈색 목재 긴 의자가 놓임. | [단면·기둥색·의자](https://m.blog.naver.com/qkrtmdwns0x/223559869677) |
 | Kf·KfG | P125 | 퇴계원 | 공통부 | 퇴계원역 안전문과 개방 난간 사이 유리 계단실 옆에 가는 은회색 원주가 서 있음. | [단면·기둥색](https://m.blog.naver.com/qkrtmdwns0x/222891253421) |
 | Kf·KfG | P125 | 퇴계원 | 별내 방면 (−) | 퇴계원역 안전문 전광판에 별내 방면 표시. 중앙 의자의 좌판은 황갈색 목재. | [의자](https://commons.wikimedia.org/wiki/File:20240921_%ED%87%B4%EA%B3%84%EC%9B%90%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
-| Kf·KfG | P126 | 사릉 | 금곡 방면 (+) | 금곡·춘천 방면 1·2번 사이 연두 원주와 녹색 하부 받침, 붉은 띠 | [기둥색·기둥 하단·하단 높이·띠](https://m.blog.naver.com/sykongpocket/221173738332) |
+| Kf·KfG | P126 | 사릉 | 금곡 방면 (+) | 금곡·춘천 방면 1·2번 사이 연두 원주와 녹색 하부 받침 | [기둥색·기둥 하단·하단 높이](https://m.blog.naver.com/sykongpocket/221173738332) |
 | Kf·KfG | P126 | 사릉 | 퇴계원 방면 (−) | 퇴계원 화살표 뒤 연녹색 원주와 연갈색 돌 바닥 | [기둥색·바닥](https://m.blog.naver.com/qkrtmdwns0x/222945513293) |
 | Kf·KfG | P127 | 금곡 | 사릉 방면 (−) | 금곡역 2번 사릉·상봉 표지. 창벽 가새 바로 안쪽 각형 기둥에 금속 각형 하부 마감이 보임. | [단면·기둥 하단·하단 높이](https://commons.wikimedia.org/wiki/File:%EA%B8%88%EA%B3%A1%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | Kf·KfG | P128 | 평내호평 | 금곡 방면 (−) | 청량리·광운대 방면 표지 위 철골과 어두운 지붕 | [골조·천장](https://m.blog.naver.com/qkrtmdwns0x/221325037693) |
@@ -969,7 +971,7 @@
 | Km | G107 | 풍무 | 고촌 방면 (+) | 풍무역 열차 안내기가 김포공항 방면을 표시한다. 벽 쪽 3인용 의자는 목재 좌판 위에 얇은 금속 구분대가 두 개 있다. | [의자·좌석 수](https://commons.wikimedia.org/wiki/File:%ED%92%8D%EB%AC%B4%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.png) |
 | Km | G107 | 풍무 | 사우 방면 (−) | 풍무역 안전문 위 사우 방향 화살표가 보인다. 승강장 가장자리에는 흰색 연속등이 있고 가운데 쪽에 작은 사각형 매입등이 있다. | [조명](https://m.blog.naver.com/qkrtmdwns0x/221682757164) |
 | Km | G108 | 고촌 | 풍무 방면 (−) | 고촌역 열차 안내기가 양촌·구래 방면을 표시한다. 벽면 소화기함 뒤로 검은 옆판에 갈색 목재 좌판을 얹은 의자가 보인다. | [의자](https://commons.wikimedia.org/wiki/File:%EA%B9%80%ED%8F%AC%EA%B3%A0%EC%B4%8C%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.png) |
-| Km | G109 | 김포공항 | 공통부 | 고촌 방면 표시와 양쪽 안전문 사이 섬식 승강장 중앙의 어두운 띠를 두른 회갈색 바닥, 사각등을 넣은 천장 | [바닥·천장](https://m.blog.naver.com/qkrtmdwns0x/223145775520) [대조](https://commons.wikimedia.org/wiki/File:20260618_%EA%B9%80%ED%8F%AC_%EB%8F%84%EC%8B%9C%EC%B2%A0%EB%8F%84_%EA%B9%80%ED%8F%AC%EA%B3%B5%ED%95%AD%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| Km | G109 | 김포공항 | 공통부 | 고촌 방면 표시가 있는 벽 쪽과 안전문 사이의 어두운 띠를 두른 회갈색 바닥, 사각등을 넣은 천장 | [바닥·천장](https://m.blog.naver.com/qkrtmdwns0x/223145775520) [대조](https://commons.wikimedia.org/wiki/File:20260618_%EA%B9%80%ED%8F%AC_%EB%8F%84%EC%8B%9C%EC%B2%A0%EB%8F%84_%EA%B9%80%ED%8F%AC%EA%B3%B5%ED%95%AD%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | Kn | S401 | 샛강 | 대방 방면 (+) | 관악산행 전광판 아래 밝은 갈색 광택 바닥 | [바닥](https://commons.wikimedia.org/wiki/File:20240901_%EC%8B%A0%EB%A6%BC%EC%84%A0_%EC%83%9B%EA%B0%95%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5%28%EA%B4%80%EC%95%85%EC%82%B0%EC%97%AD_%EB%B0%A9%EB%A9%B4%29.jpg) |
 | Kn | S401 | 샛강 | 종착 진입 (−) | 대방에서 샛강으로 향하는 문 옆 석재 바닥 | [바닥](https://commons.wikimedia.org/wiki/File:20220529_%EC%8B%A0%EB%A6%BC%EC%84%A0_%EC%83%9B%EA%B0%95%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | Kn | S402 | 대방 | 서울지방병무청 방면 (+) | 관악산행 표지 위 연한 베이지 천장판 | [천장](https://m.blog.naver.com/qkrtmdwns0x/222763575758) |

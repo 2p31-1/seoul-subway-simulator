@@ -45,6 +45,8 @@ export type Preferences={muted:boolean;volume:number;quality:'auto'|'high'|'low'
   oldChime:boolean
   /** Leave out the voices, and soften the blows, of a derailment. */
   quietDerail:boolean
+  /** Announcements in writing. Until it is chosen: where a voice is missing. */
+  captions?:boolean
 }
 export const defaults:Preferences={muted:false,volume:.74,quality:'auto',light:'real',assist:false,shake:true,
   time:'',weather:'clear',terrain:true,roads:true,cars:true,passengers:true,fps:false,mouseLook:false,lefty:false,oldChime:false,quietDerail:false}

@@ -64,7 +64,9 @@ pub fn konkuk_roof(b: &Batch, a: f64, z: f64, gap: f64) {
 #[allow(clippy::too_many_arguments)]
 pub fn konkuk_side(b: &Batch, a: f64, z: f64, gap: f64, x: f64, s: f64, f: f64, panel: u32, roof: u32, rib: u32) {
     let (inner, ridge, eave) = (x - s * 0.095, gap / 2. + s * 1.12, x + s * 0.21);
-    b.sweep(Mat::BASE, a, z, &[P(x, -1.3), P(x, f + 1.02), P(inner, f + 1.02), P(inner, f)], panel, 1., 3.2);
+    // The slab ends on x. Clad it 30 mm proud so the two faces do not flicker.
+    let face = x + s * 0.03;
+    b.sweep(Mat::BASE, a, z, &[P(face, -1.33), P(face, f + 1.02), P(inner, f + 1.02), P(inner, f)], panel, 1., 3.2);
     b.sweep(Mat::GLASS, a, z, &[P(x, f + 1.02), P(x, 4.01)], 0xb0ccce, 1., 3.2);
     b.sweep(Mat::PAINT, a, z, &[P(inner, f + 1.46), P(inner, f + 1.68)], 0x347959, 1., 3.2);
     b.sweep(Mat::PAINT, a, z, &[P(x, 4.01), P(x, 4.57)], 0xd6d2bb, 1., 3.2);

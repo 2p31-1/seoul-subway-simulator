@@ -15,7 +15,33 @@
 | `stations/line_plaques.rs` | 3·4호선 역명판 |
 | `stations/everline.rs` | 용인경전철 역. 선로 바닥과 받침은 `guideway.rs` |
 | `stations/line2_*.rs` | 2호선 지상역 열 곳. `finish`가 역별 값과 코드로 그린 재질 아홉 가지, `elevated`가 1980년대 고가역 일곱 곳, `campus`가 한양대, `viaduct`가 선로 밑 거더와 교각 띠, `signs`가 역명판 |
+| `stations/platform_form.rs` | 지하 승강장에서 공용 방과 다른 천장·바닥·벽 밑단([설명](../seoul-platform-form.md)). `src/seoul/platform-form.json`에서 역을 고른다 |
+| `stations/plastic_seats.rs` | 3·4호선 기둥 둘레의 플라스틱 의자. `src/seoul/plastic-seats.json`을 읽는다 |
+| `stations/exit_form.rs` | 출구의 표지 기둥, 돌기둥, 난간, 기운 지붕([설명](../seoul-exit-form.md)). `src/seoul/exit-form.json`에 적힌 출구에만 둔다 |
+| `stations/gyeongin.rs`, `stations/gyeongin_halls.rs`, `stations/oryudong.rs` | 1호선 지상역의 지붕, 선로 위 역사, 오류동역의 선로 위 공원([설명](../seoul-line1-surface-stations.md)) |
+| `stations/namwirye_hall.rs` | 남위례역 역사 |
+| `stations/line2_rails.rs` | 2호선 한강 다리의 세로 살 난간 |
+| `stations/tiles.rs` | 납작한 벽의 네모 타일 줄눈 |
+| `line1_lineside.rs` | 1호선 선로변의 벽과 관목. 자리는 `src/seoul/line1-lineside.ts`에서 옮긴 `seoul/line1_lineside.rs`에 있다 |
 | `stations/dobongsan.rs`, `stations/jangam_hall.rs` | 도봉산역의 접힌 지붕과 장암역의 역사·육교 |
+| `stations/fitout.rs`, `stations/fit_out.rs` | 노선마다 한 벌로 꾸민 지하역의 벽, 천장, 기둥, 바닥. 앞의 것은 분당·신분당·공항철도·경강·대곡소사·GTX, 뒤의 것은 인천과 서해선의 상대식 승강장이 쓴다([설명](../seoul-underground-platforms.md)) |
+| `stations/bundang.rs`, `shinbundang.rs`, `gyeonggang.rs`, `gtx.rs`, `goldline.rs`, `uline.rs`, `ui.rs`, `arex_underground.rs` | `fitout.rs`에 넘기는 노선별 값 |
+| `stations/incheon1_underground.rs`, `incheon2_underground.rs`, `seohae_underground.rs` | `fit_out.rs`에 넘기는 노선별 값과 인천2호선의 계단실 |
+| `stations/canopies.rs`, `viaduct_house.rs`, `houses.rs`, `houses_east.rs`, `house_parts.rs`, `crossings.rs` | 광역철도 지상역의 지붕, 역사, 선로 위 통로([설명](../seoul-railway-platforms.md)) |
+| `stations/sangbong.rs`, `hannam.rs`, `wonjong.rs`, `sindun.rs`, `deck_hall.rs`, `dobongsan_transfer.rs`, `gwanggyo.rs` | 상봉, 한남, 원종, 신둔도예촌, 청량리·왕십리의 건물 밑 승강장, 도봉산 환승 통로, 광교 |
+| `stations/arex_*.rs` | 공항철도 지상역의 승강장과 역사([설명](../seoul-arex-surface.md)) |
+| `stations/maglev*.rs` | 자기부상열차 역, 차체, 교통센터의 돔([설명](../seoul-maglev.md)) |
+| `stations/suin*.rs`, `gyeonggang_canopy.rs` | 수인선의 지붕, 역사, 정면([설명](../seoul-suin-platforms.md))과 경강선의 지붕 |
+| `stations/incheon1.rs`, `geombawi.rs`, `grand_park.rs`, `seohae.rs`, `yangchon.rs`, `ui_tunnel.rs` | 인천1호선 고가역, 검바위역 옆 통로, 인천대공원역 육교, 서해선 지상역, 양촌역, 우이신설선 승강장 |
+| `stations/everline_access.rs`, `forecourt.rs`, `platform_backs.rs`, `centre_wall.rs` | 용인경전철의 출구와 육교, 역 앞 포장과 시설물, 지상 승강장의 바깥 면, 선로 사이 벽 |
+| `stations/express_plaques.rs`, `line_floors.rs`, `jongno_posts.rs` | 분당선·신분당선 역명판, 3·4호선 바닥 무늬, 1호선 지하역의 기둥 |
+| `stations/iris_garden.rs` | 도봉산역 옆 창포원. 길과 연못의 자리는 `iris_garden_map.rs`에 있다 |
+| `bores.rs`, `twin_bore.rs`, `incheon2_track.rs`, `teal_overpass.rs` | 터널 단면이 바뀌는 구간, 두 선로가 함께 쓰는 아치 터널, 인천2호선의 콘크리트 슬래브 선로, 대곡 위의 고속도로 |
+| `stations/idle_edge.rs`, `incheon1_islands.rs`, `neighbour.rs`, `../split_side.rs` | 열차가 서지 않는 쪽 승강장 끝, 인천1호선 섬식, 나란한 다른 노선의 승강장, 한쪽 면을 막은 외대앞 |
+| `stations/station_front.rs`, `undercroft.rs`, `sinnae.rs`, `sinchon.rs`, `onyang.rs` | 3·4호선 고가역의 길 쪽 정면, 역사 밑 천장, 신내, 경의선 신촌, 온양온천의 네 승강장 |
+| `stations/ansan_line.rs`, `stone_core.rs`, `ribbed_wall.rs`, `cross_beam.rs`, `metro_pillar.rs`, `column_sheet.rs`, `pier_signs.rs` | 4호선과 수인분당선이 함께 쓰는 여덟 역의 이름 맞추기, 충무로의 가운데 돌벽, 여의도의 기운 벽, 가로 보, 기둥에 두른 역명판과 선로 사이 기둥의 둥근 역명판 |
+| `stations/everline_yard.rs`, `town.rs`, `town_parts.rs` | 용인경전철의 건넘선과 차량기지 길, 선로 옆 이름난 건물 |
+| `daebang_platforms.rs`, `nine_loop.rs`, `nine_oval.rs`, `nine_hall.rs`, `goldline_tunnel.rs`, `open_bank.rs`, `red_footbridge.rs`, `wide_yards.rs` | 대방, 9호선의 고리 선로와 둥근 대합실, 골드라인 터널, 열린 흙둑, 붉은 보행교, 넓은 유치선 |
 | `platform_access.rs` | 계단 자리. `platform_exits(course, st)`를 승객이 읽는다 |
 | `platform_screens.rs` | 행선 안내판의 화면 열 종류 |
 | `board.rs` | 시각표와 열차 위치로 안내판에 적을 내용을 정한다 |
@@ -94,4 +120,4 @@ seoul-metal --headless --mute --scene <폴더>/free-oksu-platform.native.scn --c
 | 옥수 주행 프레임 | 13.1 / 17.6 | 13.1 / 17.3 |
 | 당산을 연 때의 최대 메모리(3회의 중앙값) | 1,557 MB | 1,610 MB |
 
-당산은 대합실과 표지가 더해져 정차 화면의 그리기가 424개에서 489개로 늘었다. 역별 자료(JSON)를 읽는 시간은 첫 화면에서 구별되지 않는다. 조용한 기계의 프레임 시간은 다시 재지 않았다.
+당산은 대합실과 표지가 더해져 정차 화면의 그리기가 424개에서 489개로 늘었다. 역별 자료(JSON)를 읽는 시간은 첫 화면에서 구별되지 않는다. 프레임 시간은 [성능 측정](perf-native.md#역-마감-뒤의-당산과-옥수)에 있다. CPU의 95%는 목표 8 ms 안이다.

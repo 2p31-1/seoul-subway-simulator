@@ -1,11 +1,11 @@
 // 지하 승강장 마감: 모든 노선·역·승강장 쪽의 선택과 안전문 색, 타일 재질.
 // Rust 쪽은 scene/platform_finish.rs의 시험이다.
 import * as T from 'three'
-import {doorFinish,finishKeys as names,finishPitch,platformFinish,secondPhase} from '../../../../src/scene/platform-finish.ts'
+import {doorFinish,finishKeys as names,finishPitch,lintel,platformFinish,secondPhase} from '../../../../src/scene/platform-finish.ts'
 import {network,surfaces} from '../../fixture.mjs'
 import rows from '../../../../src/seoul/platform-finish.json' with {type:'json'}
 
-const fields=['wall','posts','clad','radius','round','guide','wood','cabinet','ceiling','floor','inlay','seats','seatsBack','ledge','doors']
+const fields=['wall','posts','clad','radius','round','guide','wood','cabinet','floor','inlay','seats','seatsBack','ledge','doors','row','through','capital','slab','stools','ceiling']
 export default {
   values:async()=>{
     const keys=new Map(),add=(r,id)=>keys.set(r+' '+id,[r,id])
@@ -15,7 +15,7 @@ export default {
     for(const [r,list] of [['K5',['553','554','P549','P555']],['K5M',['530','P555']],['K6',['647','648']],['K7',['708','709','750','751']],['K8',['809','810','827','828']],['G',['G09']]])
       for(const id of list)add(r,id)
     const input=[...keys.values()]
-    return {input,output:input.map(([r,id])=>[secondPhase(r,id),...[-1,1].map(side=>{const f=platformFinish(r,id,side);return f?fields.map(k=>f[k]??null):null}),(d=>d?[d.head,d.frame,d.glass]:null)(doorFinish(r,id))])}
+    return {input,output:input.map(([r,id])=>[secondPhase(r,id),...[-1,1].map(side=>{const f=platformFinish(r,id,side);return f?fields.map(k=>f[k]??null):null}),(d=>d?[d.head,d.frame,d.glass,d.rim??null,!!d.plain]:null)(doorFinish(r,id)),lintel(r,id)??null])}
   },
   materials:async()=>{
     const kit=await surfaces()

@@ -1,12 +1,16 @@
 //! src/scene/stations/platform-form.ts
-use crate::canvas::{Pen, canvas_map, css};
+use crate::canvas::{Pen, canvas_map, css, hex};
 use crate::geom::*;
 use crate::js;
+use crate::lines::Stop;
 use crate::material::{Mat, Material, Surfaces, mat};
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
-use crate::scene::platform_finish::{PAVING, PAVING_PITCH, Wall};
+use crate::scene::platform_finish::{CEILING, CEILING_BOARD, CEILING_PITCH, PAVING, PAVING_PITCH, Wall};
 use crate::scene::station_survey::Lights;
+use crate::scene::stations::pier_signs::pier_plates;
+use crate::scene::stations::ribbed_wall::ribbed_wall;
+use crate::scene::stations::stone_core::CORE_CEILING;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
@@ -18,12 +22,15 @@ use std::sync::{Arc, LazyLock};
 #[serde(rename_all = "lowercase")]
 pub enum Ceiling {
     Flat,
+    Beams,
     Gable,
     Raised,
     Vault,
     Scoop,
     Cove,
     Cavern,
+    /// Lining of the stone block that runs along the island.
+    Core,
 }
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
 #[serde(rename_all = "lowercase")]
@@ -32,13 +39,48 @@ pub enum Outer {
     Joints,
     Lines,
 }
+/// Open metal ceilings: long slats over the whole platform, square patches
+/// behind the columns, or rafts hung below the panels along the wall.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Grille {
+    All,
+    Patch,
+    Raft,
+}
+/// Piers between the two tracks.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Pier {
+    #[default]
+    Square,
+    Round,
+    /// A boarded wall closes the gap.
+    Wall,
+}
+/// Lamps that differ from the row of the survey.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Lamps {
+    Cone,
+    Strip,
+}
 /// Patterned stone laid over the paving.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum Floor {
     Checker,
     Fan,
+    Octagon,
     Patch,
+    Rosette,
+    Squares,
+    Clay,
+    Spot,
+    Slate,
+    Marble,
+    Grid,
+    Lattice,
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Form {
@@ -48,18 +90,119 @@ pub struct Form {
     pub floor: Option<Floor>,
     pub dado: Option<u32>,
     pub dado_height: f64,
-    pub cones: bool,
+    /// Stone of the wall base.
+    pub dado_stone: Wall,
+    pub lamps: Option<Lamps>,
+    /// The panels over the wall half of a broad platform are raised.
+    pub coffer: bool,
+    /// The ceiling curves down to the screen-door heads outside the row of
+    /// tubes.
+    pub eave: bool,
+    /// Width of long ceiling panels laid along the platform.
+    pub plank: Option<f64>,
     pub height: f64,
+    /// Broad side platforms: depth to the wall and to the columns, from the edge.
+    pub width: Option<f64>,
+    pub row: Option<f64>,
+    /// Beyond this distance past the centre the wall steps forward to the
+    /// given depth.
+    pub jut: Option<[f64; 2]>,
+    /// Escalators beside the stairs.
+    pub lift: bool,
+    /// Distance between the ribs of a coved ceiling.
+    pub rib: Option<f64>,
+    /// Height of a raised bay without lamps behind its lip.
+    pub rise: Option<f64>,
     pub stripe: Option<u32>,
+    /// Stone courses across the platform.
+    pub cross: Option<u32>,
+    /// A coloured course along the platform with others across it.
+    pub course: Option<u32>,
+    /// Polished squares, where the courses meet if there are any.
+    /// Pale guide studs along the platform.
+    pub lane: Option<u32>,
+    pub stud: Option<u32>,
+    /// The studs are single slabs that alternate between two rows.
+    pub stud_rows: bool,
+    /// Barred slabs that lead up to the stairs.
+    pub ladder: Option<u32>,
+    /// Broad slabs across the row of columns.
+    pub slabs: Option<u32>,
+    /// Boxed beams below a flat ceiling.
+    pub girder: Option<u32>,
+    pub girder_pitch: f64,
+    /// Width and pitch of the stone courses across the platform.
+    pub cross_width: f64,
+    pub cross_pitch: f64,
     pub upper: Option<u32>,
     pub skirt: Option<u32>,
     pub pier: Option<u32>,
     pub pier_low: Option<u32>,
-    pub round_piers: bool,
+    pub pier_shape: Pier,
+    /// The piers carry round name plates.
+    pub roundel: bool,
     pub outer: Option<Outer>,
     pub outer_top: Option<u32>,
     /// Hoop round the top of the columns.
     pub band: Option<u32>,
+    /// Wall down the middle of an island.
+    pub core: Option<u32>,
+    /// The island lies in two bores.
+    pub bore: bool,
+    /// Wall between the two tracks.
+    pub between: Option<u32>,
+    /// Painted ribs of a leaning wall.
+    pub ribs: Option<u32>,
+    /// Short bars of coloured stone in the floor.
+    pub bars: Option<u32>,
+    /// Square of paving round the foot of each column.
+    pub pad: Option<u32>,
+    /// Colour of the open joints that run along a flat ceiling.
+    pub groove: Option<u32>,
+    /// Direction of the platform whose ceiling is open between long slats.
+    pub baffle: Option<f64>,
+    /// Second colour of the arched panels of a vault.
+    pub arches: Option<u32>,
+    /// Panels that slope from the ceiling down to the heads of the columns.
+    pub spine: Option<u32>,
+    /// Wall panels swell out like the side of a tube.
+    pub bow: bool,
+    /// Low panels that close the gaps between the piers.
+    pub pier_wall: Option<u32>,
+    /// Wall between two platforms in separate tunnels.
+    pub divider: Option<u32>,
+    /// Open metal ceiling, and where it hangs.
+    pub grille: Option<u32>,
+    pub grille_at: Option<Grille>,
+    /// Dark square around the head of each column.
+    pub collar: Option<u32>,
+    /// Dark course beside the columns, along each row of doors.
+    pub edging: Option<u32>,
+    /// Radius of the bend above the wall.
+    pub reach: Option<f64>,
+    /// Sloping panels between the screen doors and the ceiling of an island.
+    pub coping: Option<u32>,
+    /// Dark slats across the ceiling along the wall of a side platform.
+    pub slats: Option<u32>,
+    /// A flat ceiling of narrow boards laid across the platform.
+    pub boards: bool,
+    /// Light that a bright floor returns to a flat ceiling, as a factor.
+    pub bright: Option<f64>,
+    /// Coloured ceiling panels: across the aisles and over the columns.
+    pub patches: Option<[u32; 2]>,
+    /// Guiding slabs, by their distance from the middle of the platform.
+    pub trail: &'static [f64],
+    pub trail_tone: Option<u32>,
+    /// Distance to the second stone course of a pair across the platform.
+    pub cross_gap: Option<f64>,
+    /// Metal duct along the top of the wall.
+    pub conduit: bool,
+    /// Round downlights along the doors.
+    pub spots: bool,
+    /// The joints of the ceiling panels are in the map.
+    pub sheet: bool,
+    /// Gain of the ceiling colours.
+    pub glow: f64,
 }
 impl Default for Form {
     fn default() -> Self {
@@ -70,17 +213,69 @@ impl Default for Form {
             floor: None,
             dado: None,
             dado_height: 1.1,
-            cones: false,
+            dado_stone: Wall::Granite,
+            lamps: None,
+            coffer: false,
+            eave: false,
+            plank: None,
             height: 3.3,
+            width: None,
+            row: None,
+            jut: None,
+            lift: false,
+            rib: None,
+            rise: None,
             stripe: None,
+            cross: None,
+            course: None,
+            lane: None,
+            stud: None,
+            stud_rows: false,
+            ladder: None,
+            slabs: None,
+            girder: None,
+            girder_pitch: 5.6,
+            cross_width: 0.3,
+            cross_pitch: 8.4,
             upper: None,
             skirt: None,
             pier: None,
             pier_low: None,
-            round_piers: false,
+            pier_shape: Pier::Square,
+            roundel: false,
             outer: None,
             outer_top: None,
             band: None,
+            core: None,
+            bore: false,
+            between: None,
+            ribs: None,
+            bars: None,
+            pad: None,
+            groove: None,
+            baffle: None,
+            arches: None,
+            spine: None,
+            bow: false,
+            pier_wall: None,
+            divider: None,
+            grille: None,
+            grille_at: None,
+            collar: None,
+            edging: None,
+            reach: None,
+            coping: None,
+            slats: None,
+            boards: false,
+            bright: None,
+            patches: None,
+            trail: &[],
+            trail_tone: None,
+            cross_gap: None,
+            conduit: false,
+            spots: false,
+            sheet: false,
+            glow: 1.,
         }
     }
 }
@@ -97,17 +292,67 @@ struct Row<'a> {
     floor: Option<Floor>,
     dado: Option<&'a str>,
     dado_height: Option<f64>,
-    lamps: Option<&'a str>,
+    dado_stone: Option<Wall>,
+    lamps: Option<Lamps>,
+    coffer: Option<bool>,
+    eave: Option<bool>,
+    plank: Option<f64>,
     height: Option<f64>,
+    width: Option<f64>,
+    row: Option<f64>,
+    jut: Option<[f64; 2]>,
+    lift: Option<bool>,
+    rib: Option<f64>,
+    rise: Option<f64>,
     stripe: Option<&'a str>,
+    cross: Option<&'a str>,
+    course: Option<&'a str>,
+    lane: Option<&'a str>,
+    stud: Option<&'a str>,
+    stud_rows: Option<bool>,
+    ladder: Option<&'a str>,
+    slabs: Option<&'a str>,
+    girder: Option<&'a str>,
+    girder_pitch: Option<f64>,
+    cross_width: Option<f64>,
+    cross_pitch: Option<f64>,
     upper: Option<&'a str>,
     skirt: Option<&'a str>,
     pier: Option<&'a str>,
     pier_low: Option<&'a str>,
-    pier_shape: Option<&'a str>,
+    pier_shape: Option<Pier>,
+    roundel: Option<bool>,
     outer: Option<Outer>,
     outer_top: Option<&'a str>,
     band: Option<&'a str>,
+    core: Option<&'a str>,
+    core_shape: Option<&'a str>,
+    between: Option<&'a str>,
+    ribs: Option<&'a str>,
+    bars: Option<&'a str>,
+    pad: Option<&'a str>,
+    groove: Option<&'a str>,
+    baffle: Option<f64>,
+    arches: Option<&'a str>,
+    spine: Option<&'a str>,
+    lining: Option<&'a str>,
+    pier_wall: Option<&'a str>,
+    divider: Option<&'a str>,
+    grille: Option<&'a str>,
+    grille_at: Option<Grille>,
+    collar: Option<&'a str>,
+    edging: Option<&'a str>,
+    reach: Option<f64>,
+    coping: Option<&'a str>,
+    slats: Option<&'a str>,
+    boards: Option<bool>,
+    bright: Option<f64>,
+    patches: Option<[&'a str; 2]>,
+    trail: Option<Vec<f64>>,
+    trail_tone: Option<&'a str>,
+    cross_gap: Option<f64>,
+    conduit: Option<bool>,
+    spots: Option<bool>,
 }
 // Several rows may describe one station. Later ones add to it.
 static FORMS: LazyLock<HashMap<(&str, &str), Form>> = LazyLock::new(|| {
@@ -115,6 +360,7 @@ static FORMS: LazyLock<HashMap<(&str, &str), Form>> = LazyLock::new(|| {
     let hex = |s: Option<&str>| s.map(|s| u32::from_str_radix(&s[1..], 16).unwrap());
     let mut forms = HashMap::<_, Form>::new();
     for r in rows {
+        let trail: Option<&'static [f64]> = r.trail.map(|p| &*p.leak());
         for id in r.ids {
             let p = forms.entry((r.route, id)).or_default();
             p.ceiling = r.ceiling.or(p.ceiling);
@@ -123,17 +369,71 @@ static FORMS: LazyLock<HashMap<(&str, &str), Form>> = LazyLock::new(|| {
             p.floor = r.floor.or(p.floor);
             p.dado = hex(r.dado).or(p.dado);
             p.dado_height = r.dado_height.unwrap_or(p.dado_height);
-            p.cones |= r.lamps == Some("cone");
+            p.dado_stone = r.dado_stone.unwrap_or(p.dado_stone);
+            p.lamps = r.lamps.or(p.lamps);
+            p.coffer = r.coffer.unwrap_or(p.coffer);
+            p.eave = r.eave.unwrap_or(p.eave);
+            p.plank = r.plank.or(p.plank);
             p.height = r.height.unwrap_or(p.height);
+            p.width = r.width.or(p.width);
+            p.row = r.row.or(p.row);
+            p.jut = r.jut.or(p.jut);
+            p.lift = r.lift.unwrap_or(p.lift);
+            p.rib = r.rib.or(p.rib);
+            p.rise = r.rise.or(p.rise);
             p.stripe = hex(r.stripe).or(p.stripe);
+            p.cross = hex(r.cross).or(p.cross);
+            p.course = hex(r.course).or(p.course);
+            p.lane = hex(r.lane).or(p.lane);
+            p.stud = hex(r.stud).or(p.stud);
+            p.stud_rows = r.stud_rows.unwrap_or(p.stud_rows);
+            p.ladder = hex(r.ladder).or(p.ladder);
+            p.slabs = hex(r.slabs).or(p.slabs);
+            p.girder = hex(r.girder).or(p.girder);
+            p.girder_pitch = r.girder_pitch.unwrap_or(p.girder_pitch);
+            p.cross_width = r.cross_width.unwrap_or(p.cross_width);
+            p.cross_pitch = r.cross_pitch.unwrap_or(p.cross_pitch);
             p.upper = hex(r.upper).or(p.upper);
             p.skirt = hex(r.skirt).or(p.skirt);
             p.pier = hex(r.pier).or(p.pier);
             p.pier_low = hex(r.pier_low).or(p.pier_low);
-            p.round_piers |= r.pier_shape == Some("round");
+            p.pier_shape = r.pier_shape.unwrap_or(p.pier_shape);
+            p.roundel = r.roundel.unwrap_or(p.roundel);
             p.outer = r.outer.or(p.outer);
             p.outer_top = hex(r.outer_top).or(p.outer_top);
             p.band = hex(r.band).or(p.band);
+            p.core = hex(r.core).or(p.core);
+            p.bore |= r.core_shape == Some("bore");
+            p.between = hex(r.between).or(p.between);
+            p.ribs = hex(r.ribs).or(p.ribs);
+            p.bars = hex(r.bars).or(p.bars);
+            p.pad = hex(r.pad).or(p.pad);
+            p.groove = hex(r.groove).or(p.groove);
+            p.baffle = r.baffle.or(p.baffle);
+            p.arches = hex(r.arches).or(p.arches);
+            p.spine = hex(r.spine).or(p.spine);
+            p.bow |= r.lining == Some("bow");
+            p.pier_wall = hex(r.pier_wall).or(p.pier_wall);
+            p.divider = hex(r.divider).or(p.divider);
+            p.grille = hex(r.grille).or(p.grille);
+            p.grille_at = r.grille_at.or(p.grille_at);
+            p.collar = hex(r.collar).or(p.collar);
+            p.edging = hex(r.edging).or(p.edging);
+            p.reach = r.reach.or(p.reach);
+            p.coping = hex(r.coping).or(p.coping);
+            p.slats = hex(r.slats).or(p.slats);
+            p.boards = r.boards.unwrap_or(p.boards);
+            p.bright = r.bright.or(p.bright);
+            p.patches = r.patches.map(|p| p.map(|c| hex(Some(c)).unwrap())).or(p.patches);
+            p.trail = trail.unwrap_or(p.trail);
+            p.trail_tone = hex(r.trail_tone).or(p.trail_tone);
+            p.cross_gap = r.cross_gap.or(p.cross_gap);
+            p.conduit = r.conduit.unwrap_or(p.conduit);
+            p.spots = r.spots.unwrap_or(p.spots);
+            p.sheet = matches!(r.route, "K5" | "K6");
+            // Lines 7 and 8 were surveyed from lit ceilings. The scene lamps point
+            // down and leave these colours at about a fifth of the photographs.
+            p.glow = if matches!(r.route, "K7" | "K8") { 2.4 } else { 1. };
         }
     }
     forms
@@ -143,31 +443,57 @@ pub fn platform_form(route: &str, id: &str) -> Option<Form> {
     FORMS.get(&(if route == "K5M" { "K5" } else { route }, id)).copied()
 }
 
+/// Tint for the yellow tactile paving, the median of 55 platform photographs.
+pub const AGED_YELLOW: Color = rgb(0.86, 0.72, 2.4);
+
 impl Floor {
+    /// Kinds with a map of their own. Marble and grid share those of the
+    /// walls and the paving.
     fn name(self) -> &'static str {
         match self {
             Floor::Checker => "floor-checker",
             Floor::Fan => "floor-fan",
+            Floor::Octagon => "floor-octagon",
             Floor::Patch => "floor-patch",
+            Floor::Rosette => "floor-rosette",
+            Floor::Squares => "floor-squares",
+            Floor::Clay => "floor-clay",
+            Floor::Spot => "floor-spot",
+            Floor::Slate => "floor-slate",
+            Floor::Marble => "wall-marble",
+            Floor::Grid => "paving",
+            Floor::Lattice => "floor-lattice",
         }
     }
-    fn material(self) -> Mat {
+    pub fn material(self) -> Mat {
         mat(self.name())
     }
     /// Repeat in metres: 0.4 m black and white stones, fans of small setts
-    /// 0.6 m across, 0.3 m clay tiles with odd patches.
-    fn pitch(self) -> f64 {
+    /// 0.6 m across, 0.3 m clay tiles with odd patches, plain yellow-brown
+    /// clay, pale 0.4 m stones with a few black ones, dark 0.3 × 0.6 m slabs
+    /// laid aslant in running bond, 0.2 m pink tiles in fours between single
+    /// rows of grey stone, rings of setts 1.4 m across, and 0.4 m stones in
+    /// two greys. Nested octagons of brown lines, each across four 0.4 m
+    /// tiles, take the colour laid.
+    pub fn pitch(self) -> f64 {
         match self {
-            Floor::Checker => 1.6,
+            Floor::Checker | Floor::Octagon | Floor::Squares => 1.6,
             Floor::Fan => 1.2,
-            Floor::Patch => 4.8,
+            Floor::Clay => 2.4,
+            Floor::Patch | Floor::Spot => 4.8,
+            Floor::Slate => 1.2 * js::sqrt(2.),
+            Floor::Marble => Wall::Marble.pitch(),
+            Floor::Grid => PAVING_PITCH,
+            Floor::Lattice => 2.,
+            Floor::Rosette => 2.8,
         }
     }
     fn roughness(self) -> f64 {
         match self {
-            Floor::Checker => 0.28,
-            Floor::Fan => 0.7,
-            Floor::Patch => 0.45,
+            Floor::Checker | Floor::Squares => 0.28,
+            Floor::Fan | Floor::Octagon => 0.7,
+            Floor::Rosette => 0.36,
+            _ => 0.45,
         }
     }
 }
@@ -181,11 +507,75 @@ fn checker(c: &Pen) {
         }
     }
 }
+fn squares(c: &Pen) {
+    c.set_fill_style(css("#807d78"));
+    c.fill_rect(0., 0., 512., 512.);
+    for i in 0..4 {
+        for j in 0..4 {
+            c.set_fill_style(css(if (i + j) % 2 == 1 { "#8f8c87" } else { "#d3d0ca" }));
+            c.fill_rect(i as f64 * 128. + 1., j as f64 * 128. + 1., 126., 126.);
+        }
+    }
+}
+fn octagons(c: &Pen, rng: &Random) {
+    c.set_fill_style(css("#75716a"));
+    c.fill_rect(0., 0., 512., 512.);
+    for i in 0..4 {
+        for j in 0..4 {
+            let v = js::round(222. + rng.next() * 20.) as u32;
+            c.set_fill_style(hex(v * 0x01_01_01));
+            c.fill_rect(i as f64 * 128. + 1.5, j as f64 * 128. + 1.5, 125., 125.);
+        }
+    }
+    c.set_stroke_style(css("#8a7d70"));
+    c.set_line_width(3.);
+    for i in [0., 1.] {
+        for j in [0., 1.] {
+            for r in [28., 40., 72., 83., 94., 118.] {
+                c.begin_path();
+                for k in 0..8 {
+                    let t = PI / 4. * (k as f64 + 0.5);
+                    let (x, y) = (i * 256. + 128. + r * js::cos(t), j * 256. + 128. + r * js::sin(t));
+                    if k > 0 { c.line_to(x, y) } else { c.move_to(x, y) }
+                }
+                c.close_path();
+                c.stroke();
+            }
+        }
+    }
+}
+fn rosettes(c: &Pen) {
+    const R: f64 = 128.;
+    let tones = ["#b5aea4", "#a9a298", "#bdb6ad", "#a29b92"].map(css);
+    c.set_line_width(3.);
+    c.set_stroke_style(css("#5f5b56"));
+    // Whole circles set close together, each over the edge of the last row.
+    for row in -2..7_i32 {
+        for col in -1..3_i32 {
+            let x = col as f64 * 2. * R + if row & 1 == 1 { R } else { 0. };
+            let y = row as f64 * R;
+            for (ring, n) in [24, 20, 15, 9, 5].into_iter().enumerate() {
+                let radius = R * (5 - ring) as f64 / 5.;
+                let ring = ring as i32;
+                for k in 0..n {
+                    let t = 2. * PI * (k as f64 + ring as f64 * 0.4) / n as f64;
+                    c.set_fill_style(tones[((k * 3 + ring + (row & 3) + (col & 1)) % 4) as usize]);
+                    c.begin_path();
+                    c.move_to(x, y);
+                    c.arc(x, y, radius, t, t + 2. * PI / n as f64);
+                    c.close_path();
+                    c.fill();
+                    c.stroke();
+                }
+            }
+        }
+    }
+}
 fn fans(c: &Pen) {
     const R: f64 = 128.;
-    let tones = ["#a98d89", "#b29791", "#9f8582", "#ad8f88"].map(css);
+    let tones = ["#bbaea9", "#c4b6b1", "#b2a5a0", "#bfb0ab"].map(css);
     c.set_line_width(2.);
-    c.set_stroke_style(css("#75615e"));
+    c.set_stroke_style(css("#94827d"));
     // Rows overlap downwards, so every fan hides the foot of the last row.
     for row in -2..10_i32 {
         for col in -1..3_i32 {
@@ -234,25 +624,147 @@ fn patches(c: &Pen, rng: &Random) {
         }
     }
 }
+fn clay(c: &Pen, rng: &Random) {
+    let tones = ["#c09a55", "#b48c48", "#caa763", "#a98243", "#bd9650"].map(css);
+    c.set_fill_style(css("#6d5a3a"));
+    c.fill_rect(0., 0., 512., 512.);
+    for i in 0..8 {
+        for j in 0..8 {
+            c.set_fill_style(tones[(rng.next() * 5.) as usize]);
+            c.fill_rect(i as f64 * 64. + 1., j as f64 * 64. + 1., 62., 62.);
+        }
+    }
+}
+fn lattice(c: &Pen, rng: &Random) {
+    let size = 512. / 10.;
+    let stones = ["#6f6862", "#77706a"].map(css);
+    let tiles = ["#c9aca0", "#c3a497", "#cdb2a6"].map(css);
+    c.set_fill_style(css("#7d6c62"));
+    c.fill_rect(0., 0., 512., 512.);
+    for i in 0..10 {
+        for j in 0..10 {
+            let joint = i % 5 == 4 || j % 5 == 4;
+            c.set_fill_style(if joint { stones[(i + j) % 2] } else { tiles[(rng.next() * 3.) as usize] });
+            c.fill_rect(i as f64 * size + 1., j as f64 * size + 1., size - 2., size - 2.);
+        }
+    }
+}
+fn spots(c: &Pen, rng: &Random) {
+    const N: usize = 12;
+    let size = 512. / N as f64;
+    let tones = ["#c9c4b8", "#c1bbae", "#cfcabf", "#b9b2a6", "#c6b9a9"].map(css);
+    c.set_fill_style(css("#8a867e"));
+    c.fill_rect(0., 0., 512., 512.);
+    for i in 0..N {
+        for j in 0..N {
+            let black = [15, 47, 82, 113].contains(&(i * N + j));
+            c.set_fill_style(if black { css("#35332f") } else { tones[(rng.next() * 5.) as usize] });
+            c.fill_rect(i as f64 * size + 0.7, j as f64 * size + 0.7, size - 1.4, size - 1.4);
+        }
+    }
+}
+fn slate(c: &Pen, rng: &Random) {
+    // Turned by 45°, four courses fill the square repeat exactly.
+    let u = 512. / (4. * js::sqrt(2.));
+    let tones = ["#706f6c", "#666563", "#7b7a76", "#5e5d5b", "#73706c"].map(css);
+    c.set_fill_style(css("#a19a88"));
+    c.fill_rect(0., 0., 512., 512.);
+    c.save();
+    c.rotate(PI / 4.);
+    for i in -5..5_i32 {
+        for j in -2..6_i32 {
+            let x = ((i & 1) + 2 * j) as f64 * u;
+            let y = i as f64 * u;
+            // The slab one repeat away along either edge has the same tone.
+            c.set_fill_style(tones[((i.rem_euclid(4) * 2 + (j + i.div_euclid(2)).rem_euclid(2)) % 5) as usize]);
+            c.fill_rect(x + 1.5, y + 1.5, 2. * u - 3., u - 3.);
+        }
+    }
+    c.restore();
+    let scratches = ["#3b3e4030", "#8b8e9030"].map(css);
+    for n in 0..2600 {
+        c.set_fill_style(scratches[n % 2]);
+        let (x, y) = (rng.next() * 512., rng.next() * 512.);
+        c.fill_rect(x, y, 2. + rng.next() * 9., 1.4);
+    }
+}
+/// Open metal ceilings, 1.2 m to a repeat: a square grid 0.15 m wide and
+/// slats 0.1 m apart.
+struct Grid {
+    name: &'static str,
+    draw: fn(&Pen),
+}
+static GRID: Grid = Grid { name: "panel-grille", draw: grid };
+static LOUVER: Grid = Grid { name: "panel-louver", draw: louver };
+fn grid(c: &Pen) {
+    c.set_fill_style(css("#3a3a3a"));
+    c.fill_rect(0., 0., 512., 512.);
+    c.set_fill_style(css("#f0f0f0"));
+    for i in js::upto(0., 8., 1.) {
+        c.fill_rect(i * 64., 0., 15., 512.);
+        c.fill_rect(0., i * 64., 512., 15.);
+    }
+}
+fn louver(c: &Pen) {
+    c.set_fill_style(css("#4a4a4a"));
+    c.fill_rect(0., 0., 512., 512.);
+    c.set_fill_style(css("#d8d8d8"));
+    for i in js::upto(0., 12., 1.) {
+        c.fill_rect(i * 512. / 12., 0., 20., 512.);
+    }
+    c.set_fill_style(css("#f4f4f4"));
+    c.fill_rect(0., 0., 512., 14.);
+}
 struct Installed<const KIND: u8>;
+/// A sheet of 512 px under a sprinkling of grit.
+fn sheet(kit: &Surfaces, name: &str, roughness: f64, draw: impl Fn(&Pen, &Random)) {
+    let map = canvas_map(512., 512., |c, w, h| {
+        let rng = random(552.);
+        draw(c, &rng);
+        for n in 0..4200 {
+            c.set_fill_style(css(if n % 2 == 1 { "#8884" } else { "#5553" }));
+            let (x, y) = (rng.next() * w, rng.next() * h);
+            c.fill_rect(x, y, 1.6, 1.6);
+        }
+    });
+    kit.set(name, Material { map: Some(Arc::new(map.repeating())), roughness, ..Material::standard() });
+}
+/// Install the open metal ceiling of a station on first use.
+pub fn grille_materials(kit: &Surfaces, form: &Form) {
+    if form.grille.is_none() {
+        return;
+    }
+    if form.grille_at == Some(Grille::All) {
+        kit.memo.peek(|| {
+            sheet(kit, LOUVER.name, 0.45, |c, _| (LOUVER.draw)(c));
+            Installed::<10>
+        });
+    } else {
+        kit.memo.peek(|| {
+            sheet(kit, GRID.name, 0.45, |c, _| (GRID.draw)(c));
+            Installed::<11>
+        });
+    }
+}
 /// Install one of the patterned floors on first use.
 pub fn form_materials(kit: &Surfaces, floor: Floor) {
     fn install<const KIND: u8>(kit: &Surfaces, floor: Floor) {
         kit.memo.peek(|| {
-            let map = canvas_map(512., 512., |c, w, h| {
-                let rng = random(552.);
+            sheet(kit, floor.name(), floor.roughness(), |c, rng| {
                 match floor {
                     Floor::Checker => checker(c),
                     Floor::Fan => fans(c),
-                    Floor::Patch => patches(c, &rng),
-                }
-                for n in 0..4200 {
-                    c.set_fill_style(css(if n % 2 == 1 { "#8884" } else { "#5553" }));
-                    let (x, y) = (rng.next() * w, rng.next() * h);
-                    c.fill_rect(x, y, 1.6, 1.6);
+                    Floor::Octagon => octagons(c, rng),
+                    Floor::Patch => patches(c, rng),
+                    Floor::Rosette => rosettes(c),
+                    Floor::Squares => squares(c),
+                    Floor::Clay => clay(c, rng),
+                    Floor::Spot => spots(c, rng),
+                    Floor::Slate => slate(c, rng),
+                    Floor::Lattice => lattice(c, rng),
+                    Floor::Marble | Floor::Grid => unreachable!("maps of the platform finish"),
                 }
             });
-            kit.set(floor.name(), Material { map: Some(Arc::new(map.repeating())), roughness: floor.roughness(), ..Material::standard() });
             Installed::<KIND>
         });
     }
@@ -260,6 +772,14 @@ pub fn form_materials(kit: &Surfaces, floor: Floor) {
         Floor::Checker => install::<0>(kit, floor),
         Floor::Fan => install::<1>(kit, floor),
         Floor::Patch => install::<2>(kit, floor),
+        Floor::Clay => install::<3>(kit, floor),
+        Floor::Spot => install::<4>(kit, floor),
+        Floor::Slate => install::<5>(kit, floor),
+        Floor::Lattice => install::<6>(kit, floor),
+        Floor::Octagon => install::<7>(kit, floor),
+        Floor::Rosette => install::<8>(kit, floor),
+        Floor::Squares => install::<9>(kit, floor),
+        Floor::Marble | Floor::Grid => {}
     }
 }
 
@@ -274,8 +794,20 @@ pub struct Room<'a> {
     pub gap: f64,
     pub aprons: &'a [Apron],
     pub side: f64,
+    /// One platform against its own wall.
+    pub single: bool,
+    /// An island opposite a platform against its own wall.
+    pub mixed: bool,
+    /// Running direction of the course.
+    pub dir: f64,
+    /// One row of columns stands on the centre line of the island.
+    pub row: bool,
     pub ceiling: u32,
+    /// Lamplight on a ceiling whose colour comes from the station survey.
+    pub glow: f64,
     pub lights: Option<Lights>,
+    /// Offset of both rows of columns from the middle of an island.
+    pub columns: f64,
     /// Distance, lateral position and width.
     pub stairs: [f64; 3],
 }
@@ -303,6 +835,7 @@ pub fn edge_ceiling(form: Option<&Form>, island: bool, f: f64, y: f64) -> f64 {
     match ceiling {
         Ceiling::Cavern => y,
         Ceiling::Flat => f + form.height,
+        Ceiling::Core => f + CORE_CEILING,
         Ceiling::Cove => f + form.height + 0.35,
         _ if !island => f + form.height + 0.35,
         Ceiling::Scoop => f + form.height + 0.32,
@@ -310,14 +843,49 @@ pub fn edge_ceiling(form: Option<&Form>, island: bool, f: f64, y: f64) -> f64 {
     }
 }
 
+/// Survey photographs were taken under warm lamps. The scene lights the
+/// panel again, so take a quarter of the tint out.
+fn lit(c: u32, glow: f64) -> Color {
+    let mut c = color(c);
+    let grey = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+    *c.lerp(rgb(grey, grey, grey), 0.25).multiply_scalar(glow)
+}
+
+/// Bright panels look paler than their paint. Beige ones lose most colour
+/// in the photographs, the yellow, green and blue ones very little.
+fn lamplit(hex: u32, glow: f64) -> Color {
+    let mut c = color(hex);
+    if glow == 1. {
+        return c;
+    }
+    let [r, g, b] = [hex >> 16, hex >> 8 & 255, hex & 255].map(f64::from);
+    let grey = c.r * 0.3 + c.g * 0.59 + c.b * 0.11;
+    let beige = r >= g && g > b && (r - b) / r < 0.4;
+    *c.lerp(rgb(grey, grey, grey), if beige { 0.45 } else { 0.12 }).multiply_scalar(glow)
+}
+
 const COOL: u32 = 0xe8f0ff;
+/// Unlit, so the frame of a lamp never darkens the floor beneath it.
+const CASING: u32 = 0x6e6f6d;
 /// Draws the ceiling and its lights. The caller keeps the slab above.
 pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
-    let Some(ceiling) = form.ceiling else { return };
+    // The block along the island carries its own lining.
+    let Some(ceiling) = form.ceiling.filter(|kind| *kind != Ceiling::Core) else { return };
     let &Room { a, z, f, y, .. } = r;
     let aisle = form.height;
-    let panel = form.panel.unwrap_or(r.ceiling);
-    let inner = form.inner.unwrap_or(panel);
+    let bright = |c: u32| lamplit(c, form.glow);
+    let panel = match form.panel {
+        _ if form.bright.is_some() => {
+            // Only the warm ground light reaches a face that looks down.
+            // Photographs of the bright ceilings are lighter and close to
+            // neutral. The narrow side platforms need more of it than the islands.
+            let bounce = form.bright.unwrap() * if r.side < 0. { 1.2 } else { 1. };
+            *color(form.panel.unwrap_or(r.ceiling)).multiply(rgb(bounce, bounce * 1.03, bounce * 1.14))
+        }
+        None if r.glow != 1. => lit(r.ceiling, r.glow),
+        panel => bright(panel.unwrap_or(r.ceiling)),
+    };
+    let inner = form.inner.map_or(panel, bright);
     let lamps = |step: f64, lamp: &dyn Fn(f64)| {
         for d in js::upto(r.d - js::floor((r.d - a - 1.) / step) * step, z - 1., step) {
             lamp(d);
@@ -329,10 +897,30 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
     let lo = sx - width / 2. - 0.1;
     let hi = sx + width / 2. + 0.1;
     let in_well = |d: f64, x: f64, m: f64| d > well[0] - m && d < well[1] + m && x > lo - 0.2 && x < hi + 0.2;
-    let plane = |points: &[ProfilePoint], color: u32| {
+    // Polished stone mirrors each row of tubes as one long streak.
+    let gloss = |x: f64| {
+        let streak = [P3(x - 0.55, f + 0.021, 1.9), P3(x + 0.55, f + 0.021, 1.9)];
+        let span = |u: f64, v: f64| {
+            if v - u > 1. {
+                b.sweep(Mat::REFLECTION, u, v, &streak, 0xe2ebff, 1.1, 3.2);
+            }
+        };
+        if x > lo - 0.5 && x < hi + 0.5 {
+            span(a, well[0] - 0.5);
+            span(well[1] + 0.5, z);
+        } else {
+            span(a, z);
+        }
+    };
+    let lay = |points: &[ProfilePoint], color: Color, key: Mat| {
         let span = |u: f64, v: f64, p: &[ProfilePoint]| {
-            if p.len() > 1 {
-                b.sweep(Mat::BASE, u, v, p, color, 1., 4.2);
+            if p.len() < 2 {
+                return;
+            }
+            if key == CEILING_BOARD {
+                b.sweep_with(key, u, v, p, color, CEILING_PITCH, 4.2, from_station(r.d, CEILING_PITCH));
+            } else {
+                b.sweep(key, u, v, p, color, if key == Mat::BASE { 1. } else { CEILING_PITCH }, 4.2);
             }
         };
         if points.iter().all(|p| p[0] < lo) || points.iter().all(|p| p[0] > hi) {
@@ -343,13 +931,22 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
         span(well[0], well[1], &clip(points, -99., lo));
         span(well[0], well[1], &clip(points, hi, 99.));
     };
-    let seams = |points: &[ProfilePoint], step: f64| {
+    // Suspended panels of 0.6 x 1.2 m where the map carries the joints.
+    let skin = if form.sheet { CEILING } else { Mat::BASE };
+    let plane = |points: &[ProfilePoint], color: Color| lay(points, color, skin);
+    let plain = |points: &[ProfilePoint], tone: u32| lay(points, color(tone), Mat::BASE);
+    let joints = |points: &[ProfilePoint], step: f64| {
         // One joint across the panels at every bay, a hand's breadth of shadow.
         let joint: Vec<_> = points.iter().map(|p| P(p[0], p[1] - 0.006)).collect();
         for d in js::upto(a + step, z, step) {
             if !points.iter().any(|p| in_well(d, p[0], 0.)) {
                 b.sweep(Mat::BASE, d - 0.012, d + 0.012, &joint, 0x6f6c66, 1., 3.2);
             }
+        }
+    };
+    let seams = |points: &[ProfilePoint], step: f64| {
+        if !form.sheet {
+            joints(points, step);
         }
     };
     if ceiling == Ceiling::Cavern {
@@ -361,8 +958,8 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
                 P3(mid - half * js::cos(t), f + 2.75 + (y + 0.1 - f - 2.75) * js::pow(js::sin(t), 0.8), 0.72 + 0.3 * js::sin(t))
             })
             .collect();
-        plane(&arch, panel);
-        seams(&arch, 5.6);
+        lay(&arch, panel, Mat::BASE);
+        joints(&arch, 5.6);
         // Bent tube masts stand on a kerb between the tracks and reach over both.
         let kerb = [P(mid - 0.3, -0.4), P(mid - 0.3, 0.12), P(mid + 0.3, 0.12), P(mid + 0.3, -0.4)];
         b.sweep(Mat::CEMENT, a, z, &kerb, 0x8f8f8b, 2., 3.2);
@@ -387,34 +984,269 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
         }
         return;
     }
-    for &Apron { left, right, .. } in r.aprons {
+    // The grids lie just under the panels and stop at the stair well.
+    let grille = |[d0, d1]: [f64; 2], [x0, x1]: [f64; 2], h: f64, tone: u32| {
+        let (p, q) = (js::min(x0, x1), js::max(x0, x1));
+        let grid = if form.grille_at == Some(Grille::All) { &LOUVER } else { &GRID };
+        let span = |u: f64, v: f64| {
+            if v - u > 0.6 {
+                b.sweep(mat(grid.name), u, v, &[P(p, h), P(q, h)], tone, 1.2, 4.2);
+            }
+        };
+        if q > lo && p < hi {
+            span(d0, js::min(d1, well[0]));
+            span(js::max(d0, well[1]), d1);
+        } else {
+            span(d0, d1);
+        }
+    };
+    for &Apron { left, right, fence } in r.aprons {
         let mid = (left + right) / 2.;
         let w = right - left;
-        let centre = r.side > 0.;
+        let centre = if r.mixed { fence == 0. } else { r.side > 0. && !r.single };
         // The nearer end of a side platform faces its own track.
-        let s = if mid < r.gap / 2. { 1. } else { -1. };
+        let s = if mid < if r.single { 0. } else { r.gap / 2. } { 1. } else { -1. };
         let (edge, back) = if s > 0. { (right, left) } else { (left, right) };
         let slats = |x: f64, h: f64| {
-            b.sweep(Mat::STEEL, a, z, &[P(x - 0.16, h), P(x - 0.16, h + 0.09), P(x + 0.16, h + 0.09), P(x + 0.16, h)], 0x9a9c9c, 1., 3.2);
+            b.sweep(Mat::LAMP, a, z, &[P(x - 0.16, h), P(x - 0.16, h + 0.09), P(x + 0.16, h + 0.09), P(x + 0.16, h)], 0x4c4d4d, 1., 3.2);
             lamps(2.8, &|d| b.box_(Mat::LAMP, d, x, h + 0.01, 0.21, 0.045, 2.66, COOL));
         };
+        if let Some(coping) = form.coping.filter(|_| centre) {
+            for (o, e) in [(-1., left), (1., right)] {
+                let mut p = [P3(e - o * 0.06, f + aisle - 0.34, 0.9), P3(e - o * 0.42, f + aisle - 0.006, 1.05)];
+                if o > 0. {
+                    p.reverse();
+                }
+                b.sweep(Mat::PAINT, a, z, &p, coping, 1., 3.2);
+            }
+        }
         if ceiling == Ceiling::Flat {
             let h = f + aisle;
-            let mut p = [P(left + 0.05, h), P(right - 0.05, h)];
+            let rim = if form.eave { 1.02 } else { 0.05 };
+            let mut p = [P(left + rim, h), P(right - rim, h)];
             if !centre {
                 p[(s < 0.) as usize][0] = back;
             }
-            plane(&p, panel);
-            seams(&p, 2.4);
-            let ends = |inset: f64| if centre { vec![left + inset, right - inset] } else { vec![edge - s * inset] };
-            for x in ends(0.05) {
-                b.sweep(Mat::BASE, a, z, &[P3(x, y + 0.2, 0.7), P3(x, h, 0.95)], panel, 1., 4.2);
+            // A coffer raises the panels over the wall half of a broad platform.
+            let step = edge - s * w * 0.46;
+            let coffer = form.coffer && !centre;
+            let lift = |x: f64| if coffer && (x - step) * s < 0. { 0.42 } else { 0. };
+            let slatted = form.baffle == Some(if mid < r.gap / 2. { r.dir } else { -r.dir });
+            if slatted {
+                // Bright slats hang below a black void with the services in it.
+                let (l, q) = (p[0][0], p[1][0]);
+                let top = js::min(h + 0.3, y + 0.03);
+                plain(&[P(l, top), P(q, top)], 0x17181a);
+                for x in js::upto(l + 0.12, q - 0.05, 0.24) {
+                    let slat = [P3(x - 0.035, h + 0.1, 0.6), P(x - 0.035, h), P(x + 0.035, h), P3(x + 0.035, h + 0.1, 0.6)];
+                    plain(&slat, 0xc9cccd);
+                }
+            } else if coffer {
+                let raised = h + lift(back);
+                let low = [P(step, h), P(edge - s * 0.05, h)];
+                let high = [P(back, raised), P(step, raised)];
+                for mut q in [low, high] {
+                    if q[0][0] > q[1][0] {
+                        q.reverse();
+                    }
+                    plane(&q, panel);
+                    seams(&q, 1.4);
+                }
+                b.sweep(Mat::BASE, a, z, &[P3(step, h, 0.42), P3(step, raised, 0.3)], panel, 1., 4.2);
+            } else if form.boards {
+                lay(&p, panel, CEILING_BOARD);
+            } else {
+                plane(&p, panel);
+                let step = if form.plank.is_some() { 2.8 } else if form.glow > 1. { 1.4 } else { 2.4 };
+                seams(&p, step);
             }
-            for x in ends(0.62) {
-                slats(x, h - 0.12);
+            if let Some(groove) = form.groove {
+                for t in [0.16, 0.21, 0.42, 0.47, 0.68, 0.73] {
+                    let x = back + s * w * t;
+                    plain(&[P(x - 0.035, h - 0.004), P(x + 0.035, h - 0.004)], groove);
+                }
+            }
+            if let Some(slats) = form.slats.filter(|_| !centre) {
+                let mut board = [P(back, h - 0.006), P(back + s * 0.92, h - 0.006)];
+                if s < 0. {
+                    board.reverse();
+                }
+                plain(&board, 0x241c18);
+                let x = back + s * 0.46;
+                for d in js::upto(a + 0.2, z, 0.42) {
+                    if !in_well(d, x, 0.1) {
+                        b.box_(Mat::PAINT, d, x, h - 0.05, 0.92, 0.1, 0.09, slats);
+                    }
+                }
+            }
+            if let Some(patches) = form.patches.filter(|_| centre) {
+                // Two bays of a cross strip, then two bays over one row of columns.
+                let patch = |d: f64, lo: f64, hi: f64, tone: u32| {
+                    b.sweep(Mat::BASE, d - 1.2, d + 1.2, &[P(js::min(lo, hi), h - 0.004), P(js::max(lo, hi), h - 0.004)], tone, 1., 3.2);
+                };
+                for (n, d) in js::upto(a + 4.8, z - 4.8, 4.8).enumerate() {
+                    let o = if n % 4 < 2 { -1. } else { 1. };
+                    let over = n % 2 == 1;
+                    let lo = mid + o * (r.columns + if over { -0.6 } else { 0.6 });
+                    let hi = mid + o * if over { r.columns + 0.6 } else { w / 2. - 0.85 };
+                    if !in_well(d, lo, 1.6) && !in_well(d, hi, 1.6) {
+                        patch(d, lo, hi, patches[over as usize]);
+                    }
+                    if !over && !in_well(d, mid, 1.6) {
+                        patch(d, mid - 1.2, mid + 1.2, patches[0]);
+                    }
+                }
+            }
+            // Lines 7 and 8 have square panels, so joints also run lengthwise.
+            if form.glow > 1. && !slatted {
+                let across = form.plank.unwrap_or(1.4);
+                for x in js::upto(p[0][0] + across, p[1][0] - across * 0.36, across) {
+                    let y = h + lift(x) - 0.006;
+                    let line = |u: f64, v: f64| b.sweep(Mat::BASE, u, v, &[P(x - 0.01, y), P(x + 0.01, y)], 0x6f6c66, 1., 30.);
+                    if x > lo && x < hi {
+                        line(a, well[0]);
+                        line(well[1], z);
+                    } else {
+                        line(a, z);
+                    }
+                }
+            }
+            for o in if centre { vec![-1., 1.] } else { vec![s] } {
+                let e = if o < 0. { left } else { right };
+                if form.eave {
+                    // The head of the screen doors ends 2.92 m above the platform.
+                    let curve = [0., 1., 2., 3., 4., 5.].map(|i| {
+                        let t = PI / 2. * i / 5.;
+                        P3(e - o * (rim - 0.76 * js::sin(t)), h - (aisle - 2.94) * (1. - js::cos(t)), 0.98 - 0.2 * js::sin(t))
+                    });
+                    plane(&curve, panel);
+                    seams(&curve, 5.6);
+                } else {
+                    let x = e - o * 0.05;
+                    b.sweep(Mat::BASE, a, z, &[P3(x, y + 0.2, 0.7), P3(x, h, 0.95)], panel, 1., 4.2);
+                }
+                slats(e - o * if form.eave { 1.1 } else { 0.62 }, h - 0.12);
+            }
+            if let Some(spine) = form.spine.filter(|_| centre) {
+                // The rows of columns carry a deep beam cased in bright metal.
+                let u = r.columns + 0.45;
+                let v = u + 1.15;
+                let low = h - 0.72;
+                for o in [-1., 1.] {
+                    let mut slope = [P3(mid + o * u, low, 0.72), P3(mid + o * (u + 0.5), low + 0.3, 0.88), P3(mid + o * v, h - 0.02, 1.05)];
+                    if o < 0. {
+                        slope.reverse();
+                    }
+                    plain(&slope, spine);
+                    seams(&slope, 1.2);
+                    lamps(2.8, &|d| {
+                        if !in_well(d, mid + o * v, 0.7) {
+                            b.box_(Mat::LAMP, d, mid + o * (v + 0.06), h - 0.06, 0.2, 0.05, 2.66, COOL);
+                        }
+                    });
+                }
+                plane(&[P3(mid - u, low, 0.62), P3(mid, low, 0.6), P3(mid + u, low, 0.62)], panel);
+            }
+            // Boxed beams hang below the panels, one along the platform carrying
+            // the lamps and the rest across it.
+            let mut drop = 0.;
+            let axis = if centre { mid } else { back + s * w * 0.38 };
+            if let Some(beam) = form.girder.map(bright) {
+                drop = 0.2;
+                let u = edge - s * 1.05;
+                lamps(form.girder_pitch, &|d| {
+                    if !in_well(d, axis, 0.5) {
+                        b.box_(Mat::BASE, d, (back + u) / 2., h - drop / 2. + 0.01, js::abs(u - back), drop + 0.02, 0.46, beam);
+                    }
+                });
+                let along = if in_well((well[0] + well[1]) / 2., axis, 0.) {
+                    vec![[a, well[0] - 0.4], [well[1] + 0.4, z]]
+                } else {
+                    vec![[a, z]]
+                };
+                let around = [P(axis - 0.27, h), P(axis - 0.27, h - drop), P(axis + 0.27, h - drop), P(axis + 0.27, h)];
+                for [u0, u1] in along {
+                    b.sweep(Mat::BASE, u0, u1, &around, beam, 1., 4.2);
+                }
             }
             // Fixtures over the walkway, clear of the columns and stairs.
-            let rows = if centre { vec![left + w * 0.33, mid, right - w * 0.33] } else { vec![back + s * w * 0.38] };
+            if let Some(tone) = form.grille {
+                if form.grille_at == Some(Grille::All) {
+                    let ends = [if centre { left + 0.95 } else { back }, if centre { right - 0.95 } else { edge - s * 0.95 }];
+                    grille([a + 0.2, z - 0.2], ends, h - 0.012, tone);
+                } else {
+                    let raft = form.grille_at == Some(Grille::Raft);
+                    let reach = if form.grille_at == Some(Grille::Patch) { 2.3 } else { 1.5 };
+                    let x0 = match centre {
+                        true => mid - 1.2,
+                        false if raft => back + s * 0.6,
+                        false => back + s * 0.12,
+                    };
+                    let x1 = if centre { mid + 1.2 } else { x0 + s * reach };
+                    let low = if raft { h - 0.24 } else { h - 0.012 };
+                    for d in js::upto(r.d - js::floor((r.d - a - 4.) / 12.4) * 12.4, z - 3., 12.4) {
+                        grille([d - 1.8, d + 1.8], [x0, x1], low, tone);
+                        if !raft || in_well(d, (x0 + x1) / 2., 2.) {
+                            continue;
+                        }
+                        for x in [x0, x1] {
+                            b.box_(Mat::PAINT, d, x, low + 0.05, 0.03, 0.12, 3.6, tone);
+                        }
+                        for o in [-1.8, 1.8] {
+                            b.box_(Mat::PAINT, d + o, (x0 + x1) / 2., low + 0.05, js::abs(x1 - x0), 0.12, 0.03, tone);
+                        }
+                    }
+                }
+            }
+            if form.lamps == Some(Lamps::Strip) && !centre {
+                // One luminous channel runs the whole length, with a cove at the wall.
+                let run = |u: f64, v: f64| {
+                    let case = [P(axis - 0.24, h - 0.004), P(axis - 0.24, h - 0.03), P(axis + 0.24, h - 0.03), P(axis + 0.24, h - 0.004)];
+                    b.sweep(Mat::STEEL, u, v, &case, 0xc9cac8, 1., 4.2);
+                    b.sweep(Mat::LAMP, u, v, &[P(axis - 0.2, h - 0.034), P(axis + 0.2, h - 0.034)], COOL, 1., 4.2);
+                    for d in js::upto(u + 1.2, v - 0.2, 1.2) {
+                        b.box_(Mat::STEEL, d, axis, h - 0.036, 0.4, 0.012, 0.03, 0xb4b6b4);
+                    }
+                };
+                if in_well((well[0] + well[1]) / 2., axis, 0.) {
+                    run(a, well[0]);
+                    run(well[1], z);
+                } else {
+                    run(a, z);
+                }
+                b.sweep(Mat::LAMP, a, z, &[P(back + s * 0.05, h - 0.02), P(back + s * 0.13, h - 0.02)], COOL, 1., 4.2);
+                continue;
+            }
+            let rows = if form.core.is_some() {
+                vec![left + w * 0.25, right - w * 0.25]
+            } else if centre && r.row {
+                vec![left + w * 0.3, right - w * 0.3]
+            } else if centre {
+                vec![left + w * 0.33, mid, right - w * 0.33]
+            } else if let Some(row) = form.row {
+                vec![edge - s * row * 0.58, (edge - s * row + back) / 2.]
+            } else if w > 6.5 {
+                vec![edge - s * w * 0.38, back + s * w * 0.22]
+            } else {
+                vec![back + s * w * 0.38]
+            };
+            // An exposed duct runs along the top of the tiled wall.
+            if form.conduit && !centre {
+                let x = back + s * 0.17;
+                let arc = [0., 1., 2., 3., 4., 5., 6., 7., 8.].map(|i| P(x + 0.1 * js::cos(PI / 4. * i), h - 0.16 + 0.1 * js::sin(PI / 4. * i)));
+                b.sweep(Mat::STEEL, a + 0.4, z - 0.4, &arc, 0xc3c0b8, 1., 8.);
+                lamps(5.6, &|d| b.box_(Mat::STEEL, d, x, h - 0.12, 0.24, 0.2, 0.05, 0x8f8c86));
+            }
+            // Round downlights along the doors, between the long tubes.
+            if form.spots {
+                lamps(2.8, &|d| {
+                    b.pole(Mat::LAMP, d + 1.4, edge - s * 1.5, h - 0.008, 0.13, 0.03, CASING);
+                    b.pole(Mat::LAMP, d + 1.4, edge - s * 1.5, h - 0.022, 0.11, 0.025, 0xf2f4f4);
+                });
+            }
+            for &x in &rows {
+                gloss(x);
+            }
             for x in rows {
                 lamps(2.8, &|d| {
                     if in_well(d, x, 0.7) {
@@ -422,7 +1254,7 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
                     }
                     let (u, v) = match r.lights.unwrap_or(Lights::Line) {
                         Lights::Disc => {
-                            b.pole(Mat::STEEL, d, x, h - 0.008, 0.18, 0.03, 0xc9cac8);
+                            b.pole(Mat::LAMP, d, x, h - 0.008, 0.18, 0.03, CASING);
                             b.pole(Mat::LAMP, d, x, h - 0.022, 0.15, 0.025, COOL);
                             return;
                         }
@@ -430,15 +1262,52 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
                         Lights::Cross => (1.24, 0.2),
                         Lights::Line => (0.2, 1.24),
                     };
-                    b.box_(Mat::STEEL, d, x, h - 0.02, u + 0.09, 0.05, v + 0.09, 0xc3c4c2);
-                    b.box_(Mat::LAMP, d, x, h - 0.036, u, 0.03, v, COOL);
+                    let under = h + lift(x) - drop;
+                    b.box_(Mat::LAMP, d, x, under - 0.02, u + 0.09, 0.05, v + 0.09, CASING);
+                    b.box_(Mat::LAMP, d, x, under - 0.036, u, 0.03, v, COOL);
                 });
             }
             continue;
         }
+        if ceiling == Ceiling::Beams {
+            // Cross beams with a tube on their underside. Shallow arches of long
+            // panels span between them, from the doors to the row of columns.
+            let far = if centre { back + s * 0.05 } else { form.row.map_or(back + s * w * 0.5, |row| edge - s * row) };
+            let near = edge - s * 0.05;
+            let h = f + aisle;
+            let half = (near - far) / 2.;
+            let points: Vec<_> = (0..=10)
+                .map(|i| {
+                    let u = i as f64 / 5. - 1.;
+                    P3(far + half * (u + 1.), h + 0.34 + 0.62 * (1. - u * u), 0.72 + 0.2 * (1. - u * u))
+                })
+                .collect();
+            plane(&points, panel);
+            // Joints run along the platform, one for each strip of the arch.
+            for i in [2, 4, 6, 8] {
+                let [x, y1, ..] = points[i];
+                plain(&[P(x - 0.012, y1 - 0.008), P(x + 0.012, y1 - 0.008)], 0x6f6c66);
+            }
+            if !centre {
+                plane(&[P(back, h), P(far, h)], panel);
+                b.sweep(Mat::BASE, a, z, &[P3(far, h, 0.7), P3(far, h + 0.36, 0.8)], panel, 1., 4.2);
+            }
+            b.sweep(Mat::BASE, a, z, &[P3(near, y + 0.2, 0.7), P3(near, h + 0.34, 0.9)], panel, 1., 4.2);
+            slats(edge - s * 0.62, h - 0.06);
+            lamps(2.8, &|d| {
+                let x = far + half;
+                if in_well(d, x, 0.9) {
+                    return;
+                }
+                b.box_(Mat::BASE, d, x, h + 0.22, js::abs(2. * half), 0.46, 0.34, inner);
+                b.box_(Mat::STEEL, d, x, h - 0.03, js::abs(1.36 * half), 0.05, 0.2, 0xb5b1a8);
+                b.box_(Mat::LAMP, d, x, h - 0.062, js::abs(1.34 * half), 0.03, 0.13, 0xf2f3ea);
+            });
+            continue;
+        }
         if !centre || ceiling == Ceiling::Cove {
             // The rear wall turns into the ceiling in a quarter ellipse.
-            let reach = js::min(2.6, w * 0.5);
+            let reach = form.reach.unwrap_or(js::min(2.6, w * 0.5));
             let mut points: Vec<_> = (0..=10)
                 .map(|i| {
                     let t = PI / 2. * i as f64 / 10.;
@@ -447,60 +1316,117 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
                 .collect();
             points.push(P(edge - s * 0.05, f + aisle + 0.35));
             plane(&points, panel);
-            seams(&points, 1.4);
+            seams(&points, form.rib.unwrap_or(1.4));
             b.sweep(Mat::BASE, a, z, &[P(edge - s * 0.05, f + aisle + 0.35), P(edge - s * 0.05, y + 0.2)], panel, 1., 4.2);
             slats(edge - s * 0.62, f + aisle + 0.23);
+            gloss(back + s * if form.reach.is_none() { reach } else { js::max(w * 0.5, reach + 0.4) });
+            // A tight curve leaves room for square panels over the walkway.
+            if form.reach.is_some() {
+                lamps(2.8, &|d| {
+                    let x = back + s * js::max(w * 0.5, reach + 0.4);
+                    if !in_well(d, x, 0.7) {
+                        b.box_(Mat::LAMP, d, x, f + aisle + 0.335, 0.58, 0.03, 0.58, COOL);
+                    }
+                });
+                continue;
+            }
             lamps(2.8, &|d| {
                 if in_well(d, back + s * reach, 0.7) {
                     return;
                 }
-                b.box_(Mat::STEEL, d, back + s * reach, f + aisle + 0.31, 0.36, 0.08, 1.34, 0x8a8d8e);
+                b.box_(Mat::LAMP, d, back + s * reach, f + aisle + 0.31, 0.36, 0.08, 1.34, CASING);
                 b.box_(Mat::LAMP, d, back + s * reach, f + aisle + 0.255, 0.28, 0.03, 1.24, COOL);
             });
             continue;
         }
-        // Islands keep a low flat ceiling beside both rows of doors.
-        let strip = js::min(2.7, w * 0.31);
+        if ceiling == Ceiling::Vault && r.row {
+            // A shallow vault over each aisle. Both rest on a beam along the columns.
+            let h = f + aisle;
+            let top = form.rise.unwrap_or(0.6);
+            plane(&[P3(mid - 0.85, h + 0.3, 0.8), P3(mid - 0.78, h, 0.9), P3(mid + 0.78, h, 0.9), P3(mid + 0.85, h + 0.3, 0.8)], panel);
+            for (o, e) in [(-1., left), (1., right)] {
+                let foot = e - o * 1.05;
+                let near = mid + o * 0.83;
+                let half = js::abs(foot - near) / 2.;
+                let centre = (foot + near) / 2.;
+                b.sweep(Mat::BASE, a, z, &[P3(e - o * 0.05, y + 0.2, 0.7), P3(e - o * 0.05, h, 0.9)], panel, 1., 4.2);
+                plane(&[P(e - o * 0.05, h), P(foot, h), P(foot, h + 0.06)], panel);
+                slats(e - o * 0.62, h - 0.12);
+                let points: Vec<_> = (0..=10)
+                    .map(|i| {
+                        let u = i as f64 / 5. - 1.;
+                        P3(centre + u * half, h + 0.05 + top * js::sqrt(1. - u * u * 0.98), 0.8 + 0.22 * (1. - u * u))
+                    })
+                    .collect();
+                plane(&points, inner);
+                seams(&points, 1.4);
+                lamps(2.8, &|d| {
+                    if !in_well(d, centre, 0.7) {
+                        b.box_(Mat::LAMP, d, centre, h + top - 0.02, 0.24, 0.03, 1.3, COOL);
+                    }
+                });
+            }
+            continue;
+        }
+        // Islands keep a low flat ceiling beside both rows of doors. It reaches
+        // past the columns, 2.5 m from the edge, so none stands in the raised bay.
+        let scoop = ceiling == Ceiling::Scoop;
+        let strip = if scoop { js::min(2.7, w * 0.31) } else { js::min(3.06, w * 0.355) };
         let l = left + strip;
         let q = right - strip;
         let h = f + aisle;
-        let scoop = ceiling == Ceiling::Scoop;
         for (o, e, i) in [(-1., left, l), (1., right, q)] {
             let top = if scoop { h + 0.32 } else { h };
             b.sweep(Mat::BASE, a, z, &[P3(e - o * 0.05, y + 0.2, 0.7), P3(e - o * 0.05, top, 0.9)], panel, 1., 4.2);
             if !scoop {
-                plane(&[P(e - o * 0.05, h), P(i, h)], if ceiling == Ceiling::Raised { 0xd3d1cb } else { panel });
+                let lip = [P(e - o * 0.05, h), P(i, h)];
+                if ceiling == Ceiling::Raised { plain(&lip, 0xd3d1cb) } else { plane(&lip, panel) }
             }
             slats(e - o * 0.62, top - 0.12);
         }
         let sides = [(-1., l), (1., q)];
         match ceiling {
             Ceiling::Gable => {
+                let rise = form.rise.unwrap_or(js::min(1.2, (q - l) * 0.42));
                 for (o, e) in sides {
-                    let p = [P3(e, h, 0.6), P3(e, h + 0.22, 0.82), P3(mid, h + 1.42, 1.05)];
+                    let p = [P3(e, h, 0.6), P3(e, h + 0.22, 0.82), P3(mid, h + 0.22 + rise, 1.05)];
                     plane(&p, inner);
                     seams(&p[1..], 2.8);
+                    // A shallow gable has one row of lamps along its foot.
+                    if form.rise.is_some() {
+                        lamps(1.4, &|d| b.box_(Mat::LAMP, d, e + o * 0.3, h - 0.012, 0.16, 0.03, 1.36, 0xe8f0ff));
+                        continue;
+                    }
                     b.sweep(Mat::STEEL, a, z, &[P(e - o * 0.28, h + 0.02), P(e - o * 0.05, h - 0.03), P(e, h + 0.06)], 0xc2c5c3, 1., 3.2);
                     // Tubes climb the slope, end to end, between the ribs.
                     lamps(2.8, &|d| {
                         for (u, v) in [(0.12, 0.45), (0.53, 0.86)] {
-                            let at = |t: f64| b.coord(d + 1.4, e + (mid - e) * t, h + 0.22 + 1.2 * t - 0.07);
+                            let at = |t: f64| b.coord(d + 1.4, e + (mid - e) * t, h + 0.22 + rise * t - 0.07);
                             b.rod(Mat::LAMP, at(u), at(v), 0.03, 0xeef2ff, 0.17);
                         }
                     });
                 }
-                b.sweep(Mat::STEEL, a, z, &[P(mid - 0.16, h + 1.33), P(mid, h + 1.24), P(mid + 0.16, h + 1.33)], 0xd6d7d3, 1., 3.2);
+                if form.rise.is_none() {
+                    b.sweep(Mat::STEEL, a, z, &[P(mid - 0.16, h + rise + 0.13), P(mid, h + rise + 0.04), P(mid + 0.16, h + rise + 0.13)], 0xd6d7d3, 1., 3.2);
+                }
             }
             Ceiling::Raised | Ceiling::Vault => {
                 let vault = ceiling == Ceiling::Vault;
                 let half = (q - l) / 2.;
                 let flat = if vault { 0. } else { half * 0.34 };
+                let top = form.rise.unwrap_or(js::min(1.35, half * 0.92));
                 // Hidden tubes behind the lip wash the curve from below.
                 for (o, e) in sides {
-                    let lip = [P3(e, h, 0.9), P(e - o * 0.02, h - 0.09), P(e - o * 0.34, h - 0.05), P(e - o * 0.34, h + 0.14)];
-                    b.sweep(Mat::STEEL, a, z, &lip, if vault { 0x8b8a86 } else { 0xb1ada4 }, 1., 3.2);
-                    let tube = [P(e - o * 0.12, h + 0.12), P(e - o * 0.3, h + 0.12)];
-                    b.sweep(Mat::STRIP, a, z, &tube, if vault { 0xfff1d6 } else { 0xffe58c }, 1., 3.2);
+                    if form.rise.is_some() {
+                        // A shallow vault without hidden tubes only has a slim trim.
+                        let trim = [P3(e + o * 0.06, h - 0.004, 1.02), P3(e - o * 0.03, h - 0.03, 1.02), P3(e - o * 0.03, h + 0.06, 1.02)];
+                        b.sweep(Mat::BASE, a, z, &trim, panel, 1., 4.2);
+                    } else {
+                        let lip = [P3(e, h, 0.9), P(e - o * 0.02, h - 0.09), P(e - o * 0.34, h - 0.05), P(e - o * 0.34, h + 0.14)];
+                        b.sweep(Mat::STEEL, a, z, &lip, if vault { 0x8b8a86 } else { 0xb1ada4 }, 1., 3.2);
+                        let tube = [P(e - o * 0.12, h + 0.12), P(e - o * 0.3, h + 0.12)];
+                        b.sweep(Mat::STRIP, a, z, &tube, if vault { 0xfff1d6 } else { 0xffe58c }, 1., 3.2);
+                    }
                 }
                 let points: Vec<_> = (0..=16)
                     .map(|i| {
@@ -512,11 +1438,19 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
                         } else {
                             js::sqrt(js::max(0., 1. - js::pow((reach - flat) / (half - flat), 2.)))
                         };
-                        P3(mid + u * half, h + 0.05 + 1.35 * rise, if vault { 0.75 + 0.55 * x } else { 0.95 + 0.75 * x })
+                        P3(mid + u * half, h + 0.05 + top * rise, if vault { 0.75 + 0.55 * x } else { 0.95 + 0.75 * x })
                     })
                     .collect();
                 plane(&points, inner);
                 seams(&points, if vault { 1.4 } else { 2.8 });
+                if let Some(arches) = form.arches.filter(|_| vault) {
+                    let arch: Vec<_> = points.iter().map(|p| P3(p[0], p[1] - 0.004, p[2])).collect();
+                    for d in js::upto(a + 0.7, z - 0.7, 1.4) {
+                        if !points.iter().any(|p| in_well(d, p[0], 0.)) {
+                            b.sweep(Mat::BASE, d - 0.35, d + 0.35, &arch, arches, 1., 3.2);
+                        }
+                    }
+                }
                 if vault {
                     lamps(2.8, &|d| {
                         for x in [(left + l) / 2. + 0.5, (right + q) / 2. - 0.5] {
@@ -526,15 +1460,15 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
                 } else {
                     lamps(2.8, &|d| {
                         for x in [left + 1.5, l - 0.38, q + 0.38, right - 1.5] {
-                            b.pole(Mat::STEEL, d, x, h - 0.008, 0.13, 0.03, 0xdadad6);
+                            b.pole(Mat::LAMP, d, x, h - 0.008, 0.13, 0.03, CASING);
                             b.pole(Mat::LAMP, d, x, h - 0.02, 0.1, 0.025, 0xfff8ea);
                         }
                         for x in [mid - 0.42, mid + 0.42] {
-                            b.pole(Mat::LAMP, d + 1.4, x, h + 1.385, 0.07, 0.025, 0xfff3cf);
+                            b.pole(Mat::LAMP, d + 1.4, x, h + top + 0.035, 0.07, 0.025, 0xfff3cf);
                         }
                     });
                 }
-                if form.cones {
+                if form.lamps == Some(Lamps::Cone) {
                     for d in js::upto(r.d - js::floor((r.d - a - 6.) / 16.8) * 16.8 + 8.4, z - 3., 16.8) {
                         shade(b, d, mid, h + 0.02);
                     }
@@ -554,7 +1488,10 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
                 points.push(P(right - 0.05, h + 0.32));
                 plane(&points, panel);
                 seams(&points, 1.4);
-                lamps(2.8, &|d| b.box_(Mat::LAMP, d, mid, low - 0.015, 0.24, 0.03, 1.5, COOL));
+                let row: &[f64] = if r.row { &[l + 0.3, q - 0.3] } else { &[mid] };
+                for &x in row {
+                    lamps(2.8, &|d| b.box_(Mat::LAMP, d, x, low - 0.015, 0.24, 0.03, 1.5, COOL));
+                }
             }
         }
     }
@@ -577,30 +1514,248 @@ fn shade(b: &Batch, d: f64, x: f64, y: f64) {
     b.pole(Mat::STEEL, d, x, top + 0.2, 0.02, 0.4, 0x8a8c8b);
 }
 
+/// Joints counted from the station. Far down a line the repeats run out of
+/// digits and straight joints fray.
+fn from_station(centre: f64, pitch: f64) -> Sweep<'static> {
+    Sweep { uv_origin: js::round(centre / pitch) * pitch, ..Default::default() }
+}
+
 /// Stone base along the wall, up to a handrail. Name boards sit above it.
-pub fn form_dado(b: &Batch, form: &Form, a: f64, z: f64, x: f64, s: f64, f: f64) {
+#[allow(clippy::too_many_arguments)]
+pub fn form_dado(b: &Batch, form: &Form, a: f64, z: f64, x: f64, s: f64, f: f64, tile: u32, centre: f64) {
+    if form.bow {
+        // The panels stand forward at the floor, lean back to the wall at the
+        // height of the lettering and close over the aisle below hidden tubes.
+        let bow = [[0.12, 0.34], [0.4, 0.16], [0.8, 0.06], [1.35, 0.03], [1.95, 0.06], [2.25, 0.17], [2.55, 0.33], [2.9, 0.6]];
+        let line = |o: f64| -> Vec<_> {
+            bow.iter().enumerate().map(|(i, [h, q])| P3(x + s * (q + o), f + h, 0.72 + 0.05 * i as f64)).collect()
+        };
+        let wall = Wall::Panel;
+        b.sweep_with(wall.material(), a, z, &line(0.), tile, wall.pitch(), 1.6, from_station(centre, wall.pitch()));
+        b.sweep(Mat::RUBBER, a, z, &[P(x + s * 0.36, f), P(x + s * 0.36, f + 0.12), P(x + s * 0.3, f + 0.13)], 0x2b2c2e, 1., 3.2);
+        b.sweep(Mat::STRIP, a, z, &[P(x + s * 0.58, f + 2.91), P(x + s * 0.3, f + form.height - 0.04)], 0xf4f7ff, 1., 3.2);
+        // A ring of dark marble closes every fourth bay.
+        for d in js::upto(centre - js::floor((centre - a - 9.4) / 18.8) * 18.8 - 9.4, z - 0.3, 18.8) {
+            if d > a + 0.3 {
+                b.sweep(Mat::GRANITE, d - 0.19, d + 0.19, &line(0.012), 0x6d7073, 1.2, 0.38);
+            }
+        }
+    }
     // Tiles above the line-coloured band can differ from those below it.
     if let Some(upper) = form.upper {
         let wall = Wall::Square;
-        b.sweep(wall.material(), a, z, &[P(x + s * 0.006, 2.77), P(x + s * 0.006, f + form.height + 0.4)], upper, wall.pitch(), 1.6);
+        let face = [P(x + s * 0.006, 2.77), P(x + s * 0.006, f + form.height + 0.4)];
+        b.sweep_with(wall.material(), a, z, &face, upper, wall.pitch(), 1.6, from_station(centre, wall.pitch()));
+    }
+    if let Some(ribs) = form.ribs {
+        ribbed_wall(b, a, z, x, s, f, form.height, ribs);
     }
     let Some(dado) = form.dado else { return };
     let h = f + form.dado_height;
-    b.sweep(Mat::GRANITE, a, z, &[P(x + s * 0.016, f + 0.1), P(x + s * 0.016, h)], dado, 1.2, 3.2);
+    b.sweep(form.dado_stone.material(), a, z, &[P(x + s * 0.016, f + 0.1), P(x + s * 0.016, h)], dado, form.dado_stone.pitch(), 3.2);
     b.sweep(Mat::STEEL, a, z, &[P(x + s * 0.012, h), P(x + s * 0.045, h + 0.012), P(x + s * 0.012, h + 0.03)], 0x8d9091, 1., 3.2);
 }
 
+/// Lane of one escalator with its balustrades.
+pub const LIFT_WIDTH: f64 = 1.3;
+/// A stopped escalator on the slope of the stairs beside it. The treads are
+/// narrower than a flight of stairs, which keeps passengers on the stairs.
+pub fn escalator(b: &Batch, d: f64, x: f64, f: f64, count: usize) {
+    let (run, rise, count) = (0.292, 0.157, count as f64);
+    let length = js::hypot(&[run, rise]) * count;
+    let angle = js::atan(rise / run);
+    let mid = d + count * run / 2.;
+    let h = f + count * rise / 2.;
+    for j in js::upto(0., count, 1.) {
+        let top = f + (j + 1.) * rise;
+        b.box_(Mat::RUBBER, d + j * run, x, top - 0.2, 0.94, 0.4, run + 0.002, 0x2b2d30);
+        b.box_(Mat::STEEL, d + j * run - 0.135, x, top, 0.94, 0.012, 0.03, 0x6b6e70);
+    }
+    for o in [-1., 1.] {
+        let q = x + o * (LIFT_WIDTH / 2. - 0.09);
+        b.box_r(Mat::STEEL, mid, q, h - 0.02, 0.14, 0.42, length, 0x8d9294, 0., angle, 0.);
+        b.box_r(Mat::PAINT, mid, q, h + 0.5, 0.05, 0.66, length, 0x4f8f72, 0., angle, 0.);
+        b.box_r(Mat::RUBBER, mid, q, h + 0.87, 0.1, 0.07, length, 0x1d2223, 0., angle, 0.);
+        b.box_(Mat::STEEL, d - 0.45, q, f + 0.42, 0.13, 0.84, 0.62, 0x8d9294);
+        b.box_(Mat::RUBBER, d - 0.45, q, f + 0.88, 0.11, 0.08, 0.7, 0x1d2223);
+    }
+    b.box_(Mat::STEEL, d - 0.55, x, f + 0.012, 1.06, 0.024, 0.8, 0x8a8b8a);
+}
+/// A stretch of wall: lateral position, side of the room, start and end.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WallRun {
+    pub x: f64,
+    pub s: f64,
+    pub a: f64,
+    pub z: f64,
+}
+/// One wall in stretches of equal depth. The far wall belongs to the other
+/// direction, so its step lies at the opposite end of the station.
+pub fn wall_runs(form: Option<&Form>, a: f64, z: f64, d: f64, x: f64, s: f64) -> Vec<WallRun> {
+    let Some(([from, depth], width)) = form.and_then(|p| p.jut.zip(p.width)) else {
+        return vec![WallRun { x, s, a, z }];
+    };
+    let at = d + s * from;
+    let face = x + s * (width - depth);
+    let (first, last) = if s > 0. { (x, face) } else { (face, x) };
+    vec![WallRun { x: first, s, a, z: at }, WallRun { x: last, s, a: at, z }]
+}
+/// The tiled end where the wall steps forward.
+#[allow(clippy::too_many_arguments)]
+pub fn form_step(b: &Batch, form: &Form, d: f64, x: f64, s: f64, f: f64, top: f64, key: Mat, tile: f64, shade: u32) {
+    let Some(([from, depth], width)) = form.jut.zip(form.width) else { return };
+    let at = d + s * from;
+    let face = x + s * (width - depth);
+    let point = |u: f64, h: f64| b.coord(at, u, h);
+    // The courses run upwards in the texture, as on the wall itself.
+    for (lo, hi, k) in [(-0.36, 0.86, 0.36), (0.86, 1.8, 0.74), (1.8, top, 0.95)] {
+        b.quad(key, point(x, hi), point(x, lo), point(face, lo), point(face, hi), tint(shade, k), tile);
+    }
+    b.box_(Mat::BASE, at - s * 0.006, (x + face) / 2., f + 0.06, js::abs(face - x), 0.12, 0.012, 0x2a2829);
+}
+
 /// Patterned stones or two bands of coloured stone, laid over the paving.
-pub fn form_floor(b: &Batch, form: &Form, a: f64, z: f64, [left, right]: [f64; 2], f: f64, inset: [f64; 2]) {
-    if let Some(stripe) = form.stripe {
+/// `stairs` holds the distance of the foot, the lateral position and the width.
+#[allow(clippy::too_many_arguments)]
+pub fn form_floor(b: &Batch, form: &Form, a: f64, z: f64, [left, right]: [f64; 2], f: f64, inset: [f64; 2], stairs: [f64; 3], posts: Option<[f64; 2]>, centre: f64) {
+    let (lo, hi) = (left + inset[0], right - inset[1]);
+    if let Some(stripe) = form.stripe.filter(|_| form.floor == Some(Floor::Clay)) {
+        // White joints beside both rows of columns and across at each bay.
+        for x in [left + 1.95, right - 1.95] {
+            b.sweep(PAVING, a, z, &[P(x - 0.06, f + 0.011), P(x + 0.06, f + 0.011)], stripe, PAVING_PITCH, 1.55);
+        }
+        for d in js::upto(a + 1.55, z - 0.5, 3.1) {
+            b.sweep(PAVING, d - 0.05, d + 0.05, &[P(lo, f + 0.012), P(hi, f + 0.012)], stripe, PAVING_PITCH, 1.55);
+        }
+    } else if let Some(stripe) = form.stripe {
         for t in [0.36, 0.66] {
             let x = left + (right - left) * t;
-            b.sweep(PAVING, a, z, &[P(x - 0.2, f + 0.004), P(x + 0.2, f + 0.004)], stripe, PAVING_PITCH, 1.55);
+            let band = [P(x - 0.2, f + 0.004), P(x + 0.2, f + 0.004)];
+            b.sweep_with(PAVING, a, z, &band, stripe, PAVING_PITCH, 1.55, from_station(centre, PAVING_PITCH));
         }
     }
-    if let Some(kind) = form.floor {
-        let floor = [P(left + inset[0], f + 0.006), P3((left + right) / 2., f + 0.006, 1.1), P(right - inset[1], f + 0.006)];
-        b.sweep(kind.material(), a, z, &floor, 0xffffff, kind.pitch(), 1.55);
+    // One dark course beside the columns, along each row of doors.
+    if let Some(edging) = form.edging {
+        for (x, s, inset) in [(left, 1., inset[0]), (right, -1., inset[1])] {
+            if inset >= 1. {
+                b.sweep(PAVING, a, z, &[P(x + s * 1.48, f + 0.004), P(x + s * 1.84, f + 0.004)], edging, PAVING_PITCH, 1.55);
+            }
+        }
+    }
+    // Guiding slabs for the blind, offset from the middle of the platform. On a
+    // platform with a wall the offset runs towards the wall. Older stations
+    // keep pale slabs instead of yellow ones.
+    for at in form.trail {
+        let x = (left + right) / 2. + if inset[0] < 1. { -at } else { *at };
+        let line = [P(x - 0.15, f + 0.009), P(x + 0.15, f + 0.009)];
+        match form.trail_tone {
+            None => b.sweep(Mat::RIBS, a, z, &line, AGED_YELLOW, 0.3, 3.2),
+            Some(tone) => b.sweep(Mat::BASE, a, z, &line, tone, 1., 3.2),
+        }
+    }
+    // Short bars of coloured stone in two staggered rows.
+    if let Some(bars) = form.bars {
+        for (i, d) in js::upto(a + 2., z - 1., 2.4).enumerate() {
+            let x = left + (right - left) * if i % 2 == 1 { 0.36 } else { 0.66 };
+            b.sweep(PAVING, d - 0.2, d + 0.2, &[P(x - 0.6, f + 0.004), P(x + 0.6, f + 0.004)], bars, PAVING_PITCH, 1.55);
+        }
+    }
+    // Pale studs guide along the platform, down the middle of an island or
+    // between the doors and the row of columns.
+    if let Some(lane) = form.lane {
+        let x = posts.map_or((lo + hi) / 2., |[x, s]| x - s * 0.6);
+        b.sweep(mat("door-studs"), a, z, &[P(x - 0.15, f + 0.013), P(x + 0.15, f + 0.013)], lane, 0.304, 1.6);
+    }
+    // Dark stone courses across the platform on the later extensions.
+    // At Misa they come in pairs.
+    if let Some(cross) = form.cross {
+        let half = form.cross_width / 2.;
+        for d in js::upto(a + form.cross_pitch / 2., z - 1., form.cross_pitch) {
+            for d in [Some(0.), form.cross_gap].into_iter().flatten().map(|o| d + o) {
+                b.sweep(PAVING, d - half, d + half, &[P(lo, f + 0.007), P(hi, f + 0.007)], cross, PAVING_PITCH, 1.55);
+            }
+        }
+    }
+    courses(b, form, a, z, lo, hi, f);
+    // Grey slabs barred with black lead up to the foot of the stairs.
+    if let Some(ladder) = form.ladder {
+        let [foot, x, width] = stairs;
+        let start = js::max(a + 1., foot - 9.6);
+        b.sweep(Mat::GRANITE, start, foot - 0.75, &[P(x - width / 2., f + 0.008), P(x + width / 2., f + 0.008)], ladder, 1.2, 1.55);
+        for d in js::upto(start + 0.6, foot - 0.9, 1.2) {
+            b.box_(Mat::GRANITE, d, x, f + 0.004, width, 0.02, 0.3, 0x2a2a2e);
+        }
+    }
+    // Broad dark slabs lie across the row of columns, three to each bay.
+    // They reach further on the wall side. The widths are estimates.
+    if let (Some(slabs), Some([x, s])) = (form.slabs, posts) {
+        let (u, v) = (x - s * 0.62, x + s * 1.25);
+        let (u, v) = (js::max(lo, js::min(u, v)), js::min(hi, js::max(u, v)));
+        let (mid, pitch) = ((a + z) / 2., 6.2 / 3.);
+        for i in js::range(js::ceil((a + 0.5 - mid) / pitch), f64::INFINITY).take_while(|i| mid + i * pitch < z - 0.5) {
+            b.box_(Mat::GRANITE, mid + i * pitch, (u + v) / 2., f + 0.003, v - u, 0.02, pitch * 0.5, slabs);
+        }
+    }
+    match form.floor {
+        None => {}
+        Some(Floor::Grid) => {
+            // Black stone lines frame squares of pale paving.
+            let (dark, step, w) = (0x2f2c2c, 2.4, 0.09);
+            let n = js::max(1., js::round((hi - lo) / step));
+            for i in js::range_to(0., n) {
+                let x = js::min(hi - w, js::max(lo + w, lo + (hi - lo) * i / n));
+                b.sweep(PAVING, a, z, &[P(x - w, f + 0.005), P(x + w, f + 0.005)], dark, PAVING_PITCH, 1.55);
+            }
+            for d in js::upto(a + step, z, step) {
+                b.sweep(PAVING, d - w, d + w, &[P(lo, f + 0.007), P(hi, f + 0.007)], dark, PAVING_PITCH, 1.55);
+            }
+        }
+        Some(kind) => {
+            let floor = [P(lo, f + 0.006), P3((left + right) / 2., f + 0.006, 1.1), P(hi, f + 0.006)];
+            if kind == Floor::Marble {
+                b.sweep(kind.material(), a, z, &floor, 0xd8d2cb, kind.pitch(), 1.55);
+            } else {
+                b.sweep_with(kind.material(), a, z, &floor, 0xffffff, kind.pitch(), 1.55, from_station(centre, kind.pitch()));
+            }
+        }
+    }
+}
+
+/// A coloured course follows the platform and others cross it. With studs
+/// the courses run in pairs, and polished squares mark where they meet.
+fn courses(b: &Batch, form: &Form, a: f64, z: f64, lo: f64, hi: f64, f: f64) {
+    let stations = || js::upto(a + 4.6, z - 2., 8.4);
+    let mid = (lo + hi) / 2.;
+    let Some(course) = form.course else {
+        let Some(stud) = form.stud else { return };
+        if form.stud_rows {
+            for (d, side) in js::upto(a + 2.4, z - 1., 2.4).zip([-0.6, 0.6].into_iter().cycle()) {
+                b.box_(Mat::GRANITE, d, mid + side, f + 0.004, 0.6, 0.02, 0.6, stud);
+            }
+            return;
+        }
+        for d in stations() {
+            for u in [-0.6, 0.6] {
+                for v in [-0.6, 0.6] {
+                    b.box_(Mat::GRANITE, d + u, mid + v, f + 0.004, 0.4, 0.02, 0.4, stud);
+                }
+            }
+        }
+        return;
+    };
+    let (w, pair) = if form.stud.is_some() { (0.17, &[-0.52, 0.52][..]) } else { (0.2, &[0.][..]) };
+    for x in pair {
+        b.sweep(PAVING, a, z, &[P(mid + x - w, f + 0.006), P(mid + x + w, f + 0.006)], course, PAVING_PITCH, 1.55);
+    }
+    for d in stations() {
+        for o in pair {
+            b.sweep(PAVING, d + o - w, d + o + w, &[P(lo, f + 0.009), P(hi, f + 0.009)], course, PAVING_PITCH, 1.55);
+            if let Some(stud) = form.stud {
+                for x in pair {
+                    b.box_(Mat::GRANITE, d + o, mid + x, f + 0.004, 2. * w, 0.02, 2. * w, stud);
+                }
+            }
+        }
     }
 }
 
@@ -643,23 +1798,178 @@ pub fn form_outer(b: &Batch, form: &Form, a: f64, z: f64, x: f64, s: f64, f: f64
     }
 }
 
+/// At Ahyeon a boarded wall with three green bands closes the gap.
+fn dividing_wall(b: &Batch, tone: u32, green: u32, a: f64, z: f64, x: f64, top: f64) {
+    let high = top + 0.4;
+    let side = |s: f64| [P3(x + s * 0.15, -0.41, 0.5), P3(x + s * 0.15, 1.2, 0.8), P(x + s * 0.15, 2.8), P3(x + s * 0.15, high, 0.6)];
+    let [near, mut far] = [-1., 1.].map(side);
+    far.reverse();
+    b.sweep(Mat::BASE, a, z, &[near, far].concat(), tone, 1., 3.2);
+    for s in [-1., 1.] {
+        let face = x + s * 0.154;
+        for (y, h) in [(1.12, 0.2), (2.42, 0.46), (3.74, 0.2)] {
+            b.sweep(Mat::BASE, a, z, &[P(face, y), P(face, y + h)], green, 1., 3.2);
+        }
+        for y in js::upto(0.3, high, 0.3) {
+            b.sweep(Mat::BASE, a, z, &[P(face + s * 0.003, y), P(face + s * 0.003, y + 0.016)], 0x55513f, 1., 3.2);
+        }
+    }
+}
+
 /// Columns standing between the two tracks, slimmer than the real ones
 /// because the modelled tracks are only 3.86 m apart.
-pub fn form_piers(b: &Batch, form: &Form, a: f64, z: f64, d: f64, gap: f64, top: f64) {
+pub fn form_piers(b: &Batch, form: &Form, a: f64, z: f64, d: f64, gap: f64, top: f64, stop: &Stop) {
     let Some(pier) = form.pier else { return };
-    let pitch = if form.round_piers { 6.3 } else { 5.6 };
+    if form.pier_shape == Pier::Wall {
+        return dividing_wall(b, pier, form.band.unwrap_or(0x3f7f52), a, z, gap / 2., top);
+    }
+    // Line 2's piers are wide enough along the track to carry a name plate.
+    let long = if form.roundel { 0.96 } else { 0.66 };
+    let round = form.pier_shape == Pier::Round;
+    let pitch = if round { 6.3 } else { 5.6 };
     let x = gap / 2.;
     let h = top + 0.42;
     b.sweep(Mat::CEMENT, a, z, &[P(x - 0.24, -0.41), P(x - 0.24, -0.2), P(x + 0.24, -0.2), P(x + 0.24, -0.41)], 0x7c7b77, 2., 3.2);
+    if let Some(low) = form.pier_wall {
+        // Two rows of panels up to the level of the platforms, under a coping.
+        b.sweep(Mat::BASE, a, z, &[P(x - 0.13, -0.2), P(x - 0.13, 1.62), P(x + 0.13, 1.62), P(x + 0.13, -0.2)], low, 1., 3.2);
+        b.sweep(Mat::STEEL, a, z, &[P(x - 0.17, 1.6), P(x - 0.17, 1.68), P(x + 0.17, 1.68), P(x + 0.17, 1.6)], 0x5d5f60, 1., 3.2);
+        for o in [-1., 1.] {
+            b.sweep(Mat::STEEL, a, z, &[P(x + o * 0.134, 0.7), P(x + o * 0.134, 0.73)], 0x4d4f50, 1., 3.2);
+        }
+    }
     for u in js::upto(d + pitch / 2. - js::floor((d + pitch / 2. - a - 1.) / pitch) * pitch, z - 1., pitch) {
-        if form.round_piers {
+        if round {
             b.pole(Mat::BASE, u, x, top - h / 2., 0.17, h, pier);
         } else {
-            b.box_(Mat::BASE, u, x, top - h / 2., 0.34, h, 0.66, pier);
+            b.box_(Mat::BASE, u, x, top - h / 2., 0.34, h, long, pier);
         }
-        b.box_(Mat::BASE, u, x, 0.02, 0.352, 0.44, if form.round_piers { 0.352 } else { 0.672 }, 0x34332f);
+        b.box_(Mat::BASE, u, x, 0.02, 0.352, 0.44, if round { 0.352 } else { long + 0.012 }, 0x34332f);
         if let Some(low) = form.pier_low {
-            b.box_(Mat::BASE, u, x, 0.72, 0.348, 0.96, 0.668, low);
+            b.box_(Mat::BASE, u, x, 0.72, 0.348, 0.96, long + 0.008, low);
+        }
+        if form.roundel && js::round((u - d) / pitch - 0.5) % 2. == 0. {
+            pier_plates(b, stop, u, x, 0.17, 2.5, 0.86);
+        }
+    }
+}
+
+/// Wall between the two tracks where each platform has a hall of its own.
+/// Panels with pilasters, thin enough to clear both trains.
+pub fn form_between(b: &Batch, form: &Form, a: f64, z: f64, d: f64, gap: f64, top: f64) {
+    let Some(tone) = form.between else { return };
+    let x = gap / 2.;
+    let joint = 0x4b5050;
+    for s in [-1., 1.] {
+        let (face, near) = (x + s * 0.13, x + s * 0.136);
+        b.sweep(Mat::BASE, a, z, &[P3(face, -0.41, 0.5), P3(face, 0.25, 0.7)], 0x3a3d3e, 1., 1.6);
+        b.sweep(Mat::BASE, a, z, &[P3(face, 0.25, 0.7), P(face, 2.4), P3(face, 3.55, 0.9), P3(face, top + 0.42, 0.5)], tone, 1., 3.2);
+        for y in [1.45, 3.55] {
+            b.sweep(Mat::BASE, a, z, &[P(near, y), P(near, y + 0.016)], joint, 1., 8.);
+        }
+        for u in js::upto(d - js::floor((d - a - 1.) / 1.2) * 1.2, z, 1.2) {
+            b.sweep(Mat::BASE, u - 0.006, u + 0.006, &[P(near, 0.25), P(near, top)], joint, 1., 3.2);
+        }
+    }
+    for u in js::upto(d + 3. - js::floor((d + 2. - a) / 6.) * 6., z - 1., 6.) {
+        b.box_(Mat::BASE, u, x, (top - 0.03) / 2., 0.34, top + 0.79, 0.5, tone);
+    }
+}
+
+/// Name board of a wall between two platforms.
+pub struct SpineBoard<'a> {
+    pub width: f64,
+    pub height: f64,
+    pub name: &'a dyn Fn(bool) -> Mat,
+}
+pub struct Spine<'a> {
+    pub a: f64,
+    pub z: f64,
+    pub d: f64,
+    pub f: f64,
+    pub y: f64,
+    pub near: f64,
+    pub far: f64,
+    /// Ways through between the two platforms, where the stairs land.
+    pub open: Vec<[f64; 2]>,
+    /// Height, size and colour.
+    pub bands: &'a [(f64, f64, u32)],
+    pub board: Option<SpineBoard<'a>>,
+}
+
+/// Two platforms in separate tunnels, joined by cross passages. Panelled
+/// walls stand back to back between them and bend over into the ceiling.
+/// Ewha Womans University, Commons photographs of both platforms.
+pub fn form_spine(b: &Batch, tone: u32, r: &Spine) {
+    let &Spine { a, z, d: centre, f, y, near, far, .. } = r;
+    let top = y + 0.04;
+    let radius = 1.25;
+    let joint = 0x4b4c4a;
+    let mut cuts = r.open.clone();
+    js::sort_by(&mut cuts, |p, q| p[0] - q[0]);
+    let mut spans = vec![];
+    let mut from = a + 2.4;
+    for [u, v] in cuts {
+        if u - from > 1. {
+            spans.push([from, u]);
+        }
+        from = js::max(from, v);
+    }
+    if z - 2.4 - from > 1. {
+        spans.push([from, z - 2.4]);
+    }
+    for (s, x) in [(-1., near), (1., far)] {
+        let curve: Vec<_> = (0..=8)
+            .map(|i| {
+                let t = i as f64 * PI / 16.;
+                P3(x + s * radius * (1. - js::cos(t)), top - radius + radius * js::sin(t), 1.12 - 0.4 * js::sin(t))
+            })
+            .collect();
+        let mut skin = vec![P3(x, f, 0.5), P3(x, f + 0.9, 0.8), P3(x, f + 1.6, 1.05)];
+        skin.extend(&curve);
+        let seam: Vec<_> = skin.iter().map(|p| P(p[0] + s * 0.004, p[1] - 0.004)).collect();
+        let lime: Vec<_> = skin.iter().map(|p| P3(p[0] + s * 0.003, p[1] - 0.003, p[2])).collect();
+        for &[u, v] in &spans {
+            b.sweep(Mat::BASE, u, v, &skin, tone, 1., 4.7);
+            b.sweep(Mat::PAINT, u, v, &[P(x + s * 0.012, f), P(x + s * 0.012, f + 0.12)], 0x2a2829, 1., 3.2);
+            for &(h, size, color) in r.bands {
+                if h > f + 0.2 {
+                    b.sweep(Mat::PAINT, u, v, &[P(x + s * 0.014, h - size / 2.), P(x + s * 0.014, h + size / 2.)], color, 1., 3.2);
+                }
+            }
+            // Lime panels between the white ones, and an open joint at each.
+            let start = centre - js::floor((centre - u) / 1.2) * 1.2;
+            let first = js::round((start - centre) / 1.2) as i64;
+            for (i, d) in (first..).zip(js::upto(start, v - 0.02, 1.2)) {
+                b.sweep(Mat::BASE, d - 0.006, d + 0.006, &seam, joint, 1., 3.2);
+                if i.rem_euclid(11) == 4 && d + 1.2 < v {
+                    b.sweep(Mat::BASE, d + 0.01, d + 1.19, &lime, 0xb7cd72, 1., 4.7);
+                }
+            }
+            for h in [f + 0.72, f + 1.98] {
+                b.sweep(Mat::BASE, u, v, &[P(x + s * 0.005, h), P(x + s * 0.005, h + 0.012)], joint, 1., 3.2);
+            }
+            // The solid corner over the bend shows at the ways through.
+            for d in [u, v] {
+                for pair in curve.windows(2) {
+                    let [p, q] = [0, 1].map(|i| b.coord(d, pair[i][0], pair[i][1]));
+                    let corner = b.coord(d, x, top);
+                    b.quad(Mat::BASE, corner, p, q, corner, tone, 1.);
+                }
+            }
+        }
+        if let Some(board) = &r.board {
+            for d in js::upto(centre - js::floor((centre - a) / 14.1) * 14.1, z, 14.1) {
+                let half = board.width / 2. + 0.1;
+                if spans.iter().any(|[u, v]| d - half > *u && d + half < *v) {
+                    b.face((board.name)(s < 0.), d, x + s * 0.05, 2.49, board.width, board.height, s * HALF, WHITE, 0.);
+                }
+            }
+        }
+    }
+    for &[u, v] in &spans {
+        for d in [u, v] {
+            b.box_(Mat::BASE, d, (near + far) / 2., (f + top) / 2., far - near, top - f, 0.1, tone);
         }
     }
 }

@@ -1,5 +1,6 @@
 //! src/scene/jayang.ts
 use super::platform_details::platform_details;
+use super::platform_finish::Wall;
 use super::station_survey::station_survey;
 use super::catenary::{cheongdam_suspension, supports};
 use super::geometry::*;
@@ -284,7 +285,8 @@ pub fn jayang_station(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64
         }
         // Blue spandrel panels, transoms and the continuous clerestory.
         box_(Mat::BASE, 0., x(back), f + 0.51, 0.12, 1.02, 2. * h, 0xb4d2d3);
-        strip(Mat::PORCELAIN, -h, h, &[P(x(back - 0.066), f + 0.02), P(x(back - 0.066), f + 1.02)], 0xb4d2d3.into(), 1.9, 10.);
+        let tiles = [P(x(back - 0.066), f + 0.02), P(x(back - 0.066), f + 1.02)];
+        strip(Wall::Square.material(), -h, h, &tiles, 0xc4e0e0.into(), Wall::Square.pitch(), 10.);
         box_(Mat::GLASS, 0., x(back), 3.21, 0.042, 2.14, 2. * h, 0x7eb0b5);
         for y in [2.13, 3.68, 4.32] {
             box_(Mat::PAINT, 0., x(back), y, 0.188, 0.088, 2. * h, TEAL);

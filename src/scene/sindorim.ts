@@ -4,6 +4,7 @@ import {HALF,PI,type Batch} from './geometry.ts'
 import {guroLayout} from './guro-yard.ts'
 import type {Apron} from './openStation.ts'
 import type {signs} from './signs.ts'
+import {passingRails} from './stations/platform-backs.ts'
 
 type Signs=ReturnType<typeof signs>
 type Bench=(d:number,x:number,s:number)=>void
@@ -53,20 +54,31 @@ function ends(b:Batch,st:Platform,p:Apron,i:number,f:number){
   b.box('cement',z,mid,(f-.55)/2,r-l,f+.27,.13,0x787977)
 }
 
-// Silver door heads on one side of the up local, a grey fence with blue
-// and yellow inserts on the other. Incheon -> Yeoncheon, 52:50–53:05.
+// Platform 1 has a glazed wall behind it. The old island facing it keeps
+// hooped rails with yellow and blue boards above them (#20102, 2026-08).
+// Incheon -> Yeoncheon, 52:50–53:05.
 // https://www.youtube.com/watch?v=vVKWyFbRGKY&t=3170s
 function backWall(b:Batch,st:Platform,p:Apron,i:number,f:number){
   if(!p.fence)return
   const a=st.d-half,z=st.d+half,s=p.fence,x=(s>0?p.right:p.left)-s*.095
+  if(i){
+    passingRails(b,x-s*.72,s,a,z,f,false)
+    for(let j=0;j<56;j++)b.box('paint',a+1.9+3.68*j,x-s*.02,f+1.4,.045,.42,3.6,j%3===1?navy:0xc9b25e)
+    return
+  }
   b.sweep('base',a,z,[[x-s*.07,f],[x-s*.07,f+1.28],[x+s*.07,f+1.28],[x+s*.07,f]],0x838b92)
-  const height=i?2.09:3.23
+  const height=3.23
   b.sweep('glass',a,z,[[x,f+1.28],[x,f+height]],0x89aeb6)
   for(const h of [1.28,height])b.sweep('steel',a,z,[[x-.09,f+h],[x-.08,f+h+.08],[x+.09,f+h+.08],[x+.09,f+h]],metal)
-  for(let j=0;j<84;j++){
-    const d=a+2.5*j
-    b.box('steel',d,x,f+height/2,.19,height,.071,metal)
-    if(i)b.box('paint',d+1.25,x,f+1.72,.047,.67,2.41,j%4===0?0xe1bf47:navy)
+  for(let j=0;j<84;j++)b.box('steel',a+2.5*j,x,f+height/2,.19,height,.071,metal)
+  // White service rooms and a shop stand against this wall (#2180, #23868).
+  const at=(t:number)=>st.d+b.course.dir*t
+  for(const [u,v,shop] of [[24,38,0],[41,47,1],[-74,-60,0],[-57,-51,1]]){
+    const d=at((u+v)/2),q=x-s*1.12,l=v-u
+    b.box('base',d,q,f+1.36,2,2.72,l,shop?0x8fa694:0xdcdad2)
+    b.box('base',d,q-s*1.01,f+(shop?2.4:.09),.03,shop?.6:.18,l-.02,shop?0xc9703a:0x4b4d4e)
+    if(shop)b.box('glass',d,q-s*1.01,f+1.12,.03,1.75,l-.9,0xa9bfc0)
+    else for(const o of [-1,1])b.box('steel',d+o*l*.23,q-s*1.01,f+1.05,.03,2.1,.95,0xb9bab5)
   }
 }
 
@@ -99,57 +111,104 @@ function access(b:Batch,st:Platform,x:number,f:number,labels:Signs){
   }
 }
 
-function canopy(b:Batch,st:Platform,p:Apron,f:number,labels:Signs,bench:Bench){
-  const frame=platformDetails(b.course.line.code,st.stop.code,0).ceiling??steel
-  const s=b.course.dir,x=(p.left+p.right)/2,w=p.right-p.left
-  const active=Math.min(Math.abs(p.left-st.edge),Math.abs(p.right+st.edge))<.01
-  const at=(t:number)=>st.d+t*s,h=4.98
-  for(const [u,v] of [[-half,-22],[-8,half]]){
-    const a=Math.min(at(u),at(v)),z=Math.max(at(u),at(v))
-    for(const o of [-1,1]){
-      const e=x+o*(w/2+.21)
-      const l=x+o*(w/2-1.21)
-      b.sweep('base',a,z,[[x,h+.36],[x,h+.56],[e,h+.17],[e,h],[x,h+.36]],0x868b9b,2)
-      for(const r of [.28,.56,.84]){
-        const q=x+(e-x)*r,y=h+.56-.39*r
-        b.sweep('steel',a,z,[[q-.029,y],[q-.025,y+.044],[q+.025,y+.044],[q+.029,y]],metal)
-      }
-      b.sweep('steel',a,z,[[e,h+.18],[e,h-.13],[e-o*.17,h-.13]],metal)
-      b.sweep('paint',a,z,[[e+o*.009,h-.073],[e+o*.009,h]],navy)
-      // A light strip stays open between the screen header and roof truss.
-      const rail=e-o*.44
-      b.sweep('steel',a,z,[[rail-.045,h-.69],[rail-.045,h-.62],[rail+.045,h-.62],[rail+.045,h-.69]],frame)
-      const n=Math.ceil((v-u)/1.65)
-      for(let i=0;i<n;i++){
-        const joint=(j:number)=>b.coord(at(u+(v-u)*j/n),rail,h-(j%2?.1:.65))
-        b.rod('steel',joint(i),joint(i+1),.031,frame,.054)
-      }
-      b.sweep('base',a,z,[[l-.12,h-.19],[l-.12,h-.26],[l+.12,h-.26],[l+.12,h-.19]],steel)
-      for(let d=a+1.42;d<z;d+=2.91)b.box('lamp',d,l,h-.29,.163,.047,2.73,0xe5ebf2)
-    }
-  }
-  // Closed roof flanks above the stairs.
+// The main roof is a turquoise space frame under ribbed sheets, with a strip
+// of skylights along the ridge and rows of round posts near the edges (#2180,
+// #23868, #52927–9, #19174, #27559). The Yeongdeungpo ends of both islands
+// have plain wings on blue box posts (#19173, #30324, #26680). Sizes are read
+// against the 2.1 m doors, and the change between the two is estimated.
+const deck=0x6c8a92,chord=4.52,change=-46
+function spaceFrame(b:Batch,cyan:number,x:number,w:number,at:(t:number)=>number,u:number,v:number,open:(t:number,q:number)=>boolean){
+  const a=Math.min(at(u),at(v)),z=Math.max(at(u),at(v)),e=w/2+.21,rim=e-.5
+  const top=(q:number)=>6.12-.52*Math.abs(q)/e
   for(const o of [-1,1]){
-    const l=x+o*1.73,r=x+o*(w/2+.21)
-    b.sweep('base',st.d-15*s-7,st.d-15*s+7,[[l,h+.24],[l,h+.45],[r,h+.17],[r,h],[l,h+.24]],0x868b9b)
+    b.sweep('roof-deck',a,z,[[x+o*.62,top(.62)+.04],[x+o*e,top(e)+.04]],deck,.8,8)
+    b.sweep('base',a,z,[[x+o*.62,top(.62)+.13],[x+o*e,top(e)+.13],[x+o*e,top(e)-.1]],0x868b9b,2)
+    b.sweep('steel',a,z,[[x+o*.62,top(.62)-.05],[x+o*.62,top(.62)+.22],[x+o*.7,top(.7)+.22]],metal)
   }
-  for(let t=-102;t<=102;t+=6){
-    if(t>=-24&&t<=3)continue
-    const d=at(t)
-    b.box('steel',d,x,h-.066,w+.37,.175,.16,frame)
-    b.box('base',d,x,h+.134,.31,.35,.28,metal)
-    b.box('paint',d,x,(f+h)/2,.29,h-f,.35,0xc2c0b8)
-    b.box('steel',d,x,f+.16,.45,.32,.47,steel)
-    for(const o of [-1,1]){
-      b.rod('steel',b.coord(d,x,h-.93),b.coord(d,x+o*1.68,h-.14),.066,frame,.112)
-      b.face(labels.pole,d,x+o*.15,f+1.59,.34,.454,o*HALF)
+  b.sweep('glass',a,z,[[x-.66,top(.62)+.18],[x,top(0)+.24],[x+.66,top(.62)+.18]],0xdfeae8)
+  const bays=5,cell=2*rim/bays,n=Math.round((v-u)/2.5),pitch=(v-u)/n
+  const node=(i:number,j:number)=>b.coord(at(u+i*pitch),x-rim+j*cell,chord)
+  const apex=(i:number,j:number)=>{const q=(j+.5)*cell-rim;return b.coord(at(u+(i+.5)*pitch),x+q,top(q)-.05)}
+  const strip=(q:number,y:number,r:number,p=a,t=z)=>b.sweep('paint',p,t,[[x+q-r,y-r],[x+q-r,y+r],[x+q+r,y+r],[x+q+r,y-r],[x+q-r,y-r]],cyan,1,8)
+  for(let j=0;j<bays;j++){const q=(j+.5)*cell-rim;strip(q,top(q)-.05,.034)}
+  for(let i=0;i<n;i++)for(let j=0;j<=bays;j++){
+    const m=u+(i+.5)*pitch
+    if(!open(m,j*cell-rim))b.rod('paint',node(i,j),node(i+1,j),.036,cyan,.072)
+  }
+  for(let i=0;i<=n;i++)for(let j=0;j<bays;j++){
+    const q=(j+.5)*cell-rim
+    if(!open(u+i*pitch,q))b.rod('paint',node(i,j),node(i,j+1),.032,cyan,.064)
+    if(i===n||open(u+(i+.5)*pitch,q))continue
+    for(const [k,l] of [[i,j],[i+1,j],[i,j+1],[i+1,j+1]])b.rod('paint',node(k,l),apex(i,j),.026,cyan,.052)
+  }
+}
+function wings(b:Batch,cyan:number,x:number,w:number,at:(t:number)=>number,u:number,v:number){
+  const a=Math.min(at(u),at(v)),z=Math.max(at(u),at(v)),e=w/2+.21,low=4.78,high=5.5,y=(q:number)=>low+(high-low)*q/e
+  for(const o of [-1,1]){
+    b.sweep('roof-deck',a,z,[[x,low+.2],[x+o*e,high+.2]],deck,.8,8)
+    b.sweep('base',a,z,[[x,low+.3],[x+o*e,high+.3],[x+o*e,high-.02]],0x5d8794,2)
+    for(const q of [1.7,3.2,e-.12])b.sweep('paint',a,z,[[x+o*q-.05,y(q)+.2],[x+o*q-.05,y(q)+.07],[x+o*q+.05,y(q)+.07],[x+o*q+.05,y(q)+.2]],cyan,1,8)
+  }
+  b.sweep('paint',a,z,[[x-.16,low+.2],[x-.16,low-.24],[x+.16,low-.24],[x+.16,low+.2]],cyan,1,8)
+  const n=Math.round((v-u)/3.2)
+  for(let i=0;i<=n;i++)for(const o of [-1,1]){
+    const d=at(u+.12+(v-u-.24)*i/n)
+    b.rod('paint',b.coord(d,x,low-.02),b.coord(d,x+o*(e-.05),high+.1),.065,cyan,.2)
+  }
+}
+
+function canopy(b:Batch,st:Platform,p:Apron,f:number,labels:Signs,bench:Bench){
+  const cyan=platformDetails(b.course.line.code,st.stop.code,0).ceiling??0x4f939c
+  const s=b.course.dir,x=(p.left+p.right)/2,w=p.right-p.left,first=w>11
+  const active=Math.min(Math.abs(p.left-st.edge),Math.abs(p.right+st.edge))<.01
+  const at=(t:number)=>st.d+t*s
+  // Stairs rise through the frame, and the lift beside them.
+  const open=(t:number,q:number)=>t>-24&&t<4.4&&Math.abs(q)<1.75
+  const from=first?-half:change
+  if(!first)wings(b,cyan,x,w,at,-half,change)
+  // The sheets stop on both sides of the stairwell. The frame carries on.
+  const solid=(u:number,v:number)=>spaceFrame(b,cyan,x,w,at,u,v,open)
+  solid(from,-22);solid(-7.6,half)
+  const e=w/2+.21,d0=at(-14.8)
+  for(const o of [-1,1]){
+    const l=x+o*1.75,r=x+o*e
+    b.sweep('base',d0-7.2,d0+7.2,[[l,6],[l,6.12],[r,5.73],[r,5.6],[l,6]],0x868b9b)
+    b.sweep('roof-deck',d0-7.2,d0+7.2,[[l,5.99],[r,5.59]],deck,.8,8)
+    for(const [q,y] of [[1.85,chord],[e-.5,chord],[1.85,5.9],[e-.3,5.55]])
+      b.sweep('paint',d0-7.2,d0+7.2,[[x+o*q-.04,y-.04],[x+o*q-.04,y+.04],[x+o*q+.04,y+.04],[x+o*q+.04,y-.04],[x+o*q-.04,y-.04]],cyan)
+    for(let j=0;j<=4;j++){
+      const d=d0-7+3.5*j
+      b.rod('paint',b.coord(d,x+o*1.85,chord),b.coord(d,x+o*(e-.5),chord),.032,cyan,.064)
+      if(j<4)b.rod('paint',b.coord(d,x+o*1.85,chord),b.coord(d+1.75,x+o*(e-.3),5.5),.028,cyan,.056)
     }
-    if(t===102||t===-30)continue
+    // Lamps run along both edges, above the door heads (#20102, #30324).
+    const lamp=x+o*(w/2-1.21)
+    b.sweep('base',st.d-half,st.d+half,[[lamp-.09,chord-.12],[lamp-.09,chord-.2],[lamp+.09,chord-.2],[lamp+.09,chord-.12]],0xb5b9b8)
+    for(let d=st.d-half+1.42;d<st.d+half;d+=2.91)b.box('lamp',d,lamp,chord-.23,.13,.047,2.6,0xe5ebf2)
+  }
+  // Round posts stand in two rows, 2.4 m from the edges.
+  for(let t=from+4;t<half-1;t+=12)for(const o of [-1,1]){
+    const d=at(t),q=x+o*(w/2-2.4)
+    if(Math.abs(t+30)<1.4||Math.abs(t-9)<1.4)continue
+    b.pole('paint',d,q,(f+chord)/2,.19,chord-f,0x63aeb0)
+    b.pole('paint',d,q,f+1.5,.197,.3,0xc9682f)
+    b.pole('paint',d,q,f+1.2,.197,.3,0x2f5f8f)
+    b.box('cement',d,q,f+.1,.56,.2,.56,0x7d7c78)
+    for(const k of [-1,1])b.face(labels.pole,d,q+k*.205,f+2.15,.3,.82,k*HALF)
+  }
+  if(!first)for(let t=-half+5;t<change;t+=9.6){
+    const d=at(t)
+    b.box('paint',d,x,(f+4.6)/2,.42,4.6-f,.62,cyan)
+    b.box('paint',d,x,f+1.05,.45,2.1,.65,0x2c5f86)
+    for(const k of [-1,1])b.face(labels.pole,d,x+k*.235,f+1.62,.34,.454,k*HALF)
+  }
+  for(let t=-102;t<102;t+=6){
+    if(t>=-30&&t<=3)continue
     const m=at(t+3)
     if(t%18===0){
       b.box('base',m,x,f+2.58,.12,.79,3.54,steel)
       for(const o of [-1,1]){
-        b.box('steel',m+o*1.16,x,4.43,.066,1.32,.066,metal)
+        b.box('steel',m+o*1.16,x,4.13,.05,1.32,.05,metal)
         b.face(labels.nameFor(o===st.side),m,x+o*.066,f+2.58,3.44,.717,o*HALF)
       }
     }else if((t+108)%18===6)bench(m,x,p.fence||s)
@@ -158,10 +217,13 @@ function canopy(b:Batch,st:Platform,p:Apron,f:number,labels:Signs,bench:Bench){
       b.box('rubber',m,q,f+2.55,2.44,screen?.74:.55,.17,0x202426)
       for(const o of [-1,1]){
         b.face(screen?labels.led:labels.platform,m+o*.089,q,f+2.55,2.34,screen?.66:.475,o>0?PI:0)
-        b.box('steel',m,q+o*.78,4.42,.045,1.35,.045,steel)
+        b.box('steel',m,q+o*.78,4.1,.045,1.1,.045,steel)
       }
     }
   }
+  // Both islands are laid with green tiles between grey borders (#30324,
+  // #30326, #3249). Platform 1 is plain grey (#2180).
+  if(!first)b.sweep('paving-open',st.d-half+.2,st.d+half-.2,[[p.left+1.3,f+.005],[p.right-1.3,f+.005]],0x97a69f,2.12)
 }
 
 // OSM 553675216. The glazed concourse spans all six roads. Its short
@@ -184,8 +246,9 @@ function concourse(b:Batch,st:Platform,aprons:Apron[],f:number){
     for(const t of [-30,9]){
       for(const o of [-1,1]){
         const q=m+o*2.29
-        b.box('cement',at(t),q,(f+7.46)/2,.79,7.46-f,.84,stone)
-        b.box('base',at(t),q,7.13,1.24,.66,1.27,metal)
+        b.pole('base',at(t),q,(f+7.46)/2,.52,7.46-f,0xdcdddb)
+        for(let h=1.4;h<5.6;h+=1.4)b.pole('base',at(t),q,f+h,.523,.02,0x85898b)
+        b.pole('base',at(t),q,f+.08,.54,.16,0x2d2f31)
       }
     }
   }

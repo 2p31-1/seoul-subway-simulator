@@ -44,6 +44,8 @@ export class Batch{
   private ownGeometry:T.BufferGeometry[]=[]
   private instances:T.InstancedMesh[]=[]
   private translation=0
+  /** How far `slide` has moved the leaves. */
+  get shift(){return this.translation}
   private signs?:Set<string>
   ownSign(key:string){
     this.signs??=new Set()

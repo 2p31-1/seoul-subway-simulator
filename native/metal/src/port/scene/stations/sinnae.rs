@@ -1,0 +1,205 @@
+//! src/scene/stations/sinnae.ts
+use crate::course::Platform;
+use crate::js;
+use crate::material::Mat;
+use crate::scene::catenary::supports;
+use crate::scene::geometry::*;
+use crate::scene::open_station::Apron;
+use crate::scene::platform_finish::{OPEN_PAVING, PAVING_PITCH};
+use crate::scene::signs::Signs;
+
+const PANEL: u32 = 0xa9aaab;
+const JOINT: u32 = 0x8f9193;
+const SKIRTING: u32 = 0x7d7a75;
+const DARK: u32 = 0x2d2f31;
+const DUCT: u32 = 0x8b8e8f;
+const TRAY: u32 = 0x6d6f70;
+const SHELL: u32 = 0xb9b7b0;
+
+/// Sinnae on Line 6 is one road and one platform inside a hall at ground
+/// level beside the depot. Seen in the photographs of the platform: the panel
+/// wall with its high strip window, square piers, bare dark ceiling with ducts
+/// and trays, light strip over the doors, benches, boards and the end door.
+/// The wall behind the train and the outside of the hall were not in any
+/// photograph. They are plain estimates. Sources are listed in
+/// docs/seoul-underground-platforms.md.
+pub fn sinnae_station(b: &Batch, st: &Platform, apron: &Apron, labels: &Signs, f: f64, ground: f64) {
+    let s = st.side;
+    let (a, z, e) = (st.d - st.half, st.d + st.half, st.edge);
+    let ahead = b.course.dir > 0.;
+    let back = if s > 0. { apron.right } else { -apron.left };
+    let far = -2.86;
+    let roof = f + 5.72;
+    // Everything below is laid out across the track, positive to the platform.
+    let run = |key: Mat, [lo, hi]: [f64; 2], points: &[[f64; 2]], color: u32| {
+        let points: Vec<_> = points.iter().map(|&[x, y]| P(s * x, y)).collect();
+        b.sweep(key, lo, hi, &points, color, 2., 3.2);
+    };
+    // The wide end without a wall lies at the terminal end of the train.
+    let lobby = st.d + b.course.dir * (st.half - 23.);
+    let (lo, hi) = if ahead { (a, lobby) } else { (lobby, z) };
+    let (u, v) = if ahead { (lobby, z) } else { (a, lobby) };
+    let deep = back + 5.4;
+    let (whole, walled, wide) = ([a, z], [lo, hi], [u, v]);
+
+    // Platform wall: flush panels, a stone skirting and the strip window.
+    let (sill, head) = (f + 3.36, f + 4.18);
+    run(Mat::BASE, walled, &[[back, f], [back, sill]], PANEL);
+    run(Mat::BASE, walled, &[[back - 0.02, f], [back - 0.02, f + 0.17]], SKIRTING);
+    for y in [1.02, 2.34] {
+        run(Mat::BASE, walled, &[[back - 0.004, f + y], [back - 0.004, f + y + 0.016]], JOINT);
+    }
+    for d in js::upto(lo + 1.2, hi, 2.4) {
+        b.box_(Mat::BASE, d, s * (back - 0.002), (f + sill) / 2. + 0.09, 0.008, sill - f - 0.18, 0.016, JOINT);
+    }
+    run(Mat::LIGHT, walled, &[[back + 0.09, sill], [back + 0.09, head]], 0xc3cbd0);
+    run(Mat::BASE, walled, &[[back, sill], [back + 0.14, sill]], PANEL);
+    run(Mat::BASE, walled, &[[back, head], [back, roof]], DARK);
+    for d in js::through(lo, hi, 1.2) {
+        b.box_(Mat::STEEL, d, s * (back + 0.06), (sill + head) / 2., 0.06, head - sill, 0.055, 0x57595a);
+    }
+    // Square piers carry the roof, one to every third panel joint.
+    let piers: Vec<f64> = js::upto(lo + 4.6, hi - 1., 9.6).collect();
+    for &d in &piers {
+        b.box_(Mat::BASE, d, s * (back - 0.44), (f + roof) / 2., 0.92, roof - f, 1.3, PANEL);
+        b.box_(Mat::BASE, d, s * (back - 0.44), f + 0.085, 0.95, 0.17, 1.33, SKIRTING);
+    }
+    // The lobby is deeper. Two free piers and dark walls frame it.
+    b.sweep(OPEN_PAVING, u, v, &[P(s * back, f), P(s * deep, f)], 0xa7a198, PAVING_PITCH, 3.2);
+    run(Mat::BASE, wide, &[[deep, f], [deep, f + 3.]], DARK);
+    run(Mat::GLASS, wide, &[[deep, f + 3.], [deep, roof]], 0x9fb0b4);
+    for t in [0.3, 0.76] {
+        b.box_(Mat::BASE, u + (v - u) * t, s * (back + 0.1), (f + roof) / 2., 1.1, roof - f, 1.1, PANEL);
+    }
+    b.box_(Mat::BASE, lobby, s * (back + deep) / 2., (f + roof) / 2., deep - back, roof - f, 0.2, PANEL);
+
+    // Dark slab and joists above the services.
+    run(Mat::BASE, whole, &[[far, roof], [back + 0.1, roof]], DARK);
+    run(Mat::BASE, wide, &[[back, roof], [deep, roof]], DARK);
+    for d in js::upto(a + 2.4, z, 4.8) {
+        b.box_(Mat::BASE, d, s * (far + back) / 2., roof - 0.17, back - far, 0.34, 0.24, 0x242628);
+    }
+    // Sheet-metal duct over the middle, trays and pipes either side.
+    let middle = (e + back) / 2.;
+    let inside = [a + 1., z - 1.];
+    let duct = [
+        [middle - 0.36, roof - 0.62],
+        [middle - 0.36, roof - 1.02],
+        [middle + 0.36, roof - 1.02],
+        [middle + 0.36, roof - 0.62],
+        [middle - 0.36, roof - 0.62],
+    ];
+    run(Mat::STEEL, inside, &duct, DUCT);
+    for d in js::upto(a + 2.6, z - 1., 2.4) {
+        b.box_(Mat::STEEL, d, s * middle, roof - 0.82, 0.79, 0.45, 0.045, 0x9b9e9f);
+    }
+    for (x, w) in [(middle + 0.86, 0.36), (middle + 1.36, 0.3)] {
+        let tray = [[x - w / 2., roof - 0.78], [x - w / 2., roof - 0.88], [x + w / 2., roof - 0.88], [x + w / 2., roof - 0.78]];
+        run(Mat::STEEL, inside, &tray, TRAY);
+    }
+    for (x, y, r) in [(middle - 0.66, 0.74, 0.055), (middle - 0.86, 0.94, 0.04), (back - 0.2, 1.12, 0.05)] {
+        for d in js::upto(a + 1., z - 1., 12.) {
+            b.pipe(Mat::PAINT, d, js::min(d + 12., z - 1.), s * x, roof - y, r, 0xa6a8a7);
+        }
+    }
+    for d in js::upto(a + 2.4, z - 1., 4.8) {
+        for x in [middle - 0.5, middle + 0.5, middle + 1.6] {
+            b.box_(Mat::STEEL, d, s * x, roof - 0.5, 0.022, 0.76, 0.022, 0x77797a);
+        }
+    }
+
+    // A continuous bright strip hangs over the screen doors.
+    let (lamp, low) = (e + 0.62, f + 3.52);
+    let strip = [a + 0.5, z - 0.5];
+    run(Mat::LAMP, strip, &[[lamp - 0.31, low], [lamp + 0.31, low]], 0xf4f8ff);
+    let case = [[lamp - 0.33, low + 0.01], [lamp - 0.33, low + 0.1], [lamp + 0.33, low + 0.1], [lamp + 0.33, low + 0.01]];
+    run(Mat::STEEL, strip, &case, 0xb9bcbd);
+    for d in js::upto(a + 2., z, 4.8) {
+        for x in [-0.25, 0.25] {
+            b.box_(Mat::STEEL, d, s * (lamp + x), (low + 0.1 + roof) / 2., 0.02, roof - low - 0.1, 0.02, 0x77797a);
+        }
+    }
+
+    // Benches of reddish brown slats on grey frames, and framed name boards.
+    let plaque = labels.plaque.as_ref().unwrap();
+    for (i, d) in piers.iter().map(|d| d + 4.8).enumerate() {
+        if d > hi - 2. {
+            continue;
+        }
+        if i % 2 == 0 {
+            let edge = plaque.edge.unwrap_or(0xa8522b);
+            b.box_(Mat::BASE, d, s * (back - 0.02), f + 1.83, 0.04, plaque.height, plaque.width, edge);
+            let (w, h) = (plaque.width - 0.09, plaque.height - 0.09);
+            b.face(labels.name_for(false), d, s * (back - 0.045), f + 1.83, w, h, -s * HALF, WHITE, 0.);
+        }
+        if i % 4 != 3 {
+            let places: &[f64] = if i % 2 != 0 { &[0.] } else { &[-1.02, 1.02] };
+            for o in places {
+                seat(b, d + o, s * (back - 0.42), f);
+            }
+        }
+    }
+    // Dark hanging signs across the platform, one in three bays.
+    for d in piers.iter().skip(1).step_by(3).map(|d| d + 2.2) {
+        let (x, w) = (s * (middle + 0.1), 2.6);
+        b.box_(Mat::RUBBER, d, x, f + 3.06, w, 0.42, 0.14, 0x232527);
+        for k in [-1., 1.] {
+            b.box_(Mat::STEEL, d, x + k * w * 0.42, (f + 3.27 + roof) / 2., 0.036, roof - f - 3.27, 0.036, 0x494b4c);
+        }
+        b.face(labels.platform, d - 0.075, x, f + 3.06, w - 0.12, 0.4, 0., WHITE, 0.);
+        b.face(labels.platform, d + 0.075, x, f + 3.06, w - 0.12, 0.4, PI, WHITE, 0.);
+    }
+
+    // Both ends close the platform with a dark wall and a glazed door.
+    for d in [a, z] {
+        let wide = if d == if ahead { z } else { a } { deep } else { back };
+        let door = e + 1.25;
+        let slab = |x0: f64, x1: f64, y0: f64, y1: f64| {
+            b.box_(Mat::BASE, d, s * (x0 + x1) / 2., (y0 + y1) / 2., x1 - x0, y1 - y0, 0.16, DARK);
+        };
+        slab(e + 0.2, door - 0.5, f, f + 2.25);
+        slab(door + 0.5, wide, f, f + 2.25);
+        slab(e + 0.2, wide, f + 2.25, f + 3.1);
+        b.box_(Mat::GLASS, d, s * door, f + 1.1, 0.9, 2.06, 0.05, 0xb6c4c8);
+        for k in [-0.47, 0.47] {
+            b.box_(Mat::STEEL, d, s * (door + k), f + 1.11, 0.06, 2.22, 0.1, 0x55585a);
+        }
+        b.box_(Mat::LIGHT, d, s * (e + wide) / 2., (f + 3.1 + roof) / 2., wide - e, roof - f - 3.1, 0.06, 0xaeb7bb);
+        for x in js::upto(e + 0.6, wide, 1.2) {
+            b.box_(Mat::STEEL, d, s * x, (f + 3.1 + roof) / 2., 0.06, roof - f - 3.1, 0.1, 0x55585a);
+        }
+    }
+
+    // Estimated plain shell: the wall behind the train and the outer faces.
+    run(Mat::BASE, whole, &[[far, ground], [far, roof]], 0x77797a);
+    run(Mat::BASE, whole, &[[far - 0.2, ground], [far - 0.2, roof + 0.5]], SHELL);
+    run(Mat::BASE, walled, &[[back + 0.3, ground], [back + 0.3, sill]], SHELL);
+    run(Mat::BASE, walled, &[[back + 0.3, head], [back + 0.3, roof + 0.5]], SHELL);
+    run(Mat::BASE, [u, v], &[[deep + 0.2, ground], [deep + 0.2, f + 3.]], SHELL);
+    run(Mat::BASE, whole, &[[far - 0.45, roof + 0.5], [back + 0.55, roof + 0.36]], 0x6e7274);
+    run(Mat::BASE, [u, v], &[[back + 0.5, roof + 0.36], [deep + 0.45, roof + 0.3]], 0x6e7274);
+    for d in [a, z] {
+        b.box_(Mat::BASE, d, s * (far + back) / 2., roof + 0.2, back - far + 0.6, 0.5, 0.2, SHELL);
+    }
+    // The contact wire hangs straight from the slab inside the hall.
+    let wire = b.course.line.train.wire;
+    if wire != 0. {
+        supports(a + 2., z - 2., |d, _| {
+            b.box_(Mat::STEEL, d, 0., (wire + 0.24 + roof) / 2., 0.07, roof - wire - 0.24, 0.07, 0x7e8283);
+            b.pole(Mat::BASE, d, 0., wire + 0.42, 0.07, 0.26, 0x9a5b41);
+        });
+    }
+}
+
+fn seat(b: &Batch, d: f64, x: f64, f: f64) {
+    for o in [-1., 0., 1.] {
+        b.box_(Mat::PAINT, d, x + o * 0.15, f + 0.43, 0.14, 0.05, 1.8, 0x7a3f2c);
+    }
+    for o in [-0.88, 0.88] {
+        for q in [-0.21, 0.21] {
+            b.box_(Mat::STEEL, d + o, x + q, f + 0.27, 0.05, 0.54, 0.05, 0x9a9d9e);
+        }
+        b.box_(Mat::STEEL, d + o, x, f + 0.55, 0.47, 0.05, 0.05, 0x9a9d9e);
+    }
+    b.face(Mat::SHADOW, d, x, f + 0.03, 1.2, 2.6, 0., WHITE, -HALF);
+}

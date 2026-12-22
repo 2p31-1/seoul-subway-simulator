@@ -26,7 +26,8 @@ pub fn gyeongin_siding(st: &Platform, d: f64, base: f64) -> f64 {
 const EXPRESS_STOPS: [&str; 9] = ["143", "146", "148", "150", "152", "154", "156", "158", "160"];
 
 pub fn gyeongin_aprons(st: &Platform, gap: f64, siding: f64) -> [Apron; 2] {
-    let fence = if EXPRESS_STOPS.contains(&&*st.stop.code) { 0. } else { 1. };
+    // Sosa (#274, #4413): both faces have screen doors, although expresses pass.
+    let fence = if EXPRESS_STOPS.contains(&&*st.stop.code) || st.stop.code == "147" { 0. } else { 1. };
     let left = js::min(0., siding);
     let right = js::max(0., siding);
     [

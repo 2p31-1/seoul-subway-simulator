@@ -22,22 +22,23 @@ export type Elevated={
   floor:'terrazzo'|'herringbone'|'lattice'|'slabs',paving:number,border?:number
   seat:'shells'|'plank'|'tiled'|'metal'
   gates?:boolean          // platform gates of half height
+  vendor?:number          // bay with a drinks machine
 }
 const finishes:Record<string,Elevated>={
   '210':{brick:0xccd8b6,sill:1.17,head:2.6,sash:0x3b3129,cladding:0x8d8f83,louvre:[2.68,4.02,0x5a4d41],
-    post:0xd3d3c2,beam:0xc9c4b2,deck:0x5a6b64,light:'ridge',slit:1.24,floor:'herringbone',paving:0xbcb4ac,border:0x8d9095,seat:'plank'},
+    post:0xd3d3c2,beam:0xc9c4b2,deck:0x5a6b64,light:'ridge',slit:1.24,floor:'herringbone',paving:0xa0938b,border:0x8d9095,seat:'plank',vendor:26},
   '213':{brick:0xc6d7bd,sill:1.17,head:2.58,sash:0x3b3230,cladding:0xe4e3d8,louvre:[3.3,4.1,0x55504a],
-    post:0xd7e2d4,beam:0xc1cbb8,deck:0x4c5856,light:'ridge',slit:.36,floor:'terrazzo',paving:0xb4aea2,seat:'shells'},
+    post:0xd7e2d4,beam:0xc1cbb8,deck:0x4c5856,light:'ridge',slit:.36,floor:'terrazzo',paving:0xa39d92,seat:'shells',vendor:8},
   '214':{brick:0xf0e6cb,sill:1.17,head:2.62,sash:0x352d2a,cladding:0xe9e6da,
-    post:0xc6d2d0,beam:0xc3c5b8,deck:0x49565c,light:'ridge',slit:.36,floor:'terrazzo',paving:0xbab6ae,seat:'shells',gates:true},
+    post:0xc6d2d0,beam:0xc3c5b8,deck:0x49565c,light:'ridge',slit:.36,floor:'terrazzo',paving:0xa8a49c,seat:'shells',gates:true,vendor:20},
   '215':{brick:0xe5cb98,sill:1.17,head:2.6,sash:0x3e3431,cladding:0xe8e5d9,
-    post:0xcfd9d0,beam:0xbfc6b8,deck:0x4b5658,light:'ridge',slit:.42,floor:'terrazzo',paving:0xaca79e,seat:'shells'},
-  '231':{brick:0xc2a89d,stone:true,sill:1.04,head:3.45,pane:.66,sash:0xb3b8b4,cladding:0xd2bbb0,
-    post:0xc6ada2,round:true,beam:0xa9aca2,deck:0xa3937f,light:'patch',slit:.1,floor:'slabs',paving:0xa3a5a2,seat:'metal'},
+    post:0xcfd9d0,beam:0xbfc6b8,deck:0x4b5658,light:'ridge',slit:.42,floor:'terrazzo',paving:0x9d988f,seat:'shells',vendor:26},
+  '231':{brick:0xa6938c,stone:true,sill:1.04,head:3.45,pane:.66,sash:0xb3b8b4,cladding:0xb9aba5,
+    post:0xada09a,round:true,beam:0xb4b9b7,deck:0x7f8584,light:'patch',slit:.1,floor:'slabs',paving:0x868c8a,seat:'metal'},
   '232':{brick:0xa3c3ce,upright:true,accent:0x7396c4,sill:1.12,head:2.52,sash:0x44342b,cladding:0x837f77,louvre:[2.62,3.86,0x7b776f],
-    post:0x2b8263,beam:0x2f7d5d,deck:0x3f4343,light:'aisle',slit:.1,floor:'terrazzo',paving:0xa9a49b,seat:'plank'},
+    post:0x2b8263,beam:0x2f7d5d,deck:0x3f4343,light:'aisle',slit:.1,floor:'terrazzo',paving:0x8f8a83,seat:'plank'},
   '233':{brick:0xf0ebdc,accent:0xc4642f,sill:1.12,head:2.5,sash:0x352f2c,cladding:0x9a978d,louvre:[2.6,3.86,0x918d82],
-    post:0xe3e4d8,beam:0xc2c0b3,deck:0x3e4141,light:'aisle',slit:.1,floor:'lattice',paving:0xdedad4,seat:'tiled'}
+    post:0xe3e4d8,beam:0xc2c0b3,deck:0x3e4141,light:'aisle',slit:.1,floor:'lattice',paving:0xdedad4,seat:'tiled',vendor:14}
 }
 export function elevated(c:Course,st:Platform):Elevated|undefined{
   return c.line.code==='K2'?finishes[st.stop.code]:undefined
@@ -47,9 +48,9 @@ export function elevated(c:Course,st:Platform):Elevated|undefined{
 // shells of their own but share the floor and signs. Seongsu's door heads are bare metal.
 type Look=Pick<Elevated,'floor'|'paving'|'border'|'gates'>&{bare?:boolean}
 const others:Record<string,Look>={
-  '209':{floor:'terrazzo',paving:0xb3a99c},
-  '211':{floor:'terrazzo',paving:0xbcae9b,bare:true},
-  '212':{floor:'terrazzo',paving:0xaeaaa2},
+  '209':{floor:'terrazzo',paving:0x998b79},
+  '211':{floor:'terrazzo',paving:0x9f8d77,bare:true},
+  '212':{floor:'terrazzo',paving:0x8b8983},
   '211-1':{floor:'terrazzo',paving:0xafb1b1},
   '211-2':{floor:'terrazzo',paving:0x9d9a95}
 }
@@ -147,6 +148,25 @@ const paints:Record<string,Paint>={
     }
   }
 }
+// Quarry tiles 0.24 m square between wide dark joints.
+paints.quarry=(p,w,h)=>{
+  const rng=random(242)
+  p.fillStyle='#5f5a54';p.fillRect(0,0,w,h)
+  for(let i=0;i<4;i++)for(let j=0;j<4;j++){
+    const v=Math.round(214+30*rng())
+    p.fillStyle=`rgb(${v},${v-2},${v-5})`;p.fillRect(i*64+1.5,j*64+1.5,61,61)
+  }
+}
+// Clay pavers 0.3 by 0.1 m in running bond, long side along the platform.
+paints.pavers=(p,w,h)=>{
+  const rng=random(222)
+  p.fillStyle='#4d4b48';p.fillRect(0,0,w,h)
+  for(let i=0;i<6;i++)for(let j=-1;j<2;j++){
+    const v=Math.round(208+34*((i*5+(j+2)%2*3)%7)/7+8*rng())
+    p.fillStyle=`rgb(${v},${v-1},${v-4})`
+    p.fillRect(i*w/6+1.5,j*128+(i%2?64:0)+1.5,w/6-3,125)
+  }
+}
 // Unglazed 0.15 m squares with open joints.
 paints.small=(p,w,h)=>{
   const rng=random(202)
@@ -156,6 +176,8 @@ paints.small=(p,w,h)=>{
     p.fillStyle=`rgb(${v},${v-2},${v-5})`;p.fillRect(i*32+1,j*32+1,30,30)
   }
 }
+// The same squares at 0.3 m, on Line 5.
+paints.square=paints.small
 // Octagons of 0.2 m around small set-in squares.
 paints.octagon=(p,w,h)=>{
   const rng=random(243),n=4,u=w/n,c=u*.29
@@ -210,7 +232,7 @@ paints.sheeting=(p,w,h)=>{
   p.fillStyle='#8f8c80';p.fillRect(0,0,3,h)
 }
 // Metres covered by one repeat of each canvas.
-export const repeats:Record<string,number>={brick:.96,upright:.88,terrazzo:1.6,small:1.2,octagon:.8,steps:1.6,herringbone:.9,lattice:.92,slabs:2.4,sheeting:1.7,panels:2.4}
+export const repeats:Record<string,number>={brick:.96,upright:.88,terrazzo:1.6,small:1.2,square:2.4,quarry:.96,pavers:.6,octagon:.8,steps:1.6,herringbone:.9,lattice:.92,slabs:2.4,sheeting:1.7,panels:2.4}
 export function finish(kit:Surfaces,kind:string){
   const key='line2-'+kind
   if(!kit.has(key)){

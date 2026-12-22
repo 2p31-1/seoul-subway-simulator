@@ -210,6 +210,11 @@ impl RailAudio {
     pub fn set_old_chime(&mut self, on: bool) {
         self.pa.tune = if on { Tune::Classic } else { Tune::Original };
     }
+    /// Whether announcements are also written, see `StationPa`.
+    pub fn set_captions(&mut self, on: Option<bool>, now: f64) {
+        self.pa.set_captions(on, now);
+        self.announce();
+    }
     pub fn set_voices(&mut self, voices: Vec<Voice>, now: f64) {
         self.pa.set_voices(voices, now);
         self.announce();
@@ -219,6 +224,13 @@ impl RailAudio {
         self.pa.progress(id, progress, now);
         self.pa.advance(now);
         self.announce();
+    }
+    /// See `StationPa::upcoming`. Nothing while announcements are silent.
+    pub fn upcoming(&self, sim: &Simulation) -> Vec<(String, String, f64)> {
+        match self.latest {
+            Some(f) if f.volume > 0. && f.derailment.is_none() => self.pa.upcoming(&sim.state(), f.rate),
+            _ => Vec::new(),
+        }
     }
     /// Once for every display frame: what the PA waits for.
     pub fn wait(&mut self, now: f64) {
@@ -407,6 +419,8 @@ mod tests {
                 after: 0.,
                 quiet: false,
             };
+            let captions = setup["captions"].some().and_then(|v| v.list().iter().rfind(|v| at(&v[0]) <= k));
+            audio.set_captions(captions.and_then(|v| v[1].some()).map(Value::bool), now);
             audio.update(&sim, &hearing, now);
             loop {
                 for command in audio.commands() {
@@ -424,6 +438,11 @@ mod tests {
                         Command::Announce(o) => {
                             let mut entry = vec![k.into()];
                             entry.extend(order(&o));
+                            // Only what remains of the captions of a moment.
+                            let caption = |e: &Value| e[0] == entry[0] && e[1].text() == "caption";
+                            if entry[1].text() == "caption" && log.last().is_some_and(caption) {
+                                log.pop();
+                            }
                             log.push(Value::List(entry));
                             match o {
                                 Order::Silence(_) => line = None,

@@ -1,3 +1,4 @@
+import {redFootbridge} from './red-footbridge.ts'
 import * as T from 'three'
 import type {Course} from '../course.ts'
 import type {Simulation} from '../simulation.ts'
@@ -247,6 +248,7 @@ export function updateWayside(b:Batch,sim:Simulation){
 export function wayside(b:Batch,a:number,z:number){
   const c=b.course
   if(!c.line.code.startsWith('K')||c.line.code==='Kp')return
+  redFootbridge(b,a,z,gapAt(c,(a+z)/2)/2)
   const cluster:Cluster={heads:[],count:0}
   sitesIn(c,a,z,site=>{
     if('reverse' in site){

@@ -24,6 +24,7 @@ static BOX_SHAPE: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(BoxGeometr
 static CYLINDER: LazyLock<Arc<Geometry>> = LazyLock::new(|| Arc::new(CylinderGeometry(&[1., 1., 1., 36.]).bound()));
 const DEPOT_BALLAST: Mat = mat("depot ballast");
 const DEPOT_GRASS: Mat = mat("depot grass");
+const CANOPY: Mat = mat("gaehwa canopy");
 const FOLIAGE: Mat = mat("Seoul foliage");
 // Local survey axes in metres. t increases towards Gimpo Airport and
 // q towards the maintenance sheds. Keep the depot fixed as the train
@@ -51,6 +52,9 @@ fn yard_materials(b: &Batch) {
     let crushed = b.kit.material(ballast(&b.kit)).plain_copy();
     // The shaders hold the metres per repeat: 0.16 and 0.58.
     b.kit.set("depot grass", turf.with_program(Program("depot grass"), vec![]));
+    // Clear corrugated sheet. The sky and the sun come through it.
+    let sheet = Material { roughness: 0.37, transparent: true, opacity: 0.24, depth_write: false, ..Material::standard() };
+    b.kit.set("gaehwa canopy", sheet);
     b.kit.set("depot ballast", crushed.with_program(Program("depot ballast"), vec![]));
 }
 
@@ -73,7 +77,7 @@ fn shelter(b: &Batch, st: &Platform, c: f64, f: f64, labels: &Signs, bench: Benc
     let at = |t: f64| st.d + t * dir;
     let a = js::min(at(-37.), at(65.));
     let z = js::max(at(-37.), at(65.));
-    // Steel space truss under the white translucent barrel vault.
+    // Steel space truss under a transparent barrel vault.
     // Platform reference: m8zceTXHcBU at 02:00 and F3eXA1j1wWw at 02:05.
     let survey = station_survey(&b.course.line.code, &st.stop.code);
     let steel = survey.beam.unwrap_or(0x9b9e9a);
@@ -83,16 +87,14 @@ fn shelter(b: &Batch, st: &Platform, c: f64, f: f64, labels: &Signs, bench: Benc
         let h = rise(x);
         let xx = x + 0.806;
         let y = rise(xx);
-        b.sweep(Mat::BASE, a, z, &[P(c + x, h), P(c + xx, y)], survey.ceiling.unwrap_or(0xe6e4de), 1., 3.2);
-        b.sweep(
-            Mat::STEEL,
-            a,
-            z,
-            &[P(c + x, h + 0.027), P(c + x, h - 0.132), P(c + x + 0.051, h - 0.132), P(c + x + 0.051, h + 0.027)],
-            steel,
-            1.,
-            3.2,
-        );
+        b.sweep(CANOPY, a, z, &[P(c + x, h), P(c + xx, y)], survey.ceiling.unwrap_or(0xe6e4de), 1., 3.2);
+        let purlin = [P(c + x, h - 0.01), P(c + x, h - 0.085), P(c + x + 0.045, h - 0.085), P(c + x + 0.045, h - 0.01)];
+        b.sweep(Mat::PAINT, a, z, &purlin, steel, 1., 3.2);
+        // Slim ribs cross the purlins and divide the sheet into square panes.
+        for i in (0..68).map(f64::from) {
+            let d = a + 0.75 + i * 1.5;
+            b.rod(Mat::PAINT, b.coord(d, c + x, h - 0.03), b.coord(d, c + xx, y - 0.03), 0.038, steel, 0.);
+        }
     }
     for i in (0..=17).map(f64::from) {
         let t = -37. + i * 6.;
@@ -115,24 +117,39 @@ fn shelter(b: &Batch, st: &Platform, c: f64, f: f64, labels: &Signs, bench: Benc
             );
         }
         if i % 2. == 0. {
-            b.box_(Mat::TILE, d, c, f + 0.94, 1.38, 1.89, 1.54, 0xece8dc);
-            b.box_(Mat::PAINT, d, c, f + 1.92, 1.41, 0.068, 1.59, 0xb6bbb8);
-            b.box_(Mat::BASE, d, c, f + 0.085, 1.42, 0.164, 1.58, 0x877368);
+            // Round-cornered base in three courses of large cream tiles, with
+            // one dark column and a bent service pipe on either side of it.
+            let (tile, joint, silver) = (0xd6cab0, 0x9d9482, 0xb4b2ac);
+            let (half, deep, corner) = (0.7, 0.77, 0.16);
+            for (grow, h, tall, color) in [(0., 0.85, 1.7, tile), (0.004, 0.06, 0.12, 0x5b554d), (0.003, 0.59, 0.012, joint), (0.003, 1.15, 0.012, joint)] {
+                b.box_(Mat::BASE, d, c, f + h, 2. * (half + grow - corner), tall, 2. * (deep + grow), color);
+                b.box_(Mat::BASE, d, c, f + h, 2. * (half + grow), tall, 2. * (deep + grow - corner), color);
+            }
+            for u in [-1., 1.] {
+                for s in [-1., 1.] {
+                    b.pole(Mat::BASE, d + u * (deep - corner), c + s * (half - corner), f + 0.85, corner, 1.7, tile);
+                }
+            }
+            let shaft = 5.72 - f - 1.7;
+            b.box_(Mat::PAINT, d, c, f + 1.7 + shaft / 2., 0.41, shaft, 0.41, survey.post_color.unwrap_or(ZINC));
             for s in [-1., 1.] {
-                let x = c + s * 0.39;
-                b.pole(Mat::STEEL, d, x, 4.32, 0.17, 2.76, survey.post_color.unwrap_or(ZINC));
-                b.pole(Mat::STEEL, d, x, 3.13, 0.215, 0.21, steel);
-                b.rod(Mat::PAINT, b.coord(d, x, 4.7), b.coord(d, c + s * 3.06, 5.36), 0.116, steel, 0.);
-                b.face(labels.pole, d, c + s * 0.699, f + 1.38, 0.54, 0.72, s * HALF, WHITE, 0.);
+                let x = c + s * 0.45;
+                let top = 4.94;
+                b.rod(Mat::STEEL, b.coord(d, x, f + 1.7), b.coord(d, x, top - 0.16), 0.095, silver, 0.);
+                b.rod(Mat::STEEL, b.coord(d, x, top - 0.16), b.coord(d, x + s * 0.16, top), 0.095, silver, 0.);
+                b.rod(Mat::STEEL, b.coord(d, x + s * 0.16, top), b.coord(d, c + s * 4.6, top + 0.17), 0.095, silver, 0.);
+                b.rod(Mat::PAINT, b.coord(d, c + s * 0.2, 4.55), b.coord(d, c + s * 3.06, 5.36), 0.116, steel, 0.);
+                b.face(labels.pole, d, c + s * (half + 0.004), f + 1.27, 0.42, 0.56, s * HALF, WHITE, 0.);
                 if i < 16. {
-                    for j in [0., 1.] {
-                        b.pipe(Mat::STEEL, d, at(t + 12.), x + s * 0.126 * j, 5.68, 0.05, steel);
-                    }
+                    b.pipe(Mat::PAINT, d, at(t + 12.), c + s * 0.34, 5.68, 0.05, steel);
                 }
             }
             if i % 4. == 0. {
-                b.pole(Mat::RED, d + 0.976, c, f + 0.303, 0.11, 0.52, 0x8d2121);
-                b.pole(Mat::STEEL, d + 0.976, c, f + 0.608, 0.043, 0.1, 0x474949);
+                // Wheeled fire extinguisher leaning on the base.
+                b.pole(Mat::RED, d + 0.95, c, f + 0.42, 0.115, 0.66, 0x9c2020);
+                b.pole(Mat::STEEL, d + 0.95, c, f + 0.79, 0.043, 0.1, 0x474949);
+                b.box_(Mat::PAINT, d + 0.9, c, f + 0.94, 0.26, 0.03, 0.03, 0x9c2020);
+                b.box_(Mat::RUBBER, d + 0.93, c, f + 0.09, 0.34, 0.17, 0.17, 0x232425);
             }
         } else if i < 17. {
             let panel = i % 4. == 1.;
@@ -241,14 +258,14 @@ fn concourse(b: &Batch, st: &Platform, c: f64, f: f64, labels: &Signs) {
         for y in [8.19, 11.08, 13.87] {
             b.box_(Mat::STEEL, at(-81.), x(k * 15.7), y, 0.185, 0.154, 96., ZINC);
         }
-        b.box_(Mat::CEMENT, at(-62.), x(k * 2.39), 3.51, 0.42, 6.43, 43., 0xc4c4be);
-        b.box_(Mat::STEEL, at(-62.), x(k * 2.61), 3.03, 0.087, 1.91, 41., BLUE_GLASS);
+        b.box_(Mat::CEMENT, at(-72.8), x(k * 2.39), 3.51, 0.42, 6.43, 21.4, 0xc4c4be);
+        b.box_(Mat::STEEL, at(-72.8), x(k * 2.61), 3.03, 0.087, 1.91, 20.5, BLUE_GLASS);
         // Divide the track-facing ribbon into bays within the glazing depth.
-        for i in (-5..=5).map(f64::from) {
-            b.box_(Mat::BASE, at(-62. + i * 4.1), x(k * 2.64), 3.03, 0.046, 1.93, 0.105, ZINC);
+        for i in (-2..=2).map(f64::from) {
+            b.box_(Mat::BASE, at(-72.8 + i * 4.1), x(k * 2.64), 3.03, 0.046, 1.93, 0.105, ZINC);
         }
         for y in [2.08, 3.61, 3.98] {
-            b.box_(Mat::BASE, at(-62.), x(k * 2.64), y, 0.046, 0.075, 41., ZINC);
+            b.box_(Mat::BASE, at(-72.8), x(k * 2.64), y, 0.046, 0.075, 20.5, ZINC);
         }
         for i in (0..4).map(f64::from) {
             b.box_(Mat::LAMP, at(-40. - 13. * i), x(k * 3.43), 6.49, 0.18, 0.06, 4.2, 0xe8f0ff);
@@ -277,11 +294,23 @@ fn concourse(b: &Batch, st: &Platform, c: f64, f: f64, labels: &Signs) {
     for k in [-1., 1.] {
         b.pole(Mat::STEEL, at(-39.), c + k * 1.04, 5.36, 0.038, 2.72, ZINC);
     }
-    // Slightly recessed ticket gates and a lower stone apron.
-    for j in (-2..=2).map(f64::from) {
-        b.box_(Mat::STEEL, at(-51.), c + j * 0.97, f + 0.516, 0.267, 1.024, 1.84, 0x959fa0);
-        b.box_(Mat::PAINT, at(-50.23), c + j * 0.97, f + 0.913, 0.274, 0.16, 0.309, 0x363c3e);
-        b.box_(Mat::LIGHT, at(-50.05), c + j * 0.97, f + 0.862, 0.154, 0.067, 0.056, 0x4bd7a2);
+    // The platform runs on under the hall, below white slatted panels and
+    // two rows of lamps, past square columns clad in pale panels.
+    b.box_(Mat::LIGHT, at(-47.4), c, 6.55, 9.2, 0.05, 28.6, 0xc9c8c3);
+    for i in (-15..=15).map(f64::from) {
+        b.box_(Mat::BASE, at(-47.4), c + i * 0.3, 6.522, 0.014, 0.012, 28.6, 0x86857f);
+    }
+    for i in (0..9).map(f64::from) {
+        for k in [-1., 1.] {
+            b.box_(Mat::LAMP, at(-35. - 3.1 * i), c + k * 1.9, 6.505, 0.13, 0.03, 1.5, 0xf2f5f6);
+        }
+    }
+    for t in [-41.5, -50.5, -59.5] {
+        b.box_(Mat::BASE, at(t), c, (f + 6.52) / 2., 1.02, 6.52 - f, 1.02, 0xcfccc4);
+        b.box_(Mat::BASE, at(t), c, f + 0.06, 1.05, 0.12, 1.05, 0x4f4b46);
+        for h in js::upto(0.62, 6.4 - f, 0.62) {
+            b.box_(Mat::BASE, at(t), c, f + h, 1.028, 0.012, 1.028, 0x7f7c75);
+        }
     }
     let d = at(-86.4);
     b.box_(Mat::STEEL, d, x(-41.67), 9.17, 53.32, 4.11, 6.88, 0x498387);
@@ -302,6 +331,97 @@ fn concourse(b: &Batch, st: &Platform, c: f64, f: f64, labels: &Signs) {
     }
     for j in (0..15).map(f64::from) {
         b.box_(Mat::BASE, at(-42. - j * 8.), hub, 1.21, 39.98, 16.36, 0.46, IVORY);
+    }
+}
+
+// The glass lobby of exit 1 stands at the road-side corner of the hall and
+// carries the station name in free letters. Its place, size and colours are
+// read from Commons photos of 2018 and earlier, not from a survey.
+/// Strokes of the three letters, as [q, y, width, height].
+const LETTERS: [&[[f64; 4]]; 3] = [
+    // 개
+    &[[-0.52, 0.52, 0.62, 0.17], [-0.3, 0.02, 0.17, 0.98], [0.18, 0., 0.17, 1.7], [0.62, 0., 0.17, 1.9], [0.4, 0.05, 0.3, 0.17]],
+    // 화
+    &[
+        [-0.25, 0.86, 0.34, 0.16],
+        [-0.25, 0.62, 0.9, 0.16],
+        [-0.25, -0.42, 0.17, 0.34],
+        [-0.25, -0.62, 1.1, 0.17],
+        [0.55, 0., 0.17, 1.9],
+        [0.78, 0.02, 0.32, 0.17],
+    ],
+    // 역
+    &[
+        [0.36, 0.68, 0.36, 0.16],
+        [0.36, 0.3, 0.36, 0.16],
+        [0.62, 0.32, 0.17, 1.12],
+        [0.02, -0.46, 1.36, 0.17],
+        [0.62, -0.7, 0.17, 0.56],
+    ],
+];
+/// The round part of each letter, as [q, y, radius].
+const ROUNDS: [Option<[f64; 3]>; 3] = [None, Some([-0.25, 0.17, 0.3]), Some([-0.24, 0.48, 0.39])];
+fn lobby(b: &Batch, st: &Platform, c: f64) {
+    let dir = b.course.dir;
+    let at = |t: f64| st.d + dir * t;
+    let x = |q: f64| c - dir * q;
+    let near = -16.4;
+    let wide = 12.6;
+    let mid = near - wide / 2.;
+    let front = -29.;
+    let deep = 27.;
+    let foot = -0.95;
+    let top = 15.7;
+    let tall = top - foot;
+    let frame = 0xc9cdca;
+    let blue = 0x1f5fb4;
+    b.box_(Mat::PAINT, at(front - deep / 2.), x(mid), (top + foot) / 2., wide, tall, deep, 0xa6c6c9);
+    b.box_(Mat::BASE, at(front - deep / 2.), x(mid), top + 0.12, wide + 0.5, 0.34, deep + 0.5, frame);
+    for i in js::range_to(0., 6.) {
+        let w = if i % 6. != 0. { 0.09 } else { 0.42 };
+        b.box_(Mat::BASE, at(front + 0.05), x(near - wide * i / 6.), (top + foot) / 2., w, tall, 0.16, frame);
+    }
+    for i in js::range_to(0., 9.) {
+        b.box_(Mat::BASE, at(front - deep * i / 9.), x(near - wide - 0.03), (top + foot) / 2., 0.14, tall, 0.12, frame);
+    }
+    for y in js::upto(5.4, top, 1.14) {
+        b.box_(Mat::BASE, at(front + 0.05), x(mid), y, wide, 0.075, 0.14, frame);
+        b.box_(Mat::BASE, at(front - deep / 2.), x(near - wide - 0.03), y, 0.12, 0.075, deep, frame);
+    }
+    // Blue canopy on two round columns, with the dark doorway beneath.
+    b.box_(Mat::PAINT, at(front + 2.6), x(mid), 3.95, wide + 5.4, 1.1, 6.4, blue);
+    b.box_(Mat::LIGHT, at(front + 2.6), x(mid), 3.38, wide + 4.8, 0.05, 6., 0xb9bbb7);
+    for k in [-1., 1.] {
+        b.pole(Mat::BASE, at(front + 4.6), x(mid + k * (wide / 2. + 0.6)), 1.2, 0.46, 4.4, frame);
+    }
+    b.box_(Mat::STEEL, at(front + 0.1), x(mid), 1.2, wide - 0.9, 4.1, 0.12, 0x37484c);
+    b.box_(Mat::PAINT, at(front + 5.84), x(mid), 3.95, 3.4, 0.5, 0.06, 0x2b2d30);
+    // The road-side eaves of the hall carry the same blue.
+    b.box_(Mat::PAINT, at(-81.), x(-16.3), 14.3, 0.34, 0.72, 97.2, blue);
+    // The letters face the arriving train, so they read against q.
+    let scale = 1.16;
+    for (i, (strokes, round)) in LETTERS.iter().zip(ROUNDS).enumerate() {
+        let centre = mid - (i as f64 - 1.) * 3.7;
+        for &[q, y, w, h] in *strokes {
+            b.box_(Mat::BASE, at(front + 0.42), x(centre - q * scale), 15.2 + y * scale, w * scale, h * scale, 0.2, IVORY);
+        }
+        let Some([q, y, r]) = round else { continue };
+        for j in js::range(0., 10.) {
+            let e = 2. * PI * (j + 0.5) / 10.;
+            b.box_r(
+                Mat::BASE,
+                at(front + 0.42),
+                x(centre - (q + r * js::cos(e)) * scale),
+                15.2 + (y + r * js::sin(e)) * scale,
+                0.17 * scale,
+                2.1 * r * js::tan(PI / 10.) * scale,
+                0.2,
+                IVORY,
+                0.,
+                0.,
+                dir * e,
+            );
+        }
     }
 }
 
@@ -724,15 +844,15 @@ fn stabled(b: &Batch, row: &[Point]) {
 fn depot(b: &Batch) {
     // The maintenance hall fronts the fan. Floor openings on the east
     // elevation follow OSM 1162781129 and the individual inspection tracks.
-    block(b, Mat::BASE, 69., 86.5, 5.73, 92.4, 12.83, 139., 0xb1b1ac, 0.);
+    block(b, Mat::BASE, 69., 86.5, 5.73, 92.4, 12.83, 139., 0xd9dbd9, 0.);
     block(b, Mat::PAINT, 69., 86.5, 12.31, 94., 0.42, 140.76, 0x6a89a2, 0.);
     for x in [40.14, 132.86] {
         for i in (0..29).map(f64::from) {
             let t = 2.5 + 4.79 * i;
             for y in [3.03, 8.79] {
-                block(b, Mat::STEEL, t, x, y, 0.32, 1.87, 4.3, BLUE_GLASS, 0.);
-                block(b, Mat::STEEL, t, x - 0.21, y, 0.091, 1.98, 0.068, ZINC, 0.);
-                block(b, Mat::BASE, t, x - 0.178, y - 0.965, 0.175, 0.102, 4.46, IVORY, 0.);
+                block(b, Mat::STEEL, t, x, y, 0.32, 1.52, 3.2, 0x6f8f93, 0.);
+                block(b, Mat::STEEL, t, x - 0.21, y, 0.091, 1.6, 0.068, ZINC, 0.);
+                block(b, Mat::BASE, t, x - 0.178, y - 0.81, 0.175, 0.102, 3.36, IVORY, 0.);
             }
             block(b, Mat::BASE, t + 2.35, x, 5.8, 0.327, 12.31, 0.18, ZINC, 0.);
         }
@@ -870,24 +990,50 @@ fn landscape(b: &Batch, st: &Platform) {
             }
         }
     }
+    // White polytunnels of the farm behind the pines (NRUz2h4sTOs 00:24).
+    // Their number, place and size are estimates.
+    for [t, l] in [[196., 42.], [246., 38.], [292., 34.]] {
+        for q in [-46., -54.5] {
+            let at = |i: usize, d: f64| {
+                let turn = PI * i as f64 / 8.;
+                point(d, q + 3.2 * js::cos(turn), -0.66 + 2.7 * js::pow(js::sin(turn), 0.8))
+            };
+            for i in 0..8 {
+                let color = if i == 0 || i == 7 { 0x9fa8a2 } else { 0xdde3e2 };
+                b.quad(Mat::PAINT, at(i, t), at(i, t + l), at(i + 1, t + l), at(i + 1, t), color, 1.);
+                for (d, p, r) in [(t, i, i + 1), (t + l, i + 1, i)] {
+                    let foot = point(d, q, -0.66);
+                    b.quad(Mat::PAINT, at(p, d), at(r, d), foot, foot, 0xc6cecb, 1.);
+                }
+            }
+        }
+    }
     // Alternating tree rows and paved service roads, visible in F3eXA1j1wWw.
     if b.kit.has(FOLIAGE) {
-        for [q, a, z] in [
-            [-35., -18., 536.],
-            [-23., 46., 540.],
-            [20., 6., 300.],
-            [37., 4., 142.],
-            [20., 330., 387.],
-            [22., 456., 557.],
-            [39., 508., 554.],
-        ] {
-            {
-                let mut t = a;
-                while t < z {
-                    let p = point(t, q + rng.next() * 1.5, -0.66);
-                    tree(b, p.x, p.y, p.z, 4.28 + rng.next() * 3.76, &rng, 3.51 + rng.next() * 2.78, false);
-                    t += 6. + rng.next() * 4.;
-                }
+        // Tall pines stand close together along the farm road, on the side
+        // away from the depot (NRUz2h4sTOs 00:00 to 00:54).
+        for [q, a, z] in [[-35., -18., 540.], [-23.6, 20., 540.]] {
+            let mut t = a;
+            while t < z {
+                let p = point(t, q + rng.next() * 1.3, -0.66);
+                let height = 5.4 + rng.next() * 4.7;
+                tree(b, p.x, p.y, p.z, height, &rng, height * (0.5 + rng.next() * 0.16), false);
+                t += 2.9 + rng.next() * 2.3;
+            }
+        }
+        // Clipped shrubs in front of the maintenance hall.
+        let mut t = 8.;
+        while t < 138. {
+            let p = point(t, 34.6 + rng.next() * 1.6, -0.5);
+            tree(b, p.x, p.y, p.z, 1.3 + rng.next() * 0.7, &rng, 2.3 + rng.next() * 0.7, false);
+            t += 3.4 + rng.next() * 2.6;
+        }
+        for [q, a, z] in [[20., 6., 300.], [37., 4., 142.], [20., 330., 387.], [22., 456., 557.], [39., 508., 554.]] {
+            let mut t = a;
+            while t < z {
+                let p = point(t, q + rng.next() * 1.5, -0.66);
+                tree(b, p.x, p.y, p.z, 4.28 + rng.next() * 3.76, &rng, 3.51 + rng.next() * 2.78, false);
+                t += 6. + rng.next() * 4.;
             }
         }
     }
@@ -940,6 +1086,7 @@ pub fn gaehwa(b: &Batch, st: &Platform, gap: f64, f: f64, labels: &Signs, bench:
     stabled(b, SIDINGS[5]);
     shelter(b, st, gap / 2., f, labels, bench);
     concourse(b, st, gap / 2., f, labels);
+    lobby(b, st, gap / 2.);
 }
 
 #[cfg(test)]

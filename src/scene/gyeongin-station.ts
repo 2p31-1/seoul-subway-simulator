@@ -21,8 +21,9 @@ export function gyeonginSiding(st:Platform,d:number,base:number){
 // A train skipping a regular express stop still passes its screen doors.
 const expressStops=new Set(['143','146','148','150','152','154','156','158','160'])
 
+// Sosa (#274, #4413): both faces have screen doors, although expresses pass.
 export function gyeonginAprons(st:Platform,gap:number,siding:number):Apron[]{
-  const fence=expressStops.has(st.stop.code)?0:1
+  const fence=expressStops.has(st.stop.code)||st.stop.code==='147'?0:1
   const left=Math.min(0,siding),right=Math.max(0,siding)
   return [
     {left:left+st.edge,right:right-st.edge,fence},

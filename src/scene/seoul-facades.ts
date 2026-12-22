@@ -4,6 +4,7 @@ import * as T from 'three'
 import {Batch,random,tint} from './geometry.ts'
 import {onStreet} from './street-finish.ts'
 import {Storefronts,storefrontSite} from './storefronts.ts'
+import {namedBuilding} from './stations/town.ts'
 import {shopsAt} from './shop-map.ts'
 import {Shopfronts,shopLayout} from './shopfronts.ts'
 import {dragonCity,estates,hotelTrim,ichonEstate,officeCrown,pavement,ridgeRoof,ruralRoof,skylineFog,towerType,yeoncheonForm} from './seoul-landmarks.ts'
@@ -64,7 +65,19 @@ export function seoulBuildingHeight(row:SeoulBlock,rng=random(Math.imul(row[0],7
   return rural?.height??(known||Math.round(use===3?8+rng()*4:Math.min(38,4+rng()*Math.sqrt(w*l)*.54)))
 }
 const awning=new T.BoxGeometry()
-const balcony=0,stairs=1,glass=2,brick=3,shops=4,storage=5,end=6,labels=7,bronze=8,blueGlass=9
+const balcony=0,stairs=1,glass=2,brick=3,shops=4,storage=5,end=6,labels=7,bronze=8,blueGlass=9,tiled=10
+// Offices seen from the Line 2 viaduct between Yongdap, Seongsu and Ttukseom
+// are a mix of tiled walls with punched windows, ribbon windows, pale or dark
+// glass and brick. The shares and tones are estimates from those views, and a
+// building without its own survey takes one of them by its map position.
+const offices:readonly (readonly [style:number,color:number,gain:number])[]=[
+  [tiled,0xf1f1ec,1],[tiled,0xd9d9d4,1],[tiled,0xe6ddcc,1],[tiled,0xb4b6b7,1],
+  [shops,0xf2f2ee,1.08],[shops,0xd5d2c8,1],[shops,0xb9c2c6,1],
+  [glass,0xd3ecfa,3.6],[glass,0xc6e4de,3],[glass,0xe7edf5,1],
+  [glass,0xd8d2c6,2],[brick,0xf0e2d8,1]
+]
+const towers=[7,7,8,9,10,4,1,8]
+const blocks=[0,1,2,3,0,4,5,2,11,11],houses=[0,1,2,3,2]
 export const mirrorLayer=6
 // A pair of bent, intersecting crowns per instance. Glazing the entire cutout
 // with one face normal made backlit leaves appear as solid black rectangles.
@@ -309,12 +322,12 @@ export function seoulFacade(kit:Surfaces,mode:LightMode){
   if(!tex){tex=sheets(kit);textures.set(kit,tex)}
   const mat=new T.MeshStandardMaterial({map:tex.albedo,vertexColors:true,roughness:.74,
     emissiveMap:mode==='day'?null:tex.emission,emissive:0xffffff,emissiveIntensity:mode==='day'?0:mode==='dusk'?.67:1.72})
-  mat.customProgramCacheKey=()=>mode==='day'?'seoul-blocks-day-v4':'seoul-blocks-lit-v4'
+  mat.customProgramCacheKey=()=>mode==='day'?'seoul-blocks-day-v5':'seoul-blocks-lit-v5'
   mat.onBeforeCompile=shader=>{
     shader.vertexShader='attribute float sheet; varying vec2 region; varying float solarGlass;\n'+shader.vertexShader.replace('#include <uv_vertex>',`
       #include <uv_vertex>
-      solarGlass=sheet>8.5?-1.:sheet>7.5?clamp(.45+position.y*.0021,0.,1.):0.;
-      region=sheet>7.5?vec2(2.,0.):vec2(mod(sheet,4.),floor(sheet*.25));
+      solarGlass=sheet>9.5?-3.:sheet>8.5?-1.:sheet>7.5?clamp(.45+position.y*.0021,0.,1.):0.;
+      region=sheet>9.5?vec2(3.,0.):sheet>7.5?vec2(2.,0.):vec2(mod(sheet,4.),floor(sheet*.25));
     `)
     shader.fragmentShader='varying vec2 region; varying float solarGlass;\n'+shader.fragmentShader
       .replace('#include <fog_fragment>',skylineFog)
@@ -337,6 +350,11 @@ export function seoulFacade(kit:Surfaces,mode:LightMode){
           // office blinds are only faintly visible through its coating.
           float band=fract(vMapUv.y*8.);
           facade.rgb=facade.rgb*.135+vec3(solarGlass*(.56+.23*band));
+        }else if(solarGlass<-2.){
+          // The masonry sheet with its red clay taken out: glazed tile
+          // round the same punched windows, tinted by the vertex colour.
+          float clay=smoothstep(.07,.2,facade.r-facade.b);
+          facade.rgb=mix(facade.rgb,vec3(mix(.5,facade.r*1.6,.35)),clay);
         }else if(solarGlass<0.){
           facade.rgb=mix(facade.rgb,vec3(.21,.235,.265),.70);
         }
@@ -527,6 +545,7 @@ export class SeoulBlocks extends Batch{
     if(this.station?.(x,z,w,l,angle)||x===-3337&&z===5122)return
     if(this.course.line.code.startsWith('K1')&&gyeonginHallRow(x,z))return
     if(this.course.line.code==='Kh'&&gyeonggangHalls.get(x)===z)return
+    if(namedBuilding(this,row,ground,mode))return
     if(this.course.line.code==='K7'&&(
       x===7738&&z===3922||x===7933&&z===3995||x===7976&&z===4008||
       x===7986&&z===4038||x===7960&&z===4058))return // Jabeolle and pool facilities
@@ -592,6 +611,15 @@ export class SeoulBlocks extends Batch{
       roof.set([0x5f947a,0x589875,0x77a98f,0x4b8260,0x649985,0x959996,
         blue?0x3589a6:0x7b9f85,blue?0x497c98:0x9a9489][fascia])
     }
+    // Surveyed towers, hotels and station fronts keep their own cladding.
+    const plain=office&&!shaft&&!front&&!crown&&!hotel
+    const seed=(Math.imul(x,2371)^Math.imul(z,6043))>>>4
+    // Lower shops and workshops follow the same views. Half of the small ones stay brick.
+    const small=h<14&&area<300,low=!office&&!apt&&!rural&&!shaft&&!front&&!hotel&&use!==3
+    const cladding=plain?offices[h>=60?towers[seed%towers.length]:seed%offices.length]:
+      low&&!small?offices[blocks[seed%blocks.length]]:
+      low&&seed%2?offices[houses[(seed>>1)%houses.length]]:undefined
+    if(cladding)color.set(cladding[1]).multiplyScalar(cladding[2])
     if(shaft)color.set(shaft.techno?0xdde1e1:0x9ac9c6)
     if(front){
       color.set(front==='shops'?0xd7c8b7:0xf3f1e9)
@@ -609,7 +637,7 @@ export class SeoulBlocks extends Batch{
       if(!length)continue
       if(!bridge&&land&&length>=5&&h>6)this.contact(land,a,b,dx,dz,h)
       const side=apt&&length<Math.min(16,Math.max(w,l)*.55)&&Math.abs(dx*c+dz*s)<.64
-      const style=rural?(rural.shed?storage:brick):side?end:apt?(modern&&i%3===1?shops:dx>0?balcony:stairs):use===3?storage:office?glass:h<14&&area<300?brick:shops
+      const style=rural?(rural.shed?storage:brick):side?end:apt?(modern&&i%3===1?shops:dx>0?balcony:stairs):use===3?storage:cladding?cladding[0]:office?glass:h<14&&area<300?brick:shops
       const daelim=estate===0&&style===stairs
       const cores=daelim?(number===101?2:number===102?4:3):Math.max(1,Math.round(length/19))
       const units=Math.max(1,Math.round(length/(style===stairs?8:style===glass?7.4:6.2)))

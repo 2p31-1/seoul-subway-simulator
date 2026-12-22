@@ -6,6 +6,7 @@ import {fitBuilding,insideBuilding} from '../../../../src/scene/building-clearan
 import {SeoulBlocks,dangsanInfill,loadSeoulTrees,seoulBuildingHeight,seoulFacade,seoulRoofHeight} from '../../../../src/scene/seoul-facades.ts'
 import {SeoulIcons,seoulIcon} from '../../../../src/scene/seoul-icons.ts'
 import {dragonCity,ichonEstate,noryangjinMarket,onHorizon,towerType,yeoncheonForm} from '../../../../src/scene/seoul-landmarks.ts'
+import {namedBlocks,namedRow} from '../../../../src/scene/stations/town.ts'
 import {loadShopMap} from '../../../../src/scene/shop-map.ts'
 import {indexStreets} from '../../../../src/scene/street-finish.ts'
 import {trip,surfaces} from '../../fixture.mjs'
@@ -94,7 +95,11 @@ const street=(route,dir)=>async()=>{
   b.dangsanStreet(land)
   return {input:{...input,streets},output:merged(b.finish().group)}
 }
+// 자기부상철도와 검암역 옆의 이름 있는 건물. 이웃 건물도 몇 채 섞어 그대로 남는지 본다.
+const own=new Set(namedBlocks),town=all.filter((b,i)=>own.has(b[0]+','+b[1])||b[0]< -45400&&b[0]> -46400&&i%7===0)
+if(town.filter(b=>own.has(b[0]+','+b[1])).length<own.size-2)throw Error('이름 있는 건물이 자료에 없음')
 export default {
+  townDay:quarter('day',town),townNight:quarter('night',town),townHeights:()=>({input:town,output:Float64Array.from(town,r=>namedRow(r)[5])}),
   stationDay:quarter('day',[...fronts,...quarters]),stationNight:quarter('night',fronts),
   street:street('K2',1),streetBack:street('K2',-1),streetNine:street('K9',1),
   roofs:()=>({input:fronts,output:Float64Array.from(fronts.flatMap(r=>Array.from({length:225},(_,i)=>seoulRoofHeight(r,r[0]+(i%15-7)*9.1,r[1]+(Math.floor(i/15)-7)*9.1))))}),

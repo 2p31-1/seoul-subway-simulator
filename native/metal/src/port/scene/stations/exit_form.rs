@@ -17,6 +17,7 @@ struct Lists<'a> {
     #[serde(borrow)]
     teal: HashSet<&'a str>,
     black: HashSet<&'a str>,
+    blue: HashSet<&'a str>,
     slope: HashSet<&'a str>,
     stone: HashSet<&'a str>,
     iron: HashSet<&'a str>,
@@ -28,6 +29,8 @@ static LISTS: LazyLock<Lists<'static>> =
 pub enum Pole {
     Teal,
     Black,
+    /// Korail stations of the Ilsan, Gwacheon and Ansan lines.
+    Blue,
 }
 pub struct ExitForm {
     pub pole: Option<Pole>,
@@ -41,8 +44,10 @@ pub fn exit_form(e: &Entrance) -> ExitForm {
     ExitForm {
         pole: if lists.teal.contains(id) {
             Some(Pole::Teal)
+        } else if lists.black.contains(id) {
+            Some(Pole::Black)
         } else {
-            lists.black.contains(id).then_some(Pole::Black)
+            lists.blue.contains(id).then_some(Pole::Blue)
         },
         slope: lists.slope.contains(id),
         stone: lists.stone.contains(id),
@@ -115,8 +120,8 @@ pub fn stone_posts(b: &Batch, e: &Entrance, s: &Site) {
     for side in [-1., 1.] {
         let u = side * (e.width / 2. - 0.17);
         let v = -e.length / 2. + 0.2;
-        (s.block)(Mat::GRANITE, u, 0.72, v, 0.4, 1.44, 0.46, 0xb3b0a9);
-        (s.block)(Mat::GRANITE, u, 1.47, v, 0.31, 0.07, 0.36, 0xa9a69f);
+        (s.block)(Mat::BASE, u, 0.72, v, 0.4, 1.44, 0.46, 0xb3b0a9);
+        (s.block)(Mat::BASE, u, 1.47, v, 0.31, 0.07, 0.36, 0xa9a69f);
         (s.block)(key, u, 0.83, v - 0.235, 0.33, 1., 0.012, 0xffffff);
     }
 }
@@ -176,7 +181,11 @@ pub fn exit_pole(b: &Batch, e: &Entrance, s: &Site, pole: Pole, name: &str) -> b
                 c.set_font(Font::new(&FACE, 700, size));
                 c.fill_text(t, w / 2., y, w - 16.);
             };
-            c.set_fill_style(css(if black { "#25242b" } else { "#1f5a60" }));
+            c.set_fill_style(css(match pole {
+                Pole::Black => "#25242b",
+                Pole::Blue => "#2456a8",
+                Pole::Teal => "#1f5a60",
+            }));
             c.fill_rect(0., 0., w, h);
             c.set_text_align(Align::Center);
             c.set_text_baseline(Baseline::Middle);

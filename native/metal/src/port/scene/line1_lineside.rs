@@ -154,7 +154,7 @@ pub fn line1_lineside(b: &Batch, a: f64, z: f64) {
         let (x, lift) = (along(pins, 1), along(pins, 2));
         let side = if x((first + last) / 2.) < 0. { -1. } else { 1. };
         let run = Barrier { first, last, side, style: wall.style, a: js::max(a, first), z: js::min(z, last) };
-        barrier(b, &run, side, &x, Some(Place { x: &x, lift: &lift }));
+        barrier(b, &run, side, &x, Some(Place { x: &x, lift: &lift, deep: 7. }));
         if shrubs == 0. || !b.kit.has(FOLIAGE) {
             continue;
         }

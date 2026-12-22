@@ -1,0 +1,346 @@
+//! src/scene/stations/bundang.ts
+use super::fitout::{Between, COLUMNS, Columns, FIT, Fit, Inlay, Lamp, Median, Pairs, Shaft, Stripe};
+use crate::scene::platform_finish::Wall;
+
+// Suin–Bundang platforms below ground, one row per station.
+// docs/seoul-bundang-platforms.md lists the photographs. The railway fitted
+// the same screens everywhere: pale enamel leaning out to a lit joint in the
+// ceiling, short yellow pads at the doors and an amber stripe over them. Walls,
+// columns and floors belong to the individual stations. Sizes are estimates.
+const AMBER: u32 = 0xe3a22b;
+const SLATE: u32 = 0x605f62;
+// Pale green round the stairs from Sanggal to Maetan-Gwonseon.
+const MINT: u32 = 0xa9c79f;
+const BASE: Fit = Fit {
+    floor: 0xc6c2ba,
+    pads: true,
+    pad: 0xf2dcee,
+    level: 1.88,
+    wall: 0xe2e1dc,
+    panel: [1.5, 0.75],
+    joint: Some(0x6f7072),
+    skirt: 0.16,
+    roof: 3.24,
+    ceiling: 0xdbdbd8,
+    lining: Some(0xe0e3e4),
+    row: true,
+    lights: &[(2.5, Lamp::Cross, 2.4), (-1.3, Lamp::Cross, 4.8)],
+    wells: Some(16.),
+    bench: Some([0x9a5a34, 0x55585b]),
+    pairs: Some(Pairs::Plain),
+    shops: true,
+    ..FIT
+};
+// White enamelled columns about 1.2 m across from Singal to Suwon.
+const WHITE: Columns = Columns { r: 0.6, pitch: 8.4, color: 0xe8e8e4, u: 3.15, base: 0x26272a, style: Shaft::Rings, bare: true, ..COLUMNS };
+const CORNICE: (f64, f64, u32) = (2.98, 0.4, 0xe2b422);
+const SIGN: (f64, f64, u32) = (1.88, 0.36, AMBER);
+const SUWON: Fit = Fit {
+    wall: 0xe6e5e1,
+    dado: Some((1.28, SLATE)),
+    joint: Some(0x77787a),
+    columns: Some(WHITE),
+    lights: &[(2.5, Lamp::Panel, 2.6), (-1.2, Lamp::Panel, 5.2)],
+    ..BASE
+};
+const SUIN: Fit = Fit {
+    floor: 0xd0cec9,
+    slate: Some(0x6a6e71),
+    upright: true,
+    inlay: Some((Inlay::Lines, 0x5e6164)),
+    wall: 0xdfe0de,
+    dado: Some((0.52, 0xa9a6a1)),
+    panel: [1.8, 0.8],
+    lights: &[(2.2, Lamp::Panel, 2.2), (3.6, Lamp::Panel, 2.2)],
+    ..BASE
+};
+// Unpainted concrete between the tracks, one bay to each 3.4 m of platform.
+const SLAB: Median = Median { form: Between::Slab, length: 1.15, pitch: 3.4, color: 0xb9beb9 };
+const SHAFT: Median = Median { form: Between::Round, ..SLAB };
+pub fn bundang(code: &str) -> Option<Fit> {
+    Some(match code {
+        // Seoul Forest: tall grey enamel below, shallow courses above.
+        "K211" => Fit { wall: 0xc4c9cc, panel: [1.25, 0.82], floor: 0xbab7b0, ..BASE },
+        "K212" => Fit { wall: 0xd6dad4, panel: [1.5, 0.62], floor: 0xc5b9ac, joint: Some(0x9a9f9b), ..BASE },
+        // Gangnam-gu Office: speckled granite, wide tiled columns on a black foot.
+        "K213" => Fit {
+            wall: 0xb4b1a6,
+            panel: [1.2, 0.6],
+            joint: Some(0xa6a298),
+            floor: 0xb9b1a6,
+            inlay: Some((Inlay::Bars, 0x5a5957)),
+            columns: Some(Columns { color: 0x98938a, ..WHITE }),
+            ..BASE
+        },
+        // Seonjeongneung: speckled granite, a dark slab spreading behind each board,
+        // amber and slate floor squares.
+        "K214" => Fit {
+            wall: 0xb9b0a4,
+            panel: [1.2, 0.6],
+            joint: Some(0x8b8379),
+            flare: Some(0x34383d),
+            floor: 0xb6a898,
+            inlay: Some((Inlay::Rows, 0x2c2a29)),
+            lights: &[(2.5, Lamp::Panel, 3.), (-1.3, Lamp::Panel, 6.)],
+            ..BASE
+        },
+        // Seolleung: granite cut by an amber and a green line, green columns and
+        // dark slabs along the floor. In July 2026 the ceiling was open for works;
+        // the finished ceiling of 2025 is shown.
+        "K215" => Fit { median: Some(SLAB),
+            wall: 0xb9b4aa,
+            panel: [1.2, 0.6],
+            joint: Some(0x8d887f),
+            bands: &[SIGN, (2.1, 0.07, 0x3f8f55)],
+            floor: 0xa99f92,
+            inlay: Some((Inlay::Planks, 0x3d3c3d)),
+            lights: &[(2.4, Lamp::Cross, 2.4), (-1.3, Lamp::Cross, 4.8)],
+            columns: Some(Columns { r: 0.55, color: 0x5c8a45, base: 0x5b5e5c, ..WHITE }),
+            ..BASE
+        },
+        // Hanti: rough granite, red square columns and a floor in three tones.
+        "K216" => Fit { median: Some(SLAB),
+            wall: 0xaca69b,
+            panel: [1.2, 0.5],
+            joint: Some(0x716d66),
+            bands: &[SIGN],
+            pairs: Some(Pairs::Back),
+            floor: 0xc4beb4,
+            inlay: Some((Inlay::Weave, 0x4a4a4c)),
+            columns: Some(Columns { square: true, r: 0.46, color: 0xa02c2a, style: Shaft::Plain, base: 0x3d3b3c, ..WHITE }),
+            ..BASE
+        },
+        // Dogok: one island with yellow columns, an orange ring on each.
+        "K217" => Fit {
+            pads: false,
+            wall: 0xb9b5aa,
+            floor: 0xc8c5bc,
+            inlay: Some((Inlay::Bands, 0x57565a)),
+            plinth: Some(0x2c2b2d),
+            lights: &[(2.2, Lamp::Cross, 2.4)],
+            columns: Some(Columns { bare: false, r: 0.8, pitch: 9.6, color: 0xc19a3e, ring: Some((2.05, 0.2, 0xc9632f)), base: 0x2a2a28, ..WHITE }),
+            ..BASE
+        },
+        // Guryong: grey granite cut by black uprights, an amber strip at the signs.
+        "K218" => Fit { median: Some(SLAB),
+            wall: 0xb7b4ac,
+            panel: [1.2, 0.6],
+            joint: Some(0x7f7d77),
+            strips: Some([0.3, 9.4]),
+            bands: &[SIGN],
+            floor: 0xc3beb3,
+            ..BASE
+        },
+        "K219" => Fit { median: Some(SLAB), pairs: Some(Pairs::Back), wall: 0xe4e2dd, panel: [1.2, 0.62], bands: &[SIGN], floor: 0xc3beb4, ..BASE },
+        "K220" => Fit { median: Some(SLAB),
+            pairs: Some(Pairs::Back),
+            wall: 0xe4e4df,
+            dado: Some((1.68, 0xcdc3a2)),
+            panel: [1.2, 0.62],
+            bands: &[SIGN],
+            floor: 0xc8c3b9,
+            ..BASE
+        },
+        // Suseo: small cream tiles with blue courses, diagonal dark bars on the floor.
+        "K221" => Fit { median: Some(SLAB),
+            tile: Some(Wall::Square),
+            wall: 0xe6dfc8,
+            bands: &[CORNICE, (1.48, 0.18, 0xc5cade), (1.3, 0.18, 0x9cc2d8), (0.98, 0.18, 0x5f9dc6), (0.62, 0.18, 0x2c5d92)],
+            floor: 0xcbc6be,
+            inlay: Some((Inlay::Chevron, 0x4b4d50)),
+            columns: Some(Columns {
+                r: 0.5,
+                pitch: 8.4,
+                u: 3.15,
+                color: 0xe6e1d2,
+                base: 0x23497a,
+                hoops: &[(0.54, 0.8, 0x3f86bb)],
+                style: Shaft::Tiled,
+                bare: true,
+                ..COLUMNS
+            }),
+            ..BASE
+        },
+        // Bokjeong: one island with coral columns ringed by timber seats.
+        "K222" => Fit {
+            wall: 0xd8cfc2,
+            floor: 0xc9bdb0,
+            inlay: Some((Inlay::Squares, 0x8d857b)),
+            lights: &[(2.2, Lamp::Cross, 2.4)],
+            columns: Some(Columns { bare: false, r: 0.8, pitch: 9.6, color: 0xa84a42, seat: Some(0x8a5a35), base: 0x7d2f2b, ..WHITE }),
+            ..BASE
+        },
+        // Gachon Univ.: straw tiles crossed by white courses, three greys on the floor.
+        "K223" => Fit { median: Some(SLAB),
+            tile: Some(Wall::Square),
+            wall: 0xdfc089,
+            bands: &[CORNICE, (2.44, 0.3, 0xecebe3), (1.18, 0.3, 0xecebe3)],
+            stripe: Some(Stripe { width: 0.3, pitch: 3.2, color: 0xecebe3, caps: [0xecebe3; 2] }),
+            floor: 0xcbc7bc,
+            inlay: Some((Inlay::Weave, 0x8b8a86)),
+            ..BASE
+        },
+        // Taepyeong: herringbone brick. Yatap: plain courses under an amber cornice.
+        "K224" => Fit { median: Some(SLAB),
+            tile: Some(Wall::Herringbone),
+            wall: 0x9b4a38,
+            dado: Some((0.6, 0xb7b1a6)),
+            floor: 0xccc3b7,
+            inlay: Some((Inlay::Staves, 0x8f8c86)),
+            lights: &[(2.3, Lamp::Cross, 1.8), (-1.2, Lamp::Cross, 1.8)],
+            ..BASE
+        },
+        "K225" => {
+            Fit { median: Some(SLAB), wall: 0xe3e0db, panel: [1.5, 0.72], floor: 0xc7bbad, lights: &[(2.4, Lamp::Along, 1.5), (-1.2, Lamp::Along, 3.)], ..BASE }
+        }
+        "K226" => Fit { median: Some(SLAB),
+            tile: Some(Wall::Brick),
+            wall: 0x9c5f4b,
+            arches: Some(0x8a4c3a),
+            bands: &[CORNICE],
+            floor: 0xc9c6be,
+            inlay: Some((Inlay::Checker, 0x77777a)),
+            lights: &[(2.4, Lamp::Along, 1.8), (-1.2, Lamp::Along, 3.6)],
+            ..BASE
+        },
+        // Imae: narrow cream stripes with brown caps on grey tile, white columns.
+        "K227" => Fit { median: Some(SLAB),
+            pairs: Some(Pairs::Back),
+            wall: 0xb3b9c1,
+            panel: [1.05, 0.8],
+            stripe: Some(Stripe { width: 0.36, pitch: 1.05, color: 0xe2dcca, caps: [0x4b4844, 0x8c867b] }),
+            bands: &[(1.88, 0.36, 0xdfc940)],
+            floor: 0xbcb0a5,
+            columns: Some(Columns { r: 0.46, color: 0xe6e4df, ..WHITE }),
+            ..BASE
+        },
+        // Seohyeon: an unlined dark ceiling, tiled columns and a brown step pattern.
+        "K228" => Fit { median: Some(SLAB),
+            tile: Some(Wall::Square),
+            wall: 0xddd5c8,
+            bands: &[CORNICE, (0.86, 0.4, 0xb06a3c)],
+            floor: 0xa79d88,
+            ceiling: 0x77736b,
+            columns: Some(Columns {
+                r: 0.52,
+                color: 0xe2ddd0,
+                hoops: &[(0.44, 0.26, 0xa9683c), (0.86, 0.14, 0xc99a66), (2.74, 0.2, 0xa9683c)],
+                style: Shaft::Tiled,
+                base: 0x9a9c9b,
+                ..WHITE
+            }),
+            ..BASE
+        },
+        // Sunae: white tiles with two sky blue courses under an amber cornice. Clay
+        // strips in rose, brown and cream cover the columns.
+        "K229" => Fit { median: Some(SLAB),
+            tile: Some(Wall::Square),
+            wall: 0xe4e2da,
+            bands: &[CORNICE, (2.37, 0.2, 0x67a5c8), (1.08, 0.22, 0x67a5c8)],
+            floor: 0xbdb2a8,
+            columns: Some(Columns { r: 0.55, color: 0xa67960, style: Shaft::Clay, base: 0xa9acad, ..WHITE }),
+            ..BASE
+        },
+        // Jeongja and Migeum: cream tiles, dark squares and square tiled posts at
+        // Jeongja, an amber cornice with the route over the name boards.
+        "K230" => Fit { median: Some(SLAB),
+            tile: Some(Wall::Square),
+            wall: 0xdcd6c0,
+            bands: &[CORNICE, (2.27, 0.1, 0x86a878), (1.6, 0.1, 0x86a878)],
+            floor: 0xc3beb7,
+            inlay: Some((Inlay::Blocks, 0x47484a)),
+            lights: &[(2.3, Lamp::Cross, 1.8), (-1.2, Lamp::Cross, 3.6)],
+            columns: Some(Columns { square: true, r: 0.5, u: 3.6, color: 0xdcd6c0, base: 0x5c5b58, style: Shaft::Tiled, ..WHITE }),
+            ..BASE
+        },
+        "K231" => Fit { median: Some(SLAB),
+            tile: Some(Wall::Square),
+            wall: 0xe3dfcf,
+            bands: &[CORNICE, (0.7, 0.3, 0xa9c49a)],
+            floor: 0xc8c3b7,
+            lights: &[(2.4, Lamp::Along, 1.8)],
+            ..BASE
+        },
+        // Ori: two islands with lilac tiled columns and lime rings.
+        "K232" => Fit {
+            median: Some(SLAB),
+            wall: 0xc9cf9c,
+            floor: 0xc9bdae,
+            lights: &[(2.2, Lamp::Panel, 2.6)],
+            columns: Some(Columns {
+                bare: false,
+                r: 0.6,
+                pitch: 9.6,
+                color: 0xcdb0ba,
+                hoops: &[(2.3, 0.2, 0xb5bd74)],
+                base: 0x9a9b9b,
+                style: Shaft::Tiled,
+                ..WHITE
+            }),
+            ..BASE
+        },
+        // Bojeong: ochre panels below pale ones.
+        "K234" => Fit { wall: 0xd9d8cf, dado: Some((1.05, 0xa28052)), panel: [1.5, 0.8], floor: 0xb9b9af, ..BASE },
+        "K235" => Fit {
+            wall: 0xa3a19c,
+            panel: [1.2, 0.62],
+            joint: Some(0x858480),
+            dado: Some((1.18, 0x77767a)),
+            floor: 0xb9b8b0,
+            columns: Some(Columns { exit: Some(0xc3a660), base: 0x747267, ..WHITE }),
+            ..BASE
+        },
+        "K236" => Fit {
+            wall: 0xd6d7cd,
+            dado: Some((0.95, 0x8b897b)),
+            panel: [1.4, 0.72],
+            floor: 0xb7b7ae,
+            inlay: Some((Inlay::Long, 0x6a6c6c)),
+            lights: &[(2.5, Lamp::Panel, 2.8), (-1.2, Lamp::Panel, 5.6)],
+            ..BASE
+        },
+        // Giheung: olive panels at the foot of the walls, two islands.
+        "K237" => Fit {
+            wall: 0xd6dacf,
+            dado: Some((1.08, 0x8d8c45)),
+            floor: 0xb5b4ab,
+            lights: &[(2.2, Lamp::Cross, 2.4)],
+            columns: Some(Columns { pitch: 9.6, ..WHITE }),
+            ..BASE
+        },
+        "K238" => Fit { median: Some(SHAFT), wall: 0xe3e3de, core: Some(MINT), dado: Some((1.28, 0x8a8c8e)), floor: 0xb5aeab, columns: Some(WHITE), ..BASE },
+        "K239" => Fit { median: Some(SHAFT), wall: 0xdee2d9, core: Some(MINT), dado: Some((1.18, 0x555d5a)), floor: 0xc3bcb2, columns: Some(WHITE), ..BASE },
+        "K240" => Fit { median: Some(SHAFT), wall: 0xdfe0d9, dado: Some((1.28, SLATE)), floor: 0xafb2ae, columns: Some(WHITE), ..BASE },
+        "K241" => Fit { floor: 0xb7b5b2, lights: &[(2.2, Lamp::Cross, 2.4)], columns: Some(Columns { bare: false, pitch: 9.6, ..WHITE }), ..SUWON },
+        "K242" => Fit { median: Some(SHAFT), floor: 0xbcb8b2, core: Some(MINT), columns: Some(Columns { exit: Some(0x9ac08d), ..WHITE }), ..SUWON },
+        "K243" => Fit { median: Some(SHAFT), floor: 0xc3beb6, ..SUWON },
+        // Maegyo and Suwon have orange and rose panels round the stairs.
+        "K244" => Fit { median: Some(SHAFT), floor: 0xb4b3af, dado: Some((1.28, 0x6a6668)), core: Some(0xcf8a50), ..SUWON },
+        "K245" => {
+            Fit { median: Some(SHAFT), wall: 0xe1dcd7, core: Some(0xd8bdb9), floor: 0xc0bab2, dado: Some((1.28, 0x6a6668)), columns: Some(Columns { pitch: 9.6, ..WHITE }), ..SUWON }
+        }
+        "K246" => Fit {
+            upright: true,
+            floor: 0xc5beb4,
+            lights: &[(2.2, Lamp::Panel, 2.6)],
+            bench: Some([0x7d4a34, 0xd6d4ce]),
+            columns: Some(Columns { pitch: 9.6, color: 0x737a88, other: Some(0xe8e8e4), ..WHITE }),
+            ..SUWON
+        },
+        "K247" => Fit { upright: true, floor: 0xc8c1b9, columns: None, ..SUWON },
+        // The Incheon end of 2016: pale panels over a granite foot, slate slabs at
+        // the doors and slate courses across the floor.
+        "K269" => Fit { columns: Some(Columns { base: 0x8a8b8c, ..WHITE }), ..SUIN },
+        "K270" => SUIN,
+        "K271" => SUIN,
+        // Incheon: brick arches along the middle of the island.
+        "K272" => Fit {
+            upright: false,
+            arcade: true,
+            lights: &[(2.2, Lamp::Panel, 2.2)],
+            columns: Some(Columns { r: 0.72, pitch: 12., color: 0xddd6d3, base: 0x5a5452, ..WHITE }),
+            ..SUIN
+        },
+        _ => return None,
+    })
+}

@@ -1,6 +1,8 @@
+import type {Color} from 'three'
 import {tint,type Batch} from '../geometry.ts'
 import {finishPitch} from '../platform-finish.ts'
 import type {Course,Platform} from '../../course.ts'
+import {stationKey} from './ansan-line.ts'
 
 // Train sheds of Lines 3 and 4 that cover the tracks as well as the
 // platforms. docs/seoul-line34-platforms.md links the photographs. Shapes and
@@ -19,6 +21,8 @@ export type Shed=Readonly<{
   bay:number
   steel:number
   deck:number
+  /** Decking seen from the street, where it differs from plain grey sheet. */
+  outside?:number
   /** Longitudinal purlins on every slope. */
   purlin:number
   /** Height of lamps and hanging signs. */
@@ -41,7 +45,7 @@ export type Shed=Readonly<{
   /** Dropped grid of beams above the platform. */
   grid?:number
   /** Pilasters against the outer wall, measured along the track. */
-  pier?:readonly [width:number,color:number]
+  pier?:readonly [width:number,color:number,tiles?:boolean]
   /** Coved lining between the wall and the roof. */
   cove?:number
   /** Name band along the top of the windows. */
@@ -49,7 +53,11 @@ export type Shed=Readonly<{
   /** Outer wall where station-glazing.json has no entry. */
   wall?:Readonly<{panel:number,frame:number,sill:number,head:number,every:number,
     /** Colour and masonry below the windows, studs per bay above them. */
-    low?:number,masonry?:'wall-brick'|'wall-square'|'wall-upright',studs?:number}>
+    low?:number,masonry?:'wall-brick'|'wall-square'|'wall-upright'|'wall-course',studs?:number,
+    /** The masonry also covers the bays without windows. */
+    full?:boolean}>
+  /** Glass waiting room against the wall: frame and name panel. */
+  booth?:readonly [frame:number,panel:number]
   /** End walls beside the track mouth. */
   end?:number
 }>
@@ -72,7 +80,8 @@ const sheds:Readonly<Record<string,Shed>>={
   // Nowon. Blue lattice trusses below dark decking, a wide ridge light and
   // a cream cove above the tiled walls.
   'K4/411':{ridge:8.7,slopes:[[2.35,7.93,'glass'],[-1.35,5.75,'deck'],[-0,5.3,'deck']],bay:5.4,steel:0x3c6d8a,deck:0x373e42,
-    purlin:3,hang:4.72,posts:'none',truss:.74,pier:[.62,0xb79a7e],cove:0xd9d3c2,band:0x2f5f9a},
+    purlin:3,hang:4.72,posts:'none',truss:.74,pier:[.62,0xc9a88a,true],cove:0xd9d3c2,band:0x2f5f9a,booth:[0x4c4a4b,0x2a2f83],
+    wall:{panel:0xdcc6b2,frame:0x8d9392,sill:2.24,head:3.86,every:2,low:0xdcc6b2,masonry:'wall-course',full:true}},
   // Dongjak. Brown-grey rafters and a narrow bright slot above the
   // tracks. White panels fill the walls apart from single windows.
   'K4/431':{ridge:8.05,slopes:[[1.42,7.82,'glass'],[-0,5.36,'deck']],bay:5.6,steel:0x94897f,deck:0x77736e,
@@ -105,7 +114,7 @@ const sheds:Readonly<Record<string,Shed>>={
     wall:{panel:0xd6ccb0,frame:0x5f8ea3,sill:2.02,head:2.98,every:1,studs:2}},
   // Gojan. Curved mint legs carry one arch from wall to wall. The decking
   // gives way to translucent sheet where the arch comes down beside the wall.
-  'K4/451':{ridge:9,slopes:[[1.15,8.82,'glass'],[4.1,7.9,'deck'],[-2.5,6.75,'deck'],[-1.15,5.5,'deck'],[-.42,4.1,'milk'],[-0,2.3,'milk']],bay:4.4,steel:0x7fb8aa,deck:0x6f6a62,
+  'K4/451':{ridge:9,slopes:[[1.15,8.82,'glass'],[4.1,7.9,'deck'],[-2.5,6.75,'deck'],[-1.15,5.5,'deck'],[-.42,4.1,'milk'],[-0,2.3,'milk']],bay:4.4,steel:0x7fb8aa,deck:0x6f6a62,outside:0x6fb0d6,
     purlin:4,hang:4.9,posts:'wall'},
   // Jungang. A gable drops to the column rows. Beyond them the roof rises
   // again and curves down to the walls in translucent sheet.
@@ -119,17 +128,20 @@ const sheds:Readonly<Record<string,Shed>>={
     wall:{panel:0xb8a793,frame:0x3f9484,sill:2.16,head:3.72,every:2,low:0xd8d0c0,masonry:'wall-square',studs:2}},
   // Jeongwang. Close red ribs carry a glazed barrel over the tracks. Red
   // decking falls from it to the outer walls.
-  'K4/455':{ridge:8.95,slopes:[[1.6,8.65,'glass'],[2.9,7.75,'glass'],[3.75,6.35,'glass'],[-0,5.1,'deck']],bay:2.6,steel:0xa8485a,deck:0x974455,
+  'K4/455':{ridge:8.95,slopes:[[1.6,8.65,'glass'],[2.9,7.75,'glass'],[3.75,6.35,'glass'],[-0,5.1,'deck']],bay:2.6,steel:0xa8485a,deck:0x974455,outside:0x8d7168,
     clear:true,purlin:4,hang:4.86,posts:'middle'}
 }
 
-export const lineShed=(c:Course,st:Platform):Shed|undefined=>sheds[c.line.code+'/'+st.stop.code]
+export const lineShed=(c:Course,st:Platform):Shed|undefined=>sheds[stationKey(c.line.code,st.stop.code)]
 
 type Point=[u:number,y:number,skin:Skin]
 function section(shed:Shed,r:number):Point[]{
   return [[0,shed.ridge,shed.slopes[0][2]],
     ...shed.slopes.map(([u,y,skin]):Point=>[u>0?u:r+u,y,skin])]
 }
+/** The brown ground light of the open scene reddens everything seen from
+ * below. Shift the decking the other way, so greys stay grey. */
+const fromBelow=(c:Color)=>{const o=c.clone();o.r*=.8;o.g*=1.03;o.b*=1.26;return o}
 /** Underside of the decking at a distance u from the centre line. */
 export function shedHeight(shed:Shed,r:number,u:number){
   const p=section(shed,r)
@@ -162,7 +174,7 @@ export function buildLineShed(b:Batch,shed:Shed,aprons:readonly {left:number,rig
   const steel=paint(shed.steel,frame)
   for(const k of [-1,1]){
     const x=(u:number)=>c+k*u
-    const deck=paint(ceilings[k<0?0:1]??shed.deck,underside)
+    const deck=fromBelow(paint(ceilings[k<0?0:1]??shed.deck,underside))
     for(let j=1;j<points.length;j++){
       const [u,y]=points[j-1],[v,h,skin]=points[j],length=Math.hypot(v-u,h-y)
       const at=(t:number)=>u+(v-u)*t,up=(t:number)=>y+(h-y)*t
@@ -175,7 +187,7 @@ export function buildLineShed(b:Batch,shed:Shed,aprons:readonly {left:number,rig
         b.sweep('paint',a,z,[[x(v-.05),h+.05],[x(v-.05),h-.15],[x(v+.05),h-.15],[x(v+.05),h+.05]],steel)
       }else{
         const lay=(from:number,to:number)=>{
-          b.sweep('base',from,to,[[x(u),y],[x(v),h]],0x7b8280)
+          b.sweep('base',from,to,[[x(u),y],[x(v),h]],shed.outside??0x7b8280)
           b.sweep('base',from,to,[[x(u),y-cover],[x(v),h-cover]],deck)
         }
         if(skin==='amber')for(let i=0;i<n;i++){
@@ -238,8 +250,13 @@ export function buildLineShed(b:Batch,shed:Shed,aprons:readonly {left:number,rig
       }
     }
     if(shed.pier){
-      const [w,color]=shed.pier
+      const [w,color,tiles]=shed.pier,tile=finishPitch['wall-square'],at=Math.round((a+z)/2/tile)*tile
       for(let i=0;i<=n;i++)b.box('paint',a+i*pitch,x(r-.12),(f+eave-.2)/2,.24,eave-.2-f,w,color)
+      // Tiles only show on the broad face towards the platform.
+      if(tiles)for(let i=0;i<=n;i++){
+        const d=a+i*pitch,q=x(r-.244)
+        b.sweep('wall-square',d-w/2,d+w/2,[[q,f],[q,eave-.2]],color,tile,3.2,undefined,undefined,false,undefined,at)
+      }
     }
     if(shed.cove)b.sweep('base',a,z,[[x(r-.1),4.12],[x(r-.22),4.62],[x(r-.62),5.02],[x(r-1.3),5.22]],shed.cove)
     if(shed.band)b.sweep('paint',a,z,[[x(r-.14),3.93],[x(r-.14),4.22]],shed.band)
@@ -285,7 +302,8 @@ function wall(b:Batch,w:NonNullable<Shed['wall']>,x:(u:number)=>number,r:number,
   for(let i=0;i<n;i++){
     const d=a+(i+.5)*pitch
     if(i%w.every!==w.every>>1){
-      b.box('base',d,(face+out)/2,(w.sill+w.head)/2,.14,w.head-w.sill-.09,pitch,w.panel)
+      if(w.full&&w.masonry)b.sweep(w.masonry,d-pitch/2,d+pitch/2,[[face,w.head+.02],[face,w.sill-.02]],w.panel,finishPitch[w.masonry])
+      else b.box('base',d,(face+out)/2,(w.sill+w.head)/2,.14,w.head-w.sill-.09,pitch,w.panel)
       continue
     }
     b.box('paint',d,(face+out)/2,w.sill+(w.head-w.sill)*.42,.1,.055,pitch,w.frame)
@@ -357,7 +375,7 @@ export function vaultRoof(b:Batch,a:number,z:number,center:number,span:number,y:
 
 // Singil Oncheon and Oido. A shallow blue arch on slender ribs stands on
 // one column row of each platform. The eaves stay level.
-export const arched=(c:Course,st:Platform)=>c.line.code==='K4'&&['454','456'].includes(st.stop.code)
+export const arched=(c:Course,st:Platform)=>['K4/454','K4/456'].includes(stationKey(c.line.code,st.stop.code))
 export function archRoof(b:Batch,a:number,z:number,center:number,span:number,y:number,ceiling:number,steel:number,fascia:number){
   const half=span/2,m=8,n=Math.ceil((z-a)/3.7),pitch=(z-a)/n
   const point=(j:number,drop=0):[number,number]=>[center-half+span*j/m,y+.12+1.02*Math.sin(Math.PI*j/m)-drop]
@@ -391,7 +409,7 @@ export function archArms(b:Batch,d:number,center:number,span:number,y:number,ste
 
 // Hanyang University at Ansan and Ansan. Lattice frames carry two shallow
 // slopes with a strip of yellowed roof light along the column row.
-export const latticed=(c:Course,st:Platform)=>c.line.code==='K4'&&['449','453'].includes(st.stop.code)
+export const latticed=(c:Course,st:Platform)=>['K4/449','K4/453'].includes(stationKey(c.line.code,st.stop.code))
 export function latticeRoof(b:Batch,a:number,z:number,center:number,span:number,y:number,ceiling:number,steel:number,fascia:number){
   const half=span/2,n=Math.ceil((z-a)/6.4),pitch=(z-a)/n,m=5,light=.46
   const at=(u:number)=>y+.96-.52*u/half
@@ -422,4 +440,49 @@ export function latticeRoof(b:Batch,a:number,z:number,center:number,span:number,
       }
     }
   }
+}
+
+/** Framed glass room with a bench along the wall and a sliding door.
+ * s points from the platform to the wall, x lies on the wall. */
+export function waitingBooth(b:Batch,d:number,x:number,s:number,f:number,[frame,panel]:NonNullable<Shed['booth']>){
+  const w=1.9,l=5.4,h=2.36,front=x-s*w,mid=x-s*w/2
+  for(const u of [-l/2,-.62,.62,l/2])b.box('paint',d+u,front,f+h/2,.11,h,.11,frame)
+  for(const k of [-1,1]){
+    b.box('glass',d+k*(l/4+.31),front,f+h/2,.03,h-.1,l/2-.72,0xb9ccd2)
+    b.box('glass',d+k*l/2,mid,f+h/2,w-.1,h-.1,.03,0xb9ccd2)
+    b.box('paint',d+k*l/2,mid,f+.05,w,.1,.1,frame)
+    b.box('paint',d+k*(l/4+.31),front,f+.05,.1,.1,l/2-.62,frame)
+    b.box('paint',d+k*l/2,mid,f+1.12,w,.06,.05,frame)
+    b.box('steel',d+k*.08,front-s*.05,f+1.1,.04,.5,.035,0xb8bcbd)
+  }
+  b.box('glass',d,front-s*.02,f+h/2,.03,h-.1,1.13,0xc8d6da)
+  b.box('paint',d,mid,f+h+.17,w+.12,.34,l+.12,frame)
+  b.box('paint',d,front-s*.068,f+h+.17,.015,.25,2.6,panel)
+  b.box('lamp',d,mid,f+h-.02,.16,.03,l-1.4,0xe8f0ff)
+  b.box('base',d,x-s*.32,f+.41,.46,.07,l-.9,0xe4e2dc)
+  b.box('base',d,x-s*.26,f+.19,.3,.38,l-1.1,0xcfcac0)
+}
+/** Jichuk: waiting room of bare steel sheet and glass in the middle of the
+ * island. The panes stand on sheet up to the knee and the corners are closed. */
+export function steelRoom(b:Batch,d:number,x:number,f:number){
+  const w=1.5,l=3.1,h=2.5,sheet=0xa9acab
+  for(const s of [-1,1]){
+    for(const k of [-1,1]){
+      b.box('steel',d+k*(l-.3),x+s*w,f+h/2,.07,h,.6,sheet)
+      b.box('steel',d+k*l,x+s*(w-.35),f+h/2,.7,h,.07,sheet)
+      b.box('steel',d+k*1.72,x+s*w,f+.42,.06,.84,1.86,sheet)
+      b.box('glass',d+k*1.72,x+s*w,f+1.64,.03,1.54,1.86,0xb9d0d0)
+      b.box('steel',d+k*.76,x+s*w,f+h/2,.08,h,.07,sheet)
+    }
+    b.box('glass',d,x+s*w,f+1.2,.03,2.3,1.46,0xc4d6d6)
+  }
+  // The ends are glazed between the closed corners.
+  for(const k of [-1,1]){
+    b.box('steel',d+k*l,x,f+.42,1.6,.84,.06,sheet)
+    b.box('glass',d+k*l,x,f+1.64,1.6,1.54,.03,0xb9d0d0)
+  }
+  b.box('steel',d,x,f+h+.08,2*w+.2,.2,2*l+.2,0x9b9e9d)
+  b.box('lamp',d,x,f+h-.03,.16,.03,l,0xe8f0ff)
+  for(const s of [-1,1])b.box('paint',d,x+s*.3,f+.42,.42,.06,2.6,0x3f5f7a)
+  b.box('steel',d,x,f+.2,.5,.38,2.2,0x5a5f62)
 }

@@ -38,8 +38,9 @@ const level=x=>Math.sqrt(x.reduce((n,v)=>n+v*v,0)/x.length)
 test('turnouts are where the scene lays its switches',()=>{
   const c=trip('K1','도봉산').course,st=c.stations.find(s=>s.stop.name==='도봉산')
   const near=turnoutsBetween(c,st.d-300,st.d+300)
-  // The loops at Dobongsan: a crossing 56 m inside the toe at either end.
-  assert.deepEqual(near.map(t=>[Math.sign(t.frog-t.toe),t.side,t.turn]),[[1,1,0],[-1,1,0]])
+  // Trains stop at the middle pair of Dobongsan, so the loop leaves on the
+  // outer side: a crossing 56 m inside the toe at either end.
+  assert.deepEqual(near.map(t=>[Math.sign(t.frog-t.toe),t.side,t.turn]),[[1,-1,0],[-1,-1,0]])
   for(const t of near){
     assert.ok(Math.abs(Math.abs(t.toe-st.d)-264)<6&&Math.abs(Math.abs(t.frog-st.d)-211)<3)
     assert.ok(t.number>=8&&t.number<=18)

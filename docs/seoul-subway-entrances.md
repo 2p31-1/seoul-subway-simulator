@@ -4,7 +4,9 @@
 
 사진은 차양과 측벽의 형식, 색을 판단하는 참고 자료로 썼다. 역을 이용하는 두 방향에서 공유하는 지상의 같은 시설이다. 치수·기둥 간격·색상·입구 위치는 추정이다. 지도상 입구에서 진행하는 방향은 지도에 계단이 있는 경우 그 축을 쓰고, 나머지는 현장 사진 속 도로의 좌우, 도로축과 역사 위치, 인접한 건물 외벽에서 추정했다. 차도와 건물을 피하도록 보도 위에서 위치를 조정했다. 보도와 점자블록의 폭과 길이는 차도·건물·다른 출입구 사이 여유 공간에 맞춰 추정했다.
 
-지상에 보이는 출입구를 구현했다. 지하로 내려가는 부분은 입구 상단의 디딤판과 어두운 바닥으로 축약했으며 대합실까지 연결되는 통로는 없다. 사진이 모호한 측벽은 화강석 공용 형상을 썼다. 기존 전용 역사가 있거나 빈 공간이 부족한 출구는 공용 시설 배치에서 제외했다.
+지상에 보이는 출입구를 구현했다. 지하로 내려가는 부분은 입구 상단의 디딤판과 어두운 바닥으로 축약했으며 대합실까지 이어지는 통로는 없다. 걷기 시점으로 입구를 내려가면 그 역의 가장 가까운 승강장 계단으로 바로 옮겨 가고, 승강장 계단 끝까지 올라가면 들어온 입구 앞으로 나온다. 사진이 모호한 측벽은 화강석 공용 형상을 썼다. 기존 전용 역사가 있거나 빈 공간이 부족한 출구는 공용 시설 배치에서 제외했다.
+
+지도에서 쓸 만한 출구를 찾지 못했거나 하나뿐인 출구가 다른 건물에 묻힌 225개 역에는 걸어 들어갈 입구를 하나씩 추정해 놓았다. 자료에서 `node`가 `+역이름`인 줄이고, 이름이 같은 다른 역(경의중앙선 신촌, 양평)은 뒤에 계통을 적었다. `scripts/seoul/place-entrances.mjs`가 도로, 건물, 선로, 물과 비탈을 피한 빈터 중 승강장 계단에 가장 가까운 곳을 고른다. 실제 출구의 위치나 모양이 아니며 출구 번호를 붙이지 않는다. 아래 표에는 없다.
 
 | 역 | 출구 | 차양 | 방향 근거 | 입구 위치 조정 | 지도 | 사진 |
 |---|---|---|---|---:|---|---|
@@ -559,8 +561,6 @@
 | 신둔도예촌 | 2 | 건물 | 건물 외벽 | 1.60m | [위치](https://www.openstreetmap.org/node/5021767518) | [사진](https://commons.wikimedia.org/wiki/File:Shindun-Doyechon_Station_Exit_2.jpg) |
 | 광교중앙 | 1 | 유리 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/5021801269) | [사진](https://commons.wikimedia.org/wiki/File:Gwanggyo_Jungang_Station_Exit_1.jpg) |
 | 주안국가산단 | 2 | 유리 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/5021826302) | [사진](https://commons.wikimedia.org/wiki/File:Q20823472_Juan_National_Industrial_Complex_Exit_2.jpg) |
-| 검바위 | 2 | 개방 | 계단 | 0.00m | [위치](https://www.openstreetmap.org/node/5021872851) | [사진](https://commons.wikimedia.org/wiki/File:Q20823461_Geombawi_I208_Exit2.jpg) |
-| 검바위 | 3 | 개방 | 계단 | 2.00m | [위치](https://www.openstreetmap.org/node/5021872852) | [사진](https://commons.wikimedia.org/wiki/File:Q20823461_Geombawi_I208_Exit3.jpg) |
 | 검바위 | 4 | 판형 | 계단 | 1.00m | [위치](https://www.openstreetmap.org/node/5021872853) | [사진](https://commons.wikimedia.org/wiki/File:Q20823461_Geombawi_I208_Exit4.jpg) |
 | 가재울 | 2 | 유리 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/5021881854) | [사진](https://commons.wikimedia.org/wiki/File:ITC-Gajaeul_Stn-Exit_2.jpg) |
 | 가재울 | 3 | 유리 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/5021881855) | [사진](https://commons.wikimedia.org/wiki/File:ITC-Gajaeul_Stn-Exit_3.jpg) |
@@ -700,7 +700,6 @@
 | 삼양사거리 | 1 | 판형 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/5087059946) | [사진](https://m.blog.naver.com/qkrtmdwns0x/221108660085) |
 | 북한산보국문 | 1 | 판형 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/5087059950) | [사진](https://m.blog.naver.com/qkrtmdwns0x/221108655252) |
 | 인천가좌 | 1 | 아치 | 사진과 도로 | 2.00m | [위치](https://www.openstreetmap.org/node/5213531120) | [사진](https://m.blog.naver.com/qkrtmdwns0x/220804339728) |
-| 인천대공원 | 2 | 판형 | 사진과 도로 | 7.00m | [위치](https://www.openstreetmap.org/node/5219266728) | [사진](https://m.blog.naver.com/qkrtmdwns0x/220804373118) |
 | 석천사거리 | 1 | 판형 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/5219283303) | [사진](https://m.blog.naver.com/qkrtmdwns0x/220804361421) |
 | 석천사거리 | 3 | 아치 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/5219283305) | [사진](https://commons.wikimedia.org/wiki/File:%EC%84%9D%EC%B2%9C%EC%82%AC%EA%B1%B0%EB%A6%AC_3%EB%B2%88_%EC%B6%9C%EC%9E%85%EA%B5%AC.jpg) |
 | 곤지암 | 1 | 건물 | 건물 외벽 | 0.00m | [위치](https://www.openstreetmap.org/node/5219306850) | [사진](https://m.blog.naver.com/qkrtmdwns0x/220820290102) |
@@ -889,6 +888,361 @@
 | 경마공원 | 2 | 아치 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403176404) | [사진](https://m.blog.naver.com/jeon704/224413040473) |
 | 수리산 | 3 | 판형 | 사진과 도로 | 1.00m | [위치](https://www.openstreetmap.org/node/3403270357) | [사진](https://m.blog.naver.com/jeon704/223845402354) |
 | 화서 | 5 | 아치 | 역 중심 | 0.00m | [위치](https://www.openstreetmap.org/node/8212082156) | [사진](https://m.blog.naver.com/jeon704/222096891259) |
+
+## 3·4호선의 길가 승강기
+
+유리 승강기 탑이 사진에 나온 아홉 역에 탑 열 개를 세웠다. 유리 색, 골조 색, 받침돌, 파란 띠는 사진을 보고 정했다. 크기(3.0m × 3.0m, 높이 4.7m)는 문 높이를 자로 삼은 추정이다. 문 앞 유리 차양과 손잡이는 여러 사진에 공통으로 보이는 모양을 함께 쓴 **공용 모델**이다.
+
+| 역 | 자리의 근거 | 사진 |
+|---|---|---|
+| 수서, 정부과천청사(두 곳), 한대앞 | 지도의 승강기 점 | [한대앞](https://m.blog.naver.com/jeon704/222417008687), [수서](https://data.si.re.kr/photo/06A04604Dc40000), [정부과천청사](https://m.blog.naver.com/digmon2001/220811301348) |
+| 정발산, 마두, 오남, 총신대입구, 경마공원, 과천 | 지도에 점이 없어 출구 옆 빈자리에 놓은 추정 | [정발산](https://m.blog.naver.com/digmon2001/220025321676), [마두](https://m.blog.naver.com/digmon2001/220025303387), [오남](https://m.blog.naver.com/digmon2001/222682627826), [총신대입구](https://m.blog.naver.com/digmon2001/220975596869), [경마공원](https://m.blog.naver.com/digmon2001/50179706572), [과천](https://m.blog.naver.com/digmon2001/220197525102) |
+
+## 3·4호선에 더한 출구
+
+지하역마다 한두 곳만 서 있던 3·4호선 출구를 지도에 있는 만큼 더했다. 아래 표의 위치는 지도 점을 차도·건물·다른 출구와 겹치지 않는 가장 가까운 자리로 옮긴 것이다. 게임의 보도가 땅보다 40–60cm 높은 곳에서는 바닥을 보도 높이로 올리고(`curb`), 보도가 그보다 높은 둑 위에 있으면 보도 뒤 땅에 놓았다. 방향은 지도에 계단이 있으면 그 축을 따르고, 없으면 가장 가까운 차도와 나란히 역 중심 쪽으로 내려간다고 보았다. 직접 본 방향이 아니므로 반대일 수 있다.
+
+모양 칸에 사진이 있는 출구만 그 출구의 사진을 보고 정했다. 나머지는 사진을 찾지 못해 같은 역에서 번호가 가까운 출구의 모양을 옮긴 **공용 모델**이다. 표지 기둥의 색은 그 역 다른 출구의 사진을 따랐다. 대화–삼송과 선바위–범계의 사진은 모두 파란 기둥이어서 이미 있던 출구의 기둥도 파랗게 바꾸었다. 자리가 모자라 놓지 못한 출구는 무악재 3·4, 불광 2, 성신여대입구 3·6, 숙대입구 9, 충무로 5·6·7, 명동 7, 회현 4, 서울역 6·7·8, 범계 4·5·6, 홍제 1·2, 독립문 1, 안국 4, 신사 1·4·5, 대청 1·4, 수서 1·2·3·5-1·5-2·7, 대곡 6·7이다. 학여울 1번은 넓은 흰 건물이라 공용 모양에 맞지 않아 뺐다.
+
+| 역 | 출구 | 차양 | 방향 근거 | 입구 위치 조정 | 지도 | 모양 |
+|---|---|---|---|---:|---|---|
+| 대화 | 2 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403538127) | 1번 모양 |
+| 대화 | 3 | 아치 | 도로 | 3.20m | [위치](https://www.openstreetmap.org/node/3403538126) | 4번 모양 |
+| 대화 | 5 | 아치 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403538130) | 4번 모양 |
+| 대화 | 6 | 아치 | 도로 | 1.00m | [위치](https://www.openstreetmap.org/node/3403538131) | 4번 모양 |
+| 주엽 | 3 | 아치 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403538137) | 2번 모양 |
+| 주엽 | 4 | 아치 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/6126344588) | [사진](https://m.blog.naver.com/digmon2001/220025352176) |
+| 주엽 | 5 | 아치 | 도로 | 6.00m | [위치](https://www.openstreetmap.org/node/6126344592) | [사진](https://m.blog.naver.com/digmon2001/220025352176) |
+| 주엽 | 7 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403538133) | 6번 모양 |
+| 주엽 | 8 | 유리 | 도로 | 1.00m | [위치](https://www.openstreetmap.org/node/3403538136) | 6번 모양 |
+| 정발산 | 2 | 아치 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403538142) | 1번 모양 |
+| 정발산 | 3 | 아치 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403538143) | 1번 모양 |
+| 정발산 | 4 | 아치 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403538141) | 1번 모양 |
+| 마두 | 1 | 아치 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403538144) | [사진](https://m.blog.naver.com/digmon2001/220025303387) |
+| 마두 | 2 | 아치 | 도로 | 1.00m | [위치](https://www.openstreetmap.org/node/6730954136) | 1번 모양 |
+| 마두 | 3 | 아치 | 도로 | 3.00m | [위치](https://www.openstreetmap.org/node/6730954135) | 4번 모양 |
+| 마두 | 5 | 아치 | 도로 | 3.00m | [위치](https://www.openstreetmap.org/node/3403538148) | [사진](https://m.blog.naver.com/digmon2001/220025303387) |
+| 마두 | 6 | 아치 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403538149) | 5번 모양 |
+| 마두 | 7 | 아치 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403538150) | 5번 모양 |
+| 마두 | 8 | 아치 | 도로 | 4.00m | [위치](https://www.openstreetmap.org/node/3403538151) | 5번 모양 |
+| 백석 | 1 | 아치 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403538152) | 5번 모양 |
+| 백석 | 2 | 아치 | 도로 | 12.00m | [위치](https://www.openstreetmap.org/node/3403538153) | 5번 모양 |
+| 백석 | 3 | 아치 | 도로 | 1.00m | [위치](https://www.openstreetmap.org/node/3403538154) | 5번 모양 |
+| 백석 | 4 | 아치 | 도로 | 1.50m | [위치](https://www.openstreetmap.org/node/3403538155) | 5번 모양 |
+| 백석 | 6 | 아치 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403538157) | 5번 모양 |
+| 백석 | 7 | 아치 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403538158) | 5번 모양 |
+| 백석 | 8 | 아치 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403538159) | 5번 모양 |
+| 대곡 | 1 | 아치 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403538164) | 4번 모양 |
+| 대곡 | 2 | 아치 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403538163) | 4번 모양 |
+| 대곡 | 3 | 아치 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403538162) | 4번 모양 |
+| 대곡 | 5 | 아치 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403538160) | 4번 모양 |
+| 대곡 | 8 | 아치 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/12556235554) | 4번 모양 |
+| 화정 | 1 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403538168) | 4번 모양 |
+| 화정 | 2 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403538167) | 4번 모양 |
+| 화정 | 3 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403538166) | 4번 모양 |
+| 원흥 | 3 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403538178) | 2번 모양 |
+| 원흥 | 4 | 유리 | 도로 | 3.00m | [위치](https://www.openstreetmap.org/node/3403538176) | 2번 모양 |
+| 원흥 | 5 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403538175) | 2번 모양 |
+| 원흥 | 6 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403538177) | 2번 모양 |
+| 원흥 | 7 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403538182) | 2번 모양 |
+| 원흥 | 8 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403538181) | 2번 모양 |
+| 삼송 | 2 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403538184) | 1번 모양 |
+| 삼송 | 3 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403538185) | 1번 모양 |
+| 삼송 | 4 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403538186) | 1번 모양 |
+| 삼송 | 5 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403538187) | 1번 모양 |
+| 삼송 | 6 | 유리 | 도로 | 10.00m | [위치](https://www.openstreetmap.org/node/3403538190) | 1번 모양 |
+| 삼송 | 7 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403538188) | 1번 모양 |
+| 삼송 | 8 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403538189) | 1번 모양 |
+| 구파발 | 1 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403538895) | 2번 모양 |
+| 구파발 | 4 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/4631140781) | 3번 모양 |
+| 연신내 | 1 | 판형 | 도로 | 4.92m | [위치](https://www.openstreetmap.org/node/3401440829) | 3번 모양 |
+| 연신내 | 2 | 판형 | 도로 | 4.00m | [위치](https://www.openstreetmap.org/node/3401440830) | 3번 모양 |
+| 연신내 | 3 | 판형 | 도로 | 4.50m | [위치](https://www.openstreetmap.org/node/3401440833) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-Yeonsinnae-station-entrance-3-20191021-093330.jpg) |
+| 연신내 | 4 | 유리 | 도로 | 1.00m | [위치](https://www.openstreetmap.org/node/3401440834) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-Yeonsinnae-station-entrance-4-20191021-093002.jpg) |
+| 연신내 | 5 | 유리 | 도로 | 3.50m | [위치](https://www.openstreetmap.org/node/3401440835) | 4번 모양 |
+| 연신내 | 6 | 판형 | 도로 | 3.00m | [위치](https://www.openstreetmap.org/node/3401440832) | 7번 모양 |
+| 연신내 | 7 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401440831) | [사진](https://commons.wikimedia.org/wiki/File:20260630_%EC%97%B0%EC%8B%A0%EB%82%B4%EC%97%AD_7%EB%B2%88_%EC%B6%9C%EA%B5%AC.jpg) |
+| 불광 | 1 | 판형 | 도로 | 4.61m | [위치](https://www.openstreetmap.org/node/3401440824) | 2번 모양 |
+| 불광 | 3 | 판형 | 도로 | 4.50m | [위치](https://www.openstreetmap.org/node/3401440827) | [사진](https://m.blog.naver.com/digmon2001/220026467638) |
+| 불광 | 4 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401440825) | 3번 모양 |
+| 불광 | 5 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401440823) | 6번 모양 |
+| 불광 | 6 | 개방 | 도로 | 2.50m | [위치](https://www.openstreetmap.org/node/3401440820) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-Bulgwang-station-entrance-6-20191022-121326.jpg) |
+| 불광 | 7 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401440819) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-Bulgwang-station-entrance-7-20191022-121146.jpg) |
+| 불광 | 8 | 개방 | 도로 | 3.61m | [위치](https://www.openstreetmap.org/node/3401440822) | [사진](https://commons.wikimedia.org/wiki/File:20230725_%EB%B6%88%EA%B4%91%EC%97%AD_8%EB%B2%88_%EC%B6%9C%EA%B5%AC.jpg) |
+| 불광 | 9 | 개방 | 도로 | 6.00m | [위치](https://www.openstreetmap.org/node/3401440821) | [사진](https://commons.wikimedia.org/wiki/File:20230725_%EB%B6%88%EA%B4%91%EC%97%AD_9%EB%B2%88_%EC%B6%9C%EA%B5%AC.jpg) |
+| 녹번 | 1 | 판형 | 도로 | 2.50m | [위치](https://www.openstreetmap.org/node/3403538897) | 2번 모양 |
+| 녹번 | 3 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403538900) | 2번 모양 |
+| 홍제 | 3 | 판형 | 도로 | 15.00m | [위치](https://www.openstreetmap.org/node/3403538905) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-324-Hongje-station-entrance-3-20191022-140054.jpg) |
+| 홍제 | 4 | 판형 | 도로 | 9.06m | [위치](https://www.openstreetmap.org/node/3403538903) | 3번 모양 |
+| 독립문 | 4 | 판형 | 도로 | 17.00m | [위치](https://www.openstreetmap.org/node/3403538910) | 3번 모양 |
+| 독립문 | 5 | 판형 | 도로 | 17.00m | [위치](https://www.openstreetmap.org/node/3403538908) | 3번 모양 |
+| 경복궁 | 1 | 개방 | 계단 | 0.00m | [위치](https://www.openstreetmap.org/node/3403538911) | 3번 모양 |
+| 경복궁 | 2 | 개방 | 계단 | 3.00m | [위치](https://www.openstreetmap.org/node/5779812094) | 3번 모양 |
+| 경복궁 | 5 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403538917) | 4번 모양 |
+| 경복궁 | 6 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403538916) | 4번 모양 |
+| 경복궁 | 7 | 개방 | 도로 | 2.00m | [위치](https://www.openstreetmap.org/node/5268237649) | 4번 모양 |
+| 안국 | 5 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403538923) | 4번 모양 |
+| 종로3가 | 1 | 개방 | 도로 | 0.50m | [위치](https://www.openstreetmap.org/node/3403195787) | 13번 모양 |
+| 종로3가 | 2 | 개방 | 도로 | 0.50m | [위치](https://www.openstreetmap.org/node/3403195788) | 13번 모양 |
+| 종로3가 | 2-1 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403195782) | 13번 모양 |
+| 종로3가 | 3 | 개방 | 계단 | 9.01m | [위치](https://www.openstreetmap.org/node/3361170795) | 13번 모양 |
+| 종로3가 | 4 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403195791) | 13번 모양 |
+| 종로3가 | 5 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403195792) | 13번 모양 |
+| 종로3가 | 6 | 개방 | 계단 | 0.50m | [위치](https://www.openstreetmap.org/node/3361170993) | 13번 모양 |
+| 종로3가 | 7 | 개방 | 계단 | 1.00m | [위치](https://www.openstreetmap.org/node/3361170794) | 13번 모양 |
+| 종로3가 | 8 | 개방 | 도로 | 2.00m | [위치](https://www.openstreetmap.org/node/3361170793) | 13번 모양 |
+| 종로3가 | 9 | 개방 | 도로 | 7.00m | [위치](https://www.openstreetmap.org/node/3403195781) | 13번 모양 |
+| 종로3가 | 10 | 개방 | 계단 | 0.50m | [위치](https://www.openstreetmap.org/node/3403195783) | 13번 모양 |
+| 종로3가 | 11 | 개방 | 계단 | 1.12m | [위치](https://www.openstreetmap.org/node/3403195784) | 13번 모양 |
+| 종로3가 | 12 | 개방 | 계단 | 2.50m | [위치](https://www.openstreetmap.org/node/3403195786) | 13번 모양 |
+| 종로3가 | 14 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403195790) | 13번 모양 |
+| 종로3가 | 15 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403195789) | 13번 모양 |
+| 을지로3가 | 1 | 판형 | 도로 | 8.14m | [위치](https://www.openstreetmap.org/node/3403538933) | 12번 모양 |
+| 을지로3가 | 2 | 판형 | 도로 | 7.57m | [위치](https://www.openstreetmap.org/node/3403538932) | 12번 모양 |
+| 을지로3가 | 3 | 판형 | 도로 | 6.50m | [위치](https://www.openstreetmap.org/node/3403538924) | 12번 모양 |
+| 을지로3가 | 5 | 판형 | 도로 | 5.00m | [위치](https://www.openstreetmap.org/node/3403538929) | 12번 모양 |
+| 을지로3가 | 6 | 판형 | 도로 | 4.00m | [위치](https://www.openstreetmap.org/node/3403538925) | 12번 모양 |
+| 을지로3가 | 7 | 판형 | 도로 | 12.00m | [위치](https://www.openstreetmap.org/node/3403538927) | 12번 모양 |
+| 을지로3가 | 8 | 판형 | 도로 | 4.72m | [위치](https://www.openstreetmap.org/node/3403538930) | 12번 모양 |
+| 을지로3가 | 9 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403538931) | 12번 모양 |
+| 을지로3가 | 10 | 판형 | 도로 | 10.82m | [위치](https://www.openstreetmap.org/node/3403538926) | 12번 모양 |
+| 을지로3가 | 11 | 판형 | 도로 | 2.00m | [위치](https://www.openstreetmap.org/node/3403538934) | 12번 모양 |
+| 충무로 | 3 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403067520) | 4번 모양 |
+| 충무로 | 4 | 개방 | 도로 | 7.50m | [위치](https://www.openstreetmap.org/node/3403067519) | [사진](https://commons.wikimedia.org/wiki/File:%EC%B6%A9%EB%AC%B4%EB%A1%9C%EC%97%AD_4%EB%B2%88%EC%B6%9C%EA%B5%AC.JPG) |
+| 동대입구 | 1 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403548290) | 3번 모양 |
+| 동대입구 | 2 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403548291) | 3번 모양 |
+| 동대입구 | 4 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403549593) | 3번 모양 |
+| 약수 | 1 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401297215) | 3번 모양 |
+| 약수 | 2 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401297216) | 3번 모양 |
+| 약수 | 3 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401297217) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-Yaksu-station-entrance-03-20181125-083618.jpg) |
+| 약수 | 4 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401297219) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-Yaksu-station-entrance-04-20181125-084058.jpg) |
+| 약수 | 5 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401297220) | 4번 모양 |
+| 약수 | 6 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401297213) | 4번 모양 |
+| 약수 | 7 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401297212) | 4번 모양 |
+| 약수 | 8 | 개방 | 도로 | 0.50m | [위치](https://www.openstreetmap.org/node/3401297211) | 4번 모양 |
+| 약수 | 9 | 개방 | 도로 | 0.50m | [위치](https://www.openstreetmap.org/node/3401297214) | 4번 모양 |
+| 약수 | 10 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401297218) | 4번 모양 |
+| 금호 | 1 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3413945328) | 2번 모양 |
+| 압구정 | 1 | 유리 | 도로 | 3.00m | [위치](https://www.openstreetmap.org/node/3403605129) | 3번 모양 |
+| 압구정 | 2 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403605130) | 3번 모양 |
+| 압구정 | 6 | 판형 | 도로 | 1.00m | [위치](https://www.openstreetmap.org/node/3403605131) | 5번 모양 |
+| 신사 | 6 | 개방 | 도로 | 2.00m | [위치](https://www.openstreetmap.org/node/3403630029) | 4번 모양 |
+| 신사 | 7 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403630028) | 8번 모양 |
+| 잠원 | 1 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403630036) | 3번 모양 |
+| 잠원 | 2 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403630039) | 3번 모양 |
+| 고속터미널 | 2 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3146849230) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-Express-bus-terminal-station-entrance-2-20181123-133212.jpg) |
+| 고속터미널 | 3 | 아치 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3146849471) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-Express-bus-terminal-station-entrance-3-20181123-132620.jpg) |
+| 고속터미널 | 4 | 아치 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3146849472) | 3번 모양 |
+| 고속터미널 | 7 | 아치 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3146849231) | 5번 모양 |
+| 교대 | 1 | 판형 | 도로 | 2.00m | [위치](https://www.openstreetmap.org/node/2408650071) | 2번 모양 |
+| 교대 | 3 | 판형 | 도로 | 6.50m | [위치](https://www.openstreetmap.org/node/3403630048) | 2번 모양 |
+| 교대 | 4 | 판형 | 도로 | 6.50m | [위치](https://www.openstreetmap.org/node/3403630049) | 5번 모양 |
+| 교대 | 6 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403630046) | 5번 모양 |
+| 교대 | 7 | 판형 | 도로 | 6.50m | [위치](https://www.openstreetmap.org/node/3403630047) | 5번 모양 |
+| 교대 | 8 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403630043) | 5번 모양 |
+| 교대 | 9 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403630042) | 12번 모양 |
+| 교대 | 10 | 판형 | 도로 | 0.50m | [위치](https://www.openstreetmap.org/node/3403630041) | 12번 모양 |
+| 교대 | 11 | 판형 | 도로 | 9.00m | [위치](https://www.openstreetmap.org/node/3403630040) | 12번 모양 |
+| 교대 | 13 | 판형 | 도로 | 1.00m | [위치](https://www.openstreetmap.org/node/3403630051) | 12번 모양 |
+| 교대 | 14 | 판형 | 도로 | 4.47m | [위치](https://www.openstreetmap.org/node/3403630052) | 12번 모양 |
+| 남부터미널 | 1 | 판형 | 도로 | 2.00m | [위치](https://www.openstreetmap.org/node/3403630053) | 5번 모양 |
+| 남부터미널 | 2 | 판형 | 도로 | 3.64m | [위치](https://www.openstreetmap.org/node/3403630054) | 5번 모양 |
+| 남부터미널 | 3 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403630055) | 5번 모양 |
+| 남부터미널 | 4 | 판형 | 도로 | 1.80m | [위치](https://www.openstreetmap.org/node/3403630056) | 5번 모양 |
+| 남부터미널 | 4-1 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403630057) | 5번 모양 |
+| 남부터미널 | 4-2 | 판형 | 도로 | 4.92m | [위치](https://www.openstreetmap.org/node/3403630058) | 5번 모양 |
+| 양재 | 1 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/1925380670) | 5번 모양 |
+| 양재 | 2 | 유리 | 도로 | 0.50m | [위치](https://www.openstreetmap.org/node/1918317450) | 5번 모양 |
+| 양재 | 3 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/1925380671) | 5번 모양 |
+| 양재 | 4 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/1925380672) | 5번 모양 |
+| 양재 | 6 | 유리 | 도로 | 3.50m | [위치](https://www.openstreetmap.org/node/1925380692) | 5번 모양 |
+| 양재 | 7 | 판형 | 도로 | 4.50m | [위치](https://www.openstreetmap.org/node/3403630061) | [사진](https://commons.wikimedia.org/wiki/File:Yangjae_Station_exit_7_seoul-_july2010.jpg) |
+| 양재 | 8 | 판형 | 도로 | 4.00m | [위치](https://www.openstreetmap.org/node/3403630063) | 7번 모양 |
+| 매봉 | 3 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3404836885) | 2번 모양 |
+| 매봉 | 4 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3404836884) | 2번 모양 |
+| 도곡 | 2 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/1925380575) | 1번 모양 |
+| 도곡 | 3 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/5926995238) | 4번 모양 |
+| 대치 | 1 | 아치 | 도로 | 5.41m | [위치](https://www.openstreetmap.org/node/3404836887) | 4번 모양 |
+| 대치 | 2 | 아치 | 도로 | 5.50m | [위치](https://www.openstreetmap.org/node/3404836886) | 4번 모양 |
+| 대치 | 3 | 아치 | 도로 | 5.00m | [위치](https://www.openstreetmap.org/node/3404836890) | 4번 모양 |
+| 대치 | 4 | 아치 | 도로 | 7.50m | [위치](https://www.openstreetmap.org/node/5933946995) | [사진](https://commons.wikimedia.org/wiki/File:Q100860_Daechi_A04.JPG) |
+| 대치 | 7 | 개방 | 도로 | 3.50m | [위치](https://www.openstreetmap.org/node/3404836889) | 6번 모양 |
+| 대치 | 8 | 개방 | 도로 | 2.50m | [위치](https://www.openstreetmap.org/node/3404836888) | 6번 모양 |
+| 대청 | 5 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3404838205) | 6번 모양 |
+| 대청 | 6 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3404838206) | [사진](https://commons.wikimedia.org/wiki/File:Daecheong_Station_6.JPG) |
+| 대청 | 7 | 판형 | 도로 | 1.00m | [위치](https://www.openstreetmap.org/node/3404838201) | 6번 모양 |
+| 대청 | 8 | 판형 | 도로 | 11.18m | [위치](https://www.openstreetmap.org/node/3404838202) | 6번 모양 |
+| 일원 | 3 | 판형 | 도로 | 1.50m | [위치](https://www.openstreetmap.org/node/3404838209) | 2번 모양 |
+| 일원 | 4 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3404838212) | 2번 모양 |
+| 일원 | 5 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3404838213) | 6번 모양 |
+| 수서 | 1-1 | 개방 | 도로 | 13.00m | [위치](https://www.openstreetmap.org/node/3404838220) | 4번 모양 |
+| 수서 | 6 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3404838218) | 5번 모양 |
+| 가락시장 | 2-1 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/5930287084) | 7번 모양 |
+| 경찰병원 | 3 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3404838225) | [사진](https://commons.wikimedia.org/wiki/File:%EC%A0%91%EC%9D%B4%EC%8B%9D%EC%BA%90%EB%85%B8%ED%94%BC_3%ED%98%B8%EC%84%A0%EA%B2%BD%EC%B0%B0%EB%B3%91%EC%9B%90%EC%97%AD_3%EB%B2%88%EC%B6%9C%EC%9E%85%EA%B5%AC_%ED%8F%89%EC%83%81%EC%8B%9C.jpg) |
+| 경찰병원 | 4 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3404838224) | 3번 모양 |
+| 오금 | 1 | 판형 | 도로 | 1.00m | [위치](https://www.openstreetmap.org/node/3401436586) | [사진](https://commons.wikimedia.org/wiki/File:Seoul_Metro-Line_3-Ogeum_Stn-Exit_1.JPG) |
+| 오금 | 2 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401436587) | [사진](https://commons.wikimedia.org/wiki/File:Ogeum_station_exit_2.JPG) |
+| 오금 | 3 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401436592) | 2번 모양 |
+| 오금 | 4 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/5915757373) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-Ogeum-station-entrance-4-20180915-102128.jpg) |
+| 오금 | 6 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401436589) | 5번 모양 |
+| 오금 | 7 | 개방 | 도로 | 2.00m | [위치](https://www.openstreetmap.org/node/3401436588) | 5번 모양 |
+| 진접 | 1 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/8539885738) | 2번 모양 |
+| 진접 | 4 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/8539885743) | 3번 모양 |
+| 진접 | 5 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/8539885744) | 3번 모양 |
+| 진접 | 6 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/8539885745) | 3번 모양 |
+| 오남 | 2 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/8787897978) | 1번 모양 |
+| 쌍문 | 3 | 판형 | 도로 | 1.50m | [위치](https://www.openstreetmap.org/node/3401474882) | 2번 모양 |
+| 수유 | 2 | 유리 | 도로 | 1.50m | [위치](https://www.openstreetmap.org/node/3401474886) | 1번 모양 |
+| 수유 | 4 | 유리 | 도로 | 4.00m | [위치](https://www.openstreetmap.org/node/3401474889) | 3번 모양 |
+| 수유 | 5 | 유리 | 도로 | 3.00m | [위치](https://www.openstreetmap.org/node/3401474890) | 3번 모양 |
+| 수유 | 6 | 판형 | 도로 | 2.24m | [위치](https://www.openstreetmap.org/node/3401474888) | 7번 모양 |
+| 미아 | 2 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401474891) | 1번 모양 |
+| 미아 | 4 | 유리 | 도로 | 8.00m | [위치](https://www.openstreetmap.org/node/3401490096) | 3번 모양 |
+| 미아 | 5 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401490097) | 3번 모양 |
+| 미아 | 6 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401490098) | 7번 모양 |
+| 미아 | 8 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401490093) | 7번 모양 |
+| 미아사거리 | 3 | 유리 | 도로 | 3.50m | [위치](https://www.openstreetmap.org/node/3401490103) | [사진](https://commons.wikimedia.org/wiki/File:Miasageori_Station_20140228_152947.JPG) |
+| 미아사거리 | 4 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401490102) | 3번 모양 |
+| 미아사거리 | 5 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401490101) | 3번 모양 |
+| 미아사거리 | 6 | 유리 | 도로 | 4.47m | [위치](https://www.openstreetmap.org/node/3401490100) | 3번 모양 |
+| 길음 | 1 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401490105) | 3번 모양 |
+| 길음 | 2 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401490106) | 3번 모양 |
+| 길음 | 4 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401490108) | 3번 모양 |
+| 길음 | 7 | 유리 | 도로 | 6.32m | [위치](https://www.openstreetmap.org/node/3401490111) | 6번 모양 |
+| 길음 | 8 | 유리 | 도로 | 0.50m | [위치](https://www.openstreetmap.org/node/3401490112) | 6번 모양 |
+| 길음 | 9 | 유리 | 도로 | 2.50m | [위치](https://www.openstreetmap.org/node/3401490113) | 6번 모양 |
+| 길음 | 10 | 유리 | 도로 | 5.59m | [위치](https://www.openstreetmap.org/node/3401490114) | 6번 모양 |
+| 성신여대입구 | 5 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401490121) | 4번 모양 |
+| 성신여대입구 | 7 | 유리 | 도로 | 4.00m | [위치](https://www.openstreetmap.org/node/3401490116) | 4번 모양 |
+| 한성대입구 | 1 | 개방 | 도로 | 5.00m | [위치](https://www.openstreetmap.org/node/3401490127) | 3번 모양 |
+| 한성대입구 | 2 | 개방 | 도로 | 1.41m | [위치](https://www.openstreetmap.org/node/3401490126) | 3번 모양 |
+| 한성대입구 | 6 | 판형 | 도로 | 3.50m | [위치](https://www.openstreetmap.org/node/3401490125) | 5번 모양 |
+| 한성대입구 | 7 | 판형 | 도로 | 1.50m | [위치](https://www.openstreetmap.org/node/3401490128) | 5번 모양 |
+| 혜화 | 4 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401490130) | 3번 모양 |
+| 동대문 | 2 | 유리 | 도로 | 2.00m | [위치](https://www.openstreetmap.org/node/5195544031) | 1번 모양 |
+| 동대문 | 3 | 판형 | 도로 | 3.50m | [위치](https://www.openstreetmap.org/node/3403067499) | 4번 모양 |
+| 동대문 | 5 | 판형 | 도로 | 6.00m | [위치](https://www.openstreetmap.org/node/3403067501) | 4번 모양 |
+| 동대문 | 6 | 판형 | 도로 | 3.50m | [위치](https://www.openstreetmap.org/node/3403067496) | 4번 모양 |
+| 동대문 | 7 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403067495) | 4번 모양 |
+| 동대문 | 8 | 판형 | 도로 | 6.00m | [위치](https://www.openstreetmap.org/node/3403067494) | 4번 모양 |
+| 동대문 | 9 | 판형 | 도로 | 2.24m | [위치](https://www.openstreetmap.org/node/3403067493) | 4번 모양 |
+| 동대문 | 10 | 판형 | 도로 | 8.20m | [위치](https://www.openstreetmap.org/node/3403063092) | 4번 모양 |
+| 동대문역사문화공원 | 1 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403067505) | [사진](https://m.blog.naver.com/qkrtmdwns0x/222616528175) |
+| 동대문역사문화공원 | 2 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403067506) | 1번 모양 |
+| 동대문역사문화공원 | 3 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403067507) | 1번 모양 |
+| 동대문역사문화공원 | 4 | 개방 | 도로 | 3.00m | [위치](https://www.openstreetmap.org/node/1561114419) | 1번 모양 |
+| 동대문역사문화공원 | 5 | 개방 | 도로 | 6.00m | [위치](https://www.openstreetmap.org/node/3403067508) | 7번 모양 |
+| 동대문역사문화공원 | 6 | 개방 | 도로 | 3.00m | [위치](https://www.openstreetmap.org/node/3403067510) | 7번 모양 |
+| 동대문역사문화공원 | 7 | 개방 | 도로 | 2.50m | [위치](https://www.openstreetmap.org/node/3403067509) | [사진](https://commons.wikimedia.org/wiki/File:%EB%8F%99%EB%8C%80%EB%AC%B8%EC%9A%B4%EB%8F%99%EC%9E%A5%EC%97%AD_7%EB%B2%88%EC%B6%9C%EC%9E%85%EA%B5%AC.JPG) |
+| 동대문역사문화공원 | 8 | 개방 | 도로 | 13.15m | [위치](https://www.openstreetmap.org/node/3403067502) | 7번 모양 |
+| 동대문역사문화공원 | 9 | 개방 | 도로 | 14.50m | [위치](https://www.openstreetmap.org/node/3403067503) | 7번 모양 |
+| 동대문역사문화공원 | 10 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403067504) | 7번 모양 |
+| 동대문역사문화공원 | 11 | 개방 | 도로 | 3.00m | [위치](https://www.openstreetmap.org/node/3403067511) | 7번 모양 |
+| 동대문역사문화공원 | 12 | 개방 | 도로 | 4.50m | [위치](https://www.openstreetmap.org/node/3403067512) | 7번 모양 |
+| 동대문역사문화공원 | 13 | 개방 | 도로 | 6.00m | [위치](https://www.openstreetmap.org/node/3403188371) | 7번 모양 |
+| 동대문역사문화공원 | 14 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403188372) | 7번 모양 |
+| 충무로 | 1 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403067522) | 4번 모양 |
+| 충무로 | 2 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403067523) | 4번 모양 |
+| 명동 | 5 | 유리 | 도로 | 7.07m | [위치](https://www.openstreetmap.org/node/3403067531) | 4번 모양 |
+| 명동 | 6 | 유리 | 도로 | 4.03m | [위치](https://www.openstreetmap.org/node/3403067532) | 4번 모양 |
+| 명동 | 8 | 유리 | 도로 | 7.50m | [위치](https://www.openstreetmap.org/node/3403067527) | 4번 모양 |
+| 명동 | 9 | 유리 | 도로 | 15.21m | [위치](https://www.openstreetmap.org/node/3403067524) | 4번 모양 |
+| 명동 | 10 | 유리 | 도로 | 13.87m | [위치](https://www.openstreetmap.org/node/3403067525) | 4번 모양 |
+| 회현 | 1 | 개방 | 도로 | 16.40m | [위치](https://www.openstreetmap.org/node/3403067542) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-425-Hoehyeon-station-entrance-1-20181124-080708.jpg) |
+| 회현 | 3 | 개방 | 도로 | 8.08m | [위치](https://www.openstreetmap.org/node/3403067551) | 2번 모양 |
+| 회현 | 5 | 개방 | 도로 | 10.00m | [위치](https://www.openstreetmap.org/node/3403067548) | 4번 모양 |
+| 서울역 | 1 | 판형 | 도로 | 1.00m | [위치](https://www.openstreetmap.org/node/3390512293) | 5번 모양 |
+| 서울역 | 2 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403067559) | 5번 모양 |
+| 서울역 | 9 | 판형 | 도로 | 1.00m | [위치](https://www.openstreetmap.org/node/3403067558) | 5번 모양 |
+| 서울역 | 9-1 | 판형 | 도로 | 8.85m | [위치](https://www.openstreetmap.org/node/3390524793) | 5번 모양 |
+| 서울역 | 10 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403067560) | 14번 모양 |
+| 서울역 | 11 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403067562) | 14번 모양 |
+| 서울역 | 12 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403067564) | 14번 모양 |
+| 서울역 | 13 | 개방 | 도로 | 16.00m | [위치](https://www.openstreetmap.org/node/3403067565) | 14번 모양 |
+| 서울역 | 14 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403067563) | [사진](https://commons.wikimedia.org/wiki/File:Exit_14%2C_Seoul_Station_20251022.jpg) |
+| 서울역 | 15 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403067566) | 14번 모양 |
+| 숙대입구 | 3 | 유리 | 도로 | 1.00m | [위치](https://www.openstreetmap.org/node/3403175955) | 2번 모양 |
+| 숙대입구 | 4 | 개방 | 도로 | 6.50m | [위치](https://www.openstreetmap.org/node/3403175956) | 5번 모양 |
+| 숙대입구 | 6 | 개방 | 도로 | 6.00m | [위치](https://www.openstreetmap.org/node/3403175963) | 5번 모양 |
+| 숙대입구 | 7 | 개방 | 도로 | 17.00m | [위치](https://www.openstreetmap.org/node/3403175962) | 5번 모양 |
+| 숙대입구 | 8 | 개방 | 도로 | 12.26m | [위치](https://www.openstreetmap.org/node/3403175959) | 5번 모양 |
+| 숙대입구 | 10 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403175957) | 5번 모양 |
+| 삼각지 | 1 | 아치 | 도로 | 3.50m | [위치](https://www.openstreetmap.org/node/2385324673) | 2번 모양 |
+| 삼각지 | 3 | 아치 | 도로 | 5.50m | [위치](https://www.openstreetmap.org/node/2385324659) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-Samgakji-station-entrance-03-20181126-153626.jpg) |
+| 삼각지 | 4 | 아치 | 도로 | 5.00m | [위치](https://www.openstreetmap.org/node/2385324664) | 3번 모양 |
+| 삼각지 | 5 | 아치 | 도로 | 1.50m | [위치](https://www.openstreetmap.org/node/2385324669) | 6번 모양 |
+| 삼각지 | 8 | 개방 | 계단 | 0.00m | [위치](https://www.openstreetmap.org/node/3193995784) | 7번 모양 |
+| 삼각지 | 9 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/2385324694) | 7번 모양 |
+| 삼각지 | 10 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/2385324697) | 13번 모양 |
+| 삼각지 | 11 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/2385324687) | 13번 모양 |
+| 삼각지 | 12 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/2385324681) | 13번 모양 |
+| 삼각지 | 13 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401297227) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-Samgakji-station-entrance-13-20181126-154242.jpg) |
+| 삼각지 | 14 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401297228) | 13번 모양 |
+| 신용산 | 1 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403175967) | 2번 모양 |
+| 신용산 | 4 | 판형 | 도로 | 5.00m | [위치](https://www.openstreetmap.org/node/3403175964) | 3번 모양 |
+| 신용산 | 6 | 유리 | 도로 | 4.50m | [위치](https://www.openstreetmap.org/node/3403175966) | 5번 모양 |
+| 이촌 | 3 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403175976) | 2번 모양 |
+| 이촌 | 3-1 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/5272944237) | 2번 모양 |
+| 이촌 | 4 | 판형 | 도로 | 1.00m | [위치](https://www.openstreetmap.org/node/3403175978) | 5번 모양 |
+| 총신대입구 | 1 | 판형 | 도로 | 7.50m | [위치](https://www.openstreetmap.org/node/3401296515) | 2번 모양 |
+| 총신대입구 | 13 | 유리 | 도로 | 1.00m | [위치](https://www.openstreetmap.org/node/3401296512) | 11번 모양 |
+| 총신대입구 | 14 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401296514) | 11번 모양 |
+| 사당 | 1 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403175989) | 14번 모양 |
+| 사당 | 2 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403175990) | 14번 모양 |
+| 사당 | 3 | 유리 | 계단 | 1.50m | [위치](https://www.openstreetmap.org/node/3403175991) | 14번 모양 |
+| 사당 | 4 | 유리 | 도로 | 1.00m | [위치](https://www.openstreetmap.org/node/3403175992) | 14번 모양 |
+| 사당 | 5 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403175988) | 14번 모양 |
+| 사당 | 6 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403175987) | 14번 모양 |
+| 사당 | 7 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403175986) | 14번 모양 |
+| 사당 | 8 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403175985) | 14번 모양 |
+| 사당 | 9 | 유리 | 계단 | 4.50m | [위치](https://www.openstreetmap.org/node/3403175982) | 14번 모양 |
+| 사당 | 10 | 유리 | 계단 | 4.12m | [위치](https://www.openstreetmap.org/node/3403175980) | 14번 모양 |
+| 사당 | 11 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403175979) | 14번 모양 |
+| 사당 | 12 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403175981) | 14번 모양 |
+| 사당 | 13 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403175983) | 14번 모양 |
+| 선바위 | 2 | 유리 | 도로 | 1.50m | [위치](https://www.openstreetmap.org/node/3403176398) | 1번 모양 |
+| 선바위 | 3 | 유리 | 도로 | 0.50m | [위치](https://www.openstreetmap.org/node/3403176397) | 1번 모양 |
+| 선바위 | 4 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403176401) | 1번 모양 |
+| 선바위 | 5 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403176400) | 1번 모양 |
+| 선바위 | 6 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403176402) | 1번 모양 |
+| 경마공원 | 1 | 아치 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403176403) | 2번 모양 |
+| 경마공원 | 3 | 아치 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403176406) | 2번 모양 |
+| 경마공원 | 4 | 아치 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403176407) | 2번 모양 |
+| 경마공원 | 5 | 아치 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403176408) | 2번 모양 |
+| 경마공원 | 6 | 아치 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403176405) | 2번 모양 |
+| 대공원 | 1 | 아치 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403176409) | [사진](https://commons.wikimedia.org/wiki/File:Seoul_Line4_Daegongwon_Station.jpg) |
+| 대공원 | 2 | 아치 | 계단 | 0.00m | [위치](https://www.openstreetmap.org/node/3403176411) | 1번 모양 |
+| 대공원 | 3 | 아치 | 계단 | 0.00m | [위치](https://www.openstreetmap.org/node/3403176412) | 1번 모양 |
+| 대공원 | 4 | 유리 | 계단 | 0.00m | [위치](https://www.openstreetmap.org/node/5812750620) | 5번 모양 |
+| 대공원 | 6 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403176410) | 5번 모양 |
+| 과천 | 1 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403176414) | [사진](https://m.blog.naver.com/digmon2001/220197525102) |
+| 과천 | 2 | 판형 | 도로 | 5.00m | [위치](https://www.openstreetmap.org/node/3403176415) | 1번 모양 |
+| 과천 | 3 | 판형 | 도로 | 2.00m | [위치](https://www.openstreetmap.org/node/3403176416) | 1번 모양 |
+| 과천 | 4 | 유리 | 도로 | 0.50m | [위치](https://www.openstreetmap.org/node/3403176417) | 5번 모양 |
+| 과천 | 6 | 아치 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403176420) | [사진](https://m.blog.naver.com/digmon2001/220197525102) |
+| 정부과천청사 | 1 | 아치 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403176423) | 7번 모양 |
+| 정부과천청사 | 2 | 아치 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403176422) | 7번 모양 |
+| 정부과천청사 | 3 | 아치 | 계단 | 0.00m | [위치](https://www.openstreetmap.org/node/3403176426) | 7번 모양 |
+| 정부과천청사 | 4 | 아치 | 계단 | 0.00m | [위치](https://www.openstreetmap.org/node/3403176431) | 7번 모양 |
+| 정부과천청사 | 5 | 아치 | 계단 | 0.00m | [위치](https://www.openstreetmap.org/node/3403176430) | 7번 모양 |
+| 정부과천청사 | 6 | 아치 | 계단 | 0.00m | [위치](https://www.openstreetmap.org/node/3403176429) | 7번 모양 |
+| 정부과천청사 | 7 | 아치 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403176428) | [사진](https://m.blog.naver.com/digmon2001/220811301348) |
+| 정부과천청사 | 10 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403176424) | 11번 모양 |
+| 정부과천청사 | 11 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403176425) | [사진](https://m.blog.naver.com/digmon2001/220811301348) |
+| 인덕원 | 2 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403176433) | 1번 모양 |
+| 인덕원 | 3 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403176434) | 1번 모양 |
+| 인덕원 | 4 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403176435) | 1번 모양 |
+| 인덕원 | 5 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403176436) | 8번 모양 |
+| 인덕원 | 6 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403176437) | 8번 모양 |
+| 인덕원 | 7 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403176438) | 8번 모양 |
+| 평촌 | 1 | 개방 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403188126) | 2번 모양 |
+| 평촌 | 3 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403188123) | [사진](https://m.blog.naver.com/jeon704/223778371279) |
+| 평촌 | 4 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403188124) | 3번 모양 |
+| 범계 | 1 | 유리 | 도로 | 7.28m | [위치](https://www.openstreetmap.org/node/3403188127) | 7번 모양 |
+| 범계 | 2 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403188128) | 7번 모양 |
+| 범계 | 3 | 유리 | 도로 | 8.50m | [위치](https://www.openstreetmap.org/node/3403188129) | 7번 모양 |
+| 범계 | 4-1 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403188131) | 7번 모양 |
+| 범계 | 8 | 유리 | 계단 | 10.59m | [위치](https://www.openstreetmap.org/node/6542203015) | 7번 모양 |
 
 ## 7·8호선에 더한 출구
 
