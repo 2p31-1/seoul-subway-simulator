@@ -62,7 +62,7 @@ import {vendors} from './stations/canopies.ts'
 import {expressFence,gyeonginAprons,gyeonginBed} from './gyeongin-station.ts'
 import {sindorimAprons} from './sindorim.ts'
 import {yongsanAprons} from './han.ts'
-import {buildHall,buildShaft,buried,flight,hallHoles,keepHall,planHall,type Dress,type Hall} from './concourse.ts'
+import {buildHall,buildShaft,buried,flight,hallHoles,hallRise,keepHall,planHall,type Dress,type Hall} from './concourse.ts'
 
 const themes:Record<string,[number,number,number,number]>={
  // tile, trim, lower dado, ceiling
@@ -265,6 +265,7 @@ export class Station {
         const stairs=(st.side>0?[mid]:[near,wall+farWall-near]).map(x=>bankFlight(bank,x,wide))
         this.hall=planHall(st,floor,y,wall,farWall,stairs.map(s=>s.flight),stairs[0])
       }else this.hall=planHall(st,floor,y,wall,farWall,(st.side>0?[low]:[low,wall+farWall-low]).map(x=>flight(st.d-9.5,x,width,y-floor)))
+      this.hall.tall=hallRise(c.line.code,st.stop.code)
     }
     // The other Ui stations with a hall upstairs. At Solbat Park to Hwagye and
     // Sungshin Women's University the gates stand on the platform's own level.

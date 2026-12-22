@@ -142,6 +142,14 @@ test('the way from an exit leads to the hall, and back to the same exit',()=>{
     assert.equal(p.through({...who,wish:{x:-wish.x,z:-wish.z}},()=>true),undefined)
   }
 })
+test('a second storey is left out where the street is too close',()=>{
+  const {plan,tracks}=departure(db,'K3',0,1),course=new Course(plan.line,1,tracks),st=course.stations.find(s=>s.stop.name==='도곡')
+  const kit={material:()=>({}),has:()=>true,ownSign(){},tile:{tile:1.2}}
+  for(const [cover,tall] of [[20,3.2],[5,undefined]]){
+    const {hall}=new Station(course,kit,st,{},null,{});assert.equal(hall.tall,3.2)
+    assert.ok(buried(course,hall,(x,z)=>course.place(st.d,0,hall.y).y+cover));assert.equal(hall.tall,tall)
+  }
+})
 test('colours of halls name real stations once',()=>{
   const seen=new Set(),lines=Object.entries(net)
   for(const {route,ids,...paint} of rows)for(const id of ids){
@@ -153,6 +161,9 @@ test('colours of halls name real stations once',()=>{
       if(k==='pattern'){assert.ok(['cross','grid','check','dash'].includes(v));continue}
       if(k==='lights'){assert.ok(['panel','along','line','spot'].includes(v));continue}
       if(k==='bench'){assert.equal(v,true);continue}
+      if(k==='tall'){assert.ok(v>2&&v<5);continue}
+      if(k==='column'){assert.ok(['round','square'].includes(v));continue}
+      if(k==='shell'){assert.ok(['tile','panel'].includes(v));continue}
       assert.ok(['wall','floor','inlay','post','mate','stripe','ceiling','booth','door','dado'].includes(k));if(k!=='booth'||v!=='none')assert.match(v,/^#[0-9a-f]{6}$/)
     }
   }
