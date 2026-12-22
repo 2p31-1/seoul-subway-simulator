@@ -1153,6 +1153,10 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 }
                 b.face(Mat::SHADOW, d, x, f + 0.036, 2.16, 2.8, 0., 0xffffff, -HALF);
                 for o in [-1., 1.] {
+                    // Between the posts beside a stair, a brace would bar the way up.
+                    if stair_bay && (x - center) * o < 0. {
+                        continue;
+                    }
                     if !hub && !seongsu && !paired {
                         let color = survey.beam.unwrap_or(0x777d83);
                         if survey.brace.unwrap_or_default() && !stair_bay {
