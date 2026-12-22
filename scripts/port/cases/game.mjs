@@ -144,6 +144,7 @@ async function play([name,key,dir,from,mode,seconds,wild,{day,contact,seed=3,veh
     globalThis.window={addEventListener:(type,f)=>(listeners['window '+type]??=[]).push(f)}
     const host={tracks,branch:()=>ask('branch'),back:()=>ask('back'),chart:(line,d)=>ask('chart',d),message(){},help:()=>ask('help'),settings:()=>ask('settings'),
       full:()=>ask('full'),sound:()=>ask('sound'),vehicles:()=>({vehicles:[],now:0}),
+      keep:(sim,look)=>sim?ask('keep',sim===game.sim?-1:sim.elapsed,look.view,look.car,look.sitting):ask('forget'),
       restart:(m,p)=>ask('restart',m,p.start,p.dir,!!p.service)}
     const game=new Game([],plan,mode,{state:'running'},host)
     await game.open()

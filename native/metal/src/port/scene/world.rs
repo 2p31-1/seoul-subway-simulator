@@ -246,7 +246,7 @@ impl RailWorld {
         let workshop = Workshop { course: course.clone(), kit: kit.clone(), net: net.clone(), grounds: grounds.clone(), city: city.clone() };
         let mut out = Self {
             view: View::new(c, mode, aspect),
-            others: OtherTrains::new(other, c, &kit, sink, sim.position, timetable),
+            others: OtherTrains::new(other, c, &kit, sink, [sim.position, sim.elapsed], timetable),
             player,
             lighting: Lighting::default(),
             weather: WeatherEffects::default(),

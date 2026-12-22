@@ -36,6 +36,10 @@ pub(crate) struct Sound {
     prepared: f64,
     /// The earlier classical transfer cues are chosen.
     old_chime: bool,
+    /// Whether announcements are also written.
+    captions: Option<bool>,
+    /// Announcements can be heard.
+    voiced: Option<(u32, bool)>,
     caption: Vec<(Language, String)>,
     /// How the lines went during the last `wait`.
     news: Vec<(u64, Progress)>,
@@ -77,6 +81,8 @@ impl Sound {
             looked: f64::NEG_INFINITY,
             prepared: 0.,
             old_chime: false,
+            captions: None,
+            voiced: None,
             caption: Vec::new(),
             news: Vec::new(),
             record: None,
@@ -123,6 +129,7 @@ impl Sound {
         self.send(Command::Ride(Some(Box::new(mixer))));
         let mut ride = RailAudio::default();
         ride.set_old_chime(self.old_chime);
+        ride.set_captions(self.captions, now);
         self.ride = Some(ride);
         self.voices = 0;
         self.looked = f64::NEG_INFINITY;
@@ -164,6 +171,24 @@ impl Sound {
         if self.prepared != 0. {
             self.prepare();
         }
+    }
+
+    /// Announcements in writing: always, never, or where a voice is missing.
+    pub fn set_captions(&mut self, on: Option<bool>, now: f64) {
+        self.captions = on;
+        if let Some(ride) = &mut self.ride {
+            ride.set_captions(on, now);
+            self.obey();
+        }
+    }
+    /// Whether announcements can be heard, once the system has told.
+    pub fn voiced(&mut self) -> Option<bool> {
+        // The first list may lack a voice which comes with a later one.
+        let lists = self.speech.lists();
+        if self.voiced.is_none_or(|(of, _)| of != lists) {
+            self.voiced = self.speech.voices(false).map(|voices| (lists, announcement::has_voice(&voices)));
+        }
+        self.voiced.map(|(_, any)| any)
     }
 
     /// Render the cues of this game speed on another thread.

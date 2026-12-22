@@ -27,6 +27,28 @@ function localVoice(voices:SpeechSynthesisVoice[],lang:Language,previous?:Speech
   return candidates.sort((a,b)=>score(b)-score(a))[0]??null
 }
 
+// Characters a voice reads in a second at the usual pace, with its pauses.
+const reading={'ko-KR':7.1,'en-US':15.8}
+/** What a line says, in parts of about two rows on a phone, each with the
+ * second of its beginning. Voices do not tell reliably how far they are. */
+export function subtitles(text:string,lang:Language,rate:number){
+  const most=lang==='ko-KR'?44:90
+  const parts:{at:number;text:string}[]=[]
+  let read=0
+  for(const sentence of text.split(/(?<=\.) /)){
+    const last=parts.at(-1)
+    if(last&&last.text.length+1+sentence.length<=most)last.text+=' '+sentence
+    else parts.push({at:read/(reading[lang]*rate),text:sentence})
+    read+=sentence.length+1
+  }
+  return parts
+}
+/** Whether announcements can be heard. The list may be empty at first. */
+export function hasVoice(){
+  const synth=globalThis.speechSynthesis
+  return !!synth&&typeof SpeechSynthesisUtterance!=='undefined'&&!!localVoice(synth.getVoices(),'ko-KR')
+}
+
 // Keep a strong reference to the current utterance. A cancelled utterance
 // can dispatch its end event after a new ride has already started.
 export class StationPA {
@@ -39,11 +61,24 @@ export class StationPA {
   private caption?:HTMLElement
   private captionTimer?:ReturnType<typeof setTimeout>
   private context:AudioContext
+  private shown:{lang:'ko'|'en';text:string;spoken:boolean}[]=[]
+  /** The line being spoken, and the part it has come to. */
+  private spoken?:{lang:'ko'|'en';parts:ReturnType<typeof subtitles>;at:number}
+  private reading?:ReturnType<typeof setTimeout>
+  private wanted?:boolean
   /** Which set of transfer cues plays. */
   tune:TransferTune='original'
   constructor(context:AudioContext){
     this.context=context
     this.synth?.getVoices()
+  }
+  /** Captions along with the voice, none at all, or if undefined only where
+   * a voice is missing. */
+  set captions(on:boolean|undefined){
+    if(on===this.wanted)return
+    this.wanted=on
+    if(on)this.write()
+    else if(on===false||this.shown.some(l=>l.spoken))this.clearCaption()
   }
   setVolume(volume:number){
     if(volume===this.volume)return
@@ -53,9 +88,9 @@ export class StationPA {
   }
   stop(){
     clearTimeout(this.timer)
-    clearTimeout(this.captionTimer)
-    this.caption?.remove()
-    this.caption=undefined
+    clearTimeout(this.reading)
+    this.spoken=undefined
+    this.clearCaption()
     if(this.waiting)this.synth.removeEventListener('voiceschanged',this.waiting)
     this.waiting=undefined
     this.music?.()
@@ -64,13 +99,43 @@ export class StationPA {
     this.active=undefined
     if(speaking)this.synth?.cancel()
   }
-  private showCaption(lang:'ko'|'en',text:string,seconds:number){
+  private clearCaption(){
+    clearTimeout(this.captionTimer)
+    this.caption?.remove()
+    this.caption=undefined
+    this.shown=[]
+  }
+  /** Go through the parts of the spoken line, whether they are shown or not. */
+  private follow(){
+    const line=this.spoken
+    if(!line)return
+    this.write()
+    const {at}=line.parts[line.at],next=line.parts[line.at+1]
+    if(next)this.reading=setTimeout(()=>{line.at++;this.follow()},(next.at-at)*1000)
+  }
+  private write(){
+    const line=this.spoken
+    if(line&&this.wanted)this.showCaption(line.lang,line.parts[line.at].text,60,true)
+  }
+  private showCaption(lang:'ko'|'en',text:string,seconds:number,spoken=false){
     const hud=globalThis.document?.getElementById('heads-up')
-    if(!hud)return
+    if(!hud||this.wanted===false)return
+    // Spoken lines take turns. Without a voice both languages stay.
+    const old=this.shown.filter(l=>!l.spoken)
+    if(old.length<this.shown.length){
+      this.clearCaption()
+      for(const l of old)this.addCaption(hud,l)
+    }
+    this.addCaption(hud,{lang,text,spoken})
+    clearTimeout(this.captionTimer)
+    this.captionTimer=setTimeout(()=>this.clearCaption(),seconds*1000)
+  }
+  private addCaption(hud:HTMLElement,line:StationPA['shown'][number]){
     if(!this.caption){
       const el=document.createElement('div')
       el.className='glass'
-      el.setAttribute('role','status')
+      // Not to be read out over the voice of the station.
+      if(!line.spoken)el.setAttribute('role','status')
       Object.assign(el.style,{position:'absolute',left:'50%',transform:'translateX(-50%)',top:'clamp(98px, 15%, 132px)',
         width:'max-content',maxWidth:'min(78%, 40em)',padding:'8px 14px',textAlign:'center',whiteSpace:'pre-line',
         fontSize:'clamp(12px, 1.2vw, 16px)',lineHeight:'1.5',wordBreak:'keep-all',overflowWrap:'anywhere'})
@@ -80,15 +145,11 @@ export class StationPA {
     // A status region may also be spoken by a screen reader. Don't let
     // English captions inherit the document's Korean language.
     const part=document.createElement('span')
-    part.lang=lang
-    part.textContent=text
+    part.lang=line.lang
+    part.textContent=line.text
     if(this.caption.textContent)this.caption.append('\n')
     this.caption.append(part)
-    clearTimeout(this.captionTimer)
-    this.captionTimer=setTimeout(()=>{
-      this.caption?.remove()
-      this.caption=undefined
-    },seconds*1000)
+    this.shown.push(line)
   }
   private waitForVoice(lang:Language,delay:number,done:()=>void){
     // Some browsers publish installed and network voices in separate
@@ -106,12 +167,13 @@ export class StationPA {
     this.timer=setTimeout(ready,delay)
   }
   say(name:EventName,sim:Simulation,volume:number,rate:number){
-    if(volume<=0){this.stop();return}
+    const silent=volume<=0
+    if(silent&&!this.wanted){this.stop();return}
     const {ko,en,transfer,korail}=bulletin(name,sim,rate)
     if(!ko)return
     this.stop()
-    this.volume=volume
-    if(transfer)this.music=transferMusic(this.context,transferPiece(this.tune,korail,sim.plan.line.code),volume,rate)
+    if(!silent)this.volume=volume
+    if(transfer&&!silent)this.music=transferMusic(this.context,transferPiece(this.tune,korail,sim.plan.line.code),volume,rate)
     const brief=bulletin(name,sim,4)
     const duration=name==='close'?3.6/rate:Math.max(5,9/rate)
     const speak=(lang:Language,wait=true,previous?:SpeechSynthesisVoice)=>{
@@ -140,11 +202,20 @@ export class StationPA {
         if(this.active!==line)return
         started=true
         clearTimeout(this.timer)
+        this.spoken={lang:korean?'ko':'en',parts:subtitles(korean?ko:words,lang,line.rate),at:0}
+        this.follow()
       }
       const finish=(failed:boolean)=>{
         if(this.active!==line)return
         clearTimeout(this.timer)
         this.active=undefined
+        clearTimeout(this.reading)
+        this.spoken=undefined
+        // The next line takes its place, else it goes shortly after.
+        if(this.shown.some(l=>l.spoken)){
+          clearTimeout(this.captionTimer)
+          this.captionTimer=setTimeout(()=>this.clearCaption(),800)
+        }
         if(failed&&!started&&!previous){
           this.timer=setTimeout(()=>speak(lang,false,selected),50)
           return
@@ -169,14 +240,14 @@ export class StationPA {
       }catch{finish(true)}
     }
     const begin=()=>{
-      if(!this.synth||typeof SpeechSynthesisUtterance==='undefined'){
+      if(silent||!this.synth||typeof SpeechSynthesisUtterance==='undefined'){
         this.showCaption('ko',brief.ko,duration)
         if(brief.en)this.showCaption('en',brief.en,duration)
         return
       }
       speak('ko-KR')
     }
-    if(transfer)this.timer=setTimeout(begin,1000*transferLead(rate))
+    if(transfer&&!silent)this.timer=setTimeout(begin,1000*transferLead(rate))
     else begin()
   }
 }

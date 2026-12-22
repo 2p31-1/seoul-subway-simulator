@@ -114,6 +114,7 @@ pub struct Traffic {
     inner: Vec<bool>,
     cars: usize,
     car_length: f64,
+    /// Time of the trip up to which the trains have moved.
     previous: f64,
     trajectory: Option<usize>,
     pub other: Shown,
@@ -126,10 +127,11 @@ pub struct Traffic {
     timetable: Option<[Vec<Vec<Call>>; 2]>,
 }
 impl Traffic {
-    /// `start` is where the player boards. `timetable` holds the
+    /// `start` is where the player boards, `elapsed` the time of a trip that
+    /// is gone on with: it has not left these trains behind. `timetable` holds the
     /// opposite-direction runs of a free run on a line with a timetable, by
     /// service day (weekday, holiday): see `free_timetable`.
-    pub fn new(c: &Course, start: f64, timetable: Option<[Vec<Vec<Call>>; 2]>) -> Self {
+    pub fn new(c: &Course, start: f64, elapsed: f64, timetable: Option<[Vec<Vec<Call>>; 2]>) -> Self {
         let service = c.track.service.as_deref();
         let mut trains = vec![];
         // A free run follows the timetable at the environment clock. A line
@@ -153,7 +155,7 @@ impl Traffic {
             inner: guil_limits(c).zip(service).map_or(vec![], |(g, s)| inner_pair(c, &g, s)),
             cars: spec.count as usize,
             car_length: spec.length,
-            previous: 0.,
+            previous: elapsed,
             trajectory: None,
             other: Shown::default(),
             passing: Shown::default(),
@@ -401,7 +403,7 @@ mod tests {
                 // A free run that keeps to the timetable at this clock.
                 let clock = q["clock"].some().map(|v| v.num());
                 let timetable = clock.and_then(|_| free_timetable(&plan, &c, &net, |f| Some(file(f))));
-                let mut traffic = Traffic::new(&c, q["start"].num(), timetable);
+                let mut traffic = Traffic::new(&c, q["start"].num(), 0., timetable);
                 let tick = |t: &[f64]| {
                     traffic.update(&c, t[0], t[1], clock.map(|clock| clock + t[1]));
                     met.set(met.get() + traffic.other.cars.len());

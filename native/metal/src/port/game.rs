@@ -12,6 +12,7 @@ use crate::scene::materials::LightMode;
 use crate::scene::world::view::Mode as View;
 use crate::seoul::driving_keys::{NotchAction, NotchHold, next_notch};
 use crate::seoul::environment::{Preferences, environment_key, environmental_start};
+use crate::simulation::saved::{Look, Saved, Unfit};
 use crate::simulation::{AtTerminal, EventName, Mode, Phase, Reverser, Simulation};
 use crate::train::handle_layout::handle_layout;
 use std::borrow::Cow;
@@ -290,6 +291,10 @@ pub enum Effect {
     /// Show the network map at this distance along the line.
     Chart(f64),
     Restart(Mode, Arc<Journey>),
+    /// Keep this moment, or the present one, to go on from it later.
+    Keep(Look, Option<Box<Simulation>>),
+    /// There is nothing to go on with any more.
+    Forget,
     Back,
     Help,
     Settings,
@@ -336,6 +341,10 @@ pub struct Game {
     pub after: f64,
     settings_key: String,
     time_key: (String, Option<LightMode>),
+    /// When this moment was kept last.
+    kept: f64,
+    /// What a trip that is gone on with looks at first.
+    look: Option<Look>,
 }
 fn time_key(p: &Preferences) -> (String, Option<LightMode>) {
     (p.time.clone(), p.light)
@@ -372,7 +381,16 @@ impl Game {
             unloading: 0.,
             past: VecDeque::new(),
             after: 0.,
+            kept: 0.,
+            look: None,
         })
+    }
+    /// Begin where the saved trip was cut short, standing still. `clock` tells
+    /// which time of day is set, as in the saved trip.
+    pub fn resume_from(&mut self, saved: &Saved, clock: &str, wall: f64) -> Result<(), Unfit> {
+        self.sim.resume(saved, clock, &self.preferences, wall)?;
+        self.look = Some(saved.look);
+        Ok(())
     }
     /// The view a trip starts with.
     pub fn first_view(mode: Mode) -> View {
@@ -391,6 +409,22 @@ impl Game {
         self.last = now;
         self.effects.extend([Effect::ResetFps, Effect::Refresh, Effect::Branch]);
         self.frame(scene, now);
+        let Some(look) = self.look else { return self.keep(scene) };
+        self.view(scene, look.view);
+        if matches!(look.view, View::Passenger | View::Window) {
+            scene.passenger_choice(&self.sim, look.car, look.sitting);
+            self.show_view(scene);
+        }
+        self.pause(scene, false);
+        scene.render(&self.sim, &self.preferences, now, 0.);
+    }
+    /// The app may be gone at any time without a word.
+    fn keep(&mut self, scene: &impl Scene) {
+        if self.sim.derailment.is_some() || self.sim.phase == Phase::End || matches!(self.stage, Stage::Loading | Stage::Finish) {
+            return;
+        }
+        self.kept = self.last;
+        self.effects.push(Effect::Keep(Look { view: scene.mode(), car: scene.car(), sitting: scene.sitting() }, None));
     }
     /// What to do since the last call.
     pub fn effects(&mut self) -> std::vec::Drain<'_, Effect> {
@@ -471,6 +505,8 @@ impl Game {
         }
         if self.sim.phase == Phase::End {
             self.pause(scene, true);
+        } else if now - self.kept >= 5000. {
+            self.keep(scene);
         }
     }
     /// Pass on what happened in the simulation.
@@ -485,12 +521,22 @@ impl Game {
                     scene.switch_to(&self.sim, View::Exterior);
                     let view = Effect::View { mode: View::Exterior, car: 0, sitting: false };
                     self.effects.extend([view, Effect::Incident { end: false }, Effect::Refresh]);
+                    // Do not come back to the wreck.
+                    if let Some(to) = self.before(self.sim.elapsed) {
+                        let mut to = self.past[to].clone();
+                        to.notch = 0;
+                        let look = Look { view: View::Cab, car: 0, sitting: false };
+                        self.effects.push(Effect::Keep(look, Some(to.into())));
+                    }
                 }
                 EventName::Arrival | EventName::Lock | EventName::Miss => {
                     self.hold.release();
                     self.effects.push(Effect::ReleaseTouch);
                 }
                 _ => (),
+            }
+            if matches!(name, EventName::Arrival | EventName::Depart) {
+                self.kept = f64::NEG_INFINITY;
             }
             self.effects.push(Effect::Event(name, at));
         }
@@ -508,12 +554,16 @@ impl Game {
         }
         self.past.push_back(s.clone());
     }
+    /// Where in `past` to go back to from a derailment that began then.
+    fn before(&self, began: f64) -> Option<usize> {
+        // Early enough to brake, and before the warning if there was one.
+        let to = self.past.iter().rposition(|p| began - p.elapsed >= 9. && p.derail_risk < 0.05).unwrap_or(0);
+        (to < self.past.len()).then_some(to)
+    }
     /// Take the controls again some seconds before the derailment.
     fn rewind(&mut self, scene: &mut impl Scene) {
         let Some(at) = self.sim.derailment.map(|d| d.began) else { return };
-        // Early enough to brake, and before the warning if there was one.
-        let to = self.past.iter().rposition(|p| at - p.elapsed >= 9. && p.derail_risk < 0.05).unwrap_or(0);
-        self.past.truncate(to + 1);
+        self.past.truncate(self.before(at).map_or(0, |to| to + 1));
         let Some(to) = self.past.pop_back() else {
             // Nothing to go back to so soon after the departure.
             return self.effects.push(Effect::Restart(self.sim.mode, self.sim.plan.clone()));
@@ -692,20 +742,23 @@ impl Game {
         let s = &mut self.sim;
         match action {
             Action::Pause | Action::Resume => return self.toggle_pause(scene),
-            Action::Exit => return self.effects.push(Effect::Back),
+            Action::Exit => return self.effects.extend([Effect::Forget, Effect::Back]),
             Action::Chart => {
                 if self.stage == Stage::On {
                     let at = s.course.chainage(s.position);
                     self.stage = Stage::Chart;
                     self.clear_input(scene);
-                    self.effects.extend([Effect::Mix, Effect::Chart(at)]);
+                    self.effects.push(Effect::Mix);
+                    self.keep(scene);
+                    self.effects.push(Effect::Chart(at));
                 }
                 return;
             }
             Action::Line => {
                 self.stage = Stage::Route;
                 self.clear_input(scene);
-                return self.effects.extend([Effect::Route, Effect::Mix]);
+                self.effects.extend([Effect::Route, Effect::Mix]);
+                return self.keep(scene);
             }
             Action::RouteClose => return self.resume(),
             Action::Restart => return self.effects.push(Effect::Restart(s.mode, s.plan.clone())),
@@ -989,6 +1042,11 @@ impl Game {
         if end {
             self.effects.push(Effect::Branch);
         }
+        if end && self.sim.derailment.is_none() {
+            self.effects.push(Effect::Forget);
+        } else {
+            self.keep(scene);
+        }
     }
     pub fn auto_pause(&mut self, scene: &mut impl Scene) {
         if self.stage == Stage::On {
@@ -1036,6 +1094,7 @@ impl Game {
             self.effects.push(Effect::Pause { end: self.stage == Stage::Finish });
         }
         self.effects.push(Effect::Mix);
+        self.keep(scene);
     }
 }
 
@@ -1285,6 +1344,11 @@ mod tests {
                 let mode = if mode == Mode::Ride { "ride" } else { "drive" };
                 vec!["restart".into(), mode.into(), plan.start.into(), plan.dir.into(), plan.service.is_some().into()]
             }
+            Effect::Keep(look, sim) => {
+                let at = sim.map_or(-1., |s| s.elapsed);
+                vec!["keep".into(), at.into(), view_name(look.view), look.car.into(), look.sitting.into()]
+            }
+            Effect::Forget => vec!["forget".into()],
             Effect::Back => vec!["back".into()],
             Effect::Help => vec!["help".into()],
             Effect::Settings => vec!["settings".into()],

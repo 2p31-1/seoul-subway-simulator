@@ -16,6 +16,8 @@ import {MapView} from './map.ts'
 import {installGuide,standalone} from './install.ts'
 import {enterFullscreen,leaveFullscreen} from './fullscreen.ts'
 import {touchScreen} from '../touch-hud.ts'
+import {hasVoice} from './announcement.ts'
+import * as store from './saved.ts'
 
 async function init(){
   const db:Database=await (await fetch('./data/seoul.json')).json()
@@ -70,6 +72,10 @@ async function init(){
             <button id="locate" title="출발역으로 이동">${icon('LocateFixed')}</button>
             <button id="fit" title="선택 노선 전체 보기">${icon('Scan')}</button>
           </div>
+          <div id="saved" hidden>
+            <button id="go-on">${icon('Play',22)}<span><b>계속하기</b><time></time><small></small></span></button>
+            <button id="forget" aria-label="저장한 운행 지우기" title="저장한 운행 지우기">${icon('X',18)}</button>
+          </div>
           <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>
         </div>
       </div>
@@ -86,6 +92,14 @@ async function init(){
   // choose() will still reverse at a terminus and on the Eungam loop.
   const selectStop=(k:string,i:number)=>choose(k,i,k[1]===key[1]?dir:1)
   const map=new MapView($('#s-map'),net,selectStop)
+  let saved=store.kept(net)
+  function showSaved(){
+    $('#saved').hidden=!saved||!!game?.onMap
+    if(!saved)return
+    $('#saved small').textContent=net[saved.key].name+' '+saved.bound+' · '+store.place(saved)
+    $('#saved time').textContent=store.when(saved.saved,Date.now())
+  }
+  showSaved()
   const startTime=$<HTMLInputElement>('#start-time')
   const startLive=$<HTMLButtonElement>('#start-live')
   const preset=()=>prefs.time||({real:'',day:'12:00',dusk:'18:00',night:'22:00'})[prefs.light]
@@ -266,6 +280,7 @@ async function init(){
         <label title="마우스를 움직여 시선을 돌립니다 (Y)">마우스 따라보기 · Y<input id="env-mouseLook" role="switch" type="checkbox" ${prefs.mouseLook?'checked':''}></label>
         <label>제동 보조<input id="env-assist" role="switch" type="checkbox" ${prefs.assist?'checked':''}></label>
         <label title="2000년대 운영사별 환승곡: 5~8호선 비발디, 그 밖의 노선 모차르트">옛 환승 음악<input id="env-oldChime" role="switch" type="checkbox" ${prefs.oldChime?'checked':''}></label>
+        <label title="차내와 승강장의 안내방송을 글로도 보여 줍니다">자막<input id="env-captions" role="switch" type="checkbox" ${prefs.captions??!hasVoice()?'checked':''}></label>
         <label title="탈선할 때 승객의 비명과 웅성거림을 끄고 충돌음을 줄입니다">탈선 음향 줄이기<input id="env-quietDerail" role="switch" type="checkbox" ${prefs.quietDerail?'checked':''}></label>
         ${touchScreen()?`<label>왼손 배치<input id="env-lefty" role="switch" type="checkbox" ${prefs.lefty?'checked':''}></label>`:''}
       </div><div class="env-row env-bottom">
@@ -295,8 +310,8 @@ async function init(){
       apply()
     }
     quality.onchange=()=>{prefs.quality=quality.value as Preferences['quality'];apply()}
-    for(const key of [...layers.map(([k])=>k),'assist','fps','mouseLook','lefty','oldChime','quietDerail'] as const){
-      const toggle=$<HTMLInputElement>((key==='assist'||key==='fps'||key==='mouseLook'||key==='lefty'||key==='oldChime'||key==='quietDerail'?'#env-':'#')+key,dialog)
+    for(const key of [...layers.map(([k])=>k),'assist','fps','mouseLook','lefty','oldChime','quietDerail','captions'] as const){
+      const toggle=$<HTMLInputElement>((key==='assist'||key==='fps'||key==='mouseLook'||key==='lefty'||key==='oldChime'||key==='quietDerail'||key==='captions'?'#env-':'#')+key,dialog)
       if(!toggle)continue
       toggle.onchange=()=>{prefs[key]=toggle.checked;apply()}
     }
@@ -314,13 +329,15 @@ async function init(){
   function visible(inGame:boolean){
     $('#seoul').hidden=inGame;$('#game').hidden=!inGame
     $('#loading').hidden=true;$('#resume').hidden=!game?.onMap||inGame
+    // It may have been kept or forgotten since, also by another window.
+    if(!inGame){saved=store.kept(net);showSaved()}
   }
   function back(){
     leaveFullscreen()
     request++;game?.dispose();game=undefined;visible(false);map.select(key,index)
   }
   function resume(){if(game?.onMap){visible(true);game.fromMap()}}
-  async function play(mode:Mode,k=key,i=index,d=dir,b:Booking|undefined=undefined,previous?:Simulation){
+  async function play(mode:Mode,k=key,i=index,d=dir,b:Booking|undefined=undefined,previous?:Simulation,from?:store.Saved){
     enterFullscreen()
     const token=++request
     const audio=game?.audioContext??(window.AudioContext?new AudioContext():undefined)
@@ -358,6 +375,8 @@ async function init(){
           if(end)$('#pause-layer .resume-stats').after(box)
           else $('#heads-up').append(box)
         },
+        saved:from,
+        keep:(sim,look)=>sim?store.keep(store.write(sim,{key:k,index:i,dir:d,vehicle,booking:b},look,prefs.time+prefs.light,Date.now())):store.forget(),
         tracks,back,help,settings,sound,vehicles:()=>({vehicles:[],now:0}),
         full:()=>void(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()),
         message:t=>$('#loading span').textContent=t,
@@ -375,8 +394,30 @@ async function init(){
       if(token!==request)return
       console.error(error)
       if(!game)void audio?.close()
-      back();toast('3D 장면을 불러오지 못했습니다. WebGL 2 지원 여부를 확인하세요.',6000)
+      if(error instanceof store.Unfit)store.forget()
+      back();toast(error instanceof store.Unfit?lost:'3D 장면을 불러오지 못했습니다. WebGL 2 지원 여부를 확인하세요.',6000)
     }
+  }
+  const lost='저장한 운행을 이어 갈 수 없습니다.'
+  $('#go-on').onclick=async()=>{
+    // Another window may have gone further.
+    const from=saved=store.kept(net)
+    if(!from){showSaved();toast(lost);return}
+    let b:Booking|undefined
+    try{b=await store.findBooking(from)}catch(error){
+      if(error instanceof store.Unfit){store.forget();saved=undefined;showSaved();toast(lost)}
+      else toast('시간표를 불러오지 못했습니다. 연결을 확인하고 다시 누르세요.')
+      return
+    }
+    vehicle=lineOneCars.find(n=>n===from.vehicle)??vehicle
+    carChoice.value=vehicle
+    choose(from.key,from.index,from.dir)
+    if(b)showBooking(b)
+    void play(from.sim.mode,key,index,dir,b,undefined,from)
+  }
+  $('#forget').onclick=()=>{
+    store.forget();saved=undefined;showSaved();map.select(key,index,false)
+    toast('저장한 운행을 지웠습니다.')
   }
   $('#ride').onclick=()=>void play('ride',key,index,dir,booking)
   $('#drive').onclick=()=>void play('drive',key,index,dir,booking)
@@ -390,6 +431,7 @@ async function init(){
     else game?.key(e)
   }
   document.onvisibilitychange=()=>{if(document.hidden)game?.autoPause()}
+  window.onpagehide=()=>game?.autoPause()
   installGuide(true)
 }
 void init().catch(error=>{console.error(error);$('#app').textContent='노선을 불러오지 못했습니다. 새로고침해 주세요.'})

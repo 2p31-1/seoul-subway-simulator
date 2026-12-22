@@ -77,6 +77,8 @@ export class RailAudio {
     this.line = line
     if(context&&line.code?.startsWith('K'))this.pa=new StationPA(context)
   }
+  /** Whether announcements are also written, see StationPA. */
+  set captions(on:boolean | undefined) { if (this.pa) this.pa.captions = on }
   get ready() { return !!this.connected }
   /** Earlier classical transfer cues, from the next announcement. */
   set oldChime(on:boolean) { if (this.pa) this.pa.tune = on ? 'classic' : 'original' }
