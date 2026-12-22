@@ -2,6 +2,7 @@ import type {Line,Stop} from '../lines.ts'
 import type {Platform} from '../course.ts'
 import {displayLine} from '../identity.ts'
 import {readings} from './signReadings.ts'
+import {doorHead} from './stations/door-heads.ts'
 
 type Ctx=CanvasRenderingContext2D
 const blue='#07559d',ink='#181f26',white='#fcfcf8',yellow='#ffd327'
@@ -653,11 +654,40 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
   }
   // Fixed addresses stay on the panel when the service is express or turns
   // short. The screen-door header is viewed from inside the platform.
+  // White names on a slate band, over every platform door of Line 6 and the
+  // later doors of Line 5. Line 6 has no roundels, only a small orange mark.
+  function slateHeader(p:Ctx,ground:number,side:number,prev?:Stop,next?:Stop){
+    const six=line.code==='K6',faint='#b4b8be'
+    p.fillStyle='#'+ground.toString(16).padStart(6,'0');p.fillRect(0,0,768,128)
+    const caption=(stop:Stop,x:number,big:boolean,hue:string)=>{
+      const size=big?35:23,width=big?150:84,half=Math.min(width,[...stop.name].length*size*.96)/2
+      if(!six)badge(p,x-half-(big?28:17),big?54:58,big?21:13,stop.code,color)
+      label(p,stop.name,x,big?54:58,size,width,hue)
+      if(six){
+        if(big)label(p,stop.code,x+half+17,44,14,30,hue,500)
+        label(p,english(stop),x,big?82:77,big?17:12,big?150:96,hue,500)
+        label(p,stationReading(stop).split(' ')[0],x,big?101:91,big?13:10,big?140:90,hue,500)
+      }else{
+        const at=x+half+(big?48:38)
+        label(p,english(stop),at,big?46:53,big?14:10,big?84:62,hue,500)
+        label(p,stationReading(stop),at,big?64:65,big?11:8,big?84:62,hue,500)
+      }
+    }
+    caption(s,six?384:372,true,white)
+    if(prev)caption(prev,384-side*(six?250:285)-(six?0:16),false,faint)
+    if(next)caption(next,384+side*(six?250:285)-(six?0:16),false,white)
+    if(!next)return
+    if(!six)return horizontal(p,384+side*(side>0?152:140),57,side,25,white)
+    p.save();p.translate(384+side*186,58);p.scale(side,1)
+    p.fillStyle='#eba03a';p.fill(new Path2D('M-8 -9L8 0L-8 9Z'));p.restore()
+  }
   function metroHeader(p:Ctx,side:number,prev?:Stop,next?:Stop){
+    const strip=doorHead(line.code,s.code)
+    if(strip?.band!==undefined)return slateHeader(p,strip.band,side,prev,next)
     const stripe=/^K[5-8]/.test(line.code)?0:117
     const tone=jayang?'#697623':color
     p.fillStyle='#f4f4f2';p.fillRect(0,0,768,128)
-    p.fillStyle=tone;p.fillRect(0,stripe,768,11)
+    if(strip?.stripe!==false){p.fillStyle=tone;p.fillRect(0,stripe,768,11)}
     const y=stripe===0?69:59
     badge(p,274,y,jayang?22:20,s.code,tone)
     if(jayang){

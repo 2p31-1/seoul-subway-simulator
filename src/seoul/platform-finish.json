@@ -7,6 +7,8 @@
 {"route":"K5","ids":["510"],"clad":"steel"},
 {"route":"K5","ids":["510","533","535","548","553"],"row":1},
 {"route":"K5","ids":["533","535"],"radius":0.72},
+{"route":"K5","ids":["535"],"floor":"small"},
+{"route":"K5M","ids":["P554"],"floor":"small"},
 {"route":"K6","ids":["630"],"radius":0.72},
 {"route":"K6","ids":["610","623","625","627","629","630","637","642","647"],"row":1},
 {"route":"K5","ids":["548"],"posts":"none"},
