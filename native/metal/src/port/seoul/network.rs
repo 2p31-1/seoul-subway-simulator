@@ -501,8 +501,10 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
         // Phases 1 and 2 of Line 9 were built for eight cars. Station drawings
         // (KONEPS 20240909598, file 15: A-411, 501, 711 and 803) dimension
         // 165 m, centred on the stop. Phase 3 is fitted out for six cars only.
-        // Gaehwa's platform is offset from its stop, see platform_reach.
-        let eight_cars = nine && code.parse::<u32>().is_ok_and(|n| (903..=930).contains(&n));
+        // Gaehwa's platform is offset from its stop, see platform_reach. Both
+        // operators' gates at Gimpo Airport run from X00 to X22, 22 bays of
+        // 7.5 m (A-102 and A-103).
+        let eight_cars = gimpo || nine && code.parse::<u32>().is_ok_and(|n| (903..=930).contains(&n));
         let eungbong = on_river("K115");
         let platform_length = if seobinggo {
             Some(206.)
@@ -512,8 +514,6 @@ fn track(line: &Line, dir: Dir, legs: &Legs, sections: &HashMap<&str, &str>, wor
             Some(240.)
         } else if oksu {
             Some(220.)
-        } else if gimpo {
-            Some(200.)
         } else if eight_cars {
             Some(165.)
         } else {

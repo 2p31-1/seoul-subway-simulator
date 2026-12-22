@@ -277,9 +277,11 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     // Phases 1 and 2 of Line 9 were built for eight cars. Station drawings
     // (KONEPS 20240909598, file 15: A-411, 501, 711 and 803) dimension
     // 165 m, centred on the stop. Phase 3 is fitted out for six cars only.
-    // Gaehwa's platform is offset from its stop, see platformReach.
-    const eightCars=nine&&+labels[j].code>=903&&+labels[j].code<=930
-    const platformLength=seobinggo?206:wangsimni?230:eungbong?240:oksu?220:gimpo?200:eightCars?165:undefined
+    // Gaehwa's platform is offset from its stop, see platformReach. Both
+    // operators' gates at Gimpo Airport run from X00 to X22, 22 bays of
+    // 7.5 m (A-102 and A-103).
+    const eightCars=gimpo||nine&&+labels[j].code>=903&&+labels[j].code<=930
+    const platformLength=seobinggo?206:wangsimni?230:eungbong?240:oksu?220:eightCars?165:undefined
     if(jangam||dobongsan||terminal||gimpo)siding=undefined
     // Yongsan 3/4 and 5/6 face outwards from their respective track
     // pairs. Platforms 2–3 and 4–5 share islands, 6 has its own side.

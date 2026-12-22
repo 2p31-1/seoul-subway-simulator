@@ -16,7 +16,9 @@ use std::sync::Arc;
 // B3/B4 wayfinding and column finishes: https://www.youtube.com/watch?v=3AtYkI4Ha9A&t=25s
 // Transverse coordinates from the Line 9 centre towards AREX, in metres.
 // The doors face the same island in both basements. The unused platform
-// and siding north of Line 9 exist only on B3. Fixtures are schematic.
+// and siding north of Line 9 exist only on B3. Lift and escalator centres
+// are read off the column grid (X11 is the station centre, 7.5 m a bay).
+// The remaining fixtures are schematic.
 const SPAN: f64 = 21.25;
 const SPARE: f64 = -11.35;
 
@@ -138,7 +140,7 @@ pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: 
     let ceiling = f + (if upper { 4.27 } else { 3.16 });
     let left = if upper { SPARE - 2.51 } else { -2.55 };
     let right = SPAN + 2.55;
-    let escalators: Vec<f64> = [-30., 29., 57.].into_iter().filter(|t: &f64| t.abs() + 8. <= st.half).collect();
+    let escalators: Vec<f64> = [-34., 26., 55.5].into_iter().filter(|t: &f64| t.abs() + 8. <= st.half).collect();
     let strip = |material: Mat, u: f64, v: f64, y: f64, color: u32, start: f64, end: f64| {
         b.sweep(material, start, end, &[P(x(u), y), P(x(v), y)], color, 1.67, 1.8);
     };
@@ -419,7 +421,7 @@ pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: 
     let limit = js::floor((st.half - 4.) / 7.5);
     for i in js::range(-limit, limit + 1.) {
         let east = i * 7.5;
-        if js::abs(east + 49.) < 4. || escalators.iter().any(|&c| js::abs(c - east) < 8.) {
+        if js::abs(east + 56.25) < 4. || escalators.iter().any(|&c| js::abs(c - east) < 8.) {
             continue;
         }
         for o in [-1., 1.] {
@@ -467,7 +469,7 @@ pub fn gimpo_transfer(b: &Batch, st: &Platform, labels: &Signs, f: f64, leaves: 
             }
         }
     }
-    let lift = at(-49.);
+    let lift = at(-56.25);
     b.box_(Mat::STEEL, lift, x(mid), 0.5 * (f + ceiling), 5.23, ceiling - f, 4.97, GREY);
     for o in [-1., 1.] {
         b.box_(Mat::GLASS, lift, x(mid + o * 2.63), f + 1.2, 0.052, 2.32, 4.4, 0x5d737e);

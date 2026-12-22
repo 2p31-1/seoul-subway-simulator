@@ -12,7 +12,9 @@ import type {signs} from './signs.ts'
 // B3/B4 wayfinding and column finishes: https://www.youtube.com/watch?v=3AtYkI4Ha9A&t=25s
 // Transverse coordinates from the Line 9 centre towards AREX, in metres.
 // The doors face the same island in both basements. The unused platform
-// and siding north of Line 9 exist only on B3. Fixtures are schematic.
+// and siding north of Line 9 exist only on B3. Lift and escalator centres
+// are read off the column grid (X11 is the station centre, 7.5 m a bay).
+// The remaining fixtures are schematic.
 const span=21.25,spare=-11.35
 const gold=0xb89d64,blue=0x008ac1,ivory=0xe9e6db,grey=0x91979a
 type Labels=ReturnType<typeof signs>
@@ -74,7 +76,7 @@ export function gimpoTransfer(b:Batch,st:Platform,labels:Labels,f:number,leaves:
   const arex=platformDetails('Ke','A05',upper?-1:1)
   const roof=5.82,ceiling=f+(upper?4.27:3.16)
   const left=upper?spare-2.51:-2.55,right=span+2.55
-  const escalators=[-30,29,57].filter(t=>Math.abs(t)+8<=st.half)
+  const escalators=[-34,26,55.5].filter(t=>Math.abs(t)+8<=st.half)
   const strip=(material:string,u:number,v:number,y:number,color:number,start=a,end=z)=>{
     b.sweep(material,start,end,[[x(u),y],[x(v),y]],color,1.67,1.8)
   }
@@ -214,7 +216,7 @@ export function gimpoTransfer(b:Batch,st:Platform,labels:Labels,f:number,leaves:
   // and the individual granite stools outside the lift and stair openings.
   for(let i=-Math.floor((st.half-4)/7.5);i<=Math.floor((st.half-4)/7.5);i++){
     const east=i*7.5
-    if(Math.abs(east+49)<4||escalators.some(c=>Math.abs(c-east)<8))continue
+    if(Math.abs(east+56.25)<4||escalators.some(c=>Math.abs(c-east)<8))continue
     for(const o of [-1,1]){
       const u=x(mid+o*2.14)
       b.box('base',at(east),u,ceiling-.033,3.54,.066,.358,grey)
@@ -246,7 +248,7 @@ export function gimpoTransfer(b:Batch,st:Platform,labels:Labels,f:number,leaves:
       if(upper)b.box('steel',d,x(u),f+.48,.125,.96,13.9,0xa8aaaa)
     }
   }
-  const lift=at(-49)
+  const lift=at(-56.25)
   b.box('steel',lift,x(mid),.5*(f+ceiling),5.23,ceiling-f,4.97,grey)
   for(const o of [-1,1]){
     b.box('glass',lift,x(mid+o*2.63),f+1.2,.052,2.32,4.4,0x5d737e)

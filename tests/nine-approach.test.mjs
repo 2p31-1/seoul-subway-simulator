@@ -16,7 +16,7 @@ test('Gimpo has single rectangular approaches, with no second road running into 
   for(const key of ['K9','K9X','Ke'])for(const dir of [1,-1]){
     const course=run(key,dir)
     const station=course.stations.find(s=>s.stop.name==='김포공항')
-    assert.equal(station.half,100)
+    assert.equal(station.half,82.5)
     for(const delta of [-335,-101,101,335]){
       const p=station.d+delta
       assert.equal(isTube(course,p),true)
