@@ -1578,9 +1578,8 @@ impl Interface {
         self.place(Act::Volume).is_some_and(|i| {
             let n = &self.tree.nodes[i];
             let ([l, t, _, h], [left, _, w, _]) = (n.area(), n.content_area());
-            // It is found from the whole point on in which it begins.
             let (across, down) = (l + left + (w - 16.) * self.prefs.volume, t + h / 2. - 8.);
-            (across.floor()..across + 16.).contains(&x) && (down.floor()..down + 16.).contains(&y)
+            crate::core::paint::under([across, down, 16., 16.], x, y)
         })
     }
     fn volume(&mut self, x: f32) {
@@ -1735,8 +1734,7 @@ impl Interface {
     /// Whether a point is on the switch at the end of its row.
     fn on_switch(&self, row: usize, [x, y]: [f32; 2]) -> bool {
         self.tree.nodes[row].children.last().is_some_and(|&c| {
-            let [l, t, w, h] = self.tree.nodes[c].area();
-            x >= l && y >= t && x < l + w && y < t + h
+            crate::core::paint::under(self.tree.nodes[c].area(), x, y)
         })
     }
     /// The action of the list which contains a node.
@@ -1756,13 +1754,7 @@ impl Interface {
     /// The innermost box under a point which is in the box `i`.
     fn deepest(&self, mut i: usize, [x, y]: [f32; 2]) -> usize {
         loop {
-            let here = |&&c: &&usize| {
-                let n = &self.tree.nodes[c];
-                let [l, t, w, h] = n.area();
-                // Chrome finds a text from one point before it.
-                let before = if matches!(n.content, Content::Text(_)) { 1. } else { 0. };
-                x >= l - before && y >= t - before && x < l + w && y < t + h
-            };
+            let here = |&&c: &&usize| crate::core::paint::under(self.tree.nodes[c].area(), x, y);
             match self.tree.nodes[i].children.iter().rev().find(here) {
                 Some(&c) => i = c,
                 None => return i,

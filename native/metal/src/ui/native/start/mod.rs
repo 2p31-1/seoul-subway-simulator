@@ -298,6 +298,9 @@ fn panel(ui: &mut Ui<Act>, s: &Start, space: &Space) {
         let wide = if small { (inner * 0.09).min(37.) } else { inner * 0.09 };
         let mut style = MIDDLE.square(wide).round(99.).fill(tint).margin(-2. * h, 0., 2. * h, 0.);
         style.shadow[0] = Shadow::rim(1., css("#ffffff30"));
+        if small {
+            style.reach = [6., 1.];
+        }
         if r.group() == route.group() {
             style.outline = Some((2., 3., WHITE));
         }
