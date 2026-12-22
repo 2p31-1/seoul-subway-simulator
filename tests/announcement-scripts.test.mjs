@@ -23,7 +23,7 @@ function trip(code,name,changes={}){
   const stop=plan.line.stops.find(s=>s.name===name)
   assert.ok(stop,code+' '+name)
   const current={},target={stop}
-  return {plan,target,current,course:{dir:1,doorSide:()=>1},calls:[current,target],...changes}
+  return {plan,target,current,course:{dir:1,doorSide:()=>1,stations:[]},calls:[current,target],...changes}
 }
 function arrival(code,name,terminal=false){
   const sim=trip(code,name)
@@ -132,13 +132,14 @@ test('every supported line produces bilingual normal and fast station messages',
   for(const code of Object.keys(routes)){
     const {plan}=departure(db,code,0,1)
     const calls=plan.line.stops.map(stop=>({stop}))
-    const sim={plan,course:{dir:1,doorSide:()=>-1},calls,final:calls.at(-1)}
+    const sim={plan,course:{dir:1,doorSide:()=>-1,stations:calls},calls,final:calls.at(-1)}
     for(const target of calls)for(const rate of [1,2,4]){
       const {ko,en}=bulletin('approach',{...sim,target},rate)
       assert.ok(ko.includes(target.stop.name)&&en,code+' '+ko)
       assert.doesNotMatch(ko+en,/undefined|역역|NaN/)
       const departure=bulletin('depart',{...sim,target,current:calls[0],final:target},rate)
-      assert.match(departure.en,/[a-z]/i,code+' '+departure.ko)
+      // Trains around Line 2 say nothing, and GTX-A only speaks Korean.
+      if(!['K2','Ko','KoS'].includes(code))assert.match(departure.en,/[a-z]/i,code+' '+departure.ko)
       assert.doesNotMatch(en+' '+departure.en,/\p{Script=Hangul}|undefined|(?:Nat|Int)['’]l|\bUniv\./u)
     }
   }
@@ -156,4 +157,23 @@ test('operator wording of departures, transfers and terminals follows the 2023�
     assert.match(rail.ko,/빠르고 편안한 KTX를 이용하실 고객께서는 이번 역에서 내리시기 바랍니다/)
     assert.match(rail.en,/You can transfer to the fast and convenient K T X\./)
   }
+})
+test('the first departure greets, names what lies on the way and lists the stops of an express',()=>{
+  const at=(code,from,dir=1)=>{
+    const {plan,tracks}=departure(db,code,db[code].stops.findIndex(s=>s[1]===from),dir)
+    return bulletin('depart',new Simulation(new Course(plan.line,dir,tracks),plan,'ride'))
+  }
+  assert.match(at('K3','대화').ko,/^오늘도 서울교통공사를 이용해 주셔서 감사합니다\. 우리 열차는 오금, 오금행 열차입니다\.$/)
+  assert.match(at('Kd','청량리').ko,/^고객 여러분, 안녕하십니까\? 우리 열차는 .* 가는 열차입니다\.$/)
+  assert.equal(at('K2','강남').ko,'')
+  assert.match(at('Ka','계양').ko+at('Ka','송도달빛축제공원',-1).ko,/경유하는/)
+  assert.match(at('Km','양촌').ko+at('Km','김포공항',-1).ko,/김포한강신도시, 사우, 고촌을 경유하는 김포공항, 김포공항행|경유하는/)
+  assert.match(at('Kk','기흥').ko,/^손잡이를 꼭 잡아주시기 바랍니다\. 다음 역은/)
+  const north=at('Ko','운정중앙')
+  assert.match(north.ko,/^오늘도 GTX-A를 이용해 주셔서 감사합니다\. 우리 열차는/)
+  assert.equal(north.en,'')
+  const fast=booked('K1','동인천',/^K/,-1)
+  fast.plan.train={...fast.plan.train,type:'급행'}
+  const all=bulletin('depart',fast)
+  assert.match(all.ko,/급행 열차로, /)
 })
