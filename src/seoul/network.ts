@@ -287,7 +287,7 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     // pairs. Platforms 2–3 and 4–5 share islands, 6 has its own side.
     const yongsan=name==='용산'&&line.code.startsWith('K1')&&type!=='서울 급행'
     const island=jangam||dobongsan||yongsan?false:wangsimni||terminal||line.code==='Kh'&&name==='여주'||line.code==='Kk'&&name==='기흥'||line.code.startsWith('K1')&&(name==='남영'||name==='용산')?true:siding?siding==='outer'||siding==='flank':
-      shape!==undefined?shape===1:sig==='RPR'||sig==='LPL'?true:sig==='PRRP'?false:islands.has(name)
+      shape!==undefined?shape===1:sig==='RPR'||sig==='LPL'?true:sig==='PRRP'?false:line.code==='Km'?name==='구래':islands.has(name)
     const tunnel=outside[j]?0:1
     const limit=outside[j]?line.max:tunnelLimit
     const next=labels[j+1]

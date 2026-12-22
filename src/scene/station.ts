@@ -2,6 +2,7 @@ import {forestBay,platformDetails,type PlatformDetails} from './platform-details
 import {stationSurvey,type Survey} from './station-survey.ts'
 import {bucketSeats,doorwayMarks,finishPitch,platformFinish,railwayOpen,slabBench,type Finish} from './platform-finish.ts'
 import {nineStation} from './nine-station.ts'
+import {fitStation,fitting,type Fit} from './stations/fitout.ts'
 import {gayangStation,gayangAprons,gayangDoors,updateGayang} from './gayang.ts'
 import {gimpoTransfer} from './gimpo-transfer.ts'
 import {incheonTerminal} from './incheon-terminal.ts'
@@ -19,6 +20,10 @@ import {konkuk,konkukAccess} from './konkuk.ts'
 import {singleBoard} from './platform-screens.ts'
 import {openStation,stationDoors,belowConcourse,noryangjinAprons,type Apron} from './openStation.ts'
 import {platformAccess,platformEnd} from './turnout.ts'
+import {arexSurface} from './stations/arex.ts'
+import {nineFloor} from './nine-station.ts'
+import {paleGranite} from './stations/arex-parts.ts'
+import {maglevFloor,maglevStop} from './stations/maglev.ts'
 import {guroAprons} from './guro-station.ts'
 import {guroStation} from './guro-yard.ts'
 import {geumjeongAprons} from './geumjeong.ts'
@@ -88,6 +93,7 @@ export class Station {
   private readonly gyeongin:boolean
   private readonly gayang:boolean
   private readonly nine:boolean
+  private readonly fit?:Fit
   private readonly metal:boolean
   private readonly seed:number
   private readonly group:T.Group
@@ -124,6 +130,7 @@ export class Station {
     this.gyeongin=c.line.code==='K1'&&st.layout==='twin'
     this.gayang=c.line.code.startsWith('K9')&&st.stop.code==='907'
     this.nine=c.line.code.startsWith('K9')&&!this.gayang&&!this.stacked&&!this.outdoor
+    this.fit=fitting(c,st)
     this.finish=platformFinish(c.line.code,st.stop.code,st.side)
     if(this.gayang)this.customAprons=gayangAprons(st,gapAt(c,st.d),sidingAt(c,st.d))
     if(this.gyeongin)this.customAprons=gyeonginAprons(st,gapAt(c,st.d),sidingAt(c,st.d))
@@ -236,7 +243,13 @@ export class Station {
       const sideLight=.35+.5*pool
       return (.91+sideLight*.39)*(this.finish?1:['G09','G10','E28'].includes(st.stop.code)?1.25:1)
     }
-    const floorLight=polished?(d:number)=>luminous(d)*1.12:luminous
+    const arex=arexSurface(this.c,st)
+    const maglev=maglevStop(this.c,st)?maglevFloor(st):undefined
+    const yard=this.c.line.code==='K9'&&st.stop.code==='901'
+    const own=arex?paleGranite:this.nine||yard?nineFloor:maglev
+    const floorLight=own?(d:number)=>luminous(d)*own.light:polished?(d:number)=>luminous(d)*1.12:luminous
+    // Tactile pads at the doors only, laid by the station's own model.
+    const pads=arex||yard||this.c.line.code==='Km'
     const university=konkuk(this.c,st)
     const dangsan=this.c.line.code==='K2'&&st.stop.code==='237'
     const geumjeong=st.stop.name==='금정'&&st.layout==='twin'
@@ -254,8 +267,8 @@ export class Station {
         // their own centreline as the edge highlights reach inwards.
         const scale=Math.min(1,(r-l)/2.2)
         // Keep the same inset tile pitch across the full Dangsan slab.
-        const repeat=dangsan?((right-left)/2+1.08)*4/13:this.finish?finishPitch.paving:2.12
-        b.sweep(dangsan?'dangsan-floor':this.finish?this.outdoor?'paving-open':'paving':'granite',start,end,[[l,f-.16,.55],[l,f],[l+.31*scale,f,.9],[l+1.05*scale,f,1.28],[(l+r)/2,f,1.1],[r-.45*scale,f],[r,f],[r,f-.16,.38]],detail.floor??this.survey.floor??0xffffff,repeat,1.55,undefined,floorLight)
+        const repeat=dangsan?((right-left)/2+1.08)*4/13:this.finish&&!own?finishPitch.paving:2.12
+        b.sweep(dangsan?'dangsan-floor':this.finish&&!own?this.outdoor?'paving-open':'paving':'granite',start,end,[[l,f-.16,.55],[l,f],[l+.31*scale,f,.9],[l+1.05*scale,f,1.28],[(l+r)/2,f,1.1],[r-.45*scale,f],[r,f],[r,f-.16,.38]],own?.color??this.fit?.floor??detail.floor??this.survey.floor??0xffffff,repeat,1.55,undefined,floorLight)
       }
       if(this.outdoor&&belowConcourse(st)){
         const mid=(left+right)/2
@@ -280,7 +293,7 @@ export class Station {
           if(!this.gyeongin)continue
           expressFence(b,a,z,x,s,f)
         }
-        if(!this.nine&&!detail.forest&&(this.outdoor||this.finish?.doors!=='pads')){
+        if(!this.nine&&!this.fit&&!detail.forest&&!pads&&(this.outdoor||this.finish?.doors!=='pads')){
           const mark=x-s*.64
           b.sweep('bumps',a,z,[[mark-.152,f+.014],[mark+.152,f+.014]],0xffffff,.304,2)
           const x2=mark-s*.23
@@ -295,7 +308,7 @@ export class Station {
           b.box('rubber',d,x-s*.13,f+.012,.18,.012,.055,0x292f31)
         }
       }
-      if(!this.nine&&!this.gayang&&!dangsan&&!geumjeong&&!detail.forest&&(this.outdoor||this.finish?.guide!==false)&&(left===wall||right===farWall)){
+      if(!this.nine&&!pads&&!this.gayang&&!dangsan&&!geumjeong&&!detail.forest&&(this.outdoor||this.finish?.guide!==false)&&(left===wall||right===farWall)){
         const x=left===wall?left+1.45:right-1.45
         b.sweep('ribs',a,z,[[x-.15,f+.009],[x+.15,f+.009]],0xfbd484,.3)
       }
@@ -327,7 +340,8 @@ export class Station {
       b.sweep('cement',a,z,[[-e,-1.36],[-e,-.42],[gap+e,-.42],[gap+e,-1.36]],0x767771,2.2)
     }else b.sweep('bed',a,z,[[wall,-.41],[farWall,-.41]],0x4f4e4c,2.8)
     if(this.outdoor||this.gayang)return
-    if(this.nine)return nineStation(b,st,this.aprons,this.labels,a,z,f,y,wall,farWall,(d,x,s)=>this.bench(d,x,s))
+    if(this.nine)return nineStation(b,st,this.aprons,this.labels,a,z,f,y,wall,farWall)
+    if(this.fit)return fitStation(b,st,this.fit,this.aprons,this.labels,a,z,f,y,wall,farWall)
     const ginza=st.stop.code==='G09',kyobashi=st.stop.code==='G10'
     const wallMat=this.wallFinish()
     const metro=side<0&&!!this.finish&&/^K[1-4]/.test(this.c.line.code)
@@ -504,8 +518,10 @@ export class Station {
         for(const {a,z,doors} of extensions)stationDoors(b,this.labels,doors,edgeX,s,f,width,strip,a,z)
         stationDoors(b,this.labels,positions,edgeX,s,f,width,strip,start,end,animated?[this.slideA,this.slideB]:undefined)
         const open=this.outdoor&&railwayOpen(this.c.line.code)
-        if(open)doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,false,false)
-        else if(this.finish?.doors&&!this.outdoor&&!this.details[edgeX>gap/2?1:0].forest)
+        const doorPads=this.c.line.code==='K9'&&st.stop.code==='901'
+        if(doorPads)doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,true)
+        else if(open)doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,false,false)
+        else if(this.finish?.doors&&!this.fit&&!this.outdoor&&!this.details[edgeX>gap/2?1:0].forest)
           doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,this.finish.doors==='pads')
         if(this.details[edgeX>gap/2?1:0].forest){
           for(const d of positions){
@@ -600,7 +616,7 @@ export class Station {
     if(!this.stacked)pattern(gap-edge*side,-side,false)
   }
   private furniture(){
-    if(this.nine)return
+    if(this.nine||this.fit)return
     if(this.gayang)return gayangStation(this.batch,this.st,this.aprons,this.labels,this.a,this.z,
       this.floor,this.y,this.wall,this.farWall,(d,x,s)=>this.bench(d,x,s))
     const {side:s,batch:b,st,floor:f,y,edge:e,gap}=this
@@ -857,7 +873,7 @@ export class Station {
     b.box('light',d+.29,front-s*.045,f+.811,.012,.065,.171,0x90d486)
   }
   private canopy(){
-    if(this.nine||this.gayang)return
+    if(this.nine||this.fit||this.gayang)return
     const {batch:b,side:s,st,a,z,gap,wall,farWall,y,edge:e}=this
     const {survey={}}=this
     const common=platformDetails(this.c.line.code,st.stop.code,0)

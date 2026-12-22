@@ -31,6 +31,9 @@ import {sindorimStation} from './sindorim.ts'
 import {yeongdeungpoStation} from './yeongdeungpo.ts'
 import {namwiryeStation} from './namwirye.ts'
 import {airportStation} from './airport-stations.ts'
+import {arexStation,arexSurface} from './stations/arex.ts'
+import {maglevStation,maglevStop} from './stations/maglev.ts'
+import {yangchonStation} from './stations/yangchon.ts'
 import {gwangmyeongStation} from './gwangmyeong.ts'
 import {dobongsanStation,jangamStation} from './dobong.ts'
 import {gyeonggangStation,hallHeight} from './gyeonggang.ts'
@@ -73,14 +76,24 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
   // Keep the mint stripe and omit the Line 1 next-station strip here.
   const transfer=st.stop.name==='용산'&&b.course.track.han&&s===b.course.dir&&
     Math.abs(edge-hanLayout(b.course,st.d)!.positions[0]+s*(12-st.edge))<.01
-  const headerTrim=transfer?0x76bdae:hongdae?0x43a5a1:b.course.line.code==='Ke'&&st.stop.code==='A06'?0x5cb6dc:
+  // Cheongna and Yeongjong have charcoal door heads without the blue line.
+  const charcoal=b.course.line.code==='Ke'&&['A071','A072'].includes(st.stop.code)
+  // Below ground the airport railway has bare steel heads, dark mullions
+  // and a row of red marks. Only the last three stations show a blue line.
+  const airport=b.course.line.code==='Ke'&&!st.outside
+  // Ribbed pale lintels with a sky-blue name strip, on the airport maglev.
+  const maglev=b.course.line.code==='Kp'
+  // White enamel frames, dark green glass and one golden line.
+  const gold=b.course.line.code==='Km'
+  const headerTrim=gold?0xd9a035:maglev?0xb3b9be:transfer?0x76bdae:hongdae?0x43a5a1:b.course.line.code==='Ke'&&st.stop.code==='A06'?0x5cb6dc:charcoal?0x54575c:
+    airport?['A09','A10','A11'].includes(st.stop.code)?0x3f8fc4:0x9b9fa3:
     st.stop.code==='K245'?0xe6a62d:st.stop.code==='443'?0x52abc8:st.stop.code==='141'?0x1a317b:undefined
   // The Suin section has an orange stripe. Choji keeps the blue of Line 4.
   const amber=b.course.line.code==='Kd'&&/^K(24[89]|250|259|26[0-79]|270)$/.test(st.stop.code)
   const trim=dangsan?0x328247:amber?0xeda22c:b.course.line.code==='Kd'&&st.stop.code==='K254'?0x52abc8:jayang?0x717d27:st.stop.code==='K114'?0x4a977e:dobong?0x576923:namwirye?0xe4e2dc:kh?0xb0b2ae:labels.warning?0x777a78:headerTrim??(labels.korail?0x175099:line)
   // Korail stops on Lines 1, 3 and 4 keep the operator's own doors.
   const maker=labels.korail?undefined:doorFinish(b.course.line.code,st.stop.code)
-  const metal=dangsan?0x414344:hongdae?0x535860:jayang?0xe8eae8:st.stop.code==='K114'?0xc1e1d8:dobong?0xd9dad6:namwirye?0xe6e2d9:kh?0xd6d6d0:kk?0xdfe2df:labels.warning?0x48494b:labels.korail?0xc6c8c8:maker?.frame??0x9b9fa3
+  const metal=gold?0xeff0ee:maglev?0xb3b9be:charcoal?0x74777d:dangsan?0x414344:hongdae?0x535860:jayang?0xe8eae8:st.stop.code==='K114'?0xc1e1d8:dobong?0xd9dad6:namwirye?0xe6e2d9:kh?0xd6d6d0:kk?0xdfe2df:labels.warning?0x48494b:labels.korail?0xc6c8c8:maker?.frame??0x9b9fa3
   // Photo series in docs/seoul-station-survey.md. The orange reveal
   // surrounds each opening, while the broad band travels with each leaf.
   const id=st.stop.code
@@ -94,13 +107,13 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
   const mat=uline&&(id==='U119'||(face===1?
     ['U110','U113','U118','U120','U122','U124']:['U112','U114','U117','U121','U123']).includes(id))
   const jamb=orange?0xeb923a:uline||gwanggyo?0xe6e6e2:metal
-  const whiteHead=kk||orange||uline||gwanggyo||jayang||dangsan||b.course.line.code==='Kg'&&['D09','D10'].includes(st.stop.code)
+  const whiteHead=kk||orange||gold||uline||gwanggyo||jayang||dangsan||b.course.line.code==='Kg'&&['D09','D10'].includes(st.stop.code)
   const xx=x-s*.12
   b.sweep('base',a,z,[[xx,top,.57],[xx,top+.65],[x+s*.12,top+.65],[x+s*.12,top],[xx,top,.57]],whiteHead?0xf3f4f3:maker?.head??metal)
   for(const v of [-1,1]){
     const q=x+v*.124
     if(orange)b.sweep('paint',a,z,[[q,top],[q,top+.064]],jamb)
-    else b.sweep('paint',a,z,[[q,top+.068],[q,top+.099]],trim)
+    else b.sweep('paint',a,z,[[q,top+.068],[q,top+(gold?.125:.099)]],trim)
     for(const h of [.32,.55])b.sweep('base',a,z,[[q,top+h],[q,top+h+.009]],0x787e85)
   }
   b.sweep('steel',a,z,[[x-.128,top+.645],[x-.128,top+.678],[x+.128,top+.678],[x+.128,top+.645]],0x646970)
@@ -118,7 +131,7 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
       const l=(hi-lo)/count,d=lo+(j+.5)*l
       if(l<.15)continue
       const pane=x-s*.045
-      b.box('steel',d-l/2+.04,pane,f+1.13,.125,2.26,.08,metal)
+      b.box(gold?'base':'steel',d-l/2+.04,pane,f+1.13,.125,2.26,.08,airport?0x45494d:metal)
       b.box('base',d,pane,f+.094,.092,.188,l,0x93989c)
       if(recess){
         // Service cutout around the angled cab display. Keep the mullion
@@ -128,10 +141,10 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
         b.box('steel',hi-.415,pane+s*.36,f+1.879,.044,.676,.754,0x424749)
         for(const h of [1.54,2.206])b.box('steel',hi-.415,pane+s*.18,f+h,.398,.041,.754,metal)
         b.box('steel',hi-.046,pane+s*.18,f+1.879,.398,.676,.016,metal)
-      }else b.box('glass',d,pane,f+1.205,.024,2.02,l-.08,maker?.glass??0x95abb0)
+      }else b.box('glass',d,pane,f+1.205,.024,2.02,l-.08,gold?0x3f6f63:maker?.glass??0x95abb0)
       for(const h of [f+.201,top-.044])b.box('rubber',d,pane,h,.063,.046,l-.08,0x222528)
       for(const dir of [-1,1])b.box('rubber',d+dir*(l*.5-.055),pane,f+1.196,.061,1.955,.032,0x222628)
-      b.box('paint',d,pane,f+1.02,.031,kh?.068:kk?.085:.041,l-.11,kh?0xc03526:kk?0xb23238:0x9ebec3)
+      b.box('paint',d,pane,f+1.02,.031,kh?.068:kk?.085:.041,l-.11,kh?0xc03526:kk?0xb23238:airport?0xb5463e:0x9ebec3)
       if(labels.cityGlass&&l>.95&&j===0){
         for(const k of [-1,1])b.face(labels.cityGlass.name,d,pane+k*.023,f+1.5,.77,.294,k*HALF)
       }else if(band&&l>.8){
@@ -148,8 +161,9 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
     for(const o of [-1,1]){
       const leaf=leaves?.[o<0?0:1]??b
       const mid=d+o*width*.25,px=x+s*.058,span=width*.5-.01
-      leaf.box('glass',mid,px,f+1.203,.028,2.04,span,maker?.glass??0x99b9c3)
+      leaf.box('glass',mid,px,f+1.203,.028,2.04,span,gold?0x3f6f63:maker?.glass??0x99b9c3)
       leaf.box('steel',mid,px,f+.068,.058,.136,span,metal)
+      if(gold)leaf.box('paint',mid,px,f+.24,.044,.13,span-.16,0xe6c22a)
       for(const h of [f+.156,top-.064])leaf.box('rubber',mid,px,h,.046,.082,span,0x202226)
       leaf.box('rubber',d+o*.034,px,f+1.16,.049,2.08,.064,0x1d2226)
       leaf.box('rubber',d+o*(width*.5-.032),px,f+1.16,.049,2.08,.059,0x1d2226)
@@ -167,7 +181,7 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
         b.box('paint',mid,edge+s*.421,f+.016,.174,.014,.79,0xe5ac38)
         for(const k of [-1,1])b.box('paint',mid+k*.187,edge+s*.571,f+.022,.069,.012,.48,0xe5ac38,s*k*.69)
       }else{
-        leaf.box('paint',mid,px,f+1.036,.033,kk?.09:.058,span-.106,kh?0xc03526:kk?0x4d5253:0xbfe1c8)
+        leaf.box('paint',mid,px,f+1.036,.033,kk?.09:.058,span-.106,kh?0xc03526:kk?0x4d5253:airport?0xb5463e:0xbfe1c8)
         // Yellow gap warning along the foot of each EverLine leaf.
         if(kk)leaf.box('paint',mid,px,f+.27,.034,.15,span-.106,0xe9c51f)
         leaf.box('paint',d+o*.128,px,f+1.36,.04,.143,.098,0xf0f0f0)
@@ -212,7 +226,6 @@ function windowWall(b:Batch,st:Platform,x:number,s:number,a:number,z:number,f:nu
     else if(route==='K1S'&&id==='P159')row=[1.11,2.62,1.27,'#d3d4ce','slider']
     else return false
   }
-  if(route==='Kp'&&['102','104','105'].includes(id)&&s===-b.course.dir)row=[.19,3.12,1.48,'#afbfc2','split']
   if(uLineWall(route,id))row=[.69,2.84,1.49,'#949da2','uline']
   if(!row)return false
   const [low,high,pitch,paint,style]=row as [number,number,number,string,string]
@@ -277,7 +290,6 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   // offset along the line. Their low-chainage ends meet at the mapped
   // station, so the hall sits just inside that edge on both courses.
   const gwanggyo=b.course.line.code==='Kg'&&st.stop.code==='D19'
-  const skylight=gwanggyo||b.course.line.code==='Ke'&&['A07','A08'].includes(st.stop.code)
   const hall=gwanggyo?a+7.45:st.d+5
   const access=gwanggyo?hall+5:gyeongwonAccess(b.course,st)??platformAccess(b.course,st)
   const university=konkuk(b.course,st)
@@ -287,6 +299,9 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   if(b.course.line.code==='K7'&&st.stop.code==='709')return jangamStation(b,st,aprons[0],labels,f)
   if(st.stop.code==='P144-1')return gwangmyeongStation(b,st,aprons,labels,f,gap,bench)
   if(b.course.line.code==='Ke'&&['A10','A11'].includes(st.stop.code))return airportStation(b,st,aprons,labels,a,z,f,gap,bench)
+  if(arexSurface(b.course,st))return arexStation({b,st,aprons,labels,a,z,f,gap},(x,roof)=>stairs(b,st,x,f,labels,false,roof,access))
+  if(b.course.line.code==='Km')return yangchonStation({b,st,aprons,labels,a,z,f,gap})
+  if(maglevStop(b.course,st))return maglevStation({b,st,aprons,labels,a,z,f,gap},x=>stairs(b,st,x,f,labels,false,4.9,access),bench)
   if(b.course.line.code==='K8'&&st.stop.code==='821')return namwiryeStation(b,st,aprons,labels,f,gap,bench)
   if(st.stop.code==='901'&&b.course.line.code==='K9'){
     gaehwa(b,st,gap,f,labels,bench)
@@ -306,7 +321,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   const yongdap=b.course.line.code==='K2S'&&st.stop.code==='211-1'
   const twin=aprons.length===2&&(st.siding==='outer'&&st.side>0||(seobinggo||gyeonggang&&st.stop.code==='K418')&&st.siding==='inner')
   const bosan=b.course.line.code.startsWith('K1')&&st.stop.code==='102'
-  const arch=skylight||university||bosan||galmae||campus||dobong||shed||gyeongwon&&!seobinggo||['고잔','상록수'].includes(st.stop.name)
+  const arch=gwanggyo||university||bosan||galmae||campus||dobong||shed||gyeongwon&&!seobinggo||['고잔','상록수'].includes(st.stop.name)
   const suin=['월곶','소래포구','인천논현','호구포','남동인더스파크','원인재'].includes(st.stop.name)
   const gyeongui=/^K[ci]/.test(b.course.line.code)
   const green=b.course.line.code.startsWith('K2')
@@ -332,8 +347,6 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
     const details=platformDetails(b.course.line.code,st.stop.code,dir)
     const survey={...common,...details}
     const plinth=details.baseHeight??.254
-    const lantern=b.course.line.code==='Kp'&&dir===1&&['102','104','105','106'].includes(st.stop.code)
-    if(lantern&&details.bench!==undefined)bench(st.d-8.4*b.course.dir,center+side*(w/2-.63),side)
     for(const end of [a,z]){
       b.box('cement',end,center,(f-.51)/2,w,f+.51,.16,0x777875)
       b.box('granite',end,center,f-.085,w,.161,.18,0xc9ccc8)
@@ -377,7 +390,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         for(let y=f+.13;y<roof;y+=.67)b.sweep('steel',a,z,[[inner-fence*.008,y],[inner-fence*.008,y+.016]],0x85898c)
         for(let d=a;d<z;d+=1.48)b.box('steel',d,inner,(roof+f)/2,.022,roof-f,.016,0x818587)
       }
-    }else if(fence&&!skylight&&!campus&&!bosan&&!dome&&!cut&&!darwol&&!windowWall(b,st,fence<0?left:right,fence,a,z,f,roof,survey.tile)){
+    }else if(fence&&!gwanggyo&&!campus&&!bosan&&!dome&&!cut&&!darwol&&!windowWall(b,st,fence<0?left:right,fence,a,z,f,roof,survey.tile)){
       const x=fence<0?left:right
       b.sweep('cement',a,z,[[x,-1.3,.5],[x,f+.32],[x-fence*.16,f+.32],[x-fence*.16,f]],0x9b9c98,2)
       for(const h of [.52,.89,1.27])b.sweep('steel',a,z,[[x,f+h],[x,f+h+.042],[x-fence*.062,f+h+.042]],0x858d93)
@@ -513,7 +526,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         }
       }
       const stairBay=!noryangjin&&entrances.some(at=>Math.abs(d-at)<11)
-      if(skylight&&!stairBay){
+      if(gwanggyo&&!stairBay){
         const t=2*(center-lo)/(hi-lo)-1,top=5.95+2.68*(1-t*t)
         b.box('paint',d,center,(h+top)/2,.132,top-h,.136,survey.beam??0xbabbb9)
       }
@@ -534,23 +547,6 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
       // Estimate the transition outside the stair bays; retain 1.7 m to each edge.
       const paired=st.stop.code==='100-3'&&w>=5.6&&Math.abs(d-access)<27
       const offset=stairBay?1.41:Math.min(1.96,w/2-1.7)
-      if(lantern){
-        const x=center+side*(w/2-.34)
-        b.box('paint',d,x,(f+h)/2,.33,h-f,.37,survey.beam??0xb5bcbc)
-        if(!stairBay){
-          const paint=survey.postColor??0x454649,base=survey.base??0xe6c353
-          b.pole('paint',d,center,f+1.457,.062,2.914,paint)
-          b.pole('paint',d,center,f+plinth/2,.162,plinth,base)
-          b.pole('paint',d,center,f+plinth+.033,.111,.066,base)
-          for(const k of [-1,1]){
-            const q=center+k*.368
-            b.rod('paint',b.coord(d,center,f+2.76),b.coord(d,q,f+2.99),.034,paint)
-            b.pole('paint',d,q,f+2.94,.042,.16,paint)
-            b.pole('paint',d,q,f+2.85,.154,.086,paint)
-            b.pole('lamp',d,q,f+2.805,.109,.039,0xfff4de)
-          }
-        }
-      }
       if(uline){
         const x=(fence<0?left:right)-fence*.28
         b.box('paint',d,x,(f+h)/2,.44,h-f,.49,survey.postColor??0xadbac0)
@@ -558,7 +554,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         b.box('rubber',d,x-fence*.227,h-.73,.027,.31,.086,0x343336)
         b.face(labels.pole,d,x-fence*.232,f+1.57,.385,.64,-fence*HALF)
       }
-      const xs=lantern||uline||dome||gull||bosan||galmae||cheonmasan?[]:stairBay||paired?[center-offset,center+offset]:[center]
+      const xs=uline||dome||gull||bosan||galmae||cheonmasan?[]:stairBay||paired?[center-offset,center+offset]:[center]
       for(const x of xs){
         const r=hub?.38:seongsu?.246:.192
         if(seongsu){
@@ -662,7 +658,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
       stairs(b,st,center,f,labels,hub,h,at)
       // Tile the sides of the existing stepped core. Leave its treads and
       // landings unchanged and keep these panels inside the stair rails.
-      if(details.tile!==undefined&&(hub||st.stop.code==='103'&&b.course.line.code.startsWith('K1')||st.stop.code==='A07')){
+      if(details.tile!==undefined&&(hub||st.stop.code==='103'&&b.course.line.code.startsWith('K1'))){
         for(const side of [-1,1]){
           const x=center+side*1.085,y=f+1.045
           b.box('base',at+1.77,x,y,.032,2.09,8.42,details.tile)
@@ -688,10 +684,9 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   else if(dobong)dobongsanStation(b,st,lo,hi,labels)
   else if(bosan)bosanShed(b,st,lo,hi,a,z,f)
   else if(galmae)curvedCanopy(b,a,z,lo+.83,hi-.83,5.95,2.68,common.beam??0x63726f,true)
-  else if(skylight){
-    const start=gwanggyo?hall+6.81:a
-    glazedShed(b,st,start,z,lo,hi,common.beam??0xbabbb9,common.ceiling??0xbcbcb9)
-    if(gwanggyo)overpass(b,hall,lo,hi,fascia,true)
+  else if(gwanggyo){
+    glazedShed(b,hall+6.81,z,lo,hi,common.beam??0xbabbb9,common.ceiling??0xbcbcb9)
+    overpass(b,hall,lo,hi,fascia,true)
   }
   else if(dome)suinStation(b,st,aprons,labels,a,z,lo,hi,f,dome)
   else if(shed)greenShed(b,st,lo,hi)
@@ -754,7 +749,8 @@ function stairs(b:Batch,st:Platform,x:number,f:number,labels:Signs,hub:boolean,r
     return
   }
   const gwanggyo=b.course.line.code==='Kg'&&st.stop.code==='D19'
-  const climb=gwanggyo?-1:1
+  // The passages of the airport railway stand still for both directions.
+  const climb=gwanggyo||arexSurface(b.course,st)&&b.course.dir<0?-1:1
   const base=(gwanggyo?d:st.d)-climb*7.8,top=hub?8.2:7.62,w=2.14
   const n=Math.ceil((top-f)/.163),pitch=14.4/n
   for(let j=0;j<n;j++){
@@ -1213,12 +1209,12 @@ function yongsan(b:Batch,st:Platform,labels:Signs,origin:number,f:number){
   }
 }
 
-const lowConcourse=new Set(['보산','갈매','남영','성수','당산','구의','강변','뚝섬','신대방','대림','구로디지털단지','잠실나루',
+const lowConcourse=new Set(['장기주차장','합동청사','파라다이스시티','워터파크','용유','보산','갈매','남영','성수','당산','구의','강변','뚝섬','신대방','대림','구로디지털단지','잠실나루',
   '삼동','경기광주','곤지암','이천','부발','세종대왕릉','여주',
   '고잔','상록수','중앙','초지','정왕','신길온천','원인재','호구포','월곶','인천논현','소래포구','남동인더스파크','달월','어천'])
 export const belowConcourse=(st:Platform)=>st.stop.code==='212'||st.stop.code==='710'||st.stop.code==='335'||
   // AREX evacuation diagrams show both platforms above the concourse.
-  st.stop.code==='A07'||st.stop.code==='A08'||
+  st.stop.code==='A06'||st.stop.code==='A07'||st.stop.code==='A08'||
   st.stop.code==='K111'||st.stop.code==='K113'||everlineUpper(st)||lowConcourse.has(st.stop.name)
 
 // https://commons.wikimedia.org/wiki/File:Bosan_train_station_north.jpg
@@ -1268,37 +1264,30 @@ function bosanShed(b:Batch,st:Platform,lo:number,hi:number,a:number,z:number,f:n
   }
 }
 
-// AREX A07, A08 and Shinbundang D19 in docs/seoul-station-survey.md.
-// Geomam has triangular lattice ribs, Unseo has two longitudinal lights
-// and Gwanggyo has cross ties below a wider central light. Estimated bays.
-function glazedShed(b:Batch,st:Platform,a:number,z:number,lo:number,hi:number,steel:number,panel:number){
-  const geomam=st.stop.code==='A07',unseo=st.stop.code==='A08'
-  const n=Math.ceil((z-a)/(geomam?3.4:unseo?3.15:3.08)),pitch=(z-a)/n
+// Shinbundang D19 in docs/seoul-station-survey.md. Gwanggyo has cross
+// ties below a wide central light. Estimated bays.
+function glazedShed(b:Batch,a:number,z:number,lo:number,hi:number,steel:number,panel:number){
+  const n=Math.ceil((z-a)/3.08),pitch=(z-a)/n
   const x=(i:number)=>lo+(hi-lo)*i/16
   const height=(i:number)=>5.95+2.68*(1-(i/8-1)**2)
   for(let i=0;i<16;i++){
     const u=x(i),v=x(i+1),h=height(i),k=height(i+1)
-    const t=Math.abs(i-7.5)
-    const glass=unseo?t>=2&&t<4:t<(geomam?2:3)
+    const glass=Math.abs(i-7.5)<3
     b.sweep(glass?'glass':'base',a,z,[[u,h],[v,k]],glass?0xdbe8ec:panel)
     b.sweep('paint',a,z,[[u-.029,h],[u-.029,h-.081],[u+.029,h-.081],[u+.029,h]],steel)
     for(let j=0;j<=n;j++){
       const d=a+j*pitch
       b.rod('paint',b.coord(d,u,h-.127),b.coord(d,v,k-.127),.086,steel,.14)
-      if((geomam||unseo)&&j%2===0){
-        b.rod('paint',b.coord(d,u,h-.514),b.coord(d,v,k-.514),.071,steel,.086)
-        b.rod('paint',b.coord(d,u,h-(i%2?.514:.127)),b.coord(d,v,k-(i%2?.127:.514)),.044,steel,.048)
-      }
     }
   }
-  if(!geomam&&!unseo)for(let j=0;j<n;j+=4){
+  for(let j=0;j<n;j+=4){
     for(const side of [-1,1]){
       b.rod('paint',b.coord(a+j*pitch,x(8+3*side),height(11)-.23),
         b.coord(a+(j+1)*pitch,x(8-3*side),height(11)-.23),.048,steel,.055)
     }
   }
   for(const wall of [lo,hi]){
-    const sill=unseo?1.58:geomam?1.27:3.85
+    const sill=3.85
     b.sweep('base',a,z,[[wall,.9],[wall,sill]],panel)
     b.sweep('glass',a,z,[[wall,sill],[wall,5.95]],0xa6c8d3)
     for(let j=0;j<=n;j++){
@@ -1465,7 +1454,7 @@ function catenary(b:Batch,st:Platform,left:number,right:number,hub:boolean,arch:
     // supported off the concourse slab or hung from the curved rafters.
     const galmae=c.line.code.startsWith('Kf')&&st.stop.code==='P123'
     const bosan=c.line.code.startsWith('K1')&&st.stop.code==='102'
-    const skylight=c.line.code==='Kg'&&st.stop.code==='D19'||c.line.code==='Ke'&&['A07','A08'].includes(st.stop.code)
+    const skylight=c.line.code==='Kg'&&st.stop.code==='D19'
     const inset=skylight?Math.min(2.26,(max-min)*.085):bosan?5.1:sindun(c,st)?5:konkuk(c,st)?4:c.line.code==='K2'&&st.stop.code==='237'?4:galmae?2.4:0
     // Island canopies lie between the tracks under these halls.
     if(suinSlab(c,st,d))for(const x of roads)b.box('steel',d,x,top,3,.123,.32,0x797f81)

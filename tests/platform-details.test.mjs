@@ -100,7 +100,7 @@ for(const dir of [1,-1]){
     }
   })
   test('short-platform seating and split ceiling beams follow their observed side, direction '+dir,()=>{
-    for(const [route,id,service] of [['Kl','S111',-1],['Km','G102',1]]){
+    for(const [route,id,service] of [['Kl','S111',-1]]){
       const {m,boxes}=inspect(route,id,dir)
       const detail=platformDetails(route,id,service)
       const seats=boxes.filter(b=>b.key==='paint'&&b.y===m.floor+.432&&b.color===detail.bench)

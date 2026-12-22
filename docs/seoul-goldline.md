@@ -1,0 +1,51 @@
+# 김포골드라인 지하역
+
+구래(G101)부터 김포공항(G109)까지 아홉 역의 천장, 벽, 바닥, 조명을 역마다 따로 적는다. 값은 [`goldline.ts`](../src/scene/stations/goldline.ts), 그리는 코드는 [`fitout.ts`](../src/scene/stations/fitout.ts)에 있다. 양촌(G100)은 지상역이라 아래에 따로 적는다. 사진은 저장소에 두지 않고 출처만 적는다.
+
+아래는 모두 **사진 추정**이다. 안전문 구조, 전광판의 글, 계단의 치수는 **공용 모델**이다. 도면으로 잰 값은 없다.
+
+| 역 | 승강장 | 천장과 조명 | 벽과 바닥 |
+|---|---|---|---|
+| 구래 | 섬식, 양 끝에 개표기 | 물결 모양으로 솟은 가운데와 간접등, 매달린 타원 | 짙은 회색 안내 기둥, 세로로 놓인 짙은 바닥 띠 |
+| 마산 | 상대식 | 평천장, 정사각 등 두 줄 | 좁고 긴 세로 판, 엇갈린 짙은 바닥 띠 |
+| 장기 | 상대식 | 움푹한 가운데의 가로등, 접힌 벽 윗단 | 큰 판, 엇갈린 짙은 바닥 띠 |
+| 운양 | 상대식 | 볼트 천장, 양옆 정사각 등 | 검은 세로 골판, 엇갈린 짙은 바닥 띠 |
+| 걸포북변 | 상대식 | 안전문 앞 검은 루버 속 가로등과 둥근 등 | 엇갈려 쌓은 판, 나무 벽감 |
+| 사우 | 상대식 | 끊기지 않는 한 줄 등, 안전문 앞 둥근 등 | 엇갈려 쌓은 판, 나무 벽감 |
+| 풍무 | 상대식 | 안전문 위 간접등, 벽 쪽 밝은 루버 | 베이지 판, 짙은 정사각 타일 |
+| 고촌 | 상대식 | 가운데 정사각 등, 양옆 둥근 등, 벽 위 간접등 | 엇갈려 쌓은 판, 가로지르는 짙은 띠 |
+| 김포공항 | 상대식 | 고촌과 같은 짜임 | 회갈색 바닥, 가로지르는 짙은 띠 |
+
+공통으로 안전문은 흰 틀과 짙은 녹색 유리이고, 문 위에 금색 선과 역명이 있다. 문 위의 골 진 흰 판은 천장까지 기울어 올라간다. 벽에는 점선 노선이 있는 밝은 역명판이 붙고, 검은 양 끝에 나무 좌판을 얹은 의자가 놓인다.
+
+구래와 김포공항의 승강장 형식은 예전 자료에서 서로 바뀌어 있었다. 구래는 안전문이 양쪽에 있는 사진과 역사 점자 안내도로, 김포공항은 한쪽이 벽인 사진으로 바로잡았다.
+
+## 양촌(G100)
+
+하나뿐인 지상역이다. 낮은 금속판 건물이 승강장마다 하나씩 서고 두 선로 위는 하늘로 열려 있다. 모델은 [`yangchon.ts`](../src/scene/stations/yangchon.ts)이며 치수는 모두 **사진 추정**이다.
+
+- 천장: 골판 지붕 아래 흰 보와 전선받이, 매달린 줄등 두 줄. 안전문 위 흰 판이 천장까지 기울어 올라간다.
+- 벽: 절반은 바닥부터 창, 절반은 흰 판. 흰 판 쪽에 개표기와 녹색 유리 출입칸이 있다.
+- 양 끝: 위에 작은 창이 있는 유리벽. 기둥은 흰 네모 기둥이고 발치에 검정·노랑 띠를 둘렀다.
+- 역명판: 금색 틀의 밝은 상자를 벽 앞에 매달았다.
+- 만들지 않은 것: 두 승강장을 잇는 지하 통로와 그 계단, 2번 출구의 검은 지붕.
+
+사진: [승강장](https://commons.wikimedia.org/wiki/File:%EC%96%91%EC%B4%8C%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.png), [역명판](https://commons.wikimedia.org/wiki/File:Yangchon_Station3.JPG), [창가와 출입구](https://m.blog.naver.com/digmon2001/221762249365), [선로 쪽 외관](https://m.blog.naver.com/jihwan090428/221662291652), [눈 온 날의 주행 영상](https://www.youtube.com/watch?v=ptJN14apaVc&t=552s)
+
+## 알고 있는 차이
+
+- 승강장 폭은 자료가 없어 상대식 5.8 m, 섬식 9 m를 쓴다. 구래와 김포공항은 사진에서 더 넓어 보인다.
+- 에스컬레이터가 있는 끝은 사진의 방향으로 정했다. 정확한 시작 위치와 대수는 확인하지 못했다.
+- 구래의 개찰구 너머 계단은 유리 칸막이 뒤로 생략했다.
+
+## 사진
+
+- 구래: [승강장](https://commons.wikimedia.org/wiki/File:%EA%B5%AC%EB%9E%98%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.png), [승강장과 점자 안내도](https://m.blog.naver.com/digmon2001/221762268236)
+- 마산: [승강장](https://commons.wikimedia.org/wiki/File:%EA%B9%80%ED%8F%AC%EB%A7%88%EC%82%B0%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.png), [승강장과 안전문](https://m.blog.naver.com/qkrtmdwns0x/221682821581)
+- 장기: [승강장](https://commons.wikimedia.org/wiki/File:%EC%9E%A5%EA%B8%B0%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.png), [승강장과 안전문](https://m.blog.naver.com/qkrtmdwns0x/221682779655)
+- 운양: [승강장](https://commons.wikimedia.org/wiki/File:%EC%9A%B4%EC%96%91%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.png), [역명판](https://commons.wikimedia.org/wiki/File:Unyang_Station3.JPG), [승강장과 안전문](https://m.blog.naver.com/qkrtmdwns0x/221682774921)
+- 걸포북변: [승강장](https://commons.wikimedia.org/wiki/File:%EA%B1%B8%ED%8F%AC%EB%B6%81%EB%B3%80%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.png), [승강장과 벽감](https://m.blog.naver.com/digmon2001/221762231401)
+- 사우: [승강장](https://commons.wikimedia.org/wiki/File:GimpoGoldline-Sau_Station-Platform.jpg), [벽감과 역명판](https://commons.wikimedia.org/wiki/File:Sau_Station3.JPG), [안전문 앞 조명](https://m.blog.naver.com/qkrtmdwns0x/221682762136)
+- 풍무: [승강장](https://commons.wikimedia.org/wiki/File:%ED%92%8D%EB%AC%B4%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.png), [역명판](https://commons.wikimedia.org/wiki/File:Pungmu_Station.jpg), [승강장 양쪽](https://m.blog.naver.com/digmon2001/221761036233)
+- 고촌: [승강장](https://commons.wikimedia.org/wiki/File:%EA%B9%80%ED%8F%AC%EA%B3%A0%EC%B4%8C%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.png), [승강장과 안전문](https://m.blog.naver.com/digmon2001/221761026422)
+- 김포공항: [역명판 2026-06](https://commons.wikimedia.org/wiki/File:20260618_%EA%B9%80%ED%8F%AC_%EB%8F%84%EC%8B%9C%EC%B2%A0%EB%8F%84_%EA%B9%80%ED%8F%AC%EA%B3%B5%ED%95%AD%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg), [승강장과 안전문](https://m.blog.naver.com/digmon2001/221761026422)
