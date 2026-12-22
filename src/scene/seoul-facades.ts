@@ -4,6 +4,7 @@ import * as T from 'three'
 import {Batch,random,tint} from './geometry.ts'
 import {onStreet} from './street-finish.ts'
 import {Storefronts,storefrontSite} from './storefronts.ts'
+import {namedBuilding} from './stations/town.ts'
 import {shopsAt} from './shop-map.ts'
 import {Shopfronts,shopLayout} from './shopfronts.ts'
 import {dragonCity,estates,hotelTrim,ichonEstate,officeCrown,pavement,ridgeRoof,ruralRoof,skylineFog,towerType,yeoncheonForm} from './seoul-landmarks.ts'
@@ -544,6 +545,7 @@ export class SeoulBlocks extends Batch{
     if(this.station?.(x,z,w,l,angle)||x===-3337&&z===5122)return
     if(this.course.line.code.startsWith('K1')&&gyeonginHallRow(x,z))return
     if(this.course.line.code==='Kh'&&gyeonggangHalls.get(x)===z)return
+    if(namedBuilding(this,row,ground,mode))return
     if(this.course.line.code==='K7'&&(
       x===7738&&z===3922||x===7933&&z===3995||x===7976&&z===4008||
       x===7986&&z===4038||x===7960&&z===4058))return // Jabeolle and pool facilities

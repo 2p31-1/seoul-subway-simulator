@@ -1062,7 +1062,7 @@
   {"route":"Ke","id":"A071","dir":0,"postColor":"#bcc2c6","beam":"#aaafb3","ceiling":"#989fa4","floor":"#aa9f96"},
   {"route":"Ke","id":"A072","dir":-1,"beam":"#dddbd6","floor":"#ccc6bb"},
   {"route":"Ke","id":"A072","dir":1,"beam":"#bbb4a9","ceiling":"#908776"},
-  {"route":"Ke","id":"A08","dir":1,"beam":"#bdc0bd","bench":"#876549","floor":"#bbb7b4"},
+  {"route":"Ke","id":"A08","dir":1,"beam":"#bdc0bd","bench":"#876549","floor":"#a4a6ab"},
   {"route":"Ke","id":"A09","dir":-1,"post":"round","postColor":"#dcdcd6"},
   {"route":"Ke","id":"A09","dir":1,"tile":"#dbd8d3","bench":"#aaa9a4"},
   {"route":"Ke","id":"A10","dir":-1,"baseHeight":0.11},
