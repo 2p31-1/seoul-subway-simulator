@@ -83,6 +83,9 @@ export function maglevBody(s:Shed,form:Form){
     const o=q(k,w),i=q(k,c+2.35),n=4
     panel(s,'base',[t,o,under],[t,i,under],[t,i,f+.3],[t,o,f+.3],panelWhite)
     panel(s,'glass',[t,o,f+.3],[t,i,f+.3],[t,i,f+form.base],[t,o,f+form.base],0x4f93c4)
+    // The panes are a deep blue: photos 55573 and 8822. More sheets of the
+    // same thin glass, as one of them hardly tints what lies behind.
+    for(const l of [.02,.04,.06])panel(s,'glass',[t-e*l,o,f+.3],[t-e*l,i,f+.3],[t-e*l,i,f+form.base],[t-e*l,o,f+form.base],0x1f5fa0)
     for(let j=0;j<=n;j++)mass(s,'paint',t+e*.03,o+(i-o)*j/n,(f+.3+f+form.base)/2,.09,form.base-.3,.1,0xe4e6e4)
     for(const y of [f+.3,f+1.8,f+3.3])mass(s,'paint',t+e*.03,(o+i)/2,y,Math.abs(i-o),.08,.1,0xe4e6e4)
     // Room floor between the platform end and this wall.
@@ -132,7 +135,7 @@ function disc(s:Shed,form:Form){
       const [u,y,color]=rim[j-1],[v,h]=rim[j]
       panel(s,'base',at(i,u,y),at(i+1,u,y),at(i+1,v,h),at(i,v,h),color)
     }
-    panel(s,'steel',at(i,-2.4,1.9),at(i+1,-2.4,1.9),at(i+1,-4.6,3.1),at(i,-4.6,3.1),0x4f8fc4)
+    panel(s,'base',at(i,-2.4,1.9),at(i+1,-2.4,1.9),at(i+1,-4.6,3.1),at(i,-4.6,3.1),0x2b72b4)
     bar(s,at(i,-2.4,1.93),at(i,-4.6,3.13),.05,0xe6eaeb)
     panel(s,'base',at(i,-4.6,3.1),at(i+1,-4.6,3.1),[0,across(s,c),low+3.25],[0,across(s,c),low+3.25],0xc3c9cc)
     // Pale eaves, and the brown deck between the skylights over the platforms.

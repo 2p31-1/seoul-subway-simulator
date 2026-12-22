@@ -338,8 +338,8 @@ export class Station {
   private dress():Dress{
     const {details:[near],survey,palette:[tiles,trim,,ceiling],finish}=this
     const common=platformDetails(this.c.line.code,this.st.stop.code,0)
-    // Nearly every hall of Line 9 has broad round columns: photos 30259, 30205 and 28159.
-    if(this.nine)return {finish:nineFinish,wall:0xe6e7e5,line:trim,post:0xe9eae8,floor:0xcfcfca,ceiling:nineFinish.ceiling,
+    // Nearly every hall of Line 9 has broad round columns and no coloured stripe: photos 30259, 30205 and 28159.
+    if(this.nine)return {finish:nineFinish,wall:0xe6e7e5,line:0xd3d3ce,post:0xe9eae8,floor:0xcfcfca,ceiling:nineFinish.ceiling,
       round:!['915','930','931','933'].includes(this.st.stop.code)}
     return {finish:finish!,wall:near.tile??survey.tile??tiles,line:trim,
       post:near.postColor??survey.postColor??tiles,floor:near.floor??survey.floor??0xffffff,

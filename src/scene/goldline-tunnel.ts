@@ -130,7 +130,7 @@ export function goldlineTunnel(b:Batch,a:number,z:number){
   }
   const glow=(d:number,_x:number,y:number)=>{
     const pool=.5+.5*Math.cos(2*PI*(d-1.25)/pitch)
-    return (.1+.13*pool*pool)*(.45+.55*Math.min(1,Math.max(0,y)/2.4))
+    return (.42+.5*pool*pool)*(.45+.55*Math.min(1,Math.max(0,y)/2.4))
   }
   const vault=shape==='vault'
   b.sweep('liner',a,z,vault?goldlineVault(side):tunnelProfile('box',side,roof),0xb9bbb1,4.8,1.5,centre,light,false,width)
@@ -138,7 +138,7 @@ export function goldlineTunnel(b:Batch,a:number,z:number){
     transparent:true,depthWrite:false,blending:AdditiveBlending}))
   const skin=.985
   const inner=(vault?goldlineVault(side):tunnelProfile('box',side,roof)).map(([x,y]):ProfilePoint=>[x*skin,y>spring?spring+(y-spring)*skin:y])
-  b.sweep(spill,a,z,inner,0xd3ded4,4.8,3.5,centre,glow,false,width)
+  b.sweep(spill,a,z,inner,0xdcdacb,4.8,3.5,centre,glow,false,width)
   b.sweep('bed',a,z,[[-side,-.38],[side,-.38]],0x4c4d4d,3,1.5,centre,undefined,false,width)
   // Lining joints of the travelling formwork.
   if(vault)repeat(a,z,10,d=>{
