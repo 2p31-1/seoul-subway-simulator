@@ -104,6 +104,8 @@ export const sections={
   stepped:section([[1.93,0xa29d94],[3.43,0xb7b3a6]],0x837c72,5),
   blueRib:section([[2.03,0x7f8c90,'vertical']],0x626e72,2.5,0,.47),
   fieldFence:section([[1.71,0x94c97c,'mesh'],[2.11,0x94c97c,'mesh']],0x9bc988,2.5,.28),
+  // Tall green mesh on a pale concrete base before the Wanggil portal.
+  wireFence:section([[1.02,0xd6cebd],[3.3,0x3f9c62,'mesh'],[3.62,0x3f9c62,'mesh']],0x3f9c62,2.5,.3),
   foldedGrey:section([[1.09,0x686a6b],[2.5,0xc2c1bd,'corrugated']],0x7c7c7b,2.5),
   foldedPale:section([[1.04,0xbcbfc0],[2.19,0xc2c1bd,'corrugated']],0x7c7c7b,2.5),
   topMesh:section([[2.24,0xa09b93],[3.5,0x65846d,'mesh']],0x70786f,3),

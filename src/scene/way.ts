@@ -18,6 +18,8 @@ import {aerial,hanSupport,overhead,support,supports} from './catenary.ts'
 import {hanLayout,hanSiding,onHan} from './han.ts'
 import {line1Lineside} from './line1-lineside.ts'
 import {dangsanRail,jamsilRail,pickets} from './stations/line2-rails.ts'
+import {centreWalk,slabLine,slabParapet,slabTrack} from './incheon2-track.ts'
+import {inTwinBore,twinBores} from './twin-bore.ts'
 import {dangsanWall,verge,grassClump,trimGrass} from './verge.ts'
 import {ballast,trackBed,lineOneSleeper} from './ballast.ts'
 import * as T from 'three'
@@ -290,6 +292,10 @@ function rails(b:Batch,a:number,z:number,second:boolean,siding=0,axis?:(d:number
   const g=railCentre(t.gauge)
   const m=c.nearest((a+z)/2)
   const ground=!undergroundAt(c,(a+z)*.5)
+  if(slabLine(c)){
+    for(const s of [-1,1])runningRail(b,a,z,g*s,x0,true,true)
+    return slabTrack(b,a,z,x0,second,g,ground?1:.62)
+  }
   const lead=ground&&c.line.code==='K9'&&m.stop.code==='901'&&second===(c.dir<0)?gimpoLead(c.dir):undefined
   if(lead)depotTurnout(b,m.d,a,z,lead)
   const korean=c.line.code.startsWith('K')
@@ -385,7 +391,7 @@ export function contactRun(b:Batch,a:number,z:number,x0:(d:number)=>number){
   if(korean){
     const dim=proportions(c),nine=c.line.code.startsWith('K9')
     const tube=isTube(c,mid),mountain=!tube&&mountainSection(c,mid)
-    const arch=!tube&&nine&&lineNineArch(c,mid)
+    const arch=!tube&&(nine&&lineNineArch(c,mid)||inTwinBore(c,mid))
     const station=Math.abs(mid-m.d)<platformReach(c,m,mid-m.d)
     // Intersect the hangers with the same box, shield or vault used by
     // seoulTunnel and mountainLining. The station has a higher slab.
@@ -624,6 +630,7 @@ export function viaduct(b:Batch,a:number,z:number){
   if(deck)railViaduct(b,a,z,left,right,suburban)
   else if(!riverSpan&&!jungang&&!openBank&&c.line.code.startsWith('K'))
     railBank(b,a,z,left,right)
+  if(slabLine(c))centreWalk(b,a,z)
   const flank=(side:number,x0:(d:number)=>number,a:number,z:number)=>{
     const edge=side*2.48
     if(c.line.code==='K9'&&yard.stop.code==='901'&&Math.abs(mid-yard.d)<390){
@@ -651,6 +658,7 @@ export function viaduct(b:Batch,a:number,z:number){
       }
       return
     }
+    if(slabLine(c))return slabParapet(b,a,z,side,x0)
     b.sweep('cement',a,z,[[edge,-.4,.7],[edge,.83],[edge+side*.23,.83],[edge+side*.23,-.4]],0xdadbd7,2,2.5,x0)
     for(const y of [1.02,1.23])b.sweep('steel',a,z,[[edge,y-.03],[edge,y+.03],[edge+.04,y+.03]],0xbec6c6,1,2,x0)
     interval(a,z,2.4,d=>b.box('steel',d,x0(d)+edge,1.02,.05,.5,.05,0x6b7073))
@@ -796,6 +804,10 @@ function trackSpan(b:Batch,a:number,z:number){
     if(d>a&&d<z)split.push(d)
     if(d>=a&&d<z)saetgangPortal(b,d)
   }
+  for(const d of twinBores(c).flat()){
+    if(d>a&&d<z)split.push(d)
+    if(d>=a&&d<z)saetgangPortal(b,d)
+  }
   for(const bore of earlyBores(c))for(const d of [bore.a,bore.z]){
     if(d>a&&d<z)split.push(d)
     if(!bore.partition&&d>=a&&d<z)borePortal(b,d)
@@ -901,6 +913,7 @@ function trackSpan(b:Batch,a:number,z:number){
     }else if(!inPlatform){
       if(underground){
         tunnel(b,start,end,tube)
+        if(!tube&&slabLine(c)&&inTwinBore(c,mid))centreWalk(b,start,end,.62)
         if(!covered&&c.line.code.startsWith('K')&&!mountainSection(c,mid))
           tunnelCover(b,start,end,tube,d=>leftEdge(c,d),d=>rightEdge(c,d))
       }
