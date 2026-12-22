@@ -68,6 +68,8 @@ export function signOperator(line:Line,code:string,outside=false){
   return {ko:operator,en:operatorEn}
 }
 
+// Violet, blue, sky, teal and green repeat along the line from Giheung.
+const everlineHues=['#594a92','#3c69a8','#2683b3','#218d86','#3a9850']
 export function koreanSigns(line:Line,st:Platform,links:Line[]){
   const s=st.stop,rail=isKorail(line,s.code,st.outside),nine=line.code.startsWith('K9')
   const modern=nine&&+s.code>=931,metro=/^K[1-4]/.test(line.code)
@@ -89,6 +91,7 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
   const unseo=arex&&s.code==='A08'
   const geumjeong=line.code==='K4'&&s.code==='443'
   const guroStation=rail&&s.code==='141'
+  const everline=line.code==='Kk'?everlineHues[(Number(s.code.slice(1))-110)%5]:undefined
   const seoulMetro=signOperator(line,s.code,st.outside).ko==='서울교통공사'
   const directional=seoulMetro||kwangwoon||suwon||hongikRail||rail&&st.outside||airport||hongik||arex&&st.outside
   function label(p:Ctx,t:string,x:number,y:number,size:number,w:number,c=ink,weight=700){
@@ -215,7 +218,38 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
     p.fillStyle=rail&&!capsule?yellow:nine?color:capsule&&!metro?ink:white
     p.fill(new Path2D('M-32 -38 L12 0 L-32 38 L-7 38 L37 0 L-7 -38 Z'));p.restore()
   }
+  // Dark blade with the station's own colour in the middle. Both arrows
+  // point the way the train leaves. Commons, Yongin EverLine signs.
+  function everlineBoard(p:Ctx,side:number,prev?:Stop,next?:Stop){
+    p.fillStyle='#33344c';p.fillRect(0,0,1536,320)
+    p.fillStyle=everline!;p.fillRect(418,0,700,320)
+    label(p,name,768,118,name.length>5?84:112,470,white)
+    label(p,english(s),768,218,40,470,white,500)
+    label(p,stationReading(s),768,270,27,300,white,500)
+    for(const [o,stop] of [[-side,prev],[side,next]] as const){
+      if(!stop)continue
+      label(p,stop.name,768+o*556,112,62,290,white)
+      label(p,english(stop),768+o*556,190,33,290,white,500)
+      label(p,stationReading(stop),768+o*556,238,25,280,white,500)
+    }
+    for(const x of [482,1054]){
+      p.fillStyle=(x<768)===(side<0)?'#23243a':everline!
+      p.strokeStyle='#23243a';p.lineWidth=7
+      p.beginPath();p.roundRect(x-54,106,108,108,14);p.fill();p.stroke()
+      if(next)horizontal(p,x,160,side,78,white)
+    }
+  }
+  function everlineExit(p:Ctx){
+    const down=!['Y110','Y111','Y124'].includes(s.code)
+    p.fillStyle=everline!;p.fillRect(0,0,1024,256)
+    p.save();p.translate(118,128);if(down)p.rotate(Math.PI)
+    up(p,0,0,76,white);p.restore()
+    label(p,'나가는 곳',430,112,106,420,white)
+    label(p,'Exit',760,86,54,180,white,500)
+    label(p,'出口',760,152,46,180,white,500)
+  }
   function board(p:Ctx,side:number,prev?:Stop,next?:Stop){
+    if(everline)return everlineBoard(p,side,prev,next)
     if(oksuRail)return oksuEnamel(p,side,prev,next)
     if(oksu3)return oksuWall(p,side,prev,next)
     if(guroStation)return guro(p,side,prev,next)
@@ -406,6 +440,7 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
     p.fill(new Path2D('M-62-16H8L-32-60H9L64 0L9 60H-32L8 16H-62Z'));p.restore()
   }
   function exit(p:Ctx,far=false){
+    if(everline)return everlineExit(p)
     // Kwangwoon (Commons: Seongbuk station exit sign.JPG) has an
     // arrow on yellow. Gangnam has a separate transfer sign before the stairs.
     const combined=!gangnam&&links.length>0
@@ -509,6 +544,12 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
     p.restore()
   }
   function stationFace(p:Ctx){
+    if(everline){
+      // Raised metal letters without a backing panel.
+      label(p,name+'역',640,100,142,1100,'#f0f0ea')
+      label(p,english(s)+'  '+stationReading(s),640,212,56,1000,'#f0f0ea',600)
+      return
+    }
     if(jayang){
       // Blue cladding with raised lettering. Jayang Station 20260416.jpg.
       const navy='#172448'
@@ -662,7 +703,22 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
       p.fillStyle='#e3b324';p.fill(new Path2D('M-15 -13L14 0L-15 13Z'));p.restore()
     }
   }
+  function everlineHeader(p:Ctx,side:number,prev?:Stop,next?:Stop){
+    p.fillStyle='#eef0ed';p.fillRect(0,0,768,128)
+    p.fillStyle='#64b445';p.fillRect(0,112,768,16)
+    p.fillStyle='#23272a';p.fillRect(278,26,212,56)
+    label(p,'용인경전철',384,55,32,190,'#e2574b',600)
+    for(const [station,o] of [[prev,-side],[next,side]] as const){
+      if(!station)continue
+      const x=384+o*(station===next?218:228),hue=station===next?ink:'#8a8f8d'
+      label(p,station.name,x-22,43,station===next?40:32,142,hue)
+      label(p,english(station),x-22,80,18,142,hue,500)
+      badge(p,x+79,54,24,station.code,'#4fa73c')
+    }
+    if(next)horizontal(p,384+side*350,54,side,37,ink)
+  }
   function header(p:Ctx,side=1,prev?:Stop,next?:Stop){
+    if(everline)return everlineHeader(p,side,prev,next)
     // Directional door lintels include the adjacent station numbers.
     // Keep the fare gates and exit arrows on the suspended signs.
     if(hongikRail){
