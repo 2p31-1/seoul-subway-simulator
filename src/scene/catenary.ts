@@ -167,7 +167,7 @@ function register(b:Batch,d:number,p:ReturnType<typeof overhead>,arm:number,heig
   b.box('base',d,x,top,.112,.091,.16,shade)
   b.box('base',d,arm,height,.112,.1,.13,shade)
 }
-function mast(b:Batch,d:number,x:number,top:number,metro:boolean,deck:boolean,laced=false,finish=zinc){
+function mast(b:Batch,d:number,x:number,top:number,metro:boolean,deck:boolean,laced=false,finish=zinc,angle=shade){
   const leg=metro?.127:.174
   // The Yongsan fan sits on fill at -0.52, falling towards the shoulder.
   // Bridge masts instead bolt through a shoe on the outer girder (top +0.396).
@@ -185,7 +185,7 @@ function mast(b:Batch,d:number,x:number,top:number,metro:boolean,deck:boolean,la
       if(laced){
         // Four open angle sections instead of a solid web. Both the track
         // face and the return face have diagonal lacing.
-        b.box('base',d+sign*.146,x+s*leg,(top+.65)/2,.083,top-.63,.036,shade)
+        b.box('base',d+sign*.146,x+s*leg,(top+.65)/2,.083,top-.63,.036,angle)
         b.box('base',d+sign*.121,x+s*(leg+.024),(top+.65)/2,.038,top-.63,.093,finish)
       }else b.box('base',d+sign*.137,x+s*leg,(top+.65)/2,.12,top-.63,.036,bright)
       b.box('base',d+sign*.21,x+s*.216,.7,.054,.125,.054,shade)
@@ -197,8 +197,8 @@ function mast(b:Batch,d:number,x:number,top:number,metro:boolean,deck:boolean,la
     const y=.66+i*(top-.66)/n
     const end=y+(top-.66)/n
     if(laced)for(const side of [-1,1]){
-      tube(b,d+side*.143,x-off,y,x+off,end,.022,shade)
-      b.rod('base',b.coord(d-off*.79,x+side*leg,y),b.coord(d+off*.79,x+side*leg,end),.02,shade,.05)
+      tube(b,d+side*.143,x-off,y,x+off,end,.022,angle)
+      b.rod('base',b.coord(d-off*.79,x+side*leg,y),b.coord(d+off*.79,x+side*leg,end),.02,angle,.05)
     }
     else if(!metro)tube(b,d,x-off,y,x+off,end,.024,shade)
   }
@@ -563,7 +563,15 @@ function portal(b:Batch,d:number,live:number[],left:number,right:number,type:Sup
   const laced=type==='han-bank'||type==='crossbeam'||type==='gyeongin'||type==='lattice'
   const depth=width>21?.78:metro?.338:laced?.66:.48
   const top=level+depth
-  for(const x of columns)mast(b,d,x,top+(laced?.53:.13),metro,deck,laced)
+  // Line 2 carries its wires on slim lattice posts, buff on Dangsan Bridge
+  // and pale grey on the viaducts (PLDaffNcbQ0 18 s, SpviukGfpmQ 81 s).
+  const lineTwo=metro&&/^K2/.test(b.course.line.code)
+  for(const x of columns){
+    if(!lineTwo){mast(b,d,x,top+(laced?.53:.13),metro,deck,laced);continue}
+    const tone=deck&&b.course.frame(d).x<0?0xb5a88f:0xc3c6c2
+    mast(b,d,x,top+.13,false,deck,true,tone,tone)
+    b.box('base',d,x-Math.sign(x-(left+right)/2)*.19,1.98,.02,.34,.46,0xeae9e2)
+  }
   headspan(b,d,left,right,level,depth,columns)
   const raised=feederHeight(type)>level
   for(let i=0;i<live.length;i++){

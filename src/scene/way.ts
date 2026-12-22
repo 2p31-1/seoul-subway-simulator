@@ -15,6 +15,7 @@ import {mountainLining,mountainPortal,mountainSection} from './mountain-tunnel.t
 import {sharedRoute,spacing} from '../seoul/track-spacing.ts'
 import {aerial,hanSupport,overhead,support,supports} from './catenary.ts'
 import {hanLayout,hanSiding,onHan} from './han.ts'
+import {dangsanRail,jamsilRail,pickets} from './stations/line2-rails.ts'
 import {dangsanWall,verge,grassClump,trimGrass} from './verge.ts'
 import {ballast,trackBed,lineOneSleeper} from './ballast.ts'
 import * as T from 'three'
@@ -1061,12 +1062,14 @@ function metroViaduct(b:Batch,a:number,z:number){
     b.sweep('cement',a,z,[[walk-.41,-.48],[walk-.41,.06],[walk+.41,.06],[walk+.41,-.48]],covered?0x75746d:0xada9a2,1.4)
     interval(a,z,1.6,d=>b.box('rubber',d,walk,.058,.81,.01,.025,0x403d32))
     const acoustic=!jamsil&&dangsanWall(b,a,z,side,()=>track)
-    const sidewall=acoustic?.28:code==='K7'?.61:dongjak?.44:.82
-    b.sweep('paint',a,z,[[x-.084,-.58],[x-.084,sidewall],[x+.084,sidewall],[x+.084,-.58]],blue,1.37)
-    for(const y of acoustic?[]:[sidewall+.1,sidewall+.36]){
+    const open=code!=='K2'||acoustic?undefined:!jamsil?dangsanRail:side*c.layoutSign(mid)*c.dir>0?jamsilRail:undefined
+    const sidewall=acoustic?.28:open?Math.max(-.2,open.from):code==='K7'?.61:dongjak?.44:.82
+    b.sweep('paint',a,z,[[x-.084,-.58],[x-.084,sidewall],[x+.084,sidewall],[x+.084,-.58]],open?.color??blue,1.37)
+    if(open)pickets(b,a,z,x,open)
+    for(const y of acoustic||open?[]:[sidewall+.1,sidewall+.36]){
       b.sweep('steel',a,z,[[x-.027,y-.022],[x-.027,y+.027],[x+.027,y+.027],[x+.027,y-.022]],0x848c8b,1)
     }
-    if(!acoustic)interval(a,z,2.56,d=>b.box('steel',d,x,sidewall+.18,.067,.44,.065,0x6f7a7b))
+    if(!acoustic&&!open)interval(a,z,2.56,d=>b.box('steel',d,x,sidewall+.18,.067,.44,.065,0x6f7a7b))
     if(covered){
       for(let i=0;i<4;i++){
         const q=x-.15*side,y=.18+i*.089
