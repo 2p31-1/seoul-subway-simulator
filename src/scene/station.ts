@@ -4,9 +4,9 @@ import {octagonBench,plasticSeats,ringSeats} from './stations/plastic-seats.ts'
 import {floorPattern,layFloor} from './stations/line-floors.ts'
 import {paintWall,wallPattern} from './stations/wall-patterns.ts'
 import {bucketSeats,doorwayMarks,finishPitch,platformFinish,railwayOpen,slabBench,type Finish} from './platform-finish.ts'
-import {elevated,finish,lineTwoLook,repeats,stairAxis} from './stations/line2-finish.ts'
 import {centreBoards,centreWall,wallHalf} from './stations/centre-wall.ts'
-import {edgeCeiling,formCeiling,formDado,formFloor,formOuter,formPiers,platformForm,type Form} from './stations/platform-form.ts'
+import {elevated,finish,lineTwoLook,repeats,stairAxis} from './stations/line2-finish.ts'
+import {edgeCeiling,formBetween,formCeiling,formDado,formFloor,formOuter,formPiers,platformForm,type Form} from './stations/platform-form.ts'
 import {nineStation} from './nine-station.ts'
 import {fitStation,fitting,type Fit} from './stations/fitout.ts'
 import {gayangStation,gayangAprons,gayangDoors,updateGayang} from './gayang.ts'
@@ -383,7 +383,7 @@ export class Station {
     if(this.nine)return nineStation(b,st,this.aprons,this.labels,a,z,f,y,wall,farWall)
     if(this.fit)return fitStation(b,st,this.fit,this.aprons,this.labels,a,z,f,y,wall,farWall)
     const ginza=st.stop.code==='G09',kyobashi=st.stop.code==='G10'
-    if(this.form&&side<0&&!this.stacked)formPiers(b,this.form,a,z,st.d,gap,y)
+    if(this.form&&side<0&&!this.stacked){formPiers(b,this.form,a,z,st.d,gap,y);formBetween(b,this.form,a,z,st.d,gap,y)}
     const metro=side<0&&!!this.finish&&/^K[1-4]/.test(this.c.line.code)
     for(const [x,sign] of [[wall,1],[farWall,-1]]){
       const detail=this.details[sign>0?0:1]

@@ -2,6 +2,7 @@ import * as T from 'three'
 import {type Batch,PI,type ProfilePoint,random} from '../geometry.ts'
 import {canvasMap,type Surfaces} from '../materials.ts'
 import {finishPitch} from '../platform-finish.ts'
+import {ribbedWall} from './ribbed-wall.ts'
 import rows from '../../seoul/platform-form.json' with {type:'json'}
 
 // Ceilings, floors and wall bases that set a station apart from the shared
@@ -9,8 +10,8 @@ import rows from '../../seoul/platform-form.json' with {type:'json'}
 // against 2.1 m screen-door leaves. Sources in docs/seoul-platform-form.md.
 export type Ceiling='flat'|'beams'|'gable'|'raised'|'vault'|'scoop'|'cove'|'cavern'
 export type Floor='checker'|'fan'|'patch'|'clay'|'spot'|'marble'|'grid'
-type Row={route:string,ids:string[],ceiling?:Ceiling,panel?:string,inner?:string,floor?:Floor,dado?:string,dadoHeight?:number,dadoStone?:'marble',lamps?:'cone',height?:number,rise?:number,stripe?:string,cross?:string,upper?:string,skirt?:string,pier?:string,pierLow?:string,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:string,band?:string,core?:string,coreShape?:'bore'}
-export type Form=Readonly<{ceiling?:Ceiling,panel?:number,inner?:number,floor?:Floor,dado?:number,dadoHeight:number,dadoStone?:'marble',lamps?:'cone',height:number,rise?:number,stripe?:number,cross?:number,upper?:number,skirt?:number,pier?:number,pierLow?:number,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:number,band?:number,core?:number,coreShape?:'bore'}>
+type Row={route:string,ids:string[],ceiling?:Ceiling,panel?:string,inner?:string,floor?:Floor,dado?:string,dadoHeight?:number,dadoStone?:'marble',lamps?:'cone',height?:number,rise?:number,stripe?:string,cross?:string,upper?:string,skirt?:string,pier?:string,pierLow?:string,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:string,band?:string,core?:string,coreShape?:'bore',between?:string,ribs?:string,bars?:string}
+export type Form=Readonly<{ceiling?:Ceiling,panel?:number,inner?:number,floor?:Floor,dado?:number,dadoHeight:number,dadoStone?:'marble',lamps?:'cone',height:number,rise?:number,stripe?:number,cross?:number,upper?:number,skirt?:number,pier?:number,pierLow?:number,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:number,band?:number,core?:number,coreShape?:'bore',between?:number,ribs?:number,bars?:number}>
 const hex=(s?:string)=>s===undefined?undefined:parseInt(s.slice(1),16)
 const merged=new Map<string,Row>()
 for(const r of rows as Row[])for(const id of r.ids)merged.set(r.route+'/'+id,{...merged.get(r.route+'/'+id),...r})
@@ -18,7 +19,7 @@ const forms=new Map<string,Form>()
 for(const [key,r] of merged)forms.set(key,{
   ceiling:r.ceiling,panel:hex(r.panel),inner:hex(r.inner),floor:r.floor,dado:hex(r.dado),dadoHeight:r.dadoHeight??1.1,dadoStone:r.dadoStone,lamps:r.lamps,height:r.height??3.3,rise:r.rise,
   stripe:hex(r.stripe),cross:hex(r.cross),upper:hex(r.upper),
-  skirt:hex(r.skirt),pier:hex(r.pier),pierLow:hex(r.pierLow),pierShape:r.pierShape,outer:r.outer,outerTop:hex(r.outerTop),band:hex(r.band),core:hex(r.core),coreShape:r.coreShape
+  skirt:hex(r.skirt),pier:hex(r.pier),pierLow:hex(r.pierLow),pierShape:r.pierShape,outer:r.outer,outerTop:hex(r.outerTop),band:hex(r.band),core:hex(r.core),coreShape:r.coreShape,between:hex(r.between),ribs:hex(r.ribs),bars:hex(r.bars)
 })
 /** Branch trains to Macheon share the platforms of Line 5. */
 export function platformForm(route:string,id:string){return forms.get(route.replace(/^K5M$/,'K5')+'/'+id)}
@@ -311,6 +312,7 @@ function shade(b:Batch,d:number,x:number,y:number){
 export function formDado(b:Batch,form:Form,a:number,z:number,x:number,s:number,f:number){
   // Tiles above the line-coloured band can differ from those below it.
   if(form.upper!==undefined)b.sweep('wall-square',a,z,[[x+s*.006,2.77],[x+s*.006,f+form.height+.4]],form.upper,finishPitch['wall-square'],1.6)
+  if(form.ribs!==undefined)ribbedWall(b,a,z,x,s,f,form.height,form.ribs)
   if(form.dado===undefined)return
   const h=f+form.dadoHeight
   b.sweep(form.dadoStone?'wall-marble':'granite',a,z,[[x+s*.016,f+.1],[x+s*.016,h]],form.dado,1.2)
@@ -322,6 +324,11 @@ export function formFloor(b:Batch,form:Form,a:number,z:number,left:number,right:
   if(form.stripe!==undefined)for(const t of [.36,.66]){
     const x=left+(right-left)*t
     b.sweep('paving',a,z,[[x-.2,f+.004],[x+.2,f+.004]],form.stripe,finishPitch.paving,1.55)
+  }
+  // Short bars of coloured stone in two staggered rows.
+  if(form.bars!==undefined)for(let d=a+2,i=0;d<z-1;d+=2.4,i++){
+    const x=left+(right-left)*(i%2?.36:.66)
+    b.sweep('paving',d-.2,d+.2,[[x-.6,f+.004],[x+.6,f+.004]],form.bars,finishPitch.paving,1.55)
   }
   const lo=left+inset[0],hi=right-inset[1]
   // Dark stone courses across the platform on the later extensions.
@@ -376,4 +383,19 @@ export function formPiers(b:Batch,form:Form,a:number,z:number,d:number,gap:numbe
     b.box('base',u,x,.02,.352,.44,form.pierShape?.352:.672,0x34332f)
     if(form.pierLow!==undefined)b.box('base',u,x,.72,.348,.96,.668,form.pierLow)
   }
+}
+
+/** Wall between the two tracks where each platform has a hall of its own.
+ * Panels with pilasters, thin enough to clear both trains. */
+export function formBetween(b:Batch,form:Form,a:number,z:number,d:number,gap:number,top:number){
+  if(form.between===undefined)return
+  const x=gap/2,tone=form.between,joint=0x4b5050
+  for(const s of [-1,1]){
+    const face=x+s*.13,near=x+s*.136
+    b.sweep('base',a,z,[[face,-.41,.5],[face,.25,.7]],0x3a3d3e,1,1.6)
+    b.sweep('base',a,z,[[face,.25,.7],[face,2.4,1],[face,3.55,.9],[face,top+.42,.5]],tone,1,3.2)
+    for(const y of [1.45,3.55])b.sweep('base',a,z,[[near,y],[near,y+.016]],joint,1,8)
+    for(let u=d-Math.floor((d-a-1)/1.2)*1.2;u<z;u+=1.2)b.sweep('base',u-.006,u+.006,[[near,.25],[near,top]],joint)
+  }
+  for(let u=d+3-Math.floor((d+2-a)/6)*6;u<z-1;u+=6)b.box('base',u,x,(top-.03)/2,.34,top+.79,.5,tone)
 }

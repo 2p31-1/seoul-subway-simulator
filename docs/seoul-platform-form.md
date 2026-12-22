@@ -18,6 +18,9 @@
 | upper | 노선색 띠 위쪽 타일의 색 |
 | dado, dadoHeight, dadoStone | 벽 하단 석재의 색과 높이, marble이면 결이 있는 석재 |
 | lamps | cone 매달린 원뿔등 |
+| between | 두 선로 사이를 막은 벽의 색 |
+| ribs | 승강장 쪽으로 휘는 벽에 세운 테의 색 |
+| bars | 두 줄로 엇갈려 놓은 짧은 돌 막대의 색 |
 
 선로 위 천장은 전차선 공간을 위해 그대로 높게 두고, 승강장 가장자리에 막음판을 세운다. 계단이 올라가는 자리는 천장을 비운다.
 
@@ -67,6 +70,8 @@
 | 6호선 고려대, 태릉입구 | 밝은 회색 각기둥 |
 | 6호선 삼각지 | 갈색 벽, 아래 청록 띠 |
 | 6호선 녹사평 | 밝은 회색 벽, 아래 분홍 띠 |
+
+약수는 두 선로 사이가 기둥 줄이 아니라 벽이다. [안전문 설치 전 사진](https://commons.wikimedia.org/wiki/File:Yaksu2.jpg)에서 선로 하나 건너에 회색 판과 벽기둥이 이어진 벽이 보이고, 다른 승강장은 보이지 않는다. `between`으로 벽을 넣었다. 벽 두께 0.26 m는 모형 선로 간격에 맞춘 값이고 벽기둥 간격 6 m는 사진 추정이다. 두 선로의 높이가 실제로 같은지는 확인하지 못했다.
 
 `outer`는 섬식 승강장 건너편 벽의 이음새와 단면이다.
 
@@ -132,12 +137,32 @@
 
 석재 한 장 0.6 m, 격자 간격 2.4 m는 사진 추정이다. 나머지 지하역은 평천장으로 두었으며 역마다 높이를 읽지는 않았다. 상봉과 면목, 동구릉, 암사역사공원은 격자나 루버 천장이라 이 평천장을 쓰지 않는다.
 
+## 벽 모양이 다른 5·6호선 역
+
+| 역 | 판독 | 사진 |
+|---|---|---|
+| 5호선 여의도 | 흰 벽의 위쪽이 승강장으로 휘고, 붉은 테가 벽과 곡면을 따라 이어진다. | [1](https://commons.wikimedia.org/wiki/File:Q498126_Yeouido_A04.jpg) |
+| 5호선 강동 | 검은 알갱이가 많은 짙은 화강석 판 | [1](https://commons.wikimedia.org/wiki/File:548_Gangdong_Station_Sign_for_Sangil-dong.JPG) |
+| 6호선 석계 | 노선색 띠 아래 분홍 타일을 엇갈려 끼운 세로줄, 분홍 기둥, 바닥의 분홍 막대 | [1](https://commons.wikimedia.org/wiki/File:Q498132_Seokgye_A01.JPG) [2](https://commons.wikimedia.org/wiki/File:Seokgye.JPG) [3](https://commons.wikimedia.org/wiki/File:Q498132_Seokgye_A02.JPG) |
+| 6호선 태릉입구 | 밝은 회색 화강석 판 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-645-Taereung-station-platform-20180914-100550.jpg) [2](https://commons.wikimedia.org/wiki/File:%ED%83%9C%EB%A6%89%EC%9E%85%EA%B5%AC%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.JPG) |
+| 6호선 화랑대 | 밝은 회색 화강석 판 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-646-Hwarangdae-station-platform-20181125-134024.jpg) |
+| 5호선 화곡 | 선로 건너편의 청록 판 벽 | [1](https://commons.wikimedia.org/wiki/File:Hwagok_Station_3.JPG) |
+| 5호선 장한평 | 연한 갈색 큰 판 | [1](https://commons.wikimedia.org/wiki/File:543_%EC%9E%A5%ED%95%9C%ED%8F%89.jpg) |
+| 5호선 상일동 | 선로 건너편의 갈색 타일 | [1](https://commons.wikimedia.org/wiki/File:553_%EC%83%81%EC%9D%BC%EB%8F%99_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| 6호선 공덕 | 흰 타일 벽의 아래쪽에 노란 타일 띠 | [1](https://commons.wikimedia.org/wiki/File:626_Gongdeok_Station_Sign.JPG) |
+| 6호선 동묘앞 | 선로 건너편 벽이 노선색 띠 위는 노랑, 아래는 밝은 판 | [1](https://commons.wikimedia.org/wiki/File:Dongmyo.jpg) |
+| 6호선 신당, 상월곡 | 선로 건너편의 밝은 큰 판 | [신당](https://commons.wikimedia.org/wiki/File:Sindg02.jpg) [상월곡](https://commons.wikimedia.org/wiki/File:Sangwolgok.jpg) |
+
+여의도 테의 간격 1.2 m와 휘는 깊이 0.85 m, 화강석 한 장 0.4×0.8 m, 석계 분홍 줄의 간격은 역명판과 타일 칸에 견준 사진 추정이다. 석계의 분홍 타일 자리는 역 전체를 센 것이 아니라 한 사진의 무늬를 되풀이한 것이다. 선로 건너편 벽의 색은 어두운 사진에서 읽어 밝기를 맞춘 추정값이다. 강동은 알갱이 크기를 태릉입구와 같은 재질로 대신했다.
+
+환승역은 역명판 띠 위에 갈아타는 노선의 색 띠가 한 줄 더 있다. [5호선 까치산 초록](https://commons.wikimedia.org/wiki/File:Seoul-metro-518-Kkachisan-station-sign-20180915-172522.jpg), [5호선 신길 파랑](https://commons.wikimedia.org/wiki/File:Seoul-metro-525-Singil-station-sign-20180915-143836.jpg), [5호선 천호 분홍](https://commons.wikimedia.org/wiki/File:547_Cheonho_Station_Sign_for_Banghwa.JPG), [6호선 불광 주황](https://commons.wikimedia.org/wiki/File:Seoul-metro-612-Bulgwang-station-sign-20191022-120228.jpg), [6호선 합정 초록](https://commons.wikimedia.org/wiki/File:Safety_equipment_locker_Seoul_subway.jpg), [6호선 공덕 보라](https://commons.wikimedia.org/wiki/File:Gongdeok_Station_20210628_002.jpg), [6호선 약수 주황](https://commons.wikimedia.org/wiki/File:633_%EC%95%BD%EC%88%98.jpg), [6호선 청구 보라](https://commons.wikimedia.org/wiki/File:634_%EC%B2%AD%EA%B5%AC.jpg), [6호선 석계 남색](https://commons.wikimedia.org/wiki/File:Seoul-metro-644-Seokgye-station-sign-20180914-100302.jpg), [6호선 태릉입구 진녹색](https://commons.wikimedia.org/wiki/File:%ED%83%9C%EB%A6%89%EC%9E%85%EA%B5%AC%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.JPG). 색은 사진 추정이고 띠의 높이와 폭은 영등포구청 역명판과 같은 공용 모형이다.
+
 ## 남은 차이
 
 - 강동과 상일동은 실제로 승강장이 여러 개지만 모형은 섬식 하나다.
 - 신금호와 광흥창 가운데 벽의 두께와 두 승강장을 잇는 통로의 자리는 확인하지 못했다. 모형은 계단 둘레만 트여 있다.
 - 버티고개 전차선 기둥의 간격 5.6 m와 굵기는 사진에서 추정한 값이다.
 - 상일동과 장한평 바닥의 무늬 배치는 사진 속 한 부분을 보고 되풀이한 것이다.
-- 약수는 선로 바로 건너편에 벽이 있는 사진이 있으나 모형은 두 선로를 사이에 둔 상대식이다.
+- 영등포시장에는 벽 위쪽이 울퉁불퉁한 바위 모양인 옛 사진이 있으나 최근 사진은 평평한 판이라 넣지 않았다.
 - 새절에는 벽을 마주 본 선로가 하나 더 있는 사진이 있다. 모형은 본선 두 선로와 상대식 승강장만 둔다.
 - 응암 승강장 일부에도 한쪽이 벽인 구간이 있으나 모형은 트인 섬식이다.
