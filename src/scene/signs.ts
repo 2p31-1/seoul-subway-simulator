@@ -511,6 +511,20 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
   const doorHeader=(id:string,before?:Stop,after?:Stop)=>kh?railHeader(id,before,after):
     ko?make(id,768,128,p=>ko.header(p,toward,before,after)):undefined
   const header=nine?.header??doorHeader('header',prev,next)
+  const headMap=line.code.startsWith('Kj')&&/^U/.test(code)?make('head-map',1024,150,(p,w,h)=>{
+    // Line diagram over the doors: white above, amber below.
+    p.fillStyle='#f3f3ef';p.fillRect(0,0,w,h)
+    p.fillStyle='#d9862b';p.fillRect(0,108,w,42)
+    text(p,'U Line 의정부경전철',150,130,22,'#fff',270)
+    const stops=toward>0?[...line.stops].reverse():line.stops,step=(w-110)/Math.max(1,stops.length-1)
+    p.fillStyle='#b9b9b4';p.fillRect(55,69,w-110,6)
+    stops.forEach((stop,i)=>{
+      const x=55+i*step
+      p.fillStyle=stop.code===code?'#d23c22':'#e59a35'
+      p.beginPath();p.arc(x,72,stop.code===code?11:8,0,Math.PI*2);p.fill()
+      text(p,stop.name,x,i%2?96:44,17,stop.code===code?'#b72718':ink,step*1.9)
+    })
+  }):undefined
   const farHeader=nine?.farHeader??(kh||dangsan||ko?.directional?doorHeader('farHeader',next,prev):header)
   const gangnamGuide=gangnam&&ko?make('gangnamGuide',1280,256,p=>ko.gangnamGuide(p,c.dir,toward)):undefined
   const wayfinding=kh&&st.outside?[0,1,2,3].map(i=>make('direction'+i,1024,192,(p,w,h)=>{
@@ -606,6 +620,6 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
   }):undefined
   return {...nine,name,nameFor,plaque,cityGlass,exterior,liftName,geumjeong,geumjeongSos,dangsanTransfer,warning,store,ads,towerAd,gangnamGuide,updateBoard,
     column,pole,farPole,platform,farPlatform,hangang,farHangang,exit,farExit,waiting,daiso,office,yongsanTransfer,
-    map,led,stop,indicator,updateGuide,car,operator,mall,header,farHeader,wayfinding,
+    map,led,stop,indicator,updateGuide,car,operator,mall,header,farHeader,headMap,wayfinding,
     korail,refreshLanguage,dispose:()=>kit.remove(keys)}
 }

@@ -92,9 +92,8 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
   ].includes(id)
   const gwanggyo=b.course.line.code==='Kg'&&id==='D19'
   const uline=b.course.line.code.startsWith('Kj')&&id>='U110'&&id<='U125'
-  const face=other?-b.course.dir:b.course.dir
-  const mat=uline&&(id==='U119'||(face===1?
-    ['U110','U113','U118','U120','U122','U124']:['U112','U114','U117','U121','U123']).includes(id))
+  // Only Hoeryong still had its red runners in the recent platform photographs.
+  const mat=uline&&id==='U111'
   const jamb=orange?0xeb923a:uline||gwanggyo?0xe6e6e2:metal
   const whiteHead=orange||uline||gwanggyo||jayang||dangsan||b.course.line.code==='Kg'&&['D09','D10'].includes(st.stop.code)
   const xx=x-s*.12
@@ -187,6 +186,7 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
     for(let j=-1;j<=1;j++)b.box('light',d+j*.141,x,top+.675,.248,.029,.126,j===0?0xd48b39:0x539778)
     // Name strips belong on the passenger side of the door head. Keep
     // the rail side clear for the maintenance covers and pilot lights.
+    if(uline&&i%4===1&&labels.headMap)b.face(labels.headMap,d,x+s*.132,top+.35,3.4,.5,s*HALF)
     if(!transfer&&header&&(headerTrim!==undefined||i%2===0))b.face(header,d,x+s*.132,top+.33,2.22,.37,s*HALF)
   })
   fixed(cursor,z)
@@ -365,6 +365,13 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
       sindapGarden(b,st,fence<0?left:right,fence,f)
     }else if(fence&&university){
       konkukSide(b,a,z,gap,fence<0?left:right,fence,f,survey.tile,survey.ceiling,survey.beam)
+    }else if(fence&&b.course.line.code==='KcS'&&st.stop.code==='P313'){
+      // Seoul Station, Gyeongui platform: brown boards between dark posts.
+      const x=fence<0?left:right,q=x-fence*.1
+      b.sweep('cement',a,z,[[x,-1.3,.5],[x,f+.08],[q,f+.08],[q,f]],0x9b9c98,2)
+      b.sweep('base',a,z,[[x,f+.08],[x,f+2.32],[q,f+2.32],[q,f+.08]],0x6d5444,2)
+      for(let y=f+.27;y<f+2.3;y+=.19)b.sweep('base',a,z,[[q-fence*.006,y],[q-fence*.006,y+.022]],0x3a2c24)
+      for(let d=a;d<=z;d+=2.45)b.box('paint',d,q-fence*.02,f+1.2,.07,2.4,.09,0x4a3a31)
     }else if(fence&&(galmae||cheonmasan)){
       // Galmae (2013) and Cheonmasan (2014), docs/photo-audit/northeast.md.
       // Both have a clear aisle. Only Galmae continues across the tracks.
@@ -618,7 +625,8 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
       }
       if(stairBay||i===bays-1)continue
       const mid=d+pitch/2
-      if(i%3===0){
+      // U Line stations are named on the columns and door heads only.
+      if(i%3===0&&!uline){
         const suspended=gyeonggang||labels.korail&&!fence
         const x=gyeonggang?center+fence*(w*.5-.91):fence?center+fence*(w*.5-.26):center
         const y=suspended?Math.min(h-.85,f+2.68):f+1.64

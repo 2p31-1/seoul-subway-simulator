@@ -91,7 +91,8 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
   const geumjeong=line.code==='K4'&&s.code==='443'
   const guroStation=rail&&s.code==='141'
   const seoulMetro=signOperator(line,s.code,st.outside).ko==='서울교통공사'
-  const directional=seoulMetro||kwangwoon||suwon||hongikRail||rail&&st.outside||airport||hongik||arex&&st.outside
+  const uline=line.code.startsWith('Kj')&&/^U/.test(s.code)
+  const directional=uline||seoulMetro||kwangwoon||suwon||hongikRail||rail&&st.outside||airport||hongik||arex&&st.outside
   function label(p:Ctx,t:string,x:number,y:number,size:number,w:number,c=ink,weight=700){
     p.font=weight+' '+size+'px '+stationFont(rail,t)
     p.fillStyle=c;p.textAlign='center';p.textBaseline='middle';p.fillText(t,x,y,w)
@@ -356,6 +357,21 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
     }
   }
   function pillar(p:Ctx,side=1,prev?:Stop,next?:Stop){
+    if(uline){
+      // Amber plate with an upright name over a charcoal foot. The plate is
+      // four times as tall as it is wide.
+      p.save();p.scale(384/280,512/1024)
+      p.fillStyle='#e39a21';p.fillRect(0,0,280,650)
+      p.fillStyle='#2e3032';p.fillRect(0,650,280,374)
+      const size=Math.min(150,560/name.length),chars=[...name]
+      chars.forEach((c,i)=>label(p,c,140,325+(i-(chars.length-1)/2)*size*1.12,size,190))
+      label(p,english(s),140,715,40,250,'#c9cbcc',500)
+      p.fillStyle='#e39a21';p.beginPath();p.arc(140,870,98,0,Math.PI*2);p.fill()
+      label(p,'의정부',140,834,46,160);label(p,'경전철',140,884,46,160)
+      label(p,'U-Line',140,930,26,130,ink,500)
+      p.restore()
+      return
+    }
     if(cityHall||jayang)return columnDiagram(p,side,prev,next)
     if(oksuRail){
       // KRIC, 2026-02-27, photograph 124. A vertical station panel
@@ -410,6 +426,19 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
     // Kwangwoon (Commons: Seongbuk station exit sign.JPG) has an
     // arrow on yellow. Gangnam has a separate transfer sign before the stairs.
     const combined=!gangnam&&links.length>0
+    if(uline){
+      // Amber over charcoal. The concourse lies below the platforms.
+      p.fillStyle='#e39a21';p.fillRect(0,0,1024,180)
+      p.fillStyle='#35322f';p.fillRect(0,180,1024,76)
+      p.fillStyle=white;p.strokeStyle=ink;p.lineWidth=6
+      p.beginPath();p.roundRect(236,20,140,140,22);p.fill();p.stroke()
+      p.save();p.translate(306,90);p.scale(1,-1);up(p,0,0,50,ink);p.restore()
+      label(p,'나가는 곳',590,72,78,370)
+      label(p,'Exit | 出口',520,138,36,240,ink,500)
+      label(p,'엘리베이터  Elevator',290,219,34,400,white)
+      label(p,'화장실  Toilet',750,219,34,330,white)
+      return
+    }
     if(line.code==='Kl'){
       // Black board with a yellow field for the way out.
       p.fillStyle='#1d1e20';p.fillRect(0,0,1024,256)
@@ -684,6 +713,20 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
     }
   }
   function header(p:Ctx,side=1,prev?:Stop,next?:Stop){
+    if(uline){
+      // Dark lettering straight on the white door head.
+      const short=(stop:Stop)=>({U113:'의정부',U114:'시청',U117:'중앙'} as Record<string,string>)[stop.code]??stop.name
+      p.fillStyle='#f3f4f3';p.fillRect(0,0,768,128)
+      label(p,short(s),384,46,48,230)
+      label(p,english(s),384,91,20,200,ink,500)
+      for(const [stop,x] of [[prev,384-side*220],[next,384+side*220]] as const){
+        if(!stop)continue
+        label(p,short(stop),x,50,38,200,ink,500)
+        label(p,english(stop),x,91,18,200,ink,500)
+      }
+      if(next)horizontal(p,384+side*346,50,side,38,ink)
+      return
+    }
     if(line.code==='Kl'){
       // Grey names either side of the station on the charcoal fascia, with a
       // small arrival screen (Samyang Sageori and Bukhansan Ui photographs).
