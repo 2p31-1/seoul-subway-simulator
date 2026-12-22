@@ -15,6 +15,8 @@ export const pavements:Record<string,Finish>={
   slab:{color:0xc6c3bb,joint:0x85847f,pitch:6,width:.6},
   // Brick laid between grey bands: Namdong Induspark, Sari and Yeonsu.
   brick:{color:0xb98a72,joint:0x8b8881,pitch:4,width:.5},
+  // Plain ochre blocks without bands: Chodang and Eojeong.
+  block:{color:0xb08d6d,joint:0xa68464,pitch:7,width:.4},
   sett:{color:0xbdb29d,joint:0xa79d8a,pitch:5,width:.5}
 }
 

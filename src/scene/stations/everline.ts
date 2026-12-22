@@ -7,6 +7,7 @@ import {platformEnd} from '../turnout.ts'
 import {Batch,HALF,PI,tint,type ProfilePoint} from '../geometry.ts'
 import type {Shade} from '../geometry.ts'
 import {access as exitway,accesses,plazaSteps} from './everline-access.ts'
+import {pave,type pavements} from './forecourt.ts'
 import {everlineHues} from '../koreanSigns.ts'
 import type {signs} from '../signs.ts'
 import type {Course,Platform} from '../../course.ts'
@@ -358,8 +359,8 @@ function furniture(b:Batch,st:Platform,labels:Signs,wall:number,s:number,f:numbe
   b.box('steel',c,x,f+.98,.36,1.96,1.05,0xa8abaa)
   b.box('rubber',c-.26,x-s*.186,f+1.45,.014,.5,.4,0x25282b)
   b.box('paint',c-.26,x-s*.197,f+1.36,.01,.2,.2,0xc42c31)
-  b.box('red',c+.3,x-s*.19,f+1.1,.03,.13,.13,0xb42a29)
-  b.box('red',c+.78,x,f+.27,.16,.5,.16,0xb42a29)
+  b.box('paint',c+.3,x-s*.19,f+1.1,.03,.13,.13,0xb42a29)
+  b.box('paint',c+.78,x,f+.27,.16,.5,.16,0xb42a29)
   const v=st.d+(moving?9.9:7.5)*dir
   b.box('paint',v,x,f+.93,.72,1.84,1.02,0x2a7f4a)
   b.box('lamp',v,x-s*.366,f+1.32,.012,.86,.82,0x6f8693)
@@ -401,6 +402,10 @@ const facades:Record<string,Facade>={
   Y123:{clad:0xa3957f,name:.34,louvre:true,vents:[[.4,-3.3],[.1,-2.2],[.06,-2.2],[-.1,-2.1],[-.24,-2]]}
 }
 
+// Along the line towards Everland, then outwards from the wall of the second track.
+const plazas:Record<string,[from:number,to:number,near:number,far:number,kind:keyof typeof pavements]>={
+  Y113:[-16,14,7,20,'block'],Y114:[-24,24,.2,18,'slab'],Y115:[-24,24,.2,24,'block']
+}
 const grounded=new Set(['Y114','Y115','Y117'])
 
 function body(b:Batch,st:Platform,a:number,z:number,lo:number,hi:number,axis:number,labels:Signs){
@@ -443,6 +448,13 @@ function body(b:Batch,st:Platform,a:number,z:number,lo:number,hi:number,axis:num
   }
   const tone=everlineHue(st),deck=Math.max(bottom,-6.2)+.7
   for(const o of accesses[st.stop.code]??[])exitway(b,st.d,o.side*c.dir<0?l:r,deck,o,c.dir,labels.pylon,tone)
+  // Paving seen in front of the halls. It follows the terrain and leaves roads free.
+  const plaza=plazas[st.stop.code]
+  if(plaza){
+    const [from,to,near,far,kind]=plaza,m=(d:number)=>st.d+c.dir*d
+    const wall=c.dir>0?r:l
+    pave(b,Math.min(m(from),m(to)),Math.max(m(from),m(to)),wall+c.dir*near,wall+c.dir*far,kind)
+  }
   if(st.stop.code==='Y115')plazaSteps(b,st.d+c.dir*4,c.dir>0?r:l,deck,c.dir)
   if(bottom<-6.2)return
   b.sweep('cement',u,v,[[l,bottom],[r,bottom]],0x9d9a92,2.4,5)
