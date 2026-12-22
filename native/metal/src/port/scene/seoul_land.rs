@@ -5,6 +5,7 @@
 //! railways, the road grades are solved on that, and `Ground` is the surface
 //! that is drawn, carved by the roads. What other modules know about a line
 //! comes in through `Rails`.
+use super::arex_west::arex_west_at;
 use super::bridges::{Span, spans};
 use super::campus::{campus_network, read_ways};
 use super::clearance::Clearance;
@@ -73,16 +74,6 @@ fn portals(c: &Course) -> Vec<f64> {
     c.track.zones.windows(2).filter(|z| z[0][1] != z[1][1]).map(|z| z[1][0]).collect()
 }
 
-/// The map has a motorway and its ramp cross the airport line in a shallow cut
-/// west of Digital Media City without a bridge. Leave the ground there below
-/// the rails, or the carriageways lie in the way of the trains.
-fn under_motorway(c: &Course, d: f64) -> bool {
-    &*c.line.code == "Ke"
-        && c.stations.iter().find(|s| s.stop.name == "디지털미디어시티").is_some_and(|s| {
-            let from = (d - s.d) * c.dir;
-            from > 2360. && from < 2560.
-        })
-}
 /// Ground beside a walled cut, above the rails.
 fn cut_top(upper: f64, mouth: f64) -> f64 {
     js::min(upper, 6.5) + js::max(0., upper - 6.5) * smoothstep(24., 64., mouth)
@@ -228,7 +219,7 @@ impl Heights {
                 && d > 0.
                 && d < c.length
                 && c.surface_level(d) - c.frame(d).y > 0.8
-                && !(river(d) || plain(d) || gyeongwon(d) || yard(d) || under_motorway(c, d))
+                && !(river(d) || plain(d) || gyeongwon(d) || yard(d) || arex_west_at(c, d))
                 && !(code.starts_with("K1") && c.nearest(d).stop.code == "139")
         };
         for d in upto(-128., c.length + 128., 24.) {

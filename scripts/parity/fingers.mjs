@@ -198,7 +198,7 @@ if(browser)try{
       for(let i=0;i<Math.round(64*seconds);i++){
         window.__pass(15.625)
         if(g.stage!=='on'||!world.hidden)continue
-        const phase=g.sim.phase;g.remember();g.sim.step(g.rate/64)
+        const phase=g.sim.phase;g.remember();g.sim.step(g.rate/64);if(g.world.flying)g.stepFlight(1/64)
         if(g.sim.phase!==phase)g.host.branch?.(g.sim)
         if(g.sim.phase==='end')g.pause(true)
         g.hud.touch?.update()
