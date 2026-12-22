@@ -22,6 +22,10 @@ function aprons(c,st){
   const gap=gapAt(c,st.d),siding=sidingAt(c,st.d)
   if(c.line.code==='K1'&&st.layout==='twin')return gyeonginAprons(st,gap,siding).map(p=>({...p,fence:0}))
   const roads=[0,gap,siding,gap-siding],w=st.width
+  if(st.layout==='island'){
+    const far=siding>0?siding:gap,first={left:st.edge,right:far-st.edge,fence:0}
+    return siding>0?[first,{left:gap-siding+st.edge,right:gap-st.edge,fence:0}]:[first]
+  }
   if(st.layout!=='side')return []
   const lo=Math.min(...roads),hi=Math.max(...roads)
   return [{left:lo-st.edge-w,right:lo-st.edge,fence:-1},{left:hi+st.edge,right:hi+st.edge+w,fence:1}]
@@ -50,10 +54,9 @@ test('Line 1 surface stations keep every running road clear of posts, stairs and
       b.pole=(key,d,x,y,r,h)=>check('pole '+key,d,x-r,x+r,y-h/2,y+h/2)
       b.pipe=()=>{}
       b.sweep=(key,from,to,line,color,u,step,axis)=>{
-        const xs=line.map(p=>p[0]),ys=line.map(p=>p[1])
-        for(const d of [from,(from+to)/2,to]){
-          const o=axis?.(d)??0
-          check('sweep '+key,d,Math.min(...xs)+o,Math.max(...xs)+o,Math.min(...ys),Math.max(...ys))
+        for(const d of [from,(from+to)/2,to])for(let i=1;i<line.length;i++){
+          const o=axis?.(d)??0,[p,q]=[line[i-1],line[i]]
+          check('sweep '+key,d,Math.min(p[0],q[0])+o,Math.max(p[0],q[0])+o,Math.min(p[1],q[1]),Math.max(p[1],q[1]))
         }
       }
       gyeonginStation(b,st,sides,labels,1.07)
@@ -63,7 +66,7 @@ test('Line 1 surface stations keep every running road clear of posts, stairs and
     }
   }
   assert.deepEqual(faults,[])
-  assert.ok(built>=60,String(built))
+  assert.ok(built>=80,String(built))
 })
 
 test('Station halls replace existing city rows and carry the wires at one height',()=>{
@@ -74,7 +77,7 @@ test('Station halls replace existing city rows and carry the wires at one height
     const [x,z]=key.split(',').map(Number)
     if(gyeonginHallRow(x,z))found++
   }
-  assert.equal(found,48)
+  assert.equal(found,50)
   for(const dir of [1,-1]){
     const c=course('K1S',dir)
     for(const st of c.stations){

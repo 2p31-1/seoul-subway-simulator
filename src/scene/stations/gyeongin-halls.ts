@@ -22,9 +22,14 @@ export type Form={
   patch?:number
   // Four splayed tubes on a plinth replace each post.
   splay?:boolean
-  wall?:'brick'
+  // Glazed from a low parapet to the eaves.
+  wall?:'brick'|'glazed'
+  // Steelwork where platform-details.json has no reading.
+  beam?:number
   skylight?:number
   hall?:Hall
+  // Another building over the tracks, without stairs to the platforms.
+  second?:Hall
 }
 const hall=(limits:[number,number,number,number],top:number,wall:number,stripe:number,roof:number,glass:number,
   tile:number,rest:Partial<Hall>={}):Hall=>
@@ -54,12 +59,18 @@ export const forms:Record<string,Form>={
   // The footprints of Gunpo and Uiwang stop over the outer platform and are
   // extended across it.
   '101':{roof:'gull',rows:1,hall:hall([-44.6,.1,-57.2,59.1],16.4,0xd9dcdb,0x9fb0b4,0xc9cdcc,0x6f9aa0,0xdcdbd5)},
+  '103':{roof:'vault',rows:1},
+  '104':{roof:'vault',rows:1},
   '105':{roof:'gull',rows:1},
   '106':{roof:'vault',rows:1},
+  '107':{roof:'vault',rows:1},
   '108':{roof:'vault',rows:1},
   '109':{roof:'shed',rows:1},
+  '110':{roof:'wing',rows:1,hall:hall([-135.7,-66.5,-39.8,63.4],22,0xbfc2c1,0x9aa3a7,0xb9bdbc,0x55707c,0xbdb3a3),
+    second:hall([21.9,51.1,-26.7,34.7],52,0xb2b6b8,0xc4c8c9,0xaeb2b3,0x6b7f88,0xbdb3a3)},
   '111':{roof:'gull',rows:1,hall:hall([-107.1,-15.9,-17.4,31.9],14.8,0xcfd4d5,0x8a5a52,0xbfc3c2,0x4f7580,0xd8d7d0)},
   '112':{roof:'shed',rows:1},
+  '113':{roof:'gull',rows:1},
   '114':{roof:'shed',rows:1},
   '115':{roof:'shed',rows:1},
   '117':{roof:'gull',rows:1,hall:hall([91,145.1,-11.5,11.5],12.4,0xd5cbb8,0x9c7a62,0x9fae9b,0x4b625f,0xd9d5c8)},
@@ -98,9 +109,13 @@ export const forms:Record<string,Form>={
   'P166':{roof:'gull',rows:1,hall:hall([-18.5,59.3,-49.3,45.5],12.8,0xc3c4be,0xd3a59c,0x2f8a63,0x3f8f73,0xd8d9d3,{vault:3})},
   'P167':{roof:'gull',rows:1,hall:hall([4.5,69.9,-24.5,45.9],15,0xd8d8d2,0xc88f8a,0xb2b4b0,0x3f6d66,0xd8d8d0)},
   'P168':{roof:'gull',rows:1,hall:hall([105,140.3,-12,41],12.6,0xe0b5ab,0xc88f8a,0xcaa59d,0x4f7a78,0xdad5cc,{vault:4.2})},
+  'P169':{roof:'wing',rows:1,beam:0x35806b},
   'P170':{roof:'wing',rows:1,hall:hall([.1,47.4,-18.4,27.9],15,0xd6dadb,0x9aa6ab,0xc9cdcd,0x5d8d96,0xdddcd6)},
   'P171':{roof:'wing',rows:1},
+  'P172':{roof:'shed',rows:1,wall:'glazed'},
+  'P173':{roof:'shed',rows:1},
   'P174':{roof:'gull',rows:1,hall:hall([-45.1,13,-20.8,28.3],12.8,0xe3e6e6,0x9ab0ba,0xd9dede,0x8fa9b2,0xe0e0db,{vault:3.4})},
+  'P176':{roof:'vault',rows:1,wall:'glazed'},
   'P177':{roof:'wing',rows:1},
   'P157-1':{roof:'wing',rows:1}
 }
@@ -108,7 +123,7 @@ export const forms:Record<string,Form>={
 // Outermost mapped yard rail below each hall (seoul-yards.bin), in the same
 // frame as the limits. Walls and columns stay outside it.
 const yard:Record<string,[number,number]>={
-  '101':[-29.7,37.7],'111':[0,12.4],'122':[0,6.2],'123':[-31.8,0],'148':[-22,0],'152':[-22.6,25.5],
+  '110':[0,49],'101':[-29.7,37.7],'111':[0,12.4],'122':[0,6.2],'123':[-31.8,0],'148':[-22,0],'152':[-22.6,25.5],
   '156':[-21,26.8],'P144':[-20.9,23.7],'P147':[-24,16.6],'P152':[-40.6,25.7],'P154':[0,20.2],
   'P155':[-18.4,24.9],'P157':[-22,26.7],'P160':[-36.8,23.5],'P162':[0,17.4],'P163':[-30.1,22.7],
   'P164':[0,76.2],'P166':[-27.7,32.7],'P167':[0,33.4],'P168':[0,38.1],'P174':[-14.5,21.2]
@@ -141,13 +156,12 @@ export function hallsOver(c:Course){
   if(!rows){
     rows=[]
     for(const st of c.line.code.startsWith('K1')?c.stations:[]){
-      const hall=gyeonginForm(c,st)?.hall
       const add=(from:number,to:number,soffit:number)=>{
         const p=st.d+c.dir*from,q=st.d+c.dir*to
         rows!.push({a:Math.min(p,q),z:Math.max(p,q),soffit})
       }
-      if(hall)add(hall.from,hall.to,slab)
       const form=gyeonginForm(c,st)
+      for(const over of [form?.hall,form?.second])if(over)add(over.from,over.to,slab)
       if(form&&covers(form))add(-st.half,st.half,shed.soffit)
       if(st.stop.code==='144'&&st.layout==='twin')add(oryuDeck.from,oryuDeck.to,oryuDeck.soffit)
     }
@@ -171,6 +185,6 @@ const replaced=new Map([
   [-3767,20060],[-2611,23560],[-2624,24701],[-2622,27181],[-599,29491],[986,31209],
   [1914,33167],[4885,39880],[7519,44027],[7848,46660],[7459,50614],[6747,54464],
   [6627,56486],[8147,60733],[13160,72139],[14671,77178],[15117,81354],[13951,84872],[6631,87500],
-  [6787,-40152],[6127,-17587],[6527,-8613],[7148,-7318],[7912,-4038],[7518,-3256],[7081,-2648]
+  [6010,-19161],[6033,-19026],[6787,-40152],[6127,-17587],[6527,-8613],[7148,-7318],[7912,-4038],[7518,-3256],[7081,-2648]
 ])
 export const gyeonginHallRow=(x:number,z:number)=>replaced.get(x)===z
