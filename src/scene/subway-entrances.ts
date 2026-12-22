@@ -2,6 +2,7 @@ import {Vector3} from 'three'
 import {canvasMap} from './materials.ts'
 import type {Batch} from './geometry.ts'
 import type {SeoulLand} from './seoul-land.ts'
+import {exitForm,exitPole,ironRail,slopedRoof,stonePosts} from './stations/exit-form.ts'
 import entries from '../seoul/subway-entrances.json' with {type:'json'}
 
 // The map contains one public entrance regardless of the number of
@@ -30,6 +31,7 @@ export function subwayEntrances(b:Batch,land:Pick<SeoulLand,'ground'|'onTrack'>,
       b.block(mat,x+c*u+s*v,y+h,z-s*u+c*v,a,bh,d,color,yaw)
     const frame=0x959fa0,dark=0x303b40
     const canopy=roof!=='open',attached=roof==='wall',arch=roof==='arch'
+    const form=exitForm(e),site={point,box,ground:(u:number,v:number)=>ground(u,v)-y,frame,tint}
     const skirt=y-low+.25
     box('granite',0,-skirt/2,0,w,skirt,l,0x999991)
     // Local pavement extends to the free space between neighbouring map footprints.
@@ -74,14 +76,17 @@ export function subwayEntrances(b:Batch,land:Pick<SeoulLand,'ground'|'onTrack'>,
         const v=front+.11+i*(l-.22)/n
         box('steel',u,.679,v,.096,.78,.083,frame)
         box('steel',u-sign*.07,.86,v,.17,.04,.04,frame)
-        if(canopy)box('steel',u,1.87,v,.112,1.89,.112,tint)
+        if(canopy&&!form.slope)box('steel',u,1.87,v,.112,1.89,.112,tint)
       }
-      if(!canopy)continue
+      if(!canopy||form.slope)continue
       box('steel',u,2.79,0,.176,.167,l,tint)
       box('lamp',u-sign*.098,2.697,0,.083,.056,l*.61,0xf3f4e6)
       if(roof==='glass'||arch)box('glass',u,1.91,0,.029,1.69,l-.22,0x87bfc7)
     }
-    if(arch){
+    if(form.stone)stonePosts(b,e,site)
+    if(form.iron)ironRail(b,e,site)
+    if(form.slope)slopedRoof(b,e,site)
+    else if(arch){
       const hp=(i:number,v:number)=>point(w*i/10,3.38-.022*i*i,v)
       for(let i=-5;i<5;i++){
         b.quad('glass',hp(i,front),hp(i,back),hp(i+1,back),hp(i+1,front),tint)
@@ -94,6 +99,8 @@ export function subwayEntrances(b:Batch,land:Pick<SeoulLand,'ground'|'onTrack'>,
     }
     // The compact number panel sits on the canopy fascia, or on the
     // free-standing post at an uncovered stair. Local +Z points inside.
+    const pole='Seoul exit '+(canopy?'pole ':'')+e.node
+    if(form.pole&&exitPole(b,e,site,form.pole,pole)&&!canopy)continue
     const u=canopy?0:edge-.1,h=canopy?2.526:2.05,v=front+.097
     if(!canopy)box('steel',u,1.1,v,.116,2.2,.125,dark)
     const width=canopy?w-.4:.465,height=canopy?.463:1.68

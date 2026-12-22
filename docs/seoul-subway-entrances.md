@@ -204,8 +204,8 @@
 | 디지털미디어시티 | 3 | 건물 | 건물 외벽 | 1.60m | [위치](https://www.openstreetmap.org/node/3401440794) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-618-Digital-media-city-station-entrance-3-20191022-091832.jpg) |
 | 디지털미디어시티 | 2 | 유리 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401440795) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-618-Digital-media-city-station-entrance-2-20191022-092106.jpg) |
 | 디지털미디어시티 | 5 | 유리 | 도로 | 3.00m | [위치](https://www.openstreetmap.org/node/3401440798) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-618-Digital-media-city-station-entrance-5-20191023-085902.jpg) |
-| 증산 | 4 | 개방 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401440803) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-617-Jeungsan-station-entrance-4-20191022-093634.jpg) |
-| 증산 | 3 | 개방 | 사진과 도로 | 1.00m | [위치](https://www.openstreetmap.org/node/3401440805) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-617-Jeungsan-station-entrance-3-20191022-093746.jpg) |
+| 증산 | 4 | 유리 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401440803) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-617-Jeungsan-station-entrance-4-20191022-093634.jpg) |
+| 증산 | 3 | 유리 | 사진과 도로 | 1.00m | [위치](https://www.openstreetmap.org/node/3401440805) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-617-Jeungsan-station-entrance-3-20191022-093746.jpg) |
 | 새절 | 3 | 유리 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401440807) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-616-Saejeol-station-entrance-3-20191022-095518.jpg) |
 | 새절 | 4 | 유리 | 사진과 도로 | 1.00m | [위치](https://www.openstreetmap.org/node/3401440809) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-616-Saejeol-station-entrance-4-20191022-095412.jpg) |
 | 응암 | 3 | 유리 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401440813) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-610-Eungam-station-entrance-3-20191022-102126.jpg) |
@@ -615,7 +615,7 @@
 | 범계 | 7 | 유리 | 계단 | 0.00m | [위치](https://www.openstreetmap.org/node/6542203016) | [사진](https://commons.wikimedia.org/wiki/File:Beomgye_Station_Exit_7.jpg) |
 | 하남풍산 | 1 | 판형 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/7087302915) | [사진](https://m.blog.naver.com/qkrtmdwns0x/222295547157) |
 | 풍무 | 1 | 판형 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/7218642724) | [사진](https://m.blog.naver.com/qkrtmdwns0x/221682757164) |
-| 미사 | 1 | 유리 | 도로 | 1.50m | [위치](https://www.openstreetmap.org/node/7797852232) | [사진](https://www.kric.go.kr/jsp/board/portal/sub05/res/themeEssayDetail.jsp?board_seq=3765) |
+| 미사 | 1 | 판형 | 도로 | 1.50m | [위치](https://www.openstreetmap.org/node/7797852232) | [사진](https://www.kric.go.kr/jsp/board/portal/sub05/res/themeEssayDetail.jsp?board_seq=3765) |
 | 미사 | 9 | 판형 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/7797852248) | [사진](https://m.blog.naver.com/qkrtmdwns0x/222295540120) |
 | 마곡 | 3 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/8074882725) | [사진](https://history.seoul.go.kr/archive/bbsctt/view.do?bbscttSn=2507250048&key=2211220005) |
 | 경복궁 | 3-1 | 판형 | 사진과 도로 | 1.00m | [위치](https://www.openstreetmap.org/node/8218148406) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-327-Gyeongbokgung-station-entrance-3-1-20181126-084036.jpg) |
@@ -722,7 +722,7 @@
 | 한양대 | 1 | 판형 | 계단 | 6.40m | [위치](https://www.openstreetmap.org/node/1981058749) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-209-Hanyang-university-station-entrance-1-20180916-095928.jpg) |
 | 녹사평 | 1 | 개방 | 역 중심 | 0.00m | [위치](https://www.openstreetmap.org/node/2384911746) | [사진](https://commons.wikimedia.org/wiki/File:Noksapyeong_Station_20140228_162101.JPG) |
 | 삼각지 | 6 | 아치 | 사진과 도로 | 5.70m | [위치](https://www.openstreetmap.org/node/2385324676) | [사진](https://commons.wikimedia.org/wiki/File:428_Samgakji_Exit_6.JPG) |
-| 망원 | 2 | 아치 | 도로 | 2.00m | [위치](https://www.openstreetmap.org/node/3071551633) | [사진](https://history.seoul.go.kr/archive/bbsctt/view.do?bbscttSn=2512220247&key=2211220005) |
+| 망원 | 2 | 건물 | 도로 | 2.00m | [위치](https://www.openstreetmap.org/node/3071551633) | [사진](https://history.seoul.go.kr/archive/bbsctt/view.do?bbscttSn=2512220247&key=2211220005) |
 | 망원 | 1 | 건물 | 건물 외벽 | 6.00m | [위치](https://www.openstreetmap.org/node/3071551733) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-621-Mangwon-station-entrance-1-20191022-083148.jpg) |
 | 대흥 | 4 | 유리 | 도로 | 8.00m | [위치](https://www.openstreetmap.org/node/3081306733) | [사진](https://history.seoul.go.kr/archive/bbsctt/view.do?bbscttSn=2512220136&key=2211220005) |
 | 합정 | 2 | 유리 | 계단 | 5.58m | [위치](https://www.openstreetmap.org/node/3121496729) | [사진](https://www.youtube.com/watch?v=zHWKMK8WFUw&t=681s) |
@@ -772,7 +772,7 @@
 | 고덕 | 4 | 유리 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401477822) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-552-Godeok-station-entrance-4-20180914-124006.jpg) |
 | 명일 | 4 | 유리 | 사진과 도로 | 3.00m | [위치](https://www.openstreetmap.org/node/3401477825) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-551-Myeongil-station-entrance-4-20180914-122700.jpg) |
 | 길음 | 6 | 유리 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3401490110) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-417-Gireum-station-entrance-06-20181126-101110.jpg) |
-| 행당 | 4 | 유리 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403034380) | [사진](https://m.blog.naver.com/qkrtmdwns0x/222866258017) |
+| 행당 | 4 | 판형 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403034380) | [사진](https://m.blog.naver.com/qkrtmdwns0x/222866258017) |
 | 동대문 | 1 | 유리 | 사진과 도로 | 1.00m | [위치](https://www.openstreetmap.org/node/3403067497) | [사진](https://mediahub.seoul.go.kr/archives/2001512) |
 | 회현 | 6 | 개방 | 사진과 도로 | 5.70m | [위치](https://www.openstreetmap.org/node/3403067544) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-425-Hoehyeon-station-entrance-6-20181125-080746.jpg) |
 | 신용산 | 3 | 판형 | 사진과 도로 | 5.70m | [위치](https://www.openstreetmap.org/node/3403175969) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-429-Sinyongsan-station-entrance-3-20191022-153642.jpg) |
@@ -782,7 +782,7 @@
 | 영등포구청 | 1 | 유리 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403318812) | [사진](https://www.youtube.com/watch?v=kHfei3AYJTU&t=42s) |
 | 영등포구청 | 5 | 판형 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403318813) | [사진](https://www.youtube.com/watch?v=4tiRcXNcqDk&t=177s) |
 | 오목교 | 1 | 건물 | 건물 외벽 | 4.80m | [위치](https://www.openstreetmap.org/node/3403358377) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-521-Omokgyo-station-entrance-1-20180915-174910.jpg) |
-| 발산 | 1 | 유리 | 도로 | 3.00m | [위치](https://www.openstreetmap.org/node/3403526286) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-515-Balsan-station-entrance-1-20180915-164746.jpg) |
+| 발산 | 1 | 개방 | 도로 | 3.00m | [위치](https://www.openstreetmap.org/node/3403526286) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-515-Balsan-station-entrance-1-20180915-164746.jpg) |
 | 대화 | 1 | 유리 | 도로 | 1.00m | [위치](https://www.openstreetmap.org/node/3403538128) | [사진](https://commons.wikimedia.org/wiki/File:20241020_%EB%8C%80%ED%99%94%EC%97%AD_1%EB%B2%88%EC%B6%9C%EA%B5%AC.jpg) |
 | 원흥 | 2 | 유리 | 사진과 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403538179) | [사진](https://commons.wikimedia.org/wiki/File:Wonheung_Station_20150304_160453.jpg) |
 | 녹번 | 4 | 판형 | 도로 | 0.00m | [위치](https://www.openstreetmap.org/node/3403538899) | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-323-Nokbeon-station-entrance-4-20191022-130814.jpg) |
