@@ -2,7 +2,7 @@ import {forestBay,platformDetails,type PlatformDetails} from './platform-details
 import {stationSurvey,type Survey} from './station-survey.ts'
 import {plasticSeats,ringSeats} from './stations/plastic-seats.ts'
 import {paintWall,wallPattern} from './stations/wall-patterns.ts'
-import {bucketSeats,doorwayMarks,finishPitch,platformFinish,railwayOpen,slabBench,tileShaft,type Finish} from './platform-finish.ts'
+import {bucketSeats,doorwayMarks,finishPitch,platformFinish,railwayOpen,slabBench,tileShaft,type Finish,wallLight} from './platform-finish.ts'
 import {centreBoards,centreWall,wallHalf} from './stations/centre-wall.ts'
 import {elevated,finish,lineTwoLook,repeats,stairAxis} from './stations/line2-finish.ts'
 import {agedYellow,edgeCeiling,formBetween,formCeiling,formDado,formFloor,formOuter,formPiers,platformForm,type Form} from './stations/platform-form.ts'
@@ -411,8 +411,8 @@ export class Station {
           if(d>a)b.sweep('base',d-.004,d+.004,[[face,-.36],[face,high]],0x686866)
       }else{
         const tileSize=wallKind?finishPitch[`wall-${wallKind}`]:b.kit.tile[wallMat as keyof typeof b.kit.tile]
-        b.sweep(detail.forest?'base':wallMat,a,z,[[x,-.36,.19],[x,.86,.52],[x,1.36,.83],[x,2.7,1.19],[x,high,.53]],pattern?.tile??detail.tile??this.survey.tile??finish,tileSize,1.6,undefined,luminous,false,undefined,this.origin(tileSize))
-        if(pattern&&wallKind)paintWall(b,pattern,{a,z,x,sign,floor:f,top:high,centre:st.d,half:st.half,dir:this.c.dir,wall:wallKind,light:luminous})
+        b.sweep(detail.forest?'base':wallMat,a,z,wallLight(this.c.line.code,high).map(([h,k])=>[x,h,k]),pattern?.tile??detail.tile??this.survey.tile??finish,tileSize,1.6,undefined,luminous,false,undefined,this.origin(tileSize))
+        if(pattern&&wallKind)paintWall(b,pattern,{a,z,x,sign,floor:f,top:high,centre:st.d,half:st.half,dir:this.c.dir,wall:wallKind,light:luminous,shade:wallLight(this.c.line.code,high)})
       }
       const bands=detail.forest?[[f+.054,.108,0x626161]]:this.labels.plaque?[[f+.06,.12,0x2a2829],...(this.labels.plaque.bands??[])]:
         ginza?[[.89,.2,dark],[3.91,.255,trim],[3.73,.052,0x908a7c]]:
