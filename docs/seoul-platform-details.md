@@ -639,7 +639,7 @@
 | Kc·KcS | K335 | 문산 | 파주 방면 (+) | 문산역 1·2번 표지와 같은 답사에서 서울역·용문 쪽 안전문과 녹색 아치 아래 흰 원주를 확인. 진녹색 골판과 밝은 녹색 보가 교차함. | [골조·천장](https://m.blog.naver.com/qkrtmdwns0x/223119806621) |
 | Kc·KcS | K334 | 파주 | 문산 방면 (−) | 파주역 3·4번 양쪽에 문산행 표시. 기둥 끝의 회색 받침은 원주 지름의 절반 이하로 추정. | [하단 높이](https://commons.wikimedia.org/wiki/File:Paju-pf.jpg) |
 | Kc·KcS | K333 | 월롱 | 공통부 | 월롱역 안전문과 낮은 난간 사이 연회색 원주 옆에 황갈색 목재 긴 의자가 놓임. | [의자](https://commons.wikimedia.org/wiki/File:%EC%9B%94%EB%A1%B1%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.png) |
-| Kc·KcS | K333 | 월롱 | 금촌 방면 (+) | 용산행 2번 표지 뒤 녹색 철골과 청록색 채광부 | [골조·천장](https://m.blog.naver.com/qkrtmdwns0x/221176112147) |
+| Kc·KcS | K333 | 월롱 | 금촌 방면 (+) | 용산행 2번 표지 뒤 녹색 철골과 회갈색 골판, 골판 사이 반투명 채광판 | [골조·천장](https://m.blog.naver.com/qkrtmdwns0x/221176112147) |
 | Kc·KcS | K333 | 월롱 | 파주 방면 (−) | 파주 방향 역명판 위 녹색 철골과 회갈색 골판 | [골조·천장](https://commons.wikimedia.org/wiki/File:Wollong_Station_3.JPG) |
 | Kc·KcS | K331 | 금촌 | 금릉 방면 (+) | 금촌역 2번 승강장 금릉·운정·서울역 방면. 흰 원주 하단의 회색 띠가 벤치 좌면 절반 정도로 보임. | [하단 높이](https://commons.wikimedia.org/wiki/File:Q59875_Geumchon_A02-b.jpg) |
 | Kc·KcS | K330 | 금릉 | 공통부 | 금릉역 흰색 원주 밑에 사각으로 덧댄 검은 받침이 보임. 지름에 비해 높이가 낮아 비율로 추정. | [하단 높이](https://m.blog.naver.com/qkrtmdwns0x/221176102024) |

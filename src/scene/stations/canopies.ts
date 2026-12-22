@@ -118,7 +118,7 @@ const jungang:Record<string,Roof>={
 const gyeongui:Record<string,Roof>={
   K335:{h:5.05,shape:barrel(5.1,1.35,.5),rib:'beam',pair:true,cap:true,cladding:true},
   K334:{h:5.05,shape:barrel(5.08,.62,.7),rib:'beam',cladding:true},
-  K333:{h:5.25,shape:({near,far,post})=>[[near-.7,5.62],[near+1.5,5.54],[post,5.46],[far-1.5,5.54],[far+.7,5.62]],rib:'beam',sky:[0,3.2],tint:0x6fc4b2,cladding:true},
+  K333:{h:5.25,shape:({near,far,post})=>[[near-.7,5.62],[near+1.5,5.54],[post,5.46],[far-1.5,5.54],[far+.7,5.62]],rib:'beam',sky:[1,3.2],tint:0x9cc4ba,cladding:true},
   K331:{h:5.35,shape:({near,far,post})=>[[0,8.05],[near*.42,7.88],[near*.8,7.38],[near+.55,6.5],[post,5.95],[far+.35,5.42]],rib:'beam',hung:true,clear:[1,2,3],screen:0x7f9bb0},
   K330:{h:5.25,shape:bent(6,5.45,6,.7),rib:'beam',limbs:true},
   K329:{h:5.15,shape:bent(5.24,5.86,5.24,.6),rib:'beam'},
