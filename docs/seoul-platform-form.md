@@ -1,0 +1,77 @@
+# 지하 승강장의 방 모양
+
+천장 단면, 바닥 무늬, 벽 하단처럼 역마다 다른 방의 모양이다. 벽·기둥·안전문의 [공용 마감](seoul-underground-platforms.md) 위에 더한다. 고르는 값은 [자료 파일](../src/seoul/platform-form.json), 코드는 [platform-form.ts](../src/scene/stations/platform-form.ts)에 있다.
+
+**모든 높이와 폭은 사진 추정이다.** 안전문 문짝 높이(약 2.1 m)를 기준으로 어림했고 현장에서 재지 않았다.
+
+## 자료 항목
+
+| 항목 | 뜻 |
+|---|---|
+| ceiling | flat 평천장, cove 뒷벽에서 이어지는 곡면, gable 박공, raised 가운데가 솟은 천장, vault 가운데 원통, scoop 가운데가 낮은 천장, cavern 전체를 덮는 아치 |
+| height | 승강장 바닥에서 낮은 천장까지의 높이. 적지 않으면 3.3 m |
+| panel, inner | 천장 판과 가운데 부분의 색. 적지 않으면 [역별 자료](seoul-station-survey.md)의 천장색 |
+| floor | checker 0.4 m 흑백 돌 |
+| stripe | 승강장을 따라 놓인 돌 띠 두 줄의 색. 띠의 자리와 폭은 공용 모형이다. |
+| upper | 노선색 띠 위쪽 타일의 색 |
+| dado, dadoHeight | 벽 하단 석재의 색과 높이 |
+| lamps | cone 매달린 원뿔등 |
+
+선로 위 천장은 전차선 공간을 위해 그대로 높게 두고, 승강장 가장자리에 막음판을 세운다. 계단이 올라가는 자리는 천장을 비운다.
+
+## 사진에서 확인한 역
+
+| 계통 | 번호 | 역 | 판독 | 사진 |
+|---|---|---|---|---|
+| K5 | 534 | 종로3가 | 박공 천장. 양쪽 낮은 천장 사이로 경사면 두 장이 마루에서 만나고, 경사를 따라 형광등이 이어진다. | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-534-Jongno-3ga-station-platform-20180915-123402.jpg) [2](https://commons.wikimedia.org/wiki/File:20260717_5%ED%98%B8%EC%84%A0_%EC%A2%85%EB%A1%9C3%EA%B0%80%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| K5 | 536 | 동대문역사문화공원 | 가운데가 솟은 노란 간접조명 천장과 매달린 큰 원뿔등, 양쪽 낮은 천장의 매입등 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-536-Dongdaemun-history-and-culture-park-station-platform-20180915-115406.jpg) [2](https://commons.wikimedia.org/wiki/File:20250708_5%ED%98%B8%EC%84%A0_%EB%8F%99%EB%8C%80%EB%AC%B8%EC%97%AD%EC%82%AC%EB%AC%B8%ED%99%94%EA%B3%B5%EC%9B%90%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| K5 | 510 | 방화 | 가운데 원통형 천장과 턱 뒤의 간접조명 | [1](https://blog.hamatokotan.com/station/kr/banghwa/) |
+| K5 | 533 | 광화문 | 가운데 낮은 천장이 양쪽으로 둥글게 말려 올라감, 청록색 판 | [1](https://commons.wikimedia.org/wiki/File:Seoul_subway_5_Gwanghwamun_station_platform.jpg) [2](https://commons.wikimedia.org/wiki/File:Seoul_subway_5_Gwanghwamun_Station_Platform1.jpg) |
+| K5 | 518 | 까치산 | 뒷벽에서 천장으로 둥글게 이어짐 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-518-Kkachisan-station-platform-20180915-172558.jpg) [2](https://commons.wikimedia.org/wiki/File:Seoul-metro-518-Kkachisan-station-platform-20181121-105214.jpg) |
+| K5 | 530 | 애오개 | 벽 모서리가 둥근 천장 | [1](https://commons.wikimedia.org/wiki/File:Aeogae_Station_4.jpg) [2](https://commons.wikimedia.org/wiki/File:Aeogae_Station_5.jpg) |
+| K5 | 540 | 왕십리 | 뒷벽에서 이어지는 녹색 곡면 | [1](https://m.blog.naver.com/qkrtmdwns0x/222624363301) |
+| K5 | 552 | 고덕 | 흰 돌과 검은 돌의 체크 바닥 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-552-Godeok-station-platform-20180914-123614.jpg) [2](https://m.blog.naver.com/qkrtmdwns0x/222657286384) |
+| K5 | 538 | 신금호 | 높이 약 1.1 m의 석재 벽 하단 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-538-Singeumho-station-platform-20180914-074524.jpg) [2](https://commons.wikimedia.org/wiki/File:Seoul-metro-538-Singeumho-station-platform-20180914-074744.jpg) |
+| K5 | 524 | 영등포시장 | 높이 약 1.1 m의 석재 벽 하단과 난간 | [1](https://commons.wikimedia.org/wiki/File:Yeongdeungpo_Market_Station_platform_in_2018.jpg) [2](https://commons.wikimedia.org/wiki/File:20260726_%EC%98%81%EB%93%B1%ED%8F%AC%EC%8B%9C%EC%9E%A5%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| K6 | 611 | 역촌 | 뒷벽에서 천장으로 이어지는 곡면 | [1](https://commons.wikimedia.org/wiki/File:%EC%97%AD%EC%B4%8C%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A52.jpg) [2](https://commons.wikimedia.org/wiki/File:%EC%97%AD%EC%B4%8C%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.JPG) |
+| K6 | 613 | 독바위 | 같음 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-613-Dokbawi-station-platform-20191022-110236.jpg) |
+| K6 | 614 | 연신내 | 같음 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-614-Yeonsinnae-station-platform-20191021-092226.jpg) |
+| K6 | 615 | 구산 | 같음 | [1](https://commons.wikimedia.org/wiki/File:Q490250_Gusan_A02.jpg) |
+| K6 | 622 | 합정 | 같음 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-622-Hapjeong-station-platform-20191022-081134.jpg) [2](https://commons.wikimedia.org/wiki/File:%ED%95%A9%EC%A0%95%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| K6 | 631 | 한강진 | 같음 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-631-Hangangjin-station-platform-20181126-162100.jpg) |
+| K6 | 640 | 고려대 | 같음 | [1](https://commons.wikimedia.org/wiki/File:%EA%B3%A0%EB%A0%A4%EB%8C%80%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A51.JPG) [2](https://commons.wikimedia.org/wiki/File:Goryodae03.jpg) |
+| K6 | 632 | 버티고개 | 선로와 양쪽 승강장을 한 번에 덮는 아치와 선로 사이의 굽은 전차선 기둥. 안전문 설치 전 사진이다. | [1](https://commons.wikimedia.org/wiki/File:Beoti06.jpg) [2](https://commons.wikimedia.org/wiki/File:Beoti07.jpg) |
+| K5 | 529 | 공덕 | 어두운 바닥 띠 | [1](https://commons.wikimedia.org/wiki/File:529gongdeok.jpg) |
+| K6 | 627 | 효창공원앞 | 짙은 바닥 띠 | [1](https://m.blog.naver.com/qkrtmdwns0x/222609636490) |
+| K6 | 639 | 안암 | 붉은 바닥 띠 | [1](https://commons.wikimedia.org/wiki/File:Anam-S6-S.JPG) [2](https://commons.wikimedia.org/wiki/File:Anam-pf.jpg) |
+| K6 | 621 | 망원 | 노선색 띠를 경계로 아래는 노란 타일, 위는 흰 타일 | [1](https://commons.wikimedia.org/wiki/File:Q490301_Mangwon_A02.jpg) |
+
+### 선로 사이 기둥과 선로 건너편 벽
+
+상대식 역 가운데 안전문 설치 전 사진에서 두 선로 사이의 기둥 줄이 보이는 역에 `pier`를 넣었다. `skirt`는 섬식 승강장에서 보이는 건너편 벽의 색 띠다.
+
+| 역 | 모양 |
+|---|---|
+| 5호선 애오개 | 살구색 둥근 기둥 |
+| 5호선 아차산 | 연두색 각기둥 |
+| 5호선 둔촌동 | 짙은 회녹색 각기둥 |
+| 6호선 증산 | 녹색 각기둥 |
+| 6호선 합정 | 금속판을 두른 둥근 기둥 |
+| 6호선 공덕, 한강진 | 노란 각기둥, 아래쪽은 다른 색 |
+| 6호선 안암 | 분홍색 각기둥 |
+| 6호선 고려대 | 밝은 회색 각기둥 |
+| 6호선 삼각지 | 갈색 벽, 아래 청록 띠 |
+| 6호선 녹사평 | 밝은 회색 벽, 아래 분홍 띠 |
+
+모형의 두 선로는 중심 간격이 3.86 m로 고정되어 있어 기둥의 선로 직각 방향 두께를 0.34 m로 줄였다. 실제 기둥은 이보다 두껍다. 기둥 간격 5.6 m(둥근 기둥 6.3 m)는 사진에서 추정했다.
+
+5·6호선의 나머지 지하역은 평천장(flat)으로 두었다. 이 역들은 승강장 사진에서 안전문 상부 바로 위에 천장이 보인다는 공통점만 확인했고, 역마다 높이를 따로 읽지 않았다.
+
+## 남은 차이
+
+- 강동과 상일동은 실제로 승강장이 여러 개지만 모형은 섬식 하나다.
+- 신금호 사진은 한쪽이 벽인 승강장을 보여 준다. 모형의 섬식 배치와 맞는지 확인하지 못했다.
+- 버티고개 전차선 기둥의 간격 5.6 m와 굵기는 사진에서 추정한 값이다.
+- 부채꼴 바닥(상일동)은 만들지 않았다.
+- 새절 사진에는 상대식 승강장과 선로 사이의 노란 기둥이 보이지만 모형은 섬식이다.
+- 여러 섬식 역의 바깥벽은 실제로 위쪽이 안으로 휘어 있으나 모형은 곧은 벽이다.
