@@ -36,3 +36,17 @@
 - 3단계 역은 6량 길이에서 벽으로 끝난다. 벽 뒤에 남은 승강장 구조물은 만들지 않았다.
 
 검사: `node --test tests/eight-car-platforms.test.mjs`, `node scripts/seoul/audit-envelope.mjs --stations K9 K9X`. 비교 포즈는 태그 `@k9-eight`이다.
+
+## 마감
+
+지하역의 벽, 기둥 명판, 의자는 [`nine-station.ts`](../src/scene/nine-station.ts)에 개통 단계별로 나누어 두었다. 치수는 모두 **사진 추정**이다.
+
+| 구분 | 1단계(902~925) | 2·3단계(926~938) |
+| --- | --- | --- |
+| 벽 | 검은 굽 위에 회색 석재 띠(0.13~0.54 m), 그 위로 0.8 m 높이의 밝은 판 | 석재 띠 없이 밝은 판. 줄눈 높이는 같다 |
+| 역명판 | 벽판과 같은 도기판. 이웃한 줄눈 사이에 꼭 맞는다 | 얇은 틀에 끼운 짙은 유리판, 점선 노선과 화살표 |
+| 둥근 기둥 | 도기 명판이 기둥 면을 따라 휜다 | 짙은 유리 명판이 휜다 |
+| 의자 | 회색 철제 상자에 밝은 나무 뚜껑 | 회색 철제 틀에 짙은 나무 살 |
+
+- 사진: [염창 승강장](https://commons.wikimedia.org/wiki/File:Yeomchang_Station_Platform.jpg), [등촌 승강장 2025-07](https://commons.wikimedia.org/wiki/File:20250702_%EB%93%B1%EC%B4%8C%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [공항시장 의자](https://m.blog.naver.com/qkrtmdwns0x/222691997732), [마곡나루 기둥 명판](https://m.blog.naver.com/jeon704/222910552260), [봉은사 의자](https://m.blog.naver.com/qkrtmdwns0x/222694183664), [석촌고분 기둥 명판](https://m.blog.naver.com/qkrtmdwns0x/222694234448)
+- 기둥 반지름은 섬식에서 0.58 m로 그렸다. 실제 기둥은 더 굵어 보인다.
