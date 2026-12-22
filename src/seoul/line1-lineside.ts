@@ -2,8 +2,8 @@
 // 'w…' rows are OSM ways (barrier=wall, retaining_wall or noise_barrier) with
 // the parts on a track or over 12 m from one left out; their finish and height are inferred. 'cab'
 // rows are read from side-window frames between Geumcheon-gu Office and
-// Yeongdeungpo: finish as seen, ends within some 80 m, and the line drawn
-// 5.2 m outside the outermost mapped siding.
+// Yeongdeungpo, and from Byeongjeom to Seodongtan: finish as seen, ends within
+// some 80 m, and the line drawn 5.2 m outside the outermost mapped siding.
 export type Finish='block'|'retaining'|'low'|'tall'|'panel'|'grey'|'pastel'|'foldedPale'|'greenMesh'
 /** source, finish, shrubs in front (0 none, 1 loose, 2 dense), x and z pairs */
 export type LinesideRow=[source:string,finish:Finish,shrubs:number,points:number[]]
@@ -45,5 +45,6 @@ export const lineside:LinesideRow[]=[
   ['cab','pastel',2,[-8320.8,6870.9,-8298.3,6851.7,-8287.9,6841.2,-8271.3,6825.8,-8253.2,6810.8]],
   ['cab','panel',2,[-8252.1,6805.2,-8232.1,6791.9,-8213.7,6775.8,-8143.7,6721.3,-8099.2,6685.4,-7960.1,6577.5]],
   ['cab','foldedPale',1,[-7282.9,6166.1,-7205.8,6123.7,-7176.5,6111,-7161.3,6105.7,-7140.1,6094.6]],
-  ['cab','foldedPale',1,[-6733.3,5915.3,-6610.8,5854.1,-6589.6,5842.2]]
+  ['cab','foldedPale',1,[-6733.3,5915.3,-6610.8,5854.1,-6589.6,5842.2]],
+  ['cab','greenMesh',2,[5459.3,40624.6,5498.3,40633.8,5537,40643.4,5575.3,40653.8,5613.7,40664.8,5652.5,40675.6,5691.4,40685.5,5729.1,40696.3,5764.7,40710.9,5798.6,40730.2,5832.5,40752.1,5868.3,40772.1,5906.7,40786.8,5946.5,40796.2,5986.1,40803.7]]
 ]
