@@ -1,6 +1,7 @@
 //! src/scene/platform-finish.ts
-use super::geometry::random;
+use super::geometry::{Batch, HALF, P, random};
 use super::korean_signs::station_font;
+use super::stations::line2_finish::Tile;
 use crate::canvas::{Align, Baseline, Font, Pen, canvas_map, css};
 use crate::geom::v2;
 use crate::js;
@@ -53,8 +54,16 @@ pub enum Posts {
 #[serde(rename_all = "lowercase")]
 pub enum Clad {
     Tile,
+    Brick,
     Panel,
     Steel,
+}
+/// Marking at the doors: red studs in the strip, or yellow pads without one.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Doors {
+    Studs,
+    Pads,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -67,6 +76,9 @@ struct Observation<'a> {
     clad: Option<Clad>,
     radius: Option<f64>,
     guide: Option<bool>,
+    doors: Option<Doors>,
+    floor: Option<Tile>,
+    inlay: Option<&'a str>,
 }
 #[derive(Clone, Copy, Default)]
 struct Known {
@@ -75,6 +87,9 @@ struct Known {
     clad: Option<Clad>,
     radius: Option<f64>,
     guide: Option<bool>,
+    doors: Option<Doors>,
+    floor: Option<Tile>,
+    inlay: Option<u32>,
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Finish {
@@ -84,8 +99,15 @@ pub struct Finish {
     pub radius: f64,
     pub round: Option<bool>,
     pub guide: bool,
+    pub doors: Option<Doors>,
     pub wood: bool,
     pub cabinet: bool,
+    /// Brightness of the ceiling panels.
+    pub ceiling: f64,
+    /// Tile floor in place of the stone paving.
+    pub floor: Option<Tile>,
+    /// Bands across the platform at every column.
+    pub inlay: Option<u32>,
 }
 
 // Several rows may describe one station. Later ones add to it.
@@ -95,17 +117,24 @@ static KNOWN: LazyLock<HashMap<(&str, &str), Known>> = LazyLock::new(|| {
     let mut known = HashMap::<_, Known>::new();
     for row in rows {
         for id in row.ids {
-            let k = known.entry((row.route, id)).or_default();
+            let k = known.entry((trunk(row.route), id)).or_default();
             k.wall = row.wall.or(k.wall);
             k.posts = row.posts.or(k.posts);
             k.clad = row.clad.or(k.clad);
             k.radius = row.radius.or(k.radius);
             k.guide = row.guide.or(k.guide);
+            k.doors = row.doors.or(k.doors);
+            k.floor = row.floor.or(k.floor);
+            k.inlay = row.inlay.map(|c| u32::from_str_radix(&c[1..], 16).unwrap()).or(k.inlay);
         }
     }
     known
 });
 
+/// Branch and express services share the stations of their line.
+fn trunk(route: &str) -> &str {
+    route.get(..2).unwrap_or(route)
+}
 /// The digit after `K`.
 fn line(route: &str) -> Option<u8> {
     let [b'K', n, ..] = route.as_bytes() else { return None };
@@ -130,7 +159,7 @@ pub fn platform_finish(route: &str, id: &str, side: f64) -> Option<Finish> {
     let second = second_phase(route, id);
     let number = line(route).unwrap_or(0);
     let metro = (1..=4).contains(&number);
-    let known = KNOWN.get(&(if route == "K5M" { "K5" } else { route }, id)).copied().unwrap_or_default();
+    let known = KNOWN.get(&(trunk(route), id)).copied().unwrap_or_default();
     Some(Finish {
         wall: known.wall.unwrap_or(if number == 2 {
             Wall::Brick
@@ -144,9 +173,19 @@ pub fn platform_finish(route: &str, id: &str, side: f64) -> Option<Finish> {
         clad: known.clad.unwrap_or(if second || matches!(number, 3 | 4) { Clad::Tile } else { Clad::Panel }),
         radius: known.radius.unwrap_or(if second { 0.53 } else if metro { 0.48 } else { 0.44 }),
         round: (second || route == "K3").then_some(true),
-        guide: known.guide.unwrap_or(!second && !metro),
+        guide: known.guide.unwrap_or(!second && !metro && !["Ki", "Kl", "Kn"].contains(&route)),
+        doors: known.doors.or(if second {
+            Some(Doors::Studs)
+        } else {
+            ["Ki", "Kl", "Km", "Kn"].contains(&route).then_some(Doors::Pads)
+        }),
         wood: second,
         cabinet: second || metro,
+        // Survey colours of lines 3 and 4 were read from lit ceilings. The lamps
+        // of the scene shine down, so the panel would show about half of that.
+        ceiling: if matches!(number, 3 | 4) { 1.8 } else { 1. },
+        floor: known.floor,
+        inlay: known.inlay,
     })
 }
 
@@ -213,6 +252,24 @@ fn locker(c: &Pen, w: f64, h: f64) {
     }
 }
 
+/// Uncoloured warning studs, tinted where they are laid.
+fn studs(c: &Pen, w: f64, h: f64) {
+    c.set_fill_style(css("#d2d0ce"));
+    c.fill_rect(0., 0., w, h);
+    c.set_stroke_style(css("#8f8b89"));
+    c.set_line_width(3.);
+    c.stroke_rect(0., 0., w, h);
+    for i in 0..6 {
+        for j in 0..6 {
+            c.begin_path();
+            c.arc(w / 6. * (i as f64 + 0.5), h / 6. * (j as f64 + 0.5), 11., 0., js::PI * 2.);
+            c.set_shadow(0., 4., 3., css("#4a3a3a"));
+            c.set_fill_style(css("#f4f2f0"));
+            c.fill();
+        }
+    }
+}
+
 struct Installed;
 /// Install the maps on first use. Tokyo never draws them.
 pub fn finish_materials(kit: &Surfaces) {
@@ -236,7 +293,24 @@ pub fn finish_materials(kit: &Surfaces) {
         face.repeat = v2(2., 3.5);
         joined("post-tile", post);
         joined("post-tile-flat", face);
+        // Bricks of 0.2 × 0.07 m in running bond around the City Hall columns.
+        let mut brick = canvas_map(256., 256., |c, w, h| {
+            c.set_fill_style(css("#4d4b47"));
+            c.fill_rect(0., 0., w, h);
+            for j in 0..8 {
+                for i in 0..3 {
+                    c.set_fill_style(css(TONE[(i + 1 + j * 3) % 4]));
+                    let x = (i as f64 - 1.) * 128. + if j % 2 == 1 { 64. } else { 0. };
+                    c.fill_rect(x + 2., j as f64 * 32. + 3., 124., 26.);
+                }
+            }
+        })
+        .repeating();
+        brick.repeat = v2(8., 5.);
+        set("post-brick", brick, 0.5, 0.02);
         kit.sign("locker", &Arc::new(canvas_map(128., 416., locker)), 0.74);
+        let studs = Some(Arc::new(canvas_map(256., 256., studs).repeating()));
+        kit.set("door-studs", Material { map: studs.clone(), bump_map: studs, bump_scale: 0.04, roughness: 0.55, ..Material::standard() });
         Installed
     });
 }
@@ -262,6 +336,50 @@ pub fn door_finish(route: &str, id: &str) -> Option<DoorFinish> {
     }
 }
 
+/// Second-phase platforms lay red studs across each doorway. Dark arrows at
+/// both ends point to the train and one in the middle points out of it.
+/// Information screens hang over the doors, turned along the platform.
+/// Lines opened since 2016 lay yellow studs in front of the doors only.
+/// Sources in docs/seoul-underground-platforms.md. Sizes are read off the
+/// doors.
+#[allow(clippy::too_many_arguments)]
+pub fn doorway_marks(b: &Batch, positions: &[f64], edge: f64, s: f64, f: f64, width: f64, y: f64, doors: Doors) {
+    let pads = doors == Doors::Pads;
+    let near = edge + s * if pads { 0.45 } else { 0.488 };
+    let far = edge + s * if pads { 1.05 } else { 0.792 };
+    let h = f + 0.018;
+    let half = width / 2. + if pads { 0.2 } else { 0. };
+    let (key, color, tile) = if pads { (Mat::BUMPS, 0xffffff, 0.3) } else { (mat("door-studs"), 0xb9626b, 0.304) };
+    // Broad end on one edge of the studs, point towards the other.
+    let arrow = |at: f64, base: f64, tip: f64| {
+        let span = 0.13;
+        let p = |v: f64, x: f64| b.coord(at + v, x, h + 0.003);
+        b.quad(Mat::BASE, p(-span, base), p(-0.004, tip), p(0.004, tip), p(span, base), 0x3a383b, 1.);
+    };
+    for (i, &d) in positions.iter().enumerate() {
+        b.sweep(key, d - half, d + half, &[P(near, h), P(far, h)], color, tile, 2.);
+        for o in [-1., 1.] {
+            arrow(d + o * (half - 0.14), far, far - s * 0.21);
+        }
+        arrow(d, near, near + s * 0.21);
+        let Some(next) = positions.get(i + 1).filter(|_| !pads && i % 4 == 1) else { continue };
+        let at = (d + next) / 2.;
+        let x = edge + s * 0.66;
+        let top = js::min(f + 3.02, y - 0.4);
+        for o in [-1., 1.] {
+            // A pair back to back, both leaning over the queue.
+            let yaw = s * (HALF + o * 0.72);
+            let tilt = 0.4;
+            let u = at + o * 0.2;
+            b.box_r(Mat::RUBBER, u, x, top, 0.56, 0.37, 0.07, 0x24272a, yaw, tilt, 0.);
+            let n = js::cos(tilt) * 0.037;
+            let (du, dx, dy) = (js::cos(yaw) * n, js::sin(yaw) * n, js::sin(tilt) * 0.037);
+            b.box_r(Mat::PAINT, u - du, x + dx, top - dy, 0.5, 0.3, 0.006, 0x16283a, yaw, tilt, 0.);
+        }
+        b.box_(Mat::STEEL, at, x, (top + 0.1 + y) / 2., 0.045, y - top - 0.1, 0.045, 0x34373a);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -283,6 +401,10 @@ mod tests {
                     p.guide.into(),
                     p.wood.into(),
                     p.cabinet.into(),
+                    p.ceiling.into(),
+                    p.floor.map_or(Value::Null, |f| format!("{f:?}").to_lowercase().as_str().into()),
+                    p.inlay.map_or(Value::Null, |c| format!("#{c:06x}").as_str().into()),
+                    p.doors.map_or(Value::Null, |d| format!("{d:?}").to_lowercase().as_str().into()),
                 ])
             })
         };

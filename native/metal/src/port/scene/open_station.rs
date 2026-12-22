@@ -162,7 +162,7 @@ pub fn station_doors(
         header_trim.unwrap_or(if labels.korail { 0x175099 } else { line })
     };
     // Korail stops on Lines 1, 3 and 4 keep the operator's own doors.
-    let maker = if labels.korail || look.is_some() { None } else { door_finish(&c.line.code, &st.stop.code) };
+    let maker = if labels.korail { None } else { door_finish(&c.line.code, &st.stop.code) };
     let metal = if dangsan || shed {
         0x414344
     } else if look.is_some() {

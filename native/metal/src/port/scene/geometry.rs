@@ -9,6 +9,8 @@ use std::sync::{Arc, LazyLock};
 
 pub use crate::js::PI;
 pub const HALF: f64 = PI / 2.;
+/// A sheet bent round a column covers this angle, centred on +z.
+pub const WRAP_ANGLE: f64 = 1.7;
 /// Lateral, height and brightness. Leaving out the brightness means 1.
 pub type ProfilePoint = [f64; 3];
 /// `[x, y]`
@@ -30,6 +32,7 @@ pub struct Units {
     pub tube: Arc<Geometry>,
     pub pillar: Arc<Geometry>,
     pub plane: Arc<Geometry>,
+    pub wrap: Arc<Geometry>,
 }
 pub static UNITS: LazyLock<Units> = LazyLock::new(|| {
     let share = |g: Geometry| Arc::new(g.bound());
@@ -38,6 +41,7 @@ pub static UNITS: LazyLock<Units> = LazyLock::new(|| {
         tube: share(CylinderGeometry(&[0.5, 0.5, 1., 10., 1.])),
         pillar: share(CylinderGeometry(&[0.5, 0.5, 1., 28., 1.])),
         plane: share(PlaneGeometry(&[])),
+        wrap: share(CylinderGeometry(&[0.5, 0.5, 1., 14., 1., 1., -WRAP_ANGLE / 2., WRAP_ANGLE])),
     }
 });
 
@@ -227,6 +231,10 @@ impl Batch {
         &self, key: Mat, d: f64, x: f64, y: f64, w: f64, h: f64, yaw: f64, c: impl Into<Shade<'a>>, rx: f64,
     ) {
         self.place_r(&UNITS.plane, key, d, x, y, w, h, 1., c, yaw, rx, 0.);
+    }
+    /// Print bent round a column of radius `r`. The arc is `r × WRAP_ANGLE` long.
+    pub fn wrap<'a>(&self, key: Mat, d: f64, x: f64, y: f64, r: f64, h: f64, yaw: f64, c: impl Into<Shade<'a>>) {
+        self.place_r(&UNITS.wrap, key, d, x, y, r * 2., h, r * 2., c, yaw, 0., 0.);
     }
     /// Round when `width` is 0, else a flat bar.
     pub fn rod<'a>(&self, key: Mat, a: Vector3, b: Vector3, r: f64, color: impl Into<Shade<'a>>, width: f64) {

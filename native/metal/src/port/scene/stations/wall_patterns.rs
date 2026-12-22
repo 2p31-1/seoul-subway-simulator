@@ -8,7 +8,7 @@ use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
-// Tile patterns of the individual platform walls on lines 3 and 4. Every
+// Tile patterns of the individual platform walls on lines 2 to 4. Every
 // layer lies on the wall itself and repeats its joints, so the photographs
 // only have to supply heights, widths and colours. Heights are in metres
 // above the platform. A negative height counts down from the ceiling.
@@ -86,10 +86,7 @@ impl Layer {
             _ => panic!("{} needs a list of colours", o.kind),
         };
         let shape = match o.kind {
-            "band" => {
-                assert!(o.from.is_some() && o.to.is_some());
-                Shape::Band(color(o.color))
-            }
+            "band" => Shape::Band(color(o.color)),
             "pier" => Shape::Pier {
                 width: o.width.unwrap(),
                 every: o.every.unwrap(),
