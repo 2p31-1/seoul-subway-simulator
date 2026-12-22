@@ -30,6 +30,13 @@ const trips={
   // 환승 음악이 나오는 동안에도 음량이 바뀌고 꺼진다.
   'volume in the music':['K3','잠원',1,{camera:'cab',voices:[[0,all]],speech:well,ticks:9000,volume:Array.from({length:450},(_,i)=>[i*20,i%2?.3:1.4])}],
   'music cut off':['K3','잠원',1,{camera:'cab',voices:[[0,all]],speech:well,ticks:9000,volume:Array.from({length:60},(_,i)=>[[i*150,.6],[i*150+149,0]]).flat()}],
+  // 자막 설정. 소리가 나는 동안의 자막은 말하는 데 맞추어 나뉘어 넘어간다.
+  'captions with voices':['K3','잠원',1,{camera:'cab',voices:[[0,all]],speech:[[6,900,'end']],ticks:9000,captions:[[0,true]]}],
+  'captions switched':['K2','교대',1,{camera:'cab',rate:2,voices:[[0,all]],speech:[[6,700,'end'],[9,400,'end']],ticks:6000,
+    captions:[[0,true],[300,false],[420,true],[2500,null],[4000,false],[5000,true]]}],
+  'captions off without voices':['K4','사당',-1,{camera:'cab',voices:[],speech:well,ticks:9000,captions:[[0,null],[2500,false],[7500,true]]}],
+  'captions and a voice that fails':['K7','건대입구',1,{camera:'cab',voices:[[0,all]],speech:[[0,3,'error'],[5,90,'error'],[5,800,'end']],ticks:9000,captions:[[0,true]]}],
+  'captions in silence':['K6','약수',1,{camera:'cab',voices:[[0,all]],speech:[[6,500,'end']],ticks:9000,captions:[[0,true]],volume:[[0,0],[3000,.3],[5000,0],[7000,1]]}],
   ...Object.fromEntries(['overspeed','collision','buffer'].map((cause,i)=>['derailed '+cause,['K3','옥수',1,{camera:'cab',voices:[[0,all]],speech:well,
     ticks:3200,rate:i?1:2,derail:[2700-200*i,cause,2*i,i%2?-1:1]}]])),
 }
@@ -112,13 +119,16 @@ async function ride([route,station,dir,setup]){
         if(k===setup.derail[0])sim.derail(...setup.derail.slice(1))
       }
       if(!paused)sim.step(tick*rate)
+      audio.captions=value(setup.captions)??undefined
       audio.update(sim,setup.camera,paused,value(setup.volume,.74),sim.derailment?1:rate,setup.car??0,k%3?Infinity:500-k/20)
       for(let t;t=timers.filter(t=>t.due<=now).sort((a,b)=>a.due-b.due)[0];){timers=timers.filter(x=>x!==t);t.f()}
     }
-    if(!log.some(r=>r[1]==='speak'||r[1]==='caption'))throw Error('방송 없음 '+route)
+    if(!setup.captions&&!log.some(r=>r[1]==='speak'||r[1]==='caption'))throw Error('방송 없음 '+route)
   }finally{
     for(const [k,d] of Object.entries(saved))d?Object.defineProperty(globalThis,k,d):delete globalThis[k]
   }
-  return {input:{...input,start:plan.start,stops:plan.stopIndices??null,tick,ended:k,setup},output:{log,frames}}
+  return {input:{...input,start:plan.start,stops:plan.stopIndices??null,tick,ended:k,setup},
+    // 자막은 줄마다 붙고 지워진다. 그 순간에 남는 것만 본다.
+    output:{log:log.filter((r,i)=>r[1]!=='caption'||log[i+1]?.[1]!=='caption'||log[i+1][0]!==r[0]),frames}}
 }
 export default Object.fromEntries(Object.entries(trips).map(([name,spec])=>[name,()=>ride(spec)]))

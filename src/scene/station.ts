@@ -233,6 +233,7 @@ export class Station {
     if(!renderer)this.prepare(true)
   }
   get pending(){return this.jobs.length>0}
+  get solid(){return [this.batch,this.slideA,this.slideB,this.steps]}
   prepare(immediate=false){
     do{this.jobs.shift()?.()}while(immediate&&this.jobs.length)
   }

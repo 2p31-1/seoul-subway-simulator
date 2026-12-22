@@ -196,8 +196,8 @@ impl Desk<'_, '_> {
         }
         list.extend([
             (Act::View(View::Drone), icons::DRONE, "드론"),
-            (Act::View(View::Free), icons::MOVE, "자유"),
-            (Act::View(View::Glide), icons::NAVIGATION, "비행"),
+            (Act::View(View::Free), icons::MOVE, "걷기"),
+            (Act::View(View::Glide), icons::NAVIGATION, "날기"),
         ]);
         for (act, icon, name) in list {
             let on = match act {

@@ -78,7 +78,8 @@ pub enum Fly {
     Right,
     Up,
     Down,
-    Fast,
+    /// Down until it is pressed again.
+    Crouch,
 }
 /// What lies under a finger. Everything which is not listed is the scene.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -619,12 +620,14 @@ impl Build<'_> {
         if covered {
             return;
         }
+        // Clear of the button to jump.
+        let clear = if self.scene.view.person() { 70. } else { 20. };
         let (a, b, bottom) = if s.landscape() && lefty {
-            (x0 + 20., x1 - 170., base)
+            (x0 + clear, x1 - 170., base)
         } else if s.tablet() {
             (x0 + 150., x1 - 90., base)
         } else if s.landscape() {
-            (x0 + 170., x1 - 20., base)
+            (x0 + 170., x1 - clear, base)
         } else {
             (x0, x1, y - 6.)
         };
@@ -717,32 +720,34 @@ impl Build<'_> {
         use Fly::*;
         let view = self.scene.view;
         let low = self.screen.height <= 380.;
-        let glide = view == View::Glide;
-        let (columns, rows) = if low { (4, 2) } else { (3, 3) };
+        let (glide, person) = (view == View::Glide, view.person());
         let move_ = |m: Fly| {
-            let (icon, name) = match (m, view) {
-                (Forward, View::Drone) => ("Plus", "가까이"),
-                (Back, View::Drone) => ("Minus", "멀리"),
-                (Left, View::Drone) => ("ChevronLeft", "좌회전"),
-                (Right, View::Drone) => ("ChevronRight", "우회전"),
-                (Forward, View::Glide) => ("ChevronUp", "가속"),
-                (Back, View::Glide) => ("ChevronDown", "감속"),
-                (Forward, _) => ("ChevronUp", "전진"),
-                (Back, _) => ("ChevronDown", "후진"),
-                (Left, _) => ("ChevronLeft", "왼쪽"),
-                (Right, _) => ("ChevronRight", "오른쪽"),
-                (Up, _) => ("ChevronsUp", "상승"),
+            let (icon, name) = match (m, person) {
+                (Forward, false) => ("Plus", "가까이"),
+                (Back, false) => ("Minus", "멀리"),
+                (Left, false) => ("ChevronLeft", "좌회전"),
+                (Right, false) => ("ChevronRight", "우회전"),
+                (Forward, true) => ("ChevronUp", "앞으로"),
+                (Back, true) => ("ChevronDown", "뒤로"),
+                (Left, true) => ("ChevronLeft", "왼쪽"),
+                (Right, true) => ("ChevronRight", "오른쪽"),
+                (Up, _) => ("ChevronsUp", if view == View::Free { "점프" } else { "상승" }),
                 (Down, _) => ("ChevronsDown", "하강"),
-                (Fast, _) => ("Zap", "추진"),
+                (Crouch, _) => ("Minus", if glide { "계속 하강" } else { "웅크리기" }),
             };
-            (Part::Fly(m), icon, name)
+            Some((Part::Fly(m), icon, name))
         };
-        let reset = (Part::ResetCamera, "RotateCcw", "초기화");
-        let cells = if low {
-            [move_(Up), move_(Forward), move_(Down), reset, move_(Left), move_(Back), move_(Right), move_(Fast)]
-        } else {
-            [move_(Up), move_(Forward), move_(Down), move_(Left), reset, move_(Right), move_(Fast), move_(Back)]
+        let reset = Some((Part::ResetCamera, "RotateCcw", "초기화"));
+        // On foot the directions lie under the left thumb, and jumping beside
+        // the controller.
+        let cells = match (person, low) {
+            (false, false) => vec![move_(Up), move_(Forward), move_(Down), move_(Left), reset, move_(Right), None, move_(Back)],
+            (false, true) => vec![move_(Up), move_(Forward), move_(Down), reset, move_(Left), move_(Back), move_(Right)],
+            (true, false) => vec![None, move_(Forward), None, move_(Left), move_(Crouch), move_(Right), None, move_(Back), reset],
+            (true, true) => vec![reset, move_(Forward), move_(Crouch), move_(Left), move_(Back), move_(Right)],
         };
+        let columns = if low && !person { 4 } else { 3 };
+        let rows = if low { 2 } else { 3 };
         let mut stats = Vec::new();
         if glide {
             let g = self.scene.glide;
@@ -751,14 +756,10 @@ impl Build<'_> {
             stats = vec![
                 (label(&format!("{} km/h", whole(g.speed * 3.6)), t), WHITE),
                 (label(&format!("지상 {} m", whole(g.height)), t), WHITE),
-                (
-                    label(&format!("{} {}%", if g.boosting { "추진 중" } else { "추진" }, whole(g.boost * 100.)), t),
-                    rgb(0x9ef1d1),
-                ),
             ];
         }
         let line = stats.iter().map(|s| s.0.height).fold(0., f32::max);
-        let words = stats.iter().map(|s| s.0.width).sum::<f32>() + 16.;
+        let words = stats.iter().map(|s| s.0.width).sum::<f32>() + 8.;
         let width = if glide { words.max(columns as f32 * 44.) } else { columns as f32 * 44. };
         let x = if self.scene.lefty { x1 - width } else { x0 };
         let pad = bottom - rows as f32 * 44.;
@@ -772,24 +773,41 @@ impl Build<'_> {
             self.text(l, at, y, color, true);
             at += w + 8.;
         }
-        for (i, (part, icon, name)) in cells.into_iter().enumerate() {
-            if part == Part::Fly(Fast) && !glide {
-                continue;
-            }
+        for (i, cell) in cells.into_iter().enumerate() {
+            let Some((part, icon, name)) = cell else { continue };
             let at = Area::new(x + (i % columns) as f32 * 44., pad + (i / columns) as f32 * 44., 44., 44.);
-            let pressed = self.begin(part, at);
-            if part == Part::ResetCamera {
-                self.fade(0.8);
-            }
-            let color = if pressed { rgb(0xffce7a) } else { WHITE };
-            self.icon(icon, at.middle(25., 25.), color, Edge::Icon);
-            if part == Part::ResetCamera {
-                self.draw(Draw::Pop);
-            }
-            self.end(pressed);
-            self.spot(part, at, true, name);
+            self.fly(part, icon, name, at, false);
+        }
+        let jumps = match view {
+            View::Drone => vec![],
+            View::Glide => vec![move_(Down), move_(Up)],
+            _ => vec![move_(Up)],
+        };
+        let (x, base) = (if self.scene.lefty { x0 } else { x1 - 52. }, self.screen.height - self.low);
+        for (i, (part, icon, name)) in jumps.into_iter().flatten().enumerate() {
+            self.fly(part, icon, name, Area::new(x, base - 52. - i as f32 * 60., 52., 52.), true);
         }
         top
+    }
+
+    /// One button of the camera pad. `round`: it stands alone over the scene.
+    fn fly(&mut self, part: Part, icon: &'static str, name: &str, at: Area, round: bool) {
+        let pressed = self.begin(part, at);
+        if part == Part::ResetCamera {
+            self.fade(0.8);
+        }
+        if round {
+            let border = self.screen.border(1.5);
+            self.draw(Draw::Fill(at, 26., rgba(0x0d141e52)));
+            self.draw(Draw::Ring(at, 26., border, rgba(0xffffffa6)));
+        }
+        let color = if pressed { rgb(0xffce7a) } else { WHITE };
+        self.icon(icon, at.middle(25., 25.), color, Edge::Icon);
+        if part == Part::ResetCamera {
+            self.draw(Draw::Pop);
+        }
+        self.end(pressed);
+        self.spot(part, at, true, name);
     }
 
     /// Messages and the one action the train waits for, in a column which
@@ -1262,15 +1280,25 @@ impl Build<'_> {
             return;
         }
         let y0 = self.top + if s.tablet() { 128. } else { 112. };
-        let most = s.width - 90.;
+        // On a short screen the pad for flying and the lever of a left hand
+        // reach up beside it.
+        let short = s.landscape() && s.height <= 500.;
+        let pad = short && self.scene.view.flying();
+        let most = if pad { s.width - self.left - self.right - 256. } else { s.width - 90. };
+        let left = self.left
+            + match (short && self.scene.lefty, pad) {
+                (true, _) => 72.,
+                (_, true) => 184.,
+                _ => 0.,
+            };
         let text = Type::new(13., 600.).line(16.9);
-        let (mut x, mut y, mut line) = (self.left, y0, 0f32);
+        let (mut x, mut y, mut line) = (left, y0, 0f32);
         for (i, name) in names.iter().enumerate() {
             let lines = wrapped(name, text, most - 26., false);
             let wide = lines.iter().map(|l| l.width).fold(0., f32::max) + 26.;
             let tall = (lines.iter().map(|l| l.height).sum::<f32>() + 2.).max(36.);
-            if i > 0 && (!s.landscape() || x + wide > self.left + most) {
-                (x, y) = (self.left, y + line + 14.);
+            if i > 0 && (!s.landscape() || x + wide > left + most) {
+                (x, y) = (left, y + line + 14.);
                 line = 0.;
             }
             line = line.max(tall);
@@ -1411,8 +1439,8 @@ impl Build<'_> {
         }
         list.extend([
             view(View::Drone, "Drone", "드론"),
-            view(View::Free, "Move", "자유"),
-            view(View::Glide, "Navigation", "비행"),
+            view(View::Free, "Move", "걷기"),
+            view(View::Glide, "Navigation", "날기"),
         ]);
         let area = self.sheet(Sheet::Views, 112.);
         self.tiles(list, 5, 4., area);

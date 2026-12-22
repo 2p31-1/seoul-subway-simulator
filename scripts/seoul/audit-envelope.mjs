@@ -1,4 +1,4 @@
-// node scripts/seoul/audit-envelope.mjs [--services] [--stations] [--yards] [--jobs N] [--near 역번호,…] [K1 K2 …]
+// node scripts/seoul/audit-envelope.mjs [--services] [--stations] [--yards] [--between STATION STATION] [--jobs N] [--near 역번호,…] [K1 K2 …]
 // --near looks only at those stations and 900 m either side, without the gap check.
 // Build the track (and with --stations the platforms) of every section as the
 // scene does (with --yards also the mapped sidings that join it) and measure the emitted geometry itself:
@@ -10,6 +10,8 @@
 //   close   centres of two roads stay under 3.5 m apart for 90 m or more
 //   jump    a loop starts or ends without a turnout (offset in metres)
 //   bare    nothing under the rails
+// --between measures only the part between two stations, given by code or name,
+// in the same sections as the whole route.
 // One JSON line per problem, joined over neighbouring samples. Totals on
 // stderr. This checks the model, not an engineering loading gauge.
 import {Worker,isMainThread,parentPort,workerData} from 'node:worker_threads'
@@ -70,6 +72,13 @@ function inspect({key,dir,start,booking},stations,near){
   // The sidings of the map run into the formation once the land is there.
   if(land)vergeLand.set(c,{plantingClear:()=>true,ground:(x,z)=>land.ground(x,z),joins:(i,j,near)=>land.joins(i,j,near)})
   const train=c.line.train,issues=[]
+  let from=0,to=c.length
+  if(workerData.between){
+    const ends=workerData.between.map(q=>c.stations.find(s=>s.stop.code===q||s.stop.name===q))
+    if(ends.includes(undefined))return
+    from=Math.max(0,Math.floor(Math.min(...ends.map(s=>s.d-s.half-30))/section)*section)
+    to=Math.min(c.length,Math.ceil(Math.max(...ends.map(s=>s.d+s.half+30))/section)*section)
+  }
   const special=['Kj','Kn','Kp'].includes(train.code)
   const place=d=>{const s=c.before(d),t=c.stations[s.index+1];return s.stop.name+(t?'→'+t.stop.name+' ':' ')+Math.round(d-s.d)}
   const note=(kind,d,size,what,x=0)=>{
@@ -93,6 +102,8 @@ function inspect({key,dir,start,booking},stations,near){
   // shuttle, the return road keeps to its own mapped line.
   if(key.startsWith('K1')&&at('141')!==undefined&&at('143')!==undefined)cells.push([at('141'),at('143')].sort((p,q)=>p-q))
   const junction=d=>cells.some(([a,b])=>d>=a-1&&d<=b+1)||key.startsWith('K1')&&Math.abs(d-at('139'))<480||key.startsWith('K1')&&at('141')!==undefined&&Math.abs(d-at('141'))<1500
+  // The road being driven is whole through the crossover past Gaebong.
+  const crossing=d=>fork&&d>=fork.a&&d<=fork.z
   const measure=(a,z)=>{
     const {sweeps,solids,quads}=sink
     const heads=sweeps.filter(s=>s.key==='chrome'&&Math.max(...s.points.map(p=>p[1]))<.02&&Math.max(...s.points.map(p=>p[1]))>-.005&&
@@ -250,14 +261,14 @@ function inspect({key,dir,start,booking},stations,near){
   }
   const fresh=()=>{sink={sweeps:[],solids:[],quads:[]}}
   const chosen=c.stations.filter(s=>near?.includes(s.stop.code))
-  for(let a=0;a<c.length;a+=section){
+  for(let a=from;a<to;a+=section){
     if(near&&!chosen.some(s=>a<s.d+900&&a+section>s.d-900)){previous=[];continue}
     fresh()
-    const z=Math.min(c.length,a+section)
+    const z=Math.min(to,a+section)
     trackSection(c,kit,a,z)
     measure(a,z)
   }
-  if(stations)for(const s of near?chosen:c.stations){
+  if(stations)for(const s of (near?chosen:c.stations).filter(s=>s.d>=from&&s.d<=to)){
     fresh()
     const a=Math.max(0,s.d-s.half-30),z=Math.min(c.length,s.d+s.half+30)
     try{new Station(c,kit,s,{},{add(){}})}catch(e){if(process.env.TRACE)console.error(e.stack);issues.push({kind:'error',from:s.d,to:s.d,at:s.d,size:0,what:e.message.slice(0,80),x:0});continue}
@@ -278,25 +289,25 @@ function inspect({key,dir,start,booking},stations,near){
     }
   }
   if(!special&&!near)for(const [name,list] of [['own',own],['beside',opposite]])for(const side of [0,1]){
-    let to=0
+    let end=from
     const drawn=list.filter(r=>r[0]===side).sort((p,q)=>p[1]-q[1])
-    for(const [,a,z] of [...drawn,[0,c.length,c.length]]){
-      if(a-to>.02){
+    for(const [,a,z] of [...drawn,[0,to,to]]){
+      if(a-end>.02){
         // The road beside is left out where it has its own bore or level.
-        let hidden=0
-        for(let d=to+.5;d<a;d+=1){
+        let hidden=0,count=0
+        for(let d=end+.5;d<a;d+=1,count++){
           const s=c.nearest(d)
-          if(junction(d)||name==='beside'&&(c.tunnel(d)||sharedRoute(c,d,1)||s.layout==='stacked'||gapAt(c,d)<1.6))hidden++
+          if(junction(d)&&!(name==='own'&&crossing(d))||name==='beside'&&(c.tunnel(d)||sharedRoute(c,d,1)||s.layout==='stacked'||gapAt(c,d)<1.6))hidden++
         }
-        if(hidden<(a-to)*.9)note('gap',to,a-to,name)
+        if(hidden<Math.min(count||1,a-end)*.9)note('gap',end,a-end,name)
       }
-      to=Math.max(to,z)
+      end=Math.max(end,z)
     }
   }
   for(const o of close)if(o.to-o.from>=90)issues.push({kind:'close',from:o.from,to:o.to,at:(o.from+o.to)/2,size:3.5-o.least,what:'road',x:o.x})
   // Loops have to open and close at turnouts. The depot at Seongsu and the
   // junction at Guro draw their own roads up to the change.
-  for(let d=1,x=sidingAt(c,0);d<c.length;d++){
+  for(let d=from+1,x=sidingAt(c,from);d<to;d++){
     const next=sidingAt(c,d)
     if(Math.abs(next-x)>1&&!junction(d)&&!junction(d-1)&&!onHan(c,d)&&c.nearest(d).stop.code!=='211')note('jump',d,Math.abs(next-x),'siding',next)
     x=next
@@ -309,17 +320,20 @@ function inspect({key,dir,start,booking},stations,near){
 if(isMainThread){
   const options=process.argv.slice(2)
   const m=options.indexOf('--near'),near=m<0?undefined:options.splice(m,2)[1].split(',')
-  const n=options.indexOf('--jobs')
+  const n=options.indexOf('--jobs'),b=options.indexOf('--between')
   const jobs=n<0?Math.max(1,Math.floor(availableParallelism()*.6)):Number(options.splice(n,2)[1])
+  const between=b<0?undefined:options.splice(options.indexOf('--between'),3).slice(1)
   const keys=options.filter(k=>!k.startsWith('--')),list=[...journeys(keys,options.includes('--services'))]
-  const totals={journeys:list.length,hit:0,gap:0,step:0,close:0,jump:0,bare:0,error:0}
+  const totals={journeys:list.length,measured:0,hit:0,gap:0,step:0,close:0,jump:0,bare:0,error:0}
   let next=0
   await Promise.all(Array.from({length:Math.min(jobs,list.length)},()=>new Promise((done,fail)=>{
-    const w=new Worker(new URL(import.meta.url),{workerData:{stations:options.includes('--stations'),yards:options.includes('--yards'),near}})
+    const w=new Worker(new URL(import.meta.url),{workerData:{stations:options.includes('--stations'),yards:options.includes('--yards'),near,between}})
     const feed=()=>next<list.length?w.postMessage(list[next++]):w.terminate().then(done)
-    w.on('message',rows=>{for(const r of rows){totals[r.kind]++;console.log(JSON.stringify(r))}feed()})
+    w.on('message',rows=>{if(rows)totals.measured++;for(const r of rows??[]){totals[r.kind]++;console.log(JSON.stringify(r))}feed()})
     w.on('error',fail);feed()
   })))
   console.error(JSON.stringify(totals))
+  // A misspelt station must not look like a clean result.
+  if(between&&!totals.measured)throw new Error('no journey passes '+between.join(' and '))
   if(totals.hit+totals.gap+totals.step+totals.close+totals.jump+totals.bare+totals.error)process.exitCode=1
 }else parentPort.on('message',item=>parentPort.postMessage(inspect(item,workerData.stations,workerData.near)))

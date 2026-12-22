@@ -552,12 +552,13 @@ impl<A> Tree<A> {
         let Content::Text(items) = &n.content else { unreachable!() };
         let s = &n.style;
         let mut lines = Vec::new();
-        let mut output = self.leaf(index, inputs, |known, space| {
-            let limit = known.width.unwrap_or(match space.width {
+        let mut output = self.leaf(index, inputs, |_, space| {
+            // A known width counts the padding. The space is without it.
+            let limit = match space.width {
                 AvailableSpace::Definite(w) => w,
                 AvailableSpace::MinContent => 0.,
                 AvailableSpace::MaxContent => f32::INFINITY,
-            });
+            };
             lines = inline::lines(items, &s.text, s.wrap, limit, self.grid);
             // Widths round up to the 1/64 px grid of the browser's layout.
             let width = lines.iter().map(|l| l.width).fold(0., f32::max);

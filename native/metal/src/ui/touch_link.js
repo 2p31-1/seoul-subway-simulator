@@ -40,11 +40,11 @@ function trip(g){
 }
 const shown=q=>{const e=document.querySelector(q);return !!e&&!e.hidden}
 function show(g){
-  const w=g.world,{speed=0,height=0,boost=0,boosting=false}=w.glide??{}
+  const w=g.world,{speed=0,height=0}=w.person??{}
   return {
     view:w.mode,car:w.car??0,seated:!!w.sitting,
     dispatch:document.querySelector('#desk-view')?.getAttribute('aria-pressed')==='true',
-    glide:{speed,height,boost,boosting},hidden:g.hud.hidden,rate:g.rate,muted:true,
+    glide:{speed,height},hidden:g.hud.hidden,rate:g.rate,muted:true,
     fps:shown('#fps')?text('#fps'):null,score:shown('#leg-score'),
     branches:[...document.querySelectorAll('#heads-up #branch-choice button')].map(b=>b.textContent),
     lefty:false,fullscreen:!!document.fullscreenEnabled
@@ -78,8 +78,17 @@ const run={
   reset:()=>game.current?.world.reset(),
   fly(name,down){
     const held=game.current?.flightTouches
-    if(down)held?.set('touch-'+name,name)
+    if(down){held?.set('touch-'+name,name);game.current?.flightTaps.add(name)}
     else held?.delete('touch-'+name)
+  },
+  /** `Game`이 화면에서 읽는 것과 같은 자리로 옆 방향을 더한다. 드론은 밀지 않는다. */
+  steer(key,x,y,left,back){
+    const held=game.current?.flightTouches,name='touch-'+['forward','back','left','right'][key]
+    if(!held?.has(name)||game.current.world.mode==='drone')return
+    const side=x<back[0]?'left':x>back[2]?'right':'',ways=side?[side]:[]
+    if(y<left[1])ways.push('forward')
+    else if(y>left[3]||back[1]===left[1]&&!side)ways.push('back')
+    held.set(name,ways.join(' '))
   },
   branch:i=>document.querySelectorAll('#heads-up #branch-choice button')[i]?.click()
 }

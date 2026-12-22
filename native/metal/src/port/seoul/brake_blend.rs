@@ -44,7 +44,7 @@ pub struct BrakeBlend {
     /// stand still without the overhead supply.
     pub compressor: bool,
     motor_share: f64,
-    charging: bool,
+    pub(crate) charging: bool,
 }
 impl BrakeBlend {
     pub fn new(train: &TrainSpec) -> Self {

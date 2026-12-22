@@ -280,13 +280,15 @@ impl View {
     pub fn flying(self) -> bool {
         matches!(self, Self::Drone | Self::Free | Self::Glide)
     }
+    /// On foot or in the air as a person.
+    pub fn person(self) -> bool {
+        matches!(self, Self::Free | Self::Glide)
+    }
 }
 #[derive(Clone, Copy, Debug, Default, Deserialize)]
 pub struct Glide {
     pub speed: f64,
     pub height: f64,
-    pub boost: f64,
-    pub boosting: bool,
 }
 /// Settings and the camera, which the application owns.
 #[derive(Clone, Debug, Deserialize)]

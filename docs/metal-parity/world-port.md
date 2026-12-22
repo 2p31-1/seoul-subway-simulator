@@ -1,6 +1,6 @@
 # 장면 조립·시점·조명·날씨 이식
 
-`src/scene/world.ts`와 그것이 부르는 `weather`, `flight`, `glide`, `exterior`, `adaptive`, `seoul/environment`의 Rust 판이다. 규칙은 [rust-port.md](rust-port.md)를 따른다.
+`src/scene/world.ts`와 그것이 부르는 `weather`, `flight`, `person`, `solids`, `passages`, `exterior`, `adaptive`, `seoul/environment`의 Rust 판이다. 규칙은 [rust-port.md](rust-port.md)를 따른다.
 
 ## 구성
 
@@ -19,7 +19,9 @@
 | `scene/world/controls.rs` | 조작(`game::Scene`)을 `RailWorld`에 잇는다 |
 | `scene/world/stage.rs` | 개발용 `SceneSink`. 장면을 메모리에 모아 웹과 비교하고, 프레임마다 렌더러가 받는 호출 수를 센다 |
 | `scene/weather.rs` | 구름, 비·눈, 창의 물방울, 젖은 바닥의 값 |
-| `scene/flight.rs`, `glide.rs`, `adaptive.rs`, `seoul/environment.rs` | 비행 시점, 자동 화질, 설정과 환경 시각 |
+| `scene/flight.rs`, `adaptive.rs`, `seoul/environment.rs` | 드론과 사람의 시점, 자동 화질, 설정과 환경 시각 |
+| `scene/person.rs`, `solids.rs`, `passages.rs` | 걷기와 날기, 그린 삼각형과의 충돌, 출입구와 승강장 계단 사이의 이동 |
+| `scene/world/footing.rs` | 충돌에 쓸 형상을 모은다. 선로 칸과 역은 받을 때 남겨 두고, 거리·건물·다리는 사람 가까이만 다른 스레드에서 다시 만든다 |
 
 ## 한 프레임의 순서
 

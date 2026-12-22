@@ -13,6 +13,8 @@ use crate::{
 struct Keys {
     power: &'static str,
     brake: &'static str,
+    /// None on foot and in the air, where Space jumps.
+    door: &'static str,
 }
 
 fn wanted(t: &Trip, read: &Reading, keys: &Keys) -> &'static str {
@@ -31,7 +33,7 @@ fn wanted(t: &Trip, read: &Reading, keys: &Keys) -> &'static str {
         }
     }
     match t.phase {
-        Phase::Open | Phase::Stopped => "Space",
+        Phase::Open | Phase::Stopped => keys.door,
         Phase::Closed => match &t.changeover {
             Some(c) if c.traction_blocked && !c.neutral => {
                 if c.can_switch_power { "J" } else { "K" }
@@ -53,7 +55,8 @@ impl Desk<'_, '_> {
         if flying && self.w.height <= 640. && self.w.height >= self.w.width {
             return;
         }
-        let keys = if flying { Keys { power: "Z", brake: "마침표" } } else { Keys { power: "W", brake: "S" } };
+        let door = if self.s.view.person() { "" } else { "Space" };
+        let keys = if flying { Keys { power: "Z", brake: "마침표", door } } else { Keys { power: "W", brake: "S", door } };
         let mut cue = read.hint.clone();
         if self.t.phase == Phase::Missed && self.t.mode == Mode::Drive {
             cue = cue.replace("역행으로", &format!("{}로", keys.power));
@@ -72,8 +75,8 @@ impl Desk<'_, '_> {
     pub(super) fn flight(&mut self, room: f32) {
         let keys = match self.s.view {
             View::Drone => "W/S·휠 거리 조절 · A/D·드래그 회전\nE 상승 · Q 하강 · Shift 가속 · R 초기화",
-            View::Free => "WASD 이동 · 드래그 회전 · 휠 화각\nE 상승 · Q 하강 · Shift 가속 · R 초기화",
-            View::Glide => "W/S 가속·감속 · A/D 선회 · 마우스 조향\nE 상승 · Q 하강 · Shift 추진 · R 초기화",
+            View::Free => "WASD 이동 · W 두 번 달리기 · 드래그·Y 시선\nSpace 점프, 두 번 날기 · Shift 웅크리기 · R 초기화",
+            View::Glide => "WASD 이동 · W 두 번 빠르게 · 드래그·Y 시선\nSpace 상승, 두 번 걷기 · Shift 하강 · R 초기화",
             _ => return,
         };
         let g = self.s.glide;
@@ -86,11 +89,9 @@ impl Desk<'_, '_> {
                 let row = Style { justify: Align::Evenly, ..ROW.gaps(if room <= 390. { 5. } else { 9. }).pad(sides(5., 8.)) };
                 ui.add(row, |ui| {
                     let round = crate::touch::guide::round;
-                    ui.text(BLOCK.text(green.weight(700.)).nowrap(), "비행");
+                    ui.text(BLOCK.text(green.weight(700.)).nowrap(), "날기");
                     ui.text(BLOCK.text(t).nowrap(), &format!("{} km/h", round(g.speed * 3.6)));
                     ui.text(BLOCK.text(t).nowrap(), &format!("지상 {} m", round(g.height)));
-                    let boost = if g.boosting { "추진 중" } else { "추진" };
-                    ui.text(BLOCK.text(green).nowrap(), &format!("{boost} {}%", round(g.boost * 100.)));
                 });
             }
             let keys_style = Style { text_align: Align::Center, wrap: Wrap::Words, ..BLOCK.pad(sides(3., 10.)) };

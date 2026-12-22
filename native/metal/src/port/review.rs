@@ -9,7 +9,8 @@ use crate::scene::buffer_stop_model::end_of_track;
 use crate::scene::bus_routes::{get_bus_route, nearby_bus_stops};
 use crate::scene::flight::{Flight, FlightMode};
 use crate::scene::geometry::Batch;
-use crate::scene::glide::{Controls, Terrain};
+use crate::scene::person::{Controls, Terrain};
+use crate::scene::solids::Shell;
 use crate::scene::materials::{LightMode, lighting_mode};
 use crate::scene::riverbus_route::river_sailings;
 use crate::scene::riverside::SeoulWater;
@@ -40,16 +41,16 @@ impl Terrain for Patchy {
             40. * js::sin(x * 0.01) + 30. * js::cos(z * 0.013)
         }
     }
-    fn bed(&self, x: f64, z: f64) -> f64 {
-        self.ground(x, z)
+    fn open(&self, x: f64, z: f64) -> bool {
+        (x / 60.).floor() % 3. == 0. && (z / 50.).floor() % 2. == 0.
     }
-    fn roof(&self, x: f64, z: f64) -> f64 {
-        match (x / 60.).floor() % 3. {
-            0. => 62. + 9. * js::sin(z * 0.05),
-            1. => f64::NAN,
-            _ => f64::NEG_INFINITY,
-        }
+    fn ready(&self, _: f64, _: f64, _: f64) -> bool {
+        true
     }
+    fn stamp(&self) -> u64 {
+        0
+    }
+    fn shells(&self, _: f64, _: f64, _: f64, _: &mut dyn FnMut(&Shell)) {}
 }
 fn fly(input: &Value) -> Value {
     let c = oracle::course(input);
@@ -58,7 +59,7 @@ fn fly(input: &Value) -> Value {
     let mut steps = input["steps"].list().iter().map(Value::nums);
     let mut eye = (Vector3::default(), Quaternion::default());
     for (k, mode) in input["modes"].list().iter().enumerate() {
-        let mode = match mode.text() {
+        let mut mode = match mode.text() {
             "drone" => FlightMode::Drone,
             "free" => FlightMode::Free,
             _ => FlightMode::Glide,
@@ -71,12 +72,14 @@ fn fly(input: &Value) -> Value {
             if s[4] != 0. {
                 f.zoom(s[4]);
             }
-            let held = Controls { forward: s[5] - s[6], lateral: s[8] - s[7], lift: s[9] - s[10], fast: s[11] != 0. };
-            f.advance(&Patchy, mode, s[0], held);
+            let [forward, back, left, right, up, down, fast, crouch] = std::array::from_fn(|i| s[5 + i] != 0.);
+            let held = Controls { forward, back, left, right, up, down, fast, crouch };
+            mode = f.advance(&c, &Patchy, mode, s[0], held);
             f.update(&c, &Patchy, mode, at);
-            let (p, q, g) = (f.position, f.rotation(mode), &f.glide);
+            let (p, q, g) = (f.position, f.rotation(mode), &f.person);
             eye = (p, q);
-            out.extend([p.x, p.y, p.z, f.distance, f.sky as u8 as f64, g.speed, g.height, g.boost, g.boosting as u8 as f64]);
+            out.extend([p.x, p.y, p.z, f.distance, f.sky as u8 as f64, g.speed(), if mode == FlightMode::Drone { 0. } else { g.height(&Patchy) }, g.stuck]);
+            out.extend([g.grounded as u8 as f64, g.flying as u8 as f64]);
             out.extend([q.x, q.y, q.z, q.w]);
         }
     }

@@ -1,19 +1,28 @@
 //! src/scene/flight.ts
-use super::glide::{Controls, Glide, Terrain};
+use super::passages::Arrival;
+use super::person::{Controls, EYES, Person, Terrain};
 use super::world::view::{direction, look_at};
 use crate::course::Course;
 use crate::js::{self, PI};
 use crate::lines::clamp;
-use crate::geom::{Euler, Order, Quaternion, Vector3, v3};
+use crate::geom::{Quaternion, Vector3, v3};
 
+/// On foot in `Free`, in the air in `Glide`. A double jump changes between
+/// them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FlightMode {
     Drone,
     Free,
     Glide,
 }
+impl FlightMode {
+    /// A person, and not the drone.
+    pub fn person(self) -> bool {
+        self != Self::Drone
+    }
+}
 
-/// `flightKeys`: the control of a DOM key code.
+/// The controls of a flight, by their names in the page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FlightKey {
     Forward,
@@ -23,20 +32,8 @@ pub enum FlightKey {
     Up,
     Down,
     Fast,
+    Crouch,
 }
-pub fn flight_key(code: &str) -> Option<FlightKey> {
-    Some(match code {
-        "KeyW" => FlightKey::Forward,
-        "KeyS" => FlightKey::Back,
-        "KeyA" => FlightKey::Left,
-        "KeyD" => FlightKey::Right,
-        "KeyE" => FlightKey::Up,
-        "KeyQ" => FlightKey::Down,
-        "ShiftLeft" | "ShiftRight" => FlightKey::Fast,
-        _ => return None,
-    })
-}
-
 const NORMAL_RADIUS: f64 = 78.;
 
 /// Positions use the same east / south metre grid as Course.frame.
@@ -45,12 +42,14 @@ const NORMAL_RADIUS: f64 = 78.;
 #[derive(Clone, Debug)]
 pub struct Flight {
     pub position: Vector3,
-    pub glide: Glide,
+    pub person: Person,
     target: Vector3,
     pub distance: f64,
     pub sky: bool,
     yaw: f64,
-    pitch: f64,
+    /// Look for a free place to stand as soon as the surroundings are there.
+    unsettled: bool,
+    way: Option<[Vector3; 3]>,
     height: f64,
     radius: f64,
     /// `stand` has put the eye where the land would not let it be.
@@ -72,12 +71,13 @@ impl Default for Flight {
     fn default() -> Self {
         Self {
             position: Vector3::default(),
-            glide: Glide::default(),
+            person: Person::default(),
             target: Vector3::default(),
             distance: 0.,
             sky: false,
             yaw: 0.,
-            pitch: 0.,
+            unsettled: false,
+            way: None,
             height: 54.,
             radius: NORMAL_RADIUS,
             fixed: false,
@@ -88,7 +88,12 @@ impl Default for Flight {
 impl Flight {
     /// Yaw, pitch, radius and height, for comparisons.
     pub(crate) fn aim(&self) -> [f64; 4] {
-        [self.yaw, self.pitch, self.radius, self.height]
+        [self.yaw, self.person.pitch, self.radius, self.height]
+    }
+    /// Stand or hang at `position`.
+    fn put(&mut self, yaw: f64, pitch: f64, flying: bool) {
+        self.person.eye = self.position;
+        self.person.place(yaw, pitch, flying);
     }
     fn mall(course: &Course, d: f64) -> bool {
         let st = course.nearest(d);
@@ -98,18 +103,9 @@ impl Flight {
     pub fn reset(&mut self, course: &Course, land: &impl Terrain, mode: FlightMode, d: f64, from: Option<(Vector3, Quaternion)>) {
         self.fixed = false;
         self.distance = d;
-        if mode == FlightMode::Glide {
-            let p = course.frame(d);
-            if let Some((eye, rotation)) = from {
-                self.position = eye;
-                let look = direction(rotation);
-                self.glide.reset(land, &mut self.position, p.y, js::atan2(-look.x, -look.z), Some(js::asin(clamp(look.y, -1., 1.))));
-            } else {
-                let y = land.ground(p.x, p.z);
-                self.position = v3(p.x, js::max(p.y, if y.is_finite() { y } else { 0. }) + 115., p.z);
-                self.glide.reset(land, &mut self.position, p.y, p.yaw, None);
-            }
-        } else if mode == FlightMode::Drone {
+        self.unsettled = false;
+        self.way = None;
+        if mode == FlightMode::Drone {
             if Self::mall(course, d) {
                 // Start south of the I'Park Mall deck, looking past the apron.
                 self.radius = 274.;
@@ -123,39 +119,106 @@ impl Flight {
         } else if let Some((eye, rotation)) = from {
             self.position = eye;
             let v = direction(rotation);
-            self.yaw = js::atan2(-v.x, -v.z);
-            self.pitch = js::asin(clamp(v.y, -1., 1.));
-        } else if Self::mall(course, d) {
-            self.distance = d + course.dir * 245.;
-            let p = course.frame(self.distance);
-            self.position = v3(p.x, p.y + 31., p.z);
-            self.yaw = p.yaw + if course.dir == 1. { PI } else { 0. };
-            self.pitch = -0.26;
+            self.put(js::atan2(-v.x, -v.z), js::asin(clamp(v.y, -1., 1.)), mode == FlightMode::Glide);
+        } else if mode == FlightMode::Glide {
+            let p = course.frame(d);
+            let y = land.ground(p.x, p.z);
+            self.position = v3(p.x, js::max(p.y, if y.is_finite() { y } else { 0. }) + 115., p.z);
+            self.put(p.yaw, -0.11, true);
         } else {
-            self.distance = d + course.half_train + 1.;
-            let p = course.frame(self.distance);
-            let tunnel = course.tunnel(self.distance);
-            let side = if tunnel { 0. } else { 12. };
-            self.position = v3(p.x - p.dz * side, p.y + if tunnel { 2.55 } else { 13. }, p.z + p.dx * side);
-            self.yaw = if tunnel { p.yaw } else { p.yaw + PI - 0.62 };
-            self.pitch = if tunnel { 0. } else { -0.44 };
+            self.alight(course, d);
         }
         self.update(course, land, mode, d);
     }
+    /// On the platform beside the first car, or by the track ahead of the
+    /// train.
+    fn alight(&mut self, c: &Course, d: f64) {
+        let front = d + c.half_train;
+        let st = c.nearest(front - 14.);
+        if (st.d - front + 14.).abs() < st.half - 2. {
+            self.distance = front - 14.;
+            let x = st.side * (st.edge + 1.3) * c.layout_sign(self.distance);
+            let p = c.place(self.distance, x, c.line.train.floor + EYES);
+            self.position = v3(p.x, p.y, p.z);
+            self.put(c.frame(self.distance).yaw + js::sign(x) * 0.5, -0.06, false);
+            self.unsettled = true;
+            return;
+        }
+        self.distance = front + 1.;
+        let (p, tunnel) = (c.frame(self.distance), c.tunnel(self.distance));
+        let side = if tunnel { 0. } else { 12. };
+        self.position = v3(p.x - p.dz * side, p.y + if tunnel { 2.55 } else { 13. }, p.z + p.dx * side);
+        self.put(if tunnel { p.yaw } else { p.yaw + PI - 0.62 }, if tunnel { 0. } else { -0.44 }, false);
+    }
+    /// Come out at another place, facing along the track or into the street.
+    pub fn arrive(&mut self, to: Arrival) {
+        self.position = v3(to.feet.x, to.feet.y + EYES, to.feet.z);
+        self.distance = to.d;
+        self.put(to.yaw, -0.1, false);
+        self.unsettled = true;
+        self.way = to.way;
+    }
+    /// Columns and benches differ from station to station. Take the nearest
+    /// gap.
+    fn settle(&mut self, c: &Course, land: &impl Terrain) {
+        let Vector3 { x, y, z } = self.position;
+        let feet = y - EYES;
+        let way = self.way.take();
+        let person = &mut self.person;
+        // The wide room keeps out of hollow columns, too.
+        let mut to = |x: f64, y: f64, z: f64, room: Option<f64>| {
+            let floor = person.footing(land, x, y, z, 1.6, room);
+            if let Some(floor) = floor {
+                person.eye.set(x, floor + EYES, z);
+                person.feet = floor;
+            }
+            floor.is_some()
+        };
+        if let Some(way) = way {
+            let mut last = false;
+            'walk: for (k, leg) in way.windows(2).enumerate() {
+                let (a, b) = (leg[0], leg[1]);
+                let n = (((b.x - a.x) * (b.x - a.x) + (b.z - a.z) * (b.z - a.z)).sqrt() / 0.4).ceil();
+                for i in usize::from(k > 0)..=n as usize {
+                    let i = i as f64;
+                    if to(a.x + (b.x - a.x) * i / n, a.y + (b.y - a.y) * i / n + 0.1, a.z + (b.z - a.z) * i / n, None) {
+                        last = true;
+                    } else if last || k > 0 {
+                        // Before that something may stand at the foot of the
+                        // stairs.
+                        break 'walk;
+                    }
+                }
+            }
+            if last {
+                return;
+            }
+        }
+        let p = c.frame(self.distance);
+        if to(x, feet, z, Some(0.45)) {
+            return;
+        }
+        let mut r = 0.8;
+        while r < 8. {
+            for (a, b) in [(1., 0.), (-1., 0.), (0., 1.), (0., -1.), (0.7, 0.7), (-0.7, 0.7), (0.7, -0.7), (-0.7, -0.7)] {
+                if to(x + (p.dx * a - p.dz * b) * r, feet, z + (p.dz * a + p.dx * b) * r, Some(0.45)) {
+                    return;
+                }
+            }
+            r += 0.8;
+        }
+    }
     pub fn look(&mut self, mode: FlightMode, dx: f64, dy: f64) {
-        if mode == FlightMode::Glide {
-            return self.glide.look(dx, dy);
+        if mode.person() {
+            return self.person.look(dx, dy);
         }
         self.yaw -= dx * 0.005;
-        if mode == FlightMode::Drone {
-            self.height = clamp(self.height + dy * 0.32, 3., 320.);
-        } else {
-            self.pitch = clamp(self.pitch - dy * 0.004, -1.56, 1.56);
-        }
+        self.height = clamp(self.height + dy * 0.32, 3., 320.);
     }
     /// `arrange` of js/host/index.js, after `reset`. `d` is the position of
     /// the train.
     pub fn stand(&mut self, c: &Course, land: &impl Terrain, mode: FlightMode, d: f64, stand: Option<Stand>, turn: f64, tilt: f64) {
+        self.unsettled = false;
         match stand {
             Some(Stand::Orbit { radius, height }) if mode == FlightMode::Drone => {
                 self.radius = radius.unwrap_or(self.radius);
@@ -175,51 +238,52 @@ impl Flight {
                     at += 8.;
                 }
                 self.position = eye;
-                self.yaw = js::atan2(eye.x - target.x, eye.z - target.z);
-                self.pitch = js::atan2(target.y - eye.y, flat);
+                self.put(js::atan2(eye.x - target.x, eye.z - target.z), js::atan2(target.y - eye.y, flat), false);
                 // Sets `sky`. A fixed view may stand below ground.
                 self.update(c, land, mode, d);
                 self.position = eye;
+                self.person.eye = eye;
                 self.fixed = true;
             }
             Some(Stand::Track { along, right, up }) if mode == FlightMode::Free => {
                 self.distance = d + along;
                 let at = c.place(self.distance, right, up);
                 self.position = v3(at.x, at.y, at.z);
-                self.yaw = c.frame(self.distance).yaw;
-                self.pitch = 0.;
+                self.put(c.frame(self.distance).yaw, 0., false);
             }
             _ => {}
         }
         match mode {
             FlightMode::Drone => self.yaw -= turn,
-            FlightMode::Free => {
-                self.yaw -= turn;
-                self.pitch += tilt;
+            FlightMode::Free => self.put(self.person.yaw - turn, self.person.pitch + tilt, false),
+            FlightMode::Glide => {
+                self.person.yaw -= turn;
+                self.person.pitch += tilt;
             }
-            FlightMode::Glide => self.glide.turn(-turn, tilt),
         }
     }
     pub fn zoom(&mut self, delta: f64) {
         self.radius = clamp(self.radius * js::exp(delta * 0.0016), 5., 350.);
     }
-    pub fn advance(&mut self, land: &impl Terrain, mode: FlightMode, dt: f64, held: Controls) {
-        if mode == FlightMode::Glide {
-            return self.glide.advance(land, &mut self.position, dt, held);
+    /// Returns the mode afterwards: people take off and land.
+    pub fn advance(&mut self, c: &Course, land: &impl Terrain, mode: FlightMode, dt: f64, held: Controls) -> FlightMode {
+        if mode.person() {
+            self.person.along = self.distance;
+            if self.unsettled && land.ready(self.distance, self.position.x, self.position.z) {
+                self.unsettled = false;
+                self.settle(c, land);
+            }
+            self.person.advance(land, dt, held);
+            self.position = self.person.eye;
+            return if self.person.flying { FlightMode::Glide } else { FlightMode::Free };
         }
-        let Controls { forward, lateral, lift, fast } = held;
-        let seconds = clamp(dt, 0., 0.2) * if fast { 3. } else { 1. };
-        if mode == FlightMode::Drone {
-            self.height = clamp(self.height + lift * seconds * 26., 3., 320.);
-            self.radius = clamp(self.radius - forward * seconds * 36., 5., 350.);
-            self.yaw -= lateral * seconds * 1.1;
-        } else {
-            let step = seconds * 14. / js::max(1., js::hypot(&[forward, lateral, lift]));
-            let p = &mut self.position;
-            p.x += step * (lateral * js::cos(self.yaw) - forward * js::sin(self.yaw));
-            p.z -= step * (lateral * js::sin(self.yaw) + forward * js::cos(self.yaw));
-            p.y += step * lift;
-        }
+        let (forward, lateral) = (Controls::axis(held.forward, held.back), Controls::axis(held.right, held.left));
+        let lift = Controls::axis(held.up, held.down);
+        let seconds = clamp(dt, 0., 0.2) * if held.fast { 3. } else { 1. };
+        self.height = clamp(self.height + lift * seconds * 26., 3., 320.);
+        self.radius = clamp(self.radius - forward * seconds * 36., 5., 350.);
+        self.yaw -= lateral * seconds * 1.1;
+        mode
     }
     pub fn update(&mut self, c: &Course, land: &impl Terrain, mode: FlightMode, d: f64) {
         if self.fixed {
@@ -261,25 +325,15 @@ impl Flight {
             let step = (v.x - p.x) * p.dx + (v.z - p.z) * p.dz;
             self.distance = clamp(self.distance + clamp(step, -40., 40.), -180., c.length + 180.);
             let track = c.frame(self.distance);
-            if mode == FlightMode::Glide {
-                self.sky = true;
-                self.glide.update(land, &mut self.position, track.y);
-                return;
-            }
             let sampled = land.ground(v.x, v.z);
             let earth = if sampled.is_finite() { sampled } else { track.y };
             self.sky = sampled.is_finite() && (!c.tunnel(self.distance) || v.y > js::max(track.y + 6., earth - 0.3));
-            let floor = if self.sky { earth + 0.6 } else { track.y + 0.3 };
-            v.y = clamp(v.y, floor, if sampled.is_finite() { js::max(earth, track.y) + 460. } else { track.y + 4.2 });
-            self.position = v;
+            self.person.within(js::min(track.y, earth) - 40., js::max(earth, track.y) + 460.);
+            self.position = self.person.eye;
         }
     }
     /// The attitude of the eye, which is at `position`.
     pub fn rotation(&self, mode: FlightMode) -> Quaternion {
-        match mode {
-            FlightMode::Glide => self.glide.rotation(),
-            FlightMode::Drone => look_at(self.position, self.target),
-            FlightMode::Free => *Quaternion::default().set_from_euler(Euler::ordered(self.pitch, self.yaw, 0., Order::YXZ)),
-        }
+        if mode.person() { self.person.rotation() } else { look_at(self.position, self.target) }
     }
 }
