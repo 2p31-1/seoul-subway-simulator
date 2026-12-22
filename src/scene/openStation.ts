@@ -301,8 +301,8 @@ export function windowWall(b:Batch,st:Platform,x:number,s:number,a:number,z:numb
   const [low,high,pitch,paint,style]=row as [number,number,number,string,string]
   const frame=parseInt(paint.slice(1),16)
   const sill=f+low,head=f+high,q=x-s*.064
-  const rail=(height:number,depth:number)=>{
-    b.sweep('paint',a,z,[[q,height-depth/2],[q,height+depth/2],[x+s*.024,height+depth/2]],frame)
+  const rail=(height:number,depth:number,proud=0)=>{
+    b.sweep('paint',a,z,[[q-s*proud,height-depth/2],[q-s*proud,height+depth/2],[x+s*.024,height+depth/2]],frame)
   }
   // Gulbongsan: white panels under the yellow window band.
   // Set the skin proud of the slab. Coplanar faces flicker from outside.
@@ -322,7 +322,7 @@ export function windowWall(b:Batch,st:Platform,x:number,s:number,a:number,z:numb
       for(const k of [-1,1])b.rod('paint',b.coord(d,v,sill-.04),b.coord(d+k*2.03,v,roof-.13),.128,0x267c9e)
     }
   }
-  if(style==='louver'||style==='uline')for(let y=head+.11;y<roof-.04;y+=.127)rail(y,.044)
+  if(style==='louver'||style==='uline')for(let y=head+.11;y<roof-.04;y+=.127)rail(y,.044,.012)
   const n=Math.ceil((z-a)/pitch),step=(z-a)/n
   for(let i=0;i<=n;i++){
     const d=a+i*step,post=i%4===0

@@ -14,7 +14,7 @@ import {loopRail,passingRail} from './stations/gyeongin.ts'
 import {passingRails} from './stations/platform-backs.ts'
 import {jongnoPosts} from './stations/jongno-posts.ts'
 import {uLineHall,uLineMarks} from './stations/uline.ts'
-import {uiBench,uiFascia,uiMarks,uiRail} from './stations/ui.ts'
+import {uiBench,uiFascia,uiMarks,uiStairs} from './stations/ui.ts'
 import {nineStation} from './nine-station.ts'
 import {fitStation,fitting,type Fit} from './stations/fitout.ts'
 import {incheon1Interior,incheon1Underground} from './stations/incheon1-underground.ts'
@@ -528,6 +528,8 @@ export class Station {
       let index=0
       for(let d=st.d-Math.floor((st.half-3)/4.7)*4.7;d<z-2.06;d+=4.7,index++){
         if(d<a)continue
+        // The flight and the way out panel take this stretch of the near wall.
+        if(this.c.line.code==='Kl'&&sign>0&&side<0&&d>st.d-13.5&&d<st.d-2)continue
         const slot=Math.round((d-st.d)/4.7)*this.c.dir
         const isLabel=detail.forest?slot%4===0:Math.abs(d-st.d)<1||index%3===1
         if(ginza){
@@ -997,7 +999,8 @@ export class Station {
         for(const o of [-1,1])b.box('steel',d+3.1+o*1.7,x,f+.52,.085,1.04,.085,0x636a70)
       }
     }
-    this.stairs(stairs,this.stairAxis)
+    if(this.c.line.code==='Kl'&&s<0)uiStairs(b,stairs,this.wall,this.floor,this.y)
+    else this.stairs(stairs,this.stairAxis)
     if(divider!==undefined){
       const p=this.labels.plaque
       formSpine(b,divider,{a:this.a,z:this.z,d:st.d,f,y,near:column+.5,far:gap-column-.5,
@@ -1074,7 +1077,7 @@ export class Station {
     return this.onIsland?[this.stairAxis,this.stairWidth+lift*2]:[this.stairAxis-lift/2,this.stairWidth+lift]
   }
   private stairs(d:number,x:number){
-    const {batch:b,floor:f,y}=this,ui=this.c.line.code==='Kl'
+    const {batch:b,floor:f,y}=this
     const count=Math.ceil((y-f)/.157)
     const width=this.stairWidth,open=this.openStairs
     // The board hangs under the ceiling at the foot of the stairs.
@@ -1090,8 +1093,7 @@ export class Station {
       escalator(b,d,x+o*(width+liftWidth)/2,f,count)
     for(const o of [-1,1]){
       const xx=x+o*(width/2+(open?-.05:.057)),inset=open?0:o*.11
-      if(ui)uiRail(b,d,d+count*.292,xx,f,y)
-      else if(open){
+      if(open){
         // Only the opening through the ceiling is walled.
         if(y-top>.02&&(o>0||this.onIsland))b.box('paint',d+count*.146,axis+o*(span/2+.05),(top+y)/2,.1,y-top,count*.305,0xb9b5ac)
         for(let j=1;j<count;j+=6)b.pole('steel',d+j*.292,xx,f+(j+1)*.157+.41,.02,.82,0xc4c6c4)
@@ -1109,7 +1111,7 @@ export class Station {
       }
       b.rod('steel',b.coord(d,xx-inset,f+.82),b.coord(d+count*.292,xx-inset,y+.82),.038,0xddd5c8)
       if(open)b.rod('steel',b.coord(d,xx,f+.5),b.coord(d+count*.292,xx,y+.5),.02,0xc4c6c4)
-      else if(!ui)b.rod('strip',b.coord(d,xx-o*.059,f+.39),b.coord(d+count*.292,xx-o*.059,y+.39),.018,0xffe7ad)
+      else b.rod('strip',b.coord(d,xx-o*.059,f+.39),b.coord(d+count*.292,xx-o*.059,y+.39),.018,0xffe7ad)
     }
     const board=Math.min(width,2.14)
     b.box('rubber',d-.48,x,top-.7,board+.29,.56,.14,0x22252a)

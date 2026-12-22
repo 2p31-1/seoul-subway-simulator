@@ -162,6 +162,7 @@ export const sections={
   low:section([[1.75,0xc8cac4]],0x949894,2),
   lowSand:section([[1.76,0x9e9489,'vertical']],0x766d64,2),
   upright:section([[1.68,0x9eb9bf,'glass'],[2.86,0x9eb9bf,'glass'],[4,0x9eb9bf,'glass']],0x838c8e,2,0,.61),
+  lattice:section([[2,0x9eb9bf,'glass'],[2.9,0x9eb9bf,'glass'],[3.75,0x9eb9bf,'glass']],0x8a9792,3,.42,.61),
   opaque:section([[3.25,0xd5d5c9,'vertical'],[4.15,0xd5d5c9,'vertical']],0x7e888c,2,.36),
   beige:section([[3.25,0xcabcaa,'vertical'],[4.15,0xcabcaa,'vertical']],0x847d72,2,.36),
   charcoal:section([[2.85,0x646664]],0x535558,2),
@@ -195,6 +196,14 @@ export const sections={
 type Style=keyof typeof sections
 export type NoiseRow=[route:string,from:string,to:string,start:number,end:number,side:-1|0|1,style:Style]
 export type NoiseRun={first:number,last:number,side:number,style:Style}
+// DRWXtPhUCZU 05:24–06:36: a broad sill, twin rails at eye level and a top
+// pane that leans in, on pale posts. Heights are scaled from the car window.
+{
+  const {strips}=sections.lattice,rgb=0x8a9792
+  strips.push(['steel',rgb,[[-.13,1.9,.62],[-.13,2.1,.94],[.05,2.1,1],[.05,1.9,.7]]],
+    ['steel',rgb,[[-.1,2.72,.6],[-.1,2.79,.95],[.05,2.79,1],[.05,2.72,.7]]],
+    ['steel',rgb,[[-.1,2.87,.6],[-.1,2.94,.95],[.05,2.94,1],[.05,2.87,.7]]])
+}
 const surveyed=[...east,...west,...gyeongchun,...cab,...riverside,...viaduct]
 type Runs=Record<string,[number,number,-1|0|1,Style][]>
 const cache=new WeakMap<Course,NoiseRun[]>()

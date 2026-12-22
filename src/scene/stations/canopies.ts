@@ -68,6 +68,9 @@ type Roof={
   windbreak?:number
 }
 
+// An arch between the two column rows with flat wings outside them.
+const nave=(y:number)=>({near,far,post}:Edge):ProfilePoint[]=>
+  [[near-.6,5.22+y],[post-2.1,5.42+y],[post-1.7,5.95+y],[post-1.1,6.32+y],[post,6.5+y],[post+1.1,6.32+y],[post+1.7,5.95+y],[post+2.1,5.42+y],[far+.6,5.22+y]]
 const barrel=(eave:number,rise:number,over=.45)=>({near,far}:Edge):ProfilePoint[]=>
   Array.from({length:9},(_,i)=>{
     const t=i/8
@@ -121,7 +124,7 @@ const jungang:Record<string,Roof>={
 // Gyeongui Line from Munsan to Goksan. The Seohae Line calls at the last
 // four and shares their platforms.
 const gyeongui:Record<string,Roof>={
-  K335:{h:5.05,shape:barrel(5.1,1.35,.5),rib:'beam',pair:true,cap:true,cladding:true},
+  K335:{h:5.05,shape:nave(-.22),rib:'beam',pair:true,cap:true,cladding:true},
   K334:{h:5.05,shape:barrel(5.08,.62,.7),rib:'beam',cladding:true},
   K333:{h:5.25,shape:({near,far,post})=>[[near-.7,5.62],[near+1.5,5.54],[post,5.46],[far-1.5,5.54],[far+.7,5.62]],rib:'beam',sky:[1,3.2],tint:0x9cc4ba,cladding:true},
   K331:{h:5.35,shape:({near,far,post})=>[[0,8.05],[near*.42,7.88],[near*.8,7.38],[near+.55,6.5],[post,5.95],[far+.35,5.42]],rib:'beam',hung:true,clear:[1,2,3],screen:0x7f9bb0},
@@ -134,7 +137,7 @@ const gyeongui:Record<string,Roof>={
   K324:{h:5.1,shape:bent(5.92,5.26,5.92,.6),rib:'beam',booth:0x9cc0ba},
   K323:{h:5.1,shape:bent(5.72,5.24,5.72,.6),rib:'beam'},
   // An arch between the two rows of columns, flat wings outside them (355).
-  K322:{h:5.3,shape:({near,far,post})=>[[near-.6,5.22],[post-2.1,5.42],[post-1.7,5.95],[post-1.1,6.32],[post,6.5],[post+1.1,6.32],[post+1.7,5.95],[post+2.1,5.42],[far+.6,5.22]],rib:'beam',pair:true,cladding:true},
+  K322:{h:5.3,shape:nave(0),rib:'beam',pair:true,cladding:true},
   K321:{h:5.1,shape:bent(5.98,5.24,5.98,.6),rib:'beam',sky:[0,2.6],tint:0xe2e3d2},
   K320:{h:5.1,shape:bent(5.76,5.3,5.76,.6),rib:'beam',cladding:true},
   K319:{h:5.25,shape:bent(5.95,5.5,5.95,.6),rib:'truss',pair:true},
