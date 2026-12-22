@@ -3,7 +3,7 @@ import type {Batch,ProfilePoint} from '../geometry.ts'
 import {finishPitch,type Wall} from '../platform-finish.ts'
 import data from '../../seoul/wall-patterns.json' with {type:'json'}
 
-// Tile patterns of the individual platform walls on lines 2 to 6. Every
+// Tile patterns of the individual platform walls on lines 2 to 8. Every
 // layer lies on the wall itself and repeats its joints, so the photographs
 // only have to supply heights, widths and colours. Heights are in metres
 // above the platform. A negative height counts down from the ceiling.

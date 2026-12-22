@@ -827,9 +827,10 @@ export class Station {
         if(this.form?.pad)b.sweep('paving',d-1,d+1,[[x-1,f+.012],[x+1,f+.012]],this.form.pad,finishPitch.paving,1.55)
         b.face('shadow',d,x,f+.026,2,1.7,0,0xffffff,-HALF)
         const signX=x+delta*(radius+.025)
-        if(round&&finish&&radius>.4&&this.labels.header&&!this.labels.column){
+        const sheet=this.labels.column
+        if(round&&finish&&radius>.4&&this.labels.header&&(!sheet||sheet.bend)){
           // Large sheets follow the curve of the wide Seoul columns.
-          const r=radius+.008,height=r*wrapAngle*4/3
+          const r=radius+.008,height=r*wrapAngle*(sheet?sheet.py/sheet.px:4/3)
           b.wrap('steel',d,x,f+1.62,r-.003,height+.03,delta*HALF,0x8d979b)
           b.wrap(x===column?this.labels.pole:this.labels.farPole,d,x,f+1.62,r,height,delta*HALF)
         }else if(this.labels.header){

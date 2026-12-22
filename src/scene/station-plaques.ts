@@ -11,6 +11,8 @@ export type Panel={
   width:number,height:number,px:number,py:number,edge?:number
   bands?:[height:number,width:number,color:number][]
   enamel?:boolean
+  /** The sheet follows a wide round column. Its width comes from the radius. */
+  bend?:boolean
   panels?:[height:number,panelsPerBay:number,color:number]
   paint:(p:Ctx,side:number,prev?:Stop,next?:Stop)=>void
 }
@@ -670,6 +672,60 @@ function samseong(p:Ctx,side:number,prev?:Stop,next?:Stop){
   if(next)arrow(p,200+side*162,457,side,34,ink)
 }
 
+// Commons, 20190323_온수역 7호선 역명판(1). Green sheet, black frame.
+function onsu(p:Ctx,side:number,prev?:Stop,next?:Stop){
+  p.fillStyle='#1c1e1c';p.fillRect(0,0,480,656)
+  p.fillStyle='#437f22';p.fillRect(9,9,462,638)
+  const ring=(x:number,y:number,r:number,s:string)=>{
+    p.beginPath();p.arc(x,y,r,0,Math.PI*2);p.strokeStyle=white;p.lineWidth=r*.06;p.stroke()
+    text(p,s,x,y+1,r*.88,r*1.74,white)
+  }
+  ring(240,92,60,'750')
+  text(p,'온 수',165,212,86,190,white);text(p,'(성공회대입구)',352,222,33,190,white)
+  text(p,'Onsu',160,288,44,130,white,500);text(p,'(Sungkonghoe Univ.)',334,288,24,206,white,500)
+  text(p,'溫水',170,346,38,90,white,500);text(p,'(聖公會大入口)',310,346,25,174,white,500)
+  p.fillStyle=white;p.fillRect(9,396,462,3);p.fillRect(239,396,3,251)
+  for(const [stop,o] of [[prev,-side],[next,side]] as const){
+    if(!stop)continue
+    const x=240+o*115
+    ring(x,446,30,stop.code)
+    text(p,stop.name,x,520,46,214,white);text(p,stop.en,x,570,28,214,white,500)
+    text(p,readings[stop.name]?.split('   ')[0]??'',x,610,23,200,white,500)
+  }
+  if(next)arrow(p,240+side*182,444,side,44,white)
+}
+
+// Commons, 까치울역·춘의역 승강장 2012 and 부천종합운동장역 역명판. Lit sheets
+// lie across the columns west of Onsu. The one at Bucheon Stadium is dark.
+function bucheon(stop:Stop):Panel{
+  const dark=stop.code==='752'
+  return {width:.76,height:.51,px:720,py:480,bend:true,paint(p,side,prev,next){
+    const label=(s:string,x:number,y:number,size:number,w:number,color=white,weight=600)=>{
+      p.fillStyle=color;p.font=weight+' '+size+'px '+stationFont(false,s)
+      p.textAlign='right';p.textBaseline='middle';p.fillText(s,x,y,w)
+    }
+    p.fillStyle=dark?'#6d5355':'#55584a';p.fillRect(0,0,720,480)
+    const glow=p.createLinearGradient(0,18,0,462)
+    for(const [t,c] of dark?[[0,'#3b3c31'],[1,'#33352b']] as const:[[0,'#6fa42a'],[.45,'#4f8a35'],[1,'#7bb02b']] as const)glow.addColorStop(t,c)
+    p.fillStyle=glow;p.fillRect(18,18,684,444)
+    const long=stop.name.length>4,edge=long?470:430
+    label(stop.name,edge,138,long?74:82,430)
+    label(stop.en,edge,200,31,400,white,500)
+    label((readings[stop.name]??'').split('   ')[0],edge,239,28,400,white,500)
+    text(p,stop.code,edge+38,104,28,64,white,500)
+    if(next){
+      p.fillStyle='#e7c33c';p.beginPath();const x=edge+46
+      p.moveTo(x-side*12,132);p.lineTo(x+side*12,146);p.lineTo(x-side*12,160);p.fill()
+    }
+    for(const [other,o] of [[prev,-side],[next,side]] as const){
+      if(!other)continue
+      const x=o>0?672:316,c=other===next?white:'#a9bf94'
+      label(other.name,x,356,44,270,c);label(other.en,x,396,23,270,c,500)
+      label((readings[other.name]??'').split('   ')[0],x,425,21,270,c,500)
+    }
+  }}
+}
+
 export function columnPlaque(line:Line,st:Platform):Panel|undefined{
   if(st.outside)return
   if(line.code==='K2'&&st.stop.code==='219')return {width:.46,height:.69,px:400,py:600,paint:samseong}
@@ -677,6 +733,9 @@ export function columnPlaque(line:Line,st:Platform):Panel|undefined{
     return {width:.54,height:.486,px:640,py:576,paint:gangdong}
   }
   if(line.code==='K6'&&st.stop.code==='628'||line.code==='K7'&&st.stop.code==='729')return roundColumn(st.stop)
+  if(line.code!=='K7')return
+  if(st.stop.code==='750')return {width:.76,height:1.04,px:480,py:656,bend:true,paint:onsu}
+  if(['751','752','753'].includes(st.stop.code))return bucheon(st.stop)
 }
 
 // Fixed concourse diagram. The two services and connections follow the
