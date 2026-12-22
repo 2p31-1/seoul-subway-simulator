@@ -33,7 +33,7 @@ use super::ttukseom::ttukseom_roads;
 use super::verge::{VergeLand, set_verge_land};
 use super::woodland::{self, Woodland};
 use super::daebang::{daebang_cut, daebang_rail, underpass_roof};
-use super::way::{Proportions, gap_at, is_tube, proportions};
+use super::way::{Proportions, gap_at, is_tube, proportions, siding_at};
 use super::wayside::road_axes;
 use super::yard_joins::{yard_joins, Join, Piece, YardMap};
 use super::yeongdeungpo::yeongdeungpo_mapped;
@@ -198,13 +198,19 @@ impl Heights {
             // Testing just two points misses short stretches of daylight
             // between adjoining cuts, for example south of Gimyujeong.
             if tunnel && !near_portal(d, 480.) {
+                // Further in, the bed of a river or a valley can still be lower
+                // than the roof. The raster only knows the bank beside a channel.
+                let p = c.frame(d);
+                if self.raw(js::round(p.x / 64.) as i32, js::round(p.z / 64.) as i32) < p.y + 30. {
+                    self.tunnel_clearance(c, d, &portals);
+                }
                 continue;
             }
             // Cutting the ground over a tunnel to rail elevation leaves its
             // roof exposed from above. Mask the inside instead, and cut only
             // right behind the mouth.
             if tunnel {
-                self.tunnel_clearance(c, d);
+                self.tunnel_clearance(c, d, &portals);
                 if !near_portal(d, 24.) {
                     continue;
                 }
@@ -323,15 +329,16 @@ impl Heights {
     // Keep the hill intact beyond the mouth. Only mask fragments that
     // intrude into the tunnel, for both textured and plain ground materials.
     // Signed offsets interpolate over the same triangles as the surface.
-    fn tunnel_clearance(&mut self, c: &Course, d: f64) {
+    fn tunnel_clearance(&mut self, c: &Course, d: f64, portals: &[f64]) {
         let p = c.frame(d);
         let (i, j) = (js::round(p.x / 32.) as i32, js::round(p.z / 32.) as i32);
         // The mask is 12.8 m wide and ends 7.32 m above the rails. Fit it to the
-        // bore, or daylight shows through the ground around a narrow one.
+        // bore, or daylight shows through the ground around a narrow one and
+        // the ground lies on the outer tracks of a wide one.
         let Proportions { side, tube_r, cy, .. } = proportions(c);
         let tube = is_tube(c, d);
         let centre = if tube { 0. } else { gap_at(c, d) / 2. };
-        let scale = 6.4 / if tube { tube_r * 0.8 } else { js::min(6.4, centre + side + 0.2) };
+        let scale = 6.4 / if tube { tube_r * 0.8 } else { centre + side + 0.2 - js::min(0., siding_at(c, d)) };
         let drop = if tube { 7.22 - tube_r - cy } else { 0. };
         for u in i - 2..=i + 2 {
             for v in j - 2..=j + 2 {
@@ -342,7 +349,9 @@ impl Heights {
                 }
                 let x = ((dz * p.dx - dx * p.dz) * c.layout_sign(d) - centre) * scale;
                 let s = d + dx * p.dx + dz * p.dz;
-                let inside = if c.tunnel(s) { 1. } else { -1. };
+                // Fall through zero at the headwall, wherever it is between the vertices.
+                let mouth = portals.iter().fold(1., |m, p| js::min(m, (p - s).abs() / 32.));
+                let inside = if c.tunnel(s) { mouth } else { -mouth };
                 self.nodes.insert((u, v), TunnelNode { range, x, y: c.frame(s).y - drop, inside });
             }
         }

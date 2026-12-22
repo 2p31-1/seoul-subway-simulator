@@ -138,6 +138,7 @@ pub mod terminal_markers;
 pub mod traffic;
 pub mod train_contact;
 pub mod ttukseom;
+pub mod tunnel_cover;
 pub mod turnout;
 pub mod verge;
 pub mod way;

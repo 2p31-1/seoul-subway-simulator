@@ -32,7 +32,7 @@ import {spans} from './bridges.ts'
 import {waterLevel,riverCover,riverBed,loadHanWater,shoreCover,tidalGrove} from './riverside.ts'
 import {daebangCut,daebangRail,underpassRoof} from './daebang.ts'
 import {yardJoins} from './yard-joins.ts'
-import {gapAt,isTube,proportions} from './way.ts'
+import {gapAt,isTube,proportions,sidingAt} from './way.ts'
 import {roadAxes} from './wayside.ts'
 import {yeongdeungpoMapped} from './yeongdeungpo.ts'
 import {oryuMappedYard} from './oryu-yard.ts'
@@ -201,12 +201,18 @@ export class SeoulLand{
       const tunnel=c.tunnel(d)
       // Testing just two points misses short stretches of daylight
       // between adjoining cuts, for example south of Gimyujeong.
-      if(tunnel&&!portals.some(p=>Math.abs(p-d)<480))continue
+      if(tunnel&&!portals.some(p=>Math.abs(p-d)<480)){
+        // Further in, the bed of a river or a valley can still be lower
+        // than the roof. The raster only knows the bank beside a channel.
+        const p=c.frame(d)
+        if(this.raw(Math.round(p.x/64),Math.round(p.z/64))<p.y+30)this.tunnelClearance(d,portals)
+        continue
+      }
       // Cutting the ground over a tunnel to rail elevation leaves its
       // roof exposed from above. Mask the inside instead, and cut only
       // right behind the mouth.
       if(tunnel){
-        this.tunnelClearance(d)
+        this.tunnelClearance(d,portals)
         if(!portals.some(p=>Math.abs(p-d)<24))continue
       }
       const p=c.frame(d)
@@ -317,20 +323,23 @@ export class SeoulLand{
   // Keep the hill intact beyond the mouth. Only mask fragments that
   // intrude into the tunnel, for both textured and plain ground materials.
   // Signed offsets interpolate over the same triangles as the surface.
-  private tunnelClearance(d:number){
+  private tunnelClearance(d:number,portals:number[]){
     const p=this.c.frame(d)
     const i=Math.round(p.x/32),j=Math.round(p.z/32)
     // The mask is 12.8 m wide and ends 7.32 m above the rails. Fit it to the
-    // bore, or daylight shows through the ground around a narrow one.
+    // bore, or daylight shows through the ground around a narrow one and
+    // the ground lies on the outer tracks of a wide one.
     const {side,tubeR,cy}=proportions(this.c),tube=isTube(this.c,d),centre=tube?0:gapAt(this.c,d)/2
-    const scale=6.4/(tube?tubeR*.8:Math.min(6.4,centre+side+.2)),drop=tube?7.22-tubeR-cy:0
+    const scale=6.4/(tube?tubeR*.8:centre+side+.2-Math.min(0,sidingAt(this.c,d))),drop=tube?7.22-tubeR-cy:0
     for(let u=i-2;u<=i+2;u++)for(let v=j-2;v<=j+2;v++){
       const dx=u*32-p.x,dz=v*32-p.z,range=dx*dx+dz*dz
       const id=u*65536+v
       if(range>64*64||range>=(this.tunnelNodes.get(id)?.range??Infinity))continue
       const x=((dz*p.dx-dx*p.dz)*this.c.layoutSign(d)-centre)*scale
       const s=d+dx*p.dx+dz*p.dz
-      this.tunnelNodes.set(id,{range,x,y:this.c.frame(s).y-drop,inside:this.c.tunnel(s)?1:-1})
+      // Fall through zero at the headwall, wherever it is between the vertices.
+      const mouth=Math.min(1,...portals.map(p=>Math.abs(p-s)/32))
+      this.tunnelNodes.set(id,{range,x,y:this.c.frame(s).y-drop,inside:this.c.tunnel(s)?mouth:-mouth})
     }
   }
   private onJunction(x:number,y:number,z:number){

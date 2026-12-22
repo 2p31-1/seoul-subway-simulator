@@ -112,8 +112,14 @@ function inspect({key,dir,start,booking},stations){
     if(special)roads.push({a,z,at:()=>0,y:()=>0},{a,z,at:d=>gapAt(c,d),y:()=>0})
     for(const h of heads){
       for(const [list,x] of [[own,d=>0],[opposite,d=>gapAt(c,d)]]){
-        const m=(h.a+h.z)/2,o=h.at(m)-x(m)
-        if(Math.abs(Math.abs(o)-gauge/2)<.06)list.push([o<0?0:1,h.a,h.z])
+        // A rail joins or leaves this road anywhere along a turnout.
+        const n=Math.max(1,Math.ceil((h.z-h.a)/.5)),on=d=>{const o=h.at(d)-x(d);return Math.abs(Math.abs(o)-gauge/2)<.06?o<0?0:1:-1}
+        for(let i=0,from=h.a,side=on(h.a);i<n;i++){
+          const d=h.a+(h.z-h.a)*(i+1)/n,next=on(d)
+          if(next===side&&i<n-1)continue
+          if(side>=0)list.push([side,from,next===side?d:h.a+(h.z-h.a)*i/n])
+          from=d;side=next
+        }
       }
     }
     // Rails which end at a section boundary have to meet the next piece.
@@ -144,7 +150,8 @@ function inspect({key,dir,start,booking},stations){
       const w=half(d)
       for(const r of roads){
         // Buffers and tunnel fronts stand at the very end of a road.
-        if(d<r.a+(r.first??.02)||d>r.z-(r.last??.02))continue
+        // A cable bracket on the last ring of a bore reaches 3 cm further.
+        if(d<r.a+(r.first??.05)||d>r.z-(r.last??.05))continue
         const x=r.at(d),y=r.y(d)
         if(y1>=y+low&&y0<=y+high&&x1>x-w&&x0<x+w)return {x,w,y}
       }
