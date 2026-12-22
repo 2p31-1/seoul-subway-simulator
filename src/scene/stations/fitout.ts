@@ -159,7 +159,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       const lo=1.95,hi=w-1.2,points:ProfilePoint[]=[[lip,roof,1.02],[lo,roof,.95]]
       for(let i=0;i<=12;i++){
         const t=i/12
-        points.push([lo+(hi-lo)*t,roof+(i&&i<12?.1:0)+.92*Math.sin(PI*t),i%2?.98:1.2])
+        points.push([lo+(hi-lo)*t,roof+(i&&i<12?.1:0)+.92*Math.sin(PI*t),1.24-.46*Math.sin(PI*t)])
       }
       points.push([hi,roof,.95],[w,roof,.98]);return points
     }
@@ -189,6 +189,15 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     if(z>from+.2)ceiling(open,width,from,z)
     for(const d of marks(1.2))b.box('light',d,at((1.05+(fit.form?1.7:width))/2),roof-.004,(fit.form?.7:width-1.1),.008,.01,0x74787b)
     if(!fit.form)for(let u=2.2;u<open;u+=1.2)b.sweep('light',a,z,[[at(u),roof-.005],[at(u)+.012,roof-.005]],0x7c8083)
+    if(fit.form==='vault'){
+      // Shallow arch ribs across the vault, in shade on one edge: 521, 30571.
+      const arc=points.slice(2,-2),lit=tint(fit.ceiling,.98),shade=tint(fit.ceiling,.47)
+      for(const d of marks(1.7))if(!inWell(d,.3))for(let i=2;i<arc.length;i+=2){
+        const [p,q]=[arc[i-2],arc[i]],on=(o:number,[u,h]:ProfilePoint,low:number)=>b.coord(d+o,at(u),h-low)
+        b.quad('light',on(-.05,p,.05),on(.13,p,.05),on(.13,q,.05),on(-.05,q,.05),lit)
+        b.quad('light',on(-.05,p,.05),on(-.05,p,-.03),on(-.05,q,-.03),on(-.05,q,.05),shade)
+      }
+    }
     wallFace(x,-s,width)
     if(fit.form==='slats')for(let u=1.24;u<2.86;u+=.17){
       b.sweep('light',a,z,[[at(u),roof+.12,.5],[at(u),roof-.01],[at(u+.05),roof-.01],[at(u+.05),roof+.12,.5]],0x3a3d42)
