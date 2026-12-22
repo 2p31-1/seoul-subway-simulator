@@ -273,5 +273,7 @@
 {"route":"K3","ids":["337"],"flight":"stone"},
 {"route":"K3","ids":["343"],"flight":"glass"},
 {"route":"K3","ids":["350","352"],"flight":"lift"},
-{"route":"K4","ids":["408"],"flight":"lift"}
+{"route":"K4","ids":["408"],"flight":"lift"},
+{"route":"K4","ids":["439"],"flightWidth":2.4},
+{"route":"K4","ids":["405"],"trough":"#e4e4df"}
 ]
