@@ -25,7 +25,7 @@ function lay(x,z){
   this.laid=next
 }
 // 지형 모듈은 따로 대조한다. 여기서는 도시가 묻는 것만 답한다.
-Object.assign(SeoulLand.prototype,{ground,water:land.water,onTrack:land.onTrack,roadBase:(x,z)=>ground(x,z)-1,load:async()=>{},update:lay,
+Object.assign(SeoulLand.prototype,{ground,water:land.water,onTrack:land.onTrack,plantingClear:land.plantingClear,roadBase:(x,z)=>ground(x,z)-1,load:async()=>{},update:lay,
   skyline(b,x,z,tower){b.block('steel',x,1,z,2,3,4,0x123456,.5);near(x,z).forEach(tower)}})
 for(const [k,v] of [['buildingRoads',roads],['backgroundTowers',towers]])Object.defineProperty(SeoulLand.prototype,k,{get:()=>v})
 Clearance.prototype.floor=clearance.floor
@@ -56,6 +56,8 @@ const look=(route,mode,eyes,low=false)=>async()=>{
   return {input:{...input,mode,eyes,low},output}
 }
 export default {
+  // 당산역 출구와 승강기 탑, 보행교, 역 앞 건물
+  dangsan:look('K2','day',[[-6656,3456]]),
   ichon:look('Kc','dusk',[[-1700,4600],[-1500,4650]]),
   campus:look('K2','day',[[5790,1100]],true),
   river:look('K9','night',[[-3900,4700]])

@@ -3,7 +3,7 @@ import * as T from 'three'
 import {gunzipSync} from 'node:zlib'
 import {Batch,random} from '../../../../src/scene/geometry.ts'
 import {fitBuilding,insideBuilding} from '../../../../src/scene/building-clearance.ts'
-import {SeoulBlocks,loadSeoulTrees,seoulBuildingHeight,seoulFacade} from '../../../../src/scene/seoul-facades.ts'
+import {SeoulBlocks,dangsanInfill,loadSeoulTrees,seoulBuildingHeight,seoulFacade,seoulRoofHeight} from '../../../../src/scene/seoul-facades.ts'
 import {SeoulIcons,seoulIcon} from '../../../../src/scene/seoul-icons.ts'
 import {dragonCity,ichonEstate,noryangjinMarket,onHorizon,towerType,yeoncheonForm} from '../../../../src/scene/seoul-landmarks.ts'
 import {loadShopMap} from '../../../../src/scene/shop-map.ts'
@@ -18,7 +18,8 @@ const special=all.filter(known)
 const sample=all.filter((b,i)=>i%151===0||b[9]&&i%67===0||b[6]===1&&b[8]&&i%71===0)
 export const ground=(x,z)=>20+8*Math.sin(x*.011)+6*Math.cos(z*.017)
 const odd=(x,z)=>(Math.floor(x)^Math.floor(z))&15
-export const land={ground,onTrack:(x,z)=>odd(x,z)===3,water:(x,z)=>odd(x,z)===7,
+// 심을 자리의 여유도 양쪽이 같은 식으로 답한다.
+export const land={ground,plantingClear:(x,z,w)=>Math.abs(x*7.3+z*3.1)%5>w*.4,onTrack:(x,z)=>odd(x,z)===3,water:(x,z)=>odd(x,z)===7,
   traffic:{park(b,x,y,z,yaw,c,suv){b.block('paint',x,y,z,suv?2:1,1,4,c,yaw)}}}
 export const clearance={floor:(x,z)=>(odd(x,z)&7)===5?60:-Infinity}
 
@@ -64,7 +65,39 @@ const marks=mode=>async()=>{
   b.tower63(11.5,mode);noryangjinMarket(b,9.5,mode);b.ichon(land,clearance,roads,parked)
   return {input,output:[b,roads,parked].map(x=>merged(x.finish().group))}
 }
+// 역 앞의 건물: 당산·강변·창동의 고유한 외벽과 지붕 색을 정한 여섯 동네.
+const named=[[-6613,3458],[-6626,3471],[-6643,3492],[-6591,3414],[-6724,3486],[-6697,3450],[-6682,3408],[10276,3484],[10410,3366],[6342,-9826]]
+const districts=[[-5540,8650,400,230],[6904,2379,250,160],[8063,2839,250,150],[9563,3202,260,180],[7553,-10029,320,230],[6165,-9678,150,290]]
+const fronts=named.map(([x,z])=>{
+  const row=all.find(b=>b[0]===x&&b[1]===z)
+  if(!row)throw Error('건물 없음 '+x+','+z)
+  return dangsanInfill(row)
+})
+const quarters=districts.flatMap(([x,z,w,l])=>all.filter(b=>Math.abs(b[0]-x)<w+30&&Math.abs(b[1]-z)<l+30).filter((_,i)=>i%3===0))
+const quarter=(mode,rows)=>async()=>{
+  const {input,blocks}=await prepare('K2',mode,rows),b=blocks()
+  for(const [i,r] of rows.entries()){
+    const y=ground(r[0],r[1])
+    if(i%5===4)b.building(r,y,mode)
+    else{b.building(r,y,mode,land);b.courtyard(r,land,clearance)}
+  }
+  return {input,output:merged(b.finish().group)}
+}
+// 당산역 앞 승강기 탑, 광장, 한강 보행교. 2호선이 아니면 화단만 놓는다.
+const street=(route,dir)=>async()=>{
+  const {course,input}=await trip(route,0,dir),kit=await surfaces()
+  await loadSeoulTrees(kit)
+  new Batch(course,kit).box('base',0,0,0,1,1,1)
+  const streets=[[-6700,3440,-6560,3470,6],[-6540,3330,-6420,3390,9]]
+  indexStreets(kit,streets)
+  const b=new SeoulBlocks(course,kit,'시험')
+  b.dangsanStreet(land)
+  return {input:{...input,streets},output:merged(b.finish().group)}
+}
 export default {
+  stationDay:quarter('day',[...fronts,...quarters]),stationNight:quarter('night',fronts),
+  street:street('K2',1),streetBack:street('K2',-1),streetNine:street('K9',1),
+  roofs:()=>({input:fronts,output:Float64Array.from(fronts.flatMap(r=>Array.from({length:225},(_,i)=>seoulRoofHeight(r,r[0]+(i%15-7)*9.1,r[1]+(Math.floor(i/15)-7)*9.1))))}),
   day:tile('K3','day',0),dusk:tile('K7','dusk',420),night:tile('Kh','night',840),central:tile('Kc','night',1260),
   marksDay:marks('day'),marksNight:marks('night'),
   heights:()=>({input:sample,output:Float64Array.from(sample,r=>seoulBuildingHeight(r))}),

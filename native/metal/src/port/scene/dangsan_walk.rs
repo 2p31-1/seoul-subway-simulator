@@ -5,7 +5,7 @@ use crate::geom::{Euler, Matrix4, Order, Quaternion, v3};
 pub(super) fn dangsan_walk(b: &Batch, land: &dyn Land, rail: f64) {
     let point = |t: f64, s: f64, y: f64| v3(-6656. + 0.531 * t + 0.847 * s, y, 3456. - 0.847 * t + 0.531 * s);
     let (angle, slope) = (-js::atan2(0.531, 0.847), 0.03);
-    let turn = angle - js::atan2(slope, 1.);
+    let turn = angle - js::atan(slope);
     let axis = |t: f64| 11.77 + slope * (t - 78.6);
     let slab = |key: Mat, yaw, t, s, y, w, h, l, tone: u32| {
         let p = point(t, s, y);
@@ -17,14 +17,14 @@ pub(super) fn dangsan_walk(b: &Batch, land: &dyn Land, rail: f64) {
     let (start, crest, end, rise) = (78.56, 190., 268.8, 8.3);
     let floor = hall + rise;
     let height = |t: f64| hall + rise * js::min(1., (t - start) / (crest - start));
-    let (mid, flat, run) = ((start + crest) / 2., (crest + end) / 2., (crest - start) * 1f64.hypot(slope));
+    let (mid, flat, run) = ((start + crest) / 2., (crest + end) / 2., (crest - start) * js::hypot(&[1., slope]));
     let pitch = *Quaternion::default().set_from_euler(Euler::ordered(js::atan2(rise, run), turn, 0., Order::YXZ));
     let strip = |key: Mat, s, h, w, r, tone: u32| {
         let p = point(mid, axis(mid) + s, height(mid) + h);
-        let size = v3(w, r, run.hypot(rise) + 0.11);
+        let size = v3(w, r, js::hypot(&[run, rise]) + 0.11);
         let m = *Matrix4::new().compose(p, pitch, size);
         b.add(&AWNING, key, &m, tone);
-        slab(key, turn, flat, axis(flat) + s, floor + h, w, r, (end - crest) * 1f64.hypot(slope) + 0.095, tone);
+        slab(key, turn, flat, axis(flat) + s, floor + h, w, r, (end - crest) * js::hypot(&[1., slope]) + 0.095, tone);
     };
     strip(Mat::CEMENT, 0., -0.28, 3.27, 0.44, concrete);
     strip(Mat::BASE, 0., -0.051, 3.1, 0.102, wood);
@@ -141,7 +141,7 @@ pub(super) fn dangsan_walk(b: &Batch, land: &dyn Land, rail: f64) {
         let level = pavement(land, centre.x, centre.z) + 0.19;
         let part = |key, u, v, y, w, h, l, tone: u32| {
             let a = offset(u, v);
-            b.block(key, a.x, level + y, a.z, w, h, l, tone, angle + js::atan2(0.227, 1.));
+            b.block(key, a.x, level + y, a.z, w, h, l, tone, angle + js::atan(0.227));
         };
         for i in -2..=2 {
             let u = i as f64 * 2.55;

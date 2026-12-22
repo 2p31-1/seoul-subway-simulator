@@ -23,7 +23,8 @@ function make({key,index,dir,booking,vehicle}){
 const lines=()=>({input:null,output:Object.values(net).map(line)})
 function free(key){
   const n=net[key].stops.length,asked=[]
-  for(const dir of [1,-1])for(const index of new Set([0,1,Math.floor(n*.45),n-2,n-1]))asked.push({key,index,dir,vehicle:['312025','5111','5001'][index%3]})
+  // 순환선은 어느 역에서 떠나도 같은 선형이어야 하므로 모든 출발역을 본다.
+  for(const dir of [1,-1])for(const index of key==='K2'?Array(n).keys():new Set([0,1,Math.floor(n*.45),n-2,n-1]))asked.push({key,index,dir,vehicle:['312025','5111','5001'][index%3]})
   return {input:asked,output:asked.map(make)}
 }
 async function booked(key,day){

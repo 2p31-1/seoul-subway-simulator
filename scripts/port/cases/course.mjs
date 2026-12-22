@@ -1,6 +1,6 @@
 import {trip} from '../fixture.mjs'
 import {sharedRoute,spacing} from '../../../src/seoul/track-spacing.ts'
-const routes=[['K1',0,1],['K1',-1,-1],['K2',0,1],['K2','신촌',-1],['K3',0,1],['K4',0,1],['K4',-1,-1],['K5',0,1],['K7',0,1],['K9',0,1],['Kc',0,1],['Ke',-1,-1],['Kj',0,1],['Kp',0,1]]
+const routes=[['K1',0,1],['K1',-1,-1],['K2',0,1],['K2','신촌',-1],['K2','당산',1],['K2','당산',-1],['K2','성수',1],['K2','성수',-1],['K2','한양대',1],['K2','건대입구',-1],['K3',0,1],['K4',0,1],['K4',-1,-1],['K5',0,1],['K7',0,1],['K9',0,1],['Kc',0,1],['Ke',-1,-1],['Kj',0,1],['Kp',0,1]]
 export default Object.fromEntries(routes.map(([route,from,dir])=>[route+from+(dir>0?'+':'-'),async()=>{
   const {course:c,input}=await trip(route,from,dir)
   const frames=[],values=[]
