@@ -376,8 +376,8 @@ export function finishMaterials(kit:Surfaces){
   kit.set('post-tile-flat',new T.MeshStandardMaterial({map:post,roughness:.31,metalness:.02}))
   // Dongnimmun and Seoul Station: small square tiles.
   const small=kit.keep(post.clone())
-  // 0.12 m high on a post that runs on above the low ceiling.
-  small.repeat.set(8.25,10.25)
+  // 0.12 m high on a post that ends at the low ceiling.
+  small.repeat.set(8.25,7)
   kit.set('post-small',new T.MeshStandardMaterial({map:small,roughness:.28,metalness:.02}))
   // Uncoloured warning studs, tinted where they are laid.
   const studs=kit.keep(canvasMap(256,256,(c,w,h)=>{

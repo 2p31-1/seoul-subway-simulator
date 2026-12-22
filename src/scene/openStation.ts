@@ -829,8 +829,6 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         else if(i>=bays-7&&!vended){vended=true;vendors(b,d+pitch/2,center+(fence?fence*(w/2-.75):0),f,fence?-fence:side)}
       }
       const mid=d+pitch/2
-      // Single lit drink machines stand between the columns of Yongsan.
-      if(grid&&(i===5||i===bays-6)&&i%3===2&&Math.abs(mid-access)>13)vendors(b,mid,center,f,side,1,[0xe0dcae])
       if(cover?.booth&&fence&&i===bays-5){
         waitingBooth(b,mid,center+fence*(w*.5-.12),fence,f,cover.booth)
         continue
@@ -839,6 +837,8 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         steelRoom(b,mid,center,f)
         continue
       }
+      // Single lit drink machines stand between the columns of Yongsan.
+      if(grid&&(i===5||i===bays-6)&&i%3===2&&Math.abs(mid-access)>13)vendors(b,mid,center,f,side,1,[0xe0dcae])
       if(uline&&!vended){
         vendors(b,d+pitch/2+.62,(fence<0?left:right)-fence*.55,f,-fence,1)
         vended=true

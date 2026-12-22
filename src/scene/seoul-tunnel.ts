@@ -153,9 +153,9 @@ export function lineNineArch(c:Course,d:number){
 const drives:Record<string,[string,string,number,number][]>={
   K3:[['348','349',420,1130]],K4:[['417','418',118,1165]]
 }
-const cityVaultSpans=new WeakMap<Course,[number,number][]>()
+const citySpans=new WeakMap<Course,[number,number][]>()
 export function cityVaults(c:Course){
-  let list=cityVaultSpans.get(c)
+  let list=citySpans.get(c)
   if(list)return list
   list=[]
   for(const [from,to,near,far] of drives[c.line.code]??[]){
@@ -164,7 +164,7 @@ export function cityVaults(c:Course){
     const way=Math.sign(e.d-s.d),p=s.d+way*near,q=s.d+way*far
     list.push([Math.min(p,q),Math.max(p,q)])
   }
-  cityVaultSpans.set(c,list)
+  citySpans.set(c,list)
   return list
 }
 /** Both roads under one vault, on any Korean line. */
