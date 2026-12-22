@@ -10,6 +10,8 @@
  * at tile boundaries. Width uses the simulator's 3.25 m pitch, not a
  * surveyed curb width. Chain salts are local selectors, not OSM way IDs.
  */
+import {ringLanes,ringRoad} from './teal-overpass.ts'
+
 interface Check {
   road:string
   z:[number,number]
@@ -18,6 +20,9 @@ interface Check {
   east:boolean
   offsets:[number,number][]
   median?:boolean
+  /** A north-south road: z is then the x range, east means south, and
+   *  offsets are metres east by z. */
+  meridian?:boolean
 }
 const checks:Record<number,Check>={
   // Achasan-ro, Ttukseom to Seongsu: links 10300091xx/92xx,
@@ -41,7 +46,13 @@ const checks:Record<number,Check>={
   2207:{road:'노들로',z:[5440,5730],lanes:2,original:5,east:true,
     offsets:[[-4275.5,-4.1],[-4110,-2.5],[-3820,-.8],[-3250,-.5],[-2730,-1],[-2199.9,0]]},
   3585:{road:'노들로',z:[5440,5730],lanes:2,original:5,east:false,
-    offsets:[[-4276.4,4.1],[-4110,3.5],[-3820,5.7],[-3250,6],[-2730,4.5],[-2166.1,0]]}
+    offsets:[[-4276.4,4.1],[-4110,3.5],[-3820,5.7],[-3250,6],[-2730,4.5],[-2166.1,0]]},
+  // Dongil-ro, Suraksan to Nowon. Both one-way halves carry the lane count
+  // of the whole road. The same road is mapped as 4+4 just north of here.
+  1292:{road:'동일로',z:[6850,7300],lanes:4,original:8,east:true,meridian:true,
+    offsets:[[-11825.4,3.9],[-11770,6.7],[-10000,6.7],[-9944.3,3]]},
+  7264:{road:'동일로',z:[6850,7300],lanes:4,original:8,east:false,meridian:true,
+    offsets:[[-11831.3,-3],[-11770,-6.7],[-10000,-6.7],[-9951.3,-3]]}
 }
 function shift(check:Check,x:number){
   const points=check.offsets
@@ -79,18 +90,34 @@ function survey(row:number[]){
     out[18]=centre
     return out
   }
+  if(row[4]===7&&forward===2&&!back&&ringRoad(row)){
+    const out=row.slice()
+    out[4]=ringLanes.width
+    out[6]=ringLanes.lanes
+    return out
+  }
+  // Dongho-ro beside Oksu station (Line 3). The map gives this way five lanes,
+  // but keeps its line 11–13 m from the middle of the tracks, as on the bridge
+  // with two. Five lanes would run across the platform, which ends at 7.7 m.
+  if(salt===1884&&forward===5&&row[4]===17&&z>2580&&v>2580){
+    const out=row.slice()
+    out[4]=7;out[6]=2
+    return out
+  }
   const check=checks[salt]
   if(!check||bridge||back||freeway||row[21]===2||forward!==check.original||
-     (u>x)!==check.east||(row[22]&&String(row[22])!==check.road))return row
-  if(Math.min(x,u)<check.offsets[0][0]||Math.max(x,u)>check.offsets[check.offsets.length-1][0]||
-     Math.min(z,v)<check.z[0]||Math.max(z,v)>check.z[1])return row
-  const out=row.slice()
-  out[1]=z+shift(check,x)
-  out[3]=v+shift(check,u)
+     (row[22]&&String(row[22])!==check.road))return row
+  const [from,to,side,far]=check.meridian?[z,v,x,u]:[x,u,z,v]
+  if((to>from)!==check.east||
+     Math.min(from,to)<check.offsets[0][0]||Math.max(from,to)>check.offsets[check.offsets.length-1][0]||
+     Math.min(side,far)<check.z[0]||Math.max(side,far)>check.z[1])return row
+  const out=row.slice(),axis=check.meridian?0:1
+  out[axis]=side+shift(check,from)
+  out[axis+2]=far+shift(check,to)
   out[4]=check.lanes*3.25+.62
   out[6]=check.lanes
   if(out[18]){
-    const delta=Math.hypot(u-x,out[3]-out[1])-Math.hypot(u-x,v-z)
+    const delta=Math.hypot(out[2]-out[0],out[3]-out[1])-Math.hypot(u-x,v-z)
     out[18]=Math.max(0,out[18]+Math.round(delta*10))
   }
   if(check.median)out[21]=2

@@ -13,7 +13,13 @@ for(const key of Object.keys(dips))delete dips[key]
 // The Jungnangcheon crossing is under the river bed. The approach has to come
 // down in an open ramp in front of the mouth, which is not done elsewhere.
 // Heights are estimates, held to the ruling grade from Wangsimni.
-const known={'Kd K210 K211':[[.4684,-2.8],[.54,-2.8]]}
+// Daegok - Hwajeong runs on a bank through greenhouse fields in cab views.
+// Its walls begin some 1040 m out and the box portal stands at 1340 m, so the
+// descent starts after the ring road. These heights are estimates too.
+const known={
+  'Kd K210 K211':[[.4684,-2.8],[.54,-2.8]],
+  'K3 314 315':[[.4238,14.4],[.4794,13.8],[.64,4.6]]
+}
 const {scenery}=await import('./audit-sidetracks.mjs')
 const step=20,cover=1.2,out={}
 const keep=(id,row)=>{

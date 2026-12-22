@@ -1,6 +1,27 @@
 import type {Course,Platform} from '../course.ts'
 import {Batch} from './geometry.ts'
 
+// Lines 3 and 4 with stairs leading down from the platform.
+const lineStairs=new Set(['314','316','319','409','410','411','412','431','444','446','447'])
+const lowConcourse=new Set(['장기주차장','합동청사','파라다이스시티','워터파크','용유','소요산','청산','부평','동암','주안','동인천','세류','세마','덕정','덕계','녹양','가능','동두천중앙','지행','양주','아산','탕정','온양온천','망월사','도봉','방학','보산','갈매','남영','성수','당산','구의','강변','뚝섬','신대방','대림','구로디지털단지','잠실나루',
+  '삼동','경기광주','곤지암','이천','부발','세종대왕릉','여주',
+  '검단오류','왕길','검바위','인천대공원','고잔','상록수','중앙','초지','정왕','신길온천','원인재','호구포','월곶','인천논현','소래포구','남동인더스파크','달월','어천',
+  '소사','쌍용','배방','신창','도봉산','광운대','석계','대방','신길'])
+export const belowConcourse=(st:Platform)=>lineStairs.has(st.stop.code)||st.stop.code==='212'||st.stop.code==='K233'||st.stop.code==='710'||st.stop.code==='335'||
+  // AREX evacuation diagrams show both platforms above the concourse.
+  st.stop.code==='A06'||st.stop.code==='A07'||st.stop.code==='A08'||st.stop.code==='I207'||st.stop.code==='I110'||
+  // Stairs lead down from these Gyeongchun and Jungang platforms. Sareung,
+  // Cheonmasan, Chuncheon, Yangsu, Asin and Yangpyeong to Jipyeong have the
+  // concourse overhead. So do Munsan and Geumneung to Goksan, but not Geumchon,
+  // Wollong and Paju. Jungnang, Sangbong, Guri, Yangjeong and Korea Aerospace
+  // University also have it below.
+  /^K(1(19|2[035789]|3[124])|318|33[134])$/.test(st.stop.code)||
+  /^P1(24|25|27|28|3\d)$/.test(st.stop.code)||
+  // U Line exit signs point down. Hoeryong and the depot platform have the
+  // gates beside the platform, so no stairs are drawn there.
+  /^U1(1[02-9]|2[0-5])$/.test(st.stop.code)||
+  st.stop.code==='K111'||st.stop.code==='K113'||/^Y1(1[02-9]|2[0-3])$/.test(st.stop.code)||lowConcourse.has(st.stop.name)
+
 // Absolute chainage, c.place lateral coordinates, rail-relative floor heights.
 // A level connection (steps === 0) leads into a concourse or an exit passage.
 export type PlatformExit={d:number,x:number,y:number,endD:number,endX:number,endY:number,width:number,steps:number}
@@ -106,6 +127,16 @@ export class PlatformBatch extends Batch{
       }else if(st.stop.code==='709'&&c.line.code==='K7'){
         const hall=st.d-dir*23.6,back=dir>0?aprons[0].right:aprons[0].left
         level(hall,back-dir*.7,hall,dir*28.95,3.2)
+      }else if(st.stop.code==='G101'&&c.line.code==='Km'){
+        // The fare gates stand on the island itself, at both ends.
+        for(const e of [-1,1])level(st.d+e*(st.half-5.2),gap/2+.72,st.d+e*(st.half-.7),gap/2+.72,.9)
+      }else if(st.stop.code==='G100'&&c.line.code==='Km'){
+        const wall=side*(st.edge+(st.width??0)),d=st.d-dir*9.6
+        level(d,wall-side*.5,d,wall+side*4.6,1.6)
+      }else if(st.stop.code==='648'&&c.line.code==='K6'){
+        // Through the wide end of the hall, between its two piers.
+        const back=side*(st.edge+(st.width??4.4))
+        level(st.d+dir*73.5,back-side*.7,st.d+dir*73.5,back+side*4.4)
       }else if(st.stop.code==='901'&&c.line.code==='K9'){
         for(const lane of [-.485,.485])level(st.d-dir*39,gap/2+lane,st.d-dir*52,gap/2+lane,.65)
       }

@@ -39,7 +39,7 @@ test('Street tiles build one grounded entrance per sign, and reject occluded or 
     block(key,x,y,z,w,h,l,color,yaw){
       assert.ok([x,y,z,w,h,l,color,yaw].every(Number.isFinite),key)
       assert.ok(w>0&&h>0&&l>0,key)
-      if(key==='granite'&&color===0x999991){
+      if(key==='base'&&color===0x999991){
         const ends=[-.5,.5].map(k=>x+k*l*Math.sin(yaw))
         assert.ok(y-h/2<Math.min(...ends)*.02)
         assert.ok(y+h/2>Math.max(...ends)*.02)

@@ -319,7 +319,7 @@ fn bound_is_the_union_of_every_part() {
         let r = random(round as f64 * 77.);
         // From a cluster to a chunk far from the origin.
         let (far, spread) = ([0., 1e3, 2e5][round % 3], [0.01, 1., 60.][round / 3 % 3]);
-        let mut place = || far + (r.next() - 0.5) * spread;
+        let place = || far + (r.next() - 0.5) * spread;
         let parts: Vec<_> = (0..300)
             .map(|_| {
                 let at = v3(place(), place() * 0.1, place());

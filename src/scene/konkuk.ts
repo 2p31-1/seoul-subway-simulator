@@ -46,7 +46,9 @@ export function konkukRoof(b:Batch,a:number,z:number,gap:number){
 export function konkukSide(b:Batch,a:number,z:number,gap:number,x:number,s:number,f:number,
   panel=0xc7d8c9,roof=0x454649,rib=0xb5b3a5){
   const inner=x-s*.095,ridge=gap/2+s*1.12,eave=x+s*.21
-  b.sweep('base',a,z,[[x,-1.3],[x,f+1.02],[inner,f+1.02],[inner,f]],panel)
+  // The slab ends on x. Clad it 30 mm proud so the two faces do not flicker.
+  const face=x+s*.03
+  b.sweep('base',a,z,[[face,-1.33],[face,f+1.02],[inner,f+1.02],[inner,f]],panel)
   b.sweep('glass',a,z,[[x,f+1.02],[x,4.01]],0xb0ccce)
   b.sweep('paint',a,z,[[inner,f+1.46],[inner,f+1.68]],0x347959)
   b.sweep('paint',a,z,[[x,4.01],[x,4.57]],0xd6d2bb)

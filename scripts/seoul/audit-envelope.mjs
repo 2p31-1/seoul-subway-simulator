@@ -1,4 +1,4 @@
-// node scripts/seoul/audit-envelope.mjs [--services] [--stations] [--yards] [--between STATION STATION] [--jobs N] [--near 역번호,…] [K1 K2 …]
+// node scripts/seoul/audit-envelope.mjs [--services] [--stations] [--yards] [--jobs N] [--near 역번호,…] [--between STATION STATION] [K1 K2 …]
 // --near looks only at those stations and 900 m either side, without the gap check.
 // Build the track (and with --stations the platforms) of every section as the
 // scene does (with --yards also the mapped sidings that join it) and measure the emitted geometry itself:
@@ -139,6 +139,9 @@ function inspect({key,dir,start,booking},stations,near){
       const end=previous.filter(p=>Math.abs(p.z-h.a)<.02)
       if(!end.length)continue
       const x=h.at(h.a),off=Math.min(...end.map(p=>Math.abs(p.at(h.a)-x)))
+      // A road that forks here starts beside a rail which itself runs on.
+      const from=end.find(p=>Math.abs(p.at(h.a)-x)===off).at(h.a)
+      if(heads.some(o=>o!==h&&Math.abs(o.a-h.a)<.02&&Math.abs(o.at(o.a)-from)<.015))continue
       if(off>.015&&off<.5)note('step',h.a,off,'rail',x)
     }
     previous=heads
@@ -320,7 +323,8 @@ function inspect({key,dir,start,booking},stations,near){
 if(isMainThread){
   const options=process.argv.slice(2)
   const m=options.indexOf('--near'),near=m<0?undefined:options.splice(m,2)[1].split(',')
-  const n=options.indexOf('--jobs'),b=options.indexOf('--between')
+  const n=options.indexOf('--jobs')
+  const b=options.indexOf('--between')
   const jobs=n<0?Math.max(1,Math.floor(availableParallelism()*.6)):Number(options.splice(n,2)[1])
   const between=b<0?undefined:options.splice(options.indexOf('--between'),3).slice(1)
   const keys=options.filter(k=>!k.startsWith('--')),list=[...journeys(keys,options.includes('--services'))]

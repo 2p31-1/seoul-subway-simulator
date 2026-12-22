@@ -2,7 +2,7 @@
 import * as T from 'three'
 import {unzip} from '../../../../src/city.ts'
 import {Batch} from '../../../../src/scene/geometry.ts'
-import {SidetrackLevels,drawSidetrackBed,sidetrackMastClear} from '../../../../src/scene/sidetrack-support.ts'
+import {SidetrackLevels,drawSidetrackBed,onPlatform,sidetrackMastClear} from '../../../../src/scene/sidetrack-support.ts'
 import {surfaces,trip} from '../../fixture.mjs'
 const ground=(x,z)=>12+9*Math.sin(x*.013)*Math.cos(z*.017)+3*Math.sin(z*.19)
 const adjacent=(x,z)=>({distance:Math.abs(x*.31+z*.17)%60,height:15+4*Math.sin(x*.01)})
@@ -19,6 +19,11 @@ const run=(route,dir,near)=>async()=>{
     heights.push(y,h);drawSidetrackBed(b,paving,{ground},row,y,h)
     for(const d of [0,1.7,1.9,11])clear.push(sidetrackMastClear(yards,row[0]+d,row[1]-d))
   }
-  return {input:{...input,yards},output:{heights,clear,group:b.finish().group}}
+  // 승강장 바닥 위의 점은 전주 자리에서 빠진다. 끝과 옆 가장자리 양쪽을 묻는다.
+  const points=[],floor=[]
+  for(const s of c.stations)for(const t of [-s.half-3,-s.half-.2,-40,0,55,s.half+.2,s.half+3])for(let v=-22;v<=30;v+=2.6){
+    const f=c.frame(s.d+t),q=[f.x-f.dz*v,f.z+f.dx*v];points.push(q);floor.push(onPlatform(c,...q))
+  }
+  return {input:{...input,yards,points},output:{heights,clear,floor,group:b.finish().group}}
 }
 export default {'용산 경의중앙선':run('Kc',1,'용산'),'용산 1호선':run('K1',-1,'용산'),'구로':run('K1',1,'구로'),'지축':run('K3',1,'지축')}

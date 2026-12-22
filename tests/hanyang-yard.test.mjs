@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {auditCourse} from '../scripts/seoul/audit-ocs.mjs'
 import {gapAt} from '../src/scene/way.ts'
-import {hanyangOverlay,hanyangSide,hanyangYard} from '../src/scene/hanyang-yard.ts'
+import {hanyangOuter,hanyangOverlay,hanyangSide,hanyangYard} from '../src/scene/hanyang-yard.ts'
 
 for(const key of ['K4','Kd'])for(const dir of [1,-1]){
   test('Hanyang loops rejoin the running roads and the short spur ends on its bank '+key+' '+dir,()=>{
@@ -17,7 +17,10 @@ for(const key of ['K4','Kd'])for(const dir of [1,-1]){
       }
     },st)
     assert.equal(tracks.length,3)
-    const edge=(d,side)=>side<0?0:gapAt(course,d)
+    // Line 4 runs between the islands, so its outer roads stand outside
+    // the running pair; Suin-Bundang trains use the outer roads themselves.
+    assert.equal(hanyangOuter(course,st.d)<-8,key==='K4')
+    const edge=(d,side)=>side<0?hanyangOuter(course,d):gapAt(course,d)-hanyangOuter(course,d)
     for(const [i,track] of tracks.entries()){
       const side=i===1?dir:-dir
       const {a,z,axis}=track
@@ -42,7 +45,8 @@ for(const key of ['K4','Kd'])for(const dir of [1,-1]){
     const lead=hanyangOverlay(course,approach,()=>11)
     if(key==='Kd')assert.equal(lead,null)
     else{
-      const end=st.d-238.5*dir,outer=course.frame(end),q=dir>0?gapAt(course,end):0
+      const end=st.d-238.5*dir,outer=course.frame(end)
+      const q=dir>0?edge(end,1):edge(end,-1)
       assert.ok(Math.hypot(lead.row[0]-outer.x+q*outer.dz,lead.row[1]-outer.z-q*outer.dx)<.15)
       assert.ok(Math.abs(lead.y+.593-outer.y)<.01)
     }

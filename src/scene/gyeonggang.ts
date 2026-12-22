@@ -5,6 +5,8 @@ import {gapAt,sidingAt} from './way.ts'
 import {ballast} from './ballast.ts'
 import {platformDetails} from './platform-details.ts'
 import {platformAccess,platformEnd} from './turnout.ts'
+import {gullRoom,gullRoomAt,gullWaiting} from './stations/gyeonggang-canopy.ts'
+import {sindun,sindunStation} from './stations/sindun.ts'
 import {roadBody} from './road-models.ts'
 import {tree} from './seoul-facades.ts'
 import type {Apron} from './openStation.ts'
@@ -17,7 +19,7 @@ const porcelain=0xe2e0d4,metal=0xb3b8b6,teal=0x548988,steel=0x737d82
 
 // Actual section is asymmetric along its length. The high roof covers
 // the hall and the side canopies continue beyond it on the viaduct.
-const vaultLength=(name:string)=>name==='삼동'?40:name==='경기광주'?36:0
+export const vaultLength=(name:string)=>name==='삼동'?40:name==='경기광주'?36:0
 export function hallHeight(st:Platform,d:number){
   const half=vaultLength(st.stop.name)
   return half&&Math.abs(d-st.d)<half?st.stop.name==='삼동'?7.8:9.08:0
@@ -133,7 +135,6 @@ function gwangjuHall(b:Batch,st:Platform,mid:number,r:number,labels:Labels){
 // The outer colours follow the Wikimedia station panorama photographs.
 const frontage:Record<string,[t:number,q:number,length:number,width:number,h:number,wall:number,trim:number]>={
   '곤지암':[-5,0,78,43,6.11,0xd5cfac,0xe3c738],
-  '신둔도예촌':[19,9,30,43,6.2,0xe0d0b7,0xd99146],
   '이천':[19,-33,91,18,8.3,0xb7bba6,0xd3ac39],
   '부발':[-21,65,92,17,9.7,0xb4aca2,0xe08730],
   '세종대왕릉':[4,-32,58,16,9.44,0x92523c,0x364555],
@@ -149,8 +150,8 @@ function forecourt(b:Batch,st:Platform,labels:Labels){
   const d=access+dir*t,ground=-6.53
   const x=dir*(q-(dir<0?name==='여주'?14.5:4.3:0))
   const s=q<0?-dir:dir,front=x+s*w/2,roof=ground+height
-  const side=name==='신둔도예촌'||name==='곤지암'
-  // On these two elevated stations the hall is below the tracks.
+  const side=name==='곤지암'
+  // The hall of this elevated station is below the tracks.
   const top=side?-.84:roof,h=top-ground
   b.box('base',d,x,ground+h/2,w,h,l,wall)
   b.box('base',d,x,top-.115,w+.7,.29,l+.86,porcelain)
@@ -209,9 +210,6 @@ function forecourt(b:Batch,st:Platform,labels:Labels){
         b.coord(u+k*2.62,front+s*3.22,-1.43),.115,metal)
     }
     b.box('base',d,front+s*2.11,-1.33,4.28,.204,63.27,trim)
-  }else if(name==='신둔도예촌'){
-    for(let i=-5;i<=5;i++)b.box('paint',d+2.14*i,front+s*.44,-2.26,.087,1.36,.44,trim,0,i%2?.21:-.31)
-    b.box('steel',d+dir*12,front,-1.78,4.04,9.52,3.94,teal)
   }else{
     for(let i=-3;i<=3;i++)b.pole('paint',d+i*4.66,front+s*.95,-3.87,.46,5.31,trim)
     b.box('base',d,front+s*2.23,-1.46,4.85,.22,37.16,steel)
@@ -310,11 +308,13 @@ function undercroft(b:Batch,st:Platform,mid:number,r:number,a:number,z:number){
 }
 
 export function gyeonggangStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels,a:number,z:number,f:number){
-  forecourt(b,st,labels)
+  const cut=sindun(b.course,st)
+  if(cut)sindunStation(b,st,aprons,labels,a,z,f)
+  else forecourt(b,st,labels)
   if(st.siding==='inner'||st.side>0)stationDeck(b,st)
   const mid=gapAt(b.course,st.d)/2,name=st.stop.name
   const r=Math.max(...aprons.map(p=>p.right))-mid+.28,samdong=name==='삼동',gwangju=name==='경기광주'
-  if(!st.siding&&st.side<0)undercroft(b,st,mid,r,a,z)
+  if(!st.siding&&st.side<0&&!cut)undercroft(b,st,mid,r,a,z)
   if(samdong||gwangju){
     vault(b,st,mid,r)
     if(samdong)samdongHall(b,st,mid,r,labels)
@@ -350,6 +350,8 @@ export function gyeonggangStation(b:Batch,st:Platform,aprons:Apron[],labels:Labe
         b.box('steel',t,signX+k*.93,f+3.31,.045,1.15,.04,steel)
       }
     }
+    const room=gullRoom(b.course,st)
+    if(!fence&&room!==undefined)gullWaiting(b,gullRoomAt(b.course,st),center,f,0,room,2.5,7.2)
     if(!fence)continue
     const edge=fence<0?left:right
     if(samdong||gwangju){
@@ -365,12 +367,16 @@ export function gyeonggangStation(b:Batch,st:Platform,aprons:Apron[],labels:Labe
     }
     // Trains run past a glazed waiting room and platform lift. The facing
     // side of the lift has a pair of steel doors under the call panel.
-    const d=st.d+b.course.dir*(samdong?-20:19),x=center+fence*.77
-    b.box('base',d,x,2.89,2.37,3.54,3.32,porcelain)
+    const d=st.d+b.course.dir*(samdong?-20:19),x=center+fence*(room===undefined?.77:1.6)
+    liftShaft(b,d,x,fence,room===undefined?0x8fc0ae:0xb5d3cc,b.course.line.code==='Kh'&&st.stop.code==='K419'?0xc98a83:porcelain)
     b.box('steel',d,x-fence*1.19,2.36,.096,2.37,1.56,0x929897)
     b.box('rubber',d,x-fence*1.25,2.36,.03,2.37,.024,0x26292b)
     b.box('rubber',d+1.08,x-fence*1.21,2.34,.11,.31,.149,0x333739)
     b.box('base',d,x-fence*1.21,3.864,.046,.115,3.22,0x639e90)
+    if(room!==undefined){
+      gullWaiting(b,gullRoomAt(b.course,st),center+fence*1.55,f,-fence,room,2.3,5.6)
+      continue
+    }
     const q=st.d+b.course.dir*(samdong?19:-20)
     const panel=samdong?platformDetails(b.course.line.code,st.stop.code,-fence*b.course.dir).tile:undefined
     b.box('base',q,x,4.12,2.58,.23,5.36,panel??porcelain)
@@ -398,5 +404,32 @@ export function gyeonggangStation(b:Batch,st:Platform,aprons:Apron[],labels:Labe
       for(const k of [-1,1])b.box('steel',q+s*2.52,x+k*1.18,2.59,.07,2.87,.084,metal)
     }
     for(const h of [1.21,1.37,3.95])b.box('steel',q,x+fence*1.18,h,.084,.067,5.08,metal)
+  }
+}
+
+/** Lift tower of frosted green glass in a steel frame. The panelled front
+ * faces the nearer platform edge (photographs 677, 19697 and 19796). */
+function liftShaft(b:Batch,d:number,x:number,fence:number,glass:number,front:number){
+  const w=2.37,l=3.32,lo=1.12,hi=4.66,face=x-fence*w/2
+  b.box('base',d,x,lo+.09,w,.18,l,0x55595b)
+  b.box('base',d,x,hi-.2,w,.4,l,porcelain)
+  b.box('base',d,face+fence*.06,(lo+hi)/2,.12,hi-lo-.1,l-.1,front)
+  for(const k of [-1,1]){
+    for(const e of [-1,1])b.box('steel',d+k*(l/2-.06),x+e*(w/2-.06),(lo+hi)/2,.12,hi-lo,.12,metal)
+    b.box('base',d+k*(l/2-.04),x,2.79,w-.24,2.98,.04,glass)
+    b.box('steel',d+k*(l/2-.02),x,2.75,w-.2,.06,.05,metal)
+  }
+  const back=x+fence*(w/2-.04)
+  b.box('base',d,back,2.79,.04,2.98,l-.24,glass)
+  b.box('steel',d,back+fence*.02,2.75,.05,.06,l-.2,metal)
+  b.box('steel',d,back+fence*.02,2.79,.05,2.98,.06,metal)
+}
+
+/** Samdong: a thick bowed arm springing from the round column to the roof. */
+export function samdongArm(b:Batch,d:number,x:number,h:number,side:number,reach:number,color:number){
+  const at=(t:number):[number,number]=>[x+side*(.2+(reach-.2)*(1-Math.cos(t*HALF))),h-1.75+1.62*Math.sin(t*HALF)]
+  for(let i=0;i<5;i++){
+    const [u,p]=at(i/5),[v,q]=at((i+1)/5)
+    b.rod('paint',b.coord(d,u,p),b.coord(d,v,q),.1,color,.2)
   }
 }

@@ -9,7 +9,8 @@ import {hanyangPlatform} from '../../../../src/scene/hanyang-platform.ts'
 import {hanyangSeoul} from '../../../../src/scene/hanyang-seoul.ts'
 import {hanyangSide,hanyangOverlay} from '../../../../src/scene/hanyang-yard.ts'
 import {konkukHall} from '../../../../src/scene/konkuk.ts'
-import {dobongsanStation,jangamStation} from '../../../../src/scene/dobong.ts'
+import {jangamStation} from '../../../../src/scene/dobong.ts'
+import {dobongsanStation} from '../../../../src/scene/stations/dobongsan.ts'
 import {junctionTracks} from '../../../../src/scene/seongsu.ts'
 import {seongsuCell,yardCell} from '../../../../src/seoul/seongsu.ts'
 import {trip,surfaces,courseInput} from '../../fixture.mjs'
@@ -33,7 +34,7 @@ const sites={
   'hanyang Ansan':['K4','449',(b,st,o)=>hanyangPlatform(b,st,o.a,o.z,o.lo,o.hi,o.aprons)],
   'hanyang Suin':['Kd','K251',(b,st,o)=>hanyangPlatform(b,st,o.a,o.z,o.lo,o.hi,o.aprons)],
   konkuk:['K2','212',(b,st,o)=>konkukHall(b,st,o.lo,o.hi,o.f)],
-  dobongsan:['K7','710',(b,st,o)=>dobongsanStation(b,st,o.lo,o.hi,o.labels)],
+  dobongsan:['K7','710',(b,st,o)=>dobongsanStation(b,st,o.aprons,o.labels,o.f,x=>b.box('base',st.d,x,4,1,2,3,0x123456))],
   jangam:['K7','709',(b,st,o)=>jangamStation(b,st,o.aprons[0],o.labels,o.f)]
 }
 const cases={}

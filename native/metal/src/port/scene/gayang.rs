@@ -6,7 +6,7 @@ use crate::lines::{clamp, smoothstep};
 use crate::material::Mat;
 use crate::model::Model;
 use crate::scene::geometry::{slide, tint, Batch, Sweep, HALF, P, P3, PI, WHITE};
-use crate::scene::open_station::{Apron, Bench};
+use crate::scene::open_station::Apron;
 use crate::scene::signs::Signs;
 use crate::scene::station_survey::station_survey;
 use crate::scene::spare_cars::car_centres;
@@ -403,7 +403,6 @@ pub fn gayang_station(
     y: f64,
     wall: f64,
     far_wall: f64,
-    bench: Bench,
 ) {
     let survey = station_survey(&b.course.line.code, &st.stop.code);
     let mid = (wall + far_wall) / 2.;
@@ -476,8 +475,15 @@ pub fn gayang_station(
                 b.box_(Mat::GLASS, end - dir * 0.117, q, f + 1.51, 0.584, 0.49, 0.043, GLASS);
             }
         }
+        // Pairs of plain steel boxes between the columns.
         for u in [-22., 38.] {
-            bench(st.d + u * b.course.dir, x, s);
+            let d = st.d + u * b.course.dir;
+            for k in [-1., 1.] {
+                let q = x + k * 0.29;
+                b.box_(Mat::STEEL, d, q, f + 0.215, 0.46, 0.43, 1.5, 0x9b9ea1);
+                b.box_(Mat::BASE, d, q, f + 0.435, 0.48, 0.02, 1.53, 0xb4b6b7);
+            }
+            b.face(Mat::SHADOW, d, x, f + 0.028, 1.7, 2.4, 0., 0xffffff, -HALF);
         }
     }
 }
@@ -486,7 +492,7 @@ pub fn gayang_station(
 mod tests {
     use super::*;
     use crate::oracle::{Value, model};
-    use crate::scene::guro_yard::fixture::{KIT, bench, course, drawn, labels, platforms, station};
+    use crate::scene::guro_yard::fixture::{KIT, course, drawn, labels, platforms, station};
 
     /// The instance matrices of both leaves.
     fn matrices(p: &Passing) -> Value {
@@ -528,7 +534,7 @@ mod tests {
             let aprons = gayang_aprons(st, gap, siding);
             let (a, z) = (st.d - st.half, st.d + st.half);
             let signs = Signs::stand_in(&KIT, input["fitted"].bool());
-            let hall = drawn(&c, |b| gayang_station(b, st, &aprons, &signs, a, z, f, 4.6, -5., gap + 5., &bench(b)));
+            let hall = drawn(&c, |b| gayang_station(b, st, &aprons, &signs, a, z, f, 4.6, -5., gap + 5.));
             vec![Value::from(shape), platforms(&aprons), hall].into()
         });
     }

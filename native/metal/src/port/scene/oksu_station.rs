@@ -20,11 +20,13 @@ const RED: u32 = 0xa53a2b;
 const GREEN: u32 = 0x659147;
 const IVORY: u32 = 0xe4e1d8;
 const METAL: u32 = 0x929b9d;
+const PALE: u32 = 0xdfe2e2;
 const DARK: u32 = 0x3c4b51;
 const SMOKE: u32 = 0x587278;
 const BLUE: u32 = 0x426979;
 const SIDES: [f64; 2] = [-1., 1.];
 const POLYCARBONATE: Mat = mat("oksu-polycarbonate");
+const MILK: Mat = mat("oksu-milk");
 const MOSAIC: Mat = mat("oksu-mosaic");
 const WEB: Mat = mat("oksu-web");
 // Small ceramic tiles on 335 and pierced, riveted webs on K114.
@@ -35,6 +37,10 @@ fn finishes(b: &Batch, metro: bool) {
     let plain = |roughness, metalness| Material { roughness, metalness, ..Material::standard() };
     if !kit.has(POLYCARBONATE) {
         kit.set("oksu-polycarbonate", Material { transparent: true, depth_write: false, opacity: 0.71, ..plain(0.42, 0.04) });
+    }
+    // The rounded aisle vaults of 335 pass light but no view.
+    if metro && !kit.has(MILK) {
+        kit.set("oksu-milk", Material { transparent: true, depth_write: false, opacity: 0.95, ..plain(0.55, 0.02) });
     }
     if kit.has(if metro { MOSAIC } else { WEB }) {
         return;
@@ -112,7 +118,7 @@ pub fn oksu_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     for &[lo, hi] in &sections {
         let shell: [ProfilePoint; 17] = std::array::from_fn(|i| arc(i as f64, 0.));
         for i in js::range(0., 16.) {
-            let skylight = if metro { (i == 7. || i == 8.) } else { i == 6. || i == 9. };
+            let skylight = if metro { i == 7. || i == 8. } else { i == 6. || i == 9. };
             let clear = metro || i < 4. || i >= 12.;
             b.sweep(
                 if skylight {
@@ -215,6 +221,9 @@ pub fn oksu_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         let pillar = if metro { column } else { wall - s * 1.23 };
         let sil = if metro { f + 1.09 } else { f + 0.63 };
         let base = if metro { 0xddc397 } else { 0xbecabe };
+        // Springing of the glazing above the window band. On 335 the band is two
+        // rows of small panes, about .9 m tall against the 1.09 m tile wall.
+        let eaves = if metro { sil + 0.92 } else { shoulder };
         // The concrete apron already ends at wall. Project the tile cladding
         // beyond it and wrap the soffit, keeping paint off the tile plane.
         let fascia = wall + s * 0.061;
@@ -252,28 +261,41 @@ pub fn oksu_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
             if !metro && s == -b.course.dir { POLYCARBONATE } else { Mat::GLASS },
             a,
             z,
-            &[P(wall, sil), P(wall, shoulder - (if metro { 1.46 } else { 0. }))],
-            if metro { 0x9eb4ae } else { 0x9ed5b5 },
+            &[P(wall, sil), P(wall, eaves)],
+            if metro { 0xc4d3d6 } else { 0x9ed5b5 },
             1.,
             3.2,
         );
-        for h in if metro { vec![sil, sil + 0.68, sil + 1.35] } else { vec![sil, sil + 0.91] } {
-            b.sweep(Mat::BASE, a, z, &[P(wall - s * 0.155, h), P(wall - s * 0.155, h + 0.063), P(wall, h + 0.063)], METAL, 1., 3.2);
+        if !metro {
+            for h in [sil, sil + 0.91] {
+                b.sweep(Mat::BASE, a, z, &[P(wall - s * 0.155, h), P(wall - s * 0.155, h + 0.063), P(wall, h + 0.063)], METAL, 1., 3.2);
+            }
         }
         if metro {
             // Line 3 has a high central barrel and two much lower rounded
             // shoulders. The tiled side parapets are visible from Dongho-ro.
-            let mut hood = vec![P(wall, shoulder - 1.46)];
+            let x = wall - s * 0.075;
+            for (low, high) in [(0., 0.09), (0.39, 0.54), (0.83, 0.92)] {
+                let band = [P(wall, sil + low), P(x, sil + low), P(x, sil + high), P(wall, sil + high)];
+                b.sweep(Mat::PAINT, a, z, &band, PALE, 1., 3.2);
+            }
+            let sill = [P(wall - s * 0.17, sil - 0.03), P(wall - s * 0.17, sil + 0.02), P(wall, sil + 0.02)];
+            b.sweep(Mat::BASE, a, z, &sill, PALE, 1., 3.2);
+            let mut hood = vec![P(wall, eaves)];
             for i in js::range_to(1., 6.) {
                 let u = i * HALF / 6.;
-                hood.push(P(wall - s * 2.15 * (1. - js::cos(u)), shoulder - 1.46 * (1. - js::sin(u))));
+                hood.push(P(wall - s * 2.15 * (1. - js::cos(u)), shoulder - (shoulder - eaves) * (1. - js::sin(u))));
             }
-            b.sweep(POLYCARBONATE, a, z, &hood, 0xf7f6ed, 1., 3.2);
-            for j in js::range_to(0., bays) {
-                let d = a + j * step;
-                for i in js::range(1., (hood.len() as f64)) {
-                    b.rod(Mat::STEEL, on(d, hood[(i - 1.) as usize]), on(d, hood[i as usize]), 0.033, METAL, 0.06);
+            // Daylight comes through the milky hood. A plain white would turn
+            // grey on its shaded inner face.
+            b.sweep(MILK, a, z, &hood, tint(0xf7f6ed, 2.1), 1., 3.2);
+            // One pale rib to every window, three to a bay of the main trusses.
+            for j in js::range_to(0., bays * 3.) {
+                let d = a + j * step / 3.;
+                for i in js::range(1., hood.len() as f64) {
+                    b.rod(Mat::PAINT, on(d, hood[(i - 1.) as usize]), on(d, hood[i as usize]), 0.035, PALE, 0.07);
                 }
+                b.box_(Mat::PAINT, d, wall - s * 0.045, sil + 0.46, 0.09, 0.92, 0.2, PALE);
             }
         }
         let inner = edge + s * 0.29;
@@ -302,8 +324,9 @@ pub fn oksu_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         for j in js::range_to(0., bays) {
             let d = a + j * step;
             let near = js::abs(d - st.d);
-            let h = if metro { shoulder - 1.46 } else { shoulder };
-            b.box_(Mat::STEEL, d, wall, (h + sil) / 2., 0.096, h - sil, 0.11, if metro { METAL } else { GREEN });
+            if !metro {
+                b.box_(Mat::STEEL, d, wall, (shoulder + sil) / 2., 0.096, shoulder - sil, 0.11, GREEN);
+            }
             let post = if metro { j % 3. == 0. } else { j % 2. == 0. };
             if post && (if metro { near > 8. } else { near > 19.9 }) {
                 b.pole(Mat::PAINT, d, pillar, (side_roof + f) / 2., if metro { 0.212 } else { 0.149 }, side_roof - f, detail.post_color.unwrap_or(paint));
@@ -495,7 +518,7 @@ pub fn oksu_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     if !metro {
         lower_hall(b, st, mid, out);
     }
-    for j in js::range(0., (if metro { 10. } else { 11. })) {
+    for j in js::range(0., if metro { 10. } else { 11. }) {
         let mut d = a + (j + 0.5) * (z - a) / (if metro { 10. } else { 11. });
         // Leave a full span across the 14 m road under the station (519099452).
         if metro && js::abs((d - st.d) * b.course.dir - 31.5) < 1. {
@@ -627,7 +650,7 @@ fn lower_hall(b: &Batch, st: &Platform, mid: f64, out: f64) {
         for i in js::range_to(-15., 15.) {
             let x = i * out / 15.5;
             let w = out / 15.5;
-            let h = 7.3 - 4.55 * js::sqrt(1. - js::pow((x / out), 2.));
+            let h = 7.3 - 4.55 * js::sqrt(1. - js::pow(x / out, 2.));
             b.box_(POLYCARBONATE, end, mid + x, 11. - h / 2., w + 0.01, h, 0.069, 0xb7cec5);
             b.box_(Mat::PAINT, end, mid + x - w / 2., 11. - h / 2., 0.051, h, 0.105, GREEN);
         }
@@ -700,7 +723,7 @@ fn interchange(b: &Batch) {
     let route = [[3519.2, 2778.9], [3548., 2766.], [3594.4, 2825.8]];
     let floor = 23.76;
     let roof = [[-3.5, 25.31], [-3.25, 25.98], [-2.66, 26.36], [2.66, 26.36], [3.25, 25.98], [3.5, 25.31]];
-    for j in js::range(1., (route.len() as f64)) {
+    for j in js::range(1., route.len() as f64) {
         let part = section(b, route[(j - 1.) as usize], route[j as usize]);
         let len = part.len;
         let bays = js::ceil(len / 2.35);
@@ -863,8 +886,8 @@ fn scenery_track(b: &Batch, a: [f64; 3], p: [f64; 3], s: f64, metro: bool, i: f6
     let along = js::hypot(&[v - x, w - z]);
     let ux = s * 1.99 * (w - z) / along;
     let uz = -s * 1.99 * (v - x) / along;
-    let [x0, z0, y0] = if west { (if s > 0. { [3311.9, 3226.2, 11.158] } else { [3316., 3229.1, 10.378] }) } else { [x + ux, z + uz, y] };
-    let [x1, z1, y1] = if east { (if s > 0. { [4046.8, 2442.5, 18.239] } else { [4049.9, 2445.5, 17.966] }) } else { [v + ux, w + uz, h] };
+    let [x0, z0, y0] = if west { if s > 0. { [3311.9, 3226.2, 11.158] } else { [3316., 3229.1, 10.378] } } else { [x + ux, z + uz, y] };
+    let [x1, z1, y1] = if east { if s > 0. { [4046.8, 2442.5, 18.239] } else { [4049.9, 2445.5, 17.966] } } else { [v + ux, w + uz, h] };
     let part = section(b, [x0, z0], [x1, z1]);
     let len = part.len;
     let level = |f: f64| y0 + (y1 - y0) * f;
@@ -927,7 +950,7 @@ fn other_line(b: &Batch, metro: bool) {
     let outer = if metro { 7.78 } else { 10.71 };
     let roof = if metro { 5.26 } else { 3.8 };
     let cols = if metro { 5.64 } else { outer };
-    for i in js::range(1., (path.len() as f64)) {
+    for i in js::range(1., path.len() as f64) {
         let [x, z, y] = path[(i - 1.) as usize];
         let [v, w, h] = path[i as usize];
         let part = section(b, [x, z], [v, w]);
@@ -1200,7 +1223,7 @@ fn upper_hall(b: &Batch, labels: &Signs) {
             }
         }
         part.at(Mat::BUMPS, 0., level + 0.012, 3.71, 0.024, 0xf0c05a, 0.37, len + 0.35);
-        for i in js::range(0., (if street { 1. } else { 3. })) {
+        for i in js::range(0., if street { 1. } else { 3. }) {
             part.at(
                 Mat::CEMENT,
                 0.,
@@ -1229,7 +1252,8 @@ pub(crate) mod tests {
     use crate::material::Surfaces;
     use crate::model::Model;
     use crate::oracle::{Value, check, course, model};
-    use crate::scene::dobong::{dobongsan_station, jangam_station};
+    use crate::scene::dobong::jangam_station;
+    use crate::scene::stations::dobongsan::dobongsan_station;
     use crate::scene::hanyang_platform::hanyang_platform;
     use crate::scene::hanyang_seoul::hanyang_seoul;
     use crate::scene::hanyang_yard::{Overlay, hanyang_overlay, hanyang_side};
@@ -1245,7 +1269,7 @@ pub(crate) mod tests {
         14. + js::floor(x / 64.) % 7. * 0.83 + js::floor(z / 96.) % 5. * 1.17 + 0.001 * (x % 64.)
     }
     fn set_land(c: &Course) {
-        let land = VergeLand { planting_clear: Box::new(|_, _, _| true), ground: Some(Box::new(ground)), rail_pier_clear: None, joins: None };
+        let land = VergeLand { planting_clear: Box::new(|_, _, _| true), ground: Some(Box::new(ground)), rail_pier_clear: None, water: None, joins: None };
         set_verge_land(c, land);
     }
 
@@ -1292,6 +1316,8 @@ pub(crate) mod tests {
     fn same_as_web() {
         check("scene/east-stations", |case, input| {
             let kit = Surfaces::open();
+            // Jayang draws its walls with the tiles of the finishes.
+            crate::scene::platform_finish::finish_materials(&kit);
             if case.starts_with("junction") {
                 let pair = [0, 1, 2, 3].map(|i| course(&input["roads"][i]));
                 let mut c = Arc::into_inner(course(input)).unwrap();
@@ -1341,7 +1367,7 @@ pub(crate) mod tests {
                     "hanyang Seoul" => hanyang_seoul(b, st, lo, hi, f),
                     "hanyang Ansan" | "hanyang Suin" => hanyang_platform(b, st, n("a"), n("z"), lo, hi, &aprons),
                     "konkuk" => konkuk_hall(b, st, lo, hi, f),
-                    "dobongsan" => dobongsan_station(b, st, lo, hi, labels),
+                    "dobongsan" => dobongsan_station(b, st, &aprons, labels, f, &|x| b.box_(Mat::BASE, st.d, x, 4., 1., 2., 3., 0x123456)),
                     "jangam" => jangam_station(b, st, &aprons[0], labels, f),
                     name => panic!("{name}"),
                 }

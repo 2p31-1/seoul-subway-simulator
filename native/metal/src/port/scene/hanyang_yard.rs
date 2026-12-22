@@ -1,6 +1,6 @@
 //! src/scene/hanyang-yard.ts
 use super::geometry::*;
-use super::way::gap_at;
+use super::way::{gap_at, siding_at};
 use crate::course::{Course, Platform};
 use crate::js;
 use crate::lines::{mix, smoothstep};
@@ -22,6 +22,11 @@ fn road(t: f64, side: f64) -> f64 {
 }
 fn route(c: &Course) -> bool {
     c.line.code == "K4" || c.line.code == "Kd"
+}
+/// Outermost of the four station roads on the left of the course. Line 4
+/// runs between the islands, Suin-Bundang trains on their outer faces.
+pub fn hanyang_outer(c: &Course, d: f64) -> f64 {
+    js::min(0., siding_at(c, d))
 }
 pub fn hanyang_side(c: &Course, d: f64, side: f64) -> f64 {
     if !route(c) {
@@ -99,7 +104,8 @@ pub fn hanyang_overlay(c: &Course, row: [f64; 4], level: &dyn Fn(f64, f64) -> f6
             let s = along(x, z);
             let d = station.d + s * c.dir;
             let p = c.frame(d);
-            let offset = if q * c.dir < 0. { 0. } else { gap_at(c, d) * c.layout_sign(d) };
+            let outer = hanyang_outer(c, d);
+            let offset = (if q * c.dir < 0. { outer } else { gap_at(c, d) - outer }) * c.layout_sign(d);
             let f = smoothstep(-550., toe, s);
             return [
                 mix(x, p.x - p.dz * offset, f),
@@ -128,7 +134,7 @@ pub fn hanyang_yard(b: &Batch, st: &Platform) {
         let end = at(if limits == SPUR { limits[2] } else { limits[3] });
         let a = js::min(start, end);
         let z = js::max(start, end);
-        let axis = |d: f64| (if side < 0. { 0. } else { gap_at(c, d) }) + side * hanyang_side(c, d, side);
+        let axis = |d: f64| (if side < 0. { hanyang_outer(c, d) } else { gap_at(c, d) - hanyang_outer(c, d) }) + side * hanyang_side(c, d, side);
         // Continue onto the common railhead at each toe. Leave the sleepers
         // to the through road where the two track beds still overlap.
         b.sweep_with(

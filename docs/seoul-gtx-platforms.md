@@ -1,0 +1,34 @@
+# GTX-A 지하 승강장
+
+아홉 역은 [역별 값](../src/scene/stations/gtx.ts)과 [공용 지하 승강장 모듈](../src/scene/stations/fitout.ts)로 만든다. 안전문은 흰 머리판 아래에 분홍빛 자주색 띠를 두르고 문 양옆 기둥도 같은 색으로 칠했다. 문 아래쪽에는 노란 경고 띠가 있다.
+
+| 역 | 사진에서 확인한 모습 | 근거 |
+|---|---|---|
+| 운정중앙 | 문 위의 끊김 없는 조명, 계단 앞 나무색 살 천장. 벽 아래쪽 판은 한 단 어둡다. | [승강장](https://commons.wikimedia.org/wiki/File:20241230_%EC%9A%B4%EC%A0%95%EC%A4%91%EC%95%99%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [역명판](https://commons.wikimedia.org/wiki/File:20241230_%EC%9A%B4%EC%A0%95%EC%A4%91%EC%95%99%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
+| 킨텍스 | 같은 형식. | [승강장](https://commons.wikimedia.org/wiki/File:20241230_%ED%82%A8%ED%85%8D%EC%8A%A4%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [역명판](https://commons.wikimedia.org/wiki/File:20241230_%ED%82%A8%ED%85%8D%EC%8A%A4%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
+| 대곡 | 계단 옆에 주황색 소화 장비함과 노란 안내판이 있다. | [승강장](https://commons.wikimedia.org/wiki/File:20241230_GTX-A_%EB%8C%80%EA%B3%A1%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [역명판](https://commons.wikimedia.org/wiki/File:20241230_GTX-A_%EB%8C%80%EA%B3%A1%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
+| 연신내 | 같은 형식. 살 천장이 더 굵다. | [승강장](https://commons.wikimedia.org/wiki/File:20241230_GTX-A_%EC%97%B0%EC%8B%A0%EB%82%B4%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [역명판](https://commons.wikimedia.org/wiki/File:20241230_GTX-A_%EC%97%B0%EC%8B%A0%EB%82%B4%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
+| 서울역 | 윤이 나는 바닥에 천장 등이 비친다. 역명판은 먼저 만든 것을 쓴다. | [승강장](https://commons.wikimedia.org/wiki/File:20260627_GTX_A_%EC%84%9C%EC%9A%B8%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| 수서 | 가운데 승강장 하나에 굵은 밝은 기둥이 있다. | [역명판](https://commons.wikimedia.org/wiki/File:20240330_gtx_%EC%88%98%EC%84%9C%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
+| 성남 | 베이지색 벽판 위쪽이 천장으로 휘어진다. | [승강장](https://commons.wikimedia.org/wiki/File:20240330_%EC%84%B1%EB%82%A8%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [역명판](https://commons.wikimedia.org/wiki/File:20240330_%EC%84%B1%EB%82%A8%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
+| 구성 | 세로로 골이 진 금속 벽과 검은 바닥. | [승강장](https://commons.wikimedia.org/wiki/File:20240704_GTX_%EA%B5%AC%EC%84%B1%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [벽과 바닥](https://www.kric.go.kr/jsp/board/portal/sub05/res/themeEssayDetail.jsp?board_seq=4128), [역명판](https://www.kric.go.kr/jsp/board/portal/sub05/res/themeEssayDetail.jsp?board_seq=4128) |
+| 동탄 | 긴 줄 조명과 회색 석재 바닥. 벽 앞에 굵은 회색 기둥이 서고 구간에 따라 녹색, 분홍, 하늘색 세로 줄무늬가 둘러 있다. 두 승강장 사이로 다른 열차의 선로가 지나간다. | [기둥](https://commons.wikimedia.org/wiki/File:%EB%8F%99%ED%83%84%EC%97%AD_002.jpg), [2024년](https://m.blog.naver.com/digmon2001/223415114981), [승강장](https://commons.wikimedia.org/wiki/File:20260307GTX_A_%EB%8F%99%ED%83%84%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [역명판](https://commons.wikimedia.org/wiki/File:20260307_GTX_A_%EB%8F%99%ED%83%84%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
+
+역명판은 구간마다 다르다. 운정중앙~서울역은 말풍선 모양이고 수서~동탄은 자주색 테를 두른 긴 알약 모양이다. 두 형식 모두 다음 역은 밝게, 지나온 역은 흐리게 적는다. [역명판 모듈](../src/scene/stations/express-plaques.ts)에서 그린다.
+
+천장 높이, 벽판 크기, 계단 자리는 안전문과 견주어 추정했다. 계단은 모든 역에서 가운데 양쪽에 둔다. 살 천장은 계단 앞 8 m에만 두었다. 성남의 휘어진 벽 윗부분과 연신내의 더 굵은 살은 아직 만들지 않았다.
+
+## 본선 터널
+
+[동탄→성남 운전실 영상](https://www.youtube.com/watch?v=SkpbnbSmwIE) 130장과 [운정중앙~서울역·수서~동탄 차창 영상](https://www.youtube.com/watch?v=cDKVLZ-aFDw) 441장을 5초 간격으로 보고 나눴다. 구간표는 `src/scene/bores.ts`에 있다.
+
+- 운정중앙~서울역: 옆 선로 쪽 창에 가운데 기둥이 한 번도 지나가지 않고 건너편 벽과 마주 오는 열차가 보인다. 그래서 두 선로가 한 아치를 쓰는 것으로 했다. 둥근 천장은 창에 보이지 않아 추정이다. 창릉과 대곡 앞에서는 가까운 벽이 지나가 이어진 칸막이 벽으로 했다.
+- 수서~성남: 19~34% 구간은 가까운 벽이 이어져 칸막이 벽으로, 나머지는 아치로 했다.
+- 성남 양쪽 약 600 m: 단선 원형 터널이다. 갈라지는 자리에는 구멍 두 개가 난 막음벽을 세웠고 옆 구멍은 검은 면으로 막았다.
+- 성남~동탄의 나머지: 운전실 영상에 보이는 복선 아치다.
+
+벽 등은 창 안에 들어온 비율로 간격을 어림해 운정중앙~서울역 20 m, 수서~동탄 아치 48 m, 원형 16 m로 했다. 운정중앙~서울역 벽에는 전선 받침이 두 줄 있고 수서~동탄에는 거의 보이지 않아 전선 한 줄만 두었다. 도상은 운전실 영상처럼 레일 밑 블록이 박힌 평평한 콘크리트이며, 운정중앙~서울역은 같은 방식으로 본 추정이다. 원형 터널의 반지름은 공용 값이다.
+
+동탄은 지도에 승강장 사이 통과 선로가 네 개 있으나 성남·구성과 같은 공용 배치를 써서 두 개만 그린다. 기둥의 지름과 간격, 줄무늬 색이 바뀌는 자리는 추정이다.
+
+구성과 동탄에는 승강장 선로와 통과 선로 사이에 콘크리트 기둥을 세웠다. 운전실 영상에서 기둥 줄을 확인했고 길이 1 m, 간격 3.2 m는 추정이다. 성남은 둥근 터널 벽이라 넣지 않았다.

@@ -19,6 +19,8 @@ pub struct PlatformDetails {
     pub bench: Option<u32>,
     pub beam: Option<u32>,
     pub ceiling: Option<u32>,
+    /// Colour of old guiding slabs that were never replaced by yellow ones.
+    pub guide: Option<u32>,
     pub base_height: Option<f64>,
     pub bench_seat_count: Option<f64>,
     pub forest: Option<bool>,
@@ -41,6 +43,7 @@ struct Observation<'a> {
     bench: Option<&'a str>,
     beam: Option<&'a str>,
     ceiling: Option<&'a str>,
+    guide: Option<&'a str>,
     base_height: Option<f64>,
     bench_seat_count: Option<f64>,
     forest: Option<bool>,
@@ -71,6 +74,7 @@ static DETAILS: LazyLock<HashMap<(&str, &str), [PlatformDetails; 3]>> = LazyLock
             bench: row.bench.map(paint).or(common.bench),
             beam: row.beam.map(paint).or(common.beam),
             ceiling: row.ceiling.map(paint).or(common.ceiling),
+            guide: row.guide.map(paint).or(common.guide),
             base_height: row.base_height.or(common.base_height),
             bench_seat_count: row.bench_seat_count.or(common.bench_seat_count),
             forest: row.forest.or(common.forest),
@@ -207,7 +211,7 @@ mod tests {
                     Value::List(vec![
                         flag(p.round), lights(p.lights), color(p.post_color), color(p.base), color(p.band), color(p.tile), color(p.floor),
                         color(p.beam), color(p.ceiling), color(p.exit_post_color), color(p.bench), number(p.base_height),
-                        number(p.bench_seat_count), flag(p.forest),
+                        number(p.bench_seat_count), flag(p.forest), color(p.guide),
                     ])
                 };
                 let s = station_survey(route, id);

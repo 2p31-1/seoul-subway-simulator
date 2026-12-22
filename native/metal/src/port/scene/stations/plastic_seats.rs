@@ -1,0 +1,392 @@
+//! `src/scene/stations/plastic-seats.ts`.
+use crate::canvas::{Join, canvas_map, css};
+use crate::geom::{Geometry, v2};
+use crate::js;
+use crate::material::{Mat, Material, Surfaces, mat};
+use crate::scene::geometry::{Batch, PI, random};
+use crate::scene::stations::ansan_line::station_key;
+use serde::Deserialize;
+use std::collections::HashMap;
+use std::sync::{Arc, LazyLock};
+
+// Moulded plastic seats in rings around island columns of lines 3 and 4.
+// Colours were read from the photographs listed in
+// docs/seoul-line34-platforms.md. Sizes and the choice of columns are
+// estimates.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Row<'a> {
+    #[serde(borrow)]
+    route: &'a str,
+    ids: Vec<&'a str>,
+    ring: Option<Vec<&'a str>>,
+    plinth: Option<&'a str>,
+    top: Option<&'a str>,
+    #[serde(default)]
+    bands: Vec<(f64, f64, &'a str)>,
+    #[serde(default)]
+    steel: Vec<[f64; 3]>,
+    #[serde(default)]
+    octagon: bool,
+    #[serde(default)]
+    fan: f64,
+    #[serde(default, borrow)]
+    stripe: Vec<(f64, &'a str)>,
+    spiral: Option<Spiral>,
+    #[serde(default, borrow)]
+    fret: Vec<(f64, f64, &'a str)>,
+    twin: Option<&'a str>,
+}
+/// Coloured tiles that climb round the column: single tiles or wide bands.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Spiral {
+    Steps,
+    Bands,
+}
+impl Spiral {
+    pub fn material(self) -> Mat {
+        match self {
+            Spiral::Steps => mat("post-steps"),
+            Spiral::Bands => mat("post-bands"),
+        }
+    }
+}
+#[derive(Clone, Debug, PartialEq)]
+pub struct Seats {
+    /// Colours in order. An empty ring is a bare plinth to sit on.
+    pub ring: Option<Vec<u32>>,
+    pub plinth: u32,
+    pub top: u32,
+    /// Painted or tiled hoops: height above the platform, depth, colour.
+    pub bands: Vec<(f64, f64, u32)>,
+    /// Metal collars: height, depth, projection from the column.
+    pub steel: Vec<[f64; 3]>,
+    pub octagon: bool,
+    /// Span of the slats spread over the column head, zero without them.
+    pub fan: f64,
+    /// Upright tile strips on four sides, widest first: width, colour.
+    pub stripe: Vec<(f64, u32)>,
+    pub spiral: Option<Spiral>,
+    /// Hoops with a raised meander, as `bands`.
+    pub fret: Vec<(f64, f64, u32)>,
+    /// Colour of benches of ten seats, back to back along the middle of the island.
+    pub twin: Option<u32>,
+}
+type Known = HashMap<(&'static str, &'static str), Seats>;
+static KNOWN: LazyLock<Known> = LazyLock::new(|| {
+    let rows: Vec<Row<'static>> = serde_json::from_str(include_str!("../../../../../../src/seoul/plastic-seats.json")).unwrap();
+    let hex = |s: &str| u32::from_str_radix(&s[1..], 16).unwrap();
+    let mut known = HashMap::new();
+    for r in rows {
+        let seats = Seats {
+            ring: r.ring.map(|ring| ring.into_iter().map(hex).collect()),
+            plinth: r.plinth.map_or(0x8f9194, hex),
+            top: r.top.map_or(0x8f9194, hex),
+            bands: r.bands.iter().map(|&(y, h, c)| (y, h, hex(c))).collect(),
+            steel: r.steel,
+            octagon: r.octagon,
+            fan: r.fan,
+            stripe: r.stripe.iter().map(|&(w, c)| (w, hex(c))).collect(),
+            spiral: r.spiral,
+            fret: r.fret.iter().map(|&(y, h, c)| (y, h, hex(c))).collect(),
+            twin: r.twin.map(hex),
+        };
+        known.extend(r.ids.into_iter().map(|id| ((r.route, id), seats.clone())));
+    }
+    known
+});
+pub fn plastic_seats(route: &str, id: &str) -> Option<&'static Seats> {
+    KNOWN.iter().find(|((r, i), _)| *r == route && *i == id).map(|(_, seats)| seats)
+}
+
+/// Bucket shell facing +z with its pan at y=0, about 0.43 m wide.
+static SHELL: LazyLock<Arc<Geometry>> = LazyLock::new(|| {
+    let side = [[-0.235, 0.41], [-0.2, 0.25], [-0.145, 0.08], [-0.05, 0.005], [0.12, 0.02], [0.21, -0.02]];
+    let mut at = vec![];
+    let mut index = vec![];
+    for (n, [z, y]) in side.into_iter().enumerate() {
+        for u in [-1., -0.55, 0.55, 1.] {
+            // The rim is rolled forward on the back and upward on the pan.
+            let rim = if js::abs(u) == 1. { 1. } else { 0. };
+            let back = if n < 3 { 1. } else { 0. };
+            let half = [0.17, 0.215, 0.215, 0.215, 0.215, 0.19][n];
+            at.extend([u * half, y + rim * (1. - back) * 0.045, z + rim * back * 0.05]);
+        }
+    }
+    for n in 0..side.len() - 1 {
+        for a in n * 4..n * 4 + 3 {
+            index.extend([a, a + 4, a + 1, a + 1, a + 4, a + 5]);
+        }
+    }
+    let uv = vec![0.; at.len() / 3 * 2];
+    Arc::new(Geometry::from_lists(&index, &at, None, Some(&uv), None).compute_vertex_normals().bound())
+});
+
+pub fn ring_radius(column: f64) -> f64 {
+    column + 0.56
+}
+/// Round plinth with a steel rim around a column of the given radius.
+pub fn ring_seats(b: &Batch, seats: &Seats, ring: &[u32], d: f64, x: f64, f: f64, column: f64) {
+    let r = ring_radius(column);
+    let bare = ring.is_empty();
+    b.pole(Mat::BASE, d, x, f + 0.13, r - 0.1, 0.26, seats.plinth);
+    b.pole(Mat::STEEL, d, x, f + 0.285, r, 0.05, if bare { seats.top } else { 0xa9adae });
+    b.pole(if bare { Mat::STEEL } else { Mat::BASE }, d, x, f + 0.314, r - 0.05, 0.012, seats.top);
+    if bare {
+        return;
+    }
+    let n = 8;
+    let q = column + 0.3;
+    for i in 0..n {
+        let t = 2. * PI * (i as f64 + 0.5) / n as f64;
+        let (d, x) = (d + q * js::cos(t), x + q * js::sin(t));
+        b.place_r(&SHELL, Mat::PAINT, d, x, f + 0.4, 1., 1., 1., ring[i % ring.len()], -t, 0., 0.);
+        b.box_(Mat::STEEL, d, x, f + 0.355, 0.09, 0.08, 0.09, 0x4c4f52);
+    }
+}
+
+/// Hoehyeon: moulded seats back to back on a bent tube frame.
+pub fn twin_seats(b: &Batch, d: f64, x: f64, f: f64, color: u32) {
+    const TUBE: u32 = 0xb4b7b8;
+    let (n, step) = (5., 0.54);
+    let half = n * step / 2.;
+    for i in js::range(0., n) {
+        for s in [-1., 1.] {
+            let at = d + (i - (n - 1.) / 2.) * step;
+            b.place_r(&SHELL, Mat::PAINT, at, x + s * 0.36, f + 0.43, 1., 1., 1., color, -s * PI / 2., 0., 0.);
+        }
+    }
+    let bar = |d: f64, x: f64, y: f64, w: f64, h: f64, l: f64| b.box_(Mat::STEEL, d, x, f + y, w, h, l, TUBE);
+    for s in [-1., 1.] {
+        bar(d, x + s * 0.36, 0.385, 0.05, 0.05, half * 2.);
+        bar(d, x + s * 0.1, 0.385, 0.05, 0.05, half * 2.);
+        for o in [-1., 1.] {
+            bar(d + o * (half - 0.22), x + s * 0.4, 0.19, 0.05, 0.38, 0.05);
+        }
+    }
+    bar(d, x, 0.93, 0.055, 0.055, half * 2.);
+    for o in [-1., 1.] {
+        bar(d + o * half, x, 0.66, 0.055, 0.55, 0.055);
+        bar(d + o * (half - 0.22), x, 0.04, 0.86, 0.05, 0.05);
+    }
+    b.face(Mat::SHADOW, d, x, f + 0.03, 1.7, half * 2. + 0.5, 0., 0xffffff, -PI / 2.);
+}
+
+/// Eight-sided prism of height 1 and corner radius 1, with flat faces. U runs
+/// once around the sides and V up. The underside is left out.
+fn prism(top: f64) -> Arc<Geometry> {
+    let at = |k: u32, r: f64| {
+        let t = (k as f64 + 0.5) * PI / 4.;
+        [r * js::sin(t), r * js::cos(t)]
+    };
+    let (mut p, mut uv, mut index) = (vec![], vec![], vec![]);
+    for k in 0..8 {
+        let n = 4 * k;
+        for (j, y, r) in [(k, -0.5, 1.), (k + 1, -0.5, 1.), (k + 1, 0.5, top), (k, 0.5, top)] {
+            let [x, z] = at(j, r);
+            p.extend([x, y, z]);
+            uv.extend([j as f64 / 8., y + 0.5]);
+        }
+        index.extend([n, n + 1, n + 2, n, n + 2, n + 3]);
+    }
+    let lid = 32;
+    for k in 0..8 {
+        let [x, z] = at(k, top);
+        p.extend([x, 0.5, z]);
+        uv.extend([0., 1.]);
+    }
+    for k in 1..7 {
+        index.extend([lid, lid + k, lid + k + 1]);
+    }
+    Arc::new(Geometry::from_lists(&index.iter().map(|&i: &u32| i as usize).collect::<Vec<_>>(), &p, None, Some(&uv), None).compute_vertex_normals().bound())
+}
+static EIGHT: LazyLock<Arc<Geometry>> = LazyLock::new(|| prism(1.));
+static TAPER: LazyLock<Arc<Geometry>> = LazyLock::new(|| prism(0.62));
+
+pub const STONE: Mat = mat("stone-post");
+pub const FAN: Mat = mat("slat-fan");
+pub const FRET: Mat = mat("post-fret");
+struct Installed<const KIND: u8>;
+/// Install the surfaces that the columns of one station need.
+pub fn seat_materials(kit: &Surfaces, seats: &Seats) {
+    if seats.octagon {
+        kit.memo.peek(|| {
+            stone_material(kit);
+            Installed::<0>
+        });
+    }
+    if seats.fan > 0. {
+        kit.memo.peek(|| {
+            fan_material(kit);
+            Installed::<1>
+        });
+    }
+    if !seats.fret.is_empty() {
+        kit.memo.peek(|| {
+            fret_material(kit);
+            Installed::<4>
+        });
+    }
+    match seats.spiral {
+        Some(Spiral::Steps) => {
+            kit.memo.peek(|| {
+                spiral_material(kit, "post-steps", 36, 16, false, |i, j| if (i + j) % 18 < 1 { "#b9764e" } else { "#d6d7a2" });
+                Installed::<2>
+            });
+        }
+        Some(Spiral::Bands) => {
+            kit.memo.peek(|| {
+                spiral_material(kit, "post-bands", 48, 20, true, |i, j| if (i + j * 2) % 12 < 6 { "#7d7973" } else { "#cbc8c1" });
+                Installed::<3>
+            });
+        }
+        None => {}
+    }
+}
+/// One sheet goes once around the column and from its foot to its head.
+/// Daehwa: yellow-green tiles with brown ones in steps. Express Bus Terminal:
+/// grey bands of narrow stone, where every other upright row starts half a
+/// stone higher. Tile sizes are estimates.
+fn spiral_material(kit: &Surfaces, name: &str, columns: u32, rows: u32, bonded: bool, tone: impl Fn(u32, u32) -> &'static str) {
+    let map = canvas_map(columns as f64 * 16., rows as f64 * 32., |c, w, h| {
+        c.set_fill_style(css("#55534c"));
+        c.fill_rect(0., 0., w, h);
+        // The top row of the canvas is the head of the column.
+        for i in 0..columns {
+            for j in 0..rows {
+                c.set_fill_style(css(tone(i, j)));
+                let (x, y) = (i as f64 * 16., h - (j + 1) as f64 * 32.);
+                c.fill_rect(x + 1., y + 1., 14., 30.);
+                if !bonded || i % 2 == 0 {
+                    continue;
+                }
+                c.set_fill_style(css("#55534c"));
+                c.fill_rect(x, y - 16., 16., 32.);
+                c.set_fill_style(css(tone(i + 1, j)));
+                c.fill_rect(x + 1., y - 15., 14., 30.);
+                if j == 0 {
+                    c.set_fill_style(css(tone(i + 1, 11)));
+                    c.fill_rect(x + 1., h - 15., 14., 15.);
+                }
+            }
+        }
+    });
+    kit.set(name, Material { map: Some(Arc::new(map)), roughness: 0.34, ..Material::standard() });
+}
+/// Dongguk University: a meander in light relief on the brown tiles.
+fn fret_material(kit: &Surfaces) {
+    let map = canvas_map(1536., 128., |c, w, h| {
+        c.set_fill_style(css("#8a7862"));
+        c.fill_rect(0., 0., w, h);
+        c.set_stroke_style(css("#3b3029"));
+        c.set_line_width(2.);
+        let stroke = |x: f64, points: &[[f64; 2]]| {
+            c.begin_path();
+            c.move_to(x + points[0][0], points[0][1]);
+            for [u, v] in &points[1..] {
+                c.line_to(x + u, *v);
+            }
+            c.stroke();
+        };
+        for x in js::upto(0., w, 24.) {
+            stroke(x, &[[0., 0.], [0., h]]);
+        }
+        c.set_stroke_style(css("#ffffff"));
+        c.set_line_width(11.);
+        c.set_line_join(Join::Miter);
+        for x in js::upto(0., w, 192.) {
+            stroke(x, &[[0., 118.], [70., 118.], [70., 42.], [28., 42.], [28., 78.]]);
+            stroke(x, &[[0., 10.], [112., 10.], [112., 118.], [192., 118.]]);
+            stroke(x, &[[112., 42.], [166., 42.], [166., 82.]]);
+            stroke(x, &[[112., 10.], [192., 10.]]);
+        }
+    });
+    kit.set("post-fret", Material { map: Some(Arc::new(map)), roughness: 0.5, ..Material::standard() });
+}
+/// Hansung University: aluminium slats spread around every column under the
+/// open ceiling void, tied by three hoops.
+fn fan_material(kit: &Surfaces) {
+    let map = canvas_map(512., 512., |c, w, _| {
+        let m = w / 2.;
+        c.clear_rect(0., 0., w, w);
+        c.set_fill_style(css("#4b453d"));
+        c.begin_path();
+        c.arc(m, m, m - 2., 0., PI * 2.);
+        c.fill();
+        c.set_stroke_style(css("#d6cfbf"));
+        for k in 0..48 {
+            let t = PI * 2. * k as f64 / 48.;
+            // Slats keep their width, so the dark gaps open outwards.
+            c.set_line_width(11.);
+            c.begin_path();
+            c.move_to(m + 80. * js::cos(t), m + 80. * js::sin(t));
+            c.line_to(m + (m - 6.) * js::cos(t), m + (m - 6.) * js::sin(t));
+            c.stroke();
+        }
+        c.set_stroke_style(css("#e4dfd2"));
+        c.set_line_width(7.);
+        for r in [104., 178., m - 7.] {
+            c.begin_path();
+            c.arc(m, m, r, 0., PI * 2.);
+            c.stroke();
+        }
+    });
+    kit.set("slat-fan", Material { map: Some(Arc::new(map)), alpha_test: 0.5, roughness: 0.6, ..Material::standard() });
+}
+/// One dressed block to a face and eleven courses to a column.
+fn stone_material(kit: &Surfaces) {
+    let mut map = canvas_map(256., 128., |c, w, h| {
+        c.set_fill_style(css("#3f3d3a"));
+        c.fill_rect(0., 0., w, h);
+        c.set_fill_style(css("#d9d8d4"));
+        c.fill_rect(5., 4., w - 10., h - 8.);
+        let rng = random(327.);
+        let grain = ["#4443", "#fff3"].map(css);
+        for n in 0..1500 {
+            c.set_fill_style(grain[n % 2]);
+            let (x, y) = (5. + rng.next() * (w - 14.), 4. + rng.next() * (h - 11.));
+            c.fill_rect(x, y, 2.5, 2.5);
+        }
+    })
+    .repeating();
+    map.repeat = v2(8., 11.);
+    kit.set("stone-post", Material { map: Some(Arc::new(map)), roughness: 0.62, ..Material::standard() });
+}
+pub const STONE_RADIUS: f64 = 0.51;
+/// Gyeongbokgung: eight-sided stone column below a wide cream board.
+pub fn stone_column(b: &Batch, d: f64, x: f64, f: f64, top: f64, color: u32) {
+    let r = STONE_RADIUS / js::cos(PI / 8.);
+    b.place(&EIGHT, STONE, d, x, (f + top) / 2., r, top - f, r, color);
+    b.place(&EIGHT, Mat::STEEL, d, x, f + 0.045, r + 0.012, 0.09, r + 0.012, 0xa9a79f);
+    b.box_(Mat::PAINT, d, x, top - 0.07, 1.5, 0.1, 1.5, 0xcdc9ae);
+}
+/// Gyeongbokgung: eight-sided stone seat with a timber rim and backrest.
+pub fn octagon_bench(b: &Batch, d: f64, x: f64, f: f64) {
+    let ring = |shape: &Arc<Geometry>, key: Mat, y: f64, r: f64, h: f64, c: u32| b.place(shape, key, d, x, f + y, r, h, r, c);
+    ring(&EIGHT, Mat::STEEL, 0.04, 0.86, 0.08, 0x9b9d9e);
+    ring(&EIGHT, Mat::BASE, 0.22, 0.84, 0.28, 0xd9d5ca);
+    ring(&EIGHT, Mat::PAINT, 0.4, 1.06, 0.08, 0x6b3123);
+    ring(&EIGHT, Mat::BASE, 0.442, 0.84, 0.012, 0xd9cfb8);
+    ring(&TAPER, Mat::PAINT, 0.66, 0.46, 0.42, 0x6b3123);
+    b.pole(Mat::STEEL, d, x, f + 1.5, 0.035, 1.3, 0xb9bcbd);
+}
+
+/// Stations of lines 3 and 4 whose benches are plain timber slabs without a
+/// back, by colour. Read from the platform photographs.
+pub fn slab_seat(route: &str, id: &str) -> Option<u32> {
+    Some(match station_key(route, id) {
+        ("K3", "311" | "317") => 0xc08a4c,
+        ("K3", "315") => 0x8a4a34,
+        ("K3", "316") => 0x8d4630,
+        ("K3", "343") => 0x9a7a4e,
+        ("K4", "406") => 0xa8794f,
+        ("K4", "409") => 0x7d4a34,
+        ("K4", "415") => 0x9a7446,
+        ("K4", "437" | "441") => 0xb98a55,
+        ("K4", "438") => 0xb87f45,
+        ("K4", "453") => 0xb9552f,
+        ("K4", "456") => 0x9a5a3a,
+        _ => return None,
+    })
+}

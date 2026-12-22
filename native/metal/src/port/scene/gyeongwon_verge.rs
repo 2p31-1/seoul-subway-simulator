@@ -33,8 +33,10 @@ struct Verge {
     offset: Option<f64>,
     wall: Option<Wall>,
     dense: bool,
+    wood: bool,
+    meadow: bool,
 }
-const STRIP: Verge = Verge { code: "", start: 0., end: 0., side: 0., offset: None, wall: None, dense: false };
+const STRIP: Verge = Verge { code: "", start: 0., end: 0., side: 0., offset: None, wall: None, dense: false, wood: false, meadow: false };
 /// The terrain at the line, when the world supplies it.
 struct Land(Option<Arc<VergeLand>>);
 impl Land {
@@ -60,7 +62,7 @@ const STRIPS: &[Verge] = &[
     Verge { code: "K111", start: -987., end: -184., side: -1., dense: true, ..STRIP },
     Verge { code: "K111", start: 113., end: 702., side: -1., dense: true, ..STRIP },
     Verge { code: "K111", start: 119., end: 259., side: 1., wall: Some(Wall::Light), ..STRIP },
-    Verge { code: "K111", start: 264., end: 695., side: 1., dense: true, ..STRIP },
+    Verge { code: "K111", start: 264., end: 695., side: 1., dense: true, wood: true, ..STRIP },
     Verge { code: "K112", start: -681., end: -454., side: -1., ..STRIP },
     Verge { code: "K112", start: -416., end: -270., side: -1., ..STRIP },
     Verge { code: "K112", start: -681., end: -577., side: 1., offset: Some(WORK_FENCE), wall: Some(Wall::Screen), ..STRIP },
@@ -74,6 +76,7 @@ const STRIPS: &[Verge] = &[
     Verge { code: "K112", start: 925., end: 1141., side: 1., ..STRIP },
     Verge { code: "K113", start: -1072., end: -132., side: 1., dense: true, ..STRIP },
     Verge { code: "K113", start: -911., end: -174., side: -1., ..STRIP },
+    Verge { code: "K114", start: 800., end: 1400., side: 1., meadow: true, dense: true, ..STRIP },
     Verge { code: "K115", start: 178., end: 705., side: 1., wall: Some(Wall::Stripe), dense: true, ..STRIP },
     Verge { code: "K115", start: 176., end: 667., side: -1., dense: true, ..STRIP },
 ];
@@ -326,6 +329,23 @@ fn vegetation(b: &Batch, st: &Platform, strip: &Verge, a: f64, z: f64) {
         }
         if thick && rng.next() < 0.48 {
             plant(8.08 + rng.next() * 2.55, 2.77 + rng.next() * 3.63, 3.23 + rng.next() * 3.43, false);
+        }
+        // Window view of the stretch past Ichon: the crowns close up and hide
+        // the buildings behind.
+        if strip.wood {
+            if n % 3. == 0. {
+                plant(8.6 + rng.next() * 2., 6.4 + rng.next() * 3., 5.2 + rng.next() * 2.4, true);
+            }
+            if n % 4. == 0. {
+                plant(12. + rng.next() * 3., 9. + rng.next() * 4., 6.4 + rng.next() * 2.6, true);
+            }
+        }
+        // Tall grass with white umbels between Oksu and Eungbong.
+        if strip.meadow {
+            for k in [0., 1., 2.] {
+                let o = 3.4 + rng.next() * 4.4;
+                grass_clump(b, d + 0.3 * k, outer(d) + sign * o, -0.7, 0.75 + rng.next() * 0.7, &rng);
+            }
         }
         if thick && n % 6. == 0. {
             plant(12.44 + rng.next() * 3.16, 6.72 + rng.next() * 4.33, 4.78 + rng.next() * 3.16, true);

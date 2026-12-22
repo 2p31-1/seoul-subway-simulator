@@ -7,6 +7,7 @@ import {smoothstep} from '../lines.ts'
 import type {Cover} from '../seoul/cover.ts'
 import {ttukseomGround,ttukseomPark} from './ttukseom.ts'
 import {oksuPath} from './oksu-bank.ts'
+import {inIrisGarden} from './stations/iris-garden-map.ts'
 
 type XY=[number,number]
 type Channel={banks:XY[][][],surface:XY[][][]}
@@ -185,6 +186,8 @@ export function riverCover(_c:Course,tiles:Cover){
     // ridges across the steps and paths without disturbing the water mask.
     clearLand(tiles,out,shore,[7144,3640,8360,4266],3,ttukseomPark)
     clearLand(tiles,out,shore,[4104,1688,5144,2496],3,oksuPath)
+    // The Iris Garden at Dobongsan is a park with its own walks and trees.
+    for(const type of [2,3,4])clearLand(tiles,out,shore,[6056,-13848,6296,-13544],type,inIrisGarden)
     // The slanting north bank of Nodeulseom leaves isolated water pixels
     // beyond the 24 m scanline margin. Keep the mapped channel intact.
     clearLand(tiles,out,shore,[-2040,5208,-1368,5544],1,(x,z)=>!hanWater(x,z))

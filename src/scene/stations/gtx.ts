@@ -1,0 +1,34 @@
+import type {Fit} from './fitout.ts'
+
+// GTX-A platforms. docs/seoul-gtx-platforms.md lists the photographs. The
+// northern section of 2024 has one unbroken line of light over the doors,
+// timber slats in front of the stairs and orange fire cabinets. The southern
+// section shares pale stone panels, and Guseong is lined with ribbed steel.
+const north:Fit={
+  floor:0xcbc8c2,pads:true,wall:0xcfcac3,panel:[1.5,.74],joint:0x4d4b49,skirt:.1,dado:[.74,0x9b9792],roof:3.36,ceiling:0xd9d9d6,
+  lining:[0xeceae7,true],row:true,lights:[[-1.2,'cross',4.8]],wells:20,timber:0x9c6236,cabinet:0xe06420,
+  bench:[0x54575a,0x3d4043]
+}
+const south:Fit={
+  floor:0xcac7c1,pads:true,wall:0xd9d3c9,panel:[1.4,.74],joint:0x5a5754,skirt:.16,roof:3.3,ceiling:0xdcdcd9,
+  lining:[0xeeecea,true],lights:[[1.45,'spot',2.4],[2.6,'along',2.4]],wells:20,bench:[0x8a4a2f,0x4b4e52]
+}
+// Columns between the platform tracks and the passing tracks.
+const median={form:'slab' as const,length:1,pitch:3.2,color:0x8f8f8b}
+export const gtx:Record<string,Fit>={
+  X101:north,
+  X102:north,
+  X103:north,
+  X105:north,
+  // Seoul Station: polished stone, two more rows of light over the queue.
+  X106:{...north,floor:0xc4c1ba,lights:[[2.6,'cross',2.4],[-1.2,'cross',4.8]]},
+  // Suseo: one island shared by both directions, broad pale columns.
+  X108:{...south,lights:[[1.45,'spot',2.4],[2.7,'cross',2.4]],columns:{r:.62,pitch:9.6,color:0xdedbd4,base:0x6a6865,style:'rings',bare:true}},
+  X109:south,
+  // Guseong: ribbed steel walls over a black floor.
+  X110:{...south,median,floor:0x45474a,wall:0xb9bcbe,ribbed:true,lights:[[1.45,'spot',2.4],[2.6,'cross',2.4]]},
+  // Dongtan: broad grey columns before the wall, with upright stripes in green,
+  // pink or blue by section, and grey stone behind them.
+  X111:{...south,median,floor:0xb7b5b0,wall:0xbdb5ac,ceiling:0xc6c5c2,row:true,lights:[[1.45,'spot',4.8],[2.4,'cross',3.2]],
+    columns:{r:.92,pitch:9.6,u:4.35,color:0x9d948c,base:0x8d8b87,style:'rings',bare:true,slats:[1.95,.95,[0x9dc05a,0xc78fb0,0x8fa9c4]]}}
+}

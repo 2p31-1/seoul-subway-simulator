@@ -5,11 +5,13 @@ import {cheongdamRoad} from './cheongdam.ts'
 import {banghwaDeck} from './magok.ts'
 import {metroDeckLevel} from './seoul-bridges.ts'
 import {donghoApproach,hallimLevel,hanDeckFloor} from './han-crossings.ts'
+import {gyeyangOverpass} from './arex-road.ts'
 import {gyeongwonOverpass} from './gyeongwon-road.ts'
 import {oksuRoadLevel} from './oksu-bank.ts'
 import {ttukseomRoadLevel} from './ttukseom.ts'
 import {campusLinks} from './campus.ts'
 import {surveyRoads} from './road-survey.ts'
+import {tealDepth,tealSpan} from './teal-overpass.ts'
 
 // The DEM is coarser than a carriageway. Account for the high side of a
 // hillside and river-bank cuts. Use an isotropic sample at shared nodes so
@@ -130,7 +132,7 @@ export class RoadGrade{
       return y
     }
     const a=initialLevel(first,0,x,z),b=initialLevel(last,1,u,v)
-    const gw=gyeongwonOverpass(c,r)
+    const gyeyang=gyeyangOverpass(c,r),gw=gyeyang||gyeongwonOverpass(c,r)
     const overpass=!!bridge&&(deck===2||gw)
     if(roof!==-Infinity){
       // The wide street and its side roads east of Sinnae run over a
@@ -151,12 +153,12 @@ export class RoadGrade{
         last.fixed=Math.max(last.fixed??-Infinity,top)
         first.cap=first.fixed
         last.cap=last.fixed
-      }else if(!gw&&roof>=Math.max(a,b)+(bridge&&!overpass&&!upper?level?10.5:5.5:9.1)){
+      }else if(!gw&&!tealSpan(r)&&roof>=Math.max(a,b)+(bridge&&!overpass&&!upper?level?10.5:5.5:9.1)){
         // A road under a viaduct must not be promoted onto the tracks.
         first.cap=Math.min(first.cap,roof-9.1)
         last.cap=Math.min(last.cap,roof-9.1)
       }else if(bridge||Math.min(a,b)>=roof){
-        const floor=roof+(overpass||upper?1.88:.86)
+        const floor=roof+(gyeyang?4.2:overpass||upper?1.88:tealSpan(r)?tealDepth:.86)
         first.floor=Math.max(first.floor,floor)
         last.floor=Math.max(last.floor,floor)
         if(level&&bridge)first.over=last.over=true
