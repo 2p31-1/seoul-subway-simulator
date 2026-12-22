@@ -1,0 +1,214 @@
+//! src/scene/stations/arex-parts.ts
+use crate::course::{Course, Platform};
+use crate::geom::color;
+use crate::js;
+use crate::material::{Mat, Material};
+use crate::scene::airport_stations::DAYLIGHT;
+use crate::scene::geometry::*;
+use crate::scene::nine_signs::SignKey;
+use crate::scene::open_station::Apron;
+use crate::scene::signs::Signs;
+
+#[derive(Clone, Copy)]
+pub struct Shed<'a> {
+    pub b: &'a Batch,
+    pub st: &'a Platform,
+    pub aprons: &'a [Apron],
+    pub labels: &'a Signs,
+    pub a: f64,
+    pub z: f64,
+    pub f: f64,
+    pub gap: f64,
+    pub anchor: Option<f64>,
+}
+
+// Lateral offsets of the station models are given for the airport-bound
+// course. The return course sees the same buildings from the other end.
+pub fn along(s: &Shed, t: f64) -> f64 {
+    s.st.d + t * s.b.course.dir
+}
+pub fn across(s: &Shed, q: f64) -> f64 {
+    if s.b.course.dir > 0. { q } else { s.anchor.unwrap_or(s.gap) - q }
+}
+
+/// A straight member in the cross-section, with its depth kept vertical.
+#[allow(clippy::too_many_arguments)]
+pub fn beam(b: &Batch, key: Mat, d: f64, x: f64, y: f64, xx: f64, yy: f64, depth: f64, length: f64, color: u32) {
+    let turn = if xx == x { HALF } else { js::atan((yy - y) / (xx - x)) };
+    b.box_r(key, d, (x + xx) / 2., (y + yy) / 2., js::hypot(&[xx - x, yy - y]), depth, length, color, 0., 0., turn);
+}
+
+/// Door centres of the train standing at the stopping mark.
+fn doorways(c: &Course, st: &Platform) -> Vec<f64> {
+    let train = &c.line.train;
+    let mut out = vec![];
+    for i in js::range(0., train.count) {
+        out.extend(train.doors.iter().map(|dz| st.d + c.half_train - (i + 0.5) * train.length - dz));
+    }
+    js::sort_by(&mut out, |a, b| a - b);
+    out
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn post(b: &Batch, d: f64, x: f64, f: f64, top: f64, r: f64, color: u32, foot: u32, plinth: f64) {
+    b.pole(Mat::PAINT, d, x, (f + top) / 2., r, top - f, color);
+    b.pole(Mat::PAINT, d, x, f + plinth / 2., r + 0.012, plinth, foot);
+    b.face(Mat::SHADOW, d, x, f + 0.03, r * 7., r * 9., 0., 0xffffff, -HALF);
+}
+
+/// Granite blocks with a timber top stand in a row, one to a seat.
+pub fn stools(b: &Batch, d: f64, x: f64, f: f64, count: f64, wood: u32) {
+    for i in js::range(0., count) {
+        let at = d + (i - (count - 1.) / 2.) * 1.02;
+        b.box_(Mat::BASE, at, x, f + 0.2, 0.42, 0.4, 0.5, 0xc3c1bb);
+        b.box_(Mat::PAINT, at, x, f + 0.425, 0.46, 0.05, 0.54, wood);
+    }
+}
+
+/// A board across the platform, read from both ends.
+#[allow(clippy::too_many_arguments)]
+pub fn cross_board(b: &Batch, key: SignKey, d: f64, x: f64, y: f64, w: f64, h: f64, roof: f64) {
+    b.box_(Mat::PAINT, d, x, y, w + 0.09, h + 0.08, 0.15, 0x22262b);
+    for s in [-1., 1.] {
+        b.face(key, d + s * 0.081, x, y, w, h, if s > 0. { PI } else { 0. }, WHITE, 0.);
+        b.box_(Mat::STEEL, d, x + s * w * 0.36, (roof + y) / 2., 0.036, roof - y, 0.036, 0x33383c);
+    }
+}
+/// The station name between two hangers, read from either platform edge.
+pub fn name_board(b: &Batch, labels: &Signs, st: &Platform, d: f64, x: f64, y: f64, roof: f64) {
+    b.box_(Mat::PAINT, d, x, y, 0.13, 0.7, 3.05, 0x1f2327);
+    for s in [-1., 1.] {
+        b.face(labels.name_for(s == st.side), d, x + s * 0.072, y, 2.96, 0.62, s * HALF, WHITE, 0.);
+        b.box_(Mat::STEEL, d + s * 1.1, x, (roof + y) / 2., 0.036, roof - y, 0.036, 0x33383c);
+    }
+}
+
+pub fn ends(s: &Shed) {
+    let &Shed { b, a, z, f, .. } = s;
+    for &Apron { left, right, .. } in s.aprons {
+        let w = right - left;
+        let m = (left + right) / 2.;
+        for end in [a, z] {
+            b.box_(Mat::BASE, end, m, (f - 0.51) / 2., w, f + 0.51, 0.16, 0x777875);
+            b.box_(Mat::BASE, end, m, f - 0.085, w, 0.161, 0.18, 0xc9ccc8);
+            for h in [0.42, 0.8, 1.18] {
+                b.box_(Mat::STEEL, end, m, f + h, w, 0.04, 0.04, 0xb4babc);
+            }
+            let n = js::ceil(w / 1.4);
+            for j in js::range_to(0., n) {
+                b.box_(Mat::STEEL, end, left + 0.043 + j * (w - 0.086) / n, f + 0.6, 0.05, 1.2, 0.05, 0xa2a8aa);
+            }
+        }
+    }
+}
+
+/// Warning tiles in front of the screen doors, and dark bands in the floor.
+pub fn paving(s: &Shed, bands: f64, color: u32) {
+    let &Shed { b, a, z, f, .. } = s;
+    let doors = doorways(&b.course, s.st);
+    for &Apron { left, right, fence } in s.aprons {
+        for side in [-1., 1.] {
+            if fence == side {
+                continue;
+            }
+            let x = (if side < 0. { left } else { right }) - side * 0.72;
+            for d in &doors {
+                b.sweep(Mat::BUMPS, d - 0.6, d + 0.6, &[P(x - 0.3, f + 0.014), P(x + 0.3, f + 0.014)], 0xffffff, 0.3, 2.);
+            }
+        }
+        // Unseo has a guide strip along the doors (photos 412 and 46909).
+        if s.st.stop.code == "A08" {
+            for side in [-1., 1.].into_iter().filter(|side| fence != *side) {
+                let x = (if side < 0. { left } else { right }) - side * 1.95;
+                b.sweep(Mat::RIBS, a, z, &[P(x - 0.15, f + 0.012), P(x + 0.15, f + 0.012)], 0xffffff, 0.3, 3.2);
+            }
+        }
+        if bands == 0. {
+            continue;
+        }
+        let w = right - left - 2. * 0.95;
+        for d in js::upto(a + bands / 2., z, bands) {
+            b.box_(Mat::BASE, d, (left + right) / 2., f + 0.004, w, 0.012, 0.42, color);
+        }
+    }
+}
+
+/// Paired luminaires on either side of a column.
+pub fn lamps(b: &Batch, d: f64, x: f64, y: f64, reach: f64) {
+    for s in [-1., 1.] {
+        b.box_(Mat::STEEL, d, x + s * reach / 2., y + 0.09, reach, 0.05, 0.07, 0xb7bec1);
+        b.pole(Mat::PAINT, d, x + s * reach, y + 0.05, 0.17, 0.12, 0xc6cccf);
+        b.pole(Mat::LAMP, d, x + s * reach, y - 0.03, 0.15, 0.04, 0xf3f7fb);
+    }
+}
+
+pub type Point = [f64; 2];
+/// Points of a barrel roof, from the left springing to the right one.
+pub fn barrel(centre: f64, r: f64, base: f64, rise: f64, power: f64, n: f64) -> Vec<Point> {
+    let at = |i: f64| {
+        let t = PI * (1. - i / n);
+        let x = js::cos(t);
+        let y = js::sin(t);
+        [centre + r * js::sign(x) * js::pow(js::abs(x), 2. / power), base + rise * js::pow(js::max(0., y), 2. / power)]
+    };
+    js::range_to(0., n).map(at).collect()
+}
+/// Height of a barrel at one offset from its centre line.
+pub fn barrel_height(x: f64, r: f64, base: f64, rise: f64, power: f64) -> f64 {
+    base + rise * js::pow(js::max(0., 1. - js::pow(js::abs(x / r), power)), 1. / power)
+}
+
+/// A point `drop` metres inside the skin, towards `mid`.
+fn inside([x, y]: Point, mid: Point, drop: f64) -> Point {
+    let l = js::or(js::hypot(&[mid[0] - x, mid[1] - y]), 1.);
+    [x + (mid[0] - x) * drop / l, y + (mid[1] - y) * drop / l]
+}
+/// One bay of a roof. Skylights leave theirs open.
+pub enum Skin {
+    Glass(u32),
+    Solid { outer: u32, inner: u32 },
+}
+/// The underside of a roof only receives the brown light from the ground.
+/// Cool the lining and raise it to the grey of the photographs.
+fn cool(c: u32) -> u32 {
+    let scale = |v: u32, k: f64| js::round(v as f64 * k) as u32;
+    scale(c >> 16, 0.82) << 16 | scale(c >> 8 & 255, 0.935) << 8 | c & 255
+}
+pub const LINING_LIGHT: f64 = 3.4;
+/// Panels between the ribs. The lining hangs just inside the weather skin.
+pub fn shell(b: &Batch, [a, z]: [f64; 2], points: &[Point], skin: impl Fn(f64) -> Option<Skin>, mid: Point, light: f64) {
+    for (i, pair) in points.windows(2).enumerate() {
+        let (p, q) = (pair[0], pair[1]);
+        let line = [P(p[0], p[1]), P(q[0], q[1])];
+        match skin(i as f64) {
+            None => {}
+            Some(Skin::Glass(color)) => b.sweep(Mat::GLASS, a, z, &line, color, 1., 3.2),
+            Some(Skin::Solid { outer, inner }) => {
+                b.sweep(Mat::BASE, a, z, &line, outer, 1., 3.2);
+                let lining = [q, p].map(|p| inside(p, mid, 0.06)).map(|[x, y]| P3(x, y, light));
+                b.sweep(Mat::BASE, a, z, &lining, cool(inner), 1., 3.2);
+            }
+        }
+    }
+}
+/// Milky polycarbonate between the ribs. The airport stations change this
+/// light with the hour, and only instances share their material.
+pub fn skylight(b: &Batch, a: f64, z: f64, p: Point, q: Point, n: f64) {
+    if !b.kit.has(DAYLIGHT) {
+        b.kit.set("arex-skylight", Material { color: color(0xc5e7ff), ..Material::basic() });
+    }
+    let l = (z - a) / n;
+    for i in js::range(0., n) {
+        beam(b, DAYLIGHT, a + (i + 0.5) * l, p[0], p[1], q[0], q[1], 0.03, l - 0.09, 0xf6f0e4);
+    }
+}
+/// One rib that follows the same points, drop metres inside the skin.
+pub fn rib(b: &Batch, d: f64, points: &[Point], mid: Point, drop: f64, r: f64, color: u32) {
+    let at = |p: Point| {
+        let [x, y] = inside(p, mid, drop);
+        b.coord(d, x, y)
+    };
+    for pair in points.windows(2) {
+        b.rod(Mat::PAINT, at(pair[0]), at(pair[1]), r, color, if r < 0.13 { 2. * r } else { 0. });
+    }
+}
