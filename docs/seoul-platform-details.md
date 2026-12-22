@@ -28,8 +28,9 @@
 | K1·K1S | 101 | 동두천 | 보산 방면 (+) | 보산 쪽 표지 위 황갈색 격자 보와 골판 | [골조·천장](https://commons.wikimedia.org/wiki/File:Dongducheon-GW-Y.JPG) |
 | K1·K1S | 101 | 동두천 | 소요산 방면 (−) | 3번 승강장의 소요산 방면 표지와 선로 위 육교가 보인다. 옛 사진의 지붕 아랫면은 짙은 회갈색이다. | [천장](https://commons.wikimedia.org/wiki/File:Dongducheon_Station_Platform.jpg) |
 | K1·K1S | 102 | 보산 | 공통부 | 선로 건너편 안전문 위쪽의 연속 창과 금속 보 사이에 짙은 베이지색 골판 천장이 보인다. | [천장](https://www.youtube.com/watch?v=qFa0jgVU304&t=0s) |
+| K1·K1S | 103 | 동두천중앙 | 공통부 | 채광창 옆 갈색 골판 천장을 확인했다. 색은 사진 추정이다. | [천장](https://m.blog.naver.com/qkrtmdwns0x/222704799971) |
 | K1·K1S | 103 | 동두천중앙 | 지행 방면 (+) | 오른쪽 안전문 지행 화살표, 흰 각주 아래 짧은 회색 철제 덮개, 계단실 아래 흰 타일을 확인했다. | [기둥 하단·하단 높이·벽](https://m.blog.naver.com/qkrtmdwns0x/222704799971) |
-| K1·K1S | 104 | 지행 | 공통부 | 지행 승강장 위 흰 채광창과 도리 사이의 회색 경사진 천장을 확인했다. | [천장](https://commons.wikimedia.org/wiki/File:Jihaeng_Station_Platforms.JPG) |
+| K1·K1S | 104 | 지행 | 공통부 | 지행 승강장 위 흰 채광창과 도리 사이의 회색 경사진 천장과 칠이 벗겨진 청록 보를 확인했다. | [천장](https://commons.wikimedia.org/wiki/File:Jihaeng_Station_Platforms.JPG), [골조](https://m.blog.naver.com/qkrtmdwns0x/222704803714) |
 | K1·K1S | 104 | 지행 | 덕정 방면 (+) | 인천행 양쪽 안내판 사이 흰 원주와 상부 회백색 보 | [기둥색·골조](https://m.blog.naver.com/qkrtmdwns0x/222704803714) |
 | K1·K1S | 105 | 덕정 | 덕계 방면 (+) | 안전문 위 덕계 방향 왼쪽 화살표. 매점 옆 기둥 위에 연한 보와 어두운 회색 천장이 보인다. | [천장](https://commons.wikimedia.org/wiki/File:20210626_%EB%8D%95%EC%A0%95%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | K1·K1S | 106 | 덕계 | 양주 방면 (+) | 안전문 위 양주 방향 왼쪽 화살표. 계단 옆에 연회색의 각진 지주와 어두운 굽이 보인다. | [단면·기둥색·기둥 하단·하단 높이](https://commons.wikimedia.org/wiki/File:Deokgye-pf.png) |
@@ -89,7 +90,7 @@
 | K1·K1S·K1D | 138 | 신길 | 공통부 | 푸른 지붕과 양쪽 안전문 사이 옥색 각주에 짧은 검은 받침이 있다. | [하단 높이](https://commons.wikimedia.org/wiki/File:20230711_%EC%8B%A0%EA%B8%B8%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | K1·K1S·K1D | 139 | 영등포 | 신도림 방면 (+) | 2번 신창·천안·인천 방면 안내판 아래 청록색 원주에 적색 띠와 검은색 발판, 나무 좌석이 보인다. | [단면·기둥색·띠·기둥 하단·하단 높이·의자·골조](https://commons.wikimedia.org/wiki/File:20260703_%EC%98%81%EB%93%B1%ED%8F%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | K1·K1S·K1D·K1G | 139 | 영등포 | 공통부 | 역사 바깥쪽으로 이어지는 지붕의 황회색 금속판과 골조가 보인다. | [천장](https://commons.wikimedia.org/wiki/File:202403_L1_Platforms_at_Yeongdeungpo_Station.jpg) |
-| K1·K1S·K1D·K1G | 140 | 신도림 | 공통부 | 1호선 신도림 승강장 줄무늬 타일 바닥과 안전문 위 채광대, 어두운 회색 천장 골조가 보인다. | [천장](https://commons.wikimedia.org/wiki/File:20260815_1%ED%98%B8%EC%84%A0_%EC%8B%A0%EB%8F%84%EB%A6%BC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| K1·K1S·K1D·K1G | 140 | 신도림 | 공통부 | 안전문 위로 드러난 청록 입체 트러스와 채광대가 보인다. 역광 사진이라 색은 [2023년 사진](https://commons.wikimedia.org/wiki/File:Sindorim_Station_%28Seoul_Subway_Line_1%29_20230430_003.jpg)에서 읽었다. | [천장](https://commons.wikimedia.org/wiki/File:20260815_1%ED%98%B8%EC%84%A0_%EC%8B%A0%EB%8F%84%EB%A6%BC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | K1·K1D·K1G | 141 | 구로 | 공통부 | 승강장 초록 철골 기둥 밑의 콘크리트 덮개는 바닥에서 무릎 정도 높이다. | [하단 높이·천장](https://commons.wikimedia.org/wiki/File:141_Guro_Platform_4_and_5.JPG) |
 | K1 | 142 | 구일 | 공통부 | 구일역 고가 승강장 난간 옆 청록색 기둥 뒤로 녹색 개별 좌석이 보인다. | [의자](https://commons.wikimedia.org/wiki/File:Korail_guil_station_platform_1st_floor.jpg) |
 | K1 | 142 | 구일 | 구로 방면 (−) | 연천·서울역·구로 표지 위로 회색 강재 사이에 파란 골판 천장이 보인다. | [천장·골조](https://m.blog.naver.com/qkrtmdwns0x/224372815649) |

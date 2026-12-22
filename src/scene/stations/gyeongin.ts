@@ -207,12 +207,25 @@ function hangar(b:Batch,a:number,z:number,lo:number,hi:number,form:Form,look:Fin
 }
 
 // Clad columns read against the 2.1 m doors: Nogyang (#20624, #29673),
-// Dobongsan (#783) and Namyeong (#29400, #26715).
-const girth:Record<string,number>={'108':.36,'113':.32,'134':.3}
+// Dobongsan (#783), Namyeong (#29400, #26715) and Jihaeng (#4609).
+const girth:Record<string,number>={'104':.31,'108':.36,'113':.32,'134':.3}
+
+// Jihaeng (#4609): the round column opens into a wide funnel under the frames.
+function funnel(b:Batch,d:number,x:number,low:number,high:number,r:number,wide:number,color:number){
+  const n=16,at=(j:number,k:number,y:number)=>b.coord(d+k*Math.cos(j/n*2*Math.PI),x+k*Math.sin(j/n*2*Math.PI),y)
+  for(let j=0;j<n;j++){
+    b.quad('paint',at(j,r,low),at(j+1,r,low),at(j+1,wide,high),at(j,wide,high),color)
+    b.quad('paint',at(j,wide,high),at(j+1,wide,high),at(j+1,wide,high+.34),at(j,wide,high+.34),color)
+  }
+}
 
 export function post(b:Batch,d:number,x:number,f:number,top:number,look:Finish,labels:Labels,flat:number){
   const round=look.round===true,paint=look.postColor??0x8fa8a2,base=look.base??0x2b2f31
-  const r=girth[b.course.nearest(d).stop.code]??(round?.165:.15),foot=look.baseHeight??.24
+  const code=b.course.nearest(d).stop.code,r=girth[code]??(round?.165:.15),foot=look.baseHeight??.24
+  if(code==='104'){
+    funnel(b,d,x,f+3.55,f+4.35,r,.8,paint)
+    b.box('paint',d,x,f+4.86,4.8,.34,.3,0x86a99c)
+  }
   if(round){
     b.pole('paint',d,x,(f+top)/2,r,top-f,paint)
     b.pole('steel',d,x,f+foot/2,r+.02,foot,base)
