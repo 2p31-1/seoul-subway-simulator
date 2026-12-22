@@ -4,6 +4,7 @@ import db from '../public/data/seoul.json' with {type:'json'}
 import {departure} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
 import {Station} from '../src/scene/station.ts'
+import {uiOpening} from '../src/scene/stations/ui-gates.ts'
 import {hallHoles} from '../src/scene/concourse.ts'
 import {platformExits} from '../src/scene/platform-access.ts'
 
@@ -62,4 +63,23 @@ test('Plain flights of four more Ui stations reach their hall, and gates at plat
       assert.ok(holes.every(([l,r])=>x+w/2<l||x-w/2>r),code)
   }
   for(const code of ['S111','S112','S113','S114','S120'])assert.equal(build(code,1).hall,undefined,code)
+})
+test('Gates at platform level open the side wall towards Sinseol-dong, with a way up behind them',()=>{
+  for(const code of ['S111','S112','S113','S114'])for(const dir of [-1,1]){
+    const {c,st,model,boxes}=build(code,dir),f=model.floor
+    const [near,far]=[uiOpening(c,st,1),uiOpening(c,st,-1)]
+    assert.equal(!!near,dir>0);assert.equal(!!far,dir<0)
+    const [a,z]=near??far,wall=near?model.wall:model.farWall,s=near?1:-1
+    // Only things of the room stand in the opening, and people fit between the gates.
+    const posts=boxes.filter(([k,d,x,,w,h,l])=>k==='steel'&&w===1.2&&h===.98).map(([,d])=>d).sort((p,q)=>p-q)
+    assert.equal(posts.length,6);assert.ok(posts[0]>a&&posts[5]<z)
+    for(let i=1;i<6;i++)assert.ok(posts[i]-posts[i-1]-.27>.6)
+    for(const [,d,x,y,w,h,l] of boxes)if(d+l/2>a+.2&&d-l/2<z-.2&&Math.abs(x-wall)<.35)
+      assert.ok(y-h/2>f+2.2||y+h/2<f+.05,`${code} ${dir}: ${[d-st.d,x,y,w,h,l]}`)
+    const exits=platformExits(c,st)
+    assert.equal(exits.length,1)
+    if(near){assert.equal(exits[0].steps,13);assert.ok(Math.abs(exits[0].x*c.layoutSign(st.d))>Math.abs(wall)+6)}
+    // The screen doors face the gates at the same place whichever way the train runs.
+    assert.ok(s*(wall-(near?0:model.gap))<0)
+  }
 })

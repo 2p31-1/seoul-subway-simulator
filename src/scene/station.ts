@@ -23,6 +23,7 @@ import {passingRails} from './stations/platform-backs.ts'
 import {jongnoPosts} from './stations/jongno-posts.ts'
 import {uLineHall,uLineMarks,uLineSeats} from './stations/uline.ts'
 import {atriumStairs,planAtrium,uiAtrium} from './stations/ui-atrium.ts'
+import {uiGates,uiOpening} from './stations/ui-gates.ts'
 import {uiBench,uiFascia,uiHydrant,uiLamps,uiMarks,uiStairs} from './stations/ui.ts'
 import {nineConcourse,nineFinish,nineStation} from './nine-station.ts'
 import {fitStation,fitting,type Fit} from './stations/fitout.ts'
@@ -592,6 +593,13 @@ export class Station {
     // The wall of a station can step forward past the stairs.
     const second=secondPhase(this.c.line.code,st.stop.code)
     const runs=[...wallRuns(this.form,a,z,st.d,wall,1,this.c.dir),...wallRuns(this.form,a,z,st.d,farWall,-1,this.c.dir)]
+    for(const sign of [1,-1]){
+      const open=uiOpening(this.c,st,sign)
+      if(!open)continue
+      const [x]=runs.splice(sign>0?0:runs.length-1,1)[0]
+      runs.push([x,sign,a,open[0]],[x,sign,open[1],z])
+      uiGates(b,open,x,sign,f,y,this.dress(),this.labels)
+    }
     for(const [x,sign,a,z] of runs){
       const {detail,pattern,kind:wallKind}=this.wallLook(sign)
       const wallMat=wallKind?`wall-${wallKind}` as const:this.wallFinish()
@@ -666,6 +674,8 @@ export class Station {
         // The flight and the way out panel take this stretch of the near wall.
         if(this.c.line.code==='Kl'&&(sign>0||this.hall)&&side<0&&d>st.d-13.5&&d<st.d-2)continue
         if(this.hall?.open!==undefined&&d>st.d-22&&d<st.d-2)continue
+        const gates=uiOpening(this.c,st,sign)
+        if(gates&&d>gates[0]-2.2&&d<gates[1]+2.2)continue
         const slot=Math.round((d-st.d)/4.7)*this.c.dir
         const isLabel=detail.forest?slot%4===0:Math.abs(d-st.d)<1||index%3===1
         if(ginza){
@@ -1166,7 +1176,7 @@ export class Station {
     }
     if(this.c.line.code==='Kl'&&s<0){
       if(this.hall?.open)atriumStairs(b,st,this.hall,this.floor,this.y)
-      else{
+      else if(!uiOpening(this.c,st,1)){
         uiStairs(b,stairs,this.wall,this.floor,this.y,1,this.hall?3:0)
         if(this.hall)uiStairs(b,stairs,this.farWall,this.floor,this.y,-1,3)
       }
@@ -1575,7 +1585,7 @@ export class Station {
         // Only the row beside the doors runs through (ui.ts).
         const doors=Math.min(...[0,gap].map(q=>Math.abs(x-q)))<e+1.4
         uiLamps(b,a,z,firstLamp,x,lightY,doors,st.stop.code==='S120',
-          hall&&wellAt(hall.well[0],x)?[hall.well[0],hall.well[1]]:s<0&&Math.abs(x-wall)<2.1?[st.d-10,st.d-3.2]:undefined)
+          hall&&wellAt(hall.well[0],x)?[hall.well[0],hall.well[1]]:s<0&&Math.abs(x-wall)<2.1&&!uiOpening(this.c,st,1)?[st.d-10,st.d-3.2]:undefined)
         continue
       }
       for(const [u,v] of hall&&wellAt(hall.well[0],x)?[[a,hall.well[0]],[hall.well[1],z]]:[[a,z]])b.sweep('steel',u,v,[[x-.145,lightY-.035],[x-.145,lightY+.091],[x+.145,lightY+.091],[x+.145,lightY-.035]],0x7b8081)
