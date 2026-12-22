@@ -279,12 +279,12 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
     // the panel bays without adding per-fixture point lights to the scene.
     const hall=halls[index]
     if(hall){
-      drawHall(b,hall,mid,roof,ceiling,wallPaint,code===913)
+      drawHall(b,hall,mid,roof,ceiling,wallPaint,code===913,code===916?at(width-1.62):undefined)
       for(const [from,to] of [[left,hall.left],[hall.right,right]])if(to-from>.1)
         b.sweep('light',mid-half,mid+half,[[from,roof,.8],[to,roof,1.1]],ceiling,1,.75)
     }
     // Openings over the flights. On a side platform they run up to the wall.
-    const access=island?centre:at(width-1.27),moving=code===926||code===928||code>=934
+    const access=island?centre:at(width-1.27),moving=code===926||code===928||code===929||code>=934
     const wide=(island?(moving?2.64:2.24):(moving?2.26:1.94))/2+.05
     const hole=island||s>0?access-wide:left,end=island||s<0?access+wide:right
     const cuts=[-1,1].map(e=>[mid+e*15.5,mid+e*(14+deep)].sort((p,q)=>p-q))
@@ -359,6 +359,14 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
       const ends=island?[left+dest,right-dest]:[at(dest),access]
       const yellow=code===930||code===935||code===937
       b.sweep('bumps',approach-.15,approach+.15,[[ends[0],f+.013],[ends[1],f+.013]],tint(yellow?0xf3bd49:0xfff7ea,1.1),.30)
+      if(code===929){
+        // The path loops back from the landing to the aisle: photo 27580.
+        const turn=approach-dir*2.7,[p,q]=[Math.min(turn,approach),Math.max(turn,approach)]
+        for(const x of ends)b.sweep('ribs',p,q,[[x-.15,f+.012],[x+.15,f+.012]],tint(0xfff7ea,1.1),.3)
+        b.sweep('bumps',turn-.15,turn+.15,[[Math.min(...ends)-.15,f+.013],[Math.max(...ends)+.15,f+.013]],tint(0xfff7ea,1.1),.3)
+      }
+      // Yellow way-out band up the wall before the escalators: photos 18802, 27580.
+      if((code===926||code===929)&&!island)b.box('paint',mid+dir*10.9,at(width-.02),(f+roof)/2+.06,.03,roof-f-.13,.62,tint(0xe8b11c,lift))
       if(yellow){
         const x=island?centre+1.67:access
         const start=mid+dir*6.5

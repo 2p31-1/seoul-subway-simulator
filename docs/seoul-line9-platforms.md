@@ -32,7 +32,8 @@
 | --- | --- | --- |
 | 신논현(925), 중앙보훈병원(938) | 2면 3선. 중앙보훈병원 방면은 벽 쪽 승강장, 개화 방면은 양쪽에 열차가 서는 섬식([`nine-loop.ts`](../src/scene/nine-loop.ts)) | 형식은 노선 자료의 단면과 OSM 선로, 사진으로 확인. 섬의 폭 9 m는 사진 추정. 세 번째 선로의 분기기는 만들지 않아 승강장 밖 46 m에서 어둠 속에 끝난다 |
 | 당산(913) | 가운데 계단 사이가 높게 트인 홀, 기둥마다 긴 조명을 단 깊은 보([`nine-hall.ts`](../src/scene/nine-hall.ts)) | 있다는 것은 사진 확인, 길이 22.6 m와 높이는 추정 |
-| 샛강(916) | 벽 타일이 위까지 이어지는 높은 홀, 벽에서 떨어진 네모 기둥 | 있다는 것은 사진 확인, 길이와 높이는 추정 |
+| 샛강(916) | 벽 타일이 위까지 이어지는 높은 홀, 벽에서 떨어진 네모 기둥과 그 위의 세로 보, 끝벽 위쪽의 창 | 있다는 것은 사진 확인, 길이와 높이(7.35 m)는 추정 |
+| 언주(926), 봉은사(929) | 에스컬레이터 앞 벽의 노란 세로 띠. 봉은사는 에스컬레이터 두 대와 ㄷ자 유도 띠 | 있다는 것은 사진 확인([봉은사](https://commons.wikimedia.org/wiki/File:Bongeunsa_Station_Platform_201604.JPG), [언주](https://commons.wikimedia.org/wiki/File:Eonju_Station_20150328_141133947.JPG)), 자리와 크기, 대수는 추정 |
 | 지하역의 계단과 에스컬레이터 | 옆이 트인 비탈 옆판 위에 난간이나 유리 옆판을 두고, 밝은 천장 구멍으로 올라간다. 뒤쪽은 벽과 같은 판으로 막는다 | 모양은 사진 확인([신반포](https://m.blog.naver.com/qkrtmdwns0x/222694028682), [삼성중앙](https://commons.wikimedia.org/wiki/File:Seoul-metro-line-9-928-Samseong-jungang-station-platform-20181124-105824.jpg), [송파나루](https://commons.wikimedia.org/wiki/File:934_Songpanaru_platform.jpg)), 자리·수·기울기는 추정 |
 | 석촌고분(932) | 가운데 기둥 둘레에 타원형으로 파인 천장([`nine-oval.ts`](../src/scene/nine-oval.ts)) | 사진 추정 |
 
