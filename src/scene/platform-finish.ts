@@ -91,7 +91,7 @@ export function platformFinish(route:string,id:string,side:number):Finish|undefi
     clad:second||/^K[34]/.test(route)?'tile':'panel',
     radius:second?.53:metro?.48:.44,
     round:second||route==='K3'||undefined,
-    guide:!second&&!metro&&!/^K[iln]$/.test(route),doors:second?'studs':/^K[ilmn]$/.test(route)?'pads':undefined,wood:second,cabinet:second||metro,
+    guide:!second&&!metro&&!/^K[ailn]$/.test(route),doors:second?'studs':/^K[ilmn]$/.test(route)?'pads':undefined,wood:second,cabinet:second||metro,
     // The ceilings of lines 5 and 6 were read under lit lamps. The lamps of the
     // scene shine down on the floor, see docs/seoul-platform-form.md.
     ceiling:/^K[56]/.test(route)?1.5:1,

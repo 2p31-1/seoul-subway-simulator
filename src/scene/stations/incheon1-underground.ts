@@ -28,7 +28,7 @@ const plans:Record<string,Plan>={
   I121:{wall:'panel',color:0xd4e0e4,curved:true,motif:'arcs',lamps:[['cross',2.7,3.4]],ceiling:'coffers'},
   I122:{wall:'panel',color:0xd9c98b,curved:true,motif:'arcs',lamps:[['cross',2.7,3.4]],ceiling:'coffers'},
   I123:{wall:'panel',color:0xdfe2dd,curved:true,motif:'bows',lamps:[['cross',2.8,2.4]],ceiling:'panel'},
-  I124:{wall:'granite',color:0xaaa298,posts:{kind:'chamfer',color:0xaaa197},lamps:[['long',5,2.4]],ceiling:'slats'},
+  I124:{wall:'granite',color:0xaaa298,posts:{kind:'chamfer',color:0xaaa197},lamps:[['long',5,2.4]],ceiling:'slats',lane:2.9},
   I125:{wall:'tile',color:0xe3e2de,posts:{kind:'enamel',color:0xe1e3df},lamps:[['cross',2.8,5.6],['long',5,2.4]],ceiling:'panel'},
   I126:{wall:'panel',color:0xe6e9e3,stripes:[[.13,.77,0x9fd0bf]],posts:{kind:'enamel',color:0x8fcab8},lamps:[['cross',2.8,2.8],['long',5,2.4]],ceiling:'panel',trim:0x2f3a36},
   I127:{wall:'panel',color:0xe0e2df,posts:{kind:'enamel',color:0xdadad7},lamps:[['long',5,2.4]],ceiling:'panel'},

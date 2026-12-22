@@ -6,6 +6,8 @@ import {underpassDrop,underpassSteps} from '../platform-access.ts'
 import {railCrosshead,railFoot} from '../rail-ground.ts'
 import type {Apron} from '../openStation.ts'
 import type {signs} from '../signs.ts'
+import {geombawiPassages} from './geombawi.ts'
+import {grandParkBridge} from './grand-park.ts'
 
 type Labels=ReturnType<typeof signs>
 
@@ -13,6 +15,11 @@ type Labels=ReturnType<typeof signs>
 // taken out and more light than paint.
 const cast=tint(0xffffff,1).setRGB(.87,1.02,1.25)
 export const stone=(color:Shade,gain:number)=>tint(color,gain).multiply(cast)
+// Open band round a post, without the hidden faces of a full disc.
+export function band(b:Batch,key:string,d:number,x:number,low:number,high:number,r:number,color:Shade){
+  const p=(i:number,y:number)=>b.coord(d+r*Math.cos(PI*i/7),x+r*Math.sin(PI*i/7),y)
+  for(let i=0;i<14;i++)b.quad(key,p(i,low),p(i+1,low),p(i+1,high),p(i,high),color)
+}
 
 // The elevated stations of Incheon Line 2 share a plan: two side platforms,
 // no posts on them, a roof left open above the tracks and the ticket hall
@@ -41,8 +48,8 @@ export function incheon2Station(b:Batch,st:Platform,aprons:Apron[],labels:Labels
   const s:Section={b,st,labels,f,a,z,c,r}
   b.sweep('cement',a,z,[[c-r,-1.36],[c-r,-.42],[c+r,-.42],[c+r,-1.36]],0x8e8f8a,2.2)
   if(kind==='shell')shell(s)
-  else if(kind==='deck')deck(s)
-  else hall(s)
+  else if(kind==='deck'){deck(s);if(st.stop.code==='I208')geombawiPassages(b,st,c)}
+  else{hall(s);grandParkBridge(b,st,c)}
   for(const side of [-1,1])platform(s,side,kind)
   ticketHall(s,kind)
 }
@@ -153,6 +160,13 @@ function deck({b,st,a,z,c,r,f}:Section){
     for(const h of geomam?[sill,head]:[sill,f+2.3,head])
       b.sweep('paint',low,high,[[x(wall-.04),h-.045],[x(wall-.12),h-.045],[x(wall-.12),h+.045],[x(wall-.04),h+.045]],white)
     if(!geomam)for(const h of [f+.96,f+1.24])b.sweep('chrome',a,z,[[x(r-.34),h-.02],[x(r-.34),h+.02],[x(r-.38),h+.02]],0xc9cccd)
+    if(geomam){
+      // White balusters stand before the windows, behind the name boards.
+      const u=x(r-.23)
+      for(const [h,w] of [[f+.12,.018],[f+1.3,.026]])b.sweep('paint',a,z,[[u-s*w,h],[u-s*w,h+2*w],[u+s*w,h+2*w]],white)
+      for(let d=a+.1;d<z;d+=.17)b.quad('paint',b.coord(d,u,f+.12),b.coord(d+.024,u,f+.12),b.coord(d+.024,u,f+1.32),b.coord(d,u,f+1.32),white)
+      frames(a+.1,z-.1,2.2,d=>b.box('paint',d,u,f+.66,.04,1.32,.045,white))
+    }
     frames(low,high,geomam?4.5:4.1,(d,next,i)=>{
       b.box('paint',d,x(wall-.16),(eave+f)/2,.24,eave-f,.26,beam)
       b.rod('paint',b.coord(d,x(open),ridge-.24),b.coord(d,x(wall-.1),eave-.24),.18,beam,.17)

@@ -108,6 +108,26 @@ const incheonBlue=(stop:Stop)=>(p:Ctx,side:number,prev?:Stop,next?:Stop)=>{
   }
 }
 
+// Gyulhyeon keeps an older upright board on the columns between the tracks
+// (Naver blog gtree5115 224476551895). It faces the platform across the track, so its
+// arrows run the other way from those on the wall behind the passengers.
+const incheonGreen=(stop:Stop)=>(p:Ctx,wall:number,prev?:Stop,next?:Stop)=>{
+  const side=-wall
+  p.fillStyle='#8fc48a';p.fillRect(0,0,400,800)
+  p.fillStyle='#2f8a41';p.beginPath();p.ellipse(200,262,256,218,0,0,7);p.fill();p.fillRect(0,340,400,460)
+  p.fillStyle='#e9e6e2';p.beginPath();p.ellipse(200,282,232,214,0,0,7);p.fill()
+  p.fillStyle='#b5472f';p.beginPath();p.arc(172,136,17,0,7);p.fill()
+  text(p,'I',172,137,24,20,white,700);text(p,stop.code.slice(1),224,137,30,70,'#4d4f50',500)
+  text(p,stop.name.split('').join('  '),200,228,84,290,'#4a4c4e',700)
+  text(p,stop.en,200,358,38,220,'#4a4c4e',500);text(p,readings[stop.name]??'',200,408,28,230,'#4a4c4e',500)
+  for(const [other,o,y] of [[next,side,548],[prev,-side,676]] as const){
+    if(!other)continue
+    text(p,other.name,200+o*18,y,50,170,white);text(p,other.en,200+o*18,y+40,26,150,white,500)
+    text(p,readings[other.name]??'',200+o*18,y+66,17,150,white,500)
+    arrow(p,200+o*142,y+30,o,66,white)
+  }
+}
+
 // Commons, 20240907 신분당선 강남역 역명판. Aqua dotted glass occupies
 // two of the four wall panels, with a blue enamel strip beneath the glass.
 function gangnam(p:Ctx,side:number,prev?:Stop,next?:Stop){
@@ -889,6 +909,7 @@ function samseong(p:Ctx,side:number,prev?:Stop,next?:Stop){
 }
 
 export function columnPlaque(line:Line,st:Platform):Panel|undefined{
+  if(line.code==='Ka'&&st.stop.code==='I111')return {width:.5,height:1,px:400,py:800,paint:incheonGreen(st.stop)}
   if(st.outside)return
   if(line.code==='K2'&&st.stop.code==='219')return {width:.46,height:.69,px:400,py:600,paint:samseong}
   if(line.code.startsWith('K5')&&st.stop.code==='548'){

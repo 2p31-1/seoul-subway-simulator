@@ -23,7 +23,7 @@ const plans:Record<string,Plan>={
   S23:usual,
   S24:{...usual,posts:{kind:'enamel',color:0xe2e1de,base:0x969792}},
   S25:usual,
-  S26:{...usual,dado:[.78,0xb4b2af]},
+  S26:{...usual,dado:[.78,0xb4b2af],lane:1.75},
   S27:usual,
   S28:usual
 }
