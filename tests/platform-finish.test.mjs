@@ -99,8 +99,10 @@ test('every second phase stop has the winged wall sign and later extensions keep
     for(const st of new Course(plan.line,1,tracks).stations){
       const plaque=stationPlaque(net[route],st)
       if(!st.outside&&secondPhase(route,st.stop.code)){
-        assert.equal(plaque?.width,4.32,st.stop.name)
-        assert.ok(plaque.bands.length)
+        // Bokjeong hangs its name on the columns, two more use pill boards.
+        const pill={746:3.6,822:2.3}[st.stop.code]
+        assert.equal(plaque?.width,st.stop.code==='820'?undefined:pill??4.32,st.stop.name)
+        if(plaque&&!pill)assert.ok(plaque.bands.length)
       }else if(!st.outside&&st.stop.code!=='804')assert.equal(plaque,undefined,st.stop.name)
     }
   }

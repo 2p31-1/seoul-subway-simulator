@@ -27,7 +27,7 @@
 | 천장 | 이음매가 있는 판. 격자·루버와 드러난 보는 조사표에 적힌 역에만 둔다. | [중화](https://commons.wikimedia.org/wiki/File:Seoul-metro-719-Junghwa-station-platform-20181122-154506.jpg) |
 | 안전문 | 2~5·7호선은 흰 상부, 3·4호선은 검은 틀, 6·8호선은 회색 상부. 코레일 관할 역은 기존 모형을 유지한다. | [우장산](https://commons.wikimedia.org/wiki/File:Seoul-metro-516-Ujangsan-station-platform-20180915-162646.jpg) |
 
-5~8호선 2기 구간(510~553, 마천 지선, 610~647, 709~750, 810~827)의 벽에는 노선색 띠와 날개 모양 명판을 둔다. 타일을 붙인 상대식 벽의 날개는 바깥쪽 변이 곧고, 섬식 역의 선로 건너편 벽과 응암 순환 구간은 양쪽 변이 뒤로 젖혀진다. 이 구분은 여러 역의 사진에서 본 경향이며 전 역을 하나씩 확인한 것은 아니다. 하남·부천·별내 연장 구간은 이 명판을 쓰지 않는다.
+5~8호선 2기 구간(510~553, 마천 지선, 610~647, 709~750, 810~827)의 벽에는 노선색 띠와 날개 모양 명판을 둔다. 타일을 붙인 상대식 벽의 날개는 바깥쪽 변이 곧고, 섬식 역의 선로 건너편 벽과 응암 순환 구간은 양쪽 변이 뒤로 젖혀진다. 이 구분은 여러 역의 사진에서 본 경향이며 전 역을 하나씩 확인한 것은 아니다. 알약 모양 명판을 쓰는 가산디지털단지와 산성, 기둥에 역명을 단 복정은 사진을 보고 제외했다. 하남·부천·별내 연장 구간은 이 명판을 쓰지 않는다.
 
 1호선 제기동~종각과 2·3·4호선 1기 구간의 벽에는 노선색 띠와 둥근 캡슐 명판을 둔다([문래](https://commons.wikimedia.org/wiki/File:Seoul-metro-235-Mullae-station-sign-20181121-092320.jpg), [학여울](https://commons.wikimedia.org/wiki/File:Seoul-metro-346-Hangnyeoul-station-sign-20181123-151534.jpg), [숙대입구](https://commons.wikimedia.org/wiki/File:Seoul-metro-427-Sookmyung-womens-university-station-sign-20181126-170216.jpg)). 4호선 과천 구간은 띠 없이 명판만 둔다([대공원](https://commons.wikimedia.org/wiki/File:20240909_%EB%8C%80%EA%B3%B5%EC%9B%90%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg)). 강남, 3호선 연장 구간과 진접 구간은 제외했다.
 
