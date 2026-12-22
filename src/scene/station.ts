@@ -342,7 +342,7 @@ export class Station {
         const x=fence<0?right:left
         b.sweep('granite',a,z,[[x+fence*.05,f+.004],[x+fence*1.5,f+.004]],look.border,1.6,1.55,undefined,floorLight)
       }
-      if(this.form)formFloor(b,this.form,a,z,left,right,f,[left===wall?.02:1.02,right===farWall?.02:1.02],[st.d-9.5,this.side>0?gap/2:wall+1.26,this.side>0?2.14:1.64],this.side<0?left===wall?[right-(this.form.row??2.35),-1]:[left+(this.form.row??2.35),1]:undefined)
+      if(this.form)formFloor(b,this.form,a,z,left,right,f,[left===wall?.02:1.02,right===farWall?.02:1.02],[st.d-9.5,this.stairAxis,this.stairWidth],this.side<0?left===wall?[right-(this.form.row??2.35),-1]:[left+(this.form.row??2.35),1]:undefined)
       if(this.finish?.inlay&&!this.outdoor){
         // Dark granite bands cross the platform at every column.
         const color=parseInt(this.finish.inlay.slice(1),16)
@@ -972,9 +972,14 @@ export class Station {
   }
   /** Stairs climb in the middle of an island, else along the wall. */
   private get stairAxis(){
-    return this.single&&this.side>0?this.farWall-1.26:this.side>0?this.gap/2:this.isle?sidingAt(this.c,this.st.d)/2:this.wall+1.26
+    return this.single&&this.side>0?this.farWall-1.26:this.side>0?this.gap/2:this.isle?sidingAt(this.c,this.st.d)/2:this.wall+.44+this.stairWidth/2
   }
-  private get stairWidth(){return(this.side>0||this.isle)&&!this.single?2.14:1.64}
+  private get stairWidth(){
+    if((this.side>0||this.isle)&&!this.single)return 2.14
+    // Broad platforms fill the space behind the columns with a wide flight.
+    const {width,row=2.35}=this.form??{}
+    return width&&!this.single?clamp(width-row-1.06,1.64,2.9):1.64
+  }
   private stairs(d:number,x:number){
     const {batch:b,floor:f,y}=this,ui=this.c.line.code==='Kl'
     const count=Math.ceil((y-f)/.157)
@@ -994,8 +999,9 @@ export class Station {
       b.rod('steel',b.coord(d,xx-o*.11,f+.82),b.coord(d+count*.292,xx-o*.11,y+.82),.038,0xddd5c8)
       if(!ui)b.rod('strip',b.coord(d,xx-o*.059,f+.39),b.coord(d+count*.292,xx-o*.059,y+.39),.018,0xffe7ad)
     }
-    b.box('rubber',d-.48,x,top-.7,width+.29,.56,.14,0x22252a)
-    b.face(this.labels.exit,d-.556,x,top-.7,width+.19,.51,0)
+    const board=Math.min(width,2.14)
+    b.box('rubber',d-.48,x,top-.7,board+.29,.56,.14,0x22252a)
+    b.face(this.labels.exit,d-.556,x,top-.7,board+.19,.51,0)
     for(const o of [-1,1])b.box('steel',d-.48,x+o*width*.35,top-.35,.04,.7,.04,0x8a8c8b)
   }
   private bench(d:number,x:number,s:number){
