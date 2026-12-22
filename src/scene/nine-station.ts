@@ -258,10 +258,14 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
     board(d-dir*.45,x,labels.exit,width,.2*width)
   }
 
+  // Columns that stand clear of the wall with a passage behind, as distance
+  // from the wall and radius: photos 41270, 30239, 736 and 26129. The radii are
+  // read against the height of the screen doors.
+  const clear:Record<number,[number,number]>={909:[2.1,.68],916:[1.62,.473],917:[2.2,.7],927:[2.4,.8]}
   for(const [index,p] of aprons.entries()){
     const {left,right}=p,width=right-left,centre=(left+right)/2
     const observed=detail(index===0?1:-1)
-    const round=observed.round??survey.round??third
+    const round=code===909||code===917||code===927||(observed.round??survey.round??third)
     const cross=(observed.lights??survey.lights)==='cross'
     const enamel=first?0xe5ecf7:0xf5f8fa
     const post=tint(observed.postColor??survey.postColor??(round?enamel:finish),lift)
@@ -279,7 +283,7 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
     // the panel bays without adding per-fixture point lights to the scene.
     const hall=halls[index]
     if(hall){
-      drawHall(b,hall,mid,roof,ceiling,wallPaint,code===913,code===916?at(width-1.62):undefined)
+      drawHall(b,hall,mid,roof,ceiling,wallPaint,code===913,code===916?at(width-clear[916][0]):undefined)
       for(const [from,to] of [[left,hall.left],[hall.right,right]])if(to-from>.1)
         b.sweep('light',mid-half,mid+half,[[from,roof,.8],[to,roof,1.1]],ceiling,1,.75)
     }
@@ -383,10 +387,9 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
       // The side platforms have service piers against the tiled wall,
       // leaving the path beside the doors clear. Islands have a central row.
       if(island||t%12===0){
-        // Saetgang's columns stand clear of the wall, with a passage behind
-        // (41270 and 26128).
-        const x=island?centre:at(width-(code===916?1.62:.54))
-        const h=over(d,x)-f,r=island?.58:.473
+        const free=clear[code]
+        const x=island?centre:at(width-(free?.[0]??.54))
+        const h=over(d,x)-f,r=free?.[1]??(island?.58:.473)
         if(round){
           b.pole('paint',d,x,f+h/2,r,h,post)
           for(const dy of [.14,.91,1.68,2.45,3.22])b.pole('steel',d,x,f+dy,r+.005,.014,0x757677)
