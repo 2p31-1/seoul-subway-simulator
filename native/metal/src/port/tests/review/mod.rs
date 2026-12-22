@@ -93,6 +93,7 @@ pub fn course(v: &Value) -> Arc<Course> {
         service: None,
         opposite: num(&t["opposite"]),
         change_at: num(&t["changeAt"]),
+        surface: list(&t["surface"], |leg| list(leg, nums)),
         path: list(&t["path"], nums),
         stops: list(&t["stops"], |s| TrackStop {
             d: n(&s["d"]),

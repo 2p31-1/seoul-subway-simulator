@@ -15,7 +15,8 @@ import {SeoulLand,bridgeRoads} from '../../src/scene/seoul-land.ts'
 
 const bytes=name=>gunzipSync(readFileSync(new URL('../../public/data/seoul-'+name+'.bin',import.meta.url)))
 let loaded
-export function scenery(key,dir,booking){
+// Without `graded` the ground is the bare elevation grid with the railway cut.
+export function scenery(key,dir,booking,graded=true){
   const start=booking?booking.run[4][0][0]:dir>0||key==='K2'?0:key==='K9X'?db.K9.stops.length-2:db[key].stops.length-1
   const {plan,tracks}=departure(db,key,start,dir,booking)
   const c=new Course(plan.line,dir,tracks),clearance=new Clearance(c)
@@ -27,7 +28,7 @@ export function scenery(key,dir,booking){
   const land=new SeoulLand({},c,{},clearance),roads=bridgeRoads(c,source)
   Object.assign(land,{roads,raster,cover:riverCover(c,cover),yards})
   land.shapeTerrain()
-  land.roadSurface=roadGrade(c,land,clearance,roads)
+  if(graded)land.roadSurface=roadGrade(c,land,clearance,roads)
   return land
 }
 

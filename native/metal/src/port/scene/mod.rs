@@ -18,6 +18,7 @@ pub mod cheongdam;
 pub mod cityscape;
 pub mod clearance;
 pub mod concrete_weathering;
+pub mod cut_roads;
 pub mod dangsan;
 pub mod dangsan_concourse;
 pub mod derailment;
