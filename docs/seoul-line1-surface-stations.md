@@ -145,6 +145,7 @@
 `src/seoul/line1-lineside.ts`는 선로 옆 벽의 위치를 지도 좌표의 꺾은선으로 담는다. `src/scene/line1-lineside.ts`가 이를 양방향 모두 같은 자리에 그린다.
 
 - **지도에서 옮긴 벽**: OpenStreetMap의 `barrier=wall`, `barrier=retaining_wall`, `wall=noise_barrier` 선. 선로에서 12m 안쪽만 쓰고 선로와 겹치는 부분은 뺐다. 높이와 마감은 추정이다.
+- **신도림**: 승강장은 셋이다. 의정부 방면만 타는 1번 승강장, 1번 선로 건너편의 인천·신창 방면 섬, 급행 섬이 북쪽부터 놓인다. 배치는 지도의 선로와 승강장 외곽을 쓴다. 지붕은 청록 강관을 엮은 입체 트러스에 골판을 얹고 용마루를 따라 채광창을 냈으며, 띠를 두른 원기둥이 가장자리에서 2.4m 들어간 두 줄로 선다([승강장 2013](https://commons.wikimedia.org/wiki/File:Sindorim_station_platform_2.jpg), [2023](https://commons.wikimedia.org/wiki/File:Sindorim_Station_%28Seoul_Subway_Line_1%29_20230430_003.jpg)). 두 섬의 영등포 쪽 끝은 보와 도리만 있는 날개 지붕과 네모 기둥이다([승강장](https://sta.nuttari.net/overseas/korea/gyeongbu/sindorim)). 두 섬의 바닥은 연두색 타일이고 1번 승강장은 회색이다([승강장](https://m.blog.naver.com/qkrtmdwns0x/222659669503)). 1번 선로 쪽 난간과 노랑·파랑 판은 [2026년 사진](https://commons.wikimedia.org/wiki/File:20260815_1%ED%98%B8%EC%84%A0_%EC%8B%A0%EB%8F%84%EB%A6%BC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg)을 따랐다. 트러스 높이와 칸 크기, 두 지붕이 바뀌는 자리, 기둥 간격 12m, 1번 승강장 뒤쪽 방의 자리는 사진 추정이다.
 - **차창 영상에서 읽은 벽**: [금천구청~영등포 오른쪽 창](https://www.youtube.com/watch?v=7IZCumA9B_c). 구로~신도림의 초록 방음벽과 덤불, 신도림~영등포의 골판 벽과 낮은 담, 독산~가산디지털단지의 콘크리트 담과 초록 울타리, 금천구청~독산의 투명 방음벽이다. 시작과 끝은 80m쯤 틀릴 수 있고, 선로에서 떨어진 거리는 가장 바깥 측선에서 5.2m로 정했다.
 
 벽은 노반 높이에 서고 밑동은 비탈 아래까지 내려간다. 도로와 물이 지나는 곳에서는 끊는다.
