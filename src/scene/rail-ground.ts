@@ -204,6 +204,12 @@ export function railDecks(c:Course){
     else if(key==='K2'&&b-a>c.length/2)result.push({a:0,z:a+2},{a:b-2,z:c.length})
     else result.push({a:a-2,z:b+2})
   }
+  // The viaduct runs on past the terminus at Geomdan Oryu, as photographed
+  // from the south (Commons, Q20823454_GeomdanOryu_Station_Panorama.jpg).
+  if(key==='Kb')for(const span of result){
+    if(span.a<5)span.a=-600
+    if(span.z>c.length-5)span.z=c.length+600
+  }
   decks.set(c,result)
   return result
 }

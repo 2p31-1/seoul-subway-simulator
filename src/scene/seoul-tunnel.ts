@@ -3,6 +3,8 @@ import {smoothstep} from '../lines.ts'
 import type {Course} from '../course.ts'
 import {PI,type Batch,type ProfilePoint} from './geometry.ts'
 import {gapAt,proportions,sidingAt} from './way.ts'
+import {slabLine} from './incheon2-track.ts'
+import {inTwinBore} from './twin-bore.ts'
 
 // The same physical pair is numbered in opposite orders on the return run.
 function lineNinePair(c:Course,d:number){
@@ -155,8 +157,9 @@ export function tunnelProfile(shape:TunnelShape,wall:number,roof:number,cy=2.59)
 
 export function seoulTunnel(b:Batch,a:number,z:number,tube:boolean){
   const c=b.course,nine=c.line.code.startsWith('K9')
+  const horseshoe=!tube&&inTwinBore(c,(a+z)/2)
   const singleBox=tube&&c.nearest((a+z)/2).layout==='stacked'
-  const shape:TunnelShape=singleBox?'box':tube?'shield':nine&&lineNineArch(c,(a+z)/2)?'arch':'box'
+  const shape:TunnelShape=singleBox?'box':tube?'shield':nine&&lineNineArch(c,(a+z)/2)||horseshoe?'arch':'box'
   const dim=proportions(c),roof=dim.roof,wall=shape==='shield'?(nine?3.42:dim.tubeR):dim.side
   const cy=nine?2.59:dim.cy
   const centre=(d:number)=>tube?0:gapAt(c,d)*.5
@@ -168,7 +171,7 @@ export function seoulTunnel(b:Batch,a:number,z:number,tube:boolean){
     return (.53+.63*pool*pool)*(.65+.35*Math.min(1,Math.max(0,y)/1.5))
   }
   const profile=tunnelProfile(shape,wall,roof,cy)
-  b.sweep(shape==='shield'?'liner':'cement',a,z,profile,nine?0xc1beb4:0xaaa7a0,4.8,1.5,centre,illumination,false,width)
+  b.sweep(shape==='shield'?'liner':'cement',a,z,profile,nine?0xc1beb4:slabLine(c)?0xc8c4ba:0xaaa7a0,4.8,1.5,centre,illumination,false,width)
   b.sweep('bed',a,z,[[-wall,-.38],[wall,-.38]],0x454648,3,1.5,centre,undefined,false,width)
   const bore=nine&&boreAt(c,(a+z)/2)
   if(bore){
@@ -240,7 +243,7 @@ export function seoulTunnel(b:Batch,a:number,z:number,tube:boolean){
       }
     })
     // The existing trolley-wire hangers end at the standard box roof.
-    repeat(a,z,7.5,d=>{
+    if(!slabLine(c))repeat(a,z,7.5,d=>{
       const span=half(d),x=centre(d)
       const crown=tube?cy+wall:2.54+4.05*Math.sqrt(1-(x/span)**2)
       if(crown>roof-.2)for(const rail of tube?[0]:[0,2*x]){
