@@ -1,4 +1,4 @@
-# 5·6호선 지상 출구의 모양
+# 3~6호선 지상 출구의 모양
 
 지상 출구의 위치와 크기는 [수도권 역 외부 출입구](seoul-subway-entrances.md)의 자료를 쓴다. 이 문서는 그 위에 더한 표지 기둥, 돌기둥, 난간, 경사 지붕을 설명한다. 자료는 `src/seoul/exit-form.json`, 형상은 `src/scene/stations/exit-form.ts`에 있다.
 
@@ -6,11 +6,12 @@
 
 | 자료 | 모양 | 출구 수 |
 |---|---|---:|
-| `teal` | 노란 머리와 청록 몸체를 원기둥 위에 올린 표지. 역명을 세로로 쓴다. | 68 |
-| `black` | 땅에서 바로 서는 검은 사각 표지 기둥. 노란 머리 아래에 출구 번호가 있다. | 48 |
-| `slope` | 계단을 따라 뒤로 낮아지는 유리 지붕과 옆 유리 | 54 |
-| `stone` | 덮개 없는 계단 입구 양쪽의 화강암 기둥. "지하철입구"를 새겼다. | 68 |
-| `iron` | 낮은 벽 위의 검은 무늬 난간 | 63 |
+| `teal` | 노란 머리와 청록 몸체를 원기둥 위에 올린 표지. 역명을 세로로 쓴다. | 84 |
+| `blue` | 청록 표지와 같은 모양에 파란 몸체. 일산선·과천선·안산선 역에 있다. | 5 |
+| `black` | 땅에서 바로 서는 검은 사각 표지 기둥. 노란 머리 아래에 출구 번호가 있다. | 63 |
+| `slope` | 계단을 따라 뒤로 낮아지는 유리 지붕과 옆 유리 | 72 |
+| `stone` | 덮개 없는 계단 입구 양쪽의 화강암 기둥. "지하철입구"를 새겼다. | 76 |
+| `iron` | 낮은 벽 위의 검은 무늬 난간 | 71 |
 
 높이와 굵기는 사진 속 사람과 계단에 견준 추정이다. 청록 표지의 꼭대기는 약 4.0 m, 검은 표지는 약 3.8 m, 돌기둥은 약 1.5 m, 난간 위는 약 1.5 m로 두었다. 표지 기둥은 출구 옆이나 앞에 빈 보도가 있을 때만 세우며, 실제로 선 쪽과 다를 수 있다.
 
@@ -177,3 +178,61 @@
 - 난간의 주물 무늬는 엇갈린 살로 줄였다.
 - 덮개가 있는 출구 일부에 있는 화강암 기둥, 승강기 출입구, 입구 앞 계단은 만들지 않았다.
 - 같은 출구라도 촬영 시기에 따라 표지가 청록에서 검정으로 바뀐 곳이 있다. 두 사진이 있으면 뒤에 찍은 쪽을 따랐다.
+
+## 3·4호선 출구
+
+돌기둥은 지붕 없는 출구에만 세운다. 과천·길음·선바위·숙대입구·인덕원은 유리 지붕 앞에도 돌기둥이 있지만 지붕 기둥과 자리가 겹쳐 아직 만들지 않았다.
+
+| 역 | 출구 | 적용 | 사진 |
+|---|---:|---|---|
+| 경복궁 | 3 | 돌기둥, 난간 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-327-Gyeongbokgung-station-entrance-3-20181126-084122.jpg) |
+| 경복궁 | 3-1 | 검은 표지 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-327-Gyeongbokgung-station-entrance-3-1-20181126-084036.jpg) |
+| 경복궁 | 4 | 돌기둥, 난간 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-327-Gyeongbokgung-station-entrance-4-20181126-083958.jpg) |
+| 경찰병원 | 1 | 검은 표지 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-351-National-police-hospital-station-entrance-1-20181124-163824.jpg) |
+| 경찰병원 | 2 | 검은 표지 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-351-National-police-hospital-station-entrance-2-20181124-164122.jpg) |
+| 고속터미널 | 5 | 청록 표지 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-Express-bus-terminal-station-entrance-5-20181123-131236.jpg) |
+| 과천 | 7 | 경사 지붕 | [사진](https://commons.wikimedia.org/wiki/File:438_Gwacheon_Exit_7.JPG) |
+| 구파발 | 3 | 청록 표지 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-320-Gupabal-station-entrance-3-20191022-124040.jpg) |
+| 금호 | 3 | 청록 표지 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-334-Geumho-station-entrance-3-20181125-092304.jpg) |
+| 길음 | 6 | 경사 지붕 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-417-Gireum-station-entrance-06-20181126-101110.jpg) |
+| 대화 | 1 | 청록 표지, 경사 지붕 | [사진](https://commons.wikimedia.org/wiki/File:20241020_%EB%8C%80%ED%99%94%EC%97%AD_1%EB%B2%88%EC%B6%9C%EA%B5%AC.jpg) |
+| 동대입구 | 5 | 검은 표지 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-332-Dongguk-university-station-entrance-5-20181124-090452.jpg) |
+| 동대입구 | 6 | 청록 표지, 경사 지붕 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-332-Dongguk-university-station-entrance-6-20181124-091128.jpg) |
+| 명동 | 2 | 청록 표지, 경사 지붕 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-424-Myeongdong-station-entrance-02-20181124-082650.jpg) |
+| 명동 | 3 | 검은 표지 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-424-Myeongdong-station-entrance-03-20181124-082756.jpg) |
+| 미아사거리 | 1 | 경사 지붕 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-416-Miasageori-station-entrance-1-20181126-102424.jpg) |
+| 범계 | 7 | 파란 표지, 경사 지붕 | [사진](https://commons.wikimedia.org/wiki/File:Beomgye_Station_Exit_7.jpg) |
+| 별내별가람 | 2 | 경사 지붕 | [사진](https://commons.wikimedia.org/wiki/File:20240910_%EB%B3%84%EB%82%B4%EB%B3%84%EA%B0%80%EB%9E%8C%EC%97%AD_2%EB%B2%88%EC%B6%9C%EA%B5%AC.jpg) |
+| 별내별가람 | 3 | 검은 표지 | [사진](https://commons.wikimedia.org/wiki/File:20240910_%EB%B3%84%EB%82%B4%EB%B3%84%EA%B0%80%EB%9E%8C%EC%97%AD_3%EB%B2%88%EC%B6%9C%EA%B5%AC.jpg) |
+| 별내별가람 | 4 | 경사 지붕 | [사진](https://commons.wikimedia.org/wiki/File:20240910_%EB%B3%84%EB%82%B4%EB%B3%84%EA%B0%80%EB%9E%8C%EC%97%AD_4%EB%B2%88%EC%B6%9C%EA%B5%AC.jpg) |
+| 삼각지 | 2 | 청록 표지 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-Samgakji-station-entrance-02-20181126-153836.jpg) |
+| 삼각지 | 6 | 청록 표지 | [사진](https://commons.wikimedia.org/wiki/File:428_Samgakji_Exit_6.JPG) |
+| 선바위 | 1 | 파란 표지, 경사 지붕 | [사진](https://commons.wikimedia.org/wiki/File:SMS_435_Seonbawi_Exit_1.jpg) |
+| 성신여대입구 | 1 | 검은 표지, 경사 지붕 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-418-Sungshin-womens-university-station-entrance-1-20181126-095608.jpg) |
+| 성신여대입구 | 2 | 검은 표지 | [사진](https://commons.wikimedia.org/wiki/File:Sungshin_Women%27s_Univ._Station_Exit_2_Pole_Sign_1.jpg) |
+| 수서 | 4 | 청록 표지 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-349-Suseo-station-entrance-4-20181123-160506.jpg) |
+| 수서 | 5 | 검은 표지 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-349-Suseo-station-entrance-5-20181123-160600.jpg) |
+| 신사 | 2 | 돌기둥, 난간 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-337-Sinsa-station-entrance-2-20181125-100252.jpg) |
+| 신사 | 3 | 청록 표지 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-337-Sinsa-station-entrance-3-20181125-100156.jpg) |
+| 신용산 | 2 | 경사 지붕 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-429-Sinyongsan-station-entrance-2-20191022-153402.jpg) |
+| 신용산 | 3 | 검은 표지 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-429-Sinyongsan-station-entrance-3-20191022-153642.jpg) |
+| 안국 | 2 | 청록 표지, 돌기둥, 난간 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-328-Anguk-station-entrance-2-20181126-081342.jpg) |
+| 안국 | 3 | 청록 표지, 돌기둥, 난간 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-328-Anguk-station-entrance-3-20181126-081446.jpg) |
+| 압구정 | 5 | 청록 표지 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-336-Apgujeong-station-entrance-5-20181125-094010.jpg) |
+| 이촌 | 1 | 청록 표지, 경사 지붕 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-430-Ichon-station-entrance-1-20191022-152014.jpg) |
+| 인덕원 | 8 | 파란 표지, 경사 지붕 | [사진](https://commons.wikimedia.org/wiki/File:20200903_%EC%9D%B8%EB%8D%95%EC%9B%90%EC%97%AD_8%EB%B2%88%EC%B6%9C%EA%B5%AC.jpg) |
+| 일원 | 1 | 검은 표지 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-348-Irwon-station-entrance-1-20181123-150448.jpg) |
+| 일원 | 6 | 검은 표지 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-348-Irwon-station-entrance-6-20181123-150644.jpg) |
+| 일원 | 7 | 검은 표지 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-348-Irwon-station-entrance-7-20181123-150548.jpg) |
+| 주엽 | 1 | 파란 표지 | [사진](https://commons.wikimedia.org/wiki/File:310_Juyeop_Station_Exit_1.JPG) |
+| 진접 | 3 | 경사 지붕 | [사진](https://commons.wikimedia.org/wiki/File:20220319_%EC%A7%84%EC%A0%91%EC%97%AD_3%EB%B2%88%EC%B6%9C%EA%B5%AC.jpg) |
+| 초지 | 4 | 파란 표지 | [사진](https://commons.wikimedia.org/wiki/File:20241026_%EC%B4%88%EC%A7%80%EC%97%AD_4%EB%B2%88%EC%B6%9C%EA%B5%AC.jpg) |
+| 총신대입구 | 11 | 경사 지붕 | [사진](https://commons.wikimedia.org/wiki/File:20220209_%EC%9D%B4%EC%88%98%EC%97%AD11%EB%B2%88%EC%B6%9C%EA%B5%AC.jpg) |
+| 총신대입구 | 3 | 경사 지붕 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-736-Isu-station-entrance-03-20191022-162030.jpg) |
+| 한성대입구 | 4 | 청록 표지, 돌기둥, 난간 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-419-Hansung-university-station-entrance-4-20181126-092346.jpg) |
+| 한성대입구 | 5 | 검은 표지 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-419-Hansung-university-station-entrance-5-20191021-124120.jpg) |
+| 혜화 | 1 | 경사 지붕 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-420-Hyehwa-station-entrance-1-20181126-093500.jpg) |
+| 혜화 | 2 | 청록 표지 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-420-Hyehwa-station-entrance-2-20181126-093746.jpg) |
+| 회현 | 2 | 돌기둥, 난간 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-425-Hoehyeon-station-entrance-2-20181124-080908.jpg) |
+| 회현 | 6 | 돌기둥, 난간 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-425-Hoehyeon-station-entrance-6-20181125-080746.jpg) |
+| 회현 | 7 | 검은 표지 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-425-Hoehyeon-station-entrance-7-20181125-080818.jpg) |
