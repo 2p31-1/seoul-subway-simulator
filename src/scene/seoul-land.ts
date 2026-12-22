@@ -32,7 +32,8 @@ import {spans} from './bridges.ts'
 import {waterLevel,riverCover,riverBed,loadHanWater,shoreCover,tidalGrove} from './riverside.ts'
 import {daebangCut,daebangRail,underpassRoof} from './daebang.ts'
 import {yardJoins} from './yard-joins.ts'
-import {gapAt,isTube,proportions,sidingAt} from './way.ts'
+import {cutRoads} from './cut-roads.ts'
+import {gapAt,isTube,outerAxis,proportions,sidingAt} from './way.ts'
 import {roadAxes} from './wayside.ts'
 import {yeongdeungpoMapped} from './yeongdeungpo.ts'
 import {oryuMappedYard} from './oryu-yard.ts'
@@ -77,7 +78,8 @@ function near(rows:number[][],x:number,z:number){
 // Jamsil, Dongho and Dongjak already include the two roadways
 // in seoulBridge. Generic OSM road heights would draw another deck below.
 // Keep crossing streets, ramps and the original shared map for other lines.
-export function bridgeRoads(c:Course,roads:Sections){
+export const bridgeRoads=(c:Course,roads:Sections)=>lineRoads(c,cutRoads(c,roads))
+function lineRoads(c:Course,roads:Sections):Sections{
   if(c.line.code==='K7')return ttukseomRoads(roads)
   if(c.line.code==='Kc')return gyeongwonRoads(roads)
   if(c.closedCircuit)return metroBridgeRoads(c,hanyangRoads(roads))
@@ -124,6 +126,16 @@ function excludeTunnel(shader:GroundShader){
     '#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
     if(tunnelCut.z>0.0 && abs(tunnelCut.x)<6.4 && tunnelCut.y>-.64 && tunnelCut.y<7.32)discard;`)
 }
+
+// The map has a motorway and its ramp cross the airport line in a shallow cut
+// west of Digital Media City without a bridge. Leave the ground there below
+// the rails, or the carriageways lie in the way of the trains.
+export function underMotorway(c:Course,d:number){
+  const from=c.line.code==='Ke'&&c.stations.find(s=>s.stop.name==='디지털미디어시티')?.d
+  return typeof from==='number'&&(d-from)*c.dir>2360&&(d-from)*c.dir<2560
+}
+// Ground beside a walled cut, above the rails.
+const cutTop=(upper:number,mouth:number)=>Math.min(upper,6.5)+Math.max(0,upper-6.5)*smoothstep(24,64,mouth)
 
 export class SeoulLand{
   private tunnelNodes=new Map<number,{range:number,x:number,y:number,inside:number}>()
@@ -212,6 +224,20 @@ export class SeoulLand{
     gyeongwonCutting(c,this.tunnelNodes)
     if(hannam!==undefined)seobinggoRoadCut(this.tunnelNodes)
     const portals=c.track.zones.filter((zone,i,zones)=>i>0&&zone[1]!==zones[i-1][1]).map(([d])=>d)
+    const river=(d:number)=>!cheongdam&&!/^K[cef]/.test(c.line.code)&&!!c.track.water?.some(([a,b])=>a-42<d&&d<b+42)
+    const plain=(d:number)=>{
+      const first=c.before(d)
+      return c.line.code.startsWith('K1')&&(first.stop.name==='연천'||c.stations[first.index+1].stop.name==='연천')
+    }
+    // From the Baekbin approach to Hannam the transverse roads and the
+    // station yards sit on the ground. Keep the adjacent DEM triangles
+    // close to the ballast, preserving river banks beyond the railway.
+    const gyeongwon=(d:number)=>hannam!==undefined&&yongsan!==undefined&&(d-yongsan)*c.dir>=460&&(d-hannam)*c.dir<150
+      ||wangsimni!==undefined&&(d-wangsimni)*c.dir>=-155&&(d-wangsimni)*c.dir<234
+    const yard=(d:number)=>yongsan!==undefined&&c.line.code.startsWith('K1')&&(d-yongsan)*c.dir>-740&&(d-yongsan)*c.dir<510
+    // Retaining walls hold the ground up beside the line, see way.ts.
+    const walled=(d:number)=>c.line.code.startsWith('K')&&d>0&&d<c.length&&c.surfaceLevel(d)-c.frame(d).y>.8&&
+      !river(d)&&!plain(d)&&!gyeongwon(d)&&!yard(d)&&!underMotorway(c,d)&&!(c.line.code.startsWith('K1')&&c.nearest(d).stop.code==='139')
     for(let d=-128;d<c.length+128;d+=24){
       // A DEM triangle crossing the track behind a tunnel mouth can
       // hide the rails. Continue the terrain cut through the visible
@@ -224,47 +250,42 @@ export class SeoulLand{
         // Further in, the bed of a river or a valley can still be lower
         // than the roof. The raster only knows the bank beside a channel.
         const p=c.frame(d)
-        if(this.raw(Math.round(p.x/64),Math.round(p.z/64))<p.y+30)this.tunnelClearance(d,portals)
+        if(this.raw(Math.round(p.x/64),Math.round(p.z/64))<p.y+30)this.tunnelClearance(d,portals,walled)
         continue
       }
       // Cutting the ground over a tunnel to rail elevation leaves its
       // roof exposed from above. Mask the inside instead, and cut only
       // right behind the mouth.
       if(tunnel){
-        this.tunnelClearance(d,portals)
-        if(!portals.some(p=>Math.abs(p-d)<24))continue
+        this.tunnelClearance(d,portals,walled)
+        if(walled(d)||!portals.some(p=>Math.abs(p-d)<24))continue
       }
       const p=c.frame(d)
       // Upstream of the city the viaduct approaches cross fields and roads.
       // Only the classified channel above should be cut to the waterline.
-      const river=!cheongdam&&!/^K[cef]/.test(c.line.code)&&c.track.water?.some(([a,b])=>a-42<d&&d<b+42)
       const range=2
       const i=Math.round(p.x/64),j=Math.round(p.z/64)
-      const first=c.before(d)
-      const plain=c.line.code.startsWith('K1')&&(first.stop.name==='연천'||c.stations[first.index+1].stop.name==='연천')
-      // From the Baekbin approach to Hannam the transverse roads and the
-      // station yards sit on the ground. Keep the adjacent DEM triangles
-      // close to the ballast, preserving river banks beyond the railway.
-      const gyeongwon=hannam!==undefined&&yongsan!==undefined&&(d-yongsan)*c.dir>=460&&(d-hannam)*c.dir<150
-        ||wangsimni!==undefined&&(d-wangsimni)*c.dir>=-155&&(d-wangsimni)*c.dir<234
       // Take no more off a hillside than the formation needs in front of a
       // tunnel, or the bore stands above the ground behind its mouth.
       const mouth=Math.min(...portals.map(p=>Math.abs(p-d)))
       const low=Math.min(p.y-2,c.surfaceLevel(d)-.6)
-      const target=river?5:plain?p.y-2.1:mix(p.y-2,low,smoothstep(120,360,mouth))
+      // Between walls the ground stays up to their coping, and only the space
+      // inside is left out. That space is 7 m high, less in front of a mouth.
+      const upper=c.surfaceLevel(d)-p.y-.1
+      if(!tunnel&&[-48,-24,0,24,48].some(e=>walled(d+e)))this.cutClearance(d,cutTop(upper,mouth)-6.5)
+      const target=river(d)?5:plain(d)?p.y-2.1:walled(d)?p.y+cutTop(upper,mouth):mix(p.y-2,low,smoothstep(120,360,mouth))
       for(let u=i-range;u<=i+range;u++)for(let v=j-range;v<=j+range;v++){
         const r=Math.hypot(p.x-u*64,p.z-v*64)
         if(r>130)continue
         const k=key(u,v)
         const raw=this.raw(u,v)
-        const yard=yongsan!==undefined&&c.line.code.startsWith('K1')&&(d-yongsan)*c.dir>-740&&(d-yongsan)*c.dir<510
-        if(gyeongwon&&r<112){
+        if(gyeongwon(d)&&r<112){
           if(r<(yardRange.get(k)??Infinity)){
             const level=p.y-.78
             this.cut.set(k,mix(level,Math.min(level,raw),smoothstep(55,112,r)))
             yardRange.set(k,r)
           }
-        }else if(yard){
+        }else if(yard(d)){
           // Adjacent track samples share terrain vertices. The closest
           // sample controls the flat yard, including at oblique crossings.
           if(r<(yardRange.get(k)??Infinity)){
@@ -342,7 +363,7 @@ export class SeoulLand{
   // Keep the hill intact beyond the mouth. Only mask fragments that
   // intrude into the tunnel, for both textured and plain ground materials.
   // Signed offsets interpolate over the same triangles as the surface.
-  private tunnelClearance(d:number,portals:number[]){
+  private tunnelClearance(d:number,portals:number[],walled:(d:number)=>boolean){
     const p=this.c.frame(d)
     const i=Math.round(p.x/32),j=Math.round(p.z/32)
     // The mask is 12.8 m wide and ends 7.32 m above the rails. Fit it to the
@@ -357,8 +378,22 @@ export class SeoulLand{
       const x=((dz*p.dx-dx*p.dz)*this.c.layoutSign(d)-centre)*scale
       const s=d+dx*p.dx+dz*p.dz
       // Fall through zero at the headwall, wherever it is between the vertices.
+      // Between retaining walls the space in front of it is open as well.
       const mouth=Math.min(1,...portals.map(p=>Math.abs(p-s)/32))
-      this.tunnelNodes.set(id,{range,x,y:this.c.frame(s).y-drop,inside:this.c.tunnel(s)?mouth:-mouth})
+      this.tunnelNodes.set(id,{range,x,y:this.c.frame(s).y-drop,inside:this.c.tunnel(s)?mouth:walled(s)?Math.max(.01,mouth):-mouth})
+    }
+  }
+  // The same mask between the walls of an open cut, raised by `lift`.
+  private cutClearance(d:number,lift:number){
+    const c=this.c,p=c.frame(d),i=Math.round(p.x/32),j=Math.round(p.z/32)
+    const left=outerAxis(c,d,-1),right=outerAxis(c,d,1)
+    const centre=(left+right)/2,scale=6.4/((right-left)/2+2.83),up=Math.max(0,lift)
+    for(let u=i-2;u<=i+2;u++)for(let v=j-2;v<=j+2;v++){
+      const dx=u*32-p.x,dz=v*32-p.z,range=dx*dx+dz*dz
+      const id=u*65536+v
+      if(range>64*64||range>=(this.tunnelNodes.get(id)?.range??Infinity))continue
+      const s=d+dx*p.dx+dz*p.dz
+      this.tunnelNodes.set(id,{range,x:((dz*p.dx-dx*p.dz)*c.layoutSign(d)-centre)*scale,y:c.frame(s).y+up,inside:1})
     }
   }
   private onJunction(x:number,y:number,z:number){

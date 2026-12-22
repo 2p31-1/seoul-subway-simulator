@@ -44,8 +44,10 @@ export class Traffic {
   distance=Infinity
   /** `timetable` holds the opposite-direction runs of a free run, by service
    * day (weekday, holiday), when the line has a timetable. */
-  constructor(scene:T.Scene,c:Course,start:number,vehicles:Vehicle[]=[],now=0,timetable?:Call[][][]){
+  constructor(scene:T.Scene,c:Course,start:number,vehicles:Vehicle[]=[],now=0,timetable?:Call[][][],elapsed=0){
     this.scene=scene;this.c=c
+    // A trip that is gone on with has not left these trains behind.
+    this.previous=elapsed
     this.guil=guilLimits(c)
     if(this.guil){
       const guro=this.guil.entry-c.dir*1100

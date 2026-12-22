@@ -66,14 +66,25 @@ struct Player {
     session: Session,
     scene: Option<Still>,
     now: f64,
+    /// The file of the trip to go on with.
+    file: Option<String>,
+    /// What was heard.
+    heard: Vec<EventName>,
 }
 impl Player {
     fn new(width: f32, height: f32) -> Self {
+        Self::again(width, height, None)
+    }
+    /// The app is opened with this file.
+    fn again(width: f32, height: f32, file: Option<String>) -> Self {
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../public");
         let mut session = Session::new(&data, "{}", Window { width, height, scale: 1. }).unwrap();
         session.ui.still(true);
         session.ui.patient(true);
-        let mut p = Self { session, scene: None, now: 0. };
+        if let Some(text) = &file {
+            session.remember(text);
+        }
+        let mut p = Self { session, scene: None, now: 0., file, heard: vec![] };
         p.frame();
         p
     }
@@ -89,6 +100,8 @@ impl Player {
                     self.scene = Some(scene);
                 }
                 Order::Close => self.scene = None,
+                Order::Keep(trip) => self.file = trip,
+                Order::Sound(Effect::Event(name, _)) => self.heard.push(name),
                 _ => (),
             }
         }
@@ -838,4 +851,152 @@ fn a_menu_scrolls_in_a_low_window() {
         let (_, y) = p.at("노선도로 돌아가기");
         assert!(y < 380.);
     }
+}
+
+/// All that a trip consists of, apart from the line.
+fn state(p: &Player) -> String {
+    let game = p.session.game().unwrap();
+    let ride = p.session.ride.as_ref().unwrap();
+    let look = Look { view: Camera::Cab, car: 0, sitting: false };
+    Saved::new(&game.sim, &ride.pick, look, "", 0.).unwrap().write()
+}
+/// The app is ended without a word in each of these moments, opened again,
+/// and the same is done as if it had not been.
+#[test]
+fn a_trip_goes_on_where_the_app_was_ended() {
+    let moments: [(&str, f64, &[&str]); 4] = [
+        ("between stations", 16., &[]),
+        ("the doors are open", 3., &[]),
+        ("paused", 12., &["Escape"]),
+        ("in flight", 14., &["Digit0"]),
+    ];
+    for (name, seconds, keys) in moments {
+        let mut p = Player::new(1440., 1300.);
+        assert!(!p.says("계속하기"));
+        p.click("3호선");
+        p.click("탑승하기");
+        p.run(seconds);
+        for key in keys {
+            p.press(key);
+        }
+        // At most five seconds are lost.
+        let last = p.file.clone().expect(name);
+        p.run(if *keys == ["Escape"] { 6. } else { 0. });
+        assert_eq!(p.file.as_ref(), Some(&last), "{name}");
+        while p.file.as_ref() == Some(&last) && p.session.game().unwrap().stage == Stage::On {
+            p.frame();
+        }
+        let (wanted, mode) = (state(&p), p.scene.as_ref().unwrap().mode);
+
+        let mut q = Player::again(1440., 1300., p.file.clone());
+        assert!(q.says("계속하기") && q.says("3호선 ") && q.says(" 저장"), "{name}: {:#?}", q.session.ui.elements());
+        q.click("계속하기");
+        let game = q.session.game().expect(name);
+        assert_eq!((game.stage, state(&q)), (Stage::Pause, wanted), "{name}");
+        assert_eq!(q.scene.as_ref().unwrap().mode, mode, "{name}");
+        q.run(2.);
+        assert_eq!(state(&q), state(&p), "{name}: it stands still");
+        assert!(q.heard.is_empty(), "{name}: {:?}", q.heard);
+        p.heard.clear();
+        // Both with the same steps from the same moment, to the next station.
+        // A frame would not do: its length differs in the last digits.
+        for r in [&mut p, &mut q] {
+            let game = &mut r.session.ride.as_mut().unwrap().game;
+            for _ in 0..8000 {
+                game.sim.step(1. / 60.);
+            }
+            let events = std::mem::take(&mut game.sim.events);
+            r.heard.extend(events.iter().map(|e| e.0));
+        }
+        assert!(p.heard.len() > 1, "{name}: {:?}", p.heard);
+        assert_eq!((state(&p), &p.heard), (state(&q), &q.heard), "{name}");
+        let before = q.session.game().unwrap().sim.elapsed;
+        q.press("Escape");
+        q.run(1.);
+        let game = q.session.game().unwrap();
+        assert!(game.stage == Stage::On && game.sim.elapsed > before + 0.9, "{name}");
+    }
+}
+#[test]
+fn a_kept_trip_is_forgotten_at_its_end() {
+    // The player leaves.
+    let mut p = Player::new(1440., 1300.);
+    p.click("직접 운전");
+    p.run(1.);
+    let kept = p.file.clone().expect("kept from the beginning");
+    p.press("Escape");
+    p.click("노선도로 돌아가기");
+    assert!(p.file.is_none() && !p.says("계속하기"));
+    // The button beside it.
+    let mut p = Player::again(1440., 1300., Some(kept.clone()));
+    p.click("저장한 운행 지우기");
+    assert!(p.file.is_none() && !p.says("계속하기") && p.says("저장한 운행을 지웠습니다."));
+    // Another trip takes its place only when it has begun.
+    let mut p = Player::again(1440., 1300., Some(kept.clone()));
+    p.click("2호선");
+    assert_eq!(p.file.as_ref(), Some(&kept));
+    p.click("탑승하기");
+    assert!(p.file.as_ref().is_some_and(|f| f.contains("\"key\":\"K2\"")));
+    // The last station.
+    let sim = &mut p.session.ride.as_mut().unwrap().game.sim;
+    sim.phase = Phase::End;
+    p.run(0.1);
+    assert!(p.session.game().unwrap().stage == Stage::Finish && p.file.is_none());
+    p.click("노선도로 돌아가기");
+    assert!(!p.says("계속하기"));
+}
+#[test]
+fn a_file_that_cannot_be_used_is_thrown_away() {
+    let mut p = Player::new(1440., 1300.);
+    p.click("직접 운전");
+    let kept = p.file.clone().unwrap();
+    for text in ["", "{", "null", &kept[..kept.len() / 2], &kept.replace("\"version\":1", "\"version\":0"), &kept.replace("\"key\":\"K1\"", "\"key\":\"K0\"")] {
+        let p = Player::again(1440., 1300., Some(text.into()));
+        assert!(p.file.is_none() && !p.says("계속하기") && p.says("직접 운전"), "{text}");
+    }
+    // Sound by itself, but the line has changed since.
+    let from = p.sim().current_platform().stop.name.clone();
+    let text = kept.replace(&format!("\"from\":\"{from}\""), "\"from\":\"없는역\"");
+    assert_ne!(text, kept);
+    let mut p = Player::again(1440., 1300., Some(text));
+    p.click("계속하기");
+    assert!(p.file.is_none() && !p.says("계속하기") && p.says("이어 갈 수 없습니다") && p.session.game().is_none());
+}
+/// Ended after a derailment, it goes on where the train still ran safely.
+#[test]
+fn a_wreck_is_not_kept() {
+    let mut p = Player::new(1440., 1300.);
+    p.click("직접 운전");
+    let sim = &mut p.session.ride.as_mut().unwrap().game.sim;
+    (sim.phase, sim.position, sim.speed, sim.doors) = (Phase::Driving, sim.position + 300., 20., 0.);
+    p.run(14.);
+    let (elapsed, notch) = (p.sim().elapsed, p.sim().notch);
+    p.session.ride.as_mut().unwrap().game.sim.derail(Cause::Overspeed, 0, 1.);
+    p.run(8.);
+    assert!(p.says("탈선으로 운행 종료"));
+    let mut q = Player::again(1440., 1300., p.file.clone());
+    q.click("계속하기");
+    let s = q.sim();
+    assert!(s.derailment.is_none() && s.notch == 0 && notch == 0 && s.speed > 0.);
+    assert!((9. ..11.).contains(&(elapsed - s.elapsed)), "{elapsed} {}", s.elapsed);
+    // The same place as that of the button.
+    p.click("이전으로 돌아가기");
+    let back = p.sim();
+    assert!((back.elapsed - s.elapsed).abs() < 1.1, "{} {}", back.elapsed, s.elapsed);
+}
+#[test]
+fn a_booked_train_goes_on_with_its_timetable() {
+    let mut p = Player::new(1440., 1300.);
+    p.click("3호선");
+    p.click("시간표");
+    let row = p.session.ui.elements().into_iter().find(|e| e.label.starts_with("07:")).unwrap();
+    p.session.activate(p.scene.as_mut(), row.id);
+    p.frame();
+    p.click("탑승하기");
+    p.run(20.);
+    p.press("Escape");
+    let mut q = Player::again(1440., 1300., p.file.clone());
+    q.click("계속하기");
+    assert_eq!(q.sim().plan.service.as_ref().unwrap().start, p.sim().plan.service.as_ref().unwrap().start);
+    assert_eq!(state(&q), state(&p));
 }

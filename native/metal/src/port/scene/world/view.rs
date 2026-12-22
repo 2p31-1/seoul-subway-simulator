@@ -13,7 +13,8 @@ use crate::geom::{DEG2RAD, Euler, Matrix4, Order, Quaternion, Vector2, Vector3, 
 const UP: Vector3 = v3(0., 1., 0.);
 
 /// `CameraType`
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Mode {
     Passenger,
     Cab,

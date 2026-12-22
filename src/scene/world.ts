@@ -322,7 +322,7 @@ export class RailWorld {
     this.scene.environment=this.env.texture
     if(this.course.line.code.startsWith('K'))this.daylightEnv=this.pmrem.fromEquirectangular(this.kit.sky)
     this.buildTrain()
-    if(this.snapshot)this.traffic=new Traffic(this.scene,this.course,sim.position,this.snapshot.vehicles,this.snapshot.now,timetable)
+    if(this.snapshot)this.traffic=new Traffic(this.scene,this.course,sim.position,this.snapshot.vehicles,this.snapshot.now,timetable,sim.elapsed)
     this.contacts=this.train.cars.map(()=>{
       const mesh=new T.Mesh(this.shadowPlane,this.kit.material('shadow'))
       mesh.scale.set(this.train.width*1.83,this.train.length*1.57,1)

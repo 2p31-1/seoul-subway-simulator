@@ -62,6 +62,8 @@ pub struct Preferences {
     pub old_chime: bool,
     /// Leave out the voices, and soften the blows, of a derailment.
     pub quiet_derail: bool,
+    /// Announcements in writing. None is where a voice is missing.
+    pub captions: Option<bool>,
 }
 impl Default for Preferences {
     fn default() -> Self {
@@ -83,6 +85,7 @@ impl Default for Preferences {
             lefty: false,
             old_chime: false,
             quiet_derail: false,
+            captions: None,
         }
     }
 }
