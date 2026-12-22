@@ -11,22 +11,22 @@ import {cheonmasan,chuncheon,jipyeong,sinnae,yongmun} from './houses-east.ts'
 // Storeys, roofs and colours follow the photographs in
 // docs/seoul-station-survey.md. Heights are read off doors. Gangchon has no
 // footprint, and stands by estimate where its forecourt is level.
-type House={x:number,z:number,draw:(s:Site,labels:Labels)=>void}
+type House={x:number,z:number,court?:number,draw:(s:Site,labels:Labels)=>void}
 const gyeongchun:Record<string,House>={
-  P122:{x:11089,z:-5175,draw:sinnae},
-  P129:{x:27187,z:-10335,draw:cheonmasan},
-  P131:{x:35468,z:-13099,draw:daeseongri},
-  P134:{x:47123,z:-27553,draw:gapyeong},
+  P122:{x:11089,z:-5175,court:9,draw:sinnae},
+  P129:{x:27187,z:-10335,court:12,draw:cheonmasan},
+  P131:{x:35468,z:-13099,court:15,draw:daeseongri},
+  P134:{x:47123,z:-27553,court:24,draw:gapyeong},
   P136:{x:54031,z:-29402,draw:baegyangri},
-  P137:{x:57999,z:-26641,draw:gangchon},
-  P138:{x:65104,z:-27983,draw:gimyujeong},
-  P140:{x:65291,z:-35393,draw:chuncheon}
+  P137:{x:57999,z:-26641,court:18,draw:gangchon},
+  P138:{x:65104,z:-27983,court:15,draw:gimyujeong},
+  P140:{x:65291,z:-35393,court:21,draw:chuncheon}
 }
 const jungang:Record<string,House>={
-  K128:{x:23553,z:2176,draw:paldang},
-  K130:{x:31020,z:2253,draw:yangsu},
-  K137:{x:54519,z:9321,draw:yongmun},
-  K138:{x:57605,z:9892,draw:jipyeong}
+  K128:{x:23553,z:2176,court:18,draw:paldang},
+  K130:{x:31020,z:2253,court:6,draw:yangsu},
+  K137:{x:54519,z:9321,court:18,draw:yongmun},
+  K138:{x:57605,z:9892,court:12,draw:jipyeong}
 }
 const rowOf=(line:string)=>line==='Kf'||line==='KfG'?gyeongchun:line==='Kc'?jungang:undefined
 export const stationHouse=(line:string,code:string)=>code in (rowOf(line)??{})
@@ -46,9 +46,14 @@ export function stationHouses(b:Batch,st:Platform,labels:Labels){
   const base=vergeLand.get(c)?.ground?.(row.x,row.z)??p.y-1
   const at=(u:number,v:number,y:number)=>new Vector3(row.x+tx*u+ox*v,base+y,row.z+tz*u+oz*v)
   const yaw=Math.atan2(tx,tz)
+  let half=0,front=0
   row.draw({
     at,
     box(key,u,v,y,along,deep,high,color){
+      if(y-high/2<2){
+        half=Math.max(half,Math.abs(u)+along/2)
+        front=Math.max(front,v+deep/2)
+      }
       const o=at(u,v,y)
       b.block(key,o.x,o.y,o.z,deep,high,along,color,yaw)
     },
@@ -59,6 +64,17 @@ export function stationHouses(b:Batch,st:Platform,labels:Labels){
     rod(e,f,r,color){b.rod('base',at(...e),at(...f),r,color,r<.1?1.8*r:0)},
     sign(key,u,v,y,w,h){b.face(key,d+c.dir*u,q+s*v,base-p.y+y,w,h,s*HALF)}
   },labels)
+  // Paved forecourt draped over the ground. Its outline is an estimate.
+  const land=vergeLand.get(c)?.ground,deep=row.court??0
+  if(!land||!deep)return
+  const step=3,n=2*Math.ceil(Math.min(half,24)/step),rows=Math.ceil(deep/step)
+  const on=(i:number,j:number)=>{
+    const o=at((i-n/2)*step,front-1.5+j*step,0)
+    o.y=land(o.x,o.z)+.09
+    return o
+  }
+  for(let i=0;i<n;i++)for(let j=0;j<rows;j++)
+    b.quad('paving-open',on(i,j),on(i+1,j),on(i+1,j+1),on(i,j+1),0xc4beb2,step)
 }
 
 // White walls between ochre posts, over a band of grey brick.
