@@ -57,7 +57,7 @@ export function maglevStation(s:Shed,stairs:(x:number)=>void,bench:(d:number,x:n
 
   // Frames across the hall, with purlins between them and a translucent
   // strip in every bay. Two stations have an oval lantern above the tracks.
-  const bays=Math.round((to-from)/3.1),pitch=(to-from)/bays,n=8
+  const bays=Math.round((to-from)/(form.dome?3.65:3.1)),pitch=(to-from)/bays,n=8
   const at=(i:number)=>lo+(hi-lo)*i/n
   for(let i=0;i<=bays;i++){
     const d=from+i*pitch
@@ -131,7 +131,6 @@ function maglevSide(s:Shed,wall:number,k:number,from:number,to:number){
   for(let i=1;i<slats;i++){
     const y=head+(top-head)*i/slats
     b.sweep('paint',from,to,[[wall+k*.07,y-.05],[wall-k*.05,y+.05]],0xd4d7d6)
-    b.sweep('paint',from,to,[[wall-k*.05,y+.05],[wall+k*.07,y-.05]],0xd4d7d6)
   }
   const n=Math.round((to-from)/1.55),step=(to-from)/n
   for(let i=0;i<=n;i++)b.box('paint',from+i*step,wall-k*.01,(sill+top)/2,.13,top-sill,.075,frame)

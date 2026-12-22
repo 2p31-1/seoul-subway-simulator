@@ -49,7 +49,7 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
         b.box('base',d,face,f+1.63,.012,3.21,.012,0x696967)
       }
       // Grey granite dado of the first phase, below the pale panels.
-      if(first)b.sweep('granite',a,z,[[x+s*.012,f+.13],[x+s*.012,f+.54]],tint(0x9aa0a6,2.5),1.8)
+      if(first)b.sweep('paint',a,z,[[x+s*.012,f+.13],[x+s*.012,f+.54]],tint(0x8b8e90,lift))
       b.sweep('granite',a,z,[[x+s*.024,f],[x+s*.024,f+.13]],0x515454)
       b.sweep('strip',a,z,[[x+s*.07,roof-.25],[x+s*.07,roof-.2]],0xf5fffd)
     }else{
