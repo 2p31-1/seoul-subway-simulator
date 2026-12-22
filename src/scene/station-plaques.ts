@@ -2,9 +2,10 @@ import type {Line,Stop} from '../lines.ts'
 import type {Platform} from '../course.ts'
 import {airportMark,stationFont} from './koreanSigns.ts'
 import {readings} from './signReadings.ts'
+import {elevatedPlaque} from './stations/line2-signs.ts'
 
-type Ctx=CanvasRenderingContext2D
-type Panel={
+export type Ctx=CanvasRenderingContext2D
+export type Panel={
   width:number,height:number,px:number,py:number,edge?:number
   bands?:[height:number,width:number,color:number][]
   enamel?:boolean
@@ -12,15 +13,15 @@ type Panel={
   paint:(p:Ctx,side:number,prev?:Stop,next?:Stop)=>void
 }
 const ink='#1c2025',white='#fafaf7'
-function text(p:Ctx,t:string,x:number,y:number,size:number,w:number,color=ink,weight=600,rail=false){
+export function text(p:Ctx,t:string,x:number,y:number,size:number,w:number,color=ink,weight=600,rail=false){
   p.fillStyle=color;p.font=weight+' '+size+'px '+stationFont(rail,t)
   p.textAlign='center';p.textBaseline='middle';p.fillText(t,x,y,w)
 }
-function arrow(p:Ctx,x:number,y:number,side:number,size:number,color:string){
+export function arrow(p:Ctx,x:number,y:number,side:number,size:number,color:string){
   p.save();p.translate(x,y);p.scale(side*size/50,size/50);p.fillStyle=color
   p.fill(new Path2D('M-25 -2H17L0 -19L3 -22L25 0L3 22L0 19L17 2H-25Z'));p.restore()
 }
-function pill(p:Ctx,x:number,y:number,w:number,h:number,r:number,color:string){
+export function pill(p:Ctx,x:number,y:number,w:number,h:number,r:number,color:string){
   p.fillStyle=color;p.beginPath();p.roundRect(x,y,w,h,r);p.fill()
 }
 
@@ -325,7 +326,7 @@ function greenPlaque(stop:Stop):Panel{
 // Physical dimensions are estimated from wall tiles and neighbouring
 // fittings. Panels without a steel edge use the canvas silhouette.
 export function stationPlaque(line:Line,st:Platform):Panel|undefined{
-  if(st.outside)return
+  if(st.outside)return line.code==='K2'?elevatedPlaque(st.stop):undefined
   if(/^K[568]/.test(line.code)&&wings[st.stop.code])return wing(st.stop)
   if(line.code==='K2'&&['208','216','221'].includes(st.stop.code))return greenPlaque(st.stop)
   switch(line.code+'-'+st.stop.code){

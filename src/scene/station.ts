@@ -1,5 +1,6 @@
 import {forestBay,platformDetails,type PlatformDetails} from './platform-details.ts'
 import {stationSurvey,type Survey} from './station-survey.ts'
+import {elevated,finish,lineTwoLook,repeats,stairAxis} from './stations/line2-finish.ts'
 import {nineStation} from './nine-station.ts'
 import {gayangStation,gayangAprons,gayangDoors,updateGayang} from './gayang.ts'
 import {gimpoTransfer} from './gimpo-transfer.ts'
@@ -235,7 +236,8 @@ export class Station {
     const university=konkuk(this.c,st)
     const dangsan=this.c.line.code==='K2'&&st.stop.code==='237'
     const geumjeong=st.stop.name==='금정'&&st.layout==='twin'
-    const suspended=university?konkukAccess(st):dangsan?[]:undefined
+    const shed=elevated(this.c,st),look=lineTwoLook(this.c,st)
+    const suspended=university?konkukAccess(st):dangsan?[]:shed?[platformAccess(this.c,st)]:undefined
     const apron=(left:number,right:number,fence=side>0||this.nine&&st.siding==='inner'?0:left===wall?-1:1)=>{
       this.aprons.push({left,right,fence})
       const detail=side>0&&st.siding!=='outer'?platformDetails(this.c.line.code,st.stop.code,0):
@@ -249,11 +251,11 @@ export class Station {
         // their own centreline as the edge highlights reach inwards.
         const scale=Math.min(1,(r-l)/2.2)
         // Keep the same inset tile pitch across the full Dangsan slab.
-        const repeat=dangsan?((right-left)/2+1.08)*4/13:2.12
-        b.sweep(dangsan?'dangsan-floor':'granite',start,end,[[l,f-.16,.55],[l,f],[l+.31*scale,f,.9],[l+1.05*scale,f,1.28],[(l+r)/2,f,1.1],[r-.45*scale,f],[r,f],[r,f-.16,.38]],detail.floor??this.survey.floor??0xffffff,repeat,1.55,undefined,floorLight)
+        const repeat=dangsan?((right-left)/2+1.08)*4/13:look?repeats[look.floor]:2.12
+        b.sweep(dangsan?'dangsan-floor':look?finish(b.kit,look.floor):'granite',start,end,[[l,f-.16,.55],[l,f],[l+.31*scale,f,.9],[l+1.05*scale,f,1.28],[(l+r)/2,f,1.1],[r-.45*scale,f],[r,f],[r,f-.16,.38]],look?.paving??detail.floor??this.survey.floor??0xffffff,repeat,1.55,undefined,floorLight)
       }
       if(this.outdoor&&belowConcourse(st)){
-        const mid=(left+right)/2
+        const mid=shed?stairAxis(left,right,fence):(left+right)/2
         let start=a
         for(const d of suspended??[platformAccess(this.c,st)]){
           floor(start,d-7,left,right)
@@ -263,8 +265,13 @@ export class Station {
         }
         floor(start,z,left,right)
       }else floor(a,z,left,right)
+      if(look?.border){
+        // Polished granite between the screen doors and the brick paving.
+        const x=fence<0?right:left
+        b.sweep('granite',a,z,[[x+fence*.05,f+.004],[x+fence*1.5,f+.004]],look.border,1.6,1.55,undefined,floorLight)
+      }
       for(const s of [-1,1]){
-        if((geumjeong||detail.forest)&&fence===s)continue
+        if((geumjeong||detail.forest||look)&&fence===s)continue
         const x=s<0?left+.3:right-.3
         b.sweep('paint',a,z,[[x-.025,f+.003],[x+.025,f+.003]],0xebe7d6)
       }
@@ -290,7 +297,7 @@ export class Station {
           b.box('rubber',d,x-s*.13,f+.012,.18,.012,.055,0x292f31)
         }
       }
-      if(!this.nine&&!this.gayang&&!dangsan&&!geumjeong&&!detail.forest&&(left===wall||right===farWall)){
+      if(!this.nine&&!this.gayang&&!dangsan&&!geumjeong&&!detail.forest&&!look&&(left===wall||right===farWall)){
         const x=left===wall?left+1.45:right-1.45
         b.sweep('ribs',a,z,[[x-.15,f+.009],[x+.15,f+.009]],0xfbd484,.3)
       }
