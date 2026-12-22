@@ -96,7 +96,8 @@ pub fn jangam_station(b: &Batch, st: &Platform, apron: &Apron, labels: &Signs, f
     }
     let near = s * 1.06;
     let outer = back + s * 0.48;
-    b.sweep(Mat::BASE, a, z, &[P(near, 4.93), P(outer, 4.68), P(outer, 4.53), P(near, 4.78), P(near, 4.93)], survey.ceiling.unwrap_or(0xbdc2be), 1., 3.2);
+    b.sweep(Mat::BASE, a, z, &[P(near, 4.78), P(near, 4.93), P(outer, 4.68), P(outer, 4.53)], 0xbdc2be, 1., 3.2);
+    b.sweep(Mat::BASE, a, z, &[P(outer, 4.53), P(near, 4.78)], survey.ceiling.unwrap_or(0xbdc2be), 1., 3.2);
     for x in [near, outer] {
         b.sweep(Mat::PAINT, a, z, &[P(x, 4.55), P(x, 4.91), P(x + 0.06, 4.91)], STEEL, 1., 3.2);
     }

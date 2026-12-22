@@ -244,7 +244,10 @@ if(browser)try{
   for(let i=0;i<(given?.length??Number(o.steps));i++){
     let step=given?given[i]:next(web.at(-1))
     const [word,...rest]=step.split(' ')
-    await page.evaluate(()=>{window.__gap=null})
+    await page.evaluate(()=>{
+      window.__gap=null
+      window.__at=[...document.querySelectorAll('*')].filter(t=>t.scrollTop||t.scrollHeight>t.clientHeight+1).map(t=>[t,t.scrollTop])
+    })
     if(rest.includes('late'))await page.waitForTimeout(1200)
     if(word==='run')await page.evaluate(seconds=>{
       const g=window.__parity
@@ -305,6 +308,8 @@ if(browser)try{
     for(let n=0;n<3&&word==='Tab';n++){
       await page.waitForTimeout(15)
       if(!await page.evaluate(()=>{const e=document.activeElement;return e===document.body||!e.matches('button,input,select,a')||e.href?.endsWith('tokyo.html')||e.id==='install-help'||e.type==='time'&&!e.matches(':focus-visible')}))break
+      // Nor does the button of the calendar scroll to itself.
+      await page.evaluate(()=>{if(document.activeElement.type==='time')for(const [t,top] of window.__at)t.scrollTop=top})
       if(rest.includes('shift'))await page.keyboard.down('Shift')
       await page.keyboard.press('Tab')
       if(rest.includes('shift'))await page.keyboard.up('Shift')
