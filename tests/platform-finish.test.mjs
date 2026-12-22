@@ -50,7 +50,7 @@ function furnish(route,id,dir){
 
 test('side platforms only have columns beside the stairs and keep the door passage clear',()=>{
   for(const dir of [1,-1]){
-    assert.equal(furnish('K5','514',dir).posts.length,0)
+    assert.equal(furnish('K5','524',dir).posts.length,0)
     const some=furnish('K5','513',dir),every=furnish('K5','539',dir),island=furnish('K5','537',dir)
     assert.ok(some.posts.length>=8&&some.posts.every(p=>Math.abs(p.d)<22))
     assert.ok(every.posts.length>some.posts.length*2)
