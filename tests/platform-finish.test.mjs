@@ -103,7 +103,7 @@ test('every second phase stop has the winged wall sign and later extensions keep
         const pill={746:3.6,820:1.1,822:2.3}[st.stop.code]
         assert.equal(plaque?.width,pill??4.32,st.stop.name)
         if(plaque&&!pill)assert.ok(plaque.bands.length)
-      }else if(!st.outside)assert.equal(plaque?.width,/^K[78]$/.test(route)?1.2:undefined,st.stop.name)
+      }else if(!st.outside)assert.equal(plaque?.width,/^K[578]$/.test(route)?1.2:undefined,st.stop.name)
     }
   }
 })

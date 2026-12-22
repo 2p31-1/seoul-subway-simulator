@@ -91,11 +91,11 @@
 | K5M | P550 | 올림픽공원 | 큰 판 | [1](https://commons.wikimedia.org/wiki/File:P550_Olympic_Park_Platform_line_5.jpg) |
 | K5M | P552 | 오금 | 기둥이 줄지어 있음 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-P552-Ogeum-station-platform-20180915-101544.jpg) |
 | K5M | P555 | 마천 | 큰 판 | [1](https://commons.wikimedia.org/wiki/File:P555_Macheon_Platform_Terminal.JPG) |
-| K6 | 622 | 합정 | 판 기둥 | [1](https://commons.wikimedia.org/wiki/File:20250802_6%ED%98%B8%EC%84%A0_%ED%95%A9%EC%A0%95%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| K6 | 622 | 합정 | 큰 판, 판 기둥 | [1](https://commons.wikimedia.org/wiki/File:20250802_6%ED%98%B8%EC%84%A0_%ED%95%A9%EC%A0%95%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | K6 | 631 | 한강진 | 큰 판, 판 기둥 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-631-Hangangjin-station-platform-20181126-162100.jpg) |
 | K6 | 634 | 청구 | 큰 판 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-634-Cheonggu-station-platform-20180913-185800.jpg) |
 | K6 | 638 | 보문 | 선로 건너편 벽이 큰 판 | [1](https://commons.wikimedia.org/wiki/File:6bomun.JPG) |
-| K6 | 640 | 고려대 | 판 기둥 | [1](https://commons.wikimedia.org/wiki/File:Goryodae02.jpg) |
+| K6 | 640 | 고려대 | 큰 판, 판 기둥 | [1](https://commons.wikimedia.org/wiki/File:Goryodae02.jpg) |
 | K7 | 716 | 공릉 | 기둥 없음 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-716-Gongneung-station-platform-20181122-144542.jpg) [2](https://commons.wikimedia.org/wiki/File:Ggngsta02.jpg) [3](https://commons.wikimedia.org/wiki/File:Ggngsta03.jpg) |
 | K7 | 718 | 먹골 | 기둥 없음 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-718-Meokgol-station-platform-20181122-150028.jpg) [2](https://commons.wikimedia.org/wiki/File:Mokgols03.jpg) [3](https://commons.wikimedia.org/wiki/File:Mokgols02.jpg) |
 | K7 | 719 | 중화 | 기둥 없음 | [1](https://commons.wikimedia.org/wiki/File:Jghwst02.jpg) [2](https://commons.wikimedia.org/wiki/File:Jghwst04.jpg) [3](https://commons.wikimedia.org/wiki/File:719_Junghwa.JPG) |

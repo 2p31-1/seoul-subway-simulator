@@ -263,7 +263,7 @@ export function formCeiling(b:Batch,form:Form,r:Room){
       for(const o of [-1,1]){
         const e=o<0?l:q,p:ProfilePoint[]=[[e,h,.6],[e,h+.22,.82],[mid,h+.22+rise,1.05]]
         plane(p,inner);seams([p[1],p[2]],2.8)
-        b.sweep('steel',a,z,[[e-o*.28,h+.02],[e-o*.05,h-.03],[e,h+.06]],0xc2c5c3)
+        if(form.rise===undefined)b.sweep('steel',a,z,[[e-o*.28,h+.02],[e-o*.05,h-.03],[e,h+.06]],0xc2c5c3)
         // Tubes climb the slope, end to end, between the ribs.
         // A shallow gable has one row along its foot instead.
         if(form.rise!==undefined)lamps(d=>b.box('lamp',d,e+o*.3,h-.012,.16,.03,1.36,0xe8f0ff),1.4)
@@ -274,13 +274,15 @@ export function formCeiling(b:Batch,form:Form,r:Room){
           }
         },2.8)
       }
-      b.sweep('steel',a,z,[[mid-.16,h+rise+.13],[mid,h+rise+.04],[mid+.16,h+rise+.13]],0xd6d7d3)
+      if(form.rise===undefined)b.sweep('steel',a,z,[[mid-.16,h+rise+.13],[mid,h+rise+.04],[mid+.16,h+rise+.13]],0xd6d7d3)
     }else if(form.ceiling==='raised'||form.ceiling==='vault'){
       const vault=form.ceiling==='vault',half=(q-l)/2,flat=vault?0:half*.34,top=form.rise??Math.min(1.35,half*.92),points:ProfilePoint[]=[]
       // Hidden tubes behind the lip wash the curve from below.
       for(const o of [-1,1]){
         const e=o<0?l:q
-        b.sweep('steel',a,z,[[e,h,.9],[e-o*.02,h-.09],[e-o*.34,h-.05],[e-o*.34,h+.14]],vault?0x8b8a86:0xb1ada4)
+        // A shallow vault without hidden tubes only has a slim trim.
+        if(form.rise!==undefined)b.sweep('base',a,z,[[e+o*.06,h-.004,1.02],[e-o*.03,h-.03,1.02],[e-o*.03,h+.06,1.02]],panel,1,4.2)
+        else b.sweep('steel',a,z,[[e,h,.9],[e-o*.02,h-.09],[e-o*.34,h-.05],[e-o*.34,h+.14]],vault?0x8b8a86:0xb1ada4)
         if(form.rise===undefined)b.sweep('strip',a,z,[[e-o*.12,h+.12],[e-o*.3,h+.12]],vault?0xfff1d6:0xffe58c)
       }
       for(let i=0;i<=16;i++){
