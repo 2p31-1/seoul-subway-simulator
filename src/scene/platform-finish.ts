@@ -8,12 +8,12 @@ import rows from '../seoul/platform-finish.json' with {type:'json'}
 // physical pitch, so a survey colour is the colour of the stone itself.
 // Sizes are read off platform photographs against the 2.1 m door leaves.
 export type Wall='square'|'brick'|'course'|'upright'|'panel'|'ribbed'|'marble'|'granite'|'speckle'|'board'
-export type Clad='tile'|'brick'|'panel'|'steel'|'marble'|'stone'
+export type Clad='tile'|'brick'|'panel'|'steel'|'marble'|'stone'|'reed'
 /** Tile floors of Line 2, drawn by stations/line2-finish.ts. */
-export type Floor='terrazzo'|'small'|'octagon'|'steps'
+export type Floor='terrazzo'|'octagon'|'steps'|'quarry'|'pavers'
 export type Posts='all'|'stairs'|'none'
-type Row={route:string,ids:string[],wall?:Wall,posts?:Posts,row?:1,clad?:Clad,radius?:number,guide?:boolean,doors?:'studs'|'pads',floor?:Floor,inlay?:string,seats?:string[],seatsBack?:string[],ledge?:string,stools?:boolean}
-export type Finish=Readonly<{wall:Wall,posts:Posts,row?:1,clad:Clad,radius:number,round?:boolean,guide:boolean,
+type Row={route:string,ids:string[],wall?:Wall,posts?:Posts,row?:1,clad?:Clad,radius?:number,/** Square head that spreads under the ceiling. */capital?:boolean,/** Colour of backless timber slab benches. */slab?:string,guide?:boolean,doors?:'studs'|'pads',floor?:Floor,inlay?:string,seats?:string[],seatsBack?:string[],ledge?:string,stools?:boolean}
+export type Finish=Readonly<{wall:Wall,posts:Posts,row?:1,clad:Clad,radius:number,capital?:boolean,slab?:string,round?:boolean,guide:boolean,
   /** Marking at the doors: red studs in the strip, or yellow pads without a strip. */
   doors?:'studs'|'pads',wood:boolean,cabinet:boolean,ceiling:number,floor?:Floor,inlay?:string,
   /** Colours of moulded single seats on the wall ledge, in order. */
@@ -79,6 +79,13 @@ export function throughRail(b:Batch,doors:readonly number[],start:number,end:num
     b.sweep('paint',a+.05,z-.05,[[x,f+.2],[x,f+1.08]],kind==='glass'?0xb9cfc6:0x86b79a)
   }
 }
+/** Square column head, flared from the shaft to a flat slab at `top`. */
+export function columnHead(b:Batch,d:number,x:number,top:number,r:number,color:number){
+  const low=r+.03,high=r+.24,y=top-.46,h=top-.13
+  const at=(k:number,s:number,v:number)=>b.coord(d+[1,1,-1,-1][k%4]*s,x+[-1,1,1,-1][k%4]*s,v)
+  for(let k=0;k<4;k++)b.quad('base',at(k,low,y),at(k+1,low,y),at(k+1,high,h),at(k,high,h),color)
+  b.box('base',d,x,top-.065,high*2,.13,high*2,color)
+}
 
 /** Undefined for the Tokyo lines, which keep their own finishes. */
 export function platformFinish(route:string,id:string,side:number):Finish|undefined{
@@ -101,7 +108,7 @@ export function platformFinish(route:string,id:string,side:number):Finish|undefi
 
 const tone=['#eeeeec','#e6e6e4','#ebebe9','#e3e3e1']
 /** Materials drawn by finishMaterials(). */
-export const finishKeys:readonly string[]=['paving','paving-gloss','paving-open','wall-square','wall-brick','wall-course','wall-upright','wall-clay','post-clay','wall-herringbone','wall-panel','wall-ribbed','wall-marble','wall-granite','wall-speckle','wall-board','ceiling-panel','post-tile','post-tile-flat','post-brick','post-marble','post-stone','locker','door-studs','roof-deck','canopy-lamp']
+export const finishKeys:readonly string[]=['paving','paving-gloss','paving-open','wall-square','wall-brick','wall-course','wall-upright','wall-clay','post-clay','wall-herringbone','wall-panel','wall-ribbed','wall-marble','wall-granite','wall-speckle','wall-board','ceiling-panel','post-tile','post-tile-flat','post-brick','post-marble','post-stone','post-reed','locker','door-studs','roof-deck','canopy-lamp']
 /** Surfaces calls this on the first request. Tokyo never draws them. */
 export function finishMaterials(kit:Surfaces){
   // Trapezoidal ribs of a steel roof deck, 0.2 m apart. V runs along the track.
@@ -310,6 +317,18 @@ export function finishMaterials(kit:Surfaces){
   brick.wrapS=brick.wrapT=T.RepeatWrapping
   brick.repeat.set(8,5)
   kit.set('post-brick',new T.MeshStandardMaterial({map:brick,roughness:.5,metalness:.02}))
+  // Glazed reeds in four browns stand around the columns of Sillim.
+  const reed=kit.keep(canvasMap(256,16,(c,w,h)=>{
+    const rng=random(230)
+    c.fillStyle='#5f5146';c.fillRect(0,0,w,h)
+    for(let i=0;i<32;i++){
+      c.fillStyle=['#ece2d3','#8d7a66','#d3c4b0','#a99681','#ece2d3','#6f5e4f'][Math.floor(rng()*6)]
+      c.fillRect(i*8+.6,0,6.8,h)
+    }
+  }))
+  reed.wrapS=reed.wrapT=T.RepeatWrapping
+  reed.repeat.set(3,1)
+  kit.set('post-reed',new T.MeshStandardMaterial({map:reed,roughness:.36,metalness:.02}))
   // Label of the rescue equipment locker, without the operator's mark.
   kit.sign('locker',canvasMap(128,416,(c,w,h)=>{
     c.fillStyle='#1c4f9c';c.fillRect(0,0,w,h)

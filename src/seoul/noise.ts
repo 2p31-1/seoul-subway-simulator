@@ -147,6 +147,11 @@ export const sections={
   parapet:section([[1.3,0xa39a8d,'slab']],0x958c80,5),
   precast:section([[1.98,0xc2beb6,'slab']],0x9d998f,2.5),
   louver:section([[2.3,0x8b9084]],0x7b7f75,2.5),
+  // Beside the depot east of Sindap: a kerb, tall grooved sheets on a
+  // concrete foot, then masonry under pale boards (0bzcHL 111-126 s).
+  curb:section([[.05,0x8f897d,'slab']],0x8f897d,5,0,-.45),
+  greyTall:section([[.72,0x8d877c,'slab'],[3.75,0x8f8c8f]],0x77757a,2.5,0,-.45),
+  masonry:section([[1.95,0x7d6f64],[3.45,0xdce1de,'pane']],0xa9aca6,2.5,0,-.45),
   low:section([[1.75,0xc8cac4]],0x949894,2),
   lowSand:section([[1.76,0x9e9489,'vertical']],0x766d64,2),
   upright:section([[1.68,0x9eb9bf,'glass'],[2.86,0x9eb9bf,'glass'],[4,0x9eb9bf,'glass']],0x838c8e,2,0,.61),

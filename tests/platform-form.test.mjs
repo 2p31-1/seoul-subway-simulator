@@ -57,7 +57,7 @@ test('lowered ceilings clear the door heads, leave the wire alone and open over 
 })
 
 test('columns between the tracks leave room for both trains, and island skirts have an outer wall',()=>{
-  for(const {route,ids,pier,skirt,outer,between} of rows)if(pier||skirt||outer||between)for(const id of ids)for(const dir of [1,-1]){
+  for(const {route,ids,pier,pierShape,skirt,outer,between} of rows)if(pier||skirt||outer||between)for(const id of ids)for(const dir of [1,-1]){
     const line=id.startsWith('P')?route+'M':route
     const {plan,tracks}=departure(db,line,dir===1?0:db[line].stops.length-1,dir)
     const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code===id)
@@ -72,9 +72,16 @@ test('columns between the tracks leave room for both trains, and island skirts h
     let count=0
     m.batch.box=(key,d,x,y,w)=>{if(Math.abs(x-mid)<.01){count++;assert.ok(half-w/2>1.74,id+' '+w)}}
     m.batch.pole=(key,d,x,y,r)=>{if(Math.abs(x-mid)<.01){count++;assert.ok(half-r>1.74,id+' '+r)}}
-    m.batch.sweep=(key,a,z,points)=>{if(between)for(const [x] of points)if(Math.abs(x-mid)<.2)assert.ok(half-Math.abs(x-mid)>1.74,id)}
+    let wall=0
+    m.batch.sweep=(key,a,z,points)=>{
+      if(between)for(const [x] of points)if(Math.abs(x-mid)<.2)assert.ok(half-Math.abs(x-mid)>1.74,id)
+      if(pierShape!=='wall'||!points.every(q=>Math.abs(q[0]-mid)<.3))return
+      wall++;for(const q of points)assert.ok(half-Math.abs(q[0]-mid)>1.66,id+' '+q[0])
+    }
     m.platform()
-    assert.ok(count>(between?15:40),id+' '+count)
+    // A wall runs the whole hall in one piece; columns come one by one.
+    if(pierShape==='wall')assert.ok(wall>10&&count===0,id+' '+wall)
+    else assert.ok(count>(between?15:40),id+' '+count)
   }
 })
 
@@ -106,5 +113,28 @@ test('Garak Market lays dark slabs under its columns, clear of the platform edge
     assert.equal(p.key,'granite')
     assert.ok(p.x+p.w/2<=-1.65-1.02+1e-6&&p.x-p.w/2>=-7+.02-1e-6)
     assert.ok(Math.abs(p.d)+p.l/2<85)
+  }
+})
+
+test('the wall between two platforms leaves the passage at the doors and the stairs free',()=>{
+  for(const {route,ids,divider} of rows)if(divider)for(const id of ids)for(const dir of [1,-1]){
+    const {plan,tracks}=departure(db,route,dir===1?0:db[route].stops.length-1,dir)
+    const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code===id)
+    const m=new Station(course,{has:()=>true,material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
+    for(const part of [m.batch,m.slideA,m.slideB,m.steps])part.add=()=>{}
+    const skins=[]
+    m.batch.sweep=(key,a,z,p)=>{if(key==='base'&&p.length>9)skins.push({a:a-st.d,z:z-st.d,p})}
+    m.furniture()
+    assert.ok(skins.length>20,id)
+    for(const {a,z,p} of skins){
+      assert.ok(z<-12.9||a>3,id+' stairs '+a)
+      for(const [x,h] of p){
+        const door=Math.min(Math.abs(x),Math.abs(x-m.gap))-m.edge
+        assert.ok(door>(h>m.floor+2.6?1.6:2.4),id+' '+x+' '+h)
+      }
+    }
+    // Both faces stand back to back around the middle of the platform.
+    const foot=skins.map(s=>s.p[0][0])
+    assert.ok(Math.min(...foot)<m.gap/2-1.2&&Math.max(...foot)>m.gap/2+1.2,id+' '+foot.slice(0,2))
   }
 })

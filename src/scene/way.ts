@@ -8,7 +8,7 @@ import {gyeonginSiding,gyeonginBed,getGaebong,gaebongAt,gaebongJunction} from '.
 import {yongsanFlyover} from './yongsan-flyover.ts'
 import {yongsanNorthAxes,yongsanNorthYard} from './yongsan-north-yard.ts'
 import {uiBore,uiMouth,uiMouths,uiSpacing} from './stations/ui-tunnel.ts'
-import {seoulTunnel,lineNineShield,earlyBores,boreAt,boreSpacing,borePortal,saetgangCuts,saetgangPortal,sharedArch} from './seoul-tunnel.ts'
+import {seoulTunnel,lineNineShield,earlyBores,boreAt,boreSpacing,borePortal,saetgangCuts,saetgangPortal,sharedArch,sillimCuts,sillimPortal} from './seoul-tunnel.ts'
 import {boreEnds,boreForm,ringWall,slabTrack as blockSlab} from './bores.ts'
 import {yeongdeungpoYard} from './yeongdeungpo.ts'
 import {guroYard,guroLayout,guroLimits} from './guro-yard.ts'
@@ -23,7 +23,7 @@ import {line1Lineside} from './line1-lineside.ts'
 import {dangsanRail,jamsilRail,pickets} from './stations/line2-rails.ts'
 import {centreWalk,slabLine,slabParapet,slabTrack} from './incheon2-track.ts'
 import {inTwinBore,twinBores} from './twin-bore.ts'
-import {dangsanWall,verge,grassClump,scrub,trimGrass} from './verge.ts'
+import {bareEdges,dangsanWall,verge,grassClump,scrub,trimGrass} from './verge.ts'
 import {ballast,trackBed,lineOneSleeper} from './ballast.ts'
 import * as T from 'three'
 import {platformEnd,platformReach,railCentre,swapLength,switches,turnoutEnd} from './turnout.ts'
@@ -705,9 +705,11 @@ export function viaduct(b:Batch,a:number,z:number){
       interval(a,z,10,d=>b.box('base',d,x0(d)+q-side*.003,.37,.008,1.52,.03,0x8b8577))
       return
     }
-    b.sweep('cement',a,z,[[edge,-.4,.7],[edge,.83],[edge+side*.23,.83],[edge+side*.23,-.4]],0xdadbd7,2,2.5,x0)
-    for(const y of [1.02,1.23])b.sweep('steel',a,z,[[edge,y-.03],[edge,y+.03],[edge+.04,y+.03]],0xbec6c6,1,2,x0)
-    interval(a,z,2.4,d=>b.box('steel',d,x0(d)+edge,1.02,.05,.5,.05,0x6b7073))
+    for(const [u,v] of c.line.code.startsWith('K')&&!riverSpan?bareEdges(c,a,z,side):[[a,z]]){
+      b.sweep('cement',u,v,[[edge,-.4,.7],[edge,.83],[edge+side*.23,.83],[edge+side*.23,-.4]],0xdadbd7,2,2.5,x0)
+      for(const y of [1.02,1.23])b.sweep('steel',u,v,[[edge,y-.03],[edge,y+.03],[edge+.04,y+.03]],0xbec6c6,1,2,x0)
+      interval(u,v,2.4,d=>b.box('steel',d,x0(d)+edge,1.02,.05,.5,.05,0x6b7073))
+    }
   }
   for(const side of [-1,1]){
     const x0=side===-1?left:right
@@ -857,6 +859,10 @@ function trackSpan(b:Batch,a:number,z:number){
   for(const d of boreEnds(c)){
     if(d>a&&d<z)split.push(d)
     if(d>=a&&d<z&&c.tunnel(d)&&sharedArch(c,d-.01)!==sharedArch(c,d+.01))saetgangPortal(b,d)
+  }
+  for(const d of sillimCuts(c)){
+    if(d>a&&d<z)split.push(d)
+    if(d>=a&&d<z&&c.tunnel(d))sillimPortal(b,d)
   }
   for(const bore of earlyBores(c))for(const d of [bore.a,bore.z]){
     if(d>a&&d<z)split.push(d)

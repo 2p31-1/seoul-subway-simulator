@@ -314,6 +314,16 @@ export function scrub(c:Course,d:number,side:number){
   const [from,to]=c.dir>0?[p,q]:[q,p]
   return side*c.layoutSign(d)*c.dir>0&&scrubLeg(from.stop.name,to.stop.name)
 }
+/** Stretches of [a,z] without a surveyed wall, where the plain parapet stands. */
+export function bareEdges(c:Course,a:number,z:number,side:number):[number,number][]{
+  const gaps:[number,number][]=[];let from=a
+  for(const r of barriers(c,a,z).filter(r=>!r.side||r.side===side).sort((p,q)=>p.first-q.first)){
+    if(r.first-from>.05)gaps.push([from,Math.min(r.first,z)])
+    from=Math.max(from,r.last)
+  }
+  if(z-from>.05)gaps.push([from,z])
+  return gaps
+}
 
 export function verge(b:Batch,a:number,z:number,side:number,axis:(d:number)=>number,deck=false){
   const runs=barriers(b.course,a-3,z+3).filter(run=>!run.side||run.side===side)

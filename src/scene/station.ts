@@ -5,10 +5,10 @@ import {stationSurvey,type Survey} from './station-survey.ts'
 import {octagonBench,plasticSeats,ringSeats,slabSeats,spiralKeys,stoneColumn,stoneRadius} from './stations/plastic-seats.ts'
 import {floorPattern,layFloor} from './stations/line-floors.ts'
 import {paintWall,wallPattern} from './stations/wall-patterns.ts'
-import {bucketSeats,doorwayMarks,finishPitch,floorFinish,platformFinish,railwayOpen,slabBench,throughRail,steelStools,loopBench,type Finish} from './platform-finish.ts'
+import {bucketSeats,columnHead,doorwayMarks,finishPitch,floorFinish,platformFinish,railwayOpen,slabBench,throughRail,steelStools,loopBench,type Finish} from './platform-finish.ts'
 import {centreBoards,centreWall,wallHalf} from './stations/centre-wall.ts'
 import {elevated,finish,lineTwoLook,repeats,stairAxis} from './stations/line2-finish.ts'
-import {edgeCeiling,formBetween,formCeiling,formDado,formFloor,formOuter,formPiers,platformForm,type Form} from './stations/platform-form.ts'
+import {edgeCeiling,formBetween,formCeiling,formDado,formFloor,formOuter,formPiers,formSpine,platformForm,type Form} from './stations/platform-form.ts'
 import {passingRail} from './stations/gyeongin.ts'
 import {passingRails} from './stations/platform-backs.ts'
 import {jongnoPosts} from './stations/jongno-posts.ts'
@@ -449,7 +449,7 @@ export class Station {
     if(this.form&&(side<0||this.mixed)&&!this.stacked){
       // Piers stand between the two running roads which lie side by side.
       const twice=st.siding==='beside'?gap+gapAt(this.c,st.d):gap
-      formPiers(b,this.form,a,z,st.d,twice,y);formBetween(b,this.form,a,z,st.d,twice,y)
+      formPiers(b,this.form,a,z,st.d,twice,y,st.stop);formBetween(b,this.form,a,z,st.d,twice,y)
     }
     const metro=side<0&&!!this.finish&&/^K[1-4l]/.test(this.c.line.code)
     for(const [x,sign] of [[wall,1],[farWall,-1]]){
@@ -793,7 +793,7 @@ export class Station {
     const {finish}=this
     const ginza=st.stop.code==='G09',kyobashi=st.stop.code==='G10',tochomae=st.stop.code==='E28'
     const defaultRound=finish?.clad==='stone'?false:this.survey.round??finish?.round??(['여의도','강남','동작','성수'].includes(st.stop.name)||!ginza&&!kyobashi&&(this.luxury||this.c.line.code==='E'||theme===1))
-    const height=y-f
+    const height=y-f,divider=s>0?this.form?.divider:undefined
     const start=st.d-count*6.2
     const stairs=st.d-9.5
     if(s>0&&this.form?.core!==undefined){
@@ -862,7 +862,7 @@ export class Station {
         const clad=finish&&!detail.forest?finish.clad:undefined
         const stone=plastic?.octagon
         if(stone)stoneColumn(b,d,x,f,f+(this.form?.height??3.3),detail.postColor??this.survey.postColor??paint)
-        else pole(f+height/2,height,0,plastic?.spiral&&round?spiralKeys[plastic.spiral]:clad==='brick'?'post-brick':clad==='marble'?'post-marble':clad==='stone'?'post-stone':clad==='tile'?round?'post-tile':'post-tile-flat':clad==='steel'||this.luxury?'steel':'base',byExit??detail.postColor??this.survey.postColor??paint)
+        else pole(f+height/2,height,0,plastic?.spiral&&round?spiralKeys[plastic.spiral]:clad==='brick'?'post-brick':clad==='marble'?'post-marble':clad==='stone'?'post-stone':clad==='reed'?'post-reed':clad==='tile'?round?'post-tile':'post-tile-flat':clad==='steel'||this.luxury?'steel':'base',byExit??detail.postColor??this.survey.postColor??paint)
         if(stone){
           // The stone already carries its joints, plinth and head.
         }else if(ginza||kyobashi){
@@ -896,8 +896,9 @@ export class Station {
             if(clad!=='tile'&&clad!=='brick'&&clad!=='marble')for(let j=1;j<4;j++)pole(f+height*j/4,.012,.003,'base',0x77767a)
             if(detail.band??this.survey.band)pole(f+2.36,.2,.006,'paint',(detail.band??this.survey.band)!)
             if(this.form?.band)pole(f+2.56,.2,.006,'paint',this.form.band)
+            if(finish?.capital)columnHead(b,d,x,y,radius,detail.postColor??this.survey.postColor??paint)
             // A low ceiling hides the collar.
-            if(!this.form?.ceiling||f+this.form.height>y-.2)pole(y-.05,.1,.02,'steel',0x9a9c9d)
+            else if(!this.form?.ceiling||f+this.form.height>y-.2)pole(y-.05,.1,.02,'steel',0x9a9c9d)
           }else if(detail.forest){
             for(let j=1;j<=4;j++)pole(f+height*j/5,.011,.004,'steel',0x83857e)
           }else{
@@ -951,7 +952,7 @@ export class Station {
       const near=this.details[0]
       const wallBench=(this.single||!isle&&!this.stacked)&&(finish||near.bench!==undefined||near.benchSeatCount||near.forest)
       if(!wallBench&&!islandSeats&&!plastic?.ring&&i%3===1&&i<count*2-1)this.bench(d+3.1,column+s*.22,s)
-      if(!wallBench&&i%5===0&&i<count*2-1)this.vending(d+2.06,isle?center+.07:this.wall+.44,s)
+      if(!wallBench&&divider===undefined&&i%5===0&&i<count*2-1)this.vending(d+2.06,isle?center+.07:this.wall+.44,s)
       if(!near.forest&&!islandSeats&&i%4===2&&i<count*2-1&&!(finish&&(!isle||this.single))){
         const x=column+s*.24
         b.box('paint',d+3.1,x,f+1.49,.132,1.12,4.15,0x3b4248)
@@ -960,7 +961,13 @@ export class Station {
       }
     }
     this.stairs(stairs,this.stairAxis)
-    if(finish?.cabinet)for(const near of [-25.85,30.55]){
+    if(divider!==undefined){
+      const p=this.labels.plaque
+      formSpine(b,divider,{a:this.a,z:this.z,d:st.d,f,y,near:column+.5,far:gap-column-.5,
+        open:[[stairs-3.4,stairs+12.6],[st.d-49,st.d-43.6],[st.d+43.6,st.d+49]],bands:p?.bands??[],
+        board:p&&{width:p.width,height:p.height,name:back=>this.labels.nameFor(back)}})
+    }
+    if(finish?.cabinet&&divider===undefined)for(const near of [-25.85,30.55]){
       const o=isle&&!this.single?near:this.lockerBay(near)
       if(Math.abs(o)+2>=st.half)continue
       if(this.single)this.cabinet(st.d+o,s>0?this.farWall-.27:this.wall+.27,-s)
@@ -1050,6 +1057,7 @@ export class Station {
     const slab=slabSeats[this.c.line.code+'/'+this.st.stop.code]
     if(slab!==undefined)return slabBench(b,d,x,f,slab)
     if(this.outdoor&&railwayOpen(this.c.line.code)&&!detail.benchSeatCount)return slabBench(b,d,x,f,detail.bench)
+    if(this.finish?.slab)return slabBench(b,d,x,f,parseInt(this.finish.slab.slice(1),16))
     if(this.c.line.code==='K8'&&Number(this.st.stop.code)<810)return loopBench(b,d,x,f)
     if(this.c.line.code==='Kl')return uiBench(b,d,x,f,detail.bench)
     const count=detail.benchSeatCount??5,scale=count/5
