@@ -4,6 +4,7 @@ import type {Apron} from '../openStation.ts'
 import type {signs} from '../signs.ts'
 import {platformDetails} from '../platform-details.ts'
 import {stationSurvey} from '../station-survey.ts'
+import {dobongsanTransfer} from './dobongsan-transfer.ts'
 
 type Labels=ReturnType<typeof signs>
 const HALF=Math.PI/2
@@ -57,6 +58,7 @@ export function dobongsanStation(b:Batch,st:Platform,aprons:Apron[],labels:Label
   }
 
   for(let i=0;i<=bays;i++)raking(b,at(i),lo,hi,mid,half)
+  bracing(b,at,lo,hi,half)
   for(let i=0;i<bays;i++){
     const d=at(i+.5),color=lanterns[(c.dir>0?i:bays-1-i)%lanterns.length]
     lantern(b,d,mid,color)
@@ -91,6 +93,25 @@ function raking(b:Batch,d:number,lo:number,hi:number,mid:number,half:number){
   }
   b.rod('base',b.coord(d,mid,ridge-.1),b.coord(d,mid,ridge-1.2),.06,color,.12)
   b.box('base',d,mid,ridge-1.14,1.5,.2,.2,color)
+}
+
+/** Members between the frames. Photographs show the roof plane crossed by
+ * diagonals from every post, a lighter rafter halfway and webs lengthwise. */
+function bracing(b:Batch,at:(i:number)=>number,lo:number,hi:number,half:number){
+  const color=stationSurvey(b.course.line.code,'710').beam??steel
+  for(const k of [-1,1]){
+    const p=(i:number,u:number,y:number)=>b.coord(at(i),k<0?lo+u:hi-u,y)
+    const roof=(i:number,u:number)=>p(i,u,roofAt(u,half)-.3),chord=(i:number,u:number)=>p(i,u,chordAt(u,half)+.08)
+    for(let i=0;i<bays;i++){
+      for(const j of [i,i+1]){
+        b.rod('base',roof(j,fold.u),roof(i+.5,half-slot-.1),.085,color,.17)
+        b.rod('base',chord(j,4.9),roof(i+.5,4.9),.05,color,.1)
+      }
+      b.rod('base',roof(i+.5,fold.u),roof(i+.5,half),.07,color,.15)
+      b.rod('base',chord(i,4.9),chord(i+1,4.9),.06,color,.12)
+      b.rod('base',chord(i,7.3),chord(i+1,7.3),.06,color,.12)
+    }
+  }
 }
 
 /** Coloured pyramid astride the ridge. The faces also show from below. */
@@ -202,9 +223,11 @@ function ends(b:Batch,a:number,z:number,left:number,right:number,f:number){
 }
 
 // Level transfer passage to the Line 1 platforms on the Dobong hill side.
-// The width is one bay; the length to Line 1 follows the earlier model.
+// The width is one bay. It meets the covered ramp beside the Line 1 tracks.
 function passage(b:Batch,st:Platform,d:number,wall:number,k:number,f:number,pitch:number,labels:Labels){
-  const c=b.course,reach=11.6,x=wall+k*reach/2,w=pitch-.5,top=f+2.72
+  const c=b.course,start=b.coord(d,wall,f)
+  const end=dobongsanTransfer(b,c.surfaceLevel(st.d),start,start.y)
+  const reach=Math.hypot(end.x-start.x,end.z-start.z),x=wall+k*reach/2,w=pitch-.5,top=f+2.72
   const ground=c.surfaceLevel(d)-c.frame(d).y
   b.box('cement',d,x,(f+ground)/2-.1,reach,f-ground,w,0xcfc6b6)
   b.box('granite',d,x,f-.04,reach,.1,w,0xb9b5ad)
