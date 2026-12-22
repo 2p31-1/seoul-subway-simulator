@@ -13,16 +13,23 @@ use std::sync::LazyLock;
 // line. Only promote bridge rows in the immediate track corridor. Neighbouring
 // paths, the parallel riverside motorway and level crossings keep their DEM.
 pub fn gyeongwon_overpass(c: &Course, r: &Road) -> bool {
-    if c.line.code != "Kc" || !r.bridge {
+    let line = &*c.line.code;
+    if line != "Kc" && line != "Kd" || !r.bridge {
         return false;
     }
     let (x, z) = ((r.x + r.u) * 0.5, (r.z + r.v) * 0.5);
+    // Wangsimni-ro 392612075/72. The Bundang ramp passes under it as well.
+    if x > 5350. && x < 5465. && z > 835. && z < 930. {
+        return true;
+    }
+    if line != "Kc" {
+        return false;
+    }
     x > -1440. && x < -1380. && z > 4730. && z < 4820. // Hangang-daero 1507882818/19
         || LINKS.iter().any(|l| !l.level && l.id == r.salt)
         || x > 1380. && x < 1450. && z > 5050. && z < 5180. // Noksapyeong-daero 1091571409/10
         || x > 4410. && x < 4620. && z > 2160. && z < 2260. // Ttukseom-ro 59079366/47
         || x > 5040. && x < 5110. && z > 1580. && z < 1730. // Eungbong bridge 26965302/967697621
-        || x > 5350. && x < 5465. && z > 835. && z < 930. // Wangsimni-ro 392612075/72
 }
 
 /// A way restored to the map: its OSM id, lanes and course. `level` ways
