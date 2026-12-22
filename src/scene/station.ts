@@ -884,6 +884,18 @@ export class Station {
         this.cabinet(st.d+o,x+q*.27,q)
       }
     }
+    if(finish?.vending&&!isle)for(const [w,q] of [[this.wall,1],[this.farWall,-1]] as const){
+      const at=(near:number):[number,number]=>{
+        const o=this.lockerBay(near)
+        return [st.d+o,wallRuns(this.form,this.a,this.z,st.d,w,q).find(([,,a,z])=>st.d+o>=a&&st.d+o<z)![0]]
+      }
+      const [d,x]=at(-35.4),[bank,wall]=at(-49.6),c=wall+q*.35
+      this.vending(d,x+q*.42,-q,new T.Color(finish.vending).getHex())
+      // Bottle bank with a glazed door, as at the Moran end of Sanseong.
+      b.box('paint',bank,c,f+.98,.62,1.96,1.05,0x6d7264)
+      b.box('glass',bank,c+q*.316,f+1.12,.012,1.42,.86,0x9fb0ad)
+      for(const h of [.55,.95,1.35,1.75])b.box('base',bank,c+q*.312,f+h,.012,.03,.84,0xb9bdb6)
+    }
   }
   /** Joint between two poster bays, clear of route maps and name boards. */
   private lockerBay(near:number){
@@ -1008,10 +1020,10 @@ export class Station {
     b.box('steel',d,x,f+.362,.128,.07,2.35*scale,0x525b5f)
     b.face('shadow',d,x,f+.03,1.58,4.4*scale,0,0xffffff,-HALF)
   }
-  private vending(d:number,x:number,s:number){
+  private vending(d:number,x:number,s:number,body=0xf1efe9){
     const {batch:b,floor:f}=this
     const front=x-s*.384
-    b.box('paint',d,x,f+.939,.73,1.86,1.15,0xf1efe9)
+    b.box('paint',d,x,f+.939,.73,1.86,1.15,body)
     b.box('rubber',d,x,f+.091,.736,.16,1.17,0x292f34)
     b.box('light',d,front,f+1.376,.038,.82,1.053,0xa9bdc9)
     b.box('strip',d,front,f+1.829,.059,.074,1.054,0x7a9aea)

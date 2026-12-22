@@ -98,6 +98,7 @@
  {"route":"K8","ids":["809"],"floor":"slate"},
  {"route":"K7","ids":["757","758"],"stud":"#8a8b8e","studRows":true},
  {"route":"K7","ids":["715","717","725","727"],"lane":"#e6e1d6"},
+ {"route":"K8","ids":["822"],"lane":"#cfcbc4"},
  {"route":"K7","ids":["746","757","758"],"dado":"#c9c4bd","dadoStone":"speckle"},
  {"route":"K7","ids":["760","761"],"dado":"#a9abad","dadoStone":"panel"},
  {"route":"K7","ids":["716"],"width":6.3},

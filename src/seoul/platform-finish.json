@@ -94,5 +94,6 @@
 {"route":"K7","ids":["751"],"wall":"upright"},
 {"route":"K5M","ids":["P552"],"posts":"all"},
 {"route":"K5M","ids":["P550","P555"],"wall":"panel"},
-{"route":"K5","ids":["554","555","557"],"guide":false}
+{"route":"K5","ids":["554","555","557"],"guide":false},
+{"route":"K8","ids":["822"],"vending":"#b3202a"}
 ]
