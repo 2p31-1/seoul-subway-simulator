@@ -23,7 +23,7 @@ export const rows:NoiseRow[]=[
   ['K4','반월','상록수',0.195,0.33,-1,'greenNet'],
   // w82nya1_t0c 21–33 s. The far mouth of the bore is on the map
   ['K4','반월','상록수',0.831,0.9,1,'stained'],
-  ['K4','반월','상록수',0.831,0.9,-1,'greenNet'],
+  ['K4','반월','상록수',0.831,0.9,-1,'greenFence'],
   // D0nF5q4J4-s 132–159 s
   ['Kb','검단오류','왕길',0.57,0.946,-1,'skyGlass'],
   // D0nF5q4J4-s 249–252 s
