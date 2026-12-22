@@ -2,7 +2,7 @@ import * as T from 'three'
 import type {Platform} from '../course.ts'
 import {type Batch,HALF,random} from './geometry.ts'
 import {tree} from './seoul-facades.ts'
-import {grassClump,vergeLand} from './verge.ts'
+import {creeper as leaves,grassClump,vergeLand} from './verge.ts'
 import {canvasMap} from './materials.ts'
 import {gapAt} from './way.ts'
 import {gweParked} from './gyeongwon-station.ts'
@@ -10,7 +10,7 @@ import {gweParked} from './gyeongwon-station.ts'
 // Window observations Xvh-pNZYm0U 5–75 s, Xh5pBU8MKYw 3:46–7:53,
 // csWeFl3leX8 0:10–0:50. Endpoints and seasonal cover are estimates.
 // Each distance is signed from the station centre toward Wangsimni.
-type Verge={code:string,start:number,end:number,side:number,offset?:number,wall?:'stripe'|'light'|'blue'|'screen'|'mesh',dense?:boolean,wood?:boolean,meadow?:boolean,brush?:boolean,climb?:number,planes?:boolean,crest?:boolean}
+type Verge={code:string,start:number,end:number,side:number,offset?:number,wall?:'stripe'|'light'|'blue'|'screen'|'mesh',dense?:boolean,wood?:boolean,meadow?:boolean,brush?:boolean,climb?:number,planes?:boolean,willows?:boolean,crest?:boolean,turf?:boolean}
 const workFence=14.6
 const strips:Verge[]=[
   {code:'K110',start:495,end:616,side:-1,dense:true},
@@ -35,6 +35,7 @@ const strips:Verge[]=[
   {code:'K112',start:318,end:452,side:-1},
   // Grass from the ballast on and thick scrub behind (59678, 59679).
   {code:'K112',start:300,end:528,side:1,meadow:true,dense:true},
+  {code:'K112',start:300,end:610,side:1,turf:true},
   {code:'K112',start:528,end:886,side:1,dense:true},
   {code:'K112',start:925,end:1141,side:1},
   {code:'K113',start:-1072,end:-132,side:1,dense:true},
@@ -42,9 +43,14 @@ const strips:Verge[]=[
   // Undergrowth climbs the foot of the riverside road wall (59692, 59693).
   {code:'K113',start:-560,end:-370,side:1,brush:true},
   // Creeper that swells over the top of its fence (59687, 59688, 59707).
-  {code:'K113',start:-1078,end:-726,side:1,climb:.75},
+  {code:'K113',start:-1078,end:-726,side:1,climb:1.35},
   {code:'K113',start:130,end:425,side:1,climb:.15},
+  // Bushes behind the two-rail fence (59710).
+  {code:'K113',start:470,end:690,side:1,climb:-.3},
   {code:'K114',start:800,end:1400,side:1,meadow:true,dense:true},
+  // Willows and round crowns behind the meadow leave little of the river
+  // (59734, 59736).
+  {code:'K114',start:740,end:1300,side:1,willows:true},
   // Plane trees close the view of the river (59739, 59740).
   {code:'K115',start:-400,end:-235,side:1,meadow:true,planes:true},
   {code:'K115',start:178,end:705,side:1,wall:'stripe',dense:true},
@@ -149,16 +155,33 @@ function vegetation(b:Batch,st:Platform,strip:Verge,a:number,z:number){
     const ramp=(d:number)=>Math.min(1,Math.max(.05,Math.min(along(d)-strip.start,strip.end-along(d))/25))
     const x=(d:number)=>outer(d)+sign*2.7
     const rise=(d:number,_:number,y:number)=>y<=-.6?y:-.6+(y+.6)*ramp(d)
-    const bank:[number,number][]=[[0,-.6],[sign*2.2,.5],[sign*5.4,1.7],[sign*8,1.7],[sign*9.5,-1]]
-    b.sweep('base',lo,hi,sign>0?bank:bank.reverse(),0x4d5a34,3,4,x,undefined,false,undefined,st.d,rise)
+    // Leaves cover all of the slope.
+    if(typeof document!=='undefined')leaves(b)
+    const slope=bank.map(([o,y])=>[sign*o,y] as [number,number])
+    b.sweep('creeper',lo,hi,sign>0?slope:slope.reverse(),0xb9c69a,3,4,x,undefined,false,undefined,st.d,rise)
     const f=(d:number)=>outer(d)+sign*9.2
-    for(let y=1.75;y<3.2;y+=.12)b.sweep('steel',lo,hi,[[0,y],[0,y+.03]],0x4fa07c,2,6,f,undefined,false,undefined,st.d,rise)
-    for(let y=1.75;y<3.2;y+=.12)b.sweep('steel',lo,hi,[[0,y+.03],[0,y]],0x4fa07c,2,6,f,undefined,false,undefined,st.d,rise)
+    if(!b.kit.has('Gyeongwon crest'))b.kit.set('Gyeongwon crest',new T.MeshStandardMaterial({
+      color:0x5fa586,roughness:.6,transparent:true,depthWrite:false,opacity:.5,side:T.DoubleSide}))
+    b.sweep('Gyeongwon crest',lo,hi,[[0,1.6],[0,3.2]],0xffffff,2,6,f,undefined,false,undefined,st.d,rise)
+    for(const y of [1.75,2.45,3.17])for(const q of [[y,y+.045],[y+.045,y]])
+      b.sweep('steel',lo,hi,[[0,q[0]],[0,q[1]]],0x4fa07c,2,6,f,undefined,false,undefined,st.d,rise)
     const start=Math.min(along(lo),along(hi))
     for(let j=Math.ceil(start/2.5);j*2.5<=start+hi-lo;j++){
       const d=st.d+s*j*2.5,y=rise(d,0,2.4)
       if(d>=lo&&d<hi)b.box('steel',d,f(d),y,.07,1.6,.07,0x3f8f6c)
     }
+  }
+  if(strip.turf){
+    // Low grass and weeds from the ballast to the foot of the viaduct.
+    if(typeof document!=='undefined')leaves(b)
+    const p:[number,number][]=[[sign*2.5,-.62],[sign*3.2,-.56],[sign*8.4,-.56],[sign*8.8,-1.4]]
+    b.sweep('creeper',lo,hi,sign>0?p:p.reverse(),0xc4d08e,1.3,4,outer,undefined,false,undefined,st.d)
+  }
+  // Round street trees and pines behind the fence.
+  const plantBehind=(d:number,h:number,rng:()=>number)=>{
+    const p=b.coord(d,outer(d)+sign*(11.4+rng()*2.6),0)
+    if(land&&!land.plantingClear(p.x,p.z,3))return
+    tree(b,p.x,land?.ground?.(p.x,p.z)??p.y,p.z,h,rng,h*.62)
   }
   const low=Math.min(along(lo),along(hi)),high=Math.max(along(lo),along(hi))
   const thick=!!strip.dense
@@ -169,12 +192,22 @@ function vegetation(b:Batch,st:Platform,strip:Verge,a:number,z:number){
     const patch=.47+.27*Math.sin(n*.157)+.24*Math.sin(n*.43)+.11*Math.cos(n*.84)
     if(strip.crest){
       const u=along(d),k=Math.min(1,Math.max(.05,Math.min(u-strip.start,strip.end-u)/25))
-      for(const [o,y] of [[3.3,-.4],[4.9,.4],[6.7,1.2],[8.2,1.6]]){
-        if(rng()<.22)continue
-        const p=b.coord(d+rng(),outer(d)+sign*(o+rng()*.8),-.6+(y+.35)*k)
-        tree(b,p.x,p.y,p.z,.8+rng()**2*1.1,rng,1.7+rng()*1.2,true)
+      for(const o of [.5,1.7,3,4.4,5.9]){
+        if(rng()<.12)continue
+        // Crowns stand on the slope itself, tree() sinks low thickets.
+        const q=o+rng()*.9,h=.9+rng()**2*1.2
+        const p=b.coord(d+rng(),outer(d)+sign*(2.7+q),-.6+(bankTop(q)+.6)*k+h*.14)
+        tree(b,p.x,p.y,p.z,h,rng,1.9+rng()*1.3,true)
+      }
+      if(n%7===0){
+        const h=5+rng()*3
+        plantBehind(d,h,rng)
       }
       for(let k=0;k<3;k++)grassClump(b,d+.3*k,outer(d)+sign*(2.45+rng()*.6),-.6,.25+rng()*.4,rng)
+      continue
+    }
+    if(strip.turf){
+      for(let k=0;k<4;k++)grassClump(b,d+.25*k,outer(d)+sign*(2.7+rng()*4.5),-.58,.12+rng()**3*.6,rng)
       continue
     }
     if(strip.climb!==undefined){
@@ -209,6 +242,10 @@ function vegetation(b:Batch,st:Platform,strip:Verge,a:number,z:number){
       const y=land?.ground?.(pt.x,pt.z)??pt.y
       tree(b,pt.x,y,pt.z,height,rng,width,!tall)
     }
+    if(strip.willows){
+      if(n%2===0)plant(11.5+rng()*8,4.4+rng()**2*4,5+rng()*2.8,true)
+      continue
+    }
     if(rng()<patch+(thick?.36:-.11))plant(5.63+rng()*1.6,h,1.41+rng()*2.54)
     if(thick&&rng()<.48)plant(8.08+rng()*2.55,2.77+rng()*3.63,3.23+rng()*3.43)
     // Window view of the stretch past Ichon: the crowns close up and hide
@@ -225,6 +262,16 @@ function vegetation(b:Batch,st:Platform,strip:Verge,a:number,z:number){
     }
     if(thick&&n%6===0)plant(12.44+rng()*3.16,6.72+rng()*4.33,4.78+rng()*3.16,true)
   }
+}
+
+// Section of the overgrown bank past Yongsan, offsets from its foot.
+const bank=[[0,-.6],[2.2,.5],[5.4,1.7],[8,1.7],[9.5,-1]] as const
+function bankTop(o:number){
+  for(let i=1;i<bank.length;i++){
+    const [u,y]=bank[i-1],[v,h]=bank[i]
+    if(o<=v)return y+(h-y)*Math.max(0,o-u)/(v-u)
+  }
+  return -1
 }
 
 const inscription=new T.PlaneGeometry()

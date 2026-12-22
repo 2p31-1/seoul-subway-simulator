@@ -744,9 +744,9 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
       return
     }
     if(stationHouse(line.code,s.code)){
-      // Separate blue letters on the wall or glass. Wollong has a blue
-      // panel and Yangjeong a green one.
-      const panel={K333:'#2468b4',K125:'#2c7a68'}[s.code],ink=panel?white:'#2453a8',wide=panel?620:900
+      // Separate blue letters on the wall or glass. Wollong, Haengsin
+      // and Geumchon have blue panels and Yangjeong a green one.
+      const panel={K333:'#2468b4',K320:'#2f6cb8',K331:'#2f6cb8',K125:'#2c7a68'}[s.code],ink=panel?white:'#2453a8',wide=panel?620:900
       if(panel){p.fillStyle=panel;p.fillRect(290,0,700,256)}
       label(p,name+'역',640,92,150,wide,ink)
       label(p,english(s)+' Station',640,212,60,wide,ink,600)
@@ -1102,8 +1102,14 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
     if(next)horizontal(p,side>0?536:231,y,side,29,hue)
   }
   function railHeader(p:Ctx,side:number,prev?:Stop,next?:Stop){
-    p.fillStyle=oksuRail?'#b7dacb':'#e9e9e7';p.fillRect(0,0,768,128)
-    p.fillStyle=color;p.fillRect(0,116,768,12)
+    // On the Gyeongui-Jungang and Gyeongchun lines the plate is a shade paler
+    // than the door head. A red pilot lamp sits under the name and a black
+    // arrow points at the next stop.
+    const north=!oksuRail&&/^Kc|^Kf/.test(line.code)
+    p.fillStyle=oksuRail?'#b7dacb':north?'#d3d5d4':'#e9e9e7';p.fillRect(0,0,768,128)
+    if(north){
+      p.fillStyle='#c23531';p.beginPath();p.roundRect(361-46,113,92,11,5);p.fill()
+    }else{p.fillStyle=color;p.fillRect(0,116,768,12)}
     function caption(stop:Stop,x:number,large=false){
       const hue=stop===prev?'#747878':ink
       badge(p,x+(large?92:70),49,large?24:18,stop.code)
@@ -1115,6 +1121,7 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
     if(prev)caption(prev,361-230*side)
     if(next){
       caption(next,361+230*side)
+      if(north)return horizontal(p,361+230*side+side*(side>0?-86:-128),49,side,30,ink)
       p.save();p.translate(384+side*344,54);p.scale(side,1)
       p.fillStyle='#e3b324';p.fill(new Path2D('M-15 -13L14 0L-15 13Z'));p.restore()
     }
