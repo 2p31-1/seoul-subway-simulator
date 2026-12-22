@@ -22,7 +22,7 @@ import {guroYard,guroLayout,guroLimits} from './guro-yard.ts'
 import {guroJunction,guroBounds} from './guro-junction.ts'
 import {guilTrack,guilLimits} from './guil.ts'
 import {oryuYard,oryuSection,oryuLimits} from './oryu-yard.ts'
-import {mountainLining,mountainPortal,mountainSection} from './mountain-tunnel.ts'
+import {hillBore,mountainLining,mountainPortal,mountainSection} from './mountain-tunnel.ts'
 import {loopStation,sharedRoute,spacing} from '../seoul/track-spacing.ts'
 import {aerial,hanSupport,overhead,support,supports} from './catenary.ts'
 import {hanLayout,hanSiding,onHan} from './han.ts'
@@ -884,9 +884,14 @@ function trackSpan(b:Batch,a:number,z:number){
     for(const d of [junction.start,junction.end])if(d>a&&d<z)split.push(d)
     junctionTracks(b,junction,a,z)
   }
-  for(const d of [...saetgangCuts(c),...cityVaults(c).flat(),...westernVaults(c).flat()]){
+  for(const d of [...saetgangCuts(c),...westernVaults(c).flat(),...cityVaults(c).flat()]){
     if(d>a&&d<z)split.push(d)
     if(d>=a&&d<z)saetgangPortal(b,d)
+  }
+  for(const d of hillBore(c)??[]){
+    if(d>a&&d<z)split.push(d)
+    // Close the step between the tall vault and the box beside it.
+    if(d>=a&&d<z&&c.tunnel(d))for(const tall of [1,1.09])saetgangPortal(b,d,tall)
   }
   for(const d of twinBores(c).flat()){
     if(d>a&&d<z)split.push(d)

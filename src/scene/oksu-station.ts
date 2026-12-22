@@ -9,8 +9,8 @@ import type {signs} from './signs.ts'
 import type {Apron} from './openStation.ts'
 import {supports,suspension} from './catenary.ts'
 import {vergeLand} from './verge.ts'
-import {oksuRooms,oksuTaken} from './stations/oksu-rooms.ts'
 import {waitingBooth} from './stations/line-sheds.ts'
+import {oksuRooms,oksuTaken} from './stations/oksu-rooms.ts'
 
 type Labels=ReturnType<typeof signs>
 type Bench=(d:number,x:number,side:number)=>void
@@ -261,8 +261,8 @@ export function oksuStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels,f:n
       }
       if(Math.abs(m-st.d)<(metro?12:21)||metro&&Math.abs(m-st.d-b.course.dir*42)<5.5)continue
       const bay=b.course.dir>0?j:bays-1-j
-      if(!metro&&oksuTaken((m-st.d)*b.course.dir))continue
       if(metro&&bay===8){waitingBooth(b,m,wall-s*.3,s,f,[0xb4b7b9,0x4b47a4]);continue}
+      if(!metro&&oksuTaken((m-st.d)*b.course.dir))continue
       if(bay%6===2){
         const x=wall-s*.69
         if(metro&&detail.bench!==undefined){

@@ -115,7 +115,7 @@ export function westernVaults(c:Course){
 // The outer corners above the haunches are closed, with a smooth
 // intrados and a level central soffit. Scale only the horizontal axis.
 let collar:ExtrudeGeometry|undefined
-export function saetgangPortal(b:Batch,d:number){
+export function saetgangPortal(b:Batch,d:number,tall=1){
   const centre=gapAt(b.course,d)/2,span=centre+proportions(b.course).side
   if(!collar){
     const face=new Shape()
@@ -129,7 +129,7 @@ export function saetgangPortal(b:Batch,d:number){
     face.closePath()
     collar=new ExtrudeGeometry(face,{depth:.58,bevelEnabled:false}).translate(0,0,-.29)
   }
-  b.place(collar,'cement',d,centre,0,span,1,1,0x85847e)
+  b.place(collar,'cement',d,centre,0,span,tall,1,0x85847e)
 }
 
 // Cab footage at 00:55 and 02:45 distinguishes the Yeouido box from the

@@ -30,6 +30,9 @@ export type Hall={
   flights:Flight[]
   /** The opening above the stairs. */
   well:[number,number]
+  /** A second opening behind the landing, over escalators that come up from
+   * the other side. */
+  moving?:[number,number]
   mouths:number[]
   /** The ceiling of the platform at height `under` is left out this far from
    * both walls, not just over the stairs. The way up crosses at `middle`. */
@@ -51,14 +54,14 @@ export function flight(d:number,x:number,width:number,rise:number):Flight{
   const low=Math.ceil(rise/riser)
   return {d,x,width,low,count:low+3}
 }
-export function planHall(st:Platform,f:number,ceiling:number,left:number,right:number,flights:Flight[]):Hall{
-  const {d,count}=flights[0],end=d+(count-.5)*tread
+export function planHall(st:Platform,f:number,ceiling:number,left:number,right:number,flights:Flight[],bank?:{from:number,moving:[number,number]}):Hall{
+  const {d,count}=flights[0],moving=bank?.moving,end=d+(count-.5)*tread
   // Keep two metres and more over the lower treads.
-  const start=d+Math.max(0,(ceiling-f-2.9)/riser)*tread
-  const gate=end+paid,off=Math.min(4.1,(right-left)*.24)
+  const start=bank?.from??d+Math.max(0,(ceiling-f-2.9)/riser)*tread
+  const gate=(moving?.[1]??end)+paid,off=Math.min(4.1,(right-left)*.24)
   const mid=(left+right)/2
   const hall:Hall={y:f+count*riser,a:start-back,gate,z:gate+free,left,right,flights,
-    well:[start,end],mouths:[mid-off,mid+off]}
+    well:[start,end],mouths:[mid-off,mid+off],...moving&&{moving}}
   halls.set(st,hall)
   return hall
 }
@@ -239,7 +242,7 @@ function openWalls(b:Batch,{open,left,right,well:[w0,w1],y}:Hall,wall:number,key
 
 /** Everything above the platform ceiling, apart from the stairs. */
 export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Labels){
-  const {y,a,z,gate,left,right,well:[w0,w1],flights,mouths}=hall,{finish}=dress
+  const {y,a,z,gate,left,right,well:[w0,w1],flights,mouths,moving}=hall,{finish}=dress
   const paint=paints.get(b.course.line.code.slice(0,2)+'/'+st.stop.code)??{}
   const wall=paint.wall??dress.wall,post=paint.post??dress.post,slab=paint.floor??dress.floor
   const top=y+room,key='wall-'+finish.wall,pitch=finishPitch[key as keyof typeof finishPitch]
@@ -249,16 +252,22 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   const lit=(d:number)=>1.02+.1*Math.cos((d-gate)*PI/1.5)
   const floor=(u:number,v:number,l:number,r:number)=>
     b.sweep('paving',u,v,[[l,y],[r,y]],slab,finishPitch.paving,3.2,undefined,lit)
-  floor(a,w0,left,right);floor(w1,z,left,right)
+  floor(a,w0,left,right);floor(moving?.[1]??w1,z,left,right)
   let from=left
-  for(const [l,r] of [...holes,[right,right] as const]){if(l>from+.01)floor(w0,w1,from,l);from=r}
+  const wells=moving?[[w0,w1],moving]:[[w0,w1]]
+  for(const [u,v] of wells){
+    from=left
+    for(const [l,r] of [...holes,[right,right] as const]){if(l>from+.01)floor(u,v,from,l);from=r}
+  }
+  // The landing between the two openings lies just over that of the stairs.
+  if(moving)b.sweep('paving',w1,moving[0],[[left,y+.003],[right,y+.003]],slab,finishPitch.paving,3.2,undefined,lit)
   // A darker border and bands across the open area.
   const inlay=paint.inlay??0x77756f
   const band=(u:number,v:number,l:number,r:number)=>b.sweep('paving',u,v,[[l,y+.004],[r,y+.004]],inlay,finishPitch.paving)
   for(const [l,r] of [[left,left+.42],[right-.42,right]])for(const [u,v] of !open?[[a,z]]:[[a,w0],[w1,z]])band(u,v,l,r)
   const pattern=paint.pattern??'cross',l0=left+.42,r0=right-.42
   // Whole squares on both sides of the gates, clear of the stairs.
-  const fields:[number,number][]=[[w1+3.2,gate-1.4],[gate+1.4,z-.8]]
+  const fields:[number,number][]=[[(moving?.[1]??w1)+3.2,gate-1.4],[gate+1.4,z-.8]]
   if(pattern==='cross'||pattern==='grid')for(let d=gate+3.2;d<z-1;d+=4.8)band(d,d+.6,l0,r0)
   if(pattern==='grid')for(const x of [left+(right-left)*.36,left+(right-left)*.64])band(gate+1.4,z-.8,x-.2,x+.2)
   if(pattern==='check')for(const [u,v] of fields)for(let i=0,d=u;d+.8<=v;i++,d+=.8)
@@ -280,10 +289,11 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
     if(Math.abs(x-lane)>.3)guide(w1+2.4,w1+2.7,Math.min(x,lane)-.15,Math.max(x,lane)+.15)
   }else for(const {x,width} of flights){
     guide(w1+.3,w1+.6,x-width/2,x+width/2,true)
+    if(moving){guide(w1+.8,w1+1.1,Math.min(x,lane)-.15,Math.max(x,lane)+.15);continue}
     guide(w1+.6,w1+2.4,x-.15,x+.15)
     if(Math.abs(x-lane)>.3)guide(w1+2.4,w1+2.7,Math.min(x,lane)-.15,Math.max(x,lane)+.15)
   }
-  guide(w1+2.7,gate-.9,lane-.15,lane+.15);guide(gate+.9,z-3.3,lane-.15,lane+.15)
+  guide(moving?w1+1.1:w1+2.7,gate-.9,lane-.15,lane+.15);guide(gate+.9,z-3.3,lane-.15,lane+.15)
   guide(z-3.3,z-3,Math.min(lane,mouths[0])-.15,Math.max(lane,mouths[1])+.15)
   for(const x of mouths){
     guide(z-3,z-.7,x-.15,x+.15);guide(z-.6,z-.3,x-mouthWidth/2,x+mouthWidth/2,true)
@@ -325,7 +335,7 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
     b.sweep('steel',d-.15,d+.15,[[x-.66,top],[x-.66,top-.045],[x+.66,top-.045],[x+.66,top]],0xc6c9c8)
     b.box('lamp',d,x,top-.052,1.22,.02,.2,0xe8f0ff)
     // No reflection hangs over the open stairs.
-    if(d<w0-1||d>w1+1||!flights.some(f=>Math.abs(x-f.x)<f.width/2+1.7))b.face('glint',d,x,y+.02,3.2,1.9,0,0xe8f0ff,-HALF)
+    if(d<w0-1||d>(moving?.[1]??w1)+1||!flights.some(f=>Math.abs(x-f.x)<f.width/2+1.7))b.face('glint',d,x,y+.02,3.2,1.9,0,0xe8f0ff,-HALF)
   }
   // Two rows of columns clear of the stairs, the gates and the way out.
   const island=flights.length===1,off=(right-left)*(island?.27:.34)
@@ -335,7 +345,7 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
     for(const x of [left+off,right-off]){
       const h=room,r=finish.radius*.95
       // None stands in the way of the stairs, where islands lie off the middle.
-      if(d>w0-r-.2&&d<w1+1.5&&flights.some(f=>Math.abs(x-f.x)<f.width/2+r+.3))continue
+      if(d>w0-r-.2&&d<(moving?.[1]??w1)+1.5&&flights.some(f=>Math.abs(x-f.x)<f.width/2+r+.3))continue
       const part=(m:string,at:number,tall:number,grow:number,c:number)=>dress.round?b.pole(m,d,x,at,r+grow,tall,c)
         :b.box(m,d,x,at,(r+grow)*1.6,tall,(r+grow)*1.6,c)
       if(finish.clad==='tile'){
@@ -354,15 +364,17 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   }
   // Tiled parapets round the stairs, with a rail on top.
   // Halls open to the platform have glass round the opening (ui-atrium.ts).
-  if(!open)for(const [l,r] of holes){
+  if(!hall.open)for(const [i,[u,v]] of wells.entries())for(const [l,r] of holes){
+    // People come out at `open`, where the parapet ends.
+    const [shut,open,out]=i?[v,u,1]:[u,v,-1]
     for(const x of [l,r]){
       const s=x===l?-1:1
-      b.sweep(key,w0,w1,[[x,y-.55],[x,y+1.02],[x+s*.12,y+1.02],[x+s*.12,y]],wall,pitch)
-      b.sweep('steel',w0,w1,[[x+s*.03,y+1.02],[x+s*.03,y+1.07],[x+s*.09,y+1.07],[x+s*.09,y+1.02]],0xc3c8c9)
-      sheet(key,w1,Math.min(x,x+s*.12),Math.max(x,x+s*.12),y,y+1.02,wall,pitch)
+      b.sweep(key,u,v,[[x,y-.55],[x,y+1.02],[x+s*.12,y+1.02],[x+s*.12,y]],wall,pitch)
+      b.sweep('steel',u,v,[[x+s*.03,y+1.02],[x+s*.03,y+1.07],[x+s*.09,y+1.07],[x+s*.09,y+1.02]],0xc3c8c9)
+      sheet(key,open,Math.min(x,x+s*.12),Math.max(x,x+s*.12),y,y+1.02,wall,pitch)
     }
-    sheet(key,w0,l-.12,r+.12,y-.55,y+1.02,wall,pitch);sheet(key,w0-.12,l-.12,r+.12,y,y+1.02,wall,pitch)
-    b.box('steel',w0-.06,(l+r)/2,y+1.045,r-l+.24,.05,.14,0xc3c8c9)
+    sheet(key,shut,l-.12,r+.12,y-.55,y+1.02,wall,pitch);sheet(key,shut+out*.12,l-.12,r+.12,y,y+1.02,wall,pitch)
+    b.box('steel',shut+out*.06,(l+r)/2,y+1.045,r-l+.24,.05,.14,0xc3c8c9)
   }
   if(!paint.open)booth(b,hall,paint.booth??0x8f7e70,print.booth)
   // Suspended signs over the gates. Each side reads its own.
@@ -435,7 +447,7 @@ function exits(b:Batch,hall:Hall,wall:number,key:string,pitch:number,
 /** Lining of the stairs as far as it can be seen from the platform, for as
  * long as there is no hall. */
 export function buildShaft(b:Batch,hall:Hall,wall:number,finish:Finish,ceiling:number){
-  const [w0,w1]=hall.well,end=w1+2.4,top=hall.y+2.7,key='wall-'+finish.wall
+  const [w0,w1]=hall.well,end=hall.moving?.[1]??w1+2.4,top=hall.y+2.7,key='wall-'+finish.wall
   const pitch=finishPitch[key as keyof typeof finishPitch]
   openWalls(b,hall,wall,key,pitch)
   if(hall.open){

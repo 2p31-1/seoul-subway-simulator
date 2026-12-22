@@ -21,7 +21,8 @@ test('nothing covers the lit shafts over the stairs of the fitted stations',()=>
       b.sweep=(key,a,z,p)=>{if(p.length===2&&Math.abs(p[0][1]-p[1][1])<1e-6&&p[0][1]>model.floor+3.8)flat.push({key,a,z,l:Math.min(p[0][0],p[1][0]),r:Math.max(p[0][0],p[1][0]),h:p[0][1]})}
       model.platform();model.furniture();model.canopy()
       const tops=flat.filter(s=>s.key==='light'&&s.h>model.y+2),lids=flat.filter(s=>s.key==='cement')
-      assert.ok(tops.length>=2,st.stop.code+' has '+tops.length+' shafts');assert.ok(lids.length>=3)
+      // The ticket hall lines one of the two shafts of each platform itself.
+      assert.ok(tops.length>=(model.hall?model.hall.flights.length:2),st.stop.code+' has '+tops.length+' shafts');assert.ok(lids.length>=3)
       shafts+=tops.length
       for(const t of tops)for(const s of lids){
         if(s.h>=t.h)continue
@@ -29,5 +30,5 @@ test('nothing covers the lit shafts over the stairs of the fitted stations',()=>
       }
     }
   }
-  assert.ok(shafts>200)
+  assert.ok(shafts>120)
 })

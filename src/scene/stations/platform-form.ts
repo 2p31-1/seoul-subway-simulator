@@ -280,9 +280,10 @@ export type Room={a:number,z:number,f:number,y:number,d:number,wall:number,farWa
   /** Colour of the wall behind each apron, for linings that lean inwards. */
   walls:readonly number[],
   /** Lamplight on a ceiling whose colour comes from the station survey. */
-  glow:number,lights?:'line'|'cross'|'along'|'panel'|'disc',columns:number,
-  /** Opening above the stairs: its ends along the platform, its sides. */
-  well:readonly [number,number],holes:readonly (readonly [number,number])[]}
+  glow:number,lights?:'line'|'cross'|'along'|'panel'|'disc',columns:number,stairs:readonly [d:number,x:number,width:number],
+  /** Holes where flights go on through the slab, instead of the one above
+   * the stairs: their reach along the track and the sides of each. */
+  openings?:{well:readonly [number,number],spans:readonly (readonly [number,number])[]}}
 
 /** Part of a profile between two offsets, cut on the straight pieces. */
 function clip(points:ProfilePoint[],lo:number,hi:number){
@@ -346,14 +347,15 @@ export function formCeiling(b:Batch,form:Form,r:Room){
     for(let d=r.d-Math.floor((r.d-a-1)/step)*step;d<z-1;d+=step)fn(d)
   }
   // Leave the well open where the stairs climb through the ceiling.
-  const {well}=r,holes=[...r.holes].sort((p,q)=>p[0]-q[0])
-  const inWell=(d:number,x:number,m=.7)=>d>well[0]-m&&d<well[1]+m&&holes.some(([l,h])=>x>l-.2&&x<h+.2)
-  const over=(u:number,v=u)=>holes.some(([l,h])=>v>l&&u<h)
+  const [foot,sx,width]=r.stairs,well=r.openings?.well??[foot-.3,foot+9.4]
+  const holes=[...r.openings?.spans??[[sx-width/2-.1,sx+width/2+.1] as const]].sort((p,q)=>p[0]-q[0])
+  const over=(p:number,q:number)=>holes.some(([l,h])=>q>l&&p<h)
   // Polished stone mirrors each row of tubes as one long streak.
   const gloss=(x:number)=>{
     for(const [u,v] of over(x-.5,x+.5)?[[a,well[0]-.5],[well[1]+.5,z]]:[[a,z]])
       if(v-u>1)b.sweep('reflection',u,v,[[x-.55,f+.021,1.9],[x+.55,f+.021,1.9]],0xe2ebff,1.1)
   }
+  const inWell=(d:number,x:number,m=.7)=>d>well[0]-m&&d<well[1]+m&&over(x-.2,x+.2)
   // Suspended panels of 0.6 x 1.2 m where the map carries the joints.
   const skin=form.sheet?'ceiling-panel' as const:'base' as const
   const plane=(points:ProfilePoint[],color:number|T.Color=panel,key:'base'|'paint'|'ceiling-panel'|'ceiling-board'|'ceiling-boss'=color===panel||color===inner?skin:'base')=>{
@@ -362,11 +364,11 @@ export function formCeiling(b:Batch,form:Form,r:Room){
       if(key==='ceiling-board'||key==='ceiling-boss')b.sweep(key,u,v,p,color,finishPitch[key],4.2,...origin(r.d,finishPitch[key]))
       else b.sweep(key,u,v,p,color,key==='base'||key==='paint'?1:finishPitch[key],4.2)
     }
-    const cut=holes.filter(([l,h])=>points.some(p=>p[0]>l)&&points.some(p=>p[0]<h))
-    if(!cut.length)return span(a,z,points)
+    const xs=points.map(p=>p[0])
+    if(!over(Math.min(...xs),Math.max(...xs)))return span(a,z,points)
     span(a,well[0],points);span(well[1],z,points)
     let from=-99
-    for(const [l,h] of cut){span(well[0],well[1],clip(points,from,l));from=h}
+    for(const [l,h] of holes){if(l>from)span(well[0],well[1],clip(points,from,l));from=Math.max(from,h)}
     span(well[0],well[1],clip(points,from,99))
   }
   const seams=(points:ProfilePoint[],step:number,force=!form.sheet)=>{
@@ -455,7 +457,8 @@ export function formCeiling(b:Batch,form:Form,r:Room){
           for(let i=0;i<=5;i++){const u=PI/2*i/5;lip.push([x+o*run*(1-Math.cos(u)),h+rise*Math.sin(u),.95-.35*Math.sin(u)])}
           b.sweep('strip',a,z,lip,0xe6e9ee,1,4.2)
         }
-      }else if(form.boards||form.bosses)plane(p,panel,form.boards?'ceiling-board':'ceiling-boss')
+      }else if(form.boards)plane(p,panel,'ceiling-board')
+      else if(form.bosses)plane(p,panel,'ceiling-boss')
       else if(form.slots){
         // Long boards beside each other along the platform, open at the joints.
         const [u,v]=[Math.min(p[0][0],p[1][0]),Math.max(p[0][0],p[1][0])],n=Math.round((v-u)/form.slots)
@@ -491,7 +494,7 @@ export function formCeiling(b:Batch,form:Form,r:Room){
       const across=form.plank??1.4
       if(form.glow>1&&!slatted)for(let x=p[0][0]+across;x<p[1][0]-across*.36;x+=across){
         const line=(u:number,v:number)=>b.sweep('base',u,v,[[x-.01,h+lift(x)-.006],[x+.01,h+lift(x)-.006]],0x6f6c66,1,30)
-        if(over(x)){line(a,well[0]);line(well[1],z)}else line(a,z)
+        if(over(x,x)){line(a,well[0]);line(well[1],z)}else line(a,z)
       }
       for(const o of centre?[-1,1]:[s]){
         const e=o<0?left:right,curve:ProfilePoint[]=[]

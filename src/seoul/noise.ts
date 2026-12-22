@@ -123,6 +123,10 @@ export const sections={
   stepped:section([[1.93,0xa29d94],[3.43,0xb7b3a6]],0x837c72,5),
   // Tall green mesh on a pale concrete base before the Wanggil portal.
   wireFence:section([[1.02,0xd6cebd],[3.3,0x3f9c62,'mesh'],[3.62,0x3f9c62,'mesh']],0x3f9c62,2.5,.3),
+  // Between Sangnoksu and Banwol: a thin green net between pale posts on the
+  // viaduct, and a stained wall on one side in front of the tunnel.
+  greenNet:section([[.3,0x98958c,'slab'],[1.95,0x5b9a76,'mesh']],0xc4c8c5,2),
+  stained:section([[5.4,0x918e84,'slab']],0x77746b,5),
   // EverLine, RPyeaOIIqRE and Jt-wJk5vgaQ in opposite directions.
   parapetRib:onParapet([[3.05,0xbccac2,'vertical']],0x7b8580),
   // Fence on the ground beside a low kerb, its tips bent away from the track.

@@ -229,6 +229,8 @@
 - 강남구청, 논현, 상도, 신풍, 대림, 철산, 장지, 단대오거리는 계단 발치에 각기둥 하나만 둔다(`posts: foot`).
 - 광명사거리는 장암 방면 섬에만 흰 타일 원기둥과 초록 곡면 역명판이 있고 석남 방면에는 기둥이 없다(`facing`).
 - 송파, 학동, 숭실대입구, 신풍, 암사, 몽촌토성, 문정은 계단 옆에서 기둥 줄 뒤까지 넓고 계단을 지나면 벽이 앞으로 나와 승강장이 좁아진다(`jut`). 나온 벽의 자리와 길이는 추정이다.
+- 5·6호선의 마장, 마곡, 행당, 방이, 거여, 월곡, 화랑대도 같은 모양으로 그린다(`jut`). 마장([사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-541-Majang-station-platform-20180915-073230.jpg))과 월곡은 벽이 물러나는 모서리가 사진에 보이고, 나머지는 벽 앞을 지난 뒤 기둥 줄이 시작되는 사진에서 추정했다. 거여 사진에서는 기둥이 적어도 열한 개 이어진다.
+- 영등포구청, 천호, 오금, 목동, 광나루는 기둥 줄이 계단 옆에서 끝나지 않고 계속 이어지고 그 뒤가 넓다. 폭 6.6~7 m와 문에서 기둥까지의 거리(`row`)는 0.2 m 타일의 칸 수로 카메라 높이를 잡아 사진에서 어림했다. 좁아지는 구간이 있는지는 사진으로 알 수 없어 넓은 채로 둔다.
 - 신중동, 부천시청, 상동은 문 위에 매입등이 두 줄로 있고 가로 등이 촘촘하다. 상동은 가로 등이 두 줄이다. 굴포천도 가로 등이 촘촘하다. 간격 1.4 m는 사진에서 어림했다.
 - 신중동과 부천시청의 원기둥은 천장 높이의 거의 절반 폭으로 굵어 지름 1.28 m로 그린다. 신중동 기둥은 분홍 띠가 발치 가까이에 있고 천장 밑에 고리가 겹쳐 있으며 둘레 바닥이 어둡다([사진](https://commons.wikimedia.org/wiki/File:Sin-jungdong_Station3.JPG)). 노란 점자길은 벽 앞이 아니라 문과 기둥 사이에 있고(`laneGap`), 벽이 앞으로 나온 좁은 구간에는 없다. 띠 높이 0.74 m, 기둥에서 점자길까지의 거리, 끊기는 자리는 추정이다.
 - 잠실 8호선 기둥은 검은 줄눈이 있는 청록 원기둥이다. 계단 옆에만 네모난 벽기둥이 있고, 거기 붙은 초록 안내 띠는 원기둥에 없다. 그래서 띠 없는 원기둥만 세운다.
@@ -251,7 +253,7 @@
 
 | 역 | 판독 | 사진 |
 |---|---|---|
-| 5호선 여의도 | 흰 벽의 위쪽이 승강장으로 휘고, 붉은 테가 벽과 곡면을 따라 이어진다. | [1](https://commons.wikimedia.org/wiki/File:Q498126_Yeouido_A04.jpg) |
+| 5호선 여의도 | 흰 벽의 위쪽이 승강장으로 휘고, 붉은 테가 벽과 곡면을 따라 이어진다. 테 여섯마다 하나는 옅은 줄눈이 두 줄 있는 넓은 붉은 판이다. | [1](https://commons.wikimedia.org/wiki/File:Q498126_Yeouido_A04.jpg) |
 | 5호선 강동 | 검은 알갱이가 많은 짙은 화강석 판 | [1](https://commons.wikimedia.org/wiki/File:548_Gangdong_Station_Sign_for_Sangil-dong.JPG) |
 | 6호선 석계 | 노선색 띠 아래 분홍 타일을 엇갈려 끼운 세로줄, 분홍 기둥, 바닥의 분홍 막대 | [1](https://commons.wikimedia.org/wiki/File:Q498132_Seokgye_A01.JPG) [2](https://commons.wikimedia.org/wiki/File:Seokgye.JPG) [3](https://commons.wikimedia.org/wiki/File:Q498132_Seokgye_A02.JPG) |
 | 6호선 태릉입구 | 밝은 회색 화강석 판 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-645-Taereung-station-platform-20180914-100550.jpg) [2](https://commons.wikimedia.org/wiki/File:%ED%83%9C%EB%A6%89%EC%9E%85%EA%B5%AC%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.JPG) |
@@ -270,7 +272,7 @@
 | 5호선 올림픽공원, 마천 | 큰 판. 올림픽공원은 녹색, 마천은 흰색 | [올림픽공원](https://commons.wikimedia.org/wiki/File:P550_Olympic_Park_Platform_line_5.jpg) [마천](https://commons.wikimedia.org/wiki/File:P555_Macheon_Platform_Terminal.JPG) |
 | 6호선 월드컵경기장, 합정, 한강진, 청구, 보문, 고려대 | 흰 큰 판 | [월드컵경기장](https://commons.wikimedia.org/wiki/File:%EC%9B%94%EB%93%9C%EC%BB%B5%EA%B2%BD%EA%B8%B0%EC%9E%A5%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.JPG) [한강진](https://commons.wikimedia.org/wiki/File:Seoul-metro-631-Hangangjin-station-platform-20181126-162100.jpg) [청구](https://commons.wikimedia.org/wiki/File:Seoul-metro-634-Cheonggu-station-platform-20180913-185800.jpg) [합정](https://commons.wikimedia.org/wiki/File:Seoul-metro-622-Hapjeong-station-platform-20191022-081134.jpg) [고려대](https://commons.wikimedia.org/wiki/File:Goryodae03.jpg) [보문](https://commons.wikimedia.org/wiki/File:6bomun.JPG) |
 
-여의도 테의 간격 1.2 m와 폭(벽 0.09 m, 곡면 0.17 m), 휘는 깊이 0.85 m, 목동과 오목교 화강석의 간격 9.4 m, 화강석 한 장 0.4×0.8 m, 석계 분홍 줄의 간격은 역명판과 타일 칸에 견준 사진 추정이다. 석계의 분홍 타일 자리는 역 전체를 센 것이 아니라 한 사진의 무늬를 되풀이한 것이다. 선로 건너편 벽의 색은 어두운 사진에서 읽어 밝기를 맞춘 추정값이다. 강동은 알갱이 크기를 태릉입구와 같은 재질로 대신했다.
+여의도 테의 간격 1.2 m와 폭(벽 0.09 m, 곡면 0.17 m, 넓은 판 0.84 m), 휘는 깊이 0.85 m, 목동과 오목교 화강석의 간격 9.4 m, 화강석 한 장 0.4×0.8 m, 석계 분홍 줄의 간격은 역명판과 타일 칸에 견준 사진 추정이다. 석계의 분홍 타일 자리는 역 전체를 센 것이 아니라 한 사진의 무늬를 되풀이한 것이다. 선로 건너편 벽의 색은 어두운 사진에서 읽어 밝기를 맞춘 추정값이다. 강동은 알갱이 크기를 태릉입구와 같은 재질로 대신했다.
 
 환승역은 역명판 띠 위에 갈아타는 노선의 색 띠가 한 줄 더 있다. [5호선 까치산 초록](https://commons.wikimedia.org/wiki/File:Seoul-metro-518-Kkachisan-station-sign-20180915-172522.jpg), [5호선 신길 파랑](https://commons.wikimedia.org/wiki/File:Seoul-metro-525-Singil-station-sign-20180915-143836.jpg), [5호선 천호 분홍](https://commons.wikimedia.org/wiki/File:547_Cheonho_Station_Sign_for_Banghwa.JPG), [6호선 불광 주황](https://commons.wikimedia.org/wiki/File:Seoul-metro-612-Bulgwang-station-sign-20191022-120228.jpg), [6호선 합정 초록](https://commons.wikimedia.org/wiki/File:Safety_equipment_locker_Seoul_subway.jpg), [6호선 공덕 보라](https://commons.wikimedia.org/wiki/File:Gongdeok_Station_20210628_002.jpg), [6호선 약수 주황](https://commons.wikimedia.org/wiki/File:633_%EC%95%BD%EC%88%98.jpg), [6호선 청구 보라](https://commons.wikimedia.org/wiki/File:634_%EC%B2%AD%EA%B5%AC.jpg), [6호선 석계 남색](https://commons.wikimedia.org/wiki/File:Seoul-metro-644-Seokgye-station-sign-20180914-100302.jpg), [6호선 태릉입구 진녹색](https://commons.wikimedia.org/wiki/File:%ED%83%9C%EB%A6%89%EC%9E%85%EA%B5%AC%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.JPG). 색은 사진 추정이고 띠의 높이와 폭은 영등포구청 역명판과 같은 공용 모형이다.
 

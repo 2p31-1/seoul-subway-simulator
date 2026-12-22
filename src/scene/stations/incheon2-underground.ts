@@ -51,7 +51,7 @@ const plans:Record<string,Plan>={
   I221:{lamps:[['disc',1.2,2.8],['disc',2.4,4.2],['cross',3.2,8.4]],posts:red},
   I222:{lamps:[['cross',2.9,4.2],['disc',1.2,4.2]]},
   I223:{lamps:[['cross',2.8,2.8],['disc',1.2,4.2]],stone:true},
-  I224:{lamps:[['cross',1.3,4.2],['long',2.9,4.2]],floor:'bars'},
+  I224:{lamps:[['cross',1.3,4.2],['long',2.9,4.2],['disc',2.1,4.2]],floor:'bars'},
   I225:{lamps:[['cross',1.3,4.2],['long',3,4.2],['disc',2.1,4.2]],floor:'bars'},
   I227:{lamps:[],deck:true}
 }
@@ -273,10 +273,22 @@ function deck(b:Batch,a:number,z:number,x:X,width:number,y:number,f:number){
   b.sweep('steel',a,z,[[x(3.5),under+.1],[x(3.5),under],[x(4.05),under],[x(4.05),under+.1]],0x8c9092)
 }
 
+/** What the common ticket hall needs to know of a bank of stairs that climbs
+ * along the track from `d`, its middle: the flight, the opening over it and
+ * the one over the escalators that face it. `x` lies in the middle of the
+ * opening, and `width` is all of it. */
+export function bankFlight(d:number,x:number,width:number){
+  const top=d-foot+steps*run
+  return {flight:{d:d-foot+run/2,x,width:width-.22,low:Math.ceil(3.55/rise),count:steps},
+    from:d-shaft,moving:[top+1.9,d+shaft] as [number,number]}
+}
+/** Height at which the ticket hall takes over the lining of the stairs. */
+export const hallSill=(f:number)=>f+steps*rise-.52
+
 // Stairs from one side and a pair of escalators from the other lead to the
 // same landing above. White panels close the space under both flights.
 export function access(b:Batch,x:X,width:number,f:number,roof:number,upper:number,at:At,run_:Run,
-  white:ReturnType<typeof tint>,dir:number,open=false,unlit=false){
+  white:ReturnType<typeof tint>,dir:number,open=false,unlit=false,cut=upper){
   const lo=aisle+.12,hi=width-.12,w=hi-lo,mid=x((lo+hi)/2),hall=f+steps*rise
   const top=-foot+steps*run
   for(let j=0;j<steps;j++){
@@ -335,18 +347,21 @@ export function access(b:Batch,x:X,width:number,f:number,roof:number,upper:numbe
   }
   run_(top,finish,(d,e)=>b.sweep('granite',d,e,[[x(lo),hall],[x(hi),hall]],stone(0xb9b7b1,4.2),2))
   if(unlit)return
-  // The opening through the ceiling and the lit hall above it.
+  // The opening through the ceiling and the lit hall above it. It ends at
+  // `cut` where the ticket hall takes over (concourse.ts).
   const mouth=shaft,lit=tint(0xdddcd8,.8)
   run_(-mouth,mouth,(d,e)=>{
     // Its walls are lit from above, out of reach of the platform lights.
-    b.sweep('light',d,e,[[x(aisle),roof,.62],[x(aisle),upper,.8]],lit,2)
-    b.sweep('light',d,e,[[x(width),roof,.66],[x(width),upper,.84]],lit,2)
-    b.sweep('light',d,e,[[x(aisle),upper],[x(width),upper]],tint(0xd4d3d0,.86))
-    b.sweep('strip',d,e,[[x(aisle+.9),upper-.02],[x(aisle+1.05),upper-.02]],0xffffff)
-    for(let h=roof+.75;h<upper;h+=.9)for(const u of [aisle+.01,width-.01])b.sweep('base',d,e,[[x(u),h],[x(u),h+.016]],joint)
+    b.sweep('light',d,e,[[x(aisle),roof,.62],[x(aisle),cut,.8]],lit,2)
+    b.sweep('light',d,e,[[x(width),roof,.66],[x(width),cut,.84]],lit,2)
+    if(cut===upper){
+      b.sweep('light',d,e,[[x(aisle),upper],[x(width),upper]],tint(0xd4d3d0,.86))
+      b.sweep('strip',d,e,[[x(aisle+.9),upper-.02],[x(aisle+1.05),upper-.02]],0xffffff)
+    }
+    for(let h=roof+.75;h<cut;h+=.9)for(const u of [aisle+.01,width-.01])b.sweep('base',d,e,[[x(u),h],[x(u),h+.016]],joint)
   })
   for(const k of [-1,1]){
-    b.box('paint',at(k*mouth),x((aisle+width)/2),(roof+upper)/2,width-aisle,upper-roof,.05,white)
+    b.box('paint',at(k*mouth),x((aisle+width)/2),(roof+cut)/2,width-aisle,cut-roof,.05,white)
     b.box('steel',at(k*(mouth+.03)),x((aisle+width)/2),roof+.02,width-aisle,.05,.03,0x8e9092)
   }
 }
