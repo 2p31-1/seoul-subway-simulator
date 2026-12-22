@@ -3,6 +3,7 @@ import {Color} from 'three'
 import {HALF,PI,random,tint,wrapAngle,type Batch,type ProfilePoint} from '../geometry.ts'
 import type {Apron} from '../openStation.ts'
 import {carCentres} from '../spare-cars.ts'
+import {hallHoles,type Hall} from '../concourse.ts'
 import type {signs} from '../signs.ts'
 import {goldline,purifier,queueMarks} from './goldline.ts'
 import {arexUnderground} from './arex-underground.ts'
@@ -149,9 +150,23 @@ const cut=(points:ProfilePoint[],lo:number,hi:number)=>{
   return out
 }
 
+const going=.3,rise=.163
+/** Treads of the flight that leads on to a ticket hall. */
+const climb=32
+/** The hall above a Suin-Bundang platform. Of the two banks of stairs the one
+ * ahead of the middle leads to it, the other ends at the ceiling. */
+export function fitHall(c:Course,st:Platform,fit:Fit,aprons:readonly Apron[],f:number,y:number,left:number,right:number):Hall|undefined{
+  if(c.line.code!=='Kd'||fit.wells===undefined||fit.form==='hall'||st.siding&&st.siding!=='through')return
+  const from=st.d+fit.wells,end=from+climb*going,mid=(left+right)/2,off=Math.min(4.1,(right-left)*.24)
+  const flights=aprons.map(p=>!p.fence?(p.left+p.right)/2:p.fence>0?p.right-1.37:p.left+1.37)
+    .map(x=>({d:from+going/2,x,width:2.52,low:Math.ceil((y-f)/rise),count:climb}))
+  const gate=end+8.6,start=from+1.35
+  return {y:f+climb*rise,a:start-5,gate,z:gate+17.5,left,right,flights,well:[start,end],mouths:[mid-off,mid+off]}
+}
+
 /** Doors' ribbed lining, ceiling, lights, walls, stairs and signs of one station. */
 export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Signs,
-  a:number,z:number,f:number,y:number,wall:number,farWall:number){
+  a:number,z:number,f:number,y:number,wall:number,farWall:number,upper?:Hall){
   const mid=st.d,roof=f+fit.roof,dir=b.course.dir,train=b.course.line.train
   const cars=carCentres(b.course,st),end=(fit.stairs??1)*dir
   const polished=floorFinish(b.course.line.code,st.stop.code,false)==='paving-gloss'
@@ -164,7 +179,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
   const hall=fit.form==='hall',open=(d:number,margin=1)=>hall&&underVault((d-mid)*dir,margin)
   // Each flight: where it starts, its direction and its length.
   const flights:[number,number,number][]=fit.wells?
-    [-1,1].map(e=>[mid+e*fit.wells!,e,hall?10.9:7.2]):
+    [-1,1].map(e=>[mid+e*fit.wells!,e,hall?10.9:upper&&e>0?climb*going+.12:7.2]):
     [[mid+end*Math.min(12.1,st.half-6.5),end,st.half-Math.min(12.1,st.half-6.5)-.15]]
   const inWell=(d:number,margin=0)=>flights.some(([q,e,l])=>(d-q)*e>-margin&&(d-q)*e<l+margin)
   const marks=(pitch:number,offset=0)=>{
@@ -172,7 +187,15 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     for(let d=mid+offset+Math.ceil((a+.4-mid-offset)/pitch)*pitch;d<z-.4;d+=pitch)ds.push(d)
     return ds
   }
-  if(!hall)b.sweep('cement',a,z,[[wall,y],[farWall,y]],0x55585b,2)
+  if(!hall){
+    const slab=(u:number,v:number,l:number,r:number)=>b.sweep('cement',u,v,[[l,y],[r,y]],0x55585b,2)
+    if(upper){
+      const [u,v]=upper.well
+      slab(a,u,wall,farWall);slab(v,z,wall,farWall)
+      let from=wall
+      for(const [l,r] of [...hallHoles(upper),[farWall,farWall] as const]){if(l>from+.01)slab(u,v,from,l);from=r}
+    }else slab(a,z,wall,farWall)
+  }
   // Concrete and cable brackets where the wall faces the track.
   for(const [x,s] of [[wall,1],[farWall,-1]])if(!aprons.some(p=>p.left===x||p.right===x)&&!(hall&&s===dir)){
     b.sweep('cement',a,z,[[x,-.41,.3],[x,f,.7],[x,y,.4]],0x9a9d9d,1.8)
@@ -541,14 +564,14 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
   function descent(at:(u:number)=>number,width:number,start:number,e:number,shaft:number){
     const core=fit.core??fit.wall
     const along=(t:number)=>start+e*t,lane=(u:number)=>at(width-u)
-    const top=Math.min(y-.1,roof+1.5)
+    const up=!!upper&&e>0,top=up?y:Math.min(y-.1,roof+1.5)
     for(const u of [.02,2.72]){
       if(u>1)b.box('paint',along((shaft+1.35)/2),lane(u),(roof+top)/2,.06,top-roof,shaft-1.35,white)
       b.box('light',along((shaft+1.35)/2),lane(u===.02?.1:2.6),roof+.62,.03,.07,shaft-1.5,0xf2f4f2)
     }
     b.box('paint',along(1.35),lane(1.37),(roof+top)/2,2.7,top-roof,.06,white)
-    b.box('light',along((shaft+1.35)/2),lane(1.37),top,2.7,.04,shaft-1.35,0xa3a6a8)
-    const run=.3,rise=.163,steps=Math.min(hall?32:20,Math.floor(shaft/run))
+    if(!up)b.box('light',along((shaft+1.35)/2),lane(1.37),top,2.7,.04,shaft-1.35,0xa3a6a8)
+    const run=going,steps=Math.min(hall||up?climb:20,Math.floor(shaft/run))
     const slope=Math.atan(rise/run),length=Math.hypot(run,rise)*steps
     for(let i=0;i<steps;i++){
       const h=rise*(i+1),t=(i+.5)*run

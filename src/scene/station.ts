@@ -26,7 +26,7 @@ import {atriumStairs,planAtrium,uiAtrium} from './stations/ui-atrium.ts'
 import {uiGates,uiOpening} from './stations/ui-gates.ts'
 import {uiBench,uiFascia,uiHydrant,uiLamps,uiMarks,uiStairs} from './stations/ui.ts'
 import {nineConcourse,nineFinish,nineStation} from './nine-station.ts'
-import {fitStation,fitting,type Fit} from './stations/fitout.ts'
+import {fitHall,fitStation,fitting,type Fit} from './stations/fitout.ts'
 import {block} from './stations/incheon1-islands.ts'
 import {incheon1Bank,incheon1Interior,incheon1Underground} from './stations/incheon1-underground.ts'
 import {shutScreens} from './stations/incheon1-islands.ts'
@@ -322,9 +322,11 @@ export class Station {
     })
     if(st.absent)this.jobs=[]
     this.jobs.push(()=>structure.registerExits(st,this.gap,this.aprons))
-    if(this.hall||this.nine)this.jobs.push(()=>{
+    if(this.hall||this.nine||this.fit)this.jobs.push(()=>{
+      // Some modules only lay out their hall together with the platform.
+      if(!this.hall)return
       const {wall,ceiling,finish}=this.dress(),shaft=this.shaft=new Batch(c,kit,'Stair lining')
-      buildShaft(shaft,this.hall!,wall,finish,ceiling)
+      buildShaft(shaft,this.hall,wall,finish,ceiling)
       this.group.add(shaft.finish().group)
     })
     for(const b of [this.batch,this.slideA,this.slideB,this.steps])
@@ -582,7 +584,11 @@ export class Station {
       this.hall=nineConcourse(st,this.aprons,f,y,wall,farWall)
       return nineStation(b,st,this.aprons,this.labels,a,z,f,y,wall,farWall,this.hall)
     }
-    if(this.fit)return fitStation(b,st,this.fit,this.aprons,this.labels,a,z,f,y,wall,farWall)
+    if(this.fit){
+      const hall=fitHall(this.c,st,this.fit,this.aprons,f,y,wall,farWall)
+      if(hall)this.hall=keepHall(st,hall)
+      return fitStation(b,st,this.fit,this.aprons,this.labels,a,z,f,y,wall,farWall,hall)
+    }
     if(this.fitted)return (this.c.line.code==='Ka'?incheon1Interior:this.c.line.code==='Ki'?seohaeInterior:incheon2Interior)(b,st,this.aprons,this.labels,a,z,f,y)
     const ginza=st.stop.code==='G09',kyobashi=st.stop.code==='G10'
     if(this.form&&(side<0||this.mixed)&&!this.stacked){
