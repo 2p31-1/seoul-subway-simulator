@@ -11,6 +11,7 @@ import {centreBoards,centreWall,wallHalf} from './stations/centre-wall.ts'
 import {elevated,finish,lineTwoLook,repeats,stairAxis} from './stations/line2-finish.ts'
 import {edgeCeiling,formBetween,formCeiling,formDado,formFloor,formOuter,formPiers,formSpine,escalator,formStep,liftWidth,wallRuns,platformForm,type Form} from './stations/platform-form.ts'
 import {daebangAprons} from './daebang-platforms.ts'
+import {splitAprons,splitSide} from './split-side.ts'
 import {loopRail,passingRail} from './stations/gyeongin.ts'
 import {passingRails} from './stations/platform-backs.ts'
 import {jongnoPosts} from './stations/jongno-posts.ts'
@@ -182,7 +183,7 @@ export class Station {
     if(st.stop.name==='금정'&&st.layout==='twin')this.customAprons=geumjeongAprons(c,st,this.gap)
     if(st.stop.name==='노량진'&&c.track.han)this.customAprons=noryangjinAprons(c,st)
     if(st.stop.name==='용산'&&c.track.han&&c.track.han.road!=='main')this.customAprons=yongsanAprons(c,st)
-    this.customAprons??=daebangAprons(c,st)
+    this.customAprons??=daebangAprons(c,st)??splitAprons(c,st)
     if(st.stop.code==='140'&&c.line.code.startsWith('K1')){
       this.a=st.d-105;this.z=st.d+105
       this.customAprons=sindorimAprons(c,st)
@@ -213,6 +214,10 @@ export class Station {
     const extra=Math.min(0,sidingAt(c,st.d))
     this.wall=extra+(st.side===1||st.siding==='inner'||this.isle?-2.48:-this.edge-(this.form?.width??clamp(st.width||5.3,4.1,7.7)))
     this.farWall=this.stacked?(st.side>0?this.gap-this.edge:2.45):this.mixed?gapAt(c,st.d)+this.edge+5.8:gapAt(c,st.d)-this.wall
+    if(splitSide(c.line.code,st.stop.code)){
+      this.wall=Math.min(-2.48,this.customAprons![0].left)
+      this.farWall=Math.max(this.gap+2.48,this.customAprons![1].right)
+    }
     if(c.line.code==='K7'&&st.stop.code==='709'){
       const edge=st.edge+(st.width||3.2)
       this.wall=st.side>0?-2.48:-edge

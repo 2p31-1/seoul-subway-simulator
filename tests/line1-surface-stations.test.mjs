@@ -11,6 +11,7 @@ import {gyeonginAprons} from '../src/scene/gyeongin-station.ts'
 import {gyeonginStation} from '../src/scene/stations/gyeongin.ts'
 import {suwonMain,wideRoad,wideRow} from '../src/scene/wide-yards.ts'
 import {besideIsland,daebangAprons} from '../src/scene/daebang-platforms.ts'
+import {splitAprons} from '../src/scene/split-side.ts'
 import {gunzipSync} from 'node:zlib'
 
 const db=JSON.parse(readFileSync('public/data/seoul.json','utf8'))
@@ -23,6 +24,8 @@ function course(key,dir){
 function aprons(c,st){
   const gap=gapAt(c,st.d),siding=sidingAt(c,st.d)
   if(c.line.code==='K1'&&st.layout==='twin')return gyeonginAprons(st,gap,siding).map(p=>({...p,fence:0}))
+  const apart=splitAprons(c,st)
+  if(apart)return apart
   const roads=[0,gap,siding,gap-siding],w=st.width
   if(st.layout==='island'){
     const far=siding>0?siding:gap,first={left:st.edge,right:far-st.edge,fence:0}
@@ -106,6 +109,21 @@ test('Seokgye is one island, and Kwangwoon University one island for trains to S
   }
 })
 
+test('Hankuk University of Foreign Studies has an island with one open face and platform 1 outside',()=>{
+  for(const key of ['K1','K1S','K1D']){
+    const [south,north]=[1,-1].map(dir=>{
+      const c=course(key,dir),st=c.stations.find(s=>s.stop.code==='122')
+      assert.ok(Math.abs(gapAt(c,st.d)-8.5)<.01,key)
+      assert.equal(st.side,dir,key)
+      return {st,list:splitAprons(c,st)}
+    })
+    // The same two platforms, seen from the other road.
+    assert.deepEqual(south.list.map(p=>[8.5-p.right,8.5-p.left,-p.fence].map(v=>+v.toFixed(3))).reverse(),
+      north.list.map(p=>[p.left,p.right,p.fence].map(v=>+v.toFixed(3))),key)
+    assert.equal(south.list[0].fence,1)
+  }
+})
+
 test('Stations with two islands north of Changdong stop on the mapped main pair',()=>{
   for(const key of ['K1','K1S'])for(const dir of [1,-1]){
     const c=course(key,dir),at=code=>c.stations.find(s=>s.stop.code===code)
@@ -119,8 +137,15 @@ test('Stations with two islands north of Changdong stop on the mapped main pair'
     }
     if(key==='K1S'){
       assert.equal(at('P169').siding,'outer')
-      assert.equal(at('P177').siding,'inner')
-      assert.deepEqual(aprons(c,at('P177')).map(p=>p.fence),[0,0])
+      for(const code of ['P174','P176','P177']){
+        assert.equal(at(code).siding,'inner',code)
+        assert.deepEqual(aprons(c,at(code)).map(p=>p.fence),[0,0],code)
+      }
+      // Asan: two wide islands between the Line 1 roads.
+      const asan=at('P172')
+      assert.equal(asan.siding,'outer')
+      assert.ok(gapAt(c,asan.d)>32)
+      for(const p of aprons(c,asan))assert.ok(p.right-p.left>10.5)
     }
     assert.equal(at('123').siding,undefined)
     assert.equal(at('123').layout,'island')

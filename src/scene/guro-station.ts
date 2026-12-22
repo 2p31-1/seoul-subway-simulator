@@ -246,7 +246,8 @@ export function buildGuro(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:numb
     }
     if(i===0){
       const u=q+s*3.56
-      for(const y of [.38,.73,1.09])b.pipe('steel',d-105,d+105,u,f+y,.042,frame)
+      // Short lengths, since the platform curves.
+      for(const y of [.38,.73,1.09])for(let t=-105;t<105;t+=6)b.pipe('steel',at(t),at(t+6),u,f+y,.042,frame)
       for(let t=-105;t<=105;t+=2)beam(t,u,f+.59,.061,1.18,.061,frame)
     }
     const active=player<9&&Math.abs(q)<width/2+st.edge+.01

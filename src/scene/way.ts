@@ -2,6 +2,7 @@ import {cutting,openBankAt} from './open-bank.ts'
 import {walledCut} from './stations/sindun.ts'
 import {neighbourRoads} from './stations/neighbour.ts'
 import {serviceWalk} from './stations/everline-yard.ts'
+import {splitSide} from './split-side.ts'
 import {gayangSiding,gayangGap} from './gayang.ts'
 import {islandPitch,seongsuCell,west,yardCell} from '../seoul/seongsu.ts'
 import {junctionTracks} from './seongsu.ts'
@@ -161,6 +162,8 @@ export function gapAt(c:Course,d:number){
     const length=platformReach(c,s,run)
     return base+30.75*(1-smoothstep(length,length+280,Math.abs(run)))
   }
+  const split=splitSide(c.line.code,s.stop.code)
+  if(split)return base+(split.pitch-base)*(1-smoothstep(s.half+extension,s.half+extension+130,Math.abs(run)))
   const gap=s.side<0?base:base+islandWidth(c,d)
   return c.line.code.startsWith('K9')?boreSpacing(c,d,gap):c.line.code==='Kl'?uiSpacing(c,d,gap):gap
 }

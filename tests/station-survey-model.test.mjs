@@ -152,7 +152,7 @@ test('photographed window walls sit only behind plain side platforms in both dir
         assert.equal(sweep.filter(([mat,,,points])=>mat==='glass'&&points[0][1]===f+look.sill&&points[1][1]===f+look.head).length,2,key)
         continue
       }
-      const windows=sweep.filter(([mat,,,,color])=>mat==='glass'&&(color===0xb8d0dc||color===0x7ac4cc))
+      const windows=sweep.filter(([mat,,,,color])=>mat==='glass'&&(color===0xb8d0dc||color===0x7ac4cc||key==='K1/P171'&&color===0x63b59c))
       assert.equal(windows.length,2,key)
       for(const [i,[,,,points]] of windows.entries()){
         const x=i===0?aprons[0].left:aprons[1].right

@@ -2,7 +2,7 @@ import {platformDetails} from './platform-details.ts'
 import type {Course,Platform} from '../course.ts'
 import {stationSurvey} from './station-survey.ts'
 import {smoothstep} from '../lines.ts'
-import {HALF,PI,type Batch} from './geometry.ts'
+import {HALF,PI,tint,type Batch} from './geometry.ts'
 import {canvasMap} from './materials.ts'
 import {ballast} from './ballast.ts'
 import {railCentre} from './turnout.ts'
@@ -194,7 +194,9 @@ export function yeongdeungpoStation(b:Batch,st:Platform,_aprons:Apron[],labels:L
     }
     const span=half(st.d)*2,x=mid(st.d)
     b.sweep('cement',lo,hi,[[-1,-.48],[-1,h-.13],[1,h-.13],[1,-.48]],0x918d84,.48,3,mid,undefined,false,half)
-    b.sweep('paving-open',lo,hi,[[-4.2,h-.14],[-4.2,h],[4.2,h],[4.2,h-.14]],high?survey.floor??0xbbb9ae:0x918e82,2.1,3,mid,undefined,false,d=>half(d)/4.2)
+    b.sweep('paving-open',lo,hi,[[-4.2,h-.14],[-4.2,h],[4.2,h],[4.2,h-.14]],high?survey.floor??0xbbb9ae:0x918e82,2.1,3,mid,
+      // The tubes under the building light the floor (#28378, #19201).
+      high?d=>dir*(d-st.d)<eaves?2.2:1:undefined,false,d=>half(d)/4.2)
     for(const end of [a,z])b.box('cement',end,mid(end),(h-.47)/2,half(end)*2,h+.47,.14,0x88847e)
     for(const end of [a,z]){
       const w=half(end)*2-.6
@@ -212,13 +214,16 @@ export function yeongdeungpoStation(b:Batch,st:Platform,_aprons:Apron[],labels:L
       // The screens follow the curve at the ends of the platform.
       const glass=(d:number)=>face(d)-side*.17
       const from=st.d-105,to=st.d+105
+      // Pale under the tubes as well (#28378).
+      const lit=(d:number)=>dir*(d-st.d)<eaves?2.4:1.1
       b.sweep('glass',from,to,[[-.018,h],[-.018,h+2.2],[.018,h+2.2],[.018,h]],0x77948e,1,3,glass)
-      b.sweep('steel',from,to,[[-.12,h+2.2],[-.12,h+2.94],[.12,h+2.94],[.12,h+2.2],[-.12,h+2.2]],0xb2b3ac,1,3,glass)
+      b.sweep('steel',from,to,[[-.12,h+2.2],[-.12,h+2.94],[.12,h+2.94],[.12,h+2.2],[-.12,h+2.2]],0xc3c7c8,1,3,glass,lit)
+      b.sweep('base',from,to,[[-.05,h+.02],[-.05,h+.42],[.05,h+.42],[.05,h+.02]],0xbfc3c4,1,3,glass,lit)
       b.sweep('paint',from,to,[[side*.139,h+2.2865],[side*.139,h+2.3335]],0x29507a,1,3,glass)
       for(const d of [from,to])b.box('steel',d,glass(d),h+2.57,.23,.73,.04,0xb2b3ac)
       for(let t=-104;t<=104;t+=2){
         const d=at(t)
-        b.box('steel',d,glass(d),h+1.12,.1,2.24,.079,0x8a8b8a)
+        b.box('steel',d,glass(d),h+1.12,.1,2.24,.079,tint(0xb9bcbd,lit(d)))
         if(t%20===0)b.face(nameboard(b,i+1),d,glass(d)+side*.127,h+2.64,3.12,.57,side*HALF)
       }
     }
