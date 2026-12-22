@@ -196,7 +196,7 @@
 | 7호선 중계 | 분홍 돌바닥에 한 줄로 이어지고 8.4 m마다 가로지르는 흰 돌 띠 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-714-Junggye-station-platform-20181122-141446.jpg) |
 | 7호선 철산 | 승강장을 가로지르는 회갈색 돌 띠 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-747-Cheolsan-station-platform-20191023-161824.jpg) |
 | 8호선 강동구청 | 두 줄씩 만나는 갈색 돌 띠와 만나는 자리의 검은 돌, 천장 아래 상자 모양 보 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-812-Gangdong-gu-office-station-platform-20181125-124856.jpg) [2](https://m.blog.naver.com/simbumgi0723/221812490942) |
-| 8호선 장지 | 계단 앞 9 m에 깔린 회색 판과 검은 가로 띠 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-819-Jangji-station-platform-20181124-155732.jpg) |
+| 8호선 장지 | 계단 앞 9 m에 통로 쪽으로 깔린 회색 판과 검은 가로 띠. 폭 1.6 m와 띠 간격 1.5 m는 추정 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-819-Jangji-station-platform-20181124-155732.jpg) |
 | 7호선 면목 | 회색 가로 돌 띠와 선로 사이의 옅은 녹색 기둥 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-721-Myeonmok-station-platform-20181123-091204.jpg) |
 | 7호선 숭실대입구 | 회색 가로 돌 띠 | [1](https://commons.wikimedia.org/wiki/File:20200905_%EC%88%AD%EC%8B%A4%EB%8C%80%EC%9E%85%EA%B5%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | 7호선 보라매 | 길이 방향 한 줄과 가로 방향의 푸른 회색 돌 띠 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-742-Boramae-station-platform-20191023-150948.jpg) |
@@ -246,6 +246,7 @@
 - 신풍([1](https://m.blog.naver.com/digmon2001/220938739731))과 논현([1](https://commons.wikimedia.org/wiki/File:20250721_7%ED%98%B8%EC%84%A0_%EB%85%BC%ED%98%84%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg))은 각기둥과 같은 줄에 원기둥이 네 개 넘게 이어진다. 여섯 개와 넓은 구간의 끝 36 m, 논현의 폭 7.6 m는 사진 추정이다. 단대오거리([1](https://m.blog.naver.com/gtree5115/224275187240))는 초록 타일 원기둥 하나가 계단 앞에 서 있고 거리 3.4 m는 추정이다.
 - 산성은 굴로 판 승강장이라 역명판 위부터 벽이 안쪽으로 휘어 천장으로 이어진다(`lean` 2.8, [1](https://commons.wikimedia.org/wiki/File:Sanseong_Stn._platform.jpg), [2](https://commons.wikimedia.org/wiki/File:Seoul-metro-821-Sanseong-station-platform-20181124-125726.jpg)). 폭 2.8 m는 사진 추정이다.
 - 장지는 계단이 벽에서 각기둥까지 꽉 차고, 계단 앞 벽 쪽 천장만 둥글게 솟아 매입등이 두 줄로 박혀 있다. 계단을 지나면 각기둥과 같은 줄에 벽과 같은 청록 타일 원기둥이 이어진다([1](https://commons.wikimedia.org/wiki/File:Seoul-metro-819-Jangji-station-platform-20181124-155732.jpg)). 둥근 천장의 길이 12 m와 솟음 0.62 m, 원기둥 세 개, 폭 5.8 m와 4.4 m는 사진 추정이다.
+- 가락시장의 모란 방면 벽에는 역명판 오른쪽에 [주황색 3호선 갈아타는 곳 판](https://m.blog.naver.com/gtree5115/223511112473)이 붙는다. 계단에서 30 m 안쪽의 역명판에만 다는 것은 추정이다.
 - 광명사거리는 장암 방면 섬에만 흰 타일 원기둥과 초록 곡면 역명판이 있고 석남 방면에는 기둥이 없다(`facing`).
 - 송파, 학동, 숭실대입구, 신풍, 암사, 몽촌토성, 문정은 계단 옆에서 기둥 줄 뒤까지 넓고 계단을 지나면 벽이 앞으로 나와 승강장이 좁아진다(`jut`). 나온 벽의 자리와 길이는 추정이다.
 - 먹골([넓은 곳](https://commons.wikimedia.org/wiki/File:Mokgols03.jpg), [좁은 곳](https://commons.wikimedia.org/wiki/File:Mokgols02.jpg)), 중화([모서리](https://commons.wikimedia.org/wiki/File:Jghwst04.jpg), [좁은 곳](https://commons.wikimedia.org/wiki/File:Jghwst02.jpg)), 용마산([넓은 곳](https://commons.wikimedia.org/wiki/File:Seoul-metro-723-Yongmasan-station-platform-20181123-094014.jpg), [좁은 곳](https://commons.wikimedia.org/wiki/File:Yongmasan_Platform_Review.jpg)), 어린이대공원([모서리](https://commons.wikimedia.org/wiki/File:Chgrpkst02.jpg)), 반포([1](https://commons.wikimedia.org/wiki/File:Banpost02.jpg), [2](https://commons.wikimedia.org/wiki/File:Banpost04.jpg))도 계단 구역만 넓다. 폭은 사진 추정이다. 반포의 모서리는 실제로 비스듬하지만 직각으로 그린다.

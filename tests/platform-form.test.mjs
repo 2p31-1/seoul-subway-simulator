@@ -195,7 +195,9 @@ test('stairs of Lines 7 and 8 are open to the platform, with escalators at three
     const nosing=d=>Math.max(...treads.filter(t=>Math.abs(t.d-st.d-d)<=t.l/2).map(t=>t.y+t.h/2))
     for(const c of cheeks)if(c.z<-1.95)assert.ok(Math.abs(c.top-nosing((c.a+c.z)/2))<1e-6,id)
     assert.ok(cheeks.some(c=>c.z>-.2&&Math.abs(c.top-m.y)<1e-6)&&back.length>0,id)
-    assert.ok(boxes.some(q=>q.key==='paint'&&q.h===2.04&&Math.abs(q.d-st.d+.106)<.01),id+' door')
+    assert.ok(boxes.some(q=>q.key==='paint'&&q.h===2.04&&Math.abs(q.d-st.d+9.5-34.5*.292-.034)<.01),id+' door')
+    // Three more treads lead through the slab into the hall.
+    assert.equal(treads.length,Math.ceil((m.y-f)/.157)+3,id)
   }
 })
 
@@ -463,5 +465,19 @@ test('the platforms of five older Line 7 stations narrow past the stairs',()=>{
   for(const id of ['718','719','723','726','733']){
     const {width,jut:[from,depth]}=platformForm('K7',id)
     assert.ok(from>10&&depth>=4&&width-depth>=1.4,id)
+  }
+})
+
+test('the strip to Line 3 at Garak Market hangs right of the name boards on one platform',()=>{
+  for(const dir of [1,-1]){
+    const {m}=ceiling('K8','817',dir),faces=[]
+    m.labels.plaque={width:3,height:1.5,bands:[]};m.labels.nameFor=()=>'name';m.labels.transferStrip='strip'
+    m.batch.sweep=m.batch.box=()=>{}
+    m.batch.face=(key,d,x)=>faces.push({key,d:d-m.st.d,x})
+    m.platform()
+    const strips=faces.filter(q=>q.key==='strip'),names=faces.filter(q=>q.key==='name')
+    assert.ok(strips.length>0&&strips.every(q=>Math.sign(q.x-m.gap/2)===-dir),String(dir))
+    // Facing the wall, travel runs to the left on the near platform.
+    for(const q of strips)assert.ok(names.some(n=>Math.abs(n.x-q.x)<.1&&Math.abs(n.d-dir*1.15-q.d)<.01),String(dir))
   }
 })

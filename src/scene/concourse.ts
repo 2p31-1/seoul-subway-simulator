@@ -5,6 +5,7 @@ import {canvasMap} from './materials.ts'
 import {isKorail,stationFont} from './koreanSigns.ts'
 import {finishPitch,tactileTint,tileShaft,type Finish} from './platform-finish.ts'
 import {entrances} from './subway-entrances.ts'
+import {crownCeiling,crownOval,hallCrown,inOval,type Crown} from './stations/hall-crown.ts'
 import type {signs} from './signs.ts'
 import rows from '../seoul/concourse.json' with {type:'json'}
 
@@ -47,7 +48,8 @@ export type Hall={
 const halls=new WeakMap<Platform,Hall>()
 /** Sides of the openings in the floor, in order. */
 export const hallHoles=({left,right,open,flights}:Hall)=>!open?
-  flights.map(({x,width})=>[x-width/2-.11,x+width/2+.11] as const).sort((p,q)=>p[0]-q[0]):
+  // Stairs against a wall end there.
+  flights.map(({x,width})=>[Math.max(left,x-width/2-.11),Math.min(right,x+width/2+.11)] as const).sort((p,q)=>p[0]-q[0]):
   [[left,left+open.reach],[right-open.reach,right]] as const
 /** Where the higher part starts, clear of the signs over the gates. */
 const loftAt=(hall:Hall)=>hall.gate+3.4
@@ -99,13 +101,16 @@ type Pattern='cross'|'grid'|'check'|'patch'|'dash'|'strips'
 const shades=['wall','floor','inlay','post','mate','stripe','ceiling','booth','door','dado'] as const
 /** Square panels, tubes along the hall, unbroken rows of them, or downlights. */
 type Lights='panel'|'along'|'line'|'spot'
+/** One large feature in the ceiling of the open area, and its colour. */
+type Top={crown?:Crown}
 /** Shape and facing of the columns where they differ from the platform's. */
 type Column={column?:'round'|'square',shell?:'tile'|'panel'}
-type Row={route:string,ids:string[],pattern?:Pattern,lights?:Lights,bench?:boolean,tiled?:boolean,tall?:number}&Column&Partial<Record<typeof shades[number],string>>
-type Paint={pattern?:Pattern,open?:boolean,lights?:Lights,bench?:boolean,tiled?:boolean,tall?:number}&Column&Partial<Record<typeof shades[number],number>>
+type Row={route:string,ids:string[],pattern?:Pattern,lights?:Lights,bench?:boolean,tiled?:boolean,tall?:number}&Column&Top&{crownColor?:string}&Partial<Record<typeof shades[number],string>>
+type Paint={pattern?:Pattern,open?:boolean,lights?:Lights,bench?:boolean,tiled?:boolean,tall?:number}&Column&Top&{crownColor?:number}&Partial<Record<typeof shades[number],number>>
 const paints=new Map<string,Paint>()
 for(const row of rows as Row[]){
-  const paint:Paint={pattern:row.pattern,open:row.booth==='none',lights:row.lights,bench:row.bench,tiled:row.tiled,tall:row.tall,column:row.column,shell:row.shell}
+  const paint:Paint={pattern:row.pattern,open:row.booth==='none',lights:row.lights,bench:row.bench,tiled:row.tiled,tall:row.tall,column:row.column,shell:row.shell,crown:row.crown,
+    crownColor:row.crownColor?parseInt(row.crownColor.slice(1),16):undefined}
   for(const key of shades){const v=row[key];if(v?.startsWith('#'))paint[key]=parseInt(v.slice(1),16)}
   for(const id of row.ids)paints.set(row.route+'/'+id,paint)
 }
@@ -409,8 +414,16 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
     from=l+mouthWidth
   }
   // Suspended panels, cross tubes in rows.
-  for(const [u,v,h] of [[a,loft,top],[loft,z,top+tall]] as const)b.sweep('ceiling-panel',u,v,[[left,h],[right,h]],pale(paint.ceiling??dress.ceiling),finishPitch['ceiling-panel'],1.5,undefined,
-    d=>2.2+.12*Math.cos((d-gate)*PI/1.5))
+  const lid=pale(paint.ceiling??dress.ceiling),bright=(d:number)=>2.2+.12*Math.cos((d-gate)*PI/1.5)
+  const panels=(u:number,v:number,l:number,r:number,h=top)=>
+    b.sweep('ceiling-panel',u,v,[[l,h],[r,h]],lid,finishPitch['ceiling-panel'],1.5,undefined,bright)
+  const oval=paint.crown&&crownOval(paint.crown,gate,z,left,right)
+  // Hoops and the disc hang below a whole ceiling.
+  const recess=oval&&(paint.crown==='louver'||paint.crown==='halo')
+  if(recess)crownCeiling(oval,a,z,left,right,panels)
+  else{panels(a,loft,left,right);panels(loft,z,left,right,top+tall)}
+  const rim=paint.ceiling??dress.ceiling
+  if(oval)hallCrown(b,paint.crown!,oval,top,paint.crownColor??rim,rim,d=>d>a+1.6&&d<z-2&&Math.abs(d-gate)>1.8)
   const tubes=Math.max(3,Math.round((right-left)/3.4))
   // The floor is polished: reflections keep to the shape of the lamp.
   const lights=paint.lights,[w,l,shine,reach]=lights==='panel'?[.33,.33,3.6,1.1]:lights==='along'?[.15,.66,1.4,2.2]
@@ -422,6 +435,7 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   }
   for(let d=gate-Math.floor((gate-a-1)/3)*3;d<z-.8;d+=3)for(let i=0;i<tubes;i++){
     const x=left+(right-left)*(i+.5)/tubes
+    if(paint.crown==='rings'||oval&&inOval(oval,d,x,.8))continue
     // Swept, as a box would drop a shadow on the floor below.
     if(lights!=='line'){
       const h=topAt(d)
@@ -433,11 +447,14 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   }
   // Two rows of columns clear of the stairs, the gates and the way out.
   const island=flights.length===1,off=(right-left)*(island?.27:.34)
+  // A column carries the disc or stands under the oval.
+  const middle=oval&&(paint.crown==='halo'||paint.crown==='drop')
   for(let k=0;k<8;k++)for(const s of [-1,1]){
-    const d=gate+s*3.9+s*k*7
+    const centre=middle&&k===7&&s>0,d=centre?oval.d:gate+s*3.9+s*k*7
     if(d<a+1.2||d>z-2.4)continue
-    for(const x of [left+off,right-off]){
-      const h=topAt(d-.8)-y,r=finish.radius*.95,post=paint.mate!==undefined&&k%2?paint.mate:tint
+    for(const x of centre?[oval.x]:[left+off,right-off]){
+      const h=topAt(d-.8)-y+(centre&&recess?.28:0),r=finish.radius*.95,post=paint.mate!==undefined&&k%2?paint.mate:tint
+      if(oval&&!centre&&paint.crown!=='rings'&&inOval(oval,d,x,.6))continue
       // None stands in the way of the stairs, where islands lie off the middle.
       if(d>w0-r-.2&&d<(moving?.[1]??w1)+1.5&&flights.some(f=>Math.abs(x-f.x)<f.width/2+r+.3))continue
       const skin=shell==='tile'?round?'post-tile':'post-tile-flat':shell==='steel'?'steel':'base'

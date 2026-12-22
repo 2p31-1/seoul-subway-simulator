@@ -1020,11 +1020,12 @@ export function formFloor(b:Batch,form:Form,a:number,z:number,left:number,right:
     for(let d=a+2.4,i=0;d<z-1;d+=2.4,i++)b.box('granite',d,(lo+hi)/2+(i%2?.6:-.6),f+.004,.6,.02,.6,form.stud)
   }else if(form.stud!==undefined)for(let d=a+4.6;d<z-2;d+=8.4)for(const u of [-.6,.6])for(const v of [-.6,.6])
     b.box('granite',d+u,(lo+hi)/2+v,f+.004,.4,.02,.4,form.stud)
-  // Grey slabs barred with black lead up to the foot of the stairs.
-  if(form.ladder!==undefined&&stairs){
-    const [foot,x,width]=stairs,start=Math.max(a+1,foot-9.6)
-    b.sweep('granite',start,foot-.75,[[x-width/2,f+.008],[x+width/2,f+.008]],form.ladder,1.2,1.55)
-    for(let d=start+.6;d<foot-.9;d+=1.2)b.box('granite',d,x,f+.004,width,.02,.3,0x2a2a2e)
+  // Grey slabs barred with black lead up to the aisle side of the stairs.
+  if(form.ladder!==undefined&&stairs&&posts&&stairs[1]>left&&stairs[1]<right){
+    const [foot,x,width]=stairs,start=Math.max(a+1,foot-9.6),end=foot-1.4,e=x-posts[1]*width/2,w=Math.min(1.6,width)
+    const mid=e+posts[1]*w/2
+    b.sweep('paving',start,end,[[mid-w/2,f+.008],[mid+w/2,f+.008]],form.ladder,finishPitch.paving,1.55)
+    for(let d=end-.15;d>start;d-=1.5)b.box('granite',d,mid,f+.004,w,.02,.3,0x3a3a3e)
   }
   // Broad dark slabs lie across the row of columns, three to each bay.
   // They reach further on the wall side. The widths are estimates.
