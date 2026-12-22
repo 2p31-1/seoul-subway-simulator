@@ -86,12 +86,18 @@ export function terminalHall(s:Shed,roof:number,wells:[number,number][],centre:n
   }
   const strip=(t:number,u:number,o:number,v:number,k:number,wide:number,color:number)=>
     panel(s,'light',at(t-wide,u,k),at(t+wide,u,k),at(o+wide,v,k),at(o-wide,v,k),color)
-  const lean=11,step=2.2
-  for(const [k,wide,color] of [[.985,.055,0x8b887f],[.93,.07,0xa7a398]] as const)
+  const lean=11,step=lean*2/n
+  for(const [k,wide,color] of [[.985,.07,0x7d7a72],[.92,.095,0xb3afa3]] as const)
     for(const o of [-1,1])for(let t=from-lean;t<to+lean;t+=step)for(let i=0;i<n;i++){
       const p=t+(k<.95?step/2:0)+o*lean*(i/n-.5)*2,q=p+o*lean*2/n
       if(Math.min(p,q)>=from&&Math.max(p,q)<=to)strip(p,i/n,q,(i+1)/n,k,wide,color)
     }
+  // Struts from every other outer node to the inner nodes beside it. With
+  // the bars one bay apart both layers cross at the same t.
+  for(let k=1;from+k*step<to;k++)for(let i=1+k%2;i<n;i+=2)for(const o of [-1,1]){
+    const t=from+k*step,a=at(t,i/n,.985),[u,v]=[at(t,i/n,.92),at(t,(i+o)/n,.92)],z=[t,(u[1]+v[1])/2,(u[2]+v[2])/2],w=.045
+    panel(s,'light',[t-w,a[1],a[2]],[t+w,a[1],a[2]],[t+w,z[1],z[2]],[t-w,z[1],z[2]],0x8f8b81)
+  }
   for(let i=1;i<n;i++){
     const [,q,y]=at(0,i/n,.95)
     run('light',from,to,[[q-.05,y],[q+.05,y]],0x99968c,33)
@@ -99,8 +105,16 @@ export function terminalHall(s:Shed,roof:number,wells:[number,number][],centre:n
   // Travelling cradle on its two rails.
   for(const u of [.3,.7])bar(s,at(from,u,.9),at(to,u,.9),.09,0x6d6b66)
   const cradle=(from+to)/2-4,[,l,h]=at(0,.3,.88),r=at(0,.7,.88)[1]
-  for(const o of [-.5,.5])for(const y of [h,h-.7])bar(s,[cradle+o,l,y],[cradle+o,r,y],.05,0x8f8c84)
-  mass(s,'paint',cradle,m,h+.1,.9,1.5,.9,0x3c5f86)
+  for(const o of [-.55,.55]){
+    for(const y of [h,h-.8])bar(s,[cradle+o,l-.5,y],[cradle+o,r+.5,y],.07,0xb9b4a6)
+    for(let i=0;i<8;i++){
+      const [p,q]=[i,i+1].map(j=>l+(r-l)*j/8)
+      bar(s,[cradle+o,p,i%2?h:h-.8],[cradle+o,q,i%2?h-.8:h],.04,0xb9b4a6)
+    }
+  }
+  for(const q of [l-.5,r+.5])mass(s,'paint',cradle,q,h-.4,.45,1,1.5,0xb9b4a6)
+  mass(s,'paint',cradle,m,h+.55,.75,1.3,.75,0x3c5f86)
+  for(const o of [-1,1])mass(s,'paint',cradle,m+o*.75,h+.15,.5,.8,.8,0x9a968a)
   // End walls of the vault above the slab.
   for(const t of [from,to])for(let i=0;i<n;i++){
     const [,q,y]=at(t,i/n),[,v,x]=at(t,(i+1)/n)
