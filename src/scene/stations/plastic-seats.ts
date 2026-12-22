@@ -1,18 +1,23 @@
 import * as T from 'three'
-import type {Batch} from '../geometry.ts'
+import {random,type Batch} from '../geometry.ts'
+import {canvasMap,type Surfaces} from '../materials.ts'
 import rows from '../../seoul/plastic-seats.json' with {type:'json'}
 
 // Moulded plastic seats in rings around island columns of lines 3 and 4. Colours were read from the
 // photographs listed in docs/seoul-line34-platforms.md. Sizes and the choice
 // of columns are estimates.
-type Row={route:string,ids:string[],ring?:string[],plinth?:string,top?:string,bands?:[number,number,string][],steel?:[number,number,number][],octagon?:boolean}
+type Row={route:string,ids:string[],ring?:string[],plinth?:string,top?:string,bands?:[number,number,string][],steel?:[number,number,number][],octagon?:boolean,fan?:number,stripe?:[number,string][],spiral?:Spiral}
 /** `bands` are painted or tiled hoops: height above the platform, depth, colour.
- * `steel` lists metal collars: height, depth, projection from the column. */
-export type Seats=Readonly<{ring?:number[],plinth:number,top:number,bands:[number,number,number][],steel:readonly [number,number,number][],octagon:boolean}>
+ * `steel` lists metal collars: height, depth, projection from the column.
+ * `stripe` lists upright tile strips on four sides, widest first: width, colour.
+ * `fan` is the span of the slats spread over the column head. */
+/** Coloured tiles that climb round the column: single tiles or wide bands. */
+type Spiral='steps'|'bands'
+export type Seats=Readonly<{ring?:number[],plinth:number,top:number,bands:[number,number,number][],steel:readonly [number,number,number][],octagon:boolean,fan:number,stripe:readonly [number,number][],spiral?:Spiral}>
 const hex=(s='#8f9194')=>parseInt(s.slice(1),16)
 const known=new Map<string,Seats>()
 for(const r of rows as unknown as Row[])for(const id of r.ids)known.set(r.route+'/'+id,{
-  ring:r.ring?.map(s=>hex(s)),plinth:hex(r.plinth),top:hex(r.top),bands:(r.bands??[]).map(([y,h,c])=>[y,h,hex(c)]),steel:r.steel??[],octagon:!!r.octagon
+  ring:r.ring?.map(s=>hex(s)),plinth:hex(r.plinth),top:hex(r.top),bands:(r.bands??[]).map(([y,h,c])=>[y,h,hex(c)]),steel:r.steel??[],octagon:!!r.octagon,fan:r.fan??0,stripe:(r.stripe??[]).map(([w,c])=>[w,hex(c)] as [number,number]),spiral:r.spiral
 })
 export const plasticSeats=(route:string,id:string)=>known.get(route+'/'+id)
 
@@ -55,7 +60,90 @@ export function ringSeats(b:Batch,s:Seats,ring:number[],d:number,x:number,f:numb
   }
 }
 
-const eight=new T.CylinderGeometry(1,1,1,8,1).rotateY(Math.PI/8),taper=new T.CylinderGeometry(.62,1,1,8,1).rotateY(Math.PI/8)
+/** Eight-sided prism of height 1 and corner radius 1, with flat faces. U runs
+ * once around the sides and V up. The underside is left out. */
+const prism=(top:number)=>{
+  const p:number[]=[],uv:number[]=[],i:number[]=[]
+  const at=(k:number,r:number)=>[r*Math.sin((k+.5)*Math.PI/4),r*Math.cos((k+.5)*Math.PI/4)]
+  for(let k=0;k<8;k++){
+    const n=p.length/3
+    for(const [j,y,r] of [[k,-.5,1],[k+1,-.5,1],[k+1,.5,top],[k,.5,top]]){
+      const [x,z]=at(j,r)
+      p.push(x,y,z);uv.push(j/8,y+.5)
+    }
+    i.push(n,n+1,n+2,n,n+2,n+3)
+  }
+  const c=p.length/3
+  for(let k=0;k<8;k++){const [x,z]=at(k,top);p.push(x,.5,z);uv.push(0,1)}
+  for(let k=1;k<7;k++)i.push(c,c+k,c+k+1)
+  const g=new T.BufferGeometry()
+  g.setAttribute('position',new T.Float32BufferAttribute(p,3))
+  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  g.setIndex(i);g.computeVertexNormals()
+  return g
+}
+const eight=prism(1),taper=prism(.62)
+export const stoneKey='stone-post'
+export const fanKey='slat-fan'
+export const spiralKeys={steps:'post-steps',bands:'post-bands'} as const
+export const seatKeys:readonly string[]=[stoneKey,fanKey,spiralKeys.steps,spiralKeys.bands]
+/** Surfaces calls this on the first request for one of the column parts. */
+export function seatMaterials(kit:Surfaces,key:string){
+  if(key===fanKey)return fanMaterial(kit)
+  if(key===spiralKeys.steps)return spiralMaterial(kit,key,36,16,(i,j)=>(i+j)%18<1?'#b9764e':'#d6d7a2')
+  if(key===spiralKeys.bands)return spiralMaterial(kit,key,48,20,(i,j)=>(i+j*2)%12<6?'#7d7973':'#cbc8c1')
+  stoneMaterial(kit)
+}
+/** One sheet goes once around the column and from its foot to its head.
+ * Daehwa: yellow-green tiles with brown ones in steps. Express Bus Terminal:
+ * grey bands of narrow stone. Tile sizes are estimates. */
+function spiralMaterial(kit:Surfaces,key:string,columns:number,rows:number,tone:(i:number,j:number)=>string){
+  const map=kit.keep(canvasMap(columns*16,rows*32,(c,w,h)=>{
+    c.fillStyle='#55534c';c.fillRect(0,0,w,h)
+    // The top row of the canvas is the head of the column.
+    for(let i=0;i<columns;i++)for(let j=0;j<rows;j++){
+      c.fillStyle=tone(i,j);c.fillRect(i*16+1,h-(j+1)*32+1,14,30)
+    }
+  }))
+  kit.set(key,new T.MeshStandardMaterial({map,roughness:.34}))
+}
+/** Hansung University: aluminium slats spread around every column under the
+ * open ceiling void, tied by three hoops. */
+function fanMaterial(kit:Surfaces){
+  const map=kit.keep(canvasMap(512,512,(c,w)=>{
+    const m=w/2
+    c.clearRect(0,0,w,w)
+    c.fillStyle='#4b453d';c.beginPath();c.arc(m,m,m-2,0,Math.PI*2);c.fill()
+    c.strokeStyle='#d6cfbf'
+    for(let k=0;k<48;k++){
+      const t=Math.PI*2*k/48
+      // Slats keep their width, so the dark gaps open outwards.
+      c.lineWidth=11;c.beginPath();c.moveTo(m+80*Math.cos(t),m+80*Math.sin(t));c.lineTo(m+(m-6)*Math.cos(t),m+(m-6)*Math.sin(t));c.stroke()
+    }
+    c.strokeStyle='#e4dfd2';c.lineWidth=7
+    for(const r of [104,178,m-7]){c.beginPath();c.arc(m,m,r,0,Math.PI*2);c.stroke()}
+  }))
+  kit.set(fanKey,new T.MeshStandardMaterial({map,alphaTest:.5,roughness:.6}))
+}
+/** One dressed block to a face and eleven courses to a column. */
+function stoneMaterial(kit:Surfaces){
+  const map=kit.keep(canvasMap(256,128,(c,w,h)=>{
+    c.fillStyle='#3f3d3a';c.fillRect(0,0,w,h)
+    c.fillStyle='#d9d8d4';c.fillRect(5,4,w-10,h-8)
+    const rng=random(327)
+    for(let n=0;n<1500;n++){c.fillStyle=n%2?'#fff3':'#4443';c.fillRect(5+rng()*(w-14),4+rng()*(h-11),2.5,2.5)}
+  }))
+  map.wrapS=map.wrapT=T.RepeatWrapping;map.repeat.set(8,11)
+  kit.set(stoneKey,new T.MeshStandardMaterial({map,roughness:.62}))
+}
+export const stoneRadius=.51
+/** Gyeongbokgung: eight-sided stone column below a wide cream board. */
+export function stoneColumn(b:Batch,d:number,x:number,f:number,top:number,color:number){
+  const r=stoneRadius/Math.cos(Math.PI/8)
+  b.place(eight,stoneKey,d,x,(f+top)/2,r,top-f,r,color)
+  b.place(eight,'steel',d,x,f+.045,r+.012,.09,r+.012,0xa9a79f)
+  b.box('paint',d,x,top-.07,1.5,.1,1.5,0xcdc9ae)
+}
 /** Gyeongbokgung: eight-sided stone seat with a timber rim and backrest. */
 export function octagonBench(b:Batch,d:number,x:number,f:number){
   const ring=(shape:T.BufferGeometry,key:string,y:number,r:number,h:number,c:number)=>b.place(shape,key,d,x,f+y,r,h,r,c)
@@ -65,4 +153,10 @@ export function octagonBench(b:Batch,d:number,x:number,f:number){
   ring(eight,'base',.442,.84,.012,0xd9cfb8)
   ring(taper,'paint',.66,.46,.42,0x6b3123)
   b.pole('steel',d,x,f+1.5,.035,1.3,0xb9bcbd)
+}
+
+/** Stations of lines 3 and 4 whose benches are plain timber slabs without a
+ * back, by colour. Read from the platform photographs. */
+export const slabSeats:Readonly<Record<string,number>>={
+  'K3/311':0xc08a4c,'K3/315':0x8a4a34,'K3/343':0x9a7a4e,'K4/415':0x9a7446,'K3/316':0x8d4630,'K3/317':0xc08a4c,'K4/406':0xa8794f,'K4/409':0x7d4a34,'K4/437':0xb98a55,'K4/438':0xb87f45,'K4/441':0xb98a55,'K4/453':0xb9552f,'K4/456':0x9a5a3a
 }

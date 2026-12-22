@@ -17,11 +17,12 @@ import type {signs} from './signs.ts'
 import {support,supports,suspension,aerial} from './catenary.ts'
 import type {Course,Platform} from '../course.ts'
 import {hanLayout,hanSiding} from './han.ts'
+import {idleFill,middlePair} from './stations/idle-edge.ts'
 import {gapAt,sidingAt} from './way.ts'
 import {gaehwa} from './gaehwa.ts'
 import {hanyangPlatform} from './hanyang-platform.ts'
 import {hanyangSeoul} from './hanyang-seoul.ts'
-import {hanyangSide} from './hanyang-yard.ts'
+import {hanyangOuter,hanyangSide} from './hanyang-yard.ts'
 import {railFoot} from './rail-ground.ts'
 import {yongsanRoof} from './yongsan-roof.ts'
 import {railwayOpen} from './platform-finish.ts'
@@ -35,6 +36,7 @@ import {gwangmyeongStation} from './gwangmyeong.ts'
 import {dobongsanStation,jangamStation} from './dobong.ts'
 import {gyeonggangStation,hallHeight} from './gyeonggang.ts'
 import {platformAccess,platformEnd} from './turnout.ts'
+import {stationFront} from './stations/station-front.ts'
 import {archArms,arched,archRoof,buildLineShed,butterfly,butterflyRoof,latticed,latticeRoof,lineShed,shedHeight,shedInset,valley,vaulted,vaultRoof} from './stations/line-sheds.ts'
 
 type Signs=ReturnType<typeof signs>
@@ -42,6 +44,9 @@ export type Apron={left:number,right:number,fence:number}
 
 // KORAIL gates have nearly floor-to-ceiling glazing in black gaskets.
 // The fixed lights sit on the track side of the moving door pockets.
+// KORAIL doors of the Ilsan, Gwacheon and Ansan lines carry the line colour,
+// seen at 316, 438, 451 and 455, where Line 1 has the operator's navy.
+const korailTrim:Readonly<Record<string,number>>={K3:0xe28c45,K4:0x4faacf}
 export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number,s:number,f:number,
   width:number,line:number,a:number,z:number,leaves?:[Batch,Batch]){
   const x=edge+s*.18,top=f+2.27
@@ -71,7 +76,7 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
     Math.abs(edge-hanLayout(b.course,st.d)!.positions[0]+s*(12-st.edge))<.01
   const headerTrim=transfer?0x76bdae:hongdae?0x43a5a1:b.course.line.code==='Ke'&&st.stop.code==='A06'?0x5cb6dc:
     st.stop.code==='K245'?0xe6a62d:st.stop.code==='443'?0x52abc8:st.stop.code==='141'?0x1a317b:undefined
-  const trim=dangsan?0x328247:jayang?0x717d27:st.stop.code==='K114'?0x4a977e:dobong?0x576923:namwirye?0xe4e2dc:kh?0xb0b2ae:labels.warning?0x777a78:headerTrim??(labels.korail?0x175099:line)
+  const trim=dangsan?0x328247:jayang?0x717d27:st.stop.code==='K114'?0x4a977e:dobong?0x576923:namwirye?0xe4e2dc:kh?0xb0b2ae:labels.warning?0x777a78:headerTrim??(labels.korail?korailTrim[b.course.line.code]??0x175099:line)
   // Korail stops on Lines 1, 3 and 4 keep the operator's own doors.
   const maker=labels.korail?undefined:doorFinish(b.course.line.code,st.stop.code)
   const metal=dangsan?0x414344:hongdae?0x535860:jayang?0xe8eae8:st.stop.code==='K114'?0xc1e1d8:dobong?0xd9dad6:namwirye?0xe6e2d9:kh?0xd6d6d0:labels.warning?0x48494b:labels.korail?0xc6c8c8:maker?.frame??0x9b9fa3
@@ -87,7 +92,9 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
   const face=other?-b.course.dir:b.course.dir
   const mat=uline&&(id==='U119'||(face===1?
     ['U110','U113','U118','U120','U122','U124']:['U112','U114','U117','U121','U123']).includes(id))
-  const jamb=orange?0xeb923a:uline||gwanggyo?0xe6e6e2:metal
+  // Dongdaemun, 2018 to 2026 photographs: purple posts beside each doorway.
+  const purple=b.course.line.code==='K4'&&id==='421'
+  const jamb=purple?0x7a66ad:orange?0xeb923a:uline||gwanggyo?0xe6e6e2:metal
   const whiteHead=orange||uline||gwanggyo||jayang||dangsan||b.course.line.code==='Kg'&&['D09','D10'].includes(st.stop.code)
   const xx=x-s*.12
   b.sweep('base',a,z,[[xx,top,.57],[xx,top+.65],[x+s*.12,top+.65],[x+s*.12,top],[xx,top,.57]],whiteHead?0xf3f4f3:maker?.head??metal)
@@ -299,7 +306,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
     bow=arched(b.course,st),web=latticed(b.course,st)
   const sindap=b.course.line.code==='K2S'&&st.stop.code==='211-2'
   const yongdap=b.course.line.code==='K2S'&&st.stop.code==='211-1'
-  const twin=aprons.length===2&&(st.siding==='outer'&&st.side>0||(seobinggo||gyeonggang&&st.stop.code==='K418')&&st.siding==='inner')
+  const twin=aprons.length===2&&(st.siding==='outer'&&st.side>0||(seobinggo||gyeonggang&&st.stop.code==='K418')&&st.siding==='inner'||middlePair(b.course.line.code,st))
   const bosan=b.course.line.code.startsWith('K1')&&st.stop.code==='102'
   const arch=!!cover||skylight||university||bosan||galmae||campus||dobong||shed||gyeongwon&&!seobinggo
   const suin=['달월','월곶','소래포구','인천논현','호구포','남동인더스파크','원인재'].includes(st.stop.name)
@@ -315,6 +322,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   const lo=Math.min(...aprons.map(p=>p.left),outside-2.36),hi=Math.max(...aprons.map(p=>p.right),gapOuter-outside+2.36)
   const roof=hub?4.73:suin?5.42:gyeonggang?5.07:gyeongui?4.85:4.62
   const reach=(hi-lo)/2,above=(x:number)=>cover?shedHeight(cover,reach,Math.abs(x-(lo+hi)/2)):0
+  if(middlePair(b.course.line.code,st))idleFill(b,st)
   for(const {left,right,fence} of aprons){
     const w=right-left,center=(left+right)/2
     const side=left>0?1:-1
@@ -707,6 +715,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   else if(hub)yongsan(b,st,labels,gap/2,f)
   else if(!belowConcourse(st))overpass(b,hall,lo,hi,fascia,false)
   catenary(b,st,lo,hi,hub,arch)
+  stationFront(b,st,lo,hi)
 }
 
 // Sindap, Sinseol-dong side only. The stone edging follows the outer
@@ -1446,7 +1455,7 @@ function catenary(b:Batch,st:Platform,left:number,right:number,hub:boolean,arch:
     const gap=gapAt(c,d),siding=sidingAt(c,d)
     const han=hanLayout(c,d)
     const roads=han?[...han.positions,...hanSiding(c,d)]:[0,gap,...(siding?[siding,gap-siding]:[])]
-    if(st.stop.name==='한대앞')roads.push(-hanyangSide(c,d,-1),gap+hanyangSide(c,d,1))
+    if(st.stop.name==='한대앞')roads.push(hanyangOuter(c,d)-hanyangSide(c,d,-1),gap-hanyangOuter(c,d)+hanyangSide(c,d,1))
     if(gyeongwonStation(c,st))roads.push(...gyeongwonExtra(c,d))
     if(hub&&c.line.code.startsWith('Kc'))roads.push(...yardRoads(gap/2+32*c.dir,c.dir))
     const min=Math.min(left,Math.min(...roads)-2.61),max=Math.max(right,Math.max(...roads)+2.61)

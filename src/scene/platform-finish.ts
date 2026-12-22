@@ -7,7 +7,7 @@ import rows from '../seoul/platform-finish.json' with {type:'json'}
 // Masonry shared by the underground platforms. Joints are printed at a
 // physical pitch, so a survey colour is the colour of the stone itself.
 // Sizes are read off platform photographs against the 2.1 m door leaves.
-export type Wall='square'|'brick'|'upright'|'panel'
+export type Wall='square'|'brick'|'course'|'upright'|'panel'
 export type Posts='all'|'stairs'|'none'
 type Row={route:string,ids:string[],wall?:Wall,posts?:Posts,clad?:'tile'|'panel'|'steel',radius?:number,guide?:boolean,doors?:'studs'|'pads',seats?:string[],seatsBack?:string[],ledge?:string}
 export type Finish=Readonly<{wall:Wall,posts:Posts,clad:'tile'|'panel'|'steel',radius:number,round?:boolean,guide:boolean,
@@ -64,7 +64,7 @@ export function platformFinish(route:string,id:string,side:number):Finish|undefi
 
 const tone=['#eeeeec','#e6e6e4','#ebebe9','#e3e3e1']
 /** Materials drawn by finishMaterials(). */
-export const finishKeys:readonly string[]=['paving','paving-open','wall-square','wall-brick','wall-upright','wall-panel','ceiling-panel','post-tile','post-tile-flat','locker','door-studs','roof-deck']
+export const finishKeys:readonly string[]=['paving','paving-open','wall-square','wall-brick','wall-course','wall-upright','wall-panel','ceiling-panel','post-tile','post-tile-flat','locker','door-studs','roof-deck']
 /** Surfaces calls this on the first request. Tokyo never draws them. */
 export function finishMaterials(kit:Surfaces){
   // Trapezoidal ribs of a steel roof deck, 0.2 m apart. V runs along the track.
@@ -110,7 +110,9 @@ export function finishMaterials(kit:Surfaces){
   kit.set('paving-open',new T.MeshStandardMaterial({map:paving,color:0xd2d2d0,roughness:.74}))
   tiles('wall-square',4,4,2.6,'#55534e')
   tiles('wall-brick',4,2,3,'#5c5a55',true)
-  tiles('wall-upright',2,4,2.6,'#55534e')
+  // Daecheong lays the same tile without a bond, Hangnyeoul on end.
+  tiles('wall-course',4,2,3.6,'#3f3e3b')
+  tiles('wall-upright',2,4,3.6,'#3f3e3b')
   tiles('wall-panel',2,1,1.6,'#6c6b69')
   tiles('ceiling-panel',2,1,1.4,'#8c8a86',false,.82)
   // A unit cylinder carries U around and V up. 0.1 × 0.2 m tiles on a
@@ -144,7 +146,7 @@ export function finishMaterials(kit:Surfaces){
   }),.74)
 }
 /** Physical length of one texture repeat, in metres. */
-export const finishPitch={paving:1.6,'wall-square':.8,'wall-brick':.4,'wall-upright':.4,'wall-panel':1.2,'ceiling-panel':1.2} as const
+export const finishPitch={paving:1.6,'wall-square':.8,'wall-brick':.4,'wall-course':.4,'wall-upright':.4,'wall-panel':1.2,'ceiling-panel':1.2} as const
 
 /** Moulded plastic seats fixed to a ledge along the wall. Photographs of
  * Muakjae, Apgujeong, Sinsa, Yangjae and Ichon with the screen doors in place.
@@ -171,6 +173,10 @@ const grey:DoorFinish={head:0x8d9397,frame:0x9fb0ae,glass:0x7da7a5}
 /** Full-height screens differ by installer. Lines 3 and 4 have black
  * frames, 5 and 7 pale ones, 6 and 8 a grey head with the names in white. */
 export function doorFinish(route:string,id:string):DoorFinish|undefined{
+  // Euljiro 3-ga was refitted with dark grey screens by 2022.
+  if(route==='K3'&&id==='330')return {head:0x6b7274,frame:0x43464a,glass:0x8b9698}
+  // Jongno 3-ga, photographs of 2023: light aluminium frames.
+  if(route==='K3'&&id==='329')return {...dark,frame:0xc9c8c2}
   if(/^K[34]/.test(route))return dark
   if(/^K[57]/.test(route))return pale
   if(/^K[68]/.test(route))return Number(id)<810?pale:grey

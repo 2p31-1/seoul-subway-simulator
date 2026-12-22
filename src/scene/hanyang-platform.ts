@@ -1,7 +1,7 @@
 import type {Platform} from '../course.ts'
 import type {Batch} from './geometry.ts'
 import {railBank,railFoot} from './rail-ground.ts'
-import {hanyangSide,hanyangYard} from './hanyang-yard.ts'
+import {hanyangOuter,hanyangSide,hanyangYard} from './hanyang-yard.ts'
 import type {Apron} from './openStation.ts'
 
 // Hanyang Univ. at Ansan. OSM 504324535 (brick hall), 842930002
@@ -18,7 +18,7 @@ export function hanyangPlatform(b:Batch,st:Platform,a:number,z:number,lo:number,
   }
   // Continue the approach banks under the two outer sidings as well.
   hanyangYard(b,st)
-  const sideRoad=mid+hanyangSide(c,st.d,1)
+  const sideRoad=mid-hanyangOuter(c,st.d)+hanyangSide(c,st.d,1)
   railBank(b,a,z,()=>mid-sideRoad,()=>mid+sideRoad)
   // The station's simulated running road differs between the two routes.
   // Keep the landings on the plaza and the far sidewalk in both directions.
