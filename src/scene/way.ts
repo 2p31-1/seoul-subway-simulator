@@ -5,7 +5,7 @@ import {incheonStart,incheonTrack,incheonGap} from './incheon-terminal.ts'
 import {gyeonginSiding,gyeonginBed,getGaebong,gaebongAt,gaebongJunction} from './gyeongin-station.ts'
 import {yongsanFlyover} from './yongsan-flyover.ts'
 import {yongsanNorthAxes,yongsanNorthYard} from './yongsan-north-yard.ts'
-import {goldlineCuts,goldlinePortal,goldlineSlab,goldlineSplits,goldlineTunnel} from './goldline-tunnel.ts'
+import {goldlineCuts,goldlinePortal,goldlinePower,goldlineSlab,goldlineSplits,goldlineTunnel} from './goldline-tunnel.ts'
 import {seoulTunnel,lineNineArch,lineNineShield,earlyBores,boreAt,boreSpacing,borePortal,saetgangCuts,saetgangPortal} from './seoul-tunnel.ts'
 import {yeongdeungpoYard} from './yeongdeungpo.ts'
 import {guroYard,guroLayout,guroLimits} from './guro-yard.ts'
@@ -351,7 +351,7 @@ export function rails(b:Batch,a:number,z:number,second:boolean,siding=0,axis?:(d
     }
     contactRun(b,a,z,x0)
   }else{
-    const side=m.side>0?-1:1
+    const side=goldlineSlab(c)&&!siding?goldlinePower(c,(a+z)/2,!!second):m.side>0?-1:1
     const x=1.15*side
     b.sweep('rubber',a,z,[[x-.085,.064],[x-.087,.177],[x+.085,.177],[x+.085,.064]],0x77654e,1,2,x0)
     b.sweep('steel',a,z,[[x-.055,.085],[x-.055,.117],[x+.055,.117],[x+.055,.085]],0x847661,1,2,x0)
