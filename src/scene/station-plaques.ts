@@ -170,15 +170,43 @@ const wings:Record<string,[string,string,string?]>={
   '810':['#ba4174','#ba4174'], // 20240810 암사역 역명판
   '811':['#ba4174','#4a367c']  // 20240810 8호선 천호역 역명판
 }
+// Lines 7 and 8 keep the same strip along the wall. Every stop listed here
+// was checked in a photograph (docs/seoul-elevated-platforms.md). Wings on
+// the outer wall of an island platform sweep back on both edges.
+type WallWing={hue:string,strip?:string,panels:NonNullable<Panel['panels']>,old?:boolean,swept?:boolean}
+// 709 stands in the open and draws its own strip on the tiled bay.
+export const jangamStrip=0x4f7a35
+const square:WallWing['panels']=[.3,16,0xe2ddd6],upright:WallWing['panels']=[.34,24,0xe2ddd6]
+const slab=(shade:number):WallWing['panels']=>[1.2,4,shade]
+const wallWings:Record<string,WallWing>={}
+const olive='#4f7a35',late='#707a35',rose='#c64573'
+for(const code of [716,717,718,719,724,725,726,730,733,734,736,737,738,739,741,743,745,747,749])
+  wallWings[code]={hue:olive,panels:square,old:true}
+for(const code of [720,721,722,723,727,731,735])wallWings[code]={hue:late,panels:square}
+wallWings[732]={hue:late,panels:[.6,3,0xe6e6e2]}
+wallWings[740]={hue:olive,panels:slab(0xe4e2dd),old:true}
+wallWings[744]={hue:olive,strip:'#2f9e74',panels:slab(0xe5c9bb),old:true}
+wallWings[709]={hue:olive,panels:square,old:true,swept:true}
+wallWings[748]={hue:late,panels:square,old:true,swept:true}
+for(const [code,shade] of [[712,0x67a84c],[713,0x6fa3a8],[714,0xcfc5c1],[715,0xcfc9c9],[729,0xcac7c2],[742,0xa3c2a6],[750,0xc6c5c2]])
+  wallWings[code]={hue:olive,panels:slab(shade),old:true,swept:true}
+// Transfer line colour above the green strip.
+for(const [code,strip] of [[717,'#d98a4a'],[725,'#8f78b4'],[727,'#3aa277'],[734,'#e6814c'],[736,'#6fb9d8']] as const)wallWings[code].strip=strip
+for(const code of [812,813,823,824,825,826])wallWings[code]={hue:rose,panels:square}
+for(const code of [816,818,819,827])wallWings[code]={hue:rose,panels:upright}
+wallWings[814]={hue:rose,strip:'#3aa277',panels:slab(0xe2e0da)}
+wallWings[815]={hue:rose,panels:slab(0xe0ddd6)}
+wallWings[817]={hue:rose,panels:slab(0xb9b2a8)}
 function wing(stop:Stop):Panel{
-  const [line,strip,cn]=wings[stop.code]
-  const old=stop.code==='614'||stop.code==='618',swept=stop.code==='614'
+  const wall=wallWings[stop.code]
+  const [line,strip,cn]=wall?[wall.hue,wall.strip??wall.hue]:wings[stop.code]
+  const old=wall?!!wall.old:stop.code==='614'||stop.code==='618',swept=wall?!!wall.swept:stop.code==='614'
   // Extend the enamel strip to the adjoining wall. The vertical centre
   // of the printed strip is 39 px above the plaque's mounting centre.
   const bands:Panel['bands']=[[2.60,.338,parseInt(line.slice(1),16)]]
   if(stop.code==='618')bands.push([2.878,.102,0x167fbc],[2.81,.033,0x064dca])
   else if(strip!==line)bands.push([2.86,.138,parseInt(strip.slice(1),16)])
-  const panels:Panel['panels']=stop.code==='523'||stop.code==='810'?undefined:
+  const panels:Panel['panels']=wall?wall.panels:stop.code==='523'||stop.code==='810'?undefined:
     stop.code==='526'?[.55,6,0xe4dfd8]:[.69,5,0xe6e5df]
   return {width:4.32,height:2.07,px:1536,py:736,bands,panels,enamel:true,paint(p,side,prev,next){
     if(strip!==line){
@@ -343,8 +371,9 @@ function dobongsan(p:Ctx,side:number,prev?:Stop,next?:Stop){
 // fittings. Panels without a steel edge use the canvas silhouette.
 export function stationPlaque(line:Line,st:Platform):Panel|undefined{
   if(line.code==='K7'&&st.stop.code==='710')return {width:1.34,height:1.12,px:960,py:800,paint:dobongsan}
+  if(line.code==='K7'&&st.stop.code==='709')return wing(st.stop)
   if(st.outside)return
-  if(/^K[568]/.test(line.code)&&wings[st.stop.code])return wing(st.stop)
+  if(/^K[568]/.test(line.code)&&wings[st.stop.code]||/^K[78]$/.test(line.code)&&wallWings[st.stop.code])return wing(st.stop)
   if(line.code==='K2'&&['208','216','221'].includes(st.stop.code))return greenPlaque(st.stop)
   switch(line.code+'-'+st.stop.code){
     case 'K8-804':return {width:2.34,height:1.17,px:960,py:480,edge:0x27252c,paint:byeollae,

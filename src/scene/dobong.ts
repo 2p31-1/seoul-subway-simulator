@@ -5,7 +5,9 @@ import type {Apron} from './openStation.ts'
 import type {signs} from './signs.ts'
 import {stationSurvey} from './station-survey.ts'
 import {support,supports} from './catenary.ts'
-import {jangamExit,jangamHall,jangamHallSpan,tiles} from './stations/jangam-hall.ts'
+import {jangamExit,jangamHall,jangamHallSpan} from './stations/jangam-hall.ts'
+import {jangamStrip} from './station-plaques.ts'
+import {tiles} from './stations/tiles.ts'
 
 type Labels=ReturnType<typeof signs>
 const cream=0xd8d7ce,steel=0x828a8f,glass=0x466066
@@ -74,8 +76,16 @@ export function jangamStation(b:Batch,st:Platform,apron:Apron,labels:Labels,f:nu
     for(const y of [.24,.7,1.2])b.box('steel',at(t),mid,f+y,3.1,.055,.055,steel)
   }
   const near=s*1.06,outer=back+s*.48
-  b.sweep('base',a,z,[[near,4.78],[near,4.93],[outer,4.68],[outer,4.53]],0xbdc2be)
-  b.sweep('base',a,z,[[outer,4.53],[near,4.78]],survey.ceiling??0xbdc2be)
+  // Milky panels on white steel. The purlins and rafters were seen in the
+  // October 2026 photographs; their spacing is estimated.
+  b.sweep('glass',a,z,[[near,4.93],[outer,4.68]],0xe4ebe8)
+  b.sweep('glass',a,z,[[outer,4.65],[near,4.9]],0xd3dad7)
+  for(let i=0;i<=5;i++){
+    const x=near+(outer-near)*i/5,y=4.82-.25*i/5
+    b.sweep('base',a,z,[[x-.035,y-.05],[x-.035,y+.05],[x+.035,y+.05],[x+.035,y-.05]],0xe2e2dc)
+  }
+  for(let t=1-st.half;t<st.half;t+=2.04)
+    b.rod('base',b.coord(at(t),near,4.86),b.coord(at(t),outer,4.61),.03,0xe2e2dc,.05)
   for(const x of [near,outer])b.sweep('paint',a,z,[[x,4.55],[x,4.91],[x+.06,4.91]],steel)
   for(let j=-10;j<=10;j++){
     const d=at(j*8.17),x=back+s*(j===-2&&bayWidth>0 ? .09 : -.21)
@@ -106,7 +116,8 @@ export function jangamStation(b:Batch,st:Platform,apron:Apron,labels:Labels,f:nu
       b.box('paint',d,back-s*.039,f+.83,.078,.16,2.74,seat)
       for(const end of [-1,1])b.box('steel',d+end*1.07,back-s*.2,f+.218,.268,.436,.055,steel)
     }
-    b.face(labels.nameFor(false),bay,back-s*.006,f+1.84,4.42,.83,-s*Math.PI/2)
+    b.box('base',bay,back-s*.004,f+2.16,.012,.338,bayWidth,jangamStrip)
+    b.face(labels.nameFor(false),bay,back-s*.022,f+2.05,4.32,2.07,-s*Math.PI/2)
   }
   jangamHall(b,st,back,f,ground,labels)
   supports(a,z,d=>support(b,d,[0],start,end))

@@ -3,7 +3,6 @@ import {FarBridges} from './far-bridges.ts'
 import {DistantCity} from './distant-city.ts'
 import {riverBusFootprint} from './riverbus.ts'
 import {SeoulIcons,seoulIcon} from './seoul-icons.ts'
-import {jangamFootprint} from './stations/jangam-hall.ts'
 import * as T from 'three'
 import {prefs} from '../ui.ts'
 import {loadSeoulBuildings} from './infill.ts'
@@ -31,7 +30,7 @@ async function parse(file='/data/buildings.bin'){
   const all=new Map<string,Block[]>()
   for(const row of arr){
     const b=file===seoulBuildings?dangsanInfill(row):row
-    if(file===seoulBuildings&&(riverBusFootprint(b[0],b[1])||jangamFootprint(b[0],b[1])||seoulIcon(b[0],b[1])))continue
+    if(file===seoulBuildings&&(riverBusFootprint(b[0],b[1])||seoulIcon(b[0],b[1])))continue
     const k=key(Math.floor(b[0]/tile),Math.floor(b[1]/tile))
     if(!all.has(k))all.set(k,[])
     all.get(k)!.push(b)
