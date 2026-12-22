@@ -72,15 +72,15 @@ export function maglevGuide(b:Batch,a:number,z:number,axis:(d:number)=>number,wa
     b.sweep('base',a,z,[[x-.05,.002],[x+.05,.002]],0x8d9294,1,5,axis)
   }
   b.sweep('base',a,z,[[-.13,-.2],[-.13,-.1],[.13,-.1],[.13,-.2]],0xe3e7e8,1,5,axis)
-  for(let d=Math.ceil(a/1.2)*1.2;d<z;d+=1.2)b.box('cement',d,axis(d),-.27,1.46,.14,.2,0x9a9d9d)
+  for(let d=Math.ceil(a/1.4)*1.4;d<z;d+=1.4)b.box('cement',d,axis(d),-.27,1.46,.14,.2,0x9a9d9d)
   if(!walk)return
   const mid=(d:number)=>(axis(d)+walk(d))/2
   b.sweep('steel',a,z,[[-.42,-.24],[-.42,-.12],[.42,-.12],[.42,-.24]],0xa9afb1,.8,5,mid)
-  for(let d=Math.ceil(a/2.4)*2.4;d<z;d+=2.4)b.box('steel',d,mid(d),-.117,.8,.008,.05,0x6c7274)
+  for(let d=Math.ceil(a/4.8)*4.8;d<z;d+=4.8)b.box('steel',d,mid(d),-.117,.8,.008,.05,0x6c7274)
   const n=b.course.nearest((a+z)/2)
   if(Math.abs((a+z)/2-n.d)<34)return
   for(const s of [-1,1]){
     for(const y of [.12,.5,.88])b.sweep('steel',a,z,[[.4*s,y-.025],[.4*s,y+.025],[.36*s,y+.025]],0xb4babd,.8,5,mid)
-    for(let d=Math.ceil(a/2)*2;d<z;d+=2)b.box('steel',d,mid(d)+.42*s,.36,.05,1.06,.07,0xaab0b3)
+    for(let d=Math.ceil(a/3)*3;d<z;d+=3)b.box('steel',d,mid(d)+.42*s,.36,.05,1.06,.07,0xaab0b3)
   }
 }

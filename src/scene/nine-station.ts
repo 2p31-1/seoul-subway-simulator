@@ -8,9 +8,6 @@ import {carCentres,chains} from './spare-cars.ts'
 
 type Signs=ReturnType<typeof signs>
 
-/** Polished granite of every Line 9 platform, in each station's surveyed colour. */
-export const nineFloor:{color?:number,light:number}={light:2.9}
-
 // Yeouido and Saetgang have a broad, ribbed light box and recessed pairs
 // above the doors. Bongeunsa uses a narrow strip and Seokchon square lights.
 // Dimensions and spacing are estimates from platform views, not surveys.
@@ -52,7 +49,7 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
         b.box('base',d,face,f+1.63,.012,3.21,.012,0x696967)
       }
       // Grey granite dado of the first phase, below the pale panels.
-      if(first)b.sweep('granite',a,z,[[x+s*.012,f+.13],[x+s*.012,f+.54]],0xa09f9c,1.8)
+      if(first)b.sweep('paint',a,z,[[x+s*.012,f+.13],[x+s*.012,f+.54]],tint(0x8b8e90,lift))
       b.sweep('granite',a,z,[[x+s*.024,f],[x+s*.024,f+.13]],0x515454)
       b.sweep('strip',a,z,[[x+s*.07,roof-.25],[x+s*.07,roof-.2]],0xf5fffd)
     }else{
@@ -189,6 +186,10 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
     }
     b.box('steel',along(-.61),x,f+.012,width+.12,.024,.87,0x858483)
     b.box('paint',along(6),x,f+1.625,width+.12,3.25,.21,wallPaint)
+    // The back carries the courses and the dark skirting of the walls.
+    for(const h of [.35,1.15,1.95,2.75])b.box('base',along(6),x,f+h,width+.128,.014,.218,0x65686c)
+    for(const q of [-1,1])b.box('base',along(6),x+q*width/6,f+1.69,.012,3.12,.218,0x65686c)
+    b.box('base',along(6),x,f+.065,width+.15,.13,.24,0x3b3d3f)
     board(along(-.9),x,labels.exit,width,.2*width)
   }
   const stair=(x:number,d:number,dir:number,width:number)=>{
@@ -250,11 +251,11 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
         for(const o of [-1,1])b.box('strip',d+o*.052,x,roof-.064,1.31,.032,.042,0xfffef9)
       }
     }else if(!third){
-      const r=first?.64:.45
+      const r=first?.52:.45
       b.sweep('base',a,z,[[lightX-r,roof],[lightX-r,roof-.119],[lightX+r,roof-.119],[lightX+r,roof]],0x73757a)
       for(const u of [-1,0,1]){
         const x=lightX+u*r*.65
-        b.sweep('light',a,z,[[x-r*.309,roof-.125],[x+r*.309,roof-.125]],u===0?0xb4c1c9:0xc2cdd3)
+        b.sweep('light',a,z,[[x-r*.309,roof-.125],[x+r*.309,roof-.125]],u===0?0xdfe3e3:0xe9ecec)
         b.sweep('strip',a,z,[[x-r*.295,roof-.13],[x-r*.222,roof-.13]],0xfafaff)
       }
       for(const d of pitches(1.5))b.box('base',d,lightX,roof-.14,2*r,.017,.017,0x75797c)
