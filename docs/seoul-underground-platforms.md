@@ -174,4 +174,4 @@
 - **새로 단장한 역**: 신설동·동대문·종로5가는 벽돌벽을 밝은 돌판으로 바꾸고 긴 의자 대신 낮은 강철 의자를 놓았다([신설동](https://m.blog.naver.com/qkrtmdwns0x/222616673795), [종로5가](https://commons.wikimedia.org/wiki/File:Q79979_Jongno_5-ga_A02.JPG)). 벽 역명판은 파란 테를 두른 네모판이다. 판의 1.36×1.1 m는 사진에서 추정했다.
 - **매단 행선 안내판**: 승강장 번호를 적지 않고 노선 동그라미와 행선만 적는다. 동묘앞·서울역은 흰 바탕, 신설동·종로5가는 짙은 회색 바탕이다([서울역](https://commons.wikimedia.org/wiki/File:Seoul_Station_%28Seoul_metro%29_002.jpg), [동묘앞](https://commons.wikimedia.org/wiki/File:Dongmyos02.jpg), [신설동](https://m.blog.naver.com/qkrtmdwns0x/222616673795)).
 
-종각은 청량리 방면 승강장 벽이 흰 판으로 바뀌었으나([승강장 2024](https://commons.wikimedia.org/wiki/File:20240413_%EC%A2%85%EA%B0%81%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg)) 아직 양쪽 모두 벽돌로 그린다.
+종각은 청량리 방면 승강장 벽이 흰 판으로 바뀌었으나([승강장 2024](https://commons.wikimedia.org/wiki/File:20240413_%EC%A2%85%EA%B0%81%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg)) 반대쪽은 벽돌이다([2022](https://m.blog.naver.com/qkrtmdwns0x/222702155530)). 모델도 청량리 방면만 판 벽과 네모 역명판으로 그린다. 선로 건너편에 보이는 벽은 타는 쪽과 같은 마감을 쓴다.

@@ -1,5 +1,6 @@
 import type {Line,Stop} from '../lines.ts'
 import type {Platform} from '../course.ts'
+import {refaced} from './platform-finish.ts'
 import {airportMark,renewed,stationFont} from './koreanSigns.ts'
 import {readings} from './signReadings.ts'
 import {secondPhase} from './platform-finish.ts'
@@ -369,12 +370,12 @@ function framed(stop:Stop):Panel{
       if(next)arrow(p,340+side*276,334,side,64,grey)
     }}
 }
-function metroCapsule(route:string,stop:Stop):Panel|undefined{
+function metroCapsule(route:string,stop:Stop,dir=1):Panel|undefined{
   const n=Number(stop.code.split('-')[0]),tone=metroTone[route.slice(0,2)]
   if(!tone||stop.code==='222'||route.startsWith('K1')&&!(n>124&&n<132)||route==='K3'&&(n<319||n>349)||route==='K4'&&(n<409||n>442))return
   const banded=!(route==='K4'&&n>433),w=banded?2048:1024
   const metro1=route.startsWith('K1')
-  if(metro1&&renewed.has(stop.code))return framed(stop)
+  if(metro1&&(renewed.has(stop.code)||refaced(route,stop.code,dir)))return framed(stop)
   const stripe=tone,bands:Panel['bands']=metro1&&crossing[stop.code]||
     (banded?[[2.49,.18,parseInt(tone.slice(1),16)]]:[])
   return {width:banded?4.16:2.08,height:.52,px:w,py:256,
@@ -408,7 +409,7 @@ function metroCapsule(route:string,stop:Stop):Panel|undefined{
 
 // Physical dimensions are estimated from wall tiles and neighbouring
 // fittings. Panels without a steel edge use the canvas silhouette.
-export function stationPlaque(line:Line,st:Platform):Panel|undefined{
+export function stationPlaque(line:Line,st:Platform,dir=1):Panel|undefined{
   if(st.outside)return
   if(/^K[5-8]/.test(line.code)&&(wings[st.stop.code]||secondPhase(line.code,st.stop.code)))return wing(line.code,st)
   if(line.code==='K2'&&['208','216','221'].includes(st.stop.code))return greenPlaque(st.stop)
@@ -427,7 +428,7 @@ export function stationPlaque(line:Line,st:Platform):Panel|undefined{
     case 'Kd-K245':return {width:3.84,height:.56,px:1536,py:224,paint:korailCapsule,
       bands:[[1.617,.746,0x68625c]],panels:[.96,4,0xe6e3de]}
   }
-  return metroCapsule(line.code,st.stop)
+  return metroCapsule(line.code,st.stop,dir)
 }
 
 // Commons, Seoul-metro-548-Gangdong-station-sign-20180915-082516.

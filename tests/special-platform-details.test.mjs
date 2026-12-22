@@ -84,8 +84,9 @@ test('Line 1 and 7 details follow their specific decks, shared islands and numbe
     const guro=read('141')
     assert.ok(guro.sweeps.some(p=>p.color===detail('141').ceiling))
     assert.ok(guro.boxes.some(p=>p.h===detail('141').baseHeight&&Math.abs(p.y-p.h/2)<.001))
+    // Guil: the upper deck, the island and platform 1 all have blue sheets.
     const lower=read('142')
-    assert.deepEqual(lower.sweeps.filter(p=>p.color===platformDetails('K1','142',-1).ceiling).map(p=>p.side),[1])
+    assert.deepEqual(lower.sweeps.filter(p=>p.color===platformDetails('K1','142',-1).ceiling).map(p=>p.side).sort(),[-1,1,1])
     const guil=lower.boxes.filter(p=>p.color===detail('142').bench&&p.w===.444)
     assert.ok(guil.length&&guil.length%4===0)
     const seven=inspect('K7',dir),jangam=seven('709')
