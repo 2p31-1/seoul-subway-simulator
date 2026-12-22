@@ -77,8 +77,8 @@ const fn hall([from, to, left, right]: [f64; 4], top: f64, [wall, stripe, roof, 
 // The footprints of Gunpo and Uiwang stop over the outer platform and are
 // extended across it.
 static FORMS: [(&str, Form); 82] = [
-    ("100", Form { wall: Some(Wall::Glazed), ..form(Roof::Lean, 1) }),
-    ("100-1", Form { wall: Some(Wall::Glazed), ..form(Roof::Lean, 1) }),
+    ("100", form(Roof::Lean, 1)),
+    ("100-1", form(Roof::Lean, 1)),
     ("100-2", Form { hall: Some(hall([-28., 0., -16.2, 55.9], 13.4, [0xe3e1da, 0x8b8f90, 0xc9ccca, 0x5f8493, 0xdfe0dc])), ..form(Roof::Wing, 1) }),
     ("100-3", Form { skylight: Some(0xe2e6e4), hall: Some(hall([-49., -19., -32.2, 61.9], 14.6, [0xdfe0dd, 0x55595d, 0x6e7274, 0x51626d, 0xe4e4df])), ..form(Roof::Fold, 2) }),
     ("101", Form { hall: Some(hall([-44.6, 0.1, -57.2, 59.1], 16.4, [0xd9dcdb, 0x9fb0b4, 0xc9cdcc, 0x6f9aa0, 0xdcdbd5])), ..form(Roof::Gull, 1) }),
@@ -112,7 +112,7 @@ static FORMS: [(&str, Form); 82] = [
     ("138", form(Roof::Fold, 2)),
     ("143", Form { hall: Some(Hall { round: true, belt: Some(0x9f7770), ..hall([-19.4, 127.7, -25.5, 26.6], 15.4, [0xaeb3aa, 0x3b725c, 0x9a9d98, 0x4d6a74, 0xe4dac6]) }), ..form(Roof::Fold, 2) }),
     ("144", Form { hall: Some(hall([-8., 50., -14.2, 14.2], 13.2, [0xc08f86, 0x9c5f58, 0xb9b2a6, 0x3f6a64, 0xd9d7cf])), ..form(Roof::Fold, 2) }),
-    ("145", Form { hall: Some(Hall { vault: 3.1, ..hall([-48.8, 25.6, -25., 28.6], 12.6, [0xb88678, 0x8f5e55, 0x9c4a3e, 0x475960, 0xb98c7c]) }), ..form(Roof::Fold, 2) }),
+    ("145", Form { hall: Some(Hall { vault: 3.1, ..hall([-48.8, 25.6, -25., 28.6], 12.6, [0xb88678, 0x8f5e55, 0x9c4a3e, 0x475960, 0xcfab9c]) }), ..form(Roof::Fold, 2) }),
     ("146", Form { hall: Some(hall([0.3, 72., -24.1, 32.8], 15.8, [0xc4ad95, 0x9a7e69, 0xa9a59b, 0x46565c, 0xd3c9b6])), ..form(Roof::Fold, 1) }),
     ("147", Form { hall: Some(hall([-24., 36.8, -17.9, 18.6], 12.8, [0xb9bab7, 0x7f8a90, 0x979a98, 0x48606b, 0xcfcdc6])), ..form(Roof::Fold, 2) }),
     ("148", Form { hall: Some(Hall { ceiling: Some(0xac9f93), ..hall([-58.4, 53., -32.1, 27.6], 37., [0xd4d1c8, 0xa7a49b, 0xb0aea6, 0x53656d, 0xded8cd]) }), ..form(Roof::Fold, 2) }),
