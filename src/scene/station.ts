@@ -659,6 +659,9 @@ export class Station {
             // Allow for the chord of the board against a curved wall.
             // At Yeonsinnae the arrow otherwise sinks into the colour band.
             b.face(this.labels.nameFor(sign<0),d,x+.078*sign,h,width,height,facing)
+            // Only seen on the platform towards the end of the line.
+            const strip=this.labels.transferStrip
+            if(strip&&sign*this.c.dir>0&&Math.abs(d-st.d)<30)b.face(strip,d-sign*1.15,x+.09*sign,h+.25,1.42,.2,facing)
           }else if(isLabel){
             b.box('steel',d,x+.073*sign,h,.126,.861,3.96,0x333c44)
             b.face(this.labels.nameFor(sign<0),d,x+.145*sign,h,3.83,.8,facing)
