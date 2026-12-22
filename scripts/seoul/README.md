@@ -38,6 +38,15 @@ python scripts/seoul/satellite.py
 
 `node scripts/seoul/tunnel-dips.mjs`는 역 사이 골짜기에서 터널이 지면 위로 나오는 구간을 64 m 고도 격자로 찾아, 구배 한도 안에서 지나갈 낮은 점을 `src/seoul/tunnel-dips.json`에 기록합니다. 역 높이, 갱구 비율, 평면선형을 바꾼 뒤 다시 실행합니다.
 
+옹벽으로 받친 구간의 표도 같은 때에 다시 만듭니다. 두 번째 명령이 첫 번째 결과를 읽으므로 순서를 지킵니다.
+
+```sh
+node scripts/seoul/surface-levels.mjs
+node scripts/seoul/cut-roads.mjs
+```
+
+`surface-levels.mjs`는 역 사이에서 옹벽 위 땅의 높이를 64 m 고도 격자로 잡아 `src/seoul/surface-levels.json`에 씁니다. `cut-roads.mjs`는 옹벽 안쪽까지 들어온 나란한 도로를 찾아 줄인 폭과 옮긴 중심선을 `src/seoul/cut-roads.json`에 씁니다.
+
 좌표는 동쪽을 x, 남쪽을 z로 둔 지역 평면입니다. x는 (경도 − 126.978) × 88400, z는 (37.566 − 위도) × 110990입니다. 지형 타일 한 변은 4096 m이고 높이 표본 간격은 64 m입니다. 위성 영상은 RGB 가시광 합성본을 384 × 384로 재표본화하고 가장자리에 한 픽셀씩 덧붙입니다. `satellite.py`는 영상 처리 후 ESA WorldCover 2021의 10 m 분류도를 읽습니다. 각 16 m 셀에서 아홉 지점을 표본화해 수면, 수목, 농지, 풀과 관목, 기타 중 가장 많은 분류를 저장합니다. 이 단계만 반복할 때는 `python scripts/seoul/satellite.py cover`를 실행합니다. 위성·고도 원본 일부는 `.cache`에 캐시합니다.
 
 열차 시각은 영업일 자정 기준 초 단위입니다. 다음 날 03시 전 시각은 24시간을 더합니다. 열차가 여러 계통의 공통 구간을 다닐 때는 각 계통에 연결하므로 결과 파일 행 수의 합이 원본 운행 수보다 클 수 있습니다. 정차 시간이 46초 이상인 일반 열차의 정차 중 같은 방향 급행이 지나가거나 먼저 출발하면 대피 후보로 표시합니다. 근거 시각이 없는 대피선 사용 여부는 확정하지 않습니다.
@@ -129,14 +138,16 @@ node scripts/seoul/audit-structures.mjs
 node scripts/seoul/audit-envelope.mjs --services --jobs 4
 node scripts/seoul/audit-envelope.mjs --stations --jobs 4
 node scripts/seoul/audit-envelope.mjs --yards --jobs 4
+node scripts/seoul/audit-envelope.mjs --stations --between K210 K211 Kd
 node scripts/seoul/audit-loose-ends.mjs
+node scripts/seoul/audit-cuts.mjs --runs K4 Kd
 node scripts/seoul/audit-tunnel-cover.mjs --runs
 node scripts/seoul/audit-turnouts.mjs K1 K9
 node scripts/seoul/audit-ocs.mjs
 node scripts/seoul/audit-road-grade.mjs
 ```
 
-각 명령은 계통과 방향별로 JSON 행을 출력합니다. `audit-tunnel-cover`는 땅 위로 나온 터널 지붕을 4 m마다 찾고, 흙이나 콘크리트로 덮인 길이(`covered`), 산악 갱구의 둑이 덮는 길이(`mountain`), 그대로 드러난 길이(`exposed`)를 표준 오류로 냅니다. 곡선 검사는 곡률 변화량, 급하게 꺾이는 길이, 짧은 S자 수와 최소 반경을 맞춤 전후로 비교합니다. `--base <다른 작업 폴더>`는 이전 판과 견주고 `--spots`는 손볼 곳을 나열합니다. 방법과 결과는 [평면선형 문서](../../docs/seoul-alignment.md)에 있습니다. 구조 검사는 지정한 고가와 교량의 상판, 받침, 방음벽 등 연결점을, 가선 검사는 접촉선과 집전판 위치를 비교합니다. `audit-envelope`는 장면이 실제로 내보내는 도형을 재서, 열차가 지나는 공간에 들어온 구조물(`hit`), 레일의 틈(`gap`)과 어긋남(`step`), 90 m 넘게 3.5 m보다 가까운 두 선로(`close`), 분기기 없이 나타나거나 사라지는 선로(`jump`), 노반 없는 레일(`bare`)을 구간별로 한 줄씩 냅니다. `--services`는 급행과 분기 계통까지, `--stations`는 승강장 구조물, `--yards`는 본선에 붙는 측선을 더합니다. `audit-loose-ends`는 다른 선로에 닿지 않고 끝나는 측선을 찾습니다. `audit-turnouts`는 그려진 레일에서 찾은 분기기와 음향이 쓰는 분기기 목록을 비교합니다. 성수 동쪽 구내의 건넘선은 레일을 다른 방법으로 그려 `not drawn`으로 나옵니다. 도로는 지상 선로 근처의 경사율(%), 동일한 노드의 높이 차와 도로 중심의 지표면 침범을 셉니다. 철로의 구배 단위는 ‰입니다. 서로 다른 운행 조건에서 같은 구간을 여러 번 검사할 수 있습니다.
+각 명령은 계통과 방향별로 JSON 행을 출력합니다. `audit-cuts`는 옹벽 뒷면이 땅에서 3 m 넘게 드러난 길이(`bare`)와 옹벽 안에서 땅이 선로에 걸린 길이(`buried`), 도로나 보도가 열차가 지나는 공간에 들어온 길이(`roads`)를 냅니다. `audit-tunnel-cover`는 땅 위로 나온 터널 지붕을 4 m마다 찾고, 흙이나 콘크리트로 덮인 길이(`covered`), 산악 갱구의 둑이 덮는 길이(`mountain`), 그대로 드러난 길이(`exposed`)를 표준 오류로 냅니다. 곡선 검사는 곡률 변화량, 급하게 꺾이는 길이, 짧은 S자 수와 최소 반경을 맞춤 전후로 비교합니다. `--base <다른 작업 폴더>`는 이전 판과 견주고 `--spots`는 손볼 곳을 나열합니다. 방법과 결과는 [평면선형 문서](../../docs/seoul-alignment.md)에 있습니다. 구조 검사는 지정한 고가와 교량의 상판, 받침, 방음벽 등 연결점을, 가선 검사는 접촉선과 집전판 위치를 비교합니다. `audit-envelope`는 장면이 실제로 내보내는 도형을 재서, 열차가 지나는 공간에 들어온 구조물(`hit`), 레일의 틈(`gap`)과 어긋남(`step`), 90 m 넘게 3.5 m보다 가까운 두 선로(`close`), 분기기 없이 나타나거나 사라지는 선로(`jump`), 노반 없는 레일(`bare`)을 구간별로 한 줄씩 냅니다. `--services`는 급행과 분기 계통까지, `--stations`는 승강장 구조물, `--yards`는 본선에 붙는 측선을 더합니다. `--between <역> <역>`은 두 역(번호 또는 이름) 사이만, 전체를 검사할 때와 같은 60 m 칸으로 잽니다. 두 역을 지나는 운행이 없으면 오류로 끝납니다. `audit-loose-ends`는 다른 선로에 닿지 않고 끝나는 측선을 찾습니다. `audit-turnouts`는 그려진 레일에서 찾은 분기기와 음향이 쓰는 분기기 목록을 비교합니다. 성수 동쪽 구내의 건넘선은 레일을 다른 방법으로 그려 `not drawn`으로 나옵니다. 도로는 지상 선로 근처의 경사율(%), 동일한 노드의 높이 차와 도로 중심의 지표면 침범을 셉니다. 철로의 구배 단위는 ‰입니다. 서로 다른 운행 조건에서 같은 구간을 여러 번 검사할 수 있습니다.
 
 ## 주야간 비교
 

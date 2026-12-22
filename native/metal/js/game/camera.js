@@ -21,12 +21,16 @@ export class CameraWorld extends Object{
       gaze:new Vector2(),gazeTarget:new Vector2(),
       car:0,sitting:false,aimSide:1,rot:{x:0,y:0},desk:false,fov:0,eyeDistance:0,
       point:new Vector3(),focus:new Vector3(),offset:0,seat:0,contacts:[],
+      // Track pressed into the ground by a derailment. No track is drawn here.
+      gaps:[],stale:[],track:new Map(),
+      // A crash is worked out as on the web, but its parts are not drawn.
+      scene:{add(){}},kit:{has:()=>true,material(){},set(){},keep:x=>x},
       city:{ground},
       flight:new Flight(sim.course,{ground,open:()=>false,solids:new Solids(),ready:()=>true,stamp:()=>0,shells:()=>[]}),
       train:{length:f.length,width:f.width,height:f.height,floor:f.floor,doors:f.doors,
         cars:Array.from({length:f.count},()=>new Object3D()),
         cab:cabPosition(f),passenger:new Vector3(-.038,f.floor+1.48,f.doors.at(-1)+.055),
-        update(){},setInteriorCar(){},refreshLanguage(){}}
+        update(){},setPower(){},setInteriorCar(){},refreshLanguage(){}}
     })
     this.contacts=this.train.cars.map(()=>new Object3D())
     web.attach.call(this)
