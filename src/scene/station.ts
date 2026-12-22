@@ -263,6 +263,12 @@ export class Station {
         this.hall=planHall(st,floor,y,wall,farWall,stairs.map(s=>s.flight),stairs[0])
       }else this.hall=planHall(st,floor,y,wall,farWall,(st.side>0?[low]:[low,wall+farWall-low]).map(x=>flight(st.d-9.5,x,width,y-floor)))
     }
+    // The other Ui stations with a hall upstairs. At Solbat Park to Hwagye and
+    // Sungshin Women's University the gates stand on the platform's own level.
+    if(this.finish&&c.line.code==='Kl'&&['S110','S119','S121','S122'].includes(st.stop.code)){
+      const {floor,y,wall,farWall}=this
+      this.hall=planHall(st,floor,y,wall,farWall,[wall+1.06,farWall-1.06].map(x=>flight(st.d-9.5,x,2,y-floor)))
+    }
     if(this.finish&&uiAtrium(c,st))this.hall=keepHall(st,planAtrium(st,this.floor,this.y,this.wall,this.farWall))
     const structure=new PlatformBatch(c,kit,'Station / '+st.stop.name)
     this.batch=structure
@@ -354,10 +360,11 @@ export class Station {
     // Nearly every hall of Line 9 has broad round columns: photos 30259, 30205 and 28159.
     if(this.nine)return {finish:nineFinish,wall:0xe6e7e5,line:trim,post:0xe9eae8,floor:0xcfcfca,ceiling:nineFinish.ceiling,
       round:!['915','930','931','933'].includes(this.st.stop.code)}
-    // The halls of the Incheon and Seohae lines stand on stout round columns.
-    return {finish:this.fitted?{...finish!,radius:.6}:finish!,wall:near.tile??survey.tile??tiles,line:trim,
+    // The halls of the Incheon, Seohae and Ui lines stand on stout round columns.
+    const stout=this.fitted||this.c.line.code==='Kl'
+    return {finish:stout?{...finish!,radius:.6}:finish!,wall:near.tile??survey.tile??tiles,line:trim,
       post:near.postColor??survey.postColor??tiles,floor:near.floor??survey.floor??0xffffff,
-      ceiling:common.ceiling??survey.ceiling??ceiling,round:this.fitted||(near.round??survey.round??finish!.round??false)}
+      ceiling:common.ceiling??survey.ceiling??ceiling,round:stout||(near.round??survey.round??finish!.round??false)}
   }
   prepare(immediate=false){
     do{this.jobs.shift()?.()}while(immediate&&this.jobs.length)
@@ -657,7 +664,7 @@ export class Station {
       for(let d=st.d-Math.floor((st.half-3)/4.7)*4.7;d<z-2.06;d+=4.7,index++){
         if(d<a)continue
         // The flight and the way out panel take this stretch of the near wall.
-        if(this.c.line.code==='Kl'&&sign>0&&side<0&&d>st.d-13.5&&d<st.d-2)continue
+        if(this.c.line.code==='Kl'&&(sign>0||this.hall)&&side<0&&d>st.d-13.5&&d<st.d-2)continue
         if(this.hall?.open!==undefined&&d>st.d-22&&d<st.d-2)continue
         const slot=Math.round((d-st.d)/4.7)*this.c.dir
         const isLabel=detail.forest?slot%4===0:Math.abs(d-st.d)<1||index%3===1
@@ -1158,8 +1165,11 @@ export class Station {
       }
     }
     if(this.c.line.code==='Kl'&&s<0){
-      if(this.hall)atriumStairs(b,st,this.hall,this.floor,this.y)
-      else uiStairs(b,stairs,this.wall,this.floor,this.y)
+      if(this.hall?.open)atriumStairs(b,st,this.hall,this.floor,this.y)
+      else{
+        uiStairs(b,stairs,this.wall,this.floor,this.y,1,this.hall?3:0)
+        if(this.hall)uiStairs(b,stairs,this.farWall,this.floor,this.y,-1,3)
+      }
       uiHydrant(b,st.d+2.15,this.wall,this.floor)
     }
     else{

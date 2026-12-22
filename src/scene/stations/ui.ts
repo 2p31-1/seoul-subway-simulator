@@ -19,16 +19,18 @@ export function uiFascia(b:Batch,a:number,z:number,x:number,s:number,low:number,
 
 /** Granite flight against the side wall (photographs 7188, 7213, 21429). The
  * track side has clear glass whose cut edges look green, the wall a plain
- * handrail. A charcoal post with a yellow field marks the way out. */
-export function uiStairs(b:Batch,d:number,wall:number,f:number,y:number){
-  const count=Math.ceil((y-f)/.157),width=2,x=wall+.06+width/2,e=d+count*.292
+ * handrail. A charcoal post with a yellow field marks the way out. `s` points
+ * from the wall to the track. They end at the ceiling `y`, or `more` treads on. */
+export function uiStairs(b:Batch,d:number,wall:number,f:number,ceiling:number,s=1,more=0){
+  const low=Math.ceil((ceiling-f)/.157),count=low+more,width=2,x=wall+s*(.06+width/2),e=d+count*.292
+  const y=more?f+count*.157:ceiling
   for(let j=0;j<count;j++){
     const h=(j+1)*.157
     b.box('base',d+j*.292,x,f+h/2,width,h,.294,0x9f9e9b)
     b.box('base',d+j*.292-.13,x,f+h-.012,width+.004,.03,.05,0xb7b6b2)
   }
   b.sweep('bumps',d-.95,d-.35,[[x-width/2,f+.017],[x+width/2,f+.017]],0xf4e2b4,.3,2)
-  const rail=wall+.08+width
+  const rail=wall+s*(.08+width)
   b.rod('base',b.coord(d,rail,f-.02),b.coord(e,rail,y-.02),.17,0xc9cac8,.056)
   b.rod('glass',b.coord(d,rail,f+.62),b.coord(e,rail,y+.62),.62,0xd9ebe4,.02)
   b.rod('paint',b.coord(d,rail,f+.945),b.coord(e,rail,y+.945),.022,0x8fc4ae,.024)
@@ -37,14 +39,14 @@ export function uiStairs(b:Batch,d:number,wall:number,f:number,y:number){
     const t=i/n
     b.box('steel',d+(e-d)*t,rail,f+(y-f)*t+.5,.034,1,.045,0xb9bebf)
   }
-  for(const q of [rail-.09,wall+.1])b.rod('steel',b.coord(d-.2,q,f+.86),b.coord(e,q,y+.95),.045,0xd3d6d7)
+  for(const q of [rail-s*.09,wall+s*.1])b.rod('steel',b.coord(d-.2,q,f+.86),b.coord(e,q,y+.95),.045,0xd3d6d7)
   // The post stands clear of the lane beside the rail.
-  const post=rail-.02,at=d-.42
+  const post=rail-s*.02,at=d-.42
   b.box('base',at,post,f+.95,.17,1.9,.17,0x33363a)
   b.face('ui-exit',at-.088,post,f+1.3,.165,.8,0)
   b.face('ui-exit',at+.088,post,f+1.3,.165,.8,Math.PI)
-  b.face('ui-exit',at,post+.088,f+1.3,.165,.8,HALF)
-  b.face('ui-way',d-1.5,wall+.02,f+1.45,.82,2.5,HALF)
+  b.face('ui-exit',at,post+s*.088,f+1.3,.165,.8,s*HALF)
+  b.face('ui-way',d-1.5,wall+s*.02,f+1.45,.82,2.5,s*HALF)
 }
 
 /** Ceiling lamps (photographs 962, 408, 964, 1004). Twin tubes run beside the

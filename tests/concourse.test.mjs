@@ -123,7 +123,8 @@ test('colours of halls name real stations once',()=>{
     assert.ok(!seen.has(route+id));seen.add(route+id)
     for(const [k,v] of Object.entries(paint)){
       if(k==='pattern'){assert.ok(['cross','grid','check','dash'].includes(v));continue}
-      assert.ok(['wall','floor','inlay','post','stripe','ceiling','booth','door','dado'].includes(k));if(k!=='booth'||v!=='none')assert.match(v,/^#[0-9a-f]{6}$/)
+      if(k==='lights'){assert.equal(v,'panel');continue}
+      assert.ok(['wall','floor','inlay','post','mate','stripe','ceiling','booth','door','dado'].includes(k));if(k!=='booth'||v!=='none')assert.match(v,/^#[0-9a-f]{6}$/)
     }
   }
 })

@@ -85,12 +85,12 @@ export const mouthRun=(hall:Hall)=>.6+(hall.climb??0)*.3+1.1
 
 /** Cross bands, bands both ways, a chequerboard, or short dark dashes. */
 type Pattern='cross'|'grid'|'check'|'dash'
-const shades=['wall','floor','inlay','post','stripe','ceiling','booth','door','dado'] as const
-type Row={route:string,ids:string[],pattern?:Pattern}&Partial<Record<typeof shades[number],string>>
-type Paint={pattern?:Pattern,open?:boolean}&Partial<Record<typeof shades[number],number>>
+const shades=['wall','floor','inlay','post','mate','stripe','ceiling','booth','door','dado'] as const
+type Row={route:string,ids:string[],pattern?:Pattern,lights?:string}&Partial<Record<typeof shades[number],string>>
+type Paint={pattern?:Pattern,open?:boolean,panel?:boolean}&Partial<Record<typeof shades[number],number>>
 const paints=new Map<string,Paint>()
 for(const row of rows as Row[]){
-  const paint:Paint={pattern:row.pattern,open:row.booth==='none'}
+  const paint:Paint={pattern:row.pattern,open:row.booth==='none',panel:row.lights==='panel'}
   for(const key of shades){const v=row[key];if(v?.startsWith('#'))paint[key]=parseInt(v.slice(1),16)}
   for(const id of row.ids)paints.set(row.route+'/'+id,paint)
 }
@@ -176,7 +176,7 @@ function hallSigns(b:Batch,st:Platform){
 function gates(b:Batch,hall:Hall,arms:boolean,line:number){
   // Line 6 has orange end panels with a grab rail that rises from them
   // (photographs 27386, 24850), line 5 red panels on plain steel (23435).
-  const code=b.course.line.code.slice(0,2),orange=code==='K6',red=code==='K5',shell=0xd98a35
+  const code=b.course.line.code.slice(0,2),orange=code==='K6',red=code==='K5',lime=code==='Kl',shell=0xd98a35
   const {y,gate:g,left,right}=hall,steel=0xb4b9ba
   const pitch=.92,wide=1.36,from=left+1.5,to=right-4.6
   const lanes=Math.max(2,Math.min(9,Math.floor((to-from-wide)/pitch)))
@@ -197,6 +197,8 @@ function gates(b:Batch,hall:Hall,arms:boolean,line:number){
         // The rail starts at one side of the housing and leans inwards.
         b.rod('paint',b.coord(g+s*.6,x-.1,y+1),b.coord(g+s*.5,x-.1,y+1.33),.024,shell)
       }
+      // Lime end panels under dark rounded tops on the Ui line (23931, 32956).
+      if(lime){b.box('paint',g+s*.6,x,y+.5,.05,.98,.325,0xa3c62f);b.box('rubber',g+s*.42,x,y+1.01,.4,.06,.3,0x2a2d2f)}
       if(red)for(const o of [-1,1])b.box('paint',g+s*.42,x+o*.139,y+.72,.008,.2,.26,0x8f2f2c)
     }
     if(orange)b.box('paint',g,x-.1,y+1.33,.05,.035,1.02,shell)
@@ -256,7 +258,7 @@ function openWalls(b:Batch,{open,left,right,well:[w0,w1],y}:Hall,wall:number,key
 export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Labels){
   const {y,a,z,gate,left,right,well:[w0,w1],flights,mouths,moving}=hall,{finish}=dress
   const paint=paints.get(b.course.line.code.slice(0,2)+'/'+st.stop.code)??{}
-  const wall=paint.wall??dress.wall,post=paint.post??dress.post,slab=paint.floor??dress.floor
+  const wall=paint.wall??dress.wall,tint=paint.post??dress.post,slab=paint.floor??dress.floor
   const top=y+room,key='wall-'+finish.wall,pitch=finishPitch[key as keyof typeof finishPitch]
   const print=hallSigns(b,st)
   const holes=hallHoles(hall),{open}=hall
@@ -344,8 +346,9 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   for(let d=gate-Math.floor((gate-a-1)/3)*3;d<z-.8;d+=3)for(let i=0;i<tubes;i++){
     const x=left+(right-left)*(i+.5)/tubes
     // Swept, as a box would drop a shadow on the floor below.
-    b.sweep('steel',d-.15,d+.15,[[x-.66,top],[x-.66,top-.045],[x+.66,top-.045],[x+.66,top]],0xc6c9c8)
-    b.box('lamp',d,x,top-.052,1.22,.02,.2,0xe8f0ff)
+    const [w,l]=paint.panel?[.33,.33]:[.66,.15]
+    b.sweep('steel',d-l,d+l,[[x-w,top],[x-w,top-.045],[x+w,top-.045],[x+w,top]],0xc6c9c8)
+    b.box('lamp',d,x,top-.052,w*2-.1,.02,l*2-.1,0xe8f0ff)
     // No reflection hangs over the open stairs.
     if(d<w0-1||d>(moving?.[1]??w1)+1||!flights.some(f=>Math.abs(x-f.x)<f.width/2+1.7))b.face('glint',d,x,y+.02,3.2,1.9,0,0xe8f0ff,-HALF)
   }
@@ -355,7 +358,7 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
     const d=gate+s*3.9+s*k*7
     if(d<a+1.2||d>z-2.4)continue
     for(const x of [left+off,right-off]){
-      const h=room,r=finish.radius*.95
+      const h=room,r=finish.radius*.95,post=paint.mate!==undefined&&k%2?paint.mate:tint
       // None stands in the way of the stairs, where islands lie off the middle.
       if(d>w0-r-.2&&d<(moving?.[1]??w1)+1.5&&flights.some(f=>Math.abs(x-f.x)<f.width/2+r+.3))continue
       const part=(m:string,at:number,tall:number,grow:number,c:number)=>dress.round?b.pole(m,d,x,at,r+grow,tall,c)

@@ -46,3 +46,20 @@ test('Both flights of the open stairs meet the hall without low beams over the w
     assert.ok(holes[0][1]<-model.st.edge&&holes[1][0]>model.gap+model.st.edge)
   }
 })
+test('Plain flights of four more Ui stations reach their hall, and gates at platform level get none',()=>{
+  for(const code of ['S110','S119','S121','S122'])for(const dir of [-1,1]){
+    const {c,st,model,boxes,hall}=build(code,dir)
+    assert.equal(hall.flights.length,2,code)
+    const [exit]=platformExits(c,st),f=hall.flights[0]
+    assert.ok(exit.steps===f.count&&Math.abs(exit.endY-hall.y)<1e-6,code)
+    for(const {x} of hall.flights){
+      const tops=boxes.filter(([k,,bx,,w,,l])=>k==='base'&&Math.abs(bx-x)<1e-6&&w===2&&l===.294).map(([,,,y,,h])=>y+h/2)
+      assert.equal(tops.length,f.count);assert.ok(Math.abs(Math.max(...tops)-hall.y)<1e-6)
+    }
+    // No lamp hangs in the opening.
+    const holes=hallHoles(hall)
+    for(const [k,d,x,,w] of boxes)if(k==='lamp'&&d>hall.well[0]&&d<hall.well[1])
+      assert.ok(holes.every(([l,r])=>x+w/2<l||x-w/2>r),code)
+  }
+  for(const code of ['S111','S112','S113','S114','S120'])assert.equal(build(code,1).hall,undefined,code)
+})
