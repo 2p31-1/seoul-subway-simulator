@@ -9,7 +9,7 @@ const base:Fit={
   floor:0xc6c2ba,pads:true,level:1.88,wall:0xe2e1dc,panel:[1.5,.75],joint:0x6f7072,skirt:.16,roof:3.24,ceiling:0xdbdbd8,
   lining:[0xe0e3e4,true],row:true,lights:[[2.5,'cross',2.4],[-1.3,'cross',4.8]],wells:16,bench:[0x9a5a34,0x55585b],pairs:'plain',shops:true
 }
-const amber=0xe3a22b,slate=0x5c5f68
+const amber=0xe3a22b,slate=0x605f62
 // White enamelled columns about 1.2 m across from Singal to Suwon.
 const white={r:.6,pitch:8.4,color:0xe8e8e4,u:3.15,base:0x26272a,style:'rings' as const,bare:true}
 const cornice:[number,number,number]=[2.98,.4,0xe2b422]
@@ -51,7 +51,7 @@ export const bundang:Record<string,Fit>={
   // Taepyeong: herringbone brick. Yatap: plain courses under an amber cornice.
   K224:{...base,median:slab,tile:'herringbone',wall:0x9b4a38,dado:[.6,0xb7b1a6],floor:0xccc3b7,inlay:['staves',0x8f8c86],lights:[[2.3,'cross',1.8],[-1.2,'cross',1.8]]},
   K225:{...base,median:slab,wall:0xe3e0db,panel:[1.5,.72],floor:0xc7bbad,lights:[[2.4,'along',1.5],[-1.2,'along',3]]},
-  K226:{...base,median:slab,tile:'brick',wall:0x75503f,arches:0x5f3a2e,bands:[cornice],floor:0xc9c6be,inlay:['checker',0x77777a],lights:[[2.4,'along',1.8],[-1.2,'along',3.6]]},
+  K226:{...base,median:slab,tile:'brick',wall:0x9c5f4b,arches:0x8a4c3a,bands:[cornice],floor:0xc9c6be,inlay:['checker',0x77777a],lights:[[2.4,'along',1.8],[-1.2,'along',3.6]]},
   // Imae: narrow cream stripes with brown caps on grey tile, white columns.
   K227:{...base,median:slab,pairs:'back',wall:0xb3b9c1,panel:[1.05,.8],stripe:[.36,1.05,0xe2dcca,[0x4b4844,0x8c867b]],bands:[[1.88,.36,0xdfc940]],floor:0xbcb0a5,columns:{...white,r:.46,color:0xe6e4df}},
   // Seohyeon: an unlined dark ceiling, tiled columns and a brown step pattern.
@@ -71,7 +71,7 @@ export const bundang:Record<string,Fit>={
     columns:{...white,r:.6,pitch:9.6,color:0xcdb0ba,hoops:[[2.3,.2,0xb5bd74]],base:0x9a9b9b,style:'tiled'}},
   // Bojeong: ochre panels below pale ones.
   K234:{...base,wall:0xd9d8cf,dado:[1.05,0xa28052],panel:[1.5,.8],floor:0xb9b9af},
-  K235:{...base,wall:0xa3a19c,panel:[1.2,.62],joint:0x858480,dado:[1.18,0x77767a],floor:0xb9b8b0,columns:{...white,color:0xc3a660,base:0x747267}},
+  K235:{...base,wall:0xa3a19c,panel:[1.2,.62],joint:0x858480,dado:[1.18,0x77767a],floor:0xb9b8b0,columns:{...white,exit:0xc3a660,base:0x747267}},
   K236:{...base,wall:0xd6d7cd,dado:[.95,0x8b897b],panel:[1.4,.72],floor:0xb7b7ae,inlay:['long',0x6a6c6c],lights:[[2.5,'panel',2.8],[-1.2,'panel',5.6]]},
   // Giheung: olive panels at the foot of the walls, two islands.
   K237:{...base,wall:0xd6dacf,dado:[1.08,0x8d8c45],floor:0xb5b4ab,lights:[[2.2,'cross',2.4]],columns:{...white,pitch:9.6}},

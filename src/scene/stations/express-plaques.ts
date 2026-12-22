@@ -261,16 +261,22 @@ function railCapsule(stop:Stop,blue:boolean,wings=true):Panel{
       p.fill(new Path2D('M417 -76H690A76 76 0 0 1 690 76H417Q478 0 417 -76Z'));p.restore()
       const x=768+o*570,c=station===next?blue?white:ink:blue?'#aebbdc':'#fff1cf'
       text(p,station.code,x,68,24,94,c,500)
-      text(p,station.name,x,110,40,190,c,700)
+      text(p,station.name,x,110,44,190,c,700)
       text(p,station.en,x,150,20,180,c,500)
     }
     pill(p,335,4,866,216,108,tone);pill(p,358,27,820,170,85,white)
     pill(p,382,47,130,130,65,tone)
     text(p,stop.code,447,115,52,118,blue?white:ink,600)
+    if(!wings){
+      // Name above, romanised name and hanja side by side below it.
+      text(p,spaced(stop.name),820,88,84,420,ink,700)
+      text(p,stop.en,760,158,46,250,ink,600);text(p,hanja(stop.name),975,158,42,170,ink,500)
+      return
+    }
     const long=stop.name.length>3
     text(p,spaced(stop.name),long?690:670,112,long?84:92,long?330:270,ink,700)
-    text(p,stop.en,1016,84,40,270,ink,600)
-    text(p,hanja(stop.name),1016,143,34,250,ink,500)
+    text(p,stop.en,1006,84,50,290,ink,600)
+    text(p,hanja(stop.name),1006,146,42,260,ink,500)
   }}
 }
 
@@ -282,7 +288,7 @@ function underCourse(stop:Stop,wings:boolean):Panel{
   const plate=railCapsule(stop,false,wings),low=443
   return {...plate,height:1.5625,py:667,lift:.519,paint(p,side,prev,next){
     p.fillStyle='#e2b422';p.fillRect(0,0,1536,171)
-    for(const [station,x,size] of [[prev,768-side*500,46],[stop,700,68],[next,768+side*420,46]] as const){
+    for(const [station,x,size] of [[prev,768-side*510,60],[stop,690,86],[next,768+side*390,60]] as const){
       if(!station)continue
       p.fillStyle=white;p.beginPath();p.arc(x-size*2,86,size*.62,0,Math.PI*2);p.fill()
       text(p,station.code,x-size*2,87,size*.42,size*1.1,ink,600)
@@ -290,7 +296,7 @@ function underCourse(stop:Stop,wings:boolean):Panel{
       text(p,station.en,x+size*2.35,72,size*.4,size*1.9,ink,500)
       text(p,hanja(station.name),x+size*2.35,106,size*.36,size*1.9,ink,500)
     }
-    if(next)arrow(p,768+side*690,88,side,70,ink)
+    if(next)arrow(p,768+side*690,88,side,84,ink)
     p.save();p.translate(0,low);plate.paint(p,side,prev,next);p.restore()
   }}
 }
