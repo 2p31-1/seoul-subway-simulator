@@ -11,7 +11,7 @@
 | ceiling | flat 평천장, cove 뒷벽에서 이어지는 곡면, gable 박공, raised 가운데가 솟은 천장, vault 가운데 원통, scoop 가운데가 낮은 천장, cavern 전체를 덮는 아치 |
 | height | 승강장 바닥에서 낮은 천장까지의 높이. 적지 않으면 3.3 m |
 | panel, inner | 천장 판과 가운데 부분의 색. 적지 않으면 [역별 자료](seoul-station-survey.md)의 천장색 |
-| floor | checker 0.4 m 흑백 돌, marble 결이 있는 석재, grid 밝은 바닥 위의 검은 돌 격자 |
+| floor | checker 0.4 m 흑백 돌, fan 지름 0.6 m 부채꼴로 놓은 작은 돌, patch 0.3 m 점토 타일에 다른 색 조각, marble 결이 있는 석재, grid 밝은 바닥 위의 검은 돌 격자 |
 | stripe | 승강장을 따라 놓인 돌 띠 두 줄의 색. 띠의 자리와 폭은 공용 모형이다. |
 | upper | 노선색 띠 위쪽 타일의 색 |
 | dado, dadoHeight, dadoStone | 벽 하단 석재의 색과 높이, marble이면 결이 있는 석재 |
@@ -45,6 +45,8 @@
 | K6 | 627 | 효창공원앞 | 짙은 바닥 띠 | [1](https://m.blog.naver.com/qkrtmdwns0x/222609636490) |
 | K6 | 639 | 안암 | 붉은 바닥 띠 | [1](https://commons.wikimedia.org/wiki/File:Anam-S6-S.JPG) [2](https://commons.wikimedia.org/wiki/File:Anam-pf.jpg) |
 | K6 | 621 | 망원 | 노선색 띠를 경계로 아래는 노란 타일, 위는 흰 타일 | [1](https://commons.wikimedia.org/wiki/File:Q490301_Mangwon_A02.jpg) |
+| K5 | 553 | 상일동 | 회분홍 작은 돌을 부채꼴로 놓은 바닥 | [1](https://commons.wikimedia.org/wiki/File:%EC%83%81%EC%9D%BC%EB%8F%99%EC%97%AD_01.jpg) |
+| K5 | 543 | 장한평 | 점토색 타일 바닥. 흰 줄과 올리브·회색 조각이 섞여 있다. | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-543-Janghanpyeong-station-platform-20180915-075956.jpg) |
 
 ### 선로 사이 기둥과 선로 건너편 벽
 
@@ -83,6 +85,8 @@
 
 5·6호선의 나머지 지하역은 평천장(flat)으로 두었다. 이 역들은 승강장 사진에서 안전문 상부 바로 위에 천장이 보인다는 공통점만 확인했고, 역마다 높이를 따로 읽지 않았다.
 
+3·4호선 지하역에도 같은 평천장을 쓴다. 모양이 다른 네 역과 근거는 [3·4호선 문서](seoul-line34-platforms.md)에 있다.
+
 ## 7·8호선에서 확인한 역
 
 | 역 | 판독 | 사진 |
@@ -105,6 +109,6 @@
 - 강동과 상일동은 실제로 승강장이 여러 개지만 모형은 섬식 하나다.
 - 신금호 사진은 한쪽이 벽인 승강장을 보여 준다. 모형의 섬식 배치와 맞는지 확인하지 못했다.
 - 버티고개 전차선 기둥의 간격 5.6 m와 굵기는 사진에서 추정한 값이다.
-- 부채꼴 바닥(상일동)은 만들지 않았다.
+- 상일동과 장한평 바닥의 무늬 배치는 사진 속 한 부분을 보고 되풀이한 것이다.
 - 연신내와 약수는 선로 바로 건너편에 벽이 있는 사진이 있으나 모형은 두 선로를 사이에 둔 상대식이다.
 - 새절 사진에는 상대식 승강장과 선로 사이의 노란 기둥이 보이지만 모형은 섬식이다.

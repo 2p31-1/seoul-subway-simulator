@@ -196,9 +196,12 @@ pub struct KoreanSigns {
     pub unseo: bool,
     geumjeong: bool,
     guro_station: bool,
+    everline: Option<Ink>,
     seoul_metro: bool,
     pub directional: bool,
 }
+/// Violet, blue, sky, teal and green repeat along the line from Giheung.
+const EVERLINE_HUES: [u32; 5] = [0x594a92, 0x3c69a8, 0x2683b3, 0x218d86, 0x3a9850];
 pub fn korean_signs(line: &Arc<Line>, st: &Platform, links: &[Arc<Line>]) -> KoreanSigns {
     let s = &st.stop;
     let rail = is_korail(line, &s.code, st.outside);
@@ -230,6 +233,7 @@ pub fn korean_signs(line: &Arc<Line>, st: &Platform, links: &[Arc<Line>]) -> Kor
     let unseo = arex && s.code == "A08";
     let geumjeong = line.code == "K4" && s.code == "443";
     let guro_station = rail && s.code == "141";
+    let everline = (line.code == "Kk").then(|| hex(EVERLINE_HUES[(s.code[1..].parse::<usize>().unwrap() - 110) % 5]));
     let seoul_metro = sign_operator(line, &s.code, st.outside).ko == "서울교통공사";
     let directional = seoul_metro || kwangwoon || suwon || hongik_rail || (rail && st.outside) || airport || hongik || (arex && st.outside);
     KoreanSigns {
@@ -262,6 +266,7 @@ pub fn korean_signs(line: &Arc<Line>, st: &Platform, links: &[Arc<Line>]) -> Kor
         unseo,
         geumjeong,
         guro_station,
+        everline,
         seoul_metro,
         directional,
     }
@@ -505,7 +510,77 @@ impl KoreanSigns {
         p.fill_path(&Outline::svg("M-32 -38 L12 0 L-32 38 L-7 38 L37 0 L-7 -38 Z"));
         p.restore();
     }
+    // Dark blade with the station's own colour in the middle. Both arrows
+    // point the way the train leaves. Commons, Yongin EverLine signs.
+    fn everline_board(&self, p: &Pen, tone: Ink, side: f64, prev: Option<&Stop>, next: Option<&Stop>) {
+        let (s, dark) = (&self.s, hex(0x23243a));
+        p.set_fill_style(hex(0x33344c));
+        p.fill_rect(0., 0., 1536., 320.);
+        p.set_fill_style(tone);
+        p.fill_rect(418., 0., 700., 320.);
+        self.label(p, &s.name, 768., 118., if js::length(&s.name) > 5 { 84. } else { 112. }, 470., WHITE, 700);
+        self.label(p, english(s), 768., 218., 40., 470., WHITE, 500);
+        self.label(p, station_reading(s), 768., 270., 27., 300., WHITE, 500);
+        for (o, stop) in [(-side, prev), (side, next)] {
+            let Some(stop) = stop else { continue };
+            let x = 768. + o * 556.;
+            self.label(p, &stop.name, x, 112., 62., 290., WHITE, 700);
+            self.label(p, english(stop), x, 190., 33., 290., WHITE, 500);
+            self.label(p, station_reading(stop), x, 238., 25., 280., WHITE, 500);
+        }
+        for x in [482., 1054.] {
+            p.set_fill_style(if (x < 768.) == (side < 0.) { dark } else { tone });
+            p.set_stroke_style(dark);
+            p.set_line_width(7.);
+            p.begin_path();
+            p.round_rect(x - 54., 106., 108., 108., 14.);
+            p.fill();
+            p.stroke();
+            if next.is_some() {
+                self.horizontal(p, x, 160., side, 78., WHITE);
+            }
+        }
+    }
+    fn everline_exit(&self, p: &Pen, tone: Ink) {
+        let down = !matches!(&*self.s.code, "Y110" | "Y111" | "Y124");
+        p.set_fill_style(tone);
+        p.fill_rect(0., 0., 1024., 256.);
+        p.save();
+        p.translate(118., 128.);
+        if down {
+            p.rotate(js::PI);
+        }
+        self.up(p, 0., 0., 76., WHITE);
+        p.restore();
+        self.label(p, "나가는 곳", 430., 112., 106., 420., WHITE, 700);
+        self.label(p, "Exit", 760., 86., 54., 180., WHITE, 500);
+        self.label(p, "出口", 760., 152., 46., 180., WHITE, 500);
+    }
+    fn everline_header(&self, p: &Pen, side: f64, prev: Option<&Stop>, next: Option<&Stop>) {
+        p.set_fill_style(hex(0xeef0ed));
+        p.fill_rect(0., 0., 768., 128.);
+        p.set_fill_style(hex(0x64b445));
+        p.fill_rect(0., 112., 768., 16.);
+        p.set_fill_style(hex(0x23272a));
+        p.fill_rect(278., 26., 212., 56.);
+        self.label(p, "용인경전철", 384., 55., 32., 190., hex(0xe2574b), 600);
+        for (station, o) in [(prev, -side), (next, side)] {
+            let Some(station) = station else { continue };
+            let ahead = same(station, next);
+            let x = 384. + o * if ahead { 218. } else { 228. };
+            let hue = if ahead { INK } else { hex(0x8a8f8d) };
+            self.label(p, &station.name, x - 22., 43., if ahead { 40. } else { 32. }, 142., hue, 700);
+            self.label(p, english(station), x - 22., 80., 18., 142., hue, 500);
+            self.badge(p, x + 79., 54., 24., &station.code, hex(0x4fa73c), WHITE);
+        }
+        if next.is_some() {
+            self.horizontal(p, 384. + side * 350., 54., side, 37., INK);
+        }
+    }
     pub fn board(&self, p: &Pen, side: f64, prev: Option<&Stop>, next: Option<&Stop>) {
+        if let Some(tone) = self.everline {
+            return self.everline_board(p, tone, side, prev, next);
+        }
         if self.oksu_rail {
             return self.oksu_enamel(p, side, prev, next);
         }
@@ -811,6 +886,9 @@ impl KoreanSigns {
         p.restore();
     }
     pub fn exit(&self, p: &Pen, far: bool) {
+        if let Some(tone) = self.everline {
+            return self.everline_exit(p, tone);
+        }
         // Kwangwoon (Commons: Seongbuk station exit sign.JPG) has an
         // arrow on yellow. Gangnam has a separate transfer sign before the stairs.
         let combined = !self.gangnam && !self.links.is_empty();
@@ -967,6 +1045,13 @@ impl KoreanSigns {
         p.restore();
     }
     pub fn station_face(&self, p: &Pen) {
+        if self.everline.is_some() {
+            // Raised metal letters without a backing panel.
+            let metal = hex(0xf0f0ea);
+            self.label(p, &format!("{}역", self.s.name), 640., 100., 142., 1100., metal, 700);
+            self.label(p, &format!("{}  {}", english(&self.s), station_reading(&self.s)), 640., 212., 56., 1000., metal, 600);
+            return;
+        }
         if self.jayang {
             // Blue cladding with raised lettering. Jayang Station 20260416.jpg.
             let navy = hex(0x172448);
@@ -1223,6 +1308,9 @@ impl KoreanSigns {
         }
     }
     pub fn header(&self, p: &Pen, side: f64, prev: Option<&Stop>, next: Option<&Stop>) {
+        if self.everline.is_some() {
+            return self.everline_header(p, side, prev, next);
+        }
         // Directional door lintels include the adjacent station numbers.
         // Keep the fare gates and exit arrows on the suspended signs.
         if self.hongik_rail {

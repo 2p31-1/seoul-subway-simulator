@@ -8,8 +8,9 @@ import rows from '../../seoul/platform-form.json' with {type:'json'}
 // flat room. Heights are above the platform, estimated from photographs
 // against 2.1 m screen-door leaves. Sources in docs/seoul-platform-form.md.
 export type Ceiling='flat'|'gable'|'raised'|'vault'|'scoop'|'cove'|'cavern'
-type Row={route:string,ids:string[],ceiling?:Ceiling,panel?:string,inner?:string,floor?:'checker'|'marble'|'grid',dado?:string,dadoHeight?:number,dadoStone?:'marble',lamps?:'cone',height?:number,stripe?:string,upper?:string,skirt?:string,pier?:string,pierLow?:string,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:string,band?:string}
-export type Form=Readonly<{ceiling?:Ceiling,panel?:number,inner?:number,floor?:'checker'|'marble'|'grid',dado?:number,dadoHeight:number,dadoStone?:'marble',lamps?:'cone',height:number,stripe?:number,upper?:number,skirt?:number,pier?:number,pierLow?:number,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:number,band?:number}>
+export type Floor='checker'|'fan'|'patch'|'marble'|'grid'
+type Row={route:string,ids:string[],ceiling?:Ceiling,panel?:string,inner?:string,floor?:Floor,dado?:string,dadoHeight?:number,dadoStone?:'marble',lamps?:'cone',height?:number,stripe?:string,upper?:string,skirt?:string,pier?:string,pierLow?:string,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:string,band?:string}
+export type Form=Readonly<{ceiling?:Ceiling,panel?:number,inner?:number,floor?:Floor,dado?:number,dadoHeight:number,dadoStone?:'marble',lamps?:'cone',height:number,stripe?:number,upper?:number,skirt?:number,pier?:number,pierLow?:number,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:number,band?:number}>
 const hex=(s?:string)=>s===undefined?undefined:parseInt(s.slice(1),16)
 const merged=new Map<string,Row>()
 for(const r of rows as Row[])for(const id of r.ids)merged.set(r.route+'/'+id,{...merged.get(r.route+'/'+id),...r})
@@ -22,22 +23,59 @@ for(const [key,r] of merged)forms.set(key,{
 /** Branch trains to Macheon share the platforms of Line 5. */
 export function platformForm(route:string,id:string){return forms.get(route.replace(/^K5M$/,'K5')+'/'+id)}
 
-/** 0.4 m black and white stones, four to a repeat of 1.6 m. */
-const checkerPitch=1.6
-/** Surfaces calls this on the first request for the checkered stone. */
-export function formMaterials(kit:Surfaces){
-  const map=kit.keep(canvasMap(512,512,(c,w,h)=>{
-    c.fillStyle='#77746f';c.fillRect(0,0,w,h)
+/** Repeat of each floor pattern in metres: 0.4 m black and white stones,
+ * fans of small setts 0.6 m across, 0.3 m clay tiles with odd patches. */
+const floorPitch={checker:1.6,fan:1.2,patch:4.8} as const
+export const formKeys=['floor-checker','floor-fan','floor-patch']
+const drawFloor:Record<keyof typeof floorPitch,(c:CanvasRenderingContext2D,rng:()=>number)=>void>={
+  checker(c){
+    c.fillStyle='#77746f';c.fillRect(0,0,512,512)
     for(let i=0;i<4;i++)for(let j=0;j<4;j++){
       c.fillStyle=(i+j)%2?'#26262a':'#eeeeea';c.fillRect(i*128+1,j*128+1,126,126)
     }
+  },
+  fan(c){
+    const R=128,tones=['#a98d89','#b29791','#9f8582','#ad8f88']
+    c.lineWidth=2;c.strokeStyle='#75615e'
+    // Rows overlap downwards, so every fan hides the foot of the last row.
+    for(let row=-2;row<10;row++)for(let col=-1;col<3;col++){
+      const x=col*2*R+(row&1?R:0),y=row*R/2
+      const shade=[0,1,2,3].map(k=>tones[(k*3+(row&7)+(col&1))%4])
+      for(let ring=0;ring<4;ring++){
+        const radius=R*(4-ring)/4
+        c.fillStyle=shade[ring];c.beginPath();c.arc(x,y,radius,0,2*PI);c.fill();c.stroke()
+        const n=[20,15,10,5][ring]
+        for(let k=0;k<=n;k++){
+          const t=PI*k/n
+          c.beginPath();c.moveTo(x+radius*Math.cos(t),y-radius*Math.sin(t))
+          c.lineTo(x+(radius-R/4)*Math.cos(t),y-(radius-R/4)*Math.sin(t));c.stroke()
+        }
+      }
+    }
+  },
+  patch(c,rng){
+    const odd=new Map<string,string>()
+    for(const [x,y,w,h,color] of [[2,3,4,3,'#7f7f5c'],[10,9,4,2,'#7d8488'],[13,2,2,2,'#c9b4a0'],[6,13,2,1,'#ddd8cd']] as const)
+      for(let i=0;i<w;i++)for(let j=0;j<h;j++)odd.set((x+i)+','+(y+j),color)
+    c.fillStyle='#66564c';c.fillRect(0,0,512,512)
+    for(let i=0;i<16;i++)for(let j=0;j<16;j++){
+      const base=odd.get(i+','+j)??(j===7?'#d9d5cb':['#b18c78','#aa8571','#b8937e'][Math.floor(rng()*3)])
+      c.fillStyle=base;c.fillRect(i*32+1,j*32+1,30,30)
+    }
+  }
+}
+/** Surfaces calls this on the first request for one of the patterned floors. */
+export function formMaterials(kit:Surfaces,key:string){
+  const kind=key.slice(6) as keyof typeof floorPitch
+  const map=kit.keep(canvasMap(512,512,(c,w,h)=>{
     const rng=random(552)
+    drawFloor[kind](c,rng)
     for(let n=0;n<4200;n++){
       c.fillStyle=n%2?'#8884':'#5553';c.fillRect(rng()*w,rng()*h,1.6,1.6)
     }
   }))
   map.wrapS=map.wrapT=T.RepeatWrapping
-  kit.set('checker',new T.MeshStandardMaterial({map,roughness:.28}))
+  kit.set(key,new T.MeshStandardMaterial({map,roughness:kind==='checker'?.28:kind==='fan'?.7:.45}))
 }
 
 export type Room={a:number,z:number,f:number,y:number,d:number,wall:number,farWall:number,gap:number,
@@ -240,7 +278,7 @@ export function formDado(b:Batch,form:Form,a:number,z:number,x:number,s:number,f
   b.sweep('steel',a,z,[[x+s*.012,h],[x+s*.045,h+.012],[x+s*.012,h+.03]],0x8d9091)
 }
 
-/** Checkered stones or two bands of coloured stone, laid over the paving. */
+/** Patterned stones or two bands of coloured stone, laid over the paving. */
 export function formFloor(b:Batch,form:Form,a:number,z:number,left:number,right:number,f:number,inset:[number,number]){
   if(form.stripe!==undefined)for(const t of [.36,.66]){
     const x=left+(right-left)*t
@@ -257,7 +295,7 @@ export function formFloor(b:Batch,form:Form,a:number,z:number,left:number,right:
     }
     for(let d=a+step;d<z;d+=step)b.sweep('paving',d-w,d+w,[[lo,f+.007],[hi,f+.007]],dark,finishPitch.paving,1.55)
   }
-  if(form.floor==='checker')b.sweep('checker',a,z,[[left+inset[0],f+.006],[(left+right)/2,f+.006,1.1],[right-inset[1],f+.006]],0xffffff,checkerPitch,1.55)
+  if(form.floor&&form.floor!=='marble'&&form.floor!=='grid')b.sweep('floor-'+form.floor,a,z,[[left+inset[0],f+.006],[(left+right)/2,f+.006,1.1],[right-inset[1],f+.006]],0xffffff,floorPitch[form.floor],1.55)
 }
 
 /** Wall across the tracks from an island: coloured foot, joints of the

@@ -9,6 +9,7 @@ import {Batch} from '../src/scene/geometry.ts'
 import {openStation} from '../src/scene/openStation.ts'
 import {stationSurvey} from '../src/scene/station-survey.ts'
 import {gapAt} from '../src/scene/way.ts'
+import {elevated} from '../src/scene/stations/line2-finish.ts'
 
 test('station finishes address real route and platform pairs and never fall back by name or code',()=>{
   const net=seoulNetwork(db),seen=new Set()
@@ -48,26 +49,45 @@ function outdoor(route,id,dir,change){
   assert.ok(st.outside)
   const gap=gapAt(c,st.d),e=st.edge
   const aprons=[{left:-e-st.width,right:-e,fence:-1},{left:gap+e,right:gap+e+st.width,fence:1}]
-  const b=new Batch(c,{material:()=>({}),has:()=>false,set(){}})
+  const b=new Batch(c,{material:()=>({}),has:key=>key.startsWith('line2-'),set(){}})
   const calls={box:[],pole:[],sweep:[],rod:[],face:[]}
   for(const [method,list] of Object.entries(calls))b[method]=(...args)=>list.push(args)
   const labels={nameFor:()=>'name',ads:['ad','ad','ad','ad'],exit:'exit',led:'led',platform:'platform',pole:'pole'}
   const f=c.line.train.floor-.026
   openStation(b,change?{...st,...change}:st,aprons,labels,f,gap,()=>{})
-  Object.assign(calls,{aprons,f,gap})
+  Object.assign(calls,{st,aprons,f,gap,look:elevated(c,st)})
   return calls
 }
 
 test('round and square post cladding and painted knee braces follow both running directions',()=>{
-  const north=stationSurvey('K1','100-3'),east=stationSurvey('K2','214')
+  const north=stationSurvey('K1','100-3'),east=stationSurvey('K1','103')
   assert.equal(north.round,true)
   assert.equal(east.round,false)
   for(const dir of [1,-1]){
     const yeoncheon=outdoor('K1','100-3',dir)
     assert.ok(yeoncheon.pole.some(([, , , ,r,h,color])=>r===.192&&h>3&&color===north.postColor))
-    const gangbyeon=outdoor('K2','214',dir)
-    assert.ok(gangbyeon.box.some(([, , , ,w,h,l,color])=>w===l&&h>3&&color===east.postColor))
-    assert.ok(gangbyeon.rod.some(([, , ,r,color,width])=>r===.084&&width===.153&&color===east.beam))
+    const square=outdoor('K1','103',dir)
+    assert.ok(square.box.some(([, , , ,w,h,l,color])=>w===l&&h>3&&color===east.postColor))
+    assert.ok(square.rod.some(([, , ,r,color,width])=>r===.084&&width===.153&&color===east.beam))
+  }
+})
+
+test('Line 2 elevated sheds keep both tracks and the walkway beside their stairs clear',()=>{
+  for(const dir of [1,-1])for(const id of ['210','213','214','215','231','232','233']){
+    const {box,pole,rod,sweep,look,f,gap,aprons,st}=outdoor('K2',id,dir)
+    assert.ok(look,id)
+    const upright=[...box.map(([,d,x,y,w,h])=>[d,x,y,w,h]),...pole.map(([,d,x,y,r,h])=>[d,x,y,2*r,h])]
+    for(const [,x,y,w,h] of upright){
+      // Clear box of a car, from the rail head to its roof.
+      if(y+h/2<.2||y-h/2>4.3||h>4)continue
+      for(const road of [0,gap])assert.ok(Math.abs(x-road)-w/2>1.6,`${id} ${x} ${y}`)
+    }
+    // Nothing stands on the passenger side between the yellow strip and the posts.
+    for(const [d,x,y,w,h] of upright)if(Math.abs(d-st.d)<st.half-.1&&y-h/2<f+1.9&&y+h/2>f+.1&&w<1.8){
+      const from=Math.min(...aprons.map(p=>Math.abs(x-(p.fence<0?p.right:p.left))))
+      if(aprons.some(p=>x>p.left&&x<p.right))assert.ok(from>1.6,`${id} ${x} ${y} ${from}`)
+    }
+    assert.ok([...sweep,...rod].length>50)
   }
 })
 
@@ -123,7 +143,14 @@ test('photographed window walls sit only behind plain side platforms in both dir
       const [sill,head,pitch,frame]=glazing[key]
       assert.ok(sill>0&&head>sill&&pitch>0)
       assert.match(frame,/^#[0-9a-f]{6}$/i)
-      const {sweep,f,aprons,gap}=outdoor(route,id,dir)
+      const {sweep,f,aprons,gap,look}=outdoor(route,id,dir)
+      used.add(key)
+      // Sindaebang to Daerim draw their windows with the rest of the shed.
+      if(look){
+        assert.ok(Math.abs(look.sill-sill)<.12,key)
+        assert.equal(sweep.filter(([mat,,,points])=>mat==='glass'&&points[0][1]===f+look.sill&&points[1][1]===f+look.head).length,2,key)
+        continue
+      }
       const windows=sweep.filter(([mat,,,,color])=>mat==='glass'&&(color===0xb8d0dc||color===0x7ac4cc))
       assert.equal(windows.length,2,key)
       for(const [i,[,,,points]] of windows.entries()){
@@ -131,7 +158,6 @@ test('photographed window walls sit only behind plain side platforms in both dir
         assert.deepEqual(points,[[x,f+sill],[x,f+head]])
         assert.ok(x<-4||x>gap+4,key)
       }
-      used.add(key)
     }
   }
   assert.equal(used.size,Object.keys(glazing).length)
@@ -148,7 +174,8 @@ test('distant signs on either world axis need extra space for float32 rounding',
     const extra=id==='P165'?0:.015
     const found=new Set()
     for(const [key,d,x,y] of face){
-      const back={pole:0x8f9395,platform:0x22272b,led:0x22272b,name:0x4a5055,ad:0x575c63}[key]
+      // Older stations use grey post plates, the surveyed Line 1 ones blue.
+      const back={pole:box.some(([,,,,,,,color])=>color===0x24548f)?0x24548f:0x8f9395,platform:0x22272b,led:0x22272b,name:0x4a5055,ad:0x575c63}[key]
       if(!back)continue
       const [,, , ,width,,length]=box.find(([,at,q,h,,,,color])=>color===back&&h===y&&Math.hypot(d-at,x-q)<.12)
       const offset=key==='platform'||key==='led'?length/2+.006:width/2+(key==='name'?.004:.005)
@@ -157,4 +184,19 @@ test('distant signs on either world axis need extra space for float32 rounding',
     }
     assert.ok(found.has('pole')&&found.has('platform')&&found.has('name'))
   }
+})
+
+test('railway platform decks rest on purlins and beams that meet above the posts',()=>{
+  for(const [route,id] of [['Kc','K131'],['Kd','K249'],['Kf','P132']])for(const dir of [1,-1]){
+    const m=outdoor(route,id,dir)
+    const decks=m.sweep.filter(([mat])=>mat==='roof-deck')
+    assert.ok(decks.length,route+id)
+    for(const [, , ,profile] of decks){
+      const middle=Math.max(...profile.map(p=>p[1])),edge=Math.min(...profile.map(p=>p[1]))
+      assert.ok(Math.abs(middle-edge-.2)<1e-6)
+      const purlins=m.sweep.filter(([mat, , ,p])=>mat==='steel'&&p.length===4&&Math.abs(p[0][1]-p[1][1]-.09)<1e-6)
+      assert.ok(purlins.length>=6&&purlins.every(([, , ,p])=>p[1][1]>edge-.1&&p[0][1]<middle))
+    }
+  }
+  assert.equal(outdoor('Kd','K210',1).sweep.filter(([mat])=>mat==='roof-deck').length,0)
 })

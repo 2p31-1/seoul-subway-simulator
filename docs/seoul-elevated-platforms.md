@@ -15,6 +15,32 @@
 | 신답 양방향 | [용답 방면 표시와 조명](https://commons.wikimedia.org/wiki/File:20260304_신답역_승강장.jpg), [신설동 방면 지붕과 방향판](https://m.blog.naver.com/qkrtmdwns0x/222659529850) | 불투명한 판 사이 청록색 채광부와 배관, 가느다란 금속 지주에 달린 양방향 조명을 모델링했다. 계단이 지나는 구간은 채광부를 비웠다. |
 | 신답 용두·신설동 방면 | [2025년 서울시 승강장 정원 사진](https://mediahub.seoul.go.kr/archives/2013959) | 이쪽 승강장에만 석재 경계, 관목, 나무를 배치했다. 수종과 개화 상태는 재현 대상에서 제외했다. 기존 수목 모델을 사용했다. |
 
+## 2호선 1980년대 지상역 공통 구조
+
+뚝섬·구의·강변·잠실나루·신대방·구로디지털단지·대림은 선로 둘을 한 박공지붕으로 덮고 양옆 승강장 바깥을 벽과 창으로 막은 같은 계열의 역이다. 이전 모델은 바깥쪽이 난간으로 열려 있고 승강장 가운데에 기둥이 섰으며 노란 점자블록이 두 줄이었다. 아래 사진에서 읽은 구조로 바꾸었다.
+
+| 구분 | 내용 | 근거 |
+|---|---|---|
+| 일곱 역에서 사진으로 확인 | 바깥벽 아래쪽 타일, 그 위 창 띠, 창 위 판 또는 환기 루버, 창가에 늘어선 기둥, 외벽에 붙은 계단, 창 앞에 선 초록 띠 역명판 | 아래 역별 사진 |
+| 뚝섬 | 연두 타일, 갈색 루버, 헤링본 벽돌 바닥과 선로 쪽 화강석 띠, 용마루 양쪽의 넓은 채광판 | [승강장 2026](https://commons.wikimedia.org/wiki/File:20260501_뚝섬역_승강장.jpg), [승강장 2011](https://commons.wikimedia.org/wiki/File:Ttukseom_station_2011-05-01.jpg), [창벽과 역명판](https://commons.wikimedia.org/wiki/File:Q488263_Ttukseom_A01.jpg) |
+| 구의 | 연두 타일과 회색 줄눈, 흰 판 위 어두운 루버, 주황 받침의 초록 의자, 이어진 용마루 조명, 스테인리스 기둥 밑동 | [의자와 역명판](https://commons.wikimedia.org/wiki/File:Guui_station_platform_20130418_22.jpg), [계단 난간벽](https://commons.wikimedia.org/wiki/File:Seoul-metro-213-Guui-station-platform-20181122-094816.jpg), [양쪽 승강장](https://commons.wikimedia.org/wiki/File:Seoul-Metro-2-Guui-station-platform.jpg) |
+| 강변 | 흰 타일과 흰 판, 푸른 기운의 기둥, 허리 높이 안전문 | [승강장 2018](https://commons.wikimedia.org/wiki/File:Seoul-metro-214-Gangbyeon-station-platform-20181121-163702.jpg), [승강장](https://commons.wikimedia.org/wiki/File:Q488101_Gangbyeon_A02.jpg) |
+| 잠실나루 | 누런 타일과 흰 판, 이어진 용마루 조명 | [승강장과 지붕](https://commons.wikimedia.org/wiki/File:Seongnst02.jpg), [승강장 2018](https://commons.wikimedia.org/wiki/File:Seoul-metro-215-Jamsillaru-station-platform-20181121-162414.jpg) |
+| 신대방 | 분홍빛 둥근 기둥과 석재 벽, 높은 창, 삼각 트러스, 바둑판으로 놓인 지붕 채광판, 검은 띠가 섞인 회색 바닥 | [승강장 2025](https://commons.wikimedia.org/wiki/File:20250730_신대방역_승강장.jpg), [바닥과 트러스](https://commons.wikimedia.org/wiki/File:Q487835_Sindaebang_A02.JPG) |
+| 구로디지털단지 | 세워 붙인 하늘색 타일과 남색 무늬, 초록 골조, 회색 루버, 보행 폭 위 채광띠 | [승강장 2025](https://commons.wikimedia.org/wiki/File:20250730_구로디지털단지역_승강장.jpg), [창벽](https://commons.wikimedia.org/wiki/File:232gurogongdan.jpg) |
+| 대림 | 흰 타일과 주황 무늬, 회색 루버, 갈색 격자 바닥, 주황 의자, 보행 폭 위 채광띠 | [양쪽 승강장](https://commons.wikimedia.org/wiki/File:233_대림_승강장.jpg), [승강장 2018](https://commons.wikimedia.org/wiki/File:Seoul-metro-233-Daerim-station-platform-20181121-112312.jpg) |
+| 구의 거리에서 확인 | 승강장 밑의 여러 줄 거더, 둥근 교각과 노랑·검정 띠, 역 밖 구간의 상자형 거더 | [역 아래](https://data.si.re.kr/photo/06F00909Dc70000), [강변 방향 고가](https://data.si.re.kr/photo/06F00906Dc30000) |
+
+벽·창·루버 높이는 문 높이와 사람 키에 견준 추정이다. 계단 자리와 개수, 자판기·소화전·의자 사이 간격, 기둥 간격은 기존 승강장 길이에 맞춘 추정이다. 사진 시점은 2011년부터 2026년까지 섞여 있다. 역명판이 놓인 순서, 타일 무늬의 정확한 자리, 구의 말고 다른 역의 교각과 거더는 확인하지 못했다. 뚝섬에서 잠실나루까지의 상자형 거더는 구의 사진을 같은 고가에 넓혀 쓴 것이다.
+
+### 한양대·성수·건대입구
+
+| 역 | 사진에서 확인해 바꾼 부분 | 근거 | 추정 |
+|---|---|---|---|
+| 한양대 | 흰 판 천장과 매입등, 베이지 벽돌 벽, 왕십리로 쪽(뚝섬 방면) 벽에만 있는 낮은 창 띠와 흰 벽기둥, 캡슐 모양 역명판과 흰 평의자, 흰 타일을 두른 둥근 기둥, 선로 사이의 회색 기둥 | [왕십리 방면 2018](https://commons.wikimedia.org/wiki/File:Seoul-metro-209-Hanyang-university-station-platform-20180916-095226.jpg), [뚝섬 방면 창벽](https://commons.wikimedia.org/wiki/File:Q488249_Hanyang_University_A01.jpg), [건너편 창벽](https://commons.wikimedia.org/wiki/File:209hanyanguniv.jpg), [둥근 기둥](https://commons.wikimedia.org/wiki/File:Q488249_Hanyang_University_A02.jpg), [선로 사이 기둥](https://commons.wikimedia.org/wiki/File:Hnygunist01.jpg) | 둥근 기둥이 선 구간과 개수, 천장 높이 3.02 m, 등 간격 |
+| 성수 | 바깥벽의 갈색 벽돌, 초록 가로대로 나뉜 창, 크림색 판, 2.7 m 높이까지 감싼 스테인리스 기둥과 그 위 초록 각기둥, 밝은 바닥, 회색 안전문 틀 | [승강장](https://commons.wikimedia.org/wiki/File:20250708_성수역_승강장.jpg), [용답 쪽 바깥벽](https://commons.wikimedia.org/wiki/File:Seongsusta03.jpg), [바깥벽과 곡면 채광](https://commons.wikimedia.org/wiki/File:Seoul-Metro-2056-20070722.jpg), [기둥](https://commons.wikimedia.org/wiki/File:Q488271_Seongsu_A01.jpg) | 벽돌과 창의 높이, 창 분할 |
+| 건대입구 | 아래 2 m를 스테인리스로 감싼 기둥, 창 앞 캡슐 역명판, 밝은 테라초 바닥. 기둥에 붙어 있던 역명판과 벽 쪽 노란 띠를 없앴다. | [구의 방면](https://commons.wikimedia.org/wiki/File:20250708_2호선_건대입구역_승강장.jpg), [기둥](https://commons.wikimedia.org/wiki/File:212_KonUniv_Platform_Clockwise.JPG), [계단 난간벽](https://commons.wikimedia.org/wiki/File:Seoul-metro-212-Konkuk-university-station-platform-20181123-084126.jpg) | 감싼 높이, 역명판 간격 |
+
 ## 수도권 전철과 공항철도
 
 | 역과 방면 | 근거와 적용 |
@@ -87,3 +113,19 @@
 인천공항 자기부상열차의 [장기주차장](https://m.blog.naver.com/xcheto/224473459155), [파라다이스시티](https://commons.wikimedia.org/wiki/File:StationParadiseCity.jpg), [워터파크](https://t1.daumcdn.net/cfile/tistory/992D54425A40A8DC1C), [용유](https://commons.wikimedia.org/wiki/File:Yongyu_Station_Platform.jpg)에서 어두운 등주와 노란 받침, 두 갈래 조명, 창가 철골을 확인했다. 용유 방면과 용유 종착 진입 홈에 적용했다. 천장 구조재와 등주를 분리하고 사진에 나무 의자가 보이는 곳은 외벽 쪽에 배치했다.
 
 신분당선 양재시민의숲과 청계산입구는 공용 안전문 모듈을 사용한다. [양재시민의숲 사진](https://m.blog.naver.com/gtree5115/224401616060)과 [청계산입구 사진](https://m.blog.naver.com/gtree5115/224401622626)을 따라 양쪽 문 위의 바탕을 흰색으로 맞췄다.
+
+## 인천2호선의 고가역
+
+검단오류·왕길·검암·검바위·인천대공원은 바깥쪽에 승강장이 하나씩 있는 상대식이다. 다섯 곳 모두 사진 속 승강장 가운데에 기둥이 없고 지붕은 선로 위가 열려 있다. 지붕을 세 형식으로 나누어 `src/scene/stations/incheon2.ts`에 만들었다. 치수는 모두 사람·문·열차 크기에 견준 추정이다.
+
+| 역 | 실사에서 확인한 부분 | 적용 범위와 추정 |
+|---|---|---|
+| 검단오류 | [승강장](https://commons.wikimedia.org/wiki/File:Q20823454_Geomdan_Oryu_A02.jpg), [밖에서 본 역 전체](https://commons.wikimedia.org/wiki/File:Q20823454_GeomdanOryu_Station_Panorama.jpg), [승강장 답사](https://m.blog.naver.com/qkrtmdwns0x/220804302778) | 옆으로 불룩한 은색 타원 지붕과 아래로 다시 좁아지는 벽, 길게 이어진 창 띠, 흰 갈비뼈와 둥근 도리, 양 끝 유리 칸막이를 만들었다. 갈비뼈 간격 3.9 m와 지붕 높이는 추정이다. |
+| 왕길 | [승강장](https://commons.wikimedia.org/wiki/File:Q20823455_Wangil_A02.jpg), [밖에서 본 역 전체](https://commons.wikimedia.org/wiki/File:Q20823455_Wanggil_Station_Panorama.jpg), [승강장 답사](https://m.blog.naver.com/qkrtmdwns0x/220804305198) | 검단오류와 같은 형식이다. |
+| 검암 | [승강장](https://commons.wikimedia.org/wiki/File:Q54257_Geomam_B02.jpg), [전면 주행](https://www.youtube.com/watch?v=25ooQBmqNiQ&t=12s) | 완만한 철골 지붕, 노출 도리와 가는 가새, 천장 가까이까지 올라간 창을 만들었다. 공항철도 승강장과 잇는 통로는 아직 없다. |
+| 검바위 | [승강장 답사](https://m.blog.naver.com/digmon2001/220846697744), [3번 출구](https://commons.wikimedia.org/wiki/File:Q20823461_Geombawi_I208_Exit3.jpg) | 검암과 같은 지붕에 창 앞 두 줄 난간을 두었다. 바깥 승강기탑과 계단은 아직 없다. |
+| 인천대공원 | [승강장](https://commons.wikimedia.org/wiki/File:Q20823480_Incheon_grand_park_station_platform.jpg), [벽 기둥과 역명판](https://commons.wikimedia.org/wiki/File:Q208234780_Incheon_Grand_Park_A01.jpg), [역 바깥](https://commons.wikimedia.org/wiki/File:%EC%9D%B8%EC%B2%9C%EB%8C%80%EA%B3%B5%EC%9B%90%EC%97%AD_2.jpg) | 흰 판 천장, 창 쪽의 판 붙임 기둥, 녹색 유리와 흰 판이 번갈아 꺾이는 외벽을 만들었다. 보도육교와 출구 건물은 아직 없다. |
+
+짙은 회색 바탕에 주황 테두리를 두른 역명판은 [검단오류](https://commons.wikimedia.org/wiki/File:Q20823454_Geomdan_Oryu_A01.jpg), [왕길](https://commons.wikimedia.org/wiki/File:Q20823455_Wangil_A01.jpg), 인천대공원, [운연](https://commons.wikimedia.org/wiki/File:Q20823481_Unyeon_A02.jpg) 사진에서 같은 모양을 확인했다. 지금은 다섯 고가역에만 달았고 검암·검바위의 판은 같은 노선의 사진으로 추정한 것이다. 판과 의자·자판기의 자리와 수량도 추정이다.
+
+승강장 가운데 계단 아래의 대합실은 외벽과 창, 이를 받치는 기둥까지만 있다. 레일 높이는 공용값인 지면 위 6.5 m를 그대로 쓴다. 사진의 역은 이보다 훨씬 높아 보이지만 실측 자료를 찾지 못했다.

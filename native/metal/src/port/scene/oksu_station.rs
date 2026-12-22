@@ -268,7 +268,9 @@ pub fn oksu_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 let u = i * HALF / 6.;
                 hood.push(P(wall - s * 2.15 * (1. - js::cos(u)), shoulder - 1.46 * (1. - js::sin(u))));
             }
-            b.sweep(POLYCARBONATE, a, z, &hood, 0xf7f6ed, 1., 3.2);
+            // Daylight comes through the milky hood. A plain white would turn
+            // grey on its shaded inner face.
+            b.sweep(POLYCARBONATE, a, z, &hood, tint(0xf7f6ed, 2.1), 1., 3.2);
             for j in js::range_to(0., bays) {
                 let d = a + j * step;
                 for i in js::range(1., (hood.len() as f64)) {
@@ -1229,7 +1231,8 @@ pub(crate) mod tests {
     use crate::material::Surfaces;
     use crate::model::Model;
     use crate::oracle::{Value, check, course, model};
-    use crate::scene::dobong::{dobongsan_station, jangam_station};
+    use crate::scene::dobong::jangam_station;
+    use crate::scene::stations::dobongsan::dobongsan_station;
     use crate::scene::hanyang_platform::hanyang_platform;
     use crate::scene::hanyang_seoul::hanyang_seoul;
     use crate::scene::hanyang_yard::{Overlay, hanyang_overlay, hanyang_side};
@@ -1341,7 +1344,7 @@ pub(crate) mod tests {
                     "hanyang Seoul" => hanyang_seoul(b, st, lo, hi, f),
                     "hanyang Ansan" | "hanyang Suin" => hanyang_platform(b, st, n("a"), n("z"), lo, hi, &aprons),
                     "konkuk" => konkuk_hall(b, st, lo, hi, f),
-                    "dobongsan" => dobongsan_station(b, st, lo, hi, labels),
+                    "dobongsan" => dobongsan_station(b, st, &aprons, labels, f, &|x| b.box_(Mat::BASE, st.d, x, 4., 1., 2., 3., 0x123456)),
                     "jangam" => jangam_station(b, st, &aprons[0], labels, f),
                     name => panic!("{name}"),
                 }

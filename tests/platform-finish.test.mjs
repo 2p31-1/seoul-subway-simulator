@@ -8,6 +8,7 @@ import {departure,seoulNetwork} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
 import {Station} from '../src/scene/station.ts'
 import {stationPlaque} from '../src/scene/station-plaques.ts'
+import {repeats} from '../src/scene/stations/line2-finish.ts'
 import {doorwayMarks,finishPitch,platformFinish,secondPhase} from '../src/scene/platform-finish.ts'
 
 test('platform finishes name real stations once per field',()=>{
@@ -19,9 +20,13 @@ test('platform finishes name real stations once per field',()=>{
       assert.ok(!seen.has(key),key);seen.add(key)
       if(field==='wall')assert.ok('wall-'+value in finishPitch,key)
       else if(field==='posts')assert.ok(['all','stairs','none'].includes(value),key)
-      else if(field==='clad')assert.ok(['tile','panel','steel'].includes(value),key)
+      else if(field==='clad')assert.ok(['tile','brick','panel','steel'].includes(value),key)
       else if(field==='radius')assert.ok(value>.2&&value<.9,key)
       else if(field==='doors')assert.ok(['studs','pads'].includes(value),key)
+      else if(field==='floor')assert.ok(value in repeats,key)
+      else if(field==='inlay')assert.match(value,/^#[0-9a-f]{6}$/,key)
+      else if(field==='ledge')assert.match(value,/^#[0-9a-f]{6}$/)
+      else if(field.startsWith('seats'))assert.ok(value.length>4&&value.every(c=>/^#[0-9a-f]{6}$/.test(c)),key)
       else assert.ok(field==='guide'&&value===true,key)
       assert.equal(platformFinish(route,id,-1)[field],value)
     }
@@ -65,6 +70,24 @@ test('benches and lockers of a side platform stand on the wall side',()=>{
     for(const b of [...planks,...lockers]){
       const back=b.x<m.gap/2?b.x-b.w/2-m.wall:m.farWall-b.x-b.w/2
       assert.ok(back>=0&&back<1,'fixed to the wall')
+    }
+  }
+})
+
+test('moulded seats face the platform from the wall ledge',()=>{
+  for(const dir of [1,-1]){
+    const {plan,tracks}=departure(db,'K3',dir===1?0:db.K3.stops.length-1,dir)
+    const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code==='325')
+    const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
+    const shells=[],b=m.batch
+    for(const part of [b,m.slideA,m.slideB,m.steps])part.add=()=>{}
+    b.sweep=(key,a,z,points)=>{if(key==='paint'&&points.length===8)shells.push(points)}
+    m.platform();m.furniture()
+    assert.ok(shells.length>=12&&shells.length%6===0)
+    for(const p of shells){
+      const x=p.map(q=>q[0]),left=x[0]<m.gap/2
+      const wall=left?m.wall:m.farWall
+      for(const v of x)assert.ok(left?v>wall&&v<wall+.65:v<wall&&v>wall-.65,'on the ledge')
     }
   }
 })
@@ -114,4 +137,12 @@ test('platforms with door pads have no continuous stud strip',()=>{
     m.platform()
     assert.equal(strips.length===0,pads,route+'/'+id)
   }
+})
+
+test('only lines 3 and 4 lift the surveyed ceiling colour',()=>{
+  assert.equal(platformFinish('K3','325',1).ceiling,1.8)
+  assert.equal(platformFinish('K4','440',1).ceiling,1.8)
+  for(const [route,id] of [['K2','222'],['K5','513'],['K7','721'],['Ka','A01']])
+    assert.equal(platformFinish(route,id,1).ceiling,1)
+  for(const id of ['438','439','440','442'])assert.equal(platformFinish('K4',id,1).posts,'none')
 })

@@ -7,7 +7,7 @@ import {rows as cab} from './noise-w4.ts'
 
 // Metres above rail, RGB, facing. Dimensions, pitch and paint are visual
 // estimates, not construction drawings. A bend starts at the last transom.
-type Panel=[top:number,rgb:number,face?:'glass'|'vertical'|'cast'|'mesh'|'corrugated']
+type Panel=[top:number,rgb:number,face?:'glass'|'vertical'|'cast'|'mesh'|'corrugated'|'slab']
 type Point=[out:number,y:number,light:number]
 type Strip=[material:string,rgb:number,points:Point[]]
 // ngVqFz-l5hg 00:12–19, 00:52. Dedicated bridge panels, numbered
@@ -51,6 +51,9 @@ function section(panels:Panel[],post=0x737c7b,pitch=3,bend=0,foot=.28){
       }
       points.push([.045,end,.54])
       strips.push(['steel',color,points])
+    }else if(face==='slab'){
+      // Plain concrete between ribs, with a thin coping.
+      strips.push(['cement',color,[[.1,bottom,.55],[-.06,bottom,.62],[-.06,end-.1,1],[-.14,end-.1,.8],[-.14,end,1.1],[.14,end,1.1],[.14,bottom,.6]]])
     }else if(face==='mesh'){
       for(let y=bottom;y<end;y+=.13)strips.push(['steel',color,[[lean(y),y,.64],[lean(y+.021),y+.021,1]]])
       ribs.push([bottom,end,lean(bottom),lean(end)])
@@ -82,9 +85,9 @@ function withConduits(profile:ReturnType<typeof section>,bottom:number){
   }
   return profile
 }
-function curved(paint:number,glass:number,vertical=false){
+function curved(paint:number,glass:number,vertical=false,post=vertical?0x4a5966:0x596869){
   return section([[2.1,paint,vertical?'vertical':undefined],[3.19,glass,'glass'],
-    [4.25,glass,'glass']],vertical?0x4a5966:0x596869,2,.32)
+    [4.25,glass,'glass']],post,2,.32)
 }
 export const sections={
   bronze:withConduits(section([[3.66,0x958476,'vertical']],0xc1b7a9,2.5),.53),
@@ -119,7 +122,11 @@ export const sections={
   jamsillaru:withConduits(section([[4.17,0xc8cdcc,'corrugated']],0x9ca4a6,2),.72),
   teal:curved(0xc1c2bc,0x43bbbb),
   ivory:curved(0xd6d6c9,0xb9b5a0,true),
-  blue:curved(0xd6d6c9,0x8da8b7,true),
+  blue:curved(0xe2e2dc,0xa9bbc0,true,0x868b8a),
+  // Seongsu branch viaduct: a low parapet and higher ribbed panels.
+  parapet:section([[1.3,0xa39a8d,'slab']],0x958c80,5),
+  precast:section([[1.98,0xc2beb6,'slab']],0x9d998f,2.5),
+  louver:section([[2.3,0x8b9084]],0x7b7f75,2.5),
   low:section([[1.75,0xc8cac4]],0x949894,2),
   lowSand:section([[1.76,0x9e9489,'vertical']],0x766d64,2),
   upright:section([[1.68,0x9eb9bf,'glass'],[2.86,0x9eb9bf,'glass'],[4,0x9eb9bf,'glass']],0x838c8e,2,0,.61),
@@ -139,6 +146,9 @@ export const sections={
   meadow:section([[1.74,0x97bf78,'vertical'],[2.65,0xabc3b7,'glass'],[3.56,0xabc3b7,'glass'],[3.87,0x9abd76]],0x658069,2.5),
   mosaic:section([[1.64,0x85aa70],[2.51,0xc9c7a4],[4.15,0x8fbfc5]],0x50585b,2),
   mesh:section([[2.3,0x899192,'mesh']],0x666f72,2.5),
+  // Between Guro and Sindorim: green panels in pale frames above the shrubs.
+  greenPanel:section([[1.05,0xb7b9b1],[3.62,0x2f8a67,'vertical']],0xdfe2dc,2.5),
+  blockWall:section([[2.08,0xa9a69c]],0x8f8c83,4,0,.1),
   greenMesh:section([[2.3,0x588369,'mesh']],0x466750,2.5)
 }
 type Style=keyof typeof sections

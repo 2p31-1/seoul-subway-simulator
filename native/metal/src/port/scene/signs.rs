@@ -7,6 +7,7 @@ use super::korean_signs::{
     address, among, hue, is_korail, korean_signs, poster, same, sign_operator, station_font, Agency, KoreanSigns, NAMWIRYE_READING,
 };
 use super::nine_signs::{nine_signs, IslandSigns, NineSigns};
+use super::platform_finish::second_phase;
 use super::sign_readings::{reading, readings};
 use super::station_plaques::{airport_diagram, column_plaque, spread, station_plaque, Panel};
 use super::stop_guide::{stop_display, stop_guide_state, stop_plate, StopGuideState};
@@ -576,21 +577,26 @@ impl Art {
         if line.code == "Ke" {
             return airport_diagram(p, &line.stops, self.code());
         }
+        // Second-phase boards are plain white enamel without a dark header.
+        let plain = second_phase(&line.code, self.code());
+        let head = |color: Ink| if plain { INK } else { color };
         p.set_fill_style(hex(0xeef1ed));
         p.fill_rect(0., 0., 2048., 512.);
-        p.set_fill_style(DARK);
-        p.fill_rect(0., 0., 2048., 88.);
+        if !plain {
+            p.set_fill_style(DARK);
+            p.fill_rect(0., 0., 2048., 88.);
+        }
         disc(p, self.color, 63., 44., 36., &line.code);
-        self.text(p, route.name, 116., 42., 43., css("#fff"), 430., LEFT);
+        self.text(p, route.name, 116., 42., 43., head(css("#fff")), 430., LEFT);
         p.set_fill_style(hex(0xc04834));
         p.begin_path();
         p.round_rect(534., 21., 119., 47., 6.);
         p.fill();
         self.text(p, "현재역", 594., 45., 29., WHITE, 97., BOLD);
-        self.text(p, &st.stop.name, 674., 45., 38., WHITE, 194., LEFT);
+        self.text(p, &st.stop.name, 674., 45., 38., head(WHITE), 194., LEFT);
         let Agency { ko, .. } = sign_operator(line, self.code(), st.outside);
-        self.text(p, ko, 1058., 42., 35., hex(0xf4f7f5), 284., BOLD);
-        self.text(p, route.en, 2009., 46., 33., css("#fff"), 552., Type { align: Align::Right, weight: 600, latin: true });
+        self.text(p, ko, 1058., 42., 35., head(hex(0xf4f7f5)), 284., BOLD);
+        self.text(p, route.en, 2009., 46., 33., head(css("#fff")), 552., Type { align: Align::Right, weight: 600, latin: true });
         let mut order: Vec<&Platform> = self.course.stations.iter().collect();
         if self.toward == 1. {
             order.reverse();
@@ -887,7 +893,7 @@ impl Maker<'_> {
         let cut = match id {
             "warning" | "lift-name" | "arrival-sticker" => true,
             "stop" => code == "P144-1",
-            "exterior" => art.line.code == "K7" && code == "728",
+            "exterior" => art.line.code == "K7" && code == "728" || art.line.code == "Kk",
             "name" | "reverse" => window || art.line.code == "K2" && code == "237",
             _ => false,
         };
@@ -1099,7 +1105,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         m.make("exterior", (1280, 256), PLAIN, Art::gaehwa_face)
     } else if noryangjin {
         m.make("exterior", (1280, 168), PLAIN, Art::noryangjin_face)
-    } else if (kh || jayang) && st.outside {
+    } else if (kh || route == "Kk" && code != "Y110" || jayang) && st.outside {
         m.make("exterior", (1280, 256), PLAIN, |a, p| a.ko.station_face(p))
     } else {
         name
