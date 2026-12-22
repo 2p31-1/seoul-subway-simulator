@@ -540,30 +540,28 @@ function pillBoard(stop:Stop,width:number,px:number,hue:string,from:number,to:nu
   }}
 }
 
-// First-phase stations of Lines 1 to 4 share a round-ended plaque on a band
-// in the line colour. Mullae, Hangnyeoul and Sookmyung photographs are
-// linked in docs/seoul-underground-platforms.md. The Gwacheon Line has no band.
-const metroTone:Record<string,string>={K1:'#2b4a8f',K2:'#12763f',K3:'#dd6b2c',K4:'#3585bd'}
+// First-phase stations of Lines 1 and 2 share a round-ended plaque on a band
+// in the line colour. Photographs are linked in
+// docs/seoul-underground-platforms.md. Lines 3 and 4 use line-plaques.ts.
+const metroTone:Record<string,string>={K1:'#2b4a8f',K2:'#12763f'}
 function metroCapsule(route:string,stop:Stop):Panel|undefined{
   const n=Number(stop.code.split('-')[0]),tone=metroTone[route.slice(0,2)]
-  if(!tone||stop.code==='222'||route.startsWith('K1')&&!(n>124&&n<132)||route==='K3'&&(n<319||n>349)||route==='K4'&&(n<409||n>442))return
-  const banded=!(route==='K4'&&n>433),w=banded?2048:1024
-  return {width:banded?4.16:2.08,height:.52,px:w,py:256,
-    bands:banded?[[2.49,.18,parseInt(tone.slice(1),16)]]:[],enamel:true,
+  if(!tone||stop.code==='222'||route.startsWith('K1')&&!(n>124&&n<132))return
+  const w=2048
+  return {width:4.16,height:.52,px:w,py:256,
+    bands:[[2.49,.18,parseInt(tone.slice(1),16)]],enamel:true,
     paint(p,side,prev,next){
-      if(banded){
-        p.fillStyle=tone;p.fillRect(0,84,w,88)
-        for(const [station,o] of [[prev,-side],[next,side]] as const){
-          if(!station)continue
-          const x=1024+o*791
-          pill(p,x-160,100,56,56,28,white)
-          text(p,station.code,x-132,128,26,48,tone)
-          text(p,station.name,x-34,128,45,113,white)
-          text(p,station.en,x+97,111,26,123,white)
-          text(p,readings[station.name]??'',x+97,147,18,126,white)
-        }
-        if(next)arrow(p,1024+side*567,128,side,51,white)
+      p.fillStyle=tone;p.fillRect(0,84,w,88)
+      for(const [station,o] of [[prev,-side],[next,side]] as const){
+        if(!station)continue
+        const x=1024+o*791
+        pill(p,x-160,100,56,56,28,white)
+        text(p,station.code,x-132,128,26,48,tone)
+        text(p,station.name,x-34,128,45,113,white)
+        text(p,station.en,x+97,111,26,123,white)
+        text(p,readings[station.name]??'',x+97,147,18,126,white)
       }
+      if(next)arrow(p,1024+side*567,128,side,51,white)
       p.save();p.translate((w-1024)/2,0)
       pill(p,0,0,1024,256,128,tone)
       pill(p,23,22,978,212,106,'#efefef')
