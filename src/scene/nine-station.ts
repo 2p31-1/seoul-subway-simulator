@@ -324,15 +324,20 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
       const parts=cutAt(d,access)?[[left+.05,hole],[end,right-.05]]:[[left+.05,right-.05]]
       for(const [l,r] of parts)if(r-l>.1)b.box('paint',d,(l+r)/2,roof-.009,r-l,.011,.014,0x8f9092)
     }
+    const transverse=(d:number,x:number)=>{
+      b.box('steel',d,x,roof-.029,1.39,.048,.224,0x868789)
+      for(const o of [-1,1])b.box('strip',d+o*.052,x,roof-.064,1.31,.032,.042,0xfffef9)
+    }
     if(cross&&!third){
       // Transverse pairs over the aisle, clear of the column line
       // and the smaller door lights. Later phases retain square panels.
-      for(const d of pitches(3,1.5))for(const x of island?[left+2.24,right-2.24]:[at(2.44)]){
-        if(inHall(d,.7)||cutAt(d,x,.72))continue
-        b.box('steel',d,x,roof-.029,1.39,.048,.224,0x868789)
-        for(const o of [-1,1])b.box('strip',d+o*.052,x,roof-.064,1.31,.032,.042,0xfffef9)
-      }
+      for(const d of pitches(3,1.5))for(const x of island?[left+2.24,right-2.24]:[at(2.44)])
+        if(!inHall(d,.7)&&!cutAt(d,x,.72))transverse(d,x)
     }else if(!third){
+      // The light box stops at the flights of Sinbanpo and the aisle beside
+      // them has transverse pairs instead: photos 4654 and 30203.
+      if(code===922)for(const d of pitches(3,1.5))
+        if(cuts.some(([p,q])=>d>p&&d<q)&&!cutAt(d,at(2.44),.72))transverse(d,at(2.44))
       const r=first?.52:.45
       const lit=past(hall?spans:[[a,z]],lightX)
       for(const [from,to] of lit)

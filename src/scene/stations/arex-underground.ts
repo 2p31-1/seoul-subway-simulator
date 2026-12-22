@@ -10,7 +10,7 @@ export const arexUnderground:Record<string,Fit>={
     lights:[[2.7,'cross',3.6]],wells:14,columns:{r:1.12,pitch:8.4,color:0xd6d7d5}},
   // Gongdeok: walls of dark and light stone strips, ribbed white columns.
   A02:{floor:0x706c64,wall:0xa3a5a4,second:0x5a5d60,panel:[.62,3.4],skirt:.1,roof:3.35,ceiling:0xbdbebc,lining:steel,row:true,pads:true,
-    lights:[[2.3,'panel',2.7],[-1.2,'panel',5.4]],wells:16,columns:{r:.72,pitch:9.6,color:0xdcdddb,u:3.9},cubes:true},
+    lights:[[1.75,'along',3],[3,'along',3],[-1.2,'along',5.4]],wells:16,columns:{r:.72,pitch:9.6,color:0xdcdddb,u:3.9},cubes:true},
   // Hongik Univ.: grey stone from wall to floor, crosswise tube pairs.
   A03:{floor:0x837c72,wall:0x64676a,panel:[1.8,.9],bond:true,joint:0x424547,skirt:.1,roof:3.3,ceiling:0xb7b6b3,lining:steel,row:true,pads:true,
     lights:[[2.35,'cross',2.4],[-1.3,'cross',4.8]],wells:16},
