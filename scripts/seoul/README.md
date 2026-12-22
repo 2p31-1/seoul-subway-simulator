@@ -136,7 +136,7 @@ node scripts/seoul/audit-ocs.mjs
 node scripts/seoul/audit-road-grade.mjs
 ```
 
-각 명령은 계통과 방향별로 JSON 행을 출력합니다. `audit-tunnel-cover`는 땅 위로 나온 터널 지붕을 4 m마다 찾고, 흙이나 콘크리트로 덮인 길이(`covered`), 산악 갱구의 둑이 덮는 길이(`mountain`), 그대로 드러난 길이(`exposed`)를 표준 오류로 냅니다. 곡선 검사는 곡률 변화량, 급하게 꺾이는 길이, 짧은 S자 수와 최소 반경을 맞춤 전후로 비교합니다. `--base <다른 작업 폴더>`는 이전 판과 견주고 `--spots`는 손볼 곳을 나열합니다. 방법과 결과는 [평면선형 문서](../../docs/seoul-alignment.md)에 있습니다. 구조 검사는 지정한 고가와 교량의 상판, 받침, 방음벽 등 연결점을, 가선 검사는 접촉선과 집전판 위치를 비교합니다. `audit-envelope`는 장면이 실제로 내보내는 도형을 재서, 열차가 지나는 공간에 들어온 구조물(`hit`), 레일의 틈(`gap`)과 어긋남(`step`), 90 m 넘게 3.5 m보다 가까운 두 선로(`close`), 분기기 없이 나타나거나 사라지는 선로(`jump`), 노반 없는 레일(`bare`)을 구간별로 한 줄씩 냅니다. `--services`는 급행과 분기 계통까지, `--stations`는 승강장 구조물, `--yards`는 본선에 붙는 측선을 더합니다. `audit-loose-ends`는 다른 선로에 닿지 않고 끝나는 측선을 찾습니다. `audit-turnouts`는 그려진 레일에서 찾은 분기기와 음향이 쓰는 분기기 목록을 비교합니다. 성수 동쪽 구내의 건넘선은 레일을 다른 방법으로 그려 `not drawn`으로 나옵니다. 도로는 지상 선로 근처의 경사율(%), 동일한 노드의 높이 차와 도로 중심의 지표면 침범을 셉니다. 철로의 구배 단위는 ‰입니다. 서로 다른 운행 조건에서 같은 구간을 여러 번 검사할 수 있습니다.
+각 명령은 계통과 방향별로 JSON 행을 출력합니다. `audit-tunnel-cover`는 땅 위로 나온 터널 지붕을 4 m마다 찾고, 흙이나 콘크리트로 덮인 길이(`covered`), 산악 갱구의 둑이 덮는 길이(`mountain`), 그대로 드러난 길이(`exposed`)를 표준 오류로 냅니다. 곡선 검사는 곡률 변화량, 급하게 꺾이는 길이, 짧은 S자 수와 최소 반경을 맞춤 전후로 비교합니다. `--base <다른 작업 폴더>`는 이전 판과 견주고 `--spots`는 손볼 곳을 나열합니다. 방법과 결과는 [평면선형 문서](../../docs/seoul-alignment.md)에 있습니다. 구조 검사는 지정한 고가와 교량의 상판, 받침, 방음벽 등 연결점을, 가선 검사는 접촉선과 집전판 위치를 비교합니다. `audit-envelope`는 장면이 실제로 내보내는 도형을 재서, 열차가 지나는 공간에 들어온 구조물(`hit`), 레일의 틈(`gap`)과 어긋남(`step`), 90 m 넘게 3.5 m보다 가까운 두 선로(`close`), 분기기 없이 나타나거나 사라지는 선로(`jump`), 노반 없는 레일(`bare`)을 구간별로 한 줄씩 냅니다. `--services`는 급행과 분기 계통까지, `--stations`는 승강장 구조물, `--yards`는 본선에 붙는 측선을 더합니다. `--near K118,K120`은 그 역과 앞뒤 900 m만 검사합니다. `audit-loose-ends`는 다른 선로에 닿지 않고 끝나는 측선을 찾습니다. `audit-turnouts`는 그려진 레일에서 찾은 분기기와 음향이 쓰는 분기기 목록을 비교합니다. 성수 동쪽 구내의 건넘선은 레일을 다른 방법으로 그려 `not drawn`으로 나옵니다. 도로는 지상 선로 근처의 경사율(%), 동일한 노드의 높이 차와 도로 중심의 지표면 침범을 셉니다. 철로의 구배 단위는 ‰입니다. 서로 다른 운행 조건에서 같은 구간을 여러 번 검사할 수 있습니다.
 
 ## 주야간 비교
 
@@ -198,6 +198,12 @@ python scripts/seoul/audit-voids.py --check-map .cache/voids.json --samples 20
 node scripts/seoul/audit-woodland.mjs --before > .cache/gaps.jsonl
 python scripts/seoul/woodland.py .cache/korea.osm.pbf .cache/gaps.jsonl public/data/seoul-woodland.bin
 node scripts/seoul/audit-woodland.mjs > .cache/remaining.jsonl
+```
+
+지붕이 다닥다닥 붙은 주택가는 3 m 해상도의 건물 지도에서 한 덩어리로 보여 `audit-voids.py`가 건물 자리를 정하지 못합니다. `roof-lots.py`는 이런 곳에 OSM 길을 따라 필지를 늘어놓고, 바닥의 72% 이상이 건물로 표시된 자리만 남깁니다. 농지, 물, 공원, 주차장, 공사장, 선로와 도로를 피하는 검사는 `audit-voids.py`와 같습니다. 집의 크기와 배치는 추정이며 실제 필지가 아닙니다. `audit-voids.py --write`가 자료를 새로 쓰므로 그 뒤에 실행합니다.
+
+```sh
+python scripts/seoul/roof-lots.py Kc KcS Kf KfG Kj --write
 ```
 
 ## 강과 원경, 드론과 자유 시점
