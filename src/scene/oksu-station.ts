@@ -2,7 +2,7 @@ import {platformDetails} from './platform-details.ts'
 import {stationSurvey} from './station-survey.ts'
 import {BoxGeometry,CylinderGeometry,DataTexture,LinearFilter,LinearMipmapLinearFilter,MeshStandardMaterial,Object3D,RepeatWrapping,SRGBColorSpace} from 'three'
 import type {Course,Platform} from '../course.ts'
-import {underpassSteps} from './platform-access.ts'
+import {apronHoles,underpassEnd,underpassSteps} from './platform-access.ts'
 import {smoothstep} from '../lines.ts'
 import {HALF,PI,type Batch,type ProfilePoint} from './geometry.ts'
 import type {signs} from './signs.ts'
@@ -70,7 +70,16 @@ export function oksuStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels,f:n
   const ridge=rise+shoulder
   const deck=metro?-1.45:-1.73
   const slab:ProfilePoint[]=[[mid-out,deck],[mid-out,-.39],[mid+out,-.39],[mid+out,deck],[mid-out,deck]]
-  b.sweep('cement',a,z,slab,0x888780,2)
+  if(metro){
+    // Keep the openings of the steps clear through the slab.
+    b.sweep('cement',a,st.d-7,slab,0x888780,2)
+    b.sweep('cement',st.d+7,z,slab,0x888780,2)
+    let from=mid-out
+    for(const [l,r] of [...apronHoles(aprons),[mid+out,mid+out]]){
+      b.sweep('cement',st.d-7,st.d+7,[[from,deck],[from,-.39],[l,-.39],[l,deck],[from,deck]],0x888780,2)
+      from=r
+    }
+  }else b.sweep('cement',a,z,slab,0x888780,2)
   const bays=metro?60:44
   const arc=(i:number,shrink=0):Point=>{
     const r=i*PI/16
@@ -357,6 +366,7 @@ function waitingRoom(b:Batch,st:Platform,wall:number,s:number,f:number,labels:La
 function downstairs(b:Batch,st:Platform,x:number,f:number,labels:Labels){
   const d=st.d
   underpassSteps(b,d,x,f)
+  underpassEnd(b,d,x,f,false)
   b.box('bumps',d-7.24,x,f+.011,2.14,.025,.37)
   for(const s of sides){
     const q=x+s*1.09

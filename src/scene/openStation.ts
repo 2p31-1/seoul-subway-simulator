@@ -6,7 +6,7 @@ import {doorFinish} from './platform-finish.ts'
 import {stationSurvey} from './station-survey.ts'
 import {jayangStation} from './jayang.ts'
 import {indicatorDistance} from './stop-guide.ts'
-import {underpassSteps} from './platform-access.ts'
+import {apronHoles,underDeck,underpassEnd,underpassSteps} from './platform-access.ts'
 import {konkuk,konkukAccess,konkukHall,konkukRoof,konkukSide,konkukDoors} from './konkuk.ts'
 import {oksuStation} from './oksu-station.ts'
 import {gyeongwonAccess,gyeongwonHall,gyeongwonStation} from './gyeongwon-station.ts'
@@ -670,7 +670,8 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   }
   if(university)konkukHall(b,st,lo,hi,f)
   else if(!(b.course.line.code==='K1'&&st.layout==='twin'))
-    b.sweep('cement',a,z,[[lo,-1.36],[lo,-.42],[hi,-.42],[hi,-1.36]],0x767771,2.2)
+    if(belowConcourse(st))underDeck(b,platformAccess(b.course,st),a,z,lo,hi,apronHoles(aprons),0x767771)
+    else b.sweep('cement',a,z,[[lo,-1.36],[lo,-.42],[hi,-.42],[hi,-1.36]],0x767771,2.2)
   if(!hub&&!labels.korail&&!campus&&!university)for(const x of [lo,hi]){
     const s=x===lo?-1:1
     b.sweep('cement',a,z,[[x-s*.18,-.42],[x-s*.18,.92],[x,.92],[x,-1.32]],0xb1afa9,1.78)
@@ -734,6 +735,7 @@ function sindapGarden(b:Batch,st:Platform,x:number,s:number,f:number){
 function stairs(b:Batch,st:Platform,x:number,f:number,labels:Signs,hub:boolean,roof:number,d:number){
   if(belowConcourse(st)){
     underpassSteps(b,d,x,f)
+    underpassEnd(b,d,x,f,greenSheds.has(st.stop.name))
     b.box('bumps',d-7.32,x,f+.013,2.18,.025,.4)
     for(const s of [-1,1]){
       const q=x+s*1.09

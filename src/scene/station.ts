@@ -14,7 +14,7 @@ import type {Surfaces} from './materials.ts'
 import {signs} from './signs.ts'
 import {fitStopGuide} from './stop-guide.ts'
 import {chains,spareCars} from './spare-cars.ts'
-import {PlatformBatch} from './platform-access.ts'
+import {PlatformBatch,apronHoles} from './platform-access.ts'
 import {konkuk,konkukAccess} from './konkuk.ts'
 import {singleBoard} from './platform-screens.ts'
 import {openStation,stationDoors,belowConcourse,noryangjinAprons,type Apron} from './openStation.ts'
@@ -294,7 +294,17 @@ export class Station {
       const detail=side>0&&st.siding!=='outer'?platformDetails(this.c.line.code,st.stop.code,0):
         this.details[(left+right)/2>this.platformAxis?1:0]
       const base=this.gyeongin?-.59:-.39
-      if(!suspended)b.sweep('cement',a,z,[[left,base,.17],[left,.37,.38],[left+.135,f-.15,.54],[right-.135,f-.15,.54],[right,.37,.38],[right,base,.17]],0xa4a39d,2)
+      const open=this.outdoor&&belowConcourse(st),mid=(left+right)/2
+      if(!suspended){
+        const body=(start:number,end:number)=>b.sweep('cement',start,end,[[left,base,.17],[left,.37,.38],[left+.135,f-.15,.54],[right-.135,f-.15,.54],[right,.37,.38],[right,base,.17]],0xa4a39d,2)
+        if(open){
+          // The steps go down through the body of the platform.
+          const d=platformAccess(this.c,st)
+          body(a,d-7);body(d+7,z)
+          b.sweep('cement',d-7,d+7,[[left,base,.17],[left,.37,.38],[left+.135,f-.15,.54],[mid-1.08,f-.15,.54]],0xa4a39d,2)
+          b.sweep('cement',d-7,d+7,[[mid+1.08,f-.15,.54],[right-.135,f-.15,.54],[right,.37,.38],[right,base,.17]],0xa4a39d,2)
+        }else body(a,z)
+      }
       const floor=(start:number,end:number,l:number,r:number)=>{
         // Carry the opening through the full depth of the suspended slab.
         if(suspended)b.sweep('cement',start,end,[[l,f-.15],[l,-1.36],[r,-1.36],[r,f-.15],[l,f-.15]],0xa4a39d,2)
@@ -305,8 +315,7 @@ export class Station {
         const repeat=dangsan?((right-left)/2+1.08)*4/13:this.finish?finishPitch.paving:2.12
         b.sweep(dangsan?'dangsan-floor':this.finish?this.outdoor?'paving-open':'paving':'granite',start,end,[[l,f-.16,.55],[l,f],[l+.31*scale,f,.9],[l+1.05*scale,f,1.28],[(l+r)/2,f,1.1],[r-.45*scale,f],[r,f],[r,f-.16,.38]],detail.floor??this.survey.floor??0xffffff,repeat,1.55,undefined,floorLight)
       }
-      if(this.outdoor&&belowConcourse(st)){
-        const mid=(left+right)/2
+      if(open){
         let start=a
         for(const d of suspended??[platformAccess(this.c,st)]){
           floor(start,d-7,left,right)
@@ -338,7 +347,14 @@ export class Station {
         b.sweep('base',a,z,[[strip-.034,f+.005],[strip+.034,f+.005]],0xe3e1d6)
         b.sweep('steel',a,z,[[x+s*.01,.72],[x+s*.01,.77]],0xb3bcc5)
         const shine=university?(right-left)/2-1.08:2.48
-        b.sweep('reflection',a,z,[[x-s*1.27,f+.022],[x-s*shine,f+.022]],0xe2ebff,1)
+        const gleam=(start:number,end:number,reach:number)=>{
+          if(reach>1.3)b.sweep('reflection',start,end,[[x-s*1.27,f+.022],[x-s*reach,f+.022]],0xe2ebff,1)
+        }
+        if(open&&!suspended){
+          // No sheen in the air over the steps.
+          const d=platformAccess(this.c,st)
+          gleam(a,d-7,shine);gleam(d-7,d+7,Math.min(shine,(right-left)/2-1.08));gleam(d+7,z,shine)
+        }else gleam(a,z,shine)
         for(let d=a+.3;d<z-.3;d+=.75){
           b.box('rubber',d,x-s*.13,f+.012,.18,.012,.055,0x292f31)
         }
@@ -373,7 +389,15 @@ export class Station {
     }else if(suspended){
       b.sweep('bed',a,z,[[-e,-.41],[gap+e,-.41]],0x4f4e4c,2.8)
       b.sweep('cement',a,z,[[-e,-1.36],[-e,-.42],[gap+e,-.42],[gap+e,-1.36]],0x767771,2.2)
-    }else b.sweep('bed',a,z,[[wall,-.41],[farWall,-.41]],0x4f4e4c,2.8)
+    }else{
+      const bed=(start:number,end:number,l:number,r:number)=>b.sweep('bed',start,end,[[l,-.41],[r,-.41]],0x4f4e4c,2.8)
+      if(this.outdoor&&belowConcourse(st)){
+        const d=platformAccess(this.c,st)
+        bed(a,d-7,wall,farWall);bed(d+7,z,wall,farWall)
+        let from=wall
+        for(const [l,r] of [...apronHoles(this.aprons),[farWall,farWall]]){if(l>from+.01)bed(d-7,d+7,from,l);from=r}
+      }else bed(a,z,wall,farWall)
+    }
     if(this.outdoor||this.gayang)return
     if(this.nine)return nineStation(b,st,this.aprons,this.labels,a,z,f,y,wall,farWall,(d,x,s)=>this.bench(d,x,s))
     const ginza=st.stop.code==='G09',kyobashi=st.stop.code==='G10'

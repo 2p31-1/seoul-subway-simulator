@@ -1,5 +1,7 @@
 import type {Course,Platform} from '../course.ts'
 import {Batch} from './geometry.ts'
+import {belowConcourse} from './openStation.ts'
+import {sidingAt} from './way.ts'
 
 // Absolute chainage, c.place lateral coordinates, rail-relative floor heights.
 // A level connection (steps === 0) leads into a concourse or an exit passage.
@@ -26,6 +28,65 @@ export function underpassSteps(b:Batch,d:number,x:number,f:number,dir=1){
   }
   b.box('rubber',d+dir*6.65,x,f-underpassDrop-.066,2.14,.132,.7,0x313339)
   for(const side of [-1,1])b.box('cement',d,x+side*1.08,f-3,.052,6,14,0xa9adab)
+}
+
+// The cut face of the platform and deck above the foot of the steps. Without
+// a ticket hall below, a short tiled passage turns away out of sight.
+const passageRun=2.65
+export function underpassEnd(b:Batch,d:number,x:number,f:number,hall:boolean){
+  const foot=f-underpassDrop,head=foot+2.5,end=d+7
+  b.box('cement',end+.05,x,(f-.15+head)/2,2.21,f-.15-head,.1,0xa9adab)
+  if(hall)return
+  const run=passageRun-.05,mid=end+run/2
+  b.box('granite',mid,x,foot-.066,2.2,.132,run,0xb7b7b2)
+  b.box('base',mid,x,head+.06,2.2,.12,run,0xd8d8d2)
+  b.box('lamp',mid,x,head-.02,.16,.04,1.8,0xf6f3e8)
+  b.box('base',end+run,x,(foot+head)/2,2.2,head-foot,.1,0xd5d3ca)
+  for(const side of [-1,1])b.box('base',mid,x+side*1.1,(foot+head)/2,.06,head-foot,run,0xd5d3ca)
+}
+
+// Half widths of the stairwell, towards the track and towards the wall.
+export const stairwell=(_c:Course,_st:Platform)=>({inner:1.08,outer:1.08})
+
+// Lateral spans of the openings for the steps down to a ticket hall or a
+// street passage, from the middle of the outermost tracks. `gap` is the
+// distance between those tracks.
+export function stairHoles(c:Course,st:Platform,gap:number):[number,number][]{
+  if(!belowConcourse(st))return []
+  // Each of a pair of islands lies halfway between its own two tracks.
+  const mid=st.siding==='outer'||st.siding==='inner'?(gap-Math.abs(sidingAt(c,st.d)))/2:
+    gap/2+st.edge+Math.max(4.1,Math.min(st.width||5.3,7.7))/2
+  const {inner,outer}=stairwell(c,st)
+  return [[-mid-outer,-mid+inner],[mid-inner,mid+outer]]
+}
+
+// The same openings from the platforms themselves, in station coordinates.
+export const apronHoles=(aprons:readonly {left:number,right:number}[]):[number,number][]=>
+  aprons.map(({left,right}):[number,number]=>[(left+right)/2-1.08,(left+right)/2+1.08]).sort((p,q)=>p[0]-q[0])
+
+// A solid ticket hall under the platforms, with a shaft left for each flight
+// and for the passage at its foot. Wells are sorted across the line.
+export function aroundWells(b:Batch,wells:readonly (readonly [number,number])[],access:number,key:string,d:number,x:number,y:number,w:number,h:number,l:number,color:number){
+  const a=d-l/2,z=d+l/2,left=x-w/2,right=x+w/2
+  const lo=Math.max(a,access-7),hi=Math.min(z,access+7+passageRun)
+  const cut=wells.filter(([p,q])=>q>left&&p<right)
+  if(hi<=lo||!cut.length){b.box(key,d,x,y,w,h,l,color);return}
+  const part=(u:number,v:number,p:number,q:number)=>{
+    if(v-u>.01&&q-p>.01)b.box(key,(u+v)/2,(p+q)/2,y,q-p,h,v-u,color)
+  }
+  part(a,lo,left,right);part(hi,z,left,right)
+  let from=left
+  for(const [p,q] of cut){part(lo,hi,from,p);from=Math.max(from,q)}
+  part(lo,hi,from,right)
+}
+
+// Structural deck under both platforms and the tracks. The holes keep the 14 m
+// opening of the steps free through its full depth.
+export function underDeck(b:Batch,d:number,a:number,z:number,lo:number,hi:number,holes:readonly (readonly [number,number])[],color:number){
+  const strip=(u:number,v:number,l:number,r:number)=>b.sweep('cement',u,v,[[l,-1.36],[l,-.42],[r,-.42],[r,-1.36]],color,2.2)
+  strip(a,d-7,lo,hi);strip(d+7,z,lo,hi)
+  let edge=lo
+  for(const [l,r] of [...holes,[hi,hi] as const]){if(l>edge+.01)strip(d-7,d+7,edge,l);edge=r}
 }
 
 // Capture the same treads used by the station meshes, before Batch converts
