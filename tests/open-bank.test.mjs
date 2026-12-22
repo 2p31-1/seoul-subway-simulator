@@ -42,6 +42,17 @@ test('the cutting towards Hwajeong has pale concrete walls on both sides',()=>{
     assert.ok(!k.some(([,color])=>color===0x958d82))
   }
 })
+test('line 3 runs above the fields before the cutting towards Hwajeong and after the one from it',()=>{
+  for(const dir of [1,-1]){
+    const c=course(dir),h=d=>c.frame(d).y-c.surfaceLevel(d)
+    const from=near(c,'314'),to=near(c,'315')
+    for(const u of [300,500,700,900,1000])assert.ok(h(from+dir*u)>1,dir+' '+u)
+    assert.ok(h(from+dir*1200)<0)
+    for(const u of [1450,1550])assert.ok(h(to+dir*u)>.8,dir+' '+u)
+    // The points join the station levels without a step.
+    for(let d=Math.min(from,to)-50;d<Math.max(from,to)+50;d+=2)assert.ok(Math.abs(c.surfaceLevel(d+2)-c.surfaceLevel(d))<.2)
+  }
+})
 test('between Banwol and Sangnoksu only the listed cells lose the parapet',()=>{
   for(const dir of [1,-1]){
     const c=course(dir,'K4'),[p,q]=[near(c,'447'),near(c,'448')]

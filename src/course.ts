@@ -13,7 +13,9 @@ export type Platform = TrackStop & {stop:Stop; index:number; half:number; outsid
 export type HanCrossing = {north:number;south:number;yongsan:number;noryangjin:number;road:'main'|'local'|'express'}
 export type Track = {sections?:import('./seoul/track-spacing.ts').RunningSection[];han?:HanCrossing;service?:import('./seoul/service.ts').Service;opposite?:Dir;changeAt?:number;path:Point[];stops:TrackStop[];zones:[distance:number,tunnel:0|1,kmh:number][];profile:[d:number,altitude:number,half:number][];water?:[number,number][];
   /** Ground along the track, where stations alone do not describe it. */
-  ground?:[d:number,altitude:number][]}
+  ground?:[d:number,altitude:number][];
+  /** Points of the ground between two stations that leave the straight line. */
+  surface?:[d:number,altitude:number][]}
 export type Tracks = Record<string,[Track,Track]>
 export type Frame = {x:number;y:number;z:number;dx:number;dz:number;yaw:number;pitch:number;roll:number}
 export type Profile = {tunnel:boolean;limit:number;curve:number;grade:number}
@@ -254,7 +256,14 @@ export class Course {
       return mix(a[1],b[1],clamp((d-a[0])/(b[0]-a[0]),0,1))
     }
     const a=this.before(d),b=this.stations[a.index+1]
-    return mix(a.ground??0,b.ground??0,clamp((d-a.d)/(b.d-a.d),0,1))
+    // The ground between two stations is a straight line unless the leg
+    // has points of its own.
+    let from=a.d,to=b.d,low=a.ground??0,high=b.ground??0
+    for(const [at,y] of this.track.surface??[]){
+      if(at>from&&at<=d){from=at;low=y}
+      else if(at>d&&at<to){to=at;high=y}
+    }
+    return mix(low,high,clamp((d-from)/(to-from),0,1))
   }
   /** Route distance for the generalised map. */
   chainage(d:number){

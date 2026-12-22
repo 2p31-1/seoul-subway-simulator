@@ -16,12 +16,15 @@ import {applyBooking,type Booking} from './service.ts'
 import levels from './height.json' with {type:'json'}
 import gates from './portals.json' with {type:'json'}
 import dips from './tunnel-dips.json' with {type:'json'}
+import leas from './surface-points.json' with {type:'json'}
 import numbers from './platform-numbers.json' with {type:'json'}
 // [forward, reverse] by service and station code. See docs/seoul-platform-numbers.md.
 const platformNumbers:Record<string,(number|null)[]>=numbers
 const portals:Record<string,number[]>=gates
 // Low points of a tunnel under a valley, from scripts/seoul/tunnel-dips.mjs.
 const valleys:Record<string,number[][]>=dips
+// The ground along a leg that leaves the straight line between its stations.
+const fields:Record<string,number[][]>=leas
 const heights:Record<string,number[]>=levels
 // The Gyeongwon line follows the river bank, including three grade crossings.
 // Estimated rail levels from the surrounding bare terrain and filmed roads.
@@ -234,7 +237,7 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
   // A mountain tunnel on Gyeongchun or Gyeonggang is still a mainline
   // section. Keep the same rolling stock cap and curve advisory as outside.
   const tunnelLimit=/^K[oefh]/.test(line.code)?line.max:Math.min(80,line.max)
-  const zones:Track['zones']=[],profile:Track['profile']=[],water:[number,number][]=[]
+  const zones:Track['zones']=[],profile:Track['profile']=[],water:[number,number][]=[],surface:[number,number][]=[]
   let han:Track['han']
   const outside=labels.map(s=>line.code==='KcS'&&s.name==='가좌'||type==='서울 급행'&&s.name==='서울역'||openAir(line.code.slice(0,2),s.code,s.name))
   const stops:Track['stops']=labels.map(({name},j)=>{
@@ -420,6 +423,9 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     if(next)for(const [u,y] of valleys[[line.code==='K9X'?'K9':line.code,labels[j].code,next.code].join(' ')]??[]){
       profile.push([d+(distances[j+1]-d)*u,y,0])
     }
+    if(next)for(const [u,y] of fields[[line.code,labels[j].code,next.code].join(' ')]??[]){
+      surface.push([d+(distances[j+1]-d)*u,y])
+    }
     const noryangjin=name==='노량진'&&line.code.startsWith('K1')
     const gyeonginFast=noryangjin&&gyeonginRoad
     // OSM 623814229/228, side platforms 1 and 2, approximately 210 × 4.4 m.
@@ -473,7 +479,7 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
   const opposite=/^K[1c-io]/.test(line.code)||fourth&&dir===-1?1:-1
   const crossing=fourth?labels.findIndex(s=>s.name==='남태령'):-1
   const changeAt=fourth?(distances[crossing]+distances[crossing+dir])/2:undefined
-  return {path,stops,zones,profile,water,opposite,changeAt,han,...(land&&{ground:land})}
+  return {path,stops,zones,profile,water,opposite,changeAt,han,...(land&&{ground:land}),...(surface.length&&{surface})}
 }
 const rotate=<T>(list:T[],start:number)=>[...list.slice(start),...list.slice(0,start)]
 function prepare(db:Database,key:string,start:number,dir:Dir,booking?:Booking):Route{
