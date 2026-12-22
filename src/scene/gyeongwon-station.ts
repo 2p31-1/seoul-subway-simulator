@@ -178,7 +178,7 @@ function eungbongRoof(b:Batch,st:Platform){
 // OSM 159603684 wraps the two 848399340/1 islands. The covered Kd
 // platform follows the March 2024 Wikimedia platform view, including the
 // square ceiling grid, silver columns, and blue 3/4 destination blades.
-function wangsimni(b:Batch,st:Platform,f:number,labels:Signs){
+function wangsimni(b:Batch,st:Platform,f:number,labels:Signs,aprons:Apron[]){
   const c=b.course,s=c.dir,at=(t:number)=>st.d+s*t
   const x=(q:number,d=st.d)=>s===1?q:gapAt(c,d)-q
   const a=at(-131),z=at(153)
@@ -228,24 +228,38 @@ function wangsimni(b:Batch,st:Platform,f:number,labels:Signs){
   for(const q of [6.19,mid]){
     const width=q===mid?8.31:8.17
     const center=(d:number)=>x(q,d)
-    b.sweep('base',lo,hi,[[-width/2,5.59],[width/2,5.59]],0x575a5a,1.6,2,center)
-    for(let i=-3;i<=3;i++)b.sweep('paint',lo,hi,[[i*1.29-.06,5.53],[i*1.29+.06,5.53]],0xa6aaa8,1,2,center)
+    // Pale coffers with grey panels hang over the platforms only. Broad ribs
+    // cross every 1.29 m, estimated from the piers in the photographs.
+    b.sweep('base',lo,hi,[[-width/2,5.59,1.5],[width/2,5.59,1.5]],0x6f7579,1.6,2,center)
+    for(const k of [-1,1])b.sweep('base',lo,hi,[[k*width/2,5.5,1.1],[k*width/2,6.2,.7]],0x9aa0a3,1.6,2,center)
+    for(let i=-3;i<=3;i++)b.sweep('paint',lo,hi,[[i*1.29-.2,5.53,1.7],[i*1.29+.2,5.53,1.7]],0xcbd0d2,1,2,center)
     for(let u=-86;u<127;u+=1.29){
       const d=at(u)
-      b.box('paint',d,center(d),5.52,width,.058,.097,0xaaaca7)
+      b.sweep('paint',d-.2,d+.2,[[-width/2,5.525,1.7],[width/2,5.525,1.7]],0xcbd0d2,1,2,center)
     }
     for(let u=-80;u<=114;u+=9){
       const d=at(u)
-      for(const sign of [-1,1])b.box('lamp',d,center(d)+sign*2.67,5.43,.134,.077,7.86,0xe5e7df)
+      if(q===mid)for(const sign of [-1,1])b.box('lamp',d,center(d)+sign*2.67,5.43,.134,.077,7.86,0xe5e7df)
       if(Math.abs(u)<12)continue
-      b.box('base',d,center(d),3.95,1.06,6.26,1.26,0xb9c0c1)
-      for(const y of [1.32,3.63,5.35])b.box('steel',d,center(d),y,1.09,.092,1.29,0x797b7b)
+      // Enamelled panels stand on a granite foot with a dark cap.
+      b.box('base',d,center(d),3.95,1.06,6.26,1.26,0xccd2d5)
+      b.box('base',d,center(d),f+.6,1.12,1.2,1.32,0xaba8a2)
+      b.box('rubber',d,center(d),f+.07,1.14,.14,1.34,0x2b2d2f)
+      b.box('base',d,center(d),f+1.2,1.14,.07,1.34,0x3f4346)
+      for(const y of [2.05,2.95,3.85])b.box('base',d,center(d),f+y,1.064,.012,1.264,0x73787b)
       if(q===mid){
         b.box('base',d+2.6,center(d),f+.48,1.04,.11,2.61,0x977055)
         for(const v of [1.63,3.63])b.box('steel',d+v,center(d),f+.21,.93,.432,.17,steel)
       }
     }
     stair(b,st,x(q),f,s,labels)
+  }
+  // Single dark stones are scattered over the island.
+  const rng=random(116)
+  for(const {left,right} of aprons)for(let u=-84;u<126;u+=2){
+    const d=Math.round((at(u)+(rng()-.5)*1.2)/.4)*.4,k=Math.floor((right-left-3.2)/.4*rng())
+    const q=left-.16+.4*(k+5)
+    b.sweep('base',d+.006,d+.394,[[q+.006,f+.009],[q+.394,f+.009]],0x4b4e51,2.4,.4)
   }
   wangsimniMall(b,st)
 }
@@ -420,7 +434,7 @@ function wangsimniMall(b:Batch,st:Platform){
 }
 
 export function gyeongwonHall(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:number){
-  if(st.stop.code==='K116')return wangsimni(b,st,f,labels)
+  if(st.stop.code==='K116')return wangsimni(b,st,f,labels,aprons)
   const river=st.stop.code==='K115'
   if(river)eungbongRoof(b,st)
   footbridge(b,st,river)

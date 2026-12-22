@@ -34,8 +34,18 @@ type Roof={
   wallPosts?:boolean
   // Raking struts from each column to both edges.
   limbs?:boolean
+  // Height above the platform where the struts leave the column.
+  foot?:number
+  // The column passes from its own colour to the frame colour at the roof.
+  cap?:boolean
+  // Lower part of each column, up to 1.42 m.
+  skirt?:number
+  // Mirror-finished stainless cladding.
+  polished?:boolean
   // Four tubes tied by diagonals replace the single column.
   lattice?:boolean
+  // Four stainless tubes rise from a clad square foot.
+  tubes?:boolean
   // Two rows of columns outside the stair bays.
   pair?:boolean
   // Segments of the profile glazed from end to end.
@@ -66,7 +76,7 @@ const vaulted=(slit:number,ridge:number,eave:number,over:number,power:number)=>(
 // (docs/seoul-station-survey.md). Heights above the rail are estimates made
 // against the 1.65 m doors and the platform width.
 const gyeongchun:Record<string,Roof>={
-  P124:{h:5.35,shape:vaulted(1.25,8.15,5.72,.1,1),rib:'beam',hung:true,rim:0x5a9c82,sky:[5,2.4],wall:5.68,booth:0x2c4f7c},
+  P124:{h:5.35,shape:vaulted(1.25,8.15,5.72,.1,1),rib:'beam',hung:true,rim:0x4fa184,tubes:true,sky:[5,2.4],wall:5.68,booth:0x2c4f7c},
   P125:{h:5.05,shape:barrel(5.1,1.05,.5),rib:'beam',booth:0x9db4b0},
   P126:{h:5.05,shape:bent(5.82,5.16,5.82,.5),rib:'beam',booth:0xa3b9b0},
   P127:{h:5.4,shape:vaulted(.95,8.3,5.74,.12,2.1),rib:'truss',hung:true,wall:5.7},
@@ -74,7 +84,7 @@ const gyeongchun:Record<string,Roof>={
   P130:{h:5,shape:barrel(5.02,1.02,.55),rib:'truss',booth:0x5fa39f},
   P131:{h:4.95,shape:barrel(4.98,1,.55),rib:'beam',booth:0x9fb3b4},
   P132:{h:5.05,shape:bent(5.12,5.62,5.12,.7),rib:'beam',booth:0x8fb0bb,lattice:true},
-  P133:{h:4.98,shape:barrel(5.02,.72,.4),rib:'beam',booth:0x2f5f95},
+  P133:{h:4.98,shape:barrel(5.02,.72,.4),rib:'beam',skirt:0x4f9ea2,booth:0x2f5f95},
   P134:{h:5.3,shape:({near,far,post})=>[[.62,7.12],[near-2.1,7.06],[near,6.86],[(near+post)/2,6.6],[post,6.28],[(far+post)/2,5.92],[far-.35,5.56],[far+.25,5.2],[far+.42,4.86]],rib:'beam',hung:true,booth:0x55b3ae},
   P135:{h:4.95,shape:barrel(5,1.05,.35),rib:'beam',wall:4.98,wallPosts:true},
   P136:{h:5.5,shape:vaulted(1.35,7.75,5.75,.75,2.2),rib:'truss',hung:true,forks:true,booth:0x2f5f95},
@@ -101,41 +111,46 @@ const jungang:Record<string,Roof>={
 // Gyeongui Line from Munsan to Goksan. The Seohae Line calls at the last
 // four and shares their platforms.
 const gyeongui:Record<string,Roof>={
-  K335:{h:5.05,shape:barrel(5.1,1.35,.5),rib:'beam',pair:true,cladding:true},
+  K335:{h:5.05,shape:barrel(5.1,1.35,.5),rib:'beam',pair:true,cap:true,cladding:true},
   K334:{h:5.05,shape:barrel(5.08,.62,.7),rib:'beam',cladding:true},
   K333:{h:5.25,shape:({near,far,post})=>[[near-.7,5.62],[near+1.5,5.54],[post,5.46],[far-1.5,5.54],[far+.7,5.62]],rib:'beam',sky:[0,3.2],tint:0x6fc4b2,cladding:true},
   K331:{h:5.35,shape:({near,far,post})=>[[0,8.05],[near*.42,7.88],[near*.8,7.38],[near+.55,6.5],[post,5.95],[far+.35,5.42]],rib:'beam',hung:true,clear:[1,2,3],screen:0x7f9bb0},
   K330:{h:5.25,shape:bent(6,5.45,6,.7),rib:'beam',limbs:true},
   K329:{h:5.15,shape:bent(5.24,5.86,5.24,.6),rib:'beam'},
   K328:{h:5.05,shape:bent(5.95,5.2,5.95,.6),rib:'beam'},
-  K327:{h:5.05,shape:bent(5.12,5.88,5.12,.6),rib:'truss',sky:[1,4.6],tint:0x2f9f82,cladding:true},
-  K326:{h:4.98,shape:barrel(5.02,1.02,.6),rib:'beam'},
+  K327:{h:5.05,shape:bent(5.12,5.88,5.12,.6),rib:'truss',clear:[2,3],tint:0x23a07c,cladding:true},
+  K326:{h:4.98,shape:barrel(5.02,1.02,.6),rib:'beam',pair:true},
   K325:{h:4.98,shape:barrel(5.02,1.12,.6),rib:'beam',sky:[6,2.8],booth:0x9fb8b4},
   K324:{h:5.1,shape:bent(5.92,5.26,5.92,.6),rib:'beam',booth:0x9cc0ba},
   K323:{h:5.1,shape:bent(5.72,5.24,5.72,.6),rib:'beam'},
   K322:{h:5.05,shape:barrel(5.06,1.2,.6),rib:'beam',pair:true,cladding:true},
   K321:{h:5.1,shape:bent(5.98,5.24,5.98,.6),rib:'beam',sky:[0,2.6],tint:0xe2e3d2},
-  K320:{h:5.1,shape:bent(5.76,5.3,5.76,.6),rib:'beam'},
+  K320:{h:5.1,shape:bent(5.76,5.3,5.76,.6),rib:'beam',cladding:true},
   K319:{h:5.25,shape:bent(5.95,5.5,5.95,.6),rib:'truss',pair:true},
   K318:{h:4.98,shape:barrel(5.04,.72,.6),rib:'beam',cladding:true,booth:0x93a4a8},
-  K317:{h:5.35,shape:bent(5.62,6.05,5.62,.7),rib:'beam',limbs:true,sky:[1,4.2],tint:0x4db4d8,wave:0x35a3d4,booth:0x2a6fae}
+  K317:{h:5.35,shape:bent(5.62,6.05,5.62,.7),rib:'beam',limbs:true,foot:1.35,sky:[1,4.2],tint:0x4db4d8,wave:0x8dd3f4,booth:0x2a6fae},
+  K316:{h:5.05,shape:bent(5.2,5.62,5.2,.7),rib:'beam',limbs:true,cladding:true}
+}
+// The Seoul Station branch leaves Gajwa from a separate surface platform.
+const branch:Record<string,Roof>={
+  K315:{h:4.95,shape:barrel(5,.85,.6),rib:'beam'}
 }
 // Hoegi to Deokso. At Jungnang, Guri and Yangjeong one arch spans all four
 // tracks. The Gyeongchun Line uses the platforms from Hoegi to Mangu.
 const namyangju:Record<string,Roof>={
-  K118:{h:5.05,shape:barrel(5.1,1.2,.6),rib:'beam'},
+  K118:{h:5.05,shape:barrel(5.1,1.2,.6),rib:'beam',pair:true},
   K119:{h:5.35,shape:vaulted(0,8.5,5.45,.1,1.8),rib:'beam',hung:true,clear:[2,3],wall:5.43,wallPosts:true},
   K120:{h:5,shape:barrel(5.05,.95,.6),rib:'beam'},
   K121:{h:4.98,shape:barrel(5.04,.95,.6),rib:'beam'},
-  K122:{h:5.05,shape:bent(5.62,5.22,5.62,.6),rib:'beam',booth:0xb9c6c6},
+  K122:{h:5.05,shape:bent(5.62,5.22,5.62,.6),rib:'beam',polished:true,booth:0xb9c6c6},
   K123:{h:5.3,shape:vaulted(0,8.45,5.42,.1,1.8),rib:'beam',hung:true,clear:[2,3,4],wall:5.4,wallPosts:true},
   K124:{h:5.05,shape:barrel(5.08,1.15,.6),rib:'beam'},
   K125:{h:5.2,shape:vaulted(0,8.2,5.32,.1,1.8),rib:'beam',hung:true,open:4,wall:5.3,wallPosts:true,booth:0x2b4f86},
-  K126:{h:5.1,shape:bent(6.02,5.26,6.02,.6),rib:'beam',clear:[1,4],tint:0x55b394}
+  K126:{h:5.1,shape:bent(6.02,5.26,6.02,.6),rib:'beam',clear:[1,4],tint:0x188a62,cladding:true}
 }
 const shared:Record<string,string>={S07:'K326',S08:'K325',S09:'K324',S10:'K323'}
 export const stationRoof=(route:string,id:string)=>
-  route.startsWith('Kf')?gyeongchun[id]??namyangju[id]:route.startsWith('Kc')?jungang[id]??gyeongui[id]??namyangju[id]:route.startsWith('Ki')?gyeongui[shared[id]]:undefined
+  route.startsWith('Kf')?gyeongchun[id]??namyangju[id]:route==='KcS'&&branch[id]?branch[id]:route.startsWith('Kc')?jungang[id]??gyeongui[id]??namyangju[id]:route.startsWith('Ki')?gyeongui[shared[id]]:undefined
 
 // Shared with the column rows in openStation.
 export const pairOffset=1.96
@@ -173,7 +188,7 @@ export function canopies(b:Batch,st:Platform,aprons:Apron[],a:number,z:number,f:
     const at=(d:number,q:number,y:number)=>b.coord(d,centre(d)+s*q,y)
     const strip=(u:number,v:number,i:number,glass:boolean)=>{
       const top:ProfilePoint[]=[line[i-1],line[i]].map(([q,y])=>[s*q,y] as ProfilePoint)
-      if(glass)return b.sweep(row.tint===undefined?'glass':'dangsan-skylight',u,v,top,row.tint??0xdfe7e4,1,3.2,centre)
+      if(glass)return b.sweep(row.tint===undefined?'glass':'dangsan-skylight',u,v,top,row.tint??0xdfe7e4,1,3.2,centre,row.tint===undefined?undefined:()=>3.4)
       b.sweep('base',u,v,top,skin,2,3.2,centre)
       b.sweep('roof-deck',u,v,top.map(([q,y])=>[q,y-.06] as ProfilePoint),ceiling,.8,3.2,centre,()=>1.5)
     }
@@ -194,6 +209,12 @@ export function canopies(b:Batch,st:Platform,aprons:Apron[],a:number,z:number,f:
       // Rolled edges. The far one carries the rain gutter.
       for(const [q,y] of line[0][0]?[line[0],line[line.length-1]]:[line[line.length-1]])
         b.sweep('paint',u,v,[[s*q-.05,y+.07],[s*q-.05,y-.23],[s*q+.05,y-.23],[s*q+.05,y+.07]],q===line[0][0]?row.rim??survey.fascia??paint:survey.fascia??paint,1,3.2,centre)
+      if(row.rim!==undefined&&line[0][0]){
+        // The opening over the tracks is lined with deep boards and tied
+        // across once per frame.
+        const [q,y]=line[0]
+        b.sweep('paint',u,v,[[s*q-.03,y+.05],[s*q-.03,y-.5],[s*q+.03,y-.5],[s*q+.03,y+.05]],row.rim,1,3.2,centre)
+      }
       if(row.wave!==undefined)for(const [q,y] of [line[0],line[line.length-1]]){
         // Susaek: a light blue board rises and dips along both eaves.
         const count=Math.ceil((v-u)/1.7),step=(v-u)/count,crest=(d:number)=>y+.42+.36*Math.sin((d-a)*2*Math.PI/15.3)
@@ -206,8 +227,8 @@ export function canopies(b:Batch,st:Platform,aprons:Apron[],a:number,z:number,f:
         const q=line[0][0],y=line[0][1],n=Math.ceil((v-u)/pitch),step=(v-u)/n
         for(let j=0;j<n;j++){
           const d=u+j*step
-          b.sweep('base',d,d+step*.62,[[-q,y],[0,y+.12],[q,y]],row.crown,2,3.2,centre)
-          b.sweep('glass',d+step*.62,d+step,[[-q,y],[0,y+.12],[q,y]],0xe6ece8,1,3.2,centre)
+          b.sweep('base',d,d+step*.8,[[-q,y],[0,y+.12],[q,y]],row.crown,2,3.2,centre)
+          b.sweep('glass',d+step*.8,d+step,[[-q,y],[0,y+.12],[q,y]],0xe6ece8,1,3.2,centre)
         }
       }
     }
@@ -229,12 +250,21 @@ export function canopies(b:Batch,st:Platform,aprons:Apron[],a:number,z:number,f:
       if(stair)b.box('paint',d,x,row.h,3.2,.2,.22,paint)
       for(const o of row.pair&&!stair?[-pairOffset,pairOffset]:[0]){
         const top=level(line,post+o)-.2
-        if(top>row.h)b.box('paint',d,x+s*o,(row.h+top)/2,.2,top-row.h,.22,survey.postColor??paint)
+        if(top>row.h)b.box('paint',d,x+s*o,(row.h+top)/2,.2,top-row.h,.22,row.cap?paint:survey.postColor??paint)
         if(row.cladding&&!stair)b.pole('paint',d,x+s*o,f+1.45,.37,2.9,survey.postColor??0xc0bec1)
       }
+      if(row.skirt!==undefined)for(const o of stair?[-1.41,1.41]:[0])
+        b.pole('paint',d,x+s*o,f+.71,.2,1.42,row.skirt)
       if(st.stop.code==='P134'&&!stair){
         b.pole('paint',d,x,f+2.74,.36,.34,0x4f9fa8)
         b.pole('paint',d,x,f+1.22,.27,2.44,0xd5d8d6)
+      }
+      if(row.rim!==undefined&&s>0)b.box('paint',d,centre(d),line[0][1]-.2,2*line[0][0],.14,.12,row.rim)
+      if(row.tubes&&!stair){
+        for(const k of [-.13,.13])for(const t of [-.13,.13])
+          b.pole('chrome',d+t,x+k,(f+1.5+row.h)/2,.045,row.h-f-1.5,0xc9cccb)
+        b.box('steel',d,x,f+.78,.42,1.56,.42,0xb4b7b5)
+        b.box('rubber',d,x,f+.05,.44,.1,.44,0x2c2f31)
       }
       if(row.lattice&&!stair){
         // Blue to shoulder height at Cheongpyeong.
@@ -251,12 +281,23 @@ export function canopies(b:Batch,st:Platform,aprons:Apron[],a:number,z:number,f:
         b.pole('paint',d+.62,x,(f+row.h)/2,.15,row.h-f,survey.postColor??paint)
         for(let y=.7;y<row.h-f-.3;y+=.78)b.box('paint',d+.31,x,f+y,.13,.13,.6,survey.postColor??paint)
       }
-      if(!stair&&!row.pair&&!row.limbs&&!row.forks&&!row.lattice)for(const k of [-1,1])
+      if(!stair&&!row.pair&&!row.limbs&&!row.forks&&!row.lattice&&!row.tubes)for(const k of [-1,1])
         b.rod('paint',b.coord(d,x,row.h-.62),at(d,post+k*1.36,level(line,post+k*1.36)-.26),.065,paint,.12)
       if(row.limbs&&!stair)for(const k of [-1,1]){
-        const reach=(far-near)/2-.5,q=post+k*reach
-        b.rod('paint',b.coord(d,x,f+2.35),at(d,q,level(line,q)-.3),.13,survey.postColor??paint)
-        b.rod('paint',at(d,post+k*reach*.5,f+2.35+(level(line,q)-.3-f-2.35)*.5),at(d,post+k*reach*.42,level(line,post+k*reach*.42)-.3),.08,survey.postColor??paint)
+        const reach=(far-near)/2-.5,q=post+k*reach,foot=f+(row.foot??2.35),color=survey.postColor??paint
+        if(row.foot!==undefined){
+          // Susaek: four bent tubes open like a palm, two across the
+          // platform and two along it.
+          const bend=(t:number)=>[reach*t**1.7,foot+(level(line,q)-.3-foot)*t]
+          for(let j=0;j<4;j++){
+            const [u,y]=bend(j/4),[v,h]=bend((j+1)/4)
+            b.rod('paint',at(d,post+k*u,y),at(d,post+k*v,h),.11,color)
+            b.rod('paint',at(d+k*u*.8,post,y),at(d+k*v*.8,post,h),.1,color)
+          }
+          continue
+        }
+        b.rod('paint',b.coord(d,x,foot),at(d,q,level(line,q)-.3),.13,color)
+        b.rod('paint',at(d,post+k*reach*.5,foot+(level(line,q)-.3-foot)*.5),at(d,post+k*reach*.42,level(line,post+k*reach*.42)-.3),.08,color)
       }
       if(row.forks){
         // Raking tubes at the outer edge spread from one foot to the truss.

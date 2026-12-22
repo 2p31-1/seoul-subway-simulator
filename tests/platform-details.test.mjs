@@ -100,11 +100,12 @@ for(const dir of [1,-1]){
     }
   })
   test('short-platform seating and split ceiling beams follow their observed side, direction '+dir,()=>{
-    for(const [route,id,service] of [['Kl','S111',-1],['Km','G102',1]]){
+    // Ui-Sinseol benches are single slabs, Gimpo ones rows of seats.
+    for(const [route,id,service,height,each] of [['Kl','S111',-1,.425,1],['Km','G102',1,.432,0]]){
       const {m,boxes}=inspect(route,id,dir)
       const detail=platformDetails(route,id,service)
-      const seats=boxes.filter(b=>b.key==='paint'&&b.y===m.floor+.432&&b.color===detail.bench)
-      assert.equal(seats.length,2*(detail.benchSeatCount??5))
+      const seats=boxes.filter(b=>b.key==='paint'&&b.y===m.floor+height&&b.color===detail.bench)
+      assert.equal(seats.length,2*(each||(detail.benchSeatCount??5)))
       assert.ok(seats.every(b=>(b.x<m.platformAxis)===(service===dir)))
       assert.ok(seats.every(b=>Math.abs(b.d)+b.l/2<m.st.half&&Math.abs(b.d)>11))
     }
