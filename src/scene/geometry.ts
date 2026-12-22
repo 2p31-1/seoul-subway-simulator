@@ -87,6 +87,13 @@ export class Batch{
     col.instances.push([matrix.clone(),new T.Color(color)])
   }
   box(key:string,d:number,x:number,y:number,w:number,h:number,l:number,c:Shade=white,ry=0,rx=0,rz=0){
+    // One picture of studs would be stretched over a wide pad. Lay whole
+    // plates of about .3 m instead, level with the strips along the edge.
+    if(key==='bumps'&&h<.05&&!ry&&!rx&&!rz){
+      const plate=w/Math.max(1,Math.round(w/.3)),half=plate*Math.max(1,Math.round(l/.3))/2
+      this.sweep(key,d-half,d+half,[[x-w/2,y],[x+w/2,y]],c,plate,3.2,undefined,undefined,false,undefined,d-half)
+      return
+    }
     this.place(unitBox,key,d,x,y,w,h,l,c,ry,rx,rz)
   }
   block(key:string,x:number,y:number,z:number,w:number,h:number,l:number,c:Shade=white,yaw=0){
