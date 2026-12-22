@@ -856,7 +856,7 @@ fn rows_which_come_under_the_mouse_are_marked() {
 }
 
 #[test]
-fn a_click_shows_all_of_a_part_of_a_time() {
+fn a_click_beside_the_parts_of_a_time_shows_one() {
     let mut ui = interface();
     ui.resize(Window { width: 1024., height: 400., scale: 1. }, false, [0.; 4]);
     click(&mut ui, Act::Settings);
@@ -864,13 +864,21 @@ fn a_click_shows_all_of_a_part_of_a_time() {
     let first = area(&ui, Act::SceneTime)[1] - area(&ui, Act::Sheet)[1] - 1.;
     ui.scrolls.insert(Act::Sheet, first + 21.);
     frame(&mut ui);
-    let (x, y) = middle(&ui, Act::SceneTime);
-    for phase in [Phase::Move, Phase::Down, Phase::Up] {
-        ui.event(Event::Point { phase, id: 1, x, y, touch: false });
-    }
-    frame(&mut ui);
+    // Below the line of its parts, and then on one of them.
+    let [x, y, ..] = area(&ui, Act::SceneTime);
+    let press = |ui: &mut Interface, x, y| {
+        for phase in [Phase::Move, Phase::Down, Phase::Up] {
+            ui.event(Event::Point { phase, id: 1, x, y, touch: false });
+        }
+        frame(ui);
+    };
+    press(&mut ui, x + 61., y + 34.75);
     // As Chromium does it at 1024x700.
     assert_eq!(ui.scrolls[&Act::Sheet] - first, 12.);
+    ui.scrolls.insert(Act::Sheet, first + 21.);
+    frame(&mut ui);
+    press(&mut ui, x + 25., y + 26.);
+    assert_eq!(ui.scrolls[&Act::Sheet] - first, 21.);
 }
 
 #[test]

@@ -45,6 +45,8 @@ export class RailWorld {
     if(keys.length)host.camera('fly',dt,keys.join(' '))
   }
   updateSettings(){host.settings()}
+  crash(){}
+  restore(){}
   render(){}
   resize(){}
   checkContact(){}

@@ -560,18 +560,24 @@ impl<A> Writer<'_, A> {
 }
 
 /// Which part of a field of time a point in the window is on: noon, the hour
-/// or the minute. None beside and between them.
+/// or the minute. None beside and between them. Chromium finds them a little
+/// before they begin and end; measured on fields of three sizes with steps of a
+/// quarter of a point, which this follows to half a point.
 pub(crate) fn time_part<A: Copy + PartialEq>(tree: &Tree<A>, index: usize, value: &str, [x, y]: [f32; 2]) -> Option<usize> {
+    const EARLY: f32 = 0.9;
+    let [from, tall] = time_line(tree, index, value);
+    if !(from - EARLY..from + tall - 0.2).contains(&y) {
+        return None;
+    }
     let n = &tree.nodes[index];
     let t = &n.style.text;
-    let (spec, mut at) = (t.spec(), n.area()[0] + n.content_area()[0]);
+    let (spec, mut at) = (t.spec(), n.area()[0] + n.content_area()[0] - EARLY);
     for (i, (part, pad)) in clock(value).into_iter().enumerate() {
         let shape = font::shape(&spec, &part);
         let count = shape.pen.len() - 1;
         let wide = shape.width() + t.spacing * count as f32 + 2. * pad;
         if pad > 0. && (at..at + wide).contains(&x) {
-            let [from, tall] = time_line(tree, index, value);
-            return (from..from + tall).contains(&y).then_some(i / 2);
+            return Some(i / 2);
         }
         at += wide;
     }

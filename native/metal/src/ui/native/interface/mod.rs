@@ -1341,12 +1341,16 @@ impl Interface {
                     Some(Act::Volume) => self.volume(x),
                     Some(Act::Query) => self.focus_on(any, [x, y], false),
                     Some(time @ (Act::StartTime | Act::TrainTime | Act::SceneTime)) => {
+                        let line = self.place(time).filter(|_| !touch).and_then(|i| {
+                            let value = self.shown_time(time);
+                            let beside = crate::core::write::time_part(&self.tree, i, &value, [x, y]).is_none();
+                            beside.then(|| (self.tree.nodes[i].parent, crate::core::write::time_line(&self.tree, i, &value)))
+                        });
                         self.focus_on(any, [x, y], false);
-                        // A browser shows all of the part which gets the
-                        // keyboard, but not the edge of the field.
-                        if let Some(i) = self.place(time).filter(|_| !touch) {
-                            let [y, h] = crate::core::write::time_line(&self.tree, i, &self.shown_time(time));
-                            self.bring(self.tree.nodes[i].parent, y, h);
+                        // A browser hands the keyboard to a part when the click
+                        // was beside them, and only then shows all of it.
+                        if let Some((around, [y, h])) = line {
+                            self.bring(around, y, h);
                         }
                     }
                     Some(a) if self.screen == Screen::Trip && self.open.is_none() => self.requests.push(Request::Press(a)),
