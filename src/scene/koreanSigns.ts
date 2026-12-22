@@ -2,6 +2,7 @@ import type {Line,Stop} from '../lines.ts'
 import type {Platform} from '../course.ts'
 import {displayLine} from '../identity.ts'
 import {readings} from './signReadings.ts'
+import {doorFinish} from './platform-finish.ts'
 
 type Ctx=CanvasRenderingContext2D
 const blue='#07559d',ink='#181f26',white='#fcfcf8',yellow='#ffd327'
@@ -656,34 +657,35 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
   function metroHeader(p:Ctx,side:number,prev?:Stop,next?:Stop){
     const stripe=/^K[5-8]/.test(line.code)?0:117
     const tone=jayang?'#697623':color
-    p.fillStyle='#f4f4f2';p.fillRect(0,0,768,128)
-    p.fillStyle=tone;p.fillRect(0,stripe,768,11)
+    const grey=doorFinish(line.code,s.code)?.plain===true,hue=grey?white:ink
+    p.fillStyle=grey?'#62676c':'#f4f4f2';p.fillRect(0,0,768,128)
+    if(!grey){p.fillStyle=tone;p.fillRect(0,stripe,768,11)}
     const y=stripe===0?69:59
     badge(p,274,y,jayang?22:20,s.code,tone)
     if(jayang){
       label(p,spaced,347,y-17,34,87)
       label(p,'(뚝섬한강공원)',347,y+18,16,98)
-      label(p,'Jayang',455,y-16,17,95,ink,500)
-      label(p,'(Ttukseom Hangang Park)',456,y+3,12,110,ink,500)
-      label(p,extra,451,y+21,11,91,ink,500)
+      label(p,'Jayang',455,y-16,17,95,hue,500)
+      label(p,'(Ttukseom Hangang Park)',456,y+3,12,110,hue,500)
+      label(p,extra,451,y+21,11,91,hue,500)
     }else if(name.length<=3){
-      label(p,spaced,353,y+2,39,105)
-      label(p,english(s),459,y-12,19,110,ink,500)
-      label(p,extra,460,y+13,15,113,ink,500)
+      label(p,spaced,353,y+2,39,105,hue)
+      label(p,english(s),459,y-12,19,110,hue,500)
+      label(p,extra,460,y+13,15,113,hue,500)
     }else{
-      label(p,name,403,y-15,36,208)
-      label(p,english(s),403,y+14,17,218,ink,500)
-      label(p,extra,403,y+34,13,218,ink,500)
+      label(p,name,403,y-15,36,208,hue)
+      label(p,english(s),403,y+14,17,218,hue,500)
+      label(p,extra,403,y+34,13,218,hue,500)
     }
     for(const [o,stop] of [[-side,prev],[side,next]] as const){
       if(!stop)continue
       const x=384+o*275
       badge(p,x-83,y,15,stop.code,tone)
-      label(p,stop.name,x-27,y,23,73)
-      label(p,english(stop),x+57,y-9,13,84,ink,500)
-      label(p,stationReading(stop),x+57,y+10,11,85,ink,500)
+      label(p,stop.name,x-27,y,23,73,hue)
+      label(p,english(stop),x+57,y-9,13,84,hue,500)
+      label(p,stationReading(stop),x+57,y+10,11,85,hue,500)
     }
-    if(next)horizontal(p,side>0?536:231,y,side,29,ink)
+    if(next)horizontal(p,side>0?536:231,y,side,29,hue)
   }
   function railHeader(p:Ctx,side:number,prev?:Stop,next?:Stop){
     p.fillStyle=oksuRail?'#b7dacb':'#e9e9e7';p.fillRect(0,0,768,128)

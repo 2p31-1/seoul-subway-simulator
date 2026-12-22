@@ -126,9 +126,19 @@ export function edgeCeiling(form:Form|undefined,island:boolean,f:number,y:number
   return f+form.height+(form.ceiling==='scoop'?.32:0)
 }
 
+/** Bright panels look paler than their paint. Beige ones lose most colour
+ * in the photographs, the yellow, green and blue ones very little. */
+function lamplit(hex:number,glow:number){
+  const c=new T.Color(hex)
+  if(glow===1)return c
+  const [r,g,b]=[hex>>16,hex>>8&255,hex&255],grey=c.r*.3+c.g*.59+c.b*.11
+  const beige=r>=g&&g>b&&(r-b)/r<.4
+  return c.lerp(new T.Color(grey,grey,grey),beige?.45:.12).multiplyScalar(glow)
+}
+
 /** Draws the ceiling and its lights. The caller keeps the slab above. */
 export function formCeiling(b:Batch,form:Form,r:Room){
-  const {a,z,f,y}=r,aisle=form.height,lit=(c:number)=>new T.Color(c).multiplyScalar(form.glow)
+  const {a,z,f,y}=r,aisle=form.height,lit=(c:number)=>lamplit(c,form.glow)
   const panel=lit(form.panel??r.ceiling),inner=form.inner===undefined?panel:lit(form.inner),beam=form.girder===undefined?undefined:lit(form.girder)
   const lamps=(fn:(d:number)=>void,step:number)=>{
     for(let d=r.d-Math.floor((r.d-a-1)/step)*step;d<z-1;d+=step)fn(d)
@@ -182,7 +192,12 @@ export function formCeiling(b:Batch,form:Form,r:Room){
     if(form.ceiling==='flat'){
       const h=f+aisle,p:ProfilePoint[]=[[left+.05,h],[right-.05,h]]
       if(!centre)p[s>0?0:1][0]=back
-      plane(p);seams(p,2.4)
+      plane(p);seams(p,form.glow>1?1.4:2.4)
+      // Lines 7 and 8 have square panels, so joints also run lengthwise.
+      if(form.glow>1)for(let x=p[0][0]+1.4;x<p[1][0]-.5;x+=1.4){
+        const line=(u:number,v:number)=>b.sweep('base',u,v,[[x-.01,h-.006],[x+.01,h-.006]],0x6f6c66,1,30)
+        if(x>lo&&x<hi){line(a,well[0]);line(well[1],z)}else line(a,z)
+      }
       for(const x of centre?[left+.05,right-.05]:[edge-s*.05])
         b.sweep('base',a,z,[[x,y+.2,.7],[x,h,.95]],panel,1,4.2)
       for(const x of centre?[left+.62,right-.62]:[edge-s*.62])slats(x,h-.12)

@@ -227,18 +227,26 @@ export function bucketSeats(b:Batch,d:number,x:number,s:number,f:number,seats:re
   b.face('shadow',d,wall-s*.3,f+.03,1.2,length+.7,0,0xffffff,-HALF)
 }
 
-type DoorFinish={head:number,frame:number,glass:number}
+/** rim is the tinted edge of the glass in Lines 7 and 8. The grey heads of
+ * the later screens are plain and carry the names in white. */
+type DoorFinish={head:number,frame:number,glass:number,rim?:number,plain?:boolean}
 const pale:DoorFinish={head:0xf1f2f1,frame:0xc6cac8,glass:0x7da7a5}
 const dark:DoorFinish={head:0xf1f2f1,frame:0x4b4d50,glass:0x8b9698}
 const cream:DoorFinish={head:0xe6e2d9,frame:0xe6e2d9,glass:0x7da7a5}
 const grey:DoorFinish={head:0x8d9397,frame:0x9fb0ae,glass:0x7da7a5}
+const tinted:DoorFinish={...pale,rim:0x6f9c9a}
+const slate:DoorFinish={...grey,rim:0x6f9c9a,plain:true}
 /** Full-height screens differ by installer. Lines 3 and 4 have black
  * frames, 5 and 7 pale ones, 6 and 8 a grey head with the names in white.
  * Namwirye opened later with cream screens. */
 export function doorFinish(route:string,id:string):DoorFinish|undefined{
   if(/^K[34]/.test(route))return dark
-  if(/^K[57]/.test(route))return pale
+  // Gangnam-gu Office and Hak-dong still have white heads, Nonhyeon and the
+  // stations beyond it grey ones.
+  if(route==='K7')return Number(id)<732?tinted:slate
+  if(/^K5/.test(route))return pale
   if(route==='K8'&&id==='821')return cream
+  if(route==='K8'&&Number(id)>=810)return slate
   if(/^K[68]/.test(route))return Number(id)<810?pale:grey
   if(/^K2/.test(route))return {...pale,frame:0x8e9295,glass:0x8b9da0}
 }

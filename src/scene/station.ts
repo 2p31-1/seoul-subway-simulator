@@ -462,9 +462,11 @@ export class Station {
             // Metro walls stay bare between a few framed charts. Route maps
             // are mostly on the screen doors.
           }else if(index%5===2&&side<0||detail.forest){
-            if(this.finish?.doors==='studs')b.box('steel',d,x+.113*sign,h,.2,1.19,4.58,0xb4b8ba)
-            else b.box('paint',d,x+.113*sign,h,.2,1.25,4.64,0x32353d)
-            b.face(this.labels.map,d,x+.227*sign,h,4.53,1.13,facing)
+            // Framed charts on Lines 7 and 8 are not wider than a pair of posters.
+            const w=/^K[78]$/.test(this.c.line.code)?2.9:4.53
+            if(this.finish?.doors==='studs')b.box('steel',d,x+.113*sign,h,.2,w/4+.06,w+.05,0xb4b8ba)
+            else b.box('paint',d,x+.113*sign,h,.2,w/4+.12,w+.11,0x32353d)
+            b.face(this.labels.map,d,x+.227*sign,h,w,w/4,facing)
           }else{
             posters(d,h,.061)
           }
