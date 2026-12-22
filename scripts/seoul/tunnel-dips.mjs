@@ -12,6 +12,17 @@ import {isTube,proportions} from '../../src/scene/way.ts'
 for(const key of Object.keys(dips))delete dips[key]
 const {scenery}=await import('./audit-sidetracks.mjs')
 const step=20,cover=1.2,out={}
+// Legs whose shape is read from cab views instead. Daegok - Hwajeong runs on
+// a bank through greenhouse fields. Its walls begin some 1040 m out and the
+// box portal stands at 1340 m, so the descent starts after the ring road.
+// The heights are estimates.
+const seen={'K3 314 315':[[.4238,14.4],[.4794,13.8],[.64,4.6]]}
+const put=(id,row)=>{
+  const [code,p,q]=id.split(' ')
+  out[id]=row
+  out[[code,q,p].join(' ')]=row.toReversed().map(([u,y])=>[+(1-u).toFixed(4),y])
+}
+for(const [id,row] of Object.entries(seen))put(id,row)
 for(const key of Object.keys(routes)){
   const land=scenery(key,1),c=land.c,code=c.line.code==='K9X'?'K9':c.line.code
   const slope=(/^K[14c-io]/.test(code)?.02998:.03498)*.82
@@ -86,8 +97,7 @@ for(const key of Object.keys(routes)){
     }
     if(!nodes.length)continue
     const row=nodes.map(i=>[+((ds[i]-p.d)/(q.d-p.d)).toFixed(4),+y[i].toFixed(1)])
-    out[id]=row
-    out[[code,q.stop.code,p.stop.code].join(' ')]=row.toReversed().map(([u,y])=>[+(1-u).toFixed(4),y])
+    put(id,row)
   }
 }
 writeFileSync(new URL('../../src/seoul/tunnel-dips.json',import.meta.url),'{\n'+Object.entries(out).map(([k,v])=>JSON.stringify(k)+': '+JSON.stringify(v)).join(',\n')+'\n}\n')

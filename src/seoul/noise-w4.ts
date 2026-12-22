@@ -4,7 +4,7 @@ import type {NoiseRow} from './noise.ts'
 // station to the second. See docs/noise-walls/cab-survey.md.
 export const rows:NoiseRow[]=[
   // yHWBW80aEOk 261–273 s
-  ['K3','대곡','화정',0.48,0.635,0,'topMesh'],
+  ['K3','대곡','화정',0.525,0.635,0,'topMesh'],
   // yHWBW80aEOk 453–456 s
   ['K3','화정','원당',0.533,0.584,-1,'sand'],
   // yHWBW80aEOk 489–492 s
