@@ -6,6 +6,7 @@ import {departure,seoulNetwork} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
 import {Station} from '../src/scene/station.ts'
 import {formFloor,platformForm} from '../src/scene/stations/platform-form.ts'
+import {hallAt,hallOpening} from '../src/scene/stations/wide-hall.ts'
 import {transferOpening} from '../src/scene/stations/transfer-stairs.ts'
 import {gapAt} from '../src/scene/way.ts'
 
@@ -251,5 +252,45 @@ test('nothing covers the stairs down to another line, and no column blocks them'
       assert.ok(Math.max(p[0],q[0])<=mid-o.half+.01||Math.min(p[0],q[0])>=mid+o.half-.01,tag+' '+key+' '+[p,q])
     }
     for(const p of posts)if(p.d>o.from-1.5&&p.d<o.to)assert.ok(Math.abs(p.x-mid)>o.half+p.r,tag+' '+(p.d-st.d).toFixed(1))
+  }
+})
+
+test('the platform of Cheonho towards Amsa opens into a hall with square posts and stairs to Line 5',()=>{
+  const form=platformForm('K8','811')
+  for(const dir of [1,-1]){
+    const {plan,tracks}=departure(db,'K8',dir===1?0:db.K8.stops.length-1,dir)
+    const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code==='811')
+    const m=new Station(course,{has:()=>true,material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{}),b=m.batch,tag='811 '+dir
+    for(const part of [b,m.slideA,m.slideB,m.steps])part.add=()=>{}
+    // Trains keep to the right, so the platform is beside the near track
+    // for a train to Amsa and across the tracks for one to Moran.
+    const h=dir===-1?hallAt(form,st.d,m.wall,1,dir):hallAt(form,st.d,m.farWall,-1,dir)
+    assert.ok(h,tag);assert.equal(hallAt(form,st.d,dir===-1?m.farWall:m.wall,dir===-1?-1:1,dir),undefined)
+    assert.ok(Math.abs(Math.abs(h.rear-h.edge)-15)<.01,tag)
+    // It lies at the end towards Amsa, ahead of a train that goes there.
+    assert.ok(dir===-1?h.from>st.d+25:h.to<st.d-25,tag)
+    assert.ok(h.from>st.d-st.half&&h.to<st.d+st.half,tag)
+    const inside=(d,x)=>d>h.from+.05&&d<h.to-.05&&(x-h.edge)*(h.rear-h.edge)>0&&Math.abs(x-h.rear)>1
+    const posts=[],floor=[],walls=[]
+    b.pole=(key,d,x,y,r,t)=>{if(t>2.5&&inside(d,x))posts.push({d,x,r,round:true})}
+    b.place=(shape,key,d,x,y,w,t)=>b.pole(key,d,x,y,w/2,t)
+    b.box=(key,d,x,y,w,t,l)=>{if(t>2.5&&w<2.5&&l>.5&&inside(d,x))posts.push({d,x,r:w/2})}
+    b.sweep=(key,u,v,points)=>{
+      if(v<h.from+.1||u>h.to-.1)return
+      if(key==='paving'&&points.length>5)floor.push({u,v,lo:Math.min(...points.map(p=>p[0])),hi:Math.max(...points.map(p=>p[0]))})
+      if(points.length===5&&points.every(p=>p[0]===points[0][0]))walls.push(points[0][0])
+    }
+    m.platform();m.furniture()
+    assert.equal(posts.length,6,tag);assert.ok(posts.every(p=>!p.round&&p.r===.95),tag)
+    const own=walls.filter(x=>Math.sign(x-m.platformAxis)===Math.sign(h.rear-m.platformAxis))
+    assert.deepEqual(own,[h.rear],tag)
+    const o=hallOpening(h),covers=(d,x)=>floor.some(p=>d>=p.u&&d<=p.v&&x>=p.lo&&x<=p.hi)
+    for(let d=h.from+.3;d<h.to;d+=.7)for(let t=.3;t<14.9;t+=.6){
+      const x=h.edge+Math.sign(h.rear-h.edge)*t
+      if(Math.abs(d-o.from)<.05||Math.abs(d-o.to)<.05||Math.abs(Math.abs(x-o.x)-o.half)<.05)continue
+      const open=d>o.from&&d<o.to&&Math.abs(x-o.x)<o.half
+      assert.equal(covers(d,x),!open,tag+' '+(d-st.d).toFixed(1)+' '+t.toFixed(1))
+    }
+    for(const p of posts)assert.ok(p.d<o.from-p.r||p.d>o.to+p.r||Math.abs(p.x-o.x)>o.half+p.r,tag)
   }
 })

@@ -4,6 +4,7 @@ import {plasticSeats,ringSeats} from './stations/plastic-seats.ts'
 import {paintWall,wallPattern} from './stations/wall-patterns.ts'
 import {bucketSeats,doorwayMarks,finishPitch,platformFinish,railwayOpen,slabBench,tileShaft,loopBench,type Finish} from './platform-finish.ts'
 import {centreBoards,centreWall,wallHalf} from './stations/centre-wall.ts'
+import {hallAt,hallFloor,wideHall} from './stations/wide-hall.ts'
 import {transferOpening,transferStairs} from './stations/transfer-stairs.ts'
 import {elevated,finish,lineTwoLook,repeats,stairAxis} from './stations/line2-finish.ts'
 import {edgeCeiling,formBetween,formCeiling,formDado,formFloor,formOuter,formPiers,escalator,formStep,liftWidth,platformForm,wallRuns,type Form} from './stations/platform-form.ts'
@@ -315,6 +316,8 @@ export class Station {
         floor(a,down.from,left,right);floor(down.to,z,left,right)
         floor(down.from,down.to,left,mid-down.half);floor(down.from,down.to,mid+down.half,right)
       }else floor(a,z,left,right)
+      const hall=left===wall||right===farWall?hallAt(this.form,st.d,left===wall?wall:farWall,left===wall?1:-1,this.c.dir):undefined
+      if(hall)hallFloor(hall,floor)
       if(look?.border){
         // Polished granite between the screen doors and the brick paving.
         const x=fence<0?right:left
@@ -331,7 +334,8 @@ export class Station {
       for(const s of [-1,1]){
         if((geumjeong||detail.forest||look)&&fence===s)continue
         const x=s<0?left+.3:right-.3
-        b.sweep('paint',a,z,[[x-.025,f+.003],[x+.025,f+.003]],0xebe7d6)
+        // The line along the wall breaks off where a hall opens behind.
+        for(const [a1,z1] of hall&&Math.abs(x-hall.wall)<.4?[[a,hall.from],[hall.to,z]]:[[a,z]])b.sweep('paint',a1,z1,[[x-.025,f+.003],[x+.025,f+.003]],0xebe7d6)
       }
       for(const s of [-1,1]){
         if(this.gayang)continue
@@ -412,7 +416,7 @@ export class Station {
     }
     const metro=side<0&&!!this.finish&&/^K[1-4]/.test(this.c.line.code)
     // The wall of a station can step forward past the stairs.
-    const runs=[...wallRuns(this.form,a,z,st.d,wall,1),...wallRuns(this.form,a,z,st.d,farWall,-1)]
+    const runs=[...wallRuns(this.form,a,z,st.d,wall,1,this.c.dir),...wallRuns(this.form,a,z,st.d,farWall,-1,this.c.dir)]
     for(const [x,sign,a,z] of runs){
       const detail=this.details[sign>0?0:1]
       const pattern=this.finish&&wallPattern(this.c.line.code,st.stop.code,sign>0?this.c.dir:-this.c.dir)
@@ -453,6 +457,9 @@ export class Station {
         const q=x+.022*sign,light=enamel?.647:1
         b.sweep(enamel?'strip':'paint',a,z,[[q,height-size/2,light],[q,height+size/2,light]],color)
       }
+      const hall=hallAt(this.form,st.d,sign>0?wall:farWall,sign,this.c.dir)
+      if(hall&&x===hall.rear)wideHall(b,hall,{f,y,top:high,wall:wallMat,tile:wallKind?finishPitch[`wall-${wallKind}`]:1,color:pattern?.tile??detail.tile??this.survey.tile??finish,
+        bands,postColor:detail.postColor??0xe6e4dc,base:detail.base??0x373433,board:this.labels.transferDown??this.labels.exit})
       if(this.elevated){
         b.sweep('steel',a,z,[[x,high-.03],[x,high+.065]],0x777f86)
         if(this.shibuya)b.sweep('glass',a,z,[[x,high],[x,5.9]],0xabcfe7)
@@ -757,6 +764,7 @@ export class Station {
     // A single pier stands at the open corner of the stairs, not on the grid.
     const corner=finish?.posts==='foot'&&!isle
     const line=corner?this.stairAxis+this.stairWidth/2+finish.radius*.8+.05:column
+    const halls=[hallAt(this.form,st.d,this.wall,1,this.c.dir),hallAt(this.form,st.d,this.farWall,-1,this.c.dir)]
     for(let i=0;i<count*2+1;i++){
       const grid=start+i*6.2
       const single=corner&&grid>stairs-5.6&&grid<=stairs+.6
@@ -791,6 +799,9 @@ export class Station {
         // Columns past the step stand inside the wall.
         if(this.form?.jut&&(d-st.d)*(x===line?1:-1)>this.form.jut[0]-.5)continue
         if(isle&&nearStair&&Math.abs(x-center)<1.25)continue
+        // Heavy square posts take over where the platform opens into a hall.
+        const hall=isle?undefined:x===line?halls[0]:halls[1]
+        if(hall&&d>hall.from-.6&&d<hall.to+.6)continue
         const detail=this.details[x>this.platformAxis?1:0]
         // Square white posts stand around the stairs to the other line.
         const byDown=!!down&&d>down.from-1&&d<down.to+1
@@ -906,14 +917,14 @@ export class Station {
       else if(isle&&this.c.line.code==='K7'&&finish.posts==='all'&&!row)this.cabinet(st.d+Math.round(o/6.2)*6.2+1.6,column,0)
       else if(s>0)this.cabinet(st.d+o,center,0)
       else for(const [w,q] of this.stacked?[[this.wall,1]]:[[this.wall,1],[this.farWall,-1]]){
-        const [x]=wallRuns(this.form,this.a,this.z,st.d,w,q).find(([,,a,z])=>st.d+o>=a&&st.d+o<z)!
+        const [x]=wallRuns(this.form,this.a,this.z,st.d,w,q,this.c.dir).find(([,,a,z])=>st.d+o>=a&&st.d+o<z)!
         this.cabinet(st.d+o,x+q*.27,q)
       }
     }
     if(finish?.vending&&!isle)for(const [w,q] of [[this.wall,1],[this.farWall,-1]] as const){
       const at=(near:number):[number,number]=>{
         const o=this.lockerBay(near)
-        return [st.d+o,wallRuns(this.form,this.a,this.z,st.d,w,q).find(([,,a,z])=>st.d+o>=a&&st.d+o<z)![0]]
+        return [st.d+o,wallRuns(this.form,this.a,this.z,st.d,w,q,this.c.dir).find(([,,a,z])=>st.d+o>=a&&st.d+o<z)![0]]
       }
       const [d,x]=at(-35.4),[bank,wall]=at(-49.6),c=wall+q*.35
       this.vending(d,x+q*.42,-q,new T.Color(finish.vending).getHex())
@@ -1095,7 +1106,7 @@ export class Station {
       // Keep the void between slats open. Cross rails complete the grid
       // only where the reference shows an egg-crate ceiling.
       const pitch=survey.mesh?.42:.21,form=this.form
-      if(form?.ceiling)formCeiling(b,form,{a,z,f:this.floor,y,d:st.d,wall,farWall,gap,aprons:this.aprons,side:s,single:this.single,mixed:this.mixed,ceiling,
+      if(form?.ceiling)formCeiling(b,form,{a,z,f:this.floor,y,d:st.d,wall,farWall,gap,aprons:this.aprons,side:s,single:this.single,mixed:this.mixed,ceiling,dir:this.c.dir,
         glow:/^K[56]/.test(this.c.line.code)?this.finish?.ceiling??1:1,lights:survey.lights,stairs:[st.d-9.5,...this.stairWell]})
       if(survey.mesh||survey.louver){
         for(let x=roofMin;x<roofMax;x+=pitch){

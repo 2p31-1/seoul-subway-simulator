@@ -582,6 +582,15 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
   // the Suin-Bundang Line, in four panels framed in black.
   function transferDown(p:Ctx){
     const orange='#e9a23a'
+    if(s.code==='811'){
+      // Cheonho, photographs 41448 to 41450: a dark board to Line 5.
+      p.fillStyle='#24262b';p.fillRect(0,0,1536,256)
+      p.fillStyle=white;p.fill(new Path2D('M94 48H122V142L154 112V150L108 202L62 150V112L94 142Z'))
+      badge(p,290,126,76,'5','#8b50a4')
+      label(p,'하남검단산 · 마천',640,92,66,500,white);label(p,'Hanam Geomdansan · Macheon',640,176,34,500,white,500)
+      label(p,'갈아타는 곳',1210,92,96,520,white);label(p,'Transfer  换乘  乗り換え',1210,182,48,540,white,500)
+      return
+    }
     p.fillStyle='#22252a';p.fillRect(0,0,1536,256)
     for(const [x,w,c] of [[10,196,'#d3ccbe'],[210,206,'#eef0f2'],[420,214,orange],[638,888,'#eef0f2']] as const){p.fillStyle=c;p.fillRect(x,10,w,232)}
     p.fillStyle=ink;p.fill(new Path2D('M94 48H122V142L154 112V150L108 202L62 150V112L94 142Z'))
