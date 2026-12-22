@@ -51,8 +51,9 @@ type Roof={
   tubes?:boolean
   // Two tubes tied by rungs on a stone foot, side by side across the platform.
   twin?:boolean
-  // Two rows of columns outside the stair bays.
-  pair?:boolean
+  // Two rows of columns outside the stair bays, or their distance from the
+  // middle of an island wide enough to carry them past the stairs.
+  pair?:boolean|number
   // Segments of the profile glazed from end to end.
   clear?:number[]
   // Leading segments left open to the sky between the ribs.
@@ -83,6 +84,7 @@ const vaulted=(slit:number,ridge:number,eave:number,over:number,power:number)=>(
 // (docs/seoul-station-survey.md). Heights above the rail are estimates made
 // against the 1.65 m doors and the platform width.
 const gyeongchun:Record<string,Roof>={
+  K120:{h:5.3,shape:barrel(5.35,1.25,.5),rib:'beam',pair:2.85,skirt:0x94806a,booth:0x1f66a8},
   P124:{h:5.35,shape:vaulted(1.25,8.15,5.72,.1,1),rib:'beam',hung:true,rim:0x4fa184,tubes:true,sky:[5,2.4],wall:5.68,booth:0x2c4f7c},
   P125:{h:5.55,shape:({far})=>vaulted(1.9,8.3,5.7,3.75,1.8)({near:0,far,post:0}),rib:'tube',hung:true,tie:true,windows:true,booth:0x9db4b0},
   P126:{h:5.05,shape:bent(5.82,5.16,5.82,.5),rib:'beam',booth:0xa3b9b0},
@@ -160,7 +162,7 @@ export const stationRoof=(route:string,id:string)=>
   route.startsWith('Kf')?gyeongchun[id]??namyangju[id]:route==='KcS'&&branch[id]?branch[id]:route.startsWith('Kc')?jungang[id]??gyeongui[id]??namyangju[id]:route.startsWith('Ki')?gyeongui[shared[id]]:undefined
 
 // Shared with the column rows in openStation.
-export const pairOffset=1.96
+export const pairOf=(row:{pair?:boolean|number})=>typeof row.pair==='number'?row.pair:1.96
 
 function level(line:ProfilePoint[],q:number){
   for(let i=1;i<line.length;i++){
@@ -186,8 +188,10 @@ export function canopies(b:Batch,st:Platform,aprons:Apron[],a:number,z:number,f:
   const bays=Math.ceil((z-a)/7.3),pitch=(z-a)/bays
   const spans=cut?[[a,access-6],[access+6,z]]:[[a,z]]
   for(const {left,right} of aprons){
-    const mid=(left+right)/2,s=mid>gap/2?1:-1
-    const near=Math.min(Math.abs(left-gap/2),Math.abs(right-gap/2)),far=Math.max(Math.abs(left-gap/2),Math.abs(right-gap/2))
+    const mid=(left+right)/2,s=mid>=gap/2-.01?1:-1
+    // A lone island lies across the centre line.
+    const lone=left<gap/2&&right>gap/2
+    const near=lone?left-gap/2:Math.min(Math.abs(left-gap/2),Math.abs(right-gap/2)),far=Math.max(Math.abs(left-gap/2),Math.abs(right-gap/2))
     const post=(near+far)/2,line=row.shape({near,far,post})
     const active=left<=st.edge+.05&&right>=-st.edge-.05
     const survey={...common,...platformDetails(c.line.code,st.stop.code,active?c.dir:-c.dir)}
@@ -256,17 +260,17 @@ export function canopies(b:Batch,st:Platform,aprons:Apron[],a:number,z:number,f:
         const [q,y]=line[0]
         b.rod('paint',at(d,-q,y-drop),at(d,q,y-drop),r,paint,.2)
       }
-      const stair=Math.abs(d-access)<11,x=centre(d)+s*post
+      const stair=typeof row.pair!=='number'&&Math.abs(d-access)<11,x=centre(d)+s*post
       if(row.wallPosts)continue
       if(stair)b.box('paint',d,x,row.h,3.2,.2,.22,paint)
-      for(const o of row.pair&&!stair?[-pairOffset,pairOffset]:[0]){
+      for(const o of row.pair&&!stair?[-pairOf(row),pairOf(row)]:[0]){
         const top=level(line,post+o)-.2
         if(top>row.h)b.box('paint',d,x+s*o,(row.h+top)/2,.2,top-row.h,.22,row.cap?paint:survey.postColor??paint)
         // Munsan: the green shaft shows above the white casing.
         if(row.cap&&!stair)b.box('paint',d,x+s*o,(f+2.9+row.h)/2,.46,row.h-f-2.9,.46,paint)
         if(row.cladding&&!stair)b.pole('paint',d,x+s*o,f+1.45,.37,2.9,survey.postColor??0xc0bec1)
       }
-      if(row.skirt!==undefined)for(const o of stair?[-1.41,1.41]:[0])
+      if(row.skirt!==undefined)for(const o of stair?[-1.41,1.41]:row.pair?[-pairOf(row),pairOf(row)]:[0])
         b.pole('paint',d,x+s*o,f+.71,.2,1.42,row.skirt)
       if(st.stop.code==='P134'&&!stair){
         b.pole('paint',d,x,f+2.74,.36,.34,0x4f9fa8)

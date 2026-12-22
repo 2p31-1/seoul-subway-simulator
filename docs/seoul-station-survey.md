@@ -38,6 +38,9 @@
 - 경춘선 역에서 선로 위를 건너는 구조물은 [별도 모형](../src/scene/stations/crossings.ts)이다. 중랑의 둥근 창이 난 유리 지붕과 통로, 망우의 두 줄 창 역사, 천마산의 청록색 통로, 청평 가운데의 큰 지붕, [굴봉산](https://commons.wikimedia.org/wiki/File:%EA%B5%B4%EB%B4%89%EC%82%B0%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.JPG)의 서울 쪽 끝을 덮는 회색 통로를 [상행 운전실 영상](https://www.youtube.com/watch?v=xd6NO3G6Lh8)에서 본 모습으로 나눴다. 놓인 자리와 높이, 길이는 안전문을 기준으로 어림했다.
 - 경의중앙선·경춘선에서 승강장 밖으로 갈라진 네 선로 사이는 같은 높이의 자갈 노반으로 잇는다. [대성리](https://blog.hamatokotan.com/station/kr/daeseongri/) 승강장 끝에서 본 모습처럼 가운데에 풀이 난 띠를 둔다.
 - 우이신설선 [문 앞](https://m.blog.naver.com/qkrtmdwns0x/221108673895)은 돌기 블록 한 줄과 화살표를 그린 노란 띠이고, 가운데에서 유도블록이 나온다. 연두색 표시 줄은 사진에 없어 뺐다.
+- 경춘선 상봉은 두 선로 사이의 [넓은 섬식 승강장](https://commons.wikimedia.org/wiki/File:20260729_%EA%B2%BD%EC%B6%98%EC%84%A0_%EC%83%81%EB%B4%89%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) 한 면이다. 지도에서 두 선로는 승강장 구간에 13~15 m 떨어진다. 휜 지붕과 [아래가 갈색인 두 줄 기둥](https://commons.wikimedia.org/wiki/File:20211106_%EA%B2%BD%EC%B6%98%EC%84%A0_%EC%83%81%EB%B4%89%EC%97%AD.jpg), 대합실로 내려가는 [계단과 에스컬레이터](https://commons.wikimedia.org/wiki/File:20260729_%EC%83%81%EB%B4%89%EC%97%AD_%EA%B2%BD%EC%B6%98%EC%84%A0_%ED%83%80%EB%8A%94%EA%B3%B3_%EC%97%90%EC%8A%A4%EC%BB%AC%EB%A0%88%EC%9D%B4%ED%84%B0_%EB%B0%8F_%EA%B3%84%EB%8B%A8.jpg), 매점과 음료 판매대, 5번 선로 쪽 초록·파랑 방음벽을 [따로 만들었다](../src/scene/stations/sangbong.ts). 치수와 시설의 자리는 사진 추정이다.
+- [일산](https://commons.wikimedia.org/wiki/File:K326_Ilsan_Station_Platform_3_and_4.JPG), [용문](https://m.blog.naver.com/legodosa23/224024056524), [춘천](https://commons.wikimedia.org/wiki/File:Q49994_Chuncheon_A02.JPG)도 상대식이 아니라 섬식 한 면이고, [양평](https://commons.wikimedia.org/wiki/File:K135_Yangpyeong_05.jpg)은 통과선 양쪽에 섬식이 한 면씩 있다. 지도의 두 선로 간격도 이와 맞는다.
+- 대합실이 승강장 아래에 있는 경의중앙선·경춘선 역의 계단은 승강장 바닥판과 노반을 뚫고 내려간다.
 
 | 계통 | 번호 | 역 | 사진·영상 | 기록 |
 |---|---|---|---|---|

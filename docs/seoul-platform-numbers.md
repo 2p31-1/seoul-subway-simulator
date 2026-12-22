@@ -51,6 +51,7 @@
 | Kc | 오빈 (K134) | 1 | 2 | 회기·문산 방면 2번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222829308520) [승강장](https://ko.wikipedia.org/wiki/오빈역) |
 | Kc | 용문 (K137) |  | 5 | 용산·문산 방면 5번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/221319492809) [승강장](https://ko.wikipedia.org/wiki/용문역_%28양평%29) |
 | Kc | 지평 (K138) |  | 4 | 용문·용산·문산 방면 4번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222829451240) [승강장](https://ko.wikipedia.org/wiki/지평역) |
+| Kf, KfG | 상봉 (K120) | 5 | 4 | 퇴계원·가평·춘천 방면 5번, 중랑·청량리 방면 4번 | [사진1](https://commons.wikimedia.org/wiki/File:Gyeongchun_Line_Sangbong_Station_Platform.JPG) [사진2](https://m.blog.naver.com/qkrtmdwns0x/223670963197) |
 | Kd | 왕십리 (K210) | 4 | 3 | 선릉·기흥·수원·인천 방면 4번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222624363301) [승강장](https://ko.wikipedia.org/wiki/왕십리역) |
 | Kd | 선정릉 (K214) | 1 | 2 | 선릉·수원·인천 방면 1번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/223344961033) [승강장](https://ko.wikipedia.org/wiki/선정릉역) |
 | Kd | 수내 (K229) | 1 | 2 | 기흥·수원·인천 방면 1번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222624460379) [승강장](https://ko.wikipedia.org/wiki/수내역) |
