@@ -39,7 +39,7 @@ async function visit(page,read,settled,shoot){
       hall:[1,-1].map(s=>({x:b.x+(u-v*3.4*s)*.6,z:b.z+(v+u*3.4*s)*.6})).sort((p,q)=>Math.hypot(p.x-c.x,p.z-c.z)-Math.hypot(q.x-c.x,q.z-c.z))[0],out:{x:b.x+u*40,z:b.z+v*40}}
   })
   await go(way.before,120)
-  await go(way.end,40)
+  assert.ok(!await go(way.end,40),'계단 끝에서 대합실을 둘러볼 수 있어야 함')
   await shoot('stairs-top')
   await go(way.hall,15)
   const hall=await shoot('hall')

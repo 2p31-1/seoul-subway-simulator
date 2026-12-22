@@ -1424,7 +1424,9 @@ function catenary(b:Batch,st:Platform,left:number,right:number,hub:boolean,arch:
     const galmae=c.line.code.startsWith('Kf')&&st.stop.code==='P123'
     const bosan=c.line.code.startsWith('K1')&&st.stop.code==='102'
     const skylight=c.line.code==='Kg'&&st.stop.code==='D19'||c.line.code==='Ke'&&['A07','A08'].includes(st.stop.code)
-    const inset=skylight?Math.min(2.26,(max-min)*.085):bosan?5.1:konkuk(c,st)?4:c.line.code==='K2'&&st.stop.code==='237'?4:galmae?2.4:0
+    // At Hanyang the stairs to the concourse come up through this height.
+    const stairwell=st.stop.code==='209'&&Math.abs(d-st.d-2)<5.5
+    const inset=stairwell?4.3:skylight?Math.min(2.26,(max-min)*.085):bosan?5.1:konkuk(c,st)?4:c.line.code==='K2'&&st.stop.code==='237'?4:galmae?2.4:0
     b.box('steel',d,(min+max)/2,top,max-min-2*inset,.123,.32,0x797f81)
     const underHall=c.line.code==='Kg'&&st.stop.code==='D19'&&d-a<14.26
     const soffit=underHall?6.46:hub?yongsanCeiling((d-st.d)*c.dir):0

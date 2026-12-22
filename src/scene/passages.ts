@@ -89,7 +89,8 @@ export class Passages {
         const shut=on+.7<run?who.footing(...ahead(.7),.7)===undefined:
           // A slit behind the last step is no end.
           on<=run+.5&&who.brink(...ahead(.4))&&who.brink(...ahead(.7))
-        if(!shut&&stuck<.25)continue
+        // Time to look around the hall before its wall lets one out.
+        if(!shut&&stuck<(on>run-1?.8:.25))continue
         const e=this.last?.station===st.stop.name?this.last:this.outside(st,p,land)
         if(!e)continue
         this.last=e

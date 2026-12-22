@@ -2979,7 +2979,9 @@ fn catenary(b: &Batch, st: &Platform, left: f64, right: f64, hub: bool, arch: bo
             let galmae = c.line.code.starts_with("Kf") && st.stop.code == "P123";
             let bosan = c.line.code.starts_with("K1") && st.stop.code == "102";
             let skylight = c.line.code == "Kg" && st.stop.code == "D19" || c.line.code == "Ke" && matches!(&*st.stop.code, "A07" | "A08");
-            let inset = if skylight { ((max - min) * 0.085).min(2.26) } else if bosan { 5.1 } else if konkuk(c, st) || c.line.code == "K2" && st.stop.code == "237" { 4. } else if galmae { 2.4 } else { 0. };
+            // At Hanyang the stairs to the concourse come up through this height.
+            let stairwell = st.stop.code == "209" && js::abs(d - st.d - 2.) < 5.5;
+            let inset = if stairwell { 4.3 } else if skylight { ((max - min) * 0.085).min(2.26) } else if bosan { 5.1 } else if konkuk(c, st) || c.line.code == "K2" && st.stop.code == "237" { 4. } else if galmae { 2.4 } else { 0. };
             b.box_(Mat::STEEL, d, (min + max) / 2., top, max - min - 2. * inset, 0.123, 0.32, 0x797f81);
             let under_hall = c.line.code == "Kg" && st.stop.code == "D19" && d - a < 14.26;
             let soffit = if under_hall { 6.46 } else if hub { yongsan_ceiling((d - st.d) * c.dir) } else { 0. };

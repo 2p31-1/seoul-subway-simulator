@@ -125,7 +125,8 @@ impl Passages {
                     // A slit behind the last step is no end.
                     on <= run + 0.5 && [0.4, 0.7].map(ahead).into_iter().all(|(x, y, z)| who.brink(around, x, y, z))
                 };
-                if !shut && stuck < 0.25 {
+                // Time to look around the hall before its wall lets one out.
+                if !shut && stuck < if on > run - 1. { 0.8 } else { 0.25 } {
                     continue;
                 }
                 let last = self.last.filter(|e| e.station == st.stop.name);
