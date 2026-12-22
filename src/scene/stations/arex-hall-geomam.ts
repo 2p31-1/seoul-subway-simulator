@@ -62,7 +62,7 @@ export function geomamHall(s:Shed){
   for(const k of [-1,1]){
     panel(s,'base',[k*15,face,y0-.4],[k*36,face+1.4,y0-.4],[k*36,face+1.4,y0+3],[k*15,face,y0+3.75],0xc9cbc8)
     panel(s,'base',[k*36,face+1.4,y0-.4],[k*36,wall,y0-.4],[k*36,wall,y0+3.4],[k*36,face+1.4,y0+3],0xc9cbc8)
-    for(const t of [5,15,25])pillar(s,'base',k*t,tip+1.7+3.4*(t/reach)**2,y0-.2,y0+4-1.7*(t/reach)**2,.27,0xe0e1df)
+    for(const t of [5,15,25])pillar(s,'paint',k*t,tip+1.7+3.4*(t/reach)**2,y0-.2,y0+4-1.7*(t/reach)**2,.27,0xe0e1df)
   }
   mass(s,'granite',0,tip+2.4,y0-.14,7,.3,60,0xb1ada5)
   s.b.sweep('cement',...[along(s,-52),along(s,52)].sort((p,q)=>p-q) as [number,number],[[across(s,wall)-.02,y0-.4],[across(s,wall)-.02,1.9]],0xb4b5b0,2)

@@ -34,14 +34,18 @@ export const roofHeight=(s:Shed,x:number)=>{
 /** Pale polished stone, whiter inside the terminal. */
 export const maglevFloor=(st:Platform)=>st.stop.code==='101'?{color:0xe2ebf6,light:4.2}:{color:0xd6dfe8,light:2.3}
 
+/** An upright rod, with fewer sides than a full column. */
+function stub(b:Shed['b'],key:string,d:number,x:number,y:number,r:number,h:number,color:number){
+  b.rod(key,b.coord(d,x,y-h/2),b.coord(d,x,y+h/2),r,color)
+}
 function lantern(s:Shed,d:number,x:number){
   const {b,f}=s,dark=0x46484b,yellow=0xe0ac2a
-  b.pole('paint',d,x,f+1.72,.085,3.44,dark)
-  b.pole('paint',d,x,f+.11,.2,.22,yellow)
-  b.pole('paint',d,x,f+.25,.13,.08,yellow)
+  stub(b,'paint',d,x,f+1.72,.085,3.44,dark)
+  stub(b,'paint',d,x,f+.11,.2,.22,yellow)
+  stub(b,'paint',d,x,f+.25,.13,.08,yellow)
   for(const k of [-1,1]){
     b.rod('paint',b.coord(d,x,f+3.2),b.coord(d+k*.46,x,f+3.38),.045,dark)
-    b.pole('paint',d+k*.46,x,f+3.27,.21,.11,dark)
+    stub(b,'paint',d+k*.46,x,f+3.27,.21,.11,dark)
     b.pole('lamp',d+k*.46,x,f+3.205,.15,.035,0xfff6e6)
   }
 }
@@ -87,7 +91,7 @@ export function maglevStation(s:Shed,stairs:(x:number)=>void,bench:(d:number,x:n
     for(let i=0;i<=posts;i++){
       const d=Math.min(to-.4,Math.max(from+.4,from+i*gapd)),x=wall-k*.5
       b.pole('paint',d,x,(f+roofHeight(s,x)-.3)/2,.24,roofHeight(s,x)-.3-f,0xeceeec)
-      b.pole('paint',d,x,f+.05,.27,.1,0x7e8284)
+      stub(b,'paint',d,x,f+.05,.27,.1,0x7e8284)
     }
     // Long Term Parking has dark bands across the floor, the others rows of
     // dark tiles, staggered as in the photographs.

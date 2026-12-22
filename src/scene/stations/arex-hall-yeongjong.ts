@@ -53,7 +53,7 @@ export function yeongjongHall(s:Shed){
   }
   panel(s,'base',[a,q0,floor-.5],[z,q0,floor-.5],[z,q0,top+.1],[a,q0,top+.1],green)
   for(let q=back-1;q>q0+3;q-=11.2)if(clear(q))for(const t of [a+2,z-2])
-    pillar(s,'base',t,q,ground(s,t,q)-.4,floor-.5,.42,0xb9bab5)
+    pillar(s,'paint',t,q,ground(s,t,q)-.4,floor-.5,.42,0xb9bab5)
 
   const u=11,v=45,face=48.4
   const roof=(t:number)=>t<39?11.6+3.4*(t-u)/(39-u):15-.6*(t-39)/(v-39)
@@ -86,7 +86,7 @@ export function yeongjongHall(s:Shed){
     for(let j=0;j<5;j++)mass(s,'base',t+k*1.02,back+3+j*2.4,hi-2.2,1.9,.62,.2,0x4c5b5f)
   }
   for(const t of [15,24,33,42])for(const q of [back+2,face-2])
-    pillar(s,'base',t,q,ground(s,t,q)-.4,base(t),.42,0xc8c7c0)
+    pillar(s,'paint',t,q,ground(s,t,q)-.4,base(t),.42,0xc8c7c0)
   // Lift and ticket lobby below, and the long covered stair on the end.
   const y0=ground(s,28,42)
   mass(s,'base',28,back+4.5,(y0+base(28))/2,7,base(28)-y0+.3,15,0xc9c7bd)
@@ -114,7 +114,7 @@ export function yeongjongHall(s:Shed){
     for(let i=0;i<=n;i++)mass(s,'paint',t,west+(mouth-west)*i/n,floor+1.7,.1,3.2,.12,0xe3e7e6)
   }
   for(const q of [-36.5,-55.5])if(clear(q))
-    pillar(s,'base',30.4,q,ground(s,30.4,q)-.5,floor-.6,.75,0xb5b3aa)
+    pillar(s,'paint',30.4,q,ground(s,30.4,q)-.5,floor-.6,.75,0xb5b3aa)
   const gate=ground(s,28,-73.5)
   mass(s,'base',28,-73.5,(gate-.4+top+.6)/2,7,top+1-gate,37,pale)
   for(const y of [gate+2.2,floor+1.6])for(let t=13;t<44;t+=5)mass(s,'base',t,-77.05,y,.1,1.7,3.6,0x4f676b)

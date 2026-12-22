@@ -53,7 +53,7 @@ export function cheongnaHall(s:Shed,lo:number){
     for(let i=0;i<=n;i++)mass(s,'base',t,m-w-span*i/n,floor+1.85,.7,2.2,.16,0xe5e2d6)
   }
   for(const q of [shed-4.4,shed-24,-46.5,back+1.4])for(const t of [9.4,z-1])
-    pillar(s,'base',t,q,ground(s,t,q)-.4,floor-.5,.4,0xb9bab5)
+    pillar(s,'paint',t,q,ground(s,t,q)-.4,floor-.5,.4,0xb9bab5)
 
   // Folded roof with a deep silver edge towards the plaza.
   for(let i=1;i<ridge.length;i++){

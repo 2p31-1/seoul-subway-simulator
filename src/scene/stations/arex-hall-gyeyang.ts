@@ -55,7 +55,7 @@ export function gyeyangHall(s:Shed){
   // Doors between broad round columns.
   front(s,-10.4,10.4,face+2.6,y0,deck-.45,1.3,0x587876,0x6d7577)
   for(const t of [-10.5,10.5])panel(s,'base',[t,face+2.6,y0],[t,face-.8,y0],[t,face-.8,deck-.4],[t,face+2.6,deck-.4],0xd6d8d6)
-  for(const t of [-4,4])pillar(s,'base',t,face-2.4,y0-.2,deck-.4,.72,white)
+  for(const t of [-4,4])pillar(s,'paint',t,face-2.4,y0-.2,deck-.4,.72,white)
   mass(s,'base',0,face-1.8,y0-.13,9.4,.3,40,0xb4b1aa)
   // Glass front with a shallow curve, then the hanging white fascia.
   const crown=f+9.1,drop=(t:number)=>f+5.4-1.5*(1-(t/15)**2),bow=(t:number)=>face-1.7*(1-(t/15)**2)
@@ -88,10 +88,10 @@ export function gyeyangHall(s:Shed){
   }
   for(const k of [-1,1]){
     const t=k*17.6,q=face-.6
-    pillar(s,'base',t,q,deck+.2,f+5.2,2.45,0xdadddd)
-    for(const y of [deck+2.6,f+1,f+3.2,f+5.1])pillar(s,'base',t,q,y,y+.06,2.47,0x9aa1a3)
-    pillar(s,'base',t,q,f+5.2,f+10.2,2.2,0x5d9d92)
-    for(const y of [5.2,6.45,7.7,8.95,10.2])pillar(s,'base',t,q,f+y-.06,f+y+.06,2.26,0xd6e2df)
+    pillar(s,'paint',t,q,deck+.2,f+5.2,2.45,0xdadddd)
+    for(const y of [deck+2.6,f+1,f+3.2,f+5.1])pillar(s,'paint',t,q,y,y+.06,2.47,0x9aa1a3)
+    pillar(s,'paint',t,q,f+5.2,f+10.2,2.2,0x5d9d92)
+    for(const y of [5.2,6.45,7.7,8.95,10.2])pillar(s,'paint',t,q,f+y-.06,f+y+.06,2.26,0xd6e2df)
     for(let i=0;i<12;i++){
       const w=i*Math.PI/6
       mass(s,'paint',t+Math.sin(w)*2.22,q+Math.cos(w)*2.22,f+7.7,.09,5,.09,0xd6e2df)
