@@ -43,6 +43,7 @@ import {daebangUnderpass} from './daebang.ts'
 import {noryangjinMarket} from './noryangjin-market.ts'
 import {yardSupplies} from './yard-supplies.ts'
 import {terminalMarkers} from './terminal-markers.ts'
+import {tunnelCover} from './tunnel-cover.ts'
 
 const offset=(x:number)=>()=>x
 // Course.tunnel samples every 2 m. At a mesh boundary the short tail of
@@ -890,7 +891,11 @@ function trackSpan(b:Batch,a:number,z:number){
       railDecks(c).some(span=>mid>=span.a&&mid<span.z)){
       railViaduct(b,start,end,d=>leftEdge(c,d),d=>rightEdge(c,d),false,st)
     }else if(!inPlatform){
-      if(underground)tunnel(b,start,end,tube)
+      if(underground){
+        tunnel(b,start,end,tube)
+        if(!covered&&c.line.code.startsWith('K')&&!mountainSection(c,mid))
+          tunnelCover(b,start,end,tube,d=>leftEdge(c,d),d=>rightEdge(c,d))
+      }
       else if(c.line.code==='K8'&&st.stop.code==='821')namwiryeApproach(b,start,end,st)
       else if(sea&&mid>=sea.a&&mid<=sea.b)yeongjongBridge(b,start,end,sea)
       else{

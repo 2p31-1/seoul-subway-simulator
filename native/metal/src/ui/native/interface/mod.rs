@@ -1091,14 +1091,16 @@ impl Interface {
                 true
             }
             Some(Focus::Clock(act, c)) => {
-                let before = c.shown();
+                let before = *c;
                 clock(c);
                 let (act, c) = (*act, *c);
-                if c.shown() != before {
+                if c.shown() != before.shown() {
                     self.retime(act, c);
                 }
-                // What is typed can be seen.
-                self.bring_control(act, 0);
+                // The last digit of a part goes on to the next.
+                if c.part != before.part {
+                    self.bring_part(act);
+                }
                 true
             }
             None => false,
@@ -1364,16 +1366,12 @@ impl Interface {
                     Some(Act::Volume) => self.volume(x),
                     Some(Act::Query) => self.focus_on(any, [x, y], false),
                     Some(time @ (Act::StartTime | Act::TrainTime | Act::SceneTime)) => {
-                        let line = self.place(time).filter(|_| !touch).and_then(|i| {
-                            let value = self.shown_time(time);
-                            let beside = crate::core::write::time_part(&self.tree, i, &value, [x, y]).is_none();
-                            beside.then(|| (self.tree.nodes[i].parent, crate::core::write::time_line(&self.tree, i, &value)))
-                        });
+                        let beside = !touch && self.place(time).is_some_and(|i| crate::core::write::time_part(&self.tree, i, &self.shown_time(time), [x, y]).is_none());
                         self.focus_on(any, [x, y], false);
                         // A browser hands the keyboard to a part when the click
                         // was beside them, and only then shows all of it.
-                        if let Some((around, [y, h])) = line {
-                            self.bring(around, y, h);
+                        if beside {
+                            self.bring_part(time);
                         }
                     }
                     Some(a) if self.screen == Screen::Trip && self.open.is_none() => self.requests.push(Request::Press(a)),
@@ -1544,7 +1542,8 @@ impl Interface {
         }
         // Beside its parts a click leaves the one in use, or else takes the
         // first.
-        let part = match (crate::core::write::time_part(&self.tree, index, &self.shown_time(act), [x, y]), self.focus) {
+        let on = crate::core::write::time_part(&self.tree, index, &self.shown_time(act), [x, y]);
+        let part = match (on, self.focus) {
             (Some(0), _) => Part::Noon,
             (Some(1), _) => Part::Hour,
             (Some(_), _) => Part::Minute,
@@ -1559,7 +1558,13 @@ impl Interface {
                 None => self.shown_time(act),
             },
         };
-        self.focus = Some(Focus::Clock(act, Clock::new(&time, part)));
+        // Another click on the part in use does not begin a new number, one
+        // beside the parts does.
+        let clock = match self.focus {
+            Some(Focus::Clock(now, c)) if on.is_some() && now == act && c.part == part && c.shown() == time => c,
+            _ => Clock::new(&time, part),
+        };
+        self.focus = Some(Focus::Clock(act, clock));
     }
     /// What a field of time shows in the last frame.
     fn shown_time(&self, act: Act) -> String {
@@ -1573,9 +1578,8 @@ impl Interface {
         self.place(Act::Volume).is_some_and(|i| {
             let n = &self.tree.nodes[i];
             let ([l, t, _, h], [left, _, w, _]) = (n.area(), n.content_area());
-            // It is found from the whole point on in which it begins.
             let (across, down) = (l + left + (w - 16.) * self.prefs.volume, t + h / 2. - 8.);
-            (across.floor()..across + 16.).contains(&x) && (down.floor()..down + 16.).contains(&y)
+            crate::core::paint::under([across, down, 16., 16.], x, y)
         })
     }
     fn volume(&mut self, x: f32) {
@@ -1610,7 +1614,7 @@ impl Interface {
             }
             return true;
         }
-        let mut changed = false;
+        let (mut changed, mut moved) = (false, false);
         let known = match &mut self.focus {
             Some(Focus::Query) => match &mut self.open {
                 Some(Open::Search { line, found }) => {
@@ -1623,9 +1627,9 @@ impl Interface {
                 _ => false,
             },
             Some(Focus::Clock(_, c)) => {
-                let before = c.shown();
+                let before = *c;
                 let known = c.key(key);
-                changed = c.shown() != before;
+                (changed, moved) = (c.shown() != before.shown(), c.part != before.part);
                 known
             }
             None => false,
@@ -1636,7 +1640,9 @@ impl Interface {
                 if changed {
                     self.retime(act, c);
                 }
-                self.bring_control(act, 0);
+                if moved {
+                    self.bring_part(act);
+                }
             }
             return true;
         }
@@ -1728,8 +1734,7 @@ impl Interface {
     /// Whether a point is on the switch at the end of its row.
     fn on_switch(&self, row: usize, [x, y]: [f32; 2]) -> bool {
         self.tree.nodes[row].children.last().is_some_and(|&c| {
-            let [l, t, w, h] = self.tree.nodes[c].area();
-            x >= l && y >= t && x < l + w && y < t + h
+            crate::core::paint::under(self.tree.nodes[c].area(), x, y)
         })
     }
     /// The action of the list which contains a node.
@@ -1749,13 +1754,7 @@ impl Interface {
     /// The innermost box under a point which is in the box `i`.
     fn deepest(&self, mut i: usize, [x, y]: [f32; 2]) -> usize {
         loop {
-            let here = |&&c: &&usize| {
-                let n = &self.tree.nodes[c];
-                let [l, t, w, h] = n.area();
-                // Chrome finds a text from one point before it.
-                let before = if matches!(n.content, Content::Text(_)) { 1. } else { 0. };
-                x >= l - before && y >= t - before && x < l + w && y < t + h
-            };
+            let here = |&&c: &&usize| crate::core::paint::under(self.tree.nodes[c].area(), x, y);
             match self.tree.nodes[i].children.iter().rev().find(here) {
                 Some(&c) => i = c,
                 None => return i,
@@ -1884,10 +1883,12 @@ impl Interface {
     /// On to the next control or back to the one before, in reading order,
     /// and round again. The parts of a time are stops of their own.
     fn move_ring(&mut self, back: bool) {
-        if let Some(Focus::Clock(_, c)) = &mut self.focus
+        if let Some(Focus::Clock(act, c)) = &mut self.focus
             && c.part != if back { Part::Noon } else { Part::Minute }
         {
             c.key(if back { Key::Left } else { Key::Right });
+            let act = *act;
+            self.bring_part(act);
             return;
         }
         let list = self.reachable();
@@ -1926,7 +1927,12 @@ impl Interface {
         self.twin = twin;
         self.blur();
         (self.ring, self.from, self.unseen) = (Some(act), Some((act, self.twin)), false);
-        self.bring_control(act, twin);
+        // Backwards it goes to the last part of a time, not to the field.
+        if back && matches!(act, Act::StartTime | Act::TrainTime | Act::SceneTime) {
+            self.bring_part(act);
+        } else {
+            self.bring_control(act, twin);
+        }
         if let (Act::Train(i), Some(Open::Trains(t))) = (act, &mut self.open) {
             t.mark(i.into(), false);
         }
@@ -1988,6 +1994,14 @@ impl Interface {
             let [_, y, _, h] = self.tree.nodes[i].area();
             // Of a switch only the knob with its track, without the name.
             let (y, h) = if matches!(act, Act::Toggle(_)) { (y + (h - 19.) / 2., 19.) } else { (y, h) };
+            self.bring(self.tree.nodes[i].parent, y, h);
+        }
+    }
+    /// The parts of a time get the keyboard one by one, and only their line
+    /// is brought into view, not the field around it.
+    fn bring_part(&mut self, act: Act) {
+        if let Some(i) = self.place(act) {
+            let [y, h] = crate::core::write::time_line(&self.tree, i, &self.shown_time(act));
             self.bring(self.tree.nodes[i].parent, y, h);
         }
     }
@@ -2167,8 +2181,11 @@ impl Interface {
                 self.requests.push(Request::Prefs);
             }
             Act::Toggle(t) => {
+                // The name beside it was clicked, see `touch_ring`. That shows
+                // all of the switch, a click on itself does not.
                 if self.ring.is_none() {
                     (self.ring, self.twin, self.unseen) = (Some(act), 0, true);
+                    self.bring_control(act, 0);
                 }
                 let v = self.prefs.toggle(t);
                 *v = !*v;

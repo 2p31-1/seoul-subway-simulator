@@ -412,6 +412,19 @@
 {"id":"drone-sangnoksu-roof","route":"K4","station":"상록수","view":"drone","orbit":{"radius":110,"height":70},"tags":["drone","day","station","station-survey"],"note":"두 지붕의 바깥은 같은 색"},
 {"id":"drone-nokcheon-roof","route":"K1","station":"녹천","view":"drone","orbit":{"radius":110,"height":70},"tags":["drone","day","station","station-survey"],"note":"일반 승강장 지붕 윗면과 역사"},
 {"id":"free-hanyang-platform","route":"K2","station":"한양대","view":"free","world":[5796.5,26.5,1131,5799,30,1146],"tags":["world","day","station","interior"],"note":"반지하 승강장에서 본 나가는 계단"},
-{"id":"free-hanyang-hall","route":"K2","station":"한양대","view":"free","world":[5799,31.5,1140,5803,30.8,1155],"tags":["world","day","station","interior"],"note":"한양대역 계단 위 대합실"}
+{"id":"free-hanyang-hall","route":"K2","station":"한양대","view":"free","world":[5799,31.5,1140,5803,30.8,1155],"tags":["world","day","station","interior"],"note":"한양대역 계단 위 대합실"},
+{"id": "cover-baegun", "route": "K1", "dir": 1, "station": "백운", "offset": 0, "view": "free", "world": [-24049, 64.1, 9257.6, -24051, 38.1, 9319.2], "fov": 55, "tags": ["track", "alignment", "cover"], "note": "백운 뒤 갱구. 흙 둑과 옹벽"},
+{"id": "cover-nokcheon", "route": "K1", "dir": 1, "station": "녹천", "offset": 742, "view": "free", "world": [7049.9, 58.3, -7817.5, 7066.4, 32.3, -7875.3], "fov": 55, "tags": ["track", "alignment", "cover"], "note": "녹천 남쪽 갱구. 도로 쪽은 옹벽"},
+{"id": "cover-songdo", "route": "Kd", "dir": 1, "station": "송도", "offset": 140, "view": "free", "world": [-28902.7, 65.1, 14867.6, -28962.6, 39.1, 14881.5], "fov": 55, "tags": ["track", "alignment", "cover"], "note": "송도 뒤, 땅에서 높이 떠서 교각에 얹힌 상자"},
+{"id": "cover-jungnang", "route": "Kd", "dir": 1, "station": "왕십리", "offset": 757, "view": "free", "world": [5689.9, 39.2, 1544.7, 5674.2, 13.2, 1484.8], "fov": 55, "tags": ["track", "alignment", "cover"], "note": "분당선이 물 밑으로 지나는 중랑천"},
+{"id": "ramp-wangsimni", "route": "Kd", "dir": 1, "station": "왕십리", "offset": 200, "view": "front", "tags": ["track", "alignment", "cover"], "note": "왕십리에서 갱구로 내려가는 경사로"},
+{"id": "ramp-wangsimni-back", "route": "Kd", "dir": -1, "station": "왕십리", "offset": -480, "view": "front", "tags": ["track", "alignment", "cover"], "note": "경사로를 넘는 왕십리로"},
+{"id": "ramp-wangsimni-drone", "route": "Kd", "dir": 1, "station": "왕십리", "offset": 380, "view": "drone", "tags": ["track", "alignment", "cover", "drone"], "note": "중앙선 옆의 경사로와 왕십리로"},
+{"id": "cover-han", "route": "Kd", "dir": 1, "station": "서울숲", "offset": 1002, "view": "free", "world": [5616.3, 34.3, 3798.7, 5666.5, 5.7, 3763.2], "fov": 55, "tags": ["track", "alignment", "cover"], "note": "압구정로데오 앞 한강. 터널이 물 밑"},
+{"id": "cover-ydpgu", "route": "K2", "dir": 1, "station": "영등포구청", "offset": 103, "view": "free", "world": [-7023.8, 34.5, 4118.7, -7083.8, 6.9, 4133.9], "fov": 55, "tags": ["track", "alignment", "cover"], "note": "영등포구청 뒤, 양쪽 옹벽 사이의 흙"},
+{"id": "cover-jayang", "route": "K7", "dir": 1, "station": "자양", "offset": 814, "view": "free", "world": [7426, 52.1, 4799, 7436.9, 26.1, 4858.7], "fov": 55, "tags": ["track", "alignment", "cover"], "note": "자양 뒤, 고가에서 갱구로"},
+{"id": "cover-front-baegun", "route": "K1", "dir": 1, "station": "백운", "offset": 20, "view": "front", "tags": ["track", "alignment", "cover"], "note": "백운 갱구 앞에서 본 덮개"},
+{"id": "cover-front-yeonsu", "route": "Kd", "dir": -1, "station": "연수", "offset": -300, "view": "front", "tags": ["track", "alignment", "cover"], "note": "연수 갱구 앞에서 본 덮개"},
+{"id": "cover-front-changdong", "route": "K4", "dir": 1, "station": "창동", "offset": 420, "view": "front", "tags": ["track", "alignment", "cover"], "note": "창동 갱구 앞에서 본 덮개"}
 ]
 }

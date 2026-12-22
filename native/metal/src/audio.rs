@@ -36,6 +36,14 @@ fn silenced() -> bool {
     })
 }
 
+/// `SEOUL_AUDIO=quiet`: everything runs, the device and the session of the
+/// Simulator included, but the device is given zeros. For tests which may not
+/// be heard.
+pub(crate) fn hushed() -> bool {
+    static HUSHED: OnceLock<bool> = OnceLock::new();
+    *HUSHED.get_or_init(|| std::env::var("SEOUL_AUDIO").is_ok_and(|v| v == "quiet"))
+}
+
 fn silence(simulator: bool, mute: bool, audio: bool) -> bool {
     mute || simulator && !audio
 }

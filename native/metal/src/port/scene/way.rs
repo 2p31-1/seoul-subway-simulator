@@ -33,6 +33,7 @@ use super::seoul_tunnel::{
     bore_at, bore_portal, bore_spacing, early_bores, line_nine_arch, line_nine_shield, saetgang_cuts, saetgang_portal, seoul_tunnel,
 };
 use super::terminal_markers::terminal_markers;
+use super::tunnel_cover::tunnel_cover;
 use super::turnout::{Axis, platform_end, platform_reach, rail_centre, swap_length, switches, turnout_end};
 use super::verge::{dangsan_wall, grass_clump, trim_grass, verge};
 use super::wayside::{Lamps, wayside};
@@ -1885,6 +1886,9 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64) -> Option<Lamps> {
         } else if !in_platform {
             if underground {
                 tunnel(b, start, end, tube);
+                if !covered && c.line.code.starts_with("K") && !mountain_section(c, mid) {
+                    tunnel_cover(b, start, end, tube, &|d| left_edge(c, d), &|d| right_edge(c, d));
+                }
             } else if c.line.code == "K8" && st.stop.code == "821" {
                 namwirye_approach(b, start, end, st);
             } else if let Some(sea) = sea.as_ref().filter(|s| mid >= s.a && mid <= s.b) {
