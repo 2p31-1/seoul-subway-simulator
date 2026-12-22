@@ -5,6 +5,7 @@ import {gapAt,sidingAt} from './way.ts'
 import {ballast} from './ballast.ts'
 import {platformDetails} from './platform-details.ts'
 import {platformAccess,platformEnd} from './turnout.ts'
+import {apronHoles,aroundWells} from './platform-access.ts'
 import {gullRoom,gullRoomAt,gullWaiting} from './stations/gyeonggang-canopy.ts'
 import {sindun,sindunStation} from './stations/sindun.ts'
 import {roadBody} from './road-models.ts'
@@ -13,6 +14,7 @@ import type {Apron} from './openStation.ts'
 import type {signs} from './signs.ts'
 
 type Labels=ReturnType<typeof signs>
+type Wells=ReturnType<typeof apronHoles>
 const porcelain=0xe2e0d4,metal=0xb3b8b6,teal=0x548988,steel=0x737d82
 // KORAIL y1SC3C0GhiI, 07:50, 12:34, 23:32, 34:05 and 50:44.
 // OSM platform outlines 627904277/8, 627907299/300 and 628199134/7.
@@ -65,9 +67,9 @@ function vault(b:Batch,st:Platform,mid:number,r:number){
 
 // OSM 627904279 and drone oqaX4FKqF3c at 00:45. Green lift tower,
 // paired V-shaped supports and the covered path to the forecourt.
-function samdongHall(b:Batch,st:Platform,m:number,r:number,labels:Labels){
+function samdongHall(b:Batch,st:Platform,m:number,r:number,labels:Labels,wells:Wells){
   const dir=b.course.dir,x=(q:number)=>m+dir*q,d=(t:number)=>st.d+t*dir
-  b.box('cement',d(0),m,-4.1,2*r,6.56,80,0xabaaa2)
+  aroundWells(b,wells,platformAccess(b.course,st),'cement',d(0),m,-4.1,2*r,6.56,80,0xabaaa2)
   for(const s of [-1,1]){
     const side=(l:number)=>x(s*(r+l))
     b.box('base',d(0),side(0),-.49,.37,3.28,80,0xe4c594)
@@ -108,9 +110,9 @@ function samdongHall(b:Batch,st:Platform,m:number,r:number,labels:Labels){
 
 // The station hall sits below the tracks. In the approach footage the
 // canopy has a broad glazed roof and no overhead pedestrian bridge.
-function gwangjuHall(b:Batch,st:Platform,mid:number,r:number,labels:Labels){
+function gwangjuHall(b:Batch,st:Platform,mid:number,r:number,labels:Labels,wells:Wells){
   const dir=b.course.dir,q=mid+dir*r
-  b.box('cement',st.d,mid,-4.17,2*r,6.4,71.83,0xb8b2a1)
+  aroundWells(b,wells,platformAccess(b.course,st),'cement',st.d,mid,-4.17,2*r,6.4,71.83,0xb8b2a1)
   for(let i=-3;i<=3;i++){
     const d=st.d+i*9.63
     b.box('steel',d,q,-1.86,.31,5.7,9.47,teal)
@@ -142,7 +144,7 @@ const frontage:Record<string,[t:number,q:number,length:number,width:number,h:num
 }
 const vase=new LatheGeometry([[9,0],[10.3,2],[11.2,4.7],[11,7],[10.2,10.6],
   [9.3,13.1],[8.3,15.4],[7.7,16.5],[7.8,16.9],[0,16.9]].map(([x,y])=>new Vector2(x,y)),48)
-function forecourt(b:Batch,st:Platform,labels:Labels){
+function forecourt(b:Batch,st:Platform,labels:Labels,wells:Wells){
   const name=st.stop.name,dimensions=frontage[name]
   if(!dimensions)return
   const dir=b.course.dir,[t,q,l,w,height,wall,trim]=dimensions
@@ -153,8 +155,8 @@ function forecourt(b:Batch,st:Platform,labels:Labels){
   const side=name==='곤지암'
   // The hall of this elevated station is below the tracks.
   const top=side?-.84:roof,h=top-ground
-  b.box('base',d,x,ground+h/2,w,h,l,wall)
-  b.box('base',d,x,top-.115,w+.7,.29,l+.86,porcelain)
+  aroundWells(b,wells,access,'base',d,x,ground+h/2,w,h,l,wall)
+  aroundWells(b,wells,access,'base',d,x,top-.115,w+.7,.29,l+.86,porcelain)
   const bays=Math.round(l/2),pitch=l/bays
   for(const k of [-1,1]){
     const edge=x+k*w/2
@@ -175,8 +177,8 @@ function forecourt(b:Batch,st:Platform,labels:Labels){
     // Covered access from the hall to the stairs under the railway.
     const gap=gapAt(b.course,access)
     const end=x-s*w/2
-    b.box('cement',access,(end+gap/2)/2,-3.71,Math.abs(end-gap/2),5.44,9.09,0xb8bdb6)
-    for(const k of [-1,1])b.box('steel',access+k*4.59,(end+gap/2)/2,-3.6,Math.abs(end-gap/2),2.97,.18,teal)
+    aroundWells(b,wells,access,'cement',access,(end+gap/2)/2,-3.71,Math.abs(end-gap/2),5.44,9.09,0xb8bdb6)
+    for(const k of [-1,1])aroundWells(b,wells,access,'steel',access+k*4.59,(end+gap/2)/2,-3.6,Math.abs(end-gap/2),2.97,.18,teal)
   }
   // Entrance treatment from the individual panorama of each hall.
   if(name==='이천'){
@@ -218,14 +220,26 @@ function forecourt(b:Batch,st:Platform,labels:Labels){
 
 // Close the widening gap between the separate rail decks at the throat.
 // Width follows the running rails through the taper, including in reverse.
-function stationDeck(b:Batch,st:Platform){
+function stationDeck(b:Batch,st:Platform,wells:Wells){
   const c=b.course,center=(d:number)=>gapAt(c,d)/2
   const width=(d:number)=>center(d)-sidingAt(c,d)+.46
   const a=platformEnd(c,st,-1)-137,z=platformEnd(c,st,1)+137
-  b.sweep('cement',a,z,[[-1,-1.38],[-1,-.527],[1,-.527],[1,-1.38]],0x8b877e,2,1.7,center,undefined,false,width)
-  const r=width(st.d)
-  b.sweep(ballast(b.kit),a,z,[[-r,-.484],[-r/2,-.459],[0,-.448],[r/2,-.459],[r,-.484]],
-    0xc7bfb3,1.66,1.55,center,undefined,false,d=>width(d)/r)
+  const r=width(st.d),steps=platformAccess(c,st)
+  for(const [u,v] of [[a,steps-7],[steps+7,z]]){
+    b.sweep('cement',u,v,[[-1,-1.38],[-1,-.527],[1,-.527],[1,-1.38]],0x8b877e,2,1.7,center,undefined,false,width)
+    b.sweep(ballast(b.kit),u,v,[[-r,-.484],[-r/2,-.459],[0,-.448],[r/2,-.459],[r,-.484]],
+      0xc7bfb3,1.66,1.55,center,undefined,false,d=>width(d)/r)
+  }
+  // The steps pass through the deck. The gap is constant along them.
+  const middle=center(steps),half=width(steps)
+  let from=middle-half
+  for(const [p,q] of [...wells,[middle+half,middle+half]]){
+    if(p>from+.01){
+      b.sweep('cement',steps-7,steps+7,[[from,-1.38],[from,-.527],[p,-.527],[p,-1.38]],0x8b877e,2,1.7)
+      b.sweep(ballast(b.kit),steps-7,steps+7,[[from,-.484],[(from+p)/2,-.452],[p,-.484]],0xc7bfb3,1.66,1.55)
+    }
+    from=q
+  }
   for(const k of [-1,1]){
     const lo=platformEnd(c,st,k),hi=lo+k*(st.siding?53:37),u=Math.min(lo,hi),v=Math.max(lo,hi)
     for(const s of st.siding?[-1,1]:[0]){
@@ -308,17 +322,18 @@ function undercroft(b:Batch,st:Platform,mid:number,r:number,a:number,z:number){
 }
 
 export function gyeonggangStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels,a:number,z:number,f:number){
+  const wells=apronHoles(aprons)
   const cut=sindun(b.course,st)
   if(cut)sindunStation(b,st,aprons,labels,a,z,f)
-  else forecourt(b,st,labels)
-  if(st.siding==='inner'||st.side>0)stationDeck(b,st)
+  else forecourt(b,st,labels,wells)
+  if(st.siding==='inner'||st.side>0)stationDeck(b,st,wells)
   const mid=gapAt(b.course,st.d)/2,name=st.stop.name
   const r=Math.max(...aprons.map(p=>p.right))-mid+.28,samdong=name==='삼동',gwangju=name==='경기광주'
   if(!st.siding&&st.side<0&&!cut)undercroft(b,st,mid,r,a,z)
   if(samdong||gwangju){
     vault(b,st,mid,r)
-    if(samdong)samdongHall(b,st,mid,r,labels)
-    else gwangjuHall(b,st,mid,r,labels)
+    if(samdong)samdongHall(b,st,mid,r,labels,wells)
+    else gwangjuHall(b,st,mid,r,labels,wells)
   }
   for(const {left,right,fence} of aprons){
     const center=(left+right)/2
