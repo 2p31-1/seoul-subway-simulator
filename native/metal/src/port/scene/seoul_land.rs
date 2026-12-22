@@ -271,7 +271,7 @@ impl Heights {
             let mouth = js::min_of(portals.iter().map(|p| (p - d).abs()));
             let top = cut_top(c.surface_level(d) - p.y - 0.1, mouth);
             if !tunnel && [-48., -24., 0., 24., 48.].iter().any(|e| walled(d + e)) {
-                self.cut_clearance(c, d, top - 6.5);
+                self.cut_clearance(c, d, top - 7.);
             }
             let target = if river(d) {
                 5.

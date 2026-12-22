@@ -1,6 +1,7 @@
 // node scripts/seoul/surface-levels.mjs
 // Retaining walls beside an open cut rise to the ground around them. Course
-// takes that from the two stations, which is far off where the line crosses a
+// takes that from the two stations or the few points of line1-profile.ts, which
+// is far off where the line enters a hill or crosses a
 // valley or a plain in between: walls stood up to 18 m above the land. Read
 // the 64 m elevation grid along such legs instead. Only ever lowers the level.
 // Writes src/seoul/surface-levels.json: 'line from to' -> [fraction of the leg, height].
@@ -24,7 +25,7 @@ for(const key of Object.keys(routes)){
     // Yeongdeungpo has no walls, see way.ts.
     if(out[id]||code.startsWith('K1')&&[p,q].some(s=>s.stop.code==='139'))continue
     const count=Math.ceil((q.d-p.d)/step),ds=Array.from({length:count+1},(_,i)=>mix(p.d,q.d,i/count))
-    const line=ds.map((_,i)=>mix(p.ground,q.ground,i/count))
+    const line=ds.map(d=>c.surfaceLevel(d))
     const cut=ds.map((d,i)=>!c.tunnel(d)&&line[i]>c.frame(d).y-.8&&d>p.d+p.half+20&&d<q.d-q.half-20)
     let land0=ds.map((d,i)=>{
       const f=c.frame(d),s=c.layoutSign(d)

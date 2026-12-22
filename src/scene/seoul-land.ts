@@ -279,7 +279,7 @@ export class SeoulLand{
       // Between walls the ground stays up to their coping, and only the space
       // inside is left out. That space is 7 m high, less in front of a mouth.
       const upper=c.surfaceLevel(d)-p.y-.1
-      if(!tunnel&&[-48,-24,0,24,48].some(e=>walled(d+e)))this.cutClearance(d,cutTop(upper,mouth)-6.5)
+      if(!tunnel&&[-48,-24,0,24,48].some(e=>walled(d+e)))this.cutClearance(d,cutTop(upper,mouth)-7)
       const target=river(d)?5:plain(d)?p.y-2.1:walled(d)?p.y+cutTop(upper,mouth):mix(p.y-2,low,smoothstep(120,360,mouth))
       const [near,far]=walledCut(c,d)??[tunnel?95:66,130]
       for(let u=i-range;u<=i+range;u++)for(let v=j-range;v<=j+range;v++){

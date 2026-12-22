@@ -5,16 +5,18 @@ import {fileURLToPath} from 'node:url'
 import levels from '../src/seoul/surface-levels.json' with {type:'json'}
 
 // 남위례와 검바위에서는 옹벽이 땅보다 18 m, 10 m 높게 서 있었다.
-test('walls of open cuts end near the land behind them and hold no earth or street inside, on Lines 2, 7, 8 and Incheon Line 2',()=>{
-  const run=spawnSync(process.execPath,[fileURLToPath(new URL('../scripts/seoul/audit-cuts.mjs',import.meta.url)),'K2','K7','K8','Kb'],{encoding:'utf8'})
+test('walls of open cuts end near the land behind them and hold no earth or street inside, on Lines 1, 2, 4, 7, 8 and Incheon Line 2',()=>{
+  const run=spawnSync(process.execPath,[fileURLToPath(new URL('../scripts/seoul/audit-cuts.mjs',import.meta.url)),'K1','K1S','K1G','K2','K4','K7','K8','Kb'],{encoding:'utf8'})
   assert.equal(run.status,0,run.stderr)
   for(const row of run.stdout.trim().split('\n').map(JSON.parse)){
-    assert.ok(row.walls>100,row.key)
+    if(row.key!=='K1G')assert.ok(row.walls>100,row.key)
     assert.equal(row.buried,0,row.key)
     assert.equal(row.roads,0,row.key)
     // In front of a deep mouth the 64 m grid still leaves up to 7.5 m, and
-    // 12.7 m on the hillside behind Dangsan.
-    assert.ok(row.most<(row.key==='K2'?13:8),JSON.stringify(row))
+    // 12.7 m on the hillside behind Dangsan. The hills of Lines 1 and 4 fall
+    // off faster than the grid can show.
+    const most={K1:14,K1S:26,K2:13,K4:11}[row.key]??8
+    assert.ok(row.most<most,JSON.stringify(row))
   }
 })
 test('levels between stations read the same from both ends',()=>{
