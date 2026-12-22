@@ -6,10 +6,12 @@ import {columnSheet} from './stations/column-sheet.ts'
 import {linePlaque} from './stations/line-plaques.ts'
 import {secondPhase} from './platform-finish.ts'
 import {elevatedPlaque} from './stations/line2-signs.ts'
-import {expressPlaque} from './stations/express-plaques.ts'
+import {expressPlaque,islandPlate} from './stations/express-plaques.ts'
 
 export type Ctx=CanvasRenderingContext2D
 export type Panel={
+  /** Metres from the middle of the name board up to the middle of this picture. */
+  lift?:number;
   width:number,height:number,px:number,py:number,edge?:number
   bands?:[height:number,width:number,color:number][]
   enamel?:boolean
@@ -914,6 +916,7 @@ function samseong(p:Ctx,side:number,prev?:Stop,next?:Stop){
 export function columnPlaque(line:Line,st:Platform):Panel|undefined{
   if(line.code==='Ka'&&st.stop.code==='I111')return {width:.5,height:1,px:400,py:800,paint:incheonGreen(st.stop)}
   if(st.outside)return
+  if(line.code==='Kd')return islandPlate(st.stop)
   if(line.code==='K2'&&st.stop.code==='219')return {width:.46,height:.69,px:400,py:600,paint:samseong}
   if(line.code.startsWith('K5')&&st.stop.code==='548'){
     return {width:.54,height:.486,px:640,py:576,paint:gangdong}

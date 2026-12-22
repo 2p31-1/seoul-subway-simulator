@@ -252,25 +252,88 @@ function capsule(stop:Stop):Panel{
 
 /** Suin–Bundang in amber and Gyeonggang in blue: a capsule with wings for the neighbouring stops.
  * The institutions some boards add in brackets are left out. */
-function railCapsule(stop:Stop,blue:boolean):Panel{
+function railCapsule(stop:Stop,blue:boolean,wings=true):Panel{
   const tone=blue?'#22459b':'#eaa623'
   return {width:3.6,height:.525,px:1536,py:224,paint(p,side,prev,next){
-    for(const [station,o] of [[prev,-side],[next,side]] as const){
+    if(wings)for(const [station,o] of [[prev,-side],[next,side]] as const){
       if(!station)continue
       p.save();p.translate(768,112);p.scale(o,1);p.fillStyle=tone
       p.fill(new Path2D('M417 -76H690A76 76 0 0 1 690 76H417Q478 0 417 -76Z'));p.restore()
       const x=768+o*570,c=station===next?blue?white:ink:blue?'#aebbdc':'#fff1cf'
       text(p,station.code,x,68,24,94,c,500)
-      text(p,station.name,x,110,40,190,c,700)
+      text(p,station.name,x,110,44,190,c,700)
       text(p,station.en,x,150,20,180,c,500)
     }
     pill(p,335,4,866,216,108,tone);pill(p,358,27,820,170,85,white)
     pill(p,382,47,130,130,65,tone)
     text(p,stop.code,447,115,52,118,blue?white:ink,600)
+    if(!wings){
+      // Name above, romanised name and hanja side by side below it.
+      text(p,spaced(stop.name),820,88,84,420,ink,700)
+      text(p,stop.en,760,158,46,250,ink,600);text(p,hanja(stop.name),975,158,42,170,ink,500)
+      return
+    }
     const long=stop.name.length>3
     text(p,spaced(stop.name),long?690:670,112,long?84:92,long?330:270,ink,700)
-    text(p,stop.en,1016,84,40,270,ink,600)
-    text(p,hanja(stop.name),1016,143,34,250,ink,500)
+    text(p,stop.en,1006,84,50,290,ink,600)
+    text(p,hanja(stop.name),1006,146,42,260,ink,500)
+  }}
+}
+
+/** Upright plates of the Suin–Bundang line: number and name above, the
+ * neighbours below. They hang on the island columns of Dogok, Bokjeong, Ori
+ * and Mangpo and on the walls from Gosaek and at the Incheon end. */
+const uprights:Record<string,[ground:string,frame:string,badge:string,rule:string]>={
+  amber:['#f2b41d','#eeb01c',white,ink],navy:['#f2b41d','#1d2657',white,'#1d2657'],
+  white:[white,'#e6a91f','#dc9a22',ink],arrow:[white,'#e6a91f','#e0a025','#e6a91f'],
+  olive:['#cdb832','#cdb832','',ink]
+}
+const uprightKind:Record<string,string>={K217:'navy',K241:'amber',K222:'white',K232:'white',K246:'arrow',K247:'arrow',K269:'olive',K270:'olive',K271:'olive',K272:'olive'}
+export function islandPlate(stop:Stop):Panel|undefined{
+  const kind=uprightKind[stop.code]
+  if(!kind)return
+  const [ground,frame,disc,rule]=uprights[kind]!,single=kind==='arrow'
+  return {width:.86,height:1.16,px:480,py:648,paint(p,side,prev,next){
+    p.fillStyle=frame;p.fillRect(0,0,480,648);p.fillStyle=ground;p.fillRect(14,14,452,620)
+    const badge=(code:string,x:number,y:number,r:number,c=ink)=>{
+      p.beginPath();p.arc(x,y,r,0,Math.PI*2)
+      if(disc){p.fillStyle=disc;p.fill()}else{p.strokeStyle=c;p.lineWidth=r*.07;p.stroke()}
+      text(p,code,x,y+1,r*.72,r*1.7,c,600)
+    }
+    badge(stop.code,240,88,58)
+    text(p,stop.name.length===2?stop.name.split('').join('  '):stop.name,240,206,100,380,ink,700)
+    text(p,stop.en,240,290,52,380,ink,600);text(p,hanja(stop.name),240,348,38,240,ink,500)
+    p.fillStyle=rule;p.fillRect(14,384,452,single?10:4)
+    if(!single)p.fillRect(238,384,4,250)
+    for(const [station,o] of [[prev,-side],[next,side]] as const){
+      if(!station)continue
+      const x=240+o*(single?142:113),c=station===next?ink:disc?'#a58c5c':'#6d6630',w=single?150:200
+      badge(station.code,x,436,34,c)
+      text(p,station.name.length===2?station.name.split('').join(' '):station.name,x,510,56,w,c,700)
+      text(p,station.en,x,564,27,w,c,500);text(p,hanja(station.name),x,602,25,w*.75,c,500)
+      if(station===next)single?arrow(p,240,490,side,84,ink):arrow(p,x+o*72,436,o,46,ink)
+    }
+  }}
+}
+
+// Bundang stations of 1994 with a tiled wall. The capsule has no wings where
+// the amber course above it names the neighbours. Seohyeon's course is blank.
+const lettered:Record<string,boolean>={K221:false,K223:false,K226:false,K229:true,K230:false,K231:false}
+/** Capsule with the lettered course 1.1 m above it, as one picture. */
+function underCourse(stop:Stop,wings:boolean):Panel{
+  const plate=railCapsule(stop,false,wings),low=443
+  return {...plate,height:1.5625,py:667,lift:.519,paint(p,side,prev,next){
+    p.fillStyle='#e2b422';p.fillRect(0,0,1536,171)
+    for(const [station,x,size] of [[prev,768-side*510,60],[stop,690,86],[next,768+side*390,60]] as const){
+      if(!station)continue
+      p.fillStyle=white;p.beginPath();p.arc(x-size*2,86,size*.62,0,Math.PI*2);p.fill()
+      text(p,station.code,x-size*2,87,size*.42,size*1.1,ink,600)
+      text(p,spaced(station.name),x,88,size,size*2.7,ink,700)
+      text(p,station.en,x+size*2.35,72,size*.4,size*1.9,ink,500)
+      text(p,hanja(station.name),x+size*2.35,106,size*.36,size*1.9,ink,500)
+    }
+    if(next)arrow(p,768+side*690,88,side,84,ink)
+    p.save();p.translate(0,low);plate.paint(p,side,prev,next);p.restore()
   }}
 }
 
@@ -279,7 +342,8 @@ function railCapsule(stop:Stop,blue:boolean):Panel{
 export function expressPlaque(line:Line,stop:Stop):Panel|undefined{
   const art=line.code==='Kg'?arts[stop.code]:undefined
   if(art)return {...(Number(stop.code.slice(1))>=8&&Number(stop.code.slice(1))<=12?wide:narrow)(stop,art),panels:[.62,4,plain]}
-  if(line.code==='Kd')return stop.code<'K248'||stop.code>'K268'?railCapsule(stop,false):undefined
+  if(line.code==='Kd'&&stop.code in lettered)return underCourse(stop,lettered[stop.code]!)
+  if(line.code==='Kd')return stop.code<'K248'||stop.code>'K268'?railCapsule(stop,false,stop.code!=='K228'):undefined
   if(line.code==='Kh')return ['K409','K410','K411','K414'].includes(stop.code)?railCapsule(stop,true):undefined
   if(!line.code.startsWith('Ko')||stop.code==='X106')return
   return stop.code<'X106'?balloon(stop):capsule(stop)

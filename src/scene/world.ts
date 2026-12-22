@@ -481,10 +481,12 @@ export class RailWorld {
     const seoul=this.course.line.code.startsWith('K')
     const clock=seoul?this.sim.environmentStart+this.sim.elapsed*1000:Date.now()
     const minute=Math.floor(clock/60000)
-    if(this.lightMinute===minute)return
-    this.lightMinute=minute
-    this.day=lightingMode(seoul&&prefs.time?'real':prefs.light,clock)
-    if(this.course.line.code==='Ke')airportLight(this.kit,this.day)
+    if(this.lightMinute!==minute){
+      this.lightMinute=minute
+      this.day=lightingMode(seoul&&prefs.time?'real':prefs.light,clock)
+    }
+    // A station ahead may add the daylit surface at any moment.
+    if(seoul)airportLight(this.kit,this.day)
   }
   private advance(){
     this.updateDay()
