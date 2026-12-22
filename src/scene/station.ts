@@ -1,5 +1,6 @@
 import {forestBay,platformDetails,type PlatformDetails} from './platform-details.ts'
 import {stationSurvey,type Survey} from './station-survey.ts'
+import {plasticSeats,ringSeats} from './stations/plastic-seats.ts'
 import {paintWall,wallPattern} from './stations/wall-patterns.ts'
 import {bucketSeats,doorwayMarks,finishPitch,platformFinish,railwayOpen,slabBench,type Finish} from './platform-finish.ts'
 import {elevated,finish,lineTwoLook,repeats,stairAxis} from './stations/line2-finish.ts'
@@ -641,7 +642,8 @@ export class Station {
     const center=s>0?gap/2:(this.wall-e)/2
     const column=s>0?e+2.5:-(e+2.35)
     const paired=st.siding==='outer'&&s>0
-    const islandSeats=s>0&&this.details.some(p=>p.bench!==undefined||p.benchSeatCount)
+    const plastic=this.finish?plasticSeats(this.c.line.code,st.stop.code):undefined
+    const islandSeats=s>0&&!plastic?.ring&&this.details.some(p=>p.bench!==undefined||p.benchSeatCount)
     if(islandSeats)for(const i of [0,1]){
       const detail=this.details[i]
       if(detail.bench===undefined&&!detail.benchSeatCount)continue
@@ -702,7 +704,7 @@ export class Station {
         const paint=st.stop.code==='E23'?0x2c2b30:this.luxury?0xc1bab1:this.historic?0x963d2b:tiles
         const delta=x===column?-s:s
         const pole=(h:number,thick:number,extra:number,mat:string,color:number)=>{
-          if(round)b.pole(mat,d,x,h,radius+extra,thick,color)
+          if(round)thick<=.2&&extra<.007?b.hoop(mat,d,x,h,radius+extra,thick,color):b.pole(mat,d,x,h,radius+extra,thick,color)
           else b.box(mat,d,x,h,(radius+extra)*2,thick,(radius+extra)*2,color)
         }
         const byExit=Math.abs(d-st.d)<.01?detail.exitPostColor:undefined
@@ -750,6 +752,11 @@ export class Station {
             }
           }
         }
+        if(plastic){
+          for(const [h,thick,color] of plastic.bands)pole(f+h,thick,.004,'paint',color)
+          // Leave the way to the stairs free on both sides.
+          if(plastic.ring&&i%4===(x===column?1:3)&&(d<stairs-3||d>stairs+12))ringSeats(b,plastic,plastic.ring,d,x,f,radius)
+        }
         b.face('shadow',d,x,f+.026,2,1.7,0,0xffffff,-HALF)
         const signX=x+delta*(radius+.025)
         if(round&&finish&&radius>.4&&this.labels.header&&!this.labels.column){
@@ -774,7 +781,7 @@ export class Station {
       if(nearStair)continue
       const near=this.details[0]
       const wallBench=s<0&&!this.stacked&&(finish||near.bench!==undefined||near.benchSeatCount||near.forest)
-      if(!wallBench&&!islandSeats&&i%3===1&&i<count*2-1)this.bench(d+3.1,column+s*.22,s)
+      if(!wallBench&&!islandSeats&&!plastic?.ring&&i%3===1&&i<count*2-1)this.bench(d+3.1,column+s*.22,s)
       if(!wallBench&&i%5===0&&i<count*2-1)this.vending(d+2.06,s>0?center+.07:this.wall+.44,s)
       if(!near.forest&&!islandSeats&&i%4===2&&i<count*2-1&&!(finish&&s<0)){
         const x=column+s*.24
