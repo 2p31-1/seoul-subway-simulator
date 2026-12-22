@@ -64,7 +64,9 @@ export type Fit={
     /** Painted ring: height, width and colour. */
     ring?:[number,number,number],
     /** Tiled shafts: courses in other colours, height of the middle, width and colour. */
-    hoops?:[number,number,number][]}
+    hoops?:[number,number,number][],
+    /** Upright stripes round the shaft: height of the middle, length and one colour per column in turn. */
+    slats?:[number,number,number[]]}
   /** Stone cubes with timber tops instead of the long benches. */
   cubes?:boolean
   /** Timber slats under the ceiling in front of the stairs. */
@@ -582,6 +584,14 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       glaze(f+.14,roof,r+.01,color)
       for(const [y,tall,c] of fit.columns!.hoops??[])glaze(f+y-tall/2,f+y+tall/2,r+.018,c)
     }else for(const k of [1.42,2.84])if(k<h)b.pole('base',d,x,f+k,r+.003,.008,0x7f8386)
+    if(fit.columns!.slats){
+      const [mid,tall,colors]=fit.columns!.slats,n=Math.round(r*PI/.13),q=r+.012,half=.26*PI/n
+      const p=(t:number,y:number)=>b.coord(d+Math.sin(t)*q,x+Math.cos(t)*q,y)
+      for(let k=0;k<n;k++){
+        const t=2*PI*k/n
+        b.quad('paint',p(t-half*2,f+mid-tall/2),p(t+half*2,f+mid-tall/2),p(t+half*2,f+mid+tall/2),p(t-half*2,f+mid+tall/2),tint(colors[Math.floor(i/4)%colors.length],1.5))
+      }
+    }
     if(i%2||bare)return
     for(const o of face?[-face]:[-1,1]){
       const q=x+o*(r+(style==='steel'?.06:.03))

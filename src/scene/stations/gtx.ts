@@ -25,5 +25,8 @@ export const gtx:Record<string,Fit>={
   X109:south,
   // Guseong: ribbed steel walls over a black floor.
   X110:{...south,floor:0x45474a,wall:0xb9bcbe,ribbed:true,lights:[[1.45,'spot',2.4],[2.6,'cross',2.4]]},
-  X111:{...south,floor:0xc3c1bb}
+  // Dongtan: broad grey columns before the wall, with upright stripes in green,
+  // pink or blue by section, and grey stone behind them.
+  X111:{...south,floor:0xb7b5b0,wall:0xbdb5ac,ceiling:0xc6c5c2,row:true,lights:[[1.45,'spot',4.8],[2.4,'cross',3.2]],
+    columns:{r:.92,pitch:9.6,u:4.35,color:0x9d948c,base:0x8d8b87,style:'rings',bare:true,slats:[1.95,.95,[0x9dc05a,0xc78fb0,0x8fa9c4]]}}
 }

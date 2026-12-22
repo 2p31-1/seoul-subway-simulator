@@ -82,3 +82,10 @@ test('Nonhyeon on the Shinbundang line is one island between its two tracks',()=
     assert.equal(course.stations.filter(s=>s.layout==='side').length,14)
   }
 })
+
+test('Dongtan keeps the passing tracks between its platforms',()=>{
+  const {plan,tracks}=departure(db,'KoS',0,1),c=new Course(plan.line,1,tracks)
+  const st=c.stations.find(s=>s.stop.code==='X111')
+  assert.equal(st.siding,'through')
+  assert.ok(gapAt(c,st.d)>12)
+})
