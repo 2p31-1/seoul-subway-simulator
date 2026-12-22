@@ -846,6 +846,23 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
         return
       }
     }
+    if(line.code==='Ki'){
+      // Seohae Line hangers in Commons views of Choji, Seonbu and Dalmi: navy
+      // panels with the line roundel, the next stop and the end of the line.
+      p.fillStyle='#1c2550';p.fillRect(0,0,1280,256)
+      badge(p,150,126,88,transfers[line.code]??displayLine(line.code).short)
+      const names=next?next.name===last.name?[next]:[next,last]:[]
+      if(!names.length){
+        label(p,'내리는 곳',740,100,104,820,white)
+        label(p,'Arrivals',740,192,46,820,white,500)
+      }
+      names.forEach((stop,i)=>{
+        const x=names.length>1?500+i*470:740
+        label(p,stop.name,x,100,104,440,white)
+        label(p,english(stop),x,192,46,440,white,500)
+      })
+      return
+    }
     p.fillStyle=rail?blue:ink;p.fillRect(0,0,1280,256)
     p.fillStyle=white;p.fillRect(0,0,188,256)
     label(p,number,94,127,170,149)

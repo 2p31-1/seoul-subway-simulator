@@ -11,6 +11,9 @@ import {passingRail,passingRails} from './stations/gyeongin.ts'
 import {jongnoPosts} from './stations/jongno-posts.ts'
 import {nineStation} from './nine-station.ts'
 import {fitStation,fitting,type Fit} from './stations/fitout.ts'
+import {incheon1Interior,incheon1Underground} from './stations/incheon1-underground.ts'
+import {incheon2Interior,incheon2Underground} from './stations/incheon2-underground.ts'
+import {seohaeInterior,seohaeUnderground} from './stations/seohae-underground.ts'
 import {gayangStation,gayangAprons,gayangDoors,updateGayang} from './gayang.ts'
 import {gimpoTransfer} from './gimpo-transfer.ts'
 import {incheonTerminal} from './incheon-terminal.ts'
@@ -107,6 +110,7 @@ export class Station {
   private readonly gayang:boolean
   private readonly nine:boolean
   private readonly fit?:Fit
+  private readonly fitted:boolean
   private readonly metal:boolean
   private readonly seed:number
   private boards:readonly string[]=[]
@@ -145,6 +149,7 @@ export class Station {
     this.gayang=c.line.code.startsWith('K9')&&st.stop.code==='907'
     this.nine=c.line.code.startsWith('K9')&&!this.gayang&&!this.stacked&&!this.outdoor
     this.fit=fitting(c,st)
+    this.fitted=!!(incheon2Underground(c,st)??incheon1Underground(c,st)??seohaeUnderground(c,st))
     this.finish=platformFinish(c.line.code,st.stop.code,st.side)
     this.doorPads=this.finish?.doors==='pads'&&(!this.outdoor||c.line.code==='K8')
     this.form=this.outdoor?undefined:platformForm(c.line.code,st.stop.code)
@@ -394,6 +399,7 @@ export class Station {
     if(!this.outdoor)jongnoPosts(b,st,a,z,f,y)
     if(this.nine)return nineStation(b,st,this.aprons,this.labels,a,z,f,y,wall,farWall)
     if(this.fit)return fitStation(b,st,this.fit,this.aprons,this.labels,a,z,f,y,wall,farWall)
+    if(this.fitted)return (this.c.line.code==='Ka'?incheon1Interior:this.c.line.code==='Ki'?seohaeInterior:incheon2Interior)(b,st,this.aprons,this.labels,a,z,f,y)
     const ginza=st.stop.code==='G09',kyobashi=st.stop.code==='G10'
     if(this.form&&side<0&&!this.stacked){formPiers(b,this.form,a,z,st.d,gap,y);formBetween(b,this.form,a,z,st.d,gap,y)}
     const metro=side<0&&!!this.finish&&/^K[1-4]/.test(this.c.line.code)
@@ -684,7 +690,7 @@ export class Station {
     if(!this.stacked)pattern(gap-edge*side,-side,false)
   }
   private furniture(){
-    if(this.nine||this.fit)return
+    if(this.nine||this.fit||this.fitted)return
     if(this.gayang)return gayangStation(this.batch,this.st,this.aprons,this.labels,this.a,this.z,
       this.floor,this.y,this.wall,this.farWall)
     const {side:s,batch:b,st,floor:f,y,edge:e,gap}=this
@@ -993,7 +999,7 @@ export class Station {
     b.box('light',d+.29,front-s*.045,f+.811,.012,.065,.171,0x90d486)
   }
   private canopy(){
-    if(this.nine||this.fit||this.gayang)return
+    if(this.nine||this.fit||this.fitted||this.gayang)return
     const {batch:b,side:s,st,a,z,gap,wall,farWall,y,edge:e}=this
     const {survey={}}=this
     const common=platformDetails(this.c.line.code,st.stop.code,0)

@@ -668,7 +668,7 @@
   {"route":"Ka","id":"I139","lights":"cross","ceiling":"#d0d0d0","tile":"#d7d4cf","floor":"#c2bfb9"},
   {"route":"Kb","id":"I201","lights":"line","beam":"#d4d1c9","ceiling":"#d4d2c9","floor":"#a2a3a5"},
   {"route":"Kb","id":"I202","lights":"line","beam":"#d8d4ca","ceiling":"#d1d1c8","floor":"#d6d5d3"},
-  {"route":"Kb","id":"I203","lights":"line","ceiling":"#ccac8c","tile":"#d7d5ce","floor":"#b9b6b4"},
+  {"route":"Kb","id":"I203","lights":"line","ceiling":"#ccc9c6","tile":"#d7d5ce","floor":"#b9b6b4"},
   {"route":"Kb","id":"I204","lights":"line","ceiling":"#bebbb6","tile":"#d7d4cf","floor":"#b9b4b3"},
   {"route":"Kb","id":"I205","tile":"#e3dbd6","floor":"#cdc6c1"},
   {"route":"Kb","id":"I206","lights":"line","ceiling":"#d6d4cf","tile":"#dfdcd7","floor":"#cdc9c7"},

@@ -11,7 +11,7 @@ type Labels=ReturnType<typeof signs>
 
 // The scanned granite is dark and brown. Pale grey stone needs its cast
 // taken out and more light than paint.
-const cast=tint(0xffffff,1).setRGB(.88,1.02,1.2)
+const cast=tint(0xffffff,1).setRGB(.87,1.02,1.25)
 export const stone=(color:Shade,gain:number)=>tint(color,gain).multiply(cast)
 
 // The elevated stations of Incheon Line 2 share a plan: two side platforms,

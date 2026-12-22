@@ -118,7 +118,7 @@
 
 ## 인천2호선의 고가역
 
-검단오류·왕길·검암·검바위·인천대공원은 바깥쪽에 승강장이 하나씩 있는 상대식이다. 다섯 곳 모두 사진 속 승강장 가운데에 기둥이 없고 지붕은 선로 위가 열려 있다. 지붕을 세 형식으로 나누어 `src/scene/stations/incheon2.ts`에 만들었다. 치수는 모두 사람·문·열차 크기에 견준 추정이다.
+검단오류·왕길·검암·검바위·인천대공원은 바깥쪽에 승강장이 하나씩 있는 상대식이다. 다섯 곳 모두 사진 속 승강장 가운데에 기둥이 없고 지붕은 선로 위가 열려 있다. 지붕을 세 형식으로 나누어 `src/scene/stations/incheon2.ts`에 만들었다. 치수는 모두 사람·문·열차 크기에 견준 추정이다. 검암·검바위·인천대공원 양 끝에서 선로를 끼고 선 흰 판벽은 [주간 전면 주행](https://www.youtube.com/watch?v=D0nF5q4J4-s&t=2970s)과 [야간 전면 주행](https://www.youtube.com/watch?v=CzhLxpfevx8&t=879s)에서 확인했다.
 
 | 역 | 실사에서 확인한 부분 | 적용 범위와 추정 |
 |---|---|---|
@@ -128,9 +128,90 @@
 | 검바위 | [승강장 답사](https://m.blog.naver.com/digmon2001/220846697744), [3번 출구](https://commons.wikimedia.org/wiki/File:Q20823461_Geombawi_I208_Exit3.jpg) | 검암과 같은 지붕에 창 앞 두 줄 난간을 두었다. 바깥 승강기탑과 계단은 아직 없다. |
 | 인천대공원 | [승강장](https://commons.wikimedia.org/wiki/File:Q20823480_Incheon_grand_park_station_platform.jpg), [벽 기둥과 역명판](https://commons.wikimedia.org/wiki/File:Q208234780_Incheon_Grand_Park_A01.jpg), [역 바깥](https://commons.wikimedia.org/wiki/File:%EC%9D%B8%EC%B2%9C%EB%8C%80%EA%B3%B5%EC%9B%90%EC%97%AD_2.jpg) | 흰 판 천장, 창 쪽의 판 붙임 기둥, 녹색 유리와 흰 판이 번갈아 꺾이는 외벽을 만들었다. 보도육교와 출구 건물은 아직 없다. |
 
-짙은 회색 바탕에 주황 테두리를 두른 역명판은 [검단오류](https://commons.wikimedia.org/wiki/File:Q20823454_Geomdan_Oryu_A01.jpg), [왕길](https://commons.wikimedia.org/wiki/File:Q20823455_Wangil_A01.jpg), 인천대공원, [운연](https://commons.wikimedia.org/wiki/File:Q20823481_Unyeon_A02.jpg) 사진에서 같은 모양을 확인했다. 지금은 다섯 고가역에만 달았고 검암·검바위의 판은 같은 노선의 사진으로 추정한 것이다. 판과 의자·자판기의 자리와 수량도 추정이다.
+짙은 회색 바탕에 주황 테두리를 두른 역명판은 [검단오류](https://commons.wikimedia.org/wiki/File:Q20823454_Geomdan_Oryu_A01.jpg), [왕길](https://commons.wikimedia.org/wiki/File:Q20823455_Wangil_A01.jpg), 인천대공원, [운연](https://commons.wikimedia.org/wiki/File:Q20823481_Unyeon_A02.jpg) 사진에서 같은 모양을 확인했다. 검암·검바위의 판은 같은 노선의 사진으로 추정한 것이다. 판과 의자·자판기의 자리와 수량도 추정이다.
 
 승강장 가운데 계단 아래의 대합실은 외벽과 창, 이를 받치는 기둥까지만 있다. 레일 높이는 공용값인 지면 위 6.5 m를 그대로 쓴다. 사진의 역은 이보다 훨씬 높아 보이지만 실측 자료를 찾지 못했다.
+
+역 사이 선로에는 고가와 터널 모두 자갈이 없다. [검단오류~왕길, 검바위~아시아드경기장, 남동구청~인천대공원 전면 주행](https://www.youtube.com/watch?v=D0nF5q4J4-s&t=984s)을 보고 이음매가 있는 콘크리트 도상, 흰 덮개를 씌운 제3궤조, 선로 사이의 한 단 높은 점검 통로와 고리 난간, 난간 없는 낮은 콘크리트 벽을 `src/scene/incheon2-track.ts`에 만들었다. 제3궤조는 역 사이에서 바깥쪽, 승강장에서 반대쪽에 두었다. 옮겨 가는 자리와 이음매·체결구 간격은 추정이다.
+
+지하 역 사이는 두 선로가 한 말굽꼴 단면을 지나고 가운데 통로 양쪽에 난간이 있다. 역과 지상 출입구 앞, 가정~가정중앙시장, 남동구청~인천대공원, 검바위~아시아드경기장에서는 기둥이 선 네모 단면으로 바뀐다. [전면 주행](https://www.youtube.com/watch?v=CzhLxpfevx8)에서 단면의 차례만 확인했다. 단면이 바뀌는 정확한 거리와 폭, 벽 색은 추정이다. 단면은 `src/scene/twin-bore.ts`가 정한다.
+
+## 인천2호선의 지하역
+
+지하 22역은 사진에서 같은 규격으로 꾸며져 있다. 짙은 줄눈을 둔 흰 대형 벽판과 검은 걸레받이, 주황 문틀 위로 기울어진 흰 덮개와 가는 홈, 흰 판 천장, 밝은 화강석 바닥, 나무 의자, 주황 테두리 역명판이다. 가정과 인천시청을 빼면 승강장에 기둥이 없다. 공용 지하역 대신 `src/scene/stations/incheon2-underground.ts`에 따로 만들고 역마다 다른 조명·바닥·기둥은 표로 두었다.
+
+| 역 | 실사 | 따로 둔 부분 |
+|---|---|---|
+| 검단사거리 | [승강장](https://m.blog.naver.com/digmon2001/220933033619) | 문 위 가는 빛줄과 세로 형광등, 벽의 하늘색 세로판, 바닥의 검은 가로띠 |
+| 마전 | [승강장](https://m.blog.naver.com/digmon2001/220933025002) | 문 위 가는 빛줄, 검은 가로띠 |
+| 완정 | [승강장](https://m.blog.naver.com/digmon2001/220846708554) | 문 위의 넓고 밝은 간접 조명 |
+| 독정 | [승강장](https://m.blog.naver.com/digmon2001/220846722996) | 문 위와 바깥벽 위의 간접 조명 |
+| 아시아드경기장 | [승강장](https://m.blog.naver.com/digmon2001/220846654605) | 넓은 간접 조명과 가로 형광등, 바닥의 짧은 검은 조각 |
+| 서해구청 | [승강장](https://commons.wikimedia.org/wiki/File:20260702_%EC%84%9C%ED%95%B4%EA%B5%AC%EC%B2%AD%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [계단](https://m.blog.naver.com/digmon2001/224328333709) | 둥근 등과 가로 형광등, 짧은 검은 조각 |
+| 가정 | [승강장](https://m.blog.naver.com/digmon2001/220795911508) | 지름이 큰 흰 원기둥, 촘촘한 가로 형광등 |
+| 가정중앙시장 | [승강장](https://m.blog.naver.com/gtree5115/224486979387) | 좁은 통로의 촘촘한 가로 형광등 |
+| 석남 | [승강장](https://m.blog.naver.com/qkrtmdwns0x/222787123936) | 둥근 등과 가로 형광등 |
+| 서부여성회관 | [승강장](https://m.blog.naver.com/digmon2001/220808297429) | 세로 형광등과 두 줄의 둥근 등 |
+| 인천가좌 | [승강장](https://m.blog.naver.com/qkrtmdwns0x/220804339728) | 문 위의 빛줄, 둥근 등, 짧은 검은 조각 |
+| 가재울 | [승강장](https://m.blog.naver.com/digmon2001/220895065276) | 바깥벽 위의 간접 조명 |
+| 주안국가산단 | [승강장](https://m.blog.naver.com/digmon2001/220807420027) | 문 앞 둥근 등과 가로 형광등 |
+| 주안 | [승강장](https://commons.wikimedia.org/wiki/File:Q497944_Juan_A02.jpg), [통로](https://m.blog.naver.com/qkrtmdwns0x/224383633928) | 문 위의 빛줄, 통로 바깥쪽의 검은 띠 |
+| 시민공원 | [승강장](https://m.blog.naver.com/j0508jh/221223890877) | 두 줄로 끊어 단 형광등, 굽이치는 검은 바닥띠 |
+| 석바위시장 | [승강장](https://m.blog.naver.com/qkrtmdwns0x/220804353493) | 두 줄로 끊어 단 형광등, 흑백 바닥판 |
+| 인천시청 | [승강장](https://m.blog.naver.com/digmon2001/220891472595) | 붉은 원기둥, 두 줄의 둥근 등 |
+| 석천사거리 | [승강장](https://m.blog.naver.com/digmon2001/220796733830) | 둥근 등과 가로 형광등 |
+| 모래내시장 | [승강장](https://m.blog.naver.com/digmon2001/220796744209) | 회색 석재 벽 |
+| 만수 | [승강장](https://m.blog.naver.com/digmon2001/220796756895) | 문 앞 가로 형광등, 검은 가로띠 |
+| 남동구청 | [승강장](https://m.blog.naver.com/digmon2001/220796783772) | 문 앞 가로 형광등, 검은 가로띠 |
+| 운연 | [승강장](https://commons.wikimedia.org/wiki/File:Q20823481_Unyeon_A03.jpg), [지붕](https://m.blog.naver.com/qkrtmdwns0x/220804375598), [천장](https://m.blog.naver.com/qkrtmdwns0x/220804375598) | 막지 않은 골강판 지붕과 보, 드러난 배관, 매단 형광등 |
+
+가운데에서 한쪽은 계단, 다른 쪽은 에스컬레이터 두 대가 위층으로 올라가고 양 끝은 안쪽으로 들어온 방 때문에 좁아진다. 이 배치는 여러 역 사진의 공통점을 한 가지로 묶은 추정이다. 실제 계단의 자리·방향·대수와 방의 길이는 역마다 다르다. 천장 높이 3.55 m, 벽판 1.8×0.9 m, 등 간격, 의자·안내판·소화전 자리도 추정이다. 에스컬레이터는 움직이지 않는다. 시민공원 바닥띠의 굽이 간격도 추정이다. 인천가좌·석남 대합실, 위층 대합실은 아직 없다.
+
+두 선로 사이의 밝은 콘크리트 벽과 그 트임은 [아시아드경기장과 가정의 전면 화면](https://www.youtube.com/watch?v=CzhLxpfevx8)에서 확인했다. 나머지 역에는 같은 간격으로 놓은 추정이다.
+
+## 인천1호선의 지하역
+
+지하 31역은 지어진 때에 따라 세 가지로 나뉜다. `src/scene/stations/incheon1-underground.ts`에 만들고 역마다 다른 벽·기둥·천장·바닥은 표로 두었다. 공통 골격은 서해선 지하역과 함께 쓰는 `src/scene/stations/fit-out.ts`에 있다.
+
+- 박촌–동막(1999년): 유약 타일이나 법랑 벽, 둥글게 부푼 안전문 덮개와 그 위를 따라 이어지는 두 줄 형광등, 바닥에 세운 남색 세로 역명판
+- 캠퍼스타운–송도달빛축제공원(2009년 이후): 평평한 덮개, 법랑이나 화강석 벽, 금속 고리를 두른 색기둥, 가로 역명판
+- 검단호수공원–아라(2025년): 평평한 덮개, 회색 굽도리 위의 큰 흰 벽판, 정사각 판등, 기둥 없음
+
+| 역 | 실사 | 따로 둔 부분 |
+|---|---|---|
+| 검단호수공원 | [승강장](https://commons.wikimedia.org/wiki/File:20250702_검단호수공원역_승강장.jpg) | 회색 굽도리, 정사각 판등과 하늘색 천장판, 짧은 회색 바닥 조각 |
+| 신검단중앙 | [승강장](https://commons.wikimedia.org/wiki/File:20250702_신검단중앙역_승강장.jpg) | 검단호수공원과 같음 |
+| 아라 | [승강장](https://commons.wikimedia.org/wiki/File:20250702_아라역_승강장.jpg) | 검단호수공원과 같음 |
+| 박촌 | [승강장](https://commons.wikimedia.org/wiki/File:ITC-Bakchon_Stn-Platform.jpg) | 잔 흰 타일 원기둥, 녹색 띠를 두른 벽과 천장 |
+| 임학 | [승강장](https://commons.wikimedia.org/wiki/File:Incheon_Rapid_Transit_1_Imhak_Station_Platform.jpg) | 상아색 타일에 노란 아래 띠, 위에서 흘러내리는 파란 타일 |
+| 계산 | [승강장](https://m.blog.naver.com/overroad89/220714126571) | 담황색 타일, 짙은 천장 줄눈 |
+| 경인교대입구 | [승강장](https://commons.wikimedia.org/wiki/File:Gyeongin_National_University_of_Education_Station_3.JPG) | 담황색 타일에 비스듬히 내려가는 파란 타일 |
+| 작전 | [승강장](https://commons.wikimedia.org/wiki/File:Q490985_Jakjeon_A02.JPG) | 흰 타일 원기둥, 금속 띠 천장, 바닥의 작은 검은 점 |
+| 갈산 | [승강장](https://m.blog.naver.com/digmon2001/220142056753) | 흰 바탕에 회색 격자 타일, 분홍빛 돌을 마름모로 깐 바닥 |
+| 부평구청 | [승강장](https://commons.wikimedia.org/wiki/File:20230706_인천_1호선_부평구청역_승강장.jpg) | 연녹색 타일 원기둥, 금속 띠 천장 |
+| 부평시장 | [승강장](https://m.blog.naver.com/digmon2001/50191711654) | 베이지 타일, 크고 작은 원이 있는 천장 |
+| 부평 | [승강장](https://commons.wikimedia.org/wiki/File:20250703_인천1호선_부평역_승강장.jpg) | 화강석 벽의 남색 띠와 세모, 벽등을 얹은 가는 벽기둥, 원 무늬 천장 |
+| 동수 | [승강장](https://m.blog.naver.com/digmon2001/220648692933) | 안으로 휜 흰 벽의 하늘색 띠, 오목한 네모 천장 |
+| 부평삼거리 | [승강장](https://m.blog.naver.com/digmon2001/220701418348) | 안으로 휜 노란 벽, 오목한 네모 천장 |
+| 간석오거리 | [승강장](https://commons.wikimedia.org/wiki/File:간석오거리역_스크린도어.jpg) | 안으로 휜 흰 벽의 주황 세로띠 |
+| 인천시청 | [승강장](https://commons.wikimedia.org/wiki/File:Q491008_Incheon_city_hall_A02.jpg) | 모서리를 깎은 회색 화강석 기둥과 둥근 등, 금속 띠 천장 |
+| 예술회관 | [승강장](https://commons.wikimedia.org/wiki/File:Q491210_Arts_Center_Station_A02.jpg) | 흰 법랑 원기둥과 흰 타일 |
+| 인천터미널 | [승강장](https://commons.wikimedia.org/wiki/File:인천터미널역_지하_플랫폼_탑승지역.jpg) | 옥색 법랑 원기둥, 아래 한 단이 옥색인 흰 벽판, 검은 천장 줄눈 |
+| 문학경기장 | [승강장](https://commons.wikimedia.org/wiki/File:IRTC_Incheon_Subway_Line_1_Munhak_Sports_Complex_Station.jpg) | 흰 법랑 원기둥과 대형 벽판 |
+| 선학 | [승강장](https://commons.wikimedia.org/wiki/File:IRTC_Seonhak_Station.jpg) | 하늘색 타일에 흰 띠 두 줄 |
+| 신연수 | [승강장](https://m.blog.naver.com/digmon2001/220496787292) | 흰 타일 원기둥과 벽의 갈색 띠, 짙은 녹색 천장 줄눈 |
+| 원인재 | [승강장](https://commons.wikimedia.org/wiki/File:20230708_인천_1호선_원인재역_승강장.jpg) | 회갈색 원기둥, 흰 타일에 하늘색 띠 두 줄 |
+| 동춘 | [승강장](https://commons.wikimedia.org/wiki/File:Dongchun_Stn._Platform.jpg) | 청록색 가는 띠 세 줄, 노란 천장판 |
+| 동막 | [승강장](https://commons.wikimedia.org/wiki/File:Q491237_Dongmak_A02.jpg) | 노란 타일의 원기둥과 벽, 벽의 하늘색 지그재그 |
+| 캠퍼스타운 | [승강장](https://commons.wikimedia.org/wiki/File:Campus_Town_Station_20150304_135901.jpg) | 작은 유리 타일을 붙인 네모기둥, 검은 가로띠 |
+| 테크노파크 | [승강장](https://m.blog.naver.com/digmon2001/220373106625) | 분홍 원기둥과 금색 띠, 세로 형광등 |
+| 지식정보단지 | [승강장](https://commons.wikimedia.org/wiki/File:ITC-BIT_Zone_Stn-Platform.jpg) | 파란 원기둥과 갈색 띠, 검은 가로띠 |
+| 인천대입구 | [승강장](https://commons.wikimedia.org/wiki/File:20230706_인천대입구역_승강장.jpg) | 화강석 벽, 주황빛 노란 원기둥 |
+| 센트럴파크 | [승강장](https://commons.wikimedia.org/wiki/File:Central_Park_Stn._Platform.jpg) | 화강석 벽, 주황 원기둥 |
+| 국제업무지구 | [승강장](https://m.blog.naver.com/digmon2001/220373141734) | 파란 벽과 원기둥, 세로 형광등 |
+| 송도달빛축제공원 | [승강장](https://commons.wikimedia.org/wiki/File:인천지하철1호선_송도달빛축제공원역_하선_승강장_전경.jpg) | 짙은 회색 굽도리, 문 앞 둥근 등과 가로 형광등 |
+
+계단과 에스컬레이터는 중심에서 앞뒤로 36 m 떨어진 두 곳에 마주 보게 놓았다. 승강장이 길고 오르내리는 곳이 여럿이라는 점만 사진에서 확인했고 자리·방향·대수는 추정이다. 천장 높이 3.55 m, 기둥 간격 8.4 m, 타일 0.17×0.23 m, 벽 무늬가 되풀이되는 간격, 의자·안내판·소화전 자리도 추정이다. 벽 무늬는 색과 놓인 방식만 따른 것이라 실제 타일 배열과 한 장씩 맞지 않는다. 덮개에 붙은 상표와 광고는 옮기지 않았다. 승강장 아래위 대합실은 아직 없다.
 
 ## 인천1호선의 지상역
 
@@ -153,3 +234,30 @@
 | 능곡 | [승강장](https://commons.wikimedia.org/wiki/File:20230701_%EC%84%9C%ED%95%B4%EC%84%A0_%EB%8A%A5%EA%B3%A1%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [한 줄 기둥](https://m.blog.naver.com/jihwan090428/223983341910), [선로 위 통로](https://m.blog.naver.com/jeon704/223159745235) | 한 줄로 선 회색 원기둥, 가장자리로 갈수록 높아지는 지붕과 반투명 채광판, 청록 유리를 끼운 계단, 물결 모양 통로 지붕, 안전문 위 연두색 띠를 만들었다. |
 
 일산·풍산·백마·곡산은 경의중앙선과 승강장을 함께 쓴다. 확인한 사진이 역마다 세 장 안팎이라 아직 고치지 않았다.
+
+## 서해선의 지하역
+
+소사–원시의 상대식 지하역은 같은 규격으로 꾸며져 있다. 검은 걸레받이 위의 흰 법랑 벽판, 안전문 덮개와 천장 사이를 끊김 없이 잇는 빛띠, 흰 천장의 둥근 매입등과 원형 송풍구, 바닥을 가로지르는 검은 석재 띠, 양쪽에 날개가 달린 녹색 역명판이다. 나중에 지은 김포공항과 부천종합운동장은 벽판이 회색이고 빛띠 대신 천장등을 하나씩 달았다. `src/scene/stations/seohae-underground.ts`에 역별 차이를 두고, 벽·덮개·천장·기둥을 만드는 부분은 인천1호선과 함께 쓰는 `src/scene/stations/fit-out.ts`에 있다.
+
+| 역 | 실사 | 따로 둔 부분 |
+|---|---|---|
+| 김포공항 | [승강장](https://commons.wikimedia.org/wiki/File:20261112_%EC%84%9C%ED%95%B4%EC%84%A0_%EA%B9%80%ED%8F%AC%EA%B3%B5%ED%95%AD%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) | 회색 벽판과 원기둥, 덮개 위 빛띠 없이 하나씩 단 천장등 |
+| 부천종합운동장 | [승강장](https://commons.wikimedia.org/wiki/File:20260822_%EC%84%9C%ED%95%B4%EC%84%A0_%EB%B6%80%EC%B2%9C%EC%A2%85%ED%95%A9%EC%9A%B4%EB%8F%99%EC%9E%A5%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) | 회색 벽판, 흰 판을 두른 네모기둥, 하나씩 단 천장등 |
+| 소사 | [승강장](https://commons.wikimedia.org/wiki/File:20260703_%EC%84%9C%ED%95%B4%EC%84%A0_%EC%86%8C%EC%82%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) | 벽 아래 짙은 회색 석재 |
+| 소새울 | [승강장](https://commons.wikimedia.org/wiki/File:%EC%84%9C%ED%95%B4%EC%84%A0_%EC%86%8C%EC%83%88%EC%9A%B8%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) | 공통 |
+| 시흥대야 | [승강장](https://commons.wikimedia.org/wiki/File:Siheung_Daeya_Stn._Platform.jpg) | 공통 |
+| 신천 | [승강장](https://commons.wikimedia.org/wiki/File:Sincheon_Stn._Platform.jpg) | 공통 |
+| 신현 | [승강장](https://commons.wikimedia.org/wiki/File:Sinhyeon_Stn._Platform.jpg) | 흰 판을 두른 네모기둥 |
+| 시흥시청 | [승강장](https://commons.wikimedia.org/wiki/File:Siheung_City_Hall_Stn._Platform.jpg) | 흰 원기둥 |
+| 시흥능곡 | [승강장](https://commons.wikimedia.org/wiki/File:SIheung_Neunggok_Stn._Platform.jpg) | 공통 |
+| 달미 | [승강장](https://commons.wikimedia.org/wiki/File:Dalmi_Stn._Platform.jpg) | 흰 원기둥 |
+| 선부 | [승강장](https://commons.wikimedia.org/wiki/File:Seonbu_Stn._Platform.jpg) | 공통 |
+| 초지 | [승강장](https://commons.wikimedia.org/wiki/File:20240909_%EC%84%9C%ED%95%B4%EC%84%A0_%EC%B4%88%EC%A7%80%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) | 벽 아래 밝은 회색 석재 |
+| 시우 | [승강장](https://commons.wikimedia.org/wiki/File:20211123_%EC%8B%9C%EC%9A%B0%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) | 공통 |
+| 원시 | [승강장](https://commons.wikimedia.org/wiki/File:Wonsi_Stn._Platform.jpg) | 공통 |
+
+소사~원시의 역 사이는 두 선로가 한 아치 굴을 지나고, 승강장 사이에는 기둥 줄이 아니라 창이 난 콘크리트 벽이 선다. [국토교통부 전면 주행](https://www.youtube.com/watch?v=Ym81vVETkzY)에서 소사·신천·달미·시우는 승강장 끝에서 바로 아치가 시작하고 신현·시흥시청·시흥능곡·선부·초지는 네모 굴이 더 이어지는 것을 확인했다. 원시로 가는 쪽 한 방향 화면이라 북쪽 끝의 길이와 창의 간격은 추정이다. 김포공항~소사는 자료가 없어 네모 단면을 그대로 두었다.
+
+역명판의 배치는 [시흥시청 역명판](https://commons.wikimedia.org/wiki/File:Siheung_City_Hall_Stn._board.jpg)에서 읽었다. 크기 4.4×0.66 m는 벽판을 1.8×0.9 m로 보고 추정했다. 계단과 에스컬레이터는 중심에서 앞뒤로 25 m 떨어진 두 곳에 놓은 추정이고, 기둥 간격 8.4 m, 등과 바닥 띠의 간격, 의자·안내도·소화전 자리도 추정이다. 초지에서 안전문 덮개를 떼어 낸 구간과 달미의 유리 돔 출입구는 만들지 않았다.
+
+원종은 섬식 승강장 두 개가 방향마다 하나씩 있고 양쪽 문으로 같은 방향의 열차를 탄다. [2023년 승강장](https://commons.wikimedia.org/wiki/File:20230701_%EC%9B%90%EC%A2%85%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [같은 날 다른 쪽](https://commons.wikimedia.org/wiki/File:20230701_%EC%9B%90%EC%A2%85%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A52.jpg), [2026년 승강장](https://commons.wikimedia.org/wiki/File:20260703_%EC%9B%90%EC%A2%85%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg)을 보고 `src/scene/stations/wonjong.ts`에 가운데가 한 단 낮고 가장자리가 물결치는 천장, 그 뒤의 간접 조명, 기둥 없는 승강장, 바닥의 넓은 검은 띠, 가운데 의자와 유리 안내판을 만들었다. 물결의 굴곡과 폭, 계단·에스컬레이터의 자리는 추정이다.
