@@ -16,12 +16,18 @@ export function openBankAt(c:Course,d:number){
   const at=c.before(d),next=c.stations[at.index+1]??at
   return [at,next].every(({stop})=>+stop.code>=range[0]&&+stop.code<=range[1])
 }
-/** The bank across the fields between Daegok and Hwajeong has no lineside
- * fence. Cab view yHWBW80aEOk 207 s and 234 s. */
+/** No lineside fence stands on the bank out of the cutting past Baekseok, across
+ * the fields between Daegok and Hwajeong, on the grass before Wondang and up
+ * to the hill beyond it. Cab view yHWBW80aEOk 96-111 s, 207 s, 234 s,
+ * 483-501 s and 600-615 s. Fractions run between the two stations. */
+const open:readonly [from:number,to:number,start:number,end:number][]=[
+  [313,314,0,1],[314,315,0,1],[315,316,.66,1],[316,317,.1,1]
+]
 export function unfencedAt(c:Course,d:number){
   if(c.line.code!=='K3')return false
   const at=c.before(d),next=c.stations[at.index+1]??at
-  return [at,next].map(st=>st.stop.code).sort().join()==='314,315'
+  const p=+at.stop.code,q=+next.stop.code,t=(d-at.d)/Math.max(1,next.d-at.d),low=Math.min(p,q),u=p<q?t:1-t
+  return open.some(([from,to,start,end])=>low===from&&Math.max(p,q)===to&&u>=start&&u<=end)
 }
 /**
  * Retaining wall and coping of a cutting on such a section. The concrete

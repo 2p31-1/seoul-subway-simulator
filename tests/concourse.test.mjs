@@ -6,7 +6,8 @@ import {departure,seoulNetwork} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
 import {Station} from '../src/scene/station.ts'
 import {Passages} from '../src/scene/passages.ts'
-import {buried,exitNumbers,mouthRun,mouthWidth,stationHall} from '../src/scene/concourse.ts'
+import {Batch} from '../src/scene/geometry.ts'
+import {buildHall,buried,exitNumbers,mouthRun,mouthWidth,stationHall} from '../src/scene/concourse.ts'
 
 const net=seoulNetwork(db)
 function visit(route,name,dir,cover=20){
@@ -34,8 +35,33 @@ test('side platforms get two flights into the hall and islands one, both ways',(
     assert.ok(Math.abs(hall.z-st.d)<st.half+30)
   }
 })
-test('open, stacked, Line 9 and bespoke stations keep their own stairs',()=>{
-  for(const [route,name] of [['K2','성수'],['K9','여의도'],['K2','건대입구'],['K2','강남']])
+test('one pair of flights at a Line 9 station leads on to a hall, both ways',()=>{
+  for(const dir of [1,-1])for(const name of ['마곡나루','당산','여의도','신논현','언주','송파나루','중앙보훈병원']){
+    // Its platforms are laid out with the model.
+    const {m,st}=visit('K9',name,dir)
+    m.platform();m.canopy()
+    const hall=stationHall(st)
+    assert.equal(hall.flights.length,m.aprons.length,name)
+    const {well:[from,to],flights}=hall
+    assert.ok(flights.every(f=>m.aprons.some(p=>f.x-f.width/2>p.left-.1&&f.x+f.width/2<p.right+.1)),name)
+    assert.ok(flights.every(f=>Math.abs(hall.y-m.floor-f.count*.157)<1e-9&&f.d>st.d))
+    // Headroom under the lid in front of the opening.
+    assert.ok(m.y-m.floor-Math.ceil((from-flights[0].d)/.292)*.157>2.1,name)
+    assert.ok(to<hall.gate-5&&hall.z<st.d+st.half,name)
+    // Columns stand clear of the stairs.
+    const kit={material:()=>({}),has:()=>true,ownSign(){},sign(){}},b=new Batch(m.c,kit),columns=[]
+    for(const key of ['box','pole']){
+      const draw=b[key].bind(b)
+      b[key]=(k,d,x,y,...rest)=>{if(k==='base'&&Math.abs(y-hall.y-2.95/2)<.001)columns.push([d,x]);draw(k,d,x,y,...rest)}
+    }
+    buildHall(b,st,hall,m.dress(),m.labels)
+    assert.ok(columns.length>=6,name+' '+columns.length)
+    for(const [d,x] of columns)for(const f of flights)
+      assert.ok(d<from-.5||d>to+1||Math.abs(x-f.x)>f.width/2+.5,name+' '+x+' '+f.x)
+  }
+})
+test('open, stacked, separately built and bespoke stations keep their own stairs',()=>{
+  for(const [route,name] of [['K2','성수'],['K9','가양'],['K2','건대입구'],['K2','강남']])
     assert.equal(visit(route,name,1).hall,undefined,name)
 })
 test('a hall that would break through the street is left out',()=>{
@@ -72,7 +98,7 @@ test('colours of halls name real stations once',()=>{
     assert.ok(!seen.has(route+id));seen.add(route+id)
     for(const [k,v] of Object.entries(paint)){
       if(k==='pattern'){assert.ok(['cross','grid','check','dash'].includes(v));continue}
-      assert.ok(['wall','floor','inlay','post','stripe','ceiling','booth'].includes(k));assert.match(v,/^#[0-9a-f]{6}$/)
+      assert.ok(['wall','floor','inlay','post','stripe','ceiling','booth','door','dado'].includes(k));if(k!=='booth'||v!=='none')assert.match(v,/^#[0-9a-f]{6}$/)
     }
   }
 })

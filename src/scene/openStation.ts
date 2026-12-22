@@ -10,7 +10,7 @@ import {doorHead} from './stations/door-heads.ts'
 import {stationSurvey} from './station-survey.ts'
 import {jayangStation} from './jayang.ts'
 import {indicatorDistance} from './stop-guide.ts'
-import {belowConcourse,pierce,underpassSteps} from './platform-access.ts'
+import {belowConcourse,pierce,stairwell,underpassEnd,underpassSteps} from './platform-access.ts'
 export {belowConcourse}
 import {konkuk,konkukAccess,konkukHall,konkukRoof,konkukSide,konkukDoors} from './konkuk.ts'
 import {oksuStation} from './oksu-station.ts'
@@ -915,8 +915,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   }
   if(university)konkukHall(b,st,lo,hi,f)
   else if(!(b.course.line.code==='K1'&&st.layout==='twin'))
-    pierce(a,z,lo,hi,stairWells(b.course,st),aprons.map(p=>(p.left+p.right)/2).sort((p,q)=>p-q),
-      (u,v,l,r)=>b.sweep('cement',u,v,[[l,-1.36],[l,-.42],[r,-.42],[r,-1.36]],0x767771,2.2))
+    layDeck(b,st,aprons,a,z,lo,hi)
   if(!hub&&!labels.korail&&!university)for(const x of [lo,hi]){
     const s=x===lo?-1:1
     b.sweep('cement',a,z,[[x-s*.18,-.42],[x-s*.18,.92],[x,.92],[x,-1.32]],0xb1afa9,1.78)
@@ -994,7 +993,10 @@ function sindapGarden(b:Batch,st:Platform,x:number,s:number,f:number){
 // Openings in the platforms where the flight down is drawn below them.
 export function stairWells(c:Course,st:Platform){
   if(sangbong(c.line.code,st.stop.code))return sangbongWells(c,st).sort((p,q)=>p.d-q.d)
-  return stationRoof(c.line.code,st.stop.code)&&belowConcourse(st)?[{d:platformAccess(c,st),half:1.08}]:[]
+  // Konkuk Univ., Dangsan and the sheds of Line 2 lay their own slabs.
+  if(konkuk(c,st)||c.line.code==='K2'&&st.stop.code==='237'||elevated(c,st))return []
+  const {inner,outer}=stairwell(c,st)
+  return belowConcourse(st)?[{d:platformAccess(c,st),half:(inner+outer)/2}]:[]
 }
 
 /** Lateral centre of the opening down to the concourse. On the U Line it lies
@@ -1002,8 +1004,21 @@ export function stairWells(c:Course,st:Platform){
  * (photographs 29353, 29355, 29351 and 43862). */
 export function wellCentre(c:Course,st:Platform,left:number,right:number){
   const mid=(left+right)/2
-  if(!uLineHall(c.line.code,st.stop.code))return mid
+  if(!uLineHall(c.line.code,st.stop.code)){
+    // An escalator beside the steps widens the opening towards the wall.
+    const {inner,outer}=stairwell(c,st)
+    return mid+Math.sign(mid-gapAt(c,st.d)/2)*(outer-inner)/2
+  }
   return mid>gapAt(c,st.d)/2?right-1.62:left+1.62
+}
+
+/** Centres of the openings of all platforms, in order across the line. */
+export const wellCentres=(c:Course,st:Platform,aprons:readonly {left:number,right:number}[])=>
+  aprons.map(p=>wellCentre(c,st,p.left,p.right)).sort((p,q)=>p-q)
+/** Structural deck under the platforms and the tracks, open for the steps. */
+export function layDeck(b:Batch,st:Platform,aprons:readonly {left:number,right:number}[],a:number,z:number,lo:number,hi:number,color=0x767771){
+  pierce(a,z,lo,hi,stairWells(b.course,st),wellCentres(b.course,st,aprons),
+    (u,v,l,r)=>b.sweep('cement',u,v,[[l,-1.36],[l,-.42],[r,-.42],[r,-1.36]],color,2.2))
 }
 
 // Clear panes between flat steel posts under one thick polished rail.
@@ -1031,6 +1046,7 @@ export function stairs(b:Batch,st:Platform,x:number,f:number,labels:Signs,hub:bo
     return glassWell(b,d,x,f,labels,roof,x>gapAt(b.course,st.d)/2?1:-1)
   if(belowConcourse(st)){
     underpassSteps(b,d,x,f)
+    underpassEnd(b,d,x,f,st.stop.name==='성수')
     b.box('bumps',d-7.32,x,f+.013,2.18,.025,.4)
     for(const s of [-1,1]){
       const q=x+s*1.09

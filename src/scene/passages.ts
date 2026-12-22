@@ -90,23 +90,23 @@ export class Passages {
     const c=this.course,{eye:{x,z},feet,wish,stuck}=who
     for(const st of c.stations){
       if(!built(st.index))continue
-      const above=this.hall(st)
-      if(above){
-        for(const i of above.mouths.keys()){
-          const [foot,p]=this.mouth(above,i),dx=p.x-foot.x,dz=p.z-foot.z,run=Math.sqrt(dx*dx+dz*dz)
+      const upper=this.hall(st)
+      if(upper){
+        for(const i of upper.mouths.keys()){
+          const [foot,p]=this.mouth(upper,i),dx=p.x-foot.x,dz=p.z-foot.z,run=Math.sqrt(dx*dx+dz*dz)
           const u=dx/run,v=dz/run,on=(x-foot.x)*u+(z-foot.z)*v,off=(x-foot.x)*v-(z-foot.z)*u
           if(on<run*.6||on>run+1||Math.abs(off)>mouthWidth/2||wish.x*u+wish.z*v<.5)continue
           if(feet<foot.y-.5||feet>p.y+1.5)continue
           const {last}=this
-          const e=last?.station===st.stop.name&&this.near(st,last)&&this.nearestMouth(above,last)===i?last:this.outside(st,p,land)
+          const e=last?.station===st.stop.name&&this.near(st,last)&&this.nearestMouth(upper,last)===i?last:this.outside(st,p,land)
           if(!e)continue
           this.last=e
-          return this.street(e,above.z,land)
+          return this.street(e,upper.z,land)
         }
-        // The stairs of the platform lead into it.
-        continue
       }
       for(const r of this.stairs(st)){
+        // These stairs of the platform lead into the hall.
+        if(upper?.flights.some(f=>Math.abs(f.d-r.d)<1))continue
         const p=c.place(r.endD,r.endX,r.endY)
         if(Math.abs(p.x-x)>40||Math.abs(p.z-z)>40)continue
         const foot=c.place(r.d,r.x,r.y),dx=p.x-foot.x,dz=p.z-foot.z,run=Math.sqrt(dx*dx+dz*dz)
