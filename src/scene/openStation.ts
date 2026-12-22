@@ -39,7 +39,7 @@ import {yangchonStation} from './stations/yangchon.ts'
 import {gwangmyeongStation} from './gwangmyeong.ts'
 import {jangamStation} from './dobong.ts'
 import {dobongsanChord,dobongsanInset,dobongsanStation} from './stations/dobongsan.ts'
-import {gyeonggangStation,hallHeight,vaultLength} from './gyeonggang.ts'
+import {gyeonggangStation,hallHeight,samdongArm,vaultLength} from './gyeonggang.ts'
 import {platformAccess,platformEnd} from './turnout.ts'
 import {incheon1,incheon1Station} from './stations/incheon1.ts'
 import {incheon2,incheon2Station} from './stations/incheon2.ts'
@@ -621,8 +621,9 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
       const xs=clear||uline||dome||gull||bosan||galmae||cheonmasan||cover&&(cover.posts==='none'||typeof cover.posts==='number'&&cover.posts!==dir)?[]:
         !stairBay&&(cover?.posts==='edge'||cover?.posts==='wall')?[center+side*(w/2-1.72)*(cover.posts==='wall'?1:-1)]:stairBay||paired?[center-offset,center+offset]:yongdap&&fence?[center+fence*(w/2-1.25)]:[gwanggyo?wallPost:center]
       for(const x of xs){
+        const samdong=gyeonggang&&st.stop.code==='K412'
         const drum=typeof cover?.posts==='number'
-        const r=hub?.38:drum?.44:cover?.column?cover.column:seongsu?.27:deckHall(b.course,st)?.42:.192,top=cover?above(x)-(cover.column?.02:.2):bow||web?h+.1:h
+        const r=hub?.38:drum?.44:cover?.column?cover.column:seongsu?.27:deckHall(b.course,st)?.42:samdong?.3:.192,top=cover?above(x)-(cover.column?.02:.2):bow||web?h+.1:h
         if(seongsu){
           // Polished sleeves to just above the signs, green steel beyond.
           const sleeve=f+2.72
@@ -673,7 +674,8 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         if(bow&&xs.length===1)archArms(b,d,x,span,h,survey.beam??0x898884)
         for(const o of [-1,1]){
           if(!hub&&!seongsu&&!paired&&!deckHall(b.course,st)&&!cover&&!wings&&!bow&&!web){
-            if(survey.brace&&!stairBay){
+            if(samdong)samdongArm(b,d,x,h,o,stairBay?1.05:Math.min(2.3,w/2-.5),survey.beam??0x8fa3a0)
+            else if(survey.brace&&!stairBay){
               // Stop the knee braces inside the platform, clear of the door heads.
               const reach=Math.min(1.94,w/2-.56),color=survey.beam??0x777d83
               b.rod('paint',b.coord(d,x,h-.96),b.coord(d,x+o*reach,h-.17),.084,color,.153)

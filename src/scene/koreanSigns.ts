@@ -76,7 +76,7 @@ export const plainFace=new Set(['K248','K249','K250','K260','K261','K262','K263'
 // and those with a name pylon in the forecourt.
 export const suinGates=new Set([...plainFace,'K259'])
 export const pylons=new Set(['K248','K259','K263','K267'])
-const everlineHues=['#594a92','#3c69a8','#2683b3','#218d86','#3a9850']
+export const everlineHues=['#594a92','#3c69a8','#2683b3','#218d86','#3a9850']
 export function koreanSigns(line:Line,st:Platform,links:Line[]){
   const s=st.stop,rail=isKorail(line,s.code,st.outside),nine=line.code.startsWith('K9')
   const modern=nine&&+s.code>=931,metro=/^K[1-4]/.test(line.code)
@@ -666,6 +666,22 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
   }
   // Upright name on the pylon in the forecourt.
   function pylon(p:Ctx){
+    if(everline){
+      // Tall board on the pavement: code, train mark, upright name, romanized
+      // name down the right side. Kangnam Univ. to Jeondae·Everland, 2021 to 2026.
+      p.fillStyle=everline;p.fillRect(0,0,160,1080)
+      label(p,s.code,80,40,34,130,white,600)
+      p.fillStyle=white;p.beginPath();p.roundRect(42,66,76,76,14);p.fill()
+      p.fillStyle=everline;p.beginPath();p.roundRect(58,78,44,40,8);p.fill()
+      p.fillStyle=white;p.fillRect(64,86,32,15)
+      p.fillStyle=everline;p.fillRect(56,122,48,6)
+      const word=[...name.replace('·','')],step=Math.min(112,560/word.length)
+      word.forEach((letter,i)=>label(p,letter,66,212+step*i,step*.9,104,white))
+      p.save();p.translate(134,166);p.rotate(Math.PI/2);p.font='600 30px '+stationFont(rail,'A')
+      p.fillStyle=white;p.textAlign='left';p.textBaseline='middle';p.fillText(english(s),0,0,560);p.restore()
+      label(p,'출구',80,1010,42,140,white,600)
+      return
+    }
     p.fillStyle='#1c69b8';p.fillRect(0,0,256,1080)
     const word=[...name+'역'],step=Math.min(188,680/word.length)
     word.forEach((letter,i)=>label(p,letter,128,150+step*i,step*.92,220,white))

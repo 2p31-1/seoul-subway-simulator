@@ -6,6 +6,9 @@ import {railFoot,railPierSite} from '../rail-ground.ts'
 import {platformEnd} from '../turnout.ts'
 import {Batch,HALF,PI,tint,type ProfilePoint} from '../geometry.ts'
 import type {Shade} from '../geometry.ts'
+import {access as exitway,accesses,plazaSteps} from './everline-access.ts'
+import {pave,type pavements} from './forecourt.ts'
+import {everlineHues} from '../koreanSigns.ts'
 import type {signs} from '../signs.ts'
 import type {Course,Platform} from '../../course.ts'
 
@@ -22,6 +25,8 @@ const under=new Set(['Y111','Y124'])
 /** Platforms above the ticket hall. The stairs lead down. */
 export const everlineUpper=(st:Platform)=>shed.has(st.stop.code)||vault.has(st.stop.code)||st.stop.code==='Y110'
 export const everline=(c:Course,st:Platform)=>c.line.code==='Kk'&&(everlineUpper(st)||under.has(st.stop.code))
+
+const everlineHue=(st:Platform)=>everlineHues[(Number(st.stop.code.slice(1))-110)%5]
 
 const pale=0xc9c6bd,clad=0xa79d8f,joint=0x857d72,rail=0xb9bcba,pane=0x9fc4c0
 
@@ -205,6 +210,42 @@ function terminus(b:Batch,st:Platform,labels:Signs,f:number,gap:number){
   for(const k of [-1,1])b.box('cement',seat+k*.75,mid,f+.2,.5,.4,.24,0xaaa69d)
   b.box('paint',seat,mid,f+.44,1.1,.09,2.1,0x55504b)
   body(b,st,a,z,lo,hi,mid,labels)
+  shell(b,closed,-dir,lo-.75,hi+.75,a,z,top,f)
+}
+
+// The cladding of Giheung wraps over the roof, bulges round the end behind
+// the buffers and returns below the hall. Dark blades cross the green glass.
+function shell(b:Batch,end:number,out:number,l:number,r:number,a:number,z:number,top:(x:number)=>number,f:number){
+  const low=-6.5,high=top(l)+.4,cy=(low+high)/2,ry=(high-low)/2,bulge=5.6,parts=14
+  const at=(t:number,x:number,k=1):[number,number]=>{
+    // The upper half meets the arched roof, the lower half stays level.
+    const q=PI*(t-.5),lift=t>.5?(top(x)+.36-high)*Math.sin(q):0
+    return [end+out*bulge*Math.cos(q)*k,cy+ry*Math.sin(q)*k+lift]
+  }
+  const cuts=[0,.12,.26,.42,.58,.74,.88,1].map(t=>l+(r-l)*t)
+  const p=(t:number,x:number,k=1)=>{const [d,y]=at(t,x,k);return b.coord(d,x,y)}
+  for(let i=0;i<parts;i++){
+    const t=i/parts,u=(i+1)/parts
+    // A window band runs across the middle of the bulge.
+    const window=i===8||i===9
+    for(let j=1;j<cuts.length;j++){
+      const [x,y]=[cuts[j-1],cuts[j]],glazed=window&&j>1&&j<cuts.length-1
+      b.quad(glazed?'steel':'base',p(t,x),p(t,y),p(u,y),p(u,x),glazed?0x4a5254:i%2?0xa8a096:0xa49c92,1.6)
+    }
+    // Solid rim on both sides, with the glass set inside it.
+    for(const x of [l,r]){
+      b.quad('base',p(t,x),p(u,x),p(u,x,.62),p(t,x,.62),0xaca59a,1.6)
+      const c=b.coord(end,x-Math.sign(x-(l+r)/2)*.12,cy),g=(v:number)=>{const [d,y]=at(v,x,.64);return b.coord(d,x-Math.sign(x-(l+r)/2)*.12,y)}
+      b.quad('glass',g(t),g(u),c,c,0x5fa39c)
+    }
+  }
+  for(const s of [-1,1]){
+    const x=s<0?l:r
+    for(const [y,h] of [[low+.45,.95],[high-.5,1]])b.sweep('base',a-.5,z+.5,[[x,y-h/2],[x,y+h/2],[x-s*.8,y+h/2]],0xaca59a,1.6,20)
+    b.sweep('base',a-.5,z+.5,[[x,low],[(l+r)/2,low]],0x8f8a82,1.6,20)
+    for(let y=low+1.3;y<high-1.2;y+=.74)if(Math.abs(y-f)>.3)
+      b.sweep('paint',a-.5,z+.5,[[x-s*.32,y],[x-s*.05,y+.05]],0x59605f,1,20)
+  }
 }
 
 // Transoms at 1 m, 1.45 m and 2.7 m. The lowest row holds the small vents.
@@ -222,21 +263,25 @@ function glazing(b:Batch,a:number,z:number,x:number,s:number,f:number,top:(d:num
   }
 }
 
-// Curved outer ribs with horizontal sun louvers, from the eaves to below
-// the platform. The same section shows from both ends at Gimnyangjang.
+// Curved outer ribs with horizontal sun louvres, bulging from the roof edge
+// and returning to the wall below the platform windows. They run a little
+// past both ends of the hall, as at Gimnyangjang and Yongin Jungang Market.
 function ribs(b:Batch,a:number,z:number,wall:number,s:number,f:number,eave:number){
-  const at=(t:number):[number,number]=>[wall+s*(.12+1.05*(1-t**2.3)+.5*Math.sin(PI*t)),eave-(eave-f+1.75)*t]
-  const n=Math.round((z-a)/2.5)
+  const at=(t:number):[number,number]=>{
+    const q=t<.36?(.36-t)/.62:(t-.36)/.64
+    return [wall+s*(.1+1.32*Math.sqrt(Math.max(0,1-q*q))),eave-(eave-f+1.05)*t]
+  }
+  const n=Math.round((z-a+2.4)/2.35)
   for(let i=0;i<=n;i++){
-    const d=a+(z-a)*i/n
-    for(let j=0;j<7;j++){
-      const [x,y]=at(j/7),[u,v]=at((j+1)/7)
+    const d=a-1.2+(z-a+2.4)*i/n
+    for(let j=0;j<8;j++){
+      const [x,y]=at(j/8),[u,v]=at((j+1)/8)
       crossBeam(b,'paint',d,x,y,u,v,.11,.2,pale)
     }
   }
-  for(let j=1;j<11;j++){
-    const [x,y]=at(j/12)
-    b.sweep('paint',a,z,[[x-s*.09,y-.05],[x+s*.09,y+.05]],pale,1,20)
+  for(let j=1;j<15;j++){
+    const [x,y]=at(j/15.5)
+    b.sweep('paint',a-1.2,z+1.2,[[x-s*.1,y-.045],[x+s*.08,y+.045]],pale,1,20)
   }
 }
 
@@ -314,8 +359,8 @@ function furniture(b:Batch,st:Platform,labels:Signs,wall:number,s:number,f:numbe
   b.box('steel',c,x,f+.98,.36,1.96,1.05,0xa8abaa)
   b.box('rubber',c-.26,x-s*.186,f+1.45,.014,.5,.4,0x25282b)
   b.box('paint',c-.26,x-s*.197,f+1.36,.01,.2,.2,0xc42c31)
-  b.box('red',c+.3,x-s*.19,f+1.1,.03,.13,.13,0xb42a29)
-  b.box('red',c+.78,x,f+.27,.16,.5,.16,0xb42a29)
+  b.box('paint',c+.3,x-s*.19,f+1.1,.03,.13,.13,0xb42a29)
+  b.box('paint',c+.78,x,f+.27,.16,.5,.16,0xb42a29)
   const v=st.d+(moving?9.9:7.5)*dir
   b.box('paint',v,x,f+.93,.72,1.84,1.02,0x2a7f4a)
   b.box('lamp',v,x-s*.366,f+1.32,.012,.86,.82,0x6f8693)
@@ -342,11 +387,11 @@ type Facade={
 const slots:[number,number][]=[[.2,-2.9],[.18,-2.9],[.16,-2.9],[.08,-3],[-.02,-3.1],[-.06,-3.1]]
 const row:[number,number][]=[[.12,-2],[.06,-2.1],[.02,-2.1],[-.04,-1.9],[-.06,-1.9],[-.14,-1.8]]
 const facades:Record<string,Facade>={
-  Y110:{clad:0xa3a29e,name:-.3,glass:[0,99,-2.9,5.4,4],vents:[]},
+  Y110:{clad:0xa39d94,name:-.3,glass:[0,99,-2.9,5.4,4],vents:[]},
   Y112:{clad:0x9b938a,name:.3,glass:[.06,8,-3.5,3.3,3],vents:[]},
   Y113:{clad:0xa3978a,name:.27,vents:slots},
-  Y114:{clad:0xa38d6c,name:.32,vents:slots},
-  Y115:{clad:0xa4937a,name:.28,vents:slots.slice(0,4)},
+  Y114:{clad:0xa3917a,name:.32,vents:slots},
+  Y115:{clad:0xa5957e,name:.28,vents:slots.slice(0,4)},
   Y116:{clad:0x9c958c,name:.3,glass:[.04,9.6,-3.3,4.3,6],vents:[[-.14,-1.6],[-.17,-1.6],[-.28,-3.2]]},
   Y117:{clad:0xb1ada5,name:.3,glass:[-.16,22,-4,1.9,2],vents:[]},
   Y118:{clad:0xaaa49a,name:.34,louvre:true,glass:[-.24,20,-3.1,2.1,2],vents:[]},
@@ -357,10 +402,17 @@ const facades:Record<string,Facade>={
   Y123:{clad:0xa3957f,name:.34,louvre:true,vents:[[.4,-3.3],[.1,-2.2],[.06,-2.2],[-.1,-2.1],[-.24,-2]]}
 }
 
+// Along the line towards Everland, then outwards from the wall of the second track.
+const plazas:Record<string,[from:number,to:number,near:number,far:number,kind:keyof typeof pavements]>={
+  Y113:[-16,14,7,20,'block'],Y114:[-24,24,.2,18,'slab'],Y115:[-24,24,.2,24,'block']
+}
+const grounded=new Set(['Y114','Y115','Y117'])
+
 function body(b:Batch,st:Platform,a:number,z:number,lo:number,hi:number,axis:number,labels:Signs){
   const c=b.course,l=lo-.16,r=hi+.16,mid=(l+r)/2,u=a-.4,v=z+.4,look=facades[st.stop.code],clad=look.clad
   const foot=Math.min(railFoot(c,a,mid,-30,r-l,1),railFoot(c,z,mid,-30,r-l,1),railFoot(c,st.d,mid,-30,r-l,1))
-  const bottom=foot>-9.4?Math.min(-6.2,foot):-6.2
+  // The walls of Dongbaek, Chodang and City Hall·Yongin Univ. reach the plaza.
+  const bottom=foot>-9.4||grounded.has(st.stop.code)?Math.min(-6.2,foot):-6.2
   for(const s of [-1,1]){
     const x=s<0?l:r
     b.sweep('base',u,v,[[x,bottom],[x,.5],[x-s*.3,.5]],clad,1.6,5)
@@ -374,7 +426,7 @@ function body(b:Batch,st:Platform,a:number,z:number,lo:number,hi:number,axis:num
     if(look.glass){
       const [at,long,y,h,rows]=look.glass,l=Math.min(long,v-u-1.2)
       const w=long>v-u?(u+v)/2:st.d+c.dir*(z-a)*at,p=w-l/2,q=w+l/2
-      strip('glass',.03,y,h,0x7d9da0,p,q)
+      strip('glass',.03,y,h,st.stop.code==='Y110'?0x5fa39c:0x7d9da0,p,q)
       strip('rubber',.014,y,h,0x506166,p,q)
       const n=Math.round(l/1.6)
       for(let i=0;i<=n;i++)b.box('paint',p+l*i/n,x+s*.05,y,.07,h+.06,.08,pale)
@@ -394,6 +446,16 @@ function body(b:Batch,st:Platform,a:number,z:number,lo:number,hi:number,axis:num
       b.box('base',d,(wall+edge)/2,-.4,Math.abs(wall-edge),1.8,.12,clad)
     }
   }
+  const tone=everlineHue(st),deck=Math.max(bottom,-6.2)+.7
+  for(const o of accesses[st.stop.code]??[])exitway(b,st.d,o.side*c.dir<0?l:r,deck,o,c.dir,labels.pylon,tone)
+  // Paving seen in front of the halls. It follows the terrain and leaves roads free.
+  const plaza=plazas[st.stop.code]
+  if(plaza){
+    const [from,to,near,far,kind]=plaza,m=(d:number)=>st.d+c.dir*d
+    const wall=c.dir>0?r:l
+    pave(b,Math.min(m(from),m(to)),Math.max(m(from),m(to)),wall+c.dir*near,wall+c.dir*far,kind)
+  }
+  if(st.stop.code==='Y115')plazaSteps(b,st.d+c.dir*4,c.dir>0?r:l,deck,c.dir)
   if(bottom<-6.2)return
   b.sweep('cement',u,v,[[l,bottom],[r,bottom]],0x9d9a92,2.4,5)
   // Three pairs of square piers carry the hall over the street or stream.
@@ -492,12 +554,23 @@ function lowerHall(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:number,a:nu
     strip('base',[[x,peak-.6],[x-s*.2,peak-.18],[x-s*.8,peak]],0xb4b2aa)
     for(const h of [2.3,3.35])b.sweep('paint',u,v,[[x+s*.05,y+h],[x+s*.05,y+h+.07]],pale,1,20)
     const n=Math.round((v-u)/1.6)
+    // The street side of Kangnam Univ. is panelled towards Everland and
+    // glazed towards Giheung. The far side has no photograph.
+    const solid=moving&&s===dir
+    if(solid){
+      const [g,h]=dir>0?[st.d+1,v]:[u,st.d-1]
+      b.sweep('base',g,h,[[x+s*.09,0],[x+s*.09,1]],0xb9ad9a,1.6,2.6,undefined,undefined,false,undefined,0,(d,_x,k)=>k?peak-.6+bow(d):y-.1)
+      for(let k=1.3;k<5.2;k+=1.15)b.sweep('base',g,h,[[x+s*.095,y+k],[x+s*.095,y+k+.024]],joint,1,20)
+      for(let d=g+1.9;d<h;d+=1.9)b.box('base',d,x+s*.094,(y+peak-.6+bow(d))/2,.012,peak-.6+bow(d)-y,.024,joint)
+    }
     for(let i=0;i<=n;i++){
       const d=u+(v-u)*i/n,top=peak-.6+bow(d)
+      if(solid&&(d-st.d)*dir>1)continue
       b.box('paint',d,x+s*.03,(y+1.25+top)/2,.09,top-y-1.25,.07,pale)
     }
-    if(labels.exterior)b.face(labels.exterior,st.d+dir*4,x+s*.1,peak-1.5,6.4,1.28,s*HALF)
+    if(labels.exterior)b.face(labels.exterior,st.d+dir*(solid?14:4),x+s*(solid?.14:.1),peak-1.5,6.4,1.28,s*HALF)
   }
+  for(const o of accesses[st.stop.code]??[])exitway(b,st.d,o.side*dir<0?l:r,y+.55,o,dir,labels.pylon,everlineHue(st))
   strip('base',[[l+.8,peak],[mid,peak+.12],[r-.8,peak]],0xa5a49e)
   for(const d of [u,v]){
     const s=d===u?-1:1,top=peak+bow(d)
