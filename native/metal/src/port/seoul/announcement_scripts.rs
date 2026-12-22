@@ -3,8 +3,9 @@
 //! In-game abridgements. Order and line exceptions follow sections 3.2–14 of
 //! https://www.namu.moe/w/안내방송/열차/대한민국/도시철도
 //! Trains, exits and onward connections come from the simulated journey.
-//! GTX-A uses a generic script. Optional remarks and alternate station
-//! names are examples, not an inventory of current recordings.
+//! GTX-A follows section 6.1.1 of the page on all Korean trains. Pledges,
+//! advertisements and jingles are left out. Optional remarks and alternate
+//! station names are examples, not an inventory of current recordings.
 use super::drive_state::DriveState;
 use super::network::boardable;
 use super::stock::seoul_label;
@@ -162,41 +163,174 @@ impl<'a> Script<'a> {
         }
     }
 
+    /// Said before the destination at the first station.
+    fn greeting(&self) -> &'static str {
+        match self.line {
+            _ if self.korail => "고객 여러분, 안녕하십니까? ",
+            '1'..='8' => "오늘도 서울교통공사를 이용해 주셔서 감사합니다. ",
+            '9' => "고객 여러분 안녕하십니까? 오늘도 저희 메트로 9호선을 이용해 주셔서 고맙습니다. ",
+            'e' => "오늘도 공항철도를 이용해 주셔서 고맙습니다. ",
+            'o' => "오늘도 GTX-A를 이용해 주셔서 감사합니다. ",
+            'a' => "승객 여러분, 오늘도 인천 지하철을 이용해 주셔서 감사합니다. ",
+            'b' => "오늘도 인천 지하철을 이용해 주셔서 감사합니다. ",
+            _ => "",
+        }
+    }
+    /// `A, B를 경유하는 `, only of what still lies ahead.
+    fn via(&self) -> String {
+        let sim = self.sim;
+        let names: &[&str] = match self.line {
+            'm' if self.down() => return "김포한강신도시, 사우, 고촌을 경유하는 ".into(),
+            'm' => return "고촌, 사우(김포시청), 김포한강신도시를 경유하는 ".into(),
+            'a' => &["인천시청", "부평", "계양"],
+            'b' => &["인천시청", "주안", "석남", "검암"],
+            _ => return String::new(),
+        };
+        let at = |name: &str| sim.course.stations.iter().position(|p| p.stop.name == name);
+        let mut ahead: Vec<_> = names
+            .iter()
+            .filter_map(|&name| Some((at(name)?, name)))
+            .filter(|(at, _)| (sim.current + 1..sim.last).contains(at))
+            .collect();
+        ahead.sort();
+        if ahead.is_empty() {
+            return String::new();
+        }
+        let names: Vec<_> = ahead.into_iter().map(|a| a.1).collect();
+        // Each of them ends in a consonant.
+        format!("{}을 경유하는 ", names.join(", "))
+    }
+    /// `A, B역에만 정차하며, C역부터 D역까지는 모든 역에 정차합니다.` for the
+    /// stops after the first, or None if the train skips none.
+    fn served(&self) -> Option<String> {
+        let sim = self.sim;
+        let ahead: Vec<usize> = sim.calls.iter().copied().filter(|&at| at > sim.current).collect();
+        // The end of the line where it stops everywhere, of three or more.
+        let mut all = ahead.len().checked_sub(1)?;
+        while all > 0 && ahead[all - 1] + 1 == ahead[all] {
+            all -= 1;
+        }
+        if ahead.len() - all < 3 {
+            all = ahead.len();
+        }
+        if all == 0 {
+            return None;
+        }
+        let name = |at: usize| self.stop(at).name.as_str();
+        let mut out = String::new();
+        for &at in &ahead[..all - 1] {
+            out += name(at);
+            out += ", ";
+        }
+        out += &with_station(name(ahead[all - 1]));
+        out += "에만 정차";
+        out += &if all < ahead.len() {
+            let (from, to) = (with_station(name(ahead[all])), with_station(name(*ahead.last()?)));
+            format!("하며, {from}부터 {to}까지는 모든 역에 정차합니다.")
+        } else {
+            "합니다.".into()
+        };
+        Some(out)
+    }
+    /// Whether a voice can read both languages before the next message is
+    /// due, about 25 s before the next stop.
+    fn fits(&self, ko: &str, en: &str) -> bool {
+        let at = |i: usize| self.sim.platform(i).d;
+        let room = (at(self.sim.target) - at(self.sim.current)) / 15. - 25.;
+        ko.chars().count() as f64 / 7. + en.chars().count() as f64 / 15. <= room
+    }
+
     fn departure(&self, brief: bool) -> Pair {
-        let (sim, korail) = (self.sim, self.korail);
+        let sim = self.sim;
         let first = sim.current == sim.calls[0];
+        let short = self.destination_of(brief, first);
+        if !first || brief || short.0.is_empty() {
+            return short;
+        }
+        let hello = self.greeting();
+        if self.korail
+            && self.express()
+            && let Some(stops) = self.served()
+        {
+            let (last, next) = (self.stop(sim.last), self.target());
+            let (name, dest) = (&last.name, english_name(&last.en));
+            let special = if self.service().contains("특급") { "특급" } else { "급행" };
+            let ko = format!(
+                "{hello}우리 열차는 {name}, {name} 가는 {special} 열차로, {stops} 다음 정차할 역은 {}입니다.",
+                with_station(&next.name)
+            );
+            let en = format!(
+                "This {} train is bound for {dest}, {dest}. The train skips some stations. Please check your destination. The next stop is {}. Thank you.",
+                self.express_name(),
+                english_name(&next.en)
+            );
+            if self.fits(&ko, &en) {
+                return pair(ko, en);
+            }
+        }
+        let ko = format!("{hello}{}", short.0);
+        if self.fits(&ko, &short.1) { (ko.into(), short.1) } else { short }
+    }
+    fn express_name(&self) -> &'static str {
+        match self.line {
+            _ if self.service().contains("특급") => "limited express",
+            'f' => "rapid",
+            _ => "express",
+        }
+    }
+    fn destination_of(&self, brief: bool, first: bool) -> Pair {
+        let (sim, korail) = (self.sim, self.korail);
         let fast = self.express();
         let last = self.stop(sim.last);
         let (name, dest) = (&last.name, english_name(&last.en));
+        let next = self.target();
         if fast && korail {
-            let next = self.target();
-            let (ko, en) = if self.service().contains("특급") { ("특급", "limited express") } else { ("급행", "express") };
+            let ko = if self.service().contains("특급") { "특급" } else { "급행" };
             return pair(
                 format!("우리 열차는 {name} 가는 {ko} 열차로, 다음 정차 역은 {}입니다.", with_station(&next.name)),
-                format!("This {en} train is bound for {dest}. The next stop is {}.", english_name(&next.en)),
+                format!("This {} train is bound for {dest}. The next stop is {}.", self.express_name(), english_name(&next.en)),
             );
         }
         if self.line == 'j' {
-            let next = self.target();
+            let (ko, en) = if next.name == "회룡" && !brief {
+                ("1호선 열차로 갈아타실 수 있는 ", " Customers taking the train on Line 1, please use the station transfer.")
+            } else {
+                ("", "")
+            };
             return pair(
-                format!("다음 역은 {}입니다.", with_station(&next.name)),
-                format!("The next stop is {}.", english_name(&next.en)),
+                format!("다음 역은 {ko}{}입니다.", with_station(&next.name)),
+                format!("The next stop is {}.{en}", english_name(&next.en)),
             );
         }
-        if !first {
-            return NOTHING;
+        if self.line == 'k' && !brief {
+            return pair(
+                format!("손잡이를 꼭 잡아주시기 바랍니다. 다음 역은 {}입니다.", with_station(&next.name)),
+                format!("Please hold your handle firmly while standing. The next stop is {} station.", english_name(&next.en)),
+            );
         }
-        if self.key == "K2" {
-            let way = if self.down() { "내선" } else { "외선" };
-            return (format!("이 열차는 2호선 {way} 순환 열차입니다.").into(), "This is the Line 2 circle train.".into());
+        // The southern part of GTX-A names the next station and its doors.
+        if self.line == 'o' && !first && !brief && !northern(&next.name) {
+            let left = sim.course.door_side(&sim.platform(sim.target).track) < 0.;
+            let (ko, en) = if left { ("왼쪽", "left") } else { ("오른쪽", "right") };
+            return pair(
+                format!("다음 역은 {}, {}입니다. 내리실 문은 {ko}입니다.", next.name, with_station(&next.name)),
+                format!("The next station is {}. The doors are on your {en}.", gtx_name(next)),
+            );
+        }
+        // Trains around the circle of Line 2 say nothing.
+        if !first || self.key == "K2" {
+            return NOTHING;
         }
         if self.line == 'e' {
             let direct = sim.plan.line.train.code == "KeX" || self.service() == "직통";
             let (ko, en) = if direct { ("직통", "express") } else { ("일반", "all-stop") };
             return pair(format!("이 열차는 {name}행 {ko}열차입니다."), format!("This train is an {en} train bound for {dest}. Thank you."));
         }
-        let repeat = !brief && (korail || matches!(self.line, '1'..='9' | 'a' | 'b' | 'o'));
-        let names = if repeat { format!("{name}, {name}") } else { name.to_string() };
+        let repeat = !brief && (korail || matches!(self.line, '1'..='9' | 'a' | 'b' | 'm' | 'o'));
+        let mut names = if repeat { format!("{name}, {name}") } else { name.to_string() };
+        if self.key == "Kg" && name == "광교" && !brief {
+            names += ", 경기대";
+        }
         let station = if self.line == 'g' { " Station." } else { "." };
         let en = if repeat { format!("{dest}, {dest}{station}") } else { format!("{dest}{station}") };
         if self.line == '9' {
@@ -207,14 +341,20 @@ impl<'a> Script<'a> {
             );
         }
         if self.key == "K6" && sim.course.dir < 0. && name == "응암" {
-            return fixed("우리 열차는 응암순환 열차입니다.", "This train is bound for Eungam Loop.");
+            return fixed("우리 열차는 응암순환, 응암순환 열차입니다.", "This train is bound for Eungam Loop, Eungam Loop. Thank you.");
+        }
+        // No English on GTX-A.
+        if self.line == 'o' {
+            return pair(format!("우리 열차는 {names}행 열차입니다."), String::new());
         }
         // KORAIL says “가는 열차”, the others “행 열차”.
         let ko = if korail { format!("{names} 가는 ") } else { format!("{names}행 ") };
-        let thanks = if korail || matches!(self.line, '1'..='8' | 'a' | 'b' | 'g' | 'o') { " Thank you." } else { "" };
-        let our = if korail || matches!(self.line, '1'..='8' | 'o') { "우리" } else { "이" };
-        let bound = if matches!(self.line, 'a' | 'b' | 'l') { "for" } else { "bound for" };
-        pair(format!("{our} 열차는 {ko}열차입니다."), format!("This train is {bound} {en}{thanks}"))
+        let aboard = if self.line == 'g' && name == "신사" { " Please get on the train." } else { "" };
+        let thanks = if korail || matches!(self.line, '1'..='8' | 'a' | 'b' | 'g') { " Thank you." } else { "" };
+        let our = if korail || matches!(self.line, '1'..='8') { "우리" } else { "이" };
+        let bound = if matches!(self.line, 'a' | 'b' | 'l' | 'm') { "for" } else { "bound for" };
+        let via = if brief { String::new() } else { self.via() };
+        pair(format!("{our} 열차는 {via}{ko}열차입니다."), format!("This train is {bound} {en}{aboard}{thanks}"))
     }
 
     fn closing(&self, brief: bool) -> Pair {
@@ -274,6 +414,9 @@ impl<'a> Script<'a> {
         if matches!(self.line, 'k' | 'g') {
             return (ko, en + " Station");
         }
+        if self.line == 'o' {
+            return (ko, gtx_name(stop));
+        }
         if name == "서울역" {
             return (ko, "Seoul, Seoul Station".into());
         }
@@ -289,11 +432,17 @@ impl<'a> Script<'a> {
         let (korail, terminal, name) = (self.korail, self.terminal(), stop.name.as_str());
         let (station, english) = self.station_name(stop);
         let last = korail || matches!(self.line, '5'..='8' | 'l' | 'm') && name != "별내" || matches!(name, "동묘앞" | "양주");
-        let description = if terminal {
+        let north = self.line == 'o' && northern(name);
+        // Other words where one changes or leaves.
+        let change = north && (terminal || stop.transfers.as_ref().is_some_and(|t| !t.is_empty()));
+        let description = if terminal && north {
+            String::new()
+        } else if terminal {
             let train = match self.line {
                 _ if korail => "우리 열차의 ",
                 '1'..='8' | 'o' => "우리 열차의 ",
                 'l' => "",
+                'k' if name.starts_with("전대") => "",
                 _ => "이 열차의 ",
             };
             format!("{train}{}", if last { "마지막 역인 " } else { "종착역인 " })
@@ -303,7 +452,7 @@ impl<'a> Script<'a> {
         let mut ko = format!("이번 역은 {description}{station}입니다.");
         let arriving = match self.line {
             'k' => "Now arriving at",
-            'o' => "This station is",
+            'o' if !change => "This station is",
             _ => "This stop is",
         };
         let mut en = format!("{arriving} {english}.");
@@ -315,13 +464,14 @@ impl<'a> Script<'a> {
                 en += &format!(" The station number is {number}.");
             }
         }
-        if terminal {
+        if terminal && !north {
             let short = korail || self.line == '9' || !last && self.line != '4' && self.line != 'e';
             en += if short { " The last station." } else { " This is the last station." };
         }
         if self.line != 'j' && (!terminal || self.terminal_door(name)) {
             ko += if left { " 내리실 문은 왼쪽입니다." } else { " 내리실 문은 오른쪽입니다." };
             en += match self.line {
+                _ if change => " The doors will open on your ",
                 '9' | 'k' => " You may exit on the ",
                 'a' | 'b' | 'm' => " The exit doors are on your ",
                 _ => " The doors are on your ",
@@ -365,7 +515,8 @@ impl<'a> Script<'a> {
         let change = nine && boardable("K9X", name) && if terminal { fast && airport } else { !airport || self.down() };
         let grade = if fast { "일반열차" } else { "급행열차" };
         if change {
-            english.push(format!("the {} train on Line number 9", if fast { "all-stop" } else { "express" }).into());
+            let of = if services.is_empty() { "" } else { " of Line number 9" };
+            english.push(format!("the {} train{of}", if fast { "all-stop" } else { "express" }).into());
         }
         if brief {
             services.extend(trains.iter().map(|&t| Cow::from(t)));
@@ -399,7 +550,10 @@ impl<'a> Script<'a> {
             "".into()
         };
         let (mut ko, mut en) = self.destination(stop, &lead, left);
-        if !route.is_empty() && !early || change {
+        // GTX-A names no transfers at a terminus.
+        let north = self.line == 'o' && northern(name);
+        let gtx = self.line == 'o' && terminal;
+        if !route.is_empty() && !early && !gtx || change {
             let closed = ["선", "인", "철"].iter().any(|end| route.ends_with(end));
             let particle = if closed { "으로" } else { "로" };
             if korail {
@@ -414,6 +568,10 @@ impl<'a> Script<'a> {
                 } else {
                     format!(" {route}{particle} 환승하실 고객께서는 이번 역에서 열차를 갈아타시기 바랍니다.")
                 };
+            } else if north {
+                ko += &format!(" {route}{particle} 갈아타실 분은 이번 역에서 하차하시기 바랍니다.");
+            } else if self.line == 'o' {
+                ko += &format!(" {route} 열차를 이용하실 고객께서는 이번 역에서 갈아타시기 바랍니다.");
             } else if self.line == 'e' {
                 let object = if closed { "을" } else { "를" };
                 ko += &format!(" {route}{object} 이용하실 고객께서는 이번 역에서 갈아타시기 바랍니다.");
@@ -430,8 +588,8 @@ impl<'a> Script<'a> {
             let fast = matches!(*first, "KTX" | "SRT");
             ko += &format!(" {}{}를 이용하실 고객께서는 이번 역에서 내리시기 바랍니다.", if fast { "빠르고 편안한 " } else { "" }, trains.join("와 "));
         }
-        if !english.is_empty() {
-            en += &format!(" You can transfer to {}.", join_english(&english));
+        if !english.is_empty() && !gtx {
+            en += &format!(" You can transfer to {}.{}", join_english(&english), if north { " Thank you." } else { "" });
         }
         if let Some(first) = trains_en.first() {
             let also = if english.is_empty() { "" } else { "also " };
@@ -481,11 +639,30 @@ impl<'a> Script<'a> {
                 ko += " 인천 방면은 이번 역에서 열차를 갈아타십시오.";
                 en += " Please change here for Incheon.";
             }
-            let (bye, bye_en) = if korail { ("", " Thank you.") } else { farewell(self.line) };
+            let (bye, bye_en) = match self.line {
+                _ if korail => ("", " Thank you."),
+                _ if north => (
+                    " 내리실 때는 두고 내리는 물건이 없는지 다시 한 번 살펴보시기 바랍니다.",
+                    " Please ensure you take all your belongings with you when you leave the train.",
+                ),
+                line => farewell(line),
+            };
             ko += bye;
             en += bye_en;
         }
         (ko, en, transfer)
+    }
+}
+
+/// GTX-A between 운정중앙 and 서울역 has other scripts than south of it.
+fn northern(name: &str) -> bool {
+    matches!(name, "운정중앙" | "킨텍스" | "대곡" | "창릉" | "연신내" | "서울역")
+}
+fn gtx_name(stop: &Stop) -> String {
+    let en = english_name(&stop.en);
+    match en.strip_suffix(" Station") {
+        Some(short) => format!("{short}, {en}"),
+        None => format!("{en}, {en} station"),
     }
 }
 
