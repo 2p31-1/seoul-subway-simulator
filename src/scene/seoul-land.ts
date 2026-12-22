@@ -9,7 +9,7 @@ import {farBridgeDeck} from './han-crossings.ts'
 import * as T from 'three'
 import {campusLinks,campusRoads} from './campus.ts'
 import {campusOffset,hanyangRoads,hillGrid,hillLevel,onHanyangHill,refineHanyang} from './hanyang-seoul.ts'
-import {SidetrackLevels,drawSidetrackBed,sidetrackMastClear} from './sidetrack-support.ts'
+import {SidetrackLevels,drawSidetrackBed,onPlatform,sidetrackMastClear} from './sidetrack-support.ts'
 import {hanyangOverlay} from './hanyang-yard.ts'
 import {woodland,type Woodland} from './woodland.ts'
 import {coverAt,decodeCover,type Cover} from '../seoul/cover.ts'
@@ -441,7 +441,7 @@ export class SeoulLand{
       // Try either shoulder, then the narrower gap in a parallel yard.
       for(const q of [2.32,-2.32,2,-2]){
         const side=Math.sign(q),px=x+normal.x*q,pz=z+normal.z*q
-        if(this.envelope.floor(px,pz,1.52,1.52,0)!==-Infinity||!sidetrackMastClear(this.yards,px,pz))continue
+        if(this.envelope.floor(px,pz,1.52,1.52,0)!==-Infinity||!sidetrackMastClear(this.yards,px,pz)||onPlatform(this.c,px,pz))continue
         box('base',-span/2,q,3.44,.21,6.52,.21,0x979a95)
         for(const level of [2.1,5.3,6.58])box('base',-span/2,q,level,.252,.092,.252,0x60605a)
         box('cement',-span/2,q,.73,.42,1.12,.42,0x938f84)
