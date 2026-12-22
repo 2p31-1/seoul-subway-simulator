@@ -14,7 +14,7 @@ import {gyeonginSiding,gyeonginBed,getGaebong,gaebongAt,gaebongJunction} from '.
 import {yongsanFlyover} from './yongsan-flyover.ts'
 import {yongsanNorthAxes,yongsanNorthYard} from './yongsan-north-yard.ts'
 import {uiBore,uiMouth,uiMouths,uiSpacing} from './stations/ui-tunnel.ts'
-import {seoulTunnel,lineNineShield,earlyBores,boreAt,boreSpacing,borePortal,saetgangCuts,saetgangPortal,sharedArch,sillimCuts,sillimPortal} from './seoul-tunnel.ts'
+import {seoulTunnel,lineNineShield,earlyBores,boreAt,boreSpacing,borePortal,saetgangCuts,saetgangPortal,sharedArch,sillimCuts,sillimPortal,westernVaults} from './seoul-tunnel.ts'
 import {boreEnds,boreForm,ringWall,slabTrack as blockSlab} from './bores.ts'
 import {goldlineCuts,goldlinePortal,goldlinePower,goldlineSlab,goldlineSplits,goldlineTunnel} from './goldline-tunnel.ts'
 import {yeongdeungpoYard} from './yeongdeungpo.ts'
@@ -883,7 +883,7 @@ function trackSpan(b:Batch,a:number,z:number){
     for(const d of [junction.start,junction.end])if(d>a&&d<z)split.push(d)
     junctionTracks(b,junction,a,z)
   }
-  for(const d of saetgangCuts(c)){
+  for(const d of [...saetgangCuts(c),...westernVaults(c).flat()]){
     if(d>a&&d<z)split.push(d)
     if(d>=a&&d<z)saetgangPortal(b,d)
   }
