@@ -93,11 +93,22 @@
 
 벽 아래 1.1 m는 석재, 위는 회색 금속판이고 보라색 역명판이 약 19 m마다 붙는다. 기둥은 없다. 벽 두께 1.8 m와 승강장 폭 3.4 m는 모형 섬의 폭 8.6 m에 맞춘 값이며 실측이 아니다.
 
+광흥창은 두 굴에 승강장이 하나씩 들어 있다. [승강장 사진](https://commons.wikimedia.org/wiki/File:SMRT_Seoul_Subway_Line_6_Gwangheungchang_Station.jpg)에서 벽이 머리 위로 휘어 천장이 되고, [다른 사진](https://blog.hamatokotan.com/station/kr/gwangheungchang/)에는 벽이 끝나는 자리의 굽은 단면이 보인다. 벽 역명판 화살표도 [오른쪽](https://commons.wikimedia.org/wiki/File:Seoul-metro-624-Gwangheungchang-station-sign-20191022-073806.jpg)이다. 같은 모듈의 `coreShape: "bore"`로 만들었다.
+
+## 응암순환 구간
+
+역촌, 불광, 독바위, 연신내, 구산은 한 방향으로만 다니는 선로 하나에 승강장 하나가 붙어 있다. [역촌](https://commons.wikimedia.org/wiki/File:%EC%97%AD%EC%B4%8C%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.JPG)과 [독바위](https://commons.wikimedia.org/wiki/File:%EB%8F%85%EB%B0%94%EC%9C%84%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.JPG), [불광](https://commons.wikimedia.org/wiki/File:Bulgwang_Station_6.jpg) 사진에서 선로 바로 건너편이 벽이다. 모형은 이 구간을 선로 하나인 굴과 한쪽 승강장으로 만든다.
+
+문이 열리는 쪽은 안전문 머리판에서 읽었다. 안전문을 보고 섰을 때 다음 역이 오른쪽이면 승강장이 열차 오른쪽, 왼쪽이면 열차 왼쪽에 있다. [불광](https://commons.wikimedia.org/wiki/File:Seoul-metro-612-Bulgwang-station-sign-20191022-120246.jpg)과 [독바위](https://commons.wikimedia.org/wiki/File:Seoul-metro-613-Dokbawi-station-sign-20191022-110122.jpg)는 왼쪽, [역촌](https://commons.wikimedia.org/wiki/File:Seoul-metro-611-Yeokchon-station-sign-20191022-105132.jpg), [연신내](https://commons.wikimedia.org/wiki/File:Seoul-metro-614-Yeonsinnae-station-sign-20191021-092056.jpg), [구산](https://commons.wikimedia.org/wiki/File:Seoul-metro-615-Gusan-station-sign-20191022-113012.jpg)은 오른쪽이다. 승강장 폭 5 m는 사진 추정이다.
+
+[새절](https://commons.wikimedia.org/wiki/File:%EC%83%88%EC%A0%88%EC%97%AD_%EB%B4%89%ED%99%94%EC%82%B0%ED%96%89_%EC%8A%B9%EA%B0%95%EC%9E%A5-2.jpg)은 두 선로 사이에 노란 기둥이 서고 그 너머에 다른 승강장이 보여 상대식으로 두었다. 안전문 머리판의 [다음 역](https://commons.wikimedia.org/wiki/File:Seoul-metro-616-Saejeol-station-sign-20191022-095820.jpg)도 오른쪽이다.
+
 ## 남은 차이
 
 - 강동과 상일동은 실제로 승강장이 여러 개지만 모형은 섬식 하나다.
-- 신금호 가운데 벽의 두께와 두 승강장을 잇는 통로의 자리는 확인하지 못했다. 모형은 계단 둘레만 트여 있다.
+- 신금호와 광흥창 가운데 벽의 두께와 두 승강장을 잇는 통로의 자리는 확인하지 못했다. 모형은 계단 둘레만 트여 있다.
 - 버티고개 전차선 기둥의 간격 5.6 m와 굵기는 사진에서 추정한 값이다.
 - 상일동과 장한평 바닥의 무늬 배치는 사진 속 한 부분을 보고 되풀이한 것이다.
-- 연신내와 약수는 선로 바로 건너편에 벽이 있는 사진이 있으나 모형은 두 선로를 사이에 둔 상대식이다.
-- 새절은 선로 사이의 노란 기둥 너머로 다른 승강장이 보이는 사진과 선로 바로 건너편이 벽인 사진이 함께 있다. 배치를 확정하지 못해 모형은 섬식 하나로 두었다.
+- 약수는 선로 바로 건너편에 벽이 있는 사진이 있으나 모형은 두 선로를 사이에 둔 상대식이다.
+- 새절에는 벽을 마주 본 선로가 하나 더 있는 사진이 있다. 모형은 본선 두 선로와 상대식 승강장만 둔다.
+- 응암 승강장 일부에도 한쪽이 벽인 구간이 있으나 모형은 트인 섬식이다.

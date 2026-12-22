@@ -81,7 +81,7 @@ test('a wall down the middle leaves both aisles and the stairs open',()=>{
     m.platform()
     const walls=[],posts=[]
     b.pole=(key,d,x,y,r)=>r>.3&&posts.push(x);b.box=b.face=b.wrap=b.rod=()=>{}
-    b.sweep=(key,a,z,points)=>key==='granite'&&walls.push({a:a-st.d,z:z-st.d,x:points[0][0]})
+    b.sweep=(key,a,z,points)=>points[0][1]===m.floor&&Math.abs(Math.abs(points[0][0]-m.gap/2)-.9)<.01&&walls.push({a:a-st.d,z:z-st.d,x:points[0][0]})
     m.furniture()
     assert.equal(walls.length,4,id);assert.equal(posts.length,0,id+' columns')
     for(const w of walls){

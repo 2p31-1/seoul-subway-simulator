@@ -12,6 +12,7 @@
  {"route":"K6","ids":["611","613","614","615"],"outer":"curve"},
  {"route":"K6","ids":["612"],"outer":"joints"},
  {"route":"K6","ids":["616"],"pier":"#cdb352"},
+ {"route":"K6","ids":["624"],"core":"#dedad1","coreShape":"bore"},
  {"route":"K6","ids":["632"],"ceiling":"cavern","panel":"#cfc6b8"},
  {"route":"K6","ids":["639"],"ceiling":"flat","stripe":"#b98f86"},
  {"route":"K6","ids":["627"],"ceiling":"flat","stripe":"#8f857b"},

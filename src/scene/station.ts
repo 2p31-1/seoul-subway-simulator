@@ -192,7 +192,7 @@ export class Station {
     }
     const sheets:(()=>string)[]=[]
     this.labels=signs(kit,c,st,net,sheets)
-    if(this.form?.core!==undefined){
+    if(this.form?.core!==undefined&&!this.form.coreShape){
       const at=(n:number)=>c.stations[st.index+n]?.stop
       this.boards=centreBoards(kit,st.stop.code,st.stop,at(-1),at(1),sheets)
     }
@@ -647,7 +647,10 @@ export class Station {
     const start=st.d-count*6.2
     const stairs=st.d-9.5
     if(s>0&&this.form?.core!==undefined){
-      centreWall(b,this.form,{a:this.a,z:this.z,d:st.d,x:center,f,stairs},this.labels.map,this.boards)
+      centreWall(b,this.form,{a:this.a,z:this.z,d:st.d,x:center,f,stairs},this.labels.map,this.form.coreShape&&this.labels.plaque?
+        {keys:[this.labels.nameFor(true),this.labels.nameFor(true)],width:this.labels.plaque.width,height:this.labels.plaque.height,y:2.49,bands:this.labels.plaque.bands}:
+        {keys:this.boards,width:1.4,height:.79,y:f+2.12,frame:0xc9c9c6})
+      for(const key of this.boards)b.ownSign(key)
       for(const q of [-1,1]){
         const face=center+q*wallHalf
         for(const off of [-38.5,-24.3,13.6,33.8])if(Math.abs(off)+2<st.half)this.bench(st.d+off,face+q*.34,-q)
