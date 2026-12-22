@@ -467,7 +467,7 @@
 | K6 | 647 | 봉화산 | 공통부 | 6호선 봉화산역 섬식 공용 연두색 타일 원기둥 아래의 회색 금속 띠 | [기둥 하단·하단 높이](https://m.blog.naver.com/qkrtmdwns0x/223587721570) |
 | K6 | 648 | 신내 | 봉화산 방면 (−) | 응암 방면 표지 위 검은 노출 천장과 회색 덕트 | [천장·골조](https://m.blog.naver.com/qkrtmdwns0x/221744656611) |
 | K7 | 709 | 장암 | 도봉산 방면 (+) | 7호선 장암역 도봉산 방면 화살표와 분홍 타일벽 아래 주황빛 갈색 등받이 벤치 | [의자](https://commons.wikimedia.org/wiki/File:Seoul-metro-709-Jangam-station-platform-20181122-130516.jpg) |
-| K7 | 710 | 도봉산 | 장암 방면 (−) | 장암 쪽 안전문 뒤 파란 띠를 두른 흰 각주와 분홍 석재 바닥 | [기둥색·띠·바닥](https://commons.wikimedia.org/wiki/File:Seoul-metro-710-Dobongsan-station-platform-20181122-125514.jpg) |
+| K7 | 710 | 도봉산 | 장암 방면 (−) | 장암 쪽 안전문 뒤 파란 띠를 두른 흰 각주. 바닥은 양쪽 홈 모두 밝은 회색 석재 | [기둥색·띠](https://commons.wikimedia.org/wiki/File:Seoul-metro-710-Dobongsan-station-platform-20181122-125514.jpg) |
 | K7 | 711 | 수락산 | 공통부 | 7호선 수락산역 섬식 공용 열주 사이 원주의 은색 띠와 나무 벤치 | [의자·하단 높이](https://commons.wikimedia.org/wiki/File:Seoul-metro-711-Suraksan-station-platform-20181122-131912.jpg) |
 | K7 | 712 | 마들 | 노원 방면 (+) | 노원 화살표가 붙은 원주의 회백색 좁은 타일 | [기둥색](https://commons.wikimedia.org/wiki/File:Madeul_station.JPG) |
 | K7 | 713 | 노원 | 공통부 | 7호선 노원역 두 승강장 안전문 사이 하늘색 띠가 붙은 기둥 하단과 갈색 나무 벤치 | [의자](https://commons.wikimedia.org/wiki/File:Seoul-metro-713-Nowon-station-platform-20181122-135330.jpg) |

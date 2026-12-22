@@ -322,9 +322,27 @@ function greenPlaque(stop:Stop):Panel{
     }}
 }
 
+// 7호선 도봉산역 역명판, Commons and two visits in 2026. A green house
+// outline over the window sill. Only the neighbour ahead is printed.
+function dobongsan(p:Ctx,side:number,prev?:Stop,next?:Stop){
+  p.fillStyle='#4a632c'
+  p.fill(new Path2D('M480 6L948 398V792H12V398Z'))
+  pill(p,408,64,144,144,72,'#e9ebe2');text(p,'710',480,140,72,122,'#4a632c')
+  text(p,'도봉산',480,300,142,470,white)
+  p.fillStyle='#e9ebe2';p.fillRect(12,398,936,10);p.fillRect(12,592,936,10)
+  text(p,'Dobongsan',480,456,74,420,white,500)
+  text(p,readings['도봉산'],480,540,46,420,white,500)
+  const stop=next??prev,o=next?side:-side
+  if(!stop)return
+  arrow(p,480+o*175,700,o,118,white)
+  text(p,stop.name,480-o*70,672,76,250,white)
+  text(p,stop.en,480-o*70,744,36,240,white,500)
+}
+
 // Physical dimensions are estimated from wall tiles and neighbouring
 // fittings. Panels without a steel edge use the canvas silhouette.
 export function stationPlaque(line:Line,st:Platform):Panel|undefined{
+  if(line.code==='K7'&&st.stop.code==='710')return {width:1.34,height:1.12,px:960,py:800,paint:dobongsan}
   if(st.outside)return
   if(/^K[568]/.test(line.code)&&wings[st.stop.code])return wing(st.stop)
   if(line.code==='K2'&&['208','216','221'].includes(st.stop.code))return greenPlaque(st.stop)

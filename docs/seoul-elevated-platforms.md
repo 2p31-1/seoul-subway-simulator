@@ -29,6 +29,30 @@
 | 부발 세종대왕릉 방면 | [3·4번 사이 좌석과 기둥](https://www.kric.go.kr/jsp/board/portal/sub05/res/themeEssayDetail.jsp?board_seq=4036)의 세 자리 의자와 낮은 받침을 해당 홈에 적용했다. |
 | 인천공항1터미널·2터미널 서울역 방면 | [제1터미널](https://commons.wikimedia.org/wiki/File:202403_AREX_Local_Platform_1%2C2_of_Incheon_International_Airport_Terminal_1_Station.jpg)과 [제2터미널](https://commons.wikimedia.org/wiki/File:Q31178924_ICN_Terminal_2_02.jpg)에서 기둥 하단의 얇은 금속 띠와 색을 구별했다. |
 
+## 7호선과 8호선의 지상역
+
+### 장암
+
+모형은 2026년 10월 임시 승강장으로 옮기기 전의 모습이다. 지도의 28×15 m 윤곽은 분홍 대합실이 아니라 1번 출입구의 박공 건물이다. 승강장과 이 건물 사이로 측선이 비스듬히 지나간다. 지도 좌표로는 승강장 가운데서 북쪽으로 27 m 지점의 간격이 본선 중심에서 19.9 m다.
+
+| 부분 | 근거 | 적용과 추정 |
+|---|---|---|
+| 분홍 타일 대합실 | [육교에서 내려다본 외관](https://commons.wikimedia.org/wiki/File:Seoul-Metropolitan-Rapid-Transit-7-JangAm-station-building.jpg), [2026년 10월 답사](https://m.blog.naver.com/digmon2001/224428738484) | 승강장 뒤에 붙은 한 층 건물과 물려 지은 위층, 갈색 창틀, 측선 쪽 유리문과 녹색 역명판을 만들었다. 길이 24 m와 높이는 창과 문 크기로 추정했다. |
+| 육교와 계단 | 같은 답사의 녹색 유리 계단 | 대합실 앞에서 올라가 측선을 넘고 승강기 탑 옆으로 내려간다. 박공 건물 쪽 계단의 방향은 추정이다. |
+| 박공 건물 | [정면](https://m.blog.naver.com/digmon2001/224428738484), [이설 뒤 모습](https://m.blog.naver.com/digmon2001/224473517417) | 회색 골판 외벽의 옅은 가로띠, 정면의 넓은 창과 세로로 긴 창, 출입구 차양을 지도 윤곽 위에 세웠다. 처마 8.6 m와 용마루 12.7 m는 추정이다. |
+| 승강장 | [승강장](https://commons.wikimedia.org/wiki/File:Seoul-metro-709-Jangam-station-platform-20181122-130516.jpg), 같은 답사 | 울타리 아래 흰 벽과 흰 점자 유도선을 더했다. |
+
+### 도봉산
+
+두 홈을 한 지붕이 덮는다. 서울연구원 항공사진 두 방향([서쪽](https://data.si.re.kr/photo/06J03502Ac42000), [동쪽](https://data.si.re.kr/photo/06J03513Ac32000))에서 접힌 지붕 22칸과 용마루의 색유리 상자 22개를 셌다. 색은 북쪽부터 노랑, 초록, 파랑, 빨강, 흰색이 되풀이된다.
+
+| 부분 | 근거 | 적용과 추정 |
+|---|---|---|
+| 지붕과 골조 | [승강장 전경](https://commons.wikimedia.org/wiki/File:Seoul-Metropolitan-Rapid-Transit-7-Dobongsan-station-platform.jpg), [2026년 답사](https://m.blog.naver.com/gtree5115/224476708588) | 칸마다 접혀 올라간 박공과 마름모 창살, 비스듬한 트러스를 만들었다. 용마루 높이 10.0 m와 처마 높이는 사람 키로 추정했다. |
+| 벽과 바닥 | [안전문이 있는 승강장](https://commons.wikimedia.org/wiki/File:Q68633_Dobongsan_A04.JPG) | 흰 타일과 남색 띠, 미닫이창, 회색 석재 바닥, 흰 점자 유도선, 나무 벤치를 양쪽 홈에 적용했다. |
+| 역명판 | [수락산 방면 답사](https://m.blog.naver.com/gtree5115/224476708588) | 집 모양의 녹색 판을 창살 앞에 달았다. 간격은 추정이다. |
+| 1호선 환승 통로 | 항공사진 | 서쪽 벽에서 나가는 통로의 길이는 이전 모형을 따랐다. |
+
 ## 경전철과 자기부상열차
 
 의정부경전철 범골부터 탑석까지 13개 역에서 두 계통 모두 바깥 창과 청색 사재, 은회색 기둥을 창 쪽에 배치했다. 청색 사재와 상부 차광부는 [범골](https://commons.wikimedia.org/wiki/File:U112_Bumgol_01.jpg), [동오](https://commons.wikimedia.org/wiki/File:U118_Dongo_01.jpg), [효자](https://commons.wikimedia.org/wiki/File:U121_Hyoja_01.jpg), [탑석](https://commons.wikimedia.org/wiki/File:U125_Tapseok_01.jpg) 등에서 확인했다. 방향별 기둥색은 [의정부시청](https://m.blog.naver.com/qkrtmdwns0x/223414882418) 등 [역별 자료](seoul-platform-details.md)를 따른다. 창 분할과 사재 간격을 한 형식으로 추정했고 반대편 홈까지의 연속성은 실측하지 않았다. 발곡·회룡·임시승강장은 이 창벽 적용 범위에서 제외했다.

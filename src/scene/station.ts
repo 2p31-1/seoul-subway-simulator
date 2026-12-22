@@ -292,7 +292,9 @@ export class Station {
       }
       if(!this.nine&&!this.gayang&&!dangsan&&!geumjeong&&!detail.forest&&(left===wall||right===farWall)){
         const x=left===wall?left+1.45:right-1.45
-        b.sweep('ribs',a,z,[[x-.15,f+.009],[x+.15,f+.009]],0xfbd484,.3)
+        // Older stations keep their pale guiding slabs instead of yellow ones.
+        if(detail.guide===undefined)b.sweep('ribs',a,z,[[x-.15,f+.009],[x+.15,f+.009]],0xfbd484,.3)
+        else b.sweep('base',a,z,[[x-.15,f+.009],[x+.15,f+.009]],detail.guide)
       }
     }
     if(this.customAprons){
