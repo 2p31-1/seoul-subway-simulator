@@ -1,5 +1,7 @@
+import {arexMappedSiding} from './stations/arex-halls.ts'
 import {geumjeongMapped,geumjeongLevel} from './geumjeong.ts'
 import {oksuPark} from './oksu-park.ts'
+import {irisGarden} from './stations/iris-garden.ts'
 import {oksuMapped} from './oksu-station.ts'
 import {ttukseomPaved,ttukseomRoads} from './ttukseom.ts'
 import {oksuGround,oksuPath,oksuRailLevel} from './oksu-bank.ts'
@@ -41,6 +43,7 @@ import {anyangX} from './guil.ts'
 import {yongsanTracks,type YongsanPoint} from './yongsan-tracks.ts'
 import {yongsanNorthMapped} from './yongsan-north-yard.ts'
 import {gyeongwonRoads,oksuApproachRoads,seobinggoRoadCut} from './gyeongwon-road.ts'
+import {houseSite} from './stations/houses.ts'
 import {gyeongwonBuilding,gyeongwonCutting,gyeongwonMapped} from './gyeongwon-yard.ts'
 import {unzip} from '../city.ts'
 import {mix,smoothstep} from '../lines.ts'
@@ -48,6 +51,7 @@ import type {Course} from '../course.ts'
 import {tree,type SeoulBlock} from './seoul-facades.ts'
 import {Batch,random} from './geometry.ts'
 import type {LightMode,Surfaces} from './materials.ts'
+import {walledCut} from './stations/sindun.ts'
 import type {Clearance} from './clearance.ts'
 
 type Raster=Record<string,number[]>
@@ -56,6 +60,24 @@ type Crown=[x:number,y:number,z:number,height:number,width:number,seed:number]
 type Surface=T.Mesh<T.PlaneGeometry,T.MeshStandardMaterial>
 const size=4096
 const key=(x:number,z:number)=>x+','+z
+// Trees, banks and columns ask about points a few metres apart, so keep the
+// few rows of a tile which reach each 16 m square. Rows never change once a
+// line is open.
+const close=6,nearby=new WeakMap<number[][],Map<number,number[][]>>(),none:number[][]=[]
+function near(rows:number[][],x:number,z:number){
+  let squares=nearby.get(rows)
+  if(!squares)nearby.set(rows,squares=new Map())
+  const i=Math.floor(x/16),j=Math.floor(z/16),id=i*65536+j
+  let list=squares.get(id)
+  if(!list){
+    list=rows.filter(([a,b,u,v,w=4])=>{
+      const r=w*.5+close+.01
+      return Math.min(a,u)-r<i*16+16&&Math.max(a,u)+r>i*16&&Math.min(b,v)-r<j*16+16&&Math.max(b,v)+r>j*16
+    })
+    squares.set(id,list=list.length?list:none)
+  }
+  return list
+}
 // Jamsil, Dongho and Dongjak already include the two roadways
 // in seoulBridge. Generic OSM road heights would draw another deck below.
 // Keep crossing streets, ramps and the original shared map for other lines.
@@ -233,6 +255,7 @@ export class SeoulLand{
       const mouth=Math.min(...portals.map(p=>Math.abs(p-d)))
       const low=Math.min(p.y-2,c.surfaceLevel(d)-.6)
       const target=river?5:plain?p.y-2.1:mix(p.y-2,low,smoothstep(120,360,mouth))
+      const [near,far]=walledCut(c,d)??[tunnel?95:66,130]
       for(let u=i-range;u<=i+range;u++)for(let v=j-range;v<=j+range;v++){
         const r=Math.hypot(p.x-u*64,p.z-v*64)
         if(r>130)continue
@@ -253,7 +276,7 @@ export class SeoulLand{
             yardRange.set(k,r)
           }
         }else if(!yardRange.has(k)){
-          this.cut.set(k,Math.min(raw,mix(target,raw,smoothstep(tunnel?95:66,130,r)),this.cut.get(k)??Infinity))
+          this.cut.set(k,Math.min(raw,mix(target,raw,smoothstep(near,far,r)),this.cut.get(k)??Infinity))
         }
       }
     }
@@ -356,7 +379,7 @@ export class SeoulLand{
   }
   // Keep simplified building rectangles out of the surface track footprint.
   onTrack(x:number,z:number,w:number,l:number,angle:number){
-    if(this.c.line.code==='Kc'&&gyeongwonBuilding(x,z))return true
+    if(this.c.line.code==='Kc'&&gyeongwonBuilding(x,z)||houseSite(this.c.line.code,x,z))return true
     const cs=Math.cos(angle),sn=Math.sin(angle)
     const radius=(w+l)*.5+14
     for(let i=Math.floor((x-radius)/250);i<=Math.floor((x+radius)/250);i++){
@@ -386,7 +409,7 @@ export class SeoulLand{
     if(gyeongwonMapped(this.c,cx,cz))return
     if(oksuMapped(this.c,cx,cz))return
     if(this.c.line.code.startsWith('K1')&&yeongdeungpoMapped(cx,cz)||oryuMappedYard(this.c,cx,cz))return
-    if(guroRightOfWay(this.c,cx,cz)||geumjeongMapped(this.c,cx,cz))return
+    if(guroRightOfWay(this.c,cx,cz)||geumjeongMapped(this.c,cx,cz)||arexMappedSiding(this.c,cx,cz))return
     if(this.c.line.code==='K1'){
       const t=-.866*(cx+9573)+.5*(cz-7760),q=-.5*(cx+9573)-.866*(cz-7760)
       if(t>=-300&&t<390&&q>-6&&q<31)return
@@ -521,7 +544,7 @@ export class SeoulLand{
         const k=key(i,j)
         for(const rows of [this.roads[k],this.yards[k]]){
           if(!rows)continue
-          for(const row of rows){
+          for(const row of radius<=close?near(rows,x,z):rows){
             const [a,b,u,v,w=4]=row
             if(ignorePaths&&!row[6]&&campusLinks.has(row))continue
             const dx=u-a,dz=v-b
@@ -868,6 +891,7 @@ export class SeoulLand{
         this.grove(banks,i,j,seed)
         farmStructures(banks,this,this.cover,i,j,this.envelope)
         oksuPark(banks,this,i,j)
+        irisGarden(banks,this,i,j,this.envelope)
         const earth=new T.Object3D()
         embankments(this.cover,i,j,(x,z)=>pavement(this,x,z),(x,y,z,yaw,slope,r)=>{
           if(onStreet(this.kit,x,z,.69)||this.envelope.floor(x,z,4.3,2,-yaw)!==-Infinity)return

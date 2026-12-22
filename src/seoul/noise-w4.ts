@@ -4,7 +4,7 @@ import type {NoiseRow} from './noise.ts'
 // station to the second. See docs/noise-walls/cab-survey.md.
 export const rows:NoiseRow[]=[
   // yHWBW80aEOk 261–273 s
-  ['K3','대곡','화정',0.48,0.635,0,'topMesh'],
+  ['K3','대곡','화정',0.525,0.635,0,'topMesh'],
   // yHWBW80aEOk 453–456 s
   ['K3','화정','원당',0.533,0.584,-1,'sand'],
   // yHWBW80aEOk 489–492 s
@@ -22,11 +22,11 @@ export const rows:NoiseRow[]=[
   // D0nF5q4J4-s 132–159 s
   ['Kb','검단오류','왕길',0.57,0.946,-1,'skyGlass'],
   // D0nF5q4J4-s 249–252 s
-  ['Kb','왕길','검단사거리',0.278,0.334,0,'fieldFence'],
+  ['Kb','왕길','검단사거리',0.278,0.36,0,'wireFence'],
   // D0nF5q4J4-s 855–864 s
   ['Kb','검암','검바위',0.224,0.384,1,'greyBands'],
   // D0nF5q4J4-s 894–906 s
-  ['Kb','검암','검바위',0.827,0.953,1,'greyBands'],
+  ['Kb','검암','검바위',0.73,0.953,1,'greyBands'],
   // D0nF5q4J4-s 954–966 s
   ['Kb','검바위','아시아드경기장',0.05,0.15,1,'greyBands'],
   // D0nF5q4J4-s 975–993 s
@@ -79,4 +79,6 @@ export const rows:NoiseRow[]=[
   ['Kk','초당','동백',0.57,0.939,1,'foldedGrey'],
   // Jt-wJk5vgaQ 1566–1572 s
   ['Kk','어정','지석',0.64,0.763,-1,'foldedPale'],
+  // RPyeaOIIqRE 78–91 s
+  ['Kk','기흥','강남대',0.775,0.952,1,'parapetMesh'],
 ]

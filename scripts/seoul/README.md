@@ -202,7 +202,7 @@ node scripts/seoul/audit-woodland.mjs > .cache/remaining.jsonl
 
 ## 강과 원경, 드론과 자유 시점
 
-`satellite.py`의 DEM과 토지피복을 준비한 뒤 아래 순서로 한강 본류·중랑천·영종대교 수역과 주위 산지를 만듭니다. 원경의 건물은 지상 구간에 쓰는 건물과 도로 데이터에서 꺼내 쓰며, 주요 건물과 다리는 전용 모형을 사용합니다.
+`satellite.py`의 DEM과 토지피복을 준비한 뒤 아래 순서로 한강 본류·중랑천·영종대교 수역과 주위 산지를 만듭니다. 중랑천은 장암에서 서울숲까지 이어지며, 수위는 물길 안 DEM의 낮은 값을 따라 추정하고 합류부에서 한강과 맞춥니다. 원경의 건물은 지상 구간에 쓰는 건물과 도로 데이터에서 꺼내 쓰며, 주요 건물과 다리는 전용 모형을 사용합니다.
 
 ```sh
 python scripts/seoul/han-water.py .cache/korea.osm.pbf

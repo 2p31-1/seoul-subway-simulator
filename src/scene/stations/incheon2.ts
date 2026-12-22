@@ -1,13 +1,25 @@
 import type {Course,Platform} from '../../course.ts'
-import {HALF,PI,type Batch,type ProfilePoint} from '../geometry.ts'
+import {HALF,PI,tint,type Shade,type Batch,type ProfilePoint} from '../geometry.ts'
 import {platformDetails} from '../platform-details.ts'
 import {stationSurvey} from '../station-survey.ts'
 import {underpassDrop,underpassSteps} from '../platform-access.ts'
 import {railCrosshead,railFoot} from '../rail-ground.ts'
 import type {Apron} from '../openStation.ts'
 import type {signs} from '../signs.ts'
+import {geombawiPassages} from './geombawi.ts'
+import {grandParkBridge} from './grand-park.ts'
 
 type Labels=ReturnType<typeof signs>
+
+// The scanned granite is dark and brown. Pale grey stone needs its cast
+// taken out and more light than paint.
+const cast=tint(0xffffff,1).setRGB(.87,1.02,1.25)
+export const stone=(color:Shade,gain:number)=>tint(color,gain).multiply(cast)
+// Open band round a post, without the hidden faces of a full disc.
+export function band(b:Batch,key:string,d:number,x:number,low:number,high:number,r:number,color:Shade){
+  const p=(i:number,y:number)=>b.coord(d+r*Math.cos(PI*i/7),x+r*Math.sin(PI*i/7),y)
+  for(let i=0;i<14;i++)b.quad(key,p(i,low),p(i+1,low),p(i+1,high),p(i,high),color)
+}
 
 // The elevated stations of Incheon Line 2 share a plan: two side platforms,
 // no posts on them, a roof left open above the tracks and the ticket hall
@@ -22,7 +34,7 @@ const kinds:Record<string,Kind>={I201:'shell',I202:'shell',I207:'deck',I208:'dec
 export const incheon2=(c:Course,st:Platform):Kind|undefined=>c.line.code==='Kb'?kinds[st.stop.code]:undefined
 
 const white=0xe9e8e2,aluminium=0x9aa1a6,charcoal=0x34363a,orange=0xe07b2c,wood=0x90613a
-const pane=0xb9d2d8
+const pane=0xb9d2d8,cladding=0xb9bbbd
 
 type Section={
   b:Batch,st:Platform,labels:Labels,f:number,a:number,z:number
@@ -36,8 +48,8 @@ export function incheon2Station(b:Batch,st:Platform,aprons:Apron[],labels:Labels
   const s:Section={b,st,labels,f,a,z,c,r}
   b.sweep('cement',a,z,[[c-r,-1.36],[c-r,-.42],[c+r,-.42],[c+r,-1.36]],0x8e8f8a,2.2)
   if(kind==='shell')shell(s)
-  else if(kind==='deck')deck(s)
-  else hall(s)
+  else if(kind==='deck'){deck(s);if(st.stop.code==='I208')geombawiPassages(b,st,c)}
+  else{hall(s);grandParkBridge(b,st,c)}
   for(const side of [-1,1])platform(s,side,kind)
   ticketHall(s,kind)
 }
@@ -58,7 +70,7 @@ const paints=(b:Batch,st:Platform,side:number)=>{
 function shell({b,st,a,z,c,r,f}:Section){
   const R=r+.45,yc=2.55,open=1.45,low=a-3.4,high=z+3.4
   const top=(x:number)=>yc+5.02*Math.sqrt(Math.max(0,1-(x/R)**2))
-  const sill=f+.97,head=f+2.72
+  const sill=f+.62,head=f+2.72
   const out=(y:number)=>R*Math.sqrt(1-((y-yc)/(y>yc?5.02:11))**2)
   // Equal steps of the angle keep the tight shoulder round.
   const start=Math.acos(open/R),end=Math.asin((head-yc)/5.02)
@@ -69,17 +81,17 @@ function shell({b,st,a,z,c,r,f}:Section){
   }
   for(const s of [-1,1]){
     const {beam,ceiling}=paints(b,st,s)
-    const line=(points:[number,number][],inset=0)=>points.map(([x,y])=>[c+s*(x-inset),y-inset*.7] as ProfilePoint)
+    const line=(points:[number,number][],inset=0,light=1)=>points.map(([x,y])=>[c+s*(x-inset),y-inset*.7,light] as ProfilePoint)
     b.sweep('base',low,high,line(roof),aluminium)
-    b.sweep('base',low,high,line(roof,.1),ceiling)
+    b.sweep('base',low,high,line(roof,.1,1.5),ceiling)
     b.sweep('base',low,high,[[c+s*open,top(open)-.34],[c+s*open,top(open)+.05],[c+s*(open+.12),top(open)+.05]],beam)
     // Window band with a deep white sill, then the smooth lower panels.
     const glazing:[number,number][]=[[out(head),head],[out((head+sill)/2),(head+sill)/2],[out(sill),sill]]
     b.sweep('glass',low,high,line(glazing),pane)
     const skirt:[number,number][]=[sill,.95,-.3,-1.4].map(y=>[out(y),y])
-    b.sweep('base',low,high,line(skirt),aluminium)
+    b.sweep('base',low,high,line(skirt),cladding)
     b.sweep('base',a,z,[[c+s*out(sill),sill],[c+s*(r-.14),sill],[c+s*(r-.14),f]],white)
-    for(const y of [sill,f+1.86,head]){
+    for(const y of [sill,f+1.2,f+1.86,head]){
       const x=c+s*(out(y)-.07)
       b.sweep('paint',low,high,[[x,y-.045],[x-s*.07,y-.045],[x-s*.07,y+.045],[x,y+.045]],white)
     }
@@ -116,6 +128,16 @@ export function endGlass(b:Batch,ends:number[],c:number,s:number,from:number,to:
   }
 }
 
+// Panelled screens flank the tracks at either end of the building. They
+// stand out past the roof in the front views of all three stations.
+function endWalls(b:Batch,ends:number[],c:number,s:number,from:number,to:number,top:number){
+  for(const d of ends){
+    b.box('base',d,c+s*(from+to)/2,(top-1.4)/2,to-from,top+1.4,.18,0xd9dcdb)
+    for(let y=.3;y<top;y+=1.24)b.box('steel',d,c+s*(from+to)/2,y,to-from+.01,.018,.19,0x8f9698)
+    for(let i=1;i<4;i++)b.box('steel',d,c+s*(from+(to-from)*i/4),(top-1.4)/2,.018,top+1.4,.19,0x8f9698)
+  }
+}
+
 // Commons Q54257 Geomam B02; platform photographs of Geombawi, 2016.
 function deck({b,st,a,z,c,r,f}:Section){
   const geomam=st.stop.code==='I207',open=1.62,low=a-2.6,high=z+2.6,wall=r+.12
@@ -138,6 +160,13 @@ function deck({b,st,a,z,c,r,f}:Section){
     for(const h of geomam?[sill,head]:[sill,f+2.3,head])
       b.sweep('paint',low,high,[[x(wall-.04),h-.045],[x(wall-.12),h-.045],[x(wall-.12),h+.045],[x(wall-.04),h+.045]],white)
     if(!geomam)for(const h of [f+.96,f+1.24])b.sweep('chrome',a,z,[[x(r-.34),h-.02],[x(r-.34),h+.02],[x(r-.38),h+.02]],0xc9cccd)
+    if(geomam){
+      // White balusters stand before the windows, behind the name boards.
+      const u=x(r-.23)
+      for(const [h,w] of [[f+.12,.018],[f+1.3,.026]])b.sweep('paint',a,z,[[u-s*w,h],[u-s*w,h+2*w],[u+s*w,h+2*w]],white)
+      for(let d=a+.1;d<z;d+=.17)b.quad('paint',b.coord(d,u,f+.12),b.coord(d+.024,u,f+.12),b.coord(d+.024,u,f+1.32),b.coord(d,u,f+1.32),white)
+      frames(a+.1,z-.1,2.2,d=>b.box('paint',d,u,f+.66,.04,1.32,.045,white))
+    }
     frames(low,high,geomam?4.5:4.1,(d,next,i)=>{
       b.box('paint',d,x(wall-.16),(eave+f)/2,.24,eave-f,.26,beam)
       b.rod('paint',b.coord(d,x(open),ridge-.24),b.coord(d,x(wall-.1),eave-.24),.18,beam,.17)
@@ -151,7 +180,7 @@ function deck({b,st,a,z,c,r,f}:Section){
         b.rod('steel',b.coord(d,x(u+3.3),y(u+3.3)-.3),b.coord(next,x(u),y(u)-.3),.014,0xcfcfca)
       }
     })
-    endGlass(b,[a-.12,z+.12],c,s,st.edge+c+.42,wall-.1,f,u=>y(u)-.05)
+    endWalls(b,[low-.1,high+.1],c,s,st.edge+c+.5,wall+.9,ridge+.75)
   }
   frames(low,high,geomam?4.5:4.1,d=>b.box('paint',d,c,ridge-.2,2*open,.34,.22,white))
 }
@@ -188,8 +217,8 @@ function hall({b,st,a,z,c,r,f}:Section){
     })
     for(const d of [low,high]){
       b.box('base',d,x((open+wall+.5)/2),(roof+ceilingY)/2,wall+.5-open,roof-ceilingY,.2,white)
-      b.box('base',d,x(wall-.5),(roof-1.4)/2,1.3,roof+1.4,.2,white)
     }
+    endWalls(b,[low-.12,high+.12],c,s,st.edge+c+.5,wall+1.2,roof+.3)
   }
   frames(low,high,8,d=>b.box('paint',d,c,ceilingY+.72,2*open,.56,.5,white))
 }
@@ -283,6 +312,36 @@ export function stairs(b:Batch,st:Platform,labels:Labels,x:number,s:number,f:num
   for(const j of [-.8,.8])b.box('rubber',d-7.6,q+j,f+3.5,.04,1.3,.04,0x24262a)
 }
 
+// Panoramas of Geomdan Oryu and Wanggil: the glazing of the hall narrows
+// towards the foot, and a glass lift shaft stands before it.
+function curtain(b:Batch,st:Platform,x:(u:number)=>number,w:number,low:number,high:number){
+  const top=-1.36,foot=hallBottom,u=(h:number)=>w-.2*(top-h)/(top-foot)
+  const wide=13,narrow=5.5,sill=foot+.9,side=(h:number)=>narrow+(wide-narrow)*(h-sill)/(top-sill)
+  const p=(t:number,h:number,out=0)=>b.coord(st.d+t,x(u(h)+out),h)
+  for(const [a,z] of [[low,st.d-wide],[st.d+wide,high]])b.sweep('base',a,z,[[x(u(top)),top],[x(u(foot)),foot]],cladding)
+  b.sweep('base',st.d-wide,st.d+wide,[[x(u(sill)),sill],[x(u(foot)),foot]],cladding)
+  for(const k of [-1,1]){
+    b.quad('base',p(k*narrow,sill),p(k*wide,sill),p(k*wide,top),p(k*wide,top),cladding)
+    b.rod('paint',p(k*narrow,sill,.03),p(k*wide,top,.03),.09,0xdfe3e2)
+  }
+  b.quad('glass',p(-narrow,sill),p(narrow,sill),p(wide,top),p(-wide,top),0x8fc4bf)
+  for(let t=-12;t<=12;t+=1.5){
+    const h=Math.abs(t)<=narrow?sill:sill+(Math.abs(t)-narrow)*(top-sill)/(wide-narrow)
+    b.rod('paint',p(t,h,.02),p(t,top,.02),.045,0xdfe3e2)
+  }
+  const mid=(sill+top)/2
+  b.rod('paint',p(-side(mid),mid,.02),p(side(mid),mid,.02),.05,0xdfe3e2)
+  // The shaft passes the window band and ends in a panelled head.
+  const q=x(w+1.25),h=6.9
+  b.box('base',st.d,q,(foot+sill)/2,2.1,sill-foot,2.7,cladding)
+  b.box('base',st.d,q,h+.45,2.1,.9,2.7,cladding)
+  b.box('base',st.d,q,.1,2.12,.5,2.72,cladding)
+  b.box('glass',st.d,q,(sill+h)/2,2,h-sill,2.6,0x9fcac8)
+  b.box('steel',st.d,q,(sill+h)/2,.5,h-sill,.14,0x9aa1a6)
+  for(const d of [-1.3,1.3])for(const o of [-1,1])b.box('paint',st.d+d,q+o,(sill+h)/2,.12,h-sill,.12,0xd7dbda)
+  for(let y=sill+1.3;y<h;y+=1.3)for(const o of [-1,1])b.box('paint',st.d,q+o*1.01,y,.05,.07,2.6,0xd7dbda)
+}
+
 function ticketHall({b,st,f,a,z,c,r}:Section,kind:Kind){
   const floor=f-underpassDrop,low=a-1.6,high=z+1.6,w=r-.1,front=kind==='hall'
   b.sweep('cement',low,high,[[c-w,hallBottom],[c+w,hallBottom]],0x9d9f9c,2)
@@ -290,7 +349,8 @@ function ticketHall({b,st,f,a,z,c,r}:Section,kind:Kind){
   for(let i=-3;i<=3;i++)for(const k of [-1,1])b.box('lamp',st.d+i*6.2,c+k*4.4,-1.46,.6,.05,1.2,0xf6f8f4)
   for(const s of [-1,1]){
     const x=(u:number)=>c+s*u
-    if(!front){
+    if(kind==='shell')curtain(b,st,x,w,low,high)
+    else if(!front){
       // Metal cladding with a ribbon window along the middle of the hall.
       const from=st.d-13,to=st.d+13,sill=floor+1.02,head=-2.16
       for(const [u,v] of [[low,from],[to,high]])b.sweep('base',u,v,[[x(w),-1.36],[x(w-.2),hallBottom]],aluminium)

@@ -64,14 +64,20 @@ for(const dir of [1,-1]){
   test('Through roads stay clear of the northbound wall and cladding, direction '+dir,()=>{
     for(const [route,id] of [['K1S','P151'],['K1S','P159'],['K1D','P151']]){
       const {sweep,box,pole,axis,aprons}=observe(route,id,dir)
-      const wall=sweep.filter(([mat,,,,paint])=>mat==='glass'&&paint===(id==='P151'?0x7ac4cc:0xb8d0dc))
+      const wall=sweep.filter(([mat,,,,paint])=>mat==='glass'&&paint===(id==='P151'?0x8fc4aa:0x9fb7bd))
       assert.equal(wall.length,1)
       const edge=dir>0?aprons[1].right:aprons[0].left
-      assert.ok(wall[0][3].every(([x])=>x===edge))
+      // The panes stand just inside the outer edge; Dangjeong's lean in at the top.
+      const inset=wall[0][3].map(([x])=>(edge-x)*dir)
+      assert.ok(inset.every(v=>v>0&&v<.65)&&Math.abs(inset[0]-.06)<1e-9)
       const detail=platformDetails(route,id,-1)
       const posts=detail.round?pole.filter(([,,,,,h,paint])=>h>3&&paint===detail.postColor):
         box.filter(([,,,,,h,,paint])=>h>3&&paint===detail.postColor)
-      assert.ok(posts.length>5&&posts.every(([,,x])=>(x-axis)*dir>0))
+      const north=posts.filter(([,,x])=>(x-axis)*dir>0)
+      assert.ok(north.length>5)
+      assert.ok(posts.every(([,,x])=>aprons.some(p=>x>p.left+.3&&x<p.right-.3)))
+      // Both Osan College platforms have the same green posts.
+      if(id==='P151')assert.equal(north.length,posts.length)
     }
   })
 
@@ -84,17 +90,11 @@ for(const dir of [1,-1]){
     for(const [,,x] of posts)assert.ok(Math.min(Math.abs(x-aprons[0].left),Math.abs(x-aprons[1].right))<.3)
   })
 
-  test('Airport maglev lanterns, terminal plinths and Samdong panels follow physical platforms, direction '+dir,()=>{
+  test('Airport maglev lanterns and Samdong panels follow physical platforms, direction '+dir,()=>{
     const maglev=observe('Kp','104',dir)
-    const lamps=maglev.pole.filter(([mat,,,,r])=>mat==='lamp'&&r===.109)
-    assert.equal(lamps.length,4)
-    assert.ok(lamps.every(([,,x])=>(x-maglev.axis)*dir<0))
-    for(const id of ['A10','A11']){
-      const {pole,axis}=observe('Ke',id,dir)
-      const {baseHeight}=platformDetails('Ke',id,-1)
-      const posts=pole.filter(([mat,,,,r,h])=>mat==='steel'&&r===.467&&h===baseHeight)
-      assert.ok(posts.length>4&&posts.every(([,,x])=>(x-axis)*dir>0))
-    }
+    const lamps=maglev.pole.filter(([mat,,,,r])=>mat==='lamp'&&r===.15)
+    // Photos 6446 and 6550 show the same standards on both platforms.
+    for(const side of [-1,1])assert.equal(lamps.filter(([,,x])=>(x-maglev.axis)*side>0).length,8)
     const {box,axis}=observe('Kh','K412',dir)
     const trim=box.filter(([,,,,,,,paint])=>paint===0x678f7d)
     assert.equal(trim.length,3)

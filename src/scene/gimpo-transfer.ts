@@ -1,7 +1,8 @@
 import type {Platform} from '../course.ts'
-import {Batch,HALF,PI} from './geometry.ts'
+import {tint,Batch,HALF,PI} from './geometry.ts'
 import {canvasMap} from './materials.ts'
 import {stationDoors} from './openStation.ts'
+import {finishPitch} from './platform-finish.ts'
 import {platformDetails} from './platform-details.ts'
 import {stationSurvey} from './station-survey.ts'
 import type {signs} from './signs.ts'
@@ -77,7 +78,7 @@ export function gimpoTransfer(b:Batch,st:Platform,labels:Labels,f:number,leaves:
   const roof=5.82,ceiling=f+(upper?4.27:3.16)
   const left=upper?spare-2.51:-2.55,right=span+2.55
   const escalators=[-34,26,55.5].filter(t=>Math.abs(t)+8<=st.half)
-  const strip=(material:string,u:number,v:number,y:number,color:number,start=a,end=z)=>{
+  const strip=(material:string,u:number,v:number,y:number,color:Parameters<Batch['sweep']>[4],start=a,end=z)=>{
     b.sweep(material,start,end,[[x(u),y],[x(v),y]],color,1.67,1.8)
   }
   strip('bed',left,right,-.425,0x585450)
@@ -113,21 +114,23 @@ export function gimpoTransfer(b:Batch,st:Platform,labels:Labels,f:number,leaves:
   }
   const deck=(u:number,v:number,color:number)=>{
     b.sweep('cement',a,z,[[x(u),-.42],[x(u),f-.14],[x(v),f-.14],[x(v),-.42]],0x989896)
-    b.sweep('granite',a,z,[[x(u),f-.15],[x(u),f],[x(v),f],[x(v),f-.15]],color,1.72,1.3)
+    b.sweep('paving',a,z,[[x(u),f-.15,.5],[x(u),f],[x((u+v)/2),f,1.15],[x(v),f],[x(v),f-.15,.5]],color,finishPitch.paving,1.3)
   }
+  // Dark polished stone between the rows of columns (photos 227 and 4160).
+  const floor=(u:number,v:number,start=a,end=z)=>b.sweep('paving',start,end,[[x(u),f],[x(v),f]],0x858a8d,finishPitch.paving,1.3)
   deck(e,mid-3.68,survey.floor??0xe2dfd4)
   deck(mid+3.68,span-e,arex.floor??survey.floor??0xe2dfd4)
-  for(const s of [-1,1])strip('granite',mid+s*2.15,mid+s*3.68,f,0x8d969a)
+  for(const s of [-1,1])floor(mid+s*2.15,mid+s*3.68)
   let start=a
   if(upper)for(const centre of escalators){
-    strip('granite',mid-2.15,mid+2.15,f,0x8d969a,start,at(centre)-6.94)
+    floor(mid-2.15,mid+2.15,start,at(centre)-6.94)
     start=at(centre)+6.94
   }
-  strip('granite',mid-2.15,mid+2.15,f,0x8d969a,start,z)
-  strip('base',e,span-e,ceiling,survey.ceiling??0xe0ded5)
+  floor(mid-2.15,mid+2.15,start,z)
+  strip('light',e,span-e,ceiling,tint(survey.ceiling??0xe0ded5,.62))
   if(upper){
     deck(spare+e,-e,0xb2b0ab)
-    strip('base',spare+e,-e,ceiling,0xc8c8c1)
+    strip('light',spare+e,-e,ceiling,tint(0xc8c8c1,.5))
     for(const u of [spare+e+.16,-e-.16]){
       for(const h of [.17,.58,1.14])strip('steel',u-.045,u+.045,f+h,grey)
       for(let d=a+.4;d<z;d+=1.54){
@@ -181,8 +184,8 @@ export function gimpoTransfer(b:Batch,st:Platform,labels:Labels,f:number,leaves:
       const h=f+2.25+i*.024
       b.sweep('rubber',a,z,[[q+s*.127,h],[q+s*.127,h+.012]],0x282b30)
     }
-    if(upper)b.sweep('base',a,z,[[q+s*.14,f+3],[q+s*.24,f+3.48],[q+s*.44,f+3.82],
-      [q+s*.74,f+4.09],[q+s*1.14,ceiling]],ivory)
+    if(upper)b.sweep('light',a,z,[[q+s*.14,f+3],[q+s*.24,f+3.48],[q+s*.44,f+3.82],
+      [q+s*.74,f+4.09],[q+s*1.14,ceiling]],tint(ivory,.62))
     b.sweep('ribs',a,z,[[edge+s*2.95,f+.01],[edge+s*3.23,f+.01]],0xedd188,.3)
     for(const d of positions){
       b.sweep('bumps',d-.93,d+.93,[[edge+s*.56,f+.014],[edge+s*.86,f+.014]],0xffd048,.3)
@@ -193,9 +196,10 @@ export function gimpoTransfer(b:Batch,st:Platform,labels:Labels,f:number,leaves:
     const height=detail?.baseHeight,centre=height===undefined ? .09 : height/2
     for(let i=-Math.floor((st.half-4)/7.5);i<=Math.floor((st.half-4)/7.5);i++){
       const d=at(i*7.5),u=local?5.94:14.96
-      b.pole('steel',d,x(u),(ceiling+f)/2,.52,ceiling-f,detail?.postColor??survey.postColor??0xbfc2c1)
-      b.pole('rubber',d,x(u),f+centre,.54,height??.175,detail?.base??survey.base??0x33363a)
-      const q=x(u)-s*.531
+      // Broad columns in grey sheet metal.
+      b.pole('paint',d,x(u),(ceiling+f)/2,.7,ceiling-f,tint(detail?.postColor??survey.postColor??0xbfc2c1,1.5))
+      b.pole('rubber',d,x(u),f+centre,.72,height??.175,detail?.base??survey.base??0x33363a)
+      const q=x(u)-s*.711
       b.box('base',d,q,f+1.81,.045,.88,.71,0x282b2f)
       b.face(pillar,d,q-s*.025,f+1.81,.7,.875,-s*HALF)
       for(const offset of [1.62,3.63,5.86]){
@@ -234,7 +238,12 @@ export function gimpoTransfer(b:Batch,st:Platform,labels:Labels,f:number,leaves:
   // Paired escalators in the middle, between the two rows of columns.
   for(const centre of escalators){
     const d=at(centre)
-    b.box('rubber',d,x(mid),upper?-.38:f+.019,4.31,.023,13.9,0x25292d)
+    if(upper)b.box('rubber',d,x(mid),-.38,4.31,.023,13.9,0x25292d)
+    // Pale casing under the two flights.
+    else{
+      const run=6.1,rise=ceiling-f,way=Math.sign(at(1)-at(0))
+      b.box('paint',at(centre-6.6+run/2),x(mid),f+rise/2-.13,4.1,.08,Math.hypot(run,rise),0xc6c9ca,0,way*Math.atan(rise/run))
+    }
     for(let i=0;i<42;i++){
       const y=f+(upper?-1:1)*i*.164
       if(y<-.29||y>ceiling)break

@@ -1,16 +1,18 @@
-import {secondPhase} from './platform-finish.ts'
+import {doorFinish,secondPhase} from './platform-finish.ts'
 import {geumjeongSigns} from './geumjeong-signs.ts'
 import {StationBoard} from './board.ts'
+import {belowConcourse} from './platform-access.ts'
 import {stopDisplay,stopGuideState,stopPlate} from './stop-guide.ts'
 import {nineSigns} from './nine-signs.ts'
 import {airportDiagram,columnPlaque,stationPlaque} from './station-plaques.ts'
 import {FrontSide} from 'three'
-import {isKorail,koreanSigns,namwiryeReading,poster,signOperator,stationFont} from './koreanSigns.ts'
+import {discs,isKorail,koreanSigns,plainFace,pylons,suinGates,namwiryeReading,poster,signOperator,stationFont} from './koreanSigns.ts'
 import type {Course,Platform} from '../course.ts'
 import {type Network,isToei,type Line,type Stop,mainCode} from '../lines.ts'
 import {canvasMap,font,latin,type Surfaces} from './materials.ts'
 import {displayLine,drawMark,drawOperator} from '../identity.ts'
 import {signText} from '../seoul/ko.ts'
+import {stationHouse} from './stations/houses.ts'
 import {readings} from './signReadings.ts'
 import {isEnglish,isKorean} from '../i18n.ts'
 type Ctx=CanvasRenderingContext2D
@@ -44,18 +46,20 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
   const transfers=(stop:Stop)=>Object.values(net).filter(l=>stop.transfers?stop.transfers.includes(mainCode(l.code)):l.code!=='Mb'&&l.stops.some(s=>s.name===stop.name))
     .filter((l,i,list)=>mainCode(l.code)!==mainCode(line.code)&&list.findIndex(a=>mainCode(a.code)===mainCode(l.code))===i)
   const links=transfers(st.stop)
-  const ko=korean?koreanSigns(line,st,links):undefined
+  const ko=korean?koreanSigns(line,st,links,belowConcourse(st)):undefined
   const plaque=korean?stationPlaque(line,st):undefined
   const column=korean?columnPlaque(line,st):undefined
   const kh=line.code==='Kh'
   const gangnam=line.code==='K2'&&code==='222'
   const namwirye=line.code==='K8'&&code==='821'
-  const square=gangnam||namwirye
+  const square=namwirye
   const cityHall=line.code==='K2'&&code==='201'
   const dangsan=line.code==='K2'&&code==='237'
   const jayang=line.code==='K7'&&code==='728'
+  const house=stationHouse(line.code,code)
   const oksu3=line.code==='K3'&&code==='335'
   const oksuRail=line.code==='Kc'&&code==='K114'
+  const arexShed=line.code==='Ke'&&['A06','A07','A071','A072','A08'].includes(code)
   const make=(id:string,w:number,h:number,draw:(ctx:Ctx,w:number,h:number)=>void,brightness=.97)=>{
     const key=code+'_'+st.index+'_'+id
     keys.push(key)
@@ -66,8 +70,9 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
         // the screen doors. Two-sided frames have a separate face per side.
         const material=kit.material(key)
         material.side=FrontSide
-        if(id==='warning'||id==='lift-name'||id==='arrival-sticker'||id==='stop'&&code==='P144-1'||(jayang||line.code==='Kk')&&id==='exterior'
-          ||(dangsan||oksu3||ko?.unseo||plaque&&plaque.edge==null)&&(id==='name'||id==='reverse'))material.alphaTest=.48
+        if(ko?.flush&&(id==='header'||id==='farHeader')){material.transparent=true;material.depthWrite=false}
+        if(id==='warning'||id==='caution'||id.startsWith('disc-')||id==='lift-name'||id==='arrival-sticker'||id==='stop'&&code==='P144-1'||(jayang||house||arexShed||line.code==='Kp'||line.code==='Kk'||line.code==='Kd'&&plainFace.has(code))&&id==='exterior'
+          ||(dangsan||oksu3||line.code==='Kp'||ko?.unseo||plaque&&plaque.edge==null)&&(id==='name'||id==='reverse'))material.alphaTest=.48
       }
       return key
     }
@@ -80,7 +85,7 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
   // Underground boards face the train from the left tunnel wall even
   // when the island and the passenger doors are on the opposite side.
   const direction=code==='A05'&&line.code==='Ke'?c.doorSide(st):ko&&!st.outside?c.layoutSign(st.d):-c.doorSide(st)
-  // Enamel boards at Gangnam and the window-mounted Namwirye station 821.jpg.
+  // The window-mounted enamel board of Namwirye station 821.jpg.
   const enamel=(p:Ctx,before:Stop|undefined,after:Stop|undefined)=>{
     p.fillStyle='#fbfaf6';p.fillRect(0,0,960,512)
     p.strokeStyle=line.color;p.lineWidth=17;p.strokeRect(14,14,932,484)
@@ -509,7 +514,21 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
   const doorHeader=(id:string,before?:Stop,after?:Stop)=>kh?railHeader(id,before,after):
     ko?make(id,768,128,p=>ko.header(p,toward,before,after)):undefined
   const header=nine?.header??doorHeader('header',prev,next)
-  const farHeader=nine?.farHeader??(kh||dangsan||ko?.directional?doorHeader('farHeader',next,prev):header)
+  const headMap=line.code.startsWith('Kj')&&/^U/.test(code)?make('head-map',1024,150,(p,w,h)=>{
+    // Line diagram over the doors: white above, amber below.
+    p.fillStyle='#f3f3ef';p.fillRect(0,0,w,h)
+    p.fillStyle='#d9862b';p.fillRect(0,108,w,42)
+    text(p,'U Line 의정부경전철',150,130,22,'#fff',270)
+    const stops=toward>0?[...line.stops].reverse():line.stops,step=(w-110)/Math.max(1,stops.length-1)
+    p.fillStyle='#b9b9b4';p.fillRect(55,69,w-110,6)
+    stops.forEach((stop,i)=>{
+      const x=55+i*step
+      p.fillStyle=stop.code===code?'#d23c22':'#e59a35'
+      p.beginPath();p.arc(x,72,stop.code===code?11:8,0,Math.PI*2);p.fill()
+      text(p,stop.name,x,i%2?96:44,17,stop.code===code?'#b72718':ink,step*1.9)
+    })
+  }):undefined
+  const farHeader=nine?.farHeader??(kh||dangsan||ko?.directional||line.code==='Kg'||line.code.startsWith('Ko')?doorHeader('farHeader',next,prev):header)
   const gangnamGuide=gangnam&&ko?make('gangnamGuide',1280,256,p=>ko.gangnamGuide(p,c.dir,toward)):undefined
   const wayfinding=kh&&st.outside?[0,1,2,3].map(i=>make('direction'+i,1024,192,(p,w,h)=>{
     const side=i%2?1:-1,up=yeoju||(i<2?c.dir:-c.dir)<0
@@ -553,7 +572,7 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     text(p,'출입구',1100,63,31,ivory,115)
     text(p,'Entrance',1100,107,26,ivory,118,'center',600,true)
     text(p,'2',1209,84,96,ivory,78)
-  }):ko&&(line.code==='Kh'||line.code==='Kk'&&st.stop.code!=='Y110'||jayang)&&st.outside?make('exterior',1280,256,ko.stationFace):name
+  }):ko&&(line.code==='Kh'||line.code==='Kk'||line.code==='Kp'||line.code==='Kd'&&(plainFace.has(st.stop.code)||['K265'].includes(st.stop.code))||jayang||house||arexShed)&&st.outside?make('exterior',1280,256,ko.stationFace):name
   const geumjeong=st.layout==='twin'&&((line.code==='K1S'||line.code==='K1D')&&code==='P149'||line.code==='K4'&&code==='443')
     ?geumjeongSigns(make):undefined
   // Red bracket sign on the two-tone post. DDU9cNd9Qlc, 1:57.
@@ -584,6 +603,14 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     text(p,'발빠짐 주의!',319,59,58,'#ffdf73',316)
     text(p,'Mind the gap',314,111,29,ivory,299,'center',550,true)
   }):undefined
+  // Grey pill on the screen doors of Lines 7 and 8.
+  const caution=korean&&/^K[78]$/.test(line.code)&&doorFinish(line.code,code)?.rim?make('caution',512,128,p=>{
+    p.fillStyle='#777d80';p.beginPath();p.roundRect(0,0,512,128,62);p.fill()
+    p.fillStyle='#f3c33a';p.fill(new Path2D('M36 98L85 22L134 98Z'))
+    text(p,'!',85,74,54,'#24272c',30)
+    text(p,'발빠짐 주의!',312,48,54,'#f7cf55',310)
+    text(p,'Watch your step',312,97,28,ivory,280,'center',550,true)
+  }):undefined
   const ads=ko?[0,1,2,3].map(i=>make('poster'+i,512,512,p=>poster(p,i),.9)):[]
   const towerAd=gangnam?make('tower',512,864,p=>{
     poster(p,0)
@@ -602,8 +629,13 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     p.fillStyle='#eaa42d';p.fillRect(0,0,w,h)
     text(p,'emart',w/2,h/2,157,'#3a3a35',w*.96,'center',800,true)
   }):undefined
-  return {...nine,name,nameFor,plaque,cityGlass,exterior,liftName,geumjeong,geumjeongSos,dangsanTransfer,warning,store,ads,towerAd,gangnamGuide,updateBoard,
+  const suin=ko&&line.code==='Kd'&&suinGates.has(st.stop.code)
+  const entrance=ko&&line.code==='Kp'?make('entrance',1280,256,ko.entrance):suin?make('entrance',1280,160,ko.suinGate):exterior
+  const pylon=suin&&pylons.has(st.stop.code)?make('pylon',256,1080,ko.pylon):ko&&line.code==='Kk'&&st.outside?make('pylon',160,1080,ko.pylon):undefined
+  const plates=ko&&line.code==='Kd'&&discs.has(st.stop.code)?
+    [make('disc-prev',256,352,p=>ko.disc(p,prev)),make('disc-next',256,352,p=>ko.disc(p,next))]:undefined
+  return {...nine,flushHeader:!!ko?.flush,entrance,pylon,disc:plates,name,nameFor,plaque,cityGlass,exterior,liftName,geumjeong,geumjeongSos,dangsanTransfer,warning,caution,store,ads,towerAd,gangnamGuide,updateBoard,
     column,pole,farPole,platform,farPlatform,hangang,farHangang,exit,farExit,waiting,daiso,office,yongsanTransfer,
-    map,led,stop,indicator,updateGuide,car,operator,mall,header,farHeader,wayfinding,
+    map,led,stop,indicator,updateGuide,car,operator,mall,header,farHeader,headMap,wayfinding,
     korail,refreshLanguage,dispose:()=>kit.remove(keys)}
 }

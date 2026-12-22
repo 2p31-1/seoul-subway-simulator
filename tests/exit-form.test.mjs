@@ -13,6 +13,7 @@ test('Exit forms name existing exits and suit their roofs',()=>{
     for(const id of list)assert.ok(byId.has(id),key+' '+id)
   }
   assert.ok(!form.teal.some(id=>form.black.includes(id)))
+  assert.ok(!form.blue.some(id=>form.black.includes(id)||form.teal.includes(id)))
   for(const id of form.slope)assert.ok(['glass','arch'].includes(byId.get(id).roof),id)
   for(const id of [...form.stone,...form.iron])assert.equal(byId.get(id).roof,'open',id)
 })

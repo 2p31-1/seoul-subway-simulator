@@ -10,7 +10,7 @@ import type {signs} from './signs.ts'
 type Signs=ReturnType<typeof signs>
 type Bench=(d:number,x:number,s:number)=>void
 const trim=0x959fa3,white=0xe3e5e3,silver=0xbcc4c8,ink=0x262e38
-const daylight='arex-skylight'
+export const daylight='arex-skylight'
 export function airportLight(kit:Surfaces,mode:LightMode){
   if(!kit.has(daylight))return
   kit.material(daylight).color.setHex(mode==='day'?0xc5e7ff:mode==='dusk'?0xffc7a1:0x27374e)

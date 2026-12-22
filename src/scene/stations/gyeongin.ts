@@ -8,6 +8,7 @@ import {support,suspension,supports} from '../catenary.ts'
 import {gapAt,sidingAt} from '../way.ts'
 import {HALF,PI,type Batch,type ProfilePoint} from '../geometry.ts'
 import type {signs} from '../signs.ts'
+import {baebangHall,bucheonTiles,jemulpoCeiling,pavingPattern,platformBack} from './platform-backs.ts'
 import {besideYard,covers,forms,middle,shed,slab,type Form,type Hall} from './gyeongin-halls.ts'
 import {oryuDong} from './oryudong.ts'
 
@@ -42,7 +43,7 @@ function lean(b:Batch,[a,z]:Span,x:number,w:number,s:number,look:Finish){
   const wall=x+s*(w/2+.02),edge=x-s*(w/2+.42),run=w+.44
   const y=(u:number)=>leanWall+(leanEdge-leanWall)*Math.abs(u-wall)/run
   const steel=look.beam??0x706b73,under=look.ceiling??0x5d5a60,ends=s<0?[wall,edge]:[edge,wall]
-  b.sweep('base',a,z,ends.map((u):ProfilePoint=>[u,y(u)+.05,2.2]),under,1,6)
+  b.sweep('roof-deck',a,z,ends.map((u):ProfilePoint=>[u,y(u)+.05,2.2]),under,.8,6)
   b.sweep('base',a,z,ends.map((u):ProfilePoint=>[u,y(u)+.14]),0x8b9094,1,6)
   for(const [u,h] of [[wall-s*.95,.34],[x-s*.4,.12],[x-s*1.9,.12]])
     b.sweep('paint',a,z,[[u-.06,y(u)+.03],[u-.06,y(u)-h],[u+.06,y(u)-h],[u+.06,y(u)+.03]],steel,1,6)
@@ -110,7 +111,8 @@ function canopy(b:Batch,[a,z]:Span,x:number,form:Form,r:number,reach:number,look
   const outer=form.roof==='gull'?[0,.22,.45,.72,1].map(t=>r+(reach-r)*t):form.roof!=='arch'?[r,reach]:[r,r+(reach-r)*.4,reach]
   const skin=(p:number,q:number,us:number[])=>{
     const line=(h:number,k=1):ProfilePoint[]=>us.map(u=>[x+u,y(u)+h,k])
-    b.sweep('base',p,q,line(.05,glow),under,1,6)
+    // Ribs of the folded sheets run down the slope, as in every photograph.
+    b.sweep('roof-deck',p,q,line(.05,glow),under,.8,6)
     b.sweep('base',p,q,line(.13),0x6f9fbd,1,6)
   }
   for(const [p,q] of clear([a,z],holes)){
@@ -182,7 +184,7 @@ function hangar(b:Batch,a:number,z:number,lo:number,hi:number,form:Form,look:Fin
   const us=bow?[open,half*.55,half*.78,half]:[open,half]
   for(const s of [-1,1]){
     const line=(h:number,k=1):ProfilePoint[]=>us.map(u=>[x+s*u,y(u)+h,k])
-    b.sweep('base',a,z,line(.05,1.9),under,1,8)
+    b.sweep('roof-deck',a,z,line(.05,1.9),under,.8,8)
     b.sweep('base',a,z,line(.14),0x8fa7a4,1,8)
     b.sweep('glass',a,z,[[x+s*open,y(open)+.1],[x+s*open*.5,y(open*.5)+.1],[x,y(0)+.1]],0xcfe3dc,1,8)
     for(const u of [open,half*.68])b.sweep('paint',a,z,[[x+s*u-.06,y(u)+.03],[x+s*u-.06,y(u)-.16],[x+s*u+.06,y(u)-.16],[x+s*u+.06,y(u)+.03]],steel,1,8)
@@ -204,9 +206,26 @@ function hangar(b:Batch,a:number,z:number,lo:number,hi:number,form:Form,look:Fin
   }
 }
 
+// Clad columns read against the 2.1 m doors: Nogyang (#20624, #29673),
+// Dobongsan (#783), Namyeong (#29400, #26715) and Jihaeng (#4609).
+const girth:Record<string,number>={'104':.31,'108':.36,'113':.32,'134':.3}
+
+// Jihaeng (#4609): the round column opens into a wide funnel under the frames.
+function funnel(b:Batch,d:number,x:number,low:number,high:number,r:number,wide:number,color:number){
+  const n=16,at=(j:number,k:number,y:number)=>b.coord(d+k*Math.cos(j/n*2*Math.PI),x+k*Math.sin(j/n*2*Math.PI),y)
+  for(let j=0;j<n;j++){
+    b.quad('paint',at(j,r,low),at(j+1,r,low),at(j+1,wide,high),at(j,wide,high),color)
+    b.quad('paint',at(j,wide,high),at(j+1,wide,high),at(j+1,wide,high+.34),at(j,wide,high+.34),color)
+  }
+}
+
 export function post(b:Batch,d:number,x:number,f:number,top:number,look:Finish,labels:Labels,flat:number){
   const round=look.round===true,paint=look.postColor??0x8fa8a2,base=look.base??0x2b2f31
-  const r=round?.165:.15,foot=look.baseHeight??.24
+  const code=b.course.nearest(d).stop.code,r=girth[code]??(round?.165:.15),foot=look.baseHeight??.24
+  if(code==='104'){
+    funnel(b,d,x,f+3.55,f+4.35,r,.8,paint)
+    b.box('paint',d,x,f+4.86,4.8,.34,.3,0x86a99c)
+  }
   if(round){
     b.pole('paint',d,x,(f+top)/2,r,top-f,paint)
     b.pole('steel',d,x,f+foot/2,r+.02,foot,base)
@@ -244,6 +263,7 @@ function edge(b:Batch,st:Platform,x:number,s:number,a:number,z:number,f:number,l
     for(let d=a;d<z;d+=2.12)b.box('steel',d,x-s*.122,(f+roof)/2,.021,roof-f,.013,0xb4b1a6)
     return
   }
+  if(platformBack(b,id,x,s,a,z,f,roof,look.tile))return
   if(form.wall==='glazed'){
     // Asan (#25143, #290) and Onyangoncheon (#46433).
     const q=x-s*.14,top=roof-.28
@@ -277,6 +297,10 @@ function edge(b:Batch,st:Platform,x:number,s:number,a:number,z:number,f:number,l
   for(let d=a;d<z;d+=1.8)b.box('steel',d,x,f+.8,.091,1.12,.063,0x8d9499)
 }
 
+// Seoksu (#64, #42740), Gwanak (#280), Myeonghak (#282), Uiwang (#18858),
+// Jiksan (#5963) and Dujeong (#29242): local trains use the outer faces only.
+const passing=new Set(['P145','P146','P148','P152','P167','P168'])
+export const passingRail=(line:string,code:string)=>line.startsWith('K1')&&passing.has(code)
 // Backless timber seats, Dohwa and Ganseok platform photographs.
 export function timberSeat(b:Batch,d:number,x:number,f:number,color:number){
   for(const o of [-1,0,1])b.box('base',d,x+o*.168,f+.43,.155,.06,1.86,color)
@@ -296,7 +320,11 @@ export function tiledPost(b:Batch,d:number,x:number,f:number,top:number,hall:Hal
     b.pole('base',d,x,f+.1,.42,.2,0x373634)
   }else{
     b.box('base',d,x,y,.76,h,.76,hall.tile)
-    for(let j=1;j<h/.66;j++)b.box('base',d,x,f+j*.66,.766,.014,.766,0x77726a)
+    for(let j=1;j<h/.33;j++)b.box('base',d,x,f+j*.33,.766,.012,.766,0x8d857d)
+    for(const o of [-.19,0,.19]){
+      b.box('base',d,x+o,y,.012,h,.766,0x8d857d)
+      b.box('base',d+o,x,y,.766,h,.012,0x8d857d)
+    }
     if(hall.belt!==undefined)b.box('base',d,x,f+2.17,.772,.29,.772,hall.belt)
     b.box('base',d,x,f+.1,.78,.2,.78,0x373634)
   }
@@ -317,7 +345,7 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number){
   const a=Math.min(p,q),z=Math.max(p,q),axis=(d:number)=>middle(c,d)
   const l=c.dir>0?hall.left:-hall.right,r=c.dir>0?hall.right:-hall.left
   shell(b,a,z,l,r,slab,slab+1.16,0x8b8984,axis,'cement')
-  b.sweep('cement',a+.3,z-.3,[[l+.3,slab-.012,1.9],[r-.3,slab-.012,1.9]],0x8b8984,2.4,8,axis)
+  b.sweep('cement',a+.3,z-.3,[[l+.3,slab-.012,2.9],[r-.3,slab-.012,2.9]],0x8b8984,2.4,8,axis)
   shell(b,a+.15,z-.15,l+.15,r-.15,slab+1.16,hall.top,hall.wall,axis)
   shell(b,a-.12,z+.12,l-.12,r+.12,hall.top,hall.top+.34,hall.roof,axis)
   // Bands and glazing for every storey, set just outside the walls.
@@ -369,6 +397,7 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number){
     if(edge*s-near<3.6)continue
     const [q,v]=s<0?[l+.5,-near]:[near,r-.5]
     shell(b,a+.8,z-.8,q,v,-3.6,slab,hall.wall,axis)
+    if(st.stop.code==='148')bucheonTiles(b,a+.8,z-.8,s*near,s,f,axis)
     b.sweep('steel',a+2,z-2,[[edge-s*.45,-1.7],[edge-s*.45,1.2]],hall.glass,1,8,axis)
     b.sweep('base',a+1,z-1,[[edge-s*.45,1.5],[edge+s*1.1,1.5],[edge+s*1.1,1.85],[edge-s*.45,1.85]],hall.stripe,1,8,axis)
   }
@@ -394,6 +423,7 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number){
       const y=slab-1.06
       b.sweep('base',from,to,[[p.left-.1,y+.6],[p.left-.1,y],[p.right+.1,y],[p.right+.1,y+.6]],hall.ceiling,1,8)
       for(let k=1;k<w/.9;k++)b.sweep('base',from,to,[[p.left+k*.9-.012,y-.006],[p.left+k*.9+.012,y-.006]],0x6d6a64,1,8)
+      if(st.stop.code==='158')jemulpoCeiling(b,p.left,p.right,from,to,y)
     }
     for(const s of [-1,1]){
       const x=m+s*(w/2-1.05),y=hall.ceiling===undefined?slab-1.2:slab-1.13
@@ -464,18 +494,21 @@ export function gyeonginStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
   if(deck)covered.push(deck)
   // The sheets end short of the platforms, which stay open to the sky.
   const leaning=form.roof==='lean',whole=covers(form),tall=whole&&st.layout==='island',roofs=clear([a+8,z-8],covered)
-  const flights=(hall?covered.slice(0,1):[]).flatMap(([p,q]):[number,number][]=>
+  // Bupyeong is reached from below. The building over its tracks has no stairs.
+  const flights=(hall&&!belowConcourse(st)?covered.slice(0,1):[]).flatMap(([p,q]):[number,number][]=>
     [[p,1],[q,-1]]).filter(([d,s])=>d-s*(flight+3)>a&&d-s*(flight+3)<z)
   const under=belowConcourse(st),bridge=!hall&&!under
   const holes=flights.map(([d,s]):Span=>s>0?[d-flight*.72,d]:[d,d+flight*.72])
   if(bridge)holes.push([st.d-1,st.d+11])
   const below=!hall||under
   // Observations of one side stay on that side when the course reverses.
-  const split=st.layout==='twin'?st.side>0:st.layout==='side'&&st.side===-1&&(!st.siding||st.siding==='through')
+  const split=st.siding==='outer'||(st.layout==='twin'?st.side>0:st.layout==='side'&&st.side===-1&&(!st.siding||st.siding==='through'))
   for(const {left,right,fence} of aprons){
     const w=right-left,x=(left+right)/2,active=left<=st.edge+.05&&right>=-st.edge-.05
     const side=left>0?1:-1
-    const look:Finish={...common,...(form.beam===undefined?{}:{beam:form.beam,postColor:form.beam}),...platformDetails(c.line.code,st.stop.code,!split?0:active?c.dir:-c.dir)}
+    // Both islands have the same sheets, although only one was photographed.
+    const sheets=common.ceiling??[1,-1].map(dir=>platformDetails(c.line.code,st.stop.code,dir).ceiling).find(v=>v!==undefined)
+    const look:Finish={...common,ceiling:sheets,...(form.beam===undefined?{}:{beam:form.beam,postColor:form.beam}),...platformDetails(c.line.code,st.stop.code,!split?0:active?c.dir:-c.dir)}
     const reach=w/2+.42,r=single(form)?.2:form.rows===2?Math.min(2.1,w/2-1.62):Math.min(1.9,w*.21)
     for(const end of [a,z]){
       b.box('cement',end,x,(f-.51)/2,w,f+.51,.16,0x777875)
@@ -485,6 +518,7 @@ export function gyeonginStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
       for(let j=0;j<=n;j++)b.box('steel',end,left+.043+j*(w-.086)/n,f+.56,.05,1.13,.06,0x888d90)
     }
     if(fence)edge(b,st,fence<0?left:right,fence,a,z,f,look,form)
+    pavingPattern(b,st.stop.code,left,right,a,z,f)
     if(leaning)for(const span of roofs)lean(b,span,x,w,fence||side,look)
     else if(!whole)for(const span of roofs)canopy(b,span,x,form,r,reach,look,holes)
     for(const [d,s] of flights)hallStairs(b,x,f,d,s,labels,look.beam??0x5c7f78)
@@ -559,6 +593,7 @@ export function gyeonginStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
     }
   }
   for(const over of [hall,form.second])if(over)hallOver(b,st,over,aprons,f)
+  if(st.stop.code==='P174')baebangHall(b,st)
   if(st.layout!=='twin'){
     const out=Math.min(0,sidingAt(c,st.d)),left=Math.min(...aprons.map(p=>p.left),out-2.36)
     const right=Math.max(...aprons.map(p=>p.right),gapAt(c,st.d)-out+2.36)

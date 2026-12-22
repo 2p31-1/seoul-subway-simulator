@@ -1,0 +1,36 @@
+# 공항철도 지상역 다섯 곳
+
+계양(A06), 검암(A07), 청라국제도시(A071), 영종(A072), 운서(A08)의 지붕, 승강장, 역사를 역마다 따로 그린다. 코드는 [`src/scene/stations`](../src/scene/stations)의 `arex*.ts`에 있다. 사진은 저장소에 두지 않고 출처만 적는다.
+
+자료의 등급은 세 가지다.
+
+- **실측**: OpenStreetMap의 외곽선과 선형. 좌표는 공항 방면 선로를 기준으로 진행 방향 `t`, 오른쪽 `q`로 바꿔 쓴다.
+- **사진 추정**: 사진에서 읽은 모양, 색, 간격, 높이. 치수표나 도면으로 확인하지 못했다.
+- **공용 모델**: 다른 역과 함께 쓰는 물건. 이 역의 실물과 다를 수 있다.
+
+| 역 | 실측 | 사진 추정 | 공용 모델 |
+|---|---|---|---|
+| 계양 | 두 노선 역사의 외곽(OSM 94974929, 94974934), 광장(226270554) | 완만한 아치 지붕, 안쪽 승강장 끝을 따라가는 채광창, 흰 판을 두른 굵은 기둥, 원통 탑 두 개와 흰 간판 벽 | 승강장안전문 구조, 계단 |
+| 검암 | 역사 외곽(95171824)과 정면 차양 범위(917759500) | 섬식 승강장 두 개를 한 번에 덮는 둥근 지붕, 나뭇가지 기둥, 솟은 금속 지붕 두 장과 그 사이 유리, 물결 차양 | 승강장안전문 구조, 계단 |
+| 청라국제도시 | 승강장 지붕 범위(1219947009), 경명대로(503705327, 503705328), 출구 앞 보도(932904664) | 바깥으로 들린 지붕, 짝을 이룬 루버, 큰길을 건너는 통로, 쐐기 모양 유리 역사. **역사 외곽선은 지도에 없어 위치와 크기를 보도에 맞춰 정했다** | 승강장안전문 구조, 계단 |
+| 영종 | 역사와 고속도로 횡단 통로의 외곽(448456918), 고가도로 선형(316533258, 316533283, 316533289) | 가운데로 기우는 지붕, 청록 외벽과 통로, 노란 유리 역사, 녹색 거더의 높이 | 승강장안전문 구조, 계단 |
+| 운서 | 역사 외곽(95169558), 1번 출구 계단(795856005) | 광장으로 내려앉는 금속 지붕, 휘어진 관 기둥, 부푼 흰 천장, 낮은 입구 | 승강장안전문 구조, 계단 |
+
+승강장 바닥은 공용 석재 무늬에 역마다 [승강장 조사](seoul-station-survey.md)의 색을 쓴다. 운서에는 안전문과 나란한 노란 유도 띠가 있다(사진 확인, 문에서 떨어진 거리는 추정).
+
+## 알고 있는 차이
+
+- 게임은 이 구간의 선로를 지면보다 6.5 m 높게 둔다. 청라와 영종 역사의 높이는 이 선로에 맞춰 늘렸다.
+- 검암과 영종은 타는 선로가 언제나 바깥 승강장 선로다. 실제 역 중심보다 약 12 m 옆에 그려지므로, 지도에서 온 바깥쪽 대피선은 같은 선로가 두 번 나오지 않게 뺀다(`arexMappedSiding`).
+- 영종 고가의 높이는 측량값이 아니다. 통로 지붕을 피하고 양쪽 끝에서 지면으로 내려오게 정했다.
+- 계양의 인천1호선 승강장은 겉모양만 있다.
+
+## 사진
+
+운영사 누리집의 내부 사진에는 다른 회사의 거리 사진 표시가 있어 근거로 쓰지 않았다. 외관 사진만 참고했다.
+
+- 계양: [승강장 2025-07](https://commons.wikimedia.org/wiki/File:20250702_%EA%B3%B5%ED%95%AD%EC%B2%A0%EB%8F%84_%EA%B3%84%EC%96%91%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A53.jpg), [넓힌 승강장](https://commons.wikimedia.org/wiki/File:AREX-Gyeyang_Stn-Platform-Expended-2.jpg), [승강장](https://commons.wikimedia.org/wiki/File:AREX_gyeyang_station_platform.jpg), [정면](https://commons.wikimedia.org/wiki/File:IRTC-Gyeyang_Station-Under_Construction.JPG), [차양](https://commons.wikimedia.org/wiki/File:%EA%B3%84%EC%96%91%EC%97%AD.JPG), [역 안내의 외관 사진](https://www.airportrailroad.com/train/normal/info/060/0)
+- 검암: [승강장 2025-07](https://commons.wikimedia.org/wiki/File:20250703_%EA%B2%80%EC%95%94%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [승강장과 정면](https://m.blog.naver.com/digmon2001/50186611934), [역 안내의 외관 사진](https://www.airportrailroad.com/train/normal/info/070/0)
+- 청라국제도시: [승강장](https://commons.wikimedia.org/wiki/File:%EC%B2%AD%EB%9D%BC%EA%B5%AD%EC%A0%9C%EB%8F%84%EC%8B%9C%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [통로](https://commons.wikimedia.org/wiki/File:%EC%B2%AD%EB%9D%BC%EA%B5%AD%EC%A0%9C%EB%8F%84%EC%8B%9C%EC%97%AD_%ED%86%B5%EB%A1%9C.jpg), [승강장 2022-07](https://commons.wikimedia.org/wiki/File:Cheongna_International_City_Station_20220701_011.jpg), [간판 벽](https://commons.wikimedia.org/wiki/File:Cheongna_International_City_Station_20220701_018.jpg), [옆모습](https://commons.wikimedia.org/wiki/File:Cheongna_International_City_Station_20220701_020.jpg), [역 안내의 외관 사진](https://www.airportrailroad.com/train/normal/info/075/0)
+- 영종: [승강장, 통로, 고가, 역사](https://m.blog.naver.com/digmon2001/220671895132), [버스 정류장 쪽](https://m.blog.naver.com/digmon2001/221785169782)
+- 운서: [승강장 2026](https://commons.wikimedia.org/wiki/File:Unseo_station_platform_2026.jpg), [승강장](https://commons.wikimedia.org/wiki/File:AREX-Unseo_Station-Platform.JPG), [입구 2022](https://commons.wikimedia.org/wiki/File:Unseo_Station_in_2022.jpg), [승강장과 계단](https://sta.nuttari.net/overseas/korea/arex/unseo), [항공 사진](https://www.airportrailroad.com/train/normal/info/080/0)

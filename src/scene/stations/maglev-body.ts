@@ -1,0 +1,105 @@
+import {HALF,tint} from '../geometry.ts'
+import {across,along,type Shed} from './arex-parts.ts'
+import {bar,ground,mass,panel,type Spot} from './arex-hall-parts.ts'
+import type {Form} from './maglev.ts'
+
+// The concourse hangs below the platforms on a few broad piers. Both sides
+// are built alike, so the plan needs no mirroring for the return course.
+const panelWhite=0xe6e8e7,blue=0x3f86bd,under=-3.2
+// Only the brown light from the ground reaches the soffit, as in arex-parts.
+const lining=tint(0xb9ccdc,2.6)
+
+export function maglevBody(s:Shed,form:Form){
+  const {b,gap,st,labels,f}=s,c=gap/2,code=st.stop.code
+  const dir=b.course.dir,w=Math.max(...s.aprons.map(p=>p.right))-c
+  // Lateral offsets here are symmetrical, so q is measured from the middle.
+  const q=(k:number,x:number)=>dir>0?c+k*x:s.gap-(c+k*x)
+  const {from,to}=form,mid=(from+to)/2,length=to-from
+  const edge=(t:number)=>f+form.base+form.rise*(1-Math.min(1,Math.abs(form.half(t)/12))**2)
+
+  // Weather skin, soffit and the rounded rim between them.
+  const rows=code==='104'?2:22,over=code==='102'?3.4:code==='106'?3.6:3.8
+  const a=from-over,z=to+over,cols=10
+  const height=(t:number,u:number)=>{
+    const x=form.half(t)*u
+    return f+form.base+form.rise*(1-Math.min(1,Math.abs(x/12))**2)
+  }
+  const at=(i:number,j:number,y:number):Spot=>{
+    const t=a+(z-a)*i/rows,u=-1+2*j/cols
+    return [t,q(1,form.half(t)*u),height(t,u)+y]
+  }
+  for(let i=0;i<rows;i++){
+    for(let j=0;j<cols;j++){
+      panel(s,'base',at(i,j,.34),at(i,j+1,.34),at(i+1,j+1,.34),at(i+1,j,.34),code==='105'?0xd7dad9:0xb9c0c5)
+      panel(s,'paint',at(i,j,0),at(i+1,j,0),at(i+1,j+1,0),at(i,j+1,0),lining)
+    }
+    for(const j of [0,cols])panel(s,'paint',at(i,j,-.02),at(i+1,j,-.02),at(i+1,j,.36),at(i,j,.36),0xdfe2e2)
+  }
+  for(const i of [0,rows])for(let j=0;j<cols;j++)
+    panel(s,'paint',at(i,j,-.02),at(i,j+1,-.02),at(i,j+1,.36),at(i,j,.36),0xdfe2e2)
+  // Glazed ridge seen from outside: a ring at the car park, an oval elsewhere.
+  if(form.dome||code==='102'){
+    const r=code==='102'?6.2:3.8,l=code==='102'?17:12,m=16
+    for(let i=0;i<m;i++){
+      const u=i/m*Math.PI*2,v=(i+1)/m*Math.PI*2
+      const rim=(e:number,k:number):Spot=>[l*k*Math.cos(e),q(1,r*k*Math.sin(e)),f+form.base+form.rise+(k<1?1.05:.2)]
+      panel(s,'glass',rim(u,1),rim(v,1),rim(v,.72),rim(u,.72),0x67a9d6)
+      bar(s,rim(u,1),rim(u,.72),.05,0xdfe3e4)
+      panel(s,'glass',rim(u,.72),rim(v,.72),[0,q(1,0),f+form.base+form.rise+1.3],[0,q(1,0),f+form.base+form.rise+1.3],0x67a9d6)
+    }
+  }
+
+  for(const k of [-1,1]){
+    const x=(o:number)=>q(k,w+o)
+    // White cladding with its joints, and the glazed flight behind it.
+    panel(s,'base',[from,x(.04),under],[to,x(.04),under],[to,x(.04),-.4],[from,x(.04),-.4],panelWhite)
+    for(let t=from+2.4;t<to;t+=2.4)mass(s,'steel',t,x(.05),(under-.4)/2,.015,-.4-under,.03,0xa9afb1)
+    for(const y of [-2.3,-1.35])mass(s,'steel',mid,x(.05),y,.015,.03,length,0xa9afb1)
+    const p=from+length*.32,r=p+7.2
+    const band:Spot[]=[[p-5,x(.09),under+.35],[p,x(.09),under+.35],[r,x(.09),.6],[r,x(.09),f+.3],[r-3.4,x(.09),f+.3],[p-5,x(.09),-1.3]]
+    panel(s,'base',band[0],band[1],band[4],band[5],blue)
+    panel(s,'base',band[1],band[2],band[3],band[4],blue)
+    band.forEach((v,i)=>bar(s,v,band[(i+1)%band.length],.05,0xf0f2f2))
+    for(const e of [.33,.66])bar(s,[p-5+(5+7.2)*e*.4,x(.1),under+.4],[r-3.4*(1-e)-1,x(.1),f+.28],.03,0xf0f2f2)
+    // Blue panes scattered over the cladding, with the name above them.
+    if(code==='103'||code==='104')for(let i=0;i<9;i++)
+      mass(s,'paint',r+2.4+(i*7%5)*2.4,x(.06),under+.43+(i*5%3)*.95,.03,.86,2.2,i%2?0x9cc6df:0xb9cbd8)
+    b.face(labels.exterior,along(s,r+7),c+k*(w+.1),-1.15,6.4,1.28,k*HALF)
+    // Giant V braces run from the piers to the eaves at Water Park.
+    if(code==='105')for(const e of [-1,1])for(const o of [0,.42])
+      bar(s,[mid+e*1.2,x(.6+o*.2),under-1.2],[mid+e*13,x(1.9+o*.2),edge(mid+e*13)-.05],.36,0xdadddd,'base')
+    street(s,x,p-6.5,labels.entrance)
+  }
+  // End walls of the glazed stair rooms, clear of the running lines.
+  for(const [t,e] of [[from,-1],[to,1]] as const)for(const k of [-1,1]){
+    const o=q(k,w),i=q(k,c+2.35),n=4
+    panel(s,'base',[t,o,under],[t,i,under],[t,i,f+.3],[t,o,f+.3],panelWhite)
+    panel(s,'glass',[t,o,f+.3],[t,i,f+.3],[t,i,f+form.base],[t,o,f+form.base],0x4f93c4)
+    for(let j=0;j<=n;j++)mass(s,'paint',t+e*.03,o+(i-o)*j/n,(f+.3+f+form.base)/2,.09,form.base-.3,.1,0xe4e6e4)
+    for(const y of [f+.3,f+1.8,f+3.3])mass(s,'paint',t+e*.03,(o+i)/2,y,Math.abs(i-o),.08,.1,0xe4e6e4)
+    // Room floor between the platform end and this wall.
+    const end=e<0?-18.6:18.6
+    mass(s,'cement',(t+end)/2,(o+i)/2,f-.2,Math.abs(o-i),.36,Math.abs(t-end),0xa7a9a7)
+  }
+  panel(s,'cement',[from,q(-1,w),under],[from,q(1,w),under],[to,q(1,w),under],[to,q(-1,w),under],0x9b9d9a)
+  for(let t=from+5;t<to-2;t+=(length-10)/3)for(const k of [-1,1]){
+    const low=ground(s,t,q(k,w-2.4))-1
+    b.pole('base',along(s,t),c+k*(w-2.4),(low+under)/2,.62,under-low,0xb3b4b0)
+  }
+}
+
+/** The covered steps down to the pavement under a blue name board. */
+function street(s:Shed,x:(o:number)=>number,top:number,sign:string){
+  const {b}=s,low=ground(s,top-7,x(1.6)),run=Math.max(3,(under-low)*1.75),n=Math.max(2,Math.round((under-low)/.17))
+  const h=(e:number)=>under+(low-under)*e,t=(e:number)=>top-run*e
+  for(let i=0;i<n;i++)mass(s,'cement',t((i+.5)/n),x(1.6),h((i+1)/n)-.1,2.5,.2,run/n+.02,0xa9aba8)
+  for(const o of [.3,2.9]){
+    panel(s,'glass',[t(0),x(o),h(0)+.1],[t(1),x(o),h(1)+.1],[t(1),x(o),h(1)+2.5],[t(0),x(o),h(0)+2.5],0xa5cfc6)
+    for(const e of [0,.5,1])bar(s,[t(e),x(o),h(e)],[t(e),x(o),h(e)+2.6],.06,0xe2e4e3)
+    bar(s,[t(0),x(o),h(0)+2.6],[t(1),x(o),h(1)+2.6],.07,0xe2e4e3)
+  }
+  panel(s,'base',[t(0),x(.1),h(0)+2.7],[t(1.12),x(.1),h(1.12)+2.7],[t(1.12),x(3.1),h(1.12)+2.7],[t(0),x(3.1),h(0)+2.7],0xe8eaea)
+  mass(s,'paint',t(1.14),x(1.6),h(1.12)+2.75,3.4,.72,.24,0x2f7fd0)
+  const dir=b.course.dir
+  b.face(sign,along(s,t(1.14)-.14),across(s,x(1.6)),h(1.12)+2.75,3.2,.64,dir>0?0:Math.PI)
+}

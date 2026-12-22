@@ -5,13 +5,14 @@ import rows from '../../seoul/plastic-seats.json' with {type:'json'}
 // Moulded plastic seats in rings around island columns of lines 3 and 4. Colours were read from the
 // photographs listed in docs/seoul-line34-platforms.md. Sizes and the choice
 // of columns are estimates.
-type Row={route:string,ids:string[],ring?:string[],plinth?:string,top?:string,bands?:[number,number,string][]}
-/** `bands` are painted or tiled hoops: height above the platform, depth, colour. */
-export type Seats=Readonly<{ring?:number[],plinth:number,top:number,bands:[number,number,number][]}>
+type Row={route:string,ids:string[],ring?:string[],plinth?:string,top?:string,bands?:[number,number,string][],steel?:[number,number,number][],octagon?:boolean}
+/** `bands` are painted or tiled hoops: height above the platform, depth, colour.
+ * `steel` lists metal collars: height, depth, projection from the column. */
+export type Seats=Readonly<{ring?:number[],plinth:number,top:number,bands:[number,number,number][],steel:readonly [number,number,number][],octagon:boolean}>
 const hex=(s='#8f9194')=>parseInt(s.slice(1),16)
 const known=new Map<string,Seats>()
 for(const r of rows as unknown as Row[])for(const id of r.ids)known.set(r.route+'/'+id,{
-  ring:r.ring?.map(s=>hex(s)),plinth:hex(r.plinth),top:hex(r.top),bands:(r.bands??[]).map(([y,h,c])=>[y,h,hex(c)])
+  ring:r.ring?.map(s=>hex(s)),plinth:hex(r.plinth),top:hex(r.top),bands:(r.bands??[]).map(([y,h,c])=>[y,h,hex(c)]),steel:r.steel??[],octagon:!!r.octagon
 })
 export const plasticSeats=(route:string,id:string)=>known.get(route+'/'+id)
 
@@ -52,4 +53,16 @@ export function ringSeats(b:Batch,s:Seats,ring:number[],d:number,x:number,f:numb
     seat(b,d+q*Math.cos(t),x+q*Math.sin(t),f+.4,-t,ring[i%ring.length])
     b.box('steel',d+q*Math.cos(t),x+q*Math.sin(t),f+.355,.09,.08,.09,0x4c4f52)
   }
+}
+
+const eight=new T.CylinderGeometry(1,1,1,8,1).rotateY(Math.PI/8),taper=new T.CylinderGeometry(.62,1,1,8,1).rotateY(Math.PI/8)
+/** Gyeongbokgung: eight-sided stone seat with a timber rim and backrest. */
+export function octagonBench(b:Batch,d:number,x:number,f:number){
+  const ring=(shape:T.BufferGeometry,key:string,y:number,r:number,h:number,c:number)=>b.place(shape,key,d,x,f+y,r,h,r,c)
+  ring(eight,'steel',.04,.86,.08,0x9b9d9e)
+  ring(eight,'base',.22,.84,.28,0xd9d5ca)
+  ring(eight,'paint',.4,1.06,.08,0x6b3123)
+  ring(eight,'base',.442,.84,.012,0xd9cfb8)
+  ring(taper,'paint',.66,.46,.42,0x6b3123)
+  b.pole('steel',d,x,f+1.5,.035,1.3,0xb9bcbd)
 }

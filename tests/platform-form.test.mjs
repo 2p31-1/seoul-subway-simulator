@@ -5,7 +5,8 @@ import rows from '../src/seoul/platform-form.json' with {type:'json'}
 import {departure,seoulNetwork} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
 import {Station} from '../src/scene/station.ts'
-import {platformForm} from '../src/scene/stations/platform-form.ts'
+import {formFloor,platformForm} from '../src/scene/stations/platform-form.ts'
+import {gapAt} from '../src/scene/way.ts'
 
 test('each platform form names one real station',()=>{
   const net=seoulNetwork(db),seen=new Set()
@@ -23,7 +24,7 @@ test('each platform form names one real station',()=>{
 function ceiling(route,id,dir){
   const {plan,tracks}=departure(db,route,dir===1?0:db[route].stops.length-1,dir)
   const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code===id)
-  const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
+  const m=new Station(course,{has:()=>true,material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
   for(const part of [m.batch,m.slideA,m.slideB,m.steps])part.add=()=>{}
   const sweeps=[],lamps=[],b=m.batch
   b.sweep=()=>{};m.platform()
@@ -56,18 +57,54 @@ test('lowered ceilings clear the door heads, leave the wire alone and open over 
 })
 
 test('columns between the tracks leave room for both trains, and island skirts have an outer wall',()=>{
-  for(const {route,ids,pier,skirt,outer} of rows)if(pier||skirt||outer)for(const id of ids)for(const dir of [1,-1]){
+  for(const {route,ids,pier,skirt,outer,between} of rows)if(pier||skirt||outer||between)for(const id of ids)for(const dir of [1,-1]){
     const line=id.startsWith('P')?route+'M':route
     const {plan,tracks}=departure(db,line,dir===1?0:db[line].stops.length-1,dir)
     const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code===id)
-    const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
-    assert.equal(m.side<0,!!pier,id)
-    if(!pier)continue
+    const m=new Station(course,{has:()=>true,material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
+    // Trains to Sinnae use the far road of the island at Saejeol. The piers
+    // stand beyond it, between the other two roads.
+    const beside=st.siding==='beside',half=beside?(gapAt(course,st.d)-m.gap)/2:m.gap/2,mid=beside?m.gap+half:half
+    // Gwangmyeongsageori has a curved wall behind its island only.
+    if(id==='748')continue
+    assert.equal((m.side<0||beside)&&!m.single,!!(pier||between),id)
+    if(!pier&&!between)continue
     let count=0
-    m.batch.box=(key,d,x,y,w)=>{if(Math.abs(x-m.gap/2)<.01){count++;assert.ok(m.gap/2-w/2>1.74,id+' '+w)}}
-    m.batch.pole=(key,d,x,y,r)=>{if(Math.abs(x-m.gap/2)<.01){count++;assert.ok(m.gap/2-r>1.74,id+' '+r)}}
-    m.batch.sweep=()=>{}
+    m.batch.box=(key,d,x,y,w)=>{if(Math.abs(x-mid)<.01){count++;assert.ok(half-w/2>1.74,id+' '+w)}}
+    m.batch.pole=(key,d,x,y,r)=>{if(Math.abs(x-mid)<.01){count++;assert.ok(half-r>1.74,id+' '+r)}}
+    m.batch.sweep=(key,a,z,points)=>{if(between)for(const [x] of points)if(Math.abs(x-mid)<.2)assert.ok(half-Math.abs(x-mid)>1.74,id)}
     m.platform()
-    assert.ok(count>40,id+' '+count)
+    assert.ok(count>(between?15:40),id+' '+count)
+  }
+})
+
+test('a wall down the middle leaves both aisles and the stairs open',()=>{
+  for(const {route,ids,core} of rows)if(core)for(const id of ids)for(const dir of [1,-1]){
+    const {plan,tracks}=departure(db,route,dir===1?0:db[route].stops.length-1,dir)
+    const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code===id)
+    const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{}),b=m.batch
+    assert.ok(m.side>0,id)
+    m.platform()
+    const walls=[],posts=[]
+    b.pole=(key,d,x,y,r)=>r>.3&&posts.push(x);b.box=b.face=b.wrap=b.rod=()=>{}
+    b.sweep=(key,a,z,points)=>points[0][1]===m.floor&&Math.abs(Math.abs(points[0][0]-m.gap/2)-.9)<.01&&walls.push({a:a-st.d,z:z-st.d,x:points[0][0]})
+    m.furniture()
+    assert.equal(walls.length,4,id);assert.equal(posts.length,0,id+' columns')
+    for(const w of walls){
+      assert.ok(Math.min(w.x-m.edge,m.gap-m.edge-w.x)>3,id+' aisle')
+      assert.ok(w.z<-13||w.a>-.2,id+' foot of the stairs')
+    }
+  }
+})
+
+test('Garak Market lays dark slabs under its columns, clear of the platform edge',()=>{
+  const form=platformForm('K8','817'),seen=[]
+  const b={sweep(){},box:(key,d,x,y,w,h,l)=>seen.push({key,d,x,w,l})}
+  formFloor(b,form,-85,85,-7,-1.65,1.1,[.02,1.02],undefined,[-4,-1])
+  assert.ok(seen.length>70)
+  for(const p of seen){
+    assert.equal(p.key,'granite')
+    assert.ok(p.x+p.w/2<=-1.65-1.02+1e-6&&p.x-p.w/2>=-7+.02-1e-6)
+    assert.ok(Math.abs(p.d)+p.l/2<85)
   }
 })

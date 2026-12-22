@@ -37,17 +37,18 @@ const hall=(limits:[number,number,number,number],top:number,wall:number,stripe:n
   ({from:limits[0],to:limits[1],left:limits[2],right:limits[3],top,wall,stripe,roof,glass,tile,...rest})
 
 // Photo readings in docs/seoul-line1-surface-stations.md. Colours and heights
-// are estimates. Bupyeong, Dongam and Dongincheon have halls below the tracks.
+// are estimates. The names in lowConcourse
+// (openStation.ts) have their halls below the tracks.
 export const forms:Record<string,Form>={
   '143':{roof:'fold',rows:2,hall:hall([-19.4,127.7,-25.5,26.6],15.4,0xaeb3aa,0x3b725c,0x9a9d98,0x4d6a74,0xe4dac6,{post:'round',belt:0x9f7770})},
   '144':{roof:'fold',rows:2,hall:hall([-8,50,-14.2,14.2],13.2,0xc08f86,0x9c5f58,0xb9b2a6,0x3f6a64,0xd9d7cf)},
   '145':{roof:'fold',rows:2,hall:hall([-48.8,25.6,-25,28.6],12.6,0xb88678,0x8f5e55,0x9c4a3e,0x475960,0xcfab9c,{vault:3.1})},
   '146':{roof:'fold',rows:1,hall:hall([.3,72,-24.1,32.8],15.8,0xc4ad95,0x9a7e69,0xa9a59b,0x46565c,0xd3c9b6)},
-  '147':{roof:'fold',rows:2,hall:hall([-24,36.8,-17.9,18.6],12.8,0xb9bab7,0x7f8a90,0x979a98,0x48606b,0xcfcdc6)},
+  '147':{roof:'fold',rows:1},
   '148':{roof:'fold',rows:2,hall:hall([-58.4,53,-32.1,27.6],37,0xd4d1c8,0xa7a49b,0xb0aea6,0x53656d,0xded8cd,{ceiling:0xac9f93})},
   '149':{roof:'fold',rows:2,hall:hall([-14.2,45,-24.2,27],14.2,0xd1beb0,0x479c92,0xa6a49d,0x3f5a5b,0xd8c9b8,{belt:0x9d5a5e})},
   '150':{roof:'fold',rows:2,hall:hall([-39,22.8,-43.6,32.1],13.4,0xc3c8c9,0x8d979b,0xd9dcdb,0x42565e,0xc79aa0,{belt:0x7a3f4c,vault:3.6})},
-  '151':{roof:'fold',rows:2,hall:hall([-30.8,42.6,-24.4,26.1],13.6,0xd2cbbf,0x3b78a8,0xd5d7d6,0x3e6d92,0xe5e4e8,{post:'round',belt:0xb2986b})},
+  '151':{roof:'fold',rows:1,hall:hall([-30.8,42.6,-24.4,26.1],13.6,0xd2cbbf,0x3b78a8,0xd5d7d6,0x3e6d92,0xe5e4e8,{post:'round',belt:0xb2986b})},
   '152':{roof:'fold',rows:2,skylight:0xbfe6d2,hall:hall([16.8,173.3,-51.1,67.6],31,0xd0bcb1,0xa68f88,0xa7a39c,0x55646b,0xd9d6cc)},
   '153':{roof:'fold',rows:1,hall:hall([-92.3,-38.1,-19.1,29.2],13.8,0xd6d8d8,0x9b7168,0xc9cccc,0x4f9184,0xdcdcd6,{vault:1.7})},
   '154':{roof:'fold',rows:1},
@@ -55,7 +56,7 @@ export const forms:Record<string,Form>={
   '156':{roof:'arch',rows:2,hall:hall([-141,-58.5,-31.6,41.9],15,0xcdcbc1,0x8f9290,0xbab8b0,0x4b5d64,0xd2cfc5)},
   '157':{roof:'arch',rows:1,hall:hall([-.9,52.1,-15.6,18.4],14.2,0xd5dfd9,0x7fa49a,0xc3c9c5,0x4d7f7a,0xd8d9d2)},
   '158':{roof:'arch',rows:1,hall:hall([17.9,122.2,-23,33.6],15.2,0xc78272,0xe0bfae,0xb0a79d,0x3f7f79,0xe2d4cb,{belt:0xcf7f84,ceiling:0xdcd5c9})},
-  '159':{roof:'arch',rows:2,hall:hall([-25.7,52.3,-23.5,23.6],12.8,0xdde1e1,0x8fb0d2,0xb9bebd,0x4f6f86,0xcfd9e2)},
+  '159':{roof:'arch',rows:1,hall:hall([-25.7,52.3,-23.5,23.6],12.8,0xdde1e1,0x8fb0d2,0xb9bebd,0x4f6f86,0xcfd9e2)},
   '160':{roof:'arch',rows:1,skylight:0x8fdccb},
   // The footprints of Gunpo and Uiwang stop over the outer platform and are
   // extended across it.
@@ -67,8 +68,8 @@ export const forms:Record<string,Form>={
   '107':{roof:'vault',rows:1},
   '108':{roof:'vault',rows:1},
   '109':{roof:'shed',rows:1},
-  '110':{roof:'wing',rows:1,hall:hall([-135.7,-66.5,-39.8,63.4],22,0xbfc2c1,0x9aa3a7,0xb9bdbc,0x55707c,0xbdb3a3),
-    second:hall([21.9,51.1,-26.7,34.7],52,0xb2b6b8,0xc4c8c9,0xaeb2b3,0x6b7f88,0xbdb3a3)},
+  '110':{roof:'wing',rows:1,hall:hall([-135.7,-66.5,-39.8,63.4],22,0xbfc2c1,0x9aa3a7,0xb9bdbc,0x55707c,0xbdb3a3,{ceiling:0xcbc5b7}),
+    second:hall([21.9,51.1,-26.7,34.7],52,0xb2b6b8,0xc4c8c9,0xaeb2b3,0x6b7f88,0xbdb3a3,{ceiling:0xcbc5b7})},
   '111':{roof:'gull',rows:1,hall:hall([-107.1,-15.9,-17.4,31.9],14.8,0xcfd4d5,0x8a5a52,0xbfc3c2,0x4f7580,0xd8d7d0)},
   '112':{roof:'shed',rows:1},
   '113':{roof:'gull',rows:1},
@@ -120,7 +121,7 @@ export const forms:Record<string,Form>={
   'P171':{roof:'wing',rows:1},
   'P172':{roof:'shed',rows:1,wall:'glazed'},
   'P173':{roof:'shed',rows:1},
-  'P174':{roof:'gull',rows:1,hall:hall([-45.1,13,-20.8,28.3],12.8,0xe3e6e6,0x9ab0ba,0xd9dede,0x8fa9b2,0xe0e0db,{vault:3.4})},
+  'P174':{roof:'gull',rows:1},
   'P176':{roof:'vault',rows:1,wall:'glazed'},
   'P177':{roof:'wing',rows:1},
   'P157-1':{roof:'wing',rows:1}
@@ -132,7 +133,7 @@ const yard:Record<string,[number,number]>={
   '100-2':[-6,27.8],'100-3':[-5.7,41.8],'116':[-33,9.7],'110':[0,49],'101':[-29.7,37.7],'111':[0,12.4],'122':[0,6.2],'123':[-31.8,0],'148':[-22,0],'152':[-22.6,25.5],
   '156':[-21,26.8],'P144':[-20.9,23.7],'P147':[-24,16.6],'P152':[-40.6,25.7],'P154':[0,20.2],
   'P155':[-18.4,24.9],'P157':[-22,26.7],'P160':[-36.8,23.5],'P162':[0,17.4],'P163':[-30.1,22.7],
-  'P164':[0,76.2],'P166':[-27.7,32.7],'P167':[0,33.4],'P168':[0,38.1],'P174':[-14.5,21.2]
+  'P164':[0,76.2],'P166':[-27.7,32.7],'P167':[0,33.4],'P168':[0,38.1]
 }
 /** Free distance on one side of a hall, seen in the running direction. */
 export function besideYard(c:Course,st:Platform,side:number){

@@ -7,6 +7,7 @@ import {supports,cheongdamSuspension} from './catenary.ts'
 import type {signs} from './signs.ts'
 import {stationFont} from './koreanSigns.ts'
 import {canvasMap} from './materials.ts'
+import {finishPitch} from './platform-finish.ts'
 import {vergeLand} from './verge.ts'
 import {jayangRampRows,ttukseomRoadLevel} from './ttukseom.ts'
 
@@ -211,7 +212,7 @@ export function jayangStation(b:Batch,st:Platform,labels:Labels,f:number,gap:num
     }
     // Blue spandrel panels, transoms and the continuous clerestory.
     box('base',0,x(back),f+.51,.12,1.02,2*h,0xb4d2d3)
-    strip('porcelain',-h,h,[[x(back-.066),f+.02],[x(back-.066),f+1.02]],0xb4d2d3,1.9,10)
+    strip('wall-square',-h,h,[[x(back-.066),f+.02],[x(back-.066),f+1.02]],0xc4e0e0,finishPitch['wall-square'],10)
     box('glass',0,x(back),3.21,.042,2.14,2*h,0x7eb0b5)
     for(const y of [2.13,3.68,4.32])box('paint',0,x(back),y,.188,.088,2*h,teal)
     box('paint',0,x(back),4.47,.18,.26,2*h,teal)

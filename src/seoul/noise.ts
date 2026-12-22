@@ -4,10 +4,11 @@ import {rows as east} from './noise-w1.ts'
 import {rows as west} from './noise-w2.ts'
 import {rows as gyeongchun} from './noise-w3.ts'
 import {rows as cab} from './noise-w4.ts'
+import {rows as riverside} from './noise-w5.ts'
 
 // Metres above rail, RGB, facing. Dimensions, pitch and paint are visual
 // estimates, not construction drawings. A bend starts at the last transom.
-type Panel=[top:number,rgb:number,face?:'glass'|'vertical'|'cast'|'mesh'|'corrugated'|'slab']
+type Panel=[top:number,rgb:number,face?:'glass'|'vertical'|'cast'|'mesh'|'corrugated'|'slab'|'pane'|'bars'|'creeper']
 type Point=[out:number,y:number,light:number]
 type Strip=[material:string,rgb:number,points:Point[]]
 // ngVqFz-l5hg 00:12–19, 00:52. Dedicated bridge panels, numbered
@@ -36,6 +37,9 @@ function section(panels:Panel[],post=0x737c7b,pitch=3,bend=0,foot=.28){
     if(face==='glass'){
       strips.push(['acrylic',color,[[lean(bottom),bottom,1],[lean(end),end,1]]])
       rail(bottom,.055,.063)
+    }else if(face==='pane'){
+      strips.push(['paint',color,[[lean(bottom),bottom,.92],[lean(end),end,1]]])
+      rail(bottom,.055,.063)
     }else if(face==='cast'){
       strips.push(['cast-panel',color,[[-.15,bottom,.57],[-.15,.53,.82],[-.15,2.01,1],[-.15,2.13,.72],
         [.15,2.13,.72],[.15,2.01,1],[.15,.53,.82],[.15,bottom,.57]]])
@@ -54,6 +58,16 @@ function section(panels:Panel[],post=0x737c7b,pitch=3,bend=0,foot=.28){
     }else if(face==='slab'){
       // Plain concrete between ribs, with a thin coping.
       strips.push(['cement',color,[[.1,bottom,.55],[-.06,bottom,.62],[-.06,end-.1,1],[-.14,end-.1,.8],[-.14,end,1.1],[.14,end,1.1],[.14,bottom,.6]]])
+    }else if(face==='creeper'){
+      // Leaves stand proud of the panel and hang over its top.
+      const points:Point[]=[]
+      const rows=Math.ceil(height/.8)
+      for(let i=0;i<=rows;i++)points.push([-.09-.07*((i*5)%3),bottom+height*i/rows,.62+.38*i/rows])
+      strips.push(['creeper',color,[...points,[.02,end+.13,1],[.16,end-.3,.8]]])
+    }else if(face==='bars'){
+      // Upright bars only, between a low and a top rail.
+      rail(bottom+.12,.024,.045)
+      ribs.push([bottom+.12,end,lean(bottom),lean(end)])
     }else if(face==='mesh'){
       for(let y=bottom;y<end;y+=.13)strips.push(['steel',color,[[lean(y),y,.64],[lean(y+.021),y+.021,1]]])
       ribs.push([bottom,end,lean(bottom),lean(end)])
@@ -104,6 +118,10 @@ export const sections={
   stepped:section([[1.93,0xa29d94],[3.43,0xb7b3a6]],0x837c72,5),
   blueRib:section([[2.03,0x7f8c90,'vertical']],0x626e72,2.5,0,.47),
   fieldFence:section([[1.71,0x94c97c,'mesh'],[2.11,0x94c97c,'mesh']],0x9bc988,2.5,.28),
+  // Tall green mesh on a pale concrete base before the Wanggil portal.
+  wireFence:section([[1.02,0xd6cebd],[3.3,0x3f9c62,'mesh'],[3.62,0x3f9c62,'mesh']],0x3f9c62,2.5,.3),
+  // Straight green mesh on the concrete parapet of the EverLine.
+  parapetMesh:section([[1.14,0xb8b0a1],[2.3,0x6fbf62,'mesh']],0x74c067,2.5),
   foldedGrey:section([[1.09,0x686a6b],[2.5,0xc2c1bd,'corrugated']],0x7c7c7b,2.5),
   foldedPale:section([[1.04,0xbcbfc0],[2.19,0xc2c1bd,'corrugated']],0x7c7c7b,2.5),
   topMesh:section([[2.24,0xa09b93],[3.5,0x65846d,'mesh']],0x70786f,3),
@@ -116,11 +134,13 @@ export const sections={
   concrete:section([[2.21,0x999d9c,'cast']],0xc7c7bb,4),
   hood:section([[1.73,0xd5a135],[3.18,0x7d9f9e,'glass'],[4.7,0x7d9f9e,'glass'],[5.56,0x92abad,'glass']],0x656e68,3,.48),
   stripe:section([[1.23,0xc7b596],[2.25,0x2f6259],[4.4,0xc7b596]]),
-  silver:curved(0xc1c2bc,0x96b9b4),
+  silver:curved(0xc1c2bc,0x9fb4b8,false,0x868b8a),
+  // Opaque cream and pale green sheets east of Konkuk Univ. (8NF0WlI 2055 s).
+  cream:section([[2.1,0xc1c2bc],[3.19,0xd8d3ae,'pane'],[4.25,0xb9ceb2,'pane']],0x6c7474,2,.32),
   hanyang:withConduits(section([[3.33,0xa6c2bf,'glass'],[4.32,0xa6c2bf,'glass']],0x596969,2,.31,2.27),.21),
   riverLow:section([[1.54,0x958e82,'vertical']],0x716e66,2.4),
   jamsillaru:withConduits(section([[4.17,0xc8cdcc,'corrugated']],0x9ca4a6,2),.72),
-  teal:curved(0xc1c2bc,0x43bbbb),
+  teal:curved(0xc1c2bc,0x46a9cc,false,0x7b8484),
   ivory:curved(0xd6d6c9,0xb9b5a0,true),
   blue:curved(0xe2e2dc,0xa9bbc0,true,0x868b8a),
   // Seongsu branch viaduct: a low parapet and higher ribbed panels.
@@ -144,6 +164,14 @@ export const sections={
     [3.38,0xabbcb6,'vertical'],[4.3,0xb9ca8d,'vertical']],0x889488,2.5),
   pastel:section([[1.1,0x95bcca],[1.93,0xbaca8e],[2.76,0xd1d8c1],[3.55,0x75a880]],0x718076,2.5,.29),
   meadow:section([[1.74,0x97bf78,'vertical'],[2.65,0xabc3b7,'glass'],[3.56,0xabc3b7,'glass'],[3.87,0x9abd76]],0x658069,2.5),
+  greenBand:section([[1.62,0xb4bab5],[2.18,0x82cb88],[3.05,0xbcc1bb]],0x9aa29d,2.5),
+  // Creeper over a tall screen, and over a chain-link fence (Seobinggo).
+  ivyWall:section([[4.9,0xffffff,'creeper']],0x4d5a3c,5),
+  ivyFence:section([[1.7,0xffffff,'creeper']],0x55653f,5,0,-.42),
+  lowFence:section([[1.6,0x5f8068,'mesh']],0x70876f,2.5,0,-.42),
+  bars:section([[1.05,0x9a9f9f,'bars']],0x8b9090,2,0,-.2),
+  ivy:section([[2.95,0x4c6732,'vertical']],0x55653f,2.5),
+  plank:section([[2.72,0xaca89b,'vertical'],[3.1,0xb7b3a6,'vertical']],0x9b988d,2.5,.2),
   mosaic:section([[1.64,0x85aa70],[2.51,0xc9c7a4],[4.15,0x8fbfc5]],0x50585b,2),
   mesh:section([[2.3,0x899192,'mesh']],0x666f72,2.5),
   // Between Guro and Sindorim: green panels in pale frames above the shrubs.
@@ -154,7 +182,7 @@ export const sections={
 type Style=keyof typeof sections
 export type NoiseRow=[route:string,from:string,to:string,start:number,end:number,side:-1|0|1,style:Style]
 export type NoiseRun={first:number,last:number,side:number,style:Style}
-const surveyed=[...east,...west,...gyeongchun,...cab]
+const surveyed=[...east,...west,...gyeongchun,...cab,...riverside]
 type Runs=Record<string,[number,number,-1|0|1,Style][]>
 const cache=new WeakMap<Course,NoiseRun[]>()
 

@@ -41,14 +41,19 @@ export function linearMotor(b:Batch,a:number,z:number,axis:(d:number)=>number){
 }
 
 // EverLine deck. A pale slab carries the rails on separate concrete seats.
-// The raised cable walkway between the tracks has yellow edge lines.
+// The cable walkway between the tracks stands above the rails like a low wall
+// and has yellow edge lines (RPyeaOIIqRE 66 to 87 s).
 // Widths follow the front views at Eojeong and Dunjeon and are estimates.
 export function guidewayDeck(b:Batch,a:number,z:number,axis:(d:number)=>number,second:boolean){
   b.sweep('cement',a,z,[[-1.77,-.3,.72],[-1.2,-.29],[0,-.29],[1.2,-.29],[1.77,-.3,.72]],0xe2ddd2,2.4,2.5,axis)
   if(second)return
   const mid=(d:number)=>gapAt(b.course,d)/2
-  b.sweep('cement',a,z,[[-.36,-.31,.6],[-.36,.09],[.36,.09],[.36,-.31,.6]],0xdcd6c6,2,2.5,mid)
-  for(const s of [-1,1])b.sweep('paint',a,z,[[s*.3-.025,.094],[s*.3+.025,.094]],0xd8b63c,1,2.5,mid)
+  // At Giheung the tracks part around the island. The slab fills the
+  // space between them and the walkway follows its centre.
+  if(gapAt(b.course,a)>4.3||gapAt(b.course,z)>4.3)
+    b.sweep('cement',a,z,[[-1,-.31],[1,-.31]],0xd9d4c9,2.4,2.5,mid,undefined,false,d=>Math.max(.1,mid(d)-1.7))
+  b.sweep('cement',a,z,[[-.36,-.31,.6],[-.36,.5],[.36,.5],[.36,-.31,.6]],0xdcd6c6,2,2.5,mid)
+  for(const s of [-1,1])b.sweep('paint',a,z,[[s*.3-.025,.504],[s*.3+.025,.504]],0xd8b63c,1,2.5,mid)
 }
 export function plinth(b:Batch,d:number,x:number,g:number,roll:number,detail:boolean){
   for(const s of [-1,1]){
@@ -56,5 +61,31 @@ export function plinth(b:Batch,d:number,x:number,g:number,roll:number,detail:boo
     b.box('cement',d,x+s*g,y-.225,.44,.13,.36,0xb9b4a8,0,0,roll)
     b.box('steel',d,x+s*g,y-.15,.3,.02,.17,0x54473d,0,0,roll)
     if(detail)for(const k of [-1,1])b.box('base',d,x+s*g+k*.092,y-.122,.05,.044,.075,0x594336,0,.14,roll)
+  }
+}
+
+// Airport maglev, cab video 8790 to 8860 and photos 43232 to 44085: pale
+// levitation rails on two side beams, open cross ties above a dark void, a
+// white strip along the middle and a railed walkway between the tracks.
+export function maglevGuide(b:Batch,a:number,z:number,axis:(d:number)=>number,walk?:(d:number)=>number){
+  const steel=0xb9bfc2
+  b.sweep('base',a,z,[[-.74,-.62],[.74,-.62]],0x34373a,2,5,axis)
+  for(const s of [-1,1]){
+    const x=.88*s
+    b.sweep('cement',a,z,[[x-.17,-.67],[x-.17,-.15],[x+.17,-.15],[x+.17,-.67]],0xb4b6b5,2,5,axis)
+    b.sweep('steel',a,z,[[x-.2,-.15],[x-.2,0],[x+.2,0],[x+.2,-.15]],steel,1,5,axis)
+    b.sweep('base',a,z,[[x-.05,.002],[x+.05,.002]],0x8d9294,1,5,axis)
+  }
+  b.sweep('base',a,z,[[-.13,-.2],[-.13,-.1],[.13,-.1],[.13,-.2]],0xe3e7e8,1,5,axis)
+  for(let d=Math.ceil(a/1.4)*1.4;d<z;d+=1.4)b.box('cement',d,axis(d),-.27,1.46,.14,.2,0x9a9d9d)
+  if(!walk)return
+  const mid=(d:number)=>(axis(d)+walk(d))/2
+  b.sweep('steel',a,z,[[-.42,-.24],[-.42,-.12],[.42,-.12],[.42,-.24]],0xa9afb1,.8,5,mid)
+  for(let d=Math.ceil(a/4.8)*4.8;d<z;d+=4.8)b.box('steel',d,mid(d),-.117,.8,.008,.05,0x6c7274)
+  const n=b.course.nearest((a+z)/2)
+  if(Math.abs((a+z)/2-n.d)<34)return
+  for(const s of [-1,1]){
+    for(const y of [.12,.5,.88])b.sweep('steel',a,z,[[.4*s,y-.025],[.4*s,y+.025],[.36*s,y+.025]],0xb4babd,.8,5,mid)
+    for(let d=Math.ceil(a/3)*3;d<z;d+=3)b.box('steel',d,mid(d)+.42*s,.36,.05,1.06,.07,0xaab0b3)
   }
 }

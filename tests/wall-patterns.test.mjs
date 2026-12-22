@@ -9,7 +9,7 @@ import {finishPitch} from '../src/scene/platform-finish.ts'
 import {stationPlaque} from '../src/scene/station-plaques.ts'
 
 const courses={}
-for(const route of ['K2','K2S','K2D','K3','K4'])for(const dir of [1,-1]){
+for(const route of ['K2','K2S','K2D','K3','K4','K5','K5M','K6'])for(const dir of [1,-1]){
   const {plan,tracks}=departure(db,route,dir===1?0:db[route].stops.length-1,dir)
   courses[route+dir]=new Course(plan.line,dir,tracks)
 }

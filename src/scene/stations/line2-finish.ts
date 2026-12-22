@@ -22,22 +22,23 @@ export type Elevated={
   floor:'terrazzo'|'herringbone'|'lattice'|'slabs',paving:number,border?:number
   seat:'shells'|'plank'|'tiled'|'metal'
   gates?:boolean          // platform gates of half height
+  vendor?:number          // bay with a drinks machine
 }
 const finishes:Record<string,Elevated>={
   '210':{brick:0xccd8b6,sill:1.17,head:2.6,sash:0x3b3129,cladding:0x8d8f83,louvre:[2.68,4.02,0x5a4d41],
-    post:0xd3d3c2,beam:0xc9c4b2,deck:0x5a6b64,light:'ridge',slit:1.24,floor:'herringbone',paving:0xbcb4ac,border:0x8d9095,seat:'plank'},
+    post:0xd3d3c2,beam:0xc9c4b2,deck:0x5a6b64,light:'ridge',slit:1.24,floor:'herringbone',paving:0xa0938b,border:0x8d9095,seat:'plank',vendor:26},
   '213':{brick:0xc6d7bd,sill:1.17,head:2.58,sash:0x3b3230,cladding:0xe4e3d8,louvre:[3.3,4.1,0x55504a],
-    post:0xd7e2d4,beam:0xc1cbb8,deck:0x4c5856,light:'ridge',slit:.36,floor:'terrazzo',paving:0xb4aea2,seat:'shells'},
+    post:0xd7e2d4,beam:0xc1cbb8,deck:0x4c5856,light:'ridge',slit:.36,floor:'terrazzo',paving:0xa39d92,seat:'shells',vendor:8},
   '214':{brick:0xf0e6cb,sill:1.17,head:2.62,sash:0x352d2a,cladding:0xe9e6da,
-    post:0xc6d2d0,beam:0xc3c5b8,deck:0x49565c,light:'ridge',slit:.36,floor:'terrazzo',paving:0xbab6ae,seat:'shells',gates:true},
+    post:0xc6d2d0,beam:0xc3c5b8,deck:0x49565c,light:'ridge',slit:.36,floor:'terrazzo',paving:0xa8a49c,seat:'shells',gates:true,vendor:20},
   '215':{brick:0xe5cb98,sill:1.17,head:2.6,sash:0x3e3431,cladding:0xe8e5d9,
-    post:0xcfd9d0,beam:0xbfc6b8,deck:0x4b5658,light:'ridge',slit:.42,floor:'terrazzo',paving:0xaca79e,seat:'shells'},
-  '231':{brick:0xc2a89d,stone:true,sill:1.04,head:3.45,pane:.66,sash:0xb3b8b4,cladding:0xd2bbb0,
-    post:0xc6ada2,round:true,beam:0xa9aca2,deck:0xa3937f,light:'patch',slit:.1,floor:'slabs',paving:0xa3a5a2,seat:'metal'},
+    post:0xcfd9d0,beam:0xbfc6b8,deck:0x4b5658,light:'ridge',slit:.42,floor:'terrazzo',paving:0x9d988f,seat:'shells',vendor:26},
+  '231':{brick:0xa6938c,stone:true,sill:1.04,head:3.45,pane:.66,sash:0xb3b8b4,cladding:0xb9aba5,
+    post:0xada09a,round:true,beam:0xb4b9b7,deck:0x7f8584,light:'patch',slit:.1,floor:'slabs',paving:0x868c8a,seat:'metal'},
   '232':{brick:0xa3c3ce,upright:true,accent:0x7396c4,sill:1.12,head:2.52,sash:0x44342b,cladding:0x837f77,louvre:[2.62,3.86,0x7b776f],
-    post:0x2b8263,beam:0x2f7d5d,deck:0x3f4343,light:'aisle',slit:.1,floor:'terrazzo',paving:0xa9a49b,seat:'plank'},
+    post:0x2b8263,beam:0x2f7d5d,deck:0x3f4343,light:'aisle',slit:.1,floor:'terrazzo',paving:0x8f8a83,seat:'plank'},
   '233':{brick:0xf0ebdc,accent:0xc4642f,sill:1.12,head:2.5,sash:0x352f2c,cladding:0x9a978d,louvre:[2.6,3.86,0x918d82],
-    post:0xe3e4d8,beam:0xc2c0b3,deck:0x3e4141,light:'aisle',slit:.1,floor:'lattice',paving:0xdedad4,seat:'tiled'}
+    post:0xe3e4d8,beam:0xc2c0b3,deck:0x3e4141,light:'aisle',slit:.1,floor:'lattice',paving:0xdedad4,seat:'tiled',vendor:14}
 }
 export function elevated(c:Course,st:Platform):Elevated|undefined{
   return c.line.code==='K2'?finishes[st.stop.code]:undefined
@@ -47,9 +48,9 @@ export function elevated(c:Course,st:Platform):Elevated|undefined{
 // shells of their own but share the floor and signs. Seongsu's door heads are bare metal.
 type Look=Pick<Elevated,'floor'|'paving'|'border'|'gates'>&{bare?:boolean}
 const others:Record<string,Look>={
-  '209':{floor:'terrazzo',paving:0xb3a99c},
-  '211':{floor:'terrazzo',paving:0xbcae9b,bare:true},
-  '212':{floor:'terrazzo',paving:0xaeaaa2},
+  '209':{floor:'terrazzo',paving:0x998b79},
+  '211':{floor:'terrazzo',paving:0x9f8d77,bare:true},
+  '212':{floor:'terrazzo',paving:0x8b8983},
   '211-1':{floor:'terrazzo',paving:0xafb1b1},
   '211-2':{floor:'terrazzo',paving:0x9d9a95}
 }

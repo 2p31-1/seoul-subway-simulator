@@ -5,6 +5,8 @@ type Point=[number,number]
 // First junction of the Mangwoo crossover (OSM 404546101), measured
 // eastwards along both tracks from Jungnang's projected station centre.
 export const jungnangFork=465
+/** Yeokchon to Gusan on Line 6, one track served in one direction. */
+export const loopStation=(code:string)=>/^61[1-5]$/.test(code)
 export interface RunningSection {
   metres:number
   // Distances along this direction's track where the loop rails meet.
