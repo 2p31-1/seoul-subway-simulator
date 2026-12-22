@@ -91,6 +91,9 @@ export class PlatformBatch extends Batch{
       }else if(st.stop.code==='G101'&&c.line.code==='Km'){
         // The fare gates stand on the island itself, at both ends.
         for(const e of [-1,1])level(st.d+e*(st.half-5.2),gap/2+.72,st.d+e*(st.half-.7),gap/2+.72,.9)
+      }else if(st.stop.code==='G100'&&c.line.code==='Km'){
+        const wall=side*(st.edge+(st.width??0)),d=st.d-dir*9.6
+        level(d,wall-side*.5,d,wall+side*4.6,1.6)
       }else if(st.stop.code==='901'&&c.line.code==='K9'){
         for(const lane of [-.485,.485])level(st.d-dir*39,gap/2+lane,st.d-dir*52,gap/2+lane,.65)
       }

@@ -438,10 +438,10 @@ function metroCapsule(route:string,stop:Stop):Panel|undefined{
 // Physical dimensions are estimated from wall tiles and neighbouring
 // fittings. Panels without a steel edge use the canvas silhouette.
 export function stationPlaque(line:Line,st:Platform):Panel|undefined{
+  if(line.code==='Km')return goldline(st.stop)
   if(st.outside)return
   if(/^K[5-8]/.test(line.code)&&(wings[st.stop.code]||secondPhase(line.code,st.stop.code)))return wing(line.code,st)
   if(line.code==='K2'&&['208','216','221'].includes(st.stop.code))return greenPlaque(st.stop)
-  if(line.code==='Km')return goldline(st.stop)
   if(line.code==='Ke'){
     const code=st.stop.code
     if(['A01','A02','A04'].includes(code))return {width:1.5,height:2,px:672,py:896,edge:0x565656,paint:airportSlate(line,st.stop)}

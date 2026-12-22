@@ -33,6 +33,7 @@ import {namwiryeStation} from './namwirye.ts'
 import {airportStation} from './airport-stations.ts'
 import {arexStation,arexSurface} from './stations/arex.ts'
 import {maglevStation,maglevStop} from './stations/maglev.ts'
+import {yangchonStation} from './stations/yangchon.ts'
 import {gwangmyeongStation} from './gwangmyeong.ts'
 import {dobongsanStation,jangamStation} from './dobong.ts'
 import {gyeonggangStation,hallHeight} from './gyeonggang.ts'
@@ -289,6 +290,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   if(st.stop.code==='P144-1')return gwangmyeongStation(b,st,aprons,labels,f,gap,bench)
   if(b.course.line.code==='Ke'&&['A10','A11'].includes(st.stop.code))return airportStation(b,st,aprons,labels,a,z,f,gap,bench)
   if(arexSurface(b.course,st))return arexStation({b,st,aprons,labels,a,z,f,gap},(x,roof)=>stairs(b,st,x,f,labels,false,roof,access))
+  if(b.course.line.code==='Km')return yangchonStation({b,st,aprons,labels,a,z,f,gap})
   if(maglevStop(b.course,st))return maglevStation({b,st,aprons,labels,a,z,f,gap},x=>stairs(b,st,x,f,labels,false,4.9,access),bench)
   if(b.course.line.code==='K8'&&st.stop.code==='821')return namwiryeStation(b,st,aprons,labels,f,gap,bench)
   if(st.stop.code==='901'&&b.course.line.code==='K9'){

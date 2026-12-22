@@ -246,6 +246,8 @@ export class Station {
     const maglev=maglevStop(this.c,st)?maglevFloor(st):undefined
     const own=arex?paleGranite:maglev
     const floorLight=own?(d:number)=>luminous(d)*own.light:polished?(d:number)=>luminous(d)*1.12:luminous
+    // Tactile pads at the doors only, laid by the station's own model.
+    const pads=arex||this.c.line.code==='Km'
     const university=konkuk(this.c,st)
     const dangsan=this.c.line.code==='K2'&&st.stop.code==='237'
     const geumjeong=st.stop.name==='금정'&&st.layout==='twin'
@@ -289,7 +291,7 @@ export class Station {
           if(!this.gyeongin)continue
           expressFence(b,a,z,x,s,f)
         }
-        if(!this.nine&&!this.fit&&!detail.forest&&!arex&&(this.outdoor||this.finish?.doors!=='pads')){
+        if(!this.nine&&!this.fit&&!detail.forest&&!pads&&(this.outdoor||this.finish?.doors!=='pads')){
           const mark=x-s*.64
           b.sweep('bumps',a,z,[[mark-.152,f+.014],[mark+.152,f+.014]],0xffffff,.304,2)
           const x2=mark-s*.23
@@ -304,7 +306,7 @@ export class Station {
           b.box('rubber',d,x-s*.13,f+.012,.18,.012,.055,0x292f31)
         }
       }
-      if(!this.nine&&!this.fit&&!arex&&!this.gayang&&!dangsan&&!geumjeong&&!detail.forest&&(this.outdoor||this.finish?.guide!==false)&&(left===wall||right===farWall)){
+      if(!this.nine&&!pads&&!this.gayang&&!dangsan&&!geumjeong&&!detail.forest&&(this.outdoor||this.finish?.guide!==false)&&(left===wall||right===farWall)){
         const x=left===wall?left+1.45:right-1.45
         b.sweep('ribs',a,z,[[x-.15,f+.009],[x+.15,f+.009]],0xfbd484,.3)
       }
@@ -336,7 +338,7 @@ export class Station {
       b.sweep('cement',a,z,[[-e,-1.36],[-e,-.42],[gap+e,-.42],[gap+e,-1.36]],0x767771,2.2)
     }else b.sweep('bed',a,z,[[wall,-.41],[farWall,-.41]],0x4f4e4c,2.8)
     if(this.outdoor||this.gayang)return
-    if(this.nine)return nineStation(b,st,this.aprons,this.labels,a,z,f,y,wall,farWall,(d,x,s)=>this.bench(d,x,s))
+    if(this.nine)return nineStation(b,st,this.aprons,this.labels,a,z,f,y,wall,farWall)
     if(this.fit)return fitStation(b,st,this.fit,this.aprons,this.labels,a,z,f,y,wall,farWall)
     const ginza=st.stop.code==='G09',kyobashi=st.stop.code==='G10'
     const wallMat=this.wallFinish()
