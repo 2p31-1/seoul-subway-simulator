@@ -307,7 +307,6 @@ fn register(b: &Batch, d: f64, p: &Overhead, arm: f64, height: f64) {
     b.box_(Mat::BASE, d, arm, height, 0.112, 0.1, 0.13, SHADE);
 }
 #[allow(clippy::too_many_arguments)]
-#[allow(clippy::too_many_arguments)]
 fn mast(b: &Batch, d: f64, x: f64, top: f64, metro: bool, deck: bool, laced: bool, finish: u32, angle: u32) {
     let leg = if metro { 0.127 } else { 0.174 };
     // The Yongsan fan sits on fill at -0.52, falling towards the shoulder.
