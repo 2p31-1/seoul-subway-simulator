@@ -23,7 +23,7 @@
 | 이매 | 밝은 회색 타일 위 크림색 세로 줄, 줄마다 위쪽에 짙은 갈색과 회갈색 토막, 흰 원기둥, 노란 띠 | [사진 1](https://commons.wikimedia.org/wiki/File:Q46188_Imae_A01.JPG), [사진 2](https://commons.wikimedia.org/wiki/File:K227_imae_01.jpg), [사진 3](https://m.blog.naver.com/jeon704/222157818073) |
 | 서현 | 마감판이 없는 천장, 위아래에 갈색 줄을 두른 타일 원기둥, 갈색 계단 무늬 벽, 벽 위 노란 띠 | [사진 1](https://commons.wikimedia.org/wiki/File:%EC%84%9C%ED%98%84%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:20240429_%EC%84%9C%ED%98%84%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
 | 수내 | 흰 네모 타일에 하늘색 가로 띠 두 줄, 벽 위 노란 띠, 장미색·갈색·크림색 세로 벽돌을 두른 굵은 원기둥 | [사진 1](https://commons.wikimedia.org/wiki/File:Q46201_Sunae_B01.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Q46201_Sunae_B02.jpg), [사진 3](https://commons.wikimedia.org/wiki/File:20260707_%EC%88%98%EB%82%B4%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
-| 정자 | 크림색 타일, 옅은 초록 줄, 벽 위 노란 띠, 검은 네모와 회색 네모를 엇갈려 놓은 무늬 바닥 | [사진 1](https://commons.wikimedia.org/wiki/File:Q31038_Jeongja_C02.jpg) |
+| 정자 | 크림색 타일, 옅은 초록 줄, 벽 위 노란 띠, 검은 네모와 회색 네모를 엇갈려 놓은 무늬 바닥, 같은 타일을 두른 네모 기둥 | [사진 1](https://commons.wikimedia.org/wiki/File:Q31038_Jeongja_C02.jpg) |
 | 미금 | 크림색 타일의 옅은 초록 무늬, 벽 위 노란 띠 | [사진 1](https://commons.wikimedia.org/wiki/File:K231_Migeum_02.jpg) |
 | 오리 | 두 승강장, 연두 띠를 두른 연보라 타일 기둥 | [사진 1](https://www.kric.go.kr/jsp/board/portal/sub05/res/themeEssayDetail.jsp?board_seq=4069), [사진 2](https://commons.wikimedia.org/wiki/File:20250713_%EC%98%A4%EB%A6%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | 보정 | 흰 벽판 아래 황토색 판 | [사진 1](https://commons.wikimedia.org/wiki/File:K234_bojeong_04.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Q46203_Bojeong_A01.JPG) |
@@ -45,7 +45,7 @@
 | 신포 | 옅은 벽판과 네모 조명, 네모난 세로 역명판, 안전문 앞의 짙은 석재 띠와 바닥을 가로지르는 가는 짙은 줄 | [사진 1](https://commons.wikimedia.org/wiki/File:Sinpo_station%2C_Platform_1.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Q18815348_Sinpo_Station_A01.jpeg) |
 | 인천 | 굵은 분홍빛 원기둥, 섬식 승강장 가운데 양쪽에 선 회색 벽돌 벽과 붉은 벽돌 아치, 안전문 앞의 짙은 석재 띠와 바닥을 가로지르는 가는 짙은 줄 | [사진 1](https://commons.wikimedia.org/wiki/File:20260708_%EC%88%98%EC%9D%B8%EB%B6%84%EB%8B%B9%EC%84%A0_%EC%9D%B8%EC%B2%9C%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Q497898_Incheon_B05.jpg), [사진 3](https://m.blog.naver.com/digmon2001/220645849211) |
 
-역명판은 노란 테를 두른 흰 알약 모양이고 양옆 날개에 이웃역을 적는다. 모양과 글자 자리는 서울숲, 압구정로데오, 매탄권선 사진을 따랐다. 수서, 복정, 오리, 고색처럼 다른 형식의 판도 함께 쓰는 역이 있으나 승강장 벽에는 같은 형식을 둔다. 괄호 안의 병기 역명은 적지 않았다.
+역명판은 노란 테를 두른 흰 알약 모양이고 양옆 날개에 이웃역을 적는다. 모양과 글자 자리는 서울숲, 압구정로데오, 매탄권선 사진을 따랐다. 수서, 복정, 오리, 고색처럼 다른 형식의 판도 함께 쓰는 역이 있으나 승강장 벽에는 같은 형식을 둔다. 괄호 안의 병기 역명은 적지 않았다. 수서, 가천대, 야탑, 서현, 정자, 미금의 벽 판에는 날개가 없다. 서현을 뺀 이 역들과 수내는 벽 위 노란 띠에 앞뒤 역 이름과 화살표가 적혀 있어, 역명판 위 3.6 m 구간에 같은 배열로 넣었다. 수내 사진에서 역명판 폭 3.6 m를 자로 삼아 판 중심 높이 1.88 m와 노란 띠 중심 2.98 m를 구했고, 한티와 매탄권선 사진의 비율도 이와 비슷하다.
 
 문 위 역명 줄은 회백색 판에 노란 번호, 역명, 이웃역, 화살표를 적는다. 모든 지하역에 같은 형식을 쓴다.
 
@@ -67,7 +67,7 @@
 - 한티, 수서, 선정릉 바닥 무늬의 치수와 되풀이 간격은 사진에서 어림했다.
 - 야탑 벽돌은 가로로 쌓은 무늬로 줄였다. 벽돌 아치는 사진에 역명판 위의 한 곳만 보여 모든 역명판에 같은 크기로 되풀이했다.
 - 수서 기둥의 간격과 굵기, 야탑 바둑판 무늬가 끊기는 간격은 추정이다.
-- 벽 위 노란 띠는 색과 자리만 맞췄고 띠에 적힌 역명과 노선 글자는 넣지 않았다. 띠의 높이와 폭은 사진에서 어림한 값이다.
+- 벽 위 노란 띠의 글자는 역명판 바로 위에만 있다. 실제 띠에는 다른 자리에도 되풀이되며, 수서의 환승 안내와 병기 역명은 넣지 않았다. 띠의 높이와 폭은 사진에서 어림한 값이다.
 - 수내에는 기둥과 같은 세로 벽돌을 붙인 벽도 있다. 자리를 사진으로 정하지 못해 긴 옆벽은 모두 흰 타일로 두었다.
 - 수서와 서현, 정자, 미금의 타일 그림은 색 띠로만 나타냈다.
 - 선릉은 2026년 7월 사진에서 천장판이 뜯겨 있다. 공사 중 모습으로 보고 2025년 사진의 천장판을 따랐다. 공사가 끝난 뒤의 모습은 확인하지 못했다.

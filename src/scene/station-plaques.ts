@@ -7,6 +7,8 @@ import {expressPlaque} from './stations/express-plaques.ts'
 
 type Ctx=CanvasRenderingContext2D
 export type Panel={
+  /** Metres from the middle of the name board up to the middle of this picture. */
+  lift?:number;
   width:number,height:number,px:number,py:number,edge?:number
   bands?:[height:number,width:number,color:number][]
   enamel?:boolean

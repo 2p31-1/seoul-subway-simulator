@@ -54,6 +54,8 @@ export type Fit={
   /** Narrow upright stripes on the wall instead: width, pitch, colour and the
    * colours of the two blocks that cap each of them. */
   stripe?:[width:number,pitch:number,color:number,caps:[number,number]]
+  /** Height of the middle of the name boards above the floor, 1.62 m if unset. */
+  level?:number
   /** Square of dark stone in the floor under each island column. */
   plinth?:number
   /** Dark polished slab behind each name board, spreading out at the ceiling. */
@@ -626,8 +628,9 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     }else if(style==='tiled'){
       // The glazed wall tiles run round the shaft, some courses in colour.
       const glaze=(lo:number,hi:number,q:number,c:number)=>{
-        const p=(k:number,y:number)=>b.coord(d+Math.sin(k*PI/8)*q,x+Math.cos(k*PI/8)*q,y)
-        for(let k=0;k<16;k++)b.quad('wall-square',p(k,lo),p(k+1,lo),p(k+1,hi),p(k,hi),tint(c,1.5),finishPitch['wall-square'])
+        const n=fit.columns!.square?4:16,o=n===4?.5:0,e=n===4?q*Math.SQRT2:q
+        const p=(k:number,y:number)=>b.coord(d+Math.sin((k+o)*2*PI/n)*e,x+Math.cos((k+o)*2*PI/n)*e,y)
+        for(let k=0;k<n;k++)b.quad('wall-square',p(k,lo),p(k+1,lo),p(k+1,hi),p(k,hi),tint(c,1.5),finishPitch['wall-square'])
       }
       glaze(f+.14,roof,r+.01,color)
       for(const [y,tall,c] of fit.columns!.hoops??[])glaze(f+y-tall/2,f+y+tall/2,r+.018,c)
@@ -658,7 +661,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
   function airport(x:number,s:number){
     const plaque=labels.plaque,w=plaque?.width??1.6,h=plaque?.height??.8
     // Full-height glass panels fill the wall from the skirting to the ceiling.
-    const level=h>2?f+(fit.skirt+fit.roof)/2:fit.form==='arch'?f+1.9:f+1.62
+    const level=h>2?f+(fit.skirt+fit.roof)/2:fit.form==='arch'?f+1.9:f+(fit.level??1.62)+(plaque?.lift??0)
     for(const d of marks(16,8*dir)){
       if(inWell(d,w/2+.3))continue
       if(fit.flare!==undefined){

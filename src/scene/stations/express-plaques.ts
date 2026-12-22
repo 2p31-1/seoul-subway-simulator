@@ -252,10 +252,10 @@ function capsule(stop:Stop):Panel{
 
 /** Suin–Bundang in amber and Gyeonggang in blue: a capsule with wings for the neighbouring stops.
  * The institutions some boards add in brackets are left out. */
-function railCapsule(stop:Stop,blue:boolean):Panel{
+function railCapsule(stop:Stop,blue:boolean,wings=true):Panel{
   const tone=blue?'#22459b':'#eaa623'
   return {width:3.6,height:.525,px:1536,py:224,paint(p,side,prev,next){
-    for(const [station,o] of [[prev,-side],[next,side]] as const){
+    if(wings)for(const [station,o] of [[prev,-side],[next,side]] as const){
       if(!station)continue
       p.save();p.translate(768,112);p.scale(o,1);p.fillStyle=tone
       p.fill(new Path2D('M417 -76H690A76 76 0 0 1 690 76H417Q478 0 417 -76Z'));p.restore()
@@ -274,12 +274,34 @@ function railCapsule(stop:Stop,blue:boolean):Panel{
   }}
 }
 
+// Bundang stations of 1994 with a tiled wall. The capsule has no wings where
+// the amber course above it names the neighbours. Seohyeon's course is blank.
+const lettered:Record<string,boolean>={K221:false,K223:false,K226:false,K229:true,K230:false,K231:false}
+/** Capsule with the lettered course 1.1 m above it, as one picture. */
+function underCourse(stop:Stop,wings:boolean):Panel{
+  const plate=railCapsule(stop,false,wings),low=443
+  return {...plate,height:1.5625,py:667,lift:.519,paint(p,side,prev,next){
+    p.fillStyle='#e2b422';p.fillRect(0,0,1536,171)
+    for(const [station,x,size] of [[prev,768-side*500,46],[stop,700,68],[next,768+side*420,46]] as const){
+      if(!station)continue
+      p.fillStyle=white;p.beginPath();p.arc(x-size*2,86,size*.62,0,Math.PI*2);p.fill()
+      text(p,station.code,x-size*2,87,size*.42,size*1.1,ink,600)
+      text(p,spaced(station.name),x,88,size,size*2.7,ink,700)
+      text(p,station.en,x+size*2.35,72,size*.4,size*1.9,ink,500)
+      text(p,hanja(station.name),x+size*2.35,106,size*.36,size*1.9,ink,500)
+    }
+    if(next)arrow(p,768+side*690,88,side,70,ink)
+    p.save();p.translate(0,low);plate.paint(p,side,prev,next);p.restore()
+  }}
+}
+
 /** Undefined at Nonhyeon, whose wall panel no photograph shows, and at
  * Gangnam, Seoul Station and Gwanggyo, which have their own boards. */
 export function expressPlaque(line:Line,stop:Stop):Panel|undefined{
   const art=line.code==='Kg'?arts[stop.code]:undefined
   if(art)return {...(Number(stop.code.slice(1))>=8&&Number(stop.code.slice(1))<=12?wide:narrow)(stop,art),panels:[.62,4,plain]}
-  if(line.code==='Kd')return stop.code<'K248'||stop.code>'K268'?railCapsule(stop,false):undefined
+  if(line.code==='Kd'&&stop.code in lettered)return underCourse(stop,lettered[stop.code]!)
+  if(line.code==='Kd')return stop.code<'K248'||stop.code>'K268'?railCapsule(stop,false,stop.code!=='K228'):undefined
   if(line.code==='Kh')return ['K409','K410','K411','K414'].includes(stop.code)?railCapsule(stop,true):undefined
   if(!line.code.startsWith('Ko')||stop.code==='X106')return
   return stop.code<'X106'?balloon(stop):capsule(stop)
