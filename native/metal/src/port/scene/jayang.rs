@@ -31,8 +31,8 @@ fn plate(width: f64, height: f64, radius: f64) -> Arc<Geometry> {
     };
     Arc::new(PlaneGeometry(&[width, height, 12., 1.]).map(bend).compute_vertex_normals().bound())
 }
-static NAME_PLATE: LazyLock<Arc<Geometry>> = LazyLock::new(|| plate(0.776, 1.035, 0.606));
-static BACK_PLATE: LazyLock<Arc<Geometry>> = LazyLock::new(|| plate(0.815, 1.077, 0.596));
+static NAME_PLATE: LazyLock<Arc<Geometry>> = LazyLock::new(|| plate(0.9, 1.2, 0.701));
+static BACK_PLATE: LazyLock<Arc<Geometry>> = LazyLock::new(|| plate(0.945, 1.249, 0.691));
 // Turquoise entrance totem with yellow cap from the February 2024
 // photograph of exit 1. The park entrances use the same family here.
 fn entrance_sign(b: &Batch, n: usize) -> Mat {
@@ -233,11 +233,19 @@ pub fn jayang_station(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64
         }
         strip(Mat::PAINT, -h, h, &vault, roof.ceiling.or(survey.ceiling).unwrap_or(0x729fa0).into(), 1., 4.);
         strip(Mat::BASE, -h, h, &vault.iter().map(|&[u, y, _]| P(u, y + 0.08)).collect::<Vec<_>>(), 0xd2d3cc.into(), 1., 4.);
-        for t in js::upto(-h, h, 2.5) {
+        for t in js::upto(-h, h, 2.9) {
             let seam = |i: usize, offset: f64| point(t + offset, vault[i][0], vault[i][1] + 0.094);
             for i in 1..vault.len() {
                 b.quad(Mat::PAINT, seam(i - 1, 0.), seam(i, 0.), seam(i, 0.054), seam(i - 1, 0.054), 0xa1acac, 1.);
             }
+        }
+        // Orange skylights alternate between two rows of the vault.
+        for j in js::range_to(0., 2. * h / 2.5 - 1.) {
+            let t = -h + 2.5 * j;
+            let i = if j % 2. == 0. { 3 } else { 4 };
+            let ([u, y, _], [v, z, _]) = (vault[i], vault[i + 1]);
+            let corners = [point(t + 0.3, u, y - 0.03), point(t + 2.2, u, y - 0.03), point(t + 2.2, v, z - 0.03), point(t + 0.3, v, z - 0.03)];
+            b.quad(Mat::PAINT, corners[0], corners[1], corners[2], corners[3], 0xffa566, 1.);
         }
         for u in [3.75, 5.88] {
             box_(Mat::PAINT, 0., x(u), 6.44, 0.18, 0.46, 2. * h, girder);
@@ -275,7 +283,8 @@ pub fn jayang_station(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64
             }
         }
         // Blue spandrel panels, transoms and the continuous clerestory.
-        box_(Mat::TILE, 0., x(back), f + 0.51, 0.12, 1.02, 2. * h, 0xb3dcd0);
+        box_(Mat::BASE, 0., x(back), f + 0.51, 0.12, 1.02, 2. * h, 0xb4d2d3);
+        strip(Mat::PORCELAIN, -h, h, &[P(x(back - 0.066), f + 0.02), P(x(back - 0.066), f + 1.02)], 0xb4d2d3.into(), 1.9, 10.);
         box_(Mat::GLASS, 0., x(back), 3.21, 0.042, 2.14, 2. * h, 0x7eb0b5);
         for y in [2.13, 3.68, 4.32] {
             box_(Mat::PAINT, 0., x(back), y, 0.188, 0.088, 2. * h, TEAL);
@@ -290,11 +299,11 @@ pub fn jayang_station(b: &Batch, st: &Platform, labels: &Signs, f: f64, gap: f64
             let t = i * 10.;
             let d = at(t);
             // Rounded column, darker lower sleeve and the pale stripe between.
-            post(Mat::PAINT, t, column, f, 5.91, 0.571, survey.post_color.unwrap_or(PILLAR));
-            post(Mat::BASE, t, column, f, f + 0.065, 0.588, 0x293439);
-            post(Mat::PAINT, t, column, f + 0.06, f + 0.93, 0.58, survey.base.unwrap_or(FOOT));
-            post(Mat::BASE, t, column, f + 0.93, f + 1.044, 0.579, 0xd6dbcb);
-            post(Mat::BASE, t, column, 5.76, 6.21, 0.74, survey.post_color.unwrap_or(PILLAR));
+            post(Mat::PAINT, t, column, f, 5.91, 0.666, survey.post_color.unwrap_or(PILLAR));
+            post(Mat::BASE, t, column, f, f + 0.065, 0.683, 0x293439);
+            post(Mat::PAINT, t, column, f + 0.06, f + 0.93, 0.675, survey.base.unwrap_or(FOOT));
+            post(Mat::BASE, t, column, f + 0.93, f + 1.044, 0.674, 0xd6dbcb);
+            post(Mat::BASE, t, column, 5.76, 6.21, 0.84, survey.post_color.unwrap_or(PILLAR));
             box_(Mat::BASE, t, x(5.32), 6.11, 5.01, 0.47, 0.51, 0x979892);
             box_(Mat::PAINT, t, x(6.31), 5.16, 0.159, 0.155, 8.76, 0x354846);
             box_(Mat::LAMP, t, x(6.31), 5.074, 0.125, 0.027, 8.72, 0xe3fff1);

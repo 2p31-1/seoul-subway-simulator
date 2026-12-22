@@ -1,5 +1,7 @@
 //! `src/scene/rail-ground.ts`.
 use super::geometry::{Batch, P, P3, ProfilePoint, Sweep, random};
+use super::stations::line2_finish::{LINE_TWO_HALL, elevated};
+use super::stations::line2_viaduct::{east_girders, hazard_band, shed_girders};
 use super::konkuk::{HALL_BASE, HALL_HALF, konkuk};
 use super::oksu_bank::oksu_offset;
 use super::seoul_facades::tree;
@@ -629,9 +631,10 @@ pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: 
     let c = &*b.course;
     let centre = |d: f64| (left(d) + right(d)) * 0.5;
     let dangsan = c.line.code == "K2" && platform.is_some_and(|p| p.stop.code == "237");
-    let suspended = dangsan || platform.is_some_and(|p| konkuk(c, p));
+    let shed = platform.is_some_and(|p| elevated(c, p).is_some());
+    let suspended = dangsan || shed || platform.is_some_and(|p| konkuk(c, p));
     let width = |d: f64| right(d) - left(d) + if platform.is_some() { 10.48 } else { 5.48 };
-    // At Konkuk and Dangsan the station supplies the side slabs with stair openings.
+    // At Konkuk, Dangsan and the 1980s sheds the station supplies the side slabs with stair openings.
     let slab = |d: f64| match platform {
         Some(p) if suspended => right(d) - left(d) + 2. * p.edge,
         _ => width(d),
@@ -640,9 +643,9 @@ pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: 
     // at either end. Keep the same pier grid across the platform limits.
     let hall = match platform {
         _ if dangsan => 84.,
+        _ if shed => LINE_TWO_HALL,
         _ if suspended => HALL_HALF,
         Some(p) if p.stop.name == "성수" => 69.,
-        Some(p) if ["뚝섬", "구의", "강변", "잠실나루"].contains(&p.stop.name.as_str()) => 49.,
         _ => 0.,
     };
     b.sweep_with(
@@ -655,6 +658,11 @@ pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: 
         2.5,
         Sweep { shift: Some(&centre), stretch: Some(&slab), ..Sweep::default() },
     );
+    match platform {
+        Some(p) if shed => shed_girders(b, a, z, p, left, right),
+        None => east_girders(b, a, z, left, right),
+        _ => {}
+    }
     let mid = (a + z) * 0.5;
     let deck = rail_decks(c).iter().find(|p| mid >= p.a && mid < p.z).copied();
     for d in [a, z] {
@@ -690,13 +698,18 @@ pub fn rail_viaduct(b: &Batch, a: f64, z: f64, left: Axis, right: Axis, gravel: 
         let lo = js::min(-half, posts[0] - 1.7);
         let hi = js::max(half, posts[posts.len() - 1] + 1.7);
         let under_hall = platform.is_some_and(|p| js::truthy(hall) && (d - p.d).abs() < hall);
-        let ceiling = if under_hall { if suspended { HALL_BASE } else { -4.90 } } else { -1.53 };
+        let ceiling = if under_hall { if suspended && !shed { HALL_BASE } else { -4.90 } } else { -1.53 };
         let soffit = rail_crosshead(b, d, x + (lo + hi) * 0.5, ceiling, hi - lo, 0.92, 2.2, 0xbdb9b2);
         let top = soffit + 0.05;
         for at in posts {
             let bottom = js::min(top - 0.52, rail_foot(c, d, x + at, -16., 2.32, 1.92));
             b.box_(Mat::CEMENT, d, x + at, soffit - 0.09, if at == 0. { 5.4 } else { 3.4 }, 0.38, 2.05, 0xb5b3a8);
-            b.box_(Mat::COLUMN, d, x + at, (bottom + top) * 0.5, 2.32, top - bottom, 1.92, 0xa6a399);
+            if shed {
+                b.pole(Mat::COLUMN, d, x + at, (bottom + top) * 0.5, 1.06, top - bottom, 0xb7b3a9);
+                hazard_band(b, d, x + at);
+            } else {
+                b.box_(Mat::COLUMN, d, x + at, (bottom + top) * 0.5, 2.32, top - bottom, 1.92, 0xa6a399);
+            }
             if platform.is_some_and(|p| p.stop.name == "성수") {
                 super::seongsu::seongsu_bands(b, d, x + at);
             }

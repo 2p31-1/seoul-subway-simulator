@@ -15,17 +15,18 @@ function section(dir){
   const gap=gapAt(c,st.d),e=st.edge
   const aprons=[{left:-e-st.width,right:-e,fence:-1},{left:gap+e,right:gap+e+st.width,fence:1}]
   const b=new Batch(c,{material:()=>({}),has:()=>false,set(){}})
-  const boxes=[],faces=[],sweeps=[]
+  const boxes=[],faces=[],sweeps=[],quads=[]
   b.box=(...args)=>boxes.push(args)
   b.face=(...args)=>faces.push(args)
   b.sweep=(...args)=>sweeps.push(args)
-  return {b,c,st,gap,aprons,boxes,faces,sweeps}
+  b.quad=(...args)=>quads.push(args)
+  return {b,c,st,gap,aprons,boxes,faces,sweeps,quads}
 }
 
 test('Namwirye has separate entrances, a covered crossing and window signs in both directions',()=>{
   const labels={exit:'exit',led:'led',platform:'platform',nameFor:far=>far?'other':'here'}
   for(const dir of [1,-1]){
-    const {b,c,st,gap,aprons,boxes,faces}=section(dir)
+    const {b,c,st,gap,aprons,boxes,faces,quads}=section(dir)
     const f=c.line.train.floor-.026
     assert.ok(st.outside)
     openStation(b,st,aprons,labels,f,gap,()=>{})
@@ -37,7 +38,10 @@ test('Namwirye has separate entrances, a covered crossing and window signs in bo
     assert.ok(steps.every(([,,x])=>side(x)===-1))
     assert.ok(exits.some(([,,x,,,,yaw])=>side(x)===1&&yaw===-dir*Math.PI/2))
     assert.ok(exits.some(([,,x,,,,yaw])=>side(x)===-1&&yaw===(dir===1?0:Math.PI)))
-    assert.ok(boxes.some(([, ,x,y,w])=>side(x)===1&&w>60&&y>7))
+    // The station building fills the road side, clear of the platform roof.
+    const origin=b.coord(st.d,gap/2,0),out=b.coord(st.d,gap/2+dir,0).sub(origin)
+    const reach=quads.flatMap(([,...q])=>q.slice(0,4)).map(v=>v.clone().sub(origin).dot(out))
+    assert.ok(Math.min(...reach)>11&&Math.max(...reach)>44&&Math.max(...reach)<52,Math.min(...reach)+' '+Math.max(...reach))
     for(const key of ['here','other']){
       const boards=faces.filter(([name])=>name===key)
       assert.ok(boards.length>=2)

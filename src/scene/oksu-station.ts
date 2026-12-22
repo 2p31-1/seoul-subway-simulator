@@ -4,7 +4,7 @@ import {BoxGeometry,CylinderGeometry,DataTexture,LinearFilter,LinearMipmapLinear
 import type {Course,Platform} from '../course.ts'
 import {underpassSteps} from './platform-access.ts'
 import {smoothstep} from '../lines.ts'
-import {HALF,PI,type Batch,type ProfilePoint} from './geometry.ts'
+import {HALF,PI,tint,type Batch,type ProfilePoint} from './geometry.ts'
 import type {signs} from './signs.ts'
 import type {Apron} from './openStation.ts'
 import {supports,suspension} from './catenary.ts'
@@ -159,7 +159,9 @@ export function oksuStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels,f:n
         const u=i*HALF/6
         hood.push([wall-s*2.15*(1-Math.cos(u)),shoulder-1.46*(1-Math.sin(u))])
       }
-      b.sweep('oksu-polycarbonate',a,z,hood,0xf7f6ed)
+      // Daylight comes through the milky hood. A plain white would turn
+      // grey on its shaded inner face.
+      b.sweep('oksu-polycarbonate',a,z,hood,tint(0xf7f6ed,2.1))
       for(let j=0;j<=bays;j++){
         const d=a+j*step
         for(let i=1;i<hood.length;i++)b.rod('steel',b.coord(d,...hood[i-1]),b.coord(d,...hood[i]),.033,metal,.06)

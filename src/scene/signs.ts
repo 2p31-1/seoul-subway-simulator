@@ -65,7 +65,7 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
         // the screen doors. Two-sided frames have a separate face per side.
         const material=kit.material(key)
         material.side=FrontSide
-        if(id==='warning'||id==='lift-name'||id==='arrival-sticker'||id==='stop'&&code==='P144-1'||jayang&&id==='exterior'
+        if(id==='warning'||id==='lift-name'||id==='arrival-sticker'||id==='stop'&&code==='P144-1'||(jayang||line.code==='Kk')&&id==='exterior'
           ||(dangsan||oksu3||ko?.unseo||plaque&&plaque.edge==null)&&(id==='name'||id==='reverse'))material.alphaTest=.48
       }
       return key
@@ -550,7 +550,7 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     text(p,'출입구',1100,63,31,ivory,115)
     text(p,'Entrance',1100,107,26,ivory,118,'center',600,true)
     text(p,'2',1209,84,96,ivory,78)
-  }):ko&&(line.code==='Kh'||jayang)&&st.outside?make('exterior',1280,256,ko.stationFace):name
+  }):ko&&(line.code==='Kh'||line.code==='Kk'&&st.stop.code!=='Y110'||jayang)&&st.outside?make('exterior',1280,256,ko.stationFace):name
   const geumjeong=st.layout==='twin'&&((line.code==='K1S'||line.code==='K1D')&&code==='P149'||line.code==='K4'&&code==='443')
     ?geumjeongSigns(make):undefined
   // Red bracket sign on the two-tone post. DDU9cNd9Qlc, 1:57.

@@ -1,5 +1,6 @@
 import {forestBay,platformDetails,type PlatformDetails} from './platform-details.ts'
 import {stationSurvey,type Survey} from './station-survey.ts'
+import {paintWall,wallPattern} from './stations/wall-patterns.ts'
 import {finishPitch,platformFinish,type Finish} from './platform-finish.ts'
 import {elevated,finish,lineTwoLook,repeats,stairAxis} from './stations/line2-finish.ts'
 import {nineStation} from './nine-station.ts'
@@ -220,6 +221,9 @@ export class Station {
   prepare(immediate=false){
     do{this.jobs.shift()?.()}while(immediate&&this.jobs.length)
   }
+  /** Count texture repeats from the station. Joints laid out from the far
+   * end of a long line fray where 32-bit coordinates run out of digits. */
+  private origin(pitch:number){return this.finish?Math.round(this.st.d/pitch)*pitch:0}
   private wallFinish(){
     if(this.finish)return `wall-${this.finish.wall}` as const
     return this.luxury?'porcelain':this.historic?'tile':this.metal?'cement':'tile'
@@ -257,7 +261,7 @@ export class Station {
         const scale=Math.min(1,(r-l)/2.2)
         // Keep the same inset tile pitch across the full Dangsan slab.
         const repeat=dangsan?((right-left)/2+1.08)*4/13:look?repeats[look.floor]:this.finish?finishPitch.paving:2.12
-        b.sweep(dangsan?'dangsan-floor':look?finish(b.kit,look.floor):this.finish?'paving':'granite',start,end,[[l,f-.16,.55],[l,f],[l+.31*scale,f,.9],[l+1.05*scale,f,1.28],[(l+r)/2,f,1.1],[r-.45*scale,f],[r,f],[r,f-.16,.38]],look?.paving??detail.floor??this.survey.floor??0xffffff,repeat,1.55,undefined,floorLight)
+        b.sweep(dangsan?'dangsan-floor':look?finish(b.kit,look.floor):this.finish?'paving':'granite',start,end,[[l,f-.16,.55],[l,f],[l+.31*scale,f,.9],[l+1.05*scale,f,1.28],[(l+r)/2,f,1.1],[r-.45*scale,f],[r,f],[r,f-.16,.38]],look?.paving??detail.floor??this.survey.floor??0xffffff,repeat,1.55,undefined,floorLight,false,undefined,this.origin(repeat))
       }
       if(this.outdoor&&belowConcourse(st)){
         const mid=shed?stairAxis(left,right,fence):(left+right)/2
@@ -304,7 +308,9 @@ export class Station {
       }
       if(!this.nine&&!this.gayang&&!dangsan&&!geumjeong&&!detail.forest&&!look&&(this.outdoor||this.finish?.guide!==false)&&(left===wall||right===farWall)){
         const x=left===wall?left+1.45:right-1.45
-        b.sweep('ribs',a,z,[[x-.15,f+.009],[x+.15,f+.009]],0xfbd484,.3)
+        // Older stations keep their pale guiding slabs instead of yellow ones.
+        if(detail.guide===undefined)b.sweep('ribs',a,z,[[x-.15,f+.009],[x+.15,f+.009]],0xfbd484,.3)
+        else b.sweep('base',a,z,[[x-.15,f+.009],[x+.15,f+.009]],detail.guide)
       }
     }
     if(this.customAprons){
@@ -336,9 +342,11 @@ export class Station {
     if(this.outdoor||this.gayang)return
     if(this.nine)return nineStation(b,st,this.aprons,this.labels,a,z,f,y,wall,farWall,(d,x,s)=>this.bench(d,x,s))
     const ginza=st.stop.code==='G09',kyobashi=st.stop.code==='G10'
-    const wallMat=this.wallFinish()
     for(const [x,sign] of [[wall,1],[farWall,-1]]){
       const detail=this.details[sign>0?0:1]
+      const pattern=this.finish&&wallPattern(this.c.line.code,st.stop.code,sign>0?this.c.dir:-this.c.dir)
+      const wallKind=pattern?.wall??this.finish?.wall
+      const wallMat=wallKind?`wall-${wallKind}` as const:this.wallFinish()
       if(side<0&&!this.stacked&&(this.finish||detail.bench!==undefined||detail.benchSeatCount)){
         for(const off of st.half<=20.8?[-14.1,14.1]:[-37.6,-18.8,18.8,37.6]){
           if(Math.abs(off)+2<st.half)this.bench(st.d+off,x+sign*.51,-sign)
@@ -357,8 +365,9 @@ export class Station {
         for(let d=st.d-2.38-Math.ceil(st.half/4.7)*4.7;d<z;d+=4.7/count)
           if(d>a)b.sweep('base',d-.004,d+.004,[[face,-.36],[face,high]],0x686866)
       }else{
-        const tileSize=this.finish?finishPitch[`wall-${this.finish.wall}`]:b.kit.tile[wallMat as keyof typeof b.kit.tile]
-        b.sweep(detail.forest?'base':wallMat,a,z,[[x,-.36,.19],[x,.86,.52],[x,1.36,.83],[x,2.7,1.19],[x,high,.53]],detail.tile??this.survey.tile??finish,tileSize,1.6,undefined,luminous)
+        const tileSize=wallKind?finishPitch[`wall-${wallKind}`]:b.kit.tile[wallMat as keyof typeof b.kit.tile]
+        b.sweep(detail.forest?'base':wallMat,a,z,[[x,-.36,.19],[x,.86,.52],[x,1.36,.83],[x,2.7,1.19],[x,high,.53]],pattern?.tile??detail.tile??this.survey.tile??finish,tileSize,1.6,undefined,luminous,false,undefined,this.origin(tileSize))
+        if(pattern&&wallKind)paintWall(b,pattern,{a,z,x,sign,floor:f,top:high,centre:st.d,half:st.half,dir:this.c.dir,wall:wallKind,light:luminous})
       }
       const bands=detail.forest?[[f+.054,.108,0x626161]]:this.labels.plaque?[[f+.06,.12,0x2a2829],...(this.labels.plaque.bands??[])]:
         ginza?[[.89,.2,dark],[3.91,.255,trim],[3.73,.052,0x908a7c]]:
@@ -875,7 +884,7 @@ export class Station {
         }
         if(survey.mesh)for(let d=a;d<z;d+=pitch)
           b.box('base',d,(roofMin+roofMax)/2,y+.11,roofMax-roofMin,.14,.036,ceiling)
-      }else if(this.finish)b.sweep('ceiling-panel',a,z,[[roofMin,y+.043],[roofMax,y+.043]],ceiling,finishPitch['ceiling-panel'],4.2)
+      }else if(this.finish)b.sweep('ceiling-panel',a,z,[[roofMin,y+.043],[roofMax,y+.043]],ceiling,finishPitch['ceiling-panel'],4.2,undefined,undefined,false,undefined,this.origin(finishPitch['ceiling-panel']))
       else{
         const div=ginza?1.44:kyobashi?1.16:this.luxury?.207:this.metal?.38:.56
         for(let x=roofMin;x<roofMax;x+=div){
@@ -1046,7 +1055,7 @@ export class Station {
       }else if(!this.outdoor){
         b.box('steel',d,center,floor+.65,endWidth,1.22,.1,0x76777b)
       }
-      if(this.customAprons||c.line.code==='K1'&&st.stop.code==='142')continue
+      if(this.customAprons||c.line.code==='Kk'||c.line.code==='K1'&&st.stop.code==='142')continue
       const marker=side*(edge+.36)
       for(const x of this.stacked?[marker]:[marker,gap-marker]){
         b.pole('base',d+dir*.5,x,floor+1.32,.054,2.62,0x777875)

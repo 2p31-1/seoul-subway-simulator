@@ -887,7 +887,7 @@ impl Maker<'_> {
         let cut = match id {
             "warning" | "lift-name" | "arrival-sticker" => true,
             "stop" => code == "P144-1",
-            "exterior" => art.line.code == "K7" && code == "728",
+            "exterior" => art.line.code == "K7" && code == "728" || art.line.code == "Kk",
             "name" | "reverse" => window || art.line.code == "K2" && code == "237",
             _ => false,
         };
@@ -1099,7 +1099,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         m.make("exterior", (1280, 256), PLAIN, Art::gaehwa_face)
     } else if noryangjin {
         m.make("exterior", (1280, 168), PLAIN, Art::noryangjin_face)
-    } else if (kh || jayang) && st.outside {
+    } else if (kh || route == "Kk" && code != "Y110" || jayang) && st.outside {
         m.make("exterior", (1280, 256), PLAIN, |a, p| a.ko.station_face(p))
     } else {
         name

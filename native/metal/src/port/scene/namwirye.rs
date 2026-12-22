@@ -228,7 +228,7 @@ fn concourse(b: &Batch, st: &Platform, labels: &Signs, f: f64, center: f64, oute
     }
     b.box_(Mat::BASE, st.d, x(outer + 0.1), f + 2.64, 0.17, 0.67, 2.61, SLATE);
     b.face(labels.exit, st.d, x(outer), f + 2.64, 2.5, 0.63, -dir * HALF, 0xffffff, 0.);
-    // Glazed crossover and covered link towards Heolleung-ro.
+    // Glazed crossover into the upper floor of the station building.
     let passage = |from: f64, to: f64, t: f64, width: f64| {
         let u = x((from + to) / 2.);
         let d = at(t);
@@ -250,20 +250,8 @@ fn concourse(b: &Batch, st: &Platform, labels: &Signs, f: f64, center: f64, oute
             b.box_(Mat::STRIP, at(t + k * width * 0.36), u, top - 0.24, to - from, 0.066, 0.096, 0xf8f6e5);
         }
     };
-    passage(-outer, outer, 5., 8.);
-    passage(outer, outer + 17., 0., 26.);
-    passage(outer + 17., 94., -7., 5.7);
-    for i in js::range(0., 5.) {
-        for j in js::range(0., 4.) {
-            b.box_(Mat::PAINT, at(1. + i * 2.28), x(outer + 2.03 + j * 3.95), top + 0.28, 3.8, 0.2, 2.14, 0x394651);
-        }
-    }
-    b.box_(Mat::PAINT, at(-7.), x(94.), 5.01, 5.46, 13.4, 6.08, IVORY);
-    b.box_(Mat::GLASS, at(-7.), x(96.74), 5.32, 0.085, 11.62, 5.62, 0x619196);
-    for q in [outer + 17., 43., 90.] {
-        b.box_(Mat::CEMENT, at(-7.), x(q), deck / 2. - 3., 1.51, deck + 6., 1.35, 0xb4b3a9);
-        b.box_(Mat::STEEL, at(-7.), x(q), deck - 0.83, 2.24, 0.54, 5.4, ALUMINIUM);
-    }
+    passage(-outer, outer + 3.1, 5., 8.);
+    namwirye_hall(b, st, center);
 }
 
 // 2024 trackside photo (Commons 54220767709), EFLHdRhwE2o 00:30–00:53
@@ -381,7 +369,8 @@ pub fn namwirye_approach(b: &Batch, a: f64, z: f64, st: &Platform) {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::stations::namwirye_hall::namwirye_hall;
+use super::*;
     use crate::oracle::{Value, check};
     use crate::scene::guro_yard::fixture::{KIT, bench, drawn, labels, station};
     use crate::scene::gyeongwon_yard::fixture::{chunks, course, floor, sides};

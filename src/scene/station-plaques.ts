@@ -2,6 +2,7 @@ import type {Line,Stop} from '../lines.ts'
 import type {Platform} from '../course.ts'
 import {airportMark,stationFont} from './koreanSigns.ts'
 import {readings} from './signReadings.ts'
+import {linePlaque} from './stations/line-plaques.ts'
 import {secondPhase} from './platform-finish.ts'
 import {elevatedPlaque} from './stations/line2-signs.ts'
 
@@ -13,7 +14,7 @@ export type Panel={
   panels?:[height:number,panelsPerBay:number,color:number]
   paint:(p:Ctx,side:number,prev?:Stop,next?:Stop)=>void
 }
-const ink='#1c2025',white='#fafaf7'
+export const ink='#1c2025',white='#fafaf7'
 export function text(p:Ctx,t:string,x:number,y:number,size:number,w:number,color=ink,weight=600,rail=false){
   p.fillStyle=color;p.font=weight+' '+size+'px '+stationFont(rail,t)
   p.textAlign='center';p.textBaseline='middle';p.fillText(t,x,y,w)
@@ -43,6 +44,42 @@ function bupyeong(p:Ctx,side:number,prev?:Stop,next?:Stop){
     if(!stop)continue
     const x=256+o*154,c=stop===next?white:'#9a9da1'
     text(p,stop.name,x,533,29,137,c);text(p,stop.en,x,565,15,147,c,500)
+  }
+}
+
+// Commons, Q20823454 Geomdan Oryu A01, Q20823455 Wangil A01, Q208234780
+// Incheon Grand Park A01 and Q20823481 Unyeon A02. The four photographed
+// stations of Incheon Line 2 share this board, underground Unyeon included.
+// The chevrons stand beside the next stop.
+const incheonOrange=(stop:Stop)=>(p:Ctx,side:number,prev?:Stop,next?:Stop)=>{
+  p.fillStyle='#e5861f';p.fillRect(0,0,1044,588)
+  p.fillStyle='#b9b7ae';p.fillRect(30,30,984,528)
+  p.fillStyle='#35383b';p.fillRect(33,33,978,522)
+  const wide=stop.name.length>2?stop.name:stop.name.split('').join(' ')
+  text(p,wide,540,136,102,560,white,700)
+  const left=540-Math.min(560,p.measureText(wide).width)/2-22
+  p.textAlign='right';p.font='600 44px '+stationFont(false,'I');p.fillStyle='#f08a24'
+  p.fillText(stop.code.replace(/^I/,'I '),left,108,120)
+  text(p,stop.en,522,226,54,640,white,600)
+  text(p,readings[stop.name]??'',522,290,36,640,white,500)
+  p.fillStyle='#c9c9c4';p.fillRect(100,341,844,5);p.fillRect(519,356,5,160)
+  if(next){
+    const x=522+side*395
+    p.lineWidth=10;p.lineCap='butt';p.lineJoin='miter'
+    for(const [i,c] of ['#f08a24',white].entries()){
+      const u=x-side*i*26
+      p.strokeStyle=c;p.beginPath();p.moveTo(u-side*17,400);p.lineTo(u+side*17,434);p.lineTo(u-side*17,468);p.stroke()
+    }
+  }
+  for(const [other,o] of [[prev,-side],[next,side]] as const){
+    const x=522+o*(o===side?196:216),c=o===side?white:'#8f9294'
+    if(other){
+      text(p,other.name,x,394,43,270,c);text(p,other.en,x,440,30,270,c,500)
+      text(p,readings[other.name]??'',x,481,23,270,c,500)
+    }else if(o!==side){
+      text(p,'당역종착',x,394,43,270,c);text(p,'Terminal Station',x,440,30,270,c,500)
+      text(p,'终点站   終着駅',x,481,23,270,c,500)
+    }
   }
 }
 
@@ -172,6 +209,33 @@ const wings:Record<string,[string,string,string?]>={
   '810':['#ba4174','#ba4174'], // 20240810 암사역 역명판
   '811':['#ba4174','#4a367c']  // 20240810 8호선 천호역 역명판
 }
+// Lines 7 and 8 keep the same strip along the wall. Every stop listed here
+// was checked in a photograph (docs/seoul-elevated-platforms.md). Wings on
+// the outer wall of an island platform sweep back on both edges.
+type WallWing={hue:string,strip?:string,panels:NonNullable<Panel['panels']>,old?:boolean,swept?:boolean}
+// 709 stands in the open and draws its own strip on the tiled bay.
+export const jangamStrip=0x4f7a35
+const square:WallWing['panels']=[.3,16,0xe2ddd6],upright:WallWing['panels']=[.34,24,0xe2ddd6]
+const slab=(shade:number):WallWing['panels']=>[1.2,4,shade]
+const wallWings:Record<string,WallWing>={}
+const olive='#4f7a35',late='#707a35',rose='#c64573'
+for(const code of [716,717,718,719,724,725,726,730,733,734,736,737,738,739,741,743,745,747,749])
+  wallWings[code]={hue:olive,panels:square,old:true}
+for(const code of [720,721,722,723,727,731,735])wallWings[code]={hue:late,panels:square}
+wallWings[732]={hue:late,panels:[.6,3,0xe6e6e2]}
+wallWings[740]={hue:olive,panels:slab(0xe4e2dd),old:true}
+wallWings[744]={hue:olive,strip:'#2f9e74',panels:slab(0xe5c9bb),old:true}
+wallWings[709]={hue:olive,panels:square,old:true,swept:true}
+wallWings[748]={hue:late,panels:square,old:true,swept:true}
+for(const [code,shade] of [[712,0x67a84c],[713,0x6fa3a8],[714,0xcfc5c1],[715,0xcfc9c9],[729,0xcac7c2],[742,0xa3c2a6],[750,0xc6c5c2]])
+  wallWings[code]={hue:olive,panels:slab(shade),old:true,swept:true}
+// Transfer line colour above the green strip.
+for(const [code,strip] of [[717,'#d98a4a'],[725,'#8f78b4'],[727,'#3aa277'],[734,'#e6814c'],[736,'#6fb9d8']] as const)wallWings[code].strip=strip
+for(const code of [812,813,823,824,825,826])wallWings[code]={hue:rose,panels:square}
+for(const code of [816,818,819,827])wallWings[code]={hue:rose,panels:upright}
+wallWings[814]={hue:rose,strip:'#3aa277',panels:slab(0xe2e0da)}
+wallWings[815]={hue:rose,panels:slab(0xe0ddd6)}
+wallWings[817]={hue:rose,panels:slab(0xb9b2a8)}
 // Every stop opened with the second phase carries the same sign. Boards on
 // tiled side walls end square. The tunnel wall opposite an island and the
 // Eungam loop have wings swept back on both edges. Photographs are listed
@@ -180,15 +244,17 @@ const wingTone:Record<string,string>={K5:'#4e4585',K6:'#b06f2c',K7:'#5d6c36',K8:
 const loopWings=['611','613','614','615','618']
 function wing(route:string,st:Platform):Panel{
   const {stop}=st,tone=wingTone[route.slice(0,2)]
-  const [line,strip,cn]=wings[stop.code]??[tone,tone]
-  const old=stop.code==='614'||stop.code==='618'
-  const swept=wings[stop.code]?stop.code==='614':st.layout==='island'||loopWings.includes(stop.code)
+  const wall=wallWings[stop.code]
+  const [line,strip,cn]=wall?[wall.hue,wall.strip??wall.hue]:wings[stop.code]??[tone,tone]
+  const old=wall?!!wall.old:stop.code==='614'||stop.code==='618'
+  const swept=wall?!!wall.swept:wings[stop.code]?stop.code==='614':st.layout==='island'||loopWings.includes(stop.code)
   // Extend the enamel strip to the adjoining wall. The vertical centre
   // of the printed strip is 39 px above the plaque's mounting centre.
   const bands:Panel['bands']=[[2.60,.338,parseInt(line.slice(1),16)]]
   if(stop.code==='618')bands.push([2.878,.102,0x167fbc],[2.81,.033,0x064dca])
   else if(strip!==line)bands.push([2.86,.138,parseInt(strip.slice(1),16)])
-  const panels:Panel['panels']=!wings[stop.code]||stop.code==='523'||stop.code==='810'?undefined:
+  // Joints of square and upright tiles are already in the wall finish.
+  const panels:Panel['panels']=wall?wall.panels[1]>4?undefined:wall.panels:!wings[stop.code]||stop.code==='523'||stop.code==='810'?undefined:
     stop.code==='526'?[.55,6,0xe4dfd8]:[.69,5,0xe6e5df]
   return {width:4.32,height:2.07,px:1536,py:736,bands,panels,enamel:true,paint(p,side,prev,next){
     if(strip!==line){
@@ -332,12 +398,33 @@ function greenPlaque(stop:Stop):Panel{
     }}
 }
 
+// 7호선 도봉산역 역명판, Commons and two visits in 2026. A green house
+// outline over the window sill. Only the neighbour ahead is printed.
+function dobongsan(p:Ctx,side:number,prev?:Stop,next?:Stop){
+  p.fillStyle='#4a632c'
+  p.fill(new Path2D('M480 6L948 398V792H12V398Z'))
+  pill(p,408,64,144,144,72,'#e9ebe2');text(p,'710',480,140,72,122,'#4a632c')
+  text(p,'도봉산',480,300,142,470,white)
+  p.fillStyle='#e9ebe2';p.fillRect(12,398,936,10);p.fillRect(12,592,936,10)
+  text(p,'Dobongsan',480,456,74,420,white,500)
+  text(p,readings['도봉산'],480,540,46,420,white,500)
+  const stop=next??prev,o=next?side:-side
+  if(!stop)return
+  arrow(p,480+o*175,700,o,118,white)
+  text(p,stop.name,480-o*70,672,76,250,white)
+  text(p,stop.en,480-o*70,744,36,240,white,500)
+}
+
 // Physical dimensions are estimated from wall tiles and neighbouring
 // fittings. Panels without a steel edge use the canvas silhouette.
 export function stationPlaque(line:Line,st:Platform):Panel|undefined{
-  if(st.outside)return /^K2S?$/.test(line.code)?elevatedPlaque(st.stop):undefined
-  if(/^K[5-8]/.test(line.code)&&(wings[st.stop.code]||secondPhase(line.code,st.stop.code)))return wing(line.code,st)
+  if(line.code==='K7'&&st.stop.code==='710')return {width:1.34,height:1.12,px:960,py:800,paint:dobongsan}
+  if(line.code==='K7'&&st.stop.code==='709')return wing(line.code,st)
+  if(st.outside)return line.code==='Kb'?{width:1.74,height:.98,px:1044,py:588,edge:0x34363a,paint:incheonOrange(st.stop)}:
+    /^K2S?$/.test(line.code)?elevatedPlaque(st.stop):undefined
+  if(/^K[5-8]/.test(line.code)&&(wings[st.stop.code]||wallWings[st.stop.code]||secondPhase(line.code,st.stop.code)))return wing(line.code,st)
   if(line.code==='K2'&&['208','216','221'].includes(st.stop.code))return greenPlaque(st.stop)
+  if(line.code==='K3'||line.code==='K4')return linePlaque(line,st)
   switch(line.code+'-'+st.stop.code){
     case 'K8-804':return {width:2.34,height:1.17,px:960,py:480,edge:0x27252c,paint:byeollae,
       panels:[.69,4,0xd7d5d1]}
