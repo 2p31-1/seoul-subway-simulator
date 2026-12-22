@@ -6,22 +6,28 @@ import {exitForm,type Site} from './stations/exit-form.ts'
 // read one by one keep the roof of exit-form.json. See docs/seoul-exit-shape.md.
 type Exit={station:string,exit:string,roof:string,wall:string,width:number,length:number,apron:number[]}
 export type Shape='portal'|'wedge'|'gate'|'curve'|'slope'|'plain'
-export type Totem='teal'|'black'|'blue'|'grey'|'amber'
+export type Totem='teal'|'black'|'blue'|'grey'|'amber'|'sky'|'aqua'|'plum'|'slate'
 const lists=new Map<string,Set<string>>(Object.entries(rows).map(([k,v])=>[k,new Set(v.flatMap(row=>{
   const [station,...exits]=row.split(' ')
   return exits.map(n=>station+'/'+n)
 }))]))
 const listed=(k:string,id:string)=>lists.get(k)?.has(id)??false
-const totems=['teal','black','blue','grey','amber'] as const
+const totems=['teal','black','blue','grey','amber','sky','aqua','plum','slate'] as const
+/** Exits of Incheon Line 2 under an arch from the ground, pointed or round,
+ * and the one of the Seohae Line inside a glass dome. */
+const hoops=(e:Exit)=>(['egg','vault','dome'] as const).find(k=>listed(k,e.station+'/'+e.exit))
 export function exitShape(e:Exit){
   const id=e.station+'/'+e.exit,form=exitForm(e)
   // Slabs over glass walls belong to the kit with two broad front piers, and
   // slabs over low stone walls to the older one on four posts.
-  const known=(['portal','wedge','gate','curve','slope'] as const).find(k=>listed(k,id))
+  const known=(['portal','wedge','gate','curve','slope'] as const).find(k=>listed(k,id))??(listed('level',id)?'curve':undefined)
   const read=form.cap||form.pier||form.gate||form.visor||form.round||form.slope||form.glaze
-  const shape:Shape=e.roof==='open'||e.roof==='wall'||read?'plain':known??(
+  const shape:Shape=hoops(e)?'gate':e.roof==='open'||e.roof==='wall'||read?'plain':known??(
     e.roof==='slab'?e.wall==='glass'?'portal':'wedge':'plain')
-  return {shape,pole:form.pole??totems.find(k=>listed(k,id)),
+  const pole=form.pole??totems.find(k=>listed(k,id))
+  // The pillars of Incheon name the exit. Its roofs carry no board.
+  const bare=(pole==='sky'||pole==='aqua'||pole==='plum'||pole==='slate'||pole==='amber')
+  return {shape,pole,bare,
     stone:e.roof==='open'&&(form.stone||listed('stone',id)),iron:e.roof==='open'&&(form.iron||listed('stone',id))}
 }
 
@@ -45,6 +51,10 @@ export function board(e:Exit,shape:Shape){
   const {width:w,length:l}=e,front=-l/2
   if(shape==='portal')return {h:2.38,v:front+.34,width:.52,height:.62,size:[104,124] as const,back:true}
   if(shape==='wedge')return {h:3.03,v:front-Math.min(.35,nose(e,.35))-.075,width:w-.3,height:.29,size:[512,64] as const,back:false}
+  // Hung from the canopy before the doors of the dome.
+  if(hoops(e)==='dome')return {h:2.62,v:front-1.9,width:2.4,height:.3,size:[512,64] as const,back:true,blue:true}
+  // The Seohae Line hangs a blue one under the lintel (3295, 3290, 19341).
+  if(shape==='gate'&&exitShape(e).pole==='blue')return {h:2.42,v:front+.42,width:w*.8,height:.32,size:[512,64] as const,back:true,blue:true}
   if(shape==='gate')return {h:2.86,v:front-.215,width:w*.82,height:.3,size:[512,64] as const,back:true}
 }
 /** Two broad piers carry the front of a thin wedge that runs out over the
@@ -57,17 +67,19 @@ export function portal(b:Batch,e:Exit,s:Site){
     panes(b,s,side*edge,front+.95,back,()=>2.72,0xa9acac)
     s.box('lamp',side*(edge-.45),2.71,(front+back)/2+.4,.07,.03,l*.7,0xf3f4e6)
   }
+  // White painted at some stations (2545).
+  const [rim,top]=listed('pale',e.station+'/'+e.exit)?[0xe9e9e4,0xdfe0dc]:[0x5c5b59,0x4d4c4b]
   // Soffit, upper face and the thin nose between them.
   const h=(v:number)=>2.74+.13*Math.max(0,(front+.95-v)/(front+.95-over))
   const u=w/2+Math.min(.12,...e.apron.slice(0,2))
   for(const [v0,v1] of [[over,front+.95],[front+.95,back+.1]]){
     b.quad('base',s.point(-u,h(v0),v0),s.point(u,h(v0),v0),s.point(u,h(v1),v1),s.point(-u,h(v1),v1),0xcfcdc7,1.2)
     for(const side of [-1,1])
-      b.quad('paint',s.point(side*u,h(v0),v0),s.point(side*u,h(v1),v1),s.point(side*u,3.05,v1),s.point(side*u,2.99+.06*(v0>over?1:0),v0),0x5c5b59)
+      b.quad('paint',s.point(side*u,h(v0),v0),s.point(side*u,h(v1),v1),s.point(side*u,3.05,v1),s.point(side*u,2.99+.06*(v0>over?1:0),v0),rim)
   }
-  b.quad('paint',s.point(-u,2.99,over),s.point(u,2.99,over),s.point(u,3.05,back+.1),s.point(-u,3.05,back+.1),0x4d4c4b)
-  b.quad('paint',s.point(-u,h(over),over),s.point(u,h(over),over),s.point(u,2.99,over),s.point(-u,2.99,over),0x5c5b59)
-  b.quad('paint',s.point(-u,2.74,back+.1),s.point(u,2.74,back+.1),s.point(u,3.05,back+.1),s.point(-u,3.05,back+.1),0x5c5b59)
+  b.quad('paint',s.point(-u,2.99,over),s.point(u,2.99,over),s.point(u,3.05,back+.1),s.point(-u,3.05,back+.1),top)
+  b.quad('paint',s.point(-u,h(over),over),s.point(u,h(over),over),s.point(u,2.99,over),s.point(-u,2.99,over),rim)
+  b.quad('paint',s.point(-u,2.74,back+.1),s.point(u,2.74,back+.1),s.point(u,3.05,back+.1),s.point(-u,3.05,back+.1),rim)
 }
 /** Glass between slim posts, from the kerb up to a rising or falling edge. */
 function panes(b:Batch,s:Site,u:number,from:number,to:number,top:(v:number)=>number,color:number,glass=0xa9c4c4){
@@ -94,6 +106,9 @@ export function wedge(b:Batch,e:Exit,s:Site){
 /** Tapering metal frame round the mouth, leaning out over the steps, with a
  * plain glass box behind it. */
 export function gate(b:Batch,e:Exit,s:Site){
+  const kind=hoops(e)
+  if(kind==='dome')return dome(b,e,s)
+  if(kind)return hoop(b,e,s,kind)
   const {width:w,length:l}=e,front=-l/2,back=l/2,u=w/2,lean=nose(e,.42)
   // The recorded tint is that of the glass. White, grey and yellow frames
   // take it over, green ones do not occur.
@@ -104,7 +119,79 @@ export function gate(b:Batch,e:Exit,s:Site){
       plate(Math.min(a,z),Math.max(a,z),front+.35-lean,front+1.2-lean,2.62),color)
   }
   prism(b,s,'paint',plate(-u-.1,u+.1,front+.35-lean,front+1.2-lean,2.6),plate(-u-.1,u+.1,front+.27-lean,front+1.2-lean,3.1),color)
-  frameRoof(b,e,s,v=>2.92-.62*Math.max(0,(v-front-.7)/(back-front-.7)),front+.7,0xdfe2e1)
+  // On Incheon Line 2 it follows the stairs down to the wall (3287, 19017).
+  const fall=exitShape(e).pole==='amber'?1.8:.62
+  frameRoof(b,e,s,v=>2.92-fall*Math.max(0,(v-front-.7)/(back-front-.7))**(fall>1?1.25:1),front+.7,0xdfe2e1)
+}
+/** White arch that stands on the ground on both sides of the mouth, with a
+ * ribbed glass shell sinking behind it (photographs 27228, 19304, 19346; the
+ * round one 19303, 27236). */
+function hoop(b:Batch,e:Exit,s:Site,kind:'egg'|'vault'){
+  const {width:w,length:l}=e,front=-l/2,back=l/2,n=10,m=5,depth=.42
+  const crown=kind==='egg'?3.75:3.3,square=kind==='egg'?1:.72
+  const high=(v:number)=>1.12+(crown-1.12)*Math.sqrt(Math.max(0,1-Math.max(0,(v-front-depth)/(back-front-depth))**2.2))
+  const at=(i:number,v:number,inner=0)=>{
+    const t=Math.PI*i/n,half=w/2+.12-inner,top=high(v)-inner
+    return s.point(half*Math.sign(Math.cos(t))*Math.abs(Math.cos(t))**square,top*Math.sin(t)**square,v)
+  }
+  const thick=.3,mouth=front+depth
+  for(let i=0;i<n;i++){
+    b.quad('paint',at(i,front),at(i+1,front),at(i+1,front,thick),at(i,front,thick),s.tint,1.2)
+    b.quad('paint',at(i,front),at(i,mouth),at(i+1,mouth),at(i+1,front),s.tint,1.2)
+    b.quad('paint',at(i,front,thick),at(i+1,front,thick),at(i+1,mouth,thick),at(i,mouth,thick),s.tint,1.2)
+    for(let k=0;k<m;k++){
+      const v0=mouth+(back-mouth)*k/m,v1=mouth+(back-mouth)*(k+1)/m
+      b.quad('glass',at(i,v0,.05),at(i,v1,.05),at(i+1,v1,.05),at(i+1,v0,.05),0xa9c4c4)
+      // Flat ribs, seen from the street and from the stairs.
+      b.quad('steel',at(i,v1-.16),at(i,v1),at(i+1,v1),at(i+1,v1-.16),s.tint)
+      b.quad('steel',at(i,v1-.16,.09),at(i+1,v1-.16,.09),at(i+1,v1,.09),at(i,v1,.09),s.tint)
+    }
+  }
+  for(const i of [2,5,8])for(let k=0;k<m;k++)
+    b.rod('steel',at(i,mouth+(back-mouth)*k/m,.05),at(i,mouth+(back-mouth)*(k+1)/m,.05),.04,s.tint)
+}
+/** Glass dome over the escalators at Dalmi, about 15 m wide and 6 m high beside
+ * the doors and the sign pillar in photographs 19342 and 29448. White ribs in
+ * triangles, and a flat glass canopy on two columns before the doors. */
+function dome(b:Batch,e:Exit,s:Site){
+  const front=-e.length/2,mid=front+6.9,n=16,white=0xe9edee,blue=0x7fa9c4
+  const rings=[[7.8,0],[7.35,2.75],[5.35,4.75],[2.75,5.85]] as const
+  const at=(k:number,i:number,out=0)=>{
+    const [r,h]=rings[k],t=(i+(k%2?0:.5))*Math.PI*2/n
+    return s.point((r+out)*Math.sin(t),h,mid-(r+out)*Math.cos(t))
+  }
+  const rib=(p:ReturnType<typeof at>,q:ReturnType<typeof at>)=>b.rod('steel',p,q,.045,white)
+  // The doors take the three panes in the middle of the lowest row.
+  const pane=(p:ReturnType<typeof at>,q:ReturnType<typeof at>,r:ReturnType<typeof at>)=>b.quad('glass',p,q,q.clone().lerp(r,.5),r,blue)
+  for(let k=0;k<3;k++)for(let i=0;i<n;i++){
+    // Rows are staggered by half a pane. Odd rows start on the axis.
+    const o=k%2?0:1
+    const a=at(k,i),c=at(k,i+1),d=at(k+1,i+o),f=at(k+1,i+o-1)
+    const left=k===0&&i===n-1,right=k===0&&i===0
+    if(!left){pane(a,c,d);rib(a,c);rib(a,d)}
+    if(!left&&!right)pane(a,d,f)
+    if(!right)rib(a,f)
+  }
+  const top=s.point(0,6.1,mid)
+  for(let i=0;i<n;i++){pane(at(3,i),at(3,i+1),top);rib(at(3,i),at(3,i+1));if(i%2===0)rib(at(3,i),top)}
+  // A low kerb down to the slope it stands on.
+  for(let i=0;i<n-1;i++){
+    const [p,q]=[i,i+1].map(m=>{const t=(m+.5)*Math.PI*2/n;return [7.85*Math.sin(t),mid-7.85*Math.cos(t)] as const})
+    const low=([u,v]:readonly [number,number])=>s.point(u,Math.min(0,s.ground(u,v))-.1,v)
+    b.quad('base',low(p),low(q),s.point(q[0],.18,q[1]),s.point(p[0],.18,p[1]),0xb9b6b0,1.2)
+  }
+  const reach=Math.min(3.6,e.apron[2]-.4),v0=front-reach,v1=mid-7
+  s.box('glass',0,2.98,(v0+v1)/2,6.6,.04,v1-v0,0x9cc3d8)
+  for(const v of [v0,(v0+v1)/2,v1])s.box('paint',0,3.02,v,6.7,.16,.14,white)
+  for(const u of [-3.28,-1.1,1.1,3.28])s.box('paint',u,3.02,(v0+v1)/2,.12,.16,v1-v0,white)
+  for(const side of [-1,1]){
+    const g=s.ground(side*3.1,v0+.25)
+    s.box('paint',side*3.1,(g+2.95)/2,v0+.25,.2,2.95-g,.2,white)
+    // Glazed side of the entrance, the sliding doors stand open.
+    s.box('glass',side*2.05,1.3,mid-7.3,1.5,2.6,.04,blue)
+    s.box('paint',side*1.3,1.36,mid-7.3,.12,2.72,.14,white)
+  }
+  s.box('paint',0,2.72,mid-7.3,5.6,.14,.16,white)
 }
 /** Glazed frame whose edge follows any falling line to the back. */
 export function frameRoof(b:Batch,e:Exit,s:Site,height:(v:number)=>number,from=-e.length/2,color=s.tint){
@@ -119,5 +206,6 @@ export function frameRoof(b:Batch,e:Exit,s:Site,height:(v:number)=>number,from=-
   }
   for(const side of [-1,1])panes(b,s,side*edge,from,back,height,color)
 }
-/** Falls ever more steeply, down to the wall at the far end. */
-export const curved=(e:Exit)=>(v:number)=>1.06+1.86*Math.sqrt(Math.max(0,1-Math.max(0,(v+e.length/2)/e.length)**2.2))
+/** Falls ever more steeply, down to the wall at the far end. The white hoods of
+ * Incheon Line 2 stay level (19301, 27245). */
+export const curved=(e:Exit)=>(v:number)=>listed('level',e.station+'/'+e.exit)?2.92:1.06+1.86*Math.sqrt(Math.max(0,1-Math.max(0,(v+e.length/2)/e.length)**2.2))

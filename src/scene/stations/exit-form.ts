@@ -2,6 +2,7 @@ import * as T from 'three'
 import {canvasMap} from '../materials.ts'
 import type {Batch} from '../geometry.ts'
 import form from '../../seoul/exit-form.json' with {type:'json'}
+import shapes from '../../seoul/exit-shape.json' with {type:'json'}
 
 // Street furniture read from photographs of each exit. Exits that are not
 // listed keep the plain shape. Sources in docs/seoul-exit-form.md.
@@ -209,7 +210,79 @@ export function pierSigns(b:Batch,e:Exit,s:Site){
 // Body and head of each pillar. The dark kits of Line 9 and of Incheon stand
 // on the ground like the black one, Korail's hangs on a pole like the teal one.
 const kits={teal:['#1f5a60','#f0b51e',0x1c3c40],black:['#25242b','#f0b51e',0x25242b],blue:['#2456a8','#f0b51e',0x1d3f78],
-  grey:['#45484c','#f0b51e',0x45484c],amber:['#6b6259','#ee8a2a',0x6b6259]} as const
+  grey:['#45484c','#f0b51e',0x45484c],amber:['#575049','#ee8a2a',0xb3b0a9],
+  // Incheon Line 1: pale head over sky blue (23512, 18536), its successor with
+  // a yellow number (1150, 23991), and the lantern pillars of Songdo (19016, 24858).
+  sky:['#5f8fcb','#dedccb',0x5f8fcb],aqua:['#2f9fd0','#f2c62a',0x2f9fd0],plum:['#41343b','#e79a35',0x41343b],
+  // Slate all the way up, only the number is yellow (18601, 19015).
+  slate:['#46494e','#46494e',0x46494e]} as const
+/** Bodies of the four pillars of Incheon Line 1, 128 by 1024. */
+function incheonPillar(c:CanvasRenderingContext2D,e:Exit,colour:'sky'|'aqua'|'plum'|'slate'){
+  const [paint,cap]=kits[colour],w=128,h=1024
+  const text=(t:string,y:number,size:number,color:string,width=w-16)=>{
+    c.fillStyle=color;c.font='700 '+size+'px Seoul,"Malgun Gothic",sans-serif';c.fillText(t,w/2,y,width)
+  }
+  const down=(t:string,from:number,to:number,size:number,color:string)=>{
+    const chars=Array.from(t),pitch=Math.min(size*1.12,(to-from)/chars.length)
+    chars.forEach((k,i)=>text(k,from+pitch*(i+.5),Math.min(size,pitch*.92),color))
+    return from+pitch*chars.length
+  }
+  c.textAlign='center';c.textBaseline='middle'
+  c.fillStyle=paint;c.fillRect(0,0,w,h)
+  if(colour==='sky'){
+    c.fillStyle=cap;c.fillRect(0,0,w,344)
+    c.strokeStyle='#2c2e30';c.lineWidth=7;c.beginPath();c.arc(w/2,64,27,.5,Math.PI*2);c.stroke()
+    c.beginPath();c.moveTo(w/2-4,64);c.lineTo(w/2+36,64);c.stroke()
+    down('지하철',116,330,58,'#2c2e30')
+    c.fillStyle='#f4f4ef';c.beginPath();c.arc(w/2,440,40,0,Math.PI*2);c.fill()
+    text(e.exit,442,56,paint,60)
+    text(e.en,down(e.station,502,900,72,'#f4f4ef')+26,20,'#f4f4ef')
+  }else if(colour==='aqua'){
+    c.fillStyle=cap;c.fillRect(0,0,w,140);text(e.exit,72,104,'#26282a')
+    c.fillStyle='#eef0ee';c.fillRect(0,140,w,330)
+    down(e.station,160,460,62,'#26282a')
+    c.fillStyle='#eef0ee';c.beginPath();c.arc(w/2,556,38,0,Math.PI*2);c.fill()
+    text(e.en,650,20,'#eef0ee')
+  }else if(colour==='slate'){
+    c.fillStyle='#8f95b8';c.fillRect(42,30,44,46);c.fillRect(36,84,56,6)
+    c.fillStyle=paint;c.fillRect(48,40,32,15)
+    c.fillStyle='#c9ccce';c.fillRect(18,112,w-36,2)
+    text(e.exit,162,84,'#f0b51e')
+    text(e.en,down(e.station,214,470,62,'#f0eee8')+28,18,'#d5d8da')
+    c.fillStyle='#e9ebea';c.fillRect(26,560,76,34)
+    c.fillStyle='#8f9fd4';c.fillRect(20,664,w-40,26)
+    c.fillStyle='#3a3d41';for(let y=706;y<h;y+=14)c.fillRect(0,y,w,4)
+  }else{
+    c.fillStyle=cap;c.fillRect(0,0,w,120)
+    c.fillStyle='#2b2426';c.fillRect(38,28,52,46);c.fillRect(32,84,64,7)
+    c.fillStyle=cap;c.fillRect(45,38,38,16)
+    // The lantern: lit panes between thin frames.
+    c.fillStyle='#d9cfae';c.fillRect(0,132,w,168)
+    c.fillStyle='#8d7a62';for(const y of [120,176,232,288])c.fillRect(0,y,w,10)
+    c.strokeStyle='#f0eee8';c.lineWidth=5;c.beginPath();c.arc(w/2,372,32,0,Math.PI*2);c.stroke()
+    text(e.exit,374,44,'#f0eee8',48)
+    text(e.en,down(e.station,424,900,64,'#f0eee8')+24,20,'#f0eee8')
+  }
+}
+const arms=new Set(shapes.arm.flatMap(row=>{const [station,...exits]=row.split(' ');return exits.map(n=>station+'/'+n)}))
+/** Blue name sign that reaches over open steps from one dark post, as at
+ * Siheung City Hall (photographs 27267, 19328). Sizes are estimates. */
+function armSign(b:Batch,e:Exit,s:Site,side:number,key:string){
+  const front=-e.length/2,u=-side*(e.width/2+.12),dark=0x4a4d50,y=Math.min(0,s.ground(u,front+.3)),long=2.5
+  s.box('paint',u,(y+2.95)/2,front+.3,.2,2.95-y,.24,dark)
+  s.box('paint',u+side*long/2,2.93,front+.3,long,.07,.2,dark)
+  if(!b.kit.has(key))b.kit.sign(key,canvasMap(640,112,(c,w,h)=>{
+    c.fillStyle='#2456a8';c.fillRect(0,0,w,h);c.textAlign='center';c.textBaseline='middle'
+    c.fillStyle='#8fc31f';c.beginPath();c.arc(62,h/2,32,0,Math.PI*2);c.fill()
+    const text=(t:string,x:number,y:number,size:number,width:number,weight=700)=>{
+      c.fillStyle='#f5f7fa';c.font=weight+' '+size+'px Seoul,"Malgun Gothic",sans-serif';c.fillText(t,x,y,width)
+    }
+    text('서해선',62,h/2+1,17,56);text(e.station,232,h/2+2,56,230);text(e.en,432,h/2+2,20,150,500)
+    text('출입구',538,h/2+2,18,50,500);text(e.exit,600,h/2+3,64,50)
+  }))
+  b.ownSign(key)
+  s.box(key,u+side*long/2,2.65,front+.3,long-.1,.44,.1,0xffffff)
+}
 /** Free-standing exit pillar with a yellow head beside the mouth. Korail
  * stations of the Ilsan, Gwacheon and Ansan lines have the blue one. */
 export function exitPole(b:Batch,e:Exit,s:Site,colour:keyof typeof kits,key:string){
@@ -219,11 +292,14 @@ export function exitPole(b:Batch,e:Exit,s:Site,colour:keyof typeof kits,key:stri
   else if(left>=.95)u=-e.width/2-.55
   else if(ahead>=1.6){u=e.width/2-.24;v=front-Math.min(ahead-.4,2.8)}
   else return false
+  // The pillar of the glass dome stands outside, by its front steps.
+  if(shapes.dome.includes(e.station+' '+e.exit)){u=-4.5;v=front-3.2}
   const black=colour!=='teal'&&colour!=='blue',[paint,cap,solid]=kits[colour]
-  if(!b.kit.has(key))b.kit.sign(key,canvasMap(128,black?1024:640,(c,w,h)=>{
+  if(!b.kit.has(key))b.kit.sign(key,canvasMap(128,colour==='amber'?704:black?1024:640,(c,w,h)=>{
     const text=(t:string,y:number,size:number,color:string,width=w-16)=>{
       c.fillStyle=color;c.font='700 '+size+'px Seoul,"Malgun Gothic",sans-serif';c.fillText(t,w/2,y,width)
     }
+    if(colour==='sky'||colour==='aqua'||colour==='plum'||colour==='slate')return incheonPillar(c,e,colour)
     c.fillStyle=paint;c.fillRect(0,0,w,h)
     c.textAlign='center';c.textBaseline='middle'
     const head=black?128:190
@@ -231,15 +307,22 @@ export function exitPole(b:Batch,e:Exit,s:Site,colour:keyof typeof kits,key:stri
     // A plain front view of a train.
     c.fillStyle='#26272a';c.fillRect(36,24,56,60);c.fillRect(30,94,68,7)
     c.fillStyle=cap;c.fillRect(44,36,40,20);c.fillRect(44,67,9,8);c.fillRect(75,67,9,8)
-    if(black){text(e.exit,188,84,'#f0b51e');text('EXIT',252,25,'#f0eee8')}
+    if(colour==='amber')text(e.exit,196,84,'#f3efe6')
+    else if(black){text(e.exit,188,84,'#f0b51e');text('EXIT',252,25,'#f0eee8')}
     else text(e.exit,146,72,'#26272a')
-    const name=Array.from(e.station),top=black?320:222,room=(black?330:300),pitch=Math.min(74,room/name.length)
+    const name=Array.from(e.station),top=colour==='amber'?282:black?320:222,room=black?330:300,pitch=Math.min(74,room/name.length)
     name.forEach((t,i)=>text(t,top+pitch*(i+.5),Math.min(64,pitch*.92),'#f5f4ee'))
     text(e.en,top+pitch*name.length+30,20,'#f5f4ee')
   }))
   b.ownSign(key)
+  if(arms.has(e.station+'/'+e.exit))armSign(b,e,s,Math.sign(u)||1,key+' arm')
   const y=s.ground(u,v)
-  if(black){
+  if(colour==='amber'){
+    // Pale stone up to the printed half, taller than the roofs (19302, 27257).
+    s.box('base',u,y+1.12,v,.44,2.24,.44,solid)
+    s.box(key,u,y+3.4,v,.455,2.4,.455,0xffffff)
+    s.box('rubber',u,y+4.62,v,.47,.05,.47,0x4b4640)
+  }else if(black){
     s.box('rubber',u,y+1.86,v,.44,3.72,.44,solid)
     s.box(key,u,y+1.9,v,.455,3.6,.455,0xffffff)
     s.box('rubber',u,y+3.73,v,.47,.06,.47,solid)
