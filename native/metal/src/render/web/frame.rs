@@ -5,6 +5,7 @@ use super::{
     native::NATIVE,
     scene::{Renderer, Stats},
     scn::{self, Background, Camera, Light, Pass, PassTarget, Shadow, ShadowCamera},
+    texture::Pixels,
 };
 use glam::{DMat4, DVec3};
 use seoul_port::{
@@ -47,8 +48,10 @@ pub struct Frame<'a> {
 
 // 이 번호들은 장면이 바뀌어도 같다. 모델의 자료는 이보다 뒤의 번호를 받는다.
 pub(super) const HALL: u32 = NATIVE;
-const DAY: u32 = NATIVE + 1;
+pub(super) const DAY: u32 = NATIVE + 1;
 const DARK: u32 = NATIVE + 2;
+/// 배경이 되는 하늘. 보이는 쪽만 큐브로 둔다.
+pub(super) const SKIES: [u32; 2] = [DAY, DARK];
 const CUBE: u32 = NATIVE + 3;
 const STATION: u32 = NATIVE + 4;
 const BLEND: u32 = NATIVE + 5;
@@ -71,6 +74,15 @@ const CLOUDS: Mat = mat("weather-clouds");
 const FIELD: Mat = mat("weather-field");
 const BEADS: Mat = mat("weather-beads");
 
+/// 큐브에서 평면 텍스처로 바꾸는 중인 하늘.
+pub(super) struct Fold {
+    pub id: u32,
+    pub pixels: Pixels,
+    pub texture: wgpu::Texture,
+    /// 지금까지 올린 줄.
+    pub rows: u32,
+}
+
 /// 프레임 사이에 남는 상태.
 #[derive(Default)]
 pub struct Memory {
@@ -80,6 +92,9 @@ pub struct Memory {
     mixed: Option<(f64, f64)>,
     /// 나눠 거르는 중인 역 환경맵과 그 원본 타깃.
     pub(super) waiting: Option<(u32, u32)>,
+    /// 마지막으로 보인 하늘.
+    pub(super) sky: Option<u32>,
+    pub(super) folding: Option<Fold>,
     weather: Option<ModelId>,
 }
 

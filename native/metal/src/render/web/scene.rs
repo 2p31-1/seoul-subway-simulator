@@ -3,7 +3,7 @@ use super::{
     canvas::Canvases,
     environment::{Filtered, Filters, Sifting},
     film::{Film, HDR},
-    frame::{HALL, Memory},
+    frame::{DAY, Fold, HALL, Memory, SKIES},
     glsl::Dimension,
     gpu::{DEPTH, Feed, Gpu, Input, Map, Object, State, Values, floats, write},
     material::{Material, Side},
@@ -1164,12 +1164,11 @@ impl Renderer {
             channel: 0,
             matrix: [1., 0., 0., 0., 1., 0., 0., 0., 1.],
         };
-        let look = Look::from(&record);
         let size = (pixels.width, pixels.height, pixels.half);
-        let made = texture::upload(&self.gpu.device, &self.gpu.queue, &mut self.mipper, size, &pixels.data, &look);
+        let made = texture::upload(&self.gpu.device, &self.gpu.queue, &mut self.mipper, size, &pixels.data, &Look::PANORAMA);
         let shown = Texture {
             view: made.create_view(&Default::default()),
-            sampler: texture::sampler(&self.gpu.device, &look),
+            sampler: texture::sampler(&self.gpu.device, &Look::PANORAMA),
             channel: 0,
             matrix: record.matrix,
         };
@@ -1848,19 +1847,8 @@ impl Renderer {
             self.receive_photos(true);
         }
         for (pixels, ready) in self.panoramas.values_mut().filter(|p| p.1.is_none()) {
-            let look = Look {
-                srgb: false,
-                wrap: [g::AddressMode::ClampToEdge; 2],
-                mag: g::FilterMode::Linear,
-                min: g::FilterMode::Linear,
-                mip: None,
-                anisotropy: 1,
-                flip_y: true,
-                mipmaps: false,
-                premultiply: false,
-            };
             let size = (pixels.width, pixels.height, pixels.half);
-            let source = texture::upload(&self.gpu.device, &self.gpu.queue, &mut self.mipper, size, &pixels.data, &look);
+            let source = texture::upload(&self.gpu.device, &self.gpu.queue, &mut self.mipper, size, &pixels.data, &Look::PANORAMA);
             let view = source.create_view(&Default::default());
             *ready = Some(self.filters.panorama(&mut self.gpu, encoder, &view, pixels.width));
         }
@@ -1869,23 +1857,24 @@ impl Renderer {
         for id in skies {
             self.environment(encoder, id);
         }
-        // 낮과 밤의 하늘도 만들어 두고, 다 쓴 화소는 놓는다.
+        // 다 쓴 화소는 놓는다. 승강장의 파노라마는 반사에만 쓰여 평면 텍스처도 필요 없다.
         let photos: Vec<u32> = self.pixels.iter().filter(|(id, p)| **id >= NATIVE && p.half).map(|(id, _)| *id).collect();
         for id in photos {
-            // 승강장의 파노라마는 반사에만 쓰이고 배경이 되지 않는다.
-            let shown = id != HALL;
-            if shown {
-                self.sky(encoder, id);
-            }
-            let probed = self.probes.get(&id).is_none_or(|_| self.environments.contains_key(&id));
-            if probed && (!shown || self.skies.contains_key(&id)) {
+            if self.probes.get(&id).is_none_or(|_| self.environments.contains_key(&id)) {
                 self.pixels.remove(&id);
-                // 배경은 큐브만 읽는다. 큐브로 옮긴 평면 텍스처도 놓는다.
-                let blank = self.blank_view();
-                if let Some(t) = self.textures.get_mut(&id) {
-                    t.view = blank;
+                if id == HALL {
+                    self.drop_flat(id);
                 }
             }
+        }
+        // 땅속에서 시작하면 낮으로 보고 만들어 둔다. 셰이더도 함께 준비된다.
+        if self.textures.contains_key(&DAY) && !SKIES.iter().any(|id| self.skies.contains_key(id)) {
+            let main = self.passes.last().and_then(|p| p.background.as_ref());
+            let shown = match main {
+                Some(Background::Texture { texture }) => *texture,
+                _ => DAY,
+            };
+            self.sky(encoder, shown);
         }
         if before != (self.environments.len(), self.skies.len()) {
             self.gpu.turn(encoder);
@@ -1943,19 +1932,8 @@ impl Renderer {
                     }
                     let pixels = self.pixels.get(&image)?;
                     let width = pixels.width;
-                    let look = Look {
-                        srgb: false,
-                        wrap: [g::AddressMode::ClampToEdge; 2],
-                        mag: g::FilterMode::Linear,
-                        min: g::FilterMode::Linear,
-                        mip: None,
-                        anisotropy: 1,
-                        flip_y: true,
-                        mipmaps: false,
-                        premultiply: false,
-                    };
                     let size = (width, pixels.height, pixels.half);
-                    let source = texture::upload(&self.gpu.device, &self.gpu.queue, &mut self.mipper, size, &pixels.data, &look);
+                    let source = texture::upload(&self.gpu.device, &self.gpu.queue, &mut self.mipper, size, &pixels.data, &Look::PANORAMA);
                     let view = source.create_view(&Default::default());
                     self.filters.panorama(&mut self.gpu, encoder, &view, width)
                 }
@@ -2211,15 +2189,60 @@ impl Renderer {
     }
 
     fn sky(&mut self, encoder: &mut g::CommandEncoder, id: u32) -> Option<()> {
-        if self.skies.contains_key(&id) {
-            return Some(());
+        if !self.skies.contains_key(&id) {
+            let view = self.textures.get(&id)?.view.clone();
+            if view == self.blank.flat {
+                return None;
+            }
+            let height = view.texture().height();
+            let cube = self.filters.sky(&mut self.gpu, encoder, &view, height);
+            self.skies.insert(id, cube);
+            if id >= NATIVE {
+                self.drop_flat(id);
+            }
         }
-        let image = self.samplers.get(&id)?.image?;
-        let height = self.pixels.get(&image)?.height;
-        let view = self.textures.get(&id)?.view.clone();
-        let cube = self.filters.sky(&mut self.gpu, encoder, &view, height);
-        self.skies.insert(id, cube);
+        if SKIES.contains(&id) && self.memory.sky != Some(id) {
+            self.memory.sky = Some(id);
+            // 큐브 하나가 50 MB라 보이는 하늘만 큐브로 둔다. 다른 하늘은 다시 푼 평면 텍스처가
+            // 올 때까지 큐브를 쥐고 있으므로, 곧바로 되돌아가도 기다리지 않는다.
+            for other in SKIES {
+                if other != id && self.skies.contains_key(&other) {
+                    self.fold_panorama(other);
+                }
+            }
+        }
         Some(())
+    }
+
+    /// 하늘의 평면 텍스처를 놓는다. 배경은 큐브만, 반사는 거른 환경맵만 읽는다.
+    fn drop_flat(&mut self, id: u32) {
+        let blank = self.blank_view();
+        if let Some(t) = self.textures.get_mut(&id) {
+            t.view = blank;
+        }
+    }
+
+    /// 보이지 않는 하늘의 큐브를 다시 푼 평면 텍스처로 바꾸기 시작한다.
+    pub(super) fn fold(&mut self, id: u32, pixels: texture::Pixels) {
+        if self.memory.sky != Some(id) && self.skies.contains_key(&id) {
+            let size = (pixels.width, pixels.height, pixels.half);
+            let texture = texture::empty(&self.gpu.device, size, &Look::PANORAMA);
+            self.memory.folding = Some(Fold { id, pixels, texture, rows: 0 });
+        }
+    }
+
+    /// 한 프레임의 몫만 올린다. 16 MB를 한 번에 올리면 화면이 멈춘다. 그사이 다시 보이면 그만둔다.
+    fn fold_on(&mut self) {
+        let Some(mut f) = self.memory.folding.take().filter(|f| self.memory.sky != Some(f.id)) else {
+            return;
+        };
+        f.rows += texture::write_rows(&self.gpu.queue, &f.texture, &f.pixels, f.rows, 32);
+        if f.rows < f.pixels.height {
+            self.memory.folding = Some(f);
+        } else if let Some(t) = self.textures.get_mut(&f.id) {
+            t.view = f.texture.create_view(&Default::default());
+            self.skies.remove(&f.id);
+        }
     }
 
     /// `WebGLBackground`의 상자. 장면보다 먼저, 깊이 없이 그린다.
@@ -2313,6 +2336,7 @@ impl Renderer {
         }
         self.sync_surfaces();
         self.receive_photos(false);
+        self.fold_on();
         let mut encoder = self.gpu.device.create_command_encoder(&Default::default());
         if self.patient {
             self.prepare_skies(&mut encoder);
