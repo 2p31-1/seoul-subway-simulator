@@ -815,7 +815,7 @@ export class Station {
           pole(f+h/2,h,.023,st.stop.code==='536'?'base':'steel',detail.base??this.survey.base??0x505962)
           if(clad){
             // Enamelled panels meet at open joints. Tiles run to the ceiling.
-            if(clad!=='tile'&&clad!=='brick'&&clad!=='marble')for(let j=1;j<4;j++)pole(f+height*j/4,.012,.003,'base',0x77767a)
+            if(clad!=='tile'&&clad!=='brick'&&clad!=='marble')for(let j=1;j<4;j++)pole(f+height*j/4,.012,.003,'steel',0x77767a)
             if(detail.band??this.survey.band)pole(f+(finish?.bandHeight??2.36),.2,.006,'paint',(detail.band??this.survey.band)!)
             if(this.form?.band)pole(f+2.56,.2,.006,'paint',this.form.band)
             if(finish?.hoops)for(const h of [1.35,2.35])pole(f+h,.12,.004,'steel',0xb4b7b8)
@@ -1252,7 +1252,7 @@ export class Station {
       if(this.customAprons||c.line.code==='Kk'||c.line.code==='K1'&&st.stop.code==='142')continue
       const marker=side*(edge+.36)
       for(const x of this.stacked?[marker]:[marker,gap-marker]){
-        b.pole('base',d+dir*.5,x,floor+1.32,.054,2.62,0x777875)
+        b.pole('paint',d+dir*.5,x,floor+1.32,.054,2.62,0x777875)
         for(let j=0;j<5;j++)b.pole('paint',d+dir*.5,x,floor+.5+j*.34,.061,.16,0xffb535)
       }
     }
