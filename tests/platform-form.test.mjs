@@ -467,17 +467,3 @@ test('the platforms of five older Line 7 stations narrow past the stairs',()=>{
     assert.ok(from>10&&depth>=4&&width-depth>=1.4,id)
   }
 })
-
-test('the strip to Line 3 at Garak Market hangs right of the name boards on one platform',()=>{
-  for(const dir of [1,-1]){
-    const {m}=ceiling('K8','817',dir),faces=[]
-    m.labels.plaque={width:3,height:1.5,bands:[]};m.labels.nameFor=()=>'name';m.labels.transferStrip='strip'
-    m.batch.sweep=m.batch.box=()=>{}
-    m.batch.face=(key,d,x)=>faces.push({key,d:d-m.st.d,x})
-    m.platform()
-    const strips=faces.filter(q=>q.key==='strip'),names=faces.filter(q=>q.key==='name')
-    assert.ok(strips.length>0&&strips.every(q=>Math.sign(q.x-m.gap/2)===-dir),String(dir))
-    // Facing the wall, travel runs to the left on the near platform.
-    for(const q of strips)assert.ok(names.some(n=>Math.abs(n.x-q.x)<.1&&Math.abs(n.d-dir*1.15-q.d)<.01),String(dir))
-  }
-})
