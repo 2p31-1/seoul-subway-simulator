@@ -1836,6 +1836,10 @@ impl Interface {
         let lists = self.tree.nodes.iter().skip(from).filter(|n| n.style.overflow == Overflow::Scroll);
         lists.filter(|n| n.scroll_range(self.tree.grid) > 1.).map(|n| n.scroll).collect()
     }
+    /// The trip which the start screen offers to go on with, for comparisons.
+    pub fn offered(&self) -> Option<&str> {
+        self.saved.as_ref().filter(|_| !self.waiting).map(|s| s.place.as_str())
+    }
     /// The name of the open sheet, for comparisons.
     pub fn sheet_name(&self) -> &'static str {
         match self.open {
