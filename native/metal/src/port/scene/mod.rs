@@ -42,7 +42,6 @@ pub mod gayang;
 pub mod geometry;
 pub mod geumjeong;
 pub mod gimpo_transfer;
-pub mod glide;
 pub mod arex_road;
 pub mod goldline_tunnel;
 pub mod guideway;

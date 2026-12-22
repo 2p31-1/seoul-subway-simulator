@@ -147,9 +147,29 @@ export function lineNineArch(c:Course,d:number){
   return pair>=917&&pair<920||pair>=925&&pair<930||!!boreAt(c,d)?.partition
 }
 
+// Cab footage of Lines 3 and 4 shows the row of piers give way to one wide
+// vault on two drives. Metres run from the first station's marker toward the
+// second. They are read off the running time, not surveyed.
+const drives:Record<string,[string,string,number,number][]>={
+  K3:[['348','349',420,1130]],K4:[['417','418',118,1165]]
+}
+const citySpans=new WeakMap<Course,[number,number][]>()
+export function cityVaults(c:Course){
+  let list=citySpans.get(c)
+  if(list)return list
+  list=[]
+  for(const [from,to,near,far] of drives[c.line.code]??[]){
+    const s=c.stations.find(v=>v.stop.code===from),e=c.stations.find(v=>v.stop.code===to)
+    if(!s||!e)continue
+    const way=Math.sign(e.d-s.d),p=s.d+way*near,q=s.d+way*far
+    list.push([Math.min(p,q),Math.max(p,q)])
+  }
+  citySpans.set(c,list)
+  return list
+}
 /** Both roads under one vault, on any Korean line. */
 export function sharedArch(c:Course,d:number){
-  return c.line.code.startsWith('K9')?lineNineArch(c,d):boreForm(c,d)==='arch'||inTwinBore(c,d)
+  return c.line.code.startsWith('K9')?lineNineArch(c,d):boreForm(c,d)==='arch'||inTwinBore(c,d)||cityVaults(c).some(([a,z])=>d>=a&&d<z)
 }
 // Sillim Line cab footage shows one horseshoe vault for both roads, with a
 // railed walkway between them. Boxes with a row of piers remain at the

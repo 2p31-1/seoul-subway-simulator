@@ -152,6 +152,7 @@ test('the wall of Songpa steps forward past the stairs, with its boards, seats a
     b.sweep=(key,a,z,p)=>{if(key==='wall-upright')walls.push({a:a-st.d,z:z-st.d,x:p[0][0]})}
     b.quad=(key,...p)=>steps.push([key,p])
     b.pole=(key,d,x)=>{if(key.startsWith('post'))posts.push({d:d-st.d,x})}
+    b.place=(shape,key,d,x)=>b.pole(key,d,x)
     m.platform();m.furniture()
     const at=(d,left)=>walls.filter(w=>w.a<=d&&w.z>=d&&w.x<gapAt(course,st.d)/2===left).map(w=>w.x)
     assert.deepEqual(at(0,true).map(x=>+(near-x).toFixed(3)),[width])

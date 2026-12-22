@@ -127,7 +127,7 @@ const tone=['#eeeeec','#e6e6e4','#ebebe9','#e3e3e1']
 /** Materials drawn by finishMaterials(). */
 /** Multiplies the yellow tactile sheets. Matched to platform photographs by eye. */
 export const tactileTint=0xf0cc9c
-export const finishKeys:readonly string[]=['paving','paving-gloss','paving-open','wall-square','wall-mosaic','wall-brick','wall-course','wall-upright','wall-wide','wall-clay','post-clay','wall-herringbone','wall-panel','wall-ribbed','wall-marble','wall-granite','wall-speckle','wall-board','ceiling-panel','ceiling-board','post-tile','post-tile-flat','post-small','post-brick','post-marble','post-stone','post-reed','locker','ui-exit','ui-way','door-studs','roof-deck','canopy-lamp','wave-tile']
+export const finishKeys:readonly string[]=['paving','paving-gloss','paving-open','wall-square','wall-mosaic','wall-brick','wall-course','wall-upright','wall-wide','wall-clay','post-clay','wall-herringbone','wall-panel','wall-ribbed','wall-marble','wall-granite','wall-speckle','wall-board','ceiling-panel','ceiling-board','ceiling-boss','post-tile','post-tile-flat','post-small','post-brick','post-marble','post-stone','post-reed','locker','ui-exit','ui-way','door-studs','roof-deck','canopy-lamp','gate-arm','glint','wave-tile']
 // Line 1 surface platforms whose stone keeps its polish under a wide roof:
 // Deokgye (#24516), Yangju (#30097), Nogyang (#20624), Ganeung (#20501),
 // Uijeongbu (#19352), Seokgye (#268), Yongsan (#19178), Yeokgok (#503),
@@ -145,6 +145,20 @@ export function finishMaterials(kit:Surfaces){
   deck.wrapS=deck.wrapT=T.RepeatWrapping
   // Tubes under an open roof. World switches them off by day.
   kit.set('canopy-lamp',new T.MeshBasicMaterial({color:new T.Color(3.6,3.56,3.39)}))
+  // The mirror image of one tube in polished stone: a bright core that
+  // breaks up towards both ends, and a wide faint glow.
+  const glint=kit.keep(canvasMap(64,128,(c,w,h)=>{
+    for(let y=0;y<h;y++){
+      const v=Math.min(1,Math.min(y,h-1-y)/(h*.2)),fade=v*v*(3-2*v)
+      const row=c.createLinearGradient(0,0,w,0)
+      for(const [at,k] of [[0,0],[.25,.1],[.38,.3],[.46,.95],[.54,.95],[.62,.3],[.75,.1],[1,0]])
+        row.addColorStop(at,'rgba(255,255,255,'+(k*fade).toFixed(3)+')')
+      c.fillStyle=row;c.fillRect(0,y,w,1)
+    }
+  }))
+  kit.set('glint',new T.MeshBasicMaterial({map:glint,transparent:true,opacity:.34,depthWrite:false,blending:T.AdditiveBlending}))
+  // Arms and flaps of the fare gates. People walk through them.
+  kit.set('gate-arm',new T.MeshStandardMaterial({roughness:.3,metalness:.15}))
   kit.set('roof-deck',new T.MeshStandardMaterial({map:deck,roughness:.6,metalness:.1}))
   // Lacquered boards of a platform ceiling, 0.3 m wide with an open joint.
   const boards=kit.keep(canvasMap(64,256,(c,w)=>{
@@ -154,6 +168,18 @@ export function finishMaterials(kit:Surfaces){
   }))
   boards.wrapS=boards.wrapT=T.RepeatWrapping
   kit.set('ceiling-board',new T.MeshStandardMaterial({map:boards,roughness:.34,metalness:.08}))
+  // Pressed ceiling panel with one shallow round boss, lit from the doors.
+  const boss=kit.keep(canvasMap(128,128,(c,w,h)=>{
+    c.fillStyle='#8d8b88';c.fillRect(0,0,w,h)
+    c.fillStyle='#e4e3e0';c.fillRect(1.5,1.5,w-3,h-3)
+    for(const [r,from,to] of [[54,'#fbfbfa','#b9b7b3'],[46,'#cbc9c5','#f4f3f1']] as const){
+      const g=c.createLinearGradient(w/2-r,0,w/2+r,0)
+      g.addColorStop(0,from);g.addColorStop(1,to)
+      c.fillStyle=g;c.beginPath();c.arc(w/2,h/2,r,0,Math.PI*2);c.fill()
+    }
+  }))
+  boss.wrapS=boss.wrapT=T.RepeatWrapping
+  kit.set('ceiling-boss',new T.MeshStandardMaterial({map:boss,roughness:.42}))
   // 16 stones on 512 px. Polished granite and terrazzo keep a fine speckle.
   const paving=kit.keep(canvasMap(512,512,(c,w,h)=>{
     c.fillStyle='#8f8d89';c.fillRect(0,0,w,h)
@@ -350,6 +376,7 @@ export function finishMaterials(kit:Surfaces){
   kit.set('post-tile-flat',new T.MeshStandardMaterial({map:post,roughness:.31,metalness:.02}))
   // Dongnimmun and Seoul Station: small square tiles.
   const small=kit.keep(post.clone())
+  // 0.12 m high on a post that ends at the low ceiling.
   small.repeat.set(8.25,7)
   kit.set('post-small',new T.MeshStandardMaterial({map:small,roughness:.28,metalness:.02}))
   // Uncoloured warning studs, tinted where they are laid.
@@ -438,7 +465,7 @@ export function wallLight(route:string,top:number):[number,number][]{
   return /^K[56]/.test(route)?[[-.36,.3],[.86,.8],[1.36,1.12],[2.7,1.4],[top,.8]]:[[-.36,.19],[.86,.52],[1.36,.83],[2.7,1.19],[top,.53]]
 }
 /** Physical length of one texture repeat, in metres. */
-export const finishPitch={paving:1.6,'wall-square':.8,'wall-mosaic':.4,'wall-brick':.4,'wall-course':.4,'wall-upright':.4,'wall-wide':.6,'wall-clay':1.2,'wall-herringbone':.58,'wall-panel':1.2,'wall-ribbed':.48,'wall-marble':2.4,'wall-granite':1.6,'wall-speckle':1.2,'wall-board':.9,'ceiling-panel':1.2,'ceiling-board':1.2} as const
+export const finishPitch={paving:1.6,'wall-square':.8,'wall-mosaic':.4,'wall-brick':.4,'wall-course':.4,'wall-upright':.4,'wall-wide':.6,'wall-clay':1.2,'wall-herringbone':.58,'wall-panel':1.2,'wall-ribbed':.48,'wall-marble':2.4,'wall-granite':1.6,'wall-speckle':1.2,'wall-board':.9,'ceiling-panel':1.2,'ceiling-board':1.2,'ceiling-boss':.75} as const
 
 /** Moulded plastic seats fixed to a ledge along the wall. Photographs of
  * Muakjae, Apgujeong, Sinsa, Yangjae and Ichon with the screen doors in place.
@@ -516,6 +543,9 @@ export function doorFinish(route:string,id:string):DoorFinish|undefined{
   if(route==='K3'&&id==='330')return {head:0x6b7274,frame:0x43464a,glass:0x8b9698}
   // Jongno 3-ga, photographs of 2023: light aluminium frames.
   if(route==='K3'&&id==='329')return {...dark,frame:0xc9c8c2}
+  // Yangjae has cream frames and Dogok grey ones, both with dark glass.
+  if(route==='K3'&&id==='342')return {...dark,frame:0xc4bca9}
+  if(route==='K3'&&id==='344')return {...dark,frame:0x8d9092}
   if(/^K[34]/.test(route))return dark
   if(route==='Kl')return lime
   if(route==='Kc')return smoked

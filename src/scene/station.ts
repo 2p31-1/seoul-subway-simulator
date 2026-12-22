@@ -2,7 +2,8 @@ import {stoneCore,stoneCoreAt} from './stations/stone-core.ts'
 import {idleEdge,idleOuter,middlePair} from './stations/idle-edge.ts'
 import {forestBay,platformDetails,type PlatformDetails} from './platform-details.ts'
 import {stationSurvey,type Survey} from './station-survey.ts'
-import {fretKey,twinSeats,octagonBench,plasticSeats,ringSeats,slabSeats,spiralKeys,stoneColumn,stoneRadius} from './stations/plastic-seats.ts'
+import {stairSides} from './stations/stair-sides.ts'
+import {fretKey,twinSeats,octagonBench,plasticSeats,ringSeats,slabSeats,wallSeat,spiralKeys,stoneColumn,stoneRadius} from './stations/plastic-seats.ts'
 import {stationKey} from './stations/ansan-line.ts'
 import {floorPattern,layFloor} from './stations/line-floors.ts'
 import {paintWall,wallPattern} from './stations/wall-patterns.ts'
@@ -52,6 +53,7 @@ import {vendors} from './stations/canopies.ts'
 import {expressFence,gyeonginAprons,gyeonginBed} from './gyeongin-station.ts'
 import {sindorimAprons} from './sindorim.ts'
 import {yongsanAprons} from './han.ts'
+import {buildHall,buildShaft,buried,flight,planHall,type Dress,type Hall} from './concourse.ts'
 
 const themes:Record<string,[number,number,number,number]>={
  // tile, trim, lower dado, ceiling
@@ -141,6 +143,11 @@ export class Station {
   private readonly seed:number
   private boards:readonly string[]=[]
   private readonly group:T.Group
+  /** Ticket hall over the platform, and the batches that show it or, from
+   * the platform, only the lining of its stairs. */
+  private readonly hall?:Hall
+  private shaft?:Batch
+  private upstairs?:Batch
   private last=0
   private jobs:(()=>void)[]=[]
   constructor(c:Course,kit:Surfaces,st:Platform,net:Network,scene:T.Scene,renderer?:T.WebGLRenderer){
@@ -238,6 +245,11 @@ export class Station {
       this.farWall=st.side>0?edge:2.48
     }
     if(this.loop){this.wall=this.loop.wall;this.farWall=this.loop.farWall}
+    if(this.finish&&!this.outdoor&&!this.stacked&&!this.nine&&!this.gayang&&!this.customAprons&&!this.gangnam&&!this.fit&&!this.loop&&!this.mixed&&!this.openStairs&&c.line.code!=='Kl'&&
+      (!st.siding||st.siding==='through')&&st.half>28&&!konkuk(c,st)&&!['709','142','728'].includes(st.stop.code)){
+      const {floor,y,wall,farWall,stairAxis:low,stairWidth:width}=this
+      this.hall=planHall(st,floor,y,wall,farWall,(st.side>0?[low]:[low,wall+farWall-low]).map(x=>flight(st.d-9.5,x,width,y-floor)))
+    }
     const structure=new PlatformBatch(c,kit,'Station / '+st.stop.name)
     this.batch=structure
     this.slideA=new Batch(c,kit,'Screen doors A');this.slideB=new Batch(c,kit,'Screen doors B')
@@ -288,13 +300,47 @@ export class Station {
     })
     if(st.absent)this.jobs=[]
     this.jobs.push(()=>structure.registerExits(st,this.gap,this.aprons))
+    if(this.hall)this.jobs.push(()=>{
+      const {wall,ceiling}=this.dress(),shaft=this.shaft=new Batch(c,kit,'Stair lining')
+      buildShaft(shaft,this.hall!,wall,this.finish!,ceiling)
+      this.group.add(shaft.finish().group)
+    })
     for(const b of [this.batch,this.slideA,this.slideB,this.steps])
       this.jobs.push(()=>this.group.add(b.finish().group))
     this.jobs.push(()=>scene.add(this.group))
     if(!renderer)this.prepare(true)
   }
   get pending(){return this.jobs.length>0}
-  get solid(){return [this.batch,this.slideA,this.slideB,this.steps]}
+  get solid(){
+    const inner=this.upstairs?.group.visible?this.upstairs:this.shaft
+    return [this.batch,this.slideA,this.slideB,this.steps,...inner?[inner]:[]]
+  }
+  /** Nothing is missing for somebody on foot here. */
+  furnished(ground:(x:number,z:number)=>number){
+    return !this.pending&&(!this.hall||!!this.upstairs?.group.visible||!buried(this.c,this.hall,ground))
+  }
+  /** Shows the ticket hall to somebody on foot nearby. True when that
+   * changed what there is to stand on. */
+  visit(near:boolean,ground:(x:number,z:number)=>number){
+    const {hall}=this
+    if(!hall||this.pending||near===!!this.upstairs?.group.visible)return false
+    if(near&&!buried(this.c,hall,ground))return false
+    if(near&&!this.upstairs){
+      const b=this.upstairs=new Batch(this.c,this.batch.kit,'Ticket hall')
+      buildHall(b,this.st,hall,this.dress(),this.labels)
+      this.group.add(b.finish().group)
+    }
+    this.upstairs!.group.visible=near
+    if(this.shaft)this.shaft.group.visible=!near
+    return true
+  }
+  private dress():Dress{
+    const {details:[near],survey,palette:[tiles,trim,,ceiling],finish}=this
+    const common=platformDetails(this.c.line.code,this.st.stop.code,0)
+    return {finish:finish!,wall:near.tile??survey.tile??tiles,line:trim,
+      post:near.postColor??survey.postColor??tiles,floor:near.floor??survey.floor??0xffffff,
+      ceiling:common.ceiling??survey.ceiling??ceiling,round:near.round??survey.round??finish!.round??false}
+  }
   prepare(immediate=false){
     do{this.jobs.shift()?.()}while(immediate&&this.jobs.length)
   }
@@ -424,7 +470,7 @@ export class Station {
           b.box('rubber',d,x-s*.13,f+.012,.18,.012,.055,0x292f31)
         }
       }
-      if(!this.nine&&!this.fit&&!this.gayang&&!dangsan&&!geumjeong&&!detail.forest&&!oneGuide(this.c.line.code,st.stop.code)&&!look&&!pads&&!(this.outdoor&&this.c.line.code.startsWith('K1'))&&(this.outdoor&&!this.padded||this.finish?.guide!==false)&&(left===wall||right===farWall)){
+      if(!this.nine&&!this.fit&&!this.gayang&&!dangsan&&!geumjeong&&!detail.forest&&!oneGuide(this.c.line.code,st.stop.code)&&!look&&!pads&&!(this.outdoor&&this.c.line.code.startsWith('K1'))&&(this.outdoor&&!this.padded&&!/^K[34]$/.test(this.c.line.code)||this.finish?.guide!==false)&&(left===wall||right===farWall)){
         const x=left===wall?left+1.45:right-1.45
         // Older stations keep their pale guiding slabs instead of yellow ones.
         if(detail.guide===undefined){
@@ -801,8 +847,8 @@ export class Station {
       const extra=sidingAt(this.c,st.d),plain=loopRail(this.c.line.code,st.stop.code,this.c.dir)
       // The loops at Songdo have a plain railing, see suin.ts.
       if(this.c.line.code!=='Kd'||st.stop.code!=='K267'){
-        if(rail){idle(extra+edge,1,rail);idle(gap-extra-edge,-1,rail)}
-        else if(idleOuter(this.c.line.code,st))for(const [x,s] of [[extra+edge,1],[gap-extra-edge,-1]])idleEdge(b,positions,x,s,f,width,this.a,this.z)
+        if(idleOuter(this.c.line.code,st))for(const [x,s] of [[extra+edge,1],[gap-extra-edge,-1]])idleEdge(b,positions,x,s,f,width,this.a,this.z)
+        else if(rail){idle(extra+edge,1,rail);idle(gap-extra-edge,-1,rail)}
         else{
           if(plain[0])passingRails(b,extra+edge,1,this.a,this.z,f);else pattern(extra+edge,1,false)
           if(plain[1])passingRails(b,gap-extra-edge,-1,this.a,this.z,f);else pattern(gap-extra-edge,-1,false)
@@ -1010,8 +1056,10 @@ export class Station {
         const signX=x+delta*(radius+.025)
         const sheet=this.labels.column
         if(round&&finish&&radius>.4&&this.labels.header&&(!sheet||sheet.bend)){
-          // Large sheets follow the curve of the wide Seoul columns.
-          const r=radius+.008,height=r*wrapAngle*(sheet?sheet.py/sheet.px:4/3)
+          // Large sheets follow the curve of the wide Seoul columns, in
+          // front of the corners of a flat strip up the shaft.
+          const clear=(plastic?.stripe??[]).map(([w],n)=>Math.hypot(radius+.003+n*.003,w/2)+.006)
+          const r=Math.max(radius+.008,...clear),height=r*wrapAngle*(sheet?sheet.py/sheet.px:4/3)
           b.wrap('steel',d,x,f+1.62,r-.003,height+.03,delta*HALF,0x8d979b)
           b.wrap(x===line?this.labels.pole:this.labels.farPole,d,x,f+1.62,r,height,delta*HALF)
         }else if(this.labels.header){
@@ -1044,7 +1092,13 @@ export class Station {
       uiStairs(b,stairs,this.wall,this.floor,this.y)
       uiHydrant(b,st.d+2.15,this.wall,this.floor)
     }
-    else this.stairs(stairs,this.stairAxis)
+    else{
+      const top=this.form?.ceiling?Math.min(y,f+this.form.height+.03):y
+      for(const x of this.hall?.flights.map(f=>f.x)??[this.stairAxis]){
+        this.stairs(stairs,x)
+        stairSides(b,this.c.line.code,st.stop.code,stairs,x,f,y,top,s>0)
+      }
+    }
     this.machines()
     if(divider!==undefined){
       const p=this.labels.plaque
@@ -1143,10 +1197,11 @@ export class Station {
   }
   private stairs(d:number,x:number){
     const {batch:b,floor:f,y}=this
-    const count=Math.ceil((y-f)/.157)
+    const low=Math.ceil((y-f)/.157),count=this.hall?.flights[0].count??low
     const width=this.stairWidth,open=this.openStairs
     // The board hangs under the ceiling at the foot of the stairs.
     const top=this.form?.ceiling?Math.min(y,f+this.form.height+.33):y
+    const head=this.hall?f+count*.157:y
     for(let j=0;j<count;j++){
       const h=(j+1)*.157
       b.box('base',d+j*.292,x,f+h/2,width,h,.294,0xaaa49c)
@@ -1174,9 +1229,9 @@ export class Station {
           b.sweep('base',mid-l,mid+l,[[face+o*.006,f],[face+o*.006,f+.12]],0x2a2829)
         }
       }
-      b.rod('steel',b.coord(d,xx-inset,f+.82),b.coord(d+count*.292,xx-inset,y+.82),.038,0xddd5c8)
-      if(open)b.rod('steel',b.coord(d,xx,f+.5),b.coord(d+count*.292,xx,y+.5),.02,0xc4c6c4)
-      else b.rod('strip',b.coord(d,xx-o*.059,f+.39),b.coord(d+count*.292,xx-o*.059,y+.39),.018,0xffe7ad)
+      b.rod('steel',b.coord(d,xx-inset,f+.82),b.coord(d+count*.292,xx-inset,head+.82),.038,0xddd5c8)
+      if(open)b.rod('steel',b.coord(d,xx,f+.5),b.coord(d+count*.292,xx,head+.5),.02,0xc4c6c4)
+      else b.rod('strip',b.coord(d,xx-o*.059,f+.39),b.coord(d+count*.292,xx-o*.059,head+.39),.018,0xffe7ad)
     }
     const board=Math.min(width,2.14)
     b.box('rubber',d-.48,x,top-.7,board+.29,.56,.14,0x22252a)
@@ -1191,7 +1246,8 @@ export class Station {
       const back=(x>this.platformAxis?-1:1)*this.c.dir<0
       return bucketSeats(b,d,x,s,f,back&&this.finish.seatsBack||this.finish.seats,this.finish.ledge)
     }
-    const slab=slabSeats[stationKey(this.c.line.code,this.st.stop.code)]
+    const station=stationKey(this.c.line.code,this.st.stop.code),slab=slabSeats[station]
+    if(wallSeat(b,station,d,x,s,f))return
     if(slab!==undefined)return slabBench(b,d,x,f,slab)
     if((this.outdoor&&railwayOpen(this.c.line.code)||this.c.line.code==='Kc')&&!detail.benchSeatCount)return slabBench(b,d,x,f,detail.bench)
     if(this.finish?.slab)return slabBench(b,d,x,f,parseInt(this.finish.slab.slice(1),16))
@@ -1266,22 +1322,43 @@ export class Station {
     }
     if(!this.shibuya){
       const roofMin=open&&!st.siding?Math.max(wall,-4.6):wall-.24,roofMax=open&&!st.siding?Math.min(farWall,gap+4.6):farWall+.24
-      b.sweep('cement',a,z,[[roofMin,y+.24,.48],[(roofMin+roofMax)/2,y+.24,1],[roofMax,y+.24,.48]],ceiling,2.3)
+      // The stairs to the ticket hall go through the ceiling.
+      const well=this.hall?.well,holes=(this.hall?.flights??[]).map(({x,width})=>[x-width/2-.11,x+width/2+.11] as const)
+      const lengths=(l:number,r:number)=>well&&holes.some(h=>l<h[1]&&r>h[0])?[[a,well[0]],[well[1],z]]:[[a,z]]
+      const around=(l:number,r:number)=>{
+        const out:[number,number][]=[]
+        let from=l
+        for(const [u,v] of [...holes].sort((p,q)=>p[0]-q[0])){
+          if(v<=l||u>=r)continue
+          if(u>from)out.push([from,u])
+          from=v
+        }
+        if(r>from)out.push([from,r])
+        return out
+      }
+      const sheet=(fn:(u:number,v:number,l:number,r:number)=>void)=>{
+        if(!well)return fn(a,z,roofMin,roofMax)
+        fn(a,well[0],roofMin,roofMax);fn(well[1],z,roofMin,roofMax)
+        for(const [l,r] of around(roofMin,roofMax))fn(well[0],well[1],l,r)
+      }
+      sheet((u,v,l,r)=>b.sweep('cement',u,v,[[l,y+.24,.48],[(l+r)/2,y+.24,1],[r,y+.24,.48]],ceiling,2.3))
       // Keep the void between slats open. Cross rails complete the grid
       // only where the reference shows an egg-crate ceiling.
       const pitch=survey.mesh?.42:.21,form=this.form
       if(form?.ceiling)formCeiling(b,form,{a,z,f:this.floor,y,d:st.d,wall,farWall,gap,aprons:this.aprons,side:s,single:this.single,mixed:this.mixed,dir:this.c.dir,row:this.finish?.row===1,ceiling,
         walls:this.details.map((v,i)=>(this.finish&&wallPattern(this.c.line.code,st.stop.code,i?-this.c.dir:this.c.dir))?.tile??v.tile??survey.tile??this.palette[0]),
-        glow:this.finish?.ceiling??1,lights:survey.lights,columns:s>0?Math.max(.4,gap/2-this.edge-2.5):0,stairs:[st.d-9.5,...this.stairWell]})
+        glow:this.finish?.ceiling??1,lights:survey.lights,columns:s>0?Math.max(.4,gap/2-this.edge-2.5):0,stairs:[st.d-9.5,...this.stairWell],
+        openings:holes.length?{well:[st.d-9.8,well?.[1]??st.d-.1],spans:holes}:undefined})
       if(survey.mesh||survey.louver){
         for(let x=roofMin;x<roofMax;x+=pitch){
           const panel=this.details?.[x>this.platformAxis?1:0].ceiling??ceiling
           const right=Math.min(roofMax,x+(survey.mesh?.036:.065))
-          b.sweep('base',a,z,[[x,y+.19,.45],[x,y+.043],[right,y+.043],[right,y+.19,.45]],panel,1,4.2)
+          for(const [u,v] of lengths(x,right))b.sweep('base',u,v,[[x,y+.19,.45],[x,y+.043],[right,y+.043],[right,y+.19,.45]],panel,1,4.2)
         }
         if(survey.mesh)for(let d=a;d<z;d+=pitch)
-          b.box('base',d,(roofMin+roofMax)/2,y+.11,roofMax-roofMin,.14,.036,ceiling)
-      }else if(this.finish)b.sweep('ceiling-panel',a,z,[[roofMin,y+.043,this.finish.ceiling],[roofMax,y+.043,this.finish.ceiling]],ceiling,finishPitch['ceiling-panel'],4.2,undefined,undefined,false,undefined,this.origin(finishPitch['ceiling-panel']))
+          for(const [l,r] of well&&d>well[0]&&d<well[1]?around(roofMin,roofMax):[[roofMin,roofMax]])
+            b.box('base',d,(l+r)/2,y+.11,r-l,.14,.036,ceiling)
+      }else if(this.finish)sheet((u,v,l,r)=>b.sweep('ceiling-panel',u,v,[[l,y+.043,this.finish!.ceiling],[r,y+.043,this.finish!.ceiling]],ceiling,finishPitch['ceiling-panel'],4.2,undefined,undefined,false,undefined,this.origin(finishPitch['ceiling-panel'])))
       else{
         const div=ginza?1.44:kyobashi?1.16:this.luxury?.207:this.metal?.38:.56
         for(let x=roofMin;x<roofMax;x+=div){
@@ -1296,7 +1373,8 @@ export class Station {
       const beams=!this.finish||survey.mesh||survey.louver||
         [common,survey,...this.details??[]].some(p=>'beam' in p&&p.beam!==undefined)
       for(let d=a;d<z;d+=2.8){
-        if(beams)for(const [left,right,beam] of spans)b.box('steel',d,(left+right)/2,y-.037,right-left,.137,.082,beam)
+        if(beams)for(const [left,right,beam] of spans)
+          for(const [l,r] of well&&d>well[0]&&d<well[1]?around(left,right):[[left,right]])b.box('steel',d,(l+r)/2,y-.037,r-l,.137,.082,beam)
         if(ginza||kyobashi){
           for(const x of [e+.96,gap-e-.96]){
             b.box('paint',d,x,y-.205,2.12,.203,2.789,ginza?0xe5d8ba:0xf2e4d3)
@@ -1340,6 +1418,9 @@ export class Station {
       }
     }
     const firstLamp=st.d-Math.floor((st.half-1.4)/2.8)*2.8
+    const {hall}=this
+    const wellAt=(d:number,x:number)=>!!hall&&d>hall.well[0]-1.3&&d<hall.well[1]+1.3&&
+      hall.flights.some(f=>Math.abs(x-f.x)<f.width/2+.2)
     for(const x of xs){
       const detail=this.details?.[x>this.platformAxis?1:0]
       const lights=detail?.lights??survey.lights
@@ -1353,9 +1434,15 @@ export class Station {
         }
         continue
       }
+      if(this.finish&&this.aprons.some(p=>x>p.left+.3&&x<p.right-.3)){
+        const tube=!lights||lights==='line'
+        for(let d=firstLamp;d<z-1.16;d+=2.8)if(!wellAt(d,x))
+          b.face('glint',d,x,this.floor+.0225,tube?.62:lights==='cross'?1.5:1.05,tube?2.7:1.7,0,0xe8f0ff,-HALF)
+      }
       if(lights&&lights!=='line'){
         // Keep fixtures just below the structural cross beams.
         for(let d=firstLamp;d<z-1.16;d+=2.8){
+          if(wellAt(d,x))continue
           if(lights==='disc'){
             b.pole('steel',d,x,lightY+.084,.243,.15,0x767c80)
             b.pole('lamp',d,x,lightY,.214,.034,0xe8f0ff)
@@ -1374,8 +1461,9 @@ export class Station {
           s<0&&Math.abs(x-wall)<2.1?[st.d-10,st.d-3.2]:undefined)
         continue
       }
-      b.sweep('steel',a,z,[[x-.145,lightY-.035],[x-.145,lightY+.091],[x+.145,lightY+.091],[x+.145,lightY-.035]],0x7b8081)
+      for(const [u,v] of hall&&wellAt(hall.well[0],x)?[[a,hall.well[0]],[hall.well[1],z]]:[[a,z]])b.sweep('steel',u,v,[[x-.145,lightY-.035],[x-.145,lightY+.091],[x+.145,lightY+.091],[x+.145,lightY-.035]],0x7b8081)
       for(let d=firstLamp;d<z-1.16;d+=2.8){
+        if(wellAt(d,x))continue
         b.box('lamp',d,x,lightY,.182,.072,lights==='line'||ginza||tochomae?2.792:this.luxury?2.738:2.46,ginza||kyobashi?0xffebcf:this.luxury?0xffedc8:0xdbeaff)
         if(lights!=='line')b.box('base',d+1.25,x,lightY-.013,.207,.085,.017,0x52565a)
       }
@@ -1489,6 +1577,7 @@ export class Station {
   dispose(){
     this.jobs.length=0
     this.group.removeFromParent();this.labels.dispose()
+    this.shaft?.dispose();this.upstairs?.dispose()
     this.batch.dispose();this.slideA.dispose();this.slideB.dispose();this.steps.dispose()
   }
 }

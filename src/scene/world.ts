@@ -40,6 +40,7 @@ import {Flight,type FlightMode} from './flight.ts'
 import {Solids,type Shell} from './solids.ts'
 import {shells} from './shells.ts'
 import {Passages} from './passages.ts'
+import {stationHall} from './concourse.ts'
 import {RiverBus} from './riverbus.ts'
 import {Rivers} from './rivers.ts'
 
@@ -115,12 +116,13 @@ export class RailWorld {
     this.mode='free'
     this.core=-999
   }
+  private readonly under=(x:number,z:number)=>this.city.land?.ground(x,z)??NaN
   /** Everything within reach of a person's feet has been built. */
   private surrounded(){
     const d=this.flight.distance,c=this.course
     if(!this.loaded)return false
     if(d>=0&&d<c.length&&!this.track.has(Math.floor(d/len)))return false
-    for(const st of c.stations)if(Math.abs(st.d-d)<st.half+40&&this.stations.get(st.index)?.pending!==false)return false
+    for(const st of c.stations)if(Math.abs(st.d-d)<st.half+40&&!this.stations.get(st.index)?.furnished(this.under))return false
     return true
   }
   private *solid():Generator<Shell>{
@@ -565,6 +567,8 @@ export class RailWorld {
         if(budget||immediate){s.prepare(immediate);budget=false;this.works++}
       }
       if(!s.pending){
+        const near=this.flying&&this.mode!=='drone'&&!!this.city.land&&Math.abs(s.st.d-this.flight.distance)<s.st.half+60
+        if(s.visit(near,this.under))this.works++
         const active=this.sim.stopped?this.sim.current:this.sim.target
         s.update(s.st.index===this.sim.current.index?this.sim.doors:0,this.sim.elapsed,
           s.st.index===active.index?this.sim.position:Infinity)
@@ -769,7 +773,8 @@ export class RailWorld {
       const inStation=Math.abs(at.d-dist)<at.half
       const side=n%2===0?-1:1
       const x=inStation?(n%2===0?at.side*2.16:-at.side*1.18):side*(isTube(c,dist)?1.94:side>0?gapAt(c,dist)+1.93:1.94)
-      const pos=c.place(dist,x*c.layoutSign(dist),inStation?3.98:2.55)
+      const upper=inStation&&this.flying&&!airborne?stationHall(at)?.y??Infinity:Infinity
+      const pos=c.place(dist,x*c.layoutSign(dist),this.camera.position.y-pt.y>upper+.8?upper+2.45:inStation?3.98:2.55)
       // Seoul's platform tubes are all daylight white. The older warm mix
       // turned pale ceiling panels brown.
       light.color.set(inStation?n%2?0xecf5ff:c.line.code.startsWith('K')?0xf6f7fb:0xffedcb:0xbbd5ff)

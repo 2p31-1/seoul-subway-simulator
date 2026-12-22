@@ -55,7 +55,7 @@ function furnish(route,id,dir){
   b.place=(shape,key,d,x,y,w,h)=>posts.push({key,d:d-st.d,x,r:w/2,h,shape})
   b.box=(key,d,x,y,w,h,l,color)=>boxes.push({key,d:d-st.d,x,y,w,h,l,color})
   m.platform();m.furniture()
-  return {m,boxes,posts:posts.filter(p=>p.h===m.y-m.floor)}
+  return {m,boxes,posts:posts.filter(p=>p.h===m.y-m.floor),shafts:posts}
 }
 
 test('side platforms only have columns beside the stairs and keep the door passage clear',()=>{
@@ -78,9 +78,9 @@ test('side platforms only have columns beside the stairs and keep the door passa
 
 test('a platform with one pier has it where the stairs land',()=>{
   for(const dir of [1,-1])for(const [route,id,key] of [['K8','819','post-tile-flat'],['K7','739','post-tile-flat']]){
-    const {m,boxes,posts}=furnish(route,id,dir)
-    assert.equal(posts.length,0,'no round columns')
-    const piers=boxes.filter(p=>p.key===key&&p.h===m.y-m.floor)
+    const {posts}=furnish(route,id,dir)
+    const piers=posts.filter(p=>p.key===key)
+    assert.equal(posts.length,piers.length,'no round columns')
     assert.equal(piers.length,2,route+id);assert.ok(piers.every(p=>p.d>-15.2&&p.d<=-8.9))
   }
 })
@@ -215,7 +215,7 @@ test('the stair well is tiled like the platform wall and phase two walls carry n
     b.sweep=(key,a,z,points)=>{if(key.startsWith('wall-')&&z-a<12&&points[0][1]===m.floor&&points.at(-1)[1]===m.y)walls.push(points)}
     m.platform();m.furniture()
     assert.equal(faces.includes(m.labels.map),maps,route)
-    assert.equal(walls.length,tiled?2:0,route)
+    assert.equal(walls.length,tiled?2*m.hall.flights.length:0,route)
   }
 })
 
@@ -234,8 +234,9 @@ test('the railing moves to the loop when trains stop at the inner tracks',()=>{
 })
 
 test('post tiles stay near 0.1 by 0.2 m on every post size',()=>{
-  for(const [route,id] of [['K5','527'],['K7','720'],['K3','342']]){
-    const {posts}=furnish(route,id,1),post=posts.find(p=>p.key==='post-tile')
+  for(const [route,id] of [['K5','527'],['K7','725'],['K3','349']]){
+    // The last one ends at a low ceiling.
+    const {shafts}=furnish(route,id,1),post=shafts.find(p=>p.key==='post-tile')
     assert.ok(post,route)
     // Four tiles to a repeat.
     const uv=[...post.shape.getAttribute('uv').array]
