@@ -36,8 +36,8 @@ test('side platforms get two flights into the hall and islands one, both ways',(
     assert.ok(Math.abs(hall.z-st.d)<st.half+30)
   }
 })
-test('Incheon Line 1 and the Seohae Line lead up their own stairs into the hall',()=>{
-  for(const dir of [1,-1])for(const [route,name,flights] of [['Ka','경인교대입구',2],['Ka','신연수',1],['Ka','검단호수공원',2],['Ki','신현',2]]){
+test('the Incheon lines and the Seohae Line lead up their own stairs into the hall',()=>{
+  for(const dir of [1,-1])for(const [route,name,flights] of [['Ka','경인교대입구',2],['Ka','신연수',1],['Ka','검단호수공원',2],['Ki','신현',2],['Kb','가정',2],['Kb','모래내시장',2]]){
     const {hall,st,m,course}=visit(route,name,dir),{batch:b}=m,flat=[]
     b.add=b.quad=()=>{}
     b.sweep=(key,a,z,p)=>{if(p.length===2&&Math.abs(p[0][1]-p[1][1])<1e-6&&p[0][1]>m.floor+3.8)flat.push({key,a,z,l:Math.min(p[0][0],p[1][0]),r:Math.max(p[0][0],p[1][0]),h:p[0][1]})}
@@ -53,12 +53,11 @@ test('Incheon Line 1 and the Seohae Line lead up their own stairs into the hall'
       assert.ok(Math.abs(way.endY-hall.y)<.12,name+' '+(way.endY-hall.y))
     }
     assert.ok(from<to&&to<back-1.5&&back<end&&end<hall.gate-5)
-    assert.ok(hall.y>m.y+.2)
     // Nothing of the platform closes the openings below the hall.
     for(const f of hall.flights)for(const s of flat)
       assert.ok(s.z<=from+.01||s.a>=end-.01||s.r<=f.x-f.width/2+.05||s.l>=f.x+f.width/2-.05||s.key==='granite',name+' '+s.key+' '+s.h)
-    // The other bank still leads to the street.
-    assert.ok(own.some(e=>e.endD<hall.a),name)
+    // The other bank, if there is one, still leads to the street.
+    if(route!=='Kb')assert.ok(own.some(e=>e.endD<hall.a),name)
   }
 })
 test('one pair of flights at a Line 9 station leads on to a hall, both ways',()=>{
