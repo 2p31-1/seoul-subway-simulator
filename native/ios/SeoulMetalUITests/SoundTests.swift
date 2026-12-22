@@ -76,6 +76,9 @@ final class SoundTests: XCTestCase {
         ride("route=K3&station=옥수&dir=1", as: "직접 운전")
         for seconds: UInt32 in [5, 60] { leave(for: seconds, "정차 중", opening: seconds == 5, announces: false) }
         XCTAssertEqual(number("끝"), 0, text())
+        // Made anew after the return. On a busy Mac that takes longer than the
+        // closing doors wait for it: then a caption is right.
+        wait(120, "문 닫힘 방송이 준비되지 않음") { number("준비") >= 2 }
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).tap()
         button("문 닫기").tap()
         wait(30, "문 닫힘 방송 없음") { number("끝") == 1 }
