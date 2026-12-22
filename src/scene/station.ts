@@ -828,6 +828,22 @@ export class Station {
   /** Rescue equipment locker, a plain blue box about 2 m high. */
   private cabinet(d:number,x:number,s:number){
     const {batch:b,floor:f}=this,h=2.02,w=.5,l=.62
+    if(/^K[78]$/.test(this.c.line.code)){
+      // Lines 7 and 8 have a glazed case beside one blue end panel. The
+      // label faces along the platform, as at Sangbong and Junggok.
+      const u=s||1,q=x+u*.05,at=d-.62
+      b.box('paint',at,q,f+1.04,.62,2.08,.26,0x1c4f9c)
+      for(const o of [-1,1])b.face('locker',at+o*.136,q,f+1.3,.38,1.235,o<0?0:PI)
+      b.box('steel',d+.17,q,f+.96,.52,1.86,1.3,0xb9bdbd)
+      b.box('rubber',d+.17,q,f+.04,.53,.08,1.32,0x3a3d40)
+      for(const o of s?[u]:[-1,1]){
+        b.box('base',d+.17,q+o*.262,f+1.38,.012,.82,1.16,0xe9e8e2)
+        b.box('glass',d+.17,q+o*.264,f+.5,.012,.76,1.16,0x7f9391)
+        for(const k of [-.29,.29])b.box('base',d+.17+k,q+o*.27,f+1.36,.006,.6,.42,k<0?0xcfe0c4:0xdcd3bd)
+        b.box('paint',d+.17,q+o*.271,f+.94,.01,.09,1.16,0xb93a34)
+      }
+      return
+    }
     b.box('paint',d,x,f+h/2,w,h,l,0x1c4f9c)
     b.box('rubber',d,x,f+.05,w+.01,.1,l+.01,0x23272b)
     for(const o of [-1,1])b.face('locker',d+o*(l/2+.006),x,f+1.3,.38,1.235,o<0?0:PI)

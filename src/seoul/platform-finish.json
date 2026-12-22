@@ -20,8 +20,8 @@
 {"route":"K7","ids":["713"],"clad":"stone","radius":0.72},
 {"route":"K8","ids":["811"],"guide":true},
 {"route":"K8","ids":["821"],"doors":"pads"},
-{"route":"K8","ids":["817","822"],"wall":"panel"},
-{"route":"K7","ids":["746"],"wall":"panel"},
+{"route":"K8","ids":["811","822"],"wall":"panel"},
+{"route":"K7","ids":["732","744","746"],"wall":"panel"},
 {"route":"K7","ids":["730","734"],"wall":"marble"},
 {"route":"K7","ids":["734"],"clad":"marble"},
 {"route":"K7","ids":["751"],"clad":"tile"},
@@ -80,6 +80,8 @@
 {"route":"K4","ids":["430"],"seats":["#1f7d4c","#1f7d4c","#1f7d4c","#1f63b4","#1f63b4","#1f63b4"]},
 {"route":"K4","ids":["429"],"seats":["#1f5fb0","#1f5fb0","#1f5fb0","#1f5fb0","#1f5fb0","#1f5fb0","#1f5fb0"],"ledge":"#7a5238"},
 {"route":"K7","ids":["720","722","723","737"],"posts":"none"},
-{"route":"K7","ids":["755","756"],"wall":"speckle"},
+{"route":"K7","ids":["736","755","756"],"wall":"speckle"},
+{"route":"K8","ids":["817"],"wall":"speckle"},
+{"route":"K8","ids":["814","815"],"wall":"board"},
 {"route":"K7","ids":["751"],"wall":"upright"}
 ]

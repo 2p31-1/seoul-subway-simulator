@@ -179,8 +179,20 @@
 | 다산~암사역사공원 | 나무 판과 고리 모양 금속 틀로 된 긴의자. 별내도 같은 것으로 추정 | [1](https://m.blog.naver.com/qkrtmdwns0x/223549812739) [2](https://mediahub.seoul.go.kr/archives/2011952) |
 | 동구릉 | 흰 평천장, 어두운 바닥 띠 | [1](https://m.blog.naver.com/qkrtmdwns0x/223545492586) |
 | 암사역사공원 | 주황빛 갈색 벽, 사선으로 놓은 짙은 석판 바닥 | [1](https://mediahub.seoul.go.kr/archives/2011952) [2](https://commons.wikimedia.org/wiki/File:20240810_%EC%95%94%EC%82%AC%EC%97%AD%EC%82%AC%EA%B3%B5%EC%9B%90%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| 먹골 | 옅은 하늘색 타일 벽, 흰빛 도는 연두 천장 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-718-Meokgol-station-platform-20181122-150028.jpg) |
+| 중곡 | 흰 타일 벽과 분홍빛 천장 | [1](https://commons.wikimedia.org/wiki/File:Junggokst01.jpg) [2](https://commons.wikimedia.org/wiki/File:Seoul-metro-724-Junggok-station-platform-20181123-100846.jpg) |
+| 논현, 천호 | 큰 흰 판 벽 | [1](https://commons.wikimedia.org/wiki/File:Q68920_Nonhyeon_A01.jpg) [2](https://commons.wikimedia.org/wiki/File:20240810_8%ED%98%B8%EC%84%A0_%EC%B2%9C%ED%98%B8%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
+| 반포 | 옅은 청록 천장과 벽 | [1](https://commons.wikimedia.org/wiki/File:Q68927_Banpo_A02.jpg) |
+| 이수, 가락시장 | 점박이 화강석 벽 | [1](https://commons.wikimedia.org/wiki/File:Isusta.jpg) [2](https://commons.wikimedia.org/wiki/File:817_%EA%B0%80%EB%9D%BD%EC%8B%9C%EC%9E%A5.jpg) |
+| 대림 | 큰 분홍빛 판 아래에 결이 있는 석재 | [1](https://commons.wikimedia.org/wiki/File:Q69008_Daerim_A01.jpg) [2](https://commons.wikimedia.org/wiki/File:744daerim.jpg) |
+| 철산, 문정 | 옅은 풀색 타일 벽 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-747-Cheolsan-station-platform-20191023-161824.jpg) [2](https://commons.wikimedia.org/wiki/File:Q75346_Munjeong_A01.jpg) |
+| 강동구청 | 크림색 타일 벽 | [1](https://m.blog.naver.com/simbumgi0723/223930955277) |
+| 잠실, 석촌 | 너비 약 0.45 m의 세로 판 벽 | [1](https://m.blog.naver.com/pigpig8235/224266017103) [2](https://commons.wikimedia.org/wiki/File:Q75339_Seokchon_A01.jpg) |
+| 신흥 | 옅은 하늘색 타일 벽 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-824-Sinheung-station-platform-20181124-142334.jpg) |
+| 수진 | 흰빛 분홍 타일 벽과 갈색 타일 기둥 | [1](https://commons.wikimedia.org/wiki/File:Sujin_Station_3.JPG) [2](https://commons.wikimedia.org/wiki/File:Seoul-metro-825-Sujin-station-platform-20181124-143344.jpg) |
 | 몽촌토성 | 옅은 연두 벽, 가는 검은 돌 격자, 계단 옆 초록 원기둥 | [1](https://commons.wikimedia.org/wiki/File:813_Mongchontoseong_Platform_for_Amsa.JPG) [2](https://commons.wikimedia.org/wiki/File:Seoul-metro-813-Mongchontoseong-station-platform-20181125-123038.jpg) |
 
-- 매달린 안내판은 노선 번호 옆에 앞쪽 주요 역을 적는다. 까치울~석남과 별내~암사역사공원은 다음 역과 종점, "타는 곳"을 적는다. 역마다 적힌 역 이름은 사진으로 모두 확인하지 않았다.
+- 매달린 안내판은 노선 번호 옆에 앞쪽 주요 역을 적는다. 흰 판에 노선색 칸이 붙은 것([1](https://m.blog.naver.com/gtree5115/224380904636) [2](https://m.blog.naver.com/gtree5115/224201035051) [3](https://m.blog.naver.com/digmon2001/221087838014))이 기본이고, 짙은 판은 장암, 노원, 태릉입구, 천호, 석촌, 가락시장, 남위례에서 확인했다([1](https://m.blog.naver.com/gtree5115/224459922924) [2](https://m.blog.naver.com/gtree5115/224364645939) [3](https://m.blog.naver.com/gtree5115/224523539701)). 까치울~석남과 별내~암사역사공원은 다음 역과 종점, "타는 곳"을 적는다. 역마다 적힌 역 이름은 사진으로 모두 확인하지 않았다.
+- 구호용품함은 파란 옆판 하나에 유리문이 달린 회색 진열장이 붙은 모양이다. 크기와 자리는 추정이다.
 - 상대식 승강장 벽의 광고와 노선도는 사진에 드물어 수를 줄였다. 놓인 자리는 공용 모형이다.
 - 별내~암사역사공원의 스크린도어는 회갈색 틀에 어두운 유리다.

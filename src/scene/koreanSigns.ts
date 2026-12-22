@@ -654,7 +654,8 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
       if(end){
         const between=ahead.slice(0,-1),main=between.filter(stop=>hubs.includes(stop.name))
         const pick=main.length<3?between.slice(0,3):main.length<5?main:[0,1,2,3].map(i=>main[Math.round(i*(main.length-1)/3)])
-        const stops=[...pick,end],white710=s.code==='710',tone=white710?ink:white
+        const stops=[...pick,end],white710=s.code==='710'
+        let tone=white
         p.fillStyle=white710?'#f3f3f0':'#2b2a2c';p.fillRect(0,0,1280,256)
         if(white710){
           up(p,82,128,58,ink)
@@ -681,7 +682,15 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
           label(p,'乘车  のりば',1160,160,32,190,white,500)
           return
         }
-        badge(p,112,128,76,displayLine(line.code).short)
+        // Most platforms still have the white board with a coloured end.
+        // Dark ones were photographed at the stations listed here.
+        const short=displayLine(line.code).short
+        if(!['709','713','717','811','815','817','821'].includes(s.code)){
+          p.fillStyle='#f1f1ee';p.fillRect(0,0,1280,256)
+          p.fillStyle=line.color;p.fillRect(0,0,204,256)
+          badge(p,102,128,80,short,white,line.color)
+          tone=ink
+        }else badge(p,112,128,76,short)
         const w=1040/stops.length
         stops.forEach((stop,i)=>{
           const x=212+w*(i+.5)

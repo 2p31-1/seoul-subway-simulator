@@ -7,7 +7,7 @@ import rows from '../seoul/platform-finish.json' with {type:'json'}
 // Masonry shared by the underground platforms. Joints are printed at a
 // physical pitch, so a survey colour is the colour of the stone itself.
 // Sizes are read off platform photographs against the 2.1 m door leaves.
-export type Wall='square'|'brick'|'upright'|'panel'|'marble'|'speckle'
+export type Wall='square'|'brick'|'upright'|'panel'|'marble'|'speckle'|'board'
 export type Clad='tile'|'brick'|'panel'|'steel'|'marble'|'stone'
 /** Tile floors of Line 2, drawn by stations/line2-finish.ts. */
 export type Floor='terrazzo'|'small'|'octagon'|'steps'
@@ -70,7 +70,7 @@ export function platformFinish(route:string,id:string,side:number):Finish|undefi
 
 const tone=['#eeeeec','#e6e6e4','#ebebe9','#e3e3e1']
 /** Materials drawn by finishMaterials(). */
-export const finishKeys:readonly string[]=['paving','paving-open','wall-square','wall-brick','wall-upright','wall-panel','wall-marble','wall-speckle','ceiling-panel','post-tile','post-tile-flat','post-brick','post-marble','post-stone','locker','door-studs','roof-deck']
+export const finishKeys:readonly string[]=['paving','paving-open','wall-square','wall-brick','wall-upright','wall-panel','wall-marble','wall-speckle','wall-board','ceiling-panel','post-tile','post-tile-flat','post-brick','post-marble','post-stone','locker','door-studs','roof-deck']
 /** Surfaces calls this on the first request. Tokyo never draws them. */
 export function finishMaterials(kit:Surfaces){
   // Trapezoidal ribs of a steel roof deck, 0.2 m apart. V runs along the track.
@@ -119,6 +119,13 @@ export function finishMaterials(kit:Surfaces){
   tiles('wall-upright',2,4,2.6,'#55534e')
   tiles('wall-panel',2,1,1.6,'#6c6b69')
   tiles('ceiling-panel',2,1,1.4,'#8c8a86',false,.82)
+  // Upright boards 0.45 m wide that run from the skirting to the ceiling.
+  const board=kit.keep(canvasMap(64,256,(c,w)=>{
+    c.fillStyle='#5b5955';c.fillRect(0,0,w,256)
+    for(const i of [0,1]){c.fillStyle=tone[i*2];c.fillRect(0,i*128+1.5,w,125)}
+  }))
+  board.wrapS=board.wrapT=T.RepeatWrapping
+  kit.set('wall-board',new T.MeshStandardMaterial({map:board,roughness:.36,metalness:.02}))
   // Veined slabs, 0.6 × 0.3 m on a 2.4 m repeat. The veins of each slab
   // wander at their own slant, as if the stones were laid without matching.
   const marble=kit.keep(canvasMap(1024,1024,(c,w,h)=>{
@@ -220,7 +227,7 @@ export function finishMaterials(kit:Surfaces){
   }),.74)
 }
 /** Physical length of one texture repeat, in metres. */
-export const finishPitch={paving:1.6,'wall-square':.8,'wall-brick':.4,'wall-upright':.4,'wall-panel':1.2,'wall-marble':2.4,'wall-speckle':1.2,'ceiling-panel':1.2} as const
+export const finishPitch={paving:1.6,'wall-square':.8,'wall-brick':.4,'wall-upright':.4,'wall-panel':1.2,'wall-marble':2.4,'wall-speckle':1.2,'wall-board':.9,'ceiling-panel':1.2} as const
 
 /** Moulded plastic seats fixed to a ledge along the wall. Photographs of
  * Muakjae, Apgujeong, Sinsa, Yangjae and Ichon with the screen doors in place.
