@@ -146,12 +146,12 @@ export function finishMaterials(kit:Surfaces){
   tiles('wall-upright',2,4,2.6,'#55534e')
   tiles('wall-panel',2,1,1.6,'#6c6b69')
   tiles('ceiling-panel',2,1,1.4,'#8c8a86',false,.82)
-  // A unit cylinder carries U around and V up. 0.1 × 0.2 m tiles on a
-  // post about 1.06 m across and 2.9 m high.
+  // A unit cylinder carries U around and V up. 0.1 × 0.18 m tiles on a
+  // post about 1.06 m across. The post runs on above a lowered ceiling.
   const post=tiles('post-tile',4,4,3,'#59554e',false,.31,1.6)
-  post.repeat.set(8.25,3.5)
+  post.repeat.set(postTiles.around/4,postTiles.up/4)
   const face=kit.keep(post.clone())
-  face.repeat.set(2,3.5)
+  face.repeat.set(2,postTiles.up/4)
   kit.set('post-tile-flat',new T.MeshStandardMaterial({map:face,roughness:.31,metalness:.02}))
   // Uncoloured warning studs, tinted where they are laid.
   const studs=kit.keep(canvasMap(256,256,(c,w,h)=>{
@@ -176,6 +176,10 @@ export function finishMaterials(kit:Surfaces){
     for(const [i,t] of [...'구호장비함'].entries())c.fillText(t,64,167+i*51)
   }),.74)
 }
+/** Tiles round a post and from the platform floor to the structural roof.
+ * Counted by eye on photographs of Yeouinaru, about 33 round a wide post
+ * and 1.7 times as high as wide. */
+export const postTiles={around:33,up:28} as const
 /** Physical length of one texture repeat, in metres. */
 export const finishPitch={paving:1.6,'wall-square':.8,'wall-brick':.4,'wall-upright':.4,'wall-panel':1.2,'ceiling-panel':1.2} as const
 
