@@ -86,7 +86,9 @@ export const rows:NoiseRow[]=[
   // RPyeaOIIqRE 393–417 s, Jt-wJk5vgaQ 1410–1434 s
   ['Kk','어정','동백',0.58,0.98,-1,'parapetClear'],
   // Jt-wJk5vgaQ 1260–1299 s
-  ['Kk','초당','동백',0.055,0.432,1,'foldedClear'],
+  ['Kk','초당','동백',0.055,0.41,1,'foldedClear'],
+  // Jt-wJk5vgaQ 1299–1314 s, RPyeaOIIqRE 513–522 s
+  ['Kk','초당','동백',0.41,0.57,1,'parapetClear'],
   // Jt-wJk5vgaQ 1317–1356 s
   ['Kk','초당','동백',0.57,0.939,1,'foldedClear'],
   // RPyeaOIIqRE 618–648 s
