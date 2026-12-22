@@ -4,6 +4,7 @@ import {geumjeongStation} from './geumjeong.ts'
 import {dangsanStation,dangsanDoors} from './dangsan.ts'
 import {platformDetails} from './platform-details.ts'
 import {doorFinish,finishPitch,railwayOpen,unlitByDay} from './platform-finish.ts'
+import {doorHead} from './stations/door-heads.ts'
 import {stationSurvey} from './station-survey.ts'
 import {jayangStation} from './jayang.ts'
 import {indicatorDistance} from './stop-guide.ts'
@@ -140,6 +141,7 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
   const trim=gtx||shin?headerTrim!:dangsan?0x328247:look?.bare?0x74787b:amber?0xeda22c:b.course.line.code==='Kd'&&st.stop.code==='K254'?0x52abc8:jayang?0x717d27:st.stop.code==='K114'?0x4a977e:dobong?0x576923:namwirye?0xe4e2dc:kh?0x3f74bd:labels.warning?0x777a78:headerTrim??(labels.korail?korailTrim[b.course.line.code]??0x175099:nine?0xb9bec1:line)
   // Korail stops on Lines 1, 3 and 4 keep the operator's own doors.
   const maker=labels.korail&&!hongdae?undefined:doorFinish(b.course.line.code,st.stop.code)
+  const strip=labels.korail?undefined:doorHead(b.course.line.code,st.stop.code)
   const metal=gtx?0xdcdad5:shin?0xe6e8e7:gold?0xeff0ee:maglev?0xb3b9be:charcoal?0x74777d:dangsan||shed?0x414344:look?0x74787b:jayang?0xe8eae8:st.stop.code==='K114'?0xc1e1d8:dobong?0xd9dad6:namwirye?0xe6e2d9:kh?0xd6d6d0:kk?0xdfe2df:labels.warning?0x48494b:labels.korail&&!maker?0xc6c8c8:maker?.frame??(b.course.line.code==='Ka'?0xe2e5e7:0x9b9fa3)
   // Photo series in docs/seoul-station-survey.md. The orange reveal
   // surrounds each opening, while the broad band travels with each leaf.
@@ -165,12 +167,14 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
     if(print){
       // Lines 5 to 8 run the line colour above the names.
       const h=/^K[5-8]/.test(b.course.line.code)?.5:.068
-      b.sweep('paint',a,z,[[q,top+h],[q,top+h+.031]],trim)
+      if(strip?.stripe!==false)b.sweep('paint',a,z,[[q,top+h],[q,top+h+.031]],trim)
       b.sweep('base',a,z,[[q,top+.56],[q,top+.566]],0x9a9ea2)
       continue
     }
     if(orange)b.sweep('paint',a,z,[[q,top],[q,top+.064]],jamb)
-    else if(!maker?.plain)b.sweep('paint',a,z,maker?.strip?[[q,top+.004],[q,top+maker.strip]]:[[q,top+.068],[q,top+(gtx?.16:gold?.125:.099)]],trim)
+    else if(!strip&&!maker?.plain)b.sweep('paint',a,z,maker?.strip?[[q,top+.004],[q,top+maker.strip]]:[[q,top+.068],[q,top+(gtx?.16:gold?.125:.099)]],trim)
+    if(strip?.band!==undefined)b.sweep('paint',a,z,[[x+v*.1225,top+.13],[x+v*.1225,top+.53]],strip.band)
+    if(strip?.stripe)b.sweep('paint',a,z,[[q,top+.488],[q,top+.516]],trim)
     for(const h of [.32,.55])b.sweep('base',a,z,[[q,top+h],[q,top+h+.009]],0x787e85)
   }
   b.sweep('steel',a,z,[[x-.128,top+.645],[x-.128,top+.678],[x+.128,top+.678],[x+.128,top+.645]],0x646970)

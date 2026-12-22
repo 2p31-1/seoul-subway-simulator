@@ -1250,6 +1250,7 @@ export class Station {
       // only where the reference shows an egg-crate ceiling.
       const pitch=survey.mesh?.42:.21,form=this.form
       if(form?.ceiling)formCeiling(b,form,{a,z,f:this.floor,y,d:st.d,wall,farWall,gap,aprons:this.aprons,side:s,single:this.single,mixed:this.mixed,dir:this.c.dir,row:this.finish?.row===1,ceiling,
+        walls:this.details.map((v,i)=>(this.finish&&wallPattern(this.c.line.code,st.stop.code,i?-this.c.dir:this.c.dir))?.tile??v.tile??survey.tile??this.palette[0]),
         glow:this.finish?.ceiling??1,lights:survey.lights,columns:s>0?Math.max(.4,gap/2-this.edge-2.5):0,stairs:[st.d-9.5,...this.stairWell]})
       if(survey.mesh||survey.louver){
         for(let x=roofMin;x<roofMax;x+=pitch){

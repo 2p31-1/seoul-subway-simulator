@@ -2,6 +2,7 @@ import * as T from 'three'
 import {HALF,random,type Batch} from './geometry.ts'
 import {canvasMap,type Surfaces} from './materials.ts'
 import {stationFont} from './koreanSigns.ts'
+import {doorHead} from './stations/door-heads.ts'
 import rows from '../seoul/platform-finish.json' with {type:'json'}
 
 // Masonry shared by the underground platforms. Joints are printed at a
@@ -490,7 +491,8 @@ const cream:DoorFinish={head:0xe6e2d9,frame:0xe6e2d9,glass:0x7da7a5}
 const tinted:DoorFinish={...pale,rim:0x6f9c9a}
 const slate:DoorFinish={...grey,rim:0x6f9c9a,plain:true}
 /** Full-height screens differ by installer. Lines 3 and 4 have black
- * frames, 5 and 7 pale ones, 6 and 8 a grey head with the names in white. Sinnae opened in 2019 with
+ * frames, 5 and 7 pale ones, 8 a grey head with the names in white. Bare metal
+ * encloses the slate strip of Line 6 and eastern Line 5. Sinnae opened in 2019 with
  * dark frames and a dark head. */
 export function doorFinish(route:string,id:string):DoorFinish|undefined{
   // White heads on Line 1. Frames are bare metal at Jongno 3-ga (#26214),
@@ -506,6 +508,8 @@ export function doorFinish(route:string,id:string):DoorFinish|undefined{
   // Gangnam-gu Office and Hak-dong still have white heads, Nonhyeon and the
   // stations beyond it grey ones.
   if(route==='K7')return Number(id)<732?tinted:slate
+  // Bare metal encloses the slate strip of Line 6 and eastern Line 5.
+  if(doorHead(route,id)?.band!==undefined)return {...pale,head:0xc3c7ca}
   if(/^K5/.test(route))return pale
   if(route==='Kn')return white
   if(route==='K8'&&id==='821')return cream
