@@ -764,13 +764,17 @@ pub fn nine_station(
                 }
             }
             if t == 6. || t == 42. {
-                if island && (code == 905. || code == 913. || code == 920.) {
-                    let spacing: &[f64] = if code == 905. { &[0.] } else { &[-0.53, 0.53] };
+                if island && (code == 905. || code == 913. || code == 914. || code == 920.) {
+                    let (spacing, base): (&[f64], u32) = match code as u32 {
+                        905 => (&[0.], 0xa4978d),
+                        914 => (&[-0.33, 0.33], 0x8f8d8a),
+                        _ => (&[-0.53, 0.53], 0x544b47),
+                    };
                     for &offset in spacing {
                         let x = centre + offset;
                         for o in [-1., 1.] {
                             let q = d - (d - mid).signum() * 3. + o * 0.882;
-                            b.box_(Mat::BASE, q, x, f + 0.21, 0.522, 0.42, 1.74, if code == 905. { 0xa4978d } else { 0x544b47 });
+                            b.box_(Mat::BASE, q, x, f + 0.21, 0.522, 0.42, 1.74, base);
                             let seat = observed.bench.unwrap_or(0xd4a25a);
                             if code == 913. {
                                 for i in (-2..=2).map(f64::from) {
@@ -809,6 +813,12 @@ pub fn nine_station(
                     b.box_(Mat::BASE, d, x, f + 0.452, 0.59, 0.032, 3.47, 0xb6b5b3);
                 } else {
                     seat(d, at(width - 0.49));
+                    // One long row of seats along the wall: photo 28891.
+                    if code == 915. {
+                        for o in [-2., 2.] {
+                            seat(d + o, at(width - 0.49));
+                        }
+                    }
                 }
             }
         }
