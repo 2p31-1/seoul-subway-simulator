@@ -26,7 +26,7 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
   const detail=(side:number)=>platformDetails(b.course.line.code,st.stop.code,split?side*b.course.dir:0)
   const finish=survey.tile??(code===915?0xecf1f4:first?0xf4ecdf:0xfafcfa)
   // Straight-down ceiling light needs less lift on upright faces.
-  const lift=1.98,wallPaint=tint(finish,lift)
+  const lift=1.25,wallPaint=tint(finish,lift)
   const pitches=(pitch:number,offset=0)=>{
     const ds:number[]=[]
     for(let d=mid+offset+Math.ceil((a+.5-mid-offset)/pitch)*pitch;d<z-.5;d+=pitch)ds.push(d)
@@ -225,7 +225,7 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
     const round=observed.round??survey.round??third
     const cross=(observed.lights??survey.lights)==='cross'
     const enamel=first?0xe5ecf7:0xf5f8fa
-    const post=tint(observed.postColor??survey.postColor??(round?enamel:finish),round?1.9:lift)
+    const post=tint(observed.postColor??survey.postColor??(round?enamel:finish),lift)
     const base=observed.base??survey.base??0x484743,baseH=observed.baseHeight??.13
     const band=observed.band??survey.band
     const paint=observed.ceiling??survey.ceiling
