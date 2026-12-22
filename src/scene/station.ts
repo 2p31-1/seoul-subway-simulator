@@ -868,15 +868,20 @@ export class Station {
       b.box('base',d,q,f+3.22,1.71,.08,44.97,0x373a3b)
       for(const k of [-1,1])b.box('lamp',d,q+k*.812,f+3.11,.047,.105,44.9,0x96cee7)
     }
+    // A single pier stands at the open corner of the stairs, not on the grid.
+    const corner=finish?.posts==='foot'&&!isle
+    const line=corner?this.stairAxis+this.stairWidth/2+finish.radius*.8+.05:column
     for(let i=0;i<count*2+1;i++){
-      const d=start+i*6.2
+      const grid=start+i*6.2
+      const single=corner&&grid>stairs-5.6&&grid<=stairs+.6
+      const d=single?stairs+.1:grid
       const nearStair=d>stairs-1.5&&d<stairs+10.4
-      const far=row?column:this.isle?behind+e+2.5:s<0?gap-column:gap-e-2.5
+      const far=row?column:this.isle?behind+e+2.5:s<0?gap-line:gap-e-2.5
       const towardYeoksam=(count-i)*this.c.dir
       // The passage behind the doors stays open where no stairs land.
       const beside=d>stairs-11&&d<stairs+20
       const posts=!finish||finish.posts==='all'||finish.posts==='stairs'&&beside||
-        finish.posts==='foot'&&d>stairs-5.6&&d<=stairs+.6
+        finish.posts==='foot'&&grid>stairs-5.6&&grid<=stairs+.6
       if(ad&&towardYeoksam>=4&&towardYeoksam<=11){
         for(const x of [column,far]){
           const q=pillarX(x)
@@ -893,21 +898,21 @@ export class Station {
         }
         continue
       }
-      const xs=!posts?[]:this.stacked||row?[column]:[column,far]
+      const xs=!posts?[]:this.stacked||row?[line]:[line,far]
       if(posts&&paired&&(st.siding==='middle'||this.details.some(p=>p.baseHeight||p.postColor)))xs.push(...xs.map(x=>2*this.platformAxis-x))
       for(const x of xs){
         if(isle&&Math.abs(x-column)<1&&x!==column)continue
         // Columns past the step stand inside the wall.
-        if(this.form?.jut&&(d-st.d)*(x===column?1:-1)>this.form.jut[0]-.5)continue
+        if(this.form?.jut&&(d-st.d)*(x===line?1:-1)>this.form.jut[0]-.5)continue
         if(isle&&nearStair&&Math.abs(x-center)<1.25)continue
         const detail=this.details[x>this.platformAxis?1:0]
         const round=detail.round??defaultRound
         const radius=plastic?.octagon?stoneRadius:detail.forest?.432:tochomae?.39:finish?finish.radius*(round?1:.8):.274+(theme===3?.07:0)
         const paint=st.stop.code==='E23'?0x2c2b30:this.luxury?0xc1bab1:this.historic?0x963d2b:tiles
-        const delta=x===column?-s:s
+        const delta=x===line?-s:s
         const pole=(h:number,thick:number,extra:number,mat:string,color:number)=>{
           if(round)thick<=.2&&extra<.007?b.hoop(mat,d,x,h,radius+extra,thick,color):b.pole(mat,d,x,h,radius+extra,thick,color)
-          else if(finish?.clad==='stone')b.octagon(mat,d,x,h,radius+extra,thick,color)
+          else if(finish?.clad==='stone'||finish?.clad==='marble'&&finish.posts==='all')b.octagon(mat,d,x,h,radius+extra,thick,color)
           else b.box(mat,d,x,h,(radius+extra)*2,thick,(radius+extra)*2,color)
         }
         if(this.form?.collar!==undefined){
@@ -951,14 +956,16 @@ export class Station {
           for(let dy=1.02;dy<height-.12;dy+=1.04)pole(f+dy,.014,.004,'paint',0x545a5d)
           pole(y-.19,.38,.041,'steel',0x525656)
         }else{
-          const h=detail.baseHeight??.34
+          const h=detail.baseHeight??finish?.plinth??.34
           // The tall foot at Dongdaemun History & Culture Park is a white panel.
           pole(f+h/2,h,.023,st.stop.code==='536'?'base':'steel',detail.base??this.survey.base??0x505962)
           if(clad){
             // Enamelled panels meet at open joints. Tiles run to the ceiling.
-            if(clad!=='tile'&&clad!=='small'&&clad!=='brick'&&clad!=='marble')for(let j=1;j<4;j++)pole(f+shaft*j/4,.012,.003,'base',0x77767a)
-            if(detail.band??this.survey.band)pole(f+2.36,.2,.006,'paint',(detail.band??this.survey.band)!)
+            if(clad!=='tile'&&clad!=='small'&&clad!=='brick'&&clad!=='marble')for(let j=1;j<4;j++)pole(f+shaft*j/4,.012,.003,'steel',0x77767a)
+            if(detail.band??this.survey.band)pole(f+(finish?.bandHeight??2.36),.2,.006,'paint',(detail.band??this.survey.band)!)
             if(this.form?.band)pole(f+2.56,.2,.006,'paint',this.form.band)
+            if(finish?.hoops)for(const h of [1.35,2.35])pole(f+h,.12,.004,'steel',0xb4b7b8)
+            if(finish?.collar)for(let j=0;j<4;j++)pole(y-.2-j*.12,.07,.006,'steel',0xb9babb)
             if(finish?.capital)columnHead(b,d,x,y,radius,detail.postColor??this.survey.postColor??paint)
             // A low ceiling hides the collar.
             else if(!this.form?.ceiling||f+this.form.height>y-.2)pole(y-.05,.1,.02,'steel',0x9a9c9d)
@@ -988,7 +995,7 @@ export class Station {
           })
           if(plastic.octagon&&x===column&&i%4===1&&(d<stairs-4||d>stairs+13))octagonBench(b,d+3.1,center,f)
           // Leave the way to the stairs free on both sides.
-          if(plastic.ring&&i%4===(x===column?1:3)&&(d<stairs-3||d>stairs+12))ringSeats(b,plastic,plastic.ring,d,x,f,radius)
+          if(plastic.ring&&i%4===(x===line?1:3)&&(d<stairs-3||d>stairs+12))ringSeats(b,plastic,plastic.ring,d,x,f,radius)
         }
         if(this.form?.pad)b.sweep('paving',d-1,d+1,[[x-1,f+.012],[x+1,f+.012]],this.form.pad,finishPitch.paving,1.55)
         b.face('shadow',d,x,f+.026,2,1.7,0,0xffffff,-HALF)
@@ -998,11 +1005,11 @@ export class Station {
           // Large sheets follow the curve of the wide Seoul columns.
           const r=radius+.008,height=r*wrapAngle*(sheet?sheet.py/sheet.px:4/3)
           b.wrap('steel',d,x,f+1.62,r-.003,height+.03,delta*HALF,0x8d979b)
-          b.wrap(x===column?this.labels.pole:this.labels.farPole,d,x,f+1.62,r,height,delta*HALF)
+          b.wrap(x===line?this.labels.pole:this.labels.farPole,d,x,f+1.62,r,height,delta*HALF)
         }else if(this.labels.header){
           const {width,height}=this.labels.column??{width:.5,height:.667}
           b.box('steel',d,signX,f+1.6,.042,height+.037,width+.036,0x8d979b)
-          b.face(x===column?this.labels.pole:this.labels.farPole,d,signX+delta*.024,f+1.6,width,height,delta*HALF)
+          b.face(x===line?this.labels.pole:this.labels.farPole,d,signX+delta*.024,f+1.6,width,height,delta*HALF)
         }else{
           b.box('steel',d,signX,f+1.6,.042,1.52,.408,0x8d979b)
           b.face(this.labels.pole,d,signX+delta*.024,f+1.6,.372,1.485,delta*HALF)
@@ -1044,6 +1051,18 @@ export class Station {
         const [x]=wallRuns(this.form,this.a,this.z,st.d,w,q).find(([,,a,z])=>st.d+o>=a&&st.d+o<z)!
         this.cabinet(st.d+o,x+q*.27,q)
       }
+    }
+    if(finish?.vending&&!isle)for(const [w,q] of [[this.wall,1],[this.farWall,-1]] as const){
+      const at=(near:number):[number,number]=>{
+        const o=this.lockerBay(near)
+        return [st.d+o,wallRuns(this.form,this.a,this.z,st.d,w,q).find(([,,a,z])=>st.d+o>=a&&st.d+o<z)![0]]
+      }
+      const [d,x]=at(-35.4),[bank,wall]=at(-49.6),c=wall+q*.35
+      this.vending(d,x+q*.42,-q,new T.Color(finish.vending).getHex())
+      // Bottle bank with a glazed door, as at the Moran end of Sanseong.
+      b.box('paint',bank,c,f+.98,.62,1.96,1.05,0x6d7264)
+      b.box('glass',bank,c+q*.316,f+1.12,.012,1.42,.86,0x9fb0ad)
+      for(const h of [.55,.95,1.35,1.75])b.box('base',bank,c+q*.312,f+h,.012,.03,.84,0xb9bdb6)
     }
   }
   /** Joint between two poster bays, clear of route maps and name boards. */
@@ -1185,10 +1204,10 @@ export class Station {
     b.box('steel',d,x,f+.362,.128,.07,2.35*scale,0x525b5f)
     b.face('shadow',d,x,f+.03,1.58,4.4*scale,0,0xffffff,-HALF)
   }
-  private vending(d:number,x:number,s:number){
+  private vending(d:number,x:number,s:number,body=0xf1efe9){
     const {batch:b,floor:f}=this
     const front=x-s*.384
-    b.box('paint',d,x,f+.939,.73,1.86,1.15,0xf1efe9)
+    b.box('paint',d,x,f+.939,.73,1.86,1.15,body)
     b.box('rubber',d,x,f+.091,.736,.16,1.17,0x292f34)
     b.box('light',d,front,f+1.376,.038,.82,1.053,0xa9bdc9)
     b.box('strip',d,front,f+1.829,.059,.074,1.054,0x7a9aea)
@@ -1415,7 +1434,7 @@ export class Station {
       if(this.customAprons||c.line.code==='Kk'||c.line.code==='K1'&&st.stop.code==='142')continue
       const marker=side*(edge+.36)
       for(const x of this.stacked?[marker]:[marker,gap-marker]){
-        b.pole('base',d+dir*.5,x,floor+1.32,.054,2.62,0x777875)
+        b.pole('paint',d+dir*.5,x,floor+1.32,.054,2.62,0x777875)
         for(let j=0;j<5;j++)b.pole('paint',d+dir*.5,x,floor+.5+j*.34,.061,.16,0xffb535)
       }
     }

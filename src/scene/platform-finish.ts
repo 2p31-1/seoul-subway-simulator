@@ -15,7 +15,7 @@ export type Floor='terrazzo'|'octagon'|'steps'|'quarry'|'pavers'
 export type Posts='all'|'stairs'|'foot'|'none'
 /** `facing` holds the columns of the platform against the wall where a station
  * has both an island and a side platform. */
-type Row={route:string,ids:string[],wall?:Wall,posts?:Posts,facing?:Posts,row?:1,clad?:Clad,radius?:number,/** Square head that spreads under the ceiling. */capital?:boolean,/** Colour of backless timber slab benches. */slab?:string,guide?:boolean,doors?:'studs'|'pads',floor?:Floor,inlay?:string,seats?:string[],seatsBack?:string[],ledge?:string,stools?:boolean}
+type Row={route:string,ids:string[],wall?:Wall,posts?:Posts,facing?:Posts,row?:1,clad?:Clad,radius?:number,/** Square head that spreads under the ceiling. */capital?:boolean,/** Colour of backless timber slab benches. */slab?:string,guide?:boolean,doors?:'studs'|'pads',floor?:Floor,inlay?:string,seats?:string[],seatsBack?:string[],ledge?:string,stools?:boolean,vending?:string,hoops?:boolean,bandHeight?:number,collar?:boolean}
 export type Finish=Readonly<{wall:Wall,posts:Posts,row?:1,clad:Clad,radius:number,capital?:boolean,slab?:string,round?:boolean,guide:boolean,
   /** Marking at the doors: red studs in the strip, or yellow pads without a strip. */
   doors?:'studs'|'pads',wood:boolean,cabinet:boolean,ceiling:number,floor?:Floor,inlay?:string,
@@ -26,7 +26,17 @@ export type Finish=Readonly<{wall:Wall,posts:Posts,row?:1,clad:Clad,radius:numbe
   /** Separate stools of folded steel sheet instead of a bench. */
   stools?:boolean
   /** Barrier on the platform edge where no train stops. */
-  through?:'rail'|'glass'|'mesh'}>
+  through?:'rail'|'glass'|'mesh',
+  /** Drinks machine of this colour and a glazed bottle bank by the wall. */
+  vending?:string,
+  /** Two polished steel hoops round tiled columns. */
+  hoops?:boolean,
+  /** Middle of the coloured band above the platform, 2.36 m otherwise. */
+  bandHeight?:number,
+  /** Raised rings under the ceiling. */
+  collar?:boolean,
+  /** Height of the metal foot of a column. */
+  plinth?:number}>
 
 const known=new Map<string,Omit<Row,'route'|'ids'>>()
 for(const {route,ids,...row} of rows as Row[])for(const id of ids){
@@ -102,6 +112,8 @@ export function platformFinish(route:string,id:string,side:number):Finish|undefi
     clad:second||/^K[34]/.test(route)?'tile':'panel',
     radius:second?.53:metro?.48:.44,
     round:second||route==='K3'||undefined,
+    // Columns of lines 7 and 8 stand on a low foot in every photograph.
+    plinth:/^K[78]/.test(route)?.1:undefined,
     guide:!second&&!metro&&!/^K[ailn]$/.test(route),doors:second?'studs':/^K[ilmn]$/.test(route)?'pads':undefined,wood:second,cabinet:second||metro,
     // The ceilings of lines 5 and 6 were read under lit lamps. The lamps of the
     // scene shine down on the floor, see docs/seoul-platform-form.md.

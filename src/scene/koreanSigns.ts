@@ -570,6 +570,10 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
       p.fillStyle='#f0a02c';p.fillRect(14,20,640,216)
       label(p,'나가는 곳',250,128,96,420,ink)
       label(p,'Exit',560,98,52,170,ink,500);label(p,'出口',560,164,42,170,ink,500)
+      if(namwirye)for(const n of [1,2,3,4,5]){
+        p.fillStyle='#f0a02c';p.fillRect(640+n*36,104,30,48)
+        label(p,String(n),655+n*36,129,34,26,ink)
+      }
       up(p,890,128,66,white)
       return
     }

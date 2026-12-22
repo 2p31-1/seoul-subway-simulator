@@ -16,8 +16,23 @@ export type Floor='checker'|'fan'|'octagon'|'patch'|'rosette'|'squares'|'clay'|'
 /** Open metal ceilings: long slats over the whole platform, square patches
  * behind the columns, or rafts hung below the panels along the wall. */
 export type Grille='all'|'patch'|'raft'
-type Row={route:string,ids:string[],ceiling?:Ceiling,panel?:string,inner?:string,floor?:Floor,dado?:string,dadoHeight?:number,dadoStone?:'marble'|'speckle'|'panel',lamps?:'cone'|'strip',coffer?:boolean,eave?:boolean,plank?:number,height?:number,width?:number,row?:number,jut?:[number,number],lift?:boolean,rib?:number,rise?:number,stripe?:string,cross?:string,course?:string,lane?:string,stud?:string,studRows?:boolean,ladder?:string,slabs?:string,girder?:string,girderPitch?:number,crossWidth?:number,crossPitch?:number,upper?:string,skirt?:string,pier?:string,pierLow?:string,pierShape?:'round'|'wall',roundel?:boolean,outer?:'curve'|'joints'|'lines',outerTop?:string,band?:string,core?:string,coreShape?:'bore',between?:string,ribs?:string,bars?:string,pad?:string,groove?:string,baffle?:number,arches?:string,spine?:string,coping?:string,slats?:string,boards?:boolean,bright?:number,patches?:[string,string],lining?:'bow',pierWall?:string,/** Wall between two platforms in separate tunnels. */divider?:string,grille?:string,grilleAt?:Grille,collar?:string,edging?:string,reach?:number,trail?:number[],trailTone?:string,crossGap?:number,conduit?:boolean,spots?:boolean}
+type Row={route:string,ids:string[],ceiling?:Ceiling,panel?:string,inner?:string,floor?:Floor,dado?:string,dadoHeight?:number,dadoStone?:'marble'|'speckle'|'panel',lamps?:'cone'|'strip',coffer?:boolean,eave?:boolean,plank?:number,doorSpots?:boolean,lampPitch?:number,lampRows?:2,lampLine?:boolean,height?:number,width?:number,row?:number,jut?:[number,number],lift?:boolean,rib?:number,rise?:number,stripe?:string,cross?:string,course?:string,lane?:string,laneGap?:number,laneSides?:number,lines?:string,stud?:string,studRows?:boolean,ladder?:string,slabs?:string,girder?:string,girderPitch?:number,crossWidth?:number,crossPitch?:number,upper?:string,skirt?:string,pier?:string,pierLow?:string,pierShape?:'round'|'wall',roundel?:boolean,outer?:'curve'|'joints'|'lines',outerTop?:string,band?:string,core?:string,coreShape?:'bore',between?:string,betweenBand?:string,ribs?:string,bars?:string,pad?:string,groove?:string,baffle?:number,arches?:string,spine?:string,coping?:string,slats?:string,boards?:boolean,bright?:number,patches?:[string,string],lining?:'bow',pierWall?:string,/** Wall between two platforms in separate tunnels. */divider?:string,grille?:string,grilleAt?:Grille,collar?:string,edging?:string,reach?:number,trail?:number[],trailTone?:string,crossGap?:number,conduit?:boolean,spots?:boolean}
 export type Form=Readonly<{ceiling?:Ceiling,panel?:number,inner?:number,floor?:Floor,dado?:number,dadoHeight:number,dadoStone?:'marble'|'speckle'|'panel',lamps?:'cone'|'strip',coffer?:boolean,/** The ceiling curves down to the screen-door heads outside the row of tubes. */eave?:boolean,/** Width of long ceiling panels laid along the platform. */plank?:number,height:number,/** Broad side platforms: depth to the wall and to the columns, from the edge. */width?:number,row?:number,/** Beyond this distance past the centre the wall steps forward to the given depth. */jut?:[from:number,depth:number],/** Escalators beside the stairs. */lift?:boolean,/** Distance between the ribs of a coved ceiling. */rib?:number,rise?:number,stripe?:number,cross?:number,course?:number,lane?:number,stud?:number,studRows?:boolean,ladder?:number,slabs?:number,girder?:number,girderPitch:number,crossWidth:number,crossPitch:number,upper?:number,skirt?:number,pier?:number,pierLow?:number,pierShape?:'round'|'wall',roundel?:boolean,outer?:'curve'|'joints'|'lines',outerTop?:number,band?:number,core?:number,coreShape?:'bore',between?:number,ribs?:number,bars?:number,pad?:number,glow:number,
+  /** Pairs of downlights over the doors in place of a row of tubes. */
+  doorSpots?:boolean,
+  /** Distance between fixtures along the platform. */
+  lampPitch:number,
+  /** Two fixtures end to end over a narrow platform. */
+  lampRows?:2,
+  /** The row over the walkway is one unbroken line of tubes. */
+  lampLine?:boolean,
+  /** From the row of columns to the guiding path, towards the doors. */
+  laneGap:number,
+  /** One path along each side of an island, this far from its edge. */
+  laneSides?:number,
+  /** Colour of a stone grid in place of black. */
+  lines?:number,
+  betweenBand?:number,
   /** Colour of the open joints that run along a flat ceiling. */
   groove?:number,
   /** Second colour of the arched panels of a vault. */
@@ -65,9 +80,9 @@ const merged=new Map<string,Row>()
 for(const r of rows as Row[])for(const id of r.ids)merged.set(r.route+'/'+id,{...merged.get(r.route+'/'+id),...r})
 const forms=new Map<string,Form>()
 for(const [key,r] of merged)forms.set(key,{
-  ceiling:r.ceiling,panel:hex(r.panel),inner:hex(r.inner),floor:r.floor,dado:hex(r.dado),dadoHeight:r.dadoHeight??1.1,dadoStone:r.dadoStone,lamps:r.lamps,coffer:r.coffer,eave:r.eave,plank:r.plank,height:r.height??3.3,width:r.width,row:r.row,jut:r.jut,lift:r.lift,rib:r.rib,rise:r.rise,
-  stripe:hex(r.stripe),cross:hex(r.cross),course:hex(r.course),lane:hex(r.lane),stud:hex(r.stud),studRows:r.studRows,ladder:hex(r.ladder),slabs:hex(r.slabs),girder:hex(r.girder),girderPitch:r.girderPitch??5.6,crossWidth:r.crossWidth??.3,crossPitch:r.crossPitch??8.4,upper:hex(r.upper),
-  skirt:hex(r.skirt),pier:hex(r.pier),pierLow:hex(r.pierLow),pierShape:r.pierShape,roundel:r.roundel,outer:r.outer,outerTop:hex(r.outerTop),band:hex(r.band),core:hex(r.core),coreShape:r.coreShape,between:hex(r.between),ribs:hex(r.ribs),bars:hex(r.bars),pad:hex(r.pad),groove:hex(r.groove),baffle:r.baffle,arches:hex(r.arches),spine:hex(r.spine),lining:r.lining,pierWall:hex(r.pierWall),divider:hex(r.divider),
+  ceiling:r.ceiling,panel:hex(r.panel),inner:hex(r.inner),floor:r.floor,dado:hex(r.dado),dadoHeight:r.dadoHeight??1.1,dadoStone:r.dadoStone,lamps:r.lamps,coffer:r.coffer,eave:r.eave,plank:r.plank,doorSpots:r.doorSpots,lampPitch:r.lampPitch??2.8,lampRows:r.lampRows,lampLine:r.lampLine,height:r.height??3.3,width:r.width,row:r.row,jut:r.jut,lift:r.lift,rib:r.rib,rise:r.rise,
+  stripe:hex(r.stripe),cross:hex(r.cross),course:hex(r.course),lane:hex(r.lane),laneGap:r.laneGap??1,laneSides:r.laneSides,lines:hex(r.lines),stud:hex(r.stud),studRows:r.studRows,ladder:hex(r.ladder),slabs:hex(r.slabs),girder:hex(r.girder),girderPitch:r.girderPitch??5.6,crossWidth:r.crossWidth??.3,crossPitch:r.crossPitch??8.4,upper:hex(r.upper),
+  skirt:hex(r.skirt),pier:hex(r.pier),pierLow:hex(r.pierLow),pierShape:r.pierShape,roundel:r.roundel,outer:r.outer,outerTop:hex(r.outerTop),band:hex(r.band),core:hex(r.core),coreShape:r.coreShape,between:hex(r.between),betweenBand:hex(r.betweenBand),ribs:hex(r.ribs),bars:hex(r.bars),pad:hex(r.pad),groove:hex(r.groove),baffle:r.baffle,arches:hex(r.arches),spine:hex(r.spine),lining:r.lining,pierWall:hex(r.pierWall),divider:hex(r.divider),
   grille:hex(r.grille),grilleAt:r.grilleAt,collar:hex(r.collar),edging:hex(r.edging),reach:r.reach,
   coping:hex(r.coping),slats:hex(r.slats),boards:r.boards,bright:r.bright,patches:r.patches&&[hex(r.patches[0])!,hex(r.patches[1])!],
   trail:r.trail,trailTone:hex(r.trailTone),crossGap:r.crossGap,conduit:r.conduit,spots:r.spots,sheet:/^K[56]\//.test(key),
@@ -411,7 +426,10 @@ export function formCeiling(b:Batch,form:Form,r:Room){
           }
           plane(curve);seams(curve,5.6)
         }else b.sweep('base',a,z,[[e-o*.05,y+.2,.7],[e-o*.05,h,.95]],panel,1,4.2)
-        slats(e-o*(form.eave?1.1:.62),h-.12)
+        if(form.doorSpots)lamps(d=>{
+          for(const q of [.62,1.02])b.pole('lamp',d,e-o*q,h-.012,.085,.025,0xeef2ff)
+        },2.8)
+        else slats(e-o*(form.eave?1.1:.62),h-.12)
       }
       if(form.spine!==undefined&&centre){
         // The rows of columns carry a deep beam cased in bright metal.
@@ -445,7 +463,7 @@ export function formCeiling(b:Batch,form:Form,r:Room){
           for(const o of [-1.8,1.8])b.box('paint',d+o,(x0+x1)/2,low+.05,Math.abs(x1-x0),.12,.03,form.grille)
         }
       }
-      const kind=r.lights??'line',rows=form.core!==undefined?[left+w*.25,right-w*.25]:centre?r.row?[left+w*.3,right-w*.3]:[left+w*.33,mid,right-w*.33]:form.row?[edge-s*form.row*.58,(edge-s*form.row+back)/2]:w>6.5?[edge-s*w*.38,back+s*w*.22]:[back+s*w*.38]
+      const kind=r.lights??'line',rows=form.core!==undefined?[left+w*.25,right-w*.25]:centre?r.row?[left+w*.3,right-w*.3]:[left+w*.33,mid,right-w*.33]:form.lampRows===2?[edge-s*w*.36,edge-s*w*.72]:form.row?[edge-s*form.row*.58,(edge-s*form.row+back)/2]:w>6.5?[edge-s*w*.38,back+s*w*.22]:[back+s*w*.38]
       if(form.lamps==='strip'&&!centre){
         // One luminous channel runs the whole length, with a cove at the wall.
         const run=(u:number,v:number)=>{
@@ -467,15 +485,23 @@ export function formCeiling(b:Batch,form:Form,r:Room){
       // Round downlights along the doors, between the long tubes.
       if(form.spots)lamps(d=>{b.pole('lamp',d+1.4,edge-s*1.5,h-.008,.13,.03,casing);b.pole('lamp',d+1.4,edge-s*1.5,h-.022,.11,.025,0xf2f4f4)},2.8)
       for(const x of rows)gloss(x)
-      for(const x of rows)lamps(d=>{
-        if(inWell(d,x))return
+      if(form.lampLine){
+        const x=rows.shift()!,line=(u:number,v:number)=>{
+          b.sweep('steel',u,v,[[x-.17,h-.004],[x-.17,h-.05],[x+.17,h-.05],[x+.17,h-.004]],0xc3c4c2,1,4.2)
+          for(const o of [-.08,.08])b.sweep('lamp',u,v,[[x+o-.045,h-.054],[x+o+.045,h-.054]],0xe8f0ff,1,4.2)
+        }
+        if(inWell((well[0]+well[1])/2,x)){line(a,well[0]);line(well[1],z)}else line(a,z)
+      }
+      for(const [i,x] of rows.entries())lamps(d=>{
+        // The aisle behind the columns ends where the wall steps forward.
+        if(inWell(d,x)||i&&form.jut&&(d-r.d)*s>form.jut[0]-.7)return
         if(kind==='disc'){b.pole('lamp',d,x,h-.008,.18,.03,casing);b.pole('lamp',d,x,h-.022,.15,.025,0xe8f0ff)}
         else{
           const [u,v]=kind==='panel'?[.58,.58]:kind==='cross'?[1.24,.2]:[.2,1.24]
           const under=h+lift(x)-drop
           b.box('lamp',d,x,under-.02,u+.09,.05,v+.09,casing);b.box('lamp',d,x,under-.036,u,.03,v,0xe8f0ff)
         }
-      },2.8)
+      },form.lampPitch)
       continue
     }
     if(form.ceiling==='beams'){
@@ -716,8 +742,15 @@ export function formFloor(b:Batch,form:Form,a:number,z:number,left:number,right:
   // Pale studs guide along the platform, down the middle of an island or
   // between the doors and the row of columns.
   if(form.lane!==undefined){
-    const x=posts?posts[0]-posts[1]*.6:(lo+hi)/2
-    b.sweep('door-studs',a,z,[[x-.15,f+.013],[x+.15,f+.013]],form.lane,.304,1.6)
+    const xs=posts?[posts[0]-posts[1]*form.laneGap]:form.laneSides?[left+form.laneSides,right-form.laneSides]:[(lo+hi)/2]
+    // The path ends where the wall steps forward.
+    const step=form.jut&&stairs&&posts?stairs[0]+9.5-posts[1]*form.jut[0]:undefined
+    const from=step!==undefined&&posts![1]>0?Math.max(a,step):a,to=step!==undefined&&posts![1]<0?Math.min(z,step):z
+    if(from<to)for(const x of xs){
+      // Four raised bars to each tile, with dirt between them.
+      b.sweep('base',from,to,[[x-.15,f+.009],[x+.15,f+.009]],new T.Color(form.lane).multiplyScalar(.52),1,4.2)
+      for(const o of [-.108,-.036,.036,.108])b.sweep('base',from,to,[[x+o-.022,f+.014],[x+o+.022,f+.014]],form.lane,1,4.2)
+    }
   }
   // Dark stone courses across the platform on the later extensions.
   // At Misa they come in pairs.
@@ -753,7 +786,7 @@ export function formFloor(b:Batch,form:Form,a:number,z:number,left:number,right:
   if(form.floor==='marble')b.sweep('wall-marble',a,z,[[lo,f+.006],[(left+right)/2,f+.006,1.1],[hi,f+.006]],0xd8d2cb,finishPitch['wall-marble'],1.55)
   if(form.floor==='grid'){
     // Black stone lines frame squares of pale paving.
-    const dark=0x2f2c2c,step=2.4,w=.09,n=Math.max(1,Math.round((hi-lo)/step))
+    const dark=form.lines??0x2f2c2c,step=form.lines===undefined?2.4:1.5,w=.09,n=Math.max(1,Math.round((hi-lo)/step))
     for(let i=0;i<=n;i++){
       const x=Math.min(hi-w,Math.max(lo+w,lo+(hi-lo)*i/n))
       b.sweep('paving',a,z,[[x-w,f+.005],[x+w,f+.005]],dark,finishPitch.paving,1.55)
@@ -832,6 +865,8 @@ export function formBetween(b:Batch,form:Form,a:number,z:number,d:number,gap:num
     b.sweep('base',a,z,[[face,-.41,.5],[face,.25,.7]],0x3a3d3e,1,1.6)
     b.sweep('base',a,z,[[face,.25,.7],[face,2.4,1],[face,3.55,.9],[face,top+.42,.5]],tone,1,3.2)
     for(const y of [1.45,3.55])b.sweep('base',a,z,[[near,y],[near,y+.016]],joint,1,8)
+    // The band of the line crosses the pilasters.
+    if(form.betweenBand!==undefined)b.sweep('base',a,z,[[x+s*.178,2.05],[x+s*.178,2.42]],form.betweenBand,1,4.2)
     for(let u=d-Math.floor((d-a-1)/1.2)*1.2;u<z;u+=1.2)b.sweep('base',u-.006,u+.006,[[near,.25],[near,top]],joint)
   }
   for(let u=d+3-Math.floor((d+2-a)/6)*6;u<z-1;u+=6)b.box('base',u,x,(top-.03)/2,.34,top+.79,.5,tone)
