@@ -244,6 +244,8 @@ export function doorwayMarks(b:Batch,positions:number[],edge:number,s:number,f:n
 
 /** Stone laid on the platforms of a station. Guseong has matt slate. */
 export function floorFinish(route:string,id:string,outdoor:boolean){
-  if(outdoor&&route!=='Kk')return 'paving-open'
+  // Every EverLine hall is roofed. Its dark granite is polished.
+  if(route==='Kk')return 'paving-gloss'
+  if(outdoor)return 'paving-open'
   return !outdoor&&(/^K[dgh]$/.test(route)||route.startsWith('Ko')&&id!=='X110')?'paving-gloss':'paving'
 }

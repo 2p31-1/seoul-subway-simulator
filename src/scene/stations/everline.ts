@@ -48,13 +48,17 @@ function trainHall(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:number,mid:
   // The plain roofs rise towards Everland, steeply at first and then
   // almost level. The vaults keep one section along the whole platform.
   const crown=(d:number)=>arched?f+6.5:f+6.6-2.85*((1-Math.max(-1,Math.min(1,(d-st.d)*dir/(z-st.d))))/2)**2.1
-  const drop=(x:number)=>arched?-3.25*Math.abs((x-mid)/half)**2.5:0
+  // City Hall·Yongin Univ. curls down on the Everland-bound side only. The
+  // other side is a thin eave that reaches past the wall on slanted struts.
+  const flat=st.stop.code==='Y117'?dir:0,reach=(s:number)=>half+(s===flat?1.5:0)
+  const span=(t:number)=>mid+t*reach(Math.sign(t))
+  const drop=(x:number)=>!arched?0:Math.sign(x-mid)===flat?-1.75*Math.abs((x-mid)/(half+1.5))**2.1:-3.25*Math.abs((x-mid)/half)**2.5
   const top=(d:number,x:number)=>crown(d)+drop(x)
   const follow=(d:number,x:number,h:number)=>top(d,x)+h
   const strip=(key:string,points:ProfilePoint[],color:Shade,from=a-1.1,to=z+1.1)=>
     b.sweep(key,from,to,points,color,1.4,arched?20:3.4,undefined,undefined,false,undefined,0,follow)
-  const cuts=arched?[half,half*.86,half*.7,half*.52,half*.34,slit]:[half,slit]
   for(const s of [-1,1]){
+    const half=reach(s),cuts=arched?[half,half*.86,half*.7,half*.52,half*.34,slit]:[half,slit]
     const row=cuts.map(q=>mid+s*q)
     strip('base',row.map(x=>[x,.31]),0xa9a79f)
     strip('base',row.map(x=>[x,0]),ceiling)
@@ -72,14 +76,14 @@ function trainHall(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:number,mid:
   strip('paint',[[mid-.05,.41],[mid-.05,.28],[mid+.05,.28],[mid+.05,.41]],beam)
   const segments=arched?[-1,-.86,-.7,-.52,-.34,-.15,.15,.34,.52,.7,.86,1]:[-1,1]
   for(const d of [a-1.1,z+1.1])for(let i=1;i<segments.length;i++){
-    const u=mid+segments[i-1]*half,v=mid+segments[i]*half
+    const u=span(segments[i-1]),v=span(segments[i])
     crossBeam(b,'paint',d,u,top(d,u)+.13,v,top(d,v)+.13,.18,.56,pale)
   }
   const bays=Math.round((z-a)/5),pitch=(z-a)/bays
   for(let i=0;i<=bays;i++){
     const d=i===0?a+.2:i===bays?z-.2:a+i*pitch
     for(let j=1;j<segments.length;j++){
-      const u=mid+segments[j-1]*half,v=mid+segments[j]*half
+      const u=span(segments[j-1]),v=span(segments[j])
       crossBeam(b,'paint',d,u,top(d,u)-.24,v,top(d,v)-.24,.2,.4,beam)
     }
     for(const s of [-1,1]){
@@ -115,11 +119,18 @@ function trainHall(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:number,mid:
   for(const s of [-1,1]){
     const wall=s<0?lo:hi
     glazing(b,a,z,wall,s,f,d=>top(d,wall)-(arched?.12:.06),arched)
-    if(arched)ribs(b,a,z,wall,s,f,top(st.d,wall+s*over))
+    if(arched&&s===flat)eaveSide(b,a,z,wall,s,f,mid+s*reach(s),x=>top(st.d,x),dir)
+    else if(arched)ribs(b,a,z,wall,s,f,top(st.d,wall+s*over))
     endScreens(b,a,z,wall,s,f,(d,x)=>top(d,x),(s<0?aprons[0].right:aprons[aprons.length-1].left)+s*.55)
   }
   for(const p of aprons){
     const s=p.fence||(p.left<mid?-1:1),wall=s<0?p.left:p.right
+    // The panes of the roof light lie as pale patches on the polished stone.
+    const glint=(s<0?p.right:p.left)+s*1.75,panes=bays*4
+    for(let i=0;i<panes;i++){
+      const d=a+(i+.5)*(z-a)/panes
+      b.face('reflection',d,glint,f+.021,1.9,(z-a)/panes-.2,0,0xf4f7fa,-HALF)
+    }
     opening(b,st,(p.left+p.right)/2,f,labels,d=>top(d,(p.left+p.right)/2))
     lift(b,(dir*s<0?z-2.6:a+2.6),(p.left+p.right)/2,f)
     furniture(b,st,labels,wall,s,f,d=>top(d,wall),a,z,mid)
