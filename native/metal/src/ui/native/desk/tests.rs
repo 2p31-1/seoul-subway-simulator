@@ -142,3 +142,69 @@ fn the_icon_of_a_camera_does_not_lag_behind() {
     let (icon, text) = look(View::Cab, drone);
     assert!(icon == text && text != grey && text != WHITE, "{icon:?} {text:?}");
 }
+
+/// Time of the frames in which the report of an accident comes up over the
+/// buttons of the replay, the first of all with everything still to be made.
+#[test]
+#[ignore = "시간 측정"]
+fn report_cost() {
+    use crate::touch::trip::{Cause, Fault};
+    let all: Value = serde_json::from_str(include_str!("../../touch/gestures.json")).unwrap();
+    let journey: Journey = serde_json::from_value(all["journey"].clone()).unwrap();
+    let mut trip: Trip = serde_json::from_value(all["trip"].clone()).unwrap();
+    let scene: Scene = serde_json::from_value(all["show"].clone()).unwrap();
+    trip.fault = Some(Fault { cause: Cause::Overspeed, position: 1000., speed: 93., limit: 60. });
+    for (width, height, scale, touch) in [(402., 874., 3., true), (874., 402., 3., true), (1440., 810., 2., false)] {
+        let window = Window { width, height, scale };
+        let mut all = [const { Vec::new() }; 3];
+        for _ in 0..7 {
+            let (mut hands, mut painter) = (Hands::default(), Painter::default());
+            let mut surface = check::surface(width, height, scale);
+            for (times, layer) in all.iter_mut().zip([None, Some(Layer::Incident), Some(Layer::Incident)]) {
+                let show = Show { journey: &journey, trip: &trip, scene: &scene, bare: touch, layer, scroll: None, board: 0., touch, insets: [0.; 4] };
+                hands.focus = layer.map(|_| Act::Rewind);
+                if layer.is_none() {
+                    let show = Show { layer: Some(Layer::Incident), ..show };
+                    painter.prepare(&frame(window, &show, &mut Hands::default()), f64::from(scale), [surface.width as i32, surface.height as i32]);
+                    std::thread::sleep(std::time::Duration::from_millis(80));
+                }
+                let start = check::spent();
+                let tree = frame(window, &show, &mut hands);
+                painter.paint(&tree, f64::from(scale), &mut surface);
+                times.push(check::spent() - start);
+            }
+        }
+        let line = all.map(|mut t| {
+            t.sort_by(f64::total_cmp);
+            format!("{:.1} / {:.1}", t[0], t[3])
+        });
+        println!("{width}x{height}@{scale} 최소 / 중앙: 연출 {} · 결과 창 {} · 다음 {} ms (CPU)", line[0], line[1], line[2]);
+    }
+}
+
+/// Shadows made ahead by another thread change nothing.
+#[test]
+fn a_report_prepared_ahead_looks_the_same() {
+    use crate::touch::trip::{Cause, Fault};
+    let all: Value = serde_json::from_str(include_str!("../../touch/gestures.json")).unwrap();
+    let journey: Journey = serde_json::from_value(all["journey"].clone()).unwrap();
+    let mut trip: Trip = serde_json::from_value(all["trip"].clone()).unwrap();
+    let scene: Scene = serde_json::from_value(all["show"].clone()).unwrap();
+    trip.fault = Some(Fault { cause: Cause::Overspeed, position: 1000., speed: 93., limit: 60. });
+    for (width, height, scale, touch) in [(402., 874., 3., true), (1440., 810., 2., false)] {
+        let window = Window { width, height, scale };
+        let draw = |ahead: bool| {
+            let (mut painter, mut surface) = (Painter::default(), check::surface(width, height, scale));
+            for layer in [None, Some(Layer::Incident)] {
+                let show = Show { journey: &journey, trip: &trip, scene: &scene, bare: touch, layer, scroll: None, board: 0., touch, insets: [0.; 4] };
+                if ahead && layer.is_none() {
+                    let show = Show { layer: Some(Layer::Incident), ..show };
+                    painter.prepare(&frame(window, &show, &mut Hands::default()), f64::from(scale), [surface.width as i32, surface.height as i32]);
+                }
+                painter.paint(&frame(window, &show, &mut Hands::default()), f64::from(scale), &mut surface);
+            }
+            surface
+        };
+        assert!(draw(true).pixels() == draw(false).pixels(), "{width}x{height}");
+    }
+}

@@ -571,6 +571,8 @@ impl RailWorld {
             if disaster.needs_help(sim.phase == Phase::End) {
                 let places = disaster.call_help(c, &self.kit, sink, &self.air);
                 self.ground.close(&places);
+            } else if !whole {
+                disaster.expect_help(c, &self.kit, elapsed, &self.air);
             }
             let aspect = self.view.eye.aspect;
             disaster.look_out(c, self.view.mode, self.view.turned(), aspect, elapsed, unloading, &self.air);

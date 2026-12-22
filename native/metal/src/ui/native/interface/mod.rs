@@ -271,6 +271,8 @@ pub struct Interface {
     over_controls: bool,
     tree: Tree<Act>,
     painter: Painter,
+    /// The report on this accident is prepared.
+    prepared: bool,
     surface: Surface,
     sent: Vec<Glass>,
     /// The keyboard came or went: show the field again.
@@ -367,6 +369,7 @@ impl Interface {
             over_controls: false,
             tree: Tree::new(BLOCK),
             painter: Painter::default(),
+            prepared: false,
             surface: Surface::new(1, 1),
             sent: Vec::new(),
             uncover: false,
@@ -700,6 +703,7 @@ impl Interface {
                 self.build(clock, view);
             }
         }
+        self.expect(view);
         let mut dirty = self.painter.paint(&self.tree, f64::from(self.window.scale), &mut self.surface);
         if let Some(small) = &mut self.small {
             match view.filter(|v| self.screen == Screen::Trip && v.trip.fault.is_none()) {
@@ -734,6 +738,25 @@ impl Interface {
             dirty.extend(parts);
         }
         self.patches(crate::core::paint::joined(dirty))
+    }
+    /// The report follows a derailment within seconds. Prepare it meanwhile.
+    fn expect(&mut self, view: Option<&View>) {
+        let Some(v) = view.filter(|v| self.screen == Screen::Trip && v.trip.fault.is_some()) else {
+            return self.prepared = false;
+        };
+        if v.layer.is_some() || std::mem::replace(&mut self.prepared, true) {
+            return;
+        }
+        let Window { width, height, scale } = self.window;
+        let mut hands = Hands::default();
+        let mut ui = Ui::new(BLOCK.width(width).height(height), &mut hands, scale);
+        if self.space.touch {
+            ui.tree.grid = 1.;
+        }
+        let show = Show { journey: v.journey, trip: v.trip, scene: v.scene, bare: self.small.is_some(), layer: Some(Layer::Incident), scroll: None, board: 0., touch: self.space.touch, insets: self.space.insets };
+        let mut tree = desk::build(ui, self.window, &show).0.tree;
+        tree.place(width, height);
+        self.painter.prepare(&tree, f64::from(scale), [self.surface.width as i32, self.surface.height as i32]);
     }
     fn patches(&mut self, parts: Vec<[i32; 4]>) -> Vec<Patch> {
         let size = (self.surface.width as u32, self.surface.height as u32);

@@ -77,6 +77,13 @@ pub fn heard(list: &[Impact]) -> Vec<Impact> {
     order.into_iter().map(|i| list[i]).collect()
 }
 
+/// Where the emergency vehicles will stand and how they are seen, then with
+/// their model.
+enum Plan {
+    Places(Vec<Responder>),
+    Model(Emergency, Model),
+}
+
 pub struct Disaster {
     pub wreck: Arc<Wreck>,
     site: Site,
@@ -88,7 +95,10 @@ pub struct Disaster {
     works: Builder<usize, Job, (Model, f64)>,
     effects: WreckEffects,
     dust: ModelId,
+    plan: Option<Plan>,
     help: Option<(Emergency, ModelId)>,
+    /// The place and the angle of the report before they apply.
+    view: Option<(Vector3, f64)>,
     place: Option<Vector3>,
     angle: f64,
 }
@@ -122,7 +132,9 @@ impl Disaster {
             works,
             effects: WreckEffects::new(&wreck, train.length, train.width),
             dust: sink.insert(WreckEffects::model(kit)),
+            plan: None,
             help: None,
+            view: None,
             place: None,
             angle: 0.,
             wreck,
@@ -146,9 +158,37 @@ impl Disaster {
     pub fn needs_help(&self, ended: bool) -> bool {
         ended && self.help.is_none()
     }
+    /// The report appears in the frame in which the train stops. Work out
+    /// before, one step in a frame, what else comes with it.
+    pub fn expect_help(&mut self, c: &Course, kit: &Surfaces, elapsed: f64, around: &dyn Around) {
+        if self.help.is_some() || elapsed < self.wreck.duration - 0.25 {
+            return;
+        }
+        self.plan = match self.plan.take() {
+            None => Some(Plan::Places(self.places(c, around))),
+            Some(Plan::Places(places)) => {
+                let (help, model) = Emergency::new(kit, places);
+                Some(Plan::Model(help, model))
+            }
+            ready => ready,
+        };
+    }
     /// Fire engines, ambulances and police cars, once the train has stopped.
     /// Gives their places, which the traffic keeps clear of.
     pub fn call_help(&mut self, c: &Course, kit: &Surfaces, sink: &mut dyn SceneSink, around: &dyn Around) -> Vec<Responder> {
+        let (help, model) = match self.plan.take() {
+            Some(Plan::Model(help, model)) => (help, model),
+            Some(Plan::Places(places)) => Emergency::new(kit, places),
+            None => Emergency::new(kit, self.places(c, around)),
+        };
+        let places = help.places.clone();
+        if let Some((place, angle)) = self.view {
+            (self.place, self.angle) = (Some(place), angle);
+        }
+        self.help = Some((help, sink.insert(model)));
+        places
+    }
+    fn places(&mut self, c: &Course, around: &dyn Around) -> Vec<Responder> {
         let d = self.site.start + c.half_train - c.length_of_car * (self.site.car as f64 + 1.);
         let places = responders(c, d, &self.wreck, c.line.train.width, around);
         let near = &places[..places.len().min(3)];
@@ -159,11 +199,8 @@ impl Disaster {
                 sum.add(p);
             }
             let place = *sum.divide_scalar(near.len() as f64);
-            self.angle = scene_angle(c, &self.wreck, self.site, place, around, &spots);
-            self.place = Some(place);
+            self.view = Some((place, scene_angle(c, &self.wreck, self.site, place, around, &spots)));
         }
-        let (help, model) = Emergency::new(kit, places.clone());
-        self.help = Some((help, sink.insert(model)));
         places
     }
     /// `lookOut`: from outside, the cameras follow the wreck.

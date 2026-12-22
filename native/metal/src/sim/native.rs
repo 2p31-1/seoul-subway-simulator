@@ -750,15 +750,31 @@ mod tests {
         let pick = pose.pick(game.session.network()).unwrap();
         game.depart(pick, Mode::Drive);
         let mut now = 0.;
+        unsafe extern "C" {
+            fn clock_gettime(clock: i32, out: *mut [i64; 2]) -> i32;
+        }
+        // Of this thread, which does not wait for other programs or the GPU.
+        let worked = || {
+            let mut t = [0; 2];
+            // SAFETY: `struct timespec` is two 64-bit integers on Apple
+            // systems, where 16 is CLOCK_THREAD_CPUTIME_ID.
+            unsafe { clock_gettime(16, &mut t) };
+            t[0] as f64 * 1e3 + t[1] as f64 / 1e6
+        };
         let mut run = |game: &mut Native, seconds: f64| {
             let mut times = vec![];
             for _ in 0..(seconds * 60.) as usize {
                 now += 1000. / 60.;
-                let (start, drawn) = (std::time::Instant::now(), game.drawn);
+                let stage = |game: &Native| game.session.game().map(|g| g.stage == Stage::Finish);
+                let (start, drawn, before, spent) = (std::time::Instant::now(), game.drawn, stage(game), worked());
                 game.frame(now, 1_773_975_600_000. + now);
+                let spent = worked() - spent;
                 if game.drawn > drawn {
                     game.renderer().unwrap().wait();
                     times.push(start.elapsed().as_secs_f64() * 1e3);
+                }
+                if before == Some(false) && stage(game) == Some(true) {
+                    println!("결과 창 {:.1} ms, CPU {spent:.1} ms", start.elapsed().as_secs_f64() * 1e3);
                 }
             }
             times

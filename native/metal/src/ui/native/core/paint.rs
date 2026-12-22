@@ -14,6 +14,7 @@ use std::{
     collections::{HashMap, HashSet},
     hash::{DefaultHasher, Hash, Hasher},
     sync::Arc,
+    thread::JoinHandle,
 };
 
 #[derive(Default)]
@@ -22,6 +23,8 @@ pub struct Painter {
     /// Blurred rounded rectangles by position below the pixel, size, radius
     /// and blur.
     masks: Masks,
+    /// More of them, made by another thread for a picture yet to come.
+    coming: Option<JoinHandle<Masks>>,
     prints: Prints,
     tiles: Tiles,
     glass: Vec<Glass>,
@@ -97,7 +100,7 @@ pub fn veiled(under: &Surface, glass: &[Glass]) -> (Surface, Vec<Option<Arc<Shad
         s.save();
         s.clip(&outline, false);
         s.blend("copy");
-        s.image_in(&tile.image, tile.area, if tile.smooth { 2 } else { 0 });
+        s.image_in(&tile.image, tile.area, 0);
         s.restore();
     }
     (s, shades)
@@ -128,6 +131,25 @@ impl Painter {
         });
         found.next().map(|f| f.0)
     }
+    /// Have the shadows of a picture made which is shown later. They take most
+    /// of the time of a large panel.
+    pub fn prepare<A>(&mut self, tree: &Tree<A>, scale: f64, size: [i32; 2]) {
+        let mut w = Writer { tree, scale, ops: Vec::new(), glass: Vec::new(), clips: Vec::new(), fade: 1., limit: [0, 0, size[0], size[1]], order: Vec::new() };
+        w.layer(0);
+        let wanted = w.ops.iter().filter_map(|op| match &op.draw {
+            Draw::Shadow(r, q, sh) if sh.blur != 0. => Some((cast(r, q, sh), sh.color)),
+            _ => None,
+        });
+        let wanted: Vec<_> = wanted.filter(|((r, q, sigma), _)| !self.masks.contains_key(&place(r, q, *sigma))).collect();
+        self.coming = Some(std::thread::spawn(move || {
+            let mut masks = Masks::default();
+            for ((r, q, sigma), color) in wanted {
+                let mask = masks.entry(place(&r, &q, sigma)).or_insert_with(|| Mask::new(r, q, sigma));
+                mask.tint(color, false);
+            }
+            masks
+        }));
+    }
     /// Redraw what changed. Returns the parts in device pixels: left, top,
     /// right, bottom.
     pub fn paint<A>(&mut self, tree: &Tree<A>, scale: f64, surface: &mut Surface) -> Vec<[i32; 4]> {
@@ -152,6 +174,7 @@ impl Painter {
         dirty.iter_mut().for_each(|d| *d = overlap(*d, full));
         dirty.retain(|d| !empty(*d));
         let dirty = joined(dirty);
+        self.collect();
         for d in &dirty {
             self.redraw(*d, surface);
         }
@@ -164,12 +187,26 @@ impl Painter {
         }
         dirty
     }
+    /// Take the shadows made ahead when they are ready, or wait for them when
+    /// something new needs one: that is faster than to make it again.
+    fn collect(&mut self) {
+        let new = |op: &Op| match &op.draw {
+            Draw::Shadow(r, q, sh) if sh.blur != 0. => {
+                let (r, q, sigma) = cast(r, q, sh);
+                !self.masks.contains_key(&place(&r, &q, sigma))
+            }
+            _ => false,
+        };
+        if self.coming.as_ref().is_some_and(|c| c.is_finished() || self.ops.iter().any(new)) {
+            self.masks.extend(self.coming.take().and_then(|c| c.join().ok()).into_iter().flatten());
+        }
+    }
     fn redraw(&mut self, dirty: [i32; 4], surface: &mut Surface) {
         surface.save();
         let area = Rect { x: f64::from(dirty[0]), y: f64::from(dirty[1]), w: f64::from(dirty[2] - dirty[0]), h: f64::from(dirty[3] - dirty[1]) };
         surface.clip_rect(area);
         surface.clear(area);
-        let mut hidden = 0;
+        let (mut hidden, mut bare) = (0, true);
         for i in 0..self.ops.len() {
             let op = &self.ops[i];
             let nests = matches!(op.draw, Draw::Clip(..) | Draw::Fade(_));
@@ -179,6 +216,18 @@ impl Painter {
             }
             if empty(overlap(op.bounds, dirty)) && !matches!(op.draw, Draw::Pop) {
                 hidden = i32::from(nests);
+                continue;
+            }
+            // Nothing lies below the first one.
+            let first = std::mem::take(&mut bare);
+            if first
+                && let Draw::Gradient(r, q, g) = &op.draw
+                && op.matrix == Matrix::ONE
+                && q.as_flattened().iter().all(|&v| v == 0.)
+                && [r.x, r.y] == [0.; 2]
+                && [r.w, r.h] == [surface.width as f64, surface.height as f64]
+                && surface.wash(dirty, g)
+            {
                 continue;
             }
             draw(&mut self.masks, &mut self.tiles, &mut self.prints, op, surface);
@@ -199,7 +248,6 @@ type Tiles = HashMap<(u64, u64), Option<Tile>>;
 struct Tile {
     image: Image,
     area: Rect,
-    smooth: bool,
     shade: Arc<Shade>,
 }
 
@@ -250,15 +298,11 @@ fn draw(masks: &mut Masks, tiles: &mut Tiles, prints: &mut Prints, op: &Op, s: &
             p.rect(Matrix::ONE, inside(*r, [-far; 4]));
             p.add(&outline(r, q), Matrix::ONE);
             s.clip(&p, true);
-            let g = f64::from(sh.spread);
-            let mut b = inside(*r, [-g; 4]);
-            let q = q.map(|v| v.map(|v| if v > 0. { (v + g).max(0.) } else { 0. }));
-            b.x += f64::from(sh.x);
-            b.y += f64::from(sh.y);
+            let (b, q, sigma) = cast(r, q, sh);
             if sh.blur == 0. {
                 s.fill(&outline(&b, &q), &Paint::Solid(sh.color), false);
             } else {
-                soft(masks, s, b, q, f64::from(sh.blur) / 2., sh.color, false);
+                soft(masks, s, b, q, sigma, sh.color, false);
             }
             s.restore();
         }
@@ -340,7 +384,7 @@ fn draw(masks: &mut Masks, tiles: &mut Tiles, prints: &mut Prints, op: &Op, s: &
             s.clip(&outline(r, q), false);
             s.set_matrix(Matrix::ONE);
             s.blend("copy");
-            s.image_in(&tile.image, tile.area, if tile.smooth { 2 } else { 0 });
+            s.image_in(&tile.image, tile.area, 0);
             s.restore();
         }
     }
@@ -436,42 +480,91 @@ fn blurred(bounds: [i32; 4], sigma: f32, s: &Surface) -> Option<Tile> {
     blur(&mut tile, sw, sh, sigma / f as f32);
     let mut t = Surface::new(sw, sh);
     t.pixels_mut().copy_from_slice(&tile);
-    let area = Rect { x: f64::from(b[0]), y: f64::from(b[1]), w: (sw * f) as f64, h: (sh * f) as f64 };
-    Some(Tile { image: t.image(), area, smooth: f > 1, shade })
+    if f > 1 {
+        let mut wide = Surface::new(w, h);
+        wide.lay(&t, Rect { x: 0., y: 0., w: (sw * f) as f64, h: (sh * f) as f64 });
+        t = wide;
+    }
+    let area = Rect { x: f64::from(b[0]), y: f64::from(b[1]), w: w as f64, h: h as f64 };
+    Some(Tile { image: t.image(), area, shade })
 }
 
+/// The box which a shadow blurs, its radii and the standard deviation.
+fn cast(r: &Rect, q: &Radii, sh: &super::style::Shadow) -> (Rect, Radii, f64) {
+    let g = f64::from(sh.spread);
+    let mut b = inside(*r, [-g; 4]);
+    b.x += f64::from(sh.x);
+    b.y += f64::from(sh.y);
+    (b, q.map(|v| v.map(|v| if v > 0. { (v + g).max(0.) } else { 0. })), f64::from(sh.blur) / 2.)
+}
+/// The key of a mask.
+fn place(r: &Rect, q: &Radii, sigma: f64) -> [i32; 6] {
+    [r.x - r.x.floor(), r.y - r.y.floor(), r.w, r.h, q[0][0], sigma].map(|v| (v * 64.).round() as i32)
+}
+impl Mask {
+    fn new(r: Rect, q: Radii, sigma: f64) -> Self {
+        let (coverage, width, height) = spread(Rect { x: r.x - r.x.floor(), y: r.y - r.y.floor(), ..r }, q, sigma, true);
+        Mask { coverage, width, height, pad: (sigma * 3.).ceil() as i32 + 1, tinted: None }
+    }
+    fn tint(&mut self, c: Color, inverse: bool) -> &Image {
+        if self.tinted.as_ref().is_none_or(|t| t.0 != c || t.1 != inverse) {
+            let image = if inverse {
+                let flipped: Vec<u8> = self.coverage.iter().map(|v| 255 - v).collect();
+                Surface::tinted(self.width, self.height, &flipped, c)
+            } else {
+                Surface::tinted(self.width, self.height, &self.coverage, c)
+            };
+            self.tinted = Some((c, inverse, image));
+        }
+        &self.tinted.as_ref().unwrap().2
+    }
+}
 /// A rounded rectangle blurred by a Gaussian.
 fn soft(masks: &mut Masks, s: &mut Surface, r: Rect, q: Radii, sigma: f64, c: Color, inverse: bool) {
-    let pad = (sigma * 3.).ceil() as i32 + 1;
-    let (x, y) = (r.x.floor(), r.y.floor());
-    let key = [r.x - x, r.y - y, r.w, r.h, q[0][0], sigma].map(|v| (v * 64.).round() as i32);
     if masks.len() > 96 {
         masks.clear();
     }
-    let mask = masks.entry(key).or_insert_with(|| {
-        let side = |v: f64| v.ceil().max(0.) as usize + 2 * pad as usize + 1;
-        let (width, height) = (side(r.w), side(r.h));
-        let mut t = Surface::new(width, height);
-        let mut p = Path::default();
-        let at = Rect { x: r.x - x + f64::from(pad), y: r.y - y + f64::from(pad), ..r };
-        p.round_rect(Matrix::ONE, at, q);
-        t.fill(&p, &Paint::Solid(Color::BLACK), false);
-        let alpha: Vec<f32> = t.pixels().chunks_exact(4).map(|p| f32::from(p[3])).collect();
-        Mask { coverage: gaussian(&alpha, width, height, sigma as f32), width, height, pad, tinted: None }
-    });
-    let (px, py) = (x as i32 - mask.pad, y as i32 - mask.pad);
-    let (w, h) = (mask.width, mask.height);
-    if let Some((_, _, image)) = mask.tinted.as_ref().filter(|t| t.0 == c && t.1 == inverse) {
-        return s.stamp(image, px, py);
+    let mask = masks.entry(place(&r, &q, sigma)).or_insert_with(|| Mask::new(r, q, sigma));
+    let (x, y) = (r.x.floor() as i32 - mask.pad, r.y.floor() as i32 - mask.pad);
+    s.stamp(mask.tint(c, inverse), x, y);
+}
+
+/// Coverage of a blurred, rounded rectangle, with three times the blur and a
+/// pixel around it.
+fn spread(r: Rect, q: Radii, sigma: f64, quick: bool) -> (Vec<u8>, usize, usize) {
+    let pad = (sigma * 3.).ceil() as usize + 1;
+    // Between the corners all rows and columns are the same. Blur a smaller
+    // rectangle and repeat its middle.
+    let round = q.as_flattened().iter().fold(0f64, |a, &b| a.max(b));
+    let keep = 2 * (2 * pad + round.ceil() as usize + 2);
+    let spare = |v: f64| if quick { (v as usize).saturating_sub(keep) } else { 0 };
+    let (across, down) = (spare(r.w), spare(r.h));
+    let side = |v: f64| v.ceil().max(0.) as usize + 2 * pad + 1;
+    let (w, h) = (side(r.w) - across, side(r.h) - down);
+    let mut t = Surface::new(w, h);
+    let mut p = Path::default();
+    let at = Rect { x: r.x + pad as f64, y: r.y + pad as f64, w: r.w - across as f64, h: r.h - down as f64 };
+    p.round_rect(Matrix::ONE, at, q);
+    t.fill(&p, &Paint::Solid(Color::BLACK), false);
+    let alpha: Vec<f32> = t.pixels().chunks_exact(4).map(|p| f32::from(p[3])).collect();
+    (widened(&gaussian(&alpha, w, h, sigma as f32), w, h, across, down), w + across, h + down)
+}
+/// Repeat the column and the row in the middle.
+fn widened(src: &[u8], w: usize, h: usize, across: usize, down: usize) -> Vec<u8> {
+    let mut out = Vec::with_capacity((w + across) * (h + down));
+    for y in 0..h {
+        let (left, right) = src[y * w..(y + 1) * w].split_at(w / 2);
+        let start = out.len();
+        out.extend_from_slice(left);
+        out.resize(out.len() + across, right[0]);
+        out.extend_from_slice(right);
+        if y == h / 2 {
+            for _ in 0..down {
+                out.extend_from_within(start..start + w + across);
+            }
+        }
     }
-    let image = if inverse {
-        let flipped: Vec<u8> = mask.coverage.iter().map(|v| 255 - v).collect();
-        Surface::tinted(w, h, &flipped, c)
-    } else {
-        Surface::tinted(w, h, &mask.coverage, c)
-    };
-    s.stamp(&image, px, py);
-    mask.tinted = Some((c, inverse, image));
+    out
 }
 
 /// Wide kernels are three running averages, whose cost does not depend on
@@ -653,6 +746,47 @@ mod tests {
         let (left, right) = ([0, 900, 200, 1000], [2600, 900, 2800, 1000]);
         assert_eq!(joined(vec![left, right, [10, 910, 60, 950]]), [left, right]);
         assert_eq!(joined(vec![[0, 0, 100, 100], [90, 0, 200, 100]]), [[0, 0, 200, 100]]);
+    }
+
+    #[test]
+    fn shadows_of_large_boxes_are_the_same_with_their_middle_left_out() {
+        let boxes = [(0.25, 0.5, 700., 505.5, 48.), (0., 0., 901.3, 120., 9.), (0., 0.75, 60., 640., 30.), (0., 0., 420., 420., 0.)];
+        for (x, y, w, h, round) in boxes {
+            for sigma in [3., 15., 60.] {
+                let make = |quick| spread(Rect { x, y, w, h }, [[round; 2]; 4], sigma, quick);
+                let (all, quick) = (make(false), make(true));
+                assert_eq!((all.1, all.2), (quick.1, quick.2));
+                assert!(all.0 == quick.0, "{w}x{h} {sigma}");
+            }
+        }
+    }
+
+    #[test]
+    fn washes_look_like_other_gradients() {
+        use crate::canvas::{color::css, surface::Gradient};
+        let (w, h) = (603, 1311);
+        let far = |x: f64, y: f64| [x, y, -1.];
+        for (from, to) in [(far(0., 0.), far(603., 0.)), (far(301.5, 0.), far(301.5, 1311.)), (far(0., 0.), far(603., 1311.))] {
+            let c = css("#030812a8");
+            let stops = vec![(0., c.alpha(0.)), (0.4, c.alpha(0.)), (1., c)];
+            let g = Gradient { from, to, stops, premultiplied: true, matrix: Matrix::ONE };
+            for part in [[0, 0, w, h], [20, 700, 600, 1300]] {
+                let (mut a, mut b) = (Surface::new(w as usize, h as usize), Surface::new(w as usize, h as usize));
+                let straight = from[0] == to[0] || from[1] == to[1];
+                assert_eq!(a.wash(part, &g), straight);
+                if !straight {
+                    continue;
+                }
+                let mut all = Path::default();
+                all.rect(Matrix::ONE, Rect { x: 0., y: 0., w: f64::from(w), h: f64::from(h) });
+                let [l, t, r, u] = part.map(f64::from);
+                b.clip_rect(Rect { x: l, y: t, w: r - l, h: u - t });
+                b.fill(&all, &Paint::Gradient(Arc::new(g.clone())), false);
+                assert!(b.pixels().iter().any(|&v| v > 100));
+                // CoreGraphics dithers.
+                assert!(a.pixels().iter().zip(b.pixels()).all(|(a, b)| a.abs_diff(*b) <= 1));
+            }
+        }
     }
 
     #[test]
