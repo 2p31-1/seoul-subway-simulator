@@ -268,7 +268,9 @@ pub fn oksu_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 let u = i * HALF / 6.;
                 hood.push(P(wall - s * 2.15 * (1. - js::cos(u)), shoulder - 1.46 * (1. - js::sin(u))));
             }
-            b.sweep(POLYCARBONATE, a, z, &hood, 0xf7f6ed, 1., 3.2);
+            // Daylight comes through the milky hood. A plain white would turn
+            // grey on its shaded inner face.
+            b.sweep(POLYCARBONATE, a, z, &hood, tint(0xf7f6ed, 2.1), 1., 3.2);
             for j in js::range_to(0., bays) {
                 let d = a + j * step;
                 for i in js::range(1., (hood.len() as f64)) {

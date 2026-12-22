@@ -2,6 +2,7 @@
 //! (src/scene/station-plaques.ts).
 use super::korean_signs::{airport_mark, among, same, station_font};
 use super::platform_finish::second_phase;
+use super::stations::line_plaques::line_plaque;
 use super::sign_readings::{reading, readings};
 use crate::canvas::{css, hex, Align, Baseline, Cap, Font, Gradient, Ink, Join, Outline, Pen};
 use crate::course::Platform;
@@ -23,7 +24,7 @@ pub struct Panel {
     pub paint: Paint,
 }
 impl Panel {
-    fn new(
+    pub(super) fn new(
         width: f64,
         height: f64,
         px: f64,
@@ -45,16 +46,16 @@ pub(super) fn spread(text: &str, gap: &str) -> String {
     out
 }
 
-const INK: Ink = hex(0x1c2025);
-const WHITE: Ink = hex(0xfafaf7);
-fn text(p: &Pen, t: &str, x: f64, y: f64, size: f64, w: f64, color: Ink, weight: u16, rail: bool) {
+pub(super) const INK: Ink = hex(0x1c2025);
+pub(super) const WHITE: Ink = hex(0xfafaf7);
+pub(super) fn text(p: &Pen, t: &str, x: f64, y: f64, size: f64, w: f64, color: Ink, weight: u16, rail: bool) {
     p.set_fill_style(color);
     p.set_font(Font::new(station_font(rail, t), weight, size));
     p.set_text_align(Align::Center);
     p.set_text_baseline(Baseline::Middle);
     p.fill_text(t, x, y, w);
 }
-fn arrow(p: &Pen, x: f64, y: f64, side: f64, size: f64, color: Ink) {
+pub(super) fn arrow(p: &Pen, x: f64, y: f64, side: f64, size: f64, color: Ink) {
     p.save();
     p.translate(x, y);
     p.scale(side * size / 50., size / 50.);
@@ -62,7 +63,7 @@ fn arrow(p: &Pen, x: f64, y: f64, side: f64, size: f64, color: Ink) {
     p.fill_path(&Outline::svg("M-25 -2H17L0 -19L3 -22L25 0L3 22L0 19L17 2H-25Z"));
     p.restore();
 }
-fn pill(p: &Pen, x: f64, y: f64, w: f64, h: f64, r: f64, color: Ink) {
+pub(super) fn pill(p: &Pen, x: f64, y: f64, w: f64, h: f64, r: f64, color: Ink) {
     p.set_fill_style(color);
     p.begin_path();
     p.round_rect(x, y, w, h, r);
@@ -653,6 +654,9 @@ pub fn station_plaque(line: &Line, st: &Platform) -> Option<Panel> {
     }
     if line.code == "K2" && ["208", "216", "221"].contains(&&*st.stop.code) {
         return Some(green_plaque(&st.stop));
+    }
+    if line.code == "K3" || line.code == "K4" {
+        return line_plaque(line, st);
     }
     Some(match (&*line.code, &*st.stop.code) {
         ("K8", "804") => Panel { edge: Some(0x27252c), panels: Some((0.69, 4., 0xd7d5d1)), ..Panel::new(2.34, 1.17, 960., 480., byeollae) },

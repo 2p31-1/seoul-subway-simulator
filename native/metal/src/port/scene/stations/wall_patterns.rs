@@ -1,0 +1,310 @@
+//! src/scene/stations/wall-patterns.ts
+use crate::geom::*;
+use crate::js;
+use crate::material::Mat;
+use crate::scene::geometry::*;
+use crate::scene::platform_finish::Wall;
+use serde::Deserialize;
+use std::collections::HashMap;
+use std::sync::LazyLock;
+
+// Tile patterns of the individual platform walls on lines 3 and 4. Every
+// layer lies on the wall itself and repeats its joints, so the photographs
+// only have to supply heights, widths and colours. Heights are in metres
+// above the platform. A negative height counts down from the ceiling.
+enum Shape {
+    /// Courses along the whole wall.
+    Band(u32),
+    /// Upright strips. `names` centres them on the station name boards.
+    Pier { width: f64, every: f64, at: Vec<f64>, names: bool, color: u32 },
+    /// Panels of a fixed width in a repeating order of colours.
+    Run { width: f64, colors: Vec<u32> },
+    /// Tile pictures, top course first. A dot leaves the wall as it is.
+    Tiles { rows: Vec<&'static str>, colors: HashMap<char, u32>, every: Option<f64> },
+    /// Diagonal stripes at 45 degrees.
+    Slant { width: f64, every: f64, color: u32 },
+    /// Half discs standing on the skirting inside a stone rim.
+    Arch { radius: f64, rim: f64, every: f64, rim_color: u32, colors: Vec<u32> },
+}
+struct Layer {
+    from: Option<f64>,
+    to: Option<f64>,
+    plain: bool,
+    shape: Shape,
+}
+pub struct WallPattern {
+    pub wall: Option<Wall>,
+    pub tile: Option<u32>,
+    layers: Vec<Layer>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Colors<'a> {
+    #[serde(borrow)]
+    List(Vec<&'a str>),
+    Tiles(HashMap<char, &'a str>),
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Observed<'a> {
+    kind: &'a str,
+    from: Option<f64>,
+    to: Option<f64>,
+    plain: Option<bool>,
+    width: Option<f64>,
+    every: Option<f64>,
+    at: Option<Vec<f64>>,
+    names: Option<bool>,
+    radius: Option<f64>,
+    rim: Option<f64>,
+    color: Option<&'a str>,
+    rim_color: Option<&'a str>,
+    #[serde(borrow)]
+    colors: Option<Colors<'a>>,
+    rows: Option<Vec<&'a str>>,
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Row<'a> {
+    route: &'a str,
+    id: &'a str,
+    dir: i8,
+    wall: Option<Wall>,
+    tile: Option<&'a str>,
+    #[serde(borrow, default)]
+    layers: Vec<Observed<'a>>,
+}
+fn paint(value: &str) -> u32 {
+    u32::from_str_radix(value.strip_prefix('#').unwrap(), 16).unwrap()
+}
+impl Layer {
+    fn new(o: Observed<'static>) -> Self {
+        let color = |c: Option<&str>| paint(c.unwrap());
+        let list = |c: Option<Colors>| match c {
+            Some(Colors::List(list)) => list.into_iter().map(paint).collect(),
+            _ => panic!("{} needs a list of colours", o.kind),
+        };
+        let shape = match o.kind {
+            "band" => {
+                assert!(o.from.is_some() && o.to.is_some());
+                Shape::Band(color(o.color))
+            }
+            "pier" => Shape::Pier {
+                width: o.width.unwrap(),
+                every: o.every.unwrap(),
+                at: o.at.unwrap_or_else(|| vec![0.]),
+                names: o.names.unwrap_or_default(),
+                color: color(o.color),
+            },
+            "run" => Shape::Run { width: o.width.unwrap(), colors: list(o.colors) },
+            "tiles" => Shape::Tiles {
+                rows: o.rows.unwrap(),
+                colors: match o.colors {
+                    Some(Colors::Tiles(map)) => map.into_iter().map(|(k, c)| (k, paint(c))).collect(),
+                    _ => panic!("tiles need named colours"),
+                },
+                every: o.every,
+            },
+            "slant" => Shape::Slant { width: o.width.unwrap(), every: o.every.unwrap(), color: color(o.color) },
+            "arch" => Shape::Arch {
+                radius: o.radius.unwrap(),
+                rim: o.rim.unwrap(),
+                every: o.every.unwrap(),
+                rim_color: color(o.rim_color),
+                colors: list(o.colors),
+            },
+            kind => panic!("unknown layer {kind}"),
+        };
+        Self { from: o.from, to: o.to, plain: o.plain.unwrap_or_default(), shape }
+    }
+}
+
+static ROWS: LazyLock<HashMap<(&str, &str, i8), WallPattern>> = LazyLock::new(|| {
+    let rows: Vec<Row<'static>> = serde_json::from_str(include_str!("../../../../../../src/seoul/wall-patterns.json")).unwrap();
+    rows.into_iter()
+        .map(|r| {
+            let layers = r.layers.into_iter().map(Layer::new).collect();
+            ((r.route, r.id, r.dir), WallPattern { wall: r.wall, tile: r.tile.map(paint), layers })
+        })
+        .collect()
+});
+/// Direction zero is the finish common to both walls. A row for one
+/// direction replaces it, because the two sides are often different.
+pub fn wall_pattern(route: &str, id: &str, dir: f64) -> Option<&'static WallPattern> {
+    ROWS.get(&(route, id, dir as i8)).or_else(|| ROWS.get(&(route, id, 0)))
+}
+
+/// Height and length of one tile on each kind of wall.
+fn unit(wall: Wall) -> (f64, f64) {
+    match wall {
+        Wall::Square => (0.2, 0.2),
+        Wall::Brick => (0.1, 0.2),
+        Wall::Upright => (0.2, 0.1),
+        Wall::Panel => (0.6, 1.2),
+    }
+}
+pub struct WallFace<'a> {
+    pub a: f64,
+    pub z: f64,
+    pub x: f64,
+    pub sign: f64,
+    pub floor: f64,
+    pub top: f64,
+    pub centre: f64,
+    pub half: f64,
+    pub dir: f64,
+    pub wall: Wall,
+    pub light: &'a dyn Fn(f64) -> f64,
+}
+const FOOT: f64 = -0.36;
+/// The same falloff as the wall behind, from the skirting to the ceiling.
+fn shade(h: f64, top: f64) -> f64 {
+    let at = [(FOOT, 0.19), (0.86, 0.52), (1.36, 0.83), (2.7, 1.19), (top, 0.53)];
+    let i = (1..at.len()).find(|&i| h <= at[i].0).unwrap_or(1);
+    let ((p, k), (q, l)) = (at[i - 1], at[i]);
+    k + (l - k) * js::min(1., js::max(0., (h - p) / js::or(q - p, 1.)))
+}
+pub fn paint_wall(b: &Batch, pattern: &WallPattern, w: WallFace) {
+    let WallFace { a, z, x, sign, floor, top, centre, half, dir, wall, light } = w;
+    let (rise, run) = unit(wall);
+    let course = |h: f64| FOOT + js::round(((if h < 0. { top + h } else { floor + h }) - FOOT) / rise) * rise;
+    let joint = |d: f64| js::round(d / run) * run;
+    // Name boards repeat at every third bay counted from the first one.
+    let mut boards = vec![centre];
+    let first = centre - js::floor((half - 3.) / 4.7) * 4.7 + 4.7;
+    boards.extend(js::upto(first, z - 2.06, 14.1).filter(|d| js::abs(d - centre) >= 1.));
+    // Repeats counted from the middle of the platform.
+    let repeats = |every: f64| js::through(-js::ceil(half / every), half / every, 1.);
+    for (order, layer) in pattern.layers.iter().enumerate() {
+        let plain = layer.plain;
+        let face = x + sign * (0.007 + 0.003 * order as f64);
+        let mat = if plain { Mat::PAINT } else { wall.material() };
+        let tile = if plain { 1. } else { wall.pitch() };
+        let level = |h: Option<f64>, rest: f64| {
+            h.map_or(rest, |h| js::min(top, if !plain { course(h) } else if h < 0. { top + h } else { floor + h }))
+        };
+        let lum = |d: f64, _: f64, _: f64| light(d);
+        let strip = |d: f64, e: f64, low: f64, high: f64, color: u32| {
+            let d = js::max(a, d);
+            let e = js::min(z, e);
+            if e - d < 0.02 || high - low < 0.01 {
+                return;
+            }
+            let inner = [0.86, 1.36, 2.7].into_iter().filter(|&h| h > low + 0.02 && h < high - 0.02);
+            let points: Vec<_> = std::iter::once(low).chain(inner).chain([high]).map(|h| P3(face, h, shade(h, top))).collect();
+            b.sweep_with(mat, d, e, &points, color, tile, 3.2, Sweep { lum: Some(&lum), ..Default::default() });
+        };
+        let low = level(layer.from, FOOT);
+        let high = level(layer.to, top);
+        match &layer.shape {
+            &Shape::Band(color) => strip(a, z, low, high, color),
+            &Shape::Pier { width, every, ref at, names, color } => {
+                let put = |d: f64| {
+                    let from = if plain { d - width / 2. } else { joint(d - width / 2.) };
+                    strip(from, from + if plain { width } else { js::max(run, joint(width)) }, low, high, color);
+                };
+                if names {
+                    for d in &boards {
+                        for o in at {
+                            put(d + o * dir);
+                        }
+                    }
+                } else {
+                    for i in repeats(every) {
+                        for o in at {
+                            put(centre + (i * every + o) * dir);
+                        }
+                    }
+                }
+            }
+            Shape::Run { width, colors } => {
+                let n = colors.len() as f64;
+                let start = joint(a);
+                let count = js::ceil((z - start) / width);
+                let middle = js::round((centre - start) / width);
+                for i in js::range_to(0., count) {
+                    let j = ((i - middle) * dir % n + n) % n;
+                    strip(start + i * width, start + (i + 1.) * width, low, high, colors[j as usize]);
+                }
+            }
+            Shape::Tiles { rows, colors, every } => {
+                let length = rows[0].len();
+                let every = every.unwrap_or(length as f64 * run);
+                let base = course(layer.from.unwrap());
+                for i in repeats(every) {
+                    for (k, row) in rows.iter().enumerate() {
+                        let y = base + (rows.len() - 1 - k) as f64 * rise;
+                        let row: Vec<char> = row.chars().collect();
+                        let mut j = 0;
+                        for same in row.chunk_by(|a, b| a == b) {
+                            let n = same.len() as f64;
+                            let u = i * every + (j as f64 - length as f64 / 2.) * run;
+                            if let Some(&color) = colors.get(&same[0]) {
+                                let d = joint(centre + if dir > 0. { u } else { -u - n * run });
+                                strip(d, d + n * run, y, js::min(top, y + rise), color);
+                            }
+                            j += same.len();
+                        }
+                    }
+                }
+            }
+            &Shape::Slant { width, every, color } => {
+                let color = Color::of(color);
+                let h = high - low;
+                for i in repeats(every) {
+                    let d = centre + i * every * dir;
+                    if js::min(d, d + h * dir) < a || js::max(d, d + h * dir) + width > z {
+                        continue;
+                    }
+                    // Three lifts follow the vertical falloff of the lamps.
+                    for j in js::range(0., 3.) {
+                        let u = h * j / 3.;
+                        let v = h * (j + 1.) / 3.;
+                        let k = shade(low + (u + v) / 2., top) * light(d + (u + v) / 2. * dir);
+                        b.quad(
+                            mat,
+                            b.coord(d + u * dir, face, low + u),
+                            b.coord(d + u * dir + width, face, low + u),
+                            b.coord(d + v * dir + width, face, low + v),
+                            b.coord(d + v * dir, face, low + v),
+                            *color.clone().multiply_scalar(k),
+                            tile,
+                        );
+                    }
+                }
+            }
+            &Shape::Arch { radius, rim, every, rim_color, ref colors } => {
+                let parts = 12.;
+                for i in repeats(every) {
+                    let d = centre + (i + 0.5) * every * dir;
+                    if d - radius - rim < a || d + radius + rim > z {
+                        continue;
+                    }
+                    let disc = |r: f64, lift: f64, tone: u32| {
+                        let at = |k: f64| d - r * js::cos(k * PI / parts);
+                        let tall = |e: f64| js::max(0., r * r - js::pow(e - d, 2.)).sqrt();
+                        let lum = |e: f64, _: f64, y: f64| shade(y, top) * light(e);
+                        let height = |e: f64, _: f64, h: f64| floor + h * js::max(0.001, tall(e));
+                        let u = face + lift * sign;
+                        for j in js::range(0., parts) {
+                            b.sweep_with(
+                                mat,
+                                at(j),
+                                at(j + 1.),
+                                &[P(u, 0.), P(u, 0.5), P(u, 1.)],
+                                tone,
+                                tile,
+                                9.,
+                                Sweep { lum: Some(&lum), height: Some(&height), ..Default::default() },
+                            );
+                        }
+                    };
+                    disc(radius + rim, 0., rim_color);
+                    let n = colors.len() as f64;
+                    disc(radius, 0.004, colors[((i % n + n) % n) as usize]);
+                }
+            }
+        }
+    }
+}

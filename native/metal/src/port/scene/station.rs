@@ -16,12 +16,13 @@ use super::nine_station::nine_station;
 use super::open_station::{below_concourse, noryangjin_aprons, open_station, station_doors, Apron};
 use super::platform_access::register_exits;
 use super::platform_details::{forest_bay, platform_details, PlatformDetails};
-use super::platform_finish::{self, finish_materials, platform_finish, Clad, Finish, Posts};
+use super::platform_finish::{self, finish_materials, platform_finish, Clad, Finish, Posts, Wall};
 use super::platform_screens::single_board;
 use super::signs::{paint_all, paint_shown, signs, Sheet, Signs};
 use super::sindorim::sindorim_aprons;
 use super::spare_cars::{chains, spare_cars};
 use super::station_survey::{station_survey, Lights, Survey};
+use super::stations::wall_patterns::{paint_wall, wall_pattern, WallFace};
 use super::stop_guide::fit_stop_guide;
 use super::turnout::{platform_access, platform_end};
 use super::way::{gap_at, gate_of_tunnel, proportions, siding_at};
@@ -768,9 +769,11 @@ impl Core {
         }
         let ginza = st.stop.code == "G09";
         let kyobashi = st.stop.code == "G10";
-        let wall_mat = self.wall_finish();
         for (x, sign) in [(wall, 1.), (far_wall, -1.)] {
             let detail = self.details[(sign < 0.) as usize];
+            let pattern = self.finish.as_ref().and_then(|_| wall_pattern(&self.c.line.code, &st.stop.code, sign * self.c.dir));
+            let wall_kind = pattern.and_then(|p| p.wall).or(self.finish.as_ref().map(|f| f.wall));
+            let wall_mat = wall_kind.map_or_else(|| self.wall_finish(), Wall::material);
             let forest = detail.forest == Some(true);
             if side < 0. && !self.stacked && (self.finish.is_some() || detail.bench.is_some() || detail.bench_seat_count.is_some()) {
                 let bays: &[f64] = if st.half <= 20.8 { &[-14.1, 14.1] } else { &[-37.6, -18.8, 18.8, 37.6] };
@@ -827,7 +830,7 @@ impl Core {
                 }
             } else {
                 let tile_size = match wall_mat {
-                    _ if let Some(finish) = &self.finish => finish.wall.pitch(),
+                    _ if let Some(kind) = wall_kind => kind.pitch(),
                     _ if plaque.is_some() => 2.4,
                     Mat::CEMENT => tile::CEMENT,
                     Mat::PORCELAIN => tile::PORCELAIN,
@@ -844,7 +847,7 @@ impl Core {
                         P3(x, 2.7, 1.19),
                         P3(x, high, 0.53),
                     ],
-                    detail.tile.or(self.survey.tile).unwrap_or(finish),
+                    pattern.and_then(|p| p.tile).or(detail.tile).or(self.survey.tile).unwrap_or(finish),
                     tile_size,
                     1.6,
                     Sweep {
@@ -852,6 +855,14 @@ impl Core {
                         ..Default::default()
                     },
                 );
+                if let (Some(pattern), Some(wall)) = (pattern, wall_kind) {
+                    let light = |d: f64| luminous(d, 0., 0.);
+                    paint_wall(
+                        b,
+                        pattern,
+                        WallFace { a, z, x, sign, floor: f, top: high, centre: st.d, half: st.half, dir: self.c.dir, wall, light: &light },
+                    );
+                }
             }
             let bands = if forest {
                 vec![(f + 0.054, 0.108, 0x626161)]
