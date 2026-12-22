@@ -39,6 +39,12 @@ type Roof={
   machines?:boolean|'red'
   // Columns stand in the outside wall and leave the platform clear.
   wallPosts?:boolean
+  // Slim steel posts in a stainless sleeve, and a blue rail along the wall.
+  mast?:boolean
+  // One segment of the profile lined with flat panels: index and colour.
+  soffit?:[number,number]
+  // Pairs of wide clad cylinders lean in from the outside wall.
+  raking?:boolean
   // Raking struts from each column to both edges.
   limbs?:boolean
   // Height above the platform where the struts leave the column.
@@ -56,7 +62,7 @@ type Roof={
   // Two tubes tied by rungs on a stone foot, side by side across the platform.
   twin?:boolean
   // Two rows of columns outside the stair bays, or their distance from the
-  // middle of an island wide enough to carry them past the stairs.
+  // middle. Beyond 1.3 m the island carries them past the stairs.
   pair?:boolean|number
   // Segments of the profile glazed from end to end.
   clear?:number[]
@@ -93,13 +99,13 @@ const vaulted=(slit:number,ridge:number,eave:number,over:number,power:number)=>(
 const gyeongchun:Record<string,Roof>={
   K120:{h:5.3,shape:barrel(5.35,1.25,.5),rib:'beam',pair:2.85,skirt:0x94806a,booth:0x1f66a8},
   P124:{h:5.35,shape:vaulted(1.25,8.15,5.72,.1,1),rib:'beam',hung:true,rim:0x4fa184,tubes:true,sky:[5,2.4],wall:5.68,booth:0x2c4f7c},
-  P125:{h:5.55,shape:({far})=>vaulted(1.9,8.3,5.7,3.75,1.8)({near:0,far,post:0}),rib:'tube',hung:true,tie:true,windows:true,booth:0x9db4b0},
+  P125:{h:5.55,shape:({far})=>vaulted(1.9,8.3,5.7,3.75,1.8)({near:0,far,post:0}),rib:'tube',pair:1.6,hung:true,tie:true,windows:true,booth:0x9db4b0},
   P126:{h:5.05,shape:bent(5.82,5.16,5.82,.5),rib:'beam',booth:0xa3b9b0},
-  P127:{h:5.4,shape:vaulted(.95,8.3,5.74,.12,2.1),rib:'truss',hung:true,wall:5.7},
+  P127:{h:5.4,shape:vaulted(.95,8.3,5.74,.12,2.1),rib:'truss',hung:true,wall:5.7,mast:true},
   P128:{machines:'red',h:5.55,shape:({far})=>vaulted(1.35,8.35,6.95,3.75,1.8)({near:0,far,post:0}),rib:'beam',hung:true,sky:[1,1.35,7],windows:true,tie:true,booth:0x86b7a8},
   P130:{h:5,shape:barrel(5.02,1.02,.55),rib:'truss',twin:true,booth:0x5fa39f},
   P131:{h:4.95,shape:barrel(4.98,1,.55),rib:'beam',booth:0x9fb3b4},
-  P132:{h:5.05,shape:bent(5.12,5.62,5.12,.7),rib:'beam',booth:0x8fb0bb,lattice:true},
+  P132:{h:5,shape:bent(5.68,5.1,5.68,.7),rib:'beam',booth:0x8fb0bb,lattice:true},
   P133:{h:4.98,shape:barrel(5.02,.72,.4),rib:'beam',skirt:0x4f9ea2,booth:0x2f5f95},
   P134:{machines:'red',h:5.3,shape:({near,far,post})=>[[.62,7.12],[near-2.1,7.06],[near,6.86],[(near+post)/2,6.6],[post,6.28],[(far+post)/2,5.92],[far-.35,5.56],[far+.25,5.2],[far+.42,4.86]],rib:'beam',hung:true,tie:true,booth:0x55b3ae},
   P135:{h:4.95,shape:barrel(5,1.05,.35),rib:'beam',wall:4.98,wallPosts:true},
@@ -111,9 +117,9 @@ const gyeongchun:Record<string,Roof>={
 }
 // Jungang Line from Dosim to Jipyeong, same reading.
 const jungang:Record<string,Roof>={
-  K127:{h:5.7,shape:vaulted(.95,8.05,6.15,.1,1.2),rib:'beam',hung:true,crown:0x9c8f7e,wall:6.1,cladding:true},
+  K127:{h:5.7,shape:({far})=>[[.95,7.95],[3.9,7.75],[far-3.2,7.2],[far-1.7,5.75],[far+.1,6.15]],rib:'beam',hung:true,crown:0x9c8f7e,sky:[0,5.4],clear:[4],soffit:[3,0xdcc9ae],wall:6.1,wallPosts:true,raking:true},
   K128:{h:5,shape:barrel(5.05,1.12,.6),rib:'truss',sky:[5,2.6],booth:0xb4c6c4},
-  K129:{h:5.35,shape:bent(6.02,5.6,6.02,.8),rib:'beam',sky:[0,2.4],limbs:true,windbreak:0x7fb79c},
+  K129:{h:5.35,shape:bent(6.02,5.6,6.02,.8),rib:'beam',sky:[0,2.4],limbs:true,pair:.78,windbreak:0x7fb79c},
   K130:{machines:true,h:4.98,shape:barrel(5.02,.95,.6),rib:'beam',booth:0x24508e},
   K131:{h:4.98,shape:barrel(5.02,.9,.6),rib:'beam'},
   K132:{machines:true,h:4.98,shape:barrel(5.02,.72,.6),rib:'beam'},
@@ -145,7 +151,7 @@ const gyeongui:Record<string,Roof>={
   K320:{h:5.1,shape:bent(5.76,5.3,5.76,.6),rib:'beam',cladding:true},
   K319:{h:5.25,shape:bent(5.95,5.5,5.95,.6),rib:'truss',pair:true},
   K318:{h:4.98,shape:barrel(5.04,.72,.6),rib:'beam',cladding:true,booth:0x93a4a8},
-  K317:{h:5.35,shape:bent(5.62,6.05,5.62,.7),rib:'beam',limbs:true,foot:1.35,sky:[1,4.2],tint:0x4db4d8,wave:0x8dd3f4,booth:0x2a6fae},
+  K317:{h:5.35,shape:bent(5.62,6.05,5.62,.7),rib:'beam',limbs:true,foot:.1,pair:1.5,sky:[1,4.2],tint:0x4db4d8,wave:0x8dd3f4,booth:0x2a6fae},
   K316:{machines:true,h:5.05,shape:bent(5.2,5.62,5.2,.7),rib:'beam',limbs:true,cladding:true}
 }
 // The Seoul Station branch leaves Gajwa from a separate surface platform.
@@ -199,10 +205,10 @@ export function canopies(b:Batch,st:Platform,aprons:Apron[],a:number,z:number,f:
   const croft=undercroft(c,st),clear=croft||6
   const spans=cut?[[a,access-clear],[access+clear,z]]:[[a,z]]
   if(croft){
-    croftHall(b,access,Math.min(...aprons.map(p=>p.left)),Math.max(...aprons.map(p=>p.right)),croft)
+    croftHall(b,st,access,Math.min(...aprons.map(p=>p.left)),Math.max(...aprons.map(p=>p.right)),croft)
     for(const {left,right} of aprons)for(const s of [-1,1]){
       const ends=[access+s*6.1,access+s*croft].sort((p,q)=>p-q)
-      croftBay(b,ends[0],ends[1],left,right,f)
+      croftBay(b,st,ends[0],ends[1],left,right,f)
     }
   }
   for(const {left,right} of aprons){
@@ -219,6 +225,7 @@ export function canopies(b:Batch,st:Platform,aprons:Apron[],a:number,z:number,f:
       const top:ProfilePoint[]=[line[i-1],line[i]].map(([q,y])=>[s*q,y] as ProfilePoint)
       if(glass)return b.sweep(row.tint===undefined?'glass':'dangsan-skylight',u,v,top,row.tint??0xdfe7e4,1,3.2,centre,row.tint===undefined?undefined:()=>3.4)
       b.sweep('base',u,v,top,skin,2,3.2,centre)
+      if(row.soffit?.[0]===i)return b.sweep('base',u,v,top.map(([q,y])=>[q,y-.06] as ProfilePoint),row.soffit[1],2,3.2,centre,()=>1.5)
       b.sweep('roof-deck',u,v,top.map(([q,y])=>[q,y-.06] as ProfilePoint),ceiling,.8,3.2,centre,()=>1.5)
     }
     for(const [u,v] of spans){
@@ -266,6 +273,7 @@ export function canopies(b:Batch,st:Platform,aprons:Apron[],a:number,z:number,f:
       if(cut&&Math.abs(d-access)<clear+.1)continue
       const drop=.16,r=row.rib==='tube'?.075:.07
       for(let j=1;j<line.length;j++){
+        if(row.soffit?.[0]===j)continue
         const [u,y]=line[j-1],[v,h]=line[j]
         if(row.rib==='tube')b.rod('paint',at(d,u,y-drop-.1),at(d,v,h-drop-.1),r,paint)
         else b.rod('paint',at(d,u,y-drop),at(d,v,h-drop),r,paint,row.rib==='truss'?.1:.24)
@@ -278,7 +286,15 @@ export function canopies(b:Batch,st:Platform,aprons:Apron[],a:number,z:number,f:
         const [q,y]=line[0]
         b.rod('paint',at(d,-q,y-drop),at(d,q,y-drop),r,paint,.2)
       }
-      const stair=typeof row.pair!=='number'&&Math.abs(d-access)<11,x=centre(d)+s*post
+      const stair=!(typeof row.pair==='number'&&row.pair>1.3)&&Math.abs(d-access)<11,x=centre(d)+s*post
+      if(row.raking)for(const o of [-.8,.8]){
+        // Dosim, photographs 23136, 4535, 33560 and 34988.
+        const foot=far-1.5,head=far-2.4,top=level(line,head)-.05,color=survey.postColor??paint
+        const p=(t:number)=>at(d+o,foot+(head-foot)*t,f+(top-f)*t)
+        b.rod('paint',p(0),p(1),.35,color)
+        for(const t of [.36,.68])b.rod('paint',p(t-.004),p(t+.004),.362,0x8d9193)
+        b.box('granite',d+o,centre(d+o)+s*(foot-.04),f+.3,.92,.6,.92,0xb3aea6)
+      }
       if(row.wallPosts)continue
       if(stair)b.box('paint',d,x,row.h,3.2,.2,.22,paint)
       for(const o of row.pair&&!stair?[-pairOf(row),pairOf(row)]:[0]){
@@ -312,6 +328,12 @@ export function canopies(b:Batch,st:Platform,aprons:Apron[],a:number,z:number,f:
           b.rod('paint',b.coord(d+k*.42,x-.42,f+y),b.coord(d+k*.42,x+.42,f+y+.75),.04,paint,.07)
         }
       }
+      if(row.mast&&!stair){
+        // Geumgok, photograph 567.
+        b.box('paint',d,x,(f+row.h)/2,.2,row.h-f,.24,paint)
+        b.box('steel',d,x,f+.95,.36,1.9,.36,0xb4b7b5)
+        b.box('rubber',d,x,f+.05,.38,.1,.38,0x2c2f31)
+      }
       if(row.twin&&!stair){
         const color=survey.postColor??paint
         b.box('base',d,x,f+.17,1.16,.34,.62,0xb7b5b0)
@@ -323,18 +345,23 @@ export function canopies(b:Batch,st:Platform,aprons:Apron[],a:number,z:number,f:
       if(row.limbs&&!stair)for(const k of [-1,1]){
         const reach=(far-near)/2-.5,q=post+k*reach,foot=f+(row.foot??2.35),color=survey.postColor??paint
         if(row.foot!==undefined){
-          // Susaek: four bent tubes open like a palm, two across the
-          // platform and two along it.
-          const bend=(t:number)=>[reach*t**1.7,foot+(level(line,q)-.3-foot)*t]
-          for(let j=0;j<4;j++){
-            const [u,y]=bend(j/4),[v,h]=bend((j+1)/4)
-            b.rod('paint',at(d,post+k*u,y),at(d,post+k*v,h),.11,color)
-            b.rod('paint',at(d+k*u*.8,post,y),at(d+k*v*.8,post,h),.1,color)
+          // Susaek: two rows of straight tubes, each with bent ones opening
+          // from the floor along the platform and out over the track
+          // (photographs 26732, 33679 and 23566).
+          const from=k*(row.pair?pairOf(row):0),out=k*reach-from
+          const bend=(t:number)=>[t**2.1,foot+(level(line,q)-.3-foot)*t]
+          for(let j=0;j<3;j++){
+            const [u,y]=bend(j/3),[v,h]=bend((j+1)/3)
+            b.rod('paint',at(d,post+from+out*u,y),at(d,post+from+out*v,h),.13,color)
+            for(const e of [-1,1])b.rod('paint',at(d+e*2.1*u,post+from,y),at(d+e*2.1*v,post+from,h),.12,color)
           }
           continue
         }
-        b.rod('paint',b.coord(d,x,foot),at(d,q,level(line,q)-.3),.13,color)
-        b.rod('paint',at(d,post+k*reach*.5,foot+(level(line,q)-.3-foot)*.5),at(d,post+k*reach*.42,level(line,post+k*reach*.42)-.3),.08,color)
+        // Ungilsan: the struts start from twin columns tied by a beam.
+        const twin=typeof row.pair==='number'?k*row.pair:0
+        if(twin&&k>0)b.box('paint',d,x,foot+.3,2*twin+.5,.22,.26,color)
+        b.rod('paint',at(d,post+twin,foot),at(d,q,level(line,q)-.3),.13,color)
+        b.rod('paint',at(d,post+twin+(k*reach-twin)*.5,foot+(level(line,q)-.3-foot)*.5),at(d,post+k*reach*.42,level(line,post+k*reach*.42)-.3),.08,color)
       }
       if(row.forks){
         // Raking tubes at the outer edge spread from one foot to the truss.
@@ -358,6 +385,11 @@ export function canopies(b:Batch,st:Platform,aprons:Apron[],a:number,z:number,f:
       if(row.machines&&i===bays-7&&Math.abs(d+pitch/2-access)>11)
         if(row.machines==='red')kiosk(b,d+pitch/2,centre(d+pitch/2)+s*post,f)
         else vendors(b,d+pitch/2,centre(d+pitch/2)+s*post,f,-s,2,[0xb9bec1,0xe0dcae])
+    }
+    if(row.mast)for(const [u,v] of spans){
+      const q=far-.62,n=Math.ceil((v-u)/2.1)
+      for(const y of [.42,.78,1.12])b.sweep('paint',u,v,[[s*q-.022,f+y],[s*q,f+y+.044],[s*q+.022,f+y]],0x35568a,1,3.2,centre)
+      for(let j=0;j<=n;j++)b.box('paint',u+(v-u)*j/n,centre(u+(v-u)*j/n)+s*q,f+.56,.045,1.12,.045,0x35568a)
     }
     if(row.screen!==undefined)louvers(b,a,z,s,outer+3.15,row.screen,centre)
     if(row.windbreak!==undefined)windbreak(b,a,z,s,outer+3.05,row.windbreak,centre)

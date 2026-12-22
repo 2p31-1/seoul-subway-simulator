@@ -16,7 +16,7 @@ import {fourAprons} from './wide-yards.ts'
 import {loopRail,passingRail} from './stations/gyeongin.ts'
 import {passingRails} from './stations/platform-backs.ts'
 import {jongnoPosts} from './stations/jongno-posts.ts'
-import {uLineHall,uLineMarks} from './stations/uline.ts'
+import {uLineHall,uLineMarks,uLineSeats} from './stations/uline.ts'
 import {uiBench,uiFascia,uiMarks,uiStairs} from './stations/ui.ts'
 import {nineStation} from './nine-station.ts'
 import {fitStation,fitting,type Fit} from './stations/fitout.ts'
@@ -40,7 +40,7 @@ import {chains,spareCars} from './spare-cars.ts'
 import {PlatformBatch,pierce} from './platform-access.ts'
 import {konkuk,konkukAccess} from './konkuk.ts'
 import {singleBoard} from './platform-screens.ts'
-import {openStation,stationDoors,stairWells,belowConcourse,noryangjinAprons,type Apron} from './openStation.ts'
+import {openStation,stationDoors,stairWells,wellCentre,belowConcourse,noryangjinAprons,type Apron} from './openStation.ts'
 import {platformAccess,platformEnd} from './turnout.ts'
 import {arexSurface} from './stations/arex.ts'
 import {maglevFloor,maglevStop} from './stations/maglev.ts'
@@ -48,6 +48,7 @@ import {guroAprons} from './guro-station.ts'
 import {guroStation} from './guro-yard.ts'
 import {geumjeongAprons} from './geumjeong.ts'
 import {sangbongAprons,sangbongJungang} from './stations/sangbong.ts'
+import {vendors} from './stations/canopies.ts'
 import {expressFence,gyeonginAprons,gyeonginBed} from './gyeongin-station.ts'
 import {sindorimAprons} from './sindorim.ts'
 import {yongsanAprons} from './han.ts'
@@ -78,6 +79,9 @@ const landmarks:Record<string,number[]>={
   T09:[0xcdd7d9,0x1f94c1,0x475667,0x848890],
   A18:[0xe8d6c8,0xa73b36,0x46201b,0x785c51]
 }
+// Drink machines against the platform wall of the Gyeongui Line below ground.
+// The Gajwa pair is a red coffee machine and a yellow one.
+const wallMachines:Record<string,number[]>={K311:[0x9da3a7,0x9da3a7],K314:[0xe3e4e2,0xe3e4e2],K315:[0xa51f1f,0xd9cf6a]}
 // Photos of these side platforms show a single tactile line, by the doors.
 const oneGuide=(route:string,id:string)=>route.startsWith('Kj')||/^KcS?$/.test(route)&&(id==='K111'||id==='K113')
 export class Station {
@@ -357,7 +361,7 @@ export class Station {
         b.sweep(poured?'cement':dangsan?'dangsan-floor':laid?finish(b.kit,laid):this.finish?floorFinish(this.c.line.code,st.stop.code,!!this.outdoor):'granite',start,end,[[l,f-.16,.55],[l,f],[l+.31*scale,f,.9],[l+1.05*scale,f,1.28],[(l+r)/2,f,1.1],[r-.45*scale,f],[r,f],[r,f-.16,.38]],look?.paving??maglev??this.fit?.floor??detail.floor??this.survey.floor??0xffffff,repeat,1.55,undefined,floorLight,false,undefined,this.origin(repeat))
       }
       if(this.outdoor&&belowConcourse(st)){
-        const mid=shed?stairAxis(left,right,fence):(left+right)/2
+        const mid=shed?stairAxis(left,right,fence):wellCentre(this.c,st,left,right)
         let start=a
         for(const {d,half} of wells.length?wells:(suspended??[platformAccess(this.c,st)]).map(d=>({d,half:1.08}))){
           floor(start,d-7,left,right)
@@ -682,8 +686,11 @@ export class Station {
         else if(this.c.line.code==='Kh'&&this.outdoor)doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,true,true,0xe0c4e6)
         else if(open)doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,this.padded&&'single',false)
         else if(this.finish?.doors&&!this.fit&&(!this.outdoor||this.doorPads)&&!this.details[edgeX>gap/2?1:0].forest)
-          doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,edgeCeiling(this.form,this.mixed?edgeX<gapAt(this.c,st.d):side>0&&!this.single,f,this.y),this.c.line.code==='Kl'?'single':this.doorPads,true,this.yellow)
-        if(uLineHall(this.c.line.code,st.stop.code))uLineMarks(b,positions,edgeX,s,f)
+          doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,edgeCeiling(this.form,this.mixed?edgeX<gapAt(this.c,st.d):side>0&&!this.single,f,this.y),/^K[cl]$/.test(this.c.line.code)?'single':this.doorPads,true,this.yellow)
+        if(uLineHall(this.c.line.code,st.stop.code)){
+          const outer=Math.max(...this.aprons.map(p=>s>0?p.right-edgeX:edgeX-p.left))
+          uLineMarks(b,positions,edgeX,s,f,outer,belowConcourse(st)?{d:platformAccess(this.c,st)}:undefined)
+        }
         if(!this.fit&&this.details[edgeX>gap/2?1:0].forest){
           for(const d of positions){
             b.sweep('bumps',d-width/2,d+width/2,[[edgeX+s*.46,f+.014],[edgeX+s*.764,f+.014]],this.yellow,.304,2)
@@ -1034,6 +1041,7 @@ export class Station {
     }
     if(this.c.line.code==='Kl'&&s<0)uiStairs(b,stairs,this.wall,this.floor,this.y)
     else this.stairs(stairs,this.stairAxis)
+    this.machines()
     if(divider!==undefined){
       const p=this.labels.plaque
       formSpine(b,divider,{a:this.a,z:this.z,d:st.d,f,y,near:column+.5,far:gap-column-.5,
@@ -1064,6 +1072,12 @@ export class Station {
       b.box('glass',bank,c+q*.316,f+1.12,.012,1.42,.86,0x9fb0ad)
       for(const h of [.55,.95,1.35,1.75])b.box('base',bank,c+q*.312,f+h,.012,.03,.84,0xb9bdb6)
     }
+  }
+  private machines(){
+    const paint=this.c.line.code==='Kc'?wallMachines[this.st.stop.code]:undefined
+    if(!paint)return
+    const d=this.st.d+this.lockerBay(38)
+    for(const [x,q] of [[this.wall,1],[this.farWall,-1]])vendors(this.batch,d,x+q*.42,this.floor,q,2,paint)
   }
   /** Joint between two poster bays, clear of route maps and name boards. */
   private lockerBay(near:number){
@@ -1173,9 +1187,10 @@ export class Station {
     }
     const slab=slabSeats[stationKey(this.c.line.code,this.st.stop.code)]
     if(slab!==undefined)return slabBench(b,d,x,f,slab)
-    if(this.outdoor&&railwayOpen(this.c.line.code)&&!detail.benchSeatCount)return slabBench(b,d,x,f,detail.bench)
+    if((this.outdoor&&railwayOpen(this.c.line.code)||this.c.line.code==='Kc')&&!detail.benchSeatCount)return slabBench(b,d,x,f,detail.bench)
     if(this.finish?.slab)return slabBench(b,d,x,f,parseInt(this.finish.slab.slice(1),16))
     if(this.c.line.code==='K8'&&Number(this.st.stop.code)<810)return loopBench(b,d,x,f)
+    if(uLineHall(this.c.line.code,this.st.stop.code))return uLineSeats(b,d,x,s,f)
     if(this.c.line.code==='Kl')return uiBench(b,d,x,f,detail.bench)
     const count=detail.benchSeatCount??5,scale=count/5
     if(this.finish?.wood&&!detail.benchSeatCount){

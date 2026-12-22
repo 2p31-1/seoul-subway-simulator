@@ -7,6 +7,7 @@ import {gapAt} from '../way.ts'
 import {viaductHouse} from './viaduct-house.ts'
 import {glazed,joints,pale,tiled,white,type Labels,type Site} from './house-parts.ts'
 import {cheonmasan,chuncheon,jipyeong,sinnae,yongmun} from './houses-east.ts'
+import {asin,guksu,maseok,obin,paju,sinwon,wollong} from './houses-jungang.ts'
 
 // Station buildings that stand beside the tracks. Centres and sizes follow the
 // OpenStreetMap footprints in seoul-buildings.bin, which these models replace.
@@ -17,6 +18,7 @@ type House={x:number,z:number,court?:number,back?:number,draw:(s:Site,labels:Lab
 const gyeongchun:Record<string,House>={
   P122:{x:11089,z:-5175,court:9,draw:sinnae},
   P129:{x:27187,z:-10335,court:12,draw:cheonmasan},
+  P130:{x:29510,z:-9583,court:15,draw:maseok},
   P131:{x:35468,z:-13099,court:15,draw:daeseongri},
   P134:{x:47123,z:-27553,court:24,back:14.3,draw:gapyeong},
   P136:{x:54031,z:-29402,draw:baegyangri},
@@ -27,8 +29,14 @@ const gyeongchun:Record<string,House>={
 const jungang:Record<string,House>={
   K128:{x:23553,z:2176,court:18,draw:paldang},
   K130:{x:31020,z:2253,court:6,draw:yangsu},
+  K131:{x:34851,z:4430,court:12,draw:sinwon},
+  K132:{x:37268,z:5562,court:12,draw:guksu},
+  K133:{x:41115,z:5801,court:12,draw:asin},
+  K134:{x:43830,z:6671,court:12,draw:obin},
   K137:{x:54519,z:9321,draw:yongmun},
-  K138:{x:57605,z:9892,court:12,draw:jipyeong}
+  K138:{x:57605,z:9892,court:12,draw:jipyeong},
+  K333:{x:-16436,z:-25563,court:15,draw:wollong},
+  K334:{x:-16371,z:-27661,court:18,draw:paju}
 }
 const rowOf=(line:string)=>line==='Kf'||line==='KfG'?gyeongchun:line==='Kc'?jungang:undefined
 export const stationHouse=(line:string,code:string)=>code in (rowOf(line)??{})||viaductHouse(line,code)
@@ -71,7 +79,7 @@ export function stationHouses(b:Batch,st:Platform,labels:Labels){
       b.quad('base',e,f,g,h,color,2)
     },
     rod(e,f,r,color){b.rod('base',at(...e),at(...f),r,color,r<.1?1.8*r:0)},
-    sign(key,u,v,y,w,h){b.face(key,d+c.dir*u,q+s*v,base-p.y+y,w,h,s*HALF)}
+    sign(key,u,v,y,w,h,back){b.face(key,d+c.dir*u,q+s*v,base-p.y+y,w,h,(back?-1:1)*s*HALF)}
   },labels)
   // Paved forecourt draped over the ground. Its outline is an estimate.
   const land=vergeLand.get(c),deep=row.court??0
