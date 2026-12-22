@@ -196,7 +196,7 @@
 | 7호선 중계 | 분홍 돌바닥에 한 줄로 이어지고 8.4 m마다 가로지르는 흰 돌 띠 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-714-Junggye-station-platform-20181122-141446.jpg) |
 | 7호선 철산 | 승강장을 가로지르는 회갈색 돌 띠 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-747-Cheolsan-station-platform-20191023-161824.jpg) |
 | 8호선 강동구청 | 두 줄씩 만나는 갈색 돌 띠와 만나는 자리의 검은 돌, 천장 아래 상자 모양 보 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-812-Gangdong-gu-office-station-platform-20181125-124856.jpg) [2](https://m.blog.naver.com/simbumgi0723/221812490942) |
-| 8호선 장지 | 계단 앞 9 m에 깔린 회색 판과 검은 가로 띠 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-819-Jangji-station-platform-20181124-155732.jpg) |
+| 8호선 장지 | 계단 앞 9 m에 통로 쪽으로 깔린 회색 판과 검은 가로 띠. 폭 1.6 m와 띠 간격 1.5 m는 추정 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-819-Jangji-station-platform-20181124-155732.jpg) |
 | 7호선 면목 | 회색 가로 돌 띠와 선로 사이의 옅은 녹색 기둥 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-721-Myeonmok-station-platform-20181123-091204.jpg) |
 | 7호선 숭실대입구 | 회색 가로 돌 띠 | [1](https://commons.wikimedia.org/wiki/File:20200905_%EC%88%AD%EC%8B%A4%EB%8C%80%EC%9E%85%EA%B5%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | 7호선 보라매 | 길이 방향 한 줄과 가로 방향의 푸른 회색 돌 띠 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-742-Boramae-station-platform-20191023-150948.jpg) |
