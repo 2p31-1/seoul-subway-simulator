@@ -10,7 +10,7 @@ import {Station} from '../src/scene/station.ts'
 import {gapAt,sidingAt} from '../src/scene/way.ts'
 import {stationPlaque} from '../src/scene/station-plaques.ts'
 import {repeats} from '../src/scene/stations/line2-finish.ts'
-import {doorwayMarks,finishPitch,platformFinish,secondPhase} from '../src/scene/platform-finish.ts'
+import {doorwayMarks,finishPitch,platformFinish,postTiles,secondPhase} from '../src/scene/platform-finish.ts'
 
 test('platform finishes name real stations once per field',()=>{
   const net=seoulNetwork(db),seen=new Set()
@@ -222,4 +222,14 @@ test('the railing moves to the loop when trains stop at the inner tracks',()=>{
   m.platformDoors()
   assert.ok(rails.length>40)
   for(const x of rails)assert.ok(x<-m.edge-1||x>m.gap+m.edge+1,'behind the platform')
+})
+
+test('post tiles keep their upright 0.1 by 0.18 m shape on the full height of a post',()=>{
+  for(const [route,id] of [['K5','527'],['K7','720'],['K3','342']]){
+    const {m,posts}=furnish(route,id,1)
+    const post=posts.find(p=>p.key==='post-tile')
+    assert.ok(post,route)
+    assert.ok(Math.abs((m.y-m.floor)/postTiles.up-.176)<.01,route)
+    assert.ok(Math.abs(2*Math.PI*post.r/postTiles.around-.1)<.015,route)
+  }
 })
