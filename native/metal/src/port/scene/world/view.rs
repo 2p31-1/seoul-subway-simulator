@@ -6,7 +6,7 @@ use crate::scene::buffer_stop::buffer_site;
 use crate::scene::derailment::{Pose, Wreck};
 use crate::scene::exterior::exterior;
 use crate::scene::flight::{Flight, FlightMode};
-use crate::scene::glide::{Controls, Terrain};
+use crate::scene::person::{Controls, Terrain};
 use crate::scene::wreck_view::WreckEye;
 use crate::geom::{DEG2RAD, Euler, Matrix4, Order, Quaternion, Vector2, Vector3, v3};
 
@@ -54,7 +54,7 @@ impl Mode {
             Self::Front => 67.,
             Self::Drone => 57.,
             Self::Free => 66.,
-            Self::Glide => 80.,
+            Self::Glide => 66.,
             Self::Side => 58.,
             Self::Top => 60.,
             Self::Scene => 52.,
@@ -240,15 +240,20 @@ impl View {
         let before = self.gaze;
         self.gaze.lerp(self.gaze_target, 1. - js::exp(-12. * dt));
         let Some(mode) = self.mode.flight() else { return };
-        if mode == FlightMode::Glide {
+        if mode.person() {
             self.flight.look(mode, self.gaze.x * 230. * dt, self.gaze.y * 150. * dt);
         } else {
             self.flight.look(mode, (self.gaze.x - before.x) * 185., (self.gaze.y - before.y) * 105.);
         }
     }
-    pub fn move_flight(&mut self, land: &impl Terrain, dt: f64, held: Controls) {
+    /// People take off and land by themselves, which changes the mode.
+    pub fn move_flight(&mut self, course: &Course, land: &impl Terrain, dt: f64, held: Controls) {
         if let Some(mode) = self.mode.flight() {
-            self.flight.advance(land, mode, dt, held);
+            self.mode = match self.flight.advance(course, land, mode, dt, held) {
+                FlightMode::Drone => Mode::Drone,
+                FlightMode::Free => Mode::Free,
+                FlightMode::Glide => Mode::Glide,
+            };
         }
     }
     /// `up` and `down` along the cab floor.
@@ -307,7 +312,7 @@ impl View {
     pub fn switch_to(&mut self, course: &Course, land: &impl Terrain, sim: &Motion, mode: Mode) {
         self.release_mouse();
         if let Some(flight) = mode.flight() {
-            let from = (mode == Mode::Free && self.flying() && self.mode != Mode::Free).then_some((self.eye.position, self.eye.rotation));
+            let from = (mode != Mode::Drone && self.flying() && self.mode != mode).then_some((self.eye.position, self.eye.rotation));
             self.flight.reset(course, land, flight, sim.position, from);
         }
         self.desk = false;

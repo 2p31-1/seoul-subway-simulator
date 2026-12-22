@@ -542,8 +542,8 @@ impl Native {
         (self.now, self.wall) = (now, wall);
         self.receive();
         let glide = self.world.as_ref().map(|w| {
-            let glide = &w.view.flight.glide;
-            Glide { speed: glide.speed, height: glide.height, boost: glide.boost, boosting: glide.boosting }
+            let [speed, height] = w.in_air();
+            Glide { speed, height }
         });
         let start = Instant::now();
         let patches = self.with(|session, scene| session.frame(scene, now, wall, glide));

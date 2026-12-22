@@ -132,10 +132,11 @@ impl Link {
                         Fly::Right => "right",
                         Fly::Up => "up",
                         Fly::Down => "down",
-                        Fly::Fast => "fast",
+                        Fly::Crouch => "crouch",
                     };
                     format!("fly('{name}',{down})")
                 }
+                Command::Steer { key, x, y, left, back } => format!("steer({},{x},{y},{left:?},{back:?})", key as u32),
                 Command::Tap(part) => match request(part) {
                     Some(call) => call,
                     None => continue,
@@ -295,6 +296,9 @@ fn request(part: Part) -> Option<String> {
                 trip::View::Drone => "drone",
                 trip::View::Free => "free",
                 trip::View::Glide => "glide",
+                trip::View::Side => "side",
+                trip::View::Top => "top",
+                trip::View::Scene => "scene",
             };
             return Some(format!("view('{mode}')"));
         }

@@ -141,7 +141,8 @@ function arrange(p){
   s.updateBrakes(0)
   g.view(p.view)
   w.releaseMouse()
-  const rad=Math.PI/180,f=w.flight
+  const rad=Math.PI/180,f=w.flight,person=f.person??f
+  f.unsettled=false
   if(p.view==='drone'){
     f.yaw-=p.yaw*rad
     if(p.orbit){f.radius=p.orbit.radius??f.radius;f.height=p.orbit.height??f.height}
@@ -154,7 +155,7 @@ function arrange(p){
         const q=c.frame(d),r=Math.hypot(q.x-x,q.z-z)
         if(r<best){best=r;f.distance=d}
       }
-      f.position.set(x,y,z);f.yaw=Math.atan2(x-tx,z-tz);f.pitch=Math.atan2(ty-y,flat)
+      f.position.set(x,y,z);person.yaw=Math.atan2(x-tx,z-tz);person.pitch=Math.atan2(ty-y,flat)
       // The free view keeps above the terrain. A fixed eye may stand in a
       // station below it, so take the streaming state and skip the limit.
       f.update('free',s.position);f.position.set(x,y,z);f.update=()=>{}
@@ -163,11 +164,14 @@ function arrange(p){
       const [along,right,up]=p.spot
       f.distance=s.position+along
       const at=c.place(f.distance,right,up),yaw=c.frame(f.distance).yaw
-      f.position.set(at.x,at.y,at.z);f.yaw=yaw;f.pitch=0
+      f.position.set(at.x,at.y,at.z);person.yaw=yaw;person.pitch=0
     }
-    f.yaw-=p.yaw*rad;f.pitch+=p.pitch*rad
+    person.yaw-=p.yaw*rad;person.pitch+=p.pitch*rad
+    // On foot from there, should the keys move the eye.
+    f.person?.place(person.yaw,person.pitch,false)
   }else if(p.view==='glide'){
-    f.glide.yaw-=p.yaw*rad;f.glide.heading=f.glide.yaw;f.glide.pitch+=p.pitch*rad;f.glide.path=f.glide.pitch
+    const air=f.person??f.glide
+    air.yaw-=p.yaw*rad;air.heading=air.yaw;air.pitch+=p.pitch*rad;air.path=air.pitch
   }else{
     w.rot.x=-p.yaw*rad;w.rot.y=p.pitch*rad
   }

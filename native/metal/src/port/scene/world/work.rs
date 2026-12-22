@@ -64,6 +64,16 @@ pub struct Section {
     pub crossing: Option<CrossingMotion>,
 }
 impl Piece {
+    /// What a person can stand on or bump into.
+    pub fn models(&self) -> Vec<&Model> {
+        match self {
+            Self::Section(s) => vec![&s.model],
+            Self::Station(s) => vec![&s.model, &s.slide_a.model, &s.slide_b.model, &s.steps.model],
+            Self::Bridge(m) | Self::Town(cityscape::Piece::Tile(m)) => vec![m],
+            Self::Plot(p) => p.solid(),
+            Self::Town(cityscape::Piece::Horizon(_)) => vec![],
+        }
+    }
     /// Let go of the signs of a piece built in vain. A station gives up its
     /// own when it is dropped for good, see `RailWorld`.
     pub fn discard(&self, kit: &Surfaces) {
@@ -88,7 +98,7 @@ pub struct Workshop {
 }
 pub type Queue = Builder<Key, Job, Piece>;
 impl Workshop {
-    pub fn open(self, threads: usize) -> Queue {
+    pub fn open(self: Arc<Self>, threads: usize) -> Queue {
         Builder::new(threads, move |key, job| self.make(key, job))
     }
     pub fn make(&self, key: Key, job: Job) -> Piece {

@@ -38,11 +38,11 @@ final class SoundTests: XCTestCase {
     }
 
     /// As a passenger: the train runs by itself.
-    private func ride(_ query: String) {
+    private func ride(_ query: String, as role: String = "탑승하기") {
         app.launchArguments += ["-NativeGameQuery", query]
         app.launch()
         app.fillScreen()
-        let start = button("탑승하기")
+        let start = button(role)
         XCTAssertTrue(start.waitForExistence(timeout: 120))
         start.tap()
         wait(240, "소리 없음") { number("크기") > 0 }
@@ -50,32 +50,53 @@ final class SoundTests: XCTestCase {
         wait(600, "한국어 음성 없음") { number("한국어") > 0 }
     }
 
-    private func leave(for seconds: UInt32, _ what: String) {
+    /// Returns what the app said of its sound right after its return.
+    @discardableResult
+    private func leave(for seconds: UInt32, _ what: String, opening: Bool = false, announces: Bool = true) -> String {
         let over = number("끝"), before = text()
-        let other = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
-        other.launch()
+        // At once: another app takes seconds to open.
+        XCUIDevice.shared.press(.home)
+        if opening { XCUIApplication(bundleIdentifier: "com.apple.Preferences").launch() }
         sleep(seconds)
         app.activate()
         let go = button("계속 운행")
         XCTAssertTrue(go.waitForExistence(timeout: 20), what)
         go.tap()
         wait(10, "\(what), \(seconds)초 뒤 소리 없음 (전: \(before))") { number("크기") > 0 }
-        XCTContext.runActivity(named: "\(what) \(seconds)초: \(before) → \(text())") { _ in }
+        let after = text()
+        XCTContext.runActivity(named: "\(what) \(seconds)초: \(before) → \(after)") { _ in }
         // A line of the next station reaches its end.
+        guard announces else { return after }
         wait(240, "\(what), \(seconds)초 뒤 방송 없음 (전: \(before))") { number("끝") > max(over, 0) }
+        return after
     }
 
+    /// The driver has not closed the doors yet: the train stands.
     func testComesBackAtAPlatform() {
+        ride("route=K3&station=옥수&dir=1", as: "직접 운전")
+        for seconds: UInt32 in [5, 60] { leave(for: seconds, "정차 중", opening: seconds == 5, announces: false) }
+        XCTAssertEqual(number("끝"), 0, text())
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).tap()
+        button("문 닫기").tap()
+        wait(30, "문 닫힘 방송 없음") { number("끝") == 1 }
+    }
+
+    func testComesBackOnTheWay() {
         ride("route=K3&station=옥수&dir=1")
-        leave(for: 5, "정차 중")
-        leave(for: 60, "주행 중")
+        wait(120, "출발 방송 없음") { number("끝") >= 2 }
+        for seconds: UInt32 in [5, 60] { leave(for: seconds, "주행 중") }
     }
 
     func testComesBackDuringAnAnnouncement() {
         ride("route=K2&station=강남&dir=1")
         for seconds: UInt32 in [5, 60] {
-            wait(240, "방송 없음") { text().hasSuffix("나오는 중") }
-            leave(for: seconds, "방송 중")
+            // The line may end before the home button does its work.
+            var after = ""
+            for _ in 0..<4 where !after.hasSuffix("도중에 멈춤") {
+                wait(240, "방송 없음") { text().hasSuffix("나오는 중") }
+                after = leave(for: seconds, "방송 중")
+            }
+            XCTAssertTrue(after.hasSuffix("도중에 멈춤"), after)
         }
         XCTAssertEqual(number("실패"), 0, text())
     }
@@ -87,11 +108,37 @@ final class SoundTests: XCTestCase {
         #endif
         ride("route=K3&station=옥수&dir=1")
         for seconds: UInt32 in [5, 60] {
-            let name = CFNotificationName("org.seoulsubwaysimulator.call.began" as CFString)
-            CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), name, nil, nil, true)
+            ring()
             XCTAssertTrue(button("계속 운행").waitForExistence(timeout: 10))
             leave(for: seconds, "통화 중")
         }
+    }
+
+    /// The system may tell only after the return that it took the session
+    /// while the app was away, and never that it is free.
+    func testComesBackWithALateNotice() throws {
+        #if !DEBUG
+        throw XCTSkip("Debug에서만 가짜 통화를 받는다")
+        #endif
+        ride("route=K3&station=옥수&dir=1")
+        XCUIDevice.shared.press(.home)
+        sleep(5)
+        app.activate()
+        ring()
+        let go = button("계속 운행")
+        XCTAssertTrue(go.waitForExistence(timeout: 20))
+        sleep(4)
+        go.tap()
+        sleep(4)
+        for _ in 0..<5 {
+            sleep(1)
+            XCTAssertGreaterThan(number("크기"), 0, text())
+        }
+    }
+
+    private func ring() {
+        let name = CFNotificationName("org.seoulsubwaysimulator.call.began" as CFString)
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), name, nil, nil, true)
     }
 
     /// A line which comes late or never is played by the system, and only

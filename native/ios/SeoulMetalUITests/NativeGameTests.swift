@@ -338,6 +338,31 @@ final class NativeGameTests: XCTestCase {
         XCTAssertLessThan(apart(first, back), apart(first, turned) / 4)
     }
 
+    /// Walks along the platform, flies off with two quick taps and lands.
+    func testWalksAndFlies() {
+        launch("route=K2&station=209&dir=1")
+        XCTAssertTrue(button("직접 운전").waitForExistence(timeout: 90))
+        keep("walk-select")
+        depart()
+        wake()
+        tap("시점")
+        tap("걷기")
+        XCTAssertTrue(button("점프").waitForExistence(timeout: 20))
+        sleep(2)
+        let platform = CGRect(x: 0.05, y: 0.2, width: 0.9, height: 0.3)
+        let start = grey("walk-start", platform)
+        button("앞으로").press(forDuration: 2)
+        sleep(1)
+        XCTAssertGreaterThan(apart(start, grey("walk-forward", platform)), 4)
+        button("점프").doubleTap()
+        XCTAssertTrue(button("상승").waitForExistence(timeout: 10))
+        keep("fly")
+        // Touching the ground ends the flight.
+        app.buttons["하강"].press(forDuration: 4)
+        XCTAssertTrue(button("점프").waitForExistence(timeout: 10))
+        keep("land")
+    }
+
     /// The desk of the cab, where no other train passes by.
     private func desk(_ name: String) -> [UInt8] {
         grey(name, CGRect(x: 0.05, y: 0.57, width: 0.7, height: 0.16))

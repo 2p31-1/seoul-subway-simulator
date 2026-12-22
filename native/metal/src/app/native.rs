@@ -824,7 +824,7 @@ impl Live {
         if game.scene().is_some()
             && let Some(key) = self.setup.first.take()
         {
-            let press = KeyPress { key, repeat: false, shift: false, command: false };
+            let press = KeyPress { key, repeat: false, shift: false, control: false, command: false };
             game.key(press, true);
             game.key(press, false);
         }
