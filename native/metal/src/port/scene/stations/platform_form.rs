@@ -459,12 +459,13 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
             });
             continue;
         }
-        // Islands keep a low flat ceiling beside both rows of doors.
-        let strip = js::min(2.7, w * 0.31);
+        // Islands keep a low flat ceiling beside both rows of doors. It reaches
+        // past the columns, 2.5 m from the edge, so none stands in the raised bay.
+        let scoop = ceiling == Ceiling::Scoop;
+        let strip = if scoop { js::min(2.7, w * 0.31) } else { js::min(3.06, w * 0.355) };
         let l = left + strip;
         let q = right - strip;
         let h = f + aisle;
-        let scoop = ceiling == Ceiling::Scoop;
         for (o, e, i) in [(-1., left, l), (1., right, q)] {
             let top = if scoop { h + 0.32 } else { h };
             b.sweep(Mat::BASE, a, z, &[P3(e - o * 0.05, y + 0.2, 0.7), P3(e - o * 0.05, top, 0.9)], panel, 1., 4.2);
@@ -476,25 +477,27 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
         let sides = [(-1., l), (1., q)];
         match ceiling {
             Ceiling::Gable => {
+                let rise = js::min(1.2, (q - l) * 0.42);
                 for (o, e) in sides {
-                    let p = [P3(e, h, 0.6), P3(e, h + 0.22, 0.82), P3(mid, h + 1.42, 1.05)];
+                    let p = [P3(e, h, 0.6), P3(e, h + 0.22, 0.82), P3(mid, h + 0.22 + rise, 1.05)];
                     plane(&p, inner);
                     seams(&p[1..], 2.8);
                     b.sweep(Mat::STEEL, a, z, &[P(e - o * 0.28, h + 0.02), P(e - o * 0.05, h - 0.03), P(e, h + 0.06)], 0xc2c5c3, 1., 3.2);
                     // Tubes climb the slope, end to end, between the ribs.
                     lamps(2.8, &|d| {
                         for (u, v) in [(0.12, 0.45), (0.53, 0.86)] {
-                            let at = |t: f64| b.coord(d + 1.4, e + (mid - e) * t, h + 0.22 + 1.2 * t - 0.07);
+                            let at = |t: f64| b.coord(d + 1.4, e + (mid - e) * t, h + 0.22 + rise * t - 0.07);
                             b.rod(Mat::LAMP, at(u), at(v), 0.03, 0xeef2ff, 0.17);
                         }
                     });
                 }
-                b.sweep(Mat::STEEL, a, z, &[P(mid - 0.16, h + 1.33), P(mid, h + 1.24), P(mid + 0.16, h + 1.33)], 0xd6d7d3, 1., 3.2);
+                b.sweep(Mat::STEEL, a, z, &[P(mid - 0.16, h + rise + 0.13), P(mid, h + rise + 0.04), P(mid + 0.16, h + rise + 0.13)], 0xd6d7d3, 1., 3.2);
             }
             Ceiling::Raised | Ceiling::Vault => {
                 let vault = ceiling == Ceiling::Vault;
                 let half = (q - l) / 2.;
                 let flat = if vault { 0. } else { half * 0.34 };
+                let top = js::min(1.35, half * 0.92);
                 // Hidden tubes behind the lip wash the curve from below.
                 for (o, e) in sides {
                     let lip = [P3(e, h, 0.9), P(e - o * 0.02, h - 0.09), P(e - o * 0.34, h - 0.05), P(e - o * 0.34, h + 0.14)];
@@ -512,7 +515,7 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
                         } else {
                             js::sqrt(js::max(0., 1. - js::pow((reach - flat) / (half - flat), 2.)))
                         };
-                        P3(mid + u * half, h + 0.05 + 1.35 * rise, if vault { 0.75 + 0.55 * x } else { 0.95 + 0.75 * x })
+                        P3(mid + u * half, h + 0.05 + top * rise, if vault { 0.75 + 0.55 * x } else { 0.95 + 0.75 * x })
                     })
                     .collect();
                 plane(&points, inner);
@@ -530,7 +533,7 @@ pub fn form_ceiling(b: &Batch, form: &Form, r: &Room) {
                             b.pole(Mat::LAMP, d, x, h - 0.02, 0.1, 0.025, 0xfff8ea);
                         }
                         for x in [mid - 0.42, mid + 0.42] {
-                            b.pole(Mat::LAMP, d + 1.4, x, h + 1.385, 0.07, 0.025, 0xfff3cf);
+                            b.pole(Mat::LAMP, d + 1.4, x, h + top + 0.035, 0.07, 0.025, 0xfff3cf);
                         }
                     });
                 }

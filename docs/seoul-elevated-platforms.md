@@ -81,7 +81,7 @@
 
 ### 자양
 
-[2024년 승강장](https://commons.wikimedia.org/wiki/File:20240229_자양역_승강장.jpg)과 [방면별 답사](https://m.blog.naver.com/qkrtmdwns0x/223371413217)에 맞춰 바닥을 베이지빛 회색으로, 창 아래 벽을 하늘빛 정사각 타일로 바꿨다. 둥근 지붕에는 주황빛 채광판을 두 줄로 엇갈려 놓았다. 원기둥 지름 1.33 m와 채광판 간격은 추정이다.
+[2024년 승강장](https://commons.wikimedia.org/wiki/File:20240229_자양역_승강장.jpg)과 [방면별 답사](https://m.blog.naver.com/qkrtmdwns0x/223371413217)에 맞춰 바닥을 베이지빛 회색으로, 창 아래 벽을 하늘빛 정사각 타일로 바꿨다. 둥근 지붕에는 주황빛 채광판을 두 줄로 엇갈려 놓았다. 지붕 안쪽은 [두 승강장이 함께 나온 사진](https://commons.wikimedia.org/wiki/File:Seoul-Metropolitan-Rapid-Transit-7-Ttukseom-resort-station-platform.jpg)대로 양쪽 모두 청록색이다. 원기둥 지름 1.33 m와 채광판 간격은 추정이다.
 
 ### 남위례
 
