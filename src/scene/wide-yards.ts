@@ -81,6 +81,19 @@ const fade=(t:number)=>1-smoothstep(129,269,Math.abs(t))
 // now a bed of grass and round shrubs. The Line 1 roads are 21 m apart.
 const garden={code:'P154',gap:21.1,open:12.6,from:-112,to:140}
 
+// Cheonan (#25340, #27916, #27933): two low islands for the Gyeongbu line east of
+// the Line 1 ones. Offsets of their four roads from the road for Sinchang, and
+// that of the opposite Line 1 road, read from the OSM tracks every 50 m.
+const cheonan:number[][]=[
+  [-150,-35.5,-46,-50.8,-62,32.1],[-100,-35.8,-46.3,-50.6,-62.2,32.1],[-50,-35.9,-46.1,-50.3,-62.4,32.1],[0,-35.5,-45.9,-49.9,-62.8,32.4],
+  [50,-34.9,-45.6,-49.9,-62.8,32.3],[100,-34.6,-45.5,-50,-62.5,32.1],[150,-34.4,-45.5,-50.1,-62.3,31.7]
+]
+const beside=(c:Course,st:Platform)=>c.line.code.startsWith('K1')&&st.stop.code==='P169'&&!st.absent
+function besideRoad(c:Course,st:Platform,d:number,n:number){
+  const t=(d-st.d)*c.dir,u=clamp((t+150)/50,0,6),k=Math.min(5,Math.floor(u))
+  const at=(n:number)=>cheonan[k][n]+(cheonan[k+1][n]-cheonan[k][n])*(u-k)
+  return c.dir===1?at(n):at(5)-at(n)
+}
 /** Distance between the two Line 1 roads near a station with other roads in
  * between. */
 export function wideSpread(c:Course,st:Platform,d:number){
@@ -195,6 +208,9 @@ export function wideYards(b:Batch,a:number,z:number){
     const plan=planOf(c,st),four=fourOf(c,st)
     if(four)fourYard(b,st,four,a,z)
     if(st.stop.code===garden.code&&c.line.code.startsWith('K1')&&!st.absent)shrubBed(b,st,a,z)
+    if(beside(c,st))for(const n of [1,3])lowPlatform(b,st,a,z,{from:-125,to:135,paving:0x77706b,green:true,
+      axis:d=>(besideRoad(c,st,d,n)+besideRoad(c,st,d,n+1))/2,
+      half:d=>Math.abs(besideRoad(c,st,d,n+1)-besideRoad(c,st,d,n))/2-rim})
     if(!plan)continue
     // Ballast between the roads, where the plain between two banks would show.
     const [from,to]=[plan.roads[0][0]-30,plan.roads.at(-1)![0]+60].map(t=>st.d+c.dir*t)
@@ -224,14 +240,16 @@ function shrubBed(b:Batch,st:Platform,a:number,z:number){
   const axis=(d:number)=>gapAt(c,d)/2,half=(d:number)=>gapAt(c,d)/2-sidingAt(c,d)-rim
   b.sweep('cement',p,q,[[-1,-.6],[-1,.5],[-.93,.5]],0x6f6a63,1,4,axis,undefined,false,half)
   b.sweep('cement',p,q,[[.93,.5],[1,.5],[1,-.6]],0x6f6a63,1,4,axis,undefined,false,half)
-  b.sweep('stone',p,q,[[-.93,.49],[-.4,.56],[.4,.56],[.93,.49]],0x9c8460,1.6,4,axis,undefined,false,half)
+  b.sweep('stone',p,q,[[-.93,.49],[-.4,.56],[.4,.56],[.93,.49]],0x908b80,1.6,4,axis,undefined,false,half)
   if(!b.kit.has('Seoul foliage'))return
   const n=Math.floor((garden.to-garden.from)/6.5)
   for(let i=0;i<n;i++){
     const rng=random(30119+i*977),t=garden.from+(i+.3+rng()*.5)*6.5,d=st.d+c.dir*t
     if(d<p||d>=q)continue
     const v=b.coord(d,axis(d)+c.dir*(rng()*4.4-2.2),.5)
-    tree(b,v.x,v.y,v.z,1+rng()*.5,rng,2+rng()*1.3,true)
+    // Clipped mounds (#797): a few low crowns grown into one.
+    const wide=.8+rng()*.5
+    for(const [p,q] of [[0,0],[1,.3],[-1,-.25],[.2,.8]])tree(b,v.x+p*wide*.75,v.y,v.z+q*wide*.75,1.5+rng()*.35,rng,wide*1.7,true)
   }
 }
 function lowPlatform(b:Batch,st:Platform,a:number,z:number,low:Low){

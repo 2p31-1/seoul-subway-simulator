@@ -194,7 +194,7 @@ export class Station {
     this.nine=c.line.code.startsWith('K9')&&!this.gayang&&!this.stacked&&!this.outdoor
     this.fit=fitting(c,st)
     this.fitted=!!(incheon2Underground(c,st)??incheon1Underground(c,st)??seohaeUnderground(c,st))
-    this.finish=platformFinish(c.line.code,st.stop.code,this.isle?1:st.side)
+    this.finish=platformFinish(c.line.code,st.stop.code,this.isle?1:st.side,c.dir)
     // The columns of a mixed station stand on its island.
     if(this.mixed&&this.finish)this.finish={...this.finish,posts:'all'}
     this.doorPads=this.finish?.doors==='pads'&&(!this.outdoor||c.line.code==='K8')
@@ -422,8 +422,10 @@ export class Station {
       const wells=this.outdoor?stairWells(this.c,st):this.pitWells
       if(!suspended)pierce(a,z,left,right,wells,[wellCentre(this.c,st,left,right)],(u,v,l,r)=>{
         // The lip of the slab follows the platform edge, not the stair opening.
-        const near:ProfilePoint[]=l===left?[[l,base,.17],[l,.37,.38],[l+.135,f-.15,.54]]:[[l,base,.17],[l,f-.15,.54]]
-        const far:ProfilePoint[]=r===right?[[r-.135,f-.15,.54],[r,.37,.38],[r,base,.17]]:[[r,f-.15,.54],[r,base,.17]]
+        // The rear wall of an open platform stands on its outer face.
+        const ll=left+(this.outdoor&&fence<0?.03:0),rr=right-(this.outdoor&&fence>0?.03:0)
+        const near:ProfilePoint[]=l===left?[[ll,base,.17],[ll,.37,.38],[ll+.135,f-.15,.54]]:[[l,base,.17],[l,f-.15,.54]]
+        const far:ProfilePoint[]=r===right?[[rr-.135,f-.15,.54],[rr,.37,.38],[rr,base,.17]]:[[r,f-.15,.54],[r,base,.17]]
         b.sweep('cement',u,v,[...near,...far],0xa4a39d,2)
       })
       const floor=(start:number,end:number,l:number,r:number)=>{

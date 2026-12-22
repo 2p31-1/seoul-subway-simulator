@@ -37,6 +37,7 @@ import {hasCrossing,stationCrossing} from './stations/crossings.ts'
 import {yeongdeungpoStation} from './yeongdeungpo.ts'
 import {gyeonginForm} from './stations/gyeongin-halls.ts'
 import {gyeonginStation} from './stations/gyeongin.ts'
+import {underStation} from './stations/under-station.ts'
 import {namwiryeStation} from './namwirye.ts'
 import {airportStation} from './airport-stations.ts'
 import {arexStation,arexSurface} from './stations/arex.ts'
@@ -74,6 +75,7 @@ import {sangbong,sangbongFence,sangbongJungang,sangbongIsland,sangbongWells} fro
 import {uLineBoard,uLineEave,uLineHall,uLineLift,uLineRoof} from './stations/uline.ts'
 import {hannamHanger,hannamInset,hannamShed,hannamStation} from './stations/hannam.ts'
 
+import {hangGuide} from './stations/direction-boards.ts'
 type Signs=ReturnType<typeof signs>
 export type Apron={left:number,right:number,fence:number}
 
@@ -908,7 +910,8 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
           if(o!==fence)b.face(labels.ads[(i/2+(o+1))%4],mid,x+o*(.075+extra),f+1.36,1.4,1.4,o*HALF)
         }
       }
-      if(active&&i%2===0&&(!gyeonggang||i%6===0)){
+      if(active&&labels.guide&&!hub&&i%2===0&&i%6!==0)hangGuide(b,labels.guide,d+.86,center,w,side,Math.min(h-.84,f+2.67),h,extra)
+      else if(active&&i%2===0&&(!gyeonggang||i%6===0)){
         const screen=i%6===0,sign=screen?labels.led:labels.platform
         const x=center-side*(gull?1.5:.55)
         const y=Math.min(h-.84,f+2.67)
@@ -973,7 +976,10 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   else if(gyeongwon)gyeongwonHall(b,st,aprons,labels,f)
   else if(sinchon)sinchonStation(b,st,aprons,a,z,f,access)
   else if(gyeonggang)gyeonggangStation(b,st,aprons,labels,a,z,f)
-  else if(bosan)bosanShed(b,st,lo,hi,a,z,f)
+  else if(bosan){
+    bosanShed(b,st,lo,hi,a,z,f)
+    underStation(b,st,aprons,labels.pole,labels.roofName,labels.line1Entrance)
+  }
   else if(galmae)curvedCanopy(b,a,z,lo+.83,hi-.83,5.95,2.68,common.beam??0x63726f,true)
   else if(gwanggyo){
     glazedShed(b,hall+6.81,z,lo,hi,common.beam??0xbabbb9,common.ceiling??0xbcbcb9)
@@ -1607,7 +1613,7 @@ function bosanShed(b:Batch,st:Platform,lo:number,hi:number,a:number,z:number,f:n
     const roof=[[0,7.82],[1.36,7.77],[5.3,6.98],[r,5.75]]
     for(let i=1;i<roof.length;i++){
       const [u,y]=roof[i-1],[v,h]=roof[i]
-      b.sweep(i===1?'glass':'base',a,z,[[x(u),y],[x(v),h]],i===1?0x5aaaa4:0x8b9089)
+      b.sweep(i===1?'glass':'base',a,z,[[x(u),y],[x(v),h]],i===1?0x36b98c:0x8b9089)
       if(i>1&&ceiling!==undefined)b.sweep('base',a,z,[[x(u),y-lining],[x(v),h-lining]],ceiling)
       b.sweep('paint',a,z,[[x(v),h],[x(v),h-.16],[x(v-.08),h-.16],[x(v-.08),h]],beam)
       for(let j=0;j<=n;j++){
