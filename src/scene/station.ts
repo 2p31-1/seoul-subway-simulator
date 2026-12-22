@@ -2,7 +2,7 @@ import {forestBay,platformDetails,type PlatformDetails} from './platform-details
 import {stationSurvey,type Survey} from './station-survey.ts'
 import {plasticSeats,ringSeats} from './stations/plastic-seats.ts'
 import {paintWall,wallPattern} from './stations/wall-patterns.ts'
-import {bucketSeats,doorwayMarks,finishPitch,platformFinish,railwayOpen,slabBench,loopBench,type Finish} from './platform-finish.ts'
+import {bucketSeats,doorwayMarks,finishPitch,platformFinish,railwayOpen,slabBench,tileShaft,loopBench,type Finish} from './platform-finish.ts'
 import {centreBoards,centreWall,wallHalf} from './stations/centre-wall.ts'
 import {elevated,finish,lineTwoLook,repeats,stairAxis} from './stations/line2-finish.ts'
 import {edgeCeiling,formBetween,formCeiling,formDado,formFloor,formOuter,formPiers,escalator,formStep,liftWidth,platformForm,wallRuns,type Form} from './stations/platform-form.ts'
@@ -786,7 +786,9 @@ export class Station {
         }
         const byExit=Math.abs(d-st.d)<.01?detail.exitPostColor:undefined
         const clad=finish&&!detail.forest?finish.clad:undefined
-        pole(f+height/2,height,0,clad==='brick'?'post-brick':clad==='marble'?'post-marble':clad==='stone'?'post-stone':clad==='tile'?round?'post-tile':'post-tile-flat':clad==='steel'||this.luxury?'steel':'base',byExit??detail.postColor??this.survey.postColor??paint)
+        const shaft=byExit??detail.postColor??this.survey.postColor??paint
+        if(clad==='tile')b.place(tileShaft(radius,height,round),round?'post-tile':'post-tile-flat',d,x,f+height/2,radius*2,height,radius*2,shaft)
+        else pole(f+height/2,height,0,clad==='brick'?'post-brick':clad==='marble'?'post-marble':clad==='stone'?'post-stone':clad==='steel'||this.luxury?'steel':'base',shaft)
         if(ginza||kyobashi){
           // Layer an anodised reveal, a graded translucent inset and a thin
           // glossy cover. The glass catches the actual station reflections.

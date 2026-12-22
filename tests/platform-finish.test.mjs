@@ -47,6 +47,8 @@ function furnish(route,id,dir){
   const boxes=[],posts=[],b=m.batch
   for(const part of [b,m.slideA,m.slideB,m.steps])part.add=()=>{}
   b.pole=(key,d,x,y,r,h)=>posts.push({key,d:d-st.d,x,r,h})
+  // Tiled posts carry their size in their own shape and skip pole().
+  b.place=(shape,key,d,x,y,w,h)=>posts.push({key,d:d-st.d,x,r:w/2,h,shape})
   b.box=(key,d,x,y,w,h,l,color)=>boxes.push({key,d:d-st.d,x,y,w,h,l,color})
   m.platform();m.furniture()
   return {m,boxes,posts:posts.filter(p=>p.h===m.y-m.floor)}
@@ -62,15 +64,19 @@ test('side platforms only have columns beside the stairs and keep the door passa
       assert.equal(p.key,'post-tile')
       const near=Math.min(Math.abs(p.x),Math.abs(p.x-m.gap))
       assert.ok(near-p.r-m.edge>1.6,'passage behind the doors')
+      // Four tiles to a repeat, each 0.1 m wide and 0.2 m high.
+      const uv=p.shape.getAttribute('uv').array
+      const u=Math.max(...uv.filter((_,i)=>i%2===0))*4,v=Math.max(...uv.filter((_,i)=>i%2))*4
+      assert.ok(Math.abs(2*Math.PI*p.r/u-.1)<.002&&Math.abs(p.h/v-.2)<.01,'tile size')
     }
   }
 })
 
 test('a platform with one pier has it where the stairs land',()=>{
   for(const dir of [1,-1])for(const [route,id,key] of [['K8','819','post-tile-flat'],['K7','739','post-tile-flat']]){
-    const {m,boxes,posts}=furnish(route,id,dir)
-    assert.equal(posts.length,0,'no round columns')
-    const piers=boxes.filter(p=>p.key===key&&p.h===m.y-m.floor)
+    const {posts}=furnish(route,id,dir)
+    const piers=posts.filter(p=>p.key===key)
+    assert.equal(posts.length,piers.length,'no round columns')
     assert.equal(piers.length,2,route+id);assert.ok(piers.every(p=>p.d>-15.2&&p.d<=-8.9))
   }
 })

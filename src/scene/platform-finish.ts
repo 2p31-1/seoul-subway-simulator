@@ -111,7 +111,7 @@ export function finishMaterials(kit:Surfaces){
     }
   }))
   // U runs up the wall and V along the track.
-  const tiles=(name:string,rows:number,columns:number,joint:number,color:string,bond=false,roughness=.31)=>{
+  const tiles=(name:string,rows:number,columns:number,joint:number,color:string,bond=false,roughness=.31,course=joint)=>{
     const map=kit.keep(canvasMap(256,256,(c,w,h)=>{
       c.fillStyle=color;c.fillRect(0,0,w,h)
       const u=w/rows,v=h/columns
@@ -119,7 +119,7 @@ export function finishMaterials(kit:Surfaces){
         const shift=bond&&i%2?v/2:0
         for(let j=-1;j<columns;j++){
           c.fillStyle=tone[(i*3+(j+columns)%columns*2)%4]
-          c.fillRect(i*u+joint/2,j*v+shift+joint/2,u-joint,v-joint)
+          c.fillRect(i*u+joint/2,j*v+shift+course/2,u-joint,v-course)
         }
       }
     }))
@@ -219,13 +219,10 @@ export function finishMaterials(kit:Surfaces){
   }))
   coarse.wrapS=coarse.wrapT=T.RepeatWrapping
   kit.set('wall-speckle',new T.MeshStandardMaterial({map:coarse,roughness:.42,metalness:.02}))
-  // A unit cylinder carries U around and V up. 0.1 × 0.2 m tiles on a
-  // post about 1.06 m across and 2.9 m high.
-  const post=tiles('post-tile',4,4,5,'#4d4b47')
-  post.repeat.set(8.25,3.5)
-  const face=kit.keep(post.clone())
-  face.repeat.set(2,3.5)
-  kit.set('post-tile-flat',new T.MeshStandardMaterial({map:face,roughness:.31,metalness:.02}))
+  // Tiles of 0.1 × 0.2 m, U around the post and V up. The shaft carries its
+  // own size in its coordinates, see tileShaft.
+  const post=tiles('post-tile',4,4,5,'#57554f',false,.31,2.6)
+  kit.set('post-tile-flat',new T.MeshStandardMaterial({map:post,roughness:.31,metalness:.02}))
   // Uncoloured warning studs, tinted where they are laid.
   const studs=kit.keep(canvasMap(256,256,(c,w,h)=>{
     c.fillStyle='#d2d0ce';c.fillRect(0,0,w,h)
@@ -259,6 +256,20 @@ export function finishMaterials(kit:Surfaces){
     c.textAlign='center';c.textBaseline='middle'
     for(const [i,t] of [...'구호장비함'].entries())c.fillText(t,64,167+i*51)
   }),.74)
+}
+const shafts=new Map<string,T.BufferGeometry>()
+/** Unit post whose tiles keep their size whatever its girth and height. Whole
+ * tiles go round it, so no seam shows. */
+export function tileShaft(radius:number,height:number,round:boolean){
+  const around=round?Math.round(2*Math.PI*radius/.1)/4:Math.round(2*radius/.1)/4,up=Math.round(height/.05)/16,key=`${round}/${around}/${up}`
+  let shape=shafts.get(key)
+  if(!shape){
+    shape=round?new T.CylinderGeometry(.5,.5,1,28,1):new T.BoxGeometry()
+    const uv=shape.getAttribute('uv')
+    for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*around,uv.getY(i)*up)
+    shafts.set(key,shape)
+  }
+  return shape
 }
 /** Physical length of one texture repeat, in metres. */
 export const finishPitch={paving:1.6,'wall-square':.8,'wall-brick':.4,'wall-upright':.4,'wall-wide':.6,'wall-panel':1.2,'wall-marble':2.4,'wall-speckle':1.2,'wall-board':.9,'wall-granite':1.6,'ceiling-panel':1.2} as const
