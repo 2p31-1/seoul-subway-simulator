@@ -1,6 +1,12 @@
 import {forestBay,platformDetails,type PlatformDetails} from './platform-details.ts'
 import {stationSurvey,type Survey} from './station-survey.ts'
 import {nineStation} from './nine-station.ts'
+import {incheon1Interior,incheon1Underground} from './stations/incheon1-underground.ts'
+import {incheon1} from './stations/incheon1.ts'
+import {incheon2} from './stations/incheon2.ts'
+import {incheon2Interior,incheon2Underground} from './stations/incheon2-underground.ts'
+import {seohae} from './stations/seohae.ts'
+import {seohaeInterior,seohaeUnderground} from './stations/seohae-underground.ts'
 import {gayangStation,gayangAprons,gayangDoors,updateGayang} from './gayang.ts'
 import {gimpoTransfer} from './gimpo-transfer.ts'
 import {incheonTerminal} from './incheon-terminal.ts'
@@ -85,6 +91,7 @@ export class Station {
   private readonly gyeongin:boolean
   private readonly gayang:boolean
   private readonly nine:boolean
+  private readonly fitted:boolean
   private readonly metal:boolean
   private readonly seed:number
   private readonly group:T.Group
@@ -121,6 +128,7 @@ export class Station {
     this.gyeongin=c.line.code==='K1'&&st.layout==='twin'
     this.gayang=c.line.code.startsWith('K9')&&st.stop.code==='907'
     this.nine=c.line.code.startsWith('K9')&&!this.gayang&&!this.stacked&&!this.outdoor
+    this.fitted=!!(incheon2Underground(c,st)??incheon1Underground(c,st)??seohaeUnderground(c,st))
     if(this.gayang)this.customAprons=gayangAprons(st,gapAt(c,st.d),sidingAt(c,st.d))
     if(this.gyeongin)this.customAprons=gyeonginAprons(st,gapAt(c,st.d),sidingAt(c,st.d))
     if(st.stop.name==='금정'&&st.layout==='twin')this.customAprons=geumjeongAprons(c,st,this.gap)
@@ -229,9 +237,11 @@ export class Station {
     const luminous=(d:number)=>{
       const pool=Math.cos((d-st.d)*Math.PI/5.8)**2
       const sideLight=.35+.5*pool
-      return (.91+sideLight*.39)*(this.nine?2.8:['G09','G10','E28'].includes(st.stop.code)?1.25:1)
+      return (.91+sideLight*.39)*(this.nine?2.8:this.fitted?5.6:incheon2(this.c,st)||incheon1(this.c,st)?2.7:seohae(this.c,st)?1.35:['G09','G10','E28'].includes(st.stop.code)?1.25:1)
     }
     const floorLight=polished?(d:number)=>luminous(d)*2.45:luminous
+    // The scanned granite is brown. Grey stone needs its cast taken out.
+    const cool=this.fitted||incheon1(this.c,st)||incheon2(this.c,st)||seohae(this.c,st)?new T.Color(.88,1.02,1.2):undefined
     const university=konkuk(this.c,st)
     const dangsan=this.c.line.code==='K2'&&st.stop.code==='237'
     const geumjeong=st.stop.name==='금정'&&st.layout==='twin'
@@ -250,7 +260,7 @@ export class Station {
         const scale=Math.min(1,(r-l)/2.2)
         // Keep the same inset tile pitch across the full Dangsan slab.
         const repeat=dangsan?((right-left)/2+1.08)*4/13:2.12
-        b.sweep(dangsan?'dangsan-floor':'granite',start,end,[[l,f-.16,.55],[l,f],[l+.31*scale,f,.9],[l+1.05*scale,f,1.28],[(l+r)/2,f,1.1],[r-.45*scale,f],[r,f],[r,f-.16,.38]],detail.floor??this.survey.floor??0xffffff,repeat,1.55,undefined,floorLight)
+        b.sweep(dangsan?'dangsan-floor':'granite',start,end,[[l,f-.16,.55],[l,f],[l+.31*scale,f,.9],[l+1.05*scale,f,1.28],[(l+r)/2,f,1.1],[r-.45*scale,f],[r,f],[r,f-.16,.38]],cool?new T.Color(detail.floor??this.survey.floor??0xffffff).multiply(cool):detail.floor??this.survey.floor??0xffffff,repeat,1.55,undefined,floorLight)
       }
       if(this.outdoor&&belowConcourse(st)){
         const mid=(left+right)/2
@@ -323,6 +333,7 @@ export class Station {
     }else b.sweep('bed',a,z,[[wall,-.41],[farWall,-.41]],0x4f4e4c,2.8)
     if(this.outdoor||this.gayang)return
     if(this.nine)return nineStation(b,st,this.aprons,this.labels,a,z,f,y,wall,farWall,(d,x,s)=>this.bench(d,x,s))
+    if(this.fitted)return (this.c.line.code==='Ka'?incheon1Interior:this.c.line.code==='Ki'?seohaeInterior:incheon2Interior)(b,st,this.aprons,this.labels,a,z,f,y)
     const ginza=st.stop.code==='G09',kyobashi=st.stop.code==='G10'
     const wallMat=this.wallFinish()
     for(const [x,sign] of [[wall,1],[farWall,-1]]){
@@ -586,7 +597,7 @@ export class Station {
     if(!this.stacked)pattern(gap-edge*side,-side,false)
   }
   private furniture(){
-    if(this.nine)return
+    if(this.nine||this.fitted)return
     if(this.gayang)return gayangStation(this.batch,this.st,this.aprons,this.labels,this.a,this.z,
       this.floor,this.y,this.wall,this.farWall,(d,x,s)=>this.bench(d,x,s))
     const {side:s,batch:b,st,floor:f,y,edge:e,gap}=this
@@ -786,7 +797,7 @@ export class Station {
     b.box('light',d+.29,front-s*.045,f+.811,.012,.065,.171,0x90d486)
   }
   private canopy(){
-    if(this.nine||this.gayang)return
+    if(this.nine||this.gayang||this.fitted)return
     const {batch:b,side:s,st,a,z,gap,wall,farWall,y,edge:e}=this
     const {survey={}}=this
     const common=platformDetails(this.c.line.code,st.stop.code,0)

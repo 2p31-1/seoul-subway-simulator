@@ -25,22 +25,23 @@ function pill(p:Ctx,x:number,y:number,w:number,h:number,r:number,color:string){
 }
 
 // Commons, 20250703 인천1호선 부평역 역명판. The large blank skirt is part
-// of the floor-standing panel. Only the middle arrow changes direction.
-function bupyeong(p:Ctx,side:number,prev?:Stop,next?:Stop){
-  const g=p.createLinearGradient(0,0,0,1024)
+// of the floor-standing panel. Only the middle arrow changes direction. The
+// same panel stands at every station of 1999 from Bakchon to Dongmak.
+const incheonPanel=(stop:Stop)=>(p:Ctx,side:number,prev?:Stop,next?:Stop)=>{
+  const g=p.createLinearGradient(0,0,0,1024),sub=stop.code==='I120'?46:0
   g.addColorStop(0,'#272d39');g.addColorStop(.42,'#515764');g.addColorStop(1,'#363c49')
   p.fillStyle=g;p.fillRect(0,0,512,1024)
   p.fillStyle='#71a5d6';p.fillRect(0,0,512,35);p.fillRect(0,454,512,14)
-  text(p,'I120',256,118,37,80,'#cedff4')
-  text(p,'부평',256,208,82,214,white)
-  text(p,'(부평힘찬병원)',256,302,36,299,white,500)
-  text(p,'Bupyeong',256,350,34,244,white,500)
-  text(p,readings['부평'],256,392,21,227,white,500)
+  text(p,stop.code,256,118,37,80,'#cedff4')
+  text(p,stop.name,256,208,82,stop.name.length>2?424:214,white)
+  if(sub)text(p,'(부평힘찬병원)',256,302,36,299,white,500)
+  text(p,stop.en,256,304+sub,34,sub?244:420,white,500)
+  text(p,readings[stop.name]??'',256,346+sub,21,sub?227:400,white,500)
   if(next)arrow(p,256,544,side,52,white)
-  for(const [stop,o] of [[prev,-side],[next,side]] as const){
-    if(!stop)continue
-    const x=256+o*154,c=stop===next?white:'#9a9da1'
-    text(p,stop.name,x,533,29,137,c);text(p,stop.en,x,565,15,147,c,500)
+  for(const [other,o] of [[prev,-side],[next,side]] as const){
+    if(!other)continue
+    const x=256+o*154,c=other===next?white:'#9a9da1'
+    text(p,other.name,x,533,29,137,c);text(p,other.en,x,565,15,147,c,500)
   }
 }
 
@@ -379,11 +380,45 @@ function greenPlaque(stop:Stop):Panel{
     }}
 }
 
+// Commons, Siheung_City_Hall_Stn._board. One lobe on each side of the white
+// capsule; the stop behind the train is dimmed and only the next has an arrow.
+const seohaeCapsule=(stop:Stop)=>(p:Ctx,side:number,prev?:Stop,next?:Stop)=>{
+  const green='#5fb336'
+  pill(p,8,42,1744,180,90,green)
+  for(const [other,o] of [[prev,-side],[next,side]] as const){
+    if(!other)continue
+    const x=880+o*640,ahead=other===next,c=ahead?white:'#3d7a2a'
+    p.fillStyle=ahead?white:'#6f7a72';p.beginPath();p.arc(x-104,104,27,0,7);p.fill()
+    text(p,other.code,x-104,105,22,46,ahead?ink:green,600)
+    text(p,other.name,x+(other.name.length>3?18:6),102,46,176,c)
+    text(p,other.en,x+8,146,25,196,c,500)
+    text(p,readings[other.name]??'',x+8,180,20,196,c,500)
+    if(ahead){
+      p.save();p.translate(880+o*800,132);p.scale(o,1);p.strokeStyle=white;p.lineWidth=9
+      p.beginPath();p.moveTo(-34,0);p.lineTo(24,0);p.moveTo(-4,-27);p.lineTo(24,0);p.lineTo(-4,27);p.stroke();p.restore()
+    }
+  }
+  pill(p,372,2,1016,260,130,green);pill(p,398,28,964,208,104,white)
+  p.fillStyle=green;p.beginPath();p.arc(508,132,72,0,7);p.fill()
+  text(p,stop.code,508,133,60,122,white,500)
+  const long=stop.name.length>4
+  text(p,stop.name,long?800:760,long?132:132,102,long?400:330)
+  text(p,stop.en,1165,104,46,310,ink,500)
+  text(p,readings[stop.name]??'',1165,160,34,310,ink,500)
+}
+
 // Physical dimensions are estimated from wall tiles and neighbouring
 // fittings. Panels without a steel edge use the canvas silhouette.
 export function stationPlaque(line:Line,st:Platform):Panel|undefined{
   if(st.outside&&line.code==='Ka')return {width:1.02,height:.75,px:816,py:600,edge:0x34363a,paint:incheonBlue(st.stop)}
-  if(st.outside)return line.code==='Kb'?{width:1.74,height:.98,px:1044,py:588,edge:0x34363a,paint:incheonOrange(st.stop)}:undefined
+  if(line.code==='Ka'){
+    const n=Number(st.stop.code.slice(1))
+    return n>=112&&n<=132?{width:1.09,height:2.18,px:512,py:1024,edge:0xaeb2b7,paint:incheonPanel(st.stop)}:
+      {width:1.36,height:1,px:816,py:600,edge:0x34363a,paint:incheonBlue(st.stop)}
+  }
+  if(line.code==='Ki'&&!st.outside&&st.layout==='side')return {width:4.4,height:.66,px:1760,py:264,paint:seohaeCapsule(st.stop)}
+  if(line.code==='Kb')return {width:1.74,height:.98,px:1044,py:588,edge:0x34363a,paint:incheonOrange(st.stop)}
+  if(st.outside)return
   if(/^K[568]/.test(line.code)&&wings[st.stop.code])return wing(st.stop)
   if(line.code==='K2'&&['208','216','221'].includes(st.stop.code))return greenPlaque(st.stop)
   switch(line.code+'-'+st.stop.code){
@@ -391,8 +426,6 @@ export function stationPlaque(line:Line,st:Platform):Panel|undefined{
       panels:[.69,4,0xd7d5d1]}
     case 'Ke-A03':return {width:1.5,height:2,px:672,py:896,edge:0x565656,paint:airportHongik,
       panels:[.94,4,0x858181]}
-    case 'Ka-I120':return {width:1.09,height:2.18,px:512,py:1024,edge:0xaeb2b7,paint:bupyeong,
-      bands:[[2.93,.164,0x36577d]],panels:[.54,5,0xc3bbb1]}
     case 'Kg-D07':return {width:4.1,height:2.46,px:1500,py:900,edge:0x939392,paint:gangnam,
       panels:[.492,4,0xe4e3df]}
     case 'Ko-X106':return {width:4.12,height:1.03,px:1920,py:480,paint:seoul,panels:[.68,4,0xd3d0c9]}

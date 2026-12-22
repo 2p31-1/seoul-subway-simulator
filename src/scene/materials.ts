@@ -129,6 +129,19 @@ export class Surfaces{
     // than the clear glazing of the platform windows.
     this.set('dangsan-skylight',new T.MeshStandardMaterial({roughness:.46,transparent:true,opacity:.63,depthWrite:false}))
     this.set('dangsan-floor',new T.MeshStandardMaterial({map:paving,bumpMap:paving,bumpScale:.008,roughness:.43}))
+    // Glazed tiles, .17 m by .23 m, laid in a plain grid with dark joints.
+    // Four by three fill the .69 m sheet. Vertex colours carry the glaze.
+    const grid=this.keep(canvasMap(256,256,(c,w,h)=>{
+      c.fillStyle='#6d6a64';c.fillRect(0,0,w,h)
+      const rng=random(77)
+      for(let i=0;i<4;i++)for(let j=0;j<3;j++){
+        const v=236+Math.floor(rng()*18)
+        c.fillStyle=`rgb(${v},${v},${v})`
+        c.fillRect(i*w/4+2.5,j*h/3+2.5,w/4-5,h/3-5)
+      }
+    }))
+    grid.wrapS=grid.wrapT=T.RepeatWrapping
+    this.set('square-tile',new T.MeshStandardMaterial({map:grid,roughness:.32}))
   }
   keep<M extends T.Texture>(tex:M):M{if(this.released)tex.dispose();else this.textures.add(tex);return tex}
   set(key:string,m:Mat){
