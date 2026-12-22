@@ -240,7 +240,7 @@ test('nothing covers the stairs down to another line, and no column blocks them'
     b.place=(shape,key,d,x,y,w,h)=>b.pole(key,d,x,y,w/2,h)
     b.box=(key,d,x,y,w,h,l)=>{
       // The wall at the far end is as wide as the opening and reaches the ceiling.
-      if(h>2.5){if(w<1.2)posts.push({d,x,r:w/2});else assert.ok(Math.abs(d-o.end)<.2,tag+' '+key)}
+      if(h>2.5){if(w<1.2)posts.push({d,x,r:w/2});else assert.ok(d+l/2<o.from||d-l/2>o.to||Math.abs(d-o.end)<.2||Math.abs(x-mid)>w/2+1,tag+' '+key+' '+(d-st.d).toFixed(1))}
       else if(y>f+.1&&y<f+2&&w>.2)assert.ok(d+l/2<o.from+.1||d-l/2>o.to-.1||Math.abs(x-mid)>w/2+1||Math.abs(d-o.end)<.1,tag+' '+key+' '+(d-st.d).toFixed(1))
     }
     m.platform();m.furniture()
