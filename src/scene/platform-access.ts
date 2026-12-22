@@ -76,7 +76,7 @@ export class PlatformBatch extends Batch{
     super.box(...args)
     const [key,d,x,y,w,h,l,,yaw,rx,rz]=args
     if(yaw||rx||rz||w<.97||w>5.6||h<.065||l<.21||l>1.55)return
-    if(key==='granite'||key==='cement'||key==='base'||key==='steel'||key==='paint'||key==='tile'||key==='rubber')
+    if(key==='granite'||key==='cement'||key==='base'||key==='steel'||key==='paint'||key==='tile'||key==='rubber'||key==='light')
       this.treads.push({d,x,y:y+h/2,w,l})
   }
   registerExits(st:Platform,gap:number,aprons:readonly {left:number,right:number}[]){

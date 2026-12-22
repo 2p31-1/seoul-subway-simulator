@@ -199,5 +199,19 @@
   {"route": "Kd", "ids": ["K243"], "floor": "#b5aea6", "post": "#e6e6e4"},
   {"route": "Kd", "ids": ["K244"], "floor": "#c0bdb5", "post": "#dfdfda"},
   {"route": "Kd", "ids": ["K245"], "wall": "#e2cfc4", "floor": "#b0a498", "post": "#c9c4bc"},
-  {"route": "Kd", "ids": ["K247"], "wall": "#c4bca4", "floor": "#a89c80", "post": "#c4bca4"}
+  {"route": "Kd", "ids": ["K247"], "wall": "#c4bca4", "floor": "#a89c80", "post": "#c4bca4"},
+  {"route": "K9", "ids": ["903", "904", "905", "906", "908", "909", "910", "911", "912", "913", "914", "915", "916", "917", "918", "919", "920", "921", "922", "923", "924", "925"], "wall": "#dcdcd7", "floor": "#b9b5ac", "inlay": "#3b3d40", "post": "#e6e4dd", "ceiling": "#d2d2ce"},
+  {"route": "K9", "ids": ["926"], "wall": "#dcdcd7", "floor": "#bdbcb6", "inlay": "#6f6f6c", "post": "#e6e4dd", "ceiling": "#d2d2ce"},
+  {"route": "K9", "ids": ["927"], "wall": "#dcdcd7", "floor": "#c6c2b8", "inlay": "#b1ada3", "post": "#e6e4dd", "ceiling": "#d2d2ce", "stripe": "#d9955f"},
+  {"route": "K9", "ids": ["928"], "wall": "#dcdcd7", "floor": "#a79c88", "inlay": "#94897a", "post": "#e3dfd3", "ceiling": "#d2d2ce"},
+  {"route": "K9", "ids": ["929"], "wall": "#e2e3e1", "floor": "#bfbfba", "inlay": "#33363a", "post": "#eeeeea", "ceiling": "#e2e2de"},
+  {"route": "K9", "ids": ["930"], "wall": "#dcdcd7", "floor": "#c3c1ba", "inlay": "#8f8d88", "post": "#e6e4dd", "ceiling": "#d2d2ce"},
+  {"route": "K9", "ids": ["931"], "wall": "#dcdcd7", "floor": "#b7b2a8", "inlay": "#a39e94", "post": "#dfdcd3", "ceiling": "#d2d2ce"},
+  {"route": "K9", "ids": ["932"], "wall": "#dcdcd7", "floor": "#a9a69f", "inlay": "#7b7974", "post": "#e6e4dd", "ceiling": "#d2d2ce"},
+  {"route": "K9", "ids": ["933"], "wall": "#dcdcd7", "floor": "#bcb6a6", "inlay": "#a59f90", "post": "#e6e4dd", "ceiling": "#c3c3bf"},
+  {"route": "K9", "ids": ["934"], "wall": "#dcdcd7", "floor": "#8f8a84", "inlay": "#4a4c50", "post": "#dcdad3", "ceiling": "#d2d2ce"},
+  {"route": "K9", "ids": ["935"], "wall": "#6d4630", "floor": "#8b8682", "inlay": "#7a7572", "post": "#6f4a35", "ceiling": "#a98f6c"},
+  {"route": "K9", "ids": ["936"], "wall": "#dcdcd7", "floor": "#8f9592", "inlay": "#7b817e", "post": "#d6d8d6", "ceiling": "#c6ccd2"},
+  {"route": "K9", "ids": ["937"], "wall": "#dcdcd7", "floor": "#aca58d", "inlay": "#98917b", "post": "#dedbcc", "ceiling": "#cfcdc4"},
+  {"route": "K9", "ids": ["938"], "wall": "#dcdcd7", "floor": "#8d8885", "inlay": "#7a7572", "post": "#d9d5cd", "ceiling": "#d2d2ce"}
 ]
