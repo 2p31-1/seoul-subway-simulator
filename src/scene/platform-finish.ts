@@ -135,12 +135,14 @@ export const finishPitch={paving:1.6,'wall-square':.8,'wall-brick':.4,'wall-upri
 type DoorFinish={head:number,frame:number,glass:number}
 const pale:DoorFinish={head:0xf1f2f1,frame:0xc6cac8,glass:0x7da7a5}
 const dark:DoorFinish={head:0xf1f2f1,frame:0x4b4d50,glass:0x8b9698}
+const white:DoorFinish={head:0xf0f1ee,frame:0xe4e5e1,glass:0x6f7d7c}
 const grey:DoorFinish={head:0x8d9397,frame:0x9fb0ae,glass:0x7da7a5}
 /** Full-height screens differ by installer. Lines 3 and 4 have black
  * frames, 5 and 7 pale ones, 6 and 8 a grey head with the names in white. */
 export function doorFinish(route:string,id:string):DoorFinish|undefined{
   if(/^K[34]/.test(route))return dark
   if(/^K[57]/.test(route))return pale
+  if(route==='Kn')return white
   if(/^K[68]/.test(route))return Number(id)<810?pale:grey
   if(/^K2/.test(route))return {...pale,frame:0x8e9295,glass:0x8b9da0}
 }

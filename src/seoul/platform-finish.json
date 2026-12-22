@@ -60,5 +60,9 @@
 {"route":"K4","ids":["405","406","408"],"doors":"pads"},
 {"route":"K3","ids":["350","351","352"],"doors":"pads"},
 {"route":"K4","ids":["437","438","439","440","441","442"],"doors":"studs"},
-{"route":"K1","ids":["125","126","128","129","131"],"wall":"brick"}
+{"route":"K1","ids":["125","126","128","129","131"],"wall":"brick"},
+{"route":"Kn","ids":["S401","S402","S403","S404","S406","S407","S409","S410","S411"],"posts":"none"},
+{"route":"Kn","ids":["S405"],"posts":"stairs"},
+{"route":"Kn","ids":["S405","S408"],"radius":0.6},
+{"route":"Kn","ids":["S401","S402","S403","S404","S405","S406","S407","S408","S409","S410","S411"],"wall":"panel","clad":"panel","doors":"pads"}
 ]

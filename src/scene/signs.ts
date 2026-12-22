@@ -50,7 +50,7 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
   const kh=line.code==='Kh'
   const gangnam=line.code==='K2'&&code==='222'
   const namwirye=line.code==='K8'&&code==='821'
-  const square=gangnam||namwirye
+  const square=namwirye
   const cityHall=line.code==='K2'&&code==='201'
   const dangsan=line.code==='K2'&&code==='237'
   const jayang=line.code==='K7'&&code==='728'
@@ -80,7 +80,7 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
   // Underground boards face the train from the left tunnel wall even
   // when the island and the passenger doors are on the opposite side.
   const direction=code==='A05'&&line.code==='Ke'?c.doorSide(st):ko&&!st.outside?c.layoutSign(st.d):-c.doorSide(st)
-  // Enamel boards at Gangnam and the window-mounted Namwirye station 821.jpg.
+  // The window-mounted enamel board of Namwirye station 821.jpg.
   const enamel=(p:Ctx,before:Stop|undefined,after:Stop|undefined)=>{
     p.fillStyle='#fbfaf6';p.fillRect(0,0,960,512)
     p.strokeStyle=line.color;p.lineWidth=17;p.strokeRect(14,14,932,484)

@@ -415,15 +415,16 @@ function dobongsan(p:Ctx,side:number,prev?:Stop,next?:Stop){
   text(p,stop.en,480-o*70,744,36,240,white,500)
 }
 
-// 217 잠실새내 and 220 선릉 hang plain green frames on the panel walls, the
-// second one upright. No strip runs behind them.
-function greenFrame(stop:Stop,tall:boolean):Panel{
+// 203 을지로3가, 217 잠실새내 and 220 선릉 hang plain green frames on the panel walls, the
+// last one upright. No strip runs behind them. The Sillim Line prints the
+// same layout in navy straight on a wall panel, without a frame.
+function routeBoard(stop:Stop,tall=false,sillim=false):Panel{
   const w=tall?736:1024,h=tall?1008:592
-  return {width:w/768,height:h/768,px:w,py:h,edge:0x2c7a34,
+  return {width:w/768,height:h/768,px:w,py:h,edge:sillim?0xd4d5d3:0x2c7a34,
     paint(p,side,prev,next){
-      const {name,en,code}=stop,c=w/2,tone='#3a8f35'
-      p.fillStyle='#f0f1f1';p.fillRect(0,0,w,h)
-      p.strokeStyle=tone;p.lineWidth=34;p.strokeRect(17,17,w-34,h-34)
+      const {name,en,code}=stop,c=w/2,tone=sillim?'#1f3c83':'#3a8f35'
+      p.fillStyle=sillim?'#e9e9e6':'#f0f1f1';p.fillRect(0,0,w,h)
+      if(!sillim){p.strokeStyle=tone;p.lineWidth=34;p.strokeRect(17,17,w-34,h-34)}
       const round=tall?[c,190,76]:[262,140,56]
       pill(p,round[0]-round[2],round[1]-round[2],round[2]*2,round[2]*2,round[2],tone)
       text(p,code,round[0],round[1]+3,round[2]*.95,round[2]*1.6,white)
@@ -451,7 +452,7 @@ function greenFrame(stop:Stop,tall:boolean):Panel{
 const metroTone:Record<string,string>={K1:'#2b4a8f',K2:'#12763f',K3:'#dd6b2c',K4:'#3585bd'}
 function metroCapsule(route:string,stop:Stop):Panel|undefined{
   const n=Number(stop.code.split('-')[0]),tone=metroTone[route.slice(0,2)]
-  if(!tone||stop.code==='222'||route.startsWith('K1')&&!(n>124&&n<132)||route==='K3'&&(n<319||n>349)||route==='K4'&&(n<409||n>442))return
+  if(!tone||route.startsWith('K1')&&!(n>124&&n<132)||route==='K3'&&(n<319||n>349)||route==='K4'&&(n<409||n>442))return
   const banded=!(route==='K4'&&n>433),w=banded?2048:1024
   return {width:banded?4.16:2.08,height:.52,px:w,py:256,
     bands:banded?[[2.49,.18,parseInt(tone.slice(1),16)]]:[],enamel:true,
@@ -491,7 +492,8 @@ export function stationPlaque(line:Line,st:Platform):Panel|undefined{
     /^K2S?$/.test(line.code)?elevatedPlaque(st.stop):undefined
   if(/^K[5-8]/.test(line.code)&&(wings[st.stop.code]||wallWings[st.stop.code]||secondPhase(line.code,st.stop.code)))return wing(line.code,st)
   if(line.code==='K2'&&['208','216','221'].includes(st.stop.code))return greenPlaque(st.stop)
-  if(line.code==='K2'&&['217','220'].includes(st.stop.code))return greenFrame(st.stop,st.stop.code==='220')
+  if(line.code==='K2'&&['203','217','220'].includes(st.stop.code))return routeBoard(st.stop,st.stop.code==='220')
+  if(line.code==='Kn')return routeBoard(st.stop,false,true)
   if(line.code==='K3'||line.code==='K4')return linePlaque(line,st)
   switch(line.code+'-'+st.stop.code){
     case 'K8-804':return {width:2.34,height:1.17,px:960,py:480,edge:0x27252c,paint:byeollae,

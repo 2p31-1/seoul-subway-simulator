@@ -425,10 +425,7 @@ export class Station {
         }
         if(!this.elevated){
           const h=2.49
-          if(isLabel&&this.gangnam){
-            b.box('steel',d,x+.037*sign,h,.074,1.363,2.48,0x8a8a81)
-            b.face(this.labels.nameFor(sign<0),d,x+.076*sign,h,2.42,1.291,facing)
-          }else if(isLabel&&this.labels.plaque){
+          if(isLabel&&this.labels.plaque){
             const {width,height,edge}=this.labels.plaque
             if(edge!=null)b.box('steel',d,x+.037*sign,h,.074,height+.054,width+.054,edge)
             // Allow for the chord of the board against a curved wall.
