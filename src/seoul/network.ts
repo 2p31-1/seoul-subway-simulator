@@ -66,7 +66,7 @@ export const routes:Record<string,[title:string,origin:string]>={
 }
 const express=new Set('김포공항 마곡나루 가양 염창 당산 여의도 노량진 동작 고속터미널 신논현 선정릉 봉은사 종합운동장 석촌 올림픽공원 중앙보훈병원'.split(' '))
 export const boardable=(key:string,name:string)=>key!=='K9X'||express.has(name)
-const islands=new Set('연천 서울역 종각 종로3가 종로5가 청량리 용산 구로 병점 수원 인천 천안 신창 강남 신도림 성수 대화 구파발 고속터미널 동작 사당 김포공항 여의도 신논현 올림픽공원 응암 신내 모란'.split(' '))
+const islands=new Set('연천 석계 서울역 종각 종로3가 종로5가 청량리 용산 구로 병점 수원 인천 천안 신창 강남 신도림 성수 대화 구파발 고속터미널 동작 사당 김포공항 여의도 신논현 올림픽공원 응암 신내 모란'.split(' '))
 
 // The platform state anchors the tunnel tags near each end of the leg.
 function openAir(line:string,code:string,name:string){
@@ -267,6 +267,9 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     // Jiksan and Dujeong: the Gyeongbu main runs between two islands.
     // Every train, express or not, stops at their outer faces.
     if(line.code==='K1S'&&(name==='직산'||name==='두정'))siding='outer'
+    // Dongducheon (platforms 1–2 for Incheon, 3–4 for Soyosan), Deokjeong and
+    // Uijeongbu have two islands, as at Yangju and Dongducheon Jungang.
+    if(line.code.startsWith('K1')&&(name==='동두천'||name==='덕정'||name==='의정부'))siding='outer'
     const jungnang=labels[j].code==='K119'
     if(jungnang)siding=passJungnang?'bypass':'through'
     const jangam=line.code==='K7'&&labels[j].code==='709'
@@ -290,7 +293,10 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     // Yongsan 3/4 and 5/6 face outwards from their respective track
     // pairs. Platforms 2–3 and 4–5 share islands, 6 has its own side.
     const yongsan=name==='용산'&&line.code.startsWith('K1')&&type!=='서울 급행'
-    const island=jangam||dobongsan||yongsan?false:wangsimni||terminal||line.code==='Kh'&&name==='여주'||line.code.startsWith('K1')&&(name==='남영'||name==='용산')?true:siding?siding==='outer'||siding==='flank':
+    // Kwangwoon University: trains for Seoul share the island 2/3 (OSM
+    // 624711397 and 425545580). Those from Seoul stop at side platform 1.
+    const gwangun=name==='광운대'&&line.code.startsWith('K1')&&dir===1
+    const island=jangam||dobongsan||yongsan?false:gwangun||wangsimni||terminal||line.code==='Kh'&&name==='여주'||line.code.startsWith('K1')&&(name==='남영'||name==='용산')?true:siding?siding==='outer'||siding==='flank':
       shape!==undefined?shape===1:sig==='RPR'||sig==='LPL'?true:sig==='PRRP'?false:islands.has(name)
     const tunnel=outside[j]?0:1
     const limit=outside[j]?line.max:tunnelLimit
