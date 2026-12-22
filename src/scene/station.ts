@@ -309,7 +309,7 @@ export class Station {
           b.box('rubber',d,x-s*.13,f+.012,.18,.012,.055,0x292f31)
         }
       }
-      if(!this.nine&&!pads&&!this.gayang&&!dangsan&&!geumjeong&&!detail.forest&&(this.outdoor||this.finish?.guide!==false)&&(left===wall||right===farWall)){
+      if(!this.nine&&!this.fit&&!pads&&!this.gayang&&!dangsan&&!geumjeong&&!detail.forest&&(this.outdoor||this.finish?.guide!==false)&&(left===wall||right===farWall)){
         const x=left===wall?left+1.45:right-1.45
         b.sweep('ribs',a,z,[[x-.15,f+.009],[x+.15,f+.009]],0xfbd484,.3)
       }

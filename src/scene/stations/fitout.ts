@@ -332,7 +332,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     const slope=Math.atan(rise/run),length=Math.hypot(run,rise)*steps
     for(let i=0;i<steps;i++){
       const h=rise*(i+1),t=(i+.5)*run
-      b.box('granite',along(t),lane(2.08),f+h/2,1.14,h,run+.002,0xcfcdc8)
+      b.box('light',along(t),lane(2.08),f+h/2,1.14,h,run+.002,i%2?0x8b8a85:0x93928c)
       b.box('paint',along(t-.13),lane(2.08),f+h+.002,1.14,.012,.04,0x55585a)
       for(const u of [.42,1.08]){
         b.box('rubber',along(t),lane(u),f+h/2,.62,h,run+.002,0x24272a)
@@ -349,6 +349,13 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       b.box('rubber',along(-.45),lane(u),f+.94,.11,.09,.86,0x1b1e20)
       b.box('steel',along(-1.1),lane(u),f+.5,.13,1,.13,0xc3c7c9)
       b.box('light',along(-1.17),lane(u),f+.86,.08,.08,.02,u<1?0x3fae66:0xc64336)
+    }
+    // Wall panels close the side under the slope, as on the walls around it.
+    const reach=Math.min(shaft,steps*run),peak=f+Math.min(roof-f,reach*rise/run)
+    const lean=(peak-f)*run/rise,p=(t:number,u:number,h:number)=>b.coord(along(t),lane(u),h)
+    for(const [u,o] of [[2.7,.006],[.02,-.006]]){
+      b.quad('paint',p(0,u,f),p(reach,u,f),p(reach,u,peak),p(lean,u,peak),white)
+      b.quad('base',p(0,u+o,f),p(reach,u+o,f),p(reach,u+o,f+fit.skirt),p(fit.skirt*run/rise,u+o,f+fit.skirt),0x303337)
     }
     rail(2.68,0x9da2a5,'steel',.05,.95);rail(2.68,0x9da2a5,'steel',.04,.5)
     b.box('steel',along(-.42),lane(.75),f+.008,1.3,.016,.8,0x7a7e80)
