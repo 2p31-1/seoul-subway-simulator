@@ -189,6 +189,10 @@ export const sections={
   greenBand:section([[1.62,0xb4bab5],[2.18,0x82cb88],[3.05,0xbcc1bb]],0x9aa29d,2.5),
   // Creeper over a tall screen, and over a chain-link fence (Seobinggo).
   ivyWall:section([[4.9,0xffffff,'creeper']],0x4d5a3c,5),
+  // Behind a belt of saplings past Ichon (59654-59656), bare concrete below
+  // the hanging shoots at first.
+  ivyHung:{...section([[2.1,0xd2cec2,'slab'],[4.2,0xffffff,'creeper']],0x4d5a3c,5),setback:7.2},
+  ivyHedge:{...section([[4.6,0xffffff,'creeper']],0x4d5a3c,5),setback:7.2},
   ivyFence:section([[1.7,0xffffff,'creeper']],0x55653f,5,0,-.42),
   ivyBank:section([[2.3,0xffffff,'creeper']],0x55653f,5,0,-.42),
   twinRail:section([[.72,0xb6bcbd,'rails']],0xa9b0b1,2,0,-.12),

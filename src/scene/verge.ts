@@ -10,7 +10,7 @@ import type {Course} from '../course.ts'
 import type {SeoulLand} from './seoul-land.ts'
 
 // Track batches can be built before the closest road tile is visible.
-export const vergeLand=new WeakMap<Course,Pick<SeoulLand,'plantingClear'>&Partial<Pick<SeoulLand,'ground'|'railPierClear'|'joins'|'water'|'roofAt'|'street'>>>()
+export const vergeLand=new WeakMap<Course,Pick<SeoulLand,'plantingClear'>&Partial<Pick<SeoulLand,'ground'|'railPierClear'|'joins'|'water'|'roofAt'|'street'|'yard'>>>()
 
 // Observed from the Incheon → Yeoncheon cab (vVKWyFbRGKY). Distances are
 // estimated fractions of each station interval. Side is relative to that
@@ -215,9 +215,12 @@ export function barrier(b:Batch,run:ReturnType<typeof barriers>[number],side:num
     b.sweep('cement',a,z,[[-side*.15,-.4,.6],[-side*.15,foot],[side*.15,foot],[side*.15,-.4]],parapet,2,2.5,x)
   }else if(!mounted){
     const base=outerRail(b.course,(a+z)/2,side)>6?-12:-1.58
-    b.sweep('cement',a,z,[[-.17,base,.28],[-.17,-.48,.52],[-.17,foot,.72],[.17,foot],[.17,-.48,.52],[.17,base,.28]],0xa49c8f,2.6,2,x)
-    // Carry the plinth back to the viaduct slab, outside the OCS feet.
-    b.sweep('cement',a,z,[[-side*(offset-2.6),-.51],[-side*.17,-.51]],0x96948b,2,2,x)
+    // The foot of the Gwangun University screens is as pale as the panels (56182).
+    const pale=faced?.95:undefined
+    b.sweep('cement',a,z,[[-.17,base,pale??.28],[-.17,-.48,pale??.52],[-.17,foot,pale??.72],[.17,foot],[.17,-.48,pale??.52],[.17,base,pale??.28]],faced?0xc9c5b9:0xa49c8f,2.6,2,x)
+    // Carry the plinth back to the viaduct slab, outside the OCS feet. A wall
+    // that stands well away from the ballast has soil before it.
+    if(offset<5)b.sweep('cement',a,z,[[-side*(offset-2.6),-.51],[-side*.17,-.51]],0x96948b,2,2,x)
   }
   // Align panel joints to the wall, not the 60 m streaming boundaries.
   const joints=(pitch:number,draw:(d:number)=>void)=>{

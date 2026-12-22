@@ -21,7 +21,7 @@ import {asin,guksu,maseok,obin,paju,sinwon,wollong} from './houses-jungang.ts'
 // no footprint, or one that spans the tracks, the house stands by estimate on
 // the side of the town.
 // `front` sets where the paving starts, for squares with furniture on them.
-type House={x:number,z:number,court?:number,back?:number,front?:number,draw:(s:Site,labels:Labels)=>void}
+type House={x:number,z:number,court?:number,back?:number,front?:number,/** Colour of the square. */tone?:number,draw:(s:Site,labels:Labels)=>void}
 const gyeongchun:Record<string,House>={
   K121:{x:10205,z:-3722,court:30,back:11.4,front:17,draw:mangu},
   P122:{x:11089,z:-5175,court:9,draw:sinnae},
@@ -29,7 +29,7 @@ const gyeongchun:Record<string,House>={
   P125:{x:14640,z:-9110,court:33,back:9,front:12,draw:toegyewon},
   P128:{x:23557,z:-9700,court:34,back:8.4,front:7.8,draw:pyeongnae},
   P129:{x:27187,z:-10335,court:12,draw:cheonmasan},
-  P130:{x:29510,z:-9583,court:15,draw:maseok},
+  P130:{x:29510,z:-9583,court:15,tone:0xb0796a,draw:maseok},
   P131:{x:35468,z:-13099,court:15,draw:daeseongri},
   P132:{x:39645,z:-18838,court:21,front:12,draw:cheongpyeong},
   P134:{x:47123,z:-27553,court:24,back:14.3,draw:gapyeong},
@@ -53,9 +53,9 @@ const jungang:Record<string,House>={
   K316:{x:-6846,z:-1302,court:30,draw:mediaCity},
   K318:{x:-9685,z:-4136,court:21,draw:aerospace},
   K320:{x:-12729,z:-5153,court:12,back:8,draw:haengsin},
-  K321:{x:-13863,z:-5906,court:18,back:8,draw:neunggok},
+  K321:{x:-13863,z:-5906,court:18,back:8,tone:0xb0796a,draw:neunggok},
   K323:{x:-15599,z:-8838,court:15,back:7,draw:goksan},
-  K324:{x:-16244,z:-10237,court:27,back:7,draw:baengma},
+  K324:{x:-16244,z:-10237,court:27,back:7,tone:0xb0796a,draw:baengma},
   K325:{x:-16967,z:-11783,court:24,back:9,draw:pungsan},
   K326:{x:-18450,z:-12861,court:18,back:7.6,draw:ilsan},
   K327:{x:-19156,z:-14210,court:9,back:6,draw:tanhyeon},
@@ -123,7 +123,7 @@ export function stationHouses(b:Batch,st:Platform,labels:Labels){
     return o
   }
   for(let i=0;i<n;i++)for(let j=0;j<rows;j++)
-    b.quad('paving-open',on(i,j),on(i+1,j),on(i+1,j+1),on(i,j+1),0xc4beb2,step)
+    b.quad('paving-open',on(i,j),on(i+1,j),on(i+1,j+1),on(i,j+1),row.tone??0xc4beb2,step)
   const u=-.62*Math.min(half,20),v=front+deep-4,foot=at(u,v,0)
   poleSign(b,st,pen,u,v,land.ground(foot.x,foot.z)-base)
 }
