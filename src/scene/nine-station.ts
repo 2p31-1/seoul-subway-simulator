@@ -258,6 +258,8 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
     board(d-dir*.45,x,labels.exit,width,.2*width)
   }
 
+  // Island columns whose thickness shows in 30250, 2953, 3853, 737, 30174 and 495.
+  const thick:Record<number,number>={905:.7,914:.7,920:.7,932:.8,937:.8,938:.8}
   // Columns that stand clear of the wall with a passage behind, as distance
   // from the wall and radius: photos 41270, 30239, 736 and 26129. The radii are
   // read against the height of the screen doors.
@@ -389,7 +391,7 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
       if(island||t%12===0){
         const free=clear[code]
         const x=island?centre:at(width-(free?.[0]??.54))
-        const h=over(d,x)-f,r=free?.[1]??(island?.58:.473)
+        const h=over(d,x)-f,r=free?.[1]??(island?thick[code]??.58:.473)
         if(round){
           b.pole('paint',d,x,f+h/2,r,h,post)
           for(const dy of [.14,.91,1.68,2.45,3.22])b.pole('steel',d,x,f+dy,r+.005,.014,0x757677)
@@ -409,12 +411,12 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
           b.box('steel',d,centre,roof-.365,width-.68,.016,1.29,0x818181)
         }
         if(code===932&&t%12===0){
-          b.pole('granite',d,x,f+.064,.98,.128,base)
-          b.pole('paint',d,x,f+.143,1.02,.03,0x9d9c97)
+          b.pole('granite',d,x,f+.064,r+.4,.128,base)
+          b.pole('paint',d,x,f+.143,r+.44,.03,0x9d9c97)
         }
         // Dark stone set flush in the floor around the columns of 935 and 937.
         if(code===935)b.box('paint',d,x,f+.006,1.75,.012,1.95,0x5c5d5b)
-        if(code===937)b.pole('paint',d,x,f+.006,1.02,.012,0x5c5d5b)
+        if(code===937)b.pole('paint',d,x,f+.006,r+.44,.012,0x5c5d5b)
         if(code===905&&t%24===0){
           b.pole('red',d+.63,x,f+.288,.115,.5,0xc22326)
           b.pole('steel',d+.63,x,f+.58,.035,.09,0x59595c)
