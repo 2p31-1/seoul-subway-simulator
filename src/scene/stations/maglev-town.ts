@@ -47,7 +47,7 @@ function nest(d:Pen){
   // Podium fins on both long sides.
   for(const c of [2.5,17.5])for(let a=9;a<148;a+=2.4){
     const q=p(a,c)
-    d.b.block('cement',q[0],d.y+4,q[1],.5,8,1,0xc4c1ba,Math.atan2(-u[1],u[0]))
+    d.b.block('base',q[0],d.y+4,q[1],.5,8,1,0xc4c1ba,Math.atan2(-u[1],u[0]))
   }
   // Balcony bays, dark below and blue above, broken by blank panels.
   const blank=(a:number)=>a>36&&a<44||a>92&&a<100
@@ -59,7 +59,7 @@ function nest(d:Pen){
     for(let a=10;a<142;a+=4.1)if(!blank(a))d.pane(p(a,back),p(a+3.6,back),0,1,y,y+2.7,colour,a+f+7)
     for(const [from,to] of [[9,36],[44,92],[100,142]]){
       const m=p((from+to)/2,face-.35)
-      d.b.block('cement',m[0],d.y+y-.25,m[1],to-from,.3,.9,0xd6d3cb,Math.atan2(-u[1],u[0]))
+      d.b.block('base',m[0],d.y+y-.25,m[1],to-from,.3,.9,0xd6d3cb,Math.atan2(-u[1],u[0]))
     }
   }
   for(let f=0;f<4;f++){
@@ -101,14 +101,14 @@ function plaza(d:Pen){
   const tones=[0xd8d1c1,0xc9c2b1,0xd2cbbb]
   const up=(a:Vector3,b:Vector3,c:Vector3,color:number)=>{
     const flip=(b.x-a.x)*(c.z-a.z)-(b.z-a.z)*(c.x-a.x)>0
-    d.b.quad('cement',a,flip?c:b,flip?b:c,flip?b:c,color,6)
+    d.b.quad('base',a,flip?c:b,flip?b:c,flip?b:c,color,6)
   }
   eaves.forEach((e,i)=>{
     const j=(i+1)%eaves.length,o=eaves[j]
     up(vec(e),vec(o),vec(peaks[near[i]]),tones[i%3])
     if(near[i]!==near[j])up(vec(o),vec(peaks[0]),vec(peaks[1]),tones[(i+1)%3])
-    d.b.quad('cement',vec(e,1),vec(o,1),vec(o),vec(e),0x6d6a63,6)
-    d.b.quad('cement',vec(o,1),vec(e,1),vec(e),vec(o),0x6d6a63,6)
+    d.b.quad('base',vec(e,1),vec(o,1),vec(o),vec(e),0x6d6a63,6)
+    d.b.quad('base',vec(o,1),vec(e,1),vec(e),vec(o),0x6d6a63,6)
   })
   d.lid(eaves.map(e=>[e[0],e[1]] as P),0,0x4a4843,true,i=>eaves[i][2]-1)
 }
@@ -125,7 +125,7 @@ export const maglevBlocks:Record<string,Block>={
   '-45977,14400':{draw:gold,height:16,plan:[[-46007.9,14423.5],[-45986.8,14434.9],[-45980.6,14440.2],[-45945.3,14375],[-45973.4,14359.9]]},
   '-45937,14012':{draw:airjoy,height:30,plan:[[-45976.7,13998.2],[-45968.9,13984.8],[-45957.9,13969.8],[-45952.9,13967.5],[-45947,13967.1],
     [-45941.2,13968.5],[-45930.4,13977.9],[-45919.4,13978.8],[-45902.3,13991.1],[-45888.5,14007.7],[-45916.9,14064.3],[-45990,14023.8]]},
-  '-45780,14092':{form:{kind:'grid',h:40,floors:11,bay:4.1,base:4.4,open:[.66,.58],wall:0xd3cec5,pane:0x3f5a55,foot:0x3a4446},height:40,
+  '-45780,14092':{form:{kind:'grid',h:40,floors:11,bay:4.1,base:4.4,open:[.66,.58],wall:0xd3cec5,pane:0x4a5c60,foot:0x3a4446},height:40,
     plan:[[-45779.3,14054.6],[-45789.4,14053],[-45797.6,14059],[-45822.5,14107.7],[-45804.3,14117.1],[-45793,14098],[-45777.7,14096.6],[-45760,14086.2],[-45746.8,14092.9],[-45741,14074.1]],
     draw:d=>{
       // Blue glazed drum on the corner by the road, under a thin round cap.
@@ -134,13 +134,13 @@ export const maglevBlocks:Record<string,Block>={
       d.prism(drum.map(([x,z])=>[x,z]),39,43,0xc9c5bd)
       d.prism(d.turn(round(-45790.5,14059.5,9)),43,43.6,0xd9d6cf)
     }},
-  '-45806,14169':{form:{kind:'grid',h:31,floors:8,bay:3.1,base:5,open:[.5,.72],wall:0xd9d9d6,pane:0x4a5c64,foot:0x2f6a5c},height:31,
+  '-45806,14169':{form:{kind:'grid',h:31,floors:8,bay:3.1,base:5,open:[.5,.72],wall:0xd9d9d6,pane:0x4a5c64,foot:0x4c6a6c},height:31,
     plan:[[-45793.8,14196.2],[-45785.1,14179.2],[-45808.3,14168.8],[-45799.5,14152.5],[-45818.8,14141.9],[-45835.8,14175.5]],
     draw:d=>{
       // Green glazing on the corner by the guideway, below a raised screen.
       const corner:P=[-45835.8,14175.5],north:P=[-45833.4,14170.8],south:P=[-45828.5,14179]
       for(const [a,z] of [[north,corner],[corner,south]] as const)for(const [p,q] of [[a,z],[z,a]])
-        for(let f=0;f<9;f++)d.pane(p,q,0,1,1+f*3.2,4+f*3.2,0x2c6f63,f,.35)
+        for(let f=0;f<9;f++)d.pane(p,q,0,1,1+f*3.2,4+f*3.2,0x4a6a70,f,.35)
       const screen=d.turn([[-45836.6,14175.6],[-45819.2,14141.2],[-45816,14143],[-45833.4,14177]])
       d.prism(screen,29.8,33.4,0xe6e6e3,0xb9bab7)
     }},

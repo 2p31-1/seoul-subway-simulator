@@ -30,7 +30,7 @@ export class Pen{
     plan.forEach((p,i)=>{const q=plan[(i+1)%plan.length];area+=p[0]*q[1]-q[0]*p[1]})
     return area>0?plan.slice().reverse():plan
   }
-  wall(a:P,z:P,low:number,high:number,color:number,out=0,key='cement'){
+  wall(a:P,z:P,low:number,high:number,color:number,out=0,key='base'){
     const l=Math.hypot(z[0]-a[0],z[1]-a[1])
     if(l<.05||high-low<.02)return
     const x=-(z[1]-a[1])/l*out,y=(z[0]-a[0])/l*out
@@ -44,7 +44,7 @@ export class Pen{
       const cross=(plan[j][0]-plan[i][0])*(plan[k][1]-plan[i][1])-(plan[k][0]-plan[i][0])*(plan[j][1]-plan[i][1])
       if(cross>0!==down)[j,k]=[k,j]
       const [a,b,c]=[i,j,k].map(n=>this.at(plan[n],height?height(n):y))
-      this.b.quad('cement',a,b,c,c,color,6)
+      this.b.quad('base',a,b,c,c,color,6)
     }
   }
   /** A solid with a flat roof, its walls taken a little below the ground. */

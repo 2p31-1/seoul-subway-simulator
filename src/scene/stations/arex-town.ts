@@ -5,7 +5,7 @@ import {round,type Block,type P,type Pen} from './town-parts.ts'
 // glazed drum at the east end (photos 42449 and 42455). Height and storeys
 // are counted from the photographs. The sign on the roof is left out.
 const plan:P[]=[[-27164.5,-295.9],[-27163.3,-267.7],[-27146.2,-268.4],[-27146.4,-273.9],[-27098.9,-275.9],[-27095,-281.2],[-27096.3,-292.6],[-27095,-298.9]]
-const teal=0x3f7d78,panel=0xd5d9d9,ink=0x27343a
+const teal=0x54807f,panel=0xd5d9d9,ink=0x27343a
 function offices(d:Pen,plan:P[]){
   d.prism(plan,-3,33,panel)
   const west:P=[-27164.5,-295.9],east:P=[-27095,-298.9],storey=3.9
