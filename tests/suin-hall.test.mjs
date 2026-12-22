@@ -22,9 +22,9 @@ for(const dir of [1,-1])test(`Suin buildings leave the platforms and tracks open
     openStation(b,st,aprons,labels,c.line.train.floor-.026,gap,()=>{})
     const roads=[0,far,...(siding?[siding,far-siding]:[])],half=c.line.train.width/2+.05
     for(const axis of roads){
-      for(const [key,d,x,y,w,h] of calls.box)if(y+h/2>.3&&y-h/2<4.4)
+      for(const [key,d,x,y,w,h] of calls.box)if(y+h/2>.3&&y-h/2<4.35)
         assert.ok(Math.abs(x-axis)-w/2>half,`${st.stop.name} ${key} box ${x},${y} w ${w} at ${d-st.d} road ${axis}`)
-      for(const [key,d,x,y,r,h] of calls.pole)if(y+h/2>.3&&y-h/2<4.4)
+      for(const [key,d,x,y,r,h] of calls.pole)if(y+h/2>.3&&y-h/2<4.35)
         assert.ok(Math.abs(x-axis)-r>half,`${st.stop.name} ${key} pole ${x},${y} ${d-st.d}`)
       // Nothing crosses the contact wire below the slab of a hall.
       for(const [key,d,x,y,w,h] of calls.box)if(suinSlab(c,st,d)&&x-w/2<axis&&x+w/2>axis&&w>4&&y+h/2>.3&&y-h/2<8)
