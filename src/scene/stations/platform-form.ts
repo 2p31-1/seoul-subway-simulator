@@ -38,8 +38,8 @@ const drawFloor:Record<keyof typeof floorPitch,(c:CanvasRenderingContext2D,rng:(
     }
   },
   fan(c){
-    const R=128,tones=['#a98d89','#b29791','#9f8582','#ad8f88']
-    c.lineWidth=2;c.strokeStyle='#75615e'
+    const R=128,tones=['#bbaea9','#c4b6b1','#b2a5a0','#bfb0ab']
+    c.lineWidth=2;c.strokeStyle='#94827d'
     // Rows overlap downwards, so every fan hides the foot of the last row.
     for(let row=-2;row<10;row++)for(let col=-1;col<3;col++){
       const x=col*2*R+(row&1?R:0),y=row*R/2
@@ -105,7 +105,7 @@ export function formMaterials(kit:Surfaces,key:string){
 }
 
 export type Room={a:number,z:number,f:number,y:number,d:number,wall:number,farWall:number,gap:number,
-  aprons:readonly {left:number,right:number}[],side:number,single:boolean,ceiling:number,
+  aprons:readonly {left:number,right:number,fence:number}[],side:number,single:boolean,mixed?:boolean,ceiling:number,
   /** Lamplight on a ceiling whose colour comes from the station survey. */
   glow:number,  lights?:'line'|'cross'|'panel'|'disc',stairs:readonly [d:number,x:number,width:number]}
 
@@ -187,8 +187,8 @@ export function formCeiling(b:Batch,form:Form,r:Room){
     }
     return
   }
-  for(const {left,right} of r.aprons){
-    const mid=(left+right)/2,w=right-left,centre=r.side>0&&!r.single
+  for(const {left,right,fence} of r.aprons){
+    const mid=(left+right)/2,w=right-left,centre=r.mixed?fence===0:r.side>0&&!r.single
     // The nearer end of a side platform faces its own track.
     const s=(r.single?mid<0:mid<r.gap/2)?1:-1,edge=s>0?right:left,back=s>0?left:right
     const slats=(x:number,h:number)=>{

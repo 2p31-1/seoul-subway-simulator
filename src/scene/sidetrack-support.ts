@@ -3,7 +3,7 @@ import {mix,smoothstep} from '../lines.ts'
 import type {Clearance} from './clearance.ts'
 import type {Course} from '../course.ts'
 import type {Batch} from './geometry.ts'
-import {gapAt,sidingAt} from './way.ts'
+import {gapAt,sideRoads} from './way.ts'
 import {yongsanTracks} from './yongsan-tracks.ts'
 
 type Terrain={ground(x:number,z:number):number}
@@ -39,7 +39,7 @@ export function onPlatform(c:Course,x:number,z:number,room=.4){
     }
     if(Math.abs(d-st.d)>reach)continue
     const v=(z-f.z)*f.dx-(x-f.x)*f.dz
-    const roads=[0,gapAt(c,d),sidingAt(c,d),gapAt(c,d)-sidingAt(c,d)]
+    const roads=[0,gapAt(c,d),...sideRoads(c,d)]
     const out=st.layout==='side'?st.edge+(st.width??0)+room:0
     if(v>Math.min(...roads)-out&&v<Math.max(...roads)+out)return true
   }

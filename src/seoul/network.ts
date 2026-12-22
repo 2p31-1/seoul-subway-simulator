@@ -249,7 +249,16 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     // local and fast trains may use opposite faces of the same island.
     let siding:Track['stops'][number]['siding']
     const inner=fast&&(gyeongin||!parallel)
-    if(sig==='XLPLX'||name==='군포')siding='flank'
+    // Three roads at two platforms. A middle road between two islands
+    // turns trains back. At Gangdong the trains from Hanam and Macheon use
+    // the two faces of one island, trains to Jangam the near face at
+    // Gwangmyeongsageori, and trains to Sinnae the far face at Saejeol.
+    // The platforms opposite stand against the wall.
+    const second=/^K[5-7]/.test(line.code),mixed=second&&['강동','광명사거리','새절'].includes(name)
+    const isle=mixed&&dir===(name==='새절'?1:-1)
+    if(second&&sig==='RPRPR')siding='middle'
+    else if(isle)siding=line.code==='K5M'||name==='새절'?'beside':'behind'
+    else if(sig==='XLPLX'||name==='군포')siding='flank'
     else if(sig==='PLXXLP'||sig==='PRTTRP'||gyeongin&&name==='구일')siding=inner?'bypass':'through'
     else if(gyeongin||sig.includes('SPRRPS')||sig==='RPRRPR'||sig==='RPSSPR'||sig.includes('LPXXPL')||
       /^SP.+PS$/.test(sig)||name==='수원'&&line.code.startsWith('K1'))siding=inner?'inner':'outer'
@@ -288,11 +297,9 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     const yongsan=name==='용산'&&line.code.startsWith('K1')&&type!=='서울 급행'
     // Line 6 turns back over a one-way loop. Its five stations have one
     // track and one platform, on the left only at Bulgwang and Dokbawi.
-    // Saejeol faces another platform across the two running tracks.
     const looped=line.code==='K6'&&loopStation(labels[j].code)
     const leftDoors=looped&&['612','613'].includes(labels[j].code)
-    const saejeol=line.code==='K6'&&labels[j].code==='616'
-    const island=jangam||dobongsan||yongsan||looped||saejeol?false:wangsimni||terminal||line.code==='Kh'&&name==='여주'||line.code.startsWith('K1')&&(name==='남영'||name==='용산')?true:siding?siding==='outer'||siding==='flank':
+    const island=jangam||dobongsan||yongsan||looped||siding==='behind'||mixed&&!isle?false:wangsimni||terminal||line.code==='Kh'&&name==='여주'||line.code.startsWith('K1')&&(name==='남영'||name==='용산')?true:siding?['outer','flank','middle','beside'].includes(siding):
       shape!==undefined?shape===1:sig==='RPR'||sig==='LPL'?true:sig==='PRRP'?false:islands.has(name)
     const tunnel=outside[j]?0:1
     const limit=outside[j]?line.max:tunnelLimit
@@ -437,7 +444,7 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     return {i,d,siding,parallel,platformLength,src:i,side:(sindorim?(dir<0&&!innerPair?-1:1):ydp?(line.code==='K1G'?dir:-1):jangam?dir:leftDoors||island||gyeonginFast&&dir===-1?1:-1) as Dir,
       layout:jangam||looped?'stacked' as const:island?'island' as const:'side' as const,
       ground,railZ:rail,platformDepth:ground-altitude,platform:String(sindorim?(innerPair?3:1)+(dir===1?1:0):platform),
-      width:oksu?7.1:line.code==='K3'&&name==='옥수'?4.1:seobinggo?6.5:eungbong?5.1:river!==undefined&&name==='한남'?4.1:jangam?3.2:looped?5:jungnang?4.4:yongsan?8.7:island?9:5.8,...face}
+      width:oksu?7.1:line.code==='K3'&&name==='옥수'?4.1:seobinggo?6.5:eungbong?5.1:river!==undefined&&name==='한남'?4.1:jangam?3.2:looped?5:jungnang?4.4:yongsan?8.7:island||siding==='behind'?9:5.8,...face}
   })
   if(line.code==='K2'||line.code==='K2S')seongsuProfile(profile,stops,labels,dir,line.code==='K2S')
   if(line.code==='Kc')yongsanProfile(profile,labels,distances,path)

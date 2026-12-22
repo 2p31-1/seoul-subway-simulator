@@ -89,6 +89,10 @@ export class Station {
   private readonly stacked:boolean
   /** One track and one platform against its own wall, as on the Eungam loop. */
   private readonly single:boolean
+  /** A right-hand platform with a second road along its back, as at Gangdong. */
+  private readonly isle:boolean
+  /** An island opposite a platform which stands against its own wall. */
+  private readonly mixed:boolean
   private readonly elevated:boolean
   private readonly outdoor:boolean
   private readonly gangnam:boolean
@@ -122,6 +126,8 @@ export class Station {
     }
     this.stacked=st.layout==='stacked'
     this.single=this.stacked&&c.line.code==='K6'
+    this.isle=st.siding==='behind'
+    this.mixed=this.isle||st.siding==='beside'
     this.luxury=['銀座','表参道','日本橋','三越前','六本木','日比谷','大手町','新宿三丁目','東京'].includes(st.stop.name)
     this.historic=['浅草','田原町','稲荷町','上野','門前仲町','浅草橋'].includes(st.stop.name)
     this.shibuya=st.stop.code==='G01'
@@ -130,12 +136,14 @@ export class Station {
     this.outdoor=this.elevated&&c.line.code.startsWith('K')
     this.gangnam=c.line.code==='K2'&&st.stop.code==='222'
     this.metal=['H','M','Z','E','N','I'].includes(c.line.code)
-    this.gap=this.single?2*st.edge+st.width!:st.siding==='outer'?sidingAt(c,st.d):gapAt(c,st.d)
+    this.gap=this.single?2*st.edge+st.width!:['outer','middle','beside'].includes(st.siding!)?sidingAt(c,st.d):gapAt(c,st.d)
     this.edge=st.edge
     this.gyeongin=c.line.code==='K1'&&st.layout==='twin'
     this.gayang=c.line.code.startsWith('K9')&&st.stop.code==='907'
     this.nine=c.line.code.startsWith('K9')&&!this.gayang&&!this.stacked&&!this.outdoor
-    this.finish=platformFinish(c.line.code,st.stop.code,st.side)
+    this.finish=platformFinish(c.line.code,st.stop.code,this.isle?1:st.side)
+    // The columns of a mixed station stand on its island.
+    if(this.mixed&&this.finish)this.finish={...this.finish,posts:'all'}
     this.form=this.outdoor?undefined:platformForm(c.line.code,st.stop.code)
     if(this.gayang)this.customAprons=gayangAprons(st,gapAt(c,st.d),sidingAt(c,st.d))
     if(this.gyeongin)this.customAprons=gyeonginAprons(st,gapAt(c,st.d),sidingAt(c,st.d))
@@ -155,9 +163,9 @@ export class Station {
     // train. Reversing the course exchanges both the near and far faces.
     // On paired islands the two faces of the first island serve one
     // direction. The Eungam loop runs in the same direction on both trips.
-    const split=!this.customAprons&&(!st.siding||st.siding==='through')&&
+    const split=!this.customAprons&&(!st.siding||st.siding==='through'||this.mixed)&&
       (st.layout==='side'&&st.side<0||st.layout==='island'&&st.side>0)
-    const paired=st.siding==='outer'&&st.side>0&&(!this.customAprons||this.gyeongin)
+    const paired=(st.siding==='outer'||st.siding==='middle')&&st.side>0&&(!this.customAprons||this.gyeongin)
     const loop=c.line.code==='K6'&&st.i>0&&st.i<6
     const inner=st.siding==='inner'&&(c.line.code==='Kc'&&st.stop.code==='K112'||c.line.code==='Kh'&&st.stop.code==='K418')
     // At Yeongdeungpo a direction can use several different platforms.
@@ -170,8 +178,8 @@ export class Station {
     this.floor=this.t.floor-.026
     this.y=proportions(c).roof+(this.luxury?.46:.18)+(this.shibuya?1.25:0)
     const extra=Math.min(0,sidingAt(c,st.d))
-    this.wall=extra+(st.side===1||st.siding==='inner'?-2.48:-this.edge-clamp(st.width||5.3,4.1,7.7))
-    this.farWall=this.stacked?(st.side>0?this.gap-this.edge:2.45):gapAt(c,st.d)-this.wall
+    this.wall=extra+(st.side===1||st.siding==='inner'||this.isle?-2.48:-this.edge-clamp(st.width||5.3,4.1,7.7))
+    this.farWall=this.stacked?(st.side>0?this.gap-this.edge:2.45):this.mixed?gapAt(c,st.d)+this.edge+5.8:gapAt(c,st.d)-this.wall
     if(c.line.code==='K7'&&st.stop.code==='709'){
       const edge=st.edge+(st.width||3.2)
       this.wall=st.side>0?-2.48:-edge
@@ -264,7 +272,7 @@ export class Station {
     const suspended=university?konkukAccess(st):dangsan?[]:shed?[platformAccess(this.c,st)]:undefined
     const apron=(left:number,right:number,fence=side>0||this.nine&&st.siding==='inner'?0:left===wall?-1:1)=>{
       this.aprons.push({left,right,fence})
-      const detail=side>0&&st.siding!=='outer'?platformDetails(this.c.line.code,st.stop.code,0):
+      const detail=side>0&&!['outer','middle','beside'].includes(st.siding!)?platformDetails(this.c.line.code,st.stop.code,0):
         this.details[(left+right)/2>this.platformAxis?1:0]
       const base=this.gyeongin?-.59:-.39
       if(!suspended)b.sweep('cement',a,z,[[left,base,.17],[left,.37,.38],[left+.135,f-.15,.54],[right-.135,f-.15,.54],[right,.37,.38],[right,base,.17]],0xa4a39d,2)
@@ -338,7 +346,11 @@ export class Station {
     }
     if(this.customAprons){
       for(const p of this.customAprons)apron(p.left,p.right,p.fence)
-    }else if(st.siding==='outer'){
+    }else if(this.isle){
+      apron(sidingAt(this.c,st.d)+e,-e,0);apron(gap+e,farWall,1)
+    }else if(st.siding==='beside'){
+      apron(e,gap-e);apron(gapAt(this.c,st.d)+e,farWall,1)
+    }else if(st.siding==='outer'||st.siding==='middle'){
       const right=gapAt(this.c,st.d)
       apron(e,gap-e);apron(right-gap+e,right-e)
     }else if(st.siding==='inner'){
@@ -366,14 +378,18 @@ export class Station {
     if(this.outdoor||this.gayang)return
     if(this.nine)return nineStation(b,st,this.aprons,this.labels,a,z,f,y,wall,farWall,(d,x,s)=>this.bench(d,x,s))
     const ginza=st.stop.code==='G09',kyobashi=st.stop.code==='G10'
-    if(this.form&&side<0&&!this.stacked){formPiers(b,this.form,a,z,st.d,gap,y);formBetween(b,this.form,a,z,st.d,gap,y)}
+    if(this.form&&(side<0||this.mixed)&&!this.stacked){
+      // Piers stand between the two running roads which lie side by side.
+      const twice=st.siding==='beside'?gap+gapAt(this.c,st.d):gap
+      formPiers(b,this.form,a,z,st.d,twice,y);formBetween(b,this.form,a,z,st.d,twice,y)
+    }
     const metro=side<0&&!!this.finish&&/^K[1-4]/.test(this.c.line.code)
     for(const [x,sign] of [[wall,1],[farWall,-1]]){
       const detail=this.details[sign>0?0:1]
       const pattern=this.finish&&wallPattern(this.c.line.code,st.stop.code,sign>0?this.c.dir:-this.c.dir)
       const wallKind=pattern?.wall??this.finish?.wall
       const wallMat=wallKind?`wall-${wallKind}` as const:this.wallFinish()
-      const beside=this.single?sign===-side:side<0
+      const beside=this.single?sign===-side:this.mixed?sign<0:side<0
       if(beside&&(this.single||!this.stacked)&&(this.finish||detail.bench!==undefined||detail.benchSeatCount)){
         for(const off of st.half<=20.8?[-14.1,14.1]:[-37.6,-18.8,18.8,37.6]){
           if(Math.abs(off)+2<st.half)this.bench(st.d+off,x+sign*.51,-sign)
@@ -550,7 +566,7 @@ export class Station {
         const open=this.outdoor&&railwayOpen(this.c.line.code)
         if(open)doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,false,false)
         else if(this.finish?.doors&&!this.outdoor&&!this.details[edgeX>gap/2?1:0].forest)
-          doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,edgeCeiling(this.form,side>0&&!this.single,f,this.y),this.finish.doors==='pads')
+          doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,edgeCeiling(this.form,this.mixed?edgeX<gapAt(this.c,st.d):side>0&&!this.single,f,this.y),this.finish.doors==='pads')
         if(this.details[edgeX>gap/2?1:0].forest){
           for(const d of positions){
             b.sweep('bumps',d-width/2,d+width/2,[[edgeX+s*.46,f+.014],[edgeX+s*.764,f+.014]],0xffffff,.304,2)
@@ -633,7 +649,9 @@ export class Station {
       pattern(extra-edge,-1,false);pattern(gap-extra+edge,1,false)
       return
     }
-    if(st.siding==='outer'){
+    if(this.isle)pattern(sidingAt(this.c,st.d)+edge,1,false)
+    else if(st.siding==='beside')pattern(gapAt(this.c,st.d)+edge,1,false)
+    if(st.siding==='outer'||st.siding==='middle'){
       const right=gapAt(this.c,st.d)
       pattern(right-gap+edge,1,false);pattern(right-edge,-1,false)
     }else if(st.siding==='inner'){
@@ -651,9 +669,12 @@ export class Station {
     if(this.outdoor||st.siding==='bypass')return
     const [tiles,trim,dark]=this.palette
     const count=Math.floor((st.half-3)/6.2)
-    const center=s>0?gap/2:(this.wall-e)/2
-    const column=s>0?e+2.5:-(e+2.35)
-    const paired=st.siding==='outer'&&s>0
+    // Both long edges of an island are open, also where it lies on the right.
+    const isle=s>0||this.isle,behind=this.isle?sidingAt(this.c,st.d):0
+    const center=s>0?gap/2:this.isle?behind/2:(this.wall-e)/2
+    const row=isle&&this.finish?.row===1
+    const column=row?center:s>0?e+2.5:-(e+(this.isle?2.5:2.35))
+    const paired=(st.siding==='outer'||st.siding==='middle')&&s>0
     const plastic=this.finish?plasticSeats(this.c.line.code,st.stop.code):undefined
     const islandSeats=s>0&&!this.single&&!plastic?.ring&&this.details.some(p=>p.bench!==undefined||p.benchSeatCount)
     if(islandSeats)for(const i of [0,1]){
@@ -697,7 +718,7 @@ export class Station {
     for(let i=0;i<count*2+1;i++){
       const d=start+i*6.2
       const nearStair=d>stairs-1.5&&d<stairs+10.4
-      const far=s<0?gap-column:gap-e-2.5
+      const far=row?column:this.isle?behind+e+2.5:s<0?gap-column:gap-e-2.5
       const towardYeoksam=(count-i)*this.c.dir
       // The passage behind the doors stays open where no stairs land.
       const beside=d>stairs-11&&d<stairs+20
@@ -718,11 +739,11 @@ export class Station {
         }
         continue
       }
-      const xs=!posts?[]:this.stacked?[column]:[column,far]
-      if(posts&&paired&&this.details.some(p=>p.baseHeight||p.postColor))xs.push(2*this.platformAxis-column,2*this.platformAxis-far)
+      const xs=!posts?[]:this.stacked||row?[column]:[column,far]
+      if(posts&&paired&&(st.siding==='middle'||this.details.some(p=>p.baseHeight||p.postColor)))xs.push(...xs.map(x=>2*this.platformAxis-x))
       for(const x of xs){
-        if(s>0&&Math.abs(x-column)<1&&x!==column)continue
-        if(s>0&&nearStair&&Math.abs(x-center)<1.25)continue
+        if(isle&&Math.abs(x-column)<1&&x!==column)continue
+        if(isle&&nearStair&&Math.abs(x-center)<1.25)continue
         const detail=this.details[x>this.platformAxis?1:0]
         const round=detail.round??defaultRound
         const radius=detail.forest?.432:tochomae?.39:finish?finish.radius*(round?1:.8):.274+(theme===3?.07:0)
@@ -808,10 +829,10 @@ export class Station {
       }
       if(nearStair)continue
       const near=this.details[0]
-      const wallBench=(this.single||s<0&&!this.stacked)&&(finish||near.bench!==undefined||near.benchSeatCount||near.forest)
+      const wallBench=(this.single||!isle&&!this.stacked)&&(finish||near.bench!==undefined||near.benchSeatCount||near.forest)
       if(!wallBench&&!islandSeats&&!plastic?.ring&&i%3===1&&i<count*2-1)this.bench(d+3.1,column+s*.22,s)
-      if(!wallBench&&i%5===0&&i<count*2-1)this.vending(d+2.06,s>0?center+.07:this.wall+.44,s)
-      if(!near.forest&&!islandSeats&&i%4===2&&i<count*2-1&&!(finish&&(s<0||this.single))){
+      if(!wallBench&&i%5===0&&i<count*2-1)this.vending(d+2.06,isle?center+.07:this.wall+.44,s)
+      if(!near.forest&&!islandSeats&&i%4===2&&i<count*2-1&&!(finish&&(!isle||this.single))){
         const x=column+s*.24
         b.box('paint',d+3.1,x,f+1.49,.132,1.12,4.15,0x3b4248)
         b.face(this.labels.map,d+3.1,x-s*.075,f+1.49,4,1,-s*HALF)
@@ -820,11 +841,11 @@ export class Station {
     }
     this.stairs(stairs,this.stairAxis)
     if(finish?.cabinet)for(const near of [-25.85,30.55]){
-      const o=s>0&&!this.single?near:this.lockerBay(near)
+      const o=isle&&!this.single?near:this.lockerBay(near)
       if(Math.abs(o)+2>=st.half)continue
       if(this.single)this.cabinet(st.d+o,s>0?this.farWall-.27:this.wall+.27,-s)
       // Island lockers on lines 5 and 6 stand against a column.
-      else if(s>0&&/^K[56]/.test(this.c.line.code))this.cabinet(st.d+Math.round(o/6.2)*6.2+1.05,column,0)
+      else if(isle&&/^K[56]/.test(this.c.line.code))this.cabinet(st.d+Math.round(o/6.2)*6.2+1.05,column,0)
       else if(s>0)this.cabinet(st.d+o,center,0)
       else for(const [x,q] of this.stacked?[[this.wall,1]]:[[this.wall,1],[this.farWall,-1]])this.cabinet(st.d+o,x+q*.27,q)
     }
@@ -850,9 +871,9 @@ export class Station {
   }
   /** Stairs climb in the middle of an island, else along the wall. */
   private get stairAxis(){
-    return this.single&&this.side>0?this.farWall-1.26:this.side>0?this.gap/2:this.wall+1.26
+    return this.single&&this.side>0?this.farWall-1.26:this.side>0?this.gap/2:this.isle?sidingAt(this.c,this.st.d)/2:this.wall+1.26
   }
-  private get stairWidth(){return this.side>0&&!this.single?2.14:1.64}
+  private get stairWidth(){return(this.side>0||this.isle)&&!this.single?2.14:1.64}
   private stairs(d:number,x:number){
     const {batch:b,floor:f,y}=this
     const count=Math.ceil((y-f)/.157)
@@ -887,7 +908,7 @@ export class Station {
     if(this.finish?.wood&&!detail.benchSeatCount){
       // Three varnished planks on a pair of steel frames. The back rail of
       // a wall bench is fixed to the tiles, an island bench has none.
-      const wood=detail.bench??0x7d4526,wall=(this.side<0||this.single)&&!this.outdoor
+      const wood=detail.bench??0x7d4526,wall=(this.mixed?x>gapAt(this.c,this.st.d):this.side<0||this.single)&&!this.outdoor
       for(const o of [-1,0,1])b.box('paint',d,x+o*.152,f+.432,.143,.06,1.86,wood)
       if(wall)b.box('paint',d,x+s*.44,f+.8,.04,.15,1.86,wood)
       for(const o of [-.62,.62]){
@@ -955,7 +976,7 @@ export class Station {
       // Keep the void between slats open. Cross rails complete the grid
       // only where the reference shows an egg-crate ceiling.
       const pitch=survey.mesh?.42:.21,form=this.form
-      if(form?.ceiling)formCeiling(b,form,{a,z,f:this.floor,y,d:st.d,wall,farWall,gap,aprons:this.aprons,side:s,single:this.single,ceiling,
+      if(form?.ceiling)formCeiling(b,form,{a,z,f:this.floor,y,d:st.d,wall,farWall,gap,aprons:this.aprons,side:s,single:this.single,mixed:this.mixed,ceiling,
         glow:/^K[56]/.test(this.c.line.code)?this.finish?.ceiling??1:1,lights:survey.lights,stairs:[st.d-9.5,this.stairAxis,this.stairWidth]})
       if(survey.mesh||survey.louver){
         for(let x=roofMin;x<roofMax;x+=pitch){
@@ -1124,7 +1145,7 @@ export class Station {
       if(this.gayang)continue
       // Loops run past outside the platform of an express. Close off the
       // platforms only.
-      const loops=!this.elevated&&sidingAt(c,st.d)<0
+      const loops=!this.elevated&&(sidingAt(c,st.d)<0||this.mixed||st.siding==='middle')
       if(loops)for(const [i,p] of this.aprons.entries()){
         b.box('cement',d,(p.left+p.right)/2,(y+floor)/2,p.right-p.left,y-floor+(i?0:.25),i?.22:.28,i?0x878580:0xa4a8a7)
       }else if(!this.elevated){

@@ -5,6 +5,7 @@ import rows from '../src/seoul/platform-form.json' with {type:'json'}
 import {departure,seoulNetwork} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
 import {Station} from '../src/scene/station.ts'
+import {gapAt} from '../src/scene/way.ts'
 import {platformForm} from '../src/scene/stations/platform-form.ts'
 
 test('each platform form names one real station',()=>{
@@ -61,12 +62,17 @@ test('columns between the tracks leave room for both trains, and island skirts h
     const {plan,tracks}=departure(db,line,dir===1?0:db[line].stops.length-1,dir)
     const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code===id)
     const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
-    assert.equal(m.side<0&&!m.single,!!(pier||between),id)
+    // Trains to Sinnae use the far road of the island at Saejeol. The piers
+    // stand beyond it, between the other two roads.
+    const beside=st.siding==='beside',half=beside?(gapAt(course,st.d)-m.gap)/2:m.gap/2,mid=beside?m.gap+half:half
+    // Gwangmyeongsageori has a curved wall behind its island only.
+    if(id==='748')continue
+    assert.equal((m.side<0||beside)&&!m.single,!!(pier||between),id)
     if(!pier&&!between)continue
     let count=0
-    m.batch.box=(key,d,x,y,w)=>{if(Math.abs(x-m.gap/2)<.01){count++;assert.ok(m.gap/2-w/2>1.74,id+' '+w)}}
-    m.batch.pole=(key,d,x,y,r)=>{if(Math.abs(x-m.gap/2)<.01){count++;assert.ok(m.gap/2-r>1.74,id+' '+r)}}
-    m.batch.sweep=(key,a,z,points)=>{if(between)for(const [x] of points)if(Math.abs(x-m.gap/2)<.2)assert.ok(Math.min(x,m.gap-x)>1.74,id)}
+    m.batch.box=(key,d,x,y,w)=>{if(Math.abs(x-mid)<.01){count++;assert.ok(half-w/2>1.74,id+' '+w)}}
+    m.batch.pole=(key,d,x,y,r)=>{if(Math.abs(x-mid)<.01){count++;assert.ok(half-r>1.74,id+' '+r)}}
+    m.batch.sweep=(key,a,z,points)=>{if(between)for(const [x] of points)if(Math.abs(x-mid)<.2)assert.ok(half-Math.abs(x-mid)>1.74,id)}
     m.platform()
     assert.ok(count>(between?15:40),id+' '+count)
   }

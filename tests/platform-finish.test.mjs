@@ -27,6 +27,7 @@ test('platform finishes name real stations once per field',()=>{
       else if(field==='inlay')assert.match(value,/^#[0-9a-f]{6}$/,key)
       else if(field==='ledge')assert.match(value,/^#[0-9a-f]{6}$/)
       else if(field.startsWith('seats'))assert.ok(value.length>4&&value.every(c=>/^#[0-9a-f]{6}$/.test(c)),key)
+      else if(field==='row')assert.equal(value,1,key)
       else assert.ok(field==='guide'&&typeof value==='boolean',key)
       assert.equal(platformFinish(route,id,-1)[field],value)
     }
@@ -109,7 +110,8 @@ test('every second phase stop has the winged wall sign and later extensions keep
 })
 
 test('a column colour in the survey never meets an empty platform',()=>{
-  for(const {route,id,postColor} of [...survey,...details])if(postColor)
+  // Only the island at Gangdong has columns, its other platform has none.
+  for(const {route,id,postColor} of [...survey,...details])if(postColor&&id!=='548')
     assert.notEqual(platformFinish(route,id,-1)?.posts,'none',route+'/'+id)
 })
 

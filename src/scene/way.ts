@@ -101,7 +101,8 @@ export function sidingAt(c:Course,d:number){
   const base=width*splitAt(c,d)
   if(s.stop.code==='907'&&c.line.code.startsWith('K9'))return gayangSiding(s,d,base)
   if(c.line.code==='K1'&&s.layout==='twin')return gyeonginSiding(s,d,base)
-  if(s.siding==='outer')return base+islandWidth(c,d)
+  if(s.siding==='outer'||s.siding==='middle'||s.siding==='beside')return base+islandWidth(c,d)
+  if(s.siding==='behind')return -base-islandWidth(c,d)
   if(s.siding==='inner'){
     const length=platformReach(c,s,d-s.d)
     return -base-8.08*(1-smoothstep(length,length+85,Math.abs(d-s.d)))
@@ -139,12 +140,23 @@ export function gapAt(c:Course,d:number){
   }
   if(s.stop.code==='907'&&c.line.code.startsWith('K9'))return gayangGap(s,d,base,sidingAt(c,d))
   if(s.siding==='outer'||s.siding==='through')return base+2*sidingAt(c,d)
+  // One road fewer. The middle road lies halfway, or next to the opposite one.
+  if(s.siding==='middle')return base*(1-splitAt(c,d))+2*sidingAt(c,d)
+  if(s.siding==='beside')return base+sidingAt(c,d)
   if(c.line.code==='K1'&&s.stop.code==='161')return incheonGap(c,s,d,base)
   const gap=s.side<0?base:base+islandWidth(c,d)
   return c.line.code.startsWith('K9')?boreSpacing(c,d,gap):gap
 }
 const leftEdge=(c:Course,d:number)=>gaebongAt(c,d)?.left(d)??Math.min(0,sidingAt(c,d))
 const rightEdge=(c:Course,d:number)=>gapAt(c,d)-leftEdge(c,d)
+/** Offsets of the roads besides the two running ones. The middle road of
+ * three splits towards both of them past the platforms. */
+export function sideRoads(c:Course,d:number){
+  const extra=sidingAt(c,d),kind=c.nearest(d).siding
+  return kind==='beside'||kind==='behind'?[extra]:[extra,gapAt(c,d)-extra]
+}
+/** Where the middle road starts to split, measured from the stop. */
+export const forkOf=(c:Course,st:Platform)=>platformReach(c,st,1)+24
 export function outerAxis(c:Course,d:number,side:number){
   return side<0?leftEdge(c,d)-hanyangSide(c,d,-1):rightEdge(c,d)+hanyangSide(c,d,1)
 }
@@ -846,6 +858,10 @@ function trackSpan(b:Batch,a:number,z:number){
       if(d>a&&d<z)split.push(d)
     }
     if(st.siding)for(const d of [turnoutEnd(c,st,-1),turnoutEnd(c,st,1)])if(d>a&&d<z)split.push(d)
+    if(st.siding==='middle')for(const q of [-1,1]){
+      const d=st.d+q*(forkOf(c,st)+11)
+      if(d>a&&d<z)split.push(d)
+    }
     if(left>=z||right<=a)continue
     for(const d of [left,right])if(d>a&&d<z)split.push(d)
   }
@@ -894,7 +910,7 @@ function trackSpan(b:Batch,a:number,z:number){
       if(!underground&&!inPlatform&&!(c.line.code==='K1'&&st.layout==='twin'))b.sweep('cement',start,end,[[-2.42,-1.33],[-2.42,-.36],[2.42,-.36],[2.42,-1.33]],0xacaaa2,2,3,d=>sidingAt(c,d))
       if(!underground&&!inPlatform&&!(c.line.code==='K1'&&st.layout==='twin'))b.sweep('cement',start,end,[[-2.42,-1.33],[-2.42,-.36],[2.42,-.36],[2.42,-1.33]],0xacaaa2,2,3,d=>gapAt(c,d)-sidingAt(c,d))
       rails(b,start,end,true,1)
-      rails(b,start,end,true,2)
+      if(st.siding==='middle'?Math.abs(mid-st.d)>forkOf(c,st)+11:st.siding!=='beside'&&st.siding!=='behind')rails(b,start,end,true,2)
     }
     if(!sharedRoute(c,mid)&&(!underground||!tube||inPlatform||boreAt(c,mid))&&!(inPlatform&&st.layout==='stacked'))rails(b,start,end,true)
     if(inPlatform&&!underground&&c.line.code.startsWith('K2')&&!metroDeck(c,mid)&&
