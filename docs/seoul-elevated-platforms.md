@@ -88,6 +88,8 @@
 
 [2024년 승강장](https://commons.wikimedia.org/wiki/File:20240229_자양역_승강장.jpg)과 [방면별 답사](https://m.blog.naver.com/qkrtmdwns0x/223371413217)에 맞춰 바닥을 베이지빛 회색으로, 창 아래 벽을 하늘빛 정사각 타일로 바꿨다. 둥근 지붕에는 주황빛 채광판을 두 줄로 엇갈려 놓았다. 지붕 안쪽은 [두 승강장이 함께 나온 사진](https://commons.wikimedia.org/wiki/File:Seoul-Metropolitan-Rapid-Transit-7-Ttukseom-resort-station-platform.jpg)대로 양쪽 모두 청록색이다. 원기둥 지름 1.33 m와 채광판 간격은 추정이다.
 
+지붕은 가는 관을 엮은 [격자 트러스](https://commons.wikimedia.org/wiki/File:Seoul-metro-728-Ttukseom-resort-station-platform-20181123-103934.jpg)가 촘촘히 받친다. 간격 2.5 m와 깊이 0.31 m는 추정이고, 살은 구멍을 낸 띠 한 장으로 그린다.
+
 건대입구 쪽 터널 입구에서 자양 승강장까지는 지붕까지 덮인 방음 터널이다([42초](https://www.youtube.com/watch?v=GjxTana-niU&t=42s), [51초](https://www.youtube.com/watch?v=GjxTana-niU&t=51s), [57초](https://www.youtube.com/watch?v=GjxTana-niU&t=57s)). 운전사 눈높이까지는 판을 댄 벽이고, 그 위로 지붕이 굽는 곳까지 네모난 창이 격자로 이어지며 지붕 가운데는 막혀 있다. 전차선은 지붕 아래 가로대에 매달았다. 바깥에서 찍은 사진은 찾지 못했다. 높이 7.1 m와 창 간격 1.3 m, 창의 투명한 정도, 양 끝의 자리는 추정이다.
 
 ### 남위례
