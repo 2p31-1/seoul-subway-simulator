@@ -18,8 +18,11 @@ for(const dir of [-1,1])test('airport maglev stations keep both guideways clear,
     assert.ok(maglevStop(course,st))
     const kit={has:k=>mats.has(k),set:(k,m)=>mats.set(k,m),material:k=>{seen.add(k);return mats.get(k)??plain}}
     const b=new Batch(course,kit),wells=[],seats=[]
+    // Terminal 1 has a single island between the two guideways.
+    assert.equal(st.layout,code==='101'?'island':'side')
+    if(code==='101')assert.ok(Math.abs(gap-13)<.2,gap)
     maglevStation({b,st,labels,gap,a:st.d-st.half,z:st.d+st.half,f:train.floor-.026,
-      aprons:[{left:-st.edge-w,right:-st.edge,fence:-1},{left:gap+st.edge,right:gap+st.edge+w,fence:1}]},x=>wells.push(x),(...p)=>seats.push(p))
+      aprons:code==='101'?[{left:st.edge,right:gap-st.edge,fence:0}]:[{left:-st.edge-w,right:-st.edge,fence:-1},{left:gap+st.edge,right:gap+st.edge+w,fence:1}]},x=>wells.push(x),(...p)=>seats.push(p))
     b.finish()
     // 101 is level with its concourse. The others go down to theirs.
     assert.equal(wells.length,code==='101'?0:2)
