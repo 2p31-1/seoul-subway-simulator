@@ -54,7 +54,7 @@
   {"route":"K1","id":"128","dir":-1,"tile":"#be9f65","ceiling":"#38323a"},
   {"route":"K1","id":"129","dir":-1,"baseHeight":0.13},
   {"route":"K1","id":"129","dir":1,"baseHeight":0.14,"beam":"#8E908D"},
-  {"route":"K1","id":"130","dir":-1,"tile":"#c3a86c"},
+  {"route":"K1","id":"130","dir":-1,"tile":"#d2be95"},
   {"route":"K1","id":"130","dir":1,"bench":"#686868","beam":"#575659"},
   {"route":"K1","id":"131","dir":-1,"beam":"#85817C"},
   {"route":"K1","id":"132","dir":-1,"bench":"#24544D","ceiling":"#545A63"},

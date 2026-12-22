@@ -171,6 +171,9 @@ const grey:DoorFinish={head:0x8d9397,frame:0x9fb0ae,glass:0x7da7a5}
 /** Full-height screens differ by installer. Lines 3 and 4 have black
  * frames, 5 and 7 pale ones, 6 and 8 a grey head with the names in white. */
 export function doorFinish(route:string,id:string):DoorFinish|undefined{
+  // White heads on Line 1. Frames are bare metal at Jongno 3-ga (#26214),
+  // City Hall (#24852) and Seoul (#25566), dark at the other stops.
+  if(/^K1/.test(route))return ['130','132','133'].includes(id)?{...dark,frame:0xb4b8b8}:dark
   if(/^K[34]/.test(route))return dark
   if(/^K[57]/.test(route))return pale
   if(/^K[68]/.test(route))return Number(id)<810?pale:grey
