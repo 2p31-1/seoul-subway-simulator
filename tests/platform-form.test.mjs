@@ -177,3 +177,26 @@ test('ceilings of the older stations curve down to the screen-door heads',()=>{
     }
   }
 })
+
+test('the yellow path runs between doors and columns, only where the platform is wide',()=>{
+  for(const id of ['754','755'])for(const dir of [1,-1]){
+    const {plan,tracks}=departure(db,'K7',dir===1?0:db.K7.stops.length-1,dir)
+    const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code===id)
+    const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{}),b=m.batch,tag=id+' '+dir
+    for(const part of [b,m.slideA,m.slideB,m.steps])part.add=()=>{}
+    const lanes=[],posts=[]
+    b.sweep=(key,a,z,points,color)=>{if(color===0xd9a24a)lanes.push({a:a-st.d,z:z-st.d,x:(points[0][0]+points[1][0])/2})}
+    b.pole=(key,d,x,y,r,h)=>{if(h>2.5&&r>.5)posts.push({d:d-st.d,x,r})}
+    m.platform();m.furniture()
+    assert.ok(lanes.length>=8&&posts.length>4,tag)
+    for(const s of [-1,1]){
+      // Near side towards the wall behind the passenger, far side opposite.
+      const mine=lanes.filter(l=>Math.sign(l.x-m.platformAxis)===s),row=posts.filter(p=>Math.sign(p.x-m.platformAxis)===s)
+      assert.ok(mine.length&&row.length,tag)
+      for(const l of mine)for(const p of row)assert.ok(s*(p.x-l.x)>p.r+.4,tag)
+      const from=Math.min(...mine.map(l=>l.a)),to=Math.max(...mine.map(l=>l.z))
+      assert.ok(Math.min(-from,to)<16.6&&Math.max(-from,to)>40,tag+' '+from+' '+to)
+      for(const l of mine)assert.ok(s*(l.x-m.platformAxis)>m.gap/2-m.platformAxis+m.edge,tag)
+    }
+  }
+})

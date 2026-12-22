@@ -159,5 +159,7 @@
  {"route":"K6","ids":["611","613","615"],"cross":"#93918d"},
  {"route":"K5","ids":["P549"],"pad":"#46524f"},
  {"route":"K6","ids":["624","625","635"],"pad":"#46474b"},
- {"route":"K5","ids":["P553"],"floor":"lattice"}
+ {"route":"K5","ids":["P553"],"floor":"lattice"},
+ {"route":"K7","ids":["754"],"lane":"#d9a24a","laneGap":1.7,"pad":"#4d4a47"},
+ {"route":"K7","ids":["755"],"lane":"#d9a24a","laneGap":1.6}
 ]
