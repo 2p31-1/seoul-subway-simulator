@@ -1,7 +1,7 @@
 import {forestBay,platformDetails,type PlatformDetails} from './platform-details.ts'
 import {stationSurvey,type Survey} from './station-survey.ts'
 import {paintWall,wallPattern} from './stations/wall-patterns.ts'
-import {doorwayMarks,finishPitch,platformFinish,type Finish} from './platform-finish.ts'
+import {bucketSeats,doorwayMarks,finishPitch,platformFinish,railwayOpen,slabBench,type Finish} from './platform-finish.ts'
 import {elevated,finish,lineTwoLook,repeats,stairAxis} from './stations/line2-finish.ts'
 import {edgeCeiling,formCeiling,formDado,formFloor,formOuter,formPiers,platformForm,type Form} from './stations/platform-form.ts'
 import {nineStation} from './nine-station.ts'
@@ -266,7 +266,7 @@ export class Station {
         // Keep the same inset tile pitch across the full Dangsan slab.
         const laid=look?.floor??this.finish?.floor
         const repeat=dangsan?((right-left)/2+1.08)*4/13:laid?repeats[laid]:this.finish?finishPitch.paving:2.12
-        b.sweep(dangsan?'dangsan-floor':laid?finish(b.kit,laid):this.finish?'paving':'granite',start,end,[[l,f-.16,.55],[l,f],[l+.31*scale,f,.9],[l+1.05*scale,f,1.28],[(l+r)/2,f,1.1],[r-.45*scale,f],[r,f],[r,f-.16,.38]],look?.paving??detail.floor??this.survey.floor??0xffffff,repeat,1.55,undefined,floorLight,false,undefined,this.origin(repeat))
+        b.sweep(dangsan?'dangsan-floor':laid?finish(b.kit,laid):this.finish?this.outdoor?'paving-open':'paving':'granite',start,end,[[l,f-.16,.55],[l,f],[l+.31*scale,f,.9],[l+1.05*scale,f,1.28],[(l+r)/2,f,1.1],[r-.45*scale,f],[r,f],[r,f-.16,.38]],look?.paving??detail.floor??this.survey.floor??0xffffff,repeat,1.55,undefined,floorLight,false,undefined,this.origin(repeat))
       }
       if(this.outdoor&&belowConcourse(st)){
         const mid=shed?stairAxis(left,right,fence):(left+right)/2
@@ -355,6 +355,7 @@ export class Station {
     if(this.nine)return nineStation(b,st,this.aprons,this.labels,a,z,f,y,wall,farWall,(d,x,s)=>this.bench(d,x,s))
     const ginza=st.stop.code==='G09',kyobashi=st.stop.code==='G10'
     if(this.form&&side<0&&!this.stacked)formPiers(b,this.form,a,z,st.d,gap,y)
+    const metro=side<0&&!!this.finish&&/^K[1-4]/.test(this.c.line.code)
     for(const [x,sign] of [[wall,1],[farWall,-1]]){
       const detail=this.details[sign>0?0:1]
       const pattern=this.finish&&wallPattern(this.c.line.code,st.stop.code,sign>0?this.c.dir:-this.c.dir)
@@ -447,6 +448,9 @@ export class Station {
             b.face(this.labels.nameFor(sign<0),d,x+.145*sign,h,3.83,.8,facing)
           }else if(detail.forest&&Math.abs(slot)!==10){
             forestBay(b,d,x,sign,f,(slot%2===0?1:-1)*this.c.dir)
+          }else if(metro&&!detail.forest&&index%5===2&&index%10!==2){
+            // Metro walls stay bare between a few framed charts. Route maps
+            // are mostly on the screen doors.
           }else if(index%5===2&&side<0||detail.forest){
             if(this.finish?.doors==='studs')b.box('steel',d,x+.113*sign,h,.2,1.19,4.58,0xb4b8ba)
             else b.box('paint',d,x+.113*sign,h,.2,1.25,4.64,0x32353d)
@@ -530,7 +534,9 @@ export class Station {
       if(korea){
         for(const {a,z,doors} of extensions)stationDoors(b,this.labels,doors,edgeX,s,f,width,strip,a,z)
         stationDoors(b,this.labels,positions,edgeX,s,f,width,strip,start,end,animated?[this.slideA,this.slideB]:undefined)
-        if(this.finish?.doors&&!this.outdoor&&!this.details[edgeX>gap/2?1:0].forest)
+        const open=this.outdoor&&railwayOpen(this.c.line.code)
+        if(open)doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,false,false)
+        else if(this.finish?.doors&&!this.outdoor&&!this.details[edgeX>gap/2?1:0].forest)
           doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,edgeCeiling(this.form,side>0,f,this.y),this.finish.doors==='pads')
         if(this.details[edgeX>gap/2?1:0].forest){
           for(const d of positions){
@@ -829,6 +835,11 @@ export class Station {
   private bench(d:number,x:number,s:number){
     const {batch:b,floor:f}=this
     const detail=this.details[x>this.platformAxis?1:0]
+    if(this.finish?.seats&&this.side<0&&!this.outdoor){
+      const back=(x>this.platformAxis?-1:1)*this.c.dir<0
+      return bucketSeats(b,d,x,s,f,back&&this.finish.seatsBack||this.finish.seats,this.finish.ledge)
+    }
+    if(this.outdoor&&railwayOpen(this.c.line.code)&&!detail.benchSeatCount)return slabBench(b,d,x,f,detail.bench)
     const count=detail.benchSeatCount??5,scale=count/5
     if(this.finish?.wood&&!detail.benchSeatCount){
       // Three varnished planks on a pair of steel frames. The back rail of

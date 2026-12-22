@@ -25,6 +25,8 @@ test('platform finishes name real stations once per field',()=>{
       else if(field==='doors')assert.ok(['studs','pads'].includes(value),key)
       else if(field==='floor')assert.ok(value in repeats,key)
       else if(field==='inlay')assert.match(value,/^#[0-9a-f]{6}$/,key)
+      else if(field==='ledge')assert.match(value,/^#[0-9a-f]{6}$/)
+      else if(field.startsWith('seats'))assert.ok(value.length>4&&value.every(c=>/^#[0-9a-f]{6}$/.test(c)),key)
       else assert.ok(field==='guide'&&value===true,key)
       assert.equal(platformFinish(route,id,-1)[field],value)
     }
@@ -68,6 +70,24 @@ test('benches and lockers of a side platform stand on the wall side',()=>{
     for(const b of [...planks,...lockers]){
       const back=b.x<m.gap/2?b.x-b.w/2-m.wall:m.farWall-b.x-b.w/2
       assert.ok(back>=0&&back<1,'fixed to the wall')
+    }
+  }
+})
+
+test('moulded seats face the platform from the wall ledge',()=>{
+  for(const dir of [1,-1]){
+    const {plan,tracks}=departure(db,'K3',dir===1?0:db.K3.stops.length-1,dir)
+    const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code==='325')
+    const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
+    const shells=[],b=m.batch
+    for(const part of [b,m.slideA,m.slideB,m.steps])part.add=()=>{}
+    b.sweep=(key,a,z,points)=>{if(key==='paint'&&points.length===8)shells.push(points)}
+    m.platform();m.furniture()
+    assert.ok(shells.length>=12&&shells.length%6===0)
+    for(const p of shells){
+      const x=p.map(q=>q[0]),left=x[0]<m.gap/2
+      const wall=left?m.wall:m.farWall
+      for(const v of x)assert.ok(left?v>wall&&v<wall+.65:v<wall&&v>wall-.65,'on the ledge')
     }
   }
 })
