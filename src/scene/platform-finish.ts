@@ -2,7 +2,7 @@ import * as T from 'three'
 import {HALF,random,type Batch} from './geometry.ts'
 import {canvasMap,type Surfaces} from './materials.ts'
 import {stationFont} from './koreanSigns.ts'
-import {doorHead} from './stations/door-heads.ts'
+import {doorHead,doorPanes} from './stations/door-heads.ts'
 import rows from '../seoul/platform-finish.json' with {type:'json'}
 
 // Masonry shared by the underground platforms. Joints are printed at a
@@ -556,8 +556,11 @@ export function doorFinish(route:string,id:string):DoorFinish|undefined{
   // stations beyond it grey ones.
   if(route==='K7')return Number(id)<732?tinted:slate
   // Bare metal encloses the slate strip of Line 6 and eastern Line 5.
-  if(doorHead(route,id)?.band!==undefined)return {...pale,head:0xc3c7ca}
-  if(/^K5/.test(route))return pale
+  const panes=doorPanes(route,id)
+  if(panes){
+    const {rim,frame=pale.frame,glass=pale.glass,bar}=panes
+    return {...pale,rim,frame,glass,bar,...doorHead(route,id)?.band!==undefined&&{head:0xc3c7ca}}
+  }
   if(route==='Kn')return white
   if(route==='K8'&&id==='821')return cream
   if(route==='K8'&&Number(id)>=810)return slate

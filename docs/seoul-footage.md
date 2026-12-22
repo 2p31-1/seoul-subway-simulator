@@ -108,8 +108,11 @@
 | 의정부경전철 차량기지 → 탑석 → 발곡 전면 | [00:33](https://www.youtube.com/watch?v=BxtZRlTuhHQ&t=33s) 막구조 차고 끝의 철골 문형 틀, [01:24](https://www.youtube.com/watch?v=BxtZRlTuhHQ&t=84s) 지상 선로가 고가로 바뀌는 옹벽, [07:24](https://www.youtube.com/watch?v=BxtZRlTuhHQ&t=444s) 하늘색 휜 지붕의 곤제역, [16:42](https://www.youtube.com/watch?v=BxtZRlTuhHQ&t=1002s) 흥선을 지난 급곡선, [18:54](https://www.youtube.com/watch?v=BxtZRlTuhHQ&t=1134s) 경전철의정부역 앞 급곡선, [23:21](https://www.youtube.com/watch?v=BxtZRlTuhHQ&t=1401s) 둥근 흰 지붕의 발곡역. |
 | 인천공항 자기부상 1터미널 → 용유 전면 | [00:18](https://www.youtube.com/watch?v=Hxhsn7hT33Q&t=18s) 교통센터의 유리 아치관, [01:18](https://www.youtube.com/watch?v=Hxhsn7hT33Q&t=78s) 분기부 끝과 원반 지붕의 장기주차장역, [04:54](https://www.youtube.com/watch?v=Hxhsn7hT33Q&t=294s) 흰 아치교의 매단 줄, [08:36](https://www.youtube.com/watch?v=Hxhsn7hT33Q&t=516s) 못 위를 지나는 고가, [11:21](https://www.youtube.com/watch?v=Hxhsn7hT33Q&t=681s) 용유역 앞 곡선 거더와 교각. |
 | 인천공항 자기부상 용유 → 1터미널 전면 | [05:36](https://www.youtube.com/watch?v=Z7a0anGkY_A&t=336s) 파라다이스시티역 앞 정원 길, [07:15](https://www.youtube.com/watch?v=Z7a0anGkY_A&t=435s) 합동청사역 앞 곡선과 잔디 광장, [10:42](https://www.youtube.com/watch?v=Z7a0anGkY_A&t=642s) 교통센터의 비늘판 지붕과 아치 입구. |
+| 인천2호선 검단오류 → 운연 전면 | [04:12](https://www.youtube.com/watch?v=D0nF5q4J4-s&t=252s) 왕길을 지나 지하로 내려가는 옹벽 위 녹색 철망, [12:24](https://www.youtube.com/watch?v=D0nF5q4J4-s&t=744s) 독정~검암 굴 끝의 트인 고가, [14:54](https://www.youtube.com/watch?v=D0nF5q4J4-s&t=894s) 검바위역 앞 오른쪽의 낮은 회색 방음벽, [49:00](https://www.youtube.com/watch?v=D0nF5q4J4-s&t=2940s) 남동구청~인천대공원 오른쪽 비닐하우스, [51:24](https://www.youtube.com/watch?v=D0nF5q4J4-s&t=3084s) 운연 앞 양쪽의 밝은 콘크리트 옹벽과 야산. |
 
 에버라인 본선은 양쪽에 콘크리트 난간벽이 있고 방음벽과 철망은 그 위에 얹힌다. 분기부에서는 난간벽 대신 흰 난간이 달린 점검통로로 넓어진다. 두 방향의 영상에서 따로 읽은 동백~초당 방음벽의 자리가 서로 맞는다. 의정부경전철은 낮은 난간벽 바깥에 가로 두 줄 철제 난간이 이어지고, 방음벽은 거의 보이지 않는다. 자기부상은 거더 바깥쪽에 난간이 없고 두 선로 사이에만 은색 난간 점검통로가 있다.
+
+인천2호선의 지상 구간은 침목 없는 콘크리트 도상에 레일이 바로 얹힌다. 두 선로 사이의 점검통로는 구간마다 다르다. 검암~검바위~아시아드경기장은 가로대가 이어진 은색 난간이 서고, 남동구청~운연은 ㄷ자 쇠 틀이 드문드문 선다.
 
 ## 지하 구간의 굴 단면
 

@@ -662,7 +662,7 @@ export class Station {
           campaign=(campaign+1)%4
         }
       }
-      const bare=/^K[78]$/.test(this.c.line.code)&&!detail.forest
+      const bare=/^K(5M?|[678])$/.test(this.c.line.code)&&!detail.forest
       // No posters are seen on the walls of the Byeollae extension.
       const plain=bare&&this.c.line.code==='K8'&&Number(st.stop.code)<810
       let index=0
@@ -705,7 +705,7 @@ export class Station {
           }else if(detail.forest&&Math.abs(slot)!==10){
             forestBay(b,d,x,sign,f,(slot%2===0?1:-1)*this.c.dir)
           }else if(plain||bare&&(index%5===2?index%10!==2:index%6!==0)){
-            // Walls of Lines 7 and 8 carry the band, benches and few posters.
+            // Walls of Lines 5 to 8 carry the band, benches and few posters.
           }else if(!detail.forest&&index%5===2&&(beside&&second||metro&&index%10!==2)){
             // Metro walls stay bare between a few framed charts. Lines 5 to 8
             // have no wall chart, their route maps are on the screen doors.
@@ -1683,7 +1683,7 @@ export class Station {
     const {batch:b,a,z,st,c,side,edge,gap,wall,y,floor}=this
     const x=side*(edge+.29)
     for(const d of [a,z]){
-      gateOfTunnel(b,d)
+      gateOfTunnel(b,d,this.hall&&d>this.hall.a-.5&&d<this.hall.z+.5?this.hall.y-.05:undefined)
       const dir=d===z?-1:1
       const endWidth=side>0?gap-edge*2:-wall-edge
       const center=side>0?gap/2:(wall-edge)/2
