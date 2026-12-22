@@ -218,7 +218,7 @@ struct Trip {
 impl Trip {
     fn press(&mut self, key: Key) {
         let mut scene = Stagehand { world: &mut self.world, sink: &mut self.renderer, complete: false };
-        self.game.key(&mut scene, KeyPress { key, repeat: false, shift: false, command: false });
+        self.game.key(&mut scene, KeyPress { key, repeat: false, shift: false, control: false, command: false });
         self.game.key_up(key);
     }
     /// 조심스러운 기관사가 1초에 두 번쯤 하는 일.

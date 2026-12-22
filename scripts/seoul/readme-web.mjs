@@ -108,17 +108,16 @@ async function capture(page,preset){
       }
       w.switchTo(view)
       if(pose){
-        // Keep the camera below the campus terrain for station interiors.
         w.flight.update=()=>{}
         const [x,y,z,yaw,pitch]=pose
         w.flight.position.set(x,y,z)
-        Object.assign(w.flight,{yaw,pitch})
+        Object.assign(w.flight.person,{yaw,pitch})
         w.fov=fov??0
       }
       if(hud){
         g.hud.view(view,w.car)
         g.hud.update(g.rate)
-        if(view==='glide')g.hud.gliding(w.glide)
+        if(view==='glide')g.hud.gliding(w.person)
       }
       for(let i=0;i<5;i++){
         w.render()

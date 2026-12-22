@@ -37,6 +37,11 @@ struct Chosen {
     kind: String,
 }
 #[derive(Deserialize)]
+struct Kept {
+    place: String,
+    when: String,
+}
+#[derive(Deserialize)]
 struct Train {
     time: String,
     kind: String,
@@ -81,6 +86,8 @@ struct Case {
     fixed: bool,
     clock: String,
     booked: Option<Chosen>,
+    #[serde(default)]
+    saved: Option<Kept>,
     sheet: Option<String>,
     query: String,
     /// First and last marked character, when the field has the focus.
@@ -131,6 +138,7 @@ fn toggle(id: &str) -> Toggle {
         "env-assist" => Toggle::Assist,
         "env-lefty" => Toggle::Lefty,
         "env-oldChime" => Toggle::OldChime,
+        "env-captions" => Toggle::Captions,
         "env-quietDerail" => Toggle::QuietDerail,
         _ => panic!("{id}"),
     }
@@ -232,6 +240,7 @@ fn matches_chromium() {
         let booked = case.booked.as_ref().map(|b| Booked { label: b.label.clone(), summary: b.summary.clone(), kind: b.kind.clone() });
         assert_eq!(catalog::art(&catalog.routes[route], LINE_ONE_CARS[case.car], booked.as_ref().map(|b| &*b.kind)) + ".webp", case.art);
 
+        let saved = case.saved.as_ref().map(|s| Saved { place: s.place.clone(), when: s.when.clone() });
         let start = std::time::Instant::now();
         let image = Image::decode(&image).map(|i| (i, 1));
         let mut show = Start {
@@ -245,6 +254,7 @@ fn matches_chromium() {
             clock: &case.clock,
             muted: true,
             waiting: false,
+            saved: saved.as_ref(),
             map: None,
             moving: false,
             art: image,

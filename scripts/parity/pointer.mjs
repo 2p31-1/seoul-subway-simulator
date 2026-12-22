@@ -64,7 +64,7 @@ try{
   const button=await page.evaluate(()=>{const r=document.querySelector('#game .views button').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2].map(Math.round)})
   const sight=()=>page.evaluate(()=>{
     const w=window.__parity.world,f=w.flight
-    return {turn:[w.rot.x,w.rot.y],fov:w.fov,offset:w.offset,gaze:[w.gazeTarget.x,w.gazeTarget.y],flight:[f.yaw,f.pitch,f.radius,f.height]}
+    return {turn:[w.rot.x,w.rot.y],fov:w.fov,offset:w.offset,gaze:[w.gazeTarget.x,w.gazeTarget.y],flight:[...w.mode==='drone'?[f.yaw,0]:[f.person.yaw,f.person.pitch],f.radius,f.height]}
   })
   const run=async({view,acts})=>{
     await page.mouse.move(1,1)

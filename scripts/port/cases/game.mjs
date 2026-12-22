@@ -4,7 +4,6 @@ import {registerHooks} from 'node:module'
 import {departure} from '../../../src/seoul/network.ts'
 import {departures,readRuns} from '../../../src/seoul/service.ts'
 import {defaults} from '../../../src/ui.ts'
-import {flightKeys} from '../../../src/scene/flight.ts'
 import {notchKeys,nextNotch} from '../../../src/seoul/driving-keys.ts'
 import {data} from '../fixture.mjs'
 import {control} from './seoul/operations.mjs'
@@ -35,9 +34,10 @@ const element=name=>({hidden:false,dataset:{},setAttribute(){},replaceChildren()
   addEventListener(type,f){(listeners[name+' '+type]??=[]).push(f)}})
 const elements={}
 double.$=s=>elements[s]??=element(s)
+const flights=['forward','back','left','right','up','down','fast','crouch']
 const flying=mode=>mode==='free'||mode==='drone'||mode==='glide'
 double.World=class{
-  constructor(canvas,sim,net,mode){Object.assign(this,{sim,mode,car:0,sitting:false,glide:{},audibility:1})}
+  constructor(canvas,sim,net,mode){Object.assign(this,{sim,mode,car:0,sitting:false,person:{},audibility:1})}
   async open(){}
   get flying(){return flying(this.mode)}
   switchTo(mode){call('switchTo',mode);this.mode=mode;this.sitting=false}
@@ -53,8 +53,9 @@ double.World=class{
   releaseMouse(){call('releaseMouse')}
   trackMouse(dt){call('trackMouse',dt,double.prefs.mouseLook&&!this.sim.derailment)}
   moveFlight(dt,held){
-    const axis=(a,b)=>Number(held(a))-Number(held(b))
-    call('moveFlight',dt,axis('forward','back'),axis('right','left'),axis('up','down'),held('fast'))
+    call('moveFlight',dt,...flights.map(held))
+    // 두 번 뛰면 시점이 바뀌는 일을 대신한다.
+    if(this.mode!=='drone'&&held('up')&&held('left'))this.mode=this.mode==='free'?'glide':'free'
   }
   moveCab(z){call('moveCab',z)}
   turnHead(x,y){call('turnHead',x,y)}
@@ -99,7 +100,7 @@ const {Game}=await import('../../../src/game.ts')
 const random=seed=>()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/2**32}
 const codes=[...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map(c=>'Key'+c).concat([...'0123456789'].flatMap(n=>['Digit'+n,'Numpad'+n]),
   ['Escape','Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','PageUp','PageDown','Minus','Equal','Comma','Period','Slash',
-    'BracketLeft','BracketRight','Backslash','ShiftLeft','ShiftRight','F3'])
+    'BracketLeft','BracketRight','Backslash','ShiftLeft','ShiftRight','ControlLeft','ControlRight','F3'])
 // 탈선 뒤에만 쓰는 키와 버튼. 다른 사례의 난수 순서를 바꾸지 않게 따로 둔다.
 const watching=['Backspace','Enter','KeyV','KeyR','Digit1','Digit2','Digit5','Digit7','Digit9','ArrowLeft','Minus','KeyW']
 const actions=['pause','resume','exit','chart','line','route-close','restart','turn','settings','help','full','sound','hide','prev-car','next-car',
@@ -144,12 +145,16 @@ async function play([name,key,dir,from,mode,seconds,wild,{day,contact,seed=3,veh
     globalThis.window={addEventListener:(type,f)=>(listeners['window '+type]??=[]).push(f)}
     const host={tracks,branch:()=>ask('branch'),back:()=>ask('back'),chart:(line,d)=>ask('chart',d),message(){},help:()=>ask('help'),settings:()=>ask('settings'),
       full:()=>ask('full'),sound:()=>ask('sound'),vehicles:()=>({vehicles:[],now:0}),
+      keep:(sim,look)=>sim?ask('keep',sim===game.sim?-1:sim.elapsed,look.view,look.car,look.sitting):ask('forget'),
       restart:(m,p)=>ask('restart',m,p.start,p.dir,!!p.service)}
     const game=new Game([],plan,mode,{state:'running'},host)
     await game.open()
     calls=[];asked=[]
     const sim=game.sim,fire=(name,e)=>{for(const f of listeners[name]??[])f(e)}
     const button=dataset=>({target:{closest:s=>s==='button'?{dataset,disabled:false,blur(){},closest:()=>null,setPointerCapture(){}}:null}})
+    // 조이패드의 두 단추 자리. 드론에는 없다.
+    const box=(left,top)=>({left,top,right:left+50,bottom:top+50}),pad={querySelector:s=>({getBoundingClientRect:()=>s.includes('left')?box(0,50):box(50,100)})}
+    const fly=flight=>({target:{closest:s=>s==='button'?{dataset:{flight},closest:()=>game.world.mode==='drone'?null:pad,setPointerCapture(){}}:null}})
     const perform=([what,...a])=>{switch(what){
       case 'key':return game.key({code:a[0],repeat:a[1],shiftKey:a[2],ctrlKey:a[3],preventDefault(){}})
       case 'up':return fire('window keyup',{code:a[0]})
@@ -157,7 +162,8 @@ async function play([name,key,dir,from,mode,seconds,wild,{day,contact,seed=3,veh
       case 'view':return fire('#game click',{...button({view:a[0]}),detail:1})
       case 'press':return fire('#game pointerdown',{...button({act:a[1]}),pointerId:a[0],button:0})
       case 'tap':return fire('#game click',{...button({act:a[0]}),detail:0})
-      case 'flight':return fire('#game pointerdown',{...button({flight:a[1]}),pointerId:a[0],button:0})
+      case 'flight':return fire('#game pointerdown',{...fly(a[1]),pointerId:a[0],button:0})
+      case 'steer':return fire('#game pointermove',{pointerId:a[0],clientX:a[1],clientY:a[2]})
       case 'click flight':return fire('#game click',{...button({flight:a[0]}),detail:0})
       case 'pointer up':return fire('window pointerup',{pointerId:a[0]})
       case 'mouse':return fire('#view pointermove',{pointerType:'mouse',buttons:0,clientX:a[0]*100+100,clientY:a[1]*50+50})
@@ -212,8 +218,8 @@ async function play([name,key,dir,from,mode,seconds,wild,{day,contact,seed=3,veh
         else if(kind<.67)add('view',pick(views))
         else if(kind<.74){const id=Math.floor(r()*3);add('press',id,pick(['power','brake']));pressed.add(id)}
         else if(kind<.76)add('tap',pick(['power','brake']))
-        else if(kind<.82){const id=5+Math.floor(r()*3);add('flight',id,pick(Object.values(flightKeys)));pressed.add(id)}
-        else if(kind<.84)add('click flight',pick([...Object.values(flightKeys),'reset']))
+        else if(kind<.82){const id=5+Math.floor(r()*3);add('flight',id,pick(flights));pressed.add(id)}
+        else if(kind<.84)add('click flight',pick([...flights,'reset']))
         else if(kind<.88)add('mouse',Math.floor(r()*21-10)/10,Math.floor(r()*21-10)/10)
         else if(kind<.89)add('blur')
         else if(kind<.92)add('lever',Math.floor(r()*15)-9)
@@ -223,6 +229,7 @@ async function play([name,key,dir,from,mode,seconds,wild,{day,contact,seed=3,veh
         else add('settings',pick([{assist:true},{assist:false,passengers:r()<.5},{light:pick(['real','day','dusk','night']),time:''},{time:'07:30',light:'real'},
           {weather:pick(['rain','clear'])},{mouseLook:true},{quality:'low'}]))
       }
+      if(wild&&tick%7===0&&game.world.flying)add('steer',5+tick%3,tick*31%170-10,tick*47%170-10)
       // 무작위 입력이 운행을 멈춰 둔 채로 두지 않게 한다.
       if(tick%240===0&&game.stage!=='on'&&game.stage!=='finish')
         add(...game.stage==='chart'?['from map']:['act','resume'])

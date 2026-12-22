@@ -4,6 +4,7 @@
 pub mod build;
 pub mod controls;
 pub mod disaster;
+pub mod footing;
 pub mod ground;
 #[cfg(test)]
 mod express;
@@ -24,6 +25,7 @@ pub mod work;
 
 use self::build::Builder;
 use self::disaster::{Beside, Disaster, heard};
+use self::footing::Footing;
 use self::ground::{GroundStream, GroundView, Grounds};
 use self::lighting::{Lamps as Switches, Lighting, Portal, lights, portals};
 use self::pieces::Shown;
@@ -41,7 +43,9 @@ use super::far_bridges::FarBridges;
 use super::derailment::Surroundings;
 use super::emergency::{Site, Street as Way};
 use super::flight::Stand;
-use super::glide::{Controls, Terrain};
+use super::passages::Passages;
+use super::person::{Controls, Terrain};
+use super::solids::Shell;
 use super::gyeongwon_river::CrossingMotion;
 use super::land::{Land, Surface};
 use super::materials::{LightMode, lighting_mode};
@@ -89,8 +93,8 @@ struct Stop {
     body: Shown,
     slides: [ModelId; 3],
 }
-/// The land and the roofs as a flight sees them.
-struct Air(Arc<City>, Arc<SeoulLand>);
+/// The land and the roofs as a flight sees them, and what a person walks on.
+struct Air(Arc<City>, Arc<SeoulLand>, Footing);
 impl Terrain for Air {
     fn ground(&self, x: f64, z: f64) -> f64 {
         self.bed(x, z).max(self.1.data.water.river_surface(x, z))
@@ -98,8 +102,17 @@ impl Terrain for Air {
     fn bed(&self, x: f64, z: f64) -> f64 {
         self.1.ground(x, z)
     }
-    fn roof(&self, x: f64, z: f64) -> f64 {
-        self.0.roof(x, z)
+    fn open(&self, x: f64, z: f64) -> bool {
+        self.1.surface.open(x, z)
+    }
+    fn ready(&self, d: f64, x: f64, z: f64) -> bool {
+        self.2.ready(d, x, z)
+    }
+    fn stamp(&self) -> u64 {
+        self.2.stamp()
+    }
+    fn shells(&self, d: f64, x: f64, z: f64, each: &mut dyn FnMut(&Shell)) {
+        self.2.shells(d, x, z, each)
     }
 }
 
@@ -155,6 +168,7 @@ pub struct RailWorld {
     disaster: Option<Disaster>,
     net: Arc<Network>,
     air: Air,
+    passages: Passages,
     stream: Stream,
     work: Queue,
     /// Pictures of the departure boards on their way, by material.
@@ -243,10 +257,10 @@ impl RailWorld {
         player.prepare();
         // The threads of the workshop make materials in any order.
         kit.order_by_draws(true);
-        let workshop = Workshop { course: course.clone(), kit: kit.clone(), net: net.clone(), grounds: grounds.clone(), city: city.clone() };
+        let workshop = Arc::new(Workshop { course: course.clone(), kit: kit.clone(), net: net.clone(), grounds: grounds.clone(), city: city.clone() });
         let mut out = Self {
             view: View::new(c, mode, aspect),
-            others: OtherTrains::new(other, c, &kit, sink, sim.position, timetable),
+            others: OtherTrains::new(other, c, &kit, sink, [sim.position, sim.elapsed], timetable),
             player,
             lighting: Lighting::default(),
             weather: WeatherEffects::default(),
@@ -257,7 +271,8 @@ impl RailWorld {
             day: LightMode::Day,
             disaster: None,
             net: net.clone(),
-            air: Air(city.clone(), land.clone()),
+            air: Air(city.clone(), land.clone(), Footing::new(workshop.clone())),
+            passages: Passages::default(),
             stream: Stream::default(),
             work: workshop.open(threads()),
             boards: Builder::new(1, |_, draw: Picture| draw()),
@@ -313,7 +328,46 @@ impl RailWorld {
         self.view.reset(&self.course, &self.air, &state::motion(sim));
     }
     pub fn move_flight(&mut self, dt: f64, held: Controls) {
-        self.view.move_flight(&self.air, dt, held);
+        self.view.move_flight(&self.course, &self.air, dt, held);
+        if !self.on_foot() {
+            return;
+        }
+        let person = &mut self.view.flight.person;
+        let to = self.passages.through(&self.course, &*self.air.1, &self.air, person, |i| self.stations.contains_key(&i));
+        if let Some(to) = to {
+            self.view.flight.arrive(to);
+            self.view.mode = Mode::Free;
+            self.stream.refresh();
+        }
+    }
+    /// The viewer is a person, walking or in the air.
+    fn on_foot(&self) -> bool {
+        self.view.mode.flight().is_some_and(|mode| mode.person())
+    }
+    /// The next movement of a person will not be held up by building.
+    #[cfg(any(test, feature = "oracle"))]
+    pub fn surrounded(&self) -> bool {
+        let f = &self.view.flight;
+        self.loaded && self.air.ready(f.distance, f.person.eye.x, f.person.eye.z)
+    }
+    #[cfg(any(test, feature = "oracle"))]
+    pub fn arrive(&mut self, to: super::passages::Arrival) {
+        self.view.flight.arrive(to);
+        self.view.mode = Mode::Free;
+        self.stream.refresh();
+    }
+    /// `move_flight`, and where the frame after it finds the person.
+    #[cfg(any(test, feature = "oracle"))]
+    pub fn step_flight(&mut self, sim: &Simulation, dt: f64, held: Controls) {
+        self.move_flight(dt, held);
+        if let Some(mode) = self.view.mode.flight() {
+            self.view.flight.update(&self.course, &self.air, mode, sim.position);
+        }
+    }
+    /// How fast a person is, and how high above the ground.
+    pub fn in_air(&self) -> [f64; 2] {
+        let person = &self.view.flight.person;
+        [person.speed(), person.height(&self.air)]
     }
     pub fn move_cab(&mut self, metres: f64) {
         self.view.move_cab(&self.player.body, metres);
@@ -412,6 +466,7 @@ impl RailWorld {
             return;
         }
         if let Some(stop) = self.stations.remove(&i) {
+            self.air.2.drop_station(i);
             stop.body.remove(&self.kit, sink);
             stop.slides.into_iter().chain(stop.leaves.into_iter().flatten()).for_each(|id| sink.remove(id));
             stop.station.labels.dispose();
@@ -420,11 +475,13 @@ impl RailWorld {
     fn accept(&mut self, key: Key, piece: Piece, sink: &mut dyn SceneSink) {
         match (key, piece) {
             (Key::Section(i), Piece::Section(Section { model, lamps, crossing })) => {
+                self.air.2.section(i, Some(&model));
                 if let Some(old) = self.track.insert(i, Track { shown: Shown::new(model, sink), lamps, crossing }) {
                     old.shown.remove(&self.kit, sink);
                 }
             }
             (Key::Station(i), Piece::Station(mut station)) => {
+                self.air.2.station(i, [&station.model, &station.slide_a.model, &station.slide_b.model, &station.steps.model]);
                 let leaves = station.passing.as_ref().map(|p| p.leaves.each_ref().map(|l| sink.insert(l.model.clone())));
                 let body = Shown::new(std::mem::take(&mut station.model), sink);
                 let slides = [&station.slide_a, &station.slide_b, &station.steps].map(|s| sink.insert(s.model.clone()));
@@ -464,6 +521,7 @@ impl RailWorld {
         if let Some(change) = self.stream.update(c, d, flight.is_some()) {
             for i in change.drop_sections {
                 self.work.cancel(Key::Section(i));
+                self.air.2.section(i, None);
                 if let Some(track) = self.track.remove(&i) {
                     track.shown.remove(&self.kit, sink);
                 }
@@ -530,6 +588,12 @@ impl RailWorld {
         // A station must be there when the train is about to enter it.
         let late = self.stream.stations().iter().any(|&i| self.work.waits_for(Key::Station(i)) && urgent(&c.stations[i], d, true));
         self.collect(until.or(late.then_some(Rank::Station)), sink);
+        if self.on_foot() {
+            let at = self.view.flight.position;
+            self.air.2.follow(d, at.x, at.z, active, until.is_some(), &self.ground);
+        } else {
+            self.air.2.leave();
+        }
         self.ground.drive(&ground, prefs, sink);
         self.signs.upload(sink);
 

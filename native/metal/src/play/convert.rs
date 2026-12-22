@@ -129,7 +129,7 @@ pub fn flight(f: Fly) -> FlightKey {
         Fly::Right => FlightKey::Right,
         Fly::Up => FlightKey::Up,
         Fly::Down => FlightKey::Down,
-        Fly::Fast => FlightKey::Fast,
+        Fly::Crouch => FlightKey::Crouch,
     }
 }
 
@@ -158,6 +158,7 @@ pub fn preferences(p: &Prefs) -> Preferences {
         lefty: p.lefty,
         old_chime: p.old_chime,
         quiet_derail: p.quiet_derail,
+        captions: p.captions,
     }
 }
 /// Settings which the game changes by a key.

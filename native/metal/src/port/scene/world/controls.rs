@@ -4,7 +4,7 @@ use super::RailWorld;
 use super::view::Mode;
 use crate::game::Scene;
 use crate::model::SceneSink;
-use crate::scene::glide::Controls;
+use crate::scene::person::Controls;
 use crate::seoul::environment::Preferences;
 use crate::simulation::{Cause, Simulation};
 
