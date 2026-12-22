@@ -19,6 +19,7 @@ import {dangsanWall,verge,grassClump,trimGrass} from './verge.ts'
 import {ballast,trackBed,lineOneSleeper} from './ballast.ts'
 import * as T from 'three'
 import {platformEnd,platformReach,railCentre,swapLength,switches,turnoutEnd} from './turnout.ts'
+import {maglevViaduct} from './stations/maglev-girder.ts'
 import {tyreGuide,linearMotor,maglevGuide} from './guideway.ts'
 import {wayside} from './wayside.ts'
 import {Batch,PI,random,tint,type ProfilePoint} from './geometry.ts'
@@ -500,6 +501,7 @@ export function viaduct(b:Batch,a:number,z:number){
   if(c.line.code==='Ke'&&arexWest(b,a,z))return
   if(onHan(c,(a+z)/2))return
   if(metroDeck(c,(a+z)/2))return metroViaduct(b,a,z)
+  if(c.line.train.code==='Kp')return maglevViaduct(b,a,z)
   if(c.line.train.code==='Kj'){
     for(const side of [-1,1]){
       const x=(d:number)=>side<0?0:gapAt(c,d)
