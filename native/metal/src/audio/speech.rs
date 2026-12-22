@@ -92,8 +92,12 @@ impl Speech {
     /// without a volume.
     pub fn allow_aloud(&mut self) {
         self.aloud = Some(if super::hushed() { 0. } else { 1. });
-        if std::env::var("SEOUL_SPEECH").is_ok_and(|v| v == "direct") {
-            self.misses = MISSES; // To try it where nothing fails.
+        // To try it where nothing fails.
+        let test = std::env::var("SEOUL_SPEECH").unwrap_or_default();
+        if test == "direct" {
+            self.misses = MISSES;
+        } else if let Some(seconds) = test.strip_prefix("late:").and_then(|s| s.parse().ok()) {
+            slow_down(std::time::Duration::from_secs(seconds));
         }
     }
 
