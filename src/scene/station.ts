@@ -163,7 +163,7 @@ export class Station {
     this.platformAxis=gapAt(c,st.d)/2
     this.details=[platformDetails(c.line.code,st.stop.code,loop?1:dir),platformDetails(c.line.code,st.stop.code,loop?0:-dir)]
     this.floor=this.t.floor-.026
-    this.y=proportions(c).roof+(this.luxury?.46:.18)+(this.shibuya?1.25:0)
+    this.y=proportions(c).roof+(this.luxury?.46:.18)+(this.shibuya?1.25:c.line.code==='Ke'&&st.stop.code==='A10'?1:0)
     const extra=Math.min(0,sidingAt(c,st.d))
     this.wall=extra+(st.side===1||st.siding==='inner'?-2.48:-this.edge-clamp(st.width||5.3,4.1,7.7))
     this.farWall=this.stacked?(st.side>0?this.gap-this.edge:2.45):gapAt(c,st.d)-this.wall

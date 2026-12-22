@@ -6,8 +6,8 @@ import type {Fit} from './fitout.ts'
 const steel:[number,boolean]=[0x9a9ea2,true]
 export const arexUnderground:Record<string,Fit>={
   // Seoul Station: slate floor, broad pale columns, one light over the doors.
-  A01:{floor:0x74777a,wall:0x8f9496,panel:[1.2,.9],bond:true,skirt:.12,roof:3.35,ceiling:0xb4b5b4,lining:steel,row:true,pads:true,
-    lights:[[2.7,'cross',3.6]],wells:14,columns:{r:.86,pitch:9.6,color:0xd6d7d5}},
+  A01:{floor:0x54575a,wall:0x8f9496,panel:[1.2,.9],bond:true,skirt:.12,roof:3.35,ceiling:0xb4b5b4,lining:steel,row:true,pads:true,
+    lights:[[2.7,'cross',3.6]],wells:14,columns:{r:1.12,pitch:8.4,color:0xd6d7d5}},
   // Gongdeok: walls of dark and light stone strips, ribbed white columns.
   A02:{floor:0x666a6d,wall:0xa3a5a4,second:0x5a5d60,panel:[.62,3.4],skirt:.1,roof:3.35,ceiling:0xbdbebc,lining:steel,row:true,pads:true,
     lights:[[2.3,'panel',2.7],[-1.2,'panel',5.4]],wells:16,columns:{r:.72,pitch:9.6,color:0xdcdddb,u:3.05},cubes:true},
@@ -23,8 +23,8 @@ export const arexUnderground:Record<string,Fit>={
   // Cargo Terminal: a lit cove above a fluted band, stone seats.
   A09:{pads:true,floor:0xaca59f,inlay:['bands',0x5f6062],wall:0xc3c4c3,panel:[2.4,.78],skirt:.1,roof:3.4,ceiling:0xd2d3d2,form:'arch',lining:[0xaeb1b3,true],row:true,
     lights:[[1.75,'spot',1.8],[2.8,'spot',3.6]],wells:16,cubes:true},
-  // Terminal 1: waffle slab, columns cased in steel, polished pale floor.
-  A10:{floor:0xb8b4aa,wall:0x8b8d8a,panel:[2.4,1.2],skirt:.1,roof:3.5,ceiling:0x9c9a94,form:'coffer',lining:[0x9da1a4,true],
+  // Terminal 1: tall room, air drums cased in steel, polished pale floor.
+  A10:{floor:0xb8b4aa,wall:0x8b8d8a,panel:[2.4,1.2],skirt:.1,roof:5.25,ceiling:0x9c9a94,form:'hall',lining:[0x9da1a4,true],
     lights:[[2.05,'spot',2.7]],wells:14,columns:{r:.7,pitch:12,color:0xbcbdba,style:'steel'},cubes:true},
   // Terminal 2: white tiled columns under short crosswise lights.
   A11:{pads:true,floor:0xbab7b1,wall:0xdadad6,panel:[1.8,.9],bond:true,skirt:.12,roof:3.4,ceiling:0xc9cbca,lining:[0xb4b7b9,true],
