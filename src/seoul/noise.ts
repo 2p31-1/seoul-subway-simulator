@@ -127,6 +127,9 @@ export const sections={
   // viaduct, and a stained wall on one side in front of the tunnel.
   greenNet:section([[.3,0x98958c,'slab'],[1.95,0x5b9a76,'mesh']],0xc4c8c5,2),
   stained:section([[1.35,0xc4bdac,'slab'],[5.2,0xe0d9c8,'slab']],0xb5ae9d,12),
+  // A plain cast wall, its top just above the driver's eye, on the grass
+  // between the two bores before Wondang. yHWBW80aEOk 453-456 s.
+  plainWall:section([[2.5,0xb9b0a4,'slab']],0xa79e92,8),
   // Opposite that wall the net is green all over, posts included.
   greenFence:section([[.3,0x98958c,'slab'],[1.7,0x4f8f68,'mesh']],0x4f8f68,2),
   // EverLine, RPyeaOIIqRE and Jt-wJk5vgaQ in opposite directions.
