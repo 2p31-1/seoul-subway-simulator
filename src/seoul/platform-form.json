@@ -250,5 +250,13 @@
  {"route":"K7","ids":["742"],"lane":"#c99a4e","laneSides":1.7},
  {"route":"K8","ids":["822"],"between":"#cfc6b6","betweenBand":"#d2487e"},
  {"route":"K7","ids":["750"],"lane":"#c99a4e","laneSides":1.7},
- {"route":"K7","ids":["760"],"width":7}
+ {"route":"K7","ids":["760"],"width":7},
+{"route":"K5","ids":["541"],"jut":[16.45,3.4],"width":6.8},
+{"route":"K5","ids":["514","539","P551"],"jut":[16.45,4],"width":7},
+{"route":"K5","ids":["P554"],"jut":[16.45,3.7],"width":7,"row":3.2},
+{"route":"K6","ids":["641"],"jut":[16.45,3.9],"width":7,"row":3.2},
+{"route":"K6","ids":["646"],"jut":[16.45,4],"width":7},
+{"route":"K5","ids":["523","547"],"width":7,"row":3.1},
+{"route":"K5","ids":["P552"],"width":6.6,"row":3},
+{"route":"K5","ids":["520","546"],"width":6.8}
 ]

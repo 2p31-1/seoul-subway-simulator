@@ -47,7 +47,7 @@ test('platform finishes name real stations once per field',()=>{
 function furnish(route,id,dir){
   const {plan,tracks}=departure(db,route,dir===1?0:db[route].stops.length-1,dir)
   const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code===id)
-  const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
+  const m=new Station(course,{has:()=>true,material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
   const boxes=[],posts=[],b=m.batch
   for(const part of [b,m.slideA,m.slideB,m.steps])part.add=()=>{}
   b.pole=(key,d,x,y,r,h)=>posts.push({key,d:d-st.d,x,r,h})
@@ -234,7 +234,7 @@ test('the railing moves to the loop when trains stop at the inner tracks',()=>{
 })
 
 test('post tiles stay near 0.1 by 0.2 m on every post size',()=>{
-  for(const [route,id] of [['K5','527'],['K7','720'],['K3','342']]){
+  for(const [route,id] of [['K5','527'],['K7','729'],['K6','646']]){
     const {posts}=furnish(route,id,1),post=posts.find(p=>p.key==='post-tile')
     assert.ok(post,route)
     // Four tiles to a repeat.
@@ -242,5 +242,15 @@ test('post tiles stay near 0.1 by 0.2 m on every post size',()=>{
     const around=Math.max(...uv.filter((_,i)=>i%2===0))*4,up=Math.max(...uv.filter((_,i)=>i%2))*4
     assert.ok(Math.abs(2*Math.PI*post.r/around-.1)<.004,route)
     assert.ok(Math.abs(post.h/up-.2)<.01,route)
+  }
+})
+
+test('the columns of wide side platforms go on past the stairs, up to where the wall steps forward',()=>{
+  for(const [route,id,least,step] of [['K5M','P554',11,true],['K6','641',11,true],['K5','541',11,true],['K5','523',20,false],['K5','547',20,false]])for(const dir of [1,-1]){
+    const {m,posts}=furnish(route,id,dir)
+    const near=posts.filter(p=>p.x<m.gap/2).map(p=>p.d).sort((a,b)=>a-b)
+    assert.ok(near.length>=least,route+id+' '+near.length)
+    if(step)assert.ok(near.at(-1)<16.45,id)
+    else assert.ok(near.at(-1)>50,id)
   }
 })
