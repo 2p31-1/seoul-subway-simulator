@@ -1,5 +1,6 @@
 import type {Course,Platform} from '../../course.ts'
-import {HALF,PI,tint,wrapAngle,type Batch,type ProfilePoint} from '../geometry.ts'
+import {Color} from 'three'
+import {HALF,PI,random,tint,wrapAngle,type Batch,type ProfilePoint} from '../geometry.ts'
 import type {Apron} from '../openStation.ts'
 import {carCentres} from '../spare-cars.ts'
 import type {signs} from '../signs.ts'
@@ -664,10 +665,28 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       for(let k=0;k<9;k++)b.pole('steel',d,x,f+1.9+k*.09,r+.02,.035,0x8d9295)
       b.pole('steel',d,x,f+2.75,r+.05,.09,0xc9cccd)
     }else if(near&&fit.columns!.mosaic){
-      // Small glazed mosaic with a ring of the same colour under the ceiling.
-      const n=16,q=r+.01,p=(k:number,y:number)=>b.coord(d+Math.sin(k*2*PI/n)*q,x+Math.cos(k*2*PI/n)*q,y)
-      for(let k=0;k<n;k++)b.quad('wall-square',p(k,f+.14),p(k+1,f+.14),p(k+1,roof),p(k,roof),tint(color,1.5),finishPitch['wall-square']*.6)
-      b.pole('paint',d,x,roof-.05,r+.42,.1,tint(color,1.5))
+      // Glazed mosaic of 3 cm tiles, dark at the foot and paler towards the
+      // ceiling with single tiles in other shades. Commons photograph 673 of
+      // Chowol shows the run of the colours. The places are not surveyed.
+      const n=16,q=r+.01,chord=2*q*Math.sin(PI/n),low=f+.14,rows=8,tall=(roof-low)/rows
+      const p=(k:number,y:number,o=0)=>{
+        const e=Math.floor(k),u=k-e,at=(m:number)=>[Math.sin(m*2*PI/n)*(q+o),Math.cos(m*2*PI/n)*(q+o)]
+        const [v,w]=at(e),[g,h]=at(e+1)
+        return b.coord(d+v+(g-v)*u,x+w+(h-w)*u,y)
+      }
+      const pale=new Color(0xa3b0a8),dark=new Color(color)
+      const shade=(t:number)=>tint(dark.clone().lerp(pale,Math.max(0,t-.3)/.7),1.5)
+      for(let k=0;k<n;k++)for(let j=0;j<rows;j++)
+        b.quad('wall-square',p(k,low+j*tall),p(k+1,low+j*tall),p(k+1,low+(j+1)*tall),p(k,low+(j+1)*tall),shade((j+.5)/rows),chord/2)
+      const size=1/8,rng=random(673)
+      for(let i=0;i<420;i++){
+        // Most of the odd tiles lie in the middle of the shaft.
+        const t=.28+.68*(rng()+rng())/2,k=Math.floor(rng()*n*8)*size,y=low+Math.floor(t*(roof-low)/(chord*size))*chord*size
+        const c=rng()<.5?tint(dark,rng()<.4?.6:1.7):tint(pale,1.2)
+        b.quad('paint',p(k+.012,y+.003,.003),p(k+size-.012,y+.003,.003),p(k+size-.012,y+chord*size-.003,.003),p(k+.012,y+chord*size-.003,.003),c)
+      }
+      b.pole('steel',d,x,f+.08,r+.02,.16,0x9da1a2)
+      b.pole('paint',d,x,roof-.05,r+.42,.1,tint(pale,1.2))
       b.pole('granite',d,x,f+.006,r+.3,.012,0x6a6b6c)
     }else if(style==='rings'){
       for(const k of [.9,1.8,2.7])b.pole('base',d,x,f+k,r+.004,.012,0x6c7073)
