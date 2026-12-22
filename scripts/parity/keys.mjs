@@ -352,7 +352,7 @@ const native=stdout.split('\n').filter(l=>l.startsWith('state ')).map(l=>JSON.pa
 await writeFile(join(out,'native.json'),JSON.stringify(native.map((at,i)=>[steps[i-1]??'',at]),null,1))
 
 // The page describes some buttons by a longer text than the application.
-const names=Object.fromEntries(Object.entries({'열차 위치·시각표':'열차 위치','드론 시점':'드론','자유 시점':'자유','비행 모드':'비행','회생제동 개방':'회생제동','회생제동 복귀':'회생제동','자동문 전환':'자동문','부저가 끝나고 전진·노치 N에서 다음 정차역까지 자동운전':'ATO 출발','주행으로 돌아가기':'닫기','차량 앉기':'앉기','전진 선택 [':'전진','역전기 중립 선택 \\':'중립','후진 선택 ]':'후진'}).map(e=>e.map(t=>t.replaceAll(' ',''))))
+const names=Object.fromEntries(Object.entries({'열차 위치·시각표':'열차 위치','드론 시점':'드론','회생제동 개방':'회생제동','회생제동 복귀':'회생제동','자동문 전환':'자동문','부저가 끝나고 전진·노치 N에서 다음 정차역까지 자동운전':'ATO 출발','주행으로 돌아가기':'닫기','차량 앉기':'앉기','전진 선택 [':'전진','역전기 중립 선택 \\':'중립','후진 선택 ]':'후진'}).map(e=>e.map(t=>t.replaceAll(' ',''))))
 const plain=v=>{
   if(v==null)return null
   const hidden=v.endsWith(' (숨음)'),name=v.replace(/ \(숨음\)$/,'').replace(/ view$/,'').replace(/ \([^)]*\)$/,'').replace(/ · (정차 후.*|Y|F3)$/,'').replace(/[\s\u3000]+/g,'')

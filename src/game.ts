@@ -17,7 +17,7 @@ export interface Host {
   sound:()=>void
   vehicles:()=>{vehicles:Vehicle[];now:number}
 }
-import {flightKeys,type FlightMode} from './scene/flight.ts'
+import {flightKey,type FlightMode} from './scene/flight.ts'
 export type CameraType=FlightMode|'cab'|'passenger'|'window'|'exterior'|'front'|'side'|'top'|'scene'
 
 import {loadTracks,Course,type Tracks} from './course.ts'
@@ -47,17 +47,27 @@ export class Game {
   private stage:'loading'|'on'|'pause'|'route'|'chart'|'finish'|'off'='loading'
   private keys=new Set<string>()
   private flightTouches=new Map<number,string>()
+  /** Pressed since the last frame. A quick tap may be over before the next. */
+  private flightTaps=new Set<string>()
   private clearInput(){
     this.world?.releaseMouse()
     this.keys.clear()
     this.hold.release()
     this.hud?.touch?.cancel()
     this.flightTouches.clear()
+    this.flightTaps.clear()
   }
   private flyingHeld=(key:string)=>{
-    for(const code of this.keys)if(flightKeys[code]===key)return true
-    for(const held of this.flightTouches.values())if(held===key)return true
+    if(this.flightTaps.has(key))return true
+    for(const code of this.keys)if(flightKey(this.world.mode,code)===key)return true
+    for(const held of this.flightTouches.values())if(held.split(' ').includes(key))return true
     return false
+  }
+  /** People take off and land by themselves, which changes the view. */
+  private moveFlight(dt:number,held:(key:string)=>boolean){
+    const {mode}=this.world
+    this.world.moveFlight(dt,held)
+    if(this.world.mode!==mode)this.hud.view(this.world.mode,this.world.car)
   }
   private abort=new AbortController()
   private raf=0
@@ -196,8 +206,10 @@ export class Game {
     }
     if(this.keys.size)this.adjustView(Math.min(.09,dt))
     if(s.brakes)this.world.trackMouse(Math.min(.1,dt))
-    if(this.world.flying)this.world.moveFlight(dt,this.flyingHeld)
-    else if(this.keys.size){
+    if(this.world.flying){
+      this.moveFlight(dt,this.flyingHeld)
+      this.flightTaps.clear()
+    }else if(this.keys.size){
       const n=(k:string)=>Number(this.keys.has(k))
       this.world.walk((n('KeyS')-n('KeyW'))*dt*1.57,(n('KeyD')-n('KeyA'))*dt)
     }
@@ -210,7 +222,7 @@ export class Game {
     if(dt>0)this.world.checkContact()
     if(t-this.lastUiTime>40||dt===0){
       this.hud.update(this.rate);this.lastUiTime=t
-      if(this.world.mode==='glide')this.hud.gliding(this.world.glide)
+      if(this.world.mode==='glide')this.hud.gliding(this.world.person)
       this.playAudio()
     }
     if(s.phase==='end')this.pause(true)
@@ -248,7 +260,7 @@ export class Game {
       const {act,view,flight}=button.dataset
       if(flight&&this.stage==='on'&&this.world.flying){
         if(flight==='reset')this.world.reset()
-        else if(e.detail===0)this.world.moveFlight(.16,k=>k===flight)
+        else if(e.detail===0)this.moveFlight(.16,k=>k===flight)
       }
       if(view&&this.stage!=='finish')this.view(view as CameraType)
       if(act==='brake'||act==='power'){
@@ -257,11 +269,30 @@ export class Game {
         if(e.detail===0)this.stepHandle(act)
       }else if(act)this.action(act)
     },{signal})
+    // A thumb resting on the pad steers by sliding: past the edge of the
+    // middle column it adds a sideways step, so forward turns into a diagonal.
+    let steering:{id:number,left:DOMRect,back:DOMRect}|undefined
+    this.game.addEventListener('pointermove',e=>{
+      if(steering?.id!==e.pointerId||!this.flightTouches.has(e.pointerId))return
+      const {left,back}=steering,ways:string[]=[]
+      const side=e.clientX<back.left?'left':e.clientX>back.right?'right':''
+      if(e.clientY<left.top)ways.push('forward')
+      // A short screen has back in the same row as left and right.
+      else if(e.clientY>left.bottom||back.top===left.top&&!side)ways.push('back')
+      if(side)ways.push(side)
+      this.flightTouches.set(e.pointerId,ways.join(' '))
+    },{signal})
     this.game.addEventListener('pointerdown',e=>{
       const btn=(e.target as HTMLElement).closest<HTMLButtonElement>('button')
       if(btn?.dataset.flight&&this.stage==='on'&&this.world.flying){
         btn.setPointerCapture(e.pointerId)
         this.flightTouches.set(e.pointerId,btn.dataset.flight)
+        this.flightTaps.add(btn.dataset.flight)
+        const pad=btn.closest('.flight-pad.person')
+        if(pad&&['forward','back','left','right'].includes(btn.dataset.flight))steering={id:e.pointerId,
+          left:pad.querySelector('[data-flight=left]')!.getBoundingClientRect(),
+          back:pad.querySelector('[data-flight=back]')!.getBoundingClientRect()}
+        else if(steering?.id===e.pointerId)steering=undefined
         return
       }
       const act=btn?.dataset.act
@@ -400,12 +431,16 @@ export class Game {
     this.hud.update(this.rate)
     if(k==='door')this.host.branch?.(s)
   }
+  /** Control runs, except where Control and W would close the tab. */
+  private sprinting(code:string){
+    return this.world.flying&&this.world.mode!=='drone'&&/Mac|iPhone|iPad/.test(navigator.platform)&&!!flightKey(this.world.mode,code)
+  }
   /** After a derailment the keys only move the camera. */
   private watch(ev:KeyboardEvent){
     const {code}=ev
-    if(ev.ctrlKey||ev.metaKey||ev.altKey||this.stage!=='on'&&this.stage!=='finish')return
+    if(ev.ctrlKey&&!this.sprinting(code)||ev.metaKey||ev.altKey||this.stage!=='on'&&this.stage!=='finish')return
     if(code==='Backspace'&&!ev.repeat){ev.preventDefault();return this.rewind()}
-    if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Minus','Equal'].includes(code)||this.world.flying&&Object.hasOwn(flightKeys,code)){
+    if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Minus','Equal'].includes(code)||this.world.flying&&flightKey(this.world.mode,code)){
       ev.preventDefault()
       this.keys.add(code)
       return
@@ -432,10 +467,12 @@ export class Game {
       return
     }
     if(this.sim.derailment)return this.watch(ev)
-    if(this.stage!=='on'||ev.ctrlKey||ev.metaKey||ev.altKey)return
-    if(this.world.flying&&Object.hasOwn(flightKeys,code)){
+    if(this.stage!=='on'||ev.ctrlKey&&!this.sprinting(code)||ev.metaKey||ev.altKey)return
+    const flight=this.world.flying&&flightKey(this.world.mode,code)
+    if(flight){
       ev.preventDefault()
       this.keys.add(code)
+      this.flightTaps.add(flight)
       return
     }
     if(this.sim.mode==='ride'&&['KeyW','KeyS','KeyA','KeyD'].includes(code)){

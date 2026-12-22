@@ -136,6 +136,7 @@ export class SeoulLand{
   private terrainNodes=new Map<number,number>()
   private junction=new Map<string,YongsanPoint[]>()
   private last=''
+  changes=0
   private scene:T.Scene
   private c:Course
   private kit:Surfaces
@@ -671,6 +672,38 @@ export class SeoulLand{
     const i=Math.floor(x/64),j=Math.floor(z/64),u=x/64-i,v=z/64-j
     return mix(mix(this.level(i,j),this.level(i+1,j),u),mix(this.level(i,j+1),this.level(i+1,j+1),u),v)
   }
+  /** `tunnelFrame` of a vertex of the terrain, for `excludeTunnel`. */
+  private mask(x:number,z:number):[number,number,number]{
+    if(this.c.closedCircuit&&onHanyangHill(x,z)&&z>954&&z<1248){
+      // Mask the buried part of both platforms, leaving the roof garden.
+      const span=z<1034?6.4:10.3
+      return [campusOffset(x,z)*6.4/span,22.48,1]
+    }
+    const q=x%32||z%32?undefined:this.tunnelNodes.get(x/32*65536+z/32)
+    return q?[q.x,q.y,q.inside]:[0,0,-10]
+  }
+  /** Whether the terrain has a hole here, as `excludeTunnel` cuts it. */
+  open(x:number,z:number){
+    const size=this.c.closedCircuit&&onHanyangHill(x,z)?hillGrid:32
+    const a=Math.floor(x/size)*size,b=Math.floor(z/size)*size,u=(x-a)/size,v=(z-b)/size
+    const right=this.mask(a+size,b),bottom=this.mask(a,b+size),lower=u+v<=1
+    const corner=lower?this.mask(a,b):this.mask(a+size,b+size)
+    const [k,r,s]=lower?[1-u-v,u,v]:[u+v-1,1-v,1-u]
+    if(k*corner[2]+r*right[2]+s*bottom[2]<=0||
+      Math.abs(k*corner[0]+r*right[0]+s*bottom[0])>=6.4)return false
+    const y=this.ground(x,z)-(k*corner[1]+r*right[1]+s*bottom[1])
+    return y>-.64&&y<7.32
+  }
+  /** The batches that bear a person within `r` metres. */
+  *solid(x:number,z:number,r:number){
+    for(let i=Math.floor((x-r)/250);i<=Math.floor((x+r)/250);i++)
+      for(let j=Math.floor((z-r)/250);j<=Math.floor((z+r)/250);j++){
+        const k=key(i,j),street=this.streets.get(k),deck=this.decks.get(k)
+        if(street)yield street.group
+        if(deck)yield deck.pavement.group
+        if(deck)yield deck.street.group
+      }
+  }
   private mesh(i:number,j:number){
     const geometry=new T.PlaneGeometry(size,size,128,128)
     geometry.rotateX(-Math.PI/2)
@@ -680,13 +713,7 @@ export class SeoulLand{
     for(let n=0;n<pos.count;n++){
       const x=(i+.5)*size+pos.getX(n),z=(j+.5)*size+pos.getZ(n)
       pos.setY(n,this.ground(x,z))
-      const q=this.tunnelNodes.get(x/32*65536+z/32)
-      if(this.c.closedCircuit&&onHanyangHill(x,z)&&z>954&&z<1248){
-        // Mask the buried part of both platforms, leaving the roof garden.
-        const span=z<1034?6.4:10.3
-        frame.setXYZ(n,campusOffset(x,z)*6.4/span,22.48,1)
-      }else if(q)frame.setXYZ(n,q.x,q.y,q.inside)
-      else frame.setZ(n,-10)
+      frame.setXYZ(n,...this.mask(x,z))
     }
     geometry.setAttribute('tunnelFrame',frame)
     geometry.computeVertexNormals()
@@ -837,6 +864,7 @@ export class SeoulLand{
   }
   private stream(x:number,z:number,active:boolean,u:number,v:number){
     const keep=new Set<string>()
+    this.changes++
     this.spans?.dispose();this.spans=undefined
     if(active){
       this.bridgeSpans(u,v)

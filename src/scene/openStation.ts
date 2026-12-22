@@ -557,6 +557,8 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         }
         b.face('shadow',d,x,f+.036,2.16,2.8,0,0xffffff,-HALF)
         for(const o of [-1,1]){
+          // Between the posts beside a stair, a brace would bar the way up.
+          if(stairBay&&(x-center)*o<0)continue
           if(!hub&&!seongsu&&!paired){
             if(survey.brace&&!stairBay){
               // Stop the knee braces inside the platform, clear of the door heads.
