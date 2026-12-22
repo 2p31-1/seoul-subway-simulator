@@ -174,6 +174,9 @@ function hallSigns(b:Batch,st:Platform){
 /** Fare gates, 1.25 m long. Old lines turn three arms, newer ones have
  * flaps that stand open. Nobody has to pay, so arms do not block the way. */
 function gates(b:Batch,hall:Hall,arms:boolean,line:number){
+  // Line 6 has orange end panels with a grab rail that rises from them
+  // (photographs 27386, 24850), line 5 red panels on plain steel (23435).
+  const code=b.course.line.code.slice(0,2),orange=code==='K6',red=code==='K5',shell=0xd98a35
   const {y,gate:g,left,right}=hall,steel=0xb4b9ba
   const pitch=.92,wide=1.36,from=left+1.5,to=right-4.6
   const lanes=Math.max(2,Math.min(9,Math.floor((to-from-wide)/pitch)))
@@ -187,7 +190,16 @@ function gates(b:Batch,hall:Hall,arms:boolean,line:number){
       const open=i===posts.length-1||(i%3===0?s<0:s>0)
       b.box(open?'light':'red',g+s*.631,x,y+.81,.075,.075,.008,open?0x35e070:0xffffff)
       b.box('steel',g+s*.36,x,y+.12,.275,.24,.5,0x90979a)
+      if(orange){
+        for(const o of [-1,1])b.box('paint',g+s*.605,x+o*.105,y+.57,.062,.78,.06,shell)
+        b.box('paint',g+s*.615,x,y+1.0,.28,.05,.12,shell)
+        b.box('paint',g+s*.615,x,y+.2,.285,.09,.06,shell)
+        // The rail starts at one side of the housing and leans inwards.
+        b.rod('paint',b.coord(g+s*.6,x-.1,y+1),b.coord(g+s*.5,x-.1,y+1.33),.024,shell)
+      }
+      if(red)for(const o of [-1,1])b.box('paint',g+s*.42,x+o*.139,y+.72,.008,.2,.26,0x8f2f2c)
     }
+    if(orange)b.box('paint',g,x-.1,y+1.33,.05,.035,1.02,shell)
     b.box('steel',g,x,y+.72,.25,.42,.68,steel)
     b.box('steel',g,x,y+1.0,.29,.055,1.27,0xd4d7d6)
     b.box('rubber',g+.3,x,y+1.031,.2,.012,.3,0x20262a)
@@ -277,7 +289,7 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   // Tactile path from the stairs through the wide gate to both exits.
   const guide=(u:number,v:number,l:number,r:number,dots=false)=>
     b.sweep(dots?'bumps':'ribs',u,v,[[l,y+.012],[r,y+.012]],tactileTint,.3)
-  const row=gates(b,hall,/^K[1-8]/.test(b.course.line.code),dress.line)
+  const row=gates(b,hall,/^K[1-478]/.test(b.course.line.code),dress.line)
   const lane=row.x1-.68
   if(open){
     const {middle,reach}=open
