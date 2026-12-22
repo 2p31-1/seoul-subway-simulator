@@ -1,7 +1,7 @@
 import {forestBay,platformDetails,type PlatformDetails} from './platform-details.ts'
 import {stationSurvey,type Survey} from './station-survey.ts'
 import {uLineHall,uLineMarks} from './stations/uline.ts'
-import {uiBench,uiFascia,uiRail} from './stations/ui.ts'
+import {uiBench,uiFascia,uiMarks,uiRail} from './stations/ui.ts'
 import {bucketSeats,doorwayMarks,finishPitch,platformFinish,railwayOpen,slabBench,type Finish} from './platform-finish.ts'
 import {nineStation} from './nine-station.ts'
 import {gayangStation,gayangAprons,gayangDoors,updateGayang} from './gayang.ts'
@@ -517,7 +517,7 @@ export class Station {
         const open=this.outdoor&&(this.padded||railwayOpen(this.c.line.code))
         if(open)doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,this.padded&&'single',false)
         else if(this.finish?.doors&&!this.outdoor&&!this.details[edgeX>gap/2?1:0].forest)
-          doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,this.finish.doors==='pads')
+          doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,this.c.line.code==='Kl'?'single':this.finish.doors==='pads')
         if(uLineHall(this.c.line.code,st.stop.code))uLineMarks(b,positions,edgeX,s,f)
         if(this.details[edgeX>gap/2?1:0].forest){
           for(const d of positions){
@@ -528,6 +528,7 @@ export class Station {
             }
           }
         }
+        if(this.c.line.code==='Kl')uiMarks(b,positions,edgeX,s,f,width)
         if(this.c.line.code==='Kl')uiFascia(b,this.a,this.z,x,s,top+.65,this.y)
         if(this.gangnam){
           // White metal lining closes the gap above the doors at Gangnam.
