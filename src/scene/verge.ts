@@ -158,7 +158,8 @@ function acousticPanel(b:Batch){
 }
 
 // A wall with its own line and level, instead of one beside the outer rail.
-type Place={x(d:number):number,lift(d:number):number}
+// The plinth reaches `deep` metres below the rail.
+type Place={x(d:number):number,lift(d:number):number,deep?:number}
 export function barrier(b:Batch,run:ReturnType<typeof barriers>[number],side:number,axis:(d:number)=>number,place?:Place){
   const {a,z,style}=run
   const {strips,ribs,cast,top,knee,foot,bend,pitch,post,setback}=sections[style]
@@ -180,7 +181,7 @@ export function barrier(b:Batch,run:ReturnType<typeof barriers>[number],side:num
       b.sweep('steel',a,z,[[-side*.23,y-.035],[-side*.30,y-.03],[-side*.30,y+.03],[-side*.23,y+.035]],0x46433f,2,2,x)
     }
   }else if(place){
-    b.sweep('cement',a,z,[[-.17,-7,.28],[-.17,foot,.72],[.17,foot],[.17,-7,.28]],0xa49c8f,2.6,2,x,undefined,false,undefined,origin,height)
+    b.sweep('cement',a,z,[[-.17,-(place.deep??7),.28],[-.17,foot,.72],[.17,foot],[.17,-(place.deep??7),.28]],0xa49c8f,2.6,2,x,undefined,false,undefined,origin,height)
   }else if(!mounted){
     const base=outerRail(b.course,(a+z)/2,side)>6?-12:-1.58
     b.sweep('cement',a,z,[[-.17,base,.28],[-.17,-.48,.52],[-.17,foot,.72],[.17,foot],[.17,-.48,.52],[.17,base,.28]],0xa49c8f,2.6,2,x)
