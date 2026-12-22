@@ -2,7 +2,7 @@
 // 칸마다 그리기 하나하나의 배열을 지문으로 줄인다. PORT_ALL=1이면 표본이 아니라 전 구간을, PORT_ROUTE=K3이면 그 계통만 비교한다.
 // PORT_CELL=14를 함께 주면 그 칸의 배열을 그대로 실어 어느 값이 다른지 보여 준다.
 import * as T from 'three'
-import {trackSection,gapAt,sidingAt,isTube,outerAxis,gateOfTunnel} from '../../../../src/scene/way.ts'
+import {flatten,trackSection,gapAt,sidingAt,isTube,outerAxis,gateOfTunnel} from '../../../../src/scene/way.ts'
 import {Batch} from '../../../../src/scene/geometry.ts'
 import {vergeLand} from '../../../../src/scene/verge.ts'
 import {railDecks} from '../../../../src/scene/rail-ground.ts'
@@ -77,6 +77,9 @@ const run=(route,dir,from,code)=>async()=>{
   for(const k of list)output.push(build(k))
   vergeLand.set(c,land)
   for(const k of list)if(single||k%2===0)output.push(build(k))
+  // 탈선한 열차가 울타리를 무너뜨린 칸.
+  for(const k of list)if(single||k%3===0){flatten(c,[-1,1].map(side=>({side,a:k*60+(side>0?13.3:-5),z:k*60+31.7})));output.push(build(k))}
+  flatten(c,[])
   const gate=new Batch(c,kit);gateOfTunnel(gate,c.length/2)
   // 성수 서쪽과 동쪽에서는 본선과 지선의 네 선로를 함께 그린다.
   const roads=[]

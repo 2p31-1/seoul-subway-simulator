@@ -853,9 +853,13 @@ impl Surface {
     pub fn tinted(w: usize, h: usize, coverage: &[u8], c: Color) -> Image {
         let mut tile = Surface::new(w, h);
         let [r, g, b, a] = c.0;
-        for (p, &v) in tile.pixels.chunks_exact_mut(4).zip(coverage) {
-            let k = a * f32::from(v);
-            p.copy_from_slice(&[r * k, g * k, b * k, k].map(|v| v.round() as u8));
+        let shade = |v: usize| {
+            let k = a * v as f32;
+            [r * k, g * k, b * k, k].map(|v| v.round() as u8)
+        };
+        let shades: [[u8; 4]; 256] = std::array::from_fn(shade);
+        for (p, &v) in tile.pixels.as_chunks_mut::<4>().0.iter_mut().zip(coverage) {
+            *p = shades[usize::from(v)];
         }
         tile.image()
     }
@@ -933,6 +937,32 @@ impl Surface {
             }
             blend(out, &kept[0].1, &kept[1].1, f);
         }
+    }
+    /// Fill clear pixels (left, top, right, bottom) with a gradient that runs
+    /// straight across or down, in device pixels. A few rows or columns of it
+    /// are drawn and repeated, which takes a tenth of the time of `fill`.
+    /// False, with nothing done, for other gradients.
+    pub fn wash(&mut self, [l, t, r, b]: [i32; 4], g: &Gradient) -> bool {
+        const THIN: usize = 4;
+        // The angles of CSS leave a little beside the axis.
+        let [down, across] = [0, 1].map(|i| (g.from[i] - g.to[i]).abs() < 1e-6);
+        if g.from[2] >= 0. || g.matrix != Matrix::ONE || !down && !across || l < 0 || t < 0 || l >= r || t >= b || r as usize > self.width || b as usize > self.height {
+            return false;
+        }
+        let (w, h) = ((r - l) as usize, (b - t) as usize);
+        let mut strip = if down { Self::new(THIN, h) } else { Self::new(w, THIN) };
+        let mut moved = g.clone();
+        moved.matrix = Matrix::translate(-f64::from(l), -f64::from(t));
+        let mut all = Path::default();
+        all.rect(Matrix::ONE, Rect { x: 0., y: 0., w: strip.width as f64, h: strip.height as f64 });
+        strip.fill(&all, &Paint::Gradient(std::sync::Arc::new(moved)), false);
+        let from = strip.pixels.as_chunks::<4>().0;
+        let rows = self.pixels.as_chunks_mut::<4>().0.chunks_exact_mut(self.width);
+        for (y, row) in rows.skip(t as usize).take(h).enumerate() {
+            let row = &mut row[l as usize..r as usize];
+            if down { row.fill(from[y * THIN]) } else { row.copy_from_slice(&from[..w]) }
+        }
+        true
     }
     /// Draw a picture pixel by pixel, whatever the transform is.
     pub fn stamp(&mut self, image: &Image, x: i32, y: i32) {

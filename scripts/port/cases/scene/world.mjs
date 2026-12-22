@@ -32,6 +32,7 @@ async function stage(code,dir){
   const {course,input}=await trip(code,dir===1?0:-1,dir),f=course.line.train
   const scene=new T.Scene(),shadow=()=>new T.DirectionalLight(0xfff2d8,1.39)
   const w=Object.create(RailWorld.prototype)
+  w.stale=[]
   scene.fog=new T.FogExp2(0x070c12,.012)
   Object.assign(w,{course,scene,camera:new T.PerspectiveCamera(65,16/9,.035,13000),
     gaze:new T.Vector2(),gazeTarget:new T.Vector2(),car:0,sitting:false,aimSide:1,rot:{x:0,y:0},desk:false,fov:0,eyeDistance:0,

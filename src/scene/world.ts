@@ -18,11 +18,11 @@ import {prefs} from '../ui.ts'
 import {tr} from '../i18n.ts'
 import {Surfaces,lightingMode,type LightMode} from './materials.ts'
 import {PI,type Batch} from './geometry.ts'
-import {gapAt,isTube,trackSection} from './way.ts'
+import {flatten,gapAt,isTube,trackSection,type Gap} from './way.ts'
 import {SaloonMonitor} from '../train/cctv.ts'
 import {Station} from './station.ts'
 import {bufferSite} from './buffer-stop.ts'
-import {Wreck,battery,heard,mains,type Surroundings} from './derailment.ts'
+import {Wreck,battery,heard,mains,trampled,type Surroundings} from './derailment.ts'
 import {WreckedTrain} from './wreck-train.ts'
 import {WreckEffects} from './wreck-effects.ts'
 import {sceneAngle,wreckEye,type WreckEye,type WreckMode} from './wreck-view.ts'
@@ -132,16 +132,26 @@ export class RailWorld {
     const wreck=this.wreck=new Wreck(c,incident,around)
     incident.duration=wreck.duration
     incident.impacts=heard(wreck.impacts).map(({at,force,car,kind})=>({at,force,car,kind}))
+    this.runDown(trampled(c,wreck,incident.position,this.train.width))
     this.wrecked=new WreckedTrain(this.train,wreck)
     this.effects=new WreckEffects(this.kit,wreck,this.train.cars.length,this.train.length,this.train.width)
     this.scene.add(this.wrecked.group,this.effects.group)
+  }
+  private gaps:Gap[]=[]
+  /** Sections of track to build again, one in a frame. */
+  private stale:number[]=[]
+  private runDown(list:Gap[]){
+    const all=[...this.gaps,...list]
+    flatten(this.course,this.gaps=list)
+    this.stale=[...this.track.keys()].filter(i=>all.some(g=>g.a<(i+1)*len&&g.z>i*len))
   }
   /** Fire engines, ambulances and police cars, once the train has stopped. */
   private callHelp(){
     const {wreck,sim,course:c}=this,land=this.city.land
     if(!wreck||this.emergency)return
     const around={ground:(x:number,z:number)=>this.city.ground(x,z),roof:(x:number,z:number)=>this.city.roof(x,z),
-      onTrack:(x:number,z:number,w:number,l:number,yaw:number)=>!!land?.onTrack(x,z,w,l,yaw),water:(x:number,z:number)=>!!land?.water(x,z),overpass:(x:number,z:number)=>!!land?.overpass(x,z),street:(x:number,z:number)=>land?.street(x,z)}
+      onTrack:(x:number,z:number,w:number,l:number,yaw:number)=>!!land?.onTrack(x,z,w,l,yaw),water:(x:number,z:number)=>!!land?.water(x,z),overpass:(x:number,z:number)=>!!land?.overpass(x,z),street:(x:number,z:number)=>land?.street(x,z),woods:(x:number,z:number)=>!!land?.wooded(x,z),
+      yard:(x:number,z:number)=>!!land?.yard(x,z)}
     const d=sim.derailment!.position+c.halfTrain-c.lengthOfCar*(sim.derailment!.car+1)
     this.emergency=new Emergency(this.kit,responders(c,d,wreck,this.train.cars.length,this.train.width,around))
     this.scene.add(this.emergency.group)
@@ -162,6 +172,7 @@ export class RailWorld {
     this.wrecked?.dispose();this.effects?.dispose();this.emergency?.dispose()
     this.wreck=this.wrecked=this.effects=this.emergency=this.outlook=undefined
     this.after=0
+    this.runDown([])
     this.train.setPower(1,0)
     this.saloonMonitor?.setPower(1)
   }
@@ -500,6 +511,11 @@ export class RailWorld {
         const station=new Station(c,this.kit,s,this.net,this.scene,this.renderer)
         this.stations.set(s.index,station)
       }
+    }
+    const again=this.stale.shift(),old=again===undefined?undefined:this.track.get(again)
+    if(again!==undefined&&old){
+      const b=trackSection(c,this.kit,again*len,(again+1)*len)
+      this.track.set(again,b);this.scene.add(b.group);old.dispose()
     }
     let budget=true
     for(const s of this.stations.values()){

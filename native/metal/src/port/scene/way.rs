@@ -1352,19 +1352,21 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
                 Sweep { shift: Some(x0), ..Sweep::default() },
             );
             interval(a, z, 1.54, &mut |d, _| b.box_(Mat::BASE, d, x0(d) + q, -0.18, 0.44, 0.025, 0.021, 0x413e36), 0.);
-            interval(a, z, 3.2, &mut |d, _| b.box_(Mat::STEEL, d, x0(d) + side * 4., -0.52, 0.07, 2.11, 0.07, 0x767971), 0.);
-            for y in [-0.44, 0.03, 0.48] {
-                let x = side * 4.;
-                b.sweep_with(
-                    Mat::STEEL,
-                    a,
-                    z,
-                    &[P(x, y - 0.019), P(x, y + 0.019), P(x + 0.032, y + 0.019)],
-                    0x888782,
-                    1.,
-                    2.,
-                    Sweep { shift: Some(x0), ..Sweep::default() },
-                );
+            for (a1, z1) in standing(c, side, a, z) {
+                interval(a1, z1, 3.2, &mut |d, _| b.box_(Mat::STEEL, d, x0(d) + side * FENCE, -0.52, 0.07, 2.11, 0.07, 0x767971), 0.);
+                for y in [-0.44, 0.03, 0.48] {
+                    let x = side * FENCE;
+                    b.sweep_with(
+                        Mat::STEEL,
+                        a1,
+                        z1,
+                        &[P(x, y - 0.019), P(x, y + 0.019), P(x + 0.032, y + 0.019)],
+                        0x888782,
+                        1.,
+                        2.,
+                        Sweep { shift: Some(x0), ..Sweep::default() },
+                    );
+                }
             }
             return;
         }
@@ -1565,6 +1567,32 @@ struct Streets(RwLock<Option<OnStreet>>);
 /// is asked from the threads that build sections.
 pub fn set_streets(c: &Course, streets: OnStreet) {
     *c.memo.get(Streets::default).0.write().unwrap() = Some(streets);
+}
+/// Metres from the outermost track to the low fence beside it.
+pub const FENCE: f64 = 4.;
+/// A stretch of the fence on one side that a derailed train has run down.
+#[derive(Clone, Copy, Debug)]
+pub struct Gap {
+    pub side: f64,
+    pub a: f64,
+    pub z: f64,
+}
+#[derive(Default)]
+struct Gaps(RwLock<Vec<Gap>>);
+/// For the sections built from now on.
+pub fn flatten(c: &Course, list: Vec<Gap>) {
+    *c.memo.get(Gaps::default).0.write().unwrap() = list;
+}
+/// What still stands between `a` and `z`.
+fn standing(c: &Course, side: f64, a: f64, z: f64) -> Vec<(f64, f64)> {
+    let mut out = vec![(a, z)];
+    for g in c.memo.get(Gaps::default).0.read().unwrap().iter().filter(|g| g.side == side) {
+        let left = |(p, q): (f64, f64)| {
+            if g.a >= q || g.z <= p { vec![(p, q)] } else { [(p, g.a), (g.z, q)].into_iter().filter(|(u, v)| v - u > 0.01).collect() }
+        };
+        out = out.into_iter().flat_map(left).collect();
+    }
+    out
 }
 pub fn track_section(c: &Arc<Course>, kit: &Arc<Surfaces>, a: f64, z: f64) -> TrackSection {
     track_beside(c, kit, a, z, c.memo.get(Streets::default).0.read().unwrap().clone())
@@ -2362,6 +2390,11 @@ mod tests {
                 },
             );
             cells.extend(list.iter().filter(|k| whole || **k % 2. == 0.).map(|k| build(*k)));
+            for k in list.iter().filter(|k| whole || **k % 3. == 0.) {
+                flatten(&c, [-1., 1.].map(|side| Gap { side, a: k * 60. + if side > 0. { 13.3 } else { -5. }, z: k * 60. + 31.7 }).to_vec());
+                cells.push(build(*k));
+            }
+            flatten(&c, vec![]);
             let b = Batch::new(&c, &kit, "");
             gate_of_tunnel(&b, c.length / 2.);
             Value::object([("probe", probe.into()), ("cells", cells.into()), ("gate", seal(model(&b.finish(), &kit)))])

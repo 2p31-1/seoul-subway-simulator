@@ -1,6 +1,6 @@
 import {Quaternion,Vector3} from 'three'
 import type {Course} from '../course.ts'
-import type {Pose,Surroundings,Wreck} from './derailment.ts'
+import {embankment,type Pose,type Surroundings,type Wreck} from './derailment.ts'
 import {clamp,mix,smoothstep} from '../lines.ts'
 
 /** Cameras outside the train during and after a derailment. */
@@ -104,10 +104,11 @@ export function sceneAngle(c:Course,wreck:Wreck,start:number,side:-1|1,car:numbe
   const ahead=cars.map(p=>new Vector3(0,0,1).applyQuaternion(p.rotation))
   let at=start+c.halfTrain
   for(let k=0;k<6;k++){const q=c.frame(at);at+=(place.x-q.x)*q.dx+(place.z-q.z)*q.dz}
-  const line=c.frame(at)
-  /** Behind the viaduct or a pier of it, or behind a car: half its length and
-   * width from the middle. */
-  const hidden=(x:number,y:number,z:number)=>!wreck.closed&&y<line.y+.4&&Math.abs((x-line.x)*line.dz-(z-line.z)*line.dx)<4.6||cars.some(({position:p},i)=>{
+  const line=c.frame(at),bank=wreck.closed?undefined:embankment(c,at)
+  const leaves=(x:number,z:number)=>!!around.woods&&[-4,4].some(u=>around.woods!(x+u,z)||around.woods!(x,z+u))
+  /** Behind the viaduct or a pier of it, in the bank below the tracks or the
+   * bed of others, or behind a car: half its length and width from the middle. */
+  const hidden=(x:number,y:number,z:number)=>!wreck.closed&&y<line.y+.4&&Math.abs((x-line.x)*line.dz-(z-line.z)*line.dx)<4.6||!!bank&&y<bank(x,y,z)||!wreck.closed&&y<line.y-.2&&!!around.yard?.(x,z)||cars.some(({position:p},i)=>{
     const a=ahead[i],dx=x-p.x,dz=z-p.z
     return y<p.y+4.2&&Math.abs(dx*a.x+dz*a.z)<c.lengthOfCar/2&&Math.abs(dx*a.z-dz*a.x)<2
   })
@@ -131,6 +132,7 @@ export function sceneAngle(c:Course,wreck:Wreck,start:number,side:-1|1,car:numbe
       if(around.roof(x,z)>y)score-=1.2*weight
       if(around.ground(x,z)>y)score-=.8*weight
       if(to!==pose.position&&hidden(x,y,z))score-=.6
+      if(to!==pose.position&&y<around.ground(x,z)+10&&leaves(x,z))score-=.3
     }
     if(score>best){best=score;out=angle}
   }

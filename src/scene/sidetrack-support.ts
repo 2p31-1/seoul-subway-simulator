@@ -12,14 +12,14 @@ const key=(x:number,z:number)=>x+','+z
 
 // Check mapped neighbours as well as the player's clearance. The owner
 // of an 18 m section is at most 9.1 m from either end, even across tiles.
-export function sidetrackMastClear(yards:Yards,x:number,z:number){
+export function sidetrackMastClear(yards:Yards,x:number,z:number,room=1.8){
   for(let i=Math.floor((x-11)/250);i<=Math.floor((x+11)/250);i++)
     for(let j=Math.floor((z-11)/250);j<=Math.floor((z+11)/250);j++){
       for(const [a,b,u,v] of yards[key(i,j)]??[]){
         if(Math.abs(x-(a+u)/2)>11||Math.abs(z-(b+v)/2)>11)continue
         const dx=u-a,dz=v-b
         const t=Math.max(0,Math.min(1,((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz||1)))
-        if((x-a-dx*t)**2+(z-b-dz*t)**2<1.8**2)return false
+        if((x-a-dx*t)**2+(z-b-dz*t)**2<room**2)return false
       }
     }
   return true
