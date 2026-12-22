@@ -85,7 +85,7 @@ for(const dir of [-1,1]){
     assert.equal(belowConcourse(st),false)
     const up=exits.filter(e=>e.endY>e.y),down=exits.filter(e=>e.endY<e.y)
     assert.equal(up.length,1)
-    // Open stairs of line 7 end at the ceiling, without a ticket hall.
+    // One way up to the ticket hall.
     assert.equal(up[0].steps,35)
     // One platform also has stairs that lead down beside its wall.
     assert.equal(down.length,dir>0?1:0)

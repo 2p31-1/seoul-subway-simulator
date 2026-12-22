@@ -64,7 +64,7 @@ export function neunggok(s:Site,labels:Labels){
   s.box('rubber',-3,front+.1,2.9,12,.14,4.2,0x2c3437)
   for(const u of [-7,1])s.box('base',u,front+.4,2.9,.7,.7,4.4,0xc77f45)
   s.box('paint',-3,front+.5,4.5,11,.16,.6,blue)
-  if(labels.exterior)s.sign(labels.exterior,-1.1,front+1.2,15.2,8,1.6)
+  if(labels.exterior)s.sign(labels.exterior,-1.1,front+1.2,15.3,12,2.4)
 }
 
 /** Goksan: a stone block with a green glass upper floor and a round corner. */
@@ -92,7 +92,7 @@ export function goksan(s:Site,labels:Labels){
   for(let i=0;i<3;i++)s.rod([-3+1.7*i,front+6,0],[-3+1.7*i,front+6,9.4],.07,0xdadcdb)
   s.box('base',-1.3,front+6,.2,5.4,1.2,.5,0xb5b2a9)
   for(const u of [-7,-3.4,.2])s.box('steel',u,front-.6,12.6,.08,.08,1.6,0x7e8486)
-  if(labels.exterior)s.sign(labels.exterior,-3.4,front-.4,13.2,8.4,1.68)
+  if(labels.exterior)s.sign(labels.exterior,-3.4,front-.4,13.6,12,2.4)
 }
 
 /** Baengma: a long, slightly bowed white front between green glass towers. */
@@ -121,7 +121,7 @@ export function baengma(s:Site,labels:Labels){
   s.box('paint',1,bow(0)+4.04,3.9,7,.08,.5,blue)
   for(let i=0;i<5;i++)s.box('base',1,bow(0)+5+.5*i,.32-.1*i,64,.5,.2,i%2?0xa86a52:0xb5785f)
   for(const u of [-5,-1.6,1.6,5])s.box('steel',1.5+u,bow(0)-.4,13.4,.09,.09,1.4,0x7e8486)
-  if(labels.exterior)s.sign(labels.exterior,1.5,bow(0)-.2,14.4,10.4,2.08)
+  if(labels.exterior)s.sign(labels.exterior,1.5,bow(0)-.2,15,15.6,3.12)
 }
 
 /** Pungsan: an oval glass hall under a long bronze canopy that lifts at one
@@ -156,7 +156,7 @@ export function pungsan(s:Site,labels:Labels){
   s.box('paint',2,14.9,5.7,7,.12,.6,blue)
   doors(s,2,7.2,8,3,6)
   for(let i=0;i<3;i++)s.rod([-10+2.6*i,20,0],[-10+2.6*i,20,9.6],.06,0xdadcdb)
-  if(labels.exterior)s.sign(labels.exterior,22,15.3,12.6,7.6,1.52)
+  if(labels.exterior)s.sign(labels.exterior,22,15.3,12.9,11,2.2)
 }
 
 /** Ilsan: white wings on either side of a tall porch at the head of steps. */
@@ -189,7 +189,7 @@ export function ilsan(s:Site,labels:Labels){
   s.box('base',-10,front+9,.7,10,4,2.2,0xa69c8c)
   for(let i=0;i<3;i++)s.rod([17+1.4*i,front+10,0],[17+1.4*i,front+10,10],.06,0xdadcdb)
   for(const u of [-5,-1,3])s.box('steel',u,front-.6,16.3,.08,.08,1.2,0x7e8486)
-  if(labels.exterior)s.sign(labels.exterior,-1,front-.4,17.2,8.4,1.68)
+  if(labels.exterior)s.sign(labels.exterior,-1,front-.4,17.7,13,2.6)
 }
 
 /** Munsan: four white storeys and a corner tower under a dark red ring. */
@@ -216,5 +216,5 @@ export function munsan(s:Site,labels:Labels){
   drum(s,cu,cv,3.4,-Math.PI,Math.PI,20,22.4,18,k=>k%2?0x4c2422:0x6e2a28)
   s.box('rubber',-4,front+.1,1.7,7,.12,3.4,0x2f3d3f)
   s.box('paint',-4,front+.7,3.7,8,1.2,.5,blue)
-  if(labels.exterior)s.sign(labels.exterior,-5,front+.3,17.4,7.6,1.52)
+  if(labels.exterior)s.sign(labels.exterior,-5,front+.3,17.4,11,2.2)
 }

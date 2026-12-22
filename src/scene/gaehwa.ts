@@ -4,6 +4,7 @@ import * as T from 'three'
 import type {Course,Platform} from '../course.ts'
 import {Batch,HALF,PI,random} from './geometry.ts'
 import {tree} from './seoul-facades.ts'
+import {pine} from './pine.ts'
 import {stationSurvey} from './station-survey.ts'
 import type {signs} from './signs.ts'
 import {ballast} from './ballast.ts'
@@ -639,8 +640,8 @@ function landscape(b:Batch,st:Platform){
     // away from the depot (NRUz2h4sTOs 00:00 to 00:54).
     for(const [q,a,z] of [[-35,-18,540],[-23.6,20,540]]){
       for(let t=a;t<z;t+=2.9+rng()*2.3){
-        const p=point(t,q+rng()*1.3,-.66),height=5.4+rng()*4.7
-        tree(b,p.x,p.y,p.z,height,rng,height*(.5+rng()*.16))
+        const p=point(t,q+rng()*1.3,-.66)
+        pine(b,p.x,p.y,p.z,5.4+rng()*4.7,rng)
       }
     }
     // Clipped shrubs in front of the maintenance hall.

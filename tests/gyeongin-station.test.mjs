@@ -26,7 +26,8 @@ const close=(a,b)=>assert.ok(Math.abs(a-b)<.0001,`${a} vs ${b}`)
 function checkStation(c,st,express){
   // Defer canvas creation but run the same station geometry jobs as the game.
   const station=new Station(c,{has:()=>true},st,{},null,{})
-  let bases=0,sliding=0,rails=0
+  const bases=[]
+  let sliding=0,rails=0
   for(const b of [station.batch,station.slideA,station.slideB,station.steps]){
     b.box=(key,d,x,y,w,h)=>{
       if(key==='glass'&&b===station.slideA&&h>2){
@@ -36,9 +37,11 @@ function checkStation(c,st,express){
       }
     }
     b.face=b.pole=()=>{}
-    b.sweep=(key,a,z,p)=>{
+    b.sweep=(key,a,z,p,color,repeat,bend,start)=>{
       if(key==='ballast'){
-        bases++
+        // Every piece is drawn from its own left side.
+        const xs=p.map(([x])=>x+start((a+z)/2))
+        bases.push([a,z,Math.min(...xs),Math.max(...xs)])
         assert.ok(Math.max(...p.map(([,y])=>y))<-.42)
       }
     }
@@ -46,7 +49,18 @@ function checkStation(c,st,express){
   station.batch.pole=(key,d,x,y,r,h)=>{if(key==='rubber'&&h===.392)rails++}
   station.platform()
   station.platformDoors()
-  assert.equal(bases,st.stop.code==='144'?0:1)
+  if(st.stop.code==='144')assert.equal(bases.length,0)
+  else {
+    // The bed is laid in pieces around the openings over the stairs: they run
+    // from end to end, never overlap and leave only the openings out.
+    const [a,z,l,r]=[0,1,2,3].map(i=>Math[i%2?'max':'min'](...bases.map(b=>b[i])))
+    close(a,st.d-st.half)
+    close(z,st.d+st.half)
+    bases.forEach(([a,z,l,r],i)=>bases.slice(i+1).forEach(([u,v,m,s])=>
+      assert.ok(Math.min(z,v)-Math.max(a,u)<1e-6||Math.min(r,s)-Math.max(l,m)<1e-6)))
+    const laid=bases.reduce((n,[a,z,l,r])=>n+(z-a)*(r-l),0),whole=(z-a)*(r-l)
+    assert.ok(laid<=whole+1e-6&&laid>whole*.95,`${laid} of ${whole}`)
+  }
   assert.equal(station.aprons.length,2)
   assert.equal(sliding,express||st.side===1?40:0)
   assert.equal(rails>0,!express)

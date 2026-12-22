@@ -6,6 +6,7 @@ import {gyeonguiBank,gyeonguiMargin,outerRail} from './gyeongui.ts'
 import {weatherAbsorber} from './concrete-weathering.ts'
 import {canvasMap} from './materials.ts'
 import {scrubLeg} from '../seoul/noise-w5.ts'
+import {hapjeongHood} from './hapjeong-hood.ts'
 import type {Course} from '../course.ts'
 import type {SeoulLand} from './seoul-land.ts'
 
@@ -91,7 +92,7 @@ const walls:Record<string,Run[]>={
 
 export const routeBarriers=(c:Course)=>noiseRuns(c,walls)
 // Fences on a kerb below the ballast top, open to what grows behind them.
-export const openFence=/^(lowFence|bars|ivyFence)$/
+export const openFence=/^(lowFence|bars|ivyFence|ivyBank|twinRail|whiteRail)$/
 export function barriers(c:Course,a:number,z:number){
   return routeBarriers(c).filter(r=>r.first<z&&r.last>a)
     .map(r=>({...r,a:Math.max(a,r.first),z:Math.min(z,r.last)}))
@@ -108,11 +109,15 @@ export function dangsanWall(b:Batch,a:number,z:number,side:number,axis:(d:number
   const start=centre(c,stop)+c.dir*stop.half
   const panel=(d:number)=>(d-start)*c.dir/5
   const first=panel(c.dir>0?a:z),last=panel(c.dir>0?z:a)
+  const hood=hapjeongHood(c)
   let covered=0
   for(let i=Math.max(0,Math.floor(first));i<last&&i<dangsan.length-1;i++){
     const [top,bend,tie]=dangsan[i],[end,lean]=dangsan[i+1]
     if(!top||!end)continue
     const lo=Math.max(first,i),hi=Math.min(last,i+1)
+    // The tall faces at the north end belong to the hood over both tracks.
+    const at=start+5*c.dir*(lo+hi)/2
+    if(hood&&at>hood.a&&at<hood.z){covered+=hi-lo;continue}
     const point=(u:number,t:number,x=0)=>{
       const d=start+5*c.dir*u,f=u-i
       const inset=(bend+(lean-bend)*f)*Math.max(0,5*t-4)**2
@@ -163,7 +168,7 @@ function acousticPanel(b:Batch){
 
 // Creeper over the screens beside the Gyeongwon Line: overlapping leaves in
 // a few greens, darker where the layer is thin.
-function creeper(b:Batch){
+export function creeper(b:Batch){
   if(b.kit.has('creeper'))return
   const map=b.kit.keep(canvasMap(512,512,(c,w,h)=>{
     c.fillStyle='#222e16';c.fillRect(0,0,w,h)
@@ -197,7 +202,10 @@ export function barrier(b:Batch,run:ReturnType<typeof barriers>[number],side:num
   const at=(run.first+run.last)/2
   const mounted=cutting||(style==='topMesh'||style==='frost')&&b.course.surfaceLevel(at)>b.course.frame(at).y
   const sill=style==='topMesh'?2.24:foot
-  const offset=mounted?2.83:setback
+  // Between Gwangun University and Sangbong the screens hide the low wall
+  // of the cutting, so they stand on its inner face.
+  const faced=b.course.line?.code==='KfG'&&!mounted&&b.course.surfaceLevel(at)>b.course.frame(at).y-.8
+  const offset=mounted?2.83:faced?2.42:setback
   const x=place?.x??((d:number)=>side*(Math.max(side*axis(d),outerRail(b.course,d,side))+offset))
   const lift=place?.lift??((d:number)=>mounted?Math.max(0,b.course.surfaceLevel(d)-b.course.frame(d).y+.86-sill):0)
   const height=mounted||place?(d:number,_:number,y:number)=>y+lift(d):undefined

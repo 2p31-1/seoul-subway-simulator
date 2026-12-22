@@ -1,3 +1,4 @@
+import type {Color} from 'three'
 import type {Batch} from '../geometry.ts'
 
 // Ticket halls of the Byeollae extension of Line 8 (2024) have one large
@@ -32,9 +33,9 @@ export function crownCeiling(o:Oval,a:number,z:number,left:number,right:number,e
     emit(o.d+u*o.rd,o.d+v*o.rd,left,o.x-w);emit(o.d+u*o.rd,o.d+v*o.rd,o.x+w,right)
   }
 }
-export function hallCrown(b:Batch,kind:Crown,o:Oval,h:number,color:number,panel:number,clear:(d:number)=>boolean){
+export function hallCrown(b:Batch,kind:Crown,o:Oval,h:number,color:number,panel:Color,clear:(d:number)=>boolean){
   const at=(d:number,x:number,up:number)=>b.coord(d,x,h+up)
-  const ring=(key:string,k0:number,h0:number,k1:number,h1:number,c:number,flip=false)=>{
+  const ring=(key:string,k0:number,h0:number,k1:number,h1:number,c:number|Color,flip=false)=>{
     const p=rim(o,k0),q=rim(o,k1)
     for(let i=0;i<parts;i++){
       const s=[at(...p[i],h0),at(...p[i+1],h0),at(...q[i+1],h1),at(...q[i],h1)] as const

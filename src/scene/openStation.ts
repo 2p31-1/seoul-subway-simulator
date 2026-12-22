@@ -68,7 +68,7 @@ import {sinchonCeiling,sinchonHall,sinchonStation} from './stations/sinchon.ts'
 import {canopies,canopyWires,pairOf,stationRoof,vendors,waitingRoom} from './stations/canopies.ts'
 import {undercroft} from './stations/undercroft.ts'
 import {neighbourRoads,bridgeSpan,neighbours} from './stations/neighbour.ts'
-import {hallLook,hallVault,hallWings,type HallLook} from './stations/over-halls.ts'
+import {hallGable,hallLook,hallVault,hallWings,type HallLook} from './stations/over-halls.ts'
 import {pungsan,stoneWalls} from './stations/pungsan.ts'
 import {sangbong,sangbongFence,sangbongJungang,sangbongIsland,sangbongWells} from './stations/sangbong.ts'
 import {uLineBoard,uLineEave,uLineHall,uLineLift,uLineRoof} from './stations/uline.ts'
@@ -136,7 +136,17 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
   const jungang=/^KcS?$/.test(b.course.line.code)&&(['K110','K111','K112','K113','K115','K116'].includes(st.stop.code)||/^K(1(1[89]|2\d|3[0-8])|3(1[789]|2\d|3[0-5]))$/.test(st.stop.code))||
     b.course.line.code==='Ki'&&/^S(0[789]|10)$/.test(st.stop.code)||
     b.course.line.code.startsWith('Kf')&&/^(P1[234]|K1(1[89]|2))/.test(st.stop.code)
+  // These doors divide the glass at waist height (#358, #462, #932, #7997).
+  // Hoegi (#3172) and Gyeongchun Sangbong (#954) have undivided panes, and
+  // Yongsan, Wangsimni, Jungnang and Sangbong show no clear photograph.
+  const split=jungang&&/^K[cf]/.test(b.course.line.code)&&!/^K(110|116|118|119|120)$/.test(st.stop.code)
+  const divide=(k:Batch,d:number,x:number,l:number)=>{
+    k.box('rubber',d,x,f+1.04,.04,.17,l,0x1d2226)
+    k.box('steel',d,x,f+1.04,.062,.062,l,metal)
+  }
   const headerTrim=gtx?0xb36fae:shin?0xd3d5d4:gold?0xd9a035:maglev?0xb3b9be:transfer||jungang?0x76bdae:b.course.line.code==='Ki'&&st.outside&&id==='S11'?0x45bfa0:b.course.line.code==='Ki'&&(!st.outside||id==='S12')?0xa2d532:hongdae?0x43a5a1:b.course.line.code==='Ke'&&st.stop.code==='A06'?0x5cb6dc:charcoal?0x54575c:
+    // Incheon Line 1 has no blue line at the stations of 2009 and 2025.
+    b.course.line.code==='Ka'&&id>'I132'?0x8f8886:b.course.line.code==='Ka'&&id<'I110'?0xb9bdc0:
     airport?['A09','A10','A11'].includes(st.stop.code)?0x3f8fc4:0x9b9fa3:
     st.stop.code==='K245'?0xe6a62d:st.stop.code==='443'?0x52abc8:st.stop.code==='141'?0x1a317b:undefined
   // The Suin section has an orange stripe. Choji keeps the blue of Line 4.
@@ -209,6 +219,12 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
       }else b.box('glass',d,pane,f+1.205,.024,2.02,l-.08,gold?0x3f6f63:gtx||shin||bundang?0x66747a:maker?.glass??0x95abb0)
       for(const h of [f+.201,top-.044])b.box('rubber',d,pane,h,.063,.046,l-.08,0x222528)
       for(const dir of [-1,1])b.box('rubber',d+dir*(l*.5-.055),pane,f+1.196,.061,1.955,.032,0x222628)
+      if(split){
+        divide(b,d,pane,l-.08)
+        // Emergency panes carry a red push bar under the rail.
+        if(j===0&&l>.7)b.box('paint',d,pane,f+.9,.05,.075,l-.14,0xa8383a)
+        continue
+      }
       b.box('paint',d,pane,f+1.02,.031,kh?.041:kk?.085:nine?.068:red?.085:.041,l-.11,kh&&!bundang?0xc03526:kk?0xb23238:airport||nine?0xb5463e:gtx?0x8e2f42:shin?0xb3282f:bundang?0xa9adb0:red?0x9c4543:uline?0xa93a34:maker?.bar??0x9ebec3)
       if(labels.cityGlass&&l>.95&&j===0){
         for(const k of [-1,1])b.face(labels.cityGlass.name,d,pane+k*.023,f+1.5,.77,.294,k*HALF)
@@ -254,6 +270,11 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
         // A dark strip at waist height and a rounded notice above it.
         leaf.box('paint',mid,px,f+1.1,.033,.085,span-.106,0x3c4f57)
         leaf.face(labels.caution,mid,px+s*.018,f+1.38,.62,.155,s*HALF)
+      }else if(split){
+        // A black strip with the door number over the rail, a yellow warning at the foot.
+        divide(leaf,mid,px,span-.09)
+        leaf.box('rubber',mid,px,f+1.16,.034,.1,span-.106,0x24272b)
+        leaf.box('paint',mid,px,f+.27,.036,.13,span-.13,0xe9b51f)
       }else if(nine){
         for(const k of [-1,0,1])leaf.box('paint',mid+k*.085,px,f+.92,.034,.058,.058,0xdfe2e3)
       }else{
@@ -850,8 +871,8 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
       // U Line stations are named on the columns and door heads only.
       if(i%3===0&&!uline){
         // Korail hangs its boards from the canopy. Seoul Station stands them by the fence.
-        const hung=b.course.line.code==='K4'?labels.plaque:undefined,wide=hung?.width??3.38,high=hung?.height??.704
-        const suspended=gyeonggang||!!hung||labels.korail&&(!fence||/^K[cf]/.test(b.course.line.code)&&st.stop.code!=='P313')
+        const hung=/^K[4cf]$/.test(b.course.line.code)?labels.plaque:undefined,wide=hung?.width??3.38,high=hung?.height??.704
+        const suspended=gyeonggang||!!hung&&st.stop.code!=='P313'||labels.korail&&(!fence||/^K[cf]/.test(b.course.line.code)&&st.stop.code!=='P313')
         const x=suspended&&fence?center+fence*(w*.5-.91):fence?center+fence*(w*.5-.26):center
         const y=suspended?Math.min(h-.85,f+2.68):f+1.64
         const bar=suspended?h:f
@@ -1065,6 +1086,8 @@ export function stairs(b:Batch,st:Platform,x:number,f:number,labels:Signs,hub:bo
   const climb=gwanggyo||arexSurface(b.course,st)&&b.course.dir<0?-1:1
   const base=(gwanggyo?d:st.d)-climb*7.8,top=hub?8.2:7.62,w=2.14
   const n=Math.ceil((top-f)/.163),pitch=14.4/n
+  // Goksan has a pair of escalators instead (5774).
+  if(/^KcS?$/.test(b.course.line.code)&&st.stop.code==='K323')return escalators(b,x,f,labels,roof,base,top,climb)
   for(let j=0;j<n;j++){
     const d=base+climb*j*pitch,h=(j+1)*(top-f)/n
     b.box('cement',d,x,f+h/2,w,h,pitch+.006,0x959491)
@@ -1085,13 +1108,45 @@ export function stairs(b:Batch,st:Platform,x:number,f:number,labels:Signs,hub:bo
   b.box('bumps',base-climb*1.1,x,f+.011,w,.024,.33)
 }
 
+/** Two escalators side by side, black balustrades and rubber rails. */
+function escalators(b:Batch,x:number,f:number,labels:Signs,roof:number,base:number,top:number,climb:number){
+  const run=14.4,n=Math.ceil((top-f)/.2),pitch=run/n,at=(t:number)=>base+climb*t
+  for(const k of [-1,1]){
+    const q=x+k*.55
+    for(let j=0;j<n;j++){
+      const h=(j+1)*(top-f)/n
+      b.box('steel',at(j*pitch),q,f+h-.09,.78,.18,pitch+.006,0x33373a)
+      b.box('steel',at(j*pitch)-climb*pitch*.46,q,f+h+.002,.78,.012,.03,0x9b9f9f)
+    }
+    b.box('steel',at(-.75),q,f+.012,.8,.024,1.3,0x8f9494)
+  }
+  for(const u of [-1.02,0,1.02]){
+    const wide=u?.1:.2
+    b.rod('cement',b.coord(at(0),x+u,f-.1),b.coord(at(run),x+u,top-.1),.32,0x6f7274,.36)
+    b.quad('rubber',b.coord(at(-.6),x+u,f+.1),b.coord(at(run),x+u,top+.1),b.coord(at(run),x+u,top+.86),b.coord(at(-.6),x+u,f+.86),0x2c3135)
+    b.quad('rubber',b.coord(at(run),x+u,top+.1),b.coord(at(-.6),x+u,f+.1),b.coord(at(-.6),x+u,f+.86),b.coord(at(run),x+u,top+.86),0x2c3135)
+    b.rod('rubber',b.coord(at(-1),x+u,f+.88),b.coord(at(run),x+u,top+.9),.045,0x141618,wide*.6)
+    b.box('steel',at(-.75),x+u,f+.42,wide,.84,.62,0x8d9292)
+  }
+  // A slim post with a push plate guards each side of the foot.
+  for(const o of [-1,1]){
+    b.box('chrome',at(-1.75),x+o*1.12,f+.5,.14,1,.12,0xc6c9c9)
+    b.box('steel',at(-2.1),x+o*.8,(roof+f+2.41)/2,.048,roof-f-2.41,.048,0x899393)
+  }
+  b.box('base',at(-2.1),x,f+2.41,2.35,.601,.174,0x162434)
+  b.face(labels.exit,at(-2.2),x,f+2.41,2.29,.55,climb===1?0:PI)
+  b.box('bumps',at(-2.35),x,f+.011,1.9,.024,.6)
+}
+
 export function overpass(b:Batch,d:number,left:number,right:number,fascia:number,inset:boolean,look?:HallLook){
   const x=(left+right)/2,span=right-left+(inset?0:2.6)
   if(look?.vault)hallVault(b,d,x,span+.6,look.vault)
+  const gable=look?.gable
+  if(look&&gable)hallGable(b,d,x,{...look,gable})
   b.box('cement',d,x,7.04,span,1.16,14.2,0x8b8984)
   b.box('base',d,x,9.69,span-.44,4.33,13.62,look?.wall??0x9c9fa1)
   b.box('paint',d,x,11.93,span+.64,.36,14.85,look?.trim??fascia)
-  for(const q of look?.vault?[]:[-.36,.36]){
+  for(const q of look?.vault||gable?[]:[-.36,.36]){
     const vent=x+q*span
     b.box('base',d,vent,12.72,2.52,1.24,4.67,0xbec0bb)
     for(let j=0;j<5;j++)b.box('steel',d,vent,12.34+j*.172,2.17,.113,4.77,0x626c70)
@@ -1102,7 +1157,7 @@ export function overpass(b:Batch,d:number,left:number,right:number,fascia:number
   }
   for(const s of [-1,1]){
     const end=d+s*6.85
-    b.box('steel',end,x,9.54,span-.65,2.5,.09,look?.glass??0x436072)
+    b.box('steel',end,x,9.54,span-.65,2.5,.09,(gable?look?.wall:look?.glass)??0x436072)
     b.box('paint',end,x,8.45,span-.43,.19,.2,0xc6c7c3)
     b.box('steel',end,x,10.13,span-.65,.066,.17,0xa7abab)
     const n=Math.floor(span/1.52)

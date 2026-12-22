@@ -801,7 +801,7 @@ const uiBoard=(stop:Stop):Panel=>({width:2.44,height:1.3,px:1200,py:640,edge:0x5
 // Physical dimensions are estimated from wall tiles and neighbouring
 // fittings. Panels without a steel edge use the canvas silhouette.
 export function stationPlaque(line:Line,st:Platform):Panel|undefined{
-  if(st.outside&&line.code==='K4')return linePlaque(line,st)
+  if(st.outside&&/^K[4cf]$/.test(line.code)&&st.stop.code!=='K114')return linePlaque(line,st)
   if(line.code==='Km')return goldline(st.stop)
   if(line.code==='K7'&&st.stop.code==='710')return {width:1.34,height:1.12,px:960,py:800,paint:dobongsan}
   if(line.code==='K7'&&st.stop.code==='709')return wing(line.code,st)

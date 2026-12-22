@@ -1,5 +1,6 @@
 import {stoneCore,stoneCoreAt} from './stations/stone-core.ts'
 import {idleEdge,idleOuter,middlePair} from './stations/idle-edge.ts'
+import {loopRail as chainedRail,railedLoop} from './stations/loop-rail.ts'
 import {forestBay,platformDetails,type PlatformDetails} from './platform-details.ts'
 import {stationSurvey,type Survey} from './station-survey.ts'
 import {stairSides} from './stations/stair-sides.ts'
@@ -14,7 +15,7 @@ import {stairWalls} from './stations/stair-walls.ts'
 import {hallAt,hallFloor,wideHall} from './stations/wide-hall.ts'
 import {pitAt,transferOpening,transferStairs,type Pit} from './stations/transfer-stairs.ts'
 import {elevated,finish,lineTwoLook,repeats,stairAxis} from './stations/line2-finish.ts'
-import {agedYellow,edgeCeiling,formBetween,formCeiling,formDado,formFloor,formOuter,formPiers,formSpine,escalator,formStep,liftWidth,wallRuns,platformForm,type Form} from './stations/platform-form.ts'
+import {agedYellow,edgeCeiling,formBetween,formCeiling,formDado,formFloor,formOuter,formPiers,formSpine,escalator,flightSides,formStep,liftWidth,wallRuns,platformForm,type Form} from './stations/platform-form.ts'
 import {daebangAprons} from './daebang-platforms.ts'
 import {splitAprons,splitSide} from './split-side.ts'
 import {fourAprons} from './wide-yards.ts'
@@ -22,14 +23,17 @@ import {loopRail,passingRail} from './stations/gyeongin.ts'
 import {passingRails} from './stations/platform-backs.ts'
 import {jongnoPosts} from './stations/jongno-posts.ts'
 import {uLineHall,uLineMarks,uLineSeats} from './stations/uline.ts'
+import {atriumStairs,planAtrium,uiAtrium} from './stations/ui-atrium.ts'
+import {uiGates,uiOpening} from './stations/ui-gates.ts'
 import {uiBench,uiFascia,uiHydrant,uiLamps,uiMarks,uiStairs} from './stations/ui.ts'
 import {nineConcourse,nineFinish,nineStation} from './nine-station.ts'
-import {fitStation,fitting,type Fit} from './stations/fitout.ts'
-import {incheon1Interior,incheon1Underground} from './stations/incheon1-underground.ts'
+import {fitHall,fitStation,fitting,type Fit} from './stations/fitout.ts'
+import {block} from './stations/incheon1-islands.ts'
+import {incheon1Bank,incheon1Interior,incheon1Underground} from './stations/incheon1-underground.ts'
 import {shutScreens} from './stations/incheon1-islands.ts'
-import {incheon2Interior,incheon2Underground} from './stations/incheon2-underground.ts'
+import {aisle,bankFlight,incheon2Hall,incheon2Interior,incheon2Underground} from './stations/incheon2-underground.ts'
 import {barEdge,barFence} from './stations/seohae.ts'
-import {seohaeInterior,seohaeUnderground} from './stations/seohae-underground.ts'
+import {seohaeBank,seohaeInterior,seohaeUnderground} from './stations/seohae-underground.ts'
 import {gayangStation,gayangAprons,gayangDoors,updateGayang} from './gayang.ts'
 import {gimpoTransfer} from './gimpo-transfer.ts'
 import {incheonTerminal} from './incheon-terminal.ts'
@@ -58,7 +62,7 @@ import {vendors} from './stations/canopies.ts'
 import {expressFence,gyeonginAprons,gyeonginBed} from './gyeongin-station.ts'
 import {sindorimAprons} from './sindorim.ts'
 import {yongsanAprons} from './han.ts'
-import {buildHall,buildShaft,buried,flight,planHall,type Dress,type Hall} from './concourse.ts'
+import {buildHall,buildShaft,buried,flight,hallHoles,hallRise,keepHall,planHall,type Dress,type Hall} from './concourse.ts'
 
 const themes:Record<string,[number,number,number,number]>={
  // tile, trim, lower dado, ceiling
@@ -251,14 +255,25 @@ export class Station {
     }
     if(this.loop){this.wall=this.loop.wall;this.farWall=this.loop.farWall}
     if(this.finish&&!this.outdoor&&!this.stacked&&!this.nine&&!this.gayang&&!this.customAprons&&!this.gangnam&&!this.fit&&!this.loop&&!this.mixed&&c.line.code!=='Kl'&&
-      (!st.siding||st.siding==='through')&&st.half>28&&!konkuk(c,st)&&!['709','142','728'].includes(st.stop.code)){
-      const {floor,y,wall,farWall,stairAxis:low,stairWidth:width}=this
-      // On Lines 7 and 8 the opening takes in the escalators and starts at
-      // the wall. Only the stairs of the near platform are modelled there.
-      const [axis,span]=this.stairWell,near=Math.max(axis-span/2,wall+.115),far=axis+span/2
-      this.hall=planHall(st,floor,y,wall,farWall,this.openStairs?[flight(st.d-9.5,(near+far)/2,far-near,y-floor)]:
-        (st.side>0?[low]:[low,wall+farWall-low]).map(x=>flight(st.d-9.5,x,width,y-floor)))
+      (!st.siding||st.siding==='through')&&(st.half>28||c.line.code==='Kb'&&this.fitted&&incheon2Hall(st))&&!konkuk(c,st)&&!['709','142','728'].includes(st.stop.code)){
+      // The opening takes in the escalators beside the stairs.
+      const {floor,y,wall,farWall,stairWell:[low,width]}=this
+      if(this.fitted){
+        // The hall takes the bank of stairs which climbs along the track.
+        const bank=st.d+(c.line.code==='Ka'?incheon1Bank:c.line.code==='Ki'?seohaeBank:0),mid=(wall+farWall)/2
+        const near=(wall-st.edge-aisle)/2,wide=st.side>0?block:-st.edge-aisle-wall
+        const stairs=(st.side>0?[mid]:[near,wall+farWall-near]).map(x=>bankFlight(bank,x,wide))
+        this.hall=planHall(st,floor,y,wall,farWall,stairs.map(s=>s.flight),stairs[0])
+      }else this.hall=planHall(st,floor,y,wall,farWall,(st.side>0?[low]:[low,wall+farWall-low]).map(x=>flight(st.d-9.5,x,width,y-floor)))
+      this.hall.tall=hallRise(c.line.code,st.stop.code)
     }
+    // The other Ui stations with a hall upstairs. At Solbat Park to Hwagye and
+    // Sungshin Women's University the gates stand on the platform's own level.
+    if(this.finish&&c.line.code==='Kl'&&['S110','S119','S121','S122'].includes(st.stop.code)){
+      const {floor,y,wall,farWall}=this
+      this.hall=planHall(st,floor,y,wall,farWall,[wall+1.06,farWall-1.06].map(x=>flight(st.d-9.5,x,2,y-floor)))
+    }
+    if(this.finish&&uiAtrium(c,st))this.hall=keepHall(st,planAtrium(st,this.floor,this.y,this.wall,this.farWall))
     const structure=new PlatformBatch(c,kit,'Station / '+st.stop.name)
     this.batch=structure
     this.slideA=new Batch(c,kit,'Screen doors A');this.slideB=new Batch(c,kit,'Screen doors B')
@@ -309,9 +324,11 @@ export class Station {
     })
     if(st.absent)this.jobs=[]
     this.jobs.push(()=>structure.registerExits(st,this.gap,this.aprons))
-    if(this.hall||this.nine)this.jobs.push(()=>{
+    if(this.hall||this.nine||this.fit)this.jobs.push(()=>{
+      // Some modules only lay out their hall together with the platform.
+      if(!this.hall)return
       const {wall,ceiling,finish}=this.dress(),shaft=this.shaft=new Batch(c,kit,'Stair lining')
-      buildShaft(shaft,this.hall!,wall,finish,ceiling)
+      buildShaft(shaft,this.hall,wall,finish,ceiling)
       this.group.add(shaft.finish().group)
     })
     for(const b of [this.batch,this.slideA,this.slideB,this.steps])
@@ -346,12 +363,17 @@ export class Station {
   private dress():Dress{
     const {details:[near],survey,palette:[tiles,trim,,ceiling],finish}=this
     const common=platformDetails(this.c.line.code,this.st.stop.code,0)
-    // Nearly every hall of Line 9 has broad round columns: photos 30259, 30205 and 28159.
-    if(this.nine)return {finish:nineFinish,wall:0xe6e7e5,line:trim,post:0xe9eae8,floor:0xcfcfca,ceiling:nineFinish.ceiling,
+    // Nearly every hall of Line 9 has broad round columns and no coloured stripe: photos 30259, 30205 and 28159.
+    if(this.nine)return {finish:nineFinish,wall:0xe6e7e5,line:0xd3d3ce,post:0xe9eae8,floor:0xcfcfca,ceiling:nineFinish.ceiling,
       round:!['915','930','931','933'].includes(this.st.stop.code)}
-    return {finish:finish!,wall:near.tile??survey.tile??tiles,line:trim,
+    // White panels and stout round columns in every hall of the Shinbundang
+    // line: photos 41706, 25887, 43757 and 44768.
+    if(this.c.line.code==='Kg'&&this.fit)return {finish:nineFinish,wall:0xe9eae9,line:0xd9dad8,post:0xeeefee,floor:0xc6c4be,ceiling:nineFinish.ceiling,round:true}
+    // The halls of the Incheon, Seohae and Ui lines stand on stout round columns.
+    const stout=this.fitted||this.c.line.code==='Kl'
+    return {finish:stout?{...finish!,radius:.6}:finish!,wall:near.tile??survey.tile??tiles,line:trim,
       post:near.postColor??survey.postColor??tiles,floor:near.floor??survey.floor??0xffffff,
-      ceiling:common.ceiling??survey.ceiling??ceiling,round:near.round??survey.round??finish!.round??false}
+      ceiling:common.ceiling??survey.ceiling??ceiling,round:stout||(near.round??survey.round??finish!.round??false)}
   }
   prepare(immediate=false){
     do{this.jobs.shift()?.()}while(immediate&&this.jobs.length)
@@ -552,7 +574,11 @@ export class Station {
       this.hall=nineConcourse(st,this.aprons,f,y,wall,farWall)
       return nineStation(b,st,this.aprons,this.labels,a,z,f,y,wall,farWall,this.hall)
     }
-    if(this.fit)return fitStation(b,st,this.fit,this.aprons,this.labels,a,z,f,y,wall,farWall)
+    if(this.fit){
+      const hall=fitHall(this.c,st,this.fit,this.aprons,f,y,wall,farWall)
+      if(hall)this.hall=keepHall(st,hall)
+      return fitStation(b,st,this.fit,this.aprons,this.labels,a,z,f,y,wall,farWall,hall)
+    }
     if(this.fitted)return (this.c.line.code==='Ka'?incheon1Interior:this.c.line.code==='Ki'?seohaeInterior:incheon2Interior)(b,st,this.aprons,this.labels,a,z,f,y)
     const ginza=st.stop.code==='G09',kyobashi=st.stop.code==='G10'
     if(this.form&&(side<0||this.mixed)&&!this.stacked){
@@ -564,6 +590,13 @@ export class Station {
     // The wall of a station can step forward past the stairs.
     const second=secondPhase(this.c.line.code,st.stop.code)
     const runs=[...wallRuns(this.form,a,z,st.d,wall,1,this.c.dir),...wallRuns(this.form,a,z,st.d,farWall,-1,this.c.dir)]
+    for(const sign of [1,-1]){
+      const open=uiOpening(this.c,st,sign)
+      if(!open)continue
+      const [x]=runs.splice(sign>0?0:runs.length-1,1)[0]
+      runs.push([x,sign,a,open[0]],[x,sign,open[1],z])
+      uiGates(b,open,x,sign,f,y,this.dress(),this.labels)
+    }
     for(const [x,sign,a,z] of runs){
       const {detail,pattern,kind:wallKind}=this.wallLook(sign)
       const wallMat=wallKind?`wall-${wallKind}` as const:this.wallFinish()
@@ -636,7 +669,10 @@ export class Station {
       for(let d=st.d-Math.floor((st.half-3)/4.7)*4.7;d<z-2.06;d+=4.7,index++){
         if(d<a)continue
         // The flight and the way out panel take this stretch of the near wall.
-        if(this.c.line.code==='Kl'&&sign>0&&side<0&&d>st.d-13.5&&d<st.d-2)continue
+        if(this.c.line.code==='Kl'&&(sign>0||this.hall)&&side<0&&d>st.d-13.5&&d<st.d-2)continue
+        if(this.hall?.open!==undefined&&d>st.d-22&&d<st.d-2)continue
+        const gates=uiOpening(this.c,st,sign)
+        if(gates&&d>gates[0]-2.2&&d<gates[1]+2.2)continue
         const slot=Math.round((d-st.d)/4.7)*this.c.dir
         const isLabel=detail.forest?slot%4===0:Math.abs(d-st.d)<1||index%3===1
         if(ginza){
@@ -892,7 +928,11 @@ export class Station {
       if(this.c.line.code!=='Kd'||st.stop.code!=='K267'){
         if(idleOuter(this.c.line.code,st))for(const [x,s] of [[extra+edge,1],[gap-extra-edge,-1]])idleEdge(b,positions,x,s,f,width,this.a,this.z)
         else if(rail){idle(extra+edge,1,rail);idle(gap-extra-edge,-1,rail)}
-        else{
+        else if(railedLoop(this.c.line.code,st,this.c.dir,true)||railedLoop(this.c.line.code,st,this.c.dir,false)){
+          for(const [x,s,near] of [[extra+edge,1,true],[gap-extra-edge,-1,false]] as const)
+            if(railedLoop(this.c.line.code,st,this.c.dir,near))chainedRail(b,this.a,this.z,x,s,f)
+            else pattern(x,s,false)
+        }else{
           if(plain[0])passingRails(b,extra+edge,1,this.a,this.z,f);else pattern(extra+edge,1,false)
           if(plain[1])passingRails(b,gap-extra-edge,-1,this.a,this.z,f);else pattern(gap-extra-edge,-1,false)
         }
@@ -1148,14 +1188,19 @@ export class Station {
       }
     }
     if(this.c.line.code==='Kl'&&s<0){
-      uiStairs(b,stairs,this.wall,this.floor,this.y)
+      if(this.hall?.open)atriumStairs(b,st,this.hall,this.floor,this.y)
+      else if(!uiOpening(this.c,st,1)){
+        uiStairs(b,stairs,this.wall,this.floor,this.y,1,this.hall?3:0)
+        if(this.hall)uiStairs(b,stairs,this.farWall,this.floor,this.y,-1,3)
+      }
       uiHydrant(b,st.d+2.15,this.wall,this.floor)
     }
     else{
       const top=this.form?.ceiling?Math.min(y,f+this.form.height+.03):y
-      for(const x of !this.openStairs&&this.hall?.flights.map(f=>f.x)||[this.stairAxis]){
-        this.stairs(stairs,x)
-        stairSides(b,this.c.line.code,st.stop.code,stairs,x,f,y,top,s>0)
+      const near=this.stairAxis
+      for(const [i,x] of (this.hall?.flights.length===2?[near,this.wall+this.farWall-near]:[near]).entries()){
+        this.stairs(stairs,x,i?-1:1)
+        if(!this.form?.flightKind)stairSides(b,this.c.line.code,st.stop.code,stairs,x,f,y,top,s>0)
       }
     }
     if(down)transferStairs(b,down,center,f,y,this.labels.transferDown??this.labels.exit)
@@ -1248,9 +1293,10 @@ export class Station {
   }
   private get stairWidth(){
     const lift=!!this.form?.lift
-    if(this.onIsland)return this.form?.flight?.[0]??(lift?1.7:2.14)
+    if(this.onIsland)return this.form?.flight?.[0]??this.form?.flightWidth??(lift?1.7:2.14)
     // Broad platforms fill the space behind the columns with a wide flight.
-    const {width,row=2.35}=this.form??{}
+    const {width,row=2.35,flightWidth}=this.form??{}
+    if(flightWidth!==undefined)return flightWidth
     const clear=width&&!this.single?clamp(width-row-1.06,1.64,lift?3.5:2.9):1.64
     const [inner,outer]=this.lifts
     return this.openStairs?(outer?clamp(width!-row-1.06,1.64,4.4):clear)+.44+this.lean-(inner+outer)*liftWidth:clear
@@ -1285,27 +1331,38 @@ export class Station {
     const pattern=this.finish&&wallPattern(this.c.line.code,this.st.stop.code,sign>0?this.c.dir:-this.c.dir)
     return {detail:this.details[sign>0?0:1],pattern,kind:pattern?.wall??this.finish?.wall}
   }
-  private stairs(d:number,x:number){
+  /** `turn` is -1 for the flight along the far wall, a mirror image. */
+  private stairs(d:number,x:number,turn=1){
     const {batch:b,floor:f,y}=this
     const low=Math.ceil((y-f)/.157),count=this.hall?.flights[0].count??low
-    const width=this.stairWidth,open=this.openStairs
+    const width=this.stairWidth,open=this.openStairs,kind=open?undefined:this.form?.flightKind
     // The board hangs under the ceiling at the foot of the stairs.
     const top=this.form?.ceiling?Math.min(y,f+this.form.height+.33):y
     const head=this.hall?f+count*.157:y
-    for(let j=0;j<count;j++){
+    if(kind)flightSides(b,kind,d,x,f,count,width)
+    if(kind!=='lift')for(let j=0;j<count;j++){
       const h=(j+1)*.157
       b.box('base',d+j*.292,x,f+h/2,width,h,.294,0xaaa49c)
       b.box('steel',d+j*.292-.132,x,f+h,width,.014,.048,0xc0b9aa)
       if(j%6===0)b.box('paint',d+j*.292-.112,x,f+h+.007,width,.014,.036,0xd9ad48)
     }
-    const [axis,span]=this.stairWell
+    const [own,span]=this.stairWell,axis=turn>0?own:this.wall+this.farWall-own
     if(open)for(const [i,o] of [-1,1].entries())for(let k=0;k<this.lifts[i];k++)
-      escalator(b,d,x+o*(width/2+(k+.5)*liftWidth),f,count)
+      escalator(b,d,x+turn*o*(width/2+(k+.5)*liftWidth),f,count)
+    // Broad flights have a double rail down the middle.
+    if(width>=2.4&&kind!=='lift'&&!open)for(const q of [-.07,.07]){
+      b.rod('steel',b.coord(d,x+q,f+.86),b.coord(d+count*.292,x+q,head+.86),.026,0xc9cbca)
+      for(let j=0;j<=count;j+=6)b.pole('steel',d+j*.292,x+q,f+j*.157+.43,.018,.86,0xc4c6c4)
+    }
     for(const o of [-1,1]){
       const xx=x+o*(width/2+(open?-.05:.057)),inset=open?0:o*.11
-      if(open){
+      if(kind){
+        // Only the edge of the ceiling above the flight is closed.
+        if(y-top>.02)b.box('paint',d+count*.146,x+o*(width/2+.06),(top+y)/2,.1,y-top,count*.305,0xb9b5ac)
+        if(kind==='lift')continue
+      }else if(open){
         // Only the opening through the ceiling is walled.
-        if(y-top>.02&&(o>0||this.onIsland))b.box('paint',d+count*.146,axis+o*(span/2+.05),(top+y)/2,.1,y-top,count*.305,0xb9b5ac)
+        if(y-top>.02&&(o*turn>0||this.onIsland))b.box('paint',d+count*.146,axis+o*(span/2+.05),(top+y)/2,.1,y-top,count*.305,0xb9b5ac)
         for(let j=1;j<count;j+=6)b.pole('steel',d+j*.292,xx,f+(j+1)*.157+.41,.02,.82,0xc4c6c4)
       }else{
         // The outside of the stair well carries the tiles of the platform wall.
@@ -1324,9 +1381,9 @@ export class Station {
       else b.rod('strip',b.coord(d,xx-o*.059,f+.39),b.coord(d+count*.292,xx-o*.059,head+.39),.018,0xffe7ad)
     }
     if(open){
-      const {detail,pattern,kind}=this.wallLook(1),wall=kind?`wall-${kind}` as const:this.wallFinish()
+      const {detail,pattern,kind}=this.wallLook(turn),wall=kind?`wall-${kind}` as const:this.wallFinish()
       const tile=kind?finishPitch[`wall-${kind}`]:b.kit.tile[wall as keyof typeof b.kit.tile]
-      stairWalls(b,{d,lo:axis-span/2,hi:axis+span/2,sides:this.onIsland?[-1,1]:[1],door:this.onIsland?0:-1,count,f,y,
+      stairWalls(b,{d,lo:axis-span/2,hi:axis+span/2,sides:this.onIsland?[-1,1]:[turn],door:this.onIsland?0:-turn,count:low,f,y,
         wall,tile,color:pattern?.tile??detail.tile??this.survey.tile??this.palette[0],origin:this.origin(tile)})
     }
     const board=Math.min(width,2.14)
@@ -1350,6 +1407,8 @@ export class Station {
     if(this.finish?.slab)return slabBench(b,d,x,f,parseInt(this.finish.slab.slice(1),16))
     if(this.c.line.code==='K8'&&Number(this.st.stop.code)<810)return loopBench(b,d,x,f)
     if(uLineHall(this.c.line.code,this.st.stop.code))return uLineSeats(b,d,x,s,f)
+    // Benches of the open stairs stand below their flights (ui-atrium.ts).
+    if(this.hall?.open&&d>this.hall.well[0]&&d<this.hall.well[1])return
     if(this.c.line.code==='Kl')return uiBench(b,d,x,f,detail.bench)
     const count=detail.benchSeatCount??5,scale=count/5
     if(this.finish?.wood&&!detail.benchSeatCount){
@@ -1420,7 +1479,7 @@ export class Station {
     if(!this.shibuya){
       const roofMin=open&&!st.siding?Math.max(wall,-4.6):wall-.24,roofMax=open&&!st.siding?Math.min(farWall,gap+4.6):farWall+.24
       // The stairs to the ticket hall go through the ceiling.
-      const well=this.hall?.well,holes=(this.hall?.flights??[]).map(({x,width})=>[x-width/2-.11,x+width/2+.11] as const)
+      const well=this.hall?.well,holes=this.hall?hallHoles(this.hall):[]
       const lengths=(l:number,r:number)=>well&&holes.some(h=>l<h[1]&&r>h[0])?[[a,well[0]],[well[1],z]]:[[a,z]]
       const around=(l:number,r:number)=>{
         const out:[number,number][]=[]
@@ -1517,10 +1576,11 @@ export class Station {
     const firstLamp=st.d-Math.floor((st.half-1.4)/2.8)*2.8
     const {hall}=this
     const wellAt=(d:number,x:number)=>!!hall&&d>hall.well[0]-1.3&&d<hall.well[1]+1.3&&
-      hall.flights.some(f=>Math.abs(x-f.x)<f.width/2+.2)
+      hallHoles(hall).some(([l,r])=>x>l-.09&&x<r+.09)
     for(const x of xs){
       const detail=this.details?.[x>this.platformAxis?1:0]
-      const lights=detail?.lights??survey.lights
+      // The four open Ui stations carry tubes and panels (photographs 7184, 7188).
+      const lights=hall?.open?undefined:detail?.lights??survey.lights
       // Yangjae has round downlights over the doors, with cross strips
       // confined to the corridor behind the columns.
       if(detail?.forest&&Math.abs(x-(x>this.platformAxis?gap:0))<e+1.2){
@@ -1555,7 +1615,7 @@ export class Station {
         // Only the row beside the doors runs through (ui.ts).
         const doors=Math.min(...[0,gap].map(q=>Math.abs(x-q)))<e+1.4
         uiLamps(b,a,z,firstLamp,x,lightY,doors,st.stop.code==='S120',
-          s<0&&Math.abs(x-wall)<2.1?[st.d-10,st.d-3.2]:undefined)
+          hall&&wellAt(hall.well[0],x)?[hall.well[0],hall.well[1]]:s<0&&Math.abs(x-wall)<2.1&&!uiOpening(this.c,st,1)?[st.d-10,st.d-3.2]:undefined)
         continue
       }
       for(const [u,v] of hall&&wellAt(hall.well[0],x)?[[a,hall.well[0]],[hall.well[1],z]]:[[a,z]])b.sweep('steel',u,v,[[x-.145,lightY-.035],[x-.145,lightY+.091],[x+.145,lightY+.091],[x+.145,lightY-.035]],0x7b8081)
@@ -1572,7 +1632,8 @@ export class Station {
       }
       for(let d=a+2;d<z;d+=4.2){
         b.box('steel',d,x+.15,y-.318,.69,.065,.08,0x414447)
-        b.box('strip',d,x-.28,y-.182,.089,.08,2.2,0xd9e9fb)
+        // Unbroken over the doors at Hongik University and Sogang University.
+        b.box('strip',d,x-.28,y-.182,.089,.08,this.c.line.code==='Kc'&&/^K31[34]$/.test(st.stop.code)?4.2:2.2,0xd9e9fb)
       }
     }
     // Suspended station boards and real connection colours.

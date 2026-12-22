@@ -9,6 +9,7 @@ import {Passages} from '../src/scene/passages.ts'
 import {Batch} from '../src/scene/geometry.ts'
 import {crownOval,crowns,inOval} from '../src/scene/stations/hall-crown.ts'
 import {buildHall,buried,exitNumbers,mouthRun,mouthWidth,stationHall} from '../src/scene/concourse.ts'
+import {platformExits} from '../src/scene/platform-access.ts'
 
 const net=seoulNetwork(db)
 function visit(route,name,dir,cover=20){
@@ -36,17 +37,6 @@ test('side platforms get two flights into the hall and islands one, both ways',(
     assert.ok(Math.abs(hall.z-st.d)<st.half+30)
   }
 })
-test('halls of Lines 7 and 8 open over the stairs and escalators of the near platform',()=>{
-  for(const dir of [1,-1])for(const [route,name] of [['K7','보라매'],['K7','신중동'],['K7','석남'],['K7','신풍'],['K8','잠실'],['K8','암사']]){
-    const {hall,m}=visit(route,name,dir)
-    assert.ok(hall,name);assert.equal(hall.flights.length,1,name)
-    const [{x,width,count}]=hall.flights,[axis,span]=m.stairWell
-    assert.ok(Math.abs(hall.y-m.floor-count*.157)<1e-9)
-    // The hole stays inside the hall and leaves out no step or belt.
-    assert.ok(x-width/2-.11>hall.left,name)
-    assert.ok(x-width/2-.11<=Math.max(axis-span/2,m.wall+.02)&&x+width/2>=axis+span/2-1e-9,name)
-  }
-})
 test('the Byeollae extension has ovals, a disc and hoops over the open area',()=>{
   for(const dir of [1,-1])for(const [name,kind] of [['별내','louver'],['다산','halo'],['동구릉','drop'],['암사역사공원','rings']]){
     const {hall,m}=visit('K8',name,dir),o=crownOval(kind,hall.gate,hall.z,hall.left,hall.right),top=hall.y+2.95
@@ -63,6 +53,56 @@ test('the Byeollae extension has ovals, a disc and hoops over the open area',()=
     const over=lid.some(([u,v,l,r])=>[0,.3,.6,.9].some(t=>[-1,1].some(s=>{const d=o.d,x=o.x+s*t*o.rx;return d>u&&d<v&&x>l&&x<r})))
     assert.equal(over,!open,name)
     assert.ok(low.every(h=>h>hall.y+2.4),name)
+  }
+})
+test('the open stairs of lines 7 and 8 lead into the hall beside their escalators',()=>{
+  for(const [route,name] of [['K7','사가정'],['K7','고속터미널'],['K8','암사'],['K7','부천종합운동장']])for(const dir of [1,-1]){
+    const {hall,st,m,course}=visit(route,name,dir),{batch:b}=m
+    b.add=b.quad=()=>{}
+    m.platform();m.furniture();b.registerExits(st,m.gap,m.aprons)
+    const [way,...more]=platformExits(course,st),[f,g]=hall.flights
+    assert.equal(more.length,0,name);assert.ok(Math.abs(way.endY-hall.y)<.01)
+    assert.ok(Math.abs(Math.abs(way.x)-Math.abs(f.x))+way.width/2<=f.width/2+.01)
+    if(g)assert.ok(Math.abs(f.x+g.x-m.wall-m.farWall)<1e-6&&g.width===f.width)
+  }
+})
+test('the bank of stairs ahead of the middle leads into a hall on the Suin-Bundang and Shinbundang lines',()=>{
+  for(const [route,name] of [['Kd','한티'],['Kd','도곡'],['Kd','모란'],['Kd','수원시청'],['Kg','논현'],['Kg','양재']])for(const dir of [1,-1]){
+    const {m,st,course}=visit(route,name,dir),{batch:b}=m,flat=[]
+    b.add=b.quad=()=>{}
+    b.sweep=(key,a,z,p)=>{if(p.length===2&&Math.abs(p[0][1]-p[1][1])<1e-6&&p[0][1]>m.y-.2)flat.push({a,z,l:Math.min(p[0][0],p[1][0]),r:Math.max(p[0][0],p[1][0])})}
+    m.platform();m.furniture();b.registerExits(st,m.gap,m.aprons)
+    const hall=stationHall(st),ways=platformExits(course,st),up=ways.find(e=>Math.abs(e.endY-hall.y)<.01)
+    assert.ok(up&&up.steps===32&&Math.abs(up.endD-hall.well[1])<.02,name)
+    assert.equal(ways.length,2);assert.equal(hall.flights.length,m.aprons.length)
+    assert.ok(hall.y>m.y+.25&&hall.z<st.d+st.half)
+    for(const f of hall.flights)for(const s of flat)
+      assert.ok(s.z<=hall.well[0]+.01||s.a>=hall.well[1]-.01||s.r<=f.x-f.width/2-.05||s.l>=f.x+f.width/2+.05,name)
+  }
+  assert.equal(visit('Kd','오리',1).hall,undefined);assert.equal(visit('Kg','광교중앙',1).hall,undefined)
+})
+test('the Incheon lines and the Seohae Line lead up their own stairs into the hall',()=>{
+  for(const dir of [1,-1])for(const [route,name,flights] of [['Ka','경인교대입구',2],['Ka','신연수',1],['Ka','검단호수공원',2],['Ki','신현',2],['Kb','가정',2],['Kb','모래내시장',2]]){
+    const {hall,st,m,course}=visit(route,name,dir),{batch:b}=m,flat=[]
+    b.add=b.quad=()=>{}
+    b.sweep=(key,a,z,p)=>{if(p.length===2&&Math.abs(p[0][1]-p[1][1])<1e-6&&p[0][1]>m.floor+3.8)flat.push({key,a,z,l:Math.min(p[0][0],p[1][0]),r:Math.max(p[0][0],p[1][0]),h:p[0][1]})}
+    m.platform();m.furniture();m.canopy();b.registerExits(st,m.gap,m.aprons)
+    const own=platformExits(course,st)
+    assert.equal(hall.flights.length,flights,name)
+    const {well:[from,to],moving:[back,end]}=hall
+    // Only the platform next to the train counts its ways out.
+    for(const f of hall.flights.slice(0,1)){
+      // The last tread of the platform stairs is the edge of the hall.
+      const x=f.x*course.layoutSign(f.d),way=own.find(e=>Math.abs(e.x-x)<.1&&e.endD>e.d&&Math.abs(e.endD-to)<.05)
+      assert.ok(way,name+' '+dir+' '+own.map(e=>[e.x,e.d-st.d,e.endD-st.d].map(v=>v.toFixed(2))))
+      assert.ok(Math.abs(way.endY-hall.y)<.12,name+' '+(way.endY-hall.y))
+    }
+    assert.ok(from<to&&to<back-1.5&&back<end&&end<hall.gate-5)
+    // Nothing of the platform closes the openings below the hall.
+    for(const f of hall.flights)for(const s of flat)
+      assert.ok(s.z<=from+.01||s.a>=end-.01||s.r<=f.x-f.width/2+.05||s.l>=f.x+f.width/2-.05||s.key==='granite',name+' '+s.key+' '+s.h)
+    // The other bank, if there is one, still leads to the street.
+    if(route!=='Kb')assert.ok(own.some(e=>e.endD<hall.a),name)
   }
 })
 test('one pair of flights at a Line 9 station leads on to a hall, both ways',()=>{
@@ -121,6 +161,14 @@ test('the way from an exit leads to the hall, and back to the same exit',()=>{
     assert.equal(p.through({...who,wish:{x:-wish.x,z:-wish.z}},()=>true),undefined)
   }
 })
+test('a second storey is left out where the street is too close',()=>{
+  const {plan,tracks}=departure(db,'K3',0,1),course=new Course(plan.line,1,tracks),st=course.stations.find(s=>s.stop.name==='도곡')
+  const kit={material:()=>({}),has:()=>true,ownSign(){},tile:{tile:1.2}}
+  for(const [cover,tall] of [[20,3.2],[5,undefined]]){
+    const {hall}=new Station(course,kit,st,{},null,{});assert.equal(hall.tall,3.2)
+    assert.ok(buried(course,hall,(x,z)=>course.place(st.d,0,hall.y).y+cover));assert.equal(hall.tall,tall)
+  }
+})
 test('colours of halls name real stations once',()=>{
   const seen=new Set(),lines=Object.entries(net)
   for(const {route,ids,...paint} of rows)for(const id of ids){
@@ -130,8 +178,13 @@ test('colours of halls name real stations once',()=>{
       if(k==='column'){assert.ok(['round','square'].includes(v));continue}
       if(k==='shell'){assert.ok(['tile','panel'].includes(v));continue}
       if(k==='crown'){assert.ok(crowns.includes(v));continue}
-      if(k==='pattern'){assert.ok(['cross','grid','check','dash'].includes(v));continue}
-      assert.ok(['wall','floor','inlay','post','stripe','ceiling','booth','door','dado','crownColor'].includes(k));if(k!=='booth'||v!=='none')assert.match(v,/^#[0-9a-f]{6}$/)
+      if(k==='pattern'){assert.ok(['cross','grid','check','patch','dash','strips'].includes(v));continue}
+      if(k==='lights'){assert.ok(['panel','along','line','spot'].includes(v));continue}
+      if(k==='bench'||k==='tiled'){assert.equal(v,true);continue}
+      if(k==='tall'){assert.ok(v>2&&v<5);continue}
+      if(k==='column'){assert.ok(['round','square'].includes(v));continue}
+      if(k==='shell'){assert.ok(['tile','panel'].includes(v));continue}
+      assert.ok(['wall','floor','inlay','post','mate','stripe','ceiling','booth','door','dado','crownColor'].includes(k));if(k!=='booth'||v!=='none')assert.match(v,/^#[0-9a-f]{6}$/)
     }
   }
 })

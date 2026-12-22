@@ -6,13 +6,13 @@ import form from '../../seoul/exit-form.json' with {type:'json'}
 // Street furniture read from photographs of each exit. Exits that are not
 // listed keep the plain shape. Sources in docs/seoul-exit-form.md.
 type Exit={node:string,station:string,exit:string,en:string,width:number,length:number,apron:number[]}
-const sets={teal:new Set(form.teal),black:new Set(form.black),blue:new Set(form.blue),slope:new Set(form.slope),stone:new Set(form.stone),iron:new Set(form.iron),round:new Set(form.round),visor:new Set(form.visor),gate:new Set(form.gate),cap:new Set(form.cap),pier:new Set(form.pier)}
+const sets={teal:new Set(form.teal),black:new Set(form.black),blue:new Set(form.blue),slope:new Set(form.slope),stone:new Set(form.stone),iron:new Set(form.iron),round:new Set(form.round),cap:new Set(form.cap),pier:new Set(form.pier),visor:new Set(form.visor),gate:new Set(form.gate)}
 const steps=new Map(Object.entries(form.steps))
 const glaze=new Map(Object.entries(form.glaze as Record<string,string[]>).map(([id,c])=>[id,c.map(t=>parseInt(t.slice(1),16))]))
-export type ExitForm=Readonly<{/** Risers between the pavement and the landing. */steps:number,pole?:'teal'|'black'|'blue',slope:boolean,stone:boolean,iron:boolean,round:boolean,visor:boolean,gate:boolean,cap:boolean,pier:boolean,/** Coloured panes over the roof, then along the sides. */glaze?:readonly number[]}>
+export type ExitForm=Readonly<{/** Risers between the pavement and the landing. */steps:number,pole?:'teal'|'black'|'blue',slope:boolean,stone:boolean,iron:boolean,round:boolean,cap:boolean,pier:boolean,visor:boolean,gate:boolean,/** Coloured panes over the roof, then along the sides. */glaze?:readonly number[]}>
 export function exitForm(e:{station:string,exit:string}):ExitForm{
   const id=e.station+'/'+e.exit
-  return {steps:steps.get(id)??0,pole:sets.teal.has(id)?'teal':sets.black.has(id)?'black':sets.blue.has(id)?'blue':undefined,slope:sets.slope.has(id),stone:sets.stone.has(id),iron:sets.iron.has(id),round:sets.round.has(id),visor:sets.visor.has(id),gate:sets.gate.has(id),cap:sets.cap.has(id),pier:sets.pier.has(id),glaze:glaze.get(id)}
+  return {steps:steps.get(id)??0,pole:sets.teal.has(id)?'teal':sets.black.has(id)?'black':sets.blue.has(id)?'blue':undefined,slope:sets.slope.has(id),stone:sets.stone.has(id),iron:sets.iron.has(id),round:sets.round.has(id),cap:sets.cap.has(id),pier:sets.pier.has(id),visor:sets.visor.has(id),gate:sets.gate.has(id),glaze:glaze.get(id)}
 }
 type Point=(u:number,h:number,v:number)=>T.Vector3
 type Box=(mat:string,u:number,h:number,v:number,a:number,bh:number,d:number,color:number)=>void
@@ -206,27 +206,31 @@ export function pierSigns(b:Batch,e:Exit,s:Site){
   for(const side of [-1,1])s.box(name,side*(e.width/2-.19),1.98,front-.027,.28,1.12,.012,0xffffff)
 }
 
+// Body and head of each pillar. The dark kits of Line 9 and of Incheon stand
+// on the ground like the black one, Korail's hangs on a pole like the teal one.
+const kits={teal:['#1f5a60','#f0b51e',0x1c3c40],black:['#25242b','#f0b51e',0x25242b],blue:['#2456a8','#f0b51e',0x1d3f78],
+  grey:['#45484c','#f0b51e',0x45484c],amber:['#6b6259','#ee8a2a',0x6b6259]} as const
 /** Free-standing exit pillar with a yellow head beside the mouth. Korail
  * stations of the Ilsan, Gwacheon and Ansan lines have the blue one. */
-export function exitPole(b:Batch,e:Exit,s:Site,colour:'teal'|'black'|'blue',key:string){
+export function exitPole(b:Batch,e:Exit,s:Site,colour:keyof typeof kits,key:string){
   const [left,right,ahead]=e.apron,front=-e.length/2
   let u=0,v=front+.45
   if(right>=.95)u=e.width/2+.55
   else if(left>=.95)u=-e.width/2-.55
   else if(ahead>=1.6){u=e.width/2-.24;v=front-Math.min(ahead-.4,2.8)}
   else return false
-  const black=colour==='black'
+  const black=colour!=='teal'&&colour!=='blue',[paint,cap,solid]=kits[colour]
   if(!b.kit.has(key))b.kit.sign(key,canvasMap(128,black?1024:640,(c,w,h)=>{
-    const body=black?'#25242b':colour==='blue'?'#2456a8':'#1f5a60',text=(t:string,y:number,size:number,color:string,width=w-16)=>{
+    const text=(t:string,y:number,size:number,color:string,width=w-16)=>{
       c.fillStyle=color;c.font='700 '+size+'px Seoul,"Malgun Gothic",sans-serif';c.fillText(t,w/2,y,width)
     }
-    c.fillStyle=body;c.fillRect(0,0,w,h)
+    c.fillStyle=paint;c.fillRect(0,0,w,h)
     c.textAlign='center';c.textBaseline='middle'
     const head=black?128:190
-    c.fillStyle='#f0b51e';c.fillRect(0,0,w,head)
+    c.fillStyle=cap;c.fillRect(0,0,w,head)
     // A plain front view of a train.
     c.fillStyle='#26272a';c.fillRect(36,24,56,60);c.fillRect(30,94,68,7)
-    c.fillStyle='#f0b51e';c.fillRect(44,36,40,20);c.fillRect(44,67,9,8);c.fillRect(75,67,9,8)
+    c.fillStyle=cap;c.fillRect(44,36,40,20);c.fillRect(44,67,9,8);c.fillRect(75,67,9,8)
     if(black){text(e.exit,188,84,'#f0b51e');text('EXIT',252,25,'#f0eee8')}
     else text(e.exit,146,72,'#26272a')
     const name=Array.from(e.station),top=black?320:222,room=(black?330:300),pitch=Math.min(74,room/name.length)
@@ -236,14 +240,14 @@ export function exitPole(b:Batch,e:Exit,s:Site,colour:'teal'|'black'|'blue',key:
   b.ownSign(key)
   const y=s.ground(u,v)
   if(black){
-    s.box('rubber',u,y+1.86,v,.44,3.72,.44,0x25242b)
+    s.box('rubber',u,y+1.86,v,.44,3.72,.44,solid)
     s.box(key,u,y+1.9,v,.455,3.6,.455,0xffffff)
-    s.box('rubber',u,y+3.73,v,.47,.06,.47,0x25242b)
+    s.box('rubber',u,y+3.73,v,.47,.06,.47,solid)
   }else{
     b.rod('steel',s.point(u,y-.1,v),s.point(u,y+2,v),.075,0x8f9794)
     s.box(key,u,y+2.98,v,.42,2.1,.42,0xffffff)
     s.box('steel',u,y+4.045,v,.44,.03,.44,0xc9a02c)
-    s.box('rubber',u,y+1.92,v,.44,.03,.44,0x1c3c40)
+    s.box('rubber',u,y+1.92,v,.44,.03,.44,solid)
   }
   return true
 }
