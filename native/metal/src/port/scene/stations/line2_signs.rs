@@ -13,7 +13,7 @@ const TONE: Ink = hex(0x0f8a4b);
 /// Sindaebang. The next stop is on the left from the platform side.
 pub fn elevated_plaque(stop: &Stop) -> Option<Panel> {
     let extra = match &*stop.code {
-        "209" | "210" | "212" | "215" | "231" => None,
+        "209" | "210" | "211-1" | "211-2" | "212" | "215" | "231" => None,
         "213" => Some(["(광진구청)", "(Gwangjin-gu Office)"]),
         "214" => Some(["(동서울터미널)", "(Dongseoul Bus Terminal)"]),
         "232" => Some(["(원광디지털대)", "(Wonkwang Digital Univ.)"]),

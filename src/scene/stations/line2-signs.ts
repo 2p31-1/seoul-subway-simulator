@@ -6,7 +6,7 @@ import {arrow,pill,text,type Panel} from '../station-plaques.ts'
 // the neighbouring stops either side of a white capsule, or of a disc at
 // Sindaebang. The next stop is on the left from the platform side.
 const extra:Record<string,[string,string]|undefined>={
-  '209':undefined,'212':undefined,'210':undefined,'215':undefined,'231':undefined,
+  '209':undefined,'212':undefined,'211-1':undefined,'211-2':undefined,'210':undefined,'215':undefined,'231':undefined,
   '213':['(광진구청)','(Gwangjin-gu Office)'],
   '214':['(동서울터미널)','(Dongseoul Bus Terminal)'],
   '232':['(원광디지털대)','(Wonkwang Digital Univ.)'],

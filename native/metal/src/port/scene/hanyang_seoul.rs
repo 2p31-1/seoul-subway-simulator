@@ -202,7 +202,7 @@ pub fn hanyang_seoul(b: &Batch, st: &Platform, lo: f64, hi: f64, f: f64) {
         b.box_(Mat::PAINT, at(t), mid, 3.1, 0.34, 6.96, 0.4, 0x666c68);
         b.box_(Mat::CEMENT, at(t), mid, 6.21, 0.92, 0.73, 0.85, 0xaba99f);
         for x in [west, east] {
-            b.box_(Mat::CEMENT, at(t), x, 2.91, 0.35, 7.4, 0.41, 0xb9b8ae);
+            b.box_(Mat::CEMENT, at(t), x, 2.91, 0.29, 7.4, 0.41, 0xb9b8ae);
         }
     }
     for x in [west, east] {

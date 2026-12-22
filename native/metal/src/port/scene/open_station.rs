@@ -898,7 +898,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                             b.sweep(Mat::BASE, from, to, cover, 0x5d6061, 1., 3.2);
                             b.sweep(Mat::BASE, from, to, soffit, survey.ceiling.unwrap_or(0x5d6061), 1., 3.2);
                         }
-                        b.sweep(Mat::GLASS, u - 0.62, u + 0.62, &prof, 0x43d4e6, 1., 3.2);
+                        b.sweep(finish(&b.kit, Tile::Sheeting), u - 0.62, u + 0.62, &prof, 0x4fd0ea, Tile::Sheeting.repeat(), 3.2);
                     }
                     for offset in [-1.29, -0.87, 0.87, 1.29] {
                         let x = center + offset;
@@ -1146,6 +1146,8 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 &[center + side * (w / 2. - 1.72) * (if row == Posts::Wall { 1. } else { -1. })]
             } else if stair_bay || paired {
                 &[center - offset, center + offset]
+            } else if yongdap && fence != 0. {
+                &[center + fence * (w / 2. - 1.25)]
             } else {
                 &[center]
             };
@@ -1273,7 +1275,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                             b.rod(Mat::STEEL, b.coord(d, x, h - 0.88), b.coord(d, x + o * 1.23, h - 0.18), 0.06, color, 0.118);
                         }
                     }
-                    if stair_bay || university {
+                    if stair_bay || university || yongdap || sindap {
                         continue;
                     }
                     let q = x + o * (r + 0.024);
@@ -1296,7 +1298,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 };
                 let y = if suspended { js::min(h - 0.85, f + 2.68) } else { f + 1.64 };
                 let bar = if suspended { h } else { f };
-                let board = labels.plaque.as_ref().filter(|_| university);
+                let board = labels.plaque.as_ref().filter(|_| fence != 0.);
                 if let Some(board) = board {
                     let q = x - fence * 0.02;
                     b.box_(Mat::PAINT, mid, q, y, 0.05, 0.2, board.width + 0.04, 0x1d6f46);

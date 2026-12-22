@@ -669,7 +669,7 @@ pub fn station_plaque(line: &Line, st: &Platform) -> Option<Panel> {
     }
     if st.outside {
         let stop = st.stop.clone();
-        if line.code == "K2" {
+        if ["K2", "K2S"].contains(&&*line.code) {
             return elevated_plaque(&stop);
         }
         return (line.code == "Kb").then(|| Panel {

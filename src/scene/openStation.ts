@@ -429,7 +429,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
               b.sweep('base',from,to,cover,0x5d6061)
               b.sweep('base',from,to,soffit,survey.ceiling??0x5d6061)
             }
-            b.sweep('glass',u-.62,u+.62,prof,0x43d4e6)
+            b.sweep(finish(b.kit,'sheeting'),u-.62,u+.62,prof,0x4fd0ea,repeats.sheeting)
           }
           for(const offset of [-1.29,-.87,.87,1.29]){
             const x=center+offset
@@ -553,7 +553,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         b.face(labels.pole,d,x-fence*.232,f+1.57,.385,.64,-fence*HALF)
       }
       const xs=lantern||uline||bosan||galmae||cheonmasan||cover&&(cover.posts==='none'||typeof cover.posts==='number'&&cover.posts!==dir)?[]:
-        !stairBay&&(cover?.posts==='edge'||cover?.posts==='wall')?[center+side*(w/2-1.72)*(cover.posts==='wall'?1:-1)]:stairBay||paired?[center-offset,center+offset]:[center]
+        !stairBay&&(cover?.posts==='edge'||cover?.posts==='wall')?[center+side*(w/2-1.72)*(cover.posts==='wall'?1:-1)]:stairBay||paired?[center-offset,center+offset]:yongdap&&fence?[center+fence*(w/2-1.25)]:[center]
       for(const x of xs){
         const drum=typeof cover?.posts==='number'
         const r=hub?.38:drum?.44:cover?.column?cover.column:seongsu?.27:.192,top=cover?above(x)-(cover.column?.02:.2):bow||web?h+.1:h
@@ -614,7 +614,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
               b.rod('paint',b.coord(d,x+o*reach*.55,h-.53),b.coord(d,x+o*reach*.55,h-.18),.046,color,.091)
             }else b.rod('steel',b.coord(d,x,h-.88),b.coord(d,x+o*1.23,h-.18),.06,survey.beam??0x777d83,.118)
           }
-          if(stairBay||university)continue
+          if(stairBay||university||yongdap||sindap)continue
           const q=x+o*(r+.024)
           b.box('base',d,q,f+1.6,.06,.586,.45,0x8f9395)
           b.face(labels.pole,d,q+o*(.035+extra),f+1.6,.414,.55,o*HALF)
@@ -627,7 +627,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         const x=gyeonggang?center+fence*(w*.5-.91):fence?center+fence*(w*.5-.26):center
         const y=suspended?Math.min(h-.85,f+2.68):f+1.64
         const bar=suspended?h:f
-        const board=university&&labels.plaque
+        const board=fence?labels.plaque:undefined
         if(board){
           const q=x-fence*.02
           b.box('paint',mid,q,y,.05,.2,(board.width??3.4)+.04,0x1d6f46)

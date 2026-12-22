@@ -391,7 +391,7 @@ function dobongsan(p:Ctx,side:number,prev?:Stop,next?:Stop){
 export function stationPlaque(line:Line,st:Platform):Panel|undefined{
   if(line.code==='K7'&&st.stop.code==='710')return {width:1.34,height:1.12,px:960,py:800,paint:dobongsan}
   if(st.outside)return line.code==='Kb'?{width:1.74,height:.98,px:1044,py:588,edge:0x34363a,paint:incheonOrange(st.stop)}:
-    line.code==='K2'?elevatedPlaque(st.stop):undefined
+    /^K2S?$/.test(line.code)?elevatedPlaque(st.stop):undefined
   if(/^K[5-8]/.test(line.code)&&(wings[st.stop.code]||secondPhase(line.code,st.stop.code)))return wing(line.code,st)
   if(line.code==='K2'&&['208','216','221'].includes(st.stop.code))return greenPlaque(st.stop)
   if(line.code==='K3'||line.code==='K4')return linePlaque(line,st)

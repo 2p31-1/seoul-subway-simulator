@@ -211,8 +211,8 @@ pub fn elevated(c: &Course, st: &Platform) -> Option<&'static Elevated> {
         _ => return None,
     })
 }
-/// Hanyang University, Seongsu and Konkuk University have shells of their
-/// own but share the floor and signs. Seongsu's door heads are bare metal.
+/// Hanyang University, Seongsu, Konkuk University, Yongdap and Sindap have
+/// shells of their own but share the floor and signs. Seongsu's door heads are bare metal.
 pub fn line_two_look(c: &Course, st: &Platform) -> Option<Look> {
     if let Some(shed) = elevated(c, st) {
         return Some(shed.look);
@@ -222,6 +222,8 @@ pub fn line_two_look(c: &Course, st: &Platform) -> Option<Look> {
         "209" => Some(look(Tile::Terrazzo, 0xb3a99c)),
         "211" => Some(Look { bare: true, ..look(Tile::Terrazzo, 0xbcae9b) }),
         "212" => Some(look(Tile::Terrazzo, 0xaeaaa2)),
+        "211-1" => Some(look(Tile::Terrazzo, 0xafb1b1)),
+        "211-2" => Some(look(Tile::Terrazzo, 0x9d9a95)),
         _ => None,
     }
 }
