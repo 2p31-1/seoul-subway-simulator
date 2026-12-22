@@ -6,7 +6,7 @@ import {fretKey,twinSeats,octagonBench,plasticSeats,ringSeats,slabSeats,spiralKe
 import {stationKey} from './stations/ansan-line.ts'
 import {floorPattern,layFloor} from './stations/line-floors.ts'
 import {paintWall,wallPattern} from './stations/wall-patterns.ts'
-import {bucketSeats,columnHead,doorwayMarks,finishPitch,floorFinish,platformFinish,railwayOpen,secondPhase,slabBench,tactileTint,throughRail,steelStools,loopBench,type Finish} from './platform-finish.ts'
+import {bucketSeats,columnHead,doorwayMarks,finishPitch,floorFinish,platformFinish,railwayOpen,secondPhase,slabBench,tactileTint,throughRail,steelStools,loopBench,tileShaft,type Finish} from './platform-finish.ts'
 import {centreBoards,centreWall,wallHalf} from './stations/centre-wall.ts'
 import {elevated,finish,lineTwoLook,repeats,stairAxis} from './stations/line2-finish.ts'
 import {agedYellow,edgeCeiling,formBetween,formCeiling,formDado,formFloor,formOuter,formPiers,formSpine,escalator,formStep,liftWidth,wallRuns,platformForm,type Form} from './stations/platform-form.ts'
@@ -930,14 +930,15 @@ export class Station {
             b.box('steel',d,x+o*1.05,top-.02,.05,.045,2.15,0xb9b9b5);b.box('steel',d+o*1.05,x,top-.02,2.15,.045,.05,0xb9b9b5)
           }
         }
-        // The tile pattern is sized for a shaft from the floor to the low
-        // ceiling. A longer one would stretch it.
+        // On Lines 3 and 4 the post ends at the low ceiling.
         const shaft=this.form?.ceiling==='flat'&&/^K[34]$/.test(this.c.line.code)?Math.min(height,this.form.height+.06):height
         const byExit=Math.abs(d-st.d)<.01?detail.exitPostColor:undefined
         const clad=finish&&!detail.forest?finish.clad:undefined
+        const skin=byExit??detail.postColor??this.survey.postColor??paint
         const stone=plastic?.octagon
         if(stone)stoneColumn(b,d,x,f,f+(this.form?.height??3.3),detail.postColor??this.survey.postColor??paint)
-        else pole(f+shaft/2,shaft,0,plastic?.spiral&&round?spiralKeys[plastic.spiral]:clad==='small'?round?'post-small':'post-tile-flat':clad==='brick'?'post-brick':clad==='marble'?'post-marble':clad==='stone'?'post-stone':clad==='reed'?'post-reed':clad==='tile'?round?'post-tile':'post-tile-flat':clad==='steel'||this.luxury?'steel':'base',byExit??detail.postColor??this.survey.postColor??paint)
+        else if(clad==='tile'||clad==='small'&&!round)b.place(tileShaft(radius,shaft,round),round?'post-tile':'post-tile-flat',d,x,f+shaft/2,radius*2,shaft,radius*2,skin)
+        else pole(f+shaft/2,shaft,0,plastic?.spiral&&round?spiralKeys[plastic.spiral]:clad==='small'?'post-small':clad==='brick'?'post-brick':clad==='marble'?'post-marble':clad==='stone'?'post-stone':clad==='reed'?'post-reed':clad==='steel'||this.luxury?'steel':'base',skin)
         if(stone){
           // The stone already carries its joints, plinth and head.
         }else if(ginza||kyobashi){
@@ -963,7 +964,7 @@ export class Station {
           for(let dy=1.02;dy<height-.12;dy+=1.04)pole(f+dy,.014,.004,'paint',0x545a5d)
           pole(y-.19,.38,.041,'steel',0x525656)
         }else{
-          const h=detail.baseHeight??finish?.plinth??.34
+          const h=detail.baseHeight??finish?.plinth??(finish&&/^K[56]/.test(this.c.line.code)?.12:.34)
           // The tall foot at Dongdaemun History & Culture Park is a white panel.
           pole(f+h/2,h,.023,st.stop.code==='536'?'base':'steel',detail.base??this.survey.base??0x505962)
           if(clad){

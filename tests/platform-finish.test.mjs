@@ -10,7 +10,7 @@ import {Station} from '../src/scene/station.ts'
 import {gapAt,sidingAt} from '../src/scene/way.ts'
 import {stationPlaque} from '../src/scene/station-plaques.ts'
 import {repeats} from '../src/scene/stations/line2-finish.ts'
-import {doorwayMarks,finishPitch,platformFinish,postTiles,secondPhase} from '../src/scene/platform-finish.ts'
+import {doorwayMarks,finishPitch,platformFinish,secondPhase} from '../src/scene/platform-finish.ts'
 
 test('platform finishes name real stations once per field',()=>{
   const net=seoulNetwork(db),seen=new Set()
@@ -51,6 +51,8 @@ function furnish(route,id,dir){
   const boxes=[],posts=[],b=m.batch
   for(const part of [b,m.slideA,m.slideB,m.steps])part.add=()=>{}
   b.pole=(key,d,x,y,r,h)=>posts.push({key,d:d-st.d,x,r,h})
+  // Tiled posts carry their size in their own shape and skip pole().
+  b.place=(shape,key,d,x,y,w,h)=>posts.push({key,d:d-st.d,x,r:w/2,h,shape})
   b.box=(key,d,x,y,w,h,l,color)=>boxes.push({key,d:d-st.d,x,y,w,h,l,color})
   m.platform();m.furniture()
   return {m,boxes,posts:posts.filter(p=>p.h===m.y-m.floor)}
@@ -66,6 +68,10 @@ test('side platforms only have columns beside the stairs and keep the door passa
       assert.equal(p.key,'post-tile')
       const near=Math.min(Math.abs(p.x),Math.abs(p.x-m.gap))
       assert.ok(near-p.r-m.edge>1.6,'passage behind the doors')
+      // Four tiles to a repeat, each 0.1 m wide and 0.2 m high.
+      const uv=p.shape.getAttribute('uv').array
+      const u=Math.max(...uv.filter((_,i)=>i%2===0))*4,v=Math.max(...uv.filter((_,i)=>i%2))*4
+      assert.ok(Math.abs(2*Math.PI*p.r/u-.1)<.002&&Math.abs(p.h/v-.2)<.01,'tile size')
     }
   }
 })
@@ -227,12 +233,14 @@ test('the railing moves to the loop when trains stop at the inner tracks',()=>{
   for(const x of rails)assert.ok(x<-m.edge-1||x>m.gap+m.edge+1,'behind the platform')
 })
 
-test('post tiles keep their upright 0.1 by 0.18 m shape on the full height of a post',()=>{
+test('post tiles stay near 0.1 by 0.2 m on every post size',()=>{
   for(const [route,id] of [['K5','527'],['K7','720'],['K3','342']]){
-    const {m,posts}=furnish(route,id,1)
-    const post=posts.find(p=>p.key==='post-tile')
+    const {posts}=furnish(route,id,1),post=posts.find(p=>p.key==='post-tile')
     assert.ok(post,route)
-    assert.ok(Math.abs((m.y-m.floor)/postTiles.up-.176)<.01,route)
-    assert.ok(Math.abs(2*Math.PI*post.r/postTiles.around-.1)<.015,route)
+    // Four tiles to a repeat.
+    const uv=[...post.shape.getAttribute('uv').array]
+    const around=Math.max(...uv.filter((_,i)=>i%2===0))*4,up=Math.max(...uv.filter((_,i)=>i%2))*4
+    assert.ok(Math.abs(2*Math.PI*post.r/around-.1)<.004,route)
+    assert.ok(Math.abs(post.h/up-.2)<.01,route)
   }
 })

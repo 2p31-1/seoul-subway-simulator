@@ -89,7 +89,7 @@ test('a wall down the middle leaves both aisles and the stairs open',()=>{
   for(const {route,ids,core} of rows)if(core)for(const id of ids)for(const dir of [1,-1]){
     const {plan,tracks}=departure(db,route,dir===1?0:db[route].stops.length-1,dir)
     const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code===id)
-    const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{}),b=m.batch
+    const m=new Station(course,{has:()=>true,material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{}),b=m.batch
     assert.ok(m.side>0,id)
     m.platform()
     const walls=[],posts=[]

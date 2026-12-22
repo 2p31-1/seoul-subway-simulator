@@ -8,14 +8,27 @@ import {subwayEntrances} from '../src/scene/subway-entrances.ts'
 const byId=new Map(entries.map(e=>[e.station+'/'+e.exit,e]))
 
 test('Exit forms name existing exits and suit their roofs',()=>{
-  for(const [key,list] of Object.entries(form)){
+  const {steps,glaze,...sets}=form
+  for(const [id,colors] of Object.entries(glaze)){
+    assert.ok(['glass','arch'].includes(byId.get(id)?.roof),'glaze '+id)
+    assert.ok(colors.length>0&&colors.length<3&&colors.every(c=>/^#[0-9a-f]{6}$/.test(c)),id)
+  }
+  for(const id of form.visor)assert.equal(byId.get(id).roof,'glass',id)
+  for(const id of form.gate)assert.equal(byId.get(id).roof,'slab',id)
+  for(const [id,n] of Object.entries(steps)){
+    assert.ok(byId.has(id)&&Number.isInteger(n)&&n>0&&n<=4,id)
+    // The landing and its steps need room before the next map footprint.
+    assert.ok(byId.get(id).apron[2]>=.5+.12*(n-1),'steps '+id)
+  }
+  for(const [key,list] of Object.entries(sets)){
     assert.equal(new Set(list).size,list.length,key)
     for(const id of list)assert.ok(byId.has(id),key+' '+id)
   }
   assert.ok(!form.teal.some(id=>form.black.includes(id)))
   assert.ok(!form.blue.some(id=>form.black.includes(id)||form.teal.includes(id)))
   for(const id of form.slope)assert.ok(['glass','arch'].includes(byId.get(id).roof),id)
-  for(const id of [...form.stone,...form.iron])assert.equal(byId.get(id).roof,'open',id)
+  assert.ok(!form.round.some(id=>form.iron.includes(id)))
+  for(const id of [...form.stone,...form.iron,...form.round])assert.equal(byId.get(id).roof,'open',id)
 })
 
 test('Exit pillars, posts and railings stay on the free ground around the stairs',()=>{
