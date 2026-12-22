@@ -1,6 +1,8 @@
 // 앱을 고치지 않고 메모리를 나누어 재는 라이브러리. DYLD_INSERT_LIBRARIES로 끼운다.
 // 자바스크립트 문맥이 만들어질 때 전역 memory 객체를 넣고, Metal 자원의 생성과 해제를 센다.
 // 공개되지 않은 JavaScriptCore 함수를 쓰므로 배포본에 넣지 않는다.
+// 자바스크립트가 없는 실행 파일은 MEM_EVERY=<ms>로 잰다. 따로 도는 스레드가 그 간격으로 MEM_LOG에 적고,
+// MEM_SIZES=1이면 텍스처를 크기와 형식마다 나누어 센다.
 #import <Foundation/Foundation.h>
 #import <JavaScriptCore/JavaScriptCore.h>
 #import <Metal/Metal.h>
@@ -9,6 +11,7 @@
 #import <malloc/malloc.h>
 #import <objc/runtime.h>
 #import <os/lock.h>
+#import <pthread.h>
 
 extern JSObjectRef JSGetMemoryUsageStatistics(JSContextRef);
 extern void JSSynchronousGarbageCollectForDebugging(JSContextRef);
@@ -28,7 +31,7 @@ static void count(NSString *name, long n, long long bytes) {
 
 @interface MemTrack : NSObject {
  @public
-  NSString *kind, *name;
+  NSString *kind, *name, *shape;
   long long bytes;
 }
 @end
@@ -61,18 +64,20 @@ static void hookLabel(Class c) {
     MemTrack *t = objc_getAssociatedObject(self, &key);
     if (t && label.length) {
       count(t->name, -1, -t->bytes);
-      t->name = [NSString stringWithFormat:@"%@ %@", t->kind, label];
+      t->name = [NSString stringWithFormat:@"%@ %@%@", t->kind, label, t->shape];
       count(t->name, 1, t->bytes);
     }
   }));
 }
 
-static id track(id r, NSString *kind) {
+static id track(id r, NSString *kind, NSString *shape) {
   if (!r) return r;
   MemTrack *t = [MemTrack new];
-  t->kind = t->name = kind;
+  t->kind = kind;
+  t->shape = shape;
+  t->name = [kind stringByAppendingString:shape];
   t->bytes = [(id<MTLResource>)r allocatedSize];
-  count(kind, 1, t->bytes);
+  count(t->name, 1, t->bytes);
   objc_setAssociatedObject(r, &key, t, OBJC_ASSOCIATION_RETAIN);
   hookLabel(object_getClass(r));
   return r;
@@ -89,12 +94,16 @@ static void hookDevice(void) {
   // new로 시작하는 메서드는 소유권을 넘긴다. 블록은 그렇지 않으므로 손으로 맞춘다.
   swizzle(c, a, imp_implementationWithBlock(^void *(id self, NSUInteger n, MTLResourceOptions o) {
     void *r = ((void *(*)(id, SEL, NSUInteger, MTLResourceOptions))oldA)(self, a, n, o);
-    @autoreleasepool { track((__bridge id)r, @"buffer"); }
+    @autoreleasepool { track((__bridge id)r, @"buffer", @""); }
     return r;
   }));
   swizzle(c, b, imp_implementationWithBlock(^void *(id self, MTLTextureDescriptor *d) {
     void *r = ((void *(*)(id, SEL, id))oldB)(self, b, d);
-    @autoreleasepool { track((__bridge id)r, @"texture"); }
+    @autoreleasepool {
+      NSString *shape = getenv("MEM_SIZES") ? [NSString stringWithFormat:@" %lux%lu 밉%lu 형식%lu", d.width, d.height,
+                                                        d.mipmapLevelCount, (unsigned long)d.pixelFormat] : @"";
+      track((__bridge id)r, @"texture", shape);
+    }
     return r;
   }));
 }
@@ -137,6 +146,32 @@ static NSDictionary *process(void) {
   return out;
 }
 
+static NSDictionary *metal(void) {
+  NSMutableDictionary *gpu = [NSMutableDictionary new];
+  os_unfair_lock_lock(&lock);
+  for (NSString *k in live) if ([live[k][0] longValue]) gpu[k] = [live[k] copy];
+  os_unfair_lock_unlock(&lock);
+  return @{@"allocated" : @(device.currentAllocatedSize), @"live" : gpu};
+}
+static void append(NSDictionary *row) {
+  NSMutableData *line = [[NSJSONSerialization dataWithJSONObject:row options:NSJSONWritingSortedKeys error:NULL] mutableCopy];
+  [line appendBytes:"\n" length:1];
+  const char *path = getenv("MEM_LOG");
+  FILE *out = path ? fopen(path, "a") : stderr;
+  if (!out) return;
+  fwrite(line.bytes, 1, line.length, out);
+  path ? fclose(out) : fflush(out);
+}
+static void *watch(void *every) {
+  CFAbsoluteTime start = CFAbsoluteTimeGetCurrent();
+  for (;;) {
+    @autoreleasepool {
+      append(@{@"seconds" : @(CFAbsoluteTimeGetCurrent() - start), @"process" : process(), @"metal" : metal()});
+    }
+    usleep((useconds_t)(intptr_t)every * 1000);
+  }
+}
+
 static NSString *text(JSContextRef c, JSValueRef v) {
   JSStringRef s = JSValueToStringCopy(c, v, NULL);
   if (!s) return @"";
@@ -156,25 +191,14 @@ static id parse(JSContextRef c, JSValueRef v) {
 /// memory.report(이름, 더 적을 값): 한 줄을 MEM_LOG에 덧붙인다.
 static JSValueRef report(JSContextRef c, JSObjectRef f, JSObjectRef t, size_t n, const JSValueRef a[], JSValueRef *e) {
   @autoreleasepool {
-    NSMutableDictionary *gpu = [NSMutableDictionary new];
-    os_unfair_lock_lock(&lock);
-    for (NSString *k in live) if ([live[k][0] longValue]) gpu[k] = [live[k] copy];
-    os_unfair_lock_unlock(&lock);
     NSDictionary *row = @{
       @"label" : n ? text(c, a[0]) : @"",
       @"extra" : n > 1 ? parse(c, a[1]) : NSNull.null,
       @"js" : parse(c, JSGetMemoryUsageStatistics(c)),
       @"process" : process(),
-      @"metal" : @{@"allocated" : @(device.currentAllocatedSize), @"live" : gpu},
+      @"metal" : metal(),
     };
-    NSMutableData *line = [[NSJSONSerialization dataWithJSONObject:row options:NSJSONWritingSortedKeys error:NULL] mutableCopy];
-    [line appendBytes:"\n" length:1];
-    const char *path = getenv("MEM_LOG");
-    FILE *out = path ? fopen(path, "a") : stderr;
-    if (out) {
-      fwrite(line.bytes, 1, line.length, out);
-      path ? fclose(out) : fflush(out);
-    }
+    append(row);
   }
   return JSValueMakeUndefined(c);
 }
@@ -256,5 +280,8 @@ __attribute__((used, section("__DATA,__interpose"))) static struct { const void 
 __attribute__((constructor)) static void start(void) {
   live = [NSMutableDictionary new];
   hookDevice();
+  const char *every = getenv("MEM_EVERY");
+  pthread_t thread;
+  if (every && atoi(every) > 0) pthread_create(&thread, NULL, watch, (void *)(intptr_t)atoi(every));
   unsetenv("DYLD_INSERT_LIBRARIES");
 }
