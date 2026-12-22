@@ -20,7 +20,7 @@ import {jongnoPosts} from './stations/jongno-posts.ts'
 import {uLineHall,uLineMarks,uLineSeats} from './stations/uline.ts'
 import {atriumStairs,planAtrium,uiAtrium} from './stations/ui-atrium.ts'
 import {uiBench,uiFascia,uiHydrant,uiLamps,uiMarks,uiStairs} from './stations/ui.ts'
-import {nineStation} from './nine-station.ts'
+import {nineConcourse,nineFinish,nineStation} from './nine-station.ts'
 import {fitStation,fitting,type Fit} from './stations/fitout.ts'
 import {incheon1Interior,incheon1Underground} from './stations/incheon1-underground.ts'
 import {shutScreens} from './stations/incheon1-islands.ts'
@@ -147,7 +147,7 @@ export class Station {
   private readonly group:T.Group
   /** Ticket hall over the platform, and the batches that show it or, from
    * the platform, only the lining of its stairs. */
-  private readonly hall?:Hall
+  private hall?:Hall
   private shaft?:Batch
   private upstairs?:Batch
   private last=0
@@ -303,9 +303,9 @@ export class Station {
     })
     if(st.absent)this.jobs=[]
     this.jobs.push(()=>structure.registerExits(st,this.gap,this.aprons))
-    if(this.hall)this.jobs.push(()=>{
-      const {wall,ceiling}=this.dress(),shaft=this.shaft=new Batch(c,kit,'Stair lining')
-      buildShaft(shaft,this.hall!,wall,this.finish!,ceiling)
+    if(this.hall||this.nine)this.jobs.push(()=>{
+      const {wall,ceiling,finish}=this.dress(),shaft=this.shaft=new Batch(c,kit,'Stair lining')
+      buildShaft(shaft,this.hall!,wall,finish,ceiling)
       this.group.add(shaft.finish().group)
     })
     for(const b of [this.batch,this.slideA,this.slideB,this.steps])
@@ -340,6 +340,9 @@ export class Station {
   private dress():Dress{
     const {details:[near],survey,palette:[tiles,trim,,ceiling],finish}=this
     const common=platformDetails(this.c.line.code,this.st.stop.code,0)
+    // Nearly every hall of Line 9 has broad round columns: photos 30259, 30205 and 28159.
+    if(this.nine)return {finish:nineFinish,wall:0xe6e7e5,line:trim,post:0xe9eae8,floor:0xcfcfca,ceiling:nineFinish.ceiling,
+      round:!['915','930','931','933'].includes(this.st.stop.code)}
     return {finish:finish!,wall:near.tile??survey.tile??tiles,line:trim,
       post:near.postColor??survey.postColor??tiles,floor:near.floor??survey.floor??0xffffff,
       ceiling:common.ceiling??survey.ceiling??ceiling,round:near.round??survey.round??finish!.round??false}
@@ -530,7 +533,10 @@ export class Station {
     if(this.outdoor||this.gayang)return
     if(!this.outdoor)jongnoPosts(b,st,a,z,f,y)
     if(this.loop)loopRoad(b,this.loop,a,z,y,rails)
-    if(this.nine)return nineStation(b,st,this.aprons,this.labels,a,z,f,y,wall,farWall)
+    if(this.nine){
+      this.hall=nineConcourse(st,this.aprons,f,y,wall,farWall)
+      return nineStation(b,st,this.aprons,this.labels,a,z,f,y,wall,farWall,this.hall)
+    }
     if(this.fit)return fitStation(b,st,this.fit,this.aprons,this.labels,a,z,f,y,wall,farWall)
     if(this.fitted)return (this.c.line.code==='Ka'?incheon1Interior:this.c.line.code==='Ki'?seohaeInterior:incheon2Interior)(b,st,this.aprons,this.labels,a,z,f,y)
     const ginza=st.stop.code==='G09',kyobashi=st.stop.code==='G10'

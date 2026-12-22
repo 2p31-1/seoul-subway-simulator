@@ -324,7 +324,8 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
     // Swept, as a box would drop a shadow on the floor below.
     b.sweep('steel',d-.15,d+.15,[[x-.66,top],[x-.66,top-.045],[x+.66,top-.045],[x+.66,top]],0xc6c9c8)
     b.box('lamp',d,x,top-.052,1.22,.02,.2,0xe8f0ff)
-    b.face('glint',d,x,y+.02,3.2,1.9,0,0xe8f0ff,-HALF)
+    // No reflection hangs over the open stairs.
+    if(d<w0-1||d>w1+1||!flights.some(f=>Math.abs(x-f.x)<f.width/2+1.7))b.face('glint',d,x,y+.02,3.2,1.9,0,0xe8f0ff,-HALF)
   }
   // Two rows of columns clear of the stairs, the gates and the way out.
   const island=flights.length===1,off=(right-left)*(island?.27:.34)
@@ -333,6 +334,8 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
     if(d<a+1.2||d>z-2.4)continue
     for(const x of [left+off,right-off]){
       const h=room,r=finish.radius*.95
+      // None stands in the way of the stairs, where islands lie off the middle.
+      if(d>w0-r-.2&&d<w1+1.5&&flights.some(f=>Math.abs(x-f.x)<f.width/2+r+.3))continue
       const part=(m:string,at:number,tall:number,grow:number,c:number)=>dress.round?b.pole(m,d,x,at,r+grow,tall,c)
         :b.box(m,d,x,at,(r+grow)*1.6,tall,(r+grow)*1.6,c)
       if(finish.clad==='tile'){
