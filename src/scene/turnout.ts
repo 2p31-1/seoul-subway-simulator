@@ -8,6 +8,8 @@ export function platformReach(c:Course,st:Platform,side:number){
   if(st.stop.code==='K119')return 105
   // OSM 226245427 at Gaehwa. Both spare cars are at the airport end.
   if(c.line.code==='K9'&&st.stop.code==='901'&&side*c.dir>0)return 107.6
+  // EverLine halls are about 40 m long for a single 16 m car.
+  if(c.line.code==='Kk')return Math.max(st.half,20)
   if(c.line.code!=='Kh'||!st.outside)return st.half
   switch(st.stop.code){
     case 'K415':return Math.max(st.half,69)
@@ -83,7 +85,10 @@ export function switches(b:Batch,a:number,z:number,gap:Axis,siding:Axis){
       const end=st.stop.code==='K119'?platformEnd(c,st,side):d-side*(swapLength(c,st,side)||140)
       if(Math.abs(siding(end))<2)continue
       junction(b,d,end,fixed,siding)
+      // The road beside or behind an island joins one running road only.
+      if(st.siding==='beside'||st.siding==='behind')continue
       junction(b,d,end,gap,x=>gap(x)-siding(x))
+      if(st.siding==='middle')junction(b,end,d,siding,x=>gap(x)-siding(x))
     }
   }
 }

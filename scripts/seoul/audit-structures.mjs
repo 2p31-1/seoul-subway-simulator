@@ -9,7 +9,7 @@ import {Batch} from '../../src/scene/geometry.ts'
 import {spans} from '../../src/scene/bridges.ts'
 import {seoulBridge} from '../../src/scene/seoul-bridges.ts'
 import {viaduct} from '../../src/scene/way.ts'
-import {barriers} from '../../src/scene/verge.ts'
+import {barriers,openFence} from '../../src/scene/verge.ts'
 import {platformEnd} from '../../src/scene/turnout.ts'
 import {onHan} from '../../src/scene/han.ts'
 import {guroLayout} from '../../src/scene/guro-yard.ts'
@@ -223,6 +223,7 @@ export function auditStructures(key,dir){
     if(prev.length&&current.length)seam(result,a,prev,current)
     if(current.some(o=>o.kind==='screen')){
       for(const run of barriers(c,a,z)){
+        if(openFence.test(run.style))continue
         const expected=run.side===0?2:1
         const walls=current.filter(o=>o.kind==='screen'&&o.a<=run.a+epsilon&&o.z>=run.z-epsilon)
         if(walls.length<expected)add(result,'short-wall',run.a,run.z-run.a)

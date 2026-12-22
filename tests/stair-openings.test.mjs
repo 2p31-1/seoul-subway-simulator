@@ -21,8 +21,8 @@ function flights(route,name,dir){
     if(key==='granite'&&Math.abs(w-2.12)<.001&&y<model.floor-1)treads.push({d,x})
     box(...args)
   }
-  batch.sweep=(key,a,z,points,color,tile,step,shift,lum,banked,stretch)=>{
-    const at=points.map(([x,y])=>[x*(stretch?.(st.d)??1)+(shift?.(st.d)??0),y])
+  batch.sweep=(key,a,z,points,color,tile,step,shift,lum,banked,stretch,_origin,height)=>{
+    const at=points.map(([x,y])=>[x*(stretch?.(st.d)??1)+(shift?.(st.d)??0),height?height(st.d,x,y):y])
     for(let i=1;i<at.length;i++){
       const [[x,y],[u,v]]=[at[i-1],at[i]]
       if(Math.abs(u-x)>.4)plates.push({key,a,z,left:Math.min(x,u),right:Math.max(x,u),low:Math.min(y,v),high:Math.max(y,v)})
@@ -34,7 +34,7 @@ function flights(route,name,dir){
   return {treads,plates,d:platformAccess(c,st),floor:model.floor}
 }
 
-for(const [route,name,count] of [['K2','구의',2],['K2','신대방',2],['K2','성수',2],['K2S','성수',2],['K3','옥수',2],['Kd','중앙',2],['Kd','월곶',2],['Kh','이천',2],['Kh','여주',1],['K1','남영',1]]){
+for(const [route,name,count] of [['K2','구의',2],['K2','신대방',2],['K2','성수',2],['K2S','성수',2],['K3','옥수',2],['Kd','중앙',2],['Kd','월곶',2],['Kh','이천',2],['Kh','여주',1],['K1','남영',1],['K1','석계',1],['K1','소사',2],['Ke','검암',2],['Kk','동백',2],['Kj','흥선',2],['Kp','용유',2]]){
   test(name+' '+route+' steps go down through an open well',()=>{
     for(const dir of [-1,1]){
       const {treads,plates,d,floor}=flights(route,name,dir)

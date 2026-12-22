@@ -4,9 +4,12 @@ import db from '../public/data/seoul.json' with {type:'json'}
 import {Course} from '../src/course.ts'
 import {departure} from '../src/seoul/network.ts'
 import {eastYard,seongsuRows} from '../src/seoul/seongsu.ts'
+import {routeBarriers} from '../src/scene/verge.ts'
 import {junctionTracks} from '../src/scene/seongsu.ts'
 import {Batch} from '../src/scene/geometry.ts'
 import {gapAt,sidingAt} from '../src/scene/way.ts'
+
+const kit={has:()=>true,material:()=>({}),ownSign(){}}
 
 // Intersect the two 3D polylines in plan; interpolate rail heights on
 // each independently. Their path distances are not interchangeable.
@@ -56,7 +59,7 @@ for(const dir of [1,-1])for(const [key,index] of [['K2',0],['K2',10],['K2S',0]])
       assert.ok(Math.abs(dy)<.01)
     }
     const buffers=[],rails=[]
-    const b=new Batch(c,{})
+    const b=new Batch(c,kit)
     b.quad=()=>{}
     b.rod=(key,p,q,r,color)=>{
       if(key==='paint'&&color===0xe7e2db)buffers.push(p.clone().lerp(q,.5))
@@ -95,7 +98,7 @@ for(const dir of [1,-1])for(const [key,index] of [['K2',0],['K2',10],['K2S',0]])
       assert.ok(Math.hypot(x-p.x,y-p.y,z-p.z)<.01)
       assert.ok(Math.abs(c.grade(d))<=.035)
     }
-    const b=new Batch(c,{}),heads=[],piers=[]
+    const b=new Batch(c,kit),heads=[],piers=[]
     b.quad=(key,p,q,r,s)=>{if(key==='chrome')heads.push(p.clone().lerp(s,.5))}
     b.rod=(key,p,q)=>{if(key==='cement'&&p.y-q.y>3)piers.push(p)}
     junctionTracks(b,junction,Math.min(start,end),Math.max(start,end))
@@ -112,3 +115,28 @@ for(const dir of [1,-1])for(const [key,index] of [['K2',0],['K2',10],['K2S',0]])
     }
   })
 }
+
+for(const dir of [1,-1])test(`Seongsu ${dir}: screens line both sides of the shared deck and clear every train`,()=>{
+  const {plan,tracks}=departure(db,'K2',0,dir),c=new Course(plan.line,dir,tracks)
+  for(const junction of [seongsuRows(c),eastYard(c)]){
+    const {rows,start,end,sign}=junction,b=new Batch(c,kit),walls=[]
+    b.quad=()=>{};b.rod=()=>{};b.box=()=>{}
+    b.sweep=(key,a,z,points,color,tile,step,shift)=>walls.push({key,a,z,points,shift})
+    junctionTracks(b,junction,Math.min(start,end),Math.max(start,end))
+    const runs=routeBarriers(c)
+    let bays=0
+    for(let i=2;i<rows.length-2;i++){
+      const d=start+sign*i*5,p=c.frame(d)
+      if(!runs.some(r=>r.first<d-3&&r.last>d+3))continue
+      const here=walls.filter(w=>w.a<=d&&w.z>=d),track=rows[i].map(([x,y,z])=>
+        [((z-p.z)*p.dx-(x-p.x)*p.dz)*c.layoutSign(d),y-p.y])
+      const glass=here.filter(w=>w.key==='acrylic').map(w=>w.shift(d))
+      assert.ok(glass.some(x=>x<-2)&&glass.some(x=>x>2),`open side at ${i}`)
+      bays++
+      for(const w of here)for(const [x,h] of w.points)for(const [t,y] of track)
+        // Loading gauge of a car: 1.6 m to either side, 3.9 m high.
+        if(h>y+.3&&h<y+3.9)assert.ok(Math.abs(w.shift(d)+x-t)>1.75,`${w.key} ${i} ${(w.shift(d)+x-t).toFixed(2)}`)
+    }
+    assert.ok(bays>50)
+  }
+})

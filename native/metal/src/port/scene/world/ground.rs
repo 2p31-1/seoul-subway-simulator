@@ -13,9 +13,10 @@ use crate::scene::farmland::{Lot, farm_structures, jeongok_lots};
 use crate::scene::fields::land_mask;
 use crate::scene::geometry::{Batch, OnStreet, random};
 use crate::scene::korean_stalls::korean_stalls;
-use crate::scene::land::{Cell, Land, Surface};
+use crate::scene::land::{Cell, Land};
 use crate::scene::materials::LightMode;
 use crate::scene::oksu_park::oksu_park;
+use crate::scene::stations::iris_garden::iris_garden;
 use crate::scene::powerlines;
 use crate::scene::road_features::load_road_features;
 use crate::scene::road_grade::Clear;
@@ -249,6 +250,7 @@ impl Grounds {
         };
         farm_structures(&banks, &land.cover.cover, cell, |x, z| pavement(land, x, z), clear);
         oksu_park(&banks, land, i, j);
+        iris_garden(&banks, land, i, j, &land.envelope);
         planting.bunds(&banks, cell, &seed);
         StreetPiece {
             street: b.finish(),

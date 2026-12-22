@@ -1,0 +1,51 @@
+//! src/scene/stations/arex-halls.ts
+use super::arex_hall_cheongna::cheongna_hall;
+use super::arex_hall_geomam::geomam_hall;
+use super::arex_hall_gyeyang::gyeyang_hall;
+use super::arex_hall_unseo::unseo_hall;
+use super::arex_hall_yeongjong::yeongjong_hall;
+use super::arex_parts::Shed;
+use super::arex_ramp::yeongjong_ramp;
+use crate::course::Course;
+use crate::js;
+
+/// Station buildings outside the platforms. Offsets are for the airport-bound course.
+pub fn hall(s: &Shed, lo: f64, hi: f64) {
+    match &*s.st.stop.code {
+        "A06" => gyeyang_hall(s),
+        "A07" => geomam_hall(s),
+        "A071" => cheongna_hall(&Shed { anchor: Some(13.6), ..*s }, lo),
+        "A08" => unseo_hall(s, hi),
+        // The headhouse stands apart from the tracks at its surveyed position.
+        "A072" => {
+            let site = Shed { anchor: Some(3.4), ..*s };
+            yeongjong_hall(&site);
+            yeongjong_ramp(&site);
+        }
+        _ => {}
+    }
+}
+
+/// Both stations have the played course on an outer platform track, so the
+/// far platform track of the map falls outside the drawn station. It would
+/// repeat the same line under the entrance hall.
+pub fn arex_mapped_siding(c: &Course, x: f64, z: f64) -> bool {
+    if c.line.code != "Ke" {
+        return false;
+    }
+    c.stations.iter().filter(|s| s.siding.as_deref() == Some("outer") && matches!(&*s.stop.code, "A07" | "A072")).any(|s| {
+        let p = c.frame(s.d);
+        let u = x - p.x;
+        let v = z - p.z;
+        if js::abs(u) > 400. || js::abs(v) > 400. {
+            return false;
+        }
+        let t = u * p.dx + v * p.dz;
+        if js::abs(t) > 330. {
+            return false;
+        }
+        let q = c.frame(s.d + t);
+        let side = (q.dx * (z - q.z) - q.dz * (x - q.x)) * c.layout_sign(s.d + t);
+        side < -2.6 && side > -16.
+    })
+}

@@ -65,7 +65,7 @@ function canopy(b:Batch,at:Distance,apron:Apron,q:number,front:number,end:number
       const top=slope(left)
       // Blue weather skin above the olive-grey underside.
       b.sweep('paint',start,last,[[left,top],[edge,h],[edge,h-.14]],0x5285ac)
-      b.sweep('paint',start,last,[[edge,h-.14],[left,top-.14]],detail.ceiling??0x5285ac)
+      b.sweep('roof-deck',start,last,[[edge,h-.14],[left,top-.14]],detail.ceiling??0x5285ac,.8,3.2,undefined,()=>2.6)
     }
     const a=Math.min(at(-101.5),at(end)),z=Math.max(at(-101.5),at(end))
     b.sweep('base',a,z,[[edge,h-.284],[edge,h+.041],[edge-side*.06,h+.041]],navy)
@@ -246,7 +246,8 @@ export function buildGuro(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:numb
     }
     if(i===0){
       const u=q+s*3.56
-      for(const y of [.38,.73,1.09])b.pipe('steel',d-105,d+105,u,f+y,.042,frame)
+      // Short lengths, since the platform curves.
+      for(const y of [.38,.73,1.09])for(let t=-105;t<105;t+=6)b.pipe('steel',at(t),at(t+6),u,f+y,.042,frame)
       for(let t=-105;t<=105;t+=2)beam(t,u,f+.59,.061,1.18,.061,frame)
     }
     const active=player<9&&Math.abs(q)<width/2+st.edge+.01

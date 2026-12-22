@@ -7,6 +7,7 @@ import {smoothstep} from '../lines.ts'
 import type {Cover} from '../seoul/cover.ts'
 import {ttukseomGround,ttukseomPark} from './ttukseom.ts'
 import {oksuPath} from './oksu-bank.ts'
+import {inIrisGarden} from './stations/iris-garden-map.ts'
 
 type XY=[number,number]
 type Channel={banks:XY[][][],surface:XY[][][]}
@@ -14,9 +15,18 @@ type WaterMap={han:Channel,jangam:Channel,tidal:Channel}
 type Segment={x:number,z:number,u:number,v:number}
 const layer=(x:number,z:number)=>Math.floor(x/128)*65536+Math.floor(z/128)
 export const hanLevel=5.7
-// Approximate stage through the narrow Jungnangcheon reach at Jangam.
-// The DEM mostly samples adjacent embankments, grading down to Dobongsan.
-const streamLevel=(z:number)=>29-(z+14304)*.0026
+// Approximate stage along Jungnangcheon, from Jangam to the Han at Seoul
+// Forest. The DEM mostly samples the embankments. Follow its lowest cells in
+// the channel and reach the pool of the Han at the confluence.
+const stages:XY[]=[[-11776,22.427],[-10752,20.4],[-8448,16.2],[-5632,13.2],[-3000,12.4],[0,10.8],[900,7.4],[1400,hanLevel]]
+export function streamLevel(z:number){
+  if(z<=stages[0][0])return 29-(z+14304)*.0026
+  for(let i=1;i<stages.length;i++){
+    const [a,h]=stages[i-1],[b,y]=stages[i]
+    if(z<b)return h+(y-h)*(z-a)/(b-a)
+  }
+  return hanLevel
+}
 
 function paintCell(tiles:Cover,out:Cover,shore:Cover,k:string,id:number,wet:boolean){
   if(tiles[k]===out[k])out[k]=tiles[k].slice()
@@ -176,6 +186,8 @@ export function riverCover(_c:Course,tiles:Cover){
     // ridges across the steps and paths without disturbing the water mask.
     clearLand(tiles,out,shore,[7144,3640,8360,4266],3,ttukseomPark)
     clearLand(tiles,out,shore,[4104,1688,5144,2496],3,oksuPath)
+    // The Iris Garden at Dobongsan is a park with its own walks and trees.
+    for(const type of [2,3,4])clearLand(tiles,out,shore,[6056,-13848,6296,-13544],type,inIrisGarden)
     // The slanting north bank of Nodeulseom leaves isolated water pixels
     // beyond the 24 m scanline margin. Keep the mapped channel intact.
     clearLand(tiles,out,shore,[-2040,5208,-1368,5544],1,(x,z)=>!hanWater(x,z))
@@ -200,8 +212,12 @@ export function riverBed(c:Course,x:number,z:number,h:number){
     const y=Math.max(-4,.085*d)
     return h+(y-h)*smoothstep(0,96,edge)*(1-smoothstep(20,64,d))
   }
-  const stream=x>5800&&x<6900&&z< -11700&&z> -16450
-  const d=stream?(jangam?.shore(x,z)??Infinity):hanShore(x,z)
+  let d=hanShore(x,z),stream=false
+  if(x>5800&&x<9200&&z> -16450&&z<2500){
+    // Both channels overlap at the confluence. The deeper one shapes the bed.
+    const u=jangam?.shore(x,z)??Infinity
+    if(u<d){d=u;stream=true}
+  }
   if(d>=64)return stream?h:ttukseomGround(x,z,h,d)
   const stage=stream?streamLevel(z):hanLevel
   const bed=stage+Math.max(stream?-2.2:-12,.1*(d-(stream?6:0)))

@@ -3,6 +3,7 @@ import {mix,smoothstep} from '../lines.ts'
 import type {Clearance} from './clearance.ts'
 import type {Course} from '../course.ts'
 import type {Batch} from './geometry.ts'
+import {gapAt,sideRoads} from './way.ts'
 import {yongsanTracks} from './yongsan-tracks.ts'
 
 type Terrain={ground(x:number,z:number):number}
@@ -23,6 +24,26 @@ export function sidetrackMastClear(yards:Yards,x:number,z:number,room=1.8){
       }
     }
   return true
+}
+
+// The mapped sidings run past the platforms, whose floors reach beyond the
+// swept space of the player's roads. No mast stands on them.
+export function onPlatform(c:Course,x:number,z:number,room=.4){
+  for(const st of c.stations){
+    const reach=st.half+room
+    if(st.absent||(x-st.stop.x)**2+(z-st.stop.y)**2>(reach+60)**2)continue
+    let d=st.d,f=c.frame(d)
+    for(let i=0;i<3;i++){
+      d+=(x-f.x)*f.dx+(z-f.z)*f.dz
+      f=c.frame(d)
+    }
+    if(Math.abs(d-st.d)>reach)continue
+    const v=(z-f.z)*f.dx-(x-f.x)*f.dz
+    const roads=[0,gapAt(c,d),...sideRoads(c,d)]
+    const out=st.layout==='side'?st.edge+(st.width??0)+room:0
+    if(v>Math.min(...roads)-out&&v<Math.max(...roads)+out)return true
+  }
+  return false
 }
 
 // On the Yongsan Line, a fan of ground-level roads runs under the

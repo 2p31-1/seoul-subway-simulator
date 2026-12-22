@@ -17,7 +17,7 @@ const run=(route,from=0,dir=1)=>async()=>{
   }
   return {input:{...input,cells},output:{levels:Float64Array.from(levels),cuts:Float64Array.from(cuts)}}
 }
-export default {k1:run('K1'),'k1 back':run('K1',-1,-1),k2:run('K2'),k4:run('K4'),kf:run('Kf'),
+export default {k1:run('K1'),'k1 back':run('K1',-1,-1),k2:run('K2'),k4:run('K4'),kf:run('Kf'),ke:run('Ke'),
   overpass:async()=>{
     const {course:c,input}=await trip('K1'),points=[]
     for(const [x,z] of [[-6500,5700],[-6170,5630],[-1700,4600],[-1830,4530],[-2900,5700],[-3010,5610],[0,0]])for(const lift of [0,19,38])points.push([x,z,lift])

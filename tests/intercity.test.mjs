@@ -49,7 +49,7 @@ test('KTX and conventional services use only common corridors',()=>{
   const west=course('K1')
   assert.equal(intercityAxis(west,run(intercityPaths(west,rows),1001),station(west,'구일')),undefined)
   assert.deepEqual(intercityPaths(course('K2'),rows),[])
-  for(const [key,name] of [['Kc','덕소'],['Kf','회기'],['Kh','부발']]){
+  for(const [key,name] of [['Kc','덕소'],['Kf','중랑'],['Kh','부발']]){
     const c=course(key),out=intercityPaths(c,rows)
     assert.ok(out.some(p=>p.kind==='eum'),key)
     assert.ok(!out.some(p=>p.viaGm))

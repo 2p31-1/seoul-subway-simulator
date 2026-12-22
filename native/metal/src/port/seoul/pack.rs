@@ -265,7 +265,7 @@ mod tests {
     fn packs_equal_the_files() {
         let (roads, far): (RoadMap, HashMap<String, Box<[[f64; 6]]>>) = json("streets");
         let packed = RoadMap::open();
-        assert_eq!(roads.len(), 418657);
+        assert_eq!(roads.len(), 418688);
         assert_eq!(roads.len(), packed.len());
         let cells: HashMap<Cell, _> = roads.cells().map(|c| (c, roads.range(c))).collect();
         assert_eq!(cells, packed.cells().map(|c| (c, packed.range(c))).collect());

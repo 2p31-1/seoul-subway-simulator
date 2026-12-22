@@ -204,7 +204,8 @@ async function stream(code,station,dir){
   {
     const track=new Set(),stations=new Map(),sorted=list=>numbers([...list].sort((a,b)=>a-b))
     let asked,dropped,added,gone,made,d=c.stations.find(s=>s.stop.name===station).d
-    Object.assign(w,{core:-999,lightMinute:0,loaded:true,rivers:{update(){}},net:trap,kit:trap,
+    // updateDay는 매번 재질 묶음을 들여다보므로 비워 둔다. 두면 역을 지으려는 것으로 잘못 안다.
+    Object.assign(w,{core:-999,updateDay(){},loaded:true,rivers:{update(){}},net:trap,kit:trap,
       city:{ground,update(...a){w.extentSeen=a[4]}},
       track:{*[Symbol.iterator](){for(const i of [...track])yield [i,{dispose(){}}]},values:()=>[],
         has(i){if(!track.has(i)){track.add(i);added.push(i)}return true},

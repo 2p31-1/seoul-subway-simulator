@@ -101,6 +101,11 @@ pub fn support_type(c: &Course, d: f64) -> SupportType {
     if k_line(line, "fh") && open {
         return Tube;
     }
+    // Riverside section, Yongsan to Eungbong. Laced steel poles on the cab
+    // window of Xh5pBU8MKYw at 3:46–8:20. Round poles in between are not split out.
+    if matches!(line, "Kc" | "KcS") && open && matches!(id, "K111" | "K112" | "K113" | "K114" | "K115") {
+        return Lattice;
+    }
     // AREX Susaek. JE5gdh1exTA 25–85 s shows round poles alongside the
     // barrier. Cap arms and the larger junction portal are interpolated.
     if line == "Ke" && open && !c.track.water.iter().flatten().any(|&[a, z]| a <= d && d <= z) {

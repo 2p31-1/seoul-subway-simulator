@@ -65,7 +65,8 @@ const skipped=new Set()
 for(const source of [null,...sources])for(const [m,p] of source?materials(source):direct()){
   let name=m.key.replace(/#[0-9a-f]+$/,'')
   // 날씨 변형은 앱이 원문에 덧붙여 만든다. 구름과 비는 web-shaders.mjs가 뽑는다.
-  if(name.includes('-weather-')||'horizon' in m.uniforms||'dropColor' in m.uniforms)continue
+  // 이름을 원문에서 뽑은 재질은 날씨 변형이라는 표시가 이름에 남지 않으므로 변수로 알아본다.
+  if(name.includes('-weather-')||own.test(name)&&'precipitation' in m.uniforms||'horizon' in m.uniforms||'dropColor' in m.uniforms)continue
   if(own.test(name)){
     const found=unnamed.find(([,test])=>test(m,p))
     if(!found){skipped.add(m.type+' '+name+' '+m.name);continue}

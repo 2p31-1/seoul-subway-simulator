@@ -62,7 +62,7 @@ test('Line 2 elevated sheds run across the track centre with a glazed ridge',()=
     const c=course(key,1)
     for(const name of key==='K2S'?['성수']:['성수','뚝섬','구의','강변','잠실나루']){
       const st=c.stations.find(s=>s.stop.name===name)
-      const b=new Batch(c,{}),full=gapAt(c,st.d),gap=st.siding==='outer'?sidingAt(c,st.d):full
+      const b=new Batch(c,{has:()=>true}),full=gapAt(c,st.d),gap=st.siding==='outer'?sidingAt(c,st.d):full
       const x=st.side*st.edge,edge=st.side>0?gap-x:x-st.width
       const aprons=[
         {left:Math.min(x,edge),right:Math.max(x,edge),fence:st.side>0?0:-1},

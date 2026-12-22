@@ -291,6 +291,7 @@ mod tests {
     use crate::model::Model;
     use crate::scene::land::Surface;
     use crate::scene::oksu_park::oksu_park;
+    use crate::scene::stations::iris_garden::iris_garden;
     use crate::oracle::joined;
     use crate::scene::seoul_land::{LandData, SeoulLand};
     use crate::scene::street_finish::street_materials;
@@ -505,6 +506,7 @@ mod tests {
             };
             farm_structures(&b, p.cover, cell, |x, z| pavement(p.land, x, z), clear);
             oksu_park(&b, p.land, cell.0, cell.1);
+            iris_garden(&b, p.land, cell.0, cell.1, p.envelope);
             p.bunds(&b, cell, &seed);
         }
         b.finish()

@@ -11,7 +11,16 @@ const white=new T.Color(0xffffff)
 const yAxis=new T.Vector3(0,1,0)
 const unitBox=new T.BoxGeometry()
 const unitTube=new T.CylinderGeometry(.5,.5,1,10,1)
+// Bands and joints on a pillar. The caps would only touch the shaft.
+const unitHoop=new T.CylinderGeometry(.5,.5,1,28,1,true)
 const unitPillar=new T.CylinderGeometry(.5,.5,1,28,1)
+// Eight flat sides, two of them square to the track. The radius of the
+// inscribed circle is .5.
+const unitOctagon=(()=>{
+  const g=new T.CylinderGeometry(.5/Math.cos(Math.PI/8),.5/Math.cos(Math.PI/8),1,8,1).rotateY(Math.PI/8).toNonIndexed()
+  g.computeVertexNormals()
+  return g
+})()
 const unitPlane=new T.PlaneGeometry()
 // A sheet bent round a column, 1.7 rad wide and centred on +z.
 export const wrapAngle=1.7
@@ -84,11 +93,29 @@ export class Batch{
     tmp.position.set(x,y,z);tmp.scale.set(w,h,l);tmp.rotation.set(0,yaw,0)
     tmp.updateMatrix();this.add(unitBox,key,tmp.matrix,c)
   }
+  solid(shape:T.BufferGeometry,key:string,x:number,y:number,z:number,w:number,h:number,l:number,c:Shade=white,yaw=0){
+    tmp.position.set(x,y,z);tmp.scale.set(w,h,l);tmp.rotation.set(0,yaw,0)
+    tmp.updateMatrix();this.add(shape,key,tmp.matrix,c)
+  }
   pole(key:string,d:number,x:number,y:number,r:number,h:number,c:Shade=white){
     this.place(r>.16?unitPillar:unitTube,key,d,x,y,r*2,h,r*2,c)
   }
+  octagon(key:string,d:number,x:number,y:number,r:number,h:number,c:Shade=white){
+    this.place(unitOctagon,key,d,x,y,r*2,h,r*2,c)
+  }
+  hoop(key:string,d:number,x:number,y:number,r:number,h:number,c:Shade=white){
+    this.place(unitHoop,key,d,x,y,r*2,h,r*2,c)
+  }
   face(key:string,d:number,x:number,y:number,w:number,h:number,yaw:number,c:Shade=white,rx=0){
     this.place(unitPlane,key,d,x,y,w,h,1,c,yaw,rx)
+  }
+  /** Face mounted on an object at d, raised along its own normal. Offsetting
+   *  d instead sinks the face into its board on the inside of a curve. */
+  plate(key:string,d:number,x:number,y:number,w:number,h:number,yaw:number,out:number,c:Shade=white){
+    const p=this.frame(d),side=this.course.layoutSign(d),turn=p.yaw+yaw*side
+    tmp.position.set(p.x-p.dz*x*side+Math.sin(turn)*out,p.y+y,p.z+p.dx*x*side+Math.cos(turn)*out)
+    tmp.scale.set(w,h,1);tmp.rotation.set(0,turn,0,'YXZ')
+    tmp.updateMatrix();this.add(unitPlane,key,tmp.matrix,c)
   }
   /** Print bent round a column of radius r. The arc is r × wrapAngle long. */
   wrap(key:string,d:number,x:number,y:number,r:number,h:number,yaw:number,c:Shade=white){

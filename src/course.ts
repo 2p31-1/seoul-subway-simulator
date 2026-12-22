@@ -4,14 +4,18 @@ import {easeRailCurves} from './seoul/rail-curves.ts'
 export interface TrackStop {
   d:number;i:number;side:Dir;src:number;span?:number;platformLength?:number;width?:number;level?:string
   layout?:'side'|'island'|'stacked'|'twin';platform?:string
-  siding?:'outer'|'inner'|'through'|'bypass'|'flank';parallel?:boolean
+  siding?:'outer'|'inner'|'through'|'bypass'|'flank'|'middle'|'beside'|'behind';parallel?:boolean
   // The road passes this station without a platform of its own.
   absent?:boolean
   ground?:number;railZ?:number;platformDepth?:number;elevationSource?:'toei'|'shared'|'published'|'model'
 }
 export type Platform = TrackStop & {stop:Stop; index:number; half:number; outside:boolean; edge:number}
 export type HanCrossing = {north:number;south:number;yongsan:number;noryangjin:number;road:'main'|'local'|'express'}
-export type Track = {sections?:import('./seoul/track-spacing.ts').RunningSection[];han?:HanCrossing;service?:import('./seoul/service.ts').Service;opposite?:Dir;changeAt?:number;path:Point[];stops:TrackStop[];zones:[distance:number,tunnel:0|1,kmh:number][];profile:[d:number,altitude:number,half:number][];surface?:[d:number,level:number][][];water?:[number,number][]}
+export type Track = {sections?:import('./seoul/track-spacing.ts').RunningSection[];han?:HanCrossing;service?:import('./seoul/service.ts').Service;opposite?:Dir;changeAt?:number;path:Point[];stops:TrackStop[];zones:[distance:number,tunnel:0|1,kmh:number][];profile:[d:number,altitude:number,half:number][];water?:[number,number][];
+  /** Ground along the track, where stations alone do not describe it. */
+  ground?:[d:number,altitude:number][];
+  /** The land beside open cuts, distance and level, one list for each leg. */
+  surface?:[d:number,level:number][][]}
 export type Tracks = Record<string,[Track,Track]>
 export type Frame = {x:number;y:number;z:number;dx:number;dz:number;yaw:number;pitch:number;roll:number}
 export type Profile = {tunnel:boolean;limit:number;curve:number;grade:number}
@@ -244,6 +248,13 @@ export class Course {
   before(d:number){return this.stations[range(this.stations,d)]}
   nearest(d:number){const first=this.before(d),second=this.stations[first.index+1]; return d-first.d<second.d-d?first:second}
   surfaceLevel(d:number){
+    const land=this.track.ground
+    if(land){
+      let i=1
+      while(i<land.length-1&&land[i][0]<d)i++
+      const [a,b]=[land[i-1],land[i]]
+      return mix(a[1],b[1],clamp((d-a[0])/(b[0]-a[0]),0,1))
+    }
     for(const leg of this.track.surface??[])if(d>=leg[0][0]&&d<=leg.at(-1)![0]){
       const i=Math.max(1,leg.findIndex(p=>p[0]>=d)),p=leg[i-1],q=leg[i]
       return mix(p[1],q[1],(d-p[0])/(q[0]-p[0]))

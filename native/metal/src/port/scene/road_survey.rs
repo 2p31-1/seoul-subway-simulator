@@ -11,6 +11,7 @@
 //! at tile boundaries. Width uses the simulator's 3.25 m pitch, not a
 //! surveyed curb width. Chain salts are local selectors, not OSM way IDs.
 use super::road_network::Road;
+use super::teal_overpass::{RING_LANES, ring_road};
 use crate::js;
 
 struct Check {
@@ -128,6 +129,16 @@ pub fn survey(road: &Road) -> Option<Road> {
         out.crossing = if through { 2. } else { 0. };
         out.centre = centre;
         return Some(out);
+    }
+    if width == 7. && forward == 2. && back == 0. && ring_road(road) {
+        let (width, forward) = RING_LANES;
+        return Some(Road { width, forward, ..road.clone() });
+    }
+    // Dongho-ro beside Oksu station (Line 3). The map gives this way five lanes,
+    // but keeps its line 11–13 m from the middle of the tracks, as on the bridge
+    // with two. Five lanes would run across the platform, which ends at 7.7 m.
+    if salt == 1884. && forward == 5. && width == 17. && z > 2580. && v > 2580. {
+        return Some(Road { width: 7., forward: 2., ..road.clone() });
     }
     let check = check(salt)?;
     if bridge

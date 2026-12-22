@@ -1,3 +1,4 @@
+import {loopPlan} from '../src/scene/nine-loop.ts'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import db from '../public/data/seoul.json' with {type:'json'}
@@ -33,22 +34,27 @@ for(const dir of [1,-1])for(const key of ['K9','K9X']){
       if(['901','902','907'].includes(code))continue
       const {st,boxes,profiles,faces,labels,aprons,f}=model(c,code)
       const paired=code==='905'||code==='920'
+      // Two through tracks and a third one behind the Gaehwa-bound platform.
+      const loop=loopPlan(c,st,gapAt(c,st.d))
+      assert.equal(!!loop,code==='925'||code==='938')
+      const count=paired?4:loop?3:2
       const marks=profiles.filter(p=>p.k==='bumps'&&p.z-p.a>1)
       const train=c.line.train
       // Gates for eight cars up to Sports Complex and for six beyond.
       const cars=carCentres(c,st)
       assert.equal(cars.length,+code<=930?8:6,code)
-      const expected=(paired?4:2)*train.doors.length*cars.length
+      const expected=count*train.doors.length*cars.length
       assert.equal(marks.length,expected,code)
       const edges=aprons.flatMap(({left,right,fence})=>[...(fence===-1?[]:[left+.73]),...(fence===1?[]:[right-.73])])
-      assert.equal(edges.length,paired?4:2)
+      assert.equal(edges.length,count)
       for(const car of cars)for(const dz of train.doors){
         const d=car-dz
         const row=marks.filter(m=>near((m.a+m.z)/2,d))
         for(const x of edges)assert.ok(row.some(m=>near(m.z-m.a,1.8)&&near((m.p[0][0]+m.p[1][0])/2,x)),code)
       }
       const extra=sidingAt(c,st.d),gap=gapAt(c,st.d)
-      const axes=extra?[0,extra,gap-extra,gap]:[0,gap]
+      const axes=extra?[0,extra,gap-extra,gap]:loop?[0,gap,loop.road]:[0,gap]
+      if(loop)assert.ok(edges.some(x=>near(Math.abs(x-loop.road),st.edge+.73)),code)
       for(const o of boxes){
         assert.ok(o.w>0&&o.h>0&&o.l>0&&Number.isFinite(o.x+o.d+o.y))
         if(o.y-o.h/2>4.52||o.y+o.h/2<.45)continue

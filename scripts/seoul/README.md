@@ -211,9 +211,15 @@ python scripts/seoul/woodland.py .cache/korea.osm.pbf .cache/gaps.jsonl public/d
 node scripts/seoul/audit-woodland.mjs > .cache/remaining.jsonl
 ```
 
+지붕이 다닥다닥 붙은 주택가는 3 m 해상도의 건물 지도에서 한 덩어리로 보여 `audit-voids.py`가 건물 자리를 정하지 못합니다. `roof-lots.py`는 이런 곳에 OSM 길을 따라 필지를 늘어놓고, 바닥의 72% 이상이 건물로 표시된 자리만 남깁니다. 농지, 물, 공원, 주차장, 공사장, 선로와 도로를 피하는 검사는 `audit-voids.py`와 같습니다. 집의 크기와 배치는 추정이며 실제 필지가 아닙니다. `audit-voids.py --write`가 자료를 새로 쓰므로 그 뒤에 실행합니다.
+
+```sh
+python scripts/seoul/roof-lots.py Kc KcS Kf KfG Kj --write
+```
+
 ## 강과 원경, 드론과 걷기
 
-`satellite.py`의 DEM과 토지피복을 준비한 뒤 아래 순서로 한강 본류·중랑천·영종대교 수역과 주위 산지를 만듭니다. 원경의 건물은 지상 구간에 쓰는 건물과 도로 데이터에서 꺼내 쓰며, 주요 건물과 다리는 전용 모형을 사용합니다.
+`satellite.py`의 DEM과 토지피복을 준비한 뒤 아래 순서로 한강 본류·중랑천·영종대교 수역과 주위 산지를 만듭니다. 중랑천은 장암에서 서울숲까지 이어지며, 수위는 물길 안 DEM의 낮은 값을 따라 추정하고 합류부에서 한강과 맞춥니다. 원경의 건물은 지상 구간에 쓰는 건물과 도로 데이터에서 꺼내 쓰며, 주요 건물과 다리는 전용 모형을 사용합니다.
 
 ```sh
 python scripts/seoul/han-water.py .cache/korea.osm.pbf

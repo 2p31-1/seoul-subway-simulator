@@ -1,0 +1,35 @@
+//! `src/scene/stations/town.ts`. Buildings with a model of their own, by the
+//! centre in the common data.
+use super::super::geometry::Batch;
+use super::super::materials::LightMode;
+use super::super::seoul_facades::SeoulBlock;
+use super::arex_town::arex_block;
+use super::maglev_town::maglev_block;
+use super::town_parts::{Block, Pen, turn};
+
+fn lookup(row: &SeoulBlock) -> Option<Block> {
+    if row.x < -27000. { maglev_block(row.x, row.z).or_else(|| arex_block(row.x, row.z)) } else { None }
+}
+/// Corrects the height that the far view and the roof queries use.
+pub fn named_row(row: &mut SeoulBlock) {
+    if let Some(block) = lookup(row) {
+        row.h = block.height;
+    }
+}
+/// Draws a named building and reports whether the common one is replaced.
+pub fn named_building(b: &Batch, row: &SeoulBlock, ground: f64, mode: LightMode) -> bool {
+    let Some(block) = lookup(row) else { return false };
+    let d = Pen { b, y: ground, mode };
+    let plan = turn(match (block.plan, &row.outline) {
+        (Some(plan), _) => plan.to_vec(),
+        (None, Some(ring)) => ring.as_chunks::<2>().0.iter().map(|[x, z]| [row.x + x, row.z + z]).collect(),
+        (None, None) => vec![],
+    });
+    if let Some(form) = block.form.filter(|_| !plan.is_empty()) {
+        form.draw(&d, &plan);
+    }
+    if let Some(draw) = block.draw {
+        draw(&d, &plan);
+    }
+    true
+}

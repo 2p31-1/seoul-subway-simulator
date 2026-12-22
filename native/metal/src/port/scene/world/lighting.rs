@@ -22,13 +22,17 @@ struct Palette {
     overhead: Color,
     sky_light: Color,
     ground_light: Color,
+    pale_floor: Color,
     headlight: Color,
     foglight: Color,
     lamp: Color,
     bounce: Color,
     beam: Color,
     tube: Color,
+    /// The warmer of the two is Tokyo's.
     platform: [Color; 2],
+    /// Seoul's platform tubes are all daylight white.
+    daylight: Color,
 }
 static PALETTE: LazyLock<Palette> = LazyLock::new(|| {
     let hex = |c: u32| *Color::default().set_hex(c.into());
@@ -44,6 +48,7 @@ static PALETTE: LazyLock<Palette> = LazyLock::new(|| {
         overhead: hex(0xf2f8ff),
         sky_light: hex(0xe1edff),
         ground_light: hex(0x887568),
+        pale_floor: hex(0xa8a7a3),
         headlight: hex(0xe5ebff),
         foglight: hex(0xffd48b),
         lamp: hex(0xfff4dd),
@@ -51,6 +56,7 @@ static PALETTE: LazyLock<Palette> = LazyLock::new(|| {
         beam: hex(0xfff3d8),
         tube: hex(0xbbd5ff),
         platform: [hex(0xffedcb), hex(0xecf5ff)],
+        daylight: hex(0xf6f7fb),
     }
 });
 
@@ -259,10 +265,15 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
     // Overhead station fixtures illuminate the platform, not the whole city.
     // Only the enclosed part of the camera's portal blend needs global fill.
     let interior = station * if seoul { 1. - outside } else { 1. };
+    // Rows of ceiling fittings light a Seoul platform from straight above, and
+    // pale stone floors return the light to the ceiling. A slanted key light
+    // would lay sun-like column shadows across the floor.
+    let korea = c.line.code.starts_with('K');
+    let fittings = if korea { interior } else { 0. };
     let ambient = Ambient {
         sky: palette.sky_light,
-        ground: palette.ground_light,
-        intensity: 0.091 + 0.58 * interior + if surface { 1.15 } else { 0.99 } * exterior_light * (1. - 0.44 * roof),
+        ground: *palette.ground_light.clone().lerp(palette.pale_floor, fittings),
+        intensity: 0.091 + mix(0.58, 0.95, fittings) * interior + if surface { 1.15 } else { 0.99 } * exterior_light * (1. - 0.44 * roof),
     };
 
     // Keep the shadow receiver in front of the eye, including when looking
@@ -277,10 +288,11 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
     } else {
         palette.sunlit
     };
+    let slant = mix(12., 2.6, fittings) * scale;
     let direct = Sun {
         color: *palette.overhead.clone().lerp(sunlight, outside),
-        intensity: (0.05 + 1.42 * interior + if surface { 1.97 } else { 2.46 } * exterior_light) * (1. - 0.94 * roof),
-        position: v3(dx - 12. * scale, pt.y + 22. * scale, dz - 12. * scale),
+        intensity: (0.05 + mix(1.42, 0.86, fittings) * interior + if surface { 1.97 } else { 2.46 } * exterior_light) * (1. - 0.94 * roof),
+        position: v3(dx - slant, pt.y + 22. * scale, dz - slant),
         target: v3(dx, pt.y, dz),
         extent: if surface { 38. } else { 16. },
         far: if surface { 166. } else { 64. },
@@ -346,7 +358,11 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
             0.
         };
         Point {
-            color: if in_station { palette.platform[!even as usize] } else { palette.tube },
+            color: match (in_station, even) {
+                (false, _) => palette.tube,
+                (true, true) if korea => palette.daylight,
+                (true, _) => palette.platform[!even as usize],
+            },
             intensity: if in_station { 17.8 } else { 3.1 } * fixture * (1. - smoothstep(9., 15., (dist - camd).abs())),
             position: v3(pos.x, pos.y, pos.z),
             distance: 12.,

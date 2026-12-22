@@ -2,8 +2,8 @@ import type {Batch} from './geometry.ts'
 import rows from '../seoul/exit-shape.json' with {type:'json'}
 import {exitForm,type Site} from './stations/exit-form.ts'
 
-// Canopies of street exits, by the four kits seen in photographs. Lines 5 to
-// 8 also have their own list in exit-form.json. See docs/seoul-exit-shape.md.
+// Canopies of street exits, by the four kits seen in photographs. Exits
+// read one by one keep the roof of exit-form.json. See docs/seoul-exit-shape.md.
 type Exit={station:string,exit:string,roof:string,wall:string,width:number,length:number,apron:number[]}
 export type Shape='portal'|'wedge'|'gate'|'curve'|'slope'|'plain'
 export type Totem='teal'|'black'|'blue'|'grey'|'amber'
@@ -18,7 +18,8 @@ export function exitShape(e:Exit){
   // Slabs over glass walls belong to the kit with two broad front piers, and
   // slabs over low stone walls to the older one on four posts.
   const known=(['portal','wedge','gate','curve','slope'] as const).find(k=>listed(k,id))
-  const shape:Shape=e.roof==='open'||e.roof==='wall'?'plain':known??(form.slope?'slope':
+  const read=form.cap||form.pier||form.gate||form.visor||form.round||form.slope||form.glaze
+  const shape:Shape=e.roof==='open'||e.roof==='wall'||read?'plain':known??(
     e.roof==='slab'?e.wall==='glass'?'portal':'wedge':'plain')
   return {shape,pole:form.pole??totems.find(k=>listed(k,id)),
     stone:e.roof==='open'&&(form.stone||listed('stone',id)),iron:e.roof==='open'&&(form.iron||listed('stone',id))}

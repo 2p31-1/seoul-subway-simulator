@@ -247,20 +247,20 @@ impl PlatformScreen {
         let count = if self.course.line.code == "K2" {
             js::min(4., stops.len() as f64 - 1.)
         } else {
-            js::min(4., (st.index as f64) + 1.)
+            js::min(4., index + 1.)
         };
         // Leave room for full-width labels at both ends and the centre bezel
         // on the left-hand side of the Incheon information screen.
         let step = if count == 1. { 0. } else { 484. / (count - 1.) };
-        let start = (st.index as f64) - count + 1.;
-        let at = |i: f64| 562. - ((st.index as f64) - i) * step;
+        let start = index - count + 1.;
+        let at = |i: f64| 562. - (index - i) * step;
         let rail = *style == "bokjeong";
         let bar = self.ink;
         rect(p, 8., 291., 624., 14., bar, 0.);
-        for i in js::through(start, (st.index as f64), 1.) {
+        for i in js::through(start, index, 1.) {
             let x = at(i);
             let s = self.station(i).unwrap();
-            let here = i == (st.index as f64);
+            let here = i == index;
             let color = if here { YELLOW } else { WHITE };
             if i > start {
                 text(p, "› › ›", x - step * 0.5, 297., 19., WHITE, 61.);
@@ -287,7 +287,7 @@ impl PlatformScreen {
         }
         let train = |marker: Option<f64>| {
             let Some(marker) = marker else { return };
-            if marker < start || marker > (st.index as f64) {
+            if marker < start || marker > index {
                 return;
             }
             let x = at(marker);
@@ -651,9 +651,9 @@ impl PlatformScreen {
                 text(
                     p,
                     &if en {
-                        (if dwell { "Arrived" } else { "Left" })
+                        if dwell { "Arrived" } else { "Left" }
                     } else {
-                        (if dwell { "도착" } else { "출발" })
+                        if dwell { "도착" } else { "출발" }
                     },
                     554.,
                     200.,

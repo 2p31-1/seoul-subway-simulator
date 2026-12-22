@@ -4,8 +4,8 @@ import db from '../public/data/seoul.json' with {type:'json'}
 import {Course} from '../src/course.ts'
 import {departure} from '../src/seoul/network.ts'
 import {Batch} from '../src/scene/geometry.ts'
-import {gapAt,isTube} from '../src/scene/way.ts'
-import {boreAt,earlyBores,lineNineArch,saetgangCuts,saetgangPortal,seoulTunnel,tunnelProfile} from '../src/scene/seoul-tunnel.ts'
+import {gapAt,isTube,proportions} from '../src/scene/way.ts'
+import {boreAt,earlyBores,lineNineArch,saetgangCuts,saetgangPortal,seoulTunnel,tunnelProfile,cityVaults,sharedArch,sillimArch,sillimCuts,westernVaults} from '../src/scene/seoul-tunnel.ts'
 
 function route(key,dir){
   const stops=db[key==='K9X'?'K9':key].stops
@@ -136,4 +136,57 @@ test('Saetgang separates two arches and the 916S shaft at the same chainages in 
     }
   }
   assert.deepEqual(saetgangCuts(route('Kg',1)),[])
+})
+
+test('Gireum–Sungshin and Suseo–Irwon run in one vault without piers, in both directions',()=>{
+  for(const [key,from,to] of [['K4','417','418'],['K3','348','349']])for(const dir of [1,-1]){
+    const c=route(key,dir),at=code=>c.stations.find(s=>s.stop.code===code)
+    const p=at(from),q=at(to),spans=cityVaults(c)
+    assert.equal(spans.length,1)
+    const [a,z]=spans[0]
+    // The vault stays between the two platforms.
+    assert.ok(a>Math.min(p.d+p.half*(p.d<q.d?1:-1),q.d+q.half*(p.d<q.d?-1:1)))
+    assert.ok(z<Math.max(p.d+p.half*(p.d<q.d?1:-1),q.d+q.half*(p.d<q.d?-1:1)))
+    assert.equal(segment(c,(a+z)/2).boxes.some(([name])=>name==='column'),false)
+    for(const d of spans[0])assert.notEqual(sharedArch(c,d-.01),sharedArch(c,d+.01))
+  }
+  assert.deepEqual(cityVaults(route('K2',1)),[])
+})
+
+test('Sillim trains share one vault with a clear walkway, and boxes surround every platform',()=>{
+  for(const dir of [-1,1]){
+    const c=route('Kn',dir),cuts=sillimCuts(c)
+    assert.equal(cuts.length,2*(c.stations.length+3))
+    for(let i=1;i<cuts.length;i++)assert.ok(cuts[i]>cuts[i-1])
+    for(const st of c.stations)assert.equal(sillimArch(c,st.d),false)
+    const at=code=>c.stations.find(s=>s.stop.code===code).d
+    const d=(at('S406')+at('S407'))/2
+    assert.equal(sillimArch(c,d),true)
+    const {boxes,sweeps}=segment(c,d)
+    assert.equal(boxes.filter(([name])=>name==='column').length,0)
+    // The handrails stay outside the guide rails and the car body.
+    const mid=gapAt(c,d)/2,rails=sweeps.filter(([name,,,profile])=>name==='steel'&&profile.some(([,y])=>y===1.4))
+    assert.equal(rails.length,2)
+    for(const [,,,profile] of rails)for(const [x] of profile)assert.ok(mid-Math.abs(x)>c.line.train.width/2+.25)
+    const profile=tunnelProfile('arch',mid+2.49,4.53,2.07,2,3.5)
+    for(const [x,y] of profile)if(Math.abs(Math.abs(x)-mid)<c.line.train.width/2)assert.ok(y<0||y>c.line.train.height+.3)
+  }
+  assert.deepEqual(sillimCuts(route('Kg',1)),[])
+})
+test('The open vaults west of Yeomchang lie at the same places in both directions and clear both roads',()=>{
+  for(const key of ['K9','K9X'])for(const dir of [-1,1]){
+    const c=route(key,dir),at=code=>c.stations.find(s=>s.stop.code===code).d
+    const spans=westernVaults(c)
+    assert.deepEqual(spans.map(([a,z])=>Math.round(z-a)),[230,510,150])
+    assert.ok(lineNineArch(c,(at('908')+at('909'))/2))
+    assert.ok(!lineNineArch(c,(at('909')+at('910'))/2)&&!lineNineArch(c,(at('907')+at('908'))/2))
+    for(const [a,z] of spans)for(let d=a;d<=z;d+=5){
+      // Clear of the platforms, the divided vault and anything drawn as a tube.
+      assert.ok(!isTube(c,d)&&!boreAt(c,d)&&Math.abs(c.nearest(d).d-d)>c.nearest(d).half)
+      const gap=gapAt(c,d),span=proportions(c).side+gap/2
+      const roof=x=>2.54+4.05*Math.sqrt(1-((x-gap/2)/span)**2)
+      for(const road of [0,gap])for(const o of [-1.6,1.6])assert.ok(roof(road+o)>c.line.train.height+.1,[key,dir,d,gap].join())
+    }
+  }
+  assert.deepEqual(westernVaults(route('Kg',1)),[])
 })
