@@ -5,7 +5,7 @@ import {trip} from '../../fixture.mjs'
 
 export const country=on=>on?{ground:(x,z)=>40+.004*x-.003*z,
   roof:(x,z)=>Math.floor(x/40)%7===0&&Math.floor(z/40)%5===0?90:-Infinity,
-  beside:(d,side)=>side>0&&Math.floor(d/100)%9===0?2.3:Infinity,siding:(x,z)=>Math.floor((x+z)/25)%3===0}:{ground:()=>NaN,roof:()=>-Infinity}
+  beside:(d,side)=>side>0&&Math.floor(d/100)%9===0?2.3:Infinity,siding:(x,z)=>Math.floor((x+z)/25)%3===0,woods:(x,z)=>Math.floor((x-z)/35)%4===0,yard:(x,z)=>Math.floor((x+2*z)/28)%6===0}:{ground:()=>NaN,roof:()=>-Infinity}
 const times=[0,.05,.31,.77,1.4,2.3,3.9,6.1,99]
 const cases=(route,station,offset)=>async()=>{
   const {course,input}=await trip(route,station,1),at=course.stations.find(s=>s.stop.name===station).d+offset

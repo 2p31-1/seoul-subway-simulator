@@ -2,7 +2,7 @@ import * as T from 'three'
 import type {Course} from '../course.ts'
 import {canvasMap,type Surfaces} from './materials.ts'
 import {fleetMaterial,roadBody,roadKit,type Point} from './road-models.ts'
-import type {Pose,Surroundings,Wreck} from './derailment.ts'
+import {embankment,type Pose,type Surroundings,type Wreck} from './derailment.ts'
 
 // Fire engines, ambulances and police cars at the scene. The colours and the
 // words on them are those usual in Korea. No emblem of any service is shown.
@@ -34,7 +34,7 @@ export function responders(c:Course,d:number,wreck:Wreck|undefined,cars:number,w
   for(const [reach,step] of closed?[[420,14],[1700,34]]:[[66,6],[150,12],[1300,26]]){
   if(places.length>12)break
   for(let along=-reach;along<=reach;along+=step){
-    const p=c.frame(d+along)
+    const p=c.frame(d+along),bank=closed?undefined:embankment(c,d+along)
     for(const side of [-1,1])for(let lateral=closed?0:8;lateral<=(closed||reach<100?40:76);lateral+=closed||reach>200?8:3){
       const x=p.x-p.dz*side*lateral,z=p.z+p.dx*side*lateral,street=around.street(x,z)
       let yaw=p.yaw+(along>0?0:Math.PI)+side*.22
@@ -43,16 +43,18 @@ export function responders(c:Course,d:number,wreck:Wreck|undefined,cars:number,w
       const land=around.ground(x,z),y=street?.y??land
       if(!Number.isFinite(y))continue
       const sn=Math.sin(yaw),cs=Math.cos(yaw)
-      let flat=true
+      // Not inside the slope below the tracks.
+      let flat=street!==undefined||!bank||bank(x,y,z)<y
       for(const [u,v] of [[1.6,4.6],[-1.6,4.6],[1.6,-4.6],[-1.6,-4.6]]){
         const a=x+u*cs+v*sn,b=z-u*sn+v*cs
-        if(!street&&Math.abs(around.ground(a,b)-y)>.55||around.roof(a,b)>-Infinity||around.water(a,b)){flat=false;break}
+        if(!street&&Math.abs(around.ground(a,b)-y)>.55||around.roof(a,b)>-Infinity||around.water(a,b)||!street&&bank&&bank(a,y,b)>y+.1){flat=false;break}
       }
       if(!flat||around.roof(x,z)>-Infinity||around.onTrack(x,z,4,10,yaw)||around.overpass(x,z))continue
+      if(street===undefined&&around.yard&&[[0,0],[3,6],[-3,6],[3,-6],[-3,-6]].some(([u,v])=>around.yard!(x+u*cs+v*sn,z-u*sn+v*cs)))continue
       if(debris.some(q=>(q.x-x)*(q.x-x)+(q.z-z)*(q.z-z)<64))continue
       // Between walls they would hardly be seen.
       const walls=[[13,0],[-13,0],[0,13],[0,-13]].filter(([u,v])=>around.roof(x+u,z+v)>-Infinity).length
-      places.push({kind:'engine',x,y,z,yaw,cost:walls*9+Math.abs(along)*(closed?1:.8)+lateral+(closed?0:Math.abs(y-p.y)*2.5)+(street===undefined?closed?160:14:0)})
+      places.push({kind:'engine',x,y,z,yaw,cost:walls*9+Math.abs(along)*(closed?1:.8)+lateral+(closed?0:Math.abs(y-p.y)*2.5)+(street===undefined?closed?160:14:0)+(street===undefined&&around.woods?.(x,z)?25:0)})
     }
   }
   }

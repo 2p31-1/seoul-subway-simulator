@@ -141,7 +141,8 @@ export class RailWorld {
     const {wreck,sim,course:c}=this,land=this.city.land
     if(!wreck||this.emergency)return
     const around={ground:(x:number,z:number)=>this.city.ground(x,z),roof:(x:number,z:number)=>this.city.roof(x,z),
-      onTrack:(x:number,z:number,w:number,l:number,yaw:number)=>!!land?.onTrack(x,z,w,l,yaw),water:(x:number,z:number)=>!!land?.water(x,z),overpass:(x:number,z:number)=>!!land?.overpass(x,z),street:(x:number,z:number)=>land?.street(x,z)}
+      onTrack:(x:number,z:number,w:number,l:number,yaw:number)=>!!land?.onTrack(x,z,w,l,yaw),water:(x:number,z:number)=>!!land?.water(x,z),overpass:(x:number,z:number)=>!!land?.overpass(x,z),street:(x:number,z:number)=>land?.street(x,z),woods:(x:number,z:number)=>!!land?.wooded(x,z),
+      yard:(x:number,z:number)=>!!land?.yard(x,z)}
     const d=sim.derailment!.position+c.halfTrain-c.lengthOfCar*(sim.derailment!.car+1)
     this.emergency=new Emergency(this.kit,responders(c,d,wreck,this.train.cars.length,this.train.width,around))
     this.scene.add(this.emergency.group)

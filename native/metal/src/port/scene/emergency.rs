@@ -2,7 +2,7 @@
 //! scene. The colours and the words on them are those usual in Korea. No
 //! emblem of any service is shown. The engine is a generic model, the others
 //! stand on the bodies of the ordinary cars in the streets.
-use super::derailment::{Surroundings, Wreck};
+use super::derailment::{Embankment, Surroundings, Wreck};
 use super::road_models::{RoadVehicle, fleet_material, kit_macros, road_body, road_kit};
 use crate::canvas::{Align, Font, Pen, Stack, canvas_map, css};
 use crate::course::Course;
@@ -78,6 +78,7 @@ pub fn responders(c: &Course, d: f64, wreck: &Wreck, width: f64, around: &dyn Si
         let mut along = -reach;
         while along <= reach {
             let p = c.frame(d + along);
+            let bank = (!closed).then(|| Embankment::new(c, d + along));
             for side in [-1., 1.] {
                 let mut lateral = if closed { 0. } else { 8. };
                 while lateral <= if closed || reach < 100. { 40. } else { 76. } {
@@ -96,13 +97,21 @@ pub fn responders(c: &Course, d: f64, wreck: &Wreck, width: f64, around: &dyn Si
                         continue;
                     }
                     let (sn, cs) = (js::sin(yaw), js::cos(yaw));
-                    let flat = [[1.6, 4.6], [-1.6, 4.6], [1.6, -4.6], [-1.6, -4.6]].iter().all(|[u, v]| {
+                    // Not inside the slope below the tracks.
+                    let bank = bank.as_ref().filter(|_| street.is_none());
+                    let clear = bank.is_none_or(|b| b.top(x, y, z) < y);
+                    let flat = clear && [[1.6, 4.6], [-1.6, 4.6], [1.6, -4.6], [-1.6, -4.6]].iter().all(|[u, v]| {
                         let (a, b) = (x + u * cs + v * sn, z - u * sn + v * cs);
                         !(street.is_none() && (around.ground(a, b) - y).abs() > 0.55
                             || around.roof(a, b) > f64::NEG_INFINITY
-                            || around.water(a, b))
+                            || around.water(a, b)
+                            || bank.is_some_and(|k| k.top(a, y, b) > y + 0.1))
                     });
                     if !flat || around.roof(x, z) > f64::NEG_INFINITY || around.on_track(x, z, 4., 10., yaw) || around.overpass(x, z) {
+                        continue;
+                    }
+                    let yard = |[u, v]: [f64; 2]| around.yard(x + u * cs + v * sn, z - u * sn + v * cs);
+                    if street.is_none() && [[0., 0.], [3., 6.], [-3., 6.], [3., -6.], [-3., -6.]].into_iter().any(yard) {
                         continue;
                     }
                     if debris.iter().any(|q| (q.x - x) * (q.x - x) + (q.z - z) * (q.z - z) < 64.) {
@@ -120,7 +129,8 @@ pub fn responders(c: &Course, d: f64, wreck: &Wreck, width: f64, around: &dyn Si
                             160.
                         } else {
                             14.
-                        };
+                        }
+                        + if street.is_none() && around.woods(x, z) { 25. } else { 0. };
                     places.push((Responder { kind: Kind::Engine, x, y, z, yaw }, cost));
                 }
             }

@@ -8,7 +8,7 @@
 use super::bridges::spans;
 use super::geometry::random;
 use super::rail_ground::rail_decks;
-use super::way::gap_at;
+use super::way::{gap_at, outer_axis};
 use crate::course::{Course, Frame};
 use crate::geom::{Euler, Matrix4, Order, Quaternion, Vector3, v3};
 use crate::js;
@@ -36,6 +36,14 @@ pub struct Incident {
 pub trait Surroundings {
     fn ground(&self, x: f64, z: f64) -> f64;
     fn roof(&self, x: f64, z: f64) -> f64;
+    /// Whether trees cover the land there.
+    fn woods(&self, _x: f64, _z: f64) -> bool {
+        false
+    }
+    /// Whether the raised bed of other tracks lies there.
+    fn yard(&self, _x: f64, _z: f64) -> bool {
+        false
+    }
     /// How far a coupler may leave the track towards another train, by side.
     fn beside(&self, _d: f64, _side: f64) -> Option<f64> {
         None
@@ -104,6 +112,47 @@ fn flat(x: f64, z: f64) -> f64 {
     js::or((x * x + z * z).sqrt(), 1.)
 }
 
+/// On a viaduct or a bridge.
+pub fn elevated(c: &Course, d: f64) -> bool {
+    rail_decks(c).iter().any(|s| d > s.a && d < s.z) || spans(c).iter().any(|s| d > s.a && d < s.b)
+}
+/// Both shoulders of rail_ground.rs, whichever is higher: metres beyond the
+/// outermost track and the height above its rails.
+const SHOULDER: [[f64; 2]; 8] = [[2.5, -0.48], [8.1, -4.58], [9.1, -4.63], [14.5, -10.4], [15.5, -10.48], [22.5, -17.], [28.9, -25.], [30.9, -36.]];
+/// What carries the tracks, above the ground of the land.
+pub struct Embankment {
+    deck: bool,
+    p: Frame,
+    low: f64,
+    high: f64,
+}
+impl Embankment {
+    pub fn new(c: &Course, d: f64) -> Self {
+        let sign = c.layout_sign(d);
+        let (a, b) = (outer_axis(c, d, -1.) * sign, outer_axis(c, d, 1.) * sign);
+        Self { deck: elevated(c, d), p: c.frame(d), low: js::min(a, b), high: js::max(a, b) }
+    }
+    /// For something at the height `y`: there is room under a high viaduct.
+    pub fn top(&self, x: f64, y: f64, z: f64) -> f64 {
+        let p = &self.p;
+        let lateral = (z - p.z) * p.dx - (x - p.x) * p.dz;
+        let off = js::max(self.low - lateral, lateral - self.high);
+        if self.deck {
+            return if off <= 3.4 && p.y - y < 6.5 { p.y } else { f64::NEG_INFINITY };
+        }
+        if off <= SHOULDER[0][0] {
+            return p.y + SHOULDER[0][1];
+        }
+        for w in SHOULDER.windows(2) {
+            let ([u, h], [v, k]) = (w[0], w[1]);
+            if off <= v {
+                return p.y + h + (k - h) * (off - u) / (v - u);
+            }
+        }
+        f64::NEG_INFINITY
+    }
+}
+
 /// How far the couplers may stray at a point of the track. Structures and
 /// buildings hold the train back.
 fn limits(c: &Course, d: f64, around: &dyn Surroundings) -> Limits {
@@ -123,8 +172,7 @@ fn limits(c: &Course, d: f64, around: &dyn Surroundings) -> Limits {
         if near.is_finite() {
             // The parapets of a viaduct hold the cars. A bank only slows
             // them down.
-            let built = || rail_decks(c).iter().any(|s| d > s.a && d < s.z) || spans(c).iter().any(|s| d > s.a && d < s.b);
-            if p.y - near > 8. || p.y - near > 1.6 && built() {
+            if p.y - near > 8. || p.y - near > 1.6 && elevated(c, d) {
                 room = 1.6;
                 out.deck = true;
             } else if near - p.y > 1.1 {
@@ -152,6 +200,18 @@ fn limits(c: &Course, d: f64, around: &dyn Surroundings) -> Limits {
     out
 }
 
+/// Where the bogies come to lie beside the rails.
+fn bed(f: &Frame, r: &Limits, x: f64, z: f64, side: f64, around: &dyn Surroundings) -> f64 {
+    let low = f.y - 0.33;
+    let earth = if r.closed || r.deck { f64::NAN } else { around.ground(x, z) };
+    if !earth.is_finite() {
+        return low;
+    }
+    let reach = side.abs();
+    let bank = clamp(earth + 0.02, f.y - 0.4 - js::max(0., reach - r.verge[usize::from(side >= 0.)]) * 0.62, f.y + 0.7);
+    mix(low, bank, smoothstep(2.1, 5.4, reach))
+}
+
 /// One coupler, or the middle of the broken car.
 #[derive(Clone, Copy)]
 struct Joint {
@@ -167,6 +227,8 @@ struct Joint {
     pz: f64,
     /// Height of what lies beneath.
     bed: f64,
+    /// How far the middle of a car holds it up.
+    lift: f64,
     off: bool,
     lat: f64,
     noise: f64,
@@ -260,6 +322,7 @@ fn run(c: &Course, incident: &Incident, area: &mut dyn FnMut(f64) -> Limits, aro
             px: f.x,
             pz: f.z,
             bed: f.y,
+            lift: 0.,
             off: false,
             lat: 0.,
             noise: 0.6 + 0.4 * rng.next(),
@@ -445,28 +508,48 @@ fn run(c: &Course, incident: &Incident, area: &mut dyn FnMut(f64) -> Limits, aro
                 q.y = f.y;
                 continue;
             }
-            let (r, reach, low) = (q.room, side.abs(), f.y - 0.33);
             if step % 6 == j % 6 {
-                let earth = around.ground(q.x, q.z);
-                q.bed = if r.closed || r.deck || !earth.is_finite() {
-                    low
-                } else {
-                    let bank = clamp(earth + 0.02, f.y - 0.4 - js::max(0., reach - r.verge[usize::from(side >= 0.)]) * 0.62, f.y + 0.7);
-                    mix(low, bank, smoothstep(2.1, 5.4, reach))
-                };
+                q.bed = bed(&f, &q.room, q.x, q.z, side, around);
             }
+            let under = q.bed + q.lift;
             q.vy -= 9.8 * TICK;
             // Sleepers and rails under the wheels.
-            if v > 2. && q.y - q.bed < 0.03 {
+            if v > 2. && q.y - under < 0.03 {
                 q.vy += q.noise * 0.42 * js::min(1., v / 12.) * if rng.next() > 0.93 { 1. } else { 0. };
             }
             q.y += q.vy * TICK;
-            if q.y < q.bed {
+            if q.y < under {
                 if q.vy < -1.9 {
                     blows.crash(time, -q.vy / 9., j, Blow::Fall);
                 }
-                q.y = q.bed;
+                q.y = under;
                 q.vy *= -0.2;
+            }
+        }
+        // A car is stiff. Over the edge of a bank its middle lies on the edge
+        // and holds the end up, or the ballast would come through the floor.
+        if step % 6 == 0 {
+            p.iter_mut().for_each(|q| q.lift = 0.);
+            for j in 0..n - 1 {
+                let (q, r) = (p[j], p[j + 1]);
+                if !q.off && !r.off {
+                    continue;
+                }
+                for u in [0.25, 0.5, 0.75] {
+                    let at = mix(q.d, r.d, u);
+                    let f = c.frame(at);
+                    let (x, z) = (mix(q.x, r.x, u), mix(q.z, r.z, u));
+                    let crest = bed(&f, &area(at), x, z, (z - f.z) * f.dx - (x - f.x) * f.dz, around);
+                    let height = |j: usize| if p[j].off { p[j].bed + p[j].lift } else { p[j].y };
+                    let need = crest - mix(height(j), height(j + 1), u);
+                    if need <= 0. {
+                        continue;
+                    }
+                    let (a, b) = (if q.off { 1. - u } else { 0. }, if r.off { u } else { 0. });
+                    let k = need / (a * a + b * b);
+                    p[j].lift += k * a;
+                    p[j + 1].lift += k * b;
+                }
             }
         }
         for i in 0..count {
@@ -689,6 +772,12 @@ pub(crate) mod tests {
         }
         fn siding(&self, x: f64, z: f64) -> bool {
             self.0 && ((x + z) / 25.).floor() % 3. == 0.
+        }
+        fn woods(&self, x: f64, z: f64) -> bool {
+            self.0 && ((x - z) / 35.).floor() % 4. == 0.
+        }
+        fn yard(&self, x: f64, z: f64) -> bool {
+            self.0 && ((x + 2. * z) / 28.).floor() % 6. == 0.
         }
     }
     pub fn incident(v: &Value) -> Incident {

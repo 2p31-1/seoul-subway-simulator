@@ -1,6 +1,6 @@
 //! src/scene/wreck-view.ts: cameras outside the train during and after a
 //! derailment.
-use super::derailment::{Surroundings, Wreck};
+use super::derailment::{Embankment, Surroundings, Wreck};
 use crate::course::Course;
 use crate::geom::{Vector3, v3};
 use crate::js;
@@ -192,11 +192,17 @@ pub fn scene_angle(c: &Course, wreck: &Wreck, site: Site, place: Vector3, around
             (p.position, *v3(0., 0., 1.).apply_quaternion(p.rotation))
         })
         .collect();
-    let line = c.frame(along(c, site.start + c.half_train, place, 6));
-    // Behind the viaduct or a pier of it, or behind a car: half its length
-    // and width from the middle.
+    let at = along(c, site.start + c.half_train, place, 6);
+    let line = c.frame(at);
+    let bank = (!wreck.closed).then(|| Embankment::new(c, at));
+    let leaves = |x: f64, z: f64| [-4., 4.].iter().any(|u| around.woods(x + u, z) || around.woods(x, z + u));
+    // Behind the viaduct or a pier of it, in the bank below the tracks or the
+    // bed of others, or behind a car: half its length and width from the
+    // middle.
     let hidden = |x: f64, y: f64, z: f64| {
         !wreck.closed && y < line.y + 0.4 && ((x - line.x) * line.dz - (z - line.z) * line.dx).abs() < 4.6
+            || bank.as_ref().is_some_and(|b| y < b.top(x, y, z))
+            || !wreck.closed && y < line.y - 0.2 && around.yard(x, z)
             || cars.iter().any(|(p, a)| {
             let (dx, dz) = (x - p.x, z - p.z);
             y < p.y + 4.2 && (dx * a.x + dz * a.z).abs() < c.length_of_car / 2. && (dx * a.z - dz * a.x).abs() < 2.
@@ -240,6 +246,9 @@ pub fn scene_angle(c: &Course, wreck: &Wreck, site: Site, place: Vector3, around
                 }
                 if weight == 0.5 && hidden(x, y, z) {
                     score -= 0.6;
+                }
+                if weight == 0.5 && y < around.ground(x, z) + 10. && leaves(x, z) {
+                    score -= 0.3;
                 }
             }
         }

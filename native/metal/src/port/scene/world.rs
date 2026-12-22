@@ -103,6 +103,12 @@ impl Terrain for Air {
 }
 
 impl Surroundings for Air {
+    fn woods(&self, x: f64, z: f64) -> bool {
+        self.1.class(x, z) == 2
+    }
+    fn yard(&self, x: f64, z: f64) -> bool {
+        self.1.yard(x, z)
+    }
     fn siding(&self, x: f64, z: f64) -> bool {
         self.1.on_track(x, z, 1.5, 1.5, 0.)
     }

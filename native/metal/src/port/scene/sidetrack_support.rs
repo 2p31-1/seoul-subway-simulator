@@ -30,6 +30,9 @@ fn key(x: f64, z: f64) -> Key {
 // Check mapped neighbours as well as the player's clearance. The owner
 // of an 18 m section is at most 9.1 m from either end, even across tiles.
 pub fn sidetrack_mast_clear(yards: &Yards, x: f64, z: f64) -> bool {
+    sidetrack_clear(yards, x, z, 1.8)
+}
+pub fn sidetrack_clear(yards: &Yards, x: f64, z: f64, room: f64) -> bool {
     let cells = |q: f64| ((q - 11.) / 250.).floor() as i32..=((q + 11.) / 250.).floor() as i32;
     let tiles = cells(x).flat_map(|i| cells(z).filter_map(move |j| yards.get(&(i, j))));
     !tiles.flat_map(|rows| rows.iter()).any(|&[a, b, u, v]| {
@@ -39,7 +42,7 @@ pub fn sidetrack_mast_clear(yards: &Yards, x: f64, z: f64) -> bool {
         let (dx, dz) = (u - a, v - b);
         let t = js::max(0., js::min(1., ((x - a) * dx + (z - b) * dz) / js::or(dx * dx + dz * dz, 1.)));
         let (p, q) = (x - a - dx * t, z - b - dz * t);
-        p * p + q * q < 1.8 * 1.8
+        p * p + q * q < room * room
     })
 }
 

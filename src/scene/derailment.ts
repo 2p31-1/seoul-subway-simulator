@@ -4,7 +4,7 @@ import type {Derailment} from '../simulation.ts'
 import {clamp,mix,smoothstep} from '../lines.ts'
 import {random} from './geometry.ts'
 import {spans} from './bridges.ts'
-import {gapAt} from './way.ts'
+import {gapAt,outerAxis} from './way.ts'
 import {railDecks} from './rail-ground.ts'
 
 // The course of a derailment, worked out once when it begins. The couplers of
@@ -18,6 +18,10 @@ import {railDecks} from './rail-ground.ts'
 export interface Surroundings {
   ground:(x:number,z:number)=>number
   roof:(x:number,z:number)=>number
+  /** Whether trees cover the land there. */
+  woods?:(x:number,z:number)=>boolean
+  /** Whether the raised bed of other tracks lies there. */
+  yard?:(x:number,z:number)=>boolean
   /** How far a coupler may leave the track towards another train, by side. */
   beside?:(d:number,side:-1|1)=>number
   /** Whether a side track lies there. */
@@ -36,6 +40,28 @@ const columns=6
 const fold=1.48
 const unit=(x:number)=>Math.min(1,Math.max(0,x))
 
+/** On a viaduct or a bridge. */
+export const elevated=(c:Course,d:number)=>railDecks(c).some(s=>d>s.a&&d<s.z)||spans(c).some(s=>d>s.a&&d<s.b)
+// Both shoulders of rail-ground.ts, whichever is higher: metres beyond the
+// outermost track and the height above its rails.
+const shoulder=[[2.5,-.48],[8.1,-4.58],[9.1,-4.63],[14.5,-10.4],[15.5,-10.48],[22.5,-17],[28.9,-25],[30.9,-36]]
+/** Top of what carries the tracks at `d`, for something at the height `y`.
+ * The ground of the land lies below it. There is room under a high viaduct. */
+export function embankment(c:Course,d:number){
+  const deck=elevated(c,d),p=c.frame(d),sign=c.layoutSign(d),a=outerAxis(c,d,-1)*sign,b=outerAxis(c,d,1)*sign
+  const low=Math.min(a,b),high=Math.max(a,b)
+  return (x:number,y:number,z:number)=>{
+    const lateral=(z-p.z)*p.dx-(x-p.x)*p.dz,off=Math.max(low-lateral,lateral-high)
+    if(deck)return off<=3.4&&p.y-y<6.5?p.y:-Infinity
+    if(off<=shoulder[0][0])return p.y+shoulder[0][1]
+    for(let i=1;i<shoulder.length;i++){
+      const [u,h]=shoulder[i-1],[v,k]=shoulder[i]
+      if(off<=v)return p.y+h+(k-h)*(off-u)/(v-u)
+    }
+    return -Infinity
+  }
+}
+
 /** How far the couplers may stray at a point of the track. Structures and
  * buildings hold the train back. */
 function limits(c:Course,d:number,around:Surroundings):Limits{
@@ -49,7 +75,7 @@ function limits(c:Course,d:number,around:Surroundings):Limits{
     const near=around.ground(...at(6))
     if(Number.isFinite(near)){
       // The parapets of a viaduct hold the cars. A bank only slows them down.
-      if(p.y-near>8||p.y-near>1.6&&(railDecks(c).some(s=>d>s.a&&d<s.z)||spans(c).some(s=>d>s.a&&d<s.b))){room=1.6;out.deck=true}
+      if(p.y-near>8||p.y-near>1.6&&elevated(c,d)){room=1.6;out.deck=true}
       else if(near-p.y>1.1)room=2.9
     }
     for(let offset=4;offset<=12&&room>offset-2.4;offset+=2){
@@ -112,6 +138,12 @@ function run(c:Course,incident:Derailment,area:(d:number)=>Limits,around:Surroun
   const wall=origin+(blocked?.25+.03*v0:Infinity)
   const px=x.slice(),pz=z.slice(),frames:Frame[]=d.map(at=>c.frame(at)),room:Limits[]=d.map(at=>area(at))
   const poses:number[]=[],ys=y.slice()
+  const lift=d.map(()=>0)
+  /** Where the bogies come to lie beside the rails. */
+  const bed=(q:Frame,r:Limits,x:number,z:number,side:number)=>{
+    const low=q.y-.33,earth=r.closed||r.deck?NaN:around.ground(x,z),reach=Math.abs(side)
+    return Number.isFinite(earth)?mix(low,clamp(earth+.02,q.y-.4-Math.max(0,reach-r.verge[side<0?0:1])*.62,q.y+.7),smoothstep(2.1,5.4,reach)):low
+  }
   let broken=split<0?Infinity:when,time=0
   const headings:number[]=[]
   const record=()=>{
@@ -209,18 +241,31 @@ function run(c:Course,incident:Derailment,area:(d:number)=>Limits,around:Surroun
       // The rest follow over the torn track, or are pulled off by a neighbour.
       if(!off[j]&&v>3.5&&(!blocked&&j>first&&Math.abs(d[j]-origin)<1.5||j>0&&Math.abs(lat[j-1])>.95||j<n-1&&Math.abs(lat[j+1])>.95))leave(j,time)
       if(!off[j]){y[j]=q.y;continue}
-      const r=room[j],reach=Math.abs(side),low=q.y-.33
-      if(step%6===j%6){
-        const earth=around.ground(x[j],z[j])
-        ys[j]=r.closed||r.deck||!Number.isFinite(earth)?low:mix(low,clamp(earth+.02,q.y-.4-Math.max(0,reach-r.verge[side<0?0:1])*.62,q.y+.7),smoothstep(2.1,5.4,reach))
-      }
+      if(step%6===j%6)ys[j]=bed(q,room[j],x[j],z[j],side)
+      const under=ys[j]+lift[j]
       vy[j]-=9.8*tick
       // Sleepers and rails under the wheels.
-      if(v>2&&y[j]-ys[j]<.03)vy[j]+=noise[j]*.42*Math.min(1,v/12)*(rng()>.93?1:0)
+      if(v>2&&y[j]-under<.03)vy[j]+=noise[j]*.42*Math.min(1,v/12)*(rng()>.93?1:0)
       y[j]+=vy[j]*tick
-      if(y[j]<ys[j]){
+      if(y[j]<under){
         if(vy[j]<-1.9)crash(time,-vy[j]/9,j,'fall')
-        y[j]=ys[j];vy[j]*=-.2
+        y[j]=under;vy[j]*=-.2
+      }
+    }
+    // A car is stiff. Over the edge of a bank its middle lies on the edge and
+    // holds the end up, or the ballast would come through the floor.
+    if(step%6===0){
+      lift.fill(0)
+      for(let j=0;j<n-1;j++){
+        if(!off[j]&&!off[j+1])continue
+        for(const u of [.25,.5,.75]){
+          const at=mix(d[j],d[j+1],u),q=c.frame(at),px=mix(x[j],x[j+1],u),pz=mix(z[j],z[j+1],u)
+          const crest=bed(q,area(at),px,pz,(pz-q.z)*q.dx-(px-q.x)*q.dz)
+          const need=crest-mix(off[j]?ys[j]+lift[j]:y[j],off[j+1]?ys[j+1]+lift[j+1]:y[j+1],u)
+          if(need<=0)continue
+          const a=off[j]?1-u:0,b=off[j+1]?u:0,k=need/(a*a+b*b)
+          lift[j]+=k*a;lift[j+1]+=k*b
+        }
       }
     }
     for(let i=0;i<count;i++){

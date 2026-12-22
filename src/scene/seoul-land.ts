@@ -456,6 +456,9 @@ export class SeoulLand{
     return coverAt(this.cover,x,z)
   }
   water(x:number,z:number){return this.type(x,z)===1}
+  wooded(x:number,z:number){return this.type(x,z)===2}
+  /** On the raised bed of tracks other than the player's. */
+  yard(x:number,z:number){return !sidetrackMastClear(this.yards,x,z,2.6)||guroRightOfWay(this.c,x,z)}
   // The road renderer indexes only resident tiles. Check the source segments
   // here so even distant crowns and the first tile loaded obey the same mask.
   // roads.py splits at 48 m, with a maximum 34 m carriageway. Allow for

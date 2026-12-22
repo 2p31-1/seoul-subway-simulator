@@ -28,7 +28,7 @@ use super::riverside::{RiverCover, SeoulWater, water_level};
 use super::road_grade::{Grade, RoadGrade};
 use super::road_network::{Road, RoadMap, RoadNetwork};
 use super::seoul_bridges::metro_bridge_roads;
-use super::sidetrack_support::{SidetrackLevels, draw_sidetrack_bed, sidetrack_mast_clear};
+use super::sidetrack_support::{SidetrackLevels, draw_sidetrack_bed, sidetrack_clear, sidetrack_mast_clear};
 use super::ttukseom::ttukseom_roads;
 use super::verge::{VergeLand, set_verge_land};
 use super::woodland::{self, Woodland};
@@ -713,6 +713,10 @@ impl SeoulLand {
     }
     pub fn class(&self, x: f64, z: f64) -> u8 {
         if is_water(&self.cover.cover, anyang_x, x, z) { 1 } else { self.cover.cover.at(x, z) }
+    }
+    /// On the raised bed of tracks other than the player's.
+    pub fn yard(&self, x: f64, z: f64) -> bool {
+        !sidetrack_clear(&self.data.yards, x, z, 2.6) || guro_right_of_way(&self.course, x, z)
     }
     fn on_junction(&self, x: f64, y: f64, z: f64) -> bool {
         let near = |p: &YongsanPoint| {
