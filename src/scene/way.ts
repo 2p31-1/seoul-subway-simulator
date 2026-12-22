@@ -52,7 +52,7 @@ import {drawJoins,joinOpenings} from './yard-joins.ts'
 import {daebangUnderpass} from './daebang.ts'
 import {noryangjinMarket} from './noryangjin-market.ts'
 import {yardSupplies} from './yard-supplies.ts'
-import {suwonSpread,suwonYard} from './suwon-yard.ts'
+import {wideSpread,wideYards} from './wide-yards.ts'
 import {terminalMarkers} from './terminal-markers.ts'
 import {tunnelCover} from './tunnel-cover.ts'
 
@@ -148,9 +148,8 @@ export function gapAt(c:Course,d:number){
     return pair+(base-pair)*smoothstep(135,460,Math.abs(run))
   }
   if(s.stop.code==='907'&&c.line.code.startsWith('K9'))return gayangGap(s,d,base,sidingAt(c,d))
-  // The Gyeongbu islands lie between the two Line 1 islands at Suwon.
-  if(s.stop.code==='P155'&&c.line.code.startsWith('K1'))return Math.max(base+2*sidingAt(c,d),suwonSpread(c,s,d))
-  if(s.siding==='outer'||s.siding==='through')return base+2*sidingAt(c,d)
+  // Suwon and Dujeong have the Gyeongbu roads between their two islands.
+  if(s.siding==='outer'||s.siding==='through')return Math.max(base+2*sidingAt(c,d),wideSpread(c,s,d)??0)
   // One road fewer. The middle road lies halfway, or next to the opposite one.
   if(s.siding==='middle')return base*(1-splitAt(c,d))+2*sidingAt(c,d)
   if(s.siding==='beside')return base+sidingAt(c,d)
@@ -1016,7 +1015,7 @@ function trackSpan(b:Batch,a:number,z:number){
   wayside(b,a,z)
   terminalMarkers(b,a,z)
   oryuYard(b,a,z)
-  if(c.line.code.startsWith('K1'))suwonYard(b,a,z)
+  if(c.line.code.startsWith('K1'))wideYards(b,a,z)
   line1Lineside(b,a,z)
   yongsanFlyover(b,a,z)
   yongsanNorthYard(b,a,z)

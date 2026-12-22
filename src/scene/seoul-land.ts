@@ -13,7 +13,7 @@ import {campusLinks,campusRoads} from './campus.ts'
 import {campusOffset,hanyangRoads,hillGrid,hillLevel,onHanyangHill,refineHanyang} from './hanyang-seoul.ts'
 import {neighbourMapped} from './stations/neighbour.ts'
 import {besideIsland,onIsland} from './daebang-platforms.ts'
-import {onSuwonIsland,suwonRow} from './suwon-yard.ts'
+import {onSuwonIsland,wideRow} from './wide-yards.ts'
 import {SidetrackLevels,drawSidetrackBed,onPlatform,sidetrackMastClear} from './sidetrack-support.ts'
 import {hanyangOverlay} from './hanyang-yard.ts'
 import {woodland,type Woodland} from './woodland.ts'
@@ -406,11 +406,11 @@ export class SeoulLand{
       ?hanyangOverlay(this.c,row,(x,z)=>this.formation(x,z)):undefined
     if(lead===null)return
     if(lead)row=lead.row
-    let suwon=false
+    let wide=false
     if(this.c.line.code.startsWith('K1')){
-      const moved=suwonRow(this.c,besideIsland(this.c,row))
+      const moved=wideRow(this.c,besideIsland(this.c,row))
       if(!moved)return
-      row=moved.row;suwon=moved.own
+      row=moved.row;wide=moved.own
     }
     const [x,z,u,v]=row,dx=u-x,dz=v-z
     const cx=(x+u)/2,cz=(z+v)/2,length=Math.hypot(dx,dz)
@@ -432,7 +432,7 @@ export class SeoulLand{
     // The other tracks pass over or under the player's at Daebang.
     const rail=daebangRail(this.c,cx,cz),own=rail===undefined?undefined:this.envelope.adjacent(cx,cz)
     const apart=own!==undefined&&Math.abs(own.height-rail!)>5.5
-    if(length<.4||!lead&&!apart&&!suwon&&this.envelope.floor(cx,cz,5,length,-Math.atan2(dx,dz))!==-Infinity)return
+    if(length<.4||!lead&&!apart&&!wide&&this.envelope.floor(cx,cz,5,length,-Math.atan2(dx,dz))!==-Infinity)return
     const y=lead?.y??geumjeongLevel(this.c,x,z,oksuRailLevel(this.c,x,z,this.formation(x,z)))
     const h=lead?.h??geumjeongLevel(this.c,u,v,oksuRailLevel(this.c,u,v,this.formation(u,v)))
     if(this.onJunction(cx,(y+h)/2+.593,cz))return

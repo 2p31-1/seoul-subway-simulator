@@ -367,10 +367,13 @@ export function tiledPost(b:Batch,d:number,x:number,f:number,top:number,hall:Hal
     b.pole('base',d,x,f+.1,.42,.2,0x373634)
   }else{
     b.box('base',d,x,y,.76,h,.76,hall.tile)
-    for(let j=1;j<h/.33;j++)b.box('base',d,x,f+j*.33,.766,.012,.766,0x8d857d)
-    for(const o of [-.19,0,.19]){
-      b.box('base',d,x+o,y,.012,h,.766,0x8d857d)
-      b.box('base',d+o,x,y,.766,h,.012,0x8d857d)
+    // Painted sheet cladding at Anyang (#281), without tile joints.
+    if(hall.post!=='plain'){
+      for(let j=1;j<h/.33;j++)b.box('base',d,x,f+j*.33,.766,.012,.766,0x8d857d)
+      for(const o of [-.19,0,.19]){
+        b.box('base',d,x+o,y,.012,h,.766,0x8d857d)
+        b.box('base',d+o,x,y,.766,h,.012,0x8d857d)
+      }
     }
     if(hall.belt!==undefined)b.box('base',d,x,f+2.17,.772,.29,.772,hall.belt)
     b.box('base',d,x,f+.1,.78,.2,.78,0x373634)
