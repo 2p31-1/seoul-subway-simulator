@@ -31,7 +31,8 @@ import {yeongdeungpoStation} from './yeongdeungpo.ts'
 import {namwiryeStation} from './namwirye.ts'
 import {airportStation} from './airport-stations.ts'
 import {gwangmyeongStation} from './gwangmyeong.ts'
-import {dobongsanStation,jangamStation} from './dobong.ts'
+import {jangamStation} from './dobong.ts'
+import {dobongsanChord,dobongsanInset,dobongsanStation} from './stations/dobongsan.ts'
 import {gyeonggangStation,hallHeight} from './gyeonggang.ts'
 import {platformAccess,platformEnd} from './turnout.ts'
 import {incheon2,incheon2Station} from './stations/incheon2.ts'
@@ -290,6 +291,12 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   const gyeongwon=gyeongwonStation(b.course,st)
   const seobinggo=gyeongwon&&st.stop.code==='K112'
   if(b.course.line.code==='K7'&&st.stop.code==='709')return jangamStation(b,st,aprons[0],labels,f)
+  if(b.course.line.code==='K7'&&st.stop.code==='710'){
+    const lo=Math.min(...aprons.map(p=>p.left)),hi=Math.max(...aprons.map(p=>p.right))
+    dobongsanStation(b,st,aprons,labels,f,x=>stairs(b,st,x,f,labels,false,4.9,access))
+    catenary(b,st,lo,hi,false,true)
+    return
+  }
   if(st.stop.code==='P144-1')return gwangmyeongStation(b,st,aprons,labels,f,gap,bench)
   if(b.course.line.code==='Ke'&&['A10','A11'].includes(st.stop.code))return airportStation(b,st,aprons,labels,a,z,f,gap,bench)
   if(b.course.line.code==='K8'&&st.stop.code==='821')return namwiryeStation(b,st,aprons,labels,f,gap,bench)
@@ -301,7 +308,6 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   const hub=st.stop.name==='용산',hanyang=st.stop.name==='한대앞'
   const noryangjin=st.stop.name==='노량진'&&!!b.course.track.han
   const seongsu=b.course.line.code.startsWith('K2')&&st.stop.name==='성수'
-  const dobong=b.course.line.code==='K7'&&st.stop.code==='710'
   const campus=b.course.line.code==='K2'&&st.stop.code==='209'
   if(campus&&aprons.length===2){
     const lo=aprons[0].left,hi=aprons[1].right
@@ -321,7 +327,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   const yongdap=b.course.line.code==='K2S'&&st.stop.code==='211-1'
   const twin=aprons.length===2&&(st.siding==='outer'&&st.side>0||(seobinggo||gyeonggang&&st.stop.code==='K418')&&st.siding==='inner')
   const bosan=b.course.line.code.startsWith('K1')&&st.stop.code==='102'
-  const arch=!!cover||skylight||university||bosan||galmae||dobong||seongsu||gyeongwon&&!seobinggo
+  const arch=!!cover||skylight||university||bosan||galmae||seongsu||gyeongwon&&!seobinggo
   const suin=['달월','월곶','소래포구','인천논현','호구포','남동인더스파크','원인재'].includes(st.stop.name)
   const gyeongui=/^K[ci]/.test(b.course.line.code)
   const green=b.course.line.code.startsWith('K2')
@@ -690,7 +696,6 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   else if(hanyang)hanyangPlatform(b,st,a,z,lo,hi,aprons)
   else if(gyeongwon)gyeongwonHall(b,st,aprons,labels,f)
   else if(gyeonggang)gyeonggangStation(b,st,aprons,labels,a,z,f)
-  else if(dobong)dobongsanStation(b,st,lo,hi,labels)
   else if(bosan)bosanShed(b,st,lo,hi,a,z,f)
   else if(galmae)curvedCanopy(b,a,z,lo+.83,hi-.83,5.95,2.68,common.beam??0x63726f,true)
   else if(skylight){
@@ -1456,13 +1461,14 @@ function catenary(b:Batch,st:Platform,left:number,right:number,hub:boolean,arch:
     const galmae=c.line.code.startsWith('Kf')&&st.stop.code==='P123'
     const bosan=c.line.code.startsWith('K1')&&st.stop.code==='102'
     const skylight=c.line.code==='Kg'&&st.stop.code==='D19'||c.line.code==='Ke'&&['A07','A08'].includes(st.stop.code)
-    const inset=shed?shedInset(shed,reach,top)+Math.max(0,left-min):skylight?Math.min(2.26,(max-min)*.085):bosan?5.1:konkuk(c,st)||c.line.code==='K2'&&st.stop.code==='237'?4:elevated(c,st)?4.3:galmae?2.4:0
+    const dobong=c.line.code==='K7'&&st.stop.code==='710'
+    const inset=dobong?dobongsanInset(top,min,max):shed?shedInset(shed,reach,top)+Math.max(0,left-min):skylight?Math.min(2.26,(max-min)*.085):bosan?5.1:konkuk(c,st)||c.line.code==='K2'&&st.stop.code==='237'?4:elevated(c,st)?4.3:galmae?2.4:0
     b.box('steel',d,(min+max)/2,top,max-min-2*inset,.123,.32,0x797f81)
     const underHall=c.line.code==='Kg'&&st.stop.code==='D19'&&d-a<14.26
     const soffit=underHall?6.46:hub?yongsanCeiling((d-st.d)*c.dir):0
     for(const x of new Set(roads)){
       const t=galmae?2*(x-left-.83)/(right-left-1.66)-1:2*(x-min)/(max-min)-1
-      const hanger=bosan?7.55:shed?shedHeight(shed,reach,Math.abs(x-(left+right)/2))-.1:vault||soffit||(st.stop.code==='710'?6.54+1.94*(1-t*t):st.stop.name==='성수'?
+      const hanger=bosan?7.55:shed?shedHeight(shed,reach,Math.abs(x-(left+right)/2))-.1:vault||soffit||(dobong?dobongsanChord(x,min,max):st.stop.name==='성수'?
         greenRoofHeight(left,right,x):
         Math.max(top+.1,5.95+2.68*(1-t*t)))
       if(bosan&&stationSurvey(c.line.code,st.stop.code).brace)for(const k of [-1,1])
