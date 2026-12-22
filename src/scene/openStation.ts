@@ -40,6 +40,8 @@ import {stationHouses} from './stations/houses.ts'
 import {viaductHouse,viaductStorey} from './stations/viaduct-house.ts'
 import {sinchonCeiling,sinchonHall,sinchonStation} from './stations/sinchon.ts'
 import {canopies,canopyWires,pairOf,stationRoof,vendors,waitingRoom} from './stations/canopies.ts'
+import {undercroft} from './stations/undercroft.ts'
+import {neighbours} from './stations/neighbour.ts'
 import {sangbong,sangbongIsland,sangbongWells} from './stations/sangbong.ts'
 import {uLineEave,uLineHall,uLineRoof} from './stations/uline.ts'
 import {hannamHanger,hannamInset,hannamShed,hannamStation} from './stations/hannam.ts'
@@ -319,7 +321,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   const uline=uLineWall(b.course.line.code,st.stop.code)
   const sindap=b.course.line.code==='K2S'&&st.stop.code==='211-2'
   const yongdap=b.course.line.code==='K2S'&&st.stop.code==='211-1'
-  const twin=aprons.length===2&&(st.siding==='outer'&&st.side>0||(seobinggo||gyeonggang&&st.stop.code==='K418')&&st.siding==='inner')
+  const twin=aprons.length===2&&(st.siding==='outer'&&st.side>0||(/^K[cf]/.test(b.course.line.code)||gyeonggang&&st.stop.code==='K418')&&st.siding==='inner')
   const bosan=b.course.line.code.startsWith('K1')&&st.stop.code==='102'
   const hannam=hannamStation(b.course.line.code,st.stop.code)
   const own=stationRoof(b.course.line.code,st.stop.code)
@@ -458,14 +460,14 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         if(grid){
           // Pale panels between flat grey strips.
           const strips=Math.round(span/1.75),u=span/strips,n=Math.round((end-start)/1.9),l=(end-start)/n
-          b.sweep('base',start,end,[[center+span/2,roof-.008,4],[center-span/2,roof-.008,4]],0xd8d4ca)
+          b.sweep('base',start,end,[[center+span/2,roof-.008,4],[center-span/2,roof-.008,4]],0xaeaca6)
           for(let j=1;j<strips;j++){
             const x=center-span/2+j*u
-            b.sweep('base',start,end,[[x+.15,roof-.012,3.4],[x-.15,roof-.012,3.4]],0x787a79)
+            b.sweep('base',start,end,[[x+.15,roof-.012,3.4],[x-.15,roof-.012,3.4]],0x5c5e5e)
           }
           for(let j=0;j<n;j++){
             const d=start+(j+.5)*l
-            b.sweep('base',d-.15,d+.15,[[center+span/2,roof-.016,3.4],[center-span/2,roof-.016,3.4]],0x787a79)
+            b.sweep('base',d-.15,d+.15,[[center+span/2,roof-.016,3.4],[center-span/2,roof-.016,3.4]],0x5c5e5e)
           }
         }
         // Ceiling strips stop at the stairwell cutout. The spacing is
@@ -595,7 +597,8 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         b.box('rubber',d,x-fence*.227,uLineEave-.97,.027,.31,.086,0x343336)
         b.face(labels.pole,d,x-fence*.232,f+1.72,.34,1.24,-fence*HALF)
       }
-      const xs=coffers||lantern||light||uline||bosan||galmae||cheonmasan||own?.wallPosts||(own?.lattice||own?.tubes||own?.twin)&&!stairBay?[]:stairBay||paired?[center-offset,center+offset]:[center]
+      const croft=undercroft(b.course,st),off=Math.abs(d-access)
+      const xs=croft&&off>6.1&&off<croft+.3||coffers||lantern||light||uline||bosan||galmae||cheonmasan||own?.wallPosts||(own?.lattice||own?.tubes||own?.twin)&&!stairBay?[]:stairBay||paired?[center-offset,center+offset]:[center]
       for(const x of xs){
         const r=hub?.38:seongsu?.246:.192
         if(seongsu){
@@ -605,7 +608,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
           for(const k of [-1,1])b.rod('paint',b.coord(d,x,5.36),b.coord(d,x+k*1.48,7.42),.084,survey.beam??0x326d48,.154)
         }else if(grid){
           b.box('base',d,x,(h+f)/2,.76,h-f,.76,0xe6e4de)
-          b.box('base',d,x,f+.62,.79,1.24,.79,0xb9b4a9)
+          b.box('base',d,x,f+.62,.79,1.24,.79,0x8f8c80)
           b.box('base',d,x,h-.3,1.15,.36,.9,0xe6e4de)
         }else if(hub)b.pole('base',d,x,(h+f)/2,r,h-f,survey.postColor??0xd6d6d0)
         else if(seobinggo){
@@ -745,6 +748,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
     if(crossed)stationCrossing(b,st,lo,hi,a,z,hall,access,f)
     else if(!belowConcourse(st))overpass(b,hall,lo,hi,fascia,false)
     stationHouses(b,st,labels)
+    neighbours(b,st,f)
   }
   else if(light)uLineRoof(b,st,lo,hi,a,z,st.edge,common.beam??0x9aafbe,common.ceiling??0xa2a6a5)
   else if(hannam)hannamShed(b,st,aprons,a,z,f,common.beam??0x8e949c,common.ceiling??0x575250)

@@ -1,3 +1,4 @@
+import {neighbourRoads} from './stations/neighbour.ts'
 import {gayangSiding,gayangGap} from './gayang.ts'
 import {islandPitch,seongsuCell,west,yardCell} from '../seoul/seongsu.ts'
 import {junctionTracks} from './seongsu.ts'
@@ -87,7 +88,7 @@ const islandWidth=(c:Course,d:number)=>{
   const length=platformReach(c,s,d-s.d)
   // The roads at Gaehwa close up before the scissors 174 m from the stop.
   const taper=c.line.code==='K9'&&s.stop.code==='901'?64:85
-  return (clamp(s.width||8,7.4,11.4)-.92)*(1-smoothstep(length,length+taper,Math.abs(d-s.d)))
+  return (clamp(s.width||8,s.stop.code==='K138'?6.2:7.4,11.4)-.92)*(1-smoothstep(length,length+taper,Math.abs(d-s.d)))
 }
 export function sidingAt(c:Course,d:number){
   const crossover=gaebongAt(c,d)
@@ -139,6 +140,11 @@ export function gapAt(c:Course,d:number){
   if(s.stop.code==='907'&&c.line.code.startsWith('K9'))return gayangGap(s,d,base,sidingAt(c,d))
   if(s.siding==='outer'||s.siding==='through')return base+2*sidingAt(c,d)
   if(c.line.code==='K1'&&s.stop.code==='161')return incheonGap(c,s,d,base)
+  // The Seohae Line and its two islands lie between the mains at Neunggok.
+  if(s.stop.code==='K321'&&s.siding==='inner'&&/^Kc/.test(c.line.code)){
+    const length=platformReach(c,s,run)
+    return base+30.75*(1-smoothstep(length,length+280,Math.abs(run)))
+  }
   const gap=s.side<0?base:base+islandWidth(c,d)
   return c.line.code.startsWith('K9')?boreSpacing(c,d,gap):c.line.code==='Kl'?uiSpacing(c,d,gap):gap
 }
@@ -907,6 +913,7 @@ function trackSpan(b:Batch,a:number,z:number){
       rails(b,start,end,true,2)
     }
     if(!sharedRoute(c,mid)&&(!underground||!tube||inPlatform||boreAt(c,mid))&&!(inPlatform&&st.layout==='stacked'))rails(b,start,end,true)
+    for(const road of neighbourRoads(c,start,end))rails(b,road.a,road.z,true,0,road.axis)
     if(inPlatform&&!underground&&c.line.code.startsWith('K2')&&!metroDeck(c,mid)&&
       railDecks(c).some(span=>mid>=span.a&&mid<span.z)){
       railViaduct(b,start,end,d=>leftEdge(c,d),d=>rightEdge(c,d),false,st)

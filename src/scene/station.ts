@@ -154,7 +154,7 @@ export class Station {
       (st.layout==='side'&&st.side<0||st.layout==='island'&&st.side>0)
     const paired=st.siding==='outer'&&st.side>0&&(!this.customAprons||this.gyeongin)
     const loop=c.line.code==='K6'&&st.i>0&&st.i<6
-    const inner=st.siding==='inner'&&(c.line.code==='Kc'&&st.stop.code==='K112'||c.line.code==='Kh'&&st.stop.code==='K418')
+    const inner=st.siding==='inner'&&(/^K[cf]/.test(c.line.code)||c.line.code==='Kh'&&st.stop.code==='K418')
     // At Yeongdeungpo a direction can use several different platforms.
     // Its dedicated model selects the photographed numbered platform.
     const numbered=c.line.code.startsWith('K1')&&st.stop.code==='139'
@@ -513,6 +513,8 @@ export class Station {
     positions.sort((a,b)=>a-b)
     const strip=this.palette[1]
     const pattern=(edgeX:number,s:number,animated:boolean)=>{
+      // Trains turn back from one edge at Jipyeong. The other has a railing.
+      if(!animated&&this.c.line.code==='Kc'&&st.stop.code==='K138')return
       if(this.gayang){
         for(const {a,z,doors} of extensions)gayangDoors(b,this.labels,doors,edgeX,s,f,width,a,z,undefined,true)
         return gayangDoors(b,this.labels,positions,edgeX,s,f,width,start,end,animated?[this.slideA,this.slideB]:undefined)

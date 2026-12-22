@@ -266,6 +266,13 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     const wangsimni=river!==undefined&&labels[j].code==='K116'
     if(seobinggo)siding='inner'
     if(wangsimni)siding=undefined
+    // Gyeongui, Jungang and Gyeongchun trains call on the mains between two
+    // islands. Only the refuge loops run round the outside (signs 2 and 3).
+    if(/^K[cf]/.test(line.code)&&/SPRRPS/.test(sig))siding='inner'
+    // Trains for Seoul Station keep to the middle pair here (sign 2 at Haengsin).
+    if(line.code==='KcS'&&(name==='행신'||name==='강매'))siding='inner'
+    // Both directions share one face-to-face island at Hoegi, beside Line 1's.
+    if(/^K[cf]/.test(line.code)&&name==='회기')siding=undefined
     // Yangpyeong has two islands with the through roads between them.
     if(line.code==='Kc'&&labels[j].code==='K135')siding='outer'
     if(line.code==='K2'&&name==='성수')siding='inner'
@@ -292,7 +299,12 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     // Yongsan 3/4 and 5/6 face outwards from their respective track
     // pairs. Platforms 2–3 and 4–5 share islands, 6 has its own side.
     const yongsan=name==='용산'&&line.code.startsWith('K1')&&type!=='서울 급행'
-    const island=jangam||dobongsan||yongsan?false:wangsimni||terminal||line.code==='Kh'&&name==='여주'||line.code.startsWith('K1')&&(name==='남영'||name==='용산')?true:siding?siding==='outer'||siding==='flank':
+    // Only Line 1 has an island at Cheongnyangni.
+    const cheongnyangni=/^K[cf]/.test(line.code)&&name==='청량리'
+    // Platforms 2 and 3 share one wide deck there. The other pair of
+    // tracks and the side platform beyond are in stations/neighbour.ts.
+    const aeroDmc=/^KcS?$/.test(line.code)&&(name==='한국항공대'||name==='디지털미디어시티')
+    const island=jangam||dobongsan||yongsan||cheongnyangni?false:line.code==='KcS'&&name==='가좌'||wangsimni||terminal||line.code==='Kh'&&name==='여주'||line.code.startsWith('K1')&&(name==='남영'||name==='용산')?true:siding?siding==='outer'||siding==='flank':
       shape!==undefined?shape===1:sig==='RPR'||sig==='LPL'?true:sig==='PRRP'?false:islands.has(name)
     const tunnel=outside[j]?0:1
     const limit=outside[j]?line.max:tunnelLimit
@@ -437,7 +449,7 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     return {i,d,siding,parallel,platformLength,src:i,side:(sindorim?(dir<0&&!innerPair?-1:1):ydp?(line.code==='K1G'?dir:-1):jangam?dir:island||gyeonginFast&&dir===-1?1:-1) as Dir,
       layout:jangam?'stacked' as const:island?'island' as const:'side' as const,
       ground,railZ:rail,platformDepth:ground-altitude,platform:String(sindorim?(innerPair?3:1)+(dir===1?1:0):platform),
-      width:oksu?7.1:line.code==='K3'&&name==='옥수'?4.1:seobinggo?6.5:eungbong?5.1:river!==undefined&&name==='한남'?4.1:jangam?3.2:jungnang?4.4:yongsan?8.7:line.code.startsWith('Kf')&&(name==='상봉'||name==='춘천')?10.8:island?9:5.8,...face}
+      width:oksu?7.1:line.code==='K3'&&name==='옥수'?4.1:seobinggo?6.5:eungbong?5.1:river!==undefined&&name==='한남'?4.1:jangam?3.2:jungnang?4.4:yongsan?8.7:line.code.startsWith('Kf')&&(name==='상봉'||name==='춘천')?10.8:/^K[cf]/.test(line.code)&&name==='회기'?9.3:line.code==='KcS'&&name==='가좌'?7.5:cheongnyangni||aeroDmc?7.7:line.code==='Kc'&&name==='지평'?6.2:island?9:5.8,...face}
   })
   if(line.code==='K2'||line.code==='K2S')seongsuProfile(profile,stops,labels,dir,line.code==='K2S')
   if(line.code==='Kc')yongsanProfile(profile,labels,distances,path)
