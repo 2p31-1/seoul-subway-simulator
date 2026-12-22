@@ -35,6 +35,17 @@ test('side platforms get two flights into the hall and islands one, both ways',(
     assert.ok(Math.abs(hall.z-st.d)<st.half+30)
   }
 })
+test('halls of Lines 7 and 8 open over the stairs and escalators of the near platform',()=>{
+  for(const dir of [1,-1])for(const [route,name] of [['K7','보라매'],['K7','신중동'],['K7','석남'],['K7','신풍'],['K8','잠실'],['K8','암사']]){
+    const {hall,m}=visit(route,name,dir)
+    assert.ok(hall,name);assert.equal(hall.flights.length,1,name)
+    const [{x,width,count}]=hall.flights,[axis,span]=m.stairWell
+    assert.ok(Math.abs(hall.y-m.floor-count*.157)<1e-9)
+    // The hole stays inside the hall and leaves out no step or belt.
+    assert.ok(x-width/2-.11>hall.left,name)
+    assert.ok(x-width/2-.11<=Math.max(axis-span/2,m.wall+.02)&&x+width/2>=axis+span/2-1e-9,name)
+  }
+})
 test('one pair of flights at a Line 9 station leads on to a hall, both ways',()=>{
   for(const dir of [1,-1])for(const name of ['마곡나루','당산','여의도','신논현','언주','송파나루','중앙보훈병원']){
     // Its platforms are laid out with the model.

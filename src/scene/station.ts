@@ -250,10 +250,14 @@ export class Station {
       this.farWall=st.side>0?edge:2.48
     }
     if(this.loop){this.wall=this.loop.wall;this.farWall=this.loop.farWall}
-    if(this.finish&&!this.outdoor&&!this.stacked&&!this.nine&&!this.gayang&&!this.customAprons&&!this.gangnam&&!this.fit&&!this.loop&&!this.mixed&&!this.openStairs&&c.line.code!=='Kl'&&
+    if(this.finish&&!this.outdoor&&!this.stacked&&!this.nine&&!this.gayang&&!this.customAprons&&!this.gangnam&&!this.fit&&!this.loop&&!this.mixed&&c.line.code!=='Kl'&&
       (!st.siding||st.siding==='through')&&st.half>28&&!konkuk(c,st)&&!['709','142','728'].includes(st.stop.code)){
       const {floor,y,wall,farWall,stairAxis:low,stairWidth:width}=this
-      this.hall=planHall(st,floor,y,wall,farWall,(st.side>0?[low]:[low,wall+farWall-low]).map(x=>flight(st.d-9.5,x,width,y-floor)))
+      // On Lines 7 and 8 the opening takes in the escalators and starts at
+      // the wall. Only the stairs of the near platform are modelled there.
+      const [axis,span]=this.stairWell,near=Math.max(axis-span/2,wall+.115),far=axis+span/2
+      this.hall=planHall(st,floor,y,wall,farWall,this.openStairs?[flight(st.d-9.5,(near+far)/2,far-near,y-floor)]:
+        (st.side>0?[low]:[low,wall+farWall-low]).map(x=>flight(st.d-9.5,x,width,y-floor)))
     }
     const structure=new PlatformBatch(c,kit,'Station / '+st.stop.name)
     this.batch=structure
@@ -1149,7 +1153,7 @@ export class Station {
     }
     else{
       const top=this.form?.ceiling?Math.min(y,f+this.form.height+.03):y
-      for(const x of this.hall?.flights.map(f=>f.x)??[this.stairAxis]){
+      for(const x of !this.openStairs&&this.hall?.flights.map(f=>f.x)||[this.stairAxis]){
         this.stairs(stairs,x)
         stairSides(b,this.c.line.code,st.stop.code,stairs,x,f,y,top,s>0)
       }

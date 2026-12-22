@@ -195,7 +195,9 @@ test('stairs of Lines 7 and 8 are open to the platform, with escalators at three
     const nosing=d=>Math.max(...treads.filter(t=>Math.abs(t.d-st.d-d)<=t.l/2).map(t=>t.y+t.h/2))
     for(const c of cheeks)if(c.z<-1.95)assert.ok(Math.abs(c.top-nosing((c.a+c.z)/2))<1e-6,id)
     assert.ok(cheeks.some(c=>c.z>-.2&&Math.abs(c.top-m.y)<1e-6)&&back.length>0,id)
-    assert.ok(boxes.some(q=>q.key==='paint'&&q.h===2.04&&Math.abs(q.d-st.d+.106)<.01),id+' door')
+    assert.ok(boxes.some(q=>q.key==='paint'&&q.h===2.04&&Math.abs(q.d-st.d+9.5-34.5*.292-.034)<.01),id+' door')
+    // Three more treads lead through the slab into the hall.
+    assert.equal(treads.length,Math.ceil((m.y-f)/.157)+3,id)
   }
 })
 
