@@ -3,7 +3,7 @@ use super::{
     canvas::Canvases,
     environment::{Filtered, Filters, Sifting},
     film::{Film, HDR},
-    frame::Memory,
+    frame::{HALL, Memory},
     glsl::Dimension,
     gpu::{DEPTH, Feed, Gpu, Input, Map, Object, State, Values, floats, write},
     material::{Material, Side},
@@ -1872,10 +1872,19 @@ impl Renderer {
         // 낮과 밤의 하늘도 만들어 두고, 다 쓴 화소는 놓는다.
         let photos: Vec<u32> = self.pixels.iter().filter(|(id, p)| **id >= NATIVE && p.half).map(|(id, _)| *id).collect();
         for id in photos {
-            self.sky(encoder, id);
+            // 승강장의 파노라마는 반사에만 쓰이고 배경이 되지 않는다.
+            let shown = id != HALL;
+            if shown {
+                self.sky(encoder, id);
+            }
             let probed = self.probes.get(&id).is_none_or(|_| self.environments.contains_key(&id));
-            if probed && self.skies.contains_key(&id) {
+            if probed && (!shown || self.skies.contains_key(&id)) {
                 self.pixels.remove(&id);
+                // 배경은 큐브만 읽는다. 큐브로 옮긴 평면 텍스처도 놓는다.
+                let blank = self.blank_view();
+                if let Some(t) = self.textures.get_mut(&id) {
+                    t.view = blank;
+                }
             }
         }
         if before != (self.environments.len(), self.skies.len()) {

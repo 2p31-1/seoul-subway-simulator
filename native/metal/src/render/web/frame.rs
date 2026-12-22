@@ -46,7 +46,7 @@ pub struct Frame<'a> {
 }
 
 // 이 번호들은 장면이 바뀌어도 같다. 모델의 자료는 이보다 뒤의 번호를 받는다.
-const HALL: u32 = NATIVE;
+pub(super) const HALL: u32 = NATIVE;
 const DAY: u32 = NATIVE + 1;
 const DARK: u32 = NATIVE + 2;
 const CUBE: u32 = NATIVE + 3;
