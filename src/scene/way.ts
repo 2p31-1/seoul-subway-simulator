@@ -731,8 +731,8 @@ export function viaduct(b:Batch,a:number,z:number){
       // as the front window (RPyeaOIIqRE and Jt-wJk5vgaQ, whole line). The tint takes the brown
       // out of the shared concrete picture.
       const q=side*2.36
-      b.sweep('cement',a,z,[[q,-.4,.6],[q,1.14],[q+side*.27,1.14],[q+side*.27,-.4]],0xb4c2d2,2,2.5,x0)
-      b.sweep('cement',a,z,[[q-side*.02,1.142],[q+side*.29,1.142]],0xc2d0e0,2,2.5,x0)
+      b.sweep('cement',a,z,[[q,-.4,.6],[q,1.14],[q+side*.27,1.14],[q+side*.27,-.4]],0xb6c2cc,2,2.5,x0)
+      b.sweep('cement',a,z,[[q-side*.02,1.142],[q+side*.29,1.142]],0xc4d0da,2,2.5,x0)
       interval(a,z,10,d=>b.box('base',d,x0(d)+q-side*.003,.37,.008,1.52,.03,0x8b8577))
       serviceWalk(b,a,z,side,2.63,x0)
       return

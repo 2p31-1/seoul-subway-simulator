@@ -95,7 +95,7 @@ function section(panels:Panel[],post=0x737c7b,pitch=3,bend=0,foot=.28){
 // EverLine screens stand on its own concrete parapet, whose top is 1.14 m
 // above rail. The parapet keeps its line and colour where a screen starts.
 function onParapet(panels:Panel[],post:number,bend=0,foot=1.15){
-  return {...section(panels,post,2.5,bend,foot),setback:2.5,parapet:0xc9c1b1}
+  return {...section(panels,post,2.5,bend,foot),setback:2.5,parapet:0xb6c2cc}
 }
 function withConduits(profile:ReturnType<typeof section>,bottom:number){
   for(let i=0;i<3;i++){
@@ -124,8 +124,9 @@ export const sections={
   // Tall green mesh on a pale concrete base before the Wanggil portal.
   wireFence:section([[1.02,0xd6cebd],[3.3,0x3f9c62,'mesh'],[3.62,0x3f9c62,'mesh']],0x3f9c62,2.5,.3),
   // EverLine, RPyeaOIIqRE and Jt-wJk5vgaQ in opposite directions.
-  parapetRib:onParapet([[3.05,0x929a96,'vertical']],0x7b8580),
-  fieldFence:onParapet([[1.71,0x94c97c,'mesh'],[2.11,0x94c97c,'mesh']],0x9bc988,.28,.62),
+  parapetRib:onParapet([[3.05,0xbccac2,'vertical']],0x7b8580),
+  // Fence on the ground beside a low kerb, its tips bent away from the track.
+  fieldFence:onParapet([[1.71,0x94c97c,'mesh'],[2.11,0x94c97c,'mesh']],0x9bc988,-.42,.12),
   parapetMesh:onParapet([[2.4,0x7fae68,'mesh']],0x84b56c),
   parapetClear:onParapet([[1.87,0x8f866f,'smoke']],0xaeb1ae),
   parapetPale:onParapet([[1.87,0xbcbfc0]],0xaeb1ae),
