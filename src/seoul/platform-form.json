@@ -35,5 +35,7 @@
  {"route":"K5","ids":["531"],"outer":"lines"},
  {"route":"K5","ids":["534"],"outer":"joints","band":"#3d4796"},
  {"route":"K5","ids":["526"],"pier":"#b8a7a3"},
- {"route":"K6","ids":["645"],"pier":"#cbc7c1"}
+ {"route":"K6","ids":["645"],"pier":"#cbc7c1"},
+ {"route":"K5","ids":["553"],"floor":"fan"},
+ {"route":"K5","ids":["543"],"floor":"patch"}
 ]
