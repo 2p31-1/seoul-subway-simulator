@@ -262,6 +262,7 @@ function openWalls(b:Batch,{open,left,right,well:[w0,w1],y}:Hall,wall:number,key
   if(open)for(const x of [left,right])b.sweep(key,w0,w1,[[x,open.under-.02],[x,y,.8]],wall,pitch)
 }
 
+const seated=['삼산체육관','아라','수원시청']
 /** Everything above the platform ceiling, apart from the stairs. */
 export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Labels){
   const {y,a,z,gate,left,right,well:[w0,w1],flights,mouths,moving}=hall,{finish}=dress
@@ -379,8 +380,8 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
       if(paint.stripe!==undefined)for(const at of [.62,2.24])part('paint',y+at,.2,.006,paint.stripe)
       if(dado!==undefined)part('base',y+.67,1.06,.004,dado)
       b.face('shadow',d,x,y+.016,2,2,0,0xffffff,-HALF)
-      // A round bench hugs the second pair of columns outside the gates.
-      if(s>0&&k===1&&dress.round){
+      // A round bench hugs the second pair of columns outside the gates where one is photographed.
+      if(s>0&&k===1&&dress.round&&seated.includes(st.stop.name)){
         b.pole('steel',d,x,y+.2,r+.24,.4,0x8d9294);b.pole('paint',d,x,y+.425,r+.46,.05,0x9a6f45)
       }
     }
