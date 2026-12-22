@@ -83,9 +83,9 @@ for(const dir of [-1,1]){
     assert.equal(st.stop.code,'727')
     assert.equal(outdoor,false)
     assert.equal(belowConcourse(st),false)
-    assert.equal(exits.length,1)
-    // Open stairs of line 7 end at the ceiling, without a ticket hall.
-    assert.equal(exits[0].steps,32)
-    assert.ok(exits[0].endY>exits[0].y)
+    // One way up to the ticket hall. Another flight leads down to line 2.
+    const up=exits.filter(e=>e.endY>e.y)
+    assert.equal(up.length,1);assert.equal(up[0].steps,35)
+    assert.ok(exits.length<=2)
   })
 }

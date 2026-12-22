@@ -36,6 +36,17 @@ test('side platforms get two flights into the hall and islands one, both ways',(
     assert.ok(Math.abs(hall.z-st.d)<st.half+30)
   }
 })
+test('the open stairs of lines 7 and 8 lead into the hall beside their escalators',()=>{
+  for(const [route,name] of [['K7','사가정'],['K7','고속터미널'],['K8','암사'],['K7','부천종합운동장']])for(const dir of [1,-1]){
+    const {hall,st,m,course}=visit(route,name,dir),{batch:b}=m
+    b.add=b.quad=()=>{}
+    m.platform();m.furniture();b.registerExits(st,m.gap,m.aprons)
+    const [way,...more]=platformExits(course,st),[f,g]=hall.flights
+    assert.equal(more.length,0,name);assert.ok(Math.abs(way.endY-hall.y)<.01)
+    assert.ok(Math.abs(Math.abs(way.x)-Math.abs(f.x))+way.width/2<=f.width/2+.01)
+    if(g)assert.ok(Math.abs(f.x+g.x-m.wall-m.farWall)<1e-6&&g.width===f.width)
+  }
+})
 test('the Incheon lines and the Seohae Line lead up their own stairs into the hall',()=>{
   for(const dir of [1,-1])for(const [route,name,flights] of [['Ka','경인교대입구',2],['Ka','신연수',1],['Ka','검단호수공원',2],['Ki','신현',2],['Kb','가정',2],['Kb','모래내시장',2]]){
     const {hall,st,m,course}=visit(route,name,dir),{batch:b}=m,flat=[]

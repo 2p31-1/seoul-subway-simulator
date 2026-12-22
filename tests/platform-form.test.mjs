@@ -367,9 +367,11 @@ test('Seongnam has leaning walls and a pair of escalators between the stairs and
       if(color===0xdba44a)lanes.push({a:a-st.d,z:z-st.d,x:(points[0][0]+points[1][0])/2})
     }
     m.platform();m.furniture()
-    const [near,far]=[...belts].sort((p,q)=>p-q)
-    assert.equal(belts.size,2);assert.ok(Math.abs(far-near-1.3)<.01)
-    assert.ok(treads.every(t=>t.x+t.w/2<near-.5&&t.w>1.6))
+    // The platform across the tracks is a mirror image.
+    const [near,far,...over]=[...belts].sort((p,q)=>p-q)
+    assert.equal(belts.size,4);assert.ok(Math.abs(far-near-1.3)<.01)
+    for(const [i,x] of over.entries())assert.ok(Math.abs(x+[far,near][i]-2*m.platformAxis)<.01)
+    assert.ok(treads.filter(t=>t.x<m.platformAxis).every(t=>t.x+t.w/2<near-.5&&t.w>1.6))
     // Two people can still pass between the doors and the escalators.
     assert.ok(-m.edge-(far+.65)>2.4)
     const long=walls.filter(w=>w.z-w.a>30)

@@ -253,9 +253,10 @@ export class Station {
       this.farWall=st.side>0?edge:2.48
     }
     if(this.loop){this.wall=this.loop.wall;this.farWall=this.loop.farWall}
-    if(this.finish&&!this.outdoor&&!this.stacked&&!this.nine&&!this.gayang&&!this.customAprons&&!this.gangnam&&!this.fit&&!this.loop&&!this.mixed&&!this.openStairs&&c.line.code!=='Kl'&&
+    if(this.finish&&!this.outdoor&&!this.stacked&&!this.nine&&!this.gayang&&!this.customAprons&&!this.gangnam&&!this.fit&&!this.loop&&!this.mixed&&c.line.code!=='Kl'&&
       (!st.siding||st.siding==='through')&&(st.half>28||c.line.code==='Kb'&&this.fitted&&incheon2Hall(st))&&!konkuk(c,st)&&!['709','142','728'].includes(st.stop.code)){
-      const {floor,y,wall,farWall,stairAxis:low,stairWidth:width}=this
+      // The opening takes in the escalators beside the stairs.
+      const {floor,y,wall,farWall,stairWell:[low,width]}=this
       if(this.fitted){
         // The hall takes the bank of stairs which climbs along the track.
         const bank=st.d+(c.line.code==='Ka'?incheon1Bank:c.line.code==='Ki'?seohaeBank:0),mid=(wall+farWall)/2
@@ -1184,8 +1185,9 @@ export class Station {
     }
     else{
       const top=this.form?.ceiling?Math.min(y,f+this.form.height+.03):y
-      for(const x of this.hall?.flights.map(f=>f.x)??[this.stairAxis]){
-        this.stairs(stairs,x)
+      const near=this.stairAxis
+      for(const [i,x] of (this.hall?.flights.length===2?[near,this.wall+this.farWall-near]:[near]).entries()){
+        this.stairs(stairs,x,i?-1:1)
         stairSides(b,this.c.line.code,st.stop.code,stairs,x,f,y,top,s>0)
       }
     }
@@ -1312,7 +1314,8 @@ export class Station {
     const pattern=this.finish&&wallPattern(this.c.line.code,this.st.stop.code,sign>0?this.c.dir:-this.c.dir)
     return {detail:this.details[sign>0?0:1],pattern,kind:pattern?.wall??this.finish?.wall}
   }
-  private stairs(d:number,x:number){
+  /** `turn` is -1 for the flight along the far wall, a mirror image. */
+  private stairs(d:number,x:number,turn=1){
     const {batch:b,floor:f,y}=this
     const low=Math.ceil((y-f)/.157),count=this.hall?.flights[0].count??low
     const width=this.stairWidth,open=this.openStairs
@@ -1325,14 +1328,14 @@ export class Station {
       b.box('steel',d+j*.292-.132,x,f+h,width,.014,.048,0xc0b9aa)
       if(j%6===0)b.box('paint',d+j*.292-.112,x,f+h+.007,width,.014,.036,0xd9ad48)
     }
-    const [axis,span]=this.stairWell
+    const [own,span]=this.stairWell,axis=turn>0?own:this.wall+this.farWall-own
     if(open)for(const [i,o] of [-1,1].entries())for(let k=0;k<this.lifts[i];k++)
-      escalator(b,d,x+o*(width/2+(k+.5)*liftWidth),f,count)
+      escalator(b,d,x+turn*o*(width/2+(k+.5)*liftWidth),f,count)
     for(const o of [-1,1]){
       const xx=x+o*(width/2+(open?-.05:.057)),inset=open?0:o*.11
       if(open){
         // Only the opening through the ceiling is walled.
-        if(y-top>.02&&(o>0||this.onIsland))b.box('paint',d+count*.146,axis+o*(span/2+.05),(top+y)/2,.1,y-top,count*.305,0xb9b5ac)
+        if(y-top>.02&&(o*turn>0||this.onIsland))b.box('paint',d+count*.146,axis+o*(span/2+.05),(top+y)/2,.1,y-top,count*.305,0xb9b5ac)
         for(let j=1;j<count;j+=6)b.pole('steel',d+j*.292,xx,f+(j+1)*.157+.41,.02,.82,0xc4c6c4)
       }else{
         // The outside of the stair well carries the tiles of the platform wall.
@@ -1351,9 +1354,9 @@ export class Station {
       else b.rod('strip',b.coord(d,xx-o*.059,f+.39),b.coord(d+count*.292,xx-o*.059,head+.39),.018,0xffe7ad)
     }
     if(open){
-      const {detail,pattern,kind}=this.wallLook(1),wall=kind?`wall-${kind}` as const:this.wallFinish()
+      const {detail,pattern,kind}=this.wallLook(turn),wall=kind?`wall-${kind}` as const:this.wallFinish()
       const tile=kind?finishPitch[`wall-${kind}`]:b.kit.tile[wall as keyof typeof b.kit.tile]
-      stairWalls(b,{d,lo:axis-span/2,hi:axis+span/2,sides:this.onIsland?[-1,1]:[1],door:this.onIsland?0:-1,count,f,y,
+      stairWalls(b,{d,lo:axis-span/2,hi:axis+span/2,sides:this.onIsland?[-1,1]:[turn],door:this.onIsland?0:-turn,count:low,f,y,
         wall,tile,color:pattern?.tile??detail.tile??this.survey.tile??this.palette[0],origin:this.origin(tile)})
     }
     const board=Math.min(width,2.14)
