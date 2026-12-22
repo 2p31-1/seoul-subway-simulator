@@ -1,4 +1,5 @@
 import {tint,type Batch} from '../geometry.ts'
+import {finishPitch} from '../platform-finish.ts'
 import type {Course,Platform} from '../../course.ts'
 
 // Train sheds of Lines 3 and 4 that cover the tracks as well as the
@@ -47,8 +48,8 @@ export type Shed=Readonly<{
   band?:number
   /** Outer wall where station-glazing.json has no entry. */
   wall?:Readonly<{panel:number,frame:number,sill:number,head:number,every:number,
-    /** Colour below the windows, spacing of its courses and studs above. */
-    low?:number,course?:number,studs?:number}>
+    /** Colour and masonry below the windows, studs per bay above them. */
+    low?:number,masonry?:'wall-brick'|'wall-square',studs?:number}>
   /** End walls beside the track mouth. */
   end?:number
 }>
@@ -66,7 +67,7 @@ const sheds:Readonly<Record<string,Shed>>={
   // short amber lights in the decking above both platforms.
   'K4/410':{ridge:8.75,slopes:[[1.55,8.62,'glass'],[4.1,7.92,'deck'],[-1.7,6.62,'amber'],[-.46,5.72,'deck'],[-0,4.98,'deck']],bay:5.1,steel:0xb9beac,deck:0x85827c,
     purlin:3,hang:4.86,posts:'none',pier:[.36,0xc6c9ba],
-    wall:{panel:0xc9cdc0,frame:0x363c3c,sill:2.06,head:3.42,every:1,low:0xd3bfae,course:.16}},
+    wall:{panel:0xc9cdc0,frame:0x363c3c,sill:2.06,head:3.42,every:1,low:0xd3bfae,masonry:'wall-brick'}},
   // Nowon. Blue lattice trusses below dark decking, a wide ridge light and
   // a cream cove above the tiled walls.
   'K4/411':{ridge:8.7,slopes:[[2.35,7.93,'glass'],[-1.35,5.75,'deck'],[-0,5.3,'deck']],bay:5.4,steel:0x3c6d8a,deck:0x373e42,
@@ -90,12 +91,12 @@ const sheds:Readonly<Record<string,Shed>>={
   // with round clad columns cover the platforms, over brick and windows.
   'K4/409':{ridge:8.7,slopes:[[1.5,8.42,'glass'],[2.7,7.7,'glass'],[3.5,6.5,'glass'],[3.62,4.98,'deck'],[-0,4.93,'deck']],bay:3.1,steel:0x4f86b0,deck:0xc1b9aa,
     purlin:0,hang:4.9,posts:'edge',clear:true,column:.43,lattice:true,boards:.24,
-    wall:{panel:0xcfc5ae,frame:0x1f8f66,sill:2.12,head:3.52,every:1,low:0xb59a86,course:.13}},
+    wall:{panel:0xcfc5ae,frame:0x1f8f66,sill:2.12,head:3.52,every:1,low:0xb59a86,masonry:'wall-brick'}},
   // Chang-dong. Blue rafters under pale decking. The ridge light spans
   // both tracks and the windows sit above brown and white tiles.
   'K4/412':{ridge:8.8,slopes:[[2.5,7.75,'glass'],[-0,5.36,'deck']],bay:5.2,steel:0x2c7396,deck:0x91897e,
     clear:true,purlin:3,hang:4.84,posts:'none',pier:[.42,0x28689a],
-    wall:{panel:0xcdc6b8,frame:0x4b565d,sill:2.12,head:3.46,every:1,low:0xd2c5b4,course:.16}},
+    wall:{panel:0xcdc6b8,frame:0x4b565d,sill:2.12,head:3.46,every:1,low:0xd2c5b4,masonry:'wall-brick'}},
   // Sangnoksu. Arched pale blue ribs over two islands and four tracks.
   // Cream panels between studs fill the walls above a low window strip.
   'K4/448':{ridge:9.35,slopes:[[1.7,9.05,'glass'],[5.2,8.35,'deck'],[-3.6,7.15,'deck'],[-0,5.3,'deck']],bay:5.4,steel:0x6d9db4,deck:0x6f6b66,
@@ -114,7 +115,7 @@ const sheds:Readonly<Record<string,Shed>>={
   // wall. Beige sheeting surrounds the windows above cream tiles.
   'K4/452':{ridge:8.65,slopes:[[1.45,8.12,'glass'],[-0,5.24,'deck']],bay:5.6,steel:0x3f9484,deck:0x5c5a58,
     purlin:4,hang:4.86,posts:'wall',
-    wall:{panel:0xb8a793,frame:0x3f9484,sill:2.16,head:3.72,every:2,low:0xd8d0c0,course:.2,studs:2}},
+    wall:{panel:0xb8a793,frame:0x3f9484,sill:2.16,head:3.72,every:2,low:0xd8d0c0,masonry:'wall-square',studs:2}},
   // Jeongwang. Close red ribs carry a glazed barrel over the tracks. Red
   // decking falls from it to the outer walls.
   'K4/455':{ridge:8.95,slopes:[[1.6,8.65,'glass'],[2.9,7.75,'glass'],[3.75,6.35,'glass'],[-0,5.1,'deck']],bay:2.6,steel:0xa8485a,deck:0x974455,
@@ -275,9 +276,7 @@ export function buildLineShed(b:Batch,shed:Shed,aprons:readonly {left:number,rig
 function wall(b:Batch,w:NonNullable<Shed['wall']>,x:(u:number)=>number,r:number,a:number,z:number,f:number,eave:number,n:number){
   // The skin stands proud of the platform slab behind it.
   const face=x(r-.12),out=x(r+.045)
-  b.sweep('base',a,z,[[out,-1.42],[out,w.sill],[face,w.sill],[face,f]],w.low??w.panel)
-  if(w.course)for(let y=f+w.course;y<w.sill-.05;y+=w.course)
-    b.sweep('base',a,z,[[face+(face-out)*.02,y],[face+(face-out)*.02,y+.014]],0x7d7469)
+  b.sweep(w.masonry??'base',a,z,[[out,-1.42],[out,w.sill],[face,w.sill],[face,f]],w.low??w.panel,w.masonry?finishPitch[w.masonry]:1)
   b.sweep('base',a,z,[[face,w.head],[out,w.head],[out,eave],[face,eave],[face,w.head]],w.panel)
   b.sweep('glass',a,z,[[out,w.sill],[out,w.head]],0xb8d0dc)
   for(const y of [w.sill,w.head])b.sweep('paint',a,z,[[face+(face-out)*.08,y-.045],[face+(face-out)*.08,y+.045],[out,y+.045]],w.frame)

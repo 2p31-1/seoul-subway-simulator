@@ -282,7 +282,7 @@
   {"route":"K3","id":"336","tile":"#e2d7c2","ceiling":"#cec3b0","floor":"#c5b7a6"},
   {"route":"K3","id":"337","lights":"cross","tile":"#ceae9b","ceiling":"#baa890","floor":"#aaa099"},
   {"route":"K3","id":"338","mesh":true,"lights":"line","tile":"#e4d8c7","ceiling":"#9f8a73","floor":"#ccc6bc"},
-  {"route":"K3","id":"339","lights":"line","tile":"#bfa994","ceiling":"#bbb1a1"},
+  {"route":"K3","id":"339","lights":"line","tile":"#bfa994","ceiling":"#bbb1a1","floor":"#aeb2b6"},
   {"route":"K3","id":"340","post":"round","postColor":"#d3a75d","base":"#33292a","ceiling":"#c4ae93","floor":"#a3a1a1"},
   {"route":"K3","id":"341","post":"square","postColor":"#d8cdb7","base":"#332e31","lights":"panel","tile":"#dcc9b9","floor":"#aeadab"},
   {"route":"K3","id":"342","ceiling":"#ccb8aa","floor":"#ccbdae"},
