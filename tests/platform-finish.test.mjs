@@ -21,7 +21,7 @@ test('platform finishes name real stations once per field',()=>{
       assert.ok(!seen.has(key),key);seen.add(key)
       if(field==='wall')assert.ok('wall-'+value in finishPitch,key)
       else if(field==='posts'||field==='facing')assert.ok(['all','stairs','foot','none'].includes(value),key)
-      else if(field==='clad')assert.ok(['tile','brick','panel','steel','marble','stone','reed'].includes(value),key)
+      else if(field==='clad')assert.ok(['tile','small','brick','panel','steel','marble','stone','reed'].includes(value),key)
       else if(field==='capital')assert.equal(value,true)
       else if(field==='radius')assert.ok(value>.2&&value<.9,key)
       else if(field==='doors')assert.ok(['studs','pads'].includes(value),key)

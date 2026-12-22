@@ -87,6 +87,14 @@ function survey(row:number[]){
     out[6]=ringLanes.lanes
     return out
   }
+  // Dongho-ro beside Oksu station (Line 3). The map gives this way five lanes,
+  // but keeps its line 11–13 m from the middle of the tracks, as on the bridge
+  // with two. Five lanes would run across the platform, which ends at 7.7 m.
+  if(salt===1884&&forward===5&&row[4]===17&&z>2580&&v>2580){
+    const out=row.slice()
+    out[4]=7;out[6]=2
+    return out
+  }
   const check=checks[salt]
   if(!check||bridge||back||freeway||row[21]===2||forward!==check.original||
      (u>x)!==check.east||(row[22]&&String(row[22])!==check.road))return row

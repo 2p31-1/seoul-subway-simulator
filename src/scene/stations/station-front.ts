@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {canvasMap} from '../materials.ts'
+import {stationKey} from './ansan-line.ts'
 import {finishPitch} from '../platform-finish.ts'
 import {tint,type Batch,type ProfilePoint} from '../geometry.ts'
 import {lineShed} from './line-sheds.ts'
@@ -103,7 +104,7 @@ const fronts:Readonly<Record<string,Front>>={
     ribbons:[[4.6,6.2,0x3f7f78]],feature:{kind:'drum',width:9,y:3.9,top:14.6,color:0x4c8f86},
     doors:[[0,9]],canopy:{color:0x8b8d8c,out:3.6,height:3.6},name:{style:'letters',color:0x3b6fc4,width:9,y:15.6}}
 }
-export const stationFrontOf=(c:Course,st:Platform):Front|undefined=>fronts[c.line.code+'/'+st.stop.code]
+export const stationFrontOf=(c:Course,st:Platform):Front|undefined=>st.stop.code==='K256'?undefined:fronts[stationKey(c.line.code,st.stop.code)]
 
 const css=(c:number)=>'#'+c.toString(16).padStart(6,'0')
 const font=(px:number)=>'700 '+px+'px Seoul,"Malgun Gothic",sans-serif'

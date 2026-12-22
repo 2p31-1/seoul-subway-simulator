@@ -20,6 +20,8 @@ type Layer=Span&{plain?:boolean,/** Another tile than the wall behind. */wall?:W
   {kind:'tiles',from:number,rows:string[],colors:Record<string,string>,every?:number}|
   /** Diagonal stripes, at 45 degrees unless `lean` gives another run per rise. */
   {kind:'slant',width:number,every:number,color:string,lean?:number}|
+  /** Glazed panels of long tiles. Every column repeats its own colours upwards. */
+  {kind:'glazed',from:number,to:number,every:number,at:number,cell:[width:number,height:number],columns:string[][]}|
   /** Half discs standing on the skirting inside a stone rim. */
   {kind:'arch',radius:number,rim:number,every:number,rimColor:string,colors:string[]}
 )
@@ -36,7 +38,7 @@ export function wallPattern(route:string,id:string,dir:number):WallPattern|undef
 }
 
 /** Height and length of one tile on each kind of wall. */
-const unit:Record<Wall,[number,number]>={square:[.2,.2],brick:[.1,.2],course:[.1,.2],upright:[.2,.1],panel:[.6,1.2],ribbed:[.48,.48],marble:[.6,.6],granite:[.4,.8],speckle:[.6,1.2],board:[2.7,.45]}
+const unit:Record<Wall,[number,number]>={square:[.2,.2],mosaic:[.1,.1],brick:[.1,.2],course:[.1,.2],upright:[.2,.1],panel:[.6,1.2],ribbed:[.48,.48],marble:[.6,.6],granite:[.4,.8],speckle:[.6,1.2],board:[2.7,.45]}
 export type WallFace={
   a:number,z:number,x:number,sign:number,floor:number,top:number
   centre:number,half:number,dir:number,wall:Wall,light:(d:number)=>number
@@ -105,6 +107,15 @@ export function paintWall(b:Batch,pattern:WallPattern,w:WallFace){
           }
           j+=n
         }
+      })
+    }else if(layer.kind==='glazed'){
+      const [width,height]=layer.cell,n=layer.columns.length,rows=Math.round((high-low)/height)
+      for(let i=-Math.ceil(half/layer.every);i<=half/layer.every;i++)layer.columns.forEach((colors,j)=>{
+        const d=centre+(i*layer.every+layer.at)*dir+(j-n/2)*width
+        // The second colour fills the column, the first lies over every other tile.
+        strip(d,d+width,low,high,colors[1])
+        for(let k=0;k<rows;k+=2)if(d>a&&d+width<z)b.sweep('paint',d,d+width,
+          [[face+sign*.002,low+k*height,shade(low+k*height,top)],[face+sign*.002,Math.min(high,low+(k+1)*height),shade(low+(k+1)*height,top)]],colors[0],1,3.2,undefined,light)
       })
     }else if(layer.kind==='slant'){
       const color=new T.Color(layer.color),h=high-low,lean=(layer.lean??1)*dir
