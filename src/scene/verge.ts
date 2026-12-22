@@ -159,7 +159,7 @@ function acousticPanel(b:Batch){
 
 function barrier(b:Batch,run:ReturnType<typeof barriers>[number],side:number,axis:(d:number)=>number){
   const {a,z,style}=run
-  const {strips,ribs,cast,top,knee,foot,bend,pitch,post,setback}=sections[style]
+  const {strips,ribs,cast,top,knee,foot,bend,pitch,post,setback,parapet}=sections[style]
   const dir=b.course.dir,origin=(dir>0?run.first:run.last)-dir*(side*dir*b.course.layoutSign((a+z)/2)>0?67:0)
   // In the cutting the screen sits on the existing retaining wall. The
   // cable brackets stay at rail level while the panes rise with the street.
@@ -177,6 +177,9 @@ function barrier(b:Batch,run:ReturnType<typeof barriers>[number],side:number,axi
     for(const y of [.55,.67,.79]){
       b.sweep('steel',a,z,[[-side*.23,y-.035],[-side*.30,y-.03],[-side*.30,y+.03],[-side*.23,y+.035]],0x46433f,2,2,x)
     }
+  }else if(parapet){
+    // Same faces as the plain EverLine parapet, a little proud of it.
+    b.sweep('cement',a,z,[[-side*.15,-.4,.6],[-side*.15,foot],[side*.15,foot],[side*.15,-.4]],parapet,2,2.5,x)
   }else if(!mounted){
     const base=outerRail(b.course,(a+z)/2,side)>6?-12:-1.58
     b.sweep('cement',a,z,[[-.17,base,.28],[-.17,-.48,.52],[-.17,foot,.72],[.17,foot],[.17,-.48,.52],[.17,base,.28]],0xa49c8f,2.6,2,x)
@@ -212,6 +215,9 @@ function barrier(b:Batch,run:ReturnType<typeof barriers>[number],side:number,axi
   }
   const patina=(d:number,_x:number,y:number)=>.91+.06*Math.cos(d*.73)+.03*Math.cos(d*2.7)-.29*Math.exp(-y*1.8)
   for(const [key,color,points] of strips){
+    if(key==='acrylic-smoke'&&!b.kit.has(key))b.kit.set(key,new T.MeshStandardMaterial({
+      opacity:.66,transparent:true,roughness:.24,metalness:.05,depthWrite:false
+    }))
     if(key==='acrylic'&&!b.kit.has(key))b.kit.set(key,new T.MeshStandardMaterial({
       opacity:.37,transparent:true,roughness:.19,metalness:.21,depthWrite:false
     }))
@@ -230,9 +236,10 @@ function barrier(b:Batch,run:ReturnType<typeof barriers>[number],side:number,axi
   joints(pitch,d=>{
     if(cast)return b.box('base',d,x(d),1.18,.316,1.87,.029,0x767778)
     const rise=lift(d),mid=(knee+foot)/2+rise
-    b.box('base',d,x(d),mid,.16,knee-foot,.103,post)
-    for(const s of [-1,1])b.box('steel',d,x(d)+s*.087,mid,.025,knee-foot,.153,post)
-    b.box('steel',d,x(d),foot+.04+rise,.255,.09,.26,0x605e57)
+    const slim=parapet?.55:1
+    b.box('base',d,x(d),mid,.16*slim,knee-foot,.103*slim,post)
+    for(const s of [-1,1])b.box('steel',d,x(d)+s*.087*slim,mid,.025,knee-foot,.153*slim,post)
+    b.box('steel',d,x(d),foot+.04+rise,.255*slim,.09,.26*slim,0x605e57)
     if(bend)b.box('steel',d,x(d)-side*bend/2,(knee+top)/2+rise,.185,Math.hypot(bend,top-knee),.14,post,0,0,side*Math.atan2(bend,top-knee))
   })
 }

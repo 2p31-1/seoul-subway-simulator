@@ -69,16 +69,38 @@ export const rows:NoiseRow[]=[
   ['Kg','광교중앙','광교',0.664,0.758,1,'concrete'],
   // te6Zs1Dt26g 2508–2517 s
   ['Kg','광교중앙','광교',0.758,0.875,1,'stepped'],
-  // Jt-wJk5vgaQ 144–159 s
-  ['Kk','전대·에버랜드','둔전',0.186,0.298,-1,'blueRib'],
-  // Jt-wJk5vgaQ 195–204 s
-  ['Kk','전대·에버랜드','둔전',0.527,0.602,1,'fieldFence'],
-  // Jt-wJk5vgaQ 1260–1299 s
-  ['Kk','초당','동백',0.055,0.432,1,'foldedGrey'],
-  // Jt-wJk5vgaQ 1317–1356 s
-  ['Kk','초당','동백',0.57,0.939,1,'foldedGrey'],
-  // Jt-wJk5vgaQ 1566–1572 s
-  ['Kk','어정','지석',0.64,0.763,-1,'foldedPale'],
   // RPyeaOIIqRE 78–91 s
   ['Kk','기흥','강남대',0.775,0.952,1,'parapetMesh'],
+  // RPyeaOIIqRE 141–165 s
+  ['Kk','강남대','지석',0.06,0.46,1,'parapetMesh'],
+  // RPyeaOIIqRE 186–195 s
+  ['Kk','강남대','지석',0.8,0.96,1,'parapetClear'],
+  // RPyeaOIIqRE 246–249 s
+  ['Kk','지석','어정',0.01,0.08,1,'parapetClear'],
+  // RPyeaOIIqRE 255 s, Jt-wJk5vgaQ 1575–1581 s
+  ['Kk','지석','어정',0.08,0.17,1,'parapetPale'],
+  // RPyeaOIIqRE 261–267 s, Jt-wJk5vgaQ 1566–1572 s
+  ['Kk','지석','어정',0.17,0.33,1,'foldedPale'],
+  // RPyeaOIIqRE 270–288 s
+  ['Kk','지석','어정',0.33,0.7,1,'parapetClear'],
+  // RPyeaOIIqRE 393–417 s, Jt-wJk5vgaQ 1410–1434 s
+  ['Kk','어정','동백',0.58,0.98,-1,'parapetClear'],
+  // Jt-wJk5vgaQ 1260–1299 s
+  ['Kk','초당','동백',0.055,0.432,1,'foldedClear'],
+  // Jt-wJk5vgaQ 1317–1356 s
+  ['Kk','초당','동백',0.57,0.939,1,'foldedClear'],
+  // RPyeaOIIqRE 618–648 s
+  ['Kk','초당','삼가',0.01,0.21,-1,'parapetClear'],
+  // RPyeaOIIqRE 657–678 s
+  ['Kk','초당','삼가',0.21,0.4,1,'parapetMesh'],
+  // RPyeaOIIqRE 852–864 s
+  ['Kk','삼가','시청·용인대',0.85,0.97,-1,'parapetClear'],
+  // RPyeaOIIqRE 1462–1470 s, Jt-wJk5vgaQ 342–346 s
+  ['Kk','보평','둔전',0.39,0.54,1,'foldedClear'],
+  // RPyeaOIIqRE 1476–1494 s, Jt-wJk5vgaQ 312–339 s
+  ['Kk','보평','둔전',0.62,0.95,1,'parapetClear'],
+  // Jt-wJk5vgaQ 144–159 s, RPyeaOIIqRE 1640–1660 s
+  ['Kk','전대·에버랜드','둔전',0.186,0.298,-1,'parapetRib'],
+  // Jt-wJk5vgaQ 195–204 s, RPyeaOIIqRE 1599–1608 s
+  ['Kk','전대·에버랜드','둔전',0.527,0.602,1,'fieldFence'],
 ]

@@ -84,7 +84,13 @@ function trainHall(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:number,mid:
     }
     for(const s of [-1,1]){
       const wall=s<0?lo:hi,x=wall-s*.42,y=top(d,x)-.35
-      if(arched)b.box('paint',d,x,(f+y)/2,.34,y-f,.24,post)
+      if(arched){
+        b.box('paint',d,x,(f+y)/2,.34,y-f,.24,post)
+        // The posts bend into the arch above head height (Dunjeon platform).
+        const p=x-s*.34,q=x-s*1.05
+        crossBeam(b,'paint',d,x-s*.02,y-1.5,p,y-.55,.2,.34,post)
+        crossBeam(b,'paint',d,p,y-.55,q,top(d,q)-.42,.2,.34,post)
+      }
       else{
         b.pole('paint',d,x,(f+y)/2,.19,y-f,post)
         b.box('cement',d,x,f+.2,.62,.4,.62,0xa9a498)
@@ -392,7 +398,7 @@ const facades:Record<string,Facade>={
   Y113:{clad:0xa3978a,name:.27,vents:slots},
   Y114:{clad:0xa3917a,name:.32,vents:slots},
   Y115:{clad:0xa5957e,name:.28,vents:slots.slice(0,4)},
-  Y116:{clad:0x9c958c,name:.3,glass:[.04,9.6,-3.3,4.3,6],vents:[[-.14,-1.6],[-.17,-1.6],[-.28,-3.2]]},
+  Y116:{clad:0x9c958c,name:.3,glass:[.04,14.4,-3.3,4.6,8],vents:[[-.14,-1.6],[-.17,-1.6],[-.28,-3.2]]},
   Y117:{clad:0xb1ada5,name:.3,glass:[-.16,22,-4,1.9,2],vents:[]},
   Y118:{clad:0xaaa49a,name:.34,louvre:true,glass:[-.24,20,-3.1,2.1,2],vents:[]},
   Y119:{clad:0xb0aba2,name:.36,louvre:true,glass:[.36,8,-3.3,2,2],vents:row},

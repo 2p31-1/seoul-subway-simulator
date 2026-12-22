@@ -7,7 +7,7 @@ import {rows as cab} from './noise-w4.ts'
 
 // Metres above rail, RGB, facing. Dimensions, pitch and paint are visual
 // estimates, not construction drawings. A bend starts at the last transom.
-type Panel=[top:number,rgb:number,face?:'glass'|'vertical'|'cast'|'mesh'|'corrugated']
+type Panel=[top:number,rgb:number,face?:'glass'|'vertical'|'cast'|'mesh'|'corrugated'|'smoke'|'slats']
 type Point=[out:number,y:number,light:number]
 type Strip=[material:string,rgb:number,points:Point[]]
 // ngVqFz-l5hg 00:12–19, 00:52. Dedicated bridge panels, numbered
@@ -33,13 +33,13 @@ function section(panels:Panel[],post=0x737c7b,pitch=3,bend=0,foot=.28){
   const ribs:[number,number,number,number][]=[]
   for(const [end,color,face] of panels){
     const height=end-bottom
-    if(face==='glass'){
-      strips.push(['acrylic',color,[[lean(bottom),bottom,1],[lean(end),end,1]]])
+    if(face==='glass'||face==='smoke'){
+      strips.push([face==='smoke'?'acrylic-smoke':'acrylic',color,[[lean(bottom),bottom,1],[lean(end),end,1]]])
       rail(bottom,.055,.063)
     }else if(face==='cast'){
       strips.push(['cast-panel',color,[[-.15,bottom,.57],[-.15,.53,.82],[-.15,2.01,1],[-.15,2.13,.72],
         [.15,2.13,.72],[.15,2.01,1],[.15,.53,.82],[.15,bottom,.57]]])
-    }else if(face==='corrugated'){
+    }else if(face==='corrugated'||face==='slats'){
       // F3u_jO7YET8 08:12: deep folded sheet, not a flat absorber with
       // painted joints. Leave room for the inner flange of the H post.
       const points:Point[]=[]
@@ -50,7 +50,7 @@ function section(panels:Panel[],post=0x737c7b,pitch=3,bend=0,foot=.28){
           [-.051,y+.58*step,1],[.045,y+.83*step,.9])
       }
       points.push([.045,end,.54])
-      strips.push(['steel',color,points])
+      strips.push([face==='slats'?'paint':'steel',color,points])
     }else if(face==='mesh'){
       for(let y=bottom;y<end;y+=.13)strips.push(['steel',color,[[lean(y),y,.64],[lean(y+.021),y+.021,1]]])
       ribs.push([bottom,end,lean(bottom),lean(end)])
@@ -73,7 +73,12 @@ function section(panels:Panel[],post=0x737c7b,pitch=3,bend=0,foot=.28){
   }
   const cast=panels[0][2]==='cast'
   rail(top,cast?.19:.103,cast?.11:.088)
-  return {strips,ribs,post,pitch,bend,foot,top,knee,cast,setback:bend?3.5:3.16}
+  return {strips,ribs,post,pitch,bend,foot,top,knee,cast,setback:bend?3.5:3.16,parapet:0}
+}
+// EverLine screens stand on its own concrete parapet, whose top is 1.14 m
+// above rail. The parapet keeps its line and colour where a screen starts.
+function onParapet(panels:Panel[],post:number,bend=0,foot=1.15){
+  return {...section(panels,post,2.5,bend,foot),setback:2.5,parapet:0xc9c1b1}
 }
 function withConduits(profile:ReturnType<typeof section>,bottom:number){
   for(let i=0;i<3;i++){
@@ -99,12 +104,14 @@ export const sections={
   slateGlass:section([[1.44,0x798395],[2.49,0xbec4c4,'glass'],[3.19,0x70788c]],0x777f87,3),
   stoneRib:section([[5.6,0xbcb1a2,'vertical']],0xd8d2c5,2.5,0,1.38),
   stepped:section([[1.93,0xa29d94],[3.43,0xb7b3a6]],0x837c72,5),
-  blueRib:section([[2.03,0x7f8c90,'vertical']],0x626e72,2.5,0,.47),
-  fieldFence:section([[1.71,0x94c97c,'mesh'],[2.11,0x94c97c,'mesh']],0x9bc988,2.5,.28),
-  // Straight green mesh on the concrete parapet of the EverLine.
-  parapetMesh:section([[1.14,0xb8b0a1],[2.3,0x6fbf62,'mesh']],0x74c067,2.5),
-  foldedGrey:section([[1.09,0x686a6b],[2.5,0xc2c1bd,'corrugated']],0x7c7c7b,2.5),
-  foldedPale:section([[1.04,0xbcbfc0],[2.19,0xc2c1bd,'corrugated']],0x7c7c7b,2.5),
+  // EverLine, RPyeaOIIqRE and Jt-wJk5vgaQ in opposite directions.
+  parapetRib:onParapet([[3.05,0x929a96,'vertical']],0x7b8580),
+  fieldFence:onParapet([[1.71,0x94c97c,'mesh'],[2.11,0x94c97c,'mesh']],0x9bc988,.28,.62),
+  parapetMesh:onParapet([[2.4,0x7fae68,'mesh']],0x84b56c),
+  parapetClear:onParapet([[1.87,0x8f866f,'smoke']],0xaeb1ae),
+  parapetPale:onParapet([[1.87,0xbcbfc0]],0xaeb1ae),
+  foldedClear:onParapet([[1.87,0x8a7c5c,'smoke'],[3,0xf2efe6,'slats']],0xaeb1ae),
+  foldedPale:onParapet([[1.87,0xbcbfc0],[3,0xf2efe6,'slats']],0xaeb1ae),
   topMesh:section([[2.24,0xa09b93],[3.5,0x65846d,'mesh']],0x70786f,3),
   skyGlass:section([[2.52,0x86b1c0,'glass'],[4.36,0x94c5d6,'glass'],[4.88,0x83aab5,'glass']],0x818d91,2.5,.3,.61),
   greyBands:section([[2.28,0xcacbc6],[2.49,0x868887],[4.4,0xc4c5c1]],0x898d8e,3),
