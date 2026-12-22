@@ -247,6 +247,12 @@ const transferStrips:Record<string,string>={
   '518':'#16835a','525':'#1c4fa3','547':'#cf6f7d','612':'#df7a3a','622':'#3f9e5f',
   '626':'#6b48b8','633':'#e08a58','634':'#4a3f86','644':'#17429c','645':'#4c6b43'
 }
+// Second names in brackets after the name, each read from a photograph
+// listed in docs/seoul-platform-form.md.
+const secondNames:Record<string,string>={
+  '716':'서울과학기술대','720':'한국열린사이버대','721':'서일대입구','738':'살피재','744':'구로구청',
+  '813':'평화의문','814':'송파구청','815':'한솔병원','823':'성남법원·검찰청','824':'신구대학교'
+}
 const loopWings=['611','613','614','615','618']
 function wing(route:string,st:Platform):Panel{
   const {stop}=st,tone=wingTone[route.slice(0,2)]
@@ -282,7 +288,14 @@ function wing(route:string,st:Platform):Panel{
     pill(p,710,146,116,116,58,white)
     text(p,stop.code,768,206,53,107,line)
     const cheonho=stop.code==='811'
-    text(p,stop.name,cheonho?682:769,329,old?86:75,cheonho?172:456,white)
+    const second=wall&&secondNames[stop.code]
+    if(second){
+      // Both parts keep clear of the arrows, 250 px to either side.
+      const size=old?86:75,first=stop.name.length*size*.88,rest=(second.length+.5)*38,fit=Math.min(1,450/(first+rest+10))
+      const at=769-(first+rest+10)*fit/2
+      text(p,stop.name,at+first*fit/2,329,size*Math.max(fit,.8),first*fit,white)
+      text(p,'('+second+')',at+(first+10+rest/2)*fit,336,42*Math.max(fit,.8),rest*fit,white)
+    }else text(p,stop.name,cheonho?682:769,329,old?86:75,cheonho?172:456,white)
     if(cheonho)text(p,'(풍납토성)',886,340,44,191,white)
     const cx=768-side*48
     text(p,stop.en+(cheonho?' (Pungnaptoseong)':''),cx,437,44,286,white,500)
