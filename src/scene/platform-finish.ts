@@ -149,7 +149,7 @@ export function doorwayMarks(b:Batch,positions:number[],edge:number,s:number,f:n
     for(const o of [-1,1])arrow(d+o*(half-.14),far,far-s*.21,.13,0x3a383b)
     arrow(d,near,near+s*.21,.13,0x3a383b)
     if(pads||i%4!==1||i+1>=positions.length)return
-    const at=(d+positions[i+1])/2,x=edge+s*.66,top=f+3.02
+    const at=(d+positions[i+1])/2,x=edge+s*.66,top=Math.min(f+3.02,y-.4)
     for(const o of [-1,1]){
       // A pair back to back, both leaning over the queue.
       const yaw=s*(HALF+o*.72),tilt=.4,u=at+o*.2

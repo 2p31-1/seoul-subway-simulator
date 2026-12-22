@@ -1,0 +1,73 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import db from '../public/data/seoul.json' with {type:'json'}
+import rows from '../src/seoul/platform-form.json' with {type:'json'}
+import {departure,seoulNetwork} from '../src/seoul/network.ts'
+import {Course} from '../src/course.ts'
+import {Station} from '../src/scene/station.ts'
+import {platformForm} from '../src/scene/stations/platform-form.ts'
+
+test('each platform form names one real station',()=>{
+  const net=seoulNetwork(db),seen=new Set()
+  for(const {route,ids,...fields} of rows)for(const id of ids){
+    const key=route+'/'+id
+    // Several rows can describe one station, but never the same part.
+    for(const field in fields){assert.ok(!seen.has(key+field),key+' '+field);seen.add(key+field)}
+    assert.ok(net[route]?.stops.some(s=>s.code===id)||net[route+'M']?.stops.some(s=>s.code===id),key)
+  }
+  assert.equal(platformForm('K5M','P549'),platformForm('K5','P549'))
+  assert.equal(platformForm('G','G09'),undefined)
+})
+
+// Only the ceiling is drawn here, on its real course.
+function ceiling(route,id,dir){
+  const {plan,tracks}=departure(db,route,dir===1?0:db[route].stops.length-1,dir)
+  const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code===id)
+  const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
+  for(const part of [m.batch,m.slideA,m.slideB,m.steps])part.add=()=>{}
+  const sweeps=[],lamps=[],b=m.batch
+  b.sweep=()=>{};m.platform()
+  b.sweep=(key,a,z,points)=>sweeps.push({key,a:a-st.d,z:z-st.d,points})
+  b.box=(key,d,x,y)=>key==='lamp'&&lamps.push({d:d-st.d,x,y})
+  b.pole=b.box
+  m.canopy()
+  return {m,sweeps,lamps}
+}
+
+test('lowered ceilings clear the door heads, leave the wire alone and open over the stairs',()=>{
+  for(const {route,ids,ceiling:kind} of rows)if(kind)for(const id of [ids[0],ids.at(-1)]){
+    const line=id.startsWith('P')?route+'M':route
+    for(const dir of [1,-1]){
+      const {m,sweeps,lamps}=ceiling(line,id,dir),tag=[id,kind,dir].join(' ')
+      const f=m.floor,low=sweeps.filter(s=>s.key==='base'&&Math.max(...s.points.map(p=>p[1]))<m.y+.15)
+      assert.ok(low.length&&lamps.length,tag)
+      for(const s of low)for(const [x,h] of s.points){
+        assert.ok(h>f+2.7,tag+' headroom '+(h-f))
+        // Trains and the contact line pass within 1.6 m of either track.
+        if(kind!=='cavern')assert.ok(Math.min(Math.abs(x),Math.abs(x-m.gap))>1.6,tag+' track '+x)
+      }
+      for(const l of lamps)assert.ok(l.y>f+2.95,tag+' lamp')
+      const x=m.side>0?m.gap/2:m.wall+1.26
+      const over=low.filter(s=>s.a<-4&&s.z>-4&&s.points.length>1&&
+        Math.min(...s.points.map(p=>p[0]))<x-.2&&Math.max(...s.points.map(p=>p[0]))>x+.2)
+      assert.equal(over.length,0,tag+' stairs')
+    }
+  }
+})
+
+test('columns between the tracks leave room for both trains, and island skirts have an outer wall',()=>{
+  for(const {route,ids,pier,skirt,outer} of rows)if(pier||skirt||outer)for(const id of ids)for(const dir of [1,-1]){
+    const line=id.startsWith('P')?route+'M':route
+    const {plan,tracks}=departure(db,line,dir===1?0:db[line].stops.length-1,dir)
+    const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code===id)
+    const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
+    assert.equal(m.side<0,!!pier,id)
+    if(!pier)continue
+    let count=0
+    m.batch.box=(key,d,x,y,w)=>{if(Math.abs(x-m.gap/2)<.01){count++;assert.ok(m.gap/2-w/2>1.74,id+' '+w)}}
+    m.batch.pole=(key,d,x,y,r)=>{if(Math.abs(x-m.gap/2)<.01){count++;assert.ok(m.gap/2-r>1.74,id+' '+r)}}
+    m.batch.sweep=()=>{}
+    m.platform()
+    assert.ok(count>40,id+' '+count)
+  }
+})
