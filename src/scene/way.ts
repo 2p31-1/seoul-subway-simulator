@@ -43,6 +43,7 @@ import {drawJoins,joinOpenings} from './yard-joins.ts'
 import {daebangUnderpass} from './daebang.ts'
 import {noryangjinMarket} from './noryangjin-market.ts'
 import {yardSupplies} from './yard-supplies.ts'
+import {suwonSpread,suwonYard} from './suwon-yard.ts'
 import {terminalMarkers} from './terminal-markers.ts'
 import {tunnelCover} from './tunnel-cover.ts'
 
@@ -137,6 +138,8 @@ export function gapAt(c:Course,d:number){
     return pair+(base-pair)*smoothstep(135,460,Math.abs(run))
   }
   if(s.stop.code==='907'&&c.line.code.startsWith('K9'))return gayangGap(s,d,base,sidingAt(c,d))
+  // The Gyeongbu islands lie between the two Line 1 islands at Suwon.
+  if(s.stop.code==='P155'&&c.line.code.startsWith('K1'))return Math.max(base+2*sidingAt(c,d),suwonSpread(c,s,d))
   if(s.siding==='outer'||s.siding==='through')return base+2*sidingAt(c,d)
   if(c.line.code==='K1'&&s.stop.code==='161')return incheonGap(c,s,d,base)
   const gap=s.side<0?base:base+islandWidth(c,d)
@@ -913,6 +916,7 @@ function trackSpan(b:Batch,a:number,z:number){
   wayside(b,a,z)
   terminalMarkers(b,a,z)
   oryuYard(b,a,z)
+  if(c.line.code.startsWith('K1'))suwonYard(b,a,z)
   line1Lineside(b,a,z)
   yongsanFlyover(b,a,z)
   yongsanNorthYard(b,a,z)

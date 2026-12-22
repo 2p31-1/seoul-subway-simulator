@@ -58,7 +58,7 @@
 | K1·K1S·K1D | 120 | 석계 | 공통부 | 구로·인천·서동탄 방면 2번 표지 아래 진녹색 등받이 좌석이 서로 등을 맞댄다. 공용 부분에만 반영한다. | [의자·좌석 수·천장](https://commons.wikimedia.org/wiki/File:1%EC%84%9D%EA%B3%84%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.JPG) |
 | K1·K1S·K1D | 120 | 석계 | 신이문 방면 (+) | 구로·서동탄 2번 위 녹색 곡선보와 짙은 골판 | [골조·천장](https://commons.wikimedia.org/wiki/File:1%EC%84%9D%EA%B3%84%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.JPG) |
 | K1·K1S·K1D | 120 | 석계 | 광운대 방면 (−) | 성북 쪽 역명판 지지 녹색 보 | [골조](https://commons.wikimedia.org/wiki/File:120_%EC%84%9D%EA%B3%84.JPG) |
-| K1·K1S·K1D | 121 | 신이문 | 외대앞 방면 (+) | 외대앞 쪽 역명판 부근 옥색 보 | [골조](https://commons.wikimedia.org/wiki/File:121_sinimun_01.jpg) |
+| K1·K1S·K1D | 121 | 신이문 | 외대앞 방면 (+) | 외대앞 쪽 역명판 부근 옥색 보와 어른 허리 위까지 칠한 짙은 녹색 기둥 아랫부분 | [골조·하단 높이](https://commons.wikimedia.org/wiki/File:121_sinimun_01.jpg) |
 | K1·K1S·K1D | 121 | 신이문 | 석계 방면 (−) | 석계를 향한 노란 방향 표지. 기둥의 검녹색 하부 도장이 노란 띠 바로 아래까지 올라오고 옆에 목재 벤치가 있다. | [하단 높이·의자](https://commons.wikimedia.org/wiki/File:Korail-121-Sinimun-station-platform-20180914-094326.jpg) |
 | K1·K1S·K1D | 122 | 외대앞 | 회기 방면 (+) | 서동탄·인천·구로 방향 2번 안내판 위 청록색 보와 짙은 회색 지붕이 보인다. | [천장·골조](https://m.blog.naver.com/qkrtmdwns0x/223089140405) |
 | K1·K1S·K1D | 122 | 외대앞 | 신이문 방면 (−) | 안전문 위에 신이문 쪽 화살표. 청록색 골조 위쪽에 어두운 회청색 골판 천장이 보인다. | [천장·하단 높이](https://commons.wikimedia.org/wiki/File:Korail-122-Hankuk-university-of-foreign-studies-station-platform-20180914-085450.jpg) |
@@ -83,7 +83,7 @@
 | K1·K1S·K1D | 133 | 서울역 | 시청 방면 (−) | 시청 화살표 위 검은 노출 천장과 회갈색 바닥 | [천장](https://commons.wikimedia.org/wiki/File:20260718_1%ED%98%B8%EC%84%A0_%EC%84%9C%EC%9A%B8%EC%97%AD_%EC%84%AC%EC%8B%9D_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | K1·K1S·K1D | 134 | 남영 | 공통부 | 승강장 중앙 은색 원주 중간에 남색 띠가 있고 지붕 밑은 짙은 회색이다. | [천장](https://commons.wikimedia.org/wiki/File:Q137143_Namyeong_A01.JPG) |
 | K1·K1S·K1D | 135 | 용산 | 공통부 | 승강장 안전문에서 노량진을 향한 노란 삼각형 표시와 계단의 연회색 벽타일을 확인했다. 공용 부분에만 반영한다. | [벽·바닥](https://commons.wikimedia.org/wiki/File:20250815_1%ED%98%B8%EC%84%A0_%EC%9A%A9%EC%82%B0%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
-| K1·K1S·K1D | 135 | 용산 | 노량진 방면 (+) | 노량진 화살표 쪽 계단 위 어두운 지붕과 회갈색 발판 | [천장](https://commons.wikimedia.org/wiki/File:20250815_1%ED%98%B8%EC%84%A0_%EC%9A%A9%EC%82%B0%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| K1·K1S·K1D | 135 | 용산 | 노량진 방면 (+) | 역사 밑 승강장에 회색 판 천장과 두 줄 형광등이 이어진다. | [천장](https://sta.nuttari.net/overseas/korea/gyeongbu/yongsan) |
 | K1·K1S·K1D | 136 | 노량진 | 공통부 | 전광판에는 신창 급행이 표시된다. 기둥 위 지붕 밑면이 짙은 회갈색이다. 공용 부분에만 반영한다. | [천장](https://commons.wikimedia.org/wiki/File:20250815_1%ED%98%B8%EC%84%A0_%EB%85%B8%EB%9F%89%EC%A7%84%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | K1·K1S·K1D | 136 | 노량진 | 대방 방면 (+) | 신창 급행 전광판 위 짙은 회갈색 철골과 지붕판 | [천장·골조](https://commons.wikimedia.org/wiki/File:20250815_1%ED%98%B8%EC%84%A0_%EB%85%B8%EB%9F%89%EC%A7%84%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | K1·K1S·K1D | 137 | 대방 | 공통부 | 용산 종착과 반대편 급행 표지 사이 중앙부 갈색 목재 벤치가 보인다. 방향은 양면이다. | [의자](https://commons.wikimedia.org/wiki/File:20250517_1%ED%98%B8%EC%84%A0_%EB%8C%80%EB%B0%A9%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
@@ -140,8 +140,8 @@
 | K1S·K1D | P152 | 의왕 | 공통부 | 구형 난간과 청색 처마 건너편에 연녹색 지붕과 회색 타일이 보인다. | [바닥·천장](https://commons.wikimedia.org/wiki/File:1%ED%98%B8%EC%84%A0_uiwang_platform.JPG) |
 | K1S·K1D | P153 | 성균관대 | 의왕 방면 (−) | 왼쪽 표시기에 동묘앞행·청량리 급행·광운대역행이 표시되고 승강장 가운데 목재 벤치와 녹색 지붕이 보인다. | [의자·천장](https://commons.wikimedia.org/wiki/File:20230712_%EC%84%B1%EA%B7%A0%EA%B4%80%EB%8C%80%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | K1S·K1D | P154 | 화서 | 성균관대 방면 (−) | 성균관대 화살표 위로 짙은 녹색 보와 골판 지붕 | [천장·골조](https://commons.wikimedia.org/wiki/File:Q54305_Hwaseo_A01.jpg) |
-| K1S·K1D | P155 | 수원 | 세류 방면 (+) | 수원역의 세류 방향 황색 화살표와 회갈색 천장판을 확인했다. | [천장](https://commons.wikimedia.org/wiki/File:%EC%88%98%EC%9B%90%EC%97%AD_1%ED%98%B8%EC%84%A0_%ED%8F%B4%EC%82%AC%EC%9D%B8%28%EC%84%B8%EB%A5%98_%EB%B0%A9%EB%A9%B4%29.jpg) |
-| K1S·K1D | P155 | 수원 | 화서 방면 (−) | 안전문의 화서 방향 표시. 녹색 원주 앞 광택 있는 갈색 나무 벤치와 갈색 지붕 밑면이 보인다. | [의자·천장](https://commons.wikimedia.org/wiki/File:Korail-P155-Suwon-station-platform-20181127-111254.jpg) |
+| K1S·K1D | P155 | 수원 | 세류 방면 (+) | 수원역의 세류 방향 황색 화살표와 회색 천장판을 확인했다. | [천장](https://commons.wikimedia.org/wiki/File:%EC%88%98%EC%9B%90%EC%97%AD_1%ED%98%B8%EC%84%A0_%ED%8F%B4%EC%82%AC%EC%9D%B8%28%EC%84%B8%EB%A5%98_%EB%B0%A9%EB%A9%B4%29.jpg) |
+| K1S·K1D | P155 | 수원 | 화서 방면 (−) | 안전문의 화서 방향 표시. 녹색 원주 앞 광택 있는 갈색 나무 벤치와 회색 지붕 밑면이 보인다. | [의자·천장](https://commons.wikimedia.org/wiki/File:Korail-P155-Suwon-station-platform-20181127-111254.jpg) |
 | K1S·K1D | P156 | 세류 | 병점 방면 (+) | 세류 역명판 밑 황색 화살표가 병점 쪽이다. 기둥 아래 베이지색이 허벅지 높이까지 올라오고 옆에 짙은색 목재 벤치가 있다. | [의자·기둥 하단·하단 높이·기둥색·천장](https://commons.wikimedia.org/wiki/File:Korail-P156-Seryu-station-platform-20191021-150330.jpg) |
 | K1S | P157 | 병점 | 세마 방면 (+) | 신창·서동탄 방향 표시 위 옥색 보와 짙은 회갈색 덮개 | [골조·천장](https://m.blog.naver.com/qkrtmdwns0x/224336858447) |
 | K1S | P157 | 병점 | 세류 방면 (−) | 병점에서 세류를 가리키는 노란 표시가 있다. 중앙부 연청색 각주 위 지붕 밑면은 짙은 갈색이다. | [천장](https://commons.wikimedia.org/wiki/File:Korail-P157-Byeongjeom-station-platform-20181127-104600.jpg) |
