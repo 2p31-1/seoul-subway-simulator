@@ -108,3 +108,26 @@ test('Garak Market lays dark slabs under its columns, clear of the platform edge
     assert.ok(Math.abs(p.d)+p.l/2<85)
   }
 })
+
+test('the wall of Songpa steps forward past the stairs, with its boards, seats and columns',()=>{
+  for(const dir of [1,-1]){
+    const {plan,tracks}=departure(db,'K8',dir===1?0:db.K8.stops.length-1,dir)
+    const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code==='816')
+    const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
+    for(const part of [m.batch,m.slideA,m.slideB,m.steps])part.add=()=>{}
+    const {jut:[from,depth],width}=platformForm('K8','816'),b=m.batch,near=-m.edge
+    const walls=[],posts=[],steps=[]
+    b.sweep=(key,a,z,p)=>{if(key==='wall-upright')walls.push({a:a-st.d,z:z-st.d,x:p[0][0]})}
+    b.quad=(key,...p)=>steps.push([key,p])
+    b.pole=(key,d,x)=>{if(key.startsWith('post'))posts.push({d:d-st.d,x})}
+    m.platform();m.furniture()
+    const at=(d,left)=>walls.filter(w=>w.a<=d&&w.z>=d&&w.x<gapAt(course,st.d)/2===left).map(w=>w.x)
+    assert.deepEqual(at(0,true).map(x=>+(near-x).toFixed(3)),[width])
+    assert.deepEqual(at(30,true).map(x=>+(near-x).toFixed(3)),[depth])
+    assert.equal(at(-30,true)[0],at(0,true)[0])
+    // The other platform is the same one seen from its far end.
+    assert.equal(+(at(0,false)[0]-at(-30,false)[0]).toFixed(3),+(width-depth).toFixed(3))
+    assert.ok(posts.length>6&&posts.every(p=>(p.x<gapAt(course,st.d)/2?p.d:-p.d)<from))
+    assert.equal(steps.length,6)
+  }
+})

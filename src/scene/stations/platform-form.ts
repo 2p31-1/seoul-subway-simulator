@@ -10,14 +10,14 @@ import rows from '../../seoul/platform-form.json' with {type:'json'}
 // against 2.1 m screen-door leaves. Sources in docs/seoul-platform-form.md.
 export type Ceiling='flat'|'beams'|'gable'|'raised'|'vault'|'scoop'|'cove'|'cavern'
 export type Floor='checker'|'fan'|'patch'|'clay'|'spot'|'slate'|'marble'|'grid'|'lattice'
-type Row={route:string,ids:string[],ceiling?:Ceiling,panel?:string,inner?:string,floor?:Floor,dado?:string,dadoHeight?:number,dadoStone?:'marble'|'speckle'|'panel',lamps?:'cone',height?:number,width?:number,row?:number,rise?:number,stripe?:string,cross?:string,course?:string,lane?:string,stud?:string,studRows?:boolean,ladder?:string,rowBars?:string,girder?:string,girderPitch?:number,crossWidth?:number,crossPitch?:number,upper?:string,skirt?:string,pier?:string,pierLow?:string,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:string,band?:string,bars?:string,core?:string,coreShape?:'bore',between?:string,ribs?:string,pad?:string}
-export type Form=Readonly<{ceiling?:Ceiling,panel?:number,inner?:number,floor?:Floor,dado?:number,dadoHeight:number,dadoStone?:'marble'|'speckle'|'panel',lamps?:'cone',height:number,/** Broad side platforms: depth to the wall and to the columns, from the edge. */width?:number,row?:number,rise?:number,stripe?:number,cross?:number,course?:number,lane?:number,stud?:number,studRows?:boolean,ladder?:number,rowBars?:number,girder?:number,girderPitch:number,crossWidth:number,crossPitch:number,upper?:number,skirt?:number,pier?:number,pierLow?:number,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:number,band?:number,bars?:number,core?:number,coreShape?:'bore',between?:number,ribs?:number,pad?:number,glow:number}>
+type Row={route:string,ids:string[],ceiling?:Ceiling,panel?:string,inner?:string,floor?:Floor,dado?:string,dadoHeight?:number,dadoStone?:'marble'|'speckle'|'panel',lamps?:'cone',height?:number,width?:number,row?:number,jut?:[number,number],rise?:number,stripe?:string,cross?:string,course?:string,lane?:string,stud?:string,studRows?:boolean,ladder?:string,rowBars?:string,girder?:string,girderPitch?:number,crossWidth?:number,crossPitch?:number,upper?:string,skirt?:string,pier?:string,pierLow?:string,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:string,band?:string,bars?:string,core?:string,coreShape?:'bore',between?:string,ribs?:string,pad?:string}
+export type Form=Readonly<{ceiling?:Ceiling,panel?:number,inner?:number,floor?:Floor,dado?:number,dadoHeight:number,dadoStone?:'marble'|'speckle'|'panel',lamps?:'cone',height:number,/** Broad side platforms: depth to the wall and to the columns, from the edge. */width?:number,row?:number,/** Beyond this distance past the centre the wall steps forward to the given depth. */jut?:[from:number,depth:number],rise?:number,stripe?:number,cross?:number,course?:number,lane?:number,stud?:number,studRows?:boolean,ladder?:number,rowBars?:number,girder?:number,girderPitch:number,crossWidth:number,crossPitch:number,upper?:number,skirt?:number,pier?:number,pierLow?:number,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:number,band?:number,bars?:number,core?:number,coreShape?:'bore',between?:number,ribs?:number,pad?:number,glow:number}>
 const hex=(s?:string)=>s===undefined?undefined:parseInt(s.slice(1),16)
 const merged=new Map<string,Row>()
 for(const r of rows as Row[])for(const id of r.ids)merged.set(r.route+'/'+id,{...merged.get(r.route+'/'+id),...r})
 const forms=new Map<string,Form>()
 for(const [key,r] of merged)forms.set(key,{
-  ceiling:r.ceiling,panel:hex(r.panel),inner:hex(r.inner),floor:r.floor,dado:hex(r.dado),dadoHeight:r.dadoHeight??1.1,dadoStone:r.dadoStone,lamps:r.lamps,height:r.height??3.3,width:r.width,row:r.row,rise:r.rise,
+  ceiling:r.ceiling,panel:hex(r.panel),inner:hex(r.inner),floor:r.floor,dado:hex(r.dado),dadoHeight:r.dadoHeight??1.1,dadoStone:r.dadoStone,lamps:r.lamps,height:r.height??3.3,width:r.width,row:r.row,jut:r.jut,rise:r.rise,
   stripe:hex(r.stripe),cross:hex(r.cross),course:hex(r.course),lane:hex(r.lane),stud:hex(r.stud),studRows:r.studRows,ladder:hex(r.ladder),rowBars:hex(r.rowBars),girder:hex(r.girder),girderPitch:r.girderPitch??5.6,crossWidth:r.crossWidth??.3,crossPitch:r.crossPitch??8.4,upper:hex(r.upper),
   skirt:hex(r.skirt),pier:hex(r.pier),pierLow:hex(r.pierLow),pierShape:r.pierShape,outer:r.outer,outerTop:hex(r.outerTop),band:hex(r.band),bars:hex(r.bars),core:hex(r.core),coreShape:r.coreShape,between:hex(r.between),ribs:hex(r.ribs),pad:hex(r.pad),
   // Lines 7 and 8 were surveyed from lit ceilings. The scene lamps point
@@ -386,6 +386,25 @@ export function formDado(b:Batch,form:Form,a:number,z:number,x:number,s:number,f
   const stone=`wall-${form.dadoStone??'granite'}` as const
   b.sweep(stone,a,z,[[x+s*.016,f+.1],[x+s*.016,h]],form.dado,finishPitch[stone])
   b.sweep('steel',a,z,[[x+s*.012,h],[x+s*.045,h+.012],[x+s*.012,h+.03]],0x8d9091)
+}
+
+export type WallRun=[x:number,sign:number,a:number,z:number]
+/** One wall in stretches of equal depth. The far wall belongs to the other
+ * direction, so its step lies at the opposite end of the station. */
+export function wallRuns(form:Form|undefined,a:number,z:number,d:number,x:number,sign:number):WallRun[]{
+  if(!form?.jut||form.width===undefined)return [[x,sign,a,z]]
+  const [from,depth]=form.jut,at=d+sign*from,face=x+sign*(form.width-depth)
+  return sign>0?[[x,sign,a,at],[face,sign,at,z]]:[[face,sign,a,at],[x,sign,at,z]]
+}
+/** The tiled end where the wall steps forward. */
+export function formStep(b:Batch,form:Form,d:number,x:number,sign:number,f:number,top:number,key:string,tile:number,color:number){
+  if(!form.jut||form.width===undefined)return
+  const at=d+sign*form.jut[0],face=x+sign*(form.width-form.jut[1])
+  const point=(u:number,h:number)=>b.coord(at,u,h),lit=(k:number)=>new T.Color(color).multiplyScalar(k)
+  // The courses run upwards in the texture, as on the wall itself.
+  for(const [lo,hi,k] of [[-.36,.86,.36],[.86,1.8,.74],[1.8,top,.95]] as const)
+    b.quad(key,point(x,hi),point(x,lo),point(face,lo),point(face,hi),lit(k),tile)
+  b.box('base',at-sign*.006,(x+face)/2,f+.06,Math.abs(face-x),.12,.012,0x2a2829)
 }
 
 /** Patterned stones or two bands of coloured stone, laid over the paving. */

@@ -125,6 +125,7 @@
  {"route":"K8","ids":["812"],"width":4.6},
  {"route":"K8","ids":["814"],"width":9.6,"row":6},
  {"route":"K8","ids":["815"],"width":7.6,"row":4},
+ {"route":"K8","ids":["816"],"width":7.2,"row":3.8,"jut":[16.45,3.4]},
  {"route":"K8","ids":["817"],"width":8.8,"row":5.6},
  {"route":"K8","ids":["823"],"width":6.4,"row":3.1},
  {"route":"K8","ids":["826"],"width":7.8,"row":4.2},
