@@ -9,7 +9,7 @@ import {platformEnd} from '../src/scene/turnout.ts'
 import {forms,gyeonginForm,gyeonginHallRow,hallsOver,soffitAt} from '../src/scene/stations/gyeongin-halls.ts'
 import {gyeonginAprons} from '../src/scene/gyeongin-station.ts'
 import {gyeonginStation} from '../src/scene/stations/gyeongin.ts'
-import {suwonMain,suwonRoad,suwonRow} from '../src/scene/suwon-yard.ts'
+import {suwonMain,wideRoad,wideRow} from '../src/scene/wide-yards.ts'
 import {besideIsland,daebangAprons} from '../src/scene/daebang-platforms.ts'
 import {gunzipSync} from 'node:zlib'
 
@@ -168,7 +168,7 @@ test('Suwon has two low islands on four Gyeongbu roads between the Line 1 island
     for(let t=-100;t<=100;t+=20){
       const d=st.d+t*dir,gap=gapAt(c,d),inner=sidingAt(c,d)
       assert.ok(Math.abs(gap-64.2)<.01)
-      const roads=[1,2,3,4].map(n=>suwonRoad(c,st,d,n)).sort((a,b)=>a-b)
+      const roads=[1,2,3,4].map(n=>wideRoad(c,st,d,n)).sort((a,b)=>a-b)
       // Cars are 3.2 m wide. Neighbours keep at least 4 m from centre to centre.
       const all=[0,inner,...roads,gap-inner,gap]
       for(let i=1;i<all.length;i++)assert.ok(all[i]-all[i-1]>4,`${dir} ${t} ${all.map(x=>x.toFixed(1))}`)
@@ -183,11 +183,29 @@ test('Suwon has two low islands on four Gyeongbu roads between the Line 1 island
     }
     let own=0
     for(const row of yards){
-      const moved=suwonRow(c,row)
+      const moved=wideRow(c,row)
       if(!moved?.own)continue
       own++
       assert.ok(Math.hypot(moved.row[0]-row[0],moved.row[1]-row[1])<4)
     }
     assert.ok(own>100)
+  }
+})
+
+test('Dujeong has three through roads between its islands',()=>{
+  for(const dir of [1,-1]){
+    const c=course('K1S',dir),st=c.stations.find(s=>s.stop.code==='P168')
+    for(let t=-100;t<=100;t+=20){
+      const d=st.d+t*dir,gap=gapAt(c,d),inner=sidingAt(c,d)
+      const all=[0,inner,...[1,2,3].map(n=>wideRoad(c,st,d,n)).sort((a,b)=>a-b),gap-inner,gap]
+      assert.ok(Math.abs(gap-40.7)<.01)
+      for(let i=1;i<all.length;i++)assert.ok(all[i]-all[i-1]>3.6,`${dir} ${t} ${all.map(x=>x.toFixed(1))}`)
+    }
+    // No jump on the way back to the four-track line.
+    for(let d=0,last;d<c.length;d+=4){
+      const gap=gapAt(c,d)
+      if(last!==undefined&&Math.abs(d-st.d)<900)assert.ok(Math.abs(gap-last)<1.3,`${dir} ${(d-st.d).toFixed(0)} ${last} ${gap}`)
+      last=gap
+    }
   }
 })

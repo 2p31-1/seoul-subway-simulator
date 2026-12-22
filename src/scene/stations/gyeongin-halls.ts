@@ -9,7 +9,7 @@ export type Hall={
   from:number;to:number;left:number;right:number;top:number
   wall:number;stripe:number;roof:number;glass:number
   // Tiled columns and any suspended ceiling below the hall.
-  post?:'round'|'square';tile:number;belt?:number;ceiling?:number
+  post?:'round'|'square'|'plain';tile:number;belt?:number;ceiling?:number
   vault?:number
 }
 export type Form={
@@ -95,7 +95,7 @@ export const forms:Record<string,Form>={
   'P144':{roof:'wing',rows:1,hall:hall([-47.7,21.4,-22.5,22.5],12.4,0xc9c7be,0x4c8f7b,0xa4a7a3,0x4a6066,0xd9d6cc)},
   'P145':{roof:'wing',rows:1,hall:hall([102.8,142.1,-28.4,24.9],11.8,0xe2e0d8,0xa77b5d,0xd1d0c9,0x54666d,0xd5d3cb)},
   'P146':{roof:'wing',rows:1,hall:hall([101.8,138.2,-22.9,43.4],11.6,0xd5cdb8,0x5db09f,0x79bba9,0x47595e,0xd5d3cb)},
-  'P147':{roof:'gull',rows:1,hall:hall([-50.8,61.6,-33.3,39.3],15.6,0x4f5355,0x8c9698,0xdbe0df,0x5fa398,0xe6e0d5,{ceiling:0xb9b6ae})},
+  'P147':{roof:'gull',rows:1,hall:hall([-50.8,61.6,-33.3,39.3],15.6,0x4f5355,0x8c9698,0xdbe0df,0x5fa398,0xdcdad4,{post:'plain',ceiling:0xb9b6ae})},
   'P148':{roof:'gull',rows:1,hall:hall([-139.3,-77.8,-37.1,23],12,0xcfd2d1,0x7fa6a0,0xc6cac9,0x4d6b74,0xd8d7cf)},
   'P150':{roof:'gull',rows:1,patch:0xdfe9dd,hall:hall([35.8,66.8,-13,16.8],12.2,0xd6cfbf,0x9f978a,0xb2b0a8,0x4d6169,0xd6d3c8)},
   'P151':{roof:'gull',rows:1,hall:hall([-56,32.8,-20.5,30.9],14.6,0x8c8e8d,0x5a5f63,0xc3c6c6,0x5b7a84,0xd9d9d6)},
@@ -115,7 +115,7 @@ export const forms:Record<string,Form>={
   'P165':{roof:'gull',rows:1},
   'P166':{roof:'gull',rows:1,hall:hall([-18.5,59.3,-49.3,45.5],12.8,0xc3c4be,0xd3a59c,0x2f8a63,0x3f8f73,0xd8d9d3,{vault:3})},
   'P167':{roof:'gull',rows:1,hall:hall([4.5,69.9,-24.5,45.9],15,0xd8d8d2,0xc88f8a,0xb2b4b0,0x3f6d66,0xd8d8d0)},
-  'P168':{roof:'gull',rows:1,hall:hall([105,140.3,-12,41],12.6,0xe0b5ab,0xc88f8a,0xcaa59d,0x4f7a78,0xdad5cc,{vault:4.2})},
+  'P168':{roof:'gull',rows:1,hall:hall([105,140.3,-24,25],12.6,0xe0b5ab,0xc88f8a,0xcaa59d,0x4f7a78,0xdad5cc,{vault:4.2})},
   'P169':{roof:'wing',rows:1,beam:0x35806b},
   'P170':{roof:'wing',rows:1,hall:hall([.1,47.4,-18.4,27.9],15,0xd6dadb,0x9aa6ab,0xc9cdcd,0x5d8d96,0xdddcd6)},
   'P171':{roof:'wing',rows:1},
@@ -133,7 +133,7 @@ const yard:Record<string,[number,number]>={
   '100-2':[-6,27.8],'100-3':[-5.7,41.8],'116':[-25.8,22],'110':[-16.8,37.2],'101':[-29.7,37.7],'111':[0,12.4],'122':[0,6.2],'123':[-23.7,7.4],'148':[-22,0],'152':[-22.6,25.5],
   '156':[-21,26.8],'P144':[-20.9,23.7],'P147':[-24,16.6],'P152':[-40.6,25.7],'P154':[0,20.2],
   'P155':[-36.4,44],'P157':[-22,26.7],'P160':[-36.8,23.5],'P162':[0,17.4],'P163':[-30.1,22.7],
-  'P164':[0,76.2],'P166':[-27.7,32.7],'P167':[0,33.4],'P168':[0,38.1]
+  'P164':[0,76.2],'P166':[-27.7,32.7],'P167':[0,33.4],'P168':[-20.4,20.4]
 }
 /** Free distance on one side of a hall, seen in the running direction. */
 export function besideYard(c:Course,st:Platform,side:number){

@@ -7,13 +7,26 @@ import {gapAt,sidingAt} from './way.ts'
 // them are two low ones for the Gyeongbu line, with four roads (#29933).
 // Offsets are from the road for Cheonan towards the west, read from the OSM
 // tracks. t is in metres from the stopping centre away from Seoul.
-export const suwonGap=64.2
-const roads:[number,number,number,number,number][]=[
+const suwon:number[][]=[
   [-300,14.5,28.8,35.6,44.5],[-250,16.1,28.6,33.5,47.9],[-200,17.3,31.4,36.9,49.3],[-150,18.9,32.6,38.1,50.6],
   [-100,19.1,32.5,37.9,50],[-50,18.9,31.9,37.3,48.9],[0,18.8,31.4,36.8,47.9],[50,18.9,31.1,36.4,47],
   [100,19.1,31,36.2,46.3],[150,19.4,30.9,36,45.6],[200,19.6,30.8,35.9,45],[250,19.9,30.8,35.7,44.4],[300,20.2,30.7,35.6,43.7]
 ]
-// The two middle roads are the Gyeongbu main line. South of the station they
+// Dujeong (#18861): three roads of the Gyeongbu line between the two islands,
+// whose outer roads are 40 m apart.
+const dujeong:number[][]=[
+  [-150,15.8,20.5,23.8],[-100,15.9,20.7,23.9],[-50,15.5,20.5,24.1],[0,15.1,20.3,24],[50,15,20.2,24],[100,15,20.1,24.1],[150,15,20,24.2]
+]
+type Plan={
+  roads:number[][]
+  // Outer roads: the open-line spacing, the station's, and where it changes.
+  open:number;gap:number;rise:[number,number];fall:[number,number]
+}
+const plans:Record<string,Plan>={
+  P155:{roads:suwon,open:4.3,gap:64.2,rise:[-540,-195],fall:[290,760]},
+  P168:{roads:dujeong,open:12.6,gap:40.7,rise:[-420,-110],fall:[130,520]}
+}
+// The two middle roads at Suwon are the Gyeongbu main line. South of the station they
 // close up to the inner pair of the four-track line, every 25 m from 300 m.
 // Distances from the player's own road: the nearer main road, then the other.
 const throat={
@@ -21,26 +34,32 @@ const throat={
   [-1]:[[28.6,27.6,26,24.1,22,19.8,17.6,15.5,13.3,11.1,9.1,7.4,6.2,5.5,5.1],[33.5,32.5,31.1,29.3,27.1,25.1,23,21,19.3,18,16.7,15.8,14.4,13.3,13.1]]
 } as const
 const joined=650
-const first=roads[0][0],last=roads.at(-1)![0]
+const first=suwon[0][0],last=suwon.at(-1)![0]
 // The low platforms. Their length is an estimate for the longest trains.
 const from=-170,to=215,height=.5,rim=1.72
 
-export const suwonStop=(c:Course)=>c.line.code.startsWith('K1')?c.stations.find(st=>st.stop.code==='P155'):undefined
+const planOf=(c:Course,st:Platform)=>c.line.code.startsWith('K1')?plans[st.stop.code]:undefined
 
-/** Distance between the two Line 1 roads near the station. */
-export function suwonSpread(c:Course,st:Platform,d:number){
+/** Distance between the two Line 1 roads near a station with other roads in
+ * between. */
+export function wideSpread(c:Course,st:Platform,d:number){
+  const plan=planOf(c,st)
+  if(!plan)return
   const t=(d-st.d)*c.dir
-  return 4.3+(suwonGap-4.3)*smoothstep(-540,-195,t)*(1-smoothstep(290,760,t))
+  return plan.open+(plan.gap-plan.open)*smoothstep(...plan.rise,t)*(1-smoothstep(...plan.fall,t))
 }
-const mapped=(t:number,n:number)=>{
-  const u=clamp((t-first)/50,0,roads.length-1),k=Math.min(roads.length-2,Math.floor(u))
+const mapped=({roads}:Plan,t:number,n:number)=>{
+  const u=clamp((t-roads[0][0])/50,0,roads.length-1),k=Math.min(roads.length-2,Math.floor(u))
   return roads[k][n]+(roads[k+1][n]-roads[k][n])*(u-k)
 }
-/** One of the four roads, 1 to 4 from the east, in the player's frame. The
- * last one keeps clear of the inner road of the western island. */
-export function suwonRoad(c:Course,st:Platform,d:number,n:number){
-  const t=(d-st.d)*c.dir,gap=gapAt(c,d),inner=sidingAt(c,d)
-  const x=n===4?Math.min(mapped(t,4),gap-inner-4.3):mapped(t,n)
+/** One of the roads in between, from 1 in the east, in the player's frame. All
+ * of them keep clear of the inner roads of the two islands. */
+export function wideRoad(c:Course,st:Platform,d:number,n:number){
+  const plan=planOf(c,st)!,t=(d-st.d)*c.dir,gap=gapAt(c,d),inner=sidingAt(c,d)+4.3
+  const at=(n:number)=>clamp(mapped(plan,t,n),inner,gap-inner)
+  let x=at(n)
+  // Three roads: the middle one is centred along the platforms.
+  if(n===2&&plan.roads===dujeong)x+=((at(1)+at(3))/2-x)*(1-smoothstep(112,150,Math.abs(t)))
   return c.dir===1?x:gap-x
 }
 
@@ -54,39 +73,42 @@ export function suwonMain(c:Course,st:Platform,d:number,down:boolean){
   if(t<first)return
   const join=near?inner:gapAt(c,d)-inner
   if(t>=joined)return join
-  if(t<=last-30)return suwonRoad(c,st,d,down?2:3)
+  if(t<=last-30)return wideRoad(c,st,d,down?2:3)
   const x=inThroat(c,t,near?0:1)
-  if(t<last)return suwonRoad(c,st,d,down?2:3)*(last-t)/30+x*(1-(last-t)/30)
+  if(t<last)return wideRoad(c,st,d,down?2:3)*(last-t)/30+x*(1-(last-t)/30)
   return x+(join-x)*smoothstep(joined-90,joined,t)
 }
 
+const cache=new WeakMap<Course,Platform[]>()
 function locate(c:Course,x:number,z:number){
-  const st=suwonStop(c)
-  if(!st||(x-st.stop.x)**2+(z-st.stop.y)**2>760**2)return
+  let near=cache.get(c)
+  if(!near)cache.set(c,near=c.stations.filter(st=>planOf(c,st)))
+  const st=near.find(st=>(x-st.stop.x)**2+(z-st.stop.y)**2<760**2)
+  if(!st)return
   let d=st.d,p=c.frame(d)
   for(let i=0;i<4;i++){
     d+=(x-p.x)*p.dx+(z-p.z)*p.dz
     p=c.frame(d)
   }
-  return {st,d,t:(d-st.d)*c.dir,p,x:(z-p.z)*p.dx-(x-p.x)*p.dz}
+  return {st,plan:planOf(c,st)!,d,t:(d-st.d)*c.dir,p,x:(z-p.z)*p.dx-(x-p.x)*p.dz}
 }
-/** A mapped side track between the Line 1 roads. The four Gyeongbu roads stay
- * and the rest give way to the modelled sidings. */
-export function suwonRow(c:Course,row:number[]):{row:number[];own:boolean}|null{
+/** A mapped side track between the Line 1 roads. The Gyeongbu roads stay and
+ * the rest give way to the modelled sidings. */
+export function wideRow(c:Course,row:number[]):{row:number[];own:boolean}|null{
   const at=locate(c,(row[0]+row[2])/2,(row[1]+row[3])/2)
-  if(at&&at.t>last&&at.t<joined){
+  if(at?.st.stop.code==='P155'&&at.t>last&&at.t<joined){
     const inner=sidingAt(c,at.d),near=at.x-inner,far=gapAt(c,at.d)-inner-at.x
     const own=[0,1].some(n=>Math.abs(inThroat(c,at.t,n)-at.x)<1.1)&&Math.min(near,far)>1.5
     return {row,own}
   }
-  if(!at||at.t<first||at.t>last)return {row,own:false}
-  const gap=gapAt(c,at.d),q=c.dir===1?at.x:gap-at.x
+  if(!at||at.t<at.plan.roads[0][0]||at.t>at.plan.roads.at(-1)![0])return {row,own:false}
+  const {plan}=at,gap=gapAt(c,at.d),q=c.dir===1?at.x:gap-at.x
   if(q<2.6||q>gap-2.6)return {row,own:false}
-  const n=[1,2,3,4].find(n=>Math.abs(mapped(at.t,n)-q)<1.3)
-  if(!n)return null
+  const n=plan.roads[0].findIndex((_,n)=>n>0&&Math.abs(mapped(plan,at.t,n)-q)<1.3)
+  if(n<0)return null
   const ends=[0,2].flatMap(i=>{
-    const e=locate(c,row[i],row[i+1])!
-    const move=suwonRoad(c,e.st,e.d,n)-(c.dir===1?mapped(e.t,n):gapAt(c,e.d)-mapped(e.t,n))
+    const e=locate(c,row[i],row[i+1])!,x=mapped(plan,e.t,n)
+    const move=wideRoad(c,e.st,e.d,n)-(c.dir===1?x:gapAt(c,e.d)-x)
     return [row[i]-move*e.p.dz,row[i+1]+move*e.p.dx]
   })
   return {row:[...ends,...row.slice(4)],own:true}
@@ -94,32 +116,37 @@ export function suwonRow(c:Course,row:number[]):{row:number[];own:boolean}|null{
 /** On one of the low platforms, with some room for a mast. */
 export function onSuwonIsland(c:Course,x:number,z:number,room=.4){
   const at=locate(c,x,z)
-  if(!at||at.t<from-room||at.t>to+room)return false
+  if(at?.st.stop.code!=='P155'||at.t<from-room||at.t>to+room)return false
   return [1,3].some(n=>{
-    const a=suwonRoad(c,at.st,at.d,n),b=suwonRoad(c,at.st,at.d,n+1)
+    const a=wideRoad(c,at.st,at.d,n),b=wideRoad(c,at.st,at.d,n+1)
     return at.x>Math.min(a,b)+1.2-room&&at.x<Math.max(a,b)-1.2+room
   })
 }
 
-export function suwonYard(b:Batch,a:number,z:number){
-  const c=b.course,st=suwonStop(c)
-  if(!st)return
+export function wideYards(b:Batch,a:number,z:number){
+  const c=b.course
+  for(const st of c.stations){
+    const plan=planOf(c,st)
+    if(!plan)continue
+    // Ballast between the roads, where the plain between two banks would show.
+    const [from,to]=[plan.roads[0][0]-30,plan.roads.at(-1)![0]+60].map(t=>st.d+c.dir*t)
+    const s=Math.max(a,Math.min(from,to)),e=Math.min(z,Math.max(from,to)),half=plan.gap/2-1.5
+    if(e-s>.05)b.sweep('stone',s,e,[[-half,-.6],[half,-.6]],0xa8a29a,2.2,4,d=>gapAt(c,d)/2,undefined,false,d=>(gapAt(c,d)/2-1.5)/half)
+    if(st.stop.code==='P155')lowPlatforms(b,st,a,z)
+  }
+}
+function lowPlatforms(b:Batch,st:Platform,a:number,z:number){
+  const c=b.course
   const span=(p:number,q:number):[number,number]=>{
     const u=st.d+c.dir*p,v=st.d+c.dir*q
     return [Math.max(a,Math.min(u,v)),Math.min(z,Math.max(u,v))]
-  }
-  // Ballast between the roads, where the plain between two banks would show.
-  const [s,e]=span(-330,360)
-  if(e-s>.05){
-    const mid=(d:number)=>gapAt(c,d)/2
-    b.sweep('stone',s,e,[[-30.6,-.6],[30.6,-.6]],0xa8a29a,2.2,4,mid,undefined,false,d=>(gapAt(c,d)/2-1.5)/30.6)
   }
   const [p,q]=span(from,to)
   if(q-p<.05)return
   const hall=span(-161,-57),steps=4
   for(const n of [1,3]){
-    const axis=(d:number)=>(suwonRoad(c,st,d,n)+suwonRoad(c,st,d,n+1))/2
-    const half=(d:number)=>Math.abs(suwonRoad(c,st,d,n+1)-suwonRoad(c,st,d,n))/2-rim
+    const axis=(d:number)=>(wideRoad(c,st,d,n)+wideRoad(c,st,d,n+1))/2
+    const half=(d:number)=>Math.abs(wideRoad(c,st,d,n+1)-wideRoad(c,st,d,n))/2-rim
     b.sweep('cement',p,q,[[-1,-.6],[-1,height-.1],[1,height-.1],[1,-.6]],0x9a958b,.5,steps,axis,undefined,false,half)
     b.sweep('paving-open',p,q,[[-4.4,height-.1],[-4.4,height],[4.4,height],[4.4,height-.1]],0x8f8d88,2.1,steps,axis,undefined,false,d=>half(d)/4.4)
     for(const side of [-1,1]){

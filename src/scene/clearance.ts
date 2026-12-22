@@ -29,7 +29,7 @@ export class Clearance{
       const p=c.frame(d),s=c.nearest(d)
       const gap=gapAt(c,d)
       const station=Math.abs(s.d-d)<s.half+3
-      const wide=c.line.code.startsWith('K1')&&s.stop.code==='P155',extra=wide?sidingAt(c,d):0
+      const wide=c.line.code.startsWith('K1')&&(s.stop.code==='P155'||s.stop.code==='P168'),extra=wide?sidingAt(c,d):0
       const offsets=wide?[0,extra,gap-extra,gap]:station?[0,gap*.5,gap]:[0,gap]
       if(c.line.code==='Ke')offsets.push(...susaekRails(c,d))
       const han=hanLayout(c,d)
