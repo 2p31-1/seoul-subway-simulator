@@ -172,16 +172,22 @@ impl Trains {
             .collect();
     }
     /// Mark a train. The diagram moves to it unless it was chosen there.
-    pub fn mark(&mut self, row: usize, keep: bool) {
-        if row == self.active && self.chart.is_some() {
-            return;
-        }
-        self.active = row;
-        if let Some((day, &i)) = self.day.as_ref().zip(self.listed.get(row)).filter(|_| !keep) {
+    /// Returns whether that changed the picture.
+    pub fn mark(&mut self, row: usize, keep: bool) -> bool {
+        let chosen = self.day.as_ref().zip(self.listed.get(row)).filter(|_| !keep);
+        let anchor = chosen.map_or(self.anchor, |(day, &i)| {
             let (r, at) = day.departures[i];
-            self.anchor = day.runs[r].calls[at].depart;
+            day.runs[r].calls[at].depart
+        });
+        if (row, anchor) == (self.active, self.anchor) && self.chart.is_some() {
+            return false;
         }
-        self.chart = None;
+        (self.active, self.anchor, self.chart) = (row, anchor, None);
+        true
+    }
+    /// The marked row and the time at the left edge of the diagram.
+    pub fn marked(&self) -> Option<(usize, f64)> {
+        self.chart.as_ref().filter(|_| !self.rows.is_empty()).map(|c| (self.active, c.0.start))
     }
     pub fn booking(&self, row: usize) -> Option<Booking> {
         let day = self.day.as_ref()?;

@@ -55,6 +55,8 @@ pub struct Section {
 pub struct Diagram {
     pub image: Image,
     pub sections: Vec<Section>,
+    /// Time at the left edge in seconds.
+    pub start: f64,
 }
 impl Diagram {
     /// The nearest train to a press, if `known` accepts it.
@@ -170,5 +172,5 @@ pub fn draw(size: [f64; 2], route: &Route, index: usize, way: i8, runs: &[Run], 
         }
         p.stroke();
     }
-    Diagram { image: p.image(), sections }
+    Diagram { image: p.image(), sections, start }
 }

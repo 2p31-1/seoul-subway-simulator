@@ -90,6 +90,7 @@ return {
   stops:hud({offset:417,speed:40,action:'line'}),
   chart:hud({offset:417,speed:40,action:'chart'}),
   finish:hud({act:(g,s)=>{s.distanceTravelled=8200;s.elapsed=820;g.pause(true)}}),
+  'hud-replay':hud({offset:700,speed:95,act:(g,s)=>{s.derail('overspeed',0,1)}}),
   incident:hud({offset:700,speed:95,act:(g,s)=>{s.derail('overspeed',0,1);s.phase='end';g.pause(true)}})
 }})()
 // Boxes of every element and text line in document order.

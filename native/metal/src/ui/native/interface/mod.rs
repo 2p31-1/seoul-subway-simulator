@@ -243,6 +243,10 @@ pub struct Interface {
     report: bool,
     /// The stops of the trip are shown.
     stops: bool,
+    /// Where the pointer of a mouse is.
+    mouse: Option<[f32; 2]>,
+    /// What it entered last.
+    entered: Option<Act>,
     /// What the pointer rests on, since when and where.
     rest: Option<(Act, f64, [f32; 2])>,
     toast: Option<(String, f64)>,
@@ -350,6 +354,8 @@ impl Interface {
             keyed: true,
             report: false,
             stops: false,
+            mouse: None,
+            entered: None,
             rest: None,
             toast: None,
             clicks: (f64::NEG_INFINITY, 0, 0.),
@@ -469,6 +475,8 @@ impl Interface {
         {
             (t.failed, t.day) = (day.is_none(), day);
             t.refresh(&self.catalog);
+            // These are other rows, also where the pointer is.
+            self.entered = None;
         }
     }
     /// Choose a trip, as the buttons do.
@@ -705,6 +713,10 @@ impl Interface {
         }
         self.expect(view);
         let mut dirty = self.painter.paint(&self.tree, f64::from(self.window.scale), &mut self.surface);
+        if self.follow_mouse() {
+            self.build(clock, view);
+            dirty.extend(self.painter.paint(&self.tree, f64::from(self.window.scale), &mut self.surface));
+        }
         if let Some(small) = &mut self.small {
             match view.filter(|v| self.screen == Screen::Trip && v.trip.fault.is_none()) {
                 Some(v) => {
@@ -1026,7 +1038,7 @@ impl Interface {
         match e {
             Event::Point { phase, id, x, y, touch } => self.point(phase, id, x, y, touch),
             Event::Leave => {
-                (self.hands.over, self.rest) = (None, None);
+                (self.hands.over, self.rest, self.mouse) = (None, None, None);
                 false
             }
             Event::Wheel { x, y, dx, dy } => self.wheel(x, y, dx, dy),
@@ -1052,7 +1064,7 @@ impl Interface {
             Event::Blur => {
                 self.blur();
                 self.release();
-                self.hands.over = None;
+                (self.hands.over, self.mouse) = (None, None);
                 false
             }
         }
@@ -1150,6 +1162,7 @@ impl Interface {
             {
                 t.time = time;
                 t.refresh(&self.catalog);
+                self.entered = None;
                 self.scrolls.remove(&Act::Trains);
             }
         } else if self.prefs.time != time {
@@ -1279,6 +1292,7 @@ impl Interface {
     fn point(&mut self, phase: Phase, id: u64, x: f32, y: f32, touch: bool) -> bool {
         let now = self.now;
         let time = self.moment.take().unwrap_or(now);
+        self.mouse = (!touch && phase != Phase::Cancel).then_some([x, y]);
         // A finger which went down on a menu stays there.
         let held = self.held.iter().any(|f| f.id == id);
         if let Some((hud, trip)) = self.controls().filter(|_| !held) {
@@ -1314,7 +1328,14 @@ impl Interface {
                 }
                 (self.rest, self.keyed) = (None, false);
                 if self.list.is_none() {
+                    let before = self.ring;
                     self.touch_ring(under, [x, y], touch);
+                    if let (Some(Act::Train(i)), Some(Open::Trains(t))) = (self.ring, &mut self.open)
+                        && !touch
+                        && before != self.ring
+                    {
+                        t.mark(i.into(), false);
+                    }
                 }
                 self.hands.over = act;
                 self.held.retain(|f| f.id != id);
@@ -1341,7 +1362,20 @@ impl Interface {
                     // The knob follows the pointer once that moves.
                     Some(Act::Volume) if self.on_knob(x, y) => (),
                     Some(Act::Volume) => self.volume(x),
-                    Some(Act::Query | Act::StartTime | Act::TrainTime | Act::SceneTime) => self.focus_on(any, [x, y], false),
+                    Some(Act::Query) => self.focus_on(any, [x, y], false),
+                    Some(time @ (Act::StartTime | Act::TrainTime | Act::SceneTime)) => {
+                        let line = self.place(time).filter(|_| !touch).and_then(|i| {
+                            let value = self.shown_time(time);
+                            let beside = crate::core::write::time_part(&self.tree, i, &value, [x, y]).is_none();
+                            beside.then(|| (self.tree.nodes[i].parent, crate::core::write::time_line(&self.tree, i, &value)))
+                        });
+                        self.focus_on(any, [x, y], false);
+                        // A browser hands the keyboard to a part when the click
+                        // was beside them, and only then shows all of it.
+                        if let Some((around, [y, h])) = line {
+                            self.bring(around, y, h);
+                        }
+                    }
                     Some(a) if self.screen == Screen::Trip && self.open.is_none() => self.requests.push(Request::Press(a)),
                     _ => (),
                 }
@@ -1351,7 +1385,10 @@ impl Interface {
                 let Some(i) = self.held.iter().position(|f| f.id == id) else {
                     if !touch {
                         self.hands.over = act;
-                        self.hover(act);
+                        if let (Some(Act::Option(i)), Some(l)) = (act, &mut self.list) {
+                            l.at = i.into();
+                        }
+                        self.enter(act);
                         let same = self.rest.filter(|r| Some(r.0) == act);
                         self.rest = act.map(|a| same.map_or((a, self.now, [x, y]), |r| (a, r.1, if self.now - r.1 < TIP_AFTER { [x, y] } else { r.2 })));
                     }
@@ -1434,12 +1471,24 @@ impl Interface {
             }
         }
     }
-    fn hover(&mut self, act: Option<Act>) {
-        match (act, &mut self.open, &mut self.list) {
-            (Some(Act::Option(i)), _, Some(l)) => l.at = i.into(),
-            (Some(Act::Train(i)), Some(Open::Trains(t)), None) if usize::from(i) != t.active => t.mark(i.into(), false),
-            _ => (),
+    /// The pointer is over something. A train is chosen when the pointer comes
+    /// to it, but not while it stays there. Returns whether it was another one.
+    fn enter(&mut self, act: Option<Act>) -> bool {
+        if std::mem::replace(&mut self.entered, act) == act {
+            return false;
         }
+        match (act, &mut self.open, &self.list) {
+            (Some(Act::Train(i)), Some(Open::Trains(t)), None) => t.mark(i.into(), false),
+            _ => false,
+        }
+    }
+    /// What the last frame has moved under the pointer of a mouse is under it
+    /// as well as if the pointer had come there, as in a browser.
+    fn follow_mouse(&mut self) -> bool {
+        let Some([x, y]) = self.mouse.filter(|_| self.controls().is_none()) else { return false };
+        let act = self.at(x, y).filter(|u| u.1).map(|u| u.0);
+        self.hands.over = act;
+        self.enter(act)
     }
     fn drag_map(&mut self, i: usize, dx: f32, dy: f32) {
         self.map_moved = self.now;
@@ -1743,6 +1792,12 @@ impl Interface {
             Some(Open::Trains(t)) => Some([t.holiday.into(), t.kind as usize]),
             _ => None,
         })
+    }
+    /// The marked row of the timetable and the time at the left edge of its
+    /// diagram, for comparisons.
+    pub fn marked_train(&self) -> Option<(usize, f64)> {
+        let Some(Open::Trains(t)) = &self.open else { return None };
+        t.marked()
     }
     /// Its number in the timetable.
     pub fn train(&self) -> Option<&str> {
@@ -2279,6 +2334,7 @@ impl Interface {
             Choice::Day | Choice::Kind => {
                 let Some(Open::Trains(t)) = &mut self.open else { return };
                 self.scrolls.remove(&Act::Trains);
+                self.entered = None;
                 if choice == Choice::Kind {
                     t.kind = Kind::LIST[i].0;
                     t.refresh(&self.catalog);

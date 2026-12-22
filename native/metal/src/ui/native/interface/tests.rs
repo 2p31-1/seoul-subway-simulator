@@ -261,10 +261,24 @@ fn a_train_is_booked() {
     // Pointing at a train moves the diagram, the wheel moves the list.
     let (x, y) = middle(&ui, Act::Train(2));
     ui.event(Event::Point { phase: Phase::Move, id: 1, x, y, touch: false });
+    frame(&mut ui);
+    assert_eq!(ui.marked_train(), Some((2, 27600.)));
+    // Another one which gets the keyboard stays while the pointer rests, or
+    // moves within its own train.
+    ui.go_to_row(1);
+    ui.event(Event::Point { phase: Phase::Move, id: 1, x: x + 1., y, touch: false });
+    frame(&mut ui);
+    assert_eq!(ui.marked_train(), Some((1, 26400.)));
+    // The same list anew has other rows, one of them under the pointer.
+    ui.set_time(Act::TrainTime, "08:00".into());
+    frame(&mut ui);
+    assert_eq!(ui.marked_train().map(|m| m.0), Some(2));
+    ui.set_time(Act::TrainTime, "07:00".into());
+    frame(&mut ui);
     ui.event(Event::Wheel { x, y, dx: 0., dy: 60. });
     frame(&mut ui);
-    let Some(Open::Trains(t)) = &ui.open else { panic!() };
-    assert_eq!(t.active, 2);
+    // The next train came under the pointer.
+    assert_eq!(ui.marked_train(), Some((3, 28800.)));
     assert!((ui.scrolls[&Act::Trains] - 60.).abs() < 0.1);
     click(&mut ui, Act::Train(2));
     let b = ui.booking.as_ref().unwrap().describe(&ui.catalog, 3);
@@ -801,6 +815,70 @@ fn letters_choose_at_a_list() {
     assert_eq!((press(&mut ui, "1"), ui.list.as_ref().map(|l| l.at)), (0, Some(1)));
     key(&mut ui, Key::Enter);
     assert_eq!(ui.pick.stop, 1);
+}
+
+/// The mouse stays where it is.
+#[test]
+fn rows_which_come_under_the_mouse_are_marked() {
+    let mut ui = interface();
+    click(&mut ui, Act::Group(3));
+    let day = |shift: f64| {
+        let call = |stop, arrive, depart| Call { stop, arrive, depart, other: None };
+        let run = |n: u32| {
+            let t = 25200. + shift + 600. * f64::from(n);
+            Run { number: n.to_string(), kind: "일반".into(), corridor: "K3".into(), way: 1, calls: vec![call(0, 0., t), call(1, t + 100., t + 130.), call(2, t + 260., 0.)] }
+        };
+        Some(Arc::new(Day { runs: Arc::new((0..30).map(run).collect()), departures: (0..30).map(|i| (i, 1)).collect() }))
+    };
+    let open = |ui: &mut Interface| {
+        click(ui, Act::Timetable);
+        let Some(Request::Trains { pick, .. }) = ui.requests.pop() else { panic!() };
+        ui.set_time(Act::TrainTime, "07:00".into());
+        pick
+    };
+    let pick = open(&mut ui);
+    ui.timetable(pick, false, day(0.));
+    frame(&mut ui);
+    let (x, y) = middle(&ui, Act::Train(2));
+    ui.event(Event::Key(Key::Escape));
+    frame(&mut ui);
+    let pick = open(&mut ui);
+    ui.event(Event::Point { phase: Phase::Move, id: 1, x, y, touch: false });
+    frame(&mut ui);
+    // The trains are found later.
+    ui.timetable(pick, false, day(0.));
+    frame(&mut ui);
+    assert_eq!((ui.marked_train().map(|m| m.0), ui.hands.over), (Some(2), Some(Act::Train(2))));
+    ui.event(Event::Leave);
+    ui.timetable(pick, false, day(60.));
+    frame(&mut ui);
+    assert_eq!(ui.marked_train().map(|m| m.0), Some(0));
+}
+
+#[test]
+fn a_click_beside_the_parts_of_a_time_shows_one() {
+    let mut ui = interface();
+    ui.resize(Window { width: 1024., height: 400., scale: 1. }, false, [0.; 4]);
+    click(&mut ui, Act::Settings);
+    let area = |ui: &Interface, act| ui.tree.nodes[ui.place(act).unwrap()].area();
+    let first = area(&ui, Act::SceneTime)[1] - area(&ui, Act::Sheet)[1] - 1.;
+    ui.scrolls.insert(Act::Sheet, first + 21.);
+    frame(&mut ui);
+    // Below the line of its parts, and then on one of them.
+    let [x, y, ..] = area(&ui, Act::SceneTime);
+    let press = |ui: &mut Interface, x, y| {
+        for phase in [Phase::Move, Phase::Down, Phase::Up] {
+            ui.event(Event::Point { phase, id: 1, x, y, touch: false });
+        }
+        frame(ui);
+    };
+    press(&mut ui, x + 61., y + 34.75);
+    // As Chromium does it at 1024x700.
+    assert_eq!(ui.scrolls[&Act::Sheet] - first, 12.);
+    ui.scrolls.insert(Act::Sheet, first + 21.);
+    frame(&mut ui);
+    press(&mut ui, x + 25., y + 26.);
+    assert_eq!(ui.scrolls[&Act::Sheet] - first, 21.);
 }
 
 #[test]
