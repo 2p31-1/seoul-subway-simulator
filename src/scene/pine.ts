@@ -6,7 +6,7 @@ import {crowns} from './seoul-facades.ts'
 // upwards with gaps between them, and a thin leader above the last one.
 // Cab view NRUz2h4sTOs 00:06 to 00:29. The proportions are estimates.
 const tones=[0x7d9a86,0x6f8f78,0x8aa08a,0x64826e]
-const tiers=[[.1,.5,.62],[.36,.42,.47],[.62,.36,.3]]
+const tiers=[[.04,.5,.8],[.34,.42,.55],[.6,.4,.36]]
 const matrix=new Matrix4(),size=new Vector3()
 export function pine(b:Batch,x:number,y:number,z:number,height:number,rng:()=>number){
   const tone=new Color(tones[Math.floor(rng()*tones.length)]).multiplyScalar(.5+rng()*.3)

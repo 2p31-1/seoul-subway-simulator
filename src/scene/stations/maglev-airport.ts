@@ -117,18 +117,18 @@ function street(s:Shed){
   // The terrain mesh is coarse, so the ribbon keeps to its highest nearby point.
   const level=(t:number)=>Math.max(...[-6,0,6].flatMap(e=>[2,8,14].map(v=>foot(t+e,v))))+.05
   const lanes:[from:number,to:number,lift:number,color:number][]=[[2.8,8.8,0,0x4c4f52],[8.8,9.1,.12,0xc9c8c3],[9.1,11,.06,0xa9503f],[11,13.8,.06,0xb1aaa0]]
-  for(let t=112;t<300;t+=8)for(const [p,q,lift,color] of lanes){
-    const y=level(t)+lift,z=level(t+8)+lift
-    b.quad('cement',spot(t,p,y),spot(t,q,y),spot(t+8,q,z),spot(t+8,p,z),color,2)
+  for(let t=112;t<412;t+=10)for(const [p,q,lift,color] of lanes){
+    const y=level(t)+lift,z=level(t+10)+lift
+    b.quad('cement',spot(t,p,y),spot(t,q,y),spot(t+10,q,z),spot(t+10,p,z),color,2)
   }
   if(!b.kit.has('Seoul foliage'))return
-  for(let t=150;t<292;t+=9+rng()*7){
+  for(let t=150;t<405;t+=9+rng()*7){
     const v=17+rng()*4,p=spot(t,v,foot(t,v))
     tree(b,p.x,p.y,p.z,4.6+rng()*2.6,rng,5+rng()*2)
   }
   // Tall umbrella pines in front of the terminal, on both sides of the shell.
-  for(const k of [-1,1])for(let i=0;i<13;i++){
-    const t=58+rng()*46,v=k*(84+i*8+rng()*5)-6,p=spot(t,v,foot(t,v))
-    pine(b,p.x,p.y,p.z,10+rng()*3.4,rng)
+  for(const k of [-1,1])for(let i=0;i<18;i++){
+    const t=64+rng()*58,v=k*(78+i*6+rng()*5)-6,p=spot(t,v,foot(t,v))
+    pine(b,p.x,p.y,p.z,13+rng()*4.5,rng)
   }
 }

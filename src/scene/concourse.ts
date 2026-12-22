@@ -152,29 +152,34 @@ function hallSigns(b:Batch,st:Platform){
   const ends=[c.line.stops[0].name,c.line.stops[c.line.stops.length-1].name]
   // Korail prints the whole beam navy, the number in a disc of the line colour.
   const rail=isKorail(c.line,st.stop.code,st.outside)
+  // Line 9 hangs charcoal beams with white lettering, and yellow for the way
+  // out: photographs 30247, 32379, 27494 and 24128.
+  const nine=c.line.code.startsWith('K9'),beam=rail?'#263f80':nine?'#34363b':color
   const tracks=sign(id+' tracks',1536,96,p=>{
-    box(p,rail?'#263f80':color,0,0,1536,96);if(!rail)box(p,'#f7f7f3',560,0,416,96)
-    const ink=rail?'#fff':'#1c2024'
+    box(p,beam,0,0,1536,96);if(beam===color)box(p,'#f7f7f3',560,0,416,96)
+    const ink=beam===color?'#1c2024':'#fff'
     write(p,'타는 곳',700,48,62,240,ink);write(p,'Tracks',898,48,34,130,ink,500)
     for(const [i,x] of [270,1266].entries()){
       write(p,ends[i],x,48,50,300,'#fff')
       const s=i?1:-1,o=x+s*(-215)
-      p.fillStyle=rail?color:'#fff';p.beginPath();p.arc(o,48,36,0,PI*2);p.fill()
-      write(p,number||c.line.name.slice(0,2),o,50,number?54:26,58,rail?'#fff':color)
+      p.fillStyle=beam===color?'#fff':color;p.beginPath();p.arc(o,48,36,0,PI*2);p.fill()
+      write(p,number||c.line.name.slice(0,2),o,50,number?54:26,58,beam===color?color:'#fff')
       arrow(p,x+s*215,48,30,PI,'#fff')
     }
   })
   const list=exitNumbers(c,st)
   const out=sign(id+' out',1024,96,p=>{
-    box(p,'#ffc91c',0,0,430,96);box(p,'#f7f7f3',430,0,594,96)
-    write(p,'나가는 곳',150,48,58,240,'#1c2024');write(p,'Way Out',342,48,34,140,'#1c2024',500)
+    const ink=nine?'#ffc91c':'#1c2024'
+    box(p,nine?beam:'#ffc91c',0,0,430,96);box(p,nine?beam:'#f7f7f3',430,0,594,96)
+    write(p,'나가는 곳',150,48,58,240,ink);write(p,'Way Out',342,48,34,140,ink,500)
     const pitch=Math.min(72,470/Math.max(1,list.length))
     for(const [i,e] of list.entries()){
       const x=476+pitch*i
-      p.strokeStyle='#1c2024';p.lineWidth=3;p.strokeRect(x-pitch*.41,18,pitch*.82,60)
+      if(nine)box(p,ink,x-pitch*.41,18,pitch*.82,60)
+      else{p.strokeStyle=ink;p.lineWidth=3;p.strokeRect(x-pitch*.41,18,pitch*.82,60)}
       write(p,e,x,50,pitch*.66,pitch*.74,'#1c2024')
     }
-    arrow(p,984,48,30,0,'#1c2024')
+    arrow(p,984,48,30,0,nine?'#fff':ink)
   })
   const booth=sign(id+' booth',512,64,p=>{
     box(p,'#f4f4f1',0,0,512,64)
@@ -423,7 +428,10 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
         :b.box(m,d,x,at,(r+grow)*1.6,tall,(r+grow)*1.6,c)
       if(shell==='tile')b.place(tileShaft(round?r:r*.8,h,round),skin,d,x,y+h/2,r*(round?2:1.6),h,r*(round?2:1.6),post)
       else part(skin,y+h/2,h,0,post)
-      part('base',y+.07,.14,.012,0x2a2829);part('steel',y+h-.04,.08,.02,0x9a9c9d)
+      // The curved panels of Line 9 stand on a slim metal foot.
+      if(shell==='panel'&&round)part('steel',y+.07,.14,.008,0xb4b6b7)
+      else part('base',y+.07,.14,.012,0x2a2829)
+      part('steel',y+h-.04,.08,.02,0x9a9c9d)
       // Joints of the curved panels.
       if(finish.clad==='panel'&&dress.round)for(const at of [.75,1.48,2.21])part('steel',y+at,.014,.004,0x77787a)
       if(paint.stripe!==undefined)for(const at of [.62,2.24])part('paint',y+at,.2,.006,paint.stripe)
