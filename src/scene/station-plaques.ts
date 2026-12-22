@@ -239,11 +239,17 @@ wallWings[817]={hue:rose,panels:slab(0xb9b2a8)}
 // Eungam loop have wings swept back on both edges. Photographs are listed
 // in docs/seoul-underground-platforms.md.
 const wingTone:Record<string,string>={K5:'#4e4585',K6:'#b06f2c',K7:'#5d6c36',K8:'#b8426b'}
+// Strip of the crossing line above the plain strip, on tiled walls. Tones
+// are estimates from the sign photographs in docs/seoul-platform-form.md.
+const transferStrips:Record<string,string>={
+  '518':'#16835a','525':'#1c4fa3','547':'#cf6f7d','612':'#df7a3a','622':'#3f9e5f',
+  '626':'#6b48b8','633':'#e08a58','634':'#4a3f86','644':'#17429c','645':'#4c6b43'
+}
 const loopWings=['611','613','614','615','618']
 function wing(route:string,st:Platform):Panel{
   const {stop}=st,tone=wingTone[route.slice(0,2)]
   const wall=wallWings[stop.code]
-  const [line,strip,cn]=wall?[wall.hue,wall.strip??wall.hue]:wings[stop.code]??[tone,tone]
+  const [line,strip,cn]=wall?[wall.hue,wall.strip??wall.hue]:wings[stop.code]??[tone,transferStrips[stop.code]??tone]
   const old=wall?!!wall.old:stop.code==='614'||stop.code==='618'
   const swept=wall?!!wall.swept:wings[stop.code]?stop.code==='614':st.layout==='island'||loopWings.includes(stop.code)
   // Extend the enamel strip to the adjoining wall. The vertical centre
