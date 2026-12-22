@@ -1,5 +1,5 @@
 import type {Platform} from '../course.ts'
-import {HALF,PI,tint,type Batch} from './geometry.ts'
+import {HALF,PI,tint,wrapAngle,type Batch} from './geometry.ts'
 import type {Apron} from './openStation.ts'
 import {platformDetails} from './platform-details.ts'
 import {stationSurvey} from './station-survey.ts'
@@ -8,12 +8,14 @@ import {carCentres,chains} from './spare-cars.ts'
 
 type Signs=ReturnType<typeof signs>
 
+/** Polished granite of every Line 9 platform, in each station's surveyed colour. */
+export const nineFloor:{color?:number,light:number}={light:2.9}
+
 // Yeouido and Saetgang have a broad, ribbed light box and recessed pairs
 // above the doors. Bongeunsa uses a narrow strip and Seokchon square lights.
 // Dimensions and spacing are estimates from platform views, not surveys.
 export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
-  a:number,z:number,f:number,y:number,wall:number,farWall:number,
-  bench:(d:number,x:number,s:number)=>void){
+  a:number,z:number,f:number,y:number,wall:number,farWall:number){
   const code=Number(st.stop.code),first=code<=925,third=code>=931
   const roof=f+3.25,mid=st.d,train=b.course.line.train
   const cars=carCentres(b.course,st)
@@ -26,7 +28,8 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
   const split=st.layout==='side'&&st.side<0&&(!st.siding||st.siding==='through'||st.siding==='bypass')
   const detail=(side:number)=>platformDetails(b.course.line.code,st.stop.code,split?side*b.course.dir:0)
   const finish=survey.tile??(code===915?0xecf1f4:first?0xf4ecdf:0xfafcfa)
-  const wallPaint=tint(finish,3.3)
+  // Straight-down ceiling light needs less lift on upright faces.
+  const lift=1.98,wallPaint=tint(finish,lift)
   const pitches=(pitch:number,offset=0)=>{
     const ds:number[]=[]
     for(let d=mid+offset+Math.ceil((a+.5-mid-offset)/pitch)*pitch;d<z-.5;d+=pitch)ds.push(d)
@@ -39,15 +42,17 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
     const panel=detail(s).tile
     const side=aprons.some(p=>p.left===x||p.right===x)
     b.sweep(side?'paint':'cement',a,z,[[x,-.41,.18],[x,f,.58],[x,f+1.73,1.2],[x,roof,.98],[x,y,.25]],
-      side?tint(panel===undefined?wallPaint:tint(panel,3.3),1.35):0x888a89,1.8)
+      side?tint(panel===undefined?wallPaint:tint(panel,lift),1.35):0x888a89,1.8)
     const face=x+s*.015
     if(side){
-      for(const h of [.13,.84,1.63,2.42,3.21]){
+      for(const h of first?[.13,.55,1.15,1.95,2.75]:[.13,.35,1.15,1.95,2.75]){
         b.sweep('base',a,z,[[face,f+h-.012],[face,f+h]],0x686866)
       }
       for(const d of pitches(2.4)){
         b.box('base',d,face,f+1.63,.012,3.21,.012,0x696967)
       }
+      // Grey granite dado of the first phase, below the pale panels.
+      if(first)b.sweep('granite',a,z,[[x+s*.012,f+.13],[x+s*.012,f+.54]],0xa09f9c,1.8)
       b.sweep('granite',a,z,[[x+s*.024,f],[x+s*.024,f+.13]],0x515454)
       b.sweep('strip',a,z,[[x+s*.07,roof-.25],[x+s*.07,roof-.2]],0xf5fffd)
     }else{
@@ -91,12 +96,13 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
       b.sweep('paint',a,z,[[at(.313),f+h],[at(.313),f+h+.013]],0x656771)
     b.sweep('granite',a,z,[[at(.31),f+.006],[at(.46),f+.006]],0x7a7e81)
     if(code===925)b.sweep('paint',mid-5,mid+5,[[at(2.2),f+.014],[at(2.39),f+.014]],0xb3374a)
-    if(code===915)b.sweep('ribs',a,z,[[at(1.82),f+.011],[at(2.12),f+.011]],tint(0xfff8e6,1.64),.3)
+    // Continuous guide strip along the doors (Yeouido, Dongjak and Express Bus Terminal).
+    if(code===915||code===920||code===923)b.sweep('ribs',a,z,[[at(1.82),f+.011],[at(2.12),f+.011]],tint(0xfff8e6,1),.3)
     // Six tactile tiles per doorway, aligned to the same rolling-stock
     // coordinates as the sliding leaves, including the opposite platform.
     for(const car of cars)for(const off of train.doors){
       const d=car-off
-      b.sweep('bumps',d-.90,d+.90,[[at(.58),f+.014],[at(.88),f+.014]],tint(code===924?0xffbf35:0xfff5e6,1.64),.30,2,
+      b.sweep('bumps',d-.90,d+.90,[[at(.58),f+.014],[at(.88),f+.014]],tint(code===924?0xffbf35:0xfff5e6,1),.30,2,
         undefined,undefined,false,undefined,d)
       for(const o of [-1,1]){
         const q=d+o*.746
@@ -128,6 +134,23 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
     }else if(!first&&!cross){
       b.sweep('strip',a,z,[[at(1.64),roof-.049],[at(1.81),roof-.049]],0xfafaff)
     }
+  }
+
+  // Grey steel box under a pale timber lid in the first phase. Later stops
+  // have an open steel frame with a slatted seat. Photos 35229 and 35197.
+  const seat=(d:number,x:number)=>{
+    if(first){
+      b.box('steel',d,x,f+.2,.42,.4,1.74,0x8f9294)
+      b.box('paint',d,x,f+.425,.46,.05,1.8,0xc99a56)
+    }else{
+      for(const o of [-1,1]){
+        for(const q of [-.2,.2])b.box('steel',d+o*.86,x+q,f+.3,.045,.6,.05,0x9da2a5)
+        b.box('steel',d+o*.86,x,f+.61,.445,.04,.06,0x9da2a5)
+      }
+      for(const q of [-.2,.2])b.box('steel',d,x+q,f+.37,.03,.06,1.7,0x9da2a5)
+      for(let i=-2;i<=2;i++)b.box('paint',d,x+i*.082,f+.425,.07,.04,1.68,0x7d5638)
+    }
+    b.face('shadow',d,x,f+.028,1.1,2.6,0,0xffffff,-HALF)
   }
 
   const board=(d:number,x:number,label:string,w:number,h:number)=>{
@@ -201,7 +224,7 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
     const round=observed.round??survey.round??third
     const cross=(observed.lights??survey.lights)==='cross'
     const enamel=first?0xe5ecf7:0xf5f8fa
-    const post=tint(observed.postColor??survey.postColor??(round?enamel:finish),round?3.15:3.3)
+    const post=tint(observed.postColor??survey.postColor??(round?enamel:finish),round?1.9:lift)
     const base=observed.base??survey.base??0x484743,baseH=observed.baseHeight??.13
     const band=observed.band??survey.band
     const paint=observed.ceiling??survey.ceiling
@@ -251,10 +274,10 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
       const approach=mid+dir*12.89
       if(code===926||code===928||code>=934)escalator(access,mid+dir*14,dir,island?2.64:2.26)
       else stair(access,mid+dir*14,dir,island?2.24:1.94)
-      const dest=code===915?2.12:1.78
+      const dest=code===915||code===920||code===923?2.12:1.78
       const ends=island?[left+dest,right-dest]:[at(dest),access]
       const yellow=code===930||code===935||code===937
-      b.sweep('bumps',approach-.15,approach+.15,[[ends[0],f+.013],[ends[1],f+.013]],tint(yellow?0xf3bd49:0xfff7ea,1.8),.30)
+      b.sweep('bumps',approach-.15,approach+.15,[[ends[0],f+.013],[ends[1],f+.013]],tint(yellow?0xf3bd49:0xfff7ea,1.1),.30)
       if(yellow){
         const x=island?centre+1.67:access
         const start=mid+dir*6.5
@@ -270,21 +293,21 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
       // leaving the path beside the doors clear. Islands have a central row.
       if(island||t%12===0){
         const x=island?centre:at(width-.54)
-        const h=roof-f
+        const h=roof-f,r=island?.58:.473
         if(round){
-          b.pole('paint',d,x,f+h/2,.473,h,post)
-          for(const dy of [.14,.91,1.68,2.45,3.22])b.pole('steel',d,x,f+dy,.48,.022,0x757677)
+          b.pole('paint',d,x,f+h/2,r,h,post)
+          for(const dy of [.14,.91,1.68,2.45,3.22])b.pole('steel',d,x,f+dy,r+.005,.014,0x757677)
         }else{
           b.box('paint',d,x,f+h/2,.92,h,1.12,post)
           for(const dy of [.82,1.62,2.42])b.box('base',d,x,f+dy,.936,.016,1.14,0x737477)
         }
-        if(round)b.pole(code===913?'steel':'base',d,x,f+baseH/2,.486,baseH,base)
+        if(round)b.pole(code===913?'steel':'base',d,x,f+baseH/2,r+.012,baseH,base)
         else b.box('base',d,x,f+baseH/2,.974,baseH,1.16,base)
-        if(code===913)b.pole('steel',d,x,roof-.413,.486,.094,0xbab9b5)
+        if(code===913)b.pole('steel',d,x,roof-.413,r+.012,.094,0xbab9b5)
         b.face('shadow',d,x,f+.027,2,2,0,0xffffff,-HALF)
         if(code===913||code===930){
           const color=observed.beam??survey.beam
-          const beam=color===undefined?wallPaint:tint(color,3.3)
+          const beam=color===undefined?wallPaint:tint(color,lift)
           b.box('paint',d,centre,roof-.18,width-.68,.36,1.28,beam)
           if(code===913)for(const o of [-1,1])b.box('strip',d+o*.645,centre,roof-.18,width-.72,.072,.014,0xfefdf1)
           b.box('steel',d,centre,roof-.365,width-.68,.016,1.29,0x818181)
@@ -299,13 +322,21 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
           b.box('rubber',d+.63,x,f+.643,.19,.047,.043,0x2a2a2c)
         }
         if(band!==undefined){
-          if(round)b.pole('paint',d,x,f+2.07,.48,.21,band)
+          if(round)b.pole('paint',d,x,f+2.07,r+.007,.21,band)
           else b.box('paint',d,x,f+2.07,.932,.21,1.13,band)
         }
         for(const o of island?[-1,1]:[-s]){
           if(code===913){
-            b.box('base',d,x+o*.481,f+1.54,.017,.51,1.023,0x504d47)
-            b.face(labels.nameFor(o>0),d,x+o*.494,f+1.54,1,.5,o*HALF)
+            b.box('base',d,x+o*(r+.008),f+1.54,.017,.51,1.023,0x504d47)
+            b.face(labels.nameFor(o>0),d,x+o*(r+.021),f+1.54,1,.5,o*HALF)
+            continue
+          }
+          if(round){
+            // Name plates follow the curve: ceramic flush with the panels in
+            // the first phase, dark glass in a thin frame later.
+            const tall=(r+.012)*wrapAngle/2
+            b.wrap(first?'base':'steel',d,x,f+1.55,r+.007,tall+.035,o*HALF,first?0x5a5650:0x6e7174)
+            b.wrap(labels.nameFor(o>0),d,x,f+1.55,r+.012,tall,o*HALF)
             continue
           }
           b.box('steel',d,x+o*.504,f+1.54,.052,.7,.54,0x797b7e)
@@ -324,7 +355,7 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
               b.box('base',q,x,f+.21,.522,.42,1.74,code===905?0xa4978d:0x544b47)
               const seat=observed.bench??0xd4a25a
               if(code===913){
-                for(let i=-2;i<=2;i++)b.box('paint',q,x+i*.107,f+.447,.101,.054,1.744,tint(seat,1.68))
+                for(let i=-2;i<=2;i++)b.box('paint',q,x+i*.107,f+.447,.101,.054,1.744,tint(seat,1.1))
                 for(const k of [-1,1])b.box('steel',q+.861*k,x,f+.217,.538,.433,.02,0x524c48)
               }else b.box('paint',q,x,f+.447,.533,.054,1.744,seat)
               for(const h of [.19,.24,.29])for(const side of [-1,1])
@@ -332,7 +363,7 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
             }
           }
         }else if(island){
-          for(const o of [-1,1])bench(d+3,centre+o*.31,-o)
+          seat(d+3,centre)
         }else if(code===929){
           const x=at(width-.49)
           for(const offset of [-.62,0,.62]){
@@ -347,7 +378,7 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
           const x=at(width-.36)
           b.box('steel',d,x,f+.22,.58,.44,3.45,0x97989a)
           b.box('base',d,x,f+.452,.59,.032,3.47,0xb6b5b3)
-        }else bench(d,at(width-.49),s)
+        }else seat(d,at(width-.49))
       }
     }
 

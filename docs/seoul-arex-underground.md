@@ -1,0 +1,34 @@
+# 공항철도 지하역
+
+서울역(A01), 공덕(A02), 홍대입구(A03), 디지털미디어시티(A04), 마곡나루(A042), 공항화물청사(A09), 인천공항1터미널(A10), 인천공항2터미널(A11)의 마감을 역마다 따로 적는다. 값은 [`arex-underground.ts`](../src/scene/stations/arex-underground.ts), 그리는 코드는 [`fitout.ts`](../src/scene/stations/fitout.ts)에 있다. 김포공항(A05)은 9호선과 섬을 함께 쓰므로 `gimpo-transfer.ts`에 남아 있다. 지상역은 [따로 적었다](seoul-arex-surface.md).
+
+아래는 모두 **사진 추정**이다. 안전문 구조, 전광판의 글, 계단의 치수는 **공용 모델**이다. 도면으로 잰 값은 없다.
+
+| 역 | 천장과 조명 | 벽, 기둥, 바닥 |
+|---|---|---|
+| 서울역 | 안전문 위 한 줄 등, 가운데 쪽 가로등 | 굵은 흰 원기둥, 짙은 점판암 바닥, 나무를 얹은 돌 의자 |
+| 공덕 | 한 줄 등과 정사각 등 | 짙고 옅은 세로 줄무늬 돌벽, 골 진 흰 원기둥, 짙은 바닥 |
+| 홍대입구 | 한 줄 등과 가로등 | 회색 돌벽, 짙은 바닥, 기둥 없음 |
+| 디지털미디어시티 | 한 줄 등과 가로등 | 골 진 밝은 원기둥, 짙은 바닥 |
+| 마곡나루 | 한 줄 등, 둥근 등, 정사각 등 | 천장으로 둥글게 이어지는 베이지 벽과 짙은 띠, 밝은 바닥 |
+| 공항화물청사 | 한 줄 등과 둥근 등, 벽 위 간접등 | 골 진 회색 띠에 끼운 역명판, 돌 의자, 짙은 띠를 두른 밝은 바닥 |
+| 인천공항1터미널 | 격자 콘크리트 천장, 둥근 등 | 아래를 금속으로 감싼 원기둥, 밝은 바닥 |
+| 인천공항2터미널 | 짧은 가로등 | 흰 타일 원기둥, 밝은 바닥 |
+
+## 알고 있는 차이
+
+- 승강장 폭은 자료가 없어 상대식 5.8 m, 섬식 9 m를 쓴다. 사진에서는 여러 역이 더 넓다.
+- 계단과 에스컬레이터는 역 가운데에서 바깥으로 오르는 두 곳으로 줄였다. 실제 수와 위치는 확인하지 못했다.
+- 인천공항1터미널의 유리 볼트 구간은 아직 없다. 승강장 위 격자 천장만 그린다.
+- 운영사 누리집의 내부 사진에는 다른 회사의 거리 사진 표시가 있어 근거로 쓰지 않았다.
+
+## 사진
+
+- 서울역: [승강장](https://commons.wikimedia.org/wiki/File:AREX-Seoul_Stn-Platform.jpg), [승강장 기둥](https://blog.hamatokotan.com/station/kr/seoulstation/), [직통열차 승강장](https://commons.wikimedia.org/wiki/File:%EC%A7%81%ED%86%B5%EC%97%B4%EC%B0%A8%EC%A0%84%EC%9A%A9_%EC%8A%B9%EA%B0%95%EC%9E%A5%28%EC%84%9C%EC%9A%B8%EC%97%AD%29.JPG)
+- 공덕: [승강장](https://commons.wikimedia.org/wiki/File:A02_gongdeok_stn.jpg), [승강장 2019-10](https://commons.wikimedia.org/wiki/File:AREX-A02-Gongdeok-station-platform-20191021-062840.jpg), [기둥 역명판](https://commons.wikimedia.org/wiki/File:Q54272_Gongdeok_Station_A02.jpg)
+- 홍대입구: [승강장](https://commons.wikimedia.org/wiki/File:AREX-Hongik_Univ_Stn-Platform.jpg), [연결 통로](https://commons.wikimedia.org/wiki/File:AREX-Hongik_Univ_Stn-transfer_passage.jpg), [벽 역명판](https://commons.wikimedia.org/wiki/File:Q54267_Hongik_Univ_A01.jpg), [승강장 2024](https://m.blog.naver.com/qkrtmdwns0x/223330340635)
+- 디지털미디어시티: [승강장](https://commons.wikimedia.org/wiki/File:AREX-DMC_Stn-Platform.jpg), [안전문 2022-07](https://commons.wikimedia.org/wiki/File:Digital_Media_City_Station_20220701_007.jpg), [기둥 안내판](https://commons.wikimedia.org/wiki/File:%EB%94%94%EC%A7%80%ED%84%B8%EB%AF%B8%EB%94%94%EC%96%B4%EC%8B%9C%ED%8B%B0%EC%97%AD_%EA%B3%B5%ED%95%AD%EC%B2%A0%EB%8F%84.jpg)
+- 마곡나루: [역명판 2026-07](https://commons.wikimedia.org/wiki/File:20260730_%EC%9D%B8%EC%B2%9C%EA%B3%B5%ED%95%AD%EC%B2%A0%EB%8F%84_%EB%A7%88%EA%B3%A1%EB%82%98%EB%A3%A8%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg), [승강장](https://m.blog.naver.com/digmon2001/221384337027)
+- 공항화물청사: [1번 승강장](https://commons.wikimedia.org/wiki/File:AREX-Incheon_International_Airport_Cargo_Terminal_Stn-Platform_No_1-1.jpg), [2번 승강장](https://commons.wikimedia.org/wiki/File:AREX-Incheon_International_Airport_Cargo_Terminal_Stn-Platform_No_2-2.jpg), [2번 승강장 엘리베이터](https://commons.wikimedia.org/wiki/File:AREX-Incheon_International_Airport_Cargo_Terminal_Stn-Platform_No_2-1.jpg), [벽 역명판](https://sta.nuttari.net/overseas/korea/arex/incheon-intl-airport-cargo-terminal)
+- 인천공항1터미널: [승강장](https://commons.wikimedia.org/wiki/File:AREX-Incheon-intl-airport-platform.jpg), [승강장 2018-09](https://commons.wikimedia.org/wiki/File:AREX-A10-Incheon-international-airport-terminal-1-station-platform-20180913-155552.jpg), [승강장 2024-03](https://commons.wikimedia.org/wiki/File:202403_AREX_Local_Platform_1%2C2_of_Incheon_International_Airport_Terminal_1_Station.jpg), [천장](https://sta.nuttari.net/overseas/korea/arex/incheon-intl-airport)
+- 인천공항2터미널: [승강장](https://commons.wikimedia.org/wiki/File:Q31178924_ICN_Terminal_2_02.jpg), [기둥 역명판 2018-11](https://commons.wikimedia.org/wiki/File:AREX-A11-Incheon-international-airport-terminal-2-station-sign-20181120-175312.jpg), [안전문 2018-11](https://commons.wikimedia.org/wiki/File:AREX-A11-Incheon-international-airport-terminal-2-station-sign-20181120-175300.jpg)
