@@ -50,6 +50,7 @@ function shade(h:number,top:number){
 export function paintWall(b:Batch,pattern:WallPattern,w:WallFace){
   const {a,z,x,sign,floor,top,centre,half,dir,wall,light}=w
   const [rise,run]=unit[wall],key='wall-'+wall,pitch=finishPitch[`wall-${wall}`]
+  const origin=Math.round(centre/pitch)*pitch
   const course=(h:number)=>foot+Math.round(((h<0?top+h:floor+h)-foot)/rise)*rise
   const level=(h:number|undefined,rest:number,plain?:boolean)=>
     h===undefined?rest:Math.min(top,plain?h<0?top+h:floor+h:course(h))
@@ -63,7 +64,7 @@ export function paintWall(b:Batch,pattern:WallPattern,w:WallFace){
       d=Math.max(a,d);e=Math.min(z,e)
       if(e-d<.02||high-low<.01)return
       const points:ProfilePoint[]=[low,...[.86,1.36,2.7].filter(h=>h>low+.02&&h<high-.02),high].map(h=>[face,h,shade(h,top)])
-      b.sweep(mat,d,e,points,color,tile,3.2,undefined,light)
+      b.sweep(mat,d,e,points,color,tile,3.2,undefined,light,false,undefined,layer.plain?0:origin)
     }
     const low=level(layer.from,foot,layer.plain),high=level(layer.to,top,layer.plain)
     if(layer.kind==='band')strip(a,z,low,high,layer.color)
@@ -118,7 +119,7 @@ export function paintWall(b:Batch,pattern:WallPattern,w:WallFace){
             const at=(k:number)=>d-r*Math.cos(k*Math.PI/parts)
             const tall=(e:number)=>Math.sqrt(Math.max(0,r*r-(e-d)**2))
             b.sweep(mat,at(j),at(j+1),[[face+lift*sign,0],[face+lift*sign,.5],[face+lift*sign,1]],tone,tile,9,undefined,
-              (e,_x,y)=>shade(y,top)*light(e),false,undefined,0,(e,_x,h)=>floor+h*Math.max(.001,tall(e)))
+              (e,_x,y)=>shade(y,top)*light(e),false,undefined,origin,(e,_x,h)=>floor+h*Math.max(.001,tall(e)))
           }
         }
         disc(radius+rim,0,rimColor)

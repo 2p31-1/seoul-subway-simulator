@@ -61,3 +61,12 @@ test('capsule boards belong to underground platforms and keep the strip behind t
   assert.ok(at('K4','440').bands[0][0]>3)
   for(const [route,id] of [['K3','314'],['K3','335'],['K4','413'],['K4','421'],['K4','431'],['K4','450']])assert.equal(at(route,id),undefined)
 })
+test('tile joints keep millimetre texture coordinates at the far end of the line',()=>{
+  const {batch,st}=build('K4','440',1)
+  assert.ok(st.d>40000)
+  for(const key of ['wall-square','paving']){
+    const uv=batch.meshes.get(key).uv
+    // Half of a 256 px texel is 0.002 of a repeat.
+    for(let i=1;i<uv.length;i+=2)assert.ok(Math.abs(Math.fround(uv[i])-uv[i])<.0001,key+' '+uv[i])
+  }
+})

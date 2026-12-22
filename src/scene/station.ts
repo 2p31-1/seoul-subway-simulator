@@ -220,6 +220,9 @@ export class Station {
   prepare(immediate=false){
     do{this.jobs.shift()?.()}while(immediate&&this.jobs.length)
   }
+  /** Count texture repeats from the station. Joints laid out from the far
+   * end of a long line fray where 32-bit coordinates run out of digits. */
+  private origin(pitch:number){return this.finish?Math.round(this.st.d/pitch)*pitch:0}
   private wallFinish(){
     if(this.finish)return `wall-${this.finish.wall}` as const
     return this.luxury?'porcelain':this.historic?'tile':this.metal?'cement':'tile'
@@ -256,7 +259,7 @@ export class Station {
         const scale=Math.min(1,(r-l)/2.2)
         // Keep the same inset tile pitch across the full Dangsan slab.
         const repeat=dangsan?((right-left)/2+1.08)*4/13:this.finish?finishPitch.paving:2.12
-        b.sweep(dangsan?'dangsan-floor':this.finish?'paving':'granite',start,end,[[l,f-.16,.55],[l,f],[l+.31*scale,f,.9],[l+1.05*scale,f,1.28],[(l+r)/2,f,1.1],[r-.45*scale,f],[r,f],[r,f-.16,.38]],detail.floor??this.survey.floor??0xffffff,repeat,1.55,undefined,floorLight)
+        b.sweep(dangsan?'dangsan-floor':this.finish?'paving':'granite',start,end,[[l,f-.16,.55],[l,f],[l+.31*scale,f,.9],[l+1.05*scale,f,1.28],[(l+r)/2,f,1.1],[r-.45*scale,f],[r,f],[r,f-.16,.38]],detail.floor??this.survey.floor??0xffffff,repeat,1.55,undefined,floorLight,false,undefined,this.origin(repeat))
       }
       if(this.outdoor&&belowConcourse(st)){
         const mid=(left+right)/2
@@ -354,7 +357,7 @@ export class Station {
           if(d>a)b.sweep('base',d-.004,d+.004,[[face,-.36],[face,high]],0x686866)
       }else{
         const tileSize=wallKind?finishPitch[`wall-${wallKind}`]:b.kit.tile[wallMat as keyof typeof b.kit.tile]
-        b.sweep(detail.forest?'base':wallMat,a,z,[[x,-.36,.19],[x,.86,.52],[x,1.36,.83],[x,2.7,1.19],[x,high,.53]],pattern?.tile??detail.tile??this.survey.tile??finish,tileSize,1.6,undefined,luminous)
+        b.sweep(detail.forest?'base':wallMat,a,z,[[x,-.36,.19],[x,.86,.52],[x,1.36,.83],[x,2.7,1.19],[x,high,.53]],pattern?.tile??detail.tile??this.survey.tile??finish,tileSize,1.6,undefined,luminous,false,undefined,this.origin(tileSize))
         if(pattern&&wallKind)paintWall(b,pattern,{a,z,x,sign,floor:f,top:high,centre:st.d,half:st.half,dir:this.c.dir,wall:wallKind,light:luminous})
       }
       const bands=detail.forest?[[f+.054,.108,0x626161]]:this.labels.plaque?[[f+.06,.12,0x2a2829],...(this.labels.plaque.bands??[])]:
@@ -872,7 +875,7 @@ export class Station {
         }
         if(survey.mesh)for(let d=a;d<z;d+=pitch)
           b.box('base',d,(roofMin+roofMax)/2,y+.11,roofMax-roofMin,.14,.036,ceiling)
-      }else if(this.finish)b.sweep('ceiling-panel',a,z,[[roofMin,y+.043],[roofMax,y+.043]],ceiling,finishPitch['ceiling-panel'],4.2)
+      }else if(this.finish)b.sweep('ceiling-panel',a,z,[[roofMin,y+.043],[roofMax,y+.043]],ceiling,finishPitch['ceiling-panel'],4.2,undefined,undefined,false,undefined,this.origin(finishPitch['ceiling-panel']))
       else{
         const div=ginza?1.44:kyobashi?1.16:this.luxury?.207:this.metal?.38:.56
         for(let x=roofMin;x<roofMax;x+=div){
