@@ -10,7 +10,7 @@ export class RailWorld {
   mode:CameraType
   car=0
   sitting=false
-  glide={speed:26,height:60,boost:1,boosting:false}
+  person={speed:26,height:60}
   onDrag=()=>{}
   listenerCar=0
   audibility=1

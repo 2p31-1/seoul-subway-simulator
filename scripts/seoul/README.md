@@ -200,7 +200,7 @@ python scripts/seoul/woodland.py .cache/korea.osm.pbf .cache/gaps.jsonl public/d
 node scripts/seoul/audit-woodland.mjs > .cache/remaining.jsonl
 ```
 
-## 강과 원경, 드론과 자유 시점
+## 강과 원경, 드론과 걷기
 
 `satellite.py`의 DEM과 토지피복을 준비한 뒤 아래 순서로 한강 본류·중랑천·영종대교 수역과 주위 산지를 만듭니다. 원경의 건물은 지상 구간에 쓰는 건물과 도로 데이터에서 꺼내 쓰며, 주요 건물과 다리는 전용 모형을 사용합니다.
 
@@ -209,11 +209,19 @@ python scripts/seoul/han-water.py .cache/korea.osm.pbf
 python scripts/seoul/hills.py
 ```
 
-개발 서버를 켠 상태에서 다음 명령으로 지상·지하, PC·모바일 크기에서 8번 드론, 9번 자유, 0번 비행 시점 진입, 이동, 초기화, 복귀와 노치 유지를 확인합니다. 뒤에 `K1 K7`처럼 계통을 지정하면 해당 조건만 실행합니다.
+개발 서버를 켠 상태에서 다음 명령으로 지상·지하, PC·모바일 크기에서 8번 드론, 9번 걷기, 0번 날기 시점 진입, 이동, 초기화, 복귀와 노치 유지를 확인합니다. 2호선에서는 한양대역 승강장에서 거리로 나갔다가 다시 걸어 들어갑니다. 뒤에 `K1 K7`처럼 계통을 지정하면 해당 조건만 실행합니다.
 
 ```sh
 node scripts/seoul/check-launch.mjs
 node scripts/seoul/check-flight.mjs
+```
+
+`audit-walk.mjs`는 브라우저 없이 실제 역 형상 위에서 모든 역을 확인합니다. 승강장에 설 수 있는지, 계단 끝까지 걸어갈 수 있는지, 출입구로 들어가 승강장에 닿고 다시 나올 수 있는지 봅니다. 출입구 자료가 없는 역의 입구 자리는 `place-entrances.mjs`로 찾습니다.
+
+```sh
+node scripts/seoul/audit-walk.mjs K2 --only 한양대,뚝섬 --show
+node scripts/seoul/place-entrances.mjs --part 0/6 > rows.json
+node scripts/seoul/place-entrances.mjs --merge rows.json
 ```
 
 개발 서버에서 원경의 지형과 주행 시점이 맞물리는 구간을 다음과 같이 검사합니다. 첫 명령은 38계통의 대표 위치에서 저·고화질별 근경 인계점을 확인합니다. 두 번째와 세 번째는 이촌·옥수·자양에서 맑은 낮·밤과 안개를 비교하고 건물, 랜드마크, 교량을 숨긴 화면과의 차이를 픽셀 단위로 계산합니다.

@@ -1,6 +1,6 @@
 use super::*;
 use seoul_port::{
-    scene::{glide::Controls, derailment::Cause},
+    scene::{derailment::Cause, person::Controls},
     seoul::environment::Preferences,
     simulation::Phase,
 };
@@ -15,10 +15,12 @@ struct Still {
     car: usize,
     sitting: bool,
     frames: usize,
+    /// What every step on foot or in the air was given.
+    steps: Vec<Controls>,
 }
 impl Still {
     fn new(mode: Camera) -> Self {
-        Self { mode, car: 0, sitting: false, frames: 0 }
+        Self { mode, car: 0, sitting: false, frames: 0, steps: vec![] }
     }
 }
 impl Scene for Still {
@@ -42,7 +44,9 @@ impl Scene for Still {
     fn follow_mouse(&mut self, _: f64, _: f64) {}
     fn release_mouse(&mut self) {}
     fn track_mouse(&mut self, _: f64, _: bool) {}
-    fn move_flight(&mut self, _: f64, _: Controls) {}
+    fn move_flight(&mut self, _: f64, held: Controls) {
+        self.steps.push(held);
+    }
     fn move_cab(&mut self, _: f64) {}
     fn turn_head(&mut self, _: f64, _: f64) {}
     fn zoom(&mut self, _: f64) {}
@@ -113,8 +117,8 @@ impl Player {
     }
     fn press(&mut self, code: &str) {
         let key = Key::parse(code).unwrap();
-        self.session.key(self.scene.as_mut(), KeyPress { key, repeat: false, shift: false, command: false }, true);
-        self.session.key(self.scene.as_mut(), KeyPress { key, repeat: false, shift: false, command: false }, false);
+        self.session.key(self.scene.as_mut(), KeyPress { key, repeat: false, shift: false, control: false, command: false }, true);
+        self.session.key(self.scene.as_mut(), KeyPress { key, repeat: false, shift: false, control: false, command: false }, false);
         self.frame();
     }
     fn sim(&self) -> &Simulation {
@@ -210,7 +214,7 @@ fn settings_reach_the_trip_and_are_stored() {
     assert_eq!(game.preferences.weather.key(), "snow");
     assert!(game.sim.driver_assist);
     // Keys belong to the sheet.
-    assert!(!p.session.key(p.scene.as_mut(), KeyPress { key: Key::Escape, repeat: false, shift: false, command: false }, true));
+    assert!(!p.session.key(p.scene.as_mut(), KeyPress { key: Key::Escape, repeat: false, shift: false, control: false, command: false }, true));
     p.session.edit(p.scene.as_mut(), edit::Key::Escape);
     p.frame();
     p.click("계속 운행");
@@ -315,11 +319,11 @@ fn an_accident_can_be_watched_and_undone() {
         p.press("Digit1");
         assert_eq!(p.scene.as_ref().unwrap().mode, Camera::Side);
         // Drawings have names for those who listen.
-        p.click("자유");
+        p.click("걷기");
         p.run(0.1);
         let buttons = p.session.ui.elements();
         assert!(buttons.iter().filter(|e| e.kind == "button").all(|e| !e.label.is_empty()), "{buttons:#?}");
-        for line in ["전진", "상승", "시점 초기화"] {
+        for line in ["앞으로", "상승", "시점 초기화"] {
             assert_eq!(p.says(line), touch, "{line}: {buttons:#?}");
         }
         p.click("결과");
@@ -359,6 +363,64 @@ fn touch_controls_are_new_in_every_trip() {
     p.run(1.);
     assert!(names(&mut p));
     assert!(p.session.ui.small().unwrap().sheet().is_none(), "지난 운행에서 연 판");
+}
+
+/// The pad steers under a resting thumb, and a tap shorter than a frame counts.
+#[test]
+fn a_person_moves_under_two_thumbs() {
+    for (width, height, insets) in [(393., 852., [59., 0., 34., 0.]), (852., 393., [0., 59., 21., 59.]), (568., 320., [0.; 4])] {
+        let mut p = Player::new(width, height);
+        p.session.ui.resize(Window { width, height, scale: 1. }, true, insets);
+        p.frame();
+        p.click("직접 운전");
+        p.run(1.);
+        p.session.press(p.scene.as_mut(), "Digit9", true, Held::default());
+        p.frame();
+        assert_eq!(p.scene.as_ref().unwrap().mode, Camera::Free);
+        let step = |p: &mut Player| {
+            p.scene.as_mut().unwrap().steps.clear();
+            p.frame();
+            p.scene.as_ref().unwrap().steps[0]
+        };
+        let names = ["앞으로", "뒤로", "왼쪽", "오른쪽", "웅크리기", "점프", "초기화"];
+        for name in names {
+            p.at(name);
+        }
+        let still = Controls::default();
+        assert_eq!(step(&mut p), still);
+        let (x, y) = p.at("앞으로");
+        p.point(Finger::Down, x, y, true);
+        assert_eq!(step(&mut p), Controls { forward: true, ..still });
+        p.point(Finger::Move, x + 40., y, true);
+        assert_eq!(step(&mut p), Controls { forward: true, right: true, ..still });
+        p.point(Finger::Move, x - 40., y + 44., true);
+        assert_eq!(step(&mut p), Controls { left: true, ..still });
+        p.point(Finger::Up, x - 40., y + 44., true);
+        assert_eq!(step(&mut p), still);
+        // Down and up between two frames.
+        for (name, held) in [("점프", Controls { up: true, ..still }), ("웅크리기", Controls { crouch: true, ..still })] {
+            let (x, y) = p.at(name);
+            p.point(Finger::Down, x, y, true);
+            p.point(Finger::Up, x, y, true);
+            assert_eq!(step(&mut p), held);
+            assert_eq!(step(&mut p), still);
+        }
+        // Two quick taps before a slow frame are still two.
+        let (x, y) = p.at("점프");
+        for _ in 0..2 {
+            p.point(Finger::Down, x, y, true);
+            p.point(Finger::Up, x, y, true);
+        }
+        let up = Controls { up: true, ..still };
+        step(&mut p);
+        assert_eq!(p.scene.as_ref().unwrap().steps, [up, still, up]);
+        assert_eq!(step(&mut p), still);
+        p.session.press(p.scene.as_mut(), "Digit0", true, Held::default());
+        p.run(0.1);
+        for name in ["상승", "계속 하강", "km/h", "지상"] {
+            assert!(p.says(name), "{name}: {:#?}", p.session.ui.elements());
+        }
+    }
 }
 
 /// As in the web edition, whose page stays the same when a phone is turned.

@@ -405,6 +405,32 @@ impl Ground {
             (u + v - 1.) * self.node(i + 1, j + 1) + (1. - v) * right + (1. - u) * bottom
         }
     }
+    /// `tunnelFrame` of a vertex of the terrain, for `excludeTunnel`.
+    fn mask(&self, x: f64, z: f64) -> [f64; 3] {
+        if self.course.closed_circuit() && on_hanyang_hill(x, z) && z > 954. && z < 1248. {
+            // Mask the buried part of both platforms, leaving the roof garden.
+            let span = if z < 1034. { 6.4 } else { 10.3 };
+            return [campus_offset(x, z) * 6.4 / span, 22.48, 1.];
+        }
+        let whole = x % 32. == 0. && z % 32. == 0.;
+        let node = || self.heights.nodes.get(&((x / 32.) as i32, (z / 32.) as i32));
+        whole.then(node).flatten().map_or([0., 0., -10.], |q| [q.x, q.y, q.inside])
+    }
+    /// Whether the terrain has a hole here, as `excludeTunnel` cuts it.
+    pub fn open(&self, x: f64, z: f64) -> bool {
+        let size = if self.course.closed_circuit() && on_hanyang_hill(x, z) { HILL_GRID } else { 32. };
+        let (a, b) = ((x / size).floor() * size, (z / size).floor() * size);
+        let (u, v) = ((x - a) / size, (z - b) / size);
+        let (right, bottom, lower) = (self.mask(a + size, b), self.mask(a, b + size), u + v <= 1.);
+        let corner = if lower { self.mask(a, b) } else { self.mask(a + size, b + size) };
+        let [k, r, s] = if lower { [1. - u - v, u, v] } else { [u + v - 1., 1. - v, 1. - u] };
+        let at = |i: usize| k * corner[i] + r * right[i] + s * bottom[i];
+        if at(2) <= 0. || at(0).abs() >= 6.4 {
+            return false;
+        }
+        let y = self.ground(x, z) - at(1);
+        y > -0.64 && y < 7.32
+    }
     /// The textured terrain of one tile, about its middle.
     pub fn mesh(&self, (i, j): Key) -> Geometry {
         let mut geometry = PlaneGeometry(&[SIZE, SIZE, 128., 128.]).rotate_x(-js::PI / 2.);
@@ -418,18 +444,7 @@ impl Ground {
             let p = vertex.p();
             let (x, z) = (ox + p.x, oz + p.z);
             vertex.set_p(v3(p.x, self.ground(x, z), p.z));
-            let whole = x % 32. == 0. && z % 32. == 0.;
-            let node = || self.heights.nodes.get(&((x / 32.) as i32, (z / 32.) as i32));
-            let frame = if campus && on_hanyang_hill(x, z) && z > 954. && z < 1248. {
-                // Mask the buried part of both platforms, leaving the roof garden.
-                let span = if z < 1034. { 6.4 } else { 10.3 };
-                [campus_offset(x, z) * 6.4 / span, 22.48, 1.]
-            } else if let Some(q) = whole.then(node).flatten() {
-                [q.x, q.y, q.inside]
-            } else {
-                [0., 0., -10.]
-            };
-            frames.extend(frame.map(|v| v as f32));
+            frames.extend(self.mask(x, z).map(|v| v as f32));
         }
         geometry.extra.push(Extra::f32("tunnelFrame", 3, frames));
         geometry.compute_vertex_normals().bound()

@@ -4,6 +4,7 @@
 import {Object3D,PerspectiveCamera,Vector2,Vector3} from 'three'
 import {RailWorld as WebWorld} from '../../../../src/scene/world.ts'
 import {Flight} from '../../../../src/scene/flight.ts'
+import {Solids} from '../../../../src/scene/solids.ts'
 import {Dispatch} from '../../../../src/seoul/dispatch.ts'
 import {cabPosition} from '../../../../src/train/cab.ts'
 import {native,report} from './page.js'
@@ -21,7 +22,7 @@ export class CameraWorld extends Object{
       car:0,sitting:false,aimSide:1,rot:{x:0,y:0},desk:false,fov:0,eyeDistance:0,
       point:new Vector3(),focus:new Vector3(),offset:0,seat:0,contacts:[],
       city:{ground},
-      flight:new Flight(sim.course,ground),
+      flight:new Flight(sim.course,{ground,open:()=>false,solids:new Solids(),ready:()=>true,stamp:()=>0,shells:()=>[]}),
       train:{length:f.length,width:f.width,height:f.height,floor:f.floor,doors:f.doors,
         cars:Array.from({length:f.count},()=>new Object3D()),
         cab:cabPosition(f),passenger:new Vector3(-.038,f.floor+1.48,f.doors.at(-1)+.055),

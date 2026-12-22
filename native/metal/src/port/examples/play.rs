@@ -46,7 +46,7 @@ impl Player {
     }
     fn press(&mut self, key: Key) {
         self.with(|game, scene| {
-            game.key(scene, KeyPress { key, repeat: false, shift: false, command: false });
+            game.key(scene, KeyPress { key, repeat: false, shift: false, control: false, command: false });
             game.key_up(key);
         });
     }
