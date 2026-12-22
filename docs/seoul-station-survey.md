@@ -282,10 +282,10 @@
 | K5·K5M | 528 | 마포 | [기둥 하단·천장·바닥·단면·기둥색·벽](https://commons.wikimedia.org/wiki/File:20260717_마포역_승강장.jpg) | — |
 | K5·K5M | 529 | 공덕 | [띠·기둥 하단·천장·바닥·단면·기둥색](https://commons.wikimedia.org/wiki/File:20250801_5호선_공덕역_승강장.jpg) · [벽](https://commons.wikimedia.org/wiki/File:529gongdeok.jpg) | — |
 | K5·K5M | 530 | 애오개 | [천장·바닥·조명·벽](https://commons.wikimedia.org/wiki/File:Seoul-metro-530-Aeogae-station-platform-20180915-134138.jpg) | — |
-| K5·K5M | 531 | 충정로 | [띠·기둥 하단·천장·바닥·조명·단면·기둥색](https://commons.wikimedia.org/wiki/File:20250801_5호선_충정로역_승강장.jpg) | — |
+| K5·K5M | 531 | 충정로 | [띠·기둥 하단·천장·바닥·조명·단면·기둥색](https://commons.wikimedia.org/wiki/File:20250801_5호선_충정로역_승강장.jpg) · [벽·천장](https://commons.wikimedia.org/wiki/File:Chgjgns06.jpg) | — |
 | K5·K5M | 532 | 서대문 | [기둥 하단·천장·바닥·단면·기둥색](https://commons.wikimedia.org/wiki/File:532seodaemun.jpg) · [벽](https://commons.wikimedia.org/wiki/File:Seodaemst02.jpg) | — |
 | K5·K5M | 533 | 광화문 | [기둥 하단·천장·바닥·단면·기둥색](https://commons.wikimedia.org/wiki/File:533gwanghwamun.jpg) · [벽](https://commons.wikimedia.org/wiki/File:Seoul_Subway_Line_5_Gwanghwamun_Station_Platform.JPG) | — |
-| K5·K5M | 534 | 종로3가 | [천장·바닥·조명·단면·기둥색](https://commons.wikimedia.org/wiki/File:20260717_5호선_종로3가역_승강장.jpg) | — |
+| K5·K5M | 534 | 종로3가 | [천장·바닥·조명·단면·기둥색](https://commons.wikimedia.org/wiki/File:20260717_5호선_종로3가역_승강장.jpg) · [벽](https://commons.wikimedia.org/wiki/File:534jongno3ga.jpg) | — |
 | K5·K5M | 535 | 을지로4가 | [천장·바닥·조명·단면·기둥색](https://commons.wikimedia.org/wiki/File:20250730_5호선_을지로4가역_승강장.jpg) · [벽](https://commons.wikimedia.org/wiki/File:Eulji4ga09.jpg) | — |
 | K5·K5M | 536 | 동대문역사문화공원 | [기둥 하단·천장·바닥·조명·단면·기둥색](https://commons.wikimedia.org/wiki/File:20250708_5호선_동대문역사문화공원역_승강장.jpg) · [벽](https://commons.wikimedia.org/wiki/File:Ddmstdm02.jpg) | — |
 | K5·K5M | 537 | 청구 | [기둥 하단·천장·바닥·단면·기둥색](https://commons.wikimedia.org/wiki/File:Seoul-metro-537-Cheonggu-station-platform-20180914-074246.jpg) | — |

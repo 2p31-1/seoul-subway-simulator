@@ -31,5 +31,9 @@
  {"route":"K6","ids":["624","629","630","637"],"outer":"curve"},
  {"route":"K6","ids":["628"],"outer":"curve","outerTop":"#83b3b1"},
  {"route":"K6","ids":["610"],"outer":"joints"},
- {"route":"K5","ids":["532"],"outer":"lines"}
+ {"route":"K5","ids":["532"],"outer":"lines"},
+ {"route":"K5","ids":["531"],"outer":"lines"},
+ {"route":"K5","ids":["534"],"outer":"joints","band":"#3d4796"},
+ {"route":"K5","ids":["526"],"pier":"#b8a7a3"},
+ {"route":"K6","ids":["645"],"pier":"#cbc7c1"}
 ]

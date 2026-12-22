@@ -8,8 +8,8 @@ import rows from '../../seoul/platform-form.json' with {type:'json'}
 // flat room. Heights are above the platform, estimated from photographs
 // against 2.1 m screen-door leaves. Sources in docs/seoul-platform-form.md.
 export type Ceiling='flat'|'gable'|'raised'|'vault'|'scoop'|'cove'|'cavern'
-type Row={route:string,ids:string[],ceiling?:Ceiling,panel?:string,inner?:string,floor?:'checker',dado?:string,dadoHeight?:number,lamps?:'cone',height?:number,stripe?:string,upper?:string,skirt?:string,pier?:string,pierLow?:string,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:string}
-export type Form=Readonly<{ceiling?:Ceiling,panel?:number,inner?:number,floor?:'checker',dado?:number,dadoHeight:number,lamps?:'cone',height:number,stripe?:number,upper?:number,skirt?:number,pier?:number,pierLow?:number,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:number}>
+type Row={route:string,ids:string[],ceiling?:Ceiling,panel?:string,inner?:string,floor?:'checker',dado?:string,dadoHeight?:number,lamps?:'cone',height?:number,stripe?:string,upper?:string,skirt?:string,pier?:string,pierLow?:string,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:string,band?:string}
+export type Form=Readonly<{ceiling?:Ceiling,panel?:number,inner?:number,floor?:'checker',dado?:number,dadoHeight:number,lamps?:'cone',height:number,stripe?:number,upper?:number,skirt?:number,pier?:number,pierLow?:number,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:number,band?:number}>
 const hex=(s?:string)=>s===undefined?undefined:parseInt(s.slice(1),16)
 const merged=new Map<string,Row>()
 for(const r of rows as Row[])for(const id of r.ids)merged.set(r.route+'/'+id,{...merged.get(r.route+'/'+id),...r})
@@ -17,7 +17,7 @@ const forms=new Map<string,Form>()
 for(const [key,r] of merged)forms.set(key,{
   ceiling:r.ceiling,panel:hex(r.panel),inner:hex(r.inner),floor:r.floor,dado:hex(r.dado),dadoHeight:r.dadoHeight??1.1,lamps:r.lamps,height:r.height??3.3,
   stripe:hex(r.stripe),upper:hex(r.upper),
-  skirt:hex(r.skirt),pier:hex(r.pier),pierLow:hex(r.pierLow),pierShape:r.pierShape,outer:r.outer,outerTop:hex(r.outerTop)
+  skirt:hex(r.skirt),pier:hex(r.pier),pierLow:hex(r.pierLow),pierShape:r.pierShape,outer:r.outer,outerTop:hex(r.outerTop),band:hex(r.band)
 })
 /** Branch trains to Macheon share the platforms of Line 5. */
 export function platformForm(route:string,id:string){return forms.get(route.replace(/^K5M$/,'K5')+'/'+id)}
