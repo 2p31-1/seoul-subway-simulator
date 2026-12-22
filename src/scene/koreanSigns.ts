@@ -2,6 +2,7 @@ import type {Line,Stop} from '../lines.ts'
 import type {Platform} from '../course.ts'
 import {displayLine} from '../identity.ts'
 import {readings} from './signReadings.ts'
+import {boardEnglish,type Board,type BoardLook} from '../seoul/line1-boards.ts'
 
 type Ctx=CanvasRenderingContext2D
 const blue='#07559d',ink='#181f26',white='#fcfcf8',yellow='#ffd327'
@@ -546,6 +547,58 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
     label(p,english(s)+' Station',640,212,53,781,white,500)
     logo(p,131,61,54)
   }
+  // Boards over the platforms of Line 1. The arrow points to the track, so
+  // each face has its own print: to = 1 right, -1 left, 0 without an arrow.
+  function guide(p:Ctx,look:BoardLook,{names,number}:Board,to:number){
+    const ground={blue:'#1c50a0',light:'#1a6fb6',navy:'#1e2550',black:'#1f2226'}[look.ground]
+    p.fillStyle='#a9adb0';p.fillRect(0,0,1024,208)
+    p.fillStyle=ground;p.fillRect(7,7,1010,194)
+    // Lay the board out from the arrow inwards, then mirror the positions.
+    const s=to<0?-1:1,at=(u:number)=>512+s*(512-u)
+    let u=30
+    if(to){horizontal(p,at(u+62),104,s,124,white);u+=146}
+    if(number){
+      if(look.figure==='box'){p.strokeStyle=white;p.lineWidth=5;p.beginPath();p.roundRect(at(u+50)-46,48,92,112,12);p.stroke()}
+      label(p,number,at(u+50),106,look.figure==='box'?88:138,88,white)
+      u+=116
+    }
+    if(look.roundel){
+      p.fillStyle=look.ground==='navy'||look.ground==='black'?'#2c78bd':ground
+      p.beginPath();p.arc(at(u+52),104,46,0,Math.PI*2);p.fill()
+      p.strokeStyle=white;p.lineWidth=4;p.stroke()
+      label(p,'1호선',at(u+52),95,31,80,white);label(p,'Line 1',at(u+52),125,18,60,white,500)
+      u+=118
+    }
+    // The names keep their order whichever way the arrow points.
+    const list=to>0?[...names].reverse():names
+    const width=994-u,count=list.map(t=>Math.max(2.6,t.length)+.7),sum=count.reduce((a,b)=>a+b,0)
+    const size=Math.min(66,width/sum)
+    let v=u+Math.max(0,Math.min(18,width-sum*size))
+    list.forEach((t,i)=>{
+      const w=count[i]*size,x=at(v+w/2),english=boardEnglish(t)
+      label(p,t,x,84,size,w-size*.2,white)
+      label(p,english,x,143,Math.min(27,size*.5),w-8,white,500)
+      v+=w
+      if(look.dots&&i<list.length-1)label(p,'·',at(v),84,size,size*.4,white)
+    })
+  }
+  // Gaebong (#18970), Oryu-dong (#18971), Onsu (#26100) and Wolgye (#25644).
+  function roofName(p:Ctx){
+    p.fillStyle='#d9dcdc';p.fillRect(0,0,768,288)
+    p.fillStyle='#1b5fae';p.fillRect(9,9,750,270)
+    label(p,name+'역',384,112,148,680,white)
+    label(p,english(s)+' Station',384,221,44,650,white,500)
+  }
+  // Soyosan (#25122), Dongam (#24546) and Seokgye (#28298). The numbers of
+  // the exits are left out.
+  function entrance(p:Ctx){
+    p.fillStyle='#1c50a0';p.fillRect(0,0,1200,140)
+    p.strokeStyle=white;p.lineWidth=4;p.beginPath();p.arc(270,70,44,0,Math.PI*2);p.stroke()
+    label(p,s.code,270,72,s.code.length>3?27:38,76,white)
+    label(p,name,470,72,82,270,white)
+    label(p,english(s),760,76,44,280,white,500)
+    label(p,'출입구',1080,58,36,170,white);label(p,'Entrance',1080,98,22,170,white,500)
+  }
   function platform(p:Ctx,number:string,next:Stop|undefined,last:Stop,dir:number){
     if(airport||arex&&s.code==='A07'){
       // 202403 AREX Local Platform 1,2, Terminal 1, and A07 Geomam
@@ -809,7 +862,7 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
     label(p,name,301,66,73,278,rail?ink:white)
     label(p,english(s),596,64,45,270,rail?ink:white,500)
   }
-  return {board,pillar,exit,stationFace,header,platform,gangnamGuide,directional,unseo}
+  return {board,pillar,exit,guide,roofName,entrance,stationFace,header,platform,gangnamGuide,directional,unseo}
 }
 
 // Original square poster artwork for the paired wall frames. The route
