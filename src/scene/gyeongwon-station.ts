@@ -167,21 +167,22 @@ function eungbongRoof(b:Batch,st:Platform,labels:Signs,f:number){
         b.quad('base',v,w,point,point,i%4===1?0xc2c6c5:0xe1e3df,2.4)
       b.rod('paint',p(d,0,8.98),p(d,10.55,6.25),.108,blue,.194)
       b.rod('paint',p(d,9.87,1.13),p(d,9.87,6.37),.11,blue,.25)
-      // Sky-blue wall panels leave a tall triangle open in every bay. Raking
-      // columns follow its sides, with dark red rails across the panels.
-      const l=d+.2*pitch,r=d+.8*pitch,m=(d+e)/2,sky=0x86bdda
-      b.quad('base',p(d,9.86,1.2),p(l,9.86,1.2),p(m,9.86,5.2),p(d,9.86,5.2),sky)
-      b.quad('base',p(r,9.86,1.2),p(e,9.86,1.2),p(e,9.86,5.2),p(m,9.86,5.2),sky)
-      b.quad('base',p(d,9.86,5.2),p(e,9.86,5.2),p(e,9.86,6.22),p(d,9.86,6.22),sky)
-      for(const u of [l,r])b.rod('paint',p(u,9.76,1.2),p(m,9.76,5.2),.13,blue,.2)
-      for(const y of [2.35,4.2]){
-        const k=.2+.3*(y-1.2)/4
-        b.rod('paint',p(d,9.8,y),p(d+k*pitch,9.8,y),.05,0x5b2a26,.07)
-        b.rod('paint',p(e-k*pitch,9.8,y),p(e,9.8,y),.05,0x5b2a26,.07)
+      // Sky-blue wall panels leave two tall triangles open in every bay. Raking
+      // columns follow their sides, with dark red lines across the panels.
+      for(const v of [d,d+pitch/2]){
+        const g=pitch/2,w=v+g,l=v+.21*g,r=v+.79*g,m=v+g/2,sky=0x86bdda
+        b.quad('base',p(v,9.86,1.2),p(l,9.86,1.2),p(m,9.86,5.2),p(v,9.86,5.2),sky)
+        b.quad('base',p(r,9.86,1.2),p(w,9.86,1.2),p(w,9.86,5.2),p(m,9.86,5.2),sky)
+        b.quad('base',p(v,9.86,5.2),p(w,9.86,5.2),p(w,9.86,6.22),p(v,9.86,6.22),sky)
+        for(const u of [l,r])b.rod('paint',p(u,9.76,1.2),p(m,9.76,5.2),.09,blue,.15)
+        const k=.21+.29*(3.2-1.2)/4
+        for(const [u,q] of [[v,v+k*g],[w-k*g,w]])b.rod('paint',p(u,9.8,3.2),p(q,9.8,3.2),.035,0x5b2a26,.05)
+        for(const u of [v,w])b.rod('paint',p(u,9.8,1.5),p(m,9.8,5.6),.035,0x5b2a26,.05)
+        // The window frame crosses the opening behind the columns.
+        b.rod('paint',p(v+k*g,9.88,3.2),p(w-k*g,9.88,3.2),.03,0x6b2c2a,.05)
       }
-      for(const [u,v] of [[d,m],[e,m]])b.rod('paint',p(u,9.8,2.35),p(v,9.8,5.2),.04,0x5b2a26,.06)
       if(i%2){
-        const at=d+.1*pitch,x=centre(at)+s*9.74
+        const at=d+.03*pitch,x=centre(at)+s*9.74
         b.box('paint',at,x,f+1.72,.04,1.16,.48,0x8f9395)
         b.face(labels.pole,at,x-s*.025,f+1.72,.42,1.1,-s*HALF)
       }

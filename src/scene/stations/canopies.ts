@@ -133,7 +133,8 @@ const gyeongui:Record<string,Roof>={
   K325:{h:4.98,shape:barrel(5.02,1.12,.6),rib:'beam',sky:[6,2.8],booth:0x9fb8b4},
   K324:{h:5.1,shape:bent(5.92,5.26,5.92,.6),rib:'beam',booth:0x9cc0ba},
   K323:{h:5.1,shape:bent(5.72,5.24,5.72,.6),rib:'beam'},
-  K322:{h:5.05,shape:barrel(5.06,1.2,.6),rib:'beam',pair:true,cladding:true},
+  // An arch between the two rows of columns, flat wings outside them (355).
+  K322:{h:5.3,shape:({near,far,post})=>[[near-.6,5.22],[post-2.1,5.42],[post-1.7,5.95],[post-1.1,6.32],[post,6.5],[post+1.1,6.32],[post+1.7,5.95],[post+2.1,5.42],[far+.6,5.22]],rib:'beam',pair:true,cladding:true},
   K321:{h:5.1,shape:bent(5.98,5.24,5.98,.6),rib:'beam',sky:[0,2.6],tint:0xe2e3d2},
   K320:{h:5.1,shape:bent(5.76,5.3,5.76,.6),rib:'beam',cladding:true},
   K319:{h:5.25,shape:bent(5.95,5.5,5.95,.6),rib:'truss',pair:true},
