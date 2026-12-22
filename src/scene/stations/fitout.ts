@@ -36,7 +36,7 @@ export type Fit={
   /** Continuous indirect light at the wall top or over the doors. */
   glow?:('wall'|'door')[]
   /** Dark ribbed uprights on the wall, one per pitch. */
-  strips?:[number,number]
+  strips?:[number,number,number?]
   /** Timber recess with a warm edge behind the name boards. */
   niche?:boolean
   /** End of the platform with the stairs and escalators, +1 towards the last stop. */
@@ -49,6 +49,8 @@ export type Fit={
   row?:boolean
   /** No guide line along the platform, only the pads at the doors. */
   pads?:boolean
+  /** Tint of those pads, for worn orange ones. */
+  pad?:number
   /** Every second wall panel in another stone. */
   second?:number
   /** Narrow upright stripes on the wall instead: width, pitch, colour and the
@@ -65,7 +67,7 @@ export type Fit={
   /** Round columns: radius, pitch, colour, and the look of the shaft. */
   columns?:{r:number,pitch:number,color:number,u?:number,base?:number,style?:'steel'|'rings'|'clay'|'tiled',
     /** Colour of the columns next to the stairs, and columns without a station plate. */
-    exit?:number,bare?:boolean,
+    exit?:number,bare?:boolean,mosaic?:boolean,
     /** Square on plan, r being half the side. */
     square?:boolean,
     /** Timber bench round the shaft, with a rail to lean on. */
@@ -233,7 +235,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     // Golden studs at each door, joined by one guide line along the platform.
     for(const car of cars)for(const off of train.doors){
       const d=car-off
-      b.sweep('bumps',d-.98,d+.98,[[at(.44),f+.014],[at(1.02),f+.014]],tint(0xfff0dc,.9),.29,2)
+      b.sweep('bumps',d-.98,d+.98,[[at(.44),f+.014],[at(1.02),f+.014]],tint(fit.pad??0xfff0dc,.9),.29,2)
       for(const o of [-1,0,1]){
         const q=d+o*.8
         b.sweep('paint',q-.13,q+.13,[[0,f+.018],[-s*.2,f+.018]],0x26272a,1,.13,
@@ -394,7 +396,8 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     }
     if(fit.glow?.includes('wall'))b.sweep('strip',a,z,[[x+s*.02,top-.2],[x+s*.02,top-.13]],0xf4f7f4)
     if(fit.strips)for(const d of marks(fit.strips[1],fit.strips[1]/2)){
-      b.box('paint',d,x+s*.03,(f+top)/2,.06,top-f,fit.strips[0],0x33363b)
+      b.box('paint',d,x+s*.03,(f+top)/2,.06,top-f,fit.strips[0],fit.strips[2]??0x33363b)
+      if(fit.strips[2]!==undefined)continue
       for(let i=0;i<5;i++)b.box('rubber',d+(i-2)*fit.strips[0]/5,x+s*.066,(f+top)/2,.02,top-f,.05,0x1d1f22)
     }
     // Timber screens and the lit name boards, facing the doors.
@@ -637,6 +640,12 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       b.pole('steel',d,x,f+.98,r+.03,1.7,0xc4c8ca)
       for(let k=0;k<9;k++)b.pole('steel',d,x,f+1.9+k*.09,r+.02,.035,0x8d9295)
       b.pole('steel',d,x,f+2.75,r+.05,.09,0xc9cccd)
+    }else if(near&&fit.columns!.mosaic){
+      // Small glazed mosaic with a ring of the same colour under the ceiling.
+      const n=16,q=r+.01,p=(k:number,y:number)=>b.coord(d+Math.sin(k*2*PI/n)*q,x+Math.cos(k*2*PI/n)*q,y)
+      for(let k=0;k<n;k++)b.quad('wall-square',p(k,f+.14),p(k+1,f+.14),p(k+1,roof),p(k,roof),tint(color,1.5),finishPitch['wall-square']*.6)
+      b.pole('paint',d,x,roof-.05,r+.42,.1,tint(color,1.5))
+      b.pole('granite',d,x,f+.006,r+.3,.012,0x6a6b6c)
     }else if(style==='rings'){
       for(const k of [.9,1.8,2.7])b.pole('base',d,x,f+k,r+.004,.012,0x6c7073)
     }else if(style==='clay'){

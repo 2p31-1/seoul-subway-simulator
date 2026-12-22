@@ -21,8 +21,8 @@ const plans:Record<string,Plan>={
   K415:{ceiling:0x6f655c,beam:0xe0dacd,post:0xe4dfd8,floor:'patch'},
   K416:{ceiling:0x6d645c,beam:0xdcdad3,post:0xe3e6e7,floor:'band'},
   K417:{ceiling:0x716a68,beam:0xe2dfd6,post:0xe1e2df,floor:'band',room:0xe6e4de},
-  K418:{ceiling:0x69635c,beam:0xa08a70,post:0xd8d8d3,room:0xc4633a},
-  K419:{ceiling:0x6b6a6b,beam:0xd6d2ca,post:0xd9dad8,room:0xc26a5e},
+  K418:{ceiling:0x69635c,beam:0xa08a70,post:0xd8d8d3,room:0xd3765a},
+  K419:{ceiling:0x6b6a6b,beam:0xd6d2ca,post:0xd9dad8,room:0xc05a56},
   K420:{ceiling:0x757475,beam:0xcfcdc7,post:0xd4d6dd,room:0xb75648}
 }
 

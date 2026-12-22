@@ -1158,7 +1158,7 @@
   {"route":"Kh","id":"K417","dir":-1,"post":"round","postColor":"#dedfdc","beam":"#ccc8bd","ceiling":"#93928f"},
   {"route":"Kh","id":"K418","dir":1,"bench":"#A05B3C","benchSeatCount":3,"base":"#E0DED8","baseHeight":0.17},
   {"route":"Kh","id":"K419","dir":-1,"postColor":"#e1d9cf","beam":"#998f87","ceiling":"#6d635c"},
-  {"route":"Kh","id":"K420","dir":0,"bench":"#b77532","benchSeatCount":3,"floor":"#afa79f"},
+  {"route":"Kh","id":"K420","dir":0,"bench":"#b77532","benchSeatCount":3,"floor":"#98938d"},
   {"route":"Ki","id":"S07","dir":1,"beam":"#75797b","ceiling":"#75706a"},
   {"route":"Ki","id":"S08","dir":1,"beam":"#beae99","ceiling":"#817669"},
   {"route":"Ki","id":"S09","dir":1,"beam":"#989793","ceiling":"#767476"},
