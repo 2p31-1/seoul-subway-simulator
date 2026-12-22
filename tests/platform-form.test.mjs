@@ -200,3 +200,20 @@ test('the yellow path runs between doors and columns, only where the platform is
     }
   }
 })
+
+test('guiding paths stay clear of the columns and off the platform edge',()=>{
+  const ids=rows.filter(r=>r.lane).flatMap(r=>r.ids.map(id=>[r.route,id,parseInt(r.lane.slice(1),16)]))
+  for(const [route,id,color] of ids)for(const dir of [1,-1]){
+    const {plan,tracks}=departure(db,route,dir===1?0:db[route].stops.length-1,dir)
+    const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code===id)
+    const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{}),b=m.batch,tag=route+'/'+id+' '+dir
+    for(const part of [b,m.slideA,m.slideB,m.steps])part.add=()=>{}
+    const lanes=[],posts=[],post=(d,x,r)=>posts.push({d:d-st.d,x,r})
+    b.sweep=(key,a,z,points,c)=>{if(key==='base'&&c===color&&points[0][1]<m.floor+.03)lanes.push({a:a-st.d,z:z-st.d,x:(points[0][0]+points[1][0])/2})}
+    b.pole=b.octagon=(key,d,x,y,r,h)=>{if(h>2.5&&r>.3)post(d,x,r)}
+    b.box=(key,d,x,y,w,h)=>{if(h>2.5&&w>.5&&w<1.2)post(d,x,w/2)}
+    m.platform();m.furniture()
+    assert.ok(lanes.length,tag)
+    for(const l of lanes)for(const p of posts)if(p.d>l.a&&p.d<l.z)assert.ok(Math.abs(p.x-l.x)>p.r+.15,tag+' '+[l.x,p.x,p.r].map(v=>v.toFixed(2)))
+  }
+})

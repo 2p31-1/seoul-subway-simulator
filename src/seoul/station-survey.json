@@ -515,7 +515,7 @@
   {"route":"K7","id":"740","lights":"line","ceiling":"#c9ab9c","tile":"#e3dfdf","floor":"#c5b8b1"},
   {"route":"K7","id":"741","tile":"#dccb8c","ceiling":"#dccdb0","lights":"line","floor":"#b8a58d"},
   {"route":"K7","id":"742","post":"round","postColor":"#ddd6cc","base":"#8e867c","lights":"cross","ceiling":"#cfc5af","floor":"#c7b49f"},
-  {"route":"K7","id":"743","tile":"#ddc6b9","post":"round","postColor":"#dedad5","lights":"line","ceiling":"#baa77a","floor":"#b5a19a"},
+  {"route":"K7","id":"743","tile":"#ddc6b9","post":"square","postColor":"#dedad5","lights":"line","ceiling":"#baa77a","floor":"#b5a19a"},
   {"route":"K7","id":"744","postColor":"#e6cfc4","ceiling":"#bfa28b","lights":"line","floor":"#abaaad","tile":"#e6d3c7"},
   {"route":"K7","id":"745","ceiling":"#c19f85","lights":"line","tile":"#ece7e0","floor":"#bbaba3"},
   {"route":"K7","id":"746","ceiling":"#ccb49f","floor":"#b3a299"},

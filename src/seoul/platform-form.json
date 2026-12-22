@@ -170,6 +170,10 @@
  {"route":"K8","ids":["823"],"pad":"#8b8781"},
  {"route":"K8","ids":["826"],"pad":"#8b7f74"},
  {"route":"K7","ids":["720"],"panel":"#6b6058"},
- {"route":"K7","ids":["730"],"lane":"#c99a4e","laneGap":-0.5,"lampLine":true},
- {"route":"K7","ids":["746"],"lane":"#c99a4e","laneGap":-0.1}
+ {"route":"K7","ids":["730"],"lane":"#c99a4e","laneGap":0.6,"lampLine":true},
+ {"route":"K7","ids":["746"],"lane":"#c99a4e","laneGap":-0.1},
+ {"route":"K7","ids":["716"],"lane":"#d3cfd6","laneGap":-0.3},
+ {"route":"K7","ids":["743","745"],"lane":"#c99a4e","laneGap":0.9},
+ {"route":"K7","ids":["729"],"lane":"#c99a4e","laneSides":1.6},
+ {"route":"K7","ids":["742"],"lane":"#c99a4e","laneSides":1.7}
 ]
