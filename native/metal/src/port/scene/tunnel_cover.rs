@@ -312,4 +312,52 @@ mod tests {
         let n = times.len();
         println!("{n} covers: median {:.2}, 95% {:.2}, worst {:.2} ms", times[n / 2], times[n * 95 / 100], times[n - 1]);
     }
+
+    /// The same over the real ground and roads of three lines.
+    #[test]
+    #[ignore = "a measurement, not a check"]
+    fn cost_on_real_ground() {
+        use crate::scene::clearance::Clearance;
+        use crate::scene::mountain_tunnel::mountain_section;
+        use crate::scene::seoul_land::{LandData, SeoulLand};
+        use crate::scene::way::{gap_at, is_tube};
+        use crate::seoul::network::{Database, departure};
+        use std::sync::Arc;
+        let data = LandData::load().unwrap();
+        let kit = Surfaces::open();
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
+        for key in ["K1", "Kd", "K4"] {
+            let (plan, tracks) = departure(&db, key, 0, 1., None, None);
+            let c = Arc::new(crate::course::Course::new(&plan.line, plan.dir, &tracks));
+            let land = SeoulLand::new(&c, &data, &Arc::new(Clearance::new(&c)));
+            land.attach_verges();
+            let mut times = vec![];
+            for a in js::upto(0., c.length, 60.) {
+                let z = js::min(c.length, a + 60.);
+                let mouths = c.track.zones.iter().map(|q| q[0]).filter(|m| *m > a && *m < z);
+                let cuts: Vec<f64> = [a].into_iter().chain(mouths).chain([z]).collect();
+                for w in cuts.windows(2) {
+                    let mid = (w[0] + w[1]) / 2.;
+                    if !c.tunnel(mid) || mountain_section(&c, mid) {
+                        continue;
+                    }
+                    let mut drawn = false;
+                    let mut build = || {
+                        let start = std::time::Instant::now();
+                        let b = Batch::new(&c, &kit, "");
+                        tunnel_cover(&b, w[0], w[1], is_tube(&c, mid), &|_| 0., &|d| gap_at(&c, d));
+                        drawn = !std::hint::black_box(b.finish()).draws.is_empty();
+                        start.elapsed().as_secs_f64() * 1000.
+                    };
+                    let best = (0..10).map(|_| build()).fold(f64::INFINITY, f64::min);
+                    if drawn {
+                        times.push((best, w[0]));
+                    }
+                }
+            }
+            times.sort_by(|p, q| p.0.total_cmp(&q.0));
+            let n = times.len();
+            println!("{key}, {n} covers: median {:.2}, 95% {:.2}, worst {:.2} ms at {:.0} m", times[n / 2].0, times[n * 95 / 100].0, times[n - 1].0, times[n - 1].1);
+        }
+    }
 }
