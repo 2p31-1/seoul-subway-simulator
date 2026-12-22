@@ -419,7 +419,7 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     const platform=ydp?ydpPlatform:gwangmyeong?(dir===1?5:6):jangam?1:jungnang||terminal&&labels[j].code==='A10'?(dir===1?1:2):
       line.code==='Kh'&&name==='부발'?(dir===1?3:2):noryangjin?(gyeonginFast?1:4)+(dir===1?0:1):
       name==='용산'&&line.code.startsWith('K1')?(gyeonginRoad?3:5)+(dir===1?0:1):
-      river!==undefined||name==='용산'&&line.code==='Kc'||name==='남영'?dir===1?1:2:signed??(dir===1?2:1)
+      line.code==='Kc'&&signed!==undefined?signed:river!==undefined||name==='용산'&&line.code==='Kc'||name==='남영'?dir===1?1:2:signed??(dir===1?2:1)
     const sindorim=line.code.startsWith('K1')&&labels[j].code==='140'&&type!=='서울 급행'
     const innerPair=gyeonginRoad||line.code==='K1G'
     const face=line.code==='K1'?gyeonginPlatform(labels[j].code,dir,fast,type==='구로 착발'):undefined
