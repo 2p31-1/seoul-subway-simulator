@@ -80,6 +80,35 @@ final class SoundTests: XCTestCase {
         XCTAssertEqual(number("실패"), 0, text())
     }
 
+    /// A call which ends while the app is away is never told to have ended.
+    func testComesBackAfterACall() throws {
+        #if !DEBUG
+        throw XCTSkip("Debug에서만 가짜 통화를 받는다")
+        #endif
+        ride("route=K3&station=옥수&dir=1")
+        for seconds: UInt32 in [5, 60] {
+            let name = CFNotificationName("org.seoulsubwaysimulator.call.began" as CFString)
+            CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(), name, nil, nil, true)
+            XCTAssertTrue(button("계속 운행").waitForExistence(timeout: 10))
+            leave(for: seconds, "통화 중")
+        }
+    }
+
+    /// A line which comes late or never is played by the system, and only
+    /// once: every line asked for has one end.
+    func testSpeaksWhatComesLate() {
+        for seconds in [3, 10, 100_000] {
+            app.launchEnvironment["SEOUL_SPEECH"] = "late:\(seconds)"
+            ride("route=K3&station=옥수&dir=1")
+            wait(300, "\(seconds)초 늦은 방송 없음") { number("끝") >= 4 }
+            let state = text()
+            XCTContext.runActivity(named: "\(seconds)초 늦음: \(state)") { _ in }
+            XCTAssertEqual(number("실패"), 0, state)
+            XCTAssertTrue((0...1).contains(number("방송") - number("끝")), state)
+            app.terminate()
+        }
+    }
+
     /// Where the voices cannot write to memory the system plays them.
     func testSpeaksWithoutTheMixer() {
         app.launchEnvironment["SEOUL_SPEECH"] = "direct"
