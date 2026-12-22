@@ -87,11 +87,13 @@ export const mouthRun=(hall:Hall)=>.6+(hall.climb??0)*.3+1.1
 /** Cross bands, bands both ways, a chequerboard, or short dark dashes. */
 type Pattern='cross'|'grid'|'check'|'dash'
 const shades=['wall','floor','inlay','post','mate','stripe','ceiling','booth','door','dado'] as const
-type Row={route:string,ids:string[],pattern?:Pattern,lights?:string}&Partial<Record<typeof shades[number],string>>
-type Paint={pattern?:Pattern,open?:boolean,panel?:boolean}&Partial<Record<typeof shades[number],number>>
+/** Square panels, tubes along the hall, unbroken rows of them, or downlights. */
+type Lights='panel'|'along'|'line'|'spot'
+type Row={route:string,ids:string[],pattern?:Pattern,lights?:Lights,bench?:boolean}&Partial<Record<typeof shades[number],string>>
+type Paint={pattern?:Pattern,open?:boolean,lights?:Lights,bench?:boolean}&Partial<Record<typeof shades[number],number>>
 const paints=new Map<string,Paint>()
 for(const row of rows as Row[]){
-  const paint:Paint={pattern:row.pattern,open:row.booth==='none',panel:row.lights==='panel'}
+  const paint:Paint={pattern:row.pattern,open:row.booth==='none',lights:row.lights,bench:row.bench}
   for(const key of shades){const v=row[key];if(v?.startsWith('#'))paint[key]=parseInt(v.slice(1),16)}
   for(const id of row.ids)paints.set(row.route+'/'+id,paint)
 }
@@ -262,7 +264,6 @@ function openWalls(b:Batch,{open,left,right,well:[w0,w1],y}:Hall,wall:number,key
   if(open)for(const x of [left,right])b.sweep(key,w0,w1,[[x,open.under-.02],[x,y,.8]],wall,pitch)
 }
 
-const seated=['삼산체육관','아라','수원시청']
 /** Everything above the platform ceiling, apart from the stairs. */
 export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Labels){
   const {y,a,z,gate,left,right,well:[w0,w1],flights,mouths,moving}=hall,{finish}=dress
@@ -352,14 +353,23 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   b.sweep('ceiling-panel',a,z,[[left,top],[right,top]],pale(paint.ceiling??dress.ceiling),finishPitch['ceiling-panel'],1.5,undefined,
     d=>2.2+.12*Math.cos((d-gate)*PI/1.5))
   const tubes=Math.max(3,Math.round((right-left)/3.4))
+  // The floor is polished: reflections keep to the shape of the lamp.
+  const lights=paint.lights,[w,l,shine,reach]=lights==='panel'?[.33,.33,3.6,1.1]:lights==='along'?[.15,.66,1.4,2.2]
+    :lights==='line'?[.15,1.5,1.4,3.75]:lights==='spot'?[.1,.1,1.6,.5]:[.66,.15,1.6,2.2]
+  if(lights==='line')for(let i=0;i<tubes;i++){
+    const x=left+(right-left)*(i+.5)/tubes
+    b.sweep('steel',a+.4,z-.4,[[x-w,top],[x-w,top-.045],[x+w,top-.045],[x+w,top]],0xc6c9c8)
+    b.sweep('lamp',a+.45,z-.45,[[x-w+.05,top-.06],[x+w-.05,top-.06]],0xe8f0ff)
+  }
   for(let d=gate-Math.floor((gate-a-1)/3)*3;d<z-.8;d+=3)for(let i=0;i<tubes;i++){
     const x=left+(right-left)*(i+.5)/tubes
     // Swept, as a box would drop a shadow on the floor below.
-    const [w,l]=paint.panel?[.33,.33]:[.66,.15]
-    b.sweep('steel',d-l,d+l,[[x-w,top],[x-w,top-.045],[x+w,top-.045],[x+w,top]],0xc6c9c8)
-    b.box('lamp',d,x,top-.052,w*2-.1,.02,l*2-.1,0xe8f0ff)
+    if(lights!=='line'){
+      b.sweep('steel',d-l,d+l,[[x-w,top],[x-w,top-.045],[x+w,top-.045],[x+w,top]],0xc6c9c8)
+      b.box('lamp',d,x,top-.052,w*2-(lights==='spot'?.04:.1),.02,l*2-(lights==='spot'?.04:.1),0xe8f0ff)
+    }
     // No reflection hangs over the open stairs.
-    if(d<w0-1||d>(moving?.[1]??w1)+1||!flights.some(f=>Math.abs(x-f.x)<f.width/2+1.7))b.face('glint',d,x,y+.02,3.2,1.9,0,0xe8f0ff,-HALF)
+    if(d<w0-1||d>(moving?.[1]??w1)+1||!flights.some(f=>Math.abs(x-f.x)<f.width/2+1.7))b.face('glint',d,x,y+.02,shine,reach,lights?0:HALF,0xe8f0ff,-HALF)
   }
   // Two rows of columns clear of the stairs, the gates and the way out.
   const island=flights.length===1,off=(right-left)*(island?.27:.34)
@@ -381,7 +391,7 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
       if(dado!==undefined)part('base',y+.67,1.06,.004,dado)
       b.face('shadow',d,x,y+.016,2,2,0,0xffffff,-HALF)
       // A round bench hugs the second pair of columns outside the gates where one is photographed.
-      if(s>0&&k===1&&dress.round&&seated.includes(st.stop.name)){
+      if(s>0&&k===1&&dress.round&&paint.bench){
         b.pole('steel',d,x,y+.2,r+.24,.4,0x8d9294);b.pole('paint',d,x,y+.425,r+.46,.05,0x9a6f45)
       }
     }
