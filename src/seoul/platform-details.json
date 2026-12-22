@@ -701,7 +701,6 @@
   {"route":"K7","id":"750","dir":-1,"baseHeight":0.1,"base":"#2a2526"},
   {"route":"K7","id":"751","dir":0,"post":"round","postColor":"#ecd3a6","baseHeight":0.09,"base":"#b4ada3"},
   {"route":"K7","id":"753","dir":-1,"tile":"#79a3b8"},
-  {"route":"K7","id":"754","dir":1,"tile":"#9d9e96"},
   {"route":"K7","id":"756","dir":-1,"tile":"#b9b1aa"},
   {"route":"K7","id":"756","dir":1,"tile":"#b9b1aa"},
   {"route":"K7","id":"757","dir":-1,"tile":"#e7e4df","ceiling":"#d6d2ca"},

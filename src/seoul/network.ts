@@ -299,7 +299,10 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     // track and one platform, on the left only at Bulgwang and Dokbawi.
     const looped=line.code==='K6'&&loopStation(labels[j].code)
     const leftDoors=looped&&['612','613'].includes(labels[j].code)
-    const island=jangam||dobongsan||yongsan||looped||siding==='behind'||mixed&&!isle?false:wangsimni||terminal||line.code==='Kh'&&name==='여주'||line.code.startsWith('K1')&&(name==='남영'||name==='용산')?true:siding?['outer','flank','middle','beside'].includes(siding):
+    // The map draws one island at Sinjung-dong and Bucheon City Hall, but
+    // photos show a wall opposite the doors with signs for both directions.
+    const walled=line.code==='K7'&&['754','755'].includes(labels[j].code)
+    const island=jangam||dobongsan||walled||yongsan||looped||siding==='behind'||mixed&&!isle?false:wangsimni||terminal||line.code==='Kh'&&name==='여주'||line.code.startsWith('K1')&&(name==='남영'||name==='용산')?true:siding?['outer','flank','middle','beside'].includes(siding):
       shape!==undefined?shape===1:sig==='RPR'||sig==='LPL'?true:sig==='PRRP'?false:islands.has(name)
     const tunnel=outside[j]?0:1
     const limit=outside[j]?line.max:tunnelLimit

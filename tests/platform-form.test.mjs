@@ -154,3 +154,13 @@ test('stairs of Lines 7 and 8 are open to the platform, with escalators at three
     for(const q of belt)for(const t of treads)assert.ok(Math.abs(q.x-t.x)>(q.w+t.w)/2)
   }
 })
+
+test('Sinjung-dong and Bucheon City Hall stand against a wall',()=>{
+  for(const dir of [1,-1]){
+    const {plan,tracks}=departure(db,'K7',dir===1?0:db.K7.stops.length-1,dir)
+    const course=new Course(plan.line,dir,tracks)
+    const side=id=>course.stations.find(p=>p.stop.code===id).side
+    assert.equal(side('754'),-1);assert.equal(side('755'),-1)
+    assert.equal(side('752'),1)
+  }
+})

@@ -11,8 +11,11 @@ export type Wall='square'|'brick'|'upright'|'panel'|'marble'|'speckle'|'board'|'
 export type Clad='tile'|'brick'|'panel'|'steel'|'marble'|'stone'
 /** Tile floors of Line 2, drawn by stations/line2-finish.ts. */
 export type Floor='terrazzo'|'small'|'octagon'|'steps'
-export type Posts='all'|'stairs'|'none'
-type Row={route:string,ids:string[],wall?:Wall,posts?:Posts,row?:1,clad?:Clad,radius?:number,guide?:boolean,doors?:'studs'|'pads',floor?:Floor,inlay?:string,seats?:string[],seatsBack?:string[],ledge?:string}
+/** `foot` is one square pier where the stairs land. */
+export type Posts='all'|'stairs'|'foot'|'none'
+/** `facing` holds the columns of the platform against the wall where a station
+ * has both an island and a side platform. */
+type Row={route:string,ids:string[],wall?:Wall,posts?:Posts,facing?:Posts,row?:1,clad?:Clad,radius?:number,guide?:boolean,doors?:'studs'|'pads',floor?:Floor,inlay?:string,seats?:string[],seatsBack?:string[],ledge?:string}
 export type Finish=Readonly<{wall:Wall,posts:Posts,row?:1,clad:Clad,radius:number,round?:boolean,guide:boolean,
   /** Marking at the doors: red studs in the strip, or yellow pads without a strip. */
   doors?:'studs'|'pads',wood:boolean,cabinet:boolean,ceiling:number,floor?:Floor,inlay?:string,
@@ -52,6 +55,7 @@ export function slabBench(b:Batch,d:number,x:number,f:number,wood=0xa8703f){
 /** Undefined for the Tokyo lines, which keep their own finishes. */
 export function platformFinish(route:string,id:string,side:number):Finish|undefined{
   if(!route.startsWith('K'))return
+  const {facing,...own}=known.get(route.slice(0,2)+'/'+id)??{}
   const second=secondPhase(route,id),metro=/^K[1-4]/.test(route)
   return {
     wall:route.startsWith('K2')?'brick':second||metro||route==='Ka'?'square':'panel',
@@ -65,7 +69,7 @@ export function platformFinish(route:string,id:string,side:number):Finish|undefi
     // of the scene shine down, so the panel would show about half of that.
     // The panels of lines 5 and 6 are paler, see docs/seoul-platform-form.md.
     ceiling:/^K[34]/.test(route)?1.8:/^K[56]/.test(route)?1.5:1,
-    ...known.get(route.slice(0,2)+'/'+id)
+    ...own,...side<0&&facing?{posts:facing}:{}
   }
 }
 

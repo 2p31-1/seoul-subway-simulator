@@ -19,7 +19,7 @@ test('platform finishes name real stations once per field',()=>{
       const key=[route,id,field].join('/')
       assert.ok(!seen.has(key),key);seen.add(key)
       if(field==='wall')assert.ok('wall-'+value in finishPitch,key)
-      else if(field==='posts')assert.ok(['all','stairs','none'].includes(value),key)
+      else if(field==='posts'||field==='facing')assert.ok(['all','stairs','foot','none'].includes(value),key)
       else if(field==='clad')assert.ok(['tile','brick','panel','steel','marble','stone'].includes(value),key)
       else if(field==='radius')assert.ok(value>.2&&value<.9,key)
       else if(field==='doors')assert.ok(['studs','pads'].includes(value),key)
@@ -29,7 +29,7 @@ test('platform finishes name real stations once per field',()=>{
       else if(field.startsWith('seats'))assert.ok(value.length>4&&value.every(c=>/^#[0-9a-f]{6}$/.test(c)),key)
       else if(field==='row')assert.equal(value,1,key)
       else assert.ok(field==='guide'&&typeof value==='boolean',key)
-      assert.equal(platformFinish(route,id,-1)[field],value)
+      if(field!=='facing')assert.equal(platformFinish(route,id,1)[field],value)
     }
   }
   assert.equal(platformFinish('G','G09',-1),undefined)
@@ -60,6 +60,15 @@ test('side platforms only have columns beside the stairs and keep the door passa
       const near=Math.min(Math.abs(p.x),Math.abs(p.x-m.gap))
       assert.ok(near-p.r-m.edge>1.6,'passage behind the doors')
     }
+  }
+})
+
+test('a platform with one pier has it where the stairs land',()=>{
+  for(const dir of [1,-1])for(const [route,id,key] of [['K8','819','post-tile-flat'],['K7','739','post-tile-flat']]){
+    const {m,boxes,posts}=furnish(route,id,dir)
+    assert.equal(posts.length,0,'no round columns')
+    const piers=boxes.filter(p=>p.key===key&&p.h===m.y-m.floor)
+    assert.equal(piers.length,2,route+id);assert.ok(piers.every(p=>p.d>-15.2&&p.d<=-8.9))
   }
 })
 
@@ -111,9 +120,10 @@ test('every second phase stop has the winged wall sign and later extensions keep
 })
 
 test('a column colour in the survey never meets an empty platform',()=>{
-  // Only the island at Gangdong has columns, its other platform has none.
+  // Gangdong and Gwangmyeongsageori have columns on the island only.
   for(const {route,id,postColor} of [...survey,...details])if(postColor&&id!=='548')
-    assert.notEqual(platformFinish(route,id,-1)?.posts,'none',route+'/'+id)
+    assert.notEqual(platformFinish(route,id,id==='748'?1:-1)?.posts,'none',route+'/'+id)
+  assert.equal(platformFinish('K7','748',-1).posts,'none')
 })
 
 test('red studs cover each doorway and screens stay above the queue',()=>{
