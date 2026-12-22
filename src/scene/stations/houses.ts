@@ -11,6 +11,7 @@ import {cheonmasan,chuncheon,jipyeong,sinnae,yongmun} from './houses-east.ts'
 import {aerospace,byeollae,cheongpyeong,mediaCity,pyeongnae,toegyewon,wondeok,yangjeong} from './houses-plaza.ts'
 import {baengma,goksan,ilsan,munsan,neunggok,pungsan} from './houses-ilsan.ts'
 import {geumchon,geumneung,haengsin,tanhyeon,unjeong,yadang} from './houses-unjeong.ts'
+import {mangu} from './houses-mangu.ts'
 import {asin,guksu,maseok,obin,paju,sinwon,wollong} from './houses-jungang.ts'
 
 // Station buildings that stand beside the tracks. Centres and sizes follow the
@@ -22,6 +23,7 @@ import {asin,guksu,maseok,obin,paju,sinwon,wollong} from './houses-jungang.ts'
 // `front` sets where the paving starts, for squares with furniture on them.
 type House={x:number,z:number,court?:number,back?:number,front?:number,draw:(s:Site,labels:Labels)=>void}
 const gyeongchun:Record<string,House>={
+  K121:{x:10205,z:-3722,court:30,back:11.4,front:17,draw:mangu},
   P122:{x:11089,z:-5175,court:9,draw:sinnae},
   P124:{x:13217,z:-8489,court:21,back:8.4,draw:byeollae},
   P125:{x:14640,z:-9110,court:33,back:9,front:12,draw:toegyewon},
@@ -37,6 +39,7 @@ const gyeongchun:Record<string,House>={
   P140:{x:65291,z:-35393,draw:chuncheon}
 }
 const jungang:Record<string,House>={
+  K121:{x:10205,z:-3722,court:30,back:11.4,front:17,draw:mangu},
   K125:{x:19123,z:-4220,court:27,back:8,front:8.5,draw:yangjeong},
   K128:{x:23553,z:2176,court:18,draw:paldang},
   K130:{x:31020,z:2253,court:6,draw:yangsu},
