@@ -12,8 +12,9 @@
 | height | 승강장 바닥에서 낮은 천장까지의 높이. 적지 않으면 3.3 m |
 | rise | 원통 천장이 솟은 높이. 적지 않으면 최대 1.35 m이고 가장자리에 간접등이 있다. 적으면 간접등이 없다. |
 | panel, inner | 천장 판과 가운데 부분의 색. 적지 않으면 [역별 자료](seoul-station-survey.md)의 천장색 |
-| floor | checker 0.4 m 흑백 돌, fan 지름 0.6 m 부채꼴로 놓은 작은 돌, patch 0.3 m 점토 타일에 다른 색 조각, marble 결이 있는 석재, grid 밝은 바닥 위의 검은 돌 격자, clay 0.3 m 황갈색 점토 타일, spot 밝은 0.4 m 돌 사이에 드문드문 놓인 검은 돌 |
-| cross | 승강장을 가로지르는 어두운 돌 띠의 색. 간격 8.4 m는 추정이다. |
+| floor | checker 0.4 m 흑백 돌, fan 지름 0.6 m 부채꼴로 놓은 작은 돌, patch 0.3 m 점토 타일에 다른 색 조각, marble 결이 있는 석재, grid 밝은 바닥 위의 검은 돌 격자, clay 0.3 m 황갈색 점토 타일, spot 밝은 0.4 m 돌 사이에 드문드문 놓인 검은 돌, slate 45° 돌려 놓은 0.3×0.6 m 짙은 석판 |
+| cross, crossWidth, crossPitch | 승강장을 가로지르는 어두운 돌 띠의 색과 너비, 간격. 적지 않으면 0.3 m와 8.4 m이고, 모두 추정이다. |
+| girder, girderPitch | 평천장 아래 격자로 걸린 보의 색과 가로보의 간격. 적지 않으면 5.6 m |
 | bars | 기둥 줄 밑에 가로로 놓인 검은 돌의 색. 기둥 사이마다 세 장이고 너비는 추정이다. |
 | stripe | 승강장을 따라 놓인 돌 띠 두 줄의 색. 띠의 자리와 폭은 공용 모형이다. |
 | upper | 노선색 띠 위쪽 타일의 색 |
@@ -160,3 +161,26 @@
 - 수락산~학동(731)은 노선색 줄이 있는 흰 머리판, 논현(732)부터 석남까지와 암사(810)~모란은 줄이 없는 회색 머리판에 흰 글씨다. 유리 둘레는 두 노선 모두 청록빛이고, 문짝마다 회색 알약 모양 주의 표시가 붙는다. 남위례는 크림색이다.
 - 까치울~석남과 별내~암사역사공원은 연속 점자 띠 대신 문 앞에만 노란 점자 패드를 둔다.
 - 평천장은 1.4 m 정사각 판의 줄눈을 두 방향으로 긋는다. 판 크기는 추정이다. 베이지 천장은 사진에서 거의 흰색으로 보여 채도를 낮춘다.
+
+## 7·8호선 벽과 바닥, 긴의자
+
+색은 사진 두 장 이상과 비교해 정한 추정값이고, 치수는 스크린도어 높이와 견준 추정값이다.
+
+| 역 | 확인한 모습 | 사진 |
+|---|---|---|
+| 상봉 | 흰 타일 벽, 갈회색 판 위에 흰 보가 격자로 걸린 천장, 기둥 없음 | [1](https://commons.wikimedia.org/wiki/File:20260729_7%ED%98%B8%EC%84%A0_%EC%83%81%EB%B4%89%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) [2](https://commons.wikimedia.org/wiki/File:20260729_7%ED%98%B8%EC%84%A0_%EC%83%81%EB%B4%89%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| 사가정 | 옅은 연두 타일 벽, 기둥 없음 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-722-Sagajeong-station-sign-20181123-093510.jpg) |
+| 용마산 | 옅은 하늘색 타일 벽, 약 0.6 m 너비의 어두운 바닥 띠, 기둥 없음 | [1](https://commons.wikimedia.org/wiki/File:Yongmasan_Platform_Review.jpg) |
+| 강남구청 | 결이 뚜렷한 석판 벽과 밝은 베이지 천장 | [1](https://commons.wikimedia.org/wiki/File:20250721_7%ED%98%B8%EC%84%A0_%EA%B0%95%EB%82%A8%EA%B5%AC%EC%B2%AD%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) [2](https://commons.wikimedia.org/wiki/File:Seoul-metro-730-Gangnam-gu-office-station-platform-20181123-111528.jpg) |
+| 남성 | 연두 벽과 옅은 황록 천장, 기둥 없음 | [1](https://commons.wikimedia.org/wiki/File:20230322_%EB%82%A8%EC%84%B1%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| 까치울 | 갈색 세로 타일 벽 | [1](https://m.blog.naver.com/pigpig8235/224178713757) |
+| 춘의 | 옅은 하늘색 원기둥 | [1](https://commons.wikimedia.org/wiki/File:Line_7_Chunui_Station.jpg) |
+| 부천시청, 상동 | 점박이 화강석 벽 | [1](https://commons.wikimedia.org/wiki/File:Bucheonsicheong-20121030-1.JPG) [2](https://commons.wikimedia.org/wiki/File:Sangdong-Seoul7-20121030-2.JPG) |
+| 다산~암사역사공원 | 나무 판과 고리 모양 금속 틀로 된 긴의자. 별내도 같은 것으로 추정 | [1](https://m.blog.naver.com/qkrtmdwns0x/223549812739) [2](https://mediahub.seoul.go.kr/archives/2011952) |
+| 동구릉 | 흰 평천장, 어두운 바닥 띠 | [1](https://m.blog.naver.com/qkrtmdwns0x/223545492586) |
+| 암사역사공원 | 주황빛 갈색 벽, 사선으로 놓은 짙은 석판 바닥 | [1](https://mediahub.seoul.go.kr/archives/2011952) [2](https://commons.wikimedia.org/wiki/File:20240810_%EC%95%94%EC%82%AC%EC%97%AD%EC%82%AC%EA%B3%B5%EC%9B%90%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| 몽촌토성 | 옅은 연두 벽, 가는 검은 돌 격자, 계단 옆 초록 원기둥 | [1](https://commons.wikimedia.org/wiki/File:813_Mongchontoseong_Platform_for_Amsa.JPG) [2](https://commons.wikimedia.org/wiki/File:Seoul-metro-813-Mongchontoseong-station-platform-20181125-123038.jpg) |
+
+- 매달린 안내판은 노선 번호 옆에 앞쪽 주요 역을 적는다. 까치울~석남과 별내~암사역사공원은 다음 역과 종점, "타는 곳"을 적는다. 역마다 적힌 역 이름은 사진으로 모두 확인하지 않았다.
+- 상대식 승강장 벽의 광고와 노선도는 사진에 드물어 수를 줄였다. 놓인 자리는 공용 모형이다.
+- 별내~암사역사공원의 스크린도어는 회갈색 틀에 어두운 유리다.

@@ -666,6 +666,21 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
           badge(p,1166,128,82,displayLine(line.code).short)
           return
         }
+        // The Bucheon and Byeollae extensions name the next stop and the
+        // terminus beside a plain "tracks" title.
+        const code=Number(s.code)
+        if(line.code==='K7'?code>=751:code<=809){
+          badge(p,112,128,70,displayLine(line.code).short)
+          const names=ahead[0]===end?[end]:[ahead[0],end],w=560/names.length
+          names.forEach((stop,i)=>{
+            label(p,stop.name,212+w*(i+.5),102,72,w-24)
+            label(p,english(stop),212+w*(i+.5),172,32,w-24,white,500)
+          })
+          label(p,'타는 곳',930,128,88,270)
+          label(p,'Tracks',1160,98,46,180,white,500)
+          label(p,'乘车  のりば',1160,160,32,190,white,500)
+          return
+        }
         badge(p,112,128,76,displayLine(line.code).short)
         const w=1040/stops.length
         stops.forEach((stop,i)=>{

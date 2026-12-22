@@ -78,5 +78,8 @@
 {"route":"K3","ids":["337"],"seats":["#1f63b4","#1f63b4","#1f63b4","#1f63b4","#1f63b4","#1f63b4"],"seatsBack":["#b32a30","#b32a30","#b32a30","#b32a30","#b32a30","#b32a30"]},
 {"route":"K3","ids":["342"],"seats":["#b32a30","#b32a30","#1f7d4c","#1f7d4c","#1f7d4c","#1f63b4"]},
 {"route":"K4","ids":["430"],"seats":["#1f7d4c","#1f7d4c","#1f7d4c","#1f63b4","#1f63b4","#1f63b4"]},
-{"route":"K4","ids":["429"],"seats":["#1f5fb0","#1f5fb0","#1f5fb0","#1f5fb0","#1f5fb0","#1f5fb0","#1f5fb0"],"ledge":"#7a5238"}
+{"route":"K4","ids":["429"],"seats":["#1f5fb0","#1f5fb0","#1f5fb0","#1f5fb0","#1f5fb0","#1f5fb0","#1f5fb0"],"ledge":"#7a5238"},
+{"route":"K7","ids":["720","722","723","737"],"posts":"none"},
+{"route":"K7","ids":["755","756"],"wall":"speckle"},
+{"route":"K7","ids":["751"],"wall":"upright"}
 ]
