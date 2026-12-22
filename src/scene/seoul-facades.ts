@@ -535,6 +535,9 @@ export class SeoulBlocks extends Batch{
     // The platform scene builds Jangam's hall and the depot workshops.
     if(this.course.line.code==='K7'&&(x===6680&&z===-14887||x===6563&&z===-14892||
       x===6583&&z===-15055||x===6528&&z===-14923))return
+    // The platform scene builds the iris garden's visitor centre and the
+    // Line 1 concourse at Dobongsan.
+    if(this.course.line.code==='K7'&&(x===6117&&z===-13712||x===6032&&z===-13634))return
     // The station and embedded service wing at Noryangjin are part of
     // its platform model. Suppress both rectangles at every detail level.
     if((x===-3105&&z===5744||x===-3089&&z===5725)&&this.course.track.han)return

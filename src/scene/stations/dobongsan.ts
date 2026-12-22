@@ -4,7 +4,7 @@ import type {Apron} from '../openStation.ts'
 import type {signs} from '../signs.ts'
 import {platformDetails} from '../platform-details.ts'
 import {stationSurvey} from '../station-survey.ts'
-import {dobongsanTransfer} from './dobongsan-transfer.ts'
+import {dobongsanTransfer,irisGardenCentre} from './dobongsan-transfer.ts'
 
 type Labels=ReturnType<typeof signs>
 const HALF=Math.PI/2
@@ -73,6 +73,7 @@ export function dobongsanStation(b:Batch,st:Platform,aprons:Apron[],labels:Label
     steps((left+right)/2)
   }
   b.sweep('cement',a,z,[[lo,-1.36],[lo,-.42],[hi,-.42],[hi,-1.36]],0x767771,2.2)
+  irisGardenCentre(b,c.surfaceLevel(st.d))
   passage(b,st,at(door+.5),west<0?lo:hi,west,f,pitch,labels)
 }
 
