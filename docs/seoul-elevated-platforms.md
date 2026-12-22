@@ -168,7 +168,7 @@
 | 역 | 실사에서 확인한 부분 | 적용 범위와 추정 |
 |---|---|---|
 | 대곡 | [승강장 기둥과 지붕](https://commons.wikimedia.org/wiki/File:20260429_%EB%8C%80%EA%B3%A1%EC%97%AD_%EA%B2%BD%EC%9D%98%EC%A4%91%EC%95%99%EC%84%A0_%EC%84%9C%ED%95%B4%EC%84%A0_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [휜 보](https://m.blog.naver.com/digmon2001/223738495706), [안전문](https://www.redaily.co.kr/news/articleView.html?idxno=4721) | 두 줄로 선 굵은 미색 원기둥, 가운데가 활처럼 솟고 양쪽이 다시 들리는 골판 지붕, 휜 받침, 안전문 위 청록색 띠를 만들었다. |
-| 능곡 | [승강장](https://commons.wikimedia.org/wiki/File:20230701_%EC%84%9C%ED%95%B4%EC%84%A0_%EB%8A%A5%EA%B3%A1%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [한 줄 기둥](https://m.blog.naver.com/jihwan090428/223983341910), [선로 위 통로](https://m.blog.naver.com/jeon704/223159745235) | 한 줄로 선 회색 원기둥, 가장자리로 갈수록 높아지는 지붕과 반투명 채광판, 청록 유리를 끼운 계단, 물결 모양 통로 지붕, 안전문 위 연두색 띠를 만들었다. |
+| 능곡 | [승강장](https://commons.wikimedia.org/wiki/File:20230701_%EC%84%9C%ED%95%B4%EC%84%A0_%EB%8A%A5%EA%B3%A1%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [한 줄 기둥](https://m.blog.naver.com/jihwan090428/223983341910), [선로 위 통로](https://m.blog.naver.com/jeon704/223159745235) | 한 줄로 선 회색 원기둥, 가장자리로 갈수록 높아지는 지붕과 반투명 채광판, 청록 유리를 끼운 계단, 물결 모양 통로 지붕, 안전문 위 연두색 띠를 만들었다. 안전문은 바깥쪽 두 선로에만 있고, 안쪽 가장자리에는 [끊어서 세운 살 난간](https://commons.wikimedia.org/wiki/File:Q59852_Neunggok_A03.JPG)을 놓았다. 난간의 길이와 간격은 추정이다. |
 
 일산·풍산·백마·곡산은 경의중앙선과 승강장을 함께 쓴다. 확인한 사진이 역마다 세 장 안팎이라 아직 고치지 않았다.
 

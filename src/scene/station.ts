@@ -5,6 +5,7 @@ import {nineStation} from './nine-station.ts'
 import {incheon1Interior,incheon1Underground} from './stations/incheon1-underground.ts'
 import {shutScreens} from './stations/incheon1-islands.ts'
 import {incheon2Interior,incheon2Underground} from './stations/incheon2-underground.ts'
+import {barEdge,barFence} from './stations/seohae.ts'
 import {seohaeInterior,seohaeUnderground} from './stations/seohae-underground.ts'
 import {gayangStation,gayangAprons,gayangDoors,updateGayang} from './gayang.ts'
 import {gimpoTransfer} from './gimpo-transfer.ts'
@@ -287,8 +288,9 @@ export class Station {
         if(this.gayang)continue
         const x=s<0?left:right
         if(fence===s){
-          if(!this.gyeongin)continue
-          expressFence(b,a,z,x,s,f)
+          if(this.gyeongin)expressFence(b,a,z,x,s,f)
+          else if(barEdge(this.c,st))barFence(b,a,z,x,s,f)
+          else continue
         }
         if(!this.nine&&!detail.forest&&(this.outdoor||this.finish?.doors!=='pads')){
           const mark=x-s*.64
@@ -314,8 +316,8 @@ export class Station {
     if(this.customAprons){
       for(const p of this.customAprons)apron(p.left,p.right,p.fence)
     }else if(st.siding==='outer'||st.siding==='middle'){
-      const right=gapAt(this.c,st.d)
-      apron(e,gap-e);apron(right-gap+e,right-e)
+      const right=gapAt(this.c,st.d),bars=barEdge(this.c,st)?1:undefined
+      apron(e,gap-e,bars);apron(right-gap+e,right-e,bars&&-1)
     }else if(st.siding==='inner'){
       const extra=sidingAt(this.c,st.d)
       apron(extra+e,-e);apron(gap+e,gap-extra-e)
@@ -608,7 +610,9 @@ export class Station {
     }
     if(st.siding==='outer'||st.siding==='middle'){
       const right=gapAt(this.c,st.d)
-      pattern(right-gap+edge,1,false);pattern(right-edge,-1,false)
+      pattern(right-edge,-1,false)
+      if(barEdge(this.c,st))return pattern(edge*side,side,true)
+      pattern(right-gap+edge,1,false)
     }else if(st.siding==='inner'){
       const extra=sidingAt(this.c,st.d)
       pattern(extra+edge,1,false);pattern(gap-extra-edge,-1,false)
