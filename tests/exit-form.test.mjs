@@ -1,0 +1,36 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import entries from '../src/seoul/subway-entrances.json' with {type:'json'}
+import form from '../src/seoul/exit-form.json' with {type:'json'}
+import {exitForm} from '../src/scene/stations/exit-form.ts'
+import {subwayEntrances} from '../src/scene/subway-entrances.ts'
+
+const byId=new Map(entries.map(e=>[e.station+'/'+e.exit,e]))
+
+test('Exit forms name existing exits and suit their roofs',()=>{
+  for(const [key,list] of Object.entries(form)){
+    assert.equal(new Set(list).size,list.length,key)
+    for(const id of list)assert.ok(byId.has(id),key+' '+id)
+  }
+  assert.ok(!form.teal.some(id=>form.black.includes(id)))
+  for(const id of form.slope)assert.ok(['glass','arch'].includes(byId.get(id).roof),id)
+  for(const id of [...form.stone,...form.iron])assert.equal(byId.get(id).roof,'open',id)
+})
+
+test('Exit pillars, posts and railings stay on the free ground around the stairs',()=>{
+  for(const e of entries){
+    if(!Object.values(exitForm(e)).some(Boolean))continue
+    const s=Math.sin(e.yaw),c=Math.cos(e.yaw),[left,right,ahead,rear]=e.apron
+    const inside=(x,z,r)=>{
+      const dx=x-e.x,dz=z-e.z,u=c*dx-s*dz,v=s*dx+c*dz
+      assert.ok(u>=-e.width/2-left-.2-r&&u<=e.width/2+right+.2+r,e.station+e.exit+' u '+u)
+      assert.ok(v>=-e.length/2-ahead-.4-r&&v<=e.length/2+rear+.1+r,e.station+e.exit+' v '+v)
+    }
+    const point=p=>{inside(p.x,p.z,0);assert.ok(p.y>-1&&p.y<5)}
+    const batch={kit:{has:()=>true},ownSign(){},block(_k,x,_y,z){inside(x,z,0)},rod(_k,a,b){point(a);point(b)},quad(_k,a,b,c,d){[a,b,c,d].forEach(point)}}
+    // Only this exit: neighbours share the tile and have their own limits.
+    const others=entries.filter(o=>o!==e&&Math.floor(o.x/176)===Math.floor(e.x/176)&&Math.floor(o.z/176)===Math.floor(e.z/176))
+    const near=(x,z)=>others.some(o=>Math.hypot(o.x-x,o.z-z)<.01)
+    subwayEntrances(batch,{ground:()=>0,onTrack:near},Math.floor(e.x/176)+','+Math.floor(e.z/176))
+  }
+})
