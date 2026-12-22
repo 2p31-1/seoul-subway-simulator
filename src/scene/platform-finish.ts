@@ -70,7 +70,7 @@ export function platformFinish(route:string,id:string,side:number):Finish|undefi
 
 const tone=['#eeeeec','#e6e6e4','#ebebe9','#e3e3e1']
 /** Materials drawn by finishMaterials(). */
-export const finishKeys:readonly string[]=['paving','paving-open','wall-square','wall-brick','wall-upright','wall-panel','wall-marble','wall-granite','ceiling-panel','post-tile','post-tile-flat','post-brick','post-marble','post-stone','locker','door-studs','roof-deck']
+export const finishKeys:readonly string[]=['paving','paving-gloss','paving-open','wall-square','wall-brick','wall-upright','wall-clay','post-clay','wall-herringbone','wall-panel','wall-marble','wall-granite','ceiling-panel','post-tile','post-tile-flat','post-brick','post-marble','post-stone','locker','door-studs','roof-deck']
 /** Surfaces calls this on the first request. Tokyo never draws them. */
 export function finishMaterials(kit:Surfaces){
   // Trapezoidal ribs of a steel roof deck, 0.2 m apart. V runs along the track.
@@ -112,12 +112,47 @@ export function finishMaterials(kit:Surfaces){
   }
   paving.wrapS=paving.wrapT=T.RepeatWrapping
   kit.set('paving',new T.MeshStandardMaterial({map:paving,roughness:.33}))
+  // Mirror-polished granite of Shinbundang, Bundang and GTX-A. It throws back the
+  // separate ceiling lights instead of a broad sheen.
+  kit.set('paving-gloss',new T.MeshStandardMaterial({map:paving,color:0xdcdbd9,roughness:.09,metalness:.05}))
   // Open platforms are walked on in the rain. The same stone has lost its polish.
   kit.set('paving-open',new T.MeshStandardMaterial({map:paving,color:0xd2d2d0,roughness:.74}))
   tiles('wall-square',4,4,2.6,'#55534e')
   tiles('wall-brick',4,2,3,'#5c5a55',true)
   tiles('wall-upright',2,4,2.6,'#55534e')
   tiles('wall-panel',2,1,1.6,'#6c6b69')
+  // Red bricks of Taepyeong laid in a diagonal herringbone, 0.1 × 0.2 m. A
+  // square of 4√2 units holds the pattern without a visible seam.
+  const herring=kit.keep(canvasMap(256,256,(c,w)=>{
+    c.fillStyle='#75706a';c.fillRect(0,0,w,w)
+    const s=w/(4*Math.SQRT2)
+    c.save();c.rotate(Math.PI/4)
+    for(let row=-8;row<9;row++)for(let col=-1;col<14;col++){
+      const k=((col-row)%4+4)%4,tone=((col+row)%8+8)%8
+      if(k!==0&&k!==3)continue
+      c.fillStyle=['#a04a34','#8d3f2d','#a8523b','#6b3a30'][(tone>>1)&3]
+      if(k===0)c.fillRect(col*s+2,row*s+2,s*2-4,s-4)
+      else c.fillRect(col*s+2,row*s+2,s-4,s*2-4)
+    }
+    c.restore()
+  }))
+  herring.wrapS=herring.wrapT=T.RepeatWrapping
+  kit.set('wall-herringbone',new T.MeshStandardMaterial({map:herring,roughness:.62}))
+  // Mixed clay strips of Sunae, 0.1 × 0.3 m, on the wall and round the columns.
+  for(const upright of [true,false]){
+    const clay=kit.keep(canvasMap(384,256,(c,w,h)=>{
+      c.fillStyle='#6d655d';c.fillRect(0,0,w,h)
+      const rng=random(229),wide=upright?h/12:w/12,tall=upright?w/4:h/4
+      for(let i=0;i<4;i++)for(let j=0;j<12;j++){
+        c.fillStyle=['#8c5248','#76594c','#cdbf9f','#9a6353','#6f5146','#d6c9ab','#84604f'][Math.floor(rng()*7)]
+        const u=i*tall+1.6,v=j*wide+1.2
+        if(upright)c.fillRect(u,v,tall-3.2,wide-2.4);else c.fillRect(v,u,wide-2.4,tall-3.2)
+      }
+    }))
+    clay.wrapS=clay.wrapT=T.RepeatWrapping
+    if(!upright)clay.repeat.set(3,2.6)
+    kit.set(upright?'wall-clay':'post-clay',new T.MeshStandardMaterial({map:clay,roughness:.34,metalness:.02}))
+  }
   tiles('ceiling-panel',2,1,1.4,'#8c8a86',false,.82)
   // Veined slabs, 0.6 × 0.3 m on a 2.4 m repeat. The veins of each slab
   // wander at their own slant, as if the stones were laid without matching.
@@ -223,7 +258,7 @@ export function finishMaterials(kit:Surfaces){
   }),.74)
 }
 /** Physical length of one texture repeat, in metres. */
-export const finishPitch={paving:1.6,'wall-square':.8,'wall-brick':.4,'wall-upright':.4,'wall-panel':1.2,'wall-marble':2.4,'wall-granite':1.6,'ceiling-panel':1.2} as const
+export const finishPitch={paving:1.6,'wall-square':.8,'wall-brick':.4,'wall-upright':.4,'wall-clay':1.2,'wall-herringbone':.58,'wall-panel':1.2,'wall-marble':2.4,'wall-granite':1.6,'ceiling-panel':1.2} as const
 
 /** Moulded plastic seats fixed to a ledge along the wall. Photographs of
  * Muakjae, Apgujeong, Sinsa, Yangjae and Ichon with the screen doors in place.
@@ -286,4 +321,10 @@ export function doorwayMarks(b:Batch,positions:number[],edge:number,s:number,f:n
     }
     b.box('steel',at,x,(top+.1+y)/2,.045,y-top-.1,.045,0x34373a)
   })
+}
+
+/** Stone laid on the platforms of a station. Guseong has matt slate. */
+export function floorFinish(route:string,id:string,outdoor:boolean){
+  if(outdoor&&route!=='Kk')return 'paving-open'
+  return !outdoor&&(/^K[dg]$/.test(route)||route.startsWith('Ko')&&id!=='X110')?'paving-gloss':'paving'
 }

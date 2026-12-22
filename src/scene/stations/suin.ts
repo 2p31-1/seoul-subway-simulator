@@ -2,7 +2,8 @@ import {crossBeam} from './cross-beam.ts'
 import {stationSurvey} from '../station-survey.ts'
 import {platformAccess} from '../turnout.ts'
 import {railFoot} from '../rail-ground.ts'
-import {Batch,HALF,PI,tint} from '../geometry.ts'
+import {coveredWalk,gateBoard,letters,pave,pylon,street} from './forecourt.ts'
+import {Batch,PI,tint} from '../geometry.ts'
 import type {ProfilePoint} from '../geometry.ts'
 import type {signs} from '../signs.ts'
 import type {Course,Platform} from '../../course.ts'
@@ -246,7 +247,7 @@ function building(b:Batch,st:Platform,a:number,z:number,lo:number,hi:number,kind
   const foot=Math.min(...[u,st.d,v].map(d=>railFoot(b.course,d,mid,-30,r-l,1)))
   if(foot>-4.6)return
   const wall={hall:0xcac5b7,truss:0xe2dfd7,gable:0xa09d98,shell:0xcfc5b7,tent:0x9fb4bd,wing:0xe0dfdb,vault:0xd6d2c9}[kind]
-  const trim={hall:0x6d7a78,truss:0x6ea3a4,gable:0x5f7f7c,shell:0x9b8f82,tent:0x4a6f9b,wing:0x5d7f72,vault:0x5a4338}[kind]
+  const trim={hall:0x6d7a78,truss:0x6ea3a4,gable:0x5f7f7c,shell:0x9b8f82,tent:0x7d9fa8,wing:0x5d7f72,vault:0x5a4338}[kind]
   for(const s of [-1,1]){
     const x=s<0?l:r
     if(kind==='vault'){
@@ -256,12 +257,59 @@ function building(b:Batch,st:Platform,a:number,z:number,lo:number,hi:number,kind
       for(let i=0;i<=n;i++)b.box('base',u+(v-u)*i/n,x+s*.14,(foot-3.1)/2,.36,-3.1-foot,.62,0xd3d0c7)
     }else b.sweep('base',u,v,[[x,foot],[x,-3.1]],wall,1.6)
     for(let y=foot+1.3;y<-3.2;y+=1.3)b.sweep('base',u,v,[[x+s*.006,y],[x+s*.006,y+.025]],0x9b9890)
-    // Glazed entrance bays below a coloured beam.
-    b.box('glass',st.d,x+s*.03,foot+1.75,.05,3.3,14.4,0x40605f)
-    for(let i=0;i<=8;i++)b.box('paint',st.d-7.2+i*1.8,x+s*.06,foot+1.75,.08,3.3,.09,0xcfd2d0)
-    b.box('paint',st.d,x+s*.5,foot+3.65,1.1,.5,19,trim)
-    for(const k of [-1,1])b.pole('base',st.d+k*7.9,x+s*.62,foot+1.7,.42,3.4,trim)
-    if(labels.exterior)b.face(labels.exterior,st.d,x+s*.05,-1.75,8.2,1.64,s*HALF)
+    entrance(b,st,kind,labels,x,s,foot,trim)
   }
   for(const d of [u,v])b.box('base',d,mid,(foot-1.36)/2,r-l,-1.36-foot,.12,wall)
+}
+
+// Width of the glazed entrance, letter height and the level of the letters.
+// Read against doors 2.1 m high in the photographs of each station.
+type Front={glass:number,canopy:number,letter:number,y:number,paving:'slab'|'sett'|'brick',depth:number}
+const fronts:Record<Kind,Front>={
+  hall:{glass:14.4,canopy:.5,letter:1,y:-1.75,paving:'slab',depth:0},
+  vault:{glass:9.6,canopy:.34,letter:1.55,y:-.4,paving:'slab',depth:22},
+  truss:{glass:34,canopy:1.05,letter:1.6,y:-1.62,paving:'sett',depth:15},
+  tent:{glass:30,canopy:.9,letter:1.5,y:2.5,paving:'slab',depth:20},
+  gable:{glass:20,canopy:.5,letter:1.1,y:-1.75,paving:'slab',depth:9},
+  wing:{glass:14.4,canopy:.5,letter:1.05,y:-1.6,paving:'slab',depth:8},
+  shell:{glass:14.4,canopy:.5,letter:.95,y:-1.75,paving:'slab',depth:9}
+}
+function entrance(b:Batch,st:Platform,kind:Kind,labels:Signs,x:number,s:number,foot:number,trim:number){
+  const {glass,canopy,letter,y,paving,depth}=fronts[kind],d=st.d,brown=0x4f3a34
+  b.box('glass',d,x+s*.03,foot+1.75,.05,3.3,glass,0x40605f)
+  const n=Math.round(glass/1.8)
+  for(let i=0;i<=n;i++)b.box('paint',d-glass/2+i*glass/n,x+s*.06,foot+1.75,.08,3.3,.09,0xcfd2d0)
+  b.box('paint',d,x+s*.05,foot+2.45,.1,.08,glass,0xcfd2d0)
+  const reach=kind==='vault'?2.6:kind==='truss'||kind==='tent'?1.7:1.1
+  b.box('paint',d,x+s*reach/2,foot+3.4+canopy/2,reach,canopy,glass+4.6,kind==='vault'?brown:trim)
+  if(kind==='vault')for(const k of [-1,1])b.box('paint',d+k*(glass/2+1.6),x+s*(reach-.25),foot+1.7,.22,3.4,.22,brown)
+  else for(const k of kind==='truss'?[-1.5,-.5,.5,1.5]:[-1,1])
+    b.pole('base',d+k*(kind==='truss'?9:kind==='tent'?11:7.9),x+s*(reach-.5),foot+1.7,kind==='truss'?.6:.42,3.4,trim)
+  gateBoard(b,labels.entrance,d,x+s*(reach+.08),foot+3.4+canopy/2,canopy>.8?7.4:5.2,s)
+  if(kind==='shell'){
+    if(labels.exterior)b.face(labels.exterior,d,x+s*.05,y,8.2,1.64,s*PI/2)
+  }else letters(b,labels.exterior,d,x+s*(kind==='vault'||kind==='tent'?.42:.06),y,letter,s)
+  if(depth)pave(b,d-25,d+25,x+s*.1,x+s*depth,paving)
+  if(kind==='vault'){
+    pylon(b,labels.pylon,d+b.course.dir*s*7.5,x+s*9)
+    coveredWalk(b,d-b.course.dir*s*3.6,x+s*3,x+s*22,brown)
+  }
+  // Hogupo. The lift tower rises well above the ridge beside the entrance.
+  if(kind==='gable'&&s===b.course.dir)tower(b,d+b.course.dir*s*16,x+s*2.3,labels,s)
+}
+
+function tower(b:Batch,d:number,x:number,labels:Signs,s:number){
+  const y=street(b,d,x),top=y+21,w=4.4,l=5.8,h=top-y
+  b.box('base',d,x,(y+top)/2,w,h,l,0xdcdcd4)
+  b.box('base',d,x,top+.1,w+.2,.2,l+.2,0xb6b8b4)
+  for(const o of [-1,1]){
+    b.box('glass',d+o*(l/2+.03),x-s*.5,(y+top)/2,2.5,h-1,.08,0x3e7f80)
+    for(let q=y+1.5;q<top-.6;q+=1.5)b.box('steel',d+o*(l/2+.08),x-s*.5,q,2.5,.07,.06,0xb9c6c5)
+  }
+  for(let q=y+1.2;q<top;q+=1.2)b.box('steel',d,x+s*(w/2+.004),q,.01,.025,l,0xaaaaa3)
+  for(const o of [-1,0,1])b.box('steel',d+o*l/4,x+s*(w/2+.004),(y+top)/2,.01,h,.025,0xaaaaa3)
+  // Coloured panels are scattered on the grid of the cladding.
+  for(const [o,i,n,c] of [[-1,1,4,0xd9b272],[1,2,2,0x86a34f],[-.33,5,3,0xaeb4ab],[.33,7,3,0xd9b272],[-1,8,3,0xd9b272],[1,9,2,0xaeb4ab],[-.33,11,2,0x86a34f],[.33,12,2,0x9aa89a]] as const)
+    b.box('paint',d+o*l*.375,x+s*(w/2+.012),y+1.2*(i+n/2),.012,1.2*n-.04,l/4-.05,c)
+  letters(b,labels.exterior,d,x+s*(w/2+.05),top-2.3,.95,s)
 }

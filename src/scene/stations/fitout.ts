@@ -51,7 +51,7 @@ export type Fit={
   /** Every second wall panel in another stone. */
   second?:number
   /** Round columns: radius, pitch, colour, and the look of the shaft. */
-  columns?:{r:number,pitch:number,color:number,u?:number,base?:number,style?:'steel'|'rings',
+  columns?:{r:number,pitch:number,color:number,u?:number,base?:number,style?:'steel'|'rings'|'clay',
     /** Colour of the columns next to the stairs, and columns without a station plate. */
     exit?:number,bare?:boolean,
     /** Square on plan, r being half the side. */
@@ -65,7 +65,7 @@ export type Fit={
   /** Darker panels along the foot of the wall: height and colour. */
   dado?:[number,number]
   /** Glazed tiles instead of large panels. */
-  tile?:'square'|'brick'|'upright'
+  tile?:'square'|'brick'|'upright'|'clay'|'herringbone'
   /** Coloured courses along the wall: height of the middle, width and colour. */
   bands?:[number,number,number][]
   /** Folded steel sheet with upright ribs instead of wall panels. */
@@ -268,7 +268,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
   function wallFace(x:number,s:number,width:number){
     const top=fit.form==='fold'?roof-.62:fit.form==='battens'?roof+.3:fit.form==='arch'?f+2.2:fit.form==='round'?roof-.68:roof
     b.sweep(fit.ribbed?'roof-deck':fit.tile?`wall-${fit.tile}`:'paint',a,z,[[x,-.41,.2],[x,f,.78],[x,f+1.5,1.06],[x,top,1.12],[x,y,.3]],
-      fit.tile?tint(fit.wall,1.5):white,fit.ribbed?.8:fit.tile?finishPitch[`wall-${fit.tile}`]:1.8)
+      fit.tile==='clay'||fit.tile==='herringbone'?0xffffff:fit.tile?tint(fit.wall,1.5):white,fit.ribbed?.8:fit.tile?finishPitch[`wall-${fit.tile}`]:1.8)
     const face=x+s*.012,[length,course]=fit.panel
     b.sweep('granite',a,z,[[x+s*.022,f],[x+s*.022,f+fit.skirt]],0x2b2d30)
     if(fit.dado)b.sweep('paint',a,z,[[x+s*.006,f+fit.skirt],[x+s*.006,f+fit.dado[0]]],tint(fit.dado[1],1.98))
@@ -386,12 +386,28 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     b.box('steel',along(-.42),lane(.75),f+.008,1.3,.016,.8,0x7a7e80)
     b.sweep('bumps',Math.min(along(-1.75),along(-1.45)),Math.max(along(-1.75),along(-1.45)),[[lane(0.1),f+.013],[lane(2.65),f+.013]],tint(0xfff0dc,.9),.3)
     hang(along(.9),lane(1.6),labels.exit,2.2,.4)
-    // Panelled back of the shaft.
+    // Cladding below the flight, following the slope of the steps.
+    const foot=steps*run,peak=steps*rise
+    for(const u of [-.01,2.75]){
+      const p=(t:number,h:number)=>b.coord(along(t),lane(u),f+h)
+      b.quad('paint',p(0,0),p(foot,0),p(foot,peak+.12),p(0,.12),tint(fit.wall,1.5))
+      b.quad('steel',p(0,.12),p(foot,peak+.12),p(foot,peak+.2),p(0,.2),0xb4b8ba)
+      if(shaft-foot>.05)b.quad('paint',p(foot,0),p(shaft,0),p(shaft,top-f),p(foot,top-f),tint(fit.wall,1.5))
+      b.quad('base',p(0,0),p(shaft,0),p(shaft,.12),p(0,.12),fit.skirt)
+      for(let t=1.2;t<foot;t+=1.2)b.box('paint',along(t),lane(u),f+rise*t/run/2,.008,rise*t/run,.012,fit.joint??0x55575a)
+    }
+    // Panelled back of the shaft with the doors of a store room and a grille.
     b.box('paint',along(shaft),lane(1.37),(f+top)/2,2.7,top-f,.06,tint(fit.wall,1.62))
-    const [,course]=fit.panel
-    for(let h=course;h<roof-f-.2;h+=course)b.box('base',along(shaft),lane(1.37),f+h,2.708,.012,.068,joint)
-    for(const u of [.47,1.37,2.27])b.box('base',along(shaft),lane(u),(f+roof)/2,.012,roof-f,.068,joint)
-    b.box('base',along(shaft),lane(1.37),f+fit.skirt/2,2.72,fit.skirt,.085,0x303337)
+    const back=along(shaft)+e*.034,seam=fit.joint??0x55575a
+    for(const u of [.5,2.24])b.box('paint',back,lane(u),(f+top)/2,.012,top-f,.008,seam)
+    for(let h=fit.panel[1];h<top-f;h+=fit.panel[1])b.box('paint',back,lane(1.37),f+h,2.7,.012,.008,seam)
+    b.box('base',back,lane(1.37),f+.06,2.7,.12,.02,fit.skirt)
+    b.box('steel',back,lane(1.37),f+1.07,1.7,2.14,.02,0x9a9fa2)
+    for(const o of [-1,1]){
+      b.box('paint',back+e*.012,lane(1.37+o*.4),f+1.05,.77,2.04,.02,0xc3c5c4)
+      b.box('steel',back+e*.045,lane(1.37+o*.09),f+1.05,.03,.2,.05,0x6f7477)
+    }
+    for(let i=0;i<5;i++)b.box('steel',back+e*.012,lane(1.37),f+2.32+i*.06,1.1,.034,.02,0x8d9295)
   }
 
   /** Black sign case on two black hangers. */
@@ -443,7 +459,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     const color=near&&exit!==undefined?exit:fit.columns!.color
     const shaft=(key:string,y:number,extra:number,h:number,color:Parameters<typeof tint>[0])=>fit.columns!.square?
       b.box(key,d,x,y,(r+extra)*2,h,(r+extra)*2,color):b.pole(key,d,x,y,r+extra,h,color)
-    shaft('paint',f+h/2,0,h,tint(color,1.8))
+    shaft(style==='clay'?'post-clay':'paint',f+h/2,0,h,style==='clay'?0xffffff:tint(color,1.8))
     shaft('base',f+.07,.012,.14,base??0x303337)
     if(ring)shaft('paint',f+ring[0],.008,ring[1],tint(ring[2],1.8))
     b.face('shadow',d,x,f+.027,r*4,r*4,0,0xffffff,-HALF)
@@ -454,6 +470,9 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       b.pole('steel',d,x,f+2.75,r+.05,.09,0xc9cccd)
     }else if(style==='rings'){
       for(const k of [.9,1.8,2.7])b.pole('base',d,x,f+k,r+.004,.012,0x6c7073)
+    }else if(style==='clay'){
+      // Narrow stainless bands divide the tiled shaft.
+      for(const k of [.86,1.72,2.58])b.pole('steel',d,x,f+k,r+.012,.05,0xb9bdbf)
     }else for(const k of [1.42,2.84])if(k<h)b.pole('base',d,x,f+k,r+.003,.008,0x7f8386)
     if(i%2||bare)return
     for(const o of face?[-face]:[-1,1]){

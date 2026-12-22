@@ -1,4 +1,5 @@
 import glazing from '../seoul/station-glazing.json' with {type:'json'}
+import {gwanggyoHouse,gwanggyoWalls} from './stations/gwanggyo.ts'
 import {geumjeongStation} from './geumjeong.ts'
 import {dangsanStation,dangsanDoors} from './dangsan.ts'
 import {platformDetails} from './platform-details.ts'
@@ -578,10 +579,12 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
           b.box('steel',d,center,h-.199,span,.034,.216,survey.beam??0x848b8c)
         }
       }
+      // The posts stand against the windows and leave the aisle open.
+      const wallPost=fence<0?left+.36:right-.36
       const stairBay=!noryangjin&&entrances.some(at=>Math.abs(d-at)<11)
       if(gwanggyo&&!stairBay){
-        const t=2*(center-lo)/(hi-lo)-1,top=5.95+2.68*(1-t*t)
-        b.box('paint',d,center,(h+top)/2,.132,top-h,.136,survey.beam??0xbabbb9)
+        const x=wallPost,t=2*(x-lo)/(hi-lo)-1,top=5.95+2.68*(1-t*t)
+        b.box('paint',d,x,(h+top)/2,.132,top-h,.136,survey.beam??0xbabbb9)
       }
       if(sindap&&!stairBay){
         const x=center-side*.54
@@ -608,7 +611,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         b.face(labels.pole,d,x-fence*.232,f+1.57,.385,.64,-fence*HALF)
       }
       const xs=uline||dome||gull||bosan||galmae||cheonmasan||cover&&(cover.posts==='none'||typeof cover.posts==='number'&&cover.posts!==dir)?[]:
-        !stairBay&&(cover?.posts==='edge'||cover?.posts==='wall')?[center+side*(w/2-1.72)*(cover.posts==='wall'?1:-1)]:stairBay||paired?[center-offset,center+offset]:yongdap&&fence?[center+fence*(w/2-1.25)]:[center]
+        !stairBay&&(cover?.posts==='edge'||cover?.posts==='wall')?[center+side*(w/2-1.72)*(cover.posts==='wall'?1:-1)]:stairBay||paired?[center-offset,center+offset]:yongdap&&fence?[center+fence*(w/2-1.25)]:[gwanggyo?wallPost:center]
       for(const x of xs){
         const drum=typeof cover?.posts==='number'
         const r=hub?.38:drum?.44:cover?.column?cover.column:seongsu?.27:deckHall(b.course,st)?.42:.192,top=cover?above(x)-(cover.column?.02:.2):bow||web?h+.1:h
@@ -693,7 +696,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
           b.box('steel',mid+o*1.26,x,(y+bar)/2,.063,Math.abs(bar-y),.063,0x888d92)
           if(o!==fence)b.face(labels.nameFor(o===st.side),mid,x+o*(.072+extra),y,3.38,.704,o*HALF)
         }
-      }else if(i%3===1&&!(gyeonggang&&Math.abs(Math.abs(mid-st.d)-20)<5))bench(mid,center,side)
+      }else if(i%3===1&&!(gyeonggang&&Math.abs(Math.abs(mid-st.d)-20)<5))bench(mid,gwanggyo?wallPost-fence*.35:center,side)
       else if(i%6===2&&active){
         const x=center+(fence?fence*(w*.5-.26):0)
         b.box('steel',mid,x,f+1.36,.14,1.48,1.48,0x575c63)
@@ -756,7 +759,8 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   else if(galmae)curvedCanopy(b,a,z,lo+.83,hi-.83,5.95,2.68,common.beam??0x63726f,true)
   else if(gwanggyo){
     glazedShed(b,hall+6.81,z,lo,hi,common.beam??0xbabbb9,common.ceiling??0xbcbcb9)
-    overpass(b,hall,lo,hi,fascia,true)
+    gwanggyoWalls(b,hall+6.81,z,lo,hi,f,common.beam??0xbabbb9)
+    gwanggyoHouse(b,hall,lo,hi,labels)
   }
   else if(dome)suinStation(b,st,aprons,labels,a,z,lo,hi,f,dome)
   else if(seongsu)greenShed(b,st,lo,hi,f)
@@ -1354,16 +1358,6 @@ function glazedShed(b:Batch,a:number,z:number,lo:number,hi:number,steel:number,p
       b.rod('paint',b.coord(a+j*pitch,x(8+3*side),height(11)-.23),
         b.coord(a+(j+1)*pitch,x(8-3*side),height(11)-.23),.048,steel,.055)
     }
-  }
-  for(const wall of [lo,hi]){
-    const sill=3.85
-    b.sweep('base',a,z,[[wall,.9],[wall,sill]],panel)
-    b.sweep('glass',a,z,[[wall,sill],[wall,5.95]],0xa6c8d3)
-    for(let j=0;j<=n;j++){
-      const d=a+j*pitch
-      b.box('paint',d,wall,3.42,.132,5.08,.156,steel)
-    }
-    for(const h of [sill,4.66,5.88])b.sweep('paint',a,z,[[wall-.061,h],[wall+.061,h],[wall+.061,h+.069],[wall-.061,h+.069]],steel)
   }
 }
 
