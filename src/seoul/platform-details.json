@@ -618,7 +618,7 @@
   {"route":"K6","id":"625","dir":0,"bench":"#804632","baseHeight":0.12},
   {"route":"K6","id":"626","dir":1,"postColor":"#e3bf57","floor":"#9d9b98"},
   {"route":"K6","id":"627","dir":1,"bench":"#77432b"},
-  {"route":"K6","id":"628","dir":0,"bench":"#ab512b","baseHeight":0.09,"base":"#271f24","post":"round","postColor":"#5b9cc4","band":"#3286a9"},
+  {"route":"K6","id":"628","dir":0,"bench":"#ab512b","baseHeight":0.09,"base":"#271f24","post":"round","postColor":"#5b9cc4"},
   {"route":"K6","id":"629","dir":1,"ceiling":"#e0d0be"},
   {"route":"K6","id":"630","dir":1,"bench":"#a85d35","baseHeight":0.09,"base":"#7a7676"},
   {"route":"K6","id":"631","dir":-1,"bench":"#9a562f","baseHeight":0.1,"base":"#979390"},
