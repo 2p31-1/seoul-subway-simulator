@@ -203,8 +203,8 @@ test('the passing track keeps a railing with a gap at every door position',()=>{
 })
 
 test('the stair well is tiled like the platform wall and phase two walls carry no route map',()=>{
-  // Lines 7 and 8 have open flights with railings.
-  for(const [route,id,maps,tiled] of [['K7','720',false,false],['K5','513',false,true],['K3','337',true,true]])for(const dir of [1,-1]){
+  // Lines 7 and 8 have open flights with railings; Sinsa (337) has stone walls instead of tiles.
+  for(const [route,id,maps,tiled] of [['K7','720',false,false],['K5','513',false,true],['K3','336',true,true],['K3','337',true,false]])for(const dir of [1,-1]){
     const {plan,tracks}=departure(db,route,dir===1?0:db[route].stops.length-1,dir)
     const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code===id)
     const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})

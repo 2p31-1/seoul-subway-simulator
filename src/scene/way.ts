@@ -668,7 +668,7 @@ export function viaduct(b:Batch,a:number,z:number){
       })
     }
   }
-  const banks=Math.max(1,Math.ceil((z-a)/4))
+  const banks=Math.max(1,Math.ceil((z-a)/4)),walls:[from:number,to:number,side:number][]=[]
   for(let n=0;n<banks;n++){
     const start=a+n*(z-a)/banks,end=a+(n+1)*(z-a)/banks
     const d=(start+end)*.5,span=end-start+.09,p=c.frame(d)
@@ -679,16 +679,30 @@ export function viaduct(b:Batch,a:number,z:number){
       const x=s<0?left(d)-2.83:right(d)+2.83
       // The main line comes down to Yeongdeungpo in the open.
       if(upper>-.8&&!(c.line.code.startsWith('K1')&&yard.stop.code==='139')&&!walledCut(c,d)&&!stoneCut(c,d)){
-        b.box('cement',d,x,(upper-.8)*.5,.38,upper+1.6,span,ilsan?cutting.wall:0x958d82)
-        b.box(ilsan?'cement':'column',d,x,upper+.45,.46,.78,span,ilsan?cutting.cap:0x777675)
-        b.box('steel',d,x,upper+.89,.44,.09,span,0x52565a)
-        if(!ilsan)b.box('column',d,x-s*.22,(upper+.78)*.5,.084,upper+.91,.087,0x514e48)
+        if(ilsan){
+          const last=walls.findLast(w=>w[2]===s)
+          if(last&&Math.abs(last[1]-start)<.01)last[1]=end
+          else walls.push([start,end,s])
+        }else{
+          b.box('cement',d,x,(upper-.8)*.5,.38,upper+1.6,span,0x958d82)
+          b.box('column',d,x,upper+.45,.46,.78,span,0x777675)
+          b.box('steel',d,x,upper+.89,.44,.09,span,0x52565a)
+          b.box('column',d,x-s*.22,(upper+.78)*.5,.084,upper+.91,.087,0x514e48)
+        }
       }
       if(!river&&!c.line.code.startsWith('K')){
         b.box('base',d,x+s*12.54,upper-.32,25,.53,span+1.31,0x696c67)
         b.box('base',d,x+s*2.4,upper-.08,4,.12,span+.25,0x777976)
       }
     }
+  }
+  // The coping follows the slope of the ground instead of stepping with it.
+  for(const [u,v,s] of walls){
+    const shift=(d:number)=>s<0?left(d)-2.83:right(d)+2.83
+    const over=(d:number,_:number,h:number)=>h<0?h:h+Math.max(-.79,c.surfaceLevel(d)-c.frame(d).y)
+    const strip=(key:'cement'|'steel',half:number,low:number,high:number,color:number|T.Color)=>
+      b.sweep(key,u,v,[[-half,low],[-half,high],[half,high],[half,low]],color,2,4,shift,undefined,false,undefined,0,over)
+    strip('cement',.19,-1.6,0,cutting.wall);strip('cement',.23,.06,.84,cutting.cap);strip('steel',.22,.845,.935,0x52565a)
   }
   if(c.line.code==='K1'&&yard.layout==='twin'){
     gyeonginBed(b,a,z,d=>leftEdge(c,d),d=>rightEdge(c,d))

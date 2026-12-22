@@ -126,7 +126,7 @@ export const sections={
   // Between Sangnoksu and Banwol: a thin green net between pale posts on the
   // viaduct, and a stained wall on one side in front of the tunnel.
   greenNet:section([[.3,0x98958c,'slab'],[1.95,0x5b9a76,'mesh']],0xc4c8c5,2),
-  stained:section([[5.4,0x918e84,'slab']],0x77746b,5),
+  stained:section([[1.3,0x8f8b7e],[3.4,0xaaa699],[5.4,0xb8b4a8]],0x9a968b,5),
   // EverLine, RPyeaOIIqRE and Jt-wJk5vgaQ in opposite directions.
   parapetRib:onParapet([[3.05,0xbccac2,'vertical']],0x7b8580),
   // Fence on the ground beside a low kerb, its tips bent away from the track.
