@@ -226,6 +226,50 @@ function concourse(b:Batch,st:Platform,c:number,f:number,labels:Labels){
   // Track batches supply both terminal buffers at the surveyed end.
 }
 
+// The glass lobby of exit 1 stands at the road-side corner of the hall and
+// carries the station name in free letters. Its place, size and colours are
+// read from Commons photos of 2018 and earlier, not from a survey.
+const letters:[q:number,y:number,w:number,h:number][][]=[
+  // 개
+  [[-.52,.52,.62,.17],[-.3,.02,.17,.98],[.18,0,.17,1.7],[.62,0,.17,1.9],[.4,.05,.3,.17]],
+  // 화
+  [[-.25,.86,.34,.16],[-.25,.62,.9,.16],[-.25,-.42,.17,.34],[-.25,-.62,1.1,.17],[.55,0,.17,1.9],[.78,.02,.32,.17]],
+  // 역
+  [[.36,.68,.36,.16],[.36,.3,.36,.16],[.62,.32,.17,1.12],[.02,-.46,1.36,.17],[.62,-.7,.17,.56]],
+]
+const rounds:[letter:number,q:number,y:number,r:number][]=[[1,-.25,.17,.3],[2,-.24,.48,.39]]
+function lobby(b:Batch,st:Platform,c:number){
+  const dir=b.course.dir,at=(t:number)=>st.d+dir*t,x=(q:number)=>c-dir*q
+  const near=-16.4,wide=12.6,mid=near-wide/2,front=-29,deep=27,foot=-.95,top=15.7,tall=top-foot
+  const teal=0x86a9aa,frame=0xc9cdca,blue=0x1f5fb4
+  b.box('steel',at(front-deep/2),x(mid),(top+foot)/2,wide,tall,deep,teal)
+  b.box('base',at(front-deep/2),x(mid),top+.12,wide+.5,.34,deep+.5,frame)
+  for(let i=0;i<=6;i++)b.box('base',at(front+.05),x(near-wide*i/6),(top+foot)/2,i%6?.09:.42,tall,.16,frame)
+  for(let i=0;i<=9;i++)b.box('base',at(front-deep*i/9),x(near-wide-.03),(top+foot)/2,.14,tall,.12,frame)
+  for(let y=5.4;y<top;y+=1.14){
+    b.box('base',at(front+.05),x(mid),y,wide,.075,.14,frame)
+    b.box('base',at(front-deep/2),x(near-wide-.03),y,.12,.075,deep,frame)
+  }
+  // Blue canopy on two round columns, with the dark doorway beneath.
+  b.box('paint',at(front+2.6),x(mid),3.95,wide+5.4,1.1,6.4,blue)
+  b.box('light',at(front+2.6),x(mid),3.38,wide+4.8,.05,6,0xb9bbb7)
+  for(const k of [-1,1])b.pole('base',at(front+4.6),x(mid+k*(wide/2+.6)),1.2,.46,4.4,frame)
+  b.box('steel',at(front+.1),x(mid),1.2,wide-.9,4.1,.12,0x37484c)
+  b.box('paint',at(front+5.84),x(mid),3.95,3.4,.5,.06,0x2b2d30)
+  // The road-side eaves of the hall carry the same blue.
+  b.box('paint',at(-81),x(-16.3),14.3,.34,.72,97.2,blue)
+  // The letters face the arriving train, so they read against q.
+  const scale=1.16
+  letters.forEach((strokes,i)=>{
+    const centre=mid-(i-1)*3.7
+    for(const [q,y,w,h] of strokes)b.box('base',at(front+.42),x(centre-q*scale),15.2+y*scale,w*scale,h*scale,.2,ivory)
+    for(const [n,q,y,r] of rounds)if(n===i)for(let j=0;j<10;j++){
+      const e=2*PI*(j+.5)/10
+      b.box('base',at(front+.42),x(centre-(q+r*Math.cos(e))*scale),15.2+(y+r*Math.sin(e))*scale,.17*scale,2.1*r*Math.tan(PI/10)*scale,.2,ivory,0,0,dir*e)
+    }
+  })
+}
+
 function block(b:Batch,material:string,t:number,q:number,h:number,w:number,y:number,l:number,color:number,slope=0){
   const p=point(t,q,h)
   b.block(material,p.x,p.y,p.z,w,y,l,color,yaw-Math.atan(slope))
@@ -641,4 +685,5 @@ export function gaehwa(b:Batch,st:Platform,gap:number,f:number,labels:Labels,ben
   stabled(b,sidings[5])
   shelter(b,st,gap/2,f,labels,bench)
   concourse(b,st,gap/2,f,labels)
+  lobby(b,st,gap/2)
 }
