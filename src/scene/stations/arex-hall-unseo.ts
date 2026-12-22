@@ -57,7 +57,7 @@ export function unseoHall(s:Shed,hi:number){
   front(s,-15.6,15.6,face,y0,y0+3.05,1.3,0x5f7f80,0x737b7e)
   for(const k of [-1,1]){
     panel(s,'glass',[k*15.6,wall,y0],[k*15.6,face,y0],[k*15.6,face,y0+3.05],[k*15.6,wall,y0+3.9],0x5f7f80)
-    for(const t of [4.4,12.8])pillar(s,'base',k*t,face+1,y0,y0+3.4,.24,0xe0e1de)
+    for(const t of [4.4,12.8])pillar(s,'paint',k*t,face+1,y0,y0+3.4,.24,0xe0e1de)
   }
   mass(s,'granite',0,(wall+face)/2+1.6,y0-.2,face-wall+3.4,.44,34,0xb8b8b2)
   title(s,6.5,wall+.16,y0+6.1,8,1)

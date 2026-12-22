@@ -49,8 +49,8 @@ export function cheongnaRoof(s:Shed,{left,right}:Apron,hole:[number,number]){
       const t=.62
       beam(b,'paint',d,x,f+deck-.95,x+(tip-x)*t,f+deck+(wing-deck)*t-.14,.13,.12,0xb9c0c3)
       if(i%4===1){
-        b.pole('chrome',d+.27,x,f+deck/2+.12,.055,deck-.34,0xc3c8ca)
-        b.rod('chrome',b.coord(d+.27,x,f+.3),b.coord(d+.52,x,f+.05),.055,0xc3c8ca)
+        b.pole('paint',d+.27,x,f+deck/2+.12,.055,deck-.34,0xc3c8ca)
+        b.rod('paint',b.coord(d+.27,x,f+.3),b.coord(d+.52,x,f+.05),.055,0xc3c8ca)
       }
       b.face(labels.pole,d-.2,x,f+1.62,.32,.43,0)
       b.face(labels.pole,d+.2,x,f+1.62,.32,.43,Math.PI)
