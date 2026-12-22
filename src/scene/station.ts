@@ -957,18 +957,20 @@ export class Station {
     // A single pier stands at the open corner of the stairs, not on the grid.
     const corner=finish?.posts==='foot'&&!isle
     const line=corner?this.stairAxis+this.stairWidth/2+finish.radius*.8+.05:column
+    // Round columns go on in the same row past the stairs.
+    const beyond=corner?this.form?.after??0:0,drum=corner?this.form?.drum??0:0,after=(i:number)=>i>=count&&i<count+beyond
     const halls=[hallAt(this.form,st.d,this.wall,1,this.c.dir),hallAt(this.form,st.d,this.farWall,-1,this.c.dir)]
     for(let i=0;i<count*2+1;i++){
       const grid=start+i*6.2
       const single=corner&&grid>stairs-5.6&&grid<=stairs+.6
-      const d=single?stairs+.1:grid
+      const d=single?stairs+.1-drum:grid
       const nearStair=d>stairs-1.5&&d<stairs+10.4
       const far=row?column:this.isle?behind+e+2.5:s<0?gap-line:gap-e-2.5
       const towardYeoksam=(count-i)*this.c.dir
       // The passage behind the doors stays open where no stairs land.
       const beside=d>stairs-11&&d<stairs+20
       const posts=!finish||finish.posts==='all'||finish.posts==='stairs'&&beside||
-        finish.posts==='foot'&&grid>stairs-5.6&&grid<=stairs+.6
+        finish.posts==='foot'&&(single||after(i))
       if(ad&&towardYeoksam>=4&&towardYeoksam<=11){
         for(const x of [column,far]){
           const q=pillarX(x)
@@ -998,7 +1000,7 @@ export class Station {
         const detail=this.details[x>this.platformAxis?1:0]
         // Square white posts stand around the stairs to the other line.
         const byDown=!!down&&d>down.from-1&&d<down.to+1
-        const round=!byDown&&(detail.round??defaultRound)
+        const round=beyond>0&&after(i)||drum>0||!byDown&&(detail.round??defaultRound)
         const radius=plastic?.octagon?stoneRadius:detail.forest?.432:tochomae?.39:finish?finish.radius*(round?1:.8):.274+(theme===3?.07:0)
         const paint=st.stop.code==='E23'?0x2c2b30:this.luxury?0xc1bab1:this.historic?0x963d2b:tiles
         const delta=x===line?-s:s
@@ -1019,7 +1021,7 @@ export class Station {
         const shaft=this.form?.ceiling==='flat'&&/^K[34]$/.test(this.c.line.code)?Math.min(height,this.form.height+.06):height
         const byExit=Math.abs(d-st.d)<.01?detail.exitPostColor:undefined
         const clad=finish&&!detail.forest?finish.clad:undefined
-        const skin=byDown?0xe9e7e1:byExit??detail.postColor??this.survey.postColor??paint
+        const skin=byDown?0xe9e7e1:byExit??(beyond>0&&after(i)?this.form?.afterColor:undefined)??detail.postColor??this.survey.postColor??paint
         const stone=!byDown&&plastic?.octagon
         if(stone)stoneColumn(b,d,x,f,f+(this.form?.height??3.3),detail.postColor??this.survey.postColor??paint)
         else if(clad==='tile'||clad==='small'&&!round)b.place(tileShaft(radius,shaft,round),round?'post-tile':'post-tile-flat',d,x,f+shaft/2,radius*2,shaft,radius*2,/^K[56]/.test(this.c.line.code)?new T.Color(skin).multiplyScalar(postLight):skin)

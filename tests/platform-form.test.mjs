@@ -409,3 +409,17 @@ test('no lamp is mirrored over stairs that lead down through the floor',()=>{
   assert.ok(streaks.some(q=>q.a>=30)&&streaks.some(q=>q.z<=20))
   for(const {a,z,xs} of streaks)if(Math.min(...xs)<pit.x+pit.half&&Math.max(...xs)>pit.x-pit.half)assert.ok(z<=pit.from||a>=pit.to,a+' '+z)
 })
+
+test('Jangji has a barrel over the bay before the stairs and round columns behind them',()=>{
+  const form=platformForm('K8','819'),sweeps=[],lamps=[]
+  const b=new Proxy({kit:{has:()=>true},course:{line:{}},coord:()=>({}),sweep:(_k,a,z,points)=>sweeps.push({a,z,points}),pole:(k,d,x,y)=>{if(k==='lamp')lamps.push([d,x,y])}},{get:(t,k)=>t[k]??(()=>{})})
+  formCeiling(b,form,{a:-60,z:60,f:1.13,y:6.05,d:0,wall:-7.45,farWall:11.3,gap:3.86,side:-1,single:false,ceiling:0xffffff,walls:[0xffffff,0xffffff],glow:1,
+    aprons:[{left:-7.45,right:-1.65,fence:-1.65},{left:5.5,right:11.3,fence:5.5}],stairs:[-9.5,-6.16,2.58]})
+  const flat=1.13+form.height,high=sweeps.filter(s=>Math.max(...s.points.map(p=>p[1]))>flat+.5&&s.points.length>8)
+  assert.equal(high.length,1)
+  assert.ok(Math.abs(high[0].z+9.8)<.01&&high[0].z-high[0].a===form.barrel)
+  assert.ok(lamps.length>=10&&lamps.every(([d,x,y])=>d<-9.8&&x<-4.8&&y>flat))
+  // The flat panels leave the bay open.
+  for(const {a,z,points} of sweeps)if(a<-12&&z>-12&&z-a>1&&points.every(p=>Math.abs(p[1]-flat)<.01))
+    assert.ok(Math.max(...points.map(p=>p[0]))<=-7.3||Math.min(...points.map(p=>p[0]))>=-4.88)
+})
