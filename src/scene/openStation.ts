@@ -309,10 +309,11 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   const gyeongui=/^K[ci]/.test(b.course.line.code)
   const green=b.course.line.code.startsWith('K2')
   const common=stationSurvey(b.course.line.code,st.stop.code)
-  // At 2^16 m the float32 vertex grid is 7.8125 mm. The normal 4–6 mm
-  // gap can put a decal behind its board at Cheonan or Namchuncheon.
+  // From 2^15 m the float32 vertex grid is 3.9 mm, and 7.8 mm from 2^16 m.
+  // The normal 4–6 mm gap can then put a decal behind its board, as at
+  // Asin, Yongmun, Cheonan or Namchuncheon.
   const origin=b.frame(st.d)
-  const extra=Math.max(Math.abs(origin.x),Math.abs(origin.z))>=65536?.015:0
+  const extra=Math.max(Math.abs(origin.x),Math.abs(origin.z))>=32768?.015:0
   const fascia=common.fascia??(seobinggo?0x277566:noryangjin?0x4284b4:green?0x337867:suin?0xa8adb1:gyeonggang?0xc7cdce:gyeongui?0xadb5b9:labels.korail?0x2e5986:0x546780)
   const gapOuter=gapAt(b.course,st.d),outside=Math.min(0,sidingAt(b.course,st.d))
   const lo=Math.min(...aprons.map(p=>p.left),outside-2.36),hi=Math.max(...aprons.map(p=>p.right),gapOuter-outside+2.36)
