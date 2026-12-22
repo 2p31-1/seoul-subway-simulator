@@ -1,3 +1,4 @@
+import {secondPhase} from './platform-finish.ts'
 import {geumjeongSigns} from './geumjeong-signs.ts'
 import {StationBoard} from './board.ts'
 import {stopDisplay,stopGuideState,stopPlate} from './stop-guide.ts'
@@ -323,17 +324,19 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
   }):undefined
   const map=make('map',2048,512,(p,w,h)=>{
     if(line.code==='Ke')return airportDiagram(p,line.stops,code)
+    // Second-phase boards are plain white enamel without a dark header.
+    const plain=korean&&secondPhase(line.code,code),head=plain?ink:'#fff'
     p.fillStyle='#eef1ed';p.fillRect(0,0,w,h)
-    p.fillStyle=dark;p.fillRect(0,0,w,88)
+    if(!plain){p.fillStyle=dark;p.fillRect(0,0,w,88)}
     disc(p,line,63,44,36,line.code)
-    text(p,route.name,116,42,43,'#fff',430,'left')
+    text(p,route.name,116,42,43,head,430,'left')
     if(korean){
       p.fillStyle='#c04834';p.beginPath();p.roundRect(534,21,119,47,6);p.fill()
       text(p,'현재역',594,45,29,white,97)
-      text(p,st.stop.name,674,45,38,white,194,'left')
+      text(p,st.stop.name,674,45,38,plain?ink:white,194,'left')
     }else drawOperator(p,line.code,w/2-146,44,34)
-    text(p,agency.ko,w/2+34,42,35,'#f4f7f5',284,'center',700)
-    text(p,route.en,w-39,46,33,'#fff',552,'right',600,true)
+    text(p,agency.ko,w/2+34,42,35,plain?ink:'#f4f7f5',284,'center',700)
+    text(p,route.en,w-39,46,33,head,552,'right',600,true)
     const order=c.doorSide(st)===1?[...c.stations].reverse():c.stations
     const delta=(w-125)/Math.max(1,order.length-1)
     // Preserve station codes such as D07 and S01. They are not Tokyo
