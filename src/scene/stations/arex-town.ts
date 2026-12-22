@@ -5,15 +5,19 @@ import {round,type Block,type P,type Pen} from './town-parts.ts'
 // glazed drum at the east end (photos 42449 and 42455). Height and storeys
 // are counted from the photographs. The sign on the roof is left out.
 const plan:P[]=[[-27164.5,-295.9],[-27163.3,-267.7],[-27146.2,-268.4],[-27146.4,-273.9],[-27098.9,-275.9],[-27095,-281.2],[-27096.3,-292.6],[-27095,-298.9]]
-const teal=0x54807f,panel=0xd5d9d9,ink=0x27343a
+const teal=0x54807f,panel=0xd5d9d9,ink=0x27343a,bar=0x2c4244
 function offices(d:Pen,plan:P[]){
   d.prism(plan,-3,33,panel)
   const west:P=[-27164.5,-295.9],east:P=[-27095,-298.9],storey=3.9
   // The pane runs from east to west, so that it faces north.
+  const on=(u:number):P=>[east[0]+(west[0]-east[0])*u,east[1]+(west[1]-east[1])*u]
   const face=(from:number,to:number,low:number,high:number,color:number,seed:number)=>d.pane(east,west,from,to,low,high,color,seed)
   for(let f=0;f<8;f++){
     const y=1.2+f*storey
-    for(let i=0;i<10;i++)face(.16+i*.052,.16+(i+1)*.052-.004,y+.25,y+storey-.2,teal,i*9+f)
+    // Narrow lights in thin dark bars, three to a storey, the lowest opaque.
+    d.wall(on(.158),on(.68),y,y+storey,bar,.06)
+    for(let i=0;i<20;i++)for(const [low,high,color] of [[.06,.95,0x466d6d],[1.03,2.4,teal],[2.48,3.84,teal]])
+      face(.16+i*.026,.16+(i+1)*.026-.0024,y+low,y+high,color,i*9+f)
     for(let i=0;i<3;i++)if(f)face(.74+i*.085,.74+i*.085+.06,y+1.3,y+2.7,ink,i*7+f)
     face(.02,.1,y+.5,y+storey-.5,0x4c5a5f,f)
     // Smaller openings on the car park side and both ends.

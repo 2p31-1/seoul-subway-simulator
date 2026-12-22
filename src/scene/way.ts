@@ -16,7 +16,7 @@ import {yongsanNorthAxes,yongsanNorthYard} from './yongsan-north-yard.ts'
 import {uiBore,uiMouth,uiMouths,uiSpacing} from './stations/ui-tunnel.ts'
 import {seoulTunnel,lineNineShield,earlyBores,boreAt,boreSpacing,borePortal,saetgangCuts,saetgangPortal,sharedArch,sillimCuts,sillimPortal} from './seoul-tunnel.ts'
 import {boreEnds,boreForm,ringWall,slabTrack as blockSlab} from './bores.ts'
-import {goldlineCuts,goldlinePortal,goldlineSlab,goldlineSplits,goldlineTunnel} from './goldline-tunnel.ts'
+import {goldlineCuts,goldlinePortal,goldlinePower,goldlineSlab,goldlineSplits,goldlineTunnel} from './goldline-tunnel.ts'
 import {yeongdeungpoYard} from './yeongdeungpo.ts'
 import {guroYard,guroLayout,guroLimits} from './guro-yard.ts'
 import {guroJunction,guroBounds} from './guro-junction.ts'
@@ -418,7 +418,7 @@ export function rails(b:Batch,a:number,z:number,second:boolean,siding=0,axis?:(d
       powerRail(b,p,q,inside&&m.layout==='side'?-outer*1.15:outer*1.5,x0)
     }
   }else{
-    const side=m.side>0?-1:1
+    const side=goldlineSlab(c)&&!siding?goldlinePower(c,(a+z)/2,!!second):m.side>0?-1:1
     const x=1.15*side
     b.sweep('rubber',a,z,[[x-.085,.064],[x-.087,.177],[x+.085,.177],[x+.085,.064]],0x77654e,1,2,x0)
     b.sweep('steel',a,z,[[x-.055,.085],[x-.055,.117],[x+.055,.117],[x+.055,.085]],0x847661,1,2,x0)
