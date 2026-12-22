@@ -1,6 +1,7 @@
 import {PI,tint} from '../geometry.ts'
 import {along,crossBoard,ends,type Point,type Shed} from './arex-parts.ts'
 import {bar,mass,type Spot} from './arex-hall-parts.ts'
+import {terminalDome} from './maglev-dome.ts'
 
 // Terminal 1 stop (101), inside the transportation centre. White lined
 // platforms with a level concourse, and a green-tinted glass vault on
@@ -11,6 +12,7 @@ export function maglevTerminal(s:Shed){
   const {b,st,aprons,labels,a,z,f,gap}=s,c=gap/2
   const lo=Math.min(...aprons.map(p=>p.left)),hi=Math.max(...aprons.map(p=>p.right))
   ends(s)
+  terminalDome(s)
   b.sweep('cement',a,z,[[lo,-1.36],[lo,-.42],[hi,-.42],[hi,-1.36]],0x8b8c88,2.2)
   // The vault stands on the door heads beside the platforms.
   const vault=(half:number,foot:number,rise:number,n:number):Point[]=>Array.from({length:n+1},(_,i)=>{

@@ -48,8 +48,9 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
       for(const d of pitches(2.4)){
         b.box('base',d,face,f+1.63,.012,3.21,.012,0x696967)
       }
-      // Grey granite dado of the first phase, below the pale panels.
-      if(first)b.sweep('paint',a,z,[[x+s*.012,f+.13],[x+s*.012,f+.54]],tint(0x8b8e90,lift))
+      // Pale granite dado of the first phase, below the panels
+      // and hardly darker than them. Photos 35222, 35226 and 27314.
+      if(first)b.sweep('paint',a,z,[[x+s*.012,f+.13],[x+s*.012,f+.54]],tint(0xb1b3b3,lift))
       b.sweep('granite',a,z,[[x+s*.024,f],[x+s*.024,f+.13]],0x515454)
       b.sweep('strip',a,z,[[x+s*.07,roof-.25],[x+s*.07,roof-.2]],0xf5fffd)
     }else{
@@ -135,17 +136,20 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
 
   // Grey steel box under a pale timber lid in the first phase. Later stops
   // have an open steel frame with a slatted seat. Photos 35229 and 35197.
+  // The timber differs by station: 35220, 35214, 35202 and 35199.
+  const timber=({908:0x9a5230,912:0x6b4430,924:0x7d4a2c,927:0x8a5a34,928:0xc08a4a} as Record<number,number>)[code]??(first?0xc99a56:0x7d5638)
   const seat=(d:number,x:number)=>{
     if(first){
-      b.box('steel',d,x,f+.2,.42,.4,1.74,0x8f9294)
-      b.box('paint',d,x,f+.425,.46,.05,1.8,0xc99a56)
+      b.box('steel',d,x,f+.2,.42,.4,1.74,code===924?0xc9ccd0:0x8f9294)
+      b.box('paint',d,x,f+.425,.46,.05,1.8,timber)
     }else{
       for(const o of [-1,1]){
         for(const q of [-.2,.2])b.box('steel',d+o*.86,x+q,f+.3,.045,.6,.05,0x9da2a5)
         b.box('steel',d+o*.86,x,f+.61,.445,.04,.06,0x9da2a5)
       }
       for(const q of [-.2,.2])b.box('steel',d,x+q,f+.37,.03,.06,1.7,0x9da2a5)
-      for(let i=-2;i<=2;i++)b.box('paint',d,x+i*.082,f+.425,.07,.04,1.68,0x7d5638)
+      for(let i=-2;i<=2;i++)b.box('paint',d,x+i*.082,f+.425,.07,.04,1.68,timber)
+      if(code===927||code===928)for(const o of [-1,1])b.box('steel',d+o*.3,x,f+.5,.4,.05,.05,0xb9bdc0)
     }
     b.face('shadow',d,x,f+.028,1.1,2.6,0,0xffffff,-HALF)
   }
@@ -317,6 +321,9 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
           b.pole('granite',d,x,f+.064,.98,.128,base)
           b.pole('paint',d,x,f+.143,1.02,.03,0x9d9c97)
         }
+        // Dark stone set flush in the floor around the columns of 935 and 937.
+        if(code===935)b.box('paint',d,x,f+.006,1.75,.012,1.95,0x5c5d5b)
+        if(code===937)b.pole('paint',d,x,f+.006,1.02,.012,0x5c5d5b)
         if(code===905&&t%24===0){
           b.pole('red',d+.63,x,f+.288,.115,.5,0xc22326)
           b.pole('steel',d+.63,x,f+.58,.035,.09,0x59595c)
@@ -375,7 +382,7 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
               for(const k of [-1,1])b.box('steel',q,x+k*.21,f+.28,.043,.56,.034,0xc5c7c6)
             }
           }
-        }else if(code===906||code===910||code===911){
+        }else if(code===910||code===911){
           const x=at(width-.36)
           b.box('steel',d,x,f+.22,.58,.44,3.45,0x97989a)
           b.box('base',d,x,f+.452,.59,.032,3.47,0xb6b5b3)

@@ -17,9 +17,10 @@ export function gyeyangRoof(s:Shed){
   }),mid:Point=[c,-6]
   const open=(i:number)=>{
     const u=Math.abs((points[i][0]+points[i+1][0])/2-c),edge=st.edge+gap/2
-    return u>edge-1.3&&u<edge+1
+    // One narrow row of skylights along either platform edge (photo 24696).
+    return Math.abs(u-edge-.4)<r/n
   }
-  shell(b,a,z,points,i=>open(i)?{light:true,outer:0,inner:0}:{outer:0xbfc3c4,inner:0xb9bbb1},mid)
+  shell(b,a,z,points,i=>open(i)?{light:true,outer:0,inner:0}:{outer:0xbfc3c4,inner:0x9b9e92},mid)
   for(let i=0;i<n;i++)if(open(i))skylight(b,a,z,points[i],points[i+1],Math.round((z-a)/4.3))
   for(let i=1;i<n;i++){
     const [x,y]=points[i]

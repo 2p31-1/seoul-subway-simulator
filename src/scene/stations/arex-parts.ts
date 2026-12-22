@@ -8,10 +8,6 @@ import type {signs} from '../signs.ts'
 export type Labels=ReturnType<typeof signs>
 export type Shed={b:Batch;st:Platform;aprons:Apron[];labels:Labels;a:number;z:number;f:number;gap:number;anchor?:number}
 
-// The granite texture is dark brown. These cancel its tint and give the
-// pale grey stone seen at all five stations.
-export const paleGranite={color:0xd8e4f3,light:2.9}
-
 // Lateral offsets of the station models are given for the airport-bound
 // course. The return course sees the same buildings from the other end.
 export const along=(s:Shed,t:number)=>s.st.d+t*s.b.course.dir
@@ -83,6 +79,12 @@ export function paving(s:Shed,bands:number,color=0x5b5d5e){
       if(fence===side)continue
       const x=(side<0?left:right)-side*.72
       for(const d of doors)b.sweep('bumps',d-.6,d+.6,[[x-.3,f+.014],[x+.3,f+.014]],0xffffff,.3,2)
+    }
+    // Unseo has a guide strip along the doors (photos 412 and 46909).
+    if(st.stop.code==='A08')for(const side of [-1,1]){
+      if(fence===side)continue
+      const x=(side<0?left:right)-side*1.95
+      b.sweep('ribs',a,z,[[x-.15,f+.012],[x+.15,f+.012]],0xffffff,.3)
     }
     if(!bands)continue
     const inset=.95,w=right-left-2*inset
