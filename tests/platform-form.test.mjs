@@ -184,3 +184,19 @@ test('stairs of Lines 7 and 8 are open to the platform, with escalators at three
     for(const q of belt)for(const t of treads)assert.ok(Math.abs(q.x-t.x)>(q.w+t.w)/2)
   }
 })
+
+test('open metal ceilings stay above the walkway and leave the stairs open',()=>{
+  for(const {route,ids,grille} of rows)if(grille)for(const id of ids)for(const dir of [1,-1]){
+    const {m,sweeps}=ceiling(route,id,dir),panels=sweeps.filter(s=>s.key.startsWith('panel-')),tag=id+' '+dir
+    assert.ok(panels.length>=2,tag+' '+panels.length)
+    const x=m.side>0?m.gap/2:m.wall+1.26
+    for(const {a,z,points} of panels){
+      for(const [q,h] of points){
+        assert.ok(h>m.floor+2.95,tag+' headroom')
+        assert.ok(Math.min(Math.abs(q),Math.abs(q-m.gap))>2.3,tag+' track '+q)
+      }
+      const [u,v]=points.map(p=>p[0])
+      if(a<-1&&z>-8)assert.ok(v<x-1||u>x+1,tag+' stairs '+a+' '+z)
+    }
+  }
+})

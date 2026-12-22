@@ -5,6 +5,7 @@ import {departure} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
 import {Station} from '../src/scene/station.ts'
 import {gapAt,sideRoads,sidingAt} from '../src/scene/way.ts'
+import {platformExits} from '../src/scene/platform-access.ts'
 
 const courses=new Map()
 function course(route,dir){
@@ -52,5 +53,38 @@ test('Gangdong and Saejeol pair an island with a platform against the wall',()=>
     assert.equal(roads.length,3)
     for(const {left,right} of m.aprons)for(const x of roads)
       assert.ok(x<left-st.edge+.02||x>right+st.edge-.02,label)
+  }
+})
+
+test('Sinnae ends Line 6 with one road and one platform inside a hall',()=>{
+  for(const dir of [1,-1]){
+    const {c,st,m}=build('K6','648',dir),v=-dir
+    assert.equal(st.layout,'stacked');assert.equal(st.platform,'1');assert.equal(st.side,-dir)
+    for(const t of [-85,0,85,110])assert.ok(gapAt(c,st.d+t*v)===0)
+    near(gapAt(c,st.d+250*v),3.86);near(gapAt(c,st.d+900*v),3.86)
+    assert.equal(m.aprons.length,1)
+    const [p]=m.aprons
+    near(p.right-p.left,4.4);assert.equal(Math.sign(p.left+p.right),st.side)
+    // Wall, piers and seats stay clear of the doors and of the train.
+    const parts=[];m.batch.box=(key,d,x,y,w,h)=>{parts.push({key,d,x,y,w,h})}
+    m.batch.face=()=>{};m.batch.sweep=()=>{};m.batch.pole=()=>{}
+    m.canopy()
+    assert.ok(parts.length>200)
+    for(const q of parts){
+      const x=q.x*st.side
+      if(q.y+q.h/2<m.floor+.2||q.y-q.h/2>m.floor+2.6||Math.abs(q.d-st.d)>84.8)continue
+      assert.ok(x-q.w/2>st.edge+1.5,q.key+' '+x)
+    }
+  }
+})
+
+test('riders at Sinnae leave on the level through the wide end of the hall',()=>{
+  for(const dir of [1,-1]){
+    const c=course('K6',dir),st=c.stations.find(p=>p.stop.code==='648')
+    const {m}=build('K6','648',dir)
+    m.canopy();m.batch.registerExits(st,m.gap,m.aprons)
+    const paths=platformExits(c,st)
+    assert.equal(paths.length,1)
+    assert.ok(Math.abs(paths[0].endX)>st.edge+st.width+3&&paths[0].y===paths[0].endY)
   }
 })

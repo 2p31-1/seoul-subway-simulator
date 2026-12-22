@@ -1131,6 +1131,15 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
       if(next)horizontal(p,384+side*346,50,side,38,ink)
       return
     }
+    // Sinnae prints its own name alone, in white on the dark door head.
+    if(line.code==='K6'&&s.code==='648'){
+      p.fillStyle='#4b504c';p.fillRect(0,0,768,128)
+      badge(p,232,64,34,s.code,color)
+      label(p,s.name,346,64,66,150,white)
+      label(p,s.en,508,44,34,150,white,500)
+      label(p,stationReading(s),508,88,27,150,white,500)
+      return
+    }
     if(line.code==='Kl'){
       // Grey names either side of the station on the charcoal fascia, with a
       // small arrival screen (Samyang Sageori and Bukhansan Ui photographs).

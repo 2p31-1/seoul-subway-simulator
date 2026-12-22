@@ -408,7 +408,8 @@ const cream:DoorFinish={head:0xe6e2d9,frame:0xe6e2d9,glass:0x7da7a5}
 const tinted:DoorFinish={...pale,rim:0x6f9c9a}
 const slate:DoorFinish={...grey,rim:0x6f9c9a,plain:true}
 /** Full-height screens differ by installer. Lines 3 and 4 have black
- * frames, 5 and 7 pale ones, 6 and 8 a grey head with the names in white. */
+ * frames, 5 and 7 pale ones, 6 and 8 a grey head with the names in white. Sinnae opened in 2019 with
+ * dark frames and a dark head. */
 export function doorFinish(route:string,id:string):DoorFinish|undefined{
   // White heads on Line 1. Frames are bare metal at Jongno 3-ga (#26214),
   // City Hall (#24852) and Seoul (#25566), dark at the other stops.
@@ -428,6 +429,7 @@ export function doorFinish(route:string,id:string):DoorFinish|undefined{
   if(route==='K8'&&id==='821')return cream
   if(route==='K8'&&Number(id)>=810)return slate
   if(route==='K8')return taupe
+  if(route==='K6'&&id==='648')return {head:0x747a75,frame:0x45484a,glass:0x8b9698}
   if(route==='K6')return pale
   if(/^K2/.test(route))return {...pale,frame:0x8e9295,glass:0x8b9da0}
 }
