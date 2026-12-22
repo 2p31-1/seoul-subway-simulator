@@ -18,7 +18,7 @@ export const rows:NoiseRow[]=[
   // -9OR7YaHIpM 63–78 s
   ['K3','삼송','지축',0.559,0.727,0,'lowSand'],
   // -9OR7YaHIpM 81–93 s
-  ['K3','삼송','지축',0.727,0.871,1,'lowSand'],
+  ['K3','삼송','지축',0.727,0.871,0,'lowSand'],
   // D0nF5q4J4-s 132–159 s
   ['Kb','검단오류','왕길',0.57,0.946,-1,'skyGlass'],
   // D0nF5q4J4-s 249–252 s

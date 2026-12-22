@@ -207,5 +207,51 @@ export function octagonBench(b:Batch,d:number,x:number,f:number){
 /** Stations of lines 3 and 4 whose benches are plain timber slabs without a
  * back, by colour. Read from the platform photographs. */
 export const slabSeats:Readonly<Record<string,number>>={
-  'K3/311':0xc08a4c,'K3/315':0x8a4a34,'K3/343':0x9a7a4e,'K4/415':0x9a7446,'K3/316':0x8d4630,'K3/317':0xc08a4c,'K4/406':0xa8794f,'K4/409':0x7d4a34,'K4/437':0xb98a55,'K4/438':0xb87f45,'K4/441':0xb98a55,'K4/453':0xb9552f,'K4/456':0x9a5a3a
+  'K3/309':0xa86a3a,'K3/310':0xb0703c,'K3/311':0xc08a4c,'K3/312':0xb0703c,'K3/313':0xb0703c,'K3/318':0xb0703c,'K3/329':0xb07a45,'K3/344':0xa8743f,'K3/349':0x6a4632,'K4/405':0xa8794f,'K4/408':0xb08a5c,'K4/420':0xb98a50,'K4/422':0xb0622f,'K4/433':0x8a4f30,'K4/439':0xb9673a,
+  'K3/315':0x8a4a34,'K3/343':0x9a7a4e,'K4/415':0x9a7446,'K3/316':0x8d4630,'K3/317':0xc08a4c,'K4/406':0xa8794f,'K4/409':0x7d4a34,'K4/437':0xb98a55,'K4/438':0xb87f45,'K4/441':0xb98a55,'K4/453':0xb9552f,'K3/314':0x5b3d2e,'K4/423':0x7a4f30,'K4/447':0xb98a52,'K4/410':0xc0853f,'K4/416':0x6a4634,'K4/421':0xc3c7c9,'K4/449':0x7c4430,'K4/456':0x9a5a3a
+}
+
+/** Wall benches that are neither moulded seats nor timber: white slabs between
+ * bent steel arms beside white stone blocks, and a long black granite settle. */
+const wallSeats:Readonly<Record<string,'arms'|'granite'>>={'K4/413':'arms','K4/414':'granite'}
+/** Moulded seats on a low ledge at the windows of the raised platforms. */
+const windowSeats:Readonly<Record<string,readonly number[]>>={
+  'K4/411':[0x2f8a55,0xb63a34,0x2f8a55,0xb63a34,0x2c62a8,0x2c62a8],'K4/412':[0x2f9a55,0x2f9a55,0xc0342f,0xc0342f,0xe3b521,0xe3b521]
+}
+export const windowSeat=(station:string)=>station in windowSeats
+/** `s` points from the seat to the wall behind it. */
+export function wallSeat(b:Batch,station:string,d:number,x:number,s:number,f:number){
+  const row=windowSeats[station]
+  if(row){
+    b.box('base',d,x,f+.17,.46,.34,row.length*.52+.1,0xc3bfb4)
+    row.forEach((color,i)=>{
+      const at=d+(i-(row.length-1)/2)*.52
+      b.box('steel',at,x,f+.365,.09,.06,.09,0x4c4f52)
+      seat(b,at,x,f+.41,-s*Math.PI/2,color)
+    })
+    b.face('shadow',d,x,f+.03,1.2,row.length*.52+.7,0,0xffffff,-Math.PI/2)
+    return true
+  }
+  const kind=wallSeats[station]
+  if(!kind)return false
+  if(kind==='granite'){
+    b.box('steel',d,x,f+.21,.5,.42,2.9,0x2b2e30)
+    b.box('steel',d,x+s*.23,f+.66,.05,.5,2.9,0x232628)
+    for(const o of [-1.42,-.71,0,.71,1.42])b.box('steel',d+o,x-s*.02,f+.45,.44,.06,.05,0x1b1d1f)
+  }else{
+    b.box('base',d-1,x,f+.42,.44,.05,1.8,0xe2e2de)
+    for(const o of [-1.9,-1.3,-.7,-.1]){
+      const end=o===-1.9||o===-.1
+      b.box('steel',d+o,x,f+.68,.46,.05,.05,0x6d7274)
+      for(const q of [-.22,.22])b.box('steel',d+o,x+q,f+(end?.34:.55),.05,end?.68:.26,.05,0x6d7274)
+      if(end)b.box('steel',d+o,x,f+.025,.46,.05,.05,0x6d7274)
+    }
+    for(const [o,l] of [[.65,.8],[1.95,1.4]] as const){
+      b.box('base',d+o,x,f+.24,.5,.42,l,0xe6e4df)
+      b.box('rubber',d+o,x,f+.015,.46,.03,l-.06,0x3a3c3d)
+    }
+    b.box('rubber',d+1.15,x,f+.2,.42,.34,.2,0x3a3d3f)
+  }
+  b.face('shadow',d,x,f+.03,1.4,5,0,0xffffff,-Math.PI/2)
+  return true
 }

@@ -215,7 +215,7 @@ test('the stair well is tiled like the platform wall and phase two walls carry n
     b.sweep=(key,a,z,points)=>{if(key.startsWith('wall-')&&z-a<12&&points[0][1]===m.floor&&points.at(-1)[1]===m.y)walls.push(points)}
     m.platform();m.furniture()
     assert.equal(faces.includes(m.labels.map),maps,route)
-    assert.equal(walls.length,tiled?2:0,route)
+    assert.equal(walls.length,tiled?2*m.hall.flights.length:0,route)
   }
 })
 

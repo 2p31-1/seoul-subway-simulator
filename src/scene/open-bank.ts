@@ -16,6 +16,13 @@ export function openBankAt(c:Course,d:number){
   const at=c.before(d),next=c.stations[at.index+1]??at
   return [at,next].every(({stop})=>+stop.code>=range[0]&&+stop.code<=range[1])
 }
+/** The bank across the fields between Daegok and Hwajeong has no lineside
+ * fence. Cab view yHWBW80aEOk 207 s and 234 s. */
+export function unfencedAt(c:Course,d:number){
+  if(c.line.code!=='K3')return false
+  const at=c.before(d),next=c.stations[at.index+1]??at
+  return [at,next].map(st=>st.stop.code).sort().join()==='314,315'
+}
 /**
  * Retaining wall and coping of a cutting on such a section. The concrete
  * texture is dark brown. A linear tint above 1 brings the walls to the pale

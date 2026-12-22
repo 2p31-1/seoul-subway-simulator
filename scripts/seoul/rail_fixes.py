@@ -31,6 +31,9 @@ def tidy(routes):
     # A turnout diverges at a few degrees. Ease between the two roads.
     for _,legs in routes['K1S']['limited'][:1]:
         for leg in legs:replace(leg,[1744.4,32894.8],[1756.3,32905.8],[])
+    # The map carries the name of the line on this stop.
+    for stop in routes['K4']['stops']:
+        if stop[1]=='정부과천청사':stop[2]='Government Complex Gwacheon'
     return routes
 
 if __name__=='__main__':
