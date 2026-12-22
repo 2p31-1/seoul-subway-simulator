@@ -374,13 +374,68 @@ fn wings(code: &str) -> Option<(u32, u32, Option<&'static str>)> {
         _ => return None,
     })
 }
+/// Lines 7 and 8 keep the same strip along the wall. Every stop listed here
+/// was checked in a photograph (docs/seoul-elevated-platforms.md). Wings on
+/// the outer wall of an island platform sweep back on both edges.
+struct WallWing {
+    hue: u32,
+    strip: u32,
+    /// Large enamelled panels. Joints of square and upright tiles are
+    /// already in the wall finish.
+    panels: Option<(f64, f64, u32)>,
+    old: bool,
+    swept: bool,
+}
+/// 709 stands in the open and draws its own strip on the tiled bay.
+pub const JANGAM_STRIP: u32 = 0x4f7a35;
+fn wall_wing(code: &str) -> Option<WallWing> {
+    const OLIVE: u32 = JANGAM_STRIP;
+    const LATE: u32 = 0x707a35;
+    const ROSE: u32 = 0xc64573;
+    let wing = |hue: u32, old: bool| WallWing { hue, strip: hue, panels: None, old, swept: false };
+    let slab = |hue: u32, shade: u32| WallWing { panels: Some((1.2, 4., shade)), ..wing(hue, hue == OLIVE) };
+    let island = |shade: u32| WallWing { swept: true, ..slab(OLIVE, shade) };
+    let mut found = match code.parse::<u32>().ok()? {
+        709 => WallWing { swept: true, ..wing(OLIVE, true) },
+        712 => island(0x67a84c),
+        713 => island(0x6fa3a8),
+        714 => island(0xcfc5c1),
+        715 => island(0xcfc9c9),
+        729 => island(0xcac7c2),
+        742 => island(0xa3c2a6),
+        750 => island(0xc6c5c2),
+        716..=719 | 724..=726 | 730 | 733 | 734 | 736..=739 | 741 | 743 | 745 | 747 | 749 => wing(OLIVE, true),
+        720..=723 | 727 | 731 | 735 => wing(LATE, false),
+        732 => WallWing { panels: Some((0.6, 3., 0xe6e6e2)), ..wing(LATE, false) },
+        740 => slab(OLIVE, 0xe4e2dd),
+        744 => slab(OLIVE, 0xe5c9bb),
+        748 => WallWing { swept: true, ..wing(LATE, true) },
+        812 | 813 | 816 | 818 | 819 | 823..=827 => wing(ROSE, false),
+        814 => slab(ROSE, 0xe2e0da),
+        815 => slab(ROSE, 0xe0ddd6),
+        817 => slab(ROSE, 0xb9b2a8),
+        _ => return None,
+    };
+    // Transfer line colour above the green strip.
+    match code {
+        "717" => found.strip = 0xd98a4a,
+        "725" => found.strip = 0x8f78b4,
+        "727" | "814" => found.strip = 0x3aa277,
+        "734" => found.strip = 0xe6814c,
+        "736" => found.strip = 0x6fb9d8,
+        "744" => found.strip = 0x2f9e74,
+        _ => {}
+    }
+    Some(found)
+}
 // Every stop opened with the second phase carries the same sign. Boards on
 // tiled side walls end square. The tunnel wall opposite an island and the
 // Eungam loop have wings swept back on both edges.
 fn wing(route: &str, st: &Platform) -> Panel {
     let stop = &st.stop;
     let known = wings(&stop.code);
-    let (line, strip, cn) = known.unwrap_or_else(|| {
+    let wall = wall_wing(&stop.code);
+    let (line, strip, cn) = wall.as_ref().map(|w| (w.hue, w.strip, None)).or(known).unwrap_or_else(|| {
         let tone = match &route[..2] {
             "K5" => 0x4e4585,
             "K6" => 0xb06f2c,
@@ -389,8 +444,10 @@ fn wing(route: &str, st: &Platform) -> Panel {
         };
         (tone, tone, None)
     });
-    let old = stop.code == "614" || stop.code == "618";
-    let swept = if known.is_some() {
+    let old = wall.as_ref().map_or(stop.code == "614" || stop.code == "618", |w| w.old);
+    let swept = if let Some(wall) = &wall {
+        wall.swept
+    } else if known.is_some() {
         stop.code == "614"
     } else {
         st.layout.as_deref() == Some("island") || ["611", "613", "614", "615", "618"].contains(&&*stop.code)
@@ -403,7 +460,9 @@ fn wing(route: &str, st: &Platform) -> Panel {
     } else if strip != line {
         bands.push((2.86, 0.138, strip));
     }
-    let panels = if known.is_none() || stop.code == "523" || stop.code == "810" {
+    let panels = if let Some(wall) = &wall {
+        wall.panels
+    } else if known.is_none() || stop.code == "523" || stop.code == "810" {
         None
     } else if stop.code == "526" {
         Some((0.55, 6., 0xe4dfd8))
@@ -667,6 +726,9 @@ pub fn station_plaque(line: &Line, st: &Platform) -> Option<Panel> {
     if line.code == "K7" && st.stop.code == "710" {
         return Some(Panel::new(1.34, 1.12, 960., 800., dobongsan));
     }
+    if line.code == "K7" && st.stop.code == "709" {
+        return Some(wing(&line.code, st));
+    }
     if st.outside {
         let stop = st.stop.clone();
         if ["K2", "K2S"].contains(&&*line.code) {
@@ -677,7 +739,7 @@ pub fn station_plaque(line: &Line, st: &Platform) -> Option<Panel> {
             ..Panel::new(1.74, 0.98, 1044., 588., move |p, side, prev, next| incheon_orange(p, &stop, side, prev, next))
         });
     }
-    if among(&line.code, "5678") && (wings(&st.stop.code).is_some() || second_phase(&line.code, &st.stop.code)) {
+    if among(&line.code, "5678") && (wings(&st.stop.code).is_some() || wall_wing(&st.stop.code).is_some() || second_phase(&line.code, &st.stop.code)) {
         return Some(wing(&line.code, st));
     }
     if line.code == "K2" && ["208", "216", "221"].contains(&&*st.stop.code) {

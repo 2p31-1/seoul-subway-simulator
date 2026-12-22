@@ -1,18 +1,9 @@
 import type {Platform} from '../../course.ts'
 import type {Batch} from '../geometry.ts'
 import type {signs} from '../signs.ts'
+import {tiles} from './tiles.ts'
 
 type Labels=ReturnType<typeof signs>
-
-/** OSM outline of the gabled building at exit 1, drawn below instead. */
-export const jangamFootprint=(x:number,z:number)=>x===6680&&z===-14887
-
-/** Quarter-metre tile joints over a flat wall, two triangles each. */
-export function tiles(b:Batch,at:(u:number,y:number)=>ReturnType<Batch['coord']>,u0:number,u1:number,y0:number,y1:number,size=.25){
-  const strip=(a:number,c:number,d:number,e:number)=>b.quad('base',at(a,c),at(d,c),at(d,e),at(a,e),0x8d716b)
-  for(let i=1;i<(u1-u0)/size;i++)strip(u0+i*size-.005,y0,u0+i*size+.005,y1)
-  for(let i=1;i<(y1-y0)/size;i++)strip(u0,y0+i*size-.005,u1,y0+i*size+.005)
-}
 
 const pink=0xdcc9c6,trim=0x9b7a66,frame=0x2c4642,pane=0x1f4b45,green=0x3f9a83,rail=0xc9cec9,panel=0xa9adb0,pale=0xbfc3c5
 

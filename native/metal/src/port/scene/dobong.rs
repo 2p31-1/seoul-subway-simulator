@@ -5,7 +5,9 @@ use super::catenary::{support, supports};
 use super::geometry::*;
 use super::open_station::Apron;
 use super::signs::Signs;
-use super::stations::jangam_hall::{JANGAM_EXIT, JANGAM_HALL_SPAN, jangam_hall, tiles};
+use super::stations::jangam_hall::{JANGAM_EXIT, JANGAM_HALL_SPAN, jangam_hall};
+use super::station_plaques::JANGAM_STRIP;
+use super::stations::tiles::tiles;
 use crate::course::Platform;
 use crate::js;
 use crate::material::Mat;
@@ -99,8 +101,19 @@ pub fn jangam_station(b: &Batch, st: &Platform, apron: &Apron, labels: &Signs, f
     }
     let near = s * 1.06;
     let outer = back + s * 0.48;
-    b.sweep(Mat::BASE, a, z, &[P(near, 4.78), P(near, 4.93), P(outer, 4.68), P(outer, 4.53)], 0xbdc2be, 1., 3.2);
-    b.sweep(Mat::BASE, a, z, &[P(outer, 4.53), P(near, 4.78)], survey.ceiling.unwrap_or(0xbdc2be), 1., 3.2);
+    // Milky panels on white steel. The purlins and rafters were seen in the
+    // October 2026 photographs; their spacing is estimated.
+    b.sweep(Mat::GLASS, a, z, &[P(near, 4.93), P(outer, 4.68)], 0xe4ebe8, 1., 3.2);
+    b.sweep(Mat::GLASS, a, z, &[P(outer, 4.65), P(near, 4.9)], 0xd3dad7, 1., 3.2);
+    for i in js::range_to(0., 5.) {
+        let x = near + (outer - near) * i / 5.;
+        let y = 4.82 - 0.25 * i / 5.;
+        let purlin = [P(x - 0.035, y - 0.05), P(x - 0.035, y + 0.05), P(x + 0.035, y + 0.05), P(x + 0.035, y - 0.05)];
+        b.sweep(Mat::BASE, a, z, &purlin, 0xe2e2dc, 1., 3.2);
+    }
+    for t in js::upto(1. - st.half, st.half, 2.04) {
+        b.rod(Mat::BASE, b.coord(at(t), near, 4.86), b.coord(at(t), outer, 4.61), 0.03, 0xe2e2dc, 0.05);
+    }
     for x in [near, outer] {
         b.sweep(Mat::PAINT, a, z, &[P(x, 4.55), P(x, 4.91), P(x + 0.06, 4.91)], STEEL, 1., 3.2);
     }
@@ -137,7 +150,8 @@ pub fn jangam_station(b: &Batch, st: &Platform, apron: &Apron, labels: &Signs, f
                 b.box_(Mat::STEEL, d + end * 1.07, back - s * 0.2, f + 0.218, 0.268, 0.436, 0.055, STEEL);
             }
         }
-        b.face(labels.name_for(false), bay, back - s * 0.006, f + 1.84, 4.42, 0.83, -s * js::PI / 2., WHITE, 0.);
+        b.box_(Mat::BASE, bay, back - s * 0.004, f + 2.16, 0.012, 0.338, bay_width, JANGAM_STRIP);
+        b.face(labels.name_for(false), bay, back - s * 0.022, f + 2.05, 4.32, 2.07, -s * js::PI / 2., WHITE, 0.);
     }
     jangam_hall(b, st, back, f, ground, labels);
     supports(a, z, |d, _| support(b, d, &[0.], start, end));

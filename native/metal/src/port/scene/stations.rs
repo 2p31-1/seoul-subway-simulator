@@ -10,4 +10,6 @@ pub mod line2_signs;
 pub mod line2_viaduct;
 pub mod line_plaques;
 pub mod line_sheds;
+pub mod namwirye_hall;
+pub mod tiles;
 pub mod wall_patterns;

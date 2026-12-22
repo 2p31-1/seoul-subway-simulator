@@ -1,26 +1,11 @@
 //! src/scene/stations/jangam-hall.ts
 use crate::course::Platform;
+use super::tiles::tiles;
 use crate::geom::Vector3;
 use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::*;
 use crate::scene::signs::Signs;
-
-/// OSM outline of the gabled building at exit 1, drawn below instead.
-pub fn jangam_footprint(x: f64, z: f64) -> bool {
-    x == 6680. && z == -14887.
-}
-/// Quarter-metre tile joints over a flat wall, two triangles each.
-pub fn tiles(b: &Batch, at: impl Fn(f64, f64) -> Vector3, u0: f64, u1: f64, y0: f64, y1: f64) {
-    let size = 0.25;
-    let strip = |a: f64, c: f64, d: f64, e: f64| b.quad(Mat::BASE, at(a, c), at(d, c), at(d, e), at(a, e), 0x8d716b, 1.);
-    for i in js::range(1., (u1 - u0) / size) {
-        strip(u0 + i * size - 0.005, y0, u0 + i * size + 0.005, y1);
-    }
-    for i in js::range(1., (y1 - y0) / size) {
-        strip(u0, y0 + i * size - 0.005, u1, y0 + i * size + 0.005);
-    }
-}
 
 const PINK: u32 = 0xdcc9c6;
 const TRIM: u32 = 0x9b7a66;
