@@ -1048,7 +1048,7 @@ function trackSpan(b:Batch,a:number,z:number){
     }
     if(!sharedRoute(c,mid)&&(!underground||!tube||inPlatform||boreAt(c,mid))&&!(inPlatform&&st.layout==='stacked'))rails(b,start,end,true)
     for(const road of neighbourRoads(c,start,end))rails(b,road.a,road.z,true,0,road.axis)
-    if(inPlatform&&!underground&&c.line.code.startsWith('K2')&&!metroDeck(c,mid)&&
+    if(inPlatform&&!underground&&/^K[12]/.test(c.line.code)&&!metroDeck(c,mid)&&
       railDecks(c).some(span=>mid>=span.a&&mid<span.z)){
       railViaduct(b,start,end,d=>leftEdge(c,d),d=>rightEdge(c,d),false,st)
     }else if(!inPlatform){
