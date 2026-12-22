@@ -26,6 +26,7 @@ test('platform finishes name real stations once per field',()=>{
       else if(field==='floor')assert.ok(value in repeats,key)
       else if(field==='inlay')assert.match(value,/^#[0-9a-f]{6}$/,key)
       else if(field==='vending')assert.match(value,/^#[0-9a-f]{6}$/,key)
+      else if(field==='hoops')assert.equal(value,true,key)
       else if(field==='ledge')assert.match(value,/^#[0-9a-f]{6}$/)
       else if(field.startsWith('seats'))assert.ok(value.length>4&&value.every(c=>/^#[0-9a-f]{6}$/.test(c)),key)
       else if(field==='row')assert.equal(value,1,key)
