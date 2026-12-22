@@ -28,6 +28,10 @@ const heights:Record<string,number[]>=levels
 const gyeongwonLevel:Record<string,number>={
   K111:18.9,K112:20.8,K113:17.9,K114:16.1,K115:16.6,K116:22.3
 }
+// The U Line passes over Line 1 at Hoeryong, where its platforms span the
+// tracks, and again between Heungseon and Uijeongbu Jungang. Extra height of
+// the viaduct leaves 7.5 m between the rails, an estimate for wires and deck.
+const viaduct:Record<string,number>={U111:5.5,U117:6}
 type XY=[number,number]
 type Label=[code:string,name:string,en:string]
 type Alignment=[number,XY[][]][]
@@ -349,7 +353,7 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
       }
     }
     const gwangmyeong=line.code==='K1G'&&labels[j].code==='P144-1'
-    const altitude=gimpo?ground-(upper?29.9:36.8):ydp?16:rail??river??ground+(gwangmyeong?-13:name==='초월'?-4.8:outside[j]?6.5:line.code[1]==='o'?-45:-17)
+    const altitude=gimpo?ground-(upper?29.9:36.8):ydp?16:rail??river??ground+(gwangmyeong?-13:name==='초월'?-4.8:outside[j]?6.5+(line.code.startsWith('Kj')?viaduct[labels[j].code]??0:0):line.code[1]==='o'?-45:-17)
     profile.push([d,altitude,platformLength?platformLength/2+4:ydp?400:gwangmyeong?300:jungnang?105:line.train.length*line.train.count/2+9])
     if(line.code==='Kc'&&next&&[labels[j].code,next.code].includes('K110')&&[labels[j].code,next.code].includes('K111')){
       // The Baekbin crossing (nodes 4077492290 and 4077486488) sits

@@ -3,6 +3,7 @@ import {smoothstep} from '../lines.ts'
 import type {Course} from '../course.ts'
 import {PI,type Batch,type ProfilePoint} from './geometry.ts'
 import {gapAt,proportions,sidingAt} from './way.ts'
+import {uiTunnel} from './stations/ui-tunnel.ts'
 
 // The same physical pair is numbered in opposite orders on the return run.
 function lineNinePair(c:Course,d:number){
@@ -154,6 +155,7 @@ export function tunnelProfile(shape:TunnelShape,wall:number,roof:number,cy=2.59)
 }
 
 export function seoulTunnel(b:Batch,a:number,z:number,tube:boolean){
+  if(b.course.line.code==='Kl')return uiTunnel(b,a,z,tube)
   const c=b.course,nine=c.line.code.startsWith('K9')
   const singleBox=tube&&c.nearest((a+z)/2).layout==='stacked'
   const shape:TunnelShape=singleBox?'box':tube?'shield':nine&&lineNineArch(c,(a+z)/2)?'arch':'box'

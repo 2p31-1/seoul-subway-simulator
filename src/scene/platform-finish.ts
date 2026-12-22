@@ -164,14 +164,25 @@ export function bucketSeats(b:Batch,d:number,x:number,s:number,f:number,seats:re
   b.face('shadow',d,wall-s*.3,f+.03,1.2,length+.7,0,0xffffff,-HALF)
 }
 
-type DoorFinish={head:number,frame:number,glass:number}
+type DoorFinish={head:number,frame:number,glass:number,
+  /** Height of the coloured strip under the head, where it is broad. */
+  strip?:number
+  /** Warning bar across every pane. */
+  bar?:number}
 const pale:DoorFinish={head:0xf1f2f1,frame:0xc6cac8,glass:0x7da7a5}
 const dark:DoorFinish={head:0xf1f2f1,frame:0x4b4d50,glass:0x8b9698}
+// Ui-Sinseol Line: charcoal head over a lime strip, white frames and a red
+// bar on smoked glass at all thirteen stations.
+const lime:DoorFinish={head:0x4a5156,frame:0xe0e2e1,glass:0x6d787c,strip:.105,bar:0xb23a40}
+// Gyeongui Line below ground: grey head, near-black frames, smoked glass.
+const slate:DoorFinish={head:0x7b8187,frame:0x474b50,glass:0x6a7577}
 const grey:DoorFinish={head:0x8d9397,frame:0x9fb0ae,glass:0x7da7a5}
 /** Full-height screens differ by installer. Lines 3 and 4 have black
  * frames, 5 and 7 pale ones, 6 and 8 a grey head with the names in white. */
 export function doorFinish(route:string,id:string):DoorFinish|undefined{
   if(/^K[34]/.test(route))return dark
+  if(route==='Kl')return lime
+  if(route==='Kc')return slate
   if(/^K[57]/.test(route))return pale
   if(/^K[68]/.test(route))return Number(id)<810?pale:grey
   if(/^K2/.test(route))return {...pale,frame:0x8e9295,glass:0x8b9da0}

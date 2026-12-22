@@ -10,6 +10,8 @@ type Panel={
   bands?:[height:number,width:number,color:number][]
   enamel?:boolean
   panels?:[height:number,panelsPerBay:number,color:number]
+  /** Every other column of panels has this colour. */
+  stripe?:number
   paint:(p:Ctx,side:number,prev?:Stop,next?:Stop)=>void
 }
 const ink='#1c2025',white='#fafaf7'
@@ -139,13 +141,13 @@ function seoul(p:Ctx,side:number,prev?:Stop,next?:Stop){
 
 // Commons, 20260707 수인분당선 수원역 역명판 and 20260429 경의중앙선
 // 홍대입구역 역명판. The coloured ends are concave at the centre.
-function korailCapsule(p:Ctx,side:number,prev?:Stop,next?:Stop,hongik=false){
-  const tone=hongik?'#31b9ae':'#eaa623'
+function korailCapsule(p:Ctx,side:number,prev?:Stop,next?:Stop,own?:Stop){
+  const tone=own?'#31b9ae':'#eaa623'
   for(const [stop,o] of [[prev,-side],[next,side]] as const){
     if(!stop)continue
     p.save();p.translate(768,112);p.scale(o,1);p.fillStyle=tone
     p.fill(new Path2D('M417 -76H690A76 76 0 0 1 690 76H417Q478 0 417 -76Z'));p.restore()
-    const x=768+o*581,c=stop===next?ink:hongik?'#b5d5ce':white
+    const x=768+o*581,c=stop===next?ink:own?'#b5d5ce':white
     text(p,stop.code,x-12,71,23,94,c,500,true)
     text(p,stop.name,x-10,112,36,121,c,700,true)
     text(p,stop.en,x-12,151,18,108,c,500,true)
@@ -153,10 +155,21 @@ function korailCapsule(p:Ctx,side:number,prev?:Stop,next?:Stop,hongik=false){
   }
   pill(p,335,4,866,216,108,tone);pill(p,358,27,820,170,85,white)
   pill(p,382,47,130,130,65,tone)
-  text(p,hongik?'K314':'K245',447,115,64,116,white,500,true)
-  text(p,hongik?'홍대입구':'수    원',739,110,102,hongik?363:274,ink,700,true)
-  text(p,hongik?'Hongik Univ.':'Suwon',hongik?1030:1010,83,42,hongik?206:157,ink,600,true)
-  text(p,hongik?'弘大入口':'水  原',987,143,36,hongik?146:102,ink,500,true)
+  // Two-syllable names are set wide apart.
+  const name=own?own.name.length===2?own.name.split('').join('    '):own.name:'수    원'
+  text(p,own?.code??'K245',447,115,64,116,white,500,true)
+  text(p,name,739,110,102,own?363:274,ink,700,true)
+  text(p,own?.en??'Suwon',own?1030:1010,83,42,own?206:157,ink,600,true)
+  text(p,own?own.code==='K311'?'孝昌公園':readings[own.name].split(' ')[0]:'水  原',987,143,36,own?146:102,ink,500,true)
+}
+// Side platforms of the Gyeongui Line below ground, Hyochang Park to Gajwa.
+// Commons and field photographs in docs/seoul-station-survey.md.
+const gyeongui:Record<string,Pick<Panel,'panels'|'stripe'>>={
+  K311:{panels:[1.24,7,0xa3a3a2],stripe:0x8c8c8c},
+  K312:{panels:[1.27,7,0xb4b4a6],stripe:0x565a5b},
+  K313:{panels:[1,4,0xb3b2ae]},
+  K314:{panels:[.73,3,0x494648]},
+  K315:{panels:[.66,4,0xc0beb6]}
 }
 
 // Earlier SMRT wall strips have a striped wedge above and below the name.
@@ -368,6 +381,45 @@ function metroCapsule(route:string,stop:Stop):Panel|undefined{
     }}
 }
 
+// Ui-Sinseol Line: a backlit black board set flush into the white wall
+// panels, 2.4 m wide beside 1.2 m panels. Hwagye and Samyang Sageori
+// photographs are linked in docs/seoul-station-survey.md. The lime disc
+// carries the station number instead of the operator's mark.
+const uiSub:Record<string,[string,string]>={
+  S110:['도선사입구','Doseonsa'],S112:['덕성여대',"Duksung Women's University"],S118:['서경대','Seokyeong University'],
+  S119:['국민대입구','Kookmin University'],S120:['돈암','Donam']
+}
+const uiBoard=(stop:Stop):Panel=>({width:2.44,height:1.3,px:1200,py:640,edge:0x55595c,bands:[],panels:[.9,3,0xe9e9e7],
+  paint(p,side,prev,next){
+    const lime='#9bc92e',dim='#8d9089',sub=uiSub[stop.code],up=sub?24:0
+    p.fillStyle='#17181a';p.fillRect(0,0,1200,640)
+    const size=stop.name.length>5?86:104
+    p.font='700 '+size+'px '+stationFont(false,stop.name)
+    const w=Math.min(700,p.measureText(stop.name).width||400),x=600+66
+    pill(p,x-w/2-136,58-up,104,104,52,lime)
+    text(p,stop.code,x-w/2-84,113-up,40,88,'#17181a',700)
+    text(p,stop.name,x,112-up,size,w,white,700)
+    if(sub)text(p,'('+sub[0]+')',600,172,42,600,white)
+    text(p,stop.en+(sub?' ('+sub[1]+')':''),600,sub?226:210,sub?40:48,1040,white)
+    text(p,readings[stop.name]??'',600,sub?276:268,sub?34:38,900,white,500)
+    // A dotted line with this station ringed at the centre.
+    p.fillStyle=white
+    for(let u=170;u<1030;u+=9)p.fillRect(u,349,5,14)
+    if(next){
+      p.save();p.translate(600+side*452,356);p.scale(side,1)
+      p.fill(new Path2D('M42 0L-4 -40L-22 -40L8 -8H-60V8H8L-22 40H-4Z'));p.restore()
+    }
+    pill(p,574,330,52,52,26,white);pill(p,585,341,30,30,15,'#17181a')
+    for(const [near,o] of [[prev,-side],[next,side]] as const){
+      if(!near)continue
+      const u=600+o*272,c=near===next?white:dim
+      pill(p,u-15,341,30,30,15,c)
+      text(p,near.name,u,440,56,330,c,700)
+      text(p,near.en,u,498,34,330,c)
+      text(p,readings[near.name]??'',u,542,26,330,c,500)
+    }
+  }})
+
 // Physical dimensions are estimated from wall tiles and neighbouring
 // fittings. Panels without a steel edge use the canvas silhouette.
 export function stationPlaque(line:Line,st:Platform):Panel|undefined{
@@ -384,11 +436,12 @@ export function stationPlaque(line:Line,st:Platform):Panel|undefined{
     case 'Kg-D07':return {width:4.1,height:2.46,px:1500,py:900,edge:0x939392,paint:gangnam,
       panels:[.492,4,0xe4e3df]}
     case 'Ko-X106':return {width:4.12,height:1.03,px:1920,py:480,paint:seoul,panels:[.68,4,0xd3d0c9]}
-    case 'Kc-K314':return {width:3.84,height:.56,px:1536,py:224,panels:[.73,3,0x494648],
-      paint:(p,side,prev,next)=>korailCapsule(p,side,prev,next,true)}
     case 'Kd-K245':return {width:3.84,height:.56,px:1536,py:224,paint:korailCapsule,
       bands:[[1.617,.746,0x68625c]],panels:[.96,4,0xe6e3de]}
   }
+  if(line.code==='Kl')return uiBoard(st.stop)
+  if(line.code==='Kc'&&gyeongui[st.stop.code])return {width:3.84,height:.56,px:1536,py:224,...gyeongui[st.stop.code],
+    paint:(p,side,prev,next)=>korailCapsule(p,side,prev,next,st.stop)}
   return metroCapsule(line.code,st.stop)
 }
 

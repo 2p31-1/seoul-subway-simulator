@@ -31,6 +31,7 @@
 {"route":"K4","ids":["413","415","427","428"],"posts":"none"},
 {"route":"K4","ids":["413","427"],"wall":"upright"},
 {"route":"K4","ids":["416"],"posts":"all"},
+{"route":"Kl","ids":["S110","S111","S112","S113","S114","S115","S116","S117","S118","S119","S120","S121","S122"],"posts":"none"},
 {"route":"Kd","ids":["K224"],"posts":"stairs"},
 {"route":"Kd","ids":["K211","K212","K214","K218","K220","K223"],"posts":"none"},
 {"route":"Kd","ids":["K216"],"posts":"all"},

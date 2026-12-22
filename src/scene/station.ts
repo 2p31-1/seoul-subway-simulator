@@ -1,5 +1,6 @@
 import {forestBay,platformDetails,type PlatformDetails} from './platform-details.ts'
 import {stationSurvey,type Survey} from './station-survey.ts'
+import {uiBench,uiFascia,uiRail} from './stations/ui.ts'
 import {bucketSeats,doorwayMarks,finishPitch,platformFinish,railwayOpen,slabBench,type Finish} from './platform-finish.ts'
 import {nineStation} from './nine-station.ts'
 import {gayangStation,gayangAprons,gayangDoors,updateGayang} from './gayang.ts'
@@ -332,7 +333,7 @@ export class Station {
     if(this.nine)return nineStation(b,st,this.aprons,this.labels,a,z,f,y,wall,farWall,(d,x,s)=>this.bench(d,x,s))
     const ginza=st.stop.code==='G09',kyobashi=st.stop.code==='G10'
     const wallMat=this.wallFinish()
-    const metro=side<0&&!!this.finish&&/^K[1-4]/.test(this.c.line.code)
+    const metro=side<0&&!!this.finish&&/^K[1-4l]/.test(this.c.line.code)
     for(const [x,sign] of [[wall,1],[farWall,-1]]){
       const detail=this.details[sign>0?0:1]
       if(side<0&&!this.stacked&&(this.finish||detail.bench!==undefined||detail.benchSeatCount)){
@@ -348,9 +349,12 @@ export class Station {
         // enamel bands and terminate them at the existing 4.7 m bay frames.
         const [pitch,count,shade]=panels,face=x+.008*sign
         b.sweep('paint',a,z,[[x,-.36,.19],[x,.86,.52],[x,1.36,.86],[x,2.7,1.05],[x,high,.71]],detail.tile??this.survey.tile??shade,1.4,1.6,undefined,luminous)
+        const stripe=this.labels.plaque!.stripe,first=st.d-2.38-Math.ceil(st.half/4.7)*4.7,wide=4.7/count
+        if(stripe!==undefined)for(let i=0,d=first;d<z;d=first+wide*++i)
+          if(i%2&&d+wide>a)b.sweep('paint',Math.max(a,d),Math.min(z,d+wide),[[face-.003*sign,-.36,.19],[face-.003*sign,.86,.52],[face-.003*sign,1.36,.86],[face-.003*sign,2.7,1.05],[face-.003*sign,high,.71]],stripe,1.4,1.6,undefined,luminous)
         for(let h=2.49-2.5*pitch;h<high;h+=pitch)
           b.sweep('base',a,z,[[face,h],[face,h+.009]],0x696968)
-        for(let d=st.d-2.38-Math.ceil(st.half/4.7)*4.7;d<z;d+=4.7/count)
+        for(let d=first;d<z;d+=wide)
           if(d>a)b.sweep('base',d-.004,d+.004,[[face,-.36],[face,high]],0x686866)
       }else{
         const tileSize=this.finish?finishPitch[`wall-${this.finish.wall}`]:b.kit.tile[wallMat as keyof typeof b.kit.tile]
@@ -426,7 +430,8 @@ export class Station {
             if(this.finish?.doors==='studs')b.box('steel',d,x+.113*sign,h,.2,1.19,4.58,0xb4b8ba)
             else b.box('paint',d,x+.113*sign,h,.2,1.25,4.64,0x32353d)
             b.face(this.labels.map,d,x+.227*sign,h,4.53,1.13,facing)
-          }else{
+          }else if(this.c.line.code!=='Kl'){
+            // The Ui-Sinseol Line sells no advertising space on its platforms.
             posters(d,h,.061)
           }
           if(!this.finish)b.box('base',d+2.32,x+.023*sign,high/2,.048,high,.029,0x62676b)
@@ -518,6 +523,7 @@ export class Station {
             }
           }
         }
+        if(this.c.line.code==='Kl')uiFascia(b,this.a,this.z,x,s,top+.65,this.y)
         if(this.gangnam){
           // White metal lining closes the gap above the doors at Gangnam.
           const base=f+2.92,q=x-s*.115
@@ -782,7 +788,7 @@ export class Station {
     if(s)b.face('locker',d,x+s*(w/2+.006),f+1.3,.38,1.235,s*HALF)
   }
   private stairs(d:number,x:number){
-    const {batch:b,floor:f,y}=this
+    const {batch:b,floor:f,y}=this,ui=this.c.line.code==='Kl'
     const count=Math.ceil((y-f)/.157)
     const width=this.side>0?2.14:1.64
     for(let j=0;j<count;j++){
@@ -793,9 +799,10 @@ export class Station {
     }
     for(const o of [-1,1]){
       const xx=x+o*(width/2+.057)
-      b.box('paint',d+count*.146,xx,(f+y)/2,.106,y-f,count*.305,0x8c8e8d)
+      if(ui)uiRail(b,d,d+count*.292,xx,f,y)
+      else b.box('paint',d+count*.146,xx,(f+y)/2,.106,y-f,count*.305,0x8c8e8d)
       b.rod('steel',b.coord(d,xx-o*.11,f+.82),b.coord(d+count*.292,xx-o*.11,y+.82),.038,0xddd5c8)
-      b.rod('strip',b.coord(d,xx-o*.059,f+.39),b.coord(d+count*.292,xx-o*.059,y+.39),.018,0xffe7ad)
+      if(!ui)b.rod('strip',b.coord(d,xx-o*.059,f+.39),b.coord(d+count*.292,xx-o*.059,y+.39),.018,0xffe7ad)
     }
     b.box('rubber',d-.48,x,y-.7,width+.29,.56,.14,0x22252a)
     b.face(this.labels.exit,d-.556,x,y-.7,width+.19,.51,0)
@@ -809,6 +816,7 @@ export class Station {
       return bucketSeats(b,d,x,s,f,back&&this.finish.seatsBack||this.finish.seats,this.finish.ledge)
     }
     if(this.outdoor&&railwayOpen(this.c.line.code)&&!detail.benchSeatCount)return slabBench(b,d,x,f,detail.bench)
+    if(this.c.line.code==='Kl')return uiBench(b,d,x,f,detail.bench)
     const count=detail.benchSeatCount??5,scale=count/5
     if(this.finish?.wood&&!detail.benchSeatCount){
       // Three varnished planks on a pair of steel frames. The back rail of
