@@ -86,7 +86,7 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
   const headerTrim=gold?0xd9a035:maglev?0xb3b9be:transfer?0x76bdae:hongdae?0x43a5a1:b.course.line.code==='Ke'&&st.stop.code==='A06'?0x5cb6dc:charcoal?0x54575c:
     airport?['A09','A10'].includes(st.stop.code)?0x3f8fc4:0x9b9fa3:
     st.stop.code==='K245'?0xe6a62d:st.stop.code==='443'?0x52abc8:st.stop.code==='141'?0x1a317b:undefined
-  const trim=dangsan?0x328247:jayang?0x717d27:st.stop.code==='K114'?0x4a977e:dobong?0x576923:namwirye?0xe4e2dc:kh?0xb0b2ae:labels.warning?0x777a78:headerTrim??(labels.korail?0x175099:line)
+  const trim=dangsan?0x328247:jayang?0x717d27:st.stop.code==='K114'?0x4a977e:dobong?0x576923:namwirye?0xe4e2dc:kh?0xb0b2ae:labels.warning?0x777a78:headerTrim??(labels.korail?0x175099:nine?0xb9bec1:line)
   // Korail stops on Lines 1, 3 and 4 keep the operator's own doors.
   const maker=labels.korail?undefined:doorFinish(b.course.line.code,st.stop.code)
   const metal=gold?0xeff0ee:maglev?0xb3b9be:charcoal?0x74777d:dangsan?0x414344:hongdae?0x535860:jayang?0xe8eae8:st.stop.code==='K114'?0xc1e1d8:dobong?0xd9dad6:namwirye?0xe6e2d9:kh?0xd6d6d0:labels.warning?0x48494b:labels.korail?0xc6c8c8:maker?.frame??0x9b9fa3
@@ -184,7 +184,7 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
         leaf.box('paint',d+o*.128,px,f+1.344,.042,.051,.076,0x2760a1)
       }
       b.box('base',d+o*(width*.5+.023),x,f+1.137,.235,2.274,.111,jamb)
-      b.box('paint',d+o*(width*.5+.19),edge+s*1.28,f+.017,.61,.01,.066,trim)
+      if(!nine&&!airport)b.box('paint',d+o*(width*.5+.19),edge+s*1.28,f+.017,.61,.01,.066,trim)
       b.box('base',d+o*width*.5,x,top+.33,.25,.657,.014,0x777f82)
     }
     // Separate red runners on the photographed U Line platform faces.

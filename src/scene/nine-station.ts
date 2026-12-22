@@ -283,6 +283,8 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
         b.sweep('ribs',Math.min(start,approach),Math.max(start,approach),[[x-.15,f+.015],[x+.15,f+.015]],0xf3bd49,.3)
       }
     }
+    // Sports Complex has one broad dark band along the foot of the wall.
+    if(code===930&&!island)b.sweep('granite',a,z,[[Math.min(at(width-1.7),at(width-1.2)),f+.006],[Math.max(at(width-1.7),at(width-1.2)),f+.006]],0x44464b,1)
     for(const d of pitches(6)){
       const t=Math.round(Math.abs(d-mid))
       const span=island?width-2.1:width-1.28
