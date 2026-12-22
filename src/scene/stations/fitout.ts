@@ -10,6 +10,7 @@ import {gtx} from './gtx.ts'
 import {bundang} from './bundang.ts'
 import {gyeonggang} from './gyeonggang.ts'
 import {finishPitch} from '../platform-finish.ts'
+import {gapAt} from '../way.ts'
 import {forestBay,platformDetails} from '../platform-details.ts'
 
 export type Signs=ReturnType<typeof signs>
@@ -96,6 +97,10 @@ export type Fit={
   arcade?:boolean
   /** Vending machines and a wide notice case between the name boards. */
   shops?:boolean
+  /** Concrete between the two tracks where the platforms are outside them:
+   * separate columns or one wall. Length along the track, pitch and colour.
+   * A round shaft takes its radius from the space the trains leave. */
+  median?:{form:'slab'|'round'|'wall',length:number,pitch:number,color:number}
   /** The plum branch relief of Yangjae Citizen's Forest between the boards. */
   forest?:boolean
 }
@@ -147,6 +152,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     b.sweep('cement',a,z,[[x,-.41,.3],[x,f,.7],[x,y,.4]],0x9a9d9d,1.8)
     for(const h of [.42,.71,3.84])b.sweep('steel',a,z,[[x+s*.015,h],[x+s*.015,h+.11]],0x494f53)
   }
+  if(fit.median&&st.layout==='side')median(fit.median)
   for(const p of aprons){
     const {left,right,fence}=p,island=fence===0,width=right-left,centre=(left+right)/2
     if(island){
@@ -157,6 +163,33 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     const s=fence,edge=s>0?left:right
     doorSide(edge,s)
     aisle(edge,s,width)
+  }
+
+  function median({form,length,pitch,color}:NonNullable<Fit['median']>){
+    const gap=gapAt(b.course,mid),bed=-.42
+    // Passing tracks run 4.15 m inside the platform tracks, and the columns
+    // stand on both sides of them.
+    const through=st.siding==='through',room=through?4.15:gap
+    const wide=Math.min(.7,room-train.width-.5)
+    // Every fourth column has the round name plate on both faces. Its arrow
+    // points to the station on the left of the person who reads it.
+    const hand=b.course.layoutSign(mid)
+    for(const x of through?[room/2,gap-room/2]:[gap/2]){
+      if(form==='wall'){
+        b.sweep('cement',a,z,[[x-wide/2,y,.4],[x-wide/2,bed,.8],[x+wide/2,bed,.8],[x+wide/2,y,.4]],color,1.8)
+        continue
+      }
+      b.box('cement',mid,x,bed+.06,wide+.06,.12,z-a,tint(color,.8))
+      for(const [i,d] of marks(pitch,pitch/2).entries()){
+        if(d-length/2<a||d+length/2>z)continue
+        if(form==='round')b.pole('cement',d,x,(bed+y)/2,wide/2,y-bed,color)
+        else b.box('cement',d,x,(bed+y)/2,wide,y-bed,length,color)
+        if(labels.disc&&form==='slab'&&i%4===1)for(const s of [-1,1])
+          b.face(labels.disc[s*hand>0?0:1],d,x+s*(wide/2+.012),f+1.32,.6,.825,s*HALF)
+      }
+      for(const s of [-1,1])for(const h of [3.5,3.72])
+        b.sweep('steel',a,z,[[x+s*(wide/2+.03),h],[x+s*(wide/2+.03),h+.035]],0x3f4447)
+    }
   }
 
   function doorSide(edge:number,s:number){
