@@ -1,13 +1,15 @@
 import type {Batch} from '../geometry.ts'
 import {floorPitch} from './platform-form.ts'
+import {stationKey} from './ansan-line.ts'
 
 // Stone set into the platform floors of lines 3 and 4, read from the photographs
 // listed in docs/seoul-line34-platforms.md. `u` runs from the platform edge
 // inwards and is mirrored at the other edge. Widths come from the count of
 // floor stones beside them, and the pitch along the track is an estimate.
 type Piece={u:[number,number],a:number,z:number,color:number}
-/** `tiles` covers the walkway with small octagon tiles in one colour. */
-type Pattern={period:number,pieces:Piece[],tiles?:number}
+/** `tiles` covers the walkway with small octagon tiles in one colour. `inset`
+ * leaves plain slabs along the edges, `reach` limits the tiles along the track. */
+type Pattern={period:number,pieces:Piece[],tiles?:number,inset?:number,reach?:[number,number]}
 const black=0x3b3c3f
 const strip=(u:[number,number],a:number,z:number,color:number):Piece=>({u,a,z,color})
 /** One bay of the fret at Dongguk University, laid as bars of a square spiral. */
@@ -67,9 +69,11 @@ const patterns:Readonly<Record<string,Pattern>>={
   // Garak Market: black bars out of step.
   'K3/350':{period:4.8,pieces:[strip([1.2,3.4],0,.3,0x45464a),strip([2.6,5],2.4,2.7,0x45464a)]},
   'K3/351':{period:9.4,pieces:[strip([1.1,5.7],0,.6,0x434449)]},
-  'K4/431':{period:4.8,pieces:chequer(0x9aa090)},
+  'K4/431':{period:4.8,pieces:chequer(0x9d9684)},
   // Miasageori: small dark stones out of step.
   'K4/416':{period:1.6,pieces:[strip([1.4,1.6],0,.2,0x6b6a68),strip([2.2,2.4],0,.2,0x6b6a68),strip([3,3.2],0,.2,0x6b6a68),strip([1.8,2],.8,1,0x6b6a68),strip([2.6,2.8],.8,1,0x6b6a68),strip([3.4,3.6],.8,1,0x6b6a68)]},
+  // Chongshin University: pale green stones among the grey ones.
+  'K4/432':{period:6.4,pieces:[strip([1.2,2],0,.4,0xa3bba8),strip([2.4,2.8],0,1.2,0xa3bba8),strip([1.6,2.4],2.4,2.8,0xa3bba8),strip([3.2,3.6],2,3.2,0xa3bba8),strip([2.4,3.2],4,4.4,0xa3bba8),strip([1.2,1.6],4.4,5.6,0xa3bba8)]},
   // Mia: a dark band beside the yellow studs that steps inwards and breaks off.
   'K4/415':{period:6.4,pieces:[strip([1.15,1.5],0,2.4,0x55565a),strip([1.35,1.7],2.4,2.8,0x55565a),strip([1.55,1.9],2.8,5.2,0x55565a)]},
   'K4/434':{period:3.2,pieces:[strip([1.6,2.4],0,1.2,0x8b8a88),strip([2.8,3.6],1.6,2.8,0x8b8a88)]},
@@ -79,10 +83,13 @@ const patterns:Readonly<Record<string,Pattern>>={
   // Sangnoksu and Gojan: green tiles with nested octagons.
   'K4/448':{period:0,pieces:[],tiles:0x9faa97},
   'K4/451':{period:0,pieces:[],tiles:0xa9ada0},
+  // Ansan: the same tiles down the middle of one half, plain slabs elsewhere.
+  // Which half they lie in is an estimate.
+  'K4/453':{period:0,pieces:[],tiles:0xaab09f,inset:2.1,reach:[-96,8]},
   // Seoul Station: slanted grey bars inside a dark line, laid as steps.
   'K4/426':{period:2.4,pieces:[strip([2,2.2],0,2.4,0x434547),...[0,1.2].flatMap(a=>[0,1,2,3].map(k=>strip([2.3+k*.5,2.8+k*.5],(a+k*.3)%2.4,(a+k*.3)%2.4+.6,0x737578)))]}
 }
-export const floorPattern=(route:string,id:string)=>patterns[route+'/'+id]
+export const floorPattern=(route:string,id:string)=>patterns[stationKey(route,id)]
 
 /** Lay the pattern between a and z. `wall` is the closed side of a side
  * platform, which has only one edge to measure from. */
@@ -97,7 +104,10 @@ export function layFloor(b:Batch,p:Pattern,a:number,z:number,left:number,right:n
     if(wall<=0)lay(right-r,right-l,from,to,color)
   }
   if(p.tiles!==undefined){
-    const l=left+(wall>=0?1.08:.12),r=right-(wall<=0?1.08:.12),pitch=floorPitch.octagon
+    const {inset=1.08,reach}=p,pitch=floorPitch.octagon
+    const l=left+(wall>=0?inset:.12),r=right-(wall<=0?inset:.12)
+    if(reach){a=Math.max(a,origin+reach[0]);z=Math.min(z,origin+reach[1])}
+    if(z-a<.1||r-l<.4)return
     b.sweep('floor-octagon',a,z,[[l,h,1.1],[(l+r)/2,h,1.1],[r,h,1.1]],p.tiles,pitch,1.55,undefined,light,false,undefined,Math.round(origin/pitch)*pitch)
     return
   }

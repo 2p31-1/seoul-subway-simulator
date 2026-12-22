@@ -2,7 +2,7 @@ import glazing from '../seoul/station-glazing.json' with {type:'json'}
 import {geumjeongStation} from './geumjeong.ts'
 import {dangsanStation,dangsanDoors} from './dangsan.ts'
 import {platformDetails} from './platform-details.ts'
-import {doorFinish} from './platform-finish.ts'
+import {doorFinish,finishPitch} from './platform-finish.ts'
 import {stationSurvey} from './station-survey.ts'
 import {jayangStation} from './jayang.ts'
 import {indicatorDistance} from './stop-guide.ts'
@@ -222,7 +222,8 @@ function windowWall(b:Batch,st:Platform,x:number,s:number,a:number,z:number,f:nu
   }
   // Set the skin proud of the slab. Coplanar faces flicker from outside.
   const o=x+s*.045
-  b.sweep('base',a,z,[[o,-1.42],[o,sill],[q,sill],[q,f]],panel)
+  const tiled=style==='square',pitch0=finishPitch['wall-square']
+  b.sweep(tiled?'wall-square':'base',a,z,[[o,-1.42],[o,sill],[q,sill],[q,f]],panel,tiled?pitch0:1,3.2,undefined,undefined,false,undefined,tiled?Math.round(st.d/pitch0)*pitch0:0)
   b.sweep('glass',a,z,[[x,sill],[x,head]],style==='aqua'?0x7ac4cc:0xb8d0dc)
   if(style!=='truss')b.sweep('base',a,z,[[x,head],[x,roof],[q,roof],[q,head]],panel)
   for(const y of [sill,head])rail(y,.078)

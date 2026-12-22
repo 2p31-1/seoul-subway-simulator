@@ -2,7 +2,8 @@ import {stoneCore,stoneCoreAt} from './stations/stone-core.ts'
 import {idleEdge,idleOuter,middlePair} from './stations/idle-edge.ts'
 import {forestBay,platformDetails,type PlatformDetails} from './platform-details.ts'
 import {stationSurvey,type Survey} from './station-survey.ts'
-import {octagonBench,plasticSeats,ringSeats,slabSeats,spiralKeys,stoneColumn,stoneRadius} from './stations/plastic-seats.ts'
+import {fretKey,twinSeats,octagonBench,plasticSeats,ringSeats,slabSeats,spiralKeys,stoneColumn,stoneRadius} from './stations/plastic-seats.ts'
+import {stationKey} from './stations/ansan-line.ts'
 import {floorPattern,layFloor} from './stations/line-floors.ts'
 import {paintWall,wallPattern} from './stations/wall-patterns.ts'
 import {bucketSeats,doorwayMarks,finishPitch,platformFinish,railwayOpen,slabBench,type Finish} from './platform-finish.ts'
@@ -647,7 +648,10 @@ export class Station {
     const column=s>0?e+2.5:-(e+(this.form?.row??2.35))
     const paired=st.siding==='outer'&&s>0
     const plastic=this.finish?plasticSeats(this.c.line.code,st.stop.code):undefined
-    const islandSeats=s>0&&!plastic?.ring&&this.details.some(p=>p.bench!==undefined||p.benchSeatCount)
+    const islandSeats=s>0&&!plastic?.ring&&plastic?.twin===undefined&&this.details.some(p=>p.bench!==undefined||p.benchSeatCount)
+    if(s>0&&plastic?.twin!==undefined)for(const off of [-46.5,-27.9,21.7,40.3]){
+      if(Math.abs(off)+3<st.half)twinSeats(b,st.d+off,center,f,plastic.twin)
+    }
     if(islandSeats)for(const i of [0,1]){
       const detail=this.details[i]
       if(detail.bench===undefined&&!detail.benchSeatCount)continue
@@ -711,11 +715,14 @@ export class Station {
           if(round)thick<=.2&&extra<.007?b.hoop(mat,d,x,h,radius+extra,thick,color):b.pole(mat,d,x,h,radius+extra,thick,color)
           else b.box(mat,d,x,h,(radius+extra)*2,thick,(radius+extra)*2,color)
         }
+        // The tile pattern is sized for a shaft from the floor to the low
+        // ceiling. A longer one would stretch it.
+        const shaft=this.form?.ceiling==='flat'&&/^K[34]$/.test(this.c.line.code)?Math.min(height,this.form.height+.06):height
         const byExit=Math.abs(d-st.d)<.01?detail.exitPostColor:undefined
         const clad=finish&&!detail.forest?finish.clad:undefined
         const stone=plastic?.octagon
         if(stone)stoneColumn(b,d,x,f,f+(this.form?.height??3.3),detail.postColor??this.survey.postColor??paint)
-        else pole(f+height/2,height,0,plastic?.spiral&&round?spiralKeys[plastic.spiral]:clad==='tile'?round?'post-tile':'post-tile-flat':clad==='steel'||this.luxury?'steel':'base',byExit??detail.postColor??this.survey.postColor??paint)
+        else pole(f+shaft/2,shaft,0,plastic?.spiral&&round?spiralKeys[plastic.spiral]:clad==='small'&&round?'post-small':clad==='tile'||clad==='small'?round?'post-tile':'post-tile-flat':clad==='steel'||this.luxury?'steel':'base',byExit??detail.postColor??this.survey.postColor??paint)
         if(stone){
           // The stone already carries its joints, plinth and head.
         }else if(ginza||kyobashi){
@@ -745,7 +752,7 @@ export class Station {
           pole(f+h/2,h,.023,'steel',detail.base??this.survey.base??0x505962)
           if(clad){
             // Enamelled panels meet at open joints. Tiles run to the ceiling.
-            if(clad!=='tile')for(let j=1;j<4;j++)pole(f+height*j/4,.012,.003,'base',0x77767a)
+            if(clad!=='tile'&&clad!=='small')for(let j=1;j<4;j++)pole(f+shaft*j/4,.012,.003,'base',0x77767a)
             if(detail.band??this.survey.band)pole(f+2.36,.2,.006,'paint',(detail.band??this.survey.band)!)
             if(this.form?.band)pole(f+2.56,.2,.006,'paint',this.form.band)
             // A low ceiling hides the collar.
@@ -764,6 +771,7 @@ export class Station {
         }
         if(plastic){
           for(const [h,thick,color] of plastic.bands)pole(f+h,thick,.004,'paint',color)
+          for(const [h,thick,color] of plastic.fret)pole(f+h,thick,.0065,fretKey,color)
           for(const [h,thick,extra] of plastic.steel)if(f+h<y)pole(f+h,thick,extra,'steel',0xa9adae)
           if(plastic.fan&&this.form?.ceiling)b.face('slat-fan',d,x,f+this.form.height-.012,plastic.fan,plastic.fan,0,0xffffff,HALF)
           plastic.stripe.forEach(([w,color],n)=>{
@@ -801,9 +809,9 @@ export class Station {
       if(nearStair)continue
       const near=this.details[0]
       const wallBench=s<0&&!this.stacked&&(finish||near.bench!==undefined||near.benchSeatCount||near.forest)
-      if(!wallBench&&!islandSeats&&!plastic?.ring&&i%3===1&&i<count*2-1)this.bench(d+3.1,column+s*.22,s)
+      if(!wallBench&&!islandSeats&&!plastic?.ring&&plastic?.twin===undefined&&i%3===1&&i<count*2-1)this.bench(d+3.1,column+s*.22,s)
       if(!wallBench&&i%5===0&&i<count*2-1)this.vending(d+2.06,s>0?center+.07:this.wall+.44,s)
-      if(!near.forest&&!islandSeats&&i%4===2&&i<count*2-1&&!(finish&&s<0)){
+      if(!near.forest&&!islandSeats&&plastic?.twin===undefined&&i%4===2&&i<count*2-1&&!(finish&&s<0)){
         const x=column+s*.24
         b.box('paint',d+3.1,x,f+1.49,.132,1.12,4.15,0x3b4248)
         b.face(this.labels.map,d+3.1,x-s*.075,f+1.49,4,1,-s*HALF)
@@ -866,7 +874,7 @@ export class Station {
       const back=(x>this.platformAxis?-1:1)*this.c.dir<0
       return bucketSeats(b,d,x,s,f,back&&this.finish.seatsBack||this.finish.seats,this.finish.ledge)
     }
-    const slab=slabSeats[this.c.line.code+'/'+this.st.stop.code]
+    const slab=slabSeats[stationKey(this.c.line.code,this.st.stop.code)]
     if(slab!==undefined)return slabBench(b,d,x,f,slab)
     if(this.outdoor&&railwayOpen(this.c.line.code)&&!detail.benchSeatCount)return slabBench(b,d,x,f,detail.bench)
     const count=detail.benchSeatCount??5,scale=count/5

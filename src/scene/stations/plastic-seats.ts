@@ -6,18 +6,21 @@ import rows from '../../seoul/plastic-seats.json' with {type:'json'}
 // Moulded plastic seats in rings around island columns of lines 3 and 4. Colours were read from the
 // photographs listed in docs/seoul-line34-platforms.md. Sizes and the choice
 // of columns are estimates.
-type Row={route:string,ids:string[],ring?:string[],plinth?:string,top?:string,bands?:[number,number,string][],steel?:[number,number,number][],octagon?:boolean,fan?:number,stripe?:[number,string][],spiral?:Spiral}
+type Row={route:string,ids:string[],ring?:string[],plinth?:string,top?:string,bands?:[number,number,string][],steel?:[number,number,number][],octagon?:boolean,fan?:number,stripe?:[number,string][],spiral?:Spiral,fret?:[number,number,string][],twin?:string}
 /** `bands` are painted or tiled hoops: height above the platform, depth, colour.
  * `steel` lists metal collars: height, depth, projection from the column.
  * `stripe` lists upright tile strips on four sides, widest first: width, colour.
  * `fan` is the span of the slats spread over the column head. */
+/** `fret` are hoops with a raised meander, as `bands`. `twin` is the colour of
+ * benches of ten seats, back to back along the middle of the island. */
 /** Coloured tiles that climb round the column: single tiles or wide bands. */
 type Spiral='steps'|'bands'
-export type Seats=Readonly<{ring?:number[],plinth:number,top:number,bands:[number,number,number][],steel:readonly [number,number,number][],octagon:boolean,fan:number,stripe:readonly [number,number][],spiral?:Spiral}>
+export type Seats=Readonly<{ring?:number[],plinth:number,top:number,bands:[number,number,number][],steel:readonly [number,number,number][],octagon:boolean,fan:number,stripe:readonly [number,number][],spiral?:Spiral,fret:[number,number,number][],twin?:number}>
 const hex=(s='#8f9194')=>parseInt(s.slice(1),16)
 const known=new Map<string,Seats>()
 for(const r of rows as unknown as Row[])for(const id of r.ids)known.set(r.route+'/'+id,{
-  ring:r.ring?.map(s=>hex(s)),plinth:hex(r.plinth),top:hex(r.top),bands:(r.bands??[]).map(([y,h,c])=>[y,h,hex(c)]),steel:r.steel??[],octagon:!!r.octagon,fan:r.fan??0,stripe:(r.stripe??[]).map(([w,c])=>[w,hex(c)] as [number,number]),spiral:r.spiral
+  ring:r.ring?.map(s=>hex(s)),plinth:hex(r.plinth),top:hex(r.top),bands:(r.bands??[]).map(([y,h,c])=>[y,h,hex(c)]),steel:r.steel??[],octagon:!!r.octagon,fan:r.fan??0,stripe:(r.stripe??[]).map(([w,c])=>[w,hex(c)] as [number,number]),spiral:r.spiral,
+  fret:(r.fret??[]).map(([y,h,c])=>[y,h,hex(c)]),twin:r.twin?hex(r.twin):undefined
 })
 export const plasticSeats=(route:string,id:string)=>known.get(route+'/'+id)
 
@@ -60,6 +63,25 @@ export function ringSeats(b:Batch,s:Seats,ring:number[],d:number,x:number,f:numb
   }
 }
 
+/** Hoehyeon: moulded seats back to back on a bent tube frame. */
+export function twinSeats(b:Batch,d:number,x:number,f:number,color:number){
+  const n=5,step=.54,half=n*step/2
+  for(let i=0;i<n;i++)for(const s of [-1,1]){
+    seat(b,d+(i-(n-1)/2)*step,x+s*.36,f+.43,-s*Math.PI/2,color)
+  }
+  for(const s of [-1,1]){
+    b.box('steel',d,x+s*.36,f+.385,.05,.05,half*2,0xb4b7b8)
+    b.box('steel',d,x+s*.1,f+.385,.05,.05,half*2,0xb4b7b8)
+    for(const o of [-1,1])b.box('steel',d+o*(half-.22),x+s*.4,f+.19,.05,.38,.05,0xb4b7b8)
+  }
+  b.box('steel',d,x,f+.93,.055,.055,half*2,0xb4b7b8)
+  for(const o of [-1,1]){
+    b.box('steel',d+o*half,x,f+.66,.055,.55,.055,0xb4b7b8)
+    b.box('steel',d+o*(half-.22),x,f+.04,.86,.05,.05,0xb4b7b8)
+  }
+  b.face('shadow',d,x,f+.03,1.7,half*2+.5,0,0xffffff,-Math.PI/2)
+}
+
 /** Eight-sided prism of height 1 and corner radius 1, with flat faces. U runs
  * once around the sides and V up. The underside is left out. */
 const prism=(top:number)=>{
@@ -86,10 +108,12 @@ const eight=prism(1),taper=prism(.62)
 export const stoneKey='stone-post'
 export const fanKey='slat-fan'
 export const spiralKeys={steps:'post-steps',bands:'post-bands'} as const
-export const seatKeys:readonly string[]=[stoneKey,fanKey,spiralKeys.steps,spiralKeys.bands]
+export const fretKey='post-fret'
+export const seatKeys:readonly string[]=[stoneKey,fanKey,fretKey,spiralKeys.steps,spiralKeys.bands]
 /** Surfaces calls this on the first request for one of the column parts. */
 export function seatMaterials(kit:Surfaces,key:string){
   if(key===fanKey)return fanMaterial(kit)
+  if(key===fretKey)return fretMaterial(kit)
   if(key===spiralKeys.steps)return spiralMaterial(kit,key,36,16,(i,j)=>(i+j)%18<1?'#b9764e':'#d6d7a2')
   if(key===spiralKeys.bands)return spiralMaterial(kit,key,48,20,(i,j)=>(i+j*2)%12<6?'#7d7973':'#cbc8c1')
   stoneMaterial(kit)
@@ -103,9 +127,34 @@ function spiralMaterial(kit:Surfaces,key:string,columns:number,rows:number,tone:
     // The top row of the canvas is the head of the column.
     for(let i=0;i<columns;i++)for(let j=0;j<rows;j++){
       c.fillStyle=tone(i,j);c.fillRect(i*16+1,h-(j+1)*32+1,14,30)
+      // Every other upright row starts half a stone higher.
+      if(key===spiralKeys.bands&&i%2){
+        c.fillStyle='#55534c';c.fillRect(i*16,h-(j+1)*32-16,16,32)
+        c.fillStyle=tone(i+1,j);c.fillRect(i*16+1,h-(j+1)*32-15,14,30)
+        if(!j){c.fillStyle=tone(i+1,-1+12);c.fillRect(i*16+1,h-15,14,15)}
+      }
     }
   }))
   kit.set(key,new T.MeshStandardMaterial({map,roughness:.34}))
+}
+/** Dongguk University: a meander in light relief on the brown tiles. */
+function fretMaterial(kit:Surfaces){
+  const map=kit.keep(canvasMap(1536,128,(c,w,h)=>{
+    c.fillStyle='#8a7862';c.fillRect(0,0,w,h)
+    c.strokeStyle='#3b3029';c.lineWidth=2
+    for(let x=0;x<w;x+=24){c.beginPath();c.moveTo(x,0);c.lineTo(x,h);c.stroke()}
+    c.strokeStyle='#ffffff';c.lineWidth=11;c.lineJoin='miter'
+    for(let x=0;x<w;x+=192){
+      c.beginPath()
+      for(const [i,[u,v]] of [[0,118],[70,118],[70,42],[28,42],[28,78]].entries())i?c.lineTo(x+u,v):c.moveTo(x+u,v)
+      c.stroke();c.beginPath()
+      for(const [i,[u,v]] of [[0,10],[112,10],[112,118],[192,118]].entries())i?c.lineTo(x+u,v):c.moveTo(x+u,v)
+      c.stroke();c.beginPath()
+      for(const [i,[u,v]] of [[112,42],[166,42],[166,82]].entries())i?c.lineTo(x+u,v):c.moveTo(x+u,v)
+      c.stroke();c.beginPath();c.moveTo(x+112,10);c.lineTo(x+192,10);c.stroke()
+    }
+  }))
+  kit.set(fretKey,new T.MeshStandardMaterial({map,roughness:.5}))
 }
 /** Hansung University: aluminium slats spread around every column under the
  * open ceiling void, tied by three hoops. */
