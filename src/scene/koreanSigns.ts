@@ -446,6 +446,16 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
     // arrow on yellow. Gangnam has a separate transfer sign before the stairs.
     const combined=!gangnam&&links.length>0
     if(jayang)return jayangExit(p,far)
+    // Namwirye, 6318: an orange field on a dark board. The extensions
+    // of Lines 7 and 8 use the same kind.
+    if(line.code==='K7'&&Number(s.code)>=751||line.code==='K8'&&(Number(s.code)<=809||s.code==='821')){
+      p.fillStyle='#2b2a2c';p.fillRect(0,0,1024,256)
+      p.fillStyle='#f0a02c';p.fillRect(14,20,640,216)
+      label(p,'나가는 곳',250,128,96,420,ink)
+      label(p,'Exit',560,98,52,170,ink,500);label(p,'出口',560,164,42,170,ink,500)
+      up(p,890,128,66,white)
+      return
+    }
     if(hongik){
       // 20260829 인천국제공항철도 홍대입구역 승강장.
       p.fillStyle='#414b51';p.fillRect(0,0,1024,256)
@@ -650,8 +660,8 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
         ['별내','구리','천호','잠실','석촌','가락시장','복정']
       const index=line.stops.findIndex(stop=>stop.code===s.code)
       const ahead=dir>0?line.stops.slice(index+1):line.stops.slice(0,index).reverse()
-      const end=ahead.at(-1)
-      if(end){
+      const end=ahead.at(-1)??s
+      {
         const between=ahead.slice(0,-1),main=between.filter(stop=>hubs.includes(stop.name))
         const pick=main.length<3?between.slice(0,3):main.length<5?main:[0,1,2,3].map(i=>main[Math.round(i*(main.length-1)/3)])
         const stops=[...pick,end],white710=s.code==='710'
@@ -672,12 +682,12 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
         const code=Number(s.code)
         if(line.code==='K7'?code>=751:code<=809){
           badge(p,112,128,70,displayLine(line.code).short)
-          const names=ahead[0]===end?[end]:[ahead[0],end],w=560/names.length
+          const names=ahead.length<2?[end]:[ahead[0],end],w=560/names.length
           names.forEach((stop,i)=>{
-            label(p,stop.name,212+w*(i+.5),102,72,w-24)
+            label(p,stop.name,212+w*(i+.5),102,72,w-24,white)
             label(p,english(stop),212+w*(i+.5),172,32,w-24,white,500)
           })
-          label(p,'타는 곳',930,128,88,270)
+          label(p,'타는 곳',930,128,88,270,white)
           label(p,'Tracks',1160,98,46,180,white,500)
           label(p,'乘车  のりば',1160,160,32,190,white,500)
           return
@@ -691,10 +701,13 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
           badge(p,102,128,80,short,white,line.color)
           tone=ink
         }else badge(p,112,128,76,short)
-        const w=1040/stops.length
+        // Longer names take a wider share of the board.
+        const share=stops.map(stop=>Math.max(2.4,stop.name.length)+.9),unit=1040/share.reduce((sum,v)=>sum+v,0)
+        let left=212
         stops.forEach((stop,i)=>{
-          const x=212+w*(i+.5)
-          if(i)label(p,'·',212+w*i,98,60,24,tone)
+          const w=share[i]*unit,x=left+w/2
+          if(i)label(p,'·',left,98,60,24,tone)
+          left+=w
           label(p,stop.name,x,100,68,w-26,tone)
           label(p,english(stop),x,172,34,w-22,tone,500)
         })
