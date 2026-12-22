@@ -35,6 +35,27 @@ function section(form:Form,r:number,reach:number){
 }
 
 type Span=[a:number,z:number]
+// Soyosan (#499, #502) and Cheongsan (#2156, #2159): grey steel from a row of
+// posts beside the glazed wall, open at the platform doors. Heights estimated.
+const leanWall=5,leanEdge=5.5
+function lean(b:Batch,[a,z]:Span,x:number,w:number,s:number,look:Finish){
+  const wall=x+s*(w/2+.02),edge=x-s*(w/2+.42),run=w+.44
+  const y=(u:number)=>leanWall+(leanEdge-leanWall)*Math.abs(u-wall)/run
+  const steel=look.beam??0x706b73,under=look.ceiling??0x5d5a60,ends=s<0?[wall,edge]:[edge,wall]
+  b.sweep('base',a,z,ends.map((u):ProfilePoint=>[u,y(u)+.05,2.2]),under,1,6)
+  b.sweep('base',a,z,ends.map((u):ProfilePoint=>[u,y(u)+.14]),0x8b9094,1,6)
+  for(const [u,h] of [[wall-s*.95,.34],[x-s*.4,.12],[x-s*1.9,.12]])
+    b.sweep('paint',a,z,[[u-.06,y(u)+.03],[u-.06,y(u)-h],[u+.06,y(u)-h],[u+.06,y(u)+.03]],steel,1,6)
+  b.sweep('paint',a,z,[[edge-.03,y(edge)-.16],[edge+.03,y(edge)-.16],[edge+.03,y(edge)+.2],[edge-.03,y(edge)+.2]],look.fascia??0x9da1a3,1,6)
+  const n=Math.max(1,Math.round((z-a)/4.8))
+  for(let i=0;i<=n;i++){
+    const d=i===0?a+.2:i===n?z-.2:a+i*(z-a)/n
+    b.rod('paint',b.coord(d,wall,y(wall)-.14),b.coord(d,edge,y(edge)-.14),.05,steel,.28)
+  }
+  const tube=x-s*.9,level=y(tube)-.36
+  for(let d=a+1.8;d<z-1.3;d+=3.4)b.box('lamp',d,tube,level,.12,.045,1.2,0xdce8f9)
+  b.sweep('steel',a,z,[[tube-.075,level+.03],[tube-.075,level+.09],[tube+.075,level+.09],[tube+.075,level+.03]],0x8d9391,1,6)
+}
 /** Pieces of a span which remain outside the given openings. */
 export function clear([a,z]:Span,holes:Span[]):Span[]{
   const out:Span[]=[]
@@ -98,7 +119,9 @@ function canopy(b:Batch,[a,z]:Span,x:number,form:Form,r:number,reach:number,look
       skin(p,q,form.roof==='fold'?[-r,-.55]:inner.slice(0,l))
       skin(p,q,form.roof==='fold'?[.55,r]:inner.slice(l+1))
       const c=form.roof==='fold'?.55:r*.33
-      b.sweep('glass',p,q,[[x-c,y(c)+.1],[x,y(0)+.1],[x+c,y(c)+.1]],form.skylight,1,6)
+      // Daylight through milky sheets, carried on glazing bars.
+      b.sweep('base',p,q,[[x-c,y(c)+.1,3.4],[x,y(0)+.1,3.4],[x+c,y(c)+.1,3.4]],form.skylight,1,6)
+      for(let d=p+.6;d<q-.3;d+=1.2)for(const s of [-1,1])b.rod('paint',b.coord(d,x+s*c,y(c)+.06),b.coord(d,x,y(0)+.06),.03,steel)
     }else skin(p,q,inner)
     if(alone)continue
     // Purlins follow the sheets. The ridge member is deeper.
@@ -214,11 +237,20 @@ function splayed(b:Batch,d:number,x:number,f:number,y:(u:number)=>number,look:Fi
 
 // Outer edge of a side platform. Windows come from station-glazing.json.
 function edge(b:Batch,st:Platform,x:number,s:number,a:number,z:number,f:number,look:Finish,form:Form){
-  const id=st.stop.code,roof=covers(form)?shed.eave:valley+.45
+  const id=st.stop.code,roof=form.roof==='lean'?leanWall:covers(form)?shed.eave:valley+.45
   if(id==='P158'&&look.tile!==undefined){
     b.sweep('base',a,z,[[x,-1.3],[x,roof],[x-s*.122,roof],[x-s*.122,f]],look.tile)
     for(const h of [f+.18,f+1.67])b.sweep('steel',a,z,[[x-s*.139,h],[x-s*.139,h+.046]],0x8c8e87)
     for(let d=a;d<z;d+=2.12)b.box('steel',d,x-s*.122,(f+roof)/2,.021,roof-f,.013,0xb4b1a6)
+    return
+  }
+  if(form.wall==='glazed'){
+    // Asan (#25143, #290) and Onyangoncheon (#46433).
+    const q=x-s*.14,top=roof-.28
+    b.sweep('base',a,z,[[x,-1.3],[x,f+.95],[q,f+.95],[q,f]],look.tile??0xc9c9c3)
+    b.sweep('glass',a,z,[[x,f+.95],[x,top]],0xb4d0cf)
+    for(const h of [f+.95,(f+.95+top)/2,top])b.sweep('steel',a,z,[[x-s*.1,h-.04],[x-s*.1,h+.05],[x+s*.03,h+.05]],0x93a09d)
+    for(let d=a;d<=z;d+=1.6)b.box('steel',d,x-s*.05,(f+.95+top)/2,.09,top-f-.95,.07,0x93a09d)
     return
   }
   if(windowWall(b,st,x,s,a,z,f,roof,look.tile))return
@@ -373,6 +405,41 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number){
   }
 }
 
+// Jihaeng (#2521, #18738) and Dongducheon Jungang (#1046): one barrel over
+// both islands. Glass follows the shoulders down to a parapet outside the
+// outer roads, with a strip of rooflights along the crown.
+const rib=[[0,9.7],[3.1,9.6],[7,9.15],[11.2,8.35],[14.2,7.45],[16,6.25],[16.95,4.7],[17.2,2.9],[17.2,1.15]] as const
+function barrel(b:Batch,a:number,z:number,x:number,half:number,look:Finish){
+  const at=(i:number):[number,number]=>[rib[i][0]*half/17.2,rib[i][1]]
+  const steel=look.beam??0xb9bdba,under=look.ceiling??0x9a9d9a
+  const line=(s:number,p:number,q:number,h:number,k=1)=>Array.from({length:q-p+1},(_,i):ProfilePoint=>[x+s*at(p+i)[0],at(p+i)[1]+h,k])
+  b.sweep('glass',a,z,[...line(-1,0,1,.06).reverse(),...line(1,1,1,.06)],0xcfe3dc,1,8)
+  for(const s of [-1,1]){
+    b.sweep('base',a,z,line(s,1,3,.05,1.8),under,1,8)
+    b.sweep('base',a,z,line(s,1,3,.15),0x8f9a9c,1,8)
+    b.sweep('glass',a,z,line(s,3,8,.06),0x9fb9c2,1,8)
+    for(const u of [5.4,9.6]){
+      const level=(u<7?9.33:8.7)-.4
+      for(let d=a+1.8;d<z-1.3;d+=3.4)b.box('lamp',d,x+s*u,level,.13,.05,1.3,0xdce8f9)
+      b.sweep('steel',a,z,[[x+s*u-.08,level+.03],[x+s*u-.08,level+.09],[x+s*u+.08,level+.09],[x+s*u+.08,level+.03]],0x8d9391,1,8)
+    }
+    const e=x+s*half
+    b.sweep('cement',a,z,[[e-s*.14,-1.3,.5],[e-s*.14,1.15],[e+s*.16,1.15],[e+s*.16,-1.3,.6]],0xc3c2bb,2,8)
+    for(const i of [1,3,4,5,6,7]){
+      const [u,y]=at(i)
+      b.sweep('paint',a,z,[[x+s*u-.05,y+.09],[x+s*u-.05,y-.07],[x+s*u+.05,y-.07],[x+s*u+.05,y+.09]],steel,1,8)
+    }
+  }
+  const n=Math.round((z-a)/6.4)
+  for(let i=0;i<=n;i++){
+    const d=i===0?a+.15:i===n?z-.15:a+i*(z-a)/n
+    for(const s of [-1,1])for(let j=1;j<rib.length;j++){
+      const [u,y]=at(j-1),[v,h]=at(j)
+      b.rod('paint',b.coord(d,x+s*u,y-.08),b.coord(d,x+s*v,h-.08),.07,steel,.26)
+    }
+  }
+}
+
 /** Drop the overhead line from a slab, where a portal would cross it. */
 export function underSlab(b:Batch,d:number,axes:number[],soffit:number){
   const lo=Math.min(...axes)-1.95,hi=Math.max(...axes)+1.95,top=Math.min(6.32,soffit-.12)
@@ -389,14 +456,14 @@ export function gyeonginStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
   const common=stationSurvey(c.line.code,st.stop.code)
   const origin=b.frame(st.d),flat=Math.max(Math.abs(origin.x),Math.abs(origin.z))>=65536?.015:0
   const covered:Span[]=[]
-  if(hall){
-    const p=st.d+c.dir*hall.from,q=st.d+c.dir*hall.to
+  for(const over of [hall,form.second])if(over){
+    const p=st.d+c.dir*over.from,q=st.d+c.dir*over.to
     covered.push([Math.min(p,q),Math.max(p,q)])
   }
   const deck=st.stop.code==='144'?oryuDong(b,st,aprons,f):undefined
   if(deck)covered.push(deck)
   // The sheets end short of the platforms, which stay open to the sky.
-  const whole=covers(form),roofs=clear([a+8,z-8],covered)
+  const leaning=form.roof==='lean',whole=covers(form),tall=whole&&st.layout==='island',roofs=clear([a+8,z-8],covered)
   const flights=(hall?covered.slice(0,1):[]).flatMap(([p,q]):[number,number][]=>
     [[p,1],[q,-1]]).filter(([d,s])=>d-s*(flight+3)>a&&d-s*(flight+3)<z)
   const under=belowConcourse(st),bridge=!hall&&!under
@@ -408,7 +475,7 @@ export function gyeonginStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
   for(const {left,right,fence} of aprons){
     const w=right-left,x=(left+right)/2,active=left<=st.edge+.05&&right>=-st.edge-.05
     const side=left>0?1:-1
-    const look:Finish={...common,...platformDetails(c.line.code,st.stop.code,!split?0:active?c.dir:-c.dir)}
+    const look:Finish={...common,...(form.beam===undefined?{}:{beam:form.beam,postColor:form.beam}),...platformDetails(c.line.code,st.stop.code,!split?0:active?c.dir:-c.dir)}
     const reach=w/2+.42,r=single(form)?.2:form.rows===2?Math.min(2.1,w/2-1.62):Math.min(1.9,w*.21)
     for(const end of [a,z]){
       b.box('cement',end,x,(f-.51)/2,w,f+.51,.16,0x777875)
@@ -418,7 +485,8 @@ export function gyeonginStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
       for(let j=0;j<=n;j++)b.box('steel',end,left+.043+j*(w-.086)/n,f+.56,.05,1.13,.06,0x888d90)
     }
     if(fence)edge(b,st,fence<0?left:right,fence,a,z,f,look,form)
-    if(!whole)for(const span of roofs)canopy(b,span,x,form,r,reach,look,holes)
+    if(leaning)for(const span of roofs)lean(b,span,x,w,fence||side,look)
+    else if(!whole)for(const span of roofs)canopy(b,span,x,form,r,reach,look,holes)
     for(const [d,s] of flights)hallStairs(b,x,f,d,s,labels,look.beam??0x5c7f78)
     if(below){
       stairs(b,st,x,f,labels,false,valley+.4,st.d)
@@ -433,9 +501,22 @@ export function gyeonginStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
         const d=p+(i+.5)*pitch,stair=busy(d,.3)
         // Beside a flight the single row gives way to a pair of posts.
         const rows=form.rows===2?[-r,r]:stair?[-1.52,1.52]:[0]
+        if(tall){
+          const u=Math.abs(x-gapAt(c,st.d)/2)
+          let j=1
+          while(rib[j][0]<u)j++
+          const t=(u-rib[j-1][0])/(rib[j][0]-rib[j-1][0]),top=rib[j-1][1]+(rib[j][1]-rib[j-1][1])*t-.2
+          for(const o of stair?[-1.52,1.52]:[0])post(b,d,x+o,f,top,look,labels,flat)
+          continue
+        }
         if(whole){
           const u=x+(x<gapAt(c,st.d)/2?-1:1)*(stair?w/2-.7:0)
           post(b,d,u,f,shed.eave+.5,look,labels,flat)
+          continue
+        }
+        if(leaning){
+          const s=fence||side
+          post(b,d,x+s*(w/2-.93),f,leanWall-.2,look,labels,flat)
           continue
         }
         if(form.splay&&!stair){splayed(b,d,x,f,section(form,r,reach),look);continue}
@@ -453,11 +534,11 @@ export function gyeonginStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
       if(busy(d,2.2))continue
       const roof=roofs.some(([p,q])=>d>p+1&&d<q-1)
       const hung=covered.some(([p,q])=>d>p&&d<q)
-      const soffit=whole?shed.eave+.9:roof?valley+.5:hung?slab-.2:0
+      const soffit=tall?rib[2][1]-.6:whole?shed.eave+.9:roof?valley+.5:hung?slab-.2:0
       const kind=((i%4)+4)%4
       if(kind===1||kind===3){
         const seat=look.bench??0x8a5a35
-        timberSeat(b,d,x,f,seat)
+        timberSeat(b,d,leaning?x+(fence||side)*(w/2-.52):x,f,seat)
       }
       if(!soffit)continue
       if(kind===0){
@@ -477,12 +558,14 @@ export function gyeonginStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
       }
     }
   }
-  if(hall)hallOver(b,st,hall,aprons,f)
+  for(const over of [hall,form.second])if(over)hallOver(b,st,over,aprons,f)
   if(st.layout!=='twin'){
     const out=Math.min(0,sidingAt(c,st.d)),left=Math.min(...aprons.map(p=>p.left),out-2.36)
     const right=Math.max(...aprons.map(p=>p.right),gapAt(c,st.d)-out+2.36)
-    b.sweep('cement',a,z,[[left,-1.36],[left,-.42],[right,-.42],[right,-1.36]],0x767771,2.2)
-    if(whole)hangar(b,a,z,left+.02,right-.02,form,common)
+    const wide=tall?.5:0
+    b.sweep('cement',a,z,[[left-wide,-1.36],[left-wide,-.42],[right+wide,-.42],[right+wide,-1.36]],0x767771,2.2)
+    if(tall)barrel(b,a,z,(left+right)/2,(right-left)/2+wide-.17,{...common,...platformDetails(c.line.code,st.stop.code,0)})
+    else if(whole)hangar(b,a,z,left+.02,right-.02,form,common)
     if(bridge)overpass(b,st.d+5,left,right,common.fascia??0x2e5986,false)
     catenary(b,st,left,right,false,false)
     return

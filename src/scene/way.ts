@@ -15,6 +15,7 @@ import {mountainLining,mountainPortal,mountainSection} from './mountain-tunnel.t
 import {sharedRoute,spacing} from '../seoul/track-spacing.ts'
 import {aerial,hanSupport,overhead,support,supports} from './catenary.ts'
 import {hanLayout,hanSiding,onHan} from './han.ts'
+import {line1Lineside} from './line1-lineside.ts'
 import {dangsanWall,verge,grassClump,trimGrass} from './verge.ts'
 import {ballast,trackBed,lineOneSleeper} from './ballast.ts'
 import * as T from 'three'
@@ -915,6 +916,7 @@ function trackSpan(b:Batch,a:number,z:number){
   wayside(b,a,z)
   terminalMarkers(b,a,z)
   oryuYard(b,a,z)
+  line1Lineside(b,a,z)
   yongsanFlyover(b,a,z)
   yongsanNorthYard(b,a,z)
   if(c.track.han){

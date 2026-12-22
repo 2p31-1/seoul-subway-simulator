@@ -1,6 +1,6 @@
 # 1호선 지상역의 지붕과 역사
 
-경인선 개봉~동인천, 경부선 가산디지털단지~두정, 장항선 봉명·쌍용·배방·신창, 경원선 동두천·덕정·덕계·녹양·가능·회룡·망월사·도봉·방학·녹천~회기, 그리고 남영·대방·신길·서동탄의 지상역은 지붕 모양과 선로 위 역사가 서로 다르다. 예전 모델은 모든 역에 가운데 기둥 한 줄, 평평한 지붕, 같은 크기의 육교를 놓았다. 지금은 `src/scene/stations/gyeongin-halls.ts`의 역별 자료로 만든다. 구로·구일·신도림·영등포·금정·광명·보산은 각자의 모델을 쓴다. 지행·동두천중앙·양주·의정부·도봉산·창동과 천안·아산·탕정·온양온천은 아직 공통 모델이다.
+경인선 개봉~동인천, 경부선 가산디지털단지~두정, 천안과 장항선 전체 역, 경원선 동두천~도봉과 방학·녹천~회기, 그리고 남영·대방·신길·서동탄의 지상역은 지붕 모양과 선로 위 역사가 서로 다르다. 예전 모델은 모든 역에 가운데 기둥 한 줄, 평평한 지붕, 같은 크기의 육교를 놓았다. 지금은 `src/scene/stations/gyeongin-halls.ts`의 역별 자료로 만든다. 구로·구일·신도림·영등포·금정·광명·보산은 각자의 모델을 쓴다. 창동의 역 위 건물은 준공 뒤 외벽 사진을 찾지 못해 범위·높이(42m)·색이 모두 추정값이다. 연천·전곡 역사는 지도에 외곽 상자만 있어 선로 방향 폭 28~30m를 추정했다.
 
 ## 자료의 구분
 
@@ -16,6 +16,7 @@
 - **둥근 지붕**: 같은 뼈대에 휜 골판을 얹었다. 주안부터 동인천까지 쓴다.
 - **곧은 날개·휜 날개**: 가운데 가로보 하나에서 양쪽 날개가 올라간다. 경부선 역 대부분이 이 모양이다.
 - **두 선로를 덮는 지붕**: 승강장 바깥벽에서 벽까지 이어지고 선로 위는 채광판이다. 가능·망월사·도봉·방학은 박공, 덕계·녹양은 둥근 모양이다. 처마 4.95m, 용마루 7.55m는 방학역 사진으로 추정했다.
+- **반원 지붕**: 동두천중앙·지행·양주는 네 선로와 두 승강장을 한 지붕이 덮는다. 가운데에 채광창이 있고 어깨부터 난간까지 휜 유리다. 꼭대기 9.7m는 추정값이다.
 
 지붕은 승강장 끝에서 8m 안쪽에서 끝나고, 선로 위 역사 밑에서는 역사의 바닥이 지붕을 대신한다. 전차선은 그 바닥에 매단다.
 
@@ -23,15 +24,25 @@
 
 | 역 | 지붕 | 역사 | 사진 |
 | --- | --- | --- | --- |
+| 100-3 연천 | 두 줄 기둥, 경사 지붕, 채광창 | 선로 위 | [승강장](https://commons.wikimedia.org/wiki/File:Q483790_Yeoncheon_05.jpg) · [역사](https://commons.wikimedia.org/wiki/File:Q483790_Yeoncheon_01.jpg) |
+| 100-2 전곡 | 곧은 날개 | 선로 위 | [승강장](https://commons.wikimedia.org/wiki/File:Q483775_Jeongok_02.jpg) · [역사](https://commons.wikimedia.org/wiki/File:Q483775_Jeongok_01.jpg) |
+| 100-1 청산 | 벽 쪽 기둥에서 선로로 올라가는 지붕, 유리벽 | 승강장 아래 대합실 | [승강장](https://www.kric.go.kr/jsp/board/portal/sub05/res/themeEssayDetail.jsp?board_seq=4111) · [역사](https://www.kric.go.kr/jsp/board/portal/sub05/res/themeEssayDetail.jsp?board_seq=4111) |
+| 100 소요산 | 벽 쪽 기둥에서 선로로 올라가는 지붕, 유리벽 | 승강장 아래 대합실 | [승강장](https://commons.wikimedia.org/wiki/File:%EC%86%8C%EC%9A%94%EC%82%B0%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5_%EB%B6%81%ED%96%89.png) · [역사](https://commons.wikimedia.org/wiki/File:Korail_Gyeongwon_Line_Soyosan_Station.jpg) |
 | 101 동두천 | 휜 날개 | 선로 위 유리벽 역사 | [승강장](https://commons.wikimedia.org/wiki/File:Dgduchst01.jpg) · [다른 사진](https://commons.wikimedia.org/wiki/File:Dgduchst04.jpg) |
+| 103 동두천중앙 | 반원 지붕, 어깨는 유리 | 승강장 아래 대합실 | [승강장](https://m.blog.naver.com/qkrtmdwns0x/222704799971) · [역사](https://commons.wikimedia.org/wiki/File:Dongducheonjungang_Station.jpg) |
+| 104 지행 | 반원 지붕, 어깨는 유리 | 승강장 아래 대합실 | [승강장](https://commons.wikimedia.org/wiki/File:Jihaeng_Station_Platforms.JPG) · [바깥](https://commons.wikimedia.org/wiki/File:Jihaeng_Station_-_Looking_North.JPG) |
 | 105 덕정 | 휜 날개 | 승강장 아래 대합실 | [승강장](https://commons.wikimedia.org/wiki/File:20210626_%EB%8D%95%EC%A0%95%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | 106 덕계 | 두 선로를 덮는 둥근 지붕 | 승강장 아래 대합실 | [승강장](https://commons.wikimedia.org/wiki/File:Deokgye_Stn._Platform.jpg) |
+| 107 양주 | 반원 지붕, 어깨는 유리 | 승강장 아래 대합실 | [승강장 2023](https://commons.wikimedia.org/wiki/File:20230617_%EC%96%91%EC%A3%BC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | 108 녹양 | 두 선로를 덮는 둥근 지붕 | 승강장 아래 대합실 | [승강장](https://commons.wikimedia.org/wiki/File:Nogyang-pf.jpg) |
 | 109 가능 | 두 선로를 덮는 박공 | 승강장 아래 대합실 | [승강장](https://commons.wikimedia.org/wiki/File:109_Ganeung.jpg) |
+| 110 의정부 | 곧은 날개 | 선로 위 역사와 백화점 건물 | [광장](https://commons.wikimedia.org/wiki/File:Uijeongbu_Station.JPG) · [승강장](https://commons.wikimedia.org/wiki/File:Q490234_Uijeongbu_A02.JPG) |
 | 111 회룡 | 휜 날개 | 북쪽, 선로 위 | [승강장](https://commons.wikimedia.org/wiki/File:Q490254_Hoeryong_A02.JPG) |
 | 112 망월사 | 두 선로를 덮는 박공, 타일 벽 | 승강장 아래 대합실 | [승강장](https://commons.wikimedia.org/wiki/File:Mangwolsa_Stn._platform.jpg) |
+| 113 도봉산 | 휜 날개 | 기존 육교 유지 | [승강장 2018](https://commons.wikimedia.org/wiki/File:Korail-113-Dobongsan-station-platform-20181122-124704.jpg) · [녹색 보](https://commons.wikimedia.org/wiki/File:Korail-Dobongsan-station-platform.jpg) |
 | 114 도봉 | 두 선로를 덮는 박공, 타일 벽 | 승강장 아래 대합실 | [승강장](https://commons.wikimedia.org/wiki/File:%EB%8F%84%EB%B4%89%EC%97%AD_%EB%B0%A9%ED%95%99%EB%B0%A9%EB%A9%B4_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | 115 방학 | 두 선로를 덮는 박공, 창 달린 벽 | 승강장 아래 대합실 | [승강장](https://commons.wikimedia.org/wiki/File:Korail-115-Banghak-station-platform-20181126-132324.jpg) · [다른 사진](https://blog.hamatokotan.com/station/kr/banghak/) |
+| 116 창동 | 곧은 날개 | 선로 위 상업 건물 | [승강장](https://commons.wikimedia.org/wiki/File:20260710_1%ED%98%B8%EC%84%A0_%EC%B0%BD%EB%8F%99%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) · [공사 중 전경](https://data.si.re.kr/photo/06J03102Dc62000) |
 | 117 녹천 | 휜 날개 | 남쪽, 선로 위 | [승강장](https://commons.wikimedia.org/wiki/File:Korail-117-Nokcheon-station-platform-20181126-142406.jpg) |
 | 118 월계 | 곧은 날개 | 남쪽, 선로 위 | [승강장](https://commons.wikimedia.org/wiki/File:Korail-118-Wolgye-station-platform-20181126-134020.jpg) |
 | 119 광운대 | 곧은 날개 | 기존 육교 유지 | [승강장](https://commons.wikimedia.org/wiki/File:Korail-119-Kwangwoon-university-station-platform-20181122-123400.jpg) |
@@ -77,20 +88,36 @@
 | P166 성환 | 휜 날개 | 선로 위, 녹색 둥근 지붕 | [승강장 2024](https://commons.wikimedia.org/wiki/File:Seonghwan_Station_Platform_20240720_%281%29.jpg) · [기둥머리](https://m.blog.naver.com/qkrtmdwns0x/222898468690) · [역사](https://commons.wikimedia.org/wiki/File:Seonghwan_Station.jpg) |
 | P167 직산 | 휜 날개 | 선로 위 | [승강장](https://commons.wikimedia.org/wiki/File:Jiksan_Stn._platform.jpg) · [역사](https://commons.wikimedia.org/wiki/File:Jiksan_Station.jpg) |
 | P168 두정 | 휜 날개 | 남쪽 끝, 둥근 지붕 | [승강장 2020](https://commons.wikimedia.org/wiki/File:%EB%91%90%EC%A0%95%EC%97%AD20200711_191300.jpg) · [선로 2008](https://commons.wikimedia.org/wiki/File:2008-11-08_-_Dujeong_Station_Tracks.JPG) · [역사](https://commons.wikimedia.org/wiki/File:Korail_Dujeong_station.jpg) |
+| P169 천안 | 곧은 날개 | 기존 육교 유지 | [승강장 2026](https://commons.wikimedia.org/wiki/File:20260725_%EC%B2%9C%EC%95%88%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | P170 봉명 | 곧은 날개 | 선로 위 | [승강장](https://commons.wikimedia.org/wiki/File:%EB%B4%89%EB%AA%85%EC%97%AD20200529_174640.jpg) · [역사](https://commons.wikimedia.org/wiki/File:Bongmyeong_Station2.jpg) |
 | P171 쌍용 | 곧은 날개 | 기존 육교 유지 | [승강장](https://commons.wikimedia.org/wiki/File:%EC%8C%8D%EC%9A%A9%EC%97%AD20200529_194059.jpg) · [역사](https://commons.wikimedia.org/wiki/File:Ssangyong_korea_nazarene_univ_station.jpg) |
+| P172 아산 | 두 선로를 덮는 박공, 유리벽 | 승강장 아래 대합실 | [승강장 2021](https://commons.wikimedia.org/wiki/File:20211209_%EC%95%84%EC%82%B0%EC%97%AD_1%ED%98%B8%EC%84%A0_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) · [역사](https://commons.wikimedia.org/wiki/File:AsanSta.jpg) |
+| P173 탕정 | 두 선로를 덮는 박공 | 승강장 아래 대합실 | [승강장](https://commons.wikimedia.org/wiki/File:Tangjeong_station_platform_%282%29.jpg) |
 | P174 배방 | 휜 날개 | 선로 위, 둥근 지붕 | [승강장](https://commons.wikimedia.org/wiki/File:Baebang_Stn._platform.jpg) · [역사](https://commons.wikimedia.org/wiki/File:Baebang_Station.JPG) |
+| P176 온양온천 | 두 선로를 덮는 둥근 지붕, 유리벽 | 승강장 아래 대합실 | [승강장 2009](https://commons.wikimedia.org/wiki/File:2009-09-25_-_Panorama_of_Onyang_Oncheon_Station_Platform.jpg) · [역사](https://commons.wikimedia.org/wiki/File:NewOnyangOncheonSta.jpg) |
 | P177 신창 | 곧은 날개 | 기존 육교 유지 | [승강장](https://commons.wikimedia.org/wiki/File:%EC%8B%A0%EC%B0%BD%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.JPG) · [다른 쪽](https://blog.hamatokotan.com/station/kr/sinchang/) |
 | P157-1 서동탄 | 곧은 날개 | 기존 육교 유지 | [승강장](https://commons.wikimedia.org/wiki/File:Korail-P157-1-Seodongtan-station-platform-20191021-153142.jpg) · [역사](https://commons.wikimedia.org/wiki/File:2011-04-29_-_Seodongtan_Station.jpg) |
 
 사진에는 안전문이 생기기 전이나 역사를 고치기 전 모습이 섞여 있다. 상점 이름과 광고는 옮기지 않았다.
 
+연천역은 지도에서 1·2번 승강장이 한 섬으로 붙어 있고 사진에도 양쪽에 안전문이 있다. 바깥에 옛 승강장이 하나 더 있어 상대식으로 잘못 읽던 것을 섬식으로 바로잡았다.
+
+## 선로변의 벽
+
+`src/seoul/line1-lineside.ts`는 선로 옆 벽의 위치를 지도 좌표의 꺾은선으로 담는다. `src/scene/line1-lineside.ts`가 이를 양방향 모두 같은 자리에 그린다.
+
+- **지도에서 옮긴 벽**: OpenStreetMap의 `barrier=wall`, `barrier=retaining_wall`, `wall=noise_barrier` 선. 선로에서 12m 안쪽만 쓰고 선로와 겹치는 부분은 뺐다. 높이와 마감은 추정이다.
+- **차창 영상에서 읽은 벽**: [금천구청~영등포 오른쪽 창](https://www.youtube.com/watch?v=7IZCumA9B_c). 구로~신도림의 초록 방음벽과 덤불, 신도림~영등포의 골판 벽과 낮은 담, 독산~가산디지털단지의 콘크리트 담과 초록 울타리, 금천구청~독산의 투명 방음벽이다. 시작과 끝은 80m쯤 틀릴 수 있고, 선로에서 떨어진 거리는 가장 바깥 측선에서 5.2m로 정했다.
+
+벽은 노반 높이에 서고 밑동은 비탈 아래까지 내려간다. 도로와 물이 지나는 곳에서는 끊는다.
+
 ## 남은 차이
 
 - 급행 통과선과 화물선, 역 앞 광장, 역사 내부는 단순하다.
-- 광운대·석계·대방·신길·평택·쌍용·신창·서동탄의 역사는 예전 공통 육교다.
+- 도봉산·천안·광운대·석계·대방·신길·평택·쌍용·신창·서동탄의 역사는 예전 공통 육교다.
+- 가산디지털단지~구로의 나란한 고가와 녹색 거더 교량, 금천구청 남쪽의 그림 담장은 아직 없다.
 - 역사의 창 배열과 층수는 높이에서 계산한 반복 무늬다.
 
 ## 확인
 
-`node --test tests/line1-surface-stations.test.mjs`는 양방향의 모든 대상 역에서 기둥, 계단, 역사가 본선과 급행선의 차량 자리를 막지 않는지, 겹치는 도시 건물이 모두 자료에 있는지 검사한다.
+`node --test tests/line1-surface-stations.test.mjs`는 양방향의 모든 대상 역에서 기둥, 계단, 역사가 본선과 급행선의 차량 자리를 막지 않는지, 겹치는 도시 건물이 모두 자료에 있는지 검사한다. `tests/line1-lineside.test.mjs`는 벽이 본선에서 떨어져 있고 양방향에서 같은 자리에 서는지 검사한다.
