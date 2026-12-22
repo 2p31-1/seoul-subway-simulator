@@ -270,7 +270,7 @@ function runningRail(b:Batch,a:number,z:number,x:number,x0:(d:number)=>number,ko
   b.sweep('chrome',a,z,[[x-.0335,-.013,.42],[x-.032,-.004],[x-.02,0],[x+.022,0],[x+.033,-.004],[x+.0335,-.013,.42]],korean?0xd7c9b5:0xeceef2,1,2,x0,undefined,banked)
 }
 
-function rails(b:Batch,a:number,z:number,second:boolean,siding=0,axis?:(d:number)=>number){
+export function rails(b:Batch,a:number,z:number,second:boolean,siding=0,axis?:(d:number)=>number){
   const c=b.course,t=c.line.train
   const x0=axis??(siding?(d:number)=>siding===1?sidingAt(c,d):gapAt(c,d)-sidingAt(c,d):second?(d:number)=>gapAt(c,d):offset(0))
   if(t.code==='Kj'||t.code==='Kn')return tyreGuide(b,a,z,x0)
