@@ -2,6 +2,7 @@ import glazing from '../seoul/station-glazing.json' with {type:'json'}
 import {geumjeongStation} from './geumjeong.ts'
 import {dangsanStation,dangsanDoors} from './dangsan.ts'
 import {platformDetails} from './platform-details.ts'
+import {doorFinish} from './platform-finish.ts'
 import {stationSurvey} from './station-survey.ts'
 import {jayangStation} from './jayang.ts'
 import {indicatorDistance} from './stop-guide.ts'
@@ -69,7 +70,9 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
   const headerTrim=transfer?0x76bdae:hongdae?0x43a5a1:b.course.line.code==='Ke'&&st.stop.code==='A06'?0x5cb6dc:
     st.stop.code==='K245'?0xe6a62d:st.stop.code==='443'?0x52abc8:st.stop.code==='141'?0x1a317b:undefined
   const trim=dangsan?0x328247:jayang?0x717d27:st.stop.code==='K114'?0x4a977e:dobong?0x576923:namwirye?0xe4e2dc:kh?0xb0b2ae:labels.warning?0x777a78:headerTrim??(labels.korail?0x175099:line)
-  const metal=dangsan?0x414344:hongdae?0x535860:jayang?0xe8eae8:st.stop.code==='K114'?0xc1e1d8:dobong?0xd9dad6:namwirye?0xe6e2d9:kh?0xd6d6d0:labels.warning?0x48494b:labels.korail?0xc6c8c8:0x9b9fa3
+  // Korail stops on Lines 1, 3 and 4 keep the operator's own doors.
+  const maker=labels.korail?undefined:doorFinish(b.course.line.code,st.stop.code)
+  const metal=dangsan?0x414344:hongdae?0x535860:jayang?0xe8eae8:st.stop.code==='K114'?0xc1e1d8:dobong?0xd9dad6:namwirye?0xe6e2d9:kh?0xd6d6d0:labels.warning?0x48494b:labels.korail?0xc6c8c8:maker?.frame??0x9b9fa3
   // Photo series in docs/seoul-station-survey.md. The orange reveal
   // surrounds each opening, while the broad band travels with each leaf.
   const id=st.stop.code
@@ -85,7 +88,7 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
   const jamb=orange?0xeb923a:uline||gwanggyo?0xe6e6e2:metal
   const whiteHead=orange||uline||gwanggyo||jayang||dangsan||b.course.line.code==='Kg'&&['D09','D10'].includes(st.stop.code)
   const xx=x-s*.12
-  b.sweep('base',a,z,[[xx,top,.57],[xx,top+.65],[x+s*.12,top+.65],[x+s*.12,top],[xx,top,.57]],whiteHead?0xf3f4f3:metal)
+  b.sweep('base',a,z,[[xx,top,.57],[xx,top+.65],[x+s*.12,top+.65],[x+s*.12,top],[xx,top,.57]],whiteHead?0xf3f4f3:maker?.head??metal)
   for(const v of [-1,1]){
     const q=x+v*.124
     if(orange)b.sweep('paint',a,z,[[q,top],[q,top+.064]],jamb)
@@ -117,7 +120,7 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
         b.box('steel',hi-.415,pane+s*.36,f+1.879,.044,.676,.754,0x424749)
         for(const h of [1.54,2.206])b.box('steel',hi-.415,pane+s*.18,f+h,.398,.041,.754,metal)
         b.box('steel',hi-.046,pane+s*.18,f+1.879,.398,.676,.016,metal)
-      }else b.box('glass',d,pane,f+1.205,.024,2.02,l-.08,0x95abb0)
+      }else b.box('glass',d,pane,f+1.205,.024,2.02,l-.08,maker?.glass??0x95abb0)
       for(const h of [f+.201,top-.044])b.box('rubber',d,pane,h,.063,.046,l-.08,0x222528)
       for(const dir of [-1,1])b.box('rubber',d+dir*(l*.5-.055),pane,f+1.196,.061,1.955,.032,0x222628)
       b.box('paint',d,pane,f+1.02,.031,kh?.068:.041,l-.11,kh?0xc03526:0x9ebec3)
@@ -137,7 +140,7 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
     for(const o of [-1,1]){
       const leaf=leaves?.[o<0?0:1]??b
       const mid=d+o*width*.25,px=x+s*.058,span=width*.5-.01
-      leaf.box('glass',mid,px,f+1.203,.028,2.04,span,0x99b9c3)
+      leaf.box('glass',mid,px,f+1.203,.028,2.04,span,maker?.glass??0x99b9c3)
       leaf.box('steel',mid,px,f+.068,.058,.136,span,metal)
       for(const h of [f+.156,top-.064])leaf.box('rubber',mid,px,h,.046,.082,span,0x202226)
       leaf.box('rubber',d+o*.034,px,f+1.16,.049,2.08,.064,0x1d2226)
