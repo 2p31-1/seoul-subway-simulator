@@ -881,7 +881,7 @@
   {"route":"Kc","id":"K312","dir":-1,"baseHeight":0.07},
   {"route":"Kc","id":"K313","dir":1,"bench":"#715246"},
   {"route":"Kc","id":"K314","dir":0,"tile":"#696462","bench":"#BE824C"},
-  {"route":"Kc","id":"K314","dir":1,"ceiling":"#938a83","floor":"#aca299"},
+  {"route":"Kc","id":"K314","dir":1,"ceiling":"#938a83","floor":"#6d6a65"},
   {"route":"Kc","id":"K315","dir":1,"bench":"#83553C"},
   {"route":"Kc","id":"K316","dir":-1,"ceiling":"#575554","beam":"#837f7a"},
   {"route":"Kc","id":"K317","dir":1,"postColor":"#B2B1AD","base":"#89847D","baseHeight":0.13},

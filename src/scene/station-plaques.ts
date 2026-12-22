@@ -12,6 +12,8 @@ type Panel={
   panels?:[height:number,panelsPerBay:number,color:number]
   /** Every other column of panels has this colour. */
   stripe?:number
+  /** Bent round a wide post instead of standing off it. */
+  wrap?:boolean
   paint:(p:Ctx,side:number,prev?:Stop,next?:Stop)=>void
 }
 const ink='#1c2025',white='#fafaf7'
@@ -508,6 +510,32 @@ function roundColumn(stop:Stop):Panel{
   }}
 }
 
+// Turquoise sheet bent round the wide posts at Gongdeok, 20171103 and
+// 20180516 경의중앙선 공덕역 역명판. The half of the next stop is in black.
+function gongdeokColumn(stop:Stop):Panel{
+  return {width:.5,height:.675,px:400,py:540,wrap:true,paint(p,side,prev,next){
+    p.fillStyle='#22aab4';p.fillRect(0,0,400,540)
+    p.fillStyle='#4ac3c8';p.fillRect(12,14,376,512)
+    const number=(x:number,y:number,r:number,s:string,c:string)=>{
+      p.beginPath();p.arc(x,y,r,0,Math.PI*2);p.strokeStyle=c;p.lineWidth=2.5;p.stroke()
+      text(p,s,x,y+1,r*.8,r*1.66,c,500)
+    }
+    number(200,68,45,stop.code,ink)
+    text(p,stop.name.split('').join('   '),200,165,78,250)
+    text(p,stop.en,200,224,36,250,ink,500)
+    text(p,readings[stop.name],200,264,28,250,ink,500)
+    p.fillStyle=ink;p.fillRect(12,304,376,3);p.fillRect(199,304,3,222)
+    for(const [near,o] of [[prev,-side],[next,side]] as const){
+      if(!near)continue
+      const x=200+o*96,c=near===next?ink:'#56696c'
+      number(x,346,27,near.code,c)
+      text(p,near.name,x,405,40,166,c);text(p,near.en,x,449,24,166,c,500)
+      text(p,readings[near.name]??'',x,484,18,166,c,500)
+      if(near===next)arrow(p,x+side*62,346,side,38,ink)
+    }
+  }}
+}
+
 // Seoul-metro-219-Samseong-station-sign-20180916-082816.jpg
 function samseong(p:Ctx,side:number,prev?:Stop,next?:Stop){
   p.fillStyle=white;p.fillRect(0,0,400,600)
@@ -539,6 +567,7 @@ export function columnPlaque(line:Line,st:Platform):Panel|undefined{
     return {width:.54,height:.486,px:640,py:576,paint:gangdong}
   }
   if(line.code==='K6'&&st.stop.code==='628'||line.code==='K7'&&st.stop.code==='729')return roundColumn(st.stop)
+  if(line.code==='Kc'&&st.stop.code==='K312')return gongdeokColumn(st.stop)
 }
 
 // Fixed concourse diagram. The two services and connections follow the

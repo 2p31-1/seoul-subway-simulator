@@ -199,10 +199,10 @@ export function canopies(b:Batch,st:Platform,aprons:Apron[],a:number,z:number,f:
   const croft=undercroft(c,st),clear=croft||6
   const spans=cut?[[a,access-clear],[access+clear,z]]:[[a,z]]
   if(croft){
-    croftHall(b,access,Math.min(...aprons.map(p=>p.left)),Math.max(...aprons.map(p=>p.right)),croft)
+    croftHall(b,st,access,Math.min(...aprons.map(p=>p.left)),Math.max(...aprons.map(p=>p.right)),croft)
     for(const {left,right} of aprons)for(const s of [-1,1]){
       const ends=[access+s*6.1,access+s*croft].sort((p,q)=>p-q)
-      croftBay(b,ends[0],ends[1],left,right,f)
+      croftBay(b,st,ends[0],ends[1],left,right,f)
     }
   }
   for(const {left,right} of aprons){
