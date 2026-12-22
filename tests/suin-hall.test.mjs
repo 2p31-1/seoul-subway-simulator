@@ -15,7 +15,7 @@ for(const dir of [1,-1])test(`Suin buildings leave the platforms and tracks open
   for(const st of c.stations.filter(s=>suinHall(c,s))){
     seen.push(st.stop.code)
     const e=st.edge,far=gapAt(c,st.d),siding=sidingAt(c,st.d),gap=st.siding==='outer'?siding:far
-    const aprons=st.layout==='island'?[{left:e,right:gap-e,fence:0},{left:far-gap+e,right:far-e,fence:0}]
+    const aprons=st.siding==='inner'?[{left:siding+e,right:-e,fence:0},{left:far+e,right:far-siding-e,fence:0}]:st.layout==='island'?[{left:e,right:gap-e,fence:0},{left:far-gap+e,right:far-e,fence:0}]
       :[{left:-e-st.width,right:-e,fence:-1},{left:gap+e,right:gap+e+st.width,fence:1}]
     const b=new Batch(c,{material:()=>({}),has:()=>false,set(){}}),calls={box:[],pole:[],sweep:[],rod:[],face:[],quad:[]}
     for(const [method,list] of Object.entries(calls))b[method]=(...args)=>list.push(args)

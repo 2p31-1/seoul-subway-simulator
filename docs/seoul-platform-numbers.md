@@ -94,23 +94,33 @@
 | Kd | 수내 (K229) | 1 | 2 | 기흥·수원·인천 방면 1번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222624460379) [승강장](https://ko.wikipedia.org/wiki/수내역) |
 | Kd | 정자 (K230) | 1 | 2 | 기흥·수원·인천 방면 1번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222698198837) [승강장](https://ko.wikipedia.org/wiki/정자역) |
 | Kd | 미금 (K231) | 1 | 2 | 기흥·수원·인천 방면 1번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/223225447820) [승강장](https://ko.wikipedia.org/wiki/미금역) |
+| Kd | 오리 (K232) | 2 | 3 | 승강장 둘, 노선 자료에서 안쪽 선로로 운행 | [열차 정차 선로](seoul-bundang-platforms.md) |
+| Kd | 죽전 (K233) | 2 | 3 | 3·4번 모두 왕십리 방면. 안쪽 선로 기준 | [열차 정차 선로](seoul-bundang-platforms.md) |
 | Kd | 보정 (K234) | 1 | 2 | 기흥·수원·인천 방면 1번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222698200869) [승강장](https://ko.wikipedia.org/wiki/보정역) |
 | Kd | 구성 (K235) | 1 | 2 | 기흥·수원·인천 방면 1번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222698202576) [승강장](https://ko.wikipedia.org/wiki/구성역_%28용인%29) |
 | Kd | 신갈 (K236) | 1 | 2 | 기흥 1번, 보정 2번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222698204219) [사진2](https://commons.wikimedia.org/wiki/File:K236_singal_03.jpg) [승강장](https://ko.wikipedia.org/wiki/신갈역) |
+| Kd | 기흥 (K237) | 2 | 3 | 1·2번 모두 수원·인천 방면. 안쪽 선로 기준 | [열차 정차 선로](seoul-bundang-platforms.md) |
 | Kd | 상갈 (K238) | 1 | 2 | 망포·수원·인천 방면 1번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222698205883) [승강장](https://ko.wikipedia.org/wiki/상갈역) |
 | Kd | 청명 (K239) | 1 | 2 | 영통·망포 방면 1번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222698207340) [승강장](https://ko.wikipedia.org/wiki/청명역) |
 | Kd | 영통 (K240) | 1 | 2 | 망포·수원·인천 방면 1번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222698209125) [승강장](https://ko.wikipedia.org/wiki/영통역) |
+| Kd | 망포 (K241) | 2 | 3 | 노선 자료에서 안쪽 선로로 운행 | [열차 정차 선로](seoul-bundang-platforms.md) |
 | Kd | 매탄권선 (K242) | 1 | 2 | 수원시청 1번, 영통 2번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222787440621) [사진2](https://commons.wikimedia.org/wiki/File:Maetangwonseon_Station_20131130_084805.jpg) [승강장](https://ko.wikipedia.org/wiki/매탄권선역) |
 | Kd | 수원시청 (K243) | 1 | 2 | 매교·인천 방면 1번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222787448578) [승강장](https://ko.wikipedia.org/wiki/수원시청역) |
 | Kd | 매교 (K244) | 1 | 2 | 수원·인천 방면 1번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222788349705) [승강장](https://ko.wikipedia.org/wiki/매교역) |
 | Kd | 수원 (K245) | 1 | 2 | 매교·왕십리 방면 2번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222782572073) [승강장](https://ko.wikipedia.org/wiki/수원역) |
+| Kd | 고색 (K246) | 2 | 3 | 노선 자료에서 안쪽 선로로 운행 | [열차 정차 선로](seoul-bundang-platforms.md) |
+| Kd | 야목 (K249) | 2 | 3 | 노선 자료에서 안쪽 선로로 운행 | [열차 정차 선로](seoul-bundang-platforms.md) |
 | Kd | 한대앞 (K251) | 4 | 1 | 사리 1번과 중앙 방면 수인분당선 승강장. 사진에 없는 4번은 승강장 자료 참고 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222104124600) [사진2](https://commons.wikimedia.org/wiki/File:20260727_%ED%95%9C%EB%8C%80%EC%95%9E%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) [승강장](https://ko.wikipedia.org/wiki/한대앞역) |
 | Kd | 오이도 (K258) | 2 | 4 | 대합실 노선별 표지에서 인천 2번, 수원·왕십리 4번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222700229097) [승강장](https://ko.wikipedia.org/wiki/오이도역) |
 | Kd | 달월 (K259) | 1 | 2 | 오이도·수원·왕십리 방면 2번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222700230366) [승강장](https://ko.wikipedia.org/wiki/달월역) |
+| Kd | 월곶 (K260) | 2 | 3 | 2번 소래포구·인천, 3번 달월·왕십리 | [열차 정차 선로](seoul-bundang-platforms.md) |
 | Kd | 소래포구 (K261) | 1 | 2 | 수원·왕십리 방면 2번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222700233431) [승강장](https://ko.wikipedia.org/wiki/소래포구역) |
+| Kd | 인천논현 (K262) | 2 | 3 | 2번 호구포·송도, 3번 소래포구·수원 | [열차 정차 선로](seoul-bundang-platforms.md) |
 | Kd | 호구포 (K263) | 1 | 2 | 인천논현·수원 방면 2번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222700236494) [승강장](https://ko.wikipedia.org/wiki/호구포역) |
+| Kd | 남동인더스파크 (K264) | 2 | 3 | 2번 원인재·송도, 3번 호구포·왕십리 | [열차 정차 선로](seoul-bundang-platforms.md) |
 | Kd | 원인재 (K265) | 1 | 2 | 남동인더스파크·수원 방면 2번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/224445725180) [승강장](https://ko.wikipedia.org/wiki/원인재역) |
 | Kd | 연수 (K266) | 1 | 2 | 원인재·왕십리 방면 2번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222700244141) [승강장](https://ko.wikipedia.org/wiki/연수역) |
+| Kd | 송도 (K267) | 2 | 3 | 3번에만 안전문이 있고 4번은 난간 | [열차 정차 선로](seoul-bundang-platforms.md) |
 | Kd | 인하대 (K269) | 1 | 2 | 송도·오이도 방면 2번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222700250020) [승강장](https://ko.wikipedia.org/wiki/인하대역) |
 | Kd | 숭의 (K270) | 1 | 2 | 인천 1번, 인하대 2번 | [사진1](https://commons.wikimedia.org/wiki/File:Q16095154_Sungui_Station_A01.jpeg) [사진2](https://m.blog.naver.com/qkrtmdwns0x/222700252647) [승강장](https://ko.wikipedia.org/wiki/숭의역) |
 | Kd | 신포 (K271) | 1 | 2 | 인천 1번, 원인재 2번 | [사진1](https://commons.wikimedia.org/wiki/File:Sinpo_station%2C_Platform_1.jpg) [사진2](https://commons.wikimedia.org/wiki/File:Q18815348_Sinpo_A01.jpg) [승강장](https://ko.wikipedia.org/wiki/신포역_%28인천%29) |

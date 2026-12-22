@@ -77,8 +77,8 @@ export const plainFace=new Set(['K248','K249','K250','K260','K261','K262','K263'
 // and those with a name pylon in the forecourt.
 export const suinGates=new Set([...plainFace,'K259'])
 // Round plates on the columns between the tracks, photographed at Seolleung,
-// Suseo, Taepyeong, Moran, Imae, Sunae, Jeongja and Migeum.
-export const discs=new Set(['K215','K221','K224','K225','K227','K229','K230','K231'])
+// Suseo, Taepyeong, Moran, Imae, Sunae, Jeongja, Migeum and Ori.
+export const discs=new Set(['K215','K221','K224','K225','K227','K229','K230','K231','K232'])
 export const pylons=new Set(['K248','K259','K263','K267'])
 export const everlineHues=['#594a92','#3c69a8','#2683b3','#218d86','#3a9850']
 /** Platforms of Line 1 rebuilt by 2021 in pale stone with steel lintels. */

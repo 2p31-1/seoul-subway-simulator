@@ -14,7 +14,8 @@ for(const dir of [1,-1])test(`Suin halls keep the trains and the wire clear, dir
   const c=new Course(plan.line,dir,tracks),seen=[]
   for(const st of c.stations){
     const e=st.edge,far=gapAt(c,st.d),gap=st.siding==='outer'?sidingAt(c,st.d):far
-    const aprons=st.layout==='island'?[{left:e,right:gap-e,fence:0},{left:far-gap+e,right:far-e,fence:0}]
+    const inner=st.siding==='inner'?sidingAt(c,st.d):0
+    const aprons=inner?[{left:inner+e,right:-e,fence:0},{left:far+e,right:far-inner-e,fence:0}]:st.layout==='island'?[{left:e,right:gap-e,fence:0},{left:far-gap+e,right:far-e,fence:0}]
       :[{left:-e-st.width,right:-e,fence:-1},{left:gap+e,right:gap+e+st.width,fence:1}]
     const outside=Math.min(0,sidingAt(c,st.d))
     const lo=Math.min(...aprons.map(p=>p.left),outside-2.36),hi=Math.max(...aprons.map(p=>p.right),far-outside+2.36)
