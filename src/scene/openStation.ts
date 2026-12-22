@@ -77,7 +77,7 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
     Math.abs(edge-hanLayout(b.course,st.d)!.positions[0]+s*(12-st.edge))<.01
   const headerTrim=transfer?0x76bdae:hongdae?0x43a5a1:b.course.line.code==='Ke'&&st.stop.code==='A06'?0x5cb6dc:
     st.stop.code==='K245'?0xe6a62d:st.stop.code==='443'?0x52abc8:st.stop.code==='141'?0x1a317b:undefined
-  const trim=dangsan?0x328247:jayang?0x717d27:st.stop.code==='K114'?0x4a977e:dobong?0x576923:namwirye?0xe4e2dc:kh?0xb0b2ae:labels.warning?0x777a78:headerTrim??(labels.korail?0x175099:line)
+  const trim=dangsan?0x328247:look?.bare?0x74787b:jayang?0x717d27:st.stop.code==='K114'?0x4a977e:dobong?0x576923:namwirye?0xe4e2dc:kh?0xb0b2ae:labels.warning?0x777a78:headerTrim??(labels.korail?0x175099:line)
   // Korail stops on Lines 1, 3 and 4 keep the operator's own doors.
   const maker=labels.korail?undefined:doorFinish(b.course.line.code,st.stop.code)
   const metal=dangsan||shed?0x414344:look?0x74787b:hongdae?0x535860:jayang?0xe8eae8:st.stop.code==='K114'?0xc1e1d8:dobong?0xd9dad6:namwirye?0xe6e2d9:kh?0xd6d6d0:kk?0xdfe2df:labels.warning?0x48494b:labels.korail?0xc6c8c8:maker?.frame??0x9b9fa3
@@ -439,6 +439,15 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
           const skin=hub?0x626568:0x858c8c
           b.sweep('base',start,end,cover,skin)
           b.sweep('base',start,end,soffit,survey.ceiling??skin)
+          if(yongdap){
+            // Ribbed decking on open cream purlins seen in the platform photographs.
+            const n=Math.ceil((end-start)/.42),pitch=(end-start)/n
+            for(let j=0;j<n;j++)b.box('base',start+(j+.5)*pitch,center,roof-.018,span-.08,.036,.13,0xa97e63)
+            for(const offset of [-1.55,-.52,.52,1.55]){
+              const x=center+offset
+              b.sweep('base',start,end,[[x-.045,roof-.03],[x-.045,roof-.15],[x+.045,roof-.15],[x+.045,roof-.03]],survey.beam??0xc9c6b6)
+            }
+          }
         }
         // Ceiling strips stop at the stairwell cutout. The spacing is
         // estimated from the platform width, independent of track curvature.
@@ -560,7 +569,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         if(seongsu){
           // Polished sleeves to just above the signs, green steel beyond.
           const sleeve=f+2.72
-          b.pole('steel',d,x,(f+sleeve)/2,.27,sleeve-f,0xdcdedb)
+          b.pole('base',d,x,(f+sleeve)/2,.27,sleeve-f,0xa9adae)
           b.box('paint',d,x,(sleeve+7.64)/2,.3,7.64-sleeve,.3,survey.beam??0x237046)
           for(const u of [f+1.36,sleeve])b.pole('steel',d,x,u,.275,.03,0x7d8384)
           for(const k of [-1,1])b.rod('paint',b.coord(d,x,5.36),b.coord(d,x+k*1.48,7.42),.084,survey.beam??0x326d48,.154)
@@ -593,7 +602,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         }
         if(university){
           // Bright sleeves stand around the lower half of the painted posts.
-          b.pole('steel',d,x,f+1,.3,2,0xe2e4e1)
+          b.pole('base',d,x,f+1,.3,2,0xb3b7b7)
           b.pole('rubber',d,x,f+.05,.31,.1,0x2b2c2e)
         }
         const square=survey.round===false&&!drum&&!university&&!seongsu&&!hub&&!seobinggo
