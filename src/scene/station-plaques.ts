@@ -80,6 +80,27 @@ const incheonOrange=(stop:Stop)=>(p:Ctx,side:number,prev?:Stop,next?:Stop)=>{
   }
 }
 
+// Platform photographs of Gyeyang (digmon2001, 223925333863) and Gyulhyeon.
+// Only the pale blue strip at the head carries the line colour.
+const incheonBlue=(stop:Stop)=>(p:Ctx,side:number,prev?:Stop,next?:Stop)=>{
+  p.fillStyle='#45404a';p.fillRect(0,0,816,600)
+  p.fillStyle='#8fb4e4';p.fillRect(0,0,816,54)
+  text(p,stop.code,408,128,40,200,'#d6d8dc',500)
+  text(p,stop.name,408,216,88,600,white,700)
+  text(p,stop.en,408,294,43,640,white,500)
+  text(p,readings[stop.name]??'',408,347,32,600,white,500)
+  p.fillStyle='#8a868d';p.fillRect(18,414,780,3)
+  if(next){
+    p.save();p.translate(408,498);p.scale(side,1);p.strokeStyle=white;p.lineWidth=7
+    p.beginPath();p.moveTo(-34,0);p.lineTo(34,0);p.moveTo(4,-30);p.lineTo(34,0);p.lineTo(4,30);p.stroke();p.restore()
+  }
+  for(const [other,o] of [[prev,-side],[next,side]] as const){
+    if(!other)continue
+    const x=408+o*226,c=o===side?white:'#85818a'
+    text(p,other.name,x,490,40,300,c);text(p,other.en,x,534,22,300,c,500)
+  }
+}
+
 // Commons, 20240907 신분당선 강남역 역명판. Aqua dotted glass occupies
 // two of the four wall panels, with a blue enamel strip beneath the glass.
 function gangnam(p:Ctx,side:number,prev?:Stop,next?:Stop){
@@ -361,6 +382,7 @@ function greenPlaque(stop:Stop):Panel{
 // Physical dimensions are estimated from wall tiles and neighbouring
 // fittings. Panels without a steel edge use the canvas silhouette.
 export function stationPlaque(line:Line,st:Platform):Panel|undefined{
+  if(st.outside&&line.code==='Ka')return {width:1.02,height:.75,px:816,py:600,edge:0x34363a,paint:incheonBlue(st.stop)}
   if(st.outside)return line.code==='Kb'?{width:1.74,height:.98,px:1044,py:588,edge:0x34363a,paint:incheonOrange(st.stop)}:undefined
   if(/^K[568]/.test(line.code)&&wings[st.stop.code])return wing(st.stop)
   if(line.code==='K2'&&['208','216','221'].includes(st.stop.code))return greenPlaque(st.stop)
