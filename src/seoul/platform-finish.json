@@ -16,6 +16,7 @@
 {"route":"K8","ids":["811","814","815","816","817"],"posts":"all"},
 {"route":"K8","ids":["810","811","814","815","817"],"clad":"panel"},
 {"route":"K8","ids":["811"],"guide":true},
+{"route":"K8","ids":["821"],"doors":"pads"},
 {"route":"K8","ids":["817","822"],"wall":"panel"},
 {"route":"K7","ids":["746"],"wall":"panel"},
 {"route":"K7","ids":["730","734"],"wall":"marble"},

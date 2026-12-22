@@ -79,6 +79,8 @@ export class Station {
   private readonly details:[PlatformDetails,PlatformDetails]
   // Shared masonry and column layout of the Seoul underground platforms.
   private readonly finish?:Finish
+  /** Yellow pads at the doors instead of a strip along the whole edge. */
+  private readonly pads:boolean
   // Room shapes of single stations: ceilings, wall bases and floors.
   private readonly form?:Form
   private readonly platformAxis:number
@@ -131,6 +133,7 @@ export class Station {
     this.gayang=c.line.code.startsWith('K9')&&st.stop.code==='907'
     this.nine=c.line.code.startsWith('K9')&&!this.gayang&&!this.stacked&&!this.outdoor
     this.finish=platformFinish(c.line.code,st.stop.code,st.side)
+    this.pads=this.finish?.doors==='pads'&&(!this.outdoor||c.line.code==='K8')
     this.form=this.outdoor?undefined:platformForm(c.line.code,st.stop.code)
     if(this.gayang)this.customAprons=gayangAprons(st,gapAt(c,st.d),sidingAt(c,st.d))
     if(this.gyeongin)this.customAprons=gyeonginAprons(st,gapAt(c,st.d),sidingAt(c,st.d))
@@ -306,7 +309,7 @@ export class Station {
           if(!this.gyeongin)continue
           expressFence(b,a,z,x,s,f)
         }
-        if(!this.nine&&!detail.forest&&(this.outdoor||this.finish?.doors!=='pads')){
+        if(!this.nine&&!detail.forest&&!this.pads){
           const mark=x-s*.64
           b.sweep('bumps',a,z,[[mark-.152,f+.014],[mark+.152,f+.014]],0xffffff,.304,2)
           const x2=mark-s*.23
@@ -324,7 +327,11 @@ export class Station {
       if(!this.nine&&!this.gayang&&!dangsan&&!geumjeong&&!detail.forest&&!look&&(this.outdoor||this.finish?.guide!==false)&&(left===wall||right===farWall)){
         const x=left===wall?left+1.45:right-1.45
         // Older stations keep their pale guiding slabs instead of yellow ones.
-        if(detail.guide===undefined)b.sweep('ribs',a,z,[[x-.15,f+.009],[x+.15,f+.009]],0xfbd484,.3)
+        if(detail.guide===undefined){
+          // At Namwirye the guiding path only serves the middle of the platform.
+          const half=this.outdoor&&this.pads?40:st.half+100
+          b.sweep('ribs',Math.max(a,st.d-half),Math.min(z,st.d+half),[[x-.15,f+.009],[x+.15,f+.009]],0xfbd484,.3)
+        }
         else b.sweep('base',a,z,[[x-.15,f+.009],[x+.15,f+.009]],detail.guide)
       }
     }
@@ -539,8 +546,8 @@ export class Station {
         stationDoors(b,this.labels,positions,edgeX,s,f,width,strip,start,end,animated?[this.slideA,this.slideB]:undefined)
         const open=this.outdoor&&railwayOpen(this.c.line.code)
         if(open)doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,false,false)
-        else if(this.finish?.doors&&!this.outdoor&&!this.details[edgeX>gap/2?1:0].forest)
-          doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,edgeCeiling(this.form,side>0,f,this.y),this.finish.doors==='pads')
+        else if(this.finish?.doors&&(!this.outdoor||this.pads)&&!this.details[edgeX>gap/2?1:0].forest)
+          doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,edgeCeiling(this.form,side>0,f,this.y),this.pads)
         if(this.details[edgeX>gap/2?1:0].forest){
           for(const d of positions){
             b.sweep('bumps',d-width/2,d+width/2,[[edgeX+s*.46,f+.014],[edgeX+s*.764,f+.014]],0xffffff,.304,2)

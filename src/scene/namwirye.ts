@@ -79,11 +79,14 @@ export function namwiryeStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
       if(!access){
         b.sweep('glass',start,end,[[wall,f+.53],[wall,roof-.36]],0xd6ecf1)
         // Just outside the platform slab, whose edge shares this plane.
-        b.sweep('base',start,end,[[wall+s*.02,-3.6],[wall+s*.02,f+.55],[wall-s*.19,f+.55],[wall-s*.19,f]],ivory)
-        for(const h of [f+.54,f+2.38,roof-.45]){
-          b.sweep('paint',start,end,[[wall-s*.11,h],[wall-s*.11,h+.117]],ivory)
-        }
-        for(let j=1;j<4;j++)b.box('base',start+(end-start)*j/4,wall,(roof+f)/2,.092,roof-f,.072,ivory)
+        b.sweep('base',start,end,[[wall+s*.02,-3.6],[wall+s*.02,f+.55]],ivory)
+        // Granite ledge with a dark skirting under a deep white window grid,
+        // from the station photographs. Sizes are estimates.
+        b.sweep('paving',start,end,[[wall+s*.02,f+.55],[wall-s*.4,f+.55],[wall-s*.4,f+.1]],0xb7b3ab,1.6)
+        b.sweep('base',start,end,[[wall-s*.385,f+.1],[wall-s*.385,f]],0x33363a)
+        for(const h of [f+.55,f+1.62,f+2.28,f+3.5,roof-.47])
+          b.sweep('paint',start,end,[[wall-s*.17,h],[wall-s*.17,h+.14],[wall,h+.14]],ivory)
+        for(let j=1;j<5;j++)b.box('base',start+(end-start)*j/5,wall-s*.07,(roof+f+.55)/2,.2,roof-f-.55,.13,ivory)
       }
       const m=(start+end)/2
       for(const offset of [1.14,4.73]){
