@@ -13,7 +13,7 @@ import {incheonSpur} from './incheon-terminal.ts'
 import {joinAxes} from './yard-joins.ts'
 import {yeongdeungpoLayout} from './yeongdeungpo.ts'
 import {yongsanNorthAxes} from './yongsan-north-yard.ts'
-import {gapAt,isTube,sidingAt} from './way.ts'
+import {gapAt,isTube,sideRoads,sidingAt} from './way.ts'
 import {platformReach,railCentre} from './turnout.ts'
 import {sitesIn,type Signal,type Beacon} from './waysidePlan.ts'
 import {identifier,lens,marker} from './waysideBoards.ts'
@@ -56,8 +56,7 @@ export function roadAxes(c:Course,d:number,joins=true):number[]{
   if(guro)return guro.positions
   const fork=gaebongAt(c,d)
   if(fork)return [0,...fork.roads,...fork.links].map(x=>typeof x==='number'?x:x(d))
-  const gap=gapAt(c,d),extra=sidingAt(c,d)
-  return [0,gap,extra,gap-extra,...gyeongwonExtra(c,d),...susaekRails(c,d),...incheonSpur(c,d),...(joins?joinAxes(c,d):[])]
+  return [0,gapAt(c,d),...sideRoads(c,d),...gyeongwonExtra(c,d),...susaekRails(c,d),...incheonSpur(c,d),...(joins?joinAxes(c,d):[])]
 }
 /** Whether a mast at world coordinates would stand on a road. */
 export function onRoad(c:Course,x:number,z:number,near:number){
@@ -186,8 +185,7 @@ export function receiver(b:Batch,site:Beacon){
   // Keep the diverging rail out of the coil and the transverse straps.
   const rail=railCentre(c.line.train.gauge)
   for(const at of [d-l/2,d,d+l/2]){
-    const gap=gapAt(c,at),extra=sidingAt(c,at)
-    for(const x of [0,extra,gap,gap-extra]){
+    for(const x of [0,gapAt(c,at),...sideRoads(c,at)]){
       if(Math.abs(Math.abs(axis+shift-x)-rail)<strap*.5+.08)return
     }
   }

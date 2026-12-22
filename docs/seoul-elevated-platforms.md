@@ -107,11 +107,11 @@
 | 검단호수공원 | [승강장](https://commons.wikimedia.org/wiki/File:20250702_검단호수공원역_승강장.jpg) | 회색 굽도리, 정사각 판등과 하늘색 천장판, 짧은 회색 바닥 조각 |
 | 신검단중앙 | [승강장](https://commons.wikimedia.org/wiki/File:20250702_신검단중앙역_승강장.jpg) | 검단호수공원과 같음 |
 | 아라 | [승강장](https://commons.wikimedia.org/wiki/File:20250702_아라역_승강장.jpg) | 검단호수공원과 같음 |
-| 박촌 | [승강장](https://commons.wikimedia.org/wiki/File:ITC-Bakchon_Stn-Platform.jpg) | 잔 흰 타일 원기둥, 녹색 띠를 두른 벽과 천장 |
+| 박촌 | [승강장](https://commons.wikimedia.org/wiki/File:ITC-Bakchon_Stn-Platform.jpg) | 섬식 두 개와 가운데 회차선, 잔 흰 타일 원기둥, 녹색 천장 줄눈, 선로 옆 벽의 녹색 아랫단 |
 | 임학 | [승강장](https://commons.wikimedia.org/wiki/File:Incheon_Rapid_Transit_1_Imhak_Station_Platform.jpg) | 상아색 타일에 노란 아래 띠, 위에서 흘러내리는 파란 타일 |
 | 계산 | [승강장](https://m.blog.naver.com/overroad89/220714126571) | 담황색 타일, 짙은 천장 줄눈 |
 | 경인교대입구 | [승강장](https://commons.wikimedia.org/wiki/File:Gyeongin_National_University_of_Education_Station_3.JPG) | 담황색 타일에 비스듬히 내려가는 파란 타일 |
-| 작전 | [승강장](https://commons.wikimedia.org/wiki/File:Q490985_Jakjeon_A02.JPG) | 흰 타일 원기둥, 금속 띠 천장, 바닥의 작은 검은 점 |
+| 작전 | [승강장](https://commons.wikimedia.org/wiki/File:Q490985_Jakjeon_A02.JPG) | 섬식, 흰 타일 원기둥과 천장의 둥근 판, 기둥 밑 갈색 돌 띠, 금속 띠 천장, 바닥의 작은 검은 점 |
 | 갈산 | [승강장](https://m.blog.naver.com/digmon2001/220142056753) | 흰 바탕에 회색 격자 타일, 분홍빛 돌을 마름모로 깐 바닥 |
 | 부평구청 | [승강장](https://commons.wikimedia.org/wiki/File:20230706_인천_1호선_부평구청역_승강장.jpg) | 연녹색 타일 원기둥, 금속 띠 천장 |
 | 부평시장 | [승강장](https://m.blog.naver.com/digmon2001/50191711654) | 베이지 타일, 크고 작은 원이 있는 천장 |
@@ -124,17 +124,29 @@
 | 인천터미널 | [승강장](https://commons.wikimedia.org/wiki/File:인천터미널역_지하_플랫폼_탑승지역.jpg) | 옥색 법랑 원기둥, 아래 한 단이 옥색인 흰 벽판, 검은 천장 줄눈 |
 | 문학경기장 | [승강장](https://commons.wikimedia.org/wiki/File:IRTC_Incheon_Subway_Line_1_Munhak_Sports_Complex_Station.jpg) | 흰 법랑 원기둥과 대형 벽판 |
 | 선학 | [승강장](https://commons.wikimedia.org/wiki/File:IRTC_Seonhak_Station.jpg) | 하늘색 타일에 흰 띠 두 줄 |
-| 신연수 | [승강장](https://m.blog.naver.com/digmon2001/220496787292) | 흰 타일 원기둥과 벽의 갈색 띠, 짙은 녹색 천장 줄눈 |
+| 신연수 | [승강장](https://m.blog.naver.com/digmon2001/220496787292) | 섬식, 갈색 띠를 두른 흰 타일 원기둥, 기둥 밑 갈색 돌 띠, 짙은 녹색 천장 줄눈, 선로 옆 녹색 판벽 |
 | 원인재 | [승강장](https://commons.wikimedia.org/wiki/File:20230708_인천_1호선_원인재역_승강장.jpg) | 회갈색 원기둥, 흰 타일에 하늘색 띠 두 줄 |
 | 동춘 | [승강장](https://commons.wikimedia.org/wiki/File:Dongchun_Stn._Platform.jpg) | 청록색 가는 띠 세 줄, 노란 천장판 |
-| 동막 | [승강장](https://commons.wikimedia.org/wiki/File:Q491237_Dongmak_A02.jpg) | 노란 타일의 원기둥과 벽, 벽의 하늘색 지그재그 |
+| 동막 | [승강장](https://commons.wikimedia.org/wiki/File:Q491237_Dongmak_A02.jpg) | 섬식, 하늘색 지그재그를 두른 노란 타일 원기둥, 바닥의 갈색 가로띠 |
 | 캠퍼스타운 | [승강장](https://commons.wikimedia.org/wiki/File:Campus_Town_Station_20150304_135901.jpg) | 작은 유리 타일을 붙인 네모기둥, 검은 가로띠 |
 | 테크노파크 | [승강장](https://m.blog.naver.com/digmon2001/220373106625) | 분홍 원기둥과 금색 띠, 세로 형광등 |
 | 지식정보단지 | [승강장](https://commons.wikimedia.org/wiki/File:ITC-BIT_Zone_Stn-Platform.jpg) | 파란 원기둥과 갈색 띠, 검은 가로띠 |
 | 인천대입구 | [승강장](https://commons.wikimedia.org/wiki/File:20230706_인천대입구역_승강장.jpg) | 화강석 벽, 주황빛 노란 원기둥 |
 | 센트럴파크 | [승강장](https://commons.wikimedia.org/wiki/File:Central_Park_Stn._Platform.jpg) | 화강석 벽, 주황 원기둥 |
-| 국제업무지구 | [승강장](https://m.blog.naver.com/digmon2001/220373141734) | 파란 벽과 원기둥, 세로 형광등 |
+| 국제업무지구 | [승강장](https://m.blog.naver.com/digmon2001/220373141734) | 섬식 두 개와 가운데 회차선, 파란 원기둥, 세로 형광등 |
 | 송도달빛축제공원 | [승강장](https://commons.wikimedia.org/wiki/File:인천지하철1호선_송도달빛축제공원역_하선_승강장_전경.jpg) | 짙은 회색 굽도리, 문 앞 둥근 등과 가로 형광등 |
+
+다섯 역은 승강장의 형식이 다르다. 나머지는 모두 상대식이다.
+
+| 역 | 승강장 | 근거 |
+|---|---|---|
+| 박촌 | 2면 3선, 섬식 두 개. 열차는 바깥 두 선로에 서고 가운데 선로에서 되돌린다 | [위키백과](https://ko.wikipedia.org/wiki/박촌역), [양쪽 안전문과 가운데 기둥](https://m.blog.naver.com/qkrtmdwns0x/222971681852) |
+| 작전 | 1면 2선 섬식 | [위키백과](https://ko.wikipedia.org/wiki/작전역), [승강장](https://commons.wikimedia.org/wiki/File:Q490985_Jakjeon_A02.JPG) |
+| 신연수 | 1면 2선 섬식 | [위키백과](https://ko.wikipedia.org/wiki/신연수역), [승강장](https://m.blog.naver.com/digmon2001/220496787292) |
+| 동막 | 2면 3선 가운데 서쪽 섬식 하나만 쓴다 | [위키백과](https://ko.wikipedia.org/wiki/동막역), [승강장](https://commons.wikimedia.org/wiki/File:Q491237_Dongmak_A02.jpg) |
+| 국제업무지구 | 2면 3선, 섬식 두 개와 가운데 회차선 | [위키백과](https://ko.wikipedia.org/wiki/국제업무지구역), [승강장](https://m.blog.naver.com/digmon2001/220373141734) |
+
+섬식 승강장은 `src/scene/stations/incheon1-islands.ts`에 있다. 기둥이 가운데 한 줄로 서고 계단, 안내도, 의자, 자판기도 그 줄에 놓인다. 승강장 폭 약 9 m, 계단 폭, 안내판과 의자의 자리는 추정이다. 가운데 선로 쪽 안전문은 닫힌 모습만 있는 간단한 모형이고, 선로 옆 벽의 색은 박촌과 신연수만 사진에서 읽었다. 동막의 쓰지 않는 동쪽 승강장과 그 너머 선로는 만들지 않았다.
 
 계단과 에스컬레이터는 중심에서 앞뒤로 36 m 떨어진 두 곳에 마주 보게 놓았다. 승강장이 길고 오르내리는 곳이 여럿이라는 점만 사진에서 확인했고 자리·방향·대수는 추정이다. 천장 높이 3.55 m, 기둥 간격 8.4 m, 타일 0.17×0.23 m, 벽 무늬가 되풀이되는 간격, 의자·안내판·소화전 자리도 추정이다. 벽 무늬는 색과 놓인 방식만 따른 것이라 실제 타일 배열과 한 장씩 맞지 않는다. 덮개에 붙은 상표와 광고는 옮기지 않았다. 승강장 아래위 대합실은 아직 없다.
 

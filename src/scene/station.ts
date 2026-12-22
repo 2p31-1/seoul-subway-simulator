@@ -3,6 +3,7 @@ import {stationSurvey,type Survey} from './station-survey.ts'
 import {bucketSeats,doorwayMarks,finishPitch,platformFinish,railwayOpen,slabBench,type Finish} from './platform-finish.ts'
 import {nineStation} from './nine-station.ts'
 import {incheon1Interior,incheon1Underground} from './stations/incheon1-underground.ts'
+import {shutScreens} from './stations/incheon1-islands.ts'
 import {incheon2Interior,incheon2Underground} from './stations/incheon2-underground.ts'
 import {seohaeInterior,seohaeUnderground} from './stations/seohae-underground.ts'
 import {gayangStation,gayangAprons,gayangDoors,updateGayang} from './gayang.ts'
@@ -123,7 +124,7 @@ export class Station {
     this.outdoor=this.elevated&&c.line.code.startsWith('K')
     this.gangnam=c.line.code==='K2'&&st.stop.code==='222'
     this.metal=['H','M','Z','E','N','I'].includes(c.line.code)
-    this.gap=st.siding==='outer'?sidingAt(c,st.d):gapAt(c,st.d)
+    this.gap=st.siding==='outer'||st.siding==='middle'?sidingAt(c,st.d):gapAt(c,st.d)
     this.edge=st.edge
     this.gyeongin=c.line.code==='K1'&&st.layout==='twin'
     this.gayang=c.line.code.startsWith('K9')&&st.stop.code==='907'
@@ -150,7 +151,7 @@ export class Station {
     // direction. The Eungam loop runs in the same direction on both trips.
     const split=!this.customAprons&&(!st.siding||st.siding==='through')&&
       (st.layout==='side'&&st.side<0||st.layout==='island'&&st.side>0)
-    const paired=st.siding==='outer'&&st.side>0&&(!this.customAprons||this.gyeongin)
+    const paired=(st.siding==='outer'||st.siding==='middle')&&st.side>0&&(!this.customAprons||this.gyeongin)
     const loop=c.line.code==='K6'&&st.i>0&&st.i<6
     const inner=st.siding==='inner'&&(c.line.code==='Kc'&&st.stop.code==='K112'||c.line.code==='Kh'&&st.stop.code==='K418')
     // At Yeongdeungpo a direction can use several different platforms.
@@ -248,7 +249,7 @@ export class Station {
     const suspended=university?konkukAccess(st):dangsan?[]:undefined
     const apron=(left:number,right:number,fence=side>0||this.nine&&st.siding==='inner'?0:left===wall?-1:1)=>{
       this.aprons.push({left,right,fence})
-      const detail=side>0&&st.siding!=='outer'?platformDetails(this.c.line.code,st.stop.code,0):
+      const detail=side>0&&st.siding!=='outer'&&st.siding!=='middle'?platformDetails(this.c.line.code,st.stop.code,0):
         this.details[(left+right)/2>this.platformAxis?1:0]
       const base=this.gyeongin?-.59:-.39
       if(!suspended)b.sweep('cement',a,z,[[left,base,.17],[left,.37,.38],[left+.135,f-.15,.54],[right-.135,f-.15,.54],[right,.37,.38],[right,base,.17]],0xa4a39d,2)
@@ -296,7 +297,8 @@ export class Station {
         b.sweep('steel',a,z,[[x+s*.01,.72],[x+s*.01,.77]],0xb3bcc5)
         const shine=university?(right-left)/2-1.08:2.48
         b.sweep('reflection',a,z,[[x-s*1.27,f+.022],[x-s*shine,f+.022]],0xe2ebff,1)
-        for(let d=a+.3;d<z-.3;d+=.75){
+        const turning=this.fitted&&st.siding==='middle'&&x>e+1&&x<gapAt(this.c,st.d)-e-1
+        if(!turning)for(let d=a+.3;d<z-.3;d+=.75){
           b.box('rubber',d,x-s*.13,f+.012,.18,.012,.055,0x292f31)
         }
       }
@@ -307,7 +309,7 @@ export class Station {
     }
     if(this.customAprons){
       for(const p of this.customAprons)apron(p.left,p.right,p.fence)
-    }else if(st.siding==='outer'){
+    }else if(st.siding==='outer'||st.siding==='middle'){
       const right=gapAt(this.c,st.d)
       apron(e,gap-e);apron(right-gap+e,right-e)
     }else if(st.siding==='inner'){
@@ -506,6 +508,11 @@ export class Station {
         return gayangDoors(b,this.labels,positions,edgeX,s,f,width,start,end,animated?[this.slideA,this.slideB]:undefined)
       }
       const x=edgeX+s*.17
+      const turning=this.fitted&&st.siding==='middle'&&(edgeX>edge+1&&edgeX<gapAt(this.c,st.d)-edge-1)
+      if(turning){
+        shutScreens(b,this.a,this.z,positions,edgeX,s,f,width)
+        return doorwayMarks(b,positions,edgeX,s,f,width,this.y,false)
+      }
       if(korea){
         for(const {a,z,doors} of extensions)stationDoors(b,this.labels,doors,edgeX,s,f,width,strip,a,z)
         stationDoors(b,this.labels,positions,edgeX,s,f,width,strip,start,end,animated?[this.slideA,this.slideB]:undefined)
@@ -595,7 +602,7 @@ export class Station {
       pattern(extra-edge,-1,false);pattern(gap-extra+edge,1,false)
       return
     }
-    if(st.siding==='outer'){
+    if(st.siding==='outer'||st.siding==='middle'){
       const right=gapAt(this.c,st.d)
       pattern(right-gap+edge,1,false);pattern(right-edge,-1,false)
     }else if(st.siding==='inner'){
@@ -1051,7 +1058,7 @@ export class Station {
       if(this.gayang)continue
       // Loops run past outside the platform of an express. Close off the
       // platforms only.
-      const loops=!this.elevated&&sidingAt(c,st.d)<0
+      const loops=!this.elevated&&(sidingAt(c,st.d)<0||st.siding==='middle')
       if(loops)for(const [i,p] of this.aprons.entries()){
         b.box('cement',d,(p.left+p.right)/2,(y+floor)/2,p.right-p.left,y-floor+(i?0:.25),i?.22:.28,i?0x878580:0xa4a8a7)
       }else if(!this.elevated){

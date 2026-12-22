@@ -4,7 +4,7 @@ import {easeRailCurves} from './seoul/rail-curves.ts'
 export interface TrackStop {
   d:number;i:number;side:Dir;src:number;span?:number;platformLength?:number;width?:number;level?:string
   layout?:'side'|'island'|'stacked'|'twin';platform?:string
-  siding?:'outer'|'inner'|'through'|'bypass'|'flank';parallel?:boolean
+  siding?:'outer'|'inner'|'through'|'bypass'|'flank'|'middle'|'beside'|'behind';parallel?:boolean
   // The road passes this station without a platform of its own.
   absent?:boolean
   ground?:number;railZ?:number;platformDepth?:number;elevationSource?:'toei'|'shared'|'published'|'model'

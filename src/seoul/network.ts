@@ -249,7 +249,11 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     // local and fast trains may use opposite faces of the same island.
     let siding:Track['stops'][number]['siding']
     const inner=fast&&(gyeongin||!parallel)
-    if(sig==='XLPLX'||name==='군포')siding='flank'
+    // Three roads at two islands. Trains use the outer roads, the middle
+    // one turns them back (Incheon Line 1, station pages and platform
+    // photographs in docs/seoul-underground-platforms.md).
+    if(line.code==='Ka'&&['I112','I138'].includes(labels[j].code))siding='middle'
+    else if(sig==='XLPLX'||name==='군포')siding='flank'
     else if(sig==='PLXXLP'||sig==='PRTTRP'||gyeongin&&name==='구일')siding=inner?'bypass':'through'
     else if(gyeongin||sig.includes('SPRRPS')||sig==='RPRRPR'||sig==='RPSSPR'||sig.includes('LPXXPL')||
       /^SP.+PS$/.test(sig)||name==='수원'&&line.code.startsWith('K1'))siding=inner?'inner':'outer'
@@ -286,8 +290,8 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     // Yongsan 3/4 and 5/6 face outwards from their respective track
     // pairs. Platforms 2–3 and 4–5 share islands, 6 has its own side.
     const yongsan=name==='용산'&&line.code.startsWith('K1')&&type!=='서울 급행'
-    const island=jangam||dobongsan||yongsan?false:wangsimni||terminal||line.code==='Kh'&&name==='여주'||line.code.startsWith('K1')&&(name==='남영'||name==='용산')?true:siding?siding==='outer'||siding==='flank':
-      shape!==undefined?shape===1:sig==='RPR'||sig==='LPL'?true:sig==='PRRP'?false:islands.has(name)
+    const island=jangam||dobongsan||yongsan?false:wangsimni||terminal||line.code==='Kh'&&name==='여주'||line.code.startsWith('K1')&&(name==='남영'||name==='용산')?true:siding?['outer','flank','middle'].includes(siding):
+      shape!==undefined?shape===1:sig==='RPR'||sig==='LPL'?true:sig==='PRRP'?false:islands.has(name)||line.code==='Ka'&&['I116','I129','I132'].includes(labels[j].code)
     const tunnel=outside[j]?0:1
     const limit=outside[j]?line.max:tunnelLimit
     const next=labels[j+1]

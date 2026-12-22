@@ -83,7 +83,10 @@ export function switches(b:Batch,a:number,z:number,gap:Axis,siding:Axis){
       const end=st.stop.code==='K119'?platformEnd(c,st,side):d-side*(swapLength(c,st,side)||140)
       if(Math.abs(siding(end))<2)continue
       junction(b,d,end,fixed,siding)
+      // The road beside or behind an island joins one running road only.
+      if(st.siding==='beside'||st.siding==='behind')continue
       junction(b,d,end,gap,x=>gap(x)-siding(x))
+      if(st.siding==='middle')junction(b,end,d,siding,x=>gap(x)-siding(x))
     }
   }
 }
