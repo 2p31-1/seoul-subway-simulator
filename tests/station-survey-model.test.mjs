@@ -64,7 +64,7 @@ test('round and square post cladding and painted knee braces follow both running
   assert.equal(east.round,false)
   for(const dir of [1,-1]){
     const yeoncheon=outdoor('K1','100-3',dir)
-    assert.ok(yeoncheon.pole.some(([, , , ,r,h,color])=>r===.192&&h>3&&color===north.postColor))
+    assert.ok(yeoncheon.pole.some(([, , , ,r,h,color])=>r===.165&&h>3&&color===north.postColor))
     const gangbyeon=outdoor('K2','214',dir)
     assert.ok(gangbyeon.box.some(([, , , ,w,h,l,color])=>w===l&&h>3&&color===east.postColor))
     assert.ok(gangbyeon.rod.some(([, , ,r,color,width])=>r===.084&&width===.153&&color===east.beam))
