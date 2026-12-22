@@ -16,7 +16,12 @@ export interface Host {
   full:()=>void
   sound:()=>void
   vehicles:()=>{vehicles:Vehicle[];now:number}
+  /** Keep this moment to go on from later, or if undefined none any more. */
+  keep?:(sim:Simulation|undefined,look:Look)=>void
+  /** The moment to begin with, standing still. */
+  saved?:Saved
 }
+import {restore,settle,type Look,type Saved} from './seoul/saved.ts'
 import {flightKeys,type FlightMode} from './scene/flight.ts'
 export type CameraType=FlightMode|'cab'|'passenger'|'window'|'exterior'|'front'|'side'|'top'|'scene'
 
@@ -71,6 +76,20 @@ export class Game {
   private past:Simulation[]=[]
   /** Seconds since a derailed train has come to rest. */
   private after=0
+  /** When this moment was kept last, on the clock of the frames. */
+  private keptAt=0
+  /** The page may be gone at any time without a word. */
+  keep(){
+    const s=this.sim,w=this.world
+    if(!this.host.keep||!s?.brakes||s.derailment||s.phase==='end'||!['on','pause','route','chart'].includes(this.stage))return
+    this.keptAt=this.last
+    this.host.keep(s,{view:w.mode,car:w.car,sitting:w.sitting})
+  }
+  /** Where to go back to from a derailment that began at this time. */
+  private before(began:number){
+    // Early enough to brake, and before the warning if there was one.
+    return this.past.findLast(p=>began-p.elapsed>=9&&p.derailRisk<.05)??this.past[0]
+  }
   private remember(){
     const s=this.sim,last=this.past.at(-1)
     if(!s.brakes||s.mode!=='drive'||s.derailment||s.phase!=='driving'&&s.phase!=='closed')return
@@ -82,9 +101,7 @@ export class Game {
   private rewind(){
     const s=this.sim
     if(!s.derailment)return
-    // Early enough to brake, and before the warning if there was one.
-    const at=s.derailment.began??s.elapsed
-    const to=this.past.findLast(p=>at-p.elapsed>=9&&p.derailRisk<.05)??this.past[0]
+    const to=this.before(s.derailment.began??s.elapsed)
     // Nothing to go back to so soon after the departure.
     if(!to){this.host.restart(s.mode,this.plan);return}
     this.past=this.past.slice(0,this.past.indexOf(to))
@@ -120,6 +137,8 @@ export class Game {
     if(this.abort.signal.aborted)return
     this.sim=new Simulation(new Course(this.plan.line,this.plan.dir,tracks),this.plan,this.mode)
     if(this.plan.line.code.startsWith('K'))this.sim.environmentStart=environmentalStart(prefs,0,Date.now(),this.plan.service?.start)
+    const {saved}=this.host
+    if(saved){restore(this.sim,saved);settle(this.sim,saved,prefs,this.plan)}
     this.sim.driverAssist=prefs.assist
     this.sim.events=name=>{
       if(name==='derail'){
@@ -130,17 +149,21 @@ export class Game {
         this.hud.view('exterior')
         this.hud.incident()
         this.hud.update(1)
+        // Do not come back to the wreck.
+        const to=this.before(this.sim.elapsed)?.snapshot()
+        if(to){to.notch=0;this.host.keep?.(to,{view:'cab',car:0,sitting:false})}
       }
       if(name==='arrival'||name==='lock'||name==='miss'){this.hold.release();this.hud.touch?.cancel()}
       this.audio.event(name,this.sim)
       if(name==='arrival')this.hud.arrival()
+      if(name==='arrival'||name==='depart')this.keptAt=-Infinity
     }
     this.hud=new Hud(this.game,this.sim,this.plan.service?(this.plan.service.start-32400)*1000:Date.now(),{
       notch:n=>this.setHandle(n),step:action=>this.stepHandle(action),
       press:action=>this.hold.press('lever',()=>this.stepHandle(action)),
       release:()=>this.hold.release('lever'),hint:text=>toast(text,1700)
     })
-    this.world=new RailWorld($<HTMLCanvasElement>('#view'),this.sim,this.net,this.mode==='ride'?'passenger':'cab',this.host.vehicles())
+    this.world=new RailWorld($<HTMLCanvasElement>('#view'),this.sim,this.net,this.sim.mode==='ride'?'passenger':'cab',this.host.vehicles())
     this.hud.view(this.world.mode)
     this.world.onDrag=()=>{if(this.stage==='pause')this.world.render()}
     this.install()
@@ -160,6 +183,16 @@ export class Game {
     this.hud.update(this.rate)
     this.host.branch?.(this.sim)
     this.frame(this.last)
+    const look=this.host.saved?.look
+    if(look){
+      this.view(look.view)
+      if(look.view==='passenger'||look.view==='window'){
+        this.world.passengerChoice(look.car,look.sitting)
+        this.hud.view(this.world.mode,this.world.car,this.world.sitting)
+      }
+      this.pause()
+      this.world.render()
+    }else this.keep()
     if(!this.audioContext||!this.audio.ready)toast(tr('音声を開始できませんでした。サウンド設定をご確認ください。','Audio couldn’t start. Check your sound settings.'))
   }
   private frame=(t:number)=>{
@@ -214,9 +247,11 @@ export class Game {
       this.playAudio()
     }
     if(s.phase==='end')this.pause(true)
+    else if(t-this.keptAt>=5000)this.keep()
   }
   private playAudio(){
     this.audio.oldChime=prefs.oldChime
+    this.audio.captions=prefs.captions
     if(this.sim&&this.world)this.audio.update(this.sim,this.world.audioMode,this.stage!=='on'&&!(this.stage==='finish'&&this.sim.derailment),prefs.muted?0:prefs.volume*this.world.audibility,this.rate,this.world.listenerCar,this.world.traffic?.distance,this.after,prefs.quietDerail)
   }
   private install(){
@@ -251,7 +286,6 @@ export class Game {
         else if(e.detail===0)this.world.moveFlight(.16,k=>k===flight)
       }
       if(view&&this.stage!=='finish')this.view(view as CameraType)
-    this.audio.captions=prefs.captions
       if(act==='brake'||act==='power'){
         // Pointer activation was handled on press. Keyboard and screen reader
         // clicks have no preceding pointerdown.
@@ -334,12 +368,12 @@ export class Game {
     if(s.derailment&&!['pause','resume','restart','exit','settings','sound','full','help','rewind','skip'].includes(k))return
     switch(k){
       case 'pause':case 'resume':this.togglePause();return
-      case 'exit':this.host.back();return
+      case 'exit':this.forget();this.host.back();return
       case 'rewind':this.rewind();return
       case 'skip':this.skip();return
       case 'chart':
         if(this.stage==='on'){
-          this.stage='chart';this.clearInput();this.playAudio()
+          this.stage='chart';this.clearInput();this.playAudio();this.keep()
           this.host.chart(s.course.line,s.course.chainage(s.position),s.course.dir)
         }
         return
@@ -514,7 +548,11 @@ export class Game {
     this.hud.incident(end)
     this.hud.pause(end)
     if(end)this.host.branch?.(this.sim)
+    if(end&&!this.sim.derailment)this.forget()
+    else this.keep()
   }
+  /** The trip has come to its end, or the player has ended it. */
+  private forget(){this.host.keep?.(undefined,{view:'cab',car:0,sitting:false})}
   autoPause(){
     if(this.stage==='on')this.pause()
   }
@@ -538,7 +576,7 @@ export class Game {
     else if(this.stage==='pause'||this.stage==='route')this.resume()
   }
   private route(){
-    this.stage='route';this.clearInput();this.hud.route();this.playAudio()
+    this.stage='route';this.clearInput();this.hud.route();this.playAudio();this.keep()
   }
   private resume(){
     $('#route-layer').hidden=true;$('#pause-layer').hidden=true
@@ -562,6 +600,7 @@ export class Game {
     this.sim.driverAssist=prefs.assist
     if(this.stage==='pause'||this.stage==='finish')this.hud.pause(this.stage==='finish')
     this.playAudio()
+    this.keep()
   }
   dispose(reuseAudio=false){
     this.stage='off';this.abort.abort();cancelAnimationFrame(this.raf);this.clearInput()

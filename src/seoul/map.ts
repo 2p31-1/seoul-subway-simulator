@@ -120,7 +120,7 @@ export class MapView {
     c.restore()
     this.hits=[]
     const bounds=canvas.getBoundingClientRect()
-    const controls=Array.from(canvas.parentElement?.querySelectorAll('#find,.s-zoom,.s-map a')??[],el=>{
+    const controls=Array.from(canvas.parentElement?.querySelectorAll('#find,.s-zoom,.s-map a,#saved:not([hidden])')??[],el=>{
       const r=el.getBoundingClientRect()
       return [r.left-bounds.left,r.top-bounds.top,r.right-bounds.left,r.bottom-bounds.top]
     })
