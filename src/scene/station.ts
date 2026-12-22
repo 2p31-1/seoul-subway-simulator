@@ -5,7 +5,7 @@ import {paintWall,wallPattern} from './stations/wall-patterns.ts'
 import {bucketSeats,doorwayMarks,finishPitch,platformFinish,railwayOpen,slabBench,type Finish} from './platform-finish.ts'
 import {centreBoards,centreWall,wallHalf} from './stations/centre-wall.ts'
 import {elevated,finish,lineTwoLook,repeats,stairAxis} from './stations/line2-finish.ts'
-import {edgeCeiling,formBetween,formCeiling,formDado,formFloor,formOuter,formPiers,platformForm,type Form} from './stations/platform-form.ts'
+import {agedYellow,edgeCeiling,formBetween,formCeiling,formDado,formFloor,formOuter,formPiers,platformForm,type Form} from './stations/platform-form.ts'
 import {nineStation} from './nine-station.ts'
 import {gayangStation,gayangAprons,gayangDoors,updateGayang} from './gayang.ts'
 import {gimpoTransfer} from './gimpo-transfer.ts'
@@ -83,6 +83,8 @@ export class Station {
   // Room shapes of single stations: ceilings, wall bases and floors.
   private readonly form?:Form
   private readonly platformAxis:number
+  /** Tactile paving. Photographs of Lines 5 and 6 show a duller, warmer yellow. */
+  private get yellow(){return /^K[56]/.test(this.c.line.code)?agedYellow:0xffffff}
   private readonly luxury:boolean
   private readonly historic:boolean
   private readonly shibuya:boolean
@@ -323,10 +325,10 @@ export class Station {
           expressFence(b,a,z,x,s,f)
         }
         if(!this.nine&&!detail.forest&&(this.outdoor||this.finish?.doors!=='pads')){
-          const mark=x-s*.64
-          b.sweep('bumps',a,z,[[mark-.152,f+.014],[mark+.152,f+.014]],0xffffff,.304,2)
+          const mark=x-s*.64,yellow=this.yellow
+          b.sweep('bumps',a,z,[[mark-.152,f+.014],[mark+.152,f+.014]],yellow,.304,2)
           const x2=mark-s*.23
-          b.sweep('ribs',a,z,[[x2-.068,f+.011],[x2+.068,f+.011]],0xffffff,.29,2)
+          b.sweep('ribs',a,z,[[x2-.068,f+.011],[x2+.068,f+.011]],yellow,.29,2)
         }
         const strip=x-s*.042
         b.sweep('base',a,z,[[strip-.034,f+.005],[strip+.034,f+.005]],0xe3e1d6)
@@ -340,7 +342,7 @@ export class Station {
       if(!this.nine&&!this.gayang&&!dangsan&&!geumjeong&&!detail.forest&&!look&&(this.outdoor||this.finish?.guide!==false)&&(left===wall||right===farWall)){
         const x=left===wall?left+1.45:right-1.45
         // Older stations keep their pale guiding slabs instead of yellow ones.
-        if(detail.guide===undefined)b.sweep('ribs',a,z,[[x-.15,f+.009],[x+.15,f+.009]],0xfbd484,.3)
+        if(detail.guide===undefined)b.sweep('ribs',a,z,[[x-.15,f+.009],[x+.15,f+.009]],/^K[56]/.test(this.c.line.code)?this.yellow:0xfbd484,.3)
         else b.sweep('base',a,z,[[x-.15,f+.009],[x+.15,f+.009]],detail.guide)
       }
     }
@@ -569,7 +571,7 @@ export class Station {
           doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,edgeCeiling(this.form,this.mixed?edgeX<gapAt(this.c,st.d):side>0&&!this.single,f,this.y),this.finish.doors==='pads')
         if(this.details[edgeX>gap/2?1:0].forest){
           for(const d of positions){
-            b.sweep('bumps',d-width/2,d+width/2,[[edgeX+s*.46,f+.014],[edgeX+s*.764,f+.014]],0xffffff,.304,2)
+            b.sweep('bumps',d-width/2,d+width/2,[[edgeX+s*.46,f+.014],[edgeX+s*.764,f+.014]],this.yellow,.304,2)
             for(const u of [d-width*.38,d+width*.38]){
               const p=(v:number,w:number)=>b.coord(u+v,edgeX+s*w,f+.017)
               b.quad('base',p(-.113,.758),p(-.008,.581),p(.008,.581),p(.113,.758),0x292827)
@@ -816,9 +818,9 @@ export class Station {
         if(this.form?.pad)b.sweep('paving',d-1,d+1,[[x-1,f+.012],[x+1,f+.012]],this.form.pad,finishPitch.paving,1.55)
         b.face('shadow',d,x,f+.026,2,1.7,0,0xffffff,-HALF)
         const signX=x+delta*(radius+.025)
-        if(round&&finish&&radius>.4&&this.labels.header&&!this.labels.column){
+        if(round&&finish&&radius>.4&&this.labels.header&&(!this.labels.column||this.labels.column.round)){
           // Large sheets follow the curve of the wide Seoul columns.
-          const r=radius+.008,height=r*wrapAngle*4/3
+          const r=radius+.008,sheet=this.labels.column,height=r*wrapAngle*(sheet?sheet.height/sheet.width:4/3)
           b.wrap('steel',d,x,f+1.62,r-.003,height+.03,delta*HALF,0x8d979b)
           b.wrap(x===column?this.labels.pole:this.labels.farPole,d,x,f+1.62,r,height,delta*HALF)
         }else if(this.labels.header){
