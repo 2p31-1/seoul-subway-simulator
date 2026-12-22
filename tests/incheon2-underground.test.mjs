@@ -34,6 +34,11 @@ for(const dir of [1,-1]){
       // Posts stand at two stations only, clear of the doors and the wall.
       const posts=poles.filter(p=>p[4]>.5)
       assert.equal(posts.length>0,['I211','I221'].includes(id),id)
+      // No hanging board runs into one of them.
+      for(const [,d,x,,r] of posts)for(const [key,at,mid,,w,h,yaw] of faces){
+        if(Math.abs(Math.sin(yaw))>.5||w<1.9)continue
+        assert.ok(Math.abs(d-at)>r||Math.abs(x-mid)>r+w/2,id+' '+key+' in a post')
+      }
       for(const [,,x] of posts)assert.ok(model.aprons.some(p=>x-.6>p.left+.9&&x+.6<p.right||x+.6<p.right-.9&&x-.6>p.left),id)
       // Each platform shows its own direction on the name boards.
       for(const [i,p] of model.aprons.entries()){

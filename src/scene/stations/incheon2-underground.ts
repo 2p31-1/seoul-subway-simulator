@@ -4,7 +4,7 @@ import type {Apron} from '../openStation.ts'
 import {platformDetails} from '../platform-details.ts'
 import {stationSurvey} from '../station-survey.ts'
 import type {signs} from '../signs.ts'
-import {incheon2,seat,stone} from './incheon2.ts'
+import {band,incheon2,seat,stone} from './incheon2.ts'
 
 type Labels=ReturnType<typeof signs>
 
@@ -138,7 +138,7 @@ export function incheon2Interior(b:Batch,st:Platform,aprons:Apron[],labels:Label
       const u=aisle-.75,d=at(t),h=roof-f
       b.pole('paint',d,x(u),f+h/2,.55,h,tint(plan.posts,plan.posts===red?2.3:2.6))
       b.pole('steel',d,x(u),f+.07,.565,.14,0x9d9e9c)
-      for(let q=.86;q<h-.2;q+=.9)b.pole('base',d,x(u),f+q,.555,.016,plan.posts===red?0x71151d:joint)
+      for(let q=.86;q<h-.2;q+=.9)band(b,'base',d,x(u),f+q-.008,f+q+.008,.575,plan.posts===red?0x71151d:joint)
     }
 
     // Boards, benches, map cases and fire points against the walls.
@@ -170,8 +170,8 @@ export function incheon2Interior(b:Batch,st:Platform,aprons:Apron[],labels:Label
     }
     hang(-8.6,1.8,2.2,f+2.62,.426,labels.platform,labels.platform,charcoal)
     hang(17.6,1.8,2.2,f+2.62,.426,labels.platform,labels.platform,charcoal)
-    hang(-14.9,2.1,2.08,f+2.68,.44,labels.exit,labels.exit,0xe9c51d)
-    hang(14.9,2.1,2.08,f+2.68,.44,labels.exit,labels.exit,0xe9c51d)
+    hang(plan.posts===undefined?-14.9:-13,2.1,2.08,f+2.68,.44,labels.exit,labels.exit,0xe9c51d)
+    hang(plan.posts===undefined?14.9:13,2.1,2.08,f+2.68,.44,labels.exit,labels.exit,0xe9c51d)
     for(const t of [-11.4,10.6]){
       hang(t,1.95,2.1,f+2.72,.6,labels.led,labels.led,0x15171a)
       b.box('paint',at(t),x(1.95),f+2.36,2.18,.045,.2,0xd0632a)
@@ -268,8 +268,8 @@ export function access(b:Batch,x:X,width:number,f:number,roof:number,upper:numbe
   const start=foot-.4,finish=top+1.9,len=Math.hypot(start-finish,hall-f),tilt=Math.atan2(hall-f,start-finish)
   const mt=(start+finish)/2,mh=(f+hall)/2
   for(const k of [-1,1])b.box('rubber',at(mt),mid+k*w*.25,mh+.02,w*.5-.3,.1,len,0x2b2d30,0,-dir*tilt)
-  for(let j=0;j<26;j++){
-    const t=start+(finish-start)*(j+.5)/26,h=f+(hall-f)*(j+.5)/26
+  for(let j=0;j<25;j++){
+    const t=start+(finish-start)*(j+.5)/25,h=f+(hall-f)*(j+.5)/25
     for(const k of [-1,1])b.box('steel',at(t),mid+k*w*.25,h+.085,w*.5-.34,.012,.05,0x6c6f72)
   }
   for(const u of [-1,0,1]){
@@ -286,10 +286,26 @@ export function access(b:Batch,x:X,width:number,f:number,roof:number,upper:numbe
 
   // Stringers, handrails and the panelled block below.
   const p=(t:number,u:number,h:number)=>b.coord(at(t),x(u),h)
+  const mid0=(lo+hi)/2
   for(const u of [lo-.02,hi+.02]){
-    const skin=u<aisle+1?0xbfc0be:0xcfcfcb
-    b.quad('steel',p(-foot,u,f),p(top,u,f),p(top,u,hall+.1),p(-foot,u,f+.1),skin)
-    b.quad('steel',p(finish,u,f),p(start,u,f),p(start,u,f+.1),p(finish,u,hall+.1),skin)
+    const o=u<mid0?-.016:.016,sill=hall-.34
+    const line=(t:number,v:number,low:number,high:number)=>b.quad('base',p(t,u+o,low),p(v,u+o,low),p(v,u+o,high),p(t,u+o,high),joint)
+    // White wall panels fill the flank. The steel stringer is a narrow band.
+    for(const [low,high] of [[-foot,top],[start,finish]] as const){
+      const slope=(t:number)=>f+(hall-f)*(t-low)/(high-low)
+      b.quad('paint',p(low,u,f),p(high,u,f),p(high,u,hall),p(low,u,f+.01),white)
+      b.quad('steel',p(low,u+o*1.3,f),p(high,u+o*1.3,sill),p(high,u+o*1.3,hall+.12),p(low,u+o*1.3,f+.12),0xb4b6b5)
+      for(let h=.86;h<sill-f;h+=.9){
+        const t=low+(high-low)*(h+.34)/(hall-f)
+        line(t,high,f+h,f+h+.016)
+      }
+      for(let q=1.8;q<Math.abs(high-low);q+=1.8){
+        const t=high-Math.sign(high-low)*q,k=slope(t)-.34-f
+        if(k>.2)line(t-.007,t+.007,f,f+k)
+      }
+    }
+    b.box('granite',at((top+finish)/2),x(u+o*1.4),f+.065,.01,.13,finish-top+3,0x343536)
+    for(let h=.86;h<hall-f;h+=.9)line(top,finish,f+h,f+h+.016)
     b.quad('paint',p(top,u,f),p(finish,u,f),p(finish,u,hall),p(top,u,hall),white)
     for(const h of [.62,.92])b.rod('steel',p(-foot,u,f+h),p(top,u,hall+h),.022,0xd3d5d4)
   }
@@ -299,10 +315,11 @@ export function access(b:Batch,x:X,width:number,f:number,roof:number,upper:numbe
   }
   run_(top,finish,(d,e)=>b.sweep('granite',d,e,[[x(lo),hall],[x(hi),hall]],stone(0xb9b7b1,4.2),2))
   // The opening through the ceiling and the lit hall above it.
-  const mouth=foot-1.9
+  const mouth=foot-1.9,shaft=tint(0xdddcd8,.8)
   run_(-mouth,mouth,(d,e)=>{
-    b.sweep('paint',d,e,[[x(aisle),roof],[x(aisle),upper]],white,2)
-    b.sweep('paint',d,e,[[x(width),roof,.84],[x(width),upper,.9]],white,2)
+    // Its walls are lit from above, out of reach of the platform lights.
+    b.sweep('light',d,e,[[x(aisle),roof,.62],[x(aisle),upper,.8]],shaft,2)
+    b.sweep('light',d,e,[[x(width),roof,.66],[x(width),upper,.84]],shaft,2)
     b.sweep('light',d,e,[[x(aisle),upper],[x(width),upper]],tint(0xd4d3d0,.86))
     b.sweep('strip',d,e,[[x(aisle+.9),upper-.02],[x(aisle+1.05),upper-.02]],0xffffff)
     for(let h=roof+.75;h<upper;h+=.9)for(const u of [aisle+.01,width-.01])b.sweep('base',d,e,[[x(u),h],[x(u),h+.016]],joint)

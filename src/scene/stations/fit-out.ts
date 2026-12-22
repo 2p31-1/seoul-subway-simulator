@@ -5,7 +5,7 @@ import {platformDetails} from '../platform-details.ts'
 import {stationSurvey} from '../station-survey.ts'
 import type {signs} from '../signs.ts'
 import {access,hood,type X} from './incheon2-underground.ts'
-import {seat,stone} from './incheon2.ts'
+import {band,seat,stone} from './incheon2.ts'
 
 type Labels=ReturnType<typeof signs>
 
@@ -43,6 +43,8 @@ export type Plan={
   /** Alternate field colour of the ceiling. */
   field?:number
   floor?:'studs'|'bars'|'diamonds'|'bands'|'gems'|'chips'
+  /** Ribbed guide line beside the stairs, by its distance from the doors. */
+  lane?:number
 }
 /** How the hood meets the ceiling, and where the fittings stand. Positions
  * count from the middle of the platform. */
@@ -110,7 +112,7 @@ export function fitOut(b:Batch,st:Platform,aprons:Apron[],labels:Labels,
     ceiling(b,plan,x,width,roof,pale,style.hood,at,run,span,bays,end,beside)
     for(const k of [-1,1])access(b,x,width,f,roof,upper,t=>at(k*(bank+t)),
       (from,to,draw)=>run(k*(bank+from),k*(bank+to),draw),white,dir*k)
-    pavement(b,plan,x,width,f,at,span,end,beside,bank)
+    pavement(b,plan,x,width,f,at,run,span,end,beside,bank)
     if(plan.posts)posts(b,plan.posts,x,f,roof,at,end,beside)
 
     const {plaque,signs:boards}=style,face=x(width)
@@ -351,7 +353,7 @@ function posts(b:Batch,post:Post,x:X,f:number,roof:number,at:At,end:number,besid
     }else if(post.kind==='enamel'){
       b.pole('paint',d,x(u),f+h/2,.55,h,tint(post.color,2.5))
       b.pole('granite',d,x(u),f+.07,.57,.14,post.base??(post.rings?0x8b8781:0x2f3031))
-      for(const q of post.rings?[.95,2.55]:[.9,1.8,2.7])b.pole(post.rings?'steel':'base',d,x(u),f+q,.558,post.rings?.07:.01,post.rings?0xc3c5c5:joint)
+      for(const q of post.rings?[.95,2.55]:[.9,1.8,2.7]){const g=post.rings?.035:.006;band(b,post.rings?'steel':'base',d,x(u),f+q-g,f+q+g,.575,post.rings?0xc3c5c5:joint)}
       if(post.sash)b.pole('paint',d,x(u),f+2.8,.556,.42,tint(post.sash,2.6))
     }else if(post.kind==='chamfer'){
       // Stone posts of the City Hall platform: cut corners, a violet drum
@@ -388,7 +390,7 @@ function posts(b:Batch,post:Post,x:X,f:number,roof:number,at:At,end:number,besid
   }
 }
 
-function pavement(b:Batch,plan:Plan,x:X,width:number,f:number,at:At,span:Span,end:number,beside:(t:number,reach?:number)=>boolean,bank:number){
+function pavement(b:Batch,plan:Plan,x:X,width:number,f:number,at:At,run:Run,span:Span,end:number,beside:(t:number,reach?:number)=>boolean,bank:number){
   const dark=0x55504e,wide=(t:number)=>beside(t,rail)?inner:width
   const tile=(t:number,u:number,w:number,l:number,c=dark)=>b.box('granite',at(t),x(u),f+.004,w,.007,l,stone(c,4))
   if(plan.floor==='bars')span(-end+1,end-1,4.8,t=>{const w=wide(t);tile(t,(w+.95)/2,w-.95,.3)})
@@ -406,6 +408,10 @@ function pavement(b:Batch,plan:Plan,x:X,width:number,f:number,at:At,span:Span,en
     const u=1.5+Math.abs(i*7)%8*.6
     if(u+.3<wide(t))tile(t,u,.3,.6,Math.abs(i)%3?0xb5b2ad:0x6f6c6a)
   })
+  // A ribbed line passes the stairs on the side of the doors (Choji: Commons,
+  // 20260905 서해선 초지역 승강장 원시 방면). The middle of the platform has none.
+  if(plan.lane)for(const k of [-1,1])run(k*(bank-13.7),k*(bank+14.4),(lo,hi)=>
+    b.sweep('ribs',lo,hi,[[x(plan.lane!-.15),f+.009],[x(plan.lane!+.15),f+.009]],0xfbd484,.3))
   // Tactile lines before the first treads.
   for(const k of [-1,1])for(const j of [-1,1]){
     const t=k*(bank+j*13.4+(j>0?.7:0))
