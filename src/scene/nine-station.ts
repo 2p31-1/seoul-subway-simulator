@@ -8,6 +8,9 @@ import {carCentres,chains} from './spare-cars.ts'
 
 type Signs=ReturnType<typeof signs>
 
+/** Polished granite of every Line 9 platform, in each station's surveyed colour. */
+export const nineFloor:{color?:number,light:number}={light:2.9}
+
 // Yeouido and Saetgang have a broad, ribbed light box and recessed pairs
 // above the doors. Bongeunsa uses a narrow strip and Seokchon square lights.
 // Dimensions and spacing are estimates from platform views, not surveys.
@@ -93,7 +96,8 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
       b.sweep('paint',a,z,[[at(.313),f+h],[at(.313),f+h+.013]],0x656771)
     b.sweep('granite',a,z,[[at(.31),f+.006],[at(.46),f+.006]],0x7a7e81)
     if(code===925)b.sweep('paint',mid-5,mid+5,[[at(2.2),f+.014],[at(2.39),f+.014]],0xb3374a)
-    if(code===915)b.sweep('ribs',a,z,[[at(1.82),f+.011],[at(2.12),f+.011]],tint(0xfff8e6,1),.3)
+    // Continuous guide strip along the doors (Yeouido, Dongjak and Express Bus Terminal).
+    if(code===915||code===920||code===923)b.sweep('ribs',a,z,[[at(1.82),f+.011],[at(2.12),f+.011]],tint(0xfff8e6,1),.3)
     // Six tactile tiles per doorway, aligned to the same rolling-stock
     // coordinates as the sliding leaves, including the opposite platform.
     for(const car of cars)for(const off of train.doors){
@@ -270,7 +274,7 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
       const approach=mid+dir*12.89
       if(code===926||code===928||code>=934)escalator(access,mid+dir*14,dir,island?2.64:2.26)
       else stair(access,mid+dir*14,dir,island?2.24:1.94)
-      const dest=code===915?2.12:1.78
+      const dest=code===915||code===920||code===923?2.12:1.78
       const ends=island?[left+dest,right-dest]:[at(dest),access]
       const yellow=code===930||code===935||code===937
       b.sweep('bumps',approach-.15,approach+.15,[[ends[0],f+.013],[ends[1],f+.013]],tint(yellow?0xf3bd49:0xfff7ea,1.1),.30)

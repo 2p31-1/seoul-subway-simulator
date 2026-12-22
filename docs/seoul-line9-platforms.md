@@ -50,3 +50,23 @@
 
 - 사진: [염창 승강장](https://commons.wikimedia.org/wiki/File:Yeomchang_Station_Platform.jpg), [등촌 승강장 2025-07](https://commons.wikimedia.org/wiki/File:20250702_%EB%93%B1%EC%B4%8C%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [공항시장 의자](https://m.blog.naver.com/qkrtmdwns0x/222691997732), [마곡나루 기둥 명판](https://m.blog.naver.com/jeon704/222910552260), [봉은사 의자](https://m.blog.naver.com/qkrtmdwns0x/222694183664), [석촌고분 기둥 명판](https://m.blog.naver.com/qkrtmdwns0x/222694234448)
 - 기둥 반지름은 섬식에서 0.58 m로 그렸다. 실제 기둥은 더 굵어 보인다.
+
+바닥은 902~938 모두 윤나는 화강석이다. 색은 역마다 [승강장 조사](seoul-station-survey.md)의 값을 쓴다. 여의도, 동작, 고속터미널에는 안전문과 나란한 노란 유도 띠가 이어진다(사진 확인).
+
+## 개화
+
+지상역 개화의 모습은 [`gaehwa.ts`](../src/scene/gaehwa.ts)에 따로 있다.
+
+| 항목 | 모델 | 구분 |
+| --- | --- | --- |
+| 지붕 | 하늘이 비치는 투명 판, 가는 살 사이 1.5 × 0.8 m 칸, 철제 트러스 | 구조는 사진 확인, 칸 크기는 사진 추정 |
+| 기둥 | 짙은 각기둥 한 개와 양옆의 굽은 은색 관 | 사진 확인, 치수는 추정 |
+| 기둥 받침 | 모서리가 둥근 크림색 큰 타일 3단, 높이 1.7 m | 사진 추정 |
+| 바닥 | 밝은 화강석, 점자블록은 문 앞에만 | 사진 확인 |
+| 차량기지 반대쪽 | 농로를 따라 촘촘한 소나무 줄 | 영상 확인. 간격 2.9~5.2 m와 높이 5.4~10.1 m는 추정이고, 수형은 공용 나무 모델 |
+| 검수고 | 흰 벽에 띄엄띄엄한 창, 앞쪽의 둥근 관목 | 사진 확인, 창 치수는 추정 |
+
+- 사진: [승강장 2026-06](https://commons.wikimedia.org/wiki/File:20260618_%EA%B0%9C%ED%99%94%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [승강장 2018](https://commons.wikimedia.org/wiki/File:Seoul-metro-line-9-901-Gaehwa-station-platform-20180914-163906.jpg), [지붕](https://m.blog.naver.com/jihwan090428/223934484759), [검수고와 관목](https://m.blog.naver.com/qkrtmdwns0x/222690995640), [소나무 줄 영상](https://www.youtube.com/watch?v=NRUz2h4sTOs&t=6s)
+- 유도 띠: [동작](https://commons.wikimedia.org/wiki/File:Seoul_Subway_Line_9_Dongjak_Station_Platform.jpg), [고속터미널](https://commons.wikimedia.org/wiki/File:923_Express_Bus_Terminal3.jpg)
+- 대합실 아래 승강장은 흰 줄무늬 천장과 밝은 네모 기둥으로 이어진다([사진](https://m.blog.naver.com/qkrtmdwns0x/222690995640)). 기둥 간격 9 m는 추정이다.
+- 남은 차이: 출입구 건물의 큰 글씨와 파란 차양은 아직 만들지 않았다.

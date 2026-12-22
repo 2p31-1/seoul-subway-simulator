@@ -21,6 +21,7 @@ import {singleBoard} from './platform-screens.ts'
 import {openStation,stationDoors,belowConcourse,noryangjinAprons,type Apron} from './openStation.ts'
 import {platformAccess,platformEnd} from './turnout.ts'
 import {arexSurface} from './stations/arex.ts'
+import {nineFloor} from './nine-station.ts'
 import {paleGranite} from './stations/arex-parts.ts'
 import {maglevFloor,maglevStop} from './stations/maglev.ts'
 import {guroAprons} from './guro-station.ts'
@@ -244,10 +245,11 @@ export class Station {
     }
     const arex=arexSurface(this.c,st)
     const maglev=maglevStop(this.c,st)?maglevFloor(st):undefined
-    const own=arex?paleGranite:maglev
+    const yard=this.c.line.code==='K9'&&st.stop.code==='901'
+    const own=arex?paleGranite:this.nine||yard?nineFloor:maglev
     const floorLight=own?(d:number)=>luminous(d)*own.light:polished?(d:number)=>luminous(d)*1.12:luminous
     // Tactile pads at the doors only, laid by the station's own model.
-    const pads=arex||this.c.line.code==='Km'
+    const pads=arex||yard||this.c.line.code==='Km'
     const university=konkuk(this.c,st)
     const dangsan=this.c.line.code==='K2'&&st.stop.code==='237'
     const geumjeong=st.stop.name==='금정'&&st.layout==='twin'
@@ -516,7 +518,9 @@ export class Station {
         for(const {a,z,doors} of extensions)stationDoors(b,this.labels,doors,edgeX,s,f,width,strip,a,z)
         stationDoors(b,this.labels,positions,edgeX,s,f,width,strip,start,end,animated?[this.slideA,this.slideB]:undefined)
         const open=this.outdoor&&railwayOpen(this.c.line.code)
-        if(open)doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,false,false)
+        const doorPads=this.c.line.code==='K9'&&st.stop.code==='901'
+        if(doorPads)doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,true)
+        else if(open)doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,false,false)
         else if(this.finish?.doors&&!this.fit&&!this.outdoor&&!this.details[edgeX>gap/2?1:0].forest)
           doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,this.finish.doors==='pads')
         if(this.details[edgeX>gap/2?1:0].forest){
