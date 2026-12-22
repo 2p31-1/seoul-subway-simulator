@@ -460,7 +460,7 @@
   {"route":"K4","id":"432","dir":1,"post":"square","postColor":"#ebe7de","base":"#504444","baseHeight":0.11},
   {"route":"K4","id":"434","dir":1,"tile":"#cb8955"},
   {"route":"K4","id":"435","dir":1,"bench":"#ac7451"},
-  {"route":"K4","id":"436","dir":0,"floor":"#b8afa7"},
+  {"route":"K4","id":"436","dir":0,"floor":"#bdb09d"},
   {"route":"K4","id":"438","dir":-1,"floor":"#9f9487"},
   {"route":"K4","id":"440","dir":-1,"bench":"#8f5836"},
   {"route":"K4","id":"441","dir":0,"floor":"#baafa8"},

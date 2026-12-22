@@ -73,7 +73,8 @@ export function buried(c:Course,hall:Hall,ground:(x:number,z:number)=>number){
 export const mouthRun=(hall:Hall)=>.6+(hall.climb??0)*.3+1.1
 
 /** Cross bands, bands both ways, a chequerboard, or short dark dashes. */
-type Pattern='cross'|'grid'|'check'|'dash'
+/** `scatter`: loose dark stones on a pale floor. `plain`: no inlay at all. */
+type Pattern='cross'|'grid'|'check'|'dash'|'scatter'|'plain'
 const shades=['wall','floor','inlay','post','stripe','ceiling','booth','door','dado'] as const
 /** Shape and facing of the columns where they differ from the platform's. */
 type Column={column?:'round'|'square',shell?:'tile'|'panel'}
@@ -248,14 +249,20 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   // A darker border and bands across the open area.
   const inlay=paint.inlay??0x77756f
   const band=(u:number,v:number,l:number,r:number)=>b.sweep('paving',u,v,[[l,y+.004],[r,y+.004]],inlay,finishPitch.paving)
-  for(const [l,r] of [[left,left+.42],[right-.42,right]])band(a,z,l,r)
-  const pattern=paint.pattern??'cross',l0=left+.42,r0=right-.42
+  const pattern=paint.pattern??'cross'
+  if(pattern!=='scatter'&&pattern!=='plain')for(const [l,r] of [[left,left+.42],[right-.42,right]])band(a,z,l,r)
+  const l0=left+.42,r0=right-.42
   // Whole squares on both sides of the gates, clear of the stairs.
   const fields:[number,number][]=[[w1+3.2,gate-1.4],[gate+1.4,z-.8]]
   if(pattern==='cross'||pattern==='grid')for(let d=gate+3.2;d<z-1;d+=4.8)band(d,d+.6,l0,r0)
   if(pattern==='grid')for(const x of [left+(right-left)*.36,left+(right-left)*.64])band(gate+1.4,z-.8,x-.2,x+.2)
   if(pattern==='check')for(const [u,v] of fields)for(let i=0,d=u;d+.8<=v;i++,d+=.8)
     for(let x=l0+(i%2)*.8;x+.8<=r0;x+=1.6)band(d,d+.8,x,x+.8)
+  if(pattern==='scatter')for(const [u,v] of fields)for(let i=0,d=u;d+.6<=v;i++,d+=.6){
+    // Two in seven rows of stones, in short staggered runs.
+    const first=l0+(i*7%11)*.6,wide=i%3?.6:1.2
+    if(i%7<5)for(let x=first;x+wide<=r0;x+=6.6)band(d,d+.6,x,x+wide)
+  }
   if(pattern==='dash')for(const [u,v] of fields)for(let i=0,d=u;d+.6<=v;i++,d+=.6)
     for(let x=l0+.3+(i%2)*.6;x+.5<r0;x+=1.2)b.face('base',d,x+.25,y+.005,.5,.09,0,inlay,-HALF)
   // Tactile path from the stairs through the wide gate to both exits.

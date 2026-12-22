@@ -172,6 +172,7 @@
 | 통나무 받침 위의 나무판 | [상계](https://m.blog.naver.com/qkrtmdwns0x/223885034167) |
 | 양 끝이 바닥까지 굽은 주황색 판 | [동대문역사문화공원](https://m.blog.naver.com/qkrtmdwns0x/222616528175) |
 | 가로 살을 댄 나무 의자 | [대청](https://m.blog.naver.com/qkrtmdwns0x/223312679691) |
+| 벽을 따라 놓인 긴 돌 선반 | [경마공원](https://m.blog.naver.com/jeon704/224413040473) |
 | 회색 상자 두 개 | [오금](https://m.blog.naver.com/qkrtmdwns0x/222657333009) |
 
 벽에 붙은 플라스틱 의자 대신 나무나 돌 평상이 놓인 역도 있다. [대화](https://m.blog.naver.com/qkrtmdwns0x/222669274581), [주엽](https://m.blog.naver.com/qkrtmdwns0x/223437680876), [삼송](https://m.blog.naver.com/qkrtmdwns0x/223535894011), [종로3가](https://m.blog.naver.com/qkrtmdwns0x/223268783509), [진접](https://m.blog.naver.com/qkrtmdwns0x/223061825159) 등 열네 역을 평상으로 바꾸었다. [불광](https://m.blog.naver.com/digmon2001/220026467638)은 노란 의자 셋과 하늘색 의자 셋이 갈색 받침 위에 있다.

@@ -99,7 +99,7 @@ test('colours of halls name real stations once',()=>{
     for(const [k,v] of Object.entries(paint)){
       if(k==='column'){assert.ok(['round','square'].includes(v));continue}
       if(k==='shell'){assert.ok(['tile','panel'].includes(v));continue}
-      if(k==='pattern'){assert.ok(['cross','grid','check','dash'].includes(v));continue}
+      if(k==='pattern'){assert.ok(['cross','grid','check','dash','scatter','plain'].includes(v));continue}
       assert.ok(['wall','floor','inlay','post','stripe','ceiling','booth','door','dado'].includes(k));if(k!=='booth'||v!=='none')assert.match(v,/^#[0-9a-f]{6}$/)
     }
   }
