@@ -169,12 +169,12 @@ try{
     // 느린 기계에서도 놓치지 않도록 가장 높은 자리를 화면 안에서 적는다.
     await page.evaluate(()=>{
       const {person}=window.fly.world.flight
-      window.top=person.feet
-      const note=()=>{window.top=Math.max(window.top,person.feet);if(window.top<person.feet+9)requestAnimationFrame(note)}
+      window.peak=person.feet
+      const note=()=>{window.peak=Math.max(window.peak,person.feet);if(window.peak<person.feet+9)requestAnimationFrame(note)}
       note()
     })
     await jump()
-    await page.waitForFunction(floor=>window.top>floor+.9,floor,{timeout:20000}).catch(()=>assert.fail('뛰기'))
+    await page.waitForFunction(floor=>window.peak>floor+.9,floor,{timeout:20000}).catch(()=>assert.fail('뛰기'))
     await settled()
     assert.equal((await read()).mode,'free')
     // 두 번 빠르게 뛰면 난다. 오르고, 내려와 바닥에 닿으면 다시 걷는다.
