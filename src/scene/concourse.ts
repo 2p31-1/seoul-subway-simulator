@@ -160,7 +160,8 @@ function hallSigns(b:Batch,st:Platform,tint?:number){
   // Line 9 hangs charcoal beams with white lettering, and yellow for the way
   // out: photographs 30247, 32379, 27494 and 24128.
   const nine=c.line.code.startsWith('K9'),beam=rail?'#263f80':nine?'#34363b':color
-  const tracks=c.line.code==='Kg'?sign(id+' tracks',1536,96,p=>{
+  const kg=c.line.code==='Kg'
+  const tracks=kg?sign(id+' tracks',1536,96,p=>{
     // One dark board with the line's name in a red disc at both ends.
     box(p,'#26272b',0,0,1536,96)
     write(p,'타는 곳',690,48,62,240,'#fff');write(p,'Tracks',890,48,34,130,'#fff',500)
@@ -179,6 +180,20 @@ function hallSigns(b:Batch,st:Platform,tint?:number){
       p.fillStyle=beam===color?'#fff':color;p.beginPath();p.arc(o,48,36,0,PI*2);p.fill()
       write(p,number||c.line.name.slice(0,2),o,50,number?54:26,58,beam===color?color:'#fff')
       arrow(p,x+s*215,48,30,PI,'#fff')
+    }
+  })
+  // Over the gates the arrival display fills the middle of the board, so the
+  // words stand on either side of it. The display scales with the board.
+  const gates=sign(id+' gates',1536,96,p=>{
+    box(p,kg?'#26272b':beam,0,0,1536,96)
+    for(const [i,s] of [-1,1].entries()){
+      const at=(u:number)=>768+s*u
+      p.fillStyle=kg?'#d4232f':beam===color?'#fff':color;p.beginPath();p.arc(at(716),48,37,0,PI*2);p.fill()
+      if(kg)write(p,'신분당',at(716),50,25,64,'#fff')
+      else write(p,number||c.line.name.slice(0,2),at(716),50,number?54:26,58,beam===color?color:'#fff')
+      write(p,ends[i],at(565),48,48,200,'#fff')
+      write(p,'타는 곳',at(383),36,36,140,'#fff');write(p,'Tracks',at(383),71,22,120,'#fff',500)
+      arrow(p,at(272),48,28,PI,'#fff')
     }
   })
   const list=exitNumbers(c,st)
@@ -226,7 +241,7 @@ function hallSigns(b:Batch,st:Platform,tint?:number){
     box(p,'#fff',28,330,200,4)
     for(const [i,e] of ends.entries())write(p,e,128,392+i*66,42,206,'#fff')
   })
-  return {tracks,out,booth,machine,office,guide}
+  return {tracks,gates,out,booth,machine,office,guide}
 }
 
 /** Fare gates, 1.25 m long. Old lines turn three arms, newer ones have
@@ -544,16 +559,18 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
     for(const o of [-.42,.42])b.box('steel',d,x+o*w,(h+high/2+topAt(d))/2,.035,topAt(d)-h-high/2,.035,0x7f888b)
   }
   const span=Math.min(8.8,row.x1-row.x0+.8),centre=(row.x0+row.x1)/2
-  hang(gate+1.1,centre,y+2.42,span,span/16,undefined,print.tracks)
+  hang(gate+1.1,centre,y+2.42,span,span/16,undefined,labels.led?print.gates:print.tracks)
   hang(gate-1.1,centre,y+2.42,span*.72,span*.72*96/1024,print.out)
   for(const x of !open?flights.map(f=>f.x):[centre]){
     hang(w1+.5,x,y+2.45,3.2,.3,print.out);b.face(print.tracks,w1+.566,x,y+2.45,3.2,.2,PI)
   }
   for(const x of mouths)hang(z-1.6,x,y+2.5,2.7,.253,print.out)
   if(labels.led){
-    b.box('rubber',gate+2.7,centre,y+2.44,2.46,.75,.17,0x131719)
-    b.face(labels.led,gate+2.79,centre,y+2.44,2.38,.67,PI)
-    for(const o of [-.8,.8])b.box('steel',gate+2.7,centre+o,(y+2.8+top)/2,.035,top-y-2.8,.035,0x7f888b)
+    // Set into the board, so that it hides none of the words.
+    const k=span/8.8,head=y+2.44+.36*k
+    b.box('rubber',gate+1.2,centre,y+2.44,2.46*k,.75*k,.17,0x131719)
+    b.face(labels.led,gate+1.29,centre,y+2.44,2.38*k,.67*k,PI)
+    for(const o of [-.8,.8])b.box('steel',gate+1.2,centre+o*k,(head+top)/2,.035,top-head,.035,0x7f888b)
   }
   // Ticket machines, prints and the network map along the walls.
   for(let i=0;i<4;i++){
