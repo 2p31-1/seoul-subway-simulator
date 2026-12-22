@@ -8,6 +8,7 @@
 import {routes} from '../../src/seoul/network.ts'
 import {gapAt,outerAxis} from '../../src/scene/way.ts'
 import {joinOpenings} from '../../src/scene/yard-joins.ts'
+import {arexWestAt} from '../../src/scene/arex-west.ts'
 import {corrected} from '../../src/scene/road-grade.ts'
 import {vergeLand} from '../../src/scene/verge.ts'
 import {scenery} from './audit-sidetracks.mjs'
@@ -31,7 +32,7 @@ for(const key of Object.keys(routes).filter(k=>!keys.length||keys.includes(k))){
     if(run&&d-run.to<=step*3){run.to=d;run.size=Math.max(run.size,size)}else runs.push({kind,from:d,to:d,size})
   }
   for(let d=0;d<c.length;d+=step){
-    if(c.tunnel(d)||c.track.water?.some(([a,b])=>d>a-10&&d<b+10))continue
+    if(c.tunnel(d)||arexWestAt(c,d)||c.track.water?.some(([a,b])=>d>a-10&&d<b+10))continue
     const p=c.frame(d),top=c.surfaceLevel(d)-p.y
     if(top<.8||c.line.code.startsWith('K1')&&c.before(d).stop.code==='139')continue
     const id=Math.round(p.x/12)+','+Math.round(p.z/12)

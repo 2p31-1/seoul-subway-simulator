@@ -17,10 +17,10 @@ final class SoundTests: XCTestCase {
     }
 
     /// The number after a word of the line, e.g. "끝 3".
-    private func number(_ word: String) -> Int {
+    private func number(_ word: String, in state: String? = nil) -> Int {
         let line = app.descendants(matching: .any)["sound"].firstMatch
-        guard line.exists, let at = line.label.range(of: word + " ") else { return -1 }
-        return Int(line.label[at.upperBound...].prefix { $0.isNumber }) ?? -1
+        guard let label = state ?? (line.exists ? line.label : nil), let at = label.range(of: word + " ") else { return -1 }
+        return Int(label[at.upperBound...].prefix { $0.isNumber }) ?? -1
     }
 
     private func text() -> String { app.descendants(matching: .any)["sound"].firstMatch.label }
@@ -156,8 +156,9 @@ final class SoundTests: XCTestCase {
             wait(300, "\(seconds)초 늦은 방송 없음") { number("끝") >= 4 }
             let state = text()
             XCTContext.runActivity(named: "\(seconds)초 늦음: \(state)") { _ in }
-            XCTAssertEqual(number("실패"), 0, state)
-            XCTAssertTrue((0...1).contains(number("방송") - number("끝")), state)
+            // From one reading: the line goes on changing between two.
+            XCTAssertEqual(number("실패", in: state), 0, state)
+            XCTAssertTrue((0...1).contains(number("방송", in: state) - number("끝", in: state)), state)
             app.terminate()
         }
     }

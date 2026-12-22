@@ -494,10 +494,10 @@ impl Native {
     pub fn blink(&mut self) {
         self.tapped = None;
     }
-    /// Clicked twice on the scene.
+    /// Clicked twice on the scene. Walking and flying go on as they are.
     pub fn reset_view(&mut self) {
         let Some(sim) = self.session.game().map(|g| &g.sim) else { return };
-        if let Some(world) = self.world.as_deref_mut() {
+        if let Some(world) = self.world.as_deref_mut().filter(|w| !matches!(w.view.mode, Camera::Free | Camera::Glide)) {
             world.view.release_mouse();
             world.reset(sim);
             self.moved = true;
