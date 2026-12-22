@@ -71,5 +71,14 @@
 {"route":"K5M","id":"548","dir":0,"wall":"granite","tile":"#9da097"},
 {"route":"K6","id":"644","dir":0,"layers":[{"kind":"tiles","from":0.2,"every":3.2,"rows":["a...........a...",".a...........a..","a...........a...","a............a..",".a..........a...","a...........aa..","aa..........a...","a...........aa.."],"colors":{"a":"#dfa58f"}}]},
 {"route":"K6","id":"645","dir":0,"wall":"granite","tile":"#c3c1bc"},
-{"route":"K6","id":"646","dir":0,"wall":"granite","tile":"#bdbab4"}
+{"route":"K6","id":"646","dir":0,"wall":"granite","tile":"#bdbab4"},
+{"route":"K5","id":"517","dir":0,"wall":"panel","tile":"#7fa9a0"},
+{"route":"K5","id":"543","dir":0,"wall":"panel","tile":"#b99c90"},
+{"route":"K5M","id":"517","dir":0,"wall":"panel","tile":"#7fa9a0"},
+{"route":"K5M","id":"543","dir":0,"wall":"panel","tile":"#b99c90"},
+{"route":"K5","id":"553","dir":0,"tile":"#8d6d5e"},
+{"route":"K6","id":"626","dir":0,"layers":[{"kind":"band","from":0,"to":0.6,"color":"#d9cf86"}]},
+{"route":"K6","id":"635","dir":0,"wall":"panel"},
+{"route":"K6","id":"636","dir":0,"wall":"panel","tile":"#ddd8c8","layers":[{"kind":"band","from":1.5,"color":"#d3a92a"}]},
+{"route":"K6","id":"642","dir":0,"wall":"panel","tile":"#dcdccb"}
 ]
