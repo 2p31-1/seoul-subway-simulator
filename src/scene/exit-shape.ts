@@ -5,7 +5,7 @@ import {exitForm,type Site} from './stations/exit-form.ts'
 // Canopies of street exits, by the four kits seen in photographs. Exits
 // read one by one keep the roof of exit-form.json. See docs/seoul-exit-shape.md.
 type Exit={station:string,exit:string,roof:string,wall:string,width:number,length:number,apron:number[]}
-export type Shape='portal'|'wedge'|'gate'|'curve'|'slope'|'plain'
+export type Shape='portal'|'wedge'|'gate'|'curve'|'slope'|'hood'|'plain'
 export type Totem='teal'|'black'|'blue'|'grey'|'amber'
 const lists=new Map<string,Set<string>>(Object.entries(rows).map(([k,v])=>[k,new Set(v.flatMap(row=>{
   const [station,...exits]=row.split(' ')
@@ -17,7 +17,7 @@ export function exitShape(e:Exit){
   const id=e.station+'/'+e.exit,form=exitForm(e)
   // Slabs over glass walls belong to the kit with two broad front piers, and
   // slabs over low stone walls to the older one on four posts.
-  const known=(['portal','wedge','gate','curve','slope'] as const).find(k=>listed(k,id))
+  const known=(['portal','wedge','gate','curve','slope','hood'] as const).find(k=>listed(k,id))
   const read=form.cap||form.pier||form.gate||form.visor||form.round||form.slope||form.glaze
   const shape:Shape=e.roof==='open'||e.roof==='wall'||read?'plain':known??(
     e.roof==='slab'?e.wall==='glass'?'portal':'wedge':'plain')
@@ -45,7 +45,8 @@ export function board(e:Exit,shape:Shape){
   const {width:w,length:l}=e,front=-l/2
   if(shape==='portal')return {h:2.38,v:front+.34,width:.52,height:.62,size:[104,124] as const,back:true}
   if(shape==='wedge')return {h:3.03,v:front-Math.min(.35,nose(e,.35))-.075,width:w-.3,height:.29,size:[512,64] as const,back:false}
-  if(shape==='gate')return {h:2.86,v:front-.215,width:w*.82,height:.3,size:[512,64] as const,back:true}
+  if(shape==='gate'){const width=Math.min(w*.82,3);return {h:2.86,v:front-.215,width,height:Math.max(.3,width/9),size:[512,64] as const,back:true}}
+  if(shape==='hood')return {h:2.44,v:front+.5,width:Math.min(w*.72,2.8),height:.28,size:[512,64] as const,back:true}
 }
 /** Two broad piers carry the front of a thin wedge that runs out over the
  * pavement. Tall panes close both sides. */
@@ -105,6 +106,31 @@ export function gate(b:Batch,e:Exit,s:Site){
   }
   prism(b,s,'paint',plate(-u-.1,u+.1,front+.35-lean,front+1.2-lean,2.6),plate(-u-.1,u+.1,front+.27-lean,front+1.2-lean,3.1),color)
   frameRoof(b,e,s,v=>2.92-.62*Math.max(0,(v-front-.7)/(back-front-.7)),front+.7,0xdfe2e1)
+  if(exitShape(e).pole!=='grey')return
+  // Line 9: round granite stubs at the feet and a train indicator under the
+  // first roof beams.
+  for(const side of [-1,1])b.rod('base',s.point(side*(u-.14),-.45,front+.12),s.point(side*(u-.14),.5,front+.12),.27,0x8f8d89)
+  s.box('rubber',0,2.52,front+1.5,Math.min(1.5,w*.4),.24,.1,0x232527)
+  s.box('lamp',-.12,2.55,front+1.443,Math.min(1,w*.27),.07,.008,0x9fc43a)
+}
+/** Gimpo Goldline: a dark roof whose front and sides flare upwards, on square
+ * dark posts with glass and close mullions between them. */
+export function hood(b:Batch,e:Exit,s:Site){
+  const {width:w,length:l}=e,edge=w/2-.13,front=-l/2,back=l/2,dark=0x3b3e42,fascia=0x46494e
+  const out=nose(e,.95),side=Math.min(.38,...e.apron.slice(0,2)),end=back+Math.min(.12,e.apron[3])
+  for(const q of [-1,1]){
+    s.box('paint',q*(w/2-.17),1.42,front+.3,.32,2.84,.4,dark)
+    s.box('base',q*(w/2-.17),.18,front+.28,.4,.36,.5,0xb8b5ae)
+    const n=Math.max(2,Math.round((l-.8)/.85))
+    for(let i=0;i<=n;i++)s.box('paint',q*edge,1.94,front+.65+(l-.75)*i/n,.07,1.8,.12,dark)
+    b.quad('glass',s.point(q*edge,1.05,front+.5),s.point(q*edge,1.05,back-.05),s.point(q*edge,2.84,back-.05),s.point(q*edge,2.84,front+.5),0xa3b8b8)
+    s.box('lamp',q*(edge-.55),2.825,(front+back)/2,.1,.02,l*.62,0xf6f5ec)
+  }
+  // Soffit, flaring faces and the upper side.
+  const low=plate(-w/2,w/2,front-.1*out,back,2.84),top=plate(-w/2-side,w/2+side,front-out,end,3.42)
+  prism(b,s,'paint',low,top,fascia)
+  b.quad('base',s.point(-w/2+.05,2.835,front),s.point(w/2-.05,2.835,front),s.point(w/2-.05,2.835,back-.05),s.point(-w/2+.05,2.835,back-.05),0xa9aaab,1.2)
+  for(const q of [-1,1])b.rod('steel',s.point(q*w*.24,2.58,front+.5),s.point(q*w*.24,2.84,front+.5),.018,0x85888b)
 }
 /** Glazed frame whose edge follows any falling line to the back. */
 export function frameRoof(b:Batch,e:Exit,s:Site,height:(v:number)=>number,from=-e.length/2,color=s.tint){

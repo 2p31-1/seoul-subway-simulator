@@ -3,7 +3,7 @@ import {canvasMap} from './materials.ts'
 import type {Batch} from './geometry.ts'
 import type {SeoulLand} from './seoul-land.ts'
 import {capRoof,escalatorHeads,exitForm,exitPole,frontSteps,frontVisor,gateRoof,ironRail,lanes,pierRoof,pierSigns,riser,roundWalls,slopedRoof,stonePosts,tinted} from './stations/exit-form.ts'
-import {board,curved,exitShape,frameRoof,gate,portal,wedge} from './exit-shape.ts'
+import {board,curved,exitShape,frameRoof,gate,hood,portal,wedge} from './exit-shape.ts'
 import entries from '../seoul/subway-entrances.json' with {type:'json'}
 
 // The map contains one public entrance regardless of the number of
@@ -117,6 +117,7 @@ export function subwayEntrances(b:Batch,land:Land,tile:string){
     else if(shape==='portal')portal(b,e,site)
     else if(shape==='wedge')wedge(b,e,site)
     else if(shape==='gate')gate(b,e,site)
+    else if(shape==='hood')hood(b,e,site)
     else if(form.pier)pierRoof(b,e,site)
     else if(arch){
       const hp=(i:number,v:number)=>point(w*i/10,3.38-.022*i*i,v)
@@ -144,7 +145,7 @@ export function subwayEntrances(b:Batch,land:Land,tile:string){
         const title=(text:string,x:number,y:number,size:number,width:number,color='#f8f7ee')=>{
           p.fillStyle=color;p.font='700 '+size+'px Seoul,"Malgun Gothic",sans-serif';p.fillText(text,x,y,width)
         }
-        p.fillStyle=shape==='wedge'?'#8d8a84':'#26282b';p.fillRect(0,0,w,h)
+        p.fillStyle=shape==='wedge'?'#8d8a84':shape==='hood'?'#5b5e62':'#26282b';p.fillRect(0,0,w,h)
         p.textAlign='center';p.textBaseline='middle'
         if(shape==='portal'){title(e.exit,w/2,h*.46,74,w-14,'#f2b92c');title(e.station,w/2,h*.88,17,w-8)}
         else{title(e.station,170,33,40,250);title(e.en,375,35,20,140);title(e.exit,476,33,42,58,'#ffca34')}
