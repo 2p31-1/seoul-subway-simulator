@@ -8,6 +8,7 @@ import type {Apron} from '../openStation.ts'
 import type {signs} from '../signs.ts'
 import {geombawiPassages} from './geombawi.ts'
 import {grandParkBridge} from './grand-park.ts'
+import {shellExits} from './shell-exits.ts'
 
 type Labels=ReturnType<typeof signs>
 
@@ -47,7 +48,7 @@ export function incheon2Station(b:Batch,st:Platform,aprons:Apron[],labels:Labels
   const c=gap/2,r=aprons[1].right-c
   const s:Section={b,st,labels,f,a,z,c,r}
   underDeck(b,st.d,a,z,c-r,c+r,stairHoles(b.course,st,gap).map(([l,r])=>[c+l,c+r] as const),0x8e8f8a)
-  if(kind==='shell')shell(s)
+  if(kind==='shell'){shell(s);shellExits(b,st,f-underpassDrop,r-.25)}
   else if(kind==='deck'){deck(s);if(st.stop.code==='I208')geombawiPassages(b,st,c)}
   else{hall(s);grandParkBridge(b,st,c)}
   for(const side of [-1,1])platform(s,side,kind)
