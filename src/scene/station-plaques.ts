@@ -939,6 +939,28 @@ function onsu(p:Ctx,side:number,prev?:Stop,next?:Stop){
   if(next)arrow(p,240+side*182,444,side,44,white)
 }
 
+// Commons, Q69027_Gwangmyeongsageori_A01. The island towards Jangam.
+function gwangmyeong(p:Ctx,side:number,prev?:Stop,next?:Stop){
+  p.fillStyle='#1c1e1c';p.fillRect(0,0,480,800)
+  p.fillStyle='#55812f';p.fillRect(14,14,452,772)
+  const ring=(x:number,y:number,r:number,s:string,c:string)=>{
+    p.beginPath();p.arc(x,y,r,0,Math.PI*2);p.strokeStyle=c;p.lineWidth=r*.06;p.stroke()
+    text(p,s,x,y+1,r*.95,r*1.74,c)
+  }
+  ring(240,142,72,'748',white)
+  text(p,'광명사거리',240,278,88,400,white)
+  text(p,'Gwangmyeongsageori',240,347,42,410,white,500);text(p,'光明사거리',240,402,46,300,white,500)
+  p.fillStyle='#1c1e1c';p.fillRect(14,455,452,3);p.fillRect(239,455,3,331)
+  for(const [stop,o] of [[prev,-side],[next,side]] as const){
+    if(!stop)continue
+    const x=240+o*115,c=stop===next?white:'#a9cf7c'
+    ring(x,532,42,stop.code,c)
+    text(p,stop.name,x,632,52,200,c);text(p,stop.en,x,690,33,200,c,500)
+    text(p,readings[stop.name]?.split('   ')[0]??'',x,740,28,200,c,500)
+  }
+  if(next)arrow(p,240+side*190,532,side,40,white)
+}
+
 // Commons, 까치울역·춘의역 승강장 2012 and 부천종합운동장역 역명판. Lit sheets
 // lie across the columns west of Onsu.
 function bucheon(stop:Stop):Panel{
@@ -978,6 +1000,7 @@ export function columnPlaque(line:Line,st:Platform):Panel|undefined{
     return {width:.54,height:.486,px:640,py:576,paint:gangdong}
   }
   if(line.code==='K6'&&st.stop.code==='628'||line.code==='K7'&&st.stop.code==='729')return roundColumn(st.stop)
+  if(line.code==='K7'&&st.stop.code==='748'&&st.side>0)return {width:.6,height:1,px:480,py:800,bend:true,paint:gwangmyeong}
   if(line.code==='K7'&&st.stop.code==='750')return {width:.76,height:1.04,px:480,py:656,bend:true,paint:onsu}
   if(line.code==='K7'&&['751','752','753'].includes(st.stop.code))return bucheon(st.stop)
   return columnSheet(line,st)

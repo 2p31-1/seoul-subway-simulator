@@ -200,3 +200,13 @@ test('open metal ceilings stay above the walkway and leave the stairs open',()=>
     }
   }
 })
+
+test('Sinjung-dong and Bucheon City Hall stand against a wall',()=>{
+  for(const dir of [1,-1]){
+    const {plan,tracks}=departure(db,'K7',dir===1?0:db.K7.stops.length-1,dir)
+    const course=new Course(plan.line,dir,tracks)
+    const side=id=>course.stations.find(p=>p.stop.code===id).side
+    assert.equal(side('754'),-1);assert.equal(side('755'),-1)
+    assert.equal(side('752'),1)
+  }
+})

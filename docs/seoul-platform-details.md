@@ -521,7 +521,6 @@
 | K7 | 750 | 온수 | 천왕 방면 (−) | 7호선 온수역 도봉산행 전광판 뒤 타일 원주의 검정 받침 | [하단 높이·기둥 하단](https://commons.wikimedia.org/wiki/File:20260622_7%ED%98%B8%EC%84%A0_%EC%98%A8%EC%88%98%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5_%EC%9E%A5%EC%95%94%EB%B0%A9%EB%A9%B4.jpg) |
 | K7 | 751 | 까치울 | 공통부 | 양쪽 안전문 사이 연한 나무색 열주와 좁은 회색 굽 | [단면·기둥색·하단 높이·기둥 하단](https://commons.wikimedia.org/wiki/File:Kkachiul_station_platform_20121030_1452.jpg) |
 | K7 | 753 | 춘의 | 부천종합운동장 방면 (−) | 7호선 춘의역 온수·장암 표지 왼쪽 옅은 청색 광택 패널벽 | [벽](https://m.blog.naver.com/qkrtmdwns0x/223466738904) |
-| K7 | 754 | 신중동 | 부천시청 방면 (+) | 부천시청 화살표 바로 아래 회색 판재 | [벽](https://commons.wikimedia.org/wiki/File:Sin-jungdong_Station3.JPG) |
 | K7 | 756 | 상동 | 삼산체육관 방면 (+) | 삼산체육관 쪽 표지 주위 얼룩무늬의 회갈색 판석 | [벽](https://commons.wikimedia.org/wiki/File:Sangdong-Seoul7-20121030-2.JPG) |
 | K7 | 756 | 상동 | 부천시청 방면 (−) | 부천시청 쪽 표지 주위 얼룩무늬의 회색 판석 | [벽](https://commons.wikimedia.org/wiki/File:Line_7_Sang-Dong_Station.jpg) |
 | K7 | 757 | 삼산체육관 | 상동 방면 (−) | 장암 표지 옆 회색 판벽과 베이지 천장 | [벽·천장](https://m.blog.naver.com/qkrtmdwns0x/223322026460) |

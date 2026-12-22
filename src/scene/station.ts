@@ -817,7 +817,7 @@ export class Station {
     const theme=(this.seed%5+5)%5
     const {finish}=this
     const ginza=st.stop.code==='G09',kyobashi=st.stop.code==='G10',tochomae=st.stop.code==='E28'
-    const defaultRound=finish?.clad==='stone'?false:this.survey.round??finish?.round??(['여의도','강남','동작','성수'].includes(st.stop.name)||!ginza&&!kyobashi&&(this.luxury||this.c.line.code==='E'||theme===1))
+    const defaultRound=finish?.clad==='stone'||finish?.posts==='foot'?false:this.survey.round??finish?.round??(['여의도','강남','동작','성수'].includes(st.stop.name)||!ginza&&!kyobashi&&(this.luxury||this.c.line.code==='E'||theme===1))
     const height=y-f,divider=s>0?this.form?.divider:undefined
     const start=st.d-count*6.2
     const stairs=st.d-9.5
@@ -851,7 +851,8 @@ export class Station {
       const towardYeoksam=(count-i)*this.c.dir
       // The passage behind the doors stays open where no stairs land.
       const beside=d>stairs-11&&d<stairs+20
-      const posts=!finish||finish.posts==='all'||finish.posts==='stairs'&&beside
+      const posts=!finish||finish.posts==='all'||finish.posts==='stairs'&&beside||
+        finish.posts==='foot'&&d>stairs-5.6&&d<=stairs+.6
       if(ad&&towardYeoksam>=4&&towardYeoksam<=11){
         for(const x of [column,far]){
           const q=pillarX(x)
