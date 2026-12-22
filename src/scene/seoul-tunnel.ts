@@ -93,6 +93,21 @@ export function saetgangCuts(c:Course){
   return cuts
 }
 
+// Open twin-track vaults between Gimpo Airport and Yeomchang, in metres from
+// a station towards VHS Medical Center. Timed against the stations in the cab
+// footage at 0:30, 6:03 and 7:15, so each end may be some 40 m out.
+// https://www.youtube.com/watch?v=E-UYelvslIA
+const vaults=[['903',-330,-100],['909',-660,-150],['909',115,265]] as const
+const vaultSpans=new WeakMap<Course,[number,number][]>()
+export function westernVaults(c:Course){
+  let list=vaultSpans.get(c)
+  if(!list)vaultSpans.set(c,list=!c.line.code.startsWith('K9')?[]:vaults.flatMap(([code,from,to])=>{
+    const stop=c.stations.find(s=>s.stop.code===code)
+    return stop?[[stop.d+c.dir*from,stop.d+c.dir*to].sort((a,b)=>a-b) as [number,number]]:[]
+  }))
+  return list
+}
+
 // The outer corners above the haunches are closed, with a smooth
 // intrados and a level central soffit. Scale only the horizontal axis.
 let collar:ExtrudeGeometry|undefined
@@ -124,6 +139,7 @@ export function lineNineArch(c:Course,d:number){
     const [a,b,u,v]=saetgangCuts(c)
     return d>=a&&d<b||d>=u&&d<v
   }
+  if(westernVaults(c).some(([a,z])=>d>=a&&d<z))return true
   return pair>=917&&pair<920||pair>=925&&pair<930||!!boreAt(c,d)?.partition
 }
 
