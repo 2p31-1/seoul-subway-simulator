@@ -193,7 +193,7 @@ export class Station {
     this.floor=this.t.floor-.026
     this.y=proportions(c).roof+(this.luxury?.46:.18)+(this.shibuya?1.25:0)
     const extra=Math.min(0,sidingAt(c,st.d))
-    this.wall=extra+(st.side===1||st.siding==='inner'?-2.48:-this.edge-clamp(st.width||5.3,4.1,7.7))
+    this.wall=extra+(st.side===1||st.siding==='inner'?-2.48:-this.edge-(this.form?.width??clamp(st.width||5.3,4.1,7.7)))
     this.farWall=this.stacked?(st.side>0?this.gap-this.edge:2.45):gapAt(c,st.d)-this.wall
     if(c.line.code==='K7'&&st.stop.code==='709'){
       const edge=st.edge+(st.width||3.2)
@@ -334,7 +334,7 @@ export class Station {
         const x=fence<0?right:left
         b.sweep('granite',a,z,[[x+fence*.05,f+.004],[x+fence*1.5,f+.004]],look.border,1.6,1.55,undefined,floorLight)
       }
-      if(this.form)formFloor(b,this.form,a,z,left,right,f,[left===wall?.02:1.02,right===farWall?.02:1.02],[st.d-9.5,this.side>0?gap/2:wall+1.26,this.side>0?2.14:1.64],this.side<0?left===wall?[right-2.35,-1]:[left+2.35,1]:undefined)
+      if(this.form)formFloor(b,this.form,a,z,left,right,f,[left===wall?.02:1.02,right===farWall?.02:1.02],[st.d-9.5,this.side>0?gap/2:wall+1.26,this.side>0?2.14:1.64],this.side<0?left===wall?[right-(this.form.row??2.35),-1]:[left+(this.form.row??2.35),1]:undefined)
       if(this.finish?.inlay&&!this.outdoor){
         // Dark granite bands cross the platform at every column.
         const color=parseInt(this.finish.inlay.slice(1),16)
@@ -722,7 +722,7 @@ export class Station {
     const [tiles,trim,dark]=this.palette
     const count=Math.floor((st.half-3)/6.2)
     const center=s>0?gap/2:(this.wall-e)/2
-    const column=s>0?e+2.5:-(e+2.35)
+    const column=s>0?e+2.5:-(e+(this.form?.row??2.35))
     const paired=st.siding==='outer'&&s>0
     const plastic=this.finish?plasticSeats(this.c.line.code,st.stop.code):undefined
     const islandSeats=s>0&&!this.single&&!plastic?.ring&&this.details.some(p=>p.bench!==undefined||p.benchSeatCount)
