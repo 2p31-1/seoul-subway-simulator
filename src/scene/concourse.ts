@@ -175,8 +175,8 @@ function hallSigns(b:Batch,st:Platform){
  * flaps that stand open. Nobody has to pay, so arms do not block the way. */
 function gates(b:Batch,hall:Hall,arms:boolean,line:number){
   // Line 6 has orange end panels with a grab rail that rises from them
-  // (photographs 27386, 24850), line 5 red panels on plain steel (23435).
-  const code=b.course.line.code.slice(0,2),orange=code==='K6',red=code==='K5',lime=code==='Kl',shell=0xd98a35
+  // (photographs 27386, 24850), lines 5 and 7 red panels on plain steel (23435, 25212).
+  const code=b.course.line.code.slice(0,2),orange=code==='K6',red=/K[578]/.test(code),lime=code==='Kl',shell=0xd98a35
   const {y,gate:g,left,right}=hall,steel=0xb4b9ba
   const pitch=.92,wide=1.36,from=left+1.5,to=right-4.6
   const lanes=Math.max(2,Math.min(9,Math.floor((to-from-wide)/pitch)))
@@ -291,7 +291,7 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   // Tactile path from the stairs through the wide gate to both exits.
   const guide=(u:number,v:number,l:number,r:number,dots=false)=>
     b.sweep(dots?'bumps':'ribs',u,v,[[l,y+.012],[r,y+.012]],tactileTint,.3)
-  const row=gates(b,hall,/^K[1-478]/.test(b.course.line.code),dress.line)
+  const row=gates(b,hall,/^K[1-4]/.test(b.course.line.code),dress.line)
   const lane=row.x1-.68
   if(open){
     const {middle,reach}=open
