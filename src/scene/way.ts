@@ -19,7 +19,7 @@ import {dangsanWall,verge,grassClump,trimGrass} from './verge.ts'
 import {ballast,trackBed,lineOneSleeper} from './ballast.ts'
 import * as T from 'three'
 import {platformEnd,platformReach,railCentre,swapLength,switches,turnoutEnd} from './turnout.ts'
-import {tyreGuide,linearMotor} from './guideway.ts'
+import {tyreGuide,linearMotor,guidewayDeck,plinth} from './guideway.ts'
 import {wayside} from './wayside.ts'
 import {Batch,PI,random,tint,type ProfilePoint} from './geometry.ts'
 import {canvasMap,latin,type Surfaces} from './materials.ts'
@@ -308,6 +308,8 @@ function rails(b:Batch,a:number,z:number,second:boolean,siding=0,axis?:(d:number
     interval(a,z,1.25,d=>b.box('steel',d,x0(d),-.118,.466,.015,.023,0x4d413c))
   }else if(stone&&korean){
     trackBed(b,a,z,x0,!second,pat((a+z)/2))
+  }else if(t.code==='Kk'){
+    guidewayDeck(b,a,z,x0,second)
   }else b.sweep(stone?'stone':'bed',a,z,[[-width,-.32,.2],[-1.34,-.274,.64],[-1,-.264],[-.5,-.29],[0,-.28],[1.1,-.275],[1.5,-.28,.55],[width,-.32,.2]],stone?0xada9a5:0x9d9b99,stone?1.35:2.4,2.5,x0,pat)
   if(!bridge)b.sweep('rubber',a,z,[[-1.77,-.42],[1.77,-.42]],0x252226,1,3,x0)
   for(const s of [-1,1]){
@@ -330,6 +332,7 @@ function rails(b:Batch,a:number,z:number,second:boolean,siding=0,axis?:(d:number
     if((single&&second||siding)&&Math.abs(spread)<2.47)return
     const extra=Math.abs(spread)<2.47?spread:0
     if(concrete&&stone)return lineOneSleeper(b,d,x,extra,g)
+    if(t.code==='Kk'&&!extra)return plinth(b,d,x,g,roll,!second)
     b.box('sleeper',d,x+extra*.5,-.212,(concrete?2.47:2.26)+Math.abs(extra),.124,concrete?.248:.216,tint(bridge?0x553d32:concrete?0x9e9488:ground?0x716862:0x544f4a,.61+rng()*.42),0,0,roll)
     if(second)return
     for(const side of [-1,1]){

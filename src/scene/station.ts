@@ -1043,7 +1043,7 @@ export class Station {
       }else if(!this.outdoor){
         b.box('steel',d,center,floor+.65,endWidth,1.22,.1,0x76777b)
       }
-      if(this.customAprons||c.line.code==='K1'&&st.stop.code==='142')continue
+      if(this.customAprons||c.line.code==='Kk'||c.line.code==='K1'&&st.stop.code==='142')continue
       const marker=side*(edge+.36)
       for(const x of this.stacked?[marker]:[marker,gap-marker]){
         b.pole('base',d+dir*.5,x,floor+1.32,.054,2.62,0x777875)
