@@ -464,6 +464,15 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
         approach('청라국제도시',1670,6090,[[1670,21],[3650,39],[4200,39],[6090,24]])
       }
     }
+    // The Mangu line keeps to the street from Gwangun University to the
+    // Jungnangcheon embankment, then runs above the roofs to Sangbong (window
+    // view DRWXtPhUCZU 00:30–06:30). Heights are estimates from those views
+    // and the 64 m DEM. Distances are from Gwangun University.
+    if(next&&line.code==='KfG'&&[name,next.name].includes('광운대')&&[name,next.name].includes('상봉')){
+      const levels=[[1350,24.9],[2350,24.2],[2760,28.3],[3450,29.4]]
+      const south=name==='광운대'
+      for(const [u,y] of south?levels:levels.reverse())profile.push([south?d+u:distances[j+1]-u,y,0])
+    }
     // Approximate low points between the published station elevations.
     if(next&&line.code==='K8'&&[name,next.name].includes('장자호수공원')&&[name,next.name].includes('암사역사공원')){
       profile.push([(d+distances[j+1])/2,-22,0])

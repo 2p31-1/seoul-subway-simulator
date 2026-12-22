@@ -17,7 +17,7 @@ import {loopRail,passingRail} from './stations/gyeongin.ts'
 import {passingRails} from './stations/platform-backs.ts'
 import {jongnoPosts} from './stations/jongno-posts.ts'
 import {uLineHall,uLineMarks,uLineSeats} from './stations/uline.ts'
-import {uiBench,uiFascia,uiMarks,uiStairs} from './stations/ui.ts'
+import {uiBench,uiFascia,uiHydrant,uiLamps,uiMarks,uiStairs} from './stations/ui.ts'
 import {nineStation} from './nine-station.ts'
 import {fitStation,fitting,type Fit} from './stations/fitout.ts'
 import {incheon1Interior,incheon1Underground} from './stations/incheon1-underground.ts'
@@ -1040,7 +1040,10 @@ export class Station {
         for(const o of [-1,1])b.box('steel',d+3.1+o*1.7,x,f+.52,.085,1.04,.085,0x636a70)
       }
     }
-    if(this.c.line.code==='Kl'&&s<0)uiStairs(b,stairs,this.wall,this.floor,this.y)
+    if(this.c.line.code==='Kl'&&s<0){
+      uiStairs(b,stairs,this.wall,this.floor,this.y)
+      uiHydrant(b,st.d+2.15,this.wall,this.floor)
+    }
     else this.stairs(stairs,this.stairAxis)
     this.machines()
     if(divider!==undefined){
@@ -1362,6 +1365,13 @@ export class Station {
             b.box('lamp',d,x,lightY,w,.034,l,0xe8f0ff)
           }
         }
+        continue
+      }
+      if(this.c.line.code==='Kl'){
+        // Only the row beside the doors runs through (ui.ts).
+        const doors=Math.min(...[0,gap].map(q=>Math.abs(x-q)))<e+1.4
+        uiLamps(b,a,z,firstLamp,x,lightY,doors,st.stop.code==='S120',
+          s<0&&Math.abs(x-wall)<2.1?[st.d-10,st.d-3.2]:undefined)
         continue
       }
       b.sweep('steel',a,z,[[x-.145,lightY-.035],[x-.145,lightY+.091],[x+.145,lightY+.091],[x+.145,lightY-.035]],0x7b8081)

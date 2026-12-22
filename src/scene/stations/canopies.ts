@@ -53,6 +53,8 @@ type Roof={
   cap?:boolean
   // Lower part of each column, up to 1.42 m.
   skirt?:number
+  // Flared cone around the foot of a round column.
+  cone?:number
   // Mirror-finished stainless cladding.
   polished?:boolean
   // Four tubes tied by diagonals replace the single column.
@@ -128,7 +130,7 @@ const jungang:Record<string,Roof>={
   K135:{machines:true,h:4.98,shape:barrel(5.04,1,.7),rib:'beam',booth:0xb9c6c6},
   K136:{h:4.98,shape:barrel(5.02,.86,.6),rib:'beam',booth:0x2a5f9e},
   K137:{h:4.98,shape:barrel(5.04,1,.6),rib:'beam'},
-  K138:{h:4.98,shape:barrel(5.02,.9,.6),rib:'beam'}
+  K138:{h:4.98,shape:barrel(5.02,.9,.6),rib:'beam',cone:0x9b9da8}
 }
 // Gyeongui Line from Munsan to Goksan. The Seohae Line calls at the last
 // four and shares their platforms.
@@ -293,7 +295,7 @@ export function canopies(b:Batch,st:Platform,aprons:Apron[],a:number,z:number,f:
         const p=(t:number)=>at(d+o,foot+(head-foot)*t,f+(top-f)*t)
         b.rod('paint',p(0),p(1),.35,color)
         for(const t of [.36,.68])b.rod('paint',p(t-.004),p(t+.004),.362,0x8d9193)
-        b.box('granite',d+o,centre(d+o)+s*(foot-.04),f+.3,.92,.6,.92,0xb3aea6)
+        b.box('base',d+o,centre(d+o)+s*(foot-.04),f+.3,.92,.6,.92,0xb3aea6)
       }
       if(row.wallPosts)continue
       if(stair)b.box('paint',d,x,row.h,3.2,.2,.22,paint)
@@ -306,6 +308,11 @@ export function canopies(b:Batch,st:Platform,aprons:Apron[],a:number,z:number,f:
       }
       if(row.skirt!==undefined)for(const o of stair?[-1.41,1.41]:row.pair?[-pairOf(row),pairOf(row)]:[0])
         b.pole('paint',d,x+s*o,f+.71,.2,1.42,row.skirt)
+      if(row.cone!==undefined&&!stair){
+        // Jipyeong, photograph 6006.
+        const ring=(i:number,r:number,y:number)=>b.coord(d+Math.cos(i*Math.PI/6)*r,x+Math.sin(i*Math.PI/6)*r,f+y)
+        for(let i=0;i<12;i++)b.quad('paint',ring(i,.39,0),ring(i+1,.39,0),ring(i+1,.2,.36),ring(i,.2,.36),row.cone)
+      }
       if(st.stop.code==='P134'&&!stair){
         b.pole('paint',d,x,f+2.74,.36,.34,0x4f9fa8)
         b.pole('paint',d,x,f+1.22,.27,2.44,0xd5d8d6)
