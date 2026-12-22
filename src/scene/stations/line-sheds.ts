@@ -1,3 +1,4 @@
+import type {Color} from 'three'
 import {tint,type Batch} from '../geometry.ts'
 import {finishPitch} from '../platform-finish.ts'
 import type {Course,Platform} from '../../course.ts'
@@ -130,6 +131,9 @@ function section(shed:Shed,r:number):Point[]{
   return [[0,shed.ridge,shed.slopes[0][2]],
     ...shed.slopes.map(([u,y,skin]):Point=>[u>0?u:r+u,y,skin])]
 }
+/** The brown ground light of the open scene reddens everything seen from
+ * below. Shift the decking the other way, so greys stay grey. */
+const fromBelow=(c:Color)=>{const o=c.clone();o.r*=.8;o.g*=1.03;o.b*=1.26;return o}
 /** Underside of the decking at a distance u from the centre line. */
 export function shedHeight(shed:Shed,r:number,u:number){
   const p=section(shed,r)
@@ -162,7 +166,7 @@ export function buildLineShed(b:Batch,shed:Shed,aprons:readonly {left:number,rig
   const steel=paint(shed.steel,frame)
   for(const k of [-1,1]){
     const x=(u:number)=>c+k*u
-    const deck=paint(ceilings[k<0?0:1]??shed.deck,underside)
+    const deck=fromBelow(paint(ceilings[k<0?0:1]??shed.deck,underside))
     for(let j=1;j<points.length;j++){
       const [u,y]=points[j-1],[v,h,skin]=points[j],length=Math.hypot(v-u,h-y)
       const at=(t:number)=>u+(v-u)*t,up=(t:number)=>y+(h-y)*t

@@ -60,6 +60,7 @@
 {"route":"Kb","ids":["I221"],"posts":"all"},
 {"route":"K3","ids":["327","328","329","345","352"],"clad":"panel"},
 {"route":"K4","ids":["418","421","422","424","425"],"clad":"panel"},
+{"route":"K4","ids":["426"],"clad":"brick"},
 {"route":"Ki","ids":["S26"],"guide":true},
 {"route":"Kd","ids":["K236","K238","K239"],"doors":"pads"},
 {"route":"K7","ids":["756","757","758","759","760","761"],"doors":"pads"},
