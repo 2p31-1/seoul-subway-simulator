@@ -290,7 +290,7 @@ export class Station {
         const x=fence<0?right:left
         b.sweep('granite',a,z,[[x+fence*.05,f+.004],[x+fence*1.5,f+.004]],look.border,1.6,1.55,undefined,floorLight)
       }
-      if(this.form)formFloor(b,this.form,a,z,left,right,f,[left===wall?.02:1.02,right===farWall?.02:1.02],[st.d-9.5,this.side>0?gap/2:wall+1.26,this.side>0?2.14:1.64])
+      if(this.form)formFloor(b,this.form,a,z,left,right,f,[left===wall?.02:1.02,right===farWall?.02:1.02],[st.d-9.5,this.side>0?gap/2:wall+1.26,this.side>0?2.14:1.64],this.side<0?left===wall?[right-2.35,-1]:[left+2.35,1]:undefined)
       if(this.finish?.inlay&&!this.outdoor){
         // Dark granite bands cross the platform at every column.
         const color=parseInt(this.finish.inlay.slice(1),16)
@@ -664,7 +664,7 @@ export class Station {
     const theme=(this.seed%5+5)%5
     const {finish}=this
     const ginza=st.stop.code==='G09',kyobashi=st.stop.code==='G10',tochomae=st.stop.code==='E28'
-    const defaultRound=this.survey.round??finish?.round??(['여의도','강남','동작','성수'].includes(st.stop.name)||!ginza&&!kyobashi&&(this.luxury||this.c.line.code==='E'||theme===1))
+    const defaultRound=finish?.clad==='stone'?false:this.survey.round??finish?.round??(['여의도','강남','동작','성수'].includes(st.stop.name)||!ginza&&!kyobashi&&(this.luxury||this.c.line.code==='E'||theme===1))
     const height=y-f
     const start=st.d-count*6.2
     const stairs=st.d-9.5
@@ -714,11 +714,12 @@ export class Station {
         const delta=x===column?-s:s
         const pole=(h:number,thick:number,extra:number,mat:string,color:number)=>{
           if(round)thick<=.2&&extra<.007?b.hoop(mat,d,x,h,radius+extra,thick,color):b.pole(mat,d,x,h,radius+extra,thick,color)
+          else if(finish?.clad==='stone')b.octagon(mat,d,x,h,radius+extra,thick,color)
           else b.box(mat,d,x,h,(radius+extra)*2,thick,(radius+extra)*2,color)
         }
         const byExit=Math.abs(d-st.d)<.01?detail.exitPostColor:undefined
         const clad=finish&&!detail.forest?finish.clad:undefined
-        pole(f+height/2,height,0,clad==='brick'?'post-brick':clad==='marble'?'post-marble':clad==='tile'?round?'post-tile':'post-tile-flat':clad==='steel'||this.luxury?'steel':'base',byExit??detail.postColor??this.survey.postColor??paint)
+        pole(f+height/2,height,0,clad==='brick'?'post-brick':clad==='marble'?'post-marble':clad==='stone'?'post-stone':clad==='tile'?round?'post-tile':'post-tile-flat':clad==='steel'||this.luxury?'steel':'base',byExit??detail.postColor??this.survey.postColor??paint)
         if(ginza||kyobashi){
           // Layer an anodised reveal, a graded translucent inset and a thin
           // glossy cover. The glass catches the actual station reflections.
@@ -746,7 +747,7 @@ export class Station {
           pole(f+h/2,h,.023,'steel',detail.base??this.survey.base??0x505962)
           if(clad){
             // Enamelled panels meet at open joints. Tiles run to the ceiling.
-            if(clad==='panel'||clad==='steel')for(let j=1;j<4;j++)pole(f+height*j/4,.012,.003,'base',0x77767a)
+            if(clad!=='tile'&&clad!=='brick'&&clad!=='marble')for(let j=1;j<4;j++)pole(f+height*j/4,.012,.003,'base',0x77767a)
             if(detail.band??this.survey.band)pole(f+2.36,.2,.006,'paint',(detail.band??this.survey.band)!)
             if(this.form?.band)pole(f+2.56,.2,.006,'paint',this.form.band)
             pole(y-.05,.1,.02,'steel',0x9a9c9d)
