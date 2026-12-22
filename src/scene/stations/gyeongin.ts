@@ -8,7 +8,7 @@ import {support,suspension,supports} from '../catenary.ts'
 import {gapAt,sidingAt} from '../way.ts'
 import {HALF,PI,type Batch,type ProfilePoint} from '../geometry.ts'
 import type {signs} from '../signs.ts'
-import {baebangHall,bucheonTiles,jemulpoCeiling,pavingPattern,platformBack} from './platform-backs.ts'
+import {baebangHall,bound,bucheonTiles,jemulpoCeiling,pavingPattern,platformBack} from './platform-backs.ts'
 import {besideYard,covers,forms,middle,shed,slab,type Form,type Hall} from './gyeongin-halls.ts'
 import {oryuDong} from './oryudong.ts'
 
@@ -228,8 +228,12 @@ function hangar(b:Batch,a:number,z:number,lo:number,hi:number,form:Form,look:Fin
 }
 
 // Clad columns read against the 2.1 m doors: Nogyang (#20624, #29673),
-// Dobongsan (#783), Namyeong (#29400, #26715) and Jihaeng (#4609).
-const girth:Record<string,number>={'104':.31,'108':.36,'113':.32,'134':.3}
+// Dobongsan (#783), Namyeong (#29400, #26715), Jihaeng (#4609) and Hoegi
+// (#20099, #25763).
+const girth:Record<string,number>={'104':.31,'123':.29,'108':.36,'113':.32,'134':.3}
+
+// Colour between two bands: Myeonghak (#282) and Sinimun (#789).
+const stripe:Record<string,number>={'P148':0xd9b23a,'121':0xe0b040}
 
 // Jihaeng (#4609): the round column opens into a wide funnel under the frames.
 function funnel(b:Batch,d:number,x:number,low:number,high:number,r:number,wide:number,color:number){
@@ -240,9 +244,10 @@ function funnel(b:Batch,d:number,x:number,low:number,high:number,r:number,wide:n
   }
 }
 
-export function post(b:Batch,d:number,x:number,f:number,top:number,look:Finish,labels:Labels,flat:number){
+export function post(b:Batch,d:number,x:number,f:number,top:number,look:Finish,labels:Labels,flat:number,wide=false){
   const round=look.round===true,paint=look.postColor??0x8fa8a2,base=look.base??0x2b2f31
-  const code=b.course.nearest(d).stop.code,r=girth[code]??(round?.165:.15),foot=look.baseHeight??.24
+  const code=b.course.nearest(d).stop.code
+  const r=wide?.42:girth[code]??(round?.165:.15),foot=look.baseHeight??.24,mid=stripe[code]
   if(code==='104'){
     funnel(b,d,x,f+3.55,f+4.35,r,.8,paint)
     b.box('paint',d,x,f+4.86,4.8,.34,.3,0x86a99c)
@@ -250,14 +255,24 @@ export function post(b:Batch,d:number,x:number,f:number,top:number,look:Finish,l
   if(round){
     b.pole('paint',d,x,(f+top)/2,r,top-f,paint)
     b.pole('steel',d,x,f+foot/2,r+.02,foot,base)
-    if(look.band!==undefined)b.pole('paint',d,x,f+1.62,r+.008,.3,look.band)
+    if(look.band!==undefined&&!wide){
+      b.pole('paint',d,x,f+1.62,r+.008,.3,look.band)
+      if(mid!==undefined)b.pole('paint',d,x,f+1.62,r+.012,.1,mid)
+    }
   }else{
     b.box('paint',d,x,(f+top)/2,2*r,top-f,2*r,paint)
     b.box('steel',d,x,f+foot/2,2*r+.04,foot,2*r+.04,base)
     if(look.band!==undefined)b.box('paint',d,x,f+1.62,2*r+.016,.3,2*r+.016,look.band)
   }
-  b.pole('base',d+r+.07,x,(f+top)/2,.045,top-f,0xc8cdcb)
+  const drum=code==='118'&&bound(b.course,d,x)===1?.44:0
+  if(drum){
+    // Wolgye platform 2 (#787, #29598): ivory drums up to the door heads.
+    b.pole('base',d,x,f+foot/2,drum,foot,0xdedaca)
+    for(const h of [.2,1.05,foot-.03])b.pole('base',d,x,f+h,drum+.004,.02,0x8f8d84)
+  }
+  b.pole('base',d+Math.max(r,drum)+.07,x,(f+top)/2,.045,top-f,0xc8cdcb)
   b.face('shadow',d,x,f+.036,1.5,1.7,0,0xffffff,-HALF)
+  if(drum)return
   for(const o of [-1,1]){
     b.box('base',d,x+o*(r+.02),f+1.96,.03,.94,.34,0x24548f)
     b.face(labels.pole,d,x+o*(r+.04+flat),f+1.96,.32,.88,o*HALF)
@@ -473,7 +488,9 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number){
     const m=(p.left+p.right)/2,w=p.right-p.left
     if(hall.ceiling!==undefined){
       const y=slab-1.06
-      b.sweep('base',from,to,[[p.left-.1,y+.6],[p.left-.1,y],[p.right+.1,y],[p.right+.1,y+.6]],hall.ceiling,1,8)
+      b.sweep('base',from,to,[[p.left-.1,y+.6],[p.left-.1,y],[p.right+.1,y],[p.right+.1,y+.6]],hall.ceiling,1,8,undefined,
+        // Anyang (#281, #24555): the tubes light the grey sheets.
+        st.stop.code==='P147'?()=>1.35:undefined)
       for(let k=1;k<w/.9;k++)b.sweep('base',from,to,[[p.left+k*.9-.012,y-.006],[p.left+k*.9+.012,y-.006]],0x6d6a64,1,8)
       if(st.stop.code==='158')jemulpoCeiling(b,p.left,p.right,from,to,y)
     }
@@ -599,6 +616,9 @@ export function gyeonginStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
       below&&Math.abs(d-st.d)<(bridge?11:7.6)+m
     for(const [p,q] of roofs){
       const n=Math.max(1,Math.round((q-p)/9.6)),pitch=(q-p)/n
+      // Myeonghak (#282): the first clear post after the hall stairs is a wide plain cylinder.
+      const clear=st.stop.code==='P148'?Array.from({length:n},(_,i)=>p+(i+.5)*pitch).filter(d=>!busy(d,.3)):[]
+      const stout=clear.at(c.dir>0?0:-1)
       for(let i=0;i<n;i++){
         const d=p+(i+.5)*pitch,stair=busy(d,.3)
         // Beside a flight the single row gives way to a pair of posts.
@@ -623,7 +643,7 @@ export function gyeonginStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
         }
         if(form.splay&&!stair){splayed(b,d,x,f,section(form,r,reach),look);continue}
         const wing=single(form)&&stair?section(form,r,reach)(1.52)-.16:valley-.32
-        for(const u of rows)post(b,d,x+u,f,form.rows===2?valley-.28:wing,look,labels,flat)
+        for(const u of rows)post(b,d,x+u,f,form.rows===2?valley-.28:wing,look,labels,flat,d===stout)
         if(form.roof==='wing'&&!stair)for(const o of [-1,1])
           b.rod('paint',b.coord(d,x+o*.12,valley-1.05),b.coord(d,x+o*1.72,section(form,r,reach)(1.72)-.16),.05,look.beam??0xa9b1ac,.11)
         if(form.rows===1&&!single(form))b.box('paint',d,x,valley-.19,2*r+.3,.25,.2,look.beam??0xa9b1ac)
