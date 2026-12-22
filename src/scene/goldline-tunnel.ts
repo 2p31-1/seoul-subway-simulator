@@ -11,7 +11,9 @@ import {gapAt,proportions} from './way.ts'
 // and the lengths of the boxes are read off the frames and are estimates.
 const {PI}=Math
 const spring=2.35,rise=3.3
-const reach=64,islandReach=100
+// Boxes reach this far from a station centre. Gurae has a longer one on the
+// Yangchon side and another over its turnouts on the Masan side.
+const reach=52,gurae={before:240,after:165}
 const deck=.83,halfDeck=.3,rail=1.2
 // The walkway stops for the crossovers, as fractions between two stations.
 const breaks:[from:string,to:string,start:number,end:number][]=[['G106','G107',.765,.805],['G108','G109',.945,.985]]
@@ -19,7 +21,8 @@ const cutsOf=new WeakMap<Course,number[]>()
 const gapsOf=new WeakMap<Course,[number,number][]>()
 
 export const goldlineSlab=(c:Course)=>c.line.code==='Km'
-const boxed=(s:Course['stations'][number])=>s.stop.code==='G101'?islandReach:reach
+const boxed=(c:Course,s:Course['stations'][number],side:number)=>
+  s.stop.code!=='G101'?reach:side*c.dir>0?gurae.after:gurae.before
 function crossovers(c:Course){
   let list=gapsOf.get(c)
   if(!list)gapsOf.set(c,list=breaks.flatMap(([from,to,start,end])=>{
@@ -35,14 +38,14 @@ export function goldlineCuts(c:Course){
   if(c.line.code!=='Km')return []
   let cuts=cutsOf.get(c)
   if(!cuts)cutsOf.set(c,cuts=c.stations.filter(s=>s.stop.code!=='G100')
-    .flatMap(s=>[s.d-boxed(s),s.d+boxed(s)]).filter(d=>d>0&&d<c.length))
+    .flatMap(s=>[s.d-boxed(c,s,-1),s.d+boxed(c,s,1)]).filter(d=>d>0&&d<c.length))
   return cuts
 }
 /** Every place where a section has to start or end. */
 export const goldlineSplits=(c:Course)=>c.line.code==='Km'?[...goldlineCuts(c),...crossovers(c).flat()]:[]
 export function goldlineShape(c:Course,d:number):'vault'|'piers'|'box'{
   const st=c.nearest(d)
-  if(st.stop.code!=='G100'&&Math.abs(d-st.d)<boxed(st))return 'piers'
+  if(st.stop.code!=='G100'&&Math.abs(d-st.d)<boxed(c,st,d-st.d))return 'piers'
   const [first,second]=['G100','G101'].map(code=>c.stations.find(s=>s.stop.code===code)?.d)
   if(first===undefined||second===undefined)return 'vault'
   return (d-second)*(first-second)>0?'box':'vault'

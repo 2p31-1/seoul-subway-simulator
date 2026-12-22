@@ -18,6 +18,8 @@ test('The Goldline is a box to Gurae, then a vault that opens into piers at ever
   for(const dir of [1,-1]){
     const c=course('Km',dir)
     assert.equal(goldlineShape(c,between(c,'G100','G101')),'box')
+    assert.equal(goldlineShape(c,stop(c,'G101')-dir*200),'piers')
+    assert.equal(goldlineShape(c,stop(c,'G101')+dir*200),'vault')
     for(let i=101;i<109;i++)assert.equal(goldlineShape(c,between(c,'G'+i,'G'+(i+1))),'vault')
     for(let i=101;i<110;i++)assert.equal(goldlineShape(c,stop(c,'G'+i)),'piers')
     for(const d of goldlineCuts(c))assert.notEqual(goldlineShape(c,d-.5),goldlineShape(c,d+.5))
@@ -28,7 +30,7 @@ test('The Goldline is a box to Gurae, then a vault that opens into piers at ever
 test('Nothing in the Goldline bores reaches the path of a train on either road',()=>{
   for(const dir of [1,-1]){
     const c=course('Km',dir)
-    for(const d of [between(c,'G100','G101'),between(c,'G103','G104'),stop(c,'G101')+dir*160]){
+    for(const d of [between(c,'G100','G101'),between(c,'G103','G104'),stop(c,'G101')+dir*200]){
       const b=new Batch(c,{}),points=[]
       b.rod=()=>{}
       b.box=(key,at,x,y,w,h)=>{for(const u of [-1,1])for(const v of [-1,0,1])points.push([at,x+u*w/2,y+v*h/2])}
