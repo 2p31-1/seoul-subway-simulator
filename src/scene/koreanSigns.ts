@@ -83,14 +83,14 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
   const kwangwoon=rail&&s.code==='119'
   const suwon=line.code==='Kd'&&s.code==='K245'
   const wangsimni=line.code==='Kd'&&s.code==='K210'
-  const arex=line.code==='Ke'
+  const arex=line.code==='Ke',maglev=line.code==='Kp',gold=line.code==='Km'
   const airport=arex&&(s.code==='A10'||s.code==='A11')
   const hongik=arex&&s.code==='A03',hongikRail=line.code==='Kc'&&s.code==='K314'
   const unseo=arex&&s.code==='A08'
   const geumjeong=line.code==='K4'&&s.code==='443'
   const guroStation=rail&&s.code==='141'
   const seoulMetro=signOperator(line,s.code,st.outside).ko==='서울교통공사'
-  const directional=seoulMetro||kwangwoon||suwon||hongikRail||rail&&st.outside||airport||hongik||arex&&st.outside
+  const directional=seoulMetro||kwangwoon||suwon||hongikRail||rail&&st.outside||arex||maglev||gold
   function label(p:Ctx,t:string,x:number,y:number,size:number,w:number,c=ink,weight=700){
     p.font=weight+' '+size+'px '+stationFont(rail,t)
     p.fillStyle=c;p.textAlign='center';p.textBaseline='middle';p.fillText(t,x,y,w)
@@ -219,6 +219,17 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
     if(oksuRail)return oksuEnamel(p,side,prev,next)
     if(oksu3)return oksuWall(p,side,prev,next)
     if(guroStation)return guro(p,side,prev,next)
+    if(maglev){
+      // A pale lozenge in a navy frame, without the neighbouring stops.
+      p.clearRect(0,0,1536,320)
+      p.beginPath();p.roundRect(14,14,1508,292,146)
+      p.fillStyle='#ece9e2';p.fill();p.lineWidth=26;p.strokeStyle='#1f4c86';p.stroke()
+      const w=Math.min(700,name.length*150)
+      label(p,name,520,164,142,w,'#1c3f78')
+      label(p,english(s),1130,124,64,520,'#1c3f78',500)
+      label(p,stationReading(s).split(' ')[0],1130,204,58,480,'#1c3f78',500)
+      return
+    }
     if(airport){
       // The same charcoal wayfinding as the column at Terminal 2, fitted
       // to the horizontal recess above the doors and on the track wall.
@@ -405,7 +416,38 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
     p.save();p.translate(927,128);p.scale(park?-1:1,1);p.fillStyle=ink
     p.fill(new Path2D('M-62-16H8L-32-60H9L64 0L9 60H-32L8 16H-62Z'));p.restore()
   }
+  // Gimpo Goldline: black cases with a yellow exit panel, and the line's
+  // white rondel on the signs to the trains.
+  function goldCase(p:Ctx,w:number){
+    p.fillStyle='#1d1f22';p.fillRect(0,0,w,256)
+  }
+  function goldHeader(p:Ctx,side:number,prev?:Stop,next?:Stop){
+    p.fillStyle='#f3f3f0';p.fillRect(0,0,768,128)
+    const tone='#a98a2c'
+    badge(p,name.length>3?262:306,38,21,s.code,tone)
+    label(p,spaced,name.length>3?378:392,38,40,190)
+    label(p,english(s),384,78,20,250,ink,500)
+    label(p,extra,384,104,16,250,ink,500)
+    for(const [o,stop] of [[-side,prev],[side,next]] as const){
+      if(!stop)continue
+      const x=384+o*262,hue=stop===next?ink:'#a4a6a6'
+      label(p,shortName(stop),x,44,27,130,hue)
+      label(p,english(stop),x,74,14,150,hue,500)
+      label(p,stationReading(stop),x,94,11,150,hue,500)
+      if(stop===next)horizontal(p,384+o*166,50,o,30,tone)
+    }
+  }
   function exit(p:Ctx,far=false){
+    if(gold){
+      goldCase(p,1024)
+      up(p,92,128,78,white)
+      p.fillStyle=yellow;p.fillRect(212,14,512,228)
+      label(p,'나가는 곳',404,128,84,300,ink,600)
+      label(p,'Exit',650,94,48,110,ink,500)
+      label(p,'出口',650,166,42,110,ink,500)
+      up(p,936,128,78,white)
+      return
+    }
     // Kwangwoon (Commons: Seongbuk station exit sign.JPG) has an
     // arrow on yellow. Gangnam has a separate transfer sign before the stairs.
     const combined=!gangnam&&links.length>0
@@ -469,6 +511,16 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
       routes.forEach((l,i)=>transfer(p,l,762+(i-(routes.length-1)/2)*step,184,step*.48))
       return
     }
+    if(arex){
+      // Every airport railway platform but Hongik Univ.: yellow letters and a stair symbol on charcoal.
+      p.fillStyle='#26282b';p.fillRect(0,0,1024,256)
+      label(p,'나가는 곳',430,128,104,470,yellow,600)
+      label(p,'Way Out',742,96,46,170,yellow,500)
+      label(p,'出口',742,160,42,170,yellow,500)
+      p.strokeStyle=white;p.lineWidth=17
+      p.stroke(new Path2D('M78 196H112V160H146V124H180V88H214'))
+      return
+    }
     p.fillStyle=yellow;p.fillRect(0,0,1024,256)
     if(!gangnam){
       p.fillStyle=ink;p.fill(new Path2D('M78 211V93L25 146V106L92 39L159 106V146L106 93V211Z'))
@@ -520,17 +572,63 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
       label(p,'(뚝섬한강공원)',1076,133,54,352,navy)
       return
     }
+    // Separate blue letters stand on the airport railway headhouses.
+    if(maglev){
+      label(p,name+'역',640,92,142,1240,'#3b9bd6')
+      label(p,english(s)+' Station',640,206,62,1240,'#3b9bd6',600)
+      return
+    }
+    if(arex){
+      label(p,name+'역',640,88,150,1240,'#1f5fa8')
+      label(p,english(s)+' Station',640,206,60,1240,'#1f5fa8',600)
+      return
+    }
     p.fillStyle=blue;p.fillRect(0,0,1280,256)
     label(p,name+'역',640,98,155,792,white)
     label(p,english(s)+' Station',640,212,53,781,white,500)
     logo(p,131,61,54)
   }
+  // Airport maglev, photographed 2016 to 2023: blue boards over the street
+  // stairs, and a blue sign with the coming stops and an arrow above the platform.
+  function entrance(p:Ctx){
+    p.fillStyle='#2b7dcd';p.fillRect(0,0,1280,256)
+    label(p,name+'역',400,128,130,640,white)
+    label(p,english(s)+' Station',930,128,54,360,white,500)
+  }
   function platform(p:Ctx,number:string,next:Stop|undefined,last:Stop,dir:number){
-    if(airport||arex&&s.code==='A07'){
+    if(gold){
+      goldCase(p,1280)
+      label(p,'타는 곳',196,128,92,300,white,600)
+      label(p,'Tracks',420,96,44,130,white,500)
+      label(p,'乘车  のりば',420,162,26,140,white,500)
+      const stops=next&&next.name!==last.name?[next,last]:[last]
+      stops.forEach((stop,i)=>{
+        const x=stops.length>1?640+i*230:760
+        label(p,stop.name,x,98,58,210,white)
+        label(p,english(stop),x,166,26,210,white,500)
+      })
+      badge(p,1040,128,72,transfers.Km??'골드',white,ink)
+      horizontal(p,1190,128,1,110,white)
+      return
+    }
+    if(maglev){
+      p.fillStyle='#2760b8';p.fillRect(0,0,1280,256)
+      const stops=next&&next.name!==last.name?[next,last]:[last]
+      label(p,stops.map(x=>x.name).join(' · '),520,94,92,850,white)
+      p.fillStyle=white;p.fillRect(95,154,850,3)
+      label(p,stops.map(english).join(' · '),520,199,46,850,white,500)
+      horizontal(p,1110,128,1,170,white)
+      return
+    }
+    const seoulBound=s.code==='A11'||dir<0,here=line.stops.findIndex(stop=>stop.code===s.code)
+    const ahead=arex&&!st.outside&&!airport?(seoulBound?['A05','A03','A01']:['A05','A07','A10'])
+      .map(code=>line.stops.findIndex(stop=>stop.code===code))
+      .filter(i=>i>=0&&(line.stops[0].code==='A01')===seoulBound?i<here&&i>=0:i>here).map(i=>line.stops[i]):[]
+    if(airport||ahead.length||arex&&s.code==='A07'){
       // 202403 AREX Local Platform 1,2, Terminal 1, and A07 Geomam
       // Platform 2.JPG. These signs advertise the all-stop service.
       const towardsSeoul=s.code==='A11'||dir<0
-      const hubs=towardsSeoul?[
+      const hubs=ahead.length?ahead.map(stop=>[stop.name,english(stop)]):towardsSeoul?[
         ['김포공항',"Gimpo Int'l Airport"],['홍대입구','Hongik Univ.'],['서울역','Seoul Station']
       ]:airport?[['인천공항 2터미널',"Incheon Int'l Airport Terminal 2"]]:
         [['운서','Unseo'],['공항화물청사','Cargo Terminal'],['인천공항',"Incheon Int'l Airport"]]
@@ -663,6 +761,21 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
     }
   }
   function header(p:Ctx,side=1,prev?:Stop,next?:Stop){
+    if(gold)return goldHeader(p,side,prev,next)
+    if(maglev){
+      p.fillStyle='#b9bfc4';p.fillRect(0,0,768,128)
+      p.fillStyle='#d2d6d9'
+      for(let y=4;y<128;y+=12)p.fillRect(0,y,768,5)
+      p.fillStyle='#3da5d6';p.fillRect(60,22,648,84)
+      label(p,name,330,51,38,210,white)
+      label(p,english(s),330,84,17,210,white,500)
+      const to=next??prev
+      if(!to)return
+      label(p,to.name,384+side*165,52,27,140,white)
+      label(p,english(to),384+side*165,82,14,150,white,500)
+      horizontal(p,384+side*286,64,next?side:-side,42,white)
+      return
+    }
     // Directional door lintels include the adjacent station numbers.
     // Keep the fare gates and exit arrows on the suspended signs.
     if(hongikRail){
@@ -681,20 +794,21 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
       if(next)horizontal(p,384+side*351,55,side,33,yellow)
       return
     }
-    if(airport||hongik||arex&&st.outside){
+    if(arex){
       // Commons: 20250702 공항철도 계양역 스크린도어 and AREX-A11
       // 20181120-175300. The terminal boards put the two names on
       // either side of a single arrow. No unused third panel.
       const terminal=s.code==='A11',blue=airport?'#1257ae':'#50a9d3'
-      const tone=airport?'#989b9f':'#7c8997'
+      const plain=!airport&&!hongik&&!st.outside
+      const tone=airport?'#989b9f':plain?'#c5c9cb':'#7c8997'
       p.fillStyle=tone;p.fillRect(0,0,768,128)
-      if(!airport&&!hongik){p.fillStyle='#57badf';p.fillRect(0,114,768,14)}
+      if(!airport&&!hongik&&(!plain||s.code==='A09')){p.fillStyle='#57badf';p.fillRect(0,114,768,14)}
       function caption(station:Stop,x:number,main=false){
         const t=station.code==='A10'?'1':station.code==='A11'?'2':undefined
         const ko=t?'인천공항 '+t+'터미널':station.name
         const en=t?"Incheon Int'l Airport Terminal "+t:english(station)
         const sub=t?'仁川国際空港 '+t+'ターミナル   仁川国际机场 '+t+'号航站楼':stationReading(station)
-        const c=main?white:'#141c25'
+        const c=main&&!plain?white:'#141c25'
         if(terminal){
           const right=x>384
           badge(p,x+(right?137:-137),62,31,station.code,blue)
@@ -771,7 +885,7 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
     label(p,name,301,66,73,278,rail?ink:white)
     label(p,english(s),596,64,45,270,rail?ink:white,500)
   }
-  return {board,pillar,exit,stationFace,header,platform,gangnamGuide,directional,unseo}
+  return {board,pillar,exit,stationFace,entrance,header,platform,gangnamGuide,directional,unseo}
 }
 
 // Original square poster artwork for the paired wall frames. The route

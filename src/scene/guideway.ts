@@ -38,3 +38,29 @@ export function linearMotor(b:Batch,a:number,z:number,axis:(d:number)=>number){
     for(const x of [-.19,.19])b.box('base',d+.09,axis(d)+x,-.031+x*roll,.023,.012,.028,0x726d5d,0,0,roll)
   }
 }
+
+// Airport maglev, cab video 8790 to 8860 and photos 43232 to 44085: pale
+// levitation rails on two side beams, open cross ties above a dark void, a
+// white strip along the middle and a railed walkway between the tracks.
+export function maglevGuide(b:Batch,a:number,z:number,axis:(d:number)=>number,walk?:(d:number)=>number){
+  const steel=0xb9bfc2
+  b.sweep('base',a,z,[[-.74,-.62],[.74,-.62]],0x34373a,2,5,axis)
+  for(const s of [-1,1]){
+    const x=.88*s
+    b.sweep('cement',a,z,[[x-.17,-.67],[x-.17,-.15],[x+.17,-.15],[x+.17,-.67]],0xb4b6b5,2,5,axis)
+    b.sweep('steel',a,z,[[x-.2,-.15],[x-.2,0],[x+.2,0],[x+.2,-.15]],steel,1,5,axis)
+    b.sweep('base',a,z,[[x-.05,.002],[x+.05,.002]],0x8d9294,1,5,axis)
+  }
+  b.sweep('base',a,z,[[-.13,-.2],[-.13,-.1],[.13,-.1],[.13,-.2]],0xe3e7e8,1,5,axis)
+  for(let d=Math.ceil(a/1.2)*1.2;d<z;d+=1.2)b.box('cement',d,axis(d),-.27,1.46,.14,.2,0x9a9d9d)
+  if(!walk)return
+  const mid=(d:number)=>(axis(d)+walk(d))/2
+  b.sweep('steel',a,z,[[-.42,-.24],[-.42,-.12],[.42,-.12],[.42,-.24]],0xa9afb1,.8,5,mid)
+  for(let d=Math.ceil(a/2.4)*2.4;d<z;d+=2.4)b.box('steel',d,mid(d),-.117,.8,.008,.05,0x6c7274)
+  const n=b.course.nearest((a+z)/2)
+  if(Math.abs((a+z)/2-n.d)<34)return
+  for(const s of [-1,1]){
+    for(const y of [.12,.5,.88])b.sweep('steel',a,z,[[.4*s,y-.025],[.4*s,y+.025],[.36*s,y+.025]],0xb4babd,.8,5,mid)
+    for(let d=Math.ceil(a/2)*2;d<z;d+=2)b.box('steel',d,mid(d)+.42*s,.36,.05,1.06,.07,0xaab0b3)
+  }
+}

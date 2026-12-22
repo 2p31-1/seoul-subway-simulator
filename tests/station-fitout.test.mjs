@@ -1,0 +1,68 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import db from '../public/data/seoul.json' with {type:'json'}
+import {MeshBasicMaterial} from 'three'
+import {departure} from '../src/seoul/network.ts'
+import {Course} from '../src/course.ts'
+import {Batch} from '../src/scene/geometry.ts'
+import {fitStation,fitting} from '../src/scene/stations/fitout.ts'
+import {gapAt,proportions} from '../src/scene/way.ts'
+
+const labels={nameFor:()=>'name',exit:'exit',platform:'platform',led:'led',pole:'pole',farPole:'pole'}
+// Vertices of every mesh in station coordinates: along, across and height.
+function* corners(b,course,st){
+  const o=course.frame(st.d)
+  b.group.updateMatrixWorld(true)
+  const meshes=[]
+  b.group.traverse(m=>{if(m.isMesh)meshes.push(m)})
+  for(const mesh of meshes){
+    const e=mesh.geometry.attributes.position
+    for(let i=0;i<(mesh.isInstancedMesh?mesh.count:1);i++){
+      const m=mesh.isInstancedMesh?mesh.instanceMatrix.array.slice(i*16,i*16+16):mesh.matrixWorld.elements
+      for(let j=0;j<e.count;j++){
+        const x=e.getX(j),y=e.getY(j),z=e.getZ(j)
+        const p=[0,1,2].map(k=>m[k]*x+m[k+4]*y+m[k+8]*z+m[k+12])
+        const t=(p[0]-o.x)*o.dx+(p[2]-o.z)*o.dz,at=st.d+t
+        if(at<0||at>course.length)continue
+        const r=course.frame(at)
+        yield [t,(r.dx*(p[2]-r.z)-r.dz*(p[0]-r.x))*course.layoutSign(at),p[1]-r.y]
+      }
+    }
+  }
+}
+for(const [code,last,codes] of [
+  ['Km',9,['G101','G102','G103','G104','G105','G106','G107','G108','G109']],
+  ['Ke',13,['A01','A02','A03','A04','A042','A09','A10','A11']]
+])for(const dir of [-1,1])test(code+' underground fit-out keeps the tracks and the aisles clear, direction '+dir,()=>{
+  const {plan,tracks}=departure(db,code,dir>0?0:last,dir)
+  const course=new Course(plan.line,dir,tracks),train=plan.line.train,f=train.floor-.026
+  const found=course.stations.filter(st=>fitting(course,st))
+  assert.deepEqual(found.map(st=>st.stop.code).sort(),codes)
+  for(const st of found){
+    const id=st.stop.code,gap=gapAt(course,st.d),w=st.width,e=st.edge
+    const aprons=st.layout==='side'?[{left:-e-w,right:-e,fence:-1},{left:gap+e,right:gap+e+w,fence:1}]:
+      gap>20?[{left:e,right:e+w,fence:0},{left:gap-e-w,right:gap-e,fence:0}]:[{left:e,right:gap-e,fence:0}]
+    const wall=st.layout==='side'?-e-w:-2.48
+    const mats=new Map(),kit={has:k=>mats.has(k),set:(k,m)=>mats.set(k,m),material:k=>{
+      if(!mats.has(k))mats.set(k,new MeshBasicMaterial())
+      return mats.get(k)
+    }}
+    const b=new Batch(course,kit)
+    fitStation(b,st,fitting(course,st),aprons,labels,st.d-st.half,st.d+st.half,f,proportions(course).roof+.18,wall,gap-wall)
+    b.finish()
+    const blocked=[]
+    let count=0
+    for(const [t,q,h] of corners(b,course,st)){
+      count++
+      assert.ok(Number.isFinite(q+h),id+' has a vertex without a position')
+      for(const track of [0,gap])if(Math.abs(q-track)<train.width/2&&h>.1&&h<3.8)blocked.push(['track',t.toFixed(1),q.toFixed(2),h.toFixed(2)])
+      // Nothing stands in the first metre behind the screen doors.
+      for(const {left,right,fence} of aprons)for(const [edge,s,open] of [[left,1,fence!==-1],[right,-1,fence!==1]]){
+        const u=(q-edge)*s
+        if(open&&u>.4&&u<1.3&&h>f+.12&&h<f+2.05&&Math.abs(t)<st.half-2)blocked.push(['aisle',t.toFixed(1),q.toFixed(2),h.toFixed(2)])
+      }
+    }
+    assert.deepEqual(blocked.slice(0,3),[],id)
+    assert.ok(count>1000&&count<150000,id+' '+count)
+  }
+})

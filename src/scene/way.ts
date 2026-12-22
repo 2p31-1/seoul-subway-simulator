@@ -19,7 +19,7 @@ import {dangsanWall,verge,grassClump,trimGrass} from './verge.ts'
 import {ballast,trackBed,lineOneSleeper} from './ballast.ts'
 import * as T from 'three'
 import {platformEnd,platformReach,railCentre,swapLength,switches,turnoutEnd} from './turnout.ts'
-import {tyreGuide,linearMotor} from './guideway.ts'
+import {tyreGuide,linearMotor,maglevGuide} from './guideway.ts'
 import {wayside} from './wayside.ts'
 import {Batch,PI,random,tint,type ProfilePoint} from './geometry.ts'
 import {canvasMap,latin,type Surfaces} from './materials.ts'
@@ -276,11 +276,7 @@ function rails(b:Batch,a:number,z:number,second:boolean,siding=0,axis?:(d:number
   if(t.code==='Kj'||t.code==='Kn')return tyreGuide(b,a,z,x0)
   if(t.code==='Kk')linearMotor(b,a,z,x0)
   if(t.code==='Kp'){
-    b.sweep('cement',a,z,[[-1.12,-.67],[-1.12,-.17],[1.12,-.17],[1.12,-.67]],0xa7a8a9,2,2.5,x0)
-    for(const s of [-1,1]){
-      const x=.88*s
-      b.sweep('steel',a,z,[[x-.16,-.17],[x-.16,0],[x+.16,0],[x+.16,-.17]],0x58595b,1,2.5,x0)
-    }
+    maglevGuide(b,a,z,x0,second||siding?undefined:(d:number)=>gapAt(c,d))
     return
   }
   const g=railCentre(t.gauge)

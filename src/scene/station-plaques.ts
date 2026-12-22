@@ -263,6 +263,34 @@ function byeollae(p:Ctx,side:number,prev?:Stop,next?:Stop){
   text(p,readings[station.name],x,420,20,185)
 }
 
+// Lit boards of the Gimpo Goldline, 2019 to 2026: a dotted line with a ring
+// for this station and an arrow towards the next one.
+function goldline(stop:Stop):Panel{
+  const tone='#a98a2c'
+  return {width:1.34,height:.66,px:960,py:472,edge:0x8a7134,paint(p,side,prev,next){
+    p.fillStyle='#eef2f6';p.fillRect(0,0,960,472)
+    const wide=stop.name.length>3
+    pill(p,(wide?300:368)-44,56,88,88,44,tone)
+    text(p,stop.code,wide?300:368,101,30,72,white)
+    text(p,stop.name.length===2?stop.name.split('').join('  '):stop.name,wide?510:510,100,82,340)
+    text(p,stop.en,480,176,38,460,ink,500);text(p,readings[stop.name]??'',480,220,30,460,ink,500)
+    p.strokeStyle='#6d747c';p.lineWidth=5;p.setLineDash([5,7]);p.beginPath()
+    p.moveTo(prev||side<0&&next?96:480,284);p.lineTo(next&&side>0||prev&&side<0?864:480,284)
+    if(prev&&next){p.moveTo(96,284);p.lineTo(864,284)}
+    p.stroke();p.setLineDash([])
+    p.fillStyle='#eef2f6';p.beginPath();p.arc(480,284,17,0,Math.PI*2);p.fill()
+    p.lineWidth=7;p.stroke()
+    for(const [station,o] of [[prev,-side],[next,side]] as const){
+      if(!station)continue
+      const x=480+o*245,c=station===next?ink:'#969ba0'
+      p.fillStyle='#6d747c';p.beginPath();p.arc(x,284,9,0,Math.PI*2);p.fill()
+      text(p,station.name.length===2?station.name.split('').join('  '):station.name,x,346,46,300,c)
+      text(p,station.en,x,389,22,300,c,500);text(p,readings[station.name]??'',x,419,19,300,c,500)
+      if(station===next)arrow(p,480+o*388,284,o,58,'#6d747c')
+    }
+  }}
+}
+
 // 20260829 인천국제공항철도 홍대입구역 역명판. Keep the pictogram
 // above the type and destination pair below the fine white rule.
 function airportHongik(p:Ctx,side:number,_prev?:Stop,next?:Stop){
@@ -282,6 +310,45 @@ function airportHongik(p:Ctx,side:number,_prev?:Stop,next?:Stop){
     text(p,sub,x+105,y+16,19,187,white,500)
   }
   arrow(p,336+side*211,753,side,124,white)
+}
+
+// The same slate plate at Seoul, Gongdeok, Digital Media City and, twice as
+// wide as high, Magongnaru. The list gives the next stop and a hub beyond.
+function airportSlate(line:Line,stop:Stop,wide=false):Panel['paint']{
+  return (p,side,_prev,next)=>{
+    p.fillStyle='#505b5f';p.fillRect(0,0,wide?1024:672,wide?512:896)
+    const x=wide?300:336,y=wide?110:198,r=wide?74:114
+    airportMark(p,x,y,r)
+    text(p,stop.name,x,wide?262:418,wide?82:84,wide?440:520,white)
+    text(p,stop.en,x,wide?342:502,wide?42:44,wide?440:520,white,500)
+    text(p,readings[stop.name]??'',x,wide?400:558,31,wide?440:520,white,500)
+    p.fillStyle=white
+    if(wide)p.fillRect(552,60,4,392)
+    else p.fillRect(64,627,544,4)
+    if(!next)return
+    const at=line.stops.findIndex(s=>s.code===stop.code),step=Math.sign(line.stops.findIndex(s=>s.code===next.code)-at)
+    const hub=line.stops.find((s,i)=>(i-at)*step>1&&['A01','A03','A05','A10'].includes(s.code)&&
+      !line.stops.some((q,j)=>(j-at)*step>1&&(i-j)*step>0&&['A01','A03','A05','A10'].includes(q.code)))
+    const cx=wide?790:336-side*93
+    for(const [i,s] of [next,...(hub?[hub]:[])].entries()){
+      const h=wide?120+i*100:708+i*91
+      text(p,s.name,cx-98,h,43,168,white)
+      text(p,s.en,cx+105,h-13,23,191,white,500)
+      text(p,readings[s.name]??'',cx+105,h+16,19,187,white,500)
+    }
+    if(wide)arrow(p,790,390,side,130,white)
+    else arrow(p,336+side*211,753,side,124,white)
+  }
+}
+// Cargo Terminal: a pale stadium in a navy frame, set in the fluted band.
+function cargoTerminal(stop:Stop):Panel['paint']{
+  return p=>{
+    p.clearRect(0,0,1536,296)
+    pill(p,0,0,1536,296,148,'#1f3f74');pill(p,20,20,1496,256,128,'#eceae4')
+    text(p,stop.name,520,152,120,660,'#1c3f78')
+    text(p,stop.en,1130,112,54,500,'#1c3f78',500)
+    text(p,readings[stop.name]??'',1130,192,44,460,'#1c3f78',500)
+  }
 }
 
 // Line 2, Commons: Wangsimni (20180916-080526), Jamsil
@@ -328,6 +395,13 @@ export function stationPlaque(line:Line,st:Platform):Panel|undefined{
   if(st.outside)return
   if(/^K[568]/.test(line.code)&&wings[st.stop.code])return wing(st.stop)
   if(line.code==='K2'&&['208','216','221'].includes(st.stop.code))return greenPlaque(st.stop)
+  if(line.code==='Km')return goldline(st.stop)
+  if(line.code==='Ke'){
+    const code=st.stop.code
+    if(['A01','A02','A04'].includes(code))return {width:1.5,height:2,px:672,py:896,edge:0x565656,paint:airportSlate(line,st.stop)}
+    if(code==='A042')return {width:2.4,height:1.2,px:1024,py:512,edge:0x565656,paint:airportSlate(line,st.stop,true)}
+    if(code==='A09')return {width:2.6,height:.5,px:1536,py:296,paint:cargoTerminal(st.stop)}
+  }
   switch(line.code+'-'+st.stop.code){
     case 'K8-804':return {width:2.34,height:1.17,px:960,py:480,edge:0x27252c,paint:byeollae,
       panels:[.69,4,0xd7d5d1]}

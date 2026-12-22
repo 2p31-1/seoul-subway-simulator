@@ -86,9 +86,9 @@ for(const dir of [1,-1]){
 
   test('Airport maglev lanterns, terminal plinths and Samdong panels follow physical platforms, direction '+dir,()=>{
     const maglev=observe('Kp','104',dir)
-    const lamps=maglev.pole.filter(([mat,,,,r])=>mat==='lamp'&&r===.109)
-    assert.equal(lamps.length,4)
-    assert.ok(lamps.every(([,,x])=>(x-maglev.axis)*dir<0))
+    const lamps=maglev.pole.filter(([mat,,,,r])=>mat==='lamp'&&r===.15)
+    // Photos 6446 and 6550 show the same standards on both platforms.
+    for(const side of [-1,1])assert.equal(lamps.filter(([,,x])=>(x-maglev.axis)*side>0).length,8)
     for(const id of ['A10','A11']){
       const {pole,axis}=observe('Ke',id,dir)
       const {baseHeight}=platformDetails('Ke',id,-1)
