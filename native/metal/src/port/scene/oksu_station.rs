@@ -1231,7 +1231,8 @@ pub(crate) mod tests {
     use crate::material::Surfaces;
     use crate::model::Model;
     use crate::oracle::{Value, check, course, model};
-    use crate::scene::dobong::{dobongsan_station, jangam_station};
+    use crate::scene::dobong::jangam_station;
+    use crate::scene::stations::dobongsan::dobongsan_station;
     use crate::scene::hanyang_platform::hanyang_platform;
     use crate::scene::hanyang_seoul::hanyang_seoul;
     use crate::scene::hanyang_yard::{Overlay, hanyang_overlay, hanyang_side};
@@ -1343,7 +1344,7 @@ pub(crate) mod tests {
                     "hanyang Seoul" => hanyang_seoul(b, st, lo, hi, f),
                     "hanyang Ansan" | "hanyang Suin" => hanyang_platform(b, st, n("a"), n("z"), lo, hi, &aprons),
                     "konkuk" => konkuk_hall(b, st, lo, hi, f),
-                    "dobongsan" => dobongsan_station(b, st, lo, hi, labels),
+                    "dobongsan" => dobongsan_station(b, st, &aprons, labels, f, &|x| b.box_(Mat::BASE, st.d, x, 4., 1., 2., 3., 0x123456)),
                     "jangam" => jangam_station(b, st, &aprons[0], labels, f),
                     name => panic!("{name}"),
                 }

@@ -11,6 +11,7 @@ use super::infill::load_seoul_buildings;
 use super::land::{Cell, Land, Towers};
 use super::materials::LightMode;
 use super::riverbus::river_bus_footprint;
+use super::stations::jangam_hall::jangam_footprint;
 use super::road_network::RoadNetwork;
 use super::seoul_facades::{BARK, SeoulBlock, SeoulBlocks, dangsan_infill, seoul_roof_height};
 use super::seoul_icons::{SeoulIcons, seoul_icon};
@@ -49,7 +50,7 @@ impl Blocks {
         let mut order = vec![];
         for mut b in rows {
             dangsan_infill(&mut b);
-            if river_bus_footprint(b.x, b.z) || seoul_icon(b.x, b.z, false) {
+            if river_bus_footprint(b.x, b.z) || jangam_footprint(b.x, b.z) || seoul_icon(b.x, b.z, false) {
                 continue;
             }
             let k = key(b.x, b.z);

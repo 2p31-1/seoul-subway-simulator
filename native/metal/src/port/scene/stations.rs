@@ -1,6 +1,8 @@
 //! src/scene/stations. Roofs and boards by line, from photographs of the stops.
+pub mod dobongsan;
 pub mod everline;
 pub mod incheon2;
+pub mod jangam_hall;
 pub mod line2_campus;
 pub mod line2_elevated;
 pub mod line2_finish;

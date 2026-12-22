@@ -712,15 +712,12 @@ impl Core {
                 && (left == wall || right == far_wall)
             {
                 let x = if left == wall { left + 1.45 } else { right - 1.45 };
-                b.sweep(
-                    Mat::RIBS,
-                    a,
-                    z,
-                    &[P(x - 0.15, f + 0.009), P(x + 0.15, f + 0.009)],
-                    0xfbd484,
-                    0.3,
-                    3.2,
-                );
+                let strip = [P(x - 0.15, f + 0.009), P(x + 0.15, f + 0.009)];
+                // Older stations keep their pale guiding slabs instead of yellow ones.
+                match detail.guide {
+                    None => b.sweep(Mat::RIBS, a, z, &strip, 0xfbd484, 0.3, 3.2),
+                    Some(color) => b.sweep(Mat::BASE, a, z, &strip, color, 1., 3.2),
+                }
             }
         };
         if let Some(aprons) = &self.custom_aprons {

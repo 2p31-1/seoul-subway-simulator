@@ -3,7 +3,7 @@ use super::airport_stations::airport_station;
 use super::catenary::{aerial, support, supports, suspension};
 use super::dangsan::{dangsan_doors, dangsan_station};
 use super::geumjeong::geumjeong_station;
-use super::dobong::{dobongsan_station, jangam_station};
+use super::dobong::jangam_station;
 use super::gaehwa::gaehwa;
 use super::geometry::{random, Batch, Sweep, HALF, P, P3, PI, WHITE};
 use super::seoul_facades::{tree, FOLIAGE};
@@ -29,6 +29,7 @@ use super::platform_finish::door_finish;
 use super::platform_details::platform_details;
 use super::stations::everline::{everline, everline_station, everline_upper};
 use super::stations::incheon2::{incheon2, incheon2_station};
+use super::stations::dobongsan::{dobongsan_chord, dobongsan_inset, dobongsan_station};
 use super::stations::line2_campus::campus_platforms;
 use super::stations::line2_elevated::line_two_elevated;
 use super::stations::line2_finish::{Tile, elevated, finish, line_two_look};
@@ -615,6 +616,13 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         jangam_station(b, st, &aprons[0], labels, f);
         return;
     }
+    if b.course.line.code == "K7" && st.stop.code == "710" {
+        let lo = js::min_of(aprons.iter().map(|p| p.left));
+        let hi = js::max_of(aprons.iter().map(|p| p.right));
+        dobongsan_station(b, st, aprons, labels, f, &|x| stairs(b, st, x, f, labels, false, 4.9, access));
+        catenary(b, st, lo, hi, false, true);
+        return;
+    }
     if st.stop.code == "P144-1" {
         gwangmyeong_station(b, st, aprons, labels, f, gap, bench);
         return;
@@ -636,7 +644,6 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     let hanyang = st.stop.name == "한대앞";
     let noryangjin = st.stop.name == "노량진" && c.track.han.is_some();
     let seongsu = b.course.line.code.starts_with("K2") && st.stop.name == "성수";
-    let dobong = b.course.line.code == "K7" && st.stop.code == "710";
     if c.line.code == "K2" && st.stop.code == "209" && aprons.len() == 2 {
         let lo = aprons[0].left;
         let hi = aprons[1].right;
@@ -662,7 +669,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     let twin = aprons.len() == 2 && (st.siding.as_deref() == Some("outer") && st.side > 0.
         || (seobinggo || gyeonggang && st.stop.code == "K418") && st.siding.as_deref() == Some("inner"));
     let bosan = c.line.code.starts_with("K1") && st.stop.code == "102";
-    let arch = cover.is_some() || skylight || university || bosan || galmae || dobong || seongsu || (gyeongwon && !seobinggo);
+    let arch = cover.is_some() || skylight || university || bosan || galmae || seongsu || (gyeongwon && !seobinggo);
     let suin = ["달월", "월곶", "소래포구", "인천논현", "호구포", "남동인더스파크", "원인재"].contains(&&*st.stop.name);
     let gyeongui = c.line.code.starts_with("Kc") || c.line.code.starts_with("Ki");
     let green = b.course.line.code.starts_with("K2");
@@ -1448,8 +1455,6 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         gyeongwon_hall(b, st, aprons, labels, f);
     } else if gyeonggang {
         gyeonggang_station(b, st, aprons, labels, a, z, f);
-    } else if dobong {
-        dobongsan_station(b, st, lo, hi, labels);
     } else if bosan {
         bosan_shed(b, st, lo, hi, a, z, f);
     } else if galmae {
@@ -2969,7 +2974,8 @@ fn catenary(b: &Batch, st: &Platform, left: f64, right: f64, hub: bool, arch: bo
             let galmae = c.line.code.starts_with("Kf") && st.stop.code == "P123";
             let bosan = c.line.code.starts_with("K1") && st.stop.code == "102";
             let skylight = c.line.code == "Kg" && st.stop.code == "D19" || c.line.code == "Ke" && matches!(&*st.stop.code, "A07" | "A08");
-            let inset = if let Some(shed) = shed { shed_inset(shed, reach, top) + js::max(0., left - min) } else if skylight { ((max - min) * 0.085).min(2.26) } else if bosan { 5.1 } else if konkuk(c, st) || c.line.code == "K2" && st.stop.code == "237" { 4. } else if elevated(c, st).is_some() { 4.3 } else if galmae { 2.4 } else { 0. };
+            let dobong = c.line.code == "K7" && st.stop.code == "710";
+            let inset = if dobong { dobongsan_inset(top, min, max) } else if let Some(shed) = shed { shed_inset(shed, reach, top) + js::max(0., left - min) } else if skylight { ((max - min) * 0.085).min(2.26) } else if bosan { 5.1 } else if konkuk(c, st) || c.line.code == "K2" && st.stop.code == "237" { 4. } else if elevated(c, st).is_some() { 4.3 } else if galmae { 2.4 } else { 0. };
             b.box_(Mat::STEEL, d, (min + max) / 2., top, max - min - 2. * inset, 0.123, 0.32, 0x797f81);
             let under_hall = c.line.code == "Kg" && st.stop.code == "D19" && d - a < 14.26;
             let soffit = if under_hall { 6.46 } else if hub { yongsan_ceiling((d - st.d) * c.dir) } else { 0. };
@@ -2989,8 +2995,8 @@ fn catenary(b: &Batch, st: &Platform, left: f64, right: f64, hub: bool, arch: bo
                 } else {
                     js::or(js::or(vault, soffit), if bosan {
                         7.55
-                    } else if st.stop.code == "710" {
-                        6.54 + 1.94 * (1. - t * t)
+                    } else if dobong {
+                        dobongsan_chord(x, min, max)
                     } else if st.stop.name == "성수" {
                         green_roof_height(left, right, x)
                     } else {

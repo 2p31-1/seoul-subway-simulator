@@ -640,9 +640,33 @@ fn green_plaque(stop: &Stop) -> Panel {
         })
     }
 }
+/// 7호선 도봉산역 역명판, Commons and two visits in 2026. A green house
+/// outline over the window sill. Only the neighbour ahead is printed.
+fn dobongsan(p: &Pen, side: f64, prev: Option<&Stop>, next: Option<&Stop>) {
+    let green = hex(0x4a632c);
+    let pale = hex(0xe9ebe2);
+    p.set_fill_style(green);
+    p.fill_path(&Outline::svg("M480 6L948 398V792H12V398Z"));
+    pill(p, 408., 64., 144., 144., 72., pale);
+    text(p, "710", 480., 140., 72., 122., green, 600, false);
+    text(p, "도봉산", 480., 300., 142., 470., WHITE, 600, false);
+    p.set_fill_style(pale);
+    p.fill_rect(12., 398., 936., 10.);
+    p.fill_rect(12., 592., 936., 10.);
+    text(p, "Dobongsan", 480., 456., 74., 420., WHITE, 500, false);
+    text(p, reading("도봉산"), 480., 540., 46., 420., WHITE, 500, false);
+    let o = if next.is_some() { side } else { -side };
+    let Some(stop) = next.or(prev) else { return };
+    arrow(p, 480. + o * 175., 700., o, 118., WHITE);
+    text(p, &stop.name, 480. - o * 70., 672., 76., 250., WHITE, 600, false);
+    text(p, &stop.en, 480. - o * 70., 744., 36., 240., WHITE, 500, false);
+}
 // Physical dimensions are estimated from wall tiles and neighbouring
 // fittings. Panels without a steel edge use the canvas silhouette.
 pub fn station_plaque(line: &Line, st: &Platform) -> Option<Panel> {
+    if line.code == "K7" && st.stop.code == "710" {
+        return Some(Panel::new(1.34, 1.12, 960., 800., dobongsan));
+    }
     if st.outside {
         let stop = st.stop.clone();
         if line.code == "K2" {
