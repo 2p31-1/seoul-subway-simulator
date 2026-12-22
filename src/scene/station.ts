@@ -1,8 +1,9 @@
 import {forestBay,platformDetails,type PlatformDetails} from './platform-details.ts'
 import {stationSurvey,type Survey} from './station-survey.ts'
-import {passingRail,passingRails} from './stations/gyeongin.ts'
+import {passingRail} from './stations/gyeongin.ts'
+import {passingRails} from './stations/platform-backs.ts'
 import {jongnoPosts} from './stations/jongno-posts.ts'
-import {bucketSeats,doorwayMarks,finishPitch,platformFinish,railwayOpen,slabBench,type Finish} from './platform-finish.ts'
+import {bucketSeats,steelStools,doorwayMarks,finishPitch,platformFinish,railwayOpen,slabBench,type Finish} from './platform-finish.ts'
 import {nineStation} from './nine-station.ts'
 import {gayangStation,gayangAprons,gayangDoors,updateGayang} from './gayang.ts'
 import {gimpoTransfer} from './gimpo-transfer.ts'
@@ -284,9 +285,13 @@ export class Station {
         }
         if(!this.nine&&!detail.forest&&(this.outdoor||this.finish?.doors!=='pads')){
           const mark=x-s*.64
-          b.sweep('bumps',a,z,[[mark-.152,f+.014],[mark+.152,f+.014]],0xffffff,.304,2)
-          const x2=mark-s*.23
-          b.sweep('ribs',a,z,[[x2-.068,f+.011],[x2+.068,f+.011]],0xffffff,.29,2)
+          // One row of ochre studs on the Line 1 surface platforms (#20497, #20490, #285).
+          if(this.outdoor&&this.c.line.code.startsWith('K1'))b.sweep('door-studs',a,z,[[mark-.152,f+.014],[mark+.152,f+.014]],0xdba951,.304,2)
+          else{
+            b.sweep('bumps',a,z,[[mark-.152,f+.014],[mark+.152,f+.014]],0xffffff,.304,2)
+            const x2=mark-s*.23
+            b.sweep('ribs',a,z,[[x2-.068,f+.011],[x2+.068,f+.011]],0xffffff,.29,2)
+          }
         }
         const strip=x-s*.042
         b.sweep('base',a,z,[[strip-.034,f+.005],[strip+.034,f+.005]],0xe3e1d6)
@@ -297,7 +302,7 @@ export class Station {
           b.box('rubber',d,x-s*.13,f+.012,.18,.012,.055,0x292f31)
         }
       }
-      if(!this.nine&&!this.gayang&&!dangsan&&!geumjeong&&!detail.forest&&(this.outdoor||this.finish?.guide!==false)&&(left===wall||right===farWall)){
+      if(!this.nine&&!this.gayang&&!dangsan&&!geumjeong&&!detail.forest&&!(this.outdoor&&this.c.line.code.startsWith('K1'))&&(this.outdoor||this.finish?.guide!==false)&&(left===wall||right===farWall)){
         const x=left===wall?left+1.45:right-1.45
         b.sweep('ribs',a,z,[[x-.15,f+.009],[x+.15,f+.009]],0xfbd484,.3)
       }
@@ -506,7 +511,7 @@ export class Station {
       if(korea){
         for(const {a,z,doors} of extensions)stationDoors(b,this.labels,doors,edgeX,s,f,width,strip,a,z)
         stationDoors(b,this.labels,positions,edgeX,s,f,width,strip,start,end,animated?[this.slideA,this.slideB]:undefined)
-        const open=this.outdoor&&railwayOpen(this.c.line.code)
+        const open=this.outdoor&&(railwayOpen(this.c.line.code)||this.c.line.code.startsWith('K1'))
         if(open)doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,false,false)
         else if(this.finish?.doors&&!this.outdoor&&!this.details[edgeX>gap/2?1:0].forest)
           doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,this.finish.doors==='pads')
@@ -811,6 +816,7 @@ export class Station {
   private bench(d:number,x:number,s:number){
     const {batch:b,floor:f}=this
     const detail=this.details[x>this.platformAxis?1:0]
+    if(this.finish?.stools&&this.side<0)return steelStools(b,d,x,f)
     if(this.finish?.seats&&this.side<0&&!this.outdoor){
       const back=(x>this.platformAxis?-1:1)*this.c.dir<0
       return bucketSeats(b,d,x,s,f,back&&this.finish.seatsBack||this.finish.seats,this.finish.ledge)
