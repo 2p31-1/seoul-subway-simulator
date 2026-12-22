@@ -305,14 +305,25 @@ export function seoulTunnel(b:Batch,a:number,z:number,tube:boolean){
     const stride=low?2:1
     repeat(a,z,low?12:tube?1.5:10,(d,i)=>{
       const span=width(d),mid=centre(d)
+      if(tube&&!low){
+        // Flat seams a centimetre off the lining. There are so many that
+        // round ones would weigh more than the rest of the station.
+        const near=([x,y]:ProfilePoint):ProfilePoint=>{
+          const X=mid+x*span,dx=X-mid,dy=y-cy,k=1-.01/Math.hypot(dx,dy)
+          return [mid+dx*k,cy+dy*k]
+        }
+        b.sweep('rubber',d-.013,d+.013,profile.map(near),0x504f4b)
+        const end=d+1.5
+        // The two bores swap sides at Namtaeryeong. A seam ends there.
+        if(end<=z&&b.course.layoutSign(d)===b.course.layoutSign(end))for(let j=1;j<profile.length;j++)if((j+i%2*2)%4===0){
+          const p=near(profile[j-1]),q=near(profile[j]),t=.024/Math.hypot(q[0]-p[0],q[1]-p[1])
+          b.sweep('rubber',d,end,[p,[p[0]+(q[0]-p[0])*t,p[1]+(q[1]-p[1])*t]],0x565650)
+        }
+        return
+      }
       for(let j=stride;j<profile.length;j+=stride){
         const [x,y]=profile[j-stride],[u,v]=profile[j]
         b.rod('rubber',b.coord(d,mid+x*span,y),b.coord(d,mid+u*span,v),tube?.013:.017,0x504f4b)
-        if(tube&&!low&&(j+i%2*2)%4===0){
-          const end=d+1.5
-          // The two bores swap sides at Namtaeryeong. A cable ends there.
-          if(end<=z&&b.course.layoutSign(d)===b.course.layoutSign(end))b.rod('rubber',b.coord(d,x,y),b.coord(end,x,y),.012,0x565650)
-        }
       }
     })
     // The existing trolley-wire hangers end at the standard box roof.

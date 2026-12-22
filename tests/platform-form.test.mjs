@@ -5,7 +5,7 @@ import rows from '../src/seoul/platform-form.json' with {type:'json'}
 import {departure,seoulNetwork} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
 import {Station} from '../src/scene/station.ts'
-import {formFloor,platformForm} from '../src/scene/stations/platform-form.ts'
+import {formCeiling,formFloor,platformForm} from '../src/scene/stations/platform-form.ts'
 import {gapAt} from '../src/scene/way.ts'
 
 test('each platform form names one real station',()=>{
@@ -263,5 +263,22 @@ test('guiding paths stay clear of the columns and off the platform edge',()=>{
     m.platform();m.furniture()
     assert.ok(lanes.length,tag)
     for(const l of lanes)for(const p of posts)if(p.d>l.a&&p.d<l.z)assert.ok(Math.abs(p.x-l.x)>p.r+.15,tag+' '+[l.x,p.x,p.r].map(v=>v.toFixed(2)))
+  }
+})
+
+test('ceilings leave a hole for every flight that goes on through the slab',()=>{
+  // Beside both walls, where the flights of a side platform stand.
+  const spans=[[-7.27,-5.41],[8.91,10.77]],well=[-10,-1]
+  for(const {route,ids} of rows.filter(r=>r.ceiling&&!['cavern','core'].includes(r.ceiling))){
+    const form=platformForm(route,ids[0]),sweeps=[]
+    const b=new Proxy({kit:{has:()=>true},course:{line:{}},coord:()=>({}),sweep:(_k,a,z,points)=>sweeps.push({a,z,points})},{get:(t,k)=>t[k]??(()=>{})})
+    formCeiling(b,form,{a:-60,z:60,f:1.13,y:6.05,d:0,wall:-7.6,farWall:11.1,gap:3.5,side:-1,single:false,ceiling:0xffffff,walls:[0xffffff,0xffffff],glow:1,
+      aprons:[{left:-7.6,right:-1.6,fence:-1.6},{left:5.1,right:11.1,fence:5.1}],stairs:[-9.5,-6.34,1.64],openings:{well,spans}})
+    const lid=sweeps.filter(s=>s.z-s.a>1&&s.points.every(p=>p[1]>3.8&&p[1]<6))
+    assert.ok(lid.length>1,ids[0])
+    for(const {a,z,points} of lid)for(const [lo,hi] of spans){
+      const xs=points.map(p=>p[0])
+      if(a<-9&&z>-9||a<-2&&z>-2)assert.ok(Math.max(...xs)<=lo+.01||Math.min(...xs)>=hi-.01,ids[0]+' '+lo)
+    }
   }
 })

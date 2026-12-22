@@ -431,6 +431,12 @@ export function tileShaft(radius:number,height:number,round:boolean){
   }
   return shape
 }
+/** Lamplight on a wall as [height above the rail, level], from the skirting to
+ * the slab. The walls of lines 5 and 6 are lit more evenly: on six platform
+ * photographs the tiles low on the wall are as bright as those at eye level. */
+export function wallLight(route:string,top:number):[number,number][]{
+  return /^K[56]/.test(route)?[[-.36,.3],[.86,.8],[1.36,1.12],[2.7,1.4],[top,.8]]:[[-.36,.19],[.86,.52],[1.36,.83],[2.7,1.19],[top,.53]]
+}
 /** Physical length of one texture repeat, in metres. */
 export const finishPitch={paving:1.6,'wall-square':.8,'wall-mosaic':.4,'wall-brick':.4,'wall-course':.4,'wall-upright':.4,'wall-wide':.6,'wall-clay':1.2,'wall-herringbone':.58,'wall-panel':1.2,'wall-ribbed':.48,'wall-marble':2.4,'wall-granite':1.6,'wall-speckle':1.2,'wall-board':.9,'ceiling-panel':1.2,'ceiling-board':1.2} as const
 
