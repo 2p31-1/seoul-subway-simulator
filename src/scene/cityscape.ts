@@ -10,6 +10,7 @@ import {loadSeoulBuildings} from './infill.ts'
 import {unzip} from '../city.ts'
 import {SeoulBlocks,dangsanInfill,loadSeoulTrees,seoulRoofHeight,type SeoulBlock} from './seoul-facades.ts'
 import {fitBuilding,insideBuilding} from './building-clearance.ts'
+import {namedRow} from './stations/town.ts'
 import {noryangjinMarket,onHorizon} from './seoul-landmarks.ts'
 import {streetLighting} from './street-finish.ts'
 import {SeoulLand} from './seoul-land.ts'
@@ -30,7 +31,7 @@ async function parse(file='/data/buildings.bin'){
   const arr:Block[]=file===seoulBuildings?await loadSeoulBuildings(file):JSON.parse(new TextDecoder().decode(await unzip(file)))
   const all=new Map<string,Block[]>()
   for(const row of arr){
-    const b=file===seoulBuildings?dangsanInfill(row):row
+    const b=file===seoulBuildings?namedRow(dangsanInfill(row)):row
     if(file===seoulBuildings&&(riverBusFootprint(b[0],b[1])||seoulIcon(b[0],b[1])))continue
     const k=key(Math.floor(b[0]/tile),Math.floor(b[1]/tile))
     if(!all.has(k))all.set(k,[])

@@ -1,0 +1,258 @@
+//! src/scene/stations/line-plaques.ts
+use crate::canvas::{Ink, Outline, Pen, hex};
+use crate::course::Platform;
+use crate::js;
+use crate::lines::{Line, Stop};
+use crate::scene::korean_signs::same;
+use crate::scene::sign_readings::reading;
+use crate::scene::station_plaques::{arrow, pill, spread, text, Panel, INK, WHITE};
+
+// Wall name boards of the lines 3 and 4 underground platforms. Seoul Metro
+// lays a coloured strip along the whole wall and sets a white capsule over
+// it. KORAIL hangs the capsule alone, with its strip under the ceiling.
+// Sizes follow the 0.2 m tiles in the photographs of 325, 428 and 440.
+struct Boards {
+    metro: std::ops::RangeInclusive<u32>,
+    /// Boards of another kind.
+    not: &'static [&'static str],
+    rail: &'static [&'static str],
+    tone: u32,
+}
+// 339 has a high strip and 421 a renewed wall. The rest are in `board`.
+const THIRD: Boards = Boards { metro: 320..=349, not: &["328", "329", "331", "335", "339"], rail: &["310", "312", "313", "315"], tone: 0xea7a35 };
+const FOURTH: Boards =
+    Boards { metro: 414..=434, not: &["421", "431"], rail: &["436", "437", "438", "439", "440", "441", "442"], tone: 0x2f94cf };
+
+/// Framed boards of the renewed walls and of the 2010 and 2022 extensions.
+struct Board {
+    frame: u32,
+    ground: u32,
+    letters: u32,
+    width: f64,
+    height: f64,
+}
+const BLACK: u32 = 0x1c2025;
+fn board(route: &str, code: &str) -> Option<Board> {
+    let (frame, ground, letters, width, height) = match (route, code) {
+        ("K3", "328") => (0xecebe6, 0xf7f7f8, BLACK, 1.66, 0.8),
+        ("K3", "329") => (0xdc6a33, 0xf5f5f8, BLACK, 1.44, 1.02),
+        ("K3", "331") => (0xdc6a33, 0xefeef6, BLACK, 1.66, 0.92),
+        ("K3", "350") => (0xdc6a33, 0xf7f6f5, BLACK, 1.52, 0.9),
+        ("K4", "405") => (0x1d1f22, 0x3f4247, 0xf4f5f6, 1.66, 1.),
+        ("K4", "406") => (0x26282b, 0x7d828e, 0xf7f8fa, 2.1, 0.84),
+        ("K4", "408") => (0x26282b, 0x6b7080, 0xf7f8fa, 1.66, 1.),
+        ("K4", "413") => (0x3c93c4, 0xf6f5f3, BLACK, 1.5, 0.96),
+        _ => return None,
+    };
+    Some(Board { frame, ground, letters, width, height })
+}
+
+pub fn line_plaque(line: &Line, st: &Platform) -> Option<Panel> {
+    let boards = match &*line.code {
+        "K3" => &THIRD,
+        "K4" => &FOURTH,
+        _ => return None,
+    };
+    let code = &*st.stop.code;
+    if st.outside {
+        return None;
+    }
+    let strip = code.parse().is_ok_and(|n: u32| boards.metro.contains(&n)) && !boards.not.contains(&code);
+    let tone = boards.tone;
+    if line.code == "K4" && code == "435" {
+        return Some(portrait(&st.stop));
+    }
+    // The renewed walls of the Ilsan line have no strip at all. Two orange wings
+    // with rounded ends name the neighbours beside the capsule.
+    let wings = line.code == "K3" && matches!(code, "311" | "317" | "318");
+    if let Some(board) = board(&line.code, code) {
+        return Some(framed(&st.stop, hex(tone), board));
+    }
+    // The two newest Line 3 walls carry only letters, under a row of light boxes.
+    if line.code == "K3" && matches!(code, "351" | "352") {
+        return Some(lettered(&st.stop));
+    }
+    if !strip && !wings && !boards.rail.contains(&code) {
+        return None;
+    }
+    let wide = strip || wings;
+    let w = if wide { 2048. } else { 1024. };
+    let digits = if line.code == "K3" { INK } else { WHITE };
+    let stop = st.stop.clone();
+    let paint = move |p: &Pen, side: f64, prev: Option<&Stop>, next: Option<&Stop>| {
+        let css = hex(tone);
+        if strip {
+            p.set_fill_style(css);
+            p.fill_rect(0., 69., w, 118.);
+            for (stop, o) in [(prev, -side), (next, side)] {
+                let Some(stop) = stop else { continue };
+                let x = 1024. + o * 782.;
+                let tint = if same(stop, next) { WHITE } else { hex(0xf6dcc9) };
+                pill(p, x - 190., 98., 60., 60., 30., WHITE);
+                text(p, &stop.code, x - 160., 129., 28., 52., css, 600, false);
+                text(p, &stop.name, x - 44., 129., 48., 158., tint, 600, false);
+                text(p, &stop.en, x + 116., 110., 25., 146., tint, 600, false);
+                text(p, reading(&stop.name), x + 116., 146., 19., 146., tint, 500, false);
+            }
+            if next.is_some() {
+                arrow(p, 1024. + side * 545., 128., side, 46., WHITE);
+            }
+        }
+        if wings {
+            for (stop, o) in [(prev, -side), (next, side)] {
+                let Some(stop) = stop else { continue };
+                let ahead = same(stop, next);
+                let tint = if ahead { INK } else { hex(0x8d4a2b) };
+                p.save();
+                // The wing stops short of the capsule along its own outline.
+                p.begin_path();
+                let left = o < 0.;
+                let [near, far] = if left { [100., 0.] } else { [0., 100.] };
+                p.round_rect(if left { 72. } else { 1376. }, 28., 600., 200., [near, far, far, near]);
+                p.clip();
+                p.set_fill_style(hex(0xe8703a));
+                p.fill_rect(0., 0., 2048., 256.);
+                pill(p, 500., -10., 1048., 276., 138., hex(0x5a4a42));
+                pill(p, 508., -6., 1032., 268., 134., hex(0xdcdcda));
+                p.restore();
+                let x = 1024. + o * 700.;
+                pill(p, x - 124., 68., 60., 60., 30., if ahead { WHITE } else { hex(0x6d6763) });
+                text(p, &stop.code, x - 94., 99., 27., 50., if ahead { css } else { WHITE }, 600, false);
+                text(p, &stop.name, x + 24., 98., 58., 160., tint, 600, false);
+                text(p, &stop.en, x, 150., 26., 240., tint, 600, false);
+                text(p, reading(&stop.name), x, 186., 22., 240., tint, 500, false);
+                if ahead {
+                    arrow(p, 1024. + o * 880., 128., o, 64., INK);
+                }
+            }
+        }
+        p.save();
+        p.translate((w - 1024.) / 2., 0.);
+        pill(p, 2., 2., 1020., 252., 126., css);
+        pill(p, 25., 25., 974., 206., 103., hex(0xf1f1ef));
+        pill(p, 52., 60., 136., 136., 68., css);
+        text(p, &stop.code, 120., 130., 60., 116., digits, 600, false);
+        let name = if stop.name.chars().count() > 4 { stop.name.to_string() } else { spread(&stop.name, "  ") };
+        text(p, &name, 568., 86., 86., 640., INK, 600, false);
+        text(p, &stop.en, 568., 152., 37., 640., INK, 600, false);
+        text(p, reading(&stop.name), 568., 202., 31., 600., INK, 500, false);
+        p.restore();
+    };
+    Some(Panel {
+        bands: if wings { vec![] } else { vec![if strip { (2.49, 0.24, tone) } else { (3.63, 0.26, tone) }] },
+        enamel: true,
+        ..Panel::new(if wide { 4.16 } else { 2.08 }, 0.52, w, 256., paint)
+    })
+}
+
+/// Seonbawi: an upright frame on the renewed white panels, with the station
+/// above the rule and the direction of travel below it.
+fn portrait(stop: &Stop) -> Panel {
+    let stop = stop.clone();
+    let paint = move |p: &Pen, side: f64, prev: Option<&Stop>, next: Option<&Stop>| {
+        let (blue, light, grey) = (hex(0x1f63ad), hex(0x4aa3dc), hex(0x55585b));
+        p.set_fill_style(WHITE);
+        p.fill_rect(0., 0., 528., 768.);
+        p.set_fill_style(blue);
+        p.fill_rect(10., 10., 508., 748.);
+        p.set_fill_style(hex(0xf4f5f5));
+        p.fill_rect(28., 28., 472., 442.);
+        p.fill_rect(28., 488., 472., 252.);
+        pill(p, 209., 58., 110., 110., 55., light);
+        text(p, &stop.code, 264., 115., 48., 92., WHITE, 600, false);
+        text(p, &spread(&stop.name, " "), 264., 252., 104., 400., INK, 600, false);
+        text(p, &stop.en, 264., 344., 44., 400., INK, 600, false);
+        text(p, reading(&stop.name), 264., 406., 36., 400., INK, 500, false);
+        for (stop, o) in [(prev, -side), (next, side)] {
+            let Some(stop) = stop else { continue };
+            let x = 264. + o * 142.;
+            let ahead = same(stop, next);
+            let hue = if ahead { INK } else { grey };
+            pill(p, x - 27., 518., 54., 54., 27., if ahead { blue } else { light });
+            text(p, &stop.code, x, 546., 24., 46., WHITE, 600, false);
+            text(p, &stop.name, x, 614., 44., 170., hue, 600, false);
+            text(p, &stop.en, x, 656., 20., 170., hue, 600, false);
+            text(p, first_reading(stop), x, 686., 18., 170., INK, 500, false);
+        }
+        if next.is_some() {
+            arrow(p, 264., 600., side, 76., INK);
+        }
+    };
+    Panel { edge: Some(0xd9dbdc), enamel: true, ..Panel::new(0.9, 1.31, 528., 768., paint) }
+}
+
+fn first_reading(stop: &Stop) -> &str {
+    reading(&stop.name).split(' ').next().unwrap_or_default()
+}
+fn plain(name: &str) -> String {
+    if name.chars().count() > 3 { name.to_string() } else { spread(name, " ") }
+}
+
+fn framed(stop: &Stop, tone: Ink, Board { frame, ground, letters, width, height }: Board) -> Panel {
+    let px = 1024.;
+    let py = js::round(px * height / width);
+    let stop = stop.clone();
+    let paint = move |p: &Pen, side: f64, prev: Option<&Stop>, next: Option<&Stop>| {
+        let u = py / 614.;
+        let dark = letters == BLACK;
+        let faint = hex(if dark { 0x7b7d82 } else { 0xc3c7cd });
+        let line = hex(if dark { 0x77797d } else { letters });
+        let (ground, letters) = (hex(ground), hex(letters));
+        p.set_fill_style(hex(frame));
+        p.fill_rect(0., 0., px, py);
+        p.set_fill_style(ground);
+        p.fill_rect(18., 18., px - 36., py - 36.);
+        let wide = js::min(560., plain(&stop.name).chars().count() as f64 * 88. * u);
+        let x = 560.;
+        pill(p, x - wide / 2. - 106. * u, 62. * u, 84. * u, 84. * u, 42. * u, tone);
+        text(p, &stop.code, x - wide / 2. - 64. * u, 106. * u, 36. * u, 72. * u, WHITE, 600, false);
+        text(p, &plain(&stop.name), x, 106. * u, 98. * u, wide + 20., letters, 600, false);
+        text(p, &stop.en, x, 190. * u, 46. * u, 640., letters, 600, false);
+        text(p, reading(&stop.name), x, 244. * u, 34. * u, 640., letters, 500, false);
+        let y = 334. * u;
+        p.set_fill_style(line);
+        for i in 0..46 {
+            p.fill_rect(112. + i as f64 * 17.4, y - 3., 10., 6.);
+        }
+        pill(p, 512. - 14., y - 14., 28., 28., 14., line);
+        pill(p, 512. - 8., y - 8., 16., 16., 8., ground);
+        if next.is_some() {
+            arrow(p, 512. + side * 428., y, side, 58. * u, line);
+        }
+        for (stop, o) in [(prev, -side), (next, side)] {
+            let Some(stop) = stop else { continue };
+            let at = 512. + o * 238.;
+            let hue = if same(stop, next) { letters } else { faint };
+            pill(p, at - 12., y - 12., 24., 24., 12., line);
+            text(p, &plain(&stop.name), at, 418. * u, 58. * u, 350., hue, 600, false);
+            text(p, &stop.en, at, 476. * u, 30. * u, 350., hue, 600, false);
+            text(p, reading(&stop.name), at, 518. * u, 24. * u, 350., hue, 500, false);
+        }
+    };
+    Panel { edge: Some(frame), enamel: true, ..Panel::new(width, height, px, py, paint) }
+}
+
+fn lettered(stop: &Stop) -> Panel {
+    let stop = stop.clone();
+    let paint = move |p: &Pen, side: f64, prev: Option<&Stop>, next: Option<&Stop>| {
+        let hue = hex(0x34383c);
+        let half = stop.name.chars().count() as f64 * 56.;
+        text(p, &stop.name, 512., 96., 112., 640., hue, 600, false);
+        text(p, &stop.code, 512. + half + 58., 66., 42., 90., hue, 600, false);
+        text(p, &stop.en, 512., 192., 44., 640., hue, 600, false);
+        text(p, first_reading(&stop), 512., 246., 36., 640., hue, 500, false);
+        if next.is_some() {
+            p.save();
+            p.translate(512. + side * (half + if side > 0. { 150. } else { 70. }), 104.);
+            p.scale(side, 1.);
+            p.set_fill_style(hue);
+            p.fill_path(&Outline::svg("M-16 -20L18 0L-16 20Z"));
+            p.restore();
+        }
+        for (stop, o) in [(prev, -side), (next, side)] {
+            let Some(stop) = stop else { continue };
+            text(p, &stop.name, 512. + o * 330., 372., 64., 300., if same(stop, next) { hue } else { hex(0x8b9094) }, 600, false);
+        }
+    };
+    Panel { enamel: true, bands: vec![(3.6, 0.34, 0xfdfdfb)], ..Panel::new(2.2, 1.1, 1024., 512., paint) }
+}

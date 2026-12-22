@@ -7,6 +7,10 @@ type Point = [f64; 2];
 // First junction of the Mangwoo crossover (OSM 404546101), measured
 // eastwards along both tracks from Jungnang's projected station centre.
 pub const JUNGNANG_FORK: f64 = 465.;
+/// Yeokchon to Gusan on Line 6, one track served in one direction.
+pub fn loop_station(code: &str) -> bool {
+    matches!(code, "611" | "612" | "613" | "614" | "615")
+}
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct RunningSection {
     pub metres: f64,
@@ -89,12 +93,17 @@ fn adjacent(x: f64) -> bool {
 }
 
 pub fn fit_sections(line: &str, stops: &[crate::lines::Stop], f: &[Vec<Point>], r: &[Vec<Point>], tracks: &mut [Track; 2]) {
-    if line == "K7" && stops.first().is_some_and(|s| s.name == "장암") {
+    let jangam = line == "K7" && stops.first().is_some_and(|s| s.name == "장암");
+    let sinnae = line == "K6" && stops.last().is_some_and(|s| s.name == "신내");
+    if jangam || sinnae {
         // Both directions use OSM way 321131946 at Jangam. The common
-        // vertices end at the turnout into 455642404 / 554737600. Extend
+        // vertices end at the turnout into 455642404 / 554737600. Sinnae is
+        // the other end of Line 6, with one road at its platform. Extend
         // the single road past the drawable terminal margin to avoid a
-        // second switch behind the stop. Other Line 7 sections stay paired.
-        let (out, back) = (&f[0], r.last().unwrap());
+        // second switch behind the stop. Other sections stay paired.
+        let reversed = |path: &[Point]| path.iter().rev().copied().collect::<Vec<_>>();
+        let (out, back) =
+            if jangam { (f[0].clone(), r.last().unwrap().clone()) } else { (reversed(f.last().unwrap()), reversed(&r[0])) };
         let mut shared = 0.;
         for i in 1..out.len().min(back.len()) {
             let [x, z] = out[i];
@@ -106,10 +115,11 @@ pub fn fit_sections(line: &str, stops: &[crate::lines::Stop], f: &[Vec<Point>], 
         }
         if shared > 0. {
             for (i, t) in tracks.iter_mut().enumerate() {
-                let d = if i > 0 { t.stops.last().unwrap().d } else { 0. };
+                let last = (i > 0) == jangam;
+                let d = if last { t.stops.last().unwrap().d } else { 0. };
                 let mut sections = vec![RunningSection { metres: 3.86, single: None }; t.stops.len() - 1];
-                let at = if i > 0 { sections.len() - 1 } else { 0 };
-                sections[at].single = Some(if i > 0 { [d - shared, d + 700.] } else { [-700., shared] });
+                let at = if last { sections.len() - 1 } else { 0 };
+                sections[at].single = Some(if last { [d - shared, d + 700.] } else { [-700., shared] });
                 t.sections = Some(sections);
             }
         }
@@ -153,7 +163,7 @@ pub fn spacing(c: &Course, d: f64) -> f64 {
     let s = c.before(d);
     let Some(section) = sections.get(s.index) else { return 3.86 };
     let pair = section.single;
-    if c.line.code == "K7" {
+    if matches!(&*c.line.code, "K6" | "K7") {
         return pair.map_or(section.metres, |p| section.metres * smoothstep(0., 122., js::max(p[0] - d, d - p[1])));
     }
     if let Some(p) = pair {

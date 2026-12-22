@@ -1,8 +1,10 @@
+import {gyeonginHallRow} from './stations/gyeongin-halls.ts'
 import {dangsanWalk} from './dangsan-walk.ts'
 import * as T from 'three'
 import {Batch,random,tint} from './geometry.ts'
 import {onStreet} from './street-finish.ts'
 import {Storefronts,storefrontSite} from './storefronts.ts'
+import {namedBuilding} from './stations/town.ts'
 import {shopsAt} from './shop-map.ts'
 import {Shopfronts,shopLayout} from './shopfronts.ts'
 import {dragonCity,estates,hotelTrim,ichonEstate,officeCrown,pavement,ridgeRoof,ruralRoof,skylineFog,towerType,yeoncheonForm} from './seoul-landmarks.ts'
@@ -541,13 +543,20 @@ export class SeoulBlocks extends Batch{
     const [x,z,w,l,yaw,,use,levels,number,ring]=row
     const angle=yaw*.001
     if(this.station?.(x,z,w,l,angle)||x===-3337&&z===5122)return
+    if(this.course.line.code.startsWith('K1')&&gyeonginHallRow(x,z))return
     if(this.course.line.code==='Kh'&&gyeonggangHalls.get(x)===z)return
+    if(namedBuilding(this,row,ground,mode))return
     if(this.course.line.code==='K7'&&(
       x===7738&&z===3922||x===7933&&z===3995||x===7976&&z===4008||
       x===7986&&z===4038||x===7960&&z===4058))return // Jabeolle and pool facilities
+    // The platform scene builds the Namwirye station building.
+    if(this.course.line.code==='K8'&&x===14263&&z===11428)return
     // The platform scene builds Jangam's hall and the depot workshops.
     if(this.course.line.code==='K7'&&(x===6680&&z===-14887||x===6563&&z===-14892||
       x===6583&&z===-15055||x===6528&&z===-14923))return
+    // The platform scene builds the iris garden's visitor centre and the
+    // Line 1 concourse at Dobongsan.
+    if(this.course.line.code==='K7'&&(x===6117&&z===-13712||x===6032&&z===-13634))return
     // The station and embedded service wing at Noryangjin are part of
     // its platform model. Suppress both rectangles at every detail level.
     if((x===-3105&&z===5744||x===-3089&&z===5725)&&this.course.track.han)return

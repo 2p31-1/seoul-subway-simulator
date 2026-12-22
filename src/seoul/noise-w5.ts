@@ -1,5 +1,28 @@
 import type {NoiseRow} from './noise.ts'
 
+// Window view on the river side, Yongsan to Eungbong, July 2021. Distances
+// are scaled from the running time and may be 100 m out.
+// See docs/seoul-station-survey.md.
+export const riverside:NoiseRow[]=[
+  ['Kc','용산','이촌',.215,.3,1,'lowFence'],
+  ['Kc','용산','이촌',.485,.59,1,'ivyWall'],
+  ['Kc','용산','이촌',.895,.955,1,'mint'],
+  ['Kc','이촌','서빙고',.03,.075,1,'concrete'],
+  ['Kc','이촌','서빙고',.08,.235,1,'ivyWall'],
+  ['Kc','서빙고','한남',.395,.51,1,'lowFence'],
+  ['Kc','서빙고','한남',.525,.755,1,'ivyFence'],
+  ['Kc','서빙고','한남',.775,.855,1,'concrete'],
+  ['Kc','서빙고','한남',.865,.955,1,'lowFence'],
+  ['Kc','한남','옥수',.79,.86,1,'bars'],
+  ['Kc','옥수','응봉',.03,.25,1,'bars'],
+  ['Kc','옥수','응봉',.28,.43,1,'lowFence']
+]
+
+// The line runs on ballast at ground level here. Grass and scrub begin at
+// the shoulder without a cable trough or a railing.
+const legs=['용산 이촌','이촌 서빙고','서빙고 한남','한남 옥수','옥수 응봉']
+export const scrubLeg=(from:string,to:string)=>legs.includes(from+' '+to)
+
 // Low banded panels on the Ansan viaduct, from the ground beside it.
 // Commons: Jungang_Station_02, Gojan_Station_13, Gojan_Station_15 and
 // Gojan_Station_16. The photographs show the approaches of both stations on
@@ -10,4 +33,4 @@ const ansan:[from:string,to:string,start:number,end:number][]=[
   ['중앙','고잔',0,1],
   ['고잔','초지',0,.45]
 ]
-export const rows:NoiseRow[]=['K4','Kd'].flatMap(line=>ansan.map(([a,b,s,e]):NoiseRow=>[line,a,b,s,e,0,'ansanBands']))
+export const viaduct:NoiseRow[]=['K4','Kd'].flatMap(line=>ansan.map(([a,b,s,e]):NoiseRow=>[line,a,b,s,e,0,'ansanBands']))

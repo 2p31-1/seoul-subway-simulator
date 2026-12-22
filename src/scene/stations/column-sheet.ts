@@ -15,7 +15,7 @@ export function columnSheet(line:Line,st:Platform):Panel|undefined{
   const {code}=st.stop,tone=tones[line.code]
   // The Gwacheon and Ansan lines carry blue KORAIL sheets.
   if(!tone||st.outside||line.code==='K4'&&+code>434)return
-  return {width:.5,height:.667,px:576,py:768,wrap:true,paint(p:Ctx,side:number,prev?:Stop,next?:Stop){
+  return {width:.5,height:.667,px:576,py:768,bend:true,paint(p:Ctx,side:number,prev?:Stop,next?:Stop){
     const s=st.stop,route=line.code!=='K3'||+code>318
     const disc=(x:number,y:number,r:number,n:string)=>{
       pill(p,x-r,y-r,2*r,2*r,r,tone);text(p,n,x,y+r*.05,r*1.05,r*1.75,black)

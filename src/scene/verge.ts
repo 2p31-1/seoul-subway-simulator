@@ -4,11 +4,13 @@ import {centre,dangsan,noiseRuns,sections} from '../seoul/noise.ts'
 import {tree} from './seoul-facades.ts'
 import {gyeonguiBank,gyeonguiMargin,outerRail} from './gyeongui.ts'
 import {weatherAbsorber} from './concrete-weathering.ts'
+import {canvasMap} from './materials.ts'
+import {scrubLeg} from '../seoul/noise-w5.ts'
 import type {Course} from '../course.ts'
 import type {SeoulLand} from './seoul-land.ts'
 
 // Track batches can be built before the closest road tile is visible.
-export const vergeLand=new WeakMap<Course,Pick<SeoulLand,'plantingClear'>&Partial<Pick<SeoulLand,'ground'|'railPierClear'|'joins'>>>()
+export const vergeLand=new WeakMap<Course,Pick<SeoulLand,'plantingClear'>&Partial<Pick<SeoulLand,'ground'|'railPierClear'|'joins'|'water'>>>()
 
 // Observed from the Incheon → Yeoncheon cab (vVKWyFbRGKY). Distances are
 // estimated fractions of each station interval. Side is relative to that
@@ -61,7 +63,7 @@ const walls:Record<string,Run[]>={
   '병점 세마':[[.09,.57,-1,'mint']],
   '세마 오산대':[[.5,.98,-1,'mint']],
   '오산대 오산':[[0,.27,-1,'mint'],[.28,.79,-1,'grey'],[.29,.73,1,'sand']],
-  '서정리 평택지제':[[.15,.51,-1,'grey'],[.19,.42,1,'glass']],
+  '서정리 평택지제':[[.28,.51,-1,'grey'],[.19,.42,1,'glass']],
   '직산 두정':[[.32,.59,-1,'glass']],
   '두정 천안':[[.12,.46,-1,'grey']],
   '천안 봉명':[[.07,.95,0,'glass']],
@@ -157,9 +159,33 @@ function acousticPanel(b:Batch){
   return key
 }
 
-function barrier(b:Batch,run:ReturnType<typeof barriers>[number],side:number,axis:(d:number)=>number){
+// Creeper over the screens beside the Gyeongwon Line: overlapping leaves in
+// a few greens, darker where the layer is thin.
+function creeper(b:Batch){
+  if(b.kit.has('creeper'))return
+  const map=b.kit.keep(canvasMap(512,512,(c,w,h)=>{
+    c.fillStyle='#222e16';c.fillRect(0,0,w,h)
+    const rng=random(7717),tones=['#2f4420','#3b5526','#48662c','#557534','#66863f','#3f5a2c']
+    for(let i=0;i<5200;i++){
+      const x=rng()*w,y=rng()*h,r=4+rng()*7,t=rng()*Math.PI
+      c.fillStyle=tones[Math.min(5,Math.floor(rng()*4+i/2600))]
+      // Repeat leaves that cross an edge, so that the print tiles.
+      for(const u of [x,x-w])for(const v of [y,y-h]){
+        if(u< -12||v< -12)continue
+        c.beginPath();c.ellipse(u,v,r,r*.62,t,0,Math.PI*2);c.fill()
+      }
+    }
+  }))
+  map.wrapS=map.wrapT=T.RepeatWrapping;map.anisotropy=4
+  b.kit.set('creeper',new T.MeshStandardMaterial({map,roughness:.95}))
+}
+
+// A wall with its own line and level, instead of one beside the outer rail.
+// The plinth reaches `deep` metres below the rail.
+type Place={x(d:number):number,lift(d:number):number,deep?:number}
+export function barrier(b:Batch,run:ReturnType<typeof barriers>[number],side:number,axis:(d:number)=>number,place?:Place){
   const {a,z,style}=run
-  const {strips,ribs,cast,top,knee,foot,bend,pitch,post,setback}=sections[style]
+  const {strips,ribs,cast,top,knee,foot,bend,pitch,post,setback,parapet}=sections[style]
   const dir=b.course.dir,origin=(dir>0?run.first:run.last)-dir*(side*dir*b.course.layoutSign((a+z)/2)>0?67:0)
   // In the cutting the screen sits on the existing retaining wall. The
   // cable brackets stay at rail level while the panes rise with the street.
@@ -170,13 +196,18 @@ function barrier(b:Batch,run:ReturnType<typeof barriers>[number],side:number,axi
   const mounted=cutting||(style==='topMesh'||style==='frost')&&b.course.surfaceLevel(at)>b.course.frame(at).y
   const sill=style==='topMesh'?2.24:foot
   const offset=mounted?2.83:setback
-  const x=(d:number)=>side*(Math.max(side*axis(d),outerRail(b.course,d,side))+offset)
-  const lift=(d:number)=>mounted?Math.max(0,b.course.surfaceLevel(d)-b.course.frame(d).y+.86-sill):0
-  const height=mounted?(d:number,_:number,y:number)=>y+lift(d):undefined
+  const x=place?.x??((d:number)=>side*(Math.max(side*axis(d),outerRail(b.course,d,side))+offset))
+  const lift=place?.lift??((d:number)=>mounted?Math.max(0,b.course.surfaceLevel(d)-b.course.frame(d).y+.86-sill):0)
+  const height=mounted||place?(d:number,_:number,y:number)=>y+lift(d):undefined
   if(cutting){
     for(const y of [.55,.67,.79]){
       b.sweep('steel',a,z,[[-side*.23,y-.035],[-side*.30,y-.03],[-side*.30,y+.03],[-side*.23,y+.035]],0x46433f,2,2,x)
     }
+  }else if(place){
+    b.sweep('cement',a,z,[[-.17,-(place.deep??7),.28],[-.17,foot,.72],[.17,foot],[.17,-(place.deep??7),.28]],0xa49c8f,2.6,2,x,undefined,false,undefined,origin,height)
+  }else if(parapet){
+    // Same faces as the plain EverLine parapet, a little proud of it.
+    b.sweep('cement',a,z,[[-side*.15,-.4,.6],[-side*.15,foot],[side*.15,foot],[side*.15,-.4]],parapet,2,2.5,x)
   }else if(!mounted){
     const base=outerRail(b.course,(a+z)/2,side)>6?-12:-1.58
     b.sweep('cement',a,z,[[-.17,base,.28],[-.17,-.48,.52],[-.17,foot,.72],[.17,foot],[.17,-.48,.52],[.17,base,.28]],0xa49c8f,2.6,2,x)
@@ -212,9 +243,13 @@ function barrier(b:Batch,run:ReturnType<typeof barriers>[number],side:number,axi
   }
   const patina=(d:number,_x:number,y:number)=>.91+.06*Math.cos(d*.73)+.03*Math.cos(d*2.7)-.29*Math.exp(-y*1.8)
   for(const [key,color,points] of strips){
+    if(key==='acrylic-smoke'&&!b.kit.has(key))b.kit.set(key,new T.MeshStandardMaterial({
+      opacity:.66,transparent:true,roughness:.24,metalness:.05,depthWrite:false
+    }))
     if(key==='acrylic'&&!b.kit.has(key))b.kit.set(key,new T.MeshStandardMaterial({
       opacity:.37,transparent:true,roughness:.19,metalness:.21,depthWrite:false
     }))
+    if(key==='creeper')creeper(b)
     const panel=key==='absorber'
     b.sweep(panel?acousticPanel(b):key,a,z,points.map(([u,y,k])=>[side*u,y,k]),color,
       panel?2.3:2.6,2,x,panel?patina:undefined,false,undefined,origin,height)
@@ -230,9 +265,10 @@ function barrier(b:Batch,run:ReturnType<typeof barriers>[number],side:number,axi
   joints(pitch,d=>{
     if(cast)return b.box('base',d,x(d),1.18,.316,1.87,.029,0x767778)
     const rise=lift(d),mid=(knee+foot)/2+rise
-    b.box('base',d,x(d),mid,.16,knee-foot,.103,post)
-    for(const s of [-1,1])b.box('steel',d,x(d)+s*.087,mid,.025,knee-foot,.153,post)
-    b.box('steel',d,x(d),foot+.04+rise,.255,.09,.26,0x605e57)
+    const slim=parapet?.55:1
+    b.box('base',d,x(d),mid,.16*slim,knee-foot,.103*slim,post)
+    for(const s of [-1,1])b.box('steel',d,x(d)+s*.087*slim,mid,.025,knee-foot,.153*slim,post)
+    b.box('steel',d,x(d),foot+.04+rise,.255*slim,.09,.26*slim,0x605e57)
     if(bend)b.box('steel',d,x(d)-side*bend/2,(knee+top)/2+rise,.185,Math.hypot(bend,top-knee),.14,post,0,0,side*Math.atan2(bend,top-knee))
   })
 }
@@ -277,6 +313,25 @@ export function grassClump(b:Batch,d:number,x:number,y:number,height:number,rng:
   b.place(tuft,'blade',d,x,y-.025,width,height,width,tint(rng()<.21?0xad9054:0x73813b,.62+.49*rng()),rng()*6)
 }
 
+/** River side of the Gyeongwon Line from Yongsan to Eungbong. */
+export function scrub(c:Course,d:number,side:number){
+  if(c.line?.code!=='Kc')return false
+  const p=c.before(d),q=c.stations[p.index+1]
+  if(!q)return false
+  const [from,to]=c.dir>0?[p,q]:[q,p]
+  return side*c.layoutSign(d)*c.dir>0&&scrubLeg(from.stop.name,to.stop.name)
+}
+/** Stretches of [a,z] without a surveyed wall, where the plain parapet stands. */
+export function bareEdges(c:Course,a:number,z:number,side:number):[number,number][]{
+  const gaps:[number,number][]=[];let from=a
+  for(const r of barriers(c,a,z).filter(r=>!r.side||r.side===side).sort((p,q)=>p.first-q.first)){
+    if(r.first-from>.05)gaps.push([from,Math.min(r.first,z)])
+    from=Math.max(from,r.last)
+  }
+  if(z-from>.05)gaps.push([from,z])
+  return gaps
+}
+
 export function verge(b:Batch,a:number,z:number,side:number,axis:(d:number)=>number,deck=false){
   const runs=barriers(b.course,a-3,z+3).filter(run=>!run.side||run.side===side)
   for(const run of runs)if(run.a<z&&run.z>a)
@@ -296,31 +351,34 @@ export function verge(b:Batch,a:number,z:number,side:number,axis:(d:number)=>num
   const land=vergeLand.get(c),origin=c.dir>0?p.d:q.d
   const bank=side*c.layoutSign((a+z)/2)*c.dir
   const start=Math.min((a-origin)*c.dir,(z-origin)*c.dir)
+  const wild=scrub(c,(a+z)/2,side)
+  // A chain-link fence does not hide the bushes behind it.
+  const hides=runs.filter(r=>!/^(lowFence|bars|ivyFence)$/.test(r.style))
   const finish=start+z-a
   if(b.kit.has('Seoul foliage'))for(let i=Math.floor(start/2.1);i*2.1<finish;i++){
-    const scrub=random(Math.imul(i,2654435761)+bank*981)
-    const s=(i+.1+scrub()*.8)*2.1,d=origin+c.dir*s
-    if(d<a||d>=z||runs.some(r=>d>r.first-3&&d<r.last+3))continue
+    const rng=random(Math.imul(i,2654435761)+bank*981)
+    const s=(i+.1+rng()*.8)*2.1,d=origin+c.dir*s
+    if(d<a||d>=z||hides.some(r=>d>r.first-3&&d<r.last+3))continue
     const f=north?Math.abs(d-north.d)/(q.d-p.d):0
     // vVKWyFbRGKY 8760–8970 s. Open views across the paddies between
     // two denser patches. Cover and station fractions are estimates.
     const dense=f>.24&&f<.43||f>.8&&f<.91
-    const threshold=dense?-.5:margin?.kind==='field'?.83:north?.54:.19
-    if(Math.sin(s*.066+bank*3)+Math.sin(s*.31+bank)*.39<scrub()*.88+threshold)continue
+    const threshold=wild?-1.1:dense?-.5:margin?.kind==='field'?.83:north?.54:.19
+    if(Math.sin(s*.066+bank*3)+Math.sin(s*.31+bank)*.39<rng()*.88+threshold)continue
     const plant=(offset:number,height:number,width:number)=>{
       // Same two straight grades as the open bank in way.ts.
       const y=offset<4.8?-.48-(offset-3.06)*1.16/1.74:-1.64-(offset-4.8)*6.56/4.3
       const pt=b.coord(d,axis(d)+side*offset,y)
-      const salt=scrub()*4294967296
+      const salt=rng()*4294967296
       if(land&&!land.plantingClear(pt.x,pt.z,width))return
       tree(b,pt.x,pt.y,pt.z,height,random(salt),width,true)
     }
-    plant(4.43+scrub()*.53,1.6+scrub()*1.92,1.72+scrub()*1.3)
-    if(dense&&scrub()<.53)plant(5.21+scrub()*.64,3.2+scrub()*2.3,2.5+scrub()*1.5)
+    plant(4.43+rng()*.53,1.6+rng()*1.92,1.72+rng()*1.3)
+    if((dense||wild)&&rng()<.53)plant(5.21+rng()*.64,3.2+rng()*2.3,2.5+rng()*1.5)
   }
   const rng=random(Math.floor(a*7919)+side*377)
-  for(let d=a+rng();d<z;d+=.27+rng()*.8){
-    const patch=.49+.26*Math.sin(d*.47+side)+.31*Math.sin(d*.124+side*2)
+  for(let d=a+rng();d<z;d+=(.27+rng()*.8)*(wild?.6:1)){
+    const patch=(wild?.72:.49)+.26*Math.sin(d*.47+side)+.31*Math.sin(d*.124+side*2)
     if(rng()>patch)continue
     const wall=runs.some(r=>d>=r.a&&d<=r.z)
     const u=2.97+rng()*(wall?.13:.72)

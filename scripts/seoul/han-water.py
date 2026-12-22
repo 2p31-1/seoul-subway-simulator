@@ -53,12 +53,17 @@ def rings(geometry, tolerance, addition=None):
     return polygons
 
 
-def channel(shape, window, apron, addition=None):
-    outline = geo.intersection(shape, geo.box(*window))
+def channel(shape, window, apron, addition=None, joined=None):
+    outline = geo.intersection(shape, window if hasattr(window, 'geom_type') else geo.box(*window))
     # Keep the water slightly under the sloping bank. The terrain mesh
     # intersects this apron at the original shoreline between 32 m vertices.
-    return dict(banks=rings(outline, 1.6, addition),
-                surface=rings(outline.buffer(apron), 2.5, addition.buffer(apron) if addition is not None else None))
+    surface = rings(outline.buffer(apron), 2.5, addition.buffer(apron) if addition is not None else None)
+    if joined:
+        # Both sheets lie at the same level where they meet. Cut the overlap.
+        other = geo.union_all([geo.Polygon(p[0], p[1:]) for p in joined['surface']])
+        sheet = geo.union_all([geo.Polygon(p[0], p[1:]) for p in surface])
+        surface = rings(geo.difference(sheet, other), 0)
+    return dict(banks=rings(outline, 1.6, addition), surface=surface)
 
 
 # Join the mouths at Cheongdam and Seoul Forest so the water material
@@ -84,9 +89,12 @@ edges = geo.union_all([window.boundary, geo.intersection(geo.union_all(shores), 
 sea, = (p for p in geo.polygonize([edges]).geoms if p.contains(geo.Point(-34900, 2307)))
 if len(shores) != len(coasts) or len(sea.interiors) != 2:
     raise ValueError('Incomplete Yeongjong coastline')
-data = dict(han=channel(geo.union_all([source[k] for k in han] + mouths), (-24800, -14336, 25200, 9100),
-                        14, geo.union_all(dumo)),
-            jangam=channel(source[stream], (5900, -16384, 6800, -11776), 13),
+river = channel(geo.union_all([source[k] for k in han] + mouths), (-24800, -14336, 25200, 9100), 14, geo.union_all(dumo))
+# Jungnangcheon runs from Jangam to Seoul Forest. Its banks start 100 m
+# inside the Han outline, so neither bed rises along the seam at x = 6700.
+valley = geo.union(geo.box(5900, -16384, 9100, -1000), geo.box(6600, -1100, 9100, 2400))
+data = dict(han=river,
+            jangam=channel(source[stream], valley, 13, joined=river),
             tidal=dict(banks=rings(sea, 1.6), surface=[]))
 payload = json.dumps(data, separators=(',', ':')).encode()
 out = Path('public/data/seoul-han-water.bin')

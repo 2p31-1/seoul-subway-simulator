@@ -172,10 +172,9 @@ pub fn hanyang_seoul(b: &Batch, st: &Platform, lo: f64, hi: f64, f: f64) {
         }
     }
     b.sweep(Mat::TILE, a, z, &[P(east, -5.), P(east, 6.58)], cream, 2., 3.2);
-    b.sweep(Mat::PAINT, a, z, &[P(east - dir * 0.025, f + 1.49), P(east - dir * 0.025, f + 1.73)], band, 1., 3.2);
     b.sweep(Mat::TILE, a, z, &[P(west, -5.), P(west, f + 1.01)], cream, 2., 3.2);
-    b.sweep(Mat::GLASS, a, z, &[P(west, f + 1.01), P(west, 4.17)], 0xbed5d5, 1., 3.2);
-    b.sweep(Mat::CEMENT, a, z, &[P(west, 4.17), P(west, 6.61)], 0xcdc8b9, 2., 3.2);
+    b.sweep(Mat::GLASS, a, z, &[P(west, f + 1.01), P(west, f + 2.2)], 0xbed5d5, 1., 3.2);
+    b.sweep(Mat::CEMENT, a, z, &[P(west, f + 2.2), P(west, 6.61)], 0xcdc8b9, 2., 3.2);
     // Continuous road elevation; the structure below the window sill is
     // set forward of the platform slab, not coplanar with the deck edge.
     let face = west - dir * 0.23;
@@ -192,18 +191,18 @@ pub fn hanyang_seoul(b: &Batch, st: &Platform, lo: f64, hi: f64, f: f64) {
     b.sweep(Mat::CEMENT, a, z, &[P(face, -5.), P(face, 0.92), P(west, 0.92)], 0x96958e, 2.6, 3.2);
     b.sweep(Mat::PAINT, a, z, &[P(face, 4.46), P(face, 4.68), P(west, 4.68)], band, 1., 3.2);
     b.sweep(Mat::PAINT, a, z, &[P(face, 6.12), P(face, 6.52), P(west, 6.52)], 0xd7d7cb, 1., 3.2);
-    for y in [f + 1.01, 3.68, 4.17] {
+    for y in [f + 1.01, f + 1.6, f + 2.2] {
         b.sweep(Mat::STEEL, a, z, &[P(west - 0.12, y), P(west + 0.12, y), P(west + 0.12, y + 0.09)], frame, 1., 3.2);
     }
     for t in js::through(-st.half, st.half, 2.5) {
-        b.box_(Mat::STEEL, at(t), west, 3.11, 0.16, 2.27, 0.095, frame);
+        b.box_(Mat::STEEL, at(t), west, f + 1.605, 0.16, 1.19, 0.095, frame);
         if (t + st.half) % 5. != 0. {
             continue;
         }
-        b.box_(Mat::TILE, at(t), mid, 3.1, 0.44, 6.96, 0.55, 0xd6d6c8);
+        b.box_(Mat::PAINT, at(t), mid, 3.1, 0.34, 6.96, 0.4, 0x666c68);
         b.box_(Mat::CEMENT, at(t), mid, 6.21, 0.92, 0.73, 0.85, 0xaba99f);
         for x in [west, east] {
-            b.box_(Mat::CEMENT, at(t), x, 2.91, 0.35, 7.4, 0.41, 0xb9b8ae);
+            b.box_(Mat::CEMENT, at(t), x, 2.91, 0.29, 7.4, 0.41, 0xb9b8ae);
         }
     }
     for x in [west, east] {

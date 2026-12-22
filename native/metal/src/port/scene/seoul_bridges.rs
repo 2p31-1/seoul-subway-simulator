@@ -6,6 +6,7 @@ use super::geometry::{Batch, P, coord};
 use super::han::han_layout;
 use super::jungang::jungang_bridge;
 use super::road_network::{Edit, Road, RoadKind, RoadNetwork};
+use super::stations::line2_rails::{JAMSIL_OUTER, pickets};
 use super::way::gap_at;
 use crate::course::{Course, Frame, HanCrossing};
 use crate::material::Mat;
@@ -193,7 +194,12 @@ pub fn seoul_bridge(b: Batch, start: f64, end: f64) -> Model {
             // to a cycleway. Seoul Future Heritage, htNo=309.
             let cycle = jamsil && side * c.layout_sign(start) * c.dir > 0.;
             member(Mat::BASE, centre, y - 0.83, width, 1.63, 0x666664);
-            member(Mat::CEMENT, centre + side * width / 2., y + 0.37, 0.42, 0.86, 0xc0bfb5);
+            if cycle {
+                member(Mat::CEMENT, centre + side * width / 2., y, 0.42, 0.16, 0xc0bfb5);
+                pickets(&b, start, end, centre + side * width / 2., &JAMSIL_OUTER);
+            } else {
+                member(Mat::CEMENT, centre + side * width / 2., y + 0.37, 0.42, 0.86, 0xc0bfb5);
+            }
             if dongho {
                 member(Mat::PAINT, centre + side * width / 2., y - 0.95, 0.26, 1.43, blue);
                 member(Mat::STRIP, centre + side * (width / 2. + 0.15), y - 0.63, 0.086, 0.33, 0x497dff);
@@ -202,7 +208,6 @@ pub fn seoul_bridge(b: Batch, start: f64, end: f64) -> Model {
                 let path = [P(centre - 2.12, DECK_TOP + 0.009), P(centre + 2.12, DECK_TOP + 0.009)];
                 b.sweep(Mat::PAINT, start, end, &path, 0x956358, 2., panel / 2.);
                 member(Mat::PAINT, centre - side * 0.7, y + 0.005, 0.088, 0.014, 0xe5daba);
-                member(Mat::STEEL, centre + side * 2.17, y + 0.95, 0.07, 0.071, 0x9fa7a5);
             }
         }
     }
@@ -323,9 +328,6 @@ pub fn seoul_bridge(b: Batch, start: f64, end: f64) -> Model {
             let cycle = jamsil && side * c.layout_sign(a) * c.dir > 0.;
             if cycle {
                 b.box_(Mat::PAINT, d, centre + side * 0.74, y + 0.005, 0.09, 0.014, panel * 0.51, 0xe5daba);
-                for shift in [-0.25, 0.25] {
-                    b.box_(Mat::STEEL, d + panel * shift, centre + side * 2.17, y + 0.86, 0.065, 0.21, 0.067, 0x919996);
-                }
             } else if choice < 7. {
                 let lane = centre + if jamsil { 0. } else { ((i % 3.) - 1.) * width * 0.304 };
                 let paint = [0xe5e4de, 0xbcc0bf, 0x232626, 0x323b48, 0xe2dfda, 0x61757c, 0xe18632][choice as usize];

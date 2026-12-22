@@ -9,13 +9,13 @@ import {finishPitch} from '../src/scene/platform-finish.ts'
 import {stationPlaque} from '../src/scene/station-plaques.ts'
 
 const courses={}
-for(const route of ['K3','K4'])for(const dir of [1,-1]){
+for(const route of ['K2','K2S','K2D','K3','K4','K5','K5M','K6','K7'])for(const dir of [1,-1]){
   const {plan,tracks}=departure(db,route,dir===1?0:db[route].stops.length-1,dir)
   courses[route+dir]=new Course(plan.line,dir,tracks)
 }
 const build=(route,id,dir)=>{
   const course=courses[route+dir],st=course.stations.find(s=>s.stop.code===id)
-  const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
+  const m=new Station(course,{has:()=>true,material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
   m.platform()
   return m
 }
@@ -34,7 +34,7 @@ test('wall patterns name real underground platforms once and use printed joints'
 test('patterns stay on the wall plane, inside the hall, in both directions',()=>{
   for(const {route,id,dir:side,layers} of rows)if(layers)for(const dir of side?[side]:[1,-1]){
     const course=courses[route+dir],st=course.stations.find(s=>s.stop.code===id)
-    const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
+    const m=new Station(course,{has:()=>true,material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
     let layered=0
     const sweep=m.batch.sweep.bind(m.batch)
     m.batch.sweep=(key,a,z,p,...rest)=>{

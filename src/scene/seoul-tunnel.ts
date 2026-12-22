@@ -3,6 +3,10 @@ import {smoothstep} from '../lines.ts'
 import type {Course} from '../course.ts'
 import {PI,type Batch,type ProfilePoint} from './geometry.ts'
 import {gapAt,proportions,sidingAt} from './way.ts'
+import {slabLine} from './incheon2-track.ts'
+import {inTwinBore} from './twin-bore.ts'
+import {boreForm,lowFittings,northernKg,wallFittings} from './bores.ts'
+import {uiTunnel} from './stations/ui-tunnel.ts'
 
 // The same physical pair is numbered in opposite orders on the return run.
 function lineNinePair(c:Course,d:number){
@@ -148,8 +152,68 @@ export function cityVaults(c:Course){
   return list
 }
 /** Whether both roads share one vault without piers. */
-export function twinArch(c:Course,d:number){
-  return c.line.code.startsWith('K9')?lineNineArch(c,d):cityVaults(c).some(([a,z])=>d>=a&&d<z)
+/** Both roads under one vault, on any Korean line. */
+export function sharedArch(c:Course,d:number){
+  return c.line.code.startsWith('K9')?lineNineArch(c,d):boreForm(c,d)==='arch'||inTwinBore(c,d)||cityVaults(c).some(([a,z])=>d>=a&&d<z)
+}
+// Sillim Line cab footage shows one horseshoe vault for both roads, with a
+// railed walkway between them. Boxes with a row of piers remain at the
+// stations and, briefly, partway along three of the runs. Their positions
+// come from 5 s frames, so each end may be some 40 m out.
+const sillim=new WeakMap<Course,number[]>()
+const sillimBoxes=[['S405','S406',.67,80],['S404','S405',.58,60],['S408','S409',.38,60]] as const
+export function sillimCuts(c:Course){
+  let cuts=sillim.get(c)
+  if(cuts)return cuts
+  const boxes:[number,number][]=[]
+  if(c.line.code==='Kn'){
+    for(const st of c.stations){
+      const reach=st.half+(st.stop.code==='S405'?110:st.layout==='island'?100:30)
+      boxes.push([st.d-reach,st.d+reach])
+    }
+    for(const [from,to,part,length] of sillimBoxes){
+      const a=c.stations.find(s=>s.stop.code===from),b=c.stations.find(s=>s.stop.code===to)
+      if(!a||!b)continue
+      const d=a.d+(b.d-a.d)*part
+      boxes.push([d-length/2,d+length/2])
+    }
+    boxes.sort((a,b)=>a[0]-b[0])
+  }
+  cuts=boxes.flat()
+  sillim.set(c,cuts)
+  return cuts
+}
+// Pairs of cuts bound the boxes, so an even count before `d` is a vault.
+export function sillimArch(c:Course,d:number){
+  const cuts=sillimCuts(c)
+  return cuts.length>0&&d>cuts[0]&&d<cuts[cuts.length-1]&&cuts.filter(v=>v<=d).length%2===0
+}
+const vault=(c:Course)=>c.line.code==='Kn'?{base:2,rise:3.5}:{base:2.54,rise:4.05}
+let sillimFace:ExtrudeGeometry|undefined
+export function sillimPortal(b:Batch,d:number){
+  const centre=gapAt(b.course,d)/2,{side,roof}=proportions(b.course),{base,rise}=vault(b.course)
+  if(!sillimFace){
+    const face=new Shape()
+    face.moveTo(-1,base)
+    for(let i=1;i<=48;i++){
+      const t=PI*i/48
+      face.lineTo(-Math.cos(t),Math.min(roof-.12,base+rise*Math.sin(t)))
+    }
+    face.lineTo(1,5.72)
+    face.lineTo(-1,5.72)
+    face.closePath()
+    sillimFace=new ExtrudeGeometry(face,{depth:.5,bevelEnabled:false}).translate(0,0,-.25)
+  }
+  b.place(sillimFace,'cement',d,centre,0,centre+side,1,1,0x9a978e)
+}
+// The walkway lies clear of both guide rails. Heights and the 2.5 m post
+// spacing are estimated against the car floor in the footage.
+function sillimWalk(b:Batch,a:number,z:number,centre:(d:number)=>number){
+  b.sweep('cement',a,z,[[-.4,-.38,.6],[-.4,.36],[.4,.36],[.4,-.38,.6]],0xa3a097,2,2,centre)
+  for(const x of [-.34,.34]){
+    for(const y of [.88,1.38])b.sweep('steel',a,z,[[x-.022,y-.02],[x,y+.02],[x+.022,y-.02]],0x9c9d99,1,4,centre)
+    repeat(a,z,2.5,d=>b.box('steel',d,centre(d)+x,.87,.045,1.02,.045,0x9c9d99))
+  }
 }
 
 type TunnelShape='box'|'arch'|'shield'
@@ -157,16 +221,16 @@ function repeat(a:number,z:number,pitch:number,draw:(d:number,i:number)=>void,of
   for(let i=Math.ceil((a-offset)/pitch);i*pitch+offset<z-1e-5;i++)draw(i*pitch+offset,i)
 }
 
-export function tunnelProfile(shape:TunnelShape,wall:number,roof:number,cy=2.59):ProfilePoint[]{
+export function tunnelProfile(shape:TunnelShape,wall:number,roof:number,cy=2.59,base=2.54,rise=4.05,facets=24):ProfilePoint[]{
   if(shape==='box')return [
     [-wall,-.4,.49],[-wall,1],[-wall,roof-.55],[-wall+.41,roof,.76],
     [wall-.41,roof,.76],[wall,roof-.55],[wall,1],[wall,-.4,.49]]
   const profile:ProfilePoint[]=[]
   if(shape==='arch'){
     profile.push([-wall,-.4,.49])
-    for(let i=0;i<=24;i++){
-      const t=PI*i/24
-      profile.push([-wall*Math.cos(t),2.54+4.05*Math.sin(t),.92+.08*Math.cos(t*4)])
+    for(let i=0;i<=facets;i++){
+      const t=PI*i/facets
+      profile.push([-wall*Math.cos(t),base+rise*Math.sin(t),.92+.08*Math.cos(t*4)])
     }
     profile.push([wall,-.4,.49])
   }else{
@@ -179,21 +243,24 @@ export function tunnelProfile(shape:TunnelShape,wall:number,roof:number,cy=2.59)
 }
 
 export function seoulTunnel(b:Batch,a:number,z:number,tube:boolean){
+  if(b.course.line.code==='Kl')return uiTunnel(b,a,z,tube)
   const c=b.course,nine=c.line.code.startsWith('K9')
   const singleBox=tube&&c.nearest((a+z)/2).layout==='stacked'
-  const shape:TunnelShape=singleBox?'box':tube?'shield':twinArch(c,(a+z)/2)?'arch':'box'
+  const shape:TunnelShape=singleBox?'box':tube?'shield':sharedArch(c,(a+z)/2)||sillimArch(c,(a+z)/2)?'arch':'box'
   const dim=proportions(c),roof=dim.roof,wall=shape==='shield'?(nine?3.42:dim.tubeR):dim.side
   const cy=nine?2.59:dim.cy
   const centre=(d:number)=>tube?0:gapAt(c,d)*.5
   const half=(d:number)=>wall+centre(d)-(tube?0:Math.min(0,sidingAt(c,d)))
   const width=(d:number)=>half(d)/wall
-  const pitch=nine?12:15
+  const low=lowFittings(c,(a+z)/2),divided=boreForm(c,(a+z)/2)==='divided'
+  const pitch=nine?12:low?.pitch??15
   const illumination=(d:number,_x:number,y:number)=>{
     const pool=.5+.5*Math.cos(2*PI*(d-1.25)/pitch)
     return (.53+.63*pool*pool)*(.65+.35*Math.min(1,Math.max(0,y)/1.5))
   }
-  const profile=tunnelProfile(shape,wall,roof,cy)
-  b.sweep(shape==='shield'?'liner':'cement',a,z,profile,nine?0xc1beb4:0xaaa7a0,4.8,1.5,centre,illumination,false,width)
+  const {base,rise}=vault(c)
+  const profile=tunnelProfile(shape,wall,roof,cy,base,rise,c.line.code==='Kn'?12:24)
+  b.sweep(shape==='shield'?'liner':'cement',a,z,profile,nine?0xc1beb4:slabLine(c)?0xc8c4ba:northernKg(c,(a+z)/2)?0xcac7c6:0xaaa7a0,4.8,low?2:1.5,centre,illumination,false,width)
   b.sweep('bed',a,z,[[-wall,-.38],[wall,-.38]],0x454648,3,1.5,centre,undefined,false,width)
   const bore=nine&&boreAt(c,(a+z)/2)
   if(bore){
@@ -208,7 +275,10 @@ export function seoulTunnel(b:Batch,a:number,z:number,tube:boolean){
       b.sweep('bed',a,z,[[-wall,-.38],[wall,-.38]],0x454648,3,1.5,()=>8.64)
     }
   }
-  if(shape==='box'){
+  if(divided){
+    b.sweep('cement',a,z,[[-.2,-.39],[-.2,roof],[.2,roof],[.2,-.39]],0x9b978e,3.2,1.5,centre,illumination)
+    repeat(a,z,12,d=>b.box('base',d,centre(d),roof/2-.2,.412,roof+.38,.018,0x5c5851))
+  }else if(shape==='box'){
     // Separate the shuttle approaches where they straddle Gwangmyeong's
     // high-speed platforms. Follow the moving outer road on the far side.
     const middle=(a+z)/2
@@ -252,12 +322,14 @@ export function seoulTunnel(b:Batch,a:number,z:number,tube:boolean){
     })
   }else{
     // Shallow lining joints and alternating segment seams in the shield.
-    repeat(a,z,tube?1.5:10,(d,i)=>{
+    // The surveyed bores are cast in long plain bays, without segments.
+    const stride=low?2:1
+    repeat(a,z,low?12:tube?1.5:10,(d,i)=>{
       const span=width(d),mid=centre(d)
-      for(let j=1;j<profile.length;j++){
-        const [x,y]=profile[j-1],[u,v]=profile[j]
+      for(let j=stride;j<profile.length;j+=stride){
+        const [x,y]=profile[j-stride],[u,v]=profile[j]
         b.rod('rubber',b.coord(d,mid+x*span,y),b.coord(d,mid+u*span,v),tube?.013:.017,0x504f4b)
-        if(tube&&(j+i%2*2)%4===0){
+        if(tube&&!low&&(j+i%2*2)%4===0){
           const end=d+1.5
           // The two bores swap sides at Namtaeryeong. A cable ends there.
           if(end<=z&&b.course.layoutSign(d)===b.course.layoutSign(end))b.rod('rubber',b.coord(d,x,y),b.coord(end,x,y),.012,0x565650)
@@ -265,18 +337,29 @@ export function seoulTunnel(b:Batch,a:number,z:number,tube:boolean){
       }
     })
     // The existing trolley-wire hangers end at the standard box roof.
-    repeat(a,z,7.5,d=>{
+    // Rubber-tyred Sillim trains collect current beside the track instead.
+    if(!slabLine(c)&&c.line.code!=='Kn')repeat(a,z,7.5,d=>{
       const span=half(d),x=centre(d)
-      const crown=tube?cy+wall:2.54+4.05*Math.sqrt(1-(x/span)**2)
+      const crown=tube?cy+wall:base+rise*Math.sqrt(1-(x/span)**2)
       if(crown>roof-.2)for(const rail of tube?[0]:[0,2*x]){
         b.box('steel',d,rail,(roof-.18+crown)/2,.072,crown-roof+.2,.07,0x646464)
       }
     },.23)
   }
+  if(shape==='arch'&&c.line.code==='Kn'){
+    sillimWalk(b,a,z,centre)
+    // A radiating cable clipped to each haunch, well above the lamps.
+    for(const sign of [-1,1])b.sweep('rubber',a,z,[[-.04,3.42],[0,3.36],[.04,3.42]],0x2b2b2b,1,4,d=>centre(d)+sign*(half(d)*.917-.06))
+  }
   for(const sign of [-1,1]){
     const edge=(d:number)=>centre(d)+sign*(half(d)-(shape==='shield'?.48:0))
     const depth=sign*(tube?.59:.71)
     b.sweep('cement',a,z,[[0,.21],[-depth,.21],[-depth,-.4]],0x83827d,3,2,edge,illumination)
+    if(low){
+      // A ring closes in above the walkway; the box and the vault stand upright.
+      wallFittings(b,a,z,sign,edge,shape==='shield'?-.36:0,low)
+      continue
+    }
     // The power and signalling cable racks stay below the inspection lamps.
     for(let i=0;i<(nine?5:7);i++){
       const y=.48+i*.132+(i>=4?.25:0),x=-sign*(i<4?.17:.12),r=i<4?.044:.034

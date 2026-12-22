@@ -84,8 +84,8 @@ for(const dir of [-1,1]){
     assert.equal(outdoor,false)
     assert.equal(belowConcourse(st),false)
     assert.equal(exits.length,1)
-    // 32 up to the ceiling and three more to the ticket hall.
-    assert.equal(exits[0].steps,35)
+    // Open stairs of line 7 end at the ceiling, without a ticket hall.
+    assert.equal(exits[0].steps,32)
     assert.ok(exits[0].endY>exits[0].y)
   })
 }

@@ -1,4 +1,5 @@
-// node scripts/seoul/audit-envelope.mjs [--services] [--stations] [--yards] [--between STATION STATION] [--jobs N] [K1 K2 …]
+// node scripts/seoul/audit-envelope.mjs [--services] [--stations] [--yards] [--jobs N] [--near 역번호,…] [--between STATION STATION] [K1 K2 …]
+// --near looks only at those stations and 900 m either side, without the gap check.
 // Build the track (and with --stations the platforms) of every section as the
 // scene does (with --yards also the mapped sidings that join it) and measure the emitted geometry itself:
 //   hit     something other than the track stands inside the space a train
@@ -64,7 +65,7 @@ function crosses(p,q,l,r,b,t){
   return true
 }
 
-function inspect({key,dir,start,booking},stations){
+function inspect({key,dir,start,booking},stations,near){
   const {plan,tracks}=departure(db,key,start,dir,booking)
   const land=workerData.yards?scenery(key,dir,booking):undefined
   const c=land?.c??new Course(plan.line,dir,tracks)
@@ -138,6 +139,9 @@ function inspect({key,dir,start,booking},stations){
       const end=previous.filter(p=>Math.abs(p.z-h.a)<.02)
       if(!end.length)continue
       const x=h.at(h.a),off=Math.min(...end.map(p=>Math.abs(p.at(h.a)-x)))
+      // A road that forks here starts beside a rail which itself runs on.
+      const from=end.find(p=>Math.abs(p.at(h.a)-x)===off).at(h.a)
+      if(heads.some(o=>o!==h&&Math.abs(o.a-h.a)<.02&&Math.abs(o.at(o.a)-from)<.015))continue
       if(off>.015&&off<.5)note('step',h.a,off,'rail',x)
     }
     previous=heads
@@ -259,13 +263,15 @@ function inspect({key,dir,start,booking},stations){
     }
   }
   const fresh=()=>{sink={sweeps:[],solids:[],quads:[]}}
+  const chosen=c.stations.filter(s=>near?.includes(s.stop.code))
   for(let a=from;a<to;a+=section){
+    if(near&&!chosen.some(s=>a<s.d+900&&a+section>s.d-900)){previous=[];continue}
     fresh()
     const z=Math.min(to,a+section)
     trackSection(c,kit,a,z)
     measure(a,z)
   }
-  if(stations)for(const s of c.stations.filter(s=>s.d>=from&&s.d<=to)){
+  if(stations)for(const s of (near?chosen:c.stations).filter(s=>s.d>=from&&s.d<=to)){
     fresh()
     const a=Math.max(0,s.d-s.half-30),z=Math.min(c.length,s.d+s.half+30)
     try{new Station(c,kit,s,{},{add(){}})}catch(e){if(process.env.TRACE)console.error(e.stack);issues.push({kind:'error',from:s.d,to:s.d,at:s.d,size:0,what:e.message.slice(0,80),x:0});continue}
@@ -285,7 +291,7 @@ function inspect({key,dir,start,booking},stations){
       const only=stations;stations='only';measure(p,q);stations=only
     }
   }
-  if(!special)for(const [name,list] of [['own',own],['beside',opposite]])for(const side of [0,1]){
+  if(!special&&!near)for(const [name,list] of [['own',own],['beside',opposite]])for(const side of [0,1]){
     let end=from
     const drawn=list.filter(r=>r[0]===side).sort((p,q)=>p[1]-q[1])
     for(const [,a,z] of [...drawn,[0,to,to]]){
@@ -315,14 +321,17 @@ function inspect({key,dir,start,booking},stations){
 }
 
 if(isMainThread){
-  const options=process.argv.slice(2),n=options.indexOf('--jobs'),b=options.indexOf('--between')
+  const options=process.argv.slice(2)
+  const m=options.indexOf('--near'),near=m<0?undefined:options.splice(m,2)[1].split(',')
+  const n=options.indexOf('--jobs')
+  const b=options.indexOf('--between')
   const jobs=n<0?Math.max(1,Math.floor(availableParallelism()*.6)):Number(options.splice(n,2)[1])
   const between=b<0?undefined:options.splice(options.indexOf('--between'),3).slice(1)
   const keys=options.filter(k=>!k.startsWith('--')),list=[...journeys(keys,options.includes('--services'))]
   const totals={journeys:list.length,measured:0,hit:0,gap:0,step:0,close:0,jump:0,bare:0,error:0}
   let next=0
   await Promise.all(Array.from({length:Math.min(jobs,list.length)},()=>new Promise((done,fail)=>{
-    const w=new Worker(new URL(import.meta.url),{workerData:{stations:options.includes('--stations'),yards:options.includes('--yards'),between}})
+    const w=new Worker(new URL(import.meta.url),{workerData:{stations:options.includes('--stations'),yards:options.includes('--yards'),near,between}})
     const feed=()=>next<list.length?w.postMessage(list[next++]):w.terminate().then(done)
     w.on('message',rows=>{if(rows)totals.measured++;for(const r of rows??[]){totals[r.kind]++;console.log(JSON.stringify(r))}feed()})
     w.on('error',fail);feed()
@@ -331,4 +340,4 @@ if(isMainThread){
   // A misspelt station must not look like a clean result.
   if(between&&!totals.measured)throw new Error('no journey passes '+between.join(' and '))
   if(totals.hit+totals.gap+totals.step+totals.close+totals.jump+totals.bare+totals.error)process.exitCode=1
-}else parentPort.on('message',item=>parentPort.postMessage(inspect(item,workerData.stations)))
+}else parentPort.on('message',item=>parentPort.postMessage(inspect(item,workerData.stations,workerData.near)))

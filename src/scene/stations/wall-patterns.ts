@@ -3,22 +3,23 @@ import type {Batch,ProfilePoint} from '../geometry.ts'
 import {finishPitch,type Wall} from '../platform-finish.ts'
 import data from '../../seoul/wall-patterns.json' with {type:'json'}
 
-// Tile patterns of the individual platform walls on lines 3 and 4. Every
+// Tile patterns of the individual platform walls on lines 2 to 6. Every
 // layer lies on the wall itself and repeats its joints, so the photographs
 // only have to supply heights, widths and colours. Heights are in metres
 // above the platform. A negative height counts down from the ceiling.
 type Span={from?:number,to?:number}
-type Layer=Span&{plain?:boolean}&(
+type Layer=Span&{plain?:boolean,/** Another tile than the wall behind. */wall?:Wall}&(
   /** Courses along the whole wall. */
   {kind:'band',from:number,to:number,color:string}|
   /** Upright strips. `names` centres them on the station name boards. */
   {kind:'pier',width:number,every:number,at?:number[],names?:boolean,color:string}|
-  /** Panels of a fixed width in a repeating order of colours. */
-  {kind:'run',width:number,colors:string[]}|
+  /** Panels of a fixed width in a repeating order of colours. With `cove`
+   * they bend over to the ceiling in a quarter circle of that radius. */
+  {kind:'run',width:number,colors:string[],cove?:number}|
   /** Tile pictures, top course first. A dot leaves the wall as it is. */
   {kind:'tiles',from:number,rows:string[],colors:Record<string,string>,every?:number}|
-  /** Diagonal stripes at 45 degrees, rising with the numbering or against it. */
-  {kind:'slant',width:number,every:number,at?:number[],lean?:-1,color:string}|
+  /** Diagonal stripes, at 45 degrees unless `lean` gives another run per rise. `at` repeats them within each period. */
+  {kind:'slant',width:number,every:number,at?:number[],lean?:number,color:string}|
   /** Glazed panels of long tiles. Every column repeats its own colours upwards. */
   {kind:'glazed',from:number,to:number,every:number,at:number,cell:[width:number,height:number],columns:string[][]}|
   /** Half discs standing on the skirting inside a stone rim. */
@@ -37,7 +38,7 @@ export function wallPattern(route:string,id:string,dir:number):WallPattern|undef
 }
 
 /** Height and length of one tile on each kind of wall. */
-const unit:Record<Wall,[number,number]>={square:[.2,.2],mosaic:[.1,.1],brick:[.1,.2],course:[.1,.2],upright:[.2,.1],panel:[.6,1.2],ribbed:[.48,.48]}
+const unit:Record<Wall,[number,number]>={square:[.2,.2],mosaic:[.1,.1],brick:[.1,.2],course:[.1,.2],upright:[.2,.1],panel:[.6,1.2],ribbed:[.48,.48],marble:[.6,.6],granite:[.4,.8],speckle:[.6,1.2],board:[2.7,.45]}
 export type WallFace={
   a:number,z:number,x:number,sign:number,floor:number,top:number
   centre:number,half:number,dir:number,wall:Wall,light:(d:number)=>number
@@ -51,16 +52,16 @@ function shade(h:number,top:number){
 }
 export function paintWall(b:Batch,pattern:WallPattern,w:WallFace){
   const {a,z,x,sign,floor,top,centre,half,dir,wall,light}=w
-  const [rise,run]=unit[wall],key='wall-'+wall,pitch=finishPitch[`wall-${wall}`]
-  const origin=Math.round(centre/pitch)*pitch
-  const course=(h:number)=>foot+Math.round(((h<0?top+h:floor+h)-foot)/rise)*rise
-  const level=(h:number|undefined,rest:number,plain?:boolean)=>
-    h===undefined?rest:Math.min(top,plain?h<0?top+h:floor+h:course(h))
-  const joint=(d:number)=>Math.round(d/run)*run
   // Name boards repeat at every third bay counted from the first one.
   const boards=[centre]
   for(let d=centre-Math.floor((half-3)/4.7)*4.7+4.7;d<z-2.06;d+=14.1)if(Math.abs(d-centre)>=1)boards.push(d)
   pattern.layers.forEach((layer,order)=>{
+    const kind=layer.wall??wall,[rise,run]=unit[kind],key='wall-'+kind,pitch=finishPitch[`wall-${kind}`]
+    const origin=Math.round(centre/pitch)*pitch
+    const course=(h:number)=>foot+Math.round(((h<0?top+h:floor+h)-foot)/rise)*rise
+    const level=(h:number|undefined,rest:number,plain?:boolean)=>
+      h===undefined?rest:Math.min(top,plain?h<0?top+h:floor+h:course(h))
+    const joint=(d:number)=>Math.round(d/run)*run
     const face=x+sign*(.007+.003*order),mat=layer.plain?'paint':key,tile=layer.plain?1:pitch
     const strip=(d:number,e:number,low:number,high:number,color:string)=>{
       d=Math.max(a,d);e=Math.min(z,e)
@@ -81,8 +82,16 @@ export function paintWall(b:Batch,pattern:WallPattern,w:WallFace){
       const n=layer.colors.length,start=joint(a),count=Math.ceil((z-start)/layer.width)
       const middle=Math.round((centre-start)/layer.width)
       for(let i=0;i<=count;i++){
-        const j=((i-middle)*dir%n+n)%n
-        strip(start+i*layer.width,start+(i+1)*layer.width,low,high,layer.colors[j])
+        const color=layer.colors[((i-middle)*dir%n+n)%n],from=start+i*layer.width,r=layer.cove??0
+        strip(from,from+layer.width,low,Math.min(high,top-r),color)
+        const d=Math.max(a,from),e=Math.min(z,from+layer.width)
+        if(!r||e-d<.02)continue
+        const bend:ProfilePoint[]=[]
+        for(let k=0;k<=6;k++){
+          const u=k*Math.PI/12,h=top-r+r*Math.sin(u)
+          bend.push([face+sign*r*(1-Math.cos(u)),h,shade(h,top)])
+        }
+        b.sweep(key,d,e,bend,color,pitch,3.2,undefined,light,false,undefined,origin)
       }
     }else if(layer.kind==='tiles'){
       const length=layer.rows[0].length,every=layer.every??length*run,base=course(layer.from)

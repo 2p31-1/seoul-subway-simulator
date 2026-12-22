@@ -5,7 +5,7 @@ import {Course} from '../src/course.ts'
 import {departure} from '../src/seoul/network.ts'
 import {Batch} from '../src/scene/geometry.ts'
 import {gapAt,isTube} from '../src/scene/way.ts'
-import {boreAt,cityVaults,earlyBores,lineNineArch,saetgangCuts,saetgangPortal,seoulTunnel,tunnelProfile,twinArch} from '../src/scene/seoul-tunnel.ts'
+import {boreAt,earlyBores,lineNineArch,saetgangCuts,saetgangPortal,seoulTunnel,tunnelProfile,cityVaults,sharedArch,sillimArch,sillimCuts} from '../src/scene/seoul-tunnel.ts'
 
 function route(key,dir){
   const stops=db[key==='K9X'?'K9':key].stops
@@ -148,7 +148,28 @@ test('Gireum–Sungshin and Suseo–Irwon run in one vault without piers, in bot
     assert.ok(a>Math.min(p.d+p.half*(p.d<q.d?1:-1),q.d+q.half*(p.d<q.d?-1:1)))
     assert.ok(z<Math.max(p.d+p.half*(p.d<q.d?1:-1),q.d+q.half*(p.d<q.d?-1:1)))
     assert.equal(segment(c,(a+z)/2).boxes.some(([name])=>name==='column'),false)
-    for(const d of spans[0])assert.notEqual(twinArch(c,d-.01),twinArch(c,d+.01))
+    for(const d of spans[0])assert.notEqual(sharedArch(c,d-.01),sharedArch(c,d+.01))
   }
   assert.deepEqual(cityVaults(route('K2',1)),[])
+})
+
+test('Sillim trains share one vault with a clear walkway, and boxes surround every platform',()=>{
+  for(const dir of [-1,1]){
+    const c=route('Kn',dir),cuts=sillimCuts(c)
+    assert.equal(cuts.length,2*(c.stations.length+3))
+    for(let i=1;i<cuts.length;i++)assert.ok(cuts[i]>cuts[i-1])
+    for(const st of c.stations)assert.equal(sillimArch(c,st.d),false)
+    const at=code=>c.stations.find(s=>s.stop.code===code).d
+    const d=(at('S406')+at('S407'))/2
+    assert.equal(sillimArch(c,d),true)
+    const {boxes,sweeps}=segment(c,d)
+    assert.equal(boxes.filter(([name])=>name==='column').length,0)
+    // The handrails stay outside the guide rails and the car body.
+    const mid=gapAt(c,d)/2,rails=sweeps.filter(([name,,,profile])=>name==='steel'&&profile.some(([,y])=>y===1.4))
+    assert.equal(rails.length,2)
+    for(const [,,,profile] of rails)for(const [x] of profile)assert.ok(mid-Math.abs(x)>c.line.train.width/2+.25)
+    const profile=tunnelProfile('arch',mid+2.49,4.53,2.07,2,3.5)
+    for(const [x,y] of profile)if(Math.abs(Math.abs(x)-mid)<c.line.train.width/2)assert.ok(y<0||y>c.line.train.height+.3)
+  }
+  assert.deepEqual(sillimCuts(route('Kg',1)),[])
 })

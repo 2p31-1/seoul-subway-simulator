@@ -128,7 +128,10 @@ for(const dir of [-1,1]){
       if(line==='Kg')assert.ok(front.find('(서초구청)'))
       if(line==='Kd')assert.match(front.find(text).font,/Korail/)
     }
-    assert.equal(capture(t,'K2','222',dir).labels.plaque,undefined)
+    // Line 2 at Gangnam keeps the round-ended board on the green strip.
+    const {labels,read}=capture(t,'K2','222',dir)
+    assert.equal(labels.plaque.bands[0][0],2.49)
+    assert.ok(read(labels.name).find('222')&&read(labels.name).find('역삼'))
   })
   test('Guro branch, Geumjeong and Suwon lintels put badges on the photographed side '+dir,t=>{
     for(const [line,code,badgeSide] of [['K1','141',1],['K1S','141',-1],['K4','443',-1],['Kd','K245',-1]]){

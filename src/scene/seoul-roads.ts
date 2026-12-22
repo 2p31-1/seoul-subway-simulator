@@ -158,9 +158,11 @@ export class RoadTile{
       }
     }
     if(overpass){
+      // Jangje-ro at Gyeyang has pale concrete girders, the others steel.
+      const pale=grove.course.line.code.startsWith('Ke')
       for(const q of [-width*.35,0,width*.35]){
-        strip(q,-1.11,.47,.91,0x4f615b,-overlap,length+overlap)
-        strip(q,-1.57,.77,.12,0x627770,-overlap,length+overlap)
+        strip(q,-1.11,.47,.91,pale?0xb0a795:0x4f615b,-overlap,length+overlap)
+        strip(q,-1.57,.77,.12,pale?0xb9b0a0:0x627770,-overlap,length+overlap)
       }
       // Place the cap on the nearest free part of this span. A long
       // diagonal span can cross several of the six running lines.

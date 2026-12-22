@@ -1,0 +1,1123 @@
+//! src/scene/stations/line-sheds.ts
+//!
+//! Train sheds of Lines 3 and 4 that cover the tracks as well as the
+//! platforms. docs/seoul-line34-platforms.md links the photographs. Shapes and
+//! finishes are read from those pictures. Heights, bay lengths and purlin
+//! spacings are estimates in metres above the rail head.
+use super::ansan_line::station_key;
+use crate::course::{Course, Platform};
+use crate::geom::*;
+use crate::js;
+use crate::material::{Mat, mat};
+use crate::scene::geometry::*;
+use crate::scene::open_station::Apron;
+use crate::scene::platform_finish::Wall as Finish;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Skin {
+    Deck,
+    /// White roof light.
+    Glass,
+    /// Gap between the roofs.
+    Open,
+    /// Aged translucent sheet between ordinary decking.
+    Amber,
+    /// Translucent haunch.
+    Milk,
+}
+/// Rows of columns.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Posts {
+    Middle,
+    Edge,
+    Wall,
+    None,
+    /// Only on the platform of this direction, clad in drums.
+    Towards(f64),
+}
+/// Outer wall where station-glazing.json has no entry.
+#[derive(Clone, Copy)]
+pub struct Wall {
+    pub panel: u32,
+    pub frame: u32,
+    pub sill: f64,
+    pub head: f64,
+    pub every: f64,
+    /// Colour and masonry below the windows, studs per bay above them.
+    pub low: Option<u32>,
+    pub masonry: Option<Finish>,
+    pub studs: f64,
+}
+pub struct Shed {
+    pub ridge: f64,
+    /// One roof slope from the ridge outwards. The first number is measured
+    /// from the centre line of the tracks when positive and from the outer
+    /// wall when negative.
+    pub slopes: &'static [(f64, f64, Skin)],
+    pub bay: f64,
+    pub steel: u32,
+    pub deck: u32,
+    /// Longitudinal purlins on every slope.
+    pub purlin: f64,
+    /// Height of lamps and hanging signs.
+    pub hang: f64,
+    pub posts: Posts,
+    /// Radius of round clad columns.
+    pub column: Option<f64>,
+    /// Diagonal bars between the ribs of the glazed vault.
+    pub lattice: bool,
+    /// Roof light of clear wired glass. Others are milky sheet.
+    pub clear: bool,
+    /// Joints of a boarded ceiling.
+    pub boards: Option<f64>,
+    /// Lower chord and web members below each rafter.
+    pub truss: Option<f64>,
+    /// Chevron ties where the roof is open above the tracks.
+    pub ties: bool,
+    /// Dropped grid of beams above the platform.
+    pub grid: Option<u32>,
+    /// Pilasters against the outer wall: width along the track and colour.
+    pub pier: Option<(f64, u32)>,
+    /// Tiles on the broad face of the pilasters.
+    pub pier_tiles: bool,
+    /// Coved lining between the wall and the roof.
+    pub cove: Option<u32>,
+    /// Name band along the top of the windows.
+    pub band: Option<u32>,
+    pub wall: Option<Wall>,
+    /// End walls beside the track mouth.
+    pub end: Option<u32>,
+}
+const PLAIN: Shed = Shed {
+    ridge: 0.,
+    slopes: &[],
+    bay: 1.,
+    steel: 0,
+    deck: 0,
+    purlin: 0.,
+    hang: 0.,
+    posts: Posts::None,
+    column: None,
+    lattice: false,
+    clear: false,
+    boards: None,
+    truss: None,
+    ties: false,
+    grid: None,
+    pier: None,
+    pier_tiles: false,
+    cove: None,
+    band: None,
+    wall: None,
+    end: None,
+};
+
+pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
+    Some(match station_key(&c.line.code, &st.stop.code) {
+        // Daegok. Green decking over the tracks. A grid of grey beams hangs
+        // over the platform behind an orange edge beam, on white round columns.
+        ("K3", "314") => {
+            const {
+                &Shed {
+                    ridge: 8.35,
+                    slopes: &[(1.5, 7.86, Skin::Deck), (2.7, 7.47, Skin::Glass), (-1.5, 5.71, Skin::Deck), (-0., 5.2, Skin::Deck)],
+                    bay: 5.4,
+                    steel: 0x8b7d76,
+                    deck: 0x6e8b67,
+                    purlin: 2.,
+                    hang: 4.78,
+                    posts: Posts::Edge,
+                    grid: Some(0xa7a6a8),
+                    band: Some(0xd8703a),
+                    ..PLAIN
+                }
+            }
+        }
+        // Wondang. Plain gable on grey-green rafters. Yellowed sheets alternate
+        // with decking around the ridge. The end walls frame the track mouth.
+        ("K3", "316") => {
+            const {
+                &Shed {
+                    ridge: 8.5,
+                    slopes: &[(3.1, 7.3, Skin::Amber), (-0., 5.06, Skin::Deck)],
+                    bay: 5.8,
+                    steel: 0x66756c,
+                    deck: 0xa39c90,
+                    purlin: 4.,
+                    hang: 4.86,
+                    posts: Posts::None,
+                    band: Some(0xd0683a),
+                    end: Some(0xd4d1c5),
+                    pier: Some((0.38, 0x6f7f76)),
+                    wall: Some(Wall {
+                        panel: 0xd8d7d0,
+                        frame: 0x8f9694,
+                        sill: 2.3,
+                        head: 3.5,
+                        every: 1.,
+                        low: Some(0xdcdad2),
+                        masonry: Some(Finish::Square),
+                        studs: 0.,
+                    }),
+                    ..PLAIN
+                }
+            }
+        }
+        // Sanggye. Arched rafters with bent haunches. A white ridge light and
+        // short amber lights in the decking above both platforms.
+        ("K4", "410") => {
+            const {
+                &Shed {
+                    ridge: 8.75,
+                    slopes: &[
+                        (1.55, 8.62, Skin::Glass),
+                        (4.1, 7.92, Skin::Deck),
+                        (-1.7, 6.62, Skin::Amber),
+                        (-0.46, 5.72, Skin::Deck),
+                        (-0., 4.98, Skin::Deck),
+                    ],
+                    bay: 5.1,
+                    steel: 0xb9beac,
+                    deck: 0x85827c,
+                    purlin: 3.,
+                    hang: 4.86,
+                    posts: Posts::None,
+                    pier: Some((0.36, 0xc6c9ba)),
+                    wall: Some(Wall {
+                        panel: 0xc9cdc0,
+                        frame: 0x363c3c,
+                        sill: 2.06,
+                        head: 3.42,
+                        every: 1.,
+                        low: Some(0xcfab96),
+                        masonry: Some(Finish::Upright),
+                        studs: 0.,
+                    }),
+                    ..PLAIN
+                }
+            }
+        }
+        // Nowon. Blue lattice trusses below dark decking, a wide ridge light and
+        // a cream cove above the tiled walls.
+        ("K4", "411") => {
+            const {
+                &Shed {
+                    ridge: 8.7,
+                    slopes: &[(2.35, 7.93, Skin::Glass), (-1.35, 5.75, Skin::Deck), (-0., 5.3, Skin::Deck)],
+                    bay: 5.4,
+                    steel: 0x3c6d8a,
+                    deck: 0x373e42,
+                    purlin: 3.,
+                    hang: 4.72,
+                    posts: Posts::None,
+                    truss: Some(0.74),
+                    cove: Some(0xd9d3c2),
+                    band: Some(0x2f5f9a),
+                    pier: Some((0.62, 0xc9a88a)),
+                    pier_tiles: true,
+                    ..PLAIN
+                }
+            }
+        }
+        // Dongjak. Brown-grey rafters and a narrow bright slot above the
+        // tracks. White panels fill the walls apart from single windows.
+        ("K4", "431") => {
+            const {
+                &Shed {
+                    ridge: 8.05,
+                    slopes: &[(1.42, 7.82, Skin::Glass), (-0., 5.36, Skin::Deck)],
+                    bay: 5.6,
+                    steel: 0x94897f,
+                    deck: 0x77736e,
+                    purlin: 5.,
+                    hang: 4.8,
+                    posts: Posts::Towards(-1.),
+                    pier: Some((0.42, 0xa39a90)),
+                    wall: Some(Wall {
+                        panel: 0xdfe2e2,
+                        frame: 0x3f474d,
+                        sill: 2.08,
+                        head: 3.94,
+                        every: 3.,
+                        low: None,
+                        masonry: None,
+                        studs: 0.,
+                    }),
+                    ..PLAIN
+                }
+            }
+        }
+        // Sanbon. A single gable over both islands and the outer roads. Dark
+        // green decking on pale blue rafters with a glazed ridge.
+        ("K4", "444") => {
+            const {
+                &Shed {
+                    ridge: 10.6,
+                    slopes: &[(2.3, 9.86, Skin::Glass), (-0., 5.9, Skin::Deck)],
+                    bay: 6.4,
+                    steel: 0x7d9ba4,
+                    deck: 0x33493d,
+                    purlin: 7.,
+                    hang: 4.9,
+                    posts: Posts::Middle,
+                    wall: Some(Wall {
+                        panel: 0xd3cbb6,
+                        frame: 0x5c6f78,
+                        sill: 1.72,
+                        head: 2.72,
+                        every: 1.,
+                        low: None,
+                        masonry: None,
+                        studs: 0.,
+                    }),
+                    ..PLAIN
+                }
+            }
+        }
+        // Surisan. The two roofs stop short of each other. Mint chevrons tie
+        // their upper edges together above the tracks.
+        ("K4", "445") => {
+            const {
+                &Shed {
+                    ridge: 8.25,
+                    slopes: &[(1.6, 7.55, Skin::Open), (-0., 5.35, Skin::Deck)],
+                    bay: 6.1,
+                    steel: 0x3c9484,
+                    deck: 0x8f8577,
+                    purlin: 4.,
+                    hang: 4.82,
+                    posts: Posts::Middle,
+                    ties: true,
+                    pier: Some((0.5, 0x46a08f)),
+                    wall: Some(Wall {
+                        panel: 0xd9dcda,
+                        frame: 0x33393c,
+                        sill: 2.04,
+                        head: 4.1,
+                        every: 1.,
+                        low: None,
+                        masonry: None,
+                        studs: 0.,
+                    }),
+                    ..PLAIN
+                }
+            }
+        }
+        // Buramsan. A blue lattice vault spans the tracks. Boarded flat ceilings
+        // with round clad columns cover the platforms, over brick and windows.
+        ("K4", "409") => {
+            const {
+                &Shed {
+                    ridge: 8.7,
+                    slopes: &[
+                        (1.5, 8.42, Skin::Glass),
+                        (2.7, 7.7, Skin::Glass),
+                        (3.5, 6.5, Skin::Glass),
+                        (3.62, 4.98, Skin::Deck),
+                        (-0., 4.93, Skin::Deck),
+                    ],
+                    bay: 3.1,
+                    steel: 0x4f86b0,
+                    deck: 0xc1b9aa,
+                    purlin: 0.,
+                    hang: 4.9,
+                    posts: Posts::Edge,
+                    clear: true,
+                    column: Some(0.43),
+                    lattice: true,
+                    boards: Some(0.24),
+                    wall: Some(Wall {
+                        panel: 0xcfc5ae,
+                        frame: 0x1f8f66,
+                        sill: 2.12,
+                        head: 3.52,
+                        every: 1.,
+                        low: Some(0xb59a86),
+                        masonry: Some(Finish::Brick),
+                        studs: 0.,
+                    }),
+                    ..PLAIN
+                }
+            }
+        }
+        // Chang-dong. Blue rafters under pale decking. The ridge light spans
+        // both tracks and the windows sit above brown and white tiles.
+        ("K4", "412") => {
+            const {
+                &Shed {
+                    ridge: 8.8,
+                    slopes: &[(2.5, 7.75, Skin::Glass), (-0., 5.36, Skin::Deck)],
+                    bay: 5.2,
+                    steel: 0x2c7396,
+                    deck: 0x91897e,
+                    purlin: 3.,
+                    hang: 4.84,
+                    posts: Posts::None,
+                    clear: true,
+                    pier: Some((0.42, 0x28689a)),
+                    wall: Some(Wall {
+                        panel: 0xcdc6b8,
+                        frame: 0x4b565d,
+                        sill: 2.12,
+                        head: 3.46,
+                        every: 1.,
+                        low: Some(0xd2c5b4),
+                        masonry: Some(Finish::Brick),
+                        studs: 0.,
+                    }),
+                    ..PLAIN
+                }
+            }
+        }
+        // Sangnoksu. Arched pale blue ribs over two islands and four tracks.
+        // Cream panels between studs fill the walls above a low window strip.
+        ("K4", "448") => {
+            const {
+                &Shed {
+                    ridge: 9.35,
+                    slopes: &[(1.7, 9.05, Skin::Glass), (5.2, 8.35, Skin::Deck), (-3.6, 7.15, Skin::Deck), (-0., 5.3, Skin::Deck)],
+                    bay: 5.4,
+                    steel: 0x6d9db4,
+                    deck: 0x6f6b66,
+                    purlin: 5.,
+                    hang: 4.9,
+                    posts: Posts::Middle,
+                    wall: Some(Wall {
+                        panel: 0xd6ccb0,
+                        frame: 0x5f8ea3,
+                        sill: 2.02,
+                        head: 2.98,
+                        every: 1.,
+                        low: None,
+                        masonry: None,
+                        studs: 2.,
+                    }),
+                    ..PLAIN
+                }
+            }
+        }
+        // Gojan. Curved mint legs carry one arch from wall to wall. The decking
+        // gives way to translucent sheet where the arch comes down beside the wall.
+        ("K4", "451") => {
+            const {
+                &Shed {
+                    ridge: 9.,
+                    slopes: &[
+                        (1.15, 8.82, Skin::Glass),
+                        (4.1, 7.9, Skin::Deck),
+                        (-2.5, 6.75, Skin::Deck),
+                        (-1.15, 5.5, Skin::Deck),
+                        (-0.42, 4.1, Skin::Milk),
+                        (-0., 2.3, Skin::Milk),
+                    ],
+                    bay: 4.4,
+                    steel: 0x7fb8aa,
+                    deck: 0x6f6a62,
+                    purlin: 4.,
+                    hang: 4.9,
+                    posts: Posts::Wall,
+                    ..PLAIN
+                }
+            }
+        }
+        // Jungang. A gable drops to the column rows. Beyond them the roof rises
+        // again and curves down to the walls in translucent sheet.
+        ("K4", "450") => {
+            const {
+                &Shed {
+                    ridge: 8.85,
+                    slopes: &[
+                        (1.5, 8.35, Skin::Glass),
+                        (-3.05, 6.3, Skin::Deck),
+                        (-1.95, 6.74, Skin::Deck),
+                        (-0.95, 6.66, Skin::Milk),
+                        (-0.3, 6.1, Skin::Milk),
+                        (-0., 5.2, Skin::Milk),
+                    ],
+                    bay: 4.6,
+                    steel: 0x44795f,
+                    deck: 0x5d605d,
+                    purlin: 4.,
+                    hang: 4.9,
+                    posts: Posts::Middle,
+                    wall: Some(Wall {
+                        panel: 0xc9b98d,
+                        frame: 0x3f7259,
+                        sill: 2.02,
+                        head: 2.96,
+                        every: 1.,
+                        low: None,
+                        masonry: None,
+                        studs: 3.,
+                    }),
+                    ..PLAIN
+                }
+            }
+        }
+        // Choji. Mint rafters and dark decking on a banded column row near the
+        // wall. Beige sheeting surrounds the windows above cream tiles.
+        ("K4", "452") => {
+            const {
+                &Shed {
+                    ridge: 8.65,
+                    slopes: &[(1.45, 8.12, Skin::Glass), (-0., 5.24, Skin::Deck)],
+                    bay: 5.6,
+                    steel: 0x3f9484,
+                    deck: 0x5c5a58,
+                    purlin: 4.,
+                    hang: 4.86,
+                    posts: Posts::Wall,
+                    wall: Some(Wall {
+                        panel: 0xb8a793,
+                        frame: 0x3f9484,
+                        sill: 2.16,
+                        head: 3.72,
+                        every: 2.,
+                        low: Some(0xd8d0c0),
+                        masonry: Some(Finish::Square),
+                        studs: 2.,
+                    }),
+                    ..PLAIN
+                }
+            }
+        }
+        // Jeongwang. Close red ribs carry a glazed barrel over the tracks. Red
+        // decking falls from it to the outer walls.
+        ("K4", "455") => {
+            const {
+                &Shed {
+                    ridge: 8.95,
+                    slopes: &[(1.6, 8.65, Skin::Glass), (2.9, 7.75, Skin::Glass), (3.75, 6.35, Skin::Glass), (-0., 5.1, Skin::Deck)],
+                    bay: 2.6,
+                    steel: 0xa8485a,
+                    deck: 0x974455,
+                    purlin: 4.,
+                    hang: 4.86,
+                    posts: Posts::Middle,
+                    clear: true,
+                    ..PLAIN
+                }
+            }
+        }
+        _ => return None,
+    })
+}
+
+type Point = (f64, f64, Skin);
+fn section(shed: &Shed, r: f64) -> Vec<Point> {
+    let slopes = shed.slopes.iter().map(|&(u, y, skin)| (if u > 0. { u } else { r + u }, y, skin));
+    std::iter::once((0., shed.ridge, shed.slopes[0].2)).chain(slopes).collect()
+}
+/// Underside of the decking at a distance u from the centre line.
+pub fn shed_height(shed: &Shed, r: f64, u: f64) -> f64 {
+    height(&section(shed, r), u)
+}
+fn height(p: &[Point], u: f64) -> f64 {
+    let i = p.iter().position(|q| q.0 >= u - 1e-9).unwrap_or(0).max(1);
+    let (a, y, _) = p[i - 1];
+    let (z, h, _) = p[i];
+    y + (h - y) * js::min(1., js::max(0., (u - a) / (z - a)))
+}
+
+/// Horizontal beam of the overhead line, kept inside the roof.
+pub fn shed_inset(shed: &Shed, r: f64, y: f64) -> f64 {
+    let mut u = r;
+    let p = section(shed, r);
+    while u > 0.5 && height(&p, u) < y + 0.36 {
+        u -= 0.1;
+    }
+    r - u
+}
+
+/// The brown ground light of the open scene reddens everything seen from
+/// below. Shift the decking the other way, so greys stay grey.
+fn from_below(c: Color) -> Color {
+    Color { r: c.r * 0.8, g: c.g * 1.03, b: c.b * 1.26 }
+}
+// Survey colours are read from the shaded underside in daylight pictures.
+// Raise them to a paint colour. The scene shades the underside again.
+fn paint(color: u32, k: f64) -> Color {
+    let mut c = tint(color, k);
+    let peak = js::max_of([c.r, c.g, c.b]);
+    if peak > 0.86 { *c.multiply_scalar(0.86 / peak) } else { c }
+}
+const UNDERSIDE: f64 = 2.6;
+const FRAME: f64 = 1.5;
+/// Daylight passes through the sheet. A plain white would turn grey on the
+/// shaded inner face.
+fn sheet(color: u32) -> Color {
+    tint(color, 2.1)
+}
+const SKYLIGHT: Mat = mat("dangsan-skylight");
+const COVER: f64 = 0.035;
+#[allow(clippy::too_many_arguments)]
+pub fn build_line_shed(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f64, a: f64, z: f64, f: f64, ceilings: [Option<u32>; 2]) {
+    let c = (lo + hi) / 2.;
+    let r = (hi - lo) / 2.;
+    let points = section(shed, r);
+    let roof = |u: f64| height(&points, u);
+    let n = js::ceil((z - a) / shed.bay);
+    let pitch = (z - a) / n;
+    let steel = paint(shed.steel, FRAME);
+    for k in [-1., 1.] {
+        let x = |u: f64| c + k * u;
+        let deck = from_below(paint(ceilings[if k < 0. { 0 } else { 1 }].unwrap_or(shed.deck), UNDERSIDE));
+        for pair in points.windows(2) {
+            let [(u, y, _), (v, h, skin)] = [pair[0], pair[1]];
+            let length = js::hypot(&[v - u, h - y]);
+            let at = |t: f64| u + (v - u) * t;
+            let up = |t: f64| y + (h - y) * t;
+            if skin == Skin::Open {
+                // Upstand on the free edge of the roof.
+                b.sweep(Mat::BASE, a, z, &[P(x(v), h - 0.17), P(x(v), h + 0.36), P(x(v + 0.09), h + 0.36)], 0xdadeda, 1., 3.2);
+            } else if skin == Skin::Glass || skin == Skin::Milk {
+                let clear = skin == Skin::Glass && shed.clear;
+                b.sweep(
+                    if clear { Mat::GLASS } else { SKYLIGHT },
+                    a,
+                    z,
+                    &[P(x(u), y), P(x(v), h)],
+                    if clear { Color::of(0xeef4f3) } else { sheet(if skin == Skin::Milk { 0xf2f3e6 } else { 0xf2f5f3 }) },
+                    1.,
+                    3.2,
+                );
+                b.sweep(
+                    Mat::PAINT,
+                    a,
+                    z,
+                    &[P(x(v - 0.05), h + 0.05), P(x(v - 0.05), h - 0.15), P(x(v + 0.05), h - 0.15), P(x(v + 0.05), h + 0.05)],
+                    steel,
+                    1.,
+                    3.2,
+                );
+            } else {
+                let lay = |from: f64, to: f64| {
+                    b.sweep(Mat::BASE, from, to, &[P(x(u), y), P(x(v), h)], 0x7b8280, 1., 3.2);
+                    b.sweep(Mat::BASE, from, to, &[P(x(u), y - COVER), P(x(v), h - COVER)], deck, 1., 3.2);
+                };
+                if skin == Skin::Amber {
+                    for i in js::range(0., n) {
+                        // Two aged sheets to a bay, with decking between them.
+                        let d = a + i * pitch;
+                        for [from, to] in [[0., 0.14], [0.44, 0.56], [0.86, 1.]] {
+                            lay(d + from * pitch, d + to * pitch);
+                        }
+                        for [from, to] in [[0.14, 0.44], [0.56, 0.86]] {
+                            b.sweep(SKYLIGHT, d + from * pitch, d + to * pitch, &[P(x(u), y), P(x(v), h)], sheet(0xe2ae74), 1., 3.2);
+                        }
+                    }
+                } else {
+                    lay(a, z);
+                }
+                let rows = if shed.purlin == 0. { 0. } else { js::max(1., js::round(shed.purlin * length / r)) };
+                for i in js::range_to(1., rows) {
+                    let t = (i - 0.5) / rows;
+                    let q = x(at(t));
+                    let w = up(t) - COVER;
+                    b.sweep(
+                        Mat::PAINT,
+                        a,
+                        z,
+                        &[P(q - 0.034, w), P(q - 0.034, w - 0.09), P(q + 0.034, w - 0.09), P(q + 0.034, w)],
+                        steel,
+                        1.,
+                        3.2,
+                    );
+                }
+            }
+            if skin == Skin::Open || shed.lattice && skin == Skin::Deck {
+                continue;
+            }
+            let solid = skin == Skin::Deck || skin == Skin::Amber;
+            for i in js::range_to(0., n) {
+                let d = a + i * pitch;
+                b.rod(
+                    Mat::PAINT,
+                    b.coord(d, x(u), y - 0.16),
+                    b.coord(d, x(v), h - 0.16),
+                    if solid { 0.13 } else { 0.09 },
+                    steel,
+                    if solid { 0.2 } else { 0.1 },
+                );
+            }
+        }
+        if shed.lattice {
+            for pair in points.windows(2).take_while(|pair| pair[1].2 == Skin::Glass) {
+                let [(u, y, _), (v, h, _)] = [pair[0], pair[1]];
+                for i in js::range(0., n) {
+                    let d = a + i * pitch;
+                    for [p, q] in [[d, d + pitch], [d + pitch, d]] {
+                        b.rod(Mat::PAINT, b.coord(p, x(u), y - 0.09), b.coord(q, x(v), h - 0.09), 0.04, steel, 0.04);
+                    }
+                }
+            }
+        }
+        if let Some(boards) = shed.boards {
+            let (u, y, _) = points[points.len() - 2];
+            for q in js::upto(u + boards, r - 0.1, boards) {
+                b.sweep(Mat::BASE, a, z, &[P(x(q), y - COVER - 0.012), P(x(q + 0.022), y - COVER - 0.012)], 0x6e6a61, 1., 3.2);
+            }
+        }
+        let eave = points[points.len() - 1].1;
+        b.sweep(
+            Mat::PAINT,
+            a,
+            z,
+            &[P(x(r), eave - 0.18), P(x(r), eave + 0.14), P(x(r + 0.2), eave + 0.14), P(x(r + 0.2), eave - 0.02)],
+            0x8d9494,
+            1.,
+            3.2,
+        );
+        if shed.ties {
+            let (u, y, _) = points[1];
+            for i in js::range_to(0., n) {
+                let d = a + i * pitch;
+                b.rod(Mat::PAINT, b.coord(d, x(0.), shed.ridge), b.coord(d, x(u), y - 0.05), 0.12, steel, 0.19);
+            }
+        }
+        if let Some(depth) = shed.truss {
+            // Lattice from the wall to the ridge light, then a level lower chord.
+            let start = points[1].0;
+            let end = points[points.len() - 2].0;
+            let m = 5.;
+            let under = |u: f64| roof(u) - 0.2;
+            let at = |j: f64| start + (end - start) * j / m;
+            for i in js::range_to(0., n) {
+                let d = a + i * pitch;
+                for j in js::range(0., m) {
+                    let u = at(j);
+                    let v = at(j + 1.);
+                    b.rod(
+                        Mat::PAINT,
+                        b.coord(d, x(u), under(u) - depth),
+                        b.coord(d, x(v), under(v) - (if j == m - 1. { 0. } else { depth })),
+                        0.066,
+                        steel,
+                        0.066,
+                    );
+                    b.rod(
+                        Mat::PAINT,
+                        b.coord(d, x(u), under(u) - (if j % 2. != 0. { 0. } else { depth })),
+                        b.coord(d, x(v), under(v) - (if j % 2. != 0. { depth } else { 0. })),
+                        0.044,
+                        steel,
+                        0.044,
+                    );
+                }
+                let y = under(start) - depth;
+                b.rod(Mat::PAINT, b.coord(d, x(0.), y), b.coord(d, x(start), y), 0.066, steel, 0.066);
+                b.rod(Mat::PAINT, b.coord(d, x(0.), shed.ridge - 0.2), b.coord(d, x(start), y), 0.044, steel, 0.044);
+            }
+        }
+        if let Some((w, color)) = shed.pier {
+            for i in js::range_to(0., n) {
+                b.box_(Mat::PAINT, a + i * pitch, x(r - 0.12), (f + eave - 0.2) / 2., 0.24, eave - 0.2 - f, w, color);
+            }
+            if shed.pier_tiles {
+                // Tiles only show on the broad face towards the platform.
+                let tile = Finish::Square.pitch();
+                let uv_origin = js::round((a + z) / 2. / tile) * tile;
+                for i in js::range_to(0., n) {
+                    let (d, q) = (a + i * pitch, x(r - 0.244));
+                    let face = [P(q, f), P(q, eave - 0.2)];
+                    b.sweep_with(Finish::Square.material(), d - w / 2., d + w / 2., &face, color, tile, 3.2, Sweep { uv_origin, ..Sweep::default() });
+                }
+            }
+        }
+        if let Some(cove) = shed.cove {
+            b.sweep(
+                Mat::BASE,
+                a,
+                z,
+                &[P(x(r - 0.1), 4.12), P(x(r - 0.22), 4.62), P(x(r - 0.62), 5.02), P(x(r - 1.3), 5.22)],
+                cove,
+                1.,
+                3.2,
+            );
+        }
+        if let Some(band) = shed.band {
+            b.sweep(Mat::PAINT, a, z, &[P(x(r - 0.14), 3.93), P(x(r - 0.14), 4.22)], band, 1., 3.2);
+        }
+        if let Some(w) = &shed.wall {
+            wall(b, w, x, r, a, z, f, eave, n);
+        }
+        if let Some(end) = shed.end {
+            let inner = r - (aprons.first().map_or(5.3, |p| js::abs(p.right - p.left)));
+            for d in [a, z] {
+                let p = |u: f64, y: f64| b.coord(d, x(u), y);
+                b.quad(Mat::BASE, p(inner, f), p(r, f), p(r, eave), p(inner, roof(inner) - 0.04), end, 1.);
+                for u in js::upto(inner + 0.6, r, 0.6) {
+                    b.box_(Mat::STEEL, d, x(u), (f + roof(u)) / 2., 0.022, roof(u) - f - 0.1, 0.05, 0x9a9c95);
+                }
+            }
+        }
+    }
+    if shed.slopes[0].2 == Skin::Glass {
+        b.sweep(
+            Mat::PAINT,
+            a,
+            z,
+            &[P(c - 0.07, shed.ridge + 0.03), P(c - 0.07, shed.ridge - 0.2), P(c + 0.07, shed.ridge - 0.2), P(c + 0.07, shed.ridge + 0.03)],
+            steel,
+            1.,
+            3.2,
+        );
+    }
+    for &Apron { left, right, .. } in aprons {
+        let width = right - left;
+        let mid = (left + right) / 2.;
+        let side = if mid < c { -1. } else { 1. };
+        // Rods from the roof to the two lamp channels.
+        for i in js::range(0., n) {
+            for k in [-1., 1.] {
+                let q = mid + k * (width / 2. - 1.08);
+                let top = roof(js::abs(q - c));
+                if shed.grid.is_none() {
+                    b.box_(Mat::STEEL, a + (i + 0.5) * pitch, q, (top + shed.hang) / 2., 0.028, top - shed.hang, 0.028, 0x6c7173);
+                }
+            }
+        }
+        let Some(grid) = shed.grid else { continue };
+        let inner = if side < 0. { right - 0.62 } else { left + 0.62 };
+        let outer = if side < 0. { left } else { right };
+        let w = js::abs(outer - inner);
+        let q = (inner + outer) / 2.;
+        let m = js::ceil((z - a) / 1.15);
+        for i in js::range_to(0., m) {
+            b.box_(Mat::PAINT, a + (z - a) * i / m, q, shed.hang + 0.13, w, 0.2, 0.075, grid);
+        }
+        for t in [0.25, 0.75] {
+            b.sweep(
+                Mat::PAINT,
+                a,
+                z,
+                &[
+                    P(outer + (inner - outer) * t - 0.05, shed.hang + 0.25),
+                    P(outer + (inner - outer) * t - 0.05, shed.hang + 0.33),
+                    P(outer + (inner - outer) * t + 0.05, shed.hang + 0.33),
+                ],
+                grid,
+                1.,
+                3.2,
+            );
+        }
+        b.sweep(
+            Mat::PAINT,
+            a,
+            z,
+            &[P(inner, shed.hang), P(inner, shed.hang + 0.34), P(inner + side * 0.1, shed.hang + 0.34), P(inner + side * 0.1, shed.hang)],
+            shed.band.unwrap_or(shed.steel),
+            1.,
+            3.2,
+        );
+        for i in js::range_to(0., n) {
+            let top = roof(js::abs(inner - c)) - 0.1;
+            b.box_(Mat::PAINT, a + i * pitch, inner, (top + shed.hang + 0.3) / 2., 0.12, top - shed.hang - 0.3, 0.12, steel);
+        }
+    }
+}
+
+fn wall(b: &Batch, w: &Wall, x: impl Fn(f64) -> f64, r: f64, a: f64, z: f64, f: f64, eave: f64, n: f64) {
+    // The skin stands proud of the platform slab behind it.
+    let face = x(r - 0.12);
+    let out = x(r + 0.045);
+    b.sweep(
+        w.masonry.map_or(Mat::BASE, Finish::material),
+        a,
+        z,
+        &[P(out, -1.42), P(out, w.sill), P(face, w.sill), P(face, f)],
+        w.low.unwrap_or(w.panel),
+        w.masonry.map_or(1., Finish::pitch),
+        3.2,
+    );
+    b.sweep(Mat::BASE, a, z, &[P(face, w.head), P(out, w.head), P(out, eave), P(face, eave), P(face, w.head)], w.panel, 1., 3.2);
+    b.sweep(Mat::GLASS, a, z, &[P(out, w.sill), P(out, w.head)], 0xb8d0dc, 1., 3.2);
+    for y in [w.sill, w.head] {
+        b.sweep(
+            Mat::PAINT,
+            a,
+            z,
+            &[P(face + (face - out) * 0.08, y - 0.045), P(face + (face - out) * 0.08, y + 0.045), P(out, y + 0.045)],
+            w.frame,
+            1.,
+            3.2,
+        );
+    }
+    let pitch = (z - a) / n;
+    for i in js::range(0., n) {
+        let d = a + (i + 0.5) * pitch;
+        if i % w.every != js::floor(w.every / 2.) {
+            b.box_(Mat::BASE, d, (face + out) / 2., (w.sill + w.head) / 2., 0.14, w.head - w.sill - 0.09, pitch, w.panel);
+            continue;
+        }
+        b.box_(Mat::PAINT, d, (face + out) / 2., w.sill + (w.head - w.sill) * 0.42, 0.1, 0.055, pitch, w.frame);
+        for j in (-1..=1).map(f64::from) {
+            b.box_(Mat::PAINT, d + j * pitch / 3.4, (face + out) / 2., (w.sill + w.head) / 2., 0.1, w.head - w.sill, 0.06, w.frame);
+        }
+    }
+    if w.studs != 0. {
+        for i in js::range_to(0., n * w.studs) {
+            let d = a + i * pitch / w.studs;
+            b.box_(Mat::PAINT, d, face + (face - out) * 0.2, (w.head + eave) / 2., 0.09, eave - w.head, 0.07, w.frame);
+        }
+    }
+    // Panel joints above and below the windows.
+    for y in [(w.head + eave) / 2., (f + w.sill) / 2.] {
+        b.sweep(Mat::STEEL, a, z, &[P(face + (face - out) * 0.03, y), P(face + (face - out) * 0.03, y + 0.018)], 0x9b9f9d, 1., 3.2);
+    }
+}
+
+// Jichuk. Two slopes rise outwards from a valley over one row of columns.
+// Tapered rafters, exposed purlins and the orange name strip below the
+// valley follow the platform photographs. Spacings are estimated.
+pub fn butterfly(c: &Course, st: &Platform) -> bool {
+    c.line.code == "K3" && st.stop.code == "319"
+}
+pub const VALLEY: f64 = 5.02;
+const RISE: f64 = 0.92;
+pub fn butterfly_roof(b: &Batch, a: f64, z: f64, center: f64, span: f64, ceiling: u32, steel: u32) {
+    let half = span / 2.;
+    let n = js::ceil((z - a) / 5.);
+    let pitch = (z - a) / n;
+    for k in [-1., 1.] {
+        let x = |u: f64| center + k * u;
+        let y = |u: f64| VALLEY + RISE * u / half;
+        b.sweep(Mat::BASE, a, z, &[P(x(0.), y(0.) + 0.12), P(x(half), y(half) + 0.12)], 0x737c7a, 1., 3.2);
+        b.sweep(Mat::BASE, a, z, &[P(x(0.), y(0.) + 0.08), P(x(half), y(half) + 0.08)], paint(ceiling, UNDERSIDE), 1., 3.2);
+        b.sweep(
+            Mat::PAINT,
+            a,
+            z,
+            &[P(x(half), y(half) - 0.17), P(x(half), y(half) + 0.19), P(x(half - 0.08), y(half) + 0.19)],
+            0xc9c3b4,
+            1.,
+            3.2,
+        );
+        for j in (0..4).map(f64::from) {
+            let u = half * (j + 0.75) / 4.1;
+            let q = x(u);
+            let h = y(u) + 0.08;
+            b.sweep(Mat::PAINT, a, z, &[P(q - 0.04, h), P(q - 0.04, h - 0.12), P(q + 0.04, h - 0.12), P(q + 0.04, h)], steel, 1., 3.2);
+        }
+        for i in js::range_to(0., n) {
+            let d = a + i * pitch;
+            // Deep at the column, shallow at the tip.
+            b.rod(Mat::PAINT, b.coord(d, x(0.1), y(0.1) - 0.2), b.coord(d, x(half * 0.52), y(half * 0.52) - 0.11), 0.17, steel, 0.17);
+            b.rod(
+                Mat::PAINT,
+                b.coord(d, x(half * 0.5), y(half * 0.5) - 0.09),
+                b.coord(d, x(half - 0.05), y(half) - 0.05),
+                0.1,
+                steel,
+                0.16,
+            );
+        }
+    }
+    b.sweep(
+        Mat::PAINT,
+        a,
+        z,
+        &[P(center - 0.13, VALLEY + 0.1), P(center - 0.13, VALLEY - 0.3), P(center + 0.13, VALLEY - 0.3), P(center + 0.13, VALLEY + 0.1)],
+        steel,
+        1.,
+        3.2,
+    );
+    b.sweep(
+        Mat::PAINT,
+        a,
+        z,
+        &[P(center - 0.07, 3.92), P(center - 0.07, 4.26), P(center + 0.07, 4.26), P(center + 0.07, 3.92), P(center - 0.07, 3.92)],
+        0xd98a35,
+        1.,
+        3.2,
+    );
+    for i in js::range(0., n) {
+        b.box_(Mat::STEEL, a + (i + 0.5) * pitch, center, (4.26 + VALLEY - 0.3) / 2., 0.04, VALLEY - 0.3 - 4.26, 0.04, 0x6f7474);
+    }
+}
+
+// Banwol. A translucent barrel vault runs along the middle of each
+// platform between two flat eaves.
+pub fn vaulted(c: &Course, st: &Platform) -> bool {
+    c.line.code == "K4" && st.stop.code == "447"
+}
+pub fn vault_roof(b: &Batch, a: f64, z: f64, center: f64, span: f64, y: f64, steel: u32, fascia: u32) {
+    let half = span / 2.;
+    let w = half * 0.5;
+    let m = 8.;
+    let n = js::ceil((z - a) / 3.65);
+    let pitch = (z - a) / n;
+    let point = |j: f64| {
+        let t = PI * j / m;
+        P(center - w * js::cos(t), y + 0.2 + 1.16 * js::sin(t))
+    };
+    for j in js::range(0., m) {
+        let p = point(j);
+        let q = point(j + 1.);
+        b.sweep(SKYLIGHT, a, z, &[p, q], sheet(0xf0f2dc), 1., 3.2);
+        if j != 0. {
+            b.sweep(
+                Mat::PAINT,
+                a,
+                z,
+                &[P(p[0] - 0.024, p[1]), P(p[0] - 0.024, p[1] - 0.07), P(p[0] + 0.024, p[1] - 0.07), P(p[0] + 0.024, p[1])],
+                steel,
+                1.,
+                3.2,
+            );
+        }
+        for i in js::range_to(0., n) {
+            let d = a + i * pitch;
+            b.rod(Mat::PAINT, b.coord(d, p[0], p[1] - 0.05), b.coord(d, q[0], q[1] - 0.05), 0.05, steel, 0.08);
+        }
+    }
+    for k in [-1., 1.] {
+        let x = |u: f64| center + k * u;
+        b.sweep(Mat::BASE, a, z, &[P(x(w), y + 0.24), P(x(half), y + 0.34)], 0x5f7f94, 1., 3.2);
+        b.sweep(Mat::BASE, a, z, &[P(x(w), y + 0.2), P(x(half), y + 0.3)], 0x8b9290, 1., 3.2);
+        b.sweep(Mat::PAINT, a, z, &[P(x(half), y + 0.02), P(x(half), y + 0.44), P(x(half - 0.08), y + 0.44)], fascia, 1., 3.2);
+        b.sweep(
+            Mat::PAINT,
+            a,
+            z,
+            &[P(x(w - 0.07), y - 0.14), P(x(w - 0.07), y + 0.26), P(x(w + 0.07), y + 0.26), P(x(w + 0.07), y - 0.14)],
+            steel,
+            1.,
+            3.2,
+        );
+        for i in js::range_to(0., n) {
+            b.rod(Mat::PAINT, b.coord(a + i * pitch, x(w), y + 0.08), b.coord(a + i * pitch, x(half - 0.06), y + 0.2), 0.07, steel, 0.1);
+        }
+    }
+}
+
+// Singil Oncheon and Oido. A shallow blue arch on slender ribs stands on
+// one column row of each platform. The eaves stay level.
+pub fn arched(c: &Course, st: &Platform) -> bool {
+    matches!(station_key(&c.line.code, &st.stop.code), ("K4", "454" | "456"))
+}
+pub fn arch_roof(b: &Batch, a: f64, z: f64, center: f64, span: f64, y: f64, ceiling: u32, steel: u32, fascia: u32) {
+    let half = span / 2.;
+    let m = 8.;
+    let n = js::ceil((z - a) / 3.7);
+    let pitch = (z - a) / n;
+    let point = |j: f64, drop: f64| P(center - half + span * j / m, y + 0.12 + 1.02 * js::sin(PI * j / m) - drop);
+    let line = |drop: f64| js::range_to(0., m).map(|j| point(j, drop)).collect::<Vec<_>>();
+    b.sweep(Mat::BASE, a, z, &line(-0.05), 0x3f6d9d, 1., 3.2);
+    b.sweep(Mat::BASE, a, z, &line(0.), paint(ceiling, UNDERSIDE), 1., 3.2);
+    for j in js::range(1., m) {
+        let [x, h, _] = point(j, 0.);
+        b.sweep(Mat::PAINT, a, z, &[P(x - 0.03, h), P(x - 0.03, h - 0.09), P(x + 0.03, h - 0.09), P(x + 0.03, h)], steel, 1., 3.2);
+    }
+    for i in js::range_to(0., n) {
+        for j in js::range(0., m) {
+            let [p, q] = [point(j, 0.14), point(j + 1., 0.14)].map(|[x, y, _]| b.coord(a + i * pitch, x, y));
+            b.rod(Mat::PAINT, p, q, 0.1, steel, 0.13);
+        }
+    }
+    for k in [-1., 1.] {
+        let x = center + k * half;
+        b.sweep(Mat::PAINT, a, z, &[P(x, y - 0.08), P(x, y + 0.24), P(x - k * 0.08, y + 0.24)], fascia, 1., 3.2);
+        b.sweep(
+            Mat::PAINT,
+            a,
+            z,
+            &[P(x - k * 0.2, y + 0.1), P(x - k * 0.2, y - 0.07), P(x - k * 0.31, y - 0.07), P(x - k * 0.31, y + 0.1)],
+            steel,
+            1.,
+            3.2,
+        );
+    }
+}
+
+/// Curved arms from a column to the arch above.
+pub fn arch_arms(b: &Batch, d: f64, center: f64, span: f64, y: f64, steel: u32) {
+    let reach = span * 0.36;
+    for k in [-1., 1.] {
+        let mut p = b.coord(d, center, y - 1.12);
+        for [u, h] in [[0.2, -0.62], [0.5, -0.18], [1., 0.52]] {
+            let q = b.coord(d, center + k * reach * u, y + h);
+            b.rod(Mat::PAINT, p, q, 0.11, steel, 0.15);
+            p = q;
+        }
+    }
+}
+
+// Hanyang University at Ansan and Ansan. Lattice frames carry two shallow
+// slopes with a strip of yellowed roof light along the column row.
+pub fn latticed(c: &Course, st: &Platform) -> bool {
+    matches!(station_key(&c.line.code, &st.stop.code), ("K4", "449" | "453"))
+}
+pub fn lattice_roof(b: &Batch, a: f64, z: f64, center: f64, span: f64, y: f64, ceiling: u32, steel: u32, fascia: u32) {
+    let half = span / 2.;
+    let n = js::ceil((z - a) / 6.4);
+    let pitch = (z - a) / n;
+    let m = 5.;
+    let light = 0.46;
+    let at = |u: f64| y + 0.96 - 0.52 * u / half;
+    for k in [-1., 1.] {
+        let x = |u: f64| center + k * u;
+        b.sweep(Mat::BASE, a, z, &[P(x(light), at(light) + 0.05), P(x(half), at(half) + 0.05)], 0x7b8280, 1., 3.2);
+        b.sweep(Mat::BASE, a, z, &[P(x(light), at(light)), P(x(half), at(half))], paint(ceiling, UNDERSIDE), 1., 3.2);
+        b.sweep(SKYLIGHT, a, z, &[P(x(0.), at(0.) + 0.12), P(x(light), at(light) + 0.06)], sheet(0xe9d38f), 1., 3.2);
+        b.sweep(Mat::PAINT, a, z, &[P(x(half), y + 0.12), P(x(half), y + 0.56), P(x(half - 0.09), y + 0.56)], fascia, 1., 3.2);
+        for j in (1..=3).map(f64::from) {
+            let u = light + (half - light) * (j - 0.4) / 3.;
+            let h = at(u);
+            b.sweep(
+                Mat::PAINT,
+                a,
+                z,
+                &[P(x(u - 0.035), h), P(x(u - 0.035), h - 0.09), P(x(u + 0.035), h - 0.09), P(x(u + 0.035), h)],
+                steel,
+                1.,
+                3.2,
+            );
+        }
+        // One longitudinal lattice stands half way to the eave.
+        let q = x(half * 0.5);
+        let top = at(half * 0.5) - 0.1;
+        let foot = y + 0.1;
+        b.sweep(
+            Mat::PAINT,
+            a,
+            z,
+            &[P(q - 0.03, foot), P(q - 0.03, foot + 0.06), P(q + 0.03, foot + 0.06), P(q + 0.03, foot)],
+            steel,
+            1.,
+            3.2,
+        );
+        for i in js::range(0., n) {
+            let d = a + i * pitch;
+            for j in (0..4).map(f64::from) {
+                b.rod(
+                    Mat::PAINT,
+                    b.coord(d + pitch * j / 4., q, if j % 2. != 0. { top } else { foot }),
+                    b.coord(d + pitch * (j + 1.) / 4., q, if j % 2. != 0. { foot } else { top }),
+                    0.028,
+                    steel,
+                    0.028,
+                );
+            }
+        }
+        for i in js::range_to(0., n) {
+            let d = a + i * pitch;
+            b.rod(Mat::PAINT, b.coord(d, x(0.), y + 0.04), b.coord(d, x(half - 0.1), y + 0.32), 0.042, steel, 0.055);
+            b.rod(Mat::PAINT, b.coord(d, x(0.), at(0.) - 0.1), b.coord(d, x(half - 0.1), at(half) - 0.06), 0.042, steel, 0.055);
+            for j in js::range(0., m) {
+                let u = (half - 0.1) * j / m;
+                let v = (half - 0.1) * (j + 1.) / m;
+                let low = |q: f64| y + 0.04 + 0.28 * q / (half - 0.1);
+                let high = |q: f64| at(q) - 0.08;
+                b.rod(
+                    Mat::PAINT,
+                    b.coord(d, x(u), if j % 2. != 0. { low(u) } else { high(u) }),
+                    b.coord(d, x(v), if j % 2. != 0. { high(v) } else { low(v) }),
+                    0.028,
+                    steel,
+                    0.028,
+                );
+            }
+        }
+    }
+}

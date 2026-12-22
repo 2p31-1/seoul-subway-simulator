@@ -49,7 +49,8 @@ export function subwayEntrances(b:Batch,land:Land,tile:string){
     const canopy=roof!=='open',attached=roof==='wall',arch=roof==='arch'
     const form=exitForm(e),site={point,box,ground:(u:number,v:number)=>ground(u,v)-y,frame,tint}
     const skirt=y-low+.25
-    box('granite',0,-skirt/2,0,w,skirt,l,0x999991)
+    // Exits stand on pale granite. The scanned granite map is dark brown.
+    box('base',0,-skirt/2,0,w,skirt,l,0x999991)
     // Local pavement extends to the free space between neighbouring map footprints.
     const [left,right,ahead,rear]=e.apron
     const pavement=(u:number,v:number)=>point(u,ground(u,v)-y+.05,v)
@@ -78,13 +79,13 @@ export function subwayEntrances(b:Batch,land:Land,tile:string){
         box('granite',0,.099-i*.012,v,w-.49,.061,.304,0x787875-0x101010*i)
         box('steel',0,.135-i*.012,v-.13,w-.58,.012,.033,0xb3b3af-0x151515*i)
       }
-      box('granite',0,.485,back-.108,w-.25,.97,.2,0xbdbbb3)
+      box('base',0,.485,back-.108,w-.25,.97,.2,0xbdbbb3)
     }
     for(const sign of [-1,1]){
       const u=sign*edge
-      box('granite',u,.155,0,.22,.31,l,0x938f8b)
+      box('base',u,.155,0,.22,.31,l,0x938f8b)
       const glass=wall==='glass'
-      box(glass?'glass':wall,u,.657,0,glass?.048:.181,.71,l-.13,glass?0xc5dcdf:0xbebdb6)
+      box(glass?'glass':wall==='granite'?'base':wall,u,.657,0,glass?.048:.181,.71,l-.13,glass?0xc5dcdf:0xbebdb6)
       box('steel',u,1.034,0,.195,.076,l,frame)
       b.rod('steel',point(u-sign*.14,.86,front),point(u-sign*.14,.86,back),.037,frame)
       const n=Math.ceil(l/1.97)

@@ -98,9 +98,29 @@ export const fields=/* glsl */`
   float scrub=1.-smoothstep(340.,660.,max(margin.x,margin.y));
   float cover=sin((terrainXZ.x-terrainXZ.y*.16)*.092)+sin(terrainXZ.y*.17)*.31;
   soil=mix(soil,vec3(.072,.098,.032),scrub*smoothstep(-.91,1.11,cover+patches*1.3));
+  // Blocks between Seoul's houses are asphalt lanes, concrete yards and
+  // block paving. Only cells whose surroundings, 72 m each way, are also
+  // built up are paved, so village plots and river banks keep their soil.
+  float built=1.-clamp(dot(classes,vec4(1.)),0.,1.);
+  vec2 reach=vec2(72./4128.,0.),here=(terrainUV*256.+1.)/258.;
+  vec4 around=texture2D(landUse,here+reach.xy)+texture2D(landUse,here-reach.xy)
+    +texture2D(landUse,here+reach.yx)+texture2D(landUse,here-reach.yx);
+  float urban=built*smoothstep(.62,.96,1.-.25*dot(around,vec4(1.)))*(1.-scrub);
+  vec2 plot=mat2(.97,.24,-.24,.97)*terrainXZ/vec2(23.,17.);
+  float plotPixel=max(fwidth(plot.x),fwidth(plot.y));
+  plot.x+=.37*floor(plot.y);
+  vec2 lot=floor(mod(plot,64.));
+  float tone=fract(sin(dot(lot,vec2(12.9898,78.233)))*43758.5453);
+  vec3 pave=mix(vec3(.100,.099,.095),vec3(.178,.171,.157),tone);
+  pave=mix(pave,vec3(.158,.121,.101),step(.86,tone));
+  vec2 kerb=abs(fract(plot+.5)-.5)*vec2(23.,17.);
+  pave*=1.-.24*(1.-smoothstep(.10,.26,min(kerb.x,kerb.y)));
+  pave=mix(pave,vec3(.137,.133,.123),smoothstep(.12,.7,plotPixel))
+    *clamp(1.+.30*grain+.34*patches,.72,1.24);
   soil=mix(soil,vec3(.125,.146,.056),meadow);
   soil=mix(soil,vec3(.035,.059,.019),classes.g);
   soil*=rough;
+  soil=mix(soil,pave,urban);
   soil=mix(soil,crop,crops);
   float ripples=sin(terrainXZ.x*.67+terrainXZ.y*4.+.48*patches)
     *(1.-smoothstep(.24,1.42,dot(fwidth(terrainXZ),vec2(.17,1.))));
@@ -112,8 +132,8 @@ export const fields=/* glsl */`
   // across a vacant lot. At grazing angles average the parcels instead.
   float visiblePlot=1.-smoothstep(7.,32.,max(footprint.x,footprint.y));
   float distant=smoothstep(400.,1090.,distanceM);
-  float built=1.-clamp(dot(classes,vec4(1.)),0.,1.);
   vec3 town=mix(vec3(.098,.096,.084),tint,.37)*clamp(.84+rough*.16,.8,1.18);
+  town=mix(town,mix(vec3(.137,.133,.123),tint,.25)*clamp(.84+rough*.16,.8,1.18),urban);
   vec3 farSoil=mix(soil,town,built);
   farSoil=mix(farSoil,vec3(.051,.072,.026),crops*(1.-visiblePlot));
   // A darker crown layer continues the tree line as the 3-D groves thin

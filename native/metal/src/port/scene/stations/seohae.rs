@@ -1,0 +1,264 @@
+//! `src/scene/stations/seohae.ts`.
+use super::incheon1::{board, climb};
+use super::incheon2::seat;
+use crate::course::{Course, Platform};
+use crate::js;
+use crate::material::Mat;
+use crate::scene::geometry::*;
+use crate::scene::open_station::Apron;
+use crate::scene::platform_details::platform_details;
+use crate::scene::signs::Signs;
+use crate::scene::station_survey::station_survey;
+
+// Seohae Line islands on the surface. Photographs are linked from
+// docs/seoul-elevated-platforms.md. All sizes are estimates.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Kind {
+    /// Daegok: thick cream columns in pairs under an arched middle bay.
+    Vault,
+    /// Neunggok: one row of grey columns, roof rising to either edge.
+    Wings,
+}
+pub fn seohae(c: &Course, st: &Platform) -> Option<Kind> {
+    if c.line.code != "Ki" || !st.outside {
+        return None;
+    }
+    match &*st.stop.code {
+        "S11" => Some(Kind::Vault),
+        "S12" => Some(Kind::Wings),
+        _ => None,
+    }
+}
+
+const PAIR: f64 = 1.85;
+#[allow(clippy::too_many_arguments)]
+pub fn seohae_station(b: &Batch, st: &Platform, kind: Kind, aprons: &[Apron], labels: &Signs, f: f64, a: f64, z: f64) {
+    let lo = aprons[0].left;
+    let hi = aprons[aprons.len() - 1].right;
+    b.sweep(Mat::CEMENT, a, z, &[P(lo, -1.36), P(lo, -0.42), P(hi, -0.42), P(hi, -1.36)], 0x767771, 2.2, 3.2);
+    for apron in aprons {
+        island(b, st, kind, apron, labels, f, a, z);
+    }
+    bridge(b, st, lo, hi, kind);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn island(b: &Batch, st: &Platform, kind: Kind, &Apron { left, right, .. }: &Apron, labels: &Signs, f: f64, a: f64, z: f64) {
+    let survey = station_survey("Ki", &st.stop.code);
+    let vault = kind == Kind::Vault;
+    let c = (left + right) / 2.;
+    let half = (right - left) / 2.;
+    let near = left <= st.edge + 0.05 && right >= -st.edge - 0.05;
+    let detail = platform_details("Ki", &st.stop.code, if near { b.course.dir } else { -b.course.dir });
+    let beam = detail.beam.or(survey.beam).unwrap_or(0x938777);
+    let ceiling = detail.ceiling.or(survey.ceiling).unwrap_or(0x736961);
+    let edge = half + 0.35;
+    let y = |u: f64| {
+        let u = js::abs(u);
+        if !vault {
+            4.62 + 0.98 * js::pow(u / edge, 0.8)
+        } else if u < PAIR {
+            4.72 + 0.86 * (1. - js::pow(u / PAIR, 2.))
+        } else {
+            4.72 + 0.62 * js::pow((u - PAIR) / (edge - PAIR), 0.7)
+        }
+    };
+    let line = |us: &[f64], lift: f64, shade: f64| us.iter().map(|&u| P3(c + u, y(u) + lift, shade)).collect::<Vec<_>>();
+    let bays = js::round((z - a) / if vault { 8.6 } else { 7.2 });
+    let pitch = (z - a) / bays;
+    let skin = |u: f64, v: f64, points: &[ProfilePoint], color: u32| b.sweep(Mat::BASE, u, v, points, color, 1., 5.);
+    let soffit = |u: f64, v: f64, us: &[f64]| b.sweep(Mat::BASE, u, v, &line(us, 0., 1.25), tint(ceiling, 3.4), 1., 5.);
+    if vault {
+        let far = (edge + PAIR) / 2.;
+        let us = [-edge, -far, -PAIR, -1.25, -0.6, 0., 0.6, 1.25, PAIR, far, edge];
+        skin(a, z, &line(&us, 0.2, 1.), 0x8f8d88);
+        soffit(a, z, &us);
+    } else {
+        let us = [-edge, -edge * 0.62, -edge * 0.3, -0.12, 0.12, edge * 0.3, edge * 0.62, edge];
+        let grey = 0x9aa1a3;
+        for i in js::range(0., bays) {
+            // Yellowed translucent sheets in the middle of each bay.
+            let d = a + i * pitch;
+            let m = d + pitch / 2.;
+            for [u, v] in [[d, m - 1.15], [m + 1.15, d + pitch]] {
+                skin(u, v, &line(&us, 0.12, 1.), grey);
+                soffit(u, v, &us);
+            }
+            for s in [-1., 1.] {
+                let pane = line(&[s * edge * 0.3, s * edge * 0.62, s * edge * 0.93], 0.06, 1.);
+                b.sweep(Mat::GLASS, m - 1.15, m + 1.15, &pane, 0xe9e2b4, 1., 5.);
+                skin(m - 1.15, m + 1.15, &line(&[s * edge * 0.93, s * edge], 0.1, 1.), grey);
+            }
+            skin(m - 1.15, m + 1.15, &line(&[-edge * 0.3, -0.12, 0.12, edge * 0.3], 0.1, 1.), grey);
+        }
+    }
+    for s in [-1., 1.] {
+        let fascia = [P(c + s * edge, y(edge) - 0.12), P(c + s * edge, y(edge) + 0.24), P(c + s * (edge - 0.08), y(edge) + 0.24)];
+        b.sweep(Mat::PAINT, a, z, &fascia, if vault { beam } else { 0xc3c8c9 }, 1., 6.);
+    }
+    let ribs = if vault { [-3.9, -2.9, -1.15, -0.4, 0.4, 1.15, 2.9, 3.9] } else { [-4., -3., -2., -1., 1., 2., 3., 4.] };
+    for u in ribs.into_iter().filter(|u| js::abs(*u) < half) {
+        b.sweep(
+            Mat::PAINT,
+            a,
+            z,
+            &[P(c + u - 0.04, y(u) - 0.01), P(c + u - 0.04, y(u) - 0.13), P(c + u + 0.04, y(u) - 0.13)],
+            beam,
+            1.,
+            7.,
+        );
+    }
+    // Twin lines of tubes above the platform edges.
+    for s in [-1., 1.] {
+        let x = c + s * (half - 1.15);
+        let h = y(half - 1.15) - 0.34;
+        b.sweep(
+            Mat::PAINT,
+            a + 0.6,
+            z - 0.6,
+            &[P(x - 0.1, h), P(x - 0.07, h + 0.09), P(x + 0.07, h + 0.09), P(x + 0.1, h)],
+            0xd9d9d4,
+            1.,
+            6.,
+        );
+        b.sweep(Mat::LAMP, a + 0.6, z - 0.6, &[P(x - 0.055, h - 0.035), P(x + 0.055, h - 0.035)], 0xf4f8ff, 1., 6.);
+    }
+    let stair = |d: f64| js::abs(d - st.d) < 10.2;
+    let outer = half + 0.2;
+    let girder = if vault { vec![0., 0.65, 1.3, PAIR, 3.2, outer] } else { vec![0., 1.2, 2.6, outer] };
+    for i in js::range(0., bays) {
+        let d = a + (i + 0.5) * pitch;
+        for s in [-1., 1.] {
+            for pair in girder.windows(2) {
+                let [from, to] = [pair[0], pair[1]].map(|u| b.coord(d, c + s * u, y(u) - 0.22));
+                b.rod(Mat::PAINT, from, to, 0.15, beam, 0.17);
+            }
+        }
+        // The arms leave the column in a curve below the girder.
+        for &q in if vault || stair(d) { &[-PAIR, PAIR][..] } else { &[0.][..] } {
+            let x = c + q;
+            let top = y(q) - 0.2;
+            if vault {
+                b.pole(Mat::BASE, d, x, f + 1.42, 0.36, 2.84, survey.post_color.unwrap_or(0xded6c9));
+                b.pole(Mat::BASE, d, x, f + 0.1, 0.375, 0.2, survey.base.unwrap_or(0x716a62));
+                b.pole(Mat::RUBBER, d, x, f + 1.46, 0.363, 0.016, 0x8d857a);
+                b.box_(Mat::PAINT, d, x, (f + 2.84 + top) / 2., 0.3, top - f - 2.84, 0.3, beam);
+            } else {
+                b.pole(Mat::BASE, d, x, (f + top) / 2., 0.27, top - f, survey.post_color.unwrap_or(0x9da8b0));
+                b.pole(Mat::BASE, d, x, f + 0.12, 0.29, 0.24, 0x7f878b);
+            }
+            let (reach, down) = if vault { (0.72, 0.62) } else { (1.25, 0.8) };
+            for k in [-1., 1.] {
+                let mut from = b.coord(d, x + k * 0.13, top - down);
+                for (u, h) in [(0.32, 0.42), (0.66, 0.16), (1., 0.02)] {
+                    let to = b.coord(d, x + k * reach * u, y(q + k * reach * u) - 0.24 - h * down);
+                    b.rod(Mat::PAINT, from, to, 0.12, beam, 0.14);
+                    from = to;
+                }
+            }
+            b.face(Mat::SHADOW, d, x, f + 0.036, 2.1, 2.4, 0., WHITE, -HALF);
+        }
+        if stair(d) || i == bays - 1. || stair(d + pitch) {
+            continue;
+        }
+        let m = d + pitch / 2.;
+        if i % 2. != 0. {
+            // Suspended name board, read from both edges of the island.
+            let h = f + 2.72;
+            b.box_(Mat::STEEL, m, c, h, 0.13, 0.76, 3.46, 0x2d4c78);
+            for k in [-1.2, 1.2] {
+                b.box_(Mat::STEEL, m + k, c, (h + y(0.)) / 2., 0.05, y(0.) - h, 0.05, 0x5a6064);
+            }
+            for j in [-1., 1.] {
+                b.face(labels.name_for(j == st.side), m, c + j * 0.075, h, 3.36, 0.7, j * HALF, WHITE, 0.);
+            }
+            continue;
+        }
+        seat(b, m, c, f);
+        let (key, w, h) = if i % 4. == 0. { (labels.led, 2.1, 0.6) } else { (labels.platform, 2.5, 0.484) };
+        let side = if c > 0. { 1. } else { -1. };
+        board(b, key, d + 1.1, c - side * (half - 2.05), f + 2.62, w, h, y(half - 2.05) - 0.2);
+    }
+    climb(b, st.d - 7.2, c, f, 1.);
+    b.box_(Mat::RUBBER, st.d - 7.9, c, f + 2.55, 2.3, 0.58, 0.16, 0x24262a);
+    b.face(labels.exit, st.d - 8., c, f + 2.55, 2.2, 0.5, 0., WHITE, 0.);
+    b.face(labels.exit, st.d - 7.8, c, f + 2.55, 2.2, 0.5, PI, WHITE, 0.);
+    for k in [-0.8, 0.8] {
+        b.box_(Mat::RUBBER, st.d - 7.9, c + k, (f + 2.8 + y(k)) / 2., 0.045, y(k) - f - 2.8, 0.045, 0x24262a);
+    }
+    glass_case(b, st, c, f, kind);
+    for end in [a, z] {
+        b.box_(Mat::CEMENT, end, c, (f - 0.51) / 2., 2. * half, f + 0.51, 0.16, 0x777875);
+        for h in [0.42, 0.78, 1.14] {
+            b.box_(Mat::STEEL, end, c, f + h, 2. * half, 0.045, 0.045, 0xb6babb);
+        }
+        let n = js::ceil(2. * half / 1.1);
+        for j in js::range_to(0., n) {
+            b.box_(Mat::STEEL, end, left + 0.05 + j * (2. * half - 0.1) / n, f + 0.58, 0.05, 1.16, 0.05, 0xb0b5b7);
+        }
+    }
+}
+
+/// Glazed cheeks along the rising stair; at Neunggok the panes at the head
+/// are teal.
+fn glass_case(b: &Batch, st: &Platform, c: f64, f: f64, kind: Kind) {
+    let base = st.d - 7.2;
+    let (head, frame) = if kind == Kind::Wings { (0x35b6a0, 0xc3c8c9) } else { (0x9fc8c6, 0xb9b3a7) };
+    let top = 6.3;
+    let h = |t: f64| js::min(top, f + 1.05 + (t - base) / 14.4 * (7.62 - f));
+    for s in [-1., 1.] {
+        let x = c + s * 1.24;
+        for i in js::range(0., 8.) {
+            let d = base + 1.8 * i;
+            let (u, v) = (h(d), h(d + 1.8));
+            b.box_(Mat::PAINT, d, x, (f + top) / 2., 0.07, top - f, 0.09, frame);
+            if u < top - 0.05 {
+                let color = if i > 4. { head } else { 0xb9d2d4 };
+                b.quad(Mat::GLASS, b.coord(d, x, u), b.coord(d + 1.8, x, v), b.coord(d + 1.8, x, top), b.coord(d, x, top), color, 1.);
+            }
+        }
+    }
+}
+
+fn bridge(b: &Batch, st: &Platform, lo: f64, hi: f64, kind: Kind) {
+    let (from, to) = (st.d + 3.4, st.d + 13.4);
+    let m = (from + to) / 2.;
+    let l = to - from;
+    let c = (lo + hi) / 2.;
+    let span = hi - lo + 2.4;
+    let floor = 7.55;
+    let wings = kind == Kind::Wings;
+    b.box_(Mat::CEMENT, m, c, floor - 0.42, span, 0.7, l, 0x9b9a94);
+    let (skin, pane) = if wings { (0xd4d7d5, 0x57a998) } else { (0xb8b5ad, 0x7f9ea6) };
+    let mullion = 0xe2e4e2;
+    for d in [from, to] {
+        b.box_(Mat::BASE, d, c, floor + 0.45, span, 1.05, 0.16, skin);
+        b.box_(Mat::GLASS, d, c, floor + 1.85, span, 1.75, 0.06, pane);
+        b.box_(Mat::BASE, d, c, floor + 2.9, span, 0.36, 0.18, skin);
+        let n = js::round(span / 2.1);
+        for j in js::range_to(0., n) {
+            b.box_(Mat::PAINT, d, c - span / 2. + j * span / n, floor + 1.85, 0.08, 1.75, 0.13, mullion);
+        }
+        b.box_(Mat::PAINT, d, c, floor + 1.4, span, 0.05, 0.13, mullion);
+    }
+    for s in [-1., 1.] {
+        b.box_(Mat::BASE, m, c + s * span / 2., floor + 1.5, 0.18, 3.1, l, skin);
+    }
+    // Neunggok has a roof that dips and rises again across the tracks.
+    let n = 20.;
+    let h = |t: f64| floor + 3.25 + if wings { 0.75 * js::sin(2. * PI * t) * js::sign(b.course.dir) + 0.55 } else { 0. };
+    let p = |t: f64, d: f64, lift: f64| b.coord(d, c - span / 2. - 0.5 + t * (span + 1.), h(t) + lift);
+    for j in js::range(0., n) {
+        let (t, u) = (j / n, (j + 1.) / n);
+        b.quad(Mat::BASE, p(t, from - 0.7, 0.), p(u, from - 0.7, 0.), p(u, to + 0.7, 0.), p(t, to + 0.7, 0.), 0xaeb3b3, 1.);
+        for d in [from - 0.7, to + 0.7] {
+            b.quad(Mat::BASE, p(t, d, 0.), p(u, d, 0.), p(u, d, -0.22), p(t, d, -0.22), 0xdcdedc, 1.);
+        }
+        if wings {
+            for d in [from, to] {
+                let q = |t: f64, y: f64| b.coord(d, c - span / 2. + t * span, y);
+                b.quad(Mat::GLASS, q(t, floor + 3.05), q(u, floor + 3.05), q(u, h(u) - 0.02), q(t, h(t) - 0.02), 0x6ab7a7, 1.);
+            }
+        }
+    }
+}

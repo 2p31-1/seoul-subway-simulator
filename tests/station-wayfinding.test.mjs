@@ -98,7 +98,7 @@ test('Gangnam separates the stair exit and the approach guide in either directio
       assert.equal(Math.sign(x-384),c.doorSide(st))
     }
     const faces=[]
-    const batch=new Proxy({face:(...args)=>faces.push(args)},{get:(o,k)=>o[k]??(()=>{})})
+    const batch=new Proxy({face:(...args)=>faces.push(args),plate:(...args)=>faces.push(args)},{get:(o,k)=>o[k]??(()=>{})})
     Station.prototype.canopy.call({batch,st,labels,c,side:st.side,edge:st.edge,
       a:st.d-st.half,z:st.d+st.half,gap:gapAt(c,st.d),wall:-7.4,farWall:11.6,
       floor:1.1,y:4.9,palette:[0,0,0,0],gangnam:true})

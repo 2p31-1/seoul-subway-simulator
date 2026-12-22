@@ -1,5 +1,5 @@
 //! src/scene/materials.ts. The table itself is `material::Surfaces`.
-use crate::canvas::{Gradient, Pen, canvas_map, css};
+use crate::canvas::{Gradient, Pen, canvas_map, css, hex};
 use crate::geom::{color, rgb, v2};
 use crate::js;
 use crate::material::{Blending, Mat, Material, Param, Program, Surfaces};
@@ -82,6 +82,20 @@ fn reflection(c: &Pen, w: f64, h: f64) {
         .stop(1., css("#ffffff00"));
     c.set_fill_style(gr);
     c.fill_rect(0., 0., w, h);
+}
+/// Glazed tiles, .17 m by .23 m, laid in a plain grid with dark joints.
+/// Four by three fill the .69 m sheet. Vertex colours carry the glaze.
+fn square_tiles(c: &Pen, w: f64, h: f64) {
+    c.set_fill_style(css("#6d6a64"));
+    c.fill_rect(0., 0., w, h);
+    let rng = random(77.);
+    for i in js::range(0., 4.) {
+        for j in js::range(0., 3.) {
+            let v = 236 + (rng.next() * 18.) as u32;
+            c.set_fill_style(hex(v * 0x01_01_01));
+            c.fill_rect(i * w / 4. + 2.5, j * h / 3. + 2.5, w / 4. - 5., h / 3. - 5.);
+        }
+    }
 }
 fn dangsan_floor(c: &Pen, w: f64, h: f64) {
     c.set_fill_style(css("#5c584e"));
@@ -208,6 +222,8 @@ impl Surfaces {
             "dangsan-floor",
             Material { map: paving.clone(), bump_map: paving, bump_scale: 0.008, ..standard(0.43, 0.) },
         );
+        let grid = Some(Arc::new(canvas_map(256., 256., square_tiles).repeating()));
+        kit.set("square-tile", Material { map: grid, ..standard(0.32, 0.) });
         for (key, name) in PHOTOGRAPHS {
             let photo = |kind: &str| {
                 let mut t = Texture::file(&format!("materials/{name}_{kind}.jpg")).repeating();
