@@ -42,15 +42,16 @@ export const maglevFloor=(st:Platform)=>st.stop.code==='101'?0xf2f4f4:0xb9bcbd
 function stub(b:Shed['b'],key:string,d:number,x:number,y:number,r:number,h:number,color:number){
   b.rod(key,b.coord(d,x,y-h/2),b.coord(d,x,y+h/2),r,color)
 }
+// The two arms reach across the platform: photos 6550, 6523 and 1006.
 function lantern(s:Shed,d:number,x:number){
-  const {b,f}=s,dark=0x46484b,yellow=0xe0ac2a
+  const {b,f}=s,dark=0x565a5e,yellow=0xe0ac2a
   stub(b,'paint',d,x,f+1.72,.085,3.44,dark)
   stub(b,'paint',d,x,f+.11,.2,.22,yellow)
   stub(b,'paint',d,x,f+.25,.13,.08,yellow)
   for(const k of [-1,1]){
-    b.rod('paint',b.coord(d,x,f+3.2),b.coord(d+k*.46,x,f+3.38),.045,dark)
-    stub(b,'paint',d+k*.46,x,f+3.27,.21,.11,dark)
-    b.pole('lamp',d+k*.46,x,f+3.205,.15,.035,0xfff6e6)
+    b.rod('paint',b.coord(d,x,f+3.2),b.coord(d,x+k*.46,f+3.38),.045,dark)
+    stub(b,'paint',d,x+k*.46,f+3.27,.21,.11,dark)
+    b.pole('lamp',d,x+k*.46,f+3.205,.15,.035,0xfff6e6)
   }
 }
 
@@ -161,7 +162,7 @@ function maglevSide(s:Shed,wall:number,k:number,from:number,to:number){
   }
   const n=Math.round((to-from)/1.55),step=(to-from)/n
   for(let i=0;i<=n;i++)b.box('paint',from+i*step,wall-k*.01,(sill+top)/2,.13,top-sill,.075,frame)
-  // Paradise City has red panes beside the escalators.
-  if(st.stop.code==='104')for(const t of [-20,-18.4])
-    b.box('glass',st.d+t*b.course.dir,wall-k*.05,(sill+head)/2,.02,head-sill,1.45,0xd8302c)
+  // Paradise City has red panes just before the way down: photo 6440.
+  if(st.stop.code==='104')for(const t of [-10.4,-8.85])
+    b.box('glass',platformAccess(b.course,st)+t,wall-k*.05,(sill+head)/2,.02,head-sill,1.45,0xd8302c)
 }
