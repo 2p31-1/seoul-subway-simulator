@@ -24,7 +24,7 @@ import {fitStation,fitting,type Fit} from './stations/fitout.ts'
 import {block} from './stations/incheon1-islands.ts'
 import {incheon1Bank,incheon1Interior,incheon1Underground} from './stations/incheon1-underground.ts'
 import {shutScreens} from './stations/incheon1-islands.ts'
-import {aisle,bankFlight,incheon2Interior,incheon2Underground} from './stations/incheon2-underground.ts'
+import {aisle,bankFlight,incheon2Hall,incheon2Interior,incheon2Underground} from './stations/incheon2-underground.ts'
 import {barEdge,barFence} from './stations/seohae.ts'
 import {seohaeBank,seohaeInterior,seohaeUnderground} from './stations/seohae-underground.ts'
 import {gayangStation,gayangAprons,gayangDoors,updateGayang} from './gayang.ts'
@@ -248,11 +248,11 @@ export class Station {
     }
     if(this.loop){this.wall=this.loop.wall;this.farWall=this.loop.farWall}
     if(this.finish&&!this.outdoor&&!this.stacked&&!this.nine&&!this.gayang&&!this.customAprons&&!this.gangnam&&!this.fit&&!this.loop&&!this.mixed&&!this.openStairs&&c.line.code!=='Kl'&&
-      (!st.siding||st.siding==='through')&&st.half>28&&!konkuk(c,st)&&!['709','142','728'].includes(st.stop.code)){
+      (!st.siding||st.siding==='through')&&(st.half>28||c.line.code==='Kb'&&this.fitted&&incheon2Hall(st))&&!konkuk(c,st)&&!['709','142','728'].includes(st.stop.code)){
       const {floor,y,wall,farWall,stairAxis:low,stairWidth:width}=this
       if(this.fitted){
         // The hall takes the bank of stairs which climbs along the track.
-        const bank=st.d+(c.line.code==='Ka'?incheon1Bank:seohaeBank),mid=(wall+farWall)/2
+        const bank=st.d+(c.line.code==='Ka'?incheon1Bank:c.line.code==='Ki'?seohaeBank:0),mid=(wall+farWall)/2
         const near=(wall-st.edge-aisle)/2,wide=st.side>0?block:-st.edge-aisle-wall
         const stairs=(st.side>0?[mid]:[near,wall+farWall-near]).map(x=>bankFlight(bank,x,wide))
         this.hall=planHall(st,floor,y,wall,farWall,stairs.map(s=>s.flight),stairs[0])
@@ -348,9 +348,10 @@ export class Station {
     // Nearly every hall of Line 9 has broad round columns: photos 30259, 30205 and 28159.
     if(this.nine)return {finish:nineFinish,wall:0xe6e7e5,line:trim,post:0xe9eae8,floor:0xcfcfca,ceiling:nineFinish.ceiling,
       round:!['915','930','931','933'].includes(this.st.stop.code)}
-    return {finish:finish!,wall:near.tile??survey.tile??tiles,line:trim,
+    // The halls of the Incheon and Seohae lines stand on stout round columns.
+    return {finish:this.fitted?{...finish!,radius:.6}:finish!,wall:near.tile??survey.tile??tiles,line:trim,
       post:near.postColor??survey.postColor??tiles,floor:near.floor??survey.floor??0xffffff,
-      ceiling:common.ceiling??survey.ceiling??ceiling,round:near.round??survey.round??finish!.round??false}
+      ceiling:common.ceiling??survey.ceiling??ceiling,round:this.fitted||(near.round??survey.round??finish!.round??false)}
   }
   prepare(immediate=false){
     do{this.jobs.shift()?.()}while(immediate&&this.jobs.length)

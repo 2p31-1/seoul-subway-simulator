@@ -1,6 +1,7 @@
 import type {Course,Platform} from '../../course.ts'
 import {HALF,PI,tint,type Batch} from '../geometry.ts'
 import type {Apron} from '../openStation.ts'
+import {stationHall} from '../concourse.ts'
 import {platformDetails} from '../platform-details.ts'
 import {stationSurvey} from '../station-survey.ts'
 import type {signs} from '../signs.ts'
@@ -55,6 +56,8 @@ const plans:Record<string,Plan>={
   I225:{lamps:[['cross',1.3,4.2],['long',3,4.2],['disc',2.1,4.2]],floor:'bars'},
   I227:{lamps:[],deck:true}
 }
+/** Unyeon lies in an open cutting and has its hall beside the track. */
+export const incheon2Hall=(st:Platform)=>!plans[st.stop.code]?.deck
 export const incheon2Underground=(c:Course,st:Platform)=>
   c.line.code==='Kb'&&!st.outside&&!incheon2(c,st)?plans[st.stop.code]:undefined
 
@@ -68,6 +71,8 @@ const shaft=foot-1.9
 export function incheon2Interior(b:Batch,st:Platform,aprons:Apron[],labels:Labels,
   a:number,z:number,f:number,y:number){
   const plan=plans[st.stop.code],dir=b.course.dir
+  // The box over the tracks stays under the floor of the ticket hall.
+  if(stationHall(st))y=Math.min(y,f+steps*rise-.24)
   const survey=stationSurvey(b.course.line.code,st.stop.code)
   // Panel edges and fittings keep their place on the ground in both
   // running directions. Local chainage runs the other way on the return.
@@ -133,7 +138,10 @@ export function incheon2Interior(b:Batch,st:Platform,aprons:Apron[],labels:Label
     hood(b,a,z,x,f,roof,y,plan,white)
     if(plan.deck)deck(b,a,z,x,width,y,f)
     else ceiling(b,plan,x,width,roof,pale,at,end,run_,span)
-    access(b,x,width,f,roof,upper,at,run_,white,dir)
+    // The stairs climb along the track in both directions, as the ticket hall
+    // does. No photograph tells which end of the platform has them.
+    access(b,x,width,f,roof,upper,t=>st.d+t,(from,to,draw)=>draw(st.d+Math.min(from,to),st.d+Math.max(from,to)),
+      white,1,false,false,stationHall(st)?hallSill(f):upper)
     pavement(b,plan,x,width,f,at,end,span)
 
     if(plan.posts!==undefined)for(const t of [-19.6,-14.5,0,14.5,19.6]){
@@ -391,7 +399,7 @@ function pavement(b:Batch,plan:Plan,x:X,width:number,f:number,at:At,end:number,s
   }
   // Tactile lines ahead of the first treads.
   for(const k of [-1,1]){
-    const t=k*(foot+1.15+(k>0?.7:0))
+    const t=k*(foot+1.15+(k*(at(1)-at(0))>0?.7:0))
     b.box('bumps',at(t),x((aisle+width)/2),f+.013,width-aisle-.2,.025,.3)
   }
 }
