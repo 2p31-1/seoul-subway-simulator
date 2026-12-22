@@ -524,7 +524,9 @@ export function viaduct(b:Batch,a:number,z:number){
       // beams: a stout parapet with a wide coping, and three rails on
       // cranked posts bolted to its outer face.
       const wall=(u:number,y:number):[number,number]=>[edge+side*u,y]
-      b.sweep('cement',a,z,[wall(.06,-.42),wall(.06,.5),wall(0,.5),wall(0,.62),wall(.38,.62),wall(.38,.5),wall(.33,.5),wall(.33,-1.02),wall(.1,-1.02)],0xb9b2a2,1.8,2,x)
+      b.sweep('cement',a,z,[wall(.06,-.42),wall(.06,.5),wall(0,.5),wall(0,.62),wall(.38,.62),wall(.38,.5),wall(.33,.5),wall(.33,-1.02),wall(.1,-1.02)],0xb3b4b2,1.8,2,x)
+      // White cable trough along the foot of the parapet.
+      b.sweep('cement',a,z,[wall(-.27,-.41),wall(-.27,-.2),wall(.05,-.2)],0xdcdcd8,1.8,2,x)
       for(const y of [.95,1.15,1.36]){
         const rail=y>1.3?.03:.022
         b.sweep('steel',a,z,[wall(.5-rail,y-rail),wall(.5-rail,y+rail),wall(.5+rail,y+rail),wall(.5+rail,y-rail)],0xb4babb,.85,1.6,x)
