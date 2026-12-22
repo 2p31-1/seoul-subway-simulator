@@ -1,3 +1,4 @@
+import {fitSurfaceProfile} from './line1-profile.ts'
 import {fitGyeonginProfile} from './gyeongin-profile.ts'
 import {registerSeongsu,seongsuProfile} from './seongsu.ts'
 import {gyeonginPlatform} from './gyeongin-platforms.ts'
@@ -388,15 +389,6 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
         approach('청라국제도시',1670,6090,[[1670,21],[3650,39],[4200,39],[6090,24]])
       }
     }
-    // The Chatancheon valley crosses a higher plain within this 8.6 km
-    // station interval. Approximate from 64 m DEM samples and the bridge /
-    // embankment transitions in the Yeoncheon cab ride. Distances are from
-    // the north end in both directions, independent of platform pin offsets.
-    if(next&&line.code.startsWith('K1')&&[name,next.name].includes('연천')&&[name,next.name].includes('전곡')){
-      const plain=[[.118,66],[.21,65],[.30,76],[.461,79],[.68,75],[.82,73],[.928,71]]
-      const south=name==='연천'
-      for(const [u,y] of south?plain:plain.reverse())profile.push([d+(distances[j+1]-d)*(south?u:1-u),y,0])
-    }
     // Approximate low points between the published station elevations.
     if(next&&line.code==='K8'&&[name,next.name].includes('장자호수공원')&&[name,next.name].includes('암사역사공원')){
       profile.push([(d+distances[j+1])/2,-22,0])
@@ -444,6 +436,7 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
   if(line.code.startsWith('K1'))fitDaebang(line,dir,stops,{profile,zones,path},type==='서울 급행')
   if(line.code.startsWith('K1'))fitGuroProfile(line,dir,stops,profile,fast,type)
   if(line.code==='K1')fitGyeonginProfile(line,stops,profile)
+  const land=fitSurfaceProfile(line,stops,profile)
   // Bound the slope of the eased curve, excluding both flat platform halves.
   // Clamp only the estimate used for rendering, retaining published railZ.
   const cap=/^K[14c-io]/.test(line.code)?.02998:.03498
@@ -461,7 +454,7 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
   const opposite=/^K[1c-io]/.test(line.code)||fourth&&dir===-1?1:-1
   const crossing=fourth?labels.findIndex(s=>s.name==='남태령'):-1
   const changeAt=fourth?(distances[crossing]+distances[crossing+dir])/2:undefined
-  return {path,stops,zones,profile,water,opposite,changeAt,han}
+  return {path,stops,zones,profile,water,opposite,changeAt,han,...(land&&{ground:land})}
 }
 const rotate=<T>(list:T[],start:number)=>[...list.slice(start),...list.slice(0,start)]
 function prepare(db:Database,key:string,start:number,dir:Dir,booking?:Booking):Route{

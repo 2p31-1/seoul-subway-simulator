@@ -11,7 +11,9 @@ export interface TrackStop {
 }
 export type Platform = TrackStop & {stop:Stop; index:number; half:number; outside:boolean; edge:number}
 export type HanCrossing = {north:number;south:number;yongsan:number;noryangjin:number;road:'main'|'local'|'express'}
-export type Track = {sections?:import('./seoul/track-spacing.ts').RunningSection[];han?:HanCrossing;service?:import('./seoul/service.ts').Service;opposite?:Dir;changeAt?:number;path:Point[];stops:TrackStop[];zones:[distance:number,tunnel:0|1,kmh:number][];profile:[d:number,altitude:number,half:number][];water?:[number,number][]}
+export type Track = {sections?:import('./seoul/track-spacing.ts').RunningSection[];han?:HanCrossing;service?:import('./seoul/service.ts').Service;opposite?:Dir;changeAt?:number;path:Point[];stops:TrackStop[];zones:[distance:number,tunnel:0|1,kmh:number][];profile:[d:number,altitude:number,half:number][];water?:[number,number][];
+  /** Ground along the track, where stations alone do not describe it. */
+  ground?:[d:number,altitude:number][]}
 export type Tracks = Record<string,[Track,Track]>
 export type Frame = {x:number;y:number;z:number;dx:number;dz:number;yaw:number;pitch:number;roll:number}
 export type Profile = {tunnel:boolean;limit:number;curve:number;grade:number}
@@ -244,6 +246,13 @@ export class Course {
   before(d:number){return this.stations[range(this.stations,d)]}
   nearest(d:number){const first=this.before(d),second=this.stations[first.index+1]; return d-first.d<second.d-d?first:second}
   surfaceLevel(d:number){
+    const land=this.track.ground
+    if(land){
+      let i=1
+      while(i<land.length-1&&land[i][0]<d)i++
+      const [a,b]=[land[i-1],land[i]]
+      return mix(a[1],b[1],clamp((d-a[0])/(b[0]-a[0]),0,1))
+    }
     const a=this.before(d),b=this.stations[a.index+1]
     return mix(a.ground??0,b.ground??0,clamp((d-a.d)/(b.d-a.d),0,1))
   }
