@@ -3,6 +3,7 @@ import {HALF,PI,type Batch,type ProfilePoint} from './geometry.ts'
 import {support,supports,suspension} from './catenary.ts'
 import {gapAt} from './way.ts'
 import {platformDetails} from './platform-details.ts'
+import {namwiryeHall} from './stations/namwirye-hall.ts'
 import {verge} from './verge.ts'
 import type {Apron} from './openStation.ts'
 import type {signs} from './signs.ts'
@@ -77,7 +78,8 @@ export function namwiryeStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
       }
       if(!access){
         b.sweep('glass',start,end,[[wall,f+.53],[wall,roof-.36]],0xd6ecf1)
-        b.sweep('base',start,end,[[wall,-3.6],[wall,f+.55],[wall-s*.19,f+.55],[wall-s*.19,f]],ivory)
+        // Just outside the platform slab, whose edge shares this plane.
+        b.sweep('base',start,end,[[wall+s*.02,-3.6],[wall+s*.02,f+.55],[wall-s*.19,f+.55],[wall-s*.19,f]],ivory)
         for(const h of [f+.54,f+2.38,roof-.45]){
           b.sweep('paint',start,end,[[wall-s*.11,h],[wall-s*.11,h+.117]],ivory)
         }
@@ -153,7 +155,7 @@ function concourse(b:Batch,st:Platform,labels:Labels,f:number,center:number,oute
   }
   b.box('base',st.d,x(outer+.1),f+2.64,.17,.67,2.61,slate)
   b.face(labels.exit,st.d,x(outer),f+2.64,2.5,.63,-dir*HALF)
-  // Glazed crossover and covered link towards Heolleung-ro.
+  // Glazed crossover into the upper floor of the station building.
   const passage=(from:number,to:number,t:number,width:number)=>{
     const u=x((from+to)/2),d=at(t)
     const edge=from<0?from+3.2:from
@@ -171,17 +173,8 @@ function concourse(b:Batch,st:Platform,labels:Labels,f:number,center:number,oute
       b.box('strip',at(t+k*width*.36),u,top-.24,to-from,.066,.096,0xf8f6e5)
     }
   }
-  passage(-outer,outer,5,8)
-  passage(outer,outer+17,0,26)
-  passage(outer+17,94,-7,5.7)
-  for(let i=0;i<5;i++)for(let j=0;j<4;j++)
-    b.box('paint',at(1+i*2.28),x(outer+2.03+j*3.95),top+.28,3.8,.2,2.14,0x394651)
-  b.box('paint',at(-7),x(94),5.01,5.46,13.4,6.08,ivory)
-  b.box('glass',at(-7),x(96.74),5.32,.085,11.62,5.62,0x619196)
-  for(const q of [outer+17,43,90]){
-    b.box('cement',at(-7),x(q),deck/2-3,1.51,deck+6,1.35,0xb4b3a9)
-    b.box('steel',at(-7),x(q),deck-.83,2.24,.54,5.4,aluminium)
-  }
+  passage(-outer,outer+3.1,5,8)
+  namwiryeHall(b,st,center)
 }
 
 // 2024 trackside photo (Commons 54220767709), EFLHdRhwE2o 00:30–00:53

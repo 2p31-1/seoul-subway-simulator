@@ -1,7 +1,10 @@
 import {forestBay,platformDetails,type PlatformDetails} from './platform-details.ts'
 import {stationSurvey,type Survey} from './station-survey.ts'
+import {plasticSeats,ringSeats} from './stations/plastic-seats.ts'
+import {paintWall,wallPattern} from './stations/wall-patterns.ts'
 import {bucketSeats,doorwayMarks,finishPitch,platformFinish,railwayOpen,slabBench,type Finish} from './platform-finish.ts'
 import {centreBoards,centreWall,wallHalf} from './stations/centre-wall.ts'
+import {elevated,finish,lineTwoLook,repeats,stairAxis} from './stations/line2-finish.ts'
 import {edgeCeiling,formBetween,formCeiling,formDado,formFloor,formOuter,formPiers,platformForm,type Form} from './stations/platform-form.ts'
 import {nineStation} from './nine-station.ts'
 import {gayangStation,gayangAprons,gayangDoors,updateGayang} from './gayang.ts'
@@ -233,6 +236,9 @@ export class Station {
   prepare(immediate=false){
     do{this.jobs.shift()?.()}while(immediate&&this.jobs.length)
   }
+  /** Count texture repeats from the station. Joints laid out from the far
+   * end of a long line fray where 32-bit coordinates run out of digits. */
+  private origin(pitch:number){return this.finish?Math.round(this.st.d/pitch)*pitch:0}
   private wallFinish(){
     if(this.finish)return `wall-${this.finish.wall}` as const
     return this.luxury?'porcelain':this.historic?'tile':this.metal?'cement':'tile'
@@ -254,7 +260,8 @@ export class Station {
     const university=konkuk(this.c,st)
     const dangsan=this.c.line.code==='K2'&&st.stop.code==='237'
     const geumjeong=st.stop.name==='금정'&&st.layout==='twin'
-    const suspended=university?konkukAccess(st):dangsan?[]:undefined
+    const shed=elevated(this.c,st),look=lineTwoLook(this.c,st)
+    const suspended=university?konkukAccess(st):dangsan?[]:shed?[platformAccess(this.c,st)]:undefined
     const apron=(left:number,right:number,fence=side>0||this.nine&&st.siding==='inner'?0:left===wall?-1:1)=>{
       this.aprons.push({left,right,fence})
       const detail=side>0&&st.siding!=='outer'?platformDetails(this.c.line.code,st.stop.code,0):
@@ -268,11 +275,12 @@ export class Station {
         // their own centreline as the edge highlights reach inwards.
         const scale=Math.min(1,(r-l)/2.2)
         // Keep the same inset tile pitch across the full Dangsan slab.
-        const repeat=dangsan?((right-left)/2+1.08)*4/13:this.finish?finishPitch.paving:2.12
-        b.sweep(dangsan?'dangsan-floor':this.finish?this.outdoor?'paving-open':'paving':'granite',start,end,[[l,f-.16,.55],[l,f],[l+.31*scale,f,.9],[l+1.05*scale,f,1.28],[(l+r)/2,f,1.1],[r-.45*scale,f],[r,f],[r,f-.16,.38]],detail.floor??this.survey.floor??0xffffff,repeat,1.55,undefined,floorLight)
+        const laid=look?.floor??this.finish?.floor
+        const repeat=dangsan?((right-left)/2+1.08)*4/13:laid?repeats[laid]:this.finish?finishPitch.paving:2.12
+        b.sweep(dangsan?'dangsan-floor':laid?finish(b.kit,laid):this.finish?this.outdoor?'paving-open':'paving':'granite',start,end,[[l,f-.16,.55],[l,f],[l+.31*scale,f,.9],[l+1.05*scale,f,1.28],[(l+r)/2,f,1.1],[r-.45*scale,f],[r,f],[r,f-.16,.38]],look?.paving??detail.floor??this.survey.floor??0xffffff,repeat,1.55,undefined,floorLight,false,undefined,this.origin(repeat))
       }
       if(this.outdoor&&belowConcourse(st)){
-        const mid=(left+right)/2
+        const mid=shed?stairAxis(left,right,fence):(left+right)/2
         let start=a
         for(const d of suspended??[platformAccess(this.c,st)]){
           floor(start,d-7,left,right)
@@ -282,9 +290,20 @@ export class Station {
         }
         floor(start,z,left,right)
       }else floor(a,z,left,right)
+      if(look?.border){
+        // Polished granite between the screen doors and the brick paving.
+        const x=fence<0?right:left
+        b.sweep('granite',a,z,[[x+fence*.05,f+.004],[x+fence*1.5,f+.004]],look.border,1.6,1.55,undefined,floorLight)
+      }
       if(this.form)formFloor(b,this.form,a,z,left,right,f,[left===wall?.02:1.02,right===farWall?.02:1.02])
+      if(this.finish?.inlay&&!this.outdoor){
+        // Dark granite bands cross the platform at every column.
+        const color=parseInt(this.finish.inlay.slice(1),16)
+        for(let i=-Math.floor((st.half-3)/6.2);i*6.2<st.half-3;i++)
+          b.face('paving',st.d+i*6.2,(left+right)/2,f+.003,right-left-1.9,.6,0,color,-HALF)
+      }
       for(const s of [-1,1]){
-        if((geumjeong||detail.forest)&&fence===s)continue
+        if((geumjeong||detail.forest||look)&&fence===s)continue
         const x=s<0?left+.3:right-.3
         b.sweep('paint',a,z,[[x-.025,f+.003],[x+.025,f+.003]],0xebe7d6)
       }
@@ -310,9 +329,11 @@ export class Station {
           b.box('rubber',d,x-s*.13,f+.012,.18,.012,.055,0x292f31)
         }
       }
-      if(!this.nine&&!this.gayang&&!dangsan&&!geumjeong&&!detail.forest&&(this.outdoor||this.finish?.guide!==false)&&(left===wall||right===farWall)){
+      if(!this.nine&&!this.gayang&&!dangsan&&!geumjeong&&!detail.forest&&!look&&(this.outdoor||this.finish?.guide!==false)&&(left===wall||right===farWall)){
         const x=left===wall?left+1.45:right-1.45
-        b.sweep('ribs',a,z,[[x-.15,f+.009],[x+.15,f+.009]],0xfbd484,.3)
+        // Older stations keep their pale guiding slabs instead of yellow ones.
+        if(detail.guide===undefined)b.sweep('ribs',a,z,[[x-.15,f+.009],[x+.15,f+.009]],0xfbd484,.3)
+        else b.sweep('base',a,z,[[x-.15,f+.009],[x+.15,f+.009]],detail.guide)
       }
     }
     if(this.customAprons){
@@ -346,10 +367,12 @@ export class Station {
     if(this.nine)return nineStation(b,st,this.aprons,this.labels,a,z,f,y,wall,farWall,(d,x,s)=>this.bench(d,x,s))
     const ginza=st.stop.code==='G09',kyobashi=st.stop.code==='G10'
     if(this.form&&side<0&&!this.stacked){formPiers(b,this.form,a,z,st.d,gap,y);formBetween(b,this.form,a,z,st.d,gap,y)}
-    const wallMat=this.wallFinish()
     const metro=side<0&&!!this.finish&&/^K[1-4]/.test(this.c.line.code)
     for(const [x,sign] of [[wall,1],[farWall,-1]]){
       const detail=this.details[sign>0?0:1]
+      const pattern=this.finish&&wallPattern(this.c.line.code,st.stop.code,sign>0?this.c.dir:-this.c.dir)
+      const wallKind=pattern?.wall??this.finish?.wall
+      const wallMat=wallKind?`wall-${wallKind}` as const:this.wallFinish()
       const beside=this.single?sign===-side:side<0
       if(beside&&(this.single||!this.stacked)&&(this.finish||detail.bench!==undefined||detail.benchSeatCount)){
         for(const off of st.half<=20.8?[-14.1,14.1]:[-37.6,-18.8,18.8,37.6]){
@@ -369,8 +392,9 @@ export class Station {
         for(let d=st.d-2.38-Math.ceil(st.half/4.7)*4.7;d<z;d+=4.7/count)
           if(d>a)b.sweep('base',d-.004,d+.004,[[face,-.36],[face,high]],0x686866)
       }else{
-        const tileSize=this.finish?finishPitch[`wall-${this.finish.wall}`]:b.kit.tile[wallMat as keyof typeof b.kit.tile]
-        b.sweep(detail.forest?'base':wallMat,a,z,[[x,-.36,.19],[x,.86,.52],[x,1.36,.83],[x,2.7,1.19],[x,high,.53]],detail.tile??this.survey.tile??finish,tileSize,1.6,undefined,luminous)
+        const tileSize=wallKind?finishPitch[`wall-${wallKind}`]:b.kit.tile[wallMat as keyof typeof b.kit.tile]
+        b.sweep(detail.forest?'base':wallMat,a,z,[[x,-.36,.19],[x,.86,.52],[x,1.36,.83],[x,2.7,1.19],[x,high,.53]],pattern?.tile??detail.tile??this.survey.tile??finish,tileSize,1.6,undefined,luminous,false,undefined,this.origin(tileSize))
+        if(pattern&&wallKind)paintWall(b,pattern,{a,z,x,sign,floor:f,top:high,centre:st.d,half:st.half,dir:this.c.dir,wall:wallKind,light:luminous})
       }
       const bands=detail.forest?[[f+.054,.108,0x626161]]:this.labels.plaque?[[f+.06,.12,0x2a2829],...(this.labels.plaque.bands??[])]:
         ginza?[[.89,.2,dark],[3.91,.255,trim],[3.73,.052,0x908a7c]]:
@@ -630,7 +654,8 @@ export class Station {
     const center=s>0?gap/2:(this.wall-e)/2
     const column=s>0?e+2.5:-(e+2.35)
     const paired=st.siding==='outer'&&s>0
-    const islandSeats=s>0&&!this.single&&this.details.some(p=>p.bench!==undefined||p.benchSeatCount)
+    const plastic=this.finish?plasticSeats(this.c.line.code,st.stop.code):undefined
+    const islandSeats=s>0&&!this.single&&!plastic?.ring&&this.details.some(p=>p.bench!==undefined||p.benchSeatCount)
     if(islandSeats)for(const i of [0,1]){
       const detail=this.details[i]
       if(detail.bench===undefined&&!detail.benchSeatCount)continue
@@ -704,12 +729,12 @@ export class Station {
         const paint=st.stop.code==='E23'?0x2c2b30:this.luxury?0xc1bab1:this.historic?0x963d2b:tiles
         const delta=x===column?-s:s
         const pole=(h:number,thick:number,extra:number,mat:string,color:number)=>{
-          if(round)b.pole(mat,d,x,h,radius+extra,thick,color)
+          if(round)thick<=.2&&extra<.007?b.hoop(mat,d,x,h,radius+extra,thick,color):b.pole(mat,d,x,h,radius+extra,thick,color)
           else b.box(mat,d,x,h,(radius+extra)*2,thick,(radius+extra)*2,color)
         }
         const byExit=Math.abs(d-st.d)<.01?detail.exitPostColor:undefined
         const clad=finish&&!detail.forest?finish.clad:undefined
-        pole(f+height/2,height,0,clad==='tile'?round?'post-tile':'post-tile-flat':clad==='steel'||this.luxury?'steel':'base',byExit??detail.postColor??this.survey.postColor??paint)
+        pole(f+height/2,height,0,clad==='brick'?'post-brick':clad==='marble'?'post-marble':clad==='tile'?round?'post-tile':'post-tile-flat':clad==='steel'||this.luxury?'steel':'base',byExit??detail.postColor??this.survey.postColor??paint)
         if(ginza||kyobashi){
           // Layer an anodised reveal, a graded translucent inset and a thin
           // glossy cover. The glass catches the actual station reflections.
@@ -737,7 +762,7 @@ export class Station {
           pole(f+h/2,h,.023,'steel',detail.base??this.survey.base??0x505962)
           if(clad){
             // Enamelled panels meet at open joints. Tiles run to the ceiling.
-            if(clad!=='tile')for(let j=1;j<4;j++)pole(f+height*j/4,.012,.003,'base',0x77767a)
+            if(clad==='panel'||clad==='steel')for(let j=1;j<4;j++)pole(f+height*j/4,.012,.003,'base',0x77767a)
             if(detail.band??this.survey.band)pole(f+2.36,.2,.006,'paint',(detail.band??this.survey.band)!)
             if(this.form?.band)pole(f+2.56,.2,.006,'paint',this.form.band)
             pole(y-.05,.1,.02,'steel',0x9a9c9d)
@@ -752,6 +777,11 @@ export class Station {
               pole(f+.82,.016,.01,'paint',dark)
             }
           }
+        }
+        if(plastic){
+          for(const [h,thick,color] of plastic.bands)pole(f+h,thick,.004,'paint',color)
+          // Leave the way to the stairs free on both sides.
+          if(plastic.ring&&i%4===(x===column?1:3)&&(d<stairs-3||d>stairs+12))ringSeats(b,plastic,plastic.ring,d,x,f,radius)
         }
         b.face('shadow',d,x,f+.026,2,1.7,0,0xffffff,-HALF)
         const signX=x+delta*(radius+.025)
@@ -777,7 +807,7 @@ export class Station {
       if(nearStair)continue
       const near=this.details[0]
       const wallBench=(this.single||s<0&&!this.stacked)&&(finish||near.bench!==undefined||near.benchSeatCount||near.forest)
-      if(!wallBench&&!islandSeats&&i%3===1&&i<count*2-1)this.bench(d+3.1,column+s*.22,s)
+      if(!wallBench&&!islandSeats&&!plastic?.ring&&i%3===1&&i<count*2-1)this.bench(d+3.1,column+s*.22,s)
       if(!wallBench&&i%5===0&&i<count*2-1)this.vending(d+2.06,s>0?center+.07:this.wall+.44,s)
       if(!near.forest&&!islandSeats&&i%4===2&&i<count*2-1&&!(finish&&(s<0||this.single))){
         const x=column+s*.24
@@ -931,7 +961,7 @@ export class Station {
         }
         if(survey.mesh)for(let d=a;d<z;d+=pitch)
           b.box('base',d,(roofMin+roofMax)/2,y+.11,roofMax-roofMin,.14,.036,ceiling)
-      }else if(this.finish)b.sweep('ceiling-panel',a,z,[[roofMin,y+.043],[roofMax,y+.043]],ceiling,finishPitch['ceiling-panel'],4.2)
+      }else if(this.finish)b.sweep('ceiling-panel',a,z,[[roofMin,y+.043,this.finish.ceiling],[roofMax,y+.043,this.finish.ceiling]],ceiling,finishPitch['ceiling-panel'],4.2,undefined,undefined,false,undefined,this.origin(finishPitch['ceiling-panel']))
       else{
         const div=ginza?1.44:kyobashi?1.16:this.luxury?.207:this.metal?.38:.56
         for(let x=roofMin;x<roofMax;x+=div){
@@ -1103,7 +1133,7 @@ export class Station {
       }else if(!this.outdoor){
         b.box('steel',d,center,floor+.65,endWidth,1.22,.1,0x76777b)
       }
-      if(this.customAprons||c.line.code==='K1'&&st.stop.code==='142')continue
+      if(this.customAprons||c.line.code==='Kk'||c.line.code==='K1'&&st.stop.code==='142')continue
       const marker=side*(edge+.36)
       for(const x of this.stacked?[marker]:[marker,gap-marker]){
         b.pole('base',d+dir*.5,x,floor+1.32,.054,2.62,0x777875)

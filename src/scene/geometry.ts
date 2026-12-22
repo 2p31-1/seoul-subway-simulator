@@ -11,6 +11,8 @@ const white=new T.Color(0xffffff)
 const yAxis=new T.Vector3(0,1,0)
 const unitBox=new T.BoxGeometry()
 const unitTube=new T.CylinderGeometry(.5,.5,1,10,1)
+// Bands and joints on a pillar. The caps would only touch the shaft.
+const unitHoop=new T.CylinderGeometry(.5,.5,1,28,1,true)
 const unitPillar=new T.CylinderGeometry(.5,.5,1,28,1)
 const unitPlane=new T.PlaneGeometry()
 // A sheet bent round a column, 1.7 rad wide and centred on +z.
@@ -82,8 +84,15 @@ export class Batch{
     tmp.position.set(x,y,z);tmp.scale.set(w,h,l);tmp.rotation.set(0,yaw,0)
     tmp.updateMatrix();this.add(unitBox,key,tmp.matrix,c)
   }
+  solid(shape:T.BufferGeometry,key:string,x:number,y:number,z:number,w:number,h:number,l:number,c:Shade=white,yaw=0){
+    tmp.position.set(x,y,z);tmp.scale.set(w,h,l);tmp.rotation.set(0,yaw,0)
+    tmp.updateMatrix();this.add(shape,key,tmp.matrix,c)
+  }
   pole(key:string,d:number,x:number,y:number,r:number,h:number,c:Shade=white){
     this.place(r>.16?unitPillar:unitTube,key,d,x,y,r*2,h,r*2,c)
+  }
+  hoop(key:string,d:number,x:number,y:number,r:number,h:number,c:Shade=white){
+    this.place(unitHoop,key,d,x,y,r*2,h,r*2,c)
   }
   face(key:string,d:number,x:number,y:number,w:number,h:number,yaw:number,c:Shade=white,rx=0){
     this.place(unitPlane,key,d,x,y,w,h,1,c,yaw,rx)

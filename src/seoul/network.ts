@@ -65,7 +65,7 @@ export const routes:Record<string,[title:string,origin:string]>={
 }
 const express=new Set('김포공항 마곡나루 가양 염창 당산 여의도 노량진 동작 고속터미널 신논현 선정릉 봉은사 종합운동장 석촌 올림픽공원 중앙보훈병원'.split(' '))
 export const boardable=(key:string,name:string)=>key!=='K9X'||express.has(name)
-const islands=new Set('서울역 종각 종로3가 종로5가 청량리 용산 구로 병점 수원 인천 천안 신창 강남 신도림 성수 대화 구파발 고속터미널 동작 사당 김포공항 여의도 신논현 올림픽공원 응암 신내 모란'.split(' '))
+const islands=new Set('연천 서울역 종각 종로3가 종로5가 청량리 용산 구로 병점 수원 인천 천안 신창 강남 신도림 성수 대화 구파발 고속터미널 동작 사당 김포공항 여의도 신논현 올림픽공원 응암 신내 모란'.split(' '))
 
 // The platform state anchors the tunnel tags near each end of the leg.
 function openAir(line:string,code:string,name:string){

@@ -51,7 +51,7 @@ for(const dir of [1,-1]){
         assert.ok(name===signs.pole?x<0&&yaw>0:x>gap&&yaw<0)
         assert.ok(Math.abs(d-st.d)<st.half&&y>f+1&&y<f+2.4)
         const p=mesh.attributes.position
-        for(let i=0;i<p.count;i++)assert.ok(Math.abs(Math.hypot(p.getX(i),p.getZ(i))-.606)<1e-6)
+        for(let i=0;i<p.count;i++)assert.ok(Math.abs(Math.hypot(p.getX(i),p.getZ(i))-.701)<1e-6)
       }
     }
     assert.equal(labels(signs.exterior).length,4)

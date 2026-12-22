@@ -131,10 +131,9 @@ export function hanyangSeoul(b:Batch,st:Platform,lo:number,hi:number,f:number){
     for(let j=-5;j<=5;j+=2)b.box('steel',st.d+2+j,x,8.82,.33,3.05,.13,frame)
   }
   b.sweep('tile',a,z,[[east,-5],[east,6.58]],cream,2)
-  b.sweep('paint',a,z,[[east-dir*.025,f+1.49],[east-dir*.025,f+1.73]],band)
   b.sweep('tile',a,z,[[west,-5],[west,f+1.01]],cream,2)
-  b.sweep('glass',a,z,[[west,f+1.01],[west,4.17]],0xbed5d5)
-  b.sweep('cement',a,z,[[west,4.17],[west,6.61]],0xcdc8b9,2)
+  b.sweep('glass',a,z,[[west,f+1.01],[west,f+2.2]],0xbed5d5)
+  b.sweep('cement',a,z,[[west,f+2.2],[west,6.61]],0xcdc8b9,2)
   // Continuous road elevation; the structure below the window sill is
   // set forward of the platform slab, not coplanar with the deck edge.
   const face=west-dir*.23
@@ -149,13 +148,13 @@ export function hanyangSeoul(b:Batch,st:Platform,lo:number,hi:number,f:number){
   b.sweep('cement',a,z,[[face,-5],[face,.92],[west,.92]],0x96958e,2.6)
   b.sweep('paint',a,z,[[face,4.46],[face,4.68],[west,4.68]],band)
   b.sweep('paint',a,z,[[face,6.12],[face,6.52],[west,6.52]],0xd7d7cb)
-  for(const y of [f+1.01,3.68,4.17])b.sweep('steel',a,z,[[west-.12,y],[west+.12,y],[west+.12,y+.09]],frame)
+  for(const y of [f+1.01,f+1.6,f+2.2])b.sweep('steel',a,z,[[west-.12,y],[west+.12,y],[west+.12,y+.09]],frame)
   for(let t=-st.half;t<=st.half;t+=2.5){
-    b.box('steel',at(t),west,3.11,.16,2.27,.095,frame)
+    b.box('steel',at(t),west,f+1.605,.16,1.19,.095,frame)
     if((t+st.half)%5)continue
-    b.box('tile',at(t),mid,3.1,.44,6.96,.55,0xd6d6c8)
+    b.box('paint',at(t),mid,3.1,.34,6.96,.4,0x666c68)
     b.box('cement',at(t),mid,6.21,.92,.73,.85,0xaba99f)
-    for(const x of [west,east])b.box('cement',at(t),x,2.91,.35,7.4,.41,0xb9b8ae)
+    for(const x of [west,east])b.box('cement',at(t),x,2.91,.29,7.4,.41,0xb9b8ae)
   }
   for(const x of [west,east]){
     const s=x===west?dir:-dir

@@ -1,5 +1,7 @@
 # 지하 승강장의 공용 마감과 배치
 
+2호선 역별 벽과 바닥은 [2호선 지하 승강장](seoul-line2-underground.md)에 따로 적었다.
+
 서울 지하 승강장이 함께 쓰는 바닥, 벽, 기둥, 천장, 안전문과 명판의 규칙이다. 역마다 고르는 값은 [자료 파일](../src/seoul/platform-finish.json)에, 색은 [역별 자료](seoul-station-survey.md)와 [방향별 자료](seoul-platform-details.md)에 있다. 코드는 [platform-finish.ts](../src/scene/platform-finish.ts)와 [station.ts](../src/scene/station.ts)다.
 
 아래 치수는 모두 **사진 추정**이다. 안전문 문짝 높이(약 2.1 m)와 옆 시설을 기준으로 읽었고 현장에서 재지 않았다.
@@ -25,7 +27,7 @@
 | 천장 | 이음매가 있는 판. 격자·루버와 드러난 보는 조사표에 적힌 역에만 둔다. | [중화](https://commons.wikimedia.org/wiki/File:Seoul-metro-719-Junghwa-station-platform-20181122-154506.jpg) |
 | 안전문 | 2~5·7호선은 흰 상부, 3·4호선은 검은 틀, 6·8호선은 회색 상부. 코레일 관할 역은 기존 모형을 유지한다. | [우장산](https://commons.wikimedia.org/wiki/File:Seoul-metro-516-Ujangsan-station-platform-20180915-162646.jpg) |
 
-5~8호선 2기 구간(510~553, 마천 지선, 610~647, 709~750, 810~827)의 벽에는 노선색 띠와 날개 모양 명판을 둔다. 타일을 붙인 상대식 벽의 날개는 바깥쪽 변이 곧고, 섬식 역의 선로 건너편 벽과 응암 순환 구간은 양쪽 변이 뒤로 젖혀진다. 이 구분은 여러 역의 사진에서 본 경향이며 전 역을 하나씩 확인한 것은 아니다. 하남·부천·별내 연장 구간은 이 명판을 쓰지 않는다.
+5~8호선 2기 구간(510~553, 마천 지선, 610~647, 709~750, 810~827)의 벽에는 노선색 띠와 날개 모양 명판을 둔다. 타일을 붙인 상대식 벽의 날개는 바깥쪽 변이 곧고, 섬식 역의 선로 건너편 벽과 응암 순환 구간은 양쪽 변이 뒤로 젖혀진다. 이 구분은 여러 역의 사진에서 본 경향이며 전 역을 하나씩 확인한 것은 아니다. 알약 모양 명판을 쓰는 가산디지털단지와 산성, 기둥에 역명을 단 복정은 사진을 보고 제외했다. 하남·부천·별내 연장 구간은 이 명판을 쓰지 않는다.
 
 1호선 제기동~종각과 2·3·4호선 1기 구간의 벽에는 노선색 띠와 둥근 캡슐 명판을 둔다([문래](https://commons.wikimedia.org/wiki/File:Seoul-metro-235-Mullae-station-sign-20181121-092320.jpg), [학여울](https://commons.wikimedia.org/wiki/File:Seoul-metro-346-Hangnyeoul-station-sign-20181123-151534.jpg), [숙대입구](https://commons.wikimedia.org/wiki/File:Seoul-metro-427-Sookmyung-womens-university-station-sign-20181126-170216.jpg)). 4호선 과천 구간은 띠 없이 명판만 둔다([대공원](https://commons.wikimedia.org/wiki/File:20240909_%EB%8C%80%EA%B3%B5%EC%9B%90%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg)). 강남, 3호선 연장 구간과 진접 구간은 제외했다.
 
@@ -84,10 +86,19 @@
 | K6 | 624 | 광흥창 | 판 기둥 | [1](https://commons.wikimedia.org/wiki/File:SMRT_Seoul_Subway_Line_6_Gwangheungchang_Station.jpg) [2](https://commons.wikimedia.org/wiki/File:Seoul-metro-624-Gwangheungchang-station-platform-20191022-073750.jpg) [3](https://commons.wikimedia.org/wiki/File:Seoul-metro-624-Gwangheungchang-station-sign-20191022-073634.jpg) |
 | K6 | 635 | 신당 | 판 기둥 | [1](https://blog.hamatokotan.com/station/kr/sindang/) [2](https://commons.wikimedia.org/wiki/File:Seoul-metro-635-Sindang-station-platform-20181125-085706.jpg) [3](https://m.blog.naver.com/simbumgi0723/224453302197) |
 | K6 | 636 | 동묘앞 | 판 기둥 | [1](https://commons.wikimedia.org/wiki/File:Dongmyos03.jpg) [2](https://commons.wikimedia.org/wiki/File:Q487794_Dongmyo_A02.JPG) [3](https://commons.wikimedia.org/wiki/File:Q487794_Dongmyo_A04.JPG) |
+| K7 | 716 | 공릉 | 기둥 없음 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-716-Gongneung-station-platform-20181122-144542.jpg) [2](https://commons.wikimedia.org/wiki/File:Ggngsta02.jpg) [3](https://commons.wikimedia.org/wiki/File:Ggngsta03.jpg) |
+| K7 | 718 | 먹골 | 기둥 없음 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-718-Meokgol-station-platform-20181122-150028.jpg) [2](https://commons.wikimedia.org/wiki/File:Mokgols03.jpg) [3](https://commons.wikimedia.org/wiki/File:Mokgols02.jpg) |
 | K7 | 719 | 중화 | 기둥 없음 | [1](https://commons.wikimedia.org/wiki/File:Jghwst02.jpg) [2](https://commons.wikimedia.org/wiki/File:Jghwst04.jpg) [3](https://commons.wikimedia.org/wiki/File:719_Junghwa.JPG) |
 | K7 | 721 | 면목 | 기둥 없음 | [1](https://commons.wikimedia.org/wiki/File:Myeonmokst02.jpg) [2](https://commons.wikimedia.org/wiki/File:Myeonmokst03.jpg) [3](https://m.blog.naver.com/qkrtmdwns0x/222659461437) |
 | K7 | 724 | 중곡 | 기둥 없음 | [1](https://commons.wikimedia.org/wiki/File:Junggokst02.jpg) [2](https://commons.wikimedia.org/wiki/File:Junggokst04.jpg) [3](https://data.si.re.kr/photo/06F03504Dc70000) |
 | K7 | 726 | 어린이대공원 | 기둥 없음 | [1](https://commons.wikimedia.org/wiki/File:Chgrpkst02.jpg) [2](https://commons.wikimedia.org/wiki/File:Chgrpkst03.jpg) [3](https://commons.wikimedia.org/wiki/File:Q68853_Children%27s_Grand_Park_A02.jpg) |
+| K7 | 733 | 반포 | 기둥 없음 | [1](https://commons.wikimedia.org/wiki/File:Q68927_Banpo_A02.jpg) [2](https://commons.wikimedia.org/wiki/File:Banpost02.jpg) [3](https://commons.wikimedia.org/wiki/File:Banpost04.jpg) |
+| K7 | 757 | 삼산체육관 | 기둥 없음, 이어지는 유도선 없음 | [1](https://commons.wikimedia.org/wiki/File:20241003_%EC%82%BC%EC%82%B0%EC%B2%B4%EC%9C%A1%EA%B4%80%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| K7 | 758 | 굴포천 | 기둥 없음, 이어지는 유도선 없음 | [1](https://m.blog.naver.com/gtree5115/224030537808) |
+| K7 | 761 | 석남 | 기둥 없음 | [1](https://commons.wikimedia.org/wiki/File:20210522_7%ED%98%B8%EC%84%A0_%EC%84%9D%EB%82%A8%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| K8 | 805 | 다산 | 이어지는 유도선 없음 | [1](https://commons.wikimedia.org/wiki/File:Dasan_station_platform.jpg) |
+| K8 | 806 | 동구릉 | 이어지는 유도선 없음 | [1](https://mediahub.seoul.go.kr/archives/2011952) |
+| K8 | 807 | 구리 | 이어지는 유도선 없음 | [1](https://commons.wikimedia.org/wiki/File:20240810_8%ED%98%B8%EC%84%A0_%EA%B5%AC%EB%A6%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | K7 | 749 | 천왕 | 기둥 없음 | [1](https://commons.wikimedia.org/wiki/File:Q69034_Cheonwang_A02.jpg) [2](https://commons.wikimedia.org/wiki/File:Q69034_Cheonwang_A01.jpg) [3](https://commons.wikimedia.org/wiki/File:Seoul-metro-749-Cheonwang-station-platform-20191023-165832.jpg) |
 | K8 | 804 | 별내 | 기둥 없음 | [1](https://commons.wikimedia.org/wiki/File:20240921_8%ED%98%B8%EC%84%A0_%EB%B3%84%EB%82%B4%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) [2](https://commons.wikimedia.org/wiki/File:20240810_8%ED%98%B8%EC%84%A0_%EB%B3%84%EB%82%B4%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) [3](https://mediahub.seoul.go.kr/archives/2011952) |
 | K8 | 805 | 다산 | 기둥 없음 | [1](https://commons.wikimedia.org/wiki/File:Dasan_station_platform.jpg) [2](https://m.blog.naver.com/qkrtmdwns0x/223549812739) [3](https://m.blog.naver.com/qkrtmdwns0x/223549812739) |

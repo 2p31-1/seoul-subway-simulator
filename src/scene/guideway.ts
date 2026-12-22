@@ -1,4 +1,5 @@
 import type {Batch,ProfilePoint} from './geometry.ts'
+import {gapAt} from './way.ts'
 
 // Rubber-tyred U Line and K-AGT. Dimensions approximate the two cab
 // recordings. Both guide faces coincide with the horizontal tyre envelope.
@@ -36,5 +37,24 @@ export function linearMotor(b:Batch,a:number,z:number,axis:(d:number)=>number){
     const roll=b.frame(d).roll*b.course.layoutSign(d)
     b.box('rubber',d,axis(d),-.033,.48,.007,.019,0x474039,0,0,roll)
     for(const x of [-.19,.19])b.box('base',d+.09,axis(d)+x,-.031+x*roll,.023,.012,.028,0x726d5d,0,0,roll)
+  }
+}
+
+// EverLine deck. A pale slab carries the rails on separate concrete seats.
+// The raised cable walkway between the tracks has yellow edge lines.
+// Widths follow the front views at Eojeong and Dunjeon and are estimates.
+export function guidewayDeck(b:Batch,a:number,z:number,axis:(d:number)=>number,second:boolean){
+  b.sweep('cement',a,z,[[-1.77,-.3,.72],[-1.2,-.29],[0,-.29],[1.2,-.29],[1.77,-.3,.72]],0xe2ddd2,2.4,2.5,axis)
+  if(second)return
+  const mid=(d:number)=>gapAt(b.course,d)/2
+  b.sweep('cement',a,z,[[-.36,-.31,.6],[-.36,.09],[.36,.09],[.36,-.31,.6]],0xdcd6c6,2,2.5,mid)
+  for(const s of [-1,1])b.sweep('paint',a,z,[[s*.3-.025,.094],[s*.3+.025,.094]],0xd8b63c,1,2.5,mid)
+}
+export function plinth(b:Batch,d:number,x:number,g:number,roll:number,detail:boolean){
+  for(const s of [-1,1]){
+    const y=s*g*Math.sin(roll)
+    b.box('cement',d,x+s*g,y-.225,.44,.13,.36,0xb9b4a8,0,0,roll)
+    b.box('steel',d,x+s*g,y-.15,.3,.02,.17,0x54473d,0,0,roll)
+    if(detail)for(const k of [-1,1])b.box('base',d,x+s*g+k*.092,y-.122,.05,.044,.075,0x594336,0,.14,roll)
   }
 }

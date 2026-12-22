@@ -30,7 +30,7 @@ pub struct Survey {
 }
 
 #[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Observation<'a> {
     route: &'a str,
     id: &'a str,

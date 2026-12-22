@@ -12,6 +12,7 @@ use super::seoul_landmarks::{
 };
 use super::shop_map::shops_at;
 use super::shopfronts::{Shopfronts, shop_layout};
+use super::stations::gyeongin_halls::gyeongin_hall_row;
 use super::storefronts::{Storefronts, storefront_site};
 use crate::canvas::{Align, Font, Gradient, Ink, Pen, Picture, Stack, css};
 use crate::course::Course;
@@ -583,6 +584,8 @@ const GYEONGGANG_HALLS: [(f64, f64); 8] = [
 ];
 /// Jabeolle and pool facilities.
 const JABEOLLE: [(f64, f64); 5] = [(7738., 3922.), (7933., 3995.), (7976., 4008.), (7986., 4038.), (7960., 4058.)];
+/// The platform scene builds the Namwirye station building.
+const NAMWIRYE: (f64, f64) = (14263., 11428.);
 /// The platform scene builds Jangam's hall and the depot workshops.
 const JANGAM: [(f64, f64); 4] = [(6680., -14887.), (6563., -14892.), (6583., -15055.), (6528., -14923.)];
 
@@ -834,7 +837,10 @@ impl SeoulBlocks {
         if self.station.as_ref().is_some_and(|s| s.covers(x, z, w, l, angle)) || at(&[(-3337., 5122.)]) {
             return;
         }
-        if code == "Kh" && at(&GYEONGGANG_HALLS) || code == "K7" && (at(&JABEOLLE) || at(&JANGAM)) {
+        if code.starts_with("K1") && gyeongin_hall_row(x, z) {
+            return;
+        }
+        if code == "Kh" && at(&GYEONGGANG_HALLS) || code == "K7" && (at(&JABEOLLE) || at(&JANGAM)) || code == "K8" && at(&[NAMWIRYE]) {
             return;
         }
         // The station and embedded service wing at Noryangjin are part of

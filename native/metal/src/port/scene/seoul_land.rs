@@ -28,7 +28,7 @@ use super::riverside::{RiverCover, SeoulWater, water_level};
 use super::road_grade::{Grade, RoadGrade};
 use super::road_network::{Road, RoadMap, RoadNetwork};
 use super::seoul_bridges::metro_bridge_roads;
-use super::sidetrack_support::{SidetrackLevels, draw_sidetrack_bed, sidetrack_clear, sidetrack_mast_clear};
+use super::sidetrack_support::{SidetrackLevels, draw_sidetrack_bed, on_platform, sidetrack_clear, sidetrack_mast_clear};
 use super::ttukseom::ttukseom_roads;
 use super::verge::{VergeLand, set_verge_land};
 use super::woodland::{self, Woodland};
@@ -664,11 +664,12 @@ impl SeoulLand {
     }
     /// Let the verges of the track ask this land, for as long as it exists.
     pub fn attach_verges(self: &Arc<Self>) {
-        let [planting, ground, pier, joins] = [(); 4].map(|_| Arc::downgrade(self));
+        let [planting, ground, pier, water, joins] = [(); 5].map(|_| Arc::downgrade(self));
         set_verge_land(&self.course, VergeLand {
             planting_clear: Box::new(move |x, z, w| planting.upgrade().is_none_or(|l| l.planting_clear(x, z, w))),
             ground: Some(Box::new(move |x, z| ground.upgrade().map_or(0., |l| l.ground(x, z)))),
             rail_pier_clear: Some(Box::new(move |x, z, r| pier.upgrade().is_none_or(|l| l.rail_pier_clear(x, z, r, false)))),
+            water: Some(Box::new(move |x, z| water.upgrade().is_some_and(|l| l.water(x, z)))),
             joins: Some(Box::new(move |i, j, near| joins.upgrade().map_or(vec![], |l| l.joins((i, j), near)))),
         });
     }
@@ -849,6 +850,7 @@ impl SeoulLand {
                 let (px, pz) = (x + normal.x * q, z + normal.z * q);
                 self.envelope.floor(px, pz, 1.52, 1.52, 0.) == f64::NEG_INFINITY
                     && sidetrack_mast_clear(&self.data.yards, px, pz)
+                    && !on_platform(&self.course, px, pz)
             };
             if let Some(q) = [2.32, -2.32, 2., -2.].into_iter().find(free) {
                 let (side, end) = (js::sign(q), -span / 2.);

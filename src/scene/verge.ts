@@ -8,7 +8,7 @@ import type {Course} from '../course.ts'
 import type {SeoulLand} from './seoul-land.ts'
 
 // Track batches can be built before the closest road tile is visible.
-export const vergeLand=new WeakMap<Course,Pick<SeoulLand,'plantingClear'>&Partial<Pick<SeoulLand,'ground'|'railPierClear'|'joins'>>>()
+export const vergeLand=new WeakMap<Course,Pick<SeoulLand,'plantingClear'>&Partial<Pick<SeoulLand,'ground'|'railPierClear'|'joins'|'water'>>>()
 
 // Observed from the Incheon → Yeoncheon cab (vVKWyFbRGKY). Distances are
 // estimated fractions of each station interval. Side is relative to that
@@ -61,7 +61,7 @@ const walls:Record<string,Run[]>={
   '병점 세마':[[.09,.57,-1,'mint']],
   '세마 오산대':[[.5,.98,-1,'mint']],
   '오산대 오산':[[0,.27,-1,'mint'],[.28,.79,-1,'grey'],[.29,.73,1,'sand']],
-  '서정리 평택지제':[[.15,.51,-1,'grey'],[.19,.42,1,'glass']],
+  '서정리 평택지제':[[.28,.51,-1,'grey'],[.19,.42,1,'glass']],
   '직산 두정':[[.32,.59,-1,'glass']],
   '두정 천안':[[.12,.46,-1,'grey']],
   '천안 봉명':[[.07,.95,0,'glass']],
@@ -157,7 +157,9 @@ function acousticPanel(b:Batch){
   return key
 }
 
-function barrier(b:Batch,run:ReturnType<typeof barriers>[number],side:number,axis:(d:number)=>number){
+// A wall with its own line and level, instead of one beside the outer rail.
+type Place={x(d:number):number,lift(d:number):number}
+export function barrier(b:Batch,run:ReturnType<typeof barriers>[number],side:number,axis:(d:number)=>number,place?:Place){
   const {a,z,style}=run
   const {strips,ribs,cast,top,knee,foot,bend,pitch,post,setback}=sections[style]
   const dir=b.course.dir,origin=(dir>0?run.first:run.last)-dir*(side*dir*b.course.layoutSign((a+z)/2)>0?67:0)
@@ -170,13 +172,15 @@ function barrier(b:Batch,run:ReturnType<typeof barriers>[number],side:number,axi
   const mounted=cutting||(style==='topMesh'||style==='frost')&&b.course.surfaceLevel(at)>b.course.frame(at).y
   const sill=style==='topMesh'?2.24:foot
   const offset=mounted?2.83:setback
-  const x=(d:number)=>side*(Math.max(side*axis(d),outerRail(b.course,d,side))+offset)
-  const lift=(d:number)=>mounted?Math.max(0,b.course.surfaceLevel(d)-b.course.frame(d).y+.86-sill):0
-  const height=mounted?(d:number,_:number,y:number)=>y+lift(d):undefined
+  const x=place?.x??((d:number)=>side*(Math.max(side*axis(d),outerRail(b.course,d,side))+offset))
+  const lift=place?.lift??((d:number)=>mounted?Math.max(0,b.course.surfaceLevel(d)-b.course.frame(d).y+.86-sill):0)
+  const height=mounted||place?(d:number,_:number,y:number)=>y+lift(d):undefined
   if(cutting){
     for(const y of [.55,.67,.79]){
       b.sweep('steel',a,z,[[-side*.23,y-.035],[-side*.30,y-.03],[-side*.30,y+.03],[-side*.23,y+.035]],0x46433f,2,2,x)
     }
+  }else if(place){
+    b.sweep('cement',a,z,[[-.17,-7,.28],[-.17,foot,.72],[.17,foot],[.17,-7,.28]],0xa49c8f,2.6,2,x,undefined,false,undefined,origin,height)
   }else if(!mounted){
     const base=outerRail(b.course,(a+z)/2,side)>6?-12:-1.58
     b.sweep('cement',a,z,[[-.17,base,.28],[-.17,-.48,.52],[-.17,foot,.72],[.17,foot],[.17,-.48,.52],[.17,base,.28]],0xa49c8f,2.6,2,x)

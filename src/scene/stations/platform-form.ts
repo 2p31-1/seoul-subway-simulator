@@ -7,27 +7,28 @@ import rows from '../../seoul/platform-form.json' with {type:'json'}
 // Ceilings, floors and wall bases that set a station apart from the shared
 // flat room. Heights are above the platform, estimated from photographs
 // against 2.1 m screen-door leaves. Sources in docs/seoul-platform-form.md.
-export type Ceiling='flat'|'gable'|'raised'|'vault'|'scoop'|'cove'|'cavern'
-export type Floor='checker'|'fan'|'patch'
-type Row={route:string,ids:string[],ceiling?:Ceiling,panel?:string,inner?:string,floor?:Floor,dado?:string,dadoHeight?:number,lamps?:'cone',height?:number,stripe?:string,upper?:string,skirt?:string,pier?:string,pierLow?:string,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:string,band?:string,core?:string,coreShape?:'bore',between?:string}
-export type Form=Readonly<{ceiling?:Ceiling,panel?:number,inner?:number,floor?:Floor,dado?:number,dadoHeight:number,lamps?:'cone',height:number,stripe?:number,upper?:number,skirt?:number,pier?:number,pierLow?:number,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:number,band?:number,core?:number,coreShape?:'bore',between?:number}>
+export type Ceiling='flat'|'beams'|'gable'|'raised'|'vault'|'scoop'|'cove'|'cavern'
+export type Floor='checker'|'fan'|'patch'|'clay'|'spot'|'marble'|'grid'
+type Row={route:string,ids:string[],ceiling?:Ceiling,panel?:string,inner?:string,floor?:Floor,dado?:string,dadoHeight?:number,dadoStone?:'marble',lamps?:'cone',height?:number,rise?:number,stripe?:string,cross?:string,upper?:string,skirt?:string,pier?:string,pierLow?:string,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:string,band?:string,core?:string,coreShape?:'bore',between?:string}
+export type Form=Readonly<{ceiling?:Ceiling,panel?:number,inner?:number,floor?:Floor,dado?:number,dadoHeight:number,dadoStone?:'marble',lamps?:'cone',height:number,rise?:number,stripe?:number,cross?:number,upper?:number,skirt?:number,pier?:number,pierLow?:number,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:number,band?:number,core?:number,coreShape?:'bore',between?:number}>
 const hex=(s?:string)=>s===undefined?undefined:parseInt(s.slice(1),16)
 const merged=new Map<string,Row>()
 for(const r of rows as Row[])for(const id of r.ids)merged.set(r.route+'/'+id,{...merged.get(r.route+'/'+id),...r})
 const forms=new Map<string,Form>()
 for(const [key,r] of merged)forms.set(key,{
-  ceiling:r.ceiling,panel:hex(r.panel),inner:hex(r.inner),floor:r.floor,dado:hex(r.dado),dadoHeight:r.dadoHeight??1.1,lamps:r.lamps,height:r.height??3.3,
-  stripe:hex(r.stripe),upper:hex(r.upper),
+  ceiling:r.ceiling,panel:hex(r.panel),inner:hex(r.inner),floor:r.floor,dado:hex(r.dado),dadoHeight:r.dadoHeight??1.1,dadoStone:r.dadoStone,lamps:r.lamps,height:r.height??3.3,rise:r.rise,
+  stripe:hex(r.stripe),cross:hex(r.cross),upper:hex(r.upper),
   skirt:hex(r.skirt),pier:hex(r.pier),pierLow:hex(r.pierLow),pierShape:r.pierShape,outer:r.outer,outerTop:hex(r.outerTop),band:hex(r.band),core:hex(r.core),coreShape:r.coreShape,between:hex(r.between)
 })
 /** Branch trains to Macheon share the platforms of Line 5. */
 export function platformForm(route:string,id:string){return forms.get(route.replace(/^K5M$/,'K5')+'/'+id)}
 
 /** Repeat of each floor pattern in metres: 0.4 m black and white stones,
- * fans of small setts 0.6 m across, 0.3 m clay tiles with odd patches. */
-const floorPitch={checker:1.6,fan:1.2,patch:4.8} as const
-export const formKeys=['floor-checker','floor-fan','floor-patch']
-const drawFloor:Record<Floor,(c:CanvasRenderingContext2D,rng:()=>number)=>void>={
+ * fans of small setts 0.6 m across, 0.3 m clay tiles with odd patches,
+ * plain yellow-brown clay, pale 0.4 m stones with a few black ones. */
+const floorPitch={checker:1.6,fan:1.2,patch:4.8,clay:2.4,spot:4.8} as const
+export const formKeys=['floor-checker','floor-fan','floor-patch','floor-clay','floor-spot']
+const drawFloor:Record<keyof typeof floorPitch,(c:CanvasRenderingContext2D,rng:()=>number)=>void>={
   checker(c){
     c.fillStyle='#77746f';c.fillRect(0,0,512,512)
     for(let i=0;i<4;i++)for(let j=0;j<4;j++){
@@ -62,11 +63,26 @@ const drawFloor:Record<Floor,(c:CanvasRenderingContext2D,rng:()=>number)=>void>=
       const base=odd.get(i+','+j)??(j===7?'#d9d5cb':['#b18c78','#aa8571','#b8937e'][Math.floor(rng()*3)])
       c.fillStyle=base;c.fillRect(i*32+1,j*32+1,30,30)
     }
+  },
+  clay(c,rng){
+    c.fillStyle='#6d5a3a';c.fillRect(0,0,512,512)
+    for(let i=0;i<8;i++)for(let j=0;j<8;j++){
+      c.fillStyle=['#c09a55','#b48c48','#caa763','#a98243','#bd9650'][Math.floor(rng()*5)]
+      c.fillRect(i*64+1,j*64+1,62,62)
+    }
+  },
+  spot(c,rng){
+    c.fillStyle='#8a867e';c.fillRect(0,0,512,512)
+    const n=12,size=512/n,black=new Set([15,47,82,113])
+    for(let i=0;i<n;i++)for(let j=0;j<n;j++){
+      c.fillStyle=black.has(i*n+j)?'#35332f':['#c9c4b8','#c1bbae','#cfcabf','#b9b2a6','#c6b9a9'][Math.floor(rng()*5)]
+      c.fillRect(i*size+.7,j*size+.7,size-1.4,size-1.4)
+    }
   }
 }
 /** Surfaces calls this on the first request for one of the patterned floors. */
 export function formMaterials(kit:Surfaces,key:string){
-  const kind=key.slice(6) as Floor
+  const kind=key.slice(6) as keyof typeof floorPitch
   const map=kit.keep(canvasMap(512,512,(c,w,h)=>{
     const rng=random(552)
     drawFloor[kind](c,rng)
@@ -178,6 +194,27 @@ export function formCeiling(b:Batch,form:Form,r:Room){
       },2.8)
       continue
     }
+    if(form.ceiling==='beams'){
+      // Cross beams with a tube on their underside. Shallow arches of long
+      // panels span between them, from the doors to the row of columns.
+      const far=centre?back+s*.05:back+s*w*.5,near=edge-s*.05,h=f+aisle,half=(near-far)/2,points:ProfilePoint[]=[]
+      for(let i=0;i<=10;i++){const u=i/5-1;points.push([far+half*(u+1),h+.34+.62*(1-u*u),.72+.2*(1-u*u)])}
+      plane(points)
+      // Joints run along the platform, one for each strip of the arch.
+      for(const i of [2,4,6,8]){const [x,y1]=points[i];plane([[x-.012,y1-.008],[x+.012,y1-.008]],0x6f6c66)}
+      if(!centre){
+        plane([[back,h],[far,h]]);b.sweep('base',a,z,[[far,h,.7],[far,h+.36,.8]],panel,1,4.2)
+      }
+      b.sweep('base',a,z,[[near,y+.2,.7],[near,h+.34,.9]],panel,1,4.2)
+      slats(edge-s*.62,h-.06)
+      lamps(d=>{
+        const x=far+half
+        if(inWell(d,x,.9))return
+        b.box('base',d,x,h+.22,Math.abs(2*half),.46,.34,inner)
+        b.box('steel',d,x,h-.03,Math.abs(1.36*half),.05,.2,0xb5b1a8);b.box('lamp',d,x,h-.062,Math.abs(1.34*half),.03,.13,0xf2f3ea)
+      },2.8)
+      continue
+    }
     if(!centre||form.ceiling==='cove'){
       // The rear wall turns into the ceiling in a quarter ellipse.
       const reach=Math.min(2.6,w*.5),points:ProfilePoint[]=[]
@@ -217,12 +254,12 @@ export function formCeiling(b:Batch,form:Form,r:Room){
       }
       b.sweep('steel',a,z,[[mid-.16,h+rise+.13],[mid,h+rise+.04],[mid+.16,h+rise+.13]],0xd6d7d3)
     }else if(form.ceiling==='raised'||form.ceiling==='vault'){
-      const vault=form.ceiling==='vault',half=(q-l)/2,flat=vault?0:half*.34,top=Math.min(1.35,half*.92),points:ProfilePoint[]=[]
+      const vault=form.ceiling==='vault',half=(q-l)/2,flat=vault?0:half*.34,top=form.rise??Math.min(1.35,half*.92),points:ProfilePoint[]=[]
       // Hidden tubes behind the lip wash the curve from below.
       for(const o of [-1,1]){
         const e=o<0?l:q
         b.sweep('steel',a,z,[[e,h,.9],[e-o*.02,h-.09],[e-o*.34,h-.05],[e-o*.34,h+.14]],vault?0x8b8a86:0xb1ada4)
-        b.sweep('strip',a,z,[[e-o*.12,h+.12],[e-o*.3,h+.12]],vault?0xfff1d6:0xffe58c)
+        if(form.rise===undefined)b.sweep('strip',a,z,[[e-o*.12,h+.12],[e-o*.3,h+.12]],vault?0xfff1d6:0xffe58c)
       }
       for(let i=0;i<=16;i++){
         const u=i/8-1,x=Math.abs(u),reach=x*half
@@ -276,7 +313,7 @@ export function formDado(b:Batch,form:Form,a:number,z:number,x:number,s:number,f
   if(form.upper!==undefined)b.sweep('wall-square',a,z,[[x+s*.006,2.77],[x+s*.006,f+form.height+.4]],form.upper,finishPitch['wall-square'],1.6)
   if(form.dado===undefined)return
   const h=f+form.dadoHeight
-  b.sweep('granite',a,z,[[x+s*.016,f+.1],[x+s*.016,h]],form.dado,1.2)
+  b.sweep(form.dadoStone?'wall-marble':'granite',a,z,[[x+s*.016,f+.1],[x+s*.016,h]],form.dado,1.2)
   b.sweep('steel',a,z,[[x+s*.012,h],[x+s*.045,h+.012],[x+s*.012,h+.03]],0x8d9091)
 }
 
@@ -286,7 +323,21 @@ export function formFloor(b:Batch,form:Form,a:number,z:number,left:number,right:
     const x=left+(right-left)*t
     b.sweep('paving',a,z,[[x-.2,f+.004],[x+.2,f+.004]],form.stripe,finishPitch.paving,1.55)
   }
-  if(form.floor)b.sweep('floor-'+form.floor,a,z,[[left+inset[0],f+.006],[(left+right)/2,f+.006,1.1],[right-inset[1],f+.006]],0xffffff,floorPitch[form.floor],1.55)
+  const lo=left+inset[0],hi=right-inset[1]
+  // Dark stone courses across the platform on the later extensions.
+  if(form.cross!==undefined)for(let d=a+4.2;d<z-1;d+=8.4)
+    b.sweep('paving',d-.15,d+.15,[[lo,f+.007],[hi,f+.007]],form.cross,finishPitch.paving,1.55)
+  if(form.floor==='marble')b.sweep('wall-marble',a,z,[[lo,f+.006],[(left+right)/2,f+.006,1.1],[hi,f+.006]],0xd8d2cb,finishPitch['wall-marble'],1.55)
+  if(form.floor==='grid'){
+    // Black stone lines frame squares of pale paving, one and a half stones wide.
+    const dark=0x2f2c2c,step=2.4,w=.15,n=Math.max(1,Math.round((hi-lo)/step))
+    for(let i=0;i<=n;i++){
+      const x=Math.min(hi-w,Math.max(lo+w,lo+(hi-lo)*i/n))
+      b.sweep('paving',a,z,[[x-w,f+.005],[x+w,f+.005]],dark,finishPitch.paving,1.55)
+    }
+    for(let d=a+step;d<z;d+=step)b.sweep('paving',d-w,d+w,[[lo,f+.007],[hi,f+.007]],dark,finishPitch.paving,1.55)
+  }
+  if(form.floor&&form.floor!=='marble'&&form.floor!=='grid')b.sweep('floor-'+form.floor,a,z,[[left+inset[0],f+.006],[(left+right)/2,f+.006,1.1],[right-inset[1],f+.006]],0xffffff,floorPitch[form.floor],1.55)
 }
 
 /** Wall across the tracks from an island: coloured foot, joints of the

@@ -1,6 +1,7 @@
 //! src/scene/subway-entrances.ts
 use super::geometry::Batch;
 use super::land::Land;
+use super::stations::exit_form::{Site, exit_form, exit_pole, iron_rail, sloped_roof, stone_posts};
 use crate::canvas::{Align, Baseline, Font, canvas_map, hex};
 use crate::geom::v3;
 use crate::js;
@@ -11,22 +12,22 @@ use std::sync::Arc;
 use std::sync::LazyLock;
 
 #[derive(Deserialize)]
-struct Entrance<'a> {
-    x: f64,
-    z: f64,
-    yaw: f64,
-    width: f64,
-    length: f64,
-    roof: &'a str,
-    wall: &'a str,
-    exit: &'a str,
-    node: &'a str,
-    station: &'a str,
-    en: &'a str,
-    tint: u32,
-    above: bool,
-    curb: bool,
-    apron: [f64; 4],
+pub struct Entrance<'a> {
+    pub x: f64,
+    pub z: f64,
+    pub yaw: f64,
+    pub width: f64,
+    pub length: f64,
+    pub roof: &'a str,
+    pub wall: &'a str,
+    pub exit: &'a str,
+    pub node: &'a str,
+    pub station: &'a str,
+    pub en: &'a str,
+    pub tint: u32,
+    pub above: bool,
+    pub curb: bool,
+    pub apron: [f64; 4],
 }
 
 type Tile = (i32, i32);
@@ -74,6 +75,8 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         };
         let (frame, dark) = (0x959fa0, 0x303b40);
         let (canopy, attached, arch) = (roof != "open", roof == "wall", roof == "arch");
+        let form = exit_form(e);
+        let site = Site { point: &point, block: &block, ground: &|u, v| ground(u, v) - y };
         let skirt = y - low + 0.25;
         block(Mat::GRANITE, 0., -skirt / 2., 0., w, skirt, l, 0x999991);
         let [left, right, ahead, rear] = e.apron;
@@ -175,11 +178,11 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
                 let v = front + 0.11 + i as f64 * (l - 0.22) / n;
                 block(Mat::STEEL, u, 0.679, v, 0.096, 0.78, 0.083, frame);
                 block(Mat::STEEL, u - sign * 0.07, 0.86, v, 0.17, 0.04, 0.04, frame);
-                if canopy {
+                if canopy && !form.slope {
                     block(Mat::STEEL, u, 1.87, v, 0.112, 1.89, 0.112, tint)
                 }
             }
-            if !canopy {
+            if !canopy || form.slope {
                 continue;
             }
             block(Mat::STEEL, u, 2.79, 0., 0.176, 0.167, l, tint);
@@ -188,7 +191,15 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
                 block(Mat::GLASS, u, 1.91, 0., 0.029, 1.69, l - 0.22, 0x87bfc7)
             }
         }
-        if arch {
+        if form.stone {
+            stone_posts(b, e, &site);
+        }
+        if form.iron {
+            iron_rail(b, e, &site);
+        }
+        if form.slope {
+            sloped_roof(b, e, &site);
+        } else if arch {
             let hp = |i: f64, v: f64| point(w * i / 10., 3.38 - 0.022 * i * i, v);
             for k in -5..5 {
                 let i = k as f64;
@@ -211,6 +222,12 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
             );
             for v in [front + 0.06, 0., back - 0.06] {
                 block(Mat::STEEL, 0., 2.83, v, w, 0.117, 0.119, frame)
+            }
+        }
+        if let Some(pole) = form.pole {
+            let name = format!("Seoul exit {}{}", if canopy { "pole " } else { "" }, e.node);
+            if exit_pole(b, e, &site, pole, &name) && !canopy {
+                continue;
             }
         }
         let u = if canopy { 0. } else { edge - 0.1 };
