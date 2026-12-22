@@ -91,7 +91,7 @@ const walls:Record<string,Run[]>={
 
 export const routeBarriers=(c:Course)=>noiseRuns(c,walls)
 // Fences on a kerb below the ballast top, open to what grows behind them.
-export const openFence=/^(wireFence|bars|ivyFence)$/
+export const openFence=/^(wireFence|bars|ivyFence|ivyBank|twinRail|whiteRail)$/
 export function barriers(c:Course,a:number,z:number){
   return routeBarriers(c).filter(r=>r.first<z&&r.last>a)
     .map(r=>({...r,a:Math.max(a,r.first),z:Math.min(z,r.last)}))
@@ -194,7 +194,10 @@ function barrier(b:Batch,run:ReturnType<typeof barriers>[number],side:number,axi
   const at=(run.first+run.last)/2
   const mounted=cutting||(style==='topMesh'||style==='frost')&&b.course.surfaceLevel(at)>b.course.frame(at).y
   const sill=style==='topMesh'?2.24:foot
-  const offset=mounted?2.83:setback
+  // Between Gwangun University and Sangbong the screens hide the low wall
+  // of the cutting, so they stand on its inner face.
+  const faced=b.course.line?.code==='KfG'&&!mounted&&b.course.surfaceLevel(at)>b.course.frame(at).y-.8
+  const offset=mounted?2.83:faced?2.42:setback
   const x=(d:number)=>side*(Math.max(side*axis(d),outerRail(b.course,d,side))+offset)
   const lift=(d:number)=>mounted?Math.max(0,b.course.surfaceLevel(d)-b.course.frame(d).y+.86-sill):0
   const height=mounted?(d:number,_:number,y:number)=>y+lift(d):undefined

@@ -7,10 +7,12 @@ import {gapAt} from './way.ts'
 // East side of the Gwangun University–Sangbong link, from the window view
 // DRWXtPhUCZU 00:30–03:30. Metres run from Gwangun University and are read
 // from the running time, so ends and offsets are estimates.
-const shrubs=[[86,515],[665,708],[1545,1970]]
-const pines=[[390,515],[1545,1970],[2445,2635]]
+const shrubs=[[86,515],[665,708],[1545,2107]]
+const pines=[[390,515],[1545,2107],[2445,2635]]
 // Just short of the stream bridge, whose yellow rail follows it in the view.
 const hut=985
+// Louvres on the green sheds (04:09 in the video).
+const vents=[2321,2323.4,2328.6,2331]
 
 const origin=(c:Course)=>c.line.code==='KfG'?c.stations.find(s=>s.stop.name==='광운대')?.d:undefined
 
@@ -42,6 +44,11 @@ export function gwangunVerge(b:Batch,a:number,z:number){
       if(rng()<(wild?.34:.13))plant(u,2.95+rng()*.15,2.9+rng()*1.3,2+rng()*.8,rng,true)
     }
     if(inside(pines,u)&&i%2===0)plant(u,5.6+rng()*1.5,6.4+rng()*2.8,3.6+rng()*1.4,rng,false)
+  }
+  for(const u of vents)if(near<=u&&far>u){
+    const {d,x}=place(u,2.33)
+    b.box('steel',d,x,1.72,.16,.62,.95,0x2a7c6e)
+    for(let i=0;i<5;i++)b.box('steel',d,place(u,2.24).x,1.5+i*.11,.05,.05,.85,0x1d5c51)
   }
   if(near<=hut&&far>hut)equipment(b,place,land?.ground)
   if(b.kit.has('Seoul foliage')&&near<=hut&&far>hut)for(const [u,offset,h] of [[-9,12.5,8.4],[-12.5,13.5,7.6],[-16,12.2,8.9]]){

@@ -10,7 +10,7 @@ import {gweParked} from './gyeongwon-station.ts'
 // Window observations Xvh-pNZYm0U 5–75 s, Xh5pBU8MKYw 3:46–7:53,
 // csWeFl3leX8 0:10–0:50. Endpoints and seasonal cover are estimates.
 // Each distance is signed from the station centre toward Wangsimni.
-type Verge={code:string,start:number,end:number,side:number,offset?:number,wall?:'stripe'|'light'|'blue'|'screen'|'mesh',dense?:boolean,wood?:boolean,meadow?:boolean,brush?:boolean}
+type Verge={code:string,start:number,end:number,side:number,offset?:number,wall?:'stripe'|'light'|'blue'|'screen'|'mesh',dense?:boolean,wood?:boolean,meadow?:boolean,brush?:boolean,climb?:number,planes?:boolean}
 const workFence=14.6
 const strips:Verge[]=[
   {code:'K110',start:495,end:616,side:-1,dense:true},
@@ -31,13 +31,20 @@ const strips:Verge[]=[
   {code:'K112',start:-76,end:84,side:1,offset:36.1},
   {code:'K112',start:183,end:294,side:1,offset:36.8,wall:'blue'},
   {code:'K112',start:318,end:452,side:-1},
+  // Grass from the ballast on and thick scrub behind (59678, 59679).
+  {code:'K112',start:300,end:528,side:1,meadow:true,dense:true},
   {code:'K112',start:528,end:886,side:1,dense:true},
   {code:'K112',start:925,end:1141,side:1},
   {code:'K113',start:-1072,end:-132,side:1,dense:true},
   {code:'K113',start:-911,end:-174,side:-1},
   // Undergrowth climbs the foot of the riverside road wall (59692, 59693).
   {code:'K113',start:-560,end:-370,side:1,brush:true},
+  // Creeper that swells over the top of its fence (59687, 59688, 59707).
+  {code:'K113',start:-1078,end:-726,side:1,climb:.75},
+  {code:'K113',start:130,end:425,side:1,climb:.15},
   {code:'K114',start:800,end:1400,side:1,meadow:true,dense:true},
+  // Plane trees close the view of the river (59739, 59740).
+  {code:'K115',start:-400,end:-235,side:1,meadow:true,planes:true},
   {code:'K115',start:178,end:705,side:1,wall:'stripe',dense:true},
   {code:'K115',start:176,end:667,side:-1,dense:true}
 ]
@@ -143,6 +150,13 @@ function vegetation(b:Batch,st:Platform,strip:Verge,a:number,z:number){
     const d=st.d+s*(n+rng())
     if(d<lo||d>=hi)continue
     const patch=.47+.27*Math.sin(n*.157)+.24*Math.sin(n*.43)+.11*Math.cos(n*.84)
+    if(strip.climb!==undefined){
+      if(n%3===2)continue
+      const p=b.coord(d,outer(d)+sign*(3.2+rng()*.25),strip.climb)
+      tree(b,p.x,p.y,p.z,1.35+rng()**2*1.1,rng,1.9+rng()*.9,true)
+      for(let k=0;k<2;k++)grassClump(b,d+.4*k,outer(d)+sign*(2.5+rng()*.35),-.5,.3+rng()*.4,rng)
+      continue
+    }
     if(strip.brush){
       for(const k of [0,.5]){
         const p=b.coord(d+k,outer(d)+sign*(2.72+rng()*.2),-.62)
@@ -176,6 +190,7 @@ function vegetation(b:Batch,st:Platform,strip:Verge,a:number,z:number){
       if(n%3===0)plant(8.6+rng()*2,6.4+rng()*3,5.2+rng()*2.4,true)
       if(n%4===0)plant(12+rng()*3,9+rng()*4,6.4+rng()*2.6,true)
     }
+    if(strip.planes&&n%4===0)plant(9.4+rng()*2.4,10.5+rng()*3.4,6.8+rng()*2.2,true)
     // Tall grass with white umbels between Oksu and Eungbong.
     if(strip.meadow)for(let k=0;k<3;k++){
       const o=3.4+rng()*4.4
