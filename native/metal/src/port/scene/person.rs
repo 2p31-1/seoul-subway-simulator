@@ -46,7 +46,15 @@ impl From<FlightKey> for Controls {
 }
 impl Controls {
     pub fn press(&mut self, key: FlightKey) {
-        *match key {
+        *self.of(key) = true;
+    }
+    #[must_use]
+    pub fn without(mut self, key: FlightKey) -> Self {
+        *self.of(key) = false;
+        self
+    }
+    fn of(&mut self, key: FlightKey) -> &mut bool {
+        match key {
             FlightKey::Forward => &mut self.forward,
             FlightKey::Back => &mut self.back,
             FlightKey::Left => &mut self.left,
@@ -55,7 +63,7 @@ impl Controls {
             FlightKey::Down => &mut self.down,
             FlightKey::Fast => &mut self.fast,
             FlightKey::Crouch => &mut self.crouch,
-        } = true;
+        }
     }
     /// In the order of `FlightKey`.
     pub fn list(self) -> [bool; 8] {

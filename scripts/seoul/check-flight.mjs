@@ -187,6 +187,10 @@ try{
     const flying=await shoot('fly')
     assert.equal(flying.mode,'glide')
     assert.ok(await page.locator('#air-height').isVisible())
+    if(mobile){
+      const [up,down]=await Promise.all(['up','down'].map(k=>page.locator('#flight [data-flight='+k+']').boundingBox()))
+      assert.ok(up.y+up.height<=down.y,'상승과 하강 단추가 겹치지 않음')
+    }
     const hovering=await read();await wait(400)
     assert.ok(Math.abs((await read()).feet-hovering.feet)<.3,'떠 있기')
     if(mobile)await press('[data-flight=crouch]',80)
@@ -196,6 +200,16 @@ try{
     const landed=await read()
     assert.ok(landed.grounded&&!landed.crouched&&Math.abs(landed.feet-floor)<1,'내려서 걷기')
     assert.equal(landed.notch,drone.notch)
+    // 느린 화면에서는 두 번 누르기가 한 프레임 안에 끝난다.
+    const twice=()=>page.evaluate(()=>{
+      for(const type of ['keydown','keyup','keydown','keyup'])document.dispatchEvent(new KeyboardEvent(type,{code:'Space',key:' ',bubbles:true}))
+    })
+    await wait(400)
+    await twice()
+    await page.waitForFunction(()=>window.fly.world.mode==='glide',null,{timeout:5000}).catch(()=>assert.fail('한 프레임에 두 번 누르기'))
+    await wait(400)
+    await twice()
+    await page.waitForFunction(()=>window.fly.world.mode==='free',null,{timeout:5000}).catch(()=>assert.fail('두 번 눌러 걷기'))
     await page.keyboard.press('r')
     await settled()
     const reset=await shoot('reset')

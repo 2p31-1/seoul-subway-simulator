@@ -49,6 +49,9 @@ export class Game {
   private flightTouches=new Map<number,string>()
   /** Pressed since the last frame. A quick tap may be over before the next. */
   private flightTaps=new Set<string>()
+  /** How often each was pressed since the last frame, and what that frame held. */
+  private flightPresses=new Map<string,number>()
+  private flightWas=new Set<string>()
   private clearInput(){
     this.world?.releaseMouse()
     this.keys.clear()
@@ -56,6 +59,7 @@ export class Game {
     this.hud?.touch?.cancel()
     this.flightTouches.clear()
     this.flightTaps.clear()
+    this.flightPresses.clear()
   }
   private flyingHeld=(key:string)=>{
     if(this.flightTaps.has(key))return true
@@ -68,6 +72,29 @@ export class Game {
     const {mode}=this.world
     this.world.moveFlight(dt,held)
     if(this.world.mode!==mode)this.hud.view(this.world.mode,this.world.car)
+  }
+  /** The keys of a frame. Pressed twice before a slow frame counts as twice. */
+  private stepFlight(dt:number){
+    let left=dt
+    const slice=dt*.01,held=this.flyingHeld,counted=['up','forward','crouch']
+    for(const key of counted){
+      const presses=Math.min(this.flightPresses.get(key)??0,3)
+      for(let i=0;i<presses;i++){
+        if(i>0||this.flightWas.has(key)){this.moveFlight(slice,k=>k!==key&&held(k));left-=slice}
+        if(i<presses-1){this.moveFlight(slice,held);left-=slice}
+      }
+    }
+    this.moveFlight(left,held)
+    // A frame without time moves nobody. The tap waits for the next.
+    if(!(dt>0))return
+    this.flightWas.clear()
+    for(const key of counted)if(held(key))this.flightWas.add(key)
+    this.flightTaps.clear()
+    this.flightPresses.clear()
+  }
+  private pressFlight(key:string){
+    this.flightTaps.add(key)
+    this.flightPresses.set(key,(this.flightPresses.get(key)??0)+1)
   }
   private abort=new AbortController()
   private raf=0
@@ -207,9 +234,7 @@ export class Game {
     if(this.keys.size)this.adjustView(Math.min(.09,dt))
     if(s.brakes)this.world.trackMouse(Math.min(.1,dt))
     if(this.world.flying){
-      this.moveFlight(dt,this.flyingHeld)
-      // A frame without time moves nobody. The tap waits for the next.
-      if(dt>0)this.flightTaps.clear()
+      this.stepFlight(dt)
     }else if(this.keys.size){
       const n=(k:string)=>Number(this.keys.has(k))
       this.world.walk((n('KeyS')-n('KeyW'))*dt*1.57,(n('KeyD')-n('KeyA'))*dt)
@@ -288,7 +313,7 @@ export class Game {
       if(btn?.dataset.flight&&this.stage==='on'&&this.world.flying){
         btn.setPointerCapture(e.pointerId)
         this.flightTouches.set(e.pointerId,btn.dataset.flight)
-        this.flightTaps.add(btn.dataset.flight)
+        this.pressFlight(btn.dataset.flight)
         const pad=btn.closest('.flight-pad.person')
         if(pad&&['forward','back','left','right'].includes(btn.dataset.flight))steering={id:e.pointerId,
           left:pad.querySelector('[data-flight=left]')!.getBoundingClientRect(),
@@ -473,7 +498,8 @@ export class Game {
     if(flight){
       ev.preventDefault()
       this.keys.add(code)
-      this.flightTaps.add(flight)
+      if(ev.repeat)this.flightTaps.add(flight)
+      else this.pressFlight(flight)
       return
     }
     if(this.sim.mode==='ride'&&['KeyW','KeyS','KeyA','KeyD'].includes(code)){

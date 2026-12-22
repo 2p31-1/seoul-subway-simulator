@@ -405,6 +405,16 @@ fn a_person_moves_under_two_thumbs() {
             assert_eq!(step(&mut p), held);
             assert_eq!(step(&mut p), still);
         }
+        // Two quick taps before a slow frame are still two.
+        let (x, y) = p.at("점프");
+        for _ in 0..2 {
+            p.point(Finger::Down, x, y, true);
+            p.point(Finger::Up, x, y, true);
+        }
+        let up = Controls { up: true, ..still };
+        step(&mut p);
+        assert_eq!(p.scene.as_ref().unwrap().steps, [up, still, up]);
+        assert_eq!(step(&mut p), still);
         p.session.press(p.scene.as_mut(), "Digit0", true, Held::default());
         p.run(0.1);
         for name in ["상승", "계속 하강", "km/h", "지상"] {

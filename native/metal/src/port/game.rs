@@ -18,6 +18,9 @@ use std::borrow::Cow;
 use std::collections::VecDeque;
 use std::sync::Arc;
 
+/// Presses of a flight which count one by one.
+const COUNTED: [FlightKey; 3] = [FlightKey::Up, FlightKey::Forward, FlightKey::Crouch];
+
 /// The world around the train, as far as the controls reach into it.
 pub trait Scene {
     fn mode(&self) -> View;
@@ -335,6 +338,10 @@ pub struct Game {
     flight_touches: Vec<(u64, Controls)>,
     /// Pressed since the last frame. A quick tap may be over before the next.
     flight_taps: Controls,
+    /// How often up, forward and crouch were pressed since the last frame,
+    /// and whether that frame held them.
+    flight_presses: [u8; 3],
+    flight_was: [bool; 3],
     /// The pointer on the direction pad.
     steering: Option<u64>,
     hold: NotchHold<Grip>,
@@ -379,6 +386,8 @@ impl Game {
             keys: vec![],
             flight_touches: vec![],
             flight_taps: Controls::default(),
+            flight_presses: [0; 3],
+            flight_was: [false; 3],
             steering: None,
             hold: NotchHold::default(),
             now: 0.,
@@ -463,12 +472,7 @@ impl Game {
         let looking = self.preferences.mouse_look && self.sim.derailment.is_none();
         scene.track_mouse(js::min(0.1, dt), looking);
         if scene.mode().flight().is_some() {
-            let held = self.flight_controls(scene);
-            self.move_flight(scene, dt, held);
-            // A frame without time moves nobody. The tap waits for the next.
-            if dt > 0. {
-                self.flight_taps = Controls::default();
-            }
+            self.step_flight(scene, dt);
         } else if !self.keys.is_empty() {
             let n = |letter| self.held(Key::Letter(letter));
             scene.walk((n(b'S') - n(b'W')) * dt * 1.57, (n(b'D') - n(b'A')) * dt);
@@ -563,6 +567,7 @@ impl Game {
         self.effects.push(Effect::ReleaseTouch);
         self.flight_touches.clear();
         self.flight_taps = Controls::default();
+        self.flight_presses = [0; 3];
     }
     /// The keys held to look around, walk or fly.
     pub fn held_keys(&self) -> &[Key] {
@@ -581,6 +586,41 @@ impl Game {
         scene.move_flight(dt, held);
         if scene.mode() != mode {
             self.effects.push(Effect::View { mode: scene.mode(), car: scene.car(), sitting: false });
+        }
+    }
+    /// The keys of a frame. Pressed twice before a slow frame counts as twice.
+    fn step_flight(&mut self, scene: &mut impl Scene, dt: f64) {
+        let mut left = dt;
+        let slice = dt * 0.01;
+        for (key, counted) in COUNTED.into_iter().enumerate() {
+            let presses = self.flight_presses[key].min(3);
+            for i in 0..presses {
+                if i > 0 || self.flight_was[key] {
+                    let without = self.flight_controls(scene).without(counted);
+                    self.move_flight(scene, slice, without);
+                    left -= slice;
+                }
+                if i + 1 < presses {
+                    let held = self.flight_controls(scene);
+                    self.move_flight(scene, slice, held);
+                    left -= slice;
+                }
+            }
+        }
+        let held = self.flight_controls(scene);
+        self.move_flight(scene, left, held);
+        // A frame without time moves nobody. The tap waits for the next.
+        if dt > 0. {
+            let held = self.flight_controls(scene);
+            self.flight_was = [held.up, held.forward, held.crouch];
+            self.flight_taps = Controls::default();
+            self.flight_presses = [0; 3];
+        }
+    }
+    fn press_flight_key(&mut self, key: FlightKey) {
+        self.flight_taps.press(key);
+        if let Some(n) = COUNTED.into_iter().position(|k| k == key) {
+            self.flight_presses[n] = self.flight_presses[n].saturating_add(1);
         }
     }
     /// Turn the head, lean and zoom by the keys held, or by one of them.
@@ -846,7 +886,11 @@ impl Game {
             return;
         }
         if let Some(flight) = flight {
-            self.flight_taps.press(flight);
+            if repeat {
+                self.flight_taps.press(flight);
+            } else {
+                self.press_flight_key(flight);
+            }
         }
         let flying = flight.is_some();
         let walking = self.sim.mode == Mode::Ride && matches!(key, Key::Letter(b'W' | b'S' | b'A' | b'D'));
@@ -986,7 +1030,7 @@ impl Game {
         if self.stage == Stage::On && scene.mode().flight().is_some() {
             self.flight_touches.retain(|t| t.0 != pointer);
             self.flight_touches.push((pointer, key.into()));
-            self.flight_taps.press(key);
+            self.press_flight_key(key);
             use FlightKey::*;
             if scene.mode() != View::Drone && matches!(key, Forward | Back | Left | Right) {
                 self.steering = Some(pointer);
