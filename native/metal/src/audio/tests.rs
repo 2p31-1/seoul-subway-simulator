@@ -56,7 +56,7 @@ fn transfer_music_starts_follows_volume_and_stops() {
             id,
             volume: 0.8,
             hz: 24000.,
-            channels: flat(),
+            source: music::Source::Cue(flat()),
         })
     };
     let out = play(vec![tune(1)], 4800);
