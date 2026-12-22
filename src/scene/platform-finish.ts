@@ -64,7 +64,7 @@ export function platformFinish(route:string,id:string,side:number):Finish|undefi
 
 const tone=['#eeeeec','#e6e6e4','#ebebe9','#e3e3e1']
 /** Materials drawn by finishMaterials(). */
-export const finishKeys:readonly string[]=['paving','paving-open','wall-square','wall-brick','wall-upright','wall-panel','ceiling-panel','post-tile','post-tile-flat','locker','door-studs','roof-deck']
+export const finishKeys:readonly string[]=['paving','paving-gloss','paving-open','wall-square','wall-brick','wall-upright','wall-panel','ceiling-panel','post-tile','post-tile-flat','locker','door-studs','roof-deck']
 /** Surfaces calls this on the first request. Tokyo never draws them. */
 export function finishMaterials(kit:Surfaces){
   // Trapezoidal ribs of a steel roof deck, 0.2 m apart. V runs along the track.
@@ -106,6 +106,9 @@ export function finishMaterials(kit:Surfaces){
   }
   paving.wrapS=paving.wrapT=T.RepeatWrapping
   kit.set('paving',new T.MeshStandardMaterial({map:paving,roughness:.33}))
+  // Mirror-polished granite of Shinbundang and GTX-A. It throws back the
+  // separate ceiling lights instead of a broad sheen.
+  kit.set('paving-gloss',new T.MeshStandardMaterial({map:paving,color:0xdcdbd9,roughness:.09,metalness:.05}))
   // Open platforms are walked on in the rain. The same stone has lost its polish.
   kit.set('paving-open',new T.MeshStandardMaterial({map:paving,color:0xd2d2d0,roughness:.74}))
   tiles('wall-square',4,4,2.6,'#55534e')
@@ -205,4 +208,10 @@ export function doorwayMarks(b:Batch,positions:number[],edge:number,s:number,f:n
     }
     b.box('steel',at,x,(top+.1+y)/2,.045,y-top-.1,.045,0x34373a)
   })
+}
+
+/** Stone laid on the platforms of a station. Guseong has matt slate. */
+export function floorFinish(route:string,id:string,outdoor:boolean){
+  if(outdoor&&route!=='Kk')return 'paving-open'
+  return !outdoor&&(route==='Kg'||route.startsWith('Ko')&&id!=='X110')?'paving-gloss':'paving'
 }

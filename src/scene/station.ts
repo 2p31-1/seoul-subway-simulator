@@ -1,6 +1,6 @@
 import {forestBay,platformDetails,type PlatformDetails} from './platform-details.ts'
 import {stationSurvey,type Survey} from './station-survey.ts'
-import {bucketSeats,doorwayMarks,finishPitch,platformFinish,railwayOpen,slabBench,type Finish} from './platform-finish.ts'
+import {bucketSeats,doorwayMarks,finishPitch,floorFinish,platformFinish,railwayOpen,slabBench,type Finish} from './platform-finish.ts'
 import {nineStation} from './nine-station.ts'
 import {fitStation,fitting,type Fit} from './stations/fitout.ts'
 import {gayangStation,gayangAprons,gayangDoors,updateGayang} from './gayang.ts'
@@ -268,7 +268,7 @@ export class Station {
         const scale=Math.min(1,(r-l)/2.2)
         // Keep the same inset tile pitch across the full Dangsan slab.
         const repeat=dangsan?((right-left)/2+1.08)*4/13:this.finish&&!own?finishPitch.paving:2.12
-        b.sweep(dangsan?'dangsan-floor':this.finish&&!own?this.outdoor&&this.c.line.code!=='Kk'?'paving-open':'paving':'granite',start,end,[[l,f-.16,.55],[l,f],[l+.31*scale,f,.9],[l+1.05*scale,f,1.28],[(l+r)/2,f,1.1],[r-.45*scale,f],[r,f],[r,f-.16,.38]],own?.color??this.fit?.floor??detail.floor??this.survey.floor??0xffffff,repeat,1.55,undefined,floorLight)
+        b.sweep(dangsan?'dangsan-floor':this.finish&&!own?floorFinish(this.c.line.code,st.stop.code,!!this.outdoor):'granite',start,end,[[l,f-.16,.55],[l,f],[l+.31*scale,f,.9],[l+1.05*scale,f,1.28],[(l+r)/2,f,1.1],[r-.45*scale,f],[r,f],[r,f-.16,.38]],own?.color??this.fit?.floor??detail.floor??this.survey.floor??0xffffff,repeat,1.55,undefined,floorLight)
       }
       if(this.outdoor&&belowConcourse(st)){
         const mid=(left+right)/2

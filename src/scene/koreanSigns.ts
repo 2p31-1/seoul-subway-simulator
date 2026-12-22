@@ -70,7 +70,11 @@ export function signOperator(line:Line,code:string,outside=false){
 
 // Violet, blue, sky, teal and green repeat along the line from Giheung.
 /** Suin buildings with separate metal letters on the wall. */
-export const plainFace=new Set(['K248','K249','K250','K264','K266','K267'])
+export const plainFace=new Set(['K248','K249','K250','K260','K261','K262','K263','K264','K266','K267'])
+// Surface stations of the Suin section with a blue board above the way in,
+// and those with a name pylon in the forecourt.
+export const suinGates=new Set([...plainFace,'K259'])
+export const pylons=new Set(['K248','K259','K263','K267'])
 const everlineHues=['#594a92','#3c69a8','#2683b3','#218d86','#3a9850']
 export function koreanSigns(line:Line,st:Platform,links:Line[]){
   const s=st.stop,rail=isKorail(line,s.code,st.outside),nine=line.code.startsWith('K9')
@@ -607,8 +611,9 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
     }
     if(line.code==='Kd'&&plainFace.has(s.code)){
       // Raised navy letters on the panels or glass, without a board.
-      label(p,name+'역',640,98,name.length>5?120:155,1200,'#2a3a75')
-      label(p,english(s)+' Station',640,212,50,1000,'#2a3a75',600)
+      const color=['K260','K261'].includes(s.code)?'#3c6fbe':'#2a3a75'
+      label(p,name+'역',640,98,name.length>5?120:155,1200,color)
+      label(p,english(s)+' Station',640,212,50,1000,color,600)
       return
     }
     if(jayang){
@@ -637,6 +642,26 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
     label(p,name+'역',640,98,155,792,white)
     label(p,english(s)+' Station',640,212,53,781,white,500)
     logo(p,131,61,54)
+  }
+  // Board above the entrances of the Suin section, 2016 to 2023 photographs.
+  function suinGate(p:Ctx){
+    p.fillStyle='#1c5fb4';p.fillRect(0,0,1280,160)
+    p.fillStyle='#f3b72c';p.beginPath();p.arc(104,80,49,0,Math.PI*2);p.fill()
+    label(p,s.code,104,80,34,88,'#26334d')
+    label(p,name,470,82,96,560,white)
+    label(p,english(s),930,54,42,330,white,500)
+    label(p,stationReading(s),930,110,38,330,white,500)
+    label(p,'출입구',1186,80,36,130,white,600)
+  }
+  // Upright name on the pylon in the forecourt.
+  function pylon(p:Ctx){
+    p.fillStyle='#1c69b8';p.fillRect(0,0,256,1080)
+    const word=[...name+'역'],step=Math.min(188,680/word.length)
+    word.forEach((letter,i)=>label(p,letter,128,150+step*i,step*.92,220,white))
+    const y=150+step*word.length
+    label(p,english(s),128,y+18,50,226,white,600)
+    label(p,'Station',128,y+78,46,226,white,600)
+    label(p,stationReading(s),128,y+142,42,226,white,500)
   }
   // Airport maglev, photographed 2016 to 2023: blue boards over the street
   // stairs, and a blue sign with the coming stops and an arrow above the platform.
@@ -824,9 +849,33 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
     }
     if(next)horizontal(p,384+side*350,54,side,37,ink)
   }
+  // Shinbundang and GTX-A print the names straight onto the pale door head,
+  // with an arrow to the next stop and a red lamp in the middle.
+  function printedHeader(p:Ctx,side:number,prev?:Stop,next?:Stop){
+    const gtx=line.code.startsWith('Ko'),grey='#74787b'
+    p.fillStyle=gtx?'#dddcd8':'#eceeed';p.fillRect(0,0,768,128)
+    const caption=(stop:Stop,x:number,main:boolean,c:string)=>{
+      const size=main?42:25,long=stop.name.length>4
+      if(gtx)badge(p,x-(main?62:54)-(long?16:0),main?40:44,main?22:15,stop.code)
+      else label(p,stop.code,x-(long?main?104:72:main?66:46),main?26:34,main?14:11,40,c,500)
+      const at=x+(gtx?main?22:14:0)
+      label(p,stop.name.length===2&&!gtx?stop.name.split('').join(' '):stop.name,at,main?38:44,size,main?178:118,c)
+      label(p,english(stop),at,main?72:68,main?17:13,main?170:128,c,500)
+      label(p,stationReading(stop),at,main?92:85,main?13:10,main?160:120,c,500)
+    }
+    caption(s,384,true,ink)
+    if(prev)caption(prev,384-side*238,false,grey)
+    if(next){
+      caption(next,384+side*238,false,gtx?ink:'#2f5fae')
+      horizontal(p,384+side*132,46,side,30,gtx?ink:'#c8313a')
+    }
+    p.fillStyle=gtx?'#c22a35':'#e0512f'
+    p.beginPath();p.roundRect(384-44,109,88,11,5);p.fill()
+  }
   function header(p:Ctx,side=1,prev?:Stop,next?:Stop){
     if(everline)return everlineHeader(p,side,prev,next)
     if(gold)return goldHeader(p,side,prev,next)
+    if(line.code==='Kg'||line.code.startsWith('Ko'))return printedHeader(p,side,prev,next)
     if(maglev){
       p.fillStyle='#b9bfc4';p.fillRect(0,0,768,128)
       p.fillStyle='#d2d6d9'
@@ -950,7 +999,7 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
     label(p,name,301,66,73,278,rail?ink:white)
     label(p,english(s),596,64,45,270,rail?ink:white,500)
   }
-  return {board,pillar,exit,stationFace,entrance,header,platform,gangnamGuide,directional,unseo}
+  return {board,pillar,exit,stationFace,entrance,suinGate,pylon,header,platform,gangnamGuide,directional,unseo}
 }
 
 // Original square poster artwork for the paired wall frames. The route
