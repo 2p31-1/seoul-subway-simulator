@@ -66,6 +66,8 @@ export type Fit={
     exit?:number,bare?:boolean,
     /** Square on plan, r being half the side. */
     square?:boolean,
+    /** Timber bench round the shaft, with a rail to lean on. */
+    seat?:number,
     /** Painted ring: height, width and colour. */
     ring?:[number,number,number],
     /** Tiled shafts: courses in other colours, height of the middle, width and colour. */
@@ -614,6 +616,11 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     shaft(style==='clay'?'post-clay':'paint',f+h/2,0,h,style==='clay'?0xffffff:tint(color,1.8))
     shaft('base',f+.07,.012,.14,base??0x303337)
     if(ring)shaft('paint',f+ring[0],.008,ring[1],tint(ring[2],1.8))
+    const seat=fit.columns!.seat
+    if(seat!==undefined){
+      b.pole('paint',d,x,f+.2,r+.1,.4,tint(0x6d5c4b,.9))
+      b.pole('paint',d,x,f+.43,r+.52,.07,seat);b.pole('paint',d,x,f+.76,r+.07,.17,seat)
+    }
     b.face('shadow',d,x,f+.027,r*4,r*4,0,0xffffff,-HALF)
     if(style==='steel'){
       // Brushed casing below a louvred grille.
@@ -646,8 +653,11 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     if(i%2||bare)return
     for(const o of face?[-face]:[-1,1]){
       const q=x+o*(r+(style==='steel'?.06:.03))
-      b.box('paint',d,q,f+1.6,.05,.9,.68,0x343b43)
-      b.face(o*dir>0===dir>0?labels.farPole:labels.pole,d,q+o*.028,f+1.6,.66,.88,o*HALF)
+      const plate=labels.column,w=plate?.width??.66,h=plate?.height??.88
+      // A flat plate stands proud of a round shaft by the depth of its chord.
+      const deep=plate&&!fit.columns!.square?r-Math.sqrt(Math.max(0,r*r-w*w/4)):0
+      b.box('paint',d,q-o*deep/2,f+1.6,.05+deep,h+.02,w+.02,0x343b43)
+      b.face(o*dir>0===dir>0?labels.farPole:labels.pole,d,q+o*.028,f+1.6,w,h,o*HALF)
     }
   }
 
@@ -788,7 +798,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       if(inWell(d,fit.columns!.r+.5)||fit.arcade&&Math.abs(d-mid)<12.6)continue
       column(d,centre,i)
       if(fit.plinth!==undefined)b.box(stone,d,centre,f+.006,2.9,.009,2.9,fit.plinth)
-      if(i%2===0)for(const o of [-1,1])for(const k of [-.36,.36])
+      if(i%2===0&&fit.columns!.seat===undefined)for(const o of [-1,1])for(const k of [-.36,.36])
         if(!inWell(d+o*(fit.columns!.r+1.2),.6))cube(d+o*(fit.columns!.r+1.1),centre+k)
     }
     if(fit.arcade)for(const s of [-1,1])arcade(centre,s)

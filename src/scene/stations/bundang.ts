@@ -35,7 +35,7 @@ export const bundang:Record<string,Fit>={
   K216:{...base,median:slab,wall:0xaca69b,panel:[1.2,.5],joint:0x716d66,bands:[sign],pairs:'back',floor:0xc4beb4,inlay:['weave',0x4a4a4c],columns:{...white,square:true,r:.46,color:0xb8322c,style:undefined,base:0x3d3b3c}},
   // Dogok: one island with yellow columns, an orange ring on each.
   K217:{...base,pads:false,wall:0xb9b5aa,floor:0xc8c5bc,inlay:['bands',0x57565a],plinth:0x2c2b2d,lights:[[2.2,'cross',2.4]],
-    columns:{...white,r:.8,pitch:9.6,color:0xdcb53c,ring:[2.05,.2,0xc9632f],base:0x2a2a28}},
+    columns:{...white,bare:false,r:.8,pitch:9.6,color:0xc19a3e,ring:[2.05,.2,0xc9632f],base:0x2a2a28}},
   // Guryong: grey granite cut by black uprights, an amber strip at the signs.
   K218:{...base,median:slab,wall:0xb7b4ac,panel:[1.2,.6],joint:0x7f7d77,strips:[.3,9.4],bands:[sign],floor:0xc3beb3},
   K219:{...base,median:slab,pairs:'back',wall:0xe4e2dd,panel:[1.2,.62],bands:[sign],floor:0xc3beb4},
@@ -45,7 +45,7 @@ export const bundang:Record<string,Fit>={
     columns:{r:.5,pitch:8.4,u:3.15,color:0xe6e1d2,base:0x23497a,hoops:[[.54,.8,0x3f86bb]],style:'tiled',bare:true}},
   // Bokjeong: one island with coral columns ringed by timber seats.
   K222:{...base,wall:0xd8cfc2,floor:0xc9bdb0,inlay:['squares',0x8d857b],lights:[[2.2,'cross',2.4]],
-    columns:{...white,r:.68,pitch:9.6,color:0xcf4a40,ring:[.56,.12,0x7b4526],base:0x7d2f2b}},
+    columns:{...white,bare:false,r:.8,pitch:9.6,color:0xa84a42,seat:0x8a5a35,base:0x7d2f2b}},
   // Gachon Univ.: straw tiles crossed by white courses, three greys on the floor.
   K223:{...base,median:slab,tile:'square',wall:0xdfc089,bands:[cornice,[2.44,.3,0xecebe3],[1.18,.3,0xecebe3]],stripe:[.3,3.2,0xecebe3,[0xecebe3,0xecebe3]],floor:0xcbc7bc,inlay:['weave',0x8b8a86]},
   // Taepyeong: herringbone brick. Yatap: plain courses under an amber cornice.
@@ -68,7 +68,7 @@ export const bundang:Record<string,Fit>={
   // Ori: two islands with lilac tiled columns and lime rings. Trains use the
   // middle pair, with columns and round plates between them.
   K232:{...base,median:slab,wall:0xc9cf9c,floor:0xc9bdae,lights:[[2.2,'panel',2.6]],
-    columns:{...white,r:.6,pitch:9.6,color:0xcdb0ba,hoops:[[2.3,.2,0xb5bd74]],base:0x9a9b9b,style:'tiled'}},
+    columns:{...white,bare:false,r:.6,pitch:9.6,color:0xcdb0ba,hoops:[[2.3,.2,0xb5bd74]],base:0x9a9b9b,style:'tiled'}},
   // Bojeong: ochre panels below pale ones.
   K234:{...base,wall:0xd9d8cf,dado:[1.05,0xa28052],panel:[1.5,.8],floor:0xb9b9af},
   K235:{...base,wall:0xa3a19c,panel:[1.2,.62],joint:0x858480,dado:[1.18,0x77767a],floor:0xb9b8b0,columns:{...white,exit:0xc3a660,base:0x747267}},
@@ -78,7 +78,7 @@ export const bundang:Record<string,Fit>={
   K238:{...base,median:shaft,wall:0xe3e3de,dado:[1.28,0x8a8c8e],floor:0xb5aeab,columns:white},
   K239:{...base,median:shaft,wall:0xdee2d9,dado:[1.18,0x555d5a],floor:0xc3bcb2,columns:white},
   K240:{...base,median:shaft,wall:0xdfe0d9,dado:[1.28,slate],floor:0xafb2ae,columns:white},
-  K241:{...suwon,floor:0xb7b5b2,lights:[[2.2,'cross',2.4]],columns:{...white,pitch:9.6}},
+  K241:{...suwon,floor:0xb7b5b2,lights:[[2.2,'cross',2.4]],columns:{...white,bare:false,pitch:9.6}},
   K242:{...suwon,median:shaft,floor:0xbcb8b2},
   K243:{...suwon,median:shaft,floor:0xc3beb6},
   K244:{...suwon,median:shaft,floor:0xb4b3af},

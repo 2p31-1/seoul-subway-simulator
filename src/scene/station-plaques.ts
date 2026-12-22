@@ -3,7 +3,7 @@ import type {Platform} from '../course.ts'
 import {airportMark,stationFont} from './koreanSigns.ts'
 import {readings} from './signReadings.ts'
 import {secondPhase} from './platform-finish.ts'
-import {expressPlaque} from './stations/express-plaques.ts'
+import {expressPlaque,islandPlate} from './stations/express-plaques.ts'
 
 type Ctx=CanvasRenderingContext2D
 export type Panel={
@@ -558,6 +558,7 @@ function samseong(p:Ctx,side:number,prev?:Stop,next?:Stop){
 
 export function columnPlaque(line:Line,st:Platform):Panel|undefined{
   if(st.outside)return
+  if(line.code==='Kd')return islandPlate(st.stop)
   if(line.code==='K2'&&st.stop.code==='219')return {width:.46,height:.69,px:400,py:600,paint:samseong}
   if(line.code.startsWith('K5')&&st.stop.code==='548'){
     return {width:.54,height:.486,px:640,py:576,paint:gangdong}
