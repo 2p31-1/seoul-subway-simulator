@@ -45,6 +45,42 @@ function bupyeong(p:Ctx,side:number,prev?:Stop,next?:Stop){
   }
 }
 
+// Commons, Q20823454 Geomdan Oryu A01, Q20823455 Wangil A01, Q208234780
+// Incheon Grand Park A01 and Q20823481 Unyeon A02. The four photographed
+// stations of Incheon Line 2 share this board, underground Unyeon included.
+// The chevrons stand beside the next stop.
+const incheonOrange=(stop:Stop)=>(p:Ctx,side:number,prev?:Stop,next?:Stop)=>{
+  p.fillStyle='#e5861f';p.fillRect(0,0,1044,588)
+  p.fillStyle='#b9b7ae';p.fillRect(30,30,984,528)
+  p.fillStyle='#35383b';p.fillRect(33,33,978,522)
+  const wide=stop.name.length>2?stop.name:stop.name.split('').join(' ')
+  text(p,wide,540,136,102,560,white,700)
+  const left=540-Math.min(560,p.measureText(wide).width)/2-22
+  p.textAlign='right';p.font='600 44px '+stationFont(false,'I');p.fillStyle='#f08a24'
+  p.fillText(stop.code.replace(/^I/,'I '),left,108,120)
+  text(p,stop.en,522,226,54,640,white,600)
+  text(p,readings[stop.name]??'',522,290,36,640,white,500)
+  p.fillStyle='#c9c9c4';p.fillRect(100,341,844,5);p.fillRect(519,356,5,160)
+  if(next){
+    const x=522+side*395
+    p.lineWidth=10;p.lineCap='butt';p.lineJoin='miter'
+    for(const [i,c] of ['#f08a24',white].entries()){
+      const u=x-side*i*26
+      p.strokeStyle=c;p.beginPath();p.moveTo(u-side*17,400);p.lineTo(u+side*17,434);p.lineTo(u-side*17,468);p.stroke()
+    }
+  }
+  for(const [other,o] of [[prev,-side],[next,side]] as const){
+    const x=522+o*(o===side?196:216),c=o===side?white:'#8f9294'
+    if(other){
+      text(p,other.name,x,394,43,270,c);text(p,other.en,x,440,30,270,c,500)
+      text(p,readings[other.name]??'',x,481,23,270,c,500)
+    }else if(o!==side){
+      text(p,'당역종착',x,394,43,270,c);text(p,'Terminal Station',x,440,30,270,c,500)
+      text(p,'终点站   終着駅',x,481,23,270,c,500)
+    }
+  }
+}
+
 // Commons, 20240907 신분당선 강남역 역명판. Aqua dotted glass occupies
 // two of the four wall panels, with a blue enamel strip beneath the glass.
 function gangnam(p:Ctx,side:number,prev?:Stop,next?:Stop){
@@ -334,7 +370,7 @@ function greenPlaque(stop:Stop):Panel{
 // Physical dimensions are estimated from wall tiles and neighbouring
 // fittings. Panels without a steel edge use the canvas silhouette.
 export function stationPlaque(line:Line,st:Platform):Panel|undefined{
-  if(st.outside)return
+  if(st.outside)return line.code==='Kb'?{width:1.74,height:.98,px:1044,py:588,edge:0x34363a,paint:incheonOrange(st.stop)}:undefined
   if(/^K[5-8]/.test(line.code)&&(wings[st.stop.code]||secondPhase(line.code,st.stop.code)))return wing(line.code,st)
   if(line.code==='K2'&&['208','216','221'].includes(st.stop.code))return greenPlaque(st.stop)
   switch(line.code+'-'+st.stop.code){

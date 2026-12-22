@@ -36,3 +36,19 @@
 인천공항 자기부상열차의 [장기주차장](https://m.blog.naver.com/xcheto/224473459155), [파라다이스시티](https://commons.wikimedia.org/wiki/File:StationParadiseCity.jpg), [워터파크](https://t1.daumcdn.net/cfile/tistory/992D54425A40A8DC1C), [용유](https://commons.wikimedia.org/wiki/File:Yongyu_Station_Platform.jpg)에서 어두운 등주와 노란 받침, 두 갈래 조명, 창가 철골을 확인했다. 용유 방면과 용유 종착 진입 홈에 적용했다. 천장 구조재와 등주를 분리하고 사진에 나무 의자가 보이는 곳은 외벽 쪽에 배치했다.
 
 신분당선 양재시민의숲과 청계산입구는 공용 안전문 모듈을 사용한다. [양재시민의숲 사진](https://m.blog.naver.com/gtree5115/224401616060)과 [청계산입구 사진](https://m.blog.naver.com/gtree5115/224401622626)을 따라 양쪽 문 위의 바탕을 흰색으로 맞췄다.
+
+## 인천2호선의 고가역
+
+검단오류·왕길·검암·검바위·인천대공원은 바깥쪽에 승강장이 하나씩 있는 상대식이다. 다섯 곳 모두 사진 속 승강장 가운데에 기둥이 없고 지붕은 선로 위가 열려 있다. 지붕을 세 형식으로 나누어 `src/scene/stations/incheon2.ts`에 만들었다. 치수는 모두 사람·문·열차 크기에 견준 추정이다.
+
+| 역 | 실사에서 확인한 부분 | 적용 범위와 추정 |
+|---|---|---|
+| 검단오류 | [승강장](https://commons.wikimedia.org/wiki/File:Q20823454_Geomdan_Oryu_A02.jpg), [밖에서 본 역 전체](https://commons.wikimedia.org/wiki/File:Q20823454_GeomdanOryu_Station_Panorama.jpg), [승강장 답사](https://m.blog.naver.com/qkrtmdwns0x/220804302778) | 옆으로 불룩한 은색 타원 지붕과 아래로 다시 좁아지는 벽, 길게 이어진 창 띠, 흰 갈비뼈와 둥근 도리, 양 끝 유리 칸막이를 만들었다. 갈비뼈 간격 3.9 m와 지붕 높이는 추정이다. |
+| 왕길 | [승강장](https://commons.wikimedia.org/wiki/File:Q20823455_Wangil_A02.jpg), [밖에서 본 역 전체](https://commons.wikimedia.org/wiki/File:Q20823455_Wanggil_Station_Panorama.jpg), [승강장 답사](https://m.blog.naver.com/qkrtmdwns0x/220804305198) | 검단오류와 같은 형식이다. |
+| 검암 | [승강장](https://commons.wikimedia.org/wiki/File:Q54257_Geomam_B02.jpg), [전면 주행](https://www.youtube.com/watch?v=25ooQBmqNiQ&t=12s) | 완만한 철골 지붕, 노출 도리와 가는 가새, 천장 가까이까지 올라간 창을 만들었다. 공항철도 승강장과 잇는 통로는 아직 없다. |
+| 검바위 | [승강장 답사](https://m.blog.naver.com/digmon2001/220846697744), [3번 출구](https://commons.wikimedia.org/wiki/File:Q20823461_Geombawi_I208_Exit3.jpg) | 검암과 같은 지붕에 창 앞 두 줄 난간을 두었다. 바깥 승강기탑과 계단은 아직 없다. |
+| 인천대공원 | [승강장](https://commons.wikimedia.org/wiki/File:Q20823480_Incheon_grand_park_station_platform.jpg), [벽 기둥과 역명판](https://commons.wikimedia.org/wiki/File:Q208234780_Incheon_Grand_Park_A01.jpg), [역 바깥](https://commons.wikimedia.org/wiki/File:%EC%9D%B8%EC%B2%9C%EB%8C%80%EA%B3%B5%EC%9B%90%EC%97%AD_2.jpg) | 흰 판 천장, 창 쪽의 판 붙임 기둥, 녹색 유리와 흰 판이 번갈아 꺾이는 외벽을 만들었다. 보도육교와 출구 건물은 아직 없다. |
+
+짙은 회색 바탕에 주황 테두리를 두른 역명판은 [검단오류](https://commons.wikimedia.org/wiki/File:Q20823454_Geomdan_Oryu_A01.jpg), [왕길](https://commons.wikimedia.org/wiki/File:Q20823455_Wangil_A01.jpg), 인천대공원, [운연](https://commons.wikimedia.org/wiki/File:Q20823481_Unyeon_A02.jpg) 사진에서 같은 모양을 확인했다. 지금은 다섯 고가역에만 달았고 검암·검바위의 판은 같은 노선의 사진으로 추정한 것이다. 판과 의자·자판기의 자리와 수량도 추정이다.
+
+승강장 가운데 계단 아래의 대합실은 외벽과 창, 이를 받치는 기둥까지만 있다. 레일 높이는 공용값인 지면 위 6.5 m를 그대로 쓴다. 사진의 역은 이보다 훨씬 높아 보이지만 실측 자료를 찾지 못했다.
