@@ -30,9 +30,9 @@ export const bundang:Record<string,Fit>={
   // slabs along the floor. In July 2026 the ceiling was open for works; the
   // finished ceiling of 2025 is shown.
   K215:{...base,median:slab,wall:0xb9b4aa,panel:[1.2,.6],joint:0x8d887f,bands:[sign,[2.1,.07,0x3f8f55]],floor:0xa99f92,inlay:['planks',0x3d3c3d],
-    lights:[[2.4,'cross',2.4],[-1.3,'cross',4.8]],columns:{...white,r:.55,color:0x74a951,base:0x5b5e5c}},
+    lights:[[2.4,'cross',2.4],[-1.3,'cross',4.8]],columns:{...white,r:.55,color:0x5c8a45,base:0x5b5e5c}},
   // Hanti: rough granite, red square columns and a floor in three tones.
-  K216:{...base,median:slab,wall:0xaca69b,panel:[1.2,.5],joint:0x716d66,bands:[sign],pairs:'back',floor:0xc4beb4,inlay:['weave',0x4a4a4c],columns:{...white,square:true,r:.46,color:0xb8322c,style:undefined,base:0x3d3b3c}},
+  K216:{...base,median:slab,wall:0xaca69b,panel:[1.2,.5],joint:0x716d66,bands:[sign],pairs:'back',floor:0xc4beb4,inlay:['weave',0x4a4a4c],columns:{...white,square:true,r:.46,color:0xa02c2a,style:undefined,base:0x3d3b3c}},
   // Dogok: one island with yellow columns, an orange ring on each.
   K217:{...base,pads:false,wall:0xb9b5aa,floor:0xc8c5bc,inlay:['bands',0x57565a],plinth:0x2c2b2d,lights:[[2.2,'cross',2.4]],
     columns:{...white,bare:false,r:.8,pitch:9.6,color:0xc19a3e,ring:[2.05,.2,0xc9632f],base:0x2a2a28}},
