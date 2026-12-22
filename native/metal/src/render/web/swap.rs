@@ -44,6 +44,7 @@ pub fn compare(base: &str, public: &std::path::Path) -> Result<(), String> {
                 ground: Some(Box::new(move |x, z| ground(x, z, 0.))),
                 planting_clear: Box::new(move |x, z, w| planting(x, z, w) != 0.),
                 rail_pier_clear: Some(Box::new(move |x, z, r| piers(x, z, r) != 0.)),
+                water: None,
                 joins: None,
             },
         );

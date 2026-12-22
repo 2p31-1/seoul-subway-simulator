@@ -49,7 +49,7 @@ export type Shed=Readonly<{
   /** Outer wall where station-glazing.json has no entry. */
   wall?:Readonly<{panel:number,frame:number,sill:number,head:number,every:number,
     /** Colour and masonry below the windows, studs per bay above them. */
-    low?:number,masonry?:'wall-brick'|'wall-square',studs?:number}>
+    low?:number,masonry?:'wall-brick'|'wall-square'|'wall-upright',studs?:number}>
   /** End walls beside the track mouth. */
   end?:number
 }>
@@ -62,12 +62,13 @@ const sheds:Readonly<Record<string,Shed>>={
   // Wondang. Plain gable on grey-green rafters. Yellowed sheets alternate
   // with decking around the ridge. The end walls frame the track mouth.
   'K3/316':{ridge:8.5,slopes:[[3.1,7.3,'amber'],[-0,5.06,'deck']],bay:5.8,steel:0x66756c,deck:0xa39c90,
-    purlin:4,hang:4.86,posts:'none',pier:[.38,0x6f7f76],band:0xd0683a,end:0xd4d1c5},
+    purlin:4,hang:4.86,posts:'none',pier:[.38,0x6f7f76],band:0xd0683a,end:0xd4d1c5,
+    wall:{panel:0xd8d7d0,frame:0x8f9694,sill:2.3,head:3.5,every:1,low:0xdcdad2,masonry:'wall-square'}},
   // Sanggye. Arched rafters with bent haunches. A white ridge light and
   // short amber lights in the decking above both platforms.
   'K4/410':{ridge:8.75,slopes:[[1.55,8.62,'glass'],[4.1,7.92,'deck'],[-1.7,6.62,'amber'],[-.46,5.72,'deck'],[-0,4.98,'deck']],bay:5.1,steel:0xb9beac,deck:0x85827c,
     purlin:3,hang:4.86,posts:'none',pier:[.36,0xc6c9ba],
-    wall:{panel:0xc9cdc0,frame:0x363c3c,sill:2.06,head:3.42,every:1,low:0xd3bfae,masonry:'wall-brick'}},
+    wall:{panel:0xc9cdc0,frame:0x363c3c,sill:2.06,head:3.42,every:1,low:0xcfab96,masonry:'wall-upright'}},
   // Nowon. Blue lattice trusses below dark decking, a wide ridge light and
   // a cream cove above the tiled walls.
   'K4/411':{ridge:8.7,slopes:[[2.35,7.93,'glass'],[-1.35,5.75,'deck'],[-0,5.3,'deck']],bay:5.4,steel:0x3c6d8a,deck:0x373e42,

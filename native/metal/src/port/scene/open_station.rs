@@ -25,8 +25,10 @@ use super::platform_access::underpass_steps;
 use super::rail_ground::rail_foot;
 use super::signs::Signs;
 use super::sindorim::sindorim_station;
-use super::platform_finish::door_finish;
+use super::platform_finish::{self, door_finish, railway_open};
 use super::platform_details::platform_details;
+use super::stations::gyeongin::gyeongin_station;
+use super::stations::gyeongin_halls::gyeongin_form;
 use super::stations::everline::{everline, everline_station, everline_upper};
 use super::stations::incheon2::{incheon2, incheon2_station};
 use super::stations::dobongsan::{dobongsan_chord, dobongsan_inset, dobongsan_station};
@@ -162,7 +164,7 @@ pub fn station_doors(
         header_trim.unwrap_or(if labels.korail { 0x175099 } else { line })
     };
     // Korail stops on Lines 1, 3 and 4 keep the operator's own doors.
-    let maker = if labels.korail || look.is_some() { None } else { door_finish(&c.line.code, &st.stop.code) };
+    let maker = if labels.korail { None } else { door_finish(&c.line.code, &st.stop.code) };
     let metal = if dangsan || shed {
         0x414344
     } else if look.is_some() {
@@ -454,7 +456,7 @@ fn u_line_wall(route: &str, id: &str) -> bool {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn window_wall(b: &Batch, st: &Platform, x: f64, s: f64, a: f64, z: f64, f: f64, roof: f64, tile: Option<u32>) -> bool {
+pub(super) fn window_wall(b: &Batch, st: &Platform, x: f64, s: f64, a: f64, z: f64, f: f64, roof: f64, tile: Option<u32>) -> bool {
     if st.layout.as_deref() != Some("side") || st.side != -1. {
         return false;
     }
@@ -589,6 +591,9 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     if b.course.line.code.starts_with("K1") && st.stop.code == "139" {
         yeongdeungpo_station(b, st, aprons, labels, f, gap, bench);
         return;
+    }
+    if gyeongin_form(&b.course, st).is_some() {
+        return gyeongin_station(b, st, aprons, labels, f);
     }
     let c = &*b.course;
     let gyeonggang = c.line.code == "Kh";
@@ -851,6 +856,13 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 b.box_(Mat::STEEL, d, x, f + 0.8, 0.091, 1.12, 0.063, 0x8d9499);
             }
         }
+        let exposed = !arch
+            && !suin
+            && !hub
+            && railway_open(&b.course.line.code)
+            && !survey.mesh.unwrap_or_default()
+            && !survey.louver.unwrap_or_default()
+            && !COVERED_STOPS.contains(&&*st.stop.name);
         let span = w
             + (if gyeonggang || gyeongui {
                 1.23
@@ -877,7 +889,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         } else if web {
             lattice_roof(b, a, z, center, span, roof, survey.ceiling.unwrap_or(0x5f6a68), survey.beam.unwrap_or(0x999084), fascia);
         } else if !arch {
-            let prof = [
+            let mut prof = [
                 P(center - span / 2., roof + 0.22),
                 P(center, roof + 0.48),
                 P(center + span / 2., roof + 0.22),
@@ -886,6 +898,9 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 P3(center - span / 2., roof, 0.66),
             ];
             // The surveyed ceiling is the underside. The weather skin keeps its own colour.
+            if exposed {
+                prof[4] = P3(center, roof + 0.2, 0.8);
+            }
             let (cover, soffit) = (&prof[..4], &prof[3..]);
             let panel = |start: f64, end: f64| {
                 if sindap {
@@ -908,7 +923,22 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 } else {
                     let skin = if hub { 0x626568 } else { 0x858c8c };
                     b.sweep(Mat::BASE, start, end, cover, skin, 1., 3.2);
-                    b.sweep(Mat::BASE, start, end, soffit, survey.ceiling.unwrap_or(skin), 1., 3.2);
+                    if exposed {
+                        // Folded deck on purlins. Its ribs run down the slope.
+                        // The pale platform and ballast light it from below.
+                        let glow = Sweep { lum: Some(&|_, _, _| 2.6), ..Default::default() };
+                        b.sweep_with(platform_finish::ROOF_DECK, start, end, soffit, survey.ceiling.unwrap_or(skin), 0.8, 3.2, glow);
+                        for s in [-1., 1.] {
+                            for k in [0.2, 0.52, 0.84] {
+                                let x = center + s * k * span / 2.;
+                                let y = roof + 0.2 * (1. - k);
+                                let purlin = [P(x - 0.035, y), P(x - 0.035, y - 0.09), P(x + 0.035, y - 0.09), P(x + 0.035, y)];
+                                b.sweep(Mat::STEEL, start, end, &purlin, survey.beam.unwrap_or(0x8b9294), 1., 3.2);
+                            }
+                        }
+                    } else {
+                        b.sweep(Mat::BASE, start, end, soffit, survey.ceiling.unwrap_or(skin), 1., 3.2);
+                    }
                 }
                 // Keep both axes of the ceiling grid clear of the stairwell cutout.
                 let louver = survey.louver.unwrap_or_default();
@@ -1085,8 +1115,18 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         for i in js::upto(0., bays, 1.) {
             let d = a + (i + 0.5) * pitch;
             if !bosan && cover.is_none() && !wings && !bow && !web && (noryangjin || below_concourse(st) || js::abs(d - access) > 5.95) {
-                b.box_(Mat::BASE, d, center, h - 0.11, span, 0.206, 0.118, survey.beam.unwrap_or(0x606367));
-                b.box_(Mat::STEEL, d, center, h - 0.199, span, 0.034, 0.216, survey.beam.unwrap_or(0x848b8c));
+                if exposed {
+                    for s in [-1., 1.] {
+                        // Two H beams rise to the post and carry the purlins.
+                        let x = center + s * span / 4.;
+                        let tilt = -s * js::atan(0.4 / span);
+                        b.box_r(Mat::BASE, d, x, h - 0.12, span / 2., 0.2, 0.05, survey.beam.unwrap_or(0x7d8486), 0., 0., tilt);
+                        b.box_r(Mat::STEEL, d, x, h - 0.225, span / 2., 0.03, 0.2, survey.beam.unwrap_or(0x848b8c), 0., 0., tilt);
+                    }
+                } else {
+                    b.box_(Mat::BASE, d, center, h - 0.11, span, 0.206, 0.118, survey.beam.unwrap_or(0x606367));
+                    b.box_(Mat::STEEL, d, center, h - 0.199, span, 0.034, 0.216, survey.beam.unwrap_or(0x848b8c));
+                }
             }
             let stair_bay = !noryangjin && entrances.iter().any(|at| js::abs(d - at) < 11.);
             if skylight && !stair_bay {
@@ -1605,7 +1645,7 @@ pub(super) fn stairs(b: &Batch, st: &Platform, x: f64, f: f64, labels: &Signs, h
     b.face(labels.exit, base - climb * 0.77, x, f + 2.41, 2.29, 0.55, if climb == 1. { 0. } else { PI }, WHITE, 0.);
     b.box_(Mat::BUMPS, base - climb * 1.1, x, f + 0.011, w, 0.024, 0.33, WHITE);
 }
-fn overpass(b: &Batch, d: f64, left: f64, right: f64, fascia: u32, inset: bool) {
+pub(super) fn overpass(b: &Batch, d: f64, left: f64, right: f64, fascia: u32, inset: bool) {
     let x = (left + right) / 2.;
     let span = right - left + if inset { 0. } else { 2.6 };
     b.box_(Mat::CEMENT, d, x, 7.04, span, 1.16, 14.2, 0x8b8984);
@@ -2488,7 +2528,30 @@ fn yongsan(b: &Batch, st: &Platform, labels: &Signs, mut origin: f64, f: f64) {
         }
     }
 }
-const LOW_CONCOURSE: [&str; 37] = [
+/// Platforms under a concourse slab have a finished ceiling instead.
+const COVERED_STOPS: [&str; 6] = ["청량리", "왕십리", "백마", "덕소", "도농", "죽전"];
+const LOW_CONCOURSE: [&str; 58] = [
+    "양주",
+    "소요산",
+    "청산",
+    "동두천중앙",
+    "지행",
+    "아산",
+    "탕정",
+    "온양온천",
+    "부평",
+    "동암",
+    "주안",
+    "동인천",
+    "세류",
+    "세마",
+    "덕정",
+    "덕계",
+    "녹양",
+    "가능",
+    "망월사",
+    "도봉",
+    "방학",
     "보산",
     "갈매",
     "남영",
@@ -2909,7 +2972,7 @@ fn green_shed(b: &Batch, st: &Platform, lo: f64, hi: f64, f: f64) {
 fn green_roof_height(lo: f64, hi: f64, x: f64) -> f64 {
     if js::abs(x - (lo + hi) / 2.) > 8. { 6.64 } else { 8.31 }
 }
-fn catenary(b: &Batch, st: &Platform, left: f64, right: f64, hub: bool, arch: bool) {
+pub(super) fn catenary(b: &Batch, st: &Platform, left: f64, right: f64, hub: bool, arch: bool) {
     let c = &*b.course;
     let h = c.line.train.wire;
     if !js::truthy(h) {

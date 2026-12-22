@@ -13,9 +13,8 @@ type Layer=Span&{plain?:boolean,/** Another tile than the wall behind. */wall?:W
   {kind:'band',from:number,to:number,color:string}|
   /** Upright strips. `names` centres them on the station name boards. */
   {kind:'pier',width:number,every:number,at?:number[],names?:boolean,color:string}|
-  /** Panels of a fixed width in a repeating order of colours. With `cove`
-   * they bend over to the ceiling in a quarter circle of that radius. */
-  {kind:'run',width:number,colors:string[],cove?:number}|
+  /** Panels of a fixed width in a repeating order of colours. */
+  {kind:'run',width:number,colors:string[]}|
   /** Tile pictures, top course first. A dot leaves the wall as it is. */
   {kind:'tiles',from:number,rows:string[],colors:Record<string,string>,every?:number}|
   /** Diagonal stripes at 45 degrees. */
@@ -80,16 +79,8 @@ export function paintWall(b:Batch,pattern:WallPattern,w:WallFace){
       const n=layer.colors.length,start=joint(a),count=Math.ceil((z-start)/layer.width)
       const middle=Math.round((centre-start)/layer.width)
       for(let i=0;i<=count;i++){
-        const color=layer.colors[((i-middle)*dir%n+n)%n],from=start+i*layer.width,r=layer.cove??0
-        strip(from,from+layer.width,low,Math.min(high,top-r),color)
-        const d=Math.max(a,from),e=Math.min(z,from+layer.width)
-        if(!r||e-d<.02)continue
-        const bend:ProfilePoint[]=[]
-        for(let k=0;k<=6;k++){
-          const u=k*Math.PI/12,h=top-r+r*Math.sin(u)
-          bend.push([face+sign*r*(1-Math.cos(u)),h,shade(h,top)])
-        }
-        b.sweep(key,d,e,bend,color,pitch,3.2,undefined,light,false,undefined,origin)
+        const j=((i-middle)*dir%n+n)%n
+        strip(start+i*layer.width,start+(i+1)*layer.width,low,high,layer.colors[j])
       }
     }else if(layer.kind==='tiles'){
       const length=layer.rows[0].length,every=layer.every??length*run,base=course(layer.from)

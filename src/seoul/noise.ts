@@ -146,6 +146,9 @@ export const sections={
   meadow:section([[1.74,0x97bf78,'vertical'],[2.65,0xabc3b7,'glass'],[3.56,0xabc3b7,'glass'],[3.87,0x9abd76]],0x658069,2.5),
   mosaic:section([[1.64,0x85aa70],[2.51,0xc9c7a4],[4.15,0x8fbfc5]],0x50585b,2),
   mesh:section([[2.3,0x899192,'mesh']],0x666f72,2.5),
+  // Between Guro and Sindorim: green panels in pale frames above the shrubs.
+  greenPanel:section([[1.05,0xb7b9b1],[3.62,0x2f8a67,'vertical']],0xdfe2dc,2.5),
+  blockWall:section([[2.08,0xa9a69c]],0x8f8c83,4,0,.1),
   greenMesh:section([[2.3,0x588369,'mesh']],0x466750,2.5)
 }
 type Style=keyof typeof sections

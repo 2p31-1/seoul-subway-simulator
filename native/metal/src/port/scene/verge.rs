@@ -24,6 +24,7 @@ pub struct VergeLand {
     pub planting_clear: Box<dyn Fn(f64, f64, f64) -> bool + Send + Sync>,
     pub ground: Option<Box<dyn Fn(f64, f64) -> f64 + Send + Sync>>,
     pub rail_pier_clear: Option<Box<dyn Fn(f64, f64, f64) -> bool + Send + Sync>>,
+    pub water: Option<Box<dyn Fn(f64, f64) -> bool + Send + Sync>>,
     /// `joins(i, j, near)`.
     pub joins: Option<Box<dyn Fn(i32, i32, f64) -> Vec<Join> + Send + Sync>>,
 }
@@ -90,7 +91,7 @@ fn walls(from: &str, to: &str) -> &'static [Run] {
         ("병점", "세마") => &[(0.09, 0.57, -1., "mint")],
         ("세마", "오산대") => &[(0.5, 0.98, -1., "mint")],
         ("오산대", "오산") => &[(0., 0.27, -1., "mint"), (0.28, 0.79, -1., "grey"), (0.29, 0.73, 1., "sand")],
-        ("서정리", "평택지제") => &[(0.15, 0.51, -1., "grey"), (0.19, 0.42, 1., "glass")],
+        ("서정리", "평택지제") => &[(0.28, 0.51, -1., "grey"), (0.19, 0.42, 1., "glass")],
         ("직산", "두정") => &[(0.32, 0.59, -1., "glass")],
         ("두정", "천안") => &[(0.12, 0.46, -1., "grey")],
         ("천안", "봉명") => &[(0.07, 0.95, 0., "glass")],
@@ -245,7 +246,12 @@ fn acoustic_panel(b: &Batch) -> Mat {
     ABSORBER
 }
 
-fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis) {
+/// A wall with its own line and level, instead of one beside the outer rail.
+pub(super) struct Place<'a> {
+    pub x: &'a dyn Fn(f64) -> f64,
+    pub lift: &'a dyn Fn(f64) -> f64,
+}
+pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Option<Place>) {
     let Barrier { a, z, style, .. } = *run;
     let Section { strips, ribs, cast, top, knee, foot, bend, pitch, post, setback } = &SECTIONS.iter().find(|s| s.0 == style).unwrap().1;
     let (top, knee, foot, bend, pitch, post, setback) = (*top, *knee, *foot, *bend, *pitch, *post, *setback);
@@ -258,14 +264,25 @@ fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis) {
     let mounted = cutting || matches!(style, "topMesh" | "frost") && c.surface_level(at) > c.frame(at).y;
     let sill = if style == "topMesh" { 2.24 } else { foot };
     let offset = if mounted { 2.83 } else { setback };
-    let x = |d: f64| side * (js::max(side * axis(d), outer_rail(c, d, side)) + offset);
-    let lift = |d: f64| if mounted { js::max(0., c.surface_level(d) - c.frame(d).y + 0.86 - sill) } else { 0. };
+    let x = |d: f64| match &place {
+        Some(p) => (p.x)(d),
+        None => side * (js::max(side * axis(d), outer_rail(c, d, side)) + offset),
+    };
+    let lift = |d: f64| match &place {
+        Some(p) => (p.lift)(d),
+        None if mounted => js::max(0., c.surface_level(d) - c.frame(d).y + 0.86 - sill),
+        None => 0.,
+    };
     let height = |d: f64, _: f64, y: f64| y + lift(d);
     if cutting {
         for y in [0.55, 0.67, 0.79] {
             let cable = [P(-side * 0.23, y - 0.035), P(-side * 0.30, y - 0.03), P(-side * 0.30, y + 0.03), P(-side * 0.23, y + 0.035)];
             b.sweep_with(Mat::STEEL, a, z, &cable, 0x46433f, 2., 2., Sweep { shift: Some(&x), ..Sweep::default() });
         }
+    } else if place.is_some() {
+        let footing = [P3(-0.17, -7., 0.28), P3(-0.17, foot, 0.72), P(0.17, foot), P3(0.17, -7., 0.28)];
+        let line = Sweep { shift: Some(&x), uv_origin: origin, height: Some(&height), ..Sweep::default() };
+        b.sweep_with(Mat::CEMENT, a, z, &footing, 0xa49c8f, 2.6, 2., line);
     } else if !mounted {
         let base = if outer_rail(c, (a + z) / 2., side) > 6. { -12. } else { -1.58 };
         b.sweep_with(
@@ -341,7 +358,7 @@ fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis) {
                 shift: Some(&x),
                 lum: if panel { Some(&patina) } else { None },
                 uv_origin: origin,
-                height: if mounted { Some(&height) } else { None },
+                height: if mounted || place.is_some() { Some(&height) } else { None },
                 ..Sweep::default()
             },
         );
@@ -437,7 +454,7 @@ pub fn verge(b: &Batch, a: f64, z: f64, side: f64, axis: Axis, deck: bool) -> bo
     let runs: Vec<Barrier> = barriers(c, a - 3., z + 3.).into_iter().filter(|run| !js::truthy(run.side) || run.side == side).collect();
     for run in &runs {
         if run.a < z && run.z > a {
-            barrier(b, &Barrier { a: js::max(a, run.a), z: js::min(z, run.z), ..*run }, side, axis);
+            barrier(b, &Barrier { a: js::max(a, run.a), z: js::min(z, run.z), ..*run }, side, axis, None);
         }
     }
     if deck {

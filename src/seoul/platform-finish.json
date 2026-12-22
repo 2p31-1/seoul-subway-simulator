@@ -16,8 +16,9 @@
 {"route":"K8","ids":["811","814","815","816","817"],"posts":"all"},
 {"route":"K8","ids":["810","811","815","817"],"clad":"panel"},
 {"route":"K8","ids":["811"],"guide":true},
-{"route":"K8","ids":["817"],"wall":"panel"},
-{"route":"K8","ids":["818","819"],"wall":"upright"},
+{"route":"K8","ids":["817","822"],"wall":"panel"},
+{"route":"K7","ids":["746"],"wall":"panel"},
+{"route":"K8","ids":["816","818","819","827"],"wall":"upright"},
 {"route":"K2","ids":["216","218","226"],"posts":"all"},
 {"route":"K2","ids":["223","225"],"posts":"stairs"},
 {"route":"K2","ids":["207","217","221","222","224","235"],"posts":"none"},
@@ -38,7 +39,7 @@
 {"route":"K3","ids":["321"],"clad":"panel"},
 {"route":"K4","ids":["405","406","408"],"posts":"none","wall":"panel"},
 {"route":"K4","ids":["418","420"],"posts":"stairs"},
-{"route":"K4","ids":["413","415","427","428"],"posts":"none"},
+{"route":"K4","ids":["413","415","427","428","438","439","440","442"],"posts":"none"},
 {"route":"K4","ids":["413","427"],"wall":"upright"},
 {"route":"K4","ids":["416"],"posts":"all"},
 {"route":"Kd","ids":["K224"],"posts":"stairs"},
@@ -64,5 +65,11 @@
 {"route":"Kn","ids":["S401","S402","S403","S404","S406","S407","S409","S410","S411"],"posts":"none"},
 {"route":"Kn","ids":["S405"],"posts":"stairs"},
 {"route":"Kn","ids":["S405","S408"],"radius":0.6},
-{"route":"Kn","ids":["S401","S402","S403","S404","S405","S406","S407","S408","S409","S410","S411"],"wall":"panel","clad":"panel","doors":"pads"}
+{"route":"Kn","ids":["S401","S402","S403","S404","S405","S406","S407","S408","S409","S410","S411"],"wall":"panel","clad":"panel","doors":"pads"},
+{"route":"K3","ids":["325"],"seats":["#e8b51f","#e8b51f","#1f63b4","#1f63b4","#1f7d4c","#1f7d4c"]},
+{"route":"K3","ids":["336"],"seats":["#b32a30","#b32a30","#1f7d4c","#1f7d4c","#1f63b4","#1f63b4"]},
+{"route":"K3","ids":["337"],"seats":["#1f63b4","#1f63b4","#1f63b4","#1f63b4","#1f63b4","#1f63b4"],"seatsBack":["#b32a30","#b32a30","#b32a30","#b32a30","#b32a30","#b32a30"]},
+{"route":"K3","ids":["342"],"seats":["#b32a30","#b32a30","#1f7d4c","#1f7d4c","#1f7d4c","#1f63b4"]},
+{"route":"K4","ids":["430"],"seats":["#1f7d4c","#1f7d4c","#1f7d4c","#1f63b4","#1f63b4","#1f63b4"]},
+{"route":"K4","ids":["429"],"seats":["#1f5fb0","#1f5fb0","#1f5fb0","#1f5fb0","#1f5fb0","#1f5fb0","#1f5fb0"],"ledge":"#7a5238"}
 ]

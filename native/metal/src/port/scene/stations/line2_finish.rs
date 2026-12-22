@@ -10,6 +10,7 @@ use crate::geom::Color;
 use crate::js;
 use crate::material::{Mat, Material, Surfaces, mat};
 use crate::scene::geometry::random;
+use serde::Deserialize;
 use std::sync::{Arc, OnceLock};
 
 /// Where the roof lets daylight in.
@@ -238,11 +239,15 @@ pub fn stair_axis(left: f64, right: f64, fence: f64) -> f64 {
 }
 
 /// Surfaces drawn on a canvas of their own.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
 pub enum Tile {
     Brick,
     Upright,
     Terrazzo,
+    Small,
+    Octagon,
+    Steps,
     Herringbone,
     Lattice,
     Slabs,
@@ -256,7 +261,9 @@ impl Tile {
         match self {
             Self::Brick => 0.96,
             Self::Upright => 0.88,
-            Self::Terrazzo => 1.6,
+            Self::Terrazzo | Self::Steps => 1.6,
+            Self::Small => 1.2,
+            Self::Octagon => 0.8,
             Self::Herringbone => 0.9,
             Self::Lattice => 0.92,
             Self::Slabs | Self::Panels => 2.4,
@@ -269,6 +276,9 @@ impl Tile {
             Self::Brick => ("line2-brick", brick),
             Self::Upright => ("line2-upright", upright),
             Self::Terrazzo => ("line2-terrazzo", terrazzo),
+            Self::Small => ("line2-small", small),
+            Self::Octagon => ("line2-octagon", octagon),
+            Self::Steps => ("line2-steps", steps),
             Self::Herringbone => ("line2-herringbone", herringbone),
             Self::Lattice => ("line2-lattice", lattice),
             Self::Slabs => ("line2-slabs", slabs),
@@ -280,7 +290,7 @@ impl Tile {
 }
 
 #[derive(Default)]
-struct Made([OnceLock<Mat>; 9]);
+struct Made([OnceLock<Mat>; 12]);
 /// The material of a surface, drawn when a station first asks for it.
 pub fn finish(kit: &Surfaces, kind: Tile) -> Mat {
     *kit.memo.peek(Made::default).0[kind as usize].get_or_init(|| {
@@ -442,6 +452,77 @@ fn slabs(p: &Pen, w: f64, h: f64) {
         p.fill_rect(0., y, w, 1.);
         for j in 0..4 {
             p.fill_rect(j as f64 * 64. + if i % 2 == 1 { 32. } else { 0. }, y, 1., 32.);
+        }
+    }
+}
+/// Unglazed 0.15 m squares with open joints.
+fn small(p: &Pen, w: f64, h: f64) {
+    let rng = random(202.);
+    p.set_fill_style(css("#807b74"));
+    p.fill_rect(0., 0., w, h);
+    for i in 0..8 {
+        for j in 0..8 {
+            let v = js::round(218. + 28. * rng.next());
+            p.set_fill_style(rgb(v, v - 2., v - 5.));
+            p.fill_rect(i as f64 * 32. + 1., j as f64 * 32. + 1., 30., 30.);
+        }
+    }
+}
+/// Octagons of 0.2 m around small set-in squares.
+fn octagon(p: &Pen, w: f64, h: f64) {
+    let rng = random(243.);
+    let n = 4;
+    let u = w / n as f64;
+    let c = u * 0.29;
+    p.set_fill_style(css("#7f7870"));
+    p.fill_rect(0., 0., w, h);
+    let outline = |points: &[(f64, f64)]| {
+        p.begin_path();
+        for (i, &(x, y)) in points.iter().enumerate() {
+            if i == 0 { p.move_to(x, y) } else { p.line_to(x, y) }
+        }
+        p.fill();
+    };
+    for i in 0..n {
+        for j in 0..n {
+            let (x, y, q) = (i as f64 * u + 1.5, j as f64 * u + 1.5, u - 3.);
+            let v = js::round(214. + 24. * rng.next());
+            p.set_fill_style(rgb(v, v - 3., v - 8.));
+            outline(&[
+                (x + c, y),
+                (x + q - c, y),
+                (x + q, y + c),
+                (x + q, y + q - c),
+                (x + q - c, y + q),
+                (x + c, y + q),
+                (x, y + q - c),
+                (x, y + c),
+            ]);
+        }
+    }
+    p.set_fill_style(css("#bdb5aa"));
+    let r = c - 2.5;
+    for i in 0..=n {
+        for j in 0..=n {
+            let (x, y) = (i as f64 * u, j as f64 * u);
+            outline(&[(x - r, y), (x, y - r), (x + r, y), (x, y + r)]);
+        }
+    }
+}
+/// Woven bars of brown and buff 0.1 m tiles, six by two.
+fn steps(p: &Pen, w: f64, h: f64) {
+    let rng = random(236.);
+    let n = 16;
+    let u = w / n as f64;
+    p.set_fill_style(css("#4a423c"));
+    p.fill_rect(0., 0., w, h);
+    for i in 0..n {
+        for j in 0..n {
+            let across = (i / 4 + j / 4) % 2 == 0;
+            let dark = if across { j / 2 } else { i / 2 } % 2 == 0;
+            let v = js::round(if dark { 112. } else { 206. } + 18. * rng.next());
+            p.set_fill_style(rgb(v + 5., v - 4., v - 14.));
+            p.fill_rect(i as f64 * u + 0.7, j as f64 * u + 0.7, u - 1.4, u - 1.4);
         }
     }
 }

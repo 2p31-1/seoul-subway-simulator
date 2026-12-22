@@ -47,7 +47,7 @@ test('ballast reaches a low terrain vertex inside the footprint and its edges on
 test('the Sareung siding keeps both rails over a 13 m change in terrain clearance',()=>{
   // OSM 589240726. Adjacent railway height and terrain sampled from Kf.
   const rows=[[17576.2,-9465,17590.1,-9455],[17590.1,-9455,17602.6,-9445.8]]
-  const course={line:{code:'Kf'},dir:1,track:{}}
+  const course={line:{code:'Kf'},dir:1,track:{},stations:[]}
   const rail={adjacent:()=>({distance:10.4,height:57.5}),floor:()=>-Infinity}
   const land=new SeoulLand({},course,{},rail)
   land.yards={'70,-38':rows}
@@ -96,7 +96,7 @@ test('both directions keep the Yongsan yard below the KTX crossing',()=>{
 
 test('mast foot sits on the shoulder and avoids both neighbouring tracks across a tile edge',()=>{
   const road=[249,30,264,30]
-  const course={line:{code:'Kf'},dir:1,track:{}}
+  const course={line:{code:'Kf'},dir:1,track:{},stations:[]}
   const rail={adjacent:()=>({distance:12,height:34}),floor:()=>-Infinity}
   const land=new SeoulLand({},course,{},rail)
   land.ground=()=>25

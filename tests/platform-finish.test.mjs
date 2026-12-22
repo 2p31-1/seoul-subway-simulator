@@ -25,6 +25,8 @@ test('platform finishes name real stations once per field',()=>{
       else if(field==='doors')assert.ok(['studs','pads'].includes(value),key)
       else if(field==='floor')assert.ok(value in repeats,key)
       else if(field==='inlay')assert.match(value,/^#[0-9a-f]{6}$/,key)
+      else if(field==='ledge')assert.match(value,/^#[0-9a-f]{6}$/)
+      else if(field.startsWith('seats'))assert.ok(value.length>4&&value.every(c=>/^#[0-9a-f]{6}$/.test(c)),key)
       else assert.ok(field==='guide'&&value===true,key)
       assert.equal(platformFinish(route,id,-1)[field],value)
     }
@@ -72,6 +74,24 @@ test('benches and lockers of a side platform stand on the wall side',()=>{
   }
 })
 
+test('moulded seats face the platform from the wall ledge',()=>{
+  for(const dir of [1,-1]){
+    const {plan,tracks}=departure(db,'K3',dir===1?0:db.K3.stops.length-1,dir)
+    const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code==='325')
+    const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
+    const shells=[],b=m.batch
+    for(const part of [b,m.slideA,m.slideB,m.steps])part.add=()=>{}
+    b.sweep=(key,a,z,points)=>{if(key==='paint'&&points.length===8)shells.push(points)}
+    m.platform();m.furniture()
+    assert.ok(shells.length>=12&&shells.length%6===0)
+    for(const p of shells){
+      const x=p.map(q=>q[0]),left=x[0]<m.gap/2
+      const wall=left?m.wall:m.farWall
+      for(const v of x)assert.ok(left?v>wall&&v<wall+.65:v<wall&&v>wall-.65,'on the ledge')
+    }
+  }
+})
+
 test('every second phase stop has the winged wall sign and later extensions keep theirs',()=>{
   const net=seoulNetwork(db)
   for(const route of ['K5','K5M','K6','K7','K8']){
@@ -79,8 +99,10 @@ test('every second phase stop has the winged wall sign and later extensions keep
     for(const st of new Course(plan.line,1,tracks).stations){
       const plaque=stationPlaque(net[route],st)
       if(!st.outside&&secondPhase(route,st.stop.code)){
-        assert.equal(plaque?.width,4.32,st.stop.name)
-        assert.ok(plaque.bands.length)
+        // Bokjeong hangs its name on the columns, two more use pill boards.
+        const pill={746:3.6,822:2.3}[st.stop.code]
+        assert.equal(plaque?.width,st.stop.code==='820'?undefined:pill??4.32,st.stop.name)
+        if(plaque&&!pill)assert.ok(plaque.bands.length)
       }else if(!st.outside&&st.stop.code!=='804')assert.equal(plaque,undefined,st.stop.name)
     }
   }
@@ -115,4 +137,12 @@ test('platforms with door pads have no continuous stud strip',()=>{
     m.platform()
     assert.equal(strips.length===0,pads,route+'/'+id)
   }
+})
+
+test('only lines 3 and 4 lift the surveyed ceiling colour',()=>{
+  assert.equal(platformFinish('K3','325',1).ceiling,1.8)
+  assert.equal(platformFinish('K4','440',1).ceiling,1.8)
+  for(const [route,id] of [['K2','222'],['K5','513'],['K7','721'],['Ka','A01']])
+    assert.equal(platformFinish(route,id,1).ceiling,1)
+  for(const id of ['438','439','440','442'])assert.equal(platformFinish('K4',id,1).posts,'none')
 })

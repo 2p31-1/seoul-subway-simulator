@@ -54,7 +54,6 @@
 | 238 합정 | 크림색 세로 타일, 녹색 띠 위의 주황색 띠, 테라초 바닥 | [1](https://commons.wikimedia.org/wiki/File:20250802_2%ED%98%B8%EC%84%A0_%ED%95%A9%EC%A0%95%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) [2](https://commons.wikimedia.org/wiki/File:238_Hapjeong_Station_Line_2_Platform_20240630_102415.jpg) |
 | 239 홍대입구 | 베이지색 테라초 바닥 | [1](https://commons.wikimedia.org/wiki/File:20250801_2%ED%98%B8%EC%84%A0_%ED%99%8D%EB%8C%80%EC%9E%85%EA%B5%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | 240 신촌 | 크림색 정사각 타일과 갈색 붙임기둥 | [1](https://commons.wikimedia.org/wiki/File:20230624_2%ED%98%B8%EC%84%A0_%EC%8B%A0%EC%B4%8C%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
-| 241 이대 | 흰 판 사이에 분홍·연두·하늘색 판이 섞이고 천장까지 둥글게 이어짐. 색 판의 차례는 사진 한 구간에서 옮긴 추정이다 | [1](https://commons.wikimedia.org/wiki/File:Ehwst03.jpg) [2](https://commons.wikimedia.org/wiki/File:241ehwawomansuniv.jpg) |
 | 242 아현 | 크림색 벽돌형 타일, 작은 타일 바닥 | [1](https://commons.wikimedia.org/wiki/File:20260718_%EC%95%84%ED%98%84%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
 | 243 충정로 | 회갈색 세로 타일을 두른 둥근 기둥, 팔각 무늬 바닥 | [1](https://commons.wikimedia.org/wiki/File:20250801_2%ED%98%B8%EC%84%A0_%EC%B6%A9%EC%A0%95%EB%A1%9C%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | 211-3 용두 | 흰 큰 판 | [1](https://commons.wikimedia.org/wiki/File:Yongdu_Station_20241102_002.jpg) |
@@ -62,6 +61,10 @@
 | 234-2 양천구청 | 옅은 연두색 정사각 타일 (안전문 설치 전) | [1](https://commons.wikimedia.org/wiki/File:234-2yangcheonguoffice.jpg) |
 | 234-3 신정네거리 | 연두색 정사각 타일과 붉은 돌 붙임기둥 | [1](https://commons.wikimedia.org/wiki/File:234-3sinjeongnegeori.jpg) [2](https://commons.wikimedia.org/wiki/File:Seoul-metro-234-3-Sinjeongnegeori-station-sign-20181121-102128.jpg) |
 | 234-4 까치산 | 연두빛 크림색 타일, 보라색 띠, 위쪽의 흰 판 | [1](https://commons.wikimedia.org/wiki/File:20250405_2%ED%98%B8%EC%84%A0_%EA%B9%8C%EC%B9%98%EC%82%B0%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
+
+## 선로 사이 기둥
+
+운전실에서 찍은 영상에서 상대식 역 스물한 곳(202~208, 216~218, 220~227, 235, 238, 240)의 두 선로 사이에 넓은 콘크리트 기둥이 이어진다. 5·6호선에 쓰던 기둥을 그대로 쓴다. 실제 기둥은 더 넓고 여러 역에서 둥근 역명판이 붙어 있으나 넣지 않았다. 영등포구청역은 화면에서 확인하지 못했고, 아현역은 기둥 대신 녹색 띠를 두른 벽이 선로 옆에 있다.
 
 ## 신림선
 
@@ -74,6 +77,8 @@
 
 ## 남은 차이
 
+- 이대역은 승강장 가운데를 천장까지 둥글게 휜 흰색·분홍색·연두색 판 벽이 가른다([1](https://commons.wikimedia.org/wiki/File:Ehwst03.jpg), [2](https://commons.wikimedia.org/wiki/File:241ehwawomansuniv.jpg)). 게임은 벽이 없는 공용 섬식 승강장이다.
 - 서초역 대합실 기둥의 분홍·연두 세로줄, 사당역의 벽돌 아치, 종합운동장역의 운동선수 그림은 넣지 않았다.
 - 합정역은 기둥이 벽에 붙어 있으나 게임은 계단 옆 가운데에 둔다.
+- 아현역의 두 선로 사이 벽은 넣지 않았다.
 - 병기 역명에 들어가는 회사와 병원 이름은 일부러 뺐다.

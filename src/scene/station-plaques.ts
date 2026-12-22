@@ -212,27 +212,25 @@ const wings:Record<string,[string,string,string?]>={
 // Lines 7 and 8 keep the same strip along the wall. Every stop listed here
 // was checked in a photograph (docs/seoul-elevated-platforms.md). Wings on
 // the outer wall of an island platform sweep back on both edges.
-type WallWing={hue:string,strip?:string,panels:NonNullable<Panel['panels']>,old?:boolean,swept?:boolean}
-// 709 stands in the open and draws its own strip on the tiled bay.
+type WallWing={hue:string,strip?:string,panels?:Panel['panels'],old?:boolean,swept?:boolean}
+// Stops without panels keep the shared tile pattern. 709 stands in the open and draws its own strip on the tiled bay.
 export const jangamStrip=0x4f7a35
-const square:WallWing['panels']=[.3,16,0xe2ddd6],upright:WallWing['panels']=[.34,24,0xe2ddd6]
 const slab=(shade:number):WallWing['panels']=>[1.2,4,shade]
 const wallWings:Record<string,WallWing>={}
 const olive='#4f7a35',late='#707a35',rose='#c64573'
 for(const code of [716,717,718,719,724,725,726,730,733,734,736,737,738,739,741,743,745,747,749])
-  wallWings[code]={hue:olive,panels:square,old:true}
-for(const code of [720,721,722,723,727,731,735])wallWings[code]={hue:late,panels:square}
+  wallWings[code]={hue:olive,old:true}
+for(const code of [720,721,722,723,727,731,735])wallWings[code]={hue:late}
 wallWings[732]={hue:late,panels:[.6,3,0xe6e6e2]}
 wallWings[740]={hue:olive,panels:slab(0xe4e2dd),old:true}
 wallWings[744]={hue:olive,strip:'#2f9e74',panels:slab(0xe5c9bb),old:true}
-wallWings[709]={hue:olive,panels:square,old:true,swept:true}
-wallWings[748]={hue:late,panels:square,old:true,swept:true}
+wallWings[709]={hue:olive,old:true,swept:true}
+wallWings[748]={hue:late,old:true,swept:true}
 for(const [code,shade] of [[712,0x67a84c],[713,0x6fa3a8],[714,0xcfc5c1],[715,0xcfc9c9],[729,0xcac7c2],[742,0xa3c2a6],[750,0xc6c5c2]])
   wallWings[code]={hue:olive,panels:slab(shade),old:true,swept:true}
 // Transfer line colour above the green strip.
 for(const [code,strip] of [[717,'#d98a4a'],[725,'#8f78b4'],[727,'#3aa277'],[734,'#e6814c'],[736,'#6fb9d8']] as const)wallWings[code].strip=strip
-for(const code of [812,813,823,824,825,826])wallWings[code]={hue:rose,panels:square}
-for(const code of [816,818,819,827])wallWings[code]={hue:rose,panels:upright}
+for(const code of [812,813,816,818,819,823,824,825,826,827])wallWings[code]={hue:rose}
 wallWings[814]={hue:rose,strip:'#3aa277',panels:slab(0xe2e0da)}
 wallWings[815]={hue:rose,panels:slab(0xe0ddd6)}
 wallWings[817]={hue:rose,panels:slab(0xb9b2a8)}
@@ -254,7 +252,7 @@ function wing(route:string,st:Platform):Panel{
   if(stop.code==='618')bands.push([2.878,.102,0x167fbc],[2.81,.033,0x064dca])
   else if(strip!==line)bands.push([2.86,.138,parseInt(strip.slice(1),16)])
   // Joints of square and upright tiles are already in the wall finish.
-  const panels:Panel['panels']=wall?wall.panels[1]>4?undefined:wall.panels:!wings[stop.code]||stop.code==='523'||stop.code==='810'?undefined:
+  const panels:Panel['panels']=wall?wall.panels&&wall.panels[1]>4?undefined:wall.panels:!wings[stop.code]||stop.code==='523'||stop.code==='810'?undefined:
     stop.code==='526'?[.55,6,0xe4dfd8]:[.69,5,0xe6e5df]
   return {width:4.32,height:2.07,px:1536,py:736,bands,panels,enamel:true,paint(p,side,prev,next){
     if(strip!==line){
@@ -446,6 +444,36 @@ function routeBoard(stop:Stop,tall=false,sillim=false):Panel{
     }}
 }
 
+// Flat pill boards with the name on the line colour and white ends.
+// Gasan Digital Complex and Sanseong, linked in
+// docs/seoul-elevated-platforms.md. Sizes are read against the wall tiles.
+function pillBoard(stop:Stop,width:number,px:number,hue:string,from:number,to:number,central:boolean):Panel{
+  return {width,height:width*192/px,px,py:192,paint(p,side,prev,next){
+    pill(p,0,0,px,192,96,'#8f979b');pill(p,7,7,px-14,178,89,white)
+    // The arrow end is the wider one, on whichever side the train heads.
+    const l=side<0?from:px-to,r=side<0?to:px-from,w=r-l,cn=readings[stop.name]??''
+    p.fillStyle=hue;p.fillRect(l,7,w,178)
+    const disc=central?l+w*.48:l+94
+    pill(p,disc-62,34,124,124,62,white);text(p,stop.code,disc,97,58,104,hue)
+    if(central){
+      text(p,stop.name,(l+disc-62)/2,97,76,disc-l-92,white)
+      const x=(disc+62+r)/2,room=r-disc-92
+      text(p,stop.en,x,74,56,room,white);text(p,cn,x,137,36,room,white,500)
+    }else{
+      text(p,stop.name.split('').join('  '),l+w*.45,97,92,w*.34,white)
+      const x=l+w*.81
+      text(p,stop.en,x,75,48,w*.31,white,500);text(p,cn,x,130,34,w*.31,white,500)
+    }
+    for(const [near,o] of [[prev,-side],[next,side]] as const){
+      if(!near)continue
+      const lead=near===next,x=o<0?(l+(lead?170:40))/2:(px+r-(lead?170:40))/2,c=lead?ink:hue
+      text(p,near.name,x,66,58,220,c);text(p,near.en,x,115,32,220,c,500)
+      text(p,readings[near.name]??'',x,149,24,200,c,500)
+    }
+    if(next)arrow(p,side<0?84:px-84,96,side,100,ink)
+  }}
+}
+
 // First-phase stations of Lines 1 to 4 share a round-ended plaque on a band
 // in the line colour. Mullae, Hangnyeoul and Sookmyung photographs are
 // linked in docs/seoul-underground-platforms.md. The Gwacheon Line has no band.
@@ -490,7 +518,10 @@ export function stationPlaque(line:Line,st:Platform):Panel|undefined{
   if(line.code==='K7'&&st.stop.code==='709')return wing(line.code,st)
   if(st.outside)return line.code==='Kb'?{width:1.74,height:.98,px:1044,py:588,edge:0x34363a,paint:incheonOrange(st.stop)}:
     /^K2S?$/.test(line.code)?elevatedPlaque(st.stop):undefined
-  if(/^K[5-8]/.test(line.code)&&(wings[st.stop.code]||wallWings[st.stop.code]||secondPhase(line.code,st.stop.code)))return wing(line.code,st)
+  if(line.code==='K7'&&st.stop.code==='746')return pillBoard(st.stop,3.6,1880,'#7b8420',480,1392,true)
+  if(line.code==='K8'&&st.stop.code==='822')return pillBoard(st.stop,2.3,1472,'#bf3d78',462,1108,false)
+  // Gasan and Sanseong carry pill boards, Bokjeong hangs its name on the columns.
+  if(/^K[5-8]/.test(line.code)&&!/^(746|820|822)$/.test(st.stop.code)&&(wings[st.stop.code]||wallWings[st.stop.code]||secondPhase(line.code,st.stop.code)))return wing(line.code,st)
   if(line.code==='K2'&&['208','216','221'].includes(st.stop.code))return greenPlaque(st.stop)
   if(line.code==='K2'&&['203','217','220'].includes(st.stop.code))return routeBoard(st.stop,st.stop.code==='220')
   if(line.code==='Kn')return routeBoard(st.stop,false,true)

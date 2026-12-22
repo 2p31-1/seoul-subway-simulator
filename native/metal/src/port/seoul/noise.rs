@@ -16,6 +16,7 @@ enum Face {
     Cast,
     Mesh,
     Corrugated,
+    Slab,
 }
 use Face::*;
 type Panel = (f64, u32, Face);
@@ -110,6 +111,20 @@ fn section(panels: &[Panel], post: u32, pitch: f64, bend: f64, foot: f64) -> Sec
                 points.push([0.045, end, 0.54]);
                 add(Mat::STEEL, color, points);
             }
+            // Plain concrete between ribs, with a thin coping.
+            Slab => add(
+                Mat::CEMENT,
+                color,
+                vec![
+                    [0.1, bottom, 0.55],
+                    [-0.06, bottom, 0.62],
+                    [-0.06, end - 0.1, 1.],
+                    [-0.14, end - 0.1, 0.8],
+                    [-0.14, end, 1.1],
+                    [0.14, end, 1.1],
+                    [0.14, bottom, 0.6],
+                ],
+            ),
             Mesh => {
                 let mut y = bottom;
                 while y < end {
@@ -161,9 +176,9 @@ fn with_conduits(mut profile: Section, bottom: f64) -> Section {
     }
     profile
 }
-fn curved(paint: u32, glass: u32, vertical: bool) -> Section {
+fn curved(paint: u32, glass: u32, vertical: bool, post: u32) -> Section {
     let panels = [(2.1, paint, if vertical { Vertical } else { Flat }), (3.19, glass, Glass), (4.25, glass, Glass)];
-    section(&panels, if vertical { 0x4a5966 } else { 0x596869 }, 2., 0.32, 0.28)
+    section(&panels, post, 2., 0.32, 0.28)
 }
 #[rustfmt::skip]
 fn build() -> Vec<(&'static str, Section)> {
@@ -192,13 +207,17 @@ fn build() -> Vec<(&'static str, Section)> {
         ("concrete", section(&[(2.21, 0x999d9c, Cast)], 0xc7c7bb, 4., 0., 0.28)),
         ("hood", section(&[(1.73, 0xd5a135, Flat), (3.18, 0x7d9f9e, Glass), (4.7, 0x7d9f9e, Glass), (5.56, 0x92abad, Glass)], 0x656e68, 3., 0.48, 0.28)),
         ("stripe", section(&[(1.23, 0xc7b596, Flat), (2.25, 0x2f6259, Flat), (4.4, 0xc7b596, Flat)], 0x737c7b, 3., 0., 0.28)),
-        ("silver", curved(0xc1c2bc, 0x96b9b4, false)),
+        ("silver", curved(0xc1c2bc, 0x96b9b4, false, 0x596869)),
         ("hanyang", with_conduits(section(&[(3.33, 0xa6c2bf, Glass), (4.32, 0xa6c2bf, Glass)], 0x596969, 2., 0.31, 2.27), 0.21)),
         ("riverLow", section(&[(1.54, 0x958e82, Vertical)], 0x716e66, 2.4, 0., 0.28)),
         ("jamsillaru", with_conduits(section(&[(4.17, 0xc8cdcc, Corrugated)], 0x9ca4a6, 2., 0., 0.28), 0.72)),
-        ("teal", curved(0xc1c2bc, 0x43bbbb, false)),
-        ("ivory", curved(0xd6d6c9, 0xb9b5a0, true)),
-        ("blue", curved(0xd6d6c9, 0x8da8b7, true)),
+        ("teal", curved(0xc1c2bc, 0x43bbbb, false, 0x596869)),
+        ("ivory", curved(0xd6d6c9, 0xb9b5a0, true, 0x4a5966)),
+        ("blue", curved(0xe2e2dc, 0xa9bbc0, true, 0x868b8a)),
+        // Seongsu branch viaduct: a low parapet and higher ribbed panels.
+        ("parapet", section(&[(1.3, 0xa39a8d, Slab)], 0x958c80, 5., 0., 0.28)),
+        ("precast", section(&[(1.98, 0xc2beb6, Slab)], 0x9d998f, 2.5, 0., 0.28)),
+        ("louver", section(&[(2.3, 0x8b9084, Flat)], 0x7b7f75, 2.5, 0., 0.28)),
         ("low", section(&[(1.75, 0xc8cac4, Flat)], 0x949894, 2., 0., 0.28)),
         ("lowSand", section(&[(1.76, 0x9e9489, Vertical)], 0x766d64, 2., 0., 0.28)),
         ("upright", section(&[(1.68, 0x9eb9bf, Glass), (2.86, 0x9eb9bf, Glass), (4., 0x9eb9bf, Glass)], 0x838c8e, 2., 0., 0.61)),
@@ -215,6 +234,9 @@ fn build() -> Vec<(&'static str, Section)> {
         ("meadow", section(&[(1.74, 0x97bf78, Vertical), (2.65, 0xabc3b7, Glass), (3.56, 0xabc3b7, Glass), (3.87, 0x9abd76, Flat)], 0x658069, 2.5, 0., 0.28)),
         ("mosaic", section(&[(1.64, 0x85aa70, Flat), (2.51, 0xc9c7a4, Flat), (4.15, 0x8fbfc5, Flat)], 0x50585b, 2., 0., 0.28)),
         ("mesh", section(&[(2.3, 0x899192, Mesh)], 0x666f72, 2.5, 0., 0.28)),
+        // Between Guro and Sindorim: green panels in pale frames above the shrubs.
+        ("greenPanel", section(&[(1.05, 0xb7b9b1, Flat), (3.62, 0x2f8a67, Vertical)], 0xdfe2dc, 2.5, 0., 0.28)),
+        ("blockWall", section(&[(2.08, 0xa9a69c, Flat)], 0x8f8c83, 4., 0., 0.1)),
         ("greenMesh", section(&[(2.3, 0x588369, Mesh)], 0x466750, 2.5, 0., 0.28)),
     ]
 }

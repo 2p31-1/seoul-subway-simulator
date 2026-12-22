@@ -51,24 +51,6 @@ test('patterns stay on the wall plane, inside the hall, in both directions',()=>
     for(const g of m.batch.meshes.values())assert.ok(g.p.every(Number.isFinite)&&g.c.every(v=>v>=0),id)
   }
 })
-test('Ewha panels bend over to the ceiling without leaving the hall',()=>{
-  for(const dir of [1,-1]){
-    const course=courses['K2'+dir],st=course.stations.find(s=>s.stop.code==='241')
-    const m=new Station(course,{has:()=>true,material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
-    const sweep=m.batch.sweep.bind(m.batch),bends=new Set()
-    m.batch.sweep=(key,a,z,p,...rest)=>{
-      if(key==='wall-panel'&&p[0][0]!==p.at(-1)[0]){
-        assert.ok(Math.abs(p.at(-1)[1]-m.y)<1e-6)
-        assert.ok(p.every(q=>q[0]>m.wall&&q[0]<m.farWall))
-        assert.ok(Math.abs(Math.abs(p.at(-1)[0]-p[0][0])-1.1)<1e-6)
-        bends.add(Math.sign(p.at(-1)[0]-p[0][0]))
-      }
-      sweep(key,a,z,p,...rest)
-    }
-    m.platform()
-    assert.equal(bends.size,2)
-  }
-})
 test('one-sided photographs leave the opposite wall unchanged',()=>{
   const {batch}=build('K3','341',1)
   assert.ok(batch.meshes.has('wall-brick')&&batch.meshes.has('wall-square'))

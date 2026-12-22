@@ -7,6 +7,7 @@ use crate::scene::geometry::*;
 use crate::scene::open_station::{Apron, Bench};
 use crate::scene::platform_details::platform_details;
 use crate::scene::signs::Signs;
+use crate::scene::stations::namwirye_hall::namwirye_hall;
 use crate::scene::verge::verge;
 use crate::scene::way::gap_at;
 
@@ -369,7 +370,6 @@ pub fn namwirye_approach(b: &Batch, a: f64, z: f64, st: &Platform) {
 
 #[cfg(test)]
 mod tests {
-    use super::stations::namwirye_hall::namwirye_hall;
 use super::*;
     use crate::oracle::{Value, check};
     use crate::scene::guro_yard::fixture::{KIT, bench, drawn, labels, station};

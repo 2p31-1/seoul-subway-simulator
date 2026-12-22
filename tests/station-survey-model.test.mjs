@@ -60,13 +60,13 @@ function outdoor(route,id,dir,change){
 }
 
 test('round and square post cladding and painted knee braces follow both running directions',()=>{
-  const north=stationSurvey('K1','100-3'),east=stationSurvey('K1','103')
+  const north=stationSurvey('K1','100-3'),east=stationSurvey('K2','212')
   assert.equal(north.round,true)
   assert.equal(east.round,false)
   for(const dir of [1,-1]){
     const yeoncheon=outdoor('K1','100-3',dir)
-    assert.ok(yeoncheon.pole.some(([, , , ,r,h,color])=>r===.192&&h>3&&color===north.postColor))
-    const square=outdoor('K1','103',dir)
+    assert.ok(yeoncheon.pole.some(([, , , ,r,h,color])=>r===.165&&h>3&&color===north.postColor))
+    const square=outdoor('K2','212',dir)
     assert.ok(square.box.some(([, , , ,w,h,l,color])=>w===l&&h>3&&color===east.postColor))
     assert.ok(square.rod.some(([, , ,r,color,width])=>r===.084&&width===.153&&color===east.beam))
   }
@@ -174,7 +174,8 @@ test('distant signs on either world axis need extra space for float32 rounding',
     const extra=id==='P165'?0:.015
     const found=new Set()
     for(const [key,d,x,y] of face){
-      const back={pole:0x8f9395,platform:0x22272b,led:0x22272b,name:0x4a5055,ad:0x575c63}[key]
+      // Older stations use grey post plates, the surveyed Line 1 ones blue.
+      const back={pole:box.some(([,,,,,,,color])=>color===0x24548f)?0x24548f:0x8f9395,platform:0x22272b,led:0x22272b,name:0x4a5055,ad:0x575c63}[key]
       if(!back)continue
       const [,, , ,width,,length]=box.find(([,at,q,h,,,,color])=>color===back&&h===y&&Math.hypot(d-at,x-q)<.12)
       const offset=key==='platform'||key==='led'?length/2+.006:width/2+(key==='name'?.004:.005)
@@ -183,4 +184,19 @@ test('distant signs on either world axis need extra space for float32 rounding',
     }
     assert.ok(found.has('pole')&&found.has('platform')&&found.has('name'))
   }
+})
+
+test('railway platform decks rest on purlins and beams that meet above the posts',()=>{
+  for(const [route,id] of [['Kc','K131'],['Kd','K249'],['Kf','P132']])for(const dir of [1,-1]){
+    const m=outdoor(route,id,dir)
+    const decks=m.sweep.filter(([mat])=>mat==='roof-deck')
+    assert.ok(decks.length,route+id)
+    for(const [, , ,profile] of decks){
+      const middle=Math.max(...profile.map(p=>p[1])),edge=Math.min(...profile.map(p=>p[1]))
+      assert.ok(Math.abs(middle-edge-.2)<1e-6)
+      const purlins=m.sweep.filter(([mat, , ,p])=>mat==='steel'&&p.length===4&&Math.abs(p[0][1]-p[1][1]-.09)<1e-6)
+      assert.ok(purlins.length>=6&&purlins.every(([, , ,p])=>p[1][1]>edge-.1&&p[0][1]<middle))
+    }
+  }
+  assert.equal(outdoor('Kd','K210',1).sweep.filter(([mat])=>mat==='roof-deck').length,0)
 })
