@@ -431,6 +431,9 @@ export function tileShaft(radius:number,height:number,round:boolean){
   }
   return shape
 }
+/** Lamplight on the tiled columns of lines 5 and 6. Against the floor they were
+ * a tenth darker than on six photographs. */
+export const postLight=1.22
 /** Lamplight on a wall as [height above the rail, level], from the skirting to
  * the slab. The walls of lines 5 and 6 are lit more evenly: on six platform
  * photographs the tiles low on the wall are as bright as those at eye level. */
