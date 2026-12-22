@@ -1,6 +1,7 @@
 import {cutting,openBankAt} from './open-bank.ts'
 import {walledCut} from './stations/sindun.ts'
 import {neighbourRoads} from './stations/neighbour.ts'
+import {serviceWalk} from './stations/everline-yard.ts'
 import {gayangSiding,gayangGap} from './gayang.ts'
 import {islandPitch,seongsuCell,west,yardCell} from '../seoul/seongsu.ts'
 import {junctionTracks} from './seongsu.ts'
@@ -30,7 +31,7 @@ import {ballast,trackBed,lineOneSleeper} from './ballast.ts'
 import * as T from 'three'
 import {platformEnd,platformReach,railCentre,swapLength,switches,turnoutEnd} from './turnout.ts'
 import {maglevViaduct} from './stations/maglev-girder.ts'
-import {tyreGuide,linearMotor,guidewayDeck,plinth,maglevGuide} from './guideway.ts'
+import {tyreGuide,linearMotor,maglevGuide,guidewayDeck,plinth,powerRail} from './guideway.ts'
 import {wayside} from './wayside.ts'
 import {Batch,PI,random,tint,type ProfilePoint} from './geometry.ts'
 import {canvasMap,latin,type Surfaces} from './materials.ts'
@@ -399,6 +400,14 @@ export function rails(b:Batch,a:number,z:number,second:boolean,siding=0,axis?:(d
       if((a+z)/2>=hall.start&&(a+z)/2<=hall.end)return
     }
     contactRun(b,a,z,x0)
+  }else if(t.code==='Kk'){
+    // The rail changes over to the walkway side along a side platform.
+    const outer=second?1:-1,from=m.d-m.half-5,to=m.d+m.half+5
+    const cuts=[a,...[from,to].filter(d=>d>a+.05&&d<z-.05),z]
+    for(let i=1;i<cuts.length;i++){
+      const [p,q]=[cuts[i-1],cuts[i]],inside=(p+q)/2>from&&(p+q)/2<to
+      powerRail(b,p,q,inside&&m.layout==='side'?-outer*1.15:outer*1.5,x0)
+    }
   }else{
     const side=m.side>0?-1:1
     const x=1.15*side
@@ -713,11 +722,13 @@ export function viaduct(b:Batch,a:number,z:number){
     if(slabLine(c))return slabParapet(b,a,z,side,x0)
     if(c.line.code==='Kk'){
       // EverLine parapets are plain concrete without a rail, almost as high
-      // as the front window (RPyeaOIIqRE and Jt-wJk5vgaQ, whole line).
+      // as the front window (RPyeaOIIqRE and Jt-wJk5vgaQ, whole line). The tint takes the brown
+      // out of the shared concrete picture.
       const q=side*2.36
-      b.sweep('cement',a,z,[[q,-.4,.6],[q,1.14],[q+side*.27,1.14],[q+side*.27,-.4]],0xc9c1b1,2,2.5,x0)
-      b.sweep('cement',a,z,[[q-side*.02,1.142],[q+side*.29,1.142]],0xd8d1c2,2,2.5,x0)
+      b.sweep('cement',a,z,[[q,-.4,.6],[q,1.14],[q+side*.27,1.14],[q+side*.27,-.4]],0xb4c2d2,2,2.5,x0)
+      b.sweep('cement',a,z,[[q-side*.02,1.142],[q+side*.29,1.142]],0xc2d0e0,2,2.5,x0)
       interval(a,z,10,d=>b.box('base',d,x0(d)+q-side*.003,.37,.008,1.52,.03,0x8b8577))
+      serviceWalk(b,a,z,side,2.63,x0)
       return
     }
     for(const [u,v] of c.line.code.startsWith('K')&&!riverSpan?bareEdges(c,a,z,side):[[a,z]]){

@@ -5,7 +5,7 @@ import {PI,type Batch,type ProfilePoint} from './geometry.ts'
 import {gapAt,proportions,sidingAt} from './way.ts'
 import {slabLine} from './incheon2-track.ts'
 import {inTwinBore} from './twin-bore.ts'
-import {boreForm,lowFittings,wallFittings} from './bores.ts'
+import {boreForm,lowFittings,northernKg,wallFittings} from './bores.ts'
 import {uiTunnel} from './stations/ui-tunnel.ts'
 
 // The same physical pair is numbered in opposite orders on the return run.
@@ -239,7 +239,7 @@ export function seoulTunnel(b:Batch,a:number,z:number,tube:boolean){
   }
   const {base,rise}=vault(c)
   const profile=tunnelProfile(shape,wall,roof,cy,base,rise,c.line.code==='Kn'?12:24)
-  b.sweep(shape==='shield'?'liner':'cement',a,z,profile,nine?0xc1beb4:slabLine(c)?0xc8c4ba:0xaaa7a0,4.8,low?2:1.5,centre,illumination,false,width)
+  b.sweep(shape==='shield'?'liner':'cement',a,z,profile,nine?0xc1beb4:slabLine(c)?0xc8c4ba:northernKg(c,(a+z)/2)?0xcac7c6:0xaaa7a0,4.8,low?2:1.5,centre,illumination,false,width)
   b.sweep('bed',a,z,[[-wall,-.38],[wall,-.38]],0x454648,3,1.5,centre,undefined,false,width)
   const bore=nine&&boreAt(c,(a+z)/2)
   if(bore){

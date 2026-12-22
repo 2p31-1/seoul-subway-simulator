@@ -211,6 +211,12 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     }
   }
 
+  /** A ceiling light mirrored in polished stone, about as sharp as in the
+   * photographs. Fixed under its light, it does not move with the viewer. */
+  function glint(d:number,x:number,w:number,l:number){
+    if(polished)b.face('reflection',d,x,f+.021,w*1.25,l*.8,0,tint(0xffffff,5),-HALF)
+  }
+
   function doorSide(edge:number,s:number){
     const at=(u:number)=>edge+s*u
     // The enamel leans out from the door heads up to the ceiling.
@@ -227,8 +233,8 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       b.sweep('light',a,z,[[at(u+.004),h-.006],[at(u+.018),h+.008]],0x83878a)
     }
     if(fit.slate!==undefined)b.sweep('paving-gloss',a,z,[[at(.32),f+.006],[at(1.62),f+.006]],fit.slate,finishPitch.paving)
-    // The lit lining and the lights lie as pale streaks on the polished stone.
-    if(polished)for(const [u,w] of [[1.12,.62],...fit.lights.filter(([q])=>q>1.7).map(([q])=>[q,.8])])
+    // The lit lining and rows of tubes lie as pale streaks on the polished stone.
+    if(polished)for(const [u,w] of [[1.12,.62],...fit.lights.filter(([q,kind])=>q>1.7&&kind==='line').map(([q])=>[q,.8])])
       b.sweep('reflection',a+.3,z-.3,[[at(u-w/2),f+.021],[at(u+w/2),f+.021]],0xffffff,w)
     if(fit.glow?.includes('door'))b.sweep('strip',a,z,[[at(lip),roof-.012],[at(lip+.26),roof-.012]],0xf6f8f6)
     // Golden studs at each door, joined by one guide line along the platform.
@@ -345,8 +351,9 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       }
       for(const d of marks(pitch,pitch/2)){
         if(!clear(d))continue
-        if(kind==='spot'){b.pole('lamp',d,at(u),level-.02,.08,.02,0xfffaf0);continue}
+        if(kind==='spot'){b.pole('lamp',d,at(u),level-.02,.08,.02,0xfffaf0);glint(d,at(u),.34,.24);continue}
         const [w,l]=kind==='panel'?[.58,.58]:kind==='cross'?[1.16,.26]:[.24,1.16]
+        glint(d,at(u),w,l)
         b.box('light',d,at(u),level-.008,w+.06,.02,l+.06,0x9fa3a5)
         b.box('strip',d,at(u),level-.02,w,.014,l,0xfafcfa)
       }
@@ -545,7 +552,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       }
     }
     const rail=(u:number,color:number,key:string,deep:number,h:number)=>
-      b.box(key,along(steps*run/2),lane(u),f+steps*rise/2+h,.06,deep,length,color,0,-e*slope)
+      b.box(key,along(steps*run/2),lane(u),f+steps*rise/2+h,.06,deep,length,color,0,e*slope)
     for(const u of [.08,.75,1.42]){
       rail(u,0x8b9094,'steel',.26,.2)
       rail(u,0x2f7a62,'glass',.6,.62)
@@ -675,7 +682,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     if(i%2||bare)return
     for(const o of face?[-face]:[-1,1]){
       const q=x+o*(r+(style==='steel'?.06:.03))
-      const plate=labels.column,face=o*dir>0===dir>0?labels.farPole:labels.pole
+      const plate=labels.column,face=o===-st.side?labels.pole:labels.farPole
       if(plate&&!fit.columns!.square){
         // The plate follows the curve of the shaft.
         const h=Math.min(1.7,(r+.02)*wrapAngle*plate.height/plate.width)
@@ -694,6 +701,12 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     b.box('paint',d,x,f+.425,.48,.05,.48,tint(0x8a4f35,.9))
   }
 
+  /** Upright name plate. Its arrow follows the train on the side it faces. */
+  function plate(d:number,x:number,s:number){
+    b.box('steel',d,x+s*.025,f+1.62,.05,1.26,.94,0xb4b8ba)
+    b.face(s===-st.side?labels.pole:labels.farPole,d,x+s*.056,f+1.62,.88,1.2,s*HALF)
+  }
+
   /** Airport railway: name boards, notice cases and call points on the wall. */
   function airport(x:number,s:number){
     const plaque=labels.plaque,w=plaque?.width??1.6,h=plaque?.height??.8
@@ -708,8 +721,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       }
       if(!fit.upright&&fit.form!=='arch'&&(!plaque||plaque.edge!==undefined))b.box('paint',d,x+s*.03,level,.05,h+.03,w+.03,0x3a4148)
       if(fit.upright){
-        b.box('steel',d,x+s*.025,f+1.62,.05,1.26,.94,0xb4b8ba)
-        b.face(s*dir>0===dir>0?labels.farPole:labels.pole,d,x+s*.056,f+1.62,.88,1.2,s*HALF)
+        plate(d,x,s)
       }else b.face(labels.nameFor(s<0),d,x+s*.066,level,w,h,s*HALF)
       if(fit.arches!==undefined){
         const p=(t:number,k:number)=>b.coord(d-Math.cos(t*PI)*(2.35+k),x+s*.03,f+1.5+Math.sin(t*PI)*(1.02+k))
@@ -801,13 +813,16 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     for(const s of [-1,1]){
       const at=(u:number)=>centre+s*(half-u)
       for(const [row,kind,pitch] of fit.lights)for(const d of marks(pitch,pitch/2)){
-        if(row>=half-1.5&&inWell(d,-1)||open(d,.2))continue
+        // Rows counted from the back wall belong to side platforms only.
+        if(row<0||row>=half-1.5&&inWell(d,-1)||open(d,.2))continue
         if(kind==='spot'){
           b.pole('steel',d,at(row),roof+.02,.15,.08,0x8f9395)
           b.pole('lamp',d,at(row),roof-.03,.115,.02,0xfffaf0)
+          glint(d,at(row),.34,.24)
           continue
         }
         const [w,l]=kind==='panel'?[.58,.58]:kind==='cross'?[1.3,.3]:[.24,1.2]
+        glint(d,at(row),w,l)
         b.box('light',d,at(row),roof-.008,w+.06,.02,l+.06,0x9fa3a5)
         b.box('strip',d,at(row),roof-.02,w,.014,l,0xfafcfa)
       }
@@ -825,6 +840,8 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     if(fit.arcade)for(const s of [-1,1])arcade(centre,s)
     // The flights rise beside each other in the middle of the island.
     for(const flight of flights)descent(u=>centre-1.37+u,2.74,...flight)
+    // Islands have no wall behind them. The plates hang on the stair panels.
+    if(fit.upright)for(const [q,e,l] of flights)for(const o of [-1,1])plate(q+e*Math.min(l-.8,5.3),centre+o*1.385,o)
     inlay(u=>centre+u,2*half,-half+1.9,half-1.9)
     for(const d of [a+.2,z-.2])b.box('paint',d,centre,(f+y)/2,2*half-.4,y-f,.05,tint(fit.wall,1.32))
   }

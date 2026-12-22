@@ -94,5 +94,5 @@ export const bundang:Record<string,Fit>={
   K270:suin,
   K271:suin,
   // Incheon: brick arches along the middle of the island.
-  K272:{...suin,arcade:true,lights:[[2.2,'panel',2.2]],columns:{...white,r:.72,pitch:12,color:0xddd6d3,base:0x5a5452}}
+  K272:{...suin,upright:false,arcade:true,lights:[[2.2,'panel',2.2]],columns:{...white,r:.72,pitch:12,color:0xddd6d3,base:0x5a5452}}
 }

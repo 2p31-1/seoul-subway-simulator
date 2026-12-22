@@ -1,5 +1,7 @@
 import type {Batch,ProfilePoint} from './geometry.ts'
+import {crossovers,walkwayRuns} from './stations/everline-yard.ts'
 import {gapAt} from './way.ts'
+import {railCentre} from './turnout.ts'
 
 // Rubber-tyred U Line and K-AGT. Dimensions approximate the two cab
 // recordings. Both guide faces coincide with the horizontal tyre envelope.
@@ -47,15 +49,26 @@ export function linearMotor(b:Batch,a:number,z:number,axis:(d:number)=>number){
 // and has yellow edge lines (RPyeaOIIqRE 66 to 87 s).
 // Widths follow the front views at Eojeong and Dunjeon and are estimates.
 export function guidewayDeck(b:Batch,a:number,z:number,axis:(d:number)=>number,second:boolean){
-  b.sweep('cement',a,z,[[-1.77,-.3,.72],[-1.2,-.29],[0,-.29],[1.2,-.29],[1.77,-.3,.72]],0xe2ddd2,2.4,2.5,axis)
+  b.sweep('cement',a,z,[[-1.77,-.3,.72],[-1.2,-.29],[0,-.29],[1.2,-.29],[1.77,-.3,.72]],0xcad0d8,2.4,2.5,axis)
   if(second)return
   const mid=(d:number)=>gapAt(b.course,d)/2
   // At Giheung the tracks part around the island. The slab fills the
   // space between them and the walkway follows its centre.
   if(gapAt(b.course,a)>4.3||gapAt(b.course,z)>4.3)
-    b.sweep('cement',a,z,[[-1,-.31],[1,-.31]],0xd9d4c9,2.4,2.5,mid,undefined,false,d=>Math.max(.1,mid(d)-1.7))
-  b.sweep('cement',a,z,[[-.36,-.31,.6],[-.36,.5],[.36,.5],[.36,-.31,.6]],0xdcd6c6,2,2.5,mid)
-  for(const s of [-1,1])b.sweep('paint',a,z,[[s*.3-.025,.504],[s*.3+.025,.504]],0xd8b63c,1,2.5,mid)
+    b.sweep('cement',a,z,[[-1,-.31],[1,-.31]],0xc4cad2,2.4,2.5,mid,undefined,false,d=>Math.max(.1,mid(d)-1.7))
+  for(const [p,q] of walkwayRuns(b.course,a,z)){
+    b.sweep('cement',p,q,[[-.36,-.31,.6],[-.36,.5],[.36,.5],[.36,-.31,.6]],0xc6ccd0,2,2.5,mid)
+    for(const d of [p,q])if(d>a&&d<z)b.box('cement',d,mid(d),.095,.72,.81,.05,0xc6ccd0)
+    for(const s of [-1,1])b.sweep('paint',p,q,[[s*.3-.025,.504],[s*.3+.025,.504]],0xcdb95e,1,2.5,mid)
+  }
+  crossovers(b,a,z,railCentre(b.course.line.train.gauge))
+}
+/** EverLine supply rail under a pale cover. Between stations it runs beside the
+ * parapet (Jt-wJk5vgaQ and RPyeaOIIqRE). The 1.5 m offset is an estimate. */
+export function powerRail(b:Batch,a:number,z:number,x:number,axis:(d:number)=>number){
+  b.sweep('paint',a,z,[[x-.09,.1],[x-.09,.2],[x+.09,.2],[x+.09,.1]],0xd3d5d3,1,2,axis)
+  b.sweep('steel',a,z,[[x-.04,.06],[x-.04,.11],[x+.04,.11],[x+.04,.06]],0x847661,1,2,axis)
+  for(let d=Math.ceil(a/2.5)*2.5;d<z;d+=2.5)b.box('base',d,axis(d)+x,-.09,.1,.38,.09,0x4c3c36)
 }
 export function plinth(b:Batch,d:number,x:number,g:number,roll:number,detail:boolean){
   for(const s of [-1,1]){

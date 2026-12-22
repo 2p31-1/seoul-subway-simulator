@@ -135,3 +135,24 @@ test('columns between the tracks stay clear of all of them and carry plates on t
     for(const [k,,x] of signs)assert.equal(k==='prev',(x>gap/2)===(c.layoutSign(st.d)>0),id)
   }
 })
+test('upright plates point the way the train on that side runs',()=>{
+  const sheets={...labels,farPole:'farPole',column:{width:.86,height:1.16}}
+  for(const dir of [-1,1]){
+    const {plan,tracks}=departure(db,'Kd',dir>0?0:62,dir),c=new Course(plan.line,dir,tracks)
+    for(const id of ['K217','K222','K232','K241','K246','K247','K269','K270','K271']){
+      const st=c.stations.find(s=>s.stop.code===id),plates=[]
+      class Watch extends Batch{
+        face(key,d,x,y,w,h,yaw,...rest){if(/ole$/.test(key))plates.push([key,Math.sign(yaw)]);super.face(key,d,x,y,w,h,yaw,...rest)}
+        wrap(key,d,x,y,r,h,yaw,...rest){if(/ole$/.test(key))plates.push([key,Math.sign(yaw)]);super.wrap(key,d,x,y,r,h,yaw,...rest)}
+      }
+      const mats=new Map(),kit={has:k=>mats.has(k),set:(k,m)=>mats.set(k,m),material:k=>mats.get(k)??mats.set(k,new MeshBasicMaterial()).get(k)}
+      const b=new Watch(c,kit),gap=gapAt(c,st.d),w=st.width,e=st.edge,extra=st.siding==='inner'?sidingAt(c,st.d):0,f=c.line.train.floor-.026
+      const aprons=extra?[{left:extra+e,right:-e,fence:0},{left:gap+e,right:gap-extra-e,fence:0}]:
+        st.layout==='side'?[{left:-e-w,right:-e,fence:-1},{left:gap+e,right:gap+e+w,fence:1}]:[{left:e,right:gap-e,fence:0}]
+      const wall=extra?extra-2.48:st.layout==='side'?-e-w:-2.48
+      fitStation(b,st,fitting(c,st),aprons,sheets,st.d-st.half,st.d+st.half,f,proportions(c).roof+.18,wall,gap-wall)
+      assert(plates.length,id)
+      for(const [key,side] of plates)assert.equal(key,side===-st.side?'pole':'farPole',id+' '+dir)
+    }
+  }
+})
