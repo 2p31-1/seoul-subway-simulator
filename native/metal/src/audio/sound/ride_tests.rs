@@ -1,5 +1,6 @@
 //! Rides of the ported simulation, rendered to memory without any web code
 //! in between, against the web's simulation and mixer.
+use std::sync::Arc;
 use super::*;
 use crate::audio::rail::{
     Camera, Cause,

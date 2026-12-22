@@ -295,6 +295,9 @@ fn request(part: Part) -> Option<String> {
                 trip::View::Drone => "drone",
                 trip::View::Free => "free",
                 trip::View::Glide => "glide",
+                trip::View::Side => "side",
+                trip::View::Top => "top",
+                trip::View::Scene => "scene",
             };
             return Some(format!("view('{mode}')"));
         }
