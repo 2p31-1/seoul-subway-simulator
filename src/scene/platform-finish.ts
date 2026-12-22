@@ -95,7 +95,7 @@ const tone=['#eeeeec','#e6e6e4','#ebebe9','#e3e3e1']
 /** Materials drawn by finishMaterials(). */
 /** Multiplies the yellow tactile sheets. Matched to platform photographs by eye. */
 export const tactileTint=0xf0cc9c
-export const finishKeys:readonly string[]=['paving','paving-open','wall-square','wall-brick','wall-upright','wall-panel','ceiling-panel','post-tile','post-tile-flat','locker','door-studs','roof-deck','canopy-lamp']
+export const finishKeys:readonly string[]=['paving','paving-open','wall-square','wall-brick','wall-upright','wall-panel','ceiling-panel','post-tile','post-tile-flat','locker','door-studs','roof-deck','canopy-lamp','gate-arm','glint']
 /** Surfaces calls this on the first request. Tokyo never draws them. */
 export function finishMaterials(kit:Surfaces){
   // Trapezoidal ribs of a steel roof deck, 0.2 m apart. V runs along the track.
@@ -107,6 +107,20 @@ export function finishMaterials(kit:Surfaces){
   deck.wrapS=deck.wrapT=T.RepeatWrapping
   // Tubes under an open roof. World switches them off by day.
   kit.set('canopy-lamp',new T.MeshBasicMaterial({color:new T.Color(3.6,3.56,3.39)}))
+  // The mirror image of one tube in polished stone: a bright core that
+  // breaks up towards both ends, and a wide faint glow.
+  const glint=kit.keep(canvasMap(64,128,(c,w,h)=>{
+    for(let y=0;y<h;y++){
+      const v=Math.min(1,Math.min(y,h-1-y)/(h*.2)),fade=v*v*(3-2*v)
+      const row=c.createLinearGradient(0,0,w,0)
+      for(const [at,k] of [[0,0],[.25,.1],[.38,.3],[.46,.95],[.54,.95],[.62,.3],[.75,.1],[1,0]])
+        row.addColorStop(at,'rgba(255,255,255,'+(k*fade).toFixed(3)+')')
+      c.fillStyle=row;c.fillRect(0,y,w,1)
+    }
+  }))
+  kit.set('glint',new T.MeshBasicMaterial({map:glint,transparent:true,opacity:.34,depthWrite:false,blending:T.AdditiveBlending}))
+  // Arms and flaps of the fare gates. People walk through them.
+  kit.set('gate-arm',new T.MeshStandardMaterial({roughness:.3,metalness:.15}))
   kit.set('roof-deck',new T.MeshStandardMaterial({map:deck,roughness:.6,metalness:.1}))
   // 16 stones on 512 px. Polished granite and terrazzo keep a fine speckle.
   const paving=kit.keep(canvasMap(512,512,(c,w,h)=>{
