@@ -19,7 +19,7 @@ const porcelain=0xe2e0d4,metal=0xb3b8b6,teal=0x548988,steel=0x737d82
 
 // Actual section is asymmetric along its length. The high roof covers
 // the hall and the side canopies continue beyond it on the viaduct.
-const vaultLength=(name:string)=>name==='삼동'?40:name==='경기광주'?36:0
+export const vaultLength=(name:string)=>name==='삼동'?40:name==='경기광주'?36:0
 export function hallHeight(st:Platform,d:number){
   const half=vaultLength(st.stop.name)
   return half&&Math.abs(d-st.d)<half?st.stop.name==='삼동'?7.8:9.08:0

@@ -37,7 +37,7 @@ import {maglevStation,maglevStop} from './stations/maglev.ts'
 import {yangchonStation} from './stations/yangchon.ts'
 import {gwangmyeongStation} from './gwangmyeong.ts'
 import {dobongsanStation,jangamStation} from './dobong.ts'
-import {gyeonggangStation,hallHeight} from './gyeonggang.ts'
+import {gyeonggangStation,hallHeight,vaultLength} from './gyeonggang.ts'
 import {platformAccess,platformEnd} from './turnout.ts'
 import {everline,everlineStation,everlineUpper} from './stations/everline.ts'
 import {gullRoof,gullRoomAt,gullCanopy} from './stations/gyeonggang-canopy.ts'
@@ -408,6 +408,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
       for(let d=a;d<z;d+=1.8)b.box('steel',d,x,f+.8,.091,1.12,.063,0x8d9499)
     }
     const exposed=!arch&&!dome&&!gull&&!suin&&!hub&&railwayOpen(b.course.line.code)&&!survey.mesh&&!survey.louver&&!coveredStops.has(st.stop.name)
+    const high=gyeonggang?vaultLength(st.stop.name):0
     const span=w+(gyeonggang||gyeongui?1.23:noryangjin&&fence===b.course.dir?0:.68)
     if(dome){
       // The shared hall is built once after the platforms.
@@ -469,10 +470,10 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
             b.box('paint',d,center,roof-.052,w,.103,.04,color)
         }
       }
-      const samdong=gyeonggang&&st.stop.name==='삼동'
-      if(samdong){
-        panel(a,st.d-40)
-        panel(st.d+40,z)
+      // Samdong and Gyeonggi Gwangju open into one high vault in the middle.
+      if(high){
+        panel(a,st.d-high)
+        panel(st.d+high,z)
       }else if(belowConcourse(st)||noryangjin)panel(a,z)
       else{
         panel(a,access-6);panel(access+6,z)
@@ -488,7 +489,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
       }
       for(const s of [-1,1]){
         const x=center+s*span/2
-        for(const [u,v] of samdong?[[a,st.d-40],[st.d+40,z]]:[[a,z]]){
+        for(const [u,v] of high?[[a,st.d-high],[st.d+high,z]]:[[a,z]]){
           b.sweep('paint',u,v,[[x,roof-.064,.52],[x,roof+.244],[x-s*.07,roof+.244]],hub&&survey.fascia===undefined?0x51565d:fascia)
           for(const off of [.1,.19,.31])b.sweep('steel',u,v,[[x+s*.022,roof+off-.083],[x+s*.022,roof+off-.064]],0xbcc0c1)
         }
@@ -525,7 +526,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
     const bays=Math.ceil((z-a)/7.3),pitch=(z-a)/bays
     for(let i=0;i<bays;i++){
       const d=a+(i+.5)*pitch
-      if(!bosan&&!dome&&!gull&&(noryangjin||belowConcourse(st)||Math.abs(d-access)>5.95)){
+      if(!bosan&&!dome&&!gull&&!(high===36&&Math.abs(d-st.d)<high)&&(noryangjin||belowConcourse(st)||Math.abs(d-access)>5.95)){
         if(exposed)for(const s of [-1,1]){
           // Two H beams rise to the post and carry the purlins.
           const x=center+s*span/4,tilt=-s*Math.atan(.4/span)
@@ -567,7 +568,8 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         b.box('rubber',d,x-fence*.227,h-.73,.027,.31,.086,0x343336)
         b.face(labels.pole,d,x-fence*.232,f+1.57,.385,.64,-fence*HALF)
       }
-      const xs=uline||dome||gull||bosan||galmae||cheonmasan?[]:stairBay||paired?[center-offset,center+offset]:[gwanggyo?wallPost:center]
+      const clear=high===36&&Math.abs(d-st.d)<high
+      const xs=clear||uline||dome||gull||bosan||galmae||cheonmasan?[]:stairBay||paired?[center-offset,center+offset]:[gwanggyo?wallPost:center]
       for(const x of xs){
         const r=hub?.38:seongsu?.246:deckHall(b.course,st)?.42:.192
         if(seongsu){
