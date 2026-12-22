@@ -155,7 +155,8 @@ test('distant signs on either world axis need extra space for float32 rounding',
       assert.ok(box.some(([,at,q,h,,,,color])=>color===back&&h===y&&Math.abs(Math.hypot(d-at,x-q)-offset-extra)<1e-8))
       found.add(key)
     }
-    assert.ok(found.has('pole')&&found.has('platform')&&found.has('name'))
+    // The Eungbong shed has no posts on its platforms.
+    assert.ok(found.has('pole')===(id!=='K115')&&found.has('platform')&&found.has('name'))
   }
 })
 

@@ -839,7 +839,7 @@
   {"route":"Kb","id":"I225","dir":1,"tile":"#bfbeba"},
   {"route":"Kb","id":"I226","dir":-1,"floor":"#bcb7b2","ceiling":"#c4c0b4"},
   {"route":"Kb","id":"I227","dir":-1,"bench":"#90613a"},
-  {"route":"Kc","id":"K110","dir":0,"beam":"#7f7874","ceiling":"#afa79c","floor":"#aba399"},
+  {"route":"Kc","id":"K110","dir":0,"beam":"#7f7874","ceiling":"#c9c4ba","floor":"#aba399"},
   {"route":"Kc","id":"K111","dir":0,"beam":"#4b5b47","ceiling":"#3d6652","bench":"#a8703c"},
   {"route":"Kc","id":"K111","dir":1,"baseHeight":0.16},
   {"route":"Kc","id":"K112","dir":-1,"beam":"#479b79","ceiling":"#938e80"},

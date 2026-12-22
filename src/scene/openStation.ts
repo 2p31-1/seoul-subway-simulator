@@ -287,9 +287,10 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   const entrances=university?konkukAccess(st):[access]
   const gyeongwon=gyeongwonStation(b.course,st)
   const seobinggo=gyeongwon&&st.stop.code==='K112'
-  // Wangsimni brings its own ceiling and clad piers, Sinchon its hall.
+  // Wangsimni brings its own ceiling and clad piers, Sinchon its hall. The
+  // shed at Eungbong spans the platforms from the outer walls.
   const sinchon=sinchonHall(b.course.line.code,st.stop.code)
-  const coffers=sinchon||gyeongwon&&st.stop.code==='K116'
+  const coffers=sinchon||gyeongwon&&st.stop.code!=='K112'
   if(b.course.line.code==='K7'&&st.stop.code==='709')return jangamStation(b,st,aprons[0],labels,f)
   if(st.stop.code==='P144-1')return gwangmyeongStation(b,st,aprons,labels,f,gap,bench)
   if(b.course.line.code==='Ke'&&['A10','A11'].includes(st.stop.code))return airportStation(b,st,aprons,labels,a,z,f,gap,bench)
@@ -299,7 +300,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
     catenary(b,st,-2.53,gap+2.53,false,false)
     return
   }
-  const hub=st.stop.name==='용산',hanyang=st.stop.name==='한대앞'
+  const hub=st.stop.name==='용산',grid=hub&&b.course.line.code.startsWith('Kc'),hanyang=st.stop.name==='한대앞'
   const noryangjin=st.stop.name==='노량진'&&!!b.course.track.han
   const shed=b.course.line.code.startsWith('K2')&&greenSheds.has(st.stop.name)
   const seongsu=shed&&st.stop.name==='성수'
@@ -442,6 +443,18 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
             }
           }
         }
+        if(grid){
+          // Pale panels between flat grey strips.
+          const strips=Math.round(span/1.75),u=span/strips,n=Math.round((end-start)/1.9),l=(end-start)/n
+          for(let j=1;j<strips;j++){
+            const x=center-span/2+j*u
+            b.sweep('base',start,end,[[x+.15,roof-.012],[x-.15,roof-.012]],0x787a79)
+          }
+          for(let j=0;j<n;j++){
+            const d=start+(j+.5)*l
+            b.sweep('base',d-.15,d+.15,[[center+span/2,roof-.016],[center-span/2,roof-.016]],0x787a79)
+          }
+        }
         // Ceiling strips stop at the stairwell cutout. The spacing is
         // estimated from the platform width, independent of track curvature.
         if(survey.mesh||survey.louver){
@@ -576,6 +589,10 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
           b.pole('paint',d,x,6.54,.19,2.2,survey.beam??0x237046)
           for(const u of [3.63,5.46])b.pole('steel',d,x,u,.255,.083,0x686e70)
           for(const k of [-1,1])b.rod('paint',b.coord(d,x,5.36),b.coord(d,x+k*1.48,7.42),.084,survey.beam??0x326d48,.154)
+        }else if(grid){
+          b.box('base',d,x,(h+f)/2,.76,h-f,.76,0xe6e4de)
+          b.box('base',d,x,f+.62,.79,1.24,.79,0xb9b4a9)
+          b.box('base',d,x,h-.3,1.15,.36,.9,0xe6e4de)
         }else if(hub)b.pole('base',d,x,(h+f)/2,r,h-f,survey.postColor??0xd6d6d0)
         else if(seobinggo){
           b.pole('base',d,x,(h+f)/2,.222,h-f,survey.postColor??0xcbd3d1)
@@ -601,7 +618,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         }
         const square=survey.round===false&&!seongsu&&!hub&&!seobinggo
         if(square)b.box('steel',d,x,f+plinth/2,2*r+.062,plinth,2*r+.062,survey.base??0x717a82)
-        else b.pole('steel',d,x,f+plinth/2,r+.031,plinth,survey.base??0x717a82)
+        else if(!grid)b.pole('steel',d,x,f+plinth/2,r+.031,plinth,survey.base??0x717a82)
         if(survey.band!==undefined&&!seobinggo){
           if(square||survey.round===undefined&&!hub&&!seongsu)b.box('paint',d,x,f+1.6,2*r+.016,.36,2*r+.016,survey.band)
           else b.pole('paint',d,x,f+1.6,r+.008,.36,survey.band)
@@ -627,8 +644,9 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
       const mid=d+pitch/2
       // U Line stations are named on the columns and door heads only.
       if(i%3===0&&!uline){
-        const suspended=gyeonggang||labels.korail&&!fence
-        const x=gyeonggang?center+fence*(w*.5-.91):fence?center+fence*(w*.5-.26):center
+        // Korail hangs its boards from the canopy. Seoul Station stands them by the fence.
+        const suspended=gyeonggang||labels.korail&&(!fence||/^K[cf]/.test(b.course.line.code)&&st.stop.code!=='P313')
+        const x=suspended&&fence?center+fence*(w*.5-.91):fence?center+fence*(w*.5-.26):center
         const y=suspended?Math.min(h-.85,f+2.68):f+1.64
         const bar=suspended?h:f
         b.box('steel',mid,x,y,.136,.78,3.49,0x4a5055)
