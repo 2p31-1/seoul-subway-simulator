@@ -25,7 +25,7 @@ use super::platform_access::underpass_steps;
 use super::rail_ground::rail_foot;
 use super::signs::Signs;
 use super::sindorim::sindorim_station;
-use super::platform_finish::door_finish;
+use super::platform_finish::{self, door_finish, railway_open};
 use super::platform_details::platform_details;
 use super::stations::gyeongin::gyeongin_station;
 use super::stations::gyeongin_halls::gyeongin_form;
@@ -856,6 +856,13 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 b.box_(Mat::STEEL, d, x, f + 0.8, 0.091, 1.12, 0.063, 0x8d9499);
             }
         }
+        let exposed = !arch
+            && !suin
+            && !hub
+            && railway_open(&b.course.line.code)
+            && !survey.mesh.unwrap_or_default()
+            && !survey.louver.unwrap_or_default()
+            && !COVERED_STOPS.contains(&&*st.stop.name);
         let span = w
             + (if gyeonggang || gyeongui {
                 1.23
@@ -882,7 +889,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         } else if web {
             lattice_roof(b, a, z, center, span, roof, survey.ceiling.unwrap_or(0x5f6a68), survey.beam.unwrap_or(0x999084), fascia);
         } else if !arch {
-            let prof = [
+            let mut prof = [
                 P(center - span / 2., roof + 0.22),
                 P(center, roof + 0.48),
                 P(center + span / 2., roof + 0.22),
@@ -891,6 +898,9 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 P3(center - span / 2., roof, 0.66),
             ];
             // The surveyed ceiling is the underside. The weather skin keeps its own colour.
+            if exposed {
+                prof[4] = P3(center, roof + 0.2, 0.8);
+            }
             let (cover, soffit) = (&prof[..4], &prof[3..]);
             let panel = |start: f64, end: f64| {
                 if sindap {
@@ -913,7 +923,22 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 } else {
                     let skin = if hub { 0x626568 } else { 0x858c8c };
                     b.sweep(Mat::BASE, start, end, cover, skin, 1., 3.2);
-                    b.sweep(Mat::BASE, start, end, soffit, survey.ceiling.unwrap_or(skin), 1., 3.2);
+                    if exposed {
+                        // Folded deck on purlins. Its ribs run down the slope.
+                        // The pale platform and ballast light it from below.
+                        let glow = Sweep { lum: Some(&|_, _, _| 2.6), ..Default::default() };
+                        b.sweep_with(platform_finish::ROOF_DECK, start, end, soffit, survey.ceiling.unwrap_or(skin), 0.8, 3.2, glow);
+                        for s in [-1., 1.] {
+                            for k in [0.2, 0.52, 0.84] {
+                                let x = center + s * k * span / 2.;
+                                let y = roof + 0.2 * (1. - k);
+                                let purlin = [P(x - 0.035, y), P(x - 0.035, y - 0.09), P(x + 0.035, y - 0.09), P(x + 0.035, y)];
+                                b.sweep(Mat::STEEL, start, end, &purlin, survey.beam.unwrap_or(0x8b9294), 1., 3.2);
+                            }
+                        }
+                    } else {
+                        b.sweep(Mat::BASE, start, end, soffit, survey.ceiling.unwrap_or(skin), 1., 3.2);
+                    }
                 }
                 // Keep both axes of the ceiling grid clear of the stairwell cutout.
                 let louver = survey.louver.unwrap_or_default();
@@ -1090,8 +1115,18 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         for i in js::upto(0., bays, 1.) {
             let d = a + (i + 0.5) * pitch;
             if !bosan && cover.is_none() && !wings && !bow && !web && (noryangjin || below_concourse(st) || js::abs(d - access) > 5.95) {
-                b.box_(Mat::BASE, d, center, h - 0.11, span, 0.206, 0.118, survey.beam.unwrap_or(0x606367));
-                b.box_(Mat::STEEL, d, center, h - 0.199, span, 0.034, 0.216, survey.beam.unwrap_or(0x848b8c));
+                if exposed {
+                    for s in [-1., 1.] {
+                        // Two H beams rise to the post and carry the purlins.
+                        let x = center + s * span / 4.;
+                        let tilt = -s * js::atan(0.4 / span);
+                        b.box_r(Mat::BASE, d, x, h - 0.12, span / 2., 0.2, 0.05, survey.beam.unwrap_or(0x7d8486), 0., 0., tilt);
+                        b.box_r(Mat::STEEL, d, x, h - 0.225, span / 2., 0.03, 0.2, survey.beam.unwrap_or(0x848b8c), 0., 0., tilt);
+                    }
+                } else {
+                    b.box_(Mat::BASE, d, center, h - 0.11, span, 0.206, 0.118, survey.beam.unwrap_or(0x606367));
+                    b.box_(Mat::STEEL, d, center, h - 0.199, span, 0.034, 0.216, survey.beam.unwrap_or(0x848b8c));
+                }
             }
             let stair_bay = !noryangjin && entrances.iter().any(|at| js::abs(d - at) < 11.);
             if skylight && !stair_bay {
@@ -2493,7 +2528,17 @@ fn yongsan(b: &Batch, st: &Platform, labels: &Signs, mut origin: f64, f: f64) {
         }
     }
 }
-const LOW_CONCOURSE: [&str; 50] = [
+/// Platforms under a concourse slab have a finished ceiling instead.
+const COVERED_STOPS: [&str; 6] = ["청량리", "왕십리", "백마", "덕소", "도농", "죽전"];
+const LOW_CONCOURSE: [&str; 58] = [
+    "양주",
+    "소요산",
+    "청산",
+    "동두천중앙",
+    "지행",
+    "아산",
+    "탕정",
+    "온양온천",
     "부평",
     "동암",
     "주안",

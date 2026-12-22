@@ -16,13 +16,14 @@ use super::nine_station::nine_station;
 use super::open_station::{below_concourse, noryangjin_aprons, open_station, station_doors, Apron};
 use super::platform_access::register_exits;
 use super::platform_details::{forest_bay, platform_details, PlatformDetails};
-use super::platform_finish::{self, doorway_marks, finish_materials, platform_finish, Clad, Doors, Finish, Posts, Wall};
+use super::platform_finish::{self, bucket_seats, doorway_marks, finish_materials, platform_finish, railway_open, slab_bench, Clad, Doors, Finish, Posts, Wall};
 use super::platform_screens::single_board;
 use super::signs::{paint_all, paint_shown, signs, Sheet, Signs};
 use super::sindorim::sindorim_aprons;
 use super::spare_cars::{chains, spare_cars};
 use super::station_survey::{station_survey, Lights, Survey};
 use super::stations::line2_finish::{elevated, finish as line_two_finish, line_two_look, stair_axis};
+use super::stations::plastic_seats::{plastic_seats, ring_seats};
 use super::stations::platform_form::{
     edge_ceiling, form_ceiling, form_dado, form_floor, form_materials, form_outer, form_piers, platform_form, Form, Room,
 };
@@ -322,8 +323,8 @@ impl Core {
             finish_materials(kit);
         }
         let form = if outdoor { None } else { platform_form(code, stop) };
-        if form.is_some_and(|form| form.checker) {
-            form_materials(kit);
+        if let Some(floor) = form.and_then(|form| form.floor) {
+            form_materials(kit, floor);
         }
         let mut custom_aprons = None;
         if gayang {
@@ -580,7 +581,7 @@ impl Core {
                     } else if let Some(laid) = laid {
                         line_two_finish(&b.kit, laid)
                     } else if self.finish.is_some() {
-                        platform_finish::PAVING
+                        if self.outdoor { platform_finish::OPEN_PAVING } else { platform_finish::PAVING }
                     } else {
                         Mat::GRANITE
                     },
@@ -819,6 +820,7 @@ impl Core {
         if let Some(form) = self.form.as_ref().filter(|_| side < 0. && !self.stacked) {
             form_piers(b, form, a, z, st.d, gap, y);
         }
+        let metro = side < 0. && self.finish.is_some() && matches!(self.c.line.code.as_bytes(), [b'K', b'1'..=b'4', ..]);
         for (x, sign) in [(wall, 1.), (far_wall, -1.)] {
             let detail = self.details[(sign < 0.) as usize];
             let pattern = self.finish.as_ref().and_then(|_| wall_pattern(&self.c.line.code, &st.stop.code, sign * self.c.dir));
@@ -1078,6 +1080,9 @@ impl Core {
                     } else if forest && js::abs(slot) != 10. {
                         let flip = if slot % 2. == 0. { self.c.dir } else { -self.c.dir };
                         forest_bay(b, d, x, sign, f, flip);
+                    } else if metro && !forest && index % 5. == 2. && index % 10. != 2. {
+                        // Metro walls stay bare between a few framed charts. Route maps
+                        // are mostly on the screen doors.
                     } else if index % 5. == 2. && side < 0. || forest {
                         if self.finish.and_then(|p| p.doors) == Some(Doors::Studs) {
                             b.box_(Mat::STEEL, d, x + 0.113 * sign, h, 0.2, 1.19, 4.58, 0xb4b8ba);
@@ -1248,11 +1253,17 @@ impl Core {
                 }
                 station_doors(b, &self.labels, &positions, edge_x, s, f, width, strip as f64, start, end, leaves);
                 let forest = self.details[(edge_x > gap / 2.) as usize].forest == Some(true);
-                if let Some(marks) = self.finish.and_then(|p| p.doors).filter(|_| !self.outdoor && !forest) {
+                let open = self.outdoor && railway_open(&self.c.line.code);
+                let marks = if open {
+                    Some(Doors::Studs)
+                } else {
+                    self.finish.and_then(|p| p.doors).filter(|_| !self.outdoor && !forest)
+                };
+                if let Some(marks) = marks {
                     let mut doors: Vec<f64> = extensions.iter().flat_map(|(_, _, doors)| doors).chain(&positions).copied().collect();
                     js::sort_by(&mut doors, |a, b| a - b);
-                    let ceiling = edge_ceiling(self.form.as_ref(), side > 0., f, self.y);
-                    doorway_marks(b, &doors, edge_x, s, f, width, ceiling, marks);
+                    let ceiling = if open { self.y } else { edge_ceiling(self.form.as_ref(), side > 0., f, self.y) };
+                    doorway_marks(b, &doors, edge_x, s, f, width, ceiling, marks, !open);
                 }
                 if forest {
                     for &d in &positions {
@@ -1486,7 +1497,9 @@ impl Core {
         let center = if s > 0. { gap / 2. } else { (self.wall - e) / 2. };
         let column = if s > 0. { e + 2.5 } else { -(e + 2.35) };
         let paired = st.siding.as_deref() == Some("outer") && s > 0.;
-        let island_seats = s > 0. && self.details.iter().any(|p| p.bench.is_some() || p.bench_seat_count.is_some());
+        let plastic = self.finish.and_then(|_| plastic_seats(&self.c.line.code, &st.stop.code));
+        let ring = plastic.and_then(|p| p.ring.as_deref());
+        let island_seats = s > 0. && ring.is_none() && self.details.iter().any(|p| p.bench.is_some() || p.bench_seat_count.is_some());
         if island_seats {
             for (i, detail) in self.details.iter().enumerate() {
                 if detail.bench.is_none() && detail.bench_seat_count.is_none() {
@@ -1586,7 +1599,9 @@ impl Core {
                 };
                 let delta = if x == column { -s } else { s };
                 let pole = |h: f64, thick: f64, extra: f64, material: Mat, color: u32| {
-                    if round {
+                    if round && thick <= 0.2 && extra < 0.007 {
+                        b.hoop(material, d, x, h, radius + extra, thick, color);
+                    } else if round {
                         b.pole(material, d, x, h, radius + extra, thick, color);
                     } else {
                         b.box_(material, d, x, h, (radius + extra) * 2., thick, (radius + extra) * 2., color);
@@ -1705,6 +1720,9 @@ impl Core {
                         if let Some(band) = detail.band.or(self.survey.band) {
                             pole(f + 2.36, 0.2, 0.006, Mat::PAINT, band);
                         }
+                        if let Some(band) = self.form.as_ref().and_then(|form| form.band) {
+                            pole(f + 2.56, 0.2, 0.006, Mat::PAINT, band);
+                        }
                         pole(y - 0.05, 0.1, 0.02, Mat::STEEL, 0x9a9c9d);
                     } else if detail.forest == Some(true) {
                         for j in js::range(1., 5.) {
@@ -1719,6 +1737,16 @@ impl Core {
                             pole(f + 0.76, 0.026, 0.01, Mat::PAINT, band);
                             pole(f + 0.82, 0.016, 0.01, Mat::PAINT, dark);
                         }
+                    }
+                }
+                if let Some(plastic) = plastic {
+                    for &(h, thick, color) in &plastic.bands {
+                        pole(f + h, thick, 0.004, Mat::PAINT, color);
+                    }
+                    // Leave the way to the stairs free on both sides.
+                    let clear = i % 4. == if x == column { 1. } else { 3. } && (d < stairs - 3. || d > stairs + 12.);
+                    if let Some(ring) = ring.filter(|_| clear) {
+                        ring_seats(b, plastic, ring, d, x, f, radius);
                     }
                 }
                 b.face(Mat::SHADOW, d, x, f + 0.026, 2., 1.7, 0., 0xffffff, -HALF);
@@ -1790,7 +1818,7 @@ impl Core {
             let wall_bench = s < 0.
                 && !self.stacked
                 && (finish.is_some() || near.bench.is_some() || near.bench_seat_count.is_some() || near.forest == Some(true));
-            if !wall_bench && !island_seats && i % 3. == 1. && i < count * 2. - 1. {
+            if !wall_bench && !island_seats && ring.is_none() && i % 3. == 1. && i < count * 2. - 1. {
                 self.bench(d + 3.1, column + s * 0.22, s);
             }
             if !wall_bench && i % 5. == 0. && i < count * 2. - 1. {
@@ -1909,6 +1937,14 @@ impl Core {
             batch: ref b, floor: f, ..
         } = self;
         let detail = self.details[(x > self.platform_axis) as usize];
+        if let Some((finish, seats)) = self.finish.as_ref().filter(|_| self.side < 0. && !self.outdoor).and_then(|p| Some((p, p.seats?))) {
+            let back = (if x > self.platform_axis { -1. } else { 1. }) * self.c.dir < 0.;
+            let seats = finish.seats_back.filter(|_| back).unwrap_or(seats);
+            return bucket_seats(b, d, x, s, f, seats, finish.ledge);
+        }
+        if self.outdoor && railway_open(&self.c.line.code) && detail.bench_seat_count.is_none() {
+            return slab_bench(b, d, x, f, detail.bench.unwrap_or(0xa8703f));
+        }
         let count = detail.bench_seat_count.unwrap_or(5.);
         let scale = count / 5.;
         if self.finish.is_some_and(|p| p.wood) && detail.bench_seat_count.is_none() {

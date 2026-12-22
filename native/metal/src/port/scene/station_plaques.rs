@@ -770,6 +770,59 @@ fn green_frame(stop: &Stop, tall: bool) -> Panel {
     };
     Panel { edge: Some(0x2c7a34), ..Panel::new(w / 768., h / 768., w, h, paint) }
 }
+/// Coloured part of a pill board, on the side the train does not head for.
+struct Pill {
+    width: f64,
+    px: f64,
+    hue: u32,
+    from: f64,
+    to: f64,
+    /// Station number between the Korean and the other names.
+    central: bool,
+}
+// Flat pill boards with the name on the line colour and white ends.
+// Gasan Digital Complex and Sanseong, linked in
+// docs/seoul-elevated-platforms.md. Sizes are read against the wall tiles.
+fn pill_board(stop: &Stop, board: Pill) -> Panel {
+    let Pill { width, px, hue, from, to, central } = board;
+    let (stop, hue) = (stop.clone(), hex(hue));
+    let paint = move |p: &Pen, side: f64, prev: Option<&Stop>, next: Option<&Stop>| {
+        pill(p, 0., 0., px, 192., 96., hex(0x8f979b));
+        pill(p, 7., 7., px - 14., 178., 89., WHITE);
+        // The arrow end is the wider one, on whichever side the train heads.
+        let (l, r) = if side < 0. { (from, to) } else { (px - to, px - from) };
+        let w = r - l;
+        p.set_fill_style(hue);
+        p.fill_rect(l, 7., w, 178.);
+        let disc = if central { l + w * 0.48 } else { l + 94. };
+        pill(p, disc - 62., 34., 124., 124., 62., WHITE);
+        text(p, &stop.code, disc, 97., 58., 104., hue, 600, false);
+        if central {
+            text(p, &stop.name, (l + disc - 62.) / 2., 97., 76., disc - l - 92., WHITE, 600, false);
+            let (x, room) = ((disc + 62. + r) / 2., r - disc - 92.);
+            text(p, &stop.en, x, 74., 56., room, WHITE, 600, false);
+            text(p, reading(&stop.name), x, 137., 36., room, WHITE, 500, false);
+        } else {
+            text(p, &spread(&stop.name, "  "), l + w * 0.45, 97., 92., w * 0.34, WHITE, 600, false);
+            let x = l + w * 0.81;
+            text(p, &stop.en, x, 75., 48., w * 0.31, WHITE, 500, false);
+            text(p, reading(&stop.name), x, 130., 34., w * 0.31, WHITE, 500, false);
+        }
+        for (near, o, lead) in [(prev, -side, false), (next, side, true)] {
+            let Some(near) = near else { continue };
+            let inset = if lead { 170. } else { 40. };
+            let x = if o < 0. { (l + inset) / 2. } else { (px + r - inset) / 2. };
+            let color = if lead { INK } else { hue };
+            text(p, &near.name, x, 66., 58., 220., color, 600, false);
+            text(p, &near.en, x, 115., 32., 220., color, 500, false);
+            text(p, reading(&near.name), x, 149., 24., 200., color, 500, false);
+        }
+        if next.is_some() {
+            arrow(p, if side < 0. { 84. } else { px - 84. }, 96., side, 100., INK);
+        }
+    };
+    Panel::new(width, width * 192. / px, px, 192., paint)
+}
 // Lines 1 and 2 share a round-ended plaque on a band in the line colour.
 // Mullae photographs are linked in docs/seoul-underground-platforms.md.
 // `line_plaque` draws the plaques of the lines 3 and 4.
@@ -828,7 +881,15 @@ pub fn station_plaque(line: &Line, st: &Platform) -> Option<Panel> {
             ..Panel::new(1.74, 0.98, 1044., 588., move |p, side, prev, next| incheon_orange(p, &stop, side, prev, next))
         });
     }
-    if among(&line.code, "5678") && (wings(&st.stop.code).is_some() || wall_wing(&st.stop.code).is_some() || second_phase(&line.code, &st.stop.code)) {
+    if line.code == "K7" && st.stop.code == "746" {
+        return Some(pill_board(&st.stop, Pill { width: 3.6, px: 1880., hue: 0x7b8420, from: 480., to: 1392., central: true }));
+    }
+    if line.code == "K8" && st.stop.code == "822" {
+        return Some(pill_board(&st.stop, Pill { width: 2.3, px: 1472., hue: 0xbf3d78, from: 462., to: 1108., central: false }));
+    }
+    // Gasan and Sanseong carry pill boards, Bokjeong hangs its name on the columns.
+    let plain = ["746", "820", "822"].contains(&&*st.stop.code);
+    if among(&line.code, "5678") && !plain && (wings(&st.stop.code).is_some() || wall_wing(&st.stop.code).is_some() || second_phase(&line.code, &st.stop.code)) {
         return Some(wing(&line.code, st));
     }
     if line.code == "K2" && ["208", "216", "221"].contains(&&*st.stop.code) {

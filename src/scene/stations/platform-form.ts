@@ -229,8 +229,9 @@ export function formCeiling(b:Batch,form:Form,r:Room){
       lamps(d=>{if(inWell(d,back+s*reach))return;b.box('steel',d,back+s*reach,f+aisle+.31,.36,.08,1.34,0x8a8d8e);b.box('lamp',d,back+s*reach,f+aisle+.255,.28,.03,1.24,0xe8f0ff)},2.8)
       continue
     }
-    // Islands keep a low flat ceiling beside both rows of doors.
-    const strip=Math.min(2.7,w*.31),l=left+strip,q=right-strip,h=f+aisle
+    // Islands keep a low flat ceiling beside both rows of doors. It reaches
+    // past the columns, 2.5 m from the edge, so none stands in the raised bay.
+    const strip=form.ceiling==='scoop'?Math.min(2.7,w*.31):Math.min(3.06,w*.355),l=left+strip,q=right-strip,h=f+aisle
     for(const o of [-1,1]){
       const e=o<0?left:right,i=o<0?l:q,top=form.ceiling==='scoop'?h+.32:h
       b.sweep('base',a,z,[[e-o*.05,y+.2,.7],[e-o*.05,top,.9]],panel,1,4.2)
@@ -238,21 +239,22 @@ export function formCeiling(b:Batch,form:Form,r:Room){
       slats(e-o*.62,top-.12)
     }
     if(form.ceiling==='gable'){
+      const rise=Math.min(1.2,(q-l)*.42)
       for(const o of [-1,1]){
-        const e=o<0?l:q,p:ProfilePoint[]=[[e,h,.6],[e,h+.22,.82],[mid,h+1.42,1.05]]
+        const e=o<0?l:q,p:ProfilePoint[]=[[e,h,.6],[e,h+.22,.82],[mid,h+.22+rise,1.05]]
         plane(p,inner);seams([p[1],p[2]],2.8)
         b.sweep('steel',a,z,[[e-o*.28,h+.02],[e-o*.05,h-.03],[e,h+.06]],0xc2c5c3)
         // Tubes climb the slope, end to end, between the ribs.
         lamps(d=>{
           for(const [u,v] of [[.12,.45],[.53,.86]]){
-            const at=(t:number)=>b.coord(d+1.4,e+(mid-e)*t,h+.22+1.2*t-.07)
+            const at=(t:number)=>b.coord(d+1.4,e+(mid-e)*t,h+.22+rise*t-.07)
             b.rod('lamp',at(u),at(v),.03,0xeef2ff,.17)
           }
         },2.8)
       }
-      b.sweep('steel',a,z,[[mid-.16,h+1.33],[mid,h+1.24],[mid+.16,h+1.33]],0xd6d7d3)
+      b.sweep('steel',a,z,[[mid-.16,h+rise+.13],[mid,h+rise+.04],[mid+.16,h+rise+.13]],0xd6d7d3)
     }else if(form.ceiling==='raised'||form.ceiling==='vault'){
-      const vault=form.ceiling==='vault',half=(q-l)/2,flat=vault?0:half*.34,points:ProfilePoint[]=[]
+      const vault=form.ceiling==='vault',half=(q-l)/2,flat=vault?0:half*.34,top=form.rise??Math.min(1.35,half*.92),points:ProfilePoint[]=[]
       // Hidden tubes behind the lip wash the curve from below.
       for(const o of [-1,1]){
         const e=o<0?l:q
@@ -262,7 +264,7 @@ export function formCeiling(b:Batch,form:Form,r:Room){
       for(let i=0;i<=16;i++){
         const u=i/8-1,x=Math.abs(u),reach=x*half
         const rise=reach<=flat?1:Math.sqrt(Math.max(0,1-((reach-flat)/(half-flat))**2))
-        points.push([mid+u*half,h+.05+(form.rise??1.35)*rise,vault?.75+.55*x:.95+.75*x])
+        points.push([mid+u*half,h+.05+top*rise,vault?.75+.55*x:.95+.75*x])
       }
       plane(points,inner);seams(points,vault?1.4:2.8)
       if(vault)lamps(d=>{for(const x of [(left+l)/2+.5,(right+q)/2-.5])b.box('lamp',d,x,h-.012,.24,.03,1.22,0xe8f0ff)},2.8)
@@ -270,7 +272,7 @@ export function formCeiling(b:Batch,form:Form,r:Room){
         for(const x of [left+1.5,l-.38,q+.38,right-1.5]){
           b.pole('steel',d,x,h-.008,.13,.03,0xdadad6);b.pole('lamp',d,x,h-.02,.1,.025,0xfff8ea)
         }
-        for(const x of [mid-.42,mid+.42])b.pole('lamp',d+1.4,x,h+1.385,.07,.025,0xfff3cf)
+        for(const x of [mid-.42,mid+.42])b.pole('lamp',d+1.4,x,h+top+.035,.07,.025,0xfff3cf)
       },2.8)
       if(form.lamps==='cone')for(let d=r.d-Math.floor((r.d-a-6)/16.8)*16.8+8.4;d<z-3;d+=16.8)shade(b,d,mid,h+.02)
     }else{

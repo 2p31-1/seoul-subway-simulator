@@ -1,5 +1,5 @@
 //! src/scene/stations/platform-form.ts
-use crate::canvas::{canvas_map, css};
+use crate::canvas::{Pen, canvas_map, css};
 use crate::geom::*;
 use crate::js;
 use crate::material::{Mat, Material, Surfaces, mat};
@@ -32,12 +32,20 @@ pub enum Outer {
     Joints,
     Lines,
 }
+/// Patterned stone laid over the paving.
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Floor {
+    Checker,
+    Fan,
+    Patch,
+}
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Form {
     pub ceiling: Option<Ceiling>,
     pub panel: Option<u32>,
     pub inner: Option<u32>,
-    pub checker: bool,
+    pub floor: Option<Floor>,
     pub dado: Option<u32>,
     pub dado_height: f64,
     pub cones: bool,
@@ -50,6 +58,8 @@ pub struct Form {
     pub round_piers: bool,
     pub outer: Option<Outer>,
     pub outer_top: Option<u32>,
+    /// Hoop round the top of the columns.
+    pub band: Option<u32>,
 }
 impl Default for Form {
     fn default() -> Self {
@@ -57,7 +67,7 @@ impl Default for Form {
             ceiling: None,
             panel: None,
             inner: None,
-            checker: false,
+            floor: None,
             dado: None,
             dado_height: 1.1,
             cones: false,
@@ -70,6 +80,7 @@ impl Default for Form {
             round_piers: false,
             outer: None,
             outer_top: None,
+            band: None,
         }
     }
 }
@@ -83,7 +94,7 @@ struct Row<'a> {
     ceiling: Option<Ceiling>,
     panel: Option<&'a str>,
     inner: Option<&'a str>,
-    floor: Option<&'a str>,
+    floor: Option<Floor>,
     dado: Option<&'a str>,
     dado_height: Option<f64>,
     lamps: Option<&'a str>,
@@ -96,6 +107,7 @@ struct Row<'a> {
     pier_shape: Option<&'a str>,
     outer: Option<Outer>,
     outer_top: Option<&'a str>,
+    band: Option<&'a str>,
 }
 // Several rows may describe one station. Later ones add to it.
 static FORMS: LazyLock<HashMap<(&str, &str), Form>> = LazyLock::new(|| {
@@ -108,7 +120,7 @@ static FORMS: LazyLock<HashMap<(&str, &str), Form>> = LazyLock::new(|| {
             p.ceiling = r.ceiling.or(p.ceiling);
             p.panel = hex(r.panel).or(p.panel);
             p.inner = hex(r.inner).or(p.inner);
-            p.checker |= r.floor == Some("checker");
+            p.floor = r.floor.or(p.floor);
             p.dado = hex(r.dado).or(p.dado);
             p.dado_height = r.dado_height.unwrap_or(p.dado_height);
             p.cones |= r.lamps == Some("cone");
@@ -121,6 +133,7 @@ static FORMS: LazyLock<HashMap<(&str, &str), Form>> = LazyLock::new(|| {
             p.round_piers |= r.pier_shape == Some("round");
             p.outer = r.outer.or(p.outer);
             p.outer_top = hex(r.outer_top).or(p.outer_top);
+            p.band = hex(r.band).or(p.band);
         }
     }
     forms
@@ -130,31 +143,124 @@ pub fn platform_form(route: &str, id: &str) -> Option<Form> {
     FORMS.get(&(if route == "K5M" { "K5" } else { route }, id)).copied()
 }
 
-/// 0.4 m black and white stones, four to a repeat of 1.6 m.
-const CHECKER_PITCH: f64 = 1.6;
-struct Installed;
-/// Install the checkered stone on first use.
-pub fn form_materials(kit: &Surfaces) {
-    kit.memo.peek(|| {
-        let map = canvas_map(512., 512., |c, w, h| {
-            c.set_fill_style(css("#77746f"));
-            c.fill_rect(0., 0., w, h);
-            for i in 0..4 {
-                for j in 0..4 {
-                    c.set_fill_style(css(if (i + j) % 2 == 1 { "#26262a" } else { "#eeeeea" }));
-                    c.fill_rect(i as f64 * 128. + 1., j as f64 * 128. + 1., 126., 126.);
+impl Floor {
+    fn name(self) -> &'static str {
+        match self {
+            Floor::Checker => "floor-checker",
+            Floor::Fan => "floor-fan",
+            Floor::Patch => "floor-patch",
+        }
+    }
+    fn material(self) -> Mat {
+        mat(self.name())
+    }
+    /// Repeat in metres: 0.4 m black and white stones, fans of small setts
+    /// 0.6 m across, 0.3 m clay tiles with odd patches.
+    fn pitch(self) -> f64 {
+        match self {
+            Floor::Checker => 1.6,
+            Floor::Fan => 1.2,
+            Floor::Patch => 4.8,
+        }
+    }
+    fn roughness(self) -> f64 {
+        match self {
+            Floor::Checker => 0.28,
+            Floor::Fan => 0.7,
+            Floor::Patch => 0.45,
+        }
+    }
+}
+fn checker(c: &Pen) {
+    c.set_fill_style(css("#77746f"));
+    c.fill_rect(0., 0., 512., 512.);
+    for i in 0..4 {
+        for j in 0..4 {
+            c.set_fill_style(css(if (i + j) % 2 == 1 { "#26262a" } else { "#eeeeea" }));
+            c.fill_rect(i as f64 * 128. + 1., j as f64 * 128. + 1., 126., 126.);
+        }
+    }
+}
+fn fans(c: &Pen) {
+    const R: f64 = 128.;
+    let tones = ["#a98d89", "#b29791", "#9f8582", "#ad8f88"].map(css);
+    c.set_line_width(2.);
+    c.set_stroke_style(css("#75615e"));
+    // Rows overlap downwards, so every fan hides the foot of the last row.
+    for row in -2..10_i32 {
+        for col in -1..3_i32 {
+            let x = col as f64 * 2. * R + if row & 1 == 1 { R } else { 0. };
+            let y = row as f64 * R / 2.;
+            for ring in 0..4 {
+                let radius = R * (4 - ring) as f64 / 4.;
+                c.set_fill_style(tones[((ring * 3 + (row & 7) + (col & 1)) % 4) as usize]);
+                c.begin_path();
+                c.arc(x, y, radius, 0., 2. * PI);
+                c.fill();
+                c.stroke();
+                let n = [20., 15., 10., 5.][ring as usize];
+                for k in js::range_to(0., n) {
+                    let t = PI * k / n;
+                    c.begin_path();
+                    c.move_to(x + radius * js::cos(t), y - radius * js::sin(t));
+                    c.line_to(x + (radius - R / 4.) * js::cos(t), y - (radius - R / 4.) * js::sin(t));
+                    c.stroke();
                 }
             }
-            let rng = random(552.);
-            for n in 0..4200 {
-                c.set_fill_style(css(if n % 2 == 1 { "#8884" } else { "#5553" }));
-                let (x, y) = (rng.next() * w, rng.next() * h);
-                c.fill_rect(x, y, 1.6, 1.6);
-            }
+        }
+    }
+}
+fn patches(c: &Pen, rng: &Random) {
+    // Column, row, width, height.
+    let odd = [
+        ([2, 3, 4, 3], "#7f7f5c"),
+        ([10, 9, 4, 2], "#7d8488"),
+        ([13, 2, 2, 2], "#c9b4a0"),
+        ([6, 13, 2, 1], "#ddd8cd"),
+    ];
+    let clay = ["#b18c78", "#aa8571", "#b8937e"];
+    c.set_fill_style(css("#66564c"));
+    c.fill_rect(0., 0., 512., 512.);
+    for i in 0..16 {
+        for j in 0..16 {
+            let patch = odd.iter().find(|([x, y, w, h], _)| (*x..x + w).contains(&i) && (*y..y + h).contains(&j));
+            let base = match patch {
+                Some((_, color)) => color,
+                None if j == 7 => "#d9d5cb",
+                None => clay[(rng.next() * 3.) as usize],
+            };
+            c.set_fill_style(css(base));
+            c.fill_rect(i as f64 * 32. + 1., j as f64 * 32. + 1., 30., 30.);
+        }
+    }
+}
+struct Installed<const KIND: u8>;
+/// Install one of the patterned floors on first use.
+pub fn form_materials(kit: &Surfaces, floor: Floor) {
+    fn install<const KIND: u8>(kit: &Surfaces, floor: Floor) {
+        kit.memo.peek(|| {
+            let map = canvas_map(512., 512., |c, w, h| {
+                let rng = random(552.);
+                match floor {
+                    Floor::Checker => checker(c),
+                    Floor::Fan => fans(c),
+                    Floor::Patch => patches(c, &rng),
+                }
+                for n in 0..4200 {
+                    c.set_fill_style(css(if n % 2 == 1 { "#8884" } else { "#5553" }));
+                    let (x, y) = (rng.next() * w, rng.next() * h);
+                    c.fill_rect(x, y, 1.6, 1.6);
+                }
+            });
+            kit.set(floor.name(), Material { map: Some(Arc::new(map.repeating())), roughness: floor.roughness(), ..Material::standard() });
+            Installed::<KIND>
         });
-        kit.set("checker", Material { map: Some(Arc::new(map.repeating())), roughness: 0.28, ..Material::standard() });
-        Installed
-    });
+    }
+    match floor {
+        Floor::Checker => install::<0>(kit, floor),
+        Floor::Fan => install::<1>(kit, floor),
+        Floor::Patch => install::<2>(kit, floor),
+    }
 }
 
 pub struct Room<'a> {
@@ -484,7 +590,7 @@ pub fn form_dado(b: &Batch, form: &Form, a: f64, z: f64, x: f64, s: f64, f: f64)
     b.sweep(Mat::STEEL, a, z, &[P(x + s * 0.012, h), P(x + s * 0.045, h + 0.012), P(x + s * 0.012, h + 0.03)], 0x8d9091, 1., 3.2);
 }
 
-/// Checkered stones or two bands of coloured stone, laid over the paving.
+/// Patterned stones or two bands of coloured stone, laid over the paving.
 pub fn form_floor(b: &Batch, form: &Form, a: f64, z: f64, [left, right]: [f64; 2], f: f64, inset: [f64; 2]) {
     if let Some(stripe) = form.stripe {
         for t in [0.36, 0.66] {
@@ -492,9 +598,9 @@ pub fn form_floor(b: &Batch, form: &Form, a: f64, z: f64, [left, right]: [f64; 2
             b.sweep(PAVING, a, z, &[P(x - 0.2, f + 0.004), P(x + 0.2, f + 0.004)], stripe, PAVING_PITCH, 1.55);
         }
     }
-    if form.checker {
+    if let Some(kind) = form.floor {
         let floor = [P(left + inset[0], f + 0.006), P3((left + right) / 2., f + 0.006, 1.1), P(right - inset[1], f + 0.006)];
-        b.sweep(mat("checker"), a, z, &floor, 0xffffff, CHECKER_PITCH, 1.55);
+        b.sweep(kind.material(), a, z, &floor, 0xffffff, kind.pitch(), 1.55);
     }
 }
 

@@ -1,5 +1,5 @@
 //! src/scene/stations/gyeongin.ts
-use super::gyeongin_halls::{Form, Hall, Roof, SLAB, beside_yard, form_of, middle, shed};
+use super::gyeongin_halls::{Form, Hall, Roof, SLAB, Wall, beside_yard, form_of, middle, shed};
 use super::oryudong::oryu_dong;
 use crate::course::Platform;
 use crate::geom::Vector3;
@@ -29,17 +29,17 @@ struct Look {
     fascia: Option<u32>,
     base_height: Option<f64>,
 }
-fn look(route: &str, id: &str, dir: f64) -> Look {
+fn look(route: &str, id: &str, dir: f64, beam: Option<u32>) -> Look {
     let (common, own) = (station_survey(route, id), platform_details(route, id, dir));
     Look {
         round: own.round.or(common.round) == Some(true),
         lit_strips: own.lights.or(common.lights) == Some(Lights::Line),
-        post: own.post_color.or(common.post_color),
+        post: own.post_color.or(beam).or(common.post_color),
         base: own.base.or(common.base),
         band: own.band.or(common.band),
         tile: own.tile.or(common.tile),
         bench: own.bench,
-        beam: own.beam.or(common.beam),
+        beam: own.beam.or(beam).or(common.beam),
         ceiling: own.ceiling.or(common.ceiling),
         fascia: common.fascia,
         base_height: own.base_height,
@@ -79,6 +79,44 @@ impl Section {
 }
 
 type Span = [f64; 2];
+// Soyosan (#499, #502) and Cheongsan (#2156, #2159): grey steel from a row of
+// posts beside the glazed wall, open at the platform doors. Heights estimated.
+const LEAN_WALL: f64 = 5.;
+const LEAN_EDGE: f64 = 5.5;
+fn lean(b: &Batch, [a, z]: Span, x: f64, w: f64, s: f64, look: &Look) {
+    let wall = x + s * (w / 2. + 0.02);
+    let edge = x - s * (w / 2. + 0.42);
+    let run = w + 0.44;
+    let y = |u: f64| LEAN_WALL + (LEAN_EDGE - LEAN_WALL) * js::abs(u - wall) / run;
+    let steel = look.beam.unwrap_or(0x706b73);
+    let ends = if s < 0. { [wall, edge] } else { [edge, wall] };
+    let sweep = |key: Mat, points: &[ProfilePoint], color: u32| b.sweep(key, a, z, points, color, 1., 6.);
+    sweep(Mat::BASE, &ends.map(|u| P3(u, y(u) + 0.05, 2.2)), look.ceiling.unwrap_or(0x5d5a60));
+    sweep(Mat::BASE, &ends.map(|u| P(u, y(u) + 0.14)), 0x8b9094);
+    for (u, h) in [(wall - s * 0.95, 0.34), (x - s * 0.4, 0.12), (x - s * 1.9, 0.12)] {
+        sweep(Mat::PAINT, &[P(u - 0.06, y(u) + 0.03), P(u - 0.06, y(u) - h), P(u + 0.06, y(u) - h), P(u + 0.06, y(u) + 0.03)], steel);
+    }
+    let fascia = [P(edge - 0.03, y(edge) - 0.16), P(edge + 0.03, y(edge) - 0.16), P(edge + 0.03, y(edge) + 0.2), P(edge - 0.03, y(edge) + 0.2)];
+    sweep(Mat::PAINT, &fascia, look.fascia.unwrap_or(0x9da1a3));
+    let n = js::max(1., js::round((z - a) / 4.8));
+    for i in js::range_to(0., n) {
+        let d = if i == 0. {
+            a + 0.2
+        } else if i == n {
+            z - 0.2
+        } else {
+            a + i * (z - a) / n
+        };
+        b.rod(Mat::PAINT, b.coord(d, wall, y(wall) - 0.14), b.coord(d, edge, y(edge) - 0.14), 0.05, steel, 0.28);
+    }
+    let tube = x - s * 0.9;
+    let level = y(tube) - 0.36;
+    for d in js::upto(a + 1.8, z - 1.3, 3.4) {
+        b.box_(Mat::LAMP, d, tube, level, 0.12, 0.045, 1.2, TUBE);
+    }
+    let holder = [P(tube - 0.075, level + 0.03), P(tube - 0.075, level + 0.09), P(tube + 0.075, level + 0.09), P(tube + 0.075, level + 0.03)];
+    sweep(Mat::STEEL, &holder, 0x8d9391);
+}
 fn span(p: f64, q: f64) -> Span {
     [js::min(p, q), js::max(p, q)]
 }
@@ -186,7 +224,13 @@ fn canopy(b: &Batch, [a, z]: Span, x: f64, form: &Form, section: Section, look: 
                 skin(p, q, &inner[l + 1..]);
             }
             let c = if fold { 0.55 } else { r * 0.33 };
-            sweep(Mat::GLASS, p, q, &[P(x - c, y(c) + 0.1), P(x, y(0.) + 0.1), P(x + c, y(c) + 0.1)], skylight);
+            // Daylight through milky sheets, carried on glazing bars.
+            sweep(Mat::BASE, p, q, &[P3(x - c, y(c) + 0.1, 3.4), P3(x, y(0.) + 0.1, 3.4), P3(x + c, y(c) + 0.1, 3.4)], skylight);
+            for d in js::upto(p + 0.6, q - 0.3, 1.2) {
+                for s in [-1., 1.] {
+                    b.rod(Mat::PAINT, b.coord(d, x + s * c, y(c) + 0.06), b.coord(d, x, y(0.) + 0.06), 0.03, steel, 0.);
+                }
+            }
         } else {
             skin(p, q, &inner);
         }
@@ -401,7 +445,13 @@ fn splayed(b: &Batch, d: f64, x: f64, f: f64, roof: f64, look: &Look) {
 // Outer edge of a side platform. Windows come from station-glazing.json.
 #[allow(clippy::too_many_arguments)]
 fn edge(b: &Batch, st: &Platform, x: f64, s: f64, a: f64, z: f64, f: f64, look: &Look, form: &Form) {
-    let roof = if form.covers() { shed::EAVE } else { VALLEY + 0.45 };
+    let roof = if form.roof == Roof::Lean {
+        LEAN_WALL
+    } else if form.covers() {
+        shed::EAVE
+    } else {
+        VALLEY + 0.45
+    };
     let sweep = |key: Mat, points: &[ProfilePoint], color: u32| b.sweep(key, a, z, points, color, 1., 3.2);
     if let Some(tile) = look.tile.filter(|_| st.stop.code == "P158") {
         sweep(Mat::BASE, &[P(x, -1.3), P(x, roof), P(x - s * 0.122, roof), P(x - s * 0.122, f)], tile);
@@ -410,6 +460,21 @@ fn edge(b: &Batch, st: &Platform, x: f64, s: f64, a: f64, z: f64, f: f64, look: 
         }
         for d in js::upto(a, z, 2.12) {
             b.box_(Mat::STEEL, d, x - s * 0.122, (f + roof) / 2., 0.021, roof - f, 0.013, 0xb4b1a6);
+        }
+        return;
+    }
+    if form.wall == Some(Wall::Glazed) {
+        // Asan (#25143, #290) and Onyangoncheon (#46433).
+        let q = x - s * 0.14;
+        let sill = f + 0.95;
+        let top = roof - 0.28;
+        sweep(Mat::BASE, &[P(x, -1.3), P(x, sill), P(q, sill), P(q, f)], look.tile.unwrap_or(0xc9c9c3));
+        sweep(Mat::GLASS, &[P(x, sill), P(x, top)], 0xb4d0cf);
+        for h in [sill, (sill + top) / 2., top] {
+            sweep(Mat::STEEL, &[P(x - s * 0.1, h - 0.04), P(x - s * 0.1, h + 0.05), P(x + s * 0.03, h + 0.05)], 0x93a09d);
+        }
+        for d in js::through(a, z, 1.6) {
+            b.box_(Mat::STEEL, d, x - s * 0.05, (sill + top) / 2., 0.09, top - f - 0.95, 0.07, 0x93a09d);
         }
         return;
     }
@@ -430,7 +495,7 @@ fn edge(b: &Batch, st: &Platform, x: f64, s: f64, a: f64, z: f64, f: f64, look: 
         }
         return;
     }
-    if form.brick {
+    if form.wall == Some(Wall::Brick) {
         // Hwaseo (#46533): brick parapet and a wire fence on dark posts.
         sweep(Mat::BASE, &[P3(x, -1.3, 0.6), P(x, f + 1.06), P(x - s * 0.2, f + 1.06), P3(x - s * 0.2, f, 0.8)], 0x70463b);
         let coping = [P(x + s * 0.03, f + 1.06), P(x + s * 0.03, f + 1.13), P(x - s * 0.23, f + 1.13), P(x - s * 0.23, f + 1.06)];
@@ -652,6 +717,60 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64) {
     }
 }
 
+// Jihaeng (#2521, #18738) and Dongducheon Jungang (#1046): one barrel over
+// both islands. Glass follows the shoulders down to a parapet outside the
+// outer roads, with a strip of rooflights along the crown.
+const RIB: [[f64; 2]; 9] =
+    [[0., 9.7], [3.1, 9.6], [7., 9.15], [11.2, 8.35], [14.2, 7.45], [16., 6.25], [16.95, 4.7], [17.2, 2.9], [17.2, 1.15]];
+fn barrel(b: &Batch, a: f64, z: f64, x: f64, half: f64, look: &Look) {
+    let at = |i: usize| [RIB[i][0] * half / 17.2, RIB[i][1]];
+    let steel = look.beam.unwrap_or(0xb9bdba);
+    let under = look.ceiling.unwrap_or(0x9a9d9a);
+    let line = |s: f64, p: usize, q: usize, h: f64, k: f64| (p..=q).map(|i| P3(x + s * at(i)[0], at(i)[1] + h, k)).collect::<Vec<_>>();
+    let sweep = |key: Mat, points: &[ProfilePoint], color: u32| b.sweep(key, a, z, points, color, 1., 8.);
+    let mut crown = line(-1., 0, 1, 0.06, 1.);
+    crown.reverse();
+    crown.extend(line(1., 1, 1, 0.06, 1.));
+    sweep(Mat::GLASS, &crown, 0xcfe3dc);
+    for s in [-1., 1.] {
+        sweep(Mat::BASE, &line(s, 1, 3, 0.05, 1.8), under);
+        sweep(Mat::BASE, &line(s, 1, 3, 0.15, 1.), 0x8f9a9c);
+        sweep(Mat::GLASS, &line(s, 3, 8, 0.06, 1.), 0x9fb9c2);
+        for u in [5.4, 9.6] {
+            let level = if u < 7. { 9.33 } else { 8.7 } - 0.4;
+            for d in js::upto(a + 1.8, z - 1.3, 3.4) {
+                b.box_(Mat::LAMP, d, x + s * u, level, 0.13, 0.05, 1.3, TUBE);
+            }
+            let q = x + s * u;
+            sweep(Mat::STEEL, &[P(q - 0.08, level + 0.03), P(q - 0.08, level + 0.09), P(q + 0.08, level + 0.09), P(q + 0.08, level + 0.03)], 0x8d9391);
+        }
+        let e = x + s * half;
+        let parapet = [P3(e - s * 0.14, -1.3, 0.5), P(e - s * 0.14, 1.15), P(e + s * 0.16, 1.15), P3(e + s * 0.16, -1.3, 0.6)];
+        b.sweep(Mat::CEMENT, a, z, &parapet, 0xc3c2bb, 2., 8.);
+        for i in [1, 3, 4, 5, 6, 7] {
+            let [u, y] = at(i);
+            let q = x + s * u;
+            sweep(Mat::PAINT, &[P(q - 0.05, y + 0.09), P(q - 0.05, y - 0.07), P(q + 0.05, y - 0.07), P(q + 0.05, y + 0.09)], steel);
+        }
+    }
+    let n = js::round((z - a) / 6.4);
+    for i in js::range_to(0., n) {
+        let d = if i == 0. {
+            a + 0.15
+        } else if i == n {
+            z - 0.15
+        } else {
+            a + i * (z - a) / n
+        };
+        for s in [-1., 1.] {
+            for j in 1..RIB.len() {
+                let ([u, y], [v, h]) = (at(j - 1), at(j));
+                b.rod(Mat::PAINT, b.coord(d, x + s * u, y - 0.08), b.coord(d, x + s * v, h - 0.08), 0.07, steel, 0.26);
+            }
+        }
+    }
+}
+
 /// Drop the overhead line from a slab, where a portal would cross it.
 pub fn under_slab(b: &Batch, d: f64, axes: &[f64], soffit: f64) {
     let lo = js::min_of(axes.iter().copied()) - 1.95;
@@ -677,16 +796,18 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
     let origin = b.frame(st.d);
     let flat = if js::max(js::abs(origin.x), js::abs(origin.z)) >= 65536. { 0.015 } else { 0. };
     let mut covered: Vec<Span> = vec![];
-    if let Some(hall) = hall {
+    for hall in [hall, form.second.as_ref()].into_iter().flatten() {
         covered.push(span(st.d + c.dir * hall.from, st.d + c.dir * hall.to));
     }
-    let mut flights: Vec<(f64, f64)> = covered.iter().flat_map(|&[p, q]| [(p, 1.), (q, -1.)]).collect();
+    let mut flights: Vec<(f64, f64)> = covered.iter().take(hall.is_some() as usize).flat_map(|&[p, q]| [(p, 1.), (q, -1.)]).collect();
     flights.retain(|(d, s)| d - s * (FLIGHT + 3.) > a && d - s * (FLIGHT + 3.) < z);
     if id == "144" {
         covered.push(oryu_dong(b, st, aprons, f));
     }
     // The sheets end short of the platforms, which stay open to the sky.
     let whole = form.covers();
+    let leaning = form.roof == Roof::Lean;
+    let tall = whole && st.layout.as_deref() == Some("island");
     let roofs = clear([a + 8., z - 8.], &covered);
     let under = below_concourse(st);
     let bridge = hall.is_none() && !under;
@@ -714,7 +835,9 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         } else {
             -c.dir
         };
-        let look = look(route, id, dir);
+        let look = look(route, id, dir, form.beam);
+        // The side of the wall, or away from the tracks.
+        let outer = js::or(fence, side);
         let single = matches!(form.roof, Roof::Wing | Roof::Gull);
         let double = form.rows == 2;
         let r = if single {
@@ -739,7 +862,11 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         if fence != 0. {
             edge(b, st, if fence < 0. { left } else { right }, fence, a, z, f, &look, form);
         }
-        if !whole {
+        if leaning {
+            for &span in &roofs {
+                lean(b, span, x, w, outer, &look);
+            }
+        } else if !whole {
             for &span in &roofs {
                 canopy(b, span, x, form, section, &look, &holes);
             }
@@ -769,9 +896,23 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
             for i in js::upto(0., n, 1.) {
                 let d = p + (i + 0.5) * pitch;
                 let stair = busy(d, 0.3);
+                if tall {
+                    let u = js::abs(x - gap_at(c, st.d) / 2.);
+                    let j = (1..RIB.len()).find(|&j| RIB[j][0] >= u).expect("a post under the barrel");
+                    let ([p, y], [q, h]) = (RIB[j - 1], RIB[j]);
+                    let top = y + (h - y) * ((u - p) / (q - p)) - 0.2;
+                    for o in if stair { &[-1.52, 1.52][..] } else { &[0.] } {
+                        post(b, d, x + o, f, top, &look, labels, flat);
+                    }
+                    continue;
+                }
                 if whole {
                     let u = x + if x < gap_at(c, st.d) / 2. { -1. } else { 1. } * if stair { w / 2. - 0.7 } else { 0. };
                     post(b, d, u, f, shed::EAVE + 0.5, &look, labels, flat);
+                    continue;
+                }
+                if leaning {
+                    post(b, d, x + outer * (w / 2. - 0.93), f, LEAN_WALL - 0.2, &look, labels, flat);
                     continue;
                 }
                 if form.splay && !stair {
@@ -810,7 +951,9 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
             if busy(d, 2.2) {
                 continue;
             }
-            let soffit = if whole {
+            let soffit = if tall {
+                Some(RIB[2][1] - 0.6)
+            } else if whole {
                 Some(shed::EAVE + 0.9)
             } else if roofs.iter().any(|[p, q]| d > p + 1. && d < q - 1.) {
                 Some(VALLEY + 0.5)
@@ -819,7 +962,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
             };
             let kind = i % 4.;
             if kind == 1. || kind == 3. {
-                timber_seat(b, d, x, f, look.bench.unwrap_or(0x8a5a35));
+                timber_seat(b, d, if leaning { x + outer * (w / 2. - 0.52) } else { x }, f, look.bench.unwrap_or(0x8a5a35));
             }
             let Some(soffit) = soffit else { continue };
             let y = f + 2.72;
@@ -843,7 +986,7 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
             }
         }
     }
-    if let Some(hall) = hall {
+    for hall in [hall, form.second.as_ref()].into_iter().flatten() {
         hall_over(b, st, hall, aprons, f);
     }
     let lo = js::min_of(aprons.iter().map(|p| p.left));
@@ -852,10 +995,13 @@ pub fn gyeongin_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         let out = js::min(0., siding_at(c, st.d));
         let left = js::min(lo, out - 2.36);
         let right = js::max(hi, gap_at(c, st.d) - out + 2.36);
-        b.sweep(Mat::CEMENT, a, z, &[P(left, -1.36), P(left, -0.42), P(right, -0.42), P(right, -1.36)], 0x767771, 2.2, 3.2);
-        if whole {
+        let wide = if tall { 0.5 } else { 0. };
+        b.sweep(Mat::CEMENT, a, z, &[P(left - wide, -1.36), P(left - wide, -0.42), P(right + wide, -0.42), P(right + wide, -1.36)], 0x767771, 2.2, 3.2);
+        if tall {
+            barrel(b, a, z, (left + right) / 2., (right - left) / 2. + wide - 0.17, &look(route, id, 0., None));
+        } else if whole {
             // The frames take the survey of the station, without either side's.
-            let plain = Look { beam: common.beam, ceiling: common.ceiling, ..look(route, id, 0.) };
+            let plain = Look { beam: common.beam, ceiling: common.ceiling, ..look(route, id, 0., None) };
             hangar(b, a, z, left + 0.02, right - 0.02, form, &plain);
         }
         if bridge {

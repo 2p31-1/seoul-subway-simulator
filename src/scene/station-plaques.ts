@@ -241,7 +241,8 @@ wallWings[817]={hue:rose,panels:slab(0xb9b2a8)}
 const wingTone:Record<string,string>={K5:'#4e4585',K6:'#b06f2c',K7:'#5d6c36',K8:'#b8426b'}
 const loopWings=['611','613','614','615','618']
 function wing(route:string,st:Platform):Panel{
-  const {stop}=st,tone=wingTone[route.slice(0,2)],wall=wallWings[stop.code]
+  const {stop}=st,tone=wingTone[route.slice(0,2)]
+  const wall=wallWings[stop.code]
   const [line,strip,cn]=wall?[wall.hue,wall.strip??wall.hue]:wings[stop.code]??[tone,tone]
   const old=wall?!!wall.old:stop.code==='614'||stop.code==='618'
   const swept=wall?!!wall.swept:wings[stop.code]?stop.code==='614':st.layout==='island'||loopWings.includes(stop.code)
@@ -250,7 +251,8 @@ function wing(route:string,st:Platform):Panel{
   const bands:Panel['bands']=[[2.60,.338,parseInt(line.slice(1),16)]]
   if(stop.code==='618')bands.push([2.878,.102,0x167fbc],[2.81,.033,0x064dca])
   else if(strip!==line)bands.push([2.86,.138,parseInt(strip.slice(1),16)])
-  const panels:Panel['panels']=wall?wall.panels:!wings[stop.code]||stop.code==='523'||stop.code==='810'?undefined:
+  // Joints of square and upright tiles are already in the wall finish.
+  const panels:Panel['panels']=wall?wall.panels&&wall.panels[1]>4?undefined:wall.panels:!wings[stop.code]||stop.code==='523'||stop.code==='810'?undefined:
     stop.code==='526'?[.55,6,0xe4dfd8]:[.69,5,0xe6e5df]
   return {width:4.32,height:2.07,px:1536,py:736,bands,panels,enamel:true,paint(p,side,prev,next){
     if(strip!==line){
@@ -439,36 +441,6 @@ function dobongsan(p:Ctx,side:number,prev?:Stop,next?:Stop){
   text(p,stop.en,480-o*70,744,36,240,white,500)
 }
 
-// Flat pill boards with the name on the line colour and white ends.
-// Gasan Digital Complex and Sanseong, linked in
-// docs/seoul-elevated-platforms.md. Sizes are read against the wall tiles.
-function pillBoard(stop:Stop,width:number,px:number,hue:string,from:number,to:number,central:boolean):Panel{
-  return {width,height:width*192/px,px,py:192,paint(p,side,prev,next){
-    pill(p,0,0,px,192,96,'#8f979b');pill(p,7,7,px-14,178,89,white)
-    // The arrow end is the wider one, on whichever side the train heads.
-    const l=side<0?from:px-to,r=side<0?to:px-from,w=r-l,cn=readings[stop.name]??''
-    p.fillStyle=hue;p.fillRect(l,7,w,178)
-    const disc=central?l+w*.48:l+94
-    pill(p,disc-62,34,124,124,62,white);text(p,stop.code,disc,97,58,104,hue)
-    if(central){
-      text(p,stop.name,(l+disc-62)/2,97,76,disc-l-92,white)
-      const x=(disc+62+r)/2,room=r-disc-92
-      text(p,stop.en,x,74,56,room,white);text(p,cn,x,137,36,room,white,500)
-    }else{
-      text(p,stop.name.split('').join('  '),l+w*.45,97,92,w*.34,white)
-      const x=l+w*.81
-      text(p,stop.en,x,75,48,w*.31,white,500);text(p,cn,x,130,34,w*.31,white,500)
-    }
-    for(const [near,o] of [[prev,-side],[next,side]] as const){
-      if(!near)continue
-      const lead=near===next,x=o<0?(l+(lead?170:40))/2:(px+r-(lead?170:40))/2,c=lead?ink:hue
-      text(p,near.name,x,66,58,220,c);text(p,near.en,x,115,32,220,c,500)
-      text(p,readings[near.name]??'',x,149,24,200,c,500)
-    }
-    if(next)arrow(p,side<0?84:px-84,96,side,100,ink)
-  }}
-}
-
 // 217 잠실새내 and 220 선릉 hang plain green frames on the panel walls, the
 // second one upright. No strip runs behind them.
 function greenFrame(stop:Stop,tall:boolean):Panel{
@@ -497,6 +469,36 @@ function greenFrame(stop:Stop,tall:boolean):Panel{
         text(p,station.en,at,y+(tall?126:116),tall?30:25,tall?250:320,shade,500)
       }
     }}
+}
+
+// Flat pill boards with the name on the line colour and white ends.
+// Gasan Digital Complex and Sanseong, linked in
+// docs/seoul-elevated-platforms.md. Sizes are read against the wall tiles.
+function pillBoard(stop:Stop,width:number,px:number,hue:string,from:number,to:number,central:boolean):Panel{
+  return {width,height:width*192/px,px,py:192,paint(p,side,prev,next){
+    pill(p,0,0,px,192,96,'#8f979b');pill(p,7,7,px-14,178,89,white)
+    // The arrow end is the wider one, on whichever side the train heads.
+    const l=side<0?from:px-to,r=side<0?to:px-from,w=r-l,cn=readings[stop.name]??''
+    p.fillStyle=hue;p.fillRect(l,7,w,178)
+    const disc=central?l+w*.48:l+94
+    pill(p,disc-62,34,124,124,62,white);text(p,stop.code,disc,97,58,104,hue)
+    if(central){
+      text(p,stop.name,(l+disc-62)/2,97,76,disc-l-92,white)
+      const x=(disc+62+r)/2,room=r-disc-92
+      text(p,stop.en,x,74,56,room,white);text(p,cn,x,137,36,room,white,500)
+    }else{
+      text(p,stop.name.split('').join('  '),l+w*.45,97,92,w*.34,white)
+      const x=l+w*.81
+      text(p,stop.en,x,75,48,w*.31,white,500);text(p,cn,x,130,34,w*.31,white,500)
+    }
+    for(const [near,o] of [[prev,-side],[next,side]] as const){
+      if(!near)continue
+      const lead=near===next,x=o<0?(l+(lead?170:40))/2:(px+r-(lead?170:40))/2,c=lead?ink:hue
+      text(p,near.name,x,66,58,220,c);text(p,near.en,x,115,32,220,c,500)
+      text(p,readings[near.name]??'',x,149,24,200,c,500)
+    }
+    if(next)arrow(p,side<0?84:px-84,96,side,100,ink)
+  }}
 }
 
 // First-phase stations of Lines 1 to 4 share a round-ended plaque on a band

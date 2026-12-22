@@ -165,9 +165,9 @@ pub fn boardable(key: &str, name: &str) -> bool {
     key != "K9X" || EXPRESS.contains(&name)
 }
 #[rustfmt::skip]
-const ISLANDS: [&str; 27] = [
+const ISLANDS: [&str; 28] = [
     "서울역", "종각", "종로3가", "종로5가", "청량리", "용산", "구로", "병점", "수원", "인천", "천안", "신창", "강남", "신도림",
-    "성수", "대화", "구파발", "고속터미널", "동작", "사당", "김포공항", "여의도", "신논현", "올림픽공원", "응암", "신내", "모란",
+    "성수", "대화", "구파발", "고속터미널", "동작", "사당", "김포공항", "여의도", "신논현", "올림픽공원", "연천", "응암", "신내", "모란",
 ];
 
 /// The platform state anchors the tunnel tags near each end of the leg.

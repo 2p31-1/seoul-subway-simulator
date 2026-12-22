@@ -3,7 +3,7 @@ use super::geometry::{Batch, HALF, P, random};
 use super::korean_signs::station_font;
 use super::stations::line2_finish::Tile;
 use crate::canvas::{Align, Baseline, Font, Pen, canvas_map, css};
-use crate::geom::v2;
+use crate::geom::{color, v2};
 use crate::js;
 use crate::material::{Mat, Material, Surfaces, mat};
 use crate::texture::Texture;
@@ -39,6 +39,9 @@ impl Wall {
     }
 }
 pub const PAVING: Mat = mat("paving");
+/// The same stone on open platforms, walked on in the rain.
+pub const OPEN_PAVING: Mat = mat("paving-open");
+pub const ROOF_DECK: Mat = mat("roof-deck");
 pub const PAVING_PITCH: f64 = 1.6;
 pub const CEILING: Mat = mat("ceiling-panel");
 pub const CEILING_PITCH: f64 = 1.2;
@@ -79,6 +82,10 @@ struct Observation<'a> {
     doors: Option<Doors>,
     floor: Option<Tile>,
     inlay: Option<&'a str>,
+    seats: Option<Vec<&'a str>>,
+    #[serde(rename = "seatsBack")]
+    seats_back: Option<Vec<&'a str>>,
+    ledge: Option<&'a str>,
 }
 #[derive(Clone, Copy, Default)]
 struct Known {
@@ -90,6 +97,9 @@ struct Known {
     doors: Option<Doors>,
     floor: Option<Tile>,
     inlay: Option<u32>,
+    seats: Option<&'static [u32]>,
+    seats_back: Option<&'static [u32]>,
+    ledge: Option<u32>,
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Finish {
@@ -108,6 +118,11 @@ pub struct Finish {
     pub floor: Option<Tile>,
     /// Bands across the platform at every column.
     pub inlay: Option<u32>,
+    /// Colours of moulded single seats on the wall ledge, in order.
+    pub seats: Option<&'static [u32]>,
+    /// The platform of trains towards the first stop, where it differs.
+    pub seats_back: Option<&'static [u32]>,
+    pub ledge: Option<u32>,
 }
 
 // Several rows may describe one station. Later ones add to it.
@@ -115,7 +130,11 @@ static KNOWN: LazyLock<HashMap<(&str, &str), Known>> = LazyLock::new(|| {
     let rows: Vec<Observation<'static>> =
         serde_json::from_str(include_str!("../../../../../src/seoul/platform-finish.json")).unwrap();
     let mut known = HashMap::<_, Known>::new();
+    let hex = |c: &str| u32::from_str_radix(&c[1..], 16).unwrap();
+    // The table lives as long as the program, and so do its lists.
+    let list = |colors: Vec<&str>| -> &'static [u32] { colors.into_iter().map(hex).collect::<Vec<_>>().leak() };
     for row in rows {
+        let (seats, back) = (row.seats.map(list), row.seats_back.map(list));
         for id in row.ids {
             let k = known.entry((trunk(row.route), id)).or_default();
             k.wall = row.wall.or(k.wall);
@@ -125,7 +144,10 @@ static KNOWN: LazyLock<HashMap<(&str, &str), Known>> = LazyLock::new(|| {
             k.guide = row.guide.or(k.guide);
             k.doors = row.doors.or(k.doors);
             k.floor = row.floor.or(k.floor);
-            k.inlay = row.inlay.map(|c| u32::from_str_radix(&c[1..], 16).unwrap()).or(k.inlay);
+            k.inlay = row.inlay.map(hex).or(k.inlay);
+            k.seats = seats.or(k.seats);
+            k.seats_back = back.or(k.seats_back);
+            k.ledge = row.ledge.map(hex).or(k.ledge);
         }
     }
     known
@@ -150,6 +172,23 @@ pub fn second_phase(route: &str, id: &str) -> bool {
         || route == "K6" && within(1, 647)
         || route == "K7" && within(709, 750)
         || route == "K8" && within(810, 827)
+}
+/// Gyeongui–Jungang, Suin–Bundang and Gyeongchun surface platforms share
+/// folded roof decks, timber slab benches and red studs at the doors.
+pub fn railway_open(route: &str) -> bool {
+    matches!(route.as_bytes(), [b'K', b'c' | b'd' | b'f', ..])
+}
+/// Backless timber slab on two steel blocks, with a pair of low arm rests.
+pub fn slab_bench(b: &Batch, d: f64, x: f64, f: f64, wood: u32) {
+    b.box_(Mat::PAINT, d, x, f + 0.415, 0.46, 0.07, 1.8, wood);
+    for o in [-1., 1.] {
+        b.box_(Mat::STEEL, d + o * 0.58, x, f + 0.19, 0.34, 0.38, 0.1, 0xa3a7a8);
+        for q in [-0.13, 0.13] {
+            b.box_(Mat::STEEL, d + o * 0.3, x + q, f + 0.49, 0.024, 0.09, 0.024, 0xb9bdbe);
+        }
+        b.box_(Mat::STEEL, d + o * 0.3, x, f + 0.54, 0.284, 0.024, 0.03, 0xb9bdbe);
+    }
+    b.face(Mat::SHADOW, d, x, f + 0.03, 1.3, 3., 0., 0xffffff, -HALF);
 }
 /// None for the Tokyo lines, which keep their own finishes.
 pub fn platform_finish(route: &str, id: &str, side: f64) -> Option<Finish> {
@@ -186,6 +225,9 @@ pub fn platform_finish(route: &str, id: &str, side: f64) -> Option<Finish> {
         ceiling: if matches!(number, 3 | 4) { 1.8 } else { 1. },
         floor: known.floor,
         inlay: known.inlay,
+        seats: known.seats,
+        seats_back: known.seats_back,
+        ledge: known.ledge,
     })
 }
 
@@ -278,13 +320,27 @@ pub fn finish_materials(kit: &Surfaces) {
         let set = |name: &str, map: Texture, roughness: f64, metalness: f64| {
             kit.set(name, Material { map: Some(Arc::new(map)), roughness, metalness, ..Material::standard() });
         };
-        set("paving", canvas_map(512., 512., paving).repeating(), 0.33, 0.);
+        // Trapezoidal ribs of a steel roof deck, 0.2 m apart. V runs along the track.
+        let deck = canvas_map(64., 256., |c, w, _| {
+            let ribs = [(0., 26., "#f3f3f1"), (26., 9., "#a9aaa9"), (35., 20., "#cfd0ce"), (55., 9., "#dfe0de")];
+            for i in 0..4 {
+                for (y, height, color) in ribs {
+                    c.set_fill_style(css(color));
+                    c.fill_rect(0., i as f64 * 64. + y, w, height);
+                }
+            }
+        });
+        set("roof-deck", deck.repeating(), 0.6, 0.1);
+        let stone = Some(Arc::new(canvas_map(512., 512., paving).repeating()));
+        kit.set("paving", Material { map: stone.clone(), roughness: 0.33, ..Material::standard() });
+        // Open platforms are walked on in the rain. The same stone has lost its polish.
+        kit.set("paving-open", Material { map: stone, color: color(0xd2d2d0), roughness: 0.74, ..Material::standard() });
         let joined = |name: &str, map: Texture| set(name, map, 0.31, 0.02);
         joined("wall-square", tiles(4, 4, 2.6, "#55534e", false));
         joined("wall-brick", tiles(4, 2, 3., "#5c5a55", true));
         joined("wall-upright", tiles(2, 4, 2.6, "#55534e", false));
         joined("wall-panel", tiles(2, 1, 1.6, "#6c6b69", false));
-        joined("ceiling-panel", tiles(2, 1, 1.4, "#8c8a86", false));
+        set("ceiling-panel", tiles(2, 1, 1.4, "#8c8a86", false), 0.82, 0.02);
         // A unit cylinder carries U around and V up. 0.1 × 0.2 m tiles on a
         // post about 1.06 m across and 2.9 m high.
         let mut post = tiles(4, 4, 5., "#4d4b47", false);
@@ -315,6 +371,30 @@ pub fn finish_materials(kit: &Surfaces) {
     });
 }
 
+/// Moulded plastic seats fixed to a ledge along the wall. Photographs of
+/// Muakjae, Apgujeong, Sinsa, Yangjae and Ichon with the screen doors in place.
+/// The wall is on the `s` side of `x`.
+pub fn bucket_seats(b: &Batch, d: f64, x: f64, s: f64, f: f64, seats: &[u32], ledge: Option<u32>) {
+    let pitch = 0.56;
+    let count = seats.len() as f64;
+    let length = count * pitch;
+    let wall = x + s * 0.5;
+    b.box_(Mat::BASE, d, wall - s * 0.25, f + 0.17, 0.5, 0.34, length + 0.16, ledge.unwrap_or(0xcfccc2));
+    b.box_(Mat::RUBBER, d, wall - s * 0.25, f + 0.05, 0.51, 0.1, length + 0.17, 0x25282b);
+    // Front lip, hollow, back and rolled top of one shell. The back of the
+    // shell faces the wall and is left out.
+    let shell = [[0.55, 0.36], [0.57, 0.4], [0.53, 0.435], [0.34, 0.405], [0.22, 0.43], [0.14, 0.56], [0.09, 0.77], [0.05, 0.79]]
+        .map(|[u, h]| P(wall - s * u, f + h));
+    for (i, &color) in seats.iter().enumerate() {
+        let at = d + (i as f64 - (count - 1.) / 2.) * pitch;
+        b.sweep(Mat::PAINT, at - 0.225, at + 0.225, &shell, color, 1., 3.2);
+        for o in [-1., 1.] {
+            b.box_(Mat::PAINT, at + o * 0.225, wall - s * 0.31, f + 0.41, 0.42, 0.07, 0.02, color);
+        }
+    }
+    b.face(Mat::SHADOW, d, wall - s * 0.3, f + 0.03, 1.2, length + 0.7, 0., 0xffffff, -HALF);
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DoorFinish {
     pub head: u32,
@@ -343,7 +423,7 @@ pub fn door_finish(route: &str, id: &str) -> Option<DoorFinish> {
 /// Sources in docs/seoul-underground-platforms.md. Sizes are read off the
 /// doors.
 #[allow(clippy::too_many_arguments)]
-pub fn doorway_marks(b: &Batch, positions: &[f64], edge: f64, s: f64, f: f64, width: f64, y: f64, doors: Doors) {
+pub fn doorway_marks(b: &Batch, positions: &[f64], edge: f64, s: f64, f: f64, width: f64, y: f64, doors: Doors, screens: bool) {
     let pads = doors == Doors::Pads;
     let near = edge + s * if pads { 0.45 } else { 0.488 };
     let far = edge + s * if pads { 1.05 } else { 0.792 };
@@ -362,7 +442,7 @@ pub fn doorway_marks(b: &Batch, positions: &[f64], edge: f64, s: f64, f: f64, wi
             arrow(d + o * (half - 0.14), far, far - s * 0.21);
         }
         arrow(d, near, near + s * 0.21);
-        let Some(next) = positions.get(i + 1).filter(|_| !pads && i % 4 == 1) else { continue };
+        let Some(next) = positions.get(i + 1).filter(|_| !pads && screens && i % 4 == 1) else { continue };
         let at = (d + next) / 2.;
         let x = edge + s * 0.66;
         let top = js::min(f + 3.02, y - 0.4);
@@ -390,6 +470,9 @@ mod tests {
     #[test]
     fn same_as_web() {
         let number = |v: u32| Value::from(v as f64);
+        let colors = |list: Option<&[u32]>| {
+            list.map_or(Value::Null, |l| Value::List(l.iter().map(|c| format!("#{c:06x}").as_str().into()).collect()))
+        };
         let finish = |p: Option<Finish>| {
             p.map_or(Value::Null, |p| {
                 Value::List(vec![
@@ -404,6 +487,9 @@ mod tests {
                     p.ceiling.into(),
                     p.floor.map_or(Value::Null, |f| format!("{f:?}").to_lowercase().as_str().into()),
                     p.inlay.map_or(Value::Null, |c| format!("#{c:06x}").as_str().into()),
+                    colors(p.seats),
+                    colors(p.seats_back),
+                    p.ledge.map_or(Value::Null, |c| format!("#{c:06x}").as_str().into()),
                     p.doors.map_or(Value::Null, |d| format!("{d:?}").to_lowercase().as_str().into()),
                 ])
             })

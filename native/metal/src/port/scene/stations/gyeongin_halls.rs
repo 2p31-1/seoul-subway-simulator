@@ -36,6 +36,14 @@ pub enum Roof {
     Gull,
     Shed,
     Vault,
+    /// Rises from posts beside the outer wall towards the track.
+    Lean,
+}
+#[derive(Clone, Copy, PartialEq)]
+pub enum Wall {
+    Brick,
+    /// From a low parapet to the eaves.
+    Glazed,
 }
 pub struct Form {
     pub roof: Roof,
@@ -44,9 +52,13 @@ pub struct Form {
     pub patch: Option<u32>,
     /// Four splayed tubes on a plinth replace each post.
     pub splay: bool,
-    pub brick: bool,
+    pub wall: Option<Wall>,
+    /// Steelwork where platform-details.json has no reading.
+    pub beam: Option<u32>,
     pub skylight: Option<u32>,
     pub hall: Option<Hall>,
+    /// Another building over the tracks, without stairs to the platforms.
+    pub second: Option<Hall>,
 }
 impl Form {
     pub fn covers(&self) -> bool {
@@ -54,7 +66,7 @@ impl Form {
     }
 }
 const fn form(roof: Roof, rows: u8) -> Form {
-    Form { roof, rows, patch: None, splay: false, brick: false, skylight: None, hall: None }
+    Form { roof, rows, patch: None, splay: false, wall: None, beam: None, skylight: None, hall: None, second: None }
 }
 const fn hall([from, to, left, right]: [f64; 4], top: f64, [wall, stripe, roof, glass, tile]: [u32; 5]) -> Hall {
     Hall { from, to, left, right, top, wall, stripe, roof, glass, round: false, tile, belt: None, ceiling: None, vault: 0. }
@@ -64,16 +76,30 @@ const fn hall([from, to, left, right]: [f64; 4], top: f64, [wall, stripe, roof, 
 // are estimates. Bupyeong, Dongam and Dongincheon have halls below the tracks.
 // The footprints of Gunpo and Uiwang stop over the outer platform and are
 // extended across it.
-static FORMS: [(&str, Form); 68] = [
+static FORMS: [(&str, Form); 82] = [
+    ("100", Form { wall: Some(Wall::Glazed), ..form(Roof::Lean, 1) }),
+    ("100-1", Form { wall: Some(Wall::Glazed), ..form(Roof::Lean, 1) }),
+    ("100-2", Form { hall: Some(hall([-28., 0., -16.2, 55.9], 13.4, [0xe3e1da, 0x8b8f90, 0xc9ccca, 0x5f8493, 0xdfe0dc])), ..form(Roof::Wing, 1) }),
+    ("100-3", Form { skylight: Some(0xe2e6e4), hall: Some(hall([-49., -19., -32.2, 61.9], 14.6, [0xdfe0dd, 0x55595d, 0x6e7274, 0x51626d, 0xe4e4df])), ..form(Roof::Fold, 2) }),
     ("101", Form { hall: Some(hall([-44.6, 0.1, -57.2, 59.1], 16.4, [0xd9dcdb, 0x9fb0b4, 0xc9cdcc, 0x6f9aa0, 0xdcdbd5])), ..form(Roof::Gull, 1) }),
+    ("103", form(Roof::Vault, 1)),
+    ("104", form(Roof::Vault, 1)),
     ("105", form(Roof::Gull, 1)),
     ("106", form(Roof::Vault, 1)),
+    ("107", form(Roof::Vault, 1)),
     ("108", form(Roof::Vault, 1)),
     ("109", form(Roof::Shed, 1)),
+    ("110", Form {
+        hall: Some(hall([-135.7, -66.5, -39.8, 63.4], 22., [0xbfc2c1, 0x9aa3a7, 0xb9bdbc, 0x55707c, 0xbdb3a3])),
+        second: Some(hall([21.9, 51.1, -26.7, 34.7], 52., [0xb2b6b8, 0xc4c8c9, 0xaeb2b3, 0x6b7f88, 0xbdb3a3])),
+        ..form(Roof::Wing, 1)
+    }),
     ("111", Form { hall: Some(hall([-107.1, -15.9, -17.4, 31.9], 14.8, [0xcfd4d5, 0x8a5a52, 0xbfc3c2, 0x4f7580, 0xd8d7d0])), ..form(Roof::Gull, 1) }),
     ("112", form(Roof::Shed, 1)),
+    ("113", form(Roof::Gull, 1)),
     ("114", form(Roof::Shed, 1)),
     ("115", form(Roof::Shed, 1)),
+    ("116", Form { hall: Some(Hall { round: true, ..hall([6., 98., -30., 42.], 42., [0xd9d8d3, 0x9a9c9b, 0xb5b6b3, 0x4f6873, 0xe4e2dc]) }), ..form(Roof::Wing, 1) }),
     ("117", Form { hall: Some(hall([91., 145.1, -11.5, 11.5], 12.4, [0xd5cbb8, 0x9c7a62, 0x9fae9b, 0x4b625f, 0xd9d5c8])), ..form(Roof::Gull, 1) }),
     ("118", Form { hall: Some(hall([91.5, 143.2, -17.5, 11.5], 12.6, [0xd3d2ca, 0x5f8f7b, 0xaab4ae, 0x4b636a, 0xd9d7cd])), ..form(Roof::Wing, 1) }),
     ("119", form(Roof::Wing, 1)),
@@ -113,7 +139,7 @@ static FORMS: [(&str, Form); 68] = [
     ("P151", Form { hall: Some(hall([-56., 32.8, -20.5, 30.9], 14.6, [0x8c8e8d, 0x5a5f63, 0xc3c6c6, 0x5b7a84, 0xd9d9d6])), ..form(Roof::Gull, 1) }),
     ("P152", Form { hall: Some(hall([-96.5, -61.9, -60.5, 24.], 14.8, [0xb9b2a4, 0xc65a35, 0xaeaca4, 0x46575c, 0xd6d2c7])), ..form(Roof::Wing, 1) }),
     ("P153", Form { hall: Some(hall([12.2, 35.2, -22., 21.1], 11.4, [0xe0d6bb, 0xb8ad93, 0x3da287, 0x4b5a56, 0xd9d4c5])), ..form(Roof::Gull, 1) }),
-    ("P154", Form { brick: true, hall: Some(hall([-128.1, -53.4, -21.1, 34.9], 10.9, [0xd9d0ac, 0x86c3b0, 0x8fb8a4, 0x49645f, 0xd9d6c8])), ..form(Roof::Wing, 1) }),
+    ("P154", Form { wall: Some(Wall::Brick), hall: Some(hall([-128.1, -53.4, -21.1, 34.9], 10.9, [0xd9d0ac, 0x86c3b0, 0x8fb8a4, 0x49645f, 0xd9d6c8])), ..form(Roof::Wing, 1) }),
     ("P155", Form { hall: Some(Hall { ceiling: Some(0xa9a7a0), ..hall([-161.2, -56.8, -53.3, 22.], 21., [0xc2bfb6, 0x8f9d9b, 0xb3b5b1, 0x4d848a, 0xd4d3cb]) }), ..form(Roof::Gull, 1) }),
     ("P156", form(Roof::Wing, 1)),
     ("P157", Form { hall: Some(hall([-2.8, 76.4, -43., 40.1], 15.2, [0xe4e3dd, 0xd0693c, 0xbebdb6, 0x4c6e80, 0xdedcd4])), ..form(Roof::Gull, 1) }),
@@ -128,9 +154,13 @@ static FORMS: [(&str, Form); 68] = [
     ("P166", Form { hall: Some(Hall { vault: 3., ..hall([-18.5, 59.3, -49.3, 45.5], 12.8, [0xc3c4be, 0xd3a59c, 0x2f8a63, 0x3f8f73, 0xd8d9d3]) }), ..form(Roof::Gull, 1) }),
     ("P167", Form { hall: Some(hall([4.5, 69.9, -24.5, 45.9], 15., [0xd8d8d2, 0xc88f8a, 0xb2b4b0, 0x3f6d66, 0xd8d8d0])), ..form(Roof::Gull, 1) }),
     ("P168", Form { hall: Some(Hall { vault: 4.2, ..hall([105., 140.3, -12., 41.], 12.6, [0xe0b5ab, 0xc88f8a, 0xcaa59d, 0x4f7a78, 0xdad5cc]) }), ..form(Roof::Gull, 1) }),
+    ("P169", Form { beam: Some(0x35806b), ..form(Roof::Wing, 1) }),
     ("P170", Form { hall: Some(hall([0.1, 47.4, -18.4, 27.9], 15., [0xd6dadb, 0x9aa6ab, 0xc9cdcd, 0x5d8d96, 0xdddcd6])), ..form(Roof::Wing, 1) }),
     ("P171", form(Roof::Wing, 1)),
+    ("P172", Form { wall: Some(Wall::Glazed), ..form(Roof::Shed, 1) }),
+    ("P173", form(Roof::Shed, 1)),
     ("P174", Form { hall: Some(Hall { vault: 3.4, ..hall([-45.1, 13., -20.8, 28.3], 12.8, [0xe3e6e6, 0x9ab0ba, 0xd9dede, 0x8fa9b2, 0xe0e0db]) }), ..form(Roof::Gull, 1) }),
+    ("P176", Form { wall: Some(Wall::Glazed), ..form(Roof::Vault, 1) }),
     ("P177", form(Roof::Wing, 1)),
     ("P157-1", form(Roof::Wing, 1)),
 ];
@@ -142,6 +172,10 @@ pub fn form_of(id: &str) -> Option<&'static Form> {
 /// frame as the limits. Walls and columns stay outside it.
 fn yard(id: &str) -> Option<[f64; 2]> {
     Some(match id {
+        "100-2" => [-6., 27.8],
+        "100-3" => [-5.7, 41.8],
+        "116" => [-33., 9.7],
+        "110" => [0., 49.],
         "101" => [-29.7, 37.7],
         "111" => [0., 12.4],
         "122" => [0., 6.2],
@@ -217,7 +251,7 @@ pub fn soffit_at(c: &Course, d: f64) -> Option<f64> {
                 rows.push(Cover { a: js::min(p, q), z: js::max(p, q), soffit });
             };
             let form = gyeongin_form(c, st);
-            if let Some(hall) = form.and_then(|form| form.hall.as_ref()) {
+            for hall in form.iter().flat_map(|form| [&form.hall, &form.second]).flatten() {
                 add(hall.from, hall.to, SLAB);
             }
             if form.is_some_and(Form::covers) {
@@ -237,7 +271,7 @@ pub fn middle(c: &Course, d: f64) -> f64 {
 
 // Centres of the matching OSM rows, including the clipped annexes.
 #[rustfmt::skip]
-const REPLACED: [(f64, f64); 48] = [
+const REPLACED: [(f64, f64); 52] = [
     (-10545., 7924.), (-11796., 7951.), (-13609., 8163.), (-14709., 8970.), (-16123., 9238.), (-17260., 9093.),
     (-18920., 8798.), (-19911., 8700.), (-20978., 8604.), (-22500., 8480.), (-23917., 9162.), (-25160., 11238.),
     (-26305., 11204.), (-27375., 11086.), (-28388., 11005.), (-29669., 10786.),
@@ -245,7 +279,8 @@ const REPLACED: [(f64, f64); 48] = [
     (-3767., 20060.), (-2611., 23560.), (-2624., 24701.), (-2622., 27181.), (-599., 29491.), (986., 31209.),
     (1914., 33167.), (4885., 39880.), (7519., 44027.), (7848., 46660.), (7459., 50614.), (6747., 54464.),
     (6627., 56486.), (8147., 60733.), (13160., 72139.), (14671., 77178.), (15117., 81354.), (13951., 84872.), (6631., 87500.),
-    (6787., -40152.), (6127., -17587.), (6527., -8613.), (7148., -7318.), (7912., -4038.), (7518., -3256.), (7081., -2648.),
+    (6010., -19161.), (6033., -19026.), (6787., -40152.), (6127., -17587.), (6527., -8613.), (7148., -7318.), (7912., -4038.), (7518., -3256.), (7081., -2648.), (8280., -50897.),
+    (8459., -59357.),
 ];
 pub fn gyeongin_hall_row(x: f64, z: f64) -> bool {
     REPLACED.contains(&(x, z))

@@ -145,6 +145,16 @@ pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
                     band: Some(0xd0683a),
                     end: Some(0xd4d1c5),
                     pier: Some((0.38, 0x6f7f76)),
+                    wall: Some(Wall {
+                        panel: 0xd8d7d0,
+                        frame: 0x8f9694,
+                        sill: 2.3,
+                        head: 3.5,
+                        every: 1.,
+                        low: Some(0xdcdad2),
+                        masonry: Some(Finish::Square),
+                        studs: 0.,
+                    }),
                     ..PLAIN
                 }
             }
@@ -175,8 +185,8 @@ pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
                         sill: 2.06,
                         head: 3.42,
                         every: 1.,
-                        low: Some(0xd3bfae),
-                        masonry: Some(Finish::Brick),
+                        low: Some(0xcfab96),
+                        masonry: Some(Finish::Upright),
                         studs: 0.,
                     }),
                     ..PLAIN

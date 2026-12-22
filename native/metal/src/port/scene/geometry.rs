@@ -31,6 +31,7 @@ pub struct Units {
     pub unit_box: Arc<Geometry>,
     pub tube: Arc<Geometry>,
     pub pillar: Arc<Geometry>,
+    pub hoop: Arc<Geometry>,
     pub plane: Arc<Geometry>,
     pub wrap: Arc<Geometry>,
 }
@@ -40,6 +41,8 @@ pub static UNITS: LazyLock<Units> = LazyLock::new(|| {
         unit_box: share(BoxGeometry(&[])),
         tube: share(CylinderGeometry(&[0.5, 0.5, 1., 10., 1.])),
         pillar: share(CylinderGeometry(&[0.5, 0.5, 1., 28., 1.])),
+        // Bands and joints on a pillar. The caps would only touch the shaft.
+        hoop: share(CylinderGeometry(&[0.5, 0.5, 1., 28., 1., 1.])),
         plane: share(PlaneGeometry(&[])),
         wrap: share(CylinderGeometry(&[0.5, 0.5, 1., 14., 1., 1., -WRAP_ANGLE / 2., WRAP_ANGLE])),
     }
@@ -226,6 +229,9 @@ impl Batch {
     }
     pub fn pole<'a>(&self, key: Mat, d: f64, x: f64, y: f64, r: f64, h: f64, c: impl Into<Shade<'a>>) {
         self.place(if r > 0.16 { &UNITS.pillar } else { &UNITS.tube }, key, d, x, y, r * 2., h, r * 2., c);
+    }
+    pub fn hoop<'a>(&self, key: Mat, d: f64, x: f64, y: f64, r: f64, h: f64, c: impl Into<Shade<'a>>) {
+        self.place(&UNITS.hoop, key, d, x, y, r * 2., h, r * 2., c);
     }
     pub fn face<'a>(
         &self, key: Mat, d: f64, x: f64, y: f64, w: f64, h: f64, yaw: f64, c: impl Into<Shade<'a>>, rx: f64,
