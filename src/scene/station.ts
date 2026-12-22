@@ -1,3 +1,4 @@
+import {loopRail,railedLoop} from './stations/loop-rail.ts'
 import {forestBay,platformDetails,type PlatformDetails} from './platform-details.ts'
 import {stationSurvey,type Survey} from './station-survey.ts'
 import {bucketSeats,doorwayMarks,finishPitch,floorFinish,platformFinish,railwayOpen,slabBench,type Finish} from './platform-finish.ts'
@@ -613,7 +614,9 @@ export class Station {
       const extra=sidingAt(this.c,st.d)
       // The loops at Songdo have a plain railing, see suin.ts.
       if(this.c.line.code!=='Kd'||st.stop.code!=='K267'){
-        pattern(extra+edge,1,false);pattern(gap-extra-edge,-1,false)
+        for(const [x,s,near] of [[extra+edge,1,true],[gap-extra-edge,-1,false]] as const)
+          if(railedLoop(this.c.line.code,st,this.c.dir,near))loopRail(b,this.a,this.z,x,s,f)
+          else pattern(x,s,false)
       }
     }
     pattern(edge*side,side,true)
