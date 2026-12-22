@@ -44,7 +44,7 @@ import {drawJoins,joinOpenings} from './yard-joins.ts'
 import {daebangUnderpass} from './daebang.ts'
 import {noryangjinMarket} from './noryangjin-market.ts'
 import {yardSupplies} from './yard-supplies.ts'
-import {wideSpread,wideYards} from './wide-yards.ts'
+import {nearRoad,wideSpread,wideYards} from './wide-yards.ts'
 import {terminalMarkers} from './terminal-markers.ts'
 import {tunnelCover} from './tunnel-cover.ts'
 
@@ -107,7 +107,7 @@ export function sidingAt(c:Course,d:number){
     const length=platformReach(c,s,d-s.d)
     return -base-8.08*(1-smoothstep(length,length+85,Math.abs(d-s.d)))
   }
-  if(s.siding==='through')return base
+  if(s.siding==='through')return base*(nearRoad(c,s)/4.15)
   return -base
 }
 export function gapAt(c:Course,d:number){

@@ -270,6 +270,11 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     // Cheonan: Line 1 has platforms 5 and 8, the outer faces of two islands
     // 32 m apart. The Janghang line uses the inner faces.
     if(line.code==='K1S'&&name==='천안')siding='outer'
+    // Osan, Seojeongni, Pyeongtaek and Seonghwan: the booked roads are the
+    // inner faces of the high islands, with low ones for the Gyeongbu line
+    // in between. Hwaseo has two Gyeongbu roads around a disused platform.
+    if(line.code==='K1S'&&['P160','P163','P165','P166'].includes(labels[j].code)||
+      line.code.startsWith('K1')&&labels[j].code==='P154')siding='through'
     // Two islands north of Changdong. The booked OSM ways are 4 to 7 m apart,
     // so trains use the middle pair, platforms 2 and 3. The outer faces belong
     // to loops. Uijeongbu differs: its main roads are platform 1, the outer
@@ -447,7 +452,7 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     return {i,d,siding,parallel,platformLength,src:i,side:(sindorim?(dir<0&&!innerPair?-1:1):ydp?(line.code==='K1G'?dir:-1):jangam?dir:island||gyeonginFast&&dir===-1?1:-1) as Dir,
       layout:jangam?'stacked' as const:island?'island' as const:'side' as const,
       ground,railZ:rail,platformDepth:ground-altitude,platform:String(sindorim?(innerPair?3:1)+(dir===1?1:0):platform),
-      width:oksu?7.1:line.code==='K3'&&name==='옥수'?4.1:seobinggo?6.5:eungbong?5.1:river!==undefined&&name==='한남'?4.1:jangam?3.2:jungnang?4.4:yongsan?8.7:line.code==='K1S'&&labels[j].code==='P172'?11.4:island||siding==='inner'&&line.code.startsWith('K1')&&!gyeongin?9:5.8,...face}
+      width:oksu?7.1:line.code==='K3'&&name==='옥수'?4.1:seobinggo?6.5:eungbong?5.1:river!==undefined&&name==='한남'?4.1:jangam?3.2:jungnang?4.4:yongsan?8.7:line.code==='K1S'&&['P169','P172'].includes(labels[j].code)?11.4:line.code==='K1S'&&['P160','P163','P165','P166'].includes(labels[j].code)?8:island||siding==='inner'&&line.code.startsWith('K1')&&!gyeongin?9:5.8,...face}
   })
   if(line.code==='K2'||line.code==='K2S')seongsuProfile(profile,stops,labels,dir,line.code==='K2S')
   if(line.code==='Kc')yongsanProfile(profile,labels,distances,path)

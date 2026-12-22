@@ -167,7 +167,7 @@
 ## 1호선 서울역~청량리
 
 - **선로 사이 기둥**: 제기동·신설동·종로5가·종로3가·종각은 두 선로 사이에 콘크리트 기둥이 줄지어 서고 도리가 천장을 받친다([제기동](https://commons.wikimedia.org/wiki/File:Jegista02.jpg), [신설동](https://commons.wikimedia.org/wiki/File:Sinseol02.jpg), [종로5가](https://commons.wikimedia.org/wiki/File:Subjr5ga01.jpg), [종로3가](https://commons.wikimedia.org/wiki/File:Seoul-Metro-1-Jongno-3-ga-station-platform.jpg), [종각](https://commons.wikimedia.org/wiki/File:Jongak05.jpg)). 간격은 사진의 기둥 폭 비율로 추정해 제기동·신설동은 3.2 m, 나머지는 4.5 m로 두었다. 약 18 m마다 [둥근 역명판](https://commons.wikimedia.org/wiki/File:Subjr5ga02.jpg)을 단다.
-- **안전문**: 머리는 흰색이다. 틀은 종로3가·시청·서울역이 은색, 나머지가 짙은 회색이다.
+- **안전문**: 머리는 흰색이다. 틀은 종로3가·시청·서울역이 은색, 나머지가 짙은 회색이다. 종로3가는 머리 위에서 천장까지 자주색 판으로 막았고([2024](https://commons.wikimedia.org/wiki/File:20240719_1%ED%98%B8%EC%84%A0_%EC%A2%85%EB%A1%9C3%EA%B0%80%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg)), 동묘앞은 문 양옆에 연보라 띠가 있다([승강장](https://commons.wikimedia.org/wiki/File:Q487794_Dongmyo_A02.JPG)).
 - **벽띠**: 환승 노선의 색을 함께 두른다. [신설동](https://commons.wikimedia.org/wiki/File:Sinseol04.jpg)은 초록과 남색, [동묘앞](https://commons.wikimedia.org/wiki/File:Q487794_Dongmyo_A01.JPG)은 주황과 남색, [종로3가](https://commons.wikimedia.org/wiki/File:Jr3gs03.jpg)는 보라와 주황이다. 종로3가는 2024년 7월 사진의 주황 위, 보라 아래 순서로 양쪽을 그린다.
 - **기둥과 벽**: [시청](https://commons.wikimedia.org/wiki/File:132_City_Hall_Station_Platform_20240702_105520.jpg)과 [서울역](https://commons.wikimedia.org/wiki/File:Seoul_Station_%28Seoul_metro%29_002.jpg)은 흰 타일 원기둥, 동묘앞은 흰 판 원기둥이다.
 

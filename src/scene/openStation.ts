@@ -94,7 +94,9 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
   const face=other?-b.course.dir:b.course.dir
   const mat=uline&&(id==='U119'||(face===1?
     ['U110','U113','U118','U120','U122','U124']:['U112','U114','U117','U121','U123']).includes(id))
-  const jamb=orange?0xeb923a:uline||gwanggyo?0xe6e6e2:metal
+  // Dongmyo (#27896) has lilac strips beside its doors.
+  const lilac=!!maker&&b.course.line.code.startsWith('K1')&&id==='127'
+  const jamb=lilac?0x7560ab:orange?0xeb923a:uline||gwanggyo?0xe6e6e2:metal
   const whiteHead=orange||uline||gwanggyo||jayang||dangsan||b.course.line.code==='Kg'&&['D09','D10'].includes(st.stop.code)
   const xx=x-s*.12
   b.sweep('base',a,z,[[xx,top,.57],[xx,top+.65],[x+s*.12,top+.65],[x+s*.12,top],[xx,top,.57]],whiteHead?0xf3f4f3:maker?.head??metal)
@@ -419,7 +421,18 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
           const skin=hub?0x626568:0x858c8c
           b.sweep('base',start,end,cover,skin)
           // Light from the tubes and the pale floor (#19178).
-          if(hub&&b.course.line.code.startsWith('K1'))b.sweep('base',start,end,soffit,survey.ceiling??skin,1,3.2,undefined,()=>2.3)
+          if(hub&&b.course.line.code.startsWith('K1')){
+            b.sweep('base',start,end,soffit,survey.ceiling??skin,1,3.2,undefined,()=>2.3)
+            // Wide dark joints between the panels. Pitch read off #19178.
+            const lower=soffit.map((p):ProfilePoint=>[p[0],p[1]-.012,p[2]??1]),joint=0x5c5f64
+            const first=Math.ceil((start-st.d)/1.9),half=span/2
+            for(let i=first;st.d+i*1.9<end-.1;i++)if(st.d+i*1.9>start+.1)
+              b.sweep('base',st.d+i*1.9-.1,st.d+i*1.9+.1,lower,joint,1,3.2,undefined,()=>1.7)
+            for(const k of [-.75,-.45,-.15,.15,.45,.75]){
+              const y=roof-.012,u=center+k*half
+              b.sweep('base',start,end,[[u-.1,y],[u+.1,y]],joint,1,3.2,undefined,()=>1.7)
+            }
+          }
           else if(!exposed)b.sweep('base',start,end,soffit,survey.ceiling??skin)
           else{
             // Folded deck on purlins. Its ribs run down the slope.

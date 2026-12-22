@@ -407,7 +407,7 @@ export function tiledPost(b:Batch,d:number,x:number,f:number,top:number,hall:Hal
     // Painted sheet cladding at Anyang (#281), without tile joints.
     if(hall.post==='stone'){
       // Uijeongbu (#19352, #29249): rough stone, darker up to the waist.
-      b.box('cement',d,x,f+.68,.768,1.36,.768,0x8f8b84)
+      b.box('base',d,x,f+.68,.768,1.36,.768,0x9b958a)
       b.face('shadow',d,x,f+.034,2,2.2,0,0xffffff,-HALF)
       return
     }
