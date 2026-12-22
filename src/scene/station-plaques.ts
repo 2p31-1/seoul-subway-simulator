@@ -314,27 +314,55 @@ function wing(route:string,st:Platform):Panel{
   }}
 }
 
-// 20240810 8호선 별내역 역명판. The terminal backlit diagram has a
-// single neighbour and an empty, dotted approach from the other side.
-function byeollae(p:Ctx,side:number,prev?:Stop,next?:Stop){
-  const rose='#ad1858'
-  p.fillStyle=rose;p.fillRect(0,0,960,480)
-  p.fillStyle=white;p.fillRect(27,27,906,426)
-  pill(p,290,54,96,96,48,rose)
-  text(p,'804',338,103,40,81,white)
-  text(p,'별내',480,101,89,205)
-  text(p,'Byeollae',480,171,41,266)
-  text(p,'别内   ピョルネ',480,224,32,316,ink,500)
-  p.strokeStyle='#59555c';p.lineWidth=7;p.setLineDash([7,6]);p.beginPath()
-  p.moveTo(68,289);p.lineTo(893,289);p.stroke();p.setLineDash([])
-  pill(p,452,261,56,56,28,'#59555c');pill(p,459,268,42,42,21,white)
-  for(const o of [-1,1])pill(p,464+o*236,273,32,32,16,'#848188')
-  arrow(p,480+side*381,289,side,76,'#59555c')
-  const station=next??prev
-  if(!station)return
-  const x=480+(next?side:-side)*236
-  text(p,station.name,x,348,41,172);text(p,station.en,x,387,24,186)
-  text(p,readings[station.name],x,420,20,185)
+// Boards of the later extensions fill one 1.2 × 0.6 m wall panel. A white
+// face in a frame of the line colour carries the route diagram, with the
+// next stop under the arrow. Photographs are listed in
+// docs/seoul-elevated-platforms.md.
+function routeBoard(stop:Stop,hue:string,edge:number,width=1.2,height=.6):Panel{
+  // Taller boards at two stops space the same rows out and print larger.
+  const py=Math.round(960*height/width),k=py/480,z=Math.min(1.25,k)
+  return {width,height,px:960,py,edge,paint(p,side,prev,next){
+    const {name}=stop,size=(name.length>5?68:86)*z,line=289*k
+    p.fillStyle=hue;p.fillRect(0,0,960,py)
+    p.fillStyle=white;p.fillRect(24,24,912,py-48)
+    const wide=Math.min(560,name.length*size*1.02),x=480+52*z,r=48*z,left=x-wide/2-26*z-2*r
+    pill(p,left,103*k-r,2*r,2*r,r,hue);text(p,stop.code,left+r,105*k,39*z,80*z,white)
+    text(p,name,x,103*k,size,560)
+    text(p,stop.en,480,173*k,40*z,640);text(p,readings[name]??'',480,225*k,31*z,700,ink,500)
+    p.strokeStyle='#59555c';p.lineWidth=7;p.setLineDash([7,6]);p.beginPath()
+    p.moveTo(68,line);p.lineTo(893,line);p.stroke();p.setLineDash([])
+    pill(p,452,line-28,56,56,28,'#59555c');pill(p,459,line-21,42,42,21,white)
+    arrow(p,480+side*381,line,side,76,'#59555c')
+    for(const [near,o] of [[prev,-side],[next,side]] as const){
+      const u=480+o*225
+      pill(p,u-16,line-16,32,32,16,'#59555c')
+      if(!near)continue
+      const c=near===next?ink:'#8a878c'
+      text(p,near.name,u,348*k,42*z,320,c);text(p,near.en,u,389*k,24*z,320,c,500)
+      text(p,readings[near.name]??'',u,422*k,20*z,320,c,500)
+    }
+  }}
+}
+// Lit lime boards of the 2012 extension, and the unlit one at Gulpocheon.
+function limeBoard(stop:Stop,lit:boolean):Panel{
+  return {width:1.2,height:.6,px:960,py:480,edge:lit?0x2b2b26:0x8a8d88,paint(p,side,prev,next){
+    p.fillStyle=lit?'#83b63c':'#6a8a2c';p.fillRect(0,0,960,480)
+    if(lit){
+      const g=p.createLinearGradient(0,0,0,480)
+      g.addColorStop(0,'#83b03a');g.addColorStop(.5,'#abd65c');g.addColorStop(1,'#7eac36');p.fillStyle=g;p.fillRect(0,0,960,480)
+    }
+    const wide=Math.min(470,stop.name.length*98)
+    text(p,stop.name,480,142,94,470,white,700);text(p,stop.code,480+wide/2+42,96,32,64,white)
+    text(p,stop.en,480,216,38,470,white);text(p,readings[stop.name]??'',480,260,30,470,white,500)
+    p.fillStyle='#f2d53a';p.save();p.translate(480+side*(wide/2+(side>0?100:52)),142);p.scale(side,1)
+    p.fill(new Path2D('M-14 -18L16 0L-14 18Z'));p.restore()
+    for(const [near,o] of [[prev,-side],[next,side]] as const){
+      if(!near)continue
+      const c=near===next?white:'#c9dba6',u=480+o*290
+      text(p,near.name,u,344,56,320,c);text(p,near.en,u,392,29,320,c,500)
+      text(p,readings[near.name]??'',u,428,24,320,c,500)
+    }
+  }}
 }
 
 // Lit boards of the Gimpo Goldline, 2019 to 2026: a dotted line with a ring
@@ -483,7 +511,7 @@ function dobongsan(p:Ctx,side:number,prev?:Stop,next?:Stop){
 // 203 을지로3가, 217 잠실새내 and 220 선릉 hang plain green frames on the panel walls, the
 // last one upright. No strip runs behind them. The Sillim Line prints the
 // same layout in navy straight on a wall panel, without a frame.
-function routeBoard(stop:Stop,tall=false,sillim=false):Panel{
+function lineBoard(stop:Stop,tall=false,sillim=false):Panel{
   const w=tall?736:1024,h=tall?1008:592
   return {width:w/768,height:h/768,px:w,py:h,edge:sillim?0xd4d5d3:0x2c7a34,
     paint(p,side,prev,next){
@@ -584,13 +612,20 @@ export function stationPlaque(line:Line,st:Platform):Panel|undefined{
   if(line.code==='K7'&&st.stop.code==='709')return wing(line.code,st)
   if(st.outside)return line.code==='Kb'?{width:1.74,height:.98,px:1044,py:588,edge:0x34363a,paint:incheonOrange(st.stop)}:
     /^K2S?$/.test(line.code)?elevatedPlaque(st.stop):undefined
+  if(line.code==='K7'&&!st.outside){
+    const n=+st.stop.code
+    if(n>750&&n<757||n===758)return limeBoard(st.stop,n!==758)
+    if(n>756)return routeBoard(st.stop,'#67702c',n<760?0x67702c:0x24241f)
+  }
+  if(line.code==='K8'&&+st.stop.code<810)return st.stop.code==='809'?routeBoard(st.stop,'#ad1858',0x454b4b,1.2,.98):routeBoard(st.stop,'#ad1858',0x27252c)
+  if(line.code==='K8'&&st.stop.code==='820')return routeBoard(st.stop,'#cf4356',0xcf4356,1.1,.68)
   if(line.code==='K7'&&st.stop.code==='746')return pillBoard(st.stop,3.6,1880,'#7b8420',480,1392,true)
   if(line.code==='K8'&&st.stop.code==='822')return pillBoard(st.stop,2.3,1472,'#bf3d78',462,1108,false)
   // Gasan and Sanseong carry pill boards, Bokjeong hangs its name on the columns.
-  if(/^K[5-8]/.test(line.code)&&!/^(746|820|822)$/.test(st.stop.code)&&(wings[st.stop.code]||wallWings[st.stop.code]||secondPhase(line.code,st.stop.code)))return wing(line.code,st)
+  if(/^K[5-8]/.test(line.code)&&!/^(746|820|822)$/.test(st.stop.code)&&(wings[st.stop.code]||secondPhase(line.code,st.stop.code)))return wing(line.code,st)
   if(line.code==='K2'&&['208','216','221'].includes(st.stop.code))return greenPlaque(st.stop)
-  if(line.code==='K2'&&['203','217','220'].includes(st.stop.code))return routeBoard(st.stop,st.stop.code==='220')
-  if(line.code==='Kn')return routeBoard(st.stop,false,true)
+  if(line.code==='K2'&&['203','217','220'].includes(st.stop.code))return lineBoard(st.stop,st.stop.code==='220')
+  if(line.code==='Kn')return lineBoard(st.stop,false,true)
   if(line.code==='K3'||line.code==='K4')return linePlaque(line,st)
   if(line.code==='Ke'){
     const code=st.stop.code
@@ -599,8 +634,6 @@ export function stationPlaque(line:Line,st:Platform):Panel|undefined{
     if(code==='A09')return {width:2.6,height:.5,px:1536,py:296,paint:cargoTerminal(st.stop)}
   }
   switch(line.code+'-'+st.stop.code){
-    case 'K8-804':return {width:2.34,height:1.17,px:960,py:480,edge:0x27252c,paint:byeollae,
-      panels:[.69,4,0xd7d5d1]}
     case 'Ke-A03':return {width:1.5,height:2,px:672,py:896,edge:0x565656,paint:airportHongik,
       panels:[.94,4,0x858181]}
     case 'Ka-I120':return {width:1.09,height:2.18,px:512,py:1024,edge:0xaeb2b7,paint:bupyeong,

@@ -7,8 +7,8 @@ import rows from '../seoul/platform-finish.json' with {type:'json'}
 // Masonry shared by the underground platforms. Joints are printed at a
 // physical pitch, so a survey colour is the colour of the stone itself.
 // Sizes are read off platform photographs against the 2.1 m door leaves.
-export type Wall='square'|'brick'|'upright'|'panel'
-export type Clad='tile'|'brick'|'panel'|'steel'
+export type Wall='square'|'brick'|'upright'|'panel'|'marble'
+export type Clad='tile'|'brick'|'panel'|'steel'|'marble'
 /** Tile floors of Line 2, drawn by stations/line2-finish.ts. */
 export type Floor='terrazzo'|'small'|'octagon'|'steps'
 export type Posts='all'|'stairs'|'none'
@@ -67,7 +67,7 @@ export function platformFinish(route:string,id:string,side:number):Finish|undefi
 
 const tone=['#eeeeec','#e6e6e4','#ebebe9','#e3e3e1']
 /** Materials drawn by finishMaterials(). */
-export const finishKeys:readonly string[]=['paving','paving-open','wall-square','wall-brick','wall-upright','wall-panel','ceiling-panel','post-tile','post-tile-flat','post-brick','locker','door-studs','roof-deck']
+export const finishKeys:readonly string[]=['paving','paving-open','wall-square','wall-brick','wall-upright','wall-panel','wall-marble','ceiling-panel','post-tile','post-tile-flat','post-brick','post-marble','locker','door-studs','roof-deck']
 /** Surfaces calls this on the first request. Tokyo never draws them. */
 export function finishMaterials(kit:Surfaces){
   // Trapezoidal ribs of a steel roof deck, 0.2 m apart. V runs along the track.
@@ -116,6 +116,29 @@ export function finishMaterials(kit:Surfaces){
   tiles('wall-upright',2,4,2.6,'#55534e')
   tiles('wall-panel',2,1,1.6,'#6c6b69')
   tiles('ceiling-panel',2,1,1.4,'#8c8a86',false,.82)
+  // Veined slabs, 0.6 m square. Neighbours are turned so the grain runs
+  // up one slab and down the next.
+  const marble=kit.keep(canvasMap(512,512,(c,w,h)=>{
+    const rng=random(730),size=w/2
+    c.fillStyle='#4b4542';c.fillRect(0,0,w,h)
+    for(let i=0;i<2;i++)for(let j=0;j<2;j++){
+      c.save();c.beginPath();c.rect(i*size+1,j*size+1,size-2,size-2);c.clip()
+      c.translate((i+.5)*size,(j+.5)*size);c.rotate((i+j)%2?.95:-.7)
+      c.fillStyle='#c9c0b7';c.fillRect(-size,-size,size*2,size*2)
+      for(let n=0;n<70;n++){
+        const x=(rng()*2-1)*size,bend=(rng()-.5)*46,wide=1.5+rng()**3*24
+        c.strokeStyle=['#8d7a6f','#e4ded6','#a4968c','#6d5f59','#d3c9c0'][n%5]+(wide>9?'55':'a0')
+        c.lineWidth=wide;c.beginPath();c.moveTo(x,-size)
+        c.bezierCurveTo(x+bend,-size*.35,x-bend,size*.35,x+bend*.6,size);c.stroke()
+      }
+      c.restore()
+    }
+  }))
+  marble.wrapS=marble.wrapT=T.RepeatWrapping
+  kit.set('wall-marble',new T.MeshStandardMaterial({map:marble,roughness:.24,metalness:.02}))
+  // Square post 0.85 m wide. Each face of the unit box carries the whole map.
+  const slab=kit.keep(marble.clone());slab.repeat.set(.7,2.4)
+  kit.set('post-marble',new T.MeshStandardMaterial({map:slab,roughness:.24,metalness:.02}))
   // A unit cylinder carries U around and V up. 0.1 × 0.2 m tiles on a
   // post about 1.06 m across and 2.9 m high.
   const post=tiles('post-tile',4,4,5,'#4d4b47')
@@ -158,7 +181,7 @@ export function finishMaterials(kit:Surfaces){
   }),.74)
 }
 /** Physical length of one texture repeat, in metres. */
-export const finishPitch={paving:1.6,'wall-square':.8,'wall-brick':.4,'wall-upright':.4,'wall-panel':1.2,'ceiling-panel':1.2} as const
+export const finishPitch={paving:1.6,'wall-square':.8,'wall-brick':.4,'wall-upright':.4,'wall-panel':1.2,'wall-marble':1.2,'ceiling-panel':1.2} as const
 
 /** Moulded plastic seats fixed to a ledge along the wall. Photographs of
  * Muakjae, Apgujeong, Sinsa, Yangjae and Ichon with the screen doors in place.

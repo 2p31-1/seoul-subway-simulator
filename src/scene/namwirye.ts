@@ -78,7 +78,8 @@ export function namwiryeStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
       }
       if(!access){
         b.sweep('glass',start,end,[[wall,f+.53],[wall,roof-.36]],0xd6ecf1)
-        b.sweep('base',start,end,[[wall,-3.6],[wall,f+.55],[wall-s*.19,f+.55],[wall-s*.19,f]],ivory)
+        // Just outside the platform slab, whose edge shares this plane.
+        b.sweep('base',start,end,[[wall+s*.02,-3.6],[wall+s*.02,f+.55],[wall-s*.19,f+.55],[wall-s*.19,f]],ivory)
         for(const h of [f+.54,f+2.38,roof-.45]){
           b.sweep('paint',start,end,[[wall-s*.11,h],[wall-s*.11,h+.117]],ivory)
         }

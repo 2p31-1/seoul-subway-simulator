@@ -20,14 +20,14 @@ test('platform finishes name real stations once per field',()=>{
       assert.ok(!seen.has(key),key);seen.add(key)
       if(field==='wall')assert.ok('wall-'+value in finishPitch,key)
       else if(field==='posts')assert.ok(['all','stairs','none'].includes(value),key)
-      else if(field==='clad')assert.ok(['tile','brick','panel','steel'].includes(value),key)
+      else if(field==='clad')assert.ok(['tile','brick','panel','steel','marble'].includes(value),key)
       else if(field==='radius')assert.ok(value>.2&&value<.9,key)
       else if(field==='doors')assert.ok(['studs','pads'].includes(value),key)
       else if(field==='floor')assert.ok(value in repeats,key)
       else if(field==='inlay')assert.match(value,/^#[0-9a-f]{6}$/,key)
       else if(field==='ledge')assert.match(value,/^#[0-9a-f]{6}$/)
       else if(field.startsWith('seats'))assert.ok(value.length>4&&value.every(c=>/^#[0-9a-f]{6}$/.test(c)),key)
-      else assert.ok(field==='guide'&&value===true,key)
+      else assert.ok(field==='guide'&&typeof value==='boolean',key)
       assert.equal(platformFinish(route,id,-1)[field],value)
     }
   }
@@ -99,11 +99,11 @@ test('every second phase stop has the winged wall sign and later extensions keep
     for(const st of new Course(plan.line,1,tracks).stations){
       const plaque=stationPlaque(net[route],st)
       if(!st.outside&&secondPhase(route,st.stop.code)){
-        // Bokjeong hangs its name on the columns, two more use pill boards.
-        const pill={746:3.6,822:2.3}[st.stop.code]
-        assert.equal(plaque?.width,st.stop.code==='820'?undefined:pill??4.32,st.stop.name)
+        // Bokjeong has a small framed board, two more use pill boards.
+        const pill={746:3.6,820:1.1,822:2.3}[st.stop.code]
+        assert.equal(plaque?.width,pill??4.32,st.stop.name)
         if(plaque&&!pill)assert.ok(plaque.bands.length)
-      }else if(!st.outside&&st.stop.code!=='804')assert.equal(plaque,undefined,st.stop.name)
+      }else if(!st.outside)assert.equal(plaque?.width,/^K[78]$/.test(route)?1.2:undefined,st.stop.name)
     }
   }
 })
