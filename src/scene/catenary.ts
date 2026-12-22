@@ -7,6 +7,8 @@ import {hanPosition} from './han.ts'
 import {platformReach} from './turnout.ts'
 import {rigidSection} from './rigid-ocs.ts'
 import {cheongdamRoofEnd,spans} from './bridges.ts'
+import {soffitAt} from './stations/gyeongin-halls.ts'
+import {underSlab} from './stations/gyeongin.ts'
 import {supportType,feederHeight,type SupportType} from './catenary-types.ts'
 
 // Common span grid for the station, open line and all Han River decks.
@@ -454,6 +456,8 @@ export function support(b:Batch,d:number,rails:number[],left:number,right:number
     if(!live.length||x-live[live.length-1]>=.026)live.push(x)
   }
   if(c.line.code.startsWith('K1')){
+    const soffit=soffitAt(c,d)
+    if(soffit!==undefined)return underSlab(b,d,live,soffit)
     // The elevated Gyeongui / KTX line crosses the lower approach.
     if(c.track.han){
       const {x,y,z}=c.frame(d)
