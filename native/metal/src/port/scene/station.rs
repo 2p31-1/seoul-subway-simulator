@@ -398,7 +398,7 @@ impl Core {
         if let Some(form) = &form {
             grille_materials(kit, form);
         }
-        if !outdoor && finish.is_some() {
+        if finish.is_some() {
             if let Some(floor) = floor_pattern(code, stop).and_then(|pattern| pattern.floor()) {
                 form_materials(kit, floor);
             }
