@@ -36,6 +36,7 @@
 {"route":"Kc","ids":["K318","K123"],"doors":"pads"},
 {"route":"Kf","ids":["K119","K120","P122","P123","P124","P125","P126","P127","P129","P130","P131","P132","P133","P134","P135","P137","P139","P140"],"doors":"pads","guide":false},
 {"route":"Ki","ids":["S07","S08","S09","S10"],"doors":"pads","guide":false},
+{"route":"KcS","ids":["P313","P314"],"doors":"pads","guide":false},
 {"route":"Kd","ids":["K224"],"posts":"stairs"},
 {"route":"Kd","ids":["K211","K212","K214","K218","K220","K223"],"posts":"none"},
 {"route":"Kd","ids":["K216"],"posts":"all"},
