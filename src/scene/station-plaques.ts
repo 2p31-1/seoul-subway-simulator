@@ -2,6 +2,7 @@ import type {Line,Stop} from '../lines.ts'
 import type {Platform} from '../course.ts'
 import {airportMark,stationFont} from './koreanSigns.ts'
 import {readings} from './signReadings.ts'
+import {secondPhase} from './platform-finish.ts'
 
 type Ctx=CanvasRenderingContext2D
 type Panel={
@@ -160,7 +161,7 @@ function korailCapsule(p:Ctx,side:number,prev?:Stop,next?:Stop,hongik=false){
 
 // Earlier SMRT wall strips have a striped wedge above and below the name.
 // The 614 wings sweep back on both edges. 618 retains the older typography
-// without neighbouring numbers. Only the photographed stops use this shape.
+// without neighbouring numbers. These stops add a transfer strip.
 const wings:Record<string,[string,string,string?]>={
   '523':['#3f398d','#008575'], // Yeongdeungpo-gu Office, 20180915-151228
   '526':['#633a89','#633a89'], // 20250727 5호선 여의도역 역명판
@@ -170,15 +171,23 @@ const wings:Record<string,[string,string,string?]>={
   '810':['#ba4174','#ba4174'], // 20240810 암사역 역명판
   '811':['#ba4174','#4a367c']  // 20240810 8호선 천호역 역명판
 }
-function wing(stop:Stop):Panel{
-  const [line,strip,cn]=wings[stop.code]
-  const old=stop.code==='614'||stop.code==='618',swept=stop.code==='614'
+// Every stop opened with the second phase carries the same sign. Boards on
+// tiled side walls end square. The tunnel wall opposite an island and the
+// Eungam loop have wings swept back on both edges. Photographs are listed
+// in docs/seoul-underground-platforms.md.
+const wingTone:Record<string,string>={K5:'#4e4585',K6:'#b06f2c',K7:'#5d6c36',K8:'#b8426b'}
+const loopWings=['611','613','614','615','618']
+function wing(route:string,st:Platform):Panel{
+  const {stop}=st,tone=wingTone[route.slice(0,2)]
+  const [line,strip,cn]=wings[stop.code]??[tone,tone]
+  const old=stop.code==='614'||stop.code==='618'
+  const swept=wings[stop.code]?stop.code==='614':st.layout==='island'||loopWings.includes(stop.code)
   // Extend the enamel strip to the adjoining wall. The vertical centre
   // of the printed strip is 39 px above the plaque's mounting centre.
   const bands:Panel['bands']=[[2.60,.338,parseInt(line.slice(1),16)]]
   if(stop.code==='618')bands.push([2.878,.102,0x167fbc],[2.81,.033,0x064dca])
   else if(strip!==line)bands.push([2.86,.138,parseInt(strip.slice(1),16)])
-  const panels:Panel['panels']=stop.code==='523'||stop.code==='810'?undefined:
+  const panels:Panel['panels']=!wings[stop.code]||stop.code==='523'||stop.code==='810'?undefined:
     stop.code==='526'?[.55,6,0xe4dfd8]:[.69,5,0xe6e5df]
   return {width:4.32,height:2.07,px:1536,py:736,bands,panels,enamel:true,paint(p,side,prev,next){
     if(strip!==line){
@@ -322,11 +331,48 @@ function greenPlaque(stop:Stop):Panel{
     }}
 }
 
+// First-phase stations of Lines 1 to 4 share a round-ended plaque on a band
+// in the line colour. Mullae, Hangnyeoul and Sookmyung photographs are
+// linked in docs/seoul-underground-platforms.md. The Gwacheon Line has no band.
+const metroTone:Record<string,string>={K1:'#2b4a8f',K2:'#12763f',K3:'#dd6b2c',K4:'#3585bd'}
+function metroCapsule(route:string,stop:Stop):Panel|undefined{
+  const n=Number(stop.code.split('-')[0]),tone=metroTone[route.slice(0,2)]
+  if(!tone||stop.code==='222'||route.startsWith('K1')&&!(n>124&&n<132)||route==='K3'&&(n<319||n>349)||route==='K4'&&(n<409||n>442))return
+  const banded=!(route==='K4'&&n>433),w=banded?2048:1024
+  return {width:banded?4.16:2.08,height:.52,px:w,py:256,
+    bands:banded?[[2.49,.18,parseInt(tone.slice(1),16)]]:[],enamel:true,
+    paint(p,side,prev,next){
+      if(banded){
+        p.fillStyle=tone;p.fillRect(0,84,w,88)
+        for(const [station,o] of [[prev,-side],[next,side]] as const){
+          if(!station)continue
+          const x=1024+o*791
+          pill(p,x-160,100,56,56,28,white)
+          text(p,station.code,x-132,128,26,48,tone)
+          text(p,station.name,x-34,128,45,113,white)
+          text(p,station.en,x+97,111,26,123,white)
+          text(p,readings[station.name]??'',x+97,147,18,126,white)
+        }
+        if(next)arrow(p,1024+side*567,128,side,51,white)
+      }
+      p.save();p.translate((w-1024)/2,0)
+      pill(p,0,0,1024,256,128,tone)
+      pill(p,23,22,978,212,106,'#efefef')
+      pill(p,54,60,136,136,68,tone)
+      text(p,stop.code,122,128,62,117,white)
+      const {name}=stop
+      text(p,name.length<4?name.split('').join('  '):name,580,92,96,600)
+      text(p,stop.en,580,164,42,600)
+      text(p,readings[name]??'',580,207,29,560,ink,500)
+      p.restore()
+    }}
+}
+
 // Physical dimensions are estimated from wall tiles and neighbouring
 // fittings. Panels without a steel edge use the canvas silhouette.
 export function stationPlaque(line:Line,st:Platform):Panel|undefined{
   if(st.outside)return
-  if(/^K[568]/.test(line.code)&&wings[st.stop.code])return wing(st.stop)
+  if(/^K[5-8]/.test(line.code)&&(wings[st.stop.code]||secondPhase(line.code,st.stop.code)))return wing(line.code,st)
   if(line.code==='K2'&&['208','216','221'].includes(st.stop.code))return greenPlaque(st.stop)
   switch(line.code+'-'+st.stop.code){
     case 'K8-804':return {width:2.34,height:1.17,px:960,py:480,edge:0x27252c,paint:byeollae,
@@ -343,6 +389,7 @@ export function stationPlaque(line:Line,st:Platform):Panel|undefined{
     case 'Kd-K245':return {width:3.84,height:.56,px:1536,py:224,paint:korailCapsule,
       bands:[[1.617,.746,0x68625c]],panels:[.96,4,0xe6e3de]}
   }
+  return metroCapsule(line.code,st.stop)
 }
 
 // Commons, Seoul-metro-548-Gangdong-station-sign-20180915-082516.

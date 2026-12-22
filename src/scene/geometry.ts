@@ -13,6 +13,9 @@ const unitBox=new T.BoxGeometry()
 const unitTube=new T.CylinderGeometry(.5,.5,1,10,1)
 const unitPillar=new T.CylinderGeometry(.5,.5,1,28,1)
 const unitPlane=new T.PlaneGeometry()
+// A sheet bent round a column, 1.7 rad wide and centred on +z.
+export const wrapAngle=1.7
+const unitWrap=new T.CylinderGeometry(.5,.5,1,14,1,true,-wrapAngle/2,wrapAngle)
 const tmp=new T.Object3D(),quat=new T.Quaternion(),axis=new T.Vector3(),tmpVec=new T.Vector3(),tmpScale=new T.Vector3()
 export function random(seed:number){
   let n=seed|0
@@ -84,6 +87,10 @@ export class Batch{
   }
   face(key:string,d:number,x:number,y:number,w:number,h:number,yaw:number,c:Shade=white,rx=0){
     this.place(unitPlane,key,d,x,y,w,h,1,c,yaw,rx)
+  }
+  /** Print bent round a column of radius r. The arc is r × wrapAngle long. */
+  wrap(key:string,d:number,x:number,y:number,r:number,h:number,yaw:number,c:Shade=white){
+    this.place(unitWrap,key,d,x,y,r*2,h,r*2,c,yaw)
   }
   rod(key:string,a:T.Vector3,b:T.Vector3,r:number,color:Shade=white,width=0){
     axis.subVectors(b,a);const len=axis.length()

@@ -2,6 +2,7 @@ import glazing from '../seoul/station-glazing.json' with {type:'json'}
 import {geumjeongStation} from './geumjeong.ts'
 import {dangsanStation,dangsanDoors} from './dangsan.ts'
 import {platformDetails} from './platform-details.ts'
+import {doorFinish} from './platform-finish.ts'
 import {stationSurvey} from './station-survey.ts'
 import {jayangStation} from './jayang.ts'
 import {indicatorDistance} from './stop-guide.ts'
@@ -23,6 +24,7 @@ import {hanyangSeoul} from './hanyang-seoul.ts'
 import {hanyangSide} from './hanyang-yard.ts'
 import {railFoot} from './rail-ground.ts'
 import {yongsanRoof} from './yongsan-roof.ts'
+import {railwayOpen} from './platform-finish.ts'
 import {guilStation} from './guil.ts'
 import {buildGuro} from './guro-station.ts'
 import {sindorimStation} from './sindorim.ts'
@@ -71,7 +73,9 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
   const headerTrim=transfer?0x76bdae:hongdae?0x43a5a1:b.course.line.code==='Ke'&&st.stop.code==='A06'?0x5cb6dc:
     st.stop.code==='K245'?0xe6a62d:st.stop.code==='443'?0x52abc8:st.stop.code==='141'?0x1a317b:undefined
   const trim=dangsan?0x328247:jayang?0x717d27:st.stop.code==='K114'?0x4a977e:dobong?0x576923:namwirye?0xe4e2dc:kh?0xb0b2ae:labels.warning?0x777a78:headerTrim??(labels.korail?0x175099:line)
-  const metal=dangsan?0x414344:hongdae?0x535860:jayang?0xe8eae8:st.stop.code==='K114'?0xc1e1d8:dobong?0xd9dad6:namwirye?0xe6e2d9:kh?0xd6d6d0:labels.warning?0x48494b:labels.korail?0xc6c8c8:0x9b9fa3
+  // Korail stops on Lines 1, 3 and 4 keep the operator's own doors.
+  const maker=labels.korail?undefined:doorFinish(b.course.line.code,st.stop.code)
+  const metal=dangsan?0x414344:hongdae?0x535860:jayang?0xe8eae8:st.stop.code==='K114'?0xc1e1d8:dobong?0xd9dad6:namwirye?0xe6e2d9:kh?0xd6d6d0:labels.warning?0x48494b:labels.korail?0xc6c8c8:maker?.frame??0x9b9fa3
   // Photo series in docs/seoul-station-survey.md. The orange reveal
   // surrounds each opening, while the broad band travels with each leaf.
   const id=st.stop.code
@@ -87,7 +91,7 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
   const jamb=orange?0xeb923a:uline||gwanggyo?0xe6e6e2:metal
   const whiteHead=orange||uline||gwanggyo||jayang||dangsan||b.course.line.code==='Kg'&&['D09','D10'].includes(st.stop.code)
   const xx=x-s*.12
-  b.sweep('base',a,z,[[xx,top,.57],[xx,top+.65],[x+s*.12,top+.65],[x+s*.12,top],[xx,top,.57]],whiteHead?0xf3f4f3:metal)
+  b.sweep('base',a,z,[[xx,top,.57],[xx,top+.65],[x+s*.12,top+.65],[x+s*.12,top],[xx,top,.57]],whiteHead?0xf3f4f3:maker?.head??metal)
   for(const v of [-1,1]){
     const q=x+v*.124
     if(orange)b.sweep('paint',a,z,[[q,top],[q,top+.064]],jamb)
@@ -119,7 +123,7 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
         b.box('steel',hi-.415,pane+s*.36,f+1.879,.044,.676,.754,0x424749)
         for(const h of [1.54,2.206])b.box('steel',hi-.415,pane+s*.18,f+h,.398,.041,.754,metal)
         b.box('steel',hi-.046,pane+s*.18,f+1.879,.398,.676,.016,metal)
-      }else b.box('glass',d,pane,f+1.205,.024,2.02,l-.08,0x95abb0)
+      }else b.box('glass',d,pane,f+1.205,.024,2.02,l-.08,maker?.glass??0x95abb0)
       for(const h of [f+.201,top-.044])b.box('rubber',d,pane,h,.063,.046,l-.08,0x222528)
       for(const dir of [-1,1])b.box('rubber',d+dir*(l*.5-.055),pane,f+1.196,.061,1.955,.032,0x222628)
       b.box('paint',d,pane,f+1.02,.031,kh?.068:.041,l-.11,kh?0xc03526:0x9ebec3)
@@ -139,7 +143,7 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
     for(const o of [-1,1]){
       const leaf=leaves?.[o<0?0:1]??b
       const mid=d+o*width*.25,px=x+s*.058,span=width*.5-.01
-      leaf.box('glass',mid,px,f+1.203,.028,2.04,span,0x99b9c3)
+      leaf.box('glass',mid,px,f+1.203,.028,2.04,span,maker?.glass??0x99b9c3)
       leaf.box('steel',mid,px,f+.068,.058,.136,span,metal)
       for(const h of [f+.156,top-.064])leaf.box('rubber',mid,px,h,.046,.082,span,0x202226)
       leaf.box('rubber',d+o*.034,px,f+1.16,.049,2.08,.064,0x1d2226)
@@ -243,6 +247,8 @@ export function windowWall(b:Batch,st:Platform,x:number,s:number,a:number,z:numb
 }
 
 type Bench=(d:number,x:number,s:number)=>void
+// Platforms under a concourse slab have a finished ceiling instead.
+const coveredStops=new Set(['청량리','왕십리','백마','덕소','도농','죽전'])
 export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:number,gap:number,bench:Bench){
   if(st.stop.name==='금정'&&st.layout==='twin'&&aprons.length===2)return geumjeongStation(b,st,aprons,labels,f,gap,bench)
   if(b.course.line.code==='K2'&&st.stop.code==='237'&&aprons.length===2){
@@ -368,6 +374,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
       for(const h of [.52,.89,1.27])b.sweep('steel',a,z,[[x,f+h],[x,f+h+.042],[x-fence*.062,f+h+.042]],0x858d93)
       for(let d=a;d<z;d+=1.8)b.box('steel',d,x,f+.8,.091,1.12,.063,0x8d9499)
     }
+    const exposed=!arch&&!suin&&!hub&&railwayOpen(b.course.line.code)&&!survey.mesh&&!survey.louver&&!coveredStops.has(st.stop.name)
     const span=w+(gyeonggang||gyeongui?1.23:noryangjin&&fence===b.course.dir?0:.68)
     if(suin){
       curvedCanopy(b,a,z,left-.86,right+.86,roof,.64,survey.beam??0x7d8384)
@@ -381,6 +388,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         [center+span/2,roof,.66],[center,roof,.92],[center-span/2,roof,.66]]
       // The surveyed ceiling is the underside. The weather skin keeps its own colour.
       const cover=prof.slice(0,4),soffit=prof.slice(3)
+      if(exposed)soffit[1]=[center,roof+.2,.8]
       const panel=(start:number,end:number)=>{
         if(sindap){
           const n=Math.ceil((end-start)/5.9),pitch=(end-start)/n
@@ -399,7 +407,16 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         }else{
           const skin=hub?0x626568:0x858c8c
           b.sweep('base',start,end,cover,skin)
-          b.sweep('base',start,end,soffit,survey.ceiling??skin)
+          if(!exposed)b.sweep('base',start,end,soffit,survey.ceiling??skin)
+          else{
+            // Folded deck on purlins. Its ribs run down the slope.
+            // The pale platform and ballast light it from below.
+            b.sweep('roof-deck',start,end,soffit,survey.ceiling??skin,.8,3.2,undefined,()=>2.6)
+            for(const s of [-1,1])for(const k of [.2,.52,.84]){
+              const x=center+s*k*span/2,y=roof+.2*(1-k)
+              b.sweep('steel',start,end,[[x-.035,y],[x-.035,y-.09],[x+.035,y-.09],[x+.035,y]],survey.beam??0x8b9294)
+            }
+          }
         }
         // Ceiling strips stop at the stairwell cutout. The spacing is
         // estimated from the platform width, independent of track curvature.
@@ -471,8 +488,15 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
     for(let i=0;i<bays;i++){
       const d=a+(i+.5)*pitch
       if(!bosan&&(noryangjin||belowConcourse(st)||Math.abs(d-access)>5.95)){
-        b.box('base',d,center,h-.11,span,.206,.118,survey.beam??0x606367)
-        b.box('steel',d,center,h-.199,span,.034,.216,survey.beam??0x848b8c)
+        if(exposed)for(const s of [-1,1]){
+          // Two H beams rise to the post and carry the purlins.
+          const x=center+s*span/4,tilt=-s*Math.atan(.4/span)
+          b.box('base',d,x,h-.12,span/2,.2,.05,survey.beam??0x7d8486,0,0,tilt)
+          b.box('steel',d,x,h-.225,span/2,.03,.2,survey.beam??0x848b8c,0,0,tilt)
+        }else{
+          b.box('base',d,center,h-.11,span,.206,.118,survey.beam??0x606367)
+          b.box('steel',d,center,h-.199,span,.034,.216,survey.beam??0x848b8c)
+        }
       }
       const stairBay=!noryangjin&&entrances.some(at=>Math.abs(d-at)<11)
       if(skylight&&!stairBay){
