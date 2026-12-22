@@ -325,7 +325,7 @@ export function incheonTerminal(b:Batch,st:Platform,labels:Labels,f:number,gap:n
   roof(143,192,side+3.1,5.98,true)
   const fence=x(side+6.22)
   for(let u=-40;u<196;u+=3)b.pole('steel',at(u),fence,f+.69,.036,1.38,metal)
-  for(const y of [.35,.77,1.36])b.pipe('steel',at(-40),at(196),fence,f+y,.033,metal)
+  for(const y of [.35,.77,1.36])for(let u=-40;u<196;u+=6)b.pipe('steel',at(u),at(Math.min(196,u+6)),fence,f+y,.033,metal)
   for(let u=-32;u<=130;u+=18){
     const q=x(side+5)
     b.pole('steel',at(u),q,f+2.37,.071,4.74,metal)

@@ -221,8 +221,11 @@ export function windowWall(b:Batch,st:Platform,x:number,s:number,a:number,z:numb
     b.sweep('paint',a,z,[[q,height-depth/2],[q,height+depth/2],[x+s*.024,height+depth/2]],frame)
   }
   b.sweep('base',a,z,[[x,-1.3],[x,sill],[q,sill],[q,f]],panel)
-  b.sweep('glass',a,z,[[x,sill],[x,head]],style==='aqua'?0x7ac4cc:0xb8d0dc)
-  if(style!=='truss')b.sweep('base',a,z,[[x,head],[x,roof],[q,roof],[q,head]],panel)
+  // Ssangyong (#33430, #537): green translucent panes, open above.
+  const screen=route.startsWith('K1')&&id==='P171'
+  b.sweep('glass',a,z,[[x,sill],[x,head]],screen?0x63b59c:style==='aqua'?0x7ac4cc:0xb8d0dc)
+  if(screen)b.sweep('base',a,z,[[x+s*.03,head],[x+s*.03,sill]],0x7fbfa8)
+  if(style!=='truss'&&!screen)b.sweep('base',a,z,[[x,head],[x,roof],[q,roof],[q,head]],panel)
   for(const y of [sill,head])rail(y,.078)
   if(style==='slider'){
     for(const y of [f+1.28,f+1.86])rail(y,.063)

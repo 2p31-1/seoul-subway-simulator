@@ -9,7 +9,7 @@ export type Hall={
   from:number;to:number;left:number;right:number;top:number
   wall:number;stripe:number;roof:number;glass:number
   // Tiled columns and any suspended ceiling below the hall.
-  post?:'round'|'square'|'plain';tile:number;belt?:number;ceiling?:number
+  post?:'round'|'square'|'plain'|'stone';tile:number;belt?:number;ceiling?:number
   vault?:number
 }
 export type Form={
@@ -68,8 +68,8 @@ export const forms:Record<string,Form>={
   '107':{roof:'vault',rows:1},
   '108':{roof:'vault',rows:1},
   '109':{roof:'shed',rows:1},
-  '110':{roof:'wing',rows:1,hall:hall([-135.7,-66.5,-52,51.2],22,0xbfc2c1,0x9aa3a7,0xb9bdbc,0x55707c,0xbdb3a3,{ceiling:0xcbc5b7}),
-    second:hall([21.9,51.1,-38.9,22.5],52,0xb2b6b8,0xc4c8c9,0xaeb2b3,0x6b7f88,0xbdb3a3,{ceiling:0xcbc5b7})},
+  '110':{roof:'wing',rows:1,hall:hall([-135.7,-66.5,-52,51.2],22,0xbfc2c1,0x9aa3a7,0xb9bdbc,0x55707c,0xb9b2a5,{post:'stone',ceiling:0xd6d2c8}),
+    second:hall([21.9,51.1,-38.9,22.5],52,0xb2b6b8,0xc4c8c9,0xaeb2b3,0x6b7f88,0xb9b2a5,{post:'stone',ceiling:0xd6d2c8})},
   '111':{roof:'gull',rows:1,hall:hall([-107.1,-15.9,-17.4,31.9],14.8,0xcfd4d5,0x8a5a52,0xbfc3c2,0x4f7580,0xd8d7d0)},
   '112':{roof:'shed',rows:1},
   '113':{roof:'gull',rows:1},
@@ -107,7 +107,7 @@ export const forms:Record<string,Form>={
   'P157':{roof:'gull',rows:1,hall:hall([-2.8,76.4,-43,40.1],15.2,0xe4e3dd,0xd0693c,0xbebdb6,0x4c6e80,0xdedcd4)},
   'P158':{roof:'wing',rows:1},
   'P159':{roof:'wing',rows:1,hall:hall([-13.2,40,-26.1,36],13.4,0xd2d4d2,0x98a09f,0xb9bcba,0x4e7e7d,0xe0dfd9)},
-  'P160':{roof:'wing',rows:1,hall:hall([-126.9,-46.2,-46.1,32.7],14.8,0xe0dfd8,0xb7b6ad,0xb4b5b0,0x485963,0xead7b9)},
+  'P160':{roof:'wing',rows:1,hall:hall([-126.9,-46.2,-46.1,32.7],14.8,0xe0dfd8,0xb7b6ad,0xb4b5b0,0x485963,0xead7b9,{belt:0xb46a58})},
   'P161':{roof:'wing',rows:1,hall:hall([-6.8,33.6,-24.2,28.1],14.4,0xcfc5c0,0xb9aaa6,0xbab6b0,0x5b9a92,0xe7dedc)},
   'P162':{roof:'gull',rows:1,hall:hall([47.1,101.2,-14,22.3],13.8,0xd8d7d2,0xd5795a,0xc4c5c1,0x5b8f92,0xd9d7cf,{vault:3})},
   'P163':{roof:'wing',rows:1,hall:hall([-104.8,-26,-47.3,37.3],14.6,0xe0dccd,0xb59a66,0xb8b6ac,0x4b5f63,0xdcd9cd)},
@@ -120,7 +120,7 @@ export const forms:Record<string,Form>={
   'P170':{roof:'wing',rows:1,hall:hall([.1,47.4,-18.4,27.9],15,0xd6dadb,0x9aa6ab,0xc9cdcd,0x5d8d96,0xdddcd6)},
   'P171':{roof:'wing',rows:1},
   'P172':{roof:'shed',rows:1,wall:'glazed'},
-  'P173':{roof:'shed',rows:1},
+  'P173':{roof:'lean',rows:1},
   'P174':{roof:'gull',rows:1},
   'P176':{roof:'vault',rows:1,wall:'glazed'},
   'P177':{roof:'wing',rows:1},

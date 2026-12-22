@@ -34,6 +34,10 @@
 | K1S, K1D | 수원 (P155) | 2 | 9 | 동쪽 섬 2·3번, 서쪽 섬 8·9번. 가운데 4~7번은 일반열차. 상행 완행은 주로 8번에 선다는 설명이 있으나 지도의 운행 노선은 9번 선로다 | [승강장](https://ko.wikipedia.org/wiki/수원역) |
 | K1S | 신창 (P177) | 3 | 2 | 안전문은 2·3번에만 있고 대부분 2번에서 타고 내린다. 도착에 3번을 쓰는 것은 두 방향을 나누려고 정한 것 | [승강장](https://ko.wikipedia.org/wiki/신창역_(아산)) |
 | K1S | 천안 (P169) | 5 | 8 | 서부 승강장 네 홈 중 1호선은 바깥쪽 5·8번. 6·7번은 장항선 | [승강장](https://ko.wikipedia.org/wiki/천안역) |
+| K1S | 아산 (P172) | 1 | 4 | 두 섬의 바깥쪽. 안쪽 2·3번은 장항선 | [승강장](https://ko.wikipedia.org/wiki/천안아산역) |
+| K1S | 탕정 (P173) | 1 | 2 | 청량리 방면 표지가 2번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222898531305) [승강장](https://ko.wikipedia.org/wiki/탕정역) |
+| K1S | 배방 (P174) | 2 | 3 | 표지는 천안·청량리 방면이 3·4번이다. 위키백과의 표는 2번으로 적어 표지를 따랐다. 바깥 1·4번은 쓰지 않음 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222898539801) [승강장](https://ko.wikipedia.org/wiki/배방역) |
+| K1S | 온양온천 (P176) | 3 | 2 | 안쪽 두 홈. 바깥 1·4번은 장항선 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222898553007) [승강장](https://ko.wikipedia.org/wiki/온양온천역) |
 | K4 | 산본 (444) | 2 | 3 | 금정 쪽 사당·서울역·당고개 3번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222721858990) [승강장](https://ko.wikipedia.org/wiki/산본역) |
 | K4 | 상록수 (448) | 2 | 3 | 반월 쪽 사당·서울역·당고개 3번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222722023778) [승강장](https://ko.wikipedia.org/wiki/상록수역) |
 | K4 | 한대앞 (449) | 3 | 2 | 중앙 쪽 오이도 3번, 상록수 쪽 2번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222104124600) [사진2](https://commons.wikimedia.org/wiki/File:20260727_%ED%95%9C%EB%8C%80%EC%95%9E%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) [승강장](https://ko.wikipedia.org/wiki/한대앞역) |

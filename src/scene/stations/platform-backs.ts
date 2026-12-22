@@ -143,6 +143,18 @@ export function platformBack(b:Batch,id:string,x:number,s:number,a:number,z:numb
   return false
 }
 
+/** Dobong (#784, #4168): pale stone slabs below the windows of station-glazing.json,
+ * a steel ledge, and ribbed white sheets above them. */
+export function stoneDado(b:Batch,x:number,s:number,a:number,z:number,f:number,roof:number){
+  const q=x-s*.1,top=f+1.28,head=f+2.86
+  b.sweep('base',a,z,[[x-s*.05,top],[q,top],[q,f]],0xc3c3bc)
+  b.sweep('rubber',a,z,[[q-s*.01,f],[q-s*.01,f+.1],[q,f+.1]],0x2b2d2f)
+  b.sweep('base',a,z,[[q-s*.004,f+.68],[q-s*.004,f+.692]],0x77776f)
+  b.sweep('steel',a,z,[[x-s*.05,top+.07],[q-s*.05,top+.05],[q-s*.05,top-.03],[q,top-.03]],0x9ca1a3)
+  for(let d=a+.6;d<z;d+=1.2)b.box('base',d,q-s*.003,f+.69,.008,1.17,.012,0x77776f)
+  b.sweep('roof-deck',a,z,[[x-s*.075,head+.05],[x-s*.075,roof]],0xe3e4e0,.8,6)
+}
+
 /** Steel hoops with pickets, 2.4 m long, inside the edge of a through road. */
 export function passingRails(b:Batch,edge:number,s:number,a:number,z:number,f:number,marked=true){
   const x=edge+s*.62,n=Math.max(1,Math.floor((z-a-.6)/2.65)),pitch=(z-a-.6)/n,half=pitch/2-.12
@@ -186,6 +198,15 @@ export function pavingPattern(b:Batch,id:string,left:number,right:number,a:numbe
     for(let i=0,d=a+1.6;d<z-1;i++,d+=2.1)for(const k of i%2?[-.1,.62]:[-1,1]){
       const x=m+k*o
       b.sweep('paving-open',d-.15,d+.15,[[x-.3,f+.005],[x+.3,f+.005]],0x3a3634,2.12)
+    }
+  }else if(id==='P157'){
+    // Byeongjeom (#800): darker brown slabs in patches among the grey ones.
+    const l=left+1.3,n=Math.floor((right-left-2.6)/.6)
+    for(let i=0,d=a+.8;d<z-2;i++,d+=1.8){
+      const h=(i*7919+13)%23
+      if(h>13)continue
+      const j=h*5%Math.max(1,n-1),w=h%3?1.2:.6
+      b.sweep('paving-open',d,d+(h%2?1.8:1.2),[[l+j*.6,f+.005],[l+j*.6+w,f+.005]],0x8a7567,2.12)
     }
   }else if(id==='121'){
     // Sinimun (#789, #26742): grey strips cross every 0.9 m both ways.

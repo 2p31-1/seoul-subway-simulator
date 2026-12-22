@@ -1,3 +1,4 @@
+import {splitSide} from './split-side.ts'
 import {gayangSiding,gayangGap} from './gayang.ts'
 import {islandPitch,seongsuCell,west,yardCell} from '../seoul/seongsu.ts'
 import {junctionTracks} from './seongsu.ts'
@@ -141,6 +142,8 @@ export function gapAt(c:Course,d:number){
   // Suwon and Dujeong have the Gyeongbu roads between their two islands.
   if(s.siding==='outer'||s.siding==='through')return Math.max(base+2*sidingAt(c,d),wideSpread(c,s,d)??0)
   if(c.line.code==='K1'&&s.stop.code==='161')return incheonGap(c,s,d,base)
+  const split=splitSide(c.line.code,s.stop.code)
+  if(split)return base+(split.pitch-base)*(1-smoothstep(s.half+extension,s.half+extension+130,Math.abs(run)))
   const gap=s.side<0?base:base+islandWidth(c,d)
   return c.line.code.startsWith('K9')?boreSpacing(c,d,gap):gap
 }
