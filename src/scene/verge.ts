@@ -236,11 +236,12 @@ function barrier(b:Batch,run:ReturnType<typeof barriers>[number],side:number,axi
   joints(pitch,d=>{
     if(cast)return b.box('base',d,x(d),1.18,.316,1.87,.029,0x767778)
     const rise=lift(d),mid=(knee+foot)/2+rise
-    const slim=parapet?.55:1
+    // Wire fences on the EverLine hang between thin posts.
+    const slim=/Mesh|Fence/.test(style)&&parapet?.3:parapet?.55:1
     b.box('base',d,x(d),mid,.16*slim,knee-foot,.103*slim,post)
     for(const s of [-1,1])b.box('steel',d,x(d)+s*.087*slim,mid,.025,knee-foot,.153*slim,post)
     b.box('steel',d,x(d),foot+.04+rise,.255*slim,.09,.26*slim,0x605e57)
-    if(bend)b.box('steel',d,x(d)-side*bend/2,(knee+top)/2+rise,.185,Math.hypot(bend,top-knee),.14,post,0,0,side*Math.atan2(bend,top-knee))
+    if(bend)b.box('steel',d,x(d)-side*bend/2,(knee+top)/2+rise,slim<.5?.06:.185,Math.hypot(bend,top-knee),slim<.5?.05:.14,post,0,0,side*Math.atan2(bend,top-knee))
   })
 }
 
