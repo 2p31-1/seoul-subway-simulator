@@ -10,6 +10,7 @@ import {glazed,joints,pale,tiled,white,type Labels,type Site} from './house-part
 import {cheonmasan,chuncheon,jipyeong,sinnae,yongmun} from './houses-east.ts'
 import {aerospace,byeollae,cheongpyeong,mediaCity,pyeongnae,toegyewon,wondeok,yangjeong} from './houses-plaza.ts'
 import {baengma,goksan,ilsan,munsan,neunggok,pungsan} from './houses-ilsan.ts'
+import {geumchon,geumneung,haengsin,tanhyeon,unjeong,yadang} from './houses-unjeong.ts'
 import {asin,guksu,maseok,obin,paju,sinwon,wollong} from './houses-jungang.ts'
 
 // Station buildings that stand beside the tracks. Centres and sizes follow the
@@ -48,11 +49,17 @@ const jungang:Record<string,House>={
   K138:{x:57605,z:9892,court:12,draw:jipyeong},
   K316:{x:-6846,z:-1302,court:30,draw:mediaCity},
   K318:{x:-9685,z:-4136,court:21,draw:aerospace},
+  K320:{x:-12729,z:-5153,court:12,back:8,draw:haengsin},
   K321:{x:-13863,z:-5906,court:18,back:8,draw:neunggok},
   K323:{x:-15599,z:-8838,court:15,back:7,draw:goksan},
   K324:{x:-16244,z:-10237,court:27,back:7,draw:baengma},
   K325:{x:-16967,z:-11783,court:24,back:9,draw:pungsan},
   K326:{x:-18450,z:-12861,court:18,back:7.6,draw:ilsan},
+  K327:{x:-19156,z:-14210,court:9,back:6,draw:tanhyeon},
+  K328:{x:-19157,z:-16308,court:18,back:6,front:12,draw:yadang},
+  K329:{x:-18669,z:-17702,court:12,back:7,front:27,draw:unjeong},
+  K330:{x:-18773,z:-20586,court:24,back:6,front:10,draw:geumneung},
+  K331:{x:-17973,z:-22199,court:27,back:4,front:8,draw:geumchon},
   K333:{x:-16436,z:-25563,court:15,draw:wollong},
   K334:{x:-16371,z:-27661,court:18,draw:paju},
   K335:{x:-16848,z:-32041,court:12,back:9,draw:munsan}
