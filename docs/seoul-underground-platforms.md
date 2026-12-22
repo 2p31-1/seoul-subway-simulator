@@ -37,6 +37,18 @@
 
 서울교통공사 역의 안전문 상부는 문틀과 같은 밝은 회색 면이고 역명과 노선색 띠가 그 위에 바로 인쇄되어 있다. 어두운 명판을 따로 붙이지 않는다. 5~8호선은 노선색 띠가 넓고, 다른 노선은 가늘다. 기둥 타일은 가로 줄눈이 세로 줄눈보다 눈에 띄므로 두 폭을 나눴다. 띠 높이와 줄눈 폭은 사진 추정이다.
 
+## 선로가 셋인 역
+
+5~7호선에는 승강장 둘에 선로가 셋인 역이 있다. 선로와 승강장의 순서는 `public/data/seoul.json`의 `sections`에 있는 지도 단면을 따르고, 한국어 위키백과의 승강장 설명 및 사진과 대조했다. 승강장 폭과 선로 간격은 다른 섬식 역과 같은 공용 모형 값이다.
+
+| 역 | 배치 | 문이 열리는 쪽 | 확인 자료 |
+|---|---|---|---|
+| 방화, 상일동, 상월곡, 봉화산, 수락산, 청담, 온수 | 두 섬식 승강장 사이에 가운데 선로 | 양방향 왼쪽 | [방화](https://m.blog.naver.com/gtree5115/224431814234), [상일동](https://commons.wikimedia.org/wiki/File:%EC%83%81%EC%9D%BC%EB%8F%99%EC%97%AD_01.jpg), [상월곡](https://ko.wikipedia.org/wiki/상월곡역), [봉화산](https://m.blog.naver.com/qkrtmdwns0x/223587721570) |
+| 강동 | 하남검단산·마천 방면은 벽에 붙은 승강장, 방화 방면은 섬식 승강장. 하남발은 하행 바로 옆 선로, 마천발은 맞은편 선로를 쓴다. | 마천발만 왼쪽, 나머지는 오른쪽 | [하행](https://commons.wikimedia.org/wiki/File:548_Gangdong_Platform_for_Sangil-dong.JPG), [배선](https://ko.wikipedia.org/wiki/강동역) |
+| 광명사거리 | 석남 방면은 벽에 붙은 승강장, 장암 방면은 섬식 승강장의 안쪽 선로 | 양방향 오른쪽 | [배선](https://ko.wikipedia.org/wiki/광명사거리역) |
+| 새절 | 신내 방면은 섬식 승강장의 바깥 선로, 응암 방면은 벽에 붙은 승강장. 섬의 안쪽 선로는 주박선이다. | 신내 방면 왼쪽, 응암 방면 오른쪽 | [신내 방면](https://commons.wikimedia.org/wiki/File:%EC%83%88%EC%A0%88%EC%97%AD_%EB%B4%89%ED%99%94%EC%82%B0%ED%96%89_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [배선](https://ko.wikipedia.org/wiki/새절역) |
+
+방화·강동·상일동·상월곡·봉화산의 섬식 승강장은 사진대로 기둥을 가운데 한 줄만 세운다. 가운데 선로는 승강장을 지나 양쪽 본선으로 갈라진다. 이 분기기의 위치와 길이는 추정이며, 승강장 밖의 유치선은 만들지 않았다. 까치산은 5호선 하행 승강장 뒤에 신정지선 선로가 더 있지만 사이가 타일 벽이어서 5호선에서는 보이지 않는다.
 ## 역별로 확인한 배치
 
 승강장 사진 세 장 안팎을 함께 보고 정했다. 사진에 보이지 않는 구간의 기둥 유무는 확인하지 못했다. 적지 않은 역은 위 규칙을 따른다. 이 사진에 기둥이 없어도 색 조사에 기둥이 적힌 역은 계단 부근에만 둔다.
@@ -67,10 +79,10 @@
 | K5 | 550 | 굽은다리 | 기둥 없음 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-550-Gubeundari-station-platform-20180914-115822.jpg) [2](https://m.blog.naver.com/qkrtmdwns0x/222657276211) [3](https://m.blog.naver.com/qkrtmdwns0x/222657276211) |
 | K5 | 551 | 명일 | 기둥 없음 | [1](https://commons.wikimedia.org/wiki/File:Myeongil_Station_3.JPG) [2](https://m.blog.naver.com/qkrtmdwns0x/222657278863) [3](https://m.blog.naver.com/qkrtmdwns0x/222657278863) |
 | K5 | 552 | 고덕 | 기둥 없음 | [1](https://commons.wikimedia.org/wiki/File:%EA%B3%A0%EB%8D%95%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.JPG) [2](https://commons.wikimedia.org/wiki/File:Seoul-metro-552-Godeok-station-platform-20180914-123614.jpg) [3](https://m.blog.naver.com/simbumgi0723/221748125024) |
-| K5 | 554 | 강일 | 기둥 없음 | [1](https://commons.wikimedia.org/wiki/File:20210408_%EA%B0%95%EC%9D%BC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) [2](https://m.blog.naver.com/pigpig8235/223940503893) [3](https://m.blog.naver.com/qkrtmdwns0x/222295533545) |
-| K5 | 555 | 미사 | 기둥 없음 | [1](https://commons.wikimedia.org/wiki/File:20230719_%EB%AF%B8%EC%82%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) [2](https://commons.wikimedia.org/wiki/File:20200808_%EB%AF%B8%EC%82%AC%EC%97%AD_%EC%8A%A4%ED%81%AC%EB%A6%B0%EB%8F%84%EC%96%B4.jpg) [3](https://commons.wikimedia.org/wiki/File:20210326_%EB%AF%B8%EC%82%AC%EC%97%AD_%EC%8A%A4%ED%81%AC%EB%A6%B0%EB%8F%84%EC%96%B4.jpg) |
+| K5 | 554 | 강일 | 기둥 없음, 점자블록 유도선 없음 | [1](https://commons.wikimedia.org/wiki/File:20210408_%EA%B0%95%EC%9D%BC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) [2](https://m.blog.naver.com/pigpig8235/223940503893) [3](https://m.blog.naver.com/qkrtmdwns0x/222295533545) |
+| K5 | 555 | 미사 | 기둥 없음, 점자블록 유도선 없음 | [1](https://commons.wikimedia.org/wiki/File:20230719_%EB%AF%B8%EC%82%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) [2](https://commons.wikimedia.org/wiki/File:20200808_%EB%AF%B8%EC%82%AC%EC%97%AD_%EC%8A%A4%ED%81%AC%EB%A6%B0%EB%8F%84%EC%96%B4.jpg) [3](https://commons.wikimedia.org/wiki/File:20210326_%EB%AF%B8%EC%82%AC%EC%97%AD_%EC%8A%A4%ED%81%AC%EB%A6%B0%EB%8F%84%EC%96%B4.jpg) |
 | K5 | 556 | 하남풍산 | 기둥 없음 | [1](https://commons.wikimedia.org/wiki/File:%ED%95%98%EB%82%A8%ED%92%8D%EC%82%B0_%EC%8A%A4%ED%81%AC%EB%A6%B0%EB%8F%84%EC%96%B4.jpg) [2](https://commons.wikimedia.org/wiki/File:20200808%ED%95%98%EB%82%A8%ED%92%8D%EC%82%B0%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) [3](https://commons.wikimedia.org/wiki/File:%ED%95%98%EB%82%A8%ED%92%8D%EC%82%B0%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
-| K5 | 557 | 하남시청 | 기둥 없음 | [1](https://commons.wikimedia.org/wiki/File:20210408_%ED%95%98%EB%82%A8%EC%8B%9C%EC%B2%AD%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) [2](https://m.blog.naver.com/digmon2001/222314751168) [3](https://m.blog.naver.com/digmon2001/222314751168) |
+| K5 | 557 | 하남시청 | 기둥 없음, 점자블록 유도선 없음 | [1](https://commons.wikimedia.org/wiki/File:20210408_%ED%95%98%EB%82%A8%EC%8B%9C%EC%B2%AD%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) [2](https://m.blog.naver.com/digmon2001/222314751168) [3](https://m.blog.naver.com/digmon2001/222314751168) |
 | K5 | 558 | 하남검단산 | 기둥은 계단 부근만 | [1](https://commons.wikimedia.org/wiki/File:20210327_%ED%95%98%EB%82%A8%EA%B2%80%EB%8B%A8%EC%82%B0%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) [2](https://m.blog.naver.com/digmon2001/222314650689) [3](https://m.blog.naver.com/digmon2001/222314650689) |
 | K5 | 515 | 발산 | 큰 판, 판 기둥 | [1](https://m.blog.naver.com/qkrtmdwns0x/222800042530) [2](https://m.blog.naver.com/qkrtmdwns0x/222800042530) [3](https://m.blog.naver.com/qkrtmdwns0x/222800042530) |
 | K5 | 510 | 방화 | 금속 기둥 | [1](https://commons.wikimedia.org/wiki/File:Banghwa_Station.JPG) [2](https://commons.wikimedia.org/wiki/File:Seoul-metro-510-Banghwa-station-platform-20180914-173620.jpg) [3](https://blog.hamatokotan.com/station/kr/banghwa/) |

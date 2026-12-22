@@ -32,6 +32,10 @@
 | K4 | 한대앞 (449) | 3 | 2 | 중앙 쪽 오이도 3번, 상록수 쪽 2번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222104124600) [사진2](https://commons.wikimedia.org/wiki/File:20260727_%ED%95%9C%EB%8C%80%EC%95%9E%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) [승강장](https://ko.wikipedia.org/wiki/한대앞역) |
 | K4 | 안산 (453) | 3 |  | 오이도 방면 3·4번 중 통상 정차 3번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222104134959) [승강장](https://seore.org/w/안산역) |
 | K4 | 오이도 (456) | 1 | 3 | 대합실 노선별 표지에서 당역종착 1번, 서울역·진접 3번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222700229097) [승강장](https://ko.wikipedia.org/wiki/오이도역) |
+| K5, K5M | 방화 (510) | 1 | 4 | 까치산·여의도 방면 1·2번, 종착 3·4번 중 바깥 선로 | [사진1](https://m.blog.naver.com/gtree5115/224431814234) [승강장](https://ko.wikipedia.org/wiki/방화역) |
+| K5 | 상일동 (553) | 4 | 1 | 강동·방화 방면 1·2번 중 본선 1번. 하남검단산 방면 4번은 승강장 자료로만 확인 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/222657289792) [승강장](https://ko.wikipedia.org/wiki/상일동역) |
+| K6 | 새절 (616) | 3 | 1 | 신내 방면 3번, 응암 방면 1번. 번호가 나온 사진은 없음 | [승강장](https://ko.wikipedia.org/wiki/새절역) |
+| K6 | 봉화산 (647) | 4 | 1 | 응암 방면 1번, 신내 방면 4번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/223587721570) [사진2](https://m.blog.naver.com/digmon2001/221768352275) [승강장](https://ko.wikipedia.org/wiki/봉화산역) |
 | Kc, KcS | 금릉 (K330) | 1 | 2 | 용산·서울역 방면 1번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/221176102024) [승강장](https://ko.wikipedia.org/wiki/금릉역) |
 | Kc, KcS | 야당 (K328) | 1 | 2 | 서울역·용산 방면 1번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/220538872276) [승강장](https://ko.wikipedia.org/wiki/야당역) |
 | Kc, KcS | 탄현 (K327) | 1 | 2 | 용산·서울역 방면 1번 | [사진1](https://m.blog.naver.com/qkrtmdwns0x/221176092163) [승강장](https://ko.wikipedia.org/wiki/탄현역) |

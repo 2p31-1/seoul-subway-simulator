@@ -594,7 +594,7 @@
   {"route":"K5M","id":"P550","dir":1,"bench":"#a47640"},
   {"route":"K5M","id":"P551","dir":1,"bench":"#985028"},
   {"route":"K5M","id":"P552","dir":-1,"ceiling":"#a79a91"},
-  {"route":"K5M","id":"P553","dir":1,"tile":"#e7cdb6"},
+  {"route":"K5M","id":"P553","dir":1,"tile":"#dfd3cc"},
   {"route":"K5M","id":"P554","dir":-1,"ceiling":"#91aeb1"},
   {"route":"K5M","id":"P554","dir":1,"tile":"#ced4da"},
   {"route":"K6","id":"610","dir":0,"bench":"#ac522e","baseHeight":0.11},
