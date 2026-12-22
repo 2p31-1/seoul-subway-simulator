@@ -323,8 +323,9 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     // Kwangwoon University: trains for Seoul share the island 2/3 (OSM
     // 624711397 and 425545580). Those from Seoul stop at side platform 1.
     const gwangun=name==='광운대'&&line.code.startsWith('K1')&&dir===1
-    const island=jangam||dobongsan||yongsan||looped||siding==='behind'||mixed&&!isle?false:gwangun||wangsimni||line.code==='Kd'&&labels[j].code==='K210'||terminal||line.code==='Kh'&&name==='여주'||line.code==='Kk'&&name==='기흥'||line.code.startsWith('K1')&&(name==='남영'||name==='용산')?true:siding?['outer','flank','middle','beside'].includes(siding):
-      shape!==undefined?shape===1:sig==='RPR'||sig==='LPL'||sig==='RPPR'?true:sig==='PRRP'?false:line.code==='Km'?name==='구래':islands.has(name)
+    // PRRPS: Sinnonhyeon's third track lies behind the Gaehwa-bound platform.
+    const island=jangam||dobongsan||yongsan||looped||siding==='behind'||mixed&&!isle||nine&&labels[j].code==='925'?false:gwangun||wangsimni||line.code==='Kd'&&labels[j].code==='K210'||terminal||line.code==='Kh'&&name==='여주'||line.code==='Kk'&&name==='기흥'||line.code.startsWith('K1')&&(name==='남영'||name==='용산')?true:siding?['outer','flank','middle','beside'].includes(siding):
+      shape!==undefined?shape===1:sig==='RPR'||sig==='LPL'||sig==='RPPR'?true:sig==='PRRP'?false:line.code==='Kp'?labels[j].code==='101':line.code==='Km'?name==='구래':islands.has(name)
     const tunnel=outside[j]?0:1
     const limit=outside[j]?line.max:tunnelLimit
     const next=labels[j+1]
@@ -462,7 +463,7 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     return {i,d,siding,parallel,platformLength,src:i,side:(sindorim?(dir<0&&!innerPair?-1:1):ydp?(line.code==='K1G'?dir:-1):jangam?dir:leftDoors||island||gyeonginFast&&dir===-1?1:-1) as Dir,
       layout:jangam||looped?'stacked' as const:island?'island' as const:'side' as const,
       ground,railZ:rail,platformDepth:ground-altitude,platform:String(sindorim?(innerPair?3:1)+(dir===1?1:0):platform),
-      width:oksu?7.1:line.code==='K3'&&name==='옥수'?4.1:seobinggo?6.5:eungbong?5.1:river!==undefined&&name==='한남'?4.1:jangam?3.2:looped?5:jungnang?4.4:yongsan?8.7:line.code.startsWith('Kf')&&(name==='상봉'||name==='춘천')?10.8:island||siding==='behind'||siding==='inner'&&(line.code==='Kd'||line.code==='Kg')?9:5.8,...face}
+      width:oksu?7.1:line.code==='K3'&&name==='옥수'?4.1:seobinggo?6.5:eungbong?5.1:river!==undefined&&name==='한남'?4.1:jangam?3.2:looped?5:jungnang?4.4:yongsan?8.7:line.code.startsWith('Kf')&&(name==='상봉'||name==='춘천')?10.8:line.code==='Kp'&&island?10:island||siding==='behind'||siding==='inner'&&(line.code==='Kd'||line.code==='Kg')?9:5.8,...face}
   })
   if(line.code==='K2'||line.code==='K2S')seongsuProfile(profile,stops,labels,dir,line.code==='K2S')
   if(line.code==='Kc')yongsanProfile(profile,labels,distances,path)

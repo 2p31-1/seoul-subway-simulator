@@ -1,5 +1,5 @@
 import {HALF} from '../geometry.ts'
-import {barrel,barrelHeight,crossBoard,rib,shell,type Shed} from './arex-parts.ts'
+import {barrel,barrelHeight,crossBoard,rib,shell,stools,type Shed} from './arex-parts.ts'
 
 // Unseo (A08). Curved tubular columns stand against the outer glazing and
 // leave the side platforms clear. A swelling white soffit rises from the
@@ -15,7 +15,7 @@ export function unseoRoof(s:Shed){
   shell(b,a,z,points,i=>{
     const u=Math.abs((points[i][0]+points[i+1][0])/2-c),y=(points[i][1]+points[i+1][1])/2
     if(y<f-.2)return
-    if(y>f+.5&&y<f+3.7)return {glass:true,outer:0xb9d3d3,inner:0}
+    if(y>f+.5&&y<f+3.7)return {glass:true,outer:0x7fb0b2,inner:0}
     if(u>inner+.6&&u<inner+2.4)return {glass:true,outer:0xdfeaf0,inner:0}
     return {outer:0xc6cacc,inner:0xe6e6e2}
   },mid,1.95)
@@ -24,6 +24,14 @@ export function unseoRoof(s:Shed){
     if(y<f)continue
     const q=x+Math.sign(c-x)*.08
     b.sweep('paint',a,z,[[q-.03,y-.04],[q-.03,y-.12],[q+.03,y-.12],[q+.03,y-.04]],white)
+  }
+  // Closely spaced window bars between the panel joints of the side walls.
+  for(let i=1;i<points.length;i++){
+    const [x,y]=points[i-1],[u,v]=points[i]
+    for(const e of [.33,.67]){
+      const h=y+(v-y)*e,q=x+(u-x)*e,k=Math.sign(c-q)
+      if(h>f+.6&&h<f+3.7)b.sweep('paint',a,z,[[q+k*.03,h+.035],[q+k*.1,h+.035],[q+k*.1,h-.035],[q+k*.03,h-.035]],white,1,6)
+    }
   }
   const n=Math.round((z-a)/3.15),pitch=(z-a)/n
   for(let i=0;i<=n;i++)rib(b,a+i*pitch,points,mid,.15,i%2?.055:.15,i%2?0xd1d2cf:white)
@@ -47,8 +55,8 @@ export function unseoRoof(s:Shed){
       for(const o of [-1,1])b.box('lamp',d+o*.12,wall-k*1.9,f+3.56,1.15,.05,.07,0xf4f6f2)
       if(Math.abs(d-st.d)<8.5)continue
       if(i%3===0){
-        b.box('paint',d+step/2,q,f+.43,.46,.07,3.4,0x876549)
-        for(const o of [-1.3,0,1.3])b.box('steel',d+step/2+o,q,f+.2,.38,.4,.07,0xb3b8ba)
+        // Four stone cubes with timber tops in a row (photo 46909).
+        stools(b,d+step/2,q,f,4,0x876549)
       }
       if(i%4===1)crossBoard(b,labels.platform,d+1.2,m,f+2.8,2.3,.46,height(m)-.25)
       if(i%4===3)crossBoard(b,i%8===3?labels.led:labels.exit,d+1.2,m,f+2.8,2.1,.46,height(m)-.25)

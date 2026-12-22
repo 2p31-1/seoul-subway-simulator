@@ -5,6 +5,8 @@ import {platformDetails} from './platform-details.ts'
 import {stationSurvey} from './station-survey.ts'
 import type {signs} from './signs.ts'
 import {carCentres,chains} from './spare-cars.ts'
+import {drawHall,nineHall} from './nine-hall.ts'
+import {ovalAt,ovalCeiling} from './nine-oval.ts'
 
 type Signs=ReturnType<typeof signs>
 
@@ -27,6 +29,8 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
   const finish=survey.tile??(code===915?0xecf1f4:first?0xf4ecdf:0xfafcfa)
   // Straight-down ceiling light needs less lift on upright faces.
   const lift=1.25,wallPaint=tint(finish,lift)
+  /** Seokchon Gobun has a raised oval in the ceiling around its middle column. */
+  const oval=(d:number,margin=0)=>code===932&&ovalAt(d-mid,-margin)>0
   const pitches=(pitch:number,offset=0)=>{
     const ds:number[]=[]
     for(let d=mid+offset+Math.ceil((a+.5-mid-offset)/pitch)*pitch;d<z-.5;d+=pitch)ds.push(d)
@@ -34,7 +38,17 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
   }
 
   // The track box continues above the passenger-side suspended ceiling.
-  b.sweep('cement',a,z,[[wall,y],[farWall,y]],0x454749,2)
+  const halls=aprons.map(p=>nineHall(code,p.left,p.right,paired||p.fence===0?1:p.fence,roof))
+  const half=halls[0]?.half??0
+  const slab=(from:number,to:number,left:number,right:number)=>b.sweep('cement',from,to,[[left,y],[right,y]],0x454749,2)
+  /** The ceiling height over a point, for whatever hangs from it. */
+  const over=(d:number,x:number)=>halls.find(h=>h&&Math.abs(d-mid)<h.half&&x>h.left&&x<h.right)?.top??roof
+  if(half){
+    slab(a,mid-half,wall,farWall);slab(mid+half,z,wall,farWall)
+    let from=wall
+    for(const h of halls.filter(h=>!!h).sort((p,q)=>p.left-q.left)){slab(mid-half,mid+half,from,h.left);from=h.right}
+    slab(mid-half,mid+half,from,farWall)
+  }else slab(a,z,wall,farWall)
   for(const [x,s] of [[wall,1],[farWall,-1]]){
     const panel=detail(s).tile
     const side=aprons.some(p=>p.left===x||p.right===x)
@@ -121,6 +135,7 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
     }
     if(third){
       for(const d of pitches(3,1.5))for(const u of [.87,2.63]){
+        if(u>2&&oval(d,.4))continue
         if(cross&&u>2){
           b.box('steel',d,at(u),roof-.018,1.34,.04,.236,0x77787b)
           b.box('strip',d,at(u),roof-.04,1.28,.016,.17,0xf3fbff)
@@ -160,7 +175,8 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
     b.face(label,d-.074,x,level,w,h,0)
     b.face(label,d+.074,x,level,w,h,PI)
     for(const side of [-1,1]){
-      b.box('steel',d,x+side*w*.39,(roof+level+h/2)/2,.037,roof-level-h/2,.037,0x969698)
+      const top=over(d,x)
+      b.box('steel',d,x+side*w*.39,(top+level+h/2)/2,.037,top-level-h/2,.037,0x969698)
     }
   }
   // The photographed access bay is fitted into the existing stair footprint.
@@ -240,29 +256,44 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
     const lightX=island?centre:at(width-1.1)
     // Diffuse reflected light between the ceiling fixtures. Vary it over
     // the panel bays without adding per-fixture point lights to the scene.
-    b.sweep('light',a,z,[[left,roof,.56],[left+1,roof,1.24],[centre,roof,.85],[right-1,roof,1.24],[right,roof,.56]],
-      ceiling,1,.75,undefined,d=>.9-.11*Math.cos((d-mid)*PI/1.5))
-    for(let u=1.2;u<width-.4;u+=1.2)
-      b.sweep('paint',a,z,[[left+u,roof-.009],[left+u+.016,roof-.009]],0x8f9092)
-    for(const d of pitches(1.5))b.box('paint',d,centre,roof-.009,width-.1,.011,.014,0x8f9092)
+    const hall=halls[index]
+    if(hall){
+      drawHall(b,hall,mid,roof,ceiling,wallPaint,code===913)
+      for(const [from,to] of [[left,hall.left],[hall.right,right]])if(to-from>.1)
+        b.sweep('light',mid-half,mid+half,[[from,roof,.8],[to,roof,1.1]],ceiling,1,.75)
+    }
+    const inHall=(d:number,margin=0)=>!!hall&&Math.abs(d-mid)<hall.half+margin
+    const spans=hall?[[a,mid-half],[mid+half,z]]:code===932?ovalCeiling(b,mid,left,right,roof,y,ceiling,a,z):[[a,z]]
+    for(const [from,to] of spans){
+      b.sweep('light',from,to,[[left,roof,.56],[left+1,roof,1.24],[centre,roof,.85],[right-1,roof,1.24],[right,roof,.56]],
+        ceiling,1,.75,undefined,d=>.9-.11*Math.cos((d-mid)*PI/1.5))
+      for(let u=1.2;u<width-.4;u+=1.2)
+        b.sweep('paint',from,to,[[left+u,roof-.009],[left+u+.016,roof-.009]],0x8f9092)
+    }
+    for(const d of pitches(1.5))if(!oval(d)&&!inHall(d))b.box('paint',d,centre,roof-.009,width-.1,.011,.014,0x8f9092)
     if(cross&&!third){
       // Transverse pairs over the aisle, clear of the column line
       // and the smaller door lights. Later phases retain square panels.
       for(const d of pitches(3,1.5))for(const x of island?[left+2.24,right-2.24]:[at(2.44)]){
+        if(inHall(d,.7))continue
         b.box('steel',d,x,roof-.029,1.39,.048,.224,0x868789)
         for(const o of [-1,1])b.box('strip',d+o*.052,x,roof-.064,1.31,.032,.042,0xfffef9)
       }
     }else if(!third){
       const r=first?.52:.45
-      b.sweep('base',a,z,[[lightX-r,roof],[lightX-r,roof-.119],[lightX+r,roof-.119],[lightX+r,roof]],0x73757a)
+      for(const [from,to] of hall?spans:[[a,z]])
+        b.sweep('base',from,to,[[lightX-r,roof],[lightX-r,roof-.119],[lightX+r,roof-.119],[lightX+r,roof]],0x73757a)
       for(const u of [-1,0,1]){
         const x=lightX+u*r*.65
-        b.sweep('light',a,z,[[x-r*.309,roof-.125],[x+r*.309,roof-.125]],u===0?0xdfe3e3:0xe9ecec)
-        b.sweep('strip',a,z,[[x-r*.295,roof-.13],[x-r*.222,roof-.13]],0xfafaff)
+        for(const [from,to] of hall?spans:[[a,z]]){
+          b.sweep('light',from,to,[[x-r*.309,roof-.125],[x+r*.309,roof-.125]],u===0?0xdfe3e3:0xe9ecec)
+          b.sweep('strip',from,to,[[x-r*.295,roof-.13],[x-r*.222,roof-.13]],0xfafaff)
+        }
       }
-      for(const d of pitches(1.5))b.box('base',d,lightX,roof-.14,2*r,.017,.017,0x75797c)
+      for(const d of pitches(1.5))if(!inHall(d))b.box('base',d,lightX,roof-.14,2*r,.017,.017,0x75797c)
     }
     for(const d of pitches(4.5,.75)){
+      if(inHall(d,.4))continue
       const row=island?[left+2.1,right-2.1]:first?[at(1.8),at(3.03)]:[at(3.42)]
       for(const x of row){
         for(let i=0;i<4;i++){
@@ -297,8 +328,10 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
       // The side platforms have service piers against the tiled wall,
       // leaving the path beside the doors clear. Islands have a central row.
       if(island||t%12===0){
-        const x=island?centre:at(width-.54)
-        const h=roof-f,r=island?.58:.473
+        // Saetgang's columns stand clear of the wall, with a passage behind
+        // (41270 and 26128).
+        const x=island?centre:at(width-(code===916?1.62:.54))
+        const h=over(d,x)-f,r=island?.58:.473
         if(round){
           b.pole('paint',d,x,f+h/2,r,h,post)
           for(const dy of [.14,.91,1.68,2.45,3.22])b.pole('steel',d,x,f+dy,r+.005,.014,0x757677)
@@ -308,9 +341,9 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
         }
         if(round)b.pole(code===913?'steel':'base',d,x,f+baseH/2,r+.012,baseH,base)
         else b.box('base',d,x,f+baseH/2,.974,baseH,1.16,base)
-        if(code===913)b.pole('steel',d,x,roof-.413,r+.012,.094,0xbab9b5)
+        if(code===913)b.pole('steel',d,x,f+2.837,r+.012,.094,0xbab9b5)
         b.face('shadow',d,x,f+.027,2,2,0,0xffffff,-HALF)
-        if(code===913||code===930){
+        if((code===913||code===930)&&!inHall(d)){
           const color=observed.beam??survey.beam
           const beam=color===undefined?wallPaint:tint(color,lift)
           b.box('paint',d,centre,roof-.18,width-.68,.36,1.28,beam)
@@ -403,7 +436,9 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
         const reverse=index===1?labels.farPlatform:labels.platform
         if(reverse)board(d,at(1.77),reverse,2.36,.43)
         board(d,at(4.09),labels.exit,2.12,.43)
-        if(island&&labels.farPlatform)board(d,right-1.77,labels.farPlatform,2.36,.43)
+        // Both faces of the island at 925 and 938 serve trains to Gaehwa.
+        const other=aprons.length>1?reverse:labels.farPlatform
+        if(island&&other)board(d,right-1.77,other,2.36,.43)
       }
     }
     for(const d of pitches(30,-7.5)){

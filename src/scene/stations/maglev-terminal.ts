@@ -1,84 +1,92 @@
-import {PI,tint} from '../geometry.ts'
+import {tint} from '../geometry.ts'
 import {along,crossBoard,ends,type Point,type Shed} from './arex-parts.ts'
 import {bar,mass,type Spot} from './arex-hall-parts.ts'
 import {terminalDome} from './maglev-dome.ts'
 
-// Terminal 1 stop (101), inside the transportation centre. White lined
-// platforms with a level concourse, and a green-tinted glass vault on
-// white ribs over the tracks. Photos 1005, 20090, 20494 and 8790 to 8854.
+// Terminal 1 stop (101), inside the transportation centre. One white lined
+// island between the guideways, which are 13 m apart (OSM). Each track has a
+// green-tinted glass vault of its own on white ribs, with a green maintenance
+// walk on the outer side. Photos 1005, 20494, 43822 and 52908, cab frames
+// 8790 and 55733 to 55738. Heights are read from the photographs.
 const white=0xe6e8e7,panel=0xc9ced1
+/** Outer half width of the vault beside the platform. */
+const reach=3.9
 
 export function maglevTerminal(s:Shed){
-  const {b,st,aprons,labels,a,z,f,gap}=s,c=gap/2
-  const lo=Math.min(...aprons.map(p=>p.left)),hi=Math.max(...aprons.map(p=>p.right))
+  const {b,st,aprons,labels,a,z,f,gap}=s
+  const {left,right}=aprons[0],m=(left+right)/2,head=f+3.05
   ends(s)
   terminalDome(s)
-  b.sweep('cement',a,z,[[lo,-1.36],[lo,-.42],[hi,-.42],[hi,-1.36]],0x8b8c88,2.2)
-  // The vault stands on the door heads beside the platforms.
-  const vault=(half:number,foot:number,rise:number,n:number):Point[]=>Array.from({length:n+1},(_,i)=>{
-    const t=PI*(1-i/n)
-    return [c+half*Math.cos(t),foot+rise*Math.sin(t)]
-  })
+  b.sweep('cement',a,z,[[-reach,-1.36],[-reach,-.42],[gap+reach,-.42],[gap+reach,-1.36]],0x8b8c88,2.2)
   const tube=(from:number,to:number,line:Point[],step:number)=>{
     for(let i=1;i<line.length;i++)b.sweep('glass',from,to,[line[i-1],line[i]],0x8fc4b0)
     const n=Math.round((to-from)/step)
     for(let i=0;i<=n;i++){
       const d=from+(to-from)*i/n
-      for(let j=1;j<line.length;j++)b.rod('paint',b.coord(d,...line[j-1]),b.coord(d,...line[j]),.13,white)
+      for(let j=1;j<line.length;j++)b.rod('paint',b.coord(d,...line[j-1]),b.coord(d,...line[j]),.12,white,.24)
     }
     for(let j=1;j<line.length-1;j++){
       const [x,y]=line[j]
       b.sweep('paint',from,to,[[x-.04,y-.05],[x-.04,y+.05],[x+.04,y+.05],[x+.04,y-.05]],white)
     }
   }
-  tube(a,z,vault(c+st.edge+.1,f+3.05,3.1,10),3.1)
-  // Outside the hall the vault comes down to low walls with a green floor.
-  const [from,to]=[along(s,19),along(s,62)].sort((p,q)=>p-q)
-  tube(from,to,vault(c+4.4,.25,6.3,12),3.3)
-  for(const k of [-1,1]){
-    const x=c+k*(c+4.4)
-    b.sweep('cement',from,to,[[x+k*.15,-1.2],[x+k*.15,.35],[x-k*.15,.35],[x-k*.15,-.5]],tint(0xc3cfdf,1.4))
-    b.sweep('base',from,to,[[x-k*.15,-.4],[c+k*(c+1.75),-.4]],0x2f7a44)
+  const [from,to]=[along(s,st.half),along(s,62)].sort((p,q)=>p-q)
+  for(const [track,k] of [[left,-1],[right,1]]){
+    // k points away from the platform. In the hall the vault rises from a low
+    // wall beyond the track and lands on the heads of the screen doors.
+    const axis=track+k*st.edge,foot=.25,land=Math.PI-Math.acos((st.edge+.1)/reach)
+    const rise=(head-foot)/Math.sin(land)
+    tube(a,z,Array.from({length:10},(_,i)=>{
+      const t=land*i/9
+      return [axis+k*reach*Math.cos(t),foot+rise*Math.sin(t)] as Point
+    }),3.1)
+    // Beyond the platform it is a full arch over the one track.
+    const open:Point[]=Array.from({length:11},(_,i)=>{
+      const t=Math.PI*i/10
+      return [axis+k*(.65+3.25*Math.cos(t)),foot+5.6*Math.sin(t)]
+    })
+    tube(from,to,open,3.3)
+    const [low,high]=[Math.min(a,from),Math.max(z,to)],wall=axis+k*reach
+    b.sweep('cement',low,high,[[wall+k*.15,-1.2],[wall+k*.15,.35],[wall-k*.15,.35],[wall-k*.15,-.5]],tint(0xc3cfdf,1.4))
+    b.sweep('base',low,high,[[wall-k*.15,-.06],[axis+k*1.75,-.06],[axis+k*1.75,-.7]],0x2f7a44)
+    const inner=axis-k*2.6
+    b.sweep('cement',from,to,[[inner-k*.15,-1.2],[inner-k*.15,.35],[inner+k*.15,.35],[inner+k*.15,-.7]],tint(0xc3cfdf,1.4))
+    // White cowl above the doors, curving back towards the vault.
+    const cowl:Point[]=[[track,head],[track-k*.42,f+3.1],[track-k*.36,f+3.6],[track-k*.05,f+4.05],[track+k*.5,f+4.3]]
+    for(let i=1;i<cowl.length;i++)b.sweep('light',a,z,[cowl[i-1],cowl[i]],i===1?0x9aa1a4:i===2?panel:0xbfc4c6)
   }
-  for(const {left,right,fence} of aprons){
-    const k=fence||1,wall=k<0?left:right,track=k<0?right:left
-    const curve:Point[]=[[track,f+3.05],[track+k*.5,f+3.5],[track+k*1.5,f+4.15],[track+k*3,f+4.7],[wall-k*.7,f+4.9],[wall,f+4.75]]
-    // White cowl above the doors, then the truss glazing of the great hall.
-    for(let i=1;i<curve.length;i++)b.sweep(i<3?'light':'glass',a,z,[curve[i-1],curve[i]],i<3?panel:0xa6cfc3)
-    b.sweep('base',a,z,[curve[2],[track-k*.1,f+3.2]],0xb9c0c5)
-    for(const j of [2,3,4]){
-      const [x,y]=curve[j]
-      b.sweep('paint',a,z,[[x-.05,y-.12],[x-.05,y+.02],[x+.05,y+.02],[x+.05,y-.12],[x-.05,y-.12]],white)
-    }
-    b.sweep('glass',a,z,[[wall,f+.15],[wall,f+4.75]],0xa6cfc3)
-    for(const y of [.15,1.6,3.1])b.sweep('paint',a,z,[[wall-k*.06,f+y-.04],[wall-k*.06,f+y+.04],[wall+k*.06,f+y+.04],[wall+k*.06,f+y-.04]],white)
-    // Curved ribs lean in from the glazing.
-    const bays=Math.round((z-a)/3.1)
-    for(let i=0;i<=bays;i++){
-      const d=a+(z-a)*i/bays
-      for(let j=3;j<curve.length;j++)b.rod('paint',b.coord(d,curve[j-1][0],curve[j-1][1]-.06),b.coord(d,curve[j][0],curve[j][1]-.06),.07,white,.14)
-      const line:Point[]=[[wall-k*.2,f],[wall-k*.24,f+1.8],[wall-k*.5,f+3.3],[wall-k*1.2,f+4.4],[wall-k*2.2,f+4.72]]
-      for(let j=1;j<line.length;j++)b.rod('paint',b.coord(d,...line[j-1]),b.coord(d,...line[j]),.12,white,.2)
-    }
-    for(const y of [.62,1.02])b.sweep('steel',a,z,[[wall-k*.42,f+y],[wall-k*.42,f+y+.05],[wall-k*.47,f+y+.05],[wall-k*.47,f+y]],0xb7bdbf)
-    const m=(left+right)/2
-    for(let d=a+1.5;d<z;d+=2.9)for(const o of [-1,1])b.pole('lamp',d,m+o*.9,f+4.68,.11,.03,0xfff8ea)
-    // Timber slabs on steel legs, photo 20494.
-    for(const t of [-10,-2,10])for(const o of [-1,1]){
-      const d=st.d+t+o*.95
-      b.box('paint',d,wall-k*1.05,f+.43,.46,.07,1.8,0xb4562c)
-      for(const e of [-.7,.7])b.box('steel',d+e,wall-k*1.05,f+.2,.36,.4,.05,0x9da3a6)
-    }
-    crossBoard(b,labels.led,st.d+5,m,f+2.8,2,.44,f+4.7)
-    crossBoard(b,labels.platform,st.d-5,m,f+2.8,2.3,.46,f+4.7)
-    crossBoard(b,labels.exit,along(s,-12),m,f+2.85,1.6,.4,f+4.7)
-    // Blue ticket gates at the terminal end of the level concourse.
-    for(let i=0;i<4;i++){
-      const x=m-1.8+i*1.2,d=along(s,-15.6)
-      b.box('steel',d,x,f+.46,.2,.92,1.5,0xc3c8cb)
-      b.box('paint',d,x,f+.95,.22,.08,1.55,0x2c57a8)
-      for(const e of [-1,1])b.box('paint',d+e*.76,x,f+.5,.21,.98,.05,0x2c57a8)
-    }
+  // Tube posts carry the boards. The hall above is open to the shell.
+  const posts=[-10.5,10.5]
+  for(const t of posts){
+    const d=st.d+t
+    for(const o of [-1,1])b.pole('paint',d,m+o*1.7,f+1.9,.13,3.8,0xeceeec)
+    b.box('paint',d,m,f+3.74,3.5,.12,.12,0xeceeec)
+    b.box('paint',d,m,f+.03,3.8,.06,.5,0xb7bdbf)
+  }
+  const roof=f+3.7
+  crossBoard(b,labels.led,st.d-10.5,m,f+2.95,2.2,.48,roof)
+  crossBoard(b,labels.platform,st.d+10.5,m,f+2.95,2.3,.46,roof)
+  // Timber slabs on steel legs, photo 20494.
+  for(const t of [-6,0,6])for(const o of [-1,1]){
+    const d=st.d+t+o*.95
+    b.box('paint',d,m,f+.43,.9,.07,1.8,0xb4562c)
+    for(const e of [-.7,.7])b.box('steel',d+e,m,f+.2,.7,.4,.05,0x9da3a6)
+  }
+  // Photo wall between the tubes at the outer end: white base, blue frame.
+  const end=along(s,st.half-.35),w=right-left-1.2
+  b.box('paint',end,m,f+.55,w,1.1,.3,0xe4e6e6)
+  b.box('paint',end,m,f+2,w,1.8,.24,0x2f6fb4)
+  const face=along(s,st.half-.5)
+  for(const [o,colour] of [[-1,0x7fa3bd],[0,0x15181b],[1,0x9fb4bf]])b.box('paint',face,m+o*w*.325,f+2,w*.3,1.45,.05,colour)
+  // Blue ticket gates at the terminal end of the level concourse.
+  b.box('paint',along(s,-st.half+4.4),m,f+3.1,4.9,.12,.12,0xeceeec)
+  for(const o of [-1,1])b.pole('paint',along(s,-st.half+4.4),m+o*2.4,f+1.55,.09,3.1,0xeceeec)
+  crossBoard(b,labels.exit,along(s,-st.half+4.4),m,f+2.6,1.6,.4,f+3.1)
+  for(let i=0;i<5;i++){
+    const x=m-2.4+i*1.2,d=along(s,-st.half+2.6)
+    b.box('steel',d,x,f+.46,.2,.92,1.5,0xc3c8cb)
+    b.box('paint',d,x,f+.95,.22,.08,1.55,0x2c57a8)
+    for(const e of [-1,1])b.box('paint',d+e*.76,x,f+.5,.21,.98,.05,0x2c57a8)
   }
 }
 

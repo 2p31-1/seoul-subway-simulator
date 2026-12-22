@@ -23,7 +23,8 @@ import {incheonTerminal} from './incheon-terminal.ts'
 import * as T from 'three'
 import {Batch,HALF,PI,tint,random,wrapAngle,type ProfilePoint} from './geometry.ts'
 import {type Course,type Platform} from '../course.ts'
-import {sidingAt,gapAt,gateOfTunnel,proportions} from './way.ts'
+import {sidingAt,gapAt,gateOfTunnel,proportions,rails} from './way.ts'
+import {loopPlan,loopRoad,type LoopPlan} from './nine-loop.ts'
 import {type Network,clamp} from '../lines.ts'
 import type {Surfaces} from './materials.ts'
 import {signs} from './signs.ts'
@@ -121,6 +122,7 @@ export class Station {
   private readonly nine:boolean
   private readonly fit?:Fit
   private readonly fitted:boolean
+  private readonly loop?:LoopPlan
   private readonly metal:boolean
   private readonly seed:number
   private boards:readonly string[]=[]
@@ -168,6 +170,8 @@ export class Station {
     this.doorPads=this.finish?.doors==='pads'&&(!this.outdoor||c.line.code==='K8')
     this.form=this.outdoor?undefined:platformForm(c.line.code,st.stop.code)
     this.padded=this.finish?.doors==='pads'&&(railwayOpen(c.line.code)||c.line.code.startsWith('Ki'))
+    this.loop=loopPlan(c,st,this.gap)
+    if(this.loop)this.customAprons=this.loop.aprons
     if(this.gayang)this.customAprons=gayangAprons(st,gapAt(c,st.d),sidingAt(c,st.d))
     if(this.gyeongin)this.customAprons=gyeonginAprons(st,gapAt(c,st.d),sidingAt(c,st.d))
     if(st.stop.name==='금정'&&st.layout==='twin')this.customAprons=geumjeongAprons(c,st,this.gap)
@@ -186,7 +190,7 @@ export class Station {
     // train. Reversing the course exchanges both the near and far faces.
     // On paired islands the two faces of the first island serve one
     // direction. The Eungam loop runs in the same direction on both trips.
-    const split=!this.customAprons&&(!st.siding||st.siding==='through'||this.mixed)&&
+    const split=(!this.customAprons||!!this.loop)&&(!st.siding||st.siding==='through'||this.mixed)&&
       (st.layout==='side'&&st.side<0||st.layout==='island'&&st.side>0)
     const paired=(st.siding==='outer'||st.siding==='middle')&&st.side>0&&(!this.customAprons||this.gyeongin)
     const loop=c.line.code==='K6'&&st.i>0&&st.i<6
@@ -208,6 +212,7 @@ export class Station {
       this.wall=st.side>0?-2.48:-edge
       this.farWall=st.side>0?edge:2.48
     }
+    if(this.loop){this.wall=this.loop.wall;this.farWall=this.loop.farWall}
     const structure=new PlatformBatch(c,kit,'Station / '+st.stop.name)
     this.batch=structure
     this.slideA=new Batch(c,kit,'Screen doors A');this.slideB=new Batch(c,kit,'Screen doors B')
@@ -426,6 +431,7 @@ export class Station {
       (u,v,l,r)=>b.sweep('bed',u,v,[[l,-.41],[r,-.41]],0x4f4e4c,2.8))
     if(this.outdoor||this.gayang)return
     if(!this.outdoor)jongnoPosts(b,st,a,z,f,y)
+    if(this.loop)loopRoad(b,this.loop,a,z,y,rails)
     if(this.nine)return nineStation(b,st,this.aprons,this.labels,a,z,f,y,wall,farWall)
     if(this.fit)return fitStation(b,st,this.fit,this.aprons,this.labels,a,z,f,y,wall,farWall)
     if(this.fitted)return (this.c.line.code==='Ka'?incheon1Interior:this.c.line.code==='Ki'?seohaeInterior:incheon2Interior)(b,st,this.aprons,this.labels,a,z,f,y)
@@ -1256,7 +1262,7 @@ export class Station {
       if(this.gayang)continue
       // Loops run past outside the platform of an express. Close off the
       // platforms only.
-      const loops=!this.elevated&&(sidingAt(c,st.d)<0||this.mixed||st.siding==='middle')
+      const loops=!this.elevated&&(sidingAt(c,st.d)<0||this.mixed||st.siding==='middle'||!!this.loop)
       if(loops)for(const [i,p] of this.aprons.entries()){
         b.box('cement',d,(p.left+p.right)/2,(y+floor)/2,p.right-p.left,y-floor+(i?0:.25),i?.22:.28,i?0x878580:0xa4a8a7)
       }else if(!this.elevated){

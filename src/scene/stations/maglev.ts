@@ -5,6 +5,7 @@ import {daylight} from '../airport-stations.ts'
 import {beam,crossBoard,ends,type Shed} from './arex-parts.ts'
 import {platformAccess} from '../turnout.ts'
 import {maglevBody} from './maglev-body.ts'
+import {maglevParking} from './maglev-parking.ts'
 import {maglevTerminal,paradiseArch} from './maglev-terminal.ts'
 
 // Incheon Airport Maglev, 102 to 106. White steel sheds with translucent
@@ -52,6 +53,7 @@ function lantern(s:Shed,d:number,x:number){
 
 export function maglevStation(s:Shed,stairs:(x:number)=>void,bench:(d:number,x:number,side:number)=>void){
   if(s.st.stop.code==='101')return maglevTerminal(s)
+  if(s.st.stop.code==='102')maglevParking(s)
   if(s.st.stop.code==='104')paradiseArch(s)
   const {b,st,aprons,labels,a,z,f,gap}=s,c=gap/2,dir=b.course.dir,form=maglevForm(st)
   const from=st.d+(dir>0?form.from:-form.to),to=st.d+(dir>0?form.to:-form.from)

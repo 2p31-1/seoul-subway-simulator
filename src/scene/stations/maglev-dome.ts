@@ -55,22 +55,27 @@ function outside(piece:Spot[],planes:Plane[]):Spot[][]{
 }
 
 export function terminalDome(s:Shed){
-  const {b,gap}=s,c=gap/2
+  const {b,gap}=s
   const patch=(key:string,line:Spot[],color:number)=>{
     const p=line.map(q=>spot(s,q))
     for(let i=1;i+1<p.length;i+=2)b.quad(key,p[0],p[i],p[i+1],p[Math.min(i+2,p.length-1)],color)
   }
-  // The mouth of the passage, an arch over both guideways.
-  const half=c+4.9,foot=-1.4,rise=8.4,n=12
-  const arch=(k=1):[number,number][]=>Array.from({length:n+1},(_,i)=>{
+  // Two mouths, an arch over each guideway (photos 55734 and 55735).
+  const half=4.6,foot=-1.4,rise=8.2,n=10
+  const arch=(c:number,k=1):[number,number][]=>Array.from({length:n+1},(_,i)=>{
     const e=PI*i/n
     return [c+half*k*Math.cos(e),foot+rise*k*Math.sin(e)]
   })
-  const line=arch(),planes:Plane[]=line.slice(1).map(([q,y],i)=>{
-    const [u,v]=line[i],nq=y-v,ny=u-q,l=Math.hypot(nq,ny)
-    return [nq/l,ny/l,(q*nq+y*ny)/l]
+  const centres=[-.65,gap+.65]
+  const mouths=centres.map(c=>{
+    const line=arch(c),planes:Plane[]=line.slice(1).map(([q,y],i)=>{
+      const [u,v]=line[i],nq=y-v,ny=u-q,l=Math.hypot(nq,ny)
+      return [nq/l,ny/l,(q*nq+y*ny)/l]
+    })
+    planes.push([0,-1,-foot])
+    return planes
   })
-  planes.push([0,-1,-foot])
+  const clear=(piece:Spot[])=>mouths.reduce((all,planes)=>all.flatMap(p=>outside(p,planes)),[piece])
 
   const spokes=72,rings=20
   // Every other ring is turned by half a tile, so the tiles are diamonds.
@@ -88,7 +93,7 @@ export function terminalDome(s:Shed){
     tile.push(at(i+.5,j))
     const colour=glazed?green[k%2]:silver[(k+j)%3]
     const mouth=wide<.5&&j>11
-    for(const piece of mouth?outside(tile,planes):[tile])patch('paint',piece,colour)
+    for(const piece of mouth?clear(tile):[tile])patch('paint',piece,colour)
   }
   // Pale lining and floor of the hall, seen from the platforms through the
   // glazing. Unlit, as the shell keeps the daylight out.
@@ -96,8 +101,18 @@ export function terminalDome(s:Shed){
   for(let i=0;i<spokes/2;i++)for(let j=0;j<rings/2;j++){
     const e=4*PI*(i+.5)/spokes,wide=Math.abs(Math.atan2(Math.sin(e),Math.cos(e)))
     const cell=j?[inner(i,j),inner(i,j+1),inner(i+1,j+1),inner(i+1,j)]:[inner(i,0),inner(i,1),inner(i+1,1)]
-    const colour=wide<1.2&&j>2&&j<6?0xa9bfb6:[0xb3b6b5,0xaaaead][(i+j)%2]
-    for(const piece of wide<.5&&j>4?outside(cell,planes):[cell])patch('light',piece,colour)
+    const glass=wide<1.2&&j>2&&j<6
+    const colour=glass?[0xd3dcd9,0xc3cfcb][(i+j)%2]:[0xb3b6b5,0xaaaead][(i+j)%2]
+    // Trusses cross the glazing (photos 20494 and 1005), flat and unlit.
+    if(glass)for(const u of [0,1/3,2/3])for(const turned of [false,true]){
+      const [p,q,r,o]=cell,w=u?.02:.045
+      const on=(x:number,y:number):Spot=>{
+        const c=[0,1,2].map(n=>(p[n]*(1-y)+q[n]*y)*(1-x)+(o[n]*(1-y)+r[n]*y)*x)
+        return [c[0]*.988+PEAK[0]*.012,c[1]*.988+PEAK[1]*.012,c[2]-.2]
+      }
+      patch('light',turned?[on(0,u),on(1,u),on(1,u+w),on(0,u+w)]:[on(u,0),on(u,1),on(u+w,1),on(u+w,0)],u?0x8d9596:0x62696c)
+    }
+    for(const piece of wide<.5&&j>4?clear(cell):[cell])patch('light',piece,colour)
   }
   for(let i=0;i<spokes/2;i++){
     const rim=(k:number):Spot=>{
@@ -107,12 +122,14 @@ export function terminalDome(s:Shed){
     }
     patch('light',[[PEAK[0],PEAK[1],foot],rim(i),rim(i+1)],0x8f9392)
   }
-  // A white collar stands proud of the tiles around the mouth.
-  const collar=arch(1.05)
-  for(let i=0;i<n;i++){
-    const [q,y]=line[i],[u,v]=line[i+1],[g,h]=collar[i],[k,l]=collar[i+1]
-    patch('paint',[[56,g,h],[78,g,h],[78,k,l],[56,k,l]],0xdfe3e3)
-    patch('paint',[[78,g,h],[78,q,y],[78,u,v],[78,k,l]],0xeef0ef)
+  // A white collar stands proud of the tiles around each mouth.
+  for(const c of centres){
+    const line=arch(c),collar=arch(c,1.07)
+    for(let i=0;i<n;i++){
+      const [q,y]=line[i],[u,v]=line[i+1],[g,h]=collar[i],[k,l]=collar[i+1]
+      patch('paint',[[56,g,h],[78,g,h],[78,k,l],[56,k,l]],0xdfe3e3)
+      patch('paint',[[78,g,h],[78,q,y],[78,u,v],[78,k,l]],0xeef0ef)
+    }
   }
   // Low roofs reach out over the forecourt on both sides.
   for(const rows of wings)for(let i=1;i<rows.length;i++){
