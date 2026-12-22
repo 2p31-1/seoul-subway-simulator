@@ -1,6 +1,7 @@
 import {arexMappedSiding} from './stations/arex-halls.ts'
 import {geumjeongMapped,geumjeongLevel} from './geumjeong.ts'
 import {oksuPark} from './oksu-park.ts'
+import {irisGarden} from './stations/iris-garden.ts'
 import {oksuMapped} from './oksu-station.ts'
 import {ttukseomPaved,ttukseomRoads} from './ttukseom.ts'
 import {oksuGround,oksuPath,oksuRailLevel} from './oksu-bank.ts'
@@ -869,6 +870,7 @@ export class SeoulLand{
         this.grove(banks,i,j,seed)
         farmStructures(banks,this,this.cover,i,j,this.envelope)
         oksuPark(banks,this,i,j)
+        irisGarden(banks,this,i,j,this.envelope)
         const earth=new T.Object3D()
         embankments(this.cover,i,j,(x,z)=>pavement(this,x,z),(x,y,z,yaw,slope,r)=>{
           if(onStreet(this.kit,x,z,.69)||this.envelope.floor(x,z,4.3,2,-yaw)!==-Infinity)return
