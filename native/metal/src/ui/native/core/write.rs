@@ -559,30 +559,43 @@ impl<A> Writer<'_, A> {
     }
 }
 
-/// "14:05" in the order of the Korean field, with the padding of each part.
 /// Which part of a field of time a point in the window is on: noon, the hour
-/// or the minute. None beside and between them.
+/// or the minute. None beside and between them. Chromium finds them a little
+/// before they begin and end; measured on fields of three sizes with steps of a
+/// quarter of a point, which this follows to half a point.
 pub(crate) fn time_part<A: Copy + PartialEq>(tree: &Tree<A>, index: usize, value: &str, [x, y]: [f32; 2]) -> Option<usize> {
+    const EARLY: f32 = 0.9;
+    let [from, tall] = time_line(tree, index, value);
+    if !(from - EARLY..from + tall - 0.2).contains(&y) {
+        return None;
+    }
     let n = &tree.nodes[index];
-    let ([left, top, ..], [dx, dy, _, h], t) = (n.area(), n.content_area(), &n.style.text);
-    let (spec, mut at) = (t.spec(), left + dx);
+    let t = &n.style.text;
+    let (spec, mut at) = (t.spec(), n.area()[0] + n.content_area()[0] - EARLY);
     for (i, (part, pad)) in clock(value).into_iter().enumerate() {
         let shape = font::shape(&spec, &part);
         let count = shape.pen.len() - 1;
         let wide = shape.width() + t.spacing * count as f32 + 2. * pad;
         if pad > 0. && (at..at + wide).contains(&x) {
-            let tall = |text| {
-                let (a, d) = super::inline::metrics(t, Some((&font::shape(&spec, text), 0..1)), tree.grid);
-                (a + d, a)
-            };
-            let ((digits, up), (line, base)) = (tall("0"), tall(if clock(value)[0].0.starts_with('오') { "오" } else { "0" }));
-            let from = top + dy + (h - line) / 2. + base - up - 1.;
-            return (from..from + digits + 2.).contains(&y).then_some(i / 2);
+            return Some(i / 2);
         }
         at += wide;
     }
     None
 }
+/// Top and height of these parts in the window.
+pub(crate) fn time_line<A: Copy + PartialEq>(tree: &Tree<A>, index: usize, value: &str) -> [f32; 2] {
+    let n = &tree.nodes[index];
+    let ([_, top, ..], [_, dy, _, h], t) = (n.area(), n.content_area(), &n.style.text);
+    let spec = t.spec();
+    let tall = |text| {
+        let (a, d) = super::inline::metrics(t, Some((&font::shape(&spec, text), 0..1)), tree.grid);
+        (a + d, a)
+    };
+    let ((digits, up), (line, base)) = (tall("0"), tall(if clock(value)[0].0.starts_with('오') { "오" } else { "0" }));
+    [top + dy + (h - line) / 2. + base - up - 1., digits + 2.]
+}
+/// "14:05" in the order of the Korean field, with the padding of each part.
 fn clock(value: &str) -> [(String, f32); 5] {
     if let Some([noon, h, m]) = crate::edit::parts(value) {
         return [(noon.into(), 1.), (" ".into(), 0.), (h.into(), 1.), (":".into(), 0.), (m.into(), 1.)];

@@ -180,6 +180,12 @@ if(browser)try{
     let moved
     CanvasRenderingContext2D.prototype.translate=function(x,y){if(this.canvas.id==='s-map')moved=[x,y];return shift.call(this,x,y)}
     CanvasRenderingContext2D.prototype.scale=function(x,y){if(this.canvas.id==='s-map')window.__map=[(this.canvas.clientWidth/2-moved[0])/x,(this.canvas.clientHeight/2-moved[1])/x,x];return scale.call(this,x,y)}
+    // The time at the left edge of the diagram, from the first time written.
+    const write=CanvasRenderingContext2D.prototype.fillText
+    CanvasRenderingContext2D.prototype.fillText=function(text,x,...a){
+      if(this.canvas.id==='diagram'&&/^\d\d:\d\d$/.test(text)&&x<=86+(this.canvas.clientWidth-101)/6)window.__edge=text.slice(0,2)*3600+text.slice(3)*60-Math.round((x-72)*3600/(this.canvas.clientWidth-101))
+      return write.call(this,text,x,...a)
+    }
     // How long ago the last letter was typed at the same control.
     const typed=new WeakMap()
     window.addEventListener('keypress',e=>{if(!e.target.matches?.('select'))return;window.__gap=e.timeStamp-(typed.get(e.target)??-1e9);typed.set(e.target,e.timeStamp)},true)
@@ -223,7 +229,8 @@ if(browser)try{
       layers:['terrain','roads','cars','passengers'].map(k=>kept[k]),stage:null,booked:document.querySelector('#schedule').classList.contains('booked'),
       targets,scrolled,map:document.querySelector('#seoul').hidden?null:window.__map,
       scenery:sheet.open&&sheet.querySelector('#light')?[sheet.querySelector('#light').selectedIndex,sheet.querySelector('#scene-time').value]:null,
-      vehicle:document.querySelector('#car-choice').selectedIndex,trains:sheet.open&&sheet.querySelector('#service-kind')?[...sheet.querySelectorAll('select')].map(s=>s.selectedIndex):null,...(g?{
+      vehicle:document.querySelector('#car-choice').selectedIndex,trains:sheet.open&&sheet.querySelector('#service-kind')?[...sheet.querySelectorAll('select')].map(s=>s.selectedIndex):null,
+      marked:sheet.open&&sheet.querySelector('.d-list [aria-current]')?[[...sheet.querySelectorAll('.d-list button')].findIndex(b=>b.ariaCurrent),window.__edge]:null,...(g?{
       stage:g.stage,rate:g.rate,hidden:g.hud.hidden,view:w.mode,car:w.car,sitting:w.sitting,phase:s.phase,mode:s.mode,notch:s.notch,reverser:s.reverser,
       ato:s.ato,autoDoors:s.autoDoors,headlight:s.headlight,foglight:s.foglight,cutOut:s.brakes.cutOut,position:s.position,
       trip:[s.course.line.code,s.course.dir,s.plan.start,s.calls.length,s.plan.service?.start??0,s.results.length],from:s.calls[0].stop.name,
@@ -358,7 +365,7 @@ const same=(key,a,b,clock)=>key==='map'&&a==null||(a==null||b==null?a==b:
   key==='map'?a.every((v,i)=>Math.abs(v-b[i])<1e-4*Math.max(100,Math.abs(v))):key==='scrolled'?a.length===b.length&&a.every((v,i)=>Math.abs(v-b[i])<1.5):
   // The volume has single precision in the application.
   key==='scenery'?a[0]===b[0]&&later(a[1],b[1],clock):key==='time'?later(a,b,clock):
-  key==='began'?b-a>-1e-3&&b-a<=clock:key==='focus'?b===''||b===' (숨음)'||plain(a)===plain(b):key==='volume'?Math.abs(a-b)<1e-6:typeof a==='number'&&key!=='position'?Math.abs(a-b)<1e-9:
+  key==='marked'?a[0]===b[0]&&(a[1]-b[1])%86400===0:key==='began'?b-a>-1e-3&&b-a<=clock:key==='focus'?b===''||b===' (숨음)'||plain(a)===plain(b):key==='volume'?Math.abs(a-b)<1e-6:typeof a==='number'&&key!=='position'?Math.abs(a-b)<1e-9:
   Array.isArray(a)?a.length===b.length&&a.every((v,i)=>same('',v,b[i])):typeof a==='string'&&typeof b==='string'?a.toLowerCase()===b.toLowerCase():a===b)
 let wrong=0,shown=0,before=[]
 const count={}

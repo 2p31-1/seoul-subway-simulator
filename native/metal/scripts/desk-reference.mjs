@@ -50,7 +50,8 @@ const variants={
     blocked:`s.changeover.tractionBlocked=true;s.changeover.notice='AC 전환 필요';s.changeover.distance=0;g.hud.update(1)`},
   'hud-passenger':{'':''},'hud-ride':{'':''},'hud-score':{'':''},'hud-risk':{'':''},'hud-missed':{'':''},'hud-fps':{'':''},'hud-hidden':{'':''},
   'hud-caption':captions('hud-doors'),'hud-caption-ride':captions('hud-ride'),
-  pause:{'':''},stops:{'':''},finish:{'':''},incident:{'':''}
+  pause:{'':''},stops:{'':''},finish:{'':''},incident:{'':''},
+  'hud-replay':{'':'',above:`g.hud.view('top')`}
 }
 // Scale 2 as on a real screen: Chromium then rounds lines and layers to device
 // pixels. With the scale of the developer tools it rounds to whole points.
