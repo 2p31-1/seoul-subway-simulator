@@ -810,18 +810,20 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                 P3(center, roof, 0.92),
                 P3(center - span / 2., roof, 0.66),
             ];
+            // The surveyed ceiling is the underside. The weather skin keeps its own colour.
+            let (cover, soffit) = (&prof[..4], &prof[3..]);
             let panel = |start: f64, end: f64| {
-                let ceiling = survey.ceiling.unwrap_or(if hub { 0x626568 } else { 0x858c8c });
                 if sindap {
                     let n = ((end - start) / 5.9).ceil();
                     let pitch = (end - start) / n;
-                    let color = survey.ceiling.unwrap_or(0x5d6061);
                     for j in js::upto(0., n, 1.) {
                         let d = start + j * pitch;
                         let u = d + pitch / 2.;
-                        b.sweep(Mat::BASE, d, u - 0.62, &prof, color, 1., 3.2);
+                        for (from, to) in [(d, u - 0.62), (u + 0.62, d + pitch)] {
+                            b.sweep(Mat::BASE, from, to, cover, 0x5d6061, 1., 3.2);
+                            b.sweep(Mat::BASE, from, to, soffit, survey.ceiling.unwrap_or(0x5d6061), 1., 3.2);
+                        }
                         b.sweep(Mat::GLASS, u - 0.62, u + 0.62, &prof, 0x43d4e6, 1., 3.2);
-                        b.sweep(Mat::BASE, u + 0.62, d + pitch, &prof, color, 1., 3.2);
                     }
                     for offset in [-1.29, -0.87, 0.87, 1.29] {
                         let x = center + offset;
@@ -829,7 +831,9 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                             P(x + 0.034, roof - 0.075), P(x + 0.034, roof)], 0x9c9c92, 1., 3.2);
                     }
                 } else {
-                    b.sweep(Mat::BASE, start, end, &prof, ceiling, 1., 3.2);
+                    let skin = if hub { 0x626568 } else { 0x858c8c };
+                    b.sweep(Mat::BASE, start, end, cover, skin, 1., 3.2);
+                    b.sweep(Mat::BASE, start, end, soffit, survey.ceiling.unwrap_or(skin), 1., 3.2);
                 }
                 // Keep both axes of the ceiling grid clear of the stairwell cutout.
                 let louver = survey.louver.unwrap_or_default();
@@ -869,11 +873,12 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                         Mat::BASE,
                         access - 6.,
                         access + 6.,
-                        &[P(l, roof), P(l, roof + 0.21), P(r, roof + 0.21), P(r, roof), P(l, roof)],
-                        survey.ceiling.unwrap_or(0x858c8c),
+                        &[P(l, roof), P(l, roof + 0.21), P(r, roof + 0.21), P(r, roof)],
+                        0x858c8c,
                         1.,
                         3.2,
                     );
+                    b.sweep(Mat::BASE, access - 6., access + 6., &[P(r, roof), P(l, roof)], survey.ceiling.unwrap_or(0x858c8c), 1., 3.2);
                 }
             }
             for d in [a, z] {
@@ -2447,7 +2452,7 @@ fn bosan_shed(b: &Batch, st: &Platform, lo: f64, hi: f64, a: f64, z: f64, f: f64
         let x = |u: f64| center + s * u;
         let wall = x(r);
         let q = x(r - 0.16);
-        let ceiling = platform_details(&b.course.line.code, &st.stop.code, -s * b.course.dir).ceiling.unwrap_or(0x8b9089);
+        let ceiling = platform_details(&b.course.line.code, &st.stop.code, -s * b.course.dir).ceiling;
         b.sweep(Mat::BASE, a, z, &[P(wall, -1.3), P(wall, 3.94), P(q, 3.94), P(q, f)], tile, 1., 3.2);
         b.sweep(Mat::GLASS, a, z, &[P(wall, 3.94), P(wall, 4.81)], 0x9fbbcc, 1., 3.2);
         b.sweep(Mat::STEEL, a, z, &[P(wall, 4.81), P(wall, 5.75)], 0x555956, 1., 3.2);
@@ -2458,8 +2463,11 @@ fn bosan_shed(b: &Batch, st: &Platform, lo: f64, hi: f64, a: f64, z: f64, f: f64
         for i in 1..roof.len() {
             let (u, y) = roof[i - 1];
             let (v, h) = roof[i];
-            let (mat, color) = if i == 1 { (Mat::GLASS, 0x5aaaa4) } else { (Mat::BASE, ceiling) };
+            let (mat, color) = if i == 1 { (Mat::GLASS, 0x5aaaa4) } else { (Mat::BASE, 0x8b9089) };
             b.sweep(mat, a, z, &[P(x(u), y), P(x(v), h)], color, 1., 3.2);
+            if let (Some(ceiling), true) = (ceiling, i > 1) {
+                b.sweep(Mat::BASE, a, z, &[P(x(u), y - LINING), P(x(v), h - LINING)], ceiling, 1., 3.2);
+            }
             b.sweep(Mat::PAINT, a, z, &[P(x(v), h), P(x(v), h - 0.16), P(x(v - 0.08), h - 0.16), P(x(v - 0.08), h)], beam, 1., 3.2);
             for j in js::through(0., n, 1.) {
                 let d = a + (z - a) * j / n;
@@ -2545,7 +2553,9 @@ fn glazed_shed(b: &Batch, st: &Platform, a: f64, z: f64, lo: f64, hi: f64, steel
 
 // Curved rafters and longitudinal purlins follow each platform's curvature.
 // Seongsu has a central roof light, Gojan has green translucent outer spans.
-fn curved_canopy(b: &Batch, a: f64, z: f64, lo: f64, hi: f64, y: f64, rise: f64, steel: u32, glazed: bool, green: bool, cladding: Option<u32>) {
+/// Observed ceiling colours hang just below the outer skin.
+const LINING: f64 = 0.035;
+fn curved_canopy(b: &Batch, a: f64, z: f64, lo: f64, hi: f64, y: f64, rise: f64, steel: u32, glazed: bool, green: bool, ceiling: Option<u32>) {
     let n = 14.;
     let height = |i: f64| y + rise * (1. - js::pow((2. * i / n - 1.), 2.));
     let width = (hi - lo) / n;
@@ -2566,11 +2576,14 @@ fn curved_canopy(b: &Batch, a: f64, z: f64, lo: f64, hi: f64, y: f64, rise: f64,
                     0xe9e6d8
                 }
             } else {
-                cladding.unwrap_or(0x747b7a)
+                0x747b7a
             },
             1.,
             3.2,
         );
+        if let (Some(ceiling), false) = (ceiling, light) {
+            b.sweep(Mat::BASE, a, z, &[P(x, h - LINING), P(x + width, next - LINING)], ceiling, 1., 3.2);
+        }
         b.sweep(
             Mat::PAINT,
             a,
@@ -2661,7 +2674,7 @@ fn green_shed(b: &Batch, st: &Platform, lo: f64, hi: f64) {
             let panel = if light {
                 (if seongsu { 0xc5ccb4 } else { 0xd6e1df })
             } else {
-                ceiling.unwrap_or(0x6d7475)
+                0x6d7475
             };
             b.sweep(
                 if light { Mat::GLASS } else { Mat::BASE },
@@ -2672,6 +2685,9 @@ fn green_shed(b: &Batch, st: &Platform, lo: f64, hi: f64) {
                 1.,
                 3.2,
             );
+            if let (Some(ceiling), false) = (ceiling, light) {
+                b.sweep(Mat::BASE, a, z, &[P(x, y - LINING), P(xx, h - LINING)], ceiling, 1., 3.2);
+            }
             b.sweep(
                 Mat::PAINT,
                 a,

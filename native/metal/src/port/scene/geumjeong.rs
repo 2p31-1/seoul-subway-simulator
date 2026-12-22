@@ -992,20 +992,13 @@ pub fn geumjeong_station(
             }
         }
         for (lo, hi) in [(a, st.d - 63.), (st.d - 42., st.d + 42.), (st.d + 63., z)] {
+            b.sweep(Mat::BASE, lo, hi, &[P(mid - 3.87, roof), P(mid, roof + 0.61), P(mid + 3.87, roof)], survey.ceiling.unwrap_or(0x79766f), 1., 3.2);
             b.sweep(
                 Mat::BASE,
                 lo,
                 hi,
-                &[
-                    P(mid - 3.87, roof),
-                    P(mid, roof + 0.61),
-                    P(mid + 3.87, roof),
-                    P(mid + 3.87, roof + 0.14),
-                    P(mid, roof + 0.75),
-                    P(mid - 3.87, roof + 0.14),
-                    P(mid - 3.87, roof),
-                ],
-                survey.ceiling.unwrap_or(0x79766f),
+                &[P(mid + 3.87, roof), P(mid + 3.87, roof + 0.14), P(mid, roof + 0.75), P(mid - 3.87, roof + 0.14), P(mid - 3.87, roof)],
+                0x79766f,
                 1.,
                 3.2,
             );

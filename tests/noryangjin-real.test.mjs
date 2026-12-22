@@ -20,7 +20,7 @@ function station(dir,type){
   const u=x=>(x-zero)*dir
   // Defer the browser's canvas/texture uploads, run the real geometry jobs.
   const station=new Station(c,{},st,{},null,{})
-  const boxes=[],faces=[],roofs=[],doors=new Set()
+  const boxes=[],faces=[],roofs=[],skins=[],doors=new Set()
   for(const b of [station.batch,station.slideA,station.slideB,station.steps]){
     b.add=()=>{}
     b.face=(key,d,x,y,w,h,yaw)=>faces.push({key,d,u:u(x),y,w,h,yaw})
@@ -35,18 +35,21 @@ function station(dir,type){
         const x=shift(st.d),lo=Math.min(...heights),hi=Math.max(...heights)
         boxes.push({key,d:(a+z)/2,x,u:u(x),y:(lo+hi)/2,w:Math.max(...xs)-Math.min(...xs),h:hi-lo,l:z-a})
       }
-      if(key==='base'&&profile.some(([,y])=>y>4.6&&y<5.2))roofs.push(profile.map(([x])=>u(x)))
+      if(key==='base'&&profile.some(([,y])=>y>4.6&&y<5.2)){
+        roofs.push(profile.map(([x])=>u(x)))
+        skins.push({top:Math.max(...heights)-Math.min(...heights)>.45,color})
+      }
     }
   }
   station.platform()
   station.platformDoors()
   station.canopy()
-  return {c,st,boxes,faces,roofs,doors,labels:station.labels}
+  return {c,st,boxes,faces,roofs,skins,doors,labels:station.labels}
 }
 
 for(const dir of [1,-1])for(const type of ['일반','일반·급행선','서울 급행']){
   test(`Noryangjin keeps low platforms 6 and 7 bare and signs on the street frontage (${type} ${dir})`,()=>{
-    const {c,st,boxes,faces,roofs,doors,labels}=station(dir,type)
+    const {c,st,boxes,faces,roofs,skins,doors,labels}=station(dir,type)
     const decks=boxes.filter(b=>b.key==='cement'&&b.l>200&&b.y>0&&b.y+b.h/2<.6)
     assert.equal(decks.length,2)
     assert.ok(decks[0].u>9&&decks[0].u<13&&decks[1].u>24)
@@ -60,7 +63,9 @@ for(const dir of [1,-1])for(const type of ['일반','일반·급행선','서울 
       const obstruction=boxes.find(b=>b.u>lo+.1&&b.u<hi-.1&&Math.abs(b.d-st.d)<90&&b.y>.55&&b.y<5)
       assert.equal(obstruction,undefined)
     }
-    assert.equal(roofs.length,4)
+    // Every canopy has a light weather skin above the dark surveyed soffit.
+    assert.deepEqual([true,false].map(top=>skins.filter(p=>p.top===top).length),[4,4])
+    for(const p of skins)assert.equal(p.color===0x858c8c,p.top)
     // 1, 2, 4 and 5 retain their glazed door lines on all three routes.
     assert.deepEqual([...doors].sort((a,b)=>a-b),[-30,-20,-4,4])
     const signs=faces.filter(f=>f.key===labels.exterior||f.key===labels.liftName)

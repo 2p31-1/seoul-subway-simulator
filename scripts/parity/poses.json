@@ -403,6 +403,9 @@
 {"id":"free-jayang-deck","route":"K7","station":"자양","view":"free","spot":[-20,3.4,2.75],"yaw":10,"tags":["free","day","station","platform","station-survey"],"note":"한강 쪽 전망대"},
 {"id":"drone-gangbyeon","route":"K2","station":"강변","view":"drone","orbit":{"radius":160,"height":80},"tags":["drone","day","urban","station-survey"],"note":"터미널과 테크노마트"},
 {"id":"front-dangsan-walls","route":"K2","station":"당산","view":"front","dir":-1,"offset":-420,"tags":["front","day","rail","station-survey"],"note":"당산 접근부 방음벽"},
-{"id":"front-k1-cut","route":"K1","station":"의정부","view":"front","offset":600,"tags":["front","day","rail","station-survey"],"note":"지상 구간의 옹벽과 방음벽"}
+{"id":"front-k1-cut","route":"K1","station":"의정부","view":"front","offset":600,"tags":["front","day","rail","station-survey"],"note":"지상 구간의 옹벽과 방음벽"},
+{"id":"drone-guui-roof","route":"K2","station":"구의","view":"drone","orbit":{"radius":110,"height":70},"tags":["drone","day","station","station-survey"],"note":"뚝섬형 지붕: 바깥은 회색, 밑면만 관찰한 천장색"},
+{"id":"drone-sangnoksu-roof","route":"K4","station":"상록수","view":"drone","orbit":{"radius":110,"height":70},"tags":["drone","day","station","station-survey"],"note":"두 지붕의 바깥은 같은 색"},
+{"id":"drone-nokcheon-roof","route":"K1","station":"녹천","view":"drone","orbit":{"radius":110,"height":70},"tags":["drone","day","station","station-survey"],"note":"일반 승강장 지붕 윗면과 역사"}
 ]
 }
