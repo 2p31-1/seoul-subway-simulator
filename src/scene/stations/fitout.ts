@@ -19,7 +19,7 @@ export type Signs=ReturnType<typeof signs>
 export type Fit={
   /** Tile colour, and dark insets: [kind, colour]. */
   floor:number
-  inlay?:['bars'|'squares'|'bands'|'long',number]
+  inlay?:['bars'|'squares'|'bands'|'long'|'weave'|'chevron'|'rows',number]
   wall:number
   /** Panel length and course height. Odd courses shift by half a panel. */
   panel:[number,number]
@@ -74,6 +74,11 @@ export type Fit={
   cabinet?:number
   /** Bench seat and the frame around it. */
   bench?:[wood:number,frame:number]
+  /** Two benches below every name board, with a timber back on the wall or
+   * without. Bundang line photographs, see docs/seoul-bundang-platforms.md. */
+  pairs?:'back'|'plain'
+  /** Vending machines and a wide notice case between the name boards. */
+  shops?:boolean
   /** The plum branch relief of Yangjae Citizen's Forest between the boards. */
   forest?:boolean
 }
@@ -341,6 +346,34 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       b.sweep('granite',a,z,[[at(width-.36),f+.005],[at(width-.02),f+.005]],color,1)
       return
     }
+    const slab=(d:number,u:number,w:number,l:number,c=color)=>{if(u-w/2>from-.05&&u+w/2<to+.05)b.box('granite',d,at(u),f+.004,w,.007,l,c)}
+    if(kind==='weave'){
+      // Dark slabs laid crosswise and lengthwise in turn.
+      for(const [i,d] of marks(1.8).entries())for(let j=0;j<6;j++){
+        const u=from+.6+j*1.2
+        if((i+j)%2)slab(d,u,1.16,.58);else slab(d+.9,u,.58,1.16)
+      }
+      return
+    }
+    if(kind==='rows'){
+      // A row of four squares, black at the ends and straw in the middle,
+      // then a thin black bar.
+      for(const [i,d] of marks(3).entries()){
+        if(i%2){slab(d,middle,2.4,.12);continue}
+        for(let j=0;j<4;j++)slab(d,middle-.9+j*.6,.58,.58,j%3?0xb9a566:color)
+      }
+      return
+    }
+    if(kind==='chevron'){
+      // Two nested arrows across the platform, pointing at the wall.
+      for(const d of marks(9,4.5))for(const [tip,reach] of [[to-.35,3.6],[to-1.45,2.3]] as const)for(const o of [-1,1]){
+        const p=(l:number,u:number)=>b.coord(d+o*l,at(u),f+.012),deep=tip-from
+        if(deep<.8)continue
+        const [q,v]=[p(0,tip),p(.42,tip)],[g,h]=[p(reach,from),p(reach+.42,from)]
+        if(o*Math.sign(at(1)-at(0))>0)b.quad('granite',q,g,h,v,color);else b.quad('granite',v,h,g,q,color)
+      }
+      return
+    }
     for(const [i,d] of marks(kind==='squares'?1.8:1.5).entries()){
       const u=from+(to-from)*[.16,.62,.36,.84,.5][i%5]
       if(kind==='squares')b.box('granite',d,at(u),f+.004,.58,.007,.58,color)
@@ -423,6 +456,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     if(fit.wells){
       for(const d of marks(26,-6))hang(d,at(w*.42),labels.led,2.1,.59)
       for(const d of marks(26,7))hang(d,at(w*.42),labels.platform,2.3,.46)
+      if(fit.pairs)return
       for(const d of marks(13,3))if(!inWell(d,2.5)){
         if(fit.cubes)for(const o of [-1.7,-.85,0,.85,1.7])cube(d+o,x-s*.42)
         else stool(d,x-s*.36)
@@ -497,9 +531,18 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       if(inWell(d,w/2+.3))continue
       if(fit.form!=='arch'&&(!plaque||plaque.edge!==undefined))b.box('paint',d,x+s*.03,level,.05,h+.03,w+.03,0x3a4148)
       b.face(labels.nameFor(s<0),d,x+s*.066,level,w,h,s*HALF)
+      if(fit.pairs)for(const o of [-1.2,1.2]){
+        if(inWell(d+o,1.2))continue
+        stool(d+o,x+s*.4)
+        if(fit.pairs==='back')b.box('paint',d+o,x+s*.05,f+.86,.045,.16,1.72,fit.bench?.[0]??0x9a5a34)
+      }
     }
     for(const [k,d] of marks(16,0).entries()){
       if(inWell(d,1.4))continue
+      if(fit.shops){
+        if(k%2)notices(d,x,s);else if(!inWell(d,2.2))machines(d,x,s)
+        continue
+      }
       if(fit.forest){forestBay(b,d,x,s,f,k%2?1:-1);continue}
       if(k%2&&fit.cabinet!==undefined){
         b.box('paint',d,x+s*.05,f+.95,.1,1.5,1.1,fit.cabinet)
@@ -515,6 +558,36 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
         b.box('red',d+1.2,x+s*.09,f+2,.16,.26,.24,0x8f2a26)
       }
     }
+  }
+
+  /** Dark frame with four sheets of paper behind glass. */
+  function notices(d:number,x:number,s:number){
+    b.box('paint',d,x+s*.03,f+1.42,.06,1.12,3.1,0x3c4146)
+    for(const [i,color] of [0xdfe3e4,0xd2dbe2,0xe6e0cf,0xdde4e0].entries())b.box('paint',d+(i-1.5)*.73,x+s*.063,f+1.38,.008,.92,.68,color)
+  }
+
+  /** Two drinks machines and a plain cabinet, 0.75 m deep, on the wall. */
+  function machines(d:number,x:number,s:number){
+    for(const [i,color] of [0xdcdedd,0x5e666c,0xd9d2a8].entries()){
+      const q=d+(i-1)*1.04,front=x+s*.76
+      b.box('paint',q,x+s*.39,f+.94,.74,1.84,.98,color)
+      b.box('base',q,x+s*.37,f+.04,.68,.08,.94,0x26282a)
+      if(i===2){
+        // Trolley store: a printed panel above a plain door.
+        b.box('paint',q,front,f+1.34,.012,.62,.84,0x93a3b2)
+        b.box('steel',q-.38,front,f+.8,.02,.2,.03,0x55595c)
+        continue
+      }
+      b.box('rubber',q-.1,front,f+1.2,.012,1.02,.68,0x1b2126)
+      for(let row=0;row<4;row++){
+        b.box('light',q-.1,front+s*.008,f+.8+row*.25,.012,.018,.66,0xe8edf0)
+        for(let k=0;k<5;k++)b.box('paint',q-.1+(k-2)*.126,front+s*.01,f+.9+row*.25,.012,.15,.07,
+          [0xb03b32,0x2f6e9c,0xd6b13c,0x3b8a57,0xe3e3de,0x7a4a33][(k*2+row*3+i)%6])
+      }
+      b.box('steel',q+.37,front,f+1.16,.014,.4,.14,0x9a9fa3)
+      b.box('rubber',q-.1,front,f+.42,.014,.2,.6,0x1b1d1f)
+    }
+    b.face('shadow',d,x+s*.5,f+.026,1.7,3.6,0,0xffffff,-HALF)
   }
 
   /** Island platform with central columns, stairs and two rows of light. */
