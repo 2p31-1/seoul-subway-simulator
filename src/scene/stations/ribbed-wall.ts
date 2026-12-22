@@ -14,6 +14,10 @@ export function ribbedWall(b:Batch,a:number,z:number,x:number,s:number,f:number,
     return points
   }
   b.sweep('paint',a,z,arch(.03),0xe9e8e4,1,3.2)
-  const frame:ProfilePoint[]=[[x+s*.036,f+.12,.6],[x+s*.036,f+1.2,.9],...arch(.036)]
-  for(let d=a+.6;d<z;d+=pitch)b.sweep('paint',d-.045,d+.045,frame,rib)
+  // The rib widens where it leaves the wall.
+  const post:ProfilePoint[]=[[x+s*.036,f+.12,.6],[x+s*.036,f+1.2,.9],[x+s*.036,low,1.02]],bow=arch(.036)
+  for(let d=a+.6;d<z;d+=pitch){
+    b.sweep('paint',d-.045,d+.045,post,rib)
+    b.sweep('paint',d-.085,d+.085,bow,rib)
+  }
 }

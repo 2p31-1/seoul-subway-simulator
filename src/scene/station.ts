@@ -794,7 +794,8 @@ export class Station {
           pole(y-.19,.38,.041,'steel',0x525656)
         }else{
           const h=detail.baseHeight??.34
-          pole(f+h/2,h,.023,'steel',detail.base??this.survey.base??0x505962)
+          // The tall foot at Dongdaemun History & Culture Park is a white panel.
+          pole(f+h/2,h,.023,st.stop.code==='536'?'base':'steel',detail.base??this.survey.base??0x505962)
           if(clad){
             // Enamelled panels meet at open joints. Tiles run to the ceiling.
             if(clad!=='tile'&&clad!=='brick'&&clad!=='marble')for(let j=1;j<4;j++)pole(f+height*j/4,.012,.003,'base',0x77767a)
@@ -859,6 +860,8 @@ export class Station {
       const o=s>0&&!this.single?near:this.lockerBay(near)
       if(Math.abs(o)+2>=st.half)continue
       if(this.single)this.cabinet(st.d+o,s>0?this.farWall-.27:this.wall+.27,-s)
+      // Island lockers on lines 5 and 6 stand against a column.
+      else if(s>0&&/^K[56]/.test(this.c.line.code))this.cabinet(st.d+Math.round(o/6.2)*6.2+1.05,column,0)
       else if(s>0)this.cabinet(st.d+o,center,0)
       else for(const [x,q] of this.stacked?[[this.wall,1]]:[[this.wall,1],[this.farWall,-1]])this.cabinet(st.d+o,x+q*.27,q)
     }
