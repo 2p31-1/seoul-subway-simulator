@@ -79,4 +79,6 @@ export const rows:NoiseRow[]=[
   ['Kk','초당','동백',0.57,0.939,1,'foldedGrey'],
   // Jt-wJk5vgaQ 1566–1572 s
   ['Kk','어정','지석',0.64,0.763,-1,'foldedPale'],
+  // RPyeaOIIqRE 78–91 s
+  ['Kk','기흥','강남대',0.775,0.952,1,'parapetMesh'],
 ]

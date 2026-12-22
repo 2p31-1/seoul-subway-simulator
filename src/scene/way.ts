@@ -643,6 +643,15 @@ export function viaduct(b:Batch,a:number,z:number){
       }
       return
     }
+    if(c.line.code==='Kk'){
+      // EverLine parapets are plain concrete without a rail, almost as high
+      // as the front window (RPyeaOIIqRE and Jt-wJk5vgaQ, whole line).
+      const q=side*2.36
+      b.sweep('cement',a,z,[[q,-.4,.6],[q,1.14],[q+side*.27,1.14],[q+side*.27,-.4]],0xc9c1b1,2,2.5,x0)
+      b.sweep('cement',a,z,[[q-side*.02,1.142],[q+side*.29,1.142]],0xd8d1c2,2,2.5,x0)
+      interval(a,z,10,d=>b.box('base',d,x0(d)+q-side*.003,.37,.008,1.52,.03,0x8b8577))
+      return
+    }
     b.sweep('cement',a,z,[[edge,-.4,.7],[edge,.83],[edge+side*.23,.83],[edge+side*.23,-.4]],0xdadbd7,2,2.5,x0)
     for(const y of [1.02,1.23])b.sweep('steel',a,z,[[edge,y-.03],[edge,y+.03],[edge+.04,y+.03]],0xbec6c6,1,2,x0)
     interval(a,z,2.4,d=>b.box('steel',d,x0(d)+edge,1.02,.05,.5,.05,0x6b7073))

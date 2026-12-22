@@ -41,7 +41,8 @@ export function linearMotor(b:Batch,a:number,z:number,axis:(d:number)=>number){
 }
 
 // EverLine deck. A pale slab carries the rails on separate concrete seats.
-// The raised cable walkway between the tracks has yellow edge lines.
+// The cable walkway between the tracks stands above the rails like a low wall
+// and has yellow edge lines (RPyeaOIIqRE 66 to 87 s).
 // Widths follow the front views at Eojeong and Dunjeon and are estimates.
 export function guidewayDeck(b:Batch,a:number,z:number,axis:(d:number)=>number,second:boolean){
   b.sweep('cement',a,z,[[-1.77,-.3,.72],[-1.2,-.29],[0,-.29],[1.2,-.29],[1.77,-.3,.72]],0xe2ddd2,2.4,2.5,axis)
@@ -51,8 +52,8 @@ export function guidewayDeck(b:Batch,a:number,z:number,axis:(d:number)=>number,s
   // space between them and the walkway follows its centre.
   if(gapAt(b.course,a)>4.3||gapAt(b.course,z)>4.3)
     b.sweep('cement',a,z,[[-1,-.31],[1,-.31]],0xd9d4c9,2.4,2.5,mid,undefined,false,d=>Math.max(.1,mid(d)-1.7))
-  b.sweep('cement',a,z,[[-.36,-.31,.6],[-.36,.09],[.36,.09],[.36,-.31,.6]],0xdcd6c6,2,2.5,mid)
-  for(const s of [-1,1])b.sweep('paint',a,z,[[s*.3-.025,.094],[s*.3+.025,.094]],0xd8b63c,1,2.5,mid)
+  b.sweep('cement',a,z,[[-.36,-.31,.6],[-.36,.5],[.36,.5],[.36,-.31,.6]],0xdcd6c6,2,2.5,mid)
+  for(const s of [-1,1])b.sweep('paint',a,z,[[s*.3-.025,.504],[s*.3+.025,.504]],0xd8b63c,1,2.5,mid)
 }
 export function plinth(b:Batch,d:number,x:number,g:number,roll:number,detail:boolean){
   for(const s of [-1,1]){
