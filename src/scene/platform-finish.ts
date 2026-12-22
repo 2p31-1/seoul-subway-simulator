@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {random} from './geometry.ts'
+import {HALF,random,type Batch} from './geometry.ts'
 import {canvasMap,type Surfaces} from './materials.ts'
 import {stationFont} from './koreanSigns.ts'
 import rows from '../seoul/platform-finish.json' with {type:'json'}
@@ -8,13 +8,19 @@ import rows from '../seoul/platform-finish.json' with {type:'json'}
 // physical pitch, so a survey colour is the colour of the stone itself.
 // Sizes are read off platform photographs against the 2.1 m door leaves.
 export type Wall='square'|'brick'|'upright'|'panel'
+export type Clad='tile'|'brick'|'panel'|'steel'
+/** Tile floors of Line 2, drawn by stations/line2-finish.ts. */
+export type Floor='terrazzo'|'small'|'octagon'|'steps'
 export type Posts='all'|'stairs'|'none'
-type Row={route:string,ids:string[],wall?:Wall,posts?:Posts,clad?:'tile'|'panel'|'steel',radius?:number,guide?:boolean}
-export type Finish=Readonly<{wall:Wall,posts:Posts,clad:'tile'|'panel'|'steel',radius:number,round?:boolean,guide:boolean,wood:boolean,cabinet:boolean}>
+type Row={route:string,ids:string[],wall?:Wall,posts?:Posts,clad?:Clad,radius?:number,guide?:boolean,doors?:'studs'|'pads',floor?:Floor,inlay?:string}
+export type Finish=Readonly<{wall:Wall,posts:Posts,clad:Clad,radius:number,round?:boolean,guide:boolean,
+  /** Marking at the doors: red studs in the strip, or yellow pads without a strip. */
+  doors?:'studs'|'pads',wood:boolean,cabinet:boolean,floor?:Floor,inlay?:string}>
 
 const known=new Map<string,Omit<Row,'route'|'ids'>>()
 for(const {route,ids,...row} of rows as Row[])for(const id of ids){
-  const key=route+'/'+id
+  // Branch and express services share the stations of their line.
+  const key=route.slice(0,2)+'/'+id
   known.set(key,{...known.get(key),...row})
 }
 
@@ -36,14 +42,14 @@ export function platformFinish(route:string,id:string,side:number):Finish|undefi
     clad:second||/^K[34]/.test(route)?'tile':'panel',
     radius:second?.53:metro?.48:.44,
     round:second||route==='K3'||undefined,
-    guide:!second&&!metro,wood:second,cabinet:second||metro,
-    ...known.get(route.replace(/^(K5)M$/,'$1')+'/'+id)
+    guide:!second&&!metro&&!/^K[iln]$/.test(route),doors:second?'studs':/^K[ilmn]$/.test(route)?'pads':undefined,wood:second,cabinet:second||metro,
+    ...known.get(route.slice(0,2)+'/'+id)
   }
 }
 
 const tone=['#eeeeec','#e6e6e4','#ebebe9','#e3e3e1']
 /** Materials drawn by finishMaterials(). */
-export const finishKeys:readonly string[]=['paving','wall-square','wall-brick','wall-upright','wall-panel','ceiling-panel','post-tile','post-tile-flat','locker']
+export const finishKeys:readonly string[]=['paving','wall-square','wall-brick','wall-upright','wall-panel','ceiling-panel','post-tile','post-tile-flat','post-brick','locker','door-studs']
 /** Surfaces calls this on the first request. Tokyo never draws them. */
 export function finishMaterials(kit:Surfaces){
   // 16 stones on 512 px. Polished granite and terrazzo keep a fine speckle.
@@ -89,6 +95,29 @@ export function finishMaterials(kit:Surfaces){
   const face=kit.keep(post.clone())
   face.repeat.set(2,3.5)
   kit.set('post-tile-flat',new T.MeshStandardMaterial({map:face,roughness:.31,metalness:.02}))
+  // Uncoloured warning studs, tinted where they are laid.
+  const studs=kit.keep(canvasMap(256,256,(c,w,h)=>{
+    c.fillStyle='#d2d0ce';c.fillRect(0,0,w,h)
+    c.strokeStyle='#8f8b89';c.lineWidth=3;c.strokeRect(0,0,w,h)
+    for(let i=0;i<6;i++)for(let j=0;j<6;j++){
+      c.beginPath();c.arc(w/6*(i+.5),h/6*(j+.5),11,0,Math.PI*2)
+      c.shadowColor='#4a3a3a';c.shadowBlur=3;c.shadowOffsetY=4
+      c.fillStyle='#f4f2f0';c.fill()
+    }
+  }))
+  studs.wrapS=studs.wrapT=T.RepeatWrapping
+  kit.set('door-studs',new T.MeshStandardMaterial({map:studs,bumpMap:studs,bumpScale:.04,roughness:.55}))
+  // Bricks of 0.2 × 0.07 m in running bond around the City Hall columns.
+  const brick=kit.keep(canvasMap(256,256,(c,w,h)=>{
+    c.fillStyle='#4d4b47';c.fillRect(0,0,w,h)
+    for(let j=0;j<8;j++)for(let i=-1;i<2;i++){
+      c.fillStyle=tone[(i+2+j*3)%4]
+      c.fillRect(i*128+(j%2?64:0)+2,j*32+3,124,26)
+    }
+  }))
+  brick.wrapS=brick.wrapT=T.RepeatWrapping
+  brick.repeat.set(8,5)
+  kit.set('post-brick',new T.MeshStandardMaterial({map:brick,roughness:.5,metalness:.02}))
   // Label of the rescue equipment locker, without the operator's mark.
   kit.sign('locker',canvasMap(128,416,(c,w,h)=>{
     c.fillStyle='#1c4f9c';c.fillRect(0,0,w,h)
@@ -114,4 +143,34 @@ export function doorFinish(route:string,id:string):DoorFinish|undefined{
   if(/^K[57]/.test(route))return pale
   if(/^K[68]/.test(route))return Number(id)<810?pale:grey
   if(/^K2/.test(route))return {...pale,frame:0x8e9295,glass:0x8b9da0}
+}
+
+/** Second-phase platforms lay red studs across each doorway. Dark arrows at
+ * both ends point to the train and one in the middle points out of it.
+ * Information screens hang over the doors, turned along the platform.
+ * Lines opened since 2016 lay yellow studs in front of the doors only.
+ * Songjeong, Junggok, Taereung and Children's Grand Park photographs in
+ * docs/seoul-underground-platforms.md. Sizes are read off the doors. */
+export function doorwayMarks(b:Batch,positions:number[],edge:number,s:number,f:number,width:number,y:number,pads=false){
+  const near=edge+s*(pads?.45:.488),far=edge+s*(pads?1.05:.792),h=f+.018,half=width/2+(pads?.2:0)
+  positions.forEach((d,i)=>{
+    b.sweep(pads?'bumps':'door-studs',d-half,d+half,[[near,h],[far,h]],pads?0xffffff:0xb9626b,pads?.3:.304,2)
+    // Broad end on one edge of the studs, point towards the other.
+    const arrow=(at:number,base:number,tip:number,span:number,color:number)=>{
+      const p=(v:number,x:number)=>b.coord(at+v,x,h+.003)
+      b.quad('base',p(-span,base),p(-.004,tip),p(.004,tip),p(span,base),color)
+    }
+    for(const o of [-1,1])arrow(d+o*(half-.14),far,far-s*.21,.13,0x3a383b)
+    arrow(d,near,near+s*.21,.13,0x3a383b)
+    if(pads||i%4!==1||i+1>=positions.length)return
+    const at=(d+positions[i+1])/2,x=edge+s*.66,top=f+3.02
+    for(const o of [-1,1]){
+      // A pair back to back, both leaning over the queue.
+      const yaw=s*(HALF+o*.72),tilt=.4,u=at+o*.2
+      b.box('rubber',u,x,top,.56,.37,.07,0x24272a,yaw,tilt)
+      const n=Math.cos(tilt)*.037
+      b.box('paint',u-Math.cos(yaw)*n,x+Math.sin(yaw)*n,top-Math.sin(tilt)*.037,.5,.3,.006,0x16283a,yaw,tilt)
+    }
+    b.box('steel',at,x,(top+.1+y)/2,.045,y-top-.1,.045,0x34373a)
+  })
 }

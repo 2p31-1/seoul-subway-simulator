@@ -8,7 +8,8 @@ import {departure,seoulNetwork} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
 import {Station} from '../src/scene/station.ts'
 import {stationPlaque} from '../src/scene/station-plaques.ts'
-import {finishPitch,platformFinish,secondPhase} from '../src/scene/platform-finish.ts'
+import {repeats} from '../src/scene/stations/line2-finish.ts'
+import {doorwayMarks,finishPitch,platformFinish,secondPhase} from '../src/scene/platform-finish.ts'
 
 test('platform finishes name real stations once per field',()=>{
   const net=seoulNetwork(db),seen=new Set()
@@ -19,14 +20,18 @@ test('platform finishes name real stations once per field',()=>{
       assert.ok(!seen.has(key),key);seen.add(key)
       if(field==='wall')assert.ok('wall-'+value in finishPitch,key)
       else if(field==='posts')assert.ok(['all','stairs','none'].includes(value),key)
-      else if(field==='clad')assert.ok(['tile','panel','steel'].includes(value),key)
+      else if(field==='clad')assert.ok(['tile','brick','panel','steel'].includes(value),key)
       else if(field==='radius')assert.ok(value>.2&&value<.9,key)
+      else if(field==='doors')assert.ok(['studs','pads'].includes(value),key)
+      else if(field==='floor')assert.ok(value in repeats,key)
+      else if(field==='inlay')assert.match(value,/^#[0-9a-f]{6}$/,key)
       else assert.ok(field==='guide'&&value===true,key)
       assert.equal(platformFinish(route,id,-1)[field],value)
     }
   }
   assert.equal(platformFinish('G','G09',-1),undefined)
-  assert.deepEqual(platformFinish('K5M','512',-1),platformFinish('K5','512',-1))
+  for(const [branch,line,id] of [['K5M','K5','512'],['K1S','K1','131'],['K9X','K9','915']])
+    assert.deepEqual(platformFinish(branch,id,-1),platformFinish(line,id,-1))
 })
 
 function furnish(route,id,dir){
@@ -84,4 +89,30 @@ test('every second phase stop has the winged wall sign and later extensions keep
 test('a column colour in the survey never meets an empty platform',()=>{
   for(const {route,id,postColor} of [...survey,...details])if(postColor)
     assert.notEqual(platformFinish(route,id,-1)?.posts,'none',route+'/'+id)
+})
+
+test('red studs cover each doorway and screens stay above the queue',()=>{
+  const studs=[],boxes=[],arrows=[]
+  const b={sweep:(key,a,z)=>studs.push([key,a,z]),box:(key,d,x,y,w,h)=>boxes.push({key,d,x,y,h}),
+    coord:(d,x,y)=>({d,x,y}),quad:(key,a,p)=>arrows.push([a,p])}
+  const doors=Array.from({length:16},(_,i)=>10+i*4.9)
+  doorwayMarks(b,doors,-1.6,-1,1.1,1.3,5)
+  assert.deepEqual(studs.map(([k,a,z])=>[k,+(a+.65).toFixed(3),+(z-.65).toFixed(3)]),doors.map(d=>['door-studs',+d.toFixed(3),+d.toFixed(3)]))
+  assert.equal(arrows.length,doors.length*3)
+  // Two arrows per door point to the train at x=0, the middle one away.
+  assert.equal(arrows.filter(([base,tip])=>tip.x>base.x).length,doors.length*2)
+  assert.equal(boxes.filter(o=>o.key==='rubber').length,8)
+  assert.ok(boxes.every(o=>o.y-o.h/2>1.1+2.1&&o.y+o.h/2<=5.001&&o.x<-1.6))
+})
+
+test('platforms with door pads have no continuous stud strip',()=>{
+  for(const [route,id,pads] of [['Kl','S114',true],['Kn','S405',true],['K7','721',false]]){
+    const {plan,tracks}=departure(db,route,0,1),course=new Course(plan.line,1,tracks)
+    const st=course.stations.find(p=>p.stop.code===id)
+    const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{}),strips=[]
+    m.batch.add=m.batch.quad=()=>{}
+    m.batch.sweep=(key,a,z)=>{if(key==='bumps'&&z-a>10)strips.push(key)}
+    m.platform()
+    assert.equal(strips.length===0,pads,route+'/'+id)
+  }
 })
