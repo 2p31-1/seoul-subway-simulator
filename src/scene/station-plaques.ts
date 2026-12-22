@@ -373,7 +373,7 @@ function metroCapsule(route:string,stop:Stop):Panel|undefined{
 // Physical dimensions are estimated from wall tiles and neighbouring
 // fittings. Panels without a steel edge use the canvas silhouette.
 export function stationPlaque(line:Line,st:Platform):Panel|undefined{
-  if(st.outside)return
+  if(st.outside)return line.code==='K4'?linePlaque(line,st):undefined
   if(/^K[5-8]/.test(line.code)&&(wings[st.stop.code]||secondPhase(line.code,st.stop.code)))return wing(line.code,st)
   if(line.code==='K2'&&['208','216','221'].includes(st.stop.code))return greenPlaque(st.stop)
   if(line.code==='K3'||line.code==='K4')return linePlaque(line,st)

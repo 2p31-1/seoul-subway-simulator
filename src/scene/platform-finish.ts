@@ -64,7 +64,7 @@ export function platformFinish(route:string,id:string,side:number):Finish|undefi
 
 const tone=['#eeeeec','#e6e6e4','#ebebe9','#e3e3e1']
 /** Materials drawn by finishMaterials(). */
-export const finishKeys:readonly string[]=['paving','paving-open','wall-square','wall-mosaic','wall-brick','wall-course','wall-upright','wall-panel','wall-ribbed','ceiling-panel','ceiling-board','post-tile','post-tile-flat','post-small','locker','door-studs','roof-deck']
+export const finishKeys:readonly string[]=['paving','paving-open','wall-square','wall-mosaic','wall-brick','wall-course','wall-upright','wall-panel','wall-ribbed','ceiling-panel','ceiling-board','ceiling-boss','post-tile','post-tile-flat','post-small','locker','door-studs','roof-deck']
 /** Surfaces calls this on the first request. Tokyo never draws them. */
 export function finishMaterials(kit:Surfaces){
   // Trapezoidal ribs of a steel roof deck, 0.2 m apart. V runs along the track.
@@ -83,6 +83,18 @@ export function finishMaterials(kit:Surfaces){
   }))
   boards.wrapS=boards.wrapT=T.RepeatWrapping
   kit.set('ceiling-board',new T.MeshStandardMaterial({map:boards,roughness:.34,metalness:.08}))
+  // Pressed ceiling panel with one shallow round boss, lit from the doors.
+  const boss=kit.keep(canvasMap(128,128,(c,w,h)=>{
+    c.fillStyle='#8d8b88';c.fillRect(0,0,w,h)
+    c.fillStyle='#e4e3e0';c.fillRect(1.5,1.5,w-3,h-3)
+    for(const [r,from,to] of [[54,'#fbfbfa','#b9b7b3'],[46,'#cbc9c5','#f4f3f1']] as const){
+      const g=c.createLinearGradient(w/2-r,0,w/2+r,0)
+      g.addColorStop(0,from);g.addColorStop(1,to)
+      c.fillStyle=g;c.beginPath();c.arc(w/2,h/2,r,0,Math.PI*2);c.fill()
+    }
+  }))
+  boss.wrapS=boss.wrapT=T.RepeatWrapping
+  kit.set('ceiling-boss',new T.MeshStandardMaterial({map:boss,roughness:.42}))
   // 16 stones on 512 px. Polished granite and terrazzo keep a fine speckle.
   const paving=kit.keep(canvasMap(512,512,(c,w,h)=>{
     c.fillStyle='#8f8d89';c.fillRect(0,0,w,h)
@@ -169,7 +181,7 @@ export function finishMaterials(kit:Surfaces){
   }),.74)
 }
 /** Physical length of one texture repeat, in metres. */
-export const finishPitch={paving:1.6,'wall-square':.8,'wall-mosaic':.4,'wall-brick':.4,'wall-course':.4,'wall-upright':.4,'wall-panel':1.2,'wall-ribbed':.48,'ceiling-panel':1.2,'ceiling-board':1.2} as const
+export const finishPitch={paving:1.6,'wall-square':.8,'wall-mosaic':.4,'wall-brick':.4,'wall-course':.4,'wall-upright':.4,'wall-panel':1.2,'wall-ribbed':.48,'ceiling-panel':1.2,'ceiling-board':1.2,'ceiling-boss':.75} as const
 
 /** Moulded plastic seats fixed to a ledge along the wall. Photographs of
  * Muakjae, Apgujeong, Sinsa, Yangjae and Ichon with the screen doors in place.
@@ -200,6 +212,9 @@ export function doorFinish(route:string,id:string):DoorFinish|undefined{
   if(route==='K3'&&id==='330')return {head:0x6b7274,frame:0x43464a,glass:0x8b9698}
   // Jongno 3-ga, photographs of 2023: light aluminium frames.
   if(route==='K3'&&id==='329')return {...dark,frame:0xc9c8c2}
+  // Yangjae has cream frames and Dogok grey ones, both with dark glass.
+  if(route==='K3'&&id==='342')return {...dark,frame:0xc4bca9}
+  if(route==='K3'&&id==='344')return {...dark,frame:0x8d9092}
   if(/^K[34]/.test(route))return dark
   if(/^K[57]/.test(route))return pale
   if(/^K[68]/.test(route))return Number(id)<810?pale:grey

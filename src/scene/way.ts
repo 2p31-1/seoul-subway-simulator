@@ -1,4 +1,4 @@
-import {cutting,openBankAt} from './open-bank.ts'
+import {cutting,openBankAt,unfencedAt} from './open-bank.ts'
 import {gayangSiding,gayangGap} from './gayang.ts'
 import {islandPitch,seongsuCell,west,yardCell} from '../seoul/seongsu.ts'
 import {junctionTracks} from './seongsu.ts'
@@ -6,7 +6,7 @@ import {incheonStart,incheonTrack,incheonGap} from './incheon-terminal.ts'
 import {gyeonginSiding,gyeonginBed,getGaebong,gaebongAt,gaebongJunction} from './gyeongin-station.ts'
 import {yongsanFlyover} from './yongsan-flyover.ts'
 import {yongsanNorthAxes,yongsanNorthYard} from './yongsan-north-yard.ts'
-import {seoulTunnel,lineNineArch,lineNineShield,earlyBores,boreAt,boreSpacing,borePortal,saetgangCuts,saetgangPortal} from './seoul-tunnel.ts'
+import {seoulTunnel,twinArch,cityVaults,lineNineShield,earlyBores,boreAt,boreSpacing,borePortal,saetgangCuts,saetgangPortal} from './seoul-tunnel.ts'
 import {yeongdeungpoYard} from './yeongdeungpo.ts'
 import {guroYard,guroLayout,guroLimits} from './guro-yard.ts'
 import {guroJunction,guroBounds} from './guro-junction.ts'
@@ -379,7 +379,7 @@ export function contactRun(b:Batch,a:number,z:number,x0:(d:number)=>number){
   if(korean){
     const dim=proportions(c),nine=c.line.code.startsWith('K9')
     const tube=isTube(c,mid),mountain=!tube&&mountainSection(c,mid)
-    const arch=!tube&&nine&&lineNineArch(c,mid)
+    const arch=!tube&&twinArch(c,mid)
     const station=Math.abs(mid-m.d)<platformReach(c,m,mid-m.d)
     // Intersect the hangers with the same box, shield or vault used by
     // seoulTunnel and mountainLining. The station has a higher slab.
@@ -636,7 +636,7 @@ export function viaduct(b:Batch,a:number,z:number){
       const q=side*2.69
       b.sweep('cement',a,z,[[q-.22,-.42],[q-.22,-.19],[q+.22,-.19],[q+.22,-.42]],0xb5afa1,1,2,x0)
       interval(a,z,1.54,d=>b.box('base',d,x0(d)+q,-.18,.44,.025,.021,0x413e36))
-      for(const [a1,z1] of standing(c,side,a,z)){
+      if(!unfencedAt(c,mid))for(const [a1,z1] of standing(c,side,a,z)){
         interval(a1,z1,3.2,d=>b.box('steel',d,x0(d)+side*fenceOffset,-.52,.07,2.11,.07,0x767971))
         for(const y of [-.44,.03,.48]){
           const x=side*fenceOffset
@@ -786,7 +786,7 @@ function trackSpan(b:Batch,a:number,z:number){
     for(const d of [junction.start,junction.end])if(d>a&&d<z)split.push(d)
     junctionTracks(b,junction,a,z)
   }
-  for(const d of saetgangCuts(c)){
+  for(const d of [...saetgangCuts(c),...cityVaults(c).flat()]){
     if(d>a&&d<z)split.push(d)
     if(d>=a&&d<z)saetgangPortal(b,d)
   }

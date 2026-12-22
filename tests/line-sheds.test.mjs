@@ -87,3 +87,17 @@ test('arched roof keeps its lowest rib above the lamps',()=>{
   archRoof(b,0,37,0,8,4.62,1,2,3)
   assert.ok(Math.min(...low)>4.5)
 })
+
+for(const dir of [1,-1])test('Nowon has a glass room at the wall of each platform, direction '+dir,()=>{
+  const {box,sweep,aprons,st,f}=observe('K4','411',dir),shed=lineShed(course('K4',dir),st)
+  const roofs=box.filter(([,,,y,w,,,color])=>color===shed.booth[0]&&w>1.9&&y>f+2)
+  assert.equal(roofs.length,2)
+  for(const [,d,x,,w,,l] of roofs){
+    const p=aprons.find(p=>x>p.left&&x<p.right),edge=p.fence>0?p.left:p.right
+    assert.ok(Math.abs(d-st.d)+l/2<st.half)
+    // People still pass between the room and the doors.
+    assert.ok(Math.abs(x-edge)-w/2>1.8,Math.abs(x-edge)-w/2)
+  }
+  // One row of tactile paving, beside the doors.
+  assert.equal(sweep.filter(([mat,,,,color])=>mat==='ribs'&&color===0xfbd484).length,0)
+})

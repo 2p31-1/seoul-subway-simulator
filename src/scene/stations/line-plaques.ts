@@ -32,8 +32,9 @@ const boards:Record<string,Board>={
 const tones:Record<string,[string,number]>={K3:['#ea7a35',0xea7a35],K4:['#2f94cf',0x2f94cf]}
 
 export function linePlaque(line:Line,st:Platform):Panel|undefined{
+  if(st.outside)return hung(line,st)
   const {code}=st.stop,range=metro[line.code],tone=tones[line.code]
-  if(!range||st.outside)return
+  if(!range)return
   const [css,hex]=tone,strip=+code>=range[0]&&+code<=range[1]&&!range[2].includes(code)
   if(line.code==='K4'&&code==='435')return portrait(st)
   const wings=line.code==='K3'&&winged.includes(code)
@@ -159,5 +160,45 @@ function lettered(st:Platform):Panel{
       }
       for(const [stop,o] of [[prev,-side],[next,side]] as const)
         if(stop)text(p,stop.name,512+o*330,372,64,300,stop===next?hue:'#8b9094')
+    }}
+}
+
+// The blue board KORAIL hangs under the canopies from Geumjeong to Oido. The
+// neighbour behind the train is dimmed. The yellow bar folds up into a barb
+// at the end the train leaves by. Proportions follow the photographs of 443,
+// 446, 451, 453 and 455. The other stations share them.
+function hung(line:Line,st:Platform):Panel|undefined{
+  const s=st.stop,no=+s.code
+  if(line.code!=='K4'||!(no>=443&&no<=456))return
+  // The older boards leave the station number as an open ring.
+  const open=no===443||no===453
+  return {width:2.4,height:.8,px:960,py:320,edge:0x53637a,
+    paint(p:Ctx,side:number,prev?:Stop,next?:Stop){
+      const reading=(v:Stop)=>(readings[v.name]??'').split(/\s+/)[0]
+      const ring=(v:string,x:number,y:number,r:number,tint:string,fill?:string)=>{
+        p.beginPath();p.arc(x,y,r,0,Math.PI*2)
+        if(fill){p.fillStyle=fill;p.fill()}
+        p.strokeStyle=tint;p.lineWidth=2.4;p.stroke()
+        text(p,v,x,y+1,r*.82,r*1.6,tint,600,true)
+      }
+      p.fillStyle='#134a9f';p.fillRect(0,0,960,320)
+      const name=s.name.length===2?s.name.split('').join('  '):s.name
+      ring(s.code,318,72,38,white,open?undefined:'#3aa3d6')
+      text(p,name,486,74,92,236,white,700,true)
+      text(p,s.en,452,160,41,232,white,600,true)
+      text(p,reading(s),624,160,34,96,white,500,true)
+      for(const [stop,o] of [[prev,-side],[next,side]] as const){
+        if(!stop)continue
+        const x=480+o*352,tint=stop===next?white:'#5f83bb'
+        ring(stop.code,x,64,24,tint)
+        text(p,stop.name.length===2?stop.name.split('').join(' '):stop.name,x,116,46,166,tint,700,true)
+        text(p,stop.en,x-(reading(stop)?28:0),160,23,112,tint,500,true)
+        text(p,reading(stop),x+58,160,20,54,tint,500,true)
+      }
+      p.save();p.translate(480,207);p.scale(side,1);p.fillStyle='#f0b323'
+      p.fill(new Path2D(next?'M-456 0H456L412 48H384L406 17H-456Z':'M-456 0H456V17H-456Z'));p.restore()
+      p.save();p.translate(480,272);p.transform(1,0,-.21,1,0,0)
+      p.font='italic 900 42px Arial';p.fillStyle=white;p.textAlign='center';p.textBaseline='middle'
+      p.fillText('KORAIL',0,0,190);p.restore()
     }}
 }

@@ -5,7 +5,7 @@ import {Course} from '../src/course.ts'
 import {departure} from '../src/seoul/network.ts'
 import {Batch} from '../src/scene/geometry.ts'
 import {gapAt,isTube} from '../src/scene/way.ts'
-import {boreAt,earlyBores,lineNineArch,saetgangCuts,saetgangPortal,seoulTunnel,tunnelProfile} from '../src/scene/seoul-tunnel.ts'
+import {boreAt,cityVaults,earlyBores,lineNineArch,saetgangCuts,saetgangPortal,seoulTunnel,tunnelProfile,twinArch} from '../src/scene/seoul-tunnel.ts'
 
 function route(key,dir){
   const stops=db[key==='K9X'?'K9':key].stops
@@ -136,4 +136,19 @@ test('Saetgang separates two arches and the 916S shaft at the same chainages in 
     }
   }
   assert.deepEqual(saetgangCuts(route('Kg',1)),[])
+})
+
+test('Gireum–Sungshin and Suseo–Irwon run in one vault without piers, in both directions',()=>{
+  for(const [key,from,to] of [['K4','417','418'],['K3','348','349']])for(const dir of [1,-1]){
+    const c=route(key,dir),at=code=>c.stations.find(s=>s.stop.code===code)
+    const p=at(from),q=at(to),spans=cityVaults(c)
+    assert.equal(spans.length,1)
+    const [a,z]=spans[0]
+    // The vault stays between the two platforms.
+    assert.ok(a>Math.min(p.d+p.half*(p.d<q.d?1:-1),q.d+q.half*(p.d<q.d?-1:1)))
+    assert.ok(z<Math.max(p.d+p.half*(p.d<q.d?1:-1),q.d+q.half*(p.d<q.d?-1:1)))
+    assert.equal(segment(c,(a+z)/2).boxes.some(([name])=>name==='column'),false)
+    for(const d of spans[0])assert.notEqual(twinArch(c,d-.01),twinArch(c,d+.01))
+  }
+  assert.deepEqual(cityVaults(route('K2',1)),[])
 })

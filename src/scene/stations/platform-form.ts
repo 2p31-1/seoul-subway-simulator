@@ -10,7 +10,7 @@ import rows from '../../seoul/platform-form.json' with {type:'json'}
 // against 2.1 m screen-door leaves. Sources in docs/seoul-platform-form.md.
 export type Ceiling='flat'|'gable'|'raised'|'vault'|'scoop'|'cove'|'cavern'|'core'
 export type Floor='checker'|'fan'|'octagon'|'patch'|'rosette'|'squares'
-type Row={route:string,ids:string[],ceiling?:Ceiling,panel?:string,inner?:string,floor?:Floor,dado?:string,dadoHeight?:number,lamps?:'cone',height?:number,stripe?:string,upper?:string,skirt?:string,pier?:string,pierLow?:string,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:string,band?:string,groove?:string,coping?:string,slats?:string,boards?:boolean,bright?:number,patches?:[string,string],baffle?:number,ribs?:string,spine?:string,lining?:'bow',width?:number,row?:number,pierWall?:string}
+type Row={route:string,ids:string[],ceiling?:Ceiling,panel?:string,inner?:string,floor?:Floor,dado?:string,dadoHeight?:number,lamps?:'cone',height?:number,stripe?:string,upper?:string,skirt?:string,pier?:string,pierLow?:string,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:string,band?:string,groove?:string,coping?:string,slats?:string,boards?:boolean,bright?:number,patches?:[string,string],baffle?:number,ribs?:string,spine?:string,lining?:'bow',width?:number,row?:number,pierWall?:string,bosses?:boolean,trough?:string}
 export type Form=Readonly<{ceiling?:Ceiling,panel?:number,inner?:number,floor?:Floor,dado?:number,dadoHeight:number,lamps?:'cone',height:number,stripe?:number,upper?:number,skirt?:number,pier?:number,pierLow?:number,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:number,band?:number,
   /** Colour of the open joints that run along a flat ceiling. */
   groove?:number,
@@ -26,6 +26,10 @@ export type Form=Readonly<{ceiling?:Ceiling,panel?:number,inner?:number,floor?:F
   bright?:number,
   /** A flat ceiling of narrow boards laid across the platform. */
   boards?:boolean,
+  /** A flat ceiling of pressed panels, each with a round boss. */
+  bosses?:boolean,
+  /** Coloured trough with lamps in the ceiling along the rear wall. */
+  trough?:number,
   /** Dark slats across the ceiling along the wall of a side platform. */
   slats?:number,
   /** Sloping panels between the screen doors and the ceiling of an island. */
@@ -43,7 +47,7 @@ const forms=new Map<string,Form>()
 for(const [key,r] of merged)forms.set(key,{
   ceiling:r.ceiling,panel:hex(r.panel),inner:hex(r.inner),floor:r.floor,dado:hex(r.dado),dadoHeight:r.dadoHeight??1.1,lamps:r.lamps,height:r.height??3.3,
   stripe:hex(r.stripe),upper:hex(r.upper),
-  skirt:hex(r.skirt),pier:hex(r.pier),pierLow:hex(r.pierLow),pierShape:r.pierShape,outer:r.outer,outerTop:hex(r.outerTop),band:hex(r.band),groove:hex(r.groove),coping:hex(r.coping),slats:hex(r.slats),boards:r.boards,bright:r.bright,patches:r.patches&&[hex(r.patches[0])!,hex(r.patches[1])!],baffle:r.baffle,ribs:hex(r.ribs),spine:hex(r.spine),lining:r.lining,width:r.width,row:r.row,pierWall:hex(r.pierWall)
+  skirt:hex(r.skirt),pier:hex(r.pier),pierLow:hex(r.pierLow),pierShape:r.pierShape,outer:r.outer,outerTop:hex(r.outerTop),band:hex(r.band),groove:hex(r.groove),coping:hex(r.coping),slats:hex(r.slats),boards:r.boards,bosses:r.bosses,trough:hex(r.trough),bright:r.bright,patches:r.patches&&[hex(r.patches[0])!,hex(r.patches[1])!],baffle:r.baffle,ribs:hex(r.ribs),spine:hex(r.spine),lining:r.lining,width:r.width,row:r.row,pierWall:hex(r.pierWall)
 })
 /** Branch trains to Macheon share the platforms of Line 5. */
 export function platformForm(route:string,id:string){return forms.get(route.replace(/^K5M$/,'K5')+'/'+id)}
@@ -190,10 +194,10 @@ export function formCeiling(b:Batch,form:Form,r:Room){
   // Leave the well open where the stairs climb through the ceiling.
   const [foot,sx,width]=r.stairs,well=[foot-.3,foot+9.4],lo=sx-width/2-.1,hi=sx+width/2+.1
   const inWell=(d:number,x:number,m=.7)=>d>well[0]-m&&d<well[1]+m&&x>lo-.2&&x<hi+.2
-  const plane=(points:ProfilePoint[],color:number|T.Color=panel,boards=false)=>{
+  const plane=(points:ProfilePoint[],color:number|T.Color=panel,skin?:'ceiling-board'|'ceiling-boss')=>{
     const span=(u:number,v:number,p:ProfilePoint[])=>{
       if(p.length<2)return
-      if(boards)b.sweep('ceiling-board',u,v,p,color,finishPitch['ceiling-board'],4.2,...origin(r.d,finishPitch['ceiling-board']))
+      if(skin)b.sweep(skin,u,v,p,color,finishPitch[skin],4.2,...origin(r.d,finishPitch[skin]))
       else b.sweep('base',u,v,p,color,1,4.2)
     }
     if(points.every(p=>p[0]<lo)||points.every(p=>p[0]>hi))return span(a,z,points)
@@ -249,11 +253,19 @@ export function formCeiling(b:Batch,form:Form,r:Room){
         const [l,q]=[p[0][0],p[1][0]],top=Math.min(h+.3,y+.03)
         plane([[l,top],[q,top]],0x17181a)
         for(let x=l+.12;x<q-.05;x+=.24)plane([[x-.035,h+.1,.6],[x-.035,h],[x+.035,h],[x+.035,h+.1,.6]],0xc9cccd)
-      }else if(form.boards)plane(p,panel,true)
+      }else if(form.boards||form.bosses)plane(p,panel,form.boards?'ceiling-board':'ceiling-boss')
       else{plane(p);seams(p,2.4)}
       if(form.groove!==undefined)for(const t of [.16,.21,.42,.47,.68,.73]){
         const x=back+s*w*t
         plane([[x-.035,h-.004],[x+.035,h-.004]],form.groove)
+      }
+      if(form.trough!==undefined&&!centre){
+        // Two leaning sides, hung a little below the panels, hold the tubes.
+        const at=(u:number)=>back+s*u,side=(p:ProfilePoint[])=>plane(s>0?p:p.reverse(),form.trough)
+        side([[at(.3),h-.17],[at(.44),h-.008],[at(.8),h-.008],[at(.94),h-.17]])
+        side([[at(.26),h-.004],[at(.26),h-.17],[at(.3),h-.17]])
+        side([[at(.94),h-.17],[at(.98),h-.17],[at(.98),h-.004]])
+        lamps(d=>{if(!inWell(d,at(.62)))b.box('lamp',d,at(.62),h-.05,.13,.05,1.3,0xe8f0ff)},2.8)
       }
       if(form.slats!==undefined&&!centre){
         plane([[back,h-.006],[back+s*.92,h-.006]].sort((p,q)=>p[0]-q[0]) as ProfilePoint[],0x241c18)

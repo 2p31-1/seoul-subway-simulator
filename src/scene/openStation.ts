@@ -1,8 +1,10 @@
+import {stationKey} from './stations/ansan-line.ts'
+import {windowSeat} from './stations/plastic-seats.ts'
 import glazing from '../seoul/station-glazing.json' with {type:'json'}
 import {geumjeongStation} from './geumjeong.ts'
 import {dangsanStation,dangsanDoors} from './dangsan.ts'
 import {platformDetails} from './platform-details.ts'
-import {doorFinish,finishPitch} from './platform-finish.ts'
+import {doorFinish} from './platform-finish.ts'
 import {stationSurvey} from './station-survey.ts'
 import {jayangStation} from './jayang.ts'
 import {indicatorDistance} from './stop-guide.ts'
@@ -37,7 +39,7 @@ import {dobongsanStation,jangamStation} from './dobong.ts'
 import {gyeonggangStation,hallHeight} from './gyeonggang.ts'
 import {platformAccess,platformEnd} from './turnout.ts'
 import {stationFront} from './stations/station-front.ts'
-import {archArms,arched,archRoof,buildLineShed,butterfly,butterflyRoof,latticed,latticeRoof,lineShed,shedHeight,shedInset,valley,vaulted,vaultRoof} from './stations/line-sheds.ts'
+import {archArms,arched,archRoof,buildLineShed,butterfly,butterflyRoof,latticed,latticeRoof,lineShed,shedHeight,shedInset,valley,vaulted,vaultRoof,steelRoom,waitingBooth} from './stations/line-sheds.ts'
 
 type Signs=ReturnType<typeof signs>
 export type Apron={left:number,right:number,fence:number}
@@ -222,8 +224,7 @@ function windowWall(b:Batch,st:Platform,x:number,s:number,a:number,z:number,f:nu
   }
   // Set the skin proud of the slab. Coplanar faces flicker from outside.
   const o=x+s*.045
-  const tiled=style==='square',pitch0=finishPitch['wall-square']
-  b.sweep(tiled?'wall-square':'base',a,z,[[o,-1.42],[o,sill],[q,sill],[q,f]],panel,tiled?pitch0:1,3.2,undefined,undefined,false,undefined,tiled?Math.round(st.d/pitch0)*pitch0:0)
+  b.sweep('base',a,z,[[o,-1.42],[o,sill],[q,sill],[q,f]],panel)
   b.sweep('glass',a,z,[[x,sill],[x,head]],style==='aqua'?0x7ac4cc:0xb8d0dc)
   if(style!=='truss')b.sweep('base',a,z,[[x,head],[x,roof],[q,roof],[q,head]],panel)
   for(const y of [sill,head])rail(y,.078)
@@ -603,6 +604,8 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         if(survey.band!==undefined&&!seobinggo){
           if(square||survey.round===undefined&&!hub&&!seongsu&&!drum)b.box('paint',d,x,f+1.6,2*r+.016,.36,2*r+.016,survey.band)
           else b.pole('paint',d,x,f+1.6,r+.008,.36,survey.band)
+          // Surisan stacks red, orange and yellow on the green posts.
+          if(b.course.line.code==='K4'&&st.stop.code==='445')for(const [o,c] of [[.12,0xc23a2e],[0,0xd97a2a],[-.12,0xe3b83a]])b.box('paint',d,x,f+1.6+o,2*r+.024,.12,2*r+.024,c)
         }
         b.face('shadow',d,x,f+.036,2.16,2.8,0,0xffffff,-HALF)
         if(bow&&xs.length===1)archArms(b,d,x,span,h,survey.beam??0x898884)
@@ -623,17 +626,25 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
       }
       if(stairBay||i===bays-1)continue
       const mid=d+pitch/2
+      if(cover?.booth&&fence&&i===bays-5){
+        waitingBooth(b,mid,center+fence*(w*.5-.12),fence,f,cover.booth)
+        continue
+      }
+      if(wings&&st.stop.code==='319'&&i===bays-4){
+        steelRoom(b,mid,center,f)
+        continue
+      }
       if(i%3===0){
-        const suspended=gyeonggang||labels.korail&&!fence
+        const panel=labels.plaque,suspended=gyeonggang||labels.korail&&(!fence||!!panel)
         const x=gyeonggang?center+fence*(w*.5-.91):fence?center+fence*(w*.5-.26):center
         const y=suspended?Math.min(h-.85,f+2.68):f+1.64
-        const bar=suspended?h:f
-        b.box('steel',mid,x,y,.136,.78,3.49,0x4a5055)
+        const bar=suspended?h:f,wide=panel?.width??3.38,high=panel?.height??.704
+        b.box('steel',mid,x,y,.136,high+.076,wide+.11,0x4a5055)
         for(const o of [-1,1]){
-          b.box('steel',mid+o*1.26,x,(y+bar)/2,.063,Math.abs(bar-y),.063,0x888d92)
-          if(o!==fence)b.face(labels.nameFor(o===st.side),mid,x+o*(.072+extra),y,3.38,.704,o*HALF)
+          b.box('steel',mid+o*wide*.373,x,(y+bar)/2,.063,Math.abs(bar-y),.063,0x888d92)
+          if(o!==fence)b.face(labels.nameFor(o===st.side),mid,x+o*(.072+extra),y,wide,high,o*HALF)
         }
-      }else if(i%3===1&&!(gyeonggang&&Math.abs(Math.abs(mid-st.d)-20)<5))bench(mid,center,side)
+      }else if(i%3===1&&!(gyeonggang&&Math.abs(Math.abs(mid-st.d)-20)<5))bench(mid,center+(fence&&windowSeat(stationKey(b.course.line.code,st.stop.code))?fence*(w*.5-.42):0),side)
       else if(i%6===2&&active){
         const x=center+(fence?fence*(w*.5-.26):0)
         b.box('steel',mid,x,f+1.36,.14,1.48,1.48,0x575c63)

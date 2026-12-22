@@ -2,7 +2,7 @@ import {Vector3} from 'three'
 import {canvasMap} from './materials.ts'
 import type {Batch} from './geometry.ts'
 import type {SeoulLand} from './seoul-land.ts'
-import {exitForm,exitPole,ironRail,slopedRoof,stonePosts} from './stations/exit-form.ts'
+import {capRoof,exitForm,exitPole,ironRail,pierRoof,pierSigns,slopedRoof,stonePosts} from './stations/exit-form.ts'
 import entries from '../seoul/subway-entrances.json' with {type:'json'}
 
 // The map contains one public entrance regardless of the number of
@@ -76,23 +76,25 @@ export function subwayEntrances(b:Batch,land:Pick<SeoulLand,'ground'|'onTrack'>,
         const v=front+.11+i*(l-.22)/n
         box('steel',u,.679,v,.096,.78,.083,frame)
         box('steel',u-sign*.07,.86,v,.17,.04,.04,frame)
-        if(canopy&&!form.slope)box('steel',u,1.87,v,.112,1.89,.112,tint)
+        if(canopy&&!form.slope&&!form.cap)box('steel',u,1.87,v,.112,1.89,.112,tint)
       }
-      if(!canopy||form.slope)continue
+      if(!canopy||form.slope||form.cap)continue
       box('steel',u,2.79,0,.176,.167,l,tint)
       box('lamp',u-sign*.098,2.697,0,.083,.056,l*.61,0xf3f4e6)
-      if(roof==='glass'||arch)box('glass',u,1.91,0,.029,1.69,l-.22,0x87bfc7)
+      if(!form.pier&&(roof==='glass'||arch))box('glass',u,1.91,0,.029,1.69,l-.22,0x87bfc7)
     }
     if(form.stone)stonePosts(b,e,site)
     if(form.iron)ironRail(b,e,site)
+    const fascia=form.cap?capRoof(b,e,site):undefined
     if(form.slope)slopedRoof(b,e,site)
+    else if(form.pier)pierRoof(b,e,site)
     else if(arch){
       const hp=(i:number,v:number)=>point(w*i/10,3.38-.022*i*i,v)
       for(let i=-5;i<5;i++){
         b.quad('glass',hp(i,front),hp(i,back),hp(i+1,back),hp(i+1,front),tint)
         for(const v of [front+.06,0,back-.06])b.rod('steel',hp(i,v),hp(i+1,v),.047,frame)
       }
-    }else if(canopy){
+    }else if(canopy&&!fascia){
       const glass=roof==='glass'
       box(glass?'glass':'base',0,2.885,0,w,glass?.065:.235,l,tint)
       for(const v of [front+.06,0,back-.06])box('steel',0,2.83,v,w,.117,.119,frame)
@@ -101,10 +103,11 @@ export function subwayEntrances(b:Batch,land:Pick<SeoulLand,'ground'|'onTrack'>,
     // free-standing post at an uncovered stair. Local +Z points inside.
     const pole='Seoul exit '+(canopy?'pole ':'')+e.node
     if(form.pole&&exitPole(b,e,site,form.pole,pole)&&!canopy)continue
-    const u=canopy?0:edge-.1,h=canopy?2.526:2.05,v=front+.097
+    if(form.pier){pierSigns(b,e,site);continue}
+    const u=fascia?fascia.u:canopy?0:edge-.1,h=fascia?fascia.h:canopy?2.526:2.05,v=fascia?fascia.v+.045:front+.097
     if(!canopy)box('steel',u,1.1,v,.116,2.2,.125,dark)
-    const width=canopy?w-.4:.465,height=canopy?.463:1.68
-    box('rubber',u,h,v,width,height,.14,dark)
+    const height=fascia?.34:canopy?.463:1.68,width=fascia?height*6:canopy?w-.4:.465
+    box('rubber',u,h,v,fascia?.width??width,height,.14,dark)
     const key='Seoul exit '+e.node
     if(!b.kit.has(key)){
       const map=canvasMap(canopy?384:96,canopy?64:320,(p,w,h)=>{

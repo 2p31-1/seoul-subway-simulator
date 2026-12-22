@@ -1,4 +1,5 @@
 import {subwayEntrances} from './subway-entrances.ts'
+import {streetLifts} from './stations/street-lifts.ts'
 import {FarBridges} from './far-bridges.ts'
 import {DistantCity} from './distant-city.ts'
 import {riverBusFootprint} from './riverbus.ts'
@@ -334,6 +335,7 @@ export class Skyline{
           if(w>4&&l>5)b.block('base',x,h+datum+.8,y,Math.min(4,w*.33),1.6,Math.min(4,l*.52),0x9b9e9e,-yaw*.001)
         }
         if(this.land)subwayEntrances(b,this.land,id)
+        if(this.land)streetLifts(b,this.land,id)
         if(a===-39&&z===20&&this.land&&b instanceof SeoulBlocks)b.dangsanStreet(this.land)
         this.built.set(id,b.finish());this.scene.add(b.group)
       }

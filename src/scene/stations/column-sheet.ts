@@ -3,12 +3,11 @@ import type {Platform} from '../../course.ts'
 import {arrow,pill,text,type Ctx,type Panel} from '../station-plaques.ts'
 import {readings} from '../signReadings.ts'
 
-// Name sheets bent round the wide columns of lines 3 and 4. The older ones
-// close with two cells for the neighbours, as at Gupabal, Yeonsinnae, Hongje,
-// Gyeongbokgung, Yaksu and Daechi. The renewed ones draw a dotted route, as at
-// Dongnimmun, Jongno 3-ga, Euljiro 3-ga, Gireum, Hansung University and Myeongdong. The arrow stands
-// beside the next stop. Photographs in docs/seoul-line34-platforms.md.
-const dotted=new Set(['K3/313','K3/329','K3/330','K3/326','K4/417','K4/419','K4/424'])
+// Name sheets bent round the wide columns of lines 3 and 4. Between 2018 and
+// 2023 the Seoul Metro stations changed to sheets with a dotted route, where the
+// arrow stands beyond the next stop. The KORAIL section past Jichuk kept a
+// divided sheet with one arrow between the neighbours.
+// Photographs in docs/seoul-line34-platforms.md.
 const tones:Record<string,string>={K3:'#e2703a',K4:'#2c7fbd'}
 const black='#1c2025',grey='#6f7173'
 
@@ -17,7 +16,7 @@ export function columnSheet(line:Line,st:Platform):Panel|undefined{
   // The Gwacheon and Ansan lines carry blue KORAIL sheets.
   if(!tone||st.outside||line.code==='K4'&&+code>434)return
   return {width:.5,height:.667,px:576,py:768,wrap:true,paint(p:Ctx,side:number,prev?:Stop,next?:Stop){
-    const s=st.stop,route=dotted.has(line.code+'/'+code)
+    const s=st.stop,route=line.code!=='K3'||+code>318
     const disc=(x:number,y:number,r:number,n:string)=>{
       pill(p,x-r,y-r,2*r,2*r,r,tone);text(p,n,x,y+r*.05,r*1.05,r*1.75,black)
     }
@@ -33,7 +32,10 @@ export function columnSheet(line:Line,st:Platform):Panel|undefined{
       for(let x=48;x<528;x+=13)p.fillRect(x,476,6,4)
       pill(p,275,465,26,26,13,'#3b3d41');pill(p,280,470,16,16,8,'#f4f4f6')
       if(next)arrow(p,288+side*236,478,side,30,black)
-    }else{p.fillRect(17,466,542,4);p.fillRect(286,466,4,285)}
+    }else{
+      p.fillStyle=tone;p.fillRect(17,460,542,11)
+      arrow(p,prev?288:288+side*30,590,side,100,black)
+    }
     for(const [stop,o] of [[prev,-side],[next,side]] as const){
       if(!stop)continue
       const x=288+o*(route?128:136),hue=stop===next?black:grey
@@ -42,11 +44,10 @@ export function columnSheet(line:Line,st:Platform):Panel|undefined{
         text(p,stop.name,x,550,50,230,hue);text(p,stop.en,x,602,27,220,hue,500)
         text(p,readings[stop.name]??'',x,638,20,210,hue,500)
       }else{
-        const ahead=stop===next
-        disc(x-(ahead?side*46:0),534,43,stop.code)
-        if(ahead)arrow(p,x+side*62,534,side,66,black)
-        text(p,stop.name,x,624,54,238,black);text(p,stop.en,x,678,31,236,'#45474b',600)
-        text(p,readings[stop.name]??'',x,718,22,230,'#45474b',500)
+        const at=288+o*170
+        disc(at,522,34,stop.code)
+        text(p,stop.name,at,600,50,196,hue);text(p,stop.en,at,650,27,196,hue,600)
+        text(p,readings[stop.name]??'',at,688,20,190,hue,500)
       }
     }
   }}

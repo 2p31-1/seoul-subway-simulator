@@ -2,7 +2,8 @@ import {stoneCore,stoneCoreAt} from './stations/stone-core.ts'
 import {idleEdge,idleOuter,middlePair} from './stations/idle-edge.ts'
 import {forestBay,platformDetails,type PlatformDetails} from './platform-details.ts'
 import {stationSurvey,type Survey} from './station-survey.ts'
-import {fretKey,twinSeats,octagonBench,plasticSeats,ringSeats,slabSeats,spiralKeys,stoneColumn,stoneRadius} from './stations/plastic-seats.ts'
+import {stairSides} from './stations/stair-sides.ts'
+import {fretKey,twinSeats,octagonBench,plasticSeats,ringSeats,slabSeats,wallSeat,spiralKeys,stoneColumn,stoneRadius} from './stations/plastic-seats.ts'
 import {stationKey} from './stations/ansan-line.ts'
 import {floorPattern,layFloor} from './stations/line-floors.ts'
 import {paintWall,wallPattern} from './stations/wall-patterns.ts'
@@ -319,7 +320,7 @@ export class Station {
           b.box('rubber',d,x-s*.13,f+.012,.18,.012,.055,0x292f31)
         }
       }
-      if(!this.nine&&!this.gayang&&!dangsan&&!geumjeong&&!detail.forest&&(this.outdoor||this.finish?.guide!==false)&&(left===wall||right===farWall)){
+      if(!this.nine&&!this.gayang&&!dangsan&&!geumjeong&&!detail.forest&&(this.outdoor&&!/^K[34]$/.test(this.c.line.code)||this.finish?.guide!==false)&&(left===wall||right===farWall)){
         const x=left===wall?left+1.45:right-1.45
         b.sweep('ribs',a,z,[[x-.15,f+.009],[x+.15,f+.009]],0xfbd484,.3)
       }
@@ -788,8 +789,10 @@ export class Station {
         b.face('shadow',d,x,f+.026,2,1.7,0,0xffffff,-HALF)
         const signX=x+delta*(radius+.025)
         if(round&&finish&&radius>.4&&this.labels.header&&(!this.labels.column||this.labels.column.wrap)){
-          // Large sheets follow the curve of the wide Seoul columns.
-          const r=radius+.008,height=r*wrapAngle*4/3
+          // Large sheets follow the curve of the wide Seoul columns, in
+          // front of the corners of a flat strip up the shaft.
+          const clear=(plastic?.stripe??[]).map(([w],n)=>Math.hypot(radius+.003+n*.003,w/2)+.006)
+          const sheet=this.labels.column,r=Math.max(radius+.008,...clear),height=r*wrapAngle*(sheet?sheet.height/sheet.width:4/3)
           b.wrap('steel',d,x,f+1.62,r-.003,height+.03,delta*HALF,0x8d979b)
           b.wrap(x===column?this.labels.pole:this.labels.farPole,d,x,f+1.62,r,height,delta*HALF)
         }else if(this.labels.header){
@@ -819,6 +822,7 @@ export class Station {
       }
     }
     this.stairs(stairs,s>0?center:this.wall+1.26)
+    stairSides(b,this.c.line.code,st.stop.code,stairs,s>0?center:this.wall+1.26,f,y,this.form?.ceiling?Math.min(y,f+this.form.height+.03):y,s>0)
     if(finish?.cabinet)for(const near of [-25.85,30.55]){
       const o=s>0?near:this.lockerBay(near)
       if(Math.abs(o)+2>=st.half)continue
@@ -874,7 +878,8 @@ export class Station {
       const back=(x>this.platformAxis?-1:1)*this.c.dir<0
       return bucketSeats(b,d,x,s,f,back&&this.finish.seatsBack||this.finish.seats,this.finish.ledge)
     }
-    const slab=slabSeats[stationKey(this.c.line.code,this.st.stop.code)]
+    const station=stationKey(this.c.line.code,this.st.stop.code),slab=slabSeats[station]
+    if(wallSeat(b,station,d,x,s,f))return
     if(slab!==undefined)return slabBench(b,d,x,f,slab)
     if(this.outdoor&&railwayOpen(this.c.line.code)&&!detail.benchSeatCount)return slabBench(b,d,x,f,detail.bench)
     const count=detail.benchSeatCount??5,scale=count/5

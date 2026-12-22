@@ -127,6 +127,31 @@ export function lineNineArch(c:Course,d:number){
   return pair>=917&&pair<920||pair>=925&&pair<930||!!boreAt(c,d)?.partition
 }
 
+// Cab footage of Lines 3 and 4 shows the row of piers give way to one wide
+// vault on two drives. Metres run from the first station's marker toward the
+// second. They are read off the running time, not surveyed.
+const drives:Record<string,[string,string,number,number][]>={
+  K3:[['348','349',420,1130]],K4:[['417','418',118,1165]]
+}
+const vaults=new WeakMap<Course,[number,number][]>()
+export function cityVaults(c:Course){
+  let list=vaults.get(c)
+  if(list)return list
+  list=[]
+  for(const [from,to,near,far] of drives[c.line.code]??[]){
+    const s=c.stations.find(v=>v.stop.code===from),e=c.stations.find(v=>v.stop.code===to)
+    if(!s||!e)continue
+    const way=Math.sign(e.d-s.d),p=s.d+way*near,q=s.d+way*far
+    list.push([Math.min(p,q),Math.max(p,q)])
+  }
+  vaults.set(c,list)
+  return list
+}
+/** Whether both roads share one vault without piers. */
+export function twinArch(c:Course,d:number){
+  return c.line.code.startsWith('K9')?lineNineArch(c,d):cityVaults(c).some(([a,z])=>d>=a&&d<z)
+}
+
 type TunnelShape='box'|'arch'|'shield'
 function repeat(a:number,z:number,pitch:number,draw:(d:number,i:number)=>void,offset=0){
   for(let i=Math.ceil((a-offset)/pitch);i*pitch+offset<z-1e-5;i++)draw(i*pitch+offset,i)
@@ -156,7 +181,7 @@ export function tunnelProfile(shape:TunnelShape,wall:number,roof:number,cy=2.59)
 export function seoulTunnel(b:Batch,a:number,z:number,tube:boolean){
   const c=b.course,nine=c.line.code.startsWith('K9')
   const singleBox=tube&&c.nearest((a+z)/2).layout==='stacked'
-  const shape:TunnelShape=singleBox?'box':tube?'shield':nine&&lineNineArch(c,(a+z)/2)?'arch':'box'
+  const shape:TunnelShape=singleBox?'box':tube?'shield':twinArch(c,(a+z)/2)?'arch':'box'
   const dim=proportions(c),roof=dim.roof,wall=shape==='shield'?(nine?3.42:dim.tubeR):dim.side
   const cy=nine?2.59:dim.cy
   const centre=(d:number)=>tube?0:gapAt(c,d)*.5
