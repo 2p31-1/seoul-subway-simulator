@@ -10,15 +10,15 @@ import rows from '../../seoul/platform-form.json' with {type:'json'}
 // against 2.1 m screen-door leaves. Sources in docs/seoul-platform-form.md.
 export type Ceiling='flat'|'beams'|'gable'|'raised'|'vault'|'scoop'|'cove'|'cavern'
 export type Floor='checker'|'fan'|'patch'|'clay'|'spot'|'slate'|'marble'|'grid'
-type Row={route:string,ids:string[],ceiling?:Ceiling,panel?:string,inner?:string,floor?:Floor,dado?:string,dadoHeight?:number,dadoStone?:'marble',lamps?:'cone',height?:number,rise?:number,stripe?:string,cross?:string,course?:string,stud?:string,ladder?:string,slabs?:string,girder?:string,girderPitch?:number,crossWidth?:number,crossPitch?:number,upper?:string,skirt?:string,pier?:string,pierLow?:string,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:string,band?:string,core?:string,coreShape?:'bore',between?:string,ribs?:string,bars?:string}
-export type Form=Readonly<{ceiling?:Ceiling,panel?:number,inner?:number,floor?:Floor,dado?:number,dadoHeight:number,dadoStone?:'marble',lamps?:'cone',height:number,rise?:number,stripe?:number,cross?:number,course?:number,stud?:number,ladder?:number,slabs?:number,girder?:number,girderPitch:number,crossWidth:number,crossPitch:number,upper?:number,skirt?:number,pier?:number,pierLow?:number,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:number,band?:number,core?:number,coreShape?:'bore',between?:number,ribs?:number,bars?:number,glow:number}>
+type Row={route:string,ids:string[],ceiling?:Ceiling,panel?:string,inner?:string,floor?:Floor,dado?:string,dadoHeight?:number,dadoStone?:'marble',lamps?:'cone',height?:number,rise?:number,stripe?:string,cross?:string,course?:string,lane?:string,stud?:string,studRows?:boolean,ladder?:string,slabs?:string,girder?:string,girderPitch?:number,crossWidth?:number,crossPitch?:number,upper?:string,skirt?:string,pier?:string,pierLow?:string,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:string,band?:string,core?:string,coreShape?:'bore',between?:string,ribs?:string,bars?:string}
+export type Form=Readonly<{ceiling?:Ceiling,panel?:number,inner?:number,floor?:Floor,dado?:number,dadoHeight:number,dadoStone?:'marble',lamps?:'cone',height:number,rise?:number,stripe?:number,cross?:number,course?:number,lane?:number,stud?:number,studRows?:boolean,ladder?:number,slabs?:number,girder?:number,girderPitch:number,crossWidth:number,crossPitch:number,upper?:number,skirt?:number,pier?:number,pierLow?:number,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:number,band?:number,core?:number,coreShape?:'bore',between?:number,ribs?:number,bars?:number,glow:number}>
 const hex=(s?:string)=>s===undefined?undefined:parseInt(s.slice(1),16)
 const merged=new Map<string,Row>()
 for(const r of rows as Row[])for(const id of r.ids)merged.set(r.route+'/'+id,{...merged.get(r.route+'/'+id),...r})
 const forms=new Map<string,Form>()
 for(const [key,r] of merged)forms.set(key,{
   ceiling:r.ceiling,panel:hex(r.panel),inner:hex(r.inner),floor:r.floor,dado:hex(r.dado),dadoHeight:r.dadoHeight??1.1,dadoStone:r.dadoStone,lamps:r.lamps,height:r.height??3.3,rise:r.rise,
-  stripe:hex(r.stripe),cross:hex(r.cross),course:hex(r.course),stud:hex(r.stud),ladder:hex(r.ladder),slabs:hex(r.slabs),girder:hex(r.girder),girderPitch:r.girderPitch??5.6,crossWidth:r.crossWidth??.3,crossPitch:r.crossPitch??8.4,upper:hex(r.upper),
+  stripe:hex(r.stripe),cross:hex(r.cross),course:hex(r.course),lane:hex(r.lane),stud:hex(r.stud),studRows:r.studRows,ladder:hex(r.ladder),slabs:hex(r.slabs),girder:hex(r.girder),girderPitch:r.girderPitch??5.6,crossWidth:r.crossWidth??.3,crossPitch:r.crossPitch??8.4,upper:hex(r.upper),
   skirt:hex(r.skirt),pier:hex(r.pier),pierLow:hex(r.pierLow),pierShape:r.pierShape,outer:r.outer,outerTop:hex(r.outerTop),band:hex(r.band),core:hex(r.core),coreShape:r.coreShape,between:hex(r.between),ribs:hex(r.ribs),bars:hex(r.bars),
   // Lines 7 and 8 were surveyed from lit ceilings. The scene lamps point
   // down and leave these colours at about a fifth of the photographs.
@@ -78,7 +78,7 @@ const drawFloor:Record<keyof typeof floorPitch,(c:CanvasRenderingContext2D,rng:(
   },
   slate(c,rng){
     // Turned by 45°, four courses fill the square repeat exactly.
-    const u=512/(4*Math.SQRT2),tones=['#6d7072','#63676a','#777a7b','#5c6064','#706f6e']
+    const u=512/(4*Math.SQRT2),tones=['#706f6c','#666563','#7b7a76','#5e5d5b','#73706c']
     c.fillStyle='#a19a88';c.fillRect(0,0,512,512)
     c.save();c.rotate(PI/4)
     for(let i=-5;i<5;i++)for(let j=-2;j<6;j++){
@@ -384,6 +384,12 @@ export function formFloor(b:Batch,form:Form,a:number,z:number,left:number,right:
     b.sweep('paving',d-.2,d+.2,[[x-.6,f+.004],[x+.6,f+.004]],form.bars,finishPitch.paving,1.55)
   }
   const lo=left+inset[0],hi=right-inset[1]
+  // Pale studs guide along the platform, down the middle of an island or
+  // between the doors and the row of columns.
+  if(form.lane!==undefined){
+    const x=posts?posts[0]-posts[1]*.6:(lo+hi)/2
+    b.sweep('door-studs',a,z,[[x-.15,f+.013],[x+.15,f+.013]],form.lane,.304,1.6)
+  }
   // Dark stone courses across the platform on the later extensions.
   if(form.cross!==undefined)for(let d=a+form.crossPitch/2;d<z-1;d+=form.crossPitch)
     b.sweep('paving',d-form.crossWidth/2,d+form.crossWidth/2,[[lo,f+.007],[hi,f+.007]],form.cross,finishPitch.paving,1.55)
@@ -396,6 +402,9 @@ export function formFloor(b:Batch,form:Form,a:number,z:number,left:number,right:
       b.sweep('paving',d+o-w,d+o+w,[[lo,f+.009],[hi,f+.009]],form.course,finishPitch.paving,1.55)
       if(form.stud!==undefined)for(const x of pair)b.box('granite',d+o,mid+x,f+.004,2*w,.02,2*w,form.stud)
     }
+  }else if(form.stud!==undefined&&form.studRows){
+    // Single dark slabs alternate between two rows along the platform.
+    for(let d=a+2.4,i=0;d<z-1;d+=2.4,i++)b.box('granite',d,(lo+hi)/2+(i%2?.6:-.6),f+.004,.6,.02,.6,form.stud)
   }else if(form.stud!==undefined)for(let d=a+4.6;d<z-2;d+=8.4)for(const u of [-.6,.6])for(const v of [-.6,.6])
     b.box('granite',d+u,(lo+hi)/2+v,f+.004,.4,.02,.4,form.stud)
   // Grey slabs barred with black lead up to the foot of the stairs.

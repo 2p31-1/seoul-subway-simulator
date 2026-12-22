@@ -227,9 +227,9 @@ export function finishMaterials(kit:Surfaces){
   const coarse=kit.keep(canvasMap(512,512,(c,w,h)=>{
     c.fillStyle='#e2dfdb';c.fillRect(0,0,w,h)
     const rng=random(756)
-    for(let n=0;n<15000;n++){
-      c.fillStyle=['#77706ab0','#ffffffa0','#4d4845a0','#b5a79aa0'][n%4]
-      c.fillRect(rng()*w,rng()*h,2+rng()*3.4,2+rng()*3.4)
+    for(let n=0;n<13000;n++){
+      c.fillStyle=['#8f898478','#ffffff90','#5f5a5668','#c4b9ae80'][n%4]
+      c.fillRect(rng()*w,rng()*h,1.5+rng()*2.6,1.5+rng()*2.6)
     }
     c.fillStyle='#4a4745';for(const x of [0,w/2])c.fillRect(x,0,3,h)
     c.fillRect(0,0,w/2,3);c.fillRect(w/2,h/2,w/2,3)

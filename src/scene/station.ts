@@ -294,8 +294,12 @@ export class Station {
         const scale=Math.min(1,(r-l)/2.2)
         // Keep the same inset tile pitch across the full Dangsan slab.
         const laid=own?undefined:look?.floor??this.finish?.floor
-        const repeat=dangsan?((right-left)/2+1.08)*4/13:laid?repeats[laid]:this.finish&&!own?finishPitch.paving:2.12
-        b.sweep(dangsan?'dangsan-floor':laid?finish(b.kit,laid):this.finish&&!own?floorFinish(this.c.line.code,st.stop.code,!!this.outdoor):'granite',start,end,[[l,f-.16,.55],[l,f],[l+.31*scale,f,.9],[l+1.05*scale,f,1.28],[(l+r)/2,f,1.1],[r-.45*scale,f],[r,f],[r,f-.16,.38]],look?.paving??own?.color??this.fit?.floor??detail.floor??this.survey.floor??0xffffff,repeat,1.55,undefined,floorLight,false,undefined,this.origin(repeat))
+        // The floor of Jangam is one rough pour without joints.
+        const poured=this.c.line.code==='K7'&&st.stop.code==='709'
+        // The Bucheon and Byeollae extensions are paved with 0.6 m slabs.
+        const code=Number(st.stop.code),large=this.c.line.code==='K7'&&code>=751||this.c.line.code==='K8'&&code<810
+        const repeat=poured?2:dangsan?((right-left)/2+1.08)*4/13:laid?repeats[laid]:large?2.4:this.finish&&!own?finishPitch.paving:2.12
+        b.sweep(poured?'cement':dangsan?'dangsan-floor':laid?finish(b.kit,laid):this.finish&&!own?floorFinish(this.c.line.code,st.stop.code,!!this.outdoor):'granite',start,end,[[l,f-.16,.55],[l,f],[l+.31*scale,f,.9],[l+1.05*scale,f,1.28],[(l+r)/2,f,1.1],[r-.45*scale,f],[r,f],[r,f-.16,.38]],look?.paving??own?.color??this.fit?.floor??detail.floor??this.survey.floor??0xffffff,repeat,1.55,undefined,floorLight,false,undefined,this.origin(repeat))
       }
       if(this.outdoor&&belowConcourse(st)){
         const mid=shed?stairAxis(left,right,fence):(left+right)/2
@@ -451,6 +455,8 @@ export class Station {
         }
       }
       const bare=/^K[78]$/.test(this.c.line.code)&&!detail.forest
+      // No posters are seen on the walls of the Byeollae extension.
+      const plain=bare&&this.c.line.code==='K8'&&Number(st.stop.code)<810
       let index=0
       for(let d=st.d-Math.floor((st.half-3)/4.7)*4.7;d<z-2.06;d+=4.7,index++){
         const slot=Math.round((d-st.d)/4.7)*this.c.dir
@@ -484,7 +490,7 @@ export class Station {
             b.face(this.labels.nameFor(sign<0),d,x+.145*sign,h,3.83,.8,facing)
           }else if(detail.forest&&Math.abs(slot)!==10){
             forestBay(b,d,x,sign,f,(slot%2===0?1:-1)*this.c.dir)
-          }else if(bare&&(index%5===2?index%10!==2:index%6!==0)){
+          }else if(plain||bare&&(index%5===2?index%10!==2:index%6!==0)){
             // Walls of Lines 7 and 8 carry the band, benches and few posters.
           }else if(metro&&!detail.forest&&index%5===2&&index%10!==2){
             // Metro walls stay bare between a few framed charts. Route maps

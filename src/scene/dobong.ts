@@ -8,6 +8,8 @@ import {support,supports} from './catenary.ts'
 import {jangamExit,jangamHall,jangamHallSpan} from './stations/jangam-hall.ts'
 import {jangamStrip} from './station-plaques.ts'
 import {tiles} from './stations/tiles.ts'
+import {tree} from './seoul-facades.ts'
+import {random} from './geometry.ts'
 
 type Labels=ReturnType<typeof signs>
 const cream=0xd8d7ce,steel=0x828a8f,glass=0x466066
@@ -74,6 +76,16 @@ export function jangamStation(b:Batch,st:Platform,apron:Apron,labels:Labels,f:nu
     b.box('cement',at(t),mid,(f-.4)/2,apron.right-apron.left,f+.4,.16,0xb4b2a8)
     for(let j=-2;j<=2;j++)b.pole('steel',at(t),mid+j*.69,f+.61,.043,1.22,steel)
     for(const y of [.24,.7,1.2])b.box('steel',at(t),mid,f+y,3.1,.055,.055,steel)
+  }
+  // Broad trees shade the fence on both sides of the hall. Their positions and
+  // sizes are estimates from the October 2026 photographs.
+  if(b.kit.has?.('Seoul foliage')){
+    const rng=random(709)
+    for(const [l,r] of [[-70,jangamHallSpan[0]-4],[jangamHallSpan[1]+4,70]])
+      for(let t=l;t<=r;t+=6.2+rng()*2.6){
+        const p=b.coord(at(t),back+s*(3+rng()*.7),ground)
+        tree(b,p.x,p.y,p.z,8.2+rng()*2.2,rng,4.4)
+      }
   }
   const near=s*1.06,outer=back+s*.48
   // Milky panels on white steel. The purlins and rafters were seen in the
