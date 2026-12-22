@@ -46,6 +46,7 @@ import {noryangjinMarket} from './noryangjin-market.ts'
 import {yardSupplies} from './yard-supplies.ts'
 import {terminalMarkers} from './terminal-markers.ts'
 import {tunnelCover} from './tunnel-cover.ts'
+import {drawHapjeongHood} from './hapjeong-hood.ts'
 
 const offset=(x:number)=>()=>x
 // Course.tunnel samples every 2 m. At a mesh boundary the short tail of
@@ -919,6 +920,7 @@ function trackSpan(b:Batch,a:number,z:number){
     if(c.closedCircuit&&c.nearest(d).stop.code==='209')continue
     portal(b,d,isTube(c,d),out)
   }
+  drawHapjeongHood(b,a,z)
   switches(b,a,z,d=>gapAt(c,d),d=>sidingAt(c,d))
   wayside(b,a,z)
   terminalMarkers(b,a,z)
