@@ -6,7 +6,7 @@
  {"route":"K5","ids":["518","540"],"ceiling":"cove"},
  {"route":"K5","ids":["530"],"ceiling":"cove","panel":"#dbcdba"},
  {"route":"K5","ids":["552"],"floor":"checker","ceiling":"flat"},
- {"route":"K5","ids":["538"],"dado":"#aaa598","ceiling":"flat"},
+ {"route":"K5","ids":["538"],"dado":"#aaa598","ceiling":"flat","core":"#b9b8c6"},
  {"route":"K5","ids":["524"],"dado":"#8f8880","ceiling":"flat"},
  {"route":"K6","ids":["611","613","614","615","622","631","640"],"ceiling":"cove"},
  {"route":"K6","ids":["632"],"ceiling":"cavern","panel":"#cfc6b8"},

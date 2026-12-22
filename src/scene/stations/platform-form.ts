@@ -9,8 +9,8 @@ import rows from '../../seoul/platform-form.json' with {type:'json'}
 // against 2.1 m screen-door leaves. Sources in docs/seoul-platform-form.md.
 export type Ceiling='flat'|'gable'|'raised'|'vault'|'scoop'|'cove'|'cavern'
 export type Floor='checker'|'fan'|'patch'
-type Row={route:string,ids:string[],ceiling?:Ceiling,panel?:string,inner?:string,floor?:Floor,dado?:string,dadoHeight?:number,lamps?:'cone',height?:number,stripe?:string,upper?:string,skirt?:string,pier?:string,pierLow?:string,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:string,band?:string}
-export type Form=Readonly<{ceiling?:Ceiling,panel?:number,inner?:number,floor?:Floor,dado?:number,dadoHeight:number,lamps?:'cone',height:number,stripe?:number,upper?:number,skirt?:number,pier?:number,pierLow?:number,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:number,band?:number}>
+type Row={route:string,ids:string[],ceiling?:Ceiling,panel?:string,inner?:string,floor?:Floor,dado?:string,dadoHeight?:number,lamps?:'cone',height?:number,stripe?:string,upper?:string,skirt?:string,pier?:string,pierLow?:string,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:string,band?:string,core?:string}
+export type Form=Readonly<{ceiling?:Ceiling,panel?:number,inner?:number,floor?:Floor,dado?:number,dadoHeight:number,lamps?:'cone',height:number,stripe?:number,upper?:number,skirt?:number,pier?:number,pierLow?:number,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:number,band?:number,core?:number}>
 const hex=(s?:string)=>s===undefined?undefined:parseInt(s.slice(1),16)
 const merged=new Map<string,Row>()
 for(const r of rows as Row[])for(const id of r.ids)merged.set(r.route+'/'+id,{...merged.get(r.route+'/'+id),...r})
@@ -18,7 +18,7 @@ const forms=new Map<string,Form>()
 for(const [key,r] of merged)forms.set(key,{
   ceiling:r.ceiling,panel:hex(r.panel),inner:hex(r.inner),floor:r.floor,dado:hex(r.dado),dadoHeight:r.dadoHeight??1.1,lamps:r.lamps,height:r.height??3.3,
   stripe:hex(r.stripe),upper:hex(r.upper),
-  skirt:hex(r.skirt),pier:hex(r.pier),pierLow:hex(r.pierLow),pierShape:r.pierShape,outer:r.outer,outerTop:hex(r.outerTop),band:hex(r.band)
+  skirt:hex(r.skirt),pier:hex(r.pier),pierLow:hex(r.pierLow),pierShape:r.pierShape,outer:r.outer,outerTop:hex(r.outerTop),band:hex(r.band),core:hex(r.core)
 })
 /** Branch trains to Macheon share the platforms of Line 5. */
 export function platformForm(route:string,id:string){return forms.get(route.replace(/^K5M$/,'K5')+'/'+id)}
@@ -167,7 +167,7 @@ export function formCeiling(b:Batch,form:Form,r:Room){
         b.sweep('base',a,z,[[x,y+.2,.7],[x,h,.95]],panel,1,4.2)
       for(const x of centre?[left+.62,right-.62]:[edge-s*.62])slats(x,h-.12)
       // Fixtures over the walkway, clear of the columns and stairs.
-      const kind=r.lights??'line',rows=centre?[left+w*.33,mid,right-w*.33]:[back+s*w*.38]
+      const kind=r.lights??'line',rows=form.core!==undefined?[left+w*.25,right-w*.25]:centre?[left+w*.33,mid,right-w*.33]:[back+s*w*.38]
       for(const x of rows)lamps(d=>{
         if(inWell(d,x))return
         if(kind==='disc'){b.pole('steel',d,x,h-.008,.18,.03,0xc9cac8);b.pole('lamp',d,x,h-.022,.15,.025,0xe8f0ff)}

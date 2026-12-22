@@ -71,3 +71,22 @@ test('columns between the tracks leave room for both trains, and island skirts h
     assert.ok(count>40,id+' '+count)
   }
 })
+
+test('a wall down the middle leaves both aisles and the stairs open',()=>{
+  for(const {route,ids,core} of rows)if(core)for(const id of ids)for(const dir of [1,-1]){
+    const {plan,tracks}=departure(db,route,dir===1?0:db[route].stops.length-1,dir)
+    const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code===id)
+    const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{}),b=m.batch
+    assert.ok(m.side>0,id)
+    m.platform()
+    const walls=[],posts=[]
+    b.pole=(key,d,x,y,r)=>r>.3&&posts.push(x);b.box=b.face=b.wrap=b.rod=()=>{}
+    b.sweep=(key,a,z,points)=>key==='granite'&&walls.push({a:a-st.d,z:z-st.d,x:points[0][0]})
+    m.furniture()
+    assert.equal(walls.length,4,id);assert.equal(posts.length,0,id+' columns')
+    for(const w of walls){
+      assert.ok(Math.min(w.x-m.edge,m.gap-m.edge-w.x)>3,id+' aisle')
+      assert.ok(w.z<-13||w.a>-.2,id+' foot of the stairs')
+    }
+  }
+})

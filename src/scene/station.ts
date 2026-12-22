@@ -1,6 +1,7 @@
 import {forestBay,platformDetails,type PlatformDetails} from './platform-details.ts'
 import {stationSurvey,type Survey} from './station-survey.ts'
 import {bucketSeats,doorwayMarks,finishPitch,platformFinish,railwayOpen,slabBench,type Finish} from './platform-finish.ts'
+import {centreBoards,centreWall,wallHalf} from './stations/centre-wall.ts'
 import {edgeCeiling,formCeiling,formDado,formFloor,formOuter,formPiers,platformForm,type Form} from './stations/platform-form.ts'
 import {nineStation} from './nine-station.ts'
 import {gayangStation,gayangAprons,gayangDoors,updateGayang} from './gayang.ts'
@@ -93,6 +94,7 @@ export class Station {
   private readonly nine:boolean
   private readonly metal:boolean
   private readonly seed:number
+  private boards:readonly string[]=[]
   private readonly group:T.Group
   private last=0
   private jobs:(()=>void)[]=[]
@@ -186,6 +188,10 @@ export class Station {
     }
     const sheets:(()=>string)[]=[]
     this.labels=signs(kit,c,st,net,sheets)
+    if(this.form?.core!==undefined){
+      const at=(n:number)=>c.stations[st.index+n]?.stop
+      this.boards=centreBoards(kit,st.stop.code,st.stop,at(-1),at(1),sheets)
+    }
     this.group=new T.Group()
     this.group.name=st.stop.name
     // Canvas text, texture transfer and modelling run in separate frames,
@@ -634,6 +640,16 @@ export class Station {
     const height=y-f
     const start=st.d-count*6.2
     const stairs=st.d-9.5
+    if(s>0&&this.form?.core!==undefined){
+      centreWall(b,this.form,{a:this.a,z:this.z,d:st.d,x:center,f,stairs},this.labels.map,this.boards)
+      for(const q of [-1,1]){
+        const face=center+q*wallHalf
+        for(const off of [-38.5,-24.3,13.6,33.8])if(Math.abs(off)+2<st.half)this.bench(st.d+off,face+q*.34,-q)
+        this.vending(st.d-45.5,face+q*.42,-q)
+        if(finish?.cabinet)this.cabinet(st.d+30.6,face+q*.27,q)
+      }
+      return this.stairs(stairs,center)
+    }
     // Two banks of eight four-sided screens are set back from the edge
     // along the Shinbundang transfer at the Yeoksam end of Gangnam.
     const ad=this.labels.towerAd
