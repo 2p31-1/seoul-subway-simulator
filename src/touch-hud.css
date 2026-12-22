@@ -233,6 +233,7 @@
   .touch-cab #drive-guide,.touch-cab #guidance{font-size:14px}
   .touch-cab #heads-up .seoul-controls #hint{font-size:17px}
   .touch-cab .cues{position:absolute;bottom:0;left:150px;right:90px}
+  .touch-cab .drive-bottom:has(.person) .cues{right:90px}
   .touch-cab .context button{height:42px;font-size:15px;min-width:104px}
 }
 /* Mirrored for a left thumb. */

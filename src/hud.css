@@ -507,8 +507,8 @@
 }
 @media(orientation:landscape) and (max-height:360px){
   .seoul-controls :is(.views,#flight){padding-block:1px}
-  #heads-up:has(#flight:not([hidden])) #branch-choice{flex-direction:column;gap:3px}
-  #heads-up:has(#flight:not([hidden])) #branch-choice button{padding:4px 6px;font-size:11px}
+  #game:not(.touch-cab) #heads-up:has(#flight:not([hidden])) #branch-choice{flex-direction:column;gap:3px}
+  #game:not(.touch-cab) #heads-up:has(#flight:not([hidden])) #branch-choice button{padding:4px 6px;font-size:11px}
 }
 
 #glide-stats{display:flex;align-items:center;justify-content:space-evenly;gap:9px;padding:5px 8px;font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
