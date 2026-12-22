@@ -97,11 +97,17 @@ export function arexWestCuts(c:Course){
   return s?decks.flatMap(([u,v])=>[s.at(u),s.at(v)]):[]
 }
 
+// This stretch lies open on low decks, without the retaining walls of way.ts.
+export function arexWestAt(c:Course,d:number){
+  const t=section(c)?.metres(d)
+  return t!==undefined&&t>=1600&&t<=7600
+}
+
 // The change from open fencing to grey noise panels beside the connector
 // is estimated from https://www.youtube.com/watch?v=JE5gdh1exTA&t=35s
 export function arexWest(b:Batch,a:number,z:number){
   const c=b.course,s=section(c),mid=(a+z)/2
-  if(!s||c.tunnel(mid)||s.metres(mid)<1600||s.metres(mid)>7600)return false
+  if(!s||c.tunnel(mid)||!arexWestAt(c,mid))return false
   if(c.track.water?.some(([u,v])=>mid>=u&&mid<v))return false
   for(const row of [north,south])connection(b,a,z,s,row)
   const gap=spacing(c,mid)
