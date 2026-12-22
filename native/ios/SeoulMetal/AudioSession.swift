@@ -136,10 +136,14 @@ final class AudioSession {
 
     /// For the information on the screen.
     private var last = "요청 전"
+    /// Interruptions so far and the latest one. `last` soon tells of the
+    /// request which follows.
+    private var notices = (count: 0, latest: "")
     func describe() -> String {
         let session = AVAudioSession.sharedInstance()
         let outputs = session.currentRoute.outputs.map(\.portType.rawValue).joined(separator: ",")
-        return "세션 \(last)\(state.interrupted ? ", 다른 소리가 사용 중" : "") · \(outputs.isEmpty ? "출력 없음" : outputs) · 음량 \(Int(session.outputVolume * 100))%"
+        let taken = notices.count == 0 ? "" : " · 중단 \(notices.count)번(\(notices.latest))"
+        return "세션 \(last)\(state.interrupted ? ", 다른 소리가 사용 중" : "")\(taken) · \(outputs.isEmpty ? "출력 없음" : outputs) · 음량 \(Int(session.outputVolume * 100))%"
     }
 
     private func issue(active: Bool, generation g: Int, done: (@MainActor () -> Void)? = nil) {
@@ -196,7 +200,8 @@ final class AudioSession {
             // only before iOS 16), the microphone or the output went away.
             let late = ProcessInfo.processInfo.systemUptime - asked < 3
             let g = state.interruptionBegan(doubtful: reason != 0 || late)
-            last = "중단됨(\(reason)\(late ? ", 돌아온 직후" : ""))"
+            notices = (notices.count + 1, "\(reason)\(late ? ", 돌아온 직후" : "")")
+            last = "중단됨"
             activator.cancelPending()
             if let g { issue(active: true, generation: g) } else { onAvailabilityChange?(false) }
         case .ended:
