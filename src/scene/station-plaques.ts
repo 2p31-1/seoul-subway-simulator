@@ -239,11 +239,17 @@ wallWings[817]={hue:rose,panels:slab(0xb9b2a8)}
 // Eungam loop have wings swept back on both edges. Photographs are listed
 // in docs/seoul-underground-platforms.md.
 const wingTone:Record<string,string>={K5:'#4e4585',K6:'#b06f2c',K7:'#5d6c36',K8:'#b8426b'}
+// Strip of the crossing line above the plain strip, on tiled walls. Tones
+// are estimates from the sign photographs in docs/seoul-platform-form.md.
+const transferStrips:Record<string,string>={
+  '518':'#16835a','525':'#1c4fa3','547':'#cf6f7d','612':'#df7a3a','622':'#3f9e5f',
+  '626':'#6b48b8','633':'#e08a58','634':'#4a3f86','644':'#17429c','645':'#4c6b43'
+}
 const loopWings=['611','613','614','615','618']
 function wing(route:string,st:Platform):Panel{
   const {stop}=st,tone=wingTone[route.slice(0,2)]
   const wall=wallWings[stop.code]
-  const [line,strip,cn]=wall?[wall.hue,wall.strip??wall.hue]:wings[stop.code]??[tone,tone]
+  const [line,strip,cn]=wall?[wall.hue,wall.strip??wall.hue]:wings[stop.code]??[tone,transferStrips[stop.code]??tone]
   const old=wall?!!wall.old:stop.code==='614'||stop.code==='618'
   const swept=wall?!!wall.swept:wings[stop.code]?stop.code==='614':st.layout==='island'||loopWings.includes(stop.code)
   // Extend the enamel strip to the adjoining wall. The vertical centre
@@ -252,7 +258,7 @@ function wing(route:string,st:Platform):Panel{
   if(stop.code==='618')bands.push([2.878,.102,0x167fbc],[2.81,.033,0x064dca])
   else if(strip!==line)bands.push([2.86,.138,parseInt(strip.slice(1),16)])
   // Joints of square and upright tiles are already in the wall finish.
-  const panels:Panel['panels']=wall?wall.panels&&wall.panels[1]>4?undefined:wall.panels:!wings[stop.code]||stop.code==='523'||stop.code==='810'?undefined:
+  const panels:Panel['panels']=wall?wall.panels&&wall.panels[1]>4?undefined:wall.panels:!wings[stop.code]||/^(523|540|810)$/.test(stop.code)?undefined:
     stop.code==='526'?[.55,6,0xe4dfd8]:[.69,5,0xe6e5df]
   return {width:4.32,height:2.07,px:1536,py:736,bands,panels,enamel:true,paint(p,side,prev,next){
     if(strip!==line){
@@ -551,6 +557,8 @@ export function stationPlaque(line:Line,st:Platform):Panel|undefined{
     if(n>756)return routeBoard(st.stop,'#67702c',n<760?0x67702c:0x24241f)
   }
   if(line.code==='K8'&&+st.stop.code<810)return st.stop.code==='809'?routeBoard(st.stop,'#ad1858',0x454b4b,1.2,.98):routeBoard(st.stop,'#ad1858',0x27252c)
+  // The Hanam extension has bare panel walls with framed boards.
+  if(line.code==='K5'&&/^55[4-8]$/.test(st.stop.code))return routeBoard(st.stop,'#5b3f96',0x5b3f96)
   if(line.code==='K8'&&st.stop.code==='820')return routeBoard(st.stop,'#cf4356',0xcf4356,1.1,.68)
   if(line.code==='K7'&&st.stop.code==='746')return pillBoard(st.stop,3.6,1880,'#7b8420',480,1392,true)
   if(line.code==='K8'&&st.stop.code==='822')return pillBoard(st.stop,2.3,1472,'#bf3d78',462,1108,false)

@@ -49,8 +49,8 @@ export function stonePosts(b:Batch,e:Exit,s:Site){
   }
   for(const side of [-1,1]){
     const u=side*(e.width/2-.17),v=-e.length/2+.2
-    s.box('granite',u,.72,v,.4,1.44,.46,0xb3b0a9)
-    s.box('granite',u,1.47,v,.31,.07,.36,0xa9a69f)
+    s.box('base',u,.72,v,.4,1.44,.46,0xb3b0a9)
+    s.box('base',u,1.47,v,.31,.07,.36,0xa9a69f)
     s.box(key,u,.83,v-.235,.33,1.0,.012,0xffffff)
   }
 }

@@ -27,6 +27,7 @@ test('platform finishes name real stations once per field',()=>{
       else if(field==='inlay')assert.match(value,/^#[0-9a-f]{6}$/,key)
       else if(field==='ledge')assert.match(value,/^#[0-9a-f]{6}$/)
       else if(field.startsWith('seats'))assert.ok(value.length>4&&value.every(c=>/^#[0-9a-f]{6}$/.test(c)),key)
+      else if(field==='row')assert.equal(value,1,key)
       else assert.ok(field==='guide'&&typeof value==='boolean',key)
       assert.equal(platformFinish(route,id,-1)[field],value)
     }
@@ -50,7 +51,7 @@ function furnish(route,id,dir){
 
 test('side platforms only have columns beside the stairs and keep the door passage clear',()=>{
   for(const dir of [1,-1]){
-    assert.equal(furnish('K5','514',dir).posts.length,0)
+    assert.equal(furnish('K5','524',dir).posts.length,0)
     const some=furnish('K5','513',dir),every=furnish('K5','539',dir),island=furnish('K5','537',dir)
     assert.ok(some.posts.length>=8&&some.posts.every(p=>Math.abs(p.d)<22))
     assert.ok(every.posts.length>some.posts.length*2)
@@ -104,13 +105,14 @@ test('every second phase stop has the winged wall sign and later extensions keep
         const pill={746:3.6,820:1.1,822:2.3}[st.stop.code]
         assert.equal(plaque?.width,pill??4.32,st.stop.name)
         if(plaque&&!pill)assert.ok(plaque.bands.length)
-      }else if(!st.outside)assert.equal(plaque?.width,/^K[78]$/.test(route)?1.2:undefined,st.stop.name)
+      }else if(!st.outside)assert.equal(plaque?.width,/^K[578]$/.test(route)?1.2:undefined,st.stop.name)
     }
   }
 })
 
 test('a column colour in the survey never meets an empty platform',()=>{
-  for(const {route,id,postColor} of [...survey,...details])if(postColor)
+  // Only the island at Gangdong has columns, its other platform has none.
+  for(const {route,id,postColor} of [...survey,...details])if(postColor&&id!=='548')
     assert.notEqual(platformFinish(route,id,-1)?.posts,'none',route+'/'+id)
 })
 
@@ -140,10 +142,11 @@ test('platforms with door pads have no continuous stud strip',()=>{
   }
 })
 
-test('only lines 3 and 4 lift the surveyed ceiling colour',()=>{
+test('only lines 3 to 6 lift the surveyed ceiling colour',()=>{
   assert.equal(platformFinish('K3','325',1).ceiling,1.8)
   assert.equal(platformFinish('K4','440',1).ceiling,1.8)
-  for(const [route,id] of [['K2','222'],['K5','513'],['K7','721'],['Ka','A01']])
+  for(const [route,id] of [['K5','513'],['K5M','P550'],['K6','646']])assert.equal(platformFinish(route,id,1).ceiling,1.5)
+  for(const [route,id] of [['K2','222'],['K7','721'],['Ka','A01']])
     assert.equal(platformFinish(route,id,1).ceiling,1)
   for(const id of ['438','439','440','442'])assert.equal(platformFinish('K4',id,1).posts,'none')
 })
