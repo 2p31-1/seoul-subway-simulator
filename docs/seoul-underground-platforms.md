@@ -90,6 +90,12 @@
 | K7 | 724 | 중곡 | 기둥 없음 | [1](https://commons.wikimedia.org/wiki/File:Junggokst02.jpg) [2](https://commons.wikimedia.org/wiki/File:Junggokst04.jpg) [3](https://data.si.re.kr/photo/06F03504Dc70000) |
 | K7 | 726 | 어린이대공원 | 기둥 없음 | [1](https://commons.wikimedia.org/wiki/File:Chgrpkst02.jpg) [2](https://commons.wikimedia.org/wiki/File:Chgrpkst03.jpg) [3](https://commons.wikimedia.org/wiki/File:Q68853_Children%27s_Grand_Park_A02.jpg) |
 | K7 | 733 | 반포 | 기둥 없음 | [1](https://commons.wikimedia.org/wiki/File:Q68927_Banpo_A02.jpg) [2](https://commons.wikimedia.org/wiki/File:Banpost02.jpg) [3](https://commons.wikimedia.org/wiki/File:Banpost04.jpg) |
+| K7 | 757 | 삼산체육관 | 기둥 없음, 이어지는 유도선 없음 | [1](https://commons.wikimedia.org/wiki/File:20241003_%EC%82%BC%EC%82%B0%EC%B2%B4%EC%9C%A1%EA%B4%80%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| K7 | 758 | 굴포천 | 기둥 없음, 이어지는 유도선 없음 | [1](https://m.blog.naver.com/gtree5115/224030537808) |
+| K7 | 761 | 석남 | 기둥 없음 | [1](https://commons.wikimedia.org/wiki/File:20210522_7%ED%98%B8%EC%84%A0_%EC%84%9D%EB%82%A8%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| K8 | 805 | 다산 | 이어지는 유도선 없음 | [1](https://commons.wikimedia.org/wiki/File:Dasan_station_platform.jpg) |
+| K8 | 806 | 동구릉 | 이어지는 유도선 없음 | [1](https://mediahub.seoul.go.kr/archives/2011952) |
+| K8 | 807 | 구리 | 이어지는 유도선 없음 | [1](https://commons.wikimedia.org/wiki/File:20240810_8%ED%98%B8%EC%84%A0_%EA%B5%AC%EB%A6%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | K7 | 749 | 천왕 | 기둥 없음 | [1](https://commons.wikimedia.org/wiki/File:Q69034_Cheonwang_A02.jpg) [2](https://commons.wikimedia.org/wiki/File:Q69034_Cheonwang_A01.jpg) [3](https://commons.wikimedia.org/wiki/File:Seoul-metro-749-Cheonwang-station-platform-20191023-165832.jpg) |
 | K8 | 804 | 별내 | 기둥 없음 | [1](https://commons.wikimedia.org/wiki/File:20240921_8%ED%98%B8%EC%84%A0_%EB%B3%84%EB%82%B4%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) [2](https://commons.wikimedia.org/wiki/File:20240810_8%ED%98%B8%EC%84%A0_%EB%B3%84%EB%82%B4%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) [3](https://mediahub.seoul.go.kr/archives/2011952) |
 | K8 | 805 | 다산 | 기둥 없음 | [1](https://commons.wikimedia.org/wiki/File:Dasan_station_platform.jpg) [2](https://m.blog.naver.com/qkrtmdwns0x/223549812739) [3](https://m.blog.naver.com/qkrtmdwns0x/223549812739) |
