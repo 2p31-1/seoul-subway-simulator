@@ -240,7 +240,7 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
     }
   }
   function everlineExit(p:Ctx){
-    const down=!['Y110','Y111','Y124'].includes(s.code)
+    const down=!['Y111','Y124'].includes(s.code)
     p.fillStyle=everline!;p.fillRect(0,0,1024,256)
     p.save();p.translate(118,128);if(down)p.rotate(Math.PI)
     up(p,0,0,76,white);p.restore()

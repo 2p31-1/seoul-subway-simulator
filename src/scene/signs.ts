@@ -550,7 +550,7 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     text(p,'출입구',1100,63,31,ivory,115)
     text(p,'Entrance',1100,107,26,ivory,118,'center',600,true)
     text(p,'2',1209,84,96,ivory,78)
-  }):ko&&(line.code==='Kh'||line.code==='Kk'&&st.stop.code!=='Y110'||jayang)&&st.outside?make('exterior',1280,256,ko.stationFace):name
+  }):ko&&(line.code==='Kh'||line.code==='Kk'||line.code==='Kd'&&['K260','K261','K262','K263','K265'].includes(st.stop.code)||jayang)&&st.outside?make('exterior',1280,256,ko.stationFace):name
   const geumjeong=st.layout==='twin'&&((line.code==='K1S'||line.code==='K1D')&&code==='P149'||line.code==='K4'&&code==='443')
     ?geumjeongSigns(make):undefined
   // Red bracket sign on the two-tone post. DDU9cNd9Qlc, 1:57.
