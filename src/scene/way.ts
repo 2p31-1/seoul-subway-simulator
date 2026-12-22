@@ -5,7 +5,7 @@ import {incheonStart,incheonTrack,incheonGap} from './incheon-terminal.ts'
 import {gyeonginSiding,gyeonginBed,getGaebong,gaebongAt,gaebongJunction} from './gyeongin-station.ts'
 import {yongsanFlyover} from './yongsan-flyover.ts'
 import {yongsanNorthAxes,yongsanNorthYard} from './yongsan-north-yard.ts'
-import {goldlineCuts,goldlinePortal,goldlineSlab,goldlineTunnel} from './goldline-tunnel.ts'
+import {goldlineCuts,goldlinePortal,goldlineSlab,goldlineSplits,goldlineTunnel} from './goldline-tunnel.ts'
 import {seoulTunnel,lineNineArch,lineNineShield,earlyBores,boreAt,boreSpacing,borePortal,saetgangCuts,saetgangPortal} from './seoul-tunnel.ts'
 import {yeongdeungpoYard} from './yeongdeungpo.ts'
 import {guroYard,guroLayout,guroLimits} from './guro-yard.ts'
@@ -810,7 +810,7 @@ function trackSpan(b:Batch,a:number,z:number){
   if(hall)for(const d of [hall.start,hall.end])if(d>a&&d<z)split.push(d)
   if(sea)for(const d of [sea.a,sea.b])if(d>a&&d<z)split.push(d)
   if(c.line.code==='Ke')for(const d of arexWestCuts(c))if(d>a&&d<z)split.push(d)
-  for(const d of goldlineCuts(c))if(d>a&&d<z)split.push(d)
+  for(const d of goldlineSplits(c))if(d>a&&d<z)split.push(d)
   if(c.line.code==='K7')for(const span of spans(c)){
     const d=cheongdamRoofEnd(c,span)
     if(d>a&&d<z)split.push(d)

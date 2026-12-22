@@ -13,10 +13,23 @@ const {PI}=Math
 const spring=2.35,rise=3.3
 const reach=64,islandReach=100
 const deck=.83,halfDeck=.3,rail=1.2
+// The walkway stops for the crossovers, as fractions between two stations.
+const breaks:[from:string,to:string,start:number,end:number][]=[['G106','G107',.765,.805],['G108','G109',.945,.985]]
 const cutsOf=new WeakMap<Course,number[]>()
+const gapsOf=new WeakMap<Course,[number,number][]>()
 
 export const goldlineSlab=(c:Course)=>c.line.code==='Km'
 const boxed=(s:Course['stations'][number])=>s.stop.code==='G101'?islandReach:reach
+function crossovers(c:Course){
+  let list=gapsOf.get(c)
+  if(!list)gapsOf.set(c,list=breaks.flatMap(([from,to,start,end])=>{
+    const [p,q]=[from,to].map(code=>c.stations.find(s=>s.stop.code===code)?.d)
+    if(p===undefined||q===undefined)return []
+    return [[start,end].map(u=>p+(q-p)*u).sort((x,y)=>x-y) as [number,number]]
+  }))
+  return list
+}
+export const goldlineWalk=(c:Course,d:number)=>!crossovers(c).some(([p,q])=>d>p&&d<q)
 /** Distances at which the lining changes between vault and box. */
 export function goldlineCuts(c:Course){
   if(c.line.code!=='Km')return []
@@ -25,6 +38,8 @@ export function goldlineCuts(c:Course){
     .flatMap(s=>[s.d-boxed(s),s.d+boxed(s)]).filter(d=>d>0&&d<c.length))
   return cuts
 }
+/** Every place where a section has to start or end. */
+export const goldlineSplits=(c:Course)=>c.line.code==='Km'?[...goldlineCuts(c),...crossovers(c).flat()]:[]
 export function goldlineShape(c:Course,d:number):'vault'|'piers'|'box'{
   const st=c.nearest(d)
   if(st.stop.code!=='G100'&&Math.abs(d-st.d)<boxed(st))return 'piers'
@@ -83,11 +98,13 @@ export function goldlineTunnel(b:Batch,a:number,z:number){
     }
   })
   // Raised walkway between the roads, low enough to step onto from a car.
-  b.sweep('cement',a,z,[[-halfDeck,deck-.13,.6],[-halfDeck,deck],[halfDeck,deck],[halfDeck,deck-.13,.6],[-halfDeck,deck-.13,.4]],0x8f918c,2,1.5,centre,light)
-  for(const s of [-1,1])b.sweep('steel',a,z,[[s*halfDeck-.02,deck-.1],[s*halfDeck-.02,deck+.025],[s*halfDeck+.02,deck+.025],[s*halfDeck+.02,deck-.1]],0xa9acab,1,3,centre)
-  repeat(a,z,2,d=>{for(const s of [-1,1])b.box('steel',d,centre(d)+s*(halfDeck-.05),(deck-.51)/2,.07,deck+.25,.07,0xa09f9b)})
-  b.sweep('steel',a,z,[[-.035,deck+rail-.05],[-.035,deck+rail],[.035,deck+rail],[.035,deck+rail-.05],[-.035,deck+rail-.05]],0xb4b6b3,1,3,centre)
-  repeat(a,z,.8,d=>b.box('steel',d,centre(d),deck+rail/2,.05,rail,.07,0xb4b6b3))
+  if(goldlineWalk(c,(a+z)/2)){
+    b.sweep('cement',a,z,[[-halfDeck,deck-.13,.6],[-halfDeck,deck],[halfDeck,deck],[halfDeck,deck-.13,.6],[-halfDeck,deck-.13,.4]],0x8f918c,2,1.5,centre,light)
+    for(const s of [-1,1])b.sweep('steel',a,z,[[s*halfDeck-.02,deck-.1],[s*halfDeck-.02,deck+.025],[s*halfDeck+.02,deck+.025],[s*halfDeck+.02,deck-.1]],0xa9acab,1,3,centre)
+    repeat(a,z,2,d=>{for(const s of [-1,1])b.box('steel',d,centre(d)+s*(halfDeck-.05),(deck-.51)/2,.07,deck+.25,.07,0xa09f9b)})
+    b.sweep('steel',a,z,[[-.035,deck+rail-.05],[-.035,deck+rail],[.035,deck+rail],[.035,deck+rail-.05],[-.035,deck+rail-.05]],0xb4b6b3,1,3,centre)
+    repeat(a,z,.8,d=>b.box('steel',d,centre(d),deck+rail/2,.05,rail,.07,0xb4b6b3))
+  }
   for(const s of [-1,1]){
     const edge=(d:number)=>centre(d)+s*half(d),x=-s
     b.sweep('cement',a,z,[[0,.12],[x*.62,.12],[x*.62,-.4]],0x83847f,3,2,edge,light)

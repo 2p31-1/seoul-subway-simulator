@@ -5,7 +5,7 @@ import {departure} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
 import {Batch} from '../src/scene/geometry.ts'
 import {gapAt} from '../src/scene/way.ts'
-import {goldlineCuts,goldlineShape,goldlineTunnel} from '../src/scene/goldline-tunnel.ts'
+import {goldlineCuts,goldlineShape,goldlineSplits,goldlineTunnel,goldlineWalk} from '../src/scene/goldline-tunnel.ts'
 
 const course=(key,dir)=>{
   const {plan,tracks}=departure(db,key,dir>0?0:db[key].stops.length-1,dir)
@@ -45,5 +45,15 @@ test('Nothing in the Goldline bores reaches the path of a train on either road',
       for(const [at,x,y] of points)for(const road of [0,gapAt(c,at)])
         assert.ok(y<-.1||y>height+.25||Math.abs(x-road)>width/2+.24,[dir,d,at,x,y].join())
     }
+  }
+})
+
+test('The walkway stops at the two crossovers whichever way the train runs',()=>{
+  for(const dir of [1,-1]){
+    const c=course('Km',dir),at=(a,b,u)=>stop(c,a)+(stop(c,b)-stop(c,a))*u
+    assert.ok(!goldlineWalk(c,at('G106','G107',.785)))
+    assert.ok(!goldlineWalk(c,at('G108','G109',.965)))
+    assert.ok(goldlineWalk(c,at('G106','G107',.7)))
+    assert.equal(goldlineSplits(c).length,goldlineCuts(c).length+4)
   }
 })
