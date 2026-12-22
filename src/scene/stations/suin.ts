@@ -3,6 +3,7 @@ import {stationSurvey} from '../station-survey.ts'
 import {platformAccess} from '../turnout.ts'
 import {railFoot} from '../rail-ground.ts'
 import {coveredWalk,gateBoard,letters,pave,pylon,street} from './forecourt.ts'
+import {funnel,hallPiers,nonhyeonFront,soraeFront,wolgotFront} from './suin-front.ts'
 import {Batch,PI,tint} from '../geometry.ts'
 import type {ProfilePoint} from '../geometry.ts'
 import type {signs} from '../signs.ts'
@@ -94,7 +95,7 @@ export function suinStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,a:nu
       }
       else if(kind==='wing'){
         b.box('paint',d,wall,(y-1)/2+.5,.24,y+1,.24,beam)
-      }else tent(b,d,pitch,i<n,wall,s,plan,beam)
+      }else funnel(b,Math.max(a+pitch*.2,Math.min(z-pitch*.2,d)),wall,s,plan.over,plan.eave,pitch,f+1.25)
     }
   }
   for(const s of [-1,1]){
@@ -148,27 +149,14 @@ function frame(b:Batch,d:number,{plan,mid,at}:SuinRoof,cuts:number[],color:numbe
   }
 }
 
-// Each bay of the Wolgot fabric narrows to a hanging point outside the wall.
-function tent(b:Batch,d:number,pitch:number,bay:boolean,wall:number,s:number,plan:Plan,color:number){
-  const x=wall+s*plan.over,y=plan.eave+.3
-  b.pole('paint',d,x,(y+3.3)/2-.5,.13,y+4.3,color)
-  b.rod('paint',b.coord(d,x,y+2.6),b.coord(d,x-s*4.6,y+1.3),.035,color)
-  if(!bay)return
-  const tip=b.coord(d+pitch/2,x+s*1.25,y-2.5)
-  const p=b.coord(d,x,y),q=b.coord(d+pitch,x,y),m=b.coord(d+pitch/2,x-s*.35,y-.15)
-  b.quad('base',p,tip,m,p,0xf4f2ec)
-  b.quad('base',m,tip,q,m,0xf4f2ec)
-  b.quad('base',q,tip,p,q,0xefede6)
-  b.rod('paint',tip,b.coord(d+pitch/2,wall,y-3.1),.05,color)
-}
-
 function wallLine(b:Batch,a:number,z:number,x:number,s:number,f:number,plan:Plan,centre:number){
   const {kind,eave}=plan
   const panel={hall:0xcdc8ba,truss:0xe3e0d8,gable:0x8d8a86,shell:0xc6bcae,tent:0xd9d8d2,wing:0xdcdbd7,vault:0xd6d2c9}[kind]
   const pane=kind==='truss'?0xb6d6d6:0x9fcfc6,metal=kind==='gable'?0x7b7d7e:0xd2d4d2
   const sill=f+(kind==='shell'||kind==='hall'?1.15:kind==='gable'?.95:kind==='truss'?.5:1.25)
   const head=kind==='tent'?f+3.1:kind==='wing'?f+3.2:kind==='gable'?f+2.35:eave
-  b.sweep('base',a,z,[[x,-3.1],[x,sill],[x-s*.15,sill],[x-s*.15,f-.1]],panel,1.6)
+  // The panels lie outside the edge of the deck and its parapet.
+  b.sweep('base',a,z,[[x+s*.05,-3.1],[x+s*.05,sill],[x-s*.15,sill],[x-s*.15,f-.1]],panel,1.6)
   b.sweep('glass',a,z,[[x,sill],[x,head]],pane)
   if(kind==='gable'){
     b.sweep('base',a,z,[[x,head],[x,eave],[x-s*.12,eave],[x-s*.12,head]],panel,1.6)
@@ -248,6 +236,26 @@ function building(b:Batch,st:Platform,a:number,z:number,lo:number,hi:number,kind
   if(foot>-4.6)return
   const wall={hall:0xcac5b7,truss:0xe2dfd7,gable:0xa09d98,shell:0xcfc5b7,tent:0x9fb4bd,wing:0xe0dfdb,vault:0xd6d2c9}[kind]
   const trim={hall:0x6d7a78,truss:0x6ea3a4,gable:0x5f7f7c,shell:0x9b8f82,tent:0x7d9fa8,wing:0x5d7f72,vault:0x5a4338}[kind]
+  if(kind==='truss'||kind==='tent'||kind==='wing'){
+    // The hall under Incheon Nonhyeon hangs above the street.
+    const hall=kind==='wing'?Math.min(-3.6,Math.max(foot+4.2,-5)):foot
+    for(const s of [-1,1]){
+      const x=s<0?l:r
+      if(kind==='tent')wolgotFront(b,st,labels,x,s,u,v,(v-u)/6,-3.1)
+      else{
+        b.sweep('base',u,v,[[x,hall],[x,-3.1]],wall,1.6)
+        if(kind==='truss')soraeFront(b,st,labels,x,s,Math.min(30,st.d-a-2,z-st.d-2),5.7)
+        else{
+          nonhyeonFront(b,st,labels,x,s,hall)
+          letters(b,labels.exterior,st.d,x+s*.4,3.1,1.05,s)
+          pave(b,st.d-25,st.d+25,x+s*.1,x+s*14,'brick')
+        }
+      }
+    }
+    for(const d of [u,v])b.box('base',d,mid,(hall-1.36)/2,r-l-.3,-1.36-hall,.12,wall)
+    if(kind==='wing')hallPiers(b,u,v,l,r,hall)
+    return
+  }
   for(const s of [-1,1]){
     const x=s<0?l:r
     if(kind==='vault'){
@@ -259,7 +267,7 @@ function building(b:Batch,st:Platform,a:number,z:number,lo:number,hi:number,kind
     for(let y=foot+1.3;y<-3.2;y+=1.3)b.sweep('base',u,v,[[x+s*.006,y],[x+s*.006,y+.025]],0x9b9890)
     entrance(b,st,kind,labels,x,s,foot,trim)
   }
-  for(const d of [u,v])b.box('base',d,mid,(foot-1.36)/2,r-l,-1.36-foot,.12,wall)
+  for(const d of [u,v])b.box('base',d,mid,(foot-1.36)/2,r-l-.3,-1.36-foot,.12,wall)
 }
 
 // Width of the glazed entrance, letter height and the level of the letters.

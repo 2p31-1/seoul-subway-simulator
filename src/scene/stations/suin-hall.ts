@@ -272,7 +272,7 @@ function darwol(b:Batch,st:Platform,labels:Labels,a:number,z:number,f:number,lo:
   const sill=f+.95,head=f+2.95,top=5.45
   for(const s of [-1,1]){
     const x=s<0?lo:hi,q=x-s*.14
-    b.sweep('cement',a,z,[[x,-7],[x,-.9]],0xb7b2a8,2.4)
+    b.sweep('cement',a,z,[[x+s*.05,-7],[x+s*.05,-.9]],0xb7b2a8,2.4)
     b.sweep('base',a,z,[[x+s*.1,-.9],[x+s*.1,sill],[q,sill],[q,f]],clay,1.6)
     b.sweep('base',a,z,[[q-s*.01,f],[q-s*.01,sill]],0xdedfda,1.6)
     b.sweep('glass',a,z,[[x,sill],[x,head]],0xa9c4cb)
