@@ -252,6 +252,8 @@ function platform({b,st,labels,f,a,z,c,r}:Section,s:number,kind:Kind){
       for(let d=a+2;d<z;d+=4.4)b.box('lamp',d,x(u),lampY,.3,.04,1.2,0xf4f8ff)
       continue
     }
+    // The row over the doors lies as a pale streak on the polished floor.
+    if(u===rows[0])b.sweep('reflection',a+1,z-1,[[x(u+.1),f+.021],[x(u+.5),f+.021]],tint(0xffffff,3),.4)
     b.sweep('paint',a+1,z-1,[[x(u-.11),lampY-.01],[x(u-.07),lampY+.08],[x(u+.07),lampY+.08],[x(u+.11),lampY-.01]],0xd6d7d3)
     b.sweep('lamp',a+1,z-1,[[x(u-.045),lampY-.045],[x(u+.045),lampY-.045]],0xf4f8ff)
     for(let d=a+3;d<z-1;d+=7.7)b.pole('steel',d,x(u),(ceiling+lampY)/2,.017,ceiling-lampY,0xb9bbb8)

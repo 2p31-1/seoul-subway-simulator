@@ -138,7 +138,7 @@ export function incheon2Interior(b:Batch,st:Platform,aprons:Apron[],labels:Label
     }
 
     hood(b,a,z,x,f,roof,y,plan,white,true)
-    doorLamps(b,st,x,s,f,labels.led)
+    doorLamps(b,st,x,s,f,labels.led,near?labels.header:labels.farHeader)
     if(plan.deck)deck(b,a,z,x,width,y,f)
     else ceiling(b,plan,x,width,roof,pale,at,end,run_,span)
     // The stairs climb along the track in both directions, as the ticket hall
@@ -233,12 +233,15 @@ export function hood(b:Batch,a:number,z:number,x:X,f:number,roof:number,y:number
 }
 
 /** A red lozenge lights over every door of Incheon Line 2, and one door of
- * each car has a small display above it. Sizes are estimates. */
-function doorLamps(b:Batch,st:Platform,x:X,s:number,f:number,led:string){
+ * each car has a small display above it, the others the names (#7992). Sizes are estimates. */
+function doorLamps(b:Batch,st:Platform,x:X,s:number,f:number,led:string,names:string|undefined){
   for(const car of carCentres(b.course,st))b.course.line.train.doors.forEach((off,i)=>{
     const d=car-off
     b.box('red',d,x(.337),f+2.44,.03,.045,.17,0xd8323a)
-    if(i)return
+    if(i){
+      if(names)b.face(names,d,x(.358),f+2.69,2.22,.37,-s*HALF)
+      return
+    }
     b.box('paint',d,x(.35),f+2.7,.03,.2,.58,0xb5c43a)
     b.box('rubber',d,x(.357),f+2.7,.026,.17,.55,0x17181a)
     b.face(led,d,x(.372),f+2.7,.52,.15,-s*HALF)

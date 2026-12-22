@@ -609,8 +609,9 @@ export function doorwayMarks(b:Batch,positions:number[],edge:number,s:number,f:n
 const mirrored=new Set(['I107','I108','I109','I112','I115','I116','I117','I121','I124','I125','I126','I129','I132','I133','I135','I136','I137','I138'])
 /** Stone laid on the platforms of a station. Guseong has matt slate. */
 export function floorFinish(route:string,id:string,outdoor:boolean){
-  // Every EverLine hall is roofed. Its dark granite is polished.
-  if(route==='Kk')return 'paving-gloss'
+  // Every EverLine hall is roofed. Its dark granite is polished, and so are the
+  // decks of Incheon Line 2 (#19365, #19363) except at Incheon Grand Park.
+  if(route==='Kk'||route==='Kb'&&id!=='I226')return 'paving-gloss'
   if(outdoor)return openPaving(route,id)
-  return (/^K[bdgh]$/.test(route)||route==='Ka'&&mirrored.has(id)||route==='Ki'&&id>'S15'||route.startsWith('Ko')&&id!=='X110')?'paving-gloss':'paving'
+  return (/^K[dgh]$/.test(route)||route==='Ka'&&mirrored.has(id)||route==='Ki'&&id>'S15'||route.startsWith('Ko')&&id!=='X110')?'paving-gloss':'paving'
 }
