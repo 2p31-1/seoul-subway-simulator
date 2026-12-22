@@ -282,12 +282,12 @@ function inspect({key,dir,start,booking},stations){
     for(const [,a,z] of [...drawn,[0,c.length,c.length]]){
       if(a-to>.02){
         // The road beside is left out where it has its own bore or level.
-        let hidden=0
-        for(let d=to+.5;d<a;d+=1){
+        let hidden=0,count=0
+        for(let d=to+.5;d<a;d+=1,count++){
           const s=c.nearest(d)
           if(junction(d)&&!(name==='own'&&crossing(d))||name==='beside'&&(c.tunnel(d)||sharedRoute(c,d,1)||s.layout==='stacked'||gapAt(c,d)<1.6))hidden++
         }
-        if(hidden<(a-to)*.9)note('gap',to,a-to,name)
+        if(hidden<Math.min(count||1,a-to)*.9)note('gap',to,a-to,name)
       }
       to=Math.max(to,z)
     }
