@@ -68,6 +68,7 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
         // the screen doors. Two-sided frames have a separate face per side.
         const material=kit.material(key)
         material.side=FrontSide
+        if(ko?.flush&&(id==='header'||id==='farHeader')){material.transparent=true;material.depthWrite=false}
         if(id==='warning'||id==='lift-name'||id==='arrival-sticker'||id==='stop'&&code==='P144-1'||(jayang||house)&&id==='exterior'
           ||(dangsan||oksu3||ko?.unseo||plaque&&plaque.edge==null)&&(id==='name'||id==='reverse'))material.alphaTest=.48
       }
@@ -618,7 +619,7 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     p.fillStyle='#eaa42d';p.fillRect(0,0,w,h)
     text(p,'emart',w/2,h/2,157,'#3a3a35',w*.96,'center',800,true)
   }):undefined
-  return {...nine,name,nameFor,plaque,cityGlass,exterior,liftName,geumjeong,geumjeongSos,dangsanTransfer,warning,store,ads,towerAd,gangnamGuide,updateBoard,
+  return {...nine,flushHeader:!!ko?.flush,name,nameFor,plaque,cityGlass,exterior,liftName,geumjeong,geumjeongSos,dangsanTransfer,warning,store,ads,towerAd,gangnamGuide,updateBoard,
     column,pole,farPole,platform,farPlatform,hangang,farHangang,exit,farExit,waiting,daiso,office,yongsanTransfer,
     map,led,stop,indicator,updateGuide,car,operator,mall,header,farHeader,headMap,wayfinding,
     korail,refreshLanguage,dispose:()=>kit.remove(keys)}

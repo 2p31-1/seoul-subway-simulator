@@ -2,7 +2,7 @@ import {forestBay,platformDetails,type PlatformDetails} from './platform-details
 import {stationSurvey,type Survey} from './station-survey.ts'
 import {uLineHall,uLineMarks} from './stations/uline.ts'
 import {uiBench,uiFascia,uiMarks,uiRail} from './stations/ui.ts'
-import {bucketSeats,doorwayMarks,finishPitch,platformFinish,railwayOpen,slabBench,type Finish} from './platform-finish.ts'
+import {bucketSeats,doorwayMarks,finishPitch,platformFinish,railwayOpen,secondPhase,slabBench,tactileTint,throughRail,type Finish} from './platform-finish.ts'
 import {nineStation} from './nine-station.ts'
 import {gayangStation,gayangAprons,gayangDoors,updateGayang} from './gayang.ts'
 import {gimpoTransfer} from './gimpo-transfer.ts'
@@ -235,6 +235,8 @@ export class Station {
     if(st.stop.code==='142'&&this.c.line.code==='K1')return
     if(st.stop.code==='728'&&this.c.line.code==='K7')return
     const [tiles,trim,dark]=this.palette
+    // Seoul's blocks are nearer orange than the lemon yellow of Tokyo.
+    const tactile=this.finish?tactileTint:0xffffff
     // The polished, pale stone on this pair of platforms reflects the
     // ceiling lights even in the wall-side aisle behind the columns.
     const polished=this.c.line.code==='Kg'&&['D09','D10'].includes(st.stop.code)
@@ -295,9 +297,9 @@ export class Station {
         }
         if(!this.nine&&!detail.forest&&(this.outdoor&&!this.padded||this.finish?.doors!=='pads')){
           const mark=x-s*.64
-          b.sweep('bumps',a,z,[[mark-.152,f+.014],[mark+.152,f+.014]],0xffffff,.304,2)
+          b.sweep('bumps',a,z,[[mark-.152,f+.014],[mark+.152,f+.014]],tactile,.304,2)
           const x2=mark-s*.23
-          b.sweep('ribs',a,z,[[x2-.068,f+.011],[x2+.068,f+.011]],0xffffff,.29,2)
+          b.sweep('ribs',a,z,[[x2-.068,f+.011],[x2+.068,f+.011]],tactile,.29,2)
         }
         const strip=x-s*.042
         b.sweep('base',a,z,[[strip-.034,f+.005],[strip+.034,f+.005]],0xe3e1d6)
@@ -345,6 +347,7 @@ export class Station {
     const ginza=st.stop.code==='G09',kyobashi=st.stop.code==='G10'
     const wallMat=this.wallFinish()
     const metro=side<0&&!!this.finish&&/^K[1-4l]/.test(this.c.line.code)
+    const second=side<0&&secondPhase(this.c.line.code,st.stop.code)
     for(const [x,sign] of [[wall,1],[farWall,-1]]){
       const detail=this.details[sign>0?0:1]
       if(side<0&&!this.stacked&&(this.finish||detail.bench!==undefined||detail.benchSeatCount)){
@@ -434,9 +437,9 @@ export class Station {
             b.face(this.labels.nameFor(sign<0),d,x+.145*sign,h,3.83,.8,facing)
           }else if(detail.forest&&Math.abs(slot)!==10){
             forestBay(b,d,x,sign,f,(slot%2===0?1:-1)*this.c.dir)
-          }else if(metro&&!detail.forest&&index%5===2&&index%10!==2){
-            // Metro walls stay bare between a few framed charts. Route maps
-            // are mostly on the screen doors.
+          }else if(!detail.forest&&index%5===2&&(second||metro&&index%10!==2)){
+            // Metro walls stay bare between a few framed charts. Lines 5 to 8
+            // have no wall chart, their route maps are on the screen doors.
           }else if(index%5===2&&side<0||detail.forest){
             if(this.finish?.doors==='studs')b.box('steel',d,x+.113*sign,h,.2,1.19,4.58,0xb4b8ba)
             else b.box('paint',d,x+.113*sign,h,.2,1.25,4.64,0x32353d)
@@ -612,12 +615,23 @@ export class Station {
       pattern(extra-edge,-1,false);pattern(gap-extra+edge,1,false)
       return
     }
+    // Trains stop at one face of each island. The edge of the loop or the
+    // through track behind it keeps a plain railing.
+    const rail=this.outdoor?this.finish?.through:undefined
+    const idle=(x:number,s:number,kind:NonNullable<typeof rail>)=>
+      throughRail(b,[...extensions.flatMap(e=>e.doors),...positions],this.a,this.z,x,s,f,width,kind)
     if(st.siding==='outer'){
       const right=gapAt(this.c,st.d)
-      pattern(right-gap+edge,1,false);pattern(right-edge,-1,false)
+      pattern(right-edge,-1,false)
+      if(rail){
+        idle(right-gap+edge,1,rail);idle(gap-edge*side,-side,rail)
+        return pattern(edge*side,side,true)
+      }
+      pattern(right-gap+edge,1,false)
     }else if(st.siding==='inner'){
       const extra=sidingAt(this.c,st.d)
-      pattern(extra+edge,1,false);pattern(gap-extra-edge,-1,false)
+      if(rail){idle(extra+edge,1,rail);idle(gap-extra-edge,-1,rail)}
+      else{pattern(extra+edge,1,false);pattern(gap-extra-edge,-1,false)}
     }
     pattern(edge*side,side,true)
     if(!this.stacked)pattern(gap-edge*side,-side,false)
@@ -815,7 +829,18 @@ export class Station {
     for(const o of [-1,1]){
       const xx=x+o*(width/2+.057)
       if(ui)uiRail(b,d,d+count*.292,xx,f,y)
-      else b.box('paint',d+count*.146,xx,(f+y)/2,.106,y-f,count*.305,0x8c8e8d)
+      else{
+        // The outside of the stair well carries the tiles of the platform wall.
+        const tile=this.finish&&!this.outdoor?this.details[x>this.platformAxis?1:0].tile??this.survey.tile??this.palette[0]:undefined
+        // Short lengths stay behind the tiles where the platform is curved.
+        const parts=tile===undefined?1:4,part=count*.305/parts
+        for(let i=0;i<parts;i++)b.box('paint',d+count*.146+(i-(parts-1)/2)*part,xx,(f+y)/2,.106,y-f,part,tile??0x8c8e8d)
+        if(tile!==undefined&&this.finish){
+          const face=xx+o*.064,l=count*.1525,mid=d+count*.146
+          b.sweep(this.wallFinish(),mid-l,mid+l,[[face,f],[face,y]],tile,finishPitch[`wall-${this.finish.wall}`])
+          b.sweep('base',mid-l,mid+l,[[face+o*.006,f],[face+o*.006,f+.12]],0x2a2829)
+        }
+      }
       b.rod('steel',b.coord(d,xx-o*.11,f+.82),b.coord(d+count*.292,xx-o*.11,y+.82),.038,0xddd5c8)
       if(!ui)b.rod('strip',b.coord(d,xx-o*.059,f+.39),b.coord(d+count*.292,xx-o*.059,y+.39),.018,0xffe7ad)
     }

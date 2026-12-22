@@ -642,6 +642,10 @@ export class RailWorld {
     const station=airborne?0:Math.max(atrium,roof,1-smoothstep(s.half-2,s.half+19,Math.abs(camd-s.d)))
     const light=this.day,nightTime=light==='night',twilight=light==='dusk'
     const sun=nightTime?.028:twilight?.42:1
+    if(this.kit.has('canopy-lamp')){
+      const tube=nightTime?3.6:twilight?2.4:.62
+      for(const vertex of [false,true])this.kit.material('canopy-lamp',vertex).color.setRGB(tube,tube*.99,tube*.94)
+    }
     if(hall&&this.kit.has('gwangmyeong-glazing')){
       for(const vertex of [false,true]){
         this.kit.material('gwangmyeong-glazing',vertex).color.setRGB(.012+.98*sun,.024+.98*sun,.056+.94*sun)

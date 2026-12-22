@@ -1,3 +1,4 @@
+import {lintel} from './platform-finish.ts'
 import type {Line,Stop} from '../lines.ts'
 import type {Platform} from '../course.ts'
 import {displayLine} from '../identity.ts'
@@ -662,11 +663,17 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
   }
   // Fixed addresses stay on the panel when the service is express or turns
   // short. The screen-door header is viewed from inside the platform.
+  const special=gangnam||kwangwoon||namwirye||suwon||geumjeong||guroStation||hongikRail
+  const flush=seoulMetro&&!jayang&&!special?lintel(line.code,s.code):undefined
   function metroHeader(p:Ctx,side:number,prev?:Stop,next?:Stop){
     const stripe=/^K[5-8]/.test(line.code)?0:117
     const tone=jayang?'#697623':color
-    p.fillStyle='#f4f4f2';p.fillRect(0,0,768,128)
-    p.fillStyle=tone;p.fillRect(0,stripe,768,11)
+    // Names are printed straight onto the lintel, which carries its own stripe.
+    const print=flush==='grey'?white:ink
+    if(!flush){
+      p.fillStyle='#f4f4f2';p.fillRect(0,0,768,128)
+      p.fillStyle=tone;p.fillRect(0,stripe,768,11)
+    }
     const y=stripe===0?69:59
     badge(p,274,y,jayang?22:20,s.code,tone)
     if(jayang){
@@ -676,23 +683,23 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
       label(p,'(Ttukseom Hangang Park)',456,y+3,12,110,ink,500)
       label(p,extra,451,y+21,11,91,ink,500)
     }else if(name.length<=3){
-      label(p,spaced,353,y+2,39,105)
-      label(p,english(s),459,y-12,19,110,ink,500)
-      label(p,extra,460,y+13,15,113,ink,500)
+      label(p,spaced,353,y+2,39,105,print)
+      label(p,english(s),459,y-12,19,110,print,500)
+      label(p,extra,460,y+13,15,113,print,500)
     }else{
-      label(p,name,403,y-15,36,208)
-      label(p,english(s),403,y+14,17,218,ink,500)
-      label(p,extra,403,y+34,13,218,ink,500)
+      label(p,name,403,y-15,36,208,print)
+      label(p,english(s),403,y+14,17,218,print,500)
+      label(p,extra,403,y+34,13,218,print,500)
     }
     for(const [o,stop] of [[-side,prev],[side,next]] as const){
       if(!stop)continue
       const x=384+o*275
       badge(p,x-83,y,15,stop.code,tone)
-      label(p,stop.name,x-27,y,23,73)
-      label(p,english(stop),x+57,y-9,13,84,ink,500)
-      label(p,stationReading(stop),x+57,y+10,11,85,ink,500)
+      label(p,stop.name,x-27,y,23,73,print)
+      label(p,english(stop),x+57,y-9,13,84,print,500)
+      label(p,stationReading(stop),x+57,y+10,11,85,print,500)
     }
-    if(next)horizontal(p,side>0?536:231,y,side,29,ink)
+    if(next)horizontal(p,side>0?536:231,y,side,29,print)
   }
   function railHeader(p:Ctx,side:number,prev?:Stop,next?:Stop){
     p.fillStyle=oksuRail?'#b7dacb':'#e9e9e7';p.fillRect(0,0,768,128)
@@ -862,7 +869,7 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
     label(p,name,301,66,73,278,rail?ink:white)
     label(p,english(s),596,64,45,270,rail?ink:white,500)
   }
-  return {board,pillar,exit,stationFace,header,platform,gangnamGuide,directional,unseo}
+  return {flush,board,pillar,exit,stationFace,header,platform,gangnamGuide,directional,unseo}
 }
 
 // Original square poster artwork for the paired wall frames. The route
