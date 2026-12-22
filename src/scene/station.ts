@@ -1039,7 +1039,7 @@ export class Station {
       // label faces along the platform, as at Sangbong and Junggok.
       const u=s||1,q=x+u*.05,at=d-.62
       b.box('paint',at,q,f+1.04,.62,2.08,.26,0x1c4f9c)
-      for(const o of [-1,1])b.face('locker',at+o*.136,q,f+1.3,.38,1.235,o<0?0:PI)
+      for(const o of [-1,1])b.plate('locker',at,q,f+1.3,.38,1.235,o<0?0:PI,.136)
       b.box('steel',d+.17,q,f+.96,.52,1.86,1.3,0xb9bdbd)
       b.box('rubber',d+.17,q,f+.04,.53,.08,1.32,0x3a3d40)
       for(const o of s?[u]:[-1,1]){
@@ -1115,7 +1115,7 @@ export class Station {
     }
     const board=Math.min(width,2.14)
     b.box('rubber',d-.48,x,top-.7,board+.29,.56,.14,0x22252a)
-    b.face(this.labels.exit,d-.556,x,top-.7,board+.19,.51,0)
+    b.plate(this.labels.exit,d-.48,x,top-.7,board+.19,.51,0,.076)
     for(const o of [-1,1])b.box('steel',d-.48,x+o*width*.35,top-.35,.04,.7,.04,0x8a8c8b)
   }
   private bench(d:number,x:number,s:number){
@@ -1335,8 +1335,8 @@ export class Station {
       const key=exit?this.labels.exit:this.labels.platform
       const width=exit?2.08:2.54
       b.box('rubber',d,x,h,width,.578,.14,0x343a3f)
-      b.face(guide??key,d-.074,x,h,width-.097,.494,0)
-      b.face(key,d+.074,x,h,width-.097,.494,PI)
+      b.plate(guide??key,d,x,h,width-.097,.494,0,.076)
+      b.plate(key,d,x,h,width-.097,.494,PI,.076)
       for(const off of [-.76,.76]){
         b.box('steel',d,x+off,(y+h)/2,.035,y-h,.035,0x7f888b)
       }
@@ -1344,8 +1344,8 @@ export class Station {
         const single=singleBoard(this.c.line.code,st.stop.code)
         const screen=single?1.19:2.38,hanger=single?.36:.72
         b.box('rubber',d+2.15,x,h,screen+.08,korea?.75:.657,.17,0x131719)
-        b.face(this.labels.led,d+2.058,x,h,screen,korea?.67:.593,0)
-        b.face(this.labels.led,d+2.242,x,h,screen,korea?.67:.593,PI)
+        b.plate(this.labels.led,d+2.15,x,h,screen,korea?.67:.593,0,.092)
+        b.plate(this.labels.led,d+2.15,x,h,screen,korea?.67:.593,PI,.092)
         for(const off of [-hanger,hanger])b.box('steel',d+2.15,x+off,(y+h)/2,.038,y-h,.038,0x8c9194)
       }
       if(this.historic){

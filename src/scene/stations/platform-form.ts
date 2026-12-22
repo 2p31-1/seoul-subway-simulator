@@ -348,7 +348,7 @@ export function formCeiling(b:Batch,form:Form,r:Room){
             const t=PI/2*i/5
             curve.push([e-o*(rim-.76*Math.sin(t)),h-(aisle-2.94)*(1-Math.cos(t)),.98-.2*Math.sin(t)])
           }
-          plane(curve);seams(curve,2.8)
+          plane(curve);seams(curve,5.6)
         }else b.sweep('base',a,z,[[e-o*.05,y+.2,.7],[e-o*.05,h,.95]],panel,1,4.2)
         slats(e-o*(form.eave?1.1:.62),h-.12)
       }
