@@ -15,8 +15,8 @@ export type Panel={
   width:number,height:number,px:number,py:number,edge?:number
   bands?:[height:number,width:number,color:number][]
   enamel?:boolean
-  /** The print follows the curve of a wide round column. */
-  wrap?:boolean
+  /** The sheet follows a wide round column. Its width comes from the radius. */
+  bend?:boolean
   panels?:[height:number,panelsPerBay:number,color:number]
   /** Every other column of panels has this colour. */
   stripe?:number
@@ -267,8 +267,8 @@ const wings:Record<string,[string,string,string?]>={
   '540':['#615b94','#169a8b'], // 5호선 역명판 2017.12.22, Wangsimni
   '614':['#c48841','#df925c'], // 20260626 6호선 연신내역 역명판
   '618':['#b06816','#167fbc','数码媒体城'], // Digital Media City, 20191022-092436
-  '810':['#ba4174','#ba4174'], // 20240810 암사역 역명판
-  '811':['#ba4174','#4a367c']  // 20240810 8호선 천호역 역명판
+  '810':['#c0607a','#c0607a'], // 20240810 암사역 역명판
+  '811':['#c0607a','#4a367c']  // 20240810 8호선 천호역 역명판
 }
 // Lines 7 and 8 keep the same strip along the wall. Every stop listed here
 // was checked in a photograph (docs/seoul-elevated-platforms.md). Wings on
@@ -278,14 +278,14 @@ type WallWing={hue:string,strip?:string,panels?:Panel['panels'],old?:boolean,swe
 export const jangamStrip=0x4f7a35
 const slab=(shade:number):WallWing['panels']=>[1.2,4,shade]
 const wallWings:Record<string,WallWing>={}
-const olive='#4f7a35',late='#707a35',rose='#c64573'
+const olive='#606d3d',late='#69763f',rose='#c0607a'
 for(const code of [716,717,718,719,724,725,726,730,733,734,736,737,738,739,741,743,745,747,749])
   wallWings[code]={hue:olive,old:true}
 for(const code of [720,721,722,723,727,731,735])wallWings[code]={hue:late}
 wallWings[732]={hue:late,panels:[.6,3,0xe6e6e2]}
 wallWings[740]={hue:olive,panels:slab(0xe4e2dd),old:true}
-wallWings[744]={hue:olive,strip:'#2f9e74',panels:slab(0xe5c9bb),old:true}
-wallWings[709]={hue:olive,old:true,swept:true}
+wallWings[744]={hue:'#567537',strip:'#2f9e74',panels:slab(0xe5c9bb),old:true}
+wallWings[709]={hue:'#4f7a35',old:true,swept:true}
 wallWings[748]={hue:late,old:true,swept:true}
 for(const [code,shade] of [[712,0x67a84c],[713,0x6fa3a8],[714,0xcfc5c1],[715,0xcfc9c9],[729,0xcac7c2],[742,0xa3c2a6],[750,0xc6c5c2]])
   wallWings[code]={hue:olive,panels:slab(shade),old:true,swept:true}
@@ -299,7 +299,7 @@ wallWings[817]={hue:rose,panels:slab(0xb9b2a8)}
 // tiled side walls end square. The tunnel wall opposite an island and the
 // Eungam loop have wings swept back on both edges. Photographs are listed
 // in docs/seoul-underground-platforms.md.
-const wingTone:Record<string,string>={K5:'#4e4585',K6:'#b06f2c',K7:'#5d6c36',K8:'#b8426b'}
+const wingTone:Record<string,string>={K5:'#4e4585',K6:'#b06f2c',K7:'#5d6c36',K8:'#b85a74'}
 // Strip of the crossing line above the plain strip, on tiled walls. Tones
 // are estimates from the sign photographs in docs/seoul-platform-form.md.
 const transferStrips:Record<string,string>={
@@ -913,6 +913,59 @@ function samseong(p:Ctx,side:number,prev?:Stop,next?:Stop){
   if(next)arrow(p,200+side*162,457,side,34,ink)
 }
 
+// Commons, 20190323_온수역 7호선 역명판(1). Green sheet, black frame.
+function onsu(p:Ctx,side:number,prev?:Stop,next?:Stop){
+  p.fillStyle='#1c1e1c';p.fillRect(0,0,480,656)
+  p.fillStyle='#4f8430';p.fillRect(9,9,462,638)
+  const ring=(x:number,y:number,r:number,s:string)=>{
+    p.beginPath();p.arc(x,y,r,0,Math.PI*2);p.strokeStyle=white;p.lineWidth=r*.06;p.stroke()
+    text(p,s,x,y+1,r*.88,r*1.74,white)
+  }
+  ring(240,92,60,'750')
+  text(p,'온 수',165,212,86,190,white);text(p,'(성공회대입구)',352,222,33,190,white)
+  text(p,'Onsu',160,288,44,130,white,500);text(p,'(Sungkonghoe Univ.)',334,288,24,206,white,500)
+  text(p,'溫水',170,346,38,90,white,500);text(p,'(聖公會大入口)',310,346,25,174,white,500)
+  p.fillStyle=white;p.fillRect(9,396,462,3);p.fillRect(239,396,3,251)
+  for(const [stop,o] of [[prev,-side],[next,side]] as const){
+    if(!stop)continue
+    const x=240+o*115
+    ring(x,446,30,stop.code)
+    text(p,stop.name,x,520,46,214,white);text(p,stop.en,x,570,28,214,white,500)
+    text(p,readings[stop.name]?.split('   ')[0]??'',x,610,23,200,white,500)
+  }
+  if(next)arrow(p,240+side*182,444,side,44,white)
+}
+
+// Commons, 까치울역·춘의역 승강장 2012 and 부천종합운동장역 역명판. Lit sheets
+// lie across the columns west of Onsu.
+function bucheon(stop:Stop):Panel{
+  return {width:.76,height:.51,px:720,py:480,bend:true,paint(p,side,prev,next){
+    const label=(s:string,x:number,y:number,size:number,w:number,color=white,weight=600)=>{
+      p.fillStyle=color;p.font=weight+' '+size+'px '+stationFont(false,s)
+      p.textAlign='right';p.textBaseline='middle';p.fillText(s,x,y,w)
+    }
+    p.fillStyle='#55584a';p.fillRect(0,0,720,480)
+    const glow=p.createLinearGradient(0,18,0,462)
+    for(const [t,c] of [[0,'#6fa42a'],[.45,'#4f8a35'],[1,'#7bb02b']] as const)glow.addColorStop(t,c)
+    p.fillStyle=glow;p.fillRect(18,18,684,444)
+    const long=stop.name.length>4,edge=long?470:430
+    label(stop.name,edge,138,long?74:82,430)
+    label(stop.en,edge,200,31,400,white,500)
+    label((readings[stop.name]??'').split('   ')[0],edge,239,28,400,white,500)
+    text(p,stop.code,edge+38,104,28,64,white,500)
+    if(next){
+      p.fillStyle='#e7c33c';p.beginPath();const x=edge+46
+      p.moveTo(x-side*12,132);p.lineTo(x+side*12,146);p.lineTo(x-side*12,160);p.fill()
+    }
+    for(const [other,o] of [[prev,-side],[next,side]] as const){
+      if(!other)continue
+      const x=o>0?672:316,c=other===next?white:'#a9bf94'
+      label(other.name,x,356,44,270,c);label(other.en,x,396,23,270,c,500)
+      label((readings[other.name]??'').split('   ')[0],x,425,21,270,c,500)
+    }
+  }}
+}
+
 export function columnPlaque(line:Line,st:Platform):Panel|undefined{
   if(line.code==='Ka'&&st.stop.code==='I111')return {width:.5,height:1,px:400,py:800,paint:incheonGreen(st.stop)}
   if(st.outside)return
@@ -922,6 +975,8 @@ export function columnPlaque(line:Line,st:Platform):Panel|undefined{
     return {width:.54,height:.486,px:640,py:576,paint:gangdong}
   }
   if(line.code==='K6'&&st.stop.code==='628'||line.code==='K7'&&st.stop.code==='729')return roundColumn(st.stop)
+  if(line.code==='K7'&&st.stop.code==='750')return {width:.76,height:1.04,px:480,py:656,bend:true,paint:onsu}
+  if(line.code==='K7'&&['751','752','753'].includes(st.stop.code))return bucheon(st.stop)
   return columnSheet(line,st)
 }
 
