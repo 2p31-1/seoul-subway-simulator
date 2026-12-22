@@ -19,7 +19,7 @@ export const shinbundang:Record<string,Fit>={
   D04:{...base,columns:{...thick,pitch:19.2}},
   // One wide island at Nonhyeon. Broad white columns stand in two rows with a
   // line of benches between them (photographs 7472, 25023 and 41848).
-  D05:{...base,lights:[[1.35,'spot',1.6],[2.5,'cross',2.4]],columns:{...thick,r:.7,pitch:8.4,twin:2.95}},
+  D05:{...base,lights:[[1.35,'spot',1.6],[2.5,'cross',2.4]],columns:{...thick,r:.7,pitch:8.4,twin:2.25}},
   // Sinnonhyeon has one wall between the tracks instead.
   D06:{...base,median:{form:'wall',length:0,pitch:0,color:0x8f8b80}},
   D07:{...early,columns:thick},

@@ -86,7 +86,7 @@ export const bundang:Record<string,Fit>={
   // Maegyo and Suwon have orange and rose panels round the stairs.
   K244:{...suwon,median:shaft,floor:0xb4b3af,dado:[1.28,0x6a6668],core:0xcf8a50},
   K245:{...suwon,median:shaft,wall:0xe1dcd7,core:0xd8bdb9,floor:0xc0bab2,dado:[1.28,0x6a6668],columns:{...white,pitch:9.6}},
-  K246:{...suwon,upright:true,floor:0xc5beb4,lights:[[2.2,'panel',2.6]],columns:{...white,pitch:9.6,color:0x737a88}},
+  K246:{...suwon,upright:true,floor:0xc5beb4,lights:[[2.2,'panel',2.6]],bench:[0x7d4a34,0xd6d4ce],columns:{...white,pitch:9.6,color:0x737a88,other:0xe8e8e4}},
   K247:{...suwon,upright:true,floor:0xc8c1b9,columns:undefined},
   // The Incheon end of 2016: pale panels over a granite foot, slate slabs at the
   // doors and slate courses across the floor.
