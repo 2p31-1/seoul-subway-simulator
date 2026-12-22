@@ -76,7 +76,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
   const mid=st.d,roof=f+fit.roof,dir=b.course.dir,train=b.course.line.train
   const cars=carCentres(b.course,st),end=(fit.stairs??1)*dir
   const goldLine=b.course.line.code==='Km'
-  const white=tint(fit.wall,3.3),joint=fit.joint??0x55575a
+  const white=tint(fit.wall,1.98),joint=fit.joint??0x55575a
   // Each flight: where it starts, its direction and its length.
   const flights:[number,number,number][]=fit.wells?
     [-1,1].map(e=>[mid+e*fit.wells!,e,7.2]):
@@ -124,18 +124,18 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     // Golden studs at each door, joined by one guide line along the platform.
     for(const car of cars)for(const off of train.doors){
       const d=car-off
-      b.sweep('bumps',d-.98,d+.98,[[at(.44),f+.014],[at(1.02),f+.014]],tint(0xfff0dc,1.5),.29,2)
+      b.sweep('bumps',d-.98,d+.98,[[at(.44),f+.014],[at(1.02),f+.014]],tint(0xfff0dc,.9),.29,2)
       for(const o of [-1,0,1]){
         const q=d+o*.8
         b.sweep('paint',q-.13,q+.13,[[0,f+.018],[-s*.2,f+.018]],0x26272a,1,.13,
           ()=>at(1.02),undefined,false,t=>Math.max(0,1-Math.abs(t-q)/.13))
       }
       if(fit.pads&&!goldLine)continue
-      b.sweep('ribs',d-.15,d+.15,[[at(1.04),f+.014],[at(1.46),f+.014]],tint(0xfff0dc,1.5),.29)
+      b.sweep('ribs',d-.15,d+.15,[[at(1.04),f+.014],[at(1.46),f+.014]],tint(0xfff0dc,.9),.29)
       // Sprayed queue arrows on either side of the doorway.
       if(goldLine)for(const o of [-1,1])b.box('paint',d+o*.95,at(1.72),f+.012,.9,.01,.05,0xc13a35,s*o*.5)
     }
-    if(!fit.pads)b.sweep('ribs',a+1.2,z-1.2,[[at(1.46),f+.012],[at(1.76),f+.012]],tint(0xfff0dc,1.5),.29)
+    if(!fit.pads)b.sweep('ribs',a+1.2,z-1.2,[[at(1.46),f+.012],[at(1.76),f+.012]],tint(0xfff0dc,.9),.29)
     for(const [u,kind,pitch] of fit.lights)if(kind==='spot'&&u>0&&u<1.7){
       for(const d of marks(pitch,pitch/2)){
         b.pole('steel',d,at(u),roof-.012,.105,.03,0xd8dadb)
@@ -198,11 +198,11 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     }
     // Panels, a grey door and a green lamp on the plain end of the platform.
     const back=end>0?a:z,q=back-(-end)*.2
-    b.box('paint',q,at((width+.3)/2),(f+y)/2,width-.3,y-f,.05,tint(fit.wall,2.6))
+    b.box('paint',q,at((width+.3)/2),(f+y)/2,width-.3,y-f,.05,tint(fit.wall,1.56))
     const shut=fit.wells?width:open
-    b.box('paint',(end>0?z:a)-end*.2,at(shut/2+.15),(f+y)/2,shut-.3,y-f,.05,tint(fit.wall,2.6))
+    b.box('paint',(end>0?z:a)-end*.2,at(shut/2+.15),(f+y)/2,shut-.3,y-f,.05,tint(fit.wall,1.56))
     for(const h of [.86,1.75,2.62])b.box('base',q+end*.03,at((width+.3)/2),f+h,width-.3,.012,.012,joint)
-    b.box('paint',q+end*.04,at(width*.56),f+1.06,1.02,2.12,.05,tint(0xbcc2c2,1.9))
+    b.box('paint',q+end*.04,at(width*.56),f+1.06,1.02,2.12,.05,tint(0xbcc2c2,1.14))
     b.box('light',q+end*.06,at(width*.56),f+2.34,.36,.17,.05,0x42a874)
   }
 
@@ -234,10 +234,10 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     const face=x+s*.012,[length,course]=fit.panel
     b.sweep('granite',a,z,[[x+s*.022,f],[x+s*.022,f+fit.skirt]],0x2b2d30)
     if(fit.second!==undefined)for(const d of marks(length*2))
-      b.box('paint',d+length/2,x+s*.006,(f+top)/2,.01,top-f,length,tint(fit.second,3.3))
+      b.box('paint',d+length/2,x+s*.006,(f+top)/2,.01,top-f,length,tint(fit.second,1.98))
     if(fit.form==='arch'){
       // Fluted grey band under the lit cove, level with the name boards.
-      b.sweep('paint',a,z,[[x+s*.02,f+1.62],[x+s*.02,f+2.18]],tint(0x8d9194,1.7))
+      b.sweep('paint',a,z,[[x+s*.02,f+1.62],[x+s*.02,f+2.18]],tint(0x8d9194,1.02))
       for(let h=1.66;h<2.16;h+=.075)b.sweep('base',a,z,[[x+s*.05,f+h],[x+s*.05,f+h+.03]],0x5f6367)
       b.sweep('strip',a,z,[[x+s*.03,f+2.19],[x+s*.12,f+2.19]],0xf4f7f4)
     }
@@ -272,7 +272,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       const h=f+1.62
       if(fit.niche){
         b.box('lamp',d,x+s*.02,f+1.32,.02,2.5,3.3,0x9a5b1d)
-        b.box('paint',d,x+s*.045,f+1.32,.05,2.44,3.1,tint(0xa98d5e,1.75))
+        b.box('paint',d,x+s*.045,f+1.32,.05,2.44,3.1,tint(0xa98d5e,1.05))
         for(const o of [-.78,.78])b.box('base',d+o,x+s*.072,f+1.32,.006,2.44,.01,0x5d4a2c)
       }
       b.box('paint',d,x+s*.09,h,.07,.74,1.42,fit.niche?0x55472d:0x8a7134)
@@ -344,10 +344,10 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     }
     rail(2.68,0x9da2a5,'steel',.05,.95);rail(2.68,0x9da2a5,'steel',.04,.5)
     b.box('steel',along(-.42),lane(.75),f+.008,1.3,.016,.8,0x7a7e80)
-    b.sweep('bumps',Math.min(along(-1.75),along(-1.45)),Math.max(along(-1.75),along(-1.45)),[[lane(0.1),f+.013],[lane(2.65),f+.013]],tint(0xfff0dc,1.5),.3)
+    b.sweep('bumps',Math.min(along(-1.75),along(-1.45)),Math.max(along(-1.75),along(-1.45)),[[lane(0.1),f+.013],[lane(2.65),f+.013]],tint(0xfff0dc,.9),.3)
     hang(along(.9),lane(1.6),labels.exit,2.2,.4)
     // Panelled back of the shaft.
-    b.box('paint',along(shaft),lane(1.37),(f+top)/2,2.7,top-f,.06,tint(fit.wall,2.7))
+    b.box('paint',along(shaft),lane(1.37),(f+top)/2,2.7,top-f,.06,tint(fit.wall,1.62))
   }
 
   /** Black sign case on two black hangers. */
@@ -382,7 +382,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
   /** Timber seat between two black end blocks, with thin steel dividers. */
   function stool(d:number,x:number){
     for(const o of [-1,1])b.box('rubber',d+o*.86,x,f+.23,.47,.46,.09,0x26282c)
-    b.box('paint',d,x,f+.435,.44,.05,1.64,tint(0xa87443,1.5))
+    b.box('paint',d,x,f+.435,.44,.05,1.64,tint(0xa87443,.9))
     b.box('rubber',d,x,f+.18,.3,.06,1.64,0x26282c)
     for(const o of [-.29,.29])for(const k of [-1,1])b.box('steel',d+o,x+k*.12,f+.5,.02,.1,.02,0xc3c6c7)
     b.face('shadow',d,x,f+.026,.9,2.2,0,0xffffff,-HALF)
@@ -391,7 +391,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
   /** Concrete or steel column with a dark plinth and the station plate. */
   function column(d:number,x:number,i:number,face=0){
     const {r,color,base,style}=fit.columns!,h=roof-f
-    b.pole('paint',d,x,f+h/2,r,h,tint(color,3))
+    b.pole('paint',d,x,f+h/2,r,h,tint(color,1.8))
     b.pole('base',d,x,f+.07,r+.012,.14,base??0x303337)
     b.face('shadow',d,x,f+.027,r*4,r*4,0,0xffffff,-HALF)
     if(style==='steel'){
@@ -412,8 +412,8 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
 
   /** Stone cube with a timber lid. */
   function cube(d:number,x:number){
-    b.box('paint',d,x,f+.2,.46,.4,.46,tint(0xb9b9b5,2.2))
-    b.box('paint',d,x,f+.425,.48,.05,.48,tint(0x8a4f35,1.5))
+    b.box('paint',d,x,f+.2,.46,.4,.46,tint(0xb9b9b5,1.32))
+    b.box('paint',d,x,f+.425,.48,.05,.48,tint(0x8a4f35,.9))
   }
 
   /** Airport railway: name boards, notice cases and call points on the wall. */
@@ -487,7 +487,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     // The flights rise beside each other in the middle of the island.
     for(const flight of flights)descent(u=>centre-1.37+u,2.74,...flight)
     inlay(u=>centre+u,2*half,-half+1.9,half-1.9)
-    for(const d of [a+.2,z-.2])b.box('paint',d,centre,(f+y)/2,2*half-.4,y-f,.05,tint(fit.wall,2.2))
+    for(const d of [a+.2,z-.2])b.box('paint',d,centre,(f+y)/2,2*half-.4,y-f,.05,tint(fit.wall,1.32))
   }
 
   // An island with a raised, wavy light well between two low ceilings.
@@ -539,11 +539,11 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       b.box('glass',w,centre,f+1.3,width-.9,2.5,.02,0xb4cbc8)
       b.box('steel',w,centre,f+2.6,width-.8,.12,.1,0xb4b8ba)
       b.box('paint',w,centre,f+1.06,width-.9,.09,.03,0xb89b35)
-      b.box('paint',w,centre,(f+2.66+roof)/2,width-.8,roof-f-2.6,.08,tint(fit.wall,2.8))
-      b.box('paint',w+e*.25,centre,(f+roof)/2,width-.5,roof-f,.04,tint(fit.wall,2.2))
+      b.box('paint',w,centre,(f+2.66+roof)/2,width-.8,roof-f-2.6,.08,tint(fit.wall,1.68))
+      b.box('paint',w+e*.25,centre,(f+roof)/2,width-.5,roof-f,.04,tint(fit.wall,1.32))
       b.box('rubber',w+e*.2,centre,f+1.15,2.1,2.3,.04,0x2b2e31)
       hang(mid+e*(st.half-1.3),centre,labels.exit,2.2,.4)
-      b.sweep('ribs',Math.min(mid,mid+e*(st.half-1)),Math.max(mid,mid+e*(st.half-1)),[[centre-.15,f+.011],[centre+.15,f+.011]],tint(0xfff0dc,1.5),.29)
+      b.sweep('ribs',Math.min(mid,mid+e*(st.half-1)),Math.max(mid,mid+e*(st.half-1)),[[centre-.15,f+.011],[centre+.15,f+.011]],tint(0xfff0dc,.9),.29)
     }
     inlay(u=>centre+u,width,-half+2,half-2)
   }

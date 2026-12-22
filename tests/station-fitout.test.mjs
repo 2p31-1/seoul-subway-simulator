@@ -47,9 +47,12 @@ for(const [code,last,codes] of [
       if(!mats.has(k))mats.set(k,new MeshBasicMaterial())
       return mats.get(k)
     }}
-    const b=new Batch(course,kit)
+    const b=new Batch(course,kit),cased=[],pole=b.pole
+    b.pole=(...p)=>{if(p[0]==='steel'&&p[5]===1.7)cased.push(p[2]);return pole.apply(b,p)}
     fitStation(b,st,fitting(course,st),aprons,labels,st.d-st.half,st.d+st.half,f,proportions(course).roof+.18,wall,gap-wall)
     b.finish()
+    // Brushed casings only stand along the middle of the Terminal 1 island.
+    assert.ok(id==='A10'?cased.length>4&&cased.every(x=>Math.abs(x-gap/2)<.1):!cased.length,id)
     const blocked=[]
     let count=0
     for(const [t,q,h] of corners(b,course,st)){

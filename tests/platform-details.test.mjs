@@ -66,7 +66,7 @@ for(const dir of [1,-1]){
     for(const service of [1,-1]){
       const side=shape=>(shape.x<edge)===(service===dir)
       const detail=platformDetails('Kg','D09',service)
-      assert.ok(sweeps.some(s=>side(s)&&s.key==='granite'&&s.color===detail.floor))
+      assert.ok(sweeps.some(s=>side(s)&&s.key==='paving'&&s.color===detail.floor))
       const columns=posts.filter(p=>side(p)&&p.key==='base'&&p.h===m.y-m.floor)
       assert.ok(columns.some(p=>p.color===detail.postColor))
       assert.ok(columns.every(p=>Math.abs(p.x-(service===dir?0:m.gap))-p.r>m.edge+1.4))

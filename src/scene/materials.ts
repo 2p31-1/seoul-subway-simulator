@@ -1,3 +1,4 @@
+import {finishKeys,finishMaterials} from './platform-finish.ts'
 import * as T from 'three'
 import {HDRLoader} from 'three/addons/loaders/HDRLoader.js'
 import {random} from './geometry.ts'
@@ -164,6 +165,7 @@ export class Surfaces{
     }
   }
   material(key:string,vertex=false):Mat{
+    if(!this.items.has(key)&&finishKeys.includes(key))finishMaterials(this)
     const mat=this.items.get(key)
     if(!mat)throw Error('Unknown material '+key)
     if(!vertex)return mat
