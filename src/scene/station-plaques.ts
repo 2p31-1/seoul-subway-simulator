@@ -2,26 +2,27 @@ import type {Line,Stop} from '../lines.ts'
 import type {Platform} from '../course.ts'
 import {airportMark,stationFont} from './koreanSigns.ts'
 import {readings} from './signReadings.ts'
+import {linePlaque} from './stations/line-plaques.ts'
 import {secondPhase} from './platform-finish.ts'
 
-type Ctx=CanvasRenderingContext2D
-type Panel={
+export type Ctx=CanvasRenderingContext2D
+export type Panel={
   width:number,height:number,px:number,py:number,edge?:number
   bands?:[height:number,width:number,color:number][]
   enamel?:boolean
   panels?:[height:number,panelsPerBay:number,color:number]
   paint:(p:Ctx,side:number,prev?:Stop,next?:Stop)=>void
 }
-const ink='#1c2025',white='#fafaf7'
-function text(p:Ctx,t:string,x:number,y:number,size:number,w:number,color=ink,weight=600,rail=false){
+export const ink='#1c2025',white='#fafaf7'
+export function text(p:Ctx,t:string,x:number,y:number,size:number,w:number,color=ink,weight=600,rail=false){
   p.fillStyle=color;p.font=weight+' '+size+'px '+stationFont(rail,t)
   p.textAlign='center';p.textBaseline='middle';p.fillText(t,x,y,w)
 }
-function arrow(p:Ctx,x:number,y:number,side:number,size:number,color:string){
+export function arrow(p:Ctx,x:number,y:number,side:number,size:number,color:string){
   p.save();p.translate(x,y);p.scale(side*size/50,size/50);p.fillStyle=color
   p.fill(new Path2D('M-25 -2H17L0 -19L3 -22L25 0L3 22L0 19L17 2H-25Z'));p.restore()
 }
-function pill(p:Ctx,x:number,y:number,w:number,h:number,r:number,color:string){
+export function pill(p:Ctx,x:number,y:number,w:number,h:number,r:number,color:string){
   p.fillStyle=color;p.beginPath();p.roundRect(x,y,w,h,r);p.fill()
 }
 
@@ -373,6 +374,7 @@ export function stationPlaque(line:Line,st:Platform):Panel|undefined{
   if(st.outside)return line.code==='Kb'?{width:1.74,height:.98,px:1044,py:588,edge:0x34363a,paint:incheonOrange(st.stop)}:undefined
   if(/^K[5-8]/.test(line.code)&&(wings[st.stop.code]||secondPhase(line.code,st.stop.code)))return wing(line.code,st)
   if(line.code==='K2'&&['208','216','221'].includes(st.stop.code))return greenPlaque(st.stop)
+  if(line.code==='K3'||line.code==='K4')return linePlaque(line,st)
   switch(line.code+'-'+st.stop.code){
     case 'K8-804':return {width:2.34,height:1.17,px:960,py:480,edge:0x27252c,paint:byeollae,
       panels:[.69,4,0xd7d5d1]}
