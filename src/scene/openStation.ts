@@ -376,20 +376,28 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
     }else if(!arch){
       const prof:ProfilePoint[]=[[center-span/2,roof+.22],[center,roof+.48],[center+span/2,roof+.22],
         [center+span/2,roof,.66],[center,roof,.92],[center-span/2,roof,.66]]
+      // The surveyed ceiling is the underside. The weather skin keeps its own colour.
+      const cover=prof.slice(0,4),soffit=prof.slice(3)
       const panel=(start:number,end:number)=>{
         if(sindap){
           const n=Math.ceil((end-start)/5.9),pitch=(end-start)/n
           for(let j=0;j<n;j++){
             const d=start+j*pitch,u=d+pitch/2
-            b.sweep('base',d,u-.62,prof,survey.ceiling??0x5d6061)
+            for(const [from,to] of [[d,u-.62],[u+.62,d+pitch]]){
+              b.sweep('base',from,to,cover,0x5d6061)
+              b.sweep('base',from,to,soffit,survey.ceiling??0x5d6061)
+            }
             b.sweep('glass',u-.62,u+.62,prof,0x43d4e6)
-            b.sweep('base',u+.62,d+pitch,prof,survey.ceiling??0x5d6061)
           }
           for(const offset of [-1.29,-.87,.87,1.29]){
             const x=center+offset
             b.sweep('steel',start,end,[[x-.034,roof],[x-.034,roof-.075],[x+.034,roof-.075],[x+.034,roof]],0x9c9c92)
           }
-        }else b.sweep('base',start,end,prof,survey.ceiling??(hub?0x626568:0x858c8c))
+        }else{
+          const skin=hub?0x626568:0x858c8c
+          b.sweep('base',start,end,cover,skin)
+          b.sweep('base',start,end,soffit,survey.ceiling??skin)
+        }
         // Ceiling strips stop at the stairwell cutout. The spacing is
         // estimated from the platform width, independent of track curvature.
         if(survey.mesh||survey.louver){
@@ -412,7 +420,8 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         panel(a,access-6);panel(access+6,z)
         for(const dir of [-1,1]){
           const l=center+dir*1.17,r=center+dir*span/2
-          b.sweep('base',access-6,access+6,[[l,roof],[l,roof+.21],[r,roof+.21],[r,roof],[l,roof]],survey.ceiling??0x858c8c)
+          b.sweep('base',access-6,access+6,[[l,roof],[l,roof+.21],[r,roof+.21],[r,roof]],0x858c8c)
+          b.sweep('base',access-6,access+6,[[r,roof],[l,roof]],survey.ceiling??0x858c8c)
         }
       }
       for(const d of [a,z]){
@@ -1177,7 +1186,7 @@ function bosanShed(b:Batch,st:Platform,lo:number,hi:number,a:number,z:number,f:n
   const center=(lo+hi)/2,r=(hi-lo)/2,n=Math.ceil((z-a)/5.3)
   for(const s of [-1,1]){
     const x=(u:number)=>center+s*u,wall=x(r),q=x(r-.16)
-    const ceiling=platformDetails(b.course.line.code,st.stop.code,-s*b.course.dir).ceiling??0x8b9089
+    const ceiling=platformDetails(b.course.line.code,st.stop.code,-s*b.course.dir).ceiling
     b.sweep('base',a,z,[[wall,-1.3],[wall,3.94],[q,3.94],[q,f]],tile)
     b.sweep('glass',a,z,[[wall,3.94],[wall,4.81]],0x9fbbcc)
     b.sweep('steel',a,z,[[wall,4.81],[wall,5.75]],0x555956)
@@ -1185,7 +1194,8 @@ function bosanShed(b:Batch,st:Platform,lo:number,hi:number,a:number,z:number,f:n
     const roof=[[0,7.82],[1.36,7.77],[5.3,6.98],[r,5.75]]
     for(let i=1;i<roof.length;i++){
       const [u,y]=roof[i-1],[v,h]=roof[i]
-      b.sweep(i===1?'glass':'base',a,z,[[x(u),y],[x(v),h]],i===1?0x5aaaa4:ceiling)
+      b.sweep(i===1?'glass':'base',a,z,[[x(u),y],[x(v),h]],i===1?0x5aaaa4:0x8b9089)
+      if(i>1&&ceiling!==undefined)b.sweep('base',a,z,[[x(u),y-lining],[x(v),h-lining]],ceiling)
       b.sweep('paint',a,z,[[x(v),h],[x(v),h-.16],[x(v-.08),h-.16],[x(v-.08),h]],beam)
       for(let j=0;j<=n;j++){
         const d=a+(z-a)*j/n
@@ -1257,15 +1267,18 @@ function glazedShed(b:Batch,st:Platform,a:number,z:number,lo:number,hi:number,st
 
 // Curved rafters and longitudinal purlins follow each platform's curvature.
 // Seongsu has a central roof light, Gojan has green translucent outer spans.
+// Observed ceiling colours hang just below the outer skin.
+const lining=.035
 function curvedCanopy(b:Batch,a:number,z:number,lo:number,hi:number,y:number,rise:number,
-  steel:number,glazed=false,green=false,cladding=0x747b7a){
+  steel:number,glazed=false,green=false,ceiling?:number){
   const n=14
   const height=(i:number)=>y+rise*(1-(2*i/n-1)**2)
   const width=(hi-lo)/n
   for(let i=0;i<n;i++){
     const x=lo+i*width,h=height(i),next=height(i+1)
     const light=glazed&&(green||Math.abs(i+.5-n/2)<2||i<=1||i>=n-2)
-    b.sweep(light?'glass':'base',a,z,[[x,h],[x+width,next]],light?green?0x55c39b:0xe9e6d8:cladding)
+    b.sweep(light?'glass':'base',a,z,[[x,h],[x+width,next]],light?green?0x55c39b:0xe9e6d8:0x747b7a)
+    if(!light&&ceiling!==undefined)b.sweep('base',a,z,[[x,h-lining],[x+width,next-lining]],ceiling)
     b.sweep('paint',a,z,[[x,h-.12],[x+.071,h-.12],[x+.071,h+.03],[x,h+.03]],steel)
     for(let d=a;d<z;d+=glazed?3.12:6.24)
       b.rod('paint',b.coord(d,x,h-.154),b.coord(d,x+width,next-.154),.073,steel,.142)
@@ -1304,8 +1317,9 @@ function greenShed(b:Batch,st:Platform,lo:number,hi:number){
     for(let j=1;j<shape.length;j++){
       const [u,y]=shape[j-1],[v,h]=shape[j],x=side(u),xx=side(v)
       const light=j===1||seongsu&&j>=4
-      const panel=light?(seongsu?0xc5ccb4:0xd6e1df):ceiling??0x6d7475
+      const panel=light?(seongsu?0xc5ccb4:0xd6e1df):0x6d7475
       b.sweep(light?'glass':'base',a,z,[[x,y],[xx,h]],panel)
+      if(!light&&ceiling!==undefined)b.sweep('base',a,z,[[x,y-lining],[xx,h-lining]],ceiling)
       b.sweep('paint',a,z,[[xx,h+.044],[xx,h-.12],[xx-k*.073,h-.12],[xx-k*.073,h+.046]],frame)
       if(light&&j===1){
         for(const d of [a,z])b.box('paint',d,(x+xx)/2,y-.28,slit,.124,.272,metal)

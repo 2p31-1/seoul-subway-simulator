@@ -294,7 +294,8 @@ export function geumjeongStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs
       for(const o of [-1,1])b.box('base',st.d+t*52.5,mid+o*2.7,roof,2.4,.16,21,0x54739c)
     }
     for(const [lo,hi] of [[a,st.d-63],[st.d-42,st.d+42],[st.d+63,z]]){
-      b.sweep('base',lo,hi,[[mid-3.87,roof],[mid,roof+.61],[mid+3.87,roof],[mid+3.87,roof+.14],[mid,roof+.75],[mid-3.87,roof+.14],[mid-3.87,roof]],survey.ceiling??0x79766f)
+      b.sweep('base',lo,hi,[[mid-3.87,roof],[mid,roof+.61],[mid+3.87,roof]],survey.ceiling??0x79766f)
+      b.sweep('base',lo,hi,[[mid+3.87,roof],[mid+3.87,roof+.14],[mid,roof+.75],[mid-3.87,roof+.14],[mid-3.87,roof]],0x79766f)
       for(const o of [-1,1]){
         const q=mid+o*2.52
         b.sweep('steel',lo,hi,[[q-.12,roof-.38],[q-.12,roof-.49],[q+.12,roof-.49],[q+.12,roof-.38]],0x837f76)

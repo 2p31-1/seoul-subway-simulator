@@ -71,7 +71,8 @@ export function jangamStation(b:Batch,st:Platform,apron:Apron,labels:Labels,f:nu
     for(const y of [.24,.7,1.2])b.box('steel',at(t),mid,f+y,3.1,.055,.055,steel)
   }
   const near=s*1.06,outer=back+s*.48
-  b.sweep('base',a,z,[[near,4.93],[outer,4.68],[outer,4.53],[near,4.78],[near,4.93]],survey.ceiling??0xbdc2be)
+  b.sweep('base',a,z,[[near,4.78],[near,4.93],[outer,4.68],[outer,4.53]],0xbdc2be)
+  b.sweep('base',a,z,[[outer,4.53],[near,4.78]],survey.ceiling??0xbdc2be)
   for(const x of [near,outer])b.sweep('paint',a,z,[[x,4.55],[x,4.91],[x+.06,4.91]],steel)
   for(let j=-10;j<=10;j++){
     const d=at(j*8.17),x=back+s*(j===-2&&bayWidth>0 ? .09 : -.21)

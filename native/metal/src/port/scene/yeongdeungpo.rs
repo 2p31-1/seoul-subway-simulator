@@ -447,7 +447,17 @@ pub fn yeongdeungpo_station(
                 Mat::PAINT,
                 a,
                 z,
-                &[P(-1., roof), P(-1., roof + 0.25), P(1., roof + 0.25), P(1., roof), P(-1., roof)],
+                &[P(-1., roof), P(-1., roof + 0.25), P(1., roof + 0.25), P(1., roof)],
+                if high { 0x6e706a } else { soffit },
+                0.62,
+                3.,
+                Sweep { shift: Some(&mid), stretch: Some(&half), ..Default::default() },
+            );
+            b.sweep_with(
+                Mat::PAINT,
+                a,
+                z,
+                &[P(1., roof), P(-1., roof)],
                 soffit,
                 0.62,
                 3.,
@@ -456,7 +466,10 @@ pub fn yeongdeungpo_station(
         }
         for side in [-1., 1.] {
             let band = span / 2. - 1.38;
-            b.box_(Mat::PAINT, at(-16.), x + side * (1.38 + band / 2.), roof + 0.125, band, 0.25, 28., if high { soffit } else { 0x6e706a });
+            b.box_(Mat::PAINT, at(-16.), x + side * (1.38 + band / 2.), roof + 0.125, band, 0.25, 28., 0x6e706a);
+            if high {
+                b.box_(Mat::PAINT, at(-16.), x + side * (1.38 + band / 2.), roof - 0.005, band, 0.01, 28., soffit);
+            }
         }
         for side in [-1., 1.] {
             let rim = |d: f64| mid(d) + side * (half(d) - 0.84);

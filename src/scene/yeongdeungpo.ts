@@ -205,11 +205,13 @@ export function yeongdeungpoStation(b:Batch,st:Platform,_aprons:Apron[],labels:L
     const l=Math.min(at(start),at(end)),r=Math.max(at(start),at(end))
     const opening=[at(-30),at(-2)]
     for(const [a,z] of [[l,Math.min(...opening)],[Math.max(...opening),r]]){
-      b.sweep('paint',a,z,[[-1,roof],[-1,roof+.25],[1,roof+.25],[1,roof],[-1,roof]],soffit,.62,3,mid,undefined,false,half)
+      b.sweep('paint',a,z,[[-1,roof],[-1,roof+.25],[1,roof+.25],[1,roof]],high?0x6e706a:soffit,.62,3,mid,undefined,false,half)
+      b.sweep('paint',a,z,[[1,roof],[-1,roof]],soffit,.62,3,mid,undefined,false,half)
     }
     for(const side of [-1,1]){
       const band=span/2-1.38
-      b.box('paint',at(-16),x+side*(1.38+band/2),roof+.125,band,.25,28,high?soffit:0x6e706a)
+      b.box('paint',at(-16),x+side*(1.38+band/2),roof+.125,band,.25,28,0x6e706a)
+      if(high)b.box('paint',at(-16),x+side*(1.38+band/2),roof-.005,band,.01,28,soffit)
     }
     for(const side of [-1,1]){
       const rim=(d:number)=>mid(d)+side*(half(d)-.84)
