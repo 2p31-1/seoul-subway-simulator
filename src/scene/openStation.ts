@@ -28,6 +28,7 @@ import {railwayOpen} from './platform-finish.ts'
 import {guilStation} from './guil.ts'
 import {buildGuro} from './guro-station.ts'
 import {sindorimStation} from './sindorim.ts'
+import {hasCrossing,stationCrossing} from './stations/crossings.ts'
 import {yeongdeungpoStation} from './yeongdeungpo.ts'
 import {namwiryeStation} from './namwirye.ts'
 import {airportStation} from './airport-stations.ts'
@@ -175,14 +176,15 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
         leaf.box('paint',d+o*.128,px,f+1.344,.042,.051,.076,0x2760a1)
       }
       b.box('base',d+o*(width*.5+.023),x,f+1.137,.235,2.274,.111,jamb)
-      b.box('paint',d+o*(width*.5+.19),edge+s*1.28,f+.017,.61,.01,.066,trim)
+      // No coloured ticks beside the pads on the Gyeongui, Gyeongchun and Ui lines.
+      if(!/^K[cfl]/.test(b.course.line.code))b.box('paint',d+o*(width*.5+.19),edge+s*1.28,f+.017,.61,.01,.066,trim)
       b.box('base',d+o*width*.5,x,top+.33,.25,.657,.014,0x777f82)
     }
     // Separate red runners on the photographed U Line platform faces.
     // Leave gaps at the fixed panels and keep the mats on the slab.
     if(mat&&i%mat===0){
       const length=Math.min(width+1.46,2*(d-a),2*(z-d))
-      if(length>0)b.box('base',d,edge+s*.819,f+.016,1.022,.032,length,mat===1?0xad3028:0x45484b)
+      if(length>0)b.box('base',d,edge+s*.819,f+.016,1.022,.032,length,mat===1?0x91393a:0x45484b)
     }
     b.box('rubber',d,x,top+.662,.241,.067,.44,0x313638)
     for(let j=-1;j<=1;j++)b.box('light',d+j*.141,x,top+.675,.248,.029,.126,j===0?0xd48b39:0x539778)
@@ -732,8 +734,10 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   else if(campus)hanyangSeoul(b,st,lo,hi,f)
   else if(hanyang)hanyangPlatform(b,st,a,z,lo,hi,aprons)
   else if(own){
-    canopies(b,st,aprons,a,z,f,access,!belowConcourse(st))
-    if(!belowConcourse(st))overpass(b,hall,lo,hi,fascia,false)
+    const crossed=hasCrossing(b.course.line.code,st.stop.code)
+    canopies(b,st,aprons,a,z,f,access,!belowConcourse(st)||crossed&&st.stop.code==='K119')
+    if(crossed)stationCrossing(b,st,lo,hi,a,z,hall,access,f)
+    else if(!belowConcourse(st))overpass(b,hall,lo,hi,fascia,false)
     stationHouses(b,st,labels)
   }
   else if(light)uLineRoof(b,st,lo,hi,a,z,st.edge,common.beam??0x9aafbe,common.ceiling??0xa2a6a5)
@@ -766,6 +770,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
     }
   }else if(noryangjin)noryangjinStation(b,st,aprons,f,labels)
   else if(hub)yongsan(b,st,labels,gap/2,f)
+  else if(cheonmasan)stationCrossing(b,st,lo,hi,a,z,hall,access,f)
   else if(!belowConcourse(st))overpass(b,hall,lo,hi,fascia,false)
   if(own?.hung)canopyWires(b,st)
   else catenary(b,st,lo,hi,hub,arch&&!own)

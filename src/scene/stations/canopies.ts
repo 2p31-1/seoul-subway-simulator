@@ -84,7 +84,7 @@ const vaulted=(slit:number,ridge:number,eave:number,over:number,power:number)=>(
 // against the 1.65 m doors and the platform width.
 const gyeongchun:Record<string,Roof>={
   P124:{h:5.35,shape:vaulted(1.25,8.15,5.72,.1,1),rib:'beam',hung:true,rim:0x4fa184,tubes:true,sky:[5,2.4],wall:5.68,booth:0x2c4f7c},
-  P125:{h:5.05,shape:barrel(5.1,1.05,.5),rib:'beam',booth:0x9db4b0},
+  P125:{h:5.55,shape:({far})=>vaulted(1.9,8.3,5.7,3.75,1.8)({near:0,far,post:0}),rib:'tube',hung:true,tie:true,windows:true,booth:0x9db4b0},
   P126:{h:5.05,shape:bent(5.82,5.16,5.82,.5),rib:'beam',booth:0xa3b9b0},
   P127:{h:5.4,shape:vaulted(.95,8.3,5.74,.12,2.1),rib:'truss',hung:true,wall:5.7},
   P128:{h:5.55,shape:({far})=>vaulted(1.35,8.35,6.95,3.75,1.8)({near:0,far,post:0}),rib:'beam',hung:true,sky:[1,1.35,7],windows:true,tie:true,booth:0x86b7a8},
@@ -94,7 +94,7 @@ const gyeongchun:Record<string,Roof>={
   P133:{h:4.98,shape:barrel(5.02,.72,.4),rib:'beam',skirt:0x4f9ea2,booth:0x2f5f95},
   P134:{h:5.3,shape:({near,far,post})=>[[.62,7.12],[near-2.1,7.06],[near,6.86],[(near+post)/2,6.6],[post,6.28],[(far+post)/2,5.92],[far-.35,5.56],[far+.25,5.2],[far+.42,4.86]],rib:'beam',hung:true,tie:true,booth:0x55b3ae},
   P135:{h:4.95,shape:barrel(5,1.05,.35),rib:'beam',wall:4.98,wallPosts:true},
-  P136:{h:5.5,shape:vaulted(1.35,7.75,5.75,.75,2.2),rib:'truss',hung:true,forks:true,booth:0x2f5f95},
+  P136:{h:5.5,shape:vaulted(0,7.75,5.75,.75,2.2),rib:'truss',hung:true,forks:true,booth:0x2f5f95},
   P137:{h:5.5,shape:({near,far,post})=>[[1.15,7.5],[near-2.5,7.32],[near,6.98],[(near+post)/2,6.72],[post,6.42],[(far+post)/2,6.3],[far+.1,6.2]],rib:'tube',hung:true,sky:[0,2.2],arches:true,booth:0x3f8d70},
   P138:{h:4.95,shape:bent(5.02,6,5.02,.75),rib:'beam',booth:0x33517c},
   P139:{h:5.75,shape:vaulted(1.1,8.35,6.35,.1,1),rib:'beam',hung:true,crown:0x7c9c4c,wall:6.3,cladding:true},
@@ -146,7 +146,7 @@ const branch:Record<string,Roof>={
 // tracks. The Gyeongchun Line uses the platforms from Hoegi to Mangu.
 const namyangju:Record<string,Roof>={
   K118:{h:5.05,shape:barrel(5.1,1.2,.6),rib:'beam',pair:true},
-  K119:{h:5.35,shape:vaulted(0,8.5,5.45,.1,1.8),rib:'beam',hung:true,clear:[2,3],wall:5.43,wallPosts:true},
+  K119:{h:5.35,shape:vaulted(0,8.5,5.45,.1,1.8),rib:'beam',hung:true,clear:[1,2],wall:5.43,wallPosts:true},
   K120:{h:5,shape:barrel(5.05,.95,.6),rib:'beam'},
   K121:{h:4.98,shape:barrel(5.04,.95,.6),rib:'beam'},
   K122:{h:5.05,shape:bent(5.62,5.22,5.62,.6),rib:'beam',polished:true,booth:0xb9c6c6},
