@@ -9,11 +9,12 @@ import shapes from '../../seoul/exit-shape.json' with {type:'json'}
 type Exit={node:string,station:string,exit:string,en:string,width:number,length:number,apron:number[]}
 const sets={teal:new Set(form.teal),black:new Set(form.black),blue:new Set(form.blue),slope:new Set(form.slope),stone:new Set(form.stone),iron:new Set(form.iron),round:new Set(form.round),cap:new Set(form.cap),pier:new Set(form.pier),visor:new Set(form.visor),gate:new Set(form.gate)}
 const steps=new Map(Object.entries(form.steps))
+const mouths=new Map<string,string>(Object.entries(form.mouth))
 const glaze=new Map(Object.entries(form.glaze as Record<string,string[]>).map(([id,c])=>[id,c.map(t=>parseInt(t.slice(1),16))]))
-export type ExitForm=Readonly<{/** Risers between the pavement and the landing. */steps:number,pole?:'teal'|'black'|'blue',slope:boolean,stone:boolean,iron:boolean,round:boolean,cap:boolean,pier:boolean,visor:boolean,gate:boolean,/** Coloured panes over the roof, then along the sides. */glaze?:readonly number[]}>
+export type ExitForm=Readonly<{/** Risers between the pavement and the landing. */steps:number,pole?:'teal'|'black'|'blue',slope:boolean,stone:boolean,iron:boolean,round:boolean,visor:boolean,gate:boolean,cap:boolean,pier:boolean,/** Lanes from left to right as seen from the street: s for stairs, e for an escalator. */mouth?:string,/** Coloured panes over the roof, then along the sides. */glaze?:readonly number[]}>
 export function exitForm(e:{station:string,exit:string}):ExitForm{
   const id=e.station+'/'+e.exit
-  return {steps:steps.get(id)??0,pole:sets.teal.has(id)?'teal':sets.black.has(id)?'black':sets.blue.has(id)?'blue':undefined,slope:sets.slope.has(id),stone:sets.stone.has(id),iron:sets.iron.has(id),round:sets.round.has(id),cap:sets.cap.has(id),pier:sets.pier.has(id),visor:sets.visor.has(id),gate:sets.gate.has(id),glaze:glaze.get(id)}
+  return {steps:steps.get(id)??0,pole:sets.teal.has(id)?'teal':sets.black.has(id)?'black':sets.blue.has(id)?'blue':undefined,slope:sets.slope.has(id),stone:sets.stone.has(id),iron:sets.iron.has(id),round:sets.round.has(id),visor:sets.visor.has(id),gate:sets.gate.has(id),cap:sets.cap.has(id),pier:sets.pier.has(id),mouth:mouths.get(id),glaze:glaze.get(id)}
 }
 type Point=(u:number,h:number,v:number)=>T.Vector3
 type Box=(mat:string,u:number,h:number,v:number,a:number,bh:number,d:number,color:number)=>void
@@ -36,6 +37,47 @@ export function frontSteps(e:Exit,s:Site,steps:number,skirt:number){
     s.box('base',0,top-.012,front-reach+.012,w,.03,.03,0xd0cdc6)
   }
   s.box('paint',0,.012,front-landing*.45,e.width-.5,.024,.3,0xf1c046)
+}
+
+type Lane=Readonly<{kind:string,u:number,width:number}>
+/** Lanes between the side walls. Escalators keep their size, stairs share the
+ * rest. Someone who walks in has the local +u on the left. */
+export function lanes(width:number,mouth='s'):Lane[]{
+  const kinds=Array.from(mouth),room=width-(mouth==='s'?.49:.62),count=kinds.filter(k=>k==='e').length,stairs=kinds.length-count
+  const lift=Math.min(stairs?1.6:9,room/kinds.length),step=stairs?(room-count*lift)/stairs:0
+  let u=room/2
+  return kinds.map(kind=>{const width=kind==='e'?lift:step;u-=width;return {kind,u:u+width/2,width}})
+}
+/** Heads of the escalators in the mouth, from the plates in the floor to the
+ * handrails that go down out of sight, and rails between flights of stairs.
+ * The slope is that of any escalator, the other sizes are estimates. */
+export function escalatorHeads(b:Batch,e:Exit,s:Site,list:readonly Lane[]){
+  const {point,box}=s,front=-e.length/2,nose=front+.95,brink=front+2.15,foot=brink+1.6,black=0x17181a
+  for(const {u,width} of list.filter(l=>l.kind==='e')){
+    box('steel',u,.024,(front+.62+brink)/2,width-.06,.03,brink-front-.62,0x8d908f)
+    for(let i=0;i<4;i++){
+      const v=brink+.2+i*.4,shade=0x3a3c3e-0x0a0a0a*i
+      box('rubber',u,.036,v,width-.5,.016,.4,shade)
+      box('paint',u,.047,v-.19,width-.5,.006,.03,i?0x8a6f20:0xd9a92c)
+    }
+    for(const side of [-1,1]){
+      const x=u+side*(width/2-.16),at=(h:number,v:number)=>point(x,h,v)
+      box('steel',x,.15,(nose+brink)/2+.05,.25,.26,brink-nose+.3,0x9da09f)
+      b.quad('glass',at(.27,nose+.05),at(.27,brink),at(.9,brink),at(.9,nose+.05),0x9fb4b6)
+      b.quad('glass',at(.04,brink),at(.04,foot-.1),at(.9,brink+.02),at(.9,brink),0x9fb4b6)
+      const rail:readonly (readonly [number,number])[]=[[.3,nose+.06],[.42,nose-.12],[.7,nose-.13],[.88,nose],[.93,nose+.2],[.93,brink],[.03,foot]]
+      for(let i=1;i<rail.length;i++)b.rod('rubber',at(...rail[i-1]),at(...rail[i]),.036,black,.075)
+      // Post with the sensor that starts the steps.
+      box('steel',u+side*(width/2-.09),.49,front+.62,.13,.98,.13,0xb4b6b4)
+      box('rubber',u+side*(width/2-.09),.62,front+.552,.085,.62,.008,0x26282a)
+    }
+  }
+  for(const [i,l] of list.entries())if(i&&l.kind==='s'&&list[i-1].kind==='s'){
+    const x=l.u+l.width/2,rail=(h:number,v:number)=>point(x,h,v)
+    for(const h of [.5,.9])b.rod('steel',rail(h,front+.75),rail(h,front+1.15),.025,s.frame)
+    b.rod('steel',rail(.9,front+1.15),rail(.05,front+2.75),.025,s.frame)
+    for(const v of [front+.75,front+1.15])b.rod('steel',rail(0,v),rail(.9,v),.025,s.frame)
+  }
 }
 
 /** Canopy that follows the stairs down from the mouth. */

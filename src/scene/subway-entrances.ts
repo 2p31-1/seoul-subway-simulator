@@ -2,7 +2,7 @@ import {Vector3} from 'three'
 import {canvasMap} from './materials.ts'
 import type {Batch} from './geometry.ts'
 import type {SeoulLand} from './seoul-land.ts'
-import {capRoof,exitForm,exitPole,frontSteps,frontVisor,gateRoof,ironRail,pierRoof,pierSigns,riser,roundWalls,slopedRoof,stonePosts,tinted} from './stations/exit-form.ts'
+import {capRoof,escalatorHeads,exitForm,exitPole,frontSteps,frontVisor,gateRoof,ironRail,lanes,pierRoof,pierSigns,riser,roundWalls,slopedRoof,stonePosts,tinted} from './stations/exit-form.ts'
 import {board,curved,exitShape,frameRoof,gate,portal,wedge} from './exit-shape.ts'
 import entries from '../seoul/subway-entrances.json' with {type:'json'}
 
@@ -80,11 +80,13 @@ export function subwayEntrances(b:Batch,land:Land,tile:string){
       // Only the mouth is above the terrain. Keep the opaque pavement
       // intact and use progressively darker tread strips at the threshold.
       box('rubber',0,.015,.39,w-.31,.03,l-.84,0x1b2021)
-      for(let i=0;i<6;i++){
+      const flights=lanes(w,form.mouth)
+      for(const {kind,u,width} of flights)if(kind==='s')for(let i=0;i<6;i++){
         const v=front+.91+i*.305
-        box('granite',0,.099-i*.012,v,w-.49,.061,.304,0x787875-0x101010*i)
-        box('steel',0,.135-i*.012,v-.13,w-.58,.012,.033,0xb3b3af-0x151515*i)
+        box('granite',u,.099-i*.012,v,width,.061,.304,0x787875-0x101010*i)
+        box('steel',u,.135-i*.012,v-.13,width-.09,.012,.033,0xb3b3af-0x151515*i)
       }
+      if(form.mouth)escalatorHeads(b,e,site,flights)
       box('base',0,.485,back-.108,w-.25,.97,.2,0xbdbbb3)
     }
     if(form.round)roundWalls(b,e,site)
@@ -156,7 +158,7 @@ export function subwayEntrances(b:Batch,land:Land,tile:string){
     }
     const u=fascia?fascia.u:canopy?0:edge-.1,h=fascia?fascia.h:canopy?2.526:2.05,v=fascia?fascia.v+.045:front+.097
     if(!canopy)box('steel',u,1.1,v,.116,2.2,.125,dark)
-    const height=fascia?.34:canopy?.463:1.68,width=fascia?height*6:canopy?w-.4:.465
+    const height=fascia?.34:canopy?.463:1.68,width=fascia?height*6:canopy?Math.min(w-.4,3.3):.465
     box('rubber',u,h,v,fascia?.width??width,height,.14,dark)
     if(!b.kit.has(key)){
       const map=canvasMap(canopy?384:96,canopy?64:320,(p,w,h)=>{
