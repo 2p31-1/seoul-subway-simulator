@@ -737,15 +737,20 @@ export class Station {
       b.box('base',d,q,f+3.22,1.71,.08,44.97,0x373a3b)
       for(const k of [-1,1])b.box('lamp',d,q+k*.812,f+3.11,.047,.105,44.9,0x96cee7)
     }
+    // A single pier stands at the open corner of the stairs, not on the grid.
+    const corner=finish?.posts==='foot'&&!isle
+    const line=corner?this.stairAxis+this.stairWidth/2+finish.radius*.8+.05:column
     for(let i=0;i<count*2+1;i++){
-      const d=start+i*6.2
+      const grid=start+i*6.2
+      const single=corner&&grid>stairs-5.6&&grid<=stairs+.6
+      const d=single?stairs+.1:grid
       const nearStair=d>stairs-1.5&&d<stairs+10.4
-      const far=row?column:this.isle?behind+e+2.5:s<0?gap-column:gap-e-2.5
+      const far=row?column:this.isle?behind+e+2.5:s<0?gap-line:gap-e-2.5
       const towardYeoksam=(count-i)*this.c.dir
       // The passage behind the doors stays open where no stairs land.
       const beside=d>stairs-11&&d<stairs+20
       const posts=!finish||finish.posts==='all'||finish.posts==='stairs'&&beside||
-        finish.posts==='foot'&&d>stairs-5.6&&d<=stairs+.6
+        finish.posts==='foot'&&grid>stairs-5.6&&grid<=stairs+.6
       if(ad&&towardYeoksam>=4&&towardYeoksam<=11){
         for(const x of [column,far]){
           const q=pillarX(x)
@@ -762,18 +767,18 @@ export class Station {
         }
         continue
       }
-      const xs=!posts?[]:this.stacked||row?[column]:[column,far]
+      const xs=!posts?[]:this.stacked||row?[line]:[line,far]
       if(posts&&paired&&(st.siding==='middle'||this.details.some(p=>p.baseHeight||p.postColor)))xs.push(...xs.map(x=>2*this.platformAxis-x))
       for(const x of xs){
         if(isle&&Math.abs(x-column)<1&&x!==column)continue
         // Columns past the step stand inside the wall.
-        if(this.form?.jut&&(d-st.d)*(x===column?1:-1)>this.form.jut[0]-.5)continue
+        if(this.form?.jut&&(d-st.d)*(x===line?1:-1)>this.form.jut[0]-.5)continue
         if(isle&&nearStair&&Math.abs(x-center)<1.25)continue
         const detail=this.details[x>this.platformAxis?1:0]
         const round=detail.round??defaultRound
         const radius=detail.forest?.432:tochomae?.39:finish?finish.radius*(round?1:.8):.274+(theme===3?.07:0)
         const paint=st.stop.code==='E23'?0x2c2b30:this.luxury?0xc1bab1:this.historic?0x963d2b:tiles
-        const delta=x===column?-s:s
+        const delta=x===line?-s:s
         const pole=(h:number,thick:number,extra:number,mat:string,color:number)=>{
           if(round)thick<=.2&&extra<.007?b.hoop(mat,d,x,h,radius+extra,thick,color):b.pole(mat,d,x,h,radius+extra,thick,color)
           else if(finish?.clad==='stone')b.octagon(mat,d,x,h,radius+extra,thick,color)
@@ -829,7 +834,7 @@ export class Station {
         if(plastic){
           for(const [h,thick,color] of plastic.bands)pole(f+h,thick,.004,'paint',color)
           // Leave the way to the stairs free on both sides.
-          if(plastic.ring&&i%4===(x===column?1:3)&&(d<stairs-3||d>stairs+12))ringSeats(b,plastic,plastic.ring,d,x,f,radius)
+          if(plastic.ring&&i%4===(x===line?1:3)&&(d<stairs-3||d>stairs+12))ringSeats(b,plastic,plastic.ring,d,x,f,radius)
         }
         if(this.form?.pad)b.sweep('paving',d-1,d+1,[[x-1,f+.012],[x+1,f+.012]],this.form.pad,finishPitch.paving,1.55)
         b.face('shadow',d,x,f+.026,2,1.7,0,0xffffff,-HALF)
@@ -839,11 +844,11 @@ export class Station {
           // Large sheets follow the curve of the wide Seoul columns.
           const r=radius+.008,height=r*wrapAngle*(sheet?sheet.py/sheet.px:4/3)
           b.wrap('steel',d,x,f+1.62,r-.003,height+.03,delta*HALF,0x8d979b)
-          b.wrap(x===column?this.labels.pole:this.labels.farPole,d,x,f+1.62,r,height,delta*HALF)
+          b.wrap(x===line?this.labels.pole:this.labels.farPole,d,x,f+1.62,r,height,delta*HALF)
         }else if(this.labels.header){
           const {width,height}=this.labels.column??{width:.5,height:.667}
           b.box('steel',d,signX,f+1.6,.042,height+.037,width+.036,0x8d979b)
-          b.face(x===column?this.labels.pole:this.labels.farPole,d,signX+delta*.024,f+1.6,width,height,delta*HALF)
+          b.face(x===line?this.labels.pole:this.labels.farPole,d,signX+delta*.024,f+1.6,width,height,delta*HALF)
         }else{
           b.box('steel',d,signX,f+1.6,.042,1.52,.408,0x8d979b)
           b.face(this.labels.pole,d,signX+delta*.024,f+1.6,.372,1.485,delta*HALF)
