@@ -27,6 +27,8 @@ import {guilStation} from './guil.ts'
 import {buildGuro} from './guro-station.ts'
 import {sindorimStation} from './sindorim.ts'
 import {yeongdeungpoStation} from './yeongdeungpo.ts'
+import {gyeonginForm} from './stations/gyeongin-halls.ts'
+import {gyeonginStation} from './stations/gyeongin.ts'
 import {namwiryeStation} from './namwirye.ts'
 import {airportStation} from './airport-stations.ts'
 import {gwangmyeongStation} from './gwangmyeong.ts'
@@ -185,7 +187,7 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
 // sill, head, frame spacing, frame paint and the visible division of the panes.
 const uLineWall=(route:string,id:string)=>route.startsWith('Kj')&&id>='U112'&&id<='U125'
 const sideWindows:Record<string,(number|string)[]>=glazing
-function windowWall(b:Batch,st:Platform,x:number,s:number,a:number,z:number,f:number,roof:number,panel=0xd4d7d5){
+export function windowWall(b:Batch,st:Platform,x:number,s:number,a:number,z:number,f:number,roof:number,panel=0xd4d7d5){
   if(st.layout!=='side'||st.side!==-1)return false
   const route=b.course.line.code,id=st.stop.code
   let row=sideWindows[route.slice(0,2)+'/'+id]
@@ -254,6 +256,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   if(b.course.line.code.startsWith('K1')&&st.stop.code==='141')return buildGuro(b,st,aprons,labels,f,bench)
   if(b.course.line.code.startsWith('K1')&&st.stop.code==='140')return sindorimStation(b,st,aprons,labels,f,gap,bench)
   if(b.course.line.code.startsWith('K1')&&st.stop.code==='139')return yeongdeungpoStation(b,st,aprons,labels,f,gap,bench)
+  if(gyeonginForm(b.course,st))return gyeonginStation(b,st,aprons,labels,f)
   const gyeonggang=b.course.line.code==='Kh'
   const a=platformEnd(b.course,st,-1),z=platformEnd(b.course,st,1)
   // Shinsa to Gwanggyo front view, 42:06–42:24. Enter the headhouse
@@ -693,7 +696,7 @@ function sindapGarden(b:Batch,st:Platform,x:number,s:number,f:number){
   }
 }
 
-function stairs(b:Batch,st:Platform,x:number,f:number,labels:Signs,hub:boolean,roof:number,d:number){
+export function stairs(b:Batch,st:Platform,x:number,f:number,labels:Signs,hub:boolean,roof:number,d:number){
   if(belowConcourse(st)){
     underpassSteps(b,d,x,f)
     b.box('bumps',d-7.32,x,f+.013,2.18,.025,.4)
@@ -733,7 +736,7 @@ function stairs(b:Batch,st:Platform,x:number,f:number,labels:Signs,hub:boolean,r
   b.box('bumps',base-climb*1.1,x,f+.011,w,.024,.33)
 }
 
-function overpass(b:Batch,d:number,left:number,right:number,fascia:number,inset:boolean){
+export function overpass(b:Batch,d:number,left:number,right:number,fascia:number,inset:boolean){
   const x=(left+right)/2,span=right-left+(inset?0:2.6)
   b.box('cement',d,x,7.04,span,1.16,14.2,0x8b8984)
   b.box('base',d,x,9.69,span-.44,4.33,13.62,0x9c9fa1)
@@ -1169,7 +1172,7 @@ function yongsan(b:Batch,st:Platform,labels:Signs,origin:number,f:number){
   }
 }
 
-const lowConcourse=new Set(['보산','갈매','남영','성수','당산','구의','강변','뚝섬','신대방','대림','구로디지털단지','잠실나루',
+const lowConcourse=new Set(['부평','동암','주안','동인천','세류','세마','덕정','덕계','녹양','가능','망월사','도봉','방학','보산','갈매','남영','성수','당산','구의','강변','뚝섬','신대방','대림','구로디지털단지','잠실나루',
   '삼동','경기광주','곤지암','신둔도예촌','이천','부발','세종대왕릉','여주',
   '고잔','상록수','중앙','초지','정왕','신길온천','원인재','호구포','월곶','인천논현','소래포구','남동인더스파크','달월'])
 export const belowConcourse=(st:Platform)=>st.stop.code==='212'||st.stop.code==='710'||st.stop.code==='335'||
@@ -1396,7 +1399,7 @@ function greenRoofHeight(name:string,lo:number,hi:number,x:number){
   return name==='성수'?(v>8?6.64:8.31):6.85
 }
 
-function catenary(b:Batch,st:Platform,left:number,right:number,hub:boolean,arch:boolean){
+export function catenary(b:Batch,st:Platform,left:number,right:number,hub:boolean,arch:boolean){
   const c=b.course,h=c.line.train.wire
   if(!h)return
   const a=platformEnd(c,st,-1),z=platformEnd(c,st,1)

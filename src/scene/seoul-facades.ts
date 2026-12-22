@@ -1,3 +1,4 @@
+import {gyeonginHallRow} from './stations/gyeongin-halls.ts'
 import {dangsanWalk} from './dangsan-walk.ts'
 import * as T from 'three'
 import {Batch,random,tint} from './geometry.ts'
@@ -524,6 +525,7 @@ export class SeoulBlocks extends Batch{
     const [x,z,w,l,yaw,,use,levels,number,ring]=row
     const angle=yaw*.001
     if(this.station?.(x,z,w,l,angle)||x===-3337&&z===5122)return
+    if(this.course.line.code.startsWith('K1')&&gyeonginHallRow(x,z))return
     if(this.course.line.code==='Kh'&&gyeonggangHalls.get(x)===z)return
     if(this.course.line.code==='K7'&&(
       x===7738&&z===3922||x===7933&&z===3995||x===7976&&z===4008||
