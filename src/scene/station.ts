@@ -266,8 +266,10 @@ export class Station {
         const scale=Math.min(1,(r-l)/2.2)
         // Keep the same inset tile pitch across the full Dangsan slab.
         const laid=look?.floor??this.finish?.floor
-        const repeat=dangsan?((right-left)/2+1.08)*4/13:laid?repeats[laid]:this.finish?finishPitch.paving:2.12
-        b.sweep(dangsan?'dangsan-floor':laid?finish(b.kit,laid):this.finish?this.outdoor?'paving-open':'paving':'granite',start,end,[[l,f-.16,.55],[l,f],[l+.31*scale,f,.9],[l+1.05*scale,f,1.28],[(l+r)/2,f,1.1],[r-.45*scale,f],[r,f],[r,f-.16,.38]],look?.paving??detail.floor??this.survey.floor??0xffffff,repeat,1.55,undefined,floorLight,false,undefined,this.origin(repeat))
+        // The floor of Jangam is one rough pour without joints.
+        const poured=this.c.line.code==='K7'&&st.stop.code==='709'
+        const repeat=poured?2:dangsan?((right-left)/2+1.08)*4/13:laid?repeats[laid]:this.finish?finishPitch.paving:2.12
+        b.sweep(poured?'cement':dangsan?'dangsan-floor':laid?finish(b.kit,laid):this.finish?this.outdoor?'paving-open':'paving':'granite',start,end,[[l,f-.16,.55],[l,f],[l+.31*scale,f,.9],[l+1.05*scale,f,1.28],[(l+r)/2,f,1.1],[r-.45*scale,f],[r,f],[r,f-.16,.38]],look?.paving??detail.floor??this.survey.floor??0xffffff,repeat,1.55,undefined,floorLight,false,undefined,this.origin(repeat))
       }
       if(this.outdoor&&belowConcourse(st)){
         const mid=shed?stairAxis(left,right,fence):(left+right)/2
