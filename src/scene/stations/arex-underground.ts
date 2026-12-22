@@ -21,12 +21,12 @@ export const arexUnderground:Record<string,Fit>={
   A042:{floor:0xcfcdc8,inlay:['bands',0x6b6c6e],wall:0xd3ccc1,panel:[1.8,1.15],skirt:.14,roof:3.35,ceiling:0xcfd0d0,form:'round',lining:[0x84878c,true],row:true,
     lights:[[1.75,'spot',2.4],[2.7,'panel',4.8]],wells:16},
   // Cargo Terminal: a lit cove above a fluted band, stone seats.
-  A09:{floor:0xc3c3c0,inlay:['bands',0x707274],wall:0xc3c4c3,panel:[2.4,.78],skirt:.1,roof:3.4,ceiling:0xd2d3d2,form:'arch',lining:[0xaeb1b3,true],row:true,
+  A09:{pads:true,floor:0xc3c3c0,inlay:['bands',0x707274],wall:0xc3c4c3,panel:[2.4,.78],skirt:.1,roof:3.4,ceiling:0xd2d3d2,form:'arch',lining:[0xaeb1b3,true],row:true,
     lights:[[1.75,'spot',1.8],[2.8,'spot',3.6]],wells:16,cubes:true},
   // Terminal 1: waffle slab, columns cased in steel, polished pale floor.
   A10:{floor:0xcacac6,wall:0x8b8d8a,panel:[2.4,1.2],skirt:.1,roof:3.5,ceiling:0x9c9a94,form:'coffer',lining:[0x9da1a4,true],
     lights:[[2.05,'spot',2.7]],wells:14,columns:{r:.7,pitch:12,color:0xbcbdba,style:'steel'},cubes:true},
   // Terminal 2: white tiled columns under short crosswise lights.
-  A11:{floor:0xc6c7c3,wall:0xdadad6,panel:[1.8,.9],bond:true,skirt:.12,roof:3.4,ceiling:0xc9cbca,lining:[0xb4b7b9,true],
+  A11:{pads:true,floor:0xc6c7c3,wall:0xdadad6,panel:[1.8,.9],bond:true,skirt:.12,roof:3.4,ceiling:0xc9cbca,lining:[0xb4b7b9,true],
     lights:[[2,'cross',1.8],[3.3,'cross',3.6]],wells:14,columns:{r:.72,pitch:10.8,color:0xe6e6e3,style:'rings'}}
 }
