@@ -253,6 +253,8 @@
  {"route":"K7","ids":["745"],"lane":"#c99a4e","laneGap":0.9},
  {"route":"K7","ids":["743","749"],"lane":"#c99a4e","laneFoot":5},
  {"route":"K7","ids":["760"],"lane":"#c99a4e","laneFoot":3},
+ {"route":"K7","ids":["719"],"lane":"#e3e0da","laneFoot":4.6},
+ {"route":"K7","ids":["726"],"lane":"#e9e4d6","laneFoot":4},
  {"route":"K7","ids":["739"],"floor":"speckle","stone":"#d3c9b8"},
  {"route":"K7","ids":["729"],"lane":"#c99a4e","laneSides":1.6},
  {"route":"K7","ids":["742"],"lane":"#c99a4e","laneSides":1.35},
