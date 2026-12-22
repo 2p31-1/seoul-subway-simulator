@@ -1,6 +1,7 @@
 //! Station plaques, column signs and the airport railroad diagram
 //! (src/scene/station-plaques.ts).
 use super::korean_signs::{airport_mark, among, same, station_font};
+use super::platform_finish::second_phase;
 use super::sign_readings::{reading, readings};
 use crate::canvas::{css, hex, Align, Baseline, Font, Gradient, Ink, Join, Outline, Pen};
 use crate::course::Platform;
@@ -297,7 +298,7 @@ fn korail_capsule(p: &Pen, side: f64, prev: Option<&Stop>, next: Option<&Stop>, 
 }
 // Earlier SMRT wall strips have a striped wedge above and below the name.
 // The 614 wings sweep back on both edges. 618 retains the older typography
-// without neighbouring numbers. Only the photographed stops use this shape.
+// without neighbouring numbers. These stops add a transfer strip.
 fn wings(code: &str) -> Option<(u32, u32, Option<&'static str>)> {
     Some(match code {
         // Yeongdeungpo-gu Office, 20180915-151228
@@ -317,9 +318,27 @@ fn wings(code: &str) -> Option<(u32, u32, Option<&'static str>)> {
         _ => return None,
     })
 }
-fn wing(stop: &Stop, (line, strip, cn): (u32, u32, Option<&'static str>)) -> Panel {
+// Every stop opened with the second phase carries the same sign. Boards on
+// tiled side walls end square. The tunnel wall opposite an island and the
+// Eungam loop have wings swept back on both edges.
+fn wing(route: &str, st: &Platform) -> Panel {
+    let stop = &st.stop;
+    let known = wings(&stop.code);
+    let (line, strip, cn) = known.unwrap_or_else(|| {
+        let tone = match &route[..2] {
+            "K5" => 0x4e4585,
+            "K6" => 0xb06f2c,
+            "K7" => 0x5d6c36,
+            _ => 0xb8426b,
+        };
+        (tone, tone, None)
+    });
     let old = stop.code == "614" || stop.code == "618";
-    let swept = stop.code == "614";
+    let swept = if known.is_some() {
+        stop.code == "614"
+    } else {
+        st.layout.as_deref() == Some("island") || ["611", "613", "614", "615", "618"].contains(&&*stop.code)
+    };
     // Extend the enamel strip to the adjoining wall. The vertical centre
     // of the printed strip is 39 px above the plaque's mounting centre.
     let mut bands = vec![(2.60, 0.338, line)];
@@ -328,7 +347,7 @@ fn wing(stop: &Stop, (line, strip, cn): (u32, u32, Option<&'static str>)) -> Pan
     } else if strip != line {
         bands.push((2.86, 0.138, strip));
     }
-    let panels = if stop.code == "523" || stop.code == "810" {
+    let panels = if known.is_none() || stop.code == "523" || stop.code == "810" {
         None
     } else if stop.code == "526" {
         Some((0.55, 6., 0xe4dfd8))
@@ -571,10 +590,8 @@ pub fn station_plaque(line: &Line, st: &Platform) -> Option<Panel> {
     if st.outside {
         return None;
     }
-    if among(&line.code, "568")
-        && let Some(w) = wings(&st.stop.code)
-    {
-        return Some(wing(&st.stop, w));
+    if among(&line.code, "5678") && (wings(&st.stop.code).is_some() || second_phase(&line.code, &st.stop.code)) {
+        return Some(wing(&line.code, st));
     }
     if line.code == "K2" && ["208", "216", "221"].contains(&&*st.stop.code) {
         return Some(green_plaque(&st.stop));

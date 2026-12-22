@@ -8,6 +8,7 @@
 |---|---|
 | `station.rs` | `Station::new`가 역 하나를 만든다. 작업 스레드에서 불러도 된다 |
 | `open_station.rs` | 지상역의 지붕, 벽, 계단, 승강장문, 역 앞 선로 |
+| `platform_finish.rs` | 지하 승강장의 공용 마감([설명](../seoul-underground-platforms.md)). 역별 선택값, 바닥·벽·기둥의 줄눈 그림, 안전문 색. 재질은 역을 처음 만들 때 한 번 만든다 |
 | `platform_access.rs` | 계단 자리. `platform_exits(course, st)`를 승객이 읽는다 |
 | `platform_screens.rs` | 행선 안내판의 화면 열 종류 |
 | `board.rs` | 시각표와 열차 위치로 안내판에 적을 내용을 정한다 |
@@ -29,10 +30,11 @@
 
 | 사례 파일 (`scripts/port/cases/scene/`) | 범위 |
 |---|---|
-| `station.mjs` | 역 72곳의 모든 그리기(정점, 인스턴스, 재질, 순서)와 계단 자리. 문을 63% 연 상태 |
+| `station.mjs` | 역 93곳의 모든 그리기(정점, 인스턴스, 재질, 순서)와 계단 자리. 문을 63% 연 상태 |
 | `station-doors.mjs` | 역 8곳에서 문을 열고 닫는 110프레임 동안의 모든 인스턴스 행렬 |
 | `subway-entrances.mjs` | 출구 881곳이 놓이는 176 m 칸 전부의 그리기, 표지 그림, 보도에서 비켜 주는 자리 |
 | `platform-details.mjs` | 모든 계통·역·방향의 관찰값과 양재시민의숲 벽 장식 |
+| `platform-finish.mjs` | 모든 계통·역·승강장 쪽의 마감 선택과 안전문 색, 구간 경계의 역 번호, 마감 재질 아홉 가지 |
 | `board.mjs` | 실제 시각표로 열차를 옮기며 안내판을 다시 그린 명령, 화면 종류마다 임의의 내용 |
 | `stop-guide.mjs` | 상태표, 11개 노선의 위치와 부착물, 표지와 표시기 그림 |
 | `terminal-markers.mjs` | 모든 노선 양 끝의 60 m 칸과 번호판 그림 |

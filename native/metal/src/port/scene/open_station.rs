@@ -25,6 +25,7 @@ use super::platform_access::underpass_steps;
 use super::rail_ground::rail_foot;
 use super::signs::Signs;
 use super::sindorim::sindorim_station;
+use super::platform_finish::door_finish;
 use super::platform_details::platform_details;
 use super::station_survey::{station_survey, Lights, Survey};
 use super::stop_guide::indicator_distance;
@@ -147,6 +148,8 @@ pub fn station_doors(
     } else {
         header_trim.unwrap_or(if labels.korail { 0x175099 } else { line })
     };
+    // Korail stops on Lines 1, 3 and 4 keep the operator's own doors.
+    let maker = if labels.korail { None } else { door_finish(&c.line.code, &st.stop.code) };
     let metal = if dangsan {
         0x414344
     } else if hongdae {
@@ -166,7 +169,7 @@ pub fn station_doors(
     } else if labels.korail {
         0xc6c8c8
     } else {
-        0x9b9fa3
+        maker.map_or(0x9b9fa3, |m| m.frame)
     };
     // Orange fixed reveals and a separate band on the moving leaves.
     let id = &*st.stop.code;
@@ -194,7 +197,11 @@ pub fn station_doors(
             P(x + s * 0.12, top),
             P3(xx, top, 0.57),
         ],
-        if orange || uline || gwanggyo || jayang || dangsan || c.line.code == "Kg" && matches!(&*st.stop.code, "D09" | "D10") { 0xf3f4f3 } else { metal },
+        if orange || uline || gwanggyo || jayang || dangsan || c.line.code == "Kg" && matches!(&*st.stop.code, "D09" | "D10") {
+            0xf3f4f3
+        } else {
+            maker.map_or(metal, |m| m.head)
+        },
         1.,
         3.2,
     );
@@ -250,7 +257,7 @@ pub fn station_doors(
                 }
                 b.box_(Mat::STEEL, hi - 0.046, pane + s * 0.18, f + 1.879, 0.398, 0.676, 0.016, metal);
             } else {
-                b.box_(Mat::GLASS, d, pane, f + 1.205, 0.024, 2.02, l - 0.08, 0x95abb0);
+                b.box_(Mat::GLASS, d, pane, f + 1.205, 0.024, 2.02, l - 0.08, maker.map_or(0x95abb0, |m| m.glass));
             }
             for h in [f + 0.201, top - 0.044] {
                 b.box_(Mat::RUBBER, d, pane, h, 0.063, 0.046, l - 0.08, 0x222528);
@@ -310,7 +317,7 @@ pub fn station_doors(
             let mid = d + o * width * 0.25;
             let px = x + s * 0.058;
             let span = width * 0.5 - 0.01;
-            leaf.box_(Mat::GLASS, mid, px, f + 1.203, 0.028, 2.04, span, 0x99b9c3);
+            leaf.box_(Mat::GLASS, mid, px, f + 1.203, 0.028, 2.04, span, maker.map_or(0x99b9c3, |m| m.glass));
             leaf.box_(Mat::STEEL, mid, px, f + 0.068, 0.058, 0.136, span, metal);
             for h in [f + 0.156, top - 0.064] {
                 leaf.box_(Mat::RUBBER, mid, px, h, 0.046, 0.082, span, 0x202226);

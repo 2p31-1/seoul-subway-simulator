@@ -87,6 +87,7 @@ pub mod park_bikes;
 pub mod passengers;
 pub mod platform_access;
 pub mod platform_details;
+pub mod platform_finish;
 pub mod platform_screens;
 pub mod post;
 pub mod powerlines;

@@ -420,6 +420,24 @@
 {"id": "cover-jayang", "route": "K7", "dir": 1, "station": "자양", "offset": 814, "view": "free", "world": [7426, 52.1, 4799, 7436.9, 26.1, 4858.7], "fov": 55, "tags": ["track", "alignment", "cover"], "note": "자양 뒤, 고가에서 갱구로"},
 {"id": "cover-front-baegun", "route": "K1", "dir": 1, "station": "백운", "offset": 20, "view": "front", "tags": ["track", "alignment", "cover"], "note": "백운 갱구 앞에서 본 덮개"},
 {"id": "cover-front-yeonsu", "route": "Kd", "dir": -1, "station": "연수", "offset": -300, "view": "front", "tags": ["track", "alignment", "cover"], "note": "연수 갱구 앞에서 본 덮개"},
-{"id": "cover-front-changdong", "route": "K4", "dir": 1, "station": "창동", "offset": 420, "view": "front", "tags": ["track", "alignment", "cover"], "note": "창동 갱구 앞에서 본 덮개"}
+{"id": "cover-front-changdong", "route": "K4", "dir": 1, "station": "창동", "offset": 420, "view": "front", "tags": ["track", "alignment", "cover"], "note": "창동 갱구 앞에서 본 덮개"},
+{"id": "finish-k2-seolleung", "route": "K2", "dir": 1, "station": "선릉", "view": "free", "spot": [-30, 3.6, 2.75], "yaw": -12, "tags": ["free", "tunnel", "station", "platform", "finish"], "note": "벽돌 줄눈 벽"},
+{"id": "finish-k2-snu", "route": "K2", "dir": 1, "station": "서울대입구", "view": "free", "spot": [-30, -3.6, 2.75], "yaw": 12, "tags": ["free", "tunnel", "station", "platform", "finish"], "note": "섬식 2호선"},
+{"id": "finish-k3-wonheung", "route": "K3", "dir": 1, "station": "원흥", "view": "free", "spot": [-30, 3.6, 2.75], "yaw": -12, "tags": ["free", "tunnel", "station", "platform", "finish"], "note": "큰 판 벽과 판 기둥"},
+{"id": "finish-k3-gyodae", "route": "K3", "dir": 1, "station": "교대", "view": "free", "spot": [-30, -3.6, 2.75], "yaw": 12, "tags": ["free", "tunnel", "station", "platform", "finish"], "note": "검은 안전문 틀"},
+{"id": "finish-k4-ssangmun", "route": "K4", "dir": 1, "station": "쌍문", "view": "free", "spot": [-30, 3.6, 2.75], "yaw": -12, "tags": ["free", "tunnel", "station", "platform", "finish"], "note": "세로 타일, 기둥 없는 통로"},
+{"id": "finish-k4-myeongdong", "route": "K4", "dir": 1, "station": "명동", "view": "free", "spot": [-30, -3.6, 2.75], "yaw": 12, "tags": ["free", "tunnel", "station", "platform", "finish"], "note": "섬식 4호선"},
+{"id": "finish-k5-gwanghwamun", "route": "K5", "dir": 1, "station": "광화문", "view": "free", "spot": [-30, -3.6, 2.75], "yaw": 12, "tags": ["free", "tunnel", "station", "platform", "finish"], "note": "판 기둥, 섬식 역명판"},
+{"id": "finish-k5-wangsimni", "route": "K5", "dir": 1, "station": "왕십리", "view": "free", "spot": [-30, 3.6, 2.75], "yaw": -12, "tags": ["free", "tunnel", "station", "platform", "finish"], "note": "상대식 역명판, 구호장비함"},
+{"id": "finish-k6-yeokchon", "route": "K6", "dir": 1, "station": "역촌", "view": "free", "spot": [-30, 3.6, 2.75], "yaw": -12, "tags": ["free", "tunnel", "station", "platform", "finish"], "note": "응암순환선 역명판"},
+{"id": "finish-k6-noksapyeong", "route": "K6", "dir": 1, "station": "녹사평", "view": "free", "spot": [-30, -3.6, 2.75], "yaw": 12, "tags": ["free", "tunnel", "station", "platform", "finish"], "note": "섬식 6호선"},
+{"id": "finish-k7-nowon", "route": "K7", "dir": 1, "station": "노원", "view": "free", "spot": [-30, -3.6, 2.75], "yaw": 12, "tags": ["free", "tunnel", "station", "platform", "finish"], "note": "7호선 섬식"},
+{"id": "finish-k7-terminal", "route": "K7", "dir": 1, "station": "고속터미널", "view": "free", "spot": [-30, 3.6, 2.75], "yaw": -12, "tags": ["free", "tunnel", "station", "platform", "finish"], "note": "7호선 상대식"},
+{"id": "finish-k8-jamsil", "route": "K8", "dir": 1, "station": "잠실", "view": "free", "spot": [-30, 3.6, 2.75], "yaw": -12, "tags": ["free", "tunnel", "station", "platform", "finish"], "note": "회색 안전문 머리"},
+{"id": "finish-k8-munjeong", "route": "K8", "dir": 1, "station": "문정", "view": "free", "spot": [-30, 3.6, 2.75], "yaw": -12, "tags": ["free", "tunnel", "station", "platform", "finish"], "note": "세로 타일"},
+{"id": "finish-kd-hanti", "route": "Kd", "dir": 1, "station": "한티", "view": "free", "spot": [-30, 3.6, 2.75], "yaw": -12, "tags": ["free", "tunnel", "station", "platform", "finish"], "note": "분당선 기둥"},
+{"id": "finish-ka-imhak", "route": "Ka", "dir": 1, "station": "임학", "view": "free", "spot": [-30, 3.6, 2.75], "yaw": -12, "tags": ["free", "tunnel", "station", "platform", "finish"], "note": "인천1호선, 기둥 없음"},
+{"id": "finish-front-k5-gwanghwamun", "route": "K5", "dir": 1, "station": "광화문", "offset": -60, "view": "front", "tags": ["front", "tunnel", "station", "platform", "finish"], "note": "들어가며 본 섬식 승강장"},
+{"id": "finish-front-k7-terminal", "route": "K7", "dir": 1, "station": "고속터미널", "offset": -60, "view": "front", "tags": ["front", "tunnel", "station", "platform", "finish"], "note": "들어가며 본 상대식 승강장"}
 ]
 }
