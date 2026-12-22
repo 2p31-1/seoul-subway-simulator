@@ -10,8 +10,8 @@ import rows from '../../seoul/platform-form.json' with {type:'json'}
 // against 2.1 m screen-door leaves. Sources in docs/seoul-platform-form.md.
 export type Ceiling='flat'|'beams'|'gable'|'raised'|'vault'|'scoop'|'cove'|'cavern'
 export type Floor='checker'|'fan'|'patch'|'clay'|'spot'|'slate'|'marble'|'grid'|'lattice'
-type Row={route:string,ids:string[],ceiling?:Ceiling,panel?:string,inner?:string,floor?:Floor,dado?:string,dadoHeight?:number,dadoStone?:'marble',lamps?:'cone',height?:number,rise?:number,stripe?:string,cross?:string,course?:string,lane?:string,stud?:string,studRows?:boolean,ladder?:string,slabs?:string,girder?:string,girderPitch?:number,crossWidth?:number,crossPitch?:number,upper?:string,skirt?:string,pier?:string,pierLow?:string,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:string,band?:string,core?:string,coreShape?:'bore',between?:string,ribs?:string,bars?:string,pad?:string}
-export type Form=Readonly<{ceiling?:Ceiling,panel?:number,inner?:number,floor?:Floor,dado?:number,dadoHeight:number,dadoStone?:'marble',lamps?:'cone',height:number,rise?:number,stripe?:number,cross?:number,course?:number,lane?:number,stud?:number,studRows?:boolean,ladder?:number,slabs?:number,girder?:number,girderPitch:number,crossWidth:number,crossPitch:number,upper?:number,skirt?:number,pier?:number,pierLow?:number,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:number,band?:number,core?:number,coreShape?:'bore',between?:number,ribs?:number,bars?:number,pad?:number,glow:number}>
+type Row={route:string,ids:string[],ceiling?:Ceiling,panel?:string,inner?:string,floor?:Floor,dado?:string,dadoHeight?:number,dadoStone?:'marble'|'speckle'|'panel',lamps?:'cone',height?:number,rise?:number,stripe?:string,cross?:string,course?:string,lane?:string,stud?:string,studRows?:boolean,ladder?:string,slabs?:string,girder?:string,girderPitch?:number,crossWidth?:number,crossPitch?:number,upper?:string,skirt?:string,pier?:string,pierLow?:string,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:string,band?:string,core?:string,coreShape?:'bore',between?:string,ribs?:string,bars?:string,pad?:string}
+export type Form=Readonly<{ceiling?:Ceiling,panel?:number,inner?:number,floor?:Floor,dado?:number,dadoHeight:number,dadoStone?:'marble'|'speckle'|'panel',lamps?:'cone',height:number,rise?:number,stripe?:number,cross?:number,course?:number,lane?:number,stud?:number,studRows?:boolean,ladder?:number,slabs?:number,girder?:number,girderPitch:number,crossWidth:number,crossPitch:number,upper?:number,skirt?:number,pier?:number,pierLow?:number,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:number,band?:number,core?:number,coreShape?:'bore',between?:number,ribs?:number,bars?:number,pad?:number,glow:number}>
 const hex=(s?:string)=>s===undefined?undefined:parseInt(s.slice(1),16)
 const merged=new Map<string,Row>()
 for(const r of rows as Row[])for(const id of r.ids)merged.set(r.route+'/'+id,{...merged.get(r.route+'/'+id),...r})
@@ -380,7 +380,7 @@ export function formDado(b:Batch,form:Form,a:number,z:number,x:number,s:number,f
   if(form.ribs!==undefined)ribbedWall(b,a,z,x,s,f,form.height,form.ribs)
   if(form.dado===undefined)return
   const h=f+form.dadoHeight
-  const map=form.dadoStone?'wall-marble':'wall-granite'
+  const map=`wall-${form.dadoStone??'granite'}` as const
   b.sweep(map,a,z,[[x+s*.016,f+.1],[x+s*.016,h]],form.dado,finishPitch[map])
   b.sweep('steel',a,z,[[x+s*.012,h],[x+s*.045,h+.012],[x+s*.012,h+.03]],0x8d9091)
 }
