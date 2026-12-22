@@ -3,7 +3,7 @@ import type {Batch,ProfilePoint} from '../geometry.ts'
 import {finishPitch,type Wall} from '../platform-finish.ts'
 import data from '../../seoul/wall-patterns.json' with {type:'json'}
 
-// Tile patterns of the individual platform walls on lines 2 to 4. Every
+// Tile patterns of the individual platform walls on lines 2 to 6. Every
 // layer lies on the wall itself and repeats its joints, so the photographs
 // only have to supply heights, widths and colours. Heights are in metres
 // above the platform. A negative height counts down from the ceiling.
@@ -35,7 +35,7 @@ export function wallPattern(route:string,id:string,dir:number):WallPattern|undef
 }
 
 /** Height and length of one tile on each kind of wall. */
-const unit:Record<Wall,[number,number]>={square:[.2,.2],brick:[.1,.2],upright:[.2,.1],panel:[.6,1.2],marble:[.6,.6]}
+const unit:Record<Wall,[number,number]>={square:[.2,.2],brick:[.1,.2],upright:[.2,.1],panel:[.6,1.2],marble:[.6,.6],granite:[.4,.8]}
 export type WallFace={
   a:number,z:number,x:number,sign:number,floor:number,top:number
   centre:number,half:number,dir:number,wall:Wall,light:(d:number)=>number
