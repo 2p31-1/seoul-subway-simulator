@@ -97,7 +97,7 @@
  {"route":"K8","ids":["806","808"],"cross":"#75797d"},
  {"route":"K8","ids":["809"],"floor":"slate"},
  {"route":"K7","ids":["757","758"],"stud":"#8a8b8e","studRows":true},
- {"route":"K7","ids":["715","717","725","727"],"lane":"#e6e1d6"},
+ {"route":"K7","ids":["715","725","727"],"lane":"#e6e1d6"},
  {"route":"K8","ids":["822","827"],"lane":"#cfcbc4"},
  {"route":"K7","ids":["736"],"lane":"#c99a4e"},
  {"route":"K7","ids":["718"],"floor":"grid","lines":"#b5a68f"},
@@ -130,7 +130,7 @@
  {"route":"K8","ids":["810","813","818"],"width":7,"row":3.3,"jut":[16.45,4.4]},
  {"route":"K7","ids":["754"],"width":7.6,"row":3.8,"jut":[16.45,4]},
  {"route":"K7","ids":["755"],"width":8.4,"row":4.4,"jut":[16.45,4.4]},
- {"route":"K7","ids":["754","755","756"],"spots":true,"lampPitch":1.4},
+ {"route":"K7","ids":["754","755","756"],"doorSpots":true,"lampPitch":1.4},
  {"route":"K7","ids":["756"],"lampRows":2},
  {"route":"K7","ids":["758"],"lampPitch":1.4},
  {"route":"K8","ids":["805"],"lamps":"strip"},
@@ -161,5 +161,12 @@
  {"route":"K6","ids":["624","625","635"],"pad":"#46474b"},
  {"route":"K5","ids":["P553"],"floor":"lattice"},
  {"route":"K7","ids":["754"],"lane":"#d9a24a","laneGap":1.7,"pad":"#4d4a47"},
- {"route":"K7","ids":["755"],"lane":"#d9a24a","laneGap":1.6}
+ {"route":"K7","ids":["755"],"lane":"#d9a24a","laneGap":1.6},
+ {"route":"K7","ids":["717"],"lane":"#cdb7a5","laneGap":1.4},
+ {"route":"K7","ids":["734"],"pad":"#2e2d2c"},
+ {"route":"K8","ids":["811"],"lane":"#d8cdb8","laneGap":1.1},
+ {"route":"K8","ids":["814"],"lane":"#dcd8ce","laneGap":2.4},
+ {"route":"K8","ids":["815"],"lane":"#e6e1d6","laneGap":1.2},
+ {"route":"K8","ids":["823"],"pad":"#8b8781"},
+ {"route":"K8","ids":["826"],"pad":"#8b7f74"}
 ]

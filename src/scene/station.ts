@@ -781,7 +781,7 @@ export class Station {
         const delta=x===line?-s:s
         const pole=(h:number,thick:number,extra:number,mat:string,color:number)=>{
           if(round)thick<=.2&&extra<.007?b.hoop(mat,d,x,h,radius+extra,thick,color):b.pole(mat,d,x,h,radius+extra,thick,color)
-          else if(finish?.clad==='stone')b.octagon(mat,d,x,h,radius+extra,thick,color)
+          else if(finish?.clad==='stone'||finish?.clad==='marble')b.octagon(mat,d,x,h,radius+extra,thick,color)
           else b.box(mat,d,x,h,(radius+extra)*2,thick,(radius+extra)*2,color)
         }
         const byExit=Math.abs(d-st.d)<.01?detail.exitPostColor:undefined
@@ -810,7 +810,7 @@ export class Station {
           for(let dy=1.02;dy<height-.12;dy+=1.04)pole(f+dy,.014,.004,'paint',0x545a5d)
           pole(y-.19,.38,.041,'steel',0x525656)
         }else{
-          const h=detail.baseHeight??.34
+          const h=detail.baseHeight??finish?.plinth??.34
           // The tall foot at Dongdaemun History & Culture Park is a white panel.
           pole(f+h/2,h,.023,st.stop.code==='536'?'base':'steel',detail.base??this.survey.base??0x505962)
           if(clad){

@@ -30,7 +30,9 @@ export type Finish=Readonly<{wall:Wall,posts:Posts,row?:1,clad:Clad,radius:numbe
   /** Middle of the coloured band above the platform, 2.36 m otherwise. */
   bandHeight?:number,
   /** Raised rings under the ceiling. */
-  collar?:boolean}>
+  collar?:boolean,
+  /** Height of the metal foot of a column. */
+  plinth?:number}>
 
 const known=new Map<string,Omit<Row,'route'|'ids'>>()
 for(const {route,ids,...row} of rows as Row[])for(const id of ids){
@@ -72,6 +74,8 @@ export function platformFinish(route:string,id:string,side:number):Finish|undefi
     clad:second||/^K[34]/.test(route)?'tile':'panel',
     radius:second?.53:metro?.48:.44,
     round:second||route==='K3'||undefined,
+    // Columns of lines 7 and 8 stand on a low foot in every photograph.
+    plinth:/^K[78]/.test(route)?.1:undefined,
     guide:!second&&!metro&&!/^K[iln]$/.test(route),doors:second?'studs':/^K[ilmn]$/.test(route)?'pads':undefined,wood:second,cabinet:second||metro,
     // Survey colours of lines 3 and 4 were read from lit ceilings. The lamps
     // of the scene shine down, so the panel would show about half of that.

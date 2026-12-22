@@ -26,7 +26,7 @@
 {"route":"K8","ids":["813","820"],"clad":"panel"},
 {"route":"K7","ids":["717","727","730","732","754","755"],"clad":"panel"},
 {"route":"K7","ids":["713"],"clad":"stone","radius":0.72},
-{"route":"K8","ids":["811"],"guide":true},
+{"route":"K7","ids":["734"],"radius":0.75},
 {"route":"K8","ids":["821"],"doors":"pads"},
 {"route":"K8","ids":["811","822"],"wall":"panel"},
 {"route":"K7","ids":["732","744","746"],"wall":"panel"},
