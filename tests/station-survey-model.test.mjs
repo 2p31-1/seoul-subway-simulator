@@ -28,7 +28,7 @@ test('station finishes address real route and platform pairs and never fall back
         assert.ok(['square','round'].includes(value),key)
         assert.equal(survey.round,value==='round',key)
       }else{
-        if(field==='lights')assert.ok(['line','cross','panel','disc'].includes(value),key)
+        if(field==='lights')assert.ok(['line','cross','along','panel','disc'].includes(value),key)
         else assert.ok(['mesh','louver','brace'].includes(field)&&value===true,key)
         assert.equal(survey[field],value,key)
       }

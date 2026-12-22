@@ -90,3 +90,7 @@
 - 사진: [승강장 2026-06](https://commons.wikimedia.org/wiki/File:20260618_%EA%B0%9C%ED%99%94%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [승강장 2018](https://commons.wikimedia.org/wiki/File:Seoul-metro-line-9-901-Gaehwa-station-platform-20180914-163906.jpg), [지붕](https://m.blog.naver.com/jihwan090428/223934484759), [검수고와 관목](https://m.blog.naver.com/qkrtmdwns0x/222690995640), [소나무 줄 영상](https://www.youtube.com/watch?v=NRUz2h4sTOs&t=6s)
 - 유도 띠: [동작](https://commons.wikimedia.org/wiki/File:Seoul_Subway_Line_9_Dongjak_Station_Platform.jpg), [고속터미널](https://commons.wikimedia.org/wiki/File:923_Express_Bus_Terminal3.jpg)
 - 대합실 아래 승강장은 흰 줄무늬 천장과 밝은 네모 기둥으로 이어진다([사진](https://m.blog.naver.com/qkrtmdwns0x/222690995640)). 기둥 간격 9 m는 추정이다.
+
+## 김포공항~염창의 굴 모양
+
+[앞면 영상](https://www.youtube.com/watch?v=E-UYelvslIA)의 처음 495초를 역을 지나는 시각과 맞추어 읽었다. 공항시장 앞, 증미와 등촌 사이, 등촌을 지난 뒤의 세 곳은 칸막이 없이 두 선로가 한 아치에 들어가고, 나머지는 상자 굴이다. 자리는 [`seoul-tunnel.ts`](../src/scene/seoul-tunnel.ts)의 `westernVaults`에 역 가운데에서 잰 거리로 적었다. 시각으로 어림한 값이라 양 끝은 40 m쯤 어긋날 수 있다.

@@ -33,8 +33,14 @@ export function gwangunVerge(b:Batch,a:number,z:number){
   // Clipped box and low brush in front of the screens. Slots are fixed so
   // that a reloaded section keeps the same plants.
   if(b.kit.has('Seoul foliage'))for(let i=Math.ceil(near/1.7);i*1.7<far;i++){
-    const u=i*1.7,rng=random(Math.imul(i,1640531527))
-    if(inside(shrubs,u)&&rng()<.78)plant(u,2.5+rng()*.12,.75+rng()*.55,.7+rng()*.3,rng,true)
+    const u=i*1.7,rng=random(Math.imul(i,1640531527)),wild=u>shrubs[2][0]
+    if(inside(shrubs,u)){
+      // A nearly closed row at knee height, with a bush as tall as the wall
+      // every so often (01:06). Past Seokgye it grows out (02:12).
+      for(const k of [0,.85])if(rng()<.93)
+        plant(u+k,2.62+rng()*.12,(wild?1.5:1.15)+rng()*(wild?1.1:.4),1.25+rng()*.4,rng,true)
+      if(rng()<(wild?.34:.13))plant(u,2.95+rng()*.15,2.9+rng()*1.3,2+rng()*.8,rng,true)
+    }
     if(inside(pines,u)&&i%2===0)plant(u,5.6+rng()*1.5,6.4+rng()*2.8,3.6+rng()*1.4,rng,false)
   }
   if(near<=hut&&far>hut)equipment(b,place,land?.ground)

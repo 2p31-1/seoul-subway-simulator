@@ -144,9 +144,11 @@ function vegetation(b:Batch,st:Platform,strip:Verge,a:number,z:number){
     if(d<lo||d>=hi)continue
     const patch=.47+.27*Math.sin(n*.157)+.24*Math.sin(n*.43)+.11*Math.cos(n*.84)
     if(strip.brush){
-      const p=b.coord(d,outer(d)+sign*(2.78+rng()*.14),-.62)
-      if(rng()<.92)tree(b,p.x,p.y,p.z,.9+rng()**2*1.5,rng,.8+rng()*.3,true)
-      for(let k=0;k<3;k++)grassClump(b,d+.3*k,outer(d)+sign*(2.42+rng()*.3),-.6,.3+rng()*.5,rng)
+      for(const k of [0,.5]){
+        const p=b.coord(d+k,outer(d)+sign*(2.72+rng()*.2),-.62)
+        tree(b,p.x,p.y,p.z,1.3+rng()**2*2.2,rng,1.3+rng()*.5,true)
+      }
+      for(let k=0;k<4;k++)grassClump(b,d+.3*k,outer(d)+sign*(2.42+rng()*.3),-.6,.3+rng()*.5,rng)
       continue
     }
     if(strip.offset===workFence){

@@ -44,12 +44,14 @@ export function hallVault(b:Batch,d:number,x:number,span:number,color:number){
 // Limits come from the OpenStreetMap footprints in seoul-buildings.bin, which
 // the town leaves out because they lie across the rails: distance along the
 // line towards Jipyeong, then across it from the outbound road. Roof heights
-// above the rail are counted in storeys on the photographs.
-type Wing=[from:number,to:number,left:number,right:number,top:number]
+// above the rail are counted in storeys on the photographs. `front` is the side
+// (outbound road left -1, right 1) where a front from houses-ilsan.ts stands
+// against the wing, which stops short of it.
+type Wing=[from:number,to:number,left:number,right:number,top:number,front?:number]
 const wings:Record<string,Wing>={
-  K335:[-144,-87,-20,64,14.5],K330:[-57,21,-29,24,11.6],K328:[-64,18,-51,28,12.4],K327:[-35,7,-28,29,12.6],
-  K326:[-61,-13,-30,56,14],K325:[-43,39,-38,29,10.8],K324:[-136,-41,-24,32,12.6],K323:[-11,19,-29,36,12],
-  K321:[-23,58,-53,43,14.6],K320:[-47,15,-24,39,11.8],K319:[48,121,-43,39,11],K317:[-87,29,-55,11,11.6],
+  K335:[-144,-87,-20,47,14.5,1],K330:[-57,21,-29,24,11.6],K328:[-64,18,-51,28,12.4],K327:[-35,7,-28,29,12.6],
+  K326:[-61,-13,-30,42.4,14,1],K325:[-43,39,-38,13,10.8],K324:[-136,-41,-24,18,12.6],K323:[-11,19,-29,22,12,1],
+  K321:[-23,58,-38,43,14.6,-1],K320:[-47,15,-24,39,11.8],K319:[48,121,-43,39,11],K317:[-87,29,-55,11,11.6],
   K122:[-55,29,-18,26,11.4],K124:[-33,29,-38,36,12.2],K126:[-40,30,-39,32,13.6],K135:[-75,9,-12,68,13],
   K136:[22,77,-8,40,9.6]
 }
@@ -58,7 +60,7 @@ export function hallWings(b:Batch,st:Platform,lo:number,hi:number){
   const c=b.course,row=/^KcS?$/.test(c.line.code)?wings[st.stop.code]:undefined
   if(!row)return
   const gap=gapAt(c,st.d),dir=c.dir,look=hallLook(c,st)??plain
-  const [from,to,left,right,top]=row
+  const [from,to,left,right,top,front]=row
   const [q,r]=dir>0?[left,right]:[gap-right,gap-left]
   const outer=Math.max(0,-sidingAt(c,st.d))-gap/2
   // Clear of the platforms and of the loops outside them.
@@ -74,6 +76,7 @@ export function hallWings(b:Batch,st:Platform,lo:number,hi:number){
       b.box('base',d,mid,(foot+top)/2,deep,top-foot,bay+.04,look.wall)
       b.box('base',d,mid,top+.16,deep+.5,.34,bay+.04,look.trim)
       for(const [u,k] of [[face,s],[s<0?y:x,-s]] as const)for(let j=0;j<floors;j++){
+        if(k===s&&s*dir===front)continue
         const h=ground+(j+.56)*rise
         // Only the storeys above the canopies show towards the tracks.
         if(k!==s&&h<7)continue
@@ -83,7 +86,7 @@ export function hallWings(b:Batch,st:Platform,lo:number,hi:number){
         for(let m=0;m<=2;m++)b.box('paint',d+(m/2-.5)*(bay-1.5),u+k*.07,h,.1,tall,.09,look.frame??0xd9dddb)
         b.box('paint',d,u+k*.06,h-tall/2,.16,.1,bay-1.3,look.trim)
       }
-      if(i!==door)continue
+      if(i!==door||s*dir===front)continue
       b.box('rubber',d,face+s*.03,ground+1.55,.1,3.1,bay-2,0x232c30)
       for(let m=0;m<=5;m++)b.box('steel',d+(m/5-.5)*(bay-2),face+s*.1,ground+1.55,.1,3.1,.09,0xbfc5c4)
       b.box('base',d,face+s*1.7,ground+3.5,3.6,.32,bay+1,look.trim)

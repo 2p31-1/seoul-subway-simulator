@@ -276,7 +276,7 @@ export type Room={a:number,z:number,f:number,y:number,d:number,wall:number,farWa
   /** Colour of the wall behind each apron, for linings that lean inwards. */
   walls:readonly number[],
   /** Lamplight on a ceiling whose colour comes from the station survey. */
-  glow:number,lights?:'line'|'cross'|'panel'|'disc',columns:number,stairs:readonly [d:number,x:number,width:number],
+  glow:number,lights?:'line'|'cross'|'along'|'panel'|'disc',columns:number,stairs:readonly [d:number,x:number,width:number],
   /** Holes where flights go on through the slab, instead of the one above
    * the stairs: their reach along the track and the sides of each. */
   openings?:{well:readonly [number,number],spans:readonly (readonly [number,number])[]}}

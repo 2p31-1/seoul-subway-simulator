@@ -33,8 +33,13 @@ type Roof={
   tie?:boolean
   arches?:boolean
   forks?:boolean
-  cladding?:boolean
+  // A colour here sets the casing apart from the post above it.
+  cladding?:boolean|number
   booth?:number
+  // Depth of the pipe lattice between the columns, along and across.
+  girder?:number
+  // Square stone under the foot of each column.
+  block?:number
   // Drink machines on the platform.
   machines?:boolean|'red'
   // Columns stand in the outside wall and leave the platform clear.
@@ -101,7 +106,7 @@ const vaulted=(slit:number,ridge:number,eave:number,over:number,power:number)=>(
 const gyeongchun:Record<string,Roof>={
   K120:{h:5.3,shape:barrel(5.35,1.25,.5),rib:'beam',pair:2.85,skirt:0x94806a,booth:0x1f66a8},
   P124:{h:5.35,shape:vaulted(1.25,8.15,5.72,.1,1),rib:'beam',hung:true,rim:0x4fa184,tubes:true,sky:[5,2.4],wall:5.68,booth:0x2c4f7c},
-  P125:{h:5.55,shape:({far})=>vaulted(1.9,8.3,5.7,3.75,1.8)({near:0,far,post:0}),rib:'tube',pair:1.6,hung:true,tie:true,windows:true,booth:0x9db4b0},
+  P125:{h:5.55,shape:({far})=>vaulted(1.9,8.3,5.7,3.75,1.8)({near:0,far,post:0}),rib:'tube',pair:1.6,hung:true,tie:true,windows:true,block:0xbab5aa,booth:0x9db4b0},
   P126:{h:5.05,shape:bent(5.82,5.16,5.82,.5),rib:'beam',booth:0xa3b9b0},
   P127:{h:5.4,shape:vaulted(.95,8.3,5.74,.12,2.1),rib:'truss',hung:true,wall:5.7,mast:true},
   P128:{machines:'red',h:5.55,shape:({far})=>vaulted(1.35,8.35,6.95,3.75,1.8)({near:0,far,post:0}),rib:'beam',hung:true,sky:[1,1.35,7],windows:true,tie:true,booth:0x86b7a8},
@@ -142,7 +147,7 @@ const gyeongui:Record<string,Roof>={
   K330:{machines:true,h:5.25,shape:bent(6,5.45,6,.7),rib:'beam',limbs:true},
   K329:{machines:true,h:5.15,shape:bent(5.24,5.86,5.24,.6),rib:'beam'},
   K328:{h:5.05,shape:bent(5.95,5.2,5.95,.6),rib:'beam'},
-  K327:{h:5.05,shape:bent(5.12,5.88,5.12,.6),rib:'truss',clear:[2,3],tint:0x23a07c,cladding:true},
+  K327:{h:5.05,shape:bent(5.12,5.88,5.12,.6),rib:'truss',clear:[2,3],tint:0x23a07c,cladding:0xd4d6d0},
   K326:{machines:true,h:4.98,shape:barrel(5.02,1.02,.6),rib:'beam',pair:true},
   K325:{h:4.98,shape:barrel(5.02,1.12,.6),rib:'beam',sky:[6,2.8],booth:0x9fb8b4},
   K324:{h:5.1,shape:bent(5.92,5.26,5.92,.6),rib:'beam',booth:0x9cc0ba},
@@ -151,7 +156,7 @@ const gyeongui:Record<string,Roof>={
   K322:{machines:true,h:5.3,shape:nave(0),rib:'beam',pair:true,cladding:true},
   K321:{h:5.1,shape:bent(5.98,5.24,5.98,.6),rib:'beam',sky:[0,2.6],tint:0xe2e3d2},
   K320:{h:5.1,shape:bent(5.76,5.3,5.76,.6),rib:'beam',cladding:true},
-  K319:{h:5.25,shape:bent(5.95,5.5,5.95,.6),rib:'truss',pair:true},
+  K319:{h:5.25,shape:bent(5.95,5.5,5.95,.6),rib:'truss',pair:true,girder:.95,booth:0x9fb0b4},
   K318:{h:4.98,shape:barrel(5.04,.72,.6),rib:'beam',cladding:true,booth:0x93a4a8},
   K317:{h:5.35,shape:bent(5.62,6.05,5.62,.7),rib:'beam',limbs:true,foot:.1,pair:1.5,sky:[1,4.2],tint:0x4db4d8,wave:0x8dd3f4,booth:0x2a6fae},
   K316:{machines:true,h:5.05,shape:bent(5.2,5.62,5.2,.7),rib:'beam',limbs:true,cladding:true}
@@ -280,7 +285,7 @@ export function canopies(b:Batch,st:Platform,aprons:Apron[],a:number,z:number,f:
         if(row.rib==='tube')b.rod('paint',at(d,u,y-drop-.1),at(d,v,h-drop-.1),r,paint)
         else b.rod('paint',at(d,u,y-drop),at(d,v,h-drop),r,paint,row.rib==='truss'?.1:.24)
         if(row.rib!=='truss')continue
-        const low=(k:number)=>line[k][1]-drop-.52*Math.sin(Math.PI*(.12+.76*k/(line.length-1)))
+        const low=(k:number)=>line[k][1]-drop-(row.girder??.52)*Math.sin(Math.PI*(.12+.76*k/(line.length-1)))
         b.rod('paint',at(d,u,low(j-1)),at(d,v,low(j)),.05,paint,.09)
         b.rod('paint',at(d,j%2?u:v,j%2?y-drop:h-drop),at(d,j%2?v:u,low(j%2?j:j-1)),.032,paint,.06)
       }
@@ -304,10 +309,28 @@ export function canopies(b:Batch,st:Platform,aprons:Apron[],a:number,z:number,f:
         if(top>row.h)b.box('paint',d,x+s*o,(row.h+top)/2,.2,top-row.h,.22,row.cap?paint:survey.postColor??paint)
         // Munsan: the green shaft shows above the white casing.
         if(row.cap&&!stair)b.box('paint',d,x+s*o,(f+2.9+row.h)/2,.46,row.h-f-2.9,.46,paint)
-        if(row.cladding&&!stair)b.pole('paint',d,x+s*o,f+1.45,.37,2.9,survey.postColor??0xc0bec1)
+        if(row.cladding&&!stair)b.pole('paint',d,x+s*o,f+1.45,.37,2.9,typeof row.cladding==='number'?row.cladding:survey.postColor??0xc0bec1)
       }
       if(row.skirt!==undefined)for(const o of stair?[-1.41,1.41]:row.pair?[-pairOf(row),pairOf(row)]:[0])
         b.pole('paint',d,x+s*o,f+.71,.2,1.42,row.skirt)
+      if(row.girder!==undefined&&!stair){
+        // Gangmae, photographs 357 and 25245: heavy pipes lean out from the
+        // columns to both edges, with a lattice girder over each row.
+        const top=(q:number)=>level(line,post+q)-drop
+        for(const o of [-pairOf(row),pairOf(row)]){
+          const low=(e:number)=>at(e,o,top(o)-row.girder!),high=(e:number)=>at(e,o,top(o)-.06)
+          const run=i<bays-1&&!(cut&&Math.abs(d+pitch-access)<clear+.1)?pitch:0
+          if(run){
+            b.rod('paint',low(d),low(d+run),.06,paint)
+            for(let j=0;j<4;j++)b.rod('paint',(j%2?low:high)(d+run*j/4),(j%2?high:low)(d+run*(j+1)/4),.034,paint)
+          }
+          const k=Math.sign(o),end=Math.min(Math.abs(far-post),Math.abs(near-post))-.4
+          b.rod('paint',at(d,o,f+2.95),at(d,k*end,top(k*end)-.05),.085,paint)
+        }
+      }
+      // Toegyewon, photograph 25733.
+      if(row.block!==undefined)for(const o of row.pair&&!stair?[-pairOf(row),pairOf(row)]:[0])
+        b.box('base',d,x+s*o,f+.16,.62,.32,.62,row.block)
       if(row.cone!==undefined&&!stair){
         // Jipyeong, photograph 6006.
         const ring=(i:number,r:number,y:number)=>b.coord(d+Math.cos(i*Math.PI/6)*r,x+Math.sin(i*Math.PI/6)*r,f+y)

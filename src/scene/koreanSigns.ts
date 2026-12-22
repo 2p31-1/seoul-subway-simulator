@@ -744,9 +744,10 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
       return
     }
     if(stationHouse(line.code,s.code)){
-      // Separate blue letters on the wall or glass. Wollong has a blue panel.
-      const panel=s.code==='K333',ink=panel?white:'#2453a8',wide=panel?620:900
-      if(panel){p.fillStyle='#2468b4';p.fillRect(290,0,700,256)}
+      // Separate blue letters on the wall or glass. Wollong has a blue
+      // panel and Yangjeong a green one.
+      const panel={K333:'#2468b4',K125:'#2c7a68'}[s.code],ink=panel?white:'#2453a8',wide=panel?620:900
+      if(panel){p.fillStyle=panel;p.fillRect(290,0,700,256)}
       label(p,name+'역',640,92,150,wide,ink)
       label(p,english(s)+' Station',640,212,60,wide,ink,600)
       return
