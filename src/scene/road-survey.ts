@@ -10,6 +10,8 @@
  * at tile boundaries. Width uses the simulator's 3.25 m pitch, not a
  * surveyed curb width. Chain salts are local selectors, not OSM way IDs.
  */
+import {ringLanes,ringRoad} from './teal-overpass.ts'
+
 interface Check {
   road:string
   z:[number,number]
@@ -77,6 +79,12 @@ function survey(row:number[]){
     out[17]=Math.max(row[17]??0,setback)
     out[11]=centre?2:0
     out[18]=centre
+    return out
+  }
+  if(row[4]===7&&forward===2&&!back&&ringRoad(row)){
+    const out=row.slice()
+    out[4]=ringLanes.width
+    out[6]=ringLanes.lanes
     return out
   }
   const check=checks[salt]

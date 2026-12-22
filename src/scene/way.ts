@@ -1,3 +1,4 @@
+import {cutting,openBankAt} from './open-bank.ts'
 import {gayangSiding,gayangGap} from './gayang.ts'
 import {islandPitch,seongsuCell,west,yardCell} from '../seoul/seongsu.ts'
 import {junctionTracks} from './seongsu.ts'
@@ -560,7 +561,8 @@ export function viaduct(b:Batch,a:number,z:number){
   const suburban=!ansan&&/^K[1c-fhi]/.test(c.line.code)
   const jungang=suburban&&!riverSpan&&jungangViaduct(b,a,z)
   const deck=!riverSpan&&!jungang&&railDecks(c).some(span=>mid>=span.a&&mid<span.z)
-  const openBank=suburban&&!riverSpan&&!jungang&&!deck
+  const ilsan=openBankAt(c,mid)
+  const openBank=(suburban||ilsan)&&!riverSpan&&!jungang&&!deck
   if(c.line.code==='Kc'&&yard.stop.name==='용산'){
     const at=(mid-yard.d)*c.dir
     if(at>=-965&&at< -185)return
@@ -595,10 +597,10 @@ export function viaduct(b:Batch,a:number,z:number){
       const x=s<0?left(d)-2.83:right(d)+2.83
       // The main line comes down to Yeongdeungpo in the open.
       if(upper>-.8&&!(c.line.code.startsWith('K1')&&yard.stop.code==='139')){
-        b.box('cement',d,x,(upper-.8)*.5,.38,upper+1.6,span,0x958d82)
-        b.box('column',d,x,upper+.45,.46,.78,span,0x777675)
+        b.box('cement',d,x,(upper-.8)*.5,.38,upper+1.6,span,ilsan?cutting.wall:0x958d82)
+        b.box(ilsan?'cement':'column',d,x,upper+.45,.46,.78,span,ilsan?cutting.cap:0x777675)
         b.box('steel',d,x,upper+.89,.44,.09,span,0x52565a)
-        b.box('column',d,x-s*.22,(upper+.78)*.5,.084,upper+.91,.087,0x514e48)
+        if(!ilsan)b.box('column',d,x-s*.22,(upper+.78)*.5,.084,upper+.91,.087,0x514e48)
       }
       if(!river&&!c.line.code.startsWith('K')){
         b.box('base',d,x+s*12.54,upper-.32,25,.53,span+1.31,0x696c67)

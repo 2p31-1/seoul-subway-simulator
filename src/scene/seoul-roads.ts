@@ -13,6 +13,7 @@ import {lanes,type TrafficLane} from './road-traffic.ts'
 import {corrected,roadGrade,type Roads,type RoadGrade} from './road-grade.ts'
 import {donghoPier,farBridgeDeck} from './han-crossings.ts'
 import {oksuPier,oksuRamps} from './oksu-park.ts'
+import {tealGirders,tealSpan} from './teal-overpass.ts'
 import {ttukseomBarrier,ttukseomRampPier} from './ttukseom.ts'
 export {hanOverpass,roadGrade} from './road-grade.ts'
 import {nearbyBusStops,type BusStop} from './bus-routes.ts'
@@ -143,7 +144,9 @@ export class RoadTile{
     }
     strip(0,-base*.5,width,base,bridge?0xe2e6e8:0xe6e6e5,-overlap,length+overlap,this.pavement,asphalt)
     const control=roadFeatures(this.street,row,a,b)
-    if(raised&&!ttukseomRampPier(this.pavement,row,land,h)&&!overpass&&length>12&&(!upper||cz<3900||cz>4780)&&
+    const teal=tealSpan(row)
+    if(teal)tealGirders(this.pavement,row,a,b,overlap,(...args)=>strip(...args),land,clearance)
+    if(raised&&!teal&&!ttukseomRampPier(this.pavement,row,land,h)&&!overpass&&length>12&&(!upper||cz<3900||cz>4780)&&
        !farBridgeDeck(row,grove.course)&&!oksuPier(this.pavement,row,a,b,land)){
       const foot=Math.min(a,b,ground)
       if(h>foot+.79&&roof===-Infinity){
