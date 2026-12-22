@@ -129,7 +129,7 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
   for(const v of [-1,1]){
     const q=x+v*.124
     if(orange)b.sweep('paint',a,z,[[q,top],[q,top+.064]],jamb)
-    else b.sweep('paint',a,z,[[q,top+.068],[q,top+(gtx?.16:gold?.125:.099)]],trim)
+    else if(!maker?.plain)b.sweep('paint',a,z,[[q,top+.068],[q,top+(gtx?.16:gold?.125:.099)]],trim)
     for(const h of [.32,.55])b.sweep('base',a,z,[[q,top+h],[q,top+h+.009]],0x787e85)
   }
   b.sweep('steel',a,z,[[x-.128,top+.645],[x-.128,top+.678],[x+.128,top+.678],[x+.128,top+.645]],0x646970)
@@ -180,9 +180,9 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
       leaf.box('glass',mid,px,f+1.203,.028,2.04,span,gold?0x3f6f63:gtx||shin||bundang?0x66747a:maker?.glass??0x99b9c3)
       leaf.box('steel',mid,px,f+.068,.058,.136,span,metal)
       if(gold)leaf.box('paint',mid,px,f+.24,.044,.13,span-.16,0xe6c22a)
-      for(const h of [f+.156,top-.064])leaf.box('rubber',mid,px,h,.046,.082,span,0x202226)
+      for(const h of [f+.156,top-.064])leaf.box('rubber',mid,px,h,.046,.082,span,maker?.rim??0x202226)
       leaf.box('rubber',d+o*.034,px,f+1.16,.049,2.08,.064,0x1d2226)
-      leaf.box('rubber',d+o*(width*.5-.032),px,f+1.16,.049,2.08,.059,0x1d2226)
+      leaf.box('rubber',d+o*(width*.5-.032),px,f+1.16,.049,2.08,.059,maker?.rim??0x1d2226)
       if(orange){
         leaf.box('paint',mid,px,f+1.08,.039,.137,span-.106,0xe58c35)
       }else if(labels.cityGlass){
@@ -201,6 +201,10 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
         leaf.box('paint',mid,px,f+1.16,.034,.1,span-.12,shin?0x17191c:0xbfc0c4)
         if(gtx)leaf.box('paint',mid,px,f+.3,.034,.16,span-.13,0xe3b81c)
         leaf.box('paint',d+o*.2,px,f+1.16,.038,.05,.05,shin?0xdadcdc:0x7a2f63)
+      }else if(maker?.rim&&labels.caution){
+        // A dark strip at waist height and a rounded notice above it.
+        leaf.box('paint',mid,px,f+1.1,.033,.085,span-.106,0x3c4f57)
+        leaf.face(labels.caution,mid,px+s*.018,f+1.38,.62,.155,s*HALF)
       }else{
         leaf.box('paint',mid,px,f+1.036,.033,kk?.09:.058,span-.106,kh&&!bundang?0xc03526:kk?0x4d5253:airport?0xb5463e:bundang?0xb13a3c:0xbfe1c8)
         // Yellow gap warning along the foot of each EverLine leaf.

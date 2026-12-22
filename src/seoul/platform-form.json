@@ -89,9 +89,14 @@
  {"route":"K7","ids":["744"],"pier":"#b8ab9f"},
  {"route":"K7","ids":["748"],"outer":"curve"},
  {"route":"K7","ids":["751","752","753","754","755","756","757","758","759","760","761"],"ceiling":"flat"},
- {"route":"K8","ids":["804","805","807","808"],"ceiling":"flat"},
+ {"route":"K8","ids":["804","805","806","807","808"],"ceiling":"flat"},
  {"route":"K5","ids":["553"],"floor":"fan"},
  {"route":"K5","ids":["543"],"floor":"patch"},
  {"route":"K2","ids":["202","203","204","205","206","207","208","216","217","218","220","221","222","223","224","225","226","227","238","240"],"pier":"#b7b9ae"},
- {"route":"K2","ids":["235"],"pier":"#d9dcdb"}
+ {"route":"K2","ids":["235"],"pier":"#d9dcdb"},
+ {"route":"K7","ids":["720"],"ceiling":"flat","girder":"#ece9e2","girderPitch":2.8},
+ {"route":"K7","ids":["723"],"cross":"#8d8783","crossWidth":0.6,"crossPitch":3.2},
+ {"route":"K8","ids":["804","805","806","807","808"],"panel":"#e2e1de"},
+ {"route":"K8","ids":["806","808"],"cross":"#75797d"},
+ {"route":"K8","ids":["809"],"floor":"slate"}
 ]

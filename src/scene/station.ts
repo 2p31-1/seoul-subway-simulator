@@ -3,7 +3,7 @@ import {stationSurvey,type Survey} from './station-survey.ts'
 import {octagonBench,plasticSeats,ringSeats} from './stations/plastic-seats.ts'
 import {floorPattern,layFloor} from './stations/line-floors.ts'
 import {paintWall,wallPattern} from './stations/wall-patterns.ts'
-import {bucketSeats,doorwayMarks,finishPitch,floorFinish,platformFinish,railwayOpen,slabBench,type Finish} from './platform-finish.ts'
+import {bucketSeats,doorwayMarks,finishPitch,floorFinish,platformFinish,railwayOpen,slabBench,loopBench,type Finish} from './platform-finish.ts'
 import {centreBoards,centreWall,wallHalf} from './stations/centre-wall.ts'
 import {elevated,finish,lineTwoLook,repeats,stairAxis} from './stations/line2-finish.ts'
 import {edgeCeiling,formBetween,formCeiling,formDado,formFloor,formOuter,formPiers,platformForm,type Form} from './stations/platform-form.ts'
@@ -447,6 +447,7 @@ export class Station {
           campaign=(campaign+1)%4
         }
       }
+      const bare=/^K[78]$/.test(this.c.line.code)&&!detail.forest
       let index=0
       for(let d=st.d-Math.floor((st.half-3)/4.7)*4.7;d<z-2.06;d+=4.7,index++){
         const slot=Math.round((d-st.d)/4.7)*this.c.dir
@@ -480,13 +481,17 @@ export class Station {
             b.face(this.labels.nameFor(sign<0),d,x+.145*sign,h,3.83,.8,facing)
           }else if(detail.forest&&Math.abs(slot)!==10){
             forestBay(b,d,x,sign,f,(slot%2===0?1:-1)*this.c.dir)
+          }else if(bare&&(index%5===2?index%10!==2:index%6!==0)){
+            // Walls of Lines 7 and 8 carry the band, benches and few posters.
           }else if(metro&&!detail.forest&&index%5===2&&index%10!==2){
             // Metro walls stay bare between a few framed charts. Route maps
             // are mostly on the screen doors.
           }else if(index%5===2&&beside||detail.forest){
-            if(this.finish?.doors==='studs')b.box('steel',d,x+.113*sign,h,.2,1.19,4.58,0xb4b8ba)
-            else b.box('paint',d,x+.113*sign,h,.2,1.25,4.64,0x32353d)
-            b.face(this.labels.map,d,x+.227*sign,h,4.53,1.13,facing)
+            // Framed charts on Lines 7 and 8 are not wider than a pair of posters.
+            const w=/^K[78]$/.test(this.c.line.code)?2.9:4.53
+            if(this.finish?.doors==='studs')b.box('steel',d,x+.113*sign,h,.2,w/4+.06,w+.05,0xb4b8ba)
+            else b.box('paint',d,x+.113*sign,h,.2,w/4+.12,w+.11,0x32353d)
+            b.face(this.labels.map,d,x+.227*sign,h,w,w/4,facing)
           }else{
             posters(d,h,.061)
           }
@@ -863,6 +868,22 @@ export class Station {
   /** Rescue equipment locker, a plain blue box about 2 m high. */
   private cabinet(d:number,x:number,s:number){
     const {batch:b,floor:f}=this,h=2.02,w=.5,l=.62
+    if(/^K[78]$/.test(this.c.line.code)){
+      // Lines 7 and 8 have a glazed case beside one blue end panel. The
+      // label faces along the platform, as at Sangbong and Junggok.
+      const u=s||1,q=x+u*.05,at=d-.62
+      b.box('paint',at,q,f+1.04,.62,2.08,.26,0x1c4f9c)
+      for(const o of [-1,1])b.face('locker',at+o*.136,q,f+1.3,.38,1.235,o<0?0:PI)
+      b.box('steel',d+.17,q,f+.96,.52,1.86,1.3,0xb9bdbd)
+      b.box('rubber',d+.17,q,f+.04,.53,.08,1.32,0x3a3d40)
+      for(const o of s?[u]:[-1,1]){
+        b.box('base',d+.17,q+o*.262,f+1.38,.012,.82,1.16,0xe9e8e2)
+        b.box('glass',d+.17,q+o*.264,f+.5,.012,.76,1.16,0x7f9391)
+        for(const k of [-.29,.29])b.box('base',d+.17+k,q+o*.27,f+1.36,.006,.6,.42,k<0?0xcfe0c4:0xdcd3bd)
+        b.box('paint',d+.17,q+o*.271,f+.94,.01,.09,1.16,0xb93a34)
+      }
+      return
+    }
     b.box('paint',d,x,f+h/2,w,h,l,0x1c4f9c)
     b.box('rubber',d,x,f+.05,w+.01,.1,l+.01,0x23272b)
     for(const o of [-1,1])b.face('locker',d+o*(l/2+.006),x,f+1.3,.38,1.235,o<0?0:PI)
@@ -903,6 +924,7 @@ export class Station {
       return bucketSeats(b,d,x,s,f,back&&this.finish.seatsBack||this.finish.seats,this.finish.ledge)
     }
     if(this.outdoor&&railwayOpen(this.c.line.code)&&!detail.benchSeatCount)return slabBench(b,d,x,f,detail.bench)
+    if(this.c.line.code==='K8'&&Number(this.st.stop.code)<810)return loopBench(b,d,x,f)
     const count=detail.benchSeatCount??5,scale=count/5
     if(this.finish?.wood&&!detail.benchSeatCount){
       // Three varnished planks on a pair of steel frames. The back rail of

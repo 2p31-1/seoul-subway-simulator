@@ -2,6 +2,7 @@ import type {Line,Stop} from '../lines.ts'
 import type {Platform} from '../course.ts'
 import {displayLine} from '../identity.ts'
 import {readings} from './signReadings.ts'
+import {doorFinish} from './platform-finish.ts'
 
 type Ctx=CanvasRenderingContext2D
 const blue='#07559d',ink='#181f26',white='#fcfcf8',yellow='#ffd327'
@@ -774,6 +775,64 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
       })
       return
     }
+    if(line.code==='K7'||line.code==='K8'){
+      // Hanging boards of Lines 7 and 8 list the main stops ahead beside the
+      // line badge. Dobongsan keeps the older white board with its yellow exit.
+      const hubs=line.code==='K7'?['도봉산','노원','태릉입구','상봉','군자','건대입구','고속터미널','이수','대림','가산디지털단지','온수','부평구청']:
+        ['별내','구리','천호','잠실','석촌','가락시장','복정']
+      const index=line.stops.findIndex(stop=>stop.code===s.code)
+      const ahead=dir>0?line.stops.slice(index+1):line.stops.slice(0,index).reverse()
+      const end=ahead.at(-1)
+      if(end){
+        const between=ahead.slice(0,-1),main=between.filter(stop=>hubs.includes(stop.name))
+        const pick=main.length<3?between.slice(0,3):main.length<5?main:[0,1,2,3].map(i=>main[Math.round(i*(main.length-1)/3)])
+        const stops=[...pick,end],white710=s.code==='710'
+        let tone=white
+        p.fillStyle=white710?'#f3f3f0':'#2b2a2c';p.fillRect(0,0,1280,256)
+        if(white710){
+          up(p,82,128,58,ink)
+          p.fillStyle=yellow;p.fillRect(164,0,420,256)
+          label(p,'나가는 곳',374,98,82,350)
+          label(p,'Way Out      出口',374,184,36,330,ink,500)
+          label(p,end.name,846,100,84,330)
+          label(p,english(end),846,184,40,330,ink,500)
+          badge(p,1166,128,82,displayLine(line.code).short)
+          return
+        }
+        // The Bucheon and Byeollae extensions name the next stop and the
+        // terminus beside a plain "tracks" title.
+        const code=Number(s.code)
+        if(line.code==='K7'?code>=751:code<=809){
+          badge(p,112,128,70,displayLine(line.code).short)
+          const names=ahead[0]===end?[end]:[ahead[0],end],w=560/names.length
+          names.forEach((stop,i)=>{
+            label(p,stop.name,212+w*(i+.5),102,72,w-24)
+            label(p,english(stop),212+w*(i+.5),172,32,w-24,white,500)
+          })
+          label(p,'타는 곳',930,128,88,270)
+          label(p,'Tracks',1160,98,46,180,white,500)
+          label(p,'乘车  のりば',1160,160,32,190,white,500)
+          return
+        }
+        // Most platforms still have the white board with a coloured end.
+        // Dark ones were photographed at the stations listed here.
+        const short=displayLine(line.code).short
+        if(!['709','713','717','811','815','817','821'].includes(s.code)){
+          p.fillStyle='#f1f1ee';p.fillRect(0,0,1280,256)
+          p.fillStyle=line.color;p.fillRect(0,0,204,256)
+          badge(p,102,128,80,short,white,line.color)
+          tone=ink
+        }else badge(p,112,128,76,short)
+        const w=1040/stops.length
+        stops.forEach((stop,i)=>{
+          const x=212+w*(i+.5)
+          if(i)label(p,'·',212+w*i,98,60,24,tone)
+          label(p,stop.name,x,100,68,w-26,tone)
+          label(p,english(stop),x,172,34,w-22,tone,500)
+        })
+        return
+      }
+    }
     p.fillStyle=rail?blue:ink;p.fillRect(0,0,1280,256)
     p.fillStyle=white;p.fillRect(0,0,188,256)
     label(p,number,94,127,170,149)
@@ -789,17 +848,18 @@ export function koreanSigns(line:Line,st:Platform,links:Line[]){
     const stripe=/^K[5-8]/.test(line.code)?0:117
     const tone=jayang?'#697623':color
     // Seongsu prints the names in white straight on its bare metal head.
-    const bare=line.code.startsWith('K2')&&s.code==='211',hue=bare?white:ink
-    p.fillStyle=bare?'#74787b':'#f4f4f2';p.fillRect(0,0,768,128)
-    if(!bare){p.fillStyle=tone;p.fillRect(0,stripe,768,11)}
+    // So do the grey heads of the later screens.
+    const bare=line.code.startsWith('K2')&&s.code==='211',grey=doorFinish(line.code,s.code)?.plain===true,plain=bare||grey,hue=plain?white:ink
+    p.fillStyle=bare?'#74787b':grey?'#62676c':'#f4f4f2';p.fillRect(0,0,768,128)
+    if(!plain){p.fillStyle=tone;p.fillRect(0,stripe,768,11)}
     const y=stripe===0?69:59
     badge(p,274,y,jayang?22:20,s.code,tone)
     if(jayang){
       label(p,spaced,347,y-17,34,87)
       label(p,'(뚝섬한강공원)',347,y+18,16,98)
-      label(p,'Jayang',455,y-16,17,95,ink,500)
-      label(p,'(Ttukseom Hangang Park)',456,y+3,12,110,ink,500)
-      label(p,extra,451,y+21,11,91,ink,500)
+      label(p,'Jayang',455,y-16,17,95,hue,500)
+      label(p,'(Ttukseom Hangang Park)',456,y+3,12,110,hue,500)
+      label(p,extra,451,y+21,11,91,hue,500)
     }else if(name.length<=3){
       label(p,spaced,353,y+2,39,105,hue)
       label(p,english(s),459,y-12,19,110,hue,500)
