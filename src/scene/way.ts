@@ -1,7 +1,7 @@
 import {cutting,openBankAt} from './open-bank.ts'
 import {walledCut} from './stations/sindun.ts'
 import {neighbourRoads} from './stations/neighbour.ts'
-import {serviceWalk} from './stations/everline-yard.ts'
+import {depotOpenings,serviceWalk} from './stations/everline-yard.ts'
 import {splitSide} from './split-side.ts'
 import {gayangSiding,gayangGap} from './gayang.ts'
 import {islandPitch,seongsuCell,west,yardCell} from '../seoul/seongsu.ts'
@@ -406,9 +406,10 @@ export function rails(b:Batch,a:number,z:number,second:boolean,siding=0,axis?:(d
   }else if(t.code==='Kk'){
     // The rail changes over to the walkway side along a side platform.
     const outer=second?1:-1,from=m.d-m.half-5,to=m.d+m.half+5
-    const cuts=[a,...[from,to].filter(d=>d>a+.05&&d<z-.05),z]
+    const cuts=[a,...[from,to,...depotOpenings(c,a,z,outer).flat()].filter(d=>d>a+.05&&d<z-.05).sort((p,q)=>p-q),z]
     for(let i=1;i<cuts.length;i++){
       const [p,q]=[cuts[i-1],cuts[i]],inside=(p+q)/2>from&&(p+q)/2<to
+      if(depotOpenings(c,(p+q)/2,(p+q)/2+.1,outer).length&&(outer<0)!==second)continue
       powerRail(b,p,q,inside&&m.layout==='side'?-outer*1.15:outer*1.5,x0)
     }
   }else{
@@ -745,7 +746,7 @@ export function viaduct(b:Batch,a:number,z:number){
     if(northAxes?.some(x=>side*(x-x0(mid))>1))continue
     // Leave the edge open where a siding runs in.
     let from=a
-    for(const [p,q] of joinOpenings(c,a,z,side).sort((p,q)=>p[0]-q[0])){
+    for(const [p,q] of [...joinOpenings(c,a,z,side),...depotOpenings(c,a,z,side)].sort((p,q)=>p[0]-q[0])){
       if(p-from>.05)flank(side,x0,from,p)
       from=Math.max(from,q)
     }

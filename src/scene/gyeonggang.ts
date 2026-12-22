@@ -368,7 +368,7 @@ export function gyeonggangStation(b:Batch,st:Platform,aprons:Apron[],labels:Labe
     // Trains run past a glazed waiting room and platform lift. The facing
     // side of the lift has a pair of steel doors under the call panel.
     const d=st.d+b.course.dir*(samdong?-20:19),x=center+fence*(room===undefined?.77:1.6)
-    b.box('base',d,x,2.89,2.37,3.54,3.32,porcelain)
+    liftShaft(b,d,x,fence,room===undefined?0x8fc0ae:0xb5d3cc,b.course.line.code==='Kh'&&st.stop.code==='K419'?0xc98a83:porcelain)
     b.box('steel',d,x-fence*1.19,2.36,.096,2.37,1.56,0x929897)
     b.box('rubber',d,x-fence*1.25,2.36,.03,2.37,.024,0x26292b)
     b.box('rubber',d+1.08,x-fence*1.21,2.34,.11,.31,.149,0x333739)
@@ -405,6 +405,24 @@ export function gyeonggangStation(b:Batch,st:Platform,aprons:Apron[],labels:Labe
     }
     for(const h of [1.21,1.37,3.95])b.box('steel',q,x+fence*1.18,h,.084,.067,5.08,metal)
   }
+}
+
+/** Lift tower of frosted green glass in a steel frame. The panelled front
+ * faces the nearer platform edge (photographs 677, 19697 and 19796). */
+function liftShaft(b:Batch,d:number,x:number,fence:number,glass:number,front:number){
+  const w=2.37,l=3.32,lo=1.12,hi=4.66,face=x-fence*w/2
+  b.box('base',d,x,lo+.09,w,.18,l,0x55595b)
+  b.box('base',d,x,hi-.2,w,.4,l,porcelain)
+  b.box('base',d,face+fence*.06,(lo+hi)/2,.12,hi-lo-.1,l-.1,front)
+  for(const k of [-1,1]){
+    for(const e of [-1,1])b.box('steel',d+k*(l/2-.06),x+e*(w/2-.06),(lo+hi)/2,.12,hi-lo,.12,metal)
+    b.box('base',d+k*(l/2-.04),x,2.79,w-.24,2.98,.04,glass)
+    b.box('steel',d+k*(l/2-.02),x,2.75,w-.2,.06,.05,metal)
+  }
+  const back=x+fence*(w/2-.04)
+  b.box('base',d,back,2.79,.04,2.98,l-.24,glass)
+  b.box('steel',d,back+fence*.02,2.75,.05,.06,l-.2,metal)
+  b.box('steel',d,back+fence*.02,2.79,.05,2.98,.06,metal)
 }
 
 /** Samdong: a thick bowed arm springing from the round column to the roof. */

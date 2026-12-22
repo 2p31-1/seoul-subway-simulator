@@ -5,7 +5,7 @@ import type {Fit} from './fitout.ts'
 // pale granite are common to the line. The 2011 stations between Gangnam and
 // Jeongja have dark bars in the floor. Sizes are estimated from the doors.
 const base:Fit={
-  floor:0xb9b4ae,pads:true,wall:0xe9e9e6,panel:[1.2,.62],joint:0x85868a,skirt:.16,roof:3.24,ceiling:0xe2e3e2,
+  floor:0xb9b4ae,pads:true,pad:0xe9cdf0,wall:0xe9e9e6,panel:[1.2,.62],joint:0x85868a,skirt:.16,roof:3.24,ceiling:0xe2e3e2,
   lining:[0xecedec,true],lights:[[1.35,'spot',1.6],[2.45,'cross',2.4],[-1.3,'cross',4.8]],wells:16,
   bench:[0xc6a983,0xa9aaa8],
   // Close rows of deep columns between the tracks, seen from the cab.
@@ -17,8 +17,9 @@ const yellow=0xd9a51c
 export const shinbundang:Record<string,Fit>={
   // Sinsa and Sinnonhyeon opened in 2022, with columns only near the stairs.
   D04:{...base,columns:{...thick,pitch:19.2}},
-  // One wide island at Nonhyeon, white columns in two rows of light.
-  D05:{...base,lights:[[1.35,'spot',1.6],[2.5,'cross',2.4]],columns:{...thick,exit:yellow}},
+  // One wide island at Nonhyeon. Broad white columns stand in two rows with a
+  // line of benches between them (photographs 7472, 25023 and 41848).
+  D05:{...base,lights:[[1.35,'spot',1.6],[2.5,'cross',2.4]],columns:{...thick,r:.7,pitch:8.4,twin:2.95}},
   // Sinnonhyeon has one wall between the tracks instead.
   D06:{...base,median:{form:'wall',length:0,pitch:0,color:0x8f8b80}},
   D07:{...early,columns:thick},
