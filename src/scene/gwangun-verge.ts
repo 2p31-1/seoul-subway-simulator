@@ -43,7 +43,7 @@ export function gwangunVerge(b:Batch,a:number,z:number){
     }
     if(inside(pines,u)&&i%2===0)plant(u,5.6+rng()*1.5,6.4+rng()*2.8,3.6+rng()*1.4,rng,false)
   }
-  if(near<=hut&&far>hut)equipment(b,place,land?.ground)
+  if(near<=hut&&far>hut)equipment(b,place,(x,z)=>land?.ground?.(x,z))
   if(b.kit.has('Seoul foliage')&&near<=hut&&far>hut)for(const [u,offset,h] of [[-9,12.5,8.4],[-12.5,13.5,7.6],[-16,12.2,8.9]]){
     plant(hut+u,offset,h,h*.62,random(hut+u*7),false)
   }
@@ -51,9 +51,9 @@ export function gwangunVerge(b:Batch,a:number,z:number){
 
 // Pale green switchgear house beside the line, with cabinets and a wire
 // fence before it (01:06 of the running time above).
-function equipment(b:Batch,place:(u:number,offset:number)=>{d:number,x:number},ground?:(x:number,z:number)=>number){
+function equipment(b:Batch,place:(u:number,offset:number)=>{d:number,x:number},ground:(x:number,z:number)=>number|undefined){
   const at=place(hut,6.9),p=b.coord(at.d,at.x,0)
-  const base=Math.min(-.55,Math.max(-2.4,(ground?.(p.x,p.z)??p.y-.6)-p.y))
+  const base=Math.min(-.55,Math.max(-2.4,(ground(p.x,p.z)??p.y-.6)-p.y))
   const s=b.course.dir*b.course.layoutSign(at.d),front=at.x-s*1.45,green=0xb4c3a3,dir=b.course.dir
   b.box('cement',at.d,at.x,base-.4,3.3,1,11.4,0x9d9b93)
   b.box('paint',at.d,at.x,base+1.55,2.9,2.9,10.8,green)

@@ -1,4 +1,4 @@
-import {cutting,openBankAt} from './open-bank.ts'
+import {cutting,openBankAt,unfencedAt} from './open-bank.ts'
 import {walledCut} from './stations/sindun.ts'
 import {besideNeighbours,neighbourRoads} from './stations/neighbour.ts'
 import {depotOpenings,serviceWalk} from './stations/everline-yard.ts'
@@ -14,7 +14,7 @@ import {gyeonginSiding,gyeonginBed,getGaebong,gaebongAt,gaebongJunction} from '.
 import {yongsanFlyover} from './yongsan-flyover.ts'
 import {yongsanNorthAxes,yongsanNorthYard} from './yongsan-north-yard.ts'
 import {uiBore,uiMouth,uiMouths,uiSpacing} from './stations/ui-tunnel.ts'
-import {seoulTunnel,lineNineShield,earlyBores,boreAt,boreSpacing,borePortal,saetgangCuts,saetgangPortal,sharedArch,sillimCuts,sillimPortal,westernVaults} from './seoul-tunnel.ts'
+import {seoulTunnel,lineNineShield,earlyBores,boreAt,boreSpacing,borePortal,saetgangCuts,saetgangPortal,sharedArch,cityVaults,sillimCuts,sillimPortal,westernVaults} from './seoul-tunnel.ts'
 import {boreEnds,boreForm,ringWall,slabTrack as blockSlab} from './bores.ts'
 import {goldlineCuts,goldlinePortal,goldlinePower,goldlineSlab,goldlineSplits,goldlineTunnel} from './goldline-tunnel.ts'
 import {yeongdeungpoYard} from './yeongdeungpo.ts'
@@ -719,7 +719,7 @@ export function viaduct(b:Batch,a:number,z:number){
       const q=side*2.69
       b.sweep('cement',a,z,[[q-.22,-.42],[q-.22,-.19],[q+.22,-.19],[q+.22,-.42]],0xb5afa1,1,2,x0)
       interval(a,z,1.54,d=>b.box('base',d,x0(d)+q,-.18,.44,.025,.021,0x413e36))
-      for(const [a1,z1] of standing(c,side,a,z).flatMap(([u,v])=>besideNeighbours(c,u,v,d=>x0(d)+side*fenceOffset))){
+      if(!unfencedAt(c,mid))for(const [a1,z1] of standing(c,side,a,z).flatMap(([u,v])=>besideNeighbours(c,u,v,d=>x0(d)+side*fenceOffset))){
         interval(a1,z1,3.2,d=>b.box('steel',d,x0(d)+side*fenceOffset,-.52,.07,2.11,.07,0x767971))
         for(const y of [-.44,.03,.48]){
           const x=side*fenceOffset
@@ -883,7 +883,7 @@ function trackSpan(b:Batch,a:number,z:number){
     for(const d of [junction.start,junction.end])if(d>a&&d<z)split.push(d)
     junctionTracks(b,junction,a,z)
   }
-  for(const d of [...saetgangCuts(c),...westernVaults(c).flat()]){
+  for(const d of [...saetgangCuts(c),...cityVaults(c).flat(),...westernVaults(c).flat()]){
     if(d>a&&d<z)split.push(d)
     if(d>=a&&d<z)saetgangPortal(b,d)
   }

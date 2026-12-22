@@ -18,8 +18,8 @@ type Layer=Span&{plain?:boolean,/** Another tile than the wall behind. */wall?:W
   {kind:'run',width:number,colors:string[],cove?:number}|
   /** Tile pictures, top course first. A dot leaves the wall as it is. */
   {kind:'tiles',from:number,rows:string[],colors:Record<string,string>,every?:number}|
-  /** Diagonal stripes, at 45 degrees unless `lean` gives another run per rise. */
-  {kind:'slant',width:number,every:number,color:string,lean?:number}|
+  /** Diagonal stripes, at 45 degrees unless `lean` gives another run per rise. `at` repeats them within each period. */
+  {kind:'slant',width:number,every:number,at?:number[],lean?:number,color:string}|
   /** Glazed panels of long tiles. Every column repeats its own colours upwards. */
   {kind:'glazed',from:number,to:number,every:number,at:number,cell:[width:number,height:number],columns:string[][]}|
   /** Half discs standing on the skirting inside a stone rim. */
@@ -118,15 +118,15 @@ export function paintWall(b:Batch,pattern:WallPattern,w:WallFace){
           [[face+sign*.002,low+k*height,shade(low+k*height)],[face+sign*.002,Math.min(high,low+(k+1)*height),shade(low+(k+1)*height)]],colors[0],1,3.2,undefined,light)
       })
     }else if(layer.kind==='slant'){
-      const color=new T.Color(layer.color),h=high-low,lean=(layer.lean??1)*dir
-      for(let i=-Math.ceil(half/layer.every);i<=half/layer.every;i++){
-        const d=centre+i*layer.every*dir
-        if(Math.min(d,d+h*lean)<a||Math.max(d,d+h*lean)+layer.width>z)continue
+      const color=new T.Color(layer.color),h=high-low,rise=dir*(layer.lean??1)
+      for(let i=-Math.ceil(half/layer.every);i<=half/layer.every;i++)for(const o of layer.at??[0]){
+        const d=centre+(i*layer.every+o)*dir
+        if(Math.min(d,d+h*rise)<a||Math.max(d,d+h*rise)+layer.width>z)continue
         // Three lifts follow the vertical falloff of the lamps.
         for(let j=0;j<3;j++){
           const u=h*j/3,v=h*(j+1)/3
-          b.quad(mat,b.coord(d+u*lean,face,low+u),b.coord(d+u*lean+layer.width,face,low+u),b.coord(d+v*lean+layer.width,face,low+v),b.coord(d+v*lean,face,low+v),
-            color.clone().multiplyScalar(shade(low+(u+v)/2)*light(d+(u+v)/2*lean)),tile)
+          b.quad(mat,b.coord(d+u*rise,face,low+u),b.coord(d+u*rise+layer.width,face,low+u),b.coord(d+v*rise+layer.width,face,low+v),b.coord(d+v*rise,face,low+v),
+            color.clone().multiplyScalar(shade(low+(u+v)/2)*light(d+(u+v)/2*rise)),tile)
         }
       }
     }else{
