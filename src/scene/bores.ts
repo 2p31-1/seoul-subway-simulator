@@ -22,6 +22,8 @@ const rows:readonly Row[]=[
   ['Kg','양재시민의숲','청계산입구',.01,.95,'arch'],
   ['Kg','청계산입구','판교',.003,.89,'arch'],
   ['Kg','청계산입구','판교',.955,.978,'arch'],
+  // Frames 58485 and 58486: an open vault over the crossover, then piers.
+  ['Kg','판교','정자',0,.065,'arch'],
   ['Kg','판교','정자',.3,.91,'arch'],
   ['Kg','정자','미금',.035,.23,'arch'],
   ['Kg','정자','미금',.23,.28,'divided'],
@@ -31,7 +33,9 @@ const rows:readonly Row[]=[
   ['Kg','수지구청','성복',0,.94,'arch'],
   ['Kg','성복','상현',0,.95,'arch'],
   ['Kg','상현','광교중앙',.003,.63,'arch'],
-  ['Kg','광교중앙','광교',.26,.49,'arch'],
+  // Frames 58664 to 58673: close wall piers, then an open crossover hall.
+  ['Kg','광교중앙','광교',0,.13,'divided'],
+  ['Kg','광교중앙','광교',.19,.49,'arch'],
   // cDKVLZ-aFDw, seen through a side window facing the opposite road. No pier
   // ever crosses the view; close walls and passing trains set the limits.
   ['Ko','운정중앙','킨텍스',.004,.93,'arch'],
@@ -83,12 +87,19 @@ export function boreEnds(c:Course){
 export function slabTrack(c:Course){
   return c.line.code==='Kg'||c.line.code.startsWith('Ko')
 }
+/** Sinsa to Gangnam opened in 2022: paler walls, and lamps at half the spacing
+ * (cab frames 58319 to 58345 against 58493 to 58505). */
+export function northernKg(c:Course,d:number){
+  if(c.line.code!=='Kg')return false
+  const p=c.stations.find(s=>s.stop.name==='신사'),q=c.stations.find(s=>s.stop.name==='강남')
+  return !!p&&!!q&&(d-q.d)*(p.d-q.d)>0
+}
 /** Low wall lamps, with cable shelves above them where the footage has any. */
 export type Fittings={lamp:number,pitch:number,shelves:boolean}
 export function lowFittings(c:Course,d:number):Fittings|undefined{
   // Shinbundang heights are scaled from the rail gauge. The GTX pitches come
   // from how often a lamp falls inside the side window.
-  if(c.line.code==='Kg')return {lamp:1.65,pitch:8,shelves:true}
+  if(c.line.code==='Kg')return {lamp:1.65,pitch:northernKg(c,d)?4:8,shelves:true}
   if(c.line.code==='Ko')return {lamp:1.65,pitch:20,shelves:true}
   if(c.line.code==='KoS')return {lamp:1.9,pitch:boreForm(c,d)==='arch'?48:16,shelves:false}
   return undefined

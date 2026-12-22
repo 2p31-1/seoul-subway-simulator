@@ -3,7 +3,7 @@ import {smoothstep} from '../lines.ts'
 import type {Course} from '../course.ts'
 import {PI,type Batch,type ProfilePoint} from './geometry.ts'
 import {gapAt,proportions,sidingAt} from './way.ts'
-import {boreForm,lowFittings,wallFittings} from './bores.ts'
+import {boreForm,lowFittings,northernKg,wallFittings} from './bores.ts'
 
 // The same physical pair is numbered in opposite orders on the return run.
 function lineNinePair(c:Course,d:number){
@@ -175,7 +175,7 @@ export function seoulTunnel(b:Batch,a:number,z:number,tube:boolean){
     return (.53+.63*pool*pool)*(.65+.35*Math.min(1,Math.max(0,y)/1.5))
   }
   const profile=tunnelProfile(shape,wall,roof,cy)
-  b.sweep(shape==='shield'?'liner':'cement',a,z,profile,nine?0xc1beb4:0xaaa7a0,4.8,low?2:1.5,centre,illumination,false,width)
+  b.sweep(shape==='shield'?'liner':'cement',a,z,profile,nine?0xc1beb4:northernKg(c,(a+z)/2)?0xcac7c6:0xaaa7a0,4.8,low?2:1.5,centre,illumination,false,width)
   b.sweep('bed',a,z,[[-wall,-.38],[wall,-.38]],0x454648,3,1.5,centre,undefined,false,width)
   const bore=nine&&boreAt(c,(a+z)/2)
   if(bore){
