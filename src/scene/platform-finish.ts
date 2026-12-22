@@ -8,7 +8,7 @@ import rows from '../seoul/platform-finish.json' with {type:'json'}
 // Masonry shared by the underground platforms. Joints are printed at a
 // physical pitch, so a survey colour is the colour of the stone itself.
 // Sizes are read off platform photographs against the 2.1 m door leaves.
-export type Wall='square'|'mosaic'|'brick'|'course'|'upright'|'panel'|'ribbed'|'marble'|'granite'|'speckle'|'board'
+export type Wall='square'|'mosaic'|'brick'|'course'|'upright'|'wide'|'panel'|'ribbed'|'marble'|'granite'|'speckle'|'board'
 export type Clad='tile'|'small'|'brick'|'panel'|'steel'|'marble'|'stone'|'reed'
 /** Tile floors of Line 2, drawn by stations/line2-finish.ts. */
 export type Floor='terrazzo'|'octagon'|'steps'|'quarry'|'pavers'
@@ -127,7 +127,7 @@ const tone=['#eeeeec','#e6e6e4','#ebebe9','#e3e3e1']
 /** Materials drawn by finishMaterials(). */
 /** Multiplies the yellow tactile sheets. Matched to platform photographs by eye. */
 export const tactileTint=0xf0cc9c
-export const finishKeys:readonly string[]=['paving','paving-gloss','paving-open','wall-square','wall-mosaic','wall-brick','wall-course','wall-upright','wall-clay','post-clay','wall-herringbone','wall-panel','wall-ribbed','wall-marble','wall-granite','wall-speckle','wall-board','ceiling-panel','ceiling-board','post-tile','post-tile-flat','post-small','post-brick','post-marble','post-stone','post-reed','locker','ui-exit','ui-way','door-studs','roof-deck','canopy-lamp','wave-tile']
+export const finishKeys:readonly string[]=['paving','paving-gloss','paving-open','wall-square','wall-mosaic','wall-brick','wall-course','wall-upright','wall-wide','wall-clay','post-clay','wall-herringbone','wall-panel','wall-ribbed','wall-marble','wall-granite','wall-speckle','wall-board','ceiling-panel','ceiling-board','post-tile','post-tile-flat','post-small','post-brick','post-marble','post-stone','post-reed','locker','ui-exit','ui-way','door-studs','roof-deck','canopy-lamp','wave-tile']
 // Line 1 surface platforms whose stone keeps its polish under a wide roof:
 // Deokgye (#24516), Yangju (#30097), Nogyang (#20624), Ganeung (#20501),
 // Uijeongbu (#19352), Seokgye (#268), Yongsan (#19178), Yeokgok (#503),
@@ -218,6 +218,7 @@ export function finishMaterials(kit:Surfaces){
   // Daecheong lays the same tile without a bond, Hangnyeoul on end.
   tiles('wall-course',4,2,3.6,'#3f3e3b')
   tiles('wall-upright',2,4,3.6,'#3f3e3b')
+  tiles('wall-wide',3,2,2.2,'#55534e')
   tiles('wall-panel',2,1,1.6,'#6c6b69')
   // Red bricks of Taepyeong laid in a diagonal herringbone, 0.1 × 0.2 m. A
   // square of 4√2 units holds the pattern without a visible seam.
@@ -431,7 +432,7 @@ export function tileShaft(radius:number,height:number,round:boolean){
   return shape
 }
 /** Physical length of one texture repeat, in metres. */
-export const finishPitch={paving:1.6,'wall-square':.8,'wall-mosaic':.4,'wall-brick':.4,'wall-course':.4,'wall-upright':.4,'wall-clay':1.2,'wall-herringbone':.58,'wall-panel':1.2,'wall-ribbed':.48,'wall-marble':2.4,'wall-granite':1.6,'wall-speckle':1.2,'wall-board':.9,'ceiling-panel':1.2,'ceiling-board':1.2} as const
+export const finishPitch={paving:1.6,'wall-square':.8,'wall-mosaic':.4,'wall-brick':.4,'wall-course':.4,'wall-upright':.4,'wall-wide':.6,'wall-clay':1.2,'wall-herringbone':.58,'wall-panel':1.2,'wall-ribbed':.48,'wall-marble':2.4,'wall-granite':1.6,'wall-speckle':1.2,'wall-board':.9,'ceiling-panel':1.2,'ceiling-board':1.2} as const
 
 /** Moulded plastic seats fixed to a ledge along the wall. Photographs of
  * Muakjae, Apgujeong, Sinsa, Yangjae and Ichon with the screen doors in place.

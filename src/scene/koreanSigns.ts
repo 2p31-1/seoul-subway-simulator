@@ -521,6 +521,25 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
       if(stop===next)horizontal(p,384+o*166,50,o,30,tone)
     }
   }
+  // Dobongsan, photographs 832, 41190 and 41455: a long white board in a
+  // dark frame. Drawn at twice the height for a face eight times as wide.
+  function dobongsanExit(p:Ctx){
+    p.save();p.scale(1,2)
+    p.fillStyle='#23262b';p.fillRect(0,0,1024,128)
+    p.fillStyle='#f4f3ee';p.fillRect(6,8,1012,112)
+    up(p,52,64,34,ink)
+    for(const [n,ko,en,x,y] of [['1','도봉산입구','Dobongsan Mt.',112,38],['2','서울창포원','Iris Garden',112,90],['3','환승센터','Transfer Center',300,64]] as const){
+      p.fillStyle=yellow;p.fillRect(x-14,y-14,28,28);label(p,n,x,y+1,22,24,ink)
+      label(p,ko,x+88,y-6,24,136,ink);label(p,en,x+88,y+14,12,136,ink,500)
+    }
+    p.fillStyle=yellow;p.fillRect(470,8,196,112)
+    label(p,'나가는 곳',568,49,42,176,ink,600);label(p,'Exit   出口',568,92,22,160,ink,500)
+    label(p,'갈아타는 곳',768,49,38,172,ink);label(p,'Transfer  换乘  乗換',768,90,18,172,ink,500)
+    badge(p,908,64,34,'1','#1f4f9e')
+    p.strokeStyle=ink;p.lineWidth=9;p.beginPath();p.arc(976,54,17,Math.PI,0);p.lineTo(993,84);p.stroke()
+    p.fillStyle=ink;p.fill(new Path2D('M944 54H974L959 80Z'))
+    p.restore()
+  }
   function exit(p:Ctx,far=false){
     if(everline)return everlineExit(p)
     if(gold){
@@ -564,6 +583,7 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
       return
     }
     if(jayang)return jayangExit(p,far)
+    if(line.code==='K7'&&s.code==='710')return dobongsanExit(p)
     // Namwirye, 6318: an orange field on a dark board. The extensions
     // of Lines 7 and 8 use the same kind.
     if(line.code==='K7'&&Number(s.code)>=751||line.code==='K8'&&(Number(s.code)<=809||s.code==='821')){
