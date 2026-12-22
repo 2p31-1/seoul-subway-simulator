@@ -1,5 +1,5 @@
 import type {Course,Platform} from '../../course.ts'
-import {HALF,PI,tint,type Batch,type ProfilePoint} from '../geometry.ts'
+import {HALF,PI,tint,wrapAngle,type Batch,type ProfilePoint} from '../geometry.ts'
 import type {Apron} from '../openStation.ts'
 import {carCentres} from '../spare-cars.ts'
 import type {signs} from '../signs.ts'
@@ -54,6 +54,8 @@ export type Fit={
   /** Narrow upright stripes on the wall instead: width, pitch, colour and the
    * colours of the two blocks that cap each of them. */
   stripe?:[width:number,pitch:number,color:number,caps:[number,number]]
+  /** Colour of the panels round the stairs where it differs from the walls. */
+  core?:number
   /** Height of the middle of the name boards above the floor, 1.62 m if unset. */
   level?:number
   /** Square of dark stone in the floor under each island column. */
@@ -505,6 +507,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
   // Two escalators beside the wall and a stair next to them, all rising
   // through an opening in the ceiling. Rise and pitch are estimated.
   function descent(at:(u:number)=>number,width:number,start:number,e:number,shaft:number){
+    const core=fit.core??fit.wall
     const along=(t:number)=>start+e*t,lane=(u:number)=>at(width-u)
     const top=Math.min(y-.1,roof+1.5)
     for(const u of [.02,2.72]){
@@ -543,14 +546,14 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     const foot=steps*run,peak=steps*rise
     for(const u of [-.01,2.75]){
       const p=(t:number,h:number)=>b.coord(along(t),lane(u),f+h)
-      b.quad('paint',p(0,0),p(foot,0),p(foot,peak+.12),p(0,.12),tint(fit.wall,1.5))
+      b.quad('paint',p(0,0),p(foot,0),p(foot,peak+.12),p(0,.12),tint(core,1.5))
       b.quad('steel',p(0,.12),p(foot,peak+.12),p(foot,peak+.2),p(0,.2),0xb4b8ba)
-      if(shaft-foot>.05)b.quad('paint',p(foot,0),p(shaft,0),p(shaft,top-f),p(foot,top-f),tint(fit.wall,1.5))
+      if(shaft-foot>.05)b.quad('paint',p(foot,0),p(shaft,0),p(shaft,top-f),p(foot,top-f),tint(core,1.5))
       b.quad('base',p(0,0),p(shaft,0),p(shaft,fit.skirt),p(0,fit.skirt),0x2b2d30)
       for(let t=1.2;t<foot;t+=1.2)b.box('paint',along(t),lane(u),f+rise*t/run/2,.008,rise*t/run,.012,fit.joint??0x55575a)
     }
     // Panelled back of the shaft with the doors of a store room and a grille.
-    b.box('paint',along(shaft),lane(1.37),(f+top)/2,2.7,top-f,.06,tint(fit.wall,1.62))
+    b.box('paint',along(shaft),lane(1.37),(f+top)/2,2.7,top-f,.06,tint(core,1.62))
     const back=along(shaft)+e*.034,seam=fit.joint??0x55575a
     for(const u of [.5,2.24])b.box('paint',back,lane(u),(f+top)/2,.012,top-f,.008,seam)
     for(let h=fit.panel[1];h<top-f;h+=fit.panel[1])b.box('paint',back,lane(1.37),f+h,2.7,.012,.008,seam)
@@ -653,11 +656,16 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     if(i%2||bare)return
     for(const o of face?[-face]:[-1,1]){
       const q=x+o*(r+(style==='steel'?.06:.03))
-      const plate=labels.column,w=plate?.width??.66,h=plate?.height??.88
-      // A flat plate stands proud of a round shaft by the depth of its chord.
-      const deep=plate&&!fit.columns!.square?r-Math.sqrt(Math.max(0,r*r-w*w/4)):0
-      b.box('paint',d,q-o*deep/2,f+1.6,.05+deep,h+.02,w+.02,0x343b43)
-      b.face(o*dir>0===dir>0?labels.farPole:labels.pole,d,q+o*.028,f+1.6,w,h,o*HALF)
+      const plate=labels.column,face=o*dir>0===dir>0?labels.farPole:labels.pole
+      if(plate&&!fit.columns!.square){
+        // The plate follows the curve of the shaft.
+        const h=Math.min(1.7,(r+.02)*wrapAngle*plate.height/plate.width)
+        b.wrap('steel',d,x,f+1.62,r+.014,h+.04,o*HALF,0x6d7275)
+        b.wrap(face,d,x,f+1.62,r+.02,h,o*HALF)
+        continue
+      }
+      b.box('paint',d,q,f+1.6,.05,.9,.68,0x343b43)
+      b.face(face,d,q+o*.028,f+1.6,.66,.88,o*HALF)
     }
   }
 

@@ -10,6 +10,8 @@ const base:Fit={
   lining:[0xe0e3e4,true],row:true,lights:[[2.5,'cross',2.4],[-1.3,'cross',4.8]],wells:16,bench:[0x9a5a34,0x55585b],pairs:'plain',shops:true
 }
 const amber=0xe3a22b,slate=0x605f62
+// Pale green round the stairs from Sanggal to Maetan-Gwonseon.
+const mint=0xa9c79f
 // White enamelled columns about 1.2 m across from Singal to Suwon.
 const white={r:.6,pitch:8.4,color:0xe8e8e4,u:3.15,base:0x26272a,style:'rings' as const,bare:true}
 const cornice:[number,number,number]=[2.98,.4,0xe2b422]
@@ -75,17 +77,17 @@ export const bundang:Record<string,Fit>={
   K236:{...base,wall:0xd6d7cd,dado:[.95,0x8b897b],panel:[1.4,.72],floor:0xb7b7ae,inlay:['long',0x6a6c6c],lights:[[2.5,'panel',2.8],[-1.2,'panel',5.6]]},
   // Giheung: olive panels at the foot of the walls, two islands.
   K237:{...base,wall:0xd6dacf,dado:[1.08,0x8d8c45],floor:0xb5b4ab,lights:[[2.2,'cross',2.4]],columns:{...white,pitch:9.6}},
-  K238:{...base,median:shaft,wall:0xe3e3de,dado:[1.28,0x8a8c8e],floor:0xb5aeab,columns:white},
-  K239:{...base,median:shaft,wall:0xdee2d9,dado:[1.18,0x555d5a],floor:0xc3bcb2,columns:white},
+  K238:{...base,median:shaft,wall:0xe3e3de,core:mint,dado:[1.28,0x8a8c8e],floor:0xb5aeab,columns:white},
+  K239:{...base,median:shaft,wall:0xdee2d9,core:mint,dado:[1.18,0x555d5a],floor:0xc3bcb2,columns:white},
   K240:{...base,median:shaft,wall:0xdfe0d9,dado:[1.28,slate],floor:0xafb2ae,columns:white},
   K241:{...suwon,floor:0xb7b5b2,lights:[[2.2,'cross',2.4]],columns:{...white,bare:false,pitch:9.6}},
-  K242:{...suwon,median:shaft,floor:0xbcb8b2},
+  K242:{...suwon,median:shaft,floor:0xbcb8b2,core:mint,columns:{...white,exit:0x9ac08d}},
   K243:{...suwon,median:shaft,floor:0xc3beb6},
-  K244:{...suwon,median:shaft,floor:0xb4b3af},
-  // Suwon: pale rose panels above grey ones and a warmer floor.
-  K245:{...suwon,median:shaft,wall:0xe1dcd7,floor:0xc6baad,dado:[1.05,0x6a6462],columns:{...white,pitch:9.6}},
-  K246:{...suwon,floor:0xc5beb4,lights:[[2.2,'panel',2.6]],columns:{...white,pitch:9.6,color:0x737a88}},
-  K247:{...suwon,floor:0xc8c1b9,columns:undefined},
+  // Maegyo and Suwon have orange and rose panels round the stairs.
+  K244:{...suwon,median:shaft,floor:0xb4b3af,core:0xcf8a50},
+  K245:{...suwon,median:shaft,wall:0xe1dcd7,core:0xd8bdb9,floor:0xc0bab2,dado:[1.28,0x6a6668],columns:{...white,pitch:9.6}},
+  K246:{...suwon,upright:true,floor:0xc5beb4,lights:[[2.2,'panel',2.6]],columns:{...white,pitch:9.6,color:0x737a88}},
+  K247:{...suwon,upright:true,floor:0xc8c1b9,columns:undefined},
   // The Incheon end of 2016: pale panels over a granite foot, slate slabs at the
   // doors and slate courses across the floor.
   K269:{...suin,columns:{...white,base:0x8a8b8c}},

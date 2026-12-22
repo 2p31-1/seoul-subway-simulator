@@ -280,30 +280,38 @@ function railCapsule(stop:Stop,blue:boolean,wings=true):Panel{
   }}
 }
 
-/** Plates bent round the island columns of the Bundang section: number and
- * name above, the two neighbours below with the arrow on the next one. Dogok
- * and Mangpo have amber plates, Bokjeong and Ori white ones in an amber frame. */
+/** Upright plates of the Suin–Bundang line: number and name above, the
+ * neighbours below. They hang on the island columns of Dogok, Bokjeong, Ori
+ * and Mangpo and on the walls from Gosaek and at the Incheon end. */
+const uprights:Record<string,[ground:string,frame:string,badge:string,rule:string]>={
+  amber:['#f2b41d','#eeb01c',white,ink],navy:['#f2b41d','#1d2657',white,'#1d2657'],
+  white:[white,'#e6a91f','#dc9a22',ink],arrow:[white,'#e6a91f','#e0a025','#e6a91f'],
+  olive:['#cdb832','#cdb832','',ink]
+}
+const uprightKind:Record<string,string>={K217:'navy',K241:'amber',K222:'white',K232:'white',K246:'arrow',K247:'arrow',K269:'olive',K270:'olive',K271:'olive',K272:'olive'}
 export function islandPlate(stop:Stop):Panel|undefined{
-  const amber=['K217','K241'].includes(stop.code)
-  if(!amber&&!['K222','K232'].includes(stop.code))return
-  const frame=stop.code==='K217'?'#1d2657':amber?'#eeb01c':'#e6a91f',ground=amber?'#f2b41d':white
+  const kind=uprightKind[stop.code]
+  if(!kind)return
+  const [ground,frame,disc,rule]=uprights[kind]!,single=kind==='arrow'
   return {width:.86,height:1.16,px:480,py:648,paint(p,side,prev,next){
     p.fillStyle=frame;p.fillRect(0,0,480,648);p.fillStyle=ground;p.fillRect(14,14,452,620)
-    const badge=(code:string,x:number,y:number,r:number)=>{
-      p.fillStyle=amber?white:'#dc9a22';p.beginPath();p.arc(x,y,r,0,Math.PI*2);p.fill()
-      text(p,code,x,y+1,r*.72,r*1.8,ink,600)
+    const badge=(code:string,x:number,y:number,r:number,c=ink)=>{
+      p.beginPath();p.arc(x,y,r,0,Math.PI*2)
+      if(disc){p.fillStyle=disc;p.fill()}else{p.strokeStyle=c;p.lineWidth=r*.07;p.stroke()}
+      text(p,code,x,y+1,r*.72,r*1.7,c,600)
     }
     badge(stop.code,240,88,58)
     text(p,stop.name.length===2?stop.name.split('').join('  '):stop.name,240,206,100,380,ink,700)
     text(p,stop.en,240,290,52,380,ink,600);text(p,hanja(stop.name),240,348,38,240,ink,500)
-    p.fillStyle=stop.code==='K241'?ink:frame;p.fillRect(14,384,452,4);p.fillRect(238,384,4,250)
+    p.fillStyle=rule;p.fillRect(14,384,452,single?10:4)
+    if(!single)p.fillRect(238,384,4,250)
     for(const [station,o] of [[prev,-side],[next,side]] as const){
       if(!station)continue
-      const x=240+o*113,c=station===next?ink:'#a58c5c'
-      badge(station.code,x,436,34)
-      text(p,station.name.length===2?station.name.split('').join(' '):station.name,x,510,56,200,c,700)
-      text(p,station.en,x,564,27,196,c,500);text(p,hanja(station.name),x,602,25,150,c,500)
-      if(station===next)arrow(p,x+o*72,436,o,46,ink)
+      const x=240+o*(single?142:113),c=station===next?ink:disc?'#a58c5c':'#6d6630',w=single?150:200
+      badge(station.code,x,436,34,c)
+      text(p,station.name.length===2?station.name.split('').join(' '):station.name,x,510,56,w,c,700)
+      text(p,station.en,x,564,27,w,c,500);text(p,hanja(station.name),x,602,25,w*.75,c,500)
+      if(station===next)single?arrow(p,240,490,side,84,ink):arrow(p,x+o*72,436,o,46,ink)
     }
   }}
 }
