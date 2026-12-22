@@ -12,6 +12,7 @@ import {elevated,finish,lineTwoLook,repeats,stairAxis} from './stations/line2-fi
 import {agedYellow,edgeCeiling,formBetween,formCeiling,formDado,formFloor,formOuter,formPiers,formSpine,escalator,formStep,liftWidth,wallRuns,platformForm,type Form} from './stations/platform-form.ts'
 import {daebangAprons} from './daebang-platforms.ts'
 import {splitAprons,splitSide} from './split-side.ts'
+import {fourAprons} from './wide-yards.ts'
 import {loopRail,passingRail} from './stations/gyeongin.ts'
 import {passingRails} from './stations/platform-backs.ts'
 import {jongnoPosts} from './stations/jongno-posts.ts'
@@ -188,7 +189,7 @@ export class Station {
     if(st.stop.name==='금정'&&st.layout==='twin')this.customAprons=geumjeongAprons(c,st,this.gap)
     if(st.stop.name==='노량진'&&c.track.han)this.customAprons=noryangjinAprons(c,st)
     if(st.stop.name==='용산'&&c.track.han&&c.track.han.road!=='main')this.customAprons=yongsanAprons(c,st)
-    this.customAprons??=daebangAprons(c,st)??splitAprons(c,st)
+    this.customAprons??=daebangAprons(c,st)??splitAprons(c,st)??fourAprons(c,st)
     if(st.stop.code==='140'&&c.line.code.startsWith('K1')){
       this.a=st.d-105;this.z=st.d+105
       this.customAprons=sindorimAprons(c,st)
@@ -202,7 +203,8 @@ export class Station {
     // train. Reversing the course exchanges both the near and far faces.
     // On paired islands the two faces of the first island serve one
     // direction. The Eungam loop runs in the same direction on both trips.
-    const split=(!this.customAprons||!!this.loop||sangbong)&&(!st.siding||st.siding==='through'||this.mixed)&&
+    const four=fourAprons(c,st)
+    const split=(!this.customAprons||!!four||!!this.loop||sangbong)&&(!st.siding||st.siding==='through'||this.mixed)&&
       (st.layout==='side'&&st.side<0||st.layout==='island'&&st.side>0)
     const paired=(st.siding==='outer'||st.siding==='middle')&&st.side>0&&(!this.customAprons||this.gyeongin)
     const loop=c.line.code==='K6'&&st.i>0&&st.i<6
@@ -219,7 +221,7 @@ export class Station {
     const extra=Math.min(0,sidingAt(c,st.d))
     this.wall=extra+(st.side===1||st.siding==='inner'||this.isle?-2.48:-this.edge-(this.form?.width??clamp(st.width||5.3,4.1,7.7)))
     this.farWall=this.stacked?(st.side>0?this.gap-this.edge:2.45):this.mixed?gapAt(c,st.d)+this.edge+5.8:gapAt(c,st.d)-this.wall
-    if(splitSide(c.line.code,st.stop.code)){
+    if(four||splitSide(c.line.code,st.stop.code)){
       this.wall=Math.min(-2.48,this.customAprons![0].left)
       this.farWall=Math.max(this.gap+2.48,this.customAprons![1].right)
     }

@@ -114,7 +114,13 @@ const tone=['#eeeeec','#e6e6e4','#ebebe9','#e3e3e1']
 /** Materials drawn by finishMaterials(). */
 /** Multiplies the yellow tactile sheets. Matched to platform photographs by eye. */
 export const tactileTint=0xf0cc9c
-export const finishKeys:readonly string[]=['paving','paving-gloss','paving-open','wall-square','wall-mosaic','wall-brick','wall-course','wall-upright','wall-clay','post-clay','wall-herringbone','wall-panel','wall-ribbed','wall-marble','wall-granite','wall-speckle','wall-board','ceiling-panel','ceiling-board','post-tile','post-tile-flat','post-small','post-brick','post-marble','post-stone','post-reed','locker','ui-exit','ui-way','door-studs','roof-deck','canopy-lamp']
+export const finishKeys:readonly string[]=['paving','paving-gloss','paving-open','wall-square','wall-mosaic','wall-brick','wall-course','wall-upright','wall-clay','post-clay','wall-herringbone','wall-panel','wall-ribbed','wall-marble','wall-granite','wall-speckle','wall-board','ceiling-panel','ceiling-board','post-tile','post-tile-flat','post-small','post-brick','post-marble','post-stone','post-reed','locker','ui-exit','ui-way','door-studs','roof-deck','canopy-lamp','wave-tile']
+// Line 1 surface platforms whose stone keeps its polish under a wide roof:
+// Deokgye (#24516), Yangju (#30097), Nogyang (#20624), Ganeung (#20501),
+// Uijeongbu (#19352), Seokgye (#268), Yongsan (#19178), Yeokgok (#503),
+// Bucheon (#27779), Jemulpo (#2041) and Byeongjeom (#800).
+const polished=new Set(['106','107','108','109','110','120','135','146','148','158','P157'])
+export const openPaving=(line:string,code:string)=>line.startsWith('K1')&&polished.has(code)?'paving':'paving-open'
 /** Surfaces calls this on the first request. Tokyo never draws them. */
 export function finishMaterials(kit:Surfaces){
   // Trapezoidal ribs of a steel roof deck, 0.2 m apart. V runs along the track.
@@ -147,6 +153,27 @@ export function finishMaterials(kit:Surfaces){
       c.fillRect(rng()*w,rng()*h,1.5+rng()*1.5,1.5+rng()*1.5)
     }
   }))
+  // Four embossed cement tiles of 0.4 m. Raised lines nest around the middle
+  // of one edge, and the tiles are laid turned (#543, Gasan Digital Complex).
+  const wave=kit.keep(canvasMap(256,256,(c,w,h)=>{
+    c.fillStyle='#77796f';c.fillRect(0,0,w,h)
+    for(let i=0;i<4;i++){
+      c.save();c.translate(64+i%2*128,64+(i>>1)*128);c.rotate([0,1,3,2][i]*Math.PI/2)
+      c.fillStyle=tone[i];c.fillRect(-62,-62,124,124)
+      c.lineWidth=5
+      for(let r=20;r<62;r+=13)for(const [o,color] of [[1.6,'#8f928c'],[-1,'#fbfbf9']] as const){
+        c.strokeStyle=color;c.beginPath()
+        for(let k=0;k<=4;k++){
+          const t=Math.PI*(k+.5)/5-Math.PI/10*(k<1?1:k>3?-1:0),x=-Math.cos(t)*r,y=-62+Math.sin(t)*r*1.25
+          if(k)c.lineTo(x,y+o);else c.moveTo(x,y+o)
+        }
+        c.stroke()
+      }
+      c.restore()
+    }
+  }))
+  wave.wrapS=wave.wrapT=T.RepeatWrapping
+  kit.set('wave-tile',new T.MeshStandardMaterial({map:wave,roughness:.78}))
   // U runs up the wall and V along the track.
   const tiles=(name:string,rows:number,columns:number,joint:number,color:string,bond=false,roughness=.31,bed=joint)=>{
     const map=kit.keep(canvasMap(256,256,(c,w,h)=>{
@@ -518,6 +545,6 @@ export function doorwayMarks(b:Batch,positions:number[],edge:number,s:number,f:n
 export function floorFinish(route:string,id:string,outdoor:boolean){
   // Every EverLine hall is roofed. Its dark granite is polished.
   if(route==='Kk')return 'paving-gloss'
-  if(outdoor)return 'paving-open'
-  return !outdoor&&(/^K[dgh]$/.test(route)||route.startsWith('Ko')&&id!=='X110')?'paving-gloss':'paving'
+  if(outdoor)return openPaving(route,id)
+  return (/^K[dgh]$/.test(route)||route.startsWith('Ko')&&id!=='X110')?'paving-gloss':'paving'
 }
