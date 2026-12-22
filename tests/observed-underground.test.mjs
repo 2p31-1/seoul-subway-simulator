@@ -32,10 +32,10 @@ for(const dir of [1,-1]){
       const {model,solids,sweeps}=platform(route,id,dir)
       const {survey,aprons,y,floor}=model
       assert.equal(survey.lights,light)
-      if(survey.floor!=null)assert.ok(sweeps.some(s=>s.key==='granite'&&s.color===survey.floor))
+      if(survey.floor!=null)assert.ok(sweeps.some(s=>s.key==='paving'&&s.color===survey.floor))
       if(survey.tile!=null)assert.ok(sweeps.some(s=>s.color===survey.tile))
       if(survey.postColor!=null){
-        const posts=solids.filter(p=>p.key==='base'&&p.h===y-floor&&p.color===survey.postColor)
+        const posts=solids.filter(p=>/^(base|steel|post-tile)/.test(p.key)&&p.h===y-floor&&p.color===survey.postColor)
         assert.ok(posts.length>0)
         assert.ok(posts.every(p=>p.shape===(survey.round?'round':'square')))
       }
