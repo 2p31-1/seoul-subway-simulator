@@ -338,7 +338,8 @@ export function gyeonggangStation(b:Batch,st:Platform,aprons:Apron[],labels:Labe
       const x=center+k*((right-left)*.5-.86)
       b.sweep('cement',a,z,[[x-.32,-1.34],[x-.24,-1.97],[x+.24,-1.97],[x+.32,-1.34]],0xa6a49a,1.7)
     }
-    const side=fence||Math.sign(center-mid)||1
+    // Between a main track and its loop, fence does not tell the platforms apart.
+    const side=(st.siding==='inner'?0:fence)||Math.sign(center-mid)||1
     for(const s of [-1,1]){
       const t=platformAccess(b.course,st)+s*13.1
       const signX=center-side*(fence?.33:2.1)
