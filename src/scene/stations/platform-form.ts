@@ -8,14 +8,14 @@ import rows from '../../seoul/platform-form.json' with {type:'json'}
 // flat room. Heights are above the platform, estimated from photographs
 // against 2.1 m screen-door leaves. Sources in docs/seoul-platform-form.md.
 export type Ceiling='flat'|'gable'|'raised'|'vault'|'scoop'|'cove'|'cavern'
-type Row={route:string,ids:string[],ceiling?:Ceiling,panel?:string,inner?:string,floor?:'checker',dado?:string,dadoHeight?:number,lamps?:'cone',height?:number,stripe?:string,upper?:string,skirt?:string,pier?:string,pierLow?:string,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:string,band?:string}
-export type Form=Readonly<{ceiling?:Ceiling,panel?:number,inner?:number,floor?:'checker',dado?:number,dadoHeight:number,lamps?:'cone',height:number,stripe?:number,upper?:number,skirt?:number,pier?:number,pierLow?:number,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:number,band?:number}>
+type Row={route:string,ids:string[],ceiling?:Ceiling,panel?:string,inner?:string,floor?:'checker'|'marble'|'grid',dado?:string,dadoHeight?:number,dadoStone?:'marble',lamps?:'cone',height?:number,stripe?:string,upper?:string,skirt?:string,pier?:string,pierLow?:string,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:string,band?:string}
+export type Form=Readonly<{ceiling?:Ceiling,panel?:number,inner?:number,floor?:'checker'|'marble'|'grid',dado?:number,dadoHeight:number,dadoStone?:'marble',lamps?:'cone',height:number,stripe?:number,upper?:number,skirt?:number,pier?:number,pierLow?:number,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:number,band?:number}>
 const hex=(s?:string)=>s===undefined?undefined:parseInt(s.slice(1),16)
 const merged=new Map<string,Row>()
 for(const r of rows as Row[])for(const id of r.ids)merged.set(r.route+'/'+id,{...merged.get(r.route+'/'+id),...r})
 const forms=new Map<string,Form>()
 for(const [key,r] of merged)forms.set(key,{
-  ceiling:r.ceiling,panel:hex(r.panel),inner:hex(r.inner),floor:r.floor,dado:hex(r.dado),dadoHeight:r.dadoHeight??1.1,lamps:r.lamps,height:r.height??3.3,
+  ceiling:r.ceiling,panel:hex(r.panel),inner:hex(r.inner),floor:r.floor,dado:hex(r.dado),dadoHeight:r.dadoHeight??1.1,dadoStone:r.dadoStone,lamps:r.lamps,height:r.height??3.3,
   stripe:hex(r.stripe),upper:hex(r.upper),
   skirt:hex(r.skirt),pier:hex(r.pier),pierLow:hex(r.pierLow),pierShape:r.pierShape,outer:r.outer,outerTop:hex(r.outerTop),band:hex(r.band)
 })
@@ -236,7 +236,7 @@ export function formDado(b:Batch,form:Form,a:number,z:number,x:number,s:number,f
   if(form.upper!==undefined)b.sweep('wall-square',a,z,[[x+s*.006,2.77],[x+s*.006,f+form.height+.4]],form.upper,finishPitch['wall-square'],1.6)
   if(form.dado===undefined)return
   const h=f+form.dadoHeight
-  b.sweep('granite',a,z,[[x+s*.016,f+.1],[x+s*.016,h]],form.dado,1.2)
+  b.sweep(form.dadoStone?'wall-marble':'granite',a,z,[[x+s*.016,f+.1],[x+s*.016,h]],form.dado,1.2)
   b.sweep('steel',a,z,[[x+s*.012,h],[x+s*.045,h+.012],[x+s*.012,h+.03]],0x8d9091)
 }
 
@@ -245,6 +245,17 @@ export function formFloor(b:Batch,form:Form,a:number,z:number,left:number,right:
   if(form.stripe!==undefined)for(const t of [.36,.66]){
     const x=left+(right-left)*t
     b.sweep('paving',a,z,[[x-.2,f+.004],[x+.2,f+.004]],form.stripe,finishPitch.paving,1.55)
+  }
+  const lo=left+inset[0],hi=right-inset[1]
+  if(form.floor==='marble')b.sweep('wall-marble',a,z,[[lo,f+.006],[(left+right)/2,f+.006,1.1],[hi,f+.006]],0xd8d2cb,finishPitch['wall-marble'],1.55)
+  if(form.floor==='grid'){
+    // Black stone lines frame squares of pale paving, one and a half stones wide.
+    const dark=0x2f2c2c,step=2.4,w=.15,n=Math.max(1,Math.round((hi-lo)/step))
+    for(let i=0;i<=n;i++){
+      const x=Math.min(hi-w,Math.max(lo+w,lo+(hi-lo)*i/n))
+      b.sweep('paving',a,z,[[x-w,f+.005],[x+w,f+.005]],dark,finishPitch.paving,1.55)
+    }
+    for(let d=a+step;d<z;d+=step)b.sweep('paving',d-w,d+w,[[lo,f+.007],[hi,f+.007]],dark,finishPitch.paving,1.55)
   }
   if(form.floor==='checker')b.sweep('checker',a,z,[[left+inset[0],f+.006],[(left+right)/2,f+.006,1.1],[right-inset[1],f+.006]],0xffffff,checkerPitch,1.55)
 }

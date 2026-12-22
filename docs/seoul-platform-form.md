@@ -11,10 +11,10 @@
 | ceiling | flat 평천장, cove 뒷벽에서 이어지는 곡면, gable 박공, raised 가운데가 솟은 천장, vault 가운데 원통, scoop 가운데가 낮은 천장, cavern 전체를 덮는 아치 |
 | height | 승강장 바닥에서 낮은 천장까지의 높이. 적지 않으면 3.3 m |
 | panel, inner | 천장 판과 가운데 부분의 색. 적지 않으면 [역별 자료](seoul-station-survey.md)의 천장색 |
-| floor | checker 0.4 m 흑백 돌 |
+| floor | checker 0.4 m 흑백 돌, marble 결이 있는 석재, grid 밝은 바닥 위의 검은 돌 격자 |
 | stripe | 승강장을 따라 놓인 돌 띠 두 줄의 색. 띠의 자리와 폭은 공용 모형이다. |
 | upper | 노선색 띠 위쪽 타일의 색 |
-| dado, dadoHeight | 벽 하단 석재의 색과 높이 |
+| dado, dadoHeight, dadoStone | 벽 하단 석재의 색과 높이, marble이면 결이 있는 석재 |
 | lamps | cone 매달린 원뿔등 |
 
 선로 위 천장은 전차선 공간을 위해 그대로 높게 두고, 승강장 가장자리에 막음판을 세운다. 계단이 올라가는 자리는 천장을 비운다.
@@ -82,6 +82,23 @@
 모형의 두 선로는 중심 간격이 3.86 m로 고정되어 있어 기둥의 선로 직각 방향 두께를 0.34 m로 줄였다. 실제 기둥은 이보다 두껍다. 기둥 간격 5.6 m(둥근 기둥 6.3 m)는 사진에서 추정했다.
 
 5·6호선의 나머지 지하역은 평천장(flat)으로 두었다. 이 역들은 승강장 사진에서 안전문 상부 바로 위에 천장이 보인다는 공통점만 확인했고, 역마다 높이를 따로 읽지 않았다.
+
+## 7·8호선에서 확인한 역
+
+| 역 | 판독 | 사진 |
+|---|---|---|
+| 7호선 공릉 | 노선색 띠 위에서 천장까지 이어지는 노란 곡면과 선로 사이 둥근 기둥 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-716-Gongneung-station-platform-20181122-144542.jpg) [2](https://commons.wikimedia.org/wiki/File:Ggngsta02.jpg) |
+| 7호선 가산디지털단지 | 뒷벽에서 이어지는 둥근 천장. 평평한 구간도 있으나 모형은 전체가 곡면이다. | [1](https://commons.wikimedia.org/wiki/File:20260212_7%ED%98%B8%EC%84%A0_%EA%B0%80%EC%82%B0%EB%94%94%EC%A7%80%ED%84%B8%EB%8B%A8%EC%A7%80%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| 8호선 산성 | 뒷벽에서 이어지는 베이지색 곡면 판 | [1](https://commons.wikimedia.org/wiki/File:821Sanseongstation05.JPG) [2](https://commons.wikimedia.org/wiki/File:Sanseong_Stn._platform.jpg) |
+| 7호선 강남구청, 고속터미널 | 비스듬한 갈색 결이 있는 석재 벽과 바닥 | [강남구청](https://commons.wikimedia.org/wiki/File:20250721_7%ED%98%B8%EC%84%A0_%EA%B0%95%EB%82%A8%EA%B5%AC%EC%B2%AD%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) [고속터미널 1](https://commons.wikimedia.org/wiki/File:20250721_7%ED%98%B8%EC%84%A0_%EA%B3%A0%EC%86%8D%ED%84%B0%EB%AF%B8%EB%84%90%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) [2](https://commons.wikimedia.org/wiki/File:20250721_7%ED%98%B8%EC%84%A0_%EA%B3%A0%EC%86%8D%ED%84%B0%EB%AF%B8%EB%84%90%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5_2.jpg) |
+| 7호선 논현 | 결이 있는 석재 바닥, 벽은 흰 판 | [1](https://commons.wikimedia.org/wiki/File:Q68920_Nonhyeon_A02.jpg) |
+| 7호선 대림 | 벽 하단만 결이 있는 석재 | [1](https://m.blog.naver.com/simbumgi0723/224407967978) |
+| 8호선 몽촌토성 | 밝은 바닥 위의 검은 돌 격자 | [1](https://m.blog.naver.com/simbumgi0723/221812490094) |
+| 7호선 광명사거리 | 선로 쪽으로 휘어 들어오는 건너편 벽 | [1](https://commons.wikimedia.org/wiki/File:748gwangmyeong2.jpg) |
+
+선로 사이 기둥은 안전문 설치 전 사진과 선로 사진에서 모양과 색을 읽었다. [먹골](https://commons.wikimedia.org/wiki/File:Mokgols03.jpg)은 회색에 아래쪽 청록, [중화](https://commons.wikimedia.org/wiki/File:Jghwst02.jpg)는 흰색, [상봉](https://commons.wikimedia.org/wiki/File:Sabost02.jpg)은 회색에 아래쪽 갈색, [중곡](https://commons.wikimedia.org/wiki/File:Junggokst02.jpg)은 회분홍, [어린이대공원](https://commons.wikimedia.org/wiki/File:Chgrpkst02.jpg)은 모래색, [학동](https://commons.wikimedia.org/wiki/File:Hak-dong_Station_731_3.jpg)은 황토색, [반포](https://commons.wikimedia.org/wiki/File:Banpost02.jpg)는 청록, [장승배기](https://commons.wikimedia.org/wiki/File:Seoul_subway_740_Jangseungbaegi_station_platform.jpg)는 콘크리트, [대림](https://commons.wikimedia.org/wiki/File:744_%EB%8C%80%EB%A6%BC_%EC%84%A0%EB%A1%9C.jpg)은 회분홍 각기둥이다. [용마산](https://commons.wikimedia.org/wiki/File:723%EC%9A%A9%EB%A7%88%EC%82%B0%EC%97%AD03.JPG)은 금속판을 두른 둥근 기둥이고 [이수](https://commons.wikimedia.org/wiki/File:736_%EC%9D%B4%EC%88%98_%EC%84%A0%EB%A1%9C.jpg)는 미색 둥근 기둥이다.
+
+석재 한 장 0.6 m, 격자 간격 2.4 m는 사진 추정이다. 나머지 지하역은 평천장으로 두었으며 역마다 높이를 읽지는 않았다. 상봉과 면목, 동구릉, 암사역사공원은 격자나 루버 천장이라 이 평천장을 쓰지 않는다.
 
 ## 남은 차이
 
