@@ -16,7 +16,8 @@ export type Form={
   // Folded sheets with raised eaves and the later curved version stand on two
   // girders. Wings rise from a single girder, straight or on curved ribs.
   // Sheds and vaults cover both tracks, with translucent sheets over them.
-  roof:'fold'|'arch'|'wing'|'gull'|'shed'|'vault'
+  // A lean roof rises from posts beside the outer wall towards the track.
+  roof:'fold'|'arch'|'wing'|'gull'|'shed'|'vault'|'lean'
   rows:1|2
   // Translucent sheets between the opaque ones.
   patch?:number
@@ -85,6 +86,11 @@ export const forms:Record<string,Form>={
   '138':{roof:'fold',rows:2},
   'P142':{roof:'fold',rows:2,hall:hall([-17.6,38.5,-21.3,39.8],13.6,0xcdbfb2,0x9c6a55,0xd9dcdb,0x4d7f7a,0xe6e3da,{post:'round',belt:0xa5644a,vault:3.2})},
   'P143':{roof:'gull',rows:1,splay:true,hall:hall([-58.2,28.8,-15.4,16.7],12.6,0xcbb692,0xb6a17e,0xa7a49a,0x3f6a6c,0xe2dfd8,{post:'round',belt:0x9c6248,vault:3.4})},
+  '100':{roof:'lean',rows:1,wall:'glazed'},
+  '100-1':{roof:'lean',rows:1,wall:'glazed'},
+  '100-2':{roof:'wing',rows:1,hall:hall([-28,0,-16.2,55.9],13.4,0xe3e1da,0x8b8f90,0xc9ccca,0x5f8493,0xdfe0dc)},
+  '100-3':{roof:'fold',rows:2,skylight:0xe2e6e4,hall:hall([-49,-19,-32.2,61.9],14.6,0xdfe0dd,0x55595d,0x6e7274,0x51626d,0xe4e4df)},
+  '116':{roof:'wing',rows:1,hall:hall([6,98,-30,42],42,0xd9d8d3,0x9a9c9b,0xb5b6b3,0x4f6873,0xe4e2dc,{post:'round'})},
   'P144':{roof:'wing',rows:1,hall:hall([-47.7,21.4,-22.5,22.5],12.4,0xc9c7be,0x4c8f7b,0xa4a7a3,0x4a6066,0xd9d6cc)},
   'P145':{roof:'wing',rows:1,hall:hall([102.8,142.1,-28.4,24.9],11.8,0xe2e0d8,0xa77b5d,0xd1d0c9,0x54666d,0xd5d3cb)},
   'P146':{roof:'wing',rows:1,hall:hall([101.8,138.2,-22.9,43.4],11.6,0xd5cdb8,0x5db09f,0x79bba9,0x47595e,0xd5d3cb)},
@@ -123,7 +129,7 @@ export const forms:Record<string,Form>={
 // Outermost mapped yard rail below each hall (seoul-yards.bin), in the same
 // frame as the limits. Walls and columns stay outside it.
 const yard:Record<string,[number,number]>={
-  '110':[0,49],'101':[-29.7,37.7],'111':[0,12.4],'122':[0,6.2],'123':[-31.8,0],'148':[-22,0],'152':[-22.6,25.5],
+  '100-2':[-6,27.8],'100-3':[-5.7,41.8],'116':[-33,9.7],'110':[0,49],'101':[-29.7,37.7],'111':[0,12.4],'122':[0,6.2],'123':[-31.8,0],'148':[-22,0],'152':[-22.6,25.5],
   '156':[-21,26.8],'P144':[-20.9,23.7],'P147':[-24,16.6],'P152':[-40.6,25.7],'P154':[0,20.2],
   'P155':[-18.4,24.9],'P157':[-22,26.7],'P160':[-36.8,23.5],'P162':[0,17.4],'P163':[-30.1,22.7],
   'P164':[0,76.2],'P166':[-27.7,32.7],'P167':[0,33.4],'P168':[0,38.1],'P174':[-14.5,21.2]
@@ -185,6 +191,6 @@ const replaced=new Map([
   [-3767,20060],[-2611,23560],[-2624,24701],[-2622,27181],[-599,29491],[986,31209],
   [1914,33167],[4885,39880],[7519,44027],[7848,46660],[7459,50614],[6747,54464],
   [6627,56486],[8147,60733],[13160,72139],[14671,77178],[15117,81354],[13951,84872],[6631,87500],
-  [6010,-19161],[6033,-19026],[6787,-40152],[6127,-17587],[6527,-8613],[7148,-7318],[7912,-4038],[7518,-3256],[7081,-2648]
+  [6010,-19161],[6033,-19026],[6787,-40152],[6127,-17587],[6527,-8613],[7148,-7318],[7912,-4038],[7518,-3256],[7081,-2648],[8280,-50897],[8459,-59357]
 ])
 export const gyeonginHallRow=(x:number,z:number)=>replaced.get(x)===z

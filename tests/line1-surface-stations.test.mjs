@@ -77,7 +77,7 @@ test('Station halls replace existing city rows and carry the wires at one height
     const [x,z]=key.split(',').map(Number)
     if(gyeonginHallRow(x,z))found++
   }
-  assert.equal(found,50)
+  assert.equal(found,52)
   for(const dir of [1,-1]){
     const c=course('K1S',dir)
     for(const st of c.stations){

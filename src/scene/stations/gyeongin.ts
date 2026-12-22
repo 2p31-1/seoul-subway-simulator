@@ -35,6 +35,27 @@ function section(form:Form,r:number,reach:number){
 }
 
 type Span=[a:number,z:number]
+// Soyosan (#499, #502) and Cheongsan (#2156, #2159): grey steel from a row of
+// posts beside the glazed wall, open at the platform doors. Heights estimated.
+const leanWall=5,leanEdge=5.5
+function lean(b:Batch,[a,z]:Span,x:number,w:number,s:number,look:Finish){
+  const wall=x+s*(w/2+.02),edge=x-s*(w/2+.42),run=w+.44
+  const y=(u:number)=>leanWall+(leanEdge-leanWall)*Math.abs(u-wall)/run
+  const steel=look.beam??0x706b73,under=look.ceiling??0x5d5a60,ends=s<0?[wall,edge]:[edge,wall]
+  b.sweep('base',a,z,ends.map((u):ProfilePoint=>[u,y(u)+.05,2.2]),under,1,6)
+  b.sweep('base',a,z,ends.map((u):ProfilePoint=>[u,y(u)+.14]),0x8b9094,1,6)
+  for(const [u,h] of [[wall-s*.95,.34],[x-s*.4,.12],[x-s*1.9,.12]])
+    b.sweep('paint',a,z,[[u-.06,y(u)+.03],[u-.06,y(u)-h],[u+.06,y(u)-h],[u+.06,y(u)+.03]],steel,1,6)
+  b.sweep('paint',a,z,[[edge-.03,y(edge)-.16],[edge+.03,y(edge)-.16],[edge+.03,y(edge)+.2],[edge-.03,y(edge)+.2]],look.fascia??0x9da1a3,1,6)
+  const n=Math.max(1,Math.round((z-a)/4.8))
+  for(let i=0;i<=n;i++){
+    const d=i===0?a+.2:i===n?z-.2:a+i*(z-a)/n
+    b.rod('paint',b.coord(d,wall,y(wall)-.14),b.coord(d,edge,y(edge)-.14),.05,steel,.28)
+  }
+  const tube=x-s*.9,level=y(tube)-.36
+  for(let d=a+1.8;d<z-1.3;d+=3.4)b.box('lamp',d,tube,level,.12,.045,1.2,0xdce8f9)
+  b.sweep('steel',a,z,[[tube-.075,level+.03],[tube-.075,level+.09],[tube+.075,level+.09],[tube+.075,level+.03]],0x8d9391,1,6)
+}
 /** Pieces of a span which remain outside the given openings. */
 export function clear([a,z]:Span,holes:Span[]):Span[]{
   const out:Span[]=[]
@@ -216,7 +237,7 @@ function splayed(b:Batch,d:number,x:number,f:number,y:(u:number)=>number,look:Fi
 
 // Outer edge of a side platform. Windows come from station-glazing.json.
 function edge(b:Batch,st:Platform,x:number,s:number,a:number,z:number,f:number,look:Finish,form:Form){
-  const id=st.stop.code,roof=covers(form)?shed.eave:valley+.45
+  const id=st.stop.code,roof=form.roof==='lean'?leanWall:covers(form)?shed.eave:valley+.45
   if(id==='P158'&&look.tile!==undefined){
     b.sweep('base',a,z,[[x,-1.3],[x,roof],[x-s*.122,roof],[x-s*.122,f]],look.tile)
     for(const h of [f+.18,f+1.67])b.sweep('steel',a,z,[[x-s*.139,h],[x-s*.139,h+.046]],0x8c8e87)
@@ -442,7 +463,7 @@ export function gyeonginStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
   const deck=st.stop.code==='144'?oryuDong(b,st,aprons,f):undefined
   if(deck)covered.push(deck)
   // The sheets end short of the platforms, which stay open to the sky.
-  const whole=covers(form),tall=whole&&st.layout==='island',roofs=clear([a+8,z-8],covered)
+  const leaning=form.roof==='lean',whole=covers(form),tall=whole&&st.layout==='island',roofs=clear([a+8,z-8],covered)
   const flights=(hall?covered.slice(0,1):[]).flatMap(([p,q]):[number,number][]=>
     [[p,1],[q,-1]]).filter(([d,s])=>d-s*(flight+3)>a&&d-s*(flight+3)<z)
   const under=belowConcourse(st),bridge=!hall&&!under
@@ -464,7 +485,8 @@ export function gyeonginStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
       for(let j=0;j<=n;j++)b.box('steel',end,left+.043+j*(w-.086)/n,f+.56,.05,1.13,.06,0x888d90)
     }
     if(fence)edge(b,st,fence<0?left:right,fence,a,z,f,look,form)
-    if(!whole)for(const span of roofs)canopy(b,span,x,form,r,reach,look,holes)
+    if(leaning)for(const span of roofs)lean(b,span,x,w,fence||side,look)
+    else if(!whole)for(const span of roofs)canopy(b,span,x,form,r,reach,look,holes)
     for(const [d,s] of flights)hallStairs(b,x,f,d,s,labels,look.beam??0x5c7f78)
     if(below){
       stairs(b,st,x,f,labels,false,valley+.4,st.d)
@@ -492,6 +514,11 @@ export function gyeonginStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
           post(b,d,u,f,shed.eave+.5,look,labels,flat)
           continue
         }
+        if(leaning){
+          const s=fence||side
+          post(b,d,x+s*(w/2-.93),f,leanWall-.2,look,labels,flat)
+          continue
+        }
         if(form.splay&&!stair){splayed(b,d,x,f,section(form,r,reach),look);continue}
         const wing=single(form)&&stair?section(form,r,reach)(1.52)-.16:valley-.32
         for(const u of rows)post(b,d,x+u,f,form.rows===2?valley-.28:wing,look,labels,flat)
@@ -511,7 +538,7 @@ export function gyeonginStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
       const kind=((i%4)+4)%4
       if(kind===1||kind===3){
         const seat=look.bench??0x8a5a35
-        timberSeat(b,d,x,f,seat)
+        timberSeat(b,d,leaning?x+(fence||side)*(w/2-.52):x,f,seat)
       }
       if(!soffit)continue
       if(kind===0){
