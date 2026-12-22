@@ -17,7 +17,7 @@ export type Finish=Readonly<{wall:Wall,posts:Posts,clad:'tile'|'panel'|'steel',r
   seats?:readonly string[],
   /** The platform of trains towards the first stop, where it differs. */
   seatsBack?:readonly string[],ledge?:string,
-  /** Barrier on the edge of the passing track, which has no screen doors. */
+  /** Barrier on the platform edge where no train stops. */
   through?:'rail'|'glass'|'mesh'}>
 
 const known=new Map<string,Omit<Row,'route'|'ids'>>()
@@ -50,7 +50,7 @@ export function slabBench(b:Batch,d:number,x:number,f:number,wood=0xa8703f){
   b.face('shadow',d,x,f+.03,1.3,3,0,0xffffff,-HALF)
 }
 
-/** Bent tube rails beside the passing track. Each length stops short of the
+/** Bent tube rails beside a track where no train stops. Each length stops short of the
  * door positions, where the platform is left open. s points inwards. */
 export function throughRail(b:Batch,doors:readonly number[],start:number,end:number,edge:number,s:number,f:number,width:number,kind:'rail'|'glass'|'mesh'){
   const x=edge+s*.21,steel=0xa9adad,at=[...doors].sort((p,q)=>p-q)
@@ -93,6 +93,8 @@ export function platformFinish(route:string,id:string,side:number):Finish|undefi
 
 const tone=['#eeeeec','#e6e6e4','#ebebe9','#e3e3e1']
 /** Materials drawn by finishMaterials(). */
+/** Multiplies the yellow tactile sheets. Matched to platform photographs by eye. */
+export const tactileTint=0xf0cc9c
 export const finishKeys:readonly string[]=['paving','paving-open','wall-square','wall-brick','wall-upright','wall-panel','ceiling-panel','post-tile','post-tile-flat','locker','door-studs','roof-deck','canopy-lamp']
 /** Surfaces calls this on the first request. Tokyo never draws them. */
 export function finishMaterials(kit:Surfaces){
@@ -223,7 +225,7 @@ export function lintel(route:string,id:string){
 export function doorwayMarks(b:Batch,positions:number[],edge:number,s:number,f:number,width:number,y:number,pads=false,screens=true){
   const near=edge+s*(pads?.45:.488),far=edge+s*(pads?1.05:.792),h=f+.018,half=width/2+(pads?.2:0)
   positions.forEach((d,i)=>{
-    b.sweep(pads?'bumps':'door-studs',d-half,d+half,[[near,h],[far,h]],pads?0xffffff:0xb9626b,pads?.3:.304,2)
+    b.sweep(pads?'bumps':'door-studs',d-half,d+half,[[near,h],[far,h]],pads?tactileTint:0xb9626b,pads?.3:.304,2)
     // Broad end on one edge of the studs, point towards the other.
     const arrow=(at:number,base:number,tip:number,span:number,color:number)=>{
       const p=(v:number,x:number)=>b.coord(at+v,x,h+.003)
