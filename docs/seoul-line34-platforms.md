@@ -89,7 +89,7 @@
 | 평촌 441 | [사진](https://commons.wikimedia.org/wiki/File:Pyeongchon_station_nameplate.jpg) | 회갈색 석재와 분홍 아래벽 |
 | 범계 442 | [사진](https://commons.wikimedia.org/wiki/File:Beomgye_Station_442_8.jpg) | 노란 윗벽, 흰 아래벽과 주황 바둑무늬 |
 
-정발산, 삼송, 충무로 3호선, 가락시장, 경찰병원, 오금은 큰 판 벽으로 바꾸었다. 불광은 꽃 모양 타일을 넣었다. 안국, 종로3가, 대치, 오금과 4호선 성신여대입구, 동대문, 동대문역사문화공원, 명동, 회현의 기둥은 타일 대신 큰 판으로 감쌌다.
+충무로 3호선, 가락시장, 경찰병원, 오금은 큰 판 벽으로 바꾸었다. 정발산과 삼송은 3 cm 간격의 세로 골이 있는 금속판이다([정발산 사진](https://commons.wikimedia.org/wiki/File:20210807_%EC%A0%95%EB%B0%9C%EC%82%B0%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg)). 골 간격은 사진 추정이다. 불광은 꽃 모양 타일을 넣었다. 안국, 종로3가, 대치, 오금과 4호선 성신여대입구, 동대문, 동대문역사문화공원, 명동, 회현의 기둥은 타일 대신 큰 판으로 감쌌다.
 
 서울교통공사 구간의 벽 역명판은 검은 상자를 없애고, 벽 전체를 지나는 노선색 띠와 폭 2.08m의 둥근 판으로 바꾸었다. 코레일 구간은 둥근 판만 벽에 붙이고 노선색 띠를 그 위에 둔다. 위 띠의 역 이름은 그리지 않았다.
 
@@ -172,6 +172,7 @@
 | 수서 349 | 통로를 가로지르는 갈색 띠. [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-349-Suseo-station-platform-20181123-160058.jpg) |
 | 가락시장 350 | 어긋나게 놓인 검은 막대. [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-350-Garak-market-station-platform-20181124-163118.jpg) |
 | 경찰병원 351 | 통로를 가로지르는 검은 띠 |
+| 상록수 448, 고잔 451 | 0.4 m 타일 네 장마다 겹친 팔각 줄무늬([상록수](https://commons.wikimedia.org/wiki/File:230903_%EC%83%81%EB%A1%9D%EC%88%98%EC%97%AD.jpg), [고잔](https://commons.wikimedia.org/wiki/File:Gojan_Station_Platform.jpg)) |
 | 동작 431 | 베이지색 바닥에 섞인 녹회색 돌 |
 | 미아사거리 416 | 어긋나게 박힌 작은 짙은 돌 |
 | 남태령 434 | 드문드문 놓인 짙은 돌 |
@@ -204,6 +205,8 @@
 
 [경찰병원](https://commons.wikimedia.org/wiki/File:Seoul_Metro-Line_3-Nat%27l_Police_Hospital_Stn-Platform.JPG)과 [오금](https://commons.wikimedia.org/wiki/File:Seoul_Metro-Line_3-Ogeum_Stn-Platform.JPG)은 선로 쪽 벽이 터널처럼 안으로 휘어 있다. 평평한 벽 대신 아래위가 모두 선로 쪽으로 굽은 판을 세우고, 판 이음 자리에 짙은 돌 띠를 둘렀다. 굽은 정도와 띠 간격(18.8 m)은 사진 추정이다.
 
+대공원 437은 [사진](https://commons.wikimedia.org/wiki/File:Korail_Gwacheon_Line_Seoul_Grand_Park_Station_Platform.jpg)에서 굵은 벽돌 기둥 줄이 승강장 끝까지 이어진다. 폭을 8.4 m, 기둥 줄을 끝에서 4.7 m로 잡았다. 고속터미널 339는 [사진](https://commons.wikimedia.org/wiki/File:Seoul-Metro-3-Express-Bus-Terminal-station-platform.jpg)에서 두 선로 사이에 크림색 기둥과 낮은 판벽이 있다. 네 값은 모두 사진 추정이다.
+
 바깥 난간은 문 자리마다 열려 있다. 난간의 높이와 살 간격, 충무로 벽의 두께(2.6 m)와 통로의 자리는 사진 추정이다. 충무로는 승강장 폭을 다른 섬식 역보다 2.4 m 넓게 잡아 벽 양쪽에 4 m 남짓한 길이 남는다.
 
 ## 옥수역 지붕
@@ -229,7 +232,7 @@
 | 정왕 455 | 짙은 격자 유리벽 사이의 큰 흰 아치 | [사진](https://commons.wikimedia.org/wiki/File:31_big.jpg) |
 | 오이도 456 | 흰 판벽 가운데의 반원통 유리창 | [사진](https://m.blog.naver.com/digmon2001/220635631675) |
 
-정면이 어느 쪽인지는 사진의 배경과 지도의 도로·출입구 자리를 견주어 골랐다. 상록수, 중앙, 고잔, 초지, 정왕, 원당은 양쪽에 같은 모양을 두었다. 반대쪽 정면을 확인할 사진은 없다.
+정면이 어느 쪽인지는 사진의 배경과 지도의 도로·출입구 자리를 견주어 골랐다. 상록수, 중앙, 고잔, 초지, 정왕, 원당은 양쪽에 같은 모양을 두었다. 반대쪽 정면을 확인할 사진은 없다. 승강장 창 뒤에는 밝은 판을 대어 정면의 뒷면이 비치지 않게 했다.
 
 ## 선로변
 
@@ -247,6 +250,8 @@
 지도 자료만으로는 고속도로가 선로 아래로 지나가는 것으로 풀렸다. `src/scene/teal-overpass.ts`가 이 다리의 두 줄만 골라 위로 넘긴다. 기둥은 선로와 겹치는 자리를 피해 세운다.
 
 자료: [3호선 운전실 영상](https://www.youtube.com/watch?v=yHWBW80aEOk) 1:36~1:51, 3:18~4:10, 7:33~8:06, 9:48~10:21.
+
+원당역 앞 깎기 구간이 끝나는 곳에 붉은 아치 육교를 놓았다. [운전실 영상](https://www.youtube.com/watch?v=yHWBW80aEOk)의 8분 12초에 보인다. 자리는 영상의 주행 시간으로 정했고, 높이와 길이, 아치의 높이, 양쪽 경사로는 추정이다.
 
 ## 색을 다루는 방법
 

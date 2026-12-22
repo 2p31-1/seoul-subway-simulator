@@ -1,11 +1,13 @@
 import type {Batch} from '../geometry.ts'
+import {floorPitch} from './platform-form.ts'
 
 // Stone set into the platform floors of lines 3 and 4, read from the photographs
 // listed in docs/seoul-line34-platforms.md. `u` runs from the platform edge
 // inwards and is mirrored at the other edge. Widths come from the count of
 // floor stones beside them, and the pitch along the track is an estimate.
 type Piece={u:[number,number],a:number,z:number,color:number}
-type Pattern={period:number,pieces:Piece[]}
+/** `tiles` covers the walkway with small octagon tiles in one colour. */
+type Pattern={period:number,pieces:Piece[],tiles?:number}
 const black=0x3b3c3f
 const strip=(u:[number,number],a:number,z:number,color:number):Piece=>({u,a,z,color})
 /** One bay of the fret at Dongguk University, laid as bars of a square spiral. */
@@ -74,6 +76,9 @@ const patterns:Readonly<Record<string,Pattern>>={
   'K4/435':{period:4.8,pieces:chequer(0x8f8e84)},
   'K4/442':{period:4.8,pieces:[strip([2.8,3],0,4.8,0x7d7e80),strip([1.1,2.8],0,.2,0x7d7e80),strip([3,5.7],0,.2,0x7d7e80)]},
   'K4/425':{period:0,pieces:[strip([2.3,2.7],0,0,0x7d7d7c)]},
+  // Sangnoksu and Gojan: green tiles with nested octagons.
+  'K4/448':{period:0,pieces:[],tiles:0x9faa97},
+  'K4/451':{period:0,pieces:[],tiles:0xa9ada0},
   // Seoul Station: slanted grey bars inside a dark line, laid as steps.
   'K4/426':{period:2.4,pieces:[strip([2,2.2],0,2.4,0x434547),...[0,1.2].flatMap(a=>[0,1,2,3].map(k=>strip([2.3+k*.5,2.8+k*.5],(a+k*.3)%2.4,(a+k*.3)%2.4+.6,0x737578)))]}
 }
@@ -90,6 +95,11 @@ export function layFloor(b:Batch,p:Pattern,a:number,z:number,left:number,right:n
     if(r-l<.1||r>(right-left)/2&&!wall)return
     if(wall>=0)lay(left+l,left+r,from,to,color)
     if(wall<=0)lay(right-r,right-l,from,to,color)
+  }
+  if(p.tiles!==undefined){
+    const l=left+(wall>=0?1.08:.12),r=right-(wall<=0?1.08:.12),pitch=floorPitch.octagon
+    b.sweep('floor-octagon',a,z,[[l,h,1.1],[(l+r)/2,h,1.1],[r,h,1.1]],p.tiles,pitch,1.55,undefined,light,false,undefined,Math.round(origin/pitch)*pitch)
+    return
   }
   if(!p.period){for(const s of p.pieces)place(s,a,z);return}
   for(let k=Math.floor((a-origin)/p.period);origin+k*p.period<z;k++){

@@ -28,6 +28,7 @@
 {"route":"K3","ids":["321"],"clad":"panel"},
 {"route":"K4","ids":["405","406","408"],"posts":"none","wall":"panel"},
 {"route":"K4","ids":["418","420"],"posts":"stairs"},
+{"route":"K4","ids":["437"],"posts":"all","radius":0.48},
 {"route":"K4","ids":["413","423","427","428","429","430","434","435","438","439","440","441","442"],"posts":"none"},
 {"route":"K4","ids":["413","427"],"wall":"upright"},
 {"route":"K4","ids":["416"],"posts":"all"},

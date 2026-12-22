@@ -33,13 +33,14 @@ export function idleEdge(b:Batch,doors:readonly number[],edge:number,s:number,f:
 }
 
 /** Ballast that fills the ground between the pairs of roads, out to the
- * points where the outer roads leave the running lines. */
+ * points where the outer roads leave the running lines. The gravel texture
+ * is brown, so a blue tint brings it to the grey of the track bed. */
 export function idleFill(b:Batch,st:Platform){
   const c=b.course,far=st.half+168,inner=2.3,outer=2.1
   const width=(d:number)=>Math.max(0,-sidingAt(c,d)-inner-outer)/10
   const line=Array.from({length:6},(_,i)=>[2*i,-.43] as ProfilePoint)
   for(const [u,v] of [[st.d-far,st.d-st.half+.2],[st.d+st.half-.2,st.d+far]]){
-    b.sweep('stone',u,v,line,0xb7b2a8,1.7,6,d=>sidingAt(c,d)+outer,undefined,false,width)
-    b.sweep('stone',u,v,line,0xb7b2a8,1.7,6,d=>gapAt(c,d)+inner,undefined,false,width)
+    b.sweep('stone',u,v,line,0xa2b5d8,1.7,6,d=>sidingAt(c,d)+outer,undefined,false,width)
+    b.sweep('stone',u,v,line,0xa2b5d8,1.7,6,d=>gapAt(c,d)+inner,undefined,false,width)
   }
 }

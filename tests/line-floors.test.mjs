@@ -39,4 +39,10 @@ test('stones never overlap, which would flicker',()=>{
       Math.min(s.to,o.to)-Math.max(s.from,o.from)<1e-6||Math.min(s.r,o.r)-Math.max(s.l,o.l)<1e-6,id)))
   }
 })
+test('octagon tiles cover the walkway between the yellow studs or up to the wall',()=>{
+  const out=[],b={sweep:(key,from,to,p)=>out.push([key,p[0][0],p.at(-1)[0]])}
+  for(const [l,r,wall] of [[-6,6,0],[0,5.8,1],[0,5.8,-1]])layFloor(b,floorPattern('K4','448'),100,140,l,r,0,100.8,()=>1,wall)
+  assert.deepEqual(out.map(([key,l,r])=>[key,+l.toFixed(2),+r.toFixed(2)]),
+    [['floor-octagon',-4.92,4.92],['floor-octagon',1.08,5.68],['floor-octagon',.12,4.72]])
+})
 test('no pattern outside the listed stations',()=>assert.equal(floorPattern('K3','325'),undefined))

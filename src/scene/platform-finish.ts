@@ -7,7 +7,7 @@ import rows from '../seoul/platform-finish.json' with {type:'json'}
 // Masonry shared by the underground platforms. Joints are printed at a
 // physical pitch, so a survey colour is the colour of the stone itself.
 // Sizes are read off platform photographs against the 2.1 m door leaves.
-export type Wall='square'|'brick'|'course'|'upright'|'panel'
+export type Wall='square'|'brick'|'course'|'upright'|'panel'|'ribbed'
 export type Posts='all'|'stairs'|'none'
 type Row={route:string,ids:string[],wall?:Wall,posts?:Posts,clad?:'tile'|'panel'|'steel',radius?:number,guide?:boolean,doors?:'studs'|'pads',seats?:string[],seatsBack?:string[],ledge?:string}
 export type Finish=Readonly<{wall:Wall,posts:Posts,clad:'tile'|'panel'|'steel',radius:number,round?:boolean,guide:boolean,
@@ -64,7 +64,7 @@ export function platformFinish(route:string,id:string,side:number):Finish|undefi
 
 const tone=['#eeeeec','#e6e6e4','#ebebe9','#e3e3e1']
 /** Materials drawn by finishMaterials(). */
-export const finishKeys:readonly string[]=['paving','paving-open','wall-square','wall-brick','wall-course','wall-upright','wall-panel','ceiling-panel','post-tile','post-tile-flat','locker','door-studs','roof-deck']
+export const finishKeys:readonly string[]=['paving','paving-open','wall-square','wall-brick','wall-course','wall-upright','wall-panel','wall-ribbed','ceiling-panel','post-tile','post-tile-flat','locker','door-studs','roof-deck']
 /** Surfaces calls this on the first request. Tokyo never draws them. */
 export function finishMaterials(kit:Surfaces){
   // Trapezoidal ribs of a steel roof deck, 0.2 m apart. V runs along the track.
@@ -114,6 +114,15 @@ export function finishMaterials(kit:Surfaces){
   tiles('wall-course',4,2,3.6,'#3f3e3b')
   tiles('wall-upright',2,4,3.6,'#3f3e3b')
   tiles('wall-panel',2,1,1.6,'#6c6b69')
+  // Folded steel sheet, one rib every 3 cm along the track.
+  const ribs=kit.keep(canvasMap(8,256,(c,w,h)=>{
+    for(let y=0;y<h;y++){
+      const v=Math.round(214+26*Math.sin(Math.PI*2*y/16))
+      c.fillStyle=`rgb(${v},${v},${v})`;c.fillRect(0,y,w,1)
+    }
+  }))
+  ribs.wrapS=ribs.wrapT=T.RepeatWrapping
+  kit.set('wall-ribbed',new T.MeshStandardMaterial({map:ribs,roughness:.38,metalness:.12}))
   tiles('ceiling-panel',2,1,1.4,'#8c8a86',false,.82)
   // A unit cylinder carries U around and V up. 0.1 × 0.2 m tiles on a
   // post about 1.06 m across and 2.9 m high.
@@ -146,7 +155,7 @@ export function finishMaterials(kit:Surfaces){
   }),.74)
 }
 /** Physical length of one texture repeat, in metres. */
-export const finishPitch={paving:1.6,'wall-square':.8,'wall-brick':.4,'wall-course':.4,'wall-upright':.4,'wall-panel':1.2,'ceiling-panel':1.2} as const
+export const finishPitch={paving:1.6,'wall-square':.8,'wall-brick':.4,'wall-course':.4,'wall-upright':.4,'wall-panel':1.2,'wall-ribbed':.48,'ceiling-panel':1.2} as const
 
 /** Moulded plastic seats fixed to a ledge along the wall. Photographs of
  * Muakjae, Apgujeong, Sinsa, Yangjae and Ichon with the screen doors in place.

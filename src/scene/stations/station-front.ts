@@ -1,7 +1,8 @@
 import * as T from 'three'
 import {canvasMap} from '../materials.ts'
 import {finishPitch} from '../platform-finish.ts'
-import type {Batch,ProfilePoint} from '../geometry.ts'
+import {tint,type Batch,type ProfilePoint} from '../geometry.ts'
+import {lineShed} from './line-sheds.ts'
 import type {Course,Platform} from '../../course.ts'
 
 // Street fronts of the elevated stations of Lines 3 and 4. Without them a
@@ -178,10 +179,22 @@ export function stationFront(b:Batch,st:Platform,lo:number,hi:number){
       // The shell: street face, roof and both ends.
       b.sweep(finish,a,z,[[out,y(low)],[out,y(f.top)]],f.wall,finishPitch[finish],6)
       b.sweep('cement',a,z,[[out,y(f.top)],[inner,y(f.top)]],0x9a9b97,2,6)
-      if(f.gap)b.sweep(finish,a,z,[[inner,y(f.top)],[inner,y(low)]],f.wall,finishPitch[finish],6)
+      if(f.gap){
+        b.sweep(finish,a,z,[[inner,y(f.top)],[inner,y(low)]],f.wall,finishPitch[finish],6)
+        // The same windows face the platform.
+        for(const [sill,head,color] of f.ribbons??[]){
+          b.sweep('base',a+.6,z-.6,[[inner-s*.03,y(head)],[inner-s*.03,y(sill)]],color,2,6)
+          for(const h of [sill,head,(sill+head)/2])b.sweep('steel',a+.6,z-.6,[[inner-s*.07,y(h+.04)],[inner-s*.07,y(h-.04)]],0x767c7d,1,6)
+          for(let q=a+.6;q<z-.5;q+=2.4)b.box('steel',q,inner-s*.05,y((sill+head)/2),.05,head-sill,.08,0x767c7d)
+        }
+      }
       if(foot)b.sweep('cement',a,z,[[inner,y(foot)],[out,y(foot)]],0x6d6e6b,2,6)
       for(const t of [-half,half])b.box(finish,at(t),(inner+out)/2,y((low+f.top)/2),f.depth,f.top-low,.16,f.wall)
       b.sweep('steel',a,z,[[out+s*.16,y(f.top-.12)],[out+s*.16,y(f.top+.14)],[out-s*.2,y(f.top+.14)]],0x8f9594,1,6)
+      // The shell hides the sky behind the platform windows. A lit sheet
+      // stands in for the daylight that comes round it.
+      const pane=lineShed(c,st)?.wall
+      if(pane)b.sweep('dangsan-skylight',a,z,[[edge+s*.09,pane.sill],[edge+s*.09,pane.head]],tint(0xe9f1f4,2.1),1,6)
       if(f.base&&foot){
         // Set back below the overhanging upper floor, with dark bays between.
         const [h,color,mat]=f.base,back=inner+s*.25

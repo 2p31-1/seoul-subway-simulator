@@ -34,7 +34,7 @@ function slabMaterial(kit:Surfaces){
     }
     for(let n=0;n<26000;n++){
       const v=rng()
-      c.fillStyle=v<.45?'#5a5c6055':v<.8?'#ffffff50':'#2e303444';c.fillRect(rng()*w,rng()*h,1.7,1.7)
+      c.fillStyle=v<.45?'#5a5c6044':v<.8?'#ffffff48':'#2e303433';c.fillRect(rng()*w,rng()*h,1.2,1.2)
     }
     // The profile runs along the canvas, the platform down it.
     c.fillStyle='#4c4e51'
@@ -47,7 +47,7 @@ function slabMaterial(kit:Surfaces){
 const cores=new Set(['K3/331'])
 export const stoneCoreAt=(route:string,id:string)=>cores.has(route+'/'+id)
 
-const half=1.3,sill=2.42,reach=1.9,stone=0x9b9da0,dark=0x7d8083
+const half=1.3,sill=2.42,reach=1.9,stone=0xc6c5c1,dark=0xa3a29f
 /** Height of the ceiling beside the doors, above the platform. */
 export const coreCeiling=3.5
 type Core={a:number,z:number,d:number,f:number,y:number,edge:number,gap:number,ceiling:number,stairs:number,labels:ReturnType<typeof signs>}
@@ -61,12 +61,14 @@ export function coreSpans(a:number,z:number,d:number,stairs:number){
 export function stoneCore(b:Batch,r:Core){
   const {a,z,f,y,d,labels}=r,mid=r.gap/2,top=f+coreCeiling,out=mid-r.edge-.05
   const spans=coreSpans(a,z,d,r.stairs)
+  // Ribs and joints count from the stop; far down the line they would waver.
+  const near=[undefined,undefined,false,undefined,d] as const
   const curve=(o:number):ProfilePoint[]=>Array.from({length:9},(_,i)=>{
     const t=PI/2*i/8
     return [mid+o*(half+reach*(1-Math.cos(t))),f+sill+.1+(coreCeiling-sill-.1)*Math.sin(t),.7+.3*Math.sin(t)]
   })
   const flat=(u:number,v:number,from:number,to:number)=>
-    b.sweep(coreKey,u,v,[[from,top],[to,top]],r.ceiling,.32,4.2)
+    b.sweep(coreKey,u,v,[[from,top],[to,top]],r.ceiling,.32,4.2,...near)
   for(const o of [-1,1]){
     flat(a,z,mid+o*(half+reach),mid+o*out)
     b.sweep('base',a,z,[[mid+o*out,top],[mid+o*out,y+.2]],r.ceiling,1,4.2)
@@ -83,12 +85,12 @@ export function stoneCore(b:Batch,r:Core){
     const well=u>r.stairs&&u<r.stairs+2
     for(const o of [-1,1]){
       const x=mid+o*half
-      b.sweep(slabKey,u,v,[[x,f,.8],[x,f+1.2],[x,f+sill]],stone,2.4)
+      b.sweep(slabKey,u,v,[[x,f,.8],[x,f+1.2],[x,f+sill]],stone,2.4,3.2,...near)
       b.sweep('base',u,v,[[x+o*.13,f],[x+o*.13,f+.2],[x+o*.1,f+.24],[x,f+.24]],0xb3aea6)
       // Tubes behind a white lip wash the foot of the lining.
       b.sweep('steel',u,v,[[x,f+sill],[x+o*.07,f+sill],[x+o*.07,f+sill+.05]],0xc9cbcb)
       b.sweep('strip',u,v,[[x+o*.066,f+sill+.05],[x,f+sill+.1]],0xeef3ff)
-      b.sweep(coreKey,u,v,curve(o),r.ceiling,.32,4.2)
+      b.sweep(coreKey,u,v,curve(o),r.ceiling,.32,4.2,...near)
     }
     for(const [end,out] of [[u,-1],[v,1]] as const){
       if(end===a||end===z)continue

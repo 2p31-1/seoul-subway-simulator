@@ -9,8 +9,8 @@ import rows from '../../seoul/platform-form.json' with {type:'json'}
 // flat room. Heights are above the platform, estimated from photographs
 // against 2.1 m screen-door leaves. Sources in docs/seoul-platform-form.md.
 export type Ceiling='flat'|'gable'|'raised'|'vault'|'scoop'|'cove'|'cavern'|'core'
-export type Floor='checker'|'fan'|'patch'|'rosette'|'squares'
-type Row={route:string,ids:string[],ceiling?:Ceiling,panel?:string,inner?:string,floor?:Floor,dado?:string,dadoHeight?:number,lamps?:'cone',height?:number,stripe?:string,upper?:string,skirt?:string,pier?:string,pierLow?:string,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:string,band?:string,groove?:string,baffle?:number,ribs?:string,spine?:string,lining?:'bow'}
+export type Floor='checker'|'fan'|'octagon'|'patch'|'rosette'|'squares'
+type Row={route:string,ids:string[],ceiling?:Ceiling,panel?:string,inner?:string,floor?:Floor,dado?:string,dadoHeight?:number,lamps?:'cone',height?:number,stripe?:string,upper?:string,skirt?:string,pier?:string,pierLow?:string,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:string,band?:string,groove?:string,baffle?:number,ribs?:string,spine?:string,lining?:'bow',width?:number,row?:number,pierWall?:string}
 export type Form=Readonly<{ceiling?:Ceiling,panel?:number,inner?:number,floor?:Floor,dado?:number,dadoHeight:number,lamps?:'cone',height:number,stripe?:number,upper?:number,skirt?:number,pier?:number,pierLow?:number,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:number,band?:number,
   /** Colour of the open joints that run along a flat ceiling. */
   groove?:number,
@@ -20,6 +20,10 @@ export type Form=Readonly<{ceiling?:Ceiling,panel?:number,inner?:number,floor?:F
   spine?:number,
   /** Wall panels that swell out like the side of a tube. */
   lining?:'bow',
+  /** Broad side platforms: depth to the wall and to the columns, from the edge. */
+  width?:number,row?:number,
+  /** Low panels that close the gaps between the piers. */
+  pierWall?:number,
   /** Direction of the platform whose ceiling is open between long slats. */
   baffle?:number}>
 const hex=(s?:string)=>s===undefined?undefined:parseInt(s.slice(1),16)
@@ -29,16 +33,17 @@ const forms=new Map<string,Form>()
 for(const [key,r] of merged)forms.set(key,{
   ceiling:r.ceiling,panel:hex(r.panel),inner:hex(r.inner),floor:r.floor,dado:hex(r.dado),dadoHeight:r.dadoHeight??1.1,lamps:r.lamps,height:r.height??3.3,
   stripe:hex(r.stripe),upper:hex(r.upper),
-  skirt:hex(r.skirt),pier:hex(r.pier),pierLow:hex(r.pierLow),pierShape:r.pierShape,outer:r.outer,outerTop:hex(r.outerTop),band:hex(r.band),groove:hex(r.groove),baffle:r.baffle,ribs:hex(r.ribs),spine:hex(r.spine),lining:r.lining
+  skirt:hex(r.skirt),pier:hex(r.pier),pierLow:hex(r.pierLow),pierShape:r.pierShape,outer:r.outer,outerTop:hex(r.outerTop),band:hex(r.band),groove:hex(r.groove),baffle:r.baffle,ribs:hex(r.ribs),spine:hex(r.spine),lining:r.lining,width:r.width,row:r.row,pierWall:hex(r.pierWall)
 })
 /** Branch trains to Macheon share the platforms of Line 5. */
 export function platformForm(route:string,id:string){return forms.get(route.replace(/^K5M$/,'K5')+'/'+id)}
 
 /** Repeat of each floor pattern in metres: 0.4 m black and white stones,
  * fans of small setts 0.6 m across, 0.3 m clay tiles with odd patches,
- * rings of setts 1.4 m across, 0.4 m stones in two greys. */
-const floorPitch={checker:1.6,fan:1.2,patch:4.8,rosette:2.8,squares:1.6} as const
-export const formKeys=['floor-checker','floor-fan','floor-patch','floor-rosette','floor-squares']
+ * rings of setts 1.4 m across, 0.4 m stones in two greys. Nested octagons
+ * of brown lines, each across four 0.4 m tiles, take the colour laid. */
+export const floorPitch={checker:1.6,fan:1.2,octagon:1.6,patch:4.8,rosette:2.8,squares:1.6} as const
+export const formKeys=['floor-checker','floor-fan','floor-octagon','floor-patch','floor-rosette','floor-squares']
 const drawFloor:Record<Floor,(c:CanvasRenderingContext2D,rng:()=>number)=>void>={
   checker(c){
     c.fillStyle='#77746f';c.fillRect(0,0,512,512)
@@ -69,6 +74,22 @@ const drawFloor:Record<Floor,(c:CanvasRenderingContext2D,rng:()=>number)=>void>=
           c.lineTo(x+(radius-R/4)*Math.cos(t),y-(radius-R/4)*Math.sin(t));c.stroke()
         }
       }
+    }
+  },
+  octagon(c,rng){
+    c.fillStyle='#75716a';c.fillRect(0,0,512,512)
+    for(let i=0;i<4;i++)for(let j=0;j<4;j++){
+      const v=Math.round(222+rng()*20)
+      c.fillStyle=`rgb(${v},${v},${v})`;c.fillRect(i*128+1.5,j*128+1.5,125,125)
+    }
+    c.strokeStyle='#8a7d70';c.lineWidth=3
+    for(let i=0;i<2;i++)for(let j=0;j<2;j++)for(const r of [28,40,72,83,94,118]){
+      c.beginPath()
+      for(let k=0;k<8;k++){
+        const t=PI/4*(k+.5),x=i*256+128+r*Math.cos(t),y=j*256+128+r*Math.sin(t)
+        if(k)c.lineTo(x,y);else c.moveTo(x,y)
+      }
+      c.closePath();c.stroke()
     }
   },
   rosette(c){
@@ -109,7 +130,7 @@ export function formMaterials(kit:Surfaces,key:string){
     }
   }))
   map.wrapS=map.wrapT=T.RepeatWrapping
-  kit.set(key,new T.MeshStandardMaterial({map,roughness:kind==='checker'||kind==='squares'?.28:kind==='fan'?.7:kind==='rosette'?.36:.45}))
+  kit.set(key,new T.MeshStandardMaterial({map,roughness:kind==='checker'||kind==='squares'?.28:kind==='fan'||kind==='octagon'?.7:kind==='rosette'?.36:.45}))
 }
 
 export type Room={a:number,z:number,f:number,y:number,d:number,wall:number,farWall:number,gap:number,
@@ -224,7 +245,7 @@ export function formCeiling(b:Batch,form:Form,r:Room){
         plane([[mid-u,low,.62],[mid,low,.6],[mid+u,low,.62]],panel)
       }
       // Fixtures over the walkway, clear of the columns and stairs.
-      const kind=r.lights??'line',rows=centre?[left+w*.33,mid,right-w*.33]:[back+s*w*.38]
+      const kind=r.lights??'line',rows=centre?[left+w*.33,mid,right-w*.33]:form.row?[edge-s*form.row*.58,(edge-s*form.row+back)/2]:[back+s*w*.38]
       for(const x of rows)lamps(d=>{
         if(inWell(d,x))return
         if(kind==='disc'){b.pole('steel',d,x,h-.008,.18,.03,0xc9cac8);b.pole('lamp',d,x,h-.022,.15,.025,0xe8f0ff)}
@@ -327,6 +348,10 @@ function shade(b:Batch,d:number,x:number,y:number){
   b.pole('steel',d,x,top+.2,.02,.4,0x8a8c8b)
 }
 
+/** Last arguments of a sweep that counts its joints from the station. Far
+ * down a line the repeats run out of digits and straight joints fray. */
+const origin=(centre:number,pitch:number)=>[undefined,undefined,false,undefined,Math.round(centre/pitch)*pitch] as const
+
 /** Stone base along the wall, up to a handrail. Name boards sit above it. */
 export function formDado(b:Batch,form:Form,a:number,z:number,x:number,s:number,f:number,tile=0xe2ddcc,centre=(a+z)/2){
   if(form.lining==='bow'){
@@ -334,7 +359,7 @@ export function formDado(b:Batch,form:Form,a:number,z:number,x:number,s:number,f
     // height of the lettering and close over the aisle below hidden tubes.
     const bow=[[.12,.34],[.4,.16],[.8,.06],[1.35,.03],[1.95,.06],[2.25,.17],[2.55,.33],[2.9,.6]]
     const line=(o:number)=>bow.map(([h,q],i)=>[x+s*(q+o),f+h,.72+.05*i] as ProfilePoint)
-    b.sweep('wall-panel',a,z,line(0),tile,finishPitch['wall-panel'],1.6)
+    b.sweep('wall-panel',a,z,line(0),tile,finishPitch['wall-panel'],1.6,...origin(centre,finishPitch['wall-panel']))
     b.sweep('rubber',a,z,[[x+s*.36,f],[x+s*.36,f+.12],[x+s*.3,f+.13]],0x2b2c2e)
     b.sweep('strip',a,z,[[x+s*.58,f+2.91],[x+s*.3,f+form.height-.04]],0xf4f7ff)
     // A ring of dark marble closes every fourth bay.
@@ -342,7 +367,7 @@ export function formDado(b:Batch,form:Form,a:number,z:number,x:number,s:number,f
       b.sweep('granite',d-.19,d+.19,line(.012),0x6d7073,1.2,.38)
   }
   // Tiles above the line-coloured band can differ from those below it.
-  if(form.upper!==undefined)b.sweep('wall-square',a,z,[[x+s*.006,2.77],[x+s*.006,f+form.height+.4]],form.upper,finishPitch['wall-square'],1.6)
+  if(form.upper!==undefined)b.sweep('wall-square',a,z,[[x+s*.006,2.77],[x+s*.006,f+form.height+.4]],form.upper,finishPitch['wall-square'],1.6,...origin(centre,finishPitch['wall-square']))
   if(form.dado===undefined)return
   const h=f+form.dadoHeight
   b.sweep('granite',a,z,[[x+s*.016,f+.1],[x+s*.016,h]],form.dado,1.2)
@@ -350,12 +375,12 @@ export function formDado(b:Batch,form:Form,a:number,z:number,x:number,s:number,f
 }
 
 /** Patterned stones or two bands of coloured stone, laid over the paving. */
-export function formFloor(b:Batch,form:Form,a:number,z:number,left:number,right:number,f:number,inset:[number,number]){
+export function formFloor(b:Batch,form:Form,a:number,z:number,left:number,right:number,f:number,inset:[number,number],centre=(a+z)/2){
   if(form.stripe!==undefined)for(const t of [.36,.66]){
     const x=left+(right-left)*t
-    b.sweep('paving',a,z,[[x-.2,f+.004],[x+.2,f+.004]],form.stripe,finishPitch.paving,1.55)
+    b.sweep('paving',a,z,[[x-.2,f+.004],[x+.2,f+.004]],form.stripe,finishPitch.paving,1.55,...origin(centre,finishPitch.paving))
   }
-  if(form.floor)b.sweep('floor-'+form.floor,a,z,[[left+inset[0],f+.006],[(left+right)/2,f+.006,1.1],[right-inset[1],f+.006]],0xffffff,floorPitch[form.floor],1.55)
+  if(form.floor)b.sweep('floor-'+form.floor,a,z,[[left+inset[0],f+.006],[(left+right)/2,f+.006,1.1],[right-inset[1],f+.006]],0xffffff,floorPitch[form.floor],1.55,...origin(centre,floorPitch[form.floor]))
 }
 
 /** Wall across the tracks from an island: coloured foot, joints of the
@@ -388,6 +413,12 @@ export function formPiers(b:Batch,form:Form,a:number,z:number,d:number,gap:numbe
   if(form.pier===undefined)return
   const pitch=form.pierShape?6.3:5.6,x=gap/2,h=top+.42
   b.sweep('cement',a,z,[[x-.24,-.41],[x-.24,-.2],[x+.24,-.2],[x+.24,-.41]],0x7c7b77,2)
+  if(form.pierWall!==undefined){
+    // Two rows of panels up to the level of the platforms, under a coping.
+    b.sweep('base',a,z,[[x-.13,-.2],[x-.13,1.62],[x+.13,1.62],[x+.13,-.2]],form.pierWall)
+    b.sweep('steel',a,z,[[x-.17,1.6],[x-.17,1.68],[x+.17,1.68],[x+.17,1.6]],0x5d5f60)
+    for(const o of [-1,1])b.sweep('steel',a,z,[[x+o*.134,.7],[x+o*.134,.73]],0x4d4f50)
+  }
   for(let u=d+pitch/2-Math.floor((d+pitch/2-a-1)/pitch)*pitch;u<z-1;u+=pitch){
     if(form.pierShape)b.pole('base',u,x,top-h/2,.17,h,form.pier)
     else b.box('base',u,x,top-h/2,.34,h,.66,form.pier)

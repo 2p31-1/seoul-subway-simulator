@@ -38,6 +38,8 @@
  {"route":"K3","ids":["338"],"ceiling":"cove"},
  {"route":"K3","ids":["331"],"ceiling":"core"},
  {"route":"K3","ids":["351","352"],"lining":"bow"},
+ {"route":"K3","ids":["339"],"pier":"#c9bfae","pierWall":"#c4bfae"},
+ {"route":"K4","ids":["437"],"width":8.4,"row":4.7},
  {"route":"K4","ids":["425"],"ceiling":"vault","panel":"#dcd9d2","inner":"#b9bcc0","ribs":"#e8dfc6"},
  {"route":"K3","ids":["318"],"pier":"#8b8f96"},
  {"route":"K3","ids":["322"],"pier":"#a9a9a6"},
