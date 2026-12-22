@@ -544,12 +544,15 @@ fn buttons_are_large_and_the_lever_stays_free() {
     let (j, mut t, mut scene) = example();
     t.phase = Phase::Closed;
     t.ato_available = true;
+    let branches = vec!["구로 분기 · 신창행".to_string(), "구로 분기 · 서동탄행".to_string()];
     for (w, h, insets) in [
         (320., 568., [0.; 4]),
         (568., 320., [0.; 4]),
         (375., 667., [20., 0., 0., 0.]),
         (393., 852., [59., 0., 34., 0.]),
         (852., 393., [0., 59., 21., 59.]),
+        (667., 375., [0.; 4]),
+        (932., 430., [0., 59., 21., 59.]),
         (744., 1133., [24., 0., 20., 0.]),
         (1366., 1024., [24., 0., 20., 0.]),
         // Small windows of the Mac.
@@ -562,7 +565,16 @@ fn buttons_are_large_and_the_lever_stays_free() {
             for sheet in [None, Some(Sheet::Views), Some(Sheet::Cab), Some(Sheet::Menu)] {
                 let mut hud = TouchHud::new(Screen::new(w, h, 2., insets), 0.);
                 hud.pose.sheet = sheet;
+                scene.branches = if sheet.is_none() { branches.clone() } else { vec![] };
                 hud.update(&j, &t, &scene, 0.);
+                for a in hud.spots().iter().filter(|s| matches!(s.part, Part::Branch(_))) {
+                    for b in hud.spots().iter().filter(|s| s.part != Part::Panel && s.part != a.part) {
+                        // Their margins may touch.
+                        let (p, q) = (a.area.grow(0., -4.), b.area);
+                        let clear = p.right() <= q.x || p.x >= q.right() || p.bottom() <= q.y || p.y >= q.bottom();
+                        assert!(clear, "{w}x{h} {view:?} 왼손 {lefty}: 분기 {p:?}와 {:?} {q:?}", b.part);
+                    }
+                }
                 let mut numbers: Vec<_> = hud.spots().iter().filter(|s| s.part != Part::Panel).map(super::Spot::number).collect();
                 numbers.sort_unstable();
                 assert!(numbers.windows(2).all(|n| n[0] != n[1]), "{w}x{h} {sheet:?}: 같은 번호");

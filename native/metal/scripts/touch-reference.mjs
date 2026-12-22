@@ -53,6 +53,7 @@ const variants={
   'hud-free':{'':'',awake},
   'hud-doors':{'':'',awake,cab:close+';'+open('cab')},
   'hud-branch':{'':'',awake},
+  'hud-branch-free':{'':'',lefty:`game.classList.add('lefty')`},
   'hud-changeover':{'':'',awake,cab:close+';'+open('cab')},
   'hud-passenger':{'':'',awake,seated:close+`;g.hud.view('window',3,true)`},
   'hud-ride':{'':'',awake,cab:close+';'+open('cab')},

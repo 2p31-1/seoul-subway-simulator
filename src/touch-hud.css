@@ -207,6 +207,11 @@
 }
 @media(orientation:landscape) and (max-height:500px){
   .touch-cab .sheet{left:calc(var(--left-gap) + 96px);bottom:var(--low-gap);margin-left:auto;max-width:420px;max-height:calc(100% - var(--top-gap) - var(--low-gap))}
+  /* The pad for flying and the lever of a left hand reach up beside it. */
+  .touch-cab:has(#flight:not([hidden])){--beside:184px}
+  #game.touch-cab.lefty{--beside:72px}
+  #game.touch-cab #heads-up #branch-choice{left:calc(var(--left-gap) + var(--beside,0px))}
+  #game.touch-cab #heads-up:has(#flight:not([hidden])) #branch-choice{max-width:calc(100% - var(--left-gap) - var(--right-gap) - 256px)}
   .touch-cab #sheet-menu{top:var(--top-gap);width:min(330px,100% - 190px);grid-template-columns:repeat(5,1fr)}
   .touch-cab .game-top .trip-context{max-width:calc(100% - 120px)}
   .touch-cab .console{grid-template-columns:1fr 1fr}

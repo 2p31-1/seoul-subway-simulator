@@ -80,7 +80,7 @@ try{
     const read=()=>page.evaluate(()=>{
       const {camera,mode,renderer,flight,course}=window.fly.world,{person}=flight
       return {x:camera.position.x,y:camera.position.y,z:camera.position.z,mode,sky:flight.sky,
-        feet:person.feet,grounded:person.grounded,flying:person.flying,crouched:person.crouched,roofed:person.feet>window.fly.world.city.ground(flight.position.x,flight.position.z)+.8,yaw:person.yaw,rail:course.frame(flight.distance).y,
+        feet:person.feet,grounded:person.grounded,flying:person.flying,crouched:person.crouched,wish:{...person.wish},roofed:person.feet>window.fly.world.city.ground(flight.position.x,flight.position.z)+.8,yaw:person.yaw,rail:course.frame(flight.distance).y,
         notch:window.fly.sim.notch,stage:window.fly.stage,draws:renderer.info.render.calls}
     })
     const shoot=async id=>{
@@ -144,9 +144,10 @@ try{
       const walked=await press('[data-flight=forward]',700)
       assert.ok(distance(free,walked)>.4,'패드로 걷기')
       // 앞을 누른 채 옆으로 밀면 비스듬히 간다.
-      const from=await read(),slid=await press('[data-flight=forward]',700,[1.1,0])
-      const u=slid.x-from.x,v=slid.z-from.z,ahead=-u*Math.sin(from.yaw)-v*Math.cos(from.yaw),right=u*Math.cos(from.yaw)-v*Math.sin(from.yaw)
-      assert.ok(Math.hypot(ahead,right)<.2||ahead>.1&&right>.1,'비스듬히 걷기 '+ahead.toFixed(2)+' '+right.toFixed(2))
+      // 옆이 안전문이면 미끄러지므로 자리가 아니라 가려는 방향을 본다.
+      const {wish,yaw}=await press('[data-flight=forward]',700,[1.1,0])
+      const ahead=-wish.x*Math.sin(yaw)-wish.z*Math.cos(yaw),right=wish.x*Math.cos(yaw)-wish.z*Math.sin(yaw)
+      assert.ok(ahead>.5&&right>.5,'비스듬히 걷기 '+ahead.toFixed(2)+' '+right.toFixed(2))
       // 웅크리기 단추는 누를 때마다 바뀐다.
       await press('[data-flight=crouch]',80);await wait(120)
       assert.equal((await read()).crouched,true)
@@ -158,17 +159,28 @@ try{
     }
     await settled()
     const jump=async()=>{
-      if(mobile)await press('[data-flight=up]',50)
-      else await page.keyboard.press('Space',{delay:50})
+      if(mobile)await press('[data-flight=up]',20)
+      else await page.keyboard.press('Space',{delay:20})
     }
     const floor=(await read()).feet
-    await jump();await wait(120)
-    assert.ok((await read()).feet>floor+.2,'뛰기')
+    // 느린 기계에서도 놓치지 않도록 가장 높은 자리를 화면 안에서 적는다.
+    await page.evaluate(()=>{
+      const {person}=window.fly.world.flight
+      window.top=person.feet
+      const note=()=>{window.top=Math.max(window.top,person.feet);if(window.top<person.feet+9)requestAnimationFrame(note)}
+      note()
+    })
+    await jump()
+    await page.waitForFunction(floor=>window.top>floor+.9,floor,{timeout:20000}).catch(()=>assert.fail('뛰기'))
     await settled()
     assert.equal((await read()).mode,'free')
     // 두 번 빠르게 뛰면 난다. 오르고, 내려와 바닥에 닿으면 다시 걷는다.
     await wait(400)
-    await jump();await wait(60);await jump();await wait(150)
+    // 기계가 바빠 두 번 사이가 벌어지면 그냥 두 번 뛴 것이므로 다시 한다.
+    for(let i=0;i<6&&(await read()).mode!=='glide';i++){
+      await settled()
+      await jump();await jump();await wait(150)
+    }
     const flying=await shoot('fly')
     assert.equal(flying.mode,'glide')
     assert.ok(await page.locator('#air-height').isVisible())

@@ -1280,15 +1280,25 @@ impl Build<'_> {
             return;
         }
         let y0 = self.top + if s.tablet() { 128. } else { 112. };
-        let most = s.width - 90.;
+        // On a short screen the pad for flying and the lever of a left hand
+        // reach up beside it.
+        let short = s.landscape() && s.height <= 500.;
+        let pad = short && self.scene.view.flying();
+        let most = if pad { s.width - self.left - self.right - 256. } else { s.width - 90. };
+        let left = self.left
+            + match (short && self.scene.lefty, pad) {
+                (true, _) => 72.,
+                (_, true) => 184.,
+                _ => 0.,
+            };
         let text = Type::new(13., 600.).line(16.9);
-        let (mut x, mut y, mut line) = (self.left, y0, 0f32);
+        let (mut x, mut y, mut line) = (left, y0, 0f32);
         for (i, name) in names.iter().enumerate() {
             let lines = wrapped(name, text, most - 26., false);
             let wide = lines.iter().map(|l| l.width).fold(0., f32::max) + 26.;
             let tall = (lines.iter().map(|l| l.height).sum::<f32>() + 2.).max(36.);
-            if i > 0 && (!s.landscape() || x + wide > self.left + most) {
-                (x, y) = (self.left, y + line + 14.);
+            if i > 0 && (!s.landscape() || x + wide > left + most) {
+                (x, y) = (left, y + line + 14.);
                 line = 0.;
             }
             line = line.max(tall);

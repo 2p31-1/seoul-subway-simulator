@@ -79,6 +79,7 @@ return {
   'hud-free':hud({view:'free',offset:417,speed:40}),
   'hud-doors':hud({route:'K2',station:'강남',doors:true}),
   'hud-branch':hud({route:'K1',station:'구로',doors:true}),
+  'hud-branch-free':hud({route:'K1',station:'구로',doors:true,view:'free'}),
   'hud-changeover':hud({route:'K4',station:'남태령',offset:400,speed:45}),
   'hud-passenger':hud({view:'passenger',offset:500,speed:60,mode:'ride'}),
   'hud-ride':hud({mode:'ride',doors:true,notch:-4}),
