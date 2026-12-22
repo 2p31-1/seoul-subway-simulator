@@ -54,6 +54,8 @@ export type Fit={
   /** Narrow upright stripes on the wall instead: width, pitch, colour and the
    * colours of the two blocks that cap each of them. */
   stripe?:[width:number,pitch:number,color:number,caps:[number,number]]
+  /** Square of dark stone in the floor under each island column. */
+  plinth?:number
   /** Dark polished slab behind each name board, spreading out at the ceiling. */
   flare?:number
   /** Round columns: radius, pitch, colour, and the look of the shaft. */
@@ -782,6 +784,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     for(const [i,d] of marks(fit.columns!.pitch,fit.columns!.pitch/2).entries()){
       if(inWell(d,fit.columns!.r+.5)||fit.arcade&&Math.abs(d-mid)<12.6)continue
       column(d,centre,i)
+      if(fit.plinth!==undefined)b.box(stone,d,centre,f+.006,2.9,.009,2.9,fit.plinth)
       if(i%2===0)for(const o of [-1,1])for(const k of [-.36,.36])
         if(!inWell(d+o*(fit.columns!.r+1.2),.6))cube(d+o*(fit.columns!.r+1.1),centre+k)
     }

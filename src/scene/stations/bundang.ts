@@ -23,7 +23,7 @@ export const bundang:Record<string,Fit>={
   K211:{...base,wall:0xc4c9cc,panel:[1.25,.82],floor:0xbab7b0},
   K212:{...base,wall:0xd6dad4,panel:[1.5,.62],floor:0xc5b9ac,joint:0x9a9f9b},
   // Gangnam-gu Office: speckled granite on the walls and the wide columns, dark bars in the floor.
-  K213:{...base,wall:0xb4b1a6,panel:[1.2,.6],joint:0x8a877e,floor:0xb9b1a6,inlay:['bars',0x5a5957],columns:{...white,color:0x98938a}},
+  K213:{...base,wall:0xb4b1a6,panel:[1.2,.6],joint:0xa6a298,floor:0xb9b1a6,inlay:['bars',0x5a5957],columns:{...white,color:0x98938a}},
   // Seonjeongneung: speckled granite, a dark slab spreading behind each board, amber and slate floor squares.
   K214:{...base,wall:0xb9b0a4,panel:[1.2,.6],joint:0x8b8379,flare:0x34383d,floor:0xb6a898,inlay:['rows',0x2c2a29],lights:[[2.5,'panel',3],[-1.3,'panel',6]]},
   // Seolleung: granite cut by an amber and a green line, green columns and dark
@@ -34,8 +34,8 @@ export const bundang:Record<string,Fit>={
   // Hanti: rough granite, red square columns and a floor in three tones.
   K216:{...base,median:slab,wall:0xaca69b,panel:[1.2,.5],joint:0x716d66,bands:[sign],pairs:'back',floor:0xc4beb4,inlay:['weave',0x4a4a4c],columns:{...white,square:true,r:.46,color:0xb8322c,style:undefined,base:0x3d3b3c}},
   // Dogok: one island with yellow columns, an orange ring on each.
-  K217:{...base,pads:false,wall:0xb9b5aa,floor:0xc8c5bc,inlay:['bands',0x57565a],lights:[[2.2,'cross',2.4]],
-    columns:{...white,r:.68,pitch:9.6,color:0xdcb53c,ring:[2.05,.2,0xc9632f],base:0x2a2a28}},
+  K217:{...base,pads:false,wall:0xb9b5aa,floor:0xc8c5bc,inlay:['bands',0x57565a],plinth:0x2c2b2d,lights:[[2.2,'cross',2.4]],
+    columns:{...white,r:.8,pitch:9.6,color:0xdcb53c,ring:[2.05,.2,0xc9632f],base:0x2a2a28}},
   // Guryong: grey granite cut by black uprights, an amber strip at the signs.
   K218:{...base,median:slab,wall:0xb7b4ac,panel:[1.2,.6],joint:0x7f7d77,strips:[.3,9.4],bands:[sign],floor:0xc3beb3},
   K219:{...base,median:slab,pairs:'back',wall:0xe4e2dd,panel:[1.2,.62],bands:[sign],floor:0xc3beb4},
