@@ -1,13 +1,13 @@
 import {forestBay,platformDetails,type PlatformDetails} from './platform-details.ts'
 import {stationSurvey,type Survey} from './station-survey.ts'
-import {finishPitch,platformFinish,type Finish} from './platform-finish.ts'
-import {formCeiling,formDado,formFloor,formOuter,formPiers,platformForm,type Form} from './stations/platform-form.ts'
+import {doorwayMarks,finishPitch,platformFinish,type Finish} from './platform-finish.ts'
+import {edgeCeiling,formCeiling,formDado,formFloor,formOuter,formPiers,platformForm,type Form} from './stations/platform-form.ts'
 import {nineStation} from './nine-station.ts'
 import {gayangStation,gayangAprons,gayangDoors,updateGayang} from './gayang.ts'
 import {gimpoTransfer} from './gimpo-transfer.ts'
 import {incheonTerminal} from './incheon-terminal.ts'
 import * as T from 'three'
-import {Batch,HALF,PI,tint,random,type ProfilePoint} from './geometry.ts'
+import {Batch,HALF,PI,tint,random,wrapAngle,type ProfilePoint} from './geometry.ts'
 import {type Course,type Platform} from '../course.ts'
 import {sidingAt,gapAt,gateOfTunnel,proportions} from './way.ts'
 import {type Network,clamp} from '../lines.ts'
@@ -285,7 +285,7 @@ export class Station {
           if(!this.gyeongin)continue
           expressFence(b,a,z,x,s,f)
         }
-        if(!this.nine&&!detail.forest){
+        if(!this.nine&&!detail.forest&&(this.outdoor||this.finish?.doors!=='pads')){
           const mark=x-s*.64
           b.sweep('bumps',a,z,[[mark-.152,f+.014],[mark+.152,f+.014]],0xffffff,.304,2)
           const x2=mark-s*.23
@@ -425,7 +425,8 @@ export class Station {
           }else if(detail.forest&&Math.abs(slot)!==10){
             forestBay(b,d,x,sign,f,(slot%2===0?1:-1)*this.c.dir)
           }else if(index%5===2&&side<0||detail.forest){
-            b.box('paint',d,x+.113*sign,h,.2,1.25,4.64,0x32353d)
+            if(this.finish?.doors==='studs')b.box('steel',d,x+.113*sign,h,.2,1.19,4.58,0xb4b8ba)
+            else b.box('paint',d,x+.113*sign,h,.2,1.25,4.64,0x32353d)
             b.face(this.labels.map,d,x+.227*sign,h,4.53,1.13,facing)
           }else{
             posters(d,h,.061)
@@ -506,6 +507,8 @@ export class Station {
       if(korea){
         for(const {a,z,doors} of extensions)stationDoors(b,this.labels,doors,edgeX,s,f,width,strip,a,z)
         stationDoors(b,this.labels,positions,edgeX,s,f,width,strip,start,end,animated?[this.slideA,this.slideB]:undefined)
+        if(this.finish?.doors&&!this.outdoor&&!this.details[edgeX>gap/2?1:0].forest)
+          doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,edgeCeiling(this.form,side>0,f,this.y),this.finish.doors==='pads')
         if(this.details[edgeX>gap/2?1:0].forest){
           for(const d of positions){
             b.sweep('bumps',d-width/2,d+width/2,[[edgeX+s*.46,f+.014],[edgeX+s*.764,f+.014]],0xffffff,.304,2)
@@ -720,7 +723,12 @@ export class Station {
         }
         b.face('shadow',d,x,f+.026,2,1.7,0,0xffffff,-HALF)
         const signX=x+delta*(radius+.025)
-        if(this.labels.header){
+        if(round&&finish&&radius>.4&&this.labels.header&&!this.labels.column){
+          // Large sheets follow the curve of the wide Seoul columns.
+          const r=radius+.008,height=r*wrapAngle*4/3
+          b.wrap('steel',d,x,f+1.62,r-.003,height+.03,delta*HALF,0x8d979b)
+          b.wrap(x===column?this.labels.pole:this.labels.farPole,d,x,f+1.62,r,height,delta*HALF)
+        }else if(this.labels.header){
           const {width,height}=this.labels.column??{width:.5,height:.667}
           b.box('steel',d,signX,f+1.6,.042,height+.037,width+.036,0x8d979b)
           b.face(x===column?this.labels.pole:this.labels.farPole,d,signX+delta*.024,f+1.6,width,height,delta*HALF)

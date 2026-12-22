@@ -61,6 +61,14 @@ function clip(points:ProfilePoint[],lo:number,hi:number){
   return out
 }
 
+/** Underside of the ceiling beside the doors, where monitors hang. */
+export function edgeCeiling(form:Form|undefined,island:boolean,f:number,y:number){
+  if(!form?.ceiling||form.ceiling==='cavern')return y
+  if(form.ceiling==='flat')return f+form.height
+  if(!island||form.ceiling==='cove')return f+form.height+.35
+  return f+form.height+(form.ceiling==='scoop'?.32:0)
+}
+
 /** Draws the ceiling and its lights. The caller keeps the slab above. */
 export function formCeiling(b:Batch,form:Form,r:Room){
   const {a,z,f,y}=r,aisle=form.height,panel=form.panel??r.ceiling,inner=form.inner??panel
