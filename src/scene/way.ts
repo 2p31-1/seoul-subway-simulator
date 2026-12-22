@@ -570,6 +570,8 @@ function tunnel(b:Batch,a:number,z:number,tube:boolean){
     b.box('base',d-.077,x,1.49,.084,.084,.036,0x422d28)
   },42)
 }
+/** The cement print is dark. This brings it up to clean, dry concrete. */
+const paleCement=new T.Color(0xe3dccd).multiplyScalar(2.2)
 export function viaduct(b:Batch,a:number,z:number){
   const c=b.course
   if(c.line.code==='Ke'&&arexWest(b,a,z))return
@@ -679,7 +681,7 @@ export function viaduct(b:Batch,a:number,z:number){
       const x=s<0?left(d)-2.83:right(d)+2.83
       // The main line comes down to Yeongdeungpo in the open.
       if(upper>-.8&&!(c.line.code.startsWith('K1')&&yard.stop.code==='139')&&!walledCut(c,d)&&!stoneCut(c,d)&&!gwangunCover(c,d,s)){
-        b.box('cement',d,x,(upper-.8)*.5,.38,upper+1.6,span,ilsan?cutting.wall:0xe3dccd)
+        b.box('cement',d,x,(upper-.8)*.5,.38,upper+1.6,span,ilsan?cutting.wall:paleCement)
         b.box(ilsan?'cement':'column',d,x,upper+.45,.46,.78,span,ilsan?cutting.cap:0xc3beb2)
         b.box('steel',d,x,upper+.89,.44,.09,span,0x52565a)
         // Smooth pale concrete at Sillim, with a joint between the pours.

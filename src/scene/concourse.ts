@@ -1,3 +1,4 @@
+import * as T from 'three'
 import type {Course,Platform} from '../course.ts'
 import {Batch,HALF,PI,type ProfilePoint} from './geometry.ts'
 import {canvasMap} from './materials.ts'
@@ -93,6 +94,13 @@ for(const row of rows as Row[]){
   const paint:Paint={pattern:row.pattern,open:row.booth==='none',panel:row.lights==='panel'}
   for(const key of shades){const v=row[key];if(v?.startsWith('#'))paint[key]=parseInt(v.slice(1),16)}
   for(const id of row.ids)paints.set(row.route+'/'+id,paint)
+}
+
+/** Ceilings are lit by the floor, which turns them brown. Photographs show
+ * them nearly as pale as the walls. */
+const pale=(color:number)=>{
+  const c=new T.Color(color),g=(c.r+c.g+c.b)/3
+  return c.lerp(new T.Color(g,g,g),.35).multiply(new T.Color(.92,.98,1.12))
 }
 
 export type Dress={finish:Finish,wall:number,post:number,ceiling:number,floor:number,line:number,round:boolean}
@@ -340,8 +348,8 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
     from=l+mouthWidth
   }
   // Suspended panels, cross tubes in rows.
-  b.sweep('ceiling-panel',a,z,[[left,top],[right,top]],paint.ceiling??dress.ceiling,finishPitch['ceiling-panel'],1.5,undefined,
-    d=>1.4+.12*Math.cos((d-gate)*PI/1.5))
+  b.sweep('ceiling-panel',a,z,[[left,top],[right,top]],pale(paint.ceiling??dress.ceiling),finishPitch['ceiling-panel'],1.5,undefined,
+    d=>2.2+.12*Math.cos((d-gate)*PI/1.5))
   const tubes=Math.max(3,Math.round((right-left)/3.4))
   for(let d=gate-Math.floor((gate-a-1)/3)*3;d<z-.8;d+=3)for(let i=0;i<tubes;i++){
     const x=left+(right-left)*(i+.5)/tubes
@@ -422,8 +430,8 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
     b.box('steel',d,x+s*.03,y+at,.06,h+.1,w+.1,0x5e666b);b.face(k,d,x+s*.066,y+at,w,h,s*HALF)
   }
   if(labels.map){board(gate+9.6,1,labels.map,4.4,1.1);board(gate-4.4,-1,labels.map,4.4,1.1)}
-  for(let i=0;i<4;i++)board(gate+5.6+i*2.1,-1,'ad'+i,1.5,1.5)
-  for(let i=0;i<2;i++)board(gate-3.4-i*2.1,1,'ad'+(i+1),1.5,1.5)
+  for(let i=0;i<4;i++)board(gate+5.6+i*2.1,-1,labels.ads[i]??'ad'+i,1.5,1.5)
+  for(let i=0;i<2;i++)board(gate-3.4-i*2.1,1,labels.ads[i+1]??'ad'+(i+1),1.5,1.5)
   // Staff room, extinguishers and a hydrant.
   const door=z-2.6
   b.box('steel',door,right-.03,y+1.12,.06,2.24,1.86,0x8a9296)
@@ -471,7 +479,7 @@ export function buildShaft(b:Batch,hall:Hall,wall:number,finish:Finish,ceiling:n
     for(const x of [left,right])b.sweep(key,a,z,[[x,y],[x,high,.8]],wall,pitch)
     for(const d of [a,z])b.quad(key,b.coord(d,left,y),b.coord(d,left,high),b.coord(d,right,high),b.coord(d,right,y),wall,pitch)
     for(const [u,v,l,r] of [[a,w0,left,right],[w1,z,left,right],[w0,w1,left+reach,right-reach]])b.sweep('paving',u,v,[[l,y],[r,y]],0xd8d8d4,finishPitch.paving)
-    b.sweep('ceiling-panel',a,z,[[left,high],[right,high]],ceiling,finishPitch['ceiling-panel'],1.5,undefined,()=>1.4)
+    b.sweep('ceiling-panel',a,z,[[left,high],[right,high]],pale(ceiling),finishPitch['ceiling-panel'],1.5,undefined,()=>2)
     for(let d=a+1.5;d<z;d+=3)for(const x of [left+1.6,left+4.4,(left+right)/2,right-4.4,right-1.6])b.box('lamp',d,x,high-.02,.6,.02,.6,0xe8f0ff)
     return
   }
