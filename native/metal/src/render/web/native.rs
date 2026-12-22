@@ -4,7 +4,7 @@
 //! 모델 하나의 정점, 인덱스, 인스턴스는 버퍼 세 개에 이어 붙인다. 그리기마다 버퍼를 바꿔 걸지
 //! 않고, 모델을 지우면 버퍼도 함께 사라진다.
 use super::{
-    frame::RESERVED,
+    frame::{PANORAMAS, RESERVED},
     gpu::Map,
     material::{Material, kind_name, program_key},
     photos::Photos,
@@ -22,7 +22,7 @@ use seoul_port::{
 };
 use std::{
     any::Any,
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap},
     sync::{Arc, Weak},
 };
 use wgpu::{self as g, util::DeviceExt};
@@ -142,6 +142,8 @@ pub struct Native {
     mirror: Option<Arc<port::Texture>>,
     /// 배경과 환경맵으로 쓰는 사진의 경로와 번호.
     panoramas: Vec<(String, u32)>,
+    /// 큐브 대신 평면 텍스처로 둘 하늘.
+    folding: BTreeSet<u32>,
     pictures: HashMap<(Source, [bool; 4]), Picture>,
     /// 쓰는 텍스처는 없지만 원본이 남아 있을 수 있는 그림.
     idle: Vec<(Source, [bool; 4])>,
@@ -216,6 +218,13 @@ impl Renderer {
     /// 파노라마를 부탁한다. 다 풀면 [`Self::receive_photos`]가 올린다.
     pub(super) fn load_panorama(&mut self, id: u32, path: &str) {
         self.native.panoramas.push((path.into(), id));
+        self.photos().request(path);
+    }
+
+    /// 큐브로 둔 하늘을 평면으로 되돌리려고 다시 푼다. 다 풀면 [`Self::fold`]가 바꾼다.
+    pub(super) fn fold_panorama(&mut self, id: u32) {
+        self.native.folding.insert(id);
+        let (_, path) = PANORAMAS.into_iter().find(|p| p.0 == id).expect("파노라마");
         self.photos().request(path);
     }
 
@@ -468,6 +477,11 @@ impl Renderer {
                     users.push(t.id);
                 }
                 p.texture = Some(made);
+            }
+            if let Some((id, _)) = PANORAMAS.into_iter().find(|p| p.1 == path)
+                && self.native.folding.remove(&id)
+            {
+                self.fold(id, pixels);
             }
         }
         if !users.is_empty() {
