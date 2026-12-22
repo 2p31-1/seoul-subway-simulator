@@ -22,13 +22,15 @@ export const bundang:Record<string,Fit>={
   K212:{...base,wall:0xd6dad4,panel:[1.5,.62],floor:0xc5b9ac,joint:0x9a9f9b},
   // Gangnam-gu Office: speckled granite, wide tiled columns on a black foot.
   K213:{...base,wall:0xb4b1a6,panel:[1.2,.6],joint:0x8a877e,floor:0xb9b1a6,columns:{...white,color:0xbdb9b1}},
-  // Seonjeongneung: granite between dark piers, amber and slate floor squares.
-  K214:{...base,wall:0xb9b0a4,panel:[1.2,.6],joint:0x8b8379,strips:[.62,9.4],floor:0xb6a898,inlay:['rows',0x2c2a29],lights:[[2.5,'panel',3],[-1.3,'panel',6]]},
-  // Seolleung: no ceiling panels, a dark void with round lamps.
-  K215:{...base,wall:0xb9b4aa,panel:[1.2,.6],joint:0x8d887f,bands:[sign,[1.84,.07,0x3f8f55]],floor:0x9f978c,ceiling:0x3a393d,row:false,
-    lights:[[1.5,'spot',3.2],[2.9,'spot',3.2]]},
-  // Hanti: red square columns, black floor bars and white upright tiles.
-  K216:{...base,tile:'upright',wall:0xe0ddd2,floor:0xc4beb4,pairs:'back',inlay:['weave',0x4a4a4c],columns:{...white,square:true,r:.46,color:0xb8322c,style:undefined,base:0x3d3b3c}},
+  // Seonjeongneung: speckled granite, a dark slab spreading behind each board, amber and slate floor squares.
+  K214:{...base,wall:0xb9b0a4,panel:[1.2,.6],joint:0x8b8379,flare:0x34383d,floor:0xb6a898,inlay:['rows',0x2c2a29],lights:[[2.5,'panel',3],[-1.3,'panel',6]]},
+  // Seolleung: granite cut by an amber and a green line, green columns and dark
+  // slabs along the floor. In July 2026 the ceiling was open for works; the
+  // finished ceiling of 2025 is shown.
+  K215:{...base,wall:0xb9b4aa,panel:[1.2,.6],joint:0x8d887f,bands:[sign,[1.84,.07,0x3f8f55]],floor:0xa99f92,inlay:['planks',0x3d3c3d],
+    lights:[[2.4,'cross',2.4],[-1.3,'cross',4.8]],columns:{...white,r:.55,color:0x74a951,base:0x5b5e5c}},
+  // Hanti: rough granite, red square columns and a floor in three tones.
+  K216:{...base,wall:0xaca69b,panel:[1.2,.5],joint:0x716d66,bands:[sign],pairs:'back',floor:0xc4beb4,inlay:['weave',0x4a4a4c],columns:{...white,square:true,r:.46,color:0xb8322c,style:undefined,base:0x3d3b3c}},
   // Dogok: one island with yellow columns, an orange ring on each.
   K217:{...base,pads:false,wall:0xb9b5aa,floor:0xc8c5bc,inlay:['bands',0x57565a],lights:[[2.2,'cross',2.4]],
     columns:{...white,r:.68,pitch:9.6,color:0xdcb53c,ring:[2.05,.2,0xc9632f],base:0x2a2a28}},
@@ -44,16 +46,17 @@ export const bundang:Record<string,Fit>={
   // Gachon Univ.: straw tiles under an amber cornice, grey floor chequers.
   K223:{...base,tile:'square',wall:0xdfc089,bands:[[2.98,.4,amber]],floor:0xcbc7bc,inlay:['squares',0x85847e]},
   // Taepyeong: herringbone brick. Yatap: plain courses under an amber cornice.
-  K224:{...base,tile:'herringbone',wall:0x9b4a38,floor:0xccc3b7,inlay:['squares',0x827d76],lights:[[2.3,'cross',1.8],[-1.2,'cross',1.8]]},
+  K224:{...base,tile:'herringbone',wall:0x9b4a38,dado:[.6,0xb7b1a6],floor:0xccc3b7,inlay:['squares',0x827d76],lights:[[2.3,'cross',1.8],[-1.2,'cross',1.8]]},
   K225:{...base,wall:0xe3e0db,panel:[1.5,.72],floor:0xc7bbad,lights:[[2.4,'along',1.5],[-1.2,'along',3]]},
   K226:{...base,tile:'brick',wall:0x75503f,bands:[cornice],floor:0xc9c6be,inlay:['squares',0x77777a],lights:[[2.4,'along',1.8],[-1.2,'along',3.6]]},
-  // Imae: broad stripes of cream and pale blue tile, white columns.
-  K227:{...base,pairs:'back',wall:0xb9c0c6,second:0xdcd6c6,panel:[.9,3.4],bands:[[1.62,.36,0xdfc940]],floor:0xbcb0a5,columns:{...white,r:.46,color:0xe6e4df}},
+  // Imae: narrow cream stripes with brown caps on grey tile, white columns.
+  K227:{...base,pairs:'back',wall:0xb3b9c1,panel:[1.05,.8],stripe:[.36,1.05,0xe2dcca,[0x4b4844,0x8c867b]],bands:[[1.62,.36,0xdfc940]],floor:0xbcb0a5,columns:{...white,r:.46,color:0xe6e4df}},
   // Seohyeon: an unlined dark ceiling, tiled columns and a brown step pattern.
   K228:{...base,tile:'square',wall:0xddd5c8,bands:[cornice,[.86,.4,0xb06a3c]],floor:0xa79d88,ceiling:0x77736b,
     columns:{...white,r:.52,color:0xddd8cc,ring:[.5,.24,0x8a4030],base:0x74736e}},
-  // Sunae: upright clay strips in rose, brown and cream, also round the columns.
-  K229:{...base,tile:'clay',wall:0xa9877a,floor:0xbdb2a8,columns:{...white,r:.55,color:0xa67960,style:'clay',base:0xa9acad}},
+  // Sunae: white tiles with two sky blue courses under an amber cornice. Clay
+  // strips in rose, brown and cream cover the columns.
+  K229:{...base,tile:'square',wall:0xe4e2da,bands:[cornice,[2.24,.2,0x67a5c8],[.92,.22,0x67a5c8]],floor:0xbdb2a8,columns:{...white,r:.55,color:0xa67960,style:'clay',base:0xa9acad}},
   // Jeongja and Migeum: cream tiles, dark squares on the floor of Jeongja,
   // an amber cornice with the route over the name boards.
   K230:{...base,tile:'square',wall:0xdcd6c0,bands:[cornice,[2.02,.1,0x86a878],[1.2,.1,0x86a878]],floor:0xc3beb7,inlay:['squares',0x47484a],lights:[[2.3,'cross',1.8],[-1.2,'cross',3.6]]},

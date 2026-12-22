@@ -19,7 +19,7 @@ export type Signs=ReturnType<typeof signs>
 export type Fit={
   /** Tile colour, and dark insets: [kind, colour]. */
   floor:number
-  inlay?:['bars'|'squares'|'bands'|'long'|'weave'|'chevron'|'rows'|'lines',number]
+  inlay?:['bars'|'squares'|'bands'|'long'|'weave'|'chevron'|'rows'|'lines'|'planks',number]
   wall:number
   /** Panel length and course height. Odd courses shift by half a panel. */
   panel:[number,number]
@@ -50,6 +50,11 @@ export type Fit={
   pads?:boolean
   /** Every second wall panel in another stone. */
   second?:number
+  /** Narrow upright stripes on the wall instead: width, pitch, colour and the
+   * colours of the two blocks that cap each of them. */
+  stripe?:[width:number,pitch:number,color:number,caps:[number,number]]
+  /** Dark polished slab behind each name board, spreading out at the ceiling. */
+  flare?:number
   /** Round columns: radius, pitch, colour, and the look of the shaft. */
   columns?:{r:number,pitch:number,color:number,u?:number,base?:number,style?:'steel'|'rings'|'clay',
     /** Colour of the columns next to the stairs, and columns without a station plate. */
@@ -286,6 +291,14 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     if(fit.dado)b.sweep('paint',a,z,[[x+s*.006,f+fit.skirt],[x+s*.006,f+fit.dado[0]]],tint(fit.dado[1],1.98))
     if(fit.second!==undefined)for(const d of marks(length*2))
       b.box('paint',d+length/2,x+s*.006,(f+top)/2,.01,top-f,length,tint(fit.second,1.98))
+    if(fit.stripe){
+      const [wide,pitch,color,[cap,low]]=fit.stripe
+      for(const d of marks(pitch,pitch/2)){
+        b.box('paint',d,x+s*.006,(f+top)/2,.01,top-f,wide,tint(color,1.98))
+        b.box('paint',d,x+s*.009,f+2.94,.01,.6,wide,tint(cap,1.98))
+        b.box('paint',d,x+s*.009,f+2.53,.01,.24,wide,tint(low,1.98))
+      }
+    }
     if(fit.form==='arch'){
       // Fluted grey band under the lit cove, level with the name boards.
       b.sweep('paint',a,z,[[x+s*.02,f+1.62],[x+s*.02,f+2.18]],tint(0x8d9194,1.02))
@@ -359,12 +372,21 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       for(const [i,d] of marks(1.8).entries())for(let j=0;j<6;j++){
         const u=from+.6+j*1.2
         if((i+j)%2)slab(d,u,1.16,.58);else slab(d+.9,u,.58,1.16)
+        if((i+j)%2)slab(d+.6,u+.3,.56,.56,0x8f8c88)
       }
       return
     }
     if(kind==='lines'){
       // Thin slate courses across the platform.
       for(const d of marks(1.8))if(!inWell(d,.1))b.box('granite',d,at(middle),f+.004,to-from,.007,.16,color)
+      return
+    }
+    if(kind==='planks'){
+      // Dark slabs lengthwise, four abreast, between pale courses.
+      for(const d of marks(3.3)){
+        for(let j=0;j<4;j++)slab(d,from+(to-from)*(j+.5)/4,.3,2.2)
+        slab(d+1.65,middle,to-from,.28,0xdedbd4)
+      }
       return
     }
     if(kind==='rows'){
@@ -541,6 +563,11 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     const level=h>2?f+(fit.skirt+fit.roof)/2:fit.form==='arch'?f+1.9:f+1.62
     for(const d of marks(16,8*dir)){
       if(inWell(d,w/2+.3))continue
+      if(fit.flare!==undefined){
+        const p=(q:number,h:number)=>b.coord(d+q,x+s*.016,h)
+        b.box('granite',d,x+s*.008,(f+roof)/2,.014,roof-f,.96,fit.flare)
+        for(const o of [-1,1])b.quad('granite',p(o*.48,roof-.62),p(o*.48,roof),p(o*1.2,roof),p(o*1.2,roof-.02),fit.flare)
+      }
       if(!fit.upright&&fit.form!=='arch'&&(!plaque||plaque.edge!==undefined))b.box('paint',d,x+s*.03,level,.05,h+.03,w+.03,0x3a4148)
       if(fit.upright){
         b.box('steel',d,x+s*.025,f+1.62,.05,1.26,.94,0xb4b8ba)
@@ -570,7 +597,10 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       }else{
         b.box('steel',d-.5,x+s*.03,f+.95,.05,1.2,.8,0xb9bcbd)
         b.box('steel',d+.5,x+s*.03,f+.95,.05,1.2,.8,0xb9bcbd)
-        b.box('red',d+1.2,x+s*.09,f+2,.16,.26,.24,0x8f2a26)
+        // Emergency telephone sign: a white handset on a red plate.
+        b.box('paint',d+1.2,x+s*.02,f+2,.03,.28,.28,0xb5332c)
+        b.box('paint',d+1.2,x+s*.04,f+2.03,.01,.04,.15,0xf1efec)
+        for(const o of [-.06,.06])b.box('paint',d+1.2+o,x+s*.04,f+2,.01,.08,.04,0xf1efec)
       }
     }
   }
