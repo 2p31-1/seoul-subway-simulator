@@ -151,7 +151,7 @@
 /* On foot: directions by the left thumb, jump beside the controller. */
 .touch-cab #heads-up .flight-pad.person{grid-template:". forward ." 44px "left crouch right" 44px ". back reset" 44px/44px 44px 44px;touch-action:none}
 .touch-cab .flight-jump{position:absolute;right:0;bottom:0;display:grid;gap:8px}
-#game.touch-cab #flight .flight-jump button{width:52px;height:52px;border-radius:26px;border:1.5px solid #ffffffa6;background:#0d141e52}
+#game.touch-cab #flight .flight-jump button{grid-area:auto;width:52px;height:52px;border-radius:26px;border:1.5px solid #ffffffa6;background:#0d141e52}
 .touch-cab .person button{touch-action:none}
 .touch-cab #glide-stats{justify-content:flex-start;padding:0 0 4px;gap:8px;font-size:12px}
 .touch-cab #glide-stats b{display:none}
