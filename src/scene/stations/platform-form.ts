@@ -10,14 +10,14 @@ import rows from '../../seoul/platform-form.json' with {type:'json'}
 // against 2.1 m screen-door leaves. Sources in docs/seoul-platform-form.md.
 export type Ceiling='flat'|'beams'|'gable'|'raised'|'vault'|'scoop'|'cove'|'cavern'
 export type Floor='checker'|'fan'|'patch'|'clay'|'spot'|'slate'|'marble'|'grid'|'lattice'
-type Row={route:string,ids:string[],ceiling?:Ceiling,panel?:string,inner?:string,floor?:Floor,dado?:string,dadoHeight?:number,dadoStone?:'marble'|'speckle'|'panel',lamps?:'cone'|'strip',coffer?:boolean,eave?:boolean,plank?:number,height?:number,width?:number,row?:number,jut?:[number,number],lift?:boolean,rib?:number,rise?:number,stripe?:string,cross?:string,course?:string,lane?:string,stud?:string,studRows?:boolean,ladder?:string,rowBars?:string,girder?:string,girderPitch?:number,crossWidth?:number,crossPitch?:number,upper?:string,skirt?:string,pier?:string,pierLow?:string,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:string,band?:string,bars?:string,core?:string,coreShape?:'bore',between?:string,ribs?:string,pad?:string}
-export type Form=Readonly<{ceiling?:Ceiling,panel?:number,inner?:number,floor?:Floor,dado?:number,dadoHeight:number,dadoStone?:'marble'|'speckle'|'panel',lamps?:'cone'|'strip',coffer?:boolean,/** The ceiling curves down to the screen-door heads outside the row of tubes. */eave?:boolean,/** Width of long ceiling panels laid along the platform. */plank?:number,height:number,/** Broad side platforms: depth to the wall and to the columns, from the edge. */width?:number,row?:number,/** Beyond this distance past the centre the wall steps forward to the given depth. */jut?:[from:number,depth:number],/** Escalators beside the stairs. */lift?:boolean,/** Distance between the ribs of a coved ceiling. */rib?:number,rise?:number,stripe?:number,cross?:number,course?:number,lane?:number,stud?:number,studRows?:boolean,ladder?:number,rowBars?:number,girder?:number,girderPitch:number,crossWidth:number,crossPitch:number,upper?:number,skirt?:number,pier?:number,pierLow?:number,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:number,band?:number,bars?:number,core?:number,coreShape?:'bore',between?:number,ribs?:number,pad?:number,glow:number}>
+type Row={route:string,ids:string[],ceiling?:Ceiling,panel?:string,inner?:string,floor?:Floor,dado?:string,dadoHeight?:number,dadoStone?:'marble'|'speckle'|'panel',lamps?:'cone'|'strip',coffer?:boolean,eave?:boolean,plank?:number,spots?:boolean,lampPitch?:number,lampRows?:2,height?:number,width?:number,row?:number,jut?:[number,number],lift?:boolean,rib?:number,rise?:number,stripe?:string,cross?:string,course?:string,lane?:string,stud?:string,studRows?:boolean,ladder?:string,rowBars?:string,girder?:string,girderPitch?:number,crossWidth?:number,crossPitch?:number,upper?:string,skirt?:string,pier?:string,pierLow?:string,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:string,band?:string,bars?:string,core?:string,coreShape?:'bore',between?:string,ribs?:string,pad?:string}
+export type Form=Readonly<{ceiling?:Ceiling,panel?:number,inner?:number,floor?:Floor,dado?:number,dadoHeight:number,dadoStone?:'marble'|'speckle'|'panel',lamps?:'cone'|'strip',coffer?:boolean,/** The ceiling curves down to the screen-door heads outside the row of tubes. */eave?:boolean,/** Width of long ceiling panels laid along the platform. */plank?:number,/** Pairs of downlights over the doors in place of a row of tubes. */spots?:boolean,/** Distance between fixtures along the platform. */lampPitch:number,/** Two fixtures end to end over a narrow platform. */lampRows?:2,height:number,/** Broad side platforms: depth to the wall and to the columns, from the edge. */width?:number,row?:number,/** Beyond this distance past the centre the wall steps forward to the given depth. */jut?:[from:number,depth:number],/** Escalators beside the stairs. */lift?:boolean,/** Distance between the ribs of a coved ceiling. */rib?:number,rise?:number,stripe?:number,cross?:number,course?:number,lane?:number,stud?:number,studRows?:boolean,ladder?:number,rowBars?:number,girder?:number,girderPitch:number,crossWidth:number,crossPitch:number,upper?:number,skirt?:number,pier?:number,pierLow?:number,pierShape?:'round',outer?:'curve'|'joints'|'lines',outerTop?:number,band?:number,bars?:number,core?:number,coreShape?:'bore',between?:number,ribs?:number,pad?:number,glow:number}>
 const hex=(s?:string)=>s===undefined?undefined:parseInt(s.slice(1),16)
 const merged=new Map<string,Row>()
 for(const r of rows as Row[])for(const id of r.ids)merged.set(r.route+'/'+id,{...merged.get(r.route+'/'+id),...r})
 const forms=new Map<string,Form>()
 for(const [key,r] of merged)forms.set(key,{
-  ceiling:r.ceiling,panel:hex(r.panel),inner:hex(r.inner),floor:r.floor,dado:hex(r.dado),dadoHeight:r.dadoHeight??1.1,dadoStone:r.dadoStone,lamps:r.lamps,coffer:r.coffer,eave:r.eave,plank:r.plank,height:r.height??3.3,width:r.width,row:r.row,jut:r.jut,lift:r.lift,rib:r.rib,rise:r.rise,
+  ceiling:r.ceiling,panel:hex(r.panel),inner:hex(r.inner),floor:r.floor,dado:hex(r.dado),dadoHeight:r.dadoHeight??1.1,dadoStone:r.dadoStone,lamps:r.lamps,coffer:r.coffer,eave:r.eave,plank:r.plank,spots:r.spots,lampPitch:r.lampPitch??2.8,lampRows:r.lampRows,height:r.height??3.3,width:r.width,row:r.row,jut:r.jut,lift:r.lift,rib:r.rib,rise:r.rise,
   stripe:hex(r.stripe),cross:hex(r.cross),course:hex(r.course),lane:hex(r.lane),stud:hex(r.stud),studRows:r.studRows,ladder:hex(r.ladder),rowBars:hex(r.rowBars),girder:hex(r.girder),girderPitch:r.girderPitch??5.6,crossWidth:r.crossWidth??.3,crossPitch:r.crossPitch??8.4,upper:hex(r.upper),
   skirt:hex(r.skirt),pier:hex(r.pier),pierLow:hex(r.pierLow),pierShape:r.pierShape,outer:r.outer,outerTop:hex(r.outerTop),band:hex(r.band),bars:hex(r.bars),core:hex(r.core),coreShape:r.coreShape,between:hex(r.between),ribs:hex(r.ribs),pad:hex(r.pad),
   // Lines 7 and 8 were surveyed from lit ceilings. The scene lamps point
@@ -252,7 +252,10 @@ export function formCeiling(b:Batch,form:Form,r:Room){
           }
           plane(curve);seams(curve,5.6)
         }else b.sweep('base',a,z,[[e-o*.05,y+.2,.7],[e-o*.05,h,.95]],panel,1,4.2)
-        slats(e-o*(form.eave?1.1:.62),h-.12)
+        if(form.spots)lamps(d=>{
+          for(const q of [.62,1.02])b.pole('lamp',d,e-o*q,h-.012,.085,.025,0xeef2ff)
+        },2.8)
+        else slats(e-o*(form.eave?1.1:.62),h-.12)
       }
       // Boxed beams hang below the panels, one along the platform carrying
       // the lamps and the rest across it.
@@ -264,7 +267,7 @@ export function formCeiling(b:Batch,form:Form,r:Room){
         for(const [u0,u1] of along)b.sweep('base',u0,u1,[[axis-.27,h],[axis-.27,h-drop],[axis+.27,h-drop],[axis+.27,h]],beam,1,4.2)
       }
       // Fixtures over the walkway, clear of the columns and stairs.
-      const kind=r.lights??'line',rows=form.core!==undefined?[left+w*.25,right-w*.25]:centre?[left+w*.33,mid,right-w*.33]:form.row?[edge-s*form.row*.58,(edge-s*form.row+back)/2]:w>6.5?[edge-s*w*.38,back+s*w*.22]:[back+s*w*.38]
+      const kind=r.lights??'line',rows=form.core!==undefined?[left+w*.25,right-w*.25]:centre?[left+w*.33,mid,right-w*.33]:form.lampRows===2?[edge-s*w*.36,edge-s*w*.72]:form.row?[edge-s*form.row*.58,(edge-s*form.row+back)/2]:w>6.5?[edge-s*w*.38,back+s*w*.22]:[back+s*w*.38]
       if(form.lamps==='strip'&&!centre){
         // One luminous channel runs the whole length, with a cove at the wall.
         const run=(u:number,v:number)=>{
@@ -276,15 +279,16 @@ export function formCeiling(b:Batch,form:Form,r:Room){
         b.sweep('lamp',a,z,[[back+s*.05,h-.02],[back+s*.13,h-.02]],0xe8f0ff,1,4.2)
         continue
       }
-      for(const x of rows)lamps(d=>{
-        if(inWell(d,x))return
+      for(const [i,x] of rows.entries())lamps(d=>{
+        // The aisle behind the columns ends where the wall steps forward.
+        if(inWell(d,x)||i&&form.jut&&(d-r.d)*s>form.jut[0]-.7)return
         if(kind==='disc'){b.pole('steel',d,x,h-.008,.18,.03,0xc9cac8);b.pole('lamp',d,x,h-.022,.15,.025,0xe8f0ff)}
         else{
           const [u,v]=kind==='panel'?[.58,.58]:kind==='cross'?[1.24,.2]:[.2,1.24]
           const under=h+lift(x)-drop
           b.box('steel',d,x,under-.02,u+.09,.05,v+.09,0xc3c4c2);b.box('lamp',d,x,under-.036,u,.03,v,0xe8f0ff)
         }
-      },2.8)
+      },form.lampPitch)
       continue
     }
     if(form.ceiling==='beams'){
