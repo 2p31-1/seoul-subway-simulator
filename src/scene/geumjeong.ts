@@ -334,7 +334,8 @@ export function geumjeongStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs
         const at=d+2.98
         b.box('base',at,mid,3.93,.119,.737,3.41,0x3d4a59)
         for(const o of [-1,1])b.box('steel',at+o*1.21,mid,4.995,.054,1.41,.046,0x969a9d)
-        b.face(labels.nameFor(!active),at,mid-s*.068,3.93,3.38,.704,-s*HALF)
+        const panel=labels.plaque
+        b.face(labels.nameFor(!active),at,mid-s*.068,3.93,panel?.7*panel.width/panel.height:3.38,.704,-s*HALF)
         if(facing)b.face(facing.name,at,mid+s*.068,3.93,3.38,.704,s*HALF)
       }else if(Math.abs(i)<10)bench(d+3.45,mid,s)
     }

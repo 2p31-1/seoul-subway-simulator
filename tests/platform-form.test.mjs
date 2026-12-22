@@ -95,7 +95,7 @@ test('a wall down the middle leaves both aisles and the stairs open',()=>{
     assert.ok(m.side>0,id)
     m.platform()
     const walls=[],posts=[]
-    b.pole=(key,d,x,y,r)=>r>.3&&posts.push(x);b.box=b.face=b.wrap=b.rod=()=>{}
+    b.pole=(key,d,x,y,r)=>r>.3&&posts.push(x);b.place=(shape,key,d,x)=>key.startsWith('post')&&posts.push(x);b.box=b.face=b.wrap=b.rod=()=>{}
     b.sweep=(key,a,z,points)=>points[0][1]===m.floor&&Math.abs(Math.abs(points[0][0]-m.gap/2)-.9)<.01&&walls.push({a:a-st.d,z:z-st.d,x:points[0][0]})
     m.furniture()
     assert.equal(walls.length,4,id);assert.equal(posts.length,0,id+' columns')
@@ -152,6 +152,7 @@ test('the wall of Songpa steps forward past the stairs, with its boards, seats a
     b.sweep=(key,a,z,p)=>{if(key==='wall-upright')walls.push({a:a-st.d,z:z-st.d,x:p[0][0]})}
     b.quad=(key,...p)=>steps.push([key,p])
     b.pole=(key,d,x)=>{if(key.startsWith('post'))posts.push({d:d-st.d,x})}
+    b.place=(shape,key,d,x)=>b.pole(key,d,x)
     m.platform();m.furniture()
     const at=(d,left)=>walls.filter(w=>w.a<=d&&w.z>=d&&w.x<gapAt(course,st.d)/2===left).map(w=>w.x)
     assert.deepEqual(at(0,true).map(x=>+(near-x).toFixed(3)),[width])
@@ -235,6 +236,7 @@ test('the yellow path runs between doors and columns, only where the platform is
     const lanes=[],posts=[]
     b.sweep=(key,a,z,points,color)=>{if(color===0xd9a24a)lanes.push({a:a-st.d,z:z-st.d,x:(points[0][0]+points[1][0])/2})}
     b.pole=(key,d,x,y,r,h)=>{if(h>2.5&&r>.5)posts.push({d:d-st.d,x,r})}
+    b.place=(shape,key,d,x,y,w,h)=>{if(key.startsWith('post'))b.pole(key,d,x,y,w/2,h)}
     m.platform();m.furniture()
     assert.ok(lanes.length>=8&&posts.length>4,tag)
     for(const s of [-1,1]){
@@ -259,6 +261,7 @@ test('guiding paths stay clear of the columns and off the platform edge',()=>{
     const lanes=[],posts=[],post=(d,x,r)=>posts.push({d:d-st.d,x,r})
     b.sweep=(key,a,z,points,c)=>{if(key==='base'&&c===color&&points[0][1]<m.floor+.03)lanes.push({a:a-st.d,z:z-st.d,x:(points[0][0]+points[1][0])/2})}
     b.pole=b.octagon=(key,d,x,y,r,h)=>{if(h>2.5&&r>.3)post(d,x,r)}
+    b.place=(shape,key,d,x,y,w,h)=>{if(key.startsWith('post'))b.pole(key,d,x,y,w/2,h)}
     b.box=(key,d,x,y,w,h)=>{if(h>2.5&&w>.5&&w<1.2)post(d,x,w/2)}
     m.platform();m.furniture()
     assert.ok(lanes.length,tag)

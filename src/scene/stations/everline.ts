@@ -1,3 +1,4 @@
+import {layDeck} from '../openStation.ts'
 import {crossBeam} from './cross-beam.ts'
 import {platformDetails} from '../platform-details.ts'
 import {stationSurvey} from '../station-survey.ts'
@@ -34,7 +35,7 @@ export function everlineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
   if(st.stop.code==='Y110')return terminus(b,st,labels,f,gap)
   const a=platformEnd(b.course,st,-1),z=platformEnd(b.course,st,1)
   const lo=Math.min(...aprons.map(p=>p.left)),hi=Math.max(...aprons.map(p=>p.right))
-  b.sweep('cement',a,z,[[lo,-1.36],[lo,-.42],[hi,-.42],[hi,-1.36]],0x8d8b85,2.2)
+  layDeck(b,st,aprons,a,z,lo,hi,0x8d8b85)
   if(under.has(st.stop.code))lowerHall(b,st,aprons,labels,f,a,z,lo,hi,stairs)
   else trainHall(b,st,aprons,labels,f,gap/2,a,z,lo,hi)
 }
@@ -146,7 +147,7 @@ function terminus(b:Batch,st:Platform,labels:Signs,f:number,gap:number){
   const lo=-e-3.2,hi=gap+e+3.2,half=(hi-lo)/2+.7,slit=1.9
   const tone=paint(b,st),beam=0xb7b3aa,ceiling=tint(tone.ceiling??0x8d8880,1.7)
   const top=(x:number)=>f+7.1-2.2*((x-mid)/half)**2
-  b.sweep('cement',a,z,[[lo,-1.36],[lo,-.42],[hi,-.42],[hi,-1.36]],0x8d8b85,2.2)
+  layDeck(b,st,[{left:e,right:gap-e}],a,z,lo,hi,0x8d8b85)
   for(const s of [-1,1]){
     const cuts=[half,half*.82,half*.62,half*.42,slit].map(q=>mid+s*q)
     b.sweep('base',a-.6,z+.6,cuts.map(x=>[x,top(x)]),ceiling,1.4)

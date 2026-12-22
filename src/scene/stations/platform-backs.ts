@@ -212,12 +212,16 @@ export function jemulpoCeiling(b:Batch,left:number,right:number,a:number,z:numbe
 }
 
 /** Patterned paving, laid just above the plain floor of a platform. */
-export function pavingPattern(b:Batch,id:string,left:number,right:number,a:number,z:number,f:number){
+export function pavingPattern(b:Batch,id:string,left:number,right:number,a:number,z:number,f:number,steps:number){
   const stone=openPaving(b.course.line.code,id)
   if(id==='120'){
     // Seokgye (#268, #26743): grey bands along the platform, 0.6 m apart.
     const l=left+1.25,r=right-1.25,n=Math.max(1,Math.round((r-l)/1.2)),w=(r-l)/n
-    for(let i=0;i<n;i++)b.sweep(stone,a+.3,z-.3,[[l+(i+.25)*w,f+.005],[l+(i+.75)*w,f+.005]],0x85827c,2.12)
+    for(let i=0;i<n;i++){
+      const u=l+(i+.25)*w,v=u+w/2,open=v>(l+r)/2-1.1&&u<(l+r)/2+1.1
+      // The bands beside the steps go on past their opening.
+      for(const [p,q] of open?[[a+.3,steps-7],[steps+7,z-.3]]:[[a+.3,z-.3]])b.sweep(stone,p,q,[[u,f+.005],[v,f+.005]],0x85827c,2.12)
+    }
   }else if(id==='P142'||id==='P154'){
     // Gasan (#543) and Hwaseo (#797): plain grey slabs along the doors, waved
     // tiles behind, green at Gasan.

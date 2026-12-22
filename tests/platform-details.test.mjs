@@ -98,9 +98,14 @@ for(const dir of [1,-1]){
     const {m,boxes}=inspect('K1','131',dir)
     const beams=boxes.filter(b=>b.key==='steel'&&b.y===m.y-.037&&b.h===.137)
     const measured=beams.filter(b=>b.color===platformDetails('K1','131',-1).beam)
-    assert.ok(measured.length&&measured.length*2===beams.length)
+    assert.ok(measured.length)
+    const [from,to]=m.hall.well.map(d=>d-m.st.d),over=b=>b.d>from&&b.d<to
+    const whole=beams.filter(b=>!over(b))
+    assert.equal(measured.filter(b=>!over(b)).length*2,whole.length)
     assert.ok(measured.every(b=>(b.x<m.platformAxis)===(dir===-1)))
-    assert.ok(beams.every(b=>Math.abs(Math.abs(b.x-m.platformAxis)-b.w/2)<1e-6))
+    assert.ok(whole.every(b=>Math.abs(Math.abs(b.x-m.platformAxis)-b.w/2)<1e-6))
+    // Beams end at the opening above either flight.
+    for(const b of beams.filter(over))for(const f of m.hall.flights)assert.ok(Math.abs(b.x-f.x)>=(b.w+f.width)/2)
   })
   test('one-way loop and single islands select physical bench rows, direction '+dir,()=>{
     for(const [route,id,service,loop] of [['K6','611',1,true],['K5','538',-1,false]]){

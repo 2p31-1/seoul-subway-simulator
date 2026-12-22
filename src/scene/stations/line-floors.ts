@@ -29,11 +29,17 @@ const chequer=(dark:number)=>{
   }
   return p
 }
+const loose=(dark:number)=>[[1.6,0],[2.8,.8],[2,1.6],[3.6,2],[1.6,3.2],[3.2,3.6],[2.4,4.4]].map(([u,d],i)=>strip([u,u+.4],d,d+.4,i%2?dark:dark+0x080808))
 const patterns:Readonly<Record<string,Pattern>>={
   // Hongje: broken black strips beside both rows of columns.
   'K3/324':{period:6.4,pieces:[strip([1.6,1.95],0,2.6,black),strip([1.6,1.95],3.2,5.8,black),strip([1.95,2.35],2.2,2.6,0x8d8c89)]},
   // Dongnimmun: a black meander of single stones between the columns.
   'K3/326':{period:12.4,pieces:[strip([2.2,3.4],2.2,2.6,black),strip([2.2,2.6],2.6,3.8,black),strip([2.6,3.4],3.4,3.8,black),strip([3.8,4.6],3,3.4,black)]},
+  // Daehwa and Suyu: single darker stones scattered along the walkway.
+  'K3/309':{period:4.8,pieces:loose(0x8f8a7f)},
+  'K4/414':{period:4.8,pieces:loose(0x8b8b87)},
+  // Maebong: pale lines along the platform with small black insets.
+  'K3/343':{period:1.6,pieces:[strip([1.95,2.03],0,1.6,0xc9c9c4),strip([3.55,3.63],0,1.6,0xc9c9c4),strip([1.6,1.76],0,.16,0x37393b),strip([2.8,2.96],.8,.96,0x37393b),strip([4,4.16],0,.16,0x37393b)]},
   'K3/332':{period:2.6,pieces:fret(0x9a8670)},
   'K3/333':{period:4.8,pieces:chequer(0x77766f)},
   // Geumho: dark bars across the walkway.

@@ -18,7 +18,12 @@ export const rows:NoiseRow[]=[
   // -9OR7YaHIpM 63–78 s
   ['K3','삼송','지축',0.559,0.727,0,'lowSand'],
   // -9OR7YaHIpM 81–93 s
-  ['K3','삼송','지축',0.727,0.871,1,'lowSand'],
+  ['K3','삼송','지축',0.727,0.871,0,'lowSand'],
+  // w82nya1_t0c 120–135 s, seen from Sangnoksu
+  ['K4','반월','상록수',0.195,0.33,-1,'greenNet'],
+  // w82nya1_t0c 21–33 s. The far mouth of the bore is on the map
+  ['K4','반월','상록수',0.831,0.9,1,'stained'],
+  ['K4','반월','상록수',0.831,0.9,-1,'greenNet'],
   // D0nF5q4J4-s 132–159 s
   ['Kb','검단오류','왕길',0.57,0.946,-1,'skyGlass'],
   // D0nF5q4J4-s 249–252 s
