@@ -6,7 +6,7 @@ import type {Fit} from './fitout.ts'
 // ceiling, short yellow pads at the doors and an amber stripe over them. Walls,
 // columns and floors belong to the individual stations. Sizes are estimates.
 const base:Fit={
-  floor:0xc6c2ba,pads:true,level:1.88,wall:0xe2e1dc,panel:[1.5,.75],joint:0x6f7072,skirt:.16,roof:3.24,ceiling:0xdbdbd8,
+  floor:0xc6c2ba,pads:true,pad:0xf2dcee,level:1.88,wall:0xe2e1dc,panel:[1.5,.75],joint:0x6f7072,skirt:.16,roof:3.24,ceiling:0xdbdbd8,
   lining:[0xe0e3e4,true],row:true,lights:[[2.5,'cross',2.4],[-1.3,'cross',4.8]],wells:16,bench:[0x9a5a34,0x55585b],pairs:'plain',shops:true
 }
 const amber=0xe3a22b,slate=0x605f62

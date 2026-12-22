@@ -286,18 +286,19 @@ function railCapsule(stop:Stop,blue:boolean,wings=true):Panel{
 const uprights:Record<string,[ground:string,frame:string,badge:string,rule:string]>={
   amber:['#f2b41d','#eeb01c',white,ink],navy:['#f2b41d','#1d2657',white,'#1d2657'],
   white:[white,'#e6a91f','#dc9a22',ink],arrow:[white,'#e6a91f','#e0a025','#e6a91f'],
-  olive:['#cdb832','#cdb832','',ink]
+  // The yellow plates with the numbers of before 2020 are gone at this end.
+  orange:[white,'#e08a3c','#e0843a',white]
 }
-const uprightKind:Record<string,string>={K217:'navy',K241:'amber',K222:'white',K232:'white',K246:'arrow',K247:'arrow',K269:'olive',K270:'olive',K271:'olive',K272:'olive'}
+const uprightKind:Record<string,string>={K217:'navy',K241:'amber',K222:'white',K232:'white',K246:'arrow',K247:'arrow',K269:'orange',K270:'orange',K271:'orange'}
 export function islandPlate(stop:Stop):Panel|undefined{
   const kind=uprightKind[stop.code]
   if(!kind)return
-  const [ground,frame,disc,rule]=uprights[kind]!,single=kind==='arrow'
+  const [ground,frame,disc,rule]=uprights[kind]!,single=kind==='arrow'||kind==='orange'
   return {width:.86,height:1.16,px:480,py:648,paint(p,side,prev,next){
     p.fillStyle=frame;p.fillRect(0,0,480,648);p.fillStyle=ground;p.fillRect(14,14,452,620)
     const badge=(code:string,x:number,y:number,r:number,c=ink)=>{
       p.beginPath();p.arc(x,y,r,0,Math.PI*2)
-      if(disc){p.fillStyle=disc;p.fill()}else{p.strokeStyle=c;p.lineWidth=r*.07;p.stroke()}
+      p.fillStyle=disc;p.fill()
       text(p,code,x,y+1,r*.72,r*1.7,c,600)
     }
     badge(stop.code,240,88,58)
@@ -307,7 +308,7 @@ export function islandPlate(stop:Stop):Panel|undefined{
     if(!single)p.fillRect(238,384,4,250)
     for(const [station,o] of [[prev,-side],[next,side]] as const){
       if(!station)continue
-      const x=240+o*(single?142:113),c=station===next?ink:disc?'#a58c5c':'#6d6630',w=single?150:200
+      const x=240+o*(single?142:113),c=station===next?ink:'#a58c5c',w=single?150:200
       badge(station.code,x,436,34,c)
       text(p,station.name.length===2?station.name.split('').join(' '):station.name,x,510,56,w,c,700)
       text(p,station.en,x,564,27,w,c,500);text(p,hanja(station.name),x,602,25,w*.75,c,500)
