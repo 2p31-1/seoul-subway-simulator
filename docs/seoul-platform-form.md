@@ -241,6 +241,7 @@
 - 7·8호선 지하역의 계단 아래는 벽과 같은 마감으로 막는다. 옆면은 [석촌](https://commons.wikimedia.org/wiki/File:Songpasta03.jpg), 문이 달린 뒷벽은 태릉입구([1](https://commons.wikimedia.org/wiki/File:Taerungsta03.jpg), [2](https://m.blog.naver.com/gtree5115/224523539701))를 보고 다른 역에도 같은 모양을 썼다. 문의 자리와 크기는 추정이다(`stations/stair-walls.ts`).
 - 강남구청, 논현, 상도, 신풍, 대림, 철산, 장지, 단대오거리는 계단 발치에 기둥 하나를 둔다(`posts: foot`).
 - 신풍([1](https://m.blog.naver.com/digmon2001/220938739731))과 논현([1](https://commons.wikimedia.org/wiki/File:20250721_7%ED%98%B8%EC%84%A0_%EB%85%BC%ED%98%84%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg))은 각기둥과 같은 줄에 원기둥이 네 개 넘게 이어진다. 여섯 개와 넓은 구간의 끝 36 m, 논현의 폭 7.6 m는 사진 추정이다. 단대오거리([1](https://m.blog.naver.com/gtree5115/224275187240))는 초록 타일 원기둥 하나가 계단 앞에 서 있고 거리 3.4 m는 추정이다.
+- 산성은 굴로 판 승강장이라 역명판 위부터 벽이 안쪽으로 휘어 천장으로 이어진다(`lean` 2.8, [1](https://commons.wikimedia.org/wiki/File:Sanseong_Stn._platform.jpg), [2](https://commons.wikimedia.org/wiki/File:Seoul-metro-821-Sanseong-station-platform-20181124-125726.jpg)). 폭 2.8 m는 사진 추정이다.
 - 장지는 계단이 벽에서 각기둥까지 꽉 차고, 계단 앞 벽 쪽 천장만 둥글게 솟아 매입등이 두 줄로 박혀 있다. 계단을 지나면 각기둥과 같은 줄에 벽과 같은 청록 타일 원기둥이 이어진다([1](https://commons.wikimedia.org/wiki/File:Seoul-metro-819-Jangji-station-platform-20181124-155732.jpg)). 둥근 천장의 길이 12 m와 솟음 0.62 m, 원기둥 세 개, 폭 5.8 m와 4.4 m는 사진 추정이다.
 - 광명사거리는 장암 방면 섬에만 흰 타일 원기둥과 초록 곡면 역명판이 있고 석남 방면에는 기둥이 없다(`facing`).
 - 송파, 학동, 숭실대입구, 신풍, 암사, 몽촌토성, 문정은 계단 옆에서 기둥 줄 뒤까지 넓고 계단을 지나면 벽이 앞으로 나와 승강장이 좁아진다(`jut`). 나온 벽의 자리와 길이는 추정이다.
