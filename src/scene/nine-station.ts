@@ -188,7 +188,7 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
     for(const o of [-1,1]){
       const q=x+o*(width/2+.05)
       // Panels under the string, cut along the slope, and the kerb on top.
-      b.quad('paint',p(0,q,f),p(deep,q,f),p(deep,q,roof),p(0,q,f+.1),wallPaint)
+      b.quad('paint',p(0,q,f),p(deep,q,f),p(deep,q,roof),p(0,q,f+.1),code===938?0xc9cccd:wallPaint)
       b.quad('base',p(0,q+o*.006,f),p(deep,q+o*.006,f),p(deep,q+o*.006,f+.13),p(0,q+o*.006,f+.1),0x3b3d3f)
       for(const h of [.55,1.15,1.95,2.75])
         b.box('base',d+dir*(deep+h/slope)/2,q+o*.004,f+h,.01,.014,deep-h/slope,0x65686c)
@@ -290,7 +290,8 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
         b.sweep('light',mid-half,mid+half,[[from,roof,.8],[to,roof,1.1]],ceiling,1,.75)
     }
     // Openings over the flights. On a side platform they run up to the wall.
-    const access=island?centre:at(width-1.27),moving=code===926||code===928||code===929||code>=934
+    const access=island?centre:at(width-1.27),// Escalators at 905 and 932 as well: photos 26005 and 30187.
+      moving=code===905||code===926||code===928||code===929||code===932||code>=934
     const wide=(island?(moving?2.64:2.24):(moving?2.26:1.94))/2+.05
     const hole=island||s>0?access-wide:left,end=island||s<0?access+wide:right
     const cuts=[-1,1].map(e=>[mid+e*15.5,mid+e*(14+deep)].sort((p,q)=>p-q))
@@ -362,7 +363,8 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
       if(moving)escalator(access,mid+dir*14,dir,island?2.64:2.26)
       else stair(access,mid+dir*14,dir,island?2.24:1.94)
       const dest=code===915||code===920||code===923?2.12:1.78
-      const ends=island?[left+dest,right-dest]:[at(dest),access]
+      // The strip crosses the whole floor at 919 and 932: photos 497 and 30187.
+      const ends=code===919||code===932?(island?[left+1,right-1]:[at(1),at(width-.25)]):island?[left+dest,right-dest]:[at(dest),access]
       const yellow=code===930||code===935||code===937
       b.sweep('bumps',approach-.15,approach+.15,[[ends[0],f+.013],[ends[1],f+.013]],tint(yellow?0xf3bd49:0xfff7ea,1.1),.30)
       if(code===929){
@@ -378,6 +380,12 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
         const start=mid+dir*6.5
         b.sweep('ribs',Math.min(start,approach),Math.max(start,approach),[[x-.15,f+.015],[x+.15,f+.015]],0xf3bd49,.3)
       }
+    }
+    // Round brown planters by the seats: photo 46957. Their places are estimated.
+    if(code===937)for(const dir of [-1,1])for(const [t,q] of [[7.4,-.75],[7.4,.75],[9.2,0]]){
+      const x=island?centre+q:at(width-1.2+q*.5)
+      b.pole('base',mid+dir*t,x,f+.2,.3,.4,0x5a3a2e)
+      b.pole('base',mid+dir*t,x,f+.405,.25,.02,0x3a3128)
     }
     // Sports Complex has one broad dark band along the foot of the wall.
     if(code===930&&!island)b.sweep('granite',a,z,[[Math.min(at(width-1.7),at(width-1.2)),f+.006],[Math.max(at(width-1.7),at(width-1.2)),f+.006]],0x44464b,1)
@@ -445,15 +453,15 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
         }
       }
       if(t===6||t===42){
-        if(island&&(code===905||code===913||code===920)){
-          const spacing=code===905?[0]:[-.53,.53]
+        if(island&&(code===905||code===913||code===914||code===920)){
+          const spacing=code===905?[0]:code===914?[-.33,.33]:[-.53,.53]
           for(const offset of spacing){
             const x=centre+offset
             for(const o of [-1,1]){
               // Centre the two slatted sections in the same physical bay
               // from either direction, between columns rather than across them.
               const q=d-Math.sign(d-mid)*3+o*.882
-              b.box('base',q,x,f+.21,.522,.42,1.74,code===905?0xa4978d:0x544b47)
+              b.box('base',q,x,f+.21,.522,.42,1.74,code===905?0xa4978d:code===914?0x8f8d8a:0x544b47)
               const seat=observed.bench??0xd4a25a
               if(code===913){
                 for(let i=-2;i<=2;i++)b.box('paint',q,x+i*.107,f+.447,.101,.054,1.744,tint(seat,1.1))
@@ -479,7 +487,11 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
           const x=at(width-.36)
           b.box('steel',d,x,f+.22,.58,.44,3.45,0x97989a)
           b.box('base',d,x,f+.452,.59,.032,3.47,0xb6b5b3)
-        }else seat(d,at(width-.49))
+        }else{
+          seat(d,at(width-.49))
+          // One long row of seats along the wall: photo 28891.
+          if(code===915)for(const o of [-2,2])seat(d+o,at(width-.49))
+        }
       }
     }
 
