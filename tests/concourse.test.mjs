@@ -47,9 +47,9 @@ test('the open stairs of lines 7 and 8 lead into the hall beside their escalator
     if(g)assert.ok(Math.abs(f.x+g.x-m.wall-m.farWall)<1e-6&&g.width===f.width)
   }
 })
-test('the bank of stairs ahead of the middle leads into a hall on the Suin-Bundang Line',()=>{
-  for(const name of ['한티','도곡','모란','수원시청'])for(const dir of [1,-1]){
-    const {m,st,course}=visit('Kd',name,dir),{batch:b}=m,flat=[]
+test('the bank of stairs ahead of the middle leads into a hall on the Suin-Bundang and Shinbundang lines',()=>{
+  for(const [route,name] of [['Kd','한티'],['Kd','도곡'],['Kd','모란'],['Kd','수원시청'],['Kg','논현'],['Kg','양재']])for(const dir of [1,-1]){
+    const {m,st,course}=visit(route,name,dir),{batch:b}=m,flat=[]
     b.add=b.quad=()=>{}
     b.sweep=(key,a,z,p)=>{if(p.length===2&&Math.abs(p[0][1]-p[1][1])<1e-6&&p[0][1]>m.y-.2)flat.push({a,z,l:Math.min(p[0][0],p[1][0]),r:Math.max(p[0][0],p[1][0])})}
     m.platform();m.furniture();b.registerExits(st,m.gap,m.aprons)
@@ -60,7 +60,7 @@ test('the bank of stairs ahead of the middle leads into a hall on the Suin-Bunda
     for(const f of hall.flights)for(const s of flat)
       assert.ok(s.z<=hall.well[0]+.01||s.a>=hall.well[1]-.01||s.r<=f.x-f.width/2-.05||s.l>=f.x+f.width/2+.05,name)
   }
-  assert.equal(visit('Kd','오리',1).hall,undefined)
+  assert.equal(visit('Kd','오리',1).hall,undefined);assert.equal(visit('Kg','광교중앙',1).hall,undefined)
 })
 test('the Incheon lines and the Seohae Line lead up their own stairs into the hall',()=>{
   for(const dir of [1,-1])for(const [route,name,flights] of [['Ka','경인교대입구',2],['Ka','신연수',1],['Ka','검단호수공원',2],['Ki','신현',2],['Kb','가정',2],['Kb','모래내시장',2]]){
@@ -158,7 +158,7 @@ test('colours of halls name real stations once',()=>{
     for(const [k,v] of Object.entries(paint)){
       if(k==='column'){assert.ok(['round','square'].includes(v));continue}
       if(k==='shell'){assert.ok(['tile','panel'].includes(v));continue}
-      if(k==='pattern'){assert.ok(['cross','grid','check','patch','dash'].includes(v));continue}
+      if(k==='pattern'){assert.ok(['cross','grid','check','patch','dash','strips'].includes(v));continue}
       if(k==='lights'){assert.ok(['panel','along','line','spot'].includes(v));continue}
       if(k==='bench'||k==='tiled'){assert.equal(v,true);continue}
       if(k==='tall'){assert.ok(v>2&&v<5);continue}

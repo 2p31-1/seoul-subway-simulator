@@ -94,8 +94,8 @@ export function buried(c:Course,hall:Hall,ground:(x:number,z:number)=>number){
 export const mouthRun=(hall:Hall)=>.6+(hall.climb??0)*.3+1.1
 
 /** Cross bands, bands both ways, a chequerboard, small groups of dark slabs
- * far apart, or short dark dashes. */
-type Pattern='cross'|'grid'|'check'|'patch'|'dash'
+ * far apart, short dark dashes, or longer dark strips that lie both ways. */
+type Pattern='cross'|'grid'|'check'|'patch'|'dash'|'strips'
 const shades=['wall','floor','inlay','post','mate','stripe','ceiling','booth','door','dado'] as const
 /** Square panels, tubes along the hall, unbroken rows of them, or downlights. */
 type Lights='panel'|'along'|'line'|'spot'
@@ -152,7 +152,16 @@ function hallSigns(b:Batch,st:Platform){
   const ends=[c.line.stops[0].name,c.line.stops[c.line.stops.length-1].name]
   // Korail prints the whole beam navy, the number in a disc of the line colour.
   const rail=isKorail(c.line,st.stop.code,st.outside)
-  const tracks=sign(id+' tracks',1536,96,p=>{
+  const tracks=c.line.code==='Kg'?sign(id+' tracks',1536,96,p=>{
+    // One dark board with the line's name in a red disc at both ends.
+    box(p,'#26272b',0,0,1536,96)
+    write(p,'타는 곳',690,48,62,240,'#fff');write(p,'Tracks',890,48,34,130,'#fff',500)
+    for(const [i,s] of [-1,1].entries()){
+      p.fillStyle='#d4232f';p.beginPath();p.arc(768+s*560,48,38,0,PI*2);p.fill()
+      write(p,'신분당',768+s*560,50,26,66,'#fff');write(p,ends[i],768+s*400,48,48,230,'#fff')
+      arrow(p,768+s*690,48,30,PI,'#fff')
+    }
+  }):sign(id+' tracks',1536,96,p=>{
     box(p,rail?'#263f80':color,0,0,1536,96);if(!rail)box(p,'#f7f7f3',560,0,416,96)
     const ink=rail?'#fff':'#1c2024'
     write(p,'타는 곳',700,48,62,240,ink);write(p,'Tracks',898,48,34,130,ink,500)
@@ -204,7 +213,7 @@ function hallSigns(b:Batch,st:Platform){
 function gates(b:Batch,hall:Hall,arms:boolean,line:number){
   // Line 6 has orange end panels with a grab rail that rises from them
   // (photographs 27386, 24850), lines 5 and 7 red panels on plain steel (23435, 25212).
-  const code=b.course.line.code.slice(0,2),orange=code==='K6',red=/K[578]/.test(code),lime=code==='Kl',shell=0xd98a35
+  const code=b.course.line.code.slice(0,2),orange=code==='K6',red=/K[578]/.test(code),lime=code==='Kl',dark=code==='Kg',shell=0xd98a35
   const {y,gate:g,left,right}=hall,steel=0xb4b9ba
   const pitch=.92,wide=1.36,from=left+1.5,to=right-4.6
   const lanes=Math.max(2,Math.min(9,Math.floor((to-from-wide)/pitch)))
@@ -227,6 +236,12 @@ function gates(b:Batch,hall:Hall,arms:boolean,line:number){
       }
       // Lime end panels under dark rounded tops on the Ui line (23931, 32956).
       if(lime){b.box('paint',g+s*.6,x,y+.5,.05,.98,.325,0xa3c62f);b.box('rubber',g+s*.42,x,y+1.01,.4,.06,.3,0x2a2d2f)}
+      // Black ends with red edges and a black top on the Shinbundang line (41850, 25887).
+      if(dark){
+        b.box('rubber',g+s*.6,x,y+.5,.28,1,.33,0x1d1f22);b.box('rubber',g+s*.3,x,y+1.01,.3,.05,.62,0x1d1f22)
+        for(const o of [-1,1])b.box('paint',g+s*.766,x+o*.128,y+.5,.014,.94,.006,0xc22a33)
+        b.box(open?'light':'red',g+s*.77,x,y+.84,.075,.075,.008,open?0x35e070:0xffffff)
+      }
       if(red)for(const o of [-1,1])b.box('paint',g+s*.42,x+o*.139,y+.72,.008,.2,.26,0x8f2f2c)
     }
     if(orange)b.box('paint',g,x-.1,y+1.33,.05,.035,1.02,shell)
@@ -317,6 +332,8 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   if(pattern==='grid')for(const x of [left+(right-left)*.36,left+(right-left)*.64])band(gate+1.4,z-.8,x-.2,x+.2)
   if(pattern==='check')for(const [u,v] of fields)for(let i=0,d=u;d+.6<=v;i++,d+=.6)
     for(let x=l0+(i%2)*.6;x+.6<=r0;x+=1.2)band(d,d+.6,x,x+.6)
+  if(pattern==='strips')for(const [u,v] of fields)for(let i=0,d=u+.6;d+1.8<=v;i++,d+=2.4)
+    for(let j=0,x=l0+.6+(i%2)*1.8;x+1.8<=r0;j++,x+=3.6)(i+j)%2?band(d,d+1.8,x,x+.3):band(d,d+.3,x,x+1.8)
   if(pattern==='patch')for(const [u,v] of fields)for(let i=0,d=u+.9;d+1.8<=v;i++,d+=4.2)
     for(let x=l0+1.2+(i%2)*2.4;x+1.8<=r0;x+=4.8)for(const [p,q] of [[0,.6],[.6,0],[.6,1.2],[1.2,.6]])band(d+p,d+p+.6,x+q,x+q+.6)
   if(pattern==='dash')for(const [u,v] of fields)for(let i=0,d=u;d+.6<=v;i++,d+=.6)

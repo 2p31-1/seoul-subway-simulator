@@ -153,10 +153,10 @@ const cut=(points:ProfilePoint[],lo:number,hi:number)=>{
 const going=.3,rise=.163
 /** Treads of the flight that leads on to a ticket hall. */
 const climb=32
-/** The hall above a Suin-Bundang platform. Of the two banks of stairs the one
+/** The hall above a Suin-Bundang or Shinbundang platform. Of the two banks of stairs the one
  * ahead of the middle leads to it, the other ends at the ceiling. */
 export function fitHall(c:Course,st:Platform,fit:Fit,aprons:readonly Apron[],f:number,y:number,left:number,right:number):Hall|undefined{
-  if(c.line.code!=='Kd'||fit.wells===undefined||fit.form==='hall'||st.siding&&st.siding!=='through')return
+  if(!/^K[dg]$/.test(c.line.code)||fit.wells===undefined||fit.form==='hall'||st.siding&&st.siding!=='through')return
   const from=st.d+fit.wells,end=from+climb*going,mid=(left+right)/2,off=Math.min(4.1,(right-left)*.24)
   const flights=aprons.map(p=>!p.fence?(p.left+p.right)/2:p.fence>0?p.right-1.37:p.left+1.37)
     .map(x=>({d:from+going/2,x,width:2.52,low:Math.ceil((y-f)/rise),count:climb}))

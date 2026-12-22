@@ -274,5 +274,7 @@
   {"route": "Kl", "ids": ["S110", "S115", "S116", "S117", "S118"], "booth": "none", "lights": "panel", "wall": "#dfe0e2", "floor": "#c6c5c0", "inlay": "#b1b0ac", "post": "#dcdddd"},
   {"route": "Kl", "ids": ["S119"], "booth": "none", "lights": "panel", "wall": "#dfe0e2", "floor": "#c6c5c0", "inlay": "#b1b0ac", "post": "#c9cac8"},
   {"route": "Kl", "ids": ["S121"], "booth": "none", "lights": "panel", "wall": "#dfe0e2", "floor": "#c6c5c0", "inlay": "#b1b0ac", "post": "#a9cc63", "mate": "#d2d3d1"},
-  {"route": "Kl", "ids": ["S122"], "booth": "none", "lights": "panel", "wall": "#dfe0e2", "floor": "#c6c5c0", "inlay": "#b1b0ac", "post": "#7fb2cc", "mate": "#dcdddd"}
+  {"route": "Kl", "ids": ["S122"], "booth": "none", "lights": "panel", "wall": "#dfe0e2", "floor": "#c6c5c0", "inlay": "#b1b0ac", "post": "#7fb2cc", "mate": "#dcdddd"},
+  {"route": "Kg", "ids": ["D04"], "lights": "panel", "booth": "none", "pattern": "strips", "wall": "#e9eae9", "floor": "#c6c4be", "inlay": "#55575a", "post": "#eeefee", "ceiling": "#dfe0df"},
+  {"route": "Kg", "ids": ["D05", "D06", "D07", "D08", "D09", "D10", "D11", "D12", "D13", "D14", "D15", "D16", "D17"], "booth": "none", "pattern": "strips", "wall": "#e9eae9", "floor": "#c6c4be", "inlay": "#55575a", "post": "#eeefee", "ceiling": "#dfe0df"}
 ]
