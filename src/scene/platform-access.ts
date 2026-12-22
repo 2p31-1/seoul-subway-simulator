@@ -36,17 +36,35 @@ type Tread={d:number,x:number,y:number,w:number,l:number}
 // Use two flights with a level landing, down to the underpass.
 const stepCount=38,riser=.156
 export const underpassDrop=stepCount*riser
-export function underpassSteps(b:Batch,d:number,x:number,f:number,dir=1){
-  b.box('rubber',d,x,f-6.17,2.16,.039,14.02,0x202423)
+export function underpassSteps(b:Batch,d:number,x:number,f:number,dir=1,half=1.08){
+  b.box('rubber',d,x,f-6.17,2*half,.039,14.02,0x202423)
   for(let i=0;i<stepCount;i++){
     const landing=i===18?1.14:0
     const at=d+dir*(-7+(i+.5)*.32+(i>18?1.14:0)+landing/2)
     const top=f-(i+1)*riser
-    b.box('granite',at,x,top-.115,2.12,.23,.322+landing,0xb7b7b2)
-    b.box('steel',at-dir*(.137+landing/2),x,top+.002,2.1,.008,.04,0xd6d4d0)
+    b.box('granite',at,x,top-.115,2*half-.04,.23,.322+landing,0xb7b7b2)
+    b.box('steel',at-dir*(.137+landing/2),x,top+.002,2*half-.06,.008,.04,0xd6d4d0)
   }
-  b.box('rubber',d+dir*6.65,x,f-underpassDrop-.066,2.14,.132,.7,0x313339)
-  for(const side of [-1,1])b.box('cement',d,x+side*1.08,f-3,.052,6,14,0xa9adab)
+  b.box('rubber',d+dir*6.65,x,f-underpassDrop-.066,2*half-.02,.132,.7,0x313339)
+  for(const side of [-1,1])b.box('cement',d,x+side*half,f-3,.052,6,14,0xa9adab)
+}
+
+// Lay a slab in pieces around the stair openings, 14 m long, that every
+// platform centred on `mids` repeats.
+export function pierce(a:number,z:number,left:number,right:number,wells:readonly {d:number,half:number}[],mids:readonly number[],
+  lay:(a:number,z:number,left:number,right:number)=>void){
+  let start=a
+  for(const {d,half} of wells){
+    lay(start,d-7,left,right)
+    let x=left
+    for(const mid of mids){
+      lay(d-7,d+7,x,mid-half)
+      x=mid+half
+    }
+    lay(d-7,d+7,x,right)
+    start=d+7
+  }
+  lay(start,z,left,right)
 }
 
 // Capture the same treads used by the station meshes, before Batch converts

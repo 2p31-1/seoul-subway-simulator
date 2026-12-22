@@ -11,7 +11,7 @@ import {passingRail} from './stations/gyeongin.ts'
 import {passingRails} from './stations/platform-backs.ts'
 import {jongnoPosts} from './stations/jongno-posts.ts'
 import {uLineHall,uLineMarks} from './stations/uline.ts'
-import {uiBench,uiFascia,uiRail} from './stations/ui.ts'
+import {uiBench,uiFascia,uiMarks,uiRail} from './stations/ui.ts'
 import {nineStation} from './nine-station.ts'
 import {fitStation,fitting,type Fit} from './stations/fitout.ts'
 import {incheon1Interior,incheon1Underground} from './stations/incheon1-underground.ts'
@@ -29,10 +29,10 @@ import type {Surfaces} from './materials.ts'
 import {signs} from './signs.ts'
 import {fitStopGuide} from './stop-guide.ts'
 import {chains,spareCars} from './spare-cars.ts'
-import {PlatformBatch} from './platform-access.ts'
+import {PlatformBatch,pierce} from './platform-access.ts'
 import {konkuk,konkukAccess} from './konkuk.ts'
 import {singleBoard} from './platform-screens.ts'
-import {openStation,stationDoors,belowConcourse,noryangjinAprons,type Apron} from './openStation.ts'
+import {openStation,stationDoors,stairWells,belowConcourse,noryangjinAprons,type Apron} from './openStation.ts'
 import {platformAccess,platformEnd} from './turnout.ts'
 import {arexSurface} from './stations/arex.ts'
 import {paleGranite} from './stations/arex-parts.ts'
@@ -298,7 +298,13 @@ export class Station {
       const detail=side>0&&st.siding!=='outer'?platformDetails(this.c.line.code,st.stop.code,0):
         this.details[(left+right)/2>this.platformAxis?1:0]
       const base=this.gyeongin?-.59:-.39
-      if(!suspended)b.sweep('cement',a,z,[[left,base,.17],[left,.37,.38],[left+.135,f-.15,.54],[right-.135,f-.15,.54],[right,.37,.38],[right,base,.17]],0xa4a39d,2)
+      const wells=this.outdoor?stairWells(this.c,st):[]
+      if(!suspended)pierce(a,z,left,right,wells,[(left+right)/2],(u,v,l,r)=>{
+        // The lip of the slab follows the platform edge, not the stair opening.
+        const near:ProfilePoint[]=l===left?[[l,base,.17],[l,.37,.38],[l+.135,f-.15,.54]]:[[l,base,.17],[l,f-.15,.54]]
+        const far:ProfilePoint[]=r===right?[[r-.135,f-.15,.54],[r,.37,.38],[r,base,.17]]:[[r,f-.15,.54],[r,base,.17]]
+        b.sweep('cement',u,v,[...near,...far],0xa4a39d,2)
+      })
       const floor=(start:number,end:number,l:number,r:number)=>{
         // Carry the opening through the full depth of the suspended slab.
         if(suspended)b.sweep('cement',start,end,[[l,f-.15],[l,-1.36],[r,-1.36],[r,f-.15],[l,f-.15]],0xa4a39d,2)
@@ -317,10 +323,10 @@ export class Station {
       if(this.outdoor&&belowConcourse(st)){
         const mid=shed?stairAxis(left,right,fence):(left+right)/2
         let start=a
-        for(const d of suspended??[platformAccess(this.c,st)]){
+        for(const {d,half} of wells.length?wells:(suspended??[platformAccess(this.c,st)]).map(d=>({d,half:1.08}))){
           floor(start,d-7,left,right)
-          floor(d-7,d+7,left,mid-1.08)
-          floor(d-7,d+7,mid+1.08,right)
+          floor(d-7,d+7,left,mid-half)
+          floor(d-7,d+7,mid+half,right)
           start=d+7
         }
         floor(start,z,left,right)
@@ -406,7 +412,8 @@ export class Station {
     }else if(suspended){
       b.sweep('bed',a,z,[[-e,-.41],[gap+e,-.41]],0x4f4e4c,2.8)
       b.sweep('cement',a,z,[[-e,-1.36],[-e,-.42],[gap+e,-.42],[gap+e,-1.36]],0x767771,2.2)
-    }else b.sweep('bed',a,z,[[wall,-.41],[farWall,-.41]],0x4f4e4c,2.8)
+    }else pierce(a,z,wall,farWall,this.outdoor?stairWells(this.c,st):[],this.aprons.map(p=>(p.left+p.right)/2).sort((p,q)=>p-q),
+      (u,v,l,r)=>b.sweep('bed',u,v,[[l,-.41],[r,-.41]],0x4f4e4c,2.8))
     if(this.outdoor||this.gayang)return
     if(!this.outdoor)jongnoPosts(b,st,a,z,f,y)
     if(this.nine)return nineStation(b,st,this.aprons,this.labels,a,z,f,y,wall,farWall)
@@ -606,7 +613,7 @@ export class Station {
         if(this.c.line.code==='K9'&&st.stop.code==='901')doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,true)
         else if(open)doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,this.padded&&'single',false)
         else if(this.finish?.doors&&!this.fit&&(!this.outdoor||this.doorPads)&&!this.details[edgeX>gap/2?1:0].forest)
-          doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,edgeCeiling(this.form,side>0&&!this.single,f,this.y),this.doorPads)
+          doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,edgeCeiling(this.form,side>0&&!this.single,f,this.y),this.c.line.code==='Kl'?'single':this.doorPads)
         if(uLineHall(this.c.line.code,st.stop.code))uLineMarks(b,positions,edgeX,s,f)
         if(!this.fit&&this.details[edgeX>gap/2?1:0].forest){
           for(const d of positions){
@@ -617,6 +624,7 @@ export class Station {
             }
           }
         }
+        if(this.c.line.code==='Kl')uiMarks(b,positions,edgeX,s,f,width)
         if(this.c.line.code==='Kl')uiFascia(b,this.a,this.z,x,s,top+.65,this.y)
         if(this.gangnam){
           // White metal lining closes the gap above the doors at Gangnam.

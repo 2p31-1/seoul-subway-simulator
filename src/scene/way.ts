@@ -945,9 +945,11 @@ function trackSpan(b:Batch,a:number,z:number){
       continue
     }
     if(han)parallelTracks(b,start,end,inPlatform)
+    if(st.layout==='island'&&!st.siding&&!underground&&!inPlatform&&/^K[cf]/.test(c.line.code))loopFill(b,start,end)
     if(splitAt(c,mid)){
       if(!underground&&!inPlatform&&!(c.line.code==='K1'&&st.layout==='twin'))b.sweep('cement',start,end,[[-2.42,-1.33],[-2.42,-.36],[2.42,-.36],[2.42,-1.33]],0xacaaa2,2,3,d=>sidingAt(c,d))
       if(!underground&&!inPlatform&&!(c.line.code==='K1'&&st.layout==='twin'))b.sweep('cement',start,end,[[-2.42,-1.33],[-2.42,-.36],[2.42,-.36],[2.42,-1.33]],0xacaaa2,2,3,d=>gapAt(c,d)-sidingAt(c,d))
+      if(!underground&&!inPlatform&&/^K[cf]/.test(c.line.code))loopFill(b,start,end)
       rails(b,start,end,true,1)
       rails(b,start,end,true,2)
     }
@@ -989,6 +991,25 @@ function trackSpan(b:Batch,a:number,z:number){
 }
 export function gateOfTunnel(b:Batch,d:number){
   if(b.course.tunnel(d))portal(b,d,isTube(b.course,d))
+}
+
+// Beyond the platform ends the loops close on the mains over one level bed,
+// as do the two roads on either side of a single island.
+// Daeseong-ri shows ballast with a strip of grass down the middle.
+function loopFill(b:Batch,a:number,z:number){
+  const c=b.course,island=!c.nearest((a+z)/2).siding,roads=(d:number)=>{
+    const gap=gapAt(c,d),loop=sidingAt(c,d)
+    return island?[0,gap]:[0,loop,gap-loop,gap].sort((p,q)=>p-q)
+  }
+  for(let i=0;i<(island?1:3);i++){
+    const half=(d:number)=>Math.max(.01,(roads(d)[i+1]-roads(d)[i])/2-2.38)
+    const centre=(d:number)=>(roads(d)[i+1]+roads(d)[i])/2
+    const w=Math.max(half(a),half(z))
+    if(w<.2)continue
+    const lay=(share:number,y:number,color:number)=>b.sweep(ballast(b.kit),a,z,[[-w*share,y],[w*share,y]],color,1.48,3,centre,undefined,false,d=>half(d)/w)
+    lay(1,-.42,0xc2bbb0)
+    if(w>1.6)lay(.46,-.4,0x9a9a62)
+  }
 }
 
 // All six Han River tracks use the same chainage, so decks, signals,

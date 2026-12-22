@@ -3,6 +3,7 @@ import type {Platform} from '../../course.ts'
 import {HALF,type Batch} from '../geometry.ts'
 import {vergeLand} from '../verge.ts'
 import {crossSection} from '../wayside.ts'
+import {gapAt} from '../way.ts'
 import {viaductHouse} from './viaduct-house.ts'
 import {glazed,joints,pale,tiled,white,type Labels,type Site} from './house-parts.ts'
 import {cheonmasan,chuncheon,jipyeong,sinnae,yongmun} from './houses-east.ts'
@@ -12,21 +13,21 @@ import {cheonmasan,chuncheon,jipyeong,sinnae,yongmun} from './houses-east.ts'
 // Storeys, roofs and colours follow the photographs in
 // docs/seoul-station-survey.md. Heights are read off doors. Gangchon has no
 // footprint, and stands by estimate where its forecourt is level.
-type House={x:number,z:number,court?:number,draw:(s:Site,labels:Labels)=>void}
+type House={x:number,z:number,court?:number,back?:number,draw:(s:Site,labels:Labels)=>void}
 const gyeongchun:Record<string,House>={
   P122:{x:11089,z:-5175,court:9,draw:sinnae},
   P129:{x:27187,z:-10335,court:12,draw:cheonmasan},
   P131:{x:35468,z:-13099,court:15,draw:daeseongri},
-  P134:{x:47123,z:-27553,court:24,draw:gapyeong},
+  P134:{x:47123,z:-27553,court:24,back:14.3,draw:gapyeong},
   P136:{x:54031,z:-29402,draw:baegyangri},
   P137:{x:57999,z:-26641,court:18,draw:gangchon},
-  P138:{x:65104,z:-27983,court:15,draw:gimyujeong},
-  P140:{x:65291,z:-35393,court:21,draw:chuncheon}
+  P138:{x:65104,z:-27983,court:15,back:8.2,draw:gimyujeong},
+  P140:{x:65291,z:-35393,draw:chuncheon}
 }
 const jungang:Record<string,House>={
   K128:{x:23553,z:2176,court:18,draw:paldang},
   K130:{x:31020,z:2253,court:6,draw:yangsu},
-  K137:{x:54519,z:9321,court:18,draw:yongmun},
+  K137:{x:54519,z:9321,draw:yongmun},
   K138:{x:57605,z:9892,court:12,draw:jipyeong}
 }
 const rowOf=(line:string)=>line==='Kf'||line==='KfG'?gyeongchun:line==='Kc'?jungang:undefined
@@ -42,10 +43,17 @@ export const houseSite=(line:string,x:number,z:number)=>{
 export function stationHouses(b:Batch,st:Platform,labels:Labels){
   const c=b.course,row=rowOf(c.line.code)?.[st.stop.code]
   if(!row)return
-  const {d,q}=crossSection(c,row.x,row.z,st.d),p=c.frame(d),s=Math.sign(q)||1
+  const {d,q:mapped}=crossSection(c,row.x,row.z,st.d),p=c.frame(d),s=Math.sign(mapped)||1,gap=gapAt(c,d)
+  // Trains leave Yongmun from a road drawn beside the real one, where the
+  // footprint would stand across the rails.
+  if(mapped>-10&&mapped<gap+10)return
+  // The roads are spread wider here than on the map. Keep the rear walls
+  // clear of the outer one.
+  const push=Math.max(0,(row.back??0)+2.6-(s>0?mapped-gap:-mapped)),q=mapped+s*push
   const turn=c.layoutSign(d)*s,tx=p.dx*c.dir,tz=p.dz*c.dir,ox=-p.dz*turn,oz=p.dx*turn
   const base=vergeLand.get(c)?.ground?.(row.x,row.z)??p.y-1
-  const at=(u:number,v:number,y:number)=>new Vector3(row.x+tx*u+ox*v,base+y,row.z+tz*u+oz*v)
+  const cx=row.x+ox*push,cz=row.z+oz*push
+  const at=(u:number,v:number,y:number)=>new Vector3(cx+tx*u+ox*v,base+y,cz+tz*u+oz*v)
   const yaw=Math.atan2(tx,tz)
   let half=0,front=0
   row.draw({
