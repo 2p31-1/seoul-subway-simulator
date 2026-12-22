@@ -3,6 +3,7 @@ use super::geometry::Batch;
 use super::land::Land;
 use crate::canvas::{Align, Baseline, Font, canvas_map, hex};
 use crate::geom::v3;
+use crate::js;
 use crate::material::{Mat, mat};
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -51,7 +52,7 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         if land.on_track(x, z, w, l, -yaw) {
             continue;
         }
-        let (s, c) = yaw.sin_cos();
+        let (s, c) = js::sin_cos(yaw);
         let (front, back, edge) = (-l / 2., l / 2., w / 2. - 0.13);
         let ground = |u: f64, v: f64| land.ground(x + c * u + s * v, z - s * u + c * v);
         let mut low = ground(0., 0.);
@@ -59,8 +60,8 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         for u in [-edge, edge] {
             for v in [front, back] {
                 let y = ground(u, v);
-                low = low.min(y);
-                high = high.max(y);
+                low = js::min(low, y);
+                high = js::max(high, y);
             }
         }
         if !(low + high).is_finite() || high - low > 2.5 {
@@ -259,5 +260,43 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
         }
         b.own_sign(key);
         block(key, u, h, v - 0.074, width - 0.025, height - 0.024, 0.006, 0xffffff);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::material::Surfaces;
+    use crate::oracle::{Value, check, course, model};
+    use crate::scene::land::Surface;
+
+    struct Ground;
+    impl Surface for Ground {
+        fn ground(&self, x: f64, z: f64) -> f64 {
+            let k = ((x / 176.).floor() * 7. + (z / 176.).floor() * 3.) % 11.;
+            if k == 4. {
+                return f64::NAN;
+            }
+            20. + 8. * js::sin(x * 0.011) + 6. * js::cos(z * 0.017) + if k == 7. { x * 0.4 % 9. } else { 0. }
+        }
+    }
+    impl Land for Ground {
+        fn on_track(&self, x: f64, z: f64, w: f64, l: f64, yaw: f64) -> bool {
+            (x + z + w + l + yaw * 10.).abs().floor() % 13. == 5.
+        }
+    }
+
+    #[test]
+    fn same_as_web() {
+        check("scene/subway-entrances", |_, input| {
+            let (course, kit) = (course(input), Surfaces::open());
+            let tile = |t: &Value| {
+                let t = t.nums();
+                let b = Batch::new(&course, &kit, "시험");
+                subway_entrances(&b, &Ground, (t[0] as i32, t[1] as i32));
+                model(&b.finish(), &kit)
+            };
+            Value::List(input["tiles"].list().iter().map(tile).collect())
+        });
     }
 }

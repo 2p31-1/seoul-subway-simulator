@@ -5,6 +5,7 @@ use super::open_station::Apron;
 use super::platform_access::underpass_steps_facing;
 use super::signs::Signs;
 use crate::course::Platform;
+use crate::js;
 use crate::material::{mat, Mat};
 
 // Dangsan, Line 2. The inner-circle platform photographs show a clear run
@@ -26,7 +27,7 @@ pub fn dangsan_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sign
     let z = st.d + st.half;
     let c = gap / 2.;
     let dir = b.course.dir;
-    let bays = 2. * (st.half / 6.).round();
+    let bays = 2. * js::round(st.half / 6.);
     let pitch = (z - a) / bays;
     dangsan_concourse(b, st, aprons, labels, f, gap);
     for &Apron { left, right, fence: s } in aprons {
@@ -750,7 +751,7 @@ pub fn dangsan_doors(b: &Batch, st: &Platform, labels: &Signs, positions: &[f64]
     for pair in positions.windows(2) {
         let (a, z) = (pair[0], pair[1]);
         let d = (a + z) / 2.;
-        let t = ((d - st.d) * dir).round() as i32;
+        let t = js::round((d - st.d) * dir) as i32;
         let Some(index) = bays.iter().position(|&v| v == t) else { continue };
         let span = (z - a - width - 0.18).min(if t % 20 == 0 { 3.336 } else { 2.537 });
         if span < 2. {

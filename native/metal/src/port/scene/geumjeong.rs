@@ -6,6 +6,7 @@ use super::signs::Signs;
 use super::station_survey::station_survey;
 use super::way::gap_at;
 use crate::course::{Course, Platform};
+use crate::js;
 use crate::lines::smoothstep;
 use crate::material::Mat;
 const WIDTH: f64 = 7.5;
@@ -187,7 +188,7 @@ fn transfer_road(b: &Batch, d: f64, roads: &[f64], index: usize) {
                 0.14,
                 0.22,
                 0x807369,
-                (shift(t - 0.5) - shift(t + 0.5)).atan(),
+                js::atan(shift(t - 0.5) - shift(t + 0.5)),
                 0.,
                 0.,
             );
@@ -722,7 +723,7 @@ fn concourse(b: &Batch, d: f64, x: f64, span: f64, north: bool) {
     if north {
         for j in -6..6 {
             let angle = (j as f64 + 0.5) * PI / 12.;
-            let (at, y) = (d + r * angle.sin(), 9. + r * angle.cos());
+            let (at, y) = (d + r * js::sin(angle), 9. + r * js::cos(angle));
             b.box_r(
                 Mat::PAINT,
                 at,

@@ -92,7 +92,7 @@ pub fn forest_bay(b: &Batch, d: f64, x: f64, s: f64, f: f64, flip: f64) {
     let at = |u: f64| d + flip * u;
     b.box_(Mat::BASE, d, x + s * 0.052, f + 1.61, 0.046, 3.12, 4.58, 0xedece6);
     let stroke = |u: f64, v: f64, z: f64, y: f64, w: f64, color: u32, depth: f64| {
-        let length = (z - u).hypot(y - v);
+        let length = crate::js::hypot(&[z - u, y - v]);
         let dx = (y - v) * w / (2. * length);
         let dy = (u - z) * w / (2. * length);
         let p = |u, v: f64| b.coord(at(u), x + s * depth, f + v);
@@ -166,5 +166,58 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn same_as_web() {
+        use crate::material::Surfaces;
+        use crate::oracle::{Value, check, course, model};
+        use crate::scene::station_survey::station_survey;
+        const NONE: Value = Value::Null;
+        fn color(v: Option<u32>) -> Value {
+            v.map_or(NONE, |v| (v as f64).into())
+        }
+        fn number(v: Option<f64>) -> Value {
+            v.map_or(NONE, Value::from)
+        }
+        fn flag(v: Option<bool>) -> Value {
+            v.map_or(NONE, Value::from)
+        }
+        fn lights(v: Option<Lights>) -> Value {
+            v.map_or(NONE, |v| match v {
+                Lights::Line => "line",
+                Lights::Cross => "cross",
+                Lights::Panel => "panel",
+                Lights::Disc => "disc",
+            }.into())
+        }
+        check("scene/platform-details", |case, input| {
+            if case == "forest" {
+                let (course, kit) = (course(input), Surfaces::open());
+                let b = Batch::new(&course, &kit, "");
+                for [d, x, s, flip] in [[900., -2.1, -1., 1.], [1311.7, 6.43, 1., -1.]] {
+                    forest_bay(&b, d, x, s, 1.13, flip);
+                }
+                return model(&b.finish(), &kit);
+            }
+            let row = |key: &Value| {
+                let (route, id) = (key.list()[0].text(), key.list()[1].text());
+                let side = |dir: f64| {
+                    let p = platform_details(route, id, dir);
+                    Value::List(vec![
+                        flag(p.round), lights(p.lights), color(p.post_color), color(p.base), color(p.band), color(p.tile), color(p.floor),
+                        color(p.beam), color(p.ceiling), color(p.exit_post_color), color(p.bench), number(p.base_height),
+                        number(p.bench_seat_count), flag(p.forest),
+                    ])
+                };
+                let s = station_survey(route, id);
+                let survey = Value::List(vec![
+                    flag(s.round), lights(s.lights), color(s.post_color), color(s.base), color(s.band), color(s.tile), color(s.floor),
+                    color(s.beam), color(s.ceiling), color(s.fascia), flag(s.brace), flag(s.louver), flag(s.mesh),
+                ]);
+                Value::List(vec![side(-1.), side(0.), side(1.), survey])
+            };
+            Value::List(input.list().iter().map(row).collect())
+        });
     }
 }

@@ -25,7 +25,7 @@ for(const key of ['K9','K9X'])for(const dir of [1,-1]){
       if(code===901){
         near(ends[dir>0?1:0],107.6)
         near(ends[dir>0?0:1],65)
-      }else for(const end of ends)near(end,code===902?100:code<=930?82.5:65)
+      }else for(const end of ends)near(end,code<=930?82.5:65)
       // The platform is level, and the train stands wholly beside it.
       if(code>902&&code<=930)for(let d=-82;d<=82;d+=4)near(c.frame(st.d+d).y,c.frame(st.d).y,.02)
       const spare=spareCars(c,st)

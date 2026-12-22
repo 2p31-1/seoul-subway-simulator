@@ -1400,8 +1400,10 @@ fn sindap_garden(b: &Batch, st: &Platform, x: f64, s: f64, f: f64) {
         b.sweep(Mat::STONE, d - 16., d + 16., &[P(x, f - 0.31), P(x, f + 0.13),
             P(x + s * 1.3, f + 0.13), P(x + s * 1.3, -0.9)], 0x88755f, 1., 3.2);
         for j in -19..=19 {
-            let at = d + j as f64 * 0.82 * b.course.dir;
-            b.box_r(Mat::GRANITE, at, x + s * 0.19, f + 0.165, 0.39, 0.28 + 0.06 * (j % 3) as f64, 0.79, 0x8c8781, 0.09 * (j % 2) as f64, 0.057 * (j % 3) as f64, 0.);
+            // The remainder of a negative multiple is -0, as on the web.
+            let i = j as f64;
+            let at = d + i * 0.82 * b.course.dir;
+            b.box_r(Mat::GRANITE, at, x + s * 0.19, f + 0.165, 0.39, 0.28 + 0.06 * (i % 3.), 0.79, 0x8c8781, 0.09 * (i % 2.), 0.057 * (i % 3.), 0.);
             if !b.kit.has(FOLIAGE) {
                 continue;
             }

@@ -1858,6 +1858,9 @@ pub(super) mod tests {
         fn water(&self, x: f64, z: f64) -> bool {
             odd(x, z) == 7
         }
+        fn planting_clear(&self, x: f64, z: f64, w: f64) -> bool {
+            js::abs(x * 7.3 + z * 3.1) % 5. > w * 0.4
+        }
     }
     pub fn covered(x: f64, z: f64, _: f64, _: f64, _: f64) -> f64 {
         if odd(x, z) & 7 == 5 { 60. } else { f64::NEG_INFINITY }
@@ -1955,6 +1958,38 @@ pub(super) mod tests {
                 Value::List(rows(input).into_iter().map(fitted).collect())
             }
             "icons" => whole(&rolling),
+            "roofs" => Value::F64(
+                rows(input)
+                    .iter()
+                    .flat_map(|r| {
+                        let at = |i: i32| seoul_roof_height(r, r.x + (i % 15 - 7) as f64 * 9.1, r.z + (i / 15 - 7) as f64 * 9.1);
+                        (0..225).map(at).collect::<Vec<_>>()
+                    })
+                    .collect(),
+            ),
+            "street" | "streetBack" | "streetNine" => {
+                let (course, kit) = (course(input), Surfaces::open());
+                load_seoul_trees(&kit);
+                let b = blocks(input, &course, &kit);
+                b.dangsan_street(&Ground);
+                merged(&b.finish(), &kit)
+            }
+            "stationDay" | "stationNight" => {
+                let (course, kit, mode) = (course(input), Surfaces::open(), mode(input));
+                load_seoul_trees(&kit);
+                load_shop_map(&std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../public/data/seoul-shops.bin")).unwrap()).unwrap();
+                let mut b = blocks(input, &course, &kit);
+                for (i, r) in rows(&input["rows"]).iter().enumerate() {
+                    let y = rolling(r.x, r.z);
+                    if i % 5 == 4 {
+                        b.building(r, y, mode, None, NO);
+                    } else {
+                        b.building(r, y, mode, Some(&Ground), NO);
+                        b.courtyard(r, &Ground, &covered);
+                    }
+                }
+                merged(&b.finish(), &kit)
+            }
             "facades" => {
                 let kit = Surfaces::open();
                 let modes = [LightMode::Day, LightMode::Dusk, LightMode::Night];

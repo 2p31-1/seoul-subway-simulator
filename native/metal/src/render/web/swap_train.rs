@@ -259,6 +259,7 @@ fn motion(json: &serde_json::Value, objects: &HashSet<u64>) -> Motion {
         headlamps: [n("railHeadlamps", 0), n("railHeadlamps", 1)],
         travel: n("railBays", 3),
         motion: std::array::from_fn(|i| n("railMotion", i)),
+        power: [n("railPower", 0), n("railPower", 1)],
     }
 }
 /// `Train.update`가 받은 값.
