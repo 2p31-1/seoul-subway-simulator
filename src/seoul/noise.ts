@@ -141,6 +141,7 @@ export const sections={
   greyBands:section([[2.28,0xcacbc6],[2.49,0x868887],[4.4,0xc4c5c1]],0x898d8e,3),
   grey:section([[3.18,0xb8b6ac]]),
   sand:section([[4.15,0xc5af91]]),
+  tan:section([[1.7,0xb3a496,'vertical'],[3.4,0xb3a496,'vertical']],0x8b8176,2),
   mint:section([[1.27,0x468d74],[1.91,0x98b8b2,'glass'],[3.5,0x6eaa54]]),
   glass:section([[1.91,0xb1b6b4],[3.18,0x7d9f9e,'glass']]),
   concrete:section([[2.21,0x999d9c,'cast']],0xc7c7bb,4),
