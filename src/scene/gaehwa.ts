@@ -241,8 +241,8 @@ const rounds:[letter:number,q:number,y:number,r:number][]=[[1,-.25,.17,.3],[2,-.
 function lobby(b:Batch,st:Platform,c:number){
   const dir=b.course.dir,at=(t:number)=>st.d+dir*t,x=(q:number)=>c-dir*q
   const near=-16.4,wide=12.6,mid=near-wide/2,front=-29,deep=27,foot=-.95,top=15.7,tall=top-foot
-  const teal=0x86a9aa,frame=0xc9cdca,blue=0x1f5fb4
-  b.box('steel',at(front-deep/2),x(mid),(top+foot)/2,wide,tall,deep,teal)
+  const teal=0xa6c6c9,frame=0xc9cdca,blue=0x1f5fb4
+  b.box('paint',at(front-deep/2),x(mid),(top+foot)/2,wide,tall,deep,teal)
   b.box('base',at(front-deep/2),x(mid),top+.12,wide+.5,.34,deep+.5,frame)
   for(let i=0;i<=6;i++)b.box('base',at(front+.05),x(near-wide*i/6),(top+foot)/2,i%6?.09:.42,tall,.16,frame)
   for(let i=0;i<=9;i++)b.box('base',at(front-deep*i/9),x(near-wide-.03),(top+foot)/2,.14,tall,.12,frame)

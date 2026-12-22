@@ -179,61 +179,82 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
       b.box('steel',d,x+side*w*.39,(top+level+h/2)/2,.037,top-level-h/2,.037,0x969698)
     }
   }
-  // The photographed access bay is fitted into the existing stair footprint.
-  // The escalators are stationary. Rise, pitch and positions are estimated.
+  // Flights rise beside each other through an opening in the ceiling and are
+  // open to the platform: photos 28553, 18802, 494 and 30203. The wall behind
+  // stands where they reach the ceiling. Rise, pitch and positions are estimated.
+  const deep=6,shaft=8.9
+  const flank=(x:number,d:number,dir:number,width:number,slope:number)=>{
+    const p=(u:number,q:number,h:number)=>b.coord(d+dir*u,q,h)
+    for(const o of [-1,1]){
+      const q=x+o*(width/2+.05)
+      // Panels under the string, cut along the slope, and the kerb on top.
+      b.quad('paint',p(0,q,f),p(deep,q,f),p(deep,q,roof),p(0,q,f+.1),wallPaint)
+      b.quad('base',p(0,q+o*.006,f),p(deep,q+o*.006,f),p(deep,q+o*.006,f+.13),p(0,q+o*.006,f+.1),0x3b3d3f)
+      for(const h of [.55,1.15,1.95,2.75])
+        b.box('base',d+dir*(deep+h/slope)/2,q+o*.004,f+h,.01,.014,deep-h/slope,0x65686c)
+      b.box('steel',d+dir*deep/2,q,(f+roof)/2+.05,.13,.12,Math.hypot(deep,roof-f),0xb4b8ba,0,dir*Math.atan((roof-f)/deep))
+      // Lit sides of the opening above.
+      b.quad('light',p(1.5,q,roof),p(shaft,q,roof),p(shaft,q,y-.02),p(1.5,q,y-.02),0xb9b9b5)
+      b.quad('strip',p(1.7,q-o*.03,y-.32),p(shaft,q-o*.03,y-.32),p(shaft,q-o*.03,y-.24),p(1.7,q-o*.03,y-.24),0xf5fffd)
+    }
+    const l=x-width/2-.05,m=x+width/2+.05
+    b.quad('light',p(1.5,l,roof),p(1.5,m,roof),p(1.5,m,y-.02),p(1.5,l,y-.02),0xa5a5a2)
+    b.quad('light',p(1.5,l,y-.03),p(shaft,l,y-.03),p(shaft,m,y-.03),p(1.5,m,y-.03),0xc3c4c1)
+    b.quad('light',p(shaft,l,roof),p(shaft,m,roof),p(shaft,m,y-.02),p(shaft,l,y-.02),0x8f908e)
+    // The back carries the courses and the dark skirting of the walls.
+    b.box('paint',d+dir*deep,x,(f+roof)/2,width+.2,roof-f,.16,wallPaint)
+    for(const h of [.35,1.15,1.95,2.75])b.box('base',d+dir*deep,x,f+h,width+.208,.014,.168,0x65686c)
+    for(const k of [-1,1])b.box('base',d+dir*deep,x+k*width/6,f+1.69,.012,3.1,.168,0x65686c)
+    b.box('base',d+dir*deep,x,f+.065,width+.21,.13,.18,0x3b3d3f)
+  }
+  // The fixed steps are unlit, as the light from straight above misses risers.
+  // Steps are solid down to the floor in front of the back wall and thin past it.
+  const tread=(key:string,t:number,at:number,x:number,h:number,width:number,run:number,color:number)=>{
+    const low=t<deep?0:roof-f+.01
+    if(h-low>.02)b.box(key,at,x,f+(h+low)/2,width,h-low,run,color)
+  }
   const escalator=(x:number,d:number,dir:number,width:number)=>{
     const green=code===936||code===938,along=(t:number)=>d+dir*t
     const split=code===926||code===934
-    const run=.32,rise=.17,angle=dir*Math.atan(rise/run)
+    const run=.32,rise=.17,angle=dir*Math.atan(rise/run),count=28
     for(const side of [-1,1]){
       const stairs=split&&side<0
-      for(let i=0;i<19;i++){
+      for(let i=0;i<count;i++){
         const h=rise*(i+1),at=along(i*run),q=x+side*width*.25
-        b.box(stairs?'granite':'base',at,q,f+h*.5,width*.5,h,run+.002,stairs?0xbab9b8:0x26282c)
+        tread(stairs?'light':'base',i*run,at,q,h,width*.5,run+.002,stairs?i%2?0x8b8a85:0x93928c:0x26282c)
         b.box('steel',at-dir*.137,q,f+h,width*.5,.01,.043,stairs?0xe1ded7:0x5e6060)
       }
     }
     for(const q of [x-width/2,x,x+width/2]){
       // Inclined side panels with the rubber return curving into the landing.
-      const length=Math.hypot(run,rise)*14
-      b.box('steel',along(7*run),q,f+7*rise+.15,.127,.21,length,0x747779,0,angle)
-      b.box(green?'paint':'glass',along(7*run),q,f+7*rise+.57,.082,.678,length,green?0x168163:0xa3babc,0,angle)
-      b.box('rubber',along(7*run),q,f+7*rise+.97,.123,.079,length,0x1d2223,0,angle)
+      const length=Math.hypot(run,rise)*(count-2),m=(count-2)/2
+      b.box('steel',along(m*run),q,f+m*rise+.15,.127,.21,length,0x747779,0,angle)
+      b.box(green?'paint':'glass',along(m*run),q,f+m*rise+.57,.082,.678,length,green?0x168163:0xa3babc,0,angle)
+      b.box('rubber',along(m*run),q,f+m*rise+.97,.123,.079,length,0x1d2223,0,angle)
       b.box('steel',along(-.22),q,f+.473,.122,.935,.43,0x919393)
       b.box('rubber',along(-.22),q,f+.97,.126,.081,.46,0x1d2223)
       b.box('rubber',along(-.453),q,f+.68,.126,.59,.071,0x1d2223)
       b.box('lamp',along(-.5),q,f+.78,.068,.064,.017,0xffcf57)
     }
     b.box('steel',along(-.61),x,f+.012,width+.12,.024,.87,0x858483)
-    b.box('paint',along(6),x,f+1.625,width+.12,3.25,.21,wallPaint)
-    // The back carries the courses and the dark skirting of the walls.
-    for(const h of [.35,1.15,1.95,2.75])b.box('base',along(6),x,f+h,width+.128,.014,.218,0x65686c)
-    for(const q of [-1,1])b.box('base',along(6),x+q*width/6,f+1.69,.012,3.12,.218,0x65686c)
-    b.box('base',along(6),x,f+.065,width+.15,.13,.24,0x3b3d3f)
+    flank(x,d,dir,width,rise/run)
     board(along(-.9),x,labels.exit,width,.2*width)
   }
   const stair=(x:number,d:number,dir:number,width:number)=>{
-    const rise=.158,run=.295,count=20
+    const rise=.158,run=.295,count=30
     for(let i=0;i<count;i++){
       const h=(i+1)*rise,t=d+i*run*dir
-      b.box('granite',t,x,f+h/2,width,h,run+.003,0xe4e4de)
+      tread('light',i*run,t,x,h,width,run+.003,i%2?0x8b8a85:0x93928c)
       b.box('paint',t-.113*dir,x,f+h,width,.017,.052,i%6===0?0xe0b651:0x626566)
     }
-    const length=count*run,end=d+length*dir
+    // Steel tube rails on posts, along both sides.
+    const at=(u:number,q:number,h:number)=>b.coord(d+dir*u,q,f+u*rise/run+h)
     for(const o of [-1,1]){
-      const xx=x+o*(width/2+.052)
-      b.box('paint',d+length*.5*dir,xx,(roof+f)/2,.102,roof-f,length+.34,wallPaint)
-      b.rod('steel',b.coord(d,xx-o*.11,f+.8),b.coord(end,xx-o*.11,f+.8+count*rise),.036,0xe7e2da)
-      b.rod('strip',b.coord(d,xx-o*.06,f+.21),b.coord(end,xx-o*.06,f+.21+count*rise),.012,0xffeeda)
+      const q=x+o*(width/2-.02)
+      for(const h of [.62,.95])b.rod('steel',at(0,q,h),at(shaft-.4,q,h),.024,0xd6d3ce)
+      for(let u=.05;u<5;u+=1.2)b.box('steel',d+dir*u,q,f+u*rise/run+.52,.04,.9,.04,0xc9c7c2)
     }
-    const last=end+dir*.16
-    b.box('paint',last,x,(roof+f)/2,width+.204,roof-f,.14,wallPaint)
-    for(const dy of [.14,.91,1.68,2.45,3.22]){
-      const height=dy===.14?.14:.017
-      for(const o of [-1,1])
-        b.box('base',d+length*.5*dir,x+o*(width/2+.106),f+dy-height/2,.014,height,length+.341,0x65686c)
-      b.box('base',last,x,f+dy-height/2,width+.218,height,.155,0x65686c)
-    }
+    flank(x,d,dir,width,rise/run)
     board(d-dir*.45,x,labels.exit,width,.2*width)
   }
 
@@ -262,40 +283,67 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
       for(const [from,to] of [[left,hall.left],[hall.right,right]])if(to-from>.1)
         b.sweep('light',mid-half,mid+half,[[from,roof,.8],[to,roof,1.1]],ceiling,1,.75)
     }
+    // Openings over the flights. On a side platform they run up to the wall.
+    const access=island?centre:at(width-1.27),moving=code===926||code===928||code>=934
+    const wide=(island?(moving?2.64:2.24):(moving?2.26:1.94))/2+.05
+    const hole=island||s>0?access-wide:left,end=island||s<0?access+wide:right
+    const cuts=[-1,1].map(e=>[mid+e*15.5,mid+e*(14+deep)].sort((p,q)=>p-q))
+    const cutAt=(d:number,x:number,margin=0)=>x>hole-margin&&x<end+margin&&cuts.some(([p,q])=>d>p-margin&&d<q+margin)
+    /** Lengthwise spans clear of the openings for something at x. */
+    const past=(list:number[][],x:number)=>x<hole||x>end?list:cuts.reduce((all,[p,q])=>
+      all.flatMap(([u,v])=>[[u,Math.min(v,p)],[Math.max(u,q),v]].filter(([u,v])=>v-u>.02)),list)
     const inHall=(d:number,margin=0)=>!!hall&&Math.abs(d-mid)<hall.half+margin
     const spans=hall?[[a,mid-half],[mid+half,z]]:code===932?ovalCeiling(b,mid,left,right,roof,y,ceiling,a,z):[[a,z]]
-    for(const [from,to] of spans){
-      b.sweep('light',from,to,[[left,roof,.56],[left+1,roof,1.24],[centre,roof,.85],[right-1,roof,1.24],[right,roof,.56]],
-        ceiling,1,.75,undefined,d=>.9-.11*Math.cos((d-mid)*PI/1.5))
-      for(let u=1.2;u<width-.4;u+=1.2)
-        b.sweep('paint',from,to,[[left+u,roof-.009],[left+u+.016,roof-.009]],0x8f9092)
+    const shade=[[left,.56],[left+1,1.24],[centre,.85],[right-1,1.24],[right,.56]]
+    const lum=(x:number)=>{
+      const i=Math.max(1,shade.findIndex(([u])=>u>=x)),[u,k]=shade[i-1],[v,l]=shade[i]
+      return k+(l-k)*(x-u)/(v-u)
     }
-    for(const d of pitches(1.5))if(!oval(d)&&!inHall(d))b.box('paint',d,centre,roof-.009,width-.1,.011,.014,0x8f9092)
+    const flat=(from:number,to:number,l:number,r:number)=>{
+      if(r-l<.02||to-from<.02)return
+      const line=[l,...shade.map(([x])=>x).filter(x=>x>l+.001&&x<r-.001),r].map((x):[number,number,number]=>[x,roof,lum(x)])
+      b.sweep('light',from,to,line,ceiling,1,.75,undefined,d=>.9-.11*Math.cos((d-mid)*PI/1.5))
+    }
+    for(const [from,to] of spans){
+      for(const [u,v] of past([[from,to]],access))flat(u,v,left,right)
+      for(const [p,q] of cuts){
+        const [u,v]=[Math.max(from,p),Math.min(to,q)]
+        flat(u,v,left,Math.max(left,hole));flat(u,v,Math.min(right,end),right)
+      }
+      for(let u=1.2;u<width-.4;u+=1.2)for(const [p,q] of past([[from,to]],left+u))
+        b.sweep('paint',p,q,[[left+u,roof-.009],[left+u+.016,roof-.009]],0x8f9092)
+    }
+    for(const d of pitches(1.5))if(!oval(d)&&!inHall(d)){
+      const parts=cutAt(d,access)?[[left+.05,hole],[end,right-.05]]:[[left+.05,right-.05]]
+      for(const [l,r] of parts)if(r-l>.1)b.box('paint',d,(l+r)/2,roof-.009,r-l,.011,.014,0x8f9092)
+    }
     if(cross&&!third){
       // Transverse pairs over the aisle, clear of the column line
       // and the smaller door lights. Later phases retain square panels.
       for(const d of pitches(3,1.5))for(const x of island?[left+2.24,right-2.24]:[at(2.44)]){
-        if(inHall(d,.7))continue
+        if(inHall(d,.7)||cutAt(d,x,.72))continue
         b.box('steel',d,x,roof-.029,1.39,.048,.224,0x868789)
         for(const o of [-1,1])b.box('strip',d+o*.052,x,roof-.064,1.31,.032,.042,0xfffef9)
       }
     }else if(!third){
       const r=first?.52:.45
-      for(const [from,to] of hall?spans:[[a,z]])
+      const lit=past(hall?spans:[[a,z]],lightX)
+      for(const [from,to] of lit)
         b.sweep('base',from,to,[[lightX-r,roof],[lightX-r,roof-.119],[lightX+r,roof-.119],[lightX+r,roof]],0x73757a)
       for(const u of [-1,0,1]){
         const x=lightX+u*r*.65
-        for(const [from,to] of hall?spans:[[a,z]]){
+        for(const [from,to] of lit){
           b.sweep('light',from,to,[[x-r*.309,roof-.125],[x+r*.309,roof-.125]],u===0?0xdfe3e3:0xe9ecec)
           b.sweep('strip',from,to,[[x-r*.295,roof-.13],[x-r*.222,roof-.13]],0xfafaff)
         }
       }
-      for(const d of pitches(1.5))if(!inHall(d))b.box('base',d,lightX,roof-.14,2*r,.017,.017,0x75797c)
+      for(const d of pitches(1.5))if(!inHall(d)&&!cutAt(d,lightX))b.box('base',d,lightX,roof-.14,2*r,.017,.017,0x75797c)
     }
     for(const d of pitches(4.5,.75)){
       if(inHall(d,.4))continue
       const row=island?[left+2.1,right-2.1]:first?[at(1.8),at(3.03)]:[at(3.42)]
       for(const x of row){
+        if(cutAt(d,x,.32))continue
         for(let i=0;i<4;i++){
           const w=.584-i*.118
           b.box('base',d,x,roof-.023-i*.014,w,.033,w,i%2===0?0xeeeae1:0x575755)
@@ -303,10 +351,9 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
       }
     }
 
-    const access=island?centre:at(width-1.27)
     for(const dir of [-1,1]){
       const approach=mid+dir*12.89
-      if(code===926||code===928||code>=934)escalator(access,mid+dir*14,dir,island?2.64:2.26)
+      if(moving)escalator(access,mid+dir*14,dir,island?2.64:2.26)
       else stair(access,mid+dir*14,dir,island?2.24:1.94)
       const dest=code===915||code===920||code===923?2.12:1.78
       const ends=island?[left+dest,right-dest]:[at(dest),access]
