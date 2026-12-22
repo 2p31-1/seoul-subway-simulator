@@ -2,6 +2,7 @@ import {forestBay,platformDetails,type PlatformDetails} from './platform-details
 import {stationSurvey,type Survey} from './station-survey.ts'
 import {paintWall,wallPattern} from './stations/wall-patterns.ts'
 import {finishPitch,platformFinish,type Finish} from './platform-finish.ts'
+import {formCeiling,formDado,formFloor,formOuter,formPiers,platformForm,type Form} from './stations/platform-form.ts'
 import {nineStation} from './nine-station.ts'
 import {gayangStation,gayangAprons,gayangDoors,updateGayang} from './gayang.ts'
 import {gimpoTransfer} from './gimpo-transfer.ts'
@@ -76,6 +77,8 @@ export class Station {
   private readonly details:[PlatformDetails,PlatformDetails]
   // Shared masonry and column layout of the Seoul underground platforms.
   private readonly finish?:Finish
+  // Room shapes of single stations: ceilings, wall bases and floors.
+  private readonly form?:Form
   private readonly platformAxis:number
   private readonly luxury:boolean
   private readonly historic:boolean
@@ -126,6 +129,7 @@ export class Station {
     this.gayang=c.line.code.startsWith('K9')&&st.stop.code==='907'
     this.nine=c.line.code.startsWith('K9')&&!this.gayang&&!this.stacked&&!this.outdoor
     this.finish=platformFinish(c.line.code,st.stop.code,st.side)
+    this.form=this.outdoor?undefined:platformForm(c.line.code,st.stop.code)
     if(this.gayang)this.customAprons=gayangAprons(st,gapAt(c,st.d),sidingAt(c,st.d))
     if(this.gyeongin)this.customAprons=gyeonginAprons(st,gapAt(c,st.d),sidingAt(c,st.d))
     if(st.stop.name==='금정'&&st.layout==='twin')this.customAprons=geumjeongAprons(c,st,this.gap)
@@ -272,6 +276,7 @@ export class Station {
         }
         floor(start,z,left,right)
       }else floor(a,z,left,right)
+      if(this.form)formFloor(b,this.form,a,z,left,right,f,[left===wall?.02:1.02,right===farWall?.02:1.02])
       for(const s of [-1,1]){
         if((geumjeong||detail.forest)&&fence===s)continue
         const x=s<0?left+.3:right-.3
@@ -333,6 +338,7 @@ export class Station {
     if(this.outdoor||this.gayang)return
     if(this.nine)return nineStation(b,st,this.aprons,this.labels,a,z,f,y,wall,farWall,(d,x,s)=>this.bench(d,x,s))
     const ginza=st.stop.code==='G09',kyobashi=st.stop.code==='G10'
+    if(this.form&&side<0&&!this.stacked)formPiers(b,this.form,a,z,st.d,gap,y)
     for(const [x,sign] of [[wall,1],[farWall,-1]]){
       const detail=this.details[sign>0?0:1]
       const pattern=this.finish&&wallPattern(this.c.line.code,st.stop.code,sign>0?this.c.dir:-this.c.dir)
@@ -375,6 +381,8 @@ export class Station {
         b.sweep('steel',a,z,[[x,high-.03],[x,high+.065]],0x777f86)
         if(this.shibuya)b.sweep('glass',a,z,[[x,high],[x,5.9]],0xabcfe7)
       }
+      if(this.form&&side<0)formDado(b,this.form,a,z,x,sign,f)
+      else if(this.form)formOuter(b,this.form,a,z,x,sign,f,y,detail.tile??this.survey.tile??tiles)
       const facing=sign*HALF
       // Count the boards that actually exist. A route map, exit or name
       // sign must not consume an advert slot. Opposite walls start two
@@ -776,6 +784,8 @@ export class Station {
     const {batch:b,floor:f,y}=this
     const count=Math.ceil((y-f)/.157)
     const width=this.side>0?2.14:1.64
+    // The board hangs under the ceiling at the foot of the stairs.
+    const top=this.form?.ceiling?Math.min(y,f+this.form.height+.33):y
     for(let j=0;j<count;j++){
       const h=(j+1)*.157
       b.box('base',d+j*.292,x,f+h/2,width,h,.294,0xaaa49c)
@@ -788,9 +798,9 @@ export class Station {
       b.rod('steel',b.coord(d,xx-o*.11,f+.82),b.coord(d+count*.292,xx-o*.11,y+.82),.038,0xddd5c8)
       b.rod('strip',b.coord(d,xx-o*.059,f+.39),b.coord(d+count*.292,xx-o*.059,y+.39),.018,0xffe7ad)
     }
-    b.box('rubber',d-.48,x,y-.7,width+.29,.56,.14,0x22252a)
-    b.face(this.labels.exit,d-.556,x,y-.7,width+.19,.51,0)
-    for(const o of [-1,1])b.box('steel',d-.48,x+o*width*.35,y-.35,.04,.7,.04,0x8a8c8b)
+    b.box('rubber',d-.48,x,top-.7,width+.29,.56,.14,0x22252a)
+    b.face(this.labels.exit,d-.556,x,top-.7,width+.19,.51,0)
+    for(const o of [-1,1])b.box('steel',d-.48,x+o*width*.35,top-.35,.04,.7,.04,0x8a8c8b)
   }
   private bench(d:number,x:number,s:number){
     const {batch:b,floor:f}=this
@@ -866,7 +876,9 @@ export class Station {
       b.sweep('cement',a,z,[[roofMin,y+.24,.48],[(roofMin+roofMax)/2,y+.24,1],[roofMax,y+.24,.48]],ceiling,2.3)
       // Keep the void between slats open. Cross rails complete the grid
       // only where the reference shows an egg-crate ceiling.
-      const pitch=survey.mesh?.42:.21
+      const pitch=survey.mesh?.42:.21,form=this.form
+      if(form?.ceiling)formCeiling(b,form,{a,z,f:this.floor,y,d:st.d,wall,farWall,gap,aprons:this.aprons,side:s,ceiling,
+        lights:survey.lights,stairs:[st.d-9.5,s>0?gap/2:wall+1.26,s>0?2.14:1.64]})
       if(survey.mesh||survey.louver){
         for(let x=roofMin;x<roofMax;x+=pitch){
           const panel=this.details?.[x>this.platformAxis?1:0].ceiling??ceiling
@@ -918,13 +930,14 @@ export class Station {
         b.rod('paint',b.coord(d,x0,y0-.14),b.coord(d,x1,y1-.14),.11,0xf4f6f6,.31)
       }
     }
+    const formed=!!this.form?.ceiling
     const lightY=this.shibuya?5.46:y-(ginza||kyobashi?.356:.26)
-    const xs=this.stacked?[s*(e+.72),s*(e+2.87)]:[s*(e+.72),s*(e+2.87),gap-s*(e+.72),gap-s*(e+2.87)]
-    if(s>0)xs.push(gap/2)
+    const xs=formed?[]:this.stacked?[s*(e+.72),s*(e+2.87)]:[s*(e+.72),s*(e+2.87),gap-s*(e+.72),gap-s*(e+2.87)]
+    if(s>0&&!formed)xs.push(gap/2)
     if(ginza||kyobashi)xs.splice(0,xs.length,e+.115,gap-e-.115,...(kyobashi?[gap/2]:[]))
     // Replace the default rows with fixtures on the actual platform.
     // A narrow island cannot fit separate central and inner rows.
-    if((survey.lights||this.details?.some(p=>p.lights))&&this.aprons.length){
+    if((survey.lights||this.details?.some(p=>p.lights))&&this.aprons.length&&!formed){
       xs.length=0
       for(const {left,right} of this.aprons){
         const width=right-left
