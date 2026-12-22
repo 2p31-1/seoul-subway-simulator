@@ -1,4 +1,6 @@
+import {MeshBasicMaterial} from 'three'
 import {crossBeam} from './cross-beam.ts'
+import {daylight} from '../airport-stations.ts'
 import {stationSurvey} from '../station-survey.ts'
 import {platformAccess} from '../turnout.ts'
 import {railFoot} from '../rail-ground.ts'
@@ -58,7 +60,9 @@ export function suinStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,a:nu
     const row=cuts.map(q=>mid+s*q)
     const over:ProfilePoint[]=row.map(x=>[x,at(x)+.3]),under:ProfilePoint[]=row.map(x=>[x,at(x)])
     b.sweep('base',a-.8,z+.8,over,skin,1.6)
-    b.sweep('base',a-.8,z+.8,under,ceiling,1.6)
+    // Daylight comes through the fabric at Wolgot and lights it from behind.
+    if(white&&!b.kit.has(daylight))b.kit.set(daylight,new MeshBasicMaterial({color:0xc5e7ff}))
+    b.sweep(white?daylight:'base',a-.8,z+.8,under,white?0xf4cfb8:ceiling,1.6)
     b.sweep('paint',a-.8,z+.8,[[mid+s*half,plan.eave-.12],[mid+s*(half+.1),plan.eave-.12],[mid+s*(half+.1),plan.eave+.36],[mid+s*half,plan.eave+.36]],solid?0xe2e3de:beam)
     if(!solid)b.sweep('paint',a-.8,z+.8,[[mid+s*slit,at(mid+slit)-.1],[mid+s*slit,at(mid+slit)+.5],[mid+s*(slit+.13),at(mid+slit)+.5]],beam)
     // Purlins run between the main frames.
