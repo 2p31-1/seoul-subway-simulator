@@ -2,6 +2,7 @@ import type {Line,Stop} from '../lines.ts'
 import type {Platform} from '../course.ts'
 import {airportMark,renewed,stationFont} from './koreanSigns.ts'
 import {readings} from './signReadings.ts'
+import {columnSheet} from './stations/column-sheet.ts'
 import {linePlaque} from './stations/line-plaques.ts'
 import {secondPhase} from './platform-finish.ts'
 import {elevatedPlaque} from './stations/line2-signs.ts'
@@ -12,6 +13,8 @@ export type Panel={
   width:number,height:number,px:number,py:number,edge?:number
   bands?:[height:number,width:number,color:number][]
   enamel?:boolean
+  /** The print follows the curve of a wide round column. */
+  wrap?:boolean
   panels?:[height:number,panelsPerBay:number,color:number]
   /** Every other column of panels has this colour. */
   stripe?:number
@@ -916,6 +919,7 @@ export function columnPlaque(line:Line,st:Platform):Panel|undefined{
     return {width:.54,height:.486,px:640,py:576,paint:gangdong}
   }
   if(line.code==='K6'&&st.stop.code==='628'||line.code==='K7'&&st.stop.code==='729')return roundColumn(st.stop)
+  return columnSheet(line,st)
 }
 
 // Fixed concourse diagram. The two services and connections follow the

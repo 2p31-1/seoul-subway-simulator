@@ -1,5 +1,7 @@
 import {finishKeys,finishMaterials} from './platform-finish.ts'
 import {formKeys,formMaterials} from './stations/platform-form.ts'
+import {coreKeys,coreMaterial} from './stations/stone-core.ts'
+import {seatKeys,seatMaterials} from './stations/plastic-seats.ts'
 import * as T from 'three'
 import {HDRLoader} from 'three/addons/loaders/HDRLoader.js'
 import {random} from './geometry.ts'
@@ -180,6 +182,8 @@ export class Surfaces{
   }
   material(key:string,vertex=false):Mat{
     if(!this.items.has(key)&&formKeys.includes(key))formMaterials(this,key)
+    if(!this.items.has(key)&&coreKeys.includes(key))coreMaterial(this,key)
+    if(!this.items.has(key)&&seatKeys.includes(key))seatMaterials(this,key)
     if(!this.items.has(key)&&finishKeys.includes(key))finishMaterials(this)
     const mat=this.items.get(key)
     if(!mat)throw Error('Unknown material '+key)

@@ -60,17 +60,18 @@
 | 압구정 336 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-336-Apgujeong-station-sign-20181125-093504.jpg) | 세로로 긴 크림색 타일 |
 | 신사 337 | [사진](https://commons.wikimedia.org/wiki/File:Q100839_Sinsa_B01.jpg) | 오금 방면 벽의 카키색 사선과 흩어진 색 타일 |
 | 잠원 338 | [사진](https://commons.wikimedia.org/wiki/File:Q100842_Jamwon_A01.JPG) | 대화 방면 벽의 갈색 계단 무늬 |
-| 고속터미널 339 | [사진](https://commons.wikimedia.org/wiki/File:20250730_3%ED%98%B8%EC%84%A0_%EA%B3%A0%EC%86%8D%ED%84%B0%EB%AF%B8%EB%84%90%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) | 베이지색 석재 판과 갈색 가로 띠 |
+| 고속터미널 339 | [사진](https://commons.wikimedia.org/wiki/File:20250730_3%ED%98%B8%EC%84%A0_%EA%B3%A0%EC%86%8D%ED%84%B0%EB%AF%B8%EB%84%90%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) | 베이지색 석재 판. 대화 방면은 갈색 가로 띠, 오금 방면은 갈색 사선 |
 | 남부터미널 341 | [사진](https://commons.wikimedia.org/wiki/File:Q100848_Nambu_Bus_Terminal_A01.JPG) | 대화 방면은 붉은 벽돌, 반대쪽은 흰 타일 |
-| 양재 342 | [사진](https://commons.wikimedia.org/wiki/File:20260814_3%ED%98%B8%EC%84%A0_%EC%96%91%EC%9E%AC%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) | 회백색 타일을 나누는 분홍빛 겹줄 |
+| 양재 342 | [사진](https://commons.wikimedia.org/wiki/File:20260814_3%ED%98%B8%EC%84%A0_%EC%96%91%EC%9E%AC%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) | 회백색 타일을 나누는 분홍빛 겹줄, 주황 타일 무리, 벽 맨 위의 굵은 [주황 띠](https://commons.wikimedia.org/wiki/File:Q100852_Yangjae_B01.jpg) |
 | 매봉 343 | [사진](https://commons.wikimedia.org/wiki/File:Q100856_Maebong_A01.JPG) | 누운 벽돌 타일과 갈색 세로줄 |
 | 도곡 344 | [사진](https://blog.hamatokotan.com/station/kr/dogok/) | 분홍 벽돌 타일, 거친 회색 줄과 갈색 줄 |
-| 학여울 346 | [사진](https://commons.wikimedia.org/wiki/File:20260226_%ED%95%99%EC%97%AC%EC%9A%B8%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) | 세로로 긴 회백색 타일과 짙은 이음 줄 |
-| 대청 347 | [사진](https://commons.wikimedia.org/wiki/File:20260307_%EB%8C%80%EC%B2%AD%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) | 누운 크림색 타일 |
+| 학여울 346 | [사진](https://commons.wikimedia.org/wiki/File:20260226_%ED%95%99%EC%97%AC%EC%9A%B8%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) | 세로로 긴 흰 타일, 짙은 줄눈과 굵은 이음 줄 |
+| 대청 347 | [사진](https://commons.wikimedia.org/wiki/File:20260307_%EB%8C%80%EC%B2%AD%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) | 어긋내지 않고 줄 맞춰 쌓은 누운 크림색 타일과 검은 줄눈 |
+| 수서 349 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-349-Suseo-station-platform-20181123-160058.jpg) | 세로로 긴 흰 타일, 주황 띠 위의 노란 띠 |
 | 일원 348 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-348-Irwon-station-platform-20181123-150050.jpg) | 흰 타일 사이의 갈색 기둥 모양 |
-| 쌍문 413 | [사진](https://commons.wikimedia.org/wiki/File:20220319_%EC%8C%8D%EB%AC%B8%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) | 2022년에 바뀐 크림색 큰 판 |
+| 쌍문 413 | [사진](https://commons.wikimedia.org/wiki/File:20220319_%EC%8C%8D%EB%AC%B8%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) | 2022년에 바뀐 크림색 큰 판, 벽 아래와 천장 밑의 짙은 띠 |
 | 수유 414 | [사진](https://commons.wikimedia.org/wiki/File:Q490483_Suyu_A01.JPG) | 진접 방면 역명판 뒤의 베이지색 부조와 금속 테 |
-| 미아 415 | [사진](https://commons.wikimedia.org/wiki/File:20220428_%EB%AF%B8%EC%95%84%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) | 오이도 방면의 회색 금속판 |
+| 미아 415 | [사진](https://commons.wikimedia.org/wiki/File:20220428_%EB%AF%B8%EC%95%84%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) | 오이도 방면은 회색 금속판과 하늘색 가로관(납작한 줄로 그림), 진접 방면은 옛 크림색 타일 |
 | 미아사거리 416 | [사진](https://commons.wikimedia.org/wiki/File:Miasageori_Station_20140228_152131.JPG) | 누운 크림색 타일과 폭이 다른 주황 세로줄 |
 | 성신여대입구 418 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-418-Sungshin-womens-university-station-sign-20181126-095342.jpg) | 붉은 벽돌 |
 | 동대문 421 | [사진](https://commons.wikimedia.org/wiki/File:Dongdaemun_Platform%28Line_4%29.JPG) | 흰 큰 판과 하늘색 띠 |
@@ -88,22 +89,36 @@
 | 평촌 441 | [사진](https://commons.wikimedia.org/wiki/File:Pyeongchon_station_nameplate.jpg) | 회갈색 석재와 분홍 아래벽 |
 | 범계 442 | [사진](https://commons.wikimedia.org/wiki/File:Beomgye_Station_442_8.jpg) | 노란 윗벽, 흰 아래벽과 주황 바둑무늬 |
 
-정발산, 삼송, 충무로 3호선, 가락시장, 경찰병원, 오금은 큰 판 벽으로 바꾸었다. 불광은 꽃 모양 타일을 넣었다. 안국, 종로3가, 대치, 오금과 4호선 성신여대입구, 동대문, 동대문역사문화공원, 명동, 회현의 기둥은 타일 대신 큰 판으로 감쌌다.
+충무로 3호선, 가락시장, 경찰병원, 오금은 큰 판 벽으로 바꾸었다. 정발산과 삼송은 3 cm 간격의 세로 골이 있는 금속판이다([정발산 사진](https://commons.wikimedia.org/wiki/File:20210807_%EC%A0%95%EB%B0%9C%EC%82%B0%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg)). 골 간격은 사진 추정이다. 불광은 꽃 모양 타일을 넣었다. 안국, 종로3가, 대치, 오금과 4호선 성신여대입구, 동대문, 동대문역사문화공원, 명동, 회현의 기둥은 타일 대신 큰 판으로 감쌌다.
 
 서울교통공사 구간의 벽 역명판은 검은 상자를 없애고, 벽 전체를 지나는 노선색 띠와 폭 2.08m의 둥근 판으로 바꾸었다. 코레일 구간은 둥근 판만 벽에 붙이고 노선색 띠를 그 위에 둔다. 위 띠의 역 이름은 그리지 않았다.
+
+역명판 모양이 다른 역은 따로 그렸다. 크기는 모두 사진 추정이다.
+
+| 모양 | 역 |
+|---|---|
+| 둥근 판 양옆에 이웃 역 날개판, 띠 없음 | [정발산](https://m.blog.naver.com/qkrtmdwns0x/223437692557), [원흥](https://commons.wikimedia.org/wiki/File:317Wonheung.JPG), 삼송 |
+| 테를 두른 네모판에 점선 노선도 | 안국, 종로3가, 충무로 3호선, 가락시장, [쌍문](https://commons.wikimedia.org/wiki/File:20220319_%EC%8C%8D%EB%AC%B8%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
+| 짙은 바탕에 흰 글자 | [진접](https://commons.wikimedia.org/wiki/File:20220319_%EC%A7%84%EC%A0%91%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg), [오남](https://commons.wikimedia.org/wiki/File:20220319_%EC%98%A4%EB%82%A8%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg), 별내별가람 |
+| 벽에 바로 쓴 글자와 위쪽의 밝은 띠 | [경찰병원](https://commons.wikimedia.org/wiki/File:351_%EA%B2%BD%EC%B0%B0%EB%B3%91%EC%9B%90.JPG), [오금](https://commons.wikimedia.org/wiki/File:352_%EC%98%A4%EA%B8%88.JPG) |
+| 세로로 긴 액자판 | [선바위](https://m.blog.naver.com/qkrtmdwns0x/222721726011) |
+
+굵은 기둥에 감긴 역명판은 역 번호와 이름 아래에 이웃 역 두 칸을 둔다. [구파발](https://commons.wikimedia.org/wiki/File:Gupabal_Station_3.JPG)처럼 칸을 나눈 옛 모양이 기본이고, 백석·종로3가·을지로3가·[독립문](https://www.kric.go.kr/jsp/board/portal/sub05/res/themeEssayDetail.jsp?board_seq=4042)·[길음](https://m.blog.naver.com/qkrtmdwns0x/222659567011)·한성대입구·명동은 점선 노선도가 있는 새 모양이다. 사진이 없는 역의 모양은 기본값이다.
 
 승강장 천장은 사진에서 거의 흰색이다. 진접선, 과천선과 4호선 일부 역은 사진을 다시 보고 바탕색을 흰색에 가깝게 고쳤다.
 
 과천, 정부과천청사, 인덕원, 범계는 사진에 승강장 안쪽 기둥이 없어 없앴다. 근거는 [과천](https://commons.wikimedia.org/wiki/File:20260725_%EA%B3%BC%EC%B2%9C%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg), [인덕원](https://commons.wikimedia.org/wiki/File:20260725_%EC%9D%B8%EB%8D%95%EC%9B%90%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) 등 승강장을 길게 찍은 사진이다. 사진에 나오지 않은 끝부분은 확인하지 못했다.
 
-지하역 천장은 바닥에서 3.3m로 낮추었다. 모양을 고르는 표는 [방 모양 문서](seoul-platform-form.md)에 있다. 대부분 평천장이고 네 역이 다르다.
+지하역 천장은 바닥에서 3.3m로 낮추었다. 모양을 고르는 표는 [방 모양 문서](seoul-platform-form.md)에 있다. 대부분 평천장이고 여섯 역이 다르다.
 
 | 역 | 사진 | 천장 |
 |---|---|---|
 | 경복궁 327 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-327-Gyeongbokgung-station-platform-20181126-084528.jpg) | 가운데가 둥글게 솟은 흰 천장, 양쪽은 어두운 낮은 천장 |
 | 회현 425 | [사진](https://commons.wikimedia.org/wiki/File:425_Hoehyeon_station_20240702_110833.jpg) | 가운데가 둥글게 솟은 천장 |
-| 충무로 331 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-331-Chungmuro-station-platform-20181124-084930.jpg) | 뒷벽에서 휘어 오르는 천장 |
+| 충무로 331 | [2018년 사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-331-Chungmuro-station-platform-20181124-084930.jpg) | 섬 가운데의 돌벽에서 양쪽으로 휘어 오르는 세로 골 천장 |
 | 잠원 338 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-338-Jamwon-station-platform-20181125-101012.jpg) | 뒷벽에서 휘어 오르는 천장 |
+| 쌍문 413 | [사진](https://commons.wikimedia.org/wiki/File:20220319_%EC%8C%8D%EB%AC%B8%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) | 평천장에 두 줄씩 나란한 어두운 홈 |
+| 미아 415 | [사진](https://commons.wikimedia.org/wiki/File:20220209_%EB%AF%B8%EC%95%84%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) | 오이도 방면만 검은 속 앞에 은색 긴 살 |
 
 [불광](https://commons.wikimedia.org/wiki/File:%EB%B6%88%EA%B4%91%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.JPG)과 [삼송](https://commons.wikimedia.org/wiki/File:Samsong_Station_Platform.JPG)에는 두 선로 사이의 회색 각기둥을 넣었다.
 
@@ -114,17 +129,21 @@
 | 구분 | 역 |
 |---|---|
 | 기둥을 두른 의자 | [구파발](https://commons.wikimedia.org/wiki/File:Gupabal_Station_platform_in_2018.jpg), [홍제](https://commons.wikimedia.org/wiki/File:Seoul-metro-324-Hongje-station-sign-20191022-135030.jpg), [독립문](https://commons.wikimedia.org/wiki/File:Seoul-metro-326-Dongnimmun-station-platform-20181123-170640.jpg), [동대입구](https://commons.wikimedia.org/wiki/File:Seoul-metro-332-Dongguk-university-station-platform-20181124-085626.jpg), [약수](https://commons.wikimedia.org/wiki/File:Seoul-metro-333-Yaksu-station-platform-20181125-083352.jpg), [금호](https://commons.wikimedia.org/wiki/File:Seoul-metro-334-Geumho-station-platform-20181125-091716.jpg), [명동](https://commons.wikimedia.org/wiki/File:Myeongdong_Station_001.jpg), [4호선 서울역](https://commons.wikimedia.org/wiki/File:Seoul-metro-426-Seoul-station-platform-20181122-172938.jpg) |
-| 의자 없는 검은 원형 단 | [연신내](https://commons.wikimedia.org/wiki/File:Yeonsinnae_Station_%28Seoul_Subway_Line_3%29_20230408_001.jpg) |
+| 기둥을 두른 의자 | [녹번](https://commons.wikimedia.org/wiki/File:Seoul-metro-323-Nokbeon-station-platform-20191022-130254.jpg), 한성대입구. 한성대입구는 기둥 위 천장에 살 모양 원판도 있다 |
+| 벽을 따라 놓인 의자 | 무악재, 압구정, 신사, 잠원, 양재, 삼각지, 신용산, 이촌, 범계 |
+| 의자 없는 원형 단 | 길음, [연신내](https://commons.wikimedia.org/wiki/File:Yeonsinnae_Station_%28Seoul_Subway_Line_3%29_20230408_001.jpg) |
 
 미아사거리 기둥의 흰 타일 띠 두 줄과 대공원 기둥의 회색 석재 띠 네 줄도 같은 자료에 있다.
 
 의자 색은 사진에서 읽었다. 어느 기둥에 의자가 있는지, 한 단에 몇 개인지, 단의 지름은 사진 추정이다. 독립문 기둥의 파랑·남색·빨강 띠와 홍제 기둥의 갈색 띠도 함께 넣었다.
 
-남은 차이가 있다. 고속터미널의 사선 벽과 나선 무늬 기둥, 신사의 45도로 놓인 타일 줄눈, 삼각지 일부 구간의 흰 타일은 아직 없다. 남태령과 선바위 벽은 사진에서 안쪽으로 기울거나 휘지만 여기서는 곧은 벽이다. 경복궁 승강장 가운데의 팔각 의자도 없다.
+남은 차이가 있다. 고속터미널 벽의 큰 글자, 대화 천장의 연두·주황 판, 신사의 45도로 놓인 타일 줄눈, 삼각지 일부 구간의 흰 타일은 아직 없다. 남태령과 선바위 벽은 사진에서 안쪽으로 기울거나 휘지만 여기서는 곧은 벽이다.
 
-## 섬식 역의 바닥 무늬
+정발산, 화정, 원당, 원흥, 매봉, 오남, 미아, 불암산, 대공원, 과천, 평촌, 초지, 오이도의 긴 의자는 등받이 없는 나무 평상이다. 색은 사진에서 읽었고 자리는 공용 배치를 따른다.
 
-무늬가 뚜렷한 일곱 역은 승강장 바닥에 다른 색 돌을 넣었다. 자리는 승강장 끝에서 잰 거리로 적고 반대쪽 끝에 똑같이 뒤집어 놓는다. 폭은 옆에 놓인 바닥돌 수로, 선로 방향 간격은 사진 한두 장으로 추정했다.
+## 바닥 무늬
+
+무늬가 뚜렷한 역은 승강장 바닥에 다른 색 돌을 넣었다. 자리는 승강장 끝에서 잰 거리로 적는다. 섬식 승강장은 반대쪽 끝에 똑같이 뒤집어 놓고, 상대식 승강장은 벽에서 자른다. 폭은 옆에 놓인 바닥돌 수로, 선로 방향 간격은 사진 한두 장으로 추정했다.
 
 | 역 | 무늬 |
 |---|---|
@@ -134,9 +153,86 @@
 | 약수 333 | 짙고 옅은 회색 바둑판 |
 | 금호 334 | 통로를 가로지르는 짙은 줄 |
 | 회현 425 | 짙은 회색 세로 띠 |
-| 서울역 426 | 검은 세로 줄 |
+| 서울역 426 | 검은 세로 줄과 그 안쪽의 비스듬한 회색 띠. [사진](https://commons.wikimedia.org/wiki/File:Seoul_Station_%28Seoul_Subway_Line_4%29_20230408_006.jpg) |
+| 녹번 323 | 드문드문 섞인 회색 돌. [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-323-Nokbeon-station-platform-20191022-130254.jpg) |
+| 안국 328 | 작은 돌을 둥글게 두른 무늬. [사진](https://commons.wikimedia.org/wiki/File:Anguk_Station_20230402_003.jpg) |
+| 종로3가 329 | 기둥 줄 바깥의 짙은 띠. [사진](https://commons.wikimedia.org/wiki/File:Jongno_3-ga_Station_%28Seoul_Subway_Line_3%29_20230408_005.jpg) |
+| 을지로3가 330 | 짙고 옅은 회색이 섞인 판석. [사진](https://commons.wikimedia.org/wiki/File:Euljiro_3-ga_Station_20240929_005.jpg) |
+| 길음 417 | 회갈색 돌이 섞인 판석 |
+| 한성대입구 419 | 회색 격자 띠 |
+| 동대문 421 | 어두운 바닥에 밝은 세로 띠 |
+| 사당 433 | 가운데의 밝은 띠 |
+| 불광 322 | 두 줄로 어긋난 회색 막대. [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-322-Bulgwang-station-platform-20191022-122032.jpg) |
+| 주엽 310, 정발산 311, 마두 312, 백석 313 | 회색 판석 사이의 분홍 화강석. [백석 사진](https://m.blog.naver.com/qkrtmdwns0x/223437724221) |
+| 상계 410 | 갈색과 회색이 섞인 판석 |
+| 삼송 318 | 갈색 돌이 섞인 판석. [사진](https://commons.wikimedia.org/wiki/File:Samsong_Station_20230401_005.jpg) |
+| 고속터미널 339 | 드문드문 놓인 짙은 돌. [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-339-Express-bus-terminal-station-platform-20181123-133652.jpg) |
+| 양재 342 | 승강장 끝 쪽의 계단꼴 갈색 돌. [사진](https://commons.wikimedia.org/wiki/File:20260814_3%ED%98%B8%EC%84%A0_%EC%96%91%EC%9E%AC%EC%97%AD_%EC%88%98%EC%84%9C%EB%B0%A9%EB%A9%B4_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| 일원 348 | 흰 타일을 둘러싼 회색 틀. [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-348-Irwon-station-platform-20181123-150050.jpg) |
+| 수서 349 | 통로를 가로지르는 갈색 띠. [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-349-Suseo-station-platform-20181123-160058.jpg) |
+| 가락시장 350 | 어긋나게 놓인 검은 막대. [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-350-Garak-market-station-platform-20181124-163118.jpg) |
+| 경찰병원 351 | 통로를 가로지르는 검은 띠 |
+| 상록수 448, 고잔 451 | 0.4 m 타일 네 장마다 겹친 팔각 줄무늬([상록수](https://commons.wikimedia.org/wiki/File:230903_%EC%83%81%EB%A1%9D%EC%88%98%EC%97%AD.jpg), [고잔](https://commons.wikimedia.org/wiki/File:Gojan_Station_Platform.jpg)) |
+| 동작 431 | 베이지색 바닥에 섞인 녹회색 돌 |
+| 미아사거리 416 | 어긋나게 박힌 작은 짙은 돌 |
+| 남태령 434 | 드문드문 놓인 짙은 돌 |
+| 선바위 435 | 회색 돌이 섞인 판석. [사진](https://commons.wikimedia.org/wiki/File:SMS_435_Seonbawi_Platform_1.jpg) |
+| 미아 415 | 점자블록 옆의 짙은 띠가 안쪽으로 꺾였다가 끊어진다. [사진](https://commons.wikimedia.org/wiki/File:20220209_%EB%AF%B8%EC%95%84%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| 과천 438 | 0.4m 두 가지 회색 바둑판. [사진](https://commons.wikimedia.org/wiki/File:20260725_%EA%B3%BC%EC%B2%9C%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| 범계 442 | 짙은 줄로 나눈 흰 바닥. [사진](https://commons.wikimedia.org/wiki/File:Anyang036.JPG) |
 
-경복궁에는 가운데에 기둥이 선 팔각 의자를 놓고, 바닥을 짙은 회색으로 바꿨다. 서울역 기둥은 가로로 긴 벽돌이지만 지금은 세로 타일로 그린다. 사진은 위의 의자 표와 같다.
+경복궁에는 가운데에 기둥이 선 팔각 의자를 놓고, 바닥을 짙은 회색으로 바꿨다. 기둥은 여덟 면에 돌 블록 줄눈이 있는 석재 기둥이고, 블록 높이는 사진에서 센 열한 단으로 추정했다.
+
+안국의 기둥은 2018년과 2023년 사진에 맞춰 흰 판을 붙인 각기둥으로 바꿨다. 백석의 기둥은 흰 판을 두른 굵은 둥근 기둥이다. [대화](https://commons.wikimedia.org/wiki/File:310_Daehwa_Platform.JPG)는 연두색 타일에 갈색 타일이 계단처럼 감아 오르고, [고속터미널](https://commons.wikimedia.org/wiki/File:Seoul-metro-339-Express-bus-terminal-station-platform-20181123-133652.jpg)은 두 가지 회색 띠가 비스듬히 감긴다. 종로3가와 을지로3가는 2018년까지 돌과 타일 기둥이었지만 [2023년 종로3가](https://commons.wikimedia.org/wiki/File:Jongno_3-ga_Station_%28Seoul_Subway_Line_3%29_20230408_005.jpg)와 [2024년 을지로3가](https://commons.wikimedia.org/wiki/File:Euljiro_3-ga_Station_20240929_003.jpg) 사진처럼 흰 판을 두른 지금 모습을 따른다. 감기는 각도와 줄 간격은 추정이다. 을지로3가 안전문은 2022년 뒤 사진의 짙은 회색 틀이고, 동대문 안전문은 문 옆 기둥이 보라색이다. 녹번 기둥에는 주황 세로 타일 줄을 넣었다. 서울역 기둥은 가로로 긴 벽돌이지만 지금은 세로 타일로 그린다. 사진은 위의 의자 표와 같다.
+
+[대치](https://commons.wikimedia.org/wiki/File:Daechista02.jpg)는 기둥 줄 위에서 은색 판이 비스듬히 천장까지 올라가고 그 끝을 따라 등이 이어진다. 굵은 기둥은 녹색이 도는 밝은 회색이다. [회현](https://commons.wikimedia.org/wiki/File:425_Hoehyeon_station_20240702_121347.jpg)의 둥근 천장에는 회색과 크림색 판이 번갈아 놓인다.
+
+## 선로와 승강장의 배치
+
+지도의 단면(승강장과 선로의 순서)을 화면의 배치와 역마다 견주고, 다른 곳은 사진으로 확인했다.
+
+| 역 | 사진에서 본 모습 | 화면 | 근거 |
+|---|---|---|---|
+| 산본 444 | 섬 두 개와 선로 네 개. 안전문 너머로 맞은편 안전문이 바로 보임 | 안쪽 두 선로에 정차 | [답사 글](https://m.blog.naver.com/qkrtmdwns0x/222721858990) |
+| 상록수 448 | 안쪽에만 안전문이 있고, 바깥 끝은 창 벽을 마주 보는 스테인리스 난간 | 안쪽 두 선로에 정차, 바깥은 난간 | [2023년 사진](https://commons.wikimedia.org/wiki/File:230903_%EC%83%81%EB%A1%9D%EC%88%98%EC%97%AD.jpg) |
+| 신길온천 454 | 왼쪽 안전문, 오른쪽 난간. 난간 너머 선로에 열차가 서 있음 | 안쪽 두 선로에 정차, 바깥은 난간 | [2020년 사진](https://commons.wikimedia.org/wiki/File:20200913_%EC%8B%A0%EA%B8%B8%EC%98%A8%EC%B2%9C%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| 한대앞 449 | 섬 양쪽에 모두 안전문. 한쪽 머리판은 하늘색 띠, 맞은쪽은 주황 띠(수인분당선) | 4호선은 안쪽 두 선로에 정차. 바깥 두 선로는 수인분당선 | [2020년 사진](https://commons.wikimedia.org/wiki/File:Hanyang_University_at_Ansan_Station_platform_20200816_150210.jpg) |
+| 안산 453 | 섬 양쪽에 모두 안전문 | 안쪽 두 선로에 정차. 바깥에도 안전문 | [2020년 사진](https://commons.wikimedia.org/wiki/File:20200729_%EC%95%88%EC%82%B0%EC%97%AD.jpg) |
+| 오이도 456 | 섬 양쪽에 모두 안전문 | 바깥 두 선로에 정차. 회차역이라 쓰는 선로가 섞임 | [2020년 사진](https://commons.wikimedia.org/wiki/File:20200912_%EC%98%A4%EC%9D%B4%EB%8F%84%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A52.jpg) |
+| 충무로 331 | 기둥이 없는 섬. 가운데에 화강석 벽이 길게 서고, 벽 끝 사이로 환승 통로가 뚫림 | 화강석 벽 네 토막, 받침돌, 돌 의자, 휘어 오르는 골 천장 | [2018년 사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-331-Chungmuro-station-platform-20181124-084930.jpg) |
+
+안쪽 정차는 다른 자료 두 가지와도 맞는다. 노선 자료의 상행과 하행 간격이 이 다섯 역에서 2.8~5.1 m이고(바깥 선로라면 28 m 남짓), 대합실 표지의 승강장 번호가 2번과 3번이다. 산본의 바깥 난간은 상록수를 따른 추정이다.
+
+[경찰병원](https://commons.wikimedia.org/wiki/File:Seoul_Metro-Line_3-Nat%27l_Police_Hospital_Stn-Platform.JPG)과 [오금](https://commons.wikimedia.org/wiki/File:Seoul_Metro-Line_3-Ogeum_Stn-Platform.JPG)은 선로 쪽 벽이 터널처럼 안으로 휘어 있다. 평평한 벽 대신 아래위가 모두 선로 쪽으로 굽은 판을 세우고, 판 이음 자리에 짙은 돌 띠를 둘렀다. 굽은 정도와 띠 간격(18.8 m)은 사진 추정이다.
+
+대공원 437은 [사진](https://commons.wikimedia.org/wiki/File:Korail_Gwacheon_Line_Seoul_Grand_Park_Station_Platform.jpg)에서 굵은 벽돌 기둥 줄이 승강장 끝까지 이어진다. 폭을 8.4 m, 기둥 줄을 끝에서 4.7 m로 잡았다. 고속터미널 339는 [사진](https://commons.wikimedia.org/wiki/File:Seoul-Metro-3-Express-Bus-Terminal-station-platform.jpg)에서 두 선로 사이에 크림색 기둥과 낮은 판벽이 있다. 네 값은 모두 사진 추정이다.
+
+바깥 난간은 문 자리마다 열려 있다. 난간의 높이와 살 간격, 충무로 벽의 두께(2.6 m)와 통로의 자리는 사진 추정이다. 충무로는 승강장 폭을 다른 섬식 역보다 2.4 m 넓게 잡아 벽 양쪽에 4 m 남짓한 길이 남는다.
+
+## 옥수역 지붕
+
+바깥쪽 지붕은 [2022년 사진](https://commons.wikimedia.org/wiki/File:Oksu_Station_%28Seoul_Line_3%29_20220430_003.jpg)과 [국가철도공단 자료](https://www.kric.go.kr/jsp/board/portal/sub05/res/themeEssayDetail.jsp?board_seq=4099)에 맞춰 거의 비치지 않는 우윳빛 판으로 바꾸고, 밝은 가로 창틀 세 줄과 촘촘한 흰 살을 넣었다. 살 간격과 창 높이는 사진 추정이다.
+
+## 길에서 본 지상역
+
+지상역은 길에서 보면 교각 위의 긴 지붕으로만 보였다. 사진에 있는 정면을 열두 역에 붙였다. `src/scene/stations/station-front.ts`가 판벽, 창, 출입문, 차양, 승강기 탑, 역 이름판을 그린다. 재료와 색, 이름판의 모양은 사진에서 읽었다. 길이와 높이, 층 높이, 문 자리는 모두 추정이다. 이름판에는 역 이름만 쓰고 기관 표시와 가게 간판은 넣지 않았다.
+
+| 역 | 정면 | 자료 |
+|---|---|---|
+| 대곡 314 | 붉은 타일 3층, 처마 밑의 짙은 띠창, 밝은 승강기 탑, 지붕 위의 파란 판 | [사진](https://m.blog.naver.com/digmon2001/223738495706) |
+| 원당 316 | 흰 판벽과 주황 띠 두 줄. 아래로 도로가 지난다 | [사진](https://commons.wikimedia.org/wiki/File:Wondang_Station.JPG) |
+| 수리산 445 | 밝은 판벽에 튀어나온 유리 창, 지붕 위의 파란 글자 | [사진](https://m.blog.naver.com/digmon2001/224447033632) |
+| 대야미 446 | 도로 위의 주황색 콘크리트 테두리와 살로 된 이름판 | [2021년 사진](https://commons.wikimedia.org/wiki/File:Daeyami_Station_in_2021.jpg) |
+| 반월 447 | 선로 아래쪽에 따로 선 낮은 벽돌 역사 | [사진](https://commons.wikimedia.org/wiki/File:Korail_Banwol_Stn.JPG) |
+| 상록수 448 | 크림색 판벽, 분홍 가는 줄 사이의 띠창, 벽에 붙은 파란 글자 | [사진](https://commons.wikimedia.org/wiki/File:448_Sangnoksu_Main.jpg) |
+| 중앙 450 | 붉은 벽돌 위에 얹힌 긴 크림색 벽, 하늘색 줄 사이의 띠창 | [사진](https://commons.wikimedia.org/wiki/File:450_Jungang_1.jpg) |
+| 고잔 451 | 밝은 돌판 위의 초록 유리 띠, 검은 차양, 초록 유리 승강기 탑 | [사진](https://commons.wikimedia.org/wiki/File:Gojan_Station_10.JPG) |
+| 초지 452 | 하늘색과 연보라 칸이 섞인 흰 판벽, 차양 위의 높은 격자창 | [사진](https://commons.wikimedia.org/wiki/File:Choji_station_1.JPG) |
+| 신길온천 454 | 위가 반원이고 아래로 좁아지는 초록 유리창 | [2024년 사진](https://commons.wikimedia.org/wiki/File:Singiloncheon_Station_Exit_1_20240719_%281%29.jpg) |
+| 정왕 455 | 짙은 격자 유리벽 사이의 큰 흰 아치 | [사진](https://commons.wikimedia.org/wiki/File:31_big.jpg) |
+| 오이도 456 | 흰 판벽 가운데의 반원통 유리창 | [사진](https://m.blog.naver.com/digmon2001/220635631675) |
+
+정면이 어느 쪽인지는 사진의 배경과 지도의 도로·출입구 자리를 견주어 골랐다. 상록수, 중앙, 고잔, 초지, 정왕, 원당은 양쪽에 같은 모양을 두었다. 반대쪽 정면을 확인할 사진은 없다. 승강장 창 뒤에는 밝은 판을 대어 정면의 뒷면이 비치지 않게 했다.
 
 ## 선로변
 
@@ -147,10 +243,15 @@
 | 백석~지축, 반월~상록수의 땅 위 구간 | 자갈 도상 양쪽이 바로 풀 비탈로 이어짐. 난간벽은 다리에만 있음 | 흙둑 구간의 콘크리트 난간벽을 없애고 풀 비탈로 바꿈 | 사진 추정 |
 | 원당 앞뒤 깎기 구간 | 밝은 베이지색 콘크리트 옹벽과 같은 색 갓돌 | 짙은 갈색 벽을 밝게 바꾸고 짧은 기둥을 없앰 | 색은 사진 추정, 높이는 지형 자료 |
 | 대곡에서 화정 쪽으로 약 880 m | 청록색 판형 거더의 수도권제1순환고속도로가 선로 위를 비스듬히 넘고, 위가 벌어진 흰 둥근 기둥이 받침 | 도로를 선로 위로 올리고 거더와 기둥을 만듦. 한 방향 4차로 | 위치는 지도 자료, 거더 높이와 기둥 간격은 사진 추정 |
+| 한대앞~초지의 고가 | 낮은 난간 위에 연두·민트·흰 띠를 가로로 쌓은 방음판 | 고가 양쪽에 높이 약 1.8m의 띠 방음판을 세움 | 색은 [사진](https://commons.wikimedia.org/wiki/File:Jungang_Station_02.JPG), 역 사이에서 이어지는 길이는 추정 |
+
+대곡에서 화정으로 가는 길은 비닐하우스가 있는 들판 위의 낮은 둑이다. 옹벽은 약 1.04km부터 시작하고 상자 모양 갱구는 약 1.34km에 있다. 전에는 두 역의 땅 높이를 곧은 선으로 이어 들판이 실제보다 5m 넘게 높았고, 그 탓에 600m 지점부터 깊은 옹벽 사이를 달렸다. `src/seoul/surface-points.json`에 역 사이의 땅 높이를 몇 점 넣고 레일도 그에 맞춰 내렸다. 화정에서 원당 쪽 1.4~2.0km도 같은 방법으로 고쳐, 왼쪽에만 낮은 벽이 있고 오른쪽은 숲이다. 땅 높이는 64m 고도 격자를 참고한 추정이고, 레일 높이는 구배 35‰ 안에서 갱구에 맞춘 추정이다.
 
 지도 자료만으로는 고속도로가 선로 아래로 지나가는 것으로 풀렸다. `src/scene/teal-overpass.ts`가 이 다리의 두 줄만 골라 위로 넘긴다. 기둥은 선로와 겹치는 자리를 피해 세운다.
 
 자료: [3호선 운전실 영상](https://www.youtube.com/watch?v=yHWBW80aEOk) 1:36~1:51, 3:18~4:10, 7:33~8:06, 9:48~10:21.
+
+원당역 앞 깎기 구간이 끝나는 곳에 붉은 아치 육교를 놓았다. [운전실 영상](https://www.youtube.com/watch?v=yHWBW80aEOk)의 8분 12초에 보인다. 자리는 영상의 주행 시간으로 정했고, 높이와 길이, 아치의 높이, 양쪽 경사로는 추정이다.
 
 ## 색을 다루는 방법
 

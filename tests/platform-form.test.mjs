@@ -36,7 +36,7 @@ function ceiling(route,id,dir){
 }
 
 test('lowered ceilings clear the door heads, leave the wire alone and open over the stairs',()=>{
-  for(const {route,ids,ceiling:kind} of rows)if(kind)for(const id of [ids[0],ids.at(-1)]){
+  for(const {route,ids,ceiling:kind} of rows)if(kind&&kind!=='core')for(const id of [ids[0],ids.at(-1)]){
     const line=id.startsWith('P')?route+'M':route
     for(const dir of [1,-1]){
       const {m,sweeps,lamps}=ceiling(line,id,dir),tag=[id,kind,dir].join(' ')
