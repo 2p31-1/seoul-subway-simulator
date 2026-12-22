@@ -21,7 +21,6 @@ import {singleBoard} from './platform-screens.ts'
 import {openStation,stationDoors,belowConcourse,noryangjinAprons,type Apron} from './openStation.ts'
 import {platformAccess,platformEnd} from './turnout.ts'
 import {arexSurface} from './stations/arex.ts'
-import {nineFloor} from './nine-station.ts'
 import {paleGranite} from './stations/arex-parts.ts'
 import {maglevFloor,maglevStop} from './stations/maglev.ts'
 import {guroAprons} from './guro-station.ts'
@@ -245,7 +244,7 @@ export class Station {
     const arex=arexSurface(this.c,st)
     const maglev=maglevStop(this.c,st)?maglevFloor(st):undefined
     const yard=this.c.line.code==='K9'&&st.stop.code==='901'
-    const own=arex?paleGranite:this.nine||yard?nineFloor:maglev
+    const own=arex?paleGranite:maglev
     const floorLight=own?(d:number)=>luminous(d)*own.light:polished?(d:number)=>luminous(d)*1.12:luminous
     // Tactile pads at the doors only, laid by the station's own model.
     const pads=arex||yard||this.c.line.code==='Km'
