@@ -90,5 +90,6 @@
  {"route":"K8","ids":["804","805","806","807","808"],"panel":"#e2e1de"},
  {"route":"K8","ids":["806","808"],"cross":"#75797d"},
  {"route":"K8","ids":["809"],"floor":"slate"},
- {"route":"K7","ids":["757","758"],"stud":"#55565a","studRows":true}
+ {"route":"K7","ids":["757","758"],"stud":"#55565a","studRows":true},
+ {"route":"K7","ids":["715","717","725"],"lane":"#e6e1d6"}
 ]
