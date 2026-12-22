@@ -37,6 +37,7 @@ import {spans} from './bridges.ts'
 import {waterLevel,riverCover,riverBed,loadHanWater,shoreCover,tidalGrove} from './riverside.ts'
 import {daebangCut,daebangRail,underpassRoof} from './daebang.ts'
 import {yardJoins} from './yard-joins.ts'
+import {arexWestAt} from './arex-west.ts'
 import {cutRoads} from './cut-roads.ts'
 import {gapAt,isTube,outerAxis,proportions,sidingAt} from './way.ts'
 import {roadAxes} from './wayside.ts'
@@ -48,6 +49,7 @@ import {yongsanTracks,type YongsanPoint} from './yongsan-tracks.ts'
 import {yongsanNorthMapped} from './yongsan-north-yard.ts'
 import {gyeongwonRoads,oksuApproachRoads,seobinggoRoadCut} from './gyeongwon-road.ts'
 import {houseSite} from './stations/houses.ts'
+import {frontSite} from './stations/station-front.ts'
 import {gyeongwonBuilding,gyeongwonCutting,gyeongwonMapped} from './gyeongwon-yard.ts'
 import {unzip} from '../city.ts'
 import {mix,smoothstep} from '../lines.ts'
@@ -135,13 +137,6 @@ function excludeTunnel(shader:GroundShader){
     if(tunnelCut.z>0.0 && abs(tunnelCut.x)<6.4 && tunnelCut.y>-.64 && tunnelCut.y<7.32)discard;`)
 }
 
-// The map has a motorway and its ramp cross the airport line in a shallow cut
-// west of Digital Media City without a bridge. Leave the ground there below
-// the rails, or the carriageways lie in the way of the trains.
-export function underMotorway(c:Course,d:number){
-  const from=c.line.code==='Ke'&&c.stations.find(s=>s.stop.name==='디지털미디어시티')?.d
-  return typeof from==='number'&&(d-from)*c.dir>2360&&(d-from)*c.dir<2560
-}
 // Ground beside a walled cut, above the rails.
 const cutTop=(upper:number,mouth:number)=>Math.min(upper,6.5)+Math.max(0,upper-6.5)*smoothstep(24,64,mouth)
 
@@ -245,7 +240,7 @@ export class SeoulLand{
     const yard=(d:number)=>yongsan!==undefined&&c.line.code.startsWith('K1')&&(d-yongsan)*c.dir>-740&&(d-yongsan)*c.dir<510
     // Retaining walls hold the ground up beside the line, see way.ts.
     const walled=(d:number)=>c.line.code.startsWith('K')&&d>0&&d<c.length&&c.surfaceLevel(d)-c.frame(d).y>.8&&
-      !river(d)&&!plain(d)&&!gyeongwon(d)&&!yard(d)&&!underMotorway(c,d)&&!walledCut(c,d)&&!(c.line.code.startsWith('K1')&&c.nearest(d).stop.code==='139')
+      !river(d)&&!plain(d)&&!gyeongwon(d)&&!yard(d)&&!arexWestAt(c,d)&&!walledCut(c,d)&&!(c.line.code.startsWith('K1')&&c.nearest(d).stop.code==='139')
     for(let d=-128;d<c.length+128;d+=24){
       // A DEM triangle crossing the track behind a tunnel mouth can
       // hide the rails. Continue the terrain cut through the visible
@@ -419,7 +414,7 @@ export class SeoulLand{
   }
   // Keep simplified building rectangles out of the surface track footprint.
   onTrack(x:number,z:number,w:number,l:number,angle:number){
-    if(this.c.line.code==='Kc'&&gyeongwonBuilding(x,z)||houseSite(this.c.line.code,x,z))return true
+    if(this.c.line.code==='Kc'&&gyeongwonBuilding(x,z)||houseSite(this.c.line.code,x,z)||frontSite(this.c.line.code,x,z))return true
     const cs=Math.cos(angle),sn=Math.sin(angle)
     const radius=(w+l)*.5+14
     for(let i=Math.floor((x-radius)/250);i<=Math.floor((x+radius)/250);i++){

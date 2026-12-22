@@ -707,6 +707,28 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
     p.fill(new Path2D('M-61 66V48H-27V20H6V-8H39V-36H58V10H24V38H-9V66Z M-62 -4L-18 -48H-51V-67H14V-2H-5V-35L-49 9Z'))
     p.restore()
   }
+  // Bokjeong, photographs 305 and 25029: the board over the stairs down to
+  // the Suin-Bundang Line, in four panels framed in black.
+  function transferDown(p:Ctx){
+    const orange='#e9a23a'
+    if(s.code==='811'){
+      // Cheonho, photographs 41448 to 41450: a dark board to Line 5.
+      p.fillStyle='#24262b';p.fillRect(0,0,1536,256)
+      p.fillStyle=white;p.fill(new Path2D('M94 48H122V142L154 112V150L108 202L62 150V112L94 142Z'))
+      badge(p,290,126,76,'5','#8b50a4')
+      label(p,'하남검단산 · 마천',640,92,66,500,white);label(p,'Hanam Geomdansan · Macheon',640,176,34,500,white,500)
+      label(p,'갈아타는 곳',1210,92,96,520,white);label(p,'Transfer  换乘  乗り換え',1210,182,48,540,white,500)
+      return
+    }
+    p.fillStyle='#22252a';p.fillRect(0,0,1536,256)
+    for(const [x,w,c] of [[10,196,'#d3ccbe'],[210,206,'#eef0f2'],[420,214,orange],[638,888,'#eef0f2']] as const){p.fillStyle=c;p.fillRect(x,10,w,232)}
+    p.fillStyle=ink;p.fill(new Path2D('M94 48H122V142L154 112V150L108 202L62 150V112L94 142Z'))
+    p.fillStyle=orange;p.beginPath();p.arc(313,126,80,0,Math.PI*2);p.fill()
+    label(p,'수인·분당',313,112,44,152);label(p,'Suin-Bundang',313,152,23,134,ink,600)
+    label(p,'청량리',514,54,54,160);label(p,'Cheongnyangni',527,97,25,170,ink,500)
+    label(p,'인천',496,154,54,120);label(p,'Incheon',496,200,27,110,ink,500)
+    label(p,'갈아타는 곳',1082,92,96,520);label(p,'Transfer  换乘  乗り換え',1082,182,52,560,ink,500)
+  }
   function stationFace(p:Ctx){
     if(everline){
       // Raised metal letters without a backing panel.
@@ -744,9 +766,9 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
       return
     }
     if(stationHouse(line.code,s.code)){
-      // Separate blue letters on the wall or glass. Wollong has a blue
-      // panel and Yangjeong a green one.
-      const panel={K333:'#2468b4',K125:'#2c7a68'}[s.code],ink=panel?white:'#2453a8',wide=panel?620:900
+      // Separate blue letters on the wall or glass. Wollong, Haengsin
+      // and Geumchon have blue panels and Yangjeong a green one.
+      const panel={K333:'#2468b4',K320:'#2f6cb8',K331:'#2f6cb8',K125:'#2c7a68'}[s.code],ink=panel?white:'#2453a8',wide=panel?620:900
       if(panel){p.fillStyle=panel;p.fillRect(290,0,700,256)}
       label(p,name+'역',640,92,150,wide,ink)
       label(p,english(s)+' Station',640,212,60,wide,ink,600)
@@ -1102,8 +1124,14 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
     if(next)horizontal(p,side>0?536:231,y,side,29,hue)
   }
   function railHeader(p:Ctx,side:number,prev?:Stop,next?:Stop){
-    p.fillStyle=oksuRail?'#b7dacb':'#e9e9e7';p.fillRect(0,0,768,128)
-    p.fillStyle=color;p.fillRect(0,116,768,12)
+    // On the Gyeongui-Jungang and Gyeongchun lines the plate is a shade paler
+    // than the door head. A red pilot lamp sits under the name and a black
+    // arrow points at the next stop.
+    const north=!oksuRail&&/^Kc|^Kf/.test(line.code)
+    p.fillStyle=oksuRail?'#b7dacb':north?'#d3d5d4':'#e9e9e7';p.fillRect(0,0,768,128)
+    if(north){
+      p.fillStyle='#c23531';p.beginPath();p.roundRect(361-46,113,92,11,5);p.fill()
+    }else{p.fillStyle=color;p.fillRect(0,116,768,12)}
     function caption(stop:Stop,x:number,large=false){
       const hue=stop===prev?'#747878':ink
       badge(p,x+(large?92:70),49,large?24:18,stop.code)
@@ -1115,6 +1143,7 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
     if(prev)caption(prev,361-230*side)
     if(next){
       caption(next,361+230*side)
+      if(north)return horizontal(p,361+230*side+side*(side>0?-86:-128),49,side,30,ink)
       p.save();p.translate(384+side*344,54);p.scale(side,1)
       p.fillStyle='#e3b324';p.fill(new Path2D('M-15 -13L14 0L-15 13Z'));p.restore()
     }
@@ -1156,7 +1185,37 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
     p.fillStyle=gtx?'#c22a35':'#e0512f'
     p.beginPath();p.roundRect(384-44,109,88,11,5);p.fill()
   }
+  // Incheon Line 2 (#7992), and Incheon Line 1 and the Seohae Line below
+  // ground: three stations on a pale
+  // sheet stuck to the cover over the doors. Hoods of 1999 carry the station
+  // numbers (#589, #1973), those of 2009 an orange pointer (#2173), and the
+  // sheets renewed in 2025 thin arrows (#975, #977, #980).
+  function incheonHeader(p:Ctx,side:number,prev?:Stop,next?:Stop){
+    const n=line.code!=='Ki'?Number(s.code.slice(1)):0,bare=n>132||n&&(n<110||n===120),grey='#868c90'
+    p.fillStyle=line.code==='Ka'?'#dfe2e4':line.code==='Kb'?'#eff0ee':'#e9ebea';p.fillRect(0,0,768,128)
+    const caption=(stop:Stop,x:number,size:number,c:string)=>{
+      const main=stop===s,long=stop.name.length>4,wide=main?170:112
+      const at=x+(bare?0:main?26:15)
+      if(!bare)badge(p,at-(long?wide/2:stop.name.length*size*.5)-(main?34:22),main?50:54,main?27:15,stop.code)
+      label(p,stop.name,at,main?42:48,size,wide,c)
+      label(p,english(stop),at,main?75:73,main?16:12,wide,c,500)
+      if(bare)label(p,stationReading(stop),at,main?96:89,main?13:10,wide,c,500)
+    }
+    caption(s,384,40,ink)
+    if(n>200)label(p,s.code,384-(name.length>4?104:name.length*20+22),24,15,40,color,500)
+    if(prev)caption(prev,384-side*250,24,grey)
+    if(!next)return
+    caption(next,384+side*250,n>200?36:27,n>132?ink:'#3d4448')
+    if(n>132){
+      p.save();p.translate(384+side*152,48);p.scale(side,1);p.fillStyle='#e5982c'
+      p.fill(new Path2D('M-9 -9L10 0L-9 9Z'));p.restore()
+    }else if(bare){
+      horizontal(p,384+side*142,54,side,34,ink)
+      if(prev)horizontal(p,384-side*146,56,side,26,grey)
+    }else horizontal(p,384+side*354,54,side,30,ink)
+  }
   function header(p:Ctx,side=1,prev?:Stop,next?:Stop){
+    if((line.code==='Ka'||line.code==='Ki')&&!st.outside||line.code==='Kb')return incheonHeader(p,side,prev,next)
     if(everline)return everlineHeader(p,side,prev,next)
     if(gold)return goldHeader(p,side,prev,next)
     if(line.code==='Kg'||line.code.startsWith('Ko'))return printedHeader(p,side,prev,next)
@@ -1333,7 +1392,7 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
     label(p,name,301,66,73,278,rail?ink:white)
     label(p,english(s),596,64,45,270,rail?ink:white,500)
   }
-  return {flush,board,pillar,exit,stationFace,entrance,suinGate,pylon,disc,header,platform,gangnamGuide,directional,unseo}
+  return {flush,board,pillar,exit,stationFace,entrance,suinGate,pylon,disc,header,platform,gangnamGuide,transferDown,directional,unseo}
 }
 
 // Original square poster artwork for the paired wall frames. The route

@@ -291,6 +291,20 @@
 | 평촌 441 | 베이지 | [사진](https://commons.wikimedia.org/wiki/File:Korail_Seoulline4_Pyeongchon_Stn.jpg) |
 | 범계 442 | 베이지 | [사진](https://commons.wikimedia.org/wiki/File:Beomgyest00.jpg) |
 
+## 승강장 계단과 환기구
+공용 계단은 타일을 두른 계단실이다. 사진에서 모양이 다른 역은 따로 만든다. 폭과 각도는 사진 추정이고, 계단이 놓인 자리는 공용 모양을 따른다.
+
+| 역 | 계단 | 자료 |
+|---|---|---|
+| 경복궁 327 | 기둥 사이로 오르는 폭 2.5 m 돌계단. 옆은 가로 살 난간, 가운데에 두 줄 손잡이 | [사진](https://commons.wikimedia.org/wiki/File:Gyeongbokgung_Station_20230126_005.jpg) |
+| 신사 337 | 높이 1 m쯤의 돌 난간 | [사진](https://commons.wikimedia.org/wiki/File:Sinsa02.jpg) |
+| 교대 340, 사당 433 | 폭 2.7 m. 실제는 더 넓지만 기둥 두 줄 사이에 맞춤 | 교대는 답사 사진, [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-433-Sadang-station-platform-20181121-132458.jpg) |
+| 매봉 343 | 유리 난간 | [사진](https://commons.wikimedia.org/wiki/File:Mebosta03.jpg) |
+| 가락시장 350, 오금 352, 별내별가람 408 | 계단 대신 에스컬레이터 한 대. 사진에는 두 대이거나 옆에 계단이 있음 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-350-Garak-market-station-platform-20181124-163118.jpg) [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-352-Ogeum-station-platform-20181124-165932.jpg) [사진](https://commons.wikimedia.org/wiki/File:20220319_%EB%B3%84%EB%82%B4%EB%B3%84%EA%B0%80%EB%9E%8C%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| 충무로 4호선 423 | 폭 2.4 m | [사진](https://commons.wikimedia.org/wiki/File:Seoul_subway_Line_4_Chungmuro_station_platform_20130503.jpg) |
+
+천장 환기구는 마두·백석·화정·경찰병원·진접에 둥근 것을, 압구정·대청·동대문·이촌·사당에 네모난 살창을 8.4 m마다 둔다. 크기와 간격은 사진 추정이다.
+
 ## 옥수역 지붕
 
 바깥쪽 지붕은 [2022년 사진](https://commons.wikimedia.org/wiki/File:Oksu_Station_%28Seoul_Line_3%29_20220430_003.jpg)과 [국가철도공단 자료](https://www.kric.go.kr/jsp/board/portal/sub05/res/themeEssayDetail.jsp?board_seq=4099)에 맞춰 거의 비치지 않는 우윳빛 판으로 바꾸고, 밝은 가로 창틀 세 줄과 촘촘한 흰 살을 넣었다. 살 간격과 창 높이는 사진 추정이다.
@@ -305,16 +319,18 @@
 |---|---|---|
 | 대곡 314 | 붉은 타일 3층, 처마 밑의 짙은 띠창, 밝은 승강기 탑, 지붕 위의 파란 판 | [사진](https://m.blog.naver.com/digmon2001/223738495706) |
 | 원당 316 | 흰 판벽과 주황 띠 두 줄. 아래로 도로가 지난다 | [사진](https://commons.wikimedia.org/wiki/File:Wondang_Station.JPG) |
-| 수리산 445 | 밝은 판벽에 튀어나온 유리 창, 지붕 위의 파란 글자 | [사진](https://m.blog.naver.com/digmon2001/224447033632) |
-| 대야미 446 | 도로 위의 주황색 콘크리트 테두리와 살로 된 이름판 | [2021년 사진](https://commons.wikimedia.org/wiki/File:Daeyami_Station_in_2021.jpg) |
-| 반월 447 | 선로 아래쪽에 따로 선 낮은 벽돌 역사 | [사진](https://commons.wikimedia.org/wiki/File:Korail_Banwol_Stn.JPG) |
+| 수리산 445 | 밝은 판벽에서 앞으로 나온 유리 복도와 이를 받치는 초록 빗기둥, 지붕 위의 파란 글자 | [사진](https://m.blog.naver.com/digmon2001/224447033632) |
+| 대야미 446 | 도로 위의 주황색 콘크리트 테두리와 이를 받치는 둥근 기둥, 살로 된 이름판 | [2021년 사진](https://commons.wikimedia.org/wiki/File:Daeyami_Station_in_2021.jpg) |
+| 반월 447 | 선로 아래쪽에 따로 선 낮은 벽돌 역사. 흰 처마와 갈색 모임지붕, 위로 솟은 채광창 | [사진](https://commons.wikimedia.org/wiki/File:Korail_Banwol_Stn.JPG) |
 | 상록수 448 | 크림색 판벽, 분홍 가는 줄 사이의 띠창, 벽에 붙은 파란 글자 | [사진](https://commons.wikimedia.org/wiki/File:448_Sangnoksu_Main.jpg) |
 | 중앙 450 | 붉은 벽돌 위에 얹힌 긴 크림색 벽, 하늘색 줄 사이의 띠창 | [사진](https://commons.wikimedia.org/wiki/File:450_Jungang_1.jpg) |
 | 고잔 451 | 밝은 돌판 위의 초록 유리 띠, 검은 차양, 초록 유리 승강기 탑 | [사진](https://commons.wikimedia.org/wiki/File:Gojan_Station_10.JPG) |
 | 초지 452 | 하늘색과 연보라 칸이 섞인 흰 판벽, 차양 위의 높은 격자창 | [사진](https://commons.wikimedia.org/wiki/File:Choji_station_1.JPG) |
 | 신길온천 454 | 위가 반원이고 아래로 좁아지는 초록 유리창 | [2024년 사진](https://commons.wikimedia.org/wiki/File:Singiloncheon_Station_Exit_1_20240719_%281%29.jpg) |
 | 정왕 455 | 짙은 격자 유리벽 사이의 큰 흰 아치 | [사진](https://commons.wikimedia.org/wiki/File:31_big.jpg) |
-| 오이도 456 | 흰 판벽 가운데의 반원통 유리창 | [사진](https://m.blog.naver.com/digmon2001/220635631675) |
+| 오이도 456 | 여러 단으로 나오고 물러난 흰 판벽 가운데의 반원통 유리창 | [사진](https://m.blog.naver.com/digmon2001/220635631675) |
+
+반월과 오이도의 자리와 크기는 지도의 건물 윤곽을 따랐다. 오이도 역사는 승강장 가운데에서 남쪽으로 약 92 m 떨어져 있다. 반월은 지도의 낮은 건물 대신 이 모형을 세운다.
 
 정면이 어느 쪽인지는 사진의 배경과 지도의 도로·출입구 자리를 견주어 골랐다. 상록수, 중앙, 고잔, 초지, 정왕, 원당은 양쪽에 같은 모양을 두었다. 반대쪽 정면을 확인할 사진은 없다. 승강장 창 뒤에는 밝은 판을 대어 정면의 뒷면이 비치지 않게 했다.
 
@@ -327,10 +343,13 @@
 | 구간 | 영상에서 본 것 | 고친 것 | 구분 |
 |---|---|---|---|
 | 백석~지축, 반월~상록수의 땅 위 구간 | 자갈 도상 양쪽이 바로 풀 비탈로 이어짐. 난간벽은 다리에만 있음 | 흙둑 구간의 콘크리트 난간벽을 없애고 풀 비탈로 바꿈 | 사진 추정 |
-| 원당 앞뒤 깎기 구간 | 밝은 베이지색 콘크리트 옹벽과 같은 색 갓돌 | 짙은 갈색 벽을 밝게 바꾸고 짧은 기둥을 없앰 | 색은 사진 추정, 높이는 지형 자료 |
+| 원당 앞뒤 깎기 구간 | 밝은 베이지색 콘크리트 옹벽과 같은 색 갓돌 | 짙은 갈색 벽을 밝게 바꾸고 짧은 기둥을 없앰. 갓돌은 땅의 기울기를 따라 이어짐 | 색은 사진 추정, 높이는 지형 자료 |
 | 대곡에서 화정 쪽으로 약 880 m | 청록색 판형 거더의 수도권제1순환고속도로가 선로 위를 비스듬히 넘고, 위가 벌어진 흰 둥근 기둥이 받침 | 도로를 선로 위로 올리고 거더와 기둥을 만듦. 한 방향 4차로 | 위치는 지도 자료, 거더 높이와 기둥 간격은 사진 추정 |
 | 백석에서 대곡 쪽 1.55~1.75 km | 굴을 나온 선로가 양쪽 콘크리트 옹벽 사이로 오르고, 옹벽이 끝나는 곳 위를 연녹색 거더의 고속도로가 넘음 | 레일을 최대 11 m 내려 옹벽 사이로 옮기고 고속도로를 선로 위로 올림 | 다리 위치는 지도 자료, 레일과 땅 높이는 영상과 고도 격자로 잡은 추정 |
+| 백석 쪽 옹벽이 낮아지는 끝 | 옹벽 위에 밝은 세로 기둥과 어두운 골이 번갈아 있는 난간벽, 그 위의 가는 난간 | 벽 높이가 2.8 m보다 낮은 곳부터 난간벽을 세움 | [영상 90초](https://www.youtube.com/watch?v=yHWBW80aEOk&t=90s). 골 간격 1.6 m와 높이는 추정 |
+| 화정에서 원당 쪽 1.43~1.57 km | 두 굴 사이 왼쪽에만 서는 베이지색 벽. 짧은 굴 앞에서 끝나고 그 앞뒤는 풀숲 | 벽을 굴에서 떼어 옮기고 높이를 3.4 m로 고침 | [영상 453~459초](https://www.youtube.com/watch?v=yHWBW80aEOk&t=453s). 자리는 주행 시간으로 계산, 높이는 추정 |
 | 원당에서 원흥 쪽 0.55 km부터 | 높아지는 옹벽 사이로 말굽형 굴 하나에 두 선로가 함께 들어감 | 상자 굴 대신 말굽형 입구와 기둥 없는 둥근 굴 | 입구는 사진 추정. 굴 안의 영상이 없어 원흥 앞 약 0.66 km까지 이어진다고 보았음 |
+| 삼송에서 지축 쪽 0.51~1.0 km | 굴을 나와 높은 옹벽 사이를 지나고, 9초 뒤에는 옹벽 없이 차량기지와 나란한 높이 | 굴 밖의 오름을 앞당겨 옹벽 구간을 약 480 m에서 300 m로 줄임 | [영상 39~48초](https://www.youtube.com/watch?v=-9OR7YaHIpM&t=39s). 기울기는 추정 |
 | 반월~상록수 | 반월 쪽 고가는 한쪽이 흰 말뚝의 녹색 그물 울타리, 상록수 쪽 굴 앞은 한쪽이 얼룩진 높은 벽이고 반대쪽이 녹색 울타리 | 난간벽 자리에 울타리와 벽을 세움 | 사진 추정. 굴 입구 위치는 지도 자료 |
 | 한대앞~초지의 고가 | 낮은 난간 위에 연두·민트·흰 띠를 가로로 쌓은 방음판 | 고가 양쪽에 높이 약 1.8m의 띠 방음판을 세움 | 색은 [사진](https://commons.wikimedia.org/wiki/File:Jungang_Station_02.JPG), 역 사이에서 이어지는 길이는 추정 |
 

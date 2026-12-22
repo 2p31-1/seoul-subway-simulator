@@ -51,7 +51,8 @@ export const incheon1Underground=(c:Course,st:Platform)=>
   c.line.code==='Ka'&&!st.outside?plans[st.stop.code]:undefined
 
 
-const places={bank:36,maps:[-9.4,12.2],seats:[-61,-14.6,-3.6,7.4,61.6],ads:[-65.5,16,-22.2,66.4],
+export const incheon1Bank=36
+const places={bank:incheon1Bank,maps:[-9.4,12.2],seats:[-61,-14.6,-3.6,7.4,61.6],ads:[-65.5,16,-22.2,66.4],
   fire:[-20.3,21.6],vend:[5.6],doors:[-70.4,70.4]}
 const names=[-57.6,-18.4,3.1,19.2,58.4],signs={platform:[-61.6,-5.2,14.8,56],exit:[-50.6,-22.2,22.2,50.6],led:[-54.4,-11,8.6,53.2]}
 // The tall navy panel of 1999 stands on the skirting; later boards hang at
