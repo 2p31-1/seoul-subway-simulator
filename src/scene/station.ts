@@ -78,6 +78,8 @@ export class Station {
   private readonly details:[PlatformDetails,PlatformDetails]
   // Shared masonry and column layout of the Seoul underground platforms.
   private readonly finish?:Finish
+  /** Open platform with studs at the doors only. */
+  private readonly padded:boolean
   private readonly platformAxis:number
   private readonly luxury:boolean
   private readonly historic:boolean
@@ -128,6 +130,7 @@ export class Station {
     this.gayang=c.line.code.startsWith('K9')&&st.stop.code==='907'
     this.nine=c.line.code.startsWith('K9')&&!this.gayang&&!this.stacked&&!this.outdoor
     this.finish=platformFinish(c.line.code,st.stop.code,st.side)
+    this.padded=this.finish?.doors==='pads'&&(railwayOpen(c.line.code)||c.line.code.startsWith('Ki'))
     if(this.gayang)this.customAprons=gayangAprons(st,gapAt(c,st.d),sidingAt(c,st.d))
     if(this.gyeongin)this.customAprons=gyeonginAprons(st,gapAt(c,st.d),sidingAt(c,st.d))
     if(st.stop.name==='금정'&&st.layout==='twin')this.customAprons=geumjeongAprons(c,st,this.gap)
@@ -283,7 +286,7 @@ export class Station {
           if(!this.gyeongin)continue
           expressFence(b,a,z,x,s,f)
         }
-        if(!this.nine&&!detail.forest&&(this.outdoor||this.finish?.doors!=='pads')){
+        if(!this.nine&&!detail.forest&&(this.outdoor&&!this.padded||this.finish?.doors!=='pads')){
           const mark=x-s*.64
           b.sweep('bumps',a,z,[[mark-.152,f+.014],[mark+.152,f+.014]],0xffffff,.304,2)
           const x2=mark-s*.23
@@ -298,7 +301,7 @@ export class Station {
           b.box('rubber',d,x-s*.13,f+.012,.18,.012,.055,0x292f31)
         }
       }
-      if(!this.nine&&!this.gayang&&!dangsan&&!geumjeong&&!detail.forest&&!oneGuide(this.c.line.code,st.stop.code)&&(this.outdoor||this.finish?.guide!==false)&&(left===wall||right===farWall)){
+      if(!this.nine&&!this.gayang&&!dangsan&&!geumjeong&&!detail.forest&&!oneGuide(this.c.line.code,st.stop.code)&&(this.outdoor&&!this.padded||this.finish?.guide!==false)&&(left===wall||right===farWall)){
         const x=left===wall?left+1.45:right-1.45
         b.sweep('ribs',a,z,[[x-.15,f+.009],[x+.15,f+.009]],0xfbd484,.3)
       }
@@ -510,8 +513,8 @@ export class Station {
       if(korea){
         for(const {a,z,doors} of extensions)stationDoors(b,this.labels,doors,edgeX,s,f,width,strip,a,z)
         stationDoors(b,this.labels,positions,edgeX,s,f,width,strip,start,end,animated?[this.slideA,this.slideB]:undefined)
-        const open=this.outdoor&&railwayOpen(this.c.line.code)
-        if(open)doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,false,false)
+        const open=this.outdoor&&(this.padded||railwayOpen(this.c.line.code))
+        if(open)doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,this.padded&&'single',false)
         else if(this.finish?.doors&&!this.outdoor&&!this.details[edgeX>gap/2?1:0].forest)
           doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,this.finish.doors==='pads')
         if(this.details[edgeX>gap/2?1:0].forest){

@@ -191,11 +191,12 @@ export function doorFinish(route:string,id:string):DoorFinish|undefined{
 /** Second-phase platforms lay red studs across each doorway. Dark arrows at
  * both ends point to the train and one in the middle points out of it.
  * Information screens hang over the doors, turned along the platform.
- * Lines opened since 2016 lay yellow studs in front of the doors only.
+ * Lines opened since 2016 lay yellow studs in front of the doors only. So do
+ * most Korail platforms rebuilt with screen doors, in a single row.
  * Songjeong, Junggok, Taereung and Children's Grand Park photographs in
  * docs/seoul-underground-platforms.md. Sizes are read off the doors. */
-export function doorwayMarks(b:Batch,positions:number[],edge:number,s:number,f:number,width:number,y:number,pads=false,screens=true){
-  const near=edge+s*(pads?.45:.488),far=edge+s*(pads?1.05:.792),h=f+.018,half=width/2+(pads?.2:0)
+export function doorwayMarks(b:Batch,positions:number[],edge:number,s:number,f:number,width:number,y:number,pads:boolean|'single'=false,screens=true){
+  const near=edge+s*(pads?.45:.488),far=edge+s*(pads==='single'?.754:pads?1.05:.792),h=f+.018,half=width/2+(pads?.2:0)
   positions.forEach((d,i)=>{
     b.sweep(pads?'bumps':'door-studs',d-half,d+half,[[near,h],[far,h]],pads?0xffffff:0xb9626b,pads?.3:.304,2)
     // Broad end on one edge of the studs, point towards the other.
