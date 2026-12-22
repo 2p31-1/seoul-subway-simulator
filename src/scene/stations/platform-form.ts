@@ -77,7 +77,7 @@ const drawFloor:Record<keyof typeof floorPitch,(c:CanvasRenderingContext2D,rng:(
   },
   slate(c,rng){
     // Turned by 45°, four courses fill the square repeat exactly.
-    const u=512/(4*Math.SQRT2),tones=['#6d7072','#63676a','#777a7b','#5c6064','#706f6e']
+    const u=512/(4*Math.SQRT2),tones=['#706f6c','#666563','#7b7a76','#5e5d5b','#73706c']
     c.fillStyle='#a19a88';c.fillRect(0,0,512,512)
     c.save();c.rotate(PI/4)
     for(let i=-5;i<5;i++)for(let j=-2;j<6;j++){
