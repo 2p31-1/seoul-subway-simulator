@@ -3014,7 +3014,7 @@ pub(super) fn catenary(b: &Batch, st: &Platform, left: f64, right: f64, hub: boo
             let max = js::max(right, js::max_of(roads.iter().copied()) + 2.61);
             let vault = if konkuk(c, st) {
                 7.38
-            } else if c.line.code == "K2" && st.stop.code == "237" {
+            } else if c.line.code == "K2" && (st.stop.code == "237" || elevated(c, st).is_some()) {
                 6.85
             } else if st.stop.code == "209" {
                 6.57
