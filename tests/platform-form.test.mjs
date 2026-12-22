@@ -43,7 +43,9 @@ test('lowered ceilings clear the door heads, leave the wire alone and open over 
       const f=m.floor,low=sweeps.filter(s=>s.key==='base'&&Math.max(...s.points.map(p=>p[1]))<m.y+.15)
       assert.ok(low.length&&lamps.length,tag)
       for(const s of low)for(const [x,h] of s.points){
-        assert.ok(h>f+2.7,tag+' headroom '+(h-f))
+        // A cove may leave the wall lower down, where nobody walks.
+        const reach=Math.min(Math.abs(x-m.wall),Math.abs(x-m.farWall))
+        assert.ok(h>f+(kind==='cove'&&reach<.4?2.2:2.7),tag+' headroom '+(h-f))
         // Trains and the contact line pass within 1.6 m of either track.
         if(kind!=='cavern')assert.ok(Math.min(Math.abs(x),Math.abs(x-m.gap))>1.6,tag+' track '+x)
       }
