@@ -5,7 +5,7 @@ import {departure} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
 import {Batch} from '../src/scene/geometry.ts'
 import {everline,everlineStation,everlineUpper} from '../src/scene/stations/everline.ts'
-import {accesses} from '../src/scene/stations/everline-access.ts'
+import {accesses,footbridges} from '../src/scene/stations/everline-access.ts'
 import {vergeLand} from '../src/scene/verge.ts'
 import {gapAt} from '../src/scene/way.ts'
 
@@ -84,7 +84,8 @@ test('mapped exits have stairs, lifts and pylons outside the guideways in both d
       vergeLand.set(c,{plantingClear:()=>true,ground:()=>c.frame(st.d).y-10})
       const r=record(c,st)
       const boards=r.face.filter(([key])=>key==='pylon')
-      assert.equal(boards.length,2*list.length,id)
+      // Bopyeong and Jiseok have one more at the far end of the footbridge.
+      assert.equal(boards.length,2*list.length+(footbridges[id]?2:0),id)
       const steps=r.box.filter(([key,,x,,w,h,l])=>key==='granite'&&h===.18&&l===.3)
       assert.ok(steps.length>=8*list.length,`${id} ${steps.length}`)
       for(const [,,x,,w] of steps)assert.ok(x+w/2<-side||x-w/2>r.gap+side,`${id} step ${x}`)
@@ -107,8 +108,21 @@ test('end stairs stand beyond the Everland end and keep clear of both guideways'
         assert.ok(y<r.f+.1)
         assert.ok([0,r.gap].every(axis=>Math.abs(x-axis)-w/2>=half),`${id} step ${x} ${l}`)
       }
-      // Only Gojin meets the street here.
-      assert.equal(r.face.filter(([key])=>key==='pylon').length-2*(accesses[id]??[]).length,id==='Y121'?2:0,id)
+      // Only Gojin meets the street here. The others end a footbridge.
+      assert.equal(r.face.filter(([key])=>key==='pylon').length-2*(accesses[id]??[]).length,id==='Y121'||footbridges[id]?2:0,id)
+    }
+  }
+})
+
+test('footbridges leave from the mapped side in both directions and come down to the street',()=>{
+  for(const [id,route] of Object.entries(footbridges))for(const dir of [1,-1]){
+    const c=course(dir),st=c.stations.find(s=>s.stop.code===id),[t,q]=route.at(-1)
+    vergeLand.set(c,{plantingClear:()=>true,ground:()=>c.frame(st.d).y-10})
+    const r=record(c,st),far=r.face.filter(([key,d,x])=>key==='pylon'&&Math.abs((d-st.d)*dir-t)<.5&&Math.abs(x)>q-8)
+    assert.equal(far.length,2,id)
+    for(const [,,x,y] of far){
+      assert.equal(Math.sign(x),dir)
+      assert.ok(y<-4,id)
     }
   }
 })

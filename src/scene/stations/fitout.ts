@@ -9,7 +9,7 @@ import {shinbundang} from './shinbundang.ts'
 import {gtx} from './gtx.ts'
 import {bundang} from './bundang.ts'
 import {gyeonggang} from './gyeonggang.ts'
-import {finishPitch} from '../platform-finish.ts'
+import {finishPitch,floorFinish} from '../platform-finish.ts'
 import {gapAt} from '../way.ts'
 import {forestBay,platformDetails} from '../platform-details.ts'
 
@@ -138,6 +138,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
   a:number,z:number,f:number,y:number,wall:number,farWall:number){
   const mid=st.d,roof=f+fit.roof,dir=b.course.dir,train=b.course.line.train
   const cars=carCentres(b.course,st),end=(fit.stairs??1)*dir
+  const polished=floorFinish(b.course.line.code,st.stop.code,false)==='paving-gloss'
   const goldLine=b.course.line.code==='Km'
   const white=tint(fit.wall,1.98),joint=fit.joint??0x55575a
   // Each flight: where it starts, its direction and its length.
@@ -212,6 +213,9 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       b.sweep('light',a,z,[[at(u+.004),h-.006],[at(u+.018),h+.008]],0x83878a)
     }
     if(fit.slate!==undefined)b.sweep('paving-gloss',a,z,[[at(.32),f+.006],[at(1.62),f+.006]],fit.slate,finishPitch.paving)
+    // The lit lining and the lights lie as pale streaks on the polished stone.
+    if(polished)for(const [u,w] of [[1.12,.62],...fit.lights.filter(([q])=>q>1.7).map(([q])=>[q,.8])])
+      b.sweep('reflection',a+.3,z-.3,[[at(u-w/2),f+.021],[at(u+w/2),f+.021]],0xffffff,w)
     if(fit.glow?.includes('door'))b.sweep('strip',a,z,[[at(lip),roof-.012],[at(lip+.26),roof-.012]],0xf6f8f6)
     // Golden studs at each door, joined by one guide line along the platform.
     for(const car of cars)for(const off of train.doors){
