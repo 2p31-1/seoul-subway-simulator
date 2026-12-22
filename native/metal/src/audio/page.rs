@@ -51,8 +51,7 @@ pub(super) fn decode(m: &Value) -> Option<Command> {
 impl Sound {
     /// Messages of `game.sounds()`.
     pub fn play(&mut self, messages: &[Value], tunes: &Tunes) {
-        #[cfg(target_os = "ios")]
-        self.recover();
+        self.tend();
         for m in messages {
             if let Some(command) = decode(m) {
                 if let Command::Ride(Some(_)) = command {
@@ -71,7 +70,7 @@ impl Sound {
                             id,
                             volume: number("volume") as f32,
                             hz: number("sampleRate") as f32,
-                            channels: Arc::new(channels.clone()),
+                            source: music::Source::Cue(Arc::new(channels.clone())),
                         }));
                     }
                 }
@@ -107,6 +106,7 @@ impl Sound {
         }
         for (id, progress) in self.progress() {
             let event = match progress {
+                Progress::Working => continue,
                 Progress::Start => "start",
                 Progress::End => "end",
                 Progress::Error => "error",
