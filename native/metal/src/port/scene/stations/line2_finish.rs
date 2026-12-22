@@ -1,0 +1,489 @@
+//! src/scene/stations/line2-finish.ts
+//!
+//! Line 2 opened its elevated stations between 1980 and 1984 to one plan:
+//! a tiled dado, a band of bronze windows, louvres or cream cladding, and
+//! a single gable over both tracks. Finishes were read from photographs.
+//! Links, and what was estimated, are in docs/seoul-elevated-platforms.md.
+use crate::canvas::{Gradient, Ink, Pen, canvas_map, css, hex};
+use crate::course::{Course, Platform};
+use crate::geom::Color;
+use crate::js;
+use crate::material::{Mat, Material, Surfaces, mat};
+use crate::scene::geometry::random;
+use std::sync::{Arc, OnceLock};
+
+/// Where the roof lets daylight in.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Skylight {
+    Ridge,
+    Aisle,
+    Patch,
+}
+#[derive(Clone, Copy, PartialEq)]
+pub enum Seat {
+    Shells,
+    Plank,
+    Tiled,
+    Metal,
+}
+/// Bottom and top above the platform, and colour.
+#[derive(Clone, Copy)]
+pub struct Louvre {
+    pub from: f64,
+    pub to: f64,
+    pub color: u32,
+}
+/// Floor and doors, shared with stations that have shells of their own.
+#[derive(Clone, Copy)]
+pub struct Look {
+    pub floor: Tile,
+    pub paving: u32,
+    pub border: Option<u32>,
+    /// Platform gates of half height.
+    pub gates: bool,
+    /// Door heads of bare metal.
+    pub bare: bool,
+}
+pub struct Elevated {
+    /// Glazed dado tile.
+    pub brick: u32,
+    pub tile: Tile,
+    /// Large stone slabs in place of tile.
+    pub stone: bool,
+    /// Coloured figure in the tiles.
+    pub accent: Option<u32>,
+    /// Window band above the platform floor.
+    pub sill: f64,
+    pub head: f64,
+    /// Height of a low row of sliding sashes.
+    pub pane: Option<f64>,
+    pub sash: u32,
+    pub cladding: u32,
+    pub louvre: Option<Louvre>,
+    pub post: u32,
+    pub round: bool,
+    pub beam: u32,
+    pub deck: u32,
+    pub light: Skylight,
+    pub slit: f64,
+    pub look: Look,
+    pub seat: Seat,
+}
+const fn look(floor: Tile, paving: u32) -> Look {
+    Look { floor, paving, border: None, gates: false, bare: false }
+}
+/// Daerim, and what the others have in common with it.
+static DAERIM: Elevated = PLAIN;
+const PLAIN: Elevated = Elevated {
+    brick: 0xf0ebdc,
+    tile: Tile::Brick,
+    stone: false,
+    accent: Some(0xc4642f),
+    sill: 1.12,
+    head: 2.5,
+    pane: None,
+    sash: 0x352f2c,
+    cladding: 0x9a978d,
+    louvre: Some(Louvre { from: 2.6, to: 3.86, color: 0x918d82 }),
+    post: 0xe3e4d8,
+    round: false,
+    beam: 0xc2c0b3,
+    deck: 0x3e4141,
+    light: Skylight::Aisle,
+    slit: 0.1,
+    look: look(Tile::Lattice, 0xdedad4),
+    seat: Seat::Tiled,
+};
+static TTUKSEOM: Elevated = Elevated {
+    brick: 0xccd8b6,
+    accent: None,
+    sill: 1.17,
+    head: 2.6,
+    sash: 0x3b3129,
+    cladding: 0x8d8f83,
+    louvre: Some(Louvre { from: 2.68, to: 4.02, color: 0x5a4d41 }),
+    post: 0xd3d3c2,
+    beam: 0xc9c4b2,
+    deck: 0x5a6b64,
+    light: Skylight::Ridge,
+    slit: 1.24,
+    look: Look { border: Some(0x8d9095), ..look(Tile::Herringbone, 0xbcb4ac) },
+    seat: Seat::Plank,
+    ..PLAIN
+};
+static GUUI: Elevated = Elevated {
+    brick: 0xc6d7bd,
+    accent: None,
+    sill: 1.17,
+    head: 2.58,
+    sash: 0x3b3230,
+    cladding: 0xe4e3d8,
+    louvre: Some(Louvre { from: 3.3, to: 4.1, color: 0x55504a }),
+    post: 0xd7e2d4,
+    beam: 0xc1cbb8,
+    deck: 0x4c5856,
+    light: Skylight::Ridge,
+    slit: 0.36,
+    look: look(Tile::Terrazzo, 0xb4aea2),
+    seat: Seat::Shells,
+    ..PLAIN
+};
+static GANGBYEON: Elevated = Elevated {
+    brick: 0xf0e6cb,
+    accent: None,
+    sill: 1.17,
+    head: 2.62,
+    sash: 0x352d2a,
+    cladding: 0xe9e6da,
+    louvre: None,
+    post: 0xc6d2d0,
+    beam: 0xc3c5b8,
+    deck: 0x49565c,
+    light: Skylight::Ridge,
+    slit: 0.36,
+    look: Look { gates: true, ..look(Tile::Terrazzo, 0xbab6ae) },
+    seat: Seat::Shells,
+    ..PLAIN
+};
+static JAMSILLARU: Elevated = Elevated {
+    brick: 0xe5cb98,
+    accent: None,
+    sill: 1.17,
+    head: 2.6,
+    sash: 0x3e3431,
+    cladding: 0xe8e5d9,
+    louvre: None,
+    post: 0xcfd9d0,
+    beam: 0xbfc6b8,
+    deck: 0x4b5658,
+    light: Skylight::Ridge,
+    slit: 0.42,
+    look: look(Tile::Terrazzo, 0xaca79e),
+    seat: Seat::Shells,
+    ..PLAIN
+};
+static SINDAEBANG: Elevated = Elevated {
+    brick: 0xc2a89d,
+    stone: true,
+    accent: None,
+    sill: 1.04,
+    head: 3.45,
+    pane: Some(0.66),
+    sash: 0xb3b8b4,
+    cladding: 0xd2bbb0,
+    louvre: None,
+    post: 0xc6ada2,
+    round: true,
+    beam: 0xa9aca2,
+    deck: 0xa3937f,
+    light: Skylight::Patch,
+    look: look(Tile::Slabs, 0xa3a5a2),
+    seat: Seat::Metal,
+    ..PLAIN
+};
+static GURO_DIGITAL: Elevated = Elevated {
+    brick: 0xa3c3ce,
+    tile: Tile::Upright,
+    accent: Some(0x7396c4),
+    head: 2.52,
+    sash: 0x44342b,
+    cladding: 0x837f77,
+    louvre: Some(Louvre { from: 2.62, to: 3.86, color: 0x7b776f }),
+    post: 0x2b8263,
+    beam: 0x2f7d5d,
+    deck: 0x3f4343,
+    look: look(Tile::Terrazzo, 0xa9a49b),
+    seat: Seat::Plank,
+    ..PLAIN
+};
+pub fn elevated(c: &Course, st: &Platform) -> Option<&'static Elevated> {
+    if c.line.code != "K2" {
+        return None;
+    }
+    Some(match &*st.stop.code {
+        "210" => &TTUKSEOM,
+        "213" => &GUUI,
+        "214" => &GANGBYEON,
+        "215" => &JAMSILLARU,
+        "231" => &SINDAEBANG,
+        "232" => &GURO_DIGITAL,
+        "233" => &DAERIM,
+        _ => return None,
+    })
+}
+/// Hanyang University, Seongsu and Konkuk University have shells of their
+/// own but share the floor and signs. Seongsu's door heads are bare metal.
+pub fn line_two_look(c: &Course, st: &Platform) -> Option<Look> {
+    if let Some(shed) = elevated(c, st) {
+        return Some(shed.look);
+    }
+    match &*st.stop.code {
+        _ if !["K2", "K2S"].contains(&&*c.line.code) => None,
+        "209" => Some(look(Tile::Terrazzo, 0xb3a99c)),
+        "211" => Some(Look { bare: true, ..look(Tile::Terrazzo, 0xbcae9b) }),
+        "212" => Some(look(Tile::Terrazzo, 0xaeaaa2)),
+        _ => None,
+    }
+}
+
+/// Half length of the ticket hall below the platforms.
+pub const LINE_TWO_HALL: f64 = 49.;
+/// The stairs hug the outer wall. Offsets run inwards from the wall face.
+pub const STAIR_OFFSET: f64 = 1.36;
+pub const STAIR_HALF: f64 = 1.08;
+pub fn stair_axis(left: f64, right: f64, fence: f64) -> f64 {
+    if fence < 0. { left + STAIR_OFFSET } else { right - STAIR_OFFSET }
+}
+
+/// Surfaces drawn on a canvas of their own.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Tile {
+    Brick,
+    Upright,
+    Terrazzo,
+    Herringbone,
+    Lattice,
+    Slabs,
+    Panels,
+    Hazard,
+    Sheeting,
+}
+impl Tile {
+    /// Metres covered by one repeat of the canvas.
+    pub const fn repeat(self) -> f64 {
+        match self {
+            Self::Brick => 0.96,
+            Self::Upright => 0.88,
+            Self::Terrazzo => 1.6,
+            Self::Herringbone => 0.9,
+            Self::Lattice => 0.92,
+            Self::Slabs | Self::Panels => 2.4,
+            Self::Sheeting => 1.7,
+            Self::Hazard => 1.,
+        }
+    }
+    fn paint(self) -> (&'static str, fn(&Pen, f64, f64)) {
+        match self {
+            Self::Brick => ("line2-brick", brick),
+            Self::Upright => ("line2-upright", upright),
+            Self::Terrazzo => ("line2-terrazzo", terrazzo),
+            Self::Herringbone => ("line2-herringbone", herringbone),
+            Self::Lattice => ("line2-lattice", lattice),
+            Self::Slabs => ("line2-slabs", slabs),
+            Self::Panels => ("line2-panels", panels),
+            Self::Hazard => ("line2-hazard", hazard),
+            Self::Sheeting => ("line2-sheeting", sheeting),
+        }
+    }
+}
+
+#[derive(Default)]
+struct Made([OnceLock<Mat>; 9]);
+/// The material of a surface, drawn when a station first asks for it.
+pub fn finish(kit: &Surfaces, kind: Tile) -> Mat {
+    *kit.memo.peek(Made::default).0[kind as usize].get_or_init(|| {
+        let (name, paint) = kind.paint();
+        if kit.has(mat(name)) {
+            return mat(name);
+        }
+        let map = Some(Arc::new(canvas_map(256., 256., paint).repeating()));
+        let plain = Material::standard();
+        kit.set(
+            name,
+            match kind {
+                Tile::Sheeting => Material { map, roughness: 0.5, transparent: true, opacity: 0.78, depth_write: false, ..plain },
+                // Stands in for the light that the pale floor throws back up.
+                Tile::Panels => Material {
+                    map: map.clone(),
+                    emissive: Color::of(0xffffff),
+                    emissive_map: map,
+                    emissive_intensity: 0.22,
+                    roughness: 0.7,
+                    ..plain
+                },
+                Tile::Brick | Tile::Upright => Material { map: map.clone(), bump_map: map, bump_scale: 0.012, roughness: 0.3, ..plain },
+                _ => Material { map: map.clone(), bump_map: map, bump_scale: 0.004, roughness: 0.42, ..plain },
+            },
+        )
+    })
+}
+
+/// `rgb(r,g,b)` of whole numbers.
+fn rgb(r: f64, g: f64, b: f64) -> Ink {
+    hex((r as u32) << 16 | (g as u32) << 8 | b as u32)
+}
+// Canvas u is the profile direction of a sweep and v the chainage.
+/// Running bond, eight courses. Tiles 0.24 by 0.115 m, joints left dark.
+fn brick(p: &Pen, w: f64, h: f64) {
+    let rng = random(210.);
+    p.set_fill_style(css("#5d5b55"));
+    p.fill_rect(0., 0., w, h);
+    let shine = css("#ffffff30");
+    for i in 0..8 {
+        let (x, shift) = (i as f64 * 32., if i % 2 == 1 { 32. } else { 0. });
+        for j in -1..4 {
+            let y = j as f64 * 64. + shift;
+            let v = js::round(229. + 23. * rng.next());
+            p.set_fill_style(rgb(v, v, v - 3.));
+            p.fill_rect(x + 2., y + 2., 28., 60.);
+            p.set_fill_style(shine);
+            p.fill_rect(x + 25., y + 4., 3., 56.);
+        }
+    }
+}
+fn upright(p: &Pen, w: f64, h: f64) {
+    let rng = random(232.);
+    p.set_fill_style(css("#75807f"));
+    p.fill_rect(0., 0., w, h);
+    for j in 0..8 {
+        let shift = if j % 2 == 1 { 32. } else { 0. };
+        for i in -1..4 {
+            let v = js::round(222. + 29. * rng.next());
+            p.set_fill_style(rgb(v, v, v));
+            p.fill_rect(i as f64 * 64. + shift + 2., j as f64 * 32. + 2., 60., 28.);
+        }
+    }
+}
+fn terrazzo(p: &Pen, w: f64, h: f64) {
+    let rng = random(213.);
+    for i in 0..4 {
+        for j in 0..4 {
+            let v = js::round(226. + 16. * rng.next());
+            p.set_fill_style(rgb(v, v - 1., v - 5.));
+            p.fill_rect(i as f64 * 64., j as f64 * 64., 64., 64.);
+        }
+    }
+    let [dark, light] = ["#8b857a66", "#ffffff80"].map(css);
+    for _ in 0..5200 {
+        p.set_fill_style(if rng.next() > 0.44 { dark } else { light });
+        speck(p, &rng, w, h, || 1. + rng.next() * 1.4);
+    }
+    p.set_fill_style(css("#8f8b84"));
+    for i in 0..4 {
+        p.fill_rect(i as f64 * 64., 0., 1., h);
+        p.fill_rect(0., i as f64 * 64., w, 1.);
+    }
+}
+fn speck(p: &Pen, rng: &crate::scene::geometry::Random, w: f64, h: f64, size: impl Fn() -> f64) {
+    let (x, y) = (rng.next() * w, rng.next() * h);
+    let (w, h) = (size(), size());
+    p.fill_rect(x, y, w, h);
+}
+/// Bricks of 3:1. The bond closes after six units each way.
+fn herringbone(p: &Pen, w: f64, h: f64) {
+    let rng = random(25115.);
+    let n = 12;
+    let u = w / n as f64;
+    p.set_fill_style(css("#77726c"));
+    p.fill_rect(0., 0., w, h);
+    for y in -6..n + 3 {
+        for k in -2..3 {
+            let x = y + 6 * k;
+            for (i, j, l, m) in [(x, y, 3., 1.), (x - 1, y, 1., 3.)] {
+                let v = js::round(211. + 31. * rng.next());
+                p.set_fill_style(rgb(v, v - 3., v - 7.));
+                p.fill_rect(i as f64 * u + 1., j as f64 * u + 1., l * u - 2., m * u - 2.);
+            }
+        }
+    }
+}
+/// Cream strips cross between fields of three by three brown tiles.
+fn lattice(p: &Pen, w: f64, h: f64) {
+    let rng = random(233.);
+    let half = w / 2.;
+    p.set_fill_style(css("#cdc5b4"));
+    p.fill_rect(0., 0., w, h);
+    for (x, y) in [(0., 0.), (0., 1.), (1., 0.), (1., 1.)] {
+        for i in 0..3 {
+            for j in 0..3 {
+                let v = js::round(100. + 17. * rng.next());
+                p.set_fill_style(rgb(v + 6., v, v - 3.));
+                p.fill_rect(x * half + 34. + i as f64 * 31., y * half + 34. + j as f64 * 31., 30., 30.);
+            }
+        }
+    }
+    p.set_fill_style(css("#8f887c"));
+    for x in [0., half] {
+        p.fill_rect(x, 0., 1., h);
+        p.fill_rect(x + 32., 0., 1., h);
+        p.fill_rect(0., x, w, 1.);
+        p.fill_rect(0., x + 32., w, 1.);
+    }
+}
+/// Grey granite with narrow black slabs in a staggered sequence.
+fn slabs(p: &Pen, w: f64, h: f64) {
+    let rng = random(231.);
+    for i in 0..8 {
+        let y = i as f64 * 32.;
+        for j in 0..4 {
+            let x = j as f64 * 64.;
+            let v = js::round(205. + 34. * rng.next());
+            let shift = if i % 2 == 1 { 32. } else { 0. };
+            p.set_fill_style(rgb(v, v + 1., v));
+            for wrap in [0., -w] {
+                p.fill_rect(x + shift + wrap, y, 64., 32.);
+            }
+            if i % 2 == 0 && (i / 2 + j) % 2 == 0 {
+                p.set_fill_style(css("#4c5054"));
+                p.fill_rect(x, y, 64., 16.);
+            }
+        }
+    }
+    let [dark, light] = ["#6b6d6d55", "#ffffff48"].map(css);
+    for _ in 0..4200 {
+        p.set_fill_style(if rng.next() > 0.5 { dark } else { light });
+        speck(p, &rng, w, h, || 1.4);
+    }
+    p.set_fill_style(css("#7d807f"));
+    for i in 0..8 {
+        let y = i as f64 * 32.;
+        p.fill_rect(0., y, w, 1.);
+        for j in 0..4 {
+            p.fill_rect(j as f64 * 64. + if i % 2 == 1 { 32. } else { 0. }, y, 1., 32.);
+        }
+    }
+}
+/// Metal ceiling panels, 0.6 by 1.2 m.
+fn panels(p: &Pen, w: f64, h: f64) {
+    p.set_fill_style(css("#f6f5f1"));
+    p.fill_rect(0., 0., w, h);
+    p.set_fill_style(css("#a9a8a3"));
+    for i in 0..4 {
+        p.fill_rect(i as f64 * w / 4., 0., 2., h);
+    }
+    for i in 0..2 {
+        p.fill_rect(0., i as f64 * h / 2., w, 2.);
+    }
+}
+/// Diagonal bands that close around a pier.
+fn hazard(p: &Pen, w: f64, h: f64) {
+    p.set_fill_style(css("#d8a92c"));
+    p.fill_rect(0., 0., w, h);
+    p.set_fill_style(css("#23262a"));
+    for i in -2..8 {
+        let x = i as f64 * w / 4.;
+        p.begin_path();
+        p.move_to(x, h);
+        p.line_to(x + w / 8., h);
+        p.line_to(x + w / 8. + w / 4., 0.);
+        p.line_to(x + w / 4., 0.);
+        p.fill();
+    }
+}
+/// Corrugated translucent sheet of the roof lights.
+fn sheeting(p: &Pen, w: f64, h: f64) {
+    let rng = random(777.);
+    for i in 0..16 {
+        let y = i as f64 * 16.;
+        let v = js::round(238. + 14. * rng.next());
+        let mut ramp = Gradient::linear(0., y, 0., y + 16.);
+        ramp.add_color_stop(0., rgb(v, v, v - 9.));
+        ramp.add_color_stop(0.62, rgb(v - 14., v - 15., v - 28.));
+        ramp.add_color_stop(0.8, rgb(v - 64., v - 68., v - 82.));
+        ramp.add_color_stop(1., rgb(v, v, v - 9.));
+        p.set_fill_style(ramp);
+        p.fill_rect(0., y, w, 16.);
+    }
+    p.set_fill_style(css("#8f8c80"));
+    p.fill_rect(0., 0., 3., h);
+}

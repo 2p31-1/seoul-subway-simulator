@@ -22,6 +22,7 @@ use super::signs::{paint_all, paint_shown, signs, Sheet, Signs};
 use super::sindorim::sindorim_aprons;
 use super::spare_cars::{chains, spare_cars};
 use super::station_survey::{station_survey, Lights, Survey};
+use super::stations::line2_finish::{elevated, finish as line_two_finish, line_two_look, stair_axis};
 use super::stations::wall_patterns::{paint_wall, wall_pattern, WallFace};
 use super::stop_guide::fit_stop_guide;
 use super::turnout::{platform_access, platform_end};
@@ -501,7 +502,9 @@ impl Core {
         let floor_light = |d, x, y| luminous(d, x, y) * if polished { 1.12 } else { 1. };
         let university = konkuk(&self.c, st);
         let dangsan = self.c.line.code == "K2" && st.stop.code == "237";
-        let suspended = university || dangsan;
+        let shed = elevated(&self.c, st).is_some();
+        let look = line_two_look(&self.c, st);
+        let suspended = university || dangsan || shed;
         let geumjeong = &*st.stop.name == "금정" && st.layout.as_deref() == Some("twin");
         let apron = |left: f64, right: f64, fence: Option<f64>| {
             let fence = fence.unwrap_or(if side > 0. || (self.nine && st.siding.as_deref() == Some("inner")) {
@@ -553,6 +556,8 @@ impl Core {
                 let scale = js::min(1., (r - l) / 2.2);
                 let repeat = if dangsan {
                     ((right - left) / 2. + 1.08) * 4. / 13.
+                } else if let Some(look) = look {
+                    look.floor.repeat()
                 } else if self.finish.is_some() {
                     platform_finish::PAVING_PITCH
                 } else {
@@ -561,6 +566,8 @@ impl Core {
                 b.sweep_with(
                     if dangsan {
                         mat("dangsan-floor")
+                    } else if let Some(look) = look {
+                        line_two_finish(&b.kit, look.floor)
                     } else if self.finish.is_some() {
                         platform_finish::PAVING
                     } else {
@@ -578,7 +585,7 @@ impl Core {
                         P(r, f),
                         P3(r, f - 0.16, 0.38),
                     ],
-                    detail.floor.or(self.survey.floor).unwrap_or(0xffffff),
+                    look.map(|look| look.paving).or(detail.floor).or(self.survey.floor).unwrap_or(0xffffff),
                     repeat,
                     1.55,
                     Sweep {
@@ -589,7 +596,7 @@ impl Core {
                 );
             };
             if self.outdoor && below_concourse(st) {
-                let mid = (left + right) / 2.;
+                let mid = if shed { stair_axis(left, right, fence) } else { (left + right) / 2. };
                 let mut start = a;
                 let access = if university {
                     konkuk_access(st).to_vec()
@@ -608,8 +615,22 @@ impl Core {
             } else {
                 floor(a, z, left, right);
             }
+            if let Some(border) = look.and_then(|look| look.border) {
+                // Polished granite between the screen doors and the brick paving.
+                let x = if fence < 0. { right } else { left };
+                b.sweep_with(
+                    Mat::GRANITE,
+                    a,
+                    z,
+                    &[P(x + fence * 0.05, f + 0.004), P(x + fence * 1.5, f + 0.004)],
+                    border,
+                    1.6,
+                    1.55,
+                    Sweep { lum: Some(&floor_light), ..Default::default() },
+                );
+            }
             for s in [-1., 1.] {
-                if (geumjeong || detail.forest == Some(true)) && fence == s {
+                if (geumjeong || detail.forest == Some(true) || look.is_some()) && fence == s {
                     continue;
                 }
                 let x = if s < 0. { left + 0.3 } else { right - 0.3 };
@@ -686,6 +707,7 @@ impl Core {
                 && !dangsan
                 && !geumjeong
                 && detail.forest != Some(true)
+                && look.is_none()
                 && (self.outdoor || self.finish.is_none_or(|p| p.guide))
                 && (left == wall || right == far_wall)
             {

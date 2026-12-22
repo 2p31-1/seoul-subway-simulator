@@ -2,6 +2,7 @@
 //! (src/scene/station-plaques.ts).
 use super::korean_signs::{airport_mark, among, same, station_font};
 use super::platform_finish::second_phase;
+use super::stations::line2_signs::elevated_plaque;
 use super::stations::line_plaques::line_plaque;
 use super::sign_readings::{reading, readings};
 use crate::canvas::{css, hex, Align, Baseline, Cap, Font, Gradient, Ink, Join, Outline, Pen};
@@ -644,6 +645,9 @@ fn green_plaque(stop: &Stop) -> Panel {
 pub fn station_plaque(line: &Line, st: &Platform) -> Option<Panel> {
     if st.outside {
         let stop = st.stop.clone();
+        if line.code == "K2" {
+            return elevated_plaque(&stop);
+        }
         return (line.code == "Kb").then(|| Panel {
             edge: Some(0x34363a),
             ..Panel::new(1.74, 0.98, 1044., 588., move |p, side, prev, next| incheon_orange(p, &stop, side, prev, next))
