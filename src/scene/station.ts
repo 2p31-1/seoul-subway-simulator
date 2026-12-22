@@ -2,7 +2,7 @@ import {forestBay,platformDetails,type PlatformDetails} from './platform-details
 import {stationSurvey,type Survey} from './station-survey.ts'
 import {plasticSeats,ringSeats} from './stations/plastic-seats.ts'
 import {paintWall,wallPattern} from './stations/wall-patterns.ts'
-import {bucketSeats,doorwayMarks,finishPitch,platformFinish,railwayOpen,slabBench,type Finish} from './platform-finish.ts'
+import {bucketSeats,doorwayMarks,finishPitch,platformFinish,railwayOpen,slabBench,tileShaft,type Finish} from './platform-finish.ts'
 import {centreBoards,centreWall,wallHalf} from './stations/centre-wall.ts'
 import {elevated,finish,lineTwoLook,repeats,stairAxis} from './stations/line2-finish.ts'
 import {agedYellow,edgeCeiling,formBetween,formCeiling,formDado,formFloor,formOuter,formPiers,platformForm,type Form} from './stations/platform-form.ts'
@@ -765,7 +765,9 @@ export class Station {
         }
         const byExit=Math.abs(d-st.d)<.01?detail.exitPostColor:undefined
         const clad=finish&&!detail.forest?finish.clad:undefined
-        pole(f+height/2,height,0,clad==='brick'?'post-brick':clad==='marble'?'post-marble':clad==='tile'?round?'post-tile':'post-tile-flat':clad==='steel'||this.luxury?'steel':'base',byExit??detail.postColor??this.survey.postColor??paint)
+        const shaft=byExit??detail.postColor??this.survey.postColor??paint
+        if(clad==='tile')b.place(tileShaft(radius,height,round),round?'post-tile':'post-tile-flat',d,x,f+height/2,radius*2,height,radius*2,shaft)
+        else pole(f+height/2,height,0,clad==='brick'?'post-brick':clad==='marble'?'post-marble':clad==='steel'||this.luxury?'steel':'base',shaft)
         if(ginza||kyobashi){
           // Layer an anodised reveal, a graded translucent inset and a thin
           // glossy cover. The glass catches the actual station reflections.
@@ -789,7 +791,7 @@ export class Station {
           for(let dy=1.02;dy<height-.12;dy+=1.04)pole(f+dy,.014,.004,'paint',0x545a5d)
           pole(y-.19,.38,.041,'steel',0x525656)
         }else{
-          const h=detail.baseHeight??.34
+          const h=detail.baseHeight??(finish&&/^K[56]/.test(this.c.line.code)?.12:.34)
           // The tall foot at Dongdaemun History & Culture Park is a white panel.
           pole(f+h/2,h,.023,st.stop.code==='536'?'base':'steel',detail.base??this.survey.base??0x505962)
           if(clad){

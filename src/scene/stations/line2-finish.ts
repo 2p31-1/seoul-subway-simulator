@@ -156,6 +156,8 @@ paints.small=(p,w,h)=>{
     p.fillStyle=`rgb(${v},${v-2},${v-5})`;p.fillRect(i*32+1,j*32+1,30,30)
   }
 }
+// The same squares at 0.3 m, on Line 5.
+paints.square=paints.small
 // Octagons of 0.2 m around small set-in squares.
 paints.octagon=(p,w,h)=>{
   const rng=random(243),n=4,u=w/n,c=u*.29
@@ -210,7 +212,7 @@ paints.sheeting=(p,w,h)=>{
   p.fillStyle='#8f8c80';p.fillRect(0,0,3,h)
 }
 // Metres covered by one repeat of each canvas.
-export const repeats:Record<string,number>={brick:.96,upright:.88,terrazzo:1.6,small:1.2,octagon:.8,steps:1.6,herringbone:.9,lattice:.92,slabs:2.4,sheeting:1.7,panels:2.4}
+export const repeats:Record<string,number>={brick:.96,upright:.88,terrazzo:1.6,small:1.2,square:2.4,octagon:.8,steps:1.6,herringbone:.9,lattice:.92,slabs:2.4,sheeting:1.7,panels:2.4}
 export function finish(kit:Surfaces,kind:string){
   const key='line2-'+kind
   if(!kit.has(key)){

@@ -24,7 +24,7 @@ test('each platform form names one real station',()=>{
 function ceiling(route,id,dir){
   const {plan,tracks}=departure(db,route,dir===1?0:db[route].stops.length-1,dir)
   const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code===id)
-  const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
+  const m=new Station(course,{has:()=>true,material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
   for(const part of [m.batch,m.slideA,m.slideB,m.steps])part.add=()=>{}
   const sweeps=[],lamps=[],b=m.batch
   b.sweep=()=>{};m.platform()
@@ -61,7 +61,7 @@ test('columns between the tracks leave room for both trains, and island skirts h
     const line=id.startsWith('P')?route+'M':route
     const {plan,tracks}=departure(db,line,dir===1?0:db[line].stops.length-1,dir)
     const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code===id)
-    const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
+    const m=new Station(course,{has:()=>true,material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
     // Trains to Sinnae use the far road of the island at Saejeol. The piers
     // stand beyond it, between the other two roads.
     const beside=st.siding==='beside',half=beside?(gapAt(course,st.d)-m.gap)/2:m.gap/2,mid=beside?m.gap+half:half
@@ -82,7 +82,7 @@ test('a wall down the middle leaves both aisles and the stairs open',()=>{
   for(const {route,ids,core} of rows)if(core)for(const id of ids)for(const dir of [1,-1]){
     const {plan,tracks}=departure(db,route,dir===1?0:db[route].stops.length-1,dir)
     const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code===id)
-    const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{}),b=m.batch
+    const m=new Station(course,{has:()=>true,material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{}),b=m.batch
     assert.ok(m.side>0,id)
     m.platform()
     const walls=[],posts=[]
