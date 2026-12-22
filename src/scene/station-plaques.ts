@@ -415,6 +415,36 @@ function dobongsan(p:Ctx,side:number,prev?:Stop,next?:Stop){
   text(p,stop.en,480-o*70,744,36,240,white,500)
 }
 
+// 217 잠실새내 and 220 선릉 hang plain green frames on the panel walls, the
+// second one upright. No strip runs behind them.
+function greenFrame(stop:Stop,tall:boolean):Panel{
+  const w=tall?736:1024,h=tall?1008:592
+  return {width:w/768,height:h/768,px:w,py:h,edge:0x2c7a34,
+    paint(p,side,prev,next){
+      const {name,en,code}=stop,c=w/2,tone='#3a8f35'
+      p.fillStyle='#f0f1f1';p.fillRect(0,0,w,h)
+      p.strokeStyle=tone;p.lineWidth=34;p.strokeRect(17,17,w-34,h-34)
+      const round=tall?[c,190,76]:[262,140,56]
+      pill(p,round[0]-round[2],round[1]-round[2],round[2]*2,round[2]*2,round[2],tone)
+      text(p,code,round[0],round[1]+3,round[2]*.95,round[2]*1.6,white)
+      const x=tall?c:612
+      text(p,name,x,tall?355:142,tall?150:120,tall?w-120:560)
+      text(p,en,tall?c:612,tall?478:232,tall?62:48,w-160)
+      text(p,readings[name]??'',tall?c:612,tall?552:288,tall?42:34,w-160,ink,500)
+      const y=tall?700:400,reach=tall?200:270
+      p.strokeStyle='#9da0a2';p.lineWidth=5;p.beginPath();p.moveTo(c-reach-60,y);p.lineTo(c+reach+60,y);p.stroke()
+      arrow(p,c+side*(reach+70),y,side,44,'#6b6e70')
+      pill(p,c-19,y-19,38,38,19,'#9da0a2');pill(p,c-12,y-12,24,24,12,white)
+      for(const [station,o] of [[prev,-side],[next,side]] as const){
+        if(!station)continue
+        const at=c+o*reach,shade=o===side?ink:'#8b8d90'
+        pill(p,at-15,y-15,30,30,15,shade)
+        text(p,station.name,at,y+68,tall?58:48,tall?260:330,shade)
+        text(p,station.en,at,y+(tall?126:116),tall?30:25,tall?250:320,shade,500)
+      }
+    }}
+}
+
 // First-phase stations of Lines 1 to 4 share a round-ended plaque on a band
 // in the line colour. Mullae, Hangnyeoul and Sookmyung photographs are
 // linked in docs/seoul-underground-platforms.md. The Gwacheon Line has no band.
@@ -461,6 +491,7 @@ export function stationPlaque(line:Line,st:Platform):Panel|undefined{
     /^K2S?$/.test(line.code)?elevatedPlaque(st.stop):undefined
   if(/^K[5-8]/.test(line.code)&&(wings[st.stop.code]||wallWings[st.stop.code]||secondPhase(line.code,st.stop.code)))return wing(line.code,st)
   if(line.code==='K2'&&['208','216','221'].includes(st.stop.code))return greenPlaque(st.stop)
+  if(line.code==='K2'&&['217','220'].includes(st.stop.code))return greenFrame(st.stop,st.stop.code==='220')
   if(line.code==='K3'||line.code==='K4')return linePlaque(line,st)
   switch(line.code+'-'+st.stop.code){
     case 'K8-804':return {width:2.34,height:1.17,px:960,py:480,edge:0x27252c,paint:byeollae,

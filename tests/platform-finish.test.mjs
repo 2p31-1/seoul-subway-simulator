@@ -8,6 +8,7 @@ import {departure,seoulNetwork} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
 import {Station} from '../src/scene/station.ts'
 import {stationPlaque} from '../src/scene/station-plaques.ts'
+import {repeats} from '../src/scene/stations/line2-finish.ts'
 import {doorwayMarks,finishPitch,platformFinish,secondPhase} from '../src/scene/platform-finish.ts'
 
 test('platform finishes name real stations once per field',()=>{
@@ -19,9 +20,11 @@ test('platform finishes name real stations once per field',()=>{
       assert.ok(!seen.has(key),key);seen.add(key)
       if(field==='wall')assert.ok('wall-'+value in finishPitch,key)
       else if(field==='posts')assert.ok(['all','stairs','none'].includes(value),key)
-      else if(field==='clad')assert.ok(['tile','panel','steel'].includes(value),key)
+      else if(field==='clad')assert.ok(['tile','brick','panel','steel'].includes(value),key)
       else if(field==='radius')assert.ok(value>.2&&value<.9,key)
       else if(field==='doors')assert.ok(['studs','pads'].includes(value),key)
+      else if(field==='floor')assert.ok(value in repeats,key)
+      else if(field==='inlay')assert.match(value,/^#[0-9a-f]{6}$/,key)
       else assert.ok(field==='guide'&&value===true,key)
       assert.equal(platformFinish(route,id,-1)[field],value)
     }

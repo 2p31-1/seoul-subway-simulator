@@ -147,6 +147,41 @@ const paints:Record<string,Paint>={
     }
   }
 }
+// Unglazed 0.15 m squares with open joints.
+paints.small=(p,w,h)=>{
+  const rng=random(202)
+  p.fillStyle='#807b74';p.fillRect(0,0,w,h)
+  for(let i=0;i<8;i++)for(let j=0;j<8;j++){
+    const v=Math.round(218+28*rng())
+    p.fillStyle=`rgb(${v},${v-2},${v-5})`;p.fillRect(i*32+1,j*32+1,30,30)
+  }
+}
+// Octagons of 0.2 m around small set-in squares.
+paints.octagon=(p,w,h)=>{
+  const rng=random(243),n=4,u=w/n,c=u*.29
+  p.fillStyle='#7f7870';p.fillRect(0,0,w,h)
+  for(let i=0;i<n;i++)for(let j=0;j<n;j++){
+    const x=i*u+1.5,y=j*u+1.5,q=u-3,v=Math.round(214+24*rng())
+    p.fillStyle=`rgb(${v},${v-3},${v-8})`
+    p.beginPath();p.moveTo(x+c,y);p.lineTo(x+q-c,y);p.lineTo(x+q,y+c);p.lineTo(x+q,y+q-c)
+    p.lineTo(x+q-c,y+q);p.lineTo(x+c,y+q);p.lineTo(x,y+q-c);p.lineTo(x,y+c);p.fill()
+  }
+  p.fillStyle='#bdb5aa'
+  for(let i=0;i<=n;i++)for(let j=0;j<=n;j++){
+    const r=c-2.5
+    p.beginPath();p.moveTo(i*u-r,j*u);p.lineTo(i*u,j*u-r);p.lineTo(i*u+r,j*u);p.lineTo(i*u,j*u+r);p.fill()
+  }
+}
+// Woven bars of brown and buff 0.1 m tiles, six by two.
+paints.steps=(p,w,h)=>{
+  const rng=random(236),n=16,u=w/n
+  p.fillStyle='#4a423c';p.fillRect(0,0,w,h)
+  for(let i=0;i<n;i++)for(let j=0;j<n;j++){
+    const across=((i>>2)+(j>>2))%2===0,dark=across?(j>>1)%2===0:(i>>1)%2===0
+    const v=Math.round((dark?112:206)+18*rng())
+    p.fillStyle=`rgb(${v+5},${v-4},${v-14})`;p.fillRect(i*u+.7,j*u+.7,u-1.4,u-1.4)
+  }
+}
 // Metal ceiling panels, 0.6 by 1.2 m.
 paints.panels=(p,w,h)=>{
   p.fillStyle='#f6f5f1';p.fillRect(0,0,w,h)
@@ -175,7 +210,7 @@ paints.sheeting=(p,w,h)=>{
   p.fillStyle='#8f8c80';p.fillRect(0,0,3,h)
 }
 // Metres covered by one repeat of each canvas.
-export const repeats:Record<string,number>={brick:.96,upright:.88,terrazzo:1.6,herringbone:.9,lattice:.92,slabs:2.4,sheeting:1.7,panels:2.4}
+export const repeats:Record<string,number>={brick:.96,upright:.88,terrazzo:1.6,small:1.2,octagon:.8,steps:1.6,herringbone:.9,lattice:.92,slabs:2.4,sheeting:1.7,panels:2.4}
 export function finish(kit:Surfaces,kind:string){
   const key='line2-'+kind
   if(!kit.has(key)){

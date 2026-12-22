@@ -1,0 +1,64 @@
+# 2호선 지하 승강장
+
+2호선 지하역은 구간마다 벽 재료가 다르다. 을지로 구간은 벽돌형 타일, 잠실에서 방배 사이는 큰 판과 테라초 바닥, 신정지선은 정사각 연두 타일이 많다. 역마다 사진을 보고 벽, 바닥, 기둥을 나누었다. 지상역은 [고가역 문서](seoul-elevated-platforms.md), 노선 공용 치수는 [지하 승강장 문서](seoul-underground-platforms.md)에 있다.
+
+## 값의 근거
+
+| 구분 | 내용 |
+|---|---|
+| 사진에서 확인 | 벽 재료와 색, 띠의 순서, 기둥의 모양과 재료, 바닥 무늬, 역명판의 형식 |
+| 사진에서 추정 | 띠의 높이, 붙임기둥의 폭과 간격, 기둥 지름, 바닥 타일 크기. 높이 0.52 m인 역명판과 0.2 m 타일을 자로 삼았다 |
+| 공용 모델 | 승강장 폭과 길이, 안전문, 조명, 계단, 의자, 선로 쪽 구조 |
+| 확인하지 못함 | 한쪽 방면 사진만 있는 역의 반대편 벽. 이런 역은 양쪽을 같게 두었다 |
+
+벽 무늬는 `src/seoul/wall-patterns.json`, 바닥과 기둥은 `src/seoul/platform-finish.json`에 한 줄씩 있다. 바닥 무늬는 `src/scene/stations/line2-finish.ts`가 그린다. 사진은 읽는 데만 썼고 게임 자료에 넣지 않았다.
+
+## 바닥 종류
+
+| 이름 | 크기 | 쓰는 역 |
+|---|---|---|
+| `terrazzo` | 0.4 m, 잔돌이 보임 | 잠실~역삼, 교대, 서울대입구, 신림, 합정, 홍대입구 |
+| `small` | 0.15 m, 어두운 줄눈 | 시청, 을지로입구, 강남, 아현 |
+| `octagon` | 0.2 m 팔각과 작은 네모 | 을지로4가, 충정로 |
+| `steps` | 0.1 m, 갈색과 베이지색을 엮음 | 영등포구청 |
+
+나머지 역은 공용 화강석 바닥을 쓴다.
+
+## 역별 근거
+
+| 역 | 반영한 모양 | 사진 |
+|---|---|---|
+| 201 시청 | 섬식, 붉은 벽돌을 감은 굵은 둥근 기둥, 작은 회갈색 타일 바닥 | [1](https://commons.wikimedia.org/wiki/File:20250515_2%ED%98%B8%EC%84%A0_%EC%8B%9C%EC%B2%AD%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| 202 을지로입구 | 흰 정사각 타일에 녹색 세 단 띠와 흩어진 연두 타일, 작은 타일 바닥 | [1](https://commons.wikimedia.org/wiki/File:20260801_%EC%9D%84%EC%A7%80%EB%A1%9C%EC%9E%85%EA%B5%AC%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
+| 204 을지로4가 | 옅은 녹색 벽돌형 타일, 크림색 붙임기둥, 녹색 띠 위의 보라색 띠, 팔각 무늬 바닥 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-204-Euljiro-4ga-station-platform-20181122-082334.jpg) [2](https://commons.wikimedia.org/wiki/File:204euljiro4ga.jpg) |
+| 205 동대문역사문화공원 | 베이지색 큰 판과 파란 사선 그림 | [1](https://commons.wikimedia.org/wiki/File:20250802_2%ED%98%B8%EC%84%A0_%EB%8F%99%EB%8C%80%EB%AC%B8%EC%97%AD%EC%82%AC%EB%AC%B8%ED%99%94%EA%B3%B5%EC%9B%90%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) [2](https://commons.wikimedia.org/wiki/File:20250515_2%ED%98%B8%EC%84%A0_%EB%8F%99%EB%8C%80%EB%AC%B8%EC%97%AD%EC%82%AC%EB%AC%B8%ED%99%94%EA%B3%B5%EC%9B%90%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| 206 신당 | 크림색 벽돌형 타일 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-206-Sindang-station-platform-20181122-085852.jpg) |
+| 207 상왕십리 | 흰 큰 판, 기둥 없음 | [1](https://commons.wikimedia.org/wiki/File:20260716_%EC%83%81%EC%99%95%EC%8B%AD%EB%A6%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) [2](https://commons.wikimedia.org/wiki/File:%EC%83%81%EC%99%95%EC%8B%AD%EB%A6%AC%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
+| 216 잠실 | 청록색 판 벽과 줄지은 청록 네모 기둥, 테라초 바닥 | [1](https://commons.wikimedia.org/wiki/File:20260801_2%ED%98%B8%EC%84%A0_%EC%9E%A0%EC%8B%A4%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5_%28%EC%99%B8%EC%84%A0%EC%88%9C%ED%99%98%29.jpg) |
+| 217 잠실새내 | 외선은 위 베이지·아래 회색 돌판, 녹색 테두리의 네모 역명판 | [1](https://commons.wikimedia.org/wiki/File:20210626_%EC%9E%A0%EC%8B%A4%EC%83%88%EB%82%B4%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) [2](https://commons.wikimedia.org/wiki/File:20250721_%EC%9E%A0%EC%8B%A4%EC%83%88%EB%82%B4%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) [3](https://commons.wikimedia.org/wiki/File:20250721_%EC%9E%A0%EC%8B%A4%EC%83%88%EB%82%B4%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| 218 종합운동장 | 옅은 회색 판, 흰 판을 두른 둥근 기둥 줄 | [1](https://commons.wikimedia.org/wiki/File:20250705_2%ED%98%B8%EC%84%A0_%EC%A2%85%ED%95%A9%EC%9A%B4%EB%8F%99%EC%9E%A5%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
+| 220 선릉 | 크림색 판, 세로로 긴 녹색 테두리 역명판 | [1](https://commons.wikimedia.org/wiki/File:20250513_2%ED%98%B8%EC%84%A0_%EC%84%A0%EB%A6%89%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
+| 221 역삼 | 옅은 녹회색 벽돌형 타일 | [1](https://commons.wikimedia.org/wiki/File:20250705_역삼역_역명판.jpg) |
+| 225 방배 | 어긋나게 붙인 베이지색 큰 판 | [1](https://commons.wikimedia.org/wiki/File:Q488239_Bangbae_A01.JPG) [2](https://commons.wikimedia.org/wiki/File:20260516_%EB%B0%A9%EB%B0%B0%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
+| 226 사당 | 옅은 회갈색 벽돌형 타일, 승강장 전체에 늘어선 굵은 흰 원기둥 | [1](https://commons.wikimedia.org/wiki/File:20230413_2%ED%98%B8%EC%84%A0_%EC%82%AC%EB%8B%B9%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) [2](https://commons.wikimedia.org/wiki/File:20240916_2%ED%98%B8%EC%84%A0_%EC%82%AC%EB%8B%B9%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| 227 낙성대 | 흰 큰 판 | [1](https://commons.wikimedia.org/wiki/File:20250723_%EB%82%99%EC%84%B1%EB%8C%80%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
+| 234 신도림 | 흰 세로 타일을 두른 둥근 기둥, 바닥을 가로지르는 검은 돌 띠 | [1](https://commons.wikimedia.org/wiki/File:20250713_2%ED%98%B8%EC%84%A0_%EC%8B%A0%EB%8F%84%EB%A6%BC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) [2](https://commons.wikimedia.org/wiki/File:20250713_%EB%8C%80%EB%A6%BC%EC%97%AD%EB%B0%A9%EB%A9%B4_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| 235 문래 | 흰 큰 판, 기둥 없음 | [1](https://commons.wikimedia.org/wiki/File:20260627_%EB%AC%B8%EB%9E%98%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) [2](https://commons.wikimedia.org/wiki/File:20260627_%EB%AC%B8%EB%9E%98%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| 236 영등포구청 | 남색 모자이크와 크림색 붙임기둥, 보라색 띠, 갈색·베이지색 타일을 엮은 바닥 | [1](https://commons.wikimedia.org/wiki/File:20250510_2%ED%98%B8%EC%84%A0_%EC%98%81%EB%93%B1%ED%8F%AC%EA%B5%AC%EC%B2%AD%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) [2](https://commons.wikimedia.org/wiki/File:20260627_2%ED%98%B8%EC%84%A0_%EC%98%81%EB%93%B1%ED%8F%AC%EA%B5%AC%EC%B2%AD%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
+| 238 합정 | 크림색 세로 타일, 녹색 띠 위의 주황색 띠, 테라초 바닥 | [1](https://commons.wikimedia.org/wiki/File:20250802_2%ED%98%B8%EC%84%A0_%ED%95%A9%EC%A0%95%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) [2](https://commons.wikimedia.org/wiki/File:238_Hapjeong_Station_Line_2_Platform_20240630_102415.jpg) |
+| 239 홍대입구 | 베이지색 테라초 바닥 | [1](https://commons.wikimedia.org/wiki/File:20250801_2%ED%98%B8%EC%84%A0_%ED%99%8D%EB%8C%80%EC%9E%85%EA%B5%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| 240 신촌 | 크림색 정사각 타일과 갈색 붙임기둥 | [1](https://commons.wikimedia.org/wiki/File:20230624_2%ED%98%B8%EC%84%A0_%EC%8B%A0%EC%B4%8C%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
+| 242 아현 | 크림색 벽돌형 타일, 작은 타일 바닥 | [1](https://commons.wikimedia.org/wiki/File:20260718_%EC%95%84%ED%98%84%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
+| 243 충정로 | 회갈색 세로 타일을 두른 둥근 기둥, 팔각 무늬 바닥 | [1](https://commons.wikimedia.org/wiki/File:20250801_2%ED%98%B8%EC%84%A0_%EC%B6%A9%EC%A0%95%EB%A1%9C%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| 211-3 용두 | 흰 큰 판 | [1](https://commons.wikimedia.org/wiki/File:Yongdu_Station_20241102_002.jpg) |
+| 234-1 도림천 | 흰 정사각 타일에 연두색 띠 두 줄 (안전문 설치 전) | [1](https://commons.wikimedia.org/wiki/File:234-1dorimcheon.jpg) |
+| 234-2 양천구청 | 옅은 연두색 정사각 타일 (안전문 설치 전) | [1](https://commons.wikimedia.org/wiki/File:234-2yangcheonguoffice.jpg) |
+| 234-3 신정네거리 | 연두색 정사각 타일과 붉은 돌 붙임기둥 | [1](https://commons.wikimedia.org/wiki/File:234-3sinjeongnegeori.jpg) [2](https://commons.wikimedia.org/wiki/File:Seoul-metro-234-3-Sinjeongnegeori-station-sign-20181121-102128.jpg) |
+| 234-4 까치산 | 연두빛 크림색 타일, 보라색 띠, 위쪽의 흰 판 | [1](https://commons.wikimedia.org/wiki/File:20250405_2%ED%98%B8%EC%84%A0_%EA%B9%8C%EC%B9%98%EC%82%B0%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
+
+## 남은 차이
+
+- 이대역은 사진에 흰색과 연두색 곡면 판 벽이 보이지만 게임은 공용 섬식 승강장이다.
+- 서초역 계단 벽의 분홍·연두 세로줄, 방배역과 사당역의 벽돌 아치, 종합운동장역의 운동선수 그림은 넣지 않았다.
+- 합정역은 기둥이 벽에 붙어 있으나 게임은 계단 옆 가운데에 둔다.
+- 병기 역명에 들어가는 회사와 병원 이름은 일부러 뺐다.

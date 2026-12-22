@@ -1,5 +1,7 @@
 # 지하 승강장의 공용 마감과 배치
 
+2호선 역별 벽과 바닥은 [2호선 지하 승강장](seoul-line2-underground.md)에 따로 적었다.
+
 서울 지하 승강장이 함께 쓰는 바닥, 벽, 기둥, 천장, 안전문과 명판의 규칙이다. 역마다 고르는 값은 [자료 파일](../src/seoul/platform-finish.json)에, 색은 [역별 자료](seoul-station-survey.md)와 [방향별 자료](seoul-platform-details.md)에 있다. 코드는 [platform-finish.ts](../src/scene/platform-finish.ts)와 [station.ts](../src/scene/station.ts)다.
 
 아래 치수는 모두 **사진 추정**이다. 안전문 문짝 높이(약 2.1 m)와 옆 시설을 기준으로 읽었고 현장에서 재지 않았다.

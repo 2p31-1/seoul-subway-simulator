@@ -8,11 +8,14 @@ import rows from '../seoul/platform-finish.json' with {type:'json'}
 // physical pitch, so a survey colour is the colour of the stone itself.
 // Sizes are read off platform photographs against the 2.1 m door leaves.
 export type Wall='square'|'brick'|'upright'|'panel'
+export type Clad='tile'|'brick'|'panel'|'steel'
+/** Tile floors of Line 2, drawn by stations/line2-finish.ts. */
+export type Floor='terrazzo'|'small'|'octagon'|'steps'
 export type Posts='all'|'stairs'|'none'
-type Row={route:string,ids:string[],wall?:Wall,posts?:Posts,clad?:'tile'|'panel'|'steel',radius?:number,guide?:boolean,doors?:'studs'|'pads'}
-export type Finish=Readonly<{wall:Wall,posts:Posts,clad:'tile'|'panel'|'steel',radius:number,round?:boolean,guide:boolean,
+type Row={route:string,ids:string[],wall?:Wall,posts?:Posts,clad?:Clad,radius?:number,guide?:boolean,doors?:'studs'|'pads',floor?:Floor,inlay?:string}
+export type Finish=Readonly<{wall:Wall,posts:Posts,clad:Clad,radius:number,round?:boolean,guide:boolean,
   /** Marking at the doors: red studs in the strip, or yellow pads without a strip. */
-  doors?:'studs'|'pads',wood:boolean,cabinet:boolean,ceiling:number}>
+  doors?:'studs'|'pads',wood:boolean,cabinet:boolean,ceiling:number,floor?:Floor,inlay?:string}>
 
 const known=new Map<string,Omit<Row,'route'|'ids'>>()
 for(const {route,ids,...row} of rows as Row[])for(const id of ids){
@@ -49,7 +52,7 @@ export function platformFinish(route:string,id:string,side:number):Finish|undefi
 
 const tone=['#eeeeec','#e6e6e4','#ebebe9','#e3e3e1']
 /** Materials drawn by finishMaterials(). */
-export const finishKeys:readonly string[]=['paving','wall-square','wall-brick','wall-upright','wall-panel','ceiling-panel','post-tile','post-tile-flat','locker','door-studs']
+export const finishKeys:readonly string[]=['paving','wall-square','wall-brick','wall-upright','wall-panel','ceiling-panel','post-tile','post-tile-flat','post-brick','locker','door-studs']
 /** Surfaces calls this on the first request. Tokyo never draws them. */
 export function finishMaterials(kit:Surfaces){
   // 16 stones on 512 px. Polished granite and terrazzo keep a fine speckle.
@@ -107,6 +110,17 @@ export function finishMaterials(kit:Surfaces){
   }))
   studs.wrapS=studs.wrapT=T.RepeatWrapping
   kit.set('door-studs',new T.MeshStandardMaterial({map:studs,bumpMap:studs,bumpScale:.04,roughness:.55}))
+  // Bricks of 0.2 × 0.07 m in running bond around the City Hall columns.
+  const brick=kit.keep(canvasMap(256,256,(c,w,h)=>{
+    c.fillStyle='#4d4b47';c.fillRect(0,0,w,h)
+    for(let j=0;j<8;j++)for(let i=-1;i<2;i++){
+      c.fillStyle=tone[(i+2+j*3)%4]
+      c.fillRect(i*128+(j%2?64:0)+2,j*32+3,124,26)
+    }
+  }))
+  brick.wrapS=brick.wrapT=T.RepeatWrapping
+  brick.repeat.set(8,5)
+  kit.set('post-brick',new T.MeshStandardMaterial({map:brick,roughness:.5,metalness:.02}))
   // Label of the rescue equipment locker, without the operator's mark.
   kit.sign('locker',canvasMap(128,416,(c,w,h)=>{
     c.fillStyle='#1c4f9c';c.fillRect(0,0,w,h)

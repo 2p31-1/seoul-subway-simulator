@@ -51,7 +51,7 @@ for(const dir of [1,-1]){
     const beds=sweep.filter(([mat,,,,paint])=>mat==='stone'&&paint===0x88755f)
     assert.equal(beds.length,2)
     assert.ok(beds.every(([,,,profile])=>profile.every(([x])=>(x-axis)*dir<0)))
-    const lights=sweep.filter(([mat,,,,paint])=>mat==='glass'&&paint===0x43d4e6)
+    const lights=sweep.filter(([mat,,,,paint])=>mat==='line2-sheeting'&&paint===0x4fd0ea)
     assert.ok(lights.length>15)
     assert.ok(lights.every(([,a,z])=>z<=st.d-6||a>=st.d+6))
     const station=observe('K2S','211-1',dir)

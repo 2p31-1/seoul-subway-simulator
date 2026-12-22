@@ -264,8 +264,9 @@ export class Station {
         // their own centreline as the edge highlights reach inwards.
         const scale=Math.min(1,(r-l)/2.2)
         // Keep the same inset tile pitch across the full Dangsan slab.
-        const repeat=dangsan?((right-left)/2+1.08)*4/13:look?repeats[look.floor]:this.finish?finishPitch.paving:2.12
-        b.sweep(dangsan?'dangsan-floor':look?finish(b.kit,look.floor):this.finish?'paving':'granite',start,end,[[l,f-.16,.55],[l,f],[l+.31*scale,f,.9],[l+1.05*scale,f,1.28],[(l+r)/2,f,1.1],[r-.45*scale,f],[r,f],[r,f-.16,.38]],look?.paving??detail.floor??this.survey.floor??0xffffff,repeat,1.55,undefined,floorLight,false,undefined,this.origin(repeat))
+        const laid=look?.floor??this.finish?.floor
+        const repeat=dangsan?((right-left)/2+1.08)*4/13:laid?repeats[laid]:this.finish?finishPitch.paving:2.12
+        b.sweep(dangsan?'dangsan-floor':laid?finish(b.kit,laid):this.finish?'paving':'granite',start,end,[[l,f-.16,.55],[l,f],[l+.31*scale,f,.9],[l+1.05*scale,f,1.28],[(l+r)/2,f,1.1],[r-.45*scale,f],[r,f],[r,f-.16,.38]],look?.paving??detail.floor??this.survey.floor??0xffffff,repeat,1.55,undefined,floorLight,false,undefined,this.origin(repeat))
       }
       if(this.outdoor&&belowConcourse(st)){
         const mid=shed?stairAxis(left,right,fence):(left+right)/2
@@ -284,6 +285,12 @@ export class Station {
         b.sweep('granite',a,z,[[x+fence*.05,f+.004],[x+fence*1.5,f+.004]],look.border,1.6,1.55,undefined,floorLight)
       }
       if(this.form)formFloor(b,this.form,a,z,left,right,f,[left===wall?.02:1.02,right===farWall?.02:1.02])
+      if(this.finish?.inlay&&!this.outdoor){
+        // Dark granite bands cross the platform at every column.
+        const color=parseInt(this.finish.inlay.slice(1),16)
+        for(let i=-Math.floor((st.half-3)/6.2);i*6.2<st.half-3;i++)
+          b.face('paving',st.d+i*6.2,(left+right)/2,f+.003,right-left-1.9,.6,0,color,-HALF)
+      }
       for(const s of [-1,1]){
         if((geumjeong||detail.forest||look)&&fence===s)continue
         const x=s<0?left+.3:right-.3
@@ -694,7 +701,7 @@ export class Station {
         }
         const byExit=Math.abs(d-st.d)<.01?detail.exitPostColor:undefined
         const clad=finish&&!detail.forest?finish.clad:undefined
-        pole(f+height/2,height,0,clad==='tile'?round?'post-tile':'post-tile-flat':clad==='steel'||this.luxury?'steel':'base',byExit??detail.postColor??this.survey.postColor??paint)
+        pole(f+height/2,height,0,clad==='brick'?'post-brick':clad==='tile'?round?'post-tile':'post-tile-flat':clad==='steel'||this.luxury?'steel':'base',byExit??detail.postColor??this.survey.postColor??paint)
         if(ginza||kyobashi){
           // Layer an anodised reveal, a graded translucent inset and a thin
           // glossy cover. The glass catches the actual station reflections.
@@ -722,7 +729,7 @@ export class Station {
           pole(f+h/2,h,.023,'steel',detail.base??this.survey.base??0x505962)
           if(clad){
             // Enamelled panels meet at open joints. Tiles run to the ceiling.
-            if(clad!=='tile')for(let j=1;j<4;j++)pole(f+height*j/4,.012,.003,'base',0x77767a)
+            if(clad==='panel'||clad==='steel')for(let j=1;j<4;j++)pole(f+height*j/4,.012,.003,'base',0x77767a)
             if(detail.band??this.survey.band)pole(f+2.36,.2,.006,'paint',(detail.band??this.survey.band)!)
             pole(y-.05,.1,.02,'steel',0x9a9c9d)
           }else if(detail.forest){
