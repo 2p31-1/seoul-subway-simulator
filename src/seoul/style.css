@@ -209,3 +209,19 @@
 @media(max-width:760px){
   .s-departure input,.s-departure button{height:44px}
 }
+
+/* A trip that was cut short, over the lower edge of the map. */
+#saved:not([hidden]){position:absolute;left:22px;bottom:36px;width:min(380px,100% - 104px);display:flex;gap:1px;border-radius:14px;overflow:hidden;box-shadow:0 6px 24px #0008}
+#go-on{flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:12px 16px;background:#d9fc65;color:#122116;text-align:left}
+#go-on span{flex:1;min-width:0;display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:4px 8px}
+#go-on b{font-size:16px;font-weight:800}
+#go-on time{font-size:11px;font-weight:600;white-space:nowrap}
+#go-on small{grid-column:1/-1;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#forget{flex:none;display:grid;place-items:center;width:44px;background:#273749;color:#d0dbe9}
+#saved button:hover{filter:brightness(1.08)}
+@media(max-width:760px),(max-height:540px) and (pointer:coarse){
+  #saved:not([hidden]){left:8px;right:8px;bottom:26px;width:auto;max-width:380px}
+  #go-on{gap:10px;padding:8px 12px}
+  #go-on b{font-size:15px}
+  #go-on small{font-size:12px}
+}

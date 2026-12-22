@@ -143,6 +143,31 @@ fn the_icon_of_a_camera_does_not_lag_behind() {
     assert!(icon == text && text != grey && text != WHITE, "{icon:?} {text:?}");
 }
 
+/// The panel behind an announcement is as tall as its lines, also when the
+/// text is only a little too long for one.
+#[test]
+fn an_announcement_stays_on_its_panel() {
+    use crate::core::layout::Content;
+    let all: Value = serde_json::from_str(include_str!("../../touch/gestures.json")).unwrap();
+    let journey: Journey = serde_json::from_value(all["journey"].clone()).unwrap();
+    let trip: Trip = serde_json::from_value(all["trip"].clone()).unwrap();
+    let scene: Scene = serde_json::from_value(all["show"].clone()).unwrap();
+    let window = Window { width: 393., height: 852., scale: 2. };
+    let mut most = 0;
+    for letters in 1..80 {
+        let caption = "This train is bound for Ogeum, Ogeum. Thank you. The doors are on your right. Mind".chars().take(letters).collect();
+        let scene = Scene { caption, ..scene.clone() };
+        let show = Show { journey: &journey, trip: &trip, scene: &scene, bare: false, layer: None, scroll: None, board: 0., touch: true, insets: [59., 0., 34., 0.] };
+        let tree = frame(window, &show, &mut Hands::default());
+        let said = |n: &&crate::core::layout::Node<Act>| matches!(&n.content, Content::Text(items) if items.iter().flat_map(|i| &i.chars).collect::<String>() == scene.caption);
+        let n = tree.nodes.iter().filter(said).last().unwrap();
+        let tall: f32 = n.lines.iter().map(|l| l.height).sum();
+        assert!((n.size().1 - tall - 16.).abs() < 3., "{}: {} {tall}", scene.caption, n.size().1);
+        most = most.max(n.lines.len());
+    }
+    assert_eq!(most, 2);
+}
+
 /// Time of the frames in which the report of an accident comes up over the
 /// buttons of the replay, the first of all with everything still to be made.
 #[test]

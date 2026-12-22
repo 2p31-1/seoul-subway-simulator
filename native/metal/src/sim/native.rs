@@ -44,6 +44,8 @@ use wgpu as g;
 pub enum Request {
     /// Store the settings.
     Save(String),
+    /// Store the trip to go on with, or that there is none any more.
+    Keep(Option<String>),
     /// A tick of the lever on a phone.
     Haptic(i32),
     Fullscreen,
@@ -56,6 +58,8 @@ struct Job {
     course: Arc<Course>,
     plan: Arc<Journey>,
     view: Camera,
+    /// Where a trip that was cut short goes on.
+    saved: Option<Box<Simulation>>,
     network: Arc<Network>,
     preferences: Preferences,
     window: Window,
@@ -181,9 +185,15 @@ impl Job {
     }
     fn open(self, renderer: &mut Renderer) -> Result<Scenery, String> {
         let start = Instant::now();
-        let mut sim = Simulation::new(self.course, self.plan, Mode::Drive).map_err(|e| e.to_string())?;
-        let booked = sim.plan.service.as_ref().map(|s| s.start);
-        sim.environment_start = environmental_start(&self.preferences, 0., self.wall, booked);
+        let sim = match self.saved {
+            Some(sim) => *sim,
+            None => {
+                let mut sim = Simulation::new(self.course, self.plan, Mode::Drive).map_err(|e| e.to_string())?;
+                let booked = sim.plan.service.as_ref().map(|s| s.start);
+                sim.environment_start = environmental_start(&self.preferences, 0., self.wall, booked);
+                sim
+            }
+        };
         let aspect = f64::from(self.window.width / self.window.height);
         let mut world = RailWorld::open(&sim, &self.network, self.view, aspect, renderer)?;
         let opened = start.elapsed();
@@ -484,10 +494,10 @@ impl Native {
     pub fn blink(&mut self) {
         self.tapped = None;
     }
-    /// Clicked twice on the scene.
+    /// Clicked twice on the scene. Walking and flying go on as they are.
     pub fn reset_view(&mut self) {
         let Some(sim) = self.session.game().map(|g| &g.sim) else { return };
-        if let Some(world) = self.world.as_deref_mut() {
+        if let Some(world) = self.world.as_deref_mut().filter(|w| !matches!(w.view.mode, Camera::Free | Camera::Glide)) {
             world.view.release_mouse();
             world.reset(sim);
             self.moved = true;
@@ -549,6 +559,7 @@ impl Native {
         self.spent = [moved, start.elapsed() - moved];
         if let Some(sound) = &mut self.sound {
             sound.wait(now / 1000.);
+            self.session.ui.voiced = sound.voiced().unwrap_or(true);
             self.session.caption(&sound.caption_text());
         }
         patches.into_iter().map(patch).collect()
@@ -607,6 +618,7 @@ impl Native {
     fn mix(&mut self) {
         if let (Some(hearing), Some(game), Some(sound)) = (self.hearing(), self.session.game(), &mut self.sound) {
             sound.set_old_chime(game.preferences.old_chime);
+            sound.set_captions(game.preferences.captions, self.now / 1000.);
             sound.mix(&game.sim, &hearing, self.now / 1000.);
         }
     }
@@ -616,13 +628,14 @@ impl Native {
     fn orders(&mut self) {
         for order in self.session.orders() {
             match order {
-                Order::Open { ticket, course, plan, view } => {
+                Order::Open { ticket, course, plan, view, saved } => {
                     self.close();
                     self.next = Some(Job {
                         ticket,
                         course,
                         plan,
                         view,
+                        saved,
                         network: self.session.network().clone(),
                         preferences: self.session.preferences(),
                         window: self.window,
@@ -633,6 +646,7 @@ impl Native {
                 Order::Close => self.close(),
                 Order::Sound(effect) => self.hear(effect),
                 Order::Save(settings) => self.requests.push(Request::Save(settings)),
+                Order::Keep(trip) => self.requests.push(Request::Keep(trip)),
                 Order::Haptic(notch) => self.requests.push(Request::Haptic(notch)),
                 Order::Fullscreen => self.requests.push(Request::Fullscreen),
                 Order::Browse(url) => self.requests.push(Request::Browse(url)),
