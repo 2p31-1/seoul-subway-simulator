@@ -647,7 +647,7 @@
   {"route":"K6","id":"648","dir":-1,"ceiling":"#333335","beam":"#9d9a96"},
   {"route":"K7","id":"709","dir":0,"guide":"#b9b6ad"},
   {"route":"K7","id":"709","dir":1,"bench":"#ae572e"},
-  {"route":"K7","id":"710","dir":0,"floor":"#f2f5f8","bench":"#a8703f","guide":"#b9b6ad"},
+  {"route":"K7","id":"710","dir":0,"floor":"#c6bbb2","bench":"#a8703f","guide":"#b9b6ad"},
   {"route":"K7","id":"710","dir":-1,"postColor":"#dddbcd","band":"#405387"},
   {"route":"K7","id":"711","dir":0,"bench":"#99582a","baseHeight":0.14},
   {"route":"K7","id":"712","dir":1,"postColor":"#dedcd6"},

@@ -113,10 +113,21 @@
 | 7호선 철산 | 승강장을 가로지르는 회갈색 돌 띠 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-747-Cheolsan-station-platform-20191023-161824.jpg) |
 | 8호선 강동구청 | 두 줄씩 만나는 갈색 돌 띠와 만나는 자리의 검은 돌, 천장 아래 상자 모양 보 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-812-Gangdong-gu-office-station-platform-20181125-124856.jpg) [2](https://m.blog.naver.com/simbumgi0723/221812490942) |
 | 8호선 장지 | 계단 앞 9 m에 깔린 회색 판과 검은 가로 띠 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-819-Jangji-station-platform-20181124-155732.jpg) |
+| 7호선 면목 | 회색 가로 돌 띠와 선로 사이의 옅은 녹색 기둥 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-721-Myeonmok-station-platform-20181123-091204.jpg) |
+| 7호선 숭실대입구 | 회색 가로 돌 띠 | [1](https://commons.wikimedia.org/wiki/File:20200905_%EC%88%AD%EC%8B%A4%EB%8C%80%EC%9E%85%EA%B5%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| 7호선 보라매 | 길이 방향 한 줄과 가로 방향의 푸른 회색 돌 띠 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-742-Boramae-station-platform-20191023-150948.jpg) |
+| 7호선 가산디지털단지 | 네 장씩 놓인 검은 돌 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-746-Gasan-digital-complex-station-platform-20191023-180722.jpg) |
+| 7호선 온수 | 갈색 가로 돌 띠 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-750-Onsu-station-platform-3-4-20191023-171838.jpg) |
+| 8호선 다산 | 짙은 회색 가로 돌 띠 | [1](https://commons.wikimedia.org/wiki/File:Dasan_station_platform.jpg) |
+| 8호선 암사 | 갈색 가로 돌 띠 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-810-Amsa-station-platform-20180914-133624.jpg) |
 | 8호선 몽촌토성 | 밝은 바닥 위의 검은 돌 격자 | [1](https://m.blog.naver.com/simbumgi0723/221812490094) |
 | 7호선 광명사거리 | 선로 쪽으로 휘어 들어오는 건너편 벽 | [1](https://commons.wikimedia.org/wiki/File:748gwangmyeong2.jpg) |
 
 선로 사이 기둥은 안전문 설치 전 사진과 선로 사진에서 모양과 색을 읽었다. [먹골](https://commons.wikimedia.org/wiki/File:Mokgols03.jpg)은 회색에 아래쪽 청록, [중화](https://commons.wikimedia.org/wiki/File:Jghwst02.jpg)는 흰색, [상봉](https://commons.wikimedia.org/wiki/File:Sabost02.jpg)은 회색에 아래쪽 갈색, [중곡](https://commons.wikimedia.org/wiki/File:Junggokst02.jpg)은 회분홍, [어린이대공원](https://commons.wikimedia.org/wiki/File:Chgrpkst02.jpg)은 모래색, [학동](https://commons.wikimedia.org/wiki/File:Hak-dong_Station_731_3.jpg)은 황토색, [반포](https://commons.wikimedia.org/wiki/File:Banpost02.jpg)는 청록, [장승배기](https://commons.wikimedia.org/wiki/File:Seoul_subway_740_Jangseungbaegi_station_platform.jpg)는 콘크리트, [대림](https://commons.wikimedia.org/wiki/File:744_%EB%8C%80%EB%A6%BC_%EC%84%A0%EB%A1%9C.jpg)은 회분홍 각기둥이다. [용마산](https://commons.wikimedia.org/wiki/File:723%EC%9A%A9%EB%A7%88%EC%82%B0%EC%97%AD03.JPG)은 금속판을 두른 둥근 기둥이고 [이수](https://commons.wikimedia.org/wiki/File:736_%EC%9D%B4%EC%88%98_%EC%84%A0%EB%A1%9C.jpg)는 미색 둥근 기둥이다.
+
+강남구청·논현·고속터미널의 석재는 0.6×0.3 m 판마다 결의 방향이 다르게 그린다. 판 크기와 결은 사진 추정이다.
+
+7·8호선 천장의 색은 조명이 켜진 사진에서 읽었다. 장면의 조명은 아래를 비추므로 같은 색을 넣어도 화면에서는 약 1/5 밝기가 된다. 그래서 이 두 노선의 천장은 자료 색에 2.4를 곱해 그린다.
 
 석재 한 장 0.6 m, 격자 간격 2.4 m는 사진 추정이다. 띠의 간격 8.4 m와 강동구청 보의 간격 5.6 m도 추정이며 실제 시작 자리는 맞추지 못했다. 나머지 지하역은 평천장으로 두었으며 역마다 높이를 읽지는 않았다. 상봉과 면목, 동구릉, 암사역사공원은 격자나 루버 천장이라 이 평천장을 쓰지 않는다.
 

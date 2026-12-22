@@ -125,7 +125,7 @@ export function irisGarden(b:Batch,land:SeoulLand,i:number,j:number,envelope:Cle
     // The ground is a 32 m mesh. Hold the sheet just above its highest
     // point inside the bank and close the rim with stones.
     const level=Math.max(...pond.map(([x,z])=>pavement(land,x,z)))+.05
-    if(mine(pond[0][0],pond[0][1]))flat('chrome',pond,level,0,0x46524a)
+    if(mine(pond[0][0],pond[0][1]))flat('chrome',pond,level,0,0x93a59f)
     // The avenue crosses the narrows on a level slab.
     for(const {line,width,color} of walks)if(width>5)pieces(line,3,([x,z],[u,v])=>{
       const cx=(x+u)/2,cz=(z+v)/2
