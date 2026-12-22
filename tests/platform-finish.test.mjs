@@ -194,18 +194,19 @@ test('the passing track keeps a railing with a gap at every door position',()=>{
 })
 
 test('the stair well is tiled like the platform wall and phase two walls carry no route map',()=>{
-  for(const [route,id,maps] of [['K7','720',false],['K5','513',false],['K3','337',true]])for(const dir of [1,-1]){
+  // Lines 7 and 8 have open flights with railings.
+  for(const [route,id,maps,tiled] of [['K7','720',false,false],['K5','513',false,true],['K3','337',true,true]])for(const dir of [1,-1]){
     const {plan,tracks}=departure(db,route,dir===1?0:db[route].stops.length-1,dir)
     const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code===id)
     const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
     const faces=[],walls=[],b=m.batch
     for(const part of [b,m.slideA,m.slideB,m.steps])part.add=()=>{}
     b.face=key=>faces.push(key)
-    b.sweep=(key,a,z,points)=>{if(key.startsWith('wall-')&&z-a<12)walls.push(points)}
+    // Patterns of the platform wall never reach from the floor to the ceiling in one short piece.
+    b.sweep=(key,a,z,points)=>{if(key.startsWith('wall-')&&z-a<12&&points[0][1]===m.floor&&points.at(-1)[1]===m.y)walls.push(points)}
     m.platform();m.furniture()
     assert.equal(faces.includes(m.labels.map),maps,route)
-    assert.ok(walls.length>=2)
-    for(const p of walls)assert.ok(p[0][1]===m.floor&&p[1][1]===m.y,'from floor to ceiling')
+    assert.equal(walls.length,tiled?2:0,route)
   }
 })
 
