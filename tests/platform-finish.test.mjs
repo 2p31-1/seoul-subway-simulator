@@ -1,0 +1,87 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import db from '../public/data/seoul.json' with {type:'json'}
+import rows from '../src/seoul/platform-finish.json' with {type:'json'}
+import survey from '../src/seoul/station-survey.json' with {type:'json'}
+import details from '../src/seoul/platform-details.json' with {type:'json'}
+import {departure,seoulNetwork} from '../src/seoul/network.ts'
+import {Course} from '../src/course.ts'
+import {Station} from '../src/scene/station.ts'
+import {stationPlaque} from '../src/scene/station-plaques.ts'
+import {finishPitch,platformFinish,secondPhase} from '../src/scene/platform-finish.ts'
+
+test('platform finishes name real stations once per field',()=>{
+  const net=seoulNetwork(db),seen=new Set()
+  for(const {route,ids,...fields} of rows)for(const id of ids){
+    assert.ok(net[route]?.stops.some(s=>s.code===id),route+'/'+id)
+    for(const [field,value] of Object.entries(fields)){
+      const key=[route,id,field].join('/')
+      assert.ok(!seen.has(key),key);seen.add(key)
+      if(field==='wall')assert.ok('wall-'+value in finishPitch,key)
+      else if(field==='posts')assert.ok(['all','stairs','none'].includes(value),key)
+      else if(field==='clad')assert.ok(['tile','panel','steel'].includes(value),key)
+      else if(field==='radius')assert.ok(value>.2&&value<.9,key)
+      else assert.ok(field==='guide'&&value===true,key)
+      assert.equal(platformFinish(route,id,-1)[field],value)
+    }
+  }
+  assert.equal(platformFinish('G','G09',-1),undefined)
+  assert.deepEqual(platformFinish('K5M','512',-1),platformFinish('K5','512',-1))
+})
+
+function furnish(route,id,dir){
+  const {plan,tracks}=departure(db,route,dir===1?0:db[route].stops.length-1,dir)
+  const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code===id)
+  const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
+  const boxes=[],posts=[],b=m.batch
+  for(const part of [b,m.slideA,m.slideB,m.steps])part.add=()=>{}
+  b.pole=(key,d,x,y,r,h)=>posts.push({key,d:d-st.d,x,r,h})
+  b.box=(key,d,x,y,w,h,l,color)=>boxes.push({key,d:d-st.d,x,y,w,h,l,color})
+  m.platform();m.furniture()
+  return {m,boxes,posts:posts.filter(p=>p.h===m.y-m.floor)}
+}
+
+test('side platforms only have columns beside the stairs and keep the door passage clear',()=>{
+  for(const dir of [1,-1]){
+    assert.equal(furnish('K5','514',dir).posts.length,0)
+    const some=furnish('K5','513',dir),every=furnish('K5','539',dir),island=furnish('K5','537',dir)
+    assert.ok(some.posts.length>=8&&some.posts.every(p=>Math.abs(p.d)<22))
+    assert.ok(every.posts.length>some.posts.length*2)
+    for(const {m,posts} of [some,every,island])for(const p of posts){
+      assert.equal(p.key,'post-tile')
+      const near=Math.min(Math.abs(p.x),Math.abs(p.x-m.gap))
+      assert.ok(near-p.r-m.edge>1.6,'passage behind the doors')
+    }
+  }
+})
+
+test('benches and lockers of a side platform stand on the wall side',()=>{
+  for(const dir of [1,-1]){
+    const {m,boxes}=furnish('K7','721',dir)
+    const planks=boxes.filter(b=>b.key==='paint'&&b.l===1.86),lockers=boxes.filter(b=>b.h===2.02)
+    assert.ok(planks.length&&lockers.length===4)
+    for(const b of [...planks,...lockers]){
+      const back=b.x<m.gap/2?b.x-b.w/2-m.wall:m.farWall-b.x-b.w/2
+      assert.ok(back>=0&&back<1,'fixed to the wall')
+    }
+  }
+})
+
+test('every second phase stop has the winged wall sign and later extensions keep theirs',()=>{
+  const net=seoulNetwork(db)
+  for(const route of ['K5','K5M','K6','K7','K8']){
+    const {plan,tracks}=departure(db,route,0,1)
+    for(const st of new Course(plan.line,1,tracks).stations){
+      const plaque=stationPlaque(net[route],st)
+      if(!st.outside&&secondPhase(route,st.stop.code)){
+        assert.equal(plaque?.width,4.32,st.stop.name)
+        assert.ok(plaque.bands.length)
+      }else if(!st.outside&&st.stop.code!=='804')assert.equal(plaque,undefined,st.stop.name)
+    }
+  }
+})
+
+test('a column colour in the survey never meets an empty platform',()=>{
+  for(const {route,id,postColor} of [...survey,...details])if(postColor)
+    assert.notEqual(platformFinish(route,id,-1)?.posts,'none',route+'/'+id)
+})

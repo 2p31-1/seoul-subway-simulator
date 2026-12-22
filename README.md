@@ -149,6 +149,7 @@ README의 Metal 이미지는 `./native/metal/scripts/refresh-readme.sh`(ImageMag
 
 - [Metal 상세 문서](native/metal/README.md): 전체 조작, 명령줄, 검사 스크립트
 - [전 역 검토 기록](docs/seoul-station-audit.md): 지운 Metal 전용 장면으로 찍은 승강장 렌더 2,088장
+- [지하 승강장의 공용 마감과 배치](docs/seoul-underground-platforms.md): 바닥·벽·기둥·안전문 규칙과 역별 근거 사진
 - [데이터 갱신 절차](scripts/seoul/README.md)
 
 ## 라이선스

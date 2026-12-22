@@ -2,6 +2,7 @@ import type {Line,Stop} from '../lines.ts'
 import type {Platform} from '../course.ts'
 import {airportMark,stationFont} from './koreanSigns.ts'
 import {readings} from './signReadings.ts'
+import {secondPhase} from './platform-finish.ts'
 import {elevatedPlaque} from './stations/line2-signs.ts'
 
 export type Ctx=CanvasRenderingContext2D
@@ -161,7 +162,7 @@ function korailCapsule(p:Ctx,side:number,prev?:Stop,next?:Stop,hongik=false){
 
 // Earlier SMRT wall strips have a striped wedge above and below the name.
 // The 614 wings sweep back on both edges. 618 retains the older typography
-// without neighbouring numbers. Only the photographed stops use this shape.
+// without neighbouring numbers. These stops add a transfer strip.
 const wings:Record<string,[string,string,string?]>={
   '523':['#3f398d','#008575'], // Yeongdeungpo-gu Office, 20180915-151228
   '526':['#633a89','#633a89'], // 20250727 5호선 여의도역 역명판
@@ -171,15 +172,23 @@ const wings:Record<string,[string,string,string?]>={
   '810':['#ba4174','#ba4174'], // 20240810 암사역 역명판
   '811':['#ba4174','#4a367c']  // 20240810 8호선 천호역 역명판
 }
-function wing(stop:Stop):Panel{
-  const [line,strip,cn]=wings[stop.code]
-  const old=stop.code==='614'||stop.code==='618',swept=stop.code==='614'
+// Every stop opened with the second phase carries the same sign. Boards on
+// tiled side walls end square. The tunnel wall opposite an island and the
+// Eungam loop have wings swept back on both edges. Photographs are listed
+// in docs/seoul-underground-platforms.md.
+const wingTone:Record<string,string>={K5:'#4e4585',K6:'#b06f2c',K7:'#5d6c36',K8:'#b8426b'}
+const loopWings=['611','613','614','615','618']
+function wing(route:string,st:Platform):Panel{
+  const {stop}=st,tone=wingTone[route.slice(0,2)]
+  const [line,strip,cn]=wings[stop.code]??[tone,tone]
+  const old=stop.code==='614'||stop.code==='618'
+  const swept=wings[stop.code]?stop.code==='614':st.layout==='island'||loopWings.includes(stop.code)
   // Extend the enamel strip to the adjoining wall. The vertical centre
   // of the printed strip is 39 px above the plaque's mounting centre.
   const bands:Panel['bands']=[[2.60,.338,parseInt(line.slice(1),16)]]
   if(stop.code==='618')bands.push([2.878,.102,0x167fbc],[2.81,.033,0x064dca])
   else if(strip!==line)bands.push([2.86,.138,parseInt(strip.slice(1),16)])
-  const panels:Panel['panels']=stop.code==='523'||stop.code==='810'?undefined:
+  const panels:Panel['panels']=!wings[stop.code]||stop.code==='523'||stop.code==='810'?undefined:
     stop.code==='526'?[.55,6,0xe4dfd8]:[.69,5,0xe6e5df]
   return {width:4.32,height:2.07,px:1536,py:736,bands,panels,enamel:true,paint(p,side,prev,next){
     if(strip!==line){
@@ -327,7 +336,7 @@ function greenPlaque(stop:Stop):Panel{
 // fittings. Panels without a steel edge use the canvas silhouette.
 export function stationPlaque(line:Line,st:Platform):Panel|undefined{
   if(st.outside)return /^K2S?$/.test(line.code)?elevatedPlaque(st.stop):undefined
-  if(/^K[568]/.test(line.code)&&wings[st.stop.code])return wing(st.stop)
+  if(/^K[5-8]/.test(line.code)&&(wings[st.stop.code]||secondPhase(line.code,st.stop.code)))return wing(line.code,st)
   if(line.code==='K2'&&['208','216','221'].includes(st.stop.code))return greenPlaque(st.stop)
   switch(line.code+'-'+st.stop.code){
     case 'K8-804':return {width:2.34,height:1.17,px:960,py:480,edge:0x27252c,paint:byeollae,
