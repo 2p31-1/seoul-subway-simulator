@@ -15,6 +15,8 @@ export function tyreGuide(b:Batch,a:number,z:number,axis:(d:number)=>number){
     strip('grime',[[x-.165,.002,.85],[x-.109,.002,.55],[x+.08,.002,.59],[x+.165,.002,.92]],val?0xafaca0:0x898783)
     const q=1.22*s,r=1.36*s
     strip('steel',[[q,.127],[q,.338],[r,.338],[r,.307],[q+s*.081,.307],[q+s*.081,.156],[r,.156],[r,.127]],0x8a8a89)
+    // The Uijeongbu guide beams are painted white (54981).
+    if(val)strip('paint',[[Math.min(q,r)-.004,.341],[Math.max(q,r)+.004,.341]],0xe2e3e0)
     strip('chrome',[[q-s*.002,.18],[q-s*.002,.28]],0xb7b6ae)
     strip('rubber',[[q,-.017],[q,.072],[r,.072],[r,-.017]],0x413935)
     strip('steel',[[q-.003*s,.033],[q-.003*s,.066]],0xa3a19e)

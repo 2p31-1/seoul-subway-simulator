@@ -11,6 +11,7 @@ import {farBridgeDeck} from './han-crossings.ts'
 import * as T from 'three'
 import {campusLinks,campusRoads} from './campus.ts'
 import {campusOffset,hanyangRoads,hillGrid,hillLevel,onHanyangHill,refineHanyang} from './hanyang-seoul.ts'
+import {neighbourMapped} from './stations/neighbour.ts'
 import {SidetrackLevels,drawSidetrackBed,onPlatform,sidetrackMastClear} from './sidetrack-support.ts'
 import {hanyangOverlay} from './hanyang-yard.ts'
 import {woodland,type Woodland} from './woodland.ts'
@@ -407,7 +408,7 @@ export class SeoulLand{
     const cx=(x+u)/2,cz=(z+v)/2,length=Math.hypot(dx,dz)
     if(yongsanNorthMapped(this.c,cx,cz))return
     if(gyeongwonMapped(this.c,cx,cz))return
-    if(oksuMapped(this.c,cx,cz))return
+    if(oksuMapped(this.c,cx,cz)||neighbourMapped(this.c,cx,cz))return
     if(this.c.line.code.startsWith('K1')&&yeongdeungpoMapped(cx,cz)||oryuMappedYard(this.c,cx,cz))return
     if(guroRightOfWay(this.c,cx,cz)||geumjeongMapped(this.c,cx,cz)||arexMappedSiding(this.c,cx,cz))return
     if(this.c.line.code==='K1'){

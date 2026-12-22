@@ -1,6 +1,7 @@
 import type {Platform} from '../../course.ts'
 import {HALF,type Batch,type ProfilePoint} from '../geometry.ts'
 import {gapAt,sidingAt} from '../way.ts'
+import {croftBay,croftHall,undercroft} from './undercroft.ts'
 import {supports,suspension} from '../catenary.ts'
 import {platformEnd} from '../turnout.ts'
 import {platformDetails} from '../platform-details.ts'
@@ -132,7 +133,8 @@ const gyeongui:Record<string,Roof>={
   K325:{h:4.98,shape:barrel(5.02,1.12,.6),rib:'beam',sky:[6,2.8],booth:0x9fb8b4},
   K324:{h:5.1,shape:bent(5.92,5.26,5.92,.6),rib:'beam',booth:0x9cc0ba},
   K323:{h:5.1,shape:bent(5.72,5.24,5.72,.6),rib:'beam'},
-  K322:{h:5.05,shape:barrel(5.06,1.2,.6),rib:'beam',pair:true,cladding:true},
+  // An arch between the two rows of columns, flat wings outside them (355).
+  K322:{h:5.3,shape:({near,far,post})=>[[near-.6,5.22],[post-2.1,5.42],[post-1.7,5.95],[post-1.1,6.32],[post,6.5],[post+1.1,6.32],[post+1.7,5.95],[post+2.1,5.42],[far+.6,5.22]],rib:'beam',pair:true,cladding:true},
   K321:{h:5.1,shape:bent(5.98,5.24,5.98,.6),rib:'beam',sky:[0,2.6],tint:0xe2e3d2},
   K320:{h:5.1,shape:bent(5.76,5.3,5.76,.6),rib:'beam',cladding:true},
   K319:{h:5.25,shape:bent(5.95,5.5,5.95,.6),rib:'truss',pair:true},
@@ -184,9 +186,19 @@ export const lift=(color:number)=>{
 export function canopies(b:Batch,st:Platform,aprons:Apron[],a:number,z:number,f:number,access:number,cut:boolean){
   const c=b.course,row=stationRoof(c.line.code,st.stop.code)!
   const common=stationSurvey(c.line.code,st.stop.code),gap=gapAt(c,st.d)
+  // From the middle to the outermost track.
+  const outer=gap/2-Math.min(0,sidingAt(c,st.d))
   const centre=(d:number)=>gapAt(c,d)/2
   const bays=Math.ceil((z-a)/7.3),pitch=(z-a)/bays
-  const spans=cut?[[a,access-6],[access+6,z]]:[[a,z]]
+  const croft=undercroft(c,st),clear=croft||6
+  const spans=cut?[[a,access-clear],[access+clear,z]]:[[a,z]]
+  if(croft){
+    croftHall(b,access,Math.min(...aprons.map(p=>p.left)),Math.max(...aprons.map(p=>p.right)),croft)
+    for(const {left,right} of aprons)for(const s of [-1,1]){
+      const ends=[access+s*6.1,access+s*croft].sort((p,q)=>p-q)
+      croftBay(b,ends[0],ends[1],left,right,f)
+    }
+  }
   for(const {left,right} of aprons){
     const mid=(left+right)/2,s=mid>=gap/2-.01?1:-1
     // A lone island lies across the centre line.
@@ -245,7 +257,7 @@ export function canopies(b:Batch,st:Platform,aprons:Apron[],a:number,z:number,f:
     }
     for(let i=0;i<bays;i++){
       const d=a+(i+.5)*pitch
-      if(cut&&Math.abs(d-access)<6.1)continue
+      if(cut&&Math.abs(d-access)<clear+.1)continue
       const drop=.16,r=row.rib==='tube'?.075:.07
       for(let j=1;j<line.length;j++){
         const [u,y]=line[j-1],[v,h]=line[j]
@@ -327,7 +339,7 @@ export function canopies(b:Batch,st:Platform,aprons:Apron[],a:number,z:number,f:
       if(row.arches){
         // White hoops spring from the columns over the loop track to a
         // line of slender posts beside the retaining wall.
-        const end=gap/2+2.5,from=post+.2,n=7
+        const end=outer+2.5,from=post+.2,n=7
         for(let j=0;j<n;j++){
           const p=(k:number)=>at(d,from+(end-from)*k/n,4.55+1.85*Math.sin(Math.PI*(.1+.8*k/n)))
           b.rod('paint',p(j),p(j+1),.075,paint)
@@ -338,9 +350,9 @@ export function canopies(b:Batch,st:Platform,aprons:Apron[],a:number,z:number,f:
       if(row.booth!==undefined&&(i===5||i===bays-6)&&Math.abs(d+pitch/2-access)>11)
         waitingRoom(b,d+pitch/2,centre(d+pitch/2)+s*post,f,row.booth)
     }
-    if(row.screen!==undefined)louvers(b,a,z,s,gap/2+3.15,row.screen,centre)
-    if(row.windbreak!==undefined)windbreak(b,a,z,s,gap/2+3.05,row.windbreak,centre)
-    if(row.windows)outsideWall(b,a,z,s,gap/2+2.45,f,level(line,gap/2+2.3),centre)
+    if(row.screen!==undefined)louvers(b,a,z,s,outer+3.15,row.screen,centre)
+    if(row.windbreak!==undefined)windbreak(b,a,z,s,outer+3.05,row.windbreak,centre)
+    if(row.windows)outsideWall(b,a,z,s,outer+2.45,f,level(line,outer+2.3),centre)
   }
 }
 
@@ -412,9 +424,9 @@ export function canopyWires(b:Batch,st:Platform){
   const c=b.course,row=stationRoof(c.line.code,st.stop.code)!,top=6.32
   if(!c.line.train.wire)return
   supports(platformEnd(c,st,-1),platformEnd(c,st,1),d=>{
-    const gap=gapAt(c,d),siding=sidingAt(c,d),loops=st.siding==='outer'
-    const x=gap/2,pair=loops?[siding,gap-siding]:st.siding==='through'?[0,siding,gap-siding,gap]:[0,gap],half=x-pair[0]
-    const near=half+st.edge,far=loops?x-st.edge:near+5.3
+    const gap=gapAt(c,d),siding=sidingAt(c,d),loops=st.siding==='outer'||st.siding==='inner',edge=Math.min(0,siding)
+    const x=gap/2,pair=st.siding==='outer'?[siding,gap-siding]:st.siding==='through'?[0,siding,gap-siding,gap]:[0,gap],half=x-pair[0]
+    const near=half+st.edge,far=loops?x-edge-st.edge:near+5.3
     const line=row.shape({near,far,post:(near+far)/2})
     const hang=half+1.25
     b.box('steel',d,x,top,2*hang,.123,.32,0x797f81)
@@ -424,7 +436,7 @@ export function canopyWires(b:Batch,st:Platform){
       b.box('steel',d,q,top+.093,.52,.086,.37,0x8b9294)
       suspension(b,d,q,s,top)
     }
-    if(loops)for(const [q,s] of [[0,-1],[gap,1]]){
+    if(loops)for(const [q,s] of [[edge,-1],[gap-edge,1]]){
       if(!row.windows)b.pole('steel',d,q+s*2.72,3.2,.14,7.4,0xa2aaa8)
       b.box('steel',d,q+s*1.15,top,3.1,.14,.2,0x8d9694)
       suspension(b,d,q,s,top)

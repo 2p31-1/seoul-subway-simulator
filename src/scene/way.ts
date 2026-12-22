@@ -1,5 +1,6 @@
 import {cutting,openBankAt} from './open-bank.ts'
 import {walledCut} from './stations/sindun.ts'
+import {neighbourRoads} from './stations/neighbour.ts'
 import {gayangSiding,gayangGap} from './gayang.ts'
 import {islandPitch,seongsuCell,west,yardCell} from '../seoul/seongsu.ts'
 import {junctionTracks} from './seongsu.ts'
@@ -95,7 +96,7 @@ const islandWidth=(c:Course,d:number)=>{
   const length=platformReach(c,s,d-s.d)
   // The roads at Gaehwa close up before the scissors 174 m from the stop.
   const taper=c.line.code==='K9'&&s.stop.code==='901'?64:85
-  return (clamp(s.width||8,7.4,11.4)-.92)*(1-smoothstep(length,length+taper,Math.abs(d-s.d)))
+  return (clamp(s.width||8,s.stop.code==='K138'?6.2:7.4,11.4)-.92)*(1-smoothstep(length,length+taper,Math.abs(d-s.d)))
 }
 export function sidingAt(c:Course,d:number){
   const crossover=gaebongAt(c,d)
@@ -151,6 +152,11 @@ export function gapAt(c:Course,d:number){
   if(s.siding==='middle')return base*(1-splitAt(c,d))+2*sidingAt(c,d)
   if(s.siding==='beside')return base+sidingAt(c,d)
   if(c.line.code==='K1'&&s.stop.code==='161')return incheonGap(c,s,d,base)
+  // The Seohae Line and its two islands lie between the mains at Neunggok.
+  if(s.stop.code==='K321'&&s.siding==='inner'&&/^Kc/.test(c.line.code)){
+    const length=platformReach(c,s,run)
+    return base+30.75*(1-smoothstep(length,length+280,Math.abs(run)))
+  }
   const gap=s.side<0?base:base+islandWidth(c,d)
   return c.line.code.startsWith('K9')?boreSpacing(c,d,gap):c.line.code==='Kl'?uiSpacing(c,d,gap):gap
 }
@@ -554,7 +560,9 @@ export function viaduct(b:Batch,a:number,z:number){
       // beams: a stout parapet with a wide coping, and three rails on
       // cranked posts bolted to its outer face.
       const wall=(u:number,y:number):[number,number]=>[edge+side*u,y]
-      b.sweep('cement',a,z,[wall(.06,-.42),wall(.06,.5),wall(0,.5),wall(0,.62),wall(.38,.62),wall(.38,.5),wall(.33,.5),wall(.33,-1.02),wall(.1,-1.02)],0xb9b2a2,1.8,2,x)
+      b.sweep('cement',a,z,[wall(.06,-.42),wall(.06,.5),wall(0,.5),wall(0,.62),wall(.38,.62),wall(.38,.5),wall(.33,.5),wall(.33,-1.02),wall(.1,-1.02)],0xb3b4b2,1.8,2,x)
+      // White cable trough along the foot of the parapet.
+      b.sweep('cement',a,z,[wall(-.27,-.41),wall(-.27,-.2),wall(.05,-.2)],0xdcdcd8,1.8,2,x)
       for(const y of [.95,1.15,1.36]){
         const rail=y>1.3?.03:.022
         b.sweep('steel',a,z,[wall(.5-rail,y-rail),wall(.5-rail,y+rail),wall(.5+rail,y+rail),wall(.5+rail,y-rail)],0xb4babb,.85,1.6,x)
@@ -978,6 +986,7 @@ function trackSpan(b:Batch,a:number,z:number){
       if(st.siding==='middle'?Math.abs(mid-st.d)>forkOf(c,st)+11:st.siding!=='beside'&&st.siding!=='behind')rails(b,start,end,true,2)
     }
     if(!sharedRoute(c,mid)&&(!underground||!tube||inPlatform||boreAt(c,mid))&&!(inPlatform&&st.layout==='stacked'))rails(b,start,end,true)
+    for(const road of neighbourRoads(c,start,end))rails(b,road.a,road.z,true,0,road.axis)
     if(inPlatform&&!underground&&c.line.code.startsWith('K2')&&!metroDeck(c,mid)&&
       railDecks(c).some(span=>mid>=span.a&&mid<span.z)){
       railViaduct(b,start,end,d=>leftEdge(c,d),d=>rightEdge(c,d),false,st)
