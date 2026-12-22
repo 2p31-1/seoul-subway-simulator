@@ -1,0 +1,250 @@
+import type {Line,Stop} from '../../lines.ts'
+import {random} from '../geometry.ts'
+import {stationFont} from '../koreanSigns.ts'
+import {readings} from '../signReadings.ts'
+import type {Panel} from '../station-plaques.ts'
+
+// Name panels of the Shinbundang line and GTX-A, drawn from the photographs
+// listed in docs/seoul-shinbundang-platforms.md and docs/seoul-gtx-platforms.md.
+// The backgrounds are new patterns in the observed colours.
+type Ctx=CanvasRenderingContext2D
+const ink='#1c2025',white='#fafaf7',dim='#8d8f94'
+type Align='left'|'center'|'right'
+function text(p:Ctx,t:string,x:number,y:number,size:number,w:number,color=ink,weight=600,align:Align='center'){
+  p.fillStyle=color;p.font=weight+' '+size+'px '+stationFont(false,t)
+  p.textAlign=align;p.textBaseline='middle';p.fillText(t,x,y,w)
+}
+function arrow(p:Ctx,x:number,y:number,side:number,size:number,color:string){
+  p.save();p.translate(x,y);p.scale(side*size/50,size/50);p.fillStyle=color
+  p.fill(new Path2D('M-25 -2H17L0 -19L3 -22L25 0L3 22L0 19L17 2H-25Z'));p.restore()
+}
+function pill(p:Ctx,x:number,y:number,w:number,h:number,r:number,color:string){
+  p.fillStyle=color;p.beginPath();p.roundRect(x,y,w,h,r);p.fill()
+}
+const hanja=(name:string)=>(readings[name]??'').split('   ')[0]
+const spaced=(name:string)=>name.length===2?name.split('').join('   '):name
+// Institutions named below the station on the panels.
+const aside:Record<string,[string,string]>={
+  D08:['서초구청','Seocho-gu Office'],D09:['매헌','Maeheon'],D11:['판교테크노밸리','Pangyo Techno Valley'],
+  D13:['분당서울대병원','Seoul National University Bundang Hospital'],D18:['아주대','Ajou Univ.'],D19:['경기대','Kyonggi Univ.']
+}
+const latin=(s:Stop)=>s.en+(aside[s.code]?` (${aside[s.code][1]})`:'')
+
+type Art=[ground:string,tone:string,light:string,board:string,draw:(p:Ctx,w:number,h:number,tone:string,light:string)=>void]
+const ring=(p:Ctx,x:number,y:number,r:number,width:number)=>{
+  p.lineWidth=width;p.beginPath();p.arc(x,y,r,0,Math.PI*2);p.stroke()
+}
+const hexagon=(p:Ctx,x:number,y:number,r:number)=>{
+  p.beginPath()
+  for(let i=0;i<6;i++)p.lineTo(x+r*Math.cos(i*Math.PI/3),y+r*Math.sin(i*Math.PI/3))
+  p.closePath()
+}
+const honeycomb=(w:number,h:number,r:number,paint:(x:number,y:number,k:number)=>void)=>{
+  let k=0
+  for(let i=0;i*r*1.5<w+r;i++)for(let j=0;j*r*1.732<h+r*2;j++)paint(i*r*1.5,(j+i%2/2)*r*1.732,k++)
+}
+const trunks=(p:Ctx,w:number,h:number,tone:string,light:string,n:number,seed:number,bend:number)=>{
+  const rng=random(seed)
+  for(let i=0;i<n;i++){
+    const x=w*(i+.5)/n+rng()*30-15
+    p.strokeStyle=i%3===1?light:tone;p.lineWidth=7+rng()*11
+    p.beginPath();p.moveTo(x,h)
+    p.bezierCurveTo(x+bend*(rng()-.5),h*.66,x+bend*(rng()-.5),h*.33,x+bend*(rng()-.5)*.6,0);p.stroke()
+    if(i%2)continue
+    p.lineWidth*=.55;p.beginPath();p.moveTo(x,h*(.3+rng()*.3));p.quadraticCurveTo(x+bend*.2,h*.2,x+bend*(.2+rng()*.2),0);p.stroke()
+  }
+}
+const arts:Record<string,Art>={
+  // Leaning purple tiles that widen towards the middle.
+  D04:['#a68591','#43378a','#5d4c9b','#2d2768',(p,w,h,tone,light)=>{
+    for(let j=0;j*47<h;j++)for(let i=-1;i<9;i++){
+      const lean=(j-9)*2.1,x=i*w/7.5+lean,q=w/7.5*(.62+.12*Math.sin(j*.5+i))
+      p.fillStyle=(i+j)%3?tone:light
+      p.beginPath();p.moveTo(x,j*47+5);p.lineTo(x+q,j*47+1);p.lineTo(x+q-5,j*47+36);p.lineTo(x-7,j*47+39);p.fill()
+    }
+  }],
+  D06:['#4c8791','#1d4c7f','#3b7489','#143c8a',(p,w,h,tone,light)=>{
+    const rng=random(906)
+    honeycomb(w,h,62,(x,y)=>{
+      const k=rng()
+      if(k<.62){p.fillStyle=k<.36?tone:light;hexagon(p,x,y,60);p.fill()}
+      p.strokeStyle='#7fb0b8';p.lineWidth=1.6;hexagon(p,x,y,62);p.stroke()
+    })
+  }],
+  D08:['#c79d61','#d9ba8b','#b5813f','#a9692b',(p,w,h,tone,light)=>{
+    for(const [x,y,r,t] of [[.2,.16,95,9],[.18,.82,120,13],[.74,.9,82,8],[.86,.3,54,5],[.55,.62,150,4]]){
+      p.strokeStyle=t===5?light:tone;ring(p,x*w,y*h,r,t)
+    }
+  }],
+  D09:['#a840a6','#5b2360','#bd62ba','#55155a',(p,w,h,tone)=>{
+    p.fillStyle=tone
+    for(const [x,y,s,t] of [[.62,.04,13,-.18],[.5,.72,12,-.22],[.04,.62,8,.1]]){
+      p.save();p.translate(x*w,y*h);p.rotate(t)
+      for(let i=0;i<20;i++)for(let j=0;j<15;j++)p.fillRect(i*s*1.5,j*s*1.5,s,s)
+      p.restore()
+    }
+  }],
+  D10:['#2f8f2f','#27742c','#63b264','#1c581f',(p,w,h,tone,light)=>trunks(p,w,h,tone,light,10,1010,60)],
+  D11:['#1c6ccb','#6fabe8','#3b86d8','#17256f',(p,w,h,tone,light)=>{
+    for(const [x,y,n] of [[.12,.9,5],[.86,.78,5],[.6,.12,3],[.88,.36,4],[.2,.38,3],[.42,.95,3]])
+      for(let i=1;i<=n;i++){p.strokeStyle=i%2?tone:light;ring(p,x*w,y*h,i*24,i%2?4:9)}
+  }],
+  D12:['#a26bb8','#7a489b','#b98acb','#3b1a47',(p,w,h,tone,light)=>trunks(p,w,h,tone,light,8,1212,240)],
+  D13:['#cf8a2e','#b8701f','#dda04e','#9e4023',(p,w,h,tone)=>{
+    p.strokeStyle=tone
+    honeycomb(w,h,58,(x,y)=>{p.lineWidth=4;hexagon(p,x,y,52);p.stroke()})
+  }],
+  D14:['#3a7a2c','#a5b168','#2b6121','#2a5b2b',(p,w,h,tone)=>{
+    p.strokeStyle=tone;p.lineWidth=7
+    for(let i=0;i<8;i++)for(const s of [-1,1]){
+      p.beginPath()
+      for(let y=0;y<=h;y+=12)p.lineTo((i+.5)*w/7+s*w/28*Math.sin(y/h*Math.PI*9),y)
+      p.stroke()
+    }
+  }],
+  D15:['#1f97b8','#48b2cc','#1583a4','#0d5c9f',(p,w,h,tone,light)=>{
+    for(let i=0;i<9;i++){
+      p.strokeStyle=i%2?tone:light;p.lineWidth=3+i%3*5
+      p.beginPath();p.moveTo(0,h*(.04+i*.13));p.lineTo(w,h*(i*.13-.09+(i%2)*.05));p.stroke()
+    }
+  }],
+  D16:['#a45f2c','#efe2d0','#c08a5c','#8d6138',(p,w,h,tone)=>{
+    const s=w/4
+    for(let j=0;j*s<h;j++)for(let i=0;i<4;i++){
+      const x=(i+.5)*s,y=(j+.5)*s
+      p.fillStyle=(i+j)%2?tone:'#a45f2c'
+      for(let k=0;k<4;k++){
+        const t=k*Math.PI/2
+        p.beginPath();p.moveTo(x+5*Math.cos(t+.785),y+5*Math.sin(t+.785))
+        p.lineTo(x+s*.66*Math.cos(t+.42),y+s*.66*Math.sin(t+.42));p.lineTo(x+s*.66*Math.cos(t+1.15),y+s*.66*Math.sin(t+1.15));p.fill()
+      }
+      p.strokeStyle='#8a4c20';p.lineWidth=2;p.strokeRect(i*s,j*s,s,s)
+    }
+  }],
+  D17:['#4aa58e','#27796a','#a9cfbb','#155d4d',(p,w,h,tone,light)=>{
+    const s=w/4
+    for(let j=0;j*s<h+s;j++)for(let i=0;i<5;i++)for(const r of [.46,.32,.17]){
+      p.strokeStyle=(i*2+j)%5===0?light:tone;ring(p,(i+j%2/2)*s,j*s*.94,s*r,7)
+    }
+  }],
+  D18:['#36405f','#4d5a82','#7c7f9c','#2a3b60',(p,w,h,tone,light)=>{
+    const rng=random(918)
+    for(let j=0;j*64<h;j++)for(let i=0;i<14;i++){
+      p.fillStyle=rng()<.28?light:tone;p.globalAlpha=.35+rng()*.6
+      p.fillRect(i*w/14+3,j*64+3,w/14-6,58)
+    }
+    p.globalAlpha=1
+  }]
+}
+const plain=0xe9e9e6
+
+/** 2011: a glass panel two sheets wide with the name on a dark strip and the
+ * neighbours printed on the enamel beside it. */
+function wide(stop:Stop,[ground,tone,light,board,draw]:Art):Panel{
+  return {width:4.1,height:3.04,px:1500,py:1112,paint(p,side,prev,next){
+    p.fillStyle='#e9e9e6';p.fillRect(0,0,1500,1112)
+    p.fillStyle='#8d8e90';for(let i=1;i<5;i++)p.fillRect(0,1112-i*227,1500,3)
+    p.save();p.translate(375,0);p.beginPath();p.rect(0,0,750,1112);p.clip()
+    p.fillStyle=ground;p.fillRect(0,0,750,1112);draw(p,750,1112,tone,light);p.restore()
+    p.fillStyle=board;p.fillRect(375,468,750,172)
+    p.fillStyle='#c42332';p.fillRect(375,640,750,19)
+    p.fillStyle='#c9cbcc'
+    for(const x of [396,750,1104])for(const y of [21,446,680,1090]){p.beginPath();p.arc(x,y,5,0,Math.PI*2);p.fill()}
+    const note=aside[stop.code]
+    text(p,stop.code,424,520,30,60,white,500)
+    text(p,spaced(stop.name)+(note?` (${note[0]})`:''),470,538,note?54:66,630,white,600,'left')
+    text(p,latin(stop),470,598,26,400,white,500,'left')
+    text(p,hanja(stop.name),1100,598,24,200,white,500,'right')
+    for(const [station,o] of [[prev,-side],[next,side]] as const){
+      if(!station)continue
+      const x=750+o*556,c=station===next?ink:'#83868a',about=aside[station.code]
+      text(p,station.code,x-112,524,18,40,c,500)
+      text(p,station.name+(about?` (${about[0]})`:''),x-84,530,34,190,c,600,'left')
+      text(p,latin(station),x-84,565,17,200,c,500,'left')
+      text(p,hanja(station.name),x-84,589,15,150,c,500,'left')
+      if(station===next)arrow(p,x+o*142,530,o,44,c)
+    }
+  }}
+}
+
+/** 2016 and 2022: one sheet of glass with a square board holding both neighbours. */
+function narrow(stop:Stop,[ground,tone,light,board,draw]:Art):Panel{
+  return {width:1.22,height:3.04,px:448,py:1116,paint(p,side,prev,next){
+    p.save();p.beginPath();p.rect(0,0,448,1116);p.clip()
+    p.fillStyle=ground;p.fillRect(0,0,448,1116);draw(p,448,1116,tone,light);p.restore()
+    p.fillStyle=board;p.fillRect(0,318,448,372)
+    p.fillStyle='#a52430';p.fillRect(0,690,448,14)
+    p.fillStyle='#c9cbcc'
+    for(const x of [22,426])for(const y of [22,296,340,668,726,1094]){p.beginPath();p.arc(x,y,5,0,Math.PI*2);p.fill()}
+    const note=aside[stop.code]
+    text(p,stop.code,34,356,29,70,'#c3c8d2',500,'left')
+    text(p,spaced(stop.name),224,note?410:428,note?62:70,390,white,700)
+    if(note)text(p,`(${note[0]})`,224,461,30,330,white)
+    text(p,latin(stop)+(note?'':'   '+hanja(stop.name)),224,500,26,400,white,500)
+    if(note)text(p,hanja(stop.name),224,527,20,240,white,500)
+    p.fillStyle='#ffffff80';p.fillRect(223,556,2,104)
+    for(const [station,o] of [[prev,-side],[next,side]] as const){
+      if(!station)continue
+      const x=224+o*110,c=station===next?white:'#ffffff70'
+      text(p,station.name,x,582,38,190,c)
+      text(p,station.en,x,618,19,190,c,500)
+      text(p,hanja(station.name),x,645,17,170,c,500)
+    }
+  }}
+}
+
+/** Northern GTX-A: a speech balloon over a dark board with both neighbours. */
+function balloon(stop:Stop):Panel{
+  return {width:3.3,height:1.21,px:1310,py:480,paint(p,side,prev,next){
+    pill(p,0,26,1310,325,15,'#3a3c41')
+    for(const [station,o] of [[prev,-side],[next,side]] as const){
+      if(!station)continue
+      const x=662+o*471,c=station===next?white:dim
+      pill(p,x-41,104,82,32,5,c)
+      text(p,station.code,x,121,23,71,'#3a3c41')
+      text(p,station.name,x,183,52,170,c)
+      text(p,station.en,x,228,21,179,c,500)
+      text(p,readings[station.name]??'',x,254,17,181,c,500)
+      if(station===next)arrow(p,x+o*121,181,o,64,white)
+    }
+    p.fillStyle=white;p.strokeStyle='#8a4a80';p.lineWidth=13;p.lineJoin='round'
+    const bubble=new Path2D('M388 10H939Q958 10 958 30V456L864 363H388Q368 363 368 343V30Q368 10 388 10Z')
+    p.fill(bubble);p.stroke(bubble)
+    pill(p,600,45,126,50,9,ink)
+    text(p,stop.code,663,71,37,104,white)
+    text(p,stop.name.length===2?stop.name.split('').join(' '):stop.name,663,167,91,430)
+    text(p,stop.en,663,248,35,360,ink,500)
+    text(p,readings[stop.name]??'',663,296,27,400,ink,500)
+  }}
+}
+
+/** Southern GTX-A: a white capsule in a purple ring between dark wings. */
+function capsule(stop:Stop):Panel{
+  return {width:3.6,height:.56,px:1600,py:248,paint(p,side,prev,next){
+    pill(p,0,41,1600,166,83,'#40434a')
+    pill(p,392,0,816,248,124,'#8d4a83')
+    pill(p,414,22,772,204,102,'#efeeec')
+    p.fillStyle='#8f3f6f';p.beginPath();p.arc(507,124,62,0,Math.PI*2);p.fill()
+    text(p,stop.code,507,126,42,104,white)
+    text(p,stop.name.split('').join(' '),820,105,82,440)
+    text(p,stop.en,820,176,36,420,ink,500)
+    for(const [station,o] of [[prev,-side],[next,side]] as const){
+      if(!station)continue
+      const x=800+o*598,c=station===next?white:dim
+      p.fillStyle=c;p.beginPath();p.arc(x-88,108,27,0,Math.PI*2);p.fill()
+      text(p,station.code,x-88,109,17,46,'#40434a')
+      text(p,station.name,x+10,108,48,130,c)
+      text(p,station.en,x+10,152,22,150,c,500)
+      if(station===next)arrow(p,x+o*132,120,o,54,white)
+    }
+  }}
+}
+
+/** Undefined at Nonhyeon, whose wall panel no photograph shows, and at
+ * Gangnam, Seoul Station and Gwanggyo, which have their own boards. */
+export function expressPlaque(line:Line,stop:Stop):Panel|undefined{
+  const art=line.code==='Kg'?arts[stop.code]:undefined
+  if(art)return {...(Number(stop.code.slice(1))>=8&&Number(stop.code.slice(1))<=12?wide:narrow)(stop,art),panels:[.62,4,plain]}
+  if(!line.code.startsWith('Ko')||stop.code==='X106')return
+  return stop.code<'X106'?balloon(stop):capsule(stop)
+}

@@ -32,7 +32,9 @@ function* corners(b,course,st){
 }
 for(const [code,last,codes] of [
   ['Km',9,['G101','G102','G103','G104','G105','G106','G107','G108','G109']],
-  ['Ke',13,['A01','A02','A03','A04','A042','A09','A10','A11']]
+  ['Ke',13,['A01','A02','A03','A04','A042','A09','A10','A11']],
+  ['Kg',15,['D04','D05','D06','D07','D08','D09','D10','D11','D12','D13','D14','D15','D16','D17','D18']],
+  ['Ko',4,['X101','X102','X103','X105','X106']],['KoS',3,['X108','X109','X110','X111']]
 ])for(const dir of [-1,1])test(code+' underground fit-out keeps the tracks and the aisles clear, direction '+dir,()=>{
   const {plan,tracks}=departure(db,code,dir>0?0:last,dir)
   const course=new Course(plan.line,dir,tracks),train=plan.line.train,f=train.floor-.026
@@ -66,6 +68,15 @@ for(const [code,last,codes] of [
       }
     }
     assert.deepEqual(blocked.slice(0,3),[],id)
-    assert.ok(count>1000&&count<150000,id+' '+count)
+    assert.ok(count>1000&&count<165000,id+' '+count)
+  }
+})
+
+test('Nonhyeon on the Shinbundang line is one island between its two tracks',()=>{
+  for(const dir of [-1,1]){
+    const {plan,tracks}=departure(db,'Kg',dir>0?0:15,dir),course=new Course(plan.line,dir,tracks)
+    const st=course.stations.find(s=>s.stop.code==='D05')
+    assert.equal(st.layout,'island');assert.equal(st.side,1);assert.ok(gapAt(course,st.d)>11)
+    assert.equal(course.stations.filter(s=>s.layout==='side').length,14)
   }
 })

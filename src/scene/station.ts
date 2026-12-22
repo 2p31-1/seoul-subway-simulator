@@ -523,7 +523,7 @@ export class Station {
         else if(open)doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,false,false)
         else if(this.finish?.doors&&!this.fit&&!this.outdoor&&!this.details[edgeX>gap/2?1:0].forest)
           doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,this.finish.doors==='pads')
-        if(this.details[edgeX>gap/2?1:0].forest){
+        if(!this.fit&&this.details[edgeX>gap/2?1:0].forest){
           for(const d of positions){
             b.sweep('bumps',d-width/2,d+width/2,[[edgeX+s*.46,f+.014],[edgeX+s*.764,f+.014]],0xffffff,.304,2)
             for(const u of [d-width*.38,d+width*.38]){

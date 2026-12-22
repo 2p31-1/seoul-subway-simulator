@@ -1,0 +1,36 @@
+import type {Fit} from './fitout.ts'
+
+// Shinbundang platforms below ground. docs/seoul-shinbundang-platforms.md
+// lists the photographs. White enamel panels, thick round columns and polished
+// pale granite are common to the line. The 2011 stations between Gangnam and
+// Jeongja have dark bars in the floor. Sizes are estimated from the doors.
+const base:Fit={
+  floor:0xcfccc6,pads:true,wall:0xe9e9e6,panel:[1.2,.62],joint:0x85868a,skirt:.16,roof:3.24,ceiling:0xe2e3e2,
+  lining:[0xecedec,true],lights:[[1.35,'spot',1.6],[2.45,'cross',2.4],[-1.3,'cross',4.8]],wells:16,
+  bench:[0xc6a983,0xa9aaa8]
+}
+const early:Fit={...base,inlay:['long',0x5b5c5e]}
+const thick={r:.64,pitch:9.6,color:0xe6e6e3,u:3.3,base:0x9a9b9b,style:'rings' as const,bare:true}
+const yellow=0xd9a51c
+export const shinbundang:Record<string,Fit>={
+  // Sinsa and Sinnonhyeon opened in 2022, with columns only near the stairs.
+  D04:{...base,columns:{...thick,pitch:19.2}},
+  // One wide island at Nonhyeon, white columns in two rows of light.
+  D05:{...base,lights:[[1.35,'spot',1.6],[2.5,'cross',2.4]],columns:{...thick,exit:yellow}},
+  D06:base,
+  D07:{...early,columns:thick},
+  D08:{...early,columns:thick},
+  // Wall reliefs of plum trees between the magenta name panels.
+  D09:{...early,columns:{...thick,exit:yellow},forest:true},
+  D10:{...early,columns:{...thick,exit:yellow}},
+  D11:{...early,columns:thick},
+  // A narrow gallery without columns in front of a long bare wall.
+  D12:early,
+  D13:{...base,inlay:['long',0x6b6c6d],lights:[[1.35,'spot',1.6],[2.7,'cross',1.9]]},
+  // The southern extension of 2016 marks its stairs with yellow columns.
+  D14:{...base,columns:{...thick,exit:yellow}},
+  D15:{...base,columns:{...thick,exit:yellow}},
+  D16:{...base,columns:{...thick,exit:yellow}},
+  D17:{...base,columns:{...thick,exit:yellow}},
+  D18:{...base,columns:{...thick,exit:yellow}}
+}
