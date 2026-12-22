@@ -112,6 +112,30 @@ export function yeongdeungpoYard(b:Batch,st:Platform,a:number,z:number){
   })
 }
 
+// Tubular space frame under brown corrugated sheets, with a roof light along
+// the ridge (#480, #24534, #25956, #29864). Sizes are read from the photographs.
+const eaves=73,chord=4.86,mint=0x5fae9c
+function trussRoof(b:Batch,at:(t:number)=>number,u:number,v:number,mid:(d:number)=>number,half:(d:number)=>number,deck:number){
+  const a=Math.min(at(u),at(v)),z=Math.max(at(u),at(v)),top=(q:number)=>6-.55*Math.abs(q)
+  for(const o of [-1,1]){
+    b.sweep('roof-deck',a,z,[[o*.14,top(.14)],[o,top(1)]],deck,.8,3,mid,undefined,false,half)
+    b.sweep('base',a,z,[[o*.14,top(.14)+.08],[o,top(1)+.08],[o,top(1)-.13]],0x7f8587,1,3,mid,undefined,false,half)
+  }
+  b.sweep('glass',a,z,[[-.15,top(.14)+.12],[0,top(0)+.2],[.15,top(.14)+.12]],0xf1ead6,1,3,mid,undefined,false,half)
+  const bays=4,n=Math.round((v-u)/2.7),pitch=(v-u)/n
+  const node=(i:number,j:number)=>{const d=at(u+i*pitch);return b.coord(d,mid(d)+half(d)*.88*(2*j/bays-1),chord)}
+  const apex=(i:number,j:number)=>{const d=at(u+(i+.5)*pitch),q=.88*(2*(j+.5)/bays-1);return b.coord(d,mid(d)+half(d)*q,top(q)-.07)}
+  for(let i=0;i<=n;i++)for(let j=0;j<=bays;j++){
+    if(j<bays)b.rod('paint',node(i,j),node(i,j+1),.032,mint,.064)
+    if(i===n)continue
+    b.rod('paint',node(i,j),node(i+1,j),.036,mint,.072)
+    if(j===bays)continue
+    if(i<n-1)b.rod('paint',apex(i,j),apex(i+1,j),.03,mint,.06)
+    for(const [k,l] of [[i,j],[i+1,j],[i,j+1],[i+1,j+1]])b.rod('paint',node(k,l),apex(i,j),.026,mint,.052)
+  }
+  for(const o of [-1,1])b.sweep('strip',a,z,[[-.06,chord-.16],[.06,chord-.16]],0xe0e7df,1,3,d=>mid(d)+o*(half(d)-.9))
+}
+
 type Labels=ReturnType<typeof signs>
 type Bench=(d:number,x:number,s:number)=>void
 
@@ -170,7 +194,7 @@ export function yeongdeungpoStation(b:Batch,st:Platform,_aprons:Apron[],labels:L
     }
     const span=half(st.d)*2,x=mid(st.d)
     b.sweep('cement',lo,hi,[[-1,-.48],[-1,h-.13],[1,h-.13],[1,-.48]],0x918d84,.48,3,mid,undefined,false,half)
-    b.sweep('granite',lo,hi,[[-1,h-.14],[-1,h],[1,h],[1,h-.14]],high?survey.floor??0xbbb9ae:0x918e82,.56,3,mid,undefined,false,half)
+    b.sweep('paving-open',lo,hi,[[-4.2,h-.14],[-4.2,h],[4.2,h],[4.2,h-.14]],high?survey.floor??0xbbb9ae:0x918e82,2.1,3,mid,undefined,false,d=>half(d)/4.2)
     for(const end of [a,z])b.box('cement',end,mid(end),(h-.47)/2,half(end)*2,h+.47,.14,0x88847e)
     for(const end of [a,z]){
       const w=half(end)*2-.6
@@ -200,41 +224,52 @@ export function yeongdeungpoStation(b:Batch,st:Platform,_aprons:Apron[],labels:L
     }
     // The intercity canopies continue into daylight west of the hall.
     const start=high?-135:-70,end=high?134:354
-    const roof=high?4.69:5.05
-    const soffit=high?detail.ceiling??0x6e706a:0xc2c7b7
-    const l=Math.min(at(start),at(end)),r=Math.max(at(start),at(end))
+    const roof=high?4.95:5.05,lining=5.7
+    const soffit=0xc2c7b7
+    // The station building covers the platforms up to here. Beyond it they
+    // have roofs of their own on tubular trusses.
+    const l=Math.min(at(start),at(eaves)),r=Math.max(at(start),at(eaves))
+    trussRoof(b,at,eaves,end,mid,half,detail.ceiling??0xa38d78)
     const opening=[at(-30),at(-2)]
-    for(const [a,z] of [[l,Math.min(...opening)],[Math.max(...opening),r]]){
-      b.sweep('paint',a,z,[[-1,roof],[-1,roof+.25],[1,roof+.25],[1,roof]],high?0x6e706a:soffit,.62,3,mid,undefined,false,half)
+    // A corrugated lining hangs over the middle, with the dark slab on both
+    // sides of it (#28378, #19201).
+    if(high)for(const [a,z] of [[l,Math.min(...opening)],[Math.max(...opening),r]]){
+      b.sweep('roof-deck',a,z,[[.62,lining],[-.62,lining]],0x8e8a86,.8,3,mid,undefined,false,half)
+      for(const s of [-1,1])b.sweep('paint',a,z,[[s*.62-.01,lining+.3],[s*.62-.01,lining-.04],[s*.62+.01,lining-.04],[s*.62+.01,lining+.3]],0x5c5a57,1,3,mid,undefined,false,half)
+    }else for(const [a,z] of [[l,Math.min(...opening)],[Math.max(...opening),r]]){
+      b.sweep('paint',a,z,[[-1,roof],[-1,roof+.25],[1,roof+.25],[1,roof]],soffit,.62,3,mid,undefined,false,half)
       b.sweep('paint',a,z,[[1,roof],[-1,roof]],soffit,.62,3,mid,undefined,false,half)
     }
-    for(const side of [-1,1]){
+    if(!high)for(const side of [-1,1]){
       const band=span/2-1.38
       b.box('paint',at(-16),x+side*(1.38+band/2),roof+.125,band,.25,28,0x6e706a)
-      if(high)b.box('paint',at(-16),x+side*(1.38+band/2),roof-.005,band,.01,28,soffit)
     }
     for(const side of [-1,1]){
       const rim=(d:number)=>mid(d)+side*(half(d)-.84)
       b.sweep('strip',l,r,[[-.06,roof-.059],[.06,roof-.059]],0xe0e7df,1,3,rim)
-      b.sweep('base',l,r,[[-.1,roof-.17],[-.1,roof+.16],[.1,roof+.16],[.1,roof-.17]],high?survey.fascia??0x5f676a:0x5f676a,1,3,d=>mid(d)+side*(half(d)-.14))
+      if(!high)b.sweep('base',l,r,[[-.1,roof-.17],[-.1,roof+.16],[.1,roof+.16],[.1,roof-.17]],0x5f676a,1,3,d=>mid(d)+side*(half(d)-.14))
+      for(const [q,y] of [[l,roof],[r,roof]] as const)if(high&&q<r)for(let d=q+2;d<r;d+=8)b.box('steel',d,rim(d),(y+6.57)/2,.035,6.57-y,.035,0x5f6164)
     }
     for(let t=start+4;t<end;t+=9){
-      const d=at(t),q=mid(d),under=t<75
-      const top=under?6.92:roof
+      const d=at(t),q=mid(d),under=t<eaves
+      const top=under?6.92:chord
       const stairs=t>-31&&t<2
       if(stairs)continue
-      if(first===1&&local.round){
-        const plinth=local.baseHeight??.16
-        b.pole('paint',d,q,(top+h)/2,.36,top-h,local.postColor??0x799e94)
-        b.pole('base',d,q,h+plinth/2,.372,plinth,local.base??0x26252a)
-        b.pole('paint',d,q,h+1.42,.364,.205,local.band??0xb14f34)
+      if(under){
+        // Under the building: cream above a red band, green below.
+        b.box('cement',d,q,(top+h)/2,.73,top-h,.78,0xc9c4b9)
+        b.box('paint',d,q,h+.82,.75,1.64,.8,high?0x4c9a7c:0x388b79)
+        b.box('paint',d,q,h+.09,.77,.18,.82,0x26252a)
+        b.box('paint',d,q,h+1.78,.75,.28,.8,high?0xa8503c:0x9d4a4b)
       }else{
-        b.box('cement',d,q,(top+h)/2,.73,top-h,.78,0xd3d3c9)
-        b.box('paint',d,q,h+.82,.75,1.64,.8,high?0x799e94:0x388b79)
-        b.box('paint',d,q,h+1.78,.75,.28,.8,high?0x556b76:0x9d4a4b)
+        const plinth=local.baseHeight??.16
+        b.pole('paint',d,q,(top+h)/2,.25,top-h,first===1?local.postColor??mint:mint)
+        b.pole('base',d,q,h+plinth/2,.262,plinth,local.base??0x26252a)
+        b.pole('paint',d,q,h+1.72,.256,.34,local.band??0xb14f34)
+        for(const s of [-1,1])b.rod('paint',b.coord(d,q,top-.7),b.coord(d,q+s*1.5,chord),.05,mint,.1)
       }
       const girder=first===1?local.beam??survey.beam:survey.beam
-      b.box('steel',d,q,roof-.16,half(d)*1.93,.25,.21,high?girder??0x767974:0x767974)
+      if(under)b.box('steel',d,q,high?lining+.18:roof-.16,half(d)*1.93,.25,.21,high?girder??0x767974:0x767974)
       if(t<end-10&&Math.abs(t-start-4)%36===0){
         for(const s of [-1,1]){
           b.box('base',d,q+s*.42,h+2.07,.1,.78,3.44,0x172733)

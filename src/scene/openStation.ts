@@ -327,7 +327,9 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
     const split=twin||st.layout==='side'&&st.side===-1&&(!st.siding||st.siding==='through')
     const dir=split?(active?b.course.dir:-b.course.dir):0
     const details=platformDetails(b.course.line.code,st.stop.code,dir)
-    const survey={...common,...details}
+    // Noryangjin: green beams under grey sheets over platform 1 (#472, #3332),
+    // blue sheets on cream beams over the others (#32375, #33822).
+    const survey={...common,...details,...(!noryangjin?{}:left===aprons[0].left?{ceiling:0x8c8288,beam:0x2f9468}:{ceiling:0x2f5480,beam:common.beam})}
     const plinth=details.baseHeight??.254
     const lantern=b.course.line.code==='Kp'&&dir===1&&['102','104','105','106'].includes(st.stop.code)
     if(lantern&&details.bench!==undefined)bench(st.d-8.4*b.course.dir,center+side*(w/2-.63),side)
@@ -413,7 +415,9 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         }else{
           const skin=hub?0x626568:0x858c8c
           b.sweep('base',start,end,cover,skin)
-          if(!exposed)b.sweep('base',start,end,soffit,survey.ceiling??skin)
+          // Light from the tubes and the pale floor (#19178).
+          if(hub&&b.course.line.code.startsWith('K1'))b.sweep('base',start,end,soffit,survey.ceiling??skin,1,3.2,undefined,()=>2.3)
+          else if(!exposed)b.sweep('base',start,end,soffit,survey.ceiling??skin)
           else{
             // Folded deck on purlins. Its ribs run down the slope.
             // The pale platform and ballast light it from below.
@@ -558,7 +562,8 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
           b.pole('paint',d,x,6.54,.19,2.2,survey.beam??0x237046)
           for(const u of [3.63,5.46])b.pole('steel',d,x,u,.255,.083,0x686e70)
           for(const k of [-1,1])b.rod('paint',b.coord(d,x,5.36),b.coord(d,x+k*1.48,7.42),.084,survey.beam??0x326d48,.154)
-        }else if(hub)b.pole('base',d,x,(h+f)/2,r,h-f,survey.postColor??0xd6d6d0)
+        }else if(hub&&survey.round===false)b.box('base',d,x,(h+f)/2,.92,h-f,.92,survey.postColor??0xd6d6d0)
+        else if(hub)b.pole('base',d,x,(h+f)/2,r,h-f,survey.postColor??0xd6d6d0)
         else if(seobinggo){
           b.pole('base',d,x,(h+f)/2,.222,h-f,survey.postColor??0xcbd3d1)
           b.pole('paint',d,x,f+1.66,.233,.45,survey.band??0x285b86)
@@ -582,7 +587,8 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
           }
         }
         const square=survey.round===false&&!seongsu&&!hub&&!seobinggo
-        if(square)b.box('steel',d,x,f+plinth/2,2*r+.062,plinth,2*r+.062,survey.base??0x717a82)
+        if(hub&&survey.round===false)b.box('steel',d,x,f+plinth/2,.96,plinth,.96,survey.base??0x717a82)
+        else if(square)b.box('steel',d,x,f+plinth/2,2*r+.062,plinth,2*r+.062,survey.base??0x717a82)
         else b.pole('steel',d,x,f+plinth/2,r+.031,plinth,survey.base??0x717a82)
         if(survey.band!==undefined&&!seobinggo){
           if(square||survey.round===undefined&&!hub&&!seongsu)b.box('paint',d,x,f+1.6,2*r+.016,.36,2*r+.016,survey.band)
