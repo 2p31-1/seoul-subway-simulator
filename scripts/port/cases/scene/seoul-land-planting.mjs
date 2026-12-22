@@ -14,6 +14,8 @@ import {cover,points,roads} from './flora.mjs'
 await loadHanWater()
 const kit=await surfaces()
 kit.set('Seoul foliage',new MeshStandardMaterial())
+// 앱에서는 선로를 먼저 놓으므로 도우미 물체의 회전 순서가 이미 YXZ다.
+new Batch((await trip('K7')).course,kit).box('paint',10,0,0,1,1,1)
 const made=async route=>{
   const {course,input}=await trip(route),envelope=new Clearance(course)
   const land=new SeoulLand(new Scene(),course,kit,envelope)
@@ -56,7 +58,7 @@ const cells=(route,list,whole=true)=>async()=>{
   }
   return {input:{...input,cells:list,streets,whole},output}
 }
-// 전곡의 주택 터·농지·숲, 영종도 물가의 숲, 한양대 언덕, 뚝섬과 옥수의 산책로.
+// 전곡의 주택 터·농지·숲, 영종도 물가의 숲, 한양대 언덕, 뚝섬과 옥수의 산책로, 서울창포원.
 export default {
   village:skyline('K1',7900,-51800),
   hills:skyline('Kc',34000,-7400),
@@ -64,6 +66,7 @@ export default {
   yeongjong:cells('Ke',[[-142,7],[-141,8],[-139,8],[-142,11],[-170,28]]),
   campus:cells('K2',[[23,3],[23,4],[24,4]]),
   ttukseom:cells('K7',[[30,15],[31,16],[32,16]]),
+  garden:cells('K7',[[24,-56],[24,-55],[25,-56],[25,-55]]),
   oksu:cells('K3',[[9,17],[10,16],[12,12],[20,6]],false),
   jungang:cells('Kc',[[10,17],[140,40],[134,-30]],false)
 }
