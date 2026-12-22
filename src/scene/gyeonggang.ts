@@ -373,6 +373,10 @@ export function gyeonggangStation(b:Batch,st:Platform,aprons:Apron[],labels:Labe
     b.box('rubber',d,x-fence*1.25,2.36,.03,2.37,.024,0x26292b)
     b.box('rubber',d+1.08,x-fence*1.21,2.34,.11,.31,.149,0x333739)
     b.box('base',d,x-fence*1.21,3.864,.046,.115,3.22,0x639e90)
+    // Four dark slabs lie in front of the lift at Gyeonggi Gwangju
+    // (photograph 19697). Only one platform is photographed.
+    if(gwangju)for(let i=0;i<4;i++)
+      b.box('granite',d-Math.sign(d-st.d)*3.8,center+(i-1.5)*.95,f+.004,.3,.016,1.9,0x5e5f61)
     if(room!==undefined){
       gullWaiting(b,gullRoomAt(b.course,st),center+fence*1.55,f,-fence,room,2.3,5.6)
       continue
