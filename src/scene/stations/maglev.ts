@@ -32,7 +32,7 @@ export const roofHeight=(s:Shed,x:number)=>{
 }
 
 /** Pale polished stone, whiter inside the terminal. */
-export const maglevFloor=(st:Platform)=>st.stop.code==='101'?{color:0xe2ebf6,light:4.2}:{color:0xd6dfe8,light:2.3}
+export const maglevFloor=(st:Platform)=>st.stop.code==='101'?0xf2f4f4:0xb9bcbd
 
 /** An upright rod, with fewer sides than a full column. */
 function stub(b:Shed['b'],key:string,d:number,x:number,y:number,r:number,h:number,color:number){
