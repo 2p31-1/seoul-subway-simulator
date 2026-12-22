@@ -80,7 +80,7 @@ export function unjeong(s:Site,labels:Labels){
   s.box('base',7.5,b+1.6,3.4,6.8,3.4,.4,white)
   s.box('paint',7.5,b+3.34,3.4,6.6,.08,.7,blue)
   for(const u of [4.6,10.4])s.box('base',u,b+2.9,1.5,.4,.4,3.8,white)
-  if(labels.exterior)s.sign(labels.exterior,0,front+2.4,crown+.9,8.4,1.68)
+  if(labels.exterior)s.sign(labels.exterior,0,front+2.4,crown+1.35,13,2.6)
 }
 
 /** Yadang: a long white upper storey over open columns, stairs at one end. */
@@ -104,7 +104,7 @@ export function yadang(s:Site,labels:Labels){
   s.box('paint',-20.5,-3,7,3.6,3.6,14.6,0x3f8c8c)
   for(const u of [-22.3,-18.7])for(const v of [-4.8,-1.2])s.box('steel',u,v,7,.14,.14,14.6,mullion)
   for(const u of [-3,0,3])s.box('steel',u,front-.4,12.6,.08,.08,.9,0x7e8486)
-  if(labels.exterior)s.sign(labels.exterior,0,front-.2,13.2,9,1.8)
+  if(labels.exterior)s.sign(labels.exterior,0,front-.2,13.8,15,3)
 }
 
 /** Tanhyeon: grey angular volumes and slanting stairs above a stone wall. */
@@ -139,7 +139,7 @@ export function tanhyeon(s:Site,labels:Labels){
   for(let i=0;i<=4;i++)s.rod([14+4*i,-5,19.5],[14+4*i,1,19.5],.06,0x86cfcf)
   s.box('rubber',4,front+.3,1.6,7,.4,3.2,0x2f3a3d)
   s.box('paint',4,front+.9,3.6,8,.9,.6,blue)
-  if(labels.exterior)s.sign(labels.exterior,18.5,front+.3,14.9,6.4,1.28)
+  if(labels.exterior)s.sign(labels.exterior,18.5,front+.3,15,10,2)
 }
 
 /** Geumneung: leaning white struts either side of a raised glass hall. */
@@ -169,7 +169,7 @@ export function geumneung(s:Site,labels:Labels){
   s.box('rubber',0,front+.1,1.7,9,.12,3.4,0x2f3a3d)
   s.box('base',0,front+1.7,3.8,11,3.6,.35,frame)
   s.box('paint',0,front+3.54,3.8,9,.08,.6,blue)
-  if(labels.exterior)s.sign(labels.exterior,4,front+.7,12.7,8,1.6)
+  if(labels.exterior)s.sign(labels.exterior,4,front+.7,13.2,12.6,2.52)
 }
 
 /** Haengsin: stone blocks round a glazed corner drum, two signs on the roof. */
@@ -199,7 +199,7 @@ export function haengsin(s:Site,labels:Labels){
   s.box('paint',-20,front+6.64,4.4,9,.08,.62,blue)
   for(const [u,v] of [[-9,front-1],[9,front-1]] as const){
     s.box('paint',u,v,15.7,6.8,.5,2.4,0x2f6cb8)
-    if(labels.exterior)s.sign(labels.exterior,u,v+.27,15.7,8.4,1.68)
+    if(labels.exterior)s.sign(labels.exterior,u,v+.27,15.7,12.2,2.44)
   }
 }
 
@@ -241,5 +241,5 @@ export function geumchon(s:Site,labels:Labels){
   s.box('paint',16,front+.1,3.2,9,.14,.6,blue)
   const y=14.4
   s.box('paint',0,v(y)+.4,y,9.6,.9,3.2,0x2f6cb8)
-  if(labels.exterior)s.sign(labels.exterior,0,v(y)+.87,y,9.4,1.88)
+  if(labels.exterior)s.sign(labels.exterior,0,v(y)+.87,y,16.4,3.28)
 }

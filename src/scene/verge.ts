@@ -163,7 +163,7 @@ function acousticPanel(b:Batch){
 
 // Creeper over the screens beside the Gyeongwon Line: overlapping leaves in
 // a few greens, darker where the layer is thin.
-function creeper(b:Batch){
+export function creeper(b:Batch){
   if(b.kit.has('creeper'))return
   const map=b.kit.keep(canvasMap(512,512,(c,w,h)=>{
     c.fillStyle='#222e16';c.fillRect(0,0,w,h)

@@ -609,5 +609,6 @@ export function floorFinish(route:string,id:string,outdoor:boolean){
   // Every EverLine hall is roofed. Its dark granite is polished.
   if(route==='Kk')return 'paving-gloss'
   if(outdoor)return openPaving(route,id)
-  return (/^K[dgh]$/.test(route)||route.startsWith('Ko')&&id!=='X110')?'paving-gloss':'paving'
+  // Ui-Sinseol lays polished speckled granite, which mirrors its lamps.
+  return (/^K[dghl]$/.test(route)||route.startsWith('Ko')&&id!=='X110')?'paving-gloss':'paving'
 }

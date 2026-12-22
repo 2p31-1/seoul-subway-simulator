@@ -63,7 +63,7 @@ export function byeollae(s:Site,labels:Labels){
     s.quad(0x6f8b8b,[26.4,v+.03,7.3],[26.4,v+.03,9],[14,v+.03,2.9],[14,v+.03,1.4])
   }
   s.quad(0x9a9c9d,[27,front+2.6,10.1],[27,front+6.6,10.1],[13,front+6.6,3.2],[13,front+2.6,3.2])
-  if(labels.exterior)s.sign(labels.exterior,-34,out(10.3)+.2,10.3,11,2.2)
+  if(labels.exterior)s.sign(labels.exterior,-34,out(10.3)+.2,10.3,20,4)
 }
 
 /** Toegyewon: a deep canopy on flared columns under a second, wider roof. */
@@ -99,7 +99,8 @@ export function toegyewon(s:Site,labels:Labels){
     s.box('steel',o*8.5,front+15+5*i,1.7,.42,.42,4,0x8c8f92)
     s.box('light',o*8.5,front+15.22+5*i,2,.24,.03,2.4,0xe9ecee)
   }
-  if(labels.exterior)s.sign(labels.exterior,0,7.6,13.5,11.6,2.32)
+  s.box('base',0,7.4,14.4,9.2,.12,3.5,0xc2cad3)
+  if(labels.exterior)s.sign(labels.exterior,0,7.6,14.4,18,3.6)
 }
 
 /** Pyeongnae-Hopyeong: a blank white block over broad steps. */
@@ -182,7 +183,7 @@ export function cheongpyeong(s:Site,labels:Labels){
   s.box('base',-20,8.1,3.5,6.8,3.9,.5,0xd9d9d5)
   s.quad(0xb9bdbd,[-23,9.7,2.9],[-17,9.7,2.9],[-17,11.2,2.4],[-23,11.2,2.4])
   s.box('paint',-20,9.74,1.5,5.4,.08,1.6,0x3c6670)
-  if(labels.exterior)s.sign(labels.exterior,0,9.72,top+1.55,10,2)
+  if(labels.exterior)s.sign(labels.exterior,0,9.72,top+2,17,3.4)
 }
 
 /** Yangjeong: a tiled wall with a mint glass wedge above a round arch. */

@@ -1,6 +1,9 @@
 import type {Course} from '../course.ts'
+import {ballast} from './ballast.ts'
 import {type Batch,random} from './geometry.ts'
+import {sangbongVillas} from './sangbong-villas.ts'
 import {tree} from './seoul-facades.ts'
+import {onStreet} from './street-finish.ts'
 import {vergeLand} from './verge.ts'
 import {gapAt} from './way.ts'
 
@@ -39,12 +42,20 @@ function shed(b:Batch,from:number,near:number,far:number,side:number){
       (d,_,y)=>y===-9?-.6:floor(d)+y)
   }
   const teal=0x3f9c86
-  strip('base',[[2.6,-9],[3.3,.06],[10,.06]],0x77766a)
+  // A siding on ballast runs below the roof (02:39), weeds grow along the
+  // foot of the posts.
+  strip('base',[[2.6,-9],[3.3,.06],[4.6,.06]],0x6f6d56)
+  strip(typeof document==='undefined'?'base':ballast(b.kit),[[4.5,.06],[5,.3],[8.2,.3],[8.7,.06],[10,.06]],0xffffff)
+  for(const x of [5.86,7.295])strip('steel',[[x-.035,.34],[x-.035,.5],[x+.035,.5],[x+.035,.34]],0x7a6a5c)
   strip('absorber',[[9.5,.1],[9.5,3.2]],0xb7b39f,2.3)
   strip('steel',[[9.7,3.2],[9.7,6.3]],0x8f9a8c)
   strip('steel',[[3.2,6.15],[6.4,6.95],[9.9,6.3]],0x9aa79b)
   strip('steel',[[3.45,5.95],[3.45,6.2]],teal)
   for(const y of [3.25,4.8])strip('steel',[[9.6,y],[9.6,y+.12]],teal)
+  for(let i=Math.ceil(lo/.65);i*.65<hi;i++){
+    const d=from+c.dir*i*.65
+    b.box('base',d,edge(d)+side*6.58,floor(d)+.29,2.4,.12,.24,0x8b867b)
+  }
   for(let i=Math.ceil(lo/2.5);i*2.5<hi;i++){
     const d=from+c.dir*i*2.5,x=(o:number)=>edge(d)+side*o,y=floor(d)
     b.box('steel',d,x(9.4),y+1.65,.12,3.2,.14,0x8d9486)
@@ -61,13 +72,14 @@ export function gwangunVerge(b:Batch,a:number,z:number){
   const c=b.course,from=origin(c)
   if(from===undefined)return
   const near=Math.min((a-from)*c.dir,(z-from)*c.dir),far=near+z-a
-  if(far<shrubs[0][0]||near>pines[2][1]+5)return
+  if(far<shrubs[0][0]||near>3870)return
   const land=vergeLand.get(c),side=(d:number)=>c.dir*c.layoutSign(d)
   shed(b,from,near,far,side((a+z)/2))
   const place=(u:number,offset:number)=>{
     const d=from+c.dir*u,s=side(d)
     return {d,x:(s>0?gapAt(c,d):0)+s*offset}
   }
+  if(far>3080)sangbongVillas(b,near,far,place,c.dir)
   const plant=(u:number,offset:number,height:number,width:number,rng:()=>number,low:boolean)=>{
     const {d,x}=place(u,offset),p=b.coord(d,x,low?-.5:-.9)
     if(!low&&(land&&!land.plantingClear(p.x,p.z,width)||(land?.roofAt?.(p.x,p.z)??-Infinity)>-Infinity))return
@@ -81,11 +93,19 @@ export function gwangunVerge(b:Batch,a:number,z:number){
     if(inside(shrubs,u)){
       // A nearly closed row at knee height, with a bush as tall as the wall
       // every so often (01:06). Past Seokgye it grows out (02:12).
-      for(const k of [0,.85])if(rng()<.93)
-        plant(u+k,2.62+rng()*.12,(wild?1.5:1.15)+rng()*(wild?1.1:.4),1.25+rng()*.4,rng,true)
-      if(rng()<(wild?.34:.13))plant(u,2.95+rng()*.15,2.9+rng()*1.3,2+rng()*.8,rng,true)
+      // The panels past Seokgye stand closer, so the crowns are slender there.
+      for(const k of wild?[0,.55,1.1]:[0,.85])if(rng()<.93)
+        plant(u+k,wild?2.24+rng()*.06:2.62+rng()*.12,(wild?1.5:1.15)+rng()*(wild?1.1:.4),wild?.78+rng()*.2:1.25+rng()*.4,rng,true)
+      if(rng()<(wild?.34:.13))plant(u,wild?2.32:2.95+rng()*.15,2.9+rng()*1.3,wild?1.05:2+rng()*.8,rng,true)
     }
-    if(inside(pines,u)&&i%2===0)plant(u,5.6+rng()*1.5,6.4+rng()*2.8,3.6+rng()*1.4,rng,false)
+    if(inside(pines,u)&&i%2===0){
+      // Between the screen and the street behind it, wherever there is room.
+      const width=3.6+rng()*1.4,spot=[5.6,4.8,4.1,6.6,7.8].find(o=>{
+        const {d,x}=place(u,o),p=b.coord(d,x,0)
+        return !onStreet(b.kit,p.x,p.z,.8)
+      })
+      if(spot)plant(u,spot+rng()*.5,6.4+rng()*2.8,width*(spot<5?.6:1),rng,false)
+    }
   }
   for(const u of vents)if(near<=u&&far>u){
     const {d,x}=place(u,2.33)

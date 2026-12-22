@@ -304,12 +304,25 @@ export function canopies(b:Batch,st:Platform,aprons:Apron[],a:number,z:number,f:
       }
       if(row.wallPosts)continue
       if(stair)b.box('paint',d,x,row.h,3.2,.2,.22,paint)
+      // At Daegok the clad columns also flank the stairs.
+      if(stair&&st.stop.code==='K322')for(const o of [-1.41,1.41]){
+        b.pole('base',d,x+s*o,f+1.45,.3,2.9,survey.postColor??0xded6c9)
+        b.pole('steel',d,x+s*o,f+1.46,.304,.018,0x8a8781)
+        b.pole('base',d,x+s*o,f+.05,.32,.1,0x8f8c86)
+      }
       for(const o of row.pair&&!stair?[-pairOf(row),pairOf(row)]:[0]){
         const top=level(line,post+o)-.2
         if(top>row.h)b.box('paint',d,x+s*o,(row.h+top)/2,.2,top-row.h,.22,row.cap?paint:survey.postColor??paint)
         // Munsan: the green shaft shows above the white casing.
         if(row.cap&&!stair)b.box('paint',d,x+s*o,(f+2.9+row.h)/2,.46,row.h-f-2.9,.46,paint)
-        if(row.cladding&&!stair)b.pole('paint',d,x+s*o,f+1.45,.37,2.9,typeof row.cladding==='number'?row.cladding:survey.postColor??0xc0bec1)
+        if(row.cladding&&!stair){
+          const stone=typeof row.cladding==='number'?row.cladding:survey.postColor??0xc0bec1
+          b.pole('base',d,x+s*o,f+1.45,.37,2.9,stone)
+          // Two courses of slabs meet at chest height above a low foot
+          // (#4236 Daegok, #1053 Tanhyeon).
+          b.pole('steel',d,x+s*o,f+1.46,.374,.018,0x8a8781)
+          b.pole('base',d,x+s*o,f+.05,.395,.1,0x8f8c86)
+        }
       }
       if(row.skirt!==undefined)for(const o of stair?[-1.41,1.41]:row.pair?[-pairOf(row),pairOf(row)]:[0])
         b.pole('paint',d,x+s*o,f+.71,.2,1.42,row.skirt)

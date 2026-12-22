@@ -1620,7 +1620,8 @@ export class Station {
       }
       for(let d=a+2;d<z;d+=4.2){
         b.box('steel',d,x+.15,y-.318,.69,.065,.08,0x414447)
-        b.box('strip',d,x-.28,y-.182,.089,.08,2.2,0xd9e9fb)
+        // Unbroken over the doors at Hongik University and Sogang University.
+        b.box('strip',d,x-.28,y-.182,.089,.08,this.c.line.code==='Kc'&&/^K31[34]$/.test(st.stop.code)?4.2:2.2,0xd9e9fb)
       }
     }
     // Suspended station boards and real connection colours.
