@@ -1167,7 +1167,7 @@
   {"route":"Ki","id":"S11","dir":0,"bench":"#965335"},
   {"route":"Ki","id":"S11","dir":1,"beam":"#938777","ceiling":"#615953"},
   {"route":"Ki","id":"S12","dir":-1,"beam":"#898d89","ceiling":"#777470","floor":"#dedbd6"},
-  {"route":"Ki","id":"S12","dir":1,"floor":"#dedad3"},
+  {"route":"Ki","id":"S12","dir":1,"ceiling":"#777470","floor":"#dedad3"},
   {"route":"Ki","id":"S13","dir":-1,"postColor":"#ccc8bf","floor":"#c1b8ac"},
   {"route":"Ki","id":"S13","dir":0,"baseHeight":0.32},
   {"route":"Ki","id":"S14","dir":0,"bench":"#825035","benchSeatCount":3},
