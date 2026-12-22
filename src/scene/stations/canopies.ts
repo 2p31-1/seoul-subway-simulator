@@ -17,8 +17,9 @@ type Roof={
   rib:'beam'|'truss'|'tube'
   // The contact line hangs from the roof instead of a separate portal.
   hung?:boolean
-  // One pane per bay in this segment of the profile.
-  sky?:[number,number]
+  // One pane per bay: first segment of the profile, length along the track
+  // and, where the strip crosses the whole slope, the last segment.
+  sky?:[number,number,number?]
   skin?:number
   // Continuous panel over the tracks between the two halves of the roof.
   crown?:number
@@ -46,6 +47,8 @@ type Roof={
   lattice?:boolean
   // Four stainless tubes rise from a clad square foot.
   tubes?:boolean
+  // Two tubes tied by rungs on a stone foot, side by side across the platform.
+  twin?:boolean
   // Two rows of columns outside the stair bays.
   pair?:boolean
   // Segments of the profile glazed from end to end.
@@ -57,6 +60,8 @@ type Roof={
   tint?:number
   // Louvred screen outside the loop tracks.
   screen?:number
+  // Glazed windbreak outside the loop tracks, curving in at the top.
+  windbreak?:number
 }
 
 const barrel=(eave:number,rise:number,over=.45)=>({near,far}:Edge):ProfilePoint[]=>
@@ -80,8 +85,8 @@ const gyeongchun:Record<string,Roof>={
   P125:{h:5.05,shape:barrel(5.1,1.05,.5),rib:'beam',booth:0x9db4b0},
   P126:{h:5.05,shape:bent(5.82,5.16,5.82,.5),rib:'beam',booth:0xa3b9b0},
   P127:{h:5.4,shape:vaulted(.95,8.3,5.74,.12,2.1),rib:'truss',hung:true,wall:5.7},
-  P128:{h:5.55,shape:({far})=>vaulted(1.35,8.35,6.95,3.75,1.8)({near:0,far,post:0}),rib:'beam',hung:true,sky:[4,3.9],windows:true,booth:0x86b7a8},
-  P130:{h:5,shape:barrel(5.02,1.02,.55),rib:'truss',booth:0x5fa39f},
+  P128:{h:5.55,shape:({far})=>vaulted(1.35,8.35,6.95,3.75,1.8)({near:0,far,post:0}),rib:'beam',hung:true,sky:[1,1.35,7],windows:true,booth:0x86b7a8},
+  P130:{h:5,shape:barrel(5.02,1.02,.55),rib:'truss',twin:true,booth:0x5fa39f},
   P131:{h:4.95,shape:barrel(4.98,1,.55),rib:'beam',booth:0x9fb3b4},
   P132:{h:5.05,shape:bent(5.12,5.62,5.12,.7),rib:'beam',booth:0x8fb0bb,lattice:true},
   P133:{h:4.98,shape:barrel(5.02,.72,.4),rib:'beam',skirt:0x4f9ea2,booth:0x2f5f95},
@@ -97,7 +102,7 @@ const gyeongchun:Record<string,Roof>={
 const jungang:Record<string,Roof>={
   K127:{h:5.7,shape:vaulted(.95,8.05,6.15,.1,1.2),rib:'beam',hung:true,crown:0x9c8f7e,wall:6.1,cladding:true},
   K128:{h:5,shape:barrel(5.05,1.12,.6),rib:'truss',sky:[5,2.6],booth:0xb4c6c4},
-  K129:{h:5.35,shape:bent(6.02,5.6,6.02,.8),rib:'beam',sky:[0,2.4],limbs:true},
+  K129:{h:5.35,shape:bent(6.02,5.6,6.02,.8),rib:'beam',sky:[0,2.4],limbs:true,windbreak:0x7fb79c},
   K130:{h:4.98,shape:barrel(5.02,.95,.6),rib:'beam',booth:0x24508e},
   K131:{h:4.98,shape:barrel(5.02,.9,.6),rib:'beam'},
   K132:{h:4.98,shape:barrel(5.02,.72,.6),rib:'beam'},
@@ -195,7 +200,7 @@ export function canopies(b:Batch,st:Platform,aprons:Apron[],a:number,z:number,f:
     for(const [u,v] of spans){
       const open=row.open??0
       for(let i=1+open;i<line.length;i++){
-        if(row.sky?.[0]!==i-1){strip(u,v,i,row.clear?.includes(i)??false);continue}
+        if(!row.sky||i-1<row.sky[0]||i-1>(row.sky[2]??row.sky[0])){strip(u,v,i,row.clear?.includes(i)??false);continue}
         const n=Math.ceil((v-u)/pitch),step=(v-u)/n,l=row.sky[1]/2
         for(let j=0;j<n;j++){
           const d=u+(j+.5)*step
@@ -277,9 +282,11 @@ export function canopies(b:Batch,st:Platform,aprons:Apron[],a:number,z:number,f:
           b.rod('paint',b.coord(d+k*.42,x-.42,f+y),b.coord(d+k*.42,x+.42,f+y+.75),.04,paint,.07)
         }
       }
-      if(st.stop.code==='P130'&&!stair){
-        b.pole('paint',d+.62,x,(f+row.h)/2,.15,row.h-f,survey.postColor??paint)
-        for(let y=.7;y<row.h-f-.3;y+=.78)b.box('paint',d+.31,x,f+y,.13,.13,.6,survey.postColor??paint)
+      if(row.twin&&!stair){
+        const color=survey.postColor??paint
+        b.box('base',d,x,f+.17,1.16,.34,.62,0xb7b5b0)
+        for(const k of [-.33,.33])b.pole('paint',d,x+k,(f+.34+row.h)/2,.15,row.h-f-.34,color)
+        for(let y=1.05;y<row.h-f-.4;y+=.95)b.box('paint',d,x,f+y,.4,.2,.2,color)
       }
       if(!stair&&!row.pair&&!row.limbs&&!row.forks&&!row.lattice&&!row.tubes)for(const k of [-1,1])
         b.rod('paint',b.coord(d,x,row.h-.62),at(d,post+k*1.36,level(line,post+k*1.36)-.26),.065,paint,.12)
@@ -320,6 +327,7 @@ export function canopies(b:Batch,st:Platform,aprons:Apron[],a:number,z:number,f:
         waitingRoom(b,d+pitch/2,centre(d+pitch/2)+s*post,f,row.booth)
     }
     if(row.screen!==undefined)louvers(b,a,z,s,gap/2+3.15,row.screen,centre)
+    if(row.windbreak!==undefined)windbreak(b,a,z,s,gap/2+3.05,row.windbreak,centre)
     if(row.windows)outsideWall(b,a,z,s,gap/2+2.45,f,level(line,gap/2+2.3),centre)
   }
 }
@@ -344,6 +352,19 @@ function louvers(b:Batch,a:number,z:number,s:number,q:number,color:number,centre
   for(let y=1.1;y<4.7;y+=.3)b.sweep('paint',a,z,[[s*(q-.1),y],[s*(q+.05),y+.27]],color,2,3.2,centre)
   const n=Math.ceil((z-a)/4),step=(z-a)/n
   for(let i=0;i<=n;i++)b.box('paint',a+i*step,centre(a+i*step)+s*(q+.02),2.85,.16,3.9,.14,0x66798a)
+}
+
+// Ungilsan: green panes between white ribs on the viaduct parapets.
+function windbreak(b:Batch,a:number,z:number,s:number,q:number,color:number,centre:(d:number)=>number){
+  const line=[[0,.95],[0,2.7],[.2,3.6],[.7,4.35]] as const
+  b.sweep('base',a,z,[[s*(q-.15),-1.2],[s*(q-.15),.95],[s*(q+.15),.95],[s*(q+.15),-1.2]],0xdad9d3,2,3.2,centre)
+  b.sweep('glass',a,z,line.map(([o,y])=>[s*(q-o),y] as ProfilePoint),color,1,3.2,centre)
+  for(const y of [1.85,2.7])b.sweep('paint',a,z,[[s*(q-.05),y-.03],[s*(q-.05),y+.03],[s*(q+.05),y+.03]],0xd5dad8,1,3.2,centre)
+  const n=Math.ceil((z-a)/2.5),step=(z-a)/n
+  for(let i=0;i<=n;i++)for(let j=1;j<line.length;j++){
+    const d=a+i*step,at=([o,y]:readonly [number,number])=>b.coord(d,centre(d)+s*(q-o),y)
+    b.rod('paint',at(line[j-1]),at(line[j]),.05,0xdfe3e1,.09)
+  }
 }
 
 // Pyeongnaehopyeong: the shed walls stand outside the loop tracks.

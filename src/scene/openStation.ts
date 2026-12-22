@@ -559,9 +559,9 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         b.box('paint',d,x,(f+uLineEave)/2,.44,uLineEave-f,.49,survey.postColor??0xadbac0)
         b.box('steel',d,x,f+plinth/2,.45,plinth,.51,survey.base??0x868b91)
         b.box('rubber',d,x-fence*.227,uLineEave-.97,.027,.31,.086,0x343336)
-        b.face(labels.pole,d,x-fence*.232,f+1.57,.385,.64,-fence*HALF)
+        b.face(labels.pole,d,x-fence*.232,f+1.72,.34,1.24,-fence*HALF)
       }
-      const xs=coffers||lantern||light||uline||bosan||galmae||cheonmasan||own?.wallPosts||(own?.lattice||own?.tubes)&&!stairBay?[]:stairBay||paired?[center-offset,center+offset]:[center]
+      const xs=coffers||lantern||light||uline||bosan||galmae||cheonmasan||own?.wallPosts||(own?.lattice||own?.tubes||own?.twin)&&!stairBay?[]:stairBay||paired?[center-offset,center+offset]:[center]
       for(const x of xs){
         const r=hub?.38:seongsu?.246:.192
         if(seongsu){
