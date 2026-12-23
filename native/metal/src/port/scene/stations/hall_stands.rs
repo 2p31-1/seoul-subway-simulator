@@ -291,7 +291,7 @@ fn paint_goods(p: &Pen, stand: Stand) {
         _ => {
             rect(p, "#eceae4", 0., 0., 512., 256.);
             let (rows, wide, colors): (i32, f64, &[&'static str]) = match stand {
-                Clothes => (2, 11., &["#2c2e36", "#8f3d3f", "#d9d2c2", "#54688a", "#a8a29a", "#c9a26b", "#3d5546", "#e4e2df", "#7d5a72"]),
+                Clothes => (2, 11., &["#2c2e36", "#8f3d3f", "#d9d2c2", "#54688a", "#a8a29a", "#c9a26b", "#3d5546", "#e4e2df", "#6b6862"]),
                 Cosmetics => (5, 9., &["#f6d3dd", "#ffffff", "#e58aa8", "#d9c2a5", "#b9d8cf", "#c4486b"]),
                 Phone => (4, 15., &["#20242a", "#3a8fd0", "#e2574c", "#f3f4f5", "#7cc7a0", "#d9b13c"]),
                 Flowers => (3, 13., &["#4d8a49", "#d8517a", "#f2c53d", "#f7f3ee", "#7a4c9c", "#2f6d3c", "#e5743c"]),
@@ -310,7 +310,9 @@ fn paint_goods(p: &Pen, stand: Stand) {
                         if x < 506. {
                             let top = if stand == Clothes { base - deep + 14. } else { base - h };
                             rect(p, shade, x, top, w, h);
-                            rect(p, "#ffffff59", x, top + h * 0.3, w, h * 0.16);
+                            if stand != Clothes {
+                                rect(p, "#ffffff59", x, top + h * 0.3, w, h * 0.16);
+                            }
                             x += w + 1.5;
                         }
                     }

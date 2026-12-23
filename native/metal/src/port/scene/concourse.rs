@@ -1598,18 +1598,12 @@ impl Sheets<'_> {
     }
 }
 /// How clearly the stone of a hall shows the lamps. In the halls of lines 1 to 8
-/// they are long soft streaks (29668, 30074, 30416), on tiles hardly more than a
-/// sheen. Polished platforms go on upstairs, and the Bundang line and others
-/// show crisp images (30170, 30473, 25855).
+/// they are hardly more than a soft sheen (29668, 30074, 21443). Polished
+/// platforms go on upstairs, and the Bundang line and others show crisp
+/// images (30170, 30473, 25855).
 fn hall_shine(code: &str, id: &str) -> f64 {
     let metro = matches!(code.as_bytes(), [b'K', b'1'..=b'8', ..]);
-    if plain_halls() || !metro || floor_finish(code, id, false) == GLOSS_PAVING {
-        3.
-    } else if paint(code, id).is_some_and(|p| p.tiled) {
-        1.
-    } else {
-        2.
-    }
+    if plain_halls() || !metro || floor_finish(code, id, false) == GLOSS_PAVING { 3. } else { 1. }
 }
 /// What a worker needs to build the hall of a finished station.
 pub struct Upstairs {
@@ -2114,9 +2108,12 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         board(gate + 9.6, 1., labels.map, 4.4, 1.1);
     }
     board(gate - 4.4, -1., labels.map, 4.4, 1.1);
+    // Not the same sheet in the same place at every station.
+    let turn = if plain_halls() { 0 } else { id.bytes().map(usize::from).sum() };
     let art = own && own_hall(b, id, &room, &posts);
     if hall.windows.is_none() && !art {
-        for (i, &ad) in labels.ads.iter().enumerate() {
+        for i in 0..labels.ads.len() {
+            let ad = labels.ads[(i + turn) % labels.ads.len()];
             let d = gate + 5.6 + i as f64 * 2.1;
             // Clear of the hydrant beside the staff room.
             if z - gate > FREE - 0.1 || d + 0.8 < z - 4.9 {
