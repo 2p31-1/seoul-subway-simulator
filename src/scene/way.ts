@@ -1,5 +1,7 @@
 import {cutting,openBankAt,ribTop,ribbedAt,unfencedAt} from './open-bank.ts'
 import {stayTowers,viaductRail} from './stations/chowol-viaduct.ts'
+import {gonjiamWorks} from './stations/gonjiam-works.ts'
+import {bankScrub} from './stations/bank-scrub.ts'
 import {darkCut,flatHeadwall,hillLift,openShoulder,orangeArch} from './stations/bubal-arch.ts'
 import {roadBox} from './stations/road-boxes.ts'
 import {openFields,walledCut} from './stations/sindun.ts'
@@ -765,6 +767,7 @@ export function viaduct(b:Batch,a:number,z:number){
     if(openBank){
       if(c.line.code==='Kc'&&gyeongwonShoulder(b,a,z,side,x0))return
       if(suburbanBank(b,a,z,side,x0)||scrub(c,(a+z)/2,side))return
+      bankScrub(b,a,z,side,x0)
       const q=side*2.69
       b.sweep('cement',a,z,[[q-.22,-.42],[q-.22,-.19],[q+.22,-.19],[q+.22,-.42]],0xb5afa1,1,2,x0)
       interval(a,z,1.54,d=>b.box('base',d,x0(d)+q,-.18,.44,.025,.021,0x413e36))
@@ -1145,6 +1148,7 @@ function trackSpan(b:Batch,a:number,z:number){
   darkCut(b,a,z)
   flatHeadwall(b,a,z)
   hillLift(b,a,z)
+  gonjiamWorks(b,a,z)
   roadBox(b,a,z)
   yongsanFlyover(b,a,z)
   yongsanNorthYard(b,a,z)

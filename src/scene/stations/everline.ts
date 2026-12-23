@@ -1,4 +1,5 @@
 import {layDeck} from '../openStation.ts'
+import {gapAt} from '../way.ts'
 import {crossBeam} from './cross-beam.ts'
 import {platformDetails} from '../platform-details.ts'
 import {stationSurvey} from '../station-survey.ts'
@@ -246,7 +247,7 @@ function terminus(b:Batch,st:Platform,labels:Signs,f:number,gap:number){
     const d=st.d+dir*12.6,x=mid+s*2.1
     b.box('rubber',d,x,f+2.62,2.5,.42,.2,0x262b2f)
     for(const k of [-1,1]){
-      b.face(labels.led,d+k*.105,x,f+2.62,1.42,.36,k>0?PI:0)
+      b.face(x>gapAt(b.course,st.d)/2?labels.farLed??labels.led:labels.led,d+k*.105,x,f+2.62,1.42,.36,k>0?PI:0)
       b.pole('steel',d,x+k*.6,(top(x)+f+2.8)/2,.018,top(x)-f-2.8,0x8b8d8b)
     }
     // Name boards stand on the outer platforms and face the island.
@@ -450,7 +451,7 @@ function furniture(b:Batch,st:Platform,labels:Signs,wall:number,s:number,f:numbe
   const near=mid+s*(mid+st.edge+1.15),d=st.d-9.2*dir,h=f+3.12,roof=top(d)
   b.box('rubber',d,near,h,1.5,.42,.2,0x262b2f)
   for(const k of [-1,1]){
-    b.face(labels.led,d+k*.105,near,h,1.42,.36,k>0?PI:0)
+    b.face(wall>gapAt(b.course,st.d)/2?labels.farLed??labels.led:labels.led,d+k*.105,near,h,1.42,.36,k>0?PI:0)
     b.pole('steel',d,near+k*.5,(roof+h)/2+.6,.018,Math.max(.1,roof-h+1.2),0x8b8d8b)
   }
 }

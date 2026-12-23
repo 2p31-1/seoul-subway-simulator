@@ -3,6 +3,7 @@ import {Batch,HALF,PI,random} from '../geometry.ts'
 import type {ProfilePoint} from '../geometry.ts'
 import {crossBeam} from './cross-beam.ts'
 import {bankSurface,railFoot} from '../rail-ground.ts'
+import {tree} from '../seoul-facades.ts'
 import {gapAt} from '../way.ts'
 import type {signs} from '../signs.ts'
 import type {Course,Platform} from '../../course.ts'
@@ -110,6 +111,21 @@ function cutting(b:Batch,st:Platform,a:number,z:number){
     b.sweep(bankSurface(b),u,v,side([[.3,1],[3.2,2],[6.4,3],[10,4],[31,5]]),0xffffff,23,5,edge,undefined,false,stretch,0,
       (d,x,y)=>y===1?curb(d)-.06:y===2?curb(d)+(top(d)-curb(d))*.52:y===3||y===4?top(d):
         Math.min(top(d),railFoot(c,d,edge(d)+x*stretch(d),top(d)-1.1)+.85))
+    if(!b.kit.has('Seoul foliage'))continue
+    // Thickets cover both slopes. Past the road bridge the left one carries
+    // full trees (y1SC3C0GhiI 1746-1764 s, 1668-1680 s).
+    const from=Math.ceil((u-st.d)*dir/1.7),to=Math.floor((v-st.d)*dir/1.7)
+    for(let i=Math.min(from,to);i<=Math.max(from,to);i++){
+      const rng=random(Math.imul(i+400,2654435761)^(s*dir>0?0x31a7:0x6c05)),d=st.d+dir*(i+rng()*.8)*1.7
+      if(d<u+1||d>v-1||top(d)<.8||Math.abs(i*1.7-147)<9||Math.abs(i*1.7+157)<12)continue
+      const tall=s*dir<0&&i>90
+      for(const [t,h] of [[1.4,.9],[3.6,1.2],[6,tall?2.6:1.5],[9,tall?4.2:2.1]]){
+        const x=t+rng()*1.8,height=h*(.8+rng()*.7),salt=rng()*4294967296
+        if(rng()<.2)continue
+        const f=Math.min(1,(x-.3)/6.1),p=b.coord(d,edge(d)+s*x*stretch(d),curb(d)+(top(d)-curb(d))*f)
+        tree(b,p.x,p.y,p.z,height,random(salt),1.4+height*.5+rng()*.6,true)
+      }
+    }
   }
 }
 
