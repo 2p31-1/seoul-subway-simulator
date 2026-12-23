@@ -3,6 +3,7 @@ import {across,along,type Shed} from './arex-parts.ts'
 import {bar,ground,mass,panel,type Spot} from './arex-hall-parts.ts'
 import type {Form} from './maglev.ts'
 import {maglevExit} from './maglev-exit.ts'
+import {maglevRamp} from './maglev-ramp.ts'
 import {parkingRing,ringDeck} from './maglev-ring.ts'
 
 // The concourse hangs below the platforms on a few broad piers. Both sides
@@ -90,7 +91,8 @@ export function maglevBody(s:Shed,form:Form){
     // Giant V braces run from the piers to the eaves at Water Park.
     if(code==='105')for(const e of [-1,1])for(const o of [0,.42])
       bar(s,[mid+e*1.2,x(.6+o*.2),under-1.2],[mid+e*13,x(1.9+o*.2),edge(mid+e*13)-.05],.36,0xdadddd,'base')
-    maglevExit(s,x,p-6.5,under,labels.entrance,k*dir<0&&(code==='104'||code==='106'),
+    if(code==='106'&&k*dir>0)maglevRamp(s,x,p-6.5,under,labels.entrance)
+    else maglevExit(s,x,p-6.5,under,labels.entrance,k*dir<0&&(code==='104'||code==='106'),
       // The road passes under the left wall of Government Complex (OSM).
       code==='103'&&k*dir>0?6.2:undefined)
   }
