@@ -51,6 +51,7 @@ import {rigidOcs,tunnelOcs} from './rigid-ocs.ts'
 import {jungangViaduct} from './jungang.ts'
 import {railAbutment,railBank,railCrosshead,railDecks,railFoot,railPierSite,railViaduct,suburbanBank} from './rail-ground.ts'
 import {hanyangSide} from './hanyang-yard.ts'
+import {yeojuSide,yeojuYard} from './stations/yeoju-yard.ts'
 import {gyeongwonCuts,gyeongwonRiver,gyeongwonShoulder} from './gyeongwon-river.ts'
 import {gyeongwonExtra} from './gyeongwon-yard.ts'
 import {gwangmyeongLayout} from './gwangmyeong.ts'
@@ -187,7 +188,7 @@ export function sideRoads(c:Course,d:number){
 /** Where the middle road starts to split, measured from the stop. */
 export const forkOf=(c:Course,st:Platform)=>platformReach(c,st,1)+24
 export function outerAxis(c:Course,d:number,side:number){
-  return side<0?leftEdge(c,d)-hanyangSide(c,d,-1):rightEdge(c,d)+hanyangSide(c,d,1)
+  return side<0?leftEdge(c,d)-hanyangSide(c,d,-1)-yeojuSide(c,d,-1):rightEdge(c,d)+hanyangSide(c,d,1)+yeojuSide(c,d,1)
 }
 /** Metres from the outermost track to the low fence beside it. */
 export const fenceOffset=4
@@ -1099,6 +1100,7 @@ function trackSpan(b:Batch,a:number,z:number){
   oryuYard(b,a,z)
   if(c.line.code.startsWith('K1'))wideYards(b,a,z)
   line1Lineside(b,a,z)
+  yeojuYard(b,a,z)
   yongsanFlyover(b,a,z)
   yongsanNorthYard(b,a,z)
   if(c.track.han){

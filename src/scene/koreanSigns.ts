@@ -707,6 +707,26 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
       p.stroke(new Path2D('M78 196H112V160H146V124H180V88H214'))
       return
     }
+    if(kh&&!combined){
+      // Amber boards of the Gyeonggang line (photographs 680, 6028, 19704,
+      // 19707, 19724 and 30662), lemon at Seongnam and Chowol (6904 and 673).
+      // Only Sindundoyechon leaves upwards in the open.
+      const board=s.code==='K410'?'#e9e73a':s.code==='K414'?'#f7dd2e':'#efb02c'
+      const numbers=({K415:'1 2',K418:'1',K420:'1 2'} as Record<string,string>)[s.code]
+      const down=['K412','K413','K415','K417','K418','K419','K420'].includes(s.code)
+      p.fillStyle=board;p.fillRect(0,0,1024,256)
+      p.save();p.translate(104,128);if(down)p.scale(1,-1)
+      p.fillStyle=ink;p.fill(new Path2D('M-9 88V-46L-46 -9V-36L0 -84L46 -36V-9L9 -46V88Z'))
+      p.restore()
+      for(const [i,n] of (numbers?.split(' ')??[]).entries()){
+        p.fillStyle=ink;p.fillRect(196+i*104,78,86,100)
+        label(p,n,239+i*104,130,72,70,board,600)
+      }
+      const x=numbers?690:580
+      label(p,'나가는 곳',x,104,100,430,ink,600)
+      label(p,'Way out   出口',x,196,44,330,ink,500)
+      return
+    }
     p.fillStyle=yellow;p.fillRect(0,0,1024,256)
     if(!gangnam){
       p.save();if(low){p.translate(0,250);p.scale(1,-1)}

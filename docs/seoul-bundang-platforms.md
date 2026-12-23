@@ -1,6 +1,6 @@
 # 수인분당선 지하 승강장
 
-지하역 40곳은 [역별 값](../src/scene/stations/bundang.ts)과 [공용 지하 승강장 모듈](../src/scene/stations/fitout.ts)로 만든다. 문 위에서 천장으로 기울어지는 밝은 판, 판과 천장이 만나는 자리의 줄 조명, 문마다 놓인 짧은 노란 점자판, 문 위의 노란 줄은 노선 공통이다. 벽, 기둥, 바닥은 역마다 다르다.
+지하역 40곳은 [역별 값](../src/scene/stations/bundang.ts)과 [공용 지하 승강장 모듈](../src/scene/stations/fitout.ts)로 만든다. 문 위에서 천장으로 기울어지는 밝은 판, 판과 천장이 만나는 자리의 줄 조명, 문마다 놓인 짧은 노란 점자판, 문 위의 노란 줄은 노선 공통이다. 벽 쪽에는 점자 줄이 없고, 도곡처럼 줄이 이어지는 역에서도 줄은 문 쪽에 있다. 벽, 기둥, 바닥은 역마다 다르다.
 
 | 역 | 사진에서 확인한 모습 | 근거 |
 |---|---|---|
@@ -17,29 +17,29 @@
 | 수서 | 작은 크림색 타일과 옅은 보라부터 짙은 파랑까지 네 줄 띠, 벽 위 노란 띠, 아래가 파란 타일 원기둥, 사선 무늬 바닥 | [사진 1](https://commons.wikimedia.org/wiki/File:Q46157_Suseo_A01.JPG), [사진 2](https://commons.wikimedia.org/wiki/File:Korail-bundang-line-Suseo-station-platform.jpg) |
 | 복정 | 가운데 승강장, 나무 의자를 두른 산호색 원기둥 | [사진 1](https://commons.wikimedia.org/wiki/File:20250713_%EC%88%98%EC%9D%B8%EB%B6%84%EB%8B%B9%EC%84%A0_%EB%B3%B5%EC%A0%95%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:20250713_%EC%88%98%EC%9D%B8%EB%B6%84%EB%8B%B9%EC%84%A0_%EB%B3%B5%EC%A0%95%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
 | 가천대 | 밀짚색 타일 벽을 흰 타일 줄이 가로세로로 나눈다. 벽 위 노란 띠, 회색 판이 섞인 바닥 | [사진 1](https://commons.wikimedia.org/wiki/File:Korail-Bundang-line-K223-Gachon-university-station-platform-20181124-152922.jpg), [벽](https://m.blog.naver.com/simbumgi0723/221235847601) |
-| 태평 | 비스듬히 엇갈려 쌓은(헤링본) 붉은 벽돌 벽, 벽 아래 밝은 석재, 선로 방향으로 반 칸씩 어긋난 두 톤 회색 긴 판 바닥 | [사진 1](https://commons.wikimedia.org/wiki/File:Korail-Bundang-line-K224-Taepyeong-station-sign-20181124-151326.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Korail-Bundang-line-K224-Taepyeong-station-platform-20181124-151432.jpg), [사진 3](https://commons.wikimedia.org/wiki/File:Q46180_Taepyeong_B03.jpg) |
+| 태평 | 붉은 벽돌을 두 장씩 짝지어 비스듬히 엮고 사이마다 작은 회색 네모를 둔 벽, 벽 아래 밝은 석재, 선로 방향으로 반 칸씩 어긋난 두 톤 회색 긴 판 바닥 | [사진 1](https://commons.wikimedia.org/wiki/File:Korail-Bundang-line-K224-Taepyeong-station-sign-20181124-151326.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Korail-Bundang-line-K224-Taepyeong-station-platform-20181124-151432.jpg), [사진 3](https://commons.wikimedia.org/wiki/File:Q46180_Taepyeong_B03.jpg) |
 | 모란 | 흰 벽판, 길이 방향 줄 조명. 2018년 사진의 파란 타일 벽 대신 2024년 9월 사진을 따랐다 | [사진 1](https://commons.wikimedia.org/wiki/File:20240902_%EC%88%98%EC%9D%B8%EB%B6%84%EB%8B%B9%EC%84%A0_%EB%AA%A8%EB%9E%80%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:20240902_%EC%88%98%EC%9D%B8%EB%B6%84%EB%8B%B9%EC%84%A0_%EB%AA%A8%EB%9E%80%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
 | 야탑 | 짙은 벽돌 벽과 역명판을 감싸는 벽돌 아치, 벽 위 노란 띠, 벽 쪽 바둑판 무늬 바닥 | [사진 1](https://commons.wikimedia.org/wiki/File:Q46186_Yatap_A02.JPG), [사진 2](https://m.blog.naver.com/qkrtmdwns0x/222624449304) |
 | 이매 | 밝은 회색 타일 위 크림색 세로 줄, 줄마다 위쪽에 짙은 갈색과 회갈색 토막, 흰 원기둥, 노란 띠 | [사진 1](https://commons.wikimedia.org/wiki/File:Q46188_Imae_A01.JPG), [사진 2](https://commons.wikimedia.org/wiki/File:K227_imae_01.jpg), [사진 3](https://m.blog.naver.com/jeon704/222157818073) |
 | 서현 | 마감판이 없는 천장, 위아래에 갈색 줄을 두른 타일 원기둥, 갈색 계단 무늬 벽, 벽 위 노란 띠 | [사진 1](https://commons.wikimedia.org/wiki/File:%EC%84%9C%ED%98%84%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:20240429_%EC%84%9C%ED%98%84%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
-| 수내 | 흰 네모 타일에 하늘색 가로 띠 두 줄, 벽 위 노란 띠, 장미색·갈색·크림색 세로 벽돌을 두른 굵은 원기둥 | [사진 1](https://commons.wikimedia.org/wiki/File:Q46201_Sunae_B01.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Q46201_Sunae_B02.jpg), [사진 3](https://commons.wikimedia.org/wiki/File:20260707_%EC%88%98%EB%82%B4%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
-| 정자 | 크림색 타일, 옅은 초록 줄, 벽 위 노란 띠, 검은 네모와 회색 네모를 엇갈려 놓은 무늬 바닥, 같은 타일을 두른 네모 기둥 | [사진 1](https://commons.wikimedia.org/wiki/File:Q31038_Jeongja_C02.jpg) |
+| 수내 | 흰 세로 타일(10×20 cm)에 하늘색 가로 띠 두 줄, 벽 위 노란 띠, 장미색·갈색·크림색 세로 벽돌을 두른 굵은 원기둥 | [사진 1](https://commons.wikimedia.org/wiki/File:Q46201_Sunae_B01.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Q46201_Sunae_B02.jpg), [사진 3](https://commons.wikimedia.org/wiki/File:20260707_%EC%88%98%EB%82%B4%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
+| 정자 | 크림색 타일, 옅은 초록 줄, 벽 위 노란 띠, 가운데가 흰 검은 고리(3×3장) 네 개씩을 한 묶음으로 놓은 바닥, 같은 타일을 두른 네모 기둥 | [사진 1](https://commons.wikimedia.org/wiki/File:Q31038_Jeongja_C02.jpg) |
 | 미금 | 크림색 타일의 옅은 초록 무늬, 벽 위 노란 띠 | [사진 1](https://commons.wikimedia.org/wiki/File:K231_Migeum_02.jpg) |
 | 오리 | 두 승강장, 연두 띠를 두른 연보라 타일 기둥 | [사진 1](https://www.kric.go.kr/jsp/board/portal/sub05/res/themeEssayDetail.jsp?board_seq=4069), [사진 2](https://commons.wikimedia.org/wiki/File:20250713_%EC%98%A4%EB%A6%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
-| 보정 | 흰 벽판 아래 황토색 판 | [사진 1](https://commons.wikimedia.org/wiki/File:K234_bojeong_04.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Q46203_Bojeong_A01.JPG) |
-| 구성 | 회색 화강석 벽과 황토색 원기둥 | [사진 1](https://commons.wikimedia.org/wiki/File:K235_guseong_03.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Q46207_Guseong_A01.JPG) |
-| 신갈 | 밝은 벽판 아래 회갈색 판, 윤이 나는 회색 바닥 | [사진 1](https://m.blog.naver.com/qkrtmdwns0x/222698204219), [사진 2](https://commons.wikimedia.org/wiki/File:K236_singal_03.jpg) |
-| 기흥 | 두 승강장, 흰 원기둥, 벽 아래 올리브색 판 | [사진 1](https://commons.wikimedia.org/wiki/File:K237_gihung_05.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:%EA%B8%B0%ED%9D%A5%EC%97%AD_%282%29.jpg) |
+| 보정 | 흰 벽판 아래 회색 판, 계단 둘레만 황토색 판, 밝은 줄눈 | [사진 1](https://commons.wikimedia.org/wiki/File:K234_bojeong_04.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Q46203_Bojeong_A01.JPG) |
+| 구성 | 회색 화강석 벽, 아래가 짙은 회색인 흰 원기둥, 계단 옆은 황토색 원기둥과 크림색 벽 | [사진 1](https://commons.wikimedia.org/wiki/File:K235_guseong_03.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Q46207_Guseong_A01.JPG) |
+| 신갈 | 밝은 벽판 아래 회갈색 판, 밝은 줄눈, 윤이 나는 회색 바닥 | [사진 1](https://m.blog.naver.com/qkrtmdwns0x/222698204219), [사진 2](https://commons.wikimedia.org/wiki/File:K236_singal_03.jpg) |
+| 기흥 | 두 승강장, 아래 1.1 m가 회녹색인 흰 원기둥, 벽 아래 올리브색 판 | [사진 1](https://commons.wikimedia.org/wiki/File:K237_gihung_05.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:%EA%B8%B0%ED%9D%A5%EC%97%AD_%282%29.jpg) |
 | 상갈 | 검은 굽을 두른 굵은 흰 원기둥, 흰 벽판 아래 회색 판 | [사진 1](https://m.blog.naver.com/valiant_story/20200419426), [사진 2](https://m.blog.naver.com/valiant_story/20200419426), [사진 3](https://commons.wikimedia.org/wiki/File:Q218337_Sanggal_A01.JPG) |
 | 청명 | 굵은 흰 원기둥, 옅은 녹백색 벽판 아래 짙은 녹회색 판 | [사진 1](https://commons.wikimedia.org/wiki/File:K239_Cheongmyeong02.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:K239Cheongmyeong.jpg) |
 | 영통 | 굵은 흰 원기둥과 벽 아래 회색 판 | [사진 1](https://m.blog.naver.com/urban_ist/140174551356) |
-| 망포 | 두 승강장, 굵은 흰 원기둥 | [사진 1](https://commons.wikimedia.org/wiki/File:K241_Mangpo_Platform_for_Wangsimni.JPG) |
+| 망포 | 두 승강장, 굵은 흰 원기둥. 계단 둘레의 벽과 기둥은 하늘색 | [사진 1](https://commons.wikimedia.org/wiki/File:K241_Mangpo_Platform_for_Wangsimni.JPG) |
 | 매탄권선 | 흰 벽판 아래 청회색 판 | [사진 1](https://commons.wikimedia.org/wiki/File:Maetangwonseon_Station_20131130_084752.jpg) |
 | 수원시청 | 흰 원기둥과 청회색 아랫벽 | [사진 1](https://commons.wikimedia.org/wiki/File:Q702299_Suwon_City_Hall_A02.JPG), [사진 2](https://commons.wikimedia.org/wiki/File:Q702299_Suwon_City_Hall_A01.JPG) |
 | 매교 | 흰 원기둥과 청회색 아랫벽 | [사진 1](https://commons.wikimedia.org/wiki/File:Maegyo_Station_20131130_081025.jpg) |
 | 수원 | 옅은 분홍빛 벽판 아래 회색 판, 굵은 원기둥 | [사진 1](https://commons.wikimedia.org/wiki/File:20260707_%EC%88%98%EC%9D%B8%EB%B6%84%EB%8B%B9%EC%84%A0_%EC%88%98%EC%9B%90%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Korail-Bundang-line-K245-Suwon-station-platform-20181127-112558.jpg), [사진 3](https://commons.wikimedia.org/wiki/File:Q54306_Suwon_A01.JPG) |
 | 고색 | 섬식 승강장 두 개, 네모 판 조명. 굵은 청회색 원기둥과 흰 원기둥이 번갈아 서고 사이에 나무 의자가 놓인다. 번갈아 서는 차례는 사진 한 장의 추정이다 | [사진 1](https://m.blog.naver.com/ianhan/222918097847), [사진 2](https://m.blog.naver.com/ianhan/222918097847) |
-| 오목천 | 네모 판 조명, 벽 아래 회색 판 | [사진 1](https://commons.wikimedia.org/wiki/File:20200917_%EC%98%A4%EB%AA%A9%EC%B2%9C%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| 오목천 | 네모 판 조명, 벽 아래 0.8 m쯤 회색 판, 역명판 뒤로 짧은 회색 띠(길이는 추정) | [사진 1](https://commons.wikimedia.org/wiki/File:20200917_%EC%98%A4%EB%AA%A9%EC%B2%9C%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | 인하대 | 흰 원기둥, 네모난 세로 역명판, 안전문 앞의 짙은 석재 띠와 바닥을 가로지르는 가는 짙은 줄 | [사진 1](https://commons.wikimedia.org/wiki/File:Q1593043_Inha_University_A02.jpg) |
 | 숭의 | 네모 조명이 두 줄로 놓인 천장, 벽 아래 화강석, 안전문 앞의 짙은 석재 띠와 바닥을 가로지르는 가는 짙은 줄 | [사진 1](https://commons.wikimedia.org/wiki/File:Q16095154_Sungui_A01.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Q16095154_Sungui_Station_A01.jpeg) |
 | 신포 | 옅은 벽판과 네모 조명, 네모난 세로 역명판, 안전문 앞의 짙은 석재 띠와 바닥을 가로지르는 가는 짙은 줄 | [사진 1](https://commons.wikimedia.org/wiki/File:Sinpo_station%2C_Platform_1.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Q18815348_Sinpo_Station_A01.jpeg) |

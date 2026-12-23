@@ -51,7 +51,7 @@ export const bundang:Record<string,Fit>={
   // Gachon Univ.: straw tiles crossed by white courses, three greys on the floor.
   K223:{...base,median:slab,tile:'square',wall:0xdfc089,bands:[cornice,[2.44,.3,0xecebe3],[1.18,.3,0xecebe3]],stripe:[.3,3.2,0xecebe3,[0xecebe3,0xecebe3]],floor:0xcbc7bc,inlay:['weave',0x8b8a86]},
   // Taepyeong: herringbone brick. Yatap: plain courses under an amber cornice.
-  K224:{...base,median:slab,tile:'herringbone',wall:0x9b4a38,dado:[.6,0xb7b1a6],floor:0xccc3b7,inlay:['staves',0x8f8c86],lights:[[2.3,'cross',1.8],[-1.2,'cross',1.8]]},
+  K224:{...base,median:slab,tile:'herringbone',wall:0x7c4436,dado:[.6,0x9d988f],floor:0xccc3b7,inlay:['staves',0x8f8c86],lights:[[2.3,'cross',1.8],[-1.2,'cross',1.8]]},
   K225:{...base,median:slab,wall:0xe3e0db,panel:[1.5,.72],floor:0xc7bbad,lights:[[2.4,'along',1.5],[-1.2,'along',3]]},
   K226:{...base,median:slab,tile:'brick',wall:0x9c5f4b,arches:0x8a4c3a,bands:[cornice],floor:0xc9c6be,inlay:['checker',0x77777a],lights:[[2.4,'along',1.8],[-1.2,'along',3.6]]},
   // Imae: narrow cream stripes with brown caps on grey tile, white columns.
@@ -61,7 +61,7 @@ export const bundang:Record<string,Fit>={
     columns:{...white,r:.52,color:0xe2ddd0,hoops:[[.44,.26,0xa9683c],[.86,.14,0xc99a66],[2.74,.2,0xa9683c]],style:'tiled',base:0x9a9c9b}},
   // Sunae: white tiles with two sky blue courses under an amber cornice. Clay
   // strips in rose, brown and cream cover the columns.
-  K229:{...base,median:slab,tile:'square',wall:0xe4e2da,bands:[cornice,[2.37,.2,0x67a5c8],[1.08,.22,0x67a5c8]],floor:0xbdb2a8,columns:{...white,r:.55,color:0xa67960,style:'clay',base:0xa9acad}},
+  K229:{...base,median:slab,tile:'upright',wall:0xe4e2da,bands:[cornice,[2.37,.2,0x67a5c8],[1.08,.22,0x67a5c8]],floor:0xbdb2a8,columns:{...white,r:.55,color:0xa67960,style:'clay',base:0xa9acad}},
   // Jeongja and Migeum: cream tiles, dark squares and square tiled posts at Jeongja,
   // an amber cornice with the route over the name boards.
   K230:{...base,median:slab,tile:'square',wall:0xdcd6c0,bands:[cornice,[2.27,.1,0x86a878],[1.6,.1,0x86a878]],floor:0xc3beb7,inlay:['blocks',0x47484a],lights:[[2.3,'cross',1.8],[-1.2,'cross',3.6]],
@@ -71,23 +71,29 @@ export const bundang:Record<string,Fit>={
   // middle pair, with columns and round plates between them.
   K232:{...base,median:slab,wall:0xc9cf9c,floor:0xc9bdae,lights:[[2.2,'panel',2.6]],
     columns:{...white,bare:false,r:.6,pitch:9.6,color:0xcdb0ba,hoops:[[2.3,.2,0xb5bd74]],base:0x9a9b9b,style:'tiled'}},
-  // Bojeong: ochre panels below pale ones.
-  K234:{...base,wall:0xd9d8cf,dado:[1.05,0xa28052],panel:[1.5,.8],floor:0xb9b9af},
-  K235:{...base,wall:0xa3a19c,panel:[1.2,.62],joint:0x858480,dado:[1.18,0x77767a],floor:0xb9b8b0,columns:{...white,exit:0xc3a660,base:0x747267}},
-  K236:{...base,wall:0xd6d7cd,dado:[.95,0x8b897b],panel:[1.4,.72],floor:0xb7b7ae,inlay:['long',0x6a6c6c],lights:[[2.5,'panel',2.8],[-1.2,'panel',5.6]]},
+  // Bojeong: grey panels below pale ones with light joints, ochre ones only
+  // round the stairs (photographs 949, 3505, 28707 and 28808).
+  K234:{...base,wall:0xd9d8cf,joint:0xcdd8dc,dado:[1.05,0x82817c],coreDado:[1.4,0xa28052],panel:[1.5,.8],floor:0xb9b9af},
+  // Guseong: white columns with a dark foot, plain ochre ones at the stairs
+  // (photographs 20188, 28809 and 30159).
+  K235:{...base,wall:0xa3a19c,panel:[1.2,.62],joint:0x858480,dado:[1.18,0x77767a],floor:0xb9b8b0,core:0xcbc8b6,coreDado:[1.3,0xa07c4c],columns:{...white,exit:0xc3a660,base:0x747267,ring:[.52,.76,0x8b8a84]}},
+  // Singal: a plain pale floor and light joints (photographs 950, 951, 30156).
+  K236:{...base,wall:0xd6d7cd,joint:0xcdd8dc,dado:[.95,0x8b897b],coreDado:[1.1,0x857d68],panel:[1.4,.72],floor:0xb7b7ae,lights:[[2.5,'panel',2.8],[-1.2,'panel',5.6]]},
   // Giheung: olive panels at the foot of the walls, two islands.
-  K237:{...base,wall:0xd6dacf,dado:[1.08,0x8d8c45],floor:0xb5b4ab,lights:[[2.2,'cross',2.4]],columns:{...white,pitch:9.6}},
+  K237:{...base,wall:0xd6dacf,dado:[1.08,0x8d8c45],floor:0xb5b4ab,lights:[[2.2,'cross',2.4]],columns:{...white,pitch:9.6,ring:[.62,.96,0x96978c]}},
   K238:{...base,median:shaft,wall:0xe3e3de,core:mint,dado:[1.28,0x8a8c8e],floor:0xb5aeab,columns:white},
   K239:{...base,median:shaft,wall:0xdee2d9,core:mint,dado:[1.18,0x555d5a],floor:0xc3bcb2,columns:white},
   K240:{...base,median:shaft,wall:0xdfe0d9,dado:[1.28,slate],floor:0xafb2ae,columns:white},
-  K241:{...suwon,floor:0xb7b5b2,lights:[[2.2,'cross',2.4]],columns:{...white,bare:false,pitch:9.6}},
+  // Mangpo: light blue panels and columns round the stairs (photographs 4623, 6021 and 366).
+  K241:{...suwon,floor:0xb7b5b2,lights:[[2.2,'cross',2.4]],core:0x9fbcc6,columns:{...white,bare:false,pitch:9.6,exit:0x86adb8}},
   K242:{...suwon,median:shaft,floor:0xbcb8b2,core:mint,columns:{...white,exit:0x9ac08d}},
   K243:{...suwon,median:shaft,floor:0xc3beb6},
   // Maegyo and Suwon have orange and rose panels round the stairs.
   K244:{...suwon,median:shaft,floor:0xb4b3af,dado:[1.28,0x6a6668],core:0xcf8a50},
   K245:{...suwon,median:shaft,wall:0xe1dcd7,core:0xd8bdb9,floor:0xc0bab2,dado:[1.28,0x6a6668],columns:{...white,pitch:9.6}},
   K246:{...suwon,upright:true,floor:0xc5beb4,lights:[[2.2,'panel',2.6]],bench:[0x7d4a34,0xd6d4ce],columns:{...white,pitch:9.6,color:0x737a88,other:0xe8e8e4}},
-  K247:{...suwon,upright:true,floor:0xc8c1b9,columns:undefined},
+  // Omokcheon: a low mid-grey foot and a short grey course behind each board (photographs 370, 100 and 42899).
+  K247:{...suwon,upright:true,floor:0xc8c1b9,dado:[.82,0x83817d],tab:[3,.2,0x8f8f90],columns:undefined},
   // The Incheon end of 2016: pale panels over a granite foot, slate slabs at the
   // doors and slate courses across the floor.
   K269:{...suin,columns:{...white,base:0x8a8b8c}},

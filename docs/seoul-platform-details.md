@@ -792,7 +792,7 @@
 | Kd | K262 | 인천논현 | 호구포 방면 (+) | 인천논현역 호구포·원인재·송도 방면 2번 표지. 밝은 원주의 검은색 밑단 높이를 추정. | [하단 높이](https://commons.wikimedia.org/wiki/File:Incheon_Nonhyeon_Station_platform.JPG) |
 | Kd | K262 | 인천논현 | 소래포구 방면 (−) | 인천논현역 왕십리 방면 4번 계단 옆 흰색 기둥에 짙은 밑단이 낮게 둘러짐. | [기둥 하단·하단 높이](https://m.blog.naver.com/qkrtmdwns0x/222700234955) |
 | Kd | K263 | 호구포 | 인천논현 방면 (−) | 호구포역 2번 왕십리·수원·인천논현 승강장에 은색 기둥과 갈색 목재 좌판이 있음. | [의자](https://m.blog.naver.com/qkrtmdwns0x/222700236494) |
-| Kd | K264 | 남동인더스파크 | 원인재 방면 (+) | 남동인더스파크역 선로 쪽 2번 원인재·연수·송도 방면 표지. 승강기 앞 녹회색 각주가 보임. | [단면·기둥색](https://commons.wikimedia.org/wiki/File:Namdong_Induspark_Station_3.JPG) |
+| Kd | K264 | 남동인더스파크 | 원인재 방면 (+) | 남동인더스파크역 선로 쪽 2번 원인재·연수·송도 방면 표지. 승강장 기둥은 밝은 회색 원기둥이다. 녹회색 각주는 승강기 앞에만 있어 옮기지 않았다. | [단면·기둥색](https://commons.wikimedia.org/wiki/File:Namdong_Induspark_Station_3.JPG) |
 | Kd | K265 | 원인재 | 남동인더스파크 방면 (−) | 원인재역 2번 왕십리·남동인더스파크 방면. 측창 아래 목재색 긴 의자가 보임. 원인재역 같은 승강장의 남동인더스파크 안전문 화살표와 연속 창벽을 대조. 나무 좌판에 구분대 두 개가 보임. | [의자·좌석 수](https://commons.wikimedia.org/wiki/File:20230708_%EC%88%98%EC%9D%B8%EB%B6%84%EB%8B%B9%EC%84%A0_%EC%9B%90%EC%9D%B8%EC%9E%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) [대조](https://m.blog.naver.com/qkrtmdwns0x/224445725180) |
 | Kd | K266 | 연수 | 원인재 방면 (−) | 연수역 2번 왕십리·수원·원인재 표지와 승강기 앞 갈색 나무 긴 의자. | [의자](https://commons.wikimedia.org/wiki/File:20260708_%EC%97%B0%EC%88%98%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | Kd | K267 | 송도 | 연수 방면 (−) | 송도역 3·4번 모두 연수·수원·왕십리 방면. 원주 바로 밑에 낮은 회갈색 받침. | [기둥 하단·하단 높이](https://commons.wikimedia.org/wiki/File:20260708_%EC%86%A1%EB%8F%84%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
@@ -874,7 +874,7 @@
 | Kg | D19 | 광교 | 광교중앙 방면 (−) | 광교중앙 방향 문 앞 긴 석재 바닥 | [바닥](https://commons.wikimedia.org/wiki/File:Q21025133_Gwanggyo_A02.jpg) |
 | Kh | K409 | 판교 | 성남 방면 (+) | 판교역 경강선 여주 방면 표지와 같은 승강장 파란 띠 옆에 흰색 타일 벽과 가느다란 하부 검은 띠가 있음. | [벽](https://m.blog.naver.com/qkrtmdwns0x/223511917010) |
 | Kh | K410 | 성남 | 이매 방면 (+) | 이매 쪽 화살표와 창 가까이 있는 흰 원주와 크림색 바닥 | [기둥색·바닥](https://commons.wikimedia.org/wiki/File:20240330_%EA%B2%BD%EA%B0%95%EC%84%A0_%EC%84%B1%EB%82%A8%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
-| Kh | K411 | 이매 | 삼동 방면 (+) | 이매역 같은 답사의 경기광주·부발·여주 표지와 대조. 회색 사각 기둥 앞 벽을 따라 갈색 좌판이 이어짐. | [단면·기둥색·의자](https://m.blog.naver.com/qkrtmdwns0x/222698195042) |
+| Kh | K411 | 이매 | 삼동 방면 (+) | 이매역 같은 답사의 경기광주·부발·여주 표지와 대조. 회색 사각 기둥 앞 벽을 따라 밝은 참나무색 좌판이 이어짐. | [단면·기둥색·의자](https://m.blog.naver.com/qkrtmdwns0x/222698195042) |
 | Kh | K412 | 삼동 | 경기광주 방면 (+) | 삼동역 삼동 역명판과 부발·여주 표지, 창 너머 의자가 보이는 대기실 외장은 옅은 녹회색 패널. | [벽](https://commons.wikimedia.org/wiki/File:Samdong_stn_3.jpg) |
 | Kh | K413 | 경기광주 | 공통부 | 경기광주역 경기광주 승강장의 아치 서까래 사이 회색 천장판과 밝은 금속 기둥. | [천장·기둥색](https://m.blog.naver.com/qkrtmdwns0x/222900369882) |
 | Kh | K414 | 초월 | 경기광주 방면 (−) | 경기광주 화살표가 있는 문 위 옅은 회색 천장 | [천장](https://elecs.tistory.com/195) |

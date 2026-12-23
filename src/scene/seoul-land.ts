@@ -17,6 +17,7 @@ import {besideIsland,onIsland} from './daebang-platforms.ts'
 import {onSuwonIsland,wideRow} from './wide-yards.ts'
 import {SidetrackLevels,drawSidetrackBed,onPlatform,sidetrackMastClear} from './sidetrack-support.ts'
 import {hanyangOverlay} from './hanyang-yard.ts'
+import {yeojuMapped} from './stations/yeoju-yard.ts'
 import {woodland,type Woodland} from './woodland.ts'
 import {coverAt,decodeCover,type Cover} from '../seoul/cover.ts'
 import {fields,landMask,embankments} from './fields.ts'
@@ -397,7 +398,9 @@ export class SeoulLand{
     // bore, or daylight shows through the ground around a narrow one and
     // the ground lies on the outer tracks of a wide one.
     const {side,tubeR,cy}=proportions(this.c),tube=isTube(this.c,d),centre=tube?0:gapAt(this.c,d)/2
-    const scale=6.4/(tube?tubeR*.8:centre+side+.2-Math.min(0,sidingAt(this.c,d))),drop=tube?7.22-tubeR-cy:0
+    // At Chowol the ground falls below the platforms before the exit.
+    const st=this.c.nearest(d),platforms=this.c.line.code==='Kh'&&Math.abs(d-st.d)<=st.half+3?st.edge+(st.width||5.3)+.4:0
+    const scale=6.4/(tube?tubeR*.8:centre+Math.max(platforms,side+.2-Math.min(0,sidingAt(this.c,d)))),drop=tube?7.22-tubeR-cy:0
     for(let u=i-2;u<=i+2;u++)for(let v=j-2;v<=j+2;v++){
       const dx=u*32-p.x,dz=v*32-p.z,range=dx*dx+dz*dz
       const id=u*65536+v
@@ -487,7 +490,7 @@ export class SeoulLand{
     if(gyeongwonMapped(this.c,cx,cz))return
     if(oksuMapped(this.c,cx,cz)||neighbourMapped(this.c,cx,cz))return
     if(this.c.line.code.startsWith('K1')&&yeongdeungpoMapped(cx,cz)||oryuMappedYard(this.c,cx,cz))return
-    if(guroRightOfWay(this.c,cx,cz)||geumjeongMapped(this.c,cx,cz)||arexMappedSiding(this.c,cx,cz))return
+    if(yeojuMapped(this.c,cx,cz)||guroRightOfWay(this.c,cx,cz)||geumjeongMapped(this.c,cx,cz)||arexMappedSiding(this.c,cx,cz))return
     if(this.c.line.code==='K1'){
       const t=-.866*(cx+9573)+.5*(cz-7760),q=-.5*(cx+9573)-.866*(cz-7760)
       if(t>=-300&&t<390&&q>-6&&q<31)return

@@ -11,7 +11,8 @@ const base:Fit={
   // Close rows of deep columns between the tracks, seen from the cab.
   median:{form:'slab',length:1,pitch:3,color:0x8f8b80}
 }
-const early:Fit={...base,inlay:['long',0x5b5c5e]}
+// Bare concrete closes the space above the doors (cab video, 276 to 1119 s).
+const early:Fit={...base,inlay:['long',0x5b5c5e],shell:0x8a877f}
 const thick={r:.64,pitch:9.6,color:0xe6e6e3,u:3.3,base:0x9a9b9b,style:'rings' as const,bare:true}
 const yellow=0xd9a51c
 export const shinbundang:Record<string,Fit>={
@@ -26,10 +27,10 @@ export const shinbundang:Record<string,Fit>={
   D08:{...early,columns:thick},
   // Wall reliefs of plum trees between the magenta name panels.
   D09:{...early,columns:{...thick,exit:yellow},forest:true},
-  D10:{...early,columns:{...thick,exit:yellow}},
+  D10:{...early,blind:[14,0x8a877f],columns:{...thick,exit:yellow}},
   D11:{...early,columns:thick},
   // A narrow gallery without columns in front of a long bare wall.
-  D12:early,
+  D12:{...early,blind:[14,0x8f8c80,true]},
   D13:{...base,inlay:['long',0x6b6c6d],lights:[[1.35,'spot',1.6],[2.7,'cross',1.9]]},
   // The southern extension of 2016 marks its stairs with yellow columns.
   D14:{...base,columns:{...thick,exit:yellow}},

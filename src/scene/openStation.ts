@@ -5,7 +5,7 @@ import {gwanggyoHouse,gwanggyoWalls} from './stations/gwanggyo.ts'
 import {geumjeongStation} from './geumjeong.ts'
 import {dangsanStation,dangsanDoors} from './dangsan.ts'
 import {platformDetails} from './platform-details.ts'
-import {doorFinish,finishPitch,railwayOpen,unlitByDay} from './platform-finish.ts'
+import {doorFinish,finishPitch,orangePads,railwayOpen,unlitByDay} from './platform-finish.ts'
 import {doorHead,doorPanes} from './stations/door-heads.ts'
 import {stationSurvey} from './station-survey.ts'
 import {jayangStation} from './jayang.ts'
@@ -28,6 +28,7 @@ import {gaehwa} from './gaehwa.ts'
 import {hanyangPlatform} from './hanyang-platform.ts'
 import {hanyangSeoul} from './hanyang-seoul.ts'
 import {hanyangOuter,hanyangSide} from './hanyang-yard.ts'
+import {yeojuSide} from './stations/yeoju-yard.ts'
 import {railFoot} from './rail-ground.ts'
 import {yongsanRoof} from './yongsan-roof.ts'
 import {guilStation} from './guil.ts'
@@ -61,7 +62,7 @@ import {campusPlatforms} from './stations/line2-campus.ts'
 import {lineTwoElevated} from './stations/line2-elevated.ts'
 import {seohae,seohaeStation} from './stations/seohae.ts'
 import {gullRoof,gullRoomAt,gullCanopy} from './stations/gyeonggang-canopy.ts'
-import {sindun,sindunHall,sindunOpening} from './stations/sindun.ts'
+import {sindun,sindunHall,sindunRoof} from './stations/sindun.ts'
 import {suinRoof,suinStation,type SuinRoof} from './stations/suin.ts'
 import {deckHall,deckSoffit,deckStation} from './stations/deck-hall.ts'
 import {suinHall,suinHalls,suinSlab} from './stations/suin-hall.ts'
@@ -147,7 +148,7 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
   const id=st.stop.code
   // Shinbundang: white frames, near-black glass and one dark notice band.
   // GTX-A: the same white head with orchid jambs and an orchid stripe.
-  const shin=b.course.line.code==='Kg'&&!st.outside,gtx=b.course.line.code.startsWith('Ko')
+  const shin=b.course.line.code==='Kg',gtx=b.course.line.code.startsWith('Ko')
   // Mint door heads: Seobinggo and Hannam 2019, Eungbong 2019 and 2022.
   const jungang=/^KcS?$/.test(b.course.line.code)&&(['K110','K111','K112','K113','K115','K116'].includes(st.stop.code)||/^K(1(1[89]|2\d|3[0-8])|3(1[789]|2\d|3[0-5]))$/.test(st.stop.code))||
     b.course.line.code==='Ki'&&/^S(0[789]|10)$/.test(st.stop.code)||
@@ -183,7 +184,6 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
   // Photo series in docs/seoul-station-survey.md. The orange reveal
   // surrounds each opening, while the broad band travels with each leaf.
   const orange=b.course.line.code==='Kb'
-  const gwanggyo=b.course.line.code==='Kg'&&id==='D19'
   const uline=b.course.line.code.startsWith('Kj')&&id>='U110'&&id<='U125'
   // Only Hoeryong still had its red runners in the recent platform photographs.
   // Balgok and Beomgol lay dark mats at some of the doors.
@@ -192,9 +192,8 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
   const purple=b.course.line.code==='K4'&&id==='421'
   // Dongmyo (#27896) has lilac strips beside its doors.
   const lilac=!!maker&&b.course.line.code.startsWith('K1')&&id==='127'
-  const jamb=lilac?0x7560ab:purple?0x7a66ad:orange?0xeb923a:gtx?0xb36fae:uline||gwanggyo?0xe6e6e2:metal
-  const whiteHead=kk||gtx||shin||orange||gold||uline||gwanggyo||jayang||dangsan||shed||b.course.line.code==='Kg'&&['D09','D10'].includes(st.stop.code)
-  const xx=x-s*.12
+  const jamb=lilac?0x7560ab:purple?0x7a66ad:orange?0xeb923a:gtx?0xb36fae:uline?0xe6e6e2:metal
+  const whiteHead=kk||gtx||shin||orange||gold||uline||jayang||dangsan||shed  const xx=x-s*.12
   b.sweep('base',a,z,[[xx,top,.57],[xx,top+.65],[x+s*.12,top+.65],[x+s*.12,top],[xx,top,.57]],whiteHead?0xf3f4f3:bundang?0xe2e5e6:maker?.head??metal)
   // A separate plate keeps the lit face of the lintel flat.
   const flush=!!maker&&(labels.flushHeader||nine||gold||airport)
@@ -334,7 +333,7 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
       }
       b.box('base',d+o*(width*.5+.023),x,f+1.137,.235,2.274,.111,jamb)
       // No coloured ticks beside the pads on the Gyeongui, Gyeongchun and Ui lines.
-      if(!panes&&!shin&&!gtx&&!gold&&!nine&&!airport&&!line1&&!/^K[cfl]/.test(b.course.line.code))b.box('paint',d+o*(width*.5+.19),edge+s*1.28,f+.017,.61,.01,.066,trim)
+      if(!panes&&!shin&&!gtx&&!gold&&!nine&&!airport&&!line1&&!bundang&&!orangePads(b.course.line.code,id)&&!/^K[cfl]/.test(b.course.line.code))b.box('paint',d+o*(width*.5+.19),edge+s*1.28,f+.017,.61,.01,.066,trim)
       b.box('base',d+o*width*.5,x,top+.33,.25,.657,.014,0x777f82)
     }
     // Separate red runners on the photographed U Line platform faces.
@@ -633,8 +632,9 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
     if(dome){
       // The shared hall is built once after the platforms.
     }else if(gull){
-      const [u,v]=cut?sindunOpening(b.course,st):[0,0]
-      gullCanopy(b,st,gull,a,z,left,right,f,access,plinth,cut?{a:u,z:v,side:fence}:undefined,local?[access-6,access+6]:undefined)
+      if(cut)for(const [from,to,open] of sindunRoof(b.course,st,a,z))
+        gullCanopy(b,st,gull,from,to,left,right,f,access,plinth,{...open,side:fence})
+      else gullCanopy(b,st,gull,a,z,left,right,f,access,plinth,undefined,local?[access-6,access+6]:undefined)
     }else if(suin){
       curvedCanopy(b,a,z,left-.86,right+.86,roof,.64,survey.beam??0x7d8384)
       if(fence){
@@ -756,6 +756,8 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         else if(survey.lights==='cross')b.box(tube,d,x,h-.29,1.32,.047,.144,0xdce8f9)
         else if(survey.lights==='panel')b.box(tube,d,x,h-.29,.48,.047,.48,0xdce8f9)
         else b.box(tube,d,x,h-.29,.144,.047,2.79,0xdce8f9)
+        // Under the hall the trunking hangs from the slab.
+        if(cut&&sindunHall(b.course,st,d))b.box('steel',d,x,(h+6.25)/2,.03,6.61-h,.03,0x83878b)
       }
       if(arch||dome||gull||wings||vault||bow||web)continue
       const gutter=center+s*(span/2-.09)
@@ -945,8 +947,10 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         // Korail hangs its boards from the canopy. Seoul Station stands them by the fence.
         const hung=/^K[4cf]$/.test(b.course.line.code)?labels.plaque:undefined,wide=hung?.width??3.38,high=hung?.height??.704
         const suspended=gyeonggang||!!hung&&st.stop.code!=='P313'||labels.korail&&(!fence||/^K[cf]/.test(b.course.line.code)&&st.stop.code!=='P313')
-        const x=suspended&&fence?center+fence*(w*.5-.91):fence?center+fence*(w*.5-.26):center
-        const y=suspended?Math.min(h-.85,f+2.68):f+1.64
+        // Sindundoyechon has them on the stone wall (photographs 675 and 6087).
+        const mounted=cut&&!!fence
+        const x=mounted?center+fence*(w*.5-.12):suspended&&fence?center+fence*(w*.5-.91):fence?center+fence*(w*.5-.26):center
+        const y=mounted?f+2.1:suspended?Math.min(h-.85,f+2.68):f+1.64
         const bar=suspended?h:f
         const board=fence&&!hung?labels.plaque:undefined
         if(board){
@@ -955,7 +959,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
           b.face(labels.nameFor(fence!==st.side),mid,q-fence*.035,y,board.width??3.4,board.height??.68,-fence*HALF)
         }else b.box('steel',mid,x,y,.136,high+.076,wide+.11,0x4a5055)
         for(const o of board?[]:[-1,1]){
-          b.box('steel',mid+o*wide*.373,x,(y+bar)/2,.063,Math.abs(bar-y),.063,0x888d92)
+          if(!mounted)b.box('steel',mid+o*wide*.373,x,(y+bar)/2,.063,Math.abs(bar-y),.063,0x888d92)
           if(o!==fence)b.face(labels.nameFor(o===st.side),mid,x+o*(.072+extra),y,wide,high,o*HALF)
         }
       }else if(i%3===1&&!(gyeonggang&&Math.abs(Math.abs(mid-st.d)-20)<5))bench(mid,gwanggyo?wallPost-fence*.35:center+(fence&&windowSeat(stationKey(b.course.line.code,st.stop.code))?fence*(w*.5-.42):0),side)
@@ -1890,6 +1894,7 @@ export function catenary(b:Batch,st:Platform,left:number,right:number,hub:boolea
     const gap=gapAt(c,d),siding=sidingAt(c,d)
     const han=hanLayout(c,d)
     const roads=han?[...han.positions,...hanSiding(c,d)]:[0,gap,...(siding?[siding,gap-siding]:[])]
+    if(kh&&st.stop.code==='K420')roads.push(c.dir>0?-yeojuSide(c,d,-1):gap+yeojuSide(c,d,1))
     if(st.stop.name==='한대앞')roads.push(hanyangOuter(c,d)-hanyangSide(c,d,-1),gap-hanyangOuter(c,d)+hanyangSide(c,d,1))
     if(gyeongwonStation(c,st))roads.push(...gyeongwonExtra(c,d))
     if(hub&&c.line.code.startsWith('Kc'))roads.push(...yardRoads(gap/2+32*c.dir,c.dir))

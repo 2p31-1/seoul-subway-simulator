@@ -8,7 +8,7 @@ import {fretKey,twinSeats,octagonBench,plasticSeats,ringSeats,slabSeats,wallSeat
 import {stationKey} from './stations/ansan-line.ts'
 import {floorPattern,layFloor} from './stations/line-floors.ts'
 import {paintWall,wallPattern} from './stations/wall-patterns.ts'
-import {bucketSeats,columnHead,doorwayMarks,finishPitch,floorFinish,platformFinish,railwayOpen,secondPhase,slabBench,tactileTint,throughRail,steelStools,loopBench,tileShaft,postLight,wallLight,type Finish} from './platform-finish.ts'
+import {bucketSeats,columnHead,doorwayMarks,finishPitch,floorFinish,orangePads,platformFinish,railwayOpen,secondPhase,slabBench,tactileTint,throughRail,steelStools,loopBench,tileShaft,postLight,wallLight,slabRoute,type Finish} from './platform-finish.ts'
 import {centreBoards,centreWall,stripeFlank,wallHalf} from './stations/centre-wall.ts'
 import {leanDepth,leanWall} from './stations/lean-wall.ts'
 import {stairWalls} from './stations/stair-walls.ts'
@@ -434,8 +434,8 @@ export class Station {
     const yard=this.c.line.code==='K9'&&st.stop.code==='901'
     const floorLight=polished?(d:number)=>luminous(d)*1.12:luminous
     // Tactile pads at the doors only, laid by the station's own model.
-    const gyeonggang=this.c.line.code==='Kh'&&!!this.outdoor
-    const pads=arex||yard||gyeonggang||this.c.line.code==='Km'
+    const orange=!!this.outdoor&&orangePads(this.c.line.code,st.stop.code)
+    const pads=arex||yard||orange||this.c.line.code==='Km'
     const university=konkuk(this.c,st)
     const dangsan=this.c.line.code==='K2'&&st.stop.code==='237'
     const inlay=floorPattern(this.c.line.code,st.stop.code)
@@ -840,9 +840,10 @@ export class Station {
       if(korea){
         for(const {a,z,doors} of extensions)stationDoors(b,this.labels,doors,edgeX,s,f,width,strip,a,z)
         stationDoors(b,this.labels,positions,edgeX,s,f,width,strip,start,end,animated?[this.slideA,this.slideB]:undefined)
+        const orange=!!this.outdoor&&orangePads(this.c.line.code,st.stop.code)
         const open=this.outdoor&&(this.padded||railwayOpen(this.c.line.code)||this.c.line.code.startsWith('K1'))
         if(this.c.line.code==='K9'&&st.stop.code==='901')doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,true)
-        else if(this.c.line.code==='Kh'&&this.outdoor)doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,true,true,0xe0c4e6)
+        else if(orange)doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,true,true,0xe0c4e6)
         else if(open)doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,this.padded&&'single',false)
         else if(this.finish?.doors&&!this.fit&&(!this.outdoor||this.doorPads)&&!this.details[edgeX>gap/2?1:0].forest)
           doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,edgeCeiling(this.form,this.mixed?edgeX<gapAt(this.c,st.d):side>0&&!this.single,f,this.y),/^K[cl]$/.test(this.c.line.code)?'single':this.doorPads,true,this.yellow)
@@ -1491,13 +1492,13 @@ export class Station {
     const station=stationKey(this.c.line.code,this.st.stop.code),slab=slabSeats[station]
     if(wallSeat(b,station,d,x,s,f))return
     if(slab!==undefined)return slabBench(b,d,x,f,slab)
-    if((this.outdoor&&railwayOpen(this.c.line.code)||this.c.line.code==='Kc')&&!detail.benchSeatCount)return slabBench(b,d,x,f,detail.bench)
+    if((this.outdoor&&slabRoute(this.c.line.code)||this.c.line.code==='Kc')&&!detail.benchSeatCount)return slabBench(b,d,x,f,detail.bench)
     if(this.finish?.slab)return slabBench(b,d,x,f,parseInt(this.finish.slab.slice(1),16))
     if(this.c.line.code==='K8'&&Number(this.st.stop.code)<810)return loopBench(b,d,x,f)
     if(uLineHall(this.c.line.code,this.st.stop.code))return uLineSeats(b,d,x,s,f)
     // Benches of the open stairs stand below their flights (ui-atrium.ts).
     if(this.hall?.open&&d>this.hall.well[0]&&d<this.hall.well[1])return
-    if(this.c.line.code==='Kl')return uiBench(b,d,x,f,detail.bench)
+    if(this.c.line.code==='Kl')return uiBench(b,d,x,f,detail.bench??(this.c.line.code==='Kh'?0x9a5a35:undefined))
     const count=detail.benchSeatCount??5,scale=count/5
     if(this.finish?.wood&&!detail.benchSeatCount){
       // Three varnished planks on a pair of steel frames. The back rail of

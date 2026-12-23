@@ -342,9 +342,16 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     // 165 m, centred on the stop. Phase 3 is fitted out for six cars only.
     // Gaehwa's platform is offset from its stop, see platformReach. Both
     // operators' gates at Gimpo Airport run from X00 to X22, 22 bays of
-    // 7.5 m (A-102 and A-103).
-    const eightCars=gimpo||nine&&+labels[j].code>=903&&+labels[j].code<=930
-    const platformLength=seobinggo?206:wangsimni?230:eungbong?240:oksu?220:eightCars?165:undefined
+    // 7.5 m (A-102 and A-103). The Gyeonggang line was built for six cars
+    // but runs four: cab video y1SC3C0GhiI shows some 40 m of platform ahead
+    // of the stopped train at Chowol. Take the open stations' mapped 144 m.
+    // Shinbundang's first section has eight-car platforms for its six-car
+    // trains. Cab video te6Zs1Dt26g (276, 408, 546 and 1119 s) shows about a
+    // car's length of them ahead. Those from Migeum on end with the train.
+    const eightCars=gimpo||nine&&+labels[j].code>=903&&+labels[j].code<=930||
+      line.code==='Kg'&&['D07','D08','D09','D11'].includes(labels[j].code)
+    const platformLength=seobinggo?206:wangsimni?230:eungbong?240:oksu?220:eightCars?165:
+      line.code==='Kh'&&!outside[j]?144:undefined
     if(jangam||sinnae||dobongsan||terminal||gimpo)siding=undefined
     // Yongsan 3/4 and 5/6 face outwards from their respective track
     // pairs. Platforms 2–3 and 4–5 share islands, 6 has its own side.
@@ -404,10 +411,11 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
       // a train's stop to the platform centre must not move tunnel mouths.
       let marks=portals[[line.code==='K9X'?'K9':line.code,labels[j].code,next.code].join(' ')]
       // The Choweol tunnel tag ends at the station building, before
-      // the covered platforms. Daylight returns just east of the stop.
+      // the covered platforms. Cab views 8604 to 8606 show daylight right behind
+      // the eastern end of the platforms, about 75 m from the stop.
       if(line.code==='Kh'&&marks){
-        if(name==='초월')marks=next.name==='경기광주'?[1,...marks.slice(2)]:[1,.019,...marks.slice(1)]
-        if(next.name==='초월')marks=name==='경기광주'?marks.slice(0,-1):[...marks,.981]
+        if(name==='초월')marks=next.name==='경기광주'?[1,...marks.slice(2)]:[1,.0054,...marks.slice(1)]
+        if(next.name==='초월')marks=name==='경기광주'?marks.slice(0,-1):[...marks,.9742]
       }
       const endState=outside[j+1]?0:1
       if(marks&&marks[0]===tunnel&&(tunnel^((marks.length-1)%2))===endState){

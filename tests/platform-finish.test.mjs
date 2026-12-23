@@ -10,7 +10,7 @@ import {Station} from '../src/scene/station.ts'
 import {gapAt,sidingAt} from '../src/scene/way.ts'
 import {stationPlaque} from '../src/scene/station-plaques.ts'
 import {repeats} from '../src/scene/stations/line2-finish.ts'
-import {doorwayMarks,finishPitch,platformFinish,secondPhase} from '../src/scene/platform-finish.ts'
+import {doorwayMarks,finishPitch,orangePads,platformFinish,secondPhase} from '../src/scene/platform-finish.ts'
 
 test('platform finishes name real stations once per field',()=>{
   const net=seoulNetwork(db),seen=new Set()
@@ -286,4 +286,13 @@ test('the columns of wide side platforms go on past the stairs, up to where the 
     if(step)assert.ok(near.at(-1)<16.45,id)
     else assert.ok(near.at(-1)>50,id)
   }
+})
+
+test('open Suin and Gyeonggang platforms have pads at the doors, the Line 4 stretch keeps its line',()=>{
+  for(const id of ['K209','K210','K248','K250','K259','K267'])assert.ok(orangePads('Kd',id),id)
+  for(const id of ['K211','K247','K251','K258','K269'])assert.ok(!orangePads('Kd',id),id)
+  assert.ok(orangePads('Kh','K415'));assert.ok(orangePads('Kg','D19'));assert.ok(!orangePads('Kg','D18'))
+  for(const id of ['X101','X102','X103','X105','X106'])assert.equal(platformFinish('Ko',id,1).guide,false,id)
+  for(const id of ['K217','K243','K244','K245','K271'])assert.equal(platformFinish('Kd',id,1).guide,false,id)
+  assert.ok(!orangePads('K4','K251'))
 })

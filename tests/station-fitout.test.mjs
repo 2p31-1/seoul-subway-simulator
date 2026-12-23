@@ -60,9 +60,10 @@ for(const [code,last,codes] of [
     // Brushed casings only stand along the middle of the Terminal 1 island.
     assert.ok(id==='A10'?cased.length>4&&cased.every(x=>Math.abs(x-gap/2)<.1):!cased.length,id)
     const blocked=[]
-    let count=0
+    let count=0,past=0
     for(const [t,q,h] of corners(b,course,st)){
       count++
+      past=Math.max(past,Math.abs(t)-st.half)
       assert.ok(Number.isFinite(q+h),id+' has a vertex without a position')
       for(const track of extra?[0,gap,extra,gap-extra]:[0,gap])if(Math.abs(q-track)<train.width/2&&h>.1&&h<3.8)blocked.push(['track',t.toFixed(1),q.toFixed(2),h.toFixed(2)])
       // Nothing stands in the first metre behind the screen doors.
@@ -72,6 +73,8 @@ for(const [code,last,codes] of [
       }
     }
     assert.deepEqual(blocked.slice(0,3),[],id)
+    // Closed walls run on past the platforms as far as the bored tunnel.
+    if(code==='Kg')assert.ok(['D10','D12'].includes(id)?past>13.5&&past<14.5:past<2,id+' '+past)
     assert.ok(count>1000&&count<165000,id+' '+count)
   }
 })
