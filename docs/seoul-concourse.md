@@ -211,3 +211,20 @@
 | 정부과천청사 439 | 초록·주황·갈색 타일이 흩어짐 | [사진 1](https://m.blog.naver.com/digmon2001/220811301348), [사진 2](https://www.kric.go.kr/jsp/board/portal/sub05/res/themeEssayDetail.jsp?board_seq=4084) |
 | 인덕원 440 | 붉은 벽돌 | [사진](https://m.blog.naver.com/jeon704/222111392184) |
 | 범계 442 | 주황 네모 타일 | [사진](https://commons.wikimedia.org/wiki/File:Anyang035.JPG) |
+
+## 3·4호선 대합실 벽·기둥 보완
+
+아래 값은 모두 사진에서 눈으로 어림한 추정이다.
+
+| 역 | 고친 것 | 자료 |
+|---|---|---|
+| 정발산 311 | 타일 벽을 회색 큰 판으로, 흰 둥근 기둥 | [사진](https://m.blog.naver.com/qkrtmdwns0x/223437692557) |
+| 삼송 318 | 타일 기둥을 흰 둥근 판 기둥으로 | [사진](https://m.blog.naver.com/qkrtmdwns0x/223535894011) |
+| 녹번 323 | 네모 기둥에 황갈색·주황 세로 띠 | [사진](https://m.blog.naver.com/qkrtmdwns0x/222665223892) |
+| 무악재 325 | 벽 타일 사이의 흰 가로줄 두 쌍 | [사진](https://m.blog.naver.com/qkrtmdwns0x/222665215720) |
+| 경복궁 327 | 짙은 격자 천장 | [사진 1](https://commons.wikimedia.org/wiki/File:Gyeongbokgung-G.JPG), [사진 2](https://commons.wikimedia.org/wiki/File:Gygbkggst06.jpg) |
+| 수유 414 | 회색 판이 군데군데 섞인 바닥 | [사진 1](https://data.si.re.kr/photo/06C02504Dc70000), [사진 2](https://data.si.re.kr/photo/06C02505Dc40000) |
+| 남태령 434 | 천장의 노란색을 옅게 하고 회청색 가로 띠를 넣음 | [사진](https://www.kric.go.kr/jsp/board/portal/sub05/res/themeEssayDetail.jsp?board_seq=4059) |
+| 선바위 435 | 벽과 기둥의 초록 줄, 갈색 아랫단 | [사진](https://m.blog.naver.com/qkrtmdwns0x/222721726011) |
+| 대공원 437 | 기둥의 붉은 기를 줄임 | [사진](https://m.blog.naver.com/qkrtmdwns0x/222721735668) |
+| 과천 438 | 기둥의 가는 분홍 띠 다섯 줄, 벽의 주황·분홍 줄 | [사진 1](https://m.blog.naver.com/digmon2001/220197525102), [사진 2](https://m.blog.naver.com/qkrtmdwns0x/222721760644) |
