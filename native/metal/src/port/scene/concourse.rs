@@ -856,7 +856,12 @@ fn hall_signs(b: &Batch, st: &Platform, shades: &Shades, turn: bool) -> Prints {
             rect(p, &way, 0., 0., 1024., 96.);
         } else {
             rect(p, if nine || amber { beam } else { "#ffc91c" }, 0., 0., 430., 96.);
-            rect(p, if dark { beam } else { "#f7f7f3" }, 430., 0., 594., 96.);
+            // Without numbered exits the whole board has one colour.
+            if !list.is_empty() {
+                rect(p, if dark { beam } else { "#f7f7f3" }, 430., 0., 594., 96.);
+            } else {
+                rect(p, if nine || amber { beam } else { "#ffc91c" }, 430., 0., 594., 96.);
+            }
         }
         write(p, "나가는 곳", 150., 48., 58., 240., ink, 700);
         write(p, "Way Out", 342., 48., 34., 140., ink, 500);
@@ -874,7 +879,7 @@ fn hall_signs(b: &Batch, st: &Platform, shades: &Shades, turn: bool) -> Prints {
             }
             write(p, e, x, 50., pitch * 0.66, pitch * 0.74, if board.is_some() { &way } else { INK }, 700);
         }
-        arrow(p, 984., 48., 30., 0., if dark { "#fff" } else { ink });
+        arrow(p, 984., 48., 30., 0., if dark && !(list.is_empty() && late) { "#fff" } else { ink });
     });
     let booth = sign(&format!("{id} booth"), 512., 64., &|p| {
         rect(p, "#eef1ef", 0., 0., 512., 64.);
