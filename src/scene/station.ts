@@ -599,7 +599,7 @@ export class Station {
         const x=left===wall?left+.95:right-.95
         b.sweep('ribs',a,z,[[x-.15,f+.009],[x+.15,f+.009]],0xfbd484,.3)
       }
-      if(!this.nine&&!this.fit&&!this.gayang&&!dangsan&&!geumjeong&&!detail.forest&&stairwell(this.c,st).outer<1.1&&!oneGuide(this.c.line.code,st.stop.code)&&!look&&!pads&&!(this.outdoor&&this.c.line.code.startsWith('K1'))&&(this.outdoor&&!this.padded&&!this.finish?.lead&&!/^K[34]$/.test(this.c.line.code)||this.finish?.guide!==false)&&(left===wall||right===farWall)){
+      if(!this.nine&&!this.fit&&!this.gayang&&!dangsan&&!geumjeong&&!detail.forest&&stairwell(this.c,st).outer<1.1&&!oneGuide(this.c.line.code,st.stop.code)&&!look&&!pads&&!(this.outdoor&&this.c.line.code.startsWith('K1'))&&(this.outdoor&&!this.padded&&!this.finish?.lead&&!/^K[34]$/.test(this.c.line.code)&&!(/^K[cf]/.test(this.c.line.code)&&this.finish?.guide===false)||this.finish?.guide!==false)&&(left===wall||right===farWall)){
         const x=left===wall?left+1.45:right-1.45
         // Older stations keep their pale guiding slabs instead of yellow ones.
         if(detail.guide===undefined){

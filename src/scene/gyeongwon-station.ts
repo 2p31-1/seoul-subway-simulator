@@ -1,4 +1,4 @@
-import {nameStrip} from './stations/canopies.ts'
+import {nameStrip,vendors} from './stations/canopies.ts'
 import {escalatorPair,escalators} from './stations/escalators.ts'
 import type {Course,Platform} from '../course.ts'
 import type {signs} from './signs.ts'
@@ -300,14 +300,16 @@ function wangsimni(b:Batch,st:Platform,f:number,labels:Signs,aprons:Apron[]){
         for(const v of [1.63,3.63])b.box('steel',d+v,center(d),f+.21,.93,.432,.17,steel)
       }
     }
+    // Drinks, coffee and snacks in a row between two piers (40098).
+    if(q!==mid)vendors(b,at(59.5),center(at(59.5)),f,-s,3,[0xc3c6c7,0x9da2a5,0xe0a81e])
     stair(b,st,x(q),f,s,labels)
   }
-  // Single dark stones are scattered over the island.
-  const rng=random(116)
-  for(const {left,right} of aprons)for(let u=-84;u<126;u+=2){
-    const d=Math.round((at(u)+(rng()-.5)*1.2)/.4)*.4,k=Math.floor((right-left-3.2)/.4*rng())
-    const q=left-.16+.4*(k+5)
-    b.sweep('base',d+.006,d+.394,[[q+.006,f+.009],[q+.394,f+.009]],0x4b4e51,2.4,.4)
+  // Single stones in two shades stand out of step over the island (4238,
+  // 27986). Size and pitch are estimates from the slabs beside them.
+  for(const {left,right} of aprons)for(let i=0,u=-84;u<126;i++,u+=1.8){
+    const d=Math.round(at(u)/.6)*.6
+    for(let k=0,q=left+1.62+(i%2)*1.2;q+.6<right-1.6;k++,q+=2.4)
+      b.sweep('base',d+.006,d+.594,[[q+.006,f+.009],[q+.594,f+.009]],(i+k)%2?0x80878a:0x4b4e51,2.4,.4)
   }
   wangsimniMall(b,st)
 }

@@ -30,7 +30,7 @@ test('platform finishes name real stations once per field',()=>{
       else if(field==='slab'||field==='drum')assert.match(value,/^#[0-9a-f]{6}$/,key)
       else if(field==='inlay')assert.match(value,/^#[0-9a-f]{6}$/,key)
       else if(field==='stripes')assert.ok(value.length>1&&value.every(c=>/^#[0-9a-f]{6}$/.test(c)),key)
-      else if(field==='through')assert.ok(['rail','bars','glass','mesh'].includes(value),key)
+      else if(field==='through')assert.ok(['rail','bars','glass','mesh','smoke'].includes(value),key)
       else if(field==='vending')assert.match(value,/^#[0-9a-f]{6}$/,key)
       else if(field==='hoops'||field==='collar'||field==='seams')assert.equal(value,true,key)
       else if(field==='bandHeight')assert.ok(value>.3&&value<3.3,key)
@@ -312,7 +312,7 @@ test('the columns of wide side platforms go on past the stairs, up to where the 
 test('Korail door studs follow the photographs on every platform edge',()=>{
   // Strip with red studs, strip with yellow doors, yellow pads. Refuge
   // islands used to lose the strip on the edge next to the main track.
-  for(const [route,id,strip,red,pads] of [['Kc','K112',4,4,0],['Kc','K121',4,4,0],['Kc','K114',2,0,0],['Kc','K335',0,0,4],['Kf','K121',0,0,4],['Kc','K122',2,2,4]])for(const dir of [1,-1]){
+  for(const [route,id,strip,red,pads] of [['Kc','K112',4,4,0],['Kc','K121',4,4,0],['Kc','K114',2,0,0],['Kc','K335',0,0,4],['Kf','K121',0,0,4],['Kc','K122',2,2,4],['Kc','K116',2,2,2],['Kc','K320',4,0,4],['Kc','K322',4,0,0],['Kc','K110',0,0,4]])for(const dir of [1,-1]){
     const {plan,tracks}=departure(db,route,dir===1?0:seoulNetwork(db)[route].stops.length-1,dir),course=new Course(plan.line,dir,tracks)
     const st=course.stations.find(p=>p.stop.code===id),long=new Set(),studs=new Set(),short=new Set()
     const m=new Station(course,{material:()=>({}),has:()=>true,ownSign(){},tile:{tile:1.2}},st,{},null,{})
@@ -335,9 +335,22 @@ test('open Suin and Gyeonggang platforms have pads at the doors, the Line 4 stre
   assert.ok(!orangePads('K4','K251'))
 })
 
+// 중랑·양원·양정·한국항공대 사진에는 승강장 안쪽을 따라가는 노란 줄이 없다.
+test('no guiding line runs along the inside of platforms photographed without one',()=>{
+  for(const [route,ids] of Object.entries({Kc:['K119','K122','K125','K318'],Kf:['K119']}))for(const id of ids)for(const dir of [1,-1]){
+    const {plan,tracks}=departure(db,route,dir===1?0:seoulNetwork(db)[route].stops.length-1,dir),course=new Course(plan.line,dir,tracks)
+    const st=course.stations.find(p=>p.stop.code===id),m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
+    let long=0
+    m.batch.add=m.batch.quad=()=>{}
+    m.batch.sweep=(key,a,z)=>{if(key==='ribs'&&z-a>30)long++}
+    m.platform()
+    assert.equal(long,0,[route,id,dir].join('/'))
+  }
+})
+
 // 유도블록은 계단에 가까운 문 하나에서 시작해 계단 앞에서 끝난다.
 test('ribbed slabs lead from one door of each edge to the head of the stairs',()=>{
-  for(const [route,ids] of Object.entries({Kc:['K115','K120','K122','K123','K134','K319','K324','K328'],Kf:['P129','P139'],Kj:['U114','U123']}))
+  for(const [route,ids] of Object.entries({Kc:['K115','K120','K122','K123','K134','K318','K319','K324','K328'],Kf:['P129','P139'],Kj:['U114','U123']}))
     for(const id of ids)for(const dir of [1,-1]){
       const {plan,tracks}=departure(db,route,dir===1?0:seoulNetwork(db)[route].stops.length-1,dir),course=new Course(plan.line,dir,tracks)
       const st=course.stations.find(p=>p.stop.code===id),ribs=[],cross=[]
