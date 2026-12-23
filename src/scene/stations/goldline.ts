@@ -23,7 +23,7 @@ export const goldline:Record<string,Fit>={
   G106:{floor:0xc8c6c1,wall:0xe9e8e3,panel:[1.3,.9],bond:true,skirt:.13,roof:3.3,ceiling:0xd7d9da,
     lights:[[1.3,'spot',1.5],[2.6,'line',1],[-1.1,'panel',4.2]],niche:true,stairs:-1},
   // Pungmu: indirect light along the doors, pale battens on the wall side.
-  G107:{floor:0xc8c6c0,pads:true,inlay:['squares',0x5a5b5e],wall:0xe5e2da,panel:[1.4,1.1],bond:true,skirt:.14,roof:3.3,ceiling:0xc9cbcd,
+  G107:{frames:true,floor:0xc8c6c0,pads:true,inlay:['line',0x5a5b5e],wall:0xe5e2da,panel:[1.4,1.1],bond:true,skirt:.14,roof:3.3,ceiling:0xc9cbcd,
     form:'battens',lights:[[2.7,'panel',3.4],[-1.3,'cross',4.6]],glow:['door'],stairs:-1},
   // Gochon: square lights down the middle, dark cross bands on the floor.
   G108:{cabinetBench:true,floor:0xc6c3bc,pads:true,inlay:['bands',0x6a6a6b],wall:0xe6e5e0,panel:[1.5,.8],bond:true,skirt:.14,roof:3.3,ceiling:0xd2d4d4,

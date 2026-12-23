@@ -24,7 +24,7 @@ export type Signs=ReturnType<typeof signs>
 export type Fit={
   /** Tile colour, and dark insets: [kind, colour]. */
   floor:number
-  inlay?:['bars'|'squares'|'bands'|'long'|'weave'|'chevron'|'rows'|'lines'|'planks'|'checker'|'blocks'|'staves',number]
+  inlay?:['bars'|'squares'|'bands'|'long'|'weave'|'chevron'|'rows'|'lines'|'planks'|'checker'|'blocks'|'staves'|'line',number]
   wall:number
   /** Panel length and course height. Odd courses shift by half a panel. */
   panel:[number,number]
@@ -66,6 +66,8 @@ export type Fit={
   level?:number
   /** Square of dark stone in the floor under each island column. */
   plinth?:number
+  /** Small pictures scattered over the wall. */
+  frames?:boolean
   /** Length of a taller room in front of the flight that leads to the hall. */
   tall?:number
   /** Dark polished slab behind each name board, spreading out at the ceiling. */
@@ -496,6 +498,22 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       if(fit.strips[2]!==undefined)continue
       for(let i=0;i<5;i++)b.box('rubber',d+(i-2)*fit.strips[0]/5,x+s*.066,(f+top)/2,.02,top-f,.05,0x1d1f22)
     }
+    if(fit.frames){
+      // A row of small pictures under the ceiling and loose groups below it.
+      // Photos 523, 6714 and 6718. The pictures themselves are not copied.
+      const shades=[0x2f3a44,0x51606b,0x3b3029,0x6d7f86,0x28332d,0x7a6a55]
+      for(const [n,d] of marks(9.4,1.2).entries()){
+        if(inWell(d,3))continue
+        for(let i=0;i<14;i++){
+          const q=d-2.1+i*.32,h=2.5-.1*Math.sin(i*.45+n)
+          b.box('paint',q,x+s*.02,f+h,.02,.2,.13,shades[(i+n)%6])
+        }
+        for(let i=0;i<7;i++){
+          const q=d-2.4+i*.42,h=i%2?1.95:2.12
+          b.box('paint',q,x+s*.02,f+h-(i>3?.42:0),.02,.27,.19,shades[(i*2+n)%6])
+        }
+      }
+    }
     // Timber screens and the lit name boards, facing the doors.
     if(!goldLine){
       airport(x,s)
@@ -600,6 +618,11 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
         const [q,v]=[p(0,tip),p(.42,tip)],[g,h]=[p(reach,from),p(reach+.42,from)]
         if(o*Math.sign(at(1)-at(0))>0)b.quad(stone,q,g,h,v,color);else b.quad(stone,v,h,g,q,color)
       }
+      return
+    }
+    if(kind==='line'){
+      // One line of squares down the middle, a little to either side in turn.
+      for(const [i,d] of marks(1.2).entries())slab(d,middle+(i%2?.12:-.12),.6,.6)
       return
     }
     for(const [i,d] of marks(kind==='squares'?1.8:1.5).entries()){
@@ -774,11 +797,11 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       b.pole('granite',d,x,f+.006,r+.3,.012,0x6a6b6c)
     }else if(style==='fluted'){
       // Narrow upright grooves all round the shaft, with no level joints.
-      const n=Math.round(2*PI*r/.13),q=r+.004,half=.011/q
+      const n=Math.round(2*PI*r/.13),q=r+.004,half=.009/q
       const p=(t:number,y:number)=>b.coord(d+Math.sin(t)*q,x+Math.cos(t)*q,y)
       for(let k=0;k<n;k++){
         const t=2*PI*k/n
-        b.quad('paint',p(t-half,f+.14),p(t+half,f+.14),p(t+half,f+h),p(t-half,f+h),tint(color,1))
+        b.quad('paint',p(t-half,f+.14),p(t+half,f+.14),p(t+half,f+h),p(t-half,f+h),tint(color,1.38))
       }
     }else if(style==='rings'){
       for(const k of [.9,1.8,2.7])b.pole('base',d,x,f+k,r+.004,.012,0x6c7073)
