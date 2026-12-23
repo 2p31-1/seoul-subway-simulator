@@ -262,7 +262,8 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     // the two faces of one island, trains to Jangam the near face at
     // Gwangmyeongsageori, and trains to Sinnae the far face at Saejeol.
     // The platforms opposite stand against the wall.
-    const second=/^K[5-7]/.test(line.code),mixed=second&&['강동','광명사거리','새절'].includes(name)
+    // Suseo is the same towards Daehwa, with the third road behind the island.
+    const second=/^K[5-7]/.test(line.code),mixed=second&&['강동','광명사거리','새절'].includes(name)||line.code==='K3'&&name==='수서'
     const isle=mixed&&dir===(name==='새절'?1:-1)
     if(second&&sig==='RPRPR'||line.code==='Ka'&&['I112','I138'].includes(labels[j].code))siding='middle'
     else if(isle)siding=line.code==='K5M'||name==='새절'?'beside':'behind'
