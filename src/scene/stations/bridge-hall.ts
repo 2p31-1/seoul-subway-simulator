@@ -6,6 +6,7 @@ import {nineFinish} from '../nine-station.ts'
 import {wellCentre,type Apron} from '../openStation.ts'
 import {hallLook} from './over-halls.ts'
 import {undercroft} from './undercroft.ts'
+import {metroStorey} from './metro-storey.ts'
 
 // The ticket hall in the building over the tracks of the Gyeongui, Jungang and
 // Gyeongchun lines, and of Ansan and Oido. The stairs of the platforms come up through its floor. The
@@ -67,12 +68,15 @@ const walled=new Set(['K233','K260','K261','K262','K263','K265','P139','K113'])
  * to it. It only fits where the ground is lower than its floor or higher than
  * its ceiling. */
 export function planUnderHall(c:Course,st:Platform,aprons:readonly Apron[],f:number):Hall|undefined{
-  const depth=st.platformDepth
-  if(walled.has(st.stop.code)||!/^K[134cdf]S?$/.test(c.line.code)||!belowConcourse(st)||depth===undefined||depth< -8||depth> -5.2&&depth< -1.7)return
+  const depth=st.platformDepth,storey=metroStorey(c.line.code,st.stop.code)
+  if(walled.has(st.stop.code)||!/^K[134cdf]S?$/.test(c.line.code)||!belowConcourse(st)||depth===undefined||depth< -8&&!storey||depth> -5.2&&depth< -1.7)return
   const stairs=aprons.map(({left,right})=>wellCentre(c,st,left,right))
   // The deck carries on over the tracks outside an island.
   const more=aprons.length===1?4:0
-  return planEndHall(st,st.d+6.82,1,27,Math.min(...aprons.map(p=>p.left))-more+.3,Math.max(...aprons.map(p=>p.right))+more-.3,stairs,13.82,f-underpassDrop)
+  const hall=planEndHall(st,st.d+6.82,1,27,Math.min(...aprons.map(p=>p.left))-more+.3,Math.max(...aprons.map(p=>p.right))+more-.3,stairs,13.82,f-underpassDrop)
+  // The storey around it has a row of windows along the street.
+  if(hall&&storey)hall.windows=[[hall.a+1.2,hall.z-1.2],[hall.a+1.2,hall.z-1.2]]
+  return hall
 }
 export const deckDress=(post?:number):Dress=>({finish:{...nineFinish,radius:.5},wall:0xe2e3e0,line:0x2b5da8,
   post:post??0xe6e6e2,floor:0xc9c8c3,ceiling:nineFinish.ceiling,round:true})

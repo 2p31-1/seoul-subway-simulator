@@ -65,6 +65,7 @@ import {deckHall,deckSoffit,deckStation} from './stations/deck-hall.ts'
 import {suinHall,suinHalls,suinSlab} from './stations/suin-hall.ts'
 import {stationHouses} from './stations/houses.ts'
 import {viaductHouse,viaductStorey} from './stations/viaduct-house.ts'
+import {buildMetroStorey,metroStorey} from './stations/metro-storey.ts'
 import {sinchonCeiling,sinchonHall,sinchonStation} from './stations/sinchon.ts'
 import {canopies,canopyWires,pairOf,stationRoof,vendors,waitingRoom} from './stations/canopies.ts'
 import {undercroft} from './stations/undercroft.ts'
@@ -985,6 +986,8 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
     b.sweep('steel',a,z,[[x,1.02],[x,1.064],[x-s*.096,1.064]],0x777d7e)
   }
   if(viaductHouse(b.course.line.code,st.stop.code))viaductStorey(b,st,lo,hi,a,z,f,labels)
+  const storey=metroStorey(b.course.line.code,st.stop.code)
+  if(storey)buildMetroStorey(b,st,storey,lo,hi,a,z)
   if(university)konkukRoof(b,a,z,gap)
   else if(hanyang)hanyangPlatform(b,st,a,z,lo,hi,aprons)
   else if(own){

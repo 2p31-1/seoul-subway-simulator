@@ -8,6 +8,7 @@ import {Batch} from '../src/scene/geometry.ts'
 import {buildHall,buried,hallCourse,trackD,mouthRun,stationHall} from '../src/scene/concourse.ts'
 import {deckReach} from '../src/scene/stations/bridge-hall.ts'
 import {belowConcourse,platformExits} from '../src/scene/platform-access.ts'
+import {vergeLand} from '../src/scene/verge.ts'
 
 const net=seoulNetwork(db),kit={material:()=>({}),has:()=>true,ownSign(){},sign(){},tile:{tile:1.2}}
 function* halls(){
@@ -157,4 +158,28 @@ test('the building of a station on line 1 lies below the floor its ticket hall l
     }
   }
   assert.ok(count>40,String(count))
+})
+test('the halls under the elevated platforms of Line 4 lie within a storey on posts',()=>{
+  let count=0
+  for(const dir of [1,-1]){
+    const {plan,tracks}=departure(db,'K4',dir===1?0:net.K4.stops.length-1,dir),c=new Course(plan.line,dir,tracks)
+    for(const st of c.stations.filter(s=>['409','410','411'].includes(s.stop.code))){
+      // The ground of a real station, flat, with a carriageway below its right half.
+      const land={ground:(x,z)=>c.frame(st.d).y+st.platformDepth,
+        railPierClear:(x,z)=>st.stop.code!=='411'||![2,5,8,11].some(q=>Array.from({length:201},(_,i)=>i-100).some(t=>{const p=c.place(st.d+t,q*c.layoutSign(st.d+t));return Math.hypot(p.x-x,p.z-z)<1.9}))}
+      vergeLand.set(c,land)
+      const {boxes,hall}=build(c,st),name=st.stop.name+' '+dir;count++
+      assert.ok(hall?.under&&hall.windows,name);assert.ok(buried(c,hall,()=>-50),name)
+      const end=hall.z+mouthRun(hall)-st.d
+      const caps=boxes.filter(b=>b.k==='cement'&&b.h>=.9&&b.w>8)
+      assert.ok(caps.length>=8,name+' '+caps.length)
+      // No beam crosses the hall or the stairs down to it.
+      for(const b of caps)assert.ok(b.y+b.h/2<=hall.y-.7||b.d>end||b.d<-8,name+' '+b.d.toFixed(1)+' '+b.y)
+      for(let d=hall.a-st.d+.3;d<hall.z-st.d;d+=.5)for(let x=hall.left+.3;x<hall.right;x+=.7)
+        assert.ok(!boxes.some(b=>over(b,d,x)&&b.y-b.h/2<hall.y+2&&b.y+b.h/2>hall.y+.1),name+' '+d.toFixed(1)+' '+x.toFixed(1))
+      // Posts keep out of the street.
+      if(st.stop.code==='411')for(const b of boxes.filter(b=>b.k==='column'&&b.w===1.3))assert.ok(b.x<0||b.x>12,name+' '+b.x)
+    }
+  }
+  assert.equal(count,6);
 })
