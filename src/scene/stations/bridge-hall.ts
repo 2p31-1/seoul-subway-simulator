@@ -41,13 +41,17 @@ export const underDeckHall=(c:Course,st:Platform,d:number)=>{
   return !!reach&&d>st.d+reach[0]-.4&&d<st.d+reach[1]+.4
 }
 export function planDeckHall(b:Batch,st:Platform,aprons:readonly Apron[],lo:number,hi:number):Hall|undefined{
-  const c=b.course
-  if(!built(c,st))return
+  return built(b.course,st)?buildingHall(b,st,aprons,lo,hi):undefined
+}
+/** The same hall in a building of its own shape, cut short at `reach` past the
+ * middle of the platforms. */
+export function buildingHall(b:Batch,st:Platform,aprons:readonly Apron[],lo:number,hi:number,reach=end+2.1):Hall{
+  const c=b.course,z=Math.min(end,reach-2.1),at=z<gate+9?well[1]+3.6:gate
   const flights=aprons.map(({left,right})=>({d:st.d+foot,x:wellCentre(c,st,left,right),width:2.24,low:0,count:0}))
   const left=lo+.14,right=hi-.14,off=Math.min(4.1,(right-left)*.24),mid=(left+right)/2
-  return keepHall(st,{y:floor,a:st.d+well[0]-back,gate:st.d+gate,z:st.d+end,left,right,flights,
+  return keepHall(st,{y:floor,a:st.d+well[0]-back,gate:st.d+at,z:st.d+z,left,right,flights,
     well:[st.d+well[0],st.d+well[1]],mouths:[mid-off,mid+off],climb:0,
-    windows:[[st.d+gate+6.4,st.d+end-.6],[st.d+gate+3,st.d+gate+8.2]]})
+    ...z<end?{}:{windows:[[st.d+gate+6.4,st.d+end-.6],[st.d+gate+3,st.d+gate+8.2]]}})
 }
 /** A hall behind the end wall of a larger building over the tracks. The stairs
  * of the platforms climb outside and end at doors in that wall, at `at`, in
@@ -112,17 +116,21 @@ const lineColor=(line:string,code:string)=>line==='K2'?0x2f9a5c:/^K4S?$/.test(li
 export const deckDress=(line:string,st:Platform):Dress=>({finish:{...nineFinish,radius:.5},wall:0xe2e3e0,line:lineColor(line,st.stop.code),
   post:0xe6e6e2,floor:0xc9c8c3,ceiling:nineFinish.ceiling,round:true})
 
-/** The hollow building: a slab open over the stairs, walls and a flat roof. */
-export function deckShell(b:Batch,st:Platform,lo:number,hi:number,hall:Hall,fascia:number){
-  const look=hallLook(b.course,st),{wall=0xc9c8c1,glass=0x9fb8bd,trim=fascia,frame=0xd5d8d6}=look??{}
-  const [from,to]=deckReach(b.course,st)!,x=(lo+hi)/2,span=hi-lo+2.6,l=x-span/2,r=x+span/2
+/** Floor of a building over the tracks, open above the stairs. */
+export function deckSlab(b:Batch,st:Platform,hall:Hall,from:number,to:number,l:number,r:number,color=0x8b8984){
   const slab=(u:number,v:number,p:number,q:number)=>{
-    if(v-u>.01&&q-p>.01)b.box('cement',st.d+(u+v)/2,(p+q)/2,7.03,q-p,1.14,v-u,0x8b8984)
+    if(v-u>.01&&q-p>.01)b.box('cement',st.d+(u+v)/2,(p+q)/2,7.03,q-p,1.14,v-u,color)
   }
   slab(from,well[0],l,r);slab(well[1],to,l,r)
   let edge=l
   for(const [p,q] of hall.flights.map(f=>[f.x-f.width/2-.11,f.x+f.width/2+.11]).sort((p,q)=>p[0]-q[0])){slab(well[0],well[1],edge,p);edge=q}
   slab(well[0],well[1],edge,r)
+}
+/** The hollow building: a slab open over the stairs, walls and a flat roof. */
+export function deckShell(b:Batch,st:Platform,lo:number,hi:number,hall:Hall,fascia:number){
+  const look=hallLook(b.course,st),{wall=0xc9c8c1,glass=0x9fb8bd,trim=fascia,frame=0xd5d8d6}=look??{}
+  const [from,to]=deckReach(b.course,st)!,x=(lo+hi)/2,span=hi-lo+2.6,l=x-span/2,r=x+span/2
+  deckSlab(b,st,hall,from,to,l,r)
   b.box('base',st.d+(from+to)/2,x,11.86,span+.4,.22,to-from+.3,trim)
   for(const [u,v] of [[from,plain[0]],[plain[1],to]]){
     const at=st.d+(u+v)/2,length=v-u,n=Math.max(1,Math.round(length/2.3))

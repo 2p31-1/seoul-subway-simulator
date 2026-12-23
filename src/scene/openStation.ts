@@ -1061,7 +1061,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
       for(let d=a;d<=z;d+=6.24)b.box('paint',d,x,2.77,.267,6.88,.243,rib)
       b.sweep('glass',a,z,[[x,1.27],[x,5.94]],0x9dc7b1)
     }
-  }else if(local)suinHalls(b,st,labels,a,z,f,lo,hi)
+  }else if(local)suinHalls(b,st,labels,a,z,f,lo,hi,aprons)
   else if(noryangjin)noryangjinStation(b,st,aprons,f,labels)
   else if(hub)yongsan(b,st,labels,gap/2,f)
   else if(deckHall(b.course,st))deckStation(b,st,aprons,a,z,lo,hi)

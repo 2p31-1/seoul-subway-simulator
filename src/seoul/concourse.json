@@ -397,6 +397,8 @@
   {"route": "K4", "ids": ["453"], "gates": "steel", "pattern": "scatter", "wall": "#d6cab4", "floor": "#b0b0ad", "inlay": "#4c4e52", "band": "none", "booth": "none", "lights": "panel"},
   {"route": "Kd", "ids": ["K255"], "gates": "steel", "pattern": "scatter", "wall": "#d6cab4", "floor": "#b0b0ad", "inlay": "#4c4e52", "band": "none", "booth": "none", "lights": "panel"},
   {"route": "K4", "ids": ["456"], "gates": "steel", "pattern": "patch", "floor": "#b0b0ad", "inlay": "#4c4e52", "band": "none", "booth": "none", "lights": "panel"},
+  {"route": "Kd", "ids": ["K250"], "gates": "blue", "pattern": "patch", "wall": "#dcdcd8", "floor": "#8f8d89", "inlay": "#5f6166", "column": "none", "band": "none", "booth": "none", "lights": "panel"},
+  {"route": "Kd", "ids": ["K267"], "gates": "steel", "pattern": "plain", "wall": "#dcdad7", "floor": "#b4b3b4", "post": "#dcdad6", "band": "none", "booth": "none", "lights": "panel", "polish": true},
   {"route": "Kd", "ids": ["K258"], "gates": "steel", "pattern": "patch", "floor": "#b0b0ad", "inlay": "#4c4e52", "band": "none", "booth": "none", "lights": "panel"},
   {"route": "Kf", "ids": ["P122"], "pattern": "cross", "wall": "#e8ebed", "floor": "#c3c2bd", "inlay": "#5a5c60", "booth": "none", "lights": "panel"},
   {"route": "K1", "ids": ["100-1"], "pattern": "patch", "wall": "#e6e7e5", "floor": "#a9aaa8", "inlay": "#5f6165", "band": "none", "booth": "none", "lights": "panel"},

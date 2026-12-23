@@ -352,3 +352,30 @@ test('an eye inside a hall above the ground counts as indoors, and one beside it
   }
   assert.ok(seen>30)
 })
+
+test('the halls of Sari and Songdo fit within their own buildings over the tracks',()=>{
+  for(const dir of [1,-1]){
+    const {plan,tracks}=departure(db,'Kd',dir===1?0:net.Kd.stops.length-1,dir),c=new Course(plan.line,dir,tracks)
+    for(const [code,half] of [['K250',19],['K267',33]]){
+      const st=c.stations.find(s=>s.stop.code===code),name=code+' '+dir
+      const {m,boxes,hall}=build(c,st)
+      assert.ok(hall&&m.hall===hall,name);assert.equal(hall.flights.length,2,name)
+      assert.ok(hall.a-st.d>-half&&hall.z+mouthRun(hall)-st.d<half,name)
+      assert.ok(hall.gate>hall.well[1]+2&&hall.z>hall.gate+6,name)
+      const [w0,w1]=hall.well.map(d=>d-st.d)
+      for(const f of hall.flights){
+        for(let t=0;t<=1;t+=.05){
+          const d=-7.6+14*t,step=m.floor+(7.62-m.floor)*(d+7.8)/14.4
+          for(const x of [f.x-.9,f.x,f.x+.9])for(const b of boxes)
+            if(over(b,d,x)&&b.y-b.h/2>step+.4)assert.ok(b.y-b.h/2>step+2.05,name+' '+b.k+' '+d.toFixed(1)+' '+(b.y-b.h/2-step).toFixed(2))
+        }
+        for(const [d,open] of [[w0-.1,false],[w1+.1,false],[(w0+w1)/2,true]])
+          assert.equal(boxes.some(b=>b.k==='cement'&&Math.abs(b.y+b.h/2-7.6)<.01&&over(b,d,f.x)),!open,name+' '+d)
+      }
+      for(let d=hall.a-st.d+.3;d<hall.z-st.d;d+=.5)for(let x=hall.left+.3;x<hall.right;x+=.7)
+        assert.ok(!boxes.some(b=>over(b,d,x)&&b.y-b.h/2<7.62+2&&b.y+b.h/2>7.7&&!hall.flights.some(f=>Math.abs(x-f.x)<1.4&&d<w1+.2)),name+' '+d.toFixed(1)+' '+x.toFixed(1))
+      const way=platformExits(c,st)[0]
+      assert.ok(hall.flights.some(f=>Math.abs(f.d-way.d)<1)&&Math.abs(way.endY-hall.y)<.01,name)
+    }
+  }
+})
