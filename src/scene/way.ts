@@ -8,6 +8,7 @@ import {stoneCut} from './stations/pungsan.ts'
 import {gwangunCover,gwangunVerge} from './gwangun-verge.ts'
 import {heungseonWood} from './heungseon-wood.ts'
 import {ulineTowers} from './uline-towers.ts'
+import {gyeongchunSpans} from './gyeongchun-spans.ts'
 import {depotEnds,onDepotYard,ulineDepot} from './uline-depot.ts'
 import {islandPitch,seongsuCell,west,yardCell} from '../seoul/seongsu.ts'
 import {junctionTracks} from './seongsu.ts'
@@ -715,7 +716,7 @@ export function viaduct(b:Batch,a:number,z:number){
     }
     // Jungang's special deck supplies the slab and piers, not its screens.
     // Draw the wall only (no bank planting), in place of the generic curb.
-    if(!openBank&&!riverSpan&&c.line.code.startsWith('K')&&
+    if(!openBank&&(!riverSpan||c.line.code.startsWith('Kf'))&&c.line.code.startsWith('K')&&
       (dangsanWall(b,a,z,side,x0)||verge(b,a,z,side,x0,true)))return
     if(openBank){
       if(c.line.code==='Kc'&&gyeongwonShoulder(b,a,z,side,x0))return
@@ -744,7 +745,16 @@ export function viaduct(b:Batch,a:number,z:number){
       serviceWalk(b,a,z,side,2.63,x0)
       return
     }
-    for(const [u,v] of c.line.code.startsWith('K')&&!riverSpan?bareEdges(c,a,z,side):[[a,z]]){
+    for(const [u,v] of c.line.code.startsWith('K')&&(!riverSpan||c.line.code.startsWith('Kf'))?bareEdges(c,a,z,side):[[a,z]]){
+      if(c.line.code.startsWith('Kf')){
+        // Low kerb and steel tubes on every bare deck of the Gyeongchun Line
+        // (xd6NO3G6Lh8 906, 1365, 1428, 2145 s).
+        b.sweep('cement',u,v,[[edge,-.4,.7],[edge,.1],[edge+side*.3,.1],[edge+side*.3,-.4]],0xc9c7bd,2,2.5,x0)
+        const line=edge+side*.16
+        for(const y of [.43,.8,1.17])b.sweep('steel',u,v,[[line-.022,y-.02],[line,y+.024],[line+.022,y-.02]],0xb4bcbd,1,3,x0)
+        interval(u,v,2,d=>b.box('steel',d,x0(d)+line,.63,.06,1.08,.06,0x9ba4a5))
+        continue
+      }
       b.sweep('cement',u,v,[[edge,-.4,.7],[edge,.83],[edge+side*.23,.83],[edge+side*.23,-.4]],0xdadbd7,2,2.5,x0)
       for(const y of [1.02,1.23])b.sweep('steel',u,v,[[edge,y-.03],[edge,y+.03],[edge+.04,y+.03]],0xbec6c6,1,2,x0)
       interval(u,v,2.4,d=>b.box('steel',d,x0(d)+edge,1.02,.05,.5,.05,0x6b7073))
@@ -949,6 +959,7 @@ function trackSpan(b:Batch,a:number,z:number){
   gwangunVerge(b,a,z)
   heungseonWood(b,a,z)
   ulineTowers(b,a,z)
+  gyeongchunSpans(b,a,z)
   ulineDepot(b,a,z)
   for(const d of depotEnds(c))if(d>a&&d<z)split.push(d)
   const han=c.track.han

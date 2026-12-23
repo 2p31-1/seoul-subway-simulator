@@ -69,7 +69,7 @@ function yangsuCycleway(b:Batch,pool:number){
 
 // VmzRvikYsO0 01:58–02:14. Depth of the concrete box increases
 // towards the piers. The deck, parapets and contact wire are in way.ts.
-function girder(b:Batch,start:number,end:number,bays:number,pool:number,long:boolean){
+export function girder(b:Batch,start:number,end:number,bays:number,pool:number,long:boolean){
   const c=b.course
   const rise=long?3.16:0
   const depth=(fraction:number)=>2.85+rise*(2*fraction-1)**2
