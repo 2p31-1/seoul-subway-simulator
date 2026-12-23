@@ -96,6 +96,9 @@ const landmarks:Record<string,number[]>={
 // The Gajwa pair is a red coffee machine and a yellow one.
 const wallMachines:Record<string,number[]>={K311:[0x9da3a7,0x9da3a7],K314:[0xe3e4e2,0xe3e4e2],K315:[0xa51f1f,0xd9cf6a]}
 // Photos of these side platforms show a single tactile line, by the doors.
+// The studs at the doors are ochre like the rest of the row at Daebang (#20101)
+// and Geumcheon-gu Office (#279), not red.
+const ochreDoors=new Set(['137','P144'])
 const oneGuide=(route:string,id:string)=>route.startsWith('Kj')||/^KcS?$/.test(route)&&(id==='K111'||id==='K113')
 export class Station {
   batch:Batch
@@ -811,7 +814,7 @@ export class Station {
         const open=this.outdoor&&(this.padded||railwayOpen(this.c.line.code)||this.c.line.code.startsWith('K1'))
         if(this.c.line.code==='K9'&&st.stop.code==='901')doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,true)
         else if(this.c.line.code==='Kh'&&this.outdoor)doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,true,true,0xe0c4e6)
-        else if(open)doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,this.padded&&'single',false)
+        else if(open)doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,this.padded&&'single',false,undefined,ochreDoors.has(st.stop.code)?0xdba951:undefined)
         else if(this.finish?.doors&&!this.fit&&(!this.outdoor||this.doorPads)&&!this.details[edgeX>gap/2?1:0].forest)
           doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,edgeCeiling(this.form,this.mixed?edgeX<gapAt(this.c,st.d):side>0&&!this.single,f,this.y),/^K[cl]$/.test(this.c.line.code)?'single':this.doorPads,true,this.yellow)
         if(uLineHall(this.c.line.code,st.stop.code)){

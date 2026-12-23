@@ -232,9 +232,9 @@ export function pavingPattern(b:Batch,id:string,left:number,right:number,a:numbe
     const [l,r]=left>0?[left+1.9,right-.35]:[left+.35,right-1.9]
     b.sweep('wave-tile',a+.3,z-.3,[[l,f+.005],[r,f+.005]],id==='P142'?0x73887a:0x74776f,.8)
   }else if(id==='158'){
-    // Jemulpo (#2041): thin pale strips across and along the dark stone.
-    for(let d=a+2.1;d<z-.4;d+=4.2)b.sweep(stone,d-.09,d+.09,[[left+1.25,f+.0045],[right-1.25,f+.0045]],0xc9c6bd,2.12)
-    for(const o of [-1,1])b.sweep(stone,a+.3,z-.3,[[(left+right)/2+o*1.05-.09,f+.005],[(left+right)/2+o*1.05+.09,f+.005]],0xc9c6bd,2.12)
+    // Jemulpo (#2041): thin pale strips across the dark stone. The photograph
+    // shows one clearly; their spacing is an estimate.
+    for(let d=a+4.2;d<z-.4;d+=8.4)b.sweep(stone,d-.05,d+.05,[[left+1.25,f+.0045],[right-1.25,f+.0045]],0xa5a199,2.12)
   }else if(id==='148'){
     // Bucheon (#275, #27779): single black stones in a pale polished floor.
     const m=(left+right)/2,o=Math.min(1.7,(right-left)/2-1.5)
@@ -242,14 +242,14 @@ export function pavingPattern(b:Batch,id:string,left:number,right:number,a:numbe
       const x=m+k*o
       b.sweep(stone,d-.15,d+.15,[[x-.3,f+.005],[x+.3,f+.005]],0x3a3634,2.12)
     }
-  }else if(id==='P157'){
-    // Byeongjeom (#800): darker brown slabs in patches among the grey ones.
+  }else if(id==='P157'||id==='P172'){
+    // Byeongjeom (#800) and Asan (#290): darker slabs in patches among the plain ones.
     const l=left+1.3,n=Math.floor((right-left-2.6)/.6)
     for(let i=0,d=a+.8;d<z-2;i++,d+=1.8){
       const h=(i*7919+13)%23
       if(h>13)continue
       const j=h*5%Math.max(1,n-1),w=h%3?1.2:.6
-      b.sweep(stone,d,d+(h%2?1.8:1.2),[[l+j*.6,f+.005],[l+j*.6+w,f+.005]],0x8a7567,2.12)
+      b.sweep(stone,d,d+(h%2?1.8:1.2),[[l+j*.6,f+.005],[l+j*.6+w,f+.005]],id==='P157'?0x8a7567:0x6e6761,2.12)
     }
   }else if(id==='P157-1'){
     // Seodongtan (#30609, #803): a dark strip along the middle, under the posts.

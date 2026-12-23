@@ -53,6 +53,8 @@
 
 넓은 지붕 밑이라 비를 덜 맞는 덕계·양주·녹양·가능·의정부·석계·용산·역곡·부천·제물포·병점·탕정은 판석의 광택이 남아 있다([덕계](https://commons.wikimedia.org/wiki/File:Deokgye_Stn._Platform.jpg), [양주](https://m.blog.naver.com/qkrtmdwns0x/222704815788), [녹양](https://commons.wikimedia.org/wiki/File:Nogyang-pf.jpg), [가능](https://m.blog.naver.com/qkrtmdwns0x/222884897978), [용산](https://sta.nuttari.net/overseas/korea/gyeongbu/yongsan), [역곡](https://commons.wikimedia.org/wiki/File:Yeokgok_Station_in_2016.JPG), [부천](https://commons.wikimedia.org/wiki/File:Q246638_Bucheon_A02.JPG), [병점](https://commons.wikimedia.org/wiki/File:Korail-P157-Byeongjeom-station-platform-20181127-104600.jpg)). 이 역들만 지하역과 같은 광택 재질을 쓴다. 가산디지털단지는 문 쪽 두 줄이 회색 판석이고 나머지는 무늬를 돋운 녹색 타일이다. 화서의 바닥도 같은 무늬의 회색 타일이다([승강장](https://commons.wikimedia.org/wiki/File:Q54305_Hwaseo_A02.jpg)).
 
+제물포는 짙은 판석을 가로지르는 가늘고 옅은 띠만 보인다([승강장](https://www.kric.go.kr/jsp/board/portal/sub05/res/themeEssayDetail.jsp?board_seq=4103)). 띠의 간격 8.4m는 추정이다. 아산은 갈회색 판석 사이에 더 짙은 판이 무더기로 섞인다([승강장](https://commons.wikimedia.org/wiki/File:20211209_%EC%95%84%EC%82%B0%EC%97%AD_1%ED%98%B8%EC%84%A0_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg)). 짙은 판의 자리는 어림했다. 금천구청은 문 앞 점자블록도 황토색이다([승강장](https://commons.wikimedia.org/wiki/File:20230711_%EA%B8%88%EC%B2%9C%EA%B5%AC%EC%B2%AD%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg)).
+
 1호선 지상역의 점자블록은 황토빛 돌기 한 줄이고 문 앞만 분홍이다([도화](https://m.blog.naver.com/qkrtmdwns0x/224384790903)). 문 양옆 바닥에 그리던 파란 줄은 사진에 없어 뺐다. 개봉~인천의 안전문 유리에는 탁한 붉은 띠가 지나가고, 송내에는 없다.
 
 나가는 곳 안내판의 화살표는 대합실이 승강장 아래에 있으면 아래를 가리킨다.
@@ -91,7 +93,7 @@
 - 섬의 폭은 대방 8.8m, 신길 11.6m다. 지도에서 승강장 가운데의 급행·완행 선로 간격(12.3m, 15m)에서 얻었다.
 - 1번 승강장의 폭은 대방 5.5m, 신길 3.6m로 사진에서 어림했다.
 - 지도의 급행 두 선로는 간격이 2.7m로 겹칠 만큼 가깝고 승강장 끝에서 완행 쪽으로 9m까지 다가온다. 승강장 옆에서만 4.3m 간격으로 옮기고 230m 밖에서 지도의 자리로 되돌린다.
-- 대방 바닥은 거의 검은 회색 돌이다([승강장](https://commons.wikimedia.org/wiki/File:Daebang_Stn._Platform.jpg)). 색은 사진에서 어림했다.
+- 대방 바닥은 회색 네모 판석이고 문 앞의 점자블록까지 황토색이다([2025년 승강장](https://commons.wikimedia.org/wiki/File:20250517_1%ED%98%B8%EC%84%A0_%EB%8C%80%EB%B0%A9%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg)). 전에는 거의 검은 작은 블록에 문 앞만 분홍 블록이었다([이전 승강장](https://commons.wikimedia.org/wiki/File:Daebang_Stn._Platform.jpg)). 2025년 사진은 섬만 보여 주므로 단식 두 승강장도 같이 깔았다고 추정했다.
 - 대방은 기둥 한 줄, 신길은 섬에 두 줄이고 단식 승강장에 한 줄이다. 대방 단식 승강장의 바깥벽은 줄눈을 맞춰 쌓은 흰 블록(1.4m) 위에 짙은 창틀의 미닫이창이 있고, 6m마다 선 옅은 녹색 기둥이 창 위의 깊은 처마보를 받친다([벽](https://blog.hamatokotan.com/station/kr/daebang/)).
 
 석계는 두 선로가 섬식 승강장 하나를 함께 쓴다([승강장](https://commons.wikimedia.org/wiki/File:1%EC%84%9D%EA%B3%84%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.JPG), OSM 425371597·624711395). 광운대는 서울 방면 열차만 2·3번 섬식 승강장에 서고, 의정부 방면은 1번 단식 승강장에 선다([승강장](https://commons.wikimedia.org/wiki/File:Korail-119-Kwangwoon-university-station-platform-20181122-123400.jpg), OSM 624711397·425545580·425545581). 광운대의 맞은편 승강장과 유치선 배치는 단순하게 그린 모델이다. 석계의 세로 줄무늬와 신이문의 격자 바닥은 사진에서 보이는 줄 수로 간격을 정했다([신이문](https://commons.wikimedia.org/wiki/File:Korail-121-Sinimun-station-platform-20180914-094326.jpg)).
