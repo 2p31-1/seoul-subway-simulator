@@ -684,13 +684,13 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
     // Uijeongbu (#18963) and Jiksan (#19099): over one front.
     // Jemulpo (#23351): beside the drum. Hoegi (#25645): on the block by the stairs.
     const code=st.stop.code,side=hall.curved!==undefined?c.dir:code==='P167'||hall.drum!==undefined?-c.dir:code==='123'?c.dir:0
-    const d=hall.drum!==undefined?(a+z)/2+c.dir*17:code==='123'?st.d-c.dir*28:(a+z)/2
-    const x=axis(d)+(side?(side<0?l:r)-side*(code==='123'?-6.8:1.4):(l+r)/2),y=hall.top+.34+(hall.vault??(hall.bow===undefined?hall.hip===undefined?0:2.7:4.1))*.98+1.95
+    const d=hall.drum!==undefined?(a+z)/2+c.dir*12:code==='123'?st.d-c.dir*28:(a+z)/2
+    const x=axis(d)+(side?(side<0?l:r)-side*(code==='123'?-6.8:1.4):(l+r)/2),y=hall.top+.34+(hall.vault??(hall.bow===undefined?hall.hip===undefined?0:2.7:4.1))*.98+1.95+(hall.drum===undefined?0:2.4)
     const big=st.stop.code==='110'?1.5:1
     b.box('paint',d,x,y+(big-1)*1.25,.5,2.5*big,6.7*big,0xc9cdcd)
     for(const s of [-1,1]){
       b.face(name,d,x+s*.272,y+(big-1)*1.25,6.5*big,2.4375*big,s*HALF)
-      for(const k of [-2.4,0,2.4])b.box('steel',d+k,x+s*.2,y-1.75,.09,1.3,.09,0x7d8486)
+      for(const k of [-2.4,0,2.4])b.box('steel',d+k,x+s*.2,hall.drum===undefined?y-1.75:y-2.8,.09,hall.drum===undefined?1.3:3.4,.09,0x7d8486)
     }
   }
   // Shops and stairwells occupy the ground floor on both sides of the cut.
