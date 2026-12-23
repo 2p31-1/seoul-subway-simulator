@@ -131,6 +131,15 @@ export function tree(b:Batch,x:number,y:number,z:number,height:number,rng:()=>nu
     }
   }
 }
+/** A shrub or small tree in an indoor bed. Streets overhead do not matter. */
+export function potted(b:Batch,x:number,y:number,z:number,height:number,rng:()=>number,width=height){
+  if(!b.kit.has('Seoul foliage'))return
+  const shape=trees[Math.floor(rng()*3)],shade=tint(foliageColors[Math.floor(rng()*foliageColors.length)],1.5+rng()*.7)
+  treeMatrix.makeRotationY(rng()*Math.PI)
+  treeMatrix.scale(treeScale.set(width,height,width))
+  treeMatrix.setPosition(x,y-height*.2,z)
+  b.add(shape,'Seoul foliage',treeMatrix,shade)
+}
 export async function loadSeoulTrees(kit:Surfaces){
   const texture=kit.keep(await new T.TextureLoader().loadAsync('./art/riverside-trees.png'))
   texture.colorSpace=T.SRGBColorSpace;texture.anisotropy=4
