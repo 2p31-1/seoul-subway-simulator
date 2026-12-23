@@ -42,8 +42,10 @@ test('lowered ceilings clear the door heads, leave the wire alone and open over 
       const {m,sweeps,lamps}=ceiling(line,id,dir),tag=[id,kind,dir].join(' ')
       const f=m.floor,low=sweeps.filter(s=>(s.key==='base'||s.key==='ceiling-panel'&&s.points[0][1]!==m.y+.043)&&Math.max(...s.points.map(p=>p[1]))<m.y+.15)
       assert.ok(low.length&&lamps.length,tag)
+      // Where the wall itself bends, the panels start beside it, over no path.
+      const {spring:bend,reach}=platformForm(line,id),back=m.side>0?NaN:m.wall
       for(const s of low)for(const [x,h] of s.points){
-        assert.ok(h>f+2.7,tag+' headroom '+(h-f))
+        assert.ok(h>f+(bend&&Math.min(Math.abs(x-back),Math.abs(m.gap-x-back))<reach?bend-.01:2.7),tag+' headroom '+(h-f))
         // Trains and the contact line pass within 1.6 m of either track.
         if(kind!=='cavern')assert.ok(Math.min(Math.abs(x),Math.abs(x-m.gap))>1.6,tag+' track '+x)
       }
@@ -209,6 +211,18 @@ test('Sinjung-dong and Bucheon City Hall stand against a wall',()=>{
     assert.equal(side('754'),-1);assert.equal(side('755'),-1)
     assert.equal(side('752'),1)
   }
+})
+
+test('underground platforms of Line 2 sit under low ceilings that hold the columns',()=>{
+  for(const [route,id] of [['K2','201'],['K2','216'],['K2','226'],['K2','234'],['K2','239'],['K2','242'],['K2S','211-4'],['K2D','234-3']])for(const dir of [1,-1]){
+    const form=platformForm(route,id);assert.equal(form.ceiling,'flat',id);assert.equal(form.height,3.3)
+    const {m,sweeps}=ceiling(route,id,dir)
+    assert.ok(sweeps.some(s=>s.z-s.a>8&&s.points.length===2&&s.points.every(p=>Math.abs(p[1]-m.floor-3.3)<1e-9)),id)
+  }
+  // The wall of Nakseongdae turns into the ceiling in a short bend.
+  const bend=platformForm('K2','227');assert.ok(bend.ceiling==='cove'&&bend.reach&&bend.spring)
+  // Stations in the open keep their roofs.
+  for(const id of ['209','210','211','212','213','214','215','231','232','233','237'])assert.equal(platformForm('K2',id)?.ceiling,undefined,id)
 })
 
 test('ceilings of the older stations curve down to the screen-door heads',()=>{

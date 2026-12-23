@@ -925,13 +925,13 @@ export class Station {
         }
         // The tile pattern is sized for a shaft from the floor to the low
         // ceiling. A longer one would stretch it.
-        const shaft=this.form?.ceiling==='flat'&&/^K[34]$/.test(this.c.line.code)?Math.min(height,this.form.height+.06):height
+        const shaft=this.form?.ceiling==='flat'&&/^K(2[DS]?|[34])$/.test(this.c.line.code)?Math.min(height,this.form.height+.06):height
         const byExit=Math.abs(d-st.d)<.01?detail.exitPostColor:undefined
         const clad=finish&&!detail.forest?finish.clad:undefined
         const stripes=finish?.stripes,coat=stripes&&i%3===1?parseInt(stripes[0].slice(1),16):undefined
         const stone=plastic?.octagon
         if(stone)stoneColumn(b,d,x,f,f+(this.form?.height??3.3),detail.postColor??this.survey.postColor??paint)
-        else pole(f+shaft/2,shaft,0,plastic?.spiral&&round?spiralKeys[plastic.spiral]:clad==='small'?round?'post-small':'post-tile-flat':clad==='brick'?'post-brick':clad==='marble'?'post-marble':clad==='stone'?'post-stone':clad==='reed'?'post-reed':clad==='tile'?round?'post-tile':'post-tile-flat':clad==='bond'?'post-bond':clad==='steel'||this.luxury?'steel':'base',coat??byExit??detail.postColor??this.survey.postColor??paint)
+        else pole(f+shaft/2,shaft,0,plastic?.spiral&&round?spiralKeys[plastic.spiral]:clad==='small'?round?'post-small':'post-tile-flat':clad==='brick'?round?'post-brick':'post-brick-flat':clad==='marble'?'post-marble':clad==='stone'?'post-stone':clad==='reed'?'post-reed':clad==='tile'?round?'post-tile':'post-tile-flat':clad==='bond'?'post-bond':clad==='steel'||this.luxury?'steel':'base',coat??byExit??detail.postColor??this.survey.postColor??paint)
         if(coat!==undefined)for(const k of [0,PI])
           b.wrap('base',d,x,f+shaft/2,radius+.002,shaft,k,stripes![1+(i-1)/3%(stripes!.length-1)])
         if(stone){
@@ -1042,7 +1042,7 @@ export class Station {
     else this.stairs(stairs,this.stairAxis)
     if(divider!==undefined){
       const p=this.labels.plaque
-      formSpine(b,divider,{a:this.a,z:this.z,d:st.d,f,y,near:column+.5,far:gap-column-.5,
+      formSpine(b,divider,{a:this.a,z:this.z,d:st.d,f,y:this.form?.ceiling==='flat'?f+this.form.height:y,near:column+.5,far:gap-column-.5,
         open:[[stairs-3.4,stairs+12.6],[st.d-49,st.d-43.6],[st.d+43.6,st.d+49]],bands:p?.bands??[],
         board:p&&{width:p.width,height:p.height,name:back=>this.labels.nameFor(back)}})
     }
@@ -1154,9 +1154,9 @@ export class Station {
     }
     if(this.finish?.drum){
       // City Hall: brick column on a round of dark stone, 1.3 m across.
-      const at=d-3.4,r=.65
+      const at=d-3.4,r=.65,head=this.form?.ceiling?Math.min(y,f+this.form.height+.06):y
       b.pole('paving',at,x,f+.006,r+.32,.012,0x4c4f52)
-      b.pole('post-brick',at,x,(f+y)/2,r,y-f,this.survey.postColor??0x963d2b)
+      b.pole('post-brick',at,x,(f+head)/2,r,head-f,this.survey.postColor??0x963d2b)
       b.pole('paint',at,x,f+2.3,r+.012,.24,parseInt(this.finish.drum.slice(1),16))
     }
     const board=Math.min(width,2.14)

@@ -115,7 +115,7 @@ const tone=['#eeeeec','#e6e6e4','#ebebe9','#e3e3e1']
 /** Materials drawn by finishMaterials(). */
 /** Multiplies the yellow tactile sheets. Matched to platform photographs by eye. */
 export const tactileTint=0xf0cc9c
-export const finishKeys:readonly string[]=['paving','paving-gloss','paving-open','wall-square','wall-mosaic','wall-hex','wall-brick','wall-course','wall-upright','wall-clay','post-clay','wall-herringbone','wall-panel','wall-ribbed','wall-marble','wall-granite','wall-speckle','wall-board','ceiling-panel','ceiling-board','post-tile','post-tile-flat','post-small','post-bond','post-brick','post-marble','post-stone','post-reed','locker','ui-exit','ui-way','door-studs','roof-deck','canopy-lamp']
+export const finishKeys:readonly string[]=['paving','paving-gloss','paving-open','wall-square','wall-mosaic','wall-hex','wall-brick','wall-course','wall-upright','wall-clay','post-clay','wall-herringbone','wall-panel','wall-ribbed','wall-marble','wall-granite','wall-speckle','wall-board','ceiling-panel','ceiling-board','post-tile','post-tile-flat','post-small','post-bond','post-brick','post-brick-flat','post-marble','post-stone','post-reed','locker','ui-exit','ui-way','door-studs','roof-deck','canopy-lamp']
 /** Surfaces calls this on the first request. Tokyo never draws them. */
 export function finishMaterials(kit:Surfaces){
   // Trapezoidal ribs of a steel roof deck, 0.2 m apart. V runs along the track.
@@ -357,8 +357,13 @@ export function finishMaterials(kit:Surfaces){
     }
   }))
   brick.wrapS=brick.wrapT=T.RepeatWrapping
-  brick.repeat.set(8,5)
+  // The drum is 4.1 m around and as tall as the shaft. A square shaft shows
+  // one side at a time, just under 1 m wide.
+  brick.repeat.set(10,6)
   kit.set('post-brick',new T.MeshStandardMaterial({map:brick,roughness:.5,metalness:.02}))
+  const flat=kit.keep(brick.clone())
+  flat.repeat.set(2,6)
+  kit.set('post-brick-flat',new T.MeshStandardMaterial({map:flat,roughness:.5,metalness:.02}))
   // Glazed reeds in four browns stand around the columns of Sillim.
   const reed=kit.keep(canvasMap(256,16,(c,w,h)=>{
     const rng=random(230)

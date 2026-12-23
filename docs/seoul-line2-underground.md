@@ -27,6 +27,16 @@
 
 나머지 역은 공용 화강석 바닥을 쓴다. 바닥 색은 역마다 승차위치 발판을 찍은 답사 사진 40장을 나란히 놓고 맞추었다. 을지로3가, 상왕십리, 왕십리, 봉천, 구로디지털단지는 회색 돌이고, 잠실새내는 검은 회색 돌이다. 신정네거리는 옅은 녹색 바닥을 분홍색 돌 띠가 가로지른다. 조명 색이 사진마다 달라 색은 근삿값이다.
 
+## 천장
+
+지하역 천장은 승강장 바닥에서 3.3 m에 걸린 밝은 판이다. 사진에서 안전문 문짝(약 2.1 m)과 기둥의 폭과 높이를 견주어 어림했다. 값은 [방 모양 자료](seoul-platform-form.md)에 있고, 선로 위는 전선 자리만큼 높게 둔다. 안전문을 따라서는 등이 한 줄로 이어진다.
+
+- 낙성대는 벽 위쪽이 짧게 휘어 천장으로 이어지고, 이대는 두 승강장 사이의 벽이 크게 휜다. 까치산 신정지선 승강장도 벽에서 천장으로 휜다.
+- 아현은 짙은 갈색, 충정로는 회색 널판이 승강장을 가로지른다. 널 폭은 공용 무늬이다.
+- 동대문역사문화공원, 잠실, 종합운동장, 역삼, 홍대입구, 신설동은 안전문 머리와 천장 사이에 자주색 판이 있다.
+- 종합운동장은 기둥 안쪽 천장 판이 파랗고, 등이 달린 자리만 밝은 띠이다.
+- 양천구청은 천창이 있는 높은 지붕이라 낮추지 않았다. 삼성은 2026년 사진에서 천장을 뜯고 고치는 중이라 고치기 전 모습으로 두었다.
+
 ## 역별 근거
 
 | 역 | 반영한 모양 | 사진 |
@@ -36,7 +46,7 @@
 | 203 을지로3가 | 크림색 벽돌형 타일에 파란 물결 줄, 초록 무리, 주황 줄이 섞임. 녹색 테두리의 네모 역명판 | [1](https://blog.hamatokotan.com/station/kr/euljiro3ga/) [2](https://m.blog.naver.com/qkrtmdwns0x/222866324926) |
 | 204 을지로4가 | 옅은 녹색 벽돌형 타일, 크림색 붙임기둥, 녹색 띠 위의 보라색 띠, 팔각 무늬 바닥 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-204-Euljiro-4ga-station-platform-20181122-082334.jpg) [2](https://commons.wikimedia.org/wiki/File:204euljiro4ga.jpg) |
 | 205 동대문역사문화공원 | 베이지색 큰 판과 파란 사선 그림 | [1](https://commons.wikimedia.org/wiki/File:20250802_2%ED%98%B8%EC%84%A0_%EB%8F%99%EB%8C%80%EB%AC%B8%EC%97%AD%EC%82%AC%EB%AC%B8%ED%99%94%EA%B3%B5%EC%9B%90%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) [2](https://commons.wikimedia.org/wiki/File:20250515_2%ED%98%B8%EC%84%A0_%EB%8F%99%EB%8C%80%EB%AC%B8%EC%97%AD%EC%82%AC%EB%AC%B8%ED%99%94%EA%B3%B5%EC%9B%90%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
-| 206 신당 | 크림색 벽돌형 타일, 베이지색 테라초 바닥 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-206-Sindang-station-platform-20181122-085852.jpg) |
+| 206 신당 | 크림색 벽돌형 타일, 녹색 띠 위의 갈색 띠, 베이지색 테라초 바닥 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-206-Sindang-station-platform-20181122-085852.jpg) |
 | 207 상왕십리 | 흰 큰 판, 기둥 없음 | [1](https://commons.wikimedia.org/wiki/File:20260716_%EC%83%81%EC%99%95%EC%8B%AD%EB%A6%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) [2](https://commons.wikimedia.org/wiki/File:%EC%83%81%EC%99%95%EC%8B%AD%EB%A6%AC%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
 | 208 왕십리 | 베이지색 큰 판 | [1](https://m.blog.naver.com/qkrtmdwns0x/222624363301) |
 | 216 잠실 | 청록색 판 벽과 줄지은 청록 네모 기둥, 테라초 바닥 | [1](https://commons.wikimedia.org/wiki/File:20260801_2%ED%98%B8%EC%84%A0_%EC%9E%A0%EC%8B%A4%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5_%28%EC%99%B8%EC%84%A0%EC%88%9C%ED%99%98%29.jpg) |
@@ -60,7 +70,7 @@
 | 238 합정 | 크림색 세로 타일 벽 앞에 흰 둥근 기둥 줄, 녹색 띠 위의 주황색 띠, 테라초 바닥 | [1](https://commons.wikimedia.org/wiki/File:20250802_2%ED%98%B8%EC%84%A0_%ED%95%A9%EC%A0%95%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) [2](https://commons.wikimedia.org/wiki/File:238_Hapjeong_Station_Line_2_Platform_20240630_102415.jpg) |
 | 239 홍대입구 | 가운데 한 줄로 선 흰 둥근 기둥, 베이지색 테라초 바닥 | [1](https://commons.wikimedia.org/wiki/File:20250801_2%ED%98%B8%EC%84%A0_%ED%99%8D%EB%8C%80%EC%9E%85%EA%B5%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | 240 신촌 | 크림색 정사각 타일과 갈색 붙임기둥 | [1](https://commons.wikimedia.org/wiki/File:20230624_2%ED%98%B8%EC%84%A0_%EC%8B%A0%EC%B4%8C%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
-| 241 이대 | 선로 건너편 벽이 위에서 휘어 천장으로 이어짐. 흰 판 사이에 분홍색과 노란색 판, 녹색 띠 | 운전실에서 찍은 영상의 화면 |
+| 241 이대 | 선로 건너편 벽과 두 승강장 사이의 벽이 위에서 휘어 천장으로 이어짐. 흰 판 사이에 분홍색과 노란색 판, 녹색 띠 | 운전실에서 찍은 영상의 화면 |
 | 242 아현 | 크림색 벽돌형 타일, 황갈색 정사각 타일 바닥 | [1](https://commons.wikimedia.org/wiki/File:20260718_%EC%95%84%ED%98%84%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
 | 243 충정로 | 밝은 회갈색 세로 타일을 두른 둥근 기둥, 팔각 무늬 바닥 | [1](https://commons.wikimedia.org/wiki/File:20250801_2%ED%98%B8%EC%84%A0_%EC%B6%A9%EC%A0%95%EB%A1%9C%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | 211-3 용두 | 흰 큰 판 | [1](https://commons.wikimedia.org/wiki/File:Yongdu_Station_20241102_002.jpg) |

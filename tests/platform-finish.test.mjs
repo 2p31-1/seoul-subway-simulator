@@ -51,7 +51,9 @@ function furnish(route,id,dir){
   b.pole=(key,d,x,y,r,h)=>posts.push({key,d:d-st.d,x,r,h})
   b.box=(key,d,x,y,w,h,l,color)=>boxes.push({key,d:d-st.d,x,y,w,h,l,color})
   m.platform();m.furniture()
-  return {m,boxes,posts:posts.filter(p=>p.h===m.y-m.floor)}
+  // A column under a flat ceiling of the old lines ends just above the panels.
+  const low=m.form?.ceiling==='flat'?m.form.height+.06:NaN
+  return {m,boxes,posts:posts.filter(p=>p.h===m.y-m.floor||Math.abs(p.h-low)<1e-9)}
 }
 
 test('side platforms only have columns beside the stairs and keep the door passage clear',()=>{
