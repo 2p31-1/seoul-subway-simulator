@@ -94,7 +94,7 @@ pub fn centre_walk(b: &Batch, a: f64, z: f64, light: f64) {
             continue;
         }
         if on_piers(c, (u + v) / 2.) {
-            let walk = [P3(-0.3, 0.43, 0.5), P3(-0.3, 0.75, 0.9), P(0.3, 0.75), P3(0.3, 0.43, 0.5), P(-0.3, 0.43)];
+            let walk = [P3(-0.3, 0.43, 0.5), P3(-0.3, 0.75, 0.9), P(0.3, 0.75), P3(0.3, 0.43, 0.5), P3(-0.3, 0.43, 0.5)];
             b.sweep_with(Mat::CEMENT, u, v, &walk, tint(SLAB, light), 2.4, 2.5, along(&mid));
             every(u, v, 2.6, |d| b.box_(Mat::CEMENT, d, mid(d), 0.01, 0.3, 0.86, 0.34, tint(SLAB, light * 0.8)));
             let edge = |d: f64| mid(d) + c.dir * js::sign(gap_at(c, d)) * 0.26;

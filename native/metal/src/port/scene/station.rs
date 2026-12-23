@@ -2142,7 +2142,7 @@ impl Core {
         if let Some((form, core)) = self.form.as_ref().filter(|_| s > 0.).and_then(|form| Some((form, form.core?))) {
             let hall = Hall { a: self.a, z: self.z, d: st.d, x: center, f, stairs };
             let sign = match &self.labels.plaque {
-                Some(plaque) if form.bore => {
+                Some(plaque) if form.bore || form.stripes => {
                     let Panel { at, width, height, ref bands, .. } = **plaque;
                     Sign { keys: [self.labels.name_for(true); 2], width, height, y: at, frame: None, bands }
                 }
