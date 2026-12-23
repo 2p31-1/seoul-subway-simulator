@@ -877,7 +877,7 @@ export function formDado(b:Batch,form:Form,a:number,z:number,x:number,s:number,f
       b.sweep('granite',d-.19,d+.19,line(.012),0x6d7073,1.2,.38)
   }
   // Tiles above the line-coloured band can differ from those below it.
-  if(form.upper!==undefined)b.sweep('wall-square',a,z,[[x+s*.006,2.77],[x+s*.006,f+form.height+.4]],form.upper,finishPitch['wall-square'],1.6,...origin(centre,finishPitch['wall-square']))
+  if(form.upper!==undefined)b.sweep('wall-square',a,z,[[x+s*.006,3.23],[x+s*.006,f+form.height+.4]],form.upper,finishPitch['wall-square'],1.6,...origin(centre,finishPitch['wall-square']))
   if(form.ribs!==undefined)ribbedWall(b,a,z,x,s,f,form.height,form.ribs)
   if(form.dado===undefined)return
   const h=f+form.dadoHeight
@@ -1158,7 +1158,7 @@ export function formBetween(b:Batch,form:Form,a:number,z:number,d:number,gap:num
 export type Spine={a:number,z:number,d:number,f:number,y:number,near:number,far:number,
   /** Ways through between the two platforms, where the stairs land. */
   open:readonly (readonly [number,number])[],bands:readonly (readonly [height:number,size:number,color:number])[],
-  board?:{width:number,height:number,name:(back:boolean)=>string}}
+  board?:{at:number,width:number,height:number,name:(back:boolean)=>string}}
 
 /** Two platforms in separate tunnels, joined by cross passages. Panelled
  * walls stand back to back between them and bend over into the ceiling.
@@ -1192,7 +1192,7 @@ export function formSpine(b:Batch,tone:number,r:Spine){
     }
     if(r.board)for(let d=r.d-Math.floor((r.d-a)/14.1)*14.1;d<z;d+=14.1){
       const half=r.board.width/2+.1
-      if(spans.some(([u,v])=>d-half>u&&d+half<v))b.face(r.board.name(s<0),d,x+s*.05,2.49,r.board.width,r.board.height,s*HALF)
+      if(spans.some(([u,v])=>d-half>u&&d+half<v))b.face(r.board.name(s<0),d,x+s*.05,r.board.at,r.board.width,r.board.height,s*HALF)
     }
   }
   for(const [u,v] of spans)for(const d of [u,v])

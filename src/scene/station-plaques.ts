@@ -14,6 +14,8 @@ export type Ctx=CanvasRenderingContext2D
 export type Panel={
   /** Metres from the middle of the name board up to the middle of this picture. */
   lift?:number;
+  /** Middle of the board above the rails on tunnel walls, 2.49 when absent. */
+  at?:number
   width:number,height:number,px:number,py:number,edge?:number
   bands?:[height:number,width:number,color:number][]
   enamel?:boolean
@@ -314,6 +316,9 @@ const secondNames:Record<string,string>={
   '716':'서울과학기술대','720':'한국열린사이버대','721':'서일대입구','738':'살피재','744':'구로구청',
   '813':'평화의문','814':'송파구청','815':'한솔병원','823':'성남법원·검찰청','824':'신구대학교'
 }
+// Walls of Lines 5 and 6 carry the strip above eye level: its middle is about
+// 1.9 m over the floor when read against the tile courses of three photographs.
+const highStrip=.46
 const loopWings=['611','613','614','615','618']
 function wing(route:string,st:Platform):Panel{
   const {stop}=st,tone=wingTone[route.slice(0,2)]
@@ -323,13 +328,14 @@ function wing(route:string,st:Platform):Panel{
   const swept=wall?!!wall.swept:wings[stop.code]?stop.code==='614':st.layout==='island'||loopWings.includes(stop.code)
   // Extend the enamel strip to the adjoining wall. The vertical centre
   // of the printed strip is 39 px above the plaque's mounting centre.
-  const bands:Panel['bands']=[[2.60,.338,parseInt(line.slice(1),16)]]
-  if(stop.code==='618')bands.push([2.878,.102,0x167fbc],[2.81,.033,0x064dca])
-  else if(strip!==line)bands.push([2.86,.138,parseInt(strip.slice(1),16)])
+  const up=/^K[56]/.test(route)?highStrip:0
+  const bands:Panel['bands']=[[2.60+up,.338,parseInt(line.slice(1),16)]]
+  if(stop.code==='618')bands.push([2.878+up,.102,0x167fbc],[2.81+up,.033,0x064dca])
+  else if(strip!==line)bands.push([2.86+up,.138,parseInt(strip.slice(1),16)])
   // Joints of square and upright tiles are already in the wall finish.
   const panels:Panel['panels']=wall?wall.panels&&wall.panels[1]>4?undefined:wall.panels:!wings[stop.code]||/^(523|540|810)$/.test(stop.code)?undefined:
     stop.code==='526'?[.55,6,0xe4dfd8]:[.69,5,0xe6e5df]
-  return {width:4.32,height:2.07,px:1536,py:736,bands,panels,enamel:true,paint(p,side,prev,next){
+  return {at:2.49+up,width:4.32,height:2.07,px:1536,py:736,bands,panels,enamel:true,paint(p,side,prev,next){
     if(strip!==line){
       p.fillStyle=strip;p.fillRect(0,212,1536,49)
       if(stop.code==='618'){p.fillStyle='#064dca';p.fillRect(0,242,1536,12)}

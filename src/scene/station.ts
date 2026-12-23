@@ -696,7 +696,7 @@ export class Station {
         if(!this.elevated){
           const h=2.49
           if(isLabel&&this.labels.plaque){
-            const {width,height,edge}=this.labels.plaque
+            const {width,height,edge,at:h=2.49}=this.labels.plaque
             if(edge!=null)b.box('steel',d,x+.037*sign,h,.074,height+.054,width+.054,edge)
             // Allow for the chord of the board against a curved wall.
             // At Yeonsinnae the arrow otherwise sinks into the colour band.
@@ -983,7 +983,7 @@ export class Station {
     const stairs=st.d-9.5
     if(s>0&&this.form?.core!==undefined){
       centreWall(b,this.form,{a:this.a,z:this.z,d:st.d,x:center,f,stairs},this.labels.map,this.form.coreShape&&this.labels.plaque?
-        {keys:[this.labels.nameFor(true),this.labels.nameFor(true)],width:this.labels.plaque.width,height:this.labels.plaque.height,y:2.49,bands:this.labels.plaque.bands}:
+        {keys:[this.labels.nameFor(true),this.labels.nameFor(true)],width:this.labels.plaque.width,height:this.labels.plaque.height,y:this.labels.plaque.at??2.49,bands:this.labels.plaque.bands}:
         {keys:this.boards,width:1.4,height:.79,y:f+2.12,frame:0xc9c9c6})
       for(const key of this.boards)b.ownSign(key)
       for(const q of [-1,1]){
@@ -1212,7 +1212,7 @@ export class Station {
       const p=this.labels.plaque
       formSpine(b,divider,{a:this.a,z:this.z,d:st.d,f,y,near:column+.5,far:gap-column-.5,
         open:[[stairs-3.4,stairs+12.6],[st.d-49,st.d-43.6],[st.d+43.6,st.d+49]],bands:p?.bands??[],
-        board:p&&{width:p.width,height:p.height,name:back=>this.labels.nameFor(back)}})
+        board:p&&{at:p.at??2.49,width:p.width,height:p.height,name:back=>this.labels.nameFor(back)}})
     }
     if(finish?.cabinet&&divider===undefined)for(const near of [-25.85,30.55]){
       const o=isle&&!this.single?near:this.lockerBay(near)
