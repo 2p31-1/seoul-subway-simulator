@@ -1,6 +1,6 @@
 import * as T from 'three'
 import type {Course,Platform} from '../course.ts'
-import {Batch,HALF,PI,type ProfilePoint} from './geometry.ts'
+import {Batch,HALF,PI,type ProfilePoint,tint} from './geometry.ts'
 import {canvasMap} from './materials.ts'
 import {isKorail,stationFont} from './koreanSigns.ts'
 import {finishPitch,tactileTint,tileShaft,type Finish} from './platform-finish.ts'
@@ -314,36 +314,44 @@ function hallSigns(b:Batch,st:Platform,tint?:number,turn=false){
   return {tracks,gates,out,booth,machine:vend||machine,office,guide}
 }
 
-/** One Line 9 housing. The first stage has grey bodies with raked ends and a
- * pale disc on each side (photographs 32396, 32383, 50858); Sinbanghwa and the
- * later stages have boxes edged in champagne with a dark pane (32424, 24128,
- * 32316). `open` tells which end shows the green arrow. */
-function nineGate(b:Batch,g:number,x:number,y:number,late:boolean,open:(s:number)=>boolean){
-  const w=.14,side=late?0xd3d2cd:0xc2c4c4,edge=late?0xcfc5a8:0xb4b7b8,sheet=late?'base':'steel'
-  const line:[number,number][]=late?[[-.72,.03],[-.72,.93],[-.64,1],[.64,1],[.72,.93],[.72,.03]]:[[-.64,.03],[-.7,.72],[-.42,1],[.42,1],[.7,.72],[.64,.03]]
+/** Kinds of housing on Line 9. Most first-stage gates have grey bodies with
+ * raked ends and a pale disc on each side (photographs 32396, 32383). Some
+ * stations have square steel ones under a tan lid (32424, 32429, 32409, 47126,
+ * 27494, 40869, 41001, 41275, 50523), and the later stages have the same box
+ * edged in champagne (24128, 32316). */
+type NineGate='disc'|'steel'|'champagne'
+const steelGates=new Set(['903','904','905','906','908','913','915','916','917'])
+/** One housing. `open` tells which end shows the green arrow. */
+function nineGate(b:Batch,g:number,x:number,y:number,kind:NineGate,open:(s:number)=>boolean){
+  // The ceiling light barely reaches upright faces, so these are lifted to
+  // the mid grey of the photographs.
+  const box=kind!=='disc',w=.14,side=tint(0xcbcccb,1.9),edge=kind==='champagne'?tint(0xd5ccb4,1.7):tint(0xc0c3c4,1.8)
+  const lid=kind==='champagne'?edge:kind==='steel'?tint(0xcdb995,.85):0xc0c3c4
+  const line:[number,number][]=box?[[-.72,.03],[-.72,.93],[-.64,1],[.64,1],[.72,.93],[.72,.03]]:[[-.64,.03],[-.7,.72],[-.42,1],[.42,1],[.7,.72],[.64,.03]]
   const at=(t:number,h:number,o:number)=>b.coord(g+t,x+o*w,y+h)
   for(const o of [-1,1]){
     b.quad('base',at(...line[0],o),at(...line[5],o),at(...line[4],o),at(...line[1],o),side)
-    b.quad('base',at(...line[1],o),at(...line[4],o),at(...line[3],o),at(...line[2],o),late?edge:side)
-    if(late)for(const s of [-1,1]){
+    b.quad('base',at(...line[1],o),at(...line[4],o),at(...line[3],o),at(...line[2],o),box?lid:side)
+    if(box)for(const s of [-1,1]){
       b.box('rubber',g+s*.36,x+o*(w+.004),y+.62,.008,.27,.3,0x2b2f34)
       b.box('paint',g+s*.69,x+o*(w+.003),y+.48,.008,.9,.055,edge)
     }else for(const [r,h,c] of [[.12,.01,0xd8cba6],[.075,.016,0x8b8d8e]])
       b.rod('paint',b.coord(g,x+o*w,y+.62),b.coord(g,x+o*(w+h),y+.62),r,c)
   }
-  for(let i=1;i<line.length;i++)b.quad(sheet,at(...line[i-1],-1),at(...line[i-1],1),at(...line[i],1),at(...line[i],-1),edge)
+  for(let i=1;i<line.length;i++)
+    b.quad('base',at(...line[i-1],-1),at(...line[i-1],1),at(...line[i],1),at(...line[i],-1),i===1||i===5?edge:lid)
   for(const s of [-1,1]){
-    const lit=open(s),t=late?.727:.695
-    b.box('rubber',g+s*t,x,y+(late?.66:.58),.13,.2,.012,0x15191b)
-    b.box(lit?'light':'red',g+s*(t+.008),x,y+(late?.66:.58),.075,.075,.008,lit?0x35e070:0xffffff)
+    const lit=open(s),t=box?.727:.695
+    b.box('rubber',g+s*t,x,y+(box?.66:.58),.13,.2,.012,0x15191b)
+    b.box(lit?'light':'red',g+s*(t+.008),x,y+(box?.66:.58),.075,.075,.008,lit?0x35e070:0xffffff)
     // Card reader on the top, under a small pale plate.
-    b.box('rubber',g+s*.5,x,y+(late?1.006:.945),.2,.014,.16,0x20262a,0,late?0:-s*.785)
-    b.box('paint',g+s*.3,x,y+1.03,.13,.06,.09,late?0xd8b338:0xd9b07c)
+    b.box('rubber',g+s*.5,x,y+(box?1.006:.945),.2,.014,.16,0x20262a,0,box?0:-s*.785)
+    b.box('paint',g+s*.3,x,y+1.03,.13,.06,.09,kind==='champagne'?0xd8b338:0xd9b07c)
   }
 }
 /** Fare gates, 1.25 m long. Old lines turn three arms, newer ones have
  * flaps that stand open. Nobody has to pay, so arms do not block the way. */
-function gates(b:Batch,hall:Hall,arms:boolean,line:number,closed=false,late=false){
+function gates(b:Batch,hall:Hall,arms:boolean,line:number,closed=false,nine:NineGate='disc'){
   // Line 6 has orange end panels with a grab rail that rises from them
   // (photographs 27386, 24850), lines 5 and 7 red panels on plain steel (23435, 25212).
   // Line 7 has olive end panels and caps by now (25218, 25907, 25222, 41502).
@@ -359,7 +367,7 @@ function gates(b:Batch,hall:Hall,arms:boolean,line:number,closed=false,late=fals
   const total=lanes*pitch+wide,x0=(from+to)/2-total/2
   const posts=Array.from({length:lanes+1},(_,i)=>x0+i*pitch);posts.push(x0+total)
   for(const [i,x] of posts.entries()){
-    if(code==='K9')nineGate(b,g,x,y,late,s=>i===posts.length-1||(i%3===0?s<0:s>0))
+    if(code==='K9')nineGate(b,g,x,y,nine,s=>i===posts.length-1||(i%3===0?s<0:s>0))
     else for(const s of [-1,1]){
       b.box('steel',g+s*.46,x,y+.49,.27,.98,.32,steel)
       b.box('rubber',g+s*.622,x,y+.8,.15,.25,.012,0x15191b)
@@ -540,7 +548,7 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   const guide=(u:number,v:number,l:number,r:number,dots=false)=>
     b.sweep(dots?'bumps':'ribs',u,v,[[l,y+.012],[r,y+.012]],tactileTint,.3)
   const row=gates(b,hall,/^K[1-4]/.test(b.course.line.code),dress.line,paint.open&&paint.counter===undefined,
-    b.course.line.code.startsWith('K9')&&(st.stop.code==='904'||Number(st.stop.code)>925))
+    steelGates.has(st.stop.code)?'steel':Number(st.stop.code)>925?'champagne':'disc')
   const lane=row.x1-.68
   if(open){
     const {middle,reach}=open
