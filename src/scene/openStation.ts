@@ -154,7 +154,9 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
   const amber=bundang&&!kh||b.course.line.code==='Kd'&&/^K(209|210|233|24[89]|250|259|26[0-79]|270)$/.test(st.stop.code)
   const trim=gtx||shin?headerTrim!:dangsan?0x328247:look?.bare?0x74787b:amber?0xeda22c:b.course.line.code==='Kd'&&st.stop.code==='K254'?0x52abc8:jayang?0x717d27:st.stop.code==='K114'?0x4a977e:dobong?0x576923:namwirye?0xe4e2dc:kh?0x3f74bd:labels.warning?0x777a78:headerTrim??(labels.korail?korailTrim[b.course.line.code]??0x175099:nine?0xb9bec1:line)
   // Korail stops on Lines 1, 3 and 4 keep the operator's own doors.
-  const maker=labels.korail&&!hongdae?undefined:doorFinish(b.course.line.code,st.stop.code)
+  // Line 9: a plain mid-grey head with the names printed on it, bare posts and
+  // slate blue frames round the glass (#5130, #5033, #5128, #5122, #39227).
+  const maker=labels.korail&&!hongdae?undefined:nine?{head:0x71767b,frame:0x9b9fa3,glass:0x95abb0,rim:0x46565f,plain:true}:doorFinish(b.course.line.code,st.stop.code)
   const strip=labels.korail?undefined:doorHead(b.course.line.code,st.stop.code)
   const metal=gtx?0xdcdad5:shin?0xe6e8e7:gold?0xeff0ee:maglev?0xb3b9be:charcoal?0x74777d:dangsan||shed?0x414344:look?0x74787b:jayang?0xe8eae8:st.stop.code==='K114'?0xc1e1d8:dobong?0xd9dad6:namwirye?0xe6e2d9:kh?0xd6d6d0:kk?0xdfe2df:labels.warning?0x48494b:labels.korail&&!maker?0xc6c8c8:maker?.frame??(b.course.line.code==='Ka'?0xe2e5e7:0x9b9fa3)
   // Photo series in docs/seoul-station-survey.md. The orange reveal
@@ -174,7 +176,7 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
   const xx=x-s*.12
   b.sweep('base',a,z,[[xx,top,.57],[xx,top+.65],[x+s*.12,top+.65],[x+s*.12,top],[xx,top,.57]],whiteHead?0xf3f4f3:bundang?0xe2e5e6:maker?.head??metal)
   // A separate plate keeps the lit face of the lintel flat.
-  const flush=!!maker&&labels.flushHeader
+  const flush=!!maker&&(labels.flushHeader||nine)
   if(flush)b.sweep('base',a,z,[[x+s*.1225,top,1.25],[x+s*.1225,top+.65,1.25]],maker.head)
   for(const v of [-1,1]){
     const print=flush&&v===s,q=x+v*(print?.128:.124)
@@ -194,6 +196,7 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
   b.sweep('steel',a,z,[[x-.128,top+.645],[x-.128,top+.678],[x+.128,top+.678],[x+.128,top+.645]],0x646970)
   const display=labels.indicator&&s===st.side&&Math.abs(edge-s*st.edge)<.01?
     indicatorDistance(b.course,st):undefined
+  let bays=0
   const fixed=(lo:number,hi:number,recess=false)=>{
     if(!recess&&display!==undefined&&lo<display-1.55&&hi>display+.39){
       fixed(lo,display-1.55)
@@ -226,7 +229,10 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
         continue
       }
       b.box('paint',d,pane,f+1.02,.031,kh?.041:kk?.085:nine?.068:red?.085:.041,l-.11,kh&&!bundang?0xc03526:kk?0xb23238:airport||nine?0xb5463e:gtx?0x8e2f42:shin?0xb3282f:bundang?0xa9adb0:red?0x9c4543:uline?0xa93a34:maker?.bar??0x9ebec3)
-      if(labels.cityGlass&&l>.95&&j===0){
+      // A network map in every fourth bay: photos 26551, 30195 and 5925.
+      if(labels.nineMap&&j===0&&l>1.2&&++bays%4===2){
+        b.face(labels.nineMap,d,pane+s*.022,f+1.62,1.2,.9,s*HALF)
+      }else if(labels.cityGlass&&l>.95&&j===0){
         for(const k of [-1,1])b.face(labels.cityGlass.name,d,pane+k*.023,f+1.5,.77,.294,k*HALF)
       }else if(band&&l>.8){
         b.face(band,d,pane+s*.022,f+1.09,.77,.154,s*HALF)
@@ -266,7 +272,7 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
         leaf.box('paint',mid,px,f+1.16,.034,.1,span-.12,shin?0x17191c:0xbfc0c4)
         if(gtx)leaf.box('paint',mid,px,f+.3,.034,.16,span-.13,0xe3b81c)
         leaf.box('paint',d+o*.2,px,f+1.16,.038,.05,.05,shin?0xdadcdc:0x7a2f63)
-      }else if(maker?.rim&&labels.caution){
+      }else if(maker?.rim&&labels.caution&&!(nine&&id<='925')){
         // A dark strip at waist height and a rounded notice above it.
         leaf.box('paint',mid,px,f+1.1,.033,.085,span-.106,0x3c4f57)
         leaf.face(labels.caution,mid,px+s*.018,f+1.38,.62,.155,s*HALF)
@@ -277,6 +283,7 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
         leaf.box('paint',mid,px,f+.27,.036,.13,span-.13,0xe9b51f)
       }else if(nine){
         for(const k of [-1,0,1])leaf.box('paint',mid+k*.085,px,f+.92,.034,.058,.058,0xdfe2e3)
+        if(labels.caution)leaf.face(labels.caution,mid,px+s*.018,f+1.38,.62,.155,s*HALF)
       }else{
         leaf.box('paint',mid,px,f+1.036,.033,kk?.09:red?.085:.058,span-.106,kh&&!bundang?0xc03526:kk?0x4d5253:airport?0xb5463e:bundang?0xb13a3c:red?0x9c4543:uline?0xa93a34:maker?.bar??0xbfe1c8)
         // Yellow gap warning along the foot of each EverLine leaf.
@@ -301,6 +308,11 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
     // the rail side clear for the maintenance covers and pilot lights.
     if(uline&&i%4===1&&labels.headMap)b.face(labels.headMap,d,x+s*.132,top+.35,3.4,.5,s*HALF)
     if(!transfer&&header&&(headerTrim!==undefined||i%2===0))b.face(header,d,x+s*(flush?.134:.132),top+.33,2.22,.37,s*HALF)
+    // A pair of screens set into the head of the later phases, one door in
+    // four: photos 33257, 31168, 33792 and 33773. The spacing is estimated.
+    const screen=other?labels.nineFarScreen:labels.nineScreen
+    if(nine&&screen&&i%4===1)b.face(screen,d,x+s*.134,top+.335,1.5,.375,s*HALF)
+    if(nine)b.box('light',d,x+s*.129,top+.115,.014,.024,.34,0xf2f3f0)
   })
   fixed(cursor,z)
   if(dangsan)dangsanDoors(b,st,labels,positions,edge,s,f,width)

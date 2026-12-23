@@ -60,6 +60,8 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
   const oksu3=line.code==='K3'&&code==='335'
   const oksuRail=line.code==='Kc'&&code==='K114'
   const arexShed=line.code==='Ke'&&['A06','A07','A071','A072','A08'].includes(code)
+  // Line 9 prints the names straight on the grey head of the screen doors.
+  const nineHead=!st.outside&&/^K9X?$/.test(line.code)
   const make=(id:string,w:number,h:number,draw:(ctx:Ctx,w:number,h:number)=>void,brightness=.97)=>{
     const key=code+'_'+st.index+'_'+id
     keys.push(key)
@@ -70,8 +72,8 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
         // the screen doors. Two-sided frames have a separate face per side.
         const material=kit.material(key)
         material.side=FrontSide
-        if(ko?.flush&&(id==='header'||id==='farHeader')){material.transparent=true;material.depthWrite=false}
-        if(id==='warning'||id==='caution'||id.startsWith('disc-')||id==='lift-name'||id==='arrival-sticker'||id==='stop'&&code==='P144-1'||(jayang||house||arexShed||line.code==='Kp'||line.code==='Kk'||line.code==='Kd'&&plainFace.has(code))&&id==='exterior'
+        if(nineHead&&/header$/i.test(id)||ko?.flush&&(id==='header'||id==='farHeader')){material.transparent=true;material.depthWrite=false}
+        if(id==='warning'||id==='caution'||id==='screen'||id==='farScreen'||id.startsWith('disc-')||id==='lift-name'||id==='arrival-sticker'||id==='stop'&&code==='P144-1'||(jayang||house||arexShed||line.code==='Kp'||line.code==='Kk'||line.code==='Kd'&&plainFace.has(code))&&id==='exterior'
           ||(dangsan||oksu3||line.code==='Kp'||ko?.unseo||plaque&&plaque.edge==null)&&/^(name|reverse)/.test(id))material.alphaTest=.48
       }
       return key
@@ -615,9 +617,9 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     text(p,'발빠짐 주의!',319,59,58,'#ffdf73',316)
     text(p,'Mind the gap',314,111,29,ivory,299,'center',550,true)
   }):undefined
-  // Grey pill on the screen doors of Lines 7 and 8.
-  const caution=korean&&/^K[78]$/.test(line.code)&&doorFinish(line.code,code)?.rim?make('caution',512,128,p=>{
-    p.fillStyle='#777d80';p.beginPath();p.roundRect(0,0,512,128,62);p.fill()
+  // Grey pill on the screen doors of Lines 7 and 8, darker on Line 9 (#5925, #735).
+  const caution=nineHead||korean&&/^K[78]$/.test(line.code)&&doorFinish(line.code,code)?.rim?make('caution',512,128,p=>{
+    p.fillStyle=nineHead?'#3f4447':'#777d80';p.beginPath();p.roundRect(0,0,512,128,62);p.fill()
     p.fillStyle='#f3c33a';p.fill(new Path2D('M36 98L85 22L134 98Z'))
     text(p,'!',85,74,54,'#24272c',30)
     text(p,'발빠짐 주의!',312,48,54,'#f7cf55',310)
