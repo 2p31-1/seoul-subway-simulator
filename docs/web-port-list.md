@@ -5,3 +5,4 @@
 | 달라진 것 | Rust | 웹 |
 |---|---|---|
 | 문제 신고의 공개 안내를 단추 아래에서 단추 안으로 옮기고, 안내가 가린 채 누르면 먼저 다 보이게 올림 | `ui/native/sheet/settings.rs`, `ui/native/interface/mod.rs`의 `covered` | `src/seoul/main.ts`, `src/seoul/style.css`의 `#report` |
+| FPS 표시(F3)에는 fps만 두고, 앱 버전·노선·위치와 성능 수치는 따로 켜는 디버그 모드(Shift+F3, 설정의 '개발자' 칸)에 적음 | `ui/native/sheet/settings.rs`, `ui/native/desk/mod.rs`의 `debug`, `play/lib.rs`, `port/game.rs`, `sim/native.rs` | `src/ui.ts`의 `Preferences`, `src/game.ts`의 F3, `src/hud.ts`, `src/seoul/main.ts` |

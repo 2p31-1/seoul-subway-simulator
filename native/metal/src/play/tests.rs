@@ -238,6 +238,34 @@ fn settings_reach_the_trip_and_are_stored() {
     assert!(p.session.ui.prefs.mouse_look && Prefs::read(&p.session.ui.prefs.write()).mouse_look);
 }
 
+/// The counter has nothing but the frames, and the readings are on their own.
+#[test]
+fn the_counter_and_the_readings_are_apart() {
+    let mut p = Player::new(1440., 900.);
+    p.session.about = "1.0 (45)".into();
+    p.click("3호선");
+    p.click("직접 운전");
+    p.session.debug = vec!["프레임 95% 9.0".into()];
+    let shift = |p: &mut Player| {
+        p.session.key(p.scene.as_mut(), KeyPress { key: Key::F3, repeat: false, shift: true, control: false, command: false }, true);
+        p.frame();
+    };
+    assert!(!p.says("FPS") && !p.says("프레임 95%") && !p.says("앱 1.0"));
+    p.press("F3");
+    assert!(p.says("— FPS") && !p.says("프레임 95%") && !p.says("앱 1.0"));
+    assert!(p.session.ui.prefs.fps && !p.session.ui.prefs.debug);
+    shift(&mut p);
+    assert!(p.says("— FPS") && p.says("프레임 95% 9.0") && p.says("앱 1.0 (45)") && p.says("3호선 · ") && p.says("위치 "));
+    let find = |p: &Player, text: &str| p.session.ui.elements().into_iter().find(|e| e.label.contains(text)).unwrap().rect;
+    let (count, first) = (find(&p, "— FPS"), find(&p, "프레임 95%"));
+    assert!(count[1] + count[3] < first[1], "{count:?} {first:?}");
+    p.press("F3");
+    assert!(!p.says("FPS") && p.says("프레임 95%"));
+    assert!(!p.session.ui.prefs.fps && Prefs::read(&p.session.ui.prefs.write()).debug);
+    shift(&mut p);
+    assert!(!p.says("프레임 95%") && !p.says("앱 1.0"));
+}
+
 /// Nothing changes by it, and the trip goes on after the browser.
 #[test]
 fn a_problem_is_told_with_the_place() {

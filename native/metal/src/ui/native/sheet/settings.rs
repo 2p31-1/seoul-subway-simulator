@@ -105,6 +105,12 @@ impl Settings<'_> {
             });
             ui.icon(icons::EXTERNAL_LINK, 18., ink);
         });
+        ui.add(COLUMN.margin(around, 0., 0., 0.).fixed(), |ui| {
+            ui.text(BLOCK.text(LABEL).margin(0., 0., 9., 0.), "개발자");
+            let own = ui.tree.enter(pair);
+            self.switch(ui, space, Toggle::Debug, None, if small { "디버그 모드" } else { "디버그 모드 · Shift+F3" });
+            ui.tree.leave(own);
+        });
         let wide = Style { at_column: [Place::Line(1), Place::Line(-1)], min: [Auto, Px(42.)], ..MIDDLE.round(10.).fill(LIME) };
         let mut last = PAIR.margin(16., 0., 0., 0.);
         if small {

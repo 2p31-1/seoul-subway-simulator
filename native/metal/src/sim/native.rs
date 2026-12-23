@@ -224,7 +224,8 @@ impl Native {
     /// `public` is the folder with data/, art/ and materials/. `settings` is
     /// what was stored by [`Request::Save`].
     pub fn new(public: &Path, settings: &str, window: Window, device: g::Device, queue: g::Queue, sound: Option<Sound>) -> Result<Self, String> {
-        let session = Session::new(public, settings, window)?;
+        let mut session = Session::new(public, settings, window)?;
+        session.about = about::app();
         let low = session.preferences().quality == Quality::Low;
         let renderer = renderer(&device, &queue, public, low);
         Ok(Self {
@@ -612,15 +613,15 @@ impl Native {
         world.sparing = step.grade.reflections > 0;
         draw(renderer, world, &game.sim, quality, step, &self.window);
         self.drawn += 1;
-        if !game.preferences.fps {
+        if !game.preferences.debug {
             self.reading.clear();
-            self.session.note.clear();
-        } else if cfg!(target_os = "ios") {
-            if let Some(text) = self.pace.text(adapts, renderer.size()) {
+            self.session.debug.clear();
+        } else if let Some(text) = self.pace.text(adapts, renderer.size()) {
+            if cfg!(target_os = "ios") {
                 self.reading = text;
+            } else if !self.steady {
+                self.session.debug = text.lines().map(Into::into).collect();
             }
-        } else if !self.steady && let Some(text) = self.pace.short(adapts) {
-            self.session.note = text;
         }
     }
     fn hearing(&self) -> Option<Hearing> {

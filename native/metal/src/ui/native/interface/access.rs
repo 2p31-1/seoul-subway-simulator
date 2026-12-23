@@ -89,6 +89,7 @@ impl Act {
             Self::Forget => "저장한 운행 지우기",
             Self::Toggle(Toggle::Captions) => "차내와 승강장의 안내방송을 글로도 보여 줍니다",
             Self::Toggle(Toggle::Fps) => "초당 프레임 수 표시 (F3)",
+            Self::Toggle(Toggle::Debug) => "프레임 시간, 메모리, 앱 버전과 위치를 화면에 적습니다 (Shift+F3)",
             Self::Toggle(Toggle::MouseLook) => "마우스를 움직여 시선을 돌립니다 (Y)",
             _ => return None,
         })
@@ -143,6 +144,7 @@ impl Act {
             Self::ResetCamera => "시점 초기화",
             Self::Forget => "저장한 운행 지우기",
             Self::Toggle(Toggle::Fps) => "FPS 표시",
+            Self::Toggle(Toggle::Debug) => "디버그 모드",
             Self::Toggle(Toggle::MouseLook) => "마우스 따라보기",
             _ => return None,
         })

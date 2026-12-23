@@ -982,6 +982,13 @@ impl Game {
                 }
                 return;
             }
+            Key::F3 if shift => {
+                if !repeat {
+                    self.preferences.debug = !self.preferences.debug;
+                    self.effects.push(Effect::Save);
+                }
+                return;
+            }
             Key::F3 => {
                 if !repeat {
                     self.preferences.fps = !self.preferences.fps;

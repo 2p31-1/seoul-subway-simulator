@@ -230,7 +230,7 @@ impl Pace {
             }
         }
     }
-    /// One line for the frame counter, new every second.
+    /// Lines for the debug mode, new every second.
     pub fn text(&mut self, adapts: bool, size: [u32; 2]) -> Option<String> {
         let r = self.reading.due()?;
         let grade = if adapts { format!("자동 {}/{}{}", self.level, LADDER.len() - 1, if self.busy { "+CPU" } else { "" }) } else { "고정".into() };
@@ -240,14 +240,6 @@ impl Pace {
             "프레임 95% {:.1} · 99% {:.1} · 최대 {:.0} ms\n20 ms 넘음 {}/{} · GPU 95% {gpu} · CPU 99% {:.1} ms\n화질 {grade} · {}×{}\n발열 {} · 메모리 {} MB{left}",
             r.frame, r.rare, r.most, r.hitches, r.count, r.cpu, size[0], size[1], Heat::read().name(), footprint() >> 20
         ))
-    }
-    /// The same in a few words, for the counter of the desktop.
-    pub fn short(&mut self, adapts: bool) -> Option<String> {
-        let r = self.reading.due()?;
-        let gpu = r.gpu.map_or(String::new(), |ms| format!(" · GPU {ms:.0}"));
-        let grade = if adapts { format!(" · 화질 {}", self.level) } else { String::new() };
-        let heat = if Heat::read() > Heat::Fair { " · 발열" } else { "" };
-        Some(format!("99% {:.0} ms{gpu}{grade} · {} MB{heat}", r.rare, footprint() >> 20))
     }
 }
 
