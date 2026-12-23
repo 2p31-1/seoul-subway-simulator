@@ -223,6 +223,8 @@ export function ironRail(b:Batch,e:Exit,s:Site){
   run(t=>[-edge+2*edge*t,z],2*edge)
 }
 
+/** Yangjae and Namtaeryeong: split granite outside the parapet. */
+const splitStone=new Set(['양재','남태령'])
 /** Thick metal roof with round corners on round posts. The sides stay open.
  * Returns the face of the front fascia. */
 export function capRoof(b:Batch,e:Exit,s:Site){
@@ -249,6 +251,14 @@ export function capRoof(b:Batch,e:Exit,s:Site){
   for(const side of [-1,1]){
     for(const v of [-e.length/2+.42,.3,e.length/2-.3])b.rod('steel',point(side*edge,1.0,v),point(side*edge,low+.02,v),.13,0xb4b2aa)
     box('base',side*edge,.56,-e.length/2+.24,.34,1.12,.46,0xb3b0a9)
+  }
+  if(splitStone.has(e.station)){
+    // Rough upright slabs face the parapet, none quite as thick as the next.
+    const n=Math.round((e.length-.9)/.36),w=(e.length-.9)/n
+    for(const side of [-1,1])for(let i=0;i<n;i++){
+      const k=(i*7+(side>0?3:0))%5
+      box('base',side*(edge+.105),.6,-e.length/2+.6+(i+.5)*w,.05+.012*k,.74,w-.025,[0xb9b2a6,0xada69b,0xc1bab0,0xb3aca2,0xa8a297][k])
+    }
   }
   return {u:(x0+x1)/2,h:low+.2,v:v0,width:x1-x0-2*r}
 }

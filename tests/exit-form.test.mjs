@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import entries from '../src/seoul/subway-entrances.json' with {type:'json'}
 import form from '../src/seoul/exit-form.json' with {type:'json'}
-import {exitForm,lanes} from '../src/scene/stations/exit-form.ts'
+import {capRoof,exitForm,lanes} from '../src/scene/stations/exit-form.ts'
 import {subwayEntrances} from '../src/scene/subway-entrances.ts'
 
 const byId=new Map(entries.map(e=>[e.station+'/'+e.exit,e]))
@@ -71,5 +71,26 @@ test('Escalators and stairs share the mouth of an exit without overlap',()=>{
       left=l.u-l.width/2
     }
     assert.ok(left>=-width/2+.3,id)
+  }
+})
+
+test('Only Yangjae and Namtaeryeong metal roofs stand on split stone',()=>{
+  const slabs=e=>{
+    let count=0
+    const batch={rod(){},quad(){}},point=(x,y,z)=>({x,y,z})
+    const box=(_k,u,_y,v,w,h,l)=>{
+      if(Math.abs(h-.74)>1e-9)return
+      // Proud of the parapet but inside the ends of its pillars.
+      assert.ok(Math.abs(u)+w/2>e.width/2-.03&&Math.abs(u)+w/2<e.width/2+.06,e.exit+' u '+u)
+      assert.ok(Math.abs(v)+l/2<e.length/2,e.exit+' v '+v);assert.ok(w<.11&&l>.25&&l<.45)
+      count++
+    }
+    capRoof(batch,e,{point,box,ground:()=>0,frame:0,tint:0})
+    return count
+  }
+  for(const id of form.cap){
+    const e=byId.get(id),n=slabs(e)
+    if(['양재','남태령'].includes(e.station))assert.ok(n>10&&n%2===0,id+' '+n)
+    else assert.equal(n,0,id)
   }
 })

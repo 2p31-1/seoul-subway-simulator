@@ -318,6 +318,8 @@
 
 돌기둥은 지붕 없는 출구에만 세운다. 과천·길음·선바위·숙대입구·인덕원은 유리 지붕 앞에도 돌기둥이 있지만 지붕 기둥과 자리가 겹쳐 아직 만들지 않았다.
 
+양재와 남태령의 금속 지붕은 낮은 벽 바깥에 거칠게 쪼갠 화강암 판을 세워 붙인 모습이다([양재 12번](https://commons.wikimedia.org/wiki/File:Seoul-metro-342-Yangjae-station-entrance-12-20181125-105834.jpg), [남태령 2번](https://commons.wikimedia.org/wiki/File:Namtaeryeong_Stn._434.jpg)). 사진에서 본 출구는 이 둘과 양재 2번이고, 두 역의 나머지 금속 지붕은 같은 모양으로 보았다. 판의 너비 약 36 cm와 튀어나온 정도는 사진 추정이다. 두 역의 옛 사진에는 지붕 위에 검은 네모 표지가 있지만 뒤에 찍은 양재 2·12번과 남태령 1번에는 없어서 만들지 않았다.
+
 | 역 | 출구 | 적용 | 사진 |
 |---|---:|---|---|
 | 경복궁 | 3 | 돌기둥, 난간 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-327-Gyeongbokgung-station-entrance-3-20181126-084122.jpg) |
