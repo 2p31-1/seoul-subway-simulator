@@ -18,7 +18,7 @@ const lum=(h:number)=>{
   return k+(l-k)*Math.min(1,(h-p)/(q-p))
 }
 export function stairWalls(b:Batch,o:StairWalls){
-  const {d,lo,hi,sides,door,count,f,y,wall,tile,color,origin}=o,end=d+stairRoom
+  const {d,lo,hi,sides,door,count,f,y,wall,tile,color,origin}=o,end=d+Math.max(stairRoom,(count-.5)*run)
   const profile=(x:number,top:number)=>[...light.filter(([h])=>h<top-.01).map(([h,k])=>[x,h,k] as ProfilePoint),[x,top,lum(top)] as ProfilePoint]
   for(const s of sides){
     const x=(s<0?lo:hi)+s*.012

@@ -155,13 +155,13 @@ const climb=32
 /** From the middle of a Goldline platform to its only flight, where that leads
  * on to a hall and still ends on the platform. */
 const goldWell=(half:number)=>half-.27-climb*going
-/** The hall above a Suin-Bundang or airport railway platform. Of the two banks
+/** The hall above a Suin-Bundang, Shinbundang or airport railway platform. Of the two banks
  * of stairs the one ahead of the middle leads to it, the other ends at the
  * ceiling. The Goldline has one bank. Where it rises towards the start of the
  * line the hall is turned round. Gurae has its gates on the platform. */
 export function fitHall(c:Course,st:Platform,fit:Fit,aprons:readonly Apron[],f:number,y:number,left:number,right:number):Hall|undefined{
   const code=c.line.code,gold=code==='Km'&&st.layout==='side'
-  if(!gold&&(!/^K[de]$/.test(code)||fit.wells===undefined||fit.form==='hall')||code!=='Ke'&&st.siding&&st.siding!=='through')return
+  if(!gold&&(!/^K[deg]$/.test(code)||fit.wells===undefined||fit.form==='hall')||code!=='Ke'&&st.siding&&st.siding!=='through')return
   const back=gold&&(fit.stairs??1)*c.dir<0
   const from=st.d+(fit.wells??goldWell(st.half)),end=from+climb*going,mid=(left+right)/2,off=Math.min(4.1,(right-left)*.24)
   const flights=aprons.map(p=>!p.fence?(p.left+p.right)/2:p.fence>0?p.right-1.37:p.left+1.37)

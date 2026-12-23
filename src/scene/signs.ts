@@ -14,6 +14,7 @@ import {displayLine,drawMark,drawOperator} from '../identity.ts'
 import {signText} from '../seoul/ko.ts'
 import {stationHouse} from './stations/houses.ts'
 import {readings} from './signReadings.ts'
+import {line1Boards,roofNames,type Board} from '../seoul/line1-boards.ts'
 import {isEnglish,isKorean} from '../i18n.ts'
 type Ctx=CanvasRenderingContext2D
 function disc(c:Ctx,line:Line,x:number,y:number,r:number,txt:string){
@@ -47,7 +48,7 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     .filter((l,i,list)=>mainCode(l.code)!==mainCode(line.code)&&list.findIndex(a=>mainCode(a.code)===mainCode(l.code))===i)
   const links=transfers(st.stop)
   const ko=korean?koreanSigns(line,st,links,belowConcourse(st)):undefined
-  const plaque=korean?stationPlaque(line,st):undefined
+  const plaque=korean?stationPlaque(line,st,c.dir):undefined
   const column=korean?columnPlaque(line,st):undefined
   const kh=line.code==='Kh'
   const gangnam=line.code==='K2'&&code==='222'
@@ -258,8 +259,16 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
   },.71)
   const farPole=(jayang||cityHall||column)&&ko?make('column-back',colWidth,colHeight,p=>
     column?column.paint(p,colDirection,next,prev):ko.pillar(p,colDirection,next,prev),.71):pole
+  // Line 1 on the surface. Index 0 points left and 1 right, as seen by the reader.
+  const boards=ko&&korail&&st.outside&&line.code.startsWith('K1')?line1Boards(code,c.dir,st.platform):undefined
+  const pair=(id:string,board?:Board)=>ko&&boards&&board?[-1,1].map(to=>make('guide-'+id+to,1024,208,p=>ko.guide(p,boards.look,board,to),1.23)):undefined
+  const guide=boards&&ko?{near:pair('near',boards.near)!,far:pair('far',boards.far),
+    opposite:st.layout==='island'&&st.siding!=='inner'?pair('opposite',boards.opposite):undefined}:undefined
+  const roofName=ko&&boards&&roofNames.has(code)?make('roof-name',768,288,p=>ko.roofName(p)):undefined
+  const line1Entrance=ko&&boards?make('entrance',1200,140,p=>ko.line1Entrance(p)):undefined
   const platform=dangsan?make('platform',1792,176,p=>dangsanGuide(p,c.dir),1.23):nine?.platform??make('platform',1280,256,(p,w,h)=>{
     p.fillStyle=dark;p.fillRect(0,0,w,h)
+    if(ko&&boards){p.scale(1.25,256/208);return ko.guide(p,boards.look,boards.near,0)}
     if(ko)return ko.platform(p,number,next,last,c.dir)
     p.fillStyle=line.color;p.fillRect(0,211,w,45);p.fillRect(0,0,174,h)
     text(p,number,87,120,184,'#121c26',150,'center',780,true)
@@ -269,7 +278,8 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     text(p,route.name,202,232,29,dark,427,'left',750)
     text(p,route.en,w-25,233,27,dark,544,'right',690,true)
   },1.23)
-  const farPlatform=dangsan?make('platform-back',1792,176,p=>dangsanGuide(p,-c.dir),1.23):(jayang||oksu3||oksuRail||isle)&&ko?make('platform-back',1280,256,p=>
+  // The Ui-Sinseol board is mirrored on its other face, see koreanSigns.ts.
+  const farPlatform=line.code==='Kl'&&ko?make('platform-back',1280,256,p=>ko.platform(p,number,next,last,c.dir,true),1.23):dangsan?make('platform-back',1792,176,p=>dangsanGuide(p,-c.dir),1.23):(jayang||oksu3||oksuRail||isle)&&ko?make('platform-back',1280,256,p=>
     ko.platform(p,number==='1'?'2':'1',prev,c.stations[0].stop,-c.dir),1.23):nine?.farPlatform
   const hangang=dangsan?make('hangang',384,576,p=>park(p,c.dir)):undefined
   const farHangang=dangsan?make('hangang-back',384,576,p=>park(p,-c.dir)):undefined
@@ -619,9 +629,10 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     text(p,'Mind the gap',314,111,29,ivory,299,'center',550,true)
   }):undefined
   const networkMap=mapped?make('network',512,384,p=>network(p)):undefined
-  // Grey pill on the screen doors of Lines 7 and 8, darker on Line 9 (#5925, #735).
-  const caution=nineHead||arexLine||korean&&/^K[78]$/.test(line.code)&&doorFinish(line.code,code)?.rim?make('caution',512,128,p=>{
-    p.fillStyle=nineHead||arexLine?'#3f4447':'#777d80';p.beginPath();p.roundRect(0,0,512,128,62);p.fill()
+  // Notice on the screen doors: a grey pill on Lines 7 and 8, darker on Line 9
+  // and the airport line (#5925, #735), bare letters on the glass of Lines 5 and 6.
+  const caution=nineHead||arexLine||korean&&/^K(5M?|[678])$/.test(line.code)&&doorFinish(line.code,code)?.rim?make('caution',512,128,p=>{
+    if(!/^K[56]/.test(line.code)){p.fillStyle=nineHead||arexLine?'#3f4447':'#777d80';p.beginPath();p.roundRect(0,0,512,128,62);p.fill()}
     p.fillStyle='#f3c33a';p.fill(new Path2D('M36 98L85 22L134 98Z'))
     text(p,'!',85,74,54,'#24272c',30)
     text(p,'발빠짐 주의!',312,48,54,'#f7cf55',310)
@@ -651,7 +662,7 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
   const plates=ko&&line.code==='Kd'&&discs.has(st.stop.code)?
     [make('disc-prev',256,352,p=>ko.disc(p,prev)),make('disc-next',256,352,p=>ko.disc(p,next))]:undefined
   return {...nine,networkMap,flushHeader:!!ko?.flush,entrance,pylon,disc:plates,name,nameFor,plaque,cityGlass,exterior,liftName,geumjeong,geumjeongSos,dangsanTransfer,warning,caution,store,ads,towerAd,gangnamGuide,transferDown,updateBoard,
-    column,pole,farPole,platform,farPlatform,hangang,farHangang,exit,farExit,waiting,daiso,office,yongsanTransfer,
+    column,pole,farPole,guide,roofName,line1Entrance,platform,farPlatform,hangang,farHangang,exit,farExit,waiting,daiso,office,yongsanTransfer,
     map,led,stop,indicator,updateGuide,car,operator,mall,header,farHeader,headMap,wayfinding,
     korail,refreshLanguage,dispose:()=>kit.remove(keys)}
 }

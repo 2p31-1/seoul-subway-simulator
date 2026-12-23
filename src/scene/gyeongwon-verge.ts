@@ -10,7 +10,7 @@ import {gweParked} from './gyeongwon-station.ts'
 // Window observations Xvh-pNZYm0U 5–75 s, Xh5pBU8MKYw 3:46–7:53,
 // csWeFl3leX8 0:10–0:50. Endpoints and seasonal cover are estimates.
 // Each distance is signed from the station centre toward Wangsimni.
-type Verge={code:string,start:number,end:number,side:number,offset?:number,wall?:'stripe'|'light'|'blue'|'screen'|'mesh',dense?:boolean,wood?:boolean,meadow?:boolean,brush?:boolean,climb?:number,planes?:boolean,willows?:boolean,crest?:boolean,turf?:boolean}
+type Verge={code:string,start:number,end:number,side:number,offset?:number,wall?:'stripe'|'light'|'blue'|'screen'|'mesh',dense?:boolean,wood?:boolean,meadow?:boolean,brush?:boolean,climb?:number,planes?:boolean,willows?:boolean,crest?:boolean,turf?:boolean,hedge?:boolean,stones?:boolean}
 const workFence=14.6
 const strips:Verge[]=[
   {code:'K110',start:495,end:616,side:-1,dense:true},
@@ -22,12 +22,15 @@ const strips:Verge[]=[
   {code:'K111',start:-640,end:-195,side:1,crest:true},
   {code:'K111',start:-987,end:-184,side:-1,dense:true},
   {code:'K111',start:113,end:702,side:-1,dense:true},
-  {code:'K111',start:119,end:259,side:1,wall:'light'},
+  // Saplings and weeds before the overgrown wall (59654-59656).
+  {code:'K111',start:108,end:326,side:1,hedge:true},
   {code:'K111',start:264,end:695,side:1,dense:true,wood:true},
   {code:'K112',start:-681,end:-454,side:-1},
   {code:'K112',start:-416,end:-270,side:-1},
   {code:'K112',start:-681,end:-577,side:1,offset:workFence,wall:'screen'},
-  {code:'K112',start:-577,end:-481,side:1,offset:workFence,wall:'mesh'},
+  {code:'K112',start:-577,end:-552,side:1,offset:workFence,wall:'mesh'},
+  // Dry-laid stone revetment behind the grass past the church (59661).
+  {code:'K112',start:-550,end:-484,side:1,offset:12.4,stones:true},
   {code:'K112',start:-481,end:-454,side:1,offset:workFence},
   {code:'K112',start:-337,end:-112,side:1,offset:35.8,wall:'blue'},
   {code:'K112',start:-76,end:84,side:1,offset:36.1},
@@ -43,7 +46,7 @@ const strips:Verge[]=[
   // Undergrowth climbs the foot of the riverside road wall (59692, 59693).
   {code:'K113',start:-560,end:-370,side:1,brush:true},
   // Creeper that swells over the top of its fence (59687, 59688, 59707).
-  {code:'K113',start:-1078,end:-726,side:1,climb:1.35},
+  {code:'K113',start:-1078,end:-726,side:1,climb:1.75},
   {code:'K113',start:130,end:425,side:1,climb:.15},
   // Bushes behind the two-rail fence (59710).
   {code:'K113',start:470,end:690,side:1,climb:-.3},
@@ -171,6 +174,23 @@ function vegetation(b:Batch,st:Platform,strip:Verge,a:number,z:number){
       if(d>=lo&&d<hi)b.box('steel',d,f(d),y,.07,1.6,.07,0x3f8f6c)
     }
   }
+  if(strip.stones){
+    // Seven courses, each set back a little, slumped halfway along.
+    const top=(d:number)=>{
+      const u=along(d)-strip.start
+      return Math.min(1,u/3,(strip.end-strip.start-u)/3)*(1-.42*Math.exp(-(((u-37)/4.5)**2)))
+    }
+    for(let i=0;i<7;i++){
+      const o=sign*i*.11,y=-.75+i*.33
+      const p:[number,number][]=[[o,y],[o,y+.31],[o+sign*.13,y+.33]]
+      b.sweep('cement',lo,hi,sign>0?p:p.reverse(),[0xb4b6b0,0x9da09a,0xbdbeb8][i%3],1.1,3,anchor,undefined,false,undefined,st.d,
+        (d,_,h)=>-.75+(h+.75)*Math.max(.03,top(d)))
+    }
+    const soil:[number,number][]=[[sign*.72,1.52],[sign*3.6,1.7],[sign*4.4,-1.2]]
+    if(typeof document!=='undefined')leaves(b)
+    b.sweep('creeper',lo,hi,sign>0?soil:soil.reverse(),0xb9c69a,3,4,anchor,undefined,false,undefined,st.d,
+      (d,_,h)=>-.75+(h+.75)*Math.max(.03,top(d)))
+  }
   if(strip.turf){
     // Low grass and weeds from the ballast to the foot of the viaduct.
     if(typeof document!=='undefined')leaves(b)
@@ -206,8 +226,31 @@ function vegetation(b:Batch,st:Platform,strip:Verge,a:number,z:number){
       for(let k=0;k<3;k++)grassClump(b,d+.3*k,outer(d)+sign*(2.45+rng()*.6),-.6,.25+rng()*.4,rng)
       continue
     }
+    if(strip.stones){
+      for(let k=0;k<4;k++)grassClump(b,d+.25*k,anchor(d)-sign*(.3+rng()*3.2),-.66,.25+rng()**2*.6,rng)
+      if(rng()<.3){
+        const p=b.coord(d,anchor(d)+sign*(rng()<.6?1.6+rng()*1.6:-.5),rng()<.6?1.4:-.6)
+        tree(b,p.x,p.y,p.z,.9+rng()*1.1,rng,1.7+rng()*1.3,true)
+      }
+      continue
+    }
+    if(strip.hedge){
+      // Taller towards the far end, where the shoots of the wall meet them.
+      const grown=Math.min(1,(along(d)-strip.start)/90)
+      for(const k of [0,.5])if(rng()<.62+.3*grown){
+        const p=b.coord(d+k,outer(d)+sign*(4.6+rng()*1.5),-.64)
+        tree(b,p.x,p.y,p.z,1.2+grown*.7+rng()**2*1.7,rng,1.8+rng()*1.1,true)
+      }
+      for(let k=0;k<4;k++)grassClump(b,d+.25*k,outer(d)+sign*(2.5+rng()*1.9),-.6,.2+rng()**2*.55,rng)
+      continue
+    }
     if(strip.turf){
       for(let k=0;k<4;k++)grassClump(b,d+.25*k,outer(d)+sign*(2.7+rng()*4.5),-.58,.12+rng()**3*.6,rng)
+      // Shrubs close the far edge of the grass, as high as a person (59678).
+      if(rng()<.62){
+        const p=b.coord(d,outer(d)+sign*(7+rng()*1.5),-.6)
+        tree(b,p.x,p.y,p.z,1.7+rng()**2*2.2,rng,2+rng()*1.6,true)
+      }
       continue
     }
     if(strip.climb!==undefined){
@@ -243,7 +286,7 @@ function vegetation(b:Batch,st:Platform,strip:Verge,a:number,z:number){
       tree(b,pt.x,y,pt.z,height,rng,width,!tall)
     }
     if(strip.willows){
-      if(n%2===0)plant(11.5+rng()*8,4.4+rng()**2*4,5+rng()*2.8,true)
+      if(n%2===0)plant(10.5+rng()*8,7+rng()**2*4.5,5.4+rng()*2.8,true)
       continue
     }
     if(rng()<patch+(thick?.36:-.11))plant(5.63+rng()*1.6,h,1.41+rng()*2.54)

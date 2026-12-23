@@ -1,7 +1,7 @@
 // Press the same keys in the web page in Chrome and in a replay of the native
 // game, and compare what they change: the trip, the camera, the sheets and
 // which control has the keyboard.
-//   node scripts/parity/keys.mjs <folder> [--steps 400] [--seed 1] [--size 1440x810] [--trip "K3 1 옥수"] [--menu [--settings]] [--trips 8] [--ride] [--mouse] [--keys "KeyP,Tab,Enter"] [--web-only | --native-only]
+//   node scripts/parity/keys.mjs <folder> [--steps 400] [--seed 1] [--size 1440x810] [--trip "K3 1 옥수"] [--menu [--settings]] [--trips 8] [--ride] [--mouse] [--saved ride.json] [--keys "KeyP,Tab,Enter"] [--web-only | --native-only]
 // With --menu they go to the start screen instead of a trip, and with
 // --settings mostly to the time in its settings. The keys are
 // chosen at random while the page runs, with more weight on those which are in
@@ -9,20 +9,21 @@
 // again, until that many trips were made. The clock of the trip stands still
 // except for the steps which begin with "run". --native-only repeats what
 // --web-only left in the folder, with the same options. --keys gives the steps
-// instead of chance. With --mouse about half of the steps are clicks on the
+// instead of chance. --saved begins at the start screen with a trip that was
+// cut short, which `seoul-metal --ride` left. With --mouse about half of the steps are clicks on the
 // controls and beside them, drags and the wheel: "tap x y", "twice x y",
 // "pull x y to-x to-y" and "roll x y points". "late" behind a key lets the letters typed at a select
 // begin anew, "text 밤" types a syllable, and the step "derail" causes an
 // accident.
 import {execFile} from 'node:child_process'
-import {mkdir,readFile,writeFile} from 'node:fs/promises'
+import {copyFile,mkdir,readFile,writeFile} from 'node:fs/promises'
 import {join,resolve} from 'node:path'
 import {parseArgs,promisify} from 'node:util'
 import {binary} from './metal.mjs'
 import {openBrowser} from './web.mjs'
 
 const {values:o,positionals:[folder]}=parseArgs({allowPositionals:true,options:{
-  steps:{type:'string',default:'400'},seed:{type:'string',default:'1'},size:{type:'string',default:'1440x810'},'web-only':{type:'boolean'},'native-only':{type:'boolean'},all:{type:'boolean'},menu:{type:'boolean'},ride:{type:'boolean'},settings:{type:'boolean'},mouse:{type:'boolean'},trips:{type:'string',default:'0'},keys:{type:'string'},trip:{type:'string',default:'K3 1 옥수'}}})
+  steps:{type:'string',default:'400'},seed:{type:'string',default:'1'},size:{type:'string',default:'1440x810'},'web-only':{type:'boolean'},'native-only':{type:'boolean'},all:{type:'boolean'},menu:{type:'boolean'},ride:{type:'boolean'},settings:{type:'boolean'},mouse:{type:'boolean'},trips:{type:'string',default:'0'},keys:{type:'string'},saved:{type:'string'},trip:{type:'string',default:'K3 1 옥수'}}})
 if(!folder){console.error('keys.mjs <결과 폴더> [--steps 400] [--seed 1] [--size 1440x810] [--web-only]');process.exit(2)}
 const out=resolve(folder),[width,height]=o.size.split('x').map(Number)
 const base=(process.env.PARITY_WEB||'http://127.0.0.1:5390').replace(/\/$/,'')
@@ -31,6 +32,8 @@ const trips=Number(o.trips),given=o.keys?.split(',')
 const [route,dir,station]=o.trip.split(' ')
 const wall=Date.parse('2026-12-19T12:14:05+09:00')
 await mkdir(out,{recursive:true})
+if(o.saved)o.menu=true
+const stored=o.saved&&await readFile(o.saved,'utf8')
 
 let seed=Number(o.seed)*7919+1
 const random=()=>(seed=seed*16807%2147483647)/2147483647
@@ -56,6 +59,7 @@ function toward(at){
   if(r<.2)return
   if(/시간표|다이아/.test(at.sheet))return r<.7?seek(/\d\d:\d\d/,Math.floor(random()*12)):undefined
   if(at.sheet)return r<.5?'Escape':undefined
+  if(!at.riding&&at.offered&&r<.8)return seek(/^계속하기/)
   if(!at.riding)return at.stage==='chart'&&!/^SELECT|^INPUT/.test(at.element)&&r<.5?'KeyG':r<.5?seek(/직접 운전/):r<.6?seek(/탑승하기/):r<.8?seek(/시간표/):seek(/방면|호선/,Math.floor(random()*9))
   if(at.branches?.length&&r<.35)return seek(/분기/,Math.floor(random()*at.branches.length),true)
   if(at.stage==='pause'||at.stage==='finish')return r<.8?seek(/처음부터|반대|회차|돌아가기|운행 종료/,Math.floor(random()*2)):undefined
@@ -92,7 +96,12 @@ function point(at){
     const on=at.targets.filter(t=>/range/.test(t.kind))
     return `pull ${on.length&&random()<.6?within(pick(on).rect):anywhere()} ${anywhere()}`
   }
-  if(r<.25)return 'twice '+anywhere()
+  if(r<.25){
+    // The first click may close the sheet, and the second one then opens a list
+    // of the system.
+    const spot=anywhere(),[x,y]=spot.split(' ').map(Number)
+    return at.below.some(([l,t,w,h])=>x>=l-1&&x<=l+w+1&&y>=t-1&&y<=t+h+1)?undefined:'twice '+spot
+  }
   if(r<.36)return 'tap '+anywhere()
   // A click on a select opens the list of the system.
   const list=at.targets.filter(t=>t.free&&t.kind!=='SELECT'&&!away.test(t.name)&&(trips||!leaves.test(t.name)))
@@ -150,7 +159,9 @@ function next(at){
   return key
 }
 
-const launch='window.__parity=this;this.stage="on";this.hud.update(this.rate);this.host.branch?.(this.sim);return;'
+const launch='window.__parity=this;this.stage="on";this.hud.update(this.rate);this.host.branch?.(this.sim);'+
+  // The same as the page does, without its loop of frames.
+  'const look=this.host.saved?.look;if(look){this.view(look.view);if(look.view==="passenger"||look.view==="window"){this.world.passengerChoice(look.car,look.sitting);this.hud.view(this.world.mode,this.world.car,this.world.sitting)}this.pause();this.world.render()}else this.keep();return;'
 const steps=[],web=[]
 let made=0
 if(o['native-only'])for(const [step,at] of JSON.parse(await readFile(join(out,'web.json')))){
@@ -167,9 +178,10 @@ if(browser)try{
     const response=await route.fetch()
     await route.fulfill({response,body:(await response.text()).replace(/(^|[^\w.$])begin\(\)\s*\{/,m=>m+launch)})
   })
-  await page.addInitScript(([prefs,wall])=>{
+  await page.addInitScript(([prefs,wall,stored])=>{
     Date.now=()=>wall
     localStorage.setItem('ts:prefs:v1',JSON.stringify(prefs));localStorage.setItem('seoul:install-guide:v1','1')
+    if(stored)localStorage.setItem('ts:ride:v1',stored)
     // The browser itself takes the keyboard behind the last control, which is
     // no other window.
     window.addEventListener('blur',e=>{if(e.isTrusted)e.stopImmediatePropagation()},true)
@@ -190,7 +202,7 @@ if(browser)try{
     const typed=new WeakMap()
     window.addEventListener('keypress',e=>{if(!e.target.matches?.('select'))return;window.__gap=e.timeStamp-(typed.get(e.target)??-1e9);typed.set(e.target,e.timeStamp)},true)
     window.setTimeout=(f,ms,...a)=>ms===310||ms===135?0:set(f,ms,...a)
-  },[prefs,wall])
+  },[prefs,wall,stored])
   await page.goto(base+'/?'+new URLSearchParams({route,station,dir}))
   await page.waitForSelector('#drive')
   // The application has no button to install the page. Nor has it what
@@ -226,7 +238,9 @@ if(browser)try{
       row:e.matches('.s-results button,.d-list button')?[...e.parentNode.querySelectorAll('button')].indexOf(e):null,
       focus:e===document.body||e===sheet||!top?null:name+(e.matches(':focus-visible')?'':' (숨음)'),
       element:e.tagName+':'+(e.type??''),label:name+' '+e.textContent,route:document.querySelector('#route').value,station:Number(document.querySelector('#station').value),time:kept.time,light:kept.light,weather:kept.weather,quality:kept.quality,
+      captions:kept.captions??null,offered:document.querySelector('#seoul').hidden||document.querySelector('#saved').hidden?null:document.querySelector('#saved small').textContent,
       layers:['terrain','roads','cars','passengers'].map(k=>kept[k]),stage:null,booked:document.querySelector('#schedule').classList.contains('booked'),
+      below:sheet.open?[...document.querySelectorAll('#seoul select,#seoul input[type=time]')].map(t=>{const r=t.getBoundingClientRect();return [r.x,r.y,r.width,r.height]}):[],
       targets,scrolled,map:document.querySelector('#seoul').hidden?null:window.__map,
       scenery:sheet.open&&sheet.querySelector('#light')?[sheet.querySelector('#light').selectedIndex,sheet.querySelector('#scene-time').value]:null,
       vehicle:document.querySelector('#car-choice').selectedIndex,trains:sheet.open&&sheet.querySelector('#service-kind')?[...sheet.querySelectorAll('select')].map(s=>s.selectedIndex):null,
@@ -352,7 +366,10 @@ for(const step of steps){
 }
 const play=join(out,'play.txt')
 await writeFile(play,script.join('\n')+'\n')
-const {stdout}=await promisify(execFile)(binary,['--native','--mute','--hz','64','--wall',String(wall),'--size',o.size,'--prefs',JSON.stringify(prefs),'--play',play],{maxBuffer:1<<28})
+// The application writes to its copy.
+const ride=join(out,'ride.json')
+if(o.saved)await copyFile(o.saved,ride)
+const {stdout}=await promisify(execFile)(binary,['--native','--mute',...(o.saved?['--ride',ride]:[]),'--hz','64','--wall',String(wall),'--size',o.size,'--prefs',JSON.stringify(prefs),'--play',play],{maxBuffer:1<<28})
 const native=stdout.split('\n').filter(l=>l.startsWith('state ')).map(l=>JSON.parse(l.slice(6)))
 await writeFile(join(out,'native.json'),JSON.stringify(native.map((at,i)=>[steps[i-1]??'',at]),null,1))
 
@@ -375,7 +392,7 @@ const same=(key,a,b,clock)=>key==='map'&&a==null||(a==null||b==null?a==b:
 let wrong=0,shown=0,before=[]
 const count={}
 web.forEach((w,i)=>{
-  const n=native[i],off=n?Object.keys(w).filter(k=>!['element','label','targets'].includes(k)&&!same(k,w[k],n[k],n.clock)):['없음']
+  const n=native[i],off=n?Object.keys(w).filter(k=>!['element','label','targets','below'].includes(k)&&!same(k,w[k],n[k],n.clock)):['없음']
   for(const k of off)count[k]=(count[k]??0)+1
   // A difference stays until something else is done.
   const fresh=off.filter(k=>!before.includes(k))

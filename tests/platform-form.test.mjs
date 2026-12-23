@@ -196,6 +196,8 @@ test('stairs of Lines 7 and 8 are open to the platform, with escalators at three
     for(const c of cheeks)if(c.z<-1.95)assert.ok(Math.abs(c.top-nosing((c.a+c.z)/2))<1e-6,id)
     assert.ok(cheeks.some(c=>c.z>-.2&&Math.abs(c.top-m.y)<1e-6)&&back.length>0,id)
     assert.ok(boxes.some(q=>q.key==='paint'&&q.h===2.04&&Math.abs(q.d-st.d+.106)<.01),id+' door')
+    // Three more treads lead through the slab into the hall.
+    assert.equal(treads.length,Math.ceil((m.y-f)/.157)+3,id)
   }
 })
 
@@ -463,5 +465,19 @@ test('the platforms of five older Line 7 stations narrow past the stairs',()=>{
   for(const id of ['718','719','723','726','733']){
     const {width,jut:[from,depth]}=platformForm('K7',id)
     assert.ok(from>10&&depth>=4&&width-depth>=1.4,id)
+  }
+})
+
+test('the guide path from the stairs stays on its own platform on both sides of the tracks',()=>{
+  for(const code of ['718','719','726','743','749','760'])for(const dir of [1,-1]){
+    const {plan,tracks}=departure(db,'K7',dir>0?0:db.K7.stops.length-1,dir),c=new Course(plan.line,dir,tracks)
+    const m=new Station(c,{material:()=>({}),has:()=>true,ownSign(){},tile:{tile:1.2}},c.stations.find(s=>s.stop.code===code),{},null,{}),b=m.batch,paths=[]
+    b.add=b.quad=()=>{}
+    b.sweep=(k,a,z,points,color)=>{if(color===m.form.lane)paths.push(points.map(p=>p[0]))}
+    m.platform()
+    const near=paths.filter(p=>p[0]<m.gap/2),far=paths.filter(p=>p[0]>=m.gap/2)
+    assert.ok(near.length&&far.length,code)
+    for(const x of near.flat())assert.ok(x>m.wall&&x< -m.edge,code+' '+x)
+    for(const x of far.flat())assert.ok(x>m.gap+m.edge&&x<m.farWall,code+' '+x)
   }
 })

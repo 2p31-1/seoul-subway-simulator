@@ -21,11 +21,11 @@ const sides:Readonly<Record<string,Side>>={
 const pier=.38
 
 /** `d` is the front of the first step and `x` the middle of the flight. */
-export function stairSides(b:Batch,route:string,id:string,d:number,x:number,f:number,y:number,top:number,wide:boolean){
+export function stairSides(b:Batch,route:string,id:string,d:number,x:number,f:number,y:number,top:number,width:number){
   const side=sides[stationKey(route,id)]
   if(!side)return
   // The same flight as Station.stairs: 0.157 m risers and 0.292 m treads.
-  const steps=Math.ceil((y-f)/.157),width=wide?2.14:1.64,{skin,color}=side,tile=finishPitch[skin]
+  const steps=Math.ceil((y-f)/.157),{skin,color}=side,tile=finishPitch[skin]
   const z=d+steps*.2985,a=d-steps*.0065
   for(const o of [-1,1]){
     const cheek=x+o*(width/2+.057)

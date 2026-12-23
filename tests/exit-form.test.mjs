@@ -31,6 +31,9 @@ test('Exit forms name existing exits and suit their roofs',()=>{
   assert.ok(!form.teal.some(id=>form.black.includes(id)))
   assert.ok(!form.blue.some(id=>form.black.includes(id)||form.teal.includes(id)))
   for(const id of form.slope)assert.ok(['glass','arch'].includes(byId.get(id).roof),id)
+  for(const id of form.bow)assert.ok(form.slope.includes(id),id)
+  // A solid lattice roof or a half barrel replaces the plain canopy.
+  for(const id of [...form.truss,...form.barrel])assert.ok(['glass','arch'].includes(byId.get(id).roof)&&!form.slope.includes(id)&&!form.cap.includes(id)&&!form.pier.includes(id),id)
   assert.ok(!form.round.some(id=>form.iron.includes(id)))
   for(const id of [...form.stone,...form.iron,...form.round])assert.equal(byId.get(id).roof,'open',id)
   for(const id of form.cap)assert.equal(byId.get(id).roof,'slab',id)

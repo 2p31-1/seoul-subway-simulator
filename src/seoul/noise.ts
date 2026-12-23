@@ -8,7 +8,7 @@ import {riverside,viaduct} from './noise-w5.ts'
 
 // Metres above rail, RGB, facing. Dimensions, pitch and paint are visual
 // estimates, not construction drawings. A bend starts at the last transom.
-type Panel=[top:number,rgb:number,face?:'glass'|'vertical'|'cast'|'mesh'|'corrugated'|'slab'|'pane'|'bars'|'rails'|'creeper'|'smoke'|'slats']
+type Panel=[top:number,rgb:number,face?:'glass'|'vertical'|'cast'|'mesh'|'corrugated'|'slab'|'pane'|'bars'|'rails'|'creeper'|'smoke'|'slats'|'fluted']
 type Point=[out:number,y:number,light:number]
 type Strip=[material:string,rgb:number,points:Point[]]
 // ngVqFz-l5hg 00:12–19, 00:52. Dedicated bridge panels, numbered
@@ -72,6 +72,10 @@ function section(panels:Panel[],post=0x737c7b,pitch=3,bend=0,foot=.28){
       // Thin tubes only, evenly spaced under the top rail.
       const n=Math.max(1,Math.round(height/.42))
       for(let i=0;i<n;i++)rail(bottom+height*i/n+.05,.024,.045)
+    }else if(face==='fluted'){
+      // Painted sheet with upright folds of nearly the same colour.
+      strips.push(['paint',color,[[0,bottom,.86],[0,end,1]]])
+      ribs.push([bottom,end,0,0])
     }else if(face==='mesh'){
       for(let y=bottom;y<end;y+=.13)strips.push(['steel',color,[[lean(y),y,.64],[lean(y+.021),y+.021,1]]])
       ribs.push([bottom,end,lean(bottom),lean(end)])
@@ -130,9 +134,14 @@ export const sections={
   // Between Sangnoksu and Banwol: a thin green net between pale posts on the
   // viaduct, and a stained wall on one side in front of the tunnel.
   greenNet:section([[.3,0x98958c,'slab'],[1.95,0x5b9a76,'mesh']],0xc4c8c5,2),
-  stained:section([[1.3,0x8f8b7e],[3.4,0xaaa699],[5.4,0xb8b4a8]],0x9a968b,5),
+  stained:section([[1.35,0xc4bdac,'slab'],[5.2,0xe0d9c8,'slab']],0xb5ae9d,12),
+  // A plain cast wall, its top just above the driver's eye, on the grass
+  // between the two bores before Wondang. yHWBW80aEOk 453-456 s.
+  plainWall:section([[2.5,0xb9b0a4,'slab']],0xa79e92,8),
+  // Opposite that wall the net is green all over, posts included.
+  greenFence:section([[.3,0x98958c,'slab'],[1.7,0x4f8f68,'mesh']],0x4f8f68,2),
   // EverLine, RPyeaOIIqRE and Jt-wJk5vgaQ in opposite directions.
-  parapetRib:onParapet([[3.05,0xbccac2,'vertical']],0x7b8580),
+  parapetRib:onParapet([[3.05,0x7c8987,'fluted']],0x8b9795),
   // Fence on the ground beside a low kerb, its tips bent away from the track.
   fieldFence:onParapet([[1.71,0x94c97c,'mesh'],[2.11,0x94c97c,'mesh']],0x9bc988,-.42,.12),
   parapetMesh:onParapet([[2.4,0x7fae68,'mesh']],0x84b56c),
@@ -193,6 +202,10 @@ export const sections={
   greenBand:section([[1.62,0xb4bab5],[2.18,0x82cb88],[3.05,0xbcc1bb]],0x9aa29d,2.5),
   // Creeper over a tall screen, and over a chain-link fence (Seobinggo).
   ivyWall:section([[4.9,0xffffff,'creeper']],0x4d5a3c,5),
+  // Behind a belt of saplings past Ichon (59654-59656), bare concrete below
+  // the hanging shoots at first.
+  ivyHung:{...section([[2.1,0xd2cec2,'slab'],[4.2,0xffffff,'creeper']],0x4d5a3c,5),setback:7.2},
+  ivyHedge:{...section([[4.6,0xffffff,'creeper']],0x4d5a3c,5),setback:7.2},
   ivyFence:section([[1.7,0xffffff,'creeper']],0x55653f,5,0,-.42),
   ivyBank:section([[2.3,0xffffff,'creeper']],0x55653f,5,0,-.42),
   twinRail:section([[.72,0xb6bcbd,'rails']],0xa9b0b1,2,0,-.12),

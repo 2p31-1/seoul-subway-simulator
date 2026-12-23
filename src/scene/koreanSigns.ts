@@ -6,6 +6,7 @@ import {stationHouse} from './stations/houses.ts'
 import {readings} from './signReadings.ts'
 import {doorFinish} from './platform-finish.ts'
 import {doorHead} from './stations/door-heads.ts'
+import {boardEnglish,type Board,type BoardLook} from '../seoul/line1-boards.ts'
 
 type Ctx=CanvasRenderingContext2D
 const blue='#07559d',ink='#181f26',white='#fcfcf8',yellow='#ffd327'
@@ -843,7 +844,81 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
     label(p,name+'역',400,128,130,640,white)
     label(p,english(s)+' Station',930,128,54,360,white,500)
   }
-  function platform(p:Ctx,number:string,next:Stop|undefined,last:Stop,dir:number){
+  // Boards over the platforms of Line 1. The arrow points to the track, so
+  // each face has its own print: to = 1 right, -1 left, 0 without an arrow.
+  function guide(p:Ctx,look:BoardLook,{names,number}:Board,to:number){
+    const ground={blue:'#1c50a0',light:'#1a6fb6',navy:'#1e2550',black:'#1f2226'}[look.ground]
+    p.fillStyle='#a9adb0';p.fillRect(0,0,1024,208)
+    p.fillStyle=ground;p.fillRect(7,7,1010,194)
+    // Lay the board out from the arrow inwards, then mirror the positions.
+    const s=to<0?-1:1,at=(u:number)=>512+s*(512-u)
+    let u=30
+    if(to){horizontal(p,at(u+62),104,s,124,white);u+=146}
+    if(number){
+      if(look.figure==='box'){p.strokeStyle=white;p.lineWidth=5;p.beginPath();p.roundRect(at(u+50)-46,48,92,112,12);p.stroke()}
+      label(p,number,at(u+50),106,look.figure==='box'?88:138,88,white)
+      u+=116
+    }
+    if(look.roundel){
+      p.fillStyle=look.ground==='navy'||look.ground==='black'?'#2c78bd':ground
+      p.beginPath();p.arc(at(u+52),104,46,0,Math.PI*2);p.fill()
+      p.strokeStyle=white;p.lineWidth=4;p.stroke()
+      label(p,'1호선',at(u+52),95,31,80,white);label(p,'Line 1',at(u+52),125,18,60,white,500)
+      u+=118
+    }
+    // The names keep their order whichever way the arrow points.
+    const list=to>0?[...names].reverse():names
+    const width=994-u,count=list.map(t=>Math.max(2.6,t.length)+.7),sum=count.reduce((a,b)=>a+b,0)
+    const size=Math.min(66,width/sum)
+    let v=u+Math.max(0,Math.min(18,width-sum*size))
+    list.forEach((t,i)=>{
+      const w=count[i]*size,x=at(v+w/2),english=boardEnglish(t)
+      label(p,t,x,84,size,w-size*.2,white)
+      label(p,english,x,143,Math.min(27,size*.5),w-8,white,500)
+      v+=w
+      if(look.dots&&i<list.length-1)label(p,'·',at(v),84,size,size*.4,white)
+    })
+  }
+  // Gaebong (#18970), Oryu-dong (#18971), Onsu (#26100) and Wolgye (#25644).
+  function roofName(p:Ctx){
+    p.fillStyle='#d9dcdc';p.fillRect(0,0,768,288)
+    p.fillStyle='#1b5fae';p.fillRect(9,9,750,270)
+    label(p,name+'역',384,112,148,680,white)
+    label(p,english(s)+' Station',384,221,44,650,white,500)
+  }
+  // Soyosan (#25122), Dongam (#24546) and Seokgye (#28298). The numbers of
+  // the exits are left out.
+  function line1Entrance(p:Ctx){
+    p.fillStyle='#1c50a0';p.fillRect(0,0,1200,140)
+    p.strokeStyle=white;p.lineWidth=4;p.beginPath();p.arc(270,70,44,0,Math.PI*2);p.stroke()
+    label(p,s.code,270,72,s.code.length>3?27:38,76,white)
+    label(p,name,470,72,82,270,white)
+    label(p,english(s),760,76,44,280,white,500)
+    label(p,'출입구',1080,58,36,170,white);label(p,'Entrance',1080,98,22,170,white,500)
+  }
+  function platform(p:Ctx,number:string,next:Stop|undefined,last:Stop,dir:number,right=false){
+    if(line.code==='Kl'){
+      // One slim black board says where to board, with the arrow towards the
+      // doors: on the left in 964, on the right on its other face (965).
+      p.fillStyle='#232427';p.fillRect(0,0,1280,256)
+      p.save();p.scale(.62,1)
+      const at=(x:number)=>right?2064-x:x
+      horizontal(p,at(112),128,right?1:-1,118,white)
+      badge(p,at(272),128,74,'UI','#8fc31f')
+      const stops=next&&next.name!==last.name?right?[next,last]:[last,next]:[last]
+      const w=stops.length>1?345:520,start=right?at(390+w*stops.length):390
+      stops.forEach((stop,i)=>{
+        const x=start+w*(i+.5)
+        if(i){p.fillStyle=white;p.fillRect(start+w*i-3,62,6,128)}
+        label(p,stop.name,x,96,92,w-44,white,600)
+        label(p,english(stop),x,182,46,w-44,white,500)
+      })
+      label(p,'타는 곳',right?300:1420,130,124,380,white,600)
+      label(p,'Tracks',right?610:1740,92,62,200,white,500)
+      label(p,'乘车 のりば',right?610:1740,174,42,200,white,500)
+      p.restore()
+      return
+    }
     if(gold){
       goldCase(p,1280)
       label(p,'타는 곳',196,128,92,300,white,600)
@@ -1055,7 +1130,9 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
   // short. The screen-door header is viewed from inside the platform.
   const special=gangnam||kwangwoon||namwirye||suwon||geumjeong||guroStation||hongikRail
   const bare=line.code.startsWith('K2')&&s.code==='211'
-  const flush=seoulMetro&&!jayang&&!special&&!bare&&doorHead(line.code,s.code)?.band===undefined?lintel(line.code,s.code):undefined
+  // Gyeongui-Jungang and Gyeongchun platforms above ground.
+  const northRail=directional&&rail&&!!st.outside&&!special&&!seoulMetro&&!oksuRail&&/^K[cf]/.test(line.code)
+  const flush=northRail?'pale':seoulMetro&&!jayang&&!special&&!bare&&doorHead(line.code,s.code)?.band===undefined?lintel(line.code,s.code):undefined
   // White names on a slate band, over every platform door of Line 6 and the
   // later doors of Line 5. Line 6 has no roundels, only a small orange mark.
   function slateHeader(p:Ctx,ground:number,side:number,prev?:Stop,next?:Stop){
@@ -1124,26 +1201,28 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
     if(next)horizontal(p,side>0?536:231,y,side,29,hue)
   }
   function railHeader(p:Ctx,side:number,prev?:Stop,next?:Stop){
-    // On the Gyeongui-Jungang and Gyeongchun lines the plate is a shade paler
-    // than the door head. A red pilot lamp sits under the name and a black
-    // arrow points at the next stop.
-    const north=!oksuRail&&/^Kc|^Kf/.test(line.code)
-    p.fillStyle=oksuRail?'#b7dacb':north?'#d3d5d4':'#e9e9e7';p.fillRect(0,0,768,128)
+    // On the Gyeongui-Jungang and Gyeongchun lines the names are printed
+    // straight onto the door head (4853, 4957, 5293, 7425). A red pilot lamp
+    // sits under the station and a black arrow beyond the next stop.
+    const north=northRail,centre=north?384:361,lead=north?-side:1
     if(north){
-      p.fillStyle='#c23531';p.beginPath();p.roundRect(361-46,113,92,11,5);p.fill()
-    }else{p.fillStyle=color;p.fillRect(0,116,768,12)}
+      p.fillStyle='#c23531';p.beginPath();p.roundRect(centre-46,113,92,11,5);p.fill()
+    }else{
+      p.fillStyle=oksuRail?'#b7dacb':'#e9e9e7';p.fillRect(0,0,768,128)
+      p.fillStyle=color;p.fillRect(0,116,768,12)
+    }
     function caption(stop:Stop,x:number,large=false){
-      const hue=stop===prev?'#747878':ink
-      badge(p,x+(large?92:70),49,large?24:18,stop.code)
+      const hue=stop===prev?north?'#868b8b':'#747878':ink
+      badge(p,x+lead*(large?92:70),49,large?24:18,stop.code)
       label(p,shortName(stop),x,49,large?45:32,large?114:88,hue)
       label(p,english(stop),x,79,17,153,hue,500)
       label(p,stationReading(stop).split(' ')[0],x,98,14,146,hue,500)
     }
-    caption(s,361,true)
-    if(prev)caption(prev,361-230*side)
+    caption(s,centre,true)
+    if(prev)caption(prev,centre-230*side)
     if(next){
-      caption(next,361+230*side)
-      if(north)return horizontal(p,361+230*side+side*(side>0?-86:-128),49,side,30,ink)
+      caption(next,centre+230*side)
+      if(north)return horizontal(p,centre+314*side,49,side,34,ink)
       p.save();p.translate(384+side*344,54);p.scale(side,1)
       p.fillStyle='#e3b324';p.fill(new Path2D('M-15 -13L14 0L-15 13Z'));p.restore()
     }
@@ -1394,7 +1473,7 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
     label(p,name,301,66,73,278,rail?ink:white)
     label(p,english(s),596,64,45,270,rail?ink:white,500)
   }
-  return {flush,board,pillar,exit,stationFace,entrance,suinGate,pylon,disc,header,platform,gangnamGuide,transferDown,directional,unseo}
+  return {flush,board,pillar,exit,guide,roofName,line1Entrance,stationFace,entrance,suinGate,pylon,disc,header,platform,gangnamGuide,transferDown,directional,unseo}
 }
 
 // Original square poster artwork for the paired wall frames. The route

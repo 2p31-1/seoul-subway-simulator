@@ -6,7 +6,7 @@ import {geumjeongStation} from './geumjeong.ts'
 import {dangsanStation,dangsanDoors} from './dangsan.ts'
 import {platformDetails} from './platform-details.ts'
 import {doorFinish,finishPitch,railwayOpen,unlitByDay} from './platform-finish.ts'
-import {doorHead} from './stations/door-heads.ts'
+import {doorHead,doorPanes} from './stations/door-heads.ts'
 import {stationSurvey} from './station-survey.ts'
 import {jayangStation} from './jayang.ts'
 import {indicatorDistance} from './stop-guide.ts'
@@ -37,6 +37,7 @@ import {hasCrossing,stationCrossing} from './stations/crossings.ts'
 import {yeongdeungpoStation} from './yeongdeungpo.ts'
 import {gyeonginForm} from './stations/gyeongin-halls.ts'
 import {gyeonginStation} from './stations/gyeongin.ts'
+import {underStation} from './stations/under-station.ts'
 import {namwiryeStation} from './namwirye.ts'
 import {airportStation} from './airport-stations.ts'
 import {arexStation,arexSurface} from './stations/arex.ts'
@@ -74,8 +75,18 @@ import {sangbong,sangbongFence,sangbongJungang,sangbongIsland,sangbongWells} fro
 import {uLineBoard,uLineEave,uLineHall,uLineLift,uLineRoof} from './stations/uline.ts'
 import {hannamHanger,hannamInset,hannamShed,hannamStation} from './stations/hannam.ts'
 
+import {hangGuide} from './stations/direction-boards.ts'
 type Signs=ReturnType<typeof signs>
 export type Apron={left:number,right:number,fence:number}
+
+/** Advertising frame on the platform side of the fixed panes. Many of them
+ * stand empty and only show the white back light. */
+function adFrame(b:Batch,d:number,x:number,s:number,f:number,w:number,print:string|undefined,empty:boolean){
+  const h=1.62,y=f+1.33
+  b.box('steel',d,x+s*.075,y,.13,h+.1,w+.1,0xaeb3b3)
+  b.box('strip',d,x+s*.143,y,.008,h,w,empty||!print?0xe3e8e8:0xf3f5f4)
+  if(print&&!empty)b.face(print,d,x+s*.149,y,Math.min(w,h)-.04,h-.04,s*HALF)
+}
 
 // KORAIL gates have nearly floor-to-ceiling glazing in black gaskets.
 // The fixed lights sit on the track side of the moving door pockets.
@@ -162,6 +173,7 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
     gold?{head:0xf4f4f1,frame:0xeff0ee,glass:0x3f6f63,bar:0xb4bd3c}:
     airport?{head:0x8b9095,frame:0x9b9fa3,glass:0x95abb0,plain:true}:doorFinish(b.course.line.code,st.stop.code)
   const strip=labels.korail?undefined:doorHead(b.course.line.code,st.stop.code)
+  const panes=labels.korail?undefined:doorPanes(b.course.line.code,st.stop.code)
   const metal=gtx?0xdcdad5:shin?0xe6e8e7:gold?0xeff0ee:maglev?0xb3b9be:charcoal?0x74777d:dangsan||shed?0x414344:look?0x74787b:jayang?0xe8eae8:st.stop.code==='K114'?0xc1e1d8:dobong?0xd9dad6:namwirye?0xe6e2d9:kh?0xd6d6d0:kk?0xdfe2df:labels.warning?0x48494b:labels.korail&&!maker?0xc6c8c8:maker?.frame??(b.course.line.code==='Ka'?0xe2e5e7:0x9b9fa3)
   // Photo series in docs/seoul-station-survey.md. The orange reveal
   // surrounds each opening, while the broad band travels with each leaf.
@@ -195,7 +207,8 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
     else if(!strip&&!maker?.plain)b.sweep('paint',a,z,maker?.strip?[[q,top+.004],[q,top+maker.strip]]:[[q,top+.068],[q,top+(gtx?.16:gold?.125:.099)]],trim)
     if(strip?.band!==undefined)b.sweep('paint',a,z,[[x+v*.1225,top+.13],[x+v*.1225,top+.53]],strip.band)
     if(strip?.stripe)b.sweep('paint',a,z,[[q,top+.488],[q,top+.516]],trim)
-    for(const h of [.32,.55])b.sweep('base',a,z,[[q,top+h],[q,top+h+.009]],0x787e85)
+    // Names on the Gyeongui-Jungang and Gyeongchun heads stand below both seams.
+    for(const h of /^K[cf]/.test(b.course.line.code)&&!maker?[.51,.57]:[.32,.55])b.sweep('base',a,z,[[q,top+h],[q,top+h+.009]],0x787e85)
   }
   b.sweep('steel',a,z,[[x-.128,top+.645],[x-.128,top+.678],[x+.128,top+.678],[x+.128,top+.645]],0x646970)
   const display=labels.indicator&&s===st.side&&Math.abs(edge-s*st.edge)<.01?
@@ -224,15 +237,15 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
         for(const h of [1.54,2.206])b.box('steel',hi-.415,pane+s*.18,f+h,.398,.041,.754,metal)
         b.box('steel',hi-.046,pane+s*.18,f+1.879,.398,.676,.016,metal)
       }else b.box('glass',d,pane,f+1.205,.024,2.02,l-.08,gold?0x3f6f63:gtx||shin||bundang?0x66747a:maker?.glass??0x95abb0)
-      for(const h of [f+.201,top-.044])b.box('rubber',d,pane,h,.063,.046,l-.08,0x222528)
-      for(const dir of [-1,1])b.box('rubber',d+dir*(l*.5-.055),pane,f+1.196,.061,1.955,.032,0x222628)
+      for(const h of [f+.201,top-.044])b.box('rubber',d,pane,h,.063,.046,l-.08,panes?.rim??0x222528)
+      for(const dir of [-1,1])b.box('rubber',d+dir*(l*.5-.055),pane,f+1.196,.061,1.955,.032,panes?.rim??0x222628)
       if(split){
         divide(b,d,pane,l-.08)
         // Emergency panes carry a red push bar under the rail.
         if(j===0&&l>.7)b.box('paint',d,pane,f+.9,.05,.075,l-.14,0xa8383a)
         continue
       }
-      b.box('paint',d,pane,f+1.02,.031,kh?.041:kk?.085:nine?.068:red?.085:.041,l-.11,kh&&!bundang?0xc03526:kk?0xb23238:airport||nine?0xb5463e:gtx?0x8e2f42:shin?0xb3282f:bundang?0xa9adb0:red?0x9c4543:uline?0xa93a34:maker?.bar??0x9ebec3)
+      if(!panes||panes.every||j===0)b.box('paint',d,pane,f+1.02,.031,kh?.041:kk?.085:nine?.068:red?.085:.041,l-.11,kh&&!bundang?0xc03526:kk?0xb23238:airport||nine?0xb5463e:gtx?0x8e2f42:shin?0xb3282f:bundang?0xa9adb0:red?0x9c4543:uline?0xa93a34:maker?.bar??0x9ebec3)
       // A network map in every fourth bay: photos 26551, 30195 and 5925, and 30575 on the Goldline.
       if(labels.networkMap&&j===0&&l>1.2&&++bays%4===2){
         b.face(labels.networkMap,d,pane+s*.022,f+1.62,1.2,.9,s*HALF)
@@ -242,12 +255,13 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
         b.face(band,d,pane+s*.022,f+1.09,.77,.154,s*HALF)
       }else if(kh&&!bundang){
         for(const h of [1.14,1.179,1.218])b.box('paint',d,pane,f+h,.033,.016,l-.11,0xd4d8d2)
-      }else if(j===0&&l>.7)b.face(labels.operator,d,pane+s*.021,f+1.31,.407,.11,s*HALF)
+      }else if(!panes&&j===0&&l>.7)b.face(labels.operator,d,pane+s*.021,f+1.31,.407,.11,s*HALF)
     }
   }
   let cursor=a
   positions.forEach((d,i)=>{
     fixed(cursor,d-width*.5)
+    if(panes?.ads&&i%2&&d-width*.5-cursor>1.9&&(display===undefined||Math.abs((cursor+d-width*.5)/2-display)>2.6))adFrame(b,(cursor+d-width*.5)/2,x+s*.02,s,f,Math.min(2.3,d-width*.5-cursor-.3),labels.ads[(i>>1)%4],i%8===7)
     cursor=d+width*.5
     for(const o of [-1,1]){
       const leaf=leaves?.[o<0?0:1]??b
@@ -256,7 +270,7 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
       leaf.box('steel',mid,px,f+.068,.058,.136,span,metal)
       if(gold)leaf.box('paint',mid,px,f+.24,.044,.13,span-.16,0xe6c22a)
       for(const h of [f+.156,top-.064])leaf.box('rubber',mid,px,h,.046,.082,span,maker?.rim??0x202226)
-      leaf.box('rubber',d+o*.034,px,f+1.16,.049,2.08,.064,0x1d2226)
+      leaf.box('rubber',d+o*(panes?.02:.034),px,f+1.16,.049,2.08,panes?.036:.064,panes?.rim??0x1d2226)
       leaf.box('rubber',d+o*(width*.5-.032),px,f+1.16,.049,2.08,.059,maker?.rim??0x1d2226)
       if(orange){
         leaf.box('paint',mid,px,f+1.08,.039,.137,span-.106,0xe58c35)
@@ -278,8 +292,10 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
         leaf.box('paint',d+o*.2,px,f+1.16,.038,.05,.05,shin?0xdadcdc:0x7a2f63)
       }else if(maker?.rim&&labels.caution&&!(nine&&id<='925')){
         // A dark strip at waist height and a rounded notice above it.
-        leaf.box('paint',mid,px,f+1.1,.033,.085,span-.106,0x3c4f57)
+        if(!panes)leaf.box('paint',mid,px,f+1.1,.033,.085,span-.106,0x3c4f57)
         leaf.face(labels.caution,mid,px+s*.018,f+1.38,.62,.155,s*HALF)
+        // Lines 5 and 6 repeat it at the foot of the glass.
+        if(panes)leaf.face(labels.caution,mid,px+s*.018,f+.31,.62,.155,s*HALF)
       }else if(split){
         // A black strip with the door number over the rail, a yellow warning at the foot.
         divide(leaf,mid,px,span-.09)
@@ -303,7 +319,7 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
       }
       b.box('base',d+o*(width*.5+.023),x,f+1.137,.235,2.274,.111,jamb)
       // No coloured ticks beside the pads on the Gyeongui, Gyeongchun and Ui lines.
-      if(!shin&&!gtx&&!gold&&!nine&&!airport&&!line1&&!/^K[cfl]/.test(b.course.line.code))b.box('paint',d+o*(width*.5+.19),edge+s*1.28,f+.017,.61,.01,.066,trim)
+      if(!panes&&!shin&&!gtx&&!gold&&!nine&&!airport&&!line1&&!/^K[cfl]/.test(b.course.line.code))b.box('paint',d+o*(width*.5+.19),edge+s*1.28,f+.017,.61,.01,.066,trim)
       b.box('base',d+o*width*.5,x,top+.33,.25,.657,.014,0x777f82)
     }
     // Separate red runners on the photographed U Line platform faces.
@@ -917,7 +933,8 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
           if(o!==fence)b.face(labels.ads[(i/2+(o+1))%4],mid,x+o*(.075+extra),f+1.36,1.4,1.4,o*HALF)
         }
       }
-      if(active&&i%2===0&&(!gyeonggang||i%6===0)){
+      if(active&&labels.guide&&!hub&&i%2===0&&i%6!==0)hangGuide(b,labels.guide,d+.86,center,w,side,Math.min(h-.84,f+2.67),h,extra)
+      else if(active&&i%2===0&&(!gyeonggang||i%6===0)){
         const screen=i%6===0,sign=screen?labels.led:labels.platform
         const x=center-side*(gull?1.5:.55)
         const y=Math.min(h-.84,f+2.67)
@@ -982,7 +999,10 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   else if(gyeongwon)gyeongwonHall(b,st,aprons,labels,f)
   else if(sinchon)sinchonStation(b,st,aprons,a,z,f,access)
   else if(gyeonggang)gyeonggangStation(b,st,aprons,labels,a,z,f)
-  else if(bosan)bosanShed(b,st,lo,hi,a,z,f)
+  else if(bosan){
+    bosanShed(b,st,lo,hi,a,z,f)
+    underStation(b,st,aprons,labels.pole,labels.roofName,labels.line1Entrance)
+  }
   else if(galmae)curvedCanopy(b,a,z,lo+.83,hi-.83,5.95,2.68,common.beam??0x63726f,true)
   else if(gwanggyo){
     glazedShed(b,hall+6.81,z,lo,hi,common.beam??0xbabbb9,common.ceiling??0xbcbcb9)
@@ -1072,8 +1092,14 @@ function glassWell(b:Batch,d:number,x:number,f:number,labels:Signs,roof:number,o
   for(const q of [inner,wall])b.box('granite',d,q,f+.05,.16,.1,14.1,0xb6b7b6)
   b.box('glass',d,inner,f+.56,.02,.78,13.9,0xb9cfca)
   b.box('glass',d+7,x,f+.56,2.18,.78,.02,0xb9cfca)
-  for(let i=0;i<=10;i++)b.box('steel',d+(i/5-1)*7,inner,f+.56,.075,.94,.022,0xc6c9c8)
-  for(const o of [0,1.09,2.18])b.box('steel',d+7,inner+out*o,f+.56,.022,.94,.075,0xc6c9c8)
+  // Brownish posts, clear panes and a frosted green one in every third bay
+  // (29345, 29349, 29353).
+  for(let i=0;i<=10;i++){
+    const u=d+(i/5-1)*7
+    b.box('steel',u,inner,f+.56,.09,.94,.03,0x9a7d66)
+    if(i<10&&i%3===0)b.box('base',u+.7,inner,f+.56,.026,.78,.92,0xb9d2c1)
+  }
+  for(const o of [0,1.09,2.18])b.box('steel',d+7,inner+out*o,f+.56,.03,.94,.09,0x9a7d66)
   b.pipe('chrome',d-7.25,d+7,inner,f+1.05,.045,0xdfe2e3)
   b.rod('chrome',b.coord(d+7,inner,f+1.05),b.coord(d+7,wall,f+1.05),.09,0xdfe2e3)
   // Handrails run down both sides of the flight.
@@ -1616,7 +1642,7 @@ function bosanShed(b:Batch,st:Platform,lo:number,hi:number,a:number,z:number,f:n
     const roof=[[0,7.82],[1.36,7.77],[5.3,6.98],[r,5.75]]
     for(let i=1;i<roof.length;i++){
       const [u,y]=roof[i-1],[v,h]=roof[i]
-      b.sweep(i===1?'glass':'base',a,z,[[x(u),y],[x(v),h]],i===1?0x5aaaa4:0x8b9089)
+      b.sweep(i===1?'glass':'base',a,z,[[x(u),y],[x(v),h]],i===1?0x36b98c:0x8b9089)
       if(i>1&&ceiling!==undefined)b.sweep('base',a,z,[[x(u),y-lining],[x(v),h-lining]],ceiling)
       b.sweep('paint',a,z,[[x(v),h],[x(v),h-.16],[x(v-.08),h-.16],[x(v-.08),h]],beam)
       for(let j=0;j<=n;j++){

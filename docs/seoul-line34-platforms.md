@@ -151,15 +151,31 @@
 | 벽을 따라 놓인 의자 | 무악재, 압구정, 신사, 잠원, 양재, 삼각지, 신용산, 이촌, 범계 |
 | 의자 없는 원형 단 | 길음, [연신내](https://commons.wikimedia.org/wiki/File:Yeonsinnae_Station_%28Seoul_Subway_Line_3%29_20230408_001.jpg) |
 
+미아 진접 방면의 기둥은 작은 타일을 두른 원기둥이다. 크림색 바탕에 초록 띠가 위아래로 한 줄씩 있고, 계단 옆 기둥만 두 색이 뒤바뀐다. 굵기는 추정이다. [안전문 설치 전](https://commons.wikimedia.org/wiki/File:Seoul_subway_line4_Mia_station_platform.jpg), [2018년](https://commons.wikimedia.org/wiki/File:Seoul-metro-415-Mia-station-platform-20181126-103620.jpg)
+
 미아사거리 기둥의 흰 타일 띠 두 줄과 대공원 기둥의 회색 석재 띠 네 줄도 같은 자료에 있다.
 
 의자 색은 사진에서 읽었다. 어느 기둥에 의자가 있는지, 한 단에 몇 개인지, 단의 지름은 사진 추정이다. 독립문 기둥의 파랑·남색·빨강 띠와 홍제 기둥의 갈색 띠도 함께 넣었다.
 
-남은 차이가 있다. 고속터미널 벽의 큰 글자, 대화 천장의 연두·주황 판, 신사의 45도로 놓인 타일 줄눈, 삼각지 일부 구간의 흰 타일은 아직 없다. 남태령과 선바위 벽은 사진에서 안쪽으로 기울거나 휘지만 여기서는 곧은 벽이다.
+남은 차이가 있다. 고속터미널 벽의 큰 글자, 대화 천장의 연두·주황 판, 신사의 45도로 놓인 타일 줄눈, 삼각지 일부 구간의 흰 타일은 아직 없다. 남태령 선로 쪽 벽과 선바위 벽은 사진에서 안쪽으로 기울거나 휘지만 여기서는 곧은 벽이다.
 
-정발산, 화정, 원당, 원흥, 매봉, 오남, 미아, 불암산, 대공원, 과천, 평촌, 초지, 오이도의 긴 의자는 등받이 없는 나무 평상이다. 색은 사진에서 읽었고 자리는 공용 배치를 따른다.
+정발산, 화정, 원당, 원흥, 미아, 대공원, 과천, 평촌, 초지, 오이도의 긴 의자는 등받이 없는 나무 평상이다. 색은 사진에서 읽었고 자리는 공용 배치를 따른다.
 
-대곡, 상계, 미아사거리, 충무로 4호선, 반월, 한대앞도 나무 평상, 동대문은 은색 평상으로 바꿨다. 쌍문은 팔걸이가 있는 흰 의자와 흰 돌 의자, 수유는 등받이가 있는 검은 돌 의자다. 크기는 사진에서 추정했다. [상계](https://m.blog.naver.com/qkrtmdwns0x/223885034167), [쌍문](https://m.blog.naver.com/qkrtmdwns0x/222718022559), [수유](https://m.blog.naver.com/qkrtmdwns0x/222718027426), [동대문](https://m.blog.naver.com/qkrtmdwns0x/222616606081), [한대앞](https://m.blog.naver.com/jeon704/222417008687), [미아사거리](https://m.blog.naver.com/pigpig8235/224312170037)
+대곡, 미아사거리, 충무로 4호선, 반월, 한대앞도 나무 평상, 동대문은 은색 평상으로 바꿨다. 쌍문은 팔걸이가 있는 흰 의자와 흰 돌 의자, 수유는 등받이가 있는 검은 돌 의자다. 크기는 사진에서 추정했다. [상계](https://m.blog.naver.com/qkrtmdwns0x/223885034167), [쌍문](https://m.blog.naver.com/qkrtmdwns0x/222718022559), [수유](https://m.blog.naver.com/qkrtmdwns0x/222718027426), [동대문](https://m.blog.naver.com/qkrtmdwns0x/222616606081), [한대앞](https://m.blog.naver.com/jeon704/222417008687), [미아사거리](https://m.blog.naver.com/pigpig8235/224312170037)
+
+받침이나 틀이 남다른 의자는 역마다 따로 그린다. 모양과 색은 사진에서 읽었고 치수와 자리는 추정이다.
+
+| 모양 | 역 |
+| --- | --- |
+| 납작한 강철 고리 두 개 사이에 나무판 | [진접](https://m.blog.naver.com/qkrtmdwns0x/223061825159), [오남](https://m.blog.naver.com/qkrtmdwns0x/222677708556), [별내별가람](https://m.blog.naver.com/qkrtmdwns0x/222680069678) |
+| 강철 고리 사이에 회색이나 흰 판 | [성신여대입구](https://m.blog.naver.com/qkrtmdwns0x/222719326440), [숙대입구](https://m.blog.naver.com/qkrtmdwns0x/222647597081), [남태령](https://m.blog.naver.com/qkrtmdwns0x/222721719273) |
+| 화강석 받침 둘 사이에 나무판 | [매봉](https://m.blog.naver.com/qkrtmdwns0x/222664074301), [도곡](https://m.blog.naver.com/qkrtmdwns0x/222624409178), [불암산](https://m.blog.naver.com/qkrtmdwns0x/223872186375) |
+| 주물 다리에 살을 댄 등받이 의자 | [남부터미널](https://m.blog.naver.com/qkrtmdwns0x/222726402820), [학여울](https://m.blog.naver.com/qkrtmdwns0x/222664172195) |
+| 통나무 받침 위의 나무판 | [상계](https://m.blog.naver.com/qkrtmdwns0x/223885034167) |
+| 양 끝이 바닥까지 굽은 주황색 판 | [동대문역사문화공원](https://m.blog.naver.com/qkrtmdwns0x/222616528175) |
+| 가로 살을 댄 나무 의자 | [대청](https://m.blog.naver.com/qkrtmdwns0x/223312679691) |
+| 벽을 따라 놓인 긴 돌 선반 | [경마공원](https://m.blog.naver.com/jeon704/224413040473) |
+| 회색 상자 두 개 | [오금](https://m.blog.naver.com/qkrtmdwns0x/222657333009) |
 
 벽에 붙은 플라스틱 의자 대신 나무나 돌 평상이 놓인 역도 있다. [대화](https://m.blog.naver.com/qkrtmdwns0x/222669274581), [주엽](https://m.blog.naver.com/qkrtmdwns0x/223437680876), [삼송](https://m.blog.naver.com/qkrtmdwns0x/223535894011), [종로3가](https://m.blog.naver.com/qkrtmdwns0x/223268783509), [진접](https://m.blog.naver.com/qkrtmdwns0x/223061825159) 등 열네 역을 평상으로 바꾸었다. [불광](https://m.blog.naver.com/digmon2001/220026467638)은 노란 의자 셋과 하늘색 의자 셋이 갈색 받침 위에 있다.
 
@@ -258,6 +274,7 @@
 | 안산 453 | 섬 양쪽에 모두 안전문 | 안쪽 두 선로에 정차. 바깥에도 안전문 | [2020년 사진](https://commons.wikimedia.org/wiki/File:20200729_%EC%95%88%EC%82%B0%EC%97%AD.jpg) |
 | 오이도 456 | 섬 양쪽에 모두 안전문 | 바깥 두 선로에 정차. 회차역이라 쓰는 선로가 섞임 | [2020년 사진](https://commons.wikimedia.org/wiki/File:20200912_%EC%98%A4%EC%9D%B4%EB%8F%84%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A52.jpg) |
 | 충무로 331 | 기둥이 없는 섬. 가운데에 화강석 벽이 길게 서고, 벽 끝 사이로 환승 통로가 뚫림 | 화강석 벽 네 토막, 받침돌, 돌 의자, 휘어 오르는 골 천장 | [2018년 사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-331-Chungmuro-station-platform-20181124-084930.jpg) |
+| 남태령 434 | 기둥이 없는 섬. 가운데에 주황·초록·살구색 세로 줄무늬 벽이 서고 위로 갈수록 안쪽으로 휨 | 계단 앞뒤로 나뉜 줄무늬 벽, 위쪽 파란 띠, 역명 띠, 손잡이, 계단 옆면의 줄무늬. 줄 폭과 휘는 정도는 사진 추정 | [2018년 사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-434-Namtaeryeong-station-platform-20181121-133204.jpg) |
 
 안쪽 정차는 다른 자료 두 가지와도 맞는다. 노선 자료의 상행과 하행 간격이 이 다섯 역에서 2.8~5.1 m이고(바깥 선로라면 28 m 남짓), 대합실 표지의 승강장 번호가 2번과 3번이다. 산본의 바깥 난간은 상록수를 따른 추정이다.
 
@@ -304,6 +321,7 @@
 | 충무로 4호선 423 | 폭 2.4 m | [사진](https://commons.wikimedia.org/wiki/File:Seoul_subway_Line_4_Chungmuro_station_platform_20130503.jpg) |
 
 천장 환기구는 마두·백석·화정·경찰병원·진접에 둥근 것을, 압구정·대청·동대문·이촌·사당에 네모난 살창을 8.4 m마다 둔다. 크기와 간격은 사진 추정이다.
+정부과천청사의 계단은 폭 2.4 m로 넓혔고, 진접은 벽 쪽 천장에 밝은 등 띠를 넣었다. 둘 다 사진 추정이다.
 
 ## 옥수역 지붕
 
