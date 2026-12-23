@@ -138,7 +138,7 @@ export function subwayEntrances(b:Batch,land:Land,tile:string){
     // The compact number panel sits on the canopy fascia, or on the
     // free-standing post at an uncovered stair. Local +Z points inside.
     const pole='Seoul exit '+(canopy?'pole ':'')+e.node
-    if(kind.pole&&exitPole(b,e,site,kind.pole,pole)&&!canopy)continue
+    if(kind.pole&&exitPole(b,e,site,kind.pole,pole)&&(!canopy||kind.bare))continue
     if(form.pier){pierSigns(b,e,site);continue}
     const key='Seoul exit '+e.node,plate=board(e,shape)
     if(plate){
@@ -148,10 +148,13 @@ export function subwayEntrances(b:Batch,land:Land,tile:string){
         const title=(text:string,x:number,y:number,size:number,width:number,color='#f8f7ee')=>{
           p.fillStyle=color;p.font='700 '+size+'px Seoul,"Malgun Gothic",sans-serif';p.fillText(text,x,y,width)
         }
-        p.fillStyle=shape==='wedge'?'#8d8a84':shape==='hood'?'#5b5e62':'#26282b';p.fillRect(0,0,w,h)
+        p.fillStyle=plate.blue?'#2456a8':shape==='wedge'?'#8d8a84':shape==='hood'?'#5b5e62':'#26282b';p.fillRect(0,0,w,h)
         p.textAlign='center';p.textBaseline='middle'
         if(shape==='portal'){title(e.exit,w/2,h*.46,74,w-14,'#f2b92c');title(e.station,w/2,h*.88,17,w-8)}
-        else{title(e.station,170,33,40,250);title(e.en,375,35,20,140);title(e.exit,476,33,42,58,'#ffca34')}
+        else if(plate.blue){
+          p.fillStyle='#8fc31f';p.beginPath();p.arc(40,32,20,0,Math.PI*2);p.fill()
+          title(e.station,170,33,38,200);title(e.en,350,34,18,130);title(e.exit,478,33,42,50)
+        }else{title(e.station,170,33,40,250);title(e.en,375,35,20,140);title(e.exit,476,33,42,58,'#ffca34')}
       }))
       b.ownSign(key)
       box(key,0,h,v-.066,width,height,.008,0xffffff)
