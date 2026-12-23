@@ -4,6 +4,7 @@ import type {Batch} from './geometry.ts'
 import type {SeoulLand} from './seoul-land.ts'
 import {capRoof,escalatorHeads,exitForm,exitPole,frontSteps,frontVisor,gateRoof,ironRail,lanes,pierRoof,pierSigns,riser,roundWalls,slopedRoof,stonePosts,tinted,trussRoof,barrelRoof} from './stations/exit-form.ts'
 import {board,curved,exitShape,frameRoof,gate,hood,portal,wedge} from './exit-shape.ts'
+import {stairwell,stairwellMaterials,wellTint} from './stairwell.ts'
 import {streetLiftRows} from './stations/street-lifts.ts'
 import entries from '../seoul/subway-entrances.json' with {type:'json'}
 
@@ -90,15 +91,11 @@ export function subwayEntrances(b:Batch,land:Land,tile:string){
       box('glass',0,1.32,back-.12,w-.32,2.64,.12,0x738e94)
       for(const side of [-1,1])box('steel',side*.05,1.33,back-.22,.055,2.66,.085,frame)
     }else{
-      // Only the mouth is above the terrain. Keep the opaque pavement
-      // intact and use progressively darker tread strips at the threshold.
-      box('rubber',0,.015,.39,w-.31,.03,l-.84,0x1b2021)
+      // Only the mouth is above the terrain. The opaque pavement stays
+      // intact and the panel shows the stairs that go down below it.
+      stairwellMaterials(b.kit)
+      box(stairwell,0,.015,.28,w-.31,.03,l-.96,wellTint(e.station,wall))
       const flights=lanes(w,form.mouth)
-      for(const {kind,u,width} of flights)if(kind==='s')for(let i=0;i<6;i++){
-        const v=front+.91+i*.305
-        box('granite',u,.099-i*.012,v,width,.061,.304,0x787875-0x101010*i)
-        box('steel',u,.135-i*.012,v-.13,width-.09,.012,.033,0xb3b3af-0x151515*i)
-      }
       if(form.mouth)escalatorHeads(b,e,site,flights)
       box('base',0,.485,back-.108,w-.25,.97,.2,0xbdbbb3)
     }
