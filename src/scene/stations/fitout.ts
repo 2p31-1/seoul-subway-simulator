@@ -800,6 +800,12 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     }
   }
 
+  /** The screen and direction sign of the track nearest to a platform edge. */
+  function above(edge:number){
+    const far=Math.abs(edge)>Math.abs(edge-gapAt(b.course,st.d))
+    return far?{led:labels.farLed??labels.led,guide:labels.farPlatform??labels.platform}:{led:labels.led,guide:labels.platform}
+  }
+
   /** Black sign case on two black hangers. */
   function hang(d:number,x:number,label:string,w:number,h:number){
     const level=f+2.62
@@ -809,10 +815,10 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
   }
 
   function furniture(at:(u:number)=>number,x:number,s:number,well:number){
-    const e=end,w=Math.abs(x-at(0))
+    const e=end,w=Math.abs(x-at(0)),{led,guide}=above(at(0))
     if(fit.wells){
-      for(const d of marks(26,-6))hang(d,at(w*.42),labels.led,2.1,.59)
-      for(const d of marks(26,7))hang(d,at(w*.42),labels.platform,2.3,.46)
+      for(const d of marks(26,-6))hang(d,at(w*.42),led,2.1,.59)
+      for(const d of marks(26,7))hang(d,at(w*.42),guide,2.3,.46)
       if(fit.pairs)return
       for(const d of marks(13,3))if(!inWell(d,2.5)){
         if(fit.cubes)for(const o of [-1.7,-.85,0,.85,1.7])cube(d+o,x-s*.42)
@@ -820,9 +826,9 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       }
       return
     }
-    hang(mid-e*3.1,at(w*.52),labels.led,2.1,.59)
-    hang(mid+e*7.4,at(w*.5),labels.led,2.1,.59)
-    hang(mid-e*9.8,at(w*.5),labels.platform,2.3,.46)
+    hang(mid-e*3.1,at(w*.52),led,2.1,.59)
+    hang(mid+e*7.4,at(w*.5),led,2.1,.59)
+    hang(mid-e*9.8,at(w*.5),guide,2.3,.46)
     for(const d of [-13.2,-7.1,2.3,7]){
       const q=mid+e*d
       if((well-q)*e<2.4)continue
@@ -1075,8 +1081,8 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
         b.box('strip',d,at(row),roof-.02,w,.014,l,0xfafcfa)
       }
       const u=fit.arcade?1.5:fit.columns!.twin!==undefined?1.6:2.2
-      for(const d of marks(26,-6))hang(d,at(u),labels.led,2.1,.59)
-      for(const d of marks(26,7))hang(d,at(u),s<0===dir>0?labels.platform:labels.farPlatform??labels.platform,2.3,.46)
+      for(const d of marks(26,-6))hang(d,at(u),above(at(0)).led,2.1,.59)
+      for(const d of marks(26,7))hang(d,at(u),above(at(0)).guide,2.3,.46)
     }
     const twin=fit.columns!.twin
     if(twin!==undefined){
@@ -1191,7 +1197,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
         b.face(labels.nameFor(o>0),d,centre+o*.235,f+1.86,1.34,.66,o*HALF)
       }
       b.face('shadow',d,centre,f+.026,1.4,2.4,0,0xffffff,-HALF)
-      for(const o of [-1,1])hang(mid+e*3,centre+o*1.6,labels.led,1.9,.53)
+      for(const o of [-1,1])hang(mid+e*3,centre+o*1.6,above(centre+o*half).led,1.9,.53)
       stool(mid+e*1.3,centre+.42);stool(mid+e*1.3,centre-.42)
       // Fare gates across the end of the platform, then a glazed screen.
       const g=mid+e*(st.half-3.4),span=width-2.7

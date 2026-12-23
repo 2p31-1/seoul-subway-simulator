@@ -1,6 +1,6 @@
 import {secondPhase} from './platform-finish.ts'
 import {geumjeongSigns} from './geumjeong-signs.ts'
-import {StationBoard} from './board.ts'
+import {FarBoard,StationBoard} from './board.ts'
 import {stopDisplay,stopGuideState,stopPlate} from './stop-guide.ts'
 import {nineSigns} from './nine-signs.ts'
 import {airportDiagram,columnPlaque,stationPlaque} from './station-plaques.ts'
@@ -254,7 +254,9 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     text(p,route.name,202,232,29,dark,427,'left',750)
     text(p,route.en,w-25,233,27,dark,544,'right',690,true)
   },1.23)
-  const farPlatform=dangsan?make('platform-back',1792,176,p=>dangsanGuide(p,-c.dir),1.23):(jayang||oksu3||oksuRail)&&ko?make('platform-back',1280,256,p=>
+  // Lines whose fit-out hangs signs over the platform of the other track.
+  const paired=/^K(d|g|h|k|oS?)$/.test(line.code)&&(!st.outside||line.code==='Kk')
+  const farPlatform=dangsan?make('platform-back',1792,176,p=>dangsanGuide(p,-c.dir),1.23):(jayang||oksu3||oksuRail||paired)&&ko?make('platform-back',1280,256,p=>
     ko.platform(p,number==='1'?'2':'1',prev,c.stations[0].stop,-c.dir),1.23):nine?.farPlatform
   const hangang=dangsan?make('hangang',384,576,p=>park(p,c.dir)):undefined
   const farHangang=dangsan?make('hangang-back',384,576,p=>park(p,-c.dir)):undefined
@@ -413,6 +415,8 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     for(let i=0;i<h;i+=5){p.fillStyle='#0008';p.fillRect(0,i,w,1.4)}
     for(let i=0;i<w;i+=5){p.fillStyle='#0006';p.fillRect(i,0,1,h)}
   },korean?1.05:1.8)
+  const farBoard=paired?new FarBoard(c,st,korail):undefined
+  const farLed=farBoard?make('led-back',1280,360,p=>farBoard.paint(p),1.05):undefined
   const stopBoard=(p:Ctx,w:number,h:number)=>{
     if(korean)return stopPlate(p,w,h,st.stop.name,line.train.count,code==='P144-1',korail)
     p.fillStyle='#f4f4e9';p.fillRect(0,0,w,h)
@@ -596,7 +600,10 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     text(p,'서해의 하루',256,691,74,'#fcfcf6',462)
     text(p,'오이도역  4호선 · 수인분당선',256,811,32,'#c4e9f1',460)
   },1.17):undefined
-  const updateBoard=(sim:import('../simulation.ts').Simulation)=>board?.update(sim,kit,led)
+  const updateBoard=(sim:import('../simulation.ts').Simulation)=>{
+    board?.update(sim,kit,led)
+    if(farLed)farBoard!.update(sim,kit,farLed)
+  }
   const mall=st.stop.name==='용산'?make('mall',768,320,(p,w,h)=>{
     p.fillStyle='#333843';p.fillRect(0,0,w,h)
     text(p,'IPARK',w/2,119,177,ivory,w*.87,'center',650,true)
@@ -614,6 +621,6 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     [make('disc-prev',256,352,p=>ko.disc(p,prev)),make('disc-next',256,352,p=>ko.disc(p,next))]:undefined
   return {...nine,entrance,pylon,disc:plates,name,nameFor,plaque,cityGlass,exterior,liftName,geumjeong,geumjeongSos,dangsanTransfer,warning,store,ads,towerAd,gangnamGuide,updateBoard,
     column,pole,farPole,platform,farPlatform,hangang,farHangang,exit,farExit,waiting,daiso,office,yongsanTransfer,
-    map,led,stop,indicator,updateGuide,car,operator,mall,header,farHeader,wayfinding,
+    map,led,farLed,stop,indicator,updateGuide,car,operator,mall,header,farHeader,wayfinding,
     korail,refreshLanguage,dispose:()=>kit.remove(keys)}
 }

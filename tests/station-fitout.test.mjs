@@ -173,3 +173,26 @@ test('every course of the stepped tiles of Seohyeon meets the one above it',()=>
     assert.ok(low.some(p=>high.some(q=>Math.min(p[1],q[1])-Math.max(p[0],q[0])>.9)),'course '+row)
   }
 })
+
+test('screens and direction signs over the other track are those of the opposite direction',()=>{
+  class Watch extends Batch{
+    seen=[]
+    face(key,d,x,...rest){this.seen.push([key,x]);return super.face(key,d,x,...rest)}
+  }
+  for(const [code,last,ids] of [['Kd',62,['K211','K218','K232','K269']],['Kg',15,['D07','D12','D13']],['Kh',11,['K409','K410','K411','K414']]])for(const dir of [1,-1]){
+    const {plan,tracks}=departure(db,code,dir>0?0:last,dir),c=new Course(plan.line,dir,tracks)
+    for(const id of ids){
+      const st=c.stations.find(s=>s.stop.code===id),fit=fitting(c,st)
+      assert.ok(fit,id)
+      const gap=gapAt(c,st.d),e=st.edge
+      const kit={has:()=>true,set(){},material:()=>new MeshBasicMaterial()},b=new Watch(c,kit)
+      const aprons=st.layout==='side'?[{left:-e-6,right:-e,fence:-1},{left:gap+e,right:gap+e+6,fence:1}]:[{left:e,right:gap-e,fence:0}]
+      const wall=st.layout==='side'?-e-6:-2.6
+      fitStation(b,st,fit,aprons,{...labels,farPlatform:'farPlatform',farLed:'farLed'},st.d-st.half,st.d+st.half,-.1,proportions(c).roof+.18,wall,gap-wall)
+      const at=k=>b.seen.filter(q=>q[0]===k).map(q=>q[1])
+      for(const k of ['led','platform'])assert.ok(at(k).every(x=>x<gap/2+.01),id+k+dir)
+      for(const k of ['farLed','farPlatform'])assert.ok(at(k).every(x=>x>gap/2-.01),id+k+dir)
+      assert.ok(at('led').length&&at('led').length===at('farLed').length,id+dir)
+    }
+  }
+})
