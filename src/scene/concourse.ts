@@ -310,7 +310,7 @@ function hallSigns(b:Batch,st:Platform,tint?:number,turn=false){
     arrow(p,984,48,30,0,nine||late?'#fff':ink)
   })
   const booth=sign(id+' booth',512,64,p=>{
-    box(p,'#f4f4f1',0,0,512,64)
+    box(p,'#eef1ef',0,0,512,64)
     p.fillStyle='#2b4f9e';p.beginPath();p.arc(120,32,24,0,PI*2);p.fill()
     write(p,'i',120,33,38,20,'#fff');write(p,st.stop.name+'  안내',290,33,38,280,'#23303c')
   })
@@ -493,19 +493,45 @@ function gates(b:Batch,hall:Hall,arms:boolean,line:number,closed=false,late=fals
   if(!closed)fence(right-.72,right-.06)
   return {x0,x1:x0+total}
 }
-/** Round glass booth on a brown base, beside the gates. */
+/** Round glass booth beside the gates. Those of Seoul Metro have a brown base,
+ * broad white uprights from the plinth to a flat round lid, and a glass door
+ * between two of them: photographs 38748, 39647, 39519 and 36960. The blue
+ * ones of Korail keep a white ledge under the glass and stand between blue
+ * uprights under a deep white crown (36282, 36914). */
 function booth(b:Batch,hall:Hall,color:number,print:string){
-  const {y,gate:d,right}=hall,x=right-2.15,r=1.36
-  b.pole('paint',d,x,y+.06,r+.12,.12,0xf0f0ec)
-  b.pole('paint',d,x,y+.56,r,.9,color)
-  b.pole('paint',d,x,y+1.03,r+.05,.06,0xf0f0ec)
-  b.pole('glass',d,x,y+1.62,r-.03,1.12,0xbfd9da)
-  b.pole('paint',d,x,y+2.3,r+.1,.28,0xf0f0ec)
+  const {y,gate:d,right}=hall,x=right-2.15,r=1.36,white=0xf0f0ec
+  const blue=(color&255)>(color>>16)+60,head=blue?2.16:2.42,sill=blue?1.06:1.04
+  // A bent sheet round the booth, seen from outside.
+  const bent=(key:string,from:number,to:number,low:number,high:number,out:number,c:number)=>{
+    const n=Math.max(1,Math.ceil((to-from)/.3)),at=(t:number,h:number)=>b.coord(d+Math.cos(t)*(r+out),x+Math.sin(t)*(r+out),y+h)
+    for(let i=0;i<n;i++){
+      const t=from+(to-from)*i/n,u=from+(to-from)*(i+1)/n,p=[at(t,low),at(t,high),at(u,high),at(u,low)] as const
+      const inside=p[1].clone().sub(p[0]).cross(p[3].clone().sub(p[0])).dot(p[0].clone().sub(b.coord(d,x,y+low)))<0
+      if(inside)b.quad(key,p[3],p[2],p[1],p[0],c);else b.quad(key,...p,c)
+    }
+  }
+  b.pole('paint',d,x,y+.08,r+.14,.16,white)
+  b.pole('paint',d,x,y+(.16+sill)/2,r,sill-.16,color)
+  b.pole('glass',d,x,y+(sill+head)/2,r-.03,head-sill,0xbfd9da)
+  if(blue){
+    b.pole('paint',d,x,y+.26,r+.03,.2,white);b.pole('paint',d,x,y+.97,r+.06,.2,white)
+    b.pole('paint',d,x,y+2.31,r+.1,.3,white)
+    for(const s of [-1,1])b.wrap(print,d,x,y+2.31,r+.108,.27,s>0?0:PI)
+  }else{
+    b.pole('paint',d,x,y+2.47,r+.2,.1,white)
+    for(const s of [-1,1])b.wrap(print,d,x,y+2.25,r-.02,.2,s>0?0:PI)
+  }
   for(let i=0;i<8;i++){
     const t=PI*(i+.5)/4
-    b.pole('steel',d+Math.cos(t)*r,x+Math.sin(t)*r,y+1.62,.022,1.12,0xbfc5c6)
+    b.pole('steel',d+Math.cos(t)*r,x+Math.sin(t)*r,y+(sill+head)/2,.014,head-sill,0xbfc5c6)
   }
-  for(const s of [-1,1])b.wrap(print,d,x,y+2.3,r+.108,.27,s>0?0:PI)
+  // Uprights on both sides of the door and of the window opposite.
+  const half=blue?.12:.085
+  for(const at of [0,PI])for(const s of [-1,1]){
+    const t=at+s*.46
+    bent('paint',t-half,t+half,.16,head,blue?.1:.025,blue?color:white)
+  }
+  if(!blue)bent('steel',-.37,.37,.18,sill,.012,0xa9b2b3)
   b.box('paint',d,x,y+1.1,1.4,.05,.6,0x9a8068)
   b.face('shadow',d,x,y+.03,4,4,0,0xffffff,-HALF)
 }
