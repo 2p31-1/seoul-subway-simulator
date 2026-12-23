@@ -72,7 +72,7 @@ function shelter({d,x,ground,b,block}:Site,u:number,w:number,v:number,o:number,h
 export const jar=new LatheGeometry([[9.7,0],[11.4,4.5],[11.5,5],[11.1,7.3],[9.9,10.3],[7.8,12.9],[5,14.6],[2.2,15.3],[0,15.4]]
   .map(([x,y])=>new Vector2(x,y)),36)
 function icheon(e:Site,labels:Labels){
-  const {b,d,x,p,block,glazing,rod,ground}=e,gold=0xb79a52,seam=0x8e7638
+  const {b,d,x,p,block,glazing,rod,ground}=e,gold=0xb5a274,seam=0x8d7f5a
   // Rounded in plan as well as at the eaves.
   const [u0,u1,v0,v1]=[-45.5,-17,-16.5,1.5],ring=(h:number,inset:number)=>{
     const r=6.5,pts:Vector3[]=[]
@@ -83,7 +83,7 @@ function icheon(e:Site,labels:Labels){
     }
     return pts
   }
-  const tones=[0xb0934c,0xb79a52,0xbca05a]
+  const tones=[0xae9b6d,0xb5a274,0xbaa87c]
   const rings=[ring(0,0),ring(4,0),ring(5.4,.2),ring(6.5,.8),ring(7.3,1.9),ring(7.9,3.6),ring(8.2,6)]
   shell(b,rings,(j,i)=>tones[(i*2+j)%3])
   b.quad('paint',p(u0+4,v1-4,8.2),p(u1-4,v1-4,8.2),p(u1-4,v0+4,8.2),p(u0+4,v0+4,8.2),gold)

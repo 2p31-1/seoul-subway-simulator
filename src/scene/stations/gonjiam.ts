@@ -1,5 +1,6 @@
 import {HALF,type Batch} from '../geometry.ts'
 import {gapAt,sidingAt} from '../way.ts'
+import {pave,street as ground} from './forecourt.ts'
 import type {Course,Platform} from '../../course.ts'
 
 // Gonjiam. Two long walls of green glass stand outside the loops, lowest over
@@ -7,7 +8,7 @@ import type {Course,Platform} from '../../course.ts'
 // a grid of pipes cross the four tracks at both ends (y1SC3C0GhiI 1311-1317
 // and 1377-1386 s, photographs 19312, 19773 and 25619). Lengths come from the
 // angle of view of the footage, scaled on the platform spacing.
-const cream=0xeae6d6,frame=0xe6dfc6,yellow=0xd3d33c,panel=0xd6dbca,glass=0x3f9c86
+const cream=0xeae6d6,frame=0xe6dfc6,yellow=0xd3d33c,panel=0xd6dbca,glass=0x3f9c86,pillar=0xe6e6df
 const street=-6.5,crown=13.4
 
 /** Distance along the station, towards Yeoju, of the walls and their ends. */
@@ -48,6 +49,16 @@ export function gonjiamWalls(b:Batch,st:Platform,name?:string){
       // Inner braces, a pair to every other bay.
       b.rod('paint',p(t,x(-.1),i%2?h:1.6),p(u,x(-.1),i%2?1.6:k),.055,frame)
     }
+    // White colonnade under the band and slabs along the pavement (19773, 25619).
+    // The doors under the dark canopy have yellow columns of their own, and the
+    // hall reaches past the line of columns on the other side.
+    for(let t=-76;t<=44;t+=8){
+      if(s===dir?t>-28&&t<18:t>-46&&t<36)continue
+      const q=d(t),foot=Math.min(-3,ground(b,q,x(3.1)))
+      b.box('base',q,x(3.1),(foot-.4-1.7)/2,.6,-1.7-foot+.4,.6,pillar)
+    }
+    b.sweep('base',a,z,[[x(.4),-1.7],[x(3.6),-1.7],[x(3.6),-.95],[x(.4),-.7]],pillar,2.4,4)
+    pave(b,d(dir>0?gonjiam.from:gonjiam.to),d(dir>0?gonjiam.to:gonjiam.from),x(.6),x(9),'slab')
     for(const e of [-1,1]){
       const end=e<0?gonjiam.from:gonjiam.to,low=e<0?-68:36,high=end-e*8
       // Solid panel between the glass and the fin, higher towards the fin.
