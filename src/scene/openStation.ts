@@ -42,7 +42,7 @@ import {gyeonggangStation,hallHeight,samdongArm,vaultLength} from './gyeonggang.
 import {platformAccess,platformEnd} from './turnout.ts'
 import {everline,everlineStation,everlineUpper} from './stations/everline.ts'
 import {gullRoof,gullRoomAt,gullCanopy} from './stations/gyeonggang-canopy.ts'
-import {sindun,sindunHall,sindunOpening} from './stations/sindun.ts'
+import {sindun,sindunHall,sindunRoof} from './stations/sindun.ts'
 import {suinRoof,suinStation,type SuinRoof} from './stations/suin.ts'
 import {deckHall,deckSoffit,deckStation} from './stations/deck-hall.ts'
 import {suinHall,suinHalls,suinSlab} from './stations/suin-hall.ts'
@@ -414,8 +414,9 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
     if(dome){
       // The shared hall is built once after the platforms.
     }else if(gull){
-      const [u,v]=cut?sindunOpening(b.course,st):[0,0]
-      gullCanopy(b,st,gull,a,z,left,right,f,access,plinth,cut?{a:u,z:v,side:fence}:undefined,local?[access-6,access+6]:undefined)
+      if(cut)for(const [from,to,open] of sindunRoof(b.course,st,a,z))
+        gullCanopy(b,st,gull,from,to,left,right,f,access,plinth,{...open,side:fence})
+      else gullCanopy(b,st,gull,a,z,left,right,f,access,plinth,undefined,local?[access-6,access+6]:undefined)
     }else if(suin){
       curvedCanopy(b,a,z,left-.86,right+.86,roof,.64,survey.beam??0x7d8384)
       if(fence){
@@ -513,6 +514,8 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         else if(survey.lights==='cross')b.box('lamp',d,x,h-.29,1.32,.047,.144,0xdce8f9)
         else if(survey.lights==='panel')b.box('lamp',d,x,h-.29,.48,.047,.48,0xdce8f9)
         else b.box('lamp',d,x,h-.29,.144,.047,2.79,0xdce8f9)
+        // Under the hall the trunking hangs from the slab.
+        if(cut&&sindunHall(b.course,st,d))b.box('steel',d,x,(h+6.25)/2,.03,6.61-h,.03,0x83878b)
       }
       if(arch||dome||gull)continue
       const gutter=center+s*(span/2-.09)

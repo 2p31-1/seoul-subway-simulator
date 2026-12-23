@@ -51,7 +51,7 @@ export function gullCanopy(b:Batch,st:Platform,roof:GullRoof,a:number,z:number,l
   const tone=stationSurvey(b.course.line.code,st.stop.code)
   const beam=plan.beam,wide=right-left>7
   const clear=1.24/half,runs=well?[[a-.35,well[0]],[well[1],z+.35],[...well]]:[[a-.35,z+.35]]
-  for(const s of [-1,1])for(const [u,v] of open?.side===s?[[a-.35,open.a],[open.z,z+.35]]:runs){
+  for(const s of [-1,1])for(const [u,v] of open?.side===s?[[a-.35,Math.min(open.a,z+.35)],[Math.max(open.z,a-.35),z+.35]].filter(([p,q])=>q>p+.4):runs){
     // The roof parts in the middle where steps climb through it.
     const cut=well&&u===well[0]
     const row=(cut?[clear,...steps.filter(t=>t>clear+.04)]:[0,...steps]).map(t=>center+s*half*t)

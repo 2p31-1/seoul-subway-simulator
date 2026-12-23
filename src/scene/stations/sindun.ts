@@ -47,10 +47,12 @@ export const sindunHall=(c:Course,st:Platform,d:number)=>{
 const crown:[number,number][]=[[-15.7,9.6],[-15.7,11.9],[-14.8,12.9],[-10,13.8],[-4,14.2],[4,14.2],[10,13.8],[14.8,12.9],[15.7,11.9],[15.7,9.6]]
 const pot=new LatheGeometry([[0,0],[1.3,0],[2.1,.8],[2.5,1.9],[2.35,2.9],[1.7,3.6],[1.62,3.8],[2.02,4.05],[1.9,4.1],[1.45,3.8]].map(([x,y])=>new Vector2(x,y)),28)
 
-/** Stretch of the canopy which gives way to the stairs. */
-export const sindunOpening=(c:Course,st:Platform)=>{
-  const p=st.d+c.dir*-1.5,q=st.d+c.dir*(hall.from+7.2)
-  return [Math.min(p,q),Math.max(p,q)] as [number,number]
+/** The canopies stop at the hall, which covers the platforms itself. The one
+ * on the side of Pangyo also gives way to the stairs just before it. */
+export const sindunRoof=(c:Course,st:Platform,a:number,z:number):[number,number,{a:number,z:number}][]=>{
+  const near=st.d+c.dir*hall.from,far=st.d+c.dir*hall.to,stairs=st.d-c.dir*1.5
+  const open={a:Math.min(near,stairs),z:Math.max(near,stairs)}
+  return c.dir>0?[[a,near,open],[far,z,open]]:[[a,far,open],[near,z,open]]
 }
 
 export function sindunStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels,a:number,z:number,f:number){
@@ -61,7 +63,7 @@ export function sindunStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels,a
     rise(b,st,center+fence*1.42,fence,f,labels)
   }
   cutting(b,st,a,z)
-  building(b,st,aprons,labels,d,dir)
+  building(b,st,aprons,labels,d,dir,f)
 }
 
 // The wall is cast in large irregular blocks. Ribs mark the joints.
@@ -133,7 +135,7 @@ function rise(b:Batch,st:Platform,x:number,s:number,f:number,labels:Labels){
   b.box('bumps',d(start-.6),x,f+.013,2.3,.026,.4)
 }
 
-function building(b:Batch,st:Platform,aprons:Apron[],labels:Labels,d:(u:number)=>number,dir:number){
+function building(b:Batch,st:Platform,aprons:Apron[],labels:Labels,d:(u:number)=>number,dir:number,f:number){
   const {from,to,near,far}=hall,um=(from+to)/2,x=(q:number)=>dir*q,rng=random(416)
   const gap=gapAt(b.course,st.d),street=cutTop(um)
   const slab=(u:number,v:number,l:number,r:number)=>b.box('cement',d((u+v)/2),(l+r)/2,7.04,r-l,1.04,v-u,0x9d9b94)
@@ -142,6 +144,14 @@ function building(b:Batch,st:Platform,aprons:Apron[],labels:Labels,d:(u:number)=
   // The stairs come up through the slab above the outer half of each side.
   const inner=aprons.map(p=>(p.left+p.right)/2).sort((p,q)=>p-q)
   slab(from,from+7.2,inner[0]+.1,inner[1]-.1)
+  // Cream panels under the slab over both platforms, clear of the stairs.
+  for(const p of aprons){
+    const mid=(p.left+p.right)/2,s=p.fence,edge=s>0?p.left:p.right,wall=s>0?p.right:p.left
+    for(const [u,v,end] of [[from,from+7.2,mid],[from+7.2,to,wall]])
+      b.box('paint',d((u+v)/2),(edge+end)/2,6.47,Math.abs(end-edge),.09,v-u,0xe9e2cb)
+    // Dark bands across the floor, as under the canopies.
+    for(let u=from+1.5;u<to;u+=2.95)b.box('granite',d(u),mid-(u<from+10?s*1.05:0),f+.004,p.right-p.left-(u<from+10?4.9:2.7),.016,.6,0x626365)
+  }
   for(let u=from+2;u<to;u+=4)b.box('paint',d(u),gap/2,6.42,inner[1]-inner[0],.2,.3,0x8d8f8c)
   for(const u of [from+8.2,from+19,to-1.2])for(const q of [inner[0]-2.6,inner[1]+2.6])
     b.box('base',d(u),q,2.6,.62,7.9,.62,0xd9d8d0)
