@@ -386,11 +386,12 @@ export class Station {
   /** How clearly the stone shows the lamps, from the photographs of each line. */
   private shine():1|2|3{
     const code=this.c.line.code,id=this.st.stop.code
-    if(floorFinish(code,id,false)==='paving-gloss')return 3
+    // Line 9 shows crisp lines of light too: photos 233, 28553, 30203 and 23480.
+    if(this.nine||floorFinish(code,id,false)==='paving-gloss')return 3
     // Sangok, Seongnam, the Byeollae extension and the halls of Incheon Line 1
     // outside the list there have the stone without the polish.
     if(code==='K7'&&id>='760'||code==='K8'&&Number(id)<810||code==='Ka')return 1
-    return this.finish||this.nine?2:1
+    return this.finish?2:1
   }
   private dress():Dress{
     const {details:[near],survey,palette:[tiles,trim,,ceiling],finish}=this

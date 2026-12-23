@@ -107,7 +107,7 @@
 - 천장을 만드는 코드가 놓은 등을 `Batch`가 적어 두고(`lamps`), 다 놓인 뒤 등마다 판 한 장을 만든다. 천장 모양을 바꿔도 비침이 따라온다. 등이 아니라 어두운 테두리는 뺀다.
 - 꼭짓점 셰이더가 판을 눈과 거울상을 잇는 선이 바닥과 만나는 자리로 옮긴다. 조각 셰이더는 거칠기만큼 번지게 하고, 비스듬히 볼수록 밝게 한다(프레넬 식). 화면을 한 번 더 그리지 않고 텍스처도 쓰지 않는다.
 - 바닥이 없는 곳(선로, 아래로 내려가는 계단)과 대합실 끝벽 너머에는 그리지 않는다. 기둥과 사람이 거울상을 가리는 것은 계산하지 않는다.
-- 세기는 세 단계다. 윤 나는 돌(`paving-gloss`)과 대합실은 3, 그 밖의 서울 지하역은 2, 광을 내지 않은 산곡·석남·별내선과 사진으로 확인하지 못한 인천1호선 역은 1이다. 번짐 각도와 밝기는 사진을 보고 맞춘 추정이다. 7호선 까치울~부평구청의 윤은 사진([까치울](https://commons.wikimedia.org/wiki/File:Kkachiul_station_platform_20121030_1452.jpg), [춘의](https://m.blog.naver.com/digmon2001/220027742815), [삼산체육관](https://m.blog.naver.com/gtree5115/224436008200), [부평구청](https://commons.wikimedia.org/wiki/File:Bupyeongguoffice-Seoul7-20121030-1.JPG))에서 보았다.
+- 세기는 세 단계다. 윤 나는 돌(`paving-gloss`), 9호선(233, 28553, 30203, 23480), 대합실은 3, 그 밖의 서울 지하역은 2, 광을 내지 않은 산곡·석남·별내선과 사진으로 확인하지 못한 인천1호선 역은 1이다. 번짐 각도와 밝기는 사진을 보고 맞춘 추정이다. 7호선 까치울~부평구청의 윤은 사진([까치울](https://commons.wikimedia.org/wiki/File:Kkachiul_station_platform_20121030_1452.jpg), [춘의](https://m.blog.naver.com/digmon2001/220027742815), [삼산체육관](https://m.blog.naver.com/gtree5115/224436008200), [부평구청](https://commons.wikimedia.org/wiki/File:Bupyeongguoffice-Seoul7-20121030-1.JPG))에서 보았다.
 - 지상역은 그대로 등 아래의 흐린 띠를 쓴다.
 
 ## 기둥, 천장 띠, 위층 난간
