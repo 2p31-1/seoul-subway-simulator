@@ -6,6 +6,8 @@
 //! 넷 모두 이어서 달린 장면과 그 자리에서 막 연 장면을 따로 본다.
 //! 다섯째 `every_stair_can_be_walked`는 승강장 계단을 실제 조작으로 끝까지 걸어 본다.
 //! 계단 끝에 대합실이 없는 역은 실패하므로 `STOPS=상봉,청평`처럼 역을 고른다.
+//! 여섯째 `every_exit_can_be_entered`는 거리의 출구로 들어가 역 안에 닿고 되돌아 나오는지 본다.
+//! `every_exit_can_be_walked`는 만들다 멈추는 자리만 찾고, 어디에 닿았는지는 보지 않는다.
 //! `PLACES=K1S,Kc cargo test --release -p seoul-port --features oracle --test every_place -- --ignored --nocapture`
 #![cfg(feature = "oracle")]
 use seoul_port::course::Course;
@@ -14,6 +16,7 @@ use seoul_port::lines::Network;
 use seoul_port::scene::passages::Arrival;
 use seoul_port::scene::person::Controls;
 use seoul_port::scene::platform_access::platform_exits;
+use seoul_port::scene::subway_entrances::{Entry, entrances};
 use seoul_port::scene::world::RailWorld;
 use seoul_port::scene::world::stage::Stage;
 use seoul_port::scene::world::view::Mode;
@@ -375,6 +378,82 @@ fn every_stair_can_be_walked() {
                         failed.push(format!("{key} {dir} {} 계단 {i} {way} {left:.1} m", st.stop.name));
                     }
                 }
+            }
+        }
+    });
+}
+
+/// 거리의 출구 앞에서 안쪽을 보고 3초, 역 안에서 다시 바깥쪽을 보고 8초 걷는다. 웹의
+/// `scripts/seoul/audit-walk.mjs`와 같은 규칙이다. 걷는 도중에 자리가 바뀌어야 지나간 것이다.
+#[test]
+#[ignore = "takes minutes for each line"]
+fn every_exit_can_be_entered() {
+    let wanted = std::env::var("STOPS").ok();
+    every_line(|db, net, key, dir, failed| {
+        let mut sim = local(db, net, key, dir);
+        let course = sim.course.clone();
+        let c = &*course;
+        for (i, st) in c.stations.iter().enumerate() {
+            if wanted.as_ref().is_some_and(|w| !w.split(',').any(|w| w == st.stop.name)) {
+                continue;
+            }
+            place(&mut sim, st.d.clamp(0., c.length));
+            let (mut world, mut stage) = open(&sim, net);
+            world.switch_to(&sim, Mode::Free, &mut stage);
+            let mut now = 1e6;
+            draw(&mut world, &mut stage, &sim, &noon(), &mut now, 0.);
+            // `ways`는 출구마다 거리와 안쪽 자리를 이 차례로 낸다.
+            let p = c.frame(st.d);
+            let mine: Vec<&Entry> = entrances().filter(|e| e.station == st.stop.name && (p.x - e.x).hypot(p.z - e.z) < 500.).collect();
+            let ways = world.ways(i);
+            for (e, way) in mine.iter().zip(ways.chunks_exact(2)) {
+                let name = if e.exit.is_empty() { e.node } else { e.exit };
+                let mut settle = |world: &mut RailWorld, stage: &mut Stage| {
+                    draw(world, stage, &sim, &noon(), &mut now, 0.);
+                    draw(world, stage, &sim, &noon(), &mut now, 0.);
+                    for _ in 0..45 {
+                        world.step_flight(&sim, 1. / 60., Controls::default());
+                    }
+                };
+                // 목표를 보며 걷는다. 다른 곳으로 이어지면 0, 아니면 남은 거리.
+                let toward = |world: &mut RailWorld, x: f64, z: f64, seconds: usize| {
+                    for _ in 0..seconds * 60 {
+                        let eye = world.view.flight.person.eye;
+                        world.view.flight.person.yaw = (eye.x - x).atan2(eye.z - z);
+                        world.step_flight(&sim, 1. / 60., Controls { forward: true, ..Controls::default() });
+                        let next = world.view.flight.person.eye;
+                        if (next.x - eye.x).hypot(next.z - eye.z) > 3. {
+                            return 0.;
+                        }
+                    }
+                    let eye = world.view.flight.person.eye;
+                    (eye.x - x).hypot(eye.z - z).max(0.1)
+                };
+                let mut say = |what: &str, left: f64| {
+                    println!("{key} {dir} {} 출구 {name} {what}: {}", st.stop.name, if left == 0. { "지나감".into() } else { format!("남은 거리 {left:.1} m") });
+                    if left > 0. {
+                        failed.push(format!("{key} {dir} {} 출구 {name} {what} {left:.1} m", st.stop.name));
+                    }
+                    left == 0.
+                };
+                world.arrive(way[0].clone());
+                settle(&mut world, &mut stage);
+                let (s, k, v) = (e.yaw.sin(), e.yaw.cos(), 2.6 - e.length / 2.);
+                let left = toward(&mut world, e.x + s * v, e.z + k * v, 3);
+                if !say("들어가기", left) {
+                    continue;
+                }
+                settle(&mut world, &mut stage);
+                let Some(path) = &way[1].way else { continue };
+                let (dx, dz) = (path[1].x - path[0].x, path[1].z - path[0].z);
+                let far = dx.hypot(dz) / 20.;
+                let mut left = toward(&mut world, path[1].x + dx / far, path[1].z + dz / far, 8);
+                let eye = world.view.flight.person.eye;
+                // 들어온 출구 앞으로 나와야 한다.
+                if left == 0. && (eye.x - e.x).hypot(eye.z - e.z) > 14. {
+                    left = (eye.x - e.x).hypot(eye.z - e.z);
+                }
+                say("나오기", left);
             }
         }
     });
