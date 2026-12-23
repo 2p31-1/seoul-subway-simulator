@@ -268,6 +268,7 @@ pub struct Station {
     pub steps: Sliding,
     pub passing: Option<Passing>,
     board: StationBoard,
+    monitors: Option<super::props::monitor_sites::Bank>,
     kit: Arc<Surfaces>,
     door_width: f64,
     open: f64,
@@ -315,6 +316,7 @@ impl Station {
         if code.starts_with('K') && !st.absent {
             core.stop_guide();
         }
+        let monitors = super::props::monitor_sites::Bank::fit(&core.batch, st, core.labels.indicator);
         let shaft = core.hall.get().filter(|_| !st.absent).map(|hall| {
             let (b, dress) = (Batch::new(c, kit, "Stair lining").turned(hall.turned()), core.dress());
             build_shaft(&b, hall, dress.wall, &dress.finish, dress.ceiling);
@@ -357,6 +359,7 @@ impl Station {
             passing: passing.into_inner(),
             board: StationBoard::new(c, station, is_korail(&c.line, &station.stop.code, station.outside)),
             kit: kit.clone(),
+            monitors,
             door_width: c.line.train.door_width,
             open: 0.,
         }
@@ -380,6 +383,9 @@ impl Station {
             self.slide_a.slide(-distance);
             self.slide_b.slide(distance);
             self.steps.slide(js::min(open * 4., 1.) * 0.49);
+            if let Some(monitors) = self.monitors {
+                monitors.update(&self.kit, self.open, open);
+            }
             self.open = open;
         }
         Moved { doors, passing }
@@ -728,6 +734,7 @@ impl Core {
             return;
         }
         fit_stop_guide(&self.batch, st, self.labels.stop, self.labels.indicator);
+        super::props::platform_sites::fit(&self.batch, st);
     }
     /// Count texture repeats from the station. Joints laid out from the far
     /// end of a long line fray where 32-bit coordinates run out of digits.

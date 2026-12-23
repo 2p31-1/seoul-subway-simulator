@@ -1,0 +1,104 @@
+//! Reusable local models. The station or street chooses the site, orientation
+//! and level of detail. Dimensions are in metres; +Z faces the viewer.
+use super::geometry::{Batch, UNITS};
+use crate::geom::{Euler, Geometry, Matrix4, Order, Quaternion, Vector3, v3};
+use crate::js;
+use crate::material::Mat;
+use std::sync::{Arc, LazyLock};
+
+mod monitor;
+pub(crate) mod monitor_sites;
+pub use monitor::{Split, cctv, update_cctv};
+pub mod facade;
+pub(crate) mod facade_sites;
+pub mod platform;
+pub(crate) mod platform_sites;
+pub mod street;
+pub(crate) mod street_sites;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Lod {
+    Near,
+    Mid,
+}
+
+impl Lod {
+    /// Return None beyond the reach of the model, or for an invalid distance.
+    pub fn at(distance: f64) -> Option<Self> {
+        match distance {
+            0.0..25.0 => Some(Self::Near),
+            25.0..=80.0 => Some(Self::Mid),
+            _ => None,
+        }
+    }
+}
+
+/// Local +X points to the right when looking at the front of the object.
+/// Unlike Batch::place, these coordinates are already in world space.
+struct Frame<'a> {
+    batch: &'a Batch,
+    p: Vector3,
+    yaw: f64,
+    sin: f64,
+    cos: f64,
+}
+
+impl<'a> Frame<'a> {
+    fn new(batch: &'a Batch, p: Vector3, yaw: f64) -> Self {
+        Self {
+            batch,
+            p,
+            yaw,
+            sin: js::sin(yaw),
+            cos: js::cos(yaw),
+        }
+    }
+    fn at(&self, x: f64, y: f64, z: f64) -> Vector3 {
+        v3(
+            self.p.x + self.cos * x + self.sin * z,
+            self.p.y + y,
+            self.p.z - self.sin * x + self.cos * z,
+        )
+    }
+    fn block(&self, x: f64, y: f64, z: f64, w: f64, h: f64, d: f64, color: u32) {
+        let p = self.at(x, y, z);
+        self.batch.block(Mat::BASE, p.x, p.y, p.z, w, h, d, color, self.yaw);
+    }
+    fn panel(&self, mat: Mat, x: f64, y: f64, z: f64, w: f64, h: f64, color: u32) {
+        let p = self.at(x, y, z);
+        self.batch.solid(&UNITS.plane, mat, p.x, p.y, p.z, w, h, 1., color, self.yaw);
+    }
+    fn pad(&self, mat: Mat, x: f64, y: f64, z: f64, w: f64, d: f64, color: u32) {
+        let rot = *Quaternion::default().set_from_euler(Euler::ordered(-js::PI / 2., self.yaw, 0., Order::YXZ));
+        let m = *Matrix4::new().compose(self.at(x, y, z), rot, v3(w, d, 1.));
+        self.batch.add(&UNITS.plane, mat, &m, color);
+    }
+    fn face(&self, x: f64, y: f64, z: f64, w: f64, h: f64, color: u32) {
+        self.panel(Mat::BASE, x, y, z, w, h, color);
+    }
+    fn floor(&self, x: f64, y: f64, z: f64, w: f64, d: f64, color: u32) {
+        self.pad(Mat::BASE, x, y, z, w, d, color);
+    }
+}
+
+#[cfg(test)]
+mod tests;
+
+/// Keep a cluster in one distance band. Both batches own their sign keys,
+/// while all instances of a given geometry and material share a draw per band.
+fn add_detail(b: &Batch, center: Vector3, name: &'static str, build: impl Fn(&Batch, Lod)) {
+    for (lod, near, far) in [(Lod::Near, 0., 25.), (Lod::Mid, 25., 80.)] {
+        let detail = Batch::new(&b.course, &b.kit, name);
+        build(&detail, lod);
+        let mut model = detail.finish();
+        for draw in &mut model.draws {
+            draw.range = Some(crate::model::Range {
+                center,
+                near,
+                far,
+                hysteresis: 0.,
+            });
+        }
+        b.append(model);
+    }
+}

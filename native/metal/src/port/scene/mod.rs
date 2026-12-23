@@ -111,6 +111,7 @@ pub mod platform_finish;
 pub mod platform_screens;
 pub mod post;
 pub mod powerlines;
+pub mod props;
 pub mod rail_ground;
 pub mod red_footbridge;
 pub mod rigid_ocs;
