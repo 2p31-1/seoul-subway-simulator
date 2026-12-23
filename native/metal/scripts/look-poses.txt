@@ -73,3 +73,10 @@ saloon-night --route K3 --station 옥수 --offset 450 --speed 40 --notch 4 --tim
 guro-digital --view free --spot -40,3.6,2.75 --yaw -12 --hide-hud --route K2 --station 구로디지털단지
 gangbyeon --view free --spot -40,3.6,2.75 --yaw -12 --hide-hud --route K2 --station 강변
 saloon-night-low --route K3 --station 옥수 --offset 450 --speed 40 --notch 4 --time 23:56 --view passenger --hide-hud --quality low
+gangnam-b --view free --spot -24,3.0,2.75 --yaw -12 --hide-hud --route K2 --station 강남
+hongdae-k2 --view free --spot -40,-3.6,2.75 --yaw 12 --hide-hud --route K2 --station 홍대입구
+jamsil-k2 --view free --spot -40,3.6,2.75 --yaw -12 --hide-hud --route K2 --station 잠실
+sadang-k2 --view free --spot -40,3.6,2.75 --yaw -12 --hide-hud --route K2 --station 사당
+sindorim-k2 --view free --spot -40,-3.6,2.75 --yaw 12 --hide-hud --route K2 --station 신도림
+cab-gangnam --route K2 --station 강남 --offset -60 --speed 30
+cab-hanyang --route K2 --station 한양대 --offset -60 --speed 30

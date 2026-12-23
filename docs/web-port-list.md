@@ -28,7 +28,13 @@
 | 46 | 비친 등을 더 밝게 함 | `render/web/shaders/gloss.wgsl` | `src/scene/post.ts` |
 | 46 | 객실의 승객이 받는 빛에 하한을 둠 | `render/web/shaders/look.rs`의 `cabin`, `render/web/material.rs` | `src/scene/passengers.ts` |
 | 46 | 한양대역의 바닥돌, 등 간격, 문 앞 삼각 표시, 안전문 유리의 문구와 포스터 | `port/scene/stations/line2_campus.rs`, `line2_finish.rs`, `scene/open_station.rs` | `src/scene/stations/line2-campus.ts`, `line2-finish.ts`, `src/scene/openStation.ts` |
-| 46 | 한양대역 안전문의 어두운 유리와 흰 법랑 패널 기둥 | `port/scene/materials.rs`의 `dark-glass`, `scene/open_station.rs`, `stations/line2_campus.rs` | `src/scene/materials.ts`, `src/scene/openStation.ts`, `src/scene/stations/line2-campus.ts` |
+| 46 | 지붕이나 땅에 덮인 전 역에서 안전문 유리를 승강장 쪽에서만 어둡게. 한양대역 기둥을 흰 법랑 패널로 | `port/scene/materials.rs`의 `dark-glass`, `scene/open_station.rs`의 `glaze`, `stations/line2_campus.rs` | `src/scene/materials.ts`, `src/scene/openStation.ts`, `src/scene/stations/line2-campus.ts` |
 | 46 | 한양대역 위의 빈 판을 한 층짜리 건물로 바꿈(45의 난간·이음·때를 대신함) | `port/scene/hanyang_seoul.rs`의 `hanyang_hall` | `src/scene/hanyang-seoul.ts` |
 | 46 | 2호선 지상역 안전문의 막대 색과 발빠짐 주의 표, 바닥 줄 없앰. 건대입구·강변의 갈색 유리. 성수 바닥돌 | `port/scene/open_station.rs`, `scene/konkuk.rs`, `stations/line2_finish.rs` | `src/scene/openStation.ts`, `src/scene/konkuk.ts`, `src/scene/stations/line2-finish.ts` |
 | 46 | 기와지붕의 골 간격을 0.3 m로 줄이고 무늬 그림으로 그림 | `port/scene/stations/house_parts.rs` | `src/scene/stations/house-parts.ts` |
+| 46 | 안전문 머리를 등이 비치는 법랑 판으로 | `port/material.rs`의 `DOOR_HEAD`, `port/polish.rs` | `src/scene/materials.ts`, `src/scene/openStation.ts` |
+| 46 | 지하 역에서 흩어진 빛을 늘리고 바로 위에서 내리는 빛을 줄여 벽과 천장을 밝힘. 5~8호선 천장에 따로 곱하던 값은 그만큼 낮춤. 한양대역 천장판을 더 희게 | `port/scene/world/lighting.rs`의 `lights`, `scene/platform_finish.rs`의 `ceiling_glow`, `stations/line2_finish.rs`의 `Tile::Panels` | `src/scene/world.ts`, `src/scene/platform-finish.ts`, `src/scene/stations/line2-finish.ts` |
+| 46 | 법랑 패널 기둥에 등이 비치게 하고 둥근 기둥에 세로 이음을 넣음 | `port/scene/materials.rs`의 `post-enamel`, `scene/station.rs` | `src/scene/materials.ts`, `src/scene/station.ts` |
+| 46 | 서울역(1호선)·잠실·홍대입구의 안전문 머리와 천장 사이 틈을 자주색 법랑 띠로 막음 | `port/scene/stations/line2_finish.rs`의 `door_lining`, `scene/station.rs` | `src/scene/station.ts` |
+| 46 | 강남역(2호선) 천장과 사당역(2호선) 벽 색을 사진에서 다시 읽음 | `port/scene/station_survey.rs` | `src/seoul/station-survey.json` |
+| 46 | 한양대역 위 건물의 길이를 위성 영상에 맞추고 외벽 판의 줄눈을 넣음. 벽돌의 장마다 색 차이를 반으로 줄임 | `port/scene/hanyang_seoul.rs`의 `hanyang_hall`, `stations/line2_finish.rs`의 `glazed` | `src/scene/hanyang-seoul.ts`, `src/scene/stations/line2-finish.ts` |
