@@ -13,7 +13,7 @@ const BLUE: u32 = 0x2357a5;
 const GREEN: u32 = 0x2f7f73;
 const MULLION: u32 = 0xd9dfdd;
 // Glass band with upright bars.
-fn ribbon(s: &Site, u: f64, v: f64, along: f64, lo: f64, hi: f64, pitch: f64, color: u32) {
+fn ribbon(s: &impl Plan, u: f64, v: f64, along: f64, lo: f64, hi: f64, pitch: f64, color: u32) {
     s.box_(Mat::PAINT, u, v, (lo + hi) / 2., along, 0.1, hi - lo, color);
     let n = js::round(along / pitch);
     for i in js::range_to(0., n) {
@@ -262,8 +262,27 @@ pub fn geumneung(s: &Site, labels: &Signs) {
     s.box_(Mat::PAINT, 0., front + 3.54, 3.8, 9., 0.08, 0.6, BLUE);
     s.sign(labels.exterior, 4., front + 0.7, 13.2, 12.6, 2.52);
 }
-/// Haengsin: stone blocks round a glazed corner drum, two signs on the roof.
-pub fn haengsin(s: &Site, labels: &Signs) {
+/// A plan written as seen from the square, with u to the right, where the
+/// tracks towards Jipyeong run to the left.
+struct FromSquare<'a>(&'a Site<'a>);
+#[allow(clippy::too_many_arguments)]
+impl Plan for FromSquare<'_> {
+    fn box_(&self, key: Mat, u: f64, v: f64, y: f64, along: f64, deep: f64, high: f64, color: u32) {
+        self.0.box_(key, -u, v, y, along, deep, high, color);
+    }
+    fn quad(&self, color: u32, p: &[Spot]) {
+        // Reversed, so that the faces still look outwards.
+        let p: Vec<_> = p.iter().rev().map(|&[u, v, y]| [-u, v, y]).collect();
+        self.0.quad(color, &p);
+    }
+    fn rod(&self, [u, v, y]: Spot, [w, x, z]: Spot, r: f64, color: u32) {
+        self.0.rod([-u, v, y], [-w, x, z], r, color);
+    }
+}
+/// Haengsin: stone blocks round a glazed corner drum, two signs on the roof
+/// (#19026, #38550).
+pub fn haengsin(site: &Site, labels: &Signs) {
+    let s = &FromSquare(site);
     let front = 8.;
     let stone = 0xd8cdbd;
     s.box_(Mat::BASE, 4., 0., 6.6, 34., 2. * front, 14.6, stone);
@@ -302,7 +321,7 @@ pub fn haengsin(s: &Site, labels: &Signs) {
     s.box_(Mat::PAINT, -20., front + 6.64, 4.4, 9., 0.08, 0.62, BLUE);
     for [u, v] in [[-9., front - 1.], [9., front - 1.]] {
         s.box_(Mat::PAINT, u, v, 15.7, 6.8, 0.5, 2.4, 0x2f6cb8);
-        s.sign(labels.exterior, u, v + 0.27, 15.7, 12.2, 2.44);
+        site.sign(labels.exterior, -u, v + 0.27, 15.7, 12.2, 2.44);
     }
 }
 /// Geumchon: a white louvred hood against the viaduct over a wavy canopy.

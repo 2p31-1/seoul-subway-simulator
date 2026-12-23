@@ -14,7 +14,7 @@ const BLUE: u32 = 0x2357a5;
 const DARK: u32 = 0x24303a;
 /// Part of an upright drum, its angles running from the square towards +u.
 #[allow(clippy::too_many_arguments)]
-pub fn drum(s: &Site, cu: f64, cv: f64, r: f64, from: f64, to: f64, lo: f64, hi: f64, n: f64, color: &dyn Fn(f64) -> u32, w: f64) {
+pub fn drum(s: &impl Plan, cu: f64, cv: f64, r: f64, from: f64, to: f64, lo: f64, hi: f64, n: f64, color: &dyn Fn(f64) -> u32, w: f64) {
     let p = |k: f64, q: f64, y: f64| {
         let t = from + (to - from) * k / n;
         [cu + q * js::sin(t), cv + q * js::cos(t), y]
