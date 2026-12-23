@@ -452,7 +452,9 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
   const c=b.course,p=st.d+c.dir*hall.from,q=st.d+c.dir*hall.to
   const a=Math.min(p,q),z=Math.max(p,q),axis=(d:number)=>middle(c,d)
   const l=c.dir>0?hall.left:-hall.right,r=c.dir>0?hall.right:-hall.left
-  shell(b,a,z,l,r,slab,slab+1.16,0x8b8984,axis,'cement')
+  // The ticket hall lays its own floor over the slab.
+  const top=slab+(upper?1.11:1.16)
+  shell(b,a,z,l,r,slab,top,0x8b8984,axis,'cement')
   b.sweep('cement',a+.3,z-.3,[[l+.3,slab-.012,2.9],[r-.3,slab-.012,2.9]],0x8b8984,2.4,8,axis)
   // The stairs of the platforms end at doors in one of the end walls.
   const door=upper&&trackD(upper,upper.a)<(a+z)/2?a+.15:upper?z-.15:NaN
@@ -462,12 +464,12 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
     if(Math.abs(d-door)<.01&&low<slab+1.16+doorHead)for(const [u,v] of doors){out.push([from,u]);from=v}
     out.push([from,right]);return out.filter(([u,v])=>v-u>.05)
   }
-  shell(b,a+.15,z-.15,l+.15,r-.15,slab+1.16,hall.top,hall.wall,axis,'front-panel',[a+.15,z-.15].filter(d=>Math.abs(d-door)>.01))
+  shell(b,a+.15,z-.15,l+.15,r-.15,top,hall.top,hall.wall,axis,'front-panel',[a+.15,z-.15].filter(d=>Math.abs(d-door)>.01))
   if(upper){
     const x=axis(door),y=slab+1.16,head=y+doorHead
     const wall=(u:number,v:number,low:number,high:number)=>b.quad('front-panel',b.coord(door,u,low),b.coord(door,v,low),b.coord(door,v,high),b.coord(door,u,high),hall.wall,2.4)
     wall(x+l+.15,x+r-.15,head,hall.top)
-    for(const [u,v] of pieces(door,x+l+.15,x+r-.15,y))wall(u,v,y,head)
+    for(const [u,v] of pieces(door,x+l+.15,x+r-.15,y))wall(u,v,top,head)
   }
   shell(b,a-.12,z+.12,l-.12,r+.12,hall.top,hall.top+.34,hall.roof,axis)
   // Bands and glazing for every storey, set just outside the walls.

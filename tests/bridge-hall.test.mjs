@@ -134,3 +134,27 @@ test('the stairs under the platforms lead through doors into a hall that no grou
   }
   assert.ok(seen.length>100,String(seen.length))
 })
+
+test('the building of a station on line 1 lies below the floor its ticket hall lays',()=>{
+  let count=0
+  for(const route of ['K1','K1S']){
+    const {plan,tracks}=departure(db,route,0,1),c=new Course(plan.line,1,tracks)
+    for(const st of c.stations){
+      const m=new Station(c,kit,st,{},null,{}),b=m.batch,tops=[],sweep=b.sweep.bind(b)
+      b.sweep=(k,a,z,points,...rest)=>{
+        if(k==='cement'||k==='front-panel')for(const [i,p] of points.entries()){
+          const q=points[i+1]
+          if(q&&q[1]===p[1]&&Math.abs(q[0]-p[0])>11)tops.push({a,z,y:p[1]})
+        }
+        sweep(k,a,z,points,...rest)
+      }
+      m.platform();m.furniture();m.canopy()
+      const hall=stationHall(st)
+      if(!hall?.doors||hall.under)continue
+      count++
+      const mid=(trackD(hall,hall.a)+trackD(hall,hall.z))/2
+      for(const t of tops)if(mid>t.a&&mid<t.z)assert.ok(Math.abs(t.y-hall.y)>.03,route+' '+st.stop.name+' '+t.y)
+    }
+  }
+  assert.ok(count>40,String(count))
+})
