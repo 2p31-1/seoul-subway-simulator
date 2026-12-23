@@ -201,7 +201,8 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
     else if(!strip&&!maker?.plain)b.sweep('paint',a,z,maker?.strip?[[q,top+.004],[q,top+maker.strip]]:[[q,top+.068],[q,top+(gtx?.16:gold?.125:.099)]],trim)
     if(strip?.band!==undefined)b.sweep('paint',a,z,[[x+v*.1225,top+.13],[x+v*.1225,top+.53]],strip.band)
     if(strip?.stripe)b.sweep('paint',a,z,[[q,top+.488],[q,top+.516]],trim)
-    for(const h of [.32,.55])b.sweep('base',a,z,[[q,top+h],[q,top+h+.009]],0x787e85)
+    // Names on the Gyeongui-Jungang and Gyeongchun heads stand below both seams.
+    for(const h of /^K[cf]/.test(b.course.line.code)&&!maker?[.51,.57]:[.32,.55])b.sweep('base',a,z,[[q,top+h],[q,top+h+.009]],0x787e85)
   }
   b.sweep('steel',a,z,[[x-.128,top+.645],[x-.128,top+.678],[x+.128,top+.678],[x+.128,top+.645]],0x646970)
   const display=labels.indicator&&s===st.side&&Math.abs(edge-s*st.edge)<.01?
@@ -1069,8 +1070,14 @@ function glassWell(b:Batch,d:number,x:number,f:number,labels:Signs,roof:number,o
   for(const q of [inner,wall])b.box('granite',d,q,f+.05,.16,.1,14.1,0xb6b7b6)
   b.box('glass',d,inner,f+.56,.02,.78,13.9,0xb9cfca)
   b.box('glass',d+7,x,f+.56,2.18,.78,.02,0xb9cfca)
-  for(let i=0;i<=10;i++)b.box('steel',d+(i/5-1)*7,inner,f+.56,.075,.94,.022,0xc6c9c8)
-  for(const o of [0,1.09,2.18])b.box('steel',d+7,inner+out*o,f+.56,.022,.94,.075,0xc6c9c8)
+  // Brownish posts, clear panes and a frosted green one in every third bay
+  // (29345, 29349, 29353).
+  for(let i=0;i<=10;i++){
+    const u=d+(i/5-1)*7
+    b.box('steel',u,inner,f+.56,.09,.94,.03,0x9a7d66)
+    if(i<10&&i%3===0)b.box('base',u+.7,inner,f+.56,.026,.78,.92,0xb9d2c1)
+  }
+  for(const o of [0,1.09,2.18])b.box('steel',d+7,inner+out*o,f+.56,.03,.94,.09,0x9a7d66)
   b.pipe('chrome',d-7.25,d+7,inner,f+1.05,.045,0xdfe2e3)
   b.rod('chrome',b.coord(d+7,inner,f+1.05),b.coord(d+7,wall,f+1.05),.09,0xdfe2e3)
   // Handrails run down both sides of the flight.
