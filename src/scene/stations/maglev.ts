@@ -92,7 +92,8 @@ export function maglevStation(s:Shed,stairs:(x:number)=>void){
 
   // Frames across the hall, with purlins between them. Most roofs are flat
   // and have a skylight in every bay: photos 6550, 6516 and 6505. Paradise
-  // City and Water Park have one glass lantern in a closed deck instead (18430, 8823).
+  // City has one glass lantern in a closed deck instead, and Water Park the
+  // dome built with its roof (18430, 8823).
   const bays=Math.round((to-from)/(form.dome?3.65:3.1)),pitch=(to-from)/bays,n=8
   const at=(i:number)=>lo+(hi-lo)*i/n
   for(let i=0;i<=bays;i++){
@@ -102,7 +103,7 @@ export function maglevStation(s:Shed,stairs:(x:number)=>void){
     const mid=d+pitch/2
     for(let j=0;j<n;j++){
       const x=at(j),y=roofHeight(s,x)-.1,q=at(j+1),h=roofHeight(s,q)-.1
-      const lit=form.dome?((mid-st.d)/13)**2+(((x+q)/2-c)/4.7)**2<1:form.light>0
+      const lit=st.stop.code==='105'?false:form.dome?((mid-st.d)/13)**2+(((x+q)/2-c)/4.7)**2<1:form.light>0
       if(!lit)continue
       const l=form.dome?pitch-.5:form.light
       beam(b,daylight,mid,x,y,q,h,.03,l,0xf2f4ee)

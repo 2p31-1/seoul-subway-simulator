@@ -27,6 +27,23 @@ for(const dir of [-1,1])test('airport maglev stations keep both guideways clear,
     // 101 is level with its concourse. The others go down to theirs.
     assert.equal(wells.length,code==='101'?0:2)
     assert.equal(seen.has('entrance'),code!=='101')
+    // The one-sided panes of the Water Park lantern are seen from below.
+    if(code==='105'){
+      let down=0,up=0
+      b.group.updateMatrixWorld(true)
+      b.group.traverse(mesh=>{
+        if(!mesh.isMesh||mesh.material!==mats.get('arex-skylight'))return
+        const e=mesh.geometry.attributes.position,index=mesh.geometry.index
+        for(let i=0;i<(index?.count??e.count);i+=3){
+          const [u,v,w]=[0,1,2].map(k=>new Vector3().fromBufferAttribute(e,index?index.getX(i+k):i+k).applyMatrix4(mesh.matrixWorld))
+          const n=v.sub(u).cross(w.sub(u)).y
+          if(n<-1e-5)down++
+          else if(n>1e-5)up++
+        }
+      })
+      assert.ok(down>100,down+' down, '+up+' up')
+      assert.equal(up,0)
+    }
     let count=0
     const p=new Vector3(),hits=[]
     b.group.updateMatrixWorld(true)

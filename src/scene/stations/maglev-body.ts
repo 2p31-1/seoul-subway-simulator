@@ -4,6 +4,7 @@ import {bar,ground,mass,panel,type Spot} from './arex-hall-parts.ts'
 import type {Form} from './maglev.ts'
 import {maglevExit} from './maglev-exit.ts'
 import {maglevRamp} from './maglev-ramp.ts'
+import {waterLantern} from './maglev-lantern.ts'
 import {parkingRing,ringDeck} from './maglev-ring.ts'
 
 // The concourse hangs below the platforms on a few broad piers. Both sides
@@ -41,8 +42,11 @@ export function maglevBody(s:Shed,form:Form){
       const t=a+(z-a)*(i+.5)/rows,x=form.half(t)*Math.abs(-1+(2*j+1)/cols)
       return t>from&&t<to&&x<w?code==='105'?grey:code==='104'?lining:soffit:lining
     }
+    // Rows 6 to 13 of the middle columns make room for the lantern.
+    const open=(i:number,j:number)=>code==='105'&&i>5&&i<14&&j>2&&j<7
     for(let i=0;i<rows;i++){
       for(let j=0;j<cols;j++){
+        if(open(i,j))continue
         panel(s,'base',at(i,j,form.rim-.02),at(i,j+1,form.rim-.02),at(i+1,j+1,form.rim-.02),at(i+1,j,form.rim-.02),code==='105'?0xd7dad9:0xb9c0c5)
         panel(s,'paint',at(i,j,0),at(i+1,j,0),at(i+1,j+1,0),at(i,j+1,0),deck(i,j))
       }
@@ -50,8 +54,11 @@ export function maglevBody(s:Shed,form:Form){
     }
     for(const i of [0,rows])for(let j=0;j<cols;j++)
       panel(s,'paint',at(i,j,-.02),at(i,j+1,-.02),at(i,j+1,form.rim),at(i,j,form.rim),0xdfe2e2)
-    // Glazed oval ridge of Paradise City and Water Park seen from outside.
-    if(form.dome){
+    // Glazed oval ridge of Paradise City seen from outside.
+    if(code==='105'){
+      const y=(x:number)=>f+form.base+form.rise*(1-Math.min(1,Math.abs(x/12))**2),row=(z-a)/rows
+      waterLantern(s,x=>q(1,x),{from:a+row*6,to:a+row*14,x:13*.4},y,x=>y(x)+form.rim-.02)
+    }else if(form.dome){
       const r=3.8,l=12,m=16
       for(let i=0;i<m;i++){
         const u=i/m*Math.PI*2,v=(i+1)/m*Math.PI*2
