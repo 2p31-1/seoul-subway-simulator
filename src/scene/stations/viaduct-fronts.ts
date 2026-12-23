@@ -64,8 +64,9 @@ const guri:Front=(p,labels,named)=>{
     p.box('paint',34,.42,.95,8.6,.2,2.1,0x4f8fd6)
     if(labels.exterior)p.sign(labels.exterior,34,.55,.95,9.4,1.88)
   }
-  // White hall below the deck.
-  p.stand('base',0,-1.6,0,5,44,3,0xe3e2dc)
+  // White hall below the deck. A ticket hall that can be entered fills the
+  // space from 0.3 m inside the edge of the deck, so only its skin stands here.
+  p.stand('base',0,-.18,0,5,44,.16,0xe3e2dc)
   for(const y of [1.6,3.2])p.stand('base',0,-.09,y,y+.05,44,.03,0xb5b4ae)
   entrance(p,-7,-.04,7.4,3,5,0);entrance(p,7,-.04,7.4,3,5,0)
   p.stand('paint',0,.1,3.05,3.7,27,.3,0x3f7cc4)
@@ -76,7 +77,7 @@ const guri:Front=(p,labels,named)=>{
 const dosim:Front=(p,labels,named)=>{
   const {half,floor:f}=p,shell=0xdedcd6,seam=0xb3b0aa,soffit=0xdac9b8
   p.band(-half,half,[[.1,f+1.05],[1.1,f+.7],[1.25,f-.3],[.9,-1.4]],shell)
-  p.band(-half,half,[[.9,-1.4],[-.6,-2.5],[-3.2,-2.75]],0xc9c3bb)
+  p.band(-half,half,[[.9,-1.4],[-.28,-2.27]],0xc9c3bb)
   for(let u=-half+3;u<half;u+=3){
     p.rod([u,1.12,f+.68],[u,1.27,f-.3],.02,seam)
     p.rod([u,1.27,f-.3],[u,.92,-1.4],.02,seam)
@@ -94,12 +95,12 @@ const dosim:Front=(p,labels,named)=>{
     p.rod([46+1.54*Math.cos(t),2.2+1.54*Math.sin(t),g],[46+1.54*Math.cos(t),2.2+1.54*Math.sin(t),5.7],.05,0x4d6d69)
   }
   // Hall behind columns that carry the shell.
-  p.stand('base',0,-2.7,3.4,p.floor-p.ground(0,-2.7)-3.6,52,.3,shell)
-  p.stand('glass',0,-2.7,0,3.4,52,.1,0x53706f)
-  for(let u=-26;u<=26;u+=2)p.stand('steel',u,-2.6,0,3.4,.08,.12,steel)
-  for(const y of [1.1,2.25,3.36])p.stand('steel',0,-2.6,y,y+.07,52,.12,steel)
-  for(let u=-24;u<=24;u+=8)p.column(u,-.9,.52,-2.4,0xe2e0da)
-  p.stand('paint',4,-.35,3.45,4.05,13,.24,blue)
+  p.stand('base',0,-.2,3.4,p.floor-p.ground(0,-.2)-3.6,52,.18,shell)
+  p.stand('glass',0,-.2,0,3.4,52,.1,0x53706f)
+  for(let u=-26;u<=26;u+=2)p.stand('steel',u,-.1,0,3.4,.08,.12,steel)
+  for(const y of [1.1,2.25,3.36])p.stand('steel',0,-.1,y,y+.07,52,.12,steel)
+  for(let u=-24;u<=24;u+=8)p.column(u,.5,.42,-1.75,0xe2e0da)
+  p.stand('paint',4,.1,3.45,4.05,13,.24,blue)
   if(named&&labels.exterior)p.sign(labels.exterior,-14,.5,4.4,11.5,2.3)
 }
 
@@ -135,13 +136,13 @@ const ungilsan:Front=(p,labels,named)=>{
  *  silver box (31520). */
 const geumgok:Front=p=>{
   const {half}=p,concrete=0xa9a498
-  for(let u=-half+1.2;u<half;u+=2.4)p.box('base',u,-1.1,-1.85,.42,2.3,.85,concrete)
+  for(let u=-half+1.2;u<half;u+=2.4)p.box('base',u,-1.1,-1.6,.42,2.3,.5,concrete)
   p.band(-half,half,[[.06,-1.5],[.06,-.4]],0xb9b4a8)
   // Tiled block around the stair, and the entrance in front of it.
-  p.stand('base',0,-2.1,0,-2.4-p.ground(0,-2.1),17,3.4,0xc9c3b4)
-  for(let y=1.1;y<5;y+=1.1)p.stand('base',0,-.37,y,y+.04,17,.05,0xa7a193)
-  for(let u=-7.5;u<=7.5;u+=1.5)p.stand('base',u,-.37,0,5,.04,.05,0xa7a193)
-  p.stand('rubber',0,-.36,0,3.3,6.2,.12,0x1c2124)
+  p.stand('base',0,-.19,0,-1.85-p.ground(0,-.19),17,.18,0xc9c3b4)
+  for(let y=1.1;y<5;y+=1.1)p.stand('base',0,-.08,y,y+.04,17,.05,0xa7a193)
+  for(let u=-7.5;u<=7.5;u+=1.5)p.stand('base',u,-.08,0,5,.04,.05,0xa7a193)
+  p.stand('rubber',0,-.07,0,3.3,6.2,.12,0x1c2124)
   for(let i=0;i<9;i++)p.stand('base',1.2,2.1-.27*i,-.3,.16*(i+1),3.4,.27,i%2?0x8c8a84:0x9a9892)
   p.stand('steel',-1.9,.9,0,1.05,.12,3.4,0x7a8184);p.stand('steel',-.6,.9,0,1.05,.12,3.4,0x7a8184)
   for(const k of [-1,1]){
@@ -170,9 +171,9 @@ const gulbongsan:Front=p=>{
     p.band(u,w,[[.1,-1.1],[.52,-.9],[.62,-.1],[.46,f+.7],[.1,f+1.05]],yellow)
     for(let d=u+.8;d<w;d+=.8)p.rod([d,.63,-.85],[d,.64,-.1],.025,0xa88f38)
   }
-  p.band(-half,half,[[-.4,-2.6],[.16,-2.5],[.16,-1.1]],0xaaa79d)
+  p.band(-half,half,[[-.28,-2.6],[.16,-2.5],[.16,-1.1]],0xaaa79d)
   // Brown tiled hall with a light panel on the wall.
-  p.stand('base',4,-1.9,0,4.4,46,3.6,tile)
+  p.stand('base',4,-.19,0,4.4,46,.18,tile)
   for(let y=.73;y<4.3;y+=.73)p.stand('base',4,-.09,y,y+.03,46,.03,seam)
   for(let u=-18;u<27;u+=1.5)p.stand('base',u,-.09,0,4.4,.03,.03,seam)
   p.stand('paint',17,-.05,1.2,3.4,8.2,.1,0xd9d6cc)
