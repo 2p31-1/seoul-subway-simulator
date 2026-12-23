@@ -1,5 +1,6 @@
 import type {Course,Platform} from '../../course.ts'
 import {gapAt} from '../way.ts'
+import {osanCentre} from './osan-centre.ts'
 
 // Station halls over the surface tracks of Line 1. The limits are the
 // OSM building footprints in seoul-buildings.bin, in metres from the stopping
@@ -154,7 +155,7 @@ export const forms:Record<string,Form>={
   'P157':{roof:'gull',rows:1,hall:hall([-2.8,76.4,-43,40.1],15.2,0xe4e3dd,0xd0693c,0xbebdb6,0x4c6e80,0xdedcd4)},
   'P158':{roof:'wing',rows:1},
   'P159':{roof:'wing',rows:1,hall:hall([-13.2,40,-26.1,36],13.4,0xd2d4d2,0x98a09f,0xb9bcba,0x4e7e7d,0xe0dfd9)},
-  'P160':{roof:'wing',rows:1,hall:hall([-126.9,-46.2,-46.1,32.7],14.8,0xe0dfd8,0xb7b6ad,0xb4b5b0,0x485963,0xead7b9,{belt:0xb46a58})},
+  'P160':{roof:'wing',rows:1,hall:hall([-98.1,-46.2,-46.1,32.7],14.8,0xe0dfd8,0xb7b6ad,0xb4b5b0,0x485963,0xead7b9,{belt:0xb46a58})},
   'P161':{roof:'wing',rows:1,hall:hall([-6.8,33.6,-24.2,28.1],14.4,0xcfc5c0,0xb9aaa6,0xbab6b0,0x5b9a92,0xe7dedc,{bowed:-1})},
   'P162':{roof:'gull',rows:1,hall:hall([47.1,101.2,-14,22.3],13.8,0xd8d7d2,0xd5795a,0xc4c5c1,0x5b8f92,0xe0dccf,{post:'plain',vault:3,ceiling:0xa3a6a9})},
   'P163':{roof:'wing',rows:1,hall:hall([-104.8,-26,-47.3,37.3],14.6,0xe0dccd,0xb59a66,0xb8b6ac,0x4b5f63,0xdcd9cd,{arch:{half:5.4,spring:15.6,rise:4.6,paint:0xddd6c6,roof:0xc2985e,deep:1.8}})},
@@ -217,6 +218,7 @@ export function hallsOver(c:Course){
       const form=gyeonginForm(c,st)
       for(const over of [form?.hall,form?.second])if(over)add(over.from,over.to,slab)
       if(form&&covers(form))add(-st.half,st.half,shed.soffit)
+      if(st.stop.code==='P160')add(osanCentre.from,osanCentre.to,osanCentre.soffit)
       if(st.stop.code==='144'&&st.layout==='twin')add(oryuDeck.from,oryuDeck.to,oryuDeck.soffit)
     }
     halls.set(c,rows)
@@ -232,7 +234,7 @@ export const middle=(c:Course,d:number)=>gapAt(c,d)/2
 
 // Centres of the matching OSM rows, including the clipped annexes.
 const replaced=new Map([
-  [-10545,7924],[-11796,7951],[-13609,8163],[-14709,8970],[-16123,9238],[-17260,9093],
+  [7857,46597],  [-10545,7924],[-11796,7951],[-13609,8163],[-14709,8970],[-16123,9238],[-17260,9093],
   [-18920,8798],[-19911,8700],[-20978,8604],[-22500,8480],[-23917,9162],[-25160,11238],
   [-26305,11204],[-27375,11086],[-28388,11005],[-29669,10786],
   [-8437,9375],[-7827,11082],[-7414,12240],[-6677,14617],[-6102,16342],[-4860,18271],

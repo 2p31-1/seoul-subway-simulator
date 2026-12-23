@@ -7,6 +7,7 @@ import {Batch} from '../src/scene/geometry.ts'
 import {gapAt,sidingAt} from '../src/scene/way.ts'
 import {platformEnd} from '../src/scene/turnout.ts'
 import {forms,gyeonginForm,gyeonginHallRow,hallsOver,soffitAt} from '../src/scene/stations/gyeongin-halls.ts'
+import {osanCentre,osanColumns} from '../src/scene/stations/osan-centre.ts'
 import {gyeonginAprons} from '../src/scene/gyeongin-station.ts'
 import {gyeonginStation} from '../src/scene/stations/gyeongin.ts'
 import {fourAprons,suwonMain,wideRoad,wideRow,wideYards} from '../src/scene/wide-yards.ts'
@@ -85,7 +86,7 @@ test('Station halls replace existing city rows and carry the wires at one height
     const [x,z]=key.split(',').map(Number)
     if(gyeonginHallRow(x,z))found++
   }
-  assert.equal(found,54)
+  assert.equal(found,55)
   for(const dir of [1,-1]){
     const c=course('K1S',dir)
     for(const st of c.stations){
@@ -98,6 +99,24 @@ test('Station halls replace existing city rows and carry the wires at one height
   }
   assert.equal(gyeonginForm(course('K2',1),course('K2',1).stations[0]),undefined)
   assert.ok(Object.keys(forms).length>=40)
+})
+
+test('Columns of the Osan transfer centre stand between the mapped tracks',()=>{
+  const rails=Object.values(JSON.parse(gunzipSync(readFileSync('public/data/seoul-yards.bin')))).flat()
+  const c=course('K1S',1),st=c.stations.find(s=>s.stop.code==='P160')
+  let seen=0
+  for(let u=osanCentre.from+2;u<osanCentre.to;u+=4){
+    const f=c.frame(st.d+u),mid=gapAt(c,st.d+u)/2
+    for(const [x0,z0,x1,z1] of rails){
+      const du=(x1-x0)*f.dx+(z1-z0)*f.dz,t=-((x0-f.x)*f.dx+(z0-f.z)*f.dz)/du
+      if(!(t>=0&&t<1))continue
+      const v=-(x0+(x1-x0)*t-f.x)*f.dz+(z0+(z1-z0)*t-f.z)*f.dx-mid
+      if(Math.abs(v)>60)continue
+      seen++
+      for(const x of osanColumns)assert.ok(Math.abs(v-x)>2.6,`${u} rail ${v} column ${x}`)
+    }
+  }
+  assert.ok(seen>50)
 })
 
 test('Seokgye is one island, and Kwangwoon University one island for trains to Seoul',()=>{
