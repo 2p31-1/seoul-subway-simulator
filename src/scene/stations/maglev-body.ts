@@ -19,8 +19,9 @@ export function maglevBody(s:Shed,form:Form){
   const {from,to}=form,mid=(from+to)/2,length=to-from
   const edge=(t:number)=>f+form.base+form.rise*(1-Math.min(1,Math.abs(form.half(t)/12))**2)
 
-  // Long Term Parking has a taller concourse, level with the gallery round its end.
-  const under=code==='102'?ringDeck:-3.2
+  // The concourse floor lies just below the foot of the platform stairs. At
+  // Long Term Parking it is level with the gallery round the end.
+  const under=code==='102'?ringDeck:-5.25
   if(code==='102'){disc(s,form);parkingRing(s,from,to,w)}
   else{
     // Weather skin, soffit and the rounded rim between them.
@@ -62,25 +63,39 @@ export function maglevBody(s:Shed,form:Form){
   }
 
   for(const k of [-1,1]){
-    const x=(o:number)=>q(k,w+o)
+    const x=(o:number)=>q(k,w+.03+o)
     // White cladding with its joints, and the glazed flight behind it.
     panel(s,'base',[from,x(.04),under],[to,x(.04),under],[to,x(.04),-.4],[from,x(.04),-.4],panelWhite)
-    for(let t=from+2.4;t<to;t+=2.4)mass(s,'steel',t,x(.05),(under-.4)/2,.015,-.4-under,.03,0xa9afb1)
-    for(const y of [-2.3,-1.35])mass(s,'steel',mid,x(.05),y,.015,.03,length,0xa9afb1)
+    if(code==='105')diamonds(s,x(.07),from,to,under)
+    else{
+      for(let t=from+2.4;t<to;t+=2.4)mass(s,'steel',t,x(.05),(under-.4)/2,.015,-.4-under,.03,0xa9afb1)
+      for(let y=-1.35;y>under+.3;y-=.95)mass(s,'steel',mid,x(.05),y,.015,.03,length,0xa9afb1)
+    }
     const p=from+length*.32,r=p+7.2
-    const band:Spot[]=[[p-5,x(.09),under+.35],[p,x(.09),under+.35],[r,x(.09),.6],[r,x(.09),f+.3],[r-3.4,x(.09),f+.3],[p-5,x(.09),-1.3]]
-    panel(s,'base',band[0],band[1],band[4],band[5],blue)
-    panel(s,'base',band[1],band[2],band[3],band[4],blue)
-    band.forEach((v,i)=>bar(s,v,band[(i+1)%band.length],.05,0xf0f2f2))
-    for(const e of [.33,.66])bar(s,[p-5+(5+7.2)*e*.4,x(.1),under+.4],[r-3.4*(1-e)-1,x(.1),f+.28],.03,0xf0f2f2)
+    if(code==='106')waves(s,x,from,to,under)
+    else{
+      const band:Spot[]=[[p-5,x(.09),under+.35],[p,x(.09),under+.35],[r,x(.09),.6],[r,x(.09),f+.3],[r-3.4,x(.09),f+.3],[p-5,x(.09),-1.3]]
+      panel(s,'base',band[0],band[1],band[4],band[5],blue)
+      panel(s,'base',band[1],band[2],band[3],band[4],blue)
+      band.forEach((v,i)=>bar(s,v,band[(i+1)%band.length],.05,0xf0f2f2))
+      for(const e of [.33,.66])bar(s,[p-5+(5+7.2)*e*.4,x(.1),under+.4],[r-3.4*(1-e)-1,x(.1),f+.28],.03,0xf0f2f2)
+    }
+    // Bright and royal blue panes under the name at Government Complex: photo 44078.
+    if(code==='103')for(let i=0;i<4;i++)for(let j=0;j<3;j++)
+      mass(s,'paint',r+3.4+i*2.4,x(.06),under+(j+.5)*(-.4-under)/3,.03,(-.4-under)/3-.05,2.34,(i+j*2)%4===1?0x2a3da6:0x5aa5d3)
     // Blue panes scattered over the cladding, with the name above them.
-    if(code==='103'||code==='104')for(let i=0;i<9;i++)
-      mass(s,'paint',r+2.4+(i*7%5)*2.4,x(.06),under+.43+(i*5%3)*.95,.03,.86,2.2,i%2?0x9cc6df:0xb9cbd8)
-    b.face(labels.exterior,along(s,r+7),c+k*(w+.1),-1.15,6.4,1.28,k*HALF)
+    if(code==='104')for(let i=0;i<9;i++)
+      mass(s,'paint',r+2.4+(i*7%5)*2.4,x(.06),under+.43+(i*5%5)*.95,.03,.86,2.2,i%2?0x9cc6df:0xb9cbd8)
+    b.face(labels.exterior,along(s,code==='106'?to-9:r+7),c+k*(w+.14),-1.25,6.4,1.28,k*HALF)
     // Giant V braces run from the piers to the eaves at Water Park.
     if(code==='105')for(const e of [-1,1])for(const o of [0,.42])
       bar(s,[mid+e*1.2,x(.6+o*.2),under-1.2],[mid+e*13,x(1.9+o*.2),edge(mid+e*13)-.05],.36,0xdadddd,'base')
     maglevExit(s,x,p-6.5,under,labels.entrance,k*dir<0&&(code==='104'||code==='106'))
+  }
+  // White end walls close the concourse under the girders: photo 43805.
+  if(code!=='102')for(const t of [from,to]){
+    panel(s,'base',[t,q(-1,w),under],[t,q(1,w),under],[t,q(1,w),-2.12],[t,q(-1,w),-2.12],panelWhite)
+    for(let o=-3.6;o<=3.6;o+=1.8)mass(s,'steel',t+(t<0?-.02:.02),c+o,(under-2.12)/2,.025,-2.12-under,.02,0xa9afb1)
   }
   // End walls of the glazed stair rooms, clear of the running lines.
   for(const [t,e] of [[from,-1],[to,1]] as const)for(const k of [-1,1]){
@@ -103,6 +118,40 @@ export function maglevBody(s:Shed,form:Form){
   for(let t=from+5;t<to-2;t+=(length-10)/3)for(const k of [-1,1]){
     const low=ground(s,t,q(k,w-2.4))-1
     b.pole('base',along(s,t),c+k*(w-2.4),(low+under)/2,.62,under-low,0xb3b4b0)
+  }
+}
+
+/** Cladding laid in diamonds at Water Park: photos 43239 and 43240. */
+function diamonds(s:Shed,q:number,from:number,to:number,under:number){
+  const top=-.4,h=top-under,w=.03
+  for(let t=from;t<to-h;t+=1.7)for(const k of [0,1])
+    panel(s,'steel',[t+k*h,q,under],[t+k*h+w,q,under],[t+(1-k)*h+w,q,top],[t+(1-k)*h,q,top],0xa9afb1)
+}
+/** The glazing of Yongyu climbs and falls twice below a pale fret, with a
+ * strip of windows near the ground: photo 44046. */
+function waves(s:Shed,x:(o:number)=>number,from:number,to:number,under:number){
+  // Heights were read as shares of the white wall between the sill and its foot.
+  const wall=-.4-under,high=(e:number)=>-.4-wall*e,l=wall*.17
+  const line:[t:number,y:number][]=([[from+1,.46],[-12.5,.46],[-8.6,.13],[-7,.13],[-3.6,.42],[-.4,.13],[1.2,.13],[7.2,.68]] as const).map(([t,e])=>[t,high(e)])
+  for(let i=1;i<line.length;i++){
+    const [a,y]=line[i-1],[c,v]=line[i]
+    panel(s,'base',[a,x(.09),y-l],[c,x(.09),v-l],[c,x(.09),v+l],[a,x(.09),y+l],blue)
+    for(const e of [-l,0,l])bar(s,[a,x(.1),y+e],[c,x(.1),v+e],e?.06:.03,0xf0f2f2)
+    const n=Math.max(1,Math.round((c-a)/1.6))
+    for(let j=i>1?1:0;j<=n;j++){
+      const t=a+(c-a)*j/n,m=y+(v-y)*j/n
+      bar(s,[t,x(.1),m-l],[t,x(.1),m+l],.03,0xf0f2f2)
+    }
+  }
+  const sill=high(.86),head=high(.5)
+  mass(s,'base',to-9,x(.09),(sill+head)/2,.04,head-sill,10,blue)
+  for(let i=0;i<=6;i++)mass(s,'paint',to-14+i*10/6,x(.11),(sill+head)/2,.04,head-sill,.06,0xf0f2f2)
+  for(const y of [sill,(sill+head)/2,head])mass(s,'paint',to-9,x(.11),y,.04,.07,10.1,0xf0f2f2)
+  // One turn of the fret takes a metre.
+  const f=s.f,low=f-.62,tone=0xb4bdc3
+  for(let t=from+.4;t<-10;t+=1){
+    for(const [a,c,y] of [[0,1,0],[.12,.8,.7],[.34,.6,.24],[.34,.8,.47]] as const)mass(s,'paint',t+(a+c)/2,x(.1),low+y,.02,.07,c-a,tone)
+    for(const [a,y,v] of [[.12,0,.7],[.8,.47,.7],[.34,.24,.47]] as const)mass(s,'paint',t+a,x(.1),low+(y+v)/2,.02,v-y,.07,tone)
   }
 }
 
