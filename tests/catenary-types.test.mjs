@@ -56,7 +56,8 @@ for(const dir of [1,-1]){
     for(const [code,station,type] of [
       ['K1','소사','gyeongin'],['K1','의정부','lattice'],['K1','방학','concrete'],
       ['K1S','군포','crossbeam'],['K1S','오산','concrete'],['Ke','계양','airport'],
-      ['K2','성수','urban'],['K4','상록수','concrete'],['Kh','이천','tube']
+      ['K2','성수','urban'],['K4','상록수','concrete'],['Kh','이천','tube'],
+      ['Kc','파주','crossbeam'],['Kc','금릉','tube'],['Kc','오빈','tube']
     ]){
       const c=route(code,dir),s=c.stations.find(t=>t.stop.name===station)
       const d=Math.round((s.d+dir*283-2)/30)*30+2
@@ -71,3 +72,16 @@ for(const dir of [1,-1]){
     }
   })
 }
+
+for(const dir of [1,-1])test('Jungang line stations carry the wires on one tube between tall columns, direction '+dir,()=>{
+  const c=route('Kc',dir)
+  for(const name of ['양수','원덕','용문']){
+    const s=c.stations.find(t=>t.stop.name===name),d=Math.round((s.d-2)/30)*30+2
+    const gap=gapAt(c,d),off=sidingAt(c,d),axes=off?[0,off,gap-off,gap]:[0,gap]
+    const {rods,posts}=installation(c,d,axes)
+    assert.ok(posts.length>=2,name)
+    assert.ok(posts.every(q=>axes.every(x=>Math.abs(q.x-x)>2)),name)
+    const beams=rods.filter(q=>q.a[2]===q.z[2]&&q.a[2]>6.3&&Math.abs(q.z[1]-q.a[1])>gap)
+    assert.equal(beams.length,1,name)
+  }
+})

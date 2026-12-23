@@ -9,7 +9,7 @@ import {rigidSection} from './rigid-ocs.ts'
 import {cheongdamRoofEnd,spans} from './bridges.ts'
 import {soffitAt} from './stations/gyeongin-halls.ts'
 import {underSlab} from './stations/gyeongin.ts'
-import {supportType,feederHeight,type SupportType} from './catenary-types.ts'
+import {supportType,tubePortal,feederHeight,type SupportType} from './catenary-types.ts'
 
 // Common span grid for the station, open line and all Han River decks.
 // Approximate dimensions in metres. The contact shoe is modelled in
@@ -319,7 +319,7 @@ const concretePole=new T.CylinderGeometry(.355,.5,1,12)
 const steelPole=new T.CylinderGeometry(.47,.5,1,12)
 function bracket(b:Batch,d:number,axis:number,post:number,type:SupportType,single=false){
   const s=post>axis?1:-1,p=overhead(b.course,d,axis)
-  const steel=single||type==='tube'||type==='airport'
+  const steel=single||type==='tube'||type==='airport'||type==='crossbeam'&&b.course.line.code.startsWith('Kc')
   const laced=type==='lattice'||type==='han-bank'
   const high=single?7.62:Math.max(6.87,p.height+.77),diameter=steel?.287:.354
   const pole=steel?steelPole:concretePole
@@ -551,6 +551,19 @@ export function support(b:Batch,d:number,rails:number[],left:number,right:number
   portal(b,d,live,left,right,type,open,deck)
 }
 
+/** Plain tube on tall tube columns, which rise a little above it. */
+function pipeFrame(b:Batch,d:number,columns:number[],level:number,deck:boolean){
+  const grey=0xb6bdbe,y=level+.11,top=level+1.05,ends=[Math.min(...columns),Math.max(...columns)]
+  b.rod('base',b.coord(d,ends[0]-.28,y),b.coord(d,ends[1]+.28,y),.11,grey,.22)
+  for(const x of columns){
+    if(deck)b.box('base',d,x,.48,.56,.2,.6,shade)
+    else b.box('cement',d,x,-.02,.62,.93,.66,0xa4a098)
+    b.place(steelPole,'base',d,x,(top+.44)/2,.32,top-.44,.32,grey)
+    b.box('base',d,x,.48,.53,.077,.57,shade)
+    b.box('base',d,x,y,.42,.34,.36,grey)
+  }
+}
+
 function portal(b:Batch,d:number,live:number[],left:number,right:number,type:SupportType,open:boolean,deck:boolean){
   const width=right-left,level=6.36
   const columns=[left,right]
@@ -565,18 +578,20 @@ function portal(b:Batch,d:number,live:number[],left:number,right:number,type:Sup
   }
   const metro=type==='urban'&&width<15
   const laced=type==='han-bank'||type==='crossbeam'||type==='gyeongin'||type==='lattice'
-  const depth=width>21?.78:metro?.338:laced?.66:.48
+  const pipe=tubePortal(b.course,d)
+  const depth=pipe?.22:width>21?.78:metro?.338:laced?.66:.48
   const top=level+depth
   // Line 2 carries its wires on slim lattice posts, buff on Dangsan Bridge
   // and pale grey on the viaducts (PLDaffNcbQ0 18 s, SpviukGfpmQ 81 s).
   const lineTwo=metro&&/^K2/.test(b.course.line.code)
-  for(const x of columns){
+  if(pipe)pipeFrame(b,d,columns,level,deck)
+  else for(const x of columns){
     if(!lineTwo){mast(b,d,x,top+(laced?.53:.13),metro,deck,laced);continue}
     const tone=deck&&b.course.frame(d).x<0?0xb5a88f:0xc3c6c2
     mast(b,d,x,top+.13,false,deck,true,tone,tone)
     b.box('base',d,x-Math.sign(x-(left+right)/2)*.19,1.98,.02,.34,.46,0xeae9e2)
   }
-  headspan(b,d,left,right,level,depth,columns)
+  if(!pipe)headspan(b,d,left,right,level,depth,columns)
   const raised=feederHeight(type)>level
   for(let i=0;i<live.length;i++){
     const x=live[i]
