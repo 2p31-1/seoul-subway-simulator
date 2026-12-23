@@ -59,8 +59,9 @@ class Probe extends Batch{
     let kind
     if(key==='cement'&&hi-lo>2&&y<-.5&&top<0)kind='deck'
     else if(key==='stone'&&y< -2)kind='bank'
-    // Plinths of the panel walls (0.28 m) and of the cast walls (0.61 m).
-    else if(key==='cement'&&(top===.28||top===.61)&&hi-lo<.36&&y< -1)kind='screen'
+    // Plinths of walls. Most end 0.28 m above the rails, cast ones at 0.61 m,
+    // low kerbs and the feet of overgrown fences below the rails.
+    else if(key==='cement'&&top>-.5&&top<.7&&hi-lo<.36&&y< -1)kind='screen'
     else if(key==='steel'&&top>.25&&hi-lo<.13)kind='rail'
     if(this.bridge||kind){
       const edge=d=>{
