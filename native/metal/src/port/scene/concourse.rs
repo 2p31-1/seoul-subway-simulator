@@ -8,11 +8,11 @@ use super::airport_stations::DAYLIGHT;
 use super::floor_mirror::{Floor, Hole, mirror_lamps};
 use super::geometry::*;
 use super::korean_signs::{is_korail, station_font};
-use super::platform_finish::{CEILING, CEILING_PITCH, Clad, Finish, GLOSS_PAVING, PAVING, PAVING_PITCH, TACTILE_TINT, TILE_WIDTH, Wall, tile_shaft};
+use super::platform_finish::{CEILING, CEILING_PITCH, Clad, Finish, GLOSS_PAVING, PAVING, PAVING_PITCH, TACTILE_TINT, TILE_WIDTH, Wall, tile_shaft, floor_finish};
 use super::signs::{Sheet, Signs};
 use super::stations::globe_lamp::globe;
 use super::stations::hall_garden::{Garden, hall_garden};
-use super::stations::hall_stands::{HEAD, hall_bays, hall_free, hall_lanes, hall_plan, hall_stands, small_hall, whole_wall};
+use super::stations::hall_stands::{HEAD, hall_bays, hall_free, hall_lanes, hall_plan, hall_stands, plain_halls, small_hall, whole_wall};
 use super::stations::hall_crown::{COFFER_RISE, Crown, Oval, barrel, coffers, crown_ceiling, crown_oval, hall_crown, in_oval};
 use super::stations::line34_halls::line_hall;
 use super::stations::nine_ceiling::{Room, Skip, nine_beds, nine_ceiling, nine_clear, nine_column, nine_vault};
@@ -284,7 +284,7 @@ pub fn plan_hall(
     let whole = tall.is_some()
         || matches!(code.get(..2), Some("K9" | "Ke" | "Km" | "Kl"))
         || paint(code, id).is_some_and(|p| p.crown.is_some() || p.garden.is_some() || p.gallery.is_some() || p.atrium.is_some() || p.arch.is_some());
-    let exits = (!whole).then(|| exit_numbers(c, st).len());
+    let exits = (!whole).then(|| exit_count(c, st, &exit_numbers(c, st)));
     let hall = Hall {
         y: f + count * RISER,
         a: start - BACK,
@@ -669,6 +669,14 @@ pub fn exit_numbers(c: &Course, st: &Platform) -> Vec<&'static str> {
     list.sort_by_key(|e| number(e));
     list.truncate(12);
     list
+}
+/// How many exits a station has, 0 where that is not known. The map lacks many
+/// of them, so the highest number counts, and a few only where none is missing.
+fn exit_count(c: &Course, st: &Platform, exits: &[&str]) -> usize {
+    let numbers: Vec<usize> = exits.iter().filter_map(|e| e.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok()).collect();
+    let most = numbers.iter().copied().max().unwrap_or(0);
+    let change = c.line.stops.iter().any(|s| s.code == st.stop.code && s.transfers.as_ref().is_some_and(|t| !t.is_empty()));
+    if most < 4 && (change || !(1..=most).all(|n| numbers.contains(&n))) { 0 } else { most }
 }
 struct Prints {
     tracks: Mat,
@@ -1589,6 +1597,20 @@ impl Sheets<'_> {
         );
     }
 }
+/// How clearly the stone of a hall shows the lamps. In the halls of lines 1 to 8
+/// they are long soft streaks (29668, 30074, 30416), on tiles hardly more than a
+/// sheen. Polished platforms go on upstairs, and the Bundang line and others
+/// show crisp images (30170, 30473, 25855).
+fn hall_shine(code: &str, id: &str) -> f64 {
+    let metro = matches!(code.as_bytes(), [b'K', b'1'..=b'8', ..]);
+    if plain_halls() || !metro || floor_finish(code, id, false) == GLOSS_PAVING {
+        3.
+    } else if paint(code, id).is_some_and(|p| p.tiled) {
+        1.
+    } else {
+        2.
+    }
+}
 /// What a worker needs to build the hall of a finished station.
 pub struct Upstairs {
     pub hall: Arc<Hall>,
@@ -1611,7 +1633,7 @@ impl Upstairs {
         let wells = std::iter::once(hall.well).chain(hall.moving).filter(|_| !hall.doors);
         let sides = hall.holes();
         let holes: Vec<_> = wells.flat_map(|[from, to]| sides.iter().map(move |&[left, right]| Hole { from, to, left, right })).collect();
-        mirror_lamps(&b, &lamps, &[Floor { left: hall.left, right: hall.right, a: hall.a, z: hall.z }], hall.y, 3., &holes);
+        mirror_lamps(&b, &lamps, &[Floor { left: hall.left, right: hall.right, a: hall.a, z: hall.z }], hall.y, hall_shine(&c.line.code, &self.st.stop.code), &holes);
         hall_footing(&b, &self.st, hall, ground);
         for sheet in self.sheets.iter().filter(|s| b.uses(s.key) && !kit.has(s.key)) {
             sheet.paint(kit);
@@ -1692,13 +1714,14 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     let korail = matches!(digit, b'1' | b'c' | b'f' | b'h') && is_korail(line, id, st.outside);
     let nine = digit == b'9';
     let exits_here = exit_numbers(&b.course, st);
+    let exits_known = exit_count(&b.course, st, &exits_here);
     let [x0, x1] = gates(b, hall, Lane {
         arms: paint.gates.map_or(!korail && (paint.turn || matches!(digit, b'1'..=b'4')), |g| g == Gates::Arms),
         line: if paint.turn { 0xa8322c } else { dress.line },
         closed: paint.open && shades.counter.is_none(),
         kind: NineGate::of(id),
         rail: paint.gates.map_or(korail, |g| g == Gates::Blue),
-        most: paint.lanes.unwrap_or_else(|| hall_lanes(code, id, exits_here.len())),
+        most: paint.lanes.unwrap_or_else(|| hall_lanes(code, id, exits_known)),
         lid: shades.lid,
         pane: shades.rail.unwrap_or(0xa9d3cd),
         turn: paint.turn,
@@ -2070,7 +2093,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     } else {
         0x24406f
     };
-    let small = small_hall(code, id, exits_here.len());
+    let small = small_hall(code, id, exits_known);
     for i in js::range(0., if small { 2. } else { 4. }) {
         let d = gate + 3. + i * 0.94;
         if !fits(d, 0.45) {

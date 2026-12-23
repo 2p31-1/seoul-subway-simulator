@@ -131,6 +131,10 @@ mod plain {
         false
     }
 }
+/// Whether the halls are to look as on the web.
+pub fn plain_halls() -> bool {
+    plain::on()
+}
 /// Lines that share a prefix share a row.
 pub fn hall_plan(route: &str, id: &str) -> Option<Arc<Plan>> {
     if plain::on() {
@@ -150,9 +154,9 @@ pub fn hall_lanes(route: &str, id: &str, exits: usize) -> f64 {
     hall_plan(route, id).and_then(|p| p.lanes).unwrap_or(usual)
 }
 /// Whether the hall is one of a small station, with one to three exits. Those
-/// without photographs of shops are shorter and have two ticket machines.
+/// without photographs of shops or a long row of gates are shorter and have two ticket machines.
 pub fn small_hall(route: &str, id: &str, exits: usize) -> bool {
-    !plain::on() && (1..=3).contains(&exits) && hall_plan(route, id).is_none_or(|p| p.left.is_empty() && p.right.is_empty())
+    !plain::on() && (1..=3).contains(&exits) && hall_plan(route, id).is_none_or(|p| p.left.is_empty() && p.right.is_empty() && p.lanes.is_none_or(|n| n < 6.))
 }
 /// Length of the floor outside the gates, `usual` or as much as the shops need.
 /// `exits` where the hall may be shorter than usual.
@@ -306,7 +310,7 @@ fn paint_goods(p: &Pen, stand: Stand) {
                         if x < 506. {
                             let top = if stand == Clothes { base - deep + 14. } else { base - h };
                             rect(p, shade, x, top, w, h);
-                            rect(p, "rgba(255,255,255,0.35)", x, top + h * 0.3, w, h * 0.16);
+                            rect(p, "#ffffff59", x, top + h * 0.3, w, h * 0.16);
                             x += w + 1.5;
                         }
                     }
@@ -626,8 +630,11 @@ pub fn hall_stands(b: &Batch, id: &str, hall: &Hall, plan: Option<&Plan>, bays: 
             }
             continue;
         }
-        let after = |p: &Post| out.iter().find(|q| q[0] > p[0] + 1. && js::abs(q[1] - p[1]) < 0.1);
-        let pairs: Vec<[f64; 2]> = out.iter().filter_map(|p| Some([(p[0] + after(p)?[0]) / 2. + 0.6, p[1]])).collect();
+        // They may stand nearer the gates than the machines do.
+        let mut row: Vec<Post> = posts.iter().copied().filter(|p| p[0] > hall.gate + 3. && p[0] < hall.z - 2.).collect();
+        js::sort_by(&mut row, |p, q| p[0] - q[0]);
+        let after = |p: &Post| row.iter().find(|q| q[0] > p[0] + 1. && js::abs(q[1] - p[1]) < 0.1);
+        let pairs: Vec<[f64; 2]> = row.iter().filter_map(|p| Some([(p[0] + after(p)?[0]) / 2. + 0.6, p[1]])).collect();
         let Some(&[at, x]) = pairs.get(i * 3 % pairs.len().max(1)) else { continue };
         b.box_(Mat::RUBBER, at, x, y + 1.08, 1.12, 2.16, 1.12, 0x1a1c1f);
         for k in 0..4 {
@@ -694,6 +701,17 @@ mod tests {
             }
         }
         assert!(rows.len() > 40);
+    }
+
+    /// A sheet whose drawing stops halfway stays blank without a word.
+    #[test]
+    fn goods_can_be_painted() {
+        for stand in [Mart, Cafe, Bakery, Clothes, Cosmetics, Flowers, Food, Phone] {
+            paint_goods(&Pen::new(512., 256.), stand);
+            let (ground, ink, _) = board_of(stand);
+            css(ground);
+            css(ink);
+        }
     }
 
     #[test]
