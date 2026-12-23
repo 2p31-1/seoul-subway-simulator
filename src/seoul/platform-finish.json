@@ -168,5 +168,7 @@
 {"route":"K3","ids":["309"],"radius":0.88},
 {"route":"K3","ids":["341"],"radius":0.32},
 {"route":"K4","ids":["421","422","424","425"],"seams":true},
+{"route":"K4","ids":["421"],"bandHeight":1.72},
+{"route":"K4","ids":["419"],"narrow":true},
 {"route":"K3","ids":["313","345"],"seams":true}
 ]

@@ -1,7 +1,7 @@
 [
  {"route":"K3","ids":["323"],"ring":["#1f63c0","#1f63c0","#c5222c","#c5222c"],"plinth":"#a9a69f","top":"#8f9194","stripe":[[0.16,"#3a332e"],[0.1,"#cf8a52"]]},
  {"route":"K4","ids":["417"],"ring":[],"plinth":"#b9ab9c","top":"#8f8b86"},
- {"route":"K4","ids":["419"],"ring":["#e8bc1c"],"plinth":"#8d8f90","top":"#5a5d60","fan":3.9,"stripe":[[0.34,"#aeb1b3"]]},
+ {"route":"K4","ids":["419"],"ring":["#e8bc1c"],"plinth":"#8d8f90","top":"#5a5d60","fan":3.9,"stripe":[[0.34,"#aeb1b3","steel"]],"bands":[[2.6,0.4,"#d6c096"]],"bandTile":true},
  {"route":"K3","ids":["320"],"ring":["#b8322b","#b8322b","#2f8a4c","#2f8a4c"],"plinth":"#a8542a","top":"#8d4a2a"},
  {"route":"K3","ids":["321"],"ring":[],"plinth":"#c9b795","top":"#2b2b2e"},
  {"route":"K3","ids":["324"],"ring":["#e2b91f","#2f8a4c","#c0322c","#2f6db4"],"plinth":"#cfc6ae","top":"#d8d2c2","bands":[[0.42,0.2,"#b0652f"],[2.86,0.2,"#b0652f"]],"bandTile":true},

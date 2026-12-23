@@ -312,5 +312,6 @@
  {"route":"K3","ids":["327"],"wash":true},
  {"route":"K3","ids":["341"],"tube":"short"},
  {"route":"K3","ids":["338"],"aisle":false},
- {"route":"K3","ids":["352"],"vents":"round"}
+ {"route":"K3","ids":["352"],"vents":"round"},
+ {"route":"K4","ids":["429"],"battens":"#bdbbb5"}
 ]

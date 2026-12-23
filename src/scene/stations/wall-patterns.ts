@@ -141,7 +141,7 @@ export function paintWall(b:Batch,pattern:WallPattern,w:WallFace){
         if(d-l>a&&d+l<z)wallLetters(b,d,face,floor+base,rise,stripe,sign,new T.Color().setScalar(shade(floor+base)*light(d)))
       }
     }else{
-      const {radius,rim,every,rimColor,colors}=layer,parts=12
+      const {radius,rim,every,rimColor,colors}=layer,parts=9
       for(let i=-Math.ceil(half/every);i<=half/every;i++){
         const d=centre+(i+.5)*every*dir
         if(d-radius-rim<a||d+radius+rim>z)continue
@@ -149,7 +149,7 @@ export function paintWall(b:Batch,pattern:WallPattern,w:WallFace){
           for(let j=0;j<parts;j++){
             const at=(k:number)=>d-r*Math.cos(k*Math.PI/parts)
             const tall=(e:number)=>Math.sqrt(Math.max(0,r*r-(e-d)**2))
-            b.sweep(mat,at(j),at(j+1),[[face+lift*sign,0],[face+lift*sign,.5],[face+lift*sign,1]],tone,tile,9,undefined,
+            b.sweep(mat,at(j),at(j+1),(lift?[0,.5,1]:[0,1]).map(h=>[face+lift*sign,h]),tone,tile,9,undefined,
               (e,_x,y)=>shade(y)*light(e),false,undefined,origin,(e,_x,h)=>floor+h*Math.max(.001,tall(e)))
           }
         }
