@@ -258,7 +258,7 @@ export class Station {
     if(this.loop){this.wall=this.loop.wall;this.farWall=this.loop.farWall}
     // A pair of like islands shares one hall, with stairs from each. The
     // single platforms of the Eungam loop have one of their own.
-    const twins=/^K[567]$/.test(c.line.code)&&st.side>0&&(st.siding==='outer'||st.siding==='middle')&&st.stop.code!=='616'
+    const twins=/^K[567a]$/.test(c.line.code)&&st.side>0&&(st.siding==='outer'||st.siding==='middle')&&st.stop.code!=='616'
     if(this.finish&&!this.outdoor&&(!this.stacked||this.single)&&!this.nine&&!this.gayang&&!this.customAprons&&!this.fit&&!this.loop&&!this.mixed&&c.line.code!=='Kl'&&
       (!st.siding||st.siding==='through'||twins)&&(st.half>28||c.line.code==='Kn'||c.line.code==='Kb'&&this.fitted&&incheon2Hall(st))&&!konkuk(c,st)&&!['709','142','728'].includes(st.stop.code)){
       // The opening takes in the escalators beside the stairs.
@@ -267,7 +267,8 @@ export class Station {
         // The hall takes the bank of stairs which climbs along the track.
         const bank=st.d+(c.line.code==='Ka'?incheon1Bank:c.line.code==='Ki'?seohaeBank:0),mid=(wall+farWall)/2
         const near=(wall-st.edge-aisle)/2,wide=st.side>0?block:-st.edge-aisle-wall
-        const stairs=(st.side>0?[mid]:[near,wall+farWall-near]).map(x=>bankFlight(bank,x,wide))
+        const isle=this.gap/2
+        const stairs=(twins?[isle,wall+farWall-isle]:st.side>0?[mid]:[near,wall+farWall-near]).map(x=>bankFlight(bank,x,wide))
         this.hall=planHall(st,floor,y,wall,farWall,stairs.map(s=>s.flight),stairs[0])
       }else this.hall=planHall(st,floor,y,wall,farWall,(st.side>0&&!twins||this.single?[low]:[low,wall+farWall-low]).map(x=>flight(st.d-9.5,x,width,y-floor)))
       this.hall.tall=hallRise(c.line.code,st.stop.code)

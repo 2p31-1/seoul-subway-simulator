@@ -162,7 +162,7 @@ const goldWell=(half:number)=>half-.27-climb*going
 export function fitHall(c:Course,st:Platform,fit:Fit,aprons:readonly Apron[],f:number,y:number,left:number,right:number):Hall|undefined{
   const code=c.line.code,gold=code==='Km'&&st.layout==='side'
   // Chowol lies too close to the street for a hall over its platforms.
-  if(!gold&&(!/^K([degh]$|o)/.test(code)||st.stop.code==='K414'||fit.wells===undefined||fit.form==='hall')||code!=='Ke'&&st.siding&&st.siding!=='through'&&!(code==='Kd'&&st.siding==='inner'))return
+  if(!gold&&(!/^K([degh]$|o)/.test(code)||st.stop.code==='K414'||fit.wells===undefined||fit.form==='hall')||code!=='Ke'&&st.siding&&st.siding!=='through'&&!(/^K[dg]$/.test(code)&&st.siding==='inner'))return
   const back=gold&&(fit.stairs??1)*c.dir<0
   const from=st.d+(fit.wells??goldWell(st.half)),end=from+climb*going,mid=(left+right)/2,off=Math.min(4.1,(right-left)*.24)
   const flights=aprons.map(p=>!p.fence?(p.left+p.right)/2:p.fence>0?p.right-1.37:p.left+1.37)

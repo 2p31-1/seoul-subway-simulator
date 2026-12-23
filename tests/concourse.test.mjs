@@ -85,7 +85,7 @@ test('every station of the Sillim line has a hall clear of its lower tunnel roof
   }
 })
 test('the bank of stairs ahead of the middle leads into a hall on the Suin-Bundang, Shinbundang, Gyeonggang and GTX-A lines',()=>{
-  for(const [route,name] of [['Kd','한티'],['Kd','도곡'],['Kd','모란'],['Kd','수원시청'],['Kg','논현'],['Kg','양재'],['Kh','판교'],['Kh','성남'],['Kh','이매'],
+  for(const [route,name] of [['Kd','한티'],['Kd','도곡'],['Kd','모란'],['Kd','수원시청'],['Kg','논현'],['Kg','양재'],['Kg','광교중앙'],['Kh','판교'],['Kh','성남'],['Kh','이매'],
     ['Kd','오리'],['Kd','고색'],['Ko','운정중앙'],['Ko','서울역'],['KoS','수서'],['KoS','동탄']])for(const dir of [1,-1]){
     const {m,st,course}=visit(route,name,dir),{batch:b}=m,flat=[]
     b.add=b.quad=()=>{}
@@ -99,10 +99,10 @@ test('the bank of stairs ahead of the middle leads into a hall on the Suin-Bunda
     for(const f of hall.flights)for(const s of flat)
       assert.ok(s.z<=hall.well[0]+.01||s.a>=hall.well[1]-.01||s.r<=f.x-f.width/2-.05||s.l>=f.x+f.width/2+.05,name)
   }
-  assert.equal(visit('Kh','초월',1).hall,undefined);assert.equal(visit('Kg','광교중앙',1).hall,undefined)
+  assert.equal(visit('Kh','초월',1).hall,undefined);
 })
 test('the Incheon lines and the Seohae Line lead up their own stairs into the hall',()=>{
-  for(const dir of [1,-1])for(const [route,name,flights] of [['Ka','경인교대입구',2],['Ka','신연수',1],['Ka','검단호수공원',2],['Ki','신현',2],['Kb','가정',2],['Kb','모래내시장',2]]){
+  for(const dir of [1,-1])for(const [route,name,flights] of [['Ka','경인교대입구',2],['Ka','신연수',1],['Ka','박촌',2],['Ka','국제업무지구',2],['Ka','검단호수공원',2],['Ki','신현',2],['Kb','가정',2],['Kb','모래내시장',2]]){
     const {hall,st,m,course}=visit(route,name,dir),{batch:b}=m,flat=[]
     b.add=b.quad=()=>{}
     b.sweep=(key,a,z,p)=>{if(p.length===2&&Math.abs(p[0][1]-p[1][1])<1e-6&&p[0][1]>m.floor+3.8)flat.push({key,a,z,l:Math.min(p[0][0],p[1][0]),r:Math.max(p[0][0],p[1][0]),h:p[0][1]})}
