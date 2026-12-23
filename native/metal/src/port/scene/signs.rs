@@ -223,6 +223,8 @@ pub struct Signs {
     /// Screens over the doors of the later phases of Line 9.
     pub nine_screen: Option<SignKey>,
     pub nine_far_screen: Option<SignKey>,
+    /// Boarding guides of Line 9 round island columns: the express track on the left or on the right.
+    pub nine_grades: Option<[SignKey; 2]>,
     // Both islands of Line 9, where local and express trains stop apart.
     pub nine_local_name: Option<SignKey>,
     pub nine_express_name: Option<SignKey>,
@@ -1498,6 +1500,7 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
         wayfinding,
         nine_screen: nine.and_then(|n| n.screen),
         nine_far_screen: nine.and_then(|n| n.far_screen),
+        nine_grades: nine.and_then(|n| n.grades),
         nine_local_name: island(|i| i.local_name),
         nine_express_name: island(|i| i.express_name),
         nine_far_local_name: island(|i| i.far_local_name),
@@ -1599,6 +1602,7 @@ impl Signs {
             wayfinding: Some([0, 1, 2, 3].map(|i| key(&format!("sign-wayfinding{i}")))),
             nine_screen: None,
             nine_far_screen: None,
+            nine_grades: None,
             nine_local_name: nine.then(|| key("sign-nineLocalName")),
             nine_express_name: nine.then(|| key("sign-nineExpressName")),
             nine_far_local_name: nine.then(|| key("sign-nineFarLocalName")),
@@ -1703,6 +1707,8 @@ mod tests {
             "networkMap" => s.network_map,
             "nineScreen" => s.nine_screen,
             "nineFarScreen" => s.nine_far_screen,
+            "nineGradeLeft" => s.nine_grades.map(|g| g[0]),
+            "nineGradeRight" => s.nine_grades.map(|g| g[1]),
             "nineLocalBand" => s.nine_local_band,
             "nineExpressBand" => s.nine_express_band,
             _ => panic!("{name}"),

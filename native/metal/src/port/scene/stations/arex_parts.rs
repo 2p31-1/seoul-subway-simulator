@@ -91,6 +91,19 @@ pub fn cross_board(b: &Batch, key: SignKey, d: f64, x: f64, y: f64, w: f64, h: f
         b.box_(Mat::STEEL, d, x + s * w * 0.36, (roof + y) / 2., 0.036, roof - y, 0.036, 0x33383c);
     }
 }
+/// Lit blue board naming the end of the line, with the arrow towards the track
+/// on either face. k points from that track to the platform. Photos 1, 6257,
+/// 6509, 6514 and 43819.
+#[allow(clippy::too_many_arguments)]
+pub fn way_board(&Shed { b, st, labels, .. }: &Shed, d: f64, x: f64, y: f64, w: f64, h: f64, roof: f64, k: f64, own: bool) {
+    b.box_(Mat::PAINT, d, x, y, w + 0.09, h + 0.08, 0.15, 0x2b3f66);
+    let [right, left] = if own { [Some(labels.platform), labels.far_platform] } else { [labels.back_platform, labels.far_back_platform] };
+    for e in [-1., 1.] {
+        let key = if k * e * b.course.layout_sign(st.d) > 0. { right } else { left };
+        b.face(key.unwrap_or(labels.platform), d + e * 0.081, x, y, w, h, if e > 0. { PI } else { 0. }, WHITE, 0.);
+        b.box_(Mat::STEEL, d, x + e * w * 0.36, (roof + y) / 2., 0.036, roof - y, 0.036, 0x33383c);
+    }
+}
 /// The station name between two hangers, read from either platform edge.
 pub fn name_board(b: &Batch, labels: &Signs, st: &Platform, d: f64, x: f64, y: f64, roof: f64) {
     b.box_(Mat::PAINT, d, x, y, 0.13, 0.7, 3.05, 0x1f2327);

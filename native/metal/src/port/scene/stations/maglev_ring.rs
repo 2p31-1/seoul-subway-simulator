@@ -112,7 +112,7 @@ pub fn parking_ring(s: &Shed, from: f64, to: f64, w: f64) {
     let q1 = c - 25.;
     let m = 9.;
     let line = |t: f64| {
-        let q0 = c - w * js::sqrt(1. - js::pow(((from - t) / reach), 2.));
+        let q0 = c - w * js::sqrt(1. - js::pow((from - t) / reach, 2.));
         js::range_to(0., m).map(|i| [t, q0 + (q1 - q0) * i / m]).collect::<Vec<_>>()
     };
     gallery(s, &line(t0), &line(t1), &|i| i % 2. == 1., &|_, _| false);

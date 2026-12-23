@@ -92,7 +92,7 @@ fn shell(b: &Batch, e: &Entrance, s: &Site) {
     let reach = js::min_of([1.25, e.apron[0], e.apron[1]]);
     let dark = 0x262b2c;
     let copper = 0x86aa9c;
-    let ease = |v: f64| js::pow(((back - v) / (back - front)), 1.7);
+    let ease = |v: f64| js::pow((back - v) / (back - front), 1.7);
     // Across the roof from -1 to 1. The rim is lower than the crown.
     let at = |k: f64, v: f64, up: f64| {
         let t = ease(v);

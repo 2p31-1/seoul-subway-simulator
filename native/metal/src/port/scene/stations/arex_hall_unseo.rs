@@ -1,6 +1,7 @@
 //! src/scene/stations/arex-hall-unseo.ts
 use super::arex_hall_parts::{bar, front, ground, mass, panel, pillar, sheet, title};
 use super::arex_parts::Shed;
+use super::arex_unseo::unseo_height;
 use crate::js;
 use crate::material::Mat;
 
@@ -14,12 +15,15 @@ fn edge(t: f64) -> f64 {
     25. + 12.5 * js::pow(t / REACH, 2.)
 }
 pub fn unseo_hall(s: &Shed, hi: f64) {
+    // The roof leaves the shed near its skylight, not at the wall: photo 42749.
     let eave = hi + 0.1;
     let y0 = ground(s, 0., 33.);
+    let from = eave - 3.4;
+    let peak = unseo_height(s, from) + 0.16;
+    let crest = |q: f64| peak - (peak - y0 - 0.7) * js::pow((q - from) / (37.5 - from), 1.5);
     let roof = |t: f64, u: f64| {
-        let q = eave + (edge(t) - eave) * u;
-        let w = (q - eave) / (37.5 - eave);
-        [t * (0.8 + 0.2 * u), q, 6.3 - (6.3 - y0 - 0.7) * js::pow(w, 1.45)]
+        let q = from + (edge(t) - from) * u;
+        [t * (0.8 + 0.2 * u), q, crest(q)]
     };
     let n = 20.;
     let m = 7.;
@@ -42,7 +46,8 @@ pub fn unseo_hall(s: &Shed, hi: f64) {
         for j in js::range(0., m) {
             let a = roof(k * REACH, j / m);
             let b = roof(k * REACH, (j + 1.) / m);
-            panel(s, Mat::GLASS, a, b, [b[0], b[1], y0], [a[0], a[1], y0], 0x7fa9a4);
+            let foot = |p: [f64; 3]| if p[1] > hi { y0 } else { js::min(p[2], unseo_height(s, p[1])) };
+            panel(s, Mat::GLASS, a, b, [b[0], b[1], foot(b)], [a[0], a[1], foot(a)], 0x7fa9a4);
             panel(s, Mat::BASE, a, b, [b[0], b[1], b[2] - 0.4], [a[0], a[1], a[2] - 0.4], 0xd7dadb);
         }
     }
@@ -52,10 +57,7 @@ pub fn unseo_hall(s: &Shed, hi: f64) {
     for i in (0..10).map(f64::from) {
         let t = -wide + i * wide / 5.;
         let q = t + wide / 5.;
-        let top = |at: f64| {
-            let w = (wall - eave) / (37.5 - eave);
-            6.3 - (6.3 - y0 - 0.7) * js::pow(w, 1.45) - 0.1 - 0.012 * js::abs(at)
-        };
+        let top = |at: f64| crest(wall) - 0.1 - 0.012 * js::abs(at);
         panel(s, Mat::GLASS, [t, wall, y0 + 3.9], [q, wall, y0 + 3.9], [q, wall, top(q)], [t, wall, top(t)], 0x6f9c98);
         for y in js::upto(y0 + 4.6, top(t) - 0.2, 0.7) {
             mass(s, Mat::PAINT, t + wide / 10., wall + 0.06, y, 0.12, 0.07, wide / 5., 0xc6ced0);
@@ -98,7 +100,6 @@ pub fn unseo_hall(s: &Shed, hi: f64) {
     mass(s, Mat::GRANITE, 0., (wall + face) / 2. + 1.6, y0 - 0.2, face - wall + 3.4, 0.44, 34., 0xb8b8b2);
     // The name stands on the roof, right of the arch: photos 20268 and 46911.
     let at = 28.2;
-    let crest = |q: f64| 6.3 - (6.3 - y0 - 0.7) * js::pow((q - eave) / (37.5 - eave), 1.45);
     title(s, 20.6, at, crest(at) + 1.55, 8., 1.);
     for t in [16.9, 19.4, 21.8, 24.3] {
         bar(s, [t, at - 0.06, crest(at) - 0.1], [t, at - 0.06, crest(at) + 2.3], 0.04, 0x3d4a58);
