@@ -375,7 +375,7 @@ export function gyeonggangStation(b:Batch,st:Platform,aprons:Apron[],labels:Labe
     b.box('steel',d,x-fence*1.19,2.36,.096,2.37,1.56,0x929897)
     b.box('rubber',d,x-fence*1.25,2.36,.03,2.37,.024,0x26292b)
     b.box('rubber',d+1.08,x-fence*1.21,2.34,.11,.31,.149,0x333739)
-    b.box('base',d,x-fence*1.21,3.864,.046,.115,3.22,0x639e90)
+    if(!gwangju)b.box('base',d,x-fence*1.21,3.864,.046,.115,3.22,0x639e90)
     // Four dark slabs lie in front of the lift at Gyeonggi Gwangju
     // (photograph 19697). Only one platform is photographed.
     if(gwangju)for(let i=0;i<4;i++)
@@ -386,7 +386,11 @@ export function gyeonggangStation(b:Batch,st:Platform,aprons:Apron[],labels:Labe
     }
     const q=st.d+b.course.dir*(samdong?19:-20)
     const panel=samdong?platformDetails(b.course.line.code,st.stop.code,-fence*b.course.dir).tile:undefined
-    b.box('base',q,x,4.12,2.58,.23,5.36,panel??porcelain)
+    if(gwangju){
+      // Plain grey fascia on square corner posts (photographs 23647 and 37304).
+      b.box('paint',q,x,3.92,2.62,.76,5.4,0x9ba5aa)
+      for(const s of [-1,1])for(const k of [-1,1])b.box('paint',q+s*2.56,x+k*1.17,2.34,.24,2.4,.24,0x9ba5aa)
+    }else b.box('base',q,x,4.12,2.58,.23,5.36,panel??porcelain)
     if(panel!==undefined){
       // The Samdong waiting room has a mint reveal, narrow panel joints
       // and a guard rail below each window. Keep the central opening clear.

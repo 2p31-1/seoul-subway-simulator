@@ -105,8 +105,8 @@ export type Fit={
     slats?:[number,number,number[]]}
   /** Stone cubes with timber tops instead of the long benches. */
   cubes?:boolean
-  /** Colour of flat pilasters that follow the curved top of the wall in the 'round' form. */
-  pilaster?:number
+  /** Colour of flat pilasters that follow the curved top of the wall in the 'round' form, or none. */
+  pilaster?:number|false
   /** Timber slats under the ceiling in front of the stairs: colour and length. */
   timber?:[number,number]
   /** Darker panels along the foot of the wall: height and colour. */
@@ -522,7 +522,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       for(let h=1.66;h<2.16;h+=.075)b.sweep('base',a,z,[[x+s*.05,f+h],[x+s*.05,f+h+.03]],0x5f6367)
       b.sweep('strip',a,z,[[x+s*.03,f+2.19],[x+s*.12,f+2.19]],0xf4f7f4)
     }
-    if(fit.form==='round')for(const d of fit.pilaster===undefined?marks(7.2):marks(8,4)){
+    if(fit.form==='round'&&fit.pilaster!==false)for(const d of fit.pilaster===undefined?marks(7.2):marks(8,4)){
       // Charcoal bands run up the wall and over the ceiling. Pilasters end with the curve.
       if(inWell(d,.4))continue
       const across=(u:number)=>x+s*u

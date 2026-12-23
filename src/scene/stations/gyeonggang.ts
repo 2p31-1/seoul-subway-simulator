@@ -21,6 +21,7 @@ export const gyeonggang:Record<string,Fit>={
   // Long concrete walls stand between the roads, with narrow openings.
   K411:{...base,pads:false,wall:0xe2dfd8,strips:[.3,6,0x9a9ba4],floor:0xbdb7af,
     median:{form:'slab',length:7.2,pitch:9,color:0xa8a294}},
-  // Chowol: dark green mosaic at the stairs, a grey course along the foot.
-  K414:{...base,wall:0xe6e5e1,dado:[.62,0x9d9a98],floor:0xb4b3b0,columns:{...white,exit:0x4d6655,mosaic:true}}
+  // Chowol: dark green mosaic at the stairs, a grey course along the foot, and
+  // walls that bend into the ceiling (photograph 2147).
+  K414:{...base,form:'round',pilaster:false,wall:0xe6e5e1,dado:[.62,0x9d9a98],floor:0xb4b3b0,columns:{...white,exit:0x4d6655,mosaic:true}}
 }
