@@ -11,18 +11,18 @@ import {roadBoxes} from './road-boxes.ts'
 // 키는 영상에서 어림했다. 논 위 둑과 역 구내는 비워 둔다.
 const pitch=1.9
 // 덤불로 덮인 깎은 비탈과 그 앞의 낮은 콘크리트 턱: 2232–2241초 왼쪽,
-// 2832–2847초 양쪽. 거리는 도로 상자와 굴 입구를 지나는 시각 사이에서
+// 2832–2847초 양쪽. 1206–1212초 왼쪽은 턱 없이 산비탈이 바로 내려온다. 거리는 도로 상자와 굴 입구를 지나는 시각 사이에서
 // 나누었고 높이는 전차선 기둥에 견준 추정이다. side는 여주 방향 기준이다.
-type Cut=[station:string,from:number,to:number,side:1|-1,height:number]
-const cuts:Cut[]=[['K417',2860,3075,-1,6.5],['K419',1672,1800,-1,7],['K419',1672,1800,1,7.5]]
+type Cut=[station:string,from:number,to:number,side:1|-1,height:number,curb?:0]
+const cuts:Cut[]=[['K414',2185,2450,-1,13,0],['K417',2860,3075,-1,6.5],['K419',1672,1800,-1,7],['K419',1672,1800,1,7.5]]
 const foot=5.15,brow=13.5
-export const cutBanks=(c:Course)=>c.line.code!=='Kh'?[]:cuts.map(([code,from,to,side,height])=>{
+export const cutBanks=(c:Course)=>c.line.code!=='Kh'?[]:cuts.map(([code,from,to,side,height,curb=.9])=>{
   const st=c.stations.find(s=>s.stop.code===code)!,p=st.d+c.dir*from,q=st.d+c.dir*to
   let a=Math.min(p,q),z=Math.max(p,q)
   // Stop at the mouth of the bore.
   while(z>a&&c.tunnel(z))z-=1
   while(a<z&&c.tunnel(a))a+=1
-  return {a,z,side:side*c.dir,height}
+  return {a,z,side:side*c.dir,height,curb}
 })
 /** Height of the cut slope at distance d and offset x from the outer rail axis. */
 function cutRise(c:Course,d:number,side:number,offset:number){
@@ -31,7 +31,7 @@ function cutRise(c:Course,d:number,side:number,offset:number){
   const ease=(v:number)=>{const t=Math.min(1,Math.max(0,v/32));return t*t*(3-2*t)}
   const open=(q:number)=>c.tunnel(q)?1:0
   const f=Math.max(open(cut.a-3),ease(d-cut.a))*Math.max(open(cut.z+3),ease(cut.z-d))
-  return .9*Math.min(1,f*3)+(cut.height*(.94+.06*Math.sin(d*.09))-.9)*f*Math.min(1,(offset-foot)/(brow-foot))
+  return cut.curb*Math.min(1,f*3)-(cut.curb?0:.45)+(cut.height*(.94+.06*Math.sin(d*.09))-cut.curb)*f*Math.min(1,(offset-foot)/(brow-foot))
 }
 function cutSlope(b:Batch,a:number,z:number,side:number,axis:(d:number)=>number){
   const c=b.course
@@ -48,8 +48,8 @@ function cutSlope(b:Batch,a:number,z:number,side:number,axis:(d:number)=>number)
     for(let i=0;i<n;i++){
       const d=u+(v-u)*i/n,e=u+(v-u)*(i+1)/n
       const rise=(x:number)=>(q:number)=>cutRise(c,q,side,x)??0
-      face('cement',d,e,foot-.3,()=>-1.6,foot-.3,rise(foot),0xbfc6ca,2.5)
-      face('cement',d,e,foot-.3,rise(foot),foot,rise(foot),0xcbd2d5,2.5)
+      if(cut.curb)face('cement',d,e,foot-.3,()=>-1.6,foot-.3,rise(foot),0xbfc6ca,2.5)
+      if(cut.curb)face('cement',d,e,foot-.3,rise(foot),foot,rise(foot),0xcbd2d5,2.5)
       face(green,d,e,foot,rise(foot),9.3,rise(9.3),0xe2e0c4,23)
       face(green,d,e,9.3,rise(9.3),brow,rise(brow),0xe2e0c4,23)
       face(green,d,e,brow,rise(brow),20,rise(brow),0xffffff,23)

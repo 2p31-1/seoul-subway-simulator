@@ -55,6 +55,8 @@ export const rows:NoiseRow[]=[
   // y1SC3C0GhiI 1191–1194 s
   ['Kh','초월','곤지암',0.367,0.403,0,'bridgeWall'],
   // y1SC3C0GhiI 1242–1260 s
+  // 1207-1213 s: plain concrete wall on the right up to the bore.
+  ['Kh','초월','곤지암',0.467,0.5,1,'bridgeWall'],
   ['Kh','초월','곤지암',0.65,0.746,-1,'frost'],
   // y1SC3C0GhiI 1245–1248 s
   ['Kh','초월','곤지암',0.664,0.692,1,'glass'],
