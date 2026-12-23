@@ -47,6 +47,8 @@ export type Hall={
   climb?:number
   /** The stairs climb outside the hall and end at doors in its back wall. */
   doors?:boolean
+  /** It lies under the platforms, where no ground may cross it. */
+  under?:boolean
   /** Lengths of the left and the right wall with windows, in halls above the
    * street. */
   windows?:readonly (readonly [number,number])[]
@@ -115,6 +117,14 @@ export function buried(c:Course,hall:Hall,ground:(x:number,z:number)=>number){
       const p=own.place(d,x*own.layoutSign(d),hall.y)
       return ground(p.x,p.z)-p.y
     }
+    if(hall.under){
+      const fits=[0,.25,.5,.75,1].every(t=>[hall.left,(hall.left+hall.right)/2,hall.right].every(x=>{
+        const over=cover(hall.a+(hall.z+1.7-hall.a)*t,x)
+        return over< -.05||over>room+.05
+      }))
+      hall.climb=fits?0:-1
+      return fits
+    }
     let least=Infinity,exits=Infinity
     for(let i=0;i<=6;i++)for(const x of [hall.left,(hall.left+hall.right)/2,hall.right])
       least=Math.min(least,cover(hall.a+(hall.z-hall.a)*i/6,x))
@@ -157,6 +167,9 @@ for(const row of rows as Row[]){
   for(const key of shades){const v=row[key];if(v?.startsWith('#'))paint[key]=parseInt(v.slice(1),16)}
   for(const id of row.ids)paints.set(row.route+'/'+id,paint)
 }
+
+/** Halls above the street nobody has described yet. */
+const bareHall:Paint={pattern:'plain',open:true,bare:true,lights:'panel',floor:0xbab8b2}
 
 /** Extra height of a hall outside its gates. */
 export const hallRise=(route:string,id:string)=>paints.get(route.slice(0,2)+'/'+id)?.tall
@@ -496,7 +509,7 @@ function openWalls(b:Batch,{open,left,right,well:[w0,w1],y}:Hall,wall:number,key
 /** Everything above the platform ceiling, apart from the stairs. */
 export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Labels){
   const {y,a,z,gate,left,right,well:[w0,w1],flights,mouths,moving}=hall,{finish}=dress
-  const paint=paints.get(b.course.line.code.slice(0,2)+'/'+st.stop.code)??{}
+  const paint=paints.get(b.course.line.code.slice(0,2)+'/'+st.stop.code)??(hall.doors||hall.windows?bareHall:{})
   const wall=paint.wall??dress.wall,tint=paint.post??dress.post,slab=paint.floor??dress.floor
   const round=paint.column?paint.column==='round':dress.round,shell=paint.shell??finish.clad
   // Two lines with halls of their own, see own-halls.ts.

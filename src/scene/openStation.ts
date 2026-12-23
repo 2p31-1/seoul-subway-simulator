@@ -70,8 +70,8 @@ import {canopies,canopyWires,pairOf,stationRoof,vendors,waitingRoom} from './sta
 import {undercroft} from './stations/undercroft.ts'
 import {neighbourRoads,bridgeSpan,neighbours} from './stations/neighbour.ts'
 import {hallGable,hallLook,hallVault,hallWings,type HallLook} from './stations/over-halls.ts'
-import {hallHoles,type Hall} from './concourse.ts'
-import {deckShell,planDeckHall,underDeckHall} from './stations/bridge-hall.ts'
+import {hallHoles,stationHall,type Hall} from './concourse.ts'
+import {deckShell,planDeckHall,planUnderHall,underDeckHall} from './stations/bridge-hall.ts'
 import {pungsan,stoneWalls} from './stations/pungsan.ts'
 import {sangbong,sangbongFence,sangbongJungang,sangbongIsland,sangbongWells} from './stations/sangbong.ts'
 import {uLineBoard,uLineEave,uLineHall,uLineLift,uLineRoof} from './stations/uline.ts'
@@ -464,6 +464,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
   const access=gwanggyo?hall+5:gyeongwonAccess(b.course,st)??platformAccess(b.course,st)
   const university=konkuk(b.course,st)
   const island=sangbong(b.course.line.code,st.stop.code)
+  if(!island&&!university&&access===st.d)planUnderHall(b.course,st,aprons,f)
   const entrances=university?konkukAccess(st):island?sangbongWells(b.course,st).map(w=>w.d):[access]
   // The shop and the drink machines take the middle of the Sangbong island.
   const taken=island?[...entrances,st.d]:entrances
@@ -1126,7 +1127,10 @@ export function stairs(b:Batch,st:Platform,x:number,f:number,labels:Signs,hub:bo
     return glassWell(b,d,x,f,labels,roof,x>gapAt(b.course,st.d)/2?1:-1)
   if(belowConcourse(st)){
     underpassSteps(b,d,x,f)
-    underpassEnd(b,d,x,f,st.stop.name==='성수')
+    // Somebody on foot goes on through a door into the hall (bridge-hall.ts).
+    const hall=!!stationHall(st)?.doors
+    underpassEnd(b,d,x,f,hall||st.stop.name==='성수')
+    if(hall)b.box('granite',d+7.08,x,stationHall(st)!.y-.066,2.2,.132,.24,0xb7b7b2)
     b.box('bumps',d-7.32,x,f+.013,2.18,.025,.4)
     for(const s of [-1,1]){
       const q=x+s*1.09

@@ -773,7 +773,9 @@ export class RailWorld {
       const inStation=Math.abs(at.d-dist)<at.half
       const side=n%2===0?-1:1
       const x=inStation?(n%2===0?at.side*2.16:-at.side*1.18):side*(isTube(c,dist)?1.94:side>0?gapAt(c,dist)+1.93:1.94)
-      const upper=inStation&&this.flying&&!airborne?stationHall(at)?.y??Infinity:Infinity
+      const story=inStation&&this.flying&&!airborne?stationHall(at)?.y??Infinity:Infinity
+      // A hall under the platforms takes the lamps only for somebody inside it.
+      const upper=story<0&&this.camera.position.y-pt.y>story+3?Infinity:story
       const pos=c.place(dist,x*c.layoutSign(dist),this.camera.position.y-pt.y>upper+.8?upper+2.45:inStation?3.98:2.55)
       // Seoul's platform tubes are all daylight white. The older warm mix
       // turned pale ceiling panels brown.

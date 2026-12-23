@@ -15,7 +15,7 @@ import {onyangSides,onyangWidth} from './onyang.ts'
 import {oryuDong} from './oryudong.ts'
 import {hangGuide} from './direction-boards.ts'
 import {doorHead,doorSpan,trackD,type Hall as TicketHall} from '../concourse.ts'
-import {planEndHall} from './bridge-hall.ts'
+import {planEndHall,planUnderHall} from './bridge-hall.ts'
 import {barrelStair,hallFront} from './hall-front.ts'
 import {underStation} from './under-station.ts'
 import {basketStops,litterBasket,phoneStops,platformShop,postPhone,wallSeats,shopStops,vendingPair,vendingStops} from './platform-furniture.ts'
@@ -687,6 +687,7 @@ export function gyeonginStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
   // Bupyeong is reached from below. The building over its tracks has no stairs.
   const flights=(hall&&!belowConcourse(st)?covered.slice(0,1):[]).flatMap(([p,q]):[number,number][]=>
     [[p,1],[q,-1]]).filter(([d,s])=>d-s*(flight+3)>a&&d-s*(flight+3)<z)
+  planUnderHall(c,st,aprons,f)
   const under=belowConcourse(st),bridge=!hall&&!under
   // Somebody on foot can go through one end of the building.
   let upper:TicketHall|undefined

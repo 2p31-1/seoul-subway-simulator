@@ -7,7 +7,7 @@ import {Station} from '../src/scene/station.ts'
 import {Batch} from '../src/scene/geometry.ts'
 import {buildHall,buried,hallCourse,trackD,mouthRun,stationHall} from '../src/scene/concourse.ts'
 import {deckReach} from '../src/scene/stations/bridge-hall.ts'
-import {platformExits} from '../src/scene/platform-access.ts'
+import {belowConcourse,platformExits} from '../src/scene/platform-access.ts'
 
 const net=seoulNetwork(db),kit={material:()=>({}),has:()=>true,ownSign(){},sign(){},tile:{tile:1.2}}
 function* halls(){
@@ -80,7 +80,7 @@ test('the stairs outside the buildings of Line 1 end at doors into a hall, which
       b.box=(k,d,x,y,w,h,l,...rest)=>{if(!rest[1])boxes.push({k,d,x,y,w,h,l});box(k,d,x,y,w,h,l,...rest)}
       m.platform();m.furniture();m.canopy();b.registerExits(st,m.gap,m.aprons)
       const hall=m.hall
-      if(!hall?.doors)continue
+      if(!hall?.doors||hall.under)continue
       count++;if(hall.turn!==undefined)turned++
       const own=hallCourse(c,hall),hb=new Batch(own,kit)
       assert.equal(hall.flights.length,m.aprons.length,name)
@@ -104,4 +104,33 @@ test('the stairs outside the buildings of Line 1 end at doors into a hall, which
     }
   }
   assert.ok(count>70&&turned>20,count+' '+turned)
+})
+test('the stairs under the platforms lead through doors into a hall that no ground crosses',()=>{
+  const seen=[]
+  for(const route of ['K1','K3','K4','Kd','Kc','Kf'])for(const dir of [1,-1]){
+    const {plan,tracks}=departure(db,route,dir===1?0:net[route].stops.length-1,dir),c=new Course(plan.line,dir,tracks)
+    for(const st of c.stations){
+      if(!st.outside||!belowConcourse(st))continue
+      const name=route+' '+st.stop.name+' '+dir,m=new Station(c,kit,st,{},null,{}),b=m.batch,boxes=[],box=b.box.bind(b)
+      b.box=(k,d,x,y,w,h,l,...rest)=>{if(!rest[1])boxes.push({k,d,x,y,w,h,l});box(k,d,x,y,w,h,l,...rest)}
+      m.platform();m.furniture();m.canopy();b.registerExits(st,m.gap,m.aprons)
+      const {hall}=m
+      if(!hall?.under)continue
+      seen.push(name)
+      assert.equal(hall.flights.length,m.aprons.length,name)
+      assert.ok(platformExits(c,st).some(w=>hall.flights.some(f=>Math.abs(f.d-w.d)<1)&&Math.abs(w.endY-hall.y)<.01),name)
+      assert.ok(hall.y+2.95< -1.4,name)
+      for(const q of boxes)if(q.d+q.l/2>hall.a+.05&&q.d-q.l/2<hall.z+1.7&&q.x+q.w/2>hall.left&&q.x-q.w/2<hall.right)
+        assert.ok(q.y-q.h/2>hall.y+2.4||q.y+q.h/2<hall.y+.02,name+' '+q.k+' '+[q.d-st.d,q.x,q.y-hall.y,q.w,q.h,q.l].map(v=>v.toFixed(2)))
+      for(const [level,fits] of [[-2,true],[1.2,false],[3.4,true]]){
+        hall.climb=undefined
+        assert.equal(buried(c,hall,(x,z)=>{
+          let best=Infinity,y=0
+          for(let d=hall.a-1;d<hall.z+3;d+=2){const p=c.place(d,(hall.left+hall.right)/2,hall.y),q=(p.x-x)**2+(p.z-z)**2;if(q<best){best=q;y=p.y}}
+          return y+level
+        }),fits,name+' '+level)
+      }
+    }
+  }
+  assert.ok(seen.length>100,String(seen.length))
 })

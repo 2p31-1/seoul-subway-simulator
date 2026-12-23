@@ -1,5 +1,6 @@
 import type {Course,Platform} from '../../course.ts'
 import type {Batch} from '../geometry.ts'
+import {belowConcourse,underpassDrop} from '../platform-access.ts'
 import {keepHall,type Dress,type Hall} from '../concourse.ts'
 import {nineFinish} from '../nine-station.ts'
 import {wellCentre,type Apron} from '../openStation.ts'
@@ -50,15 +51,28 @@ export function planDeckHall(b:Batch,st:Platform,aprons:readonly Apron[],lo:numb
 /** A hall behind the end wall of a larger building over the tracks. The stairs
  * of the platforms climb outside and end at doors in that wall, at `at`, in
  * the direction `s` along the line. */
-export function planEndHall(st:Platform,at:number,s:number,length:number,left:number,right:number,stairs:readonly number[],run:number):Hall|undefined{
+export function planEndHall(st:Platform,at:number,s:number,length:number,left:number,right:number,stairs:readonly number[],run:number,under?:number):Hall|undefined{
   const xs=stairs
   // Wide enough for the stairs and a row of gates, within the building.
   const mid=(Math.min(...xs)+Math.max(...xs))/2,half=Math.max((Math.max(...xs)-Math.min(...xs))/2+3.1,8)
   const lo=Math.max(left,Math.min(mid-half,right-2*half)),hi=Math.min(right,Math.max(mid+half,left+2*half))
   if(hi-lo<11||length<22||xs.some(x=>x-1.4<lo||x+1.4>hi))return
   const a=at+.32,gate=a+Math.min(8.6,(length-2.6)*.36),z=Math.min(gate+17.5,at+length-2.3),off=Math.min(4.1,(hi-lo)*.24)
-  return keepHall(st,{y:floor,a,gate,z,left:lo,right:hi,flights:xs.map(x=>({d:at-run,x:s<0?lo+hi-x:x,width:2.3,low:0,count:0})),
-    well:[a,a],doors:true,mouths:[(lo+hi)/2-off,(lo+hi)/2+off],climb:0,...s<0&&{turn:at}})
+  return keepHall(st,{y:under??floor,a,gate,z,left:lo,right:hi,flights:xs.map(x=>({d:at-run,x:s<0?lo+hi-x:x,width:2.3,low:0,count:0})),
+    well:[a,a],doors:true,mouths:[(lo+hi)/2-off,(lo+hi)/2+off],...under===undefined?{climb:0}:{under:true},...s<0&&{turn:at}})
+}
+// These have cross walls or piers of their own under the platforms.
+const walled=new Set(['K233','K260','K261','K262','K263','K265','P139','K113'])
+/** A hall under the platforms, ahead of the foot of the stairs that lead down
+ * to it. It only fits where the ground is lower than its floor or higher than
+ * its ceiling. */
+export function planUnderHall(c:Course,st:Platform,aprons:readonly Apron[],f:number):Hall|undefined{
+  const depth=st.platformDepth
+  if(walled.has(st.stop.code)||!/^K[134cdf]S?$/.test(c.line.code)||!belowConcourse(st)||depth===undefined||depth< -8||depth> -5.2&&depth< -1.7)return
+  const stairs=aprons.map(({left,right})=>wellCentre(c,st,left,right))
+  // The deck carries on over the tracks outside an island.
+  const more=aprons.length===1?4:0
+  return planEndHall(st,st.d+6.82,1,27,Math.min(...aprons.map(p=>p.left))-more+.3,Math.max(...aprons.map(p=>p.right))+more-.3,stairs,13.82,f-underpassDrop)
 }
 export const deckDress=(post?:number):Dress=>({finish:{...nineFinish,radius:.5},wall:0xe2e3e0,line:0x2b5da8,
   post:post??0xe6e6e2,floor:0xc9c8c3,ceiling:nineFinish.ceiling,round:true})
