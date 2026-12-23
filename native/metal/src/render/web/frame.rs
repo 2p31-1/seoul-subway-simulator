@@ -2,6 +2,7 @@
 //! 여기서는 시점과 조명을 패스로 바꾼다. 순서는 웹의 `RailWorld.render`와 같다.
 use super::{
     environment::face,
+    grade::Grade,
     native::NATIVE,
     scene::{Renderer, Stats},
     scn::{self, Background, Camera, Light, Pass, PassTarget, Shadow, ShadowCamera},
@@ -44,6 +45,8 @@ pub struct Frame<'a> {
     pub size: [u32; 2],
     /// 낮은 화질.
     pub low: bool,
+    /// 느릴 때 줄이는 효과.
+    pub grade: Grade,
 }
 
 // 이 번호들은 장면이 바뀌어도 같다. 모델의 자료는 이보다 뒤의 번호를 받는다.
@@ -240,6 +243,7 @@ impl Renderer {
     /// 한 프레임을 그린다. `output`은 창의 화소 수이고 결과는 [`Self::output`]에 남는다.
     pub fn frame(&mut self, f: &Frame, output: [u32; 2]) -> Stats {
         self.weather(f);
+        self.grade = f.grade;
         let l = f.lighting;
         let background = match l.backdrop {
             Backdrop::Day => Background::Texture { texture: DAY },
@@ -294,6 +298,13 @@ impl Renderer {
             }
         };
         let shadows = !f.low;
+        let lights = |l: &Lighting, shadows, lit| {
+            let mut list = lights(l, shadows, lit);
+            for s in list.iter_mut().filter_map(|l| l.shadow.as_mut()) {
+                s.size = s.size.map(|v| f.grade.shadow(v));
+            }
+            list
+        };
         let pass = |name: &str, target: Option<PassTarget>, camera: Camera| Pass {
             name: name.into(),
             target,

@@ -39,7 +39,8 @@ use winit::{
 /// (time of day), `--depart "K3 1 옥수 drive"` and, with a replay,
 /// `--hide-hud` to leave the interface out of the pictures,
 /// `--sound file.wav` to keep what would be heard, `--hasty` to leave out
-/// what still waits for its shader, as the window does, and
+/// what still waits for its shader, as the window does, `--adapt` to let
+/// the quality follow the speed of the replay, and
 /// `--ride file.json` for the trip to go on with, which a replay else does
 /// not keep, and `--collect warm.json` to add the shaders used to that list.
 pub fn command(args: &[String]) -> Option<Result<(), String>> {
@@ -311,6 +312,7 @@ impl<'a> Replay<'a> {
         let screen = Screen::new(SurfaceSource::Offscreen, size.into())?;
         let mut game = Native::new(&setup.public, &setup.settings, place, screen.device.clone(), screen.queue.clone(), sound)?;
         game.patient = !setup.pace.hasty;
+        game.steady = !setup.pace.adapt;
         game.session.ui.patient(true);
         if let Some(insets) = setup.insets {
             game.resize(place, true, insets);
