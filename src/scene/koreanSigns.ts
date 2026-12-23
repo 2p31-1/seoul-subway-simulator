@@ -585,6 +585,45 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
     }
     if(jayang)return jayangExit(p,far)
     if(line.code==='K7'&&s.code==='710')return dobongsanExit(p)
+    // Sangbong, photograph 20166: a white board with a coloured field for
+    // each of the lines on the surface.
+    if(line.code==='K7'&&s.code==='720'){
+      p.fillStyle='#f3f4f2';p.fillRect(0,0,1024,256)
+      label(p,'출구',84,98,76,140,ink,600)
+      label(p,'Exit  出口',84,174,34,140,ink,500)
+      for(const [n,x] of [['1',206],['8',328]] as const){
+        p.fillStyle='#f5b52e';p.fillRect(x-36,82,72,92)
+        label(p,n,x,130,76,60,ink)
+      }
+      label(p,'…',267,128,40,40,ink)
+      for(const [i,[color,to,from,name]] of ([['#2f6db0','서울역','강릉','KTX'],['#4fb39b','문산','용문','경의중앙'],['#1f8f74','망우','춘천','경춘선']] as const).entries()){
+        const x=384+i*178
+        p.fillStyle=color;p.fillRect(x,8,176,240)
+        label(p,to,x+44,78,44,78,white);label(p,from,x+44,176,44,78,white)
+        badge(p,x+128,128,43,name,white,color)
+      }
+      up(p,974,128,42,ink)
+      return
+    }
+    // Byeollae (photograph 6610) and Seongnam (21113) share the board with
+    // the way to the other line, exit numbers and an arrow.
+    if(links.length&&(line.code==='K7'&&s.code==='761'||line.code==='K8'&&s.code==='804')){
+      const west=line.code==='K7',field=west?14:438,hue=west?'#f2d21e':'#f0a02c',word=west?724:266
+      p.fillStyle='#2b2a2c';p.fillRect(0,0,1024,256)
+      p.fillStyle=hue;p.fillRect(field,20,300,216)
+      label(p,'나가는 곳',field+150,102,70,280,ink)
+      label(p,'Exit   出口',field+150,184,40,240,ink,500)
+      for(const [i,n] of (west?['1','2','3','4','7','8']:['6','7']).entries()){
+        const x=west?352+i%3*50:796+i*62,y=west?92+Math.floor(i/3)*72:128
+        p.fillStyle=hue;p.fillRect(x-21,y-28,42,56)
+        label(p,n,x,y+2,44,34,ink)
+      }
+      label(p,'갈아타는 곳',word,100,62,270,white)
+      label(p,'Transfer  换乘',word,178,34,250,white,500)
+      transfer(p,links[0],west?940:68,128,58)
+      up(p,west?536:952,128,60,white)
+      return
+    }
     // Namwirye, 6318: an orange field on a dark board. The extensions
     // of Lines 7 and 8 use the same kind.
     if(line.code==='K7'&&Number(s.code)>=751||line.code==='K8'&&(Number(s.code)<=809||s.code==='821')){
@@ -1050,6 +1089,13 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
         // terminus beside a plain "tracks" title.
         const code=Number(s.code)
         if(line.code==='K7'?code>=751:code<=809){
+          // Seongnam, photographs 1303 and 6350: trains end at this platform.
+          if(s.code==='761'&&!ahead.length){
+            label(p,'종 착 역',540,128,104,380,white)
+            label(p,'Last station',862,100,48,250,white,500)
+            label(p,'終着驛',862,162,38,250,white,500)
+            return
+          }
           badge(p,112,128,70,displayLine(line.code).short)
           const names=ahead.length<2?[end]:[ahead[0],end],w=560/names.length
           names.forEach((stop,i)=>{

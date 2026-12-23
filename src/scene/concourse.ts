@@ -145,7 +145,7 @@ export const mouthRun=(hall:Hall)=>.6+(hall.climb??0)*.3+1.1
  * far apart, short dark dashes, longer dark strips that lie both
  * ways, loose dark stones, or no inlay at all. */
 type Pattern='cross'|'grid'|'check'|'patch'|'dash'|'strips'|'scatter'|'plain'
-const shades=['wall','floor','inlay','post','mate','stripe','ceiling','booth','door','dado','guide','counter','frame'] as const
+const shades=['wall','floor','inlay','post','mate','stripe','ceiling','booth','door','dado','guide','counter','frame','tree'] as const
 /** Square panels, tubes along the hall, unbroken rows of them, or downlights. */
 type Lights='panel'|'along'|'line'|'spot'
 /** One large feature in the ceiling of the open area, and its colour. */
@@ -509,6 +509,20 @@ function office(b:Batch,hall:Hall,color:number,print:string){
 function openWalls(b:Batch,{open,left,right,well:[w0,w1],y}:Hall,wall:number,key:string,pitch:number){
   if(open)for(const x of [left,right])b.sweep(key,w0,w1,[[x,open.under-.02],[x,y,.8]],wall,pitch)
 }
+/** A column dressed as a tree: upright fins round the shaft lean out into a
+ * round canopy under the ceiling. Read from photograph 29896 of Sangok. */
+function treeColumn(b:Batch,d:number,x:number,y:number,h:number,color:number){
+  b.pole('paint',d,x,y+h/2,.42,h,color)
+  b.pole('paint',d,x,y+h-.07,1.5,.14,color)
+  for(let i=0;i<10;i++){
+    const u=i/10*Math.PI*2,at=(r:number,t:number)=>b.coord(d+Math.cos(u)*r,x+Math.sin(u)*r,y+t)
+    b.rod('paint',at(.44,0),at(.44,h*.62),.07,color)
+    b.rod('paint',at(.44,h*.6),at(.72,h*.82),.07,color)
+    b.rod('paint',at(.7,h*.8),at(1.42,h-.1),.07,color)
+  }
+  b.face('shadow',d,x,y+.016,2.6,2.6,0,0xffffff,-HALF)
+}
+
 
 /** Everything above the platform ceiling, apart from the stairs. */
 export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Labels){
@@ -709,6 +723,9 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
     const centre=middle&&k===7&&s>0,d=centre?oval.d:gate+s*3.9+s*k*7
     if(d<a+1.2||d>z-2.4||vault&&d>loft-.8)continue
     for(const x of centre?[oval.x]:[left+off,right-off]){
+      if(paint.tree!==undefined&&!centre&&s>0&&(k===1||k===2)&&!flights.some(f=>Math.abs(x-f.x)<f.width/2+2&&d>w0-2&&d<w1+3)){
+        treeColumn(b,d,x,y,topAt(d-.8)-y,paint.tree);continue
+      }
       const h=topAt(d-.8)-y+(centre&&recess?.28:0),r=finish.radius*.95,post=paint.mate!==undefined&&k%2?paint.mate:tint
       if(oval&&!centre&&paint.crown!=='rings'&&inOval(oval,d,x,.6))continue
       // None stands in the way of the stairs, where islands lie off the middle.

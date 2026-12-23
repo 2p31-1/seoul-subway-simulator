@@ -27,6 +27,7 @@ import {jongnoPosts} from './stations/jongno-posts.ts'
 import {uLineHall,uLineMarks,uLineSeats} from './stations/uline.ts'
 import {atriumStairs,planAtrium,uiAtrium} from './stations/ui-atrium.ts'
 import {uiGates,uiOpening} from './stations/ui-gates.ts'
+import {liftShaft,platformLift} from './stations/platform-lift.ts'
 import {uiBench,uiFascia,uiHydrant,uiLamps,uiMarks,uiStairs} from './stations/ui.ts'
 import {nineConcourse,nineFinish,nineStation} from './nine-station.ts'
 import {fitHall,fitStation,fitting,type Fit} from './stations/fitout.ts'
@@ -638,7 +639,7 @@ export class Station {
       const {detail,pattern,kind:wallKind}=this.wallLook(sign)
       const wallMat=wallKind?`wall-${wallKind}` as const:this.wallFinish()
       const beside=this.single?sign===-side:this.mixed?sign<0:side<0
-      if(beside&&(this.single||!this.stacked)&&(this.finish||detail.bench!==undefined||detail.benchSeatCount)){
+      if(beside&&!this.isle&&(this.single||!this.stacked)&&(this.finish||detail.bench!==undefined||detail.benchSeatCount)){
         for(const off of st.half<=20.8?[-14.1,14.1]:[-37.6,-18.8,18.8,37.6]){
           if(Math.abs(off)+2<st.half&&st.d+off>a&&st.d+off<z)this.bench(st.d+off,x+sign*.51,-sign)
         }
@@ -685,7 +686,7 @@ export class Station {
         if(this.shibuya)b.sweep('glass',a,z,[[x,high],[x,5.9]],0xabcfe7)
       }
       if(leaning){/* The dado leans with its wall. */}
-      else if(this.form&&beside)formDado(b,this.form,a,z,x,sign,f,pattern?.tile??detail.tile??this.survey.tile??finish,st.d)
+      else if(this.form&&beside&&!this.isle)formDado(b,this.form,a,z,x,sign,f,pattern?.tile??detail.tile??this.survey.tile??finish,st.d)
       else if(this.form)formOuter(b,this.form,a,z,x,sign,f,y,detail.tile??this.survey.tile??tiles)
       const facing=sign*HALF
       // Count the boards that actually exist. A route map, exit or name
@@ -1054,14 +1055,14 @@ export class Station {
       if(block&&grid>block[0]-1&&grid<block[1]+1)continue
       const single=corner&&grid>stairs-5.6&&grid<=stairs+.6
       // Square posts take the place of the last column before a broad flight.
-      const gate=row&&!!this.form?.flight&&grid>stairs-5.6&&grid<=stairs+.6
-      const ahead=gate?this.form.flight![1]:undefined
+      const gate=row&&!!(this.form?.flight||this.form?.mouth)&&grid>stairs-5.6&&grid<=stairs+.6
+      const mouth=gate?this.form.mouth:undefined,ahead=gate?mouth?.[1]??this.form.flight?.[1]:undefined
       const d=single?stairs+.1-drum:ahead!==undefined?stairs-ahead:grid
       const nearStair=d>stairs-1.5&&d<stairs+10.4
       const far=row?column:this.isle?behind+e+2.5:s<0?gap-line:gap-e-2.5
       const towardYeoksam=(count-i)*this.c.dir
       // The passage behind the doors stays open where no stairs land.
-      const beside=d>stairs-11&&d<stairs+20
+      const beside=d>stairs-11&&d<stairs+(this.form?.stepPost?25:20)
       const posts=!finish||finish.posts==='all'||finish.posts==='stairs'&&beside||
         finish.posts==='foot'&&(single||after(i))
       if(ad&&towardYeoksam>=4&&towardYeoksam<=11){
@@ -1080,8 +1081,10 @@ export class Station {
         }
         continue
       }
-      const [mouth,span]=this.stairWell,wing=span/2+.4
-      const xs=!posts||gate&&ahead===undefined?[]:gate?[mouth-wing,mouth+wing]:this.stacked||row?[line]:[line,far]
+      const [well,span]=this.stairWell,wing=span/2+(this.form?.mouth?.[2]?finish!.radius+.05:.4)
+      // A single row parts on both sides of the stairs to the other line.
+      const pit=row&&down&&d>down.from-1&&d<down.to+1?down:undefined
+      const xs=!posts||gate&&ahead===undefined?[]:gate?[well-wing,well+wing]:pit?[center-pit.half-.65,center+pit.half+.65]:this.stacked||row?[line]:[line,far]
       if(posts&&paired&&(st.siding==='middle'||this.details.some(p=>p.baseHeight||p.postColor)))xs.push(...xs.map(x=>2*this.platformAxis-x))
       for(const x of xs){
         if(isle&&Math.abs(x-column)<1&&x!==column)continue
@@ -1096,15 +1099,17 @@ export class Station {
         const byDown=!!down&&d>down.from-1&&d<down.to+1
         // Square piers, often in another colour, carry the edge of the stairs.
         const pier=!isle&&d>stairs-1&&d<stairs+10?this.form?.beside:undefined
-        const square=byDown||gate||pier!==undefined
-        const round=beyond>0&&after(i)||drum>0||!square&&(detail.round??defaultRound)
-        const radius=plastic?.octagon?stoneRadius:detail.forest?.432:tochomae?.39:finish?finish.radius*(round?1:gate?.55:.8):.274+(theme===3?.07:0)
+        // The last column stands square in front of the step of the wall.
+        const last=!isle&&!!this.form?.stepPost&&(d-st.d)*(x===line?1:-1)>this.form.jut![0]-6.7
+        const square=byDown||last||gate&&mouth?.[2]!=='round'||pier!==undefined
+        const round=beyond>0&&after(i)&&!this.form?.afterSquare||drum>0||!square&&(detail.round??defaultRound)
+        const radius=plastic?.octagon?stoneRadius:detail.forest?.432:tochomae?.39:mouth&&square?.34:finish?finish.radius*(round?1:gate?.55:.8):.274+(theme===3?.07:0)
         const paint=st.stop.code==='E23'?0x2c2b30:this.luxury?0xc1bab1:this.historic?0x963d2b:tiles
         const delta=x===line?-s:s
         const pole=(h:number,thick:number,extra:number,mat:string,color:number)=>{
           if(round)thick<=.2&&extra<.007?b.hoop(mat,d,x,h,radius+extra,thick,color):b.pole(mat,d,x,h,radius+extra,thick,color)
           else if(finish?.clad==='stone'||finish?.clad==='marble'&&finish.posts==='all')b.octagon(mat,d,x,h,radius+extra,thick,color)
-          else b.box(mat,d,x,h,(radius+extra)*2,thick,(radius+extra)*2,color)
+          else b.box(mat,d,x,h,(radius+extra)*2,thick,((mouth&&square?.6:radius)+extra)*2,color)
         }
         if(this.form?.collar!==undefined){
           // A dark square recess rings the column where it meets the panels.
@@ -1119,7 +1124,7 @@ export class Station {
         const byExit=Math.abs(d-st.d)<.01?detail.exitPostColor:undefined
         const clad=finish&&!detail.forest?finish.clad:undefined
         const swap=detail.tiled!==undefined&&d>stairs-4&&d<stairs+7
-        const skin=byDown?0xe9e7e1:pier??byExit??(beyond>0&&after(i)?this.form?.afterColor:undefined)??(swap?detail.tiled:undefined)??detail.postColor??this.survey.postColor??paint
+        const skin=byDown?0xe9e7e1:mouth?.[0]??pier??byExit??(beyond>0&&after(i)?this.form?.afterColor:undefined)??(swap?detail.tiled:undefined)??detail.postColor??this.survey.postColor??paint
         const stone=!byDown&&plastic?.octagon
         if(detail.tiled!==undefined){
           b.place(tileShaft(radius,shaft,true),'post-tile',d,x,f+shaft/2,radius*2,shaft,radius*2,skin)
@@ -1158,7 +1163,7 @@ export class Station {
           if(clad){
             // Enamelled panels meet at open joints. Tiles run to the ceiling.
             if(clad!=='tile'&&clad!=='small'&&clad!=='brick'&&clad!=='marble')for(let j=1;j<4;j++)pole(f+shaft*j/4,.012,.003,'steel',0x77767a)
-            if(!byDown&&(detail.band??this.survey.band))pole(f+(finish?.bandHeight??2.36),.2,.006,'paint',(detail.band??this.survey.band)!)
+            if(!byDown&&(detail.band??this.survey.band)&&Math.abs(d-st.d)>(this.form?.bandFrom??0))pole(f+(finish?.bandHeight??2.36),.2,.006,'paint',(detail.band??this.survey.band)!)
             if(this.form?.band&&!byDown)pole(f+2.56,.2,.006,'paint',this.form.band)
             if(finish?.hoops)for(const h of [1.35,2.35])pole(f+h,.12,.004,'steel',0xb4b7b8)
             if(finish?.collar)for(let j=0;j<4;j++)pole(y-.2-j*.12,.07,.006,'steel',0xb9babb)
@@ -1259,6 +1264,11 @@ export class Station {
       transferStairs(b,p,p.x,f,y,undefined,{wall,tile:kind?finishPitch[`wall-${kind}`]:1,color:pattern?.tile??detail.tile??this.survey.tile??tiles,glass:0x8fb0a8,bare:p.x<this.platformAxis?-1:1})
     }
     this.machines()
+    const glazed=!isle&&!this.stacked?platformLift(this.c.line.code,st.stop.code):undefined
+    if(glazed)for(const [w,q] of [[this.wall,1],[this.farWall,-1]] as const){
+      // Outside the narrow part on either platform.
+      liftShaft(b,glazed,st.d+glazed.at,w,q,f,this.form?.ceiling==='flat'?this.form.height:y-f)
+    }
     if(divider!==undefined){
       const p=this.labels.plaque
       formSpine(b,divider,{a:this.a,z:this.z,d:st.d,f,y,near:column+.5,far:gap-column-.5,
@@ -1351,6 +1361,7 @@ export class Station {
   }
   private get stairWidth(){
     const lift=!!this.form?.lift
+    if(this.movingOnly)return 2*liftWidth+.12
     if(this.onIsland)return this.form?.flight?.[0]??this.form?.flightWidth??(lift?1.7:2.14)
     // Broad platforms fill the space behind the columns with a wide flight.
     const {width,row=2.35,flightWidth}=this.form??{}
@@ -1368,9 +1379,16 @@ export class Station {
     return clamp(deep-(posts==='none'?2.6:posts==='foot'?3.1:3.41),1.64,2.9)
   }
   /** Escalators on the wall side of the stairs and on the platform side. */
+  /** Middle of every door of a train that stands at the platform. */
+  private get doorCentres(){
+    const {t,c:{halfTrain}}=this
+    return Array.from({length:t.count},(_,i)=>t.doors.map(dz=>this.st.d+halfTrain-(i+.5)*t.length-dz)).flat()
+  }
+  /** Two escalators take the place of the steps. */
+  private get movingOnly(){return this.form?.lift==='only'&&!this.onIsland}
   private get lifts():[number,number]{
     const lift=this.form?.lift
-    return !lift?[0,0]:this.onIsland?[lift==='one'?0:1,1]:lift==='pair'?[0,2]:[1,0]
+    return !lift||this.movingOnly?[0,0]:this.onIsland?[lift==='one'?0:1,1]:lift==='pair'?[0,2]:[1,0]
   }
   /** A leaning wall leaves this much more room for the stairs. */
   private get lean(){return this.form?.tilt?leanDepth:0}
@@ -1407,7 +1425,7 @@ export class Station {
     const head=this.hall?f+count*.157:y
     if(kind)flightSides(b,kind,d,x,f,count,width)
     const moving=kind==='lift'||kind==='pair'
-    if(!moving)for(let j=0;j<count;j++){
+    if(!moving&&!this.movingOnly)for(let j=0;j<count;j++){
       const h=(j+1)*.157
       b.box('base',d+j*.292,x,f+h/2,width,h,.294,0xaaa49c)
       b.box('steel',d+j*.292-.132,x,f+h,width,.014,.048,0xc0b9aa)
@@ -1416,6 +1434,7 @@ export class Station {
     const [own,span]=this.stairWell,axis=turn>0?own:this.wall+this.farWall-own
     if(open)for(const [i,o] of [-1,1].entries())for(let k=0;k<this.lifts[i];k++)
       escalator(b,d,x+turn*o*(width/2+(k+.5)*liftWidth),f,count)
+    if(this.movingOnly)for(const o of [-1,1])escalator(b,d,x+o*liftWidth/2,f,count)
     // Broad flights on islands have a double rail down the middle.
     if(width>=2.4&&!moving&&!open&&this.onIsland)for(const q of [-.07,.07]){
       b.rod('steel',b.coord(d,x+q,f+.86),b.coord(d+count*.292,x+q,head+.86),.026,0xc9cbca)
@@ -1430,6 +1449,7 @@ export class Station {
       }else if(open){
         // Only the opening through the ceiling is walled.
         if(y-top>.02&&(o*turn>0||this.onIsland))b.box('paint',d+count*.146,axis+o*(span/2+.05),(top+y)/2,.1,y-top,count*.305,0xb9b5ac)
+        if(this.movingOnly)continue
         for(let j=1;j<count;j+=6)b.pole('steel',d+j*.292,xx,f+(j+1)*.157+.41,.02,.82,0xc4c6c4)
       }else{
         // The outside of the stair well carries the tiles of the platform wall.
@@ -1571,6 +1591,7 @@ export class Station {
       // only where the reference shows an egg-crate ceiling.
       const pitch=survey.mesh?.42:.21,form=this.form
       if(form?.ceiling)formCeiling(b,form,{a,z,f:this.floor,y,d:st.d,wall,farWall,gap,aprons:this.aprons,side:s,single:this.single,mixed:this.mixed,dir:this.c.dir,pits:this.pits,row:this.finish?.row===1,ceiling,
+        doors:form.doorLamps?this.doorCentres:undefined,
         walls:this.details.map((v,i)=>(this.finish&&wallPattern(this.c.line.code,st.stop.code,i?-this.c.dir:this.c.dir))?.tile??v.tile??survey.tile??this.palette[0]),
         glow:this.finish?.ceiling??1,lights:survey.lights,columns:s>0?Math.max(.4,gap/2-this.edge-2.5):0,stairs:[st.d-9.5,...this.stairWell],
         openings:holes.length?{well:[st.d-9.8,well?.[1]??st.d-.1],spans:holes}:undefined})
