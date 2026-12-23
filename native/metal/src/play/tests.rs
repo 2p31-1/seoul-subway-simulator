@@ -850,6 +850,13 @@ fn a_menu_scrolls_in_a_low_window() {
         // The last button can be pressed now.
         let (_, y) = p.at("노선도로 돌아가기");
         assert!(y < 380.);
+        // It is a new menu after a setting was changed.
+        let mut prefs = p.session.ui.prefs.clone();
+        prefs.shake = !prefs.shake;
+        p.session.set(p.scene.as_mut(), prefs);
+        p.frame();
+        p.frame();
+        assert_eq!(moved(&p), [0.], "{touch}");
     }
 }
 

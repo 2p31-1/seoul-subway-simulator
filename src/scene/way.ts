@@ -7,6 +7,8 @@ import {gayangSiding,gayangGap} from './gayang.ts'
 import {stoneCut} from './stations/pungsan.ts'
 import {gwangunCover,gwangunVerge} from './gwangun-verge.ts'
 import {heungseonWood} from './heungseon-wood.ts'
+import {ulineTowers} from './uline-towers.ts'
+import {depotEnds,onDepotYard,ulineDepot} from './uline-depot.ts'
 import {islandPitch,seongsuCell,west,yardCell} from '../seoul/seongsu.ts'
 import {junctionTracks} from './seongsu.ts'
 import {incheonStart,incheonTrack,incheonGap} from './incheon-terminal.ts'
@@ -158,7 +160,7 @@ export function gapAt(c:Course,d:number){
     return pair+(base-pair)*smoothstep(135,460,Math.abs(run))
   }
   if(s.stop.code==='907'&&c.line.code.startsWith('K9'))return gayangGap(s,d,base,sidingAt(c,d))
-  // Suwon and Dujeong have the Gyeongbu roads between their two islands.
+  // Suwon, Byeongjeom and Dujeong have the Gyeongbu roads between their two islands.
   if(s.siding==='outer'||s.siding==='through')return Math.max(base+2*sidingAt(c,d),wideSpread(c,s,d)??0)
   // One road fewer. The middle road lies halfway, or next to the opposite one.
   if(s.siding==='middle')return base*(1-splitAt(c,d))+2*sidingAt(c,d)
@@ -585,6 +587,7 @@ export function viaduct(b:Batch,a:number,z:number){
       const x=(d:number)=>side<0?0:gapAt(c,d)
       const edge=side*1.702
       b.sweep('cement',a,z,[[-1.88,-1.58],[-1.88,-.41],[1.88,-.41],[1.88,-1.58]],0x9c978b,1.6,2,x)
+      if(onDepotYard(c,(a+z)/2))continue
       // Cab view between Eoryong and Gonje, about 1.3 m above the running
       // beams: a stout parapet with a wide coping, and three rails on
       // cranked posts bolted to its outer face.
@@ -972,6 +975,9 @@ function trackSpan(b:Batch,a:number,z:number){
   }
   gwangunVerge(b,a,z)
   heungseonWood(b,a,z)
+  ulineTowers(b,a,z)
+  ulineDepot(b,a,z)
+  for(const d of depotEnds(c))if(d>a&&d<z)split.push(d)
   const han=c.track.han
   if(han)for(const d of [han.north,han.south,han.yongsan-c.dir*1100,han.yongsan-c.dir*650,han.yongsan-c.dir*260,han.yongsan-c.dir*180,han.noryangjin+c.dir*460])if(d>a&&d<z)split.push(d)
   const transitions:{d:number,out:number}[]=[]

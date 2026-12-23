@@ -5,6 +5,7 @@ import {stationDoors} from './openStation.ts'
 import {finishPitch} from './platform-finish.ts'
 import {platformDetails} from './platform-details.ts'
 import {stationSurvey} from './station-survey.ts'
+import {doorStuds} from './stations/arex-parts.ts'
 import type {signs} from './signs.ts'
 
 // Seoul Metro 9, Gimpo Airport plans A-102/A-103 and section A-111.
@@ -188,7 +189,7 @@ export function gimpoTransfer(b:Batch,st:Platform,labels:Labels,f:number,leaves:
       [q+s*.74,f+4.09],[q+s*1.14,ceiling]],tint(ivory,.62))
     b.sweep('ribs',a,z,[[edge+s*2.95,f+.01],[edge+s*3.23,f+.01]],0xedd188,.3)
     for(const d of positions){
-      b.sweep('bumps',d-.93,d+.93,[[edge+s*.56,f+.014],[edge+s*.86,f+.014]],0xffd048,.3)
+      doorStuds(b,d,u=>edge+s*u,f,false,0xffd048)
       if(local&&upper)for(let i=0;i<4;i++)
         b.box('paint',d+i*.47-.7,edge+s*2.18,f+.019,2.11,.012,.055,i===3?0x279663:0xc24242)
     }

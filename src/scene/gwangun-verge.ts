@@ -26,7 +26,8 @@ export function gwangunCover(c:Course,d:number,side:number){
   const from=origin(c)
   if(from===undefined||side!==c.dir*c.layoutSign(d))return false
   const u=(d-from)*c.dir
-  return u>cover[0]&&u<cover[1]
+  // Nor does a wall stand before the switchgear house.
+  return u>cover[0]&&u<cover[1]||Math.abs(u-hut)<24
 }
 
 function shed(b:Batch,from:number,near:number,far:number,side:number){
@@ -82,6 +83,8 @@ export function gwangunVerge(b:Batch,a:number,z:number){
   if(far>3080)sangbongVillas(b,near,far,place,c.dir)
   const plant=(u:number,offset:number,height:number,width:number,rng:()=>number,low:boolean)=>{
     const {d,x}=place(u,offset),p=b.coord(d,x,low?-.5:-.9)
+    // Tracks beside the line keep their clearance (window at 454 m).
+    if(land?.yard?.(p.x,p.z))return
     if(!low&&(land&&!land.plantingClear(p.x,p.z,width)||(land?.roofAt?.(p.x,p.z)??-Infinity)>-Infinity))return
     tree(b,p.x,low?p.y:land?.ground?.(p.x,p.z)??p.y,p.z,height,rng,width,low)
   }
@@ -100,11 +103,13 @@ export function gwangunVerge(b:Batch,a:number,z:number){
     }
     if(inside(pines,u)&&i%2===0){
       // Between the screen and the street behind it, wherever there is room.
-      const width=3.6+rng()*1.4,spot=[5.6,4.8,4.1,6.6,7.8].find(o=>{
+      // The pines close up above the wall, twice as high as it (56183-56191).
+      const width=3.9+rng()*1.5,slim=(o:number)=>width*(o<5?.6:1)
+      const spot=[5.6,4.8,4.1,6.6,7.8,9.4,11,12.8,14.6].find(o=>{
         const {d,x}=place(u,o),p=b.coord(d,x,0)
-        return !onStreet(b.kit,p.x,p.z,.8)
+        return !onStreet(b.kit,p.x,p.z,.8)&&(!land||land.plantingClear(p.x,p.z,slim(o)))
       })
-      if(spot)plant(u,spot+rng()*.5,6.4+rng()*2.8,width*(spot<5?.6:1),rng,false)
+      if(spot)plant(u,spot+rng()*.2,8.6+rng()*3.2,slim(spot),rng,false)
     }
   }
   for(const u of vents)if(near<=u&&far>u){
@@ -112,7 +117,7 @@ export function gwangunVerge(b:Batch,a:number,z:number){
     b.box('steel',d,x,1.72,.16,.62,.95,0x2a7c6e)
     for(let i=0;i<5;i++)b.box('steel',d,place(u,2.24).x,1.5+i*.11,.05,.05,.85,0x1d5c51)
   }
-  if(near<=hut&&far>hut)equipment(b,place,(x,z)=>land?.ground?.(x,z))
+  if(near<=hut&&far>hut)equipment(b,place)
   if(b.kit.has('Seoul foliage')&&near<=hut&&far>hut)for(const [u,offset,h] of [[-9,12.5,8.4],[-12.5,13.5,7.6],[-16,12.2,8.9]]){
     plant(hut+u,offset,h,h*.62,random(hut+u*7),false)
   }
@@ -120,11 +125,12 @@ export function gwangunVerge(b:Batch,a:number,z:number){
 
 // Pale green switchgear house beside the line, with cabinets and a wire
 // fence before it (01:06 of the running time above).
-function equipment(b:Batch,place:(u:number,offset:number)=>{d:number,x:number},ground:(x:number,z:number)=>number|undefined){
-  const at=place(hut,6.9),p=b.coord(at.d,at.x,0)
-  const base=Math.min(-.55,Math.max(-2.4,(ground(p.x,p.z)??p.y-.6)-p.y))
+function equipment(b:Batch,place:(u:number,offset:number)=>{d:number,x:number}){
+  const at=place(hut,6.9)
+  // Level with the ballast in the window view, on a deep footing.
+  const base=-.5
   const s=b.course.dir*b.course.layoutSign(at.d),front=at.x-s*1.45,green=0xb4c3a3,dir=b.course.dir
-  b.box('cement',at.d,at.x,base-.4,3.3,1,11.4,0x9d9b93)
+  b.box('cement',at.d,at.x,base-1.4,3.9,3,13,0x9d9b93)
   b.box('paint',at.d,at.x,base+1.55,2.9,2.9,10.8,green)
   b.box('paint',at.d,at.x,base+3.06,3.2,.16,11.1,0xc9d0bd)
   for(let i=0;i<=9;i++)b.box('paint',at.d+(i/9-.5)*10.6,front-s*.03,base+1.55,.05,2.86,.07,0x98a688)

@@ -6,20 +6,23 @@
 
 | 자료 | 모양 | 출구 수 |
 |---|---|---:|
-| `teal` | 노란 머리와 청록 몸체를 원기둥 위에 올린 표지. 역명을 세로로 쓴다. | 197 |
-| `blue` | 청록 표지와 같은 모양에 파란 몸체. 일산선·과천선·안산선 역에 있다. | 114 |
-| `black` | 땅에서 바로 서는 검은 사각 표지 기둥. 노란 머리 아래에 출구 번호가 있다. | 192 |
-| `slope` | 계단을 따라 뒤로 낮아지는 유리 지붕과 옆 유리 | 134 |
-| `stone` | 덮개 없는 계단 입구 양쪽의 화강암 기둥. "지하철입구"를 새겼다. | 133 |
-| `iron` | 낮은 벽 위의 검은 무늬 난간 | 146 |
+| `teal` | 노란 머리와 청록 몸체를 원기둥 위에 올린 표지. 역명을 세로로 쓴다. | 200 |
+| `blue` | 청록 표지와 같은 모양에 파란 몸체. 일산선·과천선·안산선 역에 있다. | 115 |
+| `black` | 땅에서 바로 서는 검은 사각 표지 기둥. 노란 머리 아래에 출구 번호가 있다. | 196 |
+| `slope` | 계단을 따라 뒤로 낮아지는 유리 지붕과 옆 유리 | 137 |
+| `stone` | 덮개 없는 계단 입구 양쪽의 화강암 기둥. "지하철입구"를 새겼다. | 135 |
+| `iron` | 낮은 벽 위의 검은 무늬 난간 | 148 |
+| `bow` | `slope` 가운데 지붕이 활처럼 휘어 뒤쪽 턱까지 내려오고 입구 앞으로 내민 출구 | 6 |
+| `truss` | 격자 보가 받치는 얇은 판 지붕. 길 쪽이 높고 옆 기둥이 바깥으로 기운다. | 3 |
+| `barrel` | 입구의 곧은 가로대 뒤로 솟은 반원통 유리 지붕 | 1 |
 | `round` | 난간 없이 뒤로 갈수록 높아지는 둥근 화강암 옆벽 | 2 |
 | `cap` | 둥근 기둥에 얹은 두꺼운 금속 지붕. 모서리가 둥글고 옆이 트였다. | 45 |
-| `pier` | 굵은 돌기둥 두 개에 얹어 길 쪽으로 들린 얇은 지붕과 뒤의 유리 상자. 번호판이 지붕 밑에 달린다. | 38 |
+| `pier` | 굵은 돌기둥 두 개에 얹어 길 쪽으로 들린 얇은 지붕과 뒤의 유리 상자. 번호판이 지붕 밑에 달린다. | 40 |
 | `glaze` | 청록이나 갈색이 도는 유리. 첫 색은 지붕, 둘째 색은 옆 유리이다. | 8 |
 | `visor` | 입구 위로 솟은 유리 상자와 앞으로 내민 유리 차양 | 2 |
 | `gate` | 앞쪽 돌기둥 둘이 받치는 두꺼운 지붕 | 2 |
-| `mouth` | 입구를 채운 에스컬레이터(`e`)와 계단(`s`)의 순서. 길에서 볼 때 왼쪽부터 적는다. | 28 |
-| `steps` | 보도에서 입구 앞 화강암 바닥까지 오르는 단의 수(1~4) | 89 |
+| `mouth` | 입구를 채운 에스컬레이터(`e`)와 계단(`s`)의 순서. 길에서 볼 때 왼쪽부터 적는다. | 165 |
+| `steps` | 보도에서 입구 앞 화강암 바닥까지 오르는 단의 수(1~4) | 235 |
 
 높이와 굵기는 사진 속 사람과 계단에 견준 추정이다. 청록 표지의 꼭대기는 약 4.0 m, 검은 표지는 약 3.8 m, 돌기둥은 약 1.5 m, 난간 위는 약 1.5 m, 금속 지붕의 아랫면은 약 2.6 m, 돌기둥 지붕의 앞 끝은 약 3.1 m로 두었다. 표지 기둥은 출구 옆이나 앞에 빈 보도가 있을 때만 세우며, 실제로 선 쪽과 다를 수 있다.
 
@@ -99,6 +102,8 @@
 | 대흥 | 1 | 검은 표지, 경사 지붕, 에스컬레이터 둘 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-625-Daeheung-station-entrance-1-20191022-072540.jpg) |
 | 대흥 | 2 | 경사 지붕 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-625-Daeheung-station-entrance-2-20191022-072420.jpg) |
 | 대흥 | 4 | 청록 표지, 경사 지붕 | [사진](https://history.seoul.go.kr/archive/bbsctt/view.do?bbscttSn=2512220136&key=2211220005) |
+| 도곡 | 1 | 하늘색 표지, 경사 지붕 | [사진](https://blog.hamatokotan.com/station/kr/dogok/) |
+| 도곡 | 4 | 경사 지붕 | [사진](https://commons.wikimedia.org/wiki/File:%E9%81%93%E8%B0%B7%E9%A7%85%E3%81%AE4%E7%95%AA%E5%87%BA%E5%85%A5%E3%82%8A%E5%8F%A3.jpg) |
 | 독바위 | 1 | 청록 표지 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-613-Dokbawi-station-entrance-1-20191022-111418.jpg) |
 | 돌곶이 | 1 | 청록 표지, 돌기둥, 난간 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-643-Dolgoji-station-entrance-1-20181125-142920.jpg) |
 | 돌곶이 | 2 | 청록 표지, 돌기둥, 난간 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-643-Dolgoji-station-entrance-2-20181125-143056.jpg) |
@@ -116,7 +121,7 @@
 | 마장 | 1 | 검은 표지, 돌기둥 | [사진](https://m.blog.naver.com/qkrtmdwns0x/222657261571) |
 | 마장 | 3 | 돌기둥, 난간 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-541-Majang-station-entrance-3-20180915-073814.jpg) |
 | 마장 | 4 | 경사 지붕, 에스컬레이터 둘 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-541-Majang-station-entrance-4-20180915-073644.jpg) |
-| 마천 | 1 | 청록 표지, 유리색, 계단·에스컬레이터·에스컬레이터 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-P555-Macheon-station-entrance-1-20180915-110058.jpg) |
+| 마천 | 1 | 청록 표지, 유리색, 반원통 지붕, 계단·에스컬레이터·에스컬레이터 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-P555-Macheon-station-entrance-1-20180915-110058.jpg) |
 | 마포 | 3 | 검은 표지, 경사 지붕, 에스컬레이터 둘 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-528-Mapo-station-entrance-3-20180915-140440.jpg) |
 | 마포 | 4 | 검은 표지, 경사 지붕 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-528-Mapo-station-entrance-4-20180915-140644.jpg) |
 | 마포구청 | 1 | 청록 표지, 경사 지붕, 에스컬레이터 둘 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-620-Mapo-gu-office-station-entrance-1-20191022-085310.jpg) |
@@ -151,7 +156,7 @@
 | 방화 | 3 | 돌기둥, 난간 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-510-Banghwa-station-entrance-3-20180914-172916.jpg) |
 | 방화 | 4 | 돌기둥, 난간 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-510-Banghwa-station-entrance-4-20180914-173018.jpg) |
 | 버티고개 | 2 | 청록 표지, 돌기둥, 난간 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-632-Beotigogae-station-entrance-2-20181125-161614.jpg) |
-| 버티고개 | 3 | 청록 표지, 에스컬레이터·계단·에스컬레이터 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-632-Beotigogae-station-entrance-3-20181125-161416.jpg) |
+| 버티고개 | 3 | 청록 표지, 격자 보 지붕, 에스컬레이터·계단·에스컬레이터 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-632-Beotigogae-station-entrance-3-20181125-161416.jpg) |
 | 별내 | 4 | 검은 표지 | [사진](https://m.blog.naver.com/qkrtmdwns0x/223559869677) |
 | 보라매 | 5 | 청록 표지 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-742-Boramae-station-entrance-5-20191023-150722.jpg) |
 | 보라매 | 6 | 청록 표지 | [사진](https://commons.wikimedia.org/wiki/File:20240130_%EB%B3%B4%EB%9D%BC%EB%A7%A4%EC%97%AD_6%EB%B2%88%EC%B6%9C%EA%B5%AC.jpg) |
@@ -234,10 +239,10 @@
 | 어린이대공원 | 4 | 검은 표지, 난간, 돌기둥 | [사진](https://commons.wikimedia.org/wiki/File:Q68853_Children%27s_Grand_Park_A04.jpg) |
 | 여의나루 | 1 | 검은 표지 | [사진](https://m.blog.naver.com/qkrtmdwns0x/222717695603) |
 | 여의나루 | 2 | 검은 표지 | [사진](https://commons.wikimedia.org/wiki/File:20260424_%EC%97%AC%EC%9D%98%EB%82%98%EB%A3%A8%EC%97%AD_2%EB%B2%88_%EC%B6%9C%EA%B5%AC.jpg) |
-| 여의나루 | 4 | 검은 표지, 유리색, 에스컬레이터 둘 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-527-Yeouinaru-station-entrance-4-20180915-141950.jpg) |
+| 여의나루 | 4 | 검은 표지, 경사 지붕, 유리색, 에스컬레이터 둘 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-527-Yeouinaru-station-entrance-4-20180915-141950.jpg) |
 | 역촌 | 1 | 청록 표지, 돌기둥, 난간 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-611-Yeokchon-station-entrance-1-20191022-103912.jpg) |
-| 역촌 | 2 | 검은 표지, 에스컬레이터 둘 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-611-Yeokchon-station-entrance-2-20191022-115052.jpg) |
-| 역촌 | 4 | 에스컬레이터 둘 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-611-Yeokchon-station-entrance-4-20191022-104708.jpg) |
+| 역촌 | 2 | 검은 표지, 격자 보 지붕, 에스컬레이터 둘 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-611-Yeokchon-station-entrance-2-20191022-115052.jpg) |
+| 역촌 | 4 | 격자 보 지붕, 에스컬레이터 둘 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-611-Yeokchon-station-entrance-4-20191022-104708.jpg) |
 | 영등포시장 | 1 | 청록 표지, 유리색 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-524-Yeongdeungpo-market-station-entrance-1-20180915-150126.jpg) |
 | 영등포시장 | 4 | 청록 표지, 돌기둥, 난간 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-524-Yeongdeungpo-market-station-entrance-4-20180915-150302.jpg) |
 | 오목교 | 4 | 돌기둥, 난간 | [사진](https://m.blog.naver.com/qkrtmdwns0x/222672593819) |

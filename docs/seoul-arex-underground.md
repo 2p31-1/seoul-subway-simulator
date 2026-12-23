@@ -33,3 +33,13 @@
 - 공항화물청사: [1번 승강장](https://commons.wikimedia.org/wiki/File:AREX-Incheon_International_Airport_Cargo_Terminal_Stn-Platform_No_1-1.jpg), [2번 승강장](https://commons.wikimedia.org/wiki/File:AREX-Incheon_International_Airport_Cargo_Terminal_Stn-Platform_No_2-2.jpg), [2번 승강장 엘리베이터](https://commons.wikimedia.org/wiki/File:AREX-Incheon_International_Airport_Cargo_Terminal_Stn-Platform_No_2-1.jpg), [벽 역명판](https://sta.nuttari.net/overseas/korea/arex/incheon-intl-airport-cargo-terminal)
 - 인천공항1터미널: [승강장](https://commons.wikimedia.org/wiki/File:AREX-Incheon-intl-airport-platform.jpg), [승강장 2018-09](https://commons.wikimedia.org/wiki/File:AREX-A10-Incheon-international-airport-terminal-1-station-platform-20180913-155552.jpg), [승강장 2024-03](https://commons.wikimedia.org/wiki/File:202403_AREX_Local_Platform_1%2C2_of_Incheon_International_Airport_Terminal_1_Station.jpg), [천장](https://sta.nuttari.net/overseas/korea/arex/incheon-intl-airport), 유리 볼트 [1](https://commons.wikimedia.org/wiki/File:AREX-IncheonInternationalAirport.jpg)·[2](https://commons.wikimedia.org/wiki/File:Incheonairport-arexstation-jpgver.jpg)·[3](https://commons.wikimedia.org/wiki/File:%40ICN_-_panoramio_%281%29.jpg), [직통열차 승강장](https://commons.wikimedia.org/wiki/File:Q54255_Incheon_International_Airport_A03.JPG)
 - 인천공항2터미널: [승강장](https://commons.wikimedia.org/wiki/File:Q31178924_ICN_Terminal_2_02.jpg), [기둥 역명판 2018-11](https://commons.wikimedia.org/wiki/File:AREX-A11-Incheon-international-airport-terminal-2-station-sign-20181120-175312.jpg), [안전문 2018-11](https://commons.wikimedia.org/wiki/File:AREX-A11-Incheon-international-airport-terminal-2-station-sign-20181120-175300.jpg)
+
+## 문 둘레
+
+| 부분 | 모습 | 근거 |
+| --- | --- | --- |
+| 점자판과 세모 | 문마다 노란 점자판 한 줄. 검은 세모 셋은 점자판과 문턱 사이 바닥에 있고 가운데만 문을 등진다. 마곡나루는 세모가 점자판 안에 있다 | 사진 확인(서울역, 홍대입구, 김포공항, 계양, 청라국제도시, 영종, 운서, 공항화물청사, 마곡나루). 나머지 역은 추정 |
+| 문 위 띠(지하역) | 회색 판에 역명을 바로 인쇄. 이 역은 흰 글자, 양옆 역은 검은 글자, 파란 원 안의 역 번호 | 사진 확인(디지털미디어시티, 마곡나루, 김포공항, 인천공항1·2터미널). 김포공항 환승 승강장은 기존 방향 안내판을 그대로 쓴다 |
+| 문 아래 띠 | 짙은 회색 띠에 노란 "발빠짐 주의" | 사진 확인(홍대입구, 마곡나루, 김포공항, 계양, 영종). 나머지 역은 추정 |
+
+김포공항의 9호선 쪽도 세모가 점자판 밖에 있다(사진 확인). 점자판과 세모의 크기는 바닥 돌의 줄눈에 견주어 어림했다. 세모 안의 문 번호와 파란 휠체어 표시는 그리지 않았다.

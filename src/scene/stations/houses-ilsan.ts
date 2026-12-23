@@ -51,14 +51,16 @@ export function neunggok(s:Site,labels:Labels){
   }
   // Porch: its nose reaches out over the steps to the left.
   const m=10
-  const rim=(k:number):Point=>{const t=Math.PI*k/m;return [-3-12*Math.cos(t),front+.3+9.4*Math.sin(t)*(1-.18*Math.cos(t)),5.6+1.3*Math.sin(t)]}
+  const rim=(k:number):Point=>{const t=Math.PI*k/m;return [-3-12*Math.cos(t),front+.3+9.4*Math.sin(t)*(1-.18*Math.cos(t)),5.6+1.3*Math.sin(t)+1.1*(1-Math.cos(t))]}
+  // The right-hand end sweeps up (41493).
+  const lift=(p:Point)=>1.1*(p[0]+15)/12
   for(let k=0;k<m;k++){
     const e=rim(k),f=rim(k+1),up=(p:Point,h:number):Point=>[p[0],p[1],p[2]+h]
-    s.quad(0xa9aeb0,up(e,.62),up(f,.62),[f[0],front,6.9],[e[0],front,6.9])
-    s.quad(0x99775a,e,f,[f[0],front,5.5],[e[0],front,5.5])
+    s.quad(0xa9aeb0,up(e,.62),up(f,.62),[f[0],front,6.9+lift(f)],[e[0],front,6.9+lift(e)])
+    s.quad(0x99775a,e,f,[f[0],front,5.5+lift(f)],[e[0],front,5.5+lift(e)])
     s.quad(0xb9bec0,e,f,up(f,.62),up(e,.62))
   }
-  for(const [u,v] of [[-12,front+5.2],[-3,front+8.4],[6,front+6]])s.rod([u,v,-.4],[u*.97,v-.5,6.1],.2,0xd9dbd8)
+  for(const [u,v] of [[-12,front+5.2],[-3,front+8.4],[6,front+6]])s.rod([u,v,-.4],[u*.97,v-.5,6.1+lift([u,0,0])],.2,0xd9dbd8)
   s.box('base',-3,front+4,floor/2-.4,25,8,floor+.8,0xbab5a9)
   steps(s,-3,front+8,25,floor)
   s.box('rubber',-3,front+.1,2.9,12,.14,4.2,0x2c3437)
