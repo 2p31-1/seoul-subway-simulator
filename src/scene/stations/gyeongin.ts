@@ -15,7 +15,7 @@ import {onyangSides,onyangWidth} from './onyang.ts'
 import {oryuDong} from './oryudong.ts'
 import {finishPitch} from '../platform-finish.ts'
 import {hangGuide} from './direction-boards.ts'
-import {archFront,barrelStair,bowedFront,discSign,oriel,sweptRoof,brow,frontBlock,frontMouth,hallFront,hallRoof,liftTower} from './hall-front.ts'
+import {archFront,barrelStair,bowedFront,discSign,floatingRoof,oriel,risingEnd,sweptRoof,brow,frontBlock,frontMouth,hallFront,hallRoof,liftTower} from './hall-front.ts'
 import {underStation} from './under-station.ts'
 import {basketStops,litterBasket,phoneStops,islandRoom,platformShop,roomStops,postPhone,wallSeats,shopStops,vendingPair,vendingStops} from './platform-furniture.ts'
 
@@ -464,6 +464,8 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
   const eave=hall.eave??.12
   shell(b,a-eave,z+eave,l-eave,r+eave,hall.top,hall.top+.34,hall.trim??hall.roof,axis)
   hallRoof(b,a,z,l,r,hall,axis)
+  if(hall.head)risingEnd(b,a,z,l,r,c.dir,slab,hall,axis)
+  if(hall.float)floatingRoof(b,(a+z)/2,l,r,hall.float,hall,axis)
   // Bands and glazing for every storey, set just outside the walls.
   const floors=Math.max(1,Math.round((hall.top-slab-1.5)/4.1)),storey=(hall.top-slab-1.3)/floors
   const across=(d:number,s:number,y:number,w:number,h:number,color:number,key='base')=>
@@ -504,7 +506,7 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
         b.quad('steel',b.coord(d,x+points[i-1][0],hall.top+.3),b.coord(d,x+points[i+1][0],hall.top+.3),v(i+1),v(i-1),hall.glass)
       }
     }
-  }else if(hall.bow===undefined&&hall.hip===undefined)for(const t of [.3,.68])for(const k of [-.2,.24]){
+  }else if(hall.bow===undefined&&hall.hip===undefined&&!hall.float&&!hall.head)for(const t of [.3,.68])for(const k of [-.2,.24]){
     const d=a+(z-a)*t
     b.box('base',d,axis(d)+(l+r)/2+k*(r-l),hall.top+.95,2.5,1.24,4.6,0xbec0bb)
   }

@@ -1,4 +1,4 @@
-import {HALF,PI,type Batch} from '../geometry.ts'
+import {HALF,PI,random,type Batch} from '../geometry.ts'
 import type {Hall} from './gyeongin-halls.ts'
 
 /** Street front below a hall over the tracks: glazed bays between piers, and
@@ -427,4 +427,82 @@ export function discSign(b:Batch,d:number,x:number,y:number,name:string,color:nu
   }
   for(const s of [-1,1])b.face(name,d,x+s*.28,y+.98,4.9,1.8375,s*HALF)
   for(const k of [-2.4,2.4])b.box('steel',d+k,x,y-.5,.16,1,.16,0x7d8486)
+}
+
+/** End of the hall rising towards the square, with the roof climbing to it.
+ *  Jeongok (#18959) folds the end into pale and dark facets around a slanted
+ *  window; Yeoncheon (#18958) frames a deep glazed end and scatters light and
+ *  dark sheets over its grey sides. The rise and the folds are estimates. */
+export function risingEnd(b:Batch,a:number,z:number,l:number,r:number,s:number,slab:number,hall:Hall,axis:(d:number)=>number){
+  const {rise,kind,panels}=hall.head!,top=hall.top+.34,end=(s<0?l:r)+s*.02,from=(l+r)/2-s*(r-l)*.12,face=end+s*.05
+  const p=(d:number,x:number,y:number)=>b.coord(d,axis(d)+x,y)
+  b.quad('base',p(a-.12,from,top),p(z+.12,from,top),p(z+.12,end,top+rise),p(a-.12,end,top+rise),hall.roof)
+  for(const d of [a,z])b.quad('front-panel',p(d,from,top-.34),p(d,end,top-.34),p(d,end,top+rise),p(d,from,top),hall.wall,2.4)
+  b.quad('front-panel',p(a,end,top-.34),p(z,end,top-.34),p(z,end,top+rise),p(a,end,top+rise),hall.wall,2.4)
+  if(kind==='frame'){
+    // Dark reveal with tall panes, the side walls carried past it.
+    const low=slab+2.6,high=top+rise-.9
+    b.box('base',(a+z)/2,axis((a+z)/2)+face,(low+high)/2,.12,high-low,z-a-3.2,0x33373a)
+    b.box('steel',(a+z)/2,axis((a+z)/2)+face+s*.06,(low+high)/2-.3,.08,high-low-1.3,z-a-6,hall.glass)
+    for(let i=0;i<=6;i++)b.box('steel',a+3+(z-a-6)*i/6,axis((a+z)/2)+face+s*.12,(low+high)/2-.3,.08,high-low-1.3,.09,0xc3c7c8)
+    for(const d of [a+.8,z-.8])b.box('front-panel',d,axis(d)+face+s*.8,(low+high)/2,1.7,high-low+1.6,1.6,hall.wall)
+    b.box('base',(a+z)/2,axis((a+z)/2)+face+s*.8,high+.45,1.7,.9,z-a,hall.roof)
+    const rng=random(9011),floors=Math.max(1,Math.round((hall.top-slab-1.5)/4.1)),storey=(hall.top-slab-1.3)/floors
+    for(const d of [a,z])for(let i=0;i<90;i++){
+      const u=rng(),x=(s<0?r:l)+(end-(s<0?r:l))*u,crest=top-.6+Math.max(0,(x-from)*s)/Math.abs(end-from)*rise
+      const wide=1.5+rng()*1.7,h=.5+rng()*.25,y=slab+1.5+rng()*(crest-slab-2.6),out=d===a?-.17:.17
+      const tone=panels[Math.floor(rng()*panels.length)]
+      // Leave the windows of each storey free.
+      const part=((y-slab-1.3)/storey)%1,tall=(h+wide*.14)/storey
+      if(y<hall.top-.3&&part+tall>.33&&part<.77)continue
+      b.quad('base',p(d+out,x-wide/2,y),p(d+out,x+wide/2,y+wide*.14),p(d+out,x+wide/2+.45,y+h+wide*.14),p(d+out,x-wide/2+.45,y+h),tone)
+    }
+    return
+  }
+  // Rim of the end and two points pushed out of it. Everything between is flat.
+  const w=z-a,at=(u:number,v:number,q:number)=>p(a+w*u,end+s*q,slab+(top+rise-slab)*v)
+  const k=b.course.dir>0?1:0,m=(u:number)=>k?u:1-u
+  const rim=[[0,.04],[.36,-.05],[.72,-.05],[1,.1],[1,.72],[.74,1],[.2,1],[0,.6]] as const,q=[.36,.55,3.1] as const,v=[.7,.38,3.4] as const
+  const tri=(i:readonly number[],j:readonly number[],h:readonly number[],color:number,key='front-panel')=>{
+    const [e,f,g]=[i,j,h].map(([u,y,o=0])=>at(m(u),y,o))
+    b.quad(key,e,f,g,g,color,2.4)
+  }
+  const [pale,dark]=panels
+  tri(rim[0],rim[1],q,pale);tri(rim[1],v,q,dark);tri(rim[1],rim[2],v,pale);tri(rim[2],rim[3],v,dark)
+  tri(rim[3],rim[4],v,pale);tri(rim[4],rim[5],v,pale);tri(rim[5],q,v,hall.glass,'steel');tri(rim[5],rim[6],q,pale)
+  tri(rim[6],rim[7],q,dark);tri(rim[7],rim[0],q,pale)
+  for(let i=1;i<5;i++){
+    const t=i/5,e=[rim[5][0]+(q[0]-rim[5][0])*t,rim[5][1]+(q[1]-rim[5][1])*t,q[2]*t],f=[v[0]+(q[0]-v[0])*t,v[1]+(q[1]-v[1])*t,v[2]+(q[2]-v[2])*t]
+    b.rod('steel',at(m(e[0]),e[1],e[2]+.05),at(m(f[0]),f[1],f[2]+.05),.06,0xd5d8d8)
+  }
+  // White columns under the folds.
+  for(const u of [.1,.36,.64,.9])b.pole('base',a+w*u,axis(a+w*u)+end+s*.7,(slab-1.7)/2+.2,.48,slab+2.1,0xe9eae7)
+}
+
+/** Roof held clear of the hall on dark posts, over a glazed storey: Dangjeong
+ *  (#18867). The posts lean a little. Spans and heights are estimates. */
+export function floatingRoof(b:Batch,d:number,l:number,r:number,half:number,hall:Hall,axis:(d:number)=>number){
+  const top=hall.top+.34,under=top+5,x=(l+r)/2,w=(r-l)/2+2.4,p=(u:number,q:number,y:number)=>b.coord(d+u,axis(d+u)+x+q,y)
+  const low=[[-half+1.8,-w+2.2],[half-1.8,-w+2.2],[half-1.8,w-2.2],[-half+1.8,w-2.2]] as const
+  const mid=[[-half,-w,1.5],[half,-w,.9],[half,w,1.5],[-half,w,.9]] as const
+  const crest=[[-half*.55,-w*.55],[half*.55,-w*.55],[half*.55,w*.55],[-half*.55,w*.55]] as const
+  const A=low.map(([u,q])=>p(u,q,under)),B=mid.map(([u,q,y])=>p(u,q,under+y)),C=crest.map(([u,q])=>p(u,q,under+2.3))
+  b.quad('front-panel',A[0],A[1],A[2],A[3],0x77797b,2.4)
+  for(let i=0;i<4;i++){
+    const j=(i+1)%4
+    b.quad('front-panel',A[i],A[j],B[j],B[i],0x8d8f90,2.4)
+    b.quad('front-panel',B[i],B[j],C[j],C[i],0xb9bcbd,2.4)
+  }
+  b.quad('front-panel',C[0],C[1],C[2],C[3],0xb9bcbd,2.4)
+  const g=[half-5,w-7] as const
+  for(const s of [-1,1]){
+    b.box('steel',d+s*g[0],axis(d)+x,top+2.5,2*g[1],5,.1,hall.glass)
+    b.box('steel',d,axis(d)+x+s*g[1],top+2.5,.1,5,2*g[0],hall.glass)
+    // Glass balustrade of the open deck.
+    b.box('glass',d,axis(d)+x+s*(w-2.7),top+.55,.04,1.1,2*half-3,0xb4c6c9)
+    for(let i=0;i<=3;i++){
+      const u=(i/3-.5)*(2*half-5)
+      b.rod('steel',p(u,s*(w-4),top),p(u*1.06,s*(w-3.3),under+.1),.34,0x3b3e41)
+    }
+  }
 }
