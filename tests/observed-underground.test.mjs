@@ -5,6 +5,7 @@ import {departure} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
 import {wallPattern} from '../src/scene/stations/wall-patterns.ts'
 import {Station} from '../src/scene/station.ts'
+import {hallHoles} from '../src/scene/concourse.ts'
 
 function platform(route,id,dir){
   const {plan,tracks}=departure(db,route,dir===1?0:db[route].stops.length-1,dir)
@@ -69,3 +70,22 @@ for(const dir of [1,-1]){
     }
   })
 }
+
+test('Line 1 pipes stay under the bare slab, clear of the lights, the doors and the stairs',()=>{
+  let checked=0
+  for(const dir of [1,-1])for(const id of ['124','125','130','131','133']){
+    const {model,sweeps}=platform('K1',id,dir),{y,aprons,hall}=model
+    const pipes=sweeps.filter(s=>s.key==='paint'&&Math.min(...s.points.map(p=>p[1]))>y-.36&&Math.max(...s.points.map(p=>p[1]))<y+.05)
+    assert.ok(pipes.length>=5,id)
+    assert.ok(!sweeps.some(s=>s.key==='ceiling-panel'))
+    for(const {a,z,points} of pipes){
+      const l=Math.min(...points.map(p=>p[0])),r=Math.max(...points.map(p=>p[0]))
+      assert.ok(aprons.some(p=>l>p.left+(p.fence<0?0:.55)&&r<p.right-(p.fence>0?0:.55)),id+' '+l)
+      for(const [u,v] of hall?hallHoles(hall):[]){
+        checked++
+        assert.ok(z<=hall.well[0]||a>=hall.well[1]||r<=u||l>=v,id+' over the stairs')
+      }
+    }
+  }
+  assert.ok(checked>50)
+})
