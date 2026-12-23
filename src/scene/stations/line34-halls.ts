@@ -2,6 +2,7 @@ import type {Batch} from '../geometry.ts'
 import {canvasMap} from '../materials.ts'
 import {finishPitch} from '../platform-finish.ts'
 import type {Post} from './own-halls.ts'
+import {flightWalls} from './line34-flights.ts'
 
 // Features that only one ticket hall of Lines 3 and 4 has, read from
 // photographs taken at the gates. Links are in docs/seoul-concourse.md.
@@ -22,8 +23,8 @@ const strip=(b:Batch,h:number,[u,l0,r0]:readonly number[],[v,l1,r1]:readonly num
   b.quad('paint',b.coord(u,l0,h),b.coord(u,r0,h),b.coord(v,r1,h),b.coord(v,l1,h),color)
 
 /** Pyeongchon: concrete ribs in a deep grid. Every other bay holds a lamp. */
-const waffle:Feature=(b,{left,right,a,z,gate,top})=>{
-  const n=2*Math.max(3,Math.round((right-left)/3.4)),w=(right-left)/n,h=top-.17,color=0xb9ab86
+const waffle=(color=0xb9ab86):Feature=>(b,{left,right,a,z,gate,top})=>{
+  const n=2*Math.max(3,Math.round((right-left)/3.4)),w=(right-left)/n,h=top-.17
   for(let i=0;i<n;i++){
     // A lamp hangs in the middle of every other bay.
     const c=left+(i+.5)*w
@@ -254,12 +255,27 @@ const jambs=(band?:number):Feature=>(b,{right,gate,y})=>{
   }
   b.box('steel',gate+Math.cos(.4)*(r+.06),x+Math.sin(.4)*(r+.06),y+1.1,.03,.5,.03,0x9aa0a2)
 }
+/** Nokbeon: tan and orange tiles on edge up the square columns (#39461). */
+const stripes:Feature=(b,{posts,y})=>{
+  for(const [d,x,r,tall] of posts??[]){
+    const o=r*.8+.006,h=tall-.34
+    for(const [at,wide,color] of [[-.2,.1,0xc99a66],[.02,.1,0xcf8f58],[.24,.06,0xc99a66]] as const)for(const s of [-1,1]){
+      b.face('paint',d+s*o,x+at,y+.34+h/2,wide,h,s>0?Math.PI:0,color)
+      b.face('paint',d+at,x+s*o,y+.34+h/2,wide,h,-s*Math.PI/2,color)
+    }
+  }
+}
 const halls:Readonly<Record<string,readonly Feature[]>>={
-  'K3/320':[jambs(0xe8792b)],'K3/324':[lines([[.95,.24],[2.05,.24]],0x8a5b41)],'K3/338':[stars],'K3/343':[ducts,jambs()],
+  'K3/320':[jambs(0xe8792b)],'K3/324':[lines([[.95,.24],[2.05,.24]],0x8a5b41)],'K3/323':[stripes],'K3/325':[lines([[.98,.07],[1.14,.07],[2.02,.07],[2.18,.07]],0xf1f0ea)],'K3/327':[waffle(0x55544d)],'K3/338':[stars],'K3/343':[ducts,jambs()],
   'K4/408':[stained],'K4/413':[drum],'K4/415':[blades,askewFloor,jambs()],'K4/417':[bars,jambs()],'K4/419':[fans],
   'K4/421':[sheets],'K4/422':[arches],'K4/424':[askewTiles],'K4/425':[forests],'K4/426':[meander],
   'K4/427':[plaid],'K4/429':[cascade],
-  'K4/440':[askew],'K4/441':[waffle],'K4/442':[green]
+  'K4/435':[lines([[.44,.6]],0xb5703f),lines([[.96,.1],[2.08,.1],[2.34,.1]],0x5f8262)],
+  'K4/438':[lines([[.9,.1],[1.86,.1]],0xc9905c),lines([[1.14,.1],[2.12,.1]],0xb8968a)],
+  'K4/440':[askew],'K4/441':[waffle()],'K4/442':[green]
 }
 export const lineHallKeys=Object.keys(halls)
-export function lineHall(b:Batch,station:string,room:Room){for(const f of halls[station]??[])f(b,room)}
+export function lineHall(b:Batch,station:string,room:Room){
+  for(const f of halls[station]??[])f(b,room)
+  flightWalls(b,station,room)
+}

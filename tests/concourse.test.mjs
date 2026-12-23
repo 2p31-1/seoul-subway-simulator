@@ -379,7 +379,7 @@ test('features of single halls on Lines 3 and 4 stay clear of the walk, the stai
       const wall=p.x1<left+.1||p.x0>right-.1
       assert.ok(wall||p.y0>y+2.15||key==='K4/413'&&p.d0>gate+5&&p.d1<z-3&&p.d0>w1+1
         // In the floor, on a column or on the booth.
-        ||p.y1<y+.02||p.k==='hall-bars'&&posts.some(q=>Math.abs(p.d-q[0])<.4&&Math.abs(p.x-q[1])<.4)
+        ||p.y1<y+.02||(p.k==='hall-bars'||key==='K3/323')&&posts.some(q=>Math.abs(p.d-q[0])<.4&&Math.abs(p.x-q[1])<.4)
         ||Math.hypot(p.d-gate,p.x-right+2.15)<1.5,key+' '+JSON.stringify(p))
     }
   }

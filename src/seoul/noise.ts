@@ -291,7 +291,6 @@ export const sections={
   bluePale:section([[1.9,0x5f7f9f],[4.3,0xa3b0bd]],0x8d979e,3),
   copedWall:section([[2.5,0xdcdad2,'slab']],0xb9b6ac,8),
   fenceRail:section([[.92,0x35895f],[1.12,0x9da5a6]],0x8b9392,2,0,-.2),
-  greenRail:section([[.92,0x35895f],[1.12,0x9da5a6]],0x8b9392,2,0,-.2),
   // East of Singil beyond the main line (#41125): green below, clear in the
   // middle and pale green along the top, on a low concrete base.
   greenPane:section([[1.02,0x1f8a5c],[1.62,0xb9c9c4,'glass'],[1.98,0x86cf7c]],0xd3d8d2,3),

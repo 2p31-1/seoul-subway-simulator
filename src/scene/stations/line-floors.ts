@@ -11,7 +11,7 @@ type Piece={u:[number,number],a:number,z:number,color:number}
  * leaves plain slabs along the edges, `reach` limits the tiles along the track.
  * `joint` is a metal cover over the gap between two slabs: distance from the
  * middle of the station and width. */
-type Pattern={period:number,pieces:Piece[],tiles?:number,inset?:number,reach?:[number,number],joint?:[number,number]}
+type Pattern={period:number,pieces:Piece[],/** Rings of paler stone, one beside the other along the platform. */rings?:{u:number,r:number,w:number,color:number},tiles?:number,inset?:number,reach?:[number,number],joint?:[number,number]}
 const black=0x3b3c3f
 const strip=(u:[number,number],a:number,z:number,color:number):Piece=>({u,a,z,color})
 /** One bay of the fret at Dongguk University, laid as bars of a square spiral. */
@@ -52,7 +52,7 @@ const patterns:Readonly<Record<string,Pattern>>={
   'K3/330':{period:4.8,pieces:chequer(0x8f8e8b)},
   // Suseo: brown bars across the walkway.
   'K3/349':{period:9.4,pieces:[strip([1.1,5],0,.3,0x9a6f58)]},
-  'K4/417':{period:4.8,pieces:chequer(0xa59b95)},
+  'K4/417':{period:4.8,pieces:chequer(0xb8aea9)},
   // Hansung University: a grey grid.
   'K4/419':{period:6.4,pieces:[strip([1.2,1.6],0,6.4,0x84858a),strip([1.6,4.4],0,.4,0x84858a)]},
   'K4/421':{period:0,pieces:[strip([1.65,2.1],0,0,0xbdb4a9)]},
@@ -98,6 +98,8 @@ const patterns:Readonly<Record<string,Pattern>>={
   'K4/434':{period:3.2,pieces:[strip([1.6,2.4],0,1.2,0x8b8a88),strip([2.8,3.6],1.6,2.8,0x8b8a88)]},
   // Seoul Racecourse Park: orange granite among beige slabs.
   'K4/436':{period:4.8,pieces:chequer(0xb8936f)},
+  // Seoul Grand Park: pale rings side by side along the columns (#30032).
+  'K4/437':{period:3.1,pieces:[],rings:{u:4.2,r:1.5,w:.34,color:0xcbbba9}},
   'K4/435':{period:4.8,pieces:chequer(0x8f8e84)},
   'K4/442':{period:4.8,pieces:[strip([2.8,3],0,4.8,0x7d7e80),strip([1.1,2.8],0,.2,0x7d7e80),strip([3,5.7],0,.2,0x7d7e80)]},
   'K4/425':{period:0,pieces:[strip([2.3,2.7],0,0,0x7d7d7c)]},
@@ -159,6 +161,15 @@ export function layFloor(b:Batch,p:Pattern,a:number,z:number,left:number,right:n
   if(!p.period){for(const s of p.pieces)place(s,a,z);return}
   for(let k=Math.floor((a-origin)/p.period);origin+k*p.period<z;k++){
     const base=origin+k*p.period
+    if(p.rings){
+      const {u,r,w,color}=p.rings,n=14
+      for(const x of [...wall>=0?[left+u]:[],...wall<=0?[right-u]:[]])for(let i=0;i<n;i++){
+        const s=2*Math.PI*i/n,e=2*Math.PI*(i+1)/n,d=base+r+Math.cos((s+e)/2)*r
+        if(d<a||d>z)continue
+        const at=(t:number,q:number)=>b.coord(base+r+Math.cos(t)*q,x+Math.sin(t)*q,h)
+        b.quad('paving',at(s,r),at(e,r),at(e,r-w),at(s,r-w),color,1.6)
+      }
+    }
     // Pieces are cut at the ends of a section, so neighbours never overlap.
     for(const s of p.pieces){
       const from=Math.max(a,base+s.a),to=Math.min(z,base+s.z)

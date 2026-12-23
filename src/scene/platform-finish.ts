@@ -16,7 +16,7 @@ export type Floor='terrazzo'|'octagon'|'steps'|'quarry'|'pavers'|'small'|'square
 export type Posts='all'|'stairs'|'foot'|'none'
 /** `facing` holds the columns of the platform against the wall where a station
  * has both an island and a side platform. */
-type Row={route:string,ids:string[],wall?:Wall,posts?:Posts,facing?:Posts,/** One line of columns along the middle of an island. 'centre' also joins them on the floor. */row?:1|'centre',/** Every third column is painted in the first colour with upright bands of the others in turn. */stripes?:string[],/** A stout round column stands at the foot of the stairs, with a painted hoop in this colour. */drum?:string,clad?:Clad,radius?:number,/** Square head that spreads under the ceiling. */capital?:boolean,/** Colour of backless timber slab benches. */slab?:string,guide?:boolean,doors?:'studs'|'pads'|'line',patch?:boolean,lead?:boolean,floor?:Floor,inlay?:string,seats?:string[],seatsBack?:string[],ledge?:string,ledgeTop?:string,stools?:boolean,vending?:string,hoops?:boolean,bandHeight?:number,collar?:boolean,seams?:true}
+type Row={route:string,ids:string[],wall?:Wall,posts?:Posts,facing?:Posts,/** One line of columns along the middle of an island. 'centre' also joins them on the floor. */row?:1|'centre',/** Every third column is painted in the first colour with upright bands of the others in turn. */stripes?:string[],/** A stout round column stands at the foot of the stairs, with a painted hoop in this colour. */drum?:string,clad?:Clad,radius?:number,/** Square head that spreads under the ceiling. */capital?:boolean,/** Colour of backless timber slab benches. */slab?:string,guide?:boolean,doors?:'studs'|'pads'|'line',patch?:boolean,lead?:boolean,floor?:Floor,inlay?:string,seats?:string[],seatsBack?:string[],ledge?:string,ledgeTop?:string,stools?:boolean,vending?:string,hoops?:boolean,bandHeight?:number,collar?:boolean,seams?:true,narrow?:true}
 export type Finish=Readonly<{wall:Wall,posts:Posts,row?:1|'centre',stripes?:string[],drum?:string,clad:Clad,radius:number,capital?:boolean,slab?:string,round?:boolean,guide:boolean,
   /** Marking at the doors: red studs in the strip, yellow pads without a strip,
    * or a strip that stays yellow. */
@@ -43,6 +43,8 @@ export type Finish=Readonly<{wall:Wall,posts:Posts,row?:1|'centre',stripes?:stri
   bandHeight?:number,
   /** Glossy panels with four upright joints round a column. */
   seams?:true,
+  /** Tiles 7 cm wide round a column, 10 cm otherwise. */
+  narrow?:true,
   /** Raised rings under the ceiling. */
   collar?:boolean,
   /** Height of the metal foot of a column. */
@@ -577,8 +579,8 @@ export function finishMaterials(kit:Surfaces){
 const shafts=new Map<string,T.BufferGeometry>()
 /** Unit post whose tiles keep their size whatever its girth and height. Whole
  * tiles go round it, so no seam shows. */
-export function tileShaft(radius:number,height:number,round:boolean){
-  const around=round?Math.round(2*Math.PI*radius/.1)/4:Math.round(2*radius/.1)/4,up=Math.round(height/.05)/16,key=`${round}/${around}/${up}`
+export function tileShaft(radius:number,height:number,round:boolean,wide=.1){
+  const around=round?Math.round(2*Math.PI*radius/wide)/4:Math.round(2*radius/.1)/4,up=Math.round(height/.05)/16,key=`${round}/${around}/${up}`
   let shape=shafts.get(key)
   if(!shape){
     shape=round?new T.CylinderGeometry(.5,.5,1,28,1):new T.BoxGeometry()

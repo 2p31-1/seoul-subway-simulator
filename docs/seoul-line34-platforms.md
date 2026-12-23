@@ -548,3 +548,9 @@
 | 반월 447 | 기둥을 회색 섞인 옥색으로, 띠를 좁은 주황색으로 고침 | [사진 1](https://m.blog.naver.com/qkrtmdwns0x/222722017254), [사진 2](https://m.blog.naver.com/kyho1993/224478432041) |
 | 서울역 426 | 천장을 좁은 널로 바꿈 | [사진 1](https://commons.wikimedia.org/wiki/File:Seoul-metro-426-Seoul-station-platform-20181122-173020.jpg) |
 | 과천 438 | 바둑판 바닥의 밝은 돌을 덜 희게 함 | [사진 1](https://commons.wikimedia.org/wiki/File:20260725_%EA%B3%BC%EC%B2%9C%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| 한성대입구 419 | 기둥 타일을 폭 7 cm로 좁히고 위쪽에 황토색 타일 띠, 세로 띠는 윤이 나는 철판으로. 타일 폭은 사진에서 센 추정 | [사진 1](https://commons.wikimedia.org/wiki/File:Seoul-metro-419-Hansung-university-station-platform-20181126-091736.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:419samseongyo.jpg) |
+| 동대문 421 | 기둥의 파란 띠를 역명판 가운데 높이로 내림. 높이 1.72 m는 추정 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-421-Dongdaemun-station-platform-20181126-091214.jpg) |
+| 신용산 429 | 갈색 천장 판을 받치는 은색 막대를 길이 방향으로 넣음. 간격 1.25 m는 추정 | [사진](https://m.blog.naver.com/qkrtmdwns0x/222786911736) |
+| 대공원 437 | 기둥 줄을 따라 이어지는 옅은 돌 원무늬. 지름 3 m와 자리는 추정. 기둥에 하나 더 있던 띠를 뺌 | [사진 1](https://m.blog.naver.com/qkrtmdwns0x/222721735668), [사진 2](https://commons.wikimedia.org/wiki/File:Korail_Gwacheon_Line_Seoul_Grand_Park_Station_Platform.jpg) |
+| 수리산 445 | 기둥 띠를 위에서부터 주황·빨강·주황으로 고침 | [사진 1](https://commons.wikimedia.org/wiki/File:Q497879_Surisan_A02.JPG), [사진 2](https://m.blog.naver.com/digmon2001/224447033632) |
+| 신길온천 454 | 기둥에 주황·빨강·주황 세 띠. 높이는 추정 | [사진](https://m.blog.naver.com/digmon2001/222251709697) |

@@ -1202,7 +1202,7 @@ export class Station {
           b.place(tileShaft(radius,shaft,true),'post-tile',d,x,f+shaft/2,radius*2,shaft,radius*2,skin)
           for(const h of [.42,2.2])b.place(tileShaft(radius,.3,true),'post-tile',d,x,f+h,radius*2+.012,.3,radius*2+.012,swap?detail.postColor??paint:detail.tiled)
         }else if(stone)stoneColumn(b,d,x,f,f+(this.form?.height??3.3),detail.postColor??this.survey.postColor??paint)
-        else if(!(plastic?.spiral&&round)&&(clad==='tile'||clad==='small'&&!round))b.place(tileShaft(radius,shaft,round),round?'post-tile':'post-tile-flat',d,x,f+shaft/2,radius*2,shaft,radius*2,/^K[56]/.test(this.c.line.code)?new T.Color(skin).multiplyScalar(postLight):skin)
+        else if(!(plastic?.spiral&&round)&&(clad==='tile'||clad==='small'&&!round))b.place(tileShaft(radius,shaft,round,finish?.narrow?.07:.1),round?'post-tile':'post-tile-flat',d,x,f+shaft/2,radius*2,shaft,radius*2,/^K[56]/.test(this.c.line.code)?new T.Color(skin).multiplyScalar(postLight):skin)
         else if(st.stop.code==='124'&&this.c.line.code.startsWith('K1'))
           // Speckled stone at Cheongnyangni (#20100, #2461), in four courses.
           for(let j=0;j<4;j++)pole(f+shaft*(j+.5)/4,shaft/4,0,'post-stone',skin)
@@ -1268,18 +1268,18 @@ export class Station {
         }
         if(plastic){
           for(const [h,thick,color] of plastic.bands){
-            if(plastic.bandTile&&round)b.place(tileShaft(radius,thick,true),'post-tile',d,x,f+h,radius*2+.012,thick,radius*2+.012,color)
+            if(plastic.bandTile&&round)b.place(tileShaft(radius,thick,true,finish?.narrow?.07:.1),'post-tile',d,x,f+h,radius*2+.012,thick,radius*2+.012,color)
             else if(round)b.hoop('paint',d,x,f+h,radius+.004,thick,color)
             else pole(f+h,thick,.004,'paint',color)
           }
           for(const [h,thick,color] of plastic.fret)pole(f+h,thick,.0065,fretKey,color)
           for(const [h,thick,extra] of plastic.steel)if(f+h<y)pole(f+h,thick,extra,'steel',0xa9adae)
           if(plastic.fan&&this.form?.ceiling)b.face('slat-fan',d,x,f+this.form.height-.012,plastic.fan,plastic.fan,0,0xffffff,HALF)
-          plastic.stripe.forEach(([w,color],n)=>{
+          plastic.stripe.forEach(([w,color,mat],n)=>{
             const base=f+.15,top=Math.min(y,f+(this.form?.height??3.3)),r=radius-.022+n*.003
             for(const q of [-1,1]){
-              b.box('paint',d+q*r,x,(base+top)/2,w,top-base,.05,color)
-              b.box('paint',d,x+q*r,(base+top)/2,.05,top-base,w,color)
+              b.box(mat,d+q*r,x,(base+top)/2,w,top-base,.05,color)
+              b.box(mat,d,x+q*r,(base+top)/2,.05,top-base,w,color)
             }
           })
           if(plastic.octagon&&x===column&&i%4===1&&(d<stairs-4||d>stairs+13))octagonBench(b,d+3.1,center,f)
