@@ -405,15 +405,6 @@ test('ceilings leave a hole for every flight that goes on through the slab',()=>
   }
 })
 
-test('no lamp is mirrored over stairs that lead down through the floor',()=>{
-  const pit={from:20,to:30,x:6,half:1.1},streaks=[]
-  const b=new Proxy({kit:{has:()=>true},course:{line:{}},coord:()=>({}),sweep:(k,a,z,points)=>{if(k==='reflection')streaks.push({a,z,xs:points.map(p=>p[0])})}},{get:(t,k)=>t[k]??(()=>{})})
-  formCeiling(b,platformForm('K8','820'),{a:-60,z:60,f:1.13,y:6.05,d:0,wall:-2.48,farWall:14.4,gap:12,side:1,single:false,ceiling:0xffffff,walls:[0xffffff,0xffffff],glow:1,columns:1,
-    aprons:[{left:1.65,right:10.35,fence:1.65}],stairs:[-9.5,6,2.14],pits:[pit]})
-  assert.ok(streaks.some(q=>q.a>=30)&&streaks.some(q=>q.z<=20))
-  for(const {a,z,xs} of streaks)if(Math.min(...xs)<pit.x+pit.half&&Math.max(...xs)>pit.x-pit.half)assert.ok(z<=pit.from||a>=pit.to,a+' '+z)
-})
-
 test('Jangji has a barrel over the bay before the stairs and round columns behind them',()=>{
   const form=platformForm('K8','819'),sweeps=[],lamps=[]
   const b=new Proxy({kit:{has:()=>true},course:{line:{}},coord:()=>({}),sweep:(_k,a,z,points)=>sweeps.push({a,z,points}),pole:(k,d,x,y)=>{if(k==='lamp')lamps.push([d,x,y])}},{get:(t,k)=>t[k]??(()=>{})})

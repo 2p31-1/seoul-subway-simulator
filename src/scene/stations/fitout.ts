@@ -250,12 +250,6 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     }
   }
 
-  /** A ceiling light mirrored in polished stone, about as sharp as in the
-   * photographs. Fixed under its light, it does not move with the viewer. */
-  function glint(d:number,x:number,w:number,l:number){
-    if(polished)b.face('reflection',d,x,f+.021,w*1.25,l*.8,0,tint(0xffffff,5),-HALF)
-  }
-
   function doorSide(edge:number,s:number){
     const at=(u:number)=>edge+s*u
     // The enamel leans out from the door heads up to the ceiling.
@@ -272,9 +266,6 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       b.sweep('light',a,z,[[at(u+.004),h-.006],[at(u+.018),h+.008]],0x83878a)
     }
     if(fit.slate!==undefined)b.sweep('paving-gloss',a,z,[[at(.32),f+.006],[at(1.62),f+.006]],fit.slate,finishPitch.paving)
-    // The lit lining and rows of tubes lie as pale streaks on the polished stone.
-    if(polished)for(const [u,w] of [[1.12,.62],...fit.lights.filter(([q,kind])=>q>1.7&&kind==='line').map(([q])=>[q,.8])])
-      b.sweep('reflection',a+.3,z-.3,[[at(u-w/2),f+.021],[at(u+w/2),f+.021]],0xffffff,w)
     if(fit.glow?.includes('door'))b.sweep('strip',a,z,[[at(lip),roof-.012],[at(lip+.26),roof-.012]],0xf6f8f6)
     // Golden studs at each door, joined by one guide line along the platform.
     for(const car of cars)for(const off of train.doors){
@@ -389,9 +380,8 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       }
       for(const d of marks(pitch,pitch/2)){
         if(!clear(d))continue
-        if(kind==='spot'){b.pole('lamp',d,at(u),level-.02,.08,.02,0xfffaf0);glint(d,at(u),.34,.24);continue}
+        if(kind==='spot'){b.pole('lamp',d,at(u),level-.02,.08,.02,0xfffaf0);continue}
         const [w,l]=kind==='panel'?[.58,.58]:kind==='cross'?[1.16,.26]:[.24,1.16]
-        glint(d,at(u),w,l)
         b.box('light',d,at(u),level-.008,w+.06,.02,l+.06,0x9fa3a5)
         b.box('strip',d,at(u),level-.02,w,.014,l,0xfafcfa)
       }
@@ -882,11 +872,9 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
         if(kind==='spot'){
           b.pole('steel',d,at(row),roof+.02,.15,.08,0x8f9395)
           b.pole('lamp',d,at(row),roof-.03,.115,.02,0xfffaf0)
-          glint(d,at(row),.34,.24)
           continue
         }
         const [w,l]=kind==='panel'?[.58,.58]:kind==='cross'?[1.3,.3]:[.24,1.2]
-        glint(d,at(row),w,l)
         b.box('light',d,at(row),roof-.008,w+.06,.02,l+.06,0x9fa3a5)
         b.box('strip',d,at(row),roof-.02,w,.014,l,0xfafcfa)
       }
