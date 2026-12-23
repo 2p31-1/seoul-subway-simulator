@@ -31,7 +31,10 @@ node scripts/parity/run.mjs --list
 
 ```sh
 python3 scripts/parity/residual.py outputs/parity/<run> --crops /tmp/residual.jpg
+python3 scripts/parity/residual.py outputs/parity/<run> --web-before outputs/parity/<이전 run> --crops /tmp/web.jpg
 ```
+
+둘째 줄은 두 실행의 웹 화면끼리 견준다. 웹과 앱이 똑같이 틀리면 지표에는 나타나지 않으므로, 장면을 바꾼 뒤에는 의도하지 않은 포즈가 달라지지 않았는지 이것으로 본다.
 
 ## 포즈
 

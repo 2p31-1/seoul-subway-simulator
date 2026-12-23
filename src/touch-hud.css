@@ -202,7 +202,7 @@
   .touch-cab{--rise:0px}
   .touch-cab .cues{position:absolute;bottom:0;left:170px;right:20px}
   .touch-cab #hint{display:block}
-  .touch-cab .drive-bottom:has(.person) .cues{right:70px}
+  .touch-cab .drive-bottom:has(#flight:not([hidden]) .person) .cues{right:70px}
   #game.touch-cab #heads-up #branch-choice{flex-direction:row;flex-wrap:wrap}
 }
 @media(orientation:landscape) and (max-height:500px){
@@ -233,7 +233,7 @@
   .touch-cab #drive-guide,.touch-cab #guidance{font-size:14px}
   .touch-cab #heads-up .seoul-controls #hint{font-size:17px}
   .touch-cab .cues{position:absolute;bottom:0;left:150px;right:90px}
-  .touch-cab .drive-bottom:has(.person) .cues{right:90px}
+  .touch-cab .drive-bottom:has(#flight:not([hidden]) .person) .cues{right:90px}
   .touch-cab .context button{height:42px;font-size:15px;min-width:104px}
 }
 /* Mirrored for a left thumb. */
@@ -242,7 +242,7 @@
 .touch-cab.lefty .drive-bottom>:is(.speedo,.thumb-row,#flight){align-self:flex-end}
 .touch-cab.lefty .flight-jump{right:auto;left:0}
 .touch-cab.lefty .sheet:not(#sheet-menu){left:calc(var(--left-gap) + 64px);right:var(--right-gap);margin-left:auto}
-@media(orientation:landscape){.touch-cab.lefty .cues{left:20px;right:170px}.touch-cab.lefty .drive-bottom:has(.person) .cues{left:70px;right:170px}}
+@media(orientation:landscape){.touch-cab.lefty .cues{left:20px;right:170px}.touch-cab.lefty .drive-bottom:has(#flight:not([hidden]) .person) .cues{left:70px;right:170px}}
 @media(orientation:landscape) and (max-height:500px){.touch-cab.lefty .sheet:not(#sheet-menu){right:calc(var(--right-gap) + 96px);margin-inline:0 auto}}
 @media(prefers-contrast:more){.touch-cab .ghost{opacity:1;background:#0d141ecc}.touch-cab :is(.trip,.speedo){background:#0d141ecc;border-radius:10px;padding:4px 8px!important}}
 @media(prefers-reduced-motion:reduce){.touch-cab .knob{transition:none}}

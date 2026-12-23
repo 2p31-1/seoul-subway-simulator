@@ -97,10 +97,10 @@ fn derailment(d: &Value) -> Option<Derailment> {
         elapsed: d["elapsed"].as_f64()?,
         duration: d["duration"].as_f64()?,
         car: d["car"].as_u64()? as usize,
-        // The mixer does not use these.
-        limit: 0.,
-        position: 0.,
-        began: 0.,
+        // The mixer does not use these. They are here to be compared.
+        limit: number(&d["limit"]),
+        position: number(&d["position"]),
+        began: number(&d["began"]),
         impacts: impacts(&d["impacts"]),
     })
 }
