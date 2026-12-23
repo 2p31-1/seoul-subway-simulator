@@ -291,13 +291,15 @@ const girth:Record<string,number>={'104':.31,'123':.29,'108':.36,'113':.32,'134'
 // Nokcheon (#29600, #33392).
 // Bands from the photos as height over the platform, width and colour: Nokcheon
 // (#742, #786), Namyeong (#26715), Songnae (#24946, #29185), Juan (#27875,
-// #33133), Dohwa (#4315) and Hwaseo (#28693).
+// #33133), Dohwa (#4315), Dowon (#4310)
+// and Hwaseo (#28693).
 const tiers:Record<string,readonly(readonly[y:number,h:number,color:number])[]>={
   '117':[[1.69,.17,0xd7842f],[1.54,.13,0xd9b04a]],
   '134':[[1.62,.3,0x234f94],[2.98,.26,0x2f64a8]],
   '150':[[1.9,.3,0xb5413f]],
   '156':[[1.42,.2,0xd9a92f],[1.62,.2,0x7a3340],[1.82,.2,0xd9a92f]],
   '157':[[1.74,.2,0xc98a35],[1.52,.24,0x6d3340]],
+  '159':[[1.4,.07,0xd9b04a],[1.49,.11,0xb35932],[1.58,.07,0xd9b04a]],
   'P154':[[1.5,.1,0xd9b23a],[1.6,.1,0xb23a34],[1.7,.1,0xd9b23a]]
 }
 // Tiles around the steps down: Sosa pink (#29374), Juan blue (#27875) and
