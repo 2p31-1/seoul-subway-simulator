@@ -32,7 +32,7 @@ test('The teal track cover stands on one side only and clear of the running line
   for(const dir of [1,-1]){
     const {plan,tracks}=departure(db,'KfG',dir===1?0:db.KfG.stops.length-1,dir)
     const c=new Course(plan.line,dir,tracks),from=c.stations.find(s=>s.stop.name==='광운대').d
-    const b=new Batch(c,{has:()=>false,material:()=>({})}),d=from+dir*1300
+    const b=new Batch(c,{has:key=>key==='absorber',material:()=>({})}),d=from+dir*1300
     assert.equal([1,-1].filter(s=>gwangunCover(c,d,s)).length,1)
     assert.equal([1,-1].some(s=>gwangunCover(c,from+dir*1600,s)),false)
     const side=[1,-1].find(s=>gwangunCover(c,d,s)),gap=gapAt(c,d)
