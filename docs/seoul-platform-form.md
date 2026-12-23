@@ -257,6 +257,7 @@
 - 광명사거리는 장암 방면 섬에만 흰 타일 원기둥과 초록 곡면 역명판이 있고 석남 방면에는 기둥이 없다(`facing`).
 - 송파, 학동, 숭실대입구, 신풍, 암사, 몽촌토성, 문정은 계단 옆에서 기둥 줄 뒤까지 넓고 계단을 지나면 벽이 앞으로 나와 승강장이 좁아진다(`jut`). 나온 벽의 자리와 길이는 추정이다.
 - 중곡, 내방, 남성, 장승배기, 남구로, 가산디지털단지, 철산, 광명사거리, 굴포천, 구리, 단대오거리, 신흥도 계단을 지나면 좁아진다. 좁은 곳의 폭은 사진에서 소실점과 바닥선의 기울기로 쟀다. 카메라 높이는 벽 띠의 가운데가 1.93 m라고 두고 역으로 구했다. 구리 3.2 m, 신흥 3.7 m, 중곡·남구로 3.9 m, 장승배기·굴포천 4.1 m, 가산디지털단지·단대오거리 4.2 m, 내방·남성·철산 4.6 m, 광명사거리 5.1 m이며 0.4 m쯤 틀릴 수 있다. 계단 둘레의 폭 7 m는 학동과 같게 둔 추정이다.
+- 노원의 팔각 돌기둥은 승강장 양 끝 쪽만 파란 띠를 둘렀고 계단 앞 기둥에는 띠가 없다(`bandFrom`). 가운데 구간 바닥에는 4호선으로 이끄는 파란 선이 문에서 2.1 m 떨어져 양쪽으로 지나간다(`trailTo`). 띠가 시작되는 40 m와 선이 끝나는 42 m는 추정이다. 천장판 이음은 두 줄씩 짙다.
 - 이수는 문에서 5.6 m 안쪽에 흰 네모 기둥이 한 줄로 이어지고 그 뒤에도 바닥이 있다. 남성의 벽에는 회색 돌로 된 세로 띠가 4.7 m마다 있다. 두 간격은 사진의 비율로 잡았다.
 - 남구로와 가산디지털단지의 유도길은 벽이 나온 곳에서도 이어진다(`laneOn`).
 - 먹골([넓은 곳](https://commons.wikimedia.org/wiki/File:Mokgols03.jpg), [좁은 곳](https://commons.wikimedia.org/wiki/File:Mokgols02.jpg)), 중화([모서리](https://commons.wikimedia.org/wiki/File:Jghwst04.jpg), [좁은 곳](https://commons.wikimedia.org/wiki/File:Jghwst02.jpg)), 용마산([넓은 곳](https://commons.wikimedia.org/wiki/File:Seoul-metro-723-Yongmasan-station-platform-20181123-094014.jpg), [좁은 곳](https://commons.wikimedia.org/wiki/File:Yongmasan_Platform_Review.jpg)), 어린이대공원([모서리](https://commons.wikimedia.org/wiki/File:Chgrpkst02.jpg)), 반포([1](https://commons.wikimedia.org/wiki/File:Banpost02.jpg), [2](https://commons.wikimedia.org/wiki/File:Banpost04.jpg))도 계단 구역만 넓다. 폭은 사진 추정이다. 반포의 모서리는 실제로 비스듬하지만 직각으로 그린다.

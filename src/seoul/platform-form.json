@@ -275,7 +275,7 @@
 {"route":"K5","ids":["P552"],"width":6.6,"row":3},
 {"route":"K5","ids":["520","546"],"width":6.8},
 {"route":"K7","ids":["712"],"flight":[3.5,1.6]},
-{"route":"K7","ids":["713"],"flight":[3.4]},
+{"route":"K7","ids":["713"],"flight":[3.4],"trail":[-2.2,2.2],"trailTone":"#3f7fd6","trailWidth":0.16,"trailTo":42,"bandFrom":40,"groove":"#1f4f57"},
 {"route":"K7","ids":["742"],"flight":[2.4,0],"lift":"one"},
 {"route":"K8","ids":["813"],"beside":"#2f7f49"},
 {"route":"K8","ids":["818"],"beside":"#dddcd5"},
