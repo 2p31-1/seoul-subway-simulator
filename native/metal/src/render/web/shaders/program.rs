@@ -500,6 +500,9 @@ return dot( weights, rgb );
         resolve(&source.vertex, &mut vertex)?;
     }
     resolve(&source.fragment, &mut fragment)?;
+    // 빛이 닿지 않는 화소에서는 조명의 색이 정확히 0이라 더할 것이 없다. 역의 등과 전조등은 거의 모든
+    // 화소에 닿지 않으므로, 건너뛰면 그림은 그대로이고 반사 계산이 크게 준다.
+    let fragment = fragment.replace("RE_Direct( directLight,", "if ( directLight.visible ) RE_Direct( directLight,");
     Ok((
         unroll(&counts(vertex, &p.lights))?,
         unroll(&counts(fragment, &p.lights))?,
@@ -509,6 +512,14 @@ return dot( weights, rgb );
 #[cfg(test)]
 mod tests {
     use super::{super::glsl::translate, *};
+
+    #[test]
+    fn lights_that_do_not_reach_a_pixel_cost_nothing() {
+        let (_, fragment) = assemble(&standard(), &LIBRARY.library["MeshStandardMaterial"]).unwrap();
+        let calls = fragment.matches("RE_Direct( directLight,").count();
+        assert_eq!(calls, 8);
+        assert_eq!(fragment.matches("if ( directLight.visible ) RE_Direct( directLight,").count(), calls);
+    }
 
     fn standard() -> Params {
         Params {

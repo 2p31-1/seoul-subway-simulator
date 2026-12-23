@@ -101,6 +101,9 @@ struct State {
     /// frame counter is on.
     #[serde(skip_serializing_if = "String::is_empty")]
     sound: String,
+    /// Slow pictures, the quality, heat and memory, at the same time.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    meter: String,
     /// A page or a file of the bundle to show whenever `links` goes up.
     #[serde(skip_serializing_if = "String::is_empty")]
     link: String,

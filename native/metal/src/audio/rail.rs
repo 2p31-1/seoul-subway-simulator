@@ -2,6 +2,7 @@
 //! in its AudioWorklet. Every expression keeps the source's double precision
 //! and evaluation order, so both produce the same samples from the same
 //! frames and events. Only the Tokyo fleets are left out. See rail/parity.rs.
+//! rail/body.rs is newer than the web game and left out of that comparison.
 //! Korean sound references are in docs/seoul-audio.md and docs/traction.md.
 pub(crate) use seoul_port::{
     audio::{Cause, Frame, Listener as Camera},
@@ -11,6 +12,7 @@ use std::{f64::consts::PI, sync::OnceLock};
 
 mod bands;
 mod bank;
+mod body;
 mod pump;
 #[cfg(any(test, feature = "web-oracle"))]
 pub(super) mod message;
@@ -20,6 +22,7 @@ mod space;
 mod traction;
 
 use bank::{Bank, Mix, Sample};
+use body::Body;
 use pump::Pump;
 use space::{DerailmentSound, Room, Space};
 use traction::{Axle, Drive, Motion};
@@ -27,6 +30,19 @@ use traction::{Axle, Drive, Motion};
 const TAU: f64 = 2. * PI;
 /// Frames mixed with one set of smoothed controls, as in an AudioWorklet.
 pub(super) const BLOCK: usize = 128;
+
+#[cfg(test)]
+thread_local! {
+    static AS_WEB: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+/// Mixers made in here have nothing that the web game has not.
+#[cfg(test)]
+pub(super) fn as_web<T>(work: impl FnOnce() -> T) -> T {
+    let before = AS_WEB.replace(true);
+    let made = work();
+    AS_WEB.set(before);
+    made
+}
 
 fn sin(turns: f64) -> f64 {
     static WAVE: OnceLock<Vec<f32>> = OnceLock::new();
@@ -153,6 +169,8 @@ pub(super) struct Mixer {
     turning: f64,
     sway: f64,
     pump: Pump,
+    /// None only as in the web game.
+    body: Option<Body>,
 }
 
 impl Mixer {
@@ -186,12 +204,24 @@ impl Mixer {
         let linear = matches!(code, "Kk" | "Kp");
         let b = train.length * 0.34;
         let w = if linear { 0.94 } else { 1.055 };
+        let tyres = matches!(code, "Kj" | "Kn");
+        let levitated = code == "Kp";
+        let contact = if levitated {
+            0.15
+        } else if tyres {
+            0.55
+        } else {
+            1.
+        };
+        let body = Some(Body::new(rate, contact));
+        #[cfg(test)]
+        let body = body.filter(|_| !AS_WEB.get());
         Self {
             rate,
             stock: bands::stock(code),
             linear,
-            tyres: matches!(code, "Kj" | "Kn"),
-            levitated: code == "Kp",
+            tyres,
+            levitated,
             drive: Drive::new(rate, code, key),
             ratio: bank.hz / rate,
             walls: ["chime", "slide"].map(|key| bank.region(key)[0]),
@@ -264,6 +294,7 @@ impl Mixer {
             turning: 0.,
             sway: 0.,
             pump: Pump::new(code, train.number),
+            body,
         }
     }
 
@@ -782,7 +813,8 @@ impl Mixer {
         } else {
             0.
         };
-        let hum = 0.0048 * (1. - 0.58 * outside);
+        // The hum of 50 Hz of the web game. Here it is in the body.
+        let hum = if self.body.is_some() { 0. } else { 0.0048 * (1. - 0.58 * outside) };
         let seal = 4. * opening * (1. - opening);
         let friction = if self.levitated || self.tyres {
             0.
@@ -869,6 +901,11 @@ impl Mixer {
         self.live_time += dt;
     }
 
+    /// Whether it has what the web game has not.
+    pub(super) fn has_body(&self) -> bool {
+        self.body.is_some()
+    }
+
     /// Mix one block of at most `BLOCK` frames.
     pub(super) fn render(&mut self, left: &mut [f32], right: &mut [f32]) {
         left.fill(0.);
@@ -925,6 +962,9 @@ impl Mixer {
         self.position = next;
         self.recordings([left, right], &g);
         self.traction([left, right], dt);
+        if let Some(body) = &mut self.body {
+            body.render([left, right], self.speed, self.outside, self.rate);
+        }
         let ear = pump::Ear { at: g.pump_at, outside: self.outside, cab: self.cab, window: self.window };
         let seed = &mut self.seed;
         self.pump.render([left, right], g.pump, &ear, [self.rate, dt, rate], || random(seed));

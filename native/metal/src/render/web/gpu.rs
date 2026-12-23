@@ -1,7 +1,7 @@
 //! 번역한 프로그램을 wgpu 파이프라인과 바인드 그룹으로 묶는다.
 use super::{
     glsl::{self, Dimension, Scalar, Slot},
-    profile::{Profiler, Stamp},
+    profile::{Clock, Profiler, Stamp},
     program::{Params, Source},
     ready::translate,
     warm::{Builder, Entry, Made, Memo, Warmer},
@@ -360,6 +360,7 @@ pub struct Gpu {
     pub translating: std::time::Duration,
     pub compiling: std::time::Duration,
     pub profiler: Option<Profiler>,
+    pub clock: Clock,
     /// 전체 화면 삼각형과 안쪽에서 보는 상자. 위치와 UV를 함께 담는다.
     quad: g::Buffer,
     cube: g::Buffer,
@@ -422,6 +423,7 @@ impl Gpu {
             }
         }
         let cube = vertices(&sides);
+        let clock = Clock::new(&device, &queue);
         Self {
             device,
             queue,
@@ -441,6 +443,7 @@ impl Gpu {
             translating: Default::default(),
             compiling: Default::default(),
             profiler: None,
+            clock,
             quad,
             cube,
             blocks: HashMap::new(),
@@ -448,7 +451,10 @@ impl Gpu {
     }
 
     pub fn stamp(&mut self, name: &str) -> Option<Stamp> {
-        self.profiler.as_mut()?.stamp(name)
+        match &mut self.profiler {
+            Some(p) => p.stamp(name),
+            None => self.clock.stamp(name),
+        }
     }
 
     pub fn pipelines(&self) -> usize {

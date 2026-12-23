@@ -8,6 +8,7 @@
 use super::about;
 use crate::audio::Sound;
 use crate::host::pose::{Pose, place};
+use crate::sim::pace::{Cost, Pace};
 use crate::ui::{paint::Glass, view::Patch};
 use seoul_play::{Held, Order, Session};
 use seoul_port::{
@@ -25,7 +26,7 @@ use seoul_port::{
     session::Pick,
     simulation::{self, Cause, Mode, Simulation},
 };
-use seoul_render::{frame::Frame, gate::Gate, scene::Renderer};
+use seoul_render::{frame::Frame, gate::Gate, grade::Step, scene::Renderer};
 use seoul_ui::{
     core,
     desk::Window,
@@ -64,6 +65,7 @@ struct Job {
     saved: Option<Box<Simulation>>,
     network: Arc<Network>,
     preferences: Preferences,
+    step: Step,
     window: Window,
     now: f64,
     wall: f64,
@@ -130,6 +132,12 @@ pub struct Native {
     pub patient: bool,
     /// What the trip is drawn with, behind the settings for a moment.
     quality: Quality,
+    /// Draw at full size and with all effects however long it takes, for
+    /// comparisons.
+    pub steady: bool,
+    pace: Pace,
+    /// What the frame counter of a phone shows below the sound's line.
+    pub reading: String,
     /// Also wait for every piece of the scene, for comparisons.
     pub complete: bool,
     /// How long the last scene took, see `Scenery`.
@@ -155,9 +163,9 @@ fn renderer(device: &g::Device, queue: &g::Queue, public: &Path, low: bool) -> B
 fn pixels(w: &Window) -> [u32; 2] {
     [w.width, w.height].map(|v| ((v * w.scale).round() as u32).max(1))
 }
-fn draw(renderer: &mut Renderer, world: &mut RailWorld, sim: &Simulation, quality: Quality, window: &Window) {
+fn draw(renderer: &mut Renderer, world: &mut RailWorld, sim: &Simulation, quality: Quality, step: Step, window: &Window) {
     let (w, h, scale) = (f64::from(window.width), f64::from(window.height), f64::from(window.scale));
-    let (width, height) = buffer_size(w, h, scale, quality, world.resolution.scale);
+    let (width, height) = buffer_size(w, h, scale, quality, step.scale);
     let probe = match world.lighting.reflection {
         Reflection::Probe { index, .. } => probe_position(&world.course, index),
         _ => Default::default(),
@@ -174,6 +182,7 @@ fn draw(renderer: &mut Renderer, world: &mut RailWorld, sim: &Simulation, qualit
         hidden_from_probe: &world.hidden_from_probe(),
         size: [width.max(1), height.max(1)],
         low: quality == Quality::Low,
+        grade: step.grade,
     };
     renderer.frame(&frame, pixels(window));
 }
@@ -204,7 +213,7 @@ impl Job {
         renderer.settle();
         // The first picture waits for the shaders it needs. The others are
         // still being made behind it.
-        draw(renderer, &mut world, &sim, self.preferences.quality, &self.window);
+        draw(renderer, &mut world, &sim, self.preferences.quality, self.step, &self.window);
         renderer.wait();
         let took = [opened, built, start.elapsed()];
         Ok((Box::new(world), took))
@@ -243,6 +252,9 @@ impl Native {
             moved: false,
             patient: false,
             quality: Quality::Auto,
+            steady: false,
+            pace: Pace::default(),
+            reading: String::new(),
             complete: false,
             took: [Duration::ZERO; 3],
             spent: [Duration::ZERO; 2],
@@ -318,7 +330,7 @@ impl Native {
             self.ahead += 250.;
             world.render(&game.sim, &game.preferences, self.now + self.ahead, game.after, true, renderer);
             renderer.settle();
-            draw(renderer, world, &game.sim, game.preferences.quality, &self.window);
+            draw(renderer, world, &game.sim, game.preferences.quality, self.pace.step(), &self.window);
         }
         renderer.wait();
         Ok(())
@@ -591,11 +603,25 @@ impl Native {
             renderer.settle();
         }
         let quality = self.quality;
-        if quality == Quality::Auto {
-            world.resolution.sample(self.now);
+        let adapts = quality == Quality::Auto && !self.steady;
+        if running {
+            let cost = Cost { cpu: self.spent.iter().sum::<Duration>().as_secs_f64() * 1e3, gpu: renderer.gpu.clock.take() };
+            self.pace.picture(self.now, cost, adapts);
         }
-        draw(renderer, world, &game.sim, quality, &self.window);
+        let step = self.pace.step();
+        world.sparing = step.grade.reflections > 0;
+        draw(renderer, world, &game.sim, quality, step, &self.window);
         self.drawn += 1;
+        if !game.preferences.fps {
+            self.reading.clear();
+            self.session.note.clear();
+        } else if cfg!(target_os = "ios") {
+            if let Some(text) = self.pace.text(adapts, renderer.size()) {
+                self.reading = text;
+            }
+        } else if !self.steady && let Some(text) = self.pace.short(adapts) {
+            self.session.note = text;
+        }
     }
     fn hearing(&self) -> Option<Hearing> {
         let (game, world) = (self.session.game()?, self.world.as_ref()?);
@@ -640,6 +666,7 @@ impl Native {
                         saved,
                         network: self.session.network().clone(),
                         preferences: self.session.preferences(),
+                        step: self.pace.step(),
                         window: self.window,
                         now: self.now,
                         wall: self.wall,
