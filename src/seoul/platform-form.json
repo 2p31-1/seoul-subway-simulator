@@ -334,5 +334,10 @@
 {"route":"K3","ids":["350","352"],"flightKind":"lift"},
 {"route":"K4","ids":["408"],"flightKind":"lift"},
 {"route":"K4","ids":["439"],"flightWidth":2.4},
-{"route":"K4","ids":["405"],"trough":"#e4e4df"}
+{"route":"K4","ids":["405"],"trough":"#e4e4df"},
+{"route":"K7","ids":["731"],"lane":"#c99a4e","laneGap":1.1},
+{"route":"K7","ids":["748"],"lane":"#c99a4e","laneGap":1.6},
+{"route":"K7","ids":["749"],"cross":"#8a7a68","crossWidth":0.15,"crossPitch":4.2},
+{"route":"K8","ids":["810"],"crossGap":0.67},
+{"route":"K7","ids":["744"],"sleeve":true}
 ]
