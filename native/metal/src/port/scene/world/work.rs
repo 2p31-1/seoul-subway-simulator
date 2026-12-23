@@ -8,11 +8,13 @@ use crate::material::Surfaces;
 use crate::model::Model;
 use crate::scene::bridges::spans;
 use crate::scene::cityscape::{self, City};
+use crate::scene::concourse::Upstairs;
 use crate::scene::geometry::{Batch, OnStreet};
 use crate::scene::gyeongwon_river::CrossingMotion;
 use crate::scene::magok::magok_bridge;
 use crate::scene::seoul_bridges::seoul_bridge;
 use crate::scene::seoul_facades::MIRROR_LAYER;
+use crate::scene::solids::{Shell, shells};
 use crate::scene::station::Station;
 use crate::scene::way::track_beside;
 use crate::scene::wayside::Lamps;
@@ -24,6 +26,8 @@ pub enum Key {
     Section(i64),
     /// Index into `Course::stations`.
     Station(usize),
+    /// The ticket hall of a station.
+    Hall(usize),
     /// Index into `spans(course)`.
     Bridge(usize),
     Plot(Plot),
@@ -45,6 +49,7 @@ pub enum Job {
     /// Trees and signs keep clear of these roads.
     Beside(OnStreet),
     Plot(Order),
+    Hall(Arc<Upstairs>),
 }
 impl Job {
     fn streets(self) -> Option<OnStreet> {
@@ -54,6 +59,8 @@ impl Job {
 pub enum Piece {
     Section(Section),
     Station(Box<Station>),
+    /// With what there is to stand on.
+    Hall(Box<(Model, Vec<Shell>)>),
     Bridge(Model),
     Plot(BuiltPlot),
     Town(cityscape::Piece),
@@ -68,7 +75,8 @@ impl Piece {
     pub fn models(&self) -> Vec<&Model> {
         match self {
             Self::Section(s) => vec![&s.model],
-            Self::Station(s) => vec![&s.model, &s.slide_a.model, &s.slide_b.model, &s.steps.model],
+            Self::Station(s) => s.shaft.iter().chain([&s.model, &s.slide_a.model, &s.slide_b.model, &s.steps.model]).collect(),
+            Self::Hall(hall) => vec![&hall.0],
             Self::Bridge(m) | Self::Town(cityscape::Piece::Tile(m)) => vec![m],
             Self::Plot(p) => p.solid(),
             Self::Town(cityscape::Piece::Horizon(_)) => vec![],
@@ -79,7 +87,8 @@ impl Piece {
     pub fn discard(&self, kit: &Surfaces) {
         match self {
             Self::Section(s) => discard(kit, &s.model),
-            Self::Station(s) => discard(kit, &s.model),
+            Self::Station(s) => s.shaft.iter().chain([&s.model]).for_each(|m| discard(kit, m)),
+            Self::Hall(hall) => discard(kit, &hall.0),
             Self::Bridge(m) => discard(kit, m),
             Self::Plot(p) => discard_plot(kit, p),
             Self::Town(cityscape::Piece::Tile(m)) => discard(kit, m),
@@ -111,6 +120,11 @@ impl Workshop {
                 Piece::Section(Section { model: s.model, lamps: s.lamps, crossing })
             }
             (Key::Station(i), job) => Piece::Station(Box::new(Station::beside(c, kit, &c.stations[i], &self.net, job.streets()))),
+            (Key::Hall(_), Job::Hall(upstairs)) => {
+                let model = upstairs.build(c, kit);
+                let shells = shells(&model);
+                Piece::Hall(Box::new((model, shells)))
+            }
             (Key::Bridge(i), job) => {
                 let span = spans(c)[i];
                 let mut b = Batch::new(c, kit, "River crossing");
@@ -122,7 +136,7 @@ impl Workshop {
             }
             (Key::Plot(plot), Job::Plot(order)) => Piece::Plot(self.grounds.build(plot, order)),
             (Key::Town(job), _) => Piece::Town(self.city.make(job)),
-            _ => unreachable!("a plot without its order"),
+            _ => unreachable!("a plot or a hall without its order"),
         }
     }
 }

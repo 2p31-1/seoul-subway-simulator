@@ -78,6 +78,18 @@ pub struct Sign<'a> {
     /// Height, width and colour.
     pub bands: &'a [(f64, f64, u32)],
 }
+/// Namtaeryeong: broad upright stripes in three colours on a wall that bows
+/// back towards the top, below a blue band, with a handrail along it.
+/// Stripe width and bow are estimates from photographs 3831, 18921 and 23428.
+const STRIPES: [u32; 3] = [0x6f9482, 0xd8bf92, 0xc06a45];
+const STRIPE_WIDTH: f64 = 1.25;
+const BOW: [[f64; 2]; 5] = [[0.12, 0.], [0.9, 0.03], [1.7, 0.12], [2.4, 0.27], [2.78, 0.38]];
+/// The same stripes, upright, on the outside of the stairs.
+pub fn stripe_flank(b: &Batch, x: f64, u: f64, v: f64, f: f64, y: f64) {
+    for (i, p) in js::upto(u, v - 0.02, STRIPE_WIDTH).enumerate() {
+        b.sweep(Mat::BASE, p, js::min(v, p + STRIPE_WIDTH), &[P(x, f), P(x, y)], STRIPES[i % 3], 1., STRIPE_WIDTH);
+    }
+}
 /// Wall with name signs on both faces. Singeumho has metal panels over a
 /// stone base. Gwangheungchang lies in two bores, so its panels bend over the
 /// platform and end at openings near the stairs.
@@ -96,6 +108,38 @@ pub fn centre_wall(b: &Batch, form: &Form, colour: u32, h: &Hall, map: Mat, sign
         }
         for s in [-1., 1.] {
             let face = x + s * WALL_HALF;
+            if form.stripes {
+                b.sweep(Mat::BASE, u, v, &[P3(face + s * 0.004, f, 0.5), P(face + s * 0.004, rail)], 0x2a2829, 1.6, 3.2);
+                let lean = BOW.map(|[y, q]| P3(face - s * q, f + y, 1.02 - 0.05 * y));
+                let [q, y, _] = lean[4];
+                let from = js::ceil((u - h.d) / STRIPE_WIDTH) as i64;
+                let to = js::floor((v - h.d) / STRIPE_WIDTH) as i64;
+                for i in from - 1..=to {
+                    let p = js::max(u, h.d + i as f64 * STRIPE_WIDTH);
+                    let r = js::min(v, h.d + (i + 1) as f64 * STRIPE_WIDTH);
+                    if r - p > 0.02 {
+                        b.sweep(Mat::BASE, p, r, &lean, STRIPES[i.rem_euclid(3) as usize], 1., STRIPE_WIDTH);
+                    }
+                }
+                for (k, o) in [(1, 0.62), (2, 1.32), (3, 2.06)] {
+                    let ([w, m, _], [e, n, _]) = (lean[k - 1], lean[k]);
+                    let t = (f + o - m) / (n - m);
+                    let at = w + (e - w) * t + s * 0.006;
+                    b.sweep(Mat::BASE, u, v, &[P(at, f + o), P(at, f + o + 0.012)], 0x8b8375, 1., 6.4);
+                }
+                let head = js::min(top, y + 0.26);
+                b.sweep(Mat::PAINT, u, v, &[P3(q + s * 0.05, y - 0.02, 0.9), P3(q + s * 0.05, head, 0.9), P(q, head)], 0x3f8fcc, 1., 6.4);
+                if y + 0.26 < top {
+                    b.sweep(Mat::BASE, u, v, &[P3(q, y + 0.26, 0.7), P3(q, top, 0.6)], 0x8d8a84, 1., 6.4);
+                }
+                // Name strip behind the pill signs.
+                let strip = [(0.03, -0.1), (0.06, 0.1)].map(|(q, o)| P3(face - s * q + s * 0.03, sign.y + o, 0.9));
+                b.sweep(Mat::PAINT, u, v, &strip, 0x3f8fcc, 1., 6.4);
+                let handrail =
+                    [P3(face + s * 0.07, f + 0.83, 0.7), P(face + s * 0.11, f + 0.85), P(face + s * 0.11, f + 0.89), P3(face + s * 0.07, f + 0.9, 1.1)];
+                b.sweep(Mat::STEEL, u, v, &handrail, 0xb9bcbd, 1., 6.4);
+                continue;
+            }
             b.sweep(base, u, v, &[P3(face + s * 0.004, f, 0.5), P(face + s * 0.004, rail)], stone, 1.6, 3.2);
             if form.dado.is_some() {
                 let cap =
@@ -149,7 +193,17 @@ pub fn centre_wall(b: &Batch, form: &Form, colour: u32, h: &Hall, map: Mat, sign
         // Ends of each half: stone below, the same panels above.
         for d in [u + 0.05, v - 0.05] {
             b.box_(base, d, x, (f + rail) / 2., WALL_HALF * 2. - 0.004, rail - f, 0.1, stone);
-            b.box_(Mat::BASE, d, x, (rail + top) / 2., WALL_HALF * 2. - 0.004, top - rail, 0.1, colour);
+            if form.stripes {
+                // The end follows the bow of both faces.
+                for pair in BOW.windows(2) {
+                    let ([y0, q0], [y1, q1]) = (pair[0], pair[1]);
+                    b.box_(Mat::BASE, d, x, f + (y0 + y1) / 2., (WALL_HALF - (q0 + q1) / 2.) * 2. - 0.02, y1 - y0, 0.1, colour);
+                }
+                let [y, q] = BOW[4];
+                b.box_(Mat::BASE, d, x, (f + y + top) / 2., (WALL_HALF - q) * 2., top - f - y, 0.1, 0x3f8fcc);
+            } else {
+                b.box_(Mat::BASE, d, x, (rail + top) / 2., WALL_HALF * 2. - 0.004, top - rail, 0.1, colour);
+            }
         }
     }
     let clear = |d: f64, m: f64| spans.iter().any(|(u, v)| d > u + m && d < v - m);

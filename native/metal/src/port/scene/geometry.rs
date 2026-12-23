@@ -100,6 +100,17 @@ pub struct Sweep<'a> {
 }
 /// Whether a point lies within `gap` metres of a road on screen.
 pub type OnStreet = Arc<dyn Fn(f64, f64, f64) -> bool + Send + Sync>;
+/// The line turned by half a circle: its distances run backwards from `turn[0]`
+/// and its axis lies `turn[1]` to the side.
+pub fn turned_frame(c: &Course, turn: Option<[f64; 2]>, d: f64) -> Frame {
+    let Some([at, side]) = turn else { return c.frame(d) };
+    let q = 2. * at - d;
+    let p = c.place(q, side * c.layout_sign(q), 0.);
+    Frame { dx: -p.dx, dz: -p.dz, yaw: p.yaw + PI, pitch: -p.pitch, roll: -p.roll, ..p }
+}
+pub fn turned_sign(c: &Course, turn: Option<[f64; 2]>, d: f64) -> f64 {
+    c.layout_sign(turn.map_or(d, |[at, _]| 2. * at - d))
+}
 /// Collects the parts of one chunk and turns them into a `Model`. Every
 /// method takes `&self`, so closures can share a batch. One thread fills
 /// it; build chunks in parallel with a batch each.
@@ -107,6 +118,9 @@ pub struct Batch {
     pub course: Arc<Course>,
     pub kit: Arc<Surfaces>,
     pub name: &'static str,
+    /// Where the batch sees the line turned by half a circle, and the lateral
+    /// place of the axis there. See `Hall::turn`.
+    turn: Option<[f64; 2]>,
     frame: Cell<(f64, Frame)>,
     /// Index into `collections` by shape and material.
     index: RefCell<KeyMap<(usize, Mat), usize>>,
@@ -144,6 +158,7 @@ impl Batch {
             course: course.clone(),
             kit: kit.clone(),
             name,
+            turn: None,
             frame: Cell::new((f64::NAN, Frame::default())),
             index: RefCell::default(),
             collections: RefCell::default(),
@@ -154,6 +169,15 @@ impl Batch {
             streets: None,
             _building: kit.build(),
         }
+    }
+    /// Turns distances and sides: `[distance, side]` as in `turned_frame`.
+    pub fn turned(mut self, turn: Option<[f64; 2]>) -> Self {
+        self.turn = turn;
+        self
+    }
+    /// `course.layoutSign(d)` of the line as the batch sees it.
+    pub fn layout_sign(&self, d: f64) -> f64 {
+        turned_sign(&self.course, self.turn, d)
     }
     /// False where no tile has set `streets`.
     pub fn on_street(&self, x: f64, z: f64, gap: f64) -> bool {
@@ -173,12 +197,12 @@ impl Batch {
         if at == d {
             return last;
         }
-        let p = self.course.frame(d);
+        let p = turned_frame(&self.course, self.turn, d);
         self.frame.set((d, p));
         p
     }
     pub fn coord(&self, d: f64, x: f64, y: f64) -> Vector3 {
-        coord(&self.frame(d), x * self.course.layout_sign(d), y)
+        coord(&self.frame(d), x * self.layout_sign(d), y)
     }
     /// d = distance along track, x = right, y = railhead height.
     pub fn place<'a>(
@@ -193,7 +217,7 @@ impl Batch {
         color: impl Into<Shade<'a>>, ry: f64, rx: f64, rz: f64,
     ) {
         let p = self.frame(d);
-        let side = self.course.layout_sign(d);
+        let side = self.layout_sign(d);
         let (x, ry, rz) = (x * side, ry * side, rz * side);
         let q = *Quaternion::default().set_from_euler(Euler::ordered(rx, p.yaw + ry, rz, Order::YXZ));
         let m = *Matrix4::new().compose(v3(p.x - p.dz * x, p.y + y, p.z + p.dx * x), q, v3(w, h, length));
@@ -215,6 +239,14 @@ impl Batch {
     }
     /// `box(key, d, x, y, w, h, l, c)`. Pass `WHITE` for the default colour.
     pub fn box_<'a>(&self, key: Mat, d: f64, x: f64, y: f64, w: f64, h: f64, l: f64, c: impl Into<Shade<'a>>) {
+        // One picture of studs would be stretched over a wide pad. Lay whole
+        // plates of about .3 m instead, level with the strips along the edge.
+        if key == Mat::BUMPS && h < 0.05 {
+            let plate = w / js::max(1., js::round(w / 0.3));
+            let half = plate * js::max(1., js::round(l / 0.3)) / 2.;
+            let line = [P(x - w / 2., y), P(x + w / 2., y)];
+            return self.sweep_with(key, d - half, d + half, &line, c, plate, 3.2, Sweep { uv_origin: d - half, ..Sweep::default() });
+        }
         self.box_r(key, d, x, y, w, h, l, c, 0., 0., 0.);
     }
     /// `box` with the angles `ry, rx, rz`.
@@ -261,7 +293,7 @@ impl Batch {
         &self, key: Mat, d: f64, x: f64, y: f64, w: f64, h: f64, yaw: f64, out: f64, c: impl Into<Shade<'a>>,
     ) {
         let p = self.frame(d);
-        let side = self.course.layout_sign(d);
+        let side = self.layout_sign(d);
         let (x, turn) = (x * side, p.yaw + yaw * side);
         let at = v3(p.x - p.dz * x + js::sin(turn) * out, p.y + y, p.z + p.dx * x + js::cos(turn) * out);
         let q = *Quaternion::default().set_from_euler(Euler::ordered(0., turn, 0., Order::YXZ));
@@ -337,7 +369,7 @@ impl Batch {
             let offset = o.shift.map_or(0., |f| f(d));
             let width = o.stretch.map_or(1., |f| f(d));
             let (sine, cosine) = if o.banked { js::sin_cos(p.roll) } else { (0., 1.) };
-            let sign = self.course.layout_sign(d);
+            let sign = self.layout_sign(d);
             for j in 0..span {
                 let [xx, h, k] = points[j];
                 let y = o.height.map_or(h, |f| f(d, xx, h));

@@ -18,8 +18,8 @@ type Layer=Span&{plain?:boolean,/** Another tile than the wall behind. */wall?:W
   {kind:'run',width:number,colors:string[],cove?:number}|
   /** Tile pictures, top course first. A dot leaves the wall as it is. */
   {kind:'tiles',from:number,rows:string[],colors:Record<string,string>,every?:number}|
-  /** Diagonal stripes, at 45 degrees unless `lean` gives another run per rise. */
-  {kind:'slant',width:number,every:number,color:string,lean?:number}|
+  /** Diagonal stripes, at 45 degrees unless `lean` gives another run per rise. `at` repeats them within each period. */
+  {kind:'slant',width:number,every:number,at?:number[],lean?:number,color:string}|
   /** Glazed panels of long tiles. Every column repeats its own colours upwards. */
   {kind:'glazed',from:number,to:number,every:number,at:number,cell:[width:number,height:number],columns:string[][]}|
   /** Half discs standing on the skirting inside a stone rim. */
@@ -38,20 +38,20 @@ export function wallPattern(route:string,id:string,dir:number):WallPattern|undef
 }
 
 /** Height and length of one tile on each kind of wall. */
-const unit:Record<Wall,[number,number]>={square:[.2,.2],mosaic:[.1,.1],brick:[.1,.2],course:[.1,.2],upright:[.2,.1],panel:[.6,1.2],ribbed:[.48,.48],marble:[.6,.6],granite:[.4,.8],speckle:[.6,1.2],board:[2.7,.45]}
+const unit:Record<Wall,[number,number]>={square:[.2,.2],mosaic:[.1,.1],brick:[.1,.2],course:[.1,.2],upright:[.2,.1],wide:[.2,.3],panel:[.6,1.2],sheet:[.72,1.6],ribbed:[.48,.48],marble:[.6,.6],granite:[.4,.8],speckle:[.6,1.2],board:[2.7,.45]}
 export type WallFace={
   a:number,z:number,x:number,sign:number,floor:number,top:number
   centre:number,half:number,dir:number,wall:Wall,light:(d:number)=>number
+  /** Falloff of the wall behind, see wallLight. */
+  shade:readonly [number,number][]
 }
 const foot=-.36
-// The same falloff as the wall behind, from the skirting to the ceiling.
-function shade(h:number,top:number){
-  const at=[[foot,.19],[.86,.52],[1.36,.83],[2.7,1.19],[top,.53]]
-  const i=Math.max(1,at.findIndex(([y],i)=>i&&h<=y)),[p,k]=at[i-1],[q,l]=at[i]??at[4]
+function falloff(at:readonly [number,number][],h:number){
+  const i=Math.max(1,at.findIndex(([y],i)=>i&&h<=y)),[p,k]=at[i-1],[q,l]=at[i]??at[at.length-1]
   return k+(l-k)*Math.min(1,Math.max(0,(h-p)/(q-p||1)))
 }
 export function paintWall(b:Batch,pattern:WallPattern,w:WallFace){
-  const {a,z,x,sign,floor,top,centre,half,dir,wall,light}=w
+  const {a,z,x,sign,floor,top,centre,half,dir,wall,light}=w,shade=(h:number)=>falloff(w.shade,h)
   // Name boards repeat at every third bay counted from the first one.
   const boards=[centre]
   for(let d=centre-Math.floor((half-3)/4.7)*4.7+4.7;d<z-2.06;d+=14.1)if(Math.abs(d-centre)>=1)boards.push(d)
@@ -66,7 +66,7 @@ export function paintWall(b:Batch,pattern:WallPattern,w:WallFace){
     const strip=(d:number,e:number,low:number,high:number,color:string)=>{
       d=Math.max(a,d);e=Math.min(z,e)
       if(e-d<.02||high-low<.01)return
-      const points:ProfilePoint[]=[low,...[.86,1.36,2.7].filter(h=>h>low+.02&&h<high-.02),high].map(h=>[face,h,shade(h,top)])
+      const points:ProfilePoint[]=[low,...[.86,1.36,2.7].filter(h=>h>low+.02&&h<high-.02),high].map(h=>[face,h,shade(h)])
       b.sweep(mat,d,e,points,color,tile,3.2,undefined,light,false,undefined,layer.plain?0:origin)
     }
     const low=level(layer.from,foot,layer.plain),high=level(layer.to,top,layer.plain)
@@ -89,7 +89,7 @@ export function paintWall(b:Batch,pattern:WallPattern,w:WallFace){
         const bend:ProfilePoint[]=[]
         for(let k=0;k<=6;k++){
           const u=k*Math.PI/12,h=top-r+r*Math.sin(u)
-          bend.push([face+sign*r*(1-Math.cos(u)),h,shade(h,top)])
+          bend.push([face+sign*r*(1-Math.cos(u)),h,shade(h)])
         }
         b.sweep(key,d,e,bend,color,pitch,3.2,undefined,light,false,undefined,origin)
       }
@@ -115,18 +115,18 @@ export function paintWall(b:Batch,pattern:WallPattern,w:WallFace){
         // The second colour fills the column, the first lies over every other tile.
         strip(d,d+width,low,high,colors[1])
         for(let k=0;k<rows;k+=2)if(d>a&&d+width<z)b.sweep('paint',d,d+width,
-          [[face+sign*.002,low+k*height,shade(low+k*height,top)],[face+sign*.002,Math.min(high,low+(k+1)*height),shade(low+(k+1)*height,top)]],colors[0],1,3.2,undefined,light)
+          [[face+sign*.002,low+k*height,shade(low+k*height)],[face+sign*.002,Math.min(high,low+(k+1)*height),shade(low+(k+1)*height)]],colors[0],1,3.2,undefined,light)
       })
     }else if(layer.kind==='slant'){
-      const color=new T.Color(layer.color),h=high-low,lean=(layer.lean??1)*dir
-      for(let i=-Math.ceil(half/layer.every);i<=half/layer.every;i++){
-        const d=centre+i*layer.every*dir
-        if(Math.min(d,d+h*lean)<a||Math.max(d,d+h*lean)+layer.width>z)continue
+      const color=new T.Color(layer.color),h=high-low,rise=dir*(layer.lean??1)
+      for(let i=-Math.ceil(half/layer.every);i<=half/layer.every;i++)for(const o of layer.at??[0]){
+        const d=centre+(i*layer.every+o)*dir
+        if(Math.min(d,d+h*rise)<a||Math.max(d,d+h*rise)+layer.width>z)continue
         // Three lifts follow the vertical falloff of the lamps.
         for(let j=0;j<3;j++){
           const u=h*j/3,v=h*(j+1)/3
-          b.quad(mat,b.coord(d+u*lean,face,low+u),b.coord(d+u*lean+layer.width,face,low+u),b.coord(d+v*lean+layer.width,face,low+v),b.coord(d+v*lean,face,low+v),
-            color.clone().multiplyScalar(shade(low+(u+v)/2,top)*light(d+(u+v)/2*lean)),tile)
+          b.quad(mat,b.coord(d+u*rise,face,low+u),b.coord(d+u*rise+layer.width,face,low+u),b.coord(d+v*rise+layer.width,face,low+v),b.coord(d+v*rise,face,low+v),
+            color.clone().multiplyScalar(shade(low+(u+v)/2)*light(d+(u+v)/2*rise)),tile)
         }
       }
     }else{
@@ -139,7 +139,7 @@ export function paintWall(b:Batch,pattern:WallPattern,w:WallFace){
             const at=(k:number)=>d-r*Math.cos(k*Math.PI/parts)
             const tall=(e:number)=>Math.sqrt(Math.max(0,r*r-(e-d)**2))
             b.sweep(mat,at(j),at(j+1),[[face+lift*sign,0],[face+lift*sign,.5],[face+lift*sign,1]],tone,tile,9,undefined,
-              (e,_x,y)=>shade(y,top)*light(e),false,undefined,origin,(e,_x,h)=>floor+h*Math.max(.001,tall(e)))
+              (e,_x,y)=>shade(y)*light(e),false,undefined,origin,(e,_x,h)=>floor+h*Math.max(.001,tall(e)))
           }
         }
         disc(radius+rim,0,rimColor)

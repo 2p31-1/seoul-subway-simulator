@@ -15,6 +15,9 @@ pub fn mountain_section(c: &Course, d: f64) -> bool {
     let segment = c.before(d);
     let pair = [&segment.stop, &c.stations[segment.index + 1].stop];
     let code = &*c.line.code;
+    if code == "K3" {
+        return hill_bore(c).is_some_and(|[a, z]| d >= a && d < z);
+    }
     let digits = |s: &str| s.bytes().all(|b| b.is_ascii_digit());
     if code.starts_with("K1") {
         return pair.iter().any(|s| s.name == "청산");
@@ -33,6 +36,17 @@ pub fn mountain_section(c: &Course, d: f64) -> bool {
         return pair.iter().all(|s| !["판교", "성남"].contains(&&*s.name));
     }
     code == "K4" && pair.iter().any(|s| s.name == "대야미" || s.name == "반월")
+}
+
+/// One horseshoe mouth takes both roads into the hill between Wondang and
+/// Wonheung (yHWBW80aEOk 10:21, frame 54616). The video stops at the mouth. The
+/// vault is assumed to run on until the cover thins out before Wonheung.
+pub fn hill_bore(c: &Course) -> Option<[f64; 2]> {
+    let p = c.stations.iter().find(|s| s.stop.code == "316").filter(|_| c.line.code == "K3")?;
+    let back = c.stations.iter().any(|s| s.stop.code == "317" && s.d < p.d);
+    let way = if back { -1. } else { 1. };
+    let (near, far) = (p.d + way * 600., p.d + way * 2350.);
+    Some([js::min(near, far), js::max(near, far)])
 }
 
 const SPRING: f64 = 2.12;
@@ -312,6 +326,9 @@ mod tests {
         check("scene/mountain-tunnel", |_, input| {
             let (bare, c) = (&course(input), &course(input));
             set_verge_land(c, VergeLand {
+                roof_at: None,
+                street: None,
+                yard: None,
                 ground: Some(Box::new(|x, z| 30. + x * 0.0001 + 3. * js::sin(x * 0.031 + z * 0.017))),
                 planting_clear: Box::new(|x, z, w| js::sin(x * 0.05) * js::cos(z * 0.07) * 20. + 20. > w),
                 rail_pier_clear: None,

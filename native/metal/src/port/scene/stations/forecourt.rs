@@ -132,6 +132,9 @@ mod tests {
             set_verge_land(
                 &c,
                 VergeLand {
+                    roof_at: None,
+                    street: None,
+                    yard: None,
                     ground: Some(Box::new(|x, z| 4. + x * 0.0002 + 0.6 * js::sin(x * 0.021 + z * 0.013))),
                     planting_clear: Box::new(|_, _, _| false),
                     rail_pier_clear: Some(Box::new(|x, z, r| js::abs(js::sin(x * 0.03 + z * 0.05)) * 20. > r + 1.)),

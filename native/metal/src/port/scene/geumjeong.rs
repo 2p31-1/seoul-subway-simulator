@@ -1164,7 +1164,7 @@ pub fn geumjeong_station(
                     at,
                     mid - s * 0.068,
                     3.93,
-                    3.38,
+                    labels.plaque.as_ref().map_or(3.38, |p| 0.7 * p.width / p.height),
                     0.704,
                     -s * HALF,
                     WHITE,

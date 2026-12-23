@@ -1,6 +1,12 @@
 //! src/scene/stations/houses.ts
 use super::house_parts::*;
 use super::houses_east::{cheonmasan, chuncheon, jipyeong, sinnae, yongmun};
+use super::houses_ilsan::{baengma, goksan, ilsan, munsan, neunggok, pungsan};
+use super::houses_mangu::mangu;
+use super::houses_jungang::{asin, guksu, maseok, obin, paju, sinwon, wollong};
+use super::houses_plaza::{aerospace, byeollae, cheongpyeong, media_city, pyeongnae, toegyewon, wondeok, yangjeong};
+use super::houses_unjeong::{geumchon, geumneung, haengsin, tanhyeon, unjeong, yadang};
+use super::pole_sign::pole_sign;
 use super::viaduct_house::viaduct_house;
 use crate::course::Platform;
 use crate::js::{self, PI};
@@ -17,8 +23,9 @@ const PAVING_OPEN: Mat = mat("paving-open");
 // Station buildings that stand beside the tracks. Centres and sizes follow the
 // OpenStreetMap footprints in seoul-buildings.bin, which these models replace.
 // Storeys, roofs and colours follow the photographs in
-// docs/seoul-station-survey.md. Heights are read off doors. Gangchon has no
-// footprint, and stands by estimate where its forecourt is level.
+// docs/seoul-station-survey.md. Heights are read off doors. Where the map has
+// no footprint, or one that spans the tracks, the house stands by estimate on
+// the side of the town.
 struct House {
     code: &'static str,
     x: f64,
@@ -27,26 +34,60 @@ struct House {
     court: f64,
     /// Depth behind the centre, or 0 where the rear wall is clear of the rails.
     back: f64,
+    /// Where the paving starts, for squares with furniture on them, or 0.
+    front: f64,
+    /// Colour of the square, and of the bands laid across it.
+    tone: u32,
+    weave: Option<u32>,
     draw: fn(&Site, &Signs),
 }
 const fn house(code: &'static str, x: f64, z: f64, court: f64, draw: fn(&Site, &Signs)) -> House {
-    House { code, x, z, court, back: 0., draw }
+    House { code, x, z, court, back: 0., front: 0., tone: 0xc4beb2, weave: None, draw }
 }
-static GYEONGCHUN: [House; 8] = [
+static GYEONGCHUN: [House; 14] = [
+    House { back: 11.4, front: 17., ..house("K121", 10205., -3722., 30., mangu) },
     house("P122", 11089., -5175., 9., sinnae),
+    House { back: 8.4, ..house("P124", 13217., -8489., 21., byeollae) },
+    House { back: 9., front: 12., ..house("P125", 14640., -9110., 33., toegyewon) },
+    House { back: 8.4, front: 7.8, ..house("P128", 23557., -9700., 34., pyeongnae) },
     house("P129", 27187., -10335., 12., cheonmasan),
+    House { tone: 0xa3968c, weave: Some(0x9c5f57), ..house("P130", 29510., -9583., 15., maseok) },
     house("P131", 35468., -13099., 15., daeseongri),
+    House { front: 12., ..house("P132", 39645., -18838., 21., cheongpyeong) },
     House { back: 14.3, ..house("P134", 47123., -27553., 24., gapyeong) },
     house("P136", 54031., -29402., 0., baegyangri),
     house("P137", 57999., -26641., 18., gangchon),
     House { back: 8.2, ..house("P138", 65104., -27983., 15., gimyujeong) },
     house("P140", 65291., -35393., 0., chuncheon),
 ];
-static JUNGANG: [House; 4] = [
+static JUNGANG: [House; 27] = [
+    House { back: 11.4, front: 17., ..house("K121", 10205., -3722., 30., mangu) },
+    House { back: 8., front: 8.5, ..house("K125", 19123., -4220., 27., yangjeong) },
     house("K128", 23553., 2176., 18., paldang),
     house("K130", 31020., 2253., 6., yangsu),
+    house("K131", 34851., 4430., 12., sinwon),
+    house("K132", 37268., 5562., 12., guksu),
+    house("K133", 41115., 5801., 12., asin),
+    house("K134", 43830., 6671., 12., obin),
+    House { back: 8., ..house("K136", 50258., 10806., 18., wondeok) },
     house("K137", 54519., 9321., 0., yongmun),
     house("K138", 57605., 9892., 12., jipyeong),
+    house("K316", -6846., -1302., 30., media_city),
+    house("K318", -9685., -4136., 21., aerospace),
+    House { back: 8., ..house("K320", -12729., -5153., 12., haengsin) },
+    House { back: 8., tone: 0xb0796a, ..house("K321", -13863., -5906., 18., neunggok) },
+    House { back: 7., ..house("K323", -15599., -8838., 15., goksan) },
+    House { back: 7., tone: 0xa9685e, weave: Some(0x8f9a8c), ..house("K324", -16244., -10237., 27., baengma) },
+    House { back: 9., ..house("K325", -16967., -11783., 24., pungsan) },
+    House { back: 7.6, ..house("K326", -18450., -12861., 18., ilsan) },
+    House { back: 6., ..house("K327", -19156., -14210., 9., tanhyeon) },
+    House { back: 6., front: 12., ..house("K328", -19157., -16308., 18., yadang) },
+    House { back: 7., front: 27., ..house("K329", -18669., -17702., 12., unjeong) },
+    House { back: 6., front: 10., ..house("K330", -18773., -20586., 24., geumneung) },
+    House { back: 4., front: 8., ..house("K331", -17973., -22199., 27., geumchon) },
+    house("K333", -16436., -25563., 15., wollong),
+    house("K334", -16371., -27661., 18., paju),
+    House { back: 9., ..house("K335", -16848., -32041., 12., munsan) },
 ];
 fn rows(line: &str) -> &'static [House] {
     match line {
@@ -62,8 +103,15 @@ pub fn station_house(line: &str, code: &str) -> bool {
     row(line, code).is_some() || viaduct_house(line, code)
 }
 /// Footprints whose model has its origin elsewhere.
-const REPLACED: [[f64; 2]; 7] =
-    [[47125., -27549.], [54029., -29391.], [31033., 2230.], [54509., 9303.], [65303., -35388.], [27181., -10327.], [11077., -5175.]];
+const REPLACED: [[f64; 2]; 13] = [
+    [-13891., -5878.],
+    [-15576., -8849.],
+    [-16225., -10245.],
+    [-16941., -11796.],
+    [-18433., -12893.],
+    [-16815., -32040.],
+    [47125., -27549.], [54029., -29391.], [31033., 2230.], [54509., 9303.], [65303., -35388.], [27181., -10327.], [11077., -5175.],
+];
 /// Footprints drawn here instead of with the generic town.
 pub fn house_site(line: &str, x: f64, z: f64) -> bool {
     let rows = rows(line);
@@ -110,19 +158,37 @@ pub fn station_houses(b: &Batch, st: &Platform, labels: &Signs) {
     // Paved forecourt draped over the ground. Its outline is an estimate.
     let deep = row.court;
     let Some(ground) = ground.filter(|_| deep != 0.) else { return };
+    let front = if row.front != 0. { row.front } else { site.front.get() };
     let step = 3.;
     let n = 2. * js::ceil(js::min(site.half.get(), 24.) / step);
     let rows = js::ceil(deep / step);
     let on = |i: f64, j: f64| {
-        let mut o = site.at([(i - n / 2.) * step, site.front.get() - 1.5 + j * step, 0.]);
+        let mut o = site.at([(i - n / 2.) * step, front - 1.5 + j * step, 0.]);
         o.y = ground(o.x, o.z) + 0.09;
         o
     };
+    let lay = |i: f64, j: f64, p: f64, q: f64, color: u32| b.quad(PAVING_OPEN, on(i, j), on(p, j), on(p, q), on(i, q), color, step);
     for i in js::range(0., n) {
         for j in js::range(0., rows) {
-            b.quad(PAVING_OPEN, on(i, j), on(i + 1., j), on(i + 1., j + 1.), on(i, j + 1.), 0xc4beb2, step);
+            // Bands of another brick run both ways, six metres apart.
+            let (mut u, mut v) = (0., 0.);
+            if let Some(weave) = row.weave {
+                if i % 2. == 0. {
+                    u = 0.36;
+                    lay(i, j, i + u, j + 1., weave);
+                }
+                if j % 2. == 0. {
+                    v = 0.36;
+                    lay(i + u, j, i + 1., j + v, weave);
+                }
+            }
+            lay(i + u, j + v, i + 1., j + 1., row.tone);
         }
     }
+    let u = -0.62 * js::min(site.half.get(), 20.);
+    let v = front + deep - 4.;
+    let foot = site.at([u, v, 0.]);
+    pole_sign(b, st, &site, u, v, ground(foot.x, foot.z) - site.base);
 }
 
 /// White walls between ochre posts, over a band of grey brick.
@@ -378,8 +444,6 @@ fn yangsu(s: &Site, labels: &Signs) {
     for i in js::range(0., 4.) {
         s.box_(Mat::BASE, -1.5, front + 0.2, 5. + 0.5 * i, 8.6, 0.3, 0.16, 0xc6cbcc);
     }
-    // Blue pylon beside the forecourt.
-    s.box_(Mat::PAINT, 14., front + 6., 3.6, 1.6, 0.4, 8., 0x2357a5);
     s.sign(labels.exterior, -5.5, 3., 11.5, 8.6, 1.72);
 }
 /// Gangchon: a glazed drum between two white wings.

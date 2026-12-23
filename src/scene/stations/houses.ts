@@ -4,20 +4,34 @@ import {HALF,type Batch} from '../geometry.ts'
 import {vergeLand} from '../verge.ts'
 import {crossSection} from '../wayside.ts'
 import {gapAt} from '../way.ts'
+import {poleSign} from './pole-sign.ts'
 import {viaductHouse} from './viaduct-house.ts'
 import {glazed,joints,pale,tiled,white,type Labels,type Site} from './house-parts.ts'
 import {cheonmasan,chuncheon,jipyeong,sinnae,yongmun} from './houses-east.ts'
+import {aerospace,byeollae,cheongpyeong,mediaCity,pyeongnae,toegyewon,wondeok,yangjeong} from './houses-plaza.ts'
+import {baengma,goksan,ilsan,munsan,neunggok,pungsan} from './houses-ilsan.ts'
+import {geumchon,geumneung,haengsin,tanhyeon,unjeong,yadang} from './houses-unjeong.ts'
+import {mangu} from './houses-mangu.ts'
+import {asin,guksu,maseok,obin,paju,sinwon,wollong} from './houses-jungang.ts'
 
 // Station buildings that stand beside the tracks. Centres and sizes follow the
 // OpenStreetMap footprints in seoul-buildings.bin, which these models replace.
 // Storeys, roofs and colours follow the photographs in
-// docs/seoul-station-survey.md. Heights are read off doors. Gangchon has no
-// footprint, and stands by estimate where its forecourt is level.
-type House={x:number,z:number,court?:number,back?:number,draw:(s:Site,labels:Labels)=>void}
+// docs/seoul-station-survey.md. Heights are read off doors. Where the map has
+// no footprint, or one that spans the tracks, the house stands by estimate on
+// the side of the town.
+// `front` sets where the paving starts, for squares with furniture on them.
+type House={x:number,z:number,court?:number,back?:number,front?:number,/** Colour of the square. */tone?:number,/** Colour of the bands laid across the square. */weave?:number,draw:(s:Site,labels:Labels)=>void}
 const gyeongchun:Record<string,House>={
+  K121:{x:10205,z:-3722,court:30,back:11.4,front:17,draw:mangu},
   P122:{x:11089,z:-5175,court:9,draw:sinnae},
+  P124:{x:13217,z:-8489,court:21,back:8.4,draw:byeollae},
+  P125:{x:14640,z:-9110,court:33,back:9,front:12,draw:toegyewon},
+  P128:{x:23557,z:-9700,court:34,back:8.4,front:7.8,draw:pyeongnae},
   P129:{x:27187,z:-10335,court:12,draw:cheonmasan},
+  P130:{x:29510,z:-9583,court:15,tone:0xa3968c,weave:0x9c5f57,draw:maseok},
   P131:{x:35468,z:-13099,court:15,draw:daeseongri},
+  P132:{x:39645,z:-18838,court:21,front:12,draw:cheongpyeong},
   P134:{x:47123,z:-27553,court:24,back:14.3,draw:gapyeong},
   P136:{x:54031,z:-29402,draw:baegyangri},
   P137:{x:57999,z:-26641,court:18,draw:gangchon},
@@ -25,15 +39,39 @@ const gyeongchun:Record<string,House>={
   P140:{x:65291,z:-35393,draw:chuncheon}
 }
 const jungang:Record<string,House>={
+  K121:{x:10205,z:-3722,court:30,back:11.4,front:17,draw:mangu},
+  K125:{x:19123,z:-4220,court:27,back:8,front:8.5,draw:yangjeong},
   K128:{x:23553,z:2176,court:18,draw:paldang},
   K130:{x:31020,z:2253,court:6,draw:yangsu},
+  K131:{x:34851,z:4430,court:12,draw:sinwon},
+  K132:{x:37268,z:5562,court:12,draw:guksu},
+  K133:{x:41115,z:5801,court:12,draw:asin},
+  K134:{x:43830,z:6671,court:12,draw:obin},
+  K136:{x:50258,z:10806,court:18,back:8,draw:wondeok},
   K137:{x:54519,z:9321,draw:yongmun},
-  K138:{x:57605,z:9892,court:12,draw:jipyeong}
+  K138:{x:57605,z:9892,court:12,draw:jipyeong},
+  K316:{x:-6846,z:-1302,court:30,draw:mediaCity},
+  K318:{x:-9685,z:-4136,court:21,draw:aerospace},
+  K320:{x:-12729,z:-5153,court:12,back:8,draw:haengsin},
+  K321:{x:-13863,z:-5906,court:18,back:8,tone:0xb0796a,draw:neunggok},
+  K323:{x:-15599,z:-8838,court:15,back:7,draw:goksan},
+  K324:{x:-16244,z:-10237,court:27,back:7,tone:0xa9685e,weave:0x8f9a8c,draw:baengma},
+  K325:{x:-16967,z:-11783,court:24,back:9,draw:pungsan},
+  K326:{x:-18450,z:-12861,court:18,back:7.6,draw:ilsan},
+  K327:{x:-19156,z:-14210,court:9,back:6,draw:tanhyeon},
+  K328:{x:-19157,z:-16308,court:18,back:6,front:12,draw:yadang},
+  K329:{x:-18669,z:-17702,court:12,back:7,front:27,draw:unjeong},
+  K330:{x:-18773,z:-20586,court:24,back:6,front:10,draw:geumneung},
+  K331:{x:-17973,z:-22199,court:27,back:4,front:8,draw:geumchon},
+  K333:{x:-16436,z:-25563,court:15,draw:wollong},
+  K334:{x:-16371,z:-27661,court:18,draw:paju},
+  K335:{x:-16848,z:-32041,court:12,back:9,draw:munsan}
 }
 const rowOf=(line:string)=>line==='Kf'||line==='KfG'?gyeongchun:line==='Kc'?jungang:undefined
 export const stationHouse=(line:string,code:string)=>code in (rowOf(line)??{})||viaductHouse(line,code)
 // Footprints whose model has its origin elsewhere.
-const replaced=['47125 -27549','54029 -29391','31033 2230','54509 9303','65303 -35388','27181 -10327','11077 -5175']
+const replaced=['-13891 -5878','-15576 -8849','-16225 -10245','-16941 -11796','-18433 -12893','-16815 -32040',
+  '47125 -27549','54029 -29391','31033 2230','54509 9303','65303 -35388','27181 -10327','11077 -5175']
 /** Footprints drawn here instead of with the generic town. */
 export const houseSite=(line:string,x:number,z:number)=>{
   const rows=rowOf(line)
@@ -56,7 +94,7 @@ export function stationHouses(b:Batch,st:Platform,labels:Labels){
   const at=(u:number,v:number,y:number)=>new Vector3(cx+tx*u+ox*v,base+y,cz+tz*u+oz*v)
   const yaw=Math.atan2(tx,tz)
   let half=0,front=0
-  row.draw({
+  const pen:Site={
     at,
     box(key,u,v,y,along,deep,high,color){
       if(y-high/2<2){
@@ -71,19 +109,30 @@ export function stationHouses(b:Batch,st:Platform,labels:Labels){
       b.quad('base',e,f,g,h,color,2)
     },
     rod(e,f,r,color){b.rod('base',at(...e),at(...f),r,color,r<.1?1.8*r:0)},
-    sign(key,u,v,y,w,h){b.face(key,d+c.dir*u,q+s*v,base-p.y+y,w,h,s*HALF)}
-  },labels)
+    sign(key,u,v,y,w,h,back){b.face(key,d+c.dir*u,q+s*v,base-p.y+y,w,h,(back?-1:1)*s*HALF)}
+  }
+  row.draw(pen,labels)
   // Paved forecourt draped over the ground. Its outline is an estimate.
   const land=vergeLand.get(c),deep=row.court??0
   if(!land?.ground||!deep)return
+  front=row.front??front
   const step=3,n=2*Math.ceil(Math.min(half,24)/step),rows=Math.ceil(deep/step)
   const on=(i:number,j:number)=>{
     const o=at((i-n/2)*step,front-1.5+j*step,0)
     o.y=land.ground!(o.x,o.z)+.09
     return o
   }
-  for(let i=0;i<n;i++)for(let j=0;j<rows;j++)
-    b.quad('paving-open',on(i,j),on(i+1,j),on(i+1,j+1),on(i,j+1),0xc4beb2,step)
+  const tone=row.tone??0xc4beb2,band=.36
+  const lay=(i:number,j:number,p:number,q:number,color:number)=>b.quad('paving-open',on(i,j),on(p,j),on(p,q),on(i,q),color,step)
+  for(let i=0;i<n;i++)for(let j=0;j<rows;j++){
+    // Bands of another brick run both ways, six metres apart.
+    const u=row.weave!==undefined&&i%2===0?band:0,v=row.weave!==undefined&&j%2===0?band:0
+    if(u)lay(i,j,i+u,j+1,row.weave!)
+    if(v)lay(i+u,j,i+1,j+v,row.weave!)
+    lay(i+u,j+v,i+1,j+1,tone)
+  }
+  const u=-.62*Math.min(half,20),v=front+deep-4,foot=at(u,v,0)
+  poleSign(b,st,pen,u,v,land.ground(foot.x,foot.z)-base)
 }
 
 // White walls between ochre posts, over a band of grey brick.
@@ -245,8 +294,6 @@ function yangsu(s:Site,labels:Labels){
   for(const u of [-6,3])s.box('base',u,front+2.6,1.7,.4,.4,4.6,white)
   s.box('paint',-1.5,front+3.04,4.15,9.6,.06,.62,0x2357a5)
   for(let i=0;i<4;i++)s.box('base',-1.5,front+.2,5+.5*i,8.6,.3,.16,0xc6cbcc)
-  // Blue pylon beside the forecourt.
-  s.box('paint',14,front+6,3.6,1.6,.4,8,0x2357a5)
   if(labels.exterior)s.sign(labels.exterior,-5.5,3,11.5,8.6,1.72)
 }
 

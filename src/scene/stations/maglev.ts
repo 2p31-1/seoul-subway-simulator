@@ -1,3 +1,4 @@
+import {layDeck} from '../openStation.ts'
 import {Color,MeshBasicMaterial} from 'three'
 import type {Course,Platform} from '../../course.ts'
 import {HALF} from '../geometry.ts'
@@ -8,21 +9,23 @@ import {maglevBody} from './maglev-body.ts'
 import {maglevParking} from './maglev-parking.ts'
 import {maglevTerminal,paradiseArch} from './maglev-terminal.ts'
 
-// Incheon Airport Maglev, 102 to 106. White steel sheds with translucent
-// strips, dark lamp standards on yellow feet and fully glazed sides. The
+// Incheon Airport Maglev, 102 to 106. White steel sheds with skylights,
+// dark lamp standards on yellow feet and fully glazed sides. The
 // plan sizes follow the mapped outlines. Heights are read from photos.
 export type Form={
   from:number;to:number
   /** Half width of the roof outline t metres from the station centre. */
   half:(t:number)=>number
   base:number;rise:number;dome:boolean
+  /** Length of the skylight in every bay, and the depth of the rim. */
+  light:number;rim:number
 }
 const forms:Record<string,Form>={
-  '102':{from:-25,to:25,half:t=>15.4*Math.sqrt(Math.max(.02,1-(t/29)**2)),base:4.5,rise:2.3,dome:false},
-  '103':{from:-23,to:22,half:t=>t>8?12.6*(Math.max(.02,1-((t-8)/21)**3))**(1/3):12.6,base:4.35,rise:2.2,dome:false},
-  '104':{from:-46,to:27,half:()=>12,base:4.35,rise:1.9,dome:true},
-  '105':{from:-29,to:36,half:t=>13-Math.max(0,Math.abs(t-3.5)-32)*.8,base:4.5,rise:1.1,dome:true},
-  '106':{from:-26,to:26,half:t=>12.4*(Math.max(.02,1-(Math.abs(t)/31)**4))**.25,base:4.35,rise:1.8,dome:false}
+  '102':{from:-25,to:25,half:t=>15.4*Math.sqrt(Math.max(.02,1-(t/29)**2)),base:4.8,rise:0,dome:false,light:1.15,rim:0},
+  '103':{from:-23,to:22,half:t=>t>8?12.6*(Math.max(.02,1-((t-8)/21)**3))**(1/3):12.6,base:4.7,rise:.35,dome:false,light:1.15,rim:.6},
+  '104':{from:-46,to:27,half:()=>12,base:4.35,rise:1.3,dome:true,light:0,rim:.36},
+  '105':{from:-29,to:36,half:t=>13-Math.max(0,Math.abs(t-3.5)-32)*.8,base:4.8,rise:.15,dome:true,light:0,rim:.8},
+  '106':{from:-26,to:26,half:t=>12.4*(Math.max(.02,1-(Math.abs(t)/31)**4))**.25,base:4.7,rise:.35,dome:false,light:1.15,rim:.8}
 }
 export const maglevStop=(c:Course,st:Platform)=>c.line.code==='Kp'&&(st.stop.code==='101'||st.stop.code in forms)
 export const maglevForm=(st:Platform)=>forms[st.stop.code]
@@ -39,15 +42,16 @@ export const maglevFloor=(st:Platform)=>st.stop.code==='101'?0xf2f4f4:0xb9bcbd
 function stub(b:Shed['b'],key:string,d:number,x:number,y:number,r:number,h:number,color:number){
   b.rod(key,b.coord(d,x,y-h/2),b.coord(d,x,y+h/2),r,color)
 }
+// The two arms reach across the platform: photos 6550, 6523 and 1006.
 function lantern(s:Shed,d:number,x:number){
-  const {b,f}=s,dark=0x46484b,yellow=0xe0ac2a
+  const {b,f}=s,dark=0x565a5e,yellow=0xe0ac2a
   stub(b,'paint',d,x,f+1.72,.085,3.44,dark)
   stub(b,'paint',d,x,f+.11,.2,.22,yellow)
   stub(b,'paint',d,x,f+.25,.13,.08,yellow)
   for(const k of [-1,1]){
-    b.rod('paint',b.coord(d,x,f+3.2),b.coord(d+k*.46,x,f+3.38),.045,dark)
-    stub(b,'paint',d+k*.46,x,f+3.27,.21,.11,dark)
-    b.pole('lamp',d+k*.46,x,f+3.205,.15,.035,0xfff6e6)
+    b.rod('paint',b.coord(d,x,f+3.2),b.coord(d,x+k*.46,f+3.38),.045,dark)
+    stub(b,'paint',d,x+k*.46,f+3.27,.21,.11,dark)
+    b.pole('lamp',d,x+k*.46,f+3.205,.15,.035,0xfff6e6)
   }
 }
 
@@ -60,10 +64,11 @@ export function maglevStation(s:Shed,stairs:(x:number)=>void,bench:(d:number,x:n
   const lo=Math.min(...aprons.map(p=>p.left)),hi=Math.max(...aprons.map(p=>p.right))
   if(!b.kit.has(daylight))b.kit.set(daylight,new MeshBasicMaterial({color:0xc5e7ff}))
   ends(s)
-  b.sweep('cement',from,to,[[lo+.06,-1.36],[lo+.06,-.42],[hi-.06,-.42],[hi-.06,-1.36]],0x8b8c88,2.2)
+  layDeck(b,st,aprons,from,to,lo+.06,hi-.06,0x8b8c88)
 
-  // Frames across the hall, with purlins between them and a translucent
-  // strip in every bay. Two stations have an oval lantern above the tracks.
+  // Frames across the hall, with purlins between them. Most roofs are flat
+  // and have a skylight in every bay: photos 6550, 6516 and 6505. Paradise
+  // City and Water Park have one glass lantern in a closed deck instead (18430, 8823).
   const bays=Math.round((to-from)/(form.dome?3.65:3.1)),pitch=(to-from)/bays,n=8
   const at=(i:number)=>lo+(hi-lo)*i/n
   for(let i=0;i<=bays;i++){
@@ -73,10 +78,9 @@ export function maglevStation(s:Shed,stairs:(x:number)=>void,bench:(d:number,x:n
     const mid=d+pitch/2
     for(let j=0;j<n;j++){
       const x=at(j),y=roofHeight(s,x)-.1,q=at(j+1),h=roofHeight(s,q)-.1
-      const inner=Math.abs((x+q)/2-c)<4.7
-      const lit=form.dome?inner&&Math.abs(mid-st.d)<13:true
+      const lit=form.dome?((mid-st.d)/13)**2+(((x+q)/2-c)/4.7)**2<1:form.light>0
       if(!lit)continue
-      const l=form.dome?pitch-.5:.72
+      const l=form.dome?pitch-.5:form.light
       beam(b,daylight,mid,x,y,q,h,.03,l,0xf2f4ee)
       if(form.dome)for(const k of [-1,0,1])beam(b,'paint',mid+k*l/4,x,y-.04,q,h-.04,.05,.05,white)
     }
@@ -97,10 +101,10 @@ export function maglevStation(s:Shed,stairs:(x:number)=>void,bench:(d:number,x:n
     }
     // Long Term Parking has dark bands across the floor, the others rows of
     // dark tiles, staggered as in the photographs.
-    if(st.stop.code==='102')for(let d=from+2;d<to-1;d+=3.1){
+    if(st.stop.code==='102')for(let d=from+2;d<to-1;d+=2.4){
       const near=Math.abs(d-st.d)<7.6
       for(const [u,v] of near?[[track+k*.75,m-k*1.25],[m+k*1.25,wall-k*.3]]:[[track+k*.75,wall-k*.3]])
-        b.box('base',d,(u+v)/2,f+.004,Math.abs(v-u),.012,.42,0x55585b)
+        b.box('base',d,(u+v)/2,f+.004,Math.abs(v-u),.012,.95,0x4b4d50)
     }else for(let d=a+1.1,i=0;d<z-.6;d+=1.5,i++)for(let j=0;j<2;j++){
       const x=track+k*(1.55+j*1.9+(i%2)*.95)
       if(Math.abs(x-m)<1.3&&Math.abs(d-st.d)<7.6)continue
@@ -158,7 +162,8 @@ function maglevSide(s:Shed,wall:number,k:number,from:number,to:number){
   }
   const n=Math.round((to-from)/1.55),step=(to-from)/n
   for(let i=0;i<=n;i++)b.box('paint',from+i*step,wall-k*.01,(sill+top)/2,.13,top-sill,.075,frame)
-  // Paradise City has red panes beside the escalators.
-  if(st.stop.code==='104')for(const t of [-20,-18.4])
-    b.box('glass',st.d+t*b.course.dir,wall-k*.05,(sill+head)/2,.02,head-sill,1.45,0xd8302c)
+  // Paradise City has red panes just before the way down: photo 6440.
+  if(st.stop.code==='104')for(const t of [-10.4,-8.85])
+for(const l of [.03,.05,.07,.09,.11])
+    b.box('glass',platformAccess(b.course,st)+t,wall-k*l,(sill+head)/2,.02,head-sill,1.45,0xd8201c)
 }

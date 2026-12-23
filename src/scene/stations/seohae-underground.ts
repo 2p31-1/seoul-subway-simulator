@@ -30,7 +30,8 @@ const plans:Record<string,Plan>={
 export const seohaeUnderground=(c:Course,st:Platform)=>
   c.line.code==='Ki'&&!st.outside&&(st.layout==='side'?plans[st.stop.code]:st.stop.code==='S14')||undefined
 
-const cove:Style={hood:'cove',bank:25,partition:true,plaque:{at:[-40.4,-8.4,8.4,40.4],w:4.4,h:.66,y:1.9},
+export const seohaeBank=25
+const cove:Style={hood:'cove',bank:seohaeBank,partition:true,plaque:{at:[-40.4,-8.4,8.4,40.4],w:4.4,h:.66,y:1.9},
   maps:[0],seats:[-40.4,-8.4,5.4,8.4,40.4],ads:[-3.1,3.1],fire:[-11.7,11.7],vend:[],doors:[-43.6,43.6],
   signs:{platform:[-39,-5.6,5.6,39],exit:[-11.2,11.2],led:[-41.5,-2,2.4,41.5],dark:0x1c2550,width:2.3}}
 const flat:Style={...cove,hood:'flat',partition:false}

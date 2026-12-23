@@ -18,6 +18,7 @@ const PLAN: [Spot; 8] = [
 ];
 const TEAL: u32 = 0x54807f;
 const INK: u32 = 0x27343a;
+const BAR: u32 = 0x2c4244;
 
 pub fn arex_block(x: f64, z: f64) -> Option<Block> {
     (x == -27129. && z == -283.).then_some(Block { height: 33., plan: Some(&PLAN), draw: Some(offices), ..Block::default() })
@@ -26,11 +27,16 @@ fn offices(d: &Pen, plan: &[Spot]) {
     d.prism(plan, -3., 33., 0xd5d9d9, 0x8d908f);
     let (west, east, storey) = ([-27164.5, -295.9], [-27095., -298.9], 3.9);
     // The pane runs from east to west, so that it faces north.
+    let on = |u: f64| [east[0] + (west[0] - east[0]) * u, east[1] + (west[1] - east[1]) * u];
     let face = |from: f64, to: f64, low: f64, high: f64, color: u32, seed: f64| d.pane([east, west], [from, to], [low, high], color, seed);
     for f in js::range(0., 8.) {
         let y = 1.2 + f * storey;
-        for i in js::range(0., 10.) {
-            face(0.16 + i * 0.052, 0.16 + (i + 1.) * 0.052 - 0.004, y + 0.25, y + storey - 0.2, TEAL, i * 9. + f);
+        // Narrow lights in thin dark bars, three to a storey, the lowest opaque.
+        d.wall(on(0.158), on(0.68), y, y + storey, BAR, 0.06);
+        for i in js::range(0., 20.) {
+            for (low, high, color) in [(0.06, 0.95, 0x466d6d), (1.03, 2.4, TEAL), (2.48, 3.84, TEAL)] {
+                face(0.16 + i * 0.026, 0.16 + (i + 1.) * 0.026 - 0.0024, y + low, y + high, color, i * 9. + f);
+            }
         }
         if f > 0. {
             for i in js::range(0., 3.) {

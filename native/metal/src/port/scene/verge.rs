@@ -28,6 +28,12 @@ pub struct VergeLand {
     pub ground: Option<Box<dyn Fn(f64, f64) -> f64 + Send + Sync>>,
     pub rail_pier_clear: Option<Box<dyn Fn(f64, f64, f64) -> bool + Send + Sync>>,
     pub water: Option<Box<dyn Fn(f64, f64) -> bool + Send + Sync>>,
+    /// Top of the building over a point, -∞ in the open.
+    pub roof_at: Option<Box<dyn Fn(f64, f64) -> f64 + Send + Sync>>,
+    /// Whether a street runs over a point.
+    pub street: Option<Box<dyn Fn(f64, f64) -> bool + Send + Sync>>,
+    /// Whether a mapped side track passes over a point.
+    pub yard: Option<Box<dyn Fn(f64, f64) -> bool + Send + Sync>>,
     /// `joins(i, j, near)`.
     pub joins: Option<Box<dyn Fn(i32, i32, f64) -> Vec<Join> + Send + Sync>>,
 }
@@ -258,7 +264,7 @@ fn acoustic_panel(b: &Batch) -> Mat {
 
 /// Creeper over the screens beside the Gyeongwon Line: overlapping leaves in
 /// a few greens, darker where the layer is thin.
-fn creeper(b: &Batch) {
+pub(super) fn creeper(b: &Batch) {
     if b.kit.has(CREEPER) {
         return;
     }
@@ -307,7 +313,10 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
     let at = (run.first + run.last) / 2.;
     let mounted = cutting || matches!(style, "topMesh" | "frost") && c.surface_level(at) > c.frame(at).y;
     let sill = if style == "topMesh" { 2.24 } else { foot };
-    let offset = if mounted { 2.83 } else { setback };
+    // Between Gwangun University and Sangbong the screens hide the low wall
+    // of the cutting, so they stand on its inner face.
+    let faced = c.line.code == "KfG" && !mounted && c.surface_level(at) > c.frame(at).y - 0.8;
+    let offset = if mounted { 2.83 } else if faced { 2.42 } else { setback };
     let x = |d: f64| match &place {
         Some(p) => (p.x)(d),
         None => side * (js::max(side * axis(d), outer_rail(c, d, side)) + offset),
@@ -333,19 +342,24 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
         b.sweep_with(Mat::CEMENT, a, z, &wall, color, 2., 2.5, Sweep { shift: Some(&x), ..Sweep::default() });
     } else if !mounted {
         let base = if outer_rail(c, (a + z) / 2., side) > 6. { -12. } else { -1.58 };
+        // The foot of the Gwangun University screens is as pale as the panels (56182).
+        let pale = |k: f64| if faced { 0.95 } else { k };
         b.sweep_with(
             Mat::CEMENT,
             a,
             z,
-            &[P3(-0.17, base, 0.28), P3(-0.17, -0.48, 0.52), P3(-0.17, foot, 0.72), P(0.17, foot), P3(0.17, -0.48, 0.52), P3(0.17, base, 0.28)],
-            0xa49c8f,
+            &[P3(-0.17, base, pale(0.28)), P3(-0.17, -0.48, pale(0.52)), P3(-0.17, foot, pale(0.72)), P(0.17, foot), P3(0.17, -0.48, pale(0.52)), P3(0.17, base, pale(0.28))],
+            if faced { 0xc9c5b9 } else { 0xa49c8f },
             2.6,
             2.,
             Sweep { shift: Some(&x), ..Sweep::default() },
         );
-        // Carry the plinth back to the viaduct slab, outside the OCS feet.
-        let slab = [P(-side * (offset - 2.6), -0.51), P(-side * 0.17, -0.51)];
-        b.sweep_with(Mat::CEMENT, a, z, &slab, 0x96948b, 2., 2., Sweep { shift: Some(&x), ..Sweep::default() });
+        // Carry the plinth back to the viaduct slab, outside the OCS feet. A wall
+        // that stands well away from the ballast has soil before it.
+        if offset < 5. {
+            let slab = [P(-side * (offset - 2.6), -0.51), P(-side * 0.17, -0.51)];
+            b.sweep_with(Mat::CEMENT, a, z, &slab, 0x96948b, 2., 2., Sweep { shift: Some(&x), ..Sweep::default() });
+        }
     }
     // Align panel joints to the wall, not the 60 m streaming boundaries.
     let joints = |pitch: f64, draw: &dyn Fn(f64)| {
@@ -420,6 +434,7 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
             },
         );
     }
+    let frame = if style == "parapetRib" { Mat::PAINT } else { Mat::STEEL };
     if !ribs.is_empty() {
         joints(0.2, &|d| {
             let rise = lift(d);
@@ -427,7 +442,7 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
                 let low = x(d) + side * (u - 0.036);
                 let high = x(d) + side * (v - 0.036);
                 b.quad(
-                    Mat::STEEL,
+                    frame,
                     b.coord(d, low, *y + rise),
                     b.coord(d + 0.028, low, *y + rise),
                     b.coord(d + 0.028, high, *h + rise),
@@ -444,16 +459,22 @@ pub(super) fn barrier(b: &Batch, run: &Barrier, side: f64, axis: Axis, place: Op
         }
         let rise = lift(d);
         let mid = (knee + foot) / 2. + rise;
-        let slim = if parapet.is_some() { 0.55 } else { 1. };
+        // Wire fences on the EverLine hang between thin posts.
+        let slim = match parapet {
+            Some(_) if style.contains("Mesh") || style.contains("Fence") => 0.3,
+            Some(_) => 0.55,
+            None => 1.,
+        };
         b.box_(Mat::BASE, d, x(d), mid, 0.16 * slim, knee - foot, 0.103 * slim, post);
         for s in [-1., 1.] {
-            b.box_(Mat::STEEL, d, x(d) + s * 0.087 * slim, mid, 0.025, knee - foot, 0.153 * slim, post);
+            b.box_(frame, d, x(d) + s * 0.087 * slim, mid, 0.025, knee - foot, 0.153 * slim, post);
         }
         b.box_(Mat::STEEL, d, x(d), foot + 0.04 + rise, 0.255 * slim, 0.09, 0.26 * slim, 0x605e57);
         if js::truthy(bend) {
             let lean = side * js::atan2(bend, top - knee);
+            let (wide, deep) = if slim < 0.5 { (0.06, 0.05) } else { (0.185, 0.14) };
             let height = js::hypot(&[bend, top - knee]);
-            b.box_r(Mat::STEEL, d, x(d) - side * bend / 2., (knee + top) / 2. + rise, 0.185, height, 0.14, post, 0., 0., lean);
+            b.box_r(Mat::STEEL, d, x(d) - side * bend / 2., (knee + top) / 2. + rise, wide, height, deep, post, 0., 0., lean);
         }
     });
 }
@@ -569,7 +590,7 @@ pub fn verge(b: &Batch, a: f64, z: f64, side: f64, axis: Axis, deck: bool) -> bo
     let start = js::min((a - origin) * c.dir, (z - origin) * c.dir);
     let wild = scrub(c, (a + z) / 2., side);
     // A chain-link fence does not hide the bushes behind it.
-    let hides = |r: &&Barrier| !matches!(r.style, "lowFence" | "bars" | "ivyFence");
+    let hides = |r: &&Barrier| !matches!(r.style, "lowFence" | "bars" | "ivyFence" | "ivyBank" | "twinRail" | "whiteRail");
     let finish = start + z - a;
     if b.kit.has(FOLIAGE) {
         let mut slot = (start / 2.1).floor();

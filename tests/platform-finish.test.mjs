@@ -29,6 +29,9 @@ test('platform finishes name real stations once per field',()=>{
       else if(field==='slab')assert.match(value,/^#[0-9a-f]{6}$/,key)
       else if(field==='inlay')assert.match(value,/^#[0-9a-f]{6}$/,key)
       else if(field==='through')assert.ok(['rail','glass','mesh'].includes(value),key)
+      else if(field==='vending')assert.match(value,/^#[0-9a-f]{6}$/,key)
+      else if(field==='hoops'||field==='collar')assert.equal(value,true,key)
+      else if(field==='bandHeight')assert.ok(value>.3&&value<2.6,key)
       else if(field==='ledge')assert.match(value,/^#[0-9a-f]{6}$/)
       else if(field.startsWith('seats'))assert.ok(value.length>4&&value.every(c=>/^#[0-9a-f]{6}$/.test(c)),key)
       else if(field==='row')assert.ok(value===1||value==='centre',key)
@@ -48,9 +51,11 @@ function furnish(route,id,dir){
   const boxes=[],posts=[],b=m.batch
   for(const part of [b,m.slideA,m.slideB,m.steps])part.add=()=>{}
   b.pole=(key,d,x,y,r,h)=>posts.push({key,d:d-st.d,x,r,h})
+  // Tiled posts carry their size in their own shape and skip pole().
+  b.place=(shape,key,d,x,y,w,h)=>posts.push({key,d:d-st.d,x,r:w/2,h,shape})
   b.box=(key,d,x,y,w,h,l,color)=>boxes.push({key,d:d-st.d,x,y,w,h,l,color})
   m.platform();m.furniture()
-  return {m,boxes,posts:posts.filter(p=>p.h===m.y-m.floor)}
+  return {m,boxes,posts:posts.filter(p=>p.h===m.y-m.floor),shafts:posts}
 }
 
 test('side platforms only have columns beside the stairs and keep the door passage clear',()=>{
@@ -63,17 +68,31 @@ test('side platforms only have columns beside the stairs and keep the door passa
       assert.equal(p.key,'post-tile')
       const near=Math.min(Math.abs(p.x),Math.abs(p.x-m.gap))
       assert.ok(near-p.r-m.edge>1.6,'passage behind the doors')
+      // Four tiles to a repeat, each 0.1 m wide and 0.2 m high.
+      const uv=p.shape.getAttribute('uv').array
+      const u=Math.max(...uv.filter((_,i)=>i%2===0))*4,v=Math.max(...uv.filter((_,i)=>i%2))*4
+      assert.ok(Math.abs(2*Math.PI*p.r/u-.1)<.002&&Math.abs(p.h/v-.2)<.01,'tile size')
     }
   }
 })
 
 test('a platform with one pier has it where the stairs land',()=>{
-  for(const dir of [1,-1])for(const [route,id,key] of [['K8','819','post-tile-flat'],['K7','739','post-tile-flat']]){
-    const {m,boxes,posts}=furnish(route,id,dir)
-    assert.equal(posts.length,0,'no round columns')
-    const piers=boxes.filter(p=>p.key===key&&p.h===m.y-m.floor)
+  for(const dir of [1,-1])for(const [route,id,key] of [['K7','747','post-tile-flat'],['K7','739','post-tile-flat']]){
+    const {posts}=furnish(route,id,dir)
+    const piers=posts.filter(p=>p.key===key)
+    assert.equal(posts.length,piers.length,'no round columns')
     assert.equal(piers.length,2,route+id);assert.ok(piers.every(p=>p.d>-15.2&&p.d<=-8.9))
   }
+})
+
+test('round columns go on past the pier, or one stands before the stairs',()=>{
+  for(const dir of [1,-1])for(const [route,id,count] of [['K8','819',3],['K7','743',6]]){
+    const {posts}=furnish(route,id,dir),round=posts.filter(p=>p.key==='post-tile'),flat=posts.filter(p=>p.key==='post-tile-flat')
+    assert.equal(flat.length,2,id);assert.equal(round.length,count*2,id)
+    assert.ok(round.every(p=>p.d>-.1&&p.d<6.2*count))
+  }
+  const {posts}=furnish('K8','824',1)
+  assert.ok(posts.length===2&&posts.every(p=>p.key==='post-tile'&&p.d<-12&&p.d>-14))
 })
 
 test('benches and lockers of a side platform stand on the wall side',()=>{
@@ -194,8 +213,8 @@ test('the passing track keeps a railing with a gap at every door position',()=>{
 })
 
 test('the stair well is tiled like the platform wall and phase two walls carry no route map',()=>{
-  // Lines 7 and 8 have open flights with railings.
-  for(const [route,id,maps,tiled] of [['K7','720',false,false],['K5','513',false,true],['K3','337',true,true]])for(const dir of [1,-1]){
+  // Lines 7 and 8 have open flights with railings; Sinsa (337) has stone walls instead of tiles.
+  for(const [route,id,maps,tiled] of [['K7','720',false,false],['K5','513',false,true],['K3','336',true,true],['K3','337',true,false]])for(const dir of [1,-1]){
     const {plan,tracks}=departure(db,route,dir===1?0:db[route].stops.length-1,dir)
     const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code===id)
     const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
@@ -206,7 +225,7 @@ test('the stair well is tiled like the platform wall and phase two walls carry n
     b.sweep=(key,a,z,points)=>{if(key.startsWith('wall-')&&z-a<12&&points[0][1]===m.floor&&points.at(-1)[1]===m.y)walls.push(points)}
     m.platform();m.furniture()
     assert.equal(faces.includes(m.labels.map),maps,route)
-    assert.equal(walls.length,tiled?2:0,route)
+    assert.equal(walls.length,tiled?2*m.hall.flights.length:0,route)
   }
 })
 
@@ -244,4 +263,27 @@ test('Sindorim keeps one line of columns on the loop and a side platform on the 
   }
   assert.equal(platformFinish('K2D','234',-1).inlay,'#56585a')
   assert.equal(platformFinish('K2','234',1).inlay,'#2f3033')
+})
+
+test('post tiles stay near 0.1 by 0.2 m on every post size',()=>{
+  for(const [route,id] of [['K5','527'],['K7','725'],['K3','349'],['K7','729'],['K6','646']]){
+    // K3 349 ends at a low ceiling.
+    const {shafts}=furnish(route,id,1),post=shafts.find(p=>p.key==='post-tile')
+    assert.ok(post,route)
+    // Four tiles to a repeat.
+    const uv=[...post.shape.getAttribute('uv').array]
+    const around=Math.max(...uv.filter((_,i)=>i%2===0))*4,up=Math.max(...uv.filter((_,i)=>i%2))*4
+    assert.ok(Math.abs(2*Math.PI*post.r/around-.1)<.004,route)
+    assert.ok(Math.abs(post.h/up-.2)<.01,route)
+  }
+})
+
+test('the columns of wide side platforms go on past the stairs, up to where the wall steps forward',()=>{
+  for(const [route,id,least,step] of [['K5M','P554',11,true],['K6','641',11,true],['K5','541',11,true],['K5','523',20,false],['K5','547',20,false]])for(const dir of [1,-1]){
+    const {m,posts}=furnish(route,id,dir)
+    const near=posts.filter(p=>p.x<m.gap/2).map(p=>p.d).sort((a,b)=>a-b)
+    assert.ok(near.length>=least,route+id+' '+near.length)
+    if(step)assert.ok(near.at(-1)<16.45,id)
+    else assert.ok(near.at(-1)>50,id)
+  }
 })

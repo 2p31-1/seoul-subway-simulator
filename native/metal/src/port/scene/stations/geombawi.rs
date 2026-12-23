@@ -3,15 +3,16 @@
 //! Side passages of Geombawi Station, from Naver blog views of its four
 //! exits. Exits 1 and 2 are open granite stairs meeting at a landing on the
 //! hillside; exit 3 climbs to a white box across the road. The stairs start
-//! behind the mapped positions of exits 2 and 3. The covered way to exit 4
-//! and all sizes beyond those positions are not surveyed.
+//! behind the mapped positions of exits 2 and 3. The closed way to exit 4
+//! leaves the same box. All sizes beyond those positions are estimates.
+use super::geombawi_exit4::geombawi_exit4;
 use super::grand_park::{exit_boards, forecourt};
 use super::incheon2::stone;
 use crate::course::Platform;
 use crate::js;
 use crate::material::Mat;
 use crate::scene::geometry::*;
-use crate::scene::rail_ground::rail_foot;
+use crate::scene::rail_ground::rail_street;
 
 const STEEL: u32 = 0xb3b1aa;
 const PALE: u32 = 0xe4e5e2;
@@ -33,13 +34,14 @@ const STAIRS: [Stair; 3] = [
 ];
 
 pub fn geombawi_passages(b: &Batch, st: &Platform, c: f64) {
+    geombawi_exit4(b, st, DECK);
     let dir = b.course.dir;
     let side = dir * b.course.layout_sign(st.d);
     let at = |t: f64| st.d + t * dir;
     let x = |u: f64| c - side * u;
     let p = |t: f64, u: f64, h: f64| b.coord(at(t), x(u), h);
     let block = |key: Mat, t: f64, u: f64, h: f64, w: f64, k: f64, l: f64, color: u32| b.box_(key, at(t), x(u), h, w, k, l, color);
-    let ground = |t: f64, u: f64| rail_foot(&b.course, at(t), x(u), -7.4, 0., 0.);
+    let ground = |t: f64, u: f64| rail_street(&b.course, at(t), x(u), -7.4);
     let mid = (LINE[0] + LINE[1]) / 2.;
     let long = LINE[1] - LINE[0];
     let half = 1.55;
@@ -69,7 +71,7 @@ pub fn geombawi_passages(b: &Batch, st: &Platform, c: f64) {
             block(Mat::BASE, t, centre, DECK - 0.6, span, 0.6, 0.5, 0xc3c1b8);
         }
         for t in [LINE[0] + 0.7, LINE[1] - 0.7] {
-            let foot = ground(t, u);
+            let foot = ground(t, u) - 0.8;
             let top = DECK - 0.3;
             block(Mat::COLUMN, t, s * (far - 0.6), (top + foot) / 2., 0.6, top - foot, 0.6, 0xc4c2ba);
         }
@@ -90,7 +92,7 @@ pub fn geombawi_passages(b: &Batch, st: &Platform, c: f64) {
         // White box over the way to exit 3, with green glass along its flanks.
         block(Mat::BASE, mid, centre, DECK + 3.02, span + 0.2, 0.36, long + 0.2, PALE);
         block(Mat::PAINT, mid, centre, DECK + 2.82, span - 0.1, 0.04, long - 0.1, 0x8d9088);
-        for (t, from, to) in [(LINE[0], NEAR, far), (LINE[1], NEAR, far - 2. * half)] {
+        for (t, from, to) in [(LINE[0], NEAR, far - 2. * half), (LINE[1], NEAR, far - 2. * half)] {
             let m = s * (from + to) / 2.;
             let w = to - from;
             block(Mat::GLASS, t, m, DECK + 1.75, w, 2.1, 0.06, 0x9dbdb3);
@@ -101,8 +103,10 @@ pub fn geombawi_passages(b: &Batch, st: &Platform, c: f64) {
         }
         block(Mat::GLASS, mid, s * far, DECK + 1.75, 0.06, 2.1, long, 0x9dbdb3);
         block(Mat::BASE, mid, s * far, DECK + 0.35, 0.14, 0.7, long, PALE);
-        for e in [far, far - 2. * half] {
-            block(Mat::BASE, LINE[1], s * e, DECK + 1.42, 0.22, 2.84, 0.22, PALE);
+        for t in LINE {
+            for e in [far, far - 2. * half] {
+                block(Mat::BASE, t, s * e, DECK + 1.42, 0.22, 2.84, 0.22, PALE);
+            }
         }
         let [name, _] = exit_boards(b, "검바위", "Geombawi", "3");
         block(Mat::RUBBER, LINE[1] + 0.14, u, DECK + 3.02, 2.72, 0.38, 0.08, 0x34363a);
@@ -110,7 +114,7 @@ pub fn geombawi_passages(b: &Batch, st: &Platform, c: f64) {
     }
     for Stair { exit, u, from, to } in STAIRS {
         let s = js::sign(to - from);
-        let foot = ground(to, u) + 0.1;
+        let foot = ground(to, u) + 0.12;
         let n = js::round((DECK - foot) / 0.17);
         let run = js::abs(to - from) / n;
         let h = |t: f64| DECK + (foot - DECK) * (t - from) / (to - from);
@@ -160,7 +164,7 @@ pub fn geombawi_passages(b: &Batch, st: &Platform, c: f64) {
         }
         let lamp = to - s * 0.2;
         let q = u + if u > 0. { 1.72 } else { -1.72 };
-        let base = ground(lamp, q);
+        let base = ground(lamp, q) - 0.1;
         b.rod(Mat::PAINT, p(lamp, q, base), p(lamp, q, base + 4.6), 0.06, DARK, 0.);
         b.rod(Mat::PAINT, p(lamp, q, base), p(lamp, q, base + 0.7), 0.12, DARK, 0.);
         b.rod(Mat::PAINT, p(lamp, q, base + 4.5), p(lamp - s * 0.75, q, base + 4.75), 0.035, DARK, 0.);

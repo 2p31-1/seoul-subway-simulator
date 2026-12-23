@@ -1,3 +1,4 @@
+import {layDeck} from '../openStation.ts'
 import type {Course,Platform} from '../../course.ts'
 import {support,supports,suspension} from '../catenary.ts'
 import {gapAt,sidingAt} from '../way.ts'
@@ -25,7 +26,7 @@ export function arexStation(site:Shed,stairs:(x:number,roof:number)=>void){
   const hi=gap-lo
   ends(s)
   paving(s,code==='A072'?26:8.6,code==='A07'?0x55575a:code==='A08'?0x3c4044:0x6b6c6c)
-  b.sweep('cement',a,z,[[lo+.06,-1.36],[lo+.06,-.42],[hi-.06,-.42],[hi-.06,-1.36]],0x767771,2.2)
+  layDeck(b,st,aprons,a,z,lo+.06,hi-.06)
   if(code==='A06')gyeyangRoof(s)
   else if(code==='A07')geomamRoof(s)
   else if(code==='A08')unseoRoof(s)

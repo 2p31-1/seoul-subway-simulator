@@ -9,7 +9,7 @@ import {platformEnd} from '../src/scene/turnout.ts'
 import {forms,gyeonginForm,gyeonginHallRow,hallsOver,soffitAt} from '../src/scene/stations/gyeongin-halls.ts'
 import {gyeonginAprons} from '../src/scene/gyeongin-station.ts'
 import {gyeonginStation} from '../src/scene/stations/gyeongin.ts'
-import {suwonMain,wideRoad,wideRow} from '../src/scene/wide-yards.ts'
+import {fourAprons,suwonMain,wideRoad,wideRow,wideYards} from '../src/scene/wide-yards.ts'
 import {besideIsland,daebangAprons} from '../src/scene/daebang-platforms.ts'
 import {splitAprons} from '../src/scene/split-side.ts'
 import {gunzipSync} from 'node:zlib'
@@ -24,7 +24,7 @@ function course(key,dir){
 function aprons(c,st){
   const gap=gapAt(c,st.d),siding=sidingAt(c,st.d)
   if(c.line.code==='K1'&&st.layout==='twin')return gyeonginAprons(st,gap,siding).map(p=>({...p,fence:0}))
-  const apart=splitAprons(c,st)
+  const apart=splitAprons(c,st)??fourAprons(c,st)
   if(apart)return apart
   const roads=[0,gap,siding,gap-siding],w=st.width
   if(st.layout==='island'){
@@ -208,12 +208,90 @@ test('Suwon has two low islands on four Gyeongbu roads between the Line 1 island
     }
     let own=0
     for(const row of yards){
+      const here=c.frame(st.d)
+      if(Math.hypot(row[0]-here.x,row[1]-here.z)>900)continue
       const moved=wideRow(c,row)
       if(!moved?.own)continue
       own++
       assert.ok(Math.hypot(moved.row[0]-row[0],moved.row[1]-row[1])<4)
     }
     assert.ok(own>100)
+  }
+})
+
+test('The low platforms stand beside their own stations',()=>{
+  for(const dir of [1,-1]){
+    const c=course('K1S',dir),spans=[]
+    const b={course:c,kit:{has:()=>false},coord:()=>({x:0,y:0,z:0,dx:1,dz:0}),place(){},box(){},face(){},pole(){},rod(){},
+      sweep:(key,a,z)=>{if(key==='paving-open')spans.push([a,z])}}
+    const seen=new Set()
+    // Built in sections like the scene.
+    for(let a=0;a<c.length;a+=240)wideYards(b,a,Math.min(c.length,a+240))
+    for(const [a,z] of spans){
+      const st=c.stations.find(s=>a>=s.d-220&&z<=s.d+220)
+      assert.ok(st,`${dir} ${a}-${z}`)
+      seen.add(st.stop.code)
+    }
+    assert.deepEqual([...seen].sort(),['P155','P160','P163','P165','P166','P169'])
+  }
+})
+
+test('Byeongjeom has the two main roads between its islands',()=>{
+  for(const dir of [1,-1]){
+    const c=course('K1S',dir),st=c.stations.find(s=>s.stop.code==='P157')
+    for(let t=-100;t<=100;t+=20){
+      const d=st.d+t*dir,gap=gapAt(c,d),inner=sidingAt(c,d)
+      assert.ok(Math.abs(gap-37.1)<.05,`${gap}`)
+      const all=[0,inner,...[1,2].map(n=>wideRoad(c,st,d,n)).sort((a,b)=>a-b),gap-inner,gap]
+      for(let i=1;i<all.length;i++)assert.ok(all[i]-all[i-1]>4,`${dir} ${t} ${all.map(x=>x.toFixed(1))}`)
+    }
+  }
+})
+
+test('Four stations south of Osan have two low islands between the high ones',()=>{
+  const yards=Object.values(JSON.parse(gunzipSync(readFileSync('public/data/seoul-yards.bin')))).flat()
+  for(const dir of [1,-1]){
+    const c=course('K1S',dir)
+    for(const code of ['P160','P163','P165','P166']){
+      const st=c.stations.find(s=>s.stop.code===code),list=aprons(c,st),here=c.frame(st.d)
+      assert.equal(list.length,2)
+      for(let t=-100;t<=100;t+=20){
+        const d=st.d+t*dir,gap=gapAt(c,d),inner=sidingAt(c,d)
+        assert.ok(inner>7.6&&gap-2*inner>4.2,`${code} ${dir} ${t} ${inner} ${gap}`)
+        // One high island is beside each Line 1 road, away from the other.
+        assert.ok(list[0].right<0&&list[1].left>gap,`${code} ${dir}`)
+        for(const a of list)assert.ok(a.right-a.left>5,`${code} ${dir} ${a.right-a.left}`)
+      }
+      let own=0
+      for(const row of yards){
+        if(Math.hypot(row[0]-here.x,row[1]-here.z)>400)continue
+        const moved=wideRow(c,row)
+        if(!moved?.own)continue
+        own++
+        // The most is north of Seojeongni, where the real roads close in sooner.
+        assert.ok(Math.hypot(moved.row[0]-row[0],moved.row[1]-row[1])<5.5,`${code} ${dir}`)
+        for(const i of [0,2]){
+          const [x,z]=[moved.row[i],moved.row[i+1]]
+          const t=((x-here.x)*here.dx+(z-here.z)*here.dz)*dir
+          if(Math.abs(t)>90)continue
+          const d=st.d+t*dir,p=c.frame(d),across=(z-p.z)*p.dx-(x-p.x)*p.dz
+          for(const a of list)assert.ok(across<a.left-1.4||across>a.right+1.4,`${code} ${dir} ${t.toFixed(0)} ${across.toFixed(1)}`)
+        }
+      }
+      assert.ok(own>20,`${code} ${own}`)
+    }
+  }
+})
+
+test('Hwaseo widens around the disused platform and joins its neighbours without a step',()=>{
+  for(const dir of [1,-1]){
+    const c=course('K1S',dir),st=c.stations.find(s=>s.stop.code==='P154')
+    assert.ok(Math.abs(gapAt(c,st.d)-21.1)<.01)
+    for(let t=-900,last;t<=900;t+=4){
+      const gap=gapAt(c,st.d+t*dir)
+      if(last!==undefined)assert.ok(Math.abs(gap-last)<.4,`${dir} ${t} ${last} ${gap}`)
+      last=gap
+    }
   }
 })
 

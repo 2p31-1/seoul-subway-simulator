@@ -10,11 +10,25 @@ export function mountainSection(c:Course,d:number){
   const segment=c.before(d)
   const pair=[segment.stop,c.stations[segment.index+1].stop]
   const code=c.line.code
+  if(code==='K3'){
+    const bore=hillBore(c)
+    return !!bore&&d>=bore[0]&&d<bore[1]
+  }
   if(code.startsWith('K1'))return pair.some(s=>s.name==='청산')
   if(code.startsWith('Kf'))return pair.every(s=>/^P1[23]\d$/.test(s.code))
   if(code.startsWith('Kc'))return pair.every(s=>/^K1[2-9]\d$/.test(s.code)&&Number(s.code.slice(1))>=122)
   if(code==='Kh')return pair.every(s=>!['판교','성남'].includes(s.name))
   return code==='K4'&&pair.some(s=>s.name==='대야미'||s.name==='반월')
+}
+
+// One horseshoe mouth takes both roads into the hill between Wondang and
+// Wonheung (yHWBW80aEOk 10:21, frame 54616). The video stops at the mouth. The
+// vault is assumed to run on until the cover thins out before Wonheung.
+export function hillBore(c:Course):[number,number]|undefined{
+  const p=c.line.code==='K3'&&c.stations.find(s=>s.stop.code==='316')
+  if(!p)return
+  const way=c.stations.some(s=>s.stop.code==='317'&&s.d<p.d)?-1:1
+  return [p.d+way*600,p.d+way*2350].sort((a,b)=>a-b) as [number,number]
 }
 
 const spring=2.12,rise=5.03,edge=3.45
