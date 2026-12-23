@@ -1,5 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
+import * as T from 'three'
 import db from '../public/data/seoul.json' with {type:'json'}
 import rows from '../src/seoul/concourse.json' with {type:'json'}
 import {departure,seoulNetwork} from '../src/seoul/network.ts'
@@ -7,8 +8,8 @@ import {Course} from '../src/course.ts'
 import {Station} from '../src/scene/station.ts'
 import {Passages} from '../src/scene/passages.ts'
 import {Batch} from '../src/scene/geometry.ts'
-import {crownOval,crowns,inOval} from '../src/scene/stations/hall-crown.ts'
-import {buildHall,buried,exitNumbers,hallCourse,hallHoles,mouthRun,mouthWidth,stationHall,trackD} from '../src/scene/concourse.ts'
+import {coffers,crownOval,crowns,inOval} from '../src/scene/stations/hall-crown.ts'
+import {buildHall,buried,exitNumbers,hallCeiling,hallCourse,hallHoles,mouthRun,mouthWidth,stationHall,trackD} from '../src/scene/concourse.ts'
 import {lineHall,lineHallKeys} from '../src/scene/stations/line34-halls.ts'
 import * as T from 'three'
 import {hallGarden} from '../src/scene/stations/hall-garden.ts'
@@ -261,8 +262,9 @@ test('colours of halls name real stations once',()=>{
       if(k==='crown'){assert.ok(crowns.includes(v));continue}
       if(k==='pattern'){assert.ok(['cross','grid','check','patch','dash','strips','scatter','rungs','curve','plain'].includes(v));continue}
       if(k==='lights'){assert.ok(['panel','along','line','strip','spot'].includes(v));continue}
-      if(['bench','tiled','clean'].includes(k)){assert.equal(v,true);continue}
+      if(['bench','tiled','clean','coffer'].includes(k)){assert.equal(v,true);continue}
       if(k==='turn'||k==='eight'||k==='polish'){assert.equal(v,true);continue}
+      if(k==='girth'){assert.ok(v>=.3&&v<=.9);continue}
       if(k==='garden'){assert.ok(['curb','basin'].includes(v));continue}
       if(k==='atrium'){assert.ok(v>4&&v<6);continue}
       if(k==='stout'){assert.ok(v>.5&&v<=1);continue}
@@ -403,4 +405,25 @@ test('refitted halls of Line 1 have slats across the ceiling, and steel that cap
       assert.ok(tubes.every(x=>Math.abs(x-h.x)>h.w/2+.13),name)
     }
   }
+})
+test('halls of lines 5 to 7 do not take on the coloured panels over their platforms',()=>{
+  for(const c of [0x8ba949,0x55786d,0xa9b36a,0x78734d,0xc4a242])assert.equal(hallCeiling('K7',c),0xcfcabb)
+  for(const c of [0xcead94,0xdbc3b3,0xbfa28b])assert.equal(hallCeiling('K5',c),c)
+  assert.equal(hallCeiling('K1',0x424242),0x424242)
+})
+test('the sunken ceiling of Godeok closes over the hall between its walls',()=>{
+  const {m,st,course}=visit('K5','고덕',1);m.platform();m.canopy()
+  const hall=stationHall(st),top=hall.y+2.95,area={flat:0,deep:0},b=new Batch(course,{material:()=>({}),has:()=>true})
+  const quad=b.quad.bind(b);b.quad=(key,...r)=>{
+    if(key==='base'){
+      const p=r.slice(0,4),h=p.map(v=>v.y),[u,v]=[p[1].clone().sub(p[0]),p[3].clone().sub(p[0])]
+      // Every face looks down into the hall.
+      assert.ok(u.cross(v).y<0);area[Math.max(...h)-Math.min(...h)<.01?'flat':'deep']++
+    }
+    quad(key,...r)
+  }
+  let plain=0
+  coffers(b,hall.a,hall.z,hall.gate,hall.left,hall.right,top,new T.Color(0xcfcdbd),(u,v,l,r)=>{assert.ok(v>=u);plain+=(v-u)*(r-l)})
+  const n=area.deep/4;assert.ok(n>30);assert.equal(area.flat,n*5)
+  assert.ok(plain<(hall.z-hall.a)*(hall.right-hall.left)*.25)
 })

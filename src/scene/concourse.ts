@@ -13,8 +13,8 @@ import {charcoalBoards,slatCeiling,slatHall,steelHeads} from './stations/line1-h
 import {nineDesk,nineMural} from './stations/nine-desk.ts'
 import {entrances} from './subway-entrances.ts'
 import {lineHall} from './stations/line34-halls.ts'
-import {crownCeiling,crownOval,hallCrown,inOval,type Crown} from './stations/hall-crown.ts'
 import {inULineOval,uLineFloor,uLineOffice,uLineOval,uLineRing} from './stations/uline-hall.ts'
+import {cofferRise,coffers,crownCeiling,crownOval,hallCrown,inOval,type Crown} from './stations/hall-crown.ts'
 import type {signs} from './signs.ts'
 import rows from '../seoul/concourse.json' with {type:'json'}
 
@@ -171,19 +171,19 @@ type Top={crown?:Crown}
  * ceiling through the rows of columns, and an upper floor that looks down
  * into the high part over a glass or a barred railing. */
 /** `lanes` caps the number of narrow fare gates where a photograph shows them. */
-type Extra={gates?:'arms'|'steel'|'blue',lanes?:number,cladding?:'panel'|'brick'|'upright'|'course',gallery?:'glass'|'bars'}
+type Extra={gates?:'arms'|'steel'|'blue',lanes?:number,cladding?:'panel'|'brick'|'upright'|'course',gallery?:'glass'|'bars',/** Deep pyramids in a concrete ceiling. */coffer?:boolean}
 /** Depth of the upper floor behind its railing. */
 const ledge=3.4
 /** Shape and facing of the columns where they differ from the platform's.
  * Clean ones do not take on the darker lower part of the wall. */
-type Column={column?:'round'|'square'|'none',shell?:'tile'|'panel'|'steel',clean?:boolean}
+type Column={column?:'round'|'square'|'none',shell?:'tile'|'panel'|'steel',clean?:boolean,/** Radius in metres. */girth?:number}
 type Row={route:string,ids:string[],pattern?:Pattern,lights?:Lights,bench?:boolean,tiled?:boolean,tall?:number,polish?:boolean,reach?:[number,number],rise?:number,bars?:number,stout?:number,atrium?:number,turn?:boolean,eight?:boolean,garden?:string,band?:string}&Column&Top&Extra&{crownColor?:string,lattice?:string,hoops?:[number,number,string][]}&Partial<Record<typeof shades[number],string>>
 type Paint={pattern?:Pattern,open?:boolean,lights?:Lights,bench?:boolean,tiled?:boolean,tall?:number,polish?:boolean,reach?:[number,number],rise?:number,bars?:number,stout?:number,atrium?:number,turn?:boolean,eight?:boolean,garden?:Garden,bare?:boolean}&Column&Top&Extra&{crownColor?:number,lattice?:number,
   /** Hoops round every column: height above the floor, depth and colour. */
   hoops?:[number,number,number][]}&Partial<Record<typeof shades[number],number>>
 const paints=new Map<string,Paint>()
 for(const row of rows as Row[]){
-  const paint:Paint={pattern:row.pattern,open:row.booth==='none',lights:row.lights,bench:row.bench,tiled:row.tiled,tall:row.tall,polish:row.polish,bare:row.band==='none',column:row.column,shell:row.shell,clean:row.clean,crown:row.crown,gates:row.gates,lanes:row.lanes,
+  const paint:Paint={pattern:row.pattern,open:row.booth==='none',lights:row.lights,bench:row.bench,tiled:row.tiled,tall:row.tall,polish:row.polish,bare:row.band==='none',column:row.column,shell:row.shell,clean:row.clean,girth:row.girth,coffer:row.coffer,crown:row.crown,gates:row.gates,lanes:row.lanes,
     reach:row.reach,rise:row.rise,bars:row.bars,stout:row.stout,atrium:row.atrium,turn:row.turn,eight:row.eight,garden:row.garden==='basin'?'basin':row.garden?'curb':undefined,cladding:row.cladding,gallery:row.gallery,
     hoops:row.hoops?.map(([at,deep,c])=>[at,deep,parseInt(c.slice(1),16)]),
     lattice:row.lattice?parseInt(row.lattice.slice(1),16):undefined,
@@ -203,6 +203,15 @@ export const hallRise=(route:string,id:string)=>paints.get(route.slice(0,2)+'/'+
 const pale=(color:number)=>{
   const c=new T.Color(color),g=(c.r+c.g+c.b)/3
   return c.lerp(new T.Color(g,g,g),.35).multiply(new T.Color(.92,.98,1.12))
+}
+
+/** Coloured or dark panels over the platforms of Lines 5 to 7 end there. The
+ * halls above them have cream ones: photographs 29826, 30075, 27466, 27884,
+ * 30490, 21398, 29668, 30409, 30393 and 30380. Beige goes on into the hall
+ * as at Gaehwasan (26925). */
+export function hallCeiling(code:string,color:number){
+  const r=color>>16,g=color>>8&255,b=color&255,most=Math.max(r,g,b)
+  return /^K[567]/.test(code)&&(g>r||most-Math.min(r,g,b)>70||most<140)?0xcfcabb:color
 }
 
 export type Dress={finish:Finish,wall:number,post:number,ceiling:number,floor:number,line:number,round:boolean}
@@ -331,7 +340,7 @@ function hallSigns(b:Batch,st:Platform,tint?:number,turn=false,board?:number,way
     arrow(p,984,48,30,0,nine||late?'#fff':ink)
   })
   const booth=sign(id+' booth',512,64,p=>{
-    box(p,'#f4f4f1',0,0,512,64)
+    box(p,'#eef1ef',0,0,512,64)
     p.fillStyle='#2b4f9e';p.beginPath();p.arc(120,32,24,0,PI*2);p.fill()
     write(p,'i',120,33,38,20,'#fff');write(p,st.stop.name+'  안내',290,33,38,280,'#23303c')
   })
@@ -529,19 +538,45 @@ function gates(b:Batch,hall:Hall,arms:boolean,line:number,closed=false,nine:Nine
   if(!closed)fence(right-.72,right-.06)
   return {x0,x1:x0+total}
 }
-/** Round glass booth on a brown base, beside the gates. */
+/** Round glass booth beside the gates. Those of Seoul Metro have a brown base,
+ * broad white uprights from the plinth to a flat round lid, and a glass door
+ * between two of them: photographs 38748, 39647, 39519 and 36960. The blue
+ * ones of Korail keep a white ledge under the glass and stand between blue
+ * uprights under a deep white crown (36282, 36914). */
 function booth(b:Batch,hall:Hall,color:number,print:string){
-  const {y,gate:d,right}=hall,x=right-2.15,r=1.36
-  b.pole('paint',d,x,y+.06,r+.12,.12,0xf0f0ec)
-  b.pole('paint',d,x,y+.56,r,.9,color)
-  b.pole('paint',d,x,y+1.03,r+.05,.06,0xf0f0ec)
-  b.pole('glass',d,x,y+1.62,r-.03,1.12,0xbfd9da)
-  b.pole('paint',d,x,y+2.3,r+.1,.28,0xf0f0ec)
+  const {y,gate:d,right}=hall,x=right-2.15,r=1.36,white=0xf0f0ec
+  const blue=(color&255)>(color>>16)+60,head=blue?2.16:2.42,sill=blue?1.06:1.04
+  // A bent sheet round the booth, seen from outside.
+  const bent=(key:string,from:number,to:number,low:number,high:number,out:number,c:number)=>{
+    const n=Math.max(1,Math.ceil((to-from)/.3)),at=(t:number,h:number)=>b.coord(d+Math.cos(t)*(r+out),x+Math.sin(t)*(r+out),y+h)
+    for(let i=0;i<n;i++){
+      const t=from+(to-from)*i/n,u=from+(to-from)*(i+1)/n,p=[at(t,low),at(t,high),at(u,high),at(u,low)] as const
+      const inside=p[1].clone().sub(p[0]).cross(p[3].clone().sub(p[0])).dot(p[0].clone().sub(b.coord(d,x,y+low)))<0
+      if(inside)b.quad(key,p[3],p[2],p[1],p[0],c);else b.quad(key,...p,c)
+    }
+  }
+  b.pole('paint',d,x,y+.08,r+.14,.16,white)
+  b.pole('paint',d,x,y+(.16+sill)/2,r,sill-.16,color)
+  b.pole('glass',d,x,y+(sill+head)/2,r-.03,head-sill,0xbfd9da)
+  if(blue){
+    b.pole('paint',d,x,y+.26,r+.03,.2,white);b.pole('paint',d,x,y+.97,r+.06,.2,white)
+    b.pole('paint',d,x,y+2.31,r+.1,.3,white)
+    for(const s of [-1,1])b.wrap(print,d,x,y+2.31,r+.108,.27,s>0?0:PI)
+  }else{
+    b.pole('paint',d,x,y+2.47,r+.2,.1,white)
+    for(const s of [-1,1])b.wrap(print,d,x,y+2.25,r-.02,.2,s>0?0:PI)
+  }
   for(let i=0;i<8;i++){
     const t=PI*(i+.5)/4
-    b.pole('steel',d+Math.cos(t)*r,x+Math.sin(t)*r,y+1.62,.022,1.12,0xbfc5c6)
+    b.pole('steel',d+Math.cos(t)*r,x+Math.sin(t)*r,y+(sill+head)/2,.014,head-sill,0xbfc5c6)
   }
-  for(const s of [-1,1])b.wrap(print,d,x,y+2.3,r+.108,.27,s>0?0:PI)
+  // Uprights on both sides of the door and of the window opposite.
+  const half=blue?.12:.085
+  for(const at of [0,PI])for(const s of [-1,1]){
+    const t=at+s*.46
+    bent('paint',t-half,t+half,.16,head,blue?.1:.025,blue?color:white)
+  }
+  if(!blue)bent('steel',-.37,.37,.18,sill,.012,0xa9b2b3)
   b.box('paint',d,x,y+1.1,1.4,.05,.6,0x9a8068)
   b.face('shadow',d,x,y+.03,4,4,0,0xffffff,-HALF)
 }
@@ -848,7 +883,8 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   if(paint.atrium)atrium(b,hall,sky,paint.atrium)
   if(rise)arched(b,hall,edge,rise,wall,key,pitch,paint.screen,paint.bars)
   // Suspended panels, cross tubes in rows.
-  const lid=pale(paint.ceiling??dress.ceiling),bright=(d:number)=>2.2+.12*Math.cos((d-gate)*PI/1.5)
+  const above=paint.ceiling??hallCeiling(b.course.line.code,dress.ceiling)
+  const lid=pale(above),bright=(d:number)=>2.2+.12*Math.cos((d-gate)*PI/1.5)
   const panels=(u:number,v:number,l:number,r:number,h=top)=>
     b.sweep('ceiling-panel',u,v,[[l,h],[r,h]],lid,finishPitch['ceiling-panel'],1.5,undefined,bright)
   const oval=paint.crown&&crownOval(paint.crown,gate,z,left,right)
@@ -859,8 +895,9 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   const recess=oval&&(paint.crown==='louver'||paint.crown==='halo')
   if(recess)crownCeiling(oval,a,z,left,right,panels)
   else if(slats)slatCeiling(b,{left,right,a,z,gate,y,top},aisle)
+  else if(paint.coffer)coffers(b,a,z,gate,left,right,top,lid,panels)
   else{panels(edge,Math.min(loft,sky),left,right);panels(paint.gallery&&tall?loft-ledge:loft,z,left,right,top+tall)}
-  const rim=paint.ceiling??dress.ceiling
+  const rim=above
   if(oval)hallCrown(b,paint.crown!,oval,top,paint.crownColor??rim,rim,d=>d>a+1.6&&d<z-2&&Math.abs(d-gate)>1.8)
   if(paint.lattice!==undefined&&!tall){
     const c=paint.lattice,w=.24,strip=(u:number,v:number,l:number,r:number)=>b.sweep('paint',u,v,[[l,top-.006],[r,top-.006]],c)
@@ -896,8 +933,8 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   const posts:Post[]=[]
   // Two rows of columns clear of the stairs, the gates and the way out.
   // Stout columns of these lines keep off the tactile path.
-  const beam=paint.stout??finish.radius*.95
-  const off=paint.stout?Math.min(aisle,right-lane-beam-.4):own&&Math.abs(right-aisle-lane)<finish.radius+.7?right-lane+finish.radius+.7:aisle
+  const girth=paint.girth??finish.radius,beam=paint.stout??girth*.95
+  const off=paint.stout?Math.min(aisle,right-lane-beam-.4):own&&Math.abs(right-aisle-lane)<girth+.7?right-lane+girth+.7:aisle
   // A column carries the disc or stands under the oval.
   const middle=oval&&(paint.crown==='halo'||paint.crown==='drop')
   if(!nine||!nineClear(st.stop.code))for(let k=0;k<8;k++)for(const s of [-1,1]){
@@ -907,7 +944,7 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
       if(paint.tree!==undefined&&!centre&&s>0&&(k===1||k===2)&&!flights.some(f=>Math.abs(x-f.x)<f.width/2+2&&d>w0-2&&d<w1+3)){
         treeColumn(b,d,x,y,topAt(d-.8)-y,paint.tree);continue
       }
-      const h=topAt(d-.8)-y+(centre&&recess?.28:0),r=beam,post=paint.mate!==undefined&&k%2?paint.mate:tint
+      const h=topAt(d-.8)-y+(centre&&recess?.28:paint.coffer?cofferRise:0),r=beam,post=paint.mate!==undefined&&k%2?paint.mate:tint
       if(oval&&!centre&&paint.crown!=='rings'&&inOval(oval,d,x,.6))continue
       // None stands in the way of the stairs, where islands lie off the middle.
       if(d>w0-r-.2&&d<(moving?.[1]??w1)+1.5&&flights.some(f=>Math.abs(x-f.x)<f.width/2+r+.3))continue
