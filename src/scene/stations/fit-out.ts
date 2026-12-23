@@ -1,5 +1,7 @@
+import type {Course} from '../../course.ts'
 import {slats} from './slat-tile.ts'
 import {incheon1Exit,incheon1Guide} from './incheon1-guide.ts'
+import {wallMaps} from './seohae-maps.ts'
 import {seohaeExit,seohaeGuide} from './seohae-guide.ts'
 import type {Platform} from '../../course.ts'
 import {HALF,PI,tint,type Batch} from '../geometry.ts'
@@ -66,6 +68,9 @@ export type Plan={
   lamps:readonly (readonly ['cross'|'long'|'short'|'disc'|'square',number,number])[]
   ceiling:'panel'|'slats'|'domes'|'coffers'
   trim?:number
+  /** Lit panels of three maps. A number also sets the shade of the upright
+   * strips on the wall by the stairs. */
+  atlas?:boolean|number
   /** Alternate field colour of the ceiling. */
   field?:number
   /** Granite bench along the foot of the wall. */
@@ -164,6 +169,8 @@ export function fitOut(b:Batch,st:Platform,aprons:Apron[],labels:Labels,
       b.face(labels.map,at(t),face+s*.103,f+1.52,2.6,.65,yaw)
       b.box('strip',at(t),face+s*.1,f+2.18,.012,.12,2.6,0xd9e6e8)
     }
+    if(plan.atlas)for(const t of [-3.75,3.75])wallMaps(b,at(t),face,s,f)
+    if(typeof plan.atlas==='number')for(const t of [-10.94,10.94])b.box('paint',at(t),face+s*.012,f+1.72,.02,3.24,.36,plan.atlas)
     if(!plan.ledge)for(const t of style.seats)seat(b,at(t),x(width-.36),f)
     // Lit posters, without a trade name.
     for(const [i,t] of style.ads.entries()){
@@ -567,12 +574,23 @@ export function posts(b:Batch,post:Post,x:X,f:number,roof:number,at:At,end:numbe
   }
 }
 
+/** Whether a doorway of the stopped train lies within reach of t metres. */
+function besideDoor(c:Course,t:number,reach=1.05){
+  const l=c.line.train.length,n=c.line.train.count
+  return Array.from({length:n},(_,i)=>(i-(n-1)/2)*l).some(o=>c.line.train.doors.some(d=>Math.abs(t-o-d)<reach))
+}
+
 export function pavement(b:Batch,plan:Plan,x:X,width:number,f:number,at:At,run:Run,span:Span,end:number,beside:(t:number,reach?:number)=>boolean,bank:number,inner=aisle){
   const dark=plan.inlay??0x55504e,wide=(t:number)=>beside(t,rail)?inner:width
   const key=mirrors(b,at(0))?'paving-gloss':'granite',shade=(c:number,gain:number)=>key==='granite'?stone(c,gain):c
   const tile=(t:number,u:number,w:number,l:number,c=dark)=>b.box(key,at(t),x(u),f+.004,w,.007,l,shade(c,4))
   if(plan.floor==='bars')span(-end+1,end-1,4.8,t=>{const w=wide(t);tile(t,(w+.95)/2,w-.95,.3)})
-  if(plan.floor==='bands')span(-end+4,end-2,9,t=>{const w=wide(t);tile(t,(w+.8)/2,w-.8,.3,0x3a393b)})
+  if(plan.floor==='bands')span(-end+4,end-2,9,t=>{
+    // Next to a doorway the band stops at the warning tiles. Elsewhere it
+    // meets the screens (Commons, Siheung Neunggok 02).
+    const w=wide(t),from=besideDoor(b.course,t)?.8:.16
+    tile(t,(w+from)/2,w-from,.3,0x3a393b)
+  })
   if(plan.floor==='studs')span(-end+1,end-1,1.2,(t,i)=>{for(let u=1.5+(i&1)*.6;u<wide(t)-.2;u+=1.2)tile(t,u,.1,.1)})
   // Diamonds of pinkish stone, about four slabs each.
   const gem=(t:number,u:number,e:number,c:number)=>{
