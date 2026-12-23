@@ -259,6 +259,17 @@ export function barrier(b:Batch,run:ReturnType<typeof barriers>[number],side:num
     b.sweep(panel?acousticPanel(b):key,a,z,points.map(([u,y,k])=>[side*u,y,k]),color,
       panel?2.3:2.6,2,x,panel?patina:undefined,false,undefined,origin,height)
   }
+  if(style==='wireCoil'){
+    // Loops of .7 m, drawn as one flat ribbon of eight chords a turn.
+    const n=8,turn=.55,at=(k:number)=>{
+      const d=run.first+k*turn/n,t=k*Math.PI*2/n
+      return [d,x(d)-side*(.1-.35*Math.cos(t)),top+.3+.35*Math.sin(t)+lift(d)] as const
+    }
+    for(let k=Math.ceil((a-run.first)*n/turn);run.first+(k+1)*turn/n<=z;k++){
+      const [d,u,h]=at(k),[e,v,g]=at(k+1)
+      b.quad('steel',b.coord(d,u,h),b.coord(d,u,h+.028),b.coord(e,v,g+.028),b.coord(e,v,g),0x8f9594)
+    }
+  }
   if(ribs.length)joints(.2,d=>{
     const rise=lift(d)
     for(const [y,h,u,v] of ribs){
