@@ -84,30 +84,49 @@ export function lineNineShield(c:Course,d:number){
   return pair>=931&&pair<=935||boreAt(c,d)?.partition===false
 }
 
-// Section 910, Fig. 18. Use the rounded station chainage (17.7 km)
-// to place the two drives and the cut-and-cover ventilation shaft.
+// Section 910, Fig. 18 gives the lengths of the two drives and of the
+// cut-and-cover ventilation shaft. Its station chainage is rounded (17.7 km),
+// and cab footage in both directions meets the vault nearer Saetgang, so the
+// whole group is set 115 m closer than the chainage alone would put it.
 // https://www.apub.kr/ebook/jkta/tunnel_3-4/tunnel_3-4.pdf#page=17
 const riverCuts=new WeakMap<Course,number[]>()
 export function saetgangCuts(c:Course){
   let cuts=riverCuts.get(c)
   if(cuts)return cuts
   const stop=c.line.code.startsWith('K9')&&c.stations.find(s=>s.stop.code==='916')
-  cuts=stop?[414,729.42,760.72,922.096].map(m=>stop.d+c.dir*m).sort((a,b)=>a-b):[]
+  cuts=stop?[299,614.42,645.72,807.096].map(m=>stop.d+c.dir*m).sort((a,b)=>a-b):[]
   riverCuts.set(c,cuts)
   return cuts
 }
 
-// Open twin-track vaults between Gimpo Airport and Yeomchang, in metres from
-// a station towards VHS Medical Center. Timed against the stations in the cab
-// footage at 0:30, 6:03 and 7:15, so each end may be some 40 m out.
+// Open twin-track vaults between Gimpo Airport and Sports Complex. Metres run
+// from the first station towards VHS Medical Center; a negative number is
+// taken back from the next station. The runs were timed against both platforms
+// in cab footage read every three seconds, so each end may be some 40 m out.
+// `wall` marks a vault with a continuous wall between the roads.
+// Express footage only shows that Express Bus Terminal to Sinnonhyeon is
+// vaulted throughout; the ends of those two are estimates. Next to stations
+// with passing roads the box runs on until the last turnout, 250 m out.
 // https://www.youtube.com/watch?v=E-UYelvslIA
-const vaults=[['903',-330,-100],['909',-660,-150],['909',115,265]] as const
-const vaultSpans=new WeakMap<Course,[number,number][]>()
-export function westernVaults(c:Course){
+// https://www.youtube.com/watch?v=0FrT1wnaKPY
+// https://www.youtube.com/watch?v=WzyIQzoJ_NM
+// https://www.youtube.com/watch?v=DvhYSfwWIuI
+const vaults:readonly [code:string,from:number,to:number,wall?:true][]=[
+  ['902',-330,-100],['903',90,133],['908',90,-150],['909',112,300],
+  ['917',603,-84],['918',140,-95],['919',223,-250],['920',250,-93,true],
+  ['921',110,333],['922',278,-84],['923',110,-250],['924',250,-110],
+  ['925',217,-115],['926',84,-133],['927',84,-250],
+  ['928',250,-130],['929',316,-90]
+]
+export type Vault={a:number,z:number,wall:boolean}
+const vaultSpans=new WeakMap<Course,Vault[]>()
+export function lineNineVaults(c:Course){
   let list=vaultSpans.get(c)
-  if(!list)vaultSpans.set(c,list=!c.line.code.startsWith('K9')?[]:vaults.flatMap(([code,from,to])=>{
-    const stop=c.stations.find(s=>s.stop.code===code)
-    return stop?[[stop.d+c.dir*from,stop.d+c.dir*to].sort((a,b)=>a-b) as [number,number]]:[]
+  if(!list)vaultSpans.set(c,list=!c.line.code.startsWith('K9')?[]:vaults.flatMap(([code,from,to,wall])=>{
+    const stop=c.stations.find(s=>s.stop.code===code),next=stop&&c.stations[stop.index+c.dir]
+    if(!stop||!next)return []
+    const ends=[from,to].map(m=>m<0?next.d+c.dir*m:stop.d+c.dir*m).sort((x,y)=>x-y)
+    return [{a:ends[0],z:ends[1],wall:!!wall}]
   }))
   return list
 }
@@ -133,18 +152,17 @@ export function saetgangPortal(b:Batch,d:number,tall=1){
 }
 
 // Cab footage at 00:55 and 02:45 distinguishes the Yeouido box from the
-// twin-track arch beyond Saetgang. Neighbouring stretches and stage 2 use
+// twin-track arch beyond Saetgang. Stage 2 beyond Sports Complex uses
 // representative section profiles. Pier lengths and spacing are estimates.
 // https://www.youtube.com/watch?v=rgWF_vBONXU&t=165s
 // https://news.seoul.go.kr/citybuild/archives/204495
 export function lineNineArch(c:Course,d:number){
-  const pair=lineNinePair(c,d)
-  if(pair===916){
-    const [a,b,u,v]=saetgangCuts(c)
-    return d>=a&&d<b||d>=u&&d<v
-  }
-  if(westernVaults(c).some(([a,z])=>d>=a&&d<z))return true
-  return pair>=917&&pair<920||pair>=925&&pair<930||!!boreAt(c,d)?.partition
+  const [a,b,u,v]=saetgangCuts(c)
+  return d>=a&&d<b||d>=u&&d<v||lineNineVaults(c).some(p=>d>=p.a&&d<p.z)||!!boreAt(c,d)?.partition
+}
+/** The roads of one vault kept apart by a wall up to the crown. */
+export function lineNineWall(c:Course,d:number){
+  return !!boreAt(c,d)?.partition||lineNineVaults(c).some(p=>p.wall&&d>=p.a&&d<p.z)
 }
 
 // Cab footage of Lines 3 and 4 shows the row of piers give way to one wide
@@ -277,18 +295,15 @@ export function seoulTunnel(b:Batch,a:number,z:number,tube:boolean){
   const profile=tunnelProfile(shape,wall,roof,cy,base,rise,c.line.code==='Kn'?12:24)
   b.sweep(shape==='shield'?'liner':'cement',a,z,profile,nine?0xc1beb4:slabLine(c)?0xc8c4ba:northernKg(c,(a+z)/2)?0xcac7c6:0xaaa7a0,4.8,low?2:1.5,centre,illumination,false,width)
   b.sweep('bed',a,z,[[-wall,-.38],[wall,-.38]],0x454648,3,1.5,centre,undefined,false,width)
-  const bore=nine&&boreAt(c,(a+z)/2)
-  if(bore){
-    if(bore.partition){
-      // A single NATM vault, divided all the way up to the crown.
-      b.sweep('cement',a,z,[[-.105,-.39],[-.105,6.59],[.105,6.59],[.105,-.39]],0x948e82,3.2,1.5,centre,illumination)
-      b.sweep('cement',a,z,[[-.19,-.38],[-.19,.19],[.19,.19],[.19,-.38]],0x6b6860,2,1.5,centre)
-      repeat(a,z,6,d=>b.box('base',d,centre(d),3.09,.219,6.92,.018,0x484541))
-    }else{
-      // The second road remains visible through the neighbouring mouth.
-      b.sweep('liner',a,z,profile,0x888782,4.8,1.5,()=>8.64,illumination)
-      b.sweep('bed',a,z,[[-wall,-.38],[wall,-.38]],0x454648,3,1.5,()=>8.64)
-    }
+  if(nine&&lineNineWall(c,(a+z)/2)){
+    // A single NATM vault, divided all the way up to the crown.
+    b.sweep('cement',a,z,[[-.105,-.39],[-.105,6.59],[.105,6.59],[.105,-.39]],0x948e82,3.2,1.5,centre,illumination)
+    b.sweep('cement',a,z,[[-.19,-.38],[-.19,.19],[.19,.19],[.19,-.38]],0x6b6860,2,1.5,centre)
+    repeat(a,z,6,d=>b.box('base',d,centre(d),3.09,.219,6.92,.018,0x484541))
+  }else if(nine&&boreAt(c,(a+z)/2)){
+    // The second road remains visible through the neighbouring mouth.
+    b.sweep('liner',a,z,profile,0x888782,4.8,1.5,()=>8.64,illumination)
+    b.sweep('bed',a,z,[[-wall,-.38],[wall,-.38]],0x454648,3,1.5,()=>8.64)
   }
   if(divided){
     b.sweep('cement',a,z,[[-.2,-.39],[-.2,roof],[.2,roof],[.2,-.39]],0x9b978e,3.2,1.5,centre,illumination)

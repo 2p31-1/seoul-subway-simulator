@@ -109,6 +109,22 @@
 - 유도 띠: [동작](https://commons.wikimedia.org/wiki/File:Seoul_Subway_Line_9_Dongjak_Station_Platform.jpg), [고속터미널](https://commons.wikimedia.org/wiki/File:923_Express_Bus_Terminal3.jpg)
 - 대합실 아래 승강장은 흰 줄무늬 천장과 밝은 네모 기둥으로 이어진다([사진](https://m.blog.naver.com/qkrtmdwns0x/222690995640)). 기둥 간격 9 m는 추정이다.
 
-## 김포공항~염창의 굴 모양
+## 김포공항~종합운동장의 굴 모양
 
-[앞면 영상](https://www.youtube.com/watch?v=E-UYelvslIA)의 처음 495초를 역을 지나는 시각과 맞추어 읽었다. 공항시장 앞, 증미와 등촌 사이, 등촌을 지난 뒤의 세 곳은 칸막이 없이 두 선로가 한 아치에 들어가고, 나머지는 상자 굴이다. 자리는 [`seoul-tunnel.ts`](../src/scene/seoul-tunnel.ts)의 `westernVaults`에 역 가운데에서 잰 거리로 적었다. 시각으로 어림한 값이라 양 끝은 40 m쯤 어긋날 수 있다.
+달리는 영상 네 편을 3초마다 끊어, 두 역 승강장을 드나든 시각에 맞추어 굴 모양이 바뀌는 자리를 읽었다. 자리는 [`seoul-tunnel.ts`](../src/scene/seoul-tunnel.ts)의 `lineNineVaults`에 역 가운데에서 잰 거리로 적었다. 시각으로 어림한 값이라 끝마다 40 m쯤 어긋날 수 있다. 표에 없는 구간은 가운데 기둥이 선 상자 굴이다.
+
+| 구간 | 아치 굴이 놓이는 자리 | 근거 |
+| --- | --- | --- |
+| 김포공항~공항시장 | 공항시장 쪽 230 m | [앞면](https://www.youtube.com/watch?v=E-UYelvslIA) 0:26 |
+| 공항시장~신방화 | 역을 나오자마자 열린 아치, 이어서 가운데 벽이 선 아치 | 같은 영상 0:51 |
+| 증미~등촌, 등촌~염창 | 증미~등촌 거의 전부, 등촌을 나와 약 190 m | 같은 영상 6:03, 7:10 |
+| 당산~국회의사당~여의도 | 선로마다 따로 뚫은 둥근 굴 | [설계 자료](https://www.apub.kr/ebook/jkta/tunnel_3-4/tunnel_3-4.pdf), [앞면](https://www.youtube.com/watch?v=0FrT1wnaKPY) 17:58 |
+| 샛강~노량진 | 샛강에서 약 300 m 지나 두 토막, 사이에 환기구 | 길이는 설계 자료, 자리는 [앞면](https://www.youtube.com/watch?v=rgWF_vBONXU) 2:52와 0FrT1wnaKPY 12:20 |
+| 노량진~노들~흑석~동작 | 노들 쪽 절반, 그 뒤로는 역 앞을 뺀 전부 | 0FrT1wnaKPY 5:42~10:16 |
+| 동작~구반포 | 가운데를 벽으로 막은 아치 | 0FrT1wnaKPY 3:31~4:22 |
+| 구반포~신반포 | 구반포 쪽 220 m | 0FrT1wnaKPY 2:20 |
+| 신반포~고속터미널 | 고속터미널 쪽 400 m | 0FrT1wnaKPY 0:13 |
+| 고속터미널~사평~신논현 | 아치라는 것만 확인, 양 끝 자리는 추정 | [빨리 돌린 뒷면](https://www.youtube.com/watch?v=DvhYSfwWIuI) 2:24~2:42 |
+| 신논현~종합운동장 | 역 둘레를 뺀 거의 전부. 삼성중앙과 봉은사 옆은 상자 굴 | [뒷면](https://www.youtube.com/watch?v=WzyIQzoJ_NM) 0:26~6:38 |
+
+대피선이 있는 동작·사평·삼성중앙 옆은 선로가 모일 때까지 250 m를 상자 굴로 둔다. 종합운동장 뒤는 공개 영상이 없어 설계 자료의 대표 단면을 그대로 쓴다.
