@@ -43,7 +43,8 @@ test('Exit forms name existing exits and suit their roofs',()=>{
 
 test('Exit pillars, posts and railings stay on the free ground around the stairs',()=>{
   for(const e of entries){
-    if(!Object.values(exitForm(e)).some(Boolean))continue
+    // The free glass roof of Jinjeop has limits of its own, see shell-roof.test.mjs.
+    if(!Object.values(exitForm(e)).some(Boolean)||exitForm(e).shell)continue
     const s=Math.sin(e.yaw),c=Math.cos(e.yaw),[left,right,ahead,rear]=e.apron
     const inside=(x,z,r)=>{
       const dx=x-e.x,dz=z-e.z,u=c*dx-s*dz,v=s*dx+c*dz

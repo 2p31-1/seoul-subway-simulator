@@ -22,6 +22,7 @@
 | `visor` | 입구 위로 솟은 유리 상자와 앞으로 내민 유리 차양 | 2 |
 | `gate` | 앞쪽 돌기둥 둘이 받치는 두꺼운 지붕 | 2 |
 | `head` | `slope` 지붕의 입구 쪽 모양. `board`는 뒤로 기운 하늘색 관 둘과 그 사이의 흰 머리판, `frame`은 넓고 밝은 테, `lip`은 앞으로 내민 평평한 유리 지붕 | 8 |
+| `shell` | 흰 강관을 삼각형으로 엮은 그물에 유리를 끼운 큰 자유 곡면 지붕. 나뭇가지처럼 갈라진 기둥 넷과 낮은 쪽의 승강기 집이 함께 있다. `shell-roof.ts`에서 만들고, 크기와 높이, 기둥 자리는 사진과 지도의 길에 맞춘 추정이다. 지붕 밑 땅속 광장과 위층으로 트인 홀은 만들지 않았다 | 1 |
 | `mouth` | 입구를 채운 에스컬레이터(`e`)와 계단(`s`)의 순서. 길에서 볼 때 왼쪽부터 적는다. | 165 |
 | `steps` | 보도에서 입구 앞 화강암 바닥까지 오르는 단의 수(1~4) | 235 |
 
@@ -391,6 +392,7 @@
 | 잠원 | 3 | 금속 지붕 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-338-Jamwon-station-entrance-3-20181125-101326.jpg) |
 | 잠원 | 4 | 금속 지붕 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-338-Jamwon-station-entrance-4-20181125-101444.jpg) |
 | 주엽 | 1 | 파란 표지 | [사진](https://commons.wikimedia.org/wiki/File:310_Juyeop_Station_Exit_1.JPG) |
+| 진접 | 2 | 유리 그물 지붕, 승강기 집 | [1](https://mediahub.seoul.go.kr/archives/2004060), [2](https://commons.wikimedia.org/wiki/File:20220319_%EC%A7%84%EC%A0%91%EC%97%AD_2%EB%B2%88%EC%B6%9C%EA%B5%AC.jpg), [3](https://m.blog.naver.com/qkrtmdwns0x/223061825159) |
 | 진접 | 3 | 경사 지붕 | [사진](https://commons.wikimedia.org/wiki/File:20220319_%EC%A7%84%EC%A0%91%EC%97%AD_3%EB%B2%88%EC%B6%9C%EA%B5%AC.jpg) |
 | 초지 | 4 | 파란 표지 | [사진](https://commons.wikimedia.org/wiki/File:20241026_%EC%B4%88%EC%A7%80%EC%97%AD_4%EB%B2%88%EC%B6%9C%EA%B5%AC.jpg) |
 | 총신대입구 | 11 | 경사 지붕 | [사진](https://commons.wikimedia.org/wiki/File:20220209_%EC%9D%B4%EC%88%98%EC%97%AD11%EB%B2%88%EC%B6%9C%EA%B5%AC.jpg) |
