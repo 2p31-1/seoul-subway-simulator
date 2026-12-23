@@ -58,7 +58,7 @@ export function planEndHall(st:Platform,at:number,s:number,length:number,left:nu
   // Wide enough for the stairs and a row of gates, within the building.
   const mid=(Math.min(...xs)+Math.max(...xs))/2,half=Math.max((Math.max(...xs)-Math.min(...xs))/2+3.1,8)
   const lo=Math.max(left,Math.min(mid-half,right-2*half)),hi=Math.min(right,Math.max(mid+half,left+2*half))
-  if(hi-lo<11||length<22||xs.some(x=>x-margin<lo||x+margin>hi))return
+  if(hi-lo<11||length<(under===undefined?22:17)||xs.some(x=>x-margin<lo||x+margin>hi))return
   const a=at+.32,gate=a+Math.min(8.6,(length-2.6)*.36),z=Math.min(gate+17.5,at+length-2.3),off=Math.min(4.1,(hi-lo)*.24)
   return keepHall(st,{y:under??floor,a,gate,z,left:lo,right:hi,flights:xs.map(x=>({d:at-run,x:s<0?lo+hi-x:x,width:door,low:0,count:0})),
     well:[a,a],doors:true,mouths:[(lo+hi)/2-off,(lo+hi)/2+off],...under===undefined?{climb:0}:{under:true},...s<0&&{turn:at}})

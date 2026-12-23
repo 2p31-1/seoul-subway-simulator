@@ -258,3 +258,27 @@ test('the buildings below the Suin line open where the hall passes through them'
   }
   assert.equal(count,12)
 })
+test('the halls of elevated Incheon Line 2 fit between the stairs and the end wall',()=>{
+  const names=['검단오류','왕길','검암','검바위','인천대공원'];let count=0
+  for(const dir of [1,-1]){
+    const {plan,tracks}=departure(db,'Kb',dir===1?0:net.Kb.stops.length-1,dir),c=new Course(plan.line,dir,tracks)
+    for(const st of c.stations.filter(s=>names.includes(s.stop.name))){
+      const name=st.stop.name+' '+dir,m=new Station(c,kit,st,{},null,{}),b=m.batch,boxes=[],floors=[],box=b.box.bind(b),sweep=b.sweep.bind(b)
+      b.box=(k,d,x,y,w,h,l,...rest)=>{if(!rest[1])boxes.push({k,d,x,y,w,h,l});box(k,d,x,y,w,h,l,...rest)}
+      b.sweep=(k,u,v,p,...rest)=>{if(k==='granite')floors.push([u,v,p[0][1]]);sweep(k,u,v,p,...rest)}
+      m.platform();m.furniture();m.canopy();b.registerExits(st,m.gap,m.aprons)
+      const {hall}=m,sign=c.layoutSign(st.d);assert.ok(hall?.under,name)
+      assert.ok(hall.z-hall.gate>9&&hall.gate-hall.a>5,name)
+      const feet=platformExits(c,st);assert.ok(feet.length,name)
+      for(const w of feet)assert.ok(Math.abs(w.endY-hall.y)<.01&&hall.flights.some(f=>Math.abs(w.endX*sign-f.x)<.1),name+' '+w.endX)
+      // The end wall closes the building behind the doors.
+      const end=boxes.find(q=>q.k==='base'&&q.l===.16&&q.w>15&&q.d>st.d);assert.ok(end&&end.d-.08>hall.z+1.6,name)
+      for(const q of boxes)if(q.d+q.l/2>hall.a+.05&&q.d-q.l/2<hall.z&&q.x+q.w/2>hall.left&&q.x-q.w/2<hall.right)
+        assert.ok(q.y-q.h/2>hall.y+2.4||q.y+q.h/2<hall.y+.02,name+' '+q.k+' '+[q.d-st.d,q.x,q.y-hall.y])
+      // Two floors at one level would flicker.
+      for(const [u,v,y] of floors)if(Math.abs(y-hall.y)<.05)assert.ok(v<hall.a||u>hall.z,name)
+      count++
+    }
+  }
+  assert.equal(count,10)
+})
