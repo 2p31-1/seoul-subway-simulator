@@ -20,7 +20,7 @@ test('platform detail keys match a station and override shared observations one 
       if(k==='post'){
         assert.ok(['round','square'].includes(v))
         assert.equal(record.round,v==='round')
-      }else if(['postColor','exitPostColor','bench','tile','band','base','floor','beam','ceiling'].includes(k)){
+      }else if(['postColor','exitPostColor','bench','tile','band','base','floor','beam','ceiling','guide'].includes(k)){
         assert.match(v,/^#[0-9a-f]{6}$/i)
         assert.equal(record[k],parseInt(v.slice(1),16))
       }else{
@@ -60,51 +60,38 @@ function inspect(route,id,dir){
 }
 
 for(const dir of [1,-1]){
-  test('Yangjae Citizen’s Forest keeps the mural, column and seats on their photographed side, direction '+dir,()=>{
+  test('Yangjae Citizen’s Forest keeps the mural on both walls and the seats on their photographed side, direction '+dir,()=>{
     const {m,boxes,posts,sweeps}=inspect('Kg','D09',dir)
-    const edge=m.platformAxis
     for(const service of [1,-1]){
-      const side=shape=>(shape.x<edge)===(service===dir)
-      const detail=platformDetails('Kg','D09',service)
-      assert.ok(sweeps.some(s=>side(s)&&s.key==='granite'&&s.color===detail.floor))
-      const columns=posts.filter(p=>side(p)&&p.key==='base'&&p.h===m.y-m.floor)
-      assert.ok(columns.some(p=>p.color===detail.postColor))
-      assert.ok(columns.every(p=>Math.abs(p.x-(service===dir?0:m.gap))-p.r>m.edge+1.4))
-      const boards=boxes.filter(b=>side(b)&&b.key==='rubber'&&b.w>2&&b.y>m.floor+2)
-      assert.ok(boards.every(b=>columns.every(p=>Math.abs(p.d-b.d)>p.r+b.l/2||Math.abs(p.x-b.x)>p.r+b.w/2)))
+      const side=shape=>(shape.x<m.platformAxis)===(service===dir),axis=service===dir?0:m.gap
+      const {bench}=platformDetails('Kg','D09',service)
+      const columns=posts.filter(p=>side(p)&&p.key==='paint'&&p.h>3)
+      assert.ok(columns.length>4&&columns.every(p=>p.r===.64&&Math.abs(p.x-axis)-p.r>m.edge+1.4))
       assert.ok(boxes.some(b=>side(b)&&b.key==='chrome'&&b.h>1))
-      const downlights=posts.filter(p=>side(p)&&p.key==='lamp'&&p.y===m.y-.26)
-      const strips=boxes.filter(b=>side(b)&&b.key==='lamp'&&b.y===m.y-.26)
-      assert.ok(downlights.length&&strips.length===downlights.length)
-      assert.ok(downlights.every(p=>Math.abs(p.x-(service===dir?0:m.gap))<m.edge+1.2))
-      assert.ok(strips.every(p=>Math.abs(p.x-(service===dir?0:m.gap))>m.edge+3))
-      const tactile=sweeps.filter(s=>side(s)&&s.key==='bumps')
+      // One pad at each door and no line along the platform.
+      const tactile=sweeps.filter(s=>side(s)&&s.key==='bumps'&&s.z-s.a>1.5)
       assert.equal(tactile.length,m.c.line.train.count*m.c.line.train.doors.length)
-      assert.ok(tactile.every(s=>s.z-s.a<2.5))
-      const seats=boxes.filter(b=>side(b)&&b.y===m.floor+.432&&b.key==='paint')
-      if(detail.bench!=null){
-        assert.ok(seats.length&&seats.every(b=>b.color===detail.bench))
-        assert.ok(seats.every(b=>Math.abs(b.d)>12&&columns.every(p=>Math.abs(p.x-b.x)>p.r+b.w/2)))
-      }
+      const seats=boxes.filter(b=>side(b)&&b.key==='paint'&&b.l===1.64&&b.h===.05)
+      if(bench===undefined)assert.equal(seats.length,0)
+      else assert.ok(seats.length>2&&seats.every(b=>b.color===bench&&columns.every(p=>Math.abs(p.x-b.x)>p.r+b.w/2)))
     }
   })
-  test('Cheonggyesan marks only the exit column on either platform, direction '+dir,()=>{
+  test('Cheonggyesan marks the columns beside the stairs on either platform, direction '+dir,()=>{
     const {m,posts}=inspect('Kg','D10',dir)
-    for(const service of [1,-1]){
-      const detail=platformDetails('Kg','D10',service)
-      const columns=posts.filter(p=>p.key==='base'&&p.h===m.y-m.floor&&(p.x<m.platformAxis)===(dir===service))
-      const marked=columns.filter(p=>p.color===detail.exitPostColor)
-      assert.equal(marked.length,1)
-      assert.ok(Math.abs(marked[0].d)<.01)
-      assert.ok(columns.length>3&&columns.every(p=>p===marked[0]||p.color===detail.postColor))
+    for(const near of [true,false]){
+      const columns=posts.filter(p=>p.key==='paint'&&p.h>3&&(p.x<m.platformAxis)===near)
+      const colors=new Set(columns.map(p=>p.color.getHex())),count=[...colors].map(c=>columns.filter(p=>p.color.getHex()===c).length)
+      assert.equal(colors.size,2)
+      assert.ok(Math.min(...count)>=2&&Math.max(...count)>=3,count.join())
     }
   })
   test('short-platform seating and split ceiling beams follow their observed side, direction '+dir,()=>{
-    for(const [route,id,service] of [['Kl','S111',-1],['Km','G102',1]]){
+    // Ui-Sinseol benches are single slabs.
+    for(const [route,id,service,height,each] of [['Kl','S111',-1,.425,1]]){
       const {m,boxes}=inspect(route,id,dir)
       const detail=platformDetails(route,id,service)
-      const seats=boxes.filter(b=>b.key==='paint'&&b.y===m.floor+.432&&b.color===detail.bench)
-      assert.equal(seats.length,2*(detail.benchSeatCount??5))
+      const seats=boxes.filter(b=>b.key==='paint'&&b.y===m.floor+height&&b.color===detail.bench)
+      assert.equal(seats.length,2*(each||(detail.benchSeatCount??5)))
       assert.ok(seats.every(b=>(b.x<m.platformAxis)===(service===dir)))
       assert.ok(seats.every(b=>Math.abs(b.d)+b.l/2<m.st.half&&Math.abs(b.d)>11))
     }
@@ -115,8 +102,8 @@ for(const dir of [1,-1]){
     assert.ok(measured.every(b=>(b.x<m.platformAxis)===(dir===-1)))
     assert.ok(beams.every(b=>Math.abs(Math.abs(b.x-m.platformAxis)-b.w/2)<1e-6))
   })
-  test('one-way loop and single and paired islands select physical bench rows, direction '+dir,()=>{
-    for(const [route,id,service,loop] of [['K6','611',1,true],['K5','538',-1,false],['Kd','K246',1,false]]){
+  test('one-way loop and single islands select physical bench rows, direction '+dir,()=>{
+    for(const [route,id,service,loop] of [['K6','611',1,true],['K5','538',-1,false]]){
       const {m,boxes}=inspect(route,id,dir)
       const detail=platformDetails(route,id,service)
       const measured=boxes.filter(b=>b.key==='paint'&&b.y===m.floor+.432&&b.color===detail.bench)

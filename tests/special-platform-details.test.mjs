@@ -90,7 +90,8 @@ test('Line 1 and 7 details follow their specific decks, shared islands and numbe
     assert.ok(guil.length&&guil.length%4===0)
     const seven=inspect('K7',dir),jangam=seven('709')
     const lining=platformDetails('K7','728',1).ceiling
-    assert.deepEqual(seven('728').sweeps.filter(p=>p.color===lining).map(p=>p.side),[-1])
+    // One photo takes in both platforms at Jayang under the same teal vault.
+    assert.deepEqual(seven('728').sweeps.filter(p=>p.color===lining).map(p=>p.side).sort(),[-1,1])
     const terminal=read('161'),island=detail('161')
     const grid=terminal.posts.filter(p=>p.color===island.postColor)
     assert.ok(grid.length)

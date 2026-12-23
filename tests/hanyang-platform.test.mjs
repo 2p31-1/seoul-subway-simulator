@@ -15,7 +15,10 @@ for(const key of ['K4','Kd'])for(const dir of [1,-1]){
     const st=c.stations.find(s=>s.stop.name==='한대앞')
     assert.equal(belowConcourse(st),false)
     const {d,edge}=st,gap=gapAt(c,d),inner=sidingAt(c,d)
-    const aprons=[{left:edge,right:inner-edge,fence:0},{left:gap-inner+edge,right:gap-edge,fence:0}]
+    // Line 4 uses the middle pair, so the outer roads lie beyond its own.
+    const base=Math.min(0,inner),near=Math.max(0,inner)
+    assert.equal(base<0,key==='K4')
+    const aprons=[{left:base+edge,right:near-edge,fence:0},{left:gap-near+edge,right:gap-base-edge,fence:0}]
     const b=new Batch(c,{has:()=>true}),boxes=[],banks=[]
     vergeLand.set(c,{ground:()=>c.frame(d).y-13})
     b.add=()=>{}
@@ -28,7 +31,7 @@ for(const key of ['K4','Kd'])for(const dir of [1,-1]){
     for(const {a,z,axis,points,foot} of banks){
       assert.equal(a,d-st.half)
       assert.equal(z,d+st.half)
-      assert.ok(axis(d)<-6.4||axis(d)>gap+6.4)
+      assert.ok(axis(d)<base-6.4||axis(d)>gap-base+6.4)
       const [x,y]=points.reduce((p,q)=>p[1]<q[1]?p:q)
       assert.ok(foot(d,x,y)<-13)
     }
@@ -44,7 +47,7 @@ for(const key of ['K4','Kd'])for(const dir of [1,-1]){
     assert.ok(posts.length>=6)
     for(const p of posts){
       assert.ok(p.y-p.h/2<-13)
-      for(const rail of [-4.05,0,inner,gap-inner,gap,gap+4.05])assert.ok(Math.abs(p.x-rail)-p.w/2>1.65)
+      for(const rail of [base-4.05,base,near,gap-near,gap-base,gap-base+4.05])assert.ok(Math.abs(p.x-rail)-p.w/2>1.65)
     }
     const bridge=boxes.find(b=>b.key==='cement'&&b.w>30&&b.h===.72)
     assert.ok(bridge)

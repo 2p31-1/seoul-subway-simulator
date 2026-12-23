@@ -74,11 +74,11 @@ for(const dir of [1,-1]){
     b.sweep=(key,a,z,points,color,tile,step,axis,lum,banked,width)=>{
       assert.ok(z>a)
       if(key==='chrome')heads.push(Math.max(...points.map(p=>p[1])))
-      if(key!=='granite')return
+      if(key!=='paving-open')return
       decks.push([Math.round(z-a),points[1][1]])
       for(let d=a;d<=z;d+=6){
         for(const x of yeongdeungpoLayout(c,st,d))
-          assert.ok(Math.abs(axis(d)-x)-width(d)>1.6)
+          assert.ok(Math.abs(axis(d)-x)-width(d)*points.at(-1)[0]>1.6)
       }
     }
     b.box=(key,d,x,y,w,h)=>{

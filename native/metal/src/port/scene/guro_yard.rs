@@ -421,6 +421,7 @@ pub(crate) mod fixture {
     pub static KIT: LazyLock<Arc<Surfaces>> = LazyLock::new(|| {
         let kit = Surfaces::open();
         labels(&kit);
+        crate::scene::platform_finish::finish_materials(&kit);
         // From the start: the tests share this kit and run in any order.
         for name in ["Seoul foliage", "Seoul road vehicles"] {
             kit.set(name, Material::basic());

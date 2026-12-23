@@ -8,7 +8,6 @@ import type {signs} from './signs.ts'
 import {carCentres} from './spare-cars.ts'
 
 type Signs=ReturnType<typeof signs>
-type Bench=(d:number,x:number,side:number)=>void
 
 // Line 9 phase 1, drawing A-501 (KONEPS 20240909598, file 15, p.21).
 // The dimension strings give a 165 m platform and a 27.8 m station box.
@@ -235,7 +234,7 @@ function access(b:Batch,st:Platform,labels:Signs,x:number,f:number,other:boolean
 }
 
 export function gayangStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,a:number,z:number,
-  f:number,y:number,wall:number,farWall:number,bench:Bench){
+  f:number,y:number,wall:number,farWall:number){
   const survey=stationSurvey(b.course.line.code,st.stop.code)
   const mid=(wall+farWall)/2,lo=mid-13.9,hi=mid+13.9
   for(const [x,sign] of [[lo,1],[hi,-1]]){
@@ -285,6 +284,12 @@ export function gayangStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,a:
         b.box('glass',end-dir*.117,q,f+1.51,.584,.49,.043,glass)
       }
     }
-    for(const u of [-22,38])bench(st.d+u*b.course.dir,x,s)
+    // Pairs of plain steel boxes between the columns.
+    for(const u of [-22,38])for(const k of [-1,1]){
+      const d=st.d+u*b.course.dir,q=x+k*.29
+      b.box('steel',d,q,f+.215,.46,.43,1.5,0x9b9ea1)
+      b.box('base',d,q,f+.435,.48,.02,1.53,0xb4b6b7)
+      if(k>0)b.face('shadow',d,x,f+.028,1.7,2.4,0,0xffffff,-HALF)
+    }
   }
 }

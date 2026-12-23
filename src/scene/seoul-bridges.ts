@@ -1,3 +1,4 @@
+import {jamsilOuter,pickets} from './stations/line2-rails.ts'
 import * as T from 'three'
 import {hanLayout} from './han.ts'
 import type {Course,HanCrossing} from '../course.ts'
@@ -144,7 +145,10 @@ export function seoulBridge(b:Batch,start:number,end:number){
       // to a cycleway. Seoul Future Heritage, htNo=309.
       const cycle=jamsil&&side*c.layoutSign(start)*c.dir>0
       member('base',centre,y-.83,width,1.63,0x666664)
-      member('cement',centre+side*width/2,y+.37,.42,.86,0xc0bfb5)
+      if(cycle){
+        member('cement',centre+side*width/2,y,.42,.16,0xc0bfb5)
+        pickets(b,start,end,centre+side*width/2,jamsilOuter)
+      }else member('cement',centre+side*width/2,y+.37,.42,.86,0xc0bfb5)
       if(dongho){
         member('paint',centre+side*width/2,y-.95,.26,1.43,blue)
         member('strip',centre+side*(width/2+.15),y-.63,.086,.33,0x497dff)
@@ -152,7 +156,6 @@ export function seoulBridge(b:Batch,start:number,end:number){
       if(cycle){
         b.sweep('paint',start,end,[[centre-2.12,deckTop+.009],[centre+2.12,deckTop+.009]],0x956358,2,panel/2)
         member('paint',centre-side*.7,y+.005,.088,.014,0xe5daba)
-        member('steel',centre+side*2.17,y+.95,.07,.071,0x9fa7a5)
       }
     }
   }
@@ -234,7 +237,6 @@ export function seoulBridge(b:Batch,start:number,end:number){
         const cycle=jamsil&&side*c.layoutSign(a)*c.dir>0
         if(cycle){
           b.box('paint',d,centre+side*.74,y+.005,.09,.014,panel*.51,0xe5daba)
-          for(const shift of [-.25,.25])b.box('steel',d+panel*shift,centre+side*2.17,y+.86,.065,.21,.067,0x919996)
         }else if(choice<7){
           const lane=centre+(jamsil?0:((i%3)-1)*width*.304)
           const paint=[0xe5e4de,0xbcc0bf,0x232626,0x323b48,0xe2dfda,0x61757c,0xe18632][choice]

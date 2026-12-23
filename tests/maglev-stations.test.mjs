@@ -1,0 +1,53 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import db from '../public/data/seoul.json' with {type:'json'}
+import {MeshBasicMaterial,Vector3} from 'three'
+import {departure} from '../src/seoul/network.ts'
+import {Course} from '../src/course.ts'
+import {Batch} from '../src/scene/geometry.ts'
+import {maglevStation,maglevStop} from '../src/scene/stations/maglev.ts'
+import {gapAt} from '../src/scene/way.ts'
+
+const labels={name:'name',nameFor:()=>'name',exit:'exit',platform:'platform',led:'led',pole:'pole',exterior:'exterior',entrance:'entrance'}
+for(const dir of [-1,1])test('airport maglev stations keep both guideways clear, direction '+dir,()=>{
+  const {plan,tracks}=departure(db,'Kp',dir>0?0:5,dir)
+  const course=new Course(plan.line,dir,tracks),train=plan.line.train
+  assert.equal(course.stations.length,6)
+  for(const st of course.stations){
+    const code=st.stop.code,gap=gapAt(course,st.d),w=st.width,seen=new Set(),plain=new MeshBasicMaterial(),mats=new Map()
+    assert.ok(maglevStop(course,st))
+    const kit={has:k=>mats.has(k),set:(k,m)=>mats.set(k,m),material:k=>{seen.add(k);return mats.get(k)??plain}}
+    const b=new Batch(course,kit),wells=[],seats=[]
+    // Terminal 1 has a single island between the two guideways.
+    assert.equal(st.layout,code==='101'?'island':'side')
+    if(code==='101')assert.ok(Math.abs(gap-13)<.2,gap)
+    maglevStation({b,st,labels,gap,a:st.d-st.half,z:st.d+st.half,f:train.floor-.026,
+      aprons:code==='101'?[{left:st.edge,right:gap-st.edge,fence:0}]:[{left:-st.edge-w,right:-st.edge,fence:-1},{left:gap+st.edge,right:gap+st.edge+w,fence:1}]},x=>wells.push(x),(...p)=>seats.push(p))
+    b.finish()
+    // 101 is level with its concourse. The others go down to theirs.
+    assert.equal(wells.length,code==='101'?0:2)
+    assert.equal(seats.length,code==='101'?0:4)
+    assert.equal(seen.has('entrance'),code!=='101')
+    let count=0
+    const p=new Vector3(),hits=[]
+    b.group.updateMatrixWorld(true)
+    b.group.traverse(mesh=>{
+      if(!mesh.isMesh)return
+      const e=mesh.geometry.attributes.position,n=mesh.isInstancedMesh?mesh.count:1
+      count+=(mesh.geometry.index?.count??e.count)/3*n
+      for(let i=0;i<n;i++){
+        const m=mesh.isInstancedMesh?mesh.instanceMatrix.array.slice(i*16,i*16+16):mesh.matrixWorld.elements
+        for(let j=0;j<e.count;j++){
+          p.fromBufferAttribute(e,j)
+          const x=m[0]*p.x+m[4]*p.y+m[8]*p.z+m[12],y=m[1]*p.x+m[5]*p.y+m[9]*p.z+m[13],z=m[2]*p.x+m[6]*p.y+m[10]*p.z+m[14]
+          const o=course.frame(st.d),t=(x-o.x)*o.dx+(z-o.z)*o.dz
+          if(Math.abs(t)>48||st.d+t<0||st.d+t>course.length)continue
+          const r=course.frame(st.d+t),side=(r.dx*(z-r.z)-r.dz*(x-r.x))*course.layoutSign(st.d+t),h=y-r.y
+          for(const track of [0,gap])if(Math.abs(side-track)<train.width/2&&h>.1&&h<3.8)hits.push([t.toFixed(1),side.toFixed(2),h.toFixed(2)])
+        }
+      }
+    })
+    assert.deepEqual(hits.slice(0,3),[],code)
+    assert.ok(count<60000,code+' '+count)
+  }
+})

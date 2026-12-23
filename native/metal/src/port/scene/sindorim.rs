@@ -2,11 +2,15 @@
 use super::platform_details::platform_details;
 use crate::course::{Course, Platform};
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, mat};
 use crate::scene::geometry::{Batch, HALF, P, PI, WHITE};
 use crate::scene::guro_yard::guro_layout;
 use crate::scene::open_station::Apron;
 use crate::scene::signs::Signs;
+use crate::scene::stations::platform_backs::passing_rails;
+
+const ROOF_DECK: Mat = mat("roof-deck");
+const PAVING_OPEN: Mat = mat("paving-open");
 
 const HALF_LENGTH: f64 = 105.;
 const METAL: u32 = 0xadb5bb;
@@ -87,8 +91,9 @@ fn ends(b: &Batch, st: &Platform, p: &Apron, i: f64, f: f64) {
     b.box_(Mat::CEMENT, z, mid, (f - 0.55) / 2., r - l, f + 0.27, 0.13, 0x787977);
 }
 
-// Silver door heads on one side of the up local, a grey fence with blue
-// and yellow inserts on the other. Incheon -> Yeoncheon, 52:50–53:05.
+// Platform 1 has a glazed wall behind it. The old island facing it keeps
+// hooped rails with yellow and blue boards above them (#20102, 2026-08).
+// Incheon -> Yeoncheon, 52:50–53:05.
 // https://www.youtube.com/watch?v=vVKWyFbRGKY&t=3170s
 fn back_wall(b: &Batch, st: &Platform, p: &Apron, i: f64, f: f64) {
     if p.fence == 0. {
@@ -98,6 +103,13 @@ fn back_wall(b: &Batch, st: &Platform, p: &Apron, i: f64, f: f64) {
     let z = st.d + HALF_LENGTH;
     let s = p.fence;
     let x = (if s > 0. { p.right } else { p.left }) - s * 0.095;
+    if i != 0. {
+        passing_rails(b, x - s * 0.72, s, a, z, f, false);
+        for j in js::range(0., 56.) {
+            b.box_(Mat::PAINT, a + 1.9 + 3.68 * j, x - s * 0.02, f + 1.4, 0.045, 0.42, 3.6, if j % 3. == 1. { NAVY } else { 0xc9b25e });
+        }
+        return;
+    }
     b.sweep(
         Mat::BASE,
         a,
@@ -107,7 +119,7 @@ fn back_wall(b: &Batch, st: &Platform, p: &Apron, i: f64, f: f64) {
         1.,
         3.2,
     );
-    let height = if i != 0. { 2.09 } else { 3.23 };
+    let height = 3.23;
     b.sweep(Mat::GLASS, a, z, &[P(x, f + 1.28), P(x, f + height)], 0x89aeb6, 1., 3.2);
     for h in [1.28, height] {
         b.sweep(
@@ -120,11 +132,23 @@ fn back_wall(b: &Batch, st: &Platform, p: &Apron, i: f64, f: f64) {
             3.2,
         );
     }
-    for j in (0..84).map(f64::from) {
-        let d = a + 2.5 * j;
-        b.box_(Mat::STEEL, d, x, f + height / 2., 0.19, height, 0.071, METAL);
-        if i != 0. {
-            b.box_(Mat::PAINT, d + 1.25, x, f + 1.72, 0.047, 0.67, 2.41, if j % 4. == 0. { 0xe1bf47 } else { NAVY });
+    for j in js::range(0., 84.) {
+        b.box_(Mat::STEEL, a + 2.5 * j, x, f + height / 2., 0.19, height, 0.071, METAL);
+    }
+    // White service rooms and a shop stand against this wall (#2180, #23868).
+    for (u, v, shop) in [(24., 38., false), (41., 47., true), (-74., -60., false), (-57., -51., true)] {
+        let d = st.d + b.course.dir * ((u + v) / 2.);
+        let q = x - s * 1.12;
+        let l = v - u;
+        b.box_(Mat::BASE, d, q, f + 1.36, 2., 2.72, l, if shop { 0x8fa694 } else { 0xdcdad2 });
+        let (y, h, band) = if shop { (2.4, 0.6, 0xc9703a) } else { (0.09, 0.18, 0x4b4d4e) };
+        b.box_(Mat::BASE, d, q - s * 1.01, f + y, 0.03, h, l - 0.02, band);
+        if shop {
+            b.box_(Mat::GLASS, d, q - s * 1.01, f + 1.12, 0.03, 1.75, l - 0.9, 0xa9bfc0);
+        } else {
+            for o in [-1., 1.] {
+                b.box_(Mat::STEEL, d + o * l * 0.23, q - s * 1.01, f + 1.05, 0.03, 2.1, 0.95, 0xb9bab5);
+            }
         }
     }
 }
@@ -166,100 +190,204 @@ fn access(b: &Batch, st: &Platform, x: f64, f: f64, labels: &Signs) {
     }
 }
 
-fn canopy(b: &Batch, st: &Platform, p: &Apron, f: f64, labels: &Signs, bench: &dyn Fn(f64, f64, f64)) {
-    let frame = platform_details(&b.course.line.code, &st.stop.code, 0.).ceiling.unwrap_or(STEEL);
-    let s = b.course.dir;
-    let x = (p.left + p.right) / 2.;
-    let w = p.right - p.left;
-    let active = js::min(js::abs(p.left - st.edge), js::abs(p.right + st.edge)) < 0.01;
-    let at = |t: f64| st.d + t * s;
-    let h = 4.98;
-    for [u, v] in [[-HALF_LENGTH, -22.], [-8., HALF_LENGTH]] {
-        let a = js::min(at(u), at(v));
-        let z = js::max(at(u), at(v));
+// The main roof is a turquoise space frame under ribbed sheets, with a strip
+// of skylights along the ridge and rows of round posts near the edges (#2180,
+// #23868, #52927–9, #19174, #27559). The Yeongdeungpo ends of both islands
+// have plain wings on blue box posts (#19173, #30324, #26680). Sizes are read
+// against the 2.1 m doors, and the change between the two is estimated.
+const DECK: u32 = 0x6c8a92;
+const CHORD: f64 = 4.52;
+const CHANGE: f64 = -46.;
+/// The roof over one platform. `t` runs from the stop towards the terminus.
+struct Roof<'a> {
+    b: &'a Batch,
+    cyan: u32,
+    x: f64,
+    /// From the centre to the eaves.
+    edge: f64,
+    d: f64,
+    dir: f64,
+}
+impl Roof<'_> {
+    fn at(&self, t: f64) -> f64 {
+        self.d + t * self.dir
+    }
+    fn span(&self, u: f64, v: f64) -> [f64; 2] {
+        [js::min(self.at(u), self.at(v)), js::max(self.at(u), self.at(v))]
+    }
+    /// Stairs rise through the frame, and the lift beside them.
+    fn open(t: f64, q: f64) -> bool {
+        t > -24. && t < 4.4 && js::abs(q) < 1.75
+    }
+    fn space_frame(&self, u: f64, v: f64) {
+        let &Self { b, cyan, x, edge: e, .. } = self;
+        let [a, z] = self.span(u, v);
+        let rim = e - 0.5;
+        let top = |q: f64| 6.12 - 0.52 * js::abs(q) / e;
         for o in [-1., 1.] {
-            let e = x + o * (w / 2. + 0.21);
-            let l = x + o * (w / 2. - 1.21);
+            b.sweep(ROOF_DECK, a, z, &[P(x + o * 0.62, top(0.62) + 0.04), P(x + o * e, top(e) + 0.04)], DECK, 0.8, 8.);
             b.sweep(
                 Mat::BASE,
                 a,
                 z,
-                &[P(x, h + 0.36), P(x, h + 0.56), P(e, h + 0.17), P(e, h), P(x, h + 0.36)],
+                &[P(x + o * 0.62, top(0.62) + 0.13), P(x + o * e, top(e) + 0.13), P(x + o * e, top(e) - 0.1)],
                 0x868b9b,
                 2.,
                 3.2,
             );
-            for r in [0.28, 0.56, 0.84] {
-                let q = x + (e - x) * r;
-                let y = h + 0.56 - 0.39 * r;
-                b.sweep(
-                    Mat::STEEL,
-                    a,
-                    z,
-                    &[P(q - 0.029, y), P(q - 0.025, y + 0.044), P(q + 0.025, y + 0.044), P(q + 0.029, y)],
-                    METAL,
-                    1.,
-                    3.2,
-                );
-            }
-            b.sweep(Mat::STEEL, a, z, &[P(e, h + 0.18), P(e, h - 0.13), P(e - o * 0.17, h - 0.13)], METAL, 1., 3.2);
-            b.sweep(Mat::PAINT, a, z, &[P(e + o * 0.009, h - 0.073), P(e + o * 0.009, h)], NAVY, 1., 3.2);
-            let rail = e - o * 0.44;
-            b.sweep(Mat::STEEL, a, z, &[P(rail - 0.045, h - 0.69), P(rail - 0.045, h - 0.62), P(rail + 0.045, h - 0.62), P(rail + 0.045, h - 0.69)], frame, 1., 3.2);
-            let n = js::ceil((v - u) / 1.65);
-            let joint = |j: f64| b.coord(at(u + (v - u) * j / n), rail, h - if j % 2. != 0. { 0.1 } else { 0.65 });
-            for i in js::range(0., n) {
-                b.rod(Mat::STEEL, joint(i), joint(i + 1.), 0.031, frame, 0.054);
-            }
             b.sweep(
-                Mat::BASE,
+                Mat::STEEL,
                 a,
                 z,
-                &[P(l - 0.12, h - 0.19), P(l - 0.12, h - 0.26), P(l + 0.12, h - 0.26), P(l + 0.12, h - 0.19)],
-                STEEL,
+                &[P(x + o * 0.62, top(0.62) - 0.05), P(x + o * 0.62, top(0.62) + 0.22), P(x + o * 0.7, top(0.7) + 0.22)],
+                METAL,
                 1.,
                 3.2,
             );
-            for d in js::upto(a + 1.42, z, 2.91) {
-                b.box_(Mat::LAMP, d, l, h - 0.29, 0.163, 0.047, 2.73, 0xe5ebf2);
+        }
+        b.sweep(Mat::GLASS, a, z, &[P(x - 0.66, top(0.62) + 0.18), P(x, top(0.) + 0.24), P(x + 0.66, top(0.62) + 0.18)], 0xdfeae8, 1., 3.2);
+        let bays = 5.;
+        let cell = 2. * rim / bays;
+        let n = js::round((v - u) / 2.5);
+        let pitch = (v - u) / n;
+        let node = |i: f64, j: f64| b.coord(self.at(u + i * pitch), x - rim + j * cell, CHORD);
+        let middle = |j: f64| (j + 0.5) * cell - rim;
+        let apex = |i: f64, j: f64| b.coord(self.at(u + (i + 0.5) * pitch), x + middle(j), top(middle(j)) - 0.05);
+        for j in js::range(0., bays) {
+            let q = middle(j);
+            self.tube(a, z, x + q, top(q) - 0.05, 0.034, 8.);
+        }
+        for i in js::range(0., n) {
+            for j in js::range_to(0., bays) {
+                if !Self::open(u + (i + 0.5) * pitch, j * cell - rim) {
+                    b.rod(Mat::PAINT, node(i, j), node(i + 1., j), 0.036, cyan, 0.072);
+                }
+            }
+        }
+        for i in js::range_to(0., n) {
+            for j in js::range(0., bays) {
+                let q = middle(j);
+                if !Self::open(u + i * pitch, q) {
+                    b.rod(Mat::PAINT, node(i, j), node(i, j + 1.), 0.032, cyan, 0.064);
+                }
+                if i == n || Self::open(u + (i + 0.5) * pitch, q) {
+                    continue;
+                }
+                for [k, l] in [[i, j], [i + 1., j], [i, j + 1.], [i + 1., j + 1.]] {
+                    b.rod(Mat::PAINT, node(k, l), apex(i, j), 0.026, cyan, 0.052);
+                }
             }
         }
     }
-    // Closed roof flanks above the stairs.
-    for o in [-1., 1.] {
-        let l = x + o * 1.73;
-        let r = x + o * (w / 2. + 0.21);
-        b.sweep(
-            Mat::BASE,
-            st.d - 15. * s - 7.,
-            st.d - 15. * s + 7.,
-            &[P(l, h + 0.24), P(l, h + 0.45), P(r, h + 0.17), P(r, h), P(l, h + 0.24)],
-            0x868b9b,
-            1.,
-            3.2,
-        );
+    /// A square bar along the platform, 2r wide.
+    fn tube(&self, a: f64, z: f64, x: f64, y: f64, r: f64, step: f64) {
+        let line = [P(x - r, y - r), P(x - r, y + r), P(x + r, y + r), P(x + r, y - r), P(x - r, y - r)];
+        self.b.sweep(Mat::PAINT, a, z, &line, self.cyan, 1., step);
     }
-    for t in js::through(-102., 102., 6.) {
-        if t >= -24. && t <= 3. {
+    fn wings(&self, u: f64, v: f64) {
+        let &Self { b, cyan, x, edge: e, .. } = self;
+        let [a, z] = self.span(u, v);
+        let low = 4.78;
+        let high = 5.5;
+        let y = |q: f64| low + (high - low) * q / e;
+        for o in [-1., 1.] {
+            b.sweep(ROOF_DECK, a, z, &[P(x, low + 0.2), P(x + o * e, high + 0.2)], DECK, 0.8, 8.);
+            b.sweep(Mat::BASE, a, z, &[P(x, low + 0.3), P(x + o * e, high + 0.3), P(x + o * e, high - 0.02)], 0x5d8794, 2., 3.2);
+            for q in [1.7, 3.2, e - 0.12] {
+                let l = x + o * q;
+                let line = [P(l - 0.05, y(q) + 0.2), P(l - 0.05, y(q) + 0.07), P(l + 0.05, y(q) + 0.07), P(l + 0.05, y(q) + 0.2)];
+                b.sweep(Mat::PAINT, a, z, &line, cyan, 1., 8.);
+            }
+        }
+        let ridge = [P(x - 0.16, low + 0.2), P(x - 0.16, low - 0.24), P(x + 0.16, low - 0.24), P(x + 0.16, low + 0.2)];
+        b.sweep(Mat::PAINT, a, z, &ridge, cyan, 1., 8.);
+        let n = js::round((v - u) / 3.2);
+        for i in js::range_to(0., n) {
+            for o in [-1., 1.] {
+                let d = self.at(u + 0.12 + (v - u - 0.24) * i / n);
+                b.rod(Mat::PAINT, b.coord(d, x, low - 0.02), b.coord(d, x + o * (e - 0.05), high + 0.1), 0.065, cyan, 0.2);
+            }
+        }
+    }
+}
+
+fn canopy(b: &Batch, st: &Platform, p: &Apron, f: f64, labels: &Signs, bench: &dyn Fn(f64, f64, f64)) {
+    let cyan = platform_details(&b.course.line.code, &st.stop.code, 0.).ceiling.unwrap_or(0x4f939c);
+    let s = b.course.dir;
+    let x = (p.left + p.right) / 2.;
+    let w = p.right - p.left;
+    let first = w > 11.;
+    let active = js::min(js::abs(p.left - st.edge), js::abs(p.right + st.edge)) < 0.01;
+    let e = w / 2. + 0.21;
+    let roof = Roof { b, cyan, x, edge: e, d: st.d, dir: s };
+    let at = |t: f64| st.d + t * s;
+    let from = if first { -HALF_LENGTH } else { CHANGE };
+    if !first {
+        roof.wings(-HALF_LENGTH, CHANGE);
+    }
+    // The sheets stop on both sides of the stairwell. The frame carries on.
+    roof.space_frame(from, -22.);
+    roof.space_frame(-7.6, HALF_LENGTH);
+    let d0 = at(-14.8);
+    for o in [-1., 1.] {
+        let l = x + o * 1.75;
+        let r = x + o * e;
+        b.sweep(Mat::BASE, d0 - 7.2, d0 + 7.2, &[P(l, 6.), P(l, 6.12), P(r, 5.73), P(r, 5.6), P(l, 6.)], 0x868b9b, 1., 3.2);
+        b.sweep(ROOF_DECK, d0 - 7.2, d0 + 7.2, &[P(l, 5.99), P(r, 5.59)], DECK, 0.8, 8.);
+        for [q, y] in [[1.85, CHORD], [e - 0.5, CHORD], [1.85, 5.9], [e - 0.3, 5.55]] {
+            roof.tube(d0 - 7.2, d0 + 7.2, x + o * q, y, 0.04, 3.2);
+        }
+        for j in js::range_to(0., 4.) {
+            let d = d0 - 7. + 3.5 * j;
+            b.rod(Mat::PAINT, b.coord(d, x + o * 1.85, CHORD), b.coord(d, x + o * (e - 0.5), CHORD), 0.032, cyan, 0.064);
+            if j < 4. {
+                b.rod(Mat::PAINT, b.coord(d, x + o * 1.85, CHORD), b.coord(d + 1.75, x + o * (e - 0.3), 5.5), 0.028, cyan, 0.056);
+            }
+        }
+        // Lamps run along both edges, above the door heads (#20102, #30324).
+        let lamp = x + o * (w / 2. - 1.21);
+        let tray = [P(lamp - 0.09, CHORD - 0.12), P(lamp - 0.09, CHORD - 0.2), P(lamp + 0.09, CHORD - 0.2), P(lamp + 0.09, CHORD - 0.12)];
+        b.sweep(Mat::BASE, st.d - HALF_LENGTH, st.d + HALF_LENGTH, &tray, 0xb5b9b8, 1., 3.2);
+        for d in js::upto(st.d - HALF_LENGTH + 1.42, st.d + HALF_LENGTH, 2.91) {
+            b.box_(Mat::LAMP, d, lamp, CHORD - 0.23, 0.13, 0.047, 2.6, 0xe5ebf2);
+        }
+    }
+    // Round posts stand in two rows, 2.4 m from the edges.
+    for t in js::upto(from + 4., HALF_LENGTH - 1., 12.) {
+        if js::abs(t + 30.) < 1.4 || js::abs(t - 9.) < 1.4 {
             continue;
         }
-        let d = at(t);
-        b.box_(Mat::STEEL, d, x, h - 0.066, w + 0.37, 0.175, 0.16, frame);
-        b.box_(Mat::BASE, d, x, h + 0.134, 0.31, 0.35, 0.28, METAL);
-        b.box_(Mat::PAINT, d, x, (f + h) / 2., 0.29, h - f, 0.35, 0xc2c0b8);
-        b.box_(Mat::STEEL, d, x, f + 0.16, 0.45, 0.32, 0.47, STEEL);
         for o in [-1., 1.] {
-            b.rod(Mat::STEEL, b.coord(d, x, h - 0.93), b.coord(d, x + o * 1.68, h - 0.14), 0.066, frame, 0.112);
-            b.face(labels.pole, d, x + o * 0.15, f + 1.59, 0.34, 0.454, o * HALF, WHITE, 0.);
+            let d = at(t);
+            let q = x + o * (w / 2. - 2.4);
+            b.pole(Mat::PAINT, d, q, (f + CHORD) / 2., 0.19, CHORD - f, 0x63aeb0);
+            b.pole(Mat::PAINT, d, q, f + 1.5, 0.197, 0.3, 0xc9682f);
+            b.pole(Mat::PAINT, d, q, f + 1.2, 0.197, 0.3, 0x2f5f8f);
+            b.box_(Mat::CEMENT, d, q, f + 0.1, 0.56, 0.2, 0.56, 0x7d7c78);
+            for k in [-1., 1.] {
+                b.face(labels.pole, d, q + k * 0.205, f + 2.15, 0.3, 0.82, k * HALF, WHITE, 0.);
+            }
         }
-        if t == 102. || t == -30. {
+    }
+    if !first {
+        for t in js::upto(-HALF_LENGTH + 5., CHANGE, 9.6) {
+            let d = at(t);
+            b.box_(Mat::PAINT, d, x, (f + 4.6) / 2., 0.42, 4.6 - f, 0.62, cyan);
+            b.box_(Mat::PAINT, d, x, f + 1.05, 0.45, 2.1, 0.65, 0x2c5f86);
+            for k in [-1., 1.] {
+                b.face(labels.pole, d, x + k * 0.235, f + 1.62, 0.34, 0.454, k * HALF, WHITE, 0.);
+            }
+        }
+    }
+    for t in js::upto(-102., 102., 6.) {
+        if t >= -30. && t <= 3. {
             continue;
         }
         let m = at(t + 3.);
         if t % 18. == 0. {
             b.box_(Mat::BASE, m, x, f + 2.58, 0.12, 0.79, 3.54, STEEL);
             for o in [-1., 1.] {
-                b.box_(Mat::STEEL, m + o * 1.16, x, 4.43, 0.066, 1.32, 0.066, METAL);
+                b.box_(Mat::STEEL, m + o * 1.16, x, 4.13, 0.05, 1.32, 0.05, METAL);
                 b.face(labels.name_for(o == st.side), m, x + o * 0.066, f + 2.58, 3.44, 0.717, o * HALF, WHITE, 0.);
             }
         } else if (t + 108.) % 18. == 6. {
@@ -280,9 +408,15 @@ fn canopy(b: &Batch, st: &Platform, p: &Apron, f: f64, labels: &Signs, bench: &d
                     WHITE,
                     0.,
                 );
-                b.box_(Mat::STEEL, m, q + o * 0.78, 4.42, 0.045, 1.35, 0.045, STEEL);
+                b.box_(Mat::STEEL, m, q + o * 0.78, 4.1, 0.045, 1.1, 0.045, STEEL);
             }
         }
+    }
+    // Both islands are laid with green tiles between grey borders (#30324,
+    // #30326, #3249). Platform 1 is plain grey (#2180).
+    if !first {
+        let line = [P(p.left + 1.3, f + 0.005), P(p.right - 1.3, f + 0.005)];
+        b.sweep(PAVING_OPEN, st.d - HALF_LENGTH + 0.2, st.d + HALF_LENGTH - 0.2, &line, 0x97a69f, 2.12, 3.2);
     }
 }
 
@@ -311,8 +445,11 @@ fn concourse(b: &Batch, st: &Platform, aprons: &[Apron], f: f64) {
         for t in [-30., 9.] {
             for o in [-1., 1.] {
                 let q = m + o * 2.29;
-                b.box_(Mat::CEMENT, at(t), q, (f + 7.46) / 2., 0.79, 7.46 - f, 0.84, STONE);
-                b.box_(Mat::BASE, at(t), q, 7.13, 1.24, 0.66, 1.27, METAL);
+                b.pole(Mat::BASE, at(t), q, (f + 7.46) / 2., 0.52, 7.46 - f, 0xdcdddb);
+                for h in js::upto(1.4, 5.6, 1.4) {
+                    b.pole(Mat::BASE, at(t), q, f + h, 0.523, 0.02, 0x85898b);
+                }
+                b.pole(Mat::BASE, at(t), q, f + 0.08, 0.54, 0.16, 0x2d2f31);
             }
         }
     }

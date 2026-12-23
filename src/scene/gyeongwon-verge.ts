@@ -10,7 +10,7 @@ import {gweParked} from './gyeongwon-station.ts'
 // Window observations Xvh-pNZYm0U 5–75 s, Xh5pBU8MKYw 3:46–7:53,
 // csWeFl3leX8 0:10–0:50. Endpoints and seasonal cover are estimates.
 // Each distance is signed from the station centre toward Wangsimni.
-type Verge={code:string,start:number,end:number,side:number,offset?:number,wall?:'stripe'|'light'|'blue'|'screen'|'mesh',dense?:boolean}
+type Verge={code:string,start:number,end:number,side:number,offset?:number,wall?:'stripe'|'light'|'blue'|'screen'|'mesh',dense?:boolean,wood?:boolean,meadow?:boolean}
 const workFence=14.6
 const strips:Verge[]=[
   {code:'K110',start:495,end:616,side:-1,dense:true},
@@ -21,7 +21,7 @@ const strips:Verge[]=[
   {code:'K111',start:-987,end:-184,side:-1,dense:true},
   {code:'K111',start:113,end:702,side:-1,dense:true},
   {code:'K111',start:119,end:259,side:1,wall:'light'},
-  {code:'K111',start:264,end:695,side:1,dense:true},
+  {code:'K111',start:264,end:695,side:1,dense:true,wood:true},
   {code:'K112',start:-681,end:-454,side:-1},
   {code:'K112',start:-416,end:-270,side:-1},
   {code:'K112',start:-681,end:-577,side:1,offset:workFence,wall:'screen'},
@@ -35,6 +35,7 @@ const strips:Verge[]=[
   {code:'K112',start:925,end:1141,side:1},
   {code:'K113',start:-1072,end:-132,side:1,dense:true},
   {code:'K113',start:-911,end:-174,side:-1},
+  {code:'K114',start:800,end:1400,side:1,meadow:true,dense:true},
   {code:'K115',start:178,end:705,side:1,wall:'stripe',dense:true},
   {code:'K115',start:176,end:667,side:-1,dense:true}
 ]
@@ -159,6 +160,17 @@ function vegetation(b:Batch,st:Platform,strip:Verge,a:number,z:number){
     }
     if(rng()<patch+(thick?.36:-.11))plant(5.63+rng()*1.6,h,1.41+rng()*2.54)
     if(thick&&rng()<.48)plant(8.08+rng()*2.55,2.77+rng()*3.63,3.23+rng()*3.43)
+    // Window view of the stretch past Ichon: the crowns close up and hide
+    // the buildings behind.
+    if(strip.wood){
+      if(n%3===0)plant(8.6+rng()*2,6.4+rng()*3,5.2+rng()*2.4,true)
+      if(n%4===0)plant(12+rng()*3,9+rng()*4,6.4+rng()*2.6,true)
+    }
+    // Tall grass with white umbels between Oksu and Eungbong.
+    if(strip.meadow)for(let k=0;k<3;k++){
+      const o=3.4+rng()*4.4
+      grassClump(b,d+.3*k,outer(d)+sign*o,-.7,.75+rng()*.7,rng)
+    }
     if(thick&&n%6===0)plant(12.44+rng()*3.16,6.72+rng()*4.33,4.78+rng()*3.16,true)
   }
 }

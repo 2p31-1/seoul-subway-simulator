@@ -50,6 +50,7 @@ use super::gyeongwon_river::CrossingMotion;
 use super::land::{Land, Surface};
 use super::materials::{LightMode, lighting_mode};
 use super::riverbus::RiverBus;
+use super::platform_finish::CANOPY_LAMP;
 use super::rivers::{self, Reflection, Rivers, WATER, water_material};
 use super::road_traffic::park;
 use super::seoul_land::SeoulLand;
@@ -63,6 +64,7 @@ use super::way::{Gap, flatten};
 use super::wayside::Lamps;
 use super::weather::{GroundCover, WeatherEffects, WeatherFrame};
 use crate::course::Course;
+use crate::geom::Color;
 use crate::lines::Network;
 use crate::material::{Mat, Surfaces, mat};
 use crate::model::{ModelId, SceneSink};
@@ -452,14 +454,12 @@ impl RailWorld {
     fn update_day(&mut self, sim: &Simulation, prefs: &Preferences) {
         let clock = sim.environment_start + sim.elapsed * 1000.;
         let minute = (clock / 60000.).floor();
-        if self.minute == Some(minute) {
-            return;
+        if self.minute != Some(minute) {
+            self.minute = Some(minute);
+            self.day = lighting_mode(prefs.light.filter(|_| prefs.time.is_empty()), clock);
         }
-        self.minute = Some(minute);
-        self.day = lighting_mode(prefs.light.filter(|_| prefs.time.is_empty()), clock);
-        if self.course.line.code == "Ke" {
-            airport_light(&self.kit, self.day);
-        }
+        // A station ahead may add the daylit surface at any moment.
+        airport_light(&self.kit, self.day);
     }
     fn drop_station(&mut self, i: usize, sink: &mut dyn SceneSink) {
         if self.work.cancel(Key::Station(i)) {
@@ -691,6 +691,19 @@ impl RailWorld {
         {
             for copy in [false, true] {
                 self.kit.edit(GLAZING, copy, |m| m.color = color);
+            }
+        }
+        if self.kit.has(CANOPY_LAMP) {
+            let tube = match self.day {
+                LightMode::Night => 3.6,
+                LightMode::Dusk => 2.4,
+                LightMode::Day => 0.62,
+            };
+            let color = *Color::default().set_rgb(tube, tube * 0.99, tube * 0.94);
+            if self.kit.vertex_material(CANOPY_LAMP).color != color {
+                for copy in [false, true] {
+                    self.kit.edit(CANOPY_LAMP, copy, |m| m.color = color);
+                }
             }
         }
         if let Some(disaster) = &mut self.disaster {

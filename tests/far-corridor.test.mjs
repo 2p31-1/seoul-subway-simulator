@@ -26,7 +26,7 @@ test('distant rails split at the exact tunnel limits even within one 60 m tile',
 test('distant siding and close mast use the actual horizontal length with no frame windows',()=>{
   const row=[803,96,815,105]
   const cleared=[]
-  const ground=new SeoulLand({}, {line:{code:'K9'},track:{},dir:1},{},{
+  const ground=new SeoulLand({}, {line:{code:'K9'},track:{},dir:1,stations:[]},{},{
     floor:(...args)=>{
       assert.ok(args.every(Number.isFinite))
       cleared.push(args)

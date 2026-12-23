@@ -5,6 +5,8 @@ use super::catenary_types::{SupportType, feeder_height, k_line, support_type};
 use super::geometry::Batch;
 use super::han::han_position;
 use super::rigid_ocs::rigid_section;
+use super::stations::gyeongin::under_slab;
+use super::stations::gyeongin_halls::soffit_at;
 use super::turnout::platform_reach;
 use crate::course::Course;
 use crate::js;
@@ -305,7 +307,7 @@ fn register(b: &Batch, d: f64, p: &Overhead, arm: f64, height: f64) {
     b.box_(Mat::BASE, d, arm, height, 0.112, 0.1, 0.13, SHADE);
 }
 #[allow(clippy::too_many_arguments)]
-fn mast(b: &Batch, d: f64, x: f64, top: f64, metro: bool, deck: bool, laced: bool, finish: u32) {
+fn mast(b: &Batch, d: f64, x: f64, top: f64, metro: bool, deck: bool, laced: bool, finish: u32, angle: u32) {
     let leg = if metro { 0.127 } else { 0.174 };
     // The Yongsan fan sits on fill at -0.52, falling towards the shoulder.
     // Bridge masts instead bolt through a shoe on the outer girder (top +0.396).
@@ -327,7 +329,7 @@ fn mast(b: &Batch, d: f64, x: f64, top: f64, metro: bool, deck: bool, laced: boo
             if laced {
                 // Four open angle sections instead of a solid web. Both the track
                 // face and the return face have diagonal lacing.
-                b.box_(Mat::BASE, d + sign * 0.146, x + s * leg, (top + 0.65) / 2., 0.083, top - 0.63, 0.036, SHADE);
+                b.box_(Mat::BASE, d + sign * 0.146, x + s * leg, (top + 0.65) / 2., 0.083, top - 0.63, 0.036, angle);
                 b.box_(Mat::BASE, d + sign * 0.121, x + s * (leg + 0.024), (top + 0.65) / 2., 0.038, top - 0.63, 0.093, finish);
             } else {
                 b.box_(Mat::BASE, d + sign * 0.137, x + s * leg, (top + 0.65) / 2., 0.12, top - 0.63, 0.036, BRIGHT);
@@ -343,10 +345,10 @@ fn mast(b: &Batch, d: f64, x: f64, top: f64, metro: bool, deck: bool, laced: boo
         let end = y + (top - 0.66) / n;
         if laced {
             for side in [-1., 1.] {
-                tube(b, d + side * 0.143, x - off, y, x + off, end, 0.022, SHADE);
+                tube(b, d + side * 0.143, x - off, y, x + off, end, 0.022, angle);
                 let p = b.coord(d - off * 0.79, x + side * leg, y);
                 let q = b.coord(d + off * 0.79, x + side * leg, end);
-                b.rod(Mat::BASE, p, q, 0.02, SHADE, 0.05);
+                b.rod(Mat::BASE, p, q, 0.02, angle, 0.05);
             }
         } else if !metro {
             tube(b, d, x - off, y, x + off, end, 0.024, SHADE);
@@ -514,7 +516,7 @@ fn bracket(b: &Batch, d: f64, axis: f64, post: f64, kind: SupportType, single: b
         b.place(pole, Mat::BASE, d, post, y, width, 0.046, width, SHADE);
     };
     if laced {
-        mast(b, d, post, high, false, false, true, ZINC);
+        mast(b, d, post, high, false, false, true, ZINC, SHADE);
     } else {
         let finish = if steel { 0xb6bdbe } else { 0xb2afa5 };
         b.place(pole, Mat::BASE, d, post, (high + 0.39) / 2., diameter, high - 0.39, diameter, finish);
@@ -628,7 +630,7 @@ fn cheongdam_portal(b: &Batch, d: f64, gap: f64, remaining: f64) {
             underslung_feeder(b, d, &p, level);
         }
         let x = axis + s * 2.15;
-        mast(b, d, x, level + 0.369, false, false, true, finish);
+        mast(b, d, x, level + 0.369, false, false, true, finish, SHADE);
         b.box_(Mat::BASE, d, x - s * 0.22, 1.81, 0.21, 0.52, 0.34, 0x6e5d55);
         // Set the short inward-facing shelf above the canted roof envelope.
         b.box_(Mat::STEEL, d, x - s * 0.28, 4.19, 0.39, 0.059, 0.18, SHADE);
@@ -664,6 +666,9 @@ pub fn support(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) 
         }
     }
     if c.line.code.starts_with("K1") {
+        if let Some(soffit) = soffit_at(&c, d) {
+            return under_slab(b, d, &live, soffit);
+        }
         // The elevated Gyeongui / KTX line crosses the lower approach.
         if let Some(han) = &c.track.han {
             let f = c.frame(d);
@@ -820,8 +825,17 @@ fn portal(b: &Batch, d: f64, live: &[f64], left: f64, right: f64, kind: SupportT
         0.48
     };
     let top = level + depth;
+    // Line 2 carries its wires on slim lattice posts, buff on Dangsan Bridge
+    // and pale grey on the viaducts (PLDaffNcbQ0 18 s, SpviukGfpmQ 81 s).
+    let line_two = metro && b.course.line.code.starts_with("K2");
     for &x in &columns {
-        mast(b, d, x, top + if laced { 0.53 } else { 0.13 }, metro, deck, laced, ZINC);
+        if !line_two {
+            mast(b, d, x, top + if laced { 0.53 } else { 0.13 }, metro, deck, laced, ZINC, SHADE);
+            continue;
+        }
+        let tone = if deck && b.course.frame(d).x < 0. { 0xb5a88f } else { 0xc3c6c2 };
+        mast(b, d, x, top + 0.13, false, deck, true, tone, tone);
+        b.box_(Mat::BASE, d, x - js::sign(x - (left + right) / 2.) * 0.19, 1.98, 0.02, 0.34, 0.46, 0xeae9e2);
     }
     headspan(b, d, left, right, level, depth, &columns, ZINC);
     let raised = feeder_height(kind) > level;
