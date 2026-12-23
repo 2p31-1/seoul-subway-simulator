@@ -133,7 +133,8 @@ export function maglevStation(s:Shed,stairs:(x:number)=>void){
       if(Math.abs(x-wall+k*1.45)<.48)continue
       b.box('base',d,x,f+.004,.62,.012,.24,0x45474a)
     }
-    for(const t of [-16.2,-9.6,9.6,16.2])lantern(s,st.d+t,m)
+    // None stands before the gate posts: photos 6440, 466 and 44106.
+    for(const t of [-16.2,8.4,10.8,16.2])lantern(s,st.d+t,m)
     for(const [i,t] of [-13,13].entries()){
       const d=st.d+t
       if(i)wayBoard(s,d,m-k*.25,f+2.75,2.2,.46,roofHeight(s,m)-.3,k,k===st.side)

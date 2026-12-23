@@ -323,9 +323,8 @@ type NineGate='disc'|'steel'|'champagne'
 const steelGates=new Set(['903','904','905','906','908','913','915','916','917'])
 /** One housing. `open` tells which end shows the green arrow. */
 function nineGate(b:Batch,g:number,x:number,y:number,kind:NineGate,open:(s:number)=>boolean){
-  // The ceiling light barely reaches upright faces, so these are lifted to
-  // the mid grey of the photographs.
-  const box=kind!=='disc',w=.14,side=tint(0xcbcccb,1.9),edge=kind==='champagne'?tint(0xd5ccb4,1.7):tint(0xc0c3c4,1.8)
+  // Brushed steel, matched on screen to the mid grey of the photographs.
+  const box=kind!=='disc',w=.14,side=tint(0xc8c6c2,.8),edge=kind==='champagne'?tint(0xd0c4a8,.95):tint(0xc0c1c0,.95)
   const lid=kind==='champagne'?edge:kind==='steel'?tint(0xcdb995,.85):0xc0c3c4
   const line:[number,number][]=box?[[-.72,.03],[-.72,.93],[-.64,1],[.64,1],[.72,.93],[.72,.03]]:[[-.64,.03],[-.7,.72],[-.42,1],[.42,1],[.7,.72],[.64,.03]]
   const at=(t:number,h:number,o:number)=>b.coord(g+t,x+o*w,y+h)

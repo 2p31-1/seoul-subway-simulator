@@ -65,6 +65,13 @@ export function nineCeiling(b:Batch,id:string,{left,right,a,z,gate,y,top,lane}:R
     }
     return (u,x)=>Math.hypot(u-d,x-mid)<r+.5
   }
+  if(id==='904'){
+    // Sinbanghwa: small round lamps all over the ceiling. Photos 30255, 30256
+    // and 39348. Their spacing is an estimate.
+    const n=Math.round(wide/1.9),m=Math.round((z-a)/2)
+    for(let i=0;i<m;i++)for(let k=0;k<n;k++)disc(b,'lamp',a+(z-a)*(i+.5)/m,left+wide*(k+.5+(i%2?.2:-.2))/n,top-.012,.13,0xf4f7ff)
+    return ()=>true
+  }
   if(id==='915'){
     // Yeouido: rows of glowing discs in a shallow tray over the columns.
     // Photo 40986. The size of the discs is an estimate.

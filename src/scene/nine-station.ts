@@ -385,7 +385,7 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
     const observed=detail(index===0?1:-1)
     const round=[909,912,915,917,927,934].includes(code)||(observed.round??survey.round??third)
     const cross=(observed.lights??survey.lights)==='cross'
-    const enamel=first?0xe5ecf7:0xf5f8fa
+    const enamel=code===915?0xeae9e5:first?0xe5ecf7:0xf5f8fa
     const post=tint(observed.postColor??survey.postColor??(round?enamel:finish),lift)
     const base=observed.base??survey.base??(third?0x8d8e8c:0x484743),baseH=observed.baseHeight??.13
     const band=observed.band??survey.band

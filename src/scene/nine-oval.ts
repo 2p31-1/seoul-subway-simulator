@@ -1,4 +1,4 @@
-import type {ColorRepresentation} from 'three'
+import {Color,type ColorRepresentation} from 'three'
 import type {Batch} from './geometry.ts'
 
 // Seokchon Gobun (932), photo 18803: an oval well in the ceiling around the
@@ -47,14 +47,15 @@ export const coveTop=(x:number,roof:number,slab:number)=>{
  * flights, with a shallow vault lit from behind its rim. The sizes are
  * estimates. The spans returned keep their ordinary flat ceiling. */
 export function coveCeiling(b:Batch,mid:number,centre:number,roof:number,slab:number,a:number,z:number):[number,number][]{
-  const n=8
+  const n=16
+  // The light behind the rim fades smoothly towards the crown.
+  const glow=(i:number)=>{const u=Math.min(i,n-1-i)/(n/2-1);return new Color(0xfbf8ee).lerp(new Color(0xb3b0a9),u*u*(3-2*u))}
   const at=(i:number)=>{const x=(-1+2*i/n)*(coveHalf+lip);return [centre+x,coveTop(x,roof,slab)] as const}
   for(const e of [-1,1]){
     const [p,q]=[mid+e*coveSpan[0],mid+e*coveSpan[1]].sort((u,v)=>u-v)
     for(let i=0;i<n;i++){
-      const [x,y]=at(i),[r,h]=at(i+1),edge=Math.min(i,n-1-i)
-      // The light behind the rim fades towards the crown.
-      b.quad(edge?'light':'strip',b.coord(p-lip,x,y),b.coord(q+lip,x,y),b.coord(q+lip,r,h),b.coord(p-lip,r,h),[0xfbf8ee,0xf1eee4,0xd0cdc5,0xb3b0a9][edge])
+      const [x,y]=at(i),[r,h]=at(i+1)
+      b.quad('strip',b.coord(p-lip,x,y),b.coord(q+lip,x,y),b.coord(q+lip,r,h),b.coord(p-lip,r,h),glow(i))
       for(const d of [p-lip,q+lip])b.quad('strip',b.coord(d,x,roof),b.coord(d,r,roof),b.coord(d,r,h),b.coord(d,x,y),0xfbf8ee)
     }
     // White rim, a little below the ceiling and open above for the light.
