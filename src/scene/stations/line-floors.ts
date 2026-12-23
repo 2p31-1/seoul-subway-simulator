@@ -70,6 +70,9 @@ const patterns:Readonly<Record<string,Pattern>>={
   'K3/335':{period:4.8,pieces:chequer(0x86857f)},
   // Yangjae: stepped patches between the edge and the walkway.
   'K3/342':{period:4.8,pieces:[strip([1.2,1.8],0,1.6,0x8f867b),strip([1.8,2.4],.8,2.4,0x8f867b),strip([2.4,3],1.6,3.2,0x8f867b)]},
+  // Daecheong: orange tiles along the wall, half a metre in front of it.
+  'K3/347':{period:0,pieces:[strip([4.75,5.25],0,0,0xb86a3c)]},
+  'K3/341':{period:4.8,pieces:loose(0x8c8e8c)},
   // Irwon: white tiles in grey frames.
   'K3/348':{period:5.6,pieces:[strip([1.2,1.7],0,5.6,0x838281),strip([1.7,5.7],0,.6,0x838281)]},
   // Garak Market: black bars out of step.

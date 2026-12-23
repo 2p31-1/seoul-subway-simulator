@@ -45,7 +45,7 @@
  {"route":"K3","ids":["346"],"arcGap":"#232426"},
  {"route":"K3","ids":["326"],"doorBand":"#9a3f38"},
  {"route":"K4","ids":["414"],"coffer":"doors"},
- {"route":"K3","ids":["350"],"lampPitch":2,"lampRows":2},
+ {"route":"K3","ids":["350"],"lampPitch":2.4,"lampRows":3},
  {"route":"K3","ids":["321"],"band":"#d5713a"},
  {"route":"K3","ids":["344","349"],"bosses":true},
  {"route":"K3","ids":["344"],"trough":"#c9502c"},
@@ -310,5 +310,6 @@
  {"route":"K4","ids":["434"],"aisle":false},
  {"route":"K3","ids":["327"],"wash":true},
  {"route":"K3","ids":["341"],"tube":"short"},
- {"route":"K3","ids":["338"],"aisle":false}
+ {"route":"K3","ids":["338"],"aisle":false},
+ {"route":"K3","ids":["352"],"vents":"round"}
 ]
