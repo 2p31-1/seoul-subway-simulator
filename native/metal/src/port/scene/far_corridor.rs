@@ -413,11 +413,9 @@ impl FarCorridor {
     // as the detailed junction, including the non-monotonic triangle.
     fn guro(&self, land: &dyn Land, out: &mut Ribbons, a: f64, b: f64, width: f64) {
         let Some(j) = &self.fork else { return };
-        if a >= j.b || b <= j.a {
-            return;
-        }
         let plan = guro_junction_layout(&self.course, j);
-        for road in plan.roads.iter().filter(|road| road.id != j.player) {
+        let fork = if a >= j.b || b <= j.a { &[][..] } else { &plan.roads };
+        for road in fork.iter().chain(&plan.beyond).filter(|road| road.id != j.player) {
             for (i, pair) in road.nodes.windows(2).enumerate() {
                 let (u, v) = (&pair[0], &pair[1]);
                 let t = (u.t + v.t) * 0.5;

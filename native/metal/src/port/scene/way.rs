@@ -1943,11 +1943,6 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64) -> Option<Lamps> {
             saetgang_portal(b, d, 1.);
         }
     }
-    // A screen on the EverLine brings its own parapet, so the plain one has to
-    // stop exactly where the screen starts.
-    if c.line.code == "Kk" {
-        split.extend(barriers(c, a, z).iter().flat_map(|run| [run.first, run.last]));
-    }
     for d in hill_bore(c).into_iter().flatten() {
         split.push(d);
         // Close the step between the tall vault and the box beside it.

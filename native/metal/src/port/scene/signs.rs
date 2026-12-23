@@ -1387,12 +1387,6 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
     });
     let warning = m.make_if(gaehwa || dangsan || matches!((route, code), ("K2", "212") | ("K6", "648")), "warning", (512, 152), PLAIN, Art::warning);
     let network_map = m.make_if(nine_head(route, st.outside) || route == "Km", "network", (512, 384), PLAIN, |_, p| network(p));
-    let charts = matches!(route, "K5" | "K5M" | "K6").then(|| Charts {
-        network: m.make(NETWORK.0, NETWORK.1, NETWORK.2, |_, p| platform_charts::network(p)),
-        guide: m.make(GUIDE.0, GUIDE.1, GUIDE.2, |_, p| platform_charts::guide(p)),
-        sos: m.make(SOS.0, SOS.1, SOS.2, |_, p| platform_charts::sos(p)),
-        screen: m.make(SCREEN.0, SCREEN.1, SCREEN.2, |_, p| platform_charts::screen(p)),
-    });
     let nine_glass = nine_head(route, st.outside);
     let poem = m.make_if(nine_glass && matches!(code, "904" | "928"), "verse", (256, 384), PLAIN, |_, p| verse(p));
     let gate_ad = (nine_glass && matches!(code, "904" | "908" | "918"))
@@ -1430,6 +1424,12 @@ pub fn signs(kit: &Arc<Surfaces>, c: &Arc<Course>, st: &Platform, net: &Network,
             m.make("disc-prev", (256, 352), PLAIN, |a, p| a.ko.disc(p, a.prev.as_ref())),
             m.make("disc-next", (256, 352), PLAIN, |a, p| a.ko.disc(p, a.next.as_ref())),
         ]
+    });
+    let charts = matches!(route, "K5" | "K5M" | "K6").then(|| Charts {
+        network: m.make(NETWORK.0, NETWORK.1, NETWORK.2, |_, p| platform_charts::network(p)),
+        guide: m.make(GUIDE.0, GUIDE.1, GUIDE.2, |_, p| platform_charts::guide(p)),
+        sos: m.make(SOS.0, SOS.1, SOS.2, |_, p| platform_charts::sos(p)),
+        screen: m.make(SCREEN.0, SCREEN.1, SCREEN.2, |_, p| platform_charts::screen(p)),
     });
     let islands = nine.and_then(|n| n.islands);
     let island = |pick: fn(&IslandSigns) -> SignKey| islands.as_ref().map(pick);
