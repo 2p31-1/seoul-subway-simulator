@@ -58,7 +58,8 @@ export function croftBay(b:Batch,st:Platform,from:number,to:number,left:number,r
   for(const k of lamps)b.sweep('lamp',from+.3,to-.3,[[mid+k*w-.06,under-.05],[mid+k*w+.06,under-.05]].reverse() as [number,number][],0xfff4de)
 }
 
-/** Concourse on either side of the common 14 m bridge. */
+/** Concourse on either side of the common 14 m bridge, for as long as nobody
+ * can enter it (bridge-hall.ts). */
 export function croftHall(b:Batch,st:Platform,d:number,left:number,right:number,reach:number){
   const {wall=0xc9c8c1,glass=0x9fb8bd,trim=0xaeb3b3,frame=0xd5d8d6}=hallLook(b.course,st)??{}
   const x=(left+right)/2,span=right-left+2.6,length=reach-7.1
