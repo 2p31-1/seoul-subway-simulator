@@ -13,5 +13,7 @@
   {"id": "drone-yongsan-night", "note": "용산 드론, 비 오는 밤", "route": "K1", "station": "용산", "view": "drone", "weather": "rain", "time": "21:00", "date": "2026-03-20"},
   {"id": "passenger", "note": "객실, 붐비는 시간", "route": "K2", "station": "당산", "offset": 60, "speed": 60, "view": "passenger", "time": "08:10", "date": "2026-03-20"},
   {"id": "derail", "note": "덕계 앞 탈선, 바깥에서 봄", "route": "K1", "station": "덕계", "offset": 600, "speed": 100, "date": "2026-03-20", "derail": {"t": 0.5}},
-  {"id": "derail-city", "note": "당산 앞 탈선, 도심", "route": "K2", "station": "당산", "offset": 200, "speed": 80, "date": "2026-03-20", "derail": {"t": 0.5}}
+  {"id": "derail-city", "note": "당산 앞 탈선, 도심", "route": "K2", "station": "당산", "offset": 200, "speed": 80, "date": "2026-03-20", "derail": {"t": 0.5}},
+  {"id": "sangbong", "note": "상봉 섬식 승강장으로 들어감", "route": "Kf", "station": "상봉", "offset": -170, "speed": 45, "time": "08:10", "date": "2026-03-20"},
+  {"id": "mangu", "note": "망우 승강장으로 들어감", "route": "Kf", "station": "망우", "offset": -170, "speed": 45, "time": "08:10", "date": "2026-03-20"}
 ]

@@ -1,10 +1,11 @@
 //! 휴대전화 화면 크기로 장면마다 드는 비용을 화면 밖에서 잰다. 창과 소리를 쓰지 않는다.
 //!
 //!     perf-budget poses.json [--only 이름,이름] [--size 956x440@3] [--frames 600] [--ladder]
-//!                 [--step n] [--quality auto|high|low] [--out 폴더]
+//!                 [--rush] [--step n] [--quality auto|high|low] [--out 폴더]
 //!
 //! 자세마다 60 Hz의 속도로 달리며 CPU(장면 갱신과 기록), GPU(타임스탬프), 그리기와 삼각형의 수,
-//! 메모리를 한 줄의 JSON으로 낸다. `--ladder`는 한 자리에 서서 화질 단계마다 GPU 시간을 번갈아 잰다.
+//! 메모리를 한 줄의 JSON으로 낸다. 60 Hz로 쉬며 그리면 GPU가 클럭을 낮춰 시간이 길게 나온다. `--rush`는
+//! 쉬지 않고 그려 클럭을 올린 값을 잰다. `--ladder`는 한 자리에 서서 화질 단계마다 GPU 시간을 번갈아 잰다.
 #[allow(dead_code)]
 #[path = "../src/host/pose.rs"]
 mod pose;
@@ -118,6 +119,7 @@ fn main() {
 fn run() -> Result<(), String> {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
     let ladder = args.iter().position(|a| a == "--ladder").map(|i| args.remove(i)).is_some();
+    let rush = args.iter().position(|a| a == "--rush").map(|i| args.remove(i)).is_some();
     let mut option = |name: &str| {
         let at = args.iter().position(|a| a == name)?;
         args.remove(at);
@@ -155,13 +157,13 @@ fn run() -> Result<(), String> {
             })
             .map_err(|e| format!("{id}: {e}"))?;
         }
-        measure(id, &pose, &public, &screen, quality, *step, count, ladder, out.as_deref()).map_err(|e| format!("{id}: {e}"))?;
+        measure(id, &pose, &public, &screen, quality, *step, count, ladder, rush, out.as_deref()).map_err(|e| format!("{id}: {e}"))?;
     }
     if done == 0 { Err("잰 자세가 없습니다.".into()) } else { Ok(()) }
 }
 
 #[allow(clippy::too_many_arguments)]
-fn measure(id: &str, pose: &Pose, public: &Path, screen: &Screen, quality: Quality, step: Step, count: usize, ladder: bool, out: Option<&Path>) -> Result<(), String> {
+fn measure(id: &str, pose: &Pose, public: &Path, screen: &Screen, quality: Quality, step: Step, count: usize, ladder: bool, rush: bool, out: Option<&Path>) -> Result<(), String> {
     let begin = load();
     let mut renderer = Renderer::headless(public.into())?;
     renderer.warm_for(seoul_render::warm::Origin::Native, quality == Quality::Low);
@@ -246,14 +248,16 @@ fn measure(id: &str, pose: &Pose, public: &Path, screen: &Screen, quality: Quali
         if k % 60 == 0 {
             memories = memories.max(memory(&renderer.gpu.device));
         }
-        std::thread::sleep(Duration::from_secs_f64(dt).saturating_sub(start.elapsed()));
+        if !rush {
+            std::thread::sleep(Duration::from_secs_f64(dt).saturating_sub(start.elapsed()));
+        }
     }
     let [w, h] = screen.points;
     let gpu: BTreeMap<_, _> = gpu.iter_mut().map(|(name, list)| (name, spread(list))).collect();
     println!(
         "{}",
         json!({
-            "id": id, "frames": count, "size": buffer_size(w, h, screen.scale, quality, step.scale), "load": [begin, load()],
+            "id": id, "rush": rush, "frames": count, "size": buffer_size(w, h, screen.scale, quality, step.scale), "load": [begin, load()],
             "scene": spread(&mut scene), "record": spread(&mut record), "cpu": spread(&mut cpu), "wall": spread(&mut wall),
             "gpu": gpu, "draws": spread(&mut draws), "triangles": spread(&mut triangles), "gpu_mb": memories >> 20,
             "each": each, "moved": posed.sim.position, "pending": posed.world.pending(),
