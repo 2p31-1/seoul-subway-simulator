@@ -227,6 +227,7 @@
 - **구일 위층**: 4번 승강장의 기둥과 창틀은 연한 청록, 천장은 남색이다([위층](https://commons.wikimedia.org/wiki/File:Korail_guil_station_platform_2nd_floor.jpg)). 아래층 섬 승강장도 양방향 역명판 위로 파란 골판이 보여([섬](https://commons.wikimedia.org/wiki/File:Guil_station.04.jpg)) 세 승강장 천장을 모두 파란색으로 두었다.
 - **쌍용 바닥**: 기둥 뒤쪽 바닥에 짙은 회색 테두리를 두른 네모가 줄지어 있다([승강장](https://commons.wikimedia.org/wiki/File:%EC%8C%8D%EC%9A%A9%EC%97%AD20200529_194059.jpg)). 간격 7.2m는 추정이다.
 - **천안의 일반열차 승강장**: 1호선 섬 동쪽에 경부선 저상 섬 둘을 놓았다([건너편 승강장](https://commons.wikimedia.org/wiki/File:Cheonan_Station.jpg)). 자리는 지도 선로에서 50m마다 쟀고, 길이 260m는 추정이다.
+- **병점**: 두 섬 사이로 경부선 본선 둘이 지난다. 지도에서 잰 두 1호선 선로의 간격 37m에 맞춰 섬을 벌렸다.
 - **제물포**: 역사 지붕 가운데의 초록 유리 원통을 올렸다([역사](https://www.kric.go.kr/jsp/board/portal/sub05/res/themeEssayDetail.jsp?board_seq=4103), [전경](https://commons.wikimedia.org/wiki/File:Korail-Jemulpo_Station.jpg)). 지름 12.4m와 높이 4.8m는 추정이다.
 - **자판기**: 동암·동인천·중동·부개·군포 승강장에 과자와 음료 자판기 한 쌍을 두었다([동암](https://m.blog.naver.com/qkrtmdwns0x/224382535548), [동인천](https://m.blog.naver.com/qkrtmdwns0x/224385953632), [중동](https://m.blog.naver.com/qkrtmdwns0x/224376616677), [부개](https://m.blog.naver.com/qkrtmdwns0x/224377713892), [군포](https://commons.wikimedia.org/wiki/File:Gunpo_Stn._Platform.jpg)). 상표는 그리지 않았고 자리는 추정이다.
 - **난간의 주의판**: 급행 선로를 막은 난간에 "열차접촉주의"라고 적은 노란 판을 약 21m마다 단다([중동](https://m.blog.naver.com/qkrtmdwns0x/224376616677)). 다른 역의 자리와 간격, 작은 글은 공용 모델이다.

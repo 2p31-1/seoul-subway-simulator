@@ -19,6 +19,9 @@ const suwon:number[][]=[
 const dujeong:number[][]=[
   [-150,15.8,20.5,23.8],[-100,15.9,20.7,23.9],[-50,15.5,20.5,24.1],[0,15.1,20.3,24],[50,15,20.2,24],[100,15,20.1,24.1],[150,15,20,24.2]
 ]
+// Byeongjeom (#800, #29204): the two main roads pass between the islands, whose
+// outer roads are 37 m apart.
+const byeongjeom:number[][]=[[-150,13.4,18],[-100,14.5,19.2],[-50,15.2,19.9],[0,15.2,20],[50,15.1,20],[100,15,20],[150,14.2,19.3]]
 type Plan={
   roads:number[][]
   // Outer roads: the open-line spacing, the station's, and where it changes.
@@ -26,6 +29,7 @@ type Plan={
 }
 const plans:Record<string,Plan>={
   P155:{roads:suwon,open:4.3,gap:64.2,rise:[-540,-195],fall:[290,760]},
+  P157:{roads:byeongjeom,open:4.3,gap:37.1,rise:[-420,-110],fall:[150,540]},
   P168:{roads:dujeong,open:12.6,gap:40.7,rise:[-420,-110],fall:[130,520]}
 }
 // The two middle roads at Suwon are the Gyeongbu main line. South of the station they
@@ -110,7 +114,9 @@ const mapped=({roads}:Plan,t:number,n:number)=>{
  * of them keep clear of the inner roads of the two islands. */
 export function wideRoad(c:Course,st:Platform,d:number,n:number){
   const plan=planOf(c,st)!,t=(d-st.d)*c.dir,gap=gapAt(c,d),inner=sidingAt(c,d)+4.3
-  const at=(n:number)=>clamp(mapped(plan,t,n),inner,gap-inner)
+  // Two roads leave each other room where the islands are drawn wider than mapped.
+  const pair=plan.roads[0].length===3
+  const at=(n:number)=>pair?clamp(mapped(plan,t,n),inner+(n-1)*4.2,gap-inner-(2-n)*4.2):clamp(mapped(plan,t,n),inner,gap-inner)
   let x=at(n)
   // Three roads: the middle one is centred along the platforms.
   if(n===2&&plan.roads===dujeong)x+=((at(1)+at(3))/2-x)*(1-smoothstep(112,150,Math.abs(t)))
@@ -213,8 +219,8 @@ export function wideYards(b:Batch,a:number,z:number){
       half:d=>Math.abs(besideRoad(c,st,d,n+1)-besideRoad(c,st,d,n))/2-rim})
     if(!plan)continue
     // Ballast between the roads, where the plain between two banks would show.
-    const [from,to]=[plan.roads[0][0]-30,plan.roads.at(-1)![0]+60].map(t=>st.d+c.dir*t)
-    const s=Math.max(a,Math.min(from,to)),e=Math.min(z,Math.max(from,to)),half=plan.gap/2-1.5
+    const [head,tail]=[plan.roads[0][0]-30,plan.roads.at(-1)![0]+60].map(t=>st.d+c.dir*t)
+    const s=Math.max(a,Math.min(head,tail)),e=Math.min(z,Math.max(head,tail)),half=plan.gap/2-1.5
     if(e-s>.05)b.sweep('stone',s,e,[[-half,-.6],[half,-.6]],0xa8a29a,2.2,4,d=>gapAt(c,d)/2,undefined,false,d=>(gapAt(c,d)/2-1.5)/half)
     if(st.stop.code==='P155')for(const n of [1,3])lowPlatform(b,st,a,z,{from,to,hall:[-161,-57],paving:0x8f8d88,green:false,
       axis:d=>(wideRoad(c,st,d,n)+wideRoad(c,st,d,n+1))/2,
