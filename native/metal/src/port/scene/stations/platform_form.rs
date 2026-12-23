@@ -1299,6 +1299,13 @@ fn sheet(kit: &Surfaces, name: &str, roughness: f64, draw: impl Fn(&Pen, &Random
     });
     kit.set(name, Material { map: Some(Arc::new(map.repeating())), roughness, ..Material::standard() });
 }
+/// Install the blades side by side on first use.
+pub fn louver_material(kit: &Surfaces) {
+    kit.memo.peek(|| {
+        sheet(kit, LOUVER.name, 0.45, |c, _| (LOUVER.draw)(c));
+        Installed::<10>
+    });
+}
 /// Install the open metal ceiling of a station on first use.
 pub fn grille_materials(kit: &Surfaces, form: &Form) {
     let long = form.grille_at == Some(Grille::All) && form.girder_wide.is_none();
@@ -1309,10 +1316,7 @@ pub fn grille_materials(kit: &Surfaces, form: &Form) {
         });
     }
     if form.grille.is_some() && long || form.rib_tone.is_some() {
-        kit.memo.peek(|| {
-            sheet(kit, LOUVER.name, 0.45, |c, _| (LOUVER.draw)(c));
-            Installed::<10>
-        });
+        louver_material(kit);
     }
     if form.grille.is_some() && !long {
         kit.memo.peek(|| {
