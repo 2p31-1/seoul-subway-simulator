@@ -259,7 +259,7 @@ fn draw_paving(c: &Pen, w: f64, h: f64, kind: Kind) {
 // Fit walkways to the rendered terrain triangles. In Songhyeon the packed
 // street layer omits the narrow alley between the two shop fronts. Preserve
 // its clear centre strip, with a granite curb and drainage channel each side.
-fn frontage(b: &Batch, land: &dyn Land, row: &Row) {
+fn frontage(b: &Batch, land: &dyn Land, row: &Row) -> Matrix4 {
     let Row { kind, angle, .. } = *row;
     let fruit = kind == Kind::Fruit;
     let cloth = kind == Kind::Cloth;
@@ -300,6 +300,7 @@ fn frontage(b: &Batch, land: &dyn Land, row: &Row) {
         centre.y += h;
         plane.set_position(centre.x, centre.y, centre.z);
         b.add(&SIGN_FACE, key, &plane, color);
+        plane
     };
     let name = format!("Market paving {kind}");
     let key = mat(&name);
@@ -307,7 +308,7 @@ fn frontage(b: &Batch, land: &dyn Land, row: &Row) {
         let map = Arc::new(canvas_map(1024., 512., |c, w, h| draw_paving(c, w, h, kind)));
         b.kit.set(&name, Material { map: Some(map), roughness: 0.92, ..Material::standard() });
     }
-    strip(back + width / 2., width, 0.045, key, 0xffffff);
+    let mut surface = strip(back + width / 2., width, 0.045, key, 0xffffff);
     if fruit {
         for v in [back + 2.41, back + width - 2.41] {
             for i in (0..20).map(f64::from) {
@@ -326,6 +327,12 @@ fn frontage(b: &Batch, land: &dyn Land, row: &Row) {
             }
         }
     }
+    // Return the same ground in metres, with +Z toward customers and the
+    // origin 32.5 cm beyond the first 3.25 m counter, off the walking aisle.
+    surface.multiply(*Matrix4::new().make_rotation_x(js::PI / 2.));
+    surface.scale(v3(1. / length, 1., 1. / width));
+    surface.multiply(*Matrix4::new().make_translation(-along - 1.95, 0., 0.31 - (back + width / 2.)));
+    surface
 }
 fn draw_glow(c: &Pen) {
     let mut g = Gradient::radial(64., 64., 0., 64., 64., 64.);
@@ -336,6 +343,15 @@ fn draw_glow(c: &Pen) {
     c.fill_rect(0., 0., 128., 128.);
 }
 pub fn korean_stalls(b: &Batch, land: &dyn Land, i: f64, j: f64) {
+    for (surface, west) in draw_rows(b, land, i, j) {
+        super::props::street_sites::at_market(b, surface, west);
+    }
+}
+
+// Keep the shared rows separate from their camera-range-dependent details.
+// Only rows that passed the land and clearance checks return a surface.
+fn draw_rows(b: &Batch, land: &dyn Land, i: f64, j: f64) -> Vec<(Matrix4, bool)> {
+    let mut markets = Vec::new();
     for row in &ROWS {
         let Row { angle, count, width: w, depth: l, kind, .. } = *row;
         let dx = js::cos(angle);
@@ -377,7 +393,10 @@ pub fn korean_stalls(b: &Batch, land: &dyn Land, i: f64, j: f64) {
                 continue;
             }
             if k == 0. && (kind != Kind::Fruit || count == 1.) {
-                frontage(b, land, row);
+                let surface = frontage(b, land, row);
+                if kind == Kind::Cup {
+                    markets.push((surface, row.x < -2860.));
+                }
             }
             let base = high + 0.09;
             let f = l / 2.;
@@ -694,6 +713,7 @@ pub fn korean_stalls(b: &Batch, land: &dyn Land, i: f64, j: f64) {
             }
         }
     }
+    markets
 }
 
 #[cfg(test)]
@@ -704,11 +724,40 @@ mod tests {
     use crate::scene::storefronts::testing::{Ground, batch, drawn, finished};
 
     #[test]
+    fn cup_street_details_stay_next_to_the_two_counters() {
+        let land = Ground::new(true);
+        let b = batch();
+        korean_stalls(&b, &land, -12., 23.);
+        let model = b.finish();
+        let mut seen = [[false; 2]; 2];
+        for draw in &model.draws {
+            let Some(r) = draw.range else { continue };
+            let row = &ROWS[usize::from(r.center.x > -2860.)];
+            let (s, c) = row.angle.sin_cos();
+            let to_local = |p: Vector3| {
+                let (x, z) = (p.x - row.x, p.z - row.z);
+                (x * c + z * s, z * c - x * s)
+            };
+            let (x, z) = to_local(r.center);
+            assert!((x + 1.95).abs() < 0.001 && (z - 0.31).abs() < 0.001);
+            seen[usize::from(r.center.x > -2860.)][usize::from(r.near == 25.)] = true;
+            let world = model.world(draw.node);
+            for instance in &draw.instances {
+                let p = *v3(0., 0., 0.).apply_matrix4(instance.matrix()).apply_matrix4(world);
+                let (x, z) = to_local(p);
+                assert!((-2.29..=-0.80).contains(&x) && (-0.35..=1.52).contains(&z));
+            }
+        }
+        assert_eq!(seen, [[true; 2]; 2]);
+    }
+
+    #[test]
     fn same_as_web() {
         let land = Ground::new(true);
         let tile = |p: &Value| {
             let b = batch();
-            korean_stalls(&b, &land, p[0].num(), p[1].num());
+            // Compare all shared stalls and paving against the original web geometry.
+            draw_rows(&b, &land, p[0].num(), p[1].num());
             b
         };
         check("scene/stalls", |case, input| match case {
