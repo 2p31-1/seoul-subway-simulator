@@ -2,11 +2,14 @@
 
 python scripts/seoul/roof-lots.py Kc Kf KfG            report only
 python scripts/seoul/roof-lots.py Kc Kf KfG --write    append to seoul-infill.bin
+python scripts/seoul/roof-lots.py K3 K4 --stations --write
 At 3 m resolution the roofs of a whole block merge into one patch of the
 GlobalBuildingMap and have no separate centres. Line up estimated lots along
 the OSM streets and keep those whose footprint is mostly roof on that map.
 Every veto of audit-voids.py still applies. Same inputs, run from the root.
 Run it after audit-voids.py --write, which replaces the whole layer.
+With --stations the lots surround underground stations instead of surface
+tracks. They keep off the street entrances.
 """
 import argparse
 from collections import Counter
@@ -15,6 +18,8 @@ import json
 import math
 from pathlib import Path
 import random
+import re
+import subprocess
 
 import numpy as np
 import rasterio
@@ -24,6 +29,7 @@ spec = importlib.util.spec_from_file_location('voids', Path(__file__).with_name(
 voids = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(voids)
 REACH = 170
+HALL, AROUND, ENTRANCE = 100, 260, 12
 ROOF = .72
 
 
@@ -48,9 +54,9 @@ def roof_share(path, boxes):
     return out
 
 
-def lots(streets, tracks):
+def lots(streets, tracks, reach):
     """Two rows of lots on both sides of every street close to a track."""
-    paths = streets.geometries[np.unique(streets.query(tracks.geometries, 'dwithin', distance=REACH)[0:2][1])]
+    paths = streets.geometries[np.unique(streets.query(tracks.geometries, 'dwithin', distance=reach)[0:2][1])]
     for path in paths:
         length = path.length
         if length < 14:
@@ -76,16 +82,45 @@ def lots(streets, tracks):
                 d += w+rng.choice((2, 2, 3, 5))
 
 
+def stations(lines):
+    """The platform axis of every underground station, for both directions."""
+    code = """
+    import db from './public/data/seoul.json' with {type:'json'}
+    import {Course} from './src/course.ts'
+    import {departure} from './src/seoul/network.ts'
+    const out={}
+    for(const key of LINES){
+      const {plan,tracks}=departure(db,key,0,1),c=new Course(plan.line,1,tracks)
+      out[key]=c.stations.filter(s=>c.tunnel(s.d)).map(s=>[-HALL,0,HALL].map(o=>{
+        const p=c.frame(Math.max(0,Math.min(c.length,s.d+o)));return [p.x,p.z]}))
+    }
+    console.log(JSON.stringify(out))
+    """.replace('LINES', json.dumps(lines)).replace('HALL', str(HALL))
+    rows = json.loads(subprocess.check_output(['node', '--input-type=module', '-e', code]))
+    return {k: [geo.LineString(p) for p in v] for k, v in rows.items()}
+
+
+def entrances():
+    """Entrances and lift towers on the pavement."""
+    source = json.loads(Path('src/seoul/subway-entrances.json').read_text())
+    lifts = Path('src/scene/stations/street-lifts.ts').read_text()
+    places = [(e['x'], e['z']) for e in source]
+    places += [(float(x), float(z)) for x, z in re.findall(r"station:'[^']+',x:(-?[\d.]+),z:(-?[\d.]+)", lifts)]
+    return geo.STRtree(geo.points(places))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('lines', nargs='+')
+    parser.add_argument('--stations', action='store_true')
     parser.add_argument('--osm', default='.cache/korea.osm.pbf')
     parser.add_argument('--mask', default='.cache/geo/GBM_v1_e125_n40_e130_n35.tif')
     parser.add_argument('--write', action='store_true')
     parser.add_argument('--report', type=Path)
     args = parser.parse_args()
     every, reserved = voids.courses()
-    mine = {k: v for k, v in every.items() if k.split('/')[0] in args.lines}
+    mine = stations(args.lines) if args.stations else {k: v for k, v in every.items() if k.split('/')[0] in args.lines}
+    reach = AROUND if args.stations else REACH
     _, near, tiles = voids.grid(mine)
     # Other lines need the same clearance even where only these are filled.
     tracks = geo.STRtree([p for paths in every.values() for p in paths])
@@ -94,17 +129,21 @@ def main():
     blocks = [r for r in voids.read('buildings')+reserved+before if (r[0]//voids.OUTER, r[1]//voids.OUTER) in tiles]
     buildings = geo.STRtree(voids.footprints(blocks))
     features, _ = voids.osm_map(args.osm, tiles, buildings)
-    rows = list(lots(features['street'], near))
+    rows = list(lots(features['street'], near, reach))
     boxes = voids.footprints(rows)
-    keep = (roof_share(args.mask, boxes) >= ROOF) & voids.matched(near, geo.centroid(boxes), REACH)
+    keep = (roof_share(args.mask, boxes) >= ROOF) & voids.matched(near, geo.centroid(boxes), reach)
     keep &= ~voids.matched(features['building'], boxes, 1)
+    if args.stations:
+        keep &= ~voids.matched(entrances(), boxes, ENTRANCE) & ~voids.matched(tracks, boxes, voids.INNER)
+        # The street above the platforms keeps its own width.
+        tracks, voids.INNER = near, 0
     rows = [r for r, k in zip(rows, keep) if k]
     voids.log('lots on mapped roofs', len(rows), 'of', len(keep))
     rows, _ = voids.select(rows, ['lot']*len(rows), tracks, buildings, streets, widths, yards, features)
     taken = {tuple(r[:2]) for r in blocks}
     rows = [r for r in rows if tuple(r[:2]) not in taken]
     centers = geo.STRtree(geo.points([r[:2] for r in rows]))
-    print(json.dumps(dict(added=len(rows), perLine={k: len(np.unique(centers.query(np.array(v, object), 'dwithin', distance=REACH)[1])) for k, v in mine.items()})))
+    print(json.dumps(dict(added=len(rows), perLine={k: len(np.unique(centers.query(np.array(v, object), 'dwithin', distance=reach)[1])) for k, v in mine.items()})))
     if args.report:
         args.report.write_text(json.dumps(rows))
     if args.write:
