@@ -828,7 +828,8 @@ function barrel(b:Batch,a:number,z:number,x:number,half:number,look:Finish){
       b.sweep('base',a,z,line(s,3,5,.15),0x8f9a9c,1,8)
       b.sweep('base',a,z,[[x+s*.55,9.84],...line(s,1,1,.15)],0x8f9a9c,1,8)
       b.sweep('glass',a,z,line(s,5,8,.06),0x9fb9c2,1,8)
-    }else b.sweep('glass',a,z,line(s,3,8,.06),0x9fb9c2,1,8)
+    // The panes of Jihaeng look dark from the road (#2521).
+    }else b.sweep('glass',a,z,line(s,3,8,.06),code==='104'?0x5c6d75:0x9fb9c2,1,8)
     for(const u of [5.4,9.6]){
       const level=(u<7?9.33:8.7)-.4
       for(let d=a+1.8;d<z-1.3;d+=3.4)b.box('lamp',d,x+s*u,level,.13,.05,1.3,0xdce8f9)
