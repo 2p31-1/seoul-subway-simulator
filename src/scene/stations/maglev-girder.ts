@@ -1,5 +1,6 @@
 import {gapAt} from '../way.ts'
 import type {Batch} from '../geometry.ts'
+import {maglevSwitch} from './maglev-switch.ts'
 import {railDecks,railFoot,railPierSite} from '../rail-ground.ts'
 
 /** Airport maglev between stations: a slim box girder under each track, open
@@ -15,6 +16,7 @@ export function maglevViaduct(b:Batch,a:number,z:number){
     b.sweep('cement',a,z,[[.68,-.56],[1.06,-.56]],0xc3c2bb,1.8,4,axis)
     for(const d of [a,z])if(d===span?.a||d===span?.z)b.box('cement',d,axis(d),-1.28,1.9,1.44,.12,pale)
   }
+  maglevSwitch(b,a,z)
   const centre=(d:number)=>gapAt(c,d)/2,pitch=25
   for(let i=Math.floor((a-13)/pitch);i*pitch<z+13;i++){
     const wide=gapAt(c,i*pitch)>7
