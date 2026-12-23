@@ -134,7 +134,7 @@ const sheds:Readonly<Record<string,Shed>>={
     wall:{panel:0xb8a793,frame:0x3f9484,sill:2.16,head:3.72,every:2,low:0xd8d0c0,masonry:'wall-square',studs:2}},
   // Jeongwang. Close red ribs carry a glazed barrel over the tracks. Red
   // decking falls from it to the outer walls.
-  'K4/455':{ridge:8.95,slopes:[[1.6,8.65,'glass'],[2.9,7.75,'glass'],[3.75,6.35,'glass'],[-0,5.1,'deck']],bay:2.6,steel:0xa8485a,deck:0x974455,outside:0x8d7168,
+  'K4/455':{ridge:8.95,slopes:[[1.6,8.65,'glass'],[2.9,7.75,'glass'],[3.75,6.35,'glass'],[-0,5.1,'deck']],bay:2.6,steel:0xb04c50,deck:0x9c4a48,outside:0x8d7168,
     clear:true,purlin:4,hang:4.86,posts:'middle'}
 }
 

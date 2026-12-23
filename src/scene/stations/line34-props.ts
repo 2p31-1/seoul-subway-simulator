@@ -62,6 +62,7 @@ export function footSeat(b:Batch,d:number,x:number,f:number){
 export const postStripes:Readonly<Record<string,readonly (readonly [number,number,number])[]>>={
   'K4/445':[[1.32,.1,0xd98f2b],[1.44,.14,0xb63a2c],[1.56,.1,0xe0b93a]],
   'K4/447':[[1.85,.2,0xcf8650]],
+  'K4/454':[[.6,.2,0xd9902f],[.81,.22,0xa52f2c],[1.02,.2,0xd9902f]],
   'K4/452':[[.95,.3,0xb5382f],[1.25,.3,0xd9b23a]]
 }
 /** Hangnyeoul: red slatted benches back to back, one between the columns. */
