@@ -9,7 +9,7 @@ import {Station} from '../src/scene/station.ts'
 import {Passages} from '../src/scene/passages.ts'
 import {Batch} from '../src/scene/geometry.ts'
 import {coffers,crownOval,crowns,inOval} from '../src/scene/stations/hall-crown.ts'
-import {buildHall,buried,exitNumbers,hallCeiling,hallCourse,hallHoles,mouthRun,mouthWidth,stationHall,trackD} from '../src/scene/concourse.ts'
+import {alongHall,buildHall,buried,exitNumbers,hallCeiling,hallCourse,hallHoles,mouthRun,mouthWidth,stationHall,trackD,withinHall} from '../src/scene/concourse.ts'
 import {platformExits} from '../src/scene/platform-access.ts'
 
 const net=seoulNetwork(db)
@@ -334,4 +334,15 @@ test('the sunken ceiling of Godeok closes over the hall between its walls',()=>{
   coffers(b,hall.a,hall.z,hall.gate,hall.left,hall.right,top,new T.Color(0xcfcdbd),(u,v,l,r)=>{assert.ok(v>=u);plain+=(v-u)*(r-l)})
   const n=area.deep/4;assert.ok(n>30);assert.equal(area.flat,n*5)
   assert.ok(plain<(hall.z-hall.a)*(hall.right-hall.left)*.25)
+})
+test('the lamps of a hall reach its far end where the platform below is short',()=>{
+  const {m,st,course:c}=visit('Km','장기',1);m.platform();m.furniture();m.canopy()
+  const hall=stationHall(st),x=(hall.left+hall.right)/2
+  let past=0
+  for(let d=hall.a+3;d<hall.z-3;d+=2){
+    const at=trackD(hall,d),eye=c.place(at,x*c.layoutSign(at),hall.y+1.6)
+    assert.ok(alongHall(st,at));assert.ok(withinHall(c,st,eye,at)>.95)
+    if(Math.abs(at-st.d)>st.half+19)past++
+  }
+  assert.ok(past);assert.ok(!alongHall(st,trackD(hall,hall.z+1)))
 })

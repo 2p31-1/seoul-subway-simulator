@@ -103,6 +103,13 @@ export function withinHall(c:Course,st:Platform,eye:{x:number,y:number,z:number}
   return smoothstep(0,3,Math.min(d-hall.a,hall.z-d))*smoothstep(-.6,1,up)
 }
 
+/** Whether the hall of a station lies over or under this point of the track. */
+export function alongHall(st:Platform,at:number){
+  const hall=stationHall(st);if(!hall)return false
+  const d=trackD(hall,at)
+  return d>hall.a&&d<hall.z
+}
+
 /** Treads from the platform to its ceiling, and to the hall above that. */
 export function flight(d:number,x:number,width:number,rise:number):Flight{
   const low=Math.ceil(rise/riser)

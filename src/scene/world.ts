@@ -40,7 +40,7 @@ import {Flight,type FlightMode} from './flight.ts'
 import {Solids,type Shell} from './solids.ts'
 import {shells} from './shells.ts'
 import {Passages} from './passages.ts'
-import {stationHall,withinHall} from './concourse.ts'
+import {alongHall,stationHall,withinHall} from './concourse.ts'
 import {RiverBus} from './riverbus.ts'
 import {Rivers} from './rivers.ts'
 
@@ -684,7 +684,9 @@ export class RailWorld {
     const south=(camd-s.d)*c.dir
     const roof=!airborne&&s.stop.name==='용산'
       ?1-smoothstep(-10,5,Math.abs(south)-(c.track.han?(south>0?177.8:174):134)):0
-    const station=airborne?0:Math.max(atrium,roof,1-smoothstep(s.half-2,s.half+19,Math.abs(camd-s.d)))
+    // Halls reach far past the short platforms of the light lines.
+    const indoors=this.flying?withinHall(c,s,this.camera.position,camd):0
+    const station=airborne?0:Math.max(atrium,roof,indoors,1-smoothstep(s.half-2,s.half+19,Math.abs(camd-s.d)))
     const light=this.day,nightTime=light==='night',twilight=light==='dusk'
     const sun=nightTime?.028:twilight?.42:1
     if(this.kit.has('canopy-lamp')){
@@ -721,7 +723,7 @@ export class RailWorld {
     this.scene.environmentIntensity=.065+.285*interior+(surface?.27:.36)*exteriorLight
     // Inside a hall above the ground the lamps count, not the sun, as they do
     // in the halls below it.
-    const room=airborne&&this.flying?withinHall(c,s,this.camera.position,camd):0
+    const room=airborne?indoors:0
     // Rows of ceiling fittings light a Seoul platform from straight above, and
     // pale stone floors return the light to the ceiling. A slanted key light
     // would lay sun-like column shadows across the floor.
@@ -774,7 +776,7 @@ export class RailWorld {
       const light=this.dots[i],n=m+i-1
       const dist=n*7.5+1.25
       const at=c.nearest(dist)
-      const inStation=Math.abs(at.d-dist)<at.half
+      const inStation=Math.abs(at.d-dist)<at.half||!airborne&&indoors>0&&alongHall(at,dist)
       const side=n%2===0?-1:1
       const x=inStation?(n%2===0?at.side*2.16:-at.side*1.18):side*(isTube(c,dist)?1.94:side>0?gapAt(c,dist)+1.93:1.94)
       const story=inStation&&this.flying&&(!airborne||room>0)?stationHall(at)?.y??Infinity:Infinity
