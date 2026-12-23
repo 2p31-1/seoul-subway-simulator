@@ -91,6 +91,8 @@ export type Fit={
     sparse?:boolean,
     /** Colour of every second column on an island, with timber benches between them. */
     other?:number,
+    /** Colour of a stone disc let into the floor round every column. */
+    disc?:number,
     /** Two rows on an island, each this far from its centre line, with benches between. */
     twin?:number,
     /** Square on plan, r being half the side. */
@@ -850,6 +852,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       b.box(key,d,x,y,(r+extra)*2,h,(r+extra)*2,color):b.pole(key,d,x,y,r+extra,h,color)
     shaft(style==='clay'?'post-clay':'paint',f+h/2,0,h,style==='clay'?0xffffff:tint(color,1.8))
     shaft('base',f+.07,.012,.14,base??0x303337)
+    if(fit.columns!.disc!==undefined)b.pole('granite',d,x,f+.005,r*1.62,.01,fit.columns!.disc)
     // Columns in the colour of the stairs are plain.
     if(ring&&color!==exit)shaft('paint',f+ring[0],.008,ring[1],tint(ring[2],1.8))
     const seat=fit.columns!.seat
