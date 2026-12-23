@@ -339,7 +339,7 @@ export function hallRoof(b:Batch,a:number,z:number,l:number,r:number,hall:Hall,a
     }
   }
   if(hall.hip!==undefined){
-    const mid=(a+z)/2,half=16,ridge=foot+2.8,inset=8,m=(l+r)/2,at=(u:number,x:number,y:number)=>b.coord(mid+u,axis(mid+u)+x,y)
+    const mid=(a+z)/2,half=Math.min(16,(z-a)/2-1),ridge=foot+(half<16?1.9:2.8),inset=half/2,m=(l+r)/2,at=(u:number,x:number,y:number)=>b.coord(mid+u,axis(mid+u)+x,y)
     const [q0,q1,p0,p1]=[at(-half+inset,m,ridge),at(half-inset,m,ridge),at(-half,l+1,foot),at(half,l+1,foot)]
     const [s0,s1]=[at(-half,r-1,foot),at(half,r-1,foot)]
     for(const p of [[p0,p1,q1,q0],[s1,s0,q0,q1],[s0,p0,q0,q0],[p1,s1,q1,q1]] as const){
@@ -348,7 +348,7 @@ export function hallRoof(b:Batch,a:number,z:number,l:number,r:number,hall:Hall,a
     // Standing seams towards both streets.
     for(let i=1;i<20;i++){
       const u=-half+2*half*i/20,top=Math.max(-half+inset,Math.min(half-inset,u)),k=Math.min(1,(half-Math.abs(u))/inset)
-      for(const x of [l+1,r-1])b.rod('paint',at(u,x,foot+.04),at(Math.abs(u)>half-inset?u:top,x+(m-x)*k,foot+(ridge-foot)*k+.04),.05,0x78ab9b)
+      for(const x of [l+1,r-1])b.rod('paint',at(u,x,foot+.04),at(Math.abs(u)>half-inset?u:top,x+(m-x)*k,foot+(ridge-foot)*k+.04),.05,half<16?0x5aa1d8:0x78ab9b)
     }
   }
 }

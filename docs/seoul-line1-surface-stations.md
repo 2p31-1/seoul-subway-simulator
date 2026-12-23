@@ -233,6 +233,8 @@
 - **역명 기둥**: 역 앞 광장의 파란 세로 기둥이다([덕정](https://m.blog.naver.com/qkrtmdwns0x/222704807379), [양주](https://m.blog.naver.com/qkrtmdwns0x/222704815788)). 사진에서 본 11개 역의 정면 옆에 세웠고 자리와 높이 5.7m는 추정이다.
 - **쌍용·방학 글자**: 쌍용은 가운데 창 위를 덮은 흰 살대판에 파란 글자를 붙인다([쌍용](https://commons.wikimedia.org/wiki/File:Ssangyong_korea_nazarene_univ_station.jpg)). 방학은 문간 지붕 앞쪽 받침대에 낱글자를 세운다([방학](https://commons.wikimedia.org/wiki/File:Korail-115-Banghak-station-entrance-1-20181126-131530.jpg)). 크기와 자리는 추정이다.
 - **간석·제물포**: 간석은 분홍빛 갈색 벽돌 벽이고, 선로에서 벗어난 쪽 벽 밑에 하늘색 아치 보가 벽돌 기둥 위로 이어진다([간석](https://commons.wikimedia.org/wiki/File:%EA%B0%84%EC%84%9D%EC%97%AD_2%EB%B2%88%EC%B6%9C%EA%B5%AC%EC%AA%BD.jpg)). 제물포는 1번 출구 정면 바로 뒤에 초록 유리 원통이 솟는다([제물포](https://www.kric.go.kr/jsp/board/portal/sub05/res/themeEssayDetail.jsp?board_seq=4103)). 아치 간격 7.3m와 원통 높이 11m는 추정이다.
+- **가산디지털단지 역사**: 선로 위 역사는 낮은 한 층이고 지붕 가운데가 파랗다. 동쪽 길가에는 미색 계단 덮개가 꺾이며 오르내리고, 초록 유리 승강기 탑 둘과 1번 출구의 둥근 유리 덮개 계단이 붙는다([길가 정면 2020](https://data.si.re.kr/photo/06H00201Db70000), [위에서 2020](https://data.si.re.kr/photo/06H00205Db50000), [건너편 위에서](https://data.si.re.kr/photo/05H00301Dc7000), [다른 때의 정면](https://blog.hamatokotan.com/station/kr/gasandigitalcomplex/)). 서쪽 광장 쪽은 기둥 위의 긴 유리 벽이다([서쪽](https://commons.wikimedia.org/wiki/File:Gasan_digital_complex_station.jpg)). 승강장 지붕 끝에는 주황 띠가 있다. 지도 외곽선은 역사와 계단을 합친 모양이라 역사 길이 28m, 높이와 탑의 자리는 사진 어림이다.
+- **소사 계단**: 내려가는 계단통 안쪽은 분홍 타일, 바깥과 위는 옅은 화강석이다([승강장 2026](https://commons.wikimedia.org/wiki/File:20260703_1%ED%98%B8%EC%84%A0_%EC%86%8C%EC%82%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg)). 실제 계단통은 모델보다 넓다.
 - **부개 현관**: 역사의 인천 쪽 끝 모서리가 길과 선로 방향 두 쪽으로 트였다. 갈색 돌기둥, 파란 띠를 두른 지붕판, 그 위에 살을 댄 반원 덮개가 있고 안쪽에서 계단이 올라간다([1번 출입구](https://commons.wikimedia.org/wiki/File:%EB%B6%80%EA%B0%9C%EC%97%AD.jpg), [2번 출입구](https://commons.wikimedia.org/wiki/File:%EB%B6%80%EA%B0%9C%EC%97%AD2.jpg), [모서리](https://blog.hamatokotan.com/station/kr/bugae/)). 두 출입구 모두 사진에서 선로가 놓인 쪽으로 방향을 정했다. 깊이 8.4m와 높이는 추정이다.
 - **백운 양옆**: 역사에서 동암 쪽 굴까지 승강장이 깎은 자리에 놓인다. 인천행 열차의 왼쪽은 담쟁이가 덮은 높은 벽, 오른쪽은 풀 비탈 위에 연두 관 울타리다([역 위 도로에서](https://commons.wikimedia.org/wiki/File:%EB%B0%B1%EC%9A%B4%EC%97%AD4.jpg)). 벽 높이 6m와 비탈 높이 4.3m는 추정이다.
 - **주안 정면**: 북쪽 앞면은 길이 전체가 바깥으로 휘었다. 창이 거의 없는 타일 벽 위에 유리 띠와 넓은 처마가 있고, 가운데 유리 방 옆에서 원통 계단이 내려온다([정면](https://commons.wikimedia.org/wiki/File:Q497944_Juan_A06.jpg), [옆에서 본 정면](https://commons.wikimedia.org/wiki/File:Korail_Gyeongin_Line_Juan_Station.jpg)). 지도 외곽선은 곧은 네모라 앞으로 나온 6m는 사진 어림이다.
@@ -241,6 +243,7 @@
 - **쌍용 바닥**: 기둥 뒤쪽 바닥에 짙은 회색 테두리를 두른 네모가 줄지어 있다([승강장](https://commons.wikimedia.org/wiki/File:%EC%8C%8D%EC%9A%A9%EC%97%AD20200529_194059.jpg)). 간격 7.2m는 추정이다.
 - **천안의 일반열차 승강장**: 1호선 섬 동쪽에 경부선 저상 섬 둘을 놓았다([건너편 승강장](https://commons.wikimedia.org/wiki/File:Cheonan_Station.jpg)). 자리는 지도 선로에서 50m마다 쟀고, 길이 260m는 추정이다.
 - **병점**: 두 섬 사이로 경부선 본선 둘이 지난다. 지도에서 잰 두 1호선 선로의 간격 37m에 맞춰 섬을 벌렸다.
+- **병점차량기지**: 서동탄으로 가는 선로 오른쪽 유치선은 선로마다 전주를 세우지 않고, 긴 격자 문형 전주가 여러 줄을 한 번에 넘는다. 줄 사이에는 풀이 자란다([차창 04:27](https://www.youtube.com/watch?v=t-geiZME6lo&t=267s)). 기둥은 지도 선로 사이의 빈틈에 놓았고, 50m 간격과 기둥 사이 거리는 추정이다. `src/scene/byeongjeom-yard.ts`가 지도 좌표로 담는다.
 - **서동탄**: 흰 기둥이 회색 돌받침 위에 서고 섬 가운데를 따라 검은 바닥띠가 지난다([승강장](https://commons.wikimedia.org/wiki/File:Seodongtan_Station.jpg), [밤](https://m.blog.naver.com/qkrtmdwns0x/221225998657)). 받침 크기 0.86m와 띠 폭 0.76m는 추정이다.
 - **제물포**: 역사 지붕 가운데의 초록 유리 원통을 올렸다([역사](https://www.kric.go.kr/jsp/board/portal/sub05/res/themeEssayDetail.jsp?board_seq=4103), [전경](https://commons.wikimedia.org/wiki/File:Korail-Jemulpo_Station.jpg)). 지름 12.4m와 높이 4.8m는 추정이다.
 - **자판기**: 동암·동인천·중동·부개·군포 승강장에 과자와 음료 자판기 한 쌍을 두었다([동암](https://m.blog.naver.com/qkrtmdwns0x/224382535548), [동인천](https://m.blog.naver.com/qkrtmdwns0x/224385953632), [중동](https://m.blog.naver.com/qkrtmdwns0x/224376616677), [부개](https://m.blog.naver.com/qkrtmdwns0x/224377713892), [군포](https://commons.wikimedia.org/wiki/File:Gunpo_Stn._Platform.jpg)). 상표는 그리지 않았고 자리는 추정이다.
@@ -265,8 +268,8 @@
 ## 남은 차이
 
 - 급행 통과선과 화물선, 역 앞 광장, 역사 내부는 단순하다.
-- 천안·평택·서동탄의 역사는 예전 공통 육교다.
-- 가산디지털단지~구로의 나란한 고가와 녹색 거더 교량, 금천구청 남쪽의 그림 담장은 아직 없다.
+- 천안·평택·서동탄의 역사 겉모습은 예전 공통 육교다.
+- 금천구청 남쪽의 그림 담장은 아직 없다.
 - 역사의 창 배열과 층수는 높이에서 계산한 반복 무늬다.
 
 ## 확인

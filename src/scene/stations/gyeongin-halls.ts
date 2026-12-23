@@ -149,7 +149,9 @@ export const forms:Record<string,Form>={
   // Two sheets rise from one deep girder over the island (#24753, #20101).
   '137':{roof:'wing',rows:1},
   '138':{roof:'fold',rows:2},
-  'P142':{roof:'fold',rows:2,hall:hall([-17.6,38.5,-21.3,39.8],13.6,0xcdbfb2,0x9c6a55,0xd9dcdb,0x4d7f7a,0xe6e3da,{post:'round',belt:0xa5644a,vault:3.2})},
+  // The hall over the tracks (#25653, #19868, #19647) is shorter than the OSM
+  // footprint, which includes the stairs along the road (gasan-hall.ts).
+  'P142':{roof:'fold',rows:2,hall:hall([-12,16,-14.6,30],11.6,0xd6cdb6,0xc6c791,0xd9d8cf,0x4f9184,0xe6e3da,{post:'round',belt:0xa5644a,hip:0x3d8ccb,eave:.7,trim:0xd6cdb6,pane:.62,porch:0x4fa48c,lift:{glass:0x4f9184,crown:0x6d9d92,rise:.6}})},
   'P143':{roof:'gull',rows:1,splay:true,hall:hall([-58.2,28.8,-15.4,16.7],12.6,0xcbb692,0xb6a17e,0xa7a49a,0x3f6a6c,0xe2dfd8,{post:'round',belt:0x9c6248,vault:3.4})},
   '100':{roof:'lean',rows:1},
   '100-1':{roof:'lean',rows:1},

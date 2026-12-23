@@ -15,6 +15,7 @@ import {besideYard,covers,forms,middle,shed,slab,type Form,type Hall} from './gy
 import {onyangSides,onyangWidth} from './onyang.ts'
 import {oryuDong} from './oryudong.ts'
 import {finishPitch} from '../platform-finish.ts'
+import {gasanPosts,gasanStreet} from './gasan-hall.ts'
 import {hangGuide} from './direction-boards.ts'
 import {pylon} from './forecourt.ts'
 import {vergeLand} from '../verge.ts'
@@ -717,6 +718,8 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
   }
   for(const s of [-1,1]){
     const edge=s<0?l:r,near=free(s)
+    // Gasan stands on posts in the west; the rooms and stairs are in the east.
+    if(st.stop.code==='P142'&&s===-c.dir){gasanStreet(b,st.d,c.dir,s,hall,axis,band);continue}
     const bowed=hall.oriel===s*c.dir?juanBulge(.09)-.1:0
     if(hall.porch!==undefined&&edge*s>=near)barrelStair(b,(a+z)/2+c.dir*(bowed?-3.6:3.6),c.dir,edge+s*(bowed-.15),s,slab+1.16,hall,axis,band)
     if(hall.lift&&edge*s>=near)liftTower(b,(a+z)/2-c.dir*6.5,edge-s*.15,s,hall,axis)
@@ -737,6 +740,7 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
       hoegiStair(b,top,edge,s,slab+1.16,axis,band)
     }
     if(edge*s-near<3.6)continue
+    if(st.stop.code==='P142'){gasanPosts(b,a,z,near,edge*s,s,slab,axis);continue}
     const [q,v]=s<0?[l+.5,-near]:[near,r-.5]
     shell(b,a+.8,z-.8,q,v,-3.6,slab,hall.wall,axis,'front-panel')
     if(hall.oriel===s*c.dir)continue
@@ -943,7 +947,13 @@ export function gyeonginStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
       const well=wells[st.stop.code]
       if(well)for(const s of [-1,1]){
         b.sweep('wall-square',st.d-7,st.d+7,[[x+s*1.045,f-5.9],[x+s*1.045,f+1.04]],well,finishPitch['wall-square'],3.5)
-        b.sweep('wall-square',st.d-7,st.d+7,[[x+s*1.222,f],[x+s*1.222,f+1.04]],well,finishPitch['wall-square'],3.5)
+        if(st.stop.code!=='147')b.sweep('wall-square',st.d-7,st.d+7,[[x+s*1.222,f],[x+s*1.222,f+1.04]],well,finishPitch['wall-square'],3.5)
+      }
+      // Sosa (#274): pale granite outside and on top, pink tiles only inside.
+      if(st.stop.code==='147'){
+        const stone=0xb9b6af,pitch=finishPitch['wall-granite']
+        for(const s of [-1,1])b.sweep('wall-granite',st.d-7.1,st.d+7.2,[[x+s*1.225,f],[x+s*1.225,f+1.05],[x+s*1.04,f+1.05]],stone,pitch)
+        b.box('wall-granite',st.d+7.13,x,f+.525,2.45,1.05,.14,stone)
       }
       if(under)for(const s of [-1,1])b.box('base',st.d,x+s*1.15,f+.52,.13,1.04,14.1,look.tile??0xc6c4bb)
     }
