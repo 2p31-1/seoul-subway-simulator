@@ -84,4 +84,5 @@ cab-hanyang --route K2 --station 한양대 --offset -60 --speed 30
 gangnam-empty --view free --spot 376,3.0,2.75 --yaw -12 --hide-hud --route K2 --station 강남 --offset -400
 sindorim-empty --view free --spot 360,-3.6,2.75 --yaw 12 --hide-hud --route K2 --station 신도림 --offset -400
 # 노선 끝쪽의 벽 줄눈을 가까이서 비스듬히.
-joints-gangnam --view free --spot -10,4.1,2.0 --yaw -4 --hide-hud --route K2 --station 강남
+joints-gangnam --view free --spot -10,3.7,2.4 --yaw 6 --hide-hud --route K2 --station 강남
+joints-gangnam-back --view free --spot -10,3.7,2.4 --yaw 6 --hide-hud --route K2 --station 강남 --direction -1

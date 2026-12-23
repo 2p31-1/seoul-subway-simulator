@@ -191,7 +191,7 @@ impl Surfaces {
         // because films from the cab show the platform bright behind them.
         kit.set(
             "dark-glass",
-            Material { color: color(0x20282b), transparent: true, opacity: 0.62, ..standard(0.07, 0.1) },
+            Material { color: color(0x20282b), transparent: true, opacity: 0.76, ..standard(0.07, 0.1) },
         );
         kit.set("post-enamel", standard(0.24, 0.04));
         kit.set("door-head", standard(0.3, 0.06));
