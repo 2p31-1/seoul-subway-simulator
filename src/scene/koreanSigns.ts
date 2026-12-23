@@ -506,7 +506,7 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
     p.fillStyle='#1d1f22';p.fillRect(0,0,w,256)
   }
   function goldHeader(p:Ctx,side:number,prev?:Stop,next?:Stop){
-    p.fillStyle='#f3f3f0';p.fillRect(0,0,768,128)
+    // The words stand on the white door head itself, over its golden line.
     const tone='#a98a2c'
     badge(p,name.length>3?262:306,38,21,s.code,tone)
     label(p,spaced,name.length>3?378:392,38,40,190)

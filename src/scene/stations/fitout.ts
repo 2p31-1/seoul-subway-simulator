@@ -5,7 +5,7 @@ import type {Apron} from '../openStation.ts'
 import {carCentres} from '../spare-cars.ts'
 import {hallHoles,type Hall} from '../concourse.ts'
 import type {signs} from '../signs.ts'
-import {goldline,purifier,queueMarks} from './goldline.ts'
+import {doorMarks,goldline,purifier} from './goldline.ts'
 import {arexUnderground} from './arex-underground.ts'
 import {shinbundang} from './shinbundang.ts'
 import {gtx} from './gtx.ts'
@@ -120,8 +120,6 @@ export type Fit={
   median?:{form:'slab'|'round'|'wall',length:number,pitch:number,color:number}
   /** The plum branch relief of Yangjae Citizen's Forest between the boards. */
   forest?:boolean
-  /** Queue marks in front of the doors: mats with chevrons or thin lines. */
-  queue?:['mat'|'line',number]
   /** White air purifiers along the wall. */
   purifier?:boolean
 }
@@ -270,17 +268,15 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     // Golden studs at each door, joined by one guide line along the platform.
     for(const car of cars)for(const off of train.doors){
       const d=car-off
+      if(goldLine){doorMarks(b,d,at,f);continue}
       b.sweep('bumps',d-.98,d+.98,[[at(.44),f+.014],[at(1.02),f+.014]],tint(fit.pad??0xfff0dc,.9),.29,2)
       for(const o of [-1,0,1]){
         const q=d+o*.8
         b.sweep('paint',q-.13,q+.13,[[0,f+.018],[-s*.2,f+.018]],0x26272a,1,.13,
           ()=>at(1.02),undefined,false,t=>Math.max(0,1-Math.abs(t-q)/.13))
       }
-      if(fit.queue)queueMarks(b,fit.queue,d,at,f)
-      if(fit.pads&&!goldLine)continue
+      if(fit.pads)continue
       b.sweep('ribs',d-.15,d+.15,[[at(1.04),f+.014],[at(1.46),f+.014]],tint(0xfff0dc,.9),.29)
-      // Sprayed queue arrows on either side of the doorway.
-      if(goldLine)for(const o of [-1,1])b.box('paint',d+o*.95,at(1.72),f+.012,.9,.01,.05,0xc13a35,s*o*.5)
     }
     if(!fit.pads)b.sweep('ribs',a+1.2,z-1.2,[[at(1.46),f+.012],[at(1.76),f+.012]],tint(0xfff0dc,.9),.29)
     for(const [u,kind,pitch] of fit.lights)if(kind==='spot'&&u>0&&u<1.7){

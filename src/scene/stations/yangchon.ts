@@ -1,5 +1,6 @@
 import {HALF,tint} from '../geometry.ts'
-import {crossBoard,paving,type Shed} from './arex-parts.ts'
+import {crossBoard,doorways,type Shed} from './arex-parts.ts'
+import {doorMarks} from './goldline.ts'
 
 // Yangchon (G100), the only surface stop of the Gimpo Goldline. A low metal
 // house stands over each platform and leaves the two tracks open to the sky.
@@ -10,10 +11,12 @@ const white=0xe9e8e4,metal=0xb6bcc0,frame=0x8d9295,gold=0xa58534
 const ceiling=4.25,head=3.2
 export function yangchonStation(s:Shed){
   const {b,st,aprons,labels,a,z,f}=s,dir=b.course.dir,roof=f+4.95
-  paving(s,0)
+  const doors=doorways(b.course,st)
   for(const {left,right,fence} of aprons){
     const k=fence||1,wall=k<0?left:right,track=k<0?right:left,m=(left+right)/2
     const at=(u:number)=>track+k*u,w=Math.abs(wall-track)
+    // The same marks as below ground: photo 40250.
+    for(const d of doors)doorMarks(b,d,at,f)
     // Skin on the track side above the doors, roof and outer parapet.
     b.sweep('base',a-.2,z+.2,[[at(-.02),f+2.94],[at(-.02),roof],[wall+k*.12,roof],[wall+k*.12,f+head]],metal)
     b.sweep('steel',a-.2,z+.2,[[at(-.08),roof-.02],[at(-.08),roof+.07],[wall+k*.18,roof+.07],[wall+k*.18,roof-.02]],0x8f969a)

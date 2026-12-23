@@ -156,7 +156,10 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
   // Korail stops on Lines 1, 3 and 4 keep the operator's own doors.
   // Line 9: a plain mid-grey head with the names printed on it, bare posts and
   // slate blue frames round the glass (#5130, #5033, #5128, #5122, #39227).
-  const maker=labels.korail&&!hongdae?undefined:nine?{head:0x71767b,frame:0x9b9fa3,glass:0x95abb0,rim:0x46565f,plain:true}:doorFinish(b.course.line.code,st.stop.code)
+  const maker=labels.korail&&!hongdae?undefined:nine?{head:0x71767b,frame:0x9b9fa3,glass:0x95abb0,rim:0x46565f,plain:true}:
+    // Gimpo Goldline: a white head over one broad golden line, and a lime bar
+    // across the fixed panes (#6716, #6366, #30567, #30585).
+    gold?{head:0xf4f4f1,frame:0xeff0ee,glass:0x3f6f63,bar:0xb4bd3c}:doorFinish(b.course.line.code,st.stop.code)
   const strip=labels.korail?undefined:doorHead(b.course.line.code,st.stop.code)
   const metal=gtx?0xdcdad5:shin?0xe6e8e7:gold?0xeff0ee:maglev?0xb3b9be:charcoal?0x74777d:dangsan||shed?0x414344:look?0x74787b:jayang?0xe8eae8:st.stop.code==='K114'?0xc1e1d8:dobong?0xd9dad6:namwirye?0xe6e2d9:kh?0xd6d6d0:kk?0xdfe2df:labels.warning?0x48494b:labels.korail&&!maker?0xc6c8c8:maker?.frame??(b.course.line.code==='Ka'?0xe2e5e7:0x9b9fa3)
   // Photo series in docs/seoul-station-survey.md. The orange reveal
@@ -176,14 +179,14 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
   const xx=x-s*.12
   b.sweep('base',a,z,[[xx,top,.57],[xx,top+.65],[x+s*.12,top+.65],[x+s*.12,top],[xx,top,.57]],whiteHead?0xf3f4f3:bundang?0xe2e5e6:maker?.head??metal)
   // A separate plate keeps the lit face of the lintel flat.
-  const flush=!!maker&&(labels.flushHeader||nine)
+  const flush=!!maker&&(labels.flushHeader||nine||gold)
   if(flush)b.sweep('base',a,z,[[x+s*.1225,top,1.25],[x+s*.1225,top+.65,1.25]],maker.head)
   for(const v of [-1,1]){
     const print=flush&&v===s,q=x+v*(print?.128:.124)
     if(print){
       // Lines 5 to 8 run the line colour above the names.
       const h=/^K[5-8]/.test(b.course.line.code)?.5:.068
-      if(strip?.stripe!==false)b.sweep('paint',a,z,[[q,top+h],[q,top+h+.031]],trim)
+      if(strip?.stripe!==false)b.sweep('paint',a,z,[[q,top+h],[q,top+h+(gold?.052:.031)]],trim)
       b.sweep('base',a,z,[[q,top+.56],[q,top+.566]],0x9a9ea2)
       continue
     }
@@ -229,9 +232,9 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
         continue
       }
       b.box('paint',d,pane,f+1.02,.031,kh?.041:kk?.085:nine?.068:red?.085:.041,l-.11,kh&&!bundang?0xc03526:kk?0xb23238:airport||nine?0xb5463e:gtx?0x8e2f42:shin?0xb3282f:bundang?0xa9adb0:red?0x9c4543:uline?0xa93a34:maker?.bar??0x9ebec3)
-      // A network map in every fourth bay: photos 26551, 30195 and 5925.
-      if(labels.nineMap&&j===0&&l>1.2&&++bays%4===2){
-        b.face(labels.nineMap,d,pane+s*.022,f+1.62,1.2,.9,s*HALF)
+      // A network map in every fourth bay: photos 26551, 30195 and 5925, and 30575 on the Goldline.
+      if(labels.networkMap&&j===0&&l>1.2&&++bays%4===2){
+        b.face(labels.networkMap,d,pane+s*.022,f+1.62,1.2,.9,s*HALF)
       }else if(labels.cityGlass&&l>.95&&j===0){
         for(const k of [-1,1])b.face(labels.cityGlass.name,d,pane+k*.023,f+1.5,.77,.294,k*HALF)
       }else if(band&&l>.8){
@@ -293,7 +296,7 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
       }
       b.box('base',d+o*(width*.5+.023),x,f+1.137,.235,2.274,.111,jamb)
       // No coloured ticks beside the pads on the Gyeongui, Gyeongchun and Ui lines.
-      if(!shin&&!gtx&&!nine&&!airport&&!line1&&!/^K[cfl]/.test(b.course.line.code))b.box('paint',d+o*(width*.5+.19),edge+s*1.28,f+.017,.61,.01,.066,trim)
+      if(!shin&&!gtx&&!gold&&!nine&&!airport&&!line1&&!/^K[cfl]/.test(b.course.line.code))b.box('paint',d+o*(width*.5+.19),edge+s*1.28,f+.017,.61,.01,.066,trim)
       b.box('base',d+o*width*.5,x,top+.33,.25,.657,.014,0x777f82)
     }
     // Separate red runners on the photographed U Line platform faces.

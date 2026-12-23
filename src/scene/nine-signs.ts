@@ -241,7 +241,7 @@ function screens(p:Ctx,last:Stop){
   for(let i=0;i<5;i++){p.fillStyle=i%2?'#e8e4d8':'#5f7f8d';p.fillRect(432+i*62,58+i%2*14,44,84)}
 }
 // The coloured lines are a pattern, not a copy of the operator's map.
-function network(p:Ctx){
+export function network(p:Ctx){
   p.fillStyle='#f5f5f1';p.fillRect(0,0,512,384)
   p.fillStyle='#4b5056';p.fillRect(0,0,512,34)
   text(p,'광역전철 노선도',14,18,20,300,white,600,'left')
@@ -304,8 +304,7 @@ export function nineSigns(c:Course,st:Platform,stops:Stop[],links:Line[],make:Ma
   const late:Partial<Record<'nineScreen'|'nineFarScreen',string>>=phase1?{}:{
     nineScreen:make('screen',768,192,p=>screens(p,ends(dir)),1.25),
     nineFarScreen:make('farScreen',768,192,p=>screens(p,ends(-dir)),1.25)}
-  const nineMap=make('network',512,384,p=>network(p))
-  const base={...late,nineMap,name,opposite,header,farHeader,platform:active,farPlatform,exit:out,pole}
+  const base={...late,name,opposite,header,farHeader,platform:active,farPlatform,exit:out,pole}
   if(!split)return base as typeof base & IslandSigns
   const other=board('other',dir,-orientation,!express),farOther=board('farOther',-dir,-orientation,!express)
   const otherHeader=strip('otherHeader',dir,-toward,!express)

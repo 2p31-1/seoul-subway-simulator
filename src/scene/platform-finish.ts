@@ -614,5 +614,6 @@ export function floorFinish(route:string,id:string,outdoor:boolean){
   if(route==='Kk'||route==='Kb'&&id!=='I226')return 'paving-gloss'
   if(outdoor)return openPaving(route,id)
   // Ui-Sinseol lays polished speckled granite, which mirrors its lamps.
-  return (/^K[dghl]$/.test(route)||route==='Ka'&&mirrored.has(id)||route==='Ki'&&id>'S15'||route.startsWith('Ko')&&id!=='X110')?'paving-gloss':'paving'
+  // So does the pale granite of the Gimpo Goldline (#30567, #6715, #30585).
+  return (/^K[dghlm]$/.test(route)||route==='Ka'&&mirrored.has(id)||route==='Ki'&&id>'S15'||route.startsWith('Ko')&&id!=='X110')?'paving-gloss':'paving'
 }
