@@ -37,11 +37,18 @@ export function fitRoads(key:string,dir:Dir,{path,profile,zones}:Pick<Track,'pat
   const at=path.findIndex(p=>p[0]===x&&p[1]===z)
   const level=road.map((_,i):[number,number]=>[path[at+i][2],road[dir===1?i:n-1-i][2]])
   const from=level[0][0],to=level[n-1][0]
-  for(let i=profile.length-1;i>=0;i--)if(profile[i][0]>from&&profile[i][0]<to)profile.splice(i,1)
-  for(const [i,y] of grades[name])profile.push([level[dir===1?i:n-1-i][0],y,0])
-  profile.sort((a,b)=>a[0]-b[0])
+  // Stations have a length and keep their level.
+  for(let i=profile.length-1;i>=0;i--)if(profile[i][0]>from&&profile[i][0]<to&&!profile[i][2])profile.splice(i,1)
   zones.find(([d])=>d>from&&d<to)![0]=level[dir===1?mouths[name]:n-1-mouths[name]][0]
   return {from,to,level}
+}
+
+/** The grades of the map, once those of the other legs are bounded. */
+export function gradeRoads(key:string,dir:Dir,rails:Track['rails'],profile:Track['profile']){
+  if(!rails)return
+  const name=mappedRoads(key,dir)!,n=rails.level.length
+  for(const [i,y] of grades[name])profile.push([rails.level[dir===1?i:n-1-i][0],y,0])
+  profile.sort((a,b)=>a[0]-b[0])
 }
 
 const step=2

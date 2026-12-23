@@ -116,7 +116,7 @@ const up=rail([between(localUp,12100,over.up[0]),exact],[chord(315014314),.5],
 const localAt=measure(localDown),downAt=measure(down)
 const surface=p=>along(localDown,localAt,nearest(localDown,localAt,p).d)[2]
 const mark=z=>nearest(down,downAt,down.find(p=>p[1]>=z)).d
-const start=mark(12768),hall=mark(16380),bend=120,grade=.03,low=-3,floor=7
+const start=mark(12768),hall=mark(16380),bend=120,grade=.0294,low=-3,floor=7
 const top=surface(along(down,downAt,start))
 const bottom=start+(top-low)/grade+bend
 function link(p){
