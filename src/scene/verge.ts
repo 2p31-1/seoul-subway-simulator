@@ -182,7 +182,7 @@ function barrier(b:Batch,run:ReturnType<typeof barriers>[number],side:number,axi
     b.sweep('cement',a,z,[[-side*.15,-.4,.6],[-side*.15,foot],[side*.15,foot],[side*.15,-.4]],parapet,2,2.5,x)
   }else if(!mounted){
     const base=outerRail(b.course,(a+z)/2,side)>6?-12:-1.58
-    b.sweep('cement',a,z,[[-.17,base,.28],[-.17,-.48,.52],[-.17,foot,.72],[.17,foot],[.17,-.48,.52],[.17,base,.28]],0xa49c8f,2.6,2,x)
+    b.sweep('cement',a,z,[[-.17,base,.28],[-.17,-.48,.52],[-.17,foot,.72],[.17,foot],[.17,-.48,.52],[.17,base,.28]],style==='stoneRib'?0xd2dadf:0xa49c8f,2.6,2,x)
     // Carry the plinth back to the viaduct slab, outside the OCS feet.
     b.sweep('cement',a,z,[[-side*(offset-2.6),-.51],[-side*.17,-.51]],0x96948b,2,2,x)
   }
