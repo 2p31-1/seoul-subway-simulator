@@ -15,7 +15,7 @@ import {incheonStart,incheonTrack,incheonGap} from './incheon-terminal.ts'
 import {gyeonginSiding,gyeonginBed,getGaebong,gaebongAt,gaebongJunction} from './gyeongin-station.ts'
 import {yongsanFlyover} from './yongsan-flyover.ts'
 import {yongsanNorthAxes,yongsanNorthYard} from './yongsan-north-yard.ts'
-import {uiBore,uiMouth,uiMouths,uiSpacing} from './stations/ui-tunnel.ts'
+import {uiBore,uiMouth,uiMouths,uiPoints,uiSpacing} from './stations/ui-tunnel.ts'
 import {seoulTunnel,lineNineShield,earlyBores,boreAt,boreSpacing,borePortal,saetgangCuts,saetgangPortal,sharedArch,cityVaults,sillimCuts,sillimPortal,westernVaults} from './seoul-tunnel.ts'
 import {boreEnds,boreForm,ringWall,slabTrack as blockSlab} from './bores.ts'
 import {goldlineCuts,goldlinePortal,goldlinePower,goldlineSlab,goldlineSplits,goldlineTunnel} from './goldline-tunnel.ts'
@@ -375,8 +375,9 @@ export function rails(b:Batch,a:number,z:number,second:boolean,siding=0,axis?:(d
   if(c.line.code==='E'){
     b.sweep('steel',a,z,[[-.18,-.095],[-.145,-.074],[.145,-.074],[.18,-.095]],0xa9a8a1,1,2,x0)
   }
-  // The Goldline bores carry the rails on plain slabs, without sleepers.
-  const poured=!ground&&goldlineSlab(c)
+  // The Goldline and Ui-Sinseol bores carry the rails on plain slabs,
+  // without sleepers.
+  const poured=!ground&&(goldlineSlab(c)||c.line.code==='Kl')
   if(poured)b.sweep('cement',a,z,[[-1.18,-.34,.6],[-1.14,-.154],[1.14,-.154],[1.18,-.34,.6]],0x8d8b85,3,2.5,x0,pat,true)
   const rng=random(Math.round(a*112))
   interval(a,z,.625,d=>{
@@ -916,6 +917,7 @@ function trackSpan(b:Batch,a:number,z:number){
     if(d>a&&d<z)split.push(d)
     if(d>=a&&d<z)uiMouth(b,d,into)
   }
+  uiPoints(b,a,z)
   if(turn!==undefined&&turn>a&&turn<z)split.push(turn)
   const gaebong=getGaebong(c)
   if(gaebong)for(const d of [gaebong.a,gaebong.z])if(d>a&&d<z)split.push(d)
