@@ -43,6 +43,8 @@ const exists=f=>stat(f).then(()=>true,()=>false)
 if(!await exists(binary)&&!o['web-only'])throw Error('Metal 실행 파일이 없습니다: '+binary+'\nnative/metal 에서 cargo build --release --locked --target-dir target')
 // The web image depends on the served build, the pose and the capture code.
 const page=await fetch(web+'/').then(r=>{if(!r.ok)throw Error(r.status);return r.text()}).catch(e=>{throw Error('웹 기준 서버 '+web+' 응답 없음: '+e.message)})
+// The page of a development server stays the same when the source changes.
+const fresh=o.fresh||page.includes('/@vite/client')
 const capture=await readFile(new URL('web.mjs',import.meta.url),'utf8')
 const before=o.before&&JSON.parse(await readFile(root+'/'+o.before+'/results.json','utf8')).results
 await mkdir(cache,{recursive:true});await mkdir(out,{recursive:true})
@@ -61,7 +63,7 @@ try{
     const row={pose,missing:[]}
     try{
       const key=cache+'/'+pose.id+'-'+createHash('sha256').update(JSON.stringify(look)).update(page).update(capture).digest('hex').slice(0,12)
-      if(o.fresh||!await exists(key+'.json')){
+      if(fresh||!await exists(key+'.json')){
         // Concurrent runs share this cache.
         const part=key+'.'+process.pid+'.jpg'
         const state=await captureWeb(browser,pose,part,web)
