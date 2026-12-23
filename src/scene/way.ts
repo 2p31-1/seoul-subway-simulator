@@ -36,6 +36,7 @@ import {bareEdges,dangsanWall,verge,grassClump,scrub,trimGrass} from './verge.ts
 import {ballast,trackBed,lineOneSleeper} from './ballast.ts'
 import * as T from 'three'
 import {platformEnd,platformReach,railCentre,swapLength,switches,turnoutEnd} from './turnout.ts'
+import {drawOpenLinks} from './tunnel-links.ts'
 import {maglevViaduct} from './stations/maglev-girder.ts'
 import {tyreGuide,linearMotor,maglevGuide,guidewayDeck,plinth,powerRail} from './guideway.ts'
 import {wayside} from './wayside.ts'
@@ -1085,6 +1086,7 @@ function trackSpan(b:Batch,a:number,z:number){
   drawHapjeongHood(b,a,z)
   drawJayangHood(b,a,z)
   switches(b,a,z,d=>gapAt(c,d),d=>sidingAt(c,d))
+  drawOpenLinks(b,a,z)
   wayside(b,a,z)
   terminalMarkers(b,a,z)
   oryuYard(b,a,z)

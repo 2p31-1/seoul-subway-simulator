@@ -3,7 +3,7 @@ import type {Batch} from './geometry.ts'
 import {junction,railCentre} from './turnout.ts'
 import {gapAt} from './way.ts'
 
-/** A crossover between the two roads of a tunnel. `road` is the direction of
+/** A crossover between the two running roads. `road` is the direction of
  * travel of the road it leaves at `start`; it joins the other one at `end`. */
 export function tunnelLink(c:Course,start:number,end:number,road:1|-1){
   const main=(d:number)=>c.dir===road?0:gapAt(c,d),other=(d:number)=>gapAt(c,d)-main(d)
@@ -15,7 +15,7 @@ export function tunnelLink(c:Course,start:number,end:number,road:1|-1){
 }
 export type TunnelLink=ReturnType<typeof tunnelLink>
 
-export function drawLink(b:Batch,a:number,z:number,{start,end,main,other,axis,low,high}:TunnelLink){
+export function drawLink(b:Batch,a:number,z:number,{start,end,main,other,axis,low,high}:TunnelLink,bearer=0x6d5a49){
   const w=railCentre(b.course.line.train.gauge)
   if(start>=a&&start<z)junction(b,start,end,main,axis)
   if(end>=a&&end<z)junction(b,end,start,other,axis)
@@ -25,10 +25,10 @@ export function drawLink(b:Batch,a:number,z:number,{start,end,main,other,axis,lo
     b.sweep('steel',from,to,[[x-.061,-.157],[x-.031,-.09],[x-.031,-.02],[x+.031,-.02],[x+.031,-.09],[x+.061,-.157]],0x86563b,1,1,axis,undefined,true)
     b.sweep('chrome',from,to,[[x-.034,-.02],[x-.033,-.002],[x+.033,-.002],[x+.034,-.02]],0xb5aca0,1,1,axis,undefined,true)
   }
-  // Timber bearers lie across the slab under the whole link.
+  // Long bearers lie across the bed under the whole link.
   for(let d=Math.ceil(Math.max(a,low)/.625)*.625;d<Math.min(z,high);d+=.625){
     const x=axis(d),near=Math.abs(x-main(d))<Math.abs(x-other(d))?main(d):other(d)
-    b.box('sleeper',d,(x+near)/2,-.263,Math.abs(x-near)+2.4,.23,.24,0x6d5a49)
+    b.box('sleeper',d,(x+near)/2,-.263,Math.abs(x-near)+2.4,.23,.24,bearer)
   }
 }
 
@@ -46,5 +46,21 @@ export function lineNineLinks(c:Course){
   }))
   return list
 }
+// Gyeyang on the airport railway. In Commons photos 54219624992 and
+// 54219624927 (2024-04-07) a crossover leaves the airport-bound road just off
+// the platform and joins the Seoul-bound one, whose train comes in with its
+// headlights lit. Distances are estimated from the length of the train.
+const open=new WeakMap<Course,TunnelLink[]>()
+export function openLinks(c:Course){
+  let list=open.get(c)
+  if(!list){
+    const s=c.line.code==='Ke'?c.stations.find(v=>v.stop.code==='A06'):undefined
+    open.set(c,list=s?[tunnelLink(c,s.d+c.dir*(s.half+16),s.d+c.dir*(s.half+66),1)]:[])
+  }
+  return list
+}
+export function drawOpenLinks(b:Batch,a:number,z:number){
+  for(const l of openLinks(b.course))if(l.high>a&&l.low<z)drawLink(b,a,z,l,0x9a9287)
+}
 /** Offsets of the links at `d`, for the sound of the points. */
-export const linkAxes=(c:Course,d:number)=>lineNineLinks(c).filter(l=>d>=l.low&&d<=l.high).map(l=>l.axis(d))
+export const linkAxes=(c:Course,d:number)=>[...lineNineLinks(c),...openLinks(c)].filter(l=>d>=l.low&&d<=l.high).map(l=>l.axis(d))

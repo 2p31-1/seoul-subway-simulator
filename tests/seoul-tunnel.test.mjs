@@ -5,7 +5,7 @@ import {Course} from '../src/course.ts'
 import {departure} from '../src/seoul/network.ts'
 import {Batch} from '../src/scene/geometry.ts'
 import {gapAt,isTube,proportions} from '../src/scene/way.ts'
-import {lineNineLinks} from '../src/scene/tunnel-links.ts'
+import {lineNineLinks,openLinks} from '../src/scene/tunnel-links.ts'
 import {turnoutsBetween} from '../src/seoul/turnouts.ts'
 import {boreAt,earlyBores,lineNineArch,saetgangCuts,saetgangPortal,seoulTunnel,tunnelProfile,cityVaults,sharedArch,sillimArch,sillimCuts,lineNineVaults,lineNineWall} from '../src/scene/seoul-tunnel.ts'
 
@@ -220,4 +220,17 @@ test('Crossovers lie under open vaults beside Eonju and Sports Complex, and the 
     }
   }
   assert.deepEqual(lineNineLinks(route('Kg',1)),[])
+})
+
+test('Gyeyang has one crossover in the open, off the airport end of the platforms',()=>{
+  for(const dir of [-1,1]){
+    const c=route('Ke',dir),links=openLinks(c),st=c.stations.find(s=>s.stop.code==='A06')
+    assert.equal(links.length,1)
+    const [l]=links,gap=gapAt(c,l.start)
+    // It leaves the airport-bound road next to the platform.
+    assert.ok(Math.abs(l.axis(l.start)-(dir>0?0:gap))<.01&&Math.abs(l.axis(l.end)-(dir>0?gapAt(c,l.end):0))<.01)
+    for(const d of [l.low,l.high])assert.ok((d-st.d)*dir>st.half&&!isTube(c,d))
+    assert.ok(turnoutsBetween(c,l.low-5,l.high+5).length>0)
+  }
+  assert.deepEqual(openLinks(route('K9',1)),[])
 })
