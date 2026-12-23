@@ -5,7 +5,7 @@
 // tunnel-cover.ts and mountain-tunnel.ts. One JSON line per route (--runs: per exposed stretch).
 // Terrain comes from the 64 m elevation grid, so this checks the model only.
 import {routes} from '../../src/seoul/network.ts'
-import {gapAt,isTube,proportions,sidingAt} from '../../src/scene/way.ts'
+import {gapAt,isTube,proportions,sideRoads} from '../../src/scene/way.ts'
 import {Batch} from '../../src/scene/geometry.ts'
 import {mountainSection} from '../../src/scene/mountain-tunnel.ts'
 import {tunnelCover} from '../../src/scene/tunnel-cover.ts'
@@ -54,7 +54,7 @@ for(const key of Object.keys(routes).filter(k=>!keys.length||keys.includes(k))){
     const top=p.y+(tube?tubeR+cy:roof)+.3,w=tube?tubeR*.7:side
     const over=Math.max(...[-w,gap/2,gap+w].map(x=>top-land.ground(p.x-p.dz*x*s,p.z+p.dx*x*s)))
     // Ground over the rails of any road in the same bore.
-    const deep=Math.max(...(tube?[0]:[0,sidingAt(c,d),gap-sidingAt(c,d),gap]).flatMap(o=>[-1.3,0,1.3].map(q=>{
+    const deep=Math.max(...(tube?[0]:[0,gap,...sideRoads(c,d)]).flatMap(o=>[-1.3,0,1.3].map(q=>{
       const x=p.x-p.dz*(o+q)*s,z=p.z+p.dx*(o+q)*s,ground=land.ground(x,z)
       return ground>p.y+.1&&ground<p.y+(tube?tubeR+cy:roof)-.8&&!masked(x,z,ground)?ground-p.y:-1
     })))

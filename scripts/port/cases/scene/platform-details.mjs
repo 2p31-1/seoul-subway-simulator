@@ -9,7 +9,7 @@ import survey from '../../../../src/seoul/station-survey.json' with {type:'json'
 
 const n=v=>v===undefined?null:v
 const common=['round','lights','postColor','base','band','tile','floor','beam','ceiling']
-const fields={detail:[...common,'exitPostColor','bench','baseHeight','benchSeatCount','forest'],survey:[...common,'fascia','brace','louver','mesh']}
+const fields={detail:[...common,'exitPostColor','bench','baseHeight','benchSeatCount','forest','guide'],survey:[...common,'fascia','brace','louver','mesh']}
 export default {
   values:async()=>{
     const keys=new Map(),add=(r,id)=>keys.set(r+' '+id,[r,id])

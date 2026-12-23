@@ -1,12 +1,13 @@
 //! src/scene/namwirye.ts
-use crate::course::Platform;
+use crate::course::{Course, Platform};
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, mat};
 use crate::scene::catenary::{support, supports, suspension};
 use crate::scene::geometry::*;
 use crate::scene::open_station::{Apron, Bench};
 use crate::scene::platform_details::platform_details;
 use crate::scene::signs::Signs;
+use crate::scene::stations::namwirye_hall::namwirye_hall;
 use crate::scene::verge::verge;
 use crate::scene::way::gap_at;
 
@@ -117,16 +118,23 @@ pub fn namwirye_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                     Mat::BASE,
                     start,
                     end,
-                    &[P(wall, -3.6), P(wall, f + 0.55), P(wall - s * 0.19, f + 0.55), P(wall - s * 0.19, f)],
+                    // Just outside the platform slab, whose edge shares this plane.
+                    &[P(wall + s * 0.02, -3.6), P(wall + s * 0.02, f + 0.55)],
                     IVORY,
                     1.,
                     3.2,
                 );
-                for h in [f + 0.54, f + 2.38, roof - 0.45] {
-                    b.sweep(Mat::PAINT, start, end, &[P(wall - s * 0.11, h), P(wall - s * 0.11, h + 0.117)], IVORY, 1., 3.2);
+                // Granite ledge with a dark skirting under a deep white window grid,
+                // from the station photographs. Sizes are estimates.
+                let ledge = [P(wall + s * 0.02, f + 0.55), P(wall - s * 0.4, f + 0.55), P(wall - s * 0.4, f + 0.1)];
+                b.sweep(mat("paving"), start, end, &ledge, 0xb7b3ab, 1.6, 3.2);
+                b.sweep(Mat::BASE, start, end, &[P(wall - s * 0.385, f + 0.1), P(wall - s * 0.385, f)], 0x33363a, 1., 3.2);
+                for h in [f + 0.55, f + 1.62, f + 2.28, f + 3.5, roof - 0.47] {
+                    b.sweep(Mat::PAINT, start, end, &[P(wall - s * 0.17, h), P(wall - s * 0.17, h + 0.14), P(wall, h + 0.14)], IVORY, 1., 3.2);
                 }
-                for j in js::range(1., 4.) {
-                    b.box_(Mat::BASE, start + (end - start) * j / 4., wall, (roof + f) / 2., 0.092, roof - f, 0.072, IVORY);
+                for j in js::range(1., 5.) {
+                    let at = start + (end - start) * j / 5.;
+                    b.box_(Mat::BASE, at, wall - s * 0.07, (roof + f + 0.55) / 2., 0.2, roof - f - 0.55, 0.13, IVORY);
                 }
             }
             let m = (start + end) / 2.;
@@ -150,6 +158,8 @@ pub fn namwirye_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
                 b.face(labels.name_for(s != st.side), m, q - s * 0.052, f + 1.64, 1.77, 0.944, -s * HALF, 0xffffff, 0.);
             } else if i % 4. == 2. {
                 bench(m, wall - s * 0.73, s);
+            } else if i == 15. {
+                waiting_room(b, start + 0.45, end - 0.45, wall - s * 0.42, s, f);
             }
             if s == st.side && i % 3. == 0. {
                 let q = edge + s * 2.09;
@@ -228,7 +238,7 @@ fn concourse(b: &Batch, st: &Platform, labels: &Signs, f: f64, center: f64, oute
     }
     b.box_(Mat::BASE, st.d, x(outer + 0.1), f + 2.64, 0.17, 0.67, 2.61, SLATE);
     b.face(labels.exit, st.d, x(outer), f + 2.64, 2.5, 0.63, -dir * HALF, 0xffffff, 0.);
-    // Glazed crossover and covered link towards Heolleung-ro.
+    // Glazed crossover into the upper floor of the station building.
     let passage = |from: f64, to: f64, t: f64, width: f64| {
         let u = x((from + to) / 2.);
         let d = at(t);
@@ -250,20 +260,8 @@ fn concourse(b: &Batch, st: &Platform, labels: &Signs, f: f64, center: f64, oute
             b.box_(Mat::STRIP, at(t + k * width * 0.36), u, top - 0.24, to - from, 0.066, 0.096, 0xf8f6e5);
         }
     };
-    passage(-outer, outer, 5., 8.);
-    passage(outer, outer + 17., 0., 26.);
-    passage(outer + 17., 94., -7., 5.7);
-    for i in js::range(0., 5.) {
-        for j in js::range(0., 4.) {
-            b.box_(Mat::PAINT, at(1. + i * 2.28), x(outer + 2.03 + j * 3.95), top + 0.28, 3.8, 0.2, 2.14, 0x394651);
-        }
-    }
-    b.box_(Mat::PAINT, at(-7.), x(94.), 5.01, 5.46, 13.4, 6.08, IVORY);
-    b.box_(Mat::GLASS, at(-7.), x(96.74), 5.32, 0.085, 11.62, 5.62, 0x619196);
-    for q in [outer + 17., 43., 90.] {
-        b.box_(Mat::CEMENT, at(-7.), x(q), deck / 2. - 3., 1.51, deck + 6., 1.35, 0xb4b3a9);
-        b.box_(Mat::STEEL, at(-7.), x(q), deck - 0.83, 2.24, 0.54, 5.4, ALUMINIUM);
-    }
+    passage(-outer, outer + 3.1, 5., 8.);
+    namwirye_hall(b, st, center, labels.exterior);
 }
 
 // 2024 trackside photo (Commons 54220767709), EFLHdRhwE2o 00:30–00:53
@@ -389,7 +387,7 @@ pub fn namwirye_approach(b: &Batch, a: f64, z: f64, st: &Platform) {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+use super::*;
     use crate::oracle::{Value, check};
     use crate::scene::guro_yard::fixture::{KIT, bench, drawn, labels, station};
     use crate::scene::gyeongwon_yard::fixture::{chunks, course, floor, sides};
@@ -405,4 +403,37 @@ mod tests {
             ])
         });
     }
+}
+
+/// Glazed waiting room against the windows, with tiled corner posts and a
+/// grey fascia. From a station photograph. Position and size are estimates.
+fn waiting_room(b: &Batch, a: f64, z: f64, back: f64, s: f64, f: f64) {
+    let front = back - s * 2.1;
+    let mid = (a + z) / 2.;
+    let cross = (back + front) / 2.;
+    let head = f + 2.5;
+    b.box_(Mat::PAINT, mid, front, head + 0.24, 0.1, 0.48, z - a, 0x6f6b7a);
+    for d in [a, z] {
+        b.box_(Mat::PAINT, d, cross, head + 0.24, 2.1, 0.48, 0.1, 0x6f6b7a);
+    }
+    b.box_(Mat::BASE, mid, cross, head + 0.46, 2.1, 0.06, z - a, IVORY);
+    for d in [a + 0.24, z - 0.24] {
+        b.box_(Mat::BASE, d, front, f + 1.5, 0.48, 3., 0.48, 0xe6ddcd);
+    }
+    let pane = |d: f64, x: f64, w: f64, l: f64| {
+        b.box_(Mat::GLASS, d, x, f + 1.72, w, 1.56, l, 0xd8ecec);
+        b.box_(Mat::PAINT, d, x, f + 0.5, w, 0.88, l, 0xbfd6d0);
+        b.box_(Mat::PAINT, d, x, f + 1.18, w + 0.012, 0.06, l, 0x2c4c9c);
+    };
+    pane(mid, front, 0.03, z - a - 0.96);
+    for d in [a, z] {
+        pane(d, (back + front + s * 0.24) / 2., 1.86, 0.03);
+    }
+    for i in js::range(1., 4.) {
+        b.box_(Mat::STEEL, a + 0.48 + (z - a - 0.96) * i / 4., front, f + 1.25, 0.06, 2.5, 0.05, ALUMINIUM);
+    }
+    for d in [a, z] {
+        b.box_(Mat::STEEL, d, cross, f + 1.25, 0.05, 2.5, 0.06, ALUMINIUM);
+    }
+    b.box_(Mat::STRIP, mid, cross, head + 0.4, 0.12, 0.04, z - a - 1., 0xf8f6e5);
 }

@@ -15,6 +15,10 @@ pub fn platform_reach(c: &Course, st: &Platform, side: f64) -> f64 {
     if c.line.code == "K9" && st.stop.code == "901" && side * c.dir > 0. {
         return 107.6;
     }
+    // EverLine halls are about 40 m long for a single 16 m car.
+    if c.line.code == "Kk" {
+        return js::max(st.half, 20.);
+    }
     if c.line.code != "Kh" || !st.outside {
         return st.half;
     }
@@ -123,7 +127,15 @@ pub fn switches(b: &Batch, a: f64, z: f64, gap: Axis, siding: Axis) {
                 continue;
             }
             junction(b, d, end, &fixed, siding);
-            junction(b, d, end, gap, &|x| gap(x) - siding(x));
+            // The road beside or behind an island joins one running road only.
+            if matches!(st.siding.as_deref(), Some("beside" | "behind")) {
+                continue;
+            }
+            let opposite = |x: f64| gap(x) - siding(x);
+            junction(b, d, end, gap, &opposite);
+            if st.siding.as_deref() == Some("middle") {
+                junction(b, end, d, siding, &opposite);
+            }
         }
     }
 }

@@ -5,6 +5,8 @@ type Point=[number,number]
 // First junction of the Mangwoo crossover (OSM 404546101), measured
 // eastwards along both tracks from Jungnang's projected station centre.
 export const jungnangFork=465
+/** Yeokchon to Gusan on Line 6, one track served in one direction. */
+export const loopStation=(code:string)=>/^61[1-5]$/.test(code)
 export interface RunningSection {
   metres:number
   // Distances along this direction's track where the loop rails meet.
@@ -52,12 +54,14 @@ const outerRoad=(s:Track['stops'][number])=>s.parallel&&(s.siding==='outer'||s.s
 const adjacent=(x:number)=>x>=3.7&&x<=5.4
 
 export function fitSections(line:string,stops:{name:string}[],f:Point[][],r:Point[][],tracks:[Track,Track]){
-  if(line==='K7'&&stops[0]?.name==='장암'){
+  const jangam=line==='K7'&&stops[0]?.name==='장암',sinnae=line==='K6'&&stops.at(-1)?.name==='신내'
+  if(jangam||sinnae){
     // Both directions use OSM way 321131946 at Jangam. The common
-    // vertices end at the turnout into 455642404 / 554737600. Extend
+    // vertices end at the turnout into 455642404 / 554737600. Sinnae is
+    // the other end of Line 6, with one road at its platform. Extend
     // the single road past the drawable terminal margin to avoid a
-    // second switch behind the stop. Other Line 7 sections stay paired.
-    const out=f[0],back=r.at(-1)!
+    // second switch behind the stop. Other sections stay paired.
+    const out=jangam?f[0]:f.at(-1)!.toReversed(),back=jangam?r.at(-1)!:r[0].toReversed()
     let shared=0
     for(let i=1;i<Math.min(out.length,back.length);i++){
       const [x,z]=out[i],[u,v]=back[back.length-1-i]
@@ -65,9 +69,9 @@ export function fitSections(line:string,stops:{name:string}[],f:Point[][],r:Poin
       shared+=Math.hypot(x-out[i-1][0],z-out[i-1][1])
     }
     if(shared>0)for(const [i,t] of tracks.entries()){
-      const d=i?t.stops.at(-1)!.d:0
+      const last=jangam?!!i:!i,d=last?t.stops.at(-1)!.d:0
       const sections:RunningSection[]=t.stops.slice(1).map(()=>({metres:3.86}))
-      sections[i?sections.length-1:0].single=i?[d-shared,d+700]:[-700,shared]
+      sections[last?sections.length-1:0].single=last?[d-shared,d+700]:[-700,shared]
       t.sections=sections
     }
     return
@@ -101,7 +105,7 @@ export function spacing(c:Course,d:number){
   const s=c.before(d),section=sections[s.index]
   if(!section)return 3.86
   const pair=section.single
-  if(c.line.code==='K7')return pair?section.metres*smoothstep(0,122,Math.max(pair[0]-d,d-pair[1])):section.metres
+  if(c.line.code==='K6'||c.line.code==='K7')return pair?section.metres*smoothstep(0,122,Math.max(pair[0]-d,d-pair[1])):section.metres
   if(pair)return 4.3*smoothstep(0,122,Math.max(pair[0]-d,d-pair[1]))
   // Bring the tracks back to a common width on either side of a platform
   // instead of changing lateral position at a station-centre boundary.

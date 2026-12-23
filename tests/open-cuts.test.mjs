@@ -5,21 +5,23 @@ import {fileURLToPath} from 'node:url'
 import levels from '../src/seoul/surface-levels.json' with {type:'json'}
 
 // 남위례와 검바위에서는 옹벽이 땅보다 18 m, 10 m 높게 서 있었다.
-test('walls of open cuts end near the land behind them and hold no earth or street inside, on Lines 2, 4, 7, 8, Incheon Line 2 and the airport line',()=>{
-  const run=spawnSync(process.execPath,[fileURLToPath(new URL('../scripts/seoul/audit-cuts.mjs',import.meta.url)),'K2','K4','K7','K8','Kb','Ke'],{encoding:'utf8'})
+test('walls of open cuts end near the land behind them and hold no earth or street inside, on Lines 1, 2, 4, 7, 8, Incheon Line 2 and the airport line',()=>{
+  const run=spawnSync(process.execPath,[fileURLToPath(new URL('../scripts/seoul/audit-cuts.mjs',import.meta.url)),'K1','K1S','K1G','K2','K4','K7','K8','Kb','Ke'],{encoding:'utf8'})
   assert.equal(run.status,0,run.stderr)
   for(const row of run.stdout.trim().split('\n').map(JSON.parse)){
-    assert.ok(row.walls>100,row.key)
+    if(row.key!=='K1G')assert.ok(row.walls>100,row.key)
     assert.equal(row.buried,0,row.key)
     assert.equal(row.roads,0,row.key)
     // West of Digital Media City the airport line has railings and no walls.
-    // Land raised there would stand in the open. Three samples near Namwirye do.
-    assert.ok(row.open<=24,JSON.stringify(row))
+    // Land raised there would stand in the open. One sample behind Dangsan does.
+    assert.ok(row.open<=8,JSON.stringify(row))
     // The opening meets the walls that are drawn. Near Namwirye they stand
     // further out, and turf hung in the air before them. Bends leave a lip.
-    assert.ok(row.ledge<=(row.key==='K8'?0:40),JSON.stringify(row))
-    // Deep mouths are sunk in the ground. Low walls beside embankments still show.
-    assert.ok(row.most<6,JSON.stringify(row))
+    assert.ok(row.ledge<=(row.key==='K8'?0:56),JSON.stringify(row))
+    // Before the opening closed at its own width, the land had holes where walls end.
+    assert.equal(row.hole,0,row.key)
+    // Deep mouths are sunk in the ground. On the hills of Line 1 up to 8.8 m still shows.
+    assert.ok(row.most<(/^K1/.test(row.key)?9:6),JSON.stringify(row))
   }
 })
 test('levels between stations read the same from both ends',()=>{

@@ -6,6 +6,7 @@ use crate::js;
 use crate::material::{Mat, mat};
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
+use crate::scene::platform_finish::ROOF_DECK;
 use crate::scene::road_models::{RoadVehicle, road_body};
 use crate::scene::signs::Signs;
 use crate::scene::way::gap_at;
@@ -70,7 +71,7 @@ fn draw_elevation(g: &Pen, w: f64, h: f64) {
     g.fill_text("ENTER6", 684., 87., None);
 }
 
-fn board(b: &Batch, text: &str, sub: &str) -> Mat {
+pub fn board(b: &Batch, text: &str, sub: &str) -> Mat {
     let k = format!("Gyeongwon station {text}");
     let key = mat(&k);
     if !b.kit.has(key) {
@@ -257,7 +258,7 @@ fn footbridge(b: &Batch, st: &Platform, river: bool) {
 
 // The comb of white triangular roof panels and the blue lattice along
 // the Jungnangcheon side are distinctive in the Eungbong aerial view.
-fn eungbong_roof(b: &Batch, st: &Platform) {
+fn eungbong_roof(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
     let c = &b.course;
     let dir = c.dir;
     let centre = |d: f64| gap_at(c, d) / 2.;
@@ -267,7 +268,6 @@ fn eungbong_roof(b: &Batch, st: &Platform) {
     let z = js::max(first, last);
     for s in [-1., 1.] {
         let q = |d: f64| centre(d) + s * 9.86;
-        b.sweep_with(Mat::GLASS, a, z, &[P(0., 1.2), P(0., 6.2)], 0xadc1c3, 1., 2., Sweep { shift: Some(&q), ..Sweep::default() });
         b.sweep_with(
             Mat::PAINT,
             a,
@@ -316,8 +316,57 @@ fn eungbong_roof(b: &Batch, st: &Platform) {
             }
             b.rod(Mat::PAINT, p(d, 0., 8.98), p(d, 10.55, 6.25), 0.108, BLUE, 0.194);
             b.rod(Mat::PAINT, p(d, 9.87, 1.13), p(d, 9.87, 6.37), 0.11, BLUE, 0.25);
-            b.rod(Mat::PAINT, p(d, 9.87, 1.37), p(e, 9.87, 6.27), 0.096, BLUE, 0.143);
-            b.rod(Mat::PAINT, p(d, 9.87, 6.27), p(e, 9.87, 1.37), 0.096, BLUE, 0.143);
+            // Sky-blue wall panels leave two tall triangles open in every bay. Raking
+            // columns follow their sides, with dark red lines across the panels.
+            let g = pitch / 2.;
+            for v in [d, d + pitch / 2.] {
+                let w = v + g;
+                let l = v + 0.21 * g;
+                let r = v + 0.79 * g;
+                let m = v + g / 2.;
+                let sky = 0x86bdda;
+                b.quad(Mat::BASE, p(v, 9.86, 1.2), p(l, 9.86, 1.2), p(m, 9.86, 5.2), p(v, 9.86, 5.2), sky, 1.);
+                b.quad(Mat::BASE, p(r, 9.86, 1.2), p(w, 9.86, 1.2), p(w, 9.86, 5.2), p(m, 9.86, 5.2), sky, 1.);
+                b.quad(Mat::BASE, p(v, 9.86, 5.2), p(w, 9.86, 5.2), p(w, 9.86, 6.22), p(v, 9.86, 6.22), sky, 1.);
+                for u in [l, r] {
+                    b.rod(Mat::PAINT, p(u, 9.76, 1.2), p(m, 9.76, 5.2), 0.09, BLUE, 0.15);
+                }
+                let k = 0.21 + 0.29 * (3.2 - 1.2) / 4.;
+                for [u, q] in [[v, v + k * g], [w - k * g, w]] {
+                    b.rod(Mat::PAINT, p(u, 9.8, 3.2), p(q, 9.8, 3.2), 0.035, 0x5b2a26, 0.05);
+                }
+                for u in [v, w] {
+                    b.rod(Mat::PAINT, p(u, 9.8, 1.5), p(m, 9.8, 5.6), 0.035, 0x5b2a26, 0.05);
+                }
+                // The window frame crosses the opening behind the columns.
+                b.rod(Mat::PAINT, p(v + k * g, 9.88, 3.2), p(w - k * g, 9.88, 3.2), 0.03, 0x6b2c2a, 0.05);
+            }
+            if i % 2. != 0. {
+                let at = d + 0.03 * pitch;
+                let x = centre(at) + s * 9.74;
+                b.box_(Mat::PAINT, at, x, f + 1.72, 0.04, 1.16, 0.48, 0x8f9395);
+                b.face(labels.pole, at, x - s * 0.025, f + 1.72, 0.42, 1.1, -s * HALF, 0xffffff, 0.);
+            }
+            // Dark ribbed deck and clear strips between the rafters.
+            let under = |from: f64, to: f64, key: Mat, color: u32, light: f64| {
+                b.sweep_with(
+                    key,
+                    d + from * pitch,
+                    d + to * pitch,
+                    &[P3(s * 1.84, 8.75, light), P3(s * 10.45, 6.37, light)],
+                    color,
+                    0.8,
+                    3.2,
+                    Sweep { shift: Some(&centre), ..Sweep::default() },
+                )
+            };
+            under(0., 0.3, ROOF_DECK, 0x7b8083, 1.1);
+            under(0.3, 0.46, Mat::BASE, 0xe6edf0, 2.1);
+            under(0.46, 0.8, ROOF_DECK, 0x7b8083, 1.1);
+            under(0.8, 1., Mat::BASE, 0xe6edf0, 2.1);
+            for k in [0.3, 0.46, 0.8] {
+                b.rod(Mat::PAINT, p(d + k * pitch, 1.84, 8.68), p(d + k * pitch, 9.86, 6.42), 0.07, BLUE, 0.16);
+            }
             b.rod(Mat::STEEL, p(d, 5.41, 7.43), p(d, 9.86, 5.43), 0.089, STEEL, 0.145);
         }
     }
@@ -326,7 +375,7 @@ fn eungbong_roof(b: &Batch, st: &Platform) {
 // OSM 159603684 wraps the two 848399340/1 islands. The covered Kd
 // platform follows the March 2024 Wikimedia platform view, including the
 // square ceiling grid, silver columns, and blue 3/4 destination blades.
-fn wangsimni(b: &Batch, st: &Platform, f: f64, labels: &Signs) {
+fn wangsimni(b: &Batch, st: &Platform, f: f64, labels: &Signs, aprons: &[Apron]) {
     let c = &b.course;
     let s = c.dir;
     let at = |t: f64| st.d + s * t;
@@ -451,23 +500,37 @@ fn wangsimni(b: &Batch, st: &Platform, f: f64, labels: &Signs) {
     for q in [6.19, mid] {
         let width = if q == mid { 8.31 } else { 8.17 };
         let center = |d: f64| x(q, d);
+        // Pale coffers with grey panels hang over the platforms only. Broad ribs
+        // cross every 1.29 m, estimated from the piers in the photographs.
         b.sweep_with(
             Mat::BASE,
             lo,
             hi,
-            &[P(-width / 2., 5.59), P(width / 2., 5.59)],
-            0x575a5a,
+            &[P3(-width / 2., 5.59, 1.5), P3(width / 2., 5.59, 1.5)],
+            0x6f7579,
             1.6,
             2.,
             Sweep { shift: Some(&center), ..Sweep::default() },
         );
+        for k in [-1., 1.] {
+            b.sweep_with(
+                Mat::BASE,
+                lo,
+                hi,
+                &[P3(k * width / 2., 5.5, 1.1), P3(k * width / 2., 6.2, 0.7)],
+                0x9aa0a3,
+                1.6,
+                2.,
+                Sweep { shift: Some(&center), ..Sweep::default() },
+            );
+        }
         for i in js::range_to(-3., 3.) {
             b.sweep_with(
                 Mat::PAINT,
                 lo,
                 hi,
-                &[P(i * 1.29 - 0.06, 5.53), P(i * 1.29 + 0.06, 5.53)],
-                0xa6aaa8,
+                &[P3(i * 1.29 - 0.2, 5.53, 1.7), P3(i * 1.29 + 0.2, 5.53, 1.7)],
+                0xcbd0d2,
                 1.,
                 2.,
                 Sweep { shift: Some(&center), ..Sweep::default() },
@@ -475,19 +538,34 @@ fn wangsimni(b: &Batch, st: &Platform, f: f64, labels: &Signs) {
         }
         for u in js::upto(-86., 127., 1.29) {
             let d = at(u);
-            b.box_(Mat::PAINT, d, center(d), 5.52, width, 0.058, 0.097, 0xaaaca7);
+            b.sweep_with(
+                Mat::PAINT,
+                d - 0.2,
+                d + 0.2,
+                &[P3(-width / 2., 5.525, 1.7), P3(width / 2., 5.525, 1.7)],
+                0xcbd0d2,
+                1.,
+                2.,
+                Sweep { shift: Some(&center), ..Sweep::default() },
+            );
         }
         for u in js::through(-80., 114., 9.) {
             let d = at(u);
-            for sign in [-1., 1.] {
-                b.box_(Mat::LAMP, d, center(d) + sign * 2.67, 5.43, 0.134, 0.077, 7.86, 0xe5e7df);
+            if q == mid {
+                for sign in [-1., 1.] {
+                    b.box_(Mat::LAMP, d, center(d) + sign * 2.67, 5.43, 0.134, 0.077, 7.86, 0xe5e7df);
+                }
             }
             if u.abs() < 12. {
                 continue;
             }
-            b.box_(Mat::BASE, d, center(d), 3.95, 1.06, 6.26, 1.26, 0xb9c0c1);
-            for y in [1.32, 3.63, 5.35] {
-                b.box_(Mat::STEEL, d, center(d), y, 1.09, 0.092, 1.29, 0x797b7b);
+            // Enamelled panels stand on a granite foot with a dark cap.
+            b.box_(Mat::BASE, d, center(d), 3.95, 1.06, 6.26, 1.26, 0xccd2d5);
+            b.box_(Mat::BASE, d, center(d), f + 0.6, 1.12, 1.2, 1.32, 0xaba8a2);
+            b.box_(Mat::RUBBER, d, center(d), f + 0.07, 1.14, 0.14, 1.34, 0x2b2d2f);
+            b.box_(Mat::BASE, d, center(d), f + 1.2, 1.14, 0.07, 1.34, 0x3f4346);
+            for y in [2.05, 2.95, 3.85] {
+                b.box_(Mat::BASE, d, center(d), f + y, 1.064, 0.012, 1.264, 0x73787b);
             }
             if q == mid {
                 b.box_(Mat::BASE, d + 2.6, center(d), f + 0.48, 1.04, 0.11, 2.61, 0x977055);
@@ -497,6 +575,16 @@ fn wangsimni(b: &Batch, st: &Platform, f: f64, labels: &Signs) {
             }
         }
         stair(b, st, x(q, st.d), f, s, labels);
+    }
+    // Single dark stones are scattered over the island.
+    let rng = random(116.);
+    for &Apron { left, right, .. } in aprons {
+        for u in js::upto(-84., 126., 2.) {
+            let d = js::round((at(u) + (rng.next() - 0.5) * 1.2) / 0.4) * 0.4;
+            let k = js::floor((right - left - 3.2) / 0.4 * rng.next());
+            let q = left - 0.16 + 0.4 * (k + 5.);
+            b.sweep(Mat::BASE, d + 0.006, d + 0.394, &[P(q + 0.006, f + 0.009), P(q + 0.394, f + 0.009)], 0x4b4e51, 2.4, 0.4);
+        }
     }
     wangsimni_mall(b, st);
 }
@@ -729,12 +817,12 @@ fn wangsimni_mall(b: &Batch, st: &Platform) {
 
 pub fn gyeongwon_hall(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f: f64) {
     if st.stop.code == "K116" {
-        wangsimni(b, st, f, labels);
+        wangsimni(b, st, f, labels, aprons);
         return;
     }
     let river = st.stop.code == "K115";
     if river {
-        eungbong_roof(b, st);
+        eungbong_roof(b, st, labels, f);
     }
     footbridge(b, st, river);
     for &Apron { left, right, .. } in aprons {

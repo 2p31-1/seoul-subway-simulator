@@ -80,7 +80,8 @@ for(const c of courses){
     close(gapAt(c,w.d),12.71,.45)
     for(const code of ['K111','K112','K113','K114','K115','K116']){
       const stop=station(c,code)
-      assert.equal(stop.platform,c.dir===1?'1':'2')
+      // The sign at Ichon gives 1 to the trains for Munsan.
+      assert.equal(stop.platform,c.dir===1===(code!=='K111')?'1':'2')
       assert.ok(c.frame(stop.d).y<23)
       assert.ok(!c.tunnel(stop.d))
     }
