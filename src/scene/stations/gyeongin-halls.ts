@@ -30,7 +30,9 @@ export type Hall={
   /** Arched centre of both street fronts. */
   arch?:{half:number;spring:number;rise:number;paint:number;roof:number;deep:number;
     /** Foot of the glass and head of the open doorway below it. */
-    sill?:number;door?:number;porch?:boolean}
+    sill?:number;door?:number;porch?:boolean
+    /** Quarter rounds of green glass stepping down beside the arch. */
+    steps?:number}
   /** Share of each storey which is glass, .42 without a reading. */
   pane?:number
   /** Round corner drum of the front, up to the roof. */
@@ -175,7 +177,7 @@ export const forms:Record<string,Form>={
   'P163':{roof:'wing',rows:1,hall:hall([-104.8,-26,-47.3,37.3],14.6,0xe0dccd,0xb59a66,0xb8b6ac,0x4b5f63,0xdcd9cd,{arch:{half:5.4,spring:15.6,rise:4.6,paint:0xddd6c6,roof:0xc2985e,deep:1.8}})},
   'P164':{roof:'wing',rows:1,hall:hall([-4.5,43.7,-34.4,84.1],14.2,0xd8dbdb,0xa3acb0,0xc5cac9,0x4f7683,0xd9dad6,{pane:.78})},
   'P165':{roof:'gull',rows:1},
-  'P166':{roof:'gull',rows:1,hall:hall([-18.5,59.3,-49.3,45.5],12.8,0xc3c4be,0xd3a59c,0x2f8a63,0x47776b,0xd8d9d3,{vault:3,arch:{half:6.2,spring:10.4,rise:4.6,paint:0xc3c4be,roof:0x2f8a63,deep:3.4,sill:7.6,door:4.7}})},
+  'P166':{roof:'gull',rows:1,hall:hall([-18.5,59.3,-49.3,45.5],12.8,0xc3c4be,0xd3a59c,0x2f8a63,0x47776b,0xd8d9d3,{vault:3,arch:{half:6.2,spring:10.4,rise:4.6,paint:0xc3c4be,roof:0x2f8a63,deep:3.4,sill:7.6,door:4.7,steps:5}})},
   'P167':{roof:'gull',rows:1,hall:hall([4.5,69.9,-24.5,45.9],15,0xd8d8d2,0xc88f8a,0xb2b4b0,0x3f6d66,0xd8d8d0)},
   'P168':{roof:'gull',rows:1,hall:hall([105,140.3,-24,25],12.6,0xe0b5ab,0xc88f8a,0xcaa59d,0x4f7a78,0xdad5cc,{vault:4.2,arch:{half:12.5,spring:6.6,rise:5.6,paint:0xe0b5ab,roof:0x4d9a80,deep:1.6,porch:true}})},
   'P169':{roof:'wing',rows:1,beam:0x35806b},

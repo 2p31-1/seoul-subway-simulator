@@ -418,6 +418,20 @@ export function archFront(b:Batch,d:number,x:number,s:number,row:NonNullable<Hal
     const w=y===spring?wide:wide*Math.sqrt(.75)
     b.box('base',d,face-s*.19,y,.08,.1,w,0xdfe2de)
   }
+  // Seonghwan (#19098): beside the bay the wall comes down in steps, each under
+  // a quarter round of green glass. Sizes are estimates.
+  if(row.steps)for(let i=0;i<row.steps;i++){
+    const r=2.5,k=s,u=d+k*(half+i*r),top=8.7-i*1.45,q0=back,q1=face-s*.7
+    b.box('front-panel',u+k*r/2,(q0+q1)/2,(low+top)/2,Math.abs(q1-q0),top-low,r,paint)
+    for(let j=0;j<6;j++){
+      const [p,q]=[j,j+1].map(j=>[u+k*r*Math.sin(j/6*PI/2),top+r*Math.cos(j/6*PI/2)] as const)
+      quad('steel',[[p[0],q0,p[1]],[q[0],q0,q[1]],[q[0],q1,q[1]],[p[0],q1,p[1]]],0x2f7a5c)
+      quad('steel',[[q[0],q0,q[1]],[p[0],q0,p[1]],[p[0],q1,p[1]],[q[0],q1,q[1]]],0x2f7a5c)
+      const fan:(readonly [number,number,number])[]=[[u,q1,top],[p[0],q1,p[1]],[q[0],q1,q[1]],[u,q1,top]]
+      quad('steel',fan,glass);quad('steel',[...fan].reverse(),glass)
+      if(j%2===0)b.rod('base',b.coord(u,q1+s*.04,top),b.coord(p[0],q1+s*.04,p[1]),.03,0xa9c4b4)
+    }
+  }
   // Seonghwan (#19098): the blue name board stands over the lintel.
   if(name&&sill-head>2){
     b.box('paint',d,face+s*.1,sill-.7,.2,2.4,6.3,0xc9cdcd)
