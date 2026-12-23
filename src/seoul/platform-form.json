@@ -129,7 +129,7 @@
  {"route":"K2","ids":["242"],"pier":"#a59d80","pierShape":"wall","band":"#4c8558"},
  {"route":"K2D","ids":["234-2"],"pier":"#b4b8b5","roundel":true},
  {"route":"K2D","ids":["234-3"],"pier":"#93ac45","roundel":true},
- {"route":"K7","ids":["720"],"ceiling":"flat","girder":"#d8cdb8","girderPitch":2.8},
+ {"route":"K7","ids":["720"],"ceiling":"flat","girder":"#cdbfa6","girderPitch":2.8,"girderWide":0.8,"grille":"#a0968a","grilleAt":"all"},
  {"route":"K7","ids":["723"],"cross":"#8d8783","crossWidth":0.6,"crossPitch":3.2},
  {"route":"K8","ids":["804","805","806","807","808"],"panel":"#e2e1de"},
  {"route":"K8","ids":["806","808"],"cross":"#75797d"},
