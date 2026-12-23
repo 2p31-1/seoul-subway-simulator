@@ -895,8 +895,8 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
       return
     }
     p.fillStyle='#d9dcdc';p.fillRect(0,0,768,288)
-    // Uijeongbu (#18963) has blue letters on white louvres.
-    const bare=s.code==='110',ink=bare?'#2b4f9c':white
+    // Uijeongbu (#18963) and Jemulpo (#24556) have blue letters on white louvres.
+    const bare=s.code==='110'||s.code==='158',ink=bare?'#2b4f9c':white
     if(bare){p.fillStyle='#c3c8ca';for(let y=12;y<288;y+=24)p.fillRect(0,y,768,5)}
     else{p.fillStyle='#1b5fae';p.fillRect(9,9,750,270)}
     label(p,name+'역',384,112,bare?176:148,700,ink)

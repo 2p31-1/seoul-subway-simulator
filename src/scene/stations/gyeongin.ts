@@ -677,13 +677,15 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
     // One over each street front (#27806).
     const d=(a+z)/2-c.dir*(hall.oriel?14:0)
     for(const s of [-1,1]){
-      const out=hall.oriel===s*c.dir?3.6:-1.1
+      const out=hall.oriel===s*c.dir?6.4:-1.1
       discSign(b,d,axis(d)+(s<0?l:r)+s*out,hall.top+(out>0?1.8:.7),name,hall.disc)
     }
-  }else if(name&&st.stop.code!=='P160'){
+  }else if(name&&st.stop.code!=='P160'&&st.stop.code!=='P166'){
     // Uijeongbu (#18963) and Jiksan (#19099): over one front.
-    const side=hall.curved!==undefined?c.dir:st.stop.code==='P167'?-c.dir:0
-    const d=(a+z)/2,x=axis(d)+(side?(side<0?l:r)-side*1.4:(l+r)/2),y=hall.top+.34+(hall.vault??(hall.bow===undefined?hall.hip===undefined?0:2.7:4.1))*.98+1.95
+    // Jemulpo (#23351): beside the drum. Hoegi (#25645): on the block by the stairs.
+    const code=st.stop.code,side=hall.curved!==undefined?c.dir:code==='P167'||hall.drum!==undefined?-c.dir:code==='123'?c.dir:0
+    const d=hall.drum!==undefined?(a+z)/2+c.dir*17:code==='123'?st.d-c.dir*28:(a+z)/2
+    const x=axis(d)+(side?(side<0?l:r)-side*(code==='123'?-6.8:1.4):(l+r)/2),y=hall.top+.34+(hall.vault??(hall.bow===undefined?hall.hip===undefined?0:2.7:4.1))*.98+1.95
     const big=st.stop.code==='110'?1.5:1
     b.box('paint',d,x,y+(big-1)*1.25,.5,2.5*big,6.7*big,0xc9cdcd)
     for(const s of [-1,1]){
@@ -716,7 +718,7 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
     if(st.stop.code==='151')bugaePorch(b,c.dir>0?z:a,c.dir,edge,s,Math.min(8.2,edge*s-near-.3),hall,axis,band)
     if(hall.brow!==undefined)brow(b,(a+z)/2-c.dir*20,edge-s*.15,s,hall,axis)
     // Dujeong has its arch outside the yard but no rooms behind it.
-    if(hall.arch&&edge*s>near)archFront(b,(a+z)/2,edge,s,hall.arch,axis,hall.glass,band)
+    if(hall.arch&&edge*s>near)archFront(b,(a+z)/2,edge,s,hall.arch,axis,hall.glass,band,st.stop.code==='P166'?name:undefined)
     if(st.stop.code==='123'){
       // Covered stairs on both sides; the south one hides three of the piers.
       const north=s===c.dir,top=st.d+c.dir*(north?-22.6:-7.4),way=(m:number)=>top+s*m

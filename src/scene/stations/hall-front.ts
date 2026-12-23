@@ -86,7 +86,7 @@ function portal(b:Batch,d:number,x:number,s:number,low:number,{paint,crown,fill}
 /** How far the street front of Juan stands out from its mapped outline, which
  *  is straight. The front in the photos (#19391, #25136) is bowed over its whole
  *  length; the depth is an estimate. `u` runs from -1 to 1 along the front. */
-export const juanBulge=(u:number)=>.4+5.6*(1-u*u)
+export const juanBulge=(u:number)=>.4+8.6*(1-u*u)
 /** Bowed front of Juan: blank panels, a band of glass under wide eaves and a
  *  strip of windows with a brown frame towards one end `k`. */
 export function juanFront(b:Batch,a:number,z:number,x:number,s:number,k:number,hall:Hall,axis:(d:number)=>number){
@@ -199,14 +199,17 @@ export function barrelStair(b:Batch,top:number,way:number,x:number,s:number,high
     const a=Math.PI*i/8
     return [middle-half*Math.cos(a),2.2+1.15*Math.sin(a)] as const
   })
-  const frame=0xdde1dd,roof=hall.porch!
+  const frame=0xdde1dd
   const rib=(t:number,y:number,r=.045)=>{
     for(let i=1;i<arch.length;i++)b.rod('paint',at(t,arch[i-1][0],y+arch[i-1][1]),at(t,arch[i][0],y+arch[i][1]),r,frame)
     for(const u of [inner,outer])b.rod('paint',at(t,u,y-.25),at(t,u,y+2.2),r,frame)
   }
+  // Juan (#19391): every second sheet of the tube is nearly black.
+  let sheet=0
   for(let k=1;k<nodes.length;k++){
     const [p,h]=nodes[k-1],[q,g]=nodes[k],n=Math.max(1,Math.round((q-p)/1.7))
     for(let j=0;j<n;j++){
+      const roof=hall.oriel!==undefined&&sheet++%2?0x2b3937:hall.porch!
       const t0=p+(q-p)*j/n,t1=p+(q-p)*(j+1)/n,y0=h+(g-h)*j/n,y1=h+(g-h)*(j+1)/n
       for(let i=1;i<arch.length;i++)both('steel',[at(t0,arch[i-1][0],y0+arch[i-1][1]),at(t1,arch[i-1][0],y1+arch[i-1][1]),at(t1,arch[i][0],y1+arch[i][1]),at(t0,arch[i][0],y0+arch[i][1])],roof)
       for(const u of [inner,outer]){
@@ -226,7 +229,7 @@ export function barrelStair(b:Batch,top:number,way:number,x:number,s:number,high
   // The upper end is closed; the mouth carries a stouter hoop and the name.
   const [end,foot]=nodes[nodes.length-1]
   both('front-panel',[at(0,inner,high-.42),at(0,outer,high-.42),at(0,outer,high+2.2),at(0,inner,high+2.2)],hall.wall,2.4)
-  for(let i=1;i<arch.length;i++)both('steel',[at(0,middle,high+2.2),at(0,middle,high+2.2),at(0,arch[i][0],high+arch[i][1]),at(0,arch[i-1][0],high+arch[i-1][1])],roof)
+  for(let i=1;i<arch.length;i++)both('steel',[at(0,middle,high+2.2),at(0,middle,high+2.2),at(0,arch[i][0],high+arch[i][1]),at(0,arch[i-1][0],high+arch[i-1][1])],hall.porch!)
   rib(end,foot,.13)
   if(!band)return
   const d=top+way*(end+.02),q=axis(d)+x+s*middle
@@ -383,14 +386,14 @@ export function frontMouth(b:Batch,d:number,x:number,s:number,hall:Hall,axis:(d:
  *  Seonghwan (#19098) a tall grey bay under a green barrel, Seojeongni
  *  (#26605) a cream tower. Wall, large glazed
  *  arch over the doors and the name between them. Sizes are estimates. */
-export function archFront(b:Batch,d:number,x:number,s:number,row:NonNullable<Hall['arch']>,axis:(d:number)=>number,glass:number,band?:string){
+export function archFront(b:Batch,d:number,x:number,s:number,row:NonNullable<Hall['arch']>,axis:(d:number)=>number,glass:number,band?:string,name?:string){
   const {half,spring,rise,paint,roof,deep}=row,low=-1.7,n=16,back=axis(d)+x-s*.4,face=axis(d)+x+s*deep
   const at=(i:number,q:number,k=1)=>[d-half*k*Math.cos(PI*i/n),q,spring+rise*k*Math.sin(PI*i/n)] as const
   const quad=(key:string,p:(readonly [number,number,number])[],color:number,tile?:number)=>{
     const g=p.map(([u,q,y])=>b.coord(u,q,y))
     b.quad(key,g[0],g[1],g[2],g[3],color,tile)
   }
-  const sill=3.7,inner=.74
+  const sill=row.sill??3.7,head=row.door??sill-1.3,inner=.74
   for(let i=0;i<n;i++){
     const [p,q,u,v]=[at(i,face),at(i+1,face),at(i+1,face,inner),at(i,face,inner)]
     quad('front-panel',[p,q,u,v],paint,2.4)
@@ -404,20 +407,25 @@ export function archFront(b:Batch,d:number,x:number,s:number,row:NonNullable<Hal
     b.box('front-panel',d+k*(half-.15),(back+face)/2,(low+spring)/2,Math.abs(face-back),spring-low,.3,paint)
   }
   const wide=half*2*inner
-  b.box('front-panel',d,face-s*.2,sill-.65,.4,1.3,wide,paint)
-  b.box('steel',d,face-s*1.1,(low+sill-1.3)/2,.08,sill-1.3-low,wide,0x2f3c40)
+  b.box('front-panel',d,face-s*.2,(sill+head)/2,.4,sill-head,wide,paint)
+  b.box('steel',d,face-s*1.1,(low+head)/2,.08,head-low,wide,0x2f3c40)
   for(let i=0;i<=8;i++){
     const u=d+(i/8-.5)*wide,y=spring+rise*inner*Math.sqrt(Math.max(0,1-(1-i/4)**2))
-    b.box('steel',u,face-s*1.04,(low+sill-1.3)/2,.07,sill-1.3-low,.07,0x9ba1a3)
+    b.box('steel',u,face-s*1.04,(low+head)/2,.07,head-low,.07,0x9ba1a3)
     if(i&&i<8)b.box('base',u,face-s*.2,(sill+y)/2,.09,y-sill,.1,0xdfe2de)
   }
   for(const y of [spring,spring+rise*inner*.5]){
     const w=y===spring?wide:wide*Math.sqrt(.75)
     b.box('base',d,face-s*.19,y,.08,.1,w,0xdfe2de)
   }
+  // Seonghwan (#19098): the blue name board stands over the lintel.
+  if(name&&sill-head>2){
+    b.box('paint',d,face+s*.1,sill-.7,.2,2.4,6.3,0xc9cdcd)
+    b.face(name,d,face+s*.21,sill-.7,6.1,2.2875,s*HALF)
+  }
   if(!band)return
-  b.box('paint',d,face+s*.06,sill-.62,.12,.9,7.2,0xb9bebf)
-  b.face(band,d,face+s*.125,sill-.62,7.06,.82,s*HALF)
+  b.box('paint',d,face+s*.06,head+.68,.12,.9,7.2,0xb9bebf)
+  b.face(band,d,face+s*.125,head+.68,7.06,.82,s*HALF)
 }
 
 /** Bowed front of pale panels with a raised middle, Jinwi (#24953, #19096):
@@ -506,7 +514,7 @@ export function sweptRoof(b:Batch,d:number,x:number,s:number,k:number,half:numbe
  *  #25136): rounded ends, a tiled skirt with a salmon edge, a dark slit in the
  *  middle and a flat roof beyond the glass. Sizes are estimates. */
 export function oriel(b:Batch,d:number,x:number,s:number,low:number,hall:Hall,axis:(d:number)=>number,drop=.35){
-  const half=8.6,deep=3.4,n=14,top=hall.top-drop,sill=low+2.3
+  const half=8.6,deep=5,n=14,top=hall.top-drop,sill=low+2.3,out=1.9
   const at=(i:number,y:number,k=0)=>{
     const u=-1+2*i/n,o=deep*Math.pow(1-Math.abs(u)**4,.5)+k*(Math.abs(u)<1?1:0)
     return b.coord(d+u*(half+k),axis(d+u*half)+x+s*o,y)
@@ -521,9 +529,11 @@ export function oriel(b:Batch,d:number,x:number,s:number,low:number,hall:Hall,ax
     b.rod('steel',at(i,(sill+top)/2),at(i+1,(sill+top)/2),.045,0xc6cbc7)
     const [p,q]=[at(i,low),at(i+1,low)],inner=(j:number,y:number)=>b.coord(d+(-1+2*j/n)*half,axis(d+(-1+2*j/n)*half)+x-s*.2,y)
     b.quad('base',p,q,inner(i+1,low),inner(i,low),0xa9a69c)
-    for(const [y,k] of [[top,1.3],[top+.42,1.3]])b.quad('base',at(i,y,k),at(i+1,y,k),inner(i+1,y),inner(i,y),y>top?hall.roof:0xc4c0b4)
-    b.quad('base',at(i,top,1.3),at(i+1,top,1.3),at(i+1,top+.42,1.3),at(i,top+.42,1.3),0xb8a99a)
+    for(const [y,k] of [[top,out],[top+.62,out]])b.quad('base',at(i,y,k),at(i+1,y,k),inner(i+1,y),inner(i,y),y>top?hall.roof:0xc4c0b4)
+    b.quad('base',at(i,top,out),at(i+1,top,out),at(i+1,top+.62,out),at(i,top+.62,out),0xb8a99a)
   }
+  // Tiled block under the room, set back from its rim.
+  for(const k of [-1,1])b.box('front-panel',d+k*(half/2+.2),axis(d)+x+s*(deep/2-1.1),(low-1.7)/2,half-2.6,low+1.7,deep-.6,hall.wall)
   // The slit runs down to the street as a glazed lift shaft.
   b.box('steel',d,axis(d)+x+s*(deep-.75),(low-1.7)/2,1.4,low+1.7,2.4,hall.glass)
   for(const k of [-1,1])b.box('steel',d+k*1.2,axis(d)+x+s*(deep-.05),(low-1.7)/2,.1,low+1.7,.1,0xc6cbc7)
