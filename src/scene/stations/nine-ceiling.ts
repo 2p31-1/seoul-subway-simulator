@@ -229,6 +229,11 @@ export function nineBeds(b:Batch,id:string,{left,right,z,gate,y,top,lane}:Room,m
     b.quad('granite',b.coord(z-.03,l,y+.3),b.coord(z-.03,l,top-.4),b.coord(z-.03,r,top-.4),b.coord(z-.03,r,y+.3),0x6f7270)
     greenWall(b,z-.03,l+.1,r-.1,y+.6,top-.45)
     bed(b,y,[[d,l],[d,r],[z-.04,r],[z-.04,l]],Array.from({length:7},(_,i):[number,number,number]=>[z-.6,l+(r-l)*(i+.5)/7,i%2?.6:.85]),0xd2d1cb)
+    // Round brown pots stand about the floor nearby. Photo 46957.
+    for(let i=0;i<6;i++){
+      const u=gate+5.4+Math.floor(i/2)*2.1+i%2*.8,x=left+2.1+i%2*.95
+      b.pole('base',u,x,y+.2,.3,.4,0x5a3a2e);b.pole('base',u,x,y+.405,.25,.02,0x3a3128)
+    }
   }
   if(id==='938'||id==='919'){
     // Heukseok keeps shrubs behind a dark kerb. Photo 47165.

@@ -11,6 +11,7 @@ function draw(id,beds,vault){
     box:(_,d,x,y,w,h,l,c,yaw=0)=>{
       for(const s of [-1,1])points.push(new T.Vector3(x+s*Math.cos(yaw)*w/2,y,d+s*Math.abs(Math.sin(yaw))*w/2))
     },
+    pole:(_,d,x,y,r,h)=>{for(const s of [-1,1])points.push(new T.Vector3(x+s*r,y+s*h/2,d+s*r))},
     sweep:(_,a,z,p)=>{for(const [x,y] of p)points.push(new T.Vector3(x,y,a),new T.Vector3(x,y,z))}
   }
   if(vault)return nineVault(b,room.left,room.right,room.gate+3.4,room.z,room.top,room.top+3.9),{points}

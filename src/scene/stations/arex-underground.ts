@@ -11,9 +11,10 @@ export const arexUnderground:Record<string,Fit>={
   // Gongdeok: walls of dark and light stone strips, ribbed white columns.
   A02:{floor:0x706c64,wall:0xa3a5a4,second:0x5a5d60,panel:[.62,3.4],skirt:.1,roof:3.35,ceiling:0xbdbebc,lining:steel,row:true,pads:true,
     lights:[[1.75,'along',3],[3,'along',3],[-1.2,'along',5.4]],wells:16,columns:{r:.72,pitch:9.6,color:0xdcdddb,u:3.9},cubes:true},
-  // Hongik Univ.: grey stone from wall to floor, crosswise tube pairs.
+  // Hongik Univ.: grey stone from wall to floor, tube pairs along the track.
+  // Photos 29383, 4415 and 3072.
   A03:{floor:0x68645f,wall:0x64676a,panel:[1.8,.9],bond:true,joint:0x424547,skirt:.1,roof:3.3,ceiling:0x9b9a97,lining:steel,row:true,pads:true,
-    lights:[[2.35,'cross',1.8],[-1.3,'cross',1.8]],wells:16},
+    lights:[[1.9,'along',2.7],[3.5,'along',2.7],[-1.3,'along',2.7]],wells:16},
   // Digital Media City: dark slate floor, thick ribbed columns, beige-grey
   // stone. Photo 24642.
   A04:{floor:0x5b5954,wall:0xa6a29a,panel:[1.8,.9],skirt:.12,roof:3.35,ceiling:0xc0c0bd,lining:steel,row:true,pads:true,

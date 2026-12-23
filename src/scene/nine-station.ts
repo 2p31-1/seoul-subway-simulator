@@ -439,12 +439,6 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
         b.sweep('ribs',Math.min(start,approach),Math.max(start,approach),[[x-.15,f+.015],[x+.15,f+.015]],0xf3bd49,.3)
       }
     }
-    // Round brown planters by the seats: photo 46957. Their places are estimated.
-    if(code===937)for(const dir of [-1,1])for(const [t,q] of [[7.4,-.75],[7.4,.75],[9.2,0]]){
-      const x=island?centre+q:at(width-1.2+q*.5)
-      b.pole('base',mid+dir*t,x,f+.2,.3,.4,0x5a3a2e)
-      b.pole('base',mid+dir*t,x,f+.405,.25,.02,0x3a3128)
-    }
     // Sports Complex has one broad dark band along the foot of the wall.
     if(code===930&&!island)b.sweep('granite',a,z,[[Math.min(at(width-1.7),at(width-1.2)),f+.006],[Math.max(at(width-1.7),at(width-1.2)),f+.006]],0x44464b,1)
     for(const d of pitches(6)){
