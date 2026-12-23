@@ -2,7 +2,7 @@ import * as T from 'three'
 import type {Course} from '../../course.ts'
 import type {Batch} from '../geometry.ts'
 import {tint} from '../geometry.ts'
-import {bankSurface} from '../rail-ground.ts'
+import {bankSurface,railFoot} from '../rail-ground.ts'
 import {gapAt} from '../way.ts'
 import {vaultPoint} from '../mountain-tunnel.ts'
 
@@ -95,6 +95,58 @@ export function darkCut(b:Batch,a:number,z:number){
     face(height,d=>height(d)+.05,0,.5,0xa39d8f)
     face(d=>height(d)+.05,()=>-1.5,.5,15,0xffffff,bankSurface(b))
   }
+}
+
+/** Two lift towers with a blue-roofed passage and stair on the left of the
+ * bank past Samdong (y1SC3C0GhiI 537-552 s). The first tower stands where the
+ * clear screen begins. Sizes and the run of the stair are estimated from the
+ * angle of view, and the far tower from the time the train takes to reach it. */
+export const liftSite=(c:Course)=>site(c,'K412',117.4,120)
+const FAR_LIFT=38
+export function hillLift(b:Batch,a:number,z:number){
+  const c=b.course,s=liftSite(c)
+  if(!s||s.a<a||s.a>=z)return
+  const side=-c.dir,d=(s.a+s.z)/2,x=(q:number,out:number)=>(side<0?0:gapAt(c,q))+side*out
+  const frame=0xa9b2b4,blue=0x31578c,rib=0x7d9cc9
+  const tower=(q:number)=>{
+    const low=Math.min(-3.6,railFoot(c,q,x(q,8),-6,3,3))-.6,top=3.5,mid=(low+top)/2,tall=top-low
+    b.box('glass',q,x(q,7.4),mid,2.3,tall-.4,2.3,0x5f8f8a)
+    for(const o of [-1,1])for(const e of [-1,1])b.box('paint',q+o*1.2,x(q,7.4+e*1.2),mid,.2,tall,.2,frame)
+    for(let y=top-.1;y>low;y-=1.55)for(const o of [-1,1]){
+      b.box('paint',q+o*1.2,x(q,7.4),y,2.4,.14,.14,frame);b.box('paint',q,x(q,7.4+o*1.2),y,.14,.14,2.4,frame)
+    }
+    b.box('base',q,x(q,7.4),top+.1,2.9,.24,2.9,0xd5d9d9)
+  }
+  tower(d);tower(d+c.dir*FAR_LIFT)
+  // One bay of deck, rails and arched blue sheet between two cross sections.
+  type At=(q:number,y:number)=>T.Vector3
+  const arch=[[-1.5,2.2],[-.95,2.62],[0,2.8],[.95,2.62],[1.5,2.2]]
+  const bay=(p:At,n:At)=>{
+    b.quad('cement',p(-1.2,0),n(-1.2,0),n(1.2,0),p(1.2,0),0xb7b9b4,2)
+    for(const q of [-1.2,1.2]){
+      b.quad('cement',p(q,-.45),n(q,-.45),n(q,0),p(q,0),0xa5a9a7,2)
+      for(const y of [.45,.75,1.05])b.rod('steel',p(q,y),n(q,y),.03,0xc6cccd)
+      b.rod('paint',p(q,-.2),p(q,2.4),.055,rib)
+    }
+    for(let i=0;i<4;i++){
+      const [q,y]=arch[i],[r,w]=arch[i+1]
+      b.quad('paint',p(q,y),n(q,y),n(r,w),p(r,w),blue)
+      b.rod('paint',p(q,y+.02),p(r,w+.02),.045,rib)
+    }
+  }
+  // The stair leaves the tower towards the station and drifts away from the bank.
+  const run=27,n=9,end=Math.min(-3.6,railFoot(c,d-c.dir*run,x(d-c.dir*run,13),-6,3,3)+.2)
+  const stair=(i:number):At=>(q,y)=>{
+    const t=i/n,e=d-c.dir*(1.3+run*t)
+    return b.coord(e,x(e,9+4.4*t+q),-1.6+(end+1.6)*t+y)
+  }
+  for(let i=0;i<n;i++)bay(stair(i),stair(i+1))
+  // The level passage runs on between the towers, its roof just under the eye.
+  const m=12,level=(i:number):At=>(q,y)=>{
+    const e=d+c.dir*(1.3+(FAR_LIFT-2.6)*i/m)
+    return b.coord(e,x(e,7.6+q),-2.3+y)
+  }
+  for(let i=0;i<m;i++)bay(level(i),level(i+1))
 }
 
 /** Mouth of the first bore past Samdong, on the course's own chainage. */

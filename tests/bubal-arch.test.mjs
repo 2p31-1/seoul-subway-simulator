@@ -5,7 +5,7 @@ import {Course} from '../src/course.ts'
 import {departure} from '../src/seoul/network.ts'
 import {railDecks} from '../src/scene/rail-ground.ts'
 import {barriers} from '../src/scene/verge.ts'
-import {archSite,cutSite,headwallSite,openShoulder,ribAt} from '../src/scene/stations/bubal-arch.ts'
+import {archSite,cutSite,headwallSite,liftSite,openShoulder,ribAt} from '../src/scene/stations/bubal-arch.ts'
 
 for(const dir of [1,-1])test('The orange arch before Bubal stands on its bridge '+dir,()=>{
   const {tracks,plan}=departure(db,'Kh',dir>0?0:db.Kh.stops.length-1,dir)
@@ -40,4 +40,11 @@ test('The new Suin section has no wire fence, unlike the old Ansan Line',()=>{
   const at=code=>c.stations.find(s=>s.stop.code===code).d
   for(const code of ['K247','K248','K249','K250'])assert.ok(openShoulder(c,at(code)+500),code)
   for(const code of ['K246','K251','K254'])assert.ok(!openShoulder(c,at(code)+500),code)
+})
+for(const dir of [1,-1])test('The lift by the Samdong bank stands where the clear screen begins '+dir,()=>{
+  const {tracks,plan}=departure(db,'Kh',dir>0?0:db.Kh.stops.length-1,dir)
+  const c=new Course(plan.line,dir,tracks),s=liftSite(c),d=(s.a+s.z)/2
+  const at=q=>barriers(c,q-.5,q+.5).filter(r=>r.side===-dir).map(r=>r.style)
+  assert.ok(at(d+dir*12).includes('bankGlass'),at(d+dir*12).join())
+  assert.ok(at(d-dir*12).includes('bankMesh'),at(d-dir*12).join())
 })

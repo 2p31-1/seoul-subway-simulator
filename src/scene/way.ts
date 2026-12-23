@@ -1,5 +1,5 @@
 import {stayTowers,viaductRail} from './stations/chowol-viaduct.ts'
-import {darkCut,flatHeadwall,openShoulder,orangeArch} from './stations/bubal-arch.ts'
+import {darkCut,flatHeadwall,hillLift,openShoulder,orangeArch} from './stations/bubal-arch.ts'
 import {roadBox} from './stations/road-boxes.ts'
 import {openFields,walledCut} from './stations/sindun.ts'
 import {depotOpenings,serviceWalk} from './stations/everline-yard.ts'
@@ -967,6 +967,7 @@ function trackSpan(b:Batch,a:number,z:number){
   orangeArch(b,a,z)
   darkCut(b,a,z)
   flatHeadwall(b,a,z)
+  hillLift(b,a,z)
   roadBox(b,a,z)
   yongsanFlyover(b,a,z)
   yongsanNorthYard(b,a,z)
