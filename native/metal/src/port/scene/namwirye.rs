@@ -281,6 +281,15 @@ const SCREENS: [Screen; 3] = [
     Screen { start: 264., end: 432., side: 1. },
 ];
 
+// The Sanseong hillside climbs more steeply in the final cutting.
+fn wall_height(t: f64) -> f64 {
+    if t > 0. { js::max(0., (t - 423.) * 0.038) } else { js::max(0., (-t - 426.) * 0.043) }
+}
+/// Height over the rails of the walls that `namwirye_approach` draws, 3.72 m from the outer tracks.
+pub fn namwirye_wall(c: &Course, d: f64) -> Option<f64> {
+    let st = c.nearest(d);
+    (&*c.line.code == "K8" && st.stop.code == "821").then(|| wall_height((d - st.d) * c.dir))
+}
 fn boundary(b: &Batch, a: f64, z: f64, st: &Platform, side: f64, edge: f64) {
     let dir = b.course.dir;
     let at = |t: f64| st.d + dir * t;
@@ -323,8 +332,7 @@ fn boundary(b: &Batch, a: f64, z: f64, st: &Platform, side: f64, edge: f64) {
                 b.box_(Mat::BASE, d, edge + side * 0.19, 1.82, 0.15, 3.02, 0.121, SLATE);
                 b.box_(Mat::STEEL, d, edge + side * 0.11, 1.82, 0.035, 3.02, 0.144, ALUMINIUM);
             }
-            // The Sanseong hillside climbs more steeply in the final cutting.
-            let height = if t > 0. { js::max(0., (t - 423.) * 0.038) } else { js::max(0., (-t - 426.) * 0.043) };
+            let height = wall_height(t);
             if height < 0.1 {
                 break 'next;
             }

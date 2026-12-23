@@ -23,6 +23,7 @@ use super::hanyang_yard::{Overlay, hanyang_overlay};
 pub use super::land::{Land, SideTrack, Surface};
 use super::land::{Cell, TerrainNodes, Towers, TunnelNode, Yards};
 use super::magok::banghwa_deck;
+use super::namwirye::namwirye_wall;
 use super::oksu_bank::{oksu_ground, oksu_rail_level};
 use super::oksu_station::oksu_mapped;
 use super::oryu_yard::oryu_mapped_yard;
@@ -77,6 +78,16 @@ fn portals(c: &Course) -> Vec<f64> {
 /// `tunnelFrame.z` above which the ground is left out at any height, not only
 /// as high as a tunnel: between the retaining walls of an open cut.
 const SKY: f64 = 100.;
+/// Height over the rails of the walls beside an open cut.
+fn cut_rise(c: &Course, d: f64) -> f64 {
+    namwirye_wall(c, d).unwrap_or_else(|| c.surface_level(d) - c.frame(d).y)
+}
+/// Middle of the space between the walls, and the factor that makes it 12.8 m wide.
+fn opening(c: &Course, d: f64) -> (f64, f64) {
+    let (left, right) = (outer_axis(c, d, -1.), outer_axis(c, d, 1.));
+    let wall = if namwirye_wall(c, d).is_none() { 2.83 } else { 3.72 };
+    ((left + right) / 2., 6.4 / ((right - left) / 2. + wall))
+}
 
 /// Elevations every 64 m, in the same local metres as the track. Only the
 /// surface around the railway is lowered; the rail profile is untouched.
@@ -198,7 +209,7 @@ impl Heights {
         let upstream = cheongdam || ["Kc", "Ke", "Kf"].iter().any(|k| code.starts_with(k));
         let river = |d: f64| {
             // The banks stay up behind high walls, which begin 10 m from the water (way.rs).
-            let bank = if code.starts_with('K') && c.surface_level(d) - c.frame(d).y > 3. { 10. } else { 42. };
+            let bank = if code.starts_with('K') && cut_rise(c, d) > 3. { 10. } else { 42. };
             !upstream && c.track.water.iter().flatten().any(|[a, b]| a - bank < d && d < b + bank)
         };
         let plain = |d: f64| {
@@ -221,7 +232,7 @@ impl Heights {
             code.starts_with('K')
                 && d > 0.
                 && d < c.length
-                && c.surface_level(d) - c.frame(d).y > 0.8
+                && cut_rise(c, d) > 0.8
                 && !(river(d) || plain(d) || gyeongwon(d) || yard(d) || arex_west_at(c, d))
                 && !(code.starts_with("K1") && c.nearest(d).stop.code == "139")
         };
@@ -283,7 +294,7 @@ impl Heights {
             } else if plain(d) {
                 p.y - 2.1
             } else if walled(d) {
-                c.surface_level(d) - 0.1
+                p.y + cut_rise(c, d) - 0.1
             } else {
                 // Take no more off a hillside than the formation needs in front of a
                 // tunnel, or the bore stands above the ground behind its mouth.
@@ -318,7 +329,7 @@ impl Heights {
                         if (own - d).abs() >= (if walled(d) { 48. } else { 1. })
                             && !c.tunnel(own)
                             && walled(own)
-                            && c.surface_level(own) - c.frame(own).y > 3.
+                            && cut_rise(c, own) > 3.
                         {
                             continue;
                         }
@@ -404,10 +415,19 @@ impl Heights {
                 if range > 64. * 64. || self.nodes.get(&(u, v)).is_some_and(|n| range >= n.range) {
                     continue;
                 }
-                let x = ((dz * p.dx - dx * p.dz) * c.layout_sign(d) - centre) * scale;
                 let s = d + dx * p.dx + dz * p.dz;
                 // Fall through zero at the headwall, wherever it is between the vertices.
                 let inside = inside(c, s, portals, walled);
+                // The space between the walls keeps its width up to the headwall. Behind
+                // a deep mouth nothing shows of a hole wider than the bore.
+                let cut = inside > SKY || inside > 1. && cut_rise(c, s) > 8.;
+                let (centre, scale, drop) = if cut {
+                    let (centre, scale) = opening(c, d);
+                    (centre, scale, 0.)
+                } else {
+                    (centre, scale, drop)
+                };
+                let x = ((dz * p.dx - dx * p.dz) * c.layout_sign(d) - centre) * scale;
                 self.nodes.insert((u, v), TunnelNode { range, x, y: c.frame(s).y - drop, inside });
             }
         }
@@ -416,8 +436,7 @@ impl Heights {
     fn cut_clearance(&mut self, c: &Course, d: f64, portals: &[f64], walled: &dyn Fn(f64) -> bool) {
         let p = c.frame(d);
         let (i, j) = (js::round(p.x / 32.) as i32, js::round(p.z / 32.) as i32);
-        let (left, right) = (outer_axis(c, d, -1.), outer_axis(c, d, 1.));
-        let (centre, scale) = ((left + right) / 2., 6.4 / ((right - left) / 2. + 2.83));
+        let (centre, scale) = opening(c, d);
         for u in i - 2..=i + 2 {
             for v in j - 2..=j + 2 {
                 let (dx, dz) = (u as f64 * 32. - p.x, v as f64 * 32. - p.z);

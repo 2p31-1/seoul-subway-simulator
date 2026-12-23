@@ -1,4 +1,4 @@
-import type {Platform} from '../course.ts'
+import type {Course,Platform} from '../course.ts'
 import {HALF,PI,type Batch,type ProfilePoint} from './geometry.ts'
 import {support,supports,suspension} from './catenary.ts'
 import {gapAt} from './way.ts'
@@ -193,6 +193,13 @@ const screens=[
   {start:132,end:339,side:-1},
   {start:264,end:432,side:1}
 ]
+// The Sanseong hillside climbs more steeply in the final cutting.
+const wallHeight=(t:number)=>t>0?Math.max(0,(t-423)*.038):Math.max(0,(-t-426)*.043)
+/** Height over the rails of the walls that `namwiryeApproach` draws, 3.72 m from the outer tracks. */
+export function namwiryeWall(c:Course,d:number){
+  const st=c.nearest(d)
+  return c.line.code==='K8'&&st.stop.code==='821'?wallHeight((d-st.d)*c.dir):undefined
+}
 function boundary(b:Batch,a:number,z:number,st:Platform,side:number,edge:number){
   const dir=b.course.dir
   const at=(t:number)=>st.d+dir*t
@@ -214,8 +221,7 @@ function boundary(b:Batch,a:number,z:number,st:Platform,side:number,edge:number)
       b.box('base',d,edge+side*.19,1.82,.15,3.02,.121,slate)
       b.box('steel',d,edge+side*.11,1.82,.035,3.02,.144,aluminium)
     }
-    // The Sanseong hillside climbs more steeply in the final cutting.
-    const height=t>0?Math.max(0,(t-423)*.038):Math.max(0,(-t-426)*.043)
+    const height=wallHeight(t)
     if(height<.1)continue
     const x=edge+side*.59
     b.box('cement',d,x,(height-1.25)/2,.44,height+1.25,3.031,0x96948a)

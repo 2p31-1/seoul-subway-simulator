@@ -15,6 +15,9 @@ test('walls of open cuts end near the land behind them and hold no earth or stre
     // West of Digital Media City the airport line has railings and no walls.
     // Land raised there would stand in the open. Three samples near Namwirye do.
     assert.ok(row.open<=24,JSON.stringify(row))
+    // The opening meets the walls that are drawn. Near Namwirye they stand
+    // further out, and turf hung in the air before them. Bends leave a lip.
+    assert.ok(row.ledge<=(row.key==='K8'?0:40),JSON.stringify(row))
     // Deep mouths are sunk in the ground. Low walls beside embankments still show.
     assert.ok(row.most<6,JSON.stringify(row))
   }

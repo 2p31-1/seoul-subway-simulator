@@ -4,6 +4,8 @@
 //   roads   a street or its pavement reaches into the train's way (metres of street)
 //   open    the land stands more than 1 m over everything built beside the line,
 //           where a wall should hold it (metres of line)
+//   ledge   a strip of land is left between the opening and the inner face of
+//           the wall that is drawn, more than 0.3 m over the rails (metres of line)
 //   buried  land lies on the rails or in the train's way inside the walls
 // One JSON line per route, with --runs one per stretch. Terrain comes from the
 // 64 m elevation grid, so this checks the model only.
@@ -14,11 +16,12 @@ import {gapAt,outerAxis,trackSection} from '../../src/scene/way.ts'
 import {joinOpenings} from '../../src/scene/yard-joins.ts'
 import {arexWestAt} from '../../src/scene/arex-west.ts'
 import {corrected} from '../../src/scene/road-grade.ts'
+import {cutRise} from '../../src/scene/seoul-land.ts'
 import {vergeLand} from '../../src/scene/verge.ts'
 import {scenery} from './audit-sidetracks.mjs'
 
 const options=process.argv.slice(2),keys=options.filter(k=>!k.startsWith('--')),step=8
-const seen=new Set(),sum={walls:0,bare:0,open:0,buried:0,roads:0}
+const seen=new Set(),sum={walls:0,bare:0,open:0,ledge:0,buried:0,roads:0}
 // Collect what trackSection builds, without drawing it. Boards are painted on
 // canvases that nobody looks at here.
 const pen=new Proxy(function(){},{get:(_,k)=>k===Symbol.toPrimitive?()=>0:k==='width'?10:k==='data'?new Uint8ClampedArray(4):pen,apply:()=>pen,set:()=>true})
@@ -39,7 +42,7 @@ Batch.prototype.sweep=function(key,a,z,points,color,tile,step,shift){
 }
 Batch.prototype.finish=function(){return this}
 for(const key of Object.keys(routes).filter(k=>!keys.length||keys.includes(k))){
-  const land=scenery(key,1),c=land.c,out={key,walls:0,bare:0,open:0,buried:0,roads:0,most:0},runs=[]
+  const land=scenery(key,1),c=land.c,out={key,walls:0,bare:0,open:0,ledge:0,buried:0,roads:0,most:0},runs=[]
   vergeLand.set(c,land)
   // As in audit-tunnel-cover: the ground shader interpolates these.
   const masked=(x,z,ground)=>{
@@ -57,7 +60,7 @@ for(const key of Object.keys(routes).filter(k=>!keys.length||keys.includes(k))){
   let cell=-1
   for(let d=0;d<c.length;d+=step){
     if(c.tunnel(d)||c.track.water?.some(([a,b])=>d>a-10&&d<b+10))continue
-    const p=c.frame(d),top=c.surfaceLevel(d)-p.y
+    const p=c.frame(d),top=cutRise(c,d)
     if(top<.8||c.line.code.startsWith('K1')&&c.before(d).stop.code==='139')continue
     const id=Math.round(p.x/12)+','+Math.round(p.z/12)
     if(seen.has(id))continue
@@ -75,6 +78,15 @@ for(const key of Object.keys(routes).filter(k=>!keys.length||keys.includes(k))){
       return earth-Math.max(-1,...held.map(o=>o.top))
     }))
     if(loose>1)note('open',d,loose)
+    const strip=Math.max(...[-1,1].map(e=>{
+      if(joinOpenings(c,d,d+.01,e).length)return 0
+      const x=outerAxis(c,d,e)*e
+      const faces=built.filter(o=>o.a<=d&&o.z>=d&&o.top>1).map(o=>o.x(d)).map(([l,r])=>e>0?l:-r).filter(l=>l>x+1.6&&l<x+4.5)
+      if(!faces.length)return 0
+      const q=(Math.min(...faces)-.12)*e*c.layoutSign(d),X=p.x-p.dz*q,Z=p.z+p.dx*q,ground=land.ground(X,Z)
+      return masked(X,Z,ground)?0:ground-p.y
+    }))
+    if(strip>.3)note('ledge',d,strip)
     if(arexWestAt(c,d))continue
     out.walls+=step
     const s=c.layoutSign(d),at=q=>[p.x-p.dz*q*s,p.z+p.dx*q*s],gap=gapAt(c,d)
@@ -89,7 +101,7 @@ for(const key of Object.keys(routes).filter(k=>!keys.length||keys.includes(k))){
   const tiles=new Set(),near=new Map()
   for(let d=0;d<c.length;d+=4){
     const p=c.frame(d)
-    if(c.tunnel(d)||c.surfaceLevel(d)-p.y<.8)continue
+    if(c.tunnel(d)||cutRise(c,d)<.8)continue
     const k=Math.floor(p.x/16)+','+Math.floor(p.z/16)
     if(!near.has(k))near.set(k,[])
     near.get(k).push({d,p})
@@ -116,7 +128,7 @@ for(const key of Object.keys(routes).filter(k=>!keys.length||keys.includes(k))){
     }
   }
   out.roads=Math.round(out.roads)
-  for(const k of ['walls','bare','open','buried','roads'])sum[k]+=out[k]
+  for(const k of ['walls','bare','open','ledge','buried','roads'])sum[k]+=out[k]
   if(!options.includes('--runs'))console.log(JSON.stringify({...out,most:+out.most.toFixed(1)}))
   else for(const r of runs)console.log(JSON.stringify({key,kind:r.kind,near:c.before(r.from).stop.name,after:Math.round(r.from-c.before(r.from).d),length:r.to-r.from+step,size:+r.size.toFixed(1)}))
 }
