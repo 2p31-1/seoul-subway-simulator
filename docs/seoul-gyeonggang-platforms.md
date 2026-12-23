@@ -9,9 +9,9 @@
 | 곤지암 | 상아색 보. 계단 양옆은 기둥이 두 줄이다. 바닥에 짙은 판석이 엇갈려 놓인다. | [2020년 승강장](https://commons.wikimedia.org/wiki/File:20200725_%EA%B3%A4%EC%A7%80%EC%95%94%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | 신둔도예촌 | 바닥을 가로지르는 짙은 띠가 일정하게 되풀이된다. | [승강장과 연결 통로](https://elecs.tistory.com/193), [승강장](https://sta.nuttari.net/overseas/korea/gyeonggang/sindundoyechon) |
 | 이천 | 흰 보와 흰 대기실, 바닥의 짙은 띠. | [승강장](https://sta.nuttari.net/overseas/korea/gyeonggang/icheon) |
-| 부발 | 갈색으로 바랜 보. 다른 역보다 짙다. 대기실은 주황색이다. | [승강장](https://commons.wikimedia.org/wiki/File:%EB%B6%80%EB%B0%9C%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.png) |
+| 부발 | 갈색으로 바랜 보. 다른 역보다 짙다. 대기실은 주황색이다. 기둥 밑은 둥근 판이 아니라 네모난 회색 마감이다. | [승강장](https://commons.wikimedia.org/wiki/File:%EB%B6%80%EB%B0%9C%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.png) |
 | 세종대왕릉 | 붉은 벽판의 대기실. 창이 허리 높이에서 이어진다. | [승강장](https://sta.nuttari.net/overseas/korea/gyeonggang/sejongdaewangneung) |
-| 여주 | 섬식 승강장이라 기둥이 끝까지 두 줄이다. 붉은 대기실이 승강장 가운데에 있다. | [승강장](https://sta.nuttari.net/overseas/korea/gyeonggang/yeoju) |
+| 여주 | 섬식 승강장이라 기둥이 끝까지 두 줄이다. 붉은 대기실이 승강장 가운데에 있다. 기둥 밑은 부발과 같은 네모 마감이다. | [승강장](https://sta.nuttari.net/overseas/korea/gyeonggang/yeoju) |
 
 도면은 구하지 못했다. 다음 값은 사진 속 안전문, 표지, 사람 크기로 추정했다. 높이는 레일 윗면 기준이다.
 
