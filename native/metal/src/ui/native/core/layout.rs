@@ -120,11 +120,12 @@ impl<A> Node<A> {
         hull(self.matrix, [0., 0., self.layout.size.width, self.layout.size.height])
     }
     /// How far the content reaches beyond the bottom. Like in browsers the
-    /// end is a whole pixel; `grid` is that of the tree.
+    /// content and the opening are whole pixels each; `grid` is that of the
+    /// tree.
     pub fn scroll_range(&self, grid: f32) -> f32 {
         let l = &self.layout;
-        let range = l.scrollable_overflow_rect.bottom() - (l.size.height - l.border.top - l.border.bottom);
-        (range * grid).round().max(0.) / grid
+        let whole = |height: f32| (height * grid).round();
+        (whole(l.scrollable_overflow_rect.bottom()) - whole(l.size.height - l.border.top - l.border.bottom)).max(0.) / grid
     }
 }
 pub fn hull(m: Matrix, [x, y, w, h]: Area) -> Area {

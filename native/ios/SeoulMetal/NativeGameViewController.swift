@@ -10,6 +10,8 @@ import UIKit
 ///                                       JavaScriptCore, to compare with.
 ///                                       Build with SEOUL_RUST_FEATURES=web-oracle
 ///   -NativeGameQuery 'route=K3&dir=1'   part of the web address after "?"
+///   -NativeLinks 'https://…'            open web links there instead, in
+///                                       debug builds
 ///   -NativeElements 1                   page elements for interface tests
 ///   -NativeGameSeconds 10               from the first trip on, add memory
 ///                                       and timings to Documents/native.txt
@@ -83,9 +85,36 @@ final class NativeGameViewController: UIViewController {
     /// No call or alarm has taken the sound away.
     func setAudible(_ on: Bool) { game.setAudible(on) }
 
+    private func browse(_ link: String) {
+        var link = link
+        // The report of a problem ends with the state of the sound, of which
+        // the session is a part that the engine does not know.
+        if link.contains("&body="),
+           let session = "- \(AudioSession.shared.describe())\n".addingPercentEncoding(withAllowedCharacters: .alphanumerics) {
+            link += session
+        }
+        #if DEBUG
+        // Interface tests go to another address than that of the project.
+        if let other = UserDefaults.standard.string(forKey: "NativeLinks"), let query = link.firstIndex(of: "?") {
+            NSLog("SeoulMetal link: %@", link)
+            link = other + link[query...]
+        }
+        #endif
+        guard let url = URL(string: link) else { return unopened() }
+        UIApplication.shared.open(url) { [weak self] opened in
+            if !opened { self?.unopened() }
+        }
+    }
+    private func unopened() {
+        guard presentedViewController == nil else { return }
+        let alert = UIAlertController(title: "브라우저를 열지 못했습니다", message: nil, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "닫기", style: .cancel))
+        present(alert, animated: true)
+    }
+
     private func show(_ link: String) {
-        if let url = URL(string: link), url.scheme == "https" {
-            UIApplication.shared.open(url)
+        if link.hasPrefix("https://") {
+            browse(link)
             return
         }
         guard let folder = Bundle.main.resourceURL,

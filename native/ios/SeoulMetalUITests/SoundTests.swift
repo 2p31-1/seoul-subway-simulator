@@ -90,6 +90,53 @@ final class SoundTests: XCTestCase {
         for seconds: UInt32 in [5, 60] { leave(for: seconds, "주행 중") }
     }
 
+    /// The report of a problem opens in the browser. Its address leads
+    /// nowhere here, as without a network, so that nobody is told of anything.
+    func testComesBackFromTheReportOfAProblem() throws {
+        #if !DEBUG
+        throw XCTSkip("Debug에서만 주소를 바꿀 수 있다")
+        #endif
+        app.launchArguments += ["-NativeLinks", "https://report.invalid/"]
+        ride("route=K3&station=옥수&dir=1")
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(4)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).tap()
+        button("메뉴").tap()
+        button("설정").tap()
+        let report = button("문제 신고")
+        XCTAssertTrue(report.waitForExistence(timeout: 10))
+        let list = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+        for _ in 0..<8 { list.press(forDuration: 0.05, thenDragTo: list.withOffset(CGVector(dx: 0, dy: -160))) }
+        sleep(1)
+        keep("report")
+        XCTAssertGreaterThanOrEqual(report.frame.height, 43)
+        XCTAssertLessThanOrEqual(report.frame.maxY, button("완료").frame.minY)
+        let browser = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        report.tap()
+        XCTAssertTrue(browser.wait(for: .runningForeground, timeout: 60))
+        sleep(5)
+        keep("browser")
+        app.activate()
+        XCTAssertTrue(button("완료").waitForExistence(timeout: 20))
+        button("완료").tap()
+        let go = button("계속 운행")
+        XCTAssertTrue(go.waitForExistence(timeout: 20))
+        keep("back")
+        go.tap()
+        XCTAssertTrue(go.waitForNonExistence(timeout: 10))
+        wait(10, "브라우저에 다녀온 뒤 소리 없음") { number("크기") > 0 }
+        let over = number("끝")
+        wait(240, "브라우저에 다녀온 뒤 방송 없음") { number("끝") > max(over, 0) }
+        keep("on")
+    }
+
+    private func keep(_ name: String) {
+        let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        picture.name = name
+        picture.lifetime = .keepAlways
+        add(picture)
+    }
+
     func testComesBackDuringAnAnnouncement() {
         ride("route=K2&station=강남&dir=1")
         for seconds: UInt32 in [5, 60] {

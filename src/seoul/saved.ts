@@ -33,15 +33,19 @@ function writeSimulation(s:Simulation){
     brakes:b&&{cutOut:b.cutOut,regen:b.regen,air:b.air,compressor:b.compressor,charging:b['charging'],cars:b.cars.map(c=>[c.bc,c.mr,c.regen])},
   }
 }
+/** "오금행" */
+export const bound=(sim:Simulation,{key,dir,booking}:Pick<Choice,'key'|'dir'|'booking'>)=>
+  key==='K2'&&!booking?(dir===1?'내선순환':'외선순환'):sim.final.stop.name+'행'
+/** The stations between which the train is. The second is empty while it stands at the first. */
+export const between=(sim:Simulation)=>({from:sim.current.stop.name,to:sim.stopped?'':sim.target.stop.name})
 /** `clock` tells which time of day was set. */
 export function write(sim:Simulation,choice:Choice,look:Look,clock:string,now:number){
   const {key,index,dir,vehicle,booking:b}=choice
-  const circular=key==='K2'&&!b
   const train:Train|undefined=b&&{day:b.day,number:b.run[0],key:b.run[2],at:b.at,dep:b.run[4][b.at][2]}
   return JSON.stringify({version,saved:now,key,index,dir,vehicle,train,
     // For the start screen, and to notice when stations have moved.
-    from:sim.current.stop.name,to:sim.stopped?'':sim.target.stop.name,origin:sim.calls[0].stop.name,
-    bound:circular?(dir===1?'내선순환':'외선순환'):sim.final.stop.name+'행',
+    ...between(sim),origin:sim.calls[0].stop.name,
+    bound:bound(sim,choice),
     clock,look,sim:writeSimulation(sim)})
 }
 export type Saved={
@@ -124,7 +128,7 @@ export function when(saved:number,now:number){
   const [,month,date]=day(saved).split('-').map(Number)
   return (day(saved)===day(now)?'':month+'월 '+date+'일 ')+jst(saved).slice(0,5)+' 저장'
 }
-export const place=(r:Saved)=>r.to?r.from+' → '+r.to:r.from+' 정차 중'
+export const place=(r:Pick<Saved,'from'|'to'>)=>r.to?r.from+' → '+r.to:r.from+' 정차 중'
 
 export function keep(json:string){try{localStorage.setItem(storage,json)}catch{}}
 export function forget(){try{localStorage.removeItem(storage)}catch{}}
