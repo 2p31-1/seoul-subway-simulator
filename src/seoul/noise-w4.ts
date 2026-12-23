@@ -74,6 +74,8 @@ export const rows:NoiseRow[]=[
   ['Kh','곤지암','신둔도예촌',0.0102,0.06,1,'loopWall'],
   // y1SC3C0GhiI 1449–1455 s
   ['Kh','곤지암','신둔도예촌',0.173,0.195,-1,'frost'],
+  // 1459-1466 s: green net on both sides from the end of the bridge to the bore.
+  ['Kh','곤지암','신둔도예촌',0.2025,0.2285,0,'greenNet'],
   // y1SC3C0GhiI 2256–2262 s
   ['Kh','이천','부발',0.765,0.828,-1,'slate'],
   // y1SC3C0GhiI 2265–2271 s

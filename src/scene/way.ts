@@ -1,4 +1,5 @@
 import {stayTowers,viaductRail} from './stations/chowol-viaduct.ts'
+import {gonjiamWorks} from './stations/gonjiam-works.ts'
 import {bankScrub} from './stations/bank-scrub.ts'
 import {darkCut,flatHeadwall,hillLift,openShoulder,orangeArch} from './stations/bubal-arch.ts'
 import {roadBox} from './stations/road-boxes.ts'
@@ -970,6 +971,7 @@ function trackSpan(b:Batch,a:number,z:number){
   darkCut(b,a,z)
   flatHeadwall(b,a,z)
   hillLift(b,a,z)
+  gonjiamWorks(b,a,z)
   roadBox(b,a,z)
   yongsanFlyover(b,a,z)
   yongsanNorthYard(b,a,z)
