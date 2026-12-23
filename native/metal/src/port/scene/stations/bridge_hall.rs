@@ -1,4 +1,5 @@
 //! `src/scene/stations/bridge-hall.ts`.
+use super::metro_storey::metro_storey;
 use super::over_halls::{HallLook, hall_look};
 use super::undercroft::undercroft;
 use crate::course::{Course, Platform};
@@ -91,6 +92,10 @@ pub fn plan_deck_hall(c: &Course, st: &Platform, aprons: &[Apron], lo: f64, hi: 
 pub fn plan_end_hall(
     c: &Course, st: &Platform, at: f64, s: f64, length: f64, left: f64, right: f64, stairs: &[f64], run: f64, under: Option<f64>,
 ) -> Option<Arc<Hall>> {
+    end_hall(at, s, length, left, right, stairs, run, under).map(|hall| keep_hall(c, st, hall))
+}
+#[allow(clippy::too_many_arguments)]
+fn end_hall(at: f64, s: f64, length: f64, left: f64, right: f64, stairs: &[f64], run: f64, under: Option<f64>) -> Option<Hall> {
     let (least, most) = (js::min_of(stairs.iter().copied()), js::max_of(stairs.iter().copied()));
     // Wide enough for the stairs and a row of gates, within the building.
     let mid = (least + most) / 2.;
@@ -119,7 +124,7 @@ pub fn plan_end_hall(
         turn: (s < 0.).then_some(at),
         ..Hall::default()
     };
-    Some(keep_hall(c, st, if under.is_some() { hall } else { hall.above() }))
+    Some(if under.is_some() { hall } else { hall.above() })
 }
 /// A hall under the platforms, ahead of the foot of the stairs that lead down
 /// to it. It only fits where the ground is lower than its floor or higher than
@@ -130,7 +135,8 @@ pub fn plan_under_hall(c: &Course, st: &Platform, aprons: &[Apron], f: f64) -> O
     let code = &*c.line.code;
     let line = matches!(code.strip_suffix('S').unwrap_or(code), "K1" | "K3" | "K4" | "Kc" | "Kd" | "Kf");
     let depth = st.platform_depth?;
-    if walled || !line || !below_concourse(st) || depth < -8. || depth > -5.2 && depth < -1.7 {
+    let closed = metro_storey(code, &st.stop.code).is_some_and(|storey| storey.span.is_some());
+    if walled || !line || !below_concourse(st) || depth < -8. && !closed || depth > -5.2 && depth < -1.7 {
         return None;
     }
     let stairs: Vec<f64> = aprons.iter().map(|p| well_centre(c, st, p.left, p.right)).collect();
@@ -138,7 +144,12 @@ pub fn plan_under_hall(c: &Course, st: &Platform, aprons: &[Apron], f: f64) -> O
     let more = if aprons.len() == 1 { 4. } else { 0. };
     let left = js::min_of(aprons.iter().map(|p| p.left)) - more + 0.3;
     let right = js::max_of(aprons.iter().map(|p| p.right)) + more - 0.3;
-    plan_end_hall(c, st, st.d + 6.82, 1., 27., left, right, &stairs, 13.82, Some(f - UNDERPASS_DROP))
+    let mut hall = end_hall(st.d + 6.82, 1., 27., left, right, &stairs, 13.82, Some(f - UNDERPASS_DROP))?;
+    // The storey around it has a row of windows along the street.
+    if closed && hall.right - hall.left > 17. {
+        hall.windows = Some([[hall.a + 1.2, hall.z - 1.2]; 2]);
+    }
+    Some(keep_hall(c, st, hall))
 }
 pub fn deck_dress(post: Option<u32>) -> Dress {
     Dress {

@@ -55,6 +55,7 @@ use super::stations::houses::station_houses;
 use super::stations::sinchon::{SINCHON_CEILING, sinchon_hall, sinchon_station};
 use super::stations::uline::{U_LINE_EAVE, u_line_board, u_line_hall, u_line_lift, u_line_roof};
 use super::stations::viaduct_house::{viaduct_house, viaduct_storey};
+use super::stations::metro_storey::{build_metro_storey, metro_storey};
 use super::stations::incheon1::{Kind as Incheon1, incheon1, incheon1_station};
 use super::stations::incheon2::{incheon2, incheon2_station};
 use super::stations::dobongsan::{dobongsan_chord, dobongsan_inset, dobongsan_station};
@@ -2073,6 +2074,9 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
     }
     if viaduct_house(&c.line.code, &st.stop.code) {
         viaduct_storey(b, st, lo, hi, a, z, f, labels);
+    }
+    if let Some(storey) = metro_storey(&c.line.code, &st.stop.code) {
+        build_metro_storey(b, st, storey, lo, hi, a, z);
     }
     if university {
         konkuk_roof(b, a, z, gap);

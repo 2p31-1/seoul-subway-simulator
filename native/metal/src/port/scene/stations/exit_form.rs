@@ -5,6 +5,7 @@ use crate::js;
 use crate::material::{Mat, Material, mat};
 use crate::scene::exit_shape::listed;
 use crate::scene::geometry::Batch;
+use crate::scene::stairwell::{ESCALATOR_WELL, well_tint};
 use crate::scene::subway_entrances::Entrance;
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
@@ -210,11 +211,8 @@ pub fn escalator_heads(b: &Batch, e: &Entrance, s: &Site, list: &[Lane]) {
     let foot = brink + 1.6;
     for &Lane { u, width, .. } in list.iter().filter(|l| l.lift) {
         block(Mat::STEEL, u, 0.024, (front + 0.62 + brink) / 2., width - 0.06, 0.03, brink - front - 0.62, 0x8d908f);
-        for i in 0..4 {
-            let v = brink + 0.2 + i as f64 * 0.4;
-            block(Mat::RUBBER, u, 0.036, v, width - 0.5, 0.016, 0.4, 0x3a3c3e - 0x0a0a0a * i);
-            block(Mat::PAINT, u, 0.047, v - 0.19, width - 0.5, 0.006, 0.03, if i > 0 { 0x8a6f20 } else { 0xd9a92c });
-        }
+        let back = e.length / 2. - 0.2;
+        block(ESCALATOR_WELL, u, 0.036, (brink + back) / 2., width - 0.06, 0.016, back - brink, well_tint(e.station, e.wall));
         for side in [-1., 1.] {
             let x = u + side * (width / 2. - 0.16);
             let at = |h: f64, v: f64| point(x, h, v);

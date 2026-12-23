@@ -821,7 +821,9 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
     let sweep = |key: Mat, a: f64, z: f64, points: &[ProfilePoint], color: u32, tile: f64| {
         b.sweep_with(key, a, z, points, color, tile, 8., Sweep { shift: Some(&axis), ..Default::default() });
     };
-    shell(b, a, z, l, r, SLAB, SLAB + 1.16, 0x8b8984, &axis, Mat::CEMENT);
+    // The ticket hall lays its own floor over the slab.
+    let top = SLAB + if upper.is_some() { 1.11 } else { 1.16 };
+    shell(b, a, z, l, r, SLAB, top, 0x8b8984, &axis, Mat::CEMENT);
     sweep(Mat::CEMENT, a + 0.3, z - 0.3, &[P3(l + 0.3, SLAB - 0.012, 2.9), P3(r - 0.3, SLAB - 0.012, 2.9)], 0x8b8984, 2.4);
     // The stairs of the platforms end at doors in one of the end walls.
     let door = upper.map(|h| if h.track_d(h.a) < (a + z) / 2. { a + 0.15 } else { z - 0.15 });
@@ -846,7 +848,7 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
     };
     let mut ends = vec![a + 0.15, z - 0.15];
     ends.retain(|d| door.is_none_or(|door| js::abs(d - door) > 0.01));
-    shell_with(b, a + 0.15, z - 0.15, l + 0.15, r - 0.15, SLAB + 1.16, hall.top, hall.wall, &axis, FRONT_PANEL, &ends);
+    shell_with(b, a + 0.15, z - 0.15, l + 0.15, r - 0.15, top, hall.top, hall.wall, &axis, FRONT_PANEL, &ends);
     if let Some(door) = door {
         let x = axis(door);
         let y = SLAB + 1.16;
@@ -856,7 +858,7 @@ fn hall_over(b: &Batch, st: &Platform, hall: &Hall, aprons: &[Apron], f: f64, ov
         };
         wall(x + l + 0.15, x + r - 0.15, head, hall.top);
         for [u, v] in pieces(door, x + l + 0.15, x + r - 0.15, y) {
-            wall(u, v, y, head);
+            wall(u, v, top, head);
         }
     }
     shell(b, a - 0.12, z + 0.12, l - 0.12, r + 0.12, hall.top, hall.top + 0.34, hall.roof, &axis, Mat::BASE);

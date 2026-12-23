@@ -352,6 +352,8 @@ struct Shades {
     guide: Option<u32>,
     /// Sill of a square ticket office.
     counter: Option<u32>,
+    /// Frames of the windows.
+    frame: Option<u32>,
     /// Coloured bands across the ceiling through the rows of columns.
     lattice: Option<u32>,
     crown: Option<u32>,
@@ -376,6 +378,7 @@ struct Row<'a> {
     dado: Option<&'a str>,
     guide: Option<&'a str>,
     counter: Option<&'a str>,
+    frame: Option<&'a str>,
     lattice: Option<&'a str>,
     crown_color: Option<&'a str>,
 }
@@ -397,6 +400,7 @@ static PAINTS: LazyLock<HashMap<(&str, &str), Paints>> = LazyLock::new(|| {
             dado: color(row.dado),
             guide: color(row.guide),
             counter: color(row.counter),
+            frame: color(row.frame),
             lattice: color(row.lattice),
             crown: color(row.crown_color),
         };
@@ -1173,7 +1177,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         let whole = [P3(x, y, 0.82), P(x, y + 1.2), P3(x, top, 0.92)];
         b.sweep(key, a, u, &whole, wall, pitch, 3.2);
         if v > u {
-            const FRAME: u32 = 0xe9ebea;
+            let frame = shades.frame.unwrap_or(0xe9ebea);
             let (sill, head) = (y + 0.86, y + 2.42);
             let n = js::round((v - u) / 1.4);
             b.sweep(key, v, z, &whole, wall, pitch, 3.2);
@@ -1181,10 +1185,10 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
             b.sweep(key, u, v, &[P(x, head), P3(x, top, 0.92)], wall, pitch, 3.2);
             b.sweep(Mat::GLASS, u, v, &[P(x, sill), P(x, head)], 0xc4d6d8, 1., 3.2);
             for h in [sill, head] {
-                b.box_(Mat::PAINT, (u + v) / 2., x + s * 0.03, h, 0.16, 0.06, v - u, FRAME);
+                b.box_(Mat::PAINT, (u + v) / 2., x + s * 0.03, h, 0.16, 0.06, v - u, frame);
             }
             for j in js::range_to(0., n) {
-                b.box_(Mat::PAINT, u + (v - u) * j / n, x + s * 0.01, (sill + head) / 2., 0.1, head - sill, 0.07, FRAME);
+                b.box_(Mat::PAINT, u + (v - u) * j / n, x + s * 0.01, (sill + head) / 2., 0.1, head - sill, 0.07, frame);
             }
         }
         b.sweep(Mat::BASE, a, z, &[P(x + s * 0.012, y), P(x + s * 0.012, y + 0.13)], 0x2a2829, 1., 3.2);

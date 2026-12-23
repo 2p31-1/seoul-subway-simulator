@@ -8,6 +8,7 @@ import {Batch} from '../src/scene/geometry.ts'
 import {buildHall,buried,hallCourse,trackD,mouthRun,stationHall} from '../src/scene/concourse.ts'
 import {deckReach} from '../src/scene/stations/bridge-hall.ts'
 import {belowConcourse,platformExits} from '../src/scene/platform-access.ts'
+import {vergeLand} from '../src/scene/verge.ts'
 
 const net=seoulNetwork(db),kit={material:()=>({}),has:()=>true,ownSign(){},sign(){},tile:{tile:1.2}}
 function* halls(){
@@ -133,4 +134,67 @@ test('the stairs under the platforms lead through doors into a hall that no grou
     }
   }
   assert.ok(seen.length>100,String(seen.length))
+})
+
+test('the building of a station on line 1 lies below the floor its ticket hall lays',()=>{
+  let count=0
+  for(const route of ['K1','K1S']){
+    const {plan,tracks}=departure(db,route,0,1),c=new Course(plan.line,1,tracks)
+    for(const st of c.stations){
+      const m=new Station(c,kit,st,{},null,{}),b=m.batch,tops=[],sweep=b.sweep.bind(b)
+      b.sweep=(k,a,z,points,...rest)=>{
+        if(k==='cement'||k==='front-panel')for(const [i,p] of points.entries()){
+          const q=points[i+1]
+          if(q&&q[1]===p[1]&&Math.abs(q[0]-p[0])>11)tops.push({a,z,y:p[1]})
+        }
+        sweep(k,a,z,points,...rest)
+      }
+      m.platform();m.furniture();m.canopy()
+      const hall=stationHall(st)
+      if(!hall?.doors||hall.under)continue
+      count++
+      const mid=(trackD(hall,hall.a)+trackD(hall,hall.z))/2
+      for(const t of tops)if(mid>t.a&&mid<t.z)assert.ok(Math.abs(t.y-hall.y)>.03,route+' '+st.stop.name+' '+t.y)
+    }
+  }
+  assert.ok(count>40,String(count))
+})
+test('the halls under the elevated platforms of Line 4 lie within a storey on posts',()=>{
+  let count=0
+  for(const dir of [1,-1]){
+    const {plan,tracks}=departure(db,'K4',dir===1?0:net.K4.stops.length-1,dir),c=new Course(plan.line,dir,tracks)
+    for(const st of c.stations.filter(s=>['409','410','411','431'].includes(s.stop.code))){
+      // The ground of a real station, flat, with a carriageway below its right half.
+      const land={ground:(x,z)=>c.frame(st.d).y+st.platformDepth,
+        railPierClear:(x,z)=>st.stop.code!=='411'||![2,5,8,11].some(q=>Array.from({length:201},(_,i)=>i-100).some(t=>{const p=c.place(st.d+t,q*c.layoutSign(st.d+t));return Math.hypot(p.x-x,p.z-z)<1.9}))}
+      vergeLand.set(c,land)
+      const {boxes,hall}=build(c,st),name=st.stop.name+' '+dir;count++
+      assert.ok(hall?.under&&hall.windows,name);assert.ok(buried(c,hall,()=>-50),name)
+      const end=hall.z+mouthRun(hall)-st.d
+      const caps=boxes.filter(b=>b.k==='cement'&&b.h>=.9&&b.w>8)
+      assert.ok(caps.length>=8,name+' '+caps.length)
+      // No beam crosses the hall or the stairs down to it.
+      for(const b of caps)assert.ok(b.y+b.h/2<=hall.y-.7||b.d>end||b.d<-8,name+' '+b.d.toFixed(1)+' '+b.y)
+      for(let d=hall.a-st.d+.3;d<hall.z-st.d;d+=.5)for(let x=hall.left+.3;x<hall.right;x+=.7)
+        assert.ok(!boxes.some(b=>over(b,d,x)&&b.y-b.h/2<hall.y+2&&b.y+b.h/2>hall.y+.1),name+' '+d.toFixed(1)+' '+x.toFixed(1))
+      // Posts keep out of the street.
+      if(st.stop.code==='411')for(const b of boxes.filter(b=>b.k==='column'&&b.w===1.3))assert.ok(b.x<0||b.x>12,name+' '+b.x)
+    }
+  }
+  assert.equal(count,8);
+})
+test('no elevated platform of Lines 3 and 4 hangs in the air',()=>{
+  for(const route of ['K3','K4'])for(const dir of [1,-1]){
+    const {plan,tracks}=departure(db,route,dir===1?0:net[route].stops.length-1,dir),c=new Course(plan.line,dir,tracks)
+    for(const st of c.stations.filter(s=>['319','412'].includes(s.stop.code))){
+      vergeLand.set(c,{ground:()=>c.frame(st.d).y+st.platformDepth})
+      const m=new Station(c,kit,st,{},null,{}),b=m.batch,feet=[],box=b.box.bind(b),pole=b.pole.bind(b)
+      b.box=(k,d,x,y,w,h,...q)=>{if(k==='column'&&y-h/2<st.platformDepth)feet.push(d-st.d);box(k,d,x,y,w,h,...q)}
+      b.pole=(k,d,x,y,r,h,...q)=>{if(k==='column'&&y-h/2<st.platformDepth)feet.push(d-st.d);pole(k,d,x,y,r,h,...q)}
+      m.platform();m.furniture();m.canopy()
+      feet.sort((p,q)=>p-q)
+      assert.ok(feet.length>=8&&feet[0]< -st.half+15&&feet.at(-1)>st.half-15,st.stop.name+' '+feet.length)
+      for(let i=1;i<feet.length;i++)assert.ok(feet[i]-feet[i-1]<30,st.stop.name)
+    }
+  }
 })

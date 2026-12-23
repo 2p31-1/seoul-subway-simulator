@@ -50,6 +50,7 @@ pub mod exit_form;
 pub mod express_plaques;
 pub mod fitout;
 pub mod metro_pillar;
+pub mod metro_storey;
 pub mod onyang;
 pub mod goldline;
 pub mod gtx;

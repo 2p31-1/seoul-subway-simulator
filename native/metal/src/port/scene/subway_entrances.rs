@@ -2,6 +2,8 @@
 use super::exit_shape::{Shape, board, curved, exit_shape, frame_roof, gate, hood, portal, wedge};
 use super::geometry::Batch;
 use super::land::Land;
+use super::stairwell::{STAIRWELL, stairwell_materials, well_tint};
+use super::stations::street_lifts::at_street_lift;
 use super::stations::exit_form::{
     PANE, RISER, Site, barrel_roof, cap_roof, escalator_heads, exit_form, exit_pole, front_steps, front_visor, gate_roof, iron_rail, lanes,
     pier_roof, pier_signs, round_walls, sloped_roof, stone_posts, truss_roof,
@@ -59,6 +61,18 @@ pub fn entrances() -> impl Iterator<Item = &'static Entry> {
 pub fn entrances_near(x: f64, z: f64) -> impl Iterator<Item = &'static Entry> {
     let (u, v) = tile(x, z);
     (u - 1..=u + 1).flat_map(move |i| (v - 1..=v + 1).filter_map(move |j| TILES.get(&(i, j)))).flatten().copied()
+}
+/// Whether a post of this radius stands in an entrance or on the paving
+/// people cross to reach its first step.
+pub fn at_entrance(x: f64, z: f64, radius: f64) -> bool {
+    let inside = entrances_near(x, z).any(|e| {
+        let (dx, dz) = (x - e.x, z - e.z);
+        let (s, c) = js::sin_cos(e.yaw);
+        let (u, v) = (dx * c - dz * s, dx * s + dz * c);
+        let ahead = js::min(3., js::max(1.6, e.apron[2]));
+        js::abs(u) < e.width / 2. + radius && v < e.length / 2. + radius && v > -e.length / 2. - ahead - radius
+    });
+    inside || at_street_lift(x, z, radius)
 }
 /// The lowest and the highest ground under an entrance. Nothing where none
 /// can be built: on a track, a cliff or beyond the map.
@@ -159,12 +173,17 @@ pub fn subway_entrances(b: &Batch, land: &dyn Land, tile: Tile) {
                 block(Mat::STEEL, side * 0.05, 1.33, back - 0.22, 0.055, 2.66, 0.085, frame)
             }
         } else {
-            block(Mat::RUBBER, 0., 0.015, 0.39, w - 0.31, 0.03, l - 0.84, 0x1b2021);
-            for lane in flights.iter().filter(|l| !l.lift) {
-                for i in 0..6 {
-                    let (v, sink) = (front + 0.91 + i as f64 * 0.305, i as f64 * 0.012);
-                    block(Mat::GRANITE, lane.u, 0.099 - sink, v, lane.width, 0.061, 0.304, 0x787875 - 0x101010 * i);
-                    block(Mat::STEEL, lane.u, 0.135 - sink, v - 0.13, lane.width - 0.09, 0.012, 0.033, 0xb3b3af - 0x151515 * i);
+            // Only the mouth is above the terrain. The opaque pavement stays
+            // intact and the panel shows the stairs that go down below it.
+            stairwell_materials(&b.kit);
+            let lining = well_tint(e.station, wall);
+            block(STAIRWELL, 0., 0.015, 0.28, w - 0.31, 0.03, l - 0.96, lining);
+            // The same tiles go on above the ground, up to the coping or the glass.
+            block(Mat::BASE, 0., 0.49, back - 0.214, w - 0.5, 0.92, 0.014, lining);
+            if !form.round {
+                let h = if wall == "glass" { 0.27 } else { 0.95 };
+                for side in [-1., 1.] {
+                    block(Mat::BASE, side * (edge - 0.114), 0.03 + h / 2., 0.28, 0.012, h, l - 0.96, lining);
                 }
             }
             if form.mouth.is_some() {
