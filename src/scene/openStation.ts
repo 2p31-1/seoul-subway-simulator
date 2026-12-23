@@ -737,7 +737,13 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         b.face(labels.pole,d,x-fence*.232,f+1.72,.34,1.24,-fence*HALF)
       }
       const croft=undercroft(b.course,st),off=Math.abs(d-access)
-      const clear=high===36&&Math.abs(d-st.d)<high||croft&&off>6.1&&off<croft+.3
+      // White drums carry the station building over the platforms of Oido.
+      const drums=!stairBay&&off<24&&b.course.line.code==='K4'&&st.stop.code==='456'
+      const clear=high===36&&Math.abs(d-st.d)<high||croft&&off>6.1&&off<croft+.3||drums
+      if(drums)for(const k of [-1,1]){
+        const x=center+k*Math.min(1.75,w/2-1.9)
+        b.pole('paint',d,x,(f+h)/2,.36,h-f,0xdedfdc);b.pole('steel',d,x,f+.11,.375,.22,0xa3a6a6)
+      }
       const xs=clear||coffers||light||own?.wallPosts||(own?.lattice||own?.tubes||own?.twin||own?.mast)&&!stairBay||uline||dome||gull||bosan||galmae||cheonmasan||cover&&(cover.posts==='none'||typeof cover.posts==='number'&&cover.posts!==dir)?[]:
         !stairBay&&(cover?.posts==='edge'||cover?.posts==='wall')?[center+side*(w/2-1.72)*(cover.posts==='wall'?1:-1)]:stairBay||paired?[center-offset,center+offset]:yongdap&&fence?[center+fence*(w/2-1.25)]:[gwanggyo?wallPost:center]
       for(const x of xs){

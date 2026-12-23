@@ -151,6 +151,8 @@
 | 벽을 따라 놓인 의자 | 무악재, 압구정, 신사, 잠원, 양재, 삼각지, 신용산, 이촌, 범계 |
 | 의자 없는 원형 단 | 길음, [연신내](https://commons.wikimedia.org/wiki/File:Yeonsinnae_Station_%28Seoul_Subway_Line_3%29_20230408_001.jpg) |
 
+대치는 선로 쪽 천장이 승강장을 가로지르는 좁은 판이고, 기둥 줄 위의 비스듬한 판은 밝은 은색이며, 선로 건너 벽 위쪽이 둥글다([사진](https://commons.wikimedia.org/wiki/File:Daechista02.jpg)). 무악재 천장은 작은 구멍이 촘촘한 갈색 판에 붉은 띠가 가로지른다([사진](https://m.blog.naver.com/qkrtmdwns0x/222665215720)). 잠원의 둥근 천장은 승강장을 따라 놓인 살이고 붉은 테가 1.2 m쯤마다 있다([사진](https://commons.wikimedia.org/wiki/File:338jamwon.jpg)). 일원은 벽과 천장이 만나는 모서리를 은색 금속이 둥글게 감싼다([사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-348-Irwon-station-platform-20181123-150050.jpg)). 오이도 역사 밑에는 흰 둥근 기둥이 두 줄로 선다([사진](https://commons.wikimedia.org/wiki/File:20200912_%EC%98%A4%EC%9D%B4%EB%8F%84%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A52.jpg)). 붉은 띠의 간격, 구멍과 살의 크기, 기둥의 자리와 굵기는 사진 추정이다.
+
 미아 진접 방면의 기둥은 작은 타일을 두른 원기둥이다. 크림색 바탕에 초록 띠가 위아래로 한 줄씩 있고, 계단 옆 기둥만 두 색이 뒤바뀐다. 굵기는 추정이다. [안전문 설치 전](https://commons.wikimedia.org/wiki/File:Seoul_subway_line4_Mia_station_platform.jpg), [2018년](https://commons.wikimedia.org/wiki/File:Seoul-metro-415-Mia-station-platform-20181126-103620.jpg)
 
 미아사거리 기둥의 흰 타일 띠 두 줄과 대공원 기둥의 회색 석재 띠 네 줄도 같은 자료에 있다.

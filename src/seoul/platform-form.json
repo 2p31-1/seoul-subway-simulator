@@ -118,7 +118,7 @@
  {"route":"K4","ids":["438"],"floor":"squares"},
  {"route":"K4","ids":["413"],"groove":"#4a4541"},
  {"route":"K4","ids":["415"],"baffle":1},
- {"route":"K3","ids":["345"],"spine":"#aeb1b1"},
+ {"route":"K3","ids":["345"],"spine":"#cdcfcb"},
  {"route":"K5","ids":["543"],"floor":"patch"},
  {"route":"K2","ids":["202","203","204","205","206","207","208","216","217","218","220","221","222","223","224","225","226","227","236","240"],"pier":"#b7b9ae"},
  {"route":"K2","ids":["238"],"pier":"#6b7340"},
@@ -276,5 +276,9 @@
 {"route":"K3","ids":["350","352"],"flight":"lift"},
 {"route":"K4","ids":["408"],"flight":"lift"},
 {"route":"K4","ids":["439"],"flightWidth":2.4},
-{"route":"K4","ids":["405"],"trough":"#e4e4df"}
+{"route":"K4","ids":["405"],"trough":"#e4e4df"},
+{"route":"K3","ids":["345"],"boards":true,"outer":"curve"},
+{"route":"K3","ids":["325"],"holes":true,"rung":"#c2573a"},
+{"route":"K3","ids":["338"],"rib":1.2,"ribTone":"#b0493c"},
+{"route":"K3","ids":["348"],"cornice":"#d9dbdc"}
 ]
