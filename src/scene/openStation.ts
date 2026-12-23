@@ -23,6 +23,7 @@ import {gaehwa} from './gaehwa.ts'
 import {hanyangPlatform} from './hanyang-platform.ts'
 import {hanyangSeoul} from './hanyang-seoul.ts'
 import {hanyangSide} from './hanyang-yard.ts'
+import {yeojuSide} from './stations/yeoju-yard.ts'
 import {railFoot} from './rail-ground.ts'
 import {yongsanRoof} from './yongsan-roof.ts'
 import {railwayOpen} from './platform-finish.ts'
@@ -1451,6 +1452,7 @@ function catenary(b:Batch,st:Platform,left:number,right:number,hub:boolean,arch:
     const gap=gapAt(c,d),siding=sidingAt(c,d)
     const han=hanLayout(c,d)
     const roads=han?[...han.positions,...hanSiding(c,d)]:[0,gap,...(siding?[siding,gap-siding]:[])]
+    if(kh&&st.stop.code==='K420')roads.push(c.dir>0?-yeojuSide(c,d,-1):gap+yeojuSide(c,d,1))
     if(st.stop.name==='한대앞')roads.push(-hanyangSide(c,d,-1),gap+hanyangSide(c,d,1))
     if(gyeongwonStation(c,st))roads.push(...gyeongwonExtra(c,d))
     if(hub&&c.line.code.startsWith('Kc'))roads.push(...yardRoads(gap/2+32*c.dir,c.dir))

@@ -1,0 +1,62 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import * as T from 'three'
+import db from '../public/data/seoul.json' with {type:'json'}
+import {Course} from '../src/course.ts'
+import {departure} from '../src/seoul/network.ts'
+import {Batch} from '../src/scene/geometry.ts'
+import {platformAccess} from '../src/scene/turnout.ts'
+import {gapAt,outerAxis} from '../src/scene/way.ts'
+import {yeojuMapped,yeojuSide,yeojuYard} from '../src/scene/stations/yeoju-yard.ts'
+
+const course=(code,dir)=>{
+  const {plan,tracks}=departure(db,code,dir===1?0:db[code].stops.length-1,dir)
+  return new Course(plan.line,dir,tracks)
+}
+const stop=c=>c.stations.find(s=>s.stop.code==='K420')
+const siding=(c,t)=>{
+  const d=platformAccess(c,stop(c))+c.dir*t,side=-c.dir,p=c.frame(d)
+  const q=((side<0?0:gapAt(c,d))+side*yeojuSide(c,d,side))*c.layoutSign(d)
+  return [p.x-p.dz*q,p.z+p.dx*q]
+}
+
+test('the siding at Yeoju lies on the northern side in both directions',()=>{
+  const up=course('Kh',1),down=course('Kh',-1)
+  // The island widens a little earlier in one direction than in the other.
+  for(const t of [-250,-150,-40]){
+    const a=siding(up,t),b=siding(down,t)
+    assert.ok(Math.hypot(a[0]-b[0],a[1]-b[1])<(t< -200?6:3),`${t}: ${a} ${b}`)
+  }
+  for(const c of [up,down]){
+    const st=stop(c),side=-c.dir
+    assert.equal(yeojuSide(c,st.d,-side),0)
+    assert.ok(yeojuSide(c,st.d,side)>4)
+    // The verge and the masts keep outside the extra track.
+    assert.ok(Math.abs(outerAxis(c,st.d,side)-(side<0?0:gapAt(c,st.d)))>4)
+    assert.equal(yeojuSide(c,st.d-c.dir*900,side),0)
+  }
+  const kd=course('Kd',1)
+  assert.equal(yeojuSide(kd,kd.stations[3].d,-1),0)
+})
+
+test('the mapped copy of the siding is dropped, the outer track stays',()=>{
+  const c=course('Kh',1),st=stop(c),p=c.frame(st.d)
+  const at=q=>[p.x-p.dz*q,p.z+p.dx*q]
+  assert.ok(yeojuMapped(c,...at(-3.3)))
+  assert.ok(!yeojuMapped(c,...at(-14)))
+  assert.ok(!yeojuMapped(c,...at(13)))
+})
+
+test('the siding is drawn clear of the platform road',()=>{
+  const c=course('Kh',1),st=stop(c),shapes=[]
+  const b=new Batch(c,{tile:{},has:()=>true,material:()=>new T.MeshBasicMaterial(),keep:x=>x,set(){}})
+  const sweep=b.sweep.bind(b)
+  b.sweep=(key,a,z,points,...rest)=>{
+    const shift=rest[3]
+    for(let d=Math.max(a,st.d-200);d<=z;d+=20)shapes.push([key,Math.max(...points.map(([x])=>x))*(rest[6]?.(d)??1)+shift(d)])
+    return sweep(key,a,z,points,...rest)
+  }
+  yeojuYard(b,st.d-200,st.d)
+  assert.ok(shapes.length>20)
+  for(const [key,x] of shapes)assert.ok(x< -1.9,`${key} ${x}`)
+})

@@ -12,6 +12,7 @@ import {campusLinks,campusRoads} from './campus.ts'
 import {campusOffset,hanyangRoads,hillGrid,hillLevel,onHanyangHill,refineHanyang} from './hanyang-seoul.ts'
 import {SidetrackLevels,drawSidetrackBed,sidetrackMastClear} from './sidetrack-support.ts'
 import {hanyangOverlay} from './hanyang-yard.ts'
+import {yeojuMapped} from './stations/yeoju-yard.ts'
 import {woodland,type Woodland} from './woodland.ts'
 import {coverAt,decodeCover,type Cover} from '../seoul/cover.ts'
 import {fields,landMask,embankments} from './fields.ts'
@@ -389,7 +390,7 @@ export class SeoulLand{
     if(gyeongwonMapped(this.c,cx,cz))return
     if(oksuMapped(this.c,cx,cz))return
     if(this.c.line.code.startsWith('K1')&&yeongdeungpoMapped(cx,cz)||oryuMappedYard(this.c,cx,cz))return
-    if(guroRightOfWay(this.c,cx,cz)||geumjeongMapped(this.c,cx,cz)||arexMappedSiding(this.c,cx,cz))return
+    if(yeojuMapped(this.c,cx,cz)||guroRightOfWay(this.c,cx,cz)||geumjeongMapped(this.c,cx,cz)||arexMappedSiding(this.c,cx,cz))return
     if(this.c.line.code==='K1'){
       const t=-.866*(cx+9573)+.5*(cz-7760),q=-.5*(cx+9573)-.866*(cz-7760)
       if(t>=-300&&t<390&&q>-6&&q<31)return
