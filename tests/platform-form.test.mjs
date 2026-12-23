@@ -563,3 +563,22 @@ test('Nonhyeon carries three rows of lamps on either side of the step',()=>{
   assert.deepEqual([...rows(jut[0]+3,jut[0]+20)].map(Number).sort(),narrowAt.map(q=>+(jut[1]-q).toFixed(2)).sort())
   for(const q of broadAt)assert.ok(rows(-40,-15).has(q.toFixed(2)),String(q))
 })
+
+test('the sunken bay at Samsan and Gulpocheon stays off the stairs and the narrow part',()=>{
+  for(const id of ['757','758'])for(const dir of [1,-1]){
+    const {m,sweeps,lamps}=ceiling('K7',id,dir),{well:[near,far],jut,height}=m.form,tag=id+' '+dir
+    const deep=sweeps.filter(s=>s.points.every(p=>Math.abs(p[1]-m.floor-height-.42)<.001)&&s.z-s.a>2)
+    const mid=m.gap/2,sides=[deep.filter(s=>s.points[0][0]<mid),deep.filter(s=>s.points[0][0]>mid)]
+    for(const [i,side] of sides.entries()){
+      assert.equal(side.length,2,tag)
+      const edge=i?m.gap+m.edge:-m.edge,out=i?1:-1
+      for(const {a,z,points} of side){
+        assert.ok(z<-9.5||a>-.5,tag)
+        assert.ok(i?a>-jut[0]:z<jut[0],tag)
+        for(const [x] of points)assert.ok((x-edge)*out>near&&(x-edge)*out<far,tag)
+      }
+    }
+    // No lamp hangs in the way of the leaning sides.
+    assert.ok(lamps.every(l=>{const t=Math.max(-m.edge-l.x,l.x-m.gap-m.edge);return t<near-.6||t>far+.6||Math.abs(l.d)>jut[0]-2}),tag)
+  }
+})
