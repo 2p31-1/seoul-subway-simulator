@@ -545,6 +545,17 @@ const AHEAD: &[(&str, &str)] = &[
     ("seoul/network", "K1G"),
     ("seoul/network", "K1G 0"),
     ("seoul/network", "K1G 1"),
+    ("scene/station", "K1G P144-1 광명"),
+    ("scene/world", "world K1G 광명 1"),
+    ("scene/world", "world K1G 광명 -1"),
+    ("scene/world", "stream K1G 광명 1"),
+    ("scene/world", "stream K1G 광명 -1"),
+    // The roads there are 47 mm longer, and all of the line is measured on them.
+    ("scene/traffic", "K1G"),
+    ("scene/traffic", "K1G clock"),
+    ("scene/traffic", "K1G 0"),
+    ("scene/traffic", "K1G 1"),
+    ("session", "K1G 독산 -1 drive branch 3 restart"),
     // Hands, sleeves, backpacks, shoes and uncovered ears of the riders.
     ("scene/passengers", "models"),
     // Benches, hydrants, vents, lamps and the roof slab. Duller tactile paving.
