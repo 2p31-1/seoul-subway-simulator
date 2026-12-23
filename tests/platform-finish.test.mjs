@@ -26,7 +26,7 @@ test('platform finishes name real stations once per field',()=>{
       else if(field==='radius')assert.ok(value>.2&&value<.9,key)
       else if(field==='doors')assert.ok(['studs','pads'].includes(value),key)
       else if(field==='floor')assert.ok(value in repeats,key)
-      else if(field==='slab')assert.match(value,/^#[0-9a-f]{6}$/,key)
+      else if(field==='slab'||field==='drum')assert.match(value,/^#[0-9a-f]{6}$/,key)
       else if(field==='inlay')assert.match(value,/^#[0-9a-f]{6}$/,key)
       else if(field==='stripes')assert.ok(value.length>1&&value.every(c=>/^#[0-9a-f]{6}$/.test(c)),key)
       else if(field==='through')assert.ok(['rail','glass','mesh'].includes(value),key)
@@ -243,6 +243,9 @@ test('five islands of Line 2 keep one line of columns and Bongcheon paints every
   }
   // City Hall has a wide island with columns near both edges.
   assert.equal(platformFinish('K2','201',1).row,undefined)
+  const {m,posts}=furnish('K2','201',1),drum=posts.filter(p=>p.r===.65)
+  assert.equal(drum.length,1)
+  assert.ok(Math.abs(drum[0].x-m.gap/2)<1e-9)
 })
 
 test('Sindorim keeps one line of columns on the loop and a side platform on the branch',()=>{

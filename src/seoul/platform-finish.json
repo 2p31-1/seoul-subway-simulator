@@ -41,7 +41,7 @@
 {"route":"K2","ids":["216","218","226","238"],"posts":"all"},
 {"route":"K2","ids":["223","225"],"posts":"stairs"},
 {"route":"K2","ids":["217","221","222","224","235","241"],"posts":"none"},
-{"route":"K2","ids":["201"],"clad":"brick"},
+{"route":"K2","ids":["201"],"clad":"brick","drum":"#2a5fa8"},
 {"route":"K2","ids":["243"],"clad":"tile"},
 {"route":"K2","ids":["219","228","229","230","239"],"row":1},
 {"route":"K2","ids":["229"],"clad":"panel","radius":0.54,"stripes":["#4fa3b8","#b98bb0","#d3c84a"]},

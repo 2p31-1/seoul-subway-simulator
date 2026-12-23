@@ -1152,6 +1152,13 @@ export class Station {
       if(open)b.rod('steel',b.coord(d,xx,f+.5),b.coord(d+count*.292,xx,y+.5),.02,0xc4c6c4)
       else b.rod('strip',b.coord(d,xx-o*.059,f+.39),b.coord(d+count*.292,xx-o*.059,y+.39),.018,0xffe7ad)
     }
+    if(this.finish?.drum){
+      // City Hall: brick column on a round of dark stone, 1.3 m across.
+      const at=d-3.4,r=.65
+      b.pole('paving',at,x,f+.006,r+.32,.012,0x4c4f52)
+      b.pole('post-brick',at,x,(f+y)/2,r,y-f,this.survey.postColor??0x963d2b)
+      b.pole('paint',at,x,f+2.3,r+.012,.24,parseInt(this.finish.drum.slice(1),16))
+    }
     const board=Math.min(width,2.14)
     b.box('rubber',d-.48,x,top-.7,board+.29,.56,.14,0x22252a)
     b.plate(this.labels.exit,d-.48,x,top-.7,board+.19,.51,0,.076)

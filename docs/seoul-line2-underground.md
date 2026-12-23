@@ -29,7 +29,7 @@
 
 | 역 | 반영한 모양 | 사진 |
 |---|---|---|
-| 201 시청 | 섬식, 붉은 벽돌을 감은 굵은 네모 기둥, 청회색 정사각 타일 바닥. 선로 건너편 벽은 붉은 벽돌에 녹색 띠 | [1](https://commons.wikimedia.org/wiki/File:20250515_2%ED%98%B8%EC%84%A0_%EC%8B%9C%EC%B2%AD%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| 201 시청 | 섬식, 붉은 벽돌을 감은 굵은 네모 기둥 두 줄, 1호선 환승 계단 앞의 둥근 벽돌 기둥과 파란 띠, 청회색 정사각 타일 바닥. 선로 건너편 벽은 붉은 벽돌에 녹색 띠 | [1](https://commons.wikimedia.org/wiki/File:20250515_2%ED%98%B8%EC%84%A0_%EC%8B%9C%EC%B2%AD%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | 202 을지로입구 | 흰 정사각 타일에 녹색 세 단 띠와 흩어진 연두 타일, 황갈색 정사각 타일 바닥 | [1](https://commons.wikimedia.org/wiki/File:20260801_%EC%9D%84%EC%A7%80%EB%A1%9C%EC%9E%85%EA%B5%AC%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
 | 203 을지로3가 | 크림색 벽돌형 타일에 파란 물결 줄, 초록 무리, 주황 줄이 섞임. 녹색 테두리의 네모 역명판 | [1](https://blog.hamatokotan.com/station/kr/euljiro3ga/) [2](https://m.blog.naver.com/qkrtmdwns0x/222866324926) |
 | 204 을지로4가 | 옅은 녹색 벽돌형 타일, 크림색 붙임기둥, 녹색 띠 위의 보라색 띠, 팔각 무늬 바닥 | [1](https://commons.wikimedia.org/wiki/File:Seoul-metro-204-Euljiro-4ga-station-platform-20181122-082334.jpg) [2](https://commons.wikimedia.org/wiki/File:204euljiro4ga.jpg) |
