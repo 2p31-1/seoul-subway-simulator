@@ -374,7 +374,9 @@ export class Station {
     // The halls of the Incheon, Seohae and Ui lines stand on stout round columns.
     // So do those of the Gimpo Goldline and the airport railway.
     const own=/^K[em]$/.test(this.c.line.code),stout=own||this.fitted||this.c.line.code==='Kl'
-    return {finish:stout?{...finish!,radius:own?.72:.6}:finish!,wall:near.tile??survey.tile??tiles,line:trim,
+    // Rough stone blocks line the hall of Jeongneung (26650, 40466).
+    const blocks=this.c.line.code==='Kl'&&this.st.stop.code==='S119'?{wall:'granite' as const}:{}
+    return {finish:stout?{...finish!,radius:own?.72:.6,...blocks}:finish!,wall:near.tile??survey.tile??tiles,line:trim,
       post:near.postColor??survey.postColor??tiles,floor:near.floor??survey.floor??0xffffff,
       ceiling:common.ceiling??survey.ceiling??ceiling,round:stout||(near.round??survey.round??finish!.round??false)}
   }
