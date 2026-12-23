@@ -10,6 +10,7 @@ pub mod edit;
 pub mod icons;
 pub mod interface;
 pub mod prefs;
+pub mod report;
 pub mod sheet;
 pub mod start;
 pub mod trains;

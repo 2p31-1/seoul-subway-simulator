@@ -33,11 +33,22 @@ enum Near {
     Bridge(usize),
 }
 type Shells = Vec<Shell>;
+/// A station, and what is over its stairs.
+#[derive(Default)]
+struct Stop {
+    body: Shells,
+    /// The lining of the stairs, as long as the hall is closed.
+    shaft: Shells,
+    hall: Shells,
+    open: bool,
+    /// Nothing is missing for somebody on foot.
+    furnished: bool,
+}
 pub struct Footing {
     course: Arc<Course>,
     workshop: Arc<Workshop>,
     sections: HashMap<i64, Shells>,
-    stations: HashMap<usize, Shells>,
+    stations: HashMap<usize, Stop>,
     near: HashMap<Near, Shells>,
     /// Open while there is a person.
     work: Option<Builder<Near, (Key, Job), Shells>>,
@@ -74,9 +85,24 @@ impl Footing {
     }
     /// The doors of a station are closed when it arrives. Nobody boards, so
     /// they stay so here.
-    pub fn station<'a>(&mut self, i: usize, models: impl IntoIterator<Item = &'a Model>) {
+    pub fn station<'a>(&mut self, i: usize, models: impl IntoIterator<Item = &'a Model>, shaft: Option<&Model>) {
         self.stamp += 1;
-        self.stations.insert(i, models.into_iter().flat_map(shells).collect());
+        let body = models.into_iter().flat_map(shells).collect();
+        // Where there is a shaft, a hall may be missing. See `visit`.
+        let stop = Stop { body, shaft: shaft.map_or(vec![], shells), furnished: shaft.is_none(), ..Stop::default() };
+        self.stations.insert(i, stop);
+    }
+    pub fn hall(&mut self, i: usize, shells: Vec<Shell>) {
+        if let Some(stop) = self.stations.get_mut(&i) {
+            stop.hall = shells;
+        }
+    }
+    /// Whether the ticket hall is shown, and whether that is all there is.
+    pub fn visit(&mut self, i: usize, open: bool, furnished: bool) {
+        if let Some(stop) = self.stations.get_mut(&i) {
+            self.stamp += u64::from(stop.open != open);
+            (stop.open, stop.furnished) = (open, furnished);
+        }
     }
     pub fn drop_station(&mut self, i: usize) {
         self.stamp += 1;
@@ -143,13 +169,15 @@ impl Footing {
         let c = &*self.course;
         self.work.is_some()
             && (d < 0. || d >= c.length || self.sections.contains_key(&((d / SECTION).floor() as i64)))
-            && c.stations.iter().all(|st| (st.d - d).abs() >= st.half + 40. || self.stations.contains_key(&st.index))
+            && c.stations.iter().all(|st| (st.d - d).abs() >= st.half + 40. || self.stations.get(&st.index).is_some_and(|stop| stop.furnished))
             && self.town(d, x, z, 0.).iter().all(|k| self.near.contains_key(k))
     }
     pub fn shells(&self, d: f64, x: f64, z: f64, each: &mut dyn FnMut(&Shell)) {
         let track = self.sections.iter().filter(|(i, _)| ((**i as f64 + 0.5) * SECTION - d).abs() < 90.);
         track.for_each(|(_, s)| s.iter().for_each(&mut *each));
-        self.stations.values().flatten().for_each(&mut *each);
+        for stop in self.stations.values() {
+            stop.body.iter().chain(if stop.open { &stop.hall } else { &stop.shaft }).for_each(&mut *each);
+        }
         for k in self.town(d, x, z, 0.) {
             self.near.get(&k).into_iter().flatten().for_each(&mut *each);
         }

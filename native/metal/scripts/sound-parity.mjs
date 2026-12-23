@@ -27,7 +27,7 @@ const web=text=>text.replace(/^depart (\S+) (\S+) (\S+) ?(\S*).*$/gm,(_,key,dir,
   return `js game.depart('${key}',${dir},'${stop[0]}','${mode||'drive'}')\nuntil game.current?.stage==='on'`
 })
 function play(kind,script,file){
-  const run=spawnSync(app,[kind,'--play',script,'--sound',file,...common],{encoding:'utf8',timeout:1.8e6})
+  const run=spawnSync(app,[kind,'--play',script,'--sound',file,...common],{encoding:'utf8',timeout:6e6})
   if(run.status!==0)throw Error(`${kind} ${basename(script)}: ${run.stderr||run.stdout||run.error}`)
   return trips(readFileSync(file,'utf8'))
 }
@@ -50,6 +50,12 @@ function trips(text){
     // between, and the sound of a derailment goes by the last one.
     const crash=lines.flatMap((l,i)=>l.startsWith('frame ')&&l.includes('derailment: Some')?[i]:[])
     for(const i of crash.slice(0,-1).reverse())lines.splice(i,1)
+    // So does a ride which ends when the doors are open, if the frame falls on
+    // one of the twenty a second. The mixer takes nothing from the first of the
+    // two while the train stands, its compressor runs and nobody is in the cab.
+    for(let i=lines.length-1;i>0;i--)
+      if(lines[i].includes('paused: true')&&/^frame .*speed: 0\.0, .*camera: Passenger, .*pump: true/.test(lines[i])&&
+        lines[i-1].replace('paused: false','paused: true')===lines[i])lines.splice(i-1,1)
     const open=lines.indexOf('ride true')
     if(open>=0){
       list.at(-1)?.push(lines.slice(0,open))

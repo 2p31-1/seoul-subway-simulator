@@ -141,6 +141,10 @@ final class NativeGameView: UIView {
         return edgeInsets(for: .safeArea(cornerAdaptation: .vertical))
     }
 
+    /// What the engine knows. A layout comes with every change of the notice,
+    /// too, and a new size makes the engine let go of all fingers.
+    private var sent: (width: UInt32, height: UInt32, scale: CGFloat, edge: UIEdgeInsets) = (0, 0, 0, .zero)
+
     private func resize() {
         guard window != nil, bounds.width > 0, bounds.height > 0 else { return }
         let scale = density
@@ -149,10 +153,11 @@ final class NativeGameView: UIView {
         let edge = edges
         if app == nil {
             open(width, height, scale)
-        } else {
+        } else if (width, height, scale) != (sent.width, sent.height, sent.scale) || edge != sent.edge {
             seoul_metal_app_resize(app, width, height, Float(scale), Float(edge.top), Float(edge.left),
                                    Float(edge.bottom), Float(edge.right))
         }
+        sent = (width, height, scale, edge)
         cover()
     }
 

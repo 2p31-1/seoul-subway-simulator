@@ -41,6 +41,9 @@ function cells(c){
   for(const s of some(c.stations,4)){at(s.d);at(s.d+s.half+90)}
   for(const p of some([...railDecks(c),...spans(c)],5)){at(p.a);at((p.a+(p.z??p.b))/2)}
   for(const r of c.track.sections??[])r.single?.forEach(at)
+  // 용인경전철 삼가의 차량기지 삼각선은 이 칸 하나에 모두 들어간다.
+  const samga=c.line.code==='Kk'&&c.stations.find(s=>s.stop.code==='Y116')
+  if(samga)at(samga.d-236*c.dir)
   const han=c.track.han
   if(han)for(const d of [han.north,han.south,(han.north+han.south)/2,...[-600,-300,-200,0].map(v=>han.yongsan+c.dir*v),han.noryangjin-c.dir*130,han.noryangjin+c.dir*300])at(d)
   for(let d=all?-60:700,step=all?60:c.length/6;d<c.length;d+=step)at(d)

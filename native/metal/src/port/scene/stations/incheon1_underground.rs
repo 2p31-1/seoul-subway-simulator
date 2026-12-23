@@ -59,11 +59,13 @@ pub fn incheon1_underground(c: &Course, st: &Platform) -> Option<Plan> {
     if c.line.code != "Ka" || st.outside { None } else { plan(&st.stop.code) }
 }
 
+/// Distance of both banks of stairs from the centre of the platform.
+pub const INCHEON1_BANK: f64 = 36.;
 const NAMES: &[f64] = &[-57.6, -18.4, 3.1, 19.2, 58.4];
 /// The tall navy panel of 1999 stands on the skirting.
 const FIRST: Style = Style {
     hood: Hood::Tubes,
-    bank: 36.,
+    bank: INCHEON1_BANK,
     partition: false,
     plaque: Plaque { at: NAMES, w: 1.09, h: 2.18, y: 1.27, back: Some(0xaeb2b7), tall: true },
     maps: &[-9.4, 12.2],

@@ -38,7 +38,7 @@ final class SoundTests: XCTestCase {
     }
 
     /// As a passenger: the train runs by itself.
-    private func ride(_ query: String, as role: String = "탑승하기") {
+    private func ride(_ query: String, as role: String = "탑승하기", voices: Bool = true) {
         app.launchArguments += ["-NativeGameQuery", query]
         app.launch()
         app.fillScreen()
@@ -47,7 +47,7 @@ final class SoundTests: XCTestCase {
         start.tap()
         wait(240, "소리 없음") { number("크기") > 0 }
         // A simulator lists its voices minutes after it has booted.
-        wait(600, "한국어 음성 없음") { number("한국어") > 0 }
+        if voices { wait(600, "한국어 음성 없음") { number("한국어") > 0 } }
     }
 
     /// Returns what the app said of its sound right after its return.
@@ -88,6 +88,55 @@ final class SoundTests: XCTestCase {
         ride("route=K3&station=옥수&dir=1")
         wait(120, "출발 방송 없음") { number("끝") >= 2 }
         for seconds: UInt32 in [5, 60] { leave(for: seconds, "주행 중") }
+    }
+
+    /// The report of a problem opens in the browser. Its address leads
+    /// nowhere here, as without a network, so that nobody is told of anything.
+    func testComesBackFromTheReportOfAProblem() throws {
+        #if !DEBUG
+        throw XCTSkip("Debug에서만 주소를 바꿀 수 있다")
+        #endif
+        app.launchArguments += ["-NativeLinks", "https://report.invalid/"]
+        ride("route=K3&station=옥수&dir=1", voices: false)
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(4)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).tap()
+        button("메뉴").tap()
+        button("설정").tap()
+        let report = button("문제 신고")
+        XCTAssertTrue(report.waitForExistence(timeout: 10))
+        let list = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+        for _ in 0..<8 { list.press(forDuration: 0.05, thenDragTo: list.withOffset(CGVector(dx: 0, dy: -160))) }
+        sleep(1)
+        keep("report")
+        XCTAssertGreaterThanOrEqual(report.frame.height, 43)
+        XCTAssertLessThanOrEqual(report.frame.maxY, button("완료").frame.minY)
+        let browser = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        report.tap()
+        XCTAssertTrue(browser.wait(for: .runningForeground, timeout: 60))
+        sleep(5)
+        keep("browser")
+        app.activate()
+        XCTAssertTrue(button("완료").waitForExistence(timeout: 20))
+        button("완료").tap()
+        let go = button("계속 운행")
+        XCTAssertTrue(go.waitForExistence(timeout: 20))
+        keep("back")
+        go.tap()
+        XCTAssertTrue(go.waitForNonExistence(timeout: 10))
+        wait(10, "브라우저에 다녀온 뒤 소리 없음") { number("크기") > 0 }
+        // A simulator that was just made may have no voices.
+        guard number("한국어") > 0 else { return XCTContext.runActivity(named: "음성이 없어 방송은 보지 못함") { _ in } }
+        let over = number("끝")
+        wait(240, "브라우저에 다녀온 뒤 방송 없음") { number("끝") > max(over, 0) }
+        keep("on")
+    }
+
+    private func keep(_ name: String) {
+        let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        picture.name = name
+        picture.lifetime = .keepAlways
+        add(picture)
     }
 
     func testComesBackDuringAnAnnouncement() {

@@ -21,12 +21,13 @@ use super::hanyang_yard::hanyang_side;
 use super::incheon2_track::{centre_walk, slab_line, slab_parapet, slab_track};
 use super::incheon_terminal::{incheon_gap, incheon_start, incheon_track};
 use super::jungang::jungang_viaduct;
-use super::mountain_tunnel::{mountain_lining, mountain_portal, mountain_section};
+use super::mountain_tunnel::{hill_bore, mountain_lining, mountain_portal, mountain_section};
 use super::namwirye::namwirye_approach;
 use super::daebang::daebang_underpass;
 use super::line1_lineside::line1_lineside;
 use super::noryangjin_market::noryangjin_market;
-use super::open_bank::{CUTTING_CAP, CUTTING_WALL, open_bank_at};
+use super::open_bank::{CUTTING_CAP, CUTTING_RECESS, CUTTING_WALL, RIB_TOP, open_bank_at, ribbed_at, unfenced_at};
+use super::hapjeong_hood::draw_hapjeong_hood;
 use super::oryu_yard::{oryu_limits, oryu_section, oryu_yard};
 use super::rail_ground::{
     PierSite, rail_abutment, rail_bank, rail_crosshead, rail_decks, rail_foot, rail_pier_site, rail_viaduct, suburban_bank,
@@ -34,15 +35,21 @@ use super::rail_ground::{
 use super::rigid_ocs::{rigid_ocs, tunnel_ocs};
 use super::seongsu::junction_tracks;
 use super::seoul_tunnel::{
-    bore_at, bore_portal, bore_spacing, early_bores, line_nine_shield, saetgang_cuts, saetgang_portal, seoul_tunnel, shared_arch,
-    sillim_cuts, sillim_portal,
+    bore_at, bore_portal, bore_spacing, city_vaults, early_bores, line_nine_shield, saetgang_cuts, saetgang_portal, seoul_tunnel, shared_arch,
+    sillim_cuts, sillim_portal, western_vaults,
 };
-use super::goldline_tunnel::{goldline_cuts, goldline_portal, goldline_slab, goldline_splits, goldline_tunnel};
+use super::goldline_tunnel::{goldline_cuts, goldline_portal, goldline_power, goldline_slab, goldline_splits, goldline_tunnel};
 use super::stations::everline_yard::{depot_openings, service_walk};
 use super::stations::neighbour::{beside_neighbours, neighbour_roads};
 use super::split_side::split_side;
 use super::stations::maglev_girder::maglev_viaduct;
 use super::stations::line2_rails::{DANGSAN_RAIL, JAMSIL_RAIL, pickets};
+use super::gwangun_verge::{gwangun_cover, gwangun_verge};
+use super::heungseon_wood::heungseon_wood;
+use super::jayang_hood::{draw_jayang_hood, hood_support};
+use super::uline_depot::{depot_ends, on_depot_yard, uline_depot};
+use super::uline_towers::uline_towers;
+use super::stations::pungsan::stone_cut;
 use super::stations::sindun::walled_cut;
 use super::stations::ui_tunnel::{ui_bore, ui_mouth, ui_mouths, ui_spacing};
 use super::terminal_markers::terminal_markers;
@@ -52,7 +59,7 @@ use super::twin_bore::{in_twin_bore, twin_bores};
 use super::verge::{bare_edges, dangsan_wall, grass_clump, scrub, trim_grass, verge};
 use super::wayside::{Lamps, wayside};
 use super::yard_joins::{draw_joins, join_openings};
-use super::wide_yards::{wide_spread, wide_yards};
+use super::wide_yards::{near_road, wide_spread, wide_yards};
 use super::yard_supplies::yard_supplies;
 use super::yeongdeungpo::yeongdeungpo_yard;
 use super::yeongjong::{yeongjong_bridge, yeongjong_span};
@@ -68,7 +75,7 @@ use crate::model::Model;
 use crate::seoul::seongsu::{ISLAND_PITCH, seongsu_cell, west, yard_cell};
 use crate::seoul::track_spacing::{loop_station, shared_route, spacing};
 use std::cell::RefCell;
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, LazyLock, RwLock};
 
 // Course.tunnel samples every 2 m. At a mesh boundary the short tail of
 // an open span can round into the tunnel or vice versa. The track and its
@@ -117,7 +124,9 @@ fn split_at(c: &Course, d: f64) -> f64 {
 
 fn island_width(c: &Course, d: f64) -> f64 {
     let s = c.nearest(d);
-    let length = platform_reach(c, s, d - s.d);
+    // Both guideways at Terminal 1 leave the dome through mouths of their own
+    // and only close in beyond them (photos 55734 and 55735).
+    let length = if c.line.code == "Kp" && s.stop.code == "101" { 82. } else { platform_reach(c, s, d - s.d) };
     // The roads at Gaehwa close up before the scissors 174 m from the stop.
     let taper = if c.line.code == "K9" && s.stop.code == "901" { 64. } else { 85. };
     let least = if s.stop.code == "K138" { 6.2 } else { 7.4 };
@@ -152,7 +161,7 @@ pub fn siding_at(c: &Course, d: f64) -> f64 {
         return -base - 8.08 * (1. - smoothstep(length, length + 85., js::abs(d - s.d)));
     }
     if s.siding.as_deref() == Some("through") {
-        return base;
+        return base * (near_road(c, s) / 4.15);
     }
     return -base;
 }
@@ -824,7 +833,13 @@ pub fn rails(b: &Batch, a: f64, z: f64, second: bool, siding: u8, axis: Option<A
             power_rail(b, p, q, x, x0);
         }
     } else {
-        let side = if m.side > 0. { -1. } else { 1. };
+        let side = if goldline_slab(c) && siding == 0 {
+            goldline_power(c, (a + z) / 2., second)
+        } else if m.side > 0. {
+            -1.
+        } else {
+            1.
+        };
         let x = 1.15 * side;
         b.sweep_with(
             Mat::RUBBER,
@@ -1174,6 +1189,8 @@ fn tunnel(b: &Batch, a: f64, z: f64, tube: bool) {
     );
 }
 
+/// The cement print is dark. This brings it up to clean, dry concrete.
+static PALE_CEMENT: LazyLock<Color> = LazyLock::new(|| tint(0xe3dccd, 2.2));
 pub fn viaduct(b: &Batch, a: f64, z: f64) {
     let c = &*b.course;
     if c.line.code == "Ke" && arex_west(b, a, z) {
@@ -1202,6 +1219,9 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
                 2.,
                 Sweep { shift: Some(&x), ..Sweep::default() },
             );
+            if on_depot_yard(c, (a + z) / 2.) {
+                continue;
+            }
             // Cab view between Eoryong and Gonje, about 1.3 m above the running
             // beams: a stout parapet with a wide coping, and three rails on
             // cranked posts bolted to its outer face.
@@ -1393,6 +1413,8 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
         }
     }
     let banks = js::max(1., js::ceil((z - a) / 4.));
+    // From, to, side and whether it is ribbed.
+    let mut walls: Vec<(f64, f64, f64, bool)> = vec![];
     for n in js::range(0., banks) {
         let start = a + n * (z - a) / banks;
         let end = a + (n + 1.) * (z - a) / banks;
@@ -1407,19 +1429,47 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
             }
             let x = if s < 0. { left(d) - 2.83 } else { right(d) + 2.83 };
             // The main line comes down to Yeongdeungpo in the open.
-            if upper > -0.8 && !(c.line.code.starts_with("K1") && yard.stop.code == "139") && walled_cut(c, d).is_none() {
-                b.box_(Mat::CEMENT, d, x, (upper - 0.8) * 0.5, 0.38, upper + 1.6, span, if ilsan { CUTTING_WALL } else { color(0x958d82) });
-                let (cap, tone) = if ilsan { (Mat::CEMENT, CUTTING_CAP) } else { (Mat::COLUMN, color(0x777675)) };
-                b.box_(cap, d, x, upper + 0.45, 0.46, 0.78, span, tone);
-                b.box_(Mat::STEEL, d, x, upper + 0.89, 0.44, 0.09, span, 0x52565a);
-                if !ilsan {
-                    b.box_(Mat::COLUMN, d, x - s * 0.22, (upper + 0.78) * 0.5, 0.084, upper + 0.91, 0.087, 0x514e48);
+            if upper > -0.8 && !(c.line.code.starts_with("K1") && yard.stop.code == "139") && walled_cut(c, d).is_none() && stone_cut(c, d).is_none() && !gwangun_cover(c, d, s) {
+                if ilsan {
+                    let ribbed = upper < RIB_TOP && ribbed_at(c, d);
+                    match walls.iter_mut().rfind(|w| w.2 == s) {
+                        Some(last) if last.3 == ribbed && js::abs(last.1 - start) < 0.01 => last.1 = end,
+                        _ => walls.push((start, end, s, ribbed)),
+                    }
+                } else {
+                    b.box_(Mat::CEMENT, d, x, (upper - 0.8) * 0.5, 0.38, upper + 1.6, span, *PALE_CEMENT);
+                    b.box_(Mat::COLUMN, d, x, upper + 0.45, 0.46, 0.78, span, 0xc3beb2);
+                    b.box_(Mat::STEEL, d, x, upper + 0.89, 0.44, 0.09, span, 0x52565a);
+                    // Smooth pale concrete at Sillim, with a joint between the pours.
+                    b.box_(Mat::COLUMN, d, x - s * 0.192, (upper - 0.8) * 0.5, 0.012, upper + 1.6, 0.045, 0x8f897d);
                 }
             }
             if !river && !c.line.code.starts_with("K") {
                 b.box_(Mat::BASE, d, x + s * 12.54, upper - 0.32, 25., 0.53, span + 1.31, 0x696c67);
                 b.box_(Mat::BASE, d, x + s * 2.4, upper - 0.08, 4., 0.12, span + 0.25, 0x777976);
             }
+        }
+    }
+    // The coping follows the slope of the ground instead of stepping with it.
+    for (u, v, s, ribbed) in walls {
+        let shift = |d: f64| if s < 0. { left(d) - 2.83 } else { right(d) + 2.83 };
+        let over = |d: f64, _: f64, h: f64| if h < 0. { h } else { h + js::max(-0.79, c.surface_level(d) - c.frame(d).y) };
+        let strip = |key: Mat, half: f64, low: f64, high: f64, tone: Color| {
+            let line = [P(-half, low), P(-half, high), P(half, high), P(half, low)];
+            b.sweep_with(key, u, v, &line, tone, 2., 4., Sweep { shift: Some(&shift), height: Some(&over), ..Sweep::default() });
+        };
+        strip(Mat::CEMENT, 0.19, -1.6, 0., CUTTING_WALL);
+        if ribbed {
+            // Low parapet at the mouth of the cutting: a pale rib every 1.6 m on a
+            // darker wall, with a pipe rail along the top.
+            strip(Mat::CEMENT, 0.15, 0.06, 1.2, CUTTING_RECESS);
+            strip(Mat::CEMENT, 0.23, 1.2, 1.32, CUTTING_CAP);
+            interval(u, v, 1.6, &mut |d, _| b.box_(Mat::CEMENT, d, shift(d) - s * 0.17, over(d, 0., 0.63), 0.1, 1.14, 0.62, CUTTING_CAP), 0.);
+            strip(Mat::STEEL, 0.03, 1.58, 1.64, color(0x8c8f8c));
+            interval(u, v, 3.2, &mut |d, _| b.box_(Mat::STEEL, d, shift(d), over(d, 0., 1.45), 0.04, 0.26, 0.04, 0x8c8f8c), 0.);
+        } else {
+            strip(Mat::CEMENT, 0.23, 0.06, 0.84, CUTTING_CAP);
+            strip(Mat::STEEL, 0.22, 0.845, 0.935, color(0x52565a));
         }
     }
     if c.line.code == "K1" && yard.layout.as_deref() == Some("twin") {
@@ -1489,7 +1539,8 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
             );
             interval(a, z, 1.54, &mut |d, _| b.box_(Mat::BASE, d, x0(d) + q, -0.18, 0.44, 0.025, 0.021, 0x413e36), 0.);
             let clear = |(u, v)| beside_neighbours(c, u, v, |d| x0(d) + side * FENCE);
-            for (a1, z1) in standing(c, side, a, z).into_iter().flat_map(clear) {
+            let fenced = if unfenced_at(c, mid) { vec![] } else { standing(c, side, a, z) };
+            for (a1, z1) in fenced.into_iter().flat_map(clear) {
                 interval(a1, z1, 3.2, &mut |d, _| b.box_(Mat::STEEL, d, x0(d) + side * FENCE, -0.52, 0.07, 2.11, 0.07, 0x767971), 0.);
                 for y in [-0.44, 0.03, 0.48] {
                     let x = side * FENCE;
@@ -1517,8 +1568,8 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
             let q = side * 2.36;
             let along = || Sweep { shift: Some(x0), ..Sweep::default() };
             let wall = [P3(q, -0.4, 0.6), P(q, 1.14), P(q + side * 0.27, 1.14), P(q + side * 0.27, -0.4)];
-            b.sweep_with(Mat::CEMENT, a, z, &wall, 0xb4c2d2, 2., 2.5, along());
-            b.sweep_with(Mat::CEMENT, a, z, &[P(q - side * 0.02, 1.142), P(q + side * 0.29, 1.142)], 0xc2d0e0, 2., 2.5, along());
+            b.sweep_with(Mat::CEMENT, a, z, &wall, 0xb6c2cc, 2., 2.5, along());
+            b.sweep_with(Mat::CEMENT, a, z, &[P(q - side * 0.02, 1.142), P(q + side * 0.29, 1.142)], 0xc4d0da, 2., 2.5, along());
             interval(a, z, 10., &mut |d, _| b.box_(Mat::BASE, d, x0(d) + q - side * 0.003, 0.37, 0.008, 1.52, 0.03, 0x8b8577), 0.);
             service_walk(b, a, z, side, 2.63, x0);
             return;
@@ -1558,6 +1609,9 @@ pub fn viaduct(b: &Batch, a: f64, z: f64) {
     }
     if c.line.code.starts_with("K") {
         supports(a, z, |d, _| {
+            if hood_support(b, d) {
+                return;
+            }
             if let Some(north) = yongsan_north_axes(c, d) {
                 return support(b, d, &north, js::min_of(north.iter().copied()) - 2.64, js::max_of(north.iter().copied()) + 2.64);
             }
@@ -1660,7 +1714,7 @@ fn exposed_portal(b: &Batch, d: f64, out: f64, wall: f64, left: f64, right: f64,
     }
 }
 
-fn portal(b: &Batch, d: f64, narrow: bool, out: f64) {
+fn portal(b: &Batch, d: f64, narrow: bool, out: f64, under: f64) {
     let c = &*b.course;
     let Proportions { roof, side, tube_r, cy } = proportions(c);
     let other = gap_at(c, d);
@@ -1685,17 +1739,18 @@ fn portal(b: &Batch, d: f64, narrow: bool, out: f64) {
     } else if narrow {
         b.box_(Mat::LINER, d, other, h / 2., js::max(0.1, other), h + 1., 0.45, 0x7a736e);
     }
-    b.box_(Mat::CEMENT, d, (left + right) / 2., h + 0.85, right - left + 2. * wall + 4.5, 1.78, 0.7, 0x7a7c78);
+    let top = js::min(h + 1.74, under);
+    b.box_(Mat::CEMENT, d, (left + right) / 2., (h - 0.04 + top) / 2., right - left + 2. * wall + 4.5, top - h + 0.04, 0.7, 0x7a7c78);
     b.box_(Mat::STEEL, d, (left + right) / 2., h - 0.11, right - left + 2. * wall, 0.15, 0.18, 0x403732);
     if js::truthy(out) && !narrow && c.line.code.starts_with("K") {
         exposed_portal(b, d, out, wall, left, right, h);
     }
     // Hold the ground over a mouth deeper than the front is high, between the
     // retaining walls and with the same coping.
-    let (upper, top) = (c.surface_level(d) - c.frame(d).y, h + 1.7);
-    if js::truthy(out) && c.line.code.starts_with("K") && upper + 0.8 > top {
+    let (upper, crest) = (c.surface_level(d) - c.frame(d).y, h + 1.7);
+    if js::truthy(out) && under == f64::INFINITY && c.line.code.starts_with("K") && upper + 0.8 > crest {
         let (l, r) = (outer_axis(c, d, -1.) - 2.83, outer_axis(c, d, 1.) + 2.83);
-        b.box_(Mat::CEMENT, d, (l + r) / 2., (top + upper + 0.8) / 2., r - l + 0.38, upper + 0.8 - top, 0.38, 0x958d82);
+        b.box_(Mat::CEMENT, d, (l + r) / 2., (crest + upper + 0.8) / 2., r - l + 0.38, upper + 0.8 - crest, 0.38, 0x958d82);
         b.box_(Mat::COLUMN, d, (l + r) / 2., upper + 0.45, r - l + 0.46, 0.78, 0.46, 0x777675);
         b.box_(Mat::STEEL, d, (l + r) / 2., upper + 0.89, r - l + 0.44, 0.09, 0.44, 0x52565a);
     }
@@ -1822,10 +1877,19 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64) -> Option<Lamps> {
         split.extend([junction.start, junction.end]);
         junction_tracks(b, junction, a, z);
     }
-    for d in saetgang_cuts(c).into_iter().flatten() {
+    for d in saetgang_cuts(c).into_iter().flatten().chain([western_vaults(c), city_vaults(c)].concat().concat()) {
         split.push(d);
         if d >= a && d < z {
-            saetgang_portal(b, d);
+            saetgang_portal(b, d, 1.);
+        }
+    }
+    for d in hill_bore(c).into_iter().flatten() {
+        split.push(d);
+        // Close the step between the tall vault and the box beside it.
+        if d >= a && d < z && c.tunnel(d) {
+            for tall in [1., 1.09] {
+                saetgang_portal(b, d, tall);
+            }
         }
     }
     for &d in sillim_cuts(c) {
@@ -1842,13 +1906,13 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64) -> Option<Lamps> {
     for &d in twin_bores(c).as_flattened() {
         split.push(d);
         if d >= a && d < z {
-            saetgang_portal(b, d);
+            saetgang_portal(b, d, 1.);
         }
     }
     for d in bore_ends(c) {
         split.push(d);
         if d >= a && d < z && c.tunnel(d) && shared_arch(c, d - 0.01) != shared_arch(c, d + 0.01) {
-            saetgang_portal(b, d);
+            saetgang_portal(b, d, 1.);
         }
     }
     for bore in early_bores(c).iter() {
@@ -1909,6 +1973,11 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64) -> Option<Lamps> {
             split.extend([ys.d - c.dir * 965., ys.d - c.dir * 185.]);
         }
     }
+    gwangun_verge(b, a, z);
+    heungseon_wood(b, a, z);
+    uline_towers(b, a, z);
+    uline_depot(b, a, z);
+    split.extend(depot_ends(c));
     let han = c.track.han.as_ref();
     if let Some(han) = han {
         split.extend([
@@ -2089,7 +2158,7 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64) -> Option<Lamps> {
         }
         if in_platform
             && !underground
-            && c.line.code.starts_with("K2")
+            && (c.line.code.starts_with("K1") || c.line.code.starts_with("K2"))
             && !metro_deck(c, mid)
             && rail_decks(c).iter().any(|span| mid >= span.a && mid < span.z)
         {
@@ -2117,8 +2186,10 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64) -> Option<Lamps> {
         if c.closed_circuit() && c.nearest(d).stop.code == "209" {
             continue;
         }
-        portal(b, d, is_tube(c, d), out);
+        portal(b, d, is_tube(c, d), out, f64::INFINITY);
     }
+    draw_hapjeong_hood(b, a, z);
+    draw_jayang_hood(b, a, z);
     switches(b, a, z, &|d| gap_at(c, d), &|d| siding_at(c, d));
     let lamps = wayside(b, a, z);
     terminal_markers(b, a, z);
@@ -2137,9 +2208,10 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64) -> Option<Lamps> {
     lamps
 }
 
-pub fn gate_of_tunnel(b: &Batch, d: f64) {
+/// `under` is the floor of a hall that runs on over the end of the platform.
+pub fn gate_of_tunnel(b: &Batch, d: f64, under: Option<f64>) {
     if b.course.tunnel(d) {
-        portal(b, d, is_tube(&b.course, d), 0.);
+        portal(b, d, is_tube(&b.course, d), 0., under.unwrap_or(f64::INFINITY));
     }
 }
 
@@ -2580,7 +2652,7 @@ fn metro_viaduct(b: &Batch, a: f64, z: f64) {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::super::verge::{VergeLand, set_verge_land};
     use super::*;
     use crate::oracle::{self, Value, check, model};
@@ -2613,7 +2685,7 @@ mod tests {
     }
 
     /// The course of a case, with the roads it shares Seongsu with.
-    fn course(input: &Value) -> Arc<Course> {
+    pub fn course(input: &Value) -> Arc<Course> {
         let mut c = oracle::course(input);
         if let [a, b, c2, d] = input["roads"].list() {
             let roads = [a, b, c2, d].map(oracle::course);
@@ -2662,6 +2734,9 @@ mod tests {
             set_verge_land(
                 &c,
                 VergeLand {
+                    roof_at: None,
+                    street: None,
+                    yard: None,
                     planting_clear: Box::new(|x, z, w| (x * 7.3 + z * 3.1).abs() % 5. > w * 0.5),
                     ground: Some(Box::new(|x, z| 8. + 6. * js::sin(x * 0.01) * js::cos(z * 0.013))),
                     rail_pier_clear: Some(Box::new(|x, z, _| ((x / 9.).floor().abs() + (z / 7.).floor().abs()) % 3. != 0.)),
@@ -2676,7 +2751,7 @@ mod tests {
             }
             flatten(&c, vec![]);
             let b = Batch::new(&c, &kit, "");
-            gate_of_tunnel(&b, c.length / 2.);
+            gate_of_tunnel(&b, c.length / 2., None);
             Value::object([("probe", probe.into()), ("cells", cells.into()), ("gate", seal(model(&b.finish(), &kit)))])
         });
     }

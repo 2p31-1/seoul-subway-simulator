@@ -24,7 +24,7 @@ use seoul_port::{
     session::{Pick, Railway},
     simulation::{
         EventName, Mode, Simulation,
-        saved::{Look, Saved, Unfit, when},
+        saved::{self, Look, Saved, Unfit, when},
     },
 };
 use seoul_ui::{
@@ -34,6 +34,7 @@ use seoul_ui::{
     edit,
     interface::{Event, Interface, Request, View},
     prefs::Prefs,
+    report::{self, Facts},
     sheet::diagram::Run,
     start::{self, catalog},
     touch::{
@@ -62,6 +63,8 @@ pub enum Order {
     Haptic(i32),
     Fullscreen,
     Browse(&'static str),
+    /// Tell of a problem. The owner knows the device and the sound.
+    Report(Facts),
 }
 const SOURCES: &str = "licenses/seoul.md";
 const MAP_SOURCE: &str = "https://www.openstreetmap.org/copyright";
@@ -518,6 +521,7 @@ impl Session {
             }
             Request::Fullscreen => self.orders.push(Order::Fullscreen),
             Request::Sources => self.orders.push(Order::Browse(SOURCES)),
+            Request::Report => self.orders.push(Order::Report(self.facts())),
             Request::MapCredit => self.orders.push(Order::Browse(MAP_SOURCE)),
             Request::Press(Act::Fly(m)) => {
                 if let (Some(ride), Some(scene)) = (&mut self.ride, scene) {
@@ -600,6 +604,20 @@ impl Session {
         }
     }
 
+    /// Where the player is, for the report of a problem.
+    fn facts(&self) -> Facts {
+        let (words, prefs) = (report::words(), &self.ui.prefs);
+        let sound = if prefs.muted { words.muted.clone() } else { format!("{} {}%", words.volume, (prefs.volume * 100.).round()) };
+        if let Some(ride) = &self.ride {
+            let sim = &ride.game.sim;
+            let [from, to] = saved::between(sim);
+            let (line, bound, station) = (sim.course.line.name.clone(), saved::bound(sim, &ride.pick), saved::place(&from, &to));
+            return Facts { line, bound, station, view: words.view(ride.show.view).into(), sound, ..Facts::default() };
+        }
+        let (catalog, pick) = (self.ui.catalog(), self.ui.pick());
+        let route = &catalog.routes[pick.route];
+        Facts { line: route.name.clone(), bound: catalog.way(pick, pick.way).name, station: route.stops[pick.stop].name.clone(), sound, ..Facts::default() }
+    }
     fn picked(&self, pick: catalog::Pick, car: &str, booking: Option<&Booking>) -> Pick {
         let key = self.ui.catalog().routes[pick.route].code.clone();
         let booking = booking.and_then(|b| {

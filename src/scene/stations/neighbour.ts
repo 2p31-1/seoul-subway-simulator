@@ -61,6 +61,8 @@ export function neighbourRoads(c:Course,a:number,z:number){
     return [{a:from,z:to,axis}]
   })
 }
+/** Axis of a neighbouring track whose trains would brush a mast at `x`. */
+export const roadBeside=(c:Course,d:number,x:number)=>neighbourRoads(c,d-.1,d+.1).map(r=>r.axis(d)).find(r=>Math.abs(r-x)<1.98)
 /** Stretches of a trackside fence that stay clear of the neighbouring tracks. */
 export function besideNeighbours(c:Course,a:number,z:number,x:(d:number)=>number):[number,number][]{
   const roads=neighbourRoads(c,a,z)

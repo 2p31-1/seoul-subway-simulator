@@ -252,6 +252,10 @@ pub enum Tile {
     Brick,
     Upright,
     Terrazzo,
+    /// Unglazed squares of 0.15 m with open joints.
+    Small,
+    /// The same squares at 0.3 m, on Line 5.
+    Square,
     Quarry,
     Pavers,
     Octagon,
@@ -270,6 +274,8 @@ impl Tile {
             Self::Brick => 0.96,
             Self::Upright => 0.88,
             Self::Terrazzo | Self::Steps => 1.6,
+            Self::Small => 1.2,
+            Self::Square => 2.4,
             Self::Quarry => 0.96,
             Self::Pavers => 0.6,
             Self::Octagon => 0.8,
@@ -285,6 +291,8 @@ impl Tile {
             Self::Brick => ("line2-brick", brick),
             Self::Upright => ("line2-upright", upright),
             Self::Terrazzo => ("line2-terrazzo", terrazzo),
+            Self::Small => ("line2-small", small),
+            Self::Square => ("line2-square", small),
             Self::Quarry => ("line2-quarry", quarry),
             Self::Pavers => ("line2-pavers", pavers),
             Self::Octagon => ("line2-octagon", octagon),
@@ -300,7 +308,7 @@ impl Tile {
 }
 
 #[derive(Default)]
-struct Made([OnceLock<Mat>; 13]);
+struct Made([OnceLock<Mat>; 15]);
 /// The material of a surface, drawn when a station first asks for it.
 pub fn finish(kit: &Surfaces, kind: Tile) -> Mat {
     *kit.memo.peek(Made::default).0[kind as usize].get_or_init(|| {
@@ -462,6 +470,18 @@ fn slabs(p: &Pen, w: f64, h: f64) {
         p.fill_rect(0., y, w, 1.);
         for j in 0..4 {
             p.fill_rect(j as f64 * 64. + if i % 2 == 1 { 32. } else { 0. }, y, 1., 32.);
+        }
+    }
+}
+fn small(p: &Pen, w: f64, h: f64) {
+    let rng = random(202.);
+    p.set_fill_style(css("#807b74"));
+    p.fill_rect(0., 0., w, h);
+    for i in 0..8 {
+        for j in 0..8 {
+            let v = js::round(218. + 28. * rng.next());
+            p.set_fill_style(rgb(v, v - 2., v - 5.));
+            p.fill_rect(i as f64 * 32. + 1., j as f64 * 32. + 1., 30., 30.);
         }
     }
 }

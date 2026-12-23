@@ -6,11 +6,12 @@ import {gyeonguiBank,gyeonguiMargin,outerRail} from './gyeongui.ts'
 import {weatherAbsorber} from './concrete-weathering.ts'
 import {canvasMap} from './materials.ts'
 import {scrubLeg} from '../seoul/noise-w5.ts'
+import {hapjeongHood} from './hapjeong-hood.ts'
 import type {Course} from '../course.ts'
 import type {SeoulLand} from './seoul-land.ts'
 
 // Track batches can be built before the closest road tile is visible.
-export const vergeLand=new WeakMap<Course,Pick<SeoulLand,'plantingClear'>&Partial<Pick<SeoulLand,'ground'|'railPierClear'|'joins'|'water'>>>()
+export const vergeLand=new WeakMap<Course,Pick<SeoulLand,'plantingClear'>&Partial<Pick<SeoulLand,'ground'|'railPierClear'|'joins'|'water'|'roofAt'|'street'|'yard'>>>()
 
 // Observed from the Incheon → Yeoncheon cab (vVKWyFbRGKY). Distances are
 // estimated fractions of each station interval. Side is relative to that
@@ -90,6 +91,8 @@ const walls:Record<string,Run[]>={
 }
 
 export const routeBarriers=(c:Course)=>noiseRuns(c,walls)
+// Fences on a kerb below the ballast top, open to what grows behind them.
+export const openFence=/^(lowFence|bars|ivyFence|ivyBank|twinRail|whiteRail)$/
 export function barriers(c:Course,a:number,z:number){
   return routeBarriers(c).filter(r=>r.first<z&&r.last>a)
     .map(r=>({...r,a:Math.max(a,r.first),z:Math.min(z,r.last)}))
@@ -106,11 +109,15 @@ export function dangsanWall(b:Batch,a:number,z:number,side:number,axis:(d:number
   const start=centre(c,stop)+c.dir*stop.half
   const panel=(d:number)=>(d-start)*c.dir/5
   const first=panel(c.dir>0?a:z),last=panel(c.dir>0?z:a)
+  const hood=hapjeongHood(c)
   let covered=0
   for(let i=Math.max(0,Math.floor(first));i<last&&i<dangsan.length-1;i++){
     const [top,bend,tie]=dangsan[i],[end,lean]=dangsan[i+1]
     if(!top||!end)continue
     const lo=Math.max(first,i),hi=Math.min(last,i+1)
+    // The tall faces at the north end belong to the hood over both tracks.
+    const at=start+5*c.dir*(lo+hi)/2
+    if(hood&&at>hood.a&&at<hood.z){covered+=hi-lo;continue}
     const point=(u:number,t:number,x=0)=>{
       const d=start+5*c.dir*u,f=u-i
       const inset=(bend+(lean-bend)*f)*Math.max(0,5*t-4)**2
@@ -138,7 +145,7 @@ export function dangsanWall(b:Batch,a:number,z:number,side:number,axis:(d:number
 
 // Staggered perforated facing with rain streaks. UVs follow the wall,
 // including on curves. The fine openings merge in the lower mip levels.
-function acousticPanel(b:Batch){
+export function acousticPanel(b:Batch){
   if(b.kit.has('absorber'))return 'absorber'
   const size=512,texels=new Uint8Array(size*size*4),rng=random(4235)
   for(let y=0;y<size;y++){
@@ -161,7 +168,7 @@ function acousticPanel(b:Batch){
 
 // Creeper over the screens beside the Gyeongwon Line: overlapping leaves in
 // a few greens, darker where the layer is thin.
-function creeper(b:Batch){
+export function creeper(b:Batch){
   if(b.kit.has('creeper'))return
   const map=b.kit.keep(canvasMap(512,512,(c,w,h)=>{
     c.fillStyle='#222e16';c.fillRect(0,0,w,h)
@@ -195,7 +202,10 @@ export function barrier(b:Batch,run:ReturnType<typeof barriers>[number],side:num
   const at=(run.first+run.last)/2
   const mounted=cutting||(style==='topMesh'||style==='frost')&&b.course.surfaceLevel(at)>b.course.frame(at).y
   const sill=style==='topMesh'?2.24:foot
-  const offset=mounted?2.83:setback
+  // Between Gwangun University and Sangbong the screens hide the low wall
+  // of the cutting, so they stand on its inner face.
+  const faced=b.course.line?.code==='KfG'&&!mounted&&b.course.surfaceLevel(at)>b.course.frame(at).y-.8
+  const offset=mounted?2.83:faced?2.42:setback
   const x=place?.x??((d:number)=>side*(Math.max(side*axis(d),outerRail(b.course,d,side))+offset))
   const lift=place?.lift??((d:number)=>mounted?Math.max(0,b.course.surfaceLevel(d)-b.course.frame(d).y+.86-sill):0)
   const height=mounted||place?(d:number,_:number,y:number)=>y+lift(d):undefined
@@ -210,9 +220,12 @@ export function barrier(b:Batch,run:ReturnType<typeof barriers>[number],side:num
     b.sweep('cement',a,z,[[-side*.15,-.4,.6],[-side*.15,foot],[side*.15,foot],[side*.15,-.4]],parapet,2,2.5,x)
   }else if(!mounted){
     const base=outerRail(b.course,(a+z)/2,side)>6?-12:-1.58
-    b.sweep('cement',a,z,[[-.17,base,.28],[-.17,-.48,.52],[-.17,foot,.72],[.17,foot],[.17,-.48,.52],[.17,base,.28]],0xa49c8f,2.6,2,x)
-    // Carry the plinth back to the viaduct slab, outside the OCS feet.
-    b.sweep('cement',a,z,[[-side*(offset-2.6),-.51],[-side*.17,-.51]],0x96948b,2,2,x)
+    // The foot of the Gwangun University screens is as pale as the panels (56182).
+    const pale=faced?.95:undefined
+    b.sweep('cement',a,z,[[-.17,base,pale??.28],[-.17,-.48,pale??.52],[-.17,foot,pale??.72],[.17,foot],[.17,-.48,pale??.52],[.17,base,pale??.28]],faced?0xc9c5b9:0xa49c8f,2.6,2,x)
+    // Carry the plinth back to the viaduct slab, outside the OCS feet. A wall
+    // that stands well away from the ballast has soil before it.
+    if(offset<5)b.sweep('cement',a,z,[[-side*(offset-2.6),-.51],[-side*.17,-.51]],0x96948b,2,2,x)
   }
   // Align panel joints to the wall, not the 60 m streaming boundaries.
   const joints=(pitch:number,draw:(d:number)=>void)=>{
@@ -258,18 +271,19 @@ export function barrier(b:Batch,run:ReturnType<typeof barriers>[number],side:num
     const rise=lift(d)
     for(const [y,h,u,v] of ribs){
       const low=x(d)+side*(u-.036),high=x(d)+side*(v-.036)
-      b.quad('steel',b.coord(d,low,y+rise),b.coord(d+.028,low,y+rise),
+      b.quad(style==='parapetRib'?'paint':'steel',b.coord(d,low,y+rise),b.coord(d+.028,low,y+rise),
         b.coord(d+.028,high,h+rise),b.coord(d,high,h+rise),post)
     }
   })
   joints(pitch,d=>{
     if(cast)return b.box('base',d,x(d),1.18,.316,1.87,.029,0x767778)
     const rise=lift(d),mid=(knee+foot)/2+rise
-    const slim=parapet?.55:1
+    // Wire fences on the EverLine hang between thin posts.
+    const slim=/Mesh|Fence/.test(style)&&parapet?.3:parapet?.55:1
     b.box('base',d,x(d),mid,.16*slim,knee-foot,.103*slim,post)
-    for(const s of [-1,1])b.box('steel',d,x(d)+s*.087*slim,mid,.025,knee-foot,.153*slim,post)
+    for(const s of [-1,1])b.box(style==='parapetRib'?'paint':'steel',d,x(d)+s*.087*slim,mid,.025,knee-foot,.153*slim,post)
     b.box('steel',d,x(d),foot+.04+rise,.255*slim,.09,.26*slim,0x605e57)
-    if(bend)b.box('steel',d,x(d)-side*bend/2,(knee+top)/2+rise,.185,Math.hypot(bend,top-knee),.14,post,0,0,side*Math.atan2(bend,top-knee))
+    if(bend)b.box('steel',d,x(d)-side*bend/2,(knee+top)/2+rise,slim<.5?.06:.185,Math.hypot(bend,top-knee),slim<.5?.05:.14,post,0,0,side*Math.atan2(bend,top-knee))
   })
 }
 
@@ -353,7 +367,7 @@ export function verge(b:Batch,a:number,z:number,side:number,axis:(d:number)=>num
   const start=Math.min((a-origin)*c.dir,(z-origin)*c.dir)
   const wild=scrub(c,(a+z)/2,side)
   // A chain-link fence does not hide the bushes behind it.
-  const hides=runs.filter(r=>!/^(lowFence|bars|ivyFence)$/.test(r.style))
+  const hides=runs.filter(r=>!openFence.test(r.style))
   const finish=start+z-a
   if(b.kit.has('Seoul foliage'))for(let i=Math.floor(start/2.1);i*2.1<finish;i++){
     const rng=random(Math.imul(i,2654435761)+bank*981)

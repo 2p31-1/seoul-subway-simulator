@@ -16,7 +16,7 @@ fn tunnel_linings() {
         mountain_tunnel::mountain_lining(&b, a, a + 60., &|d| way::gap_at(c, d));
         for d in seoul_tunnel::saetgang_cuts(c).into_iter().flatten() {
             if d >= a && d < a + 60. {
-                seoul_tunnel::saetgang_portal(&b, d);
+                seoul_tunnel::saetgang_portal(&b, d, 1.);
             }
         }
         if a % 360. == 0. {

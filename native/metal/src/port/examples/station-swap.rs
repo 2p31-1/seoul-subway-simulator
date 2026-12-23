@@ -38,6 +38,7 @@ fn main() {
         station.update(s["open"].num(), input["elapsed"].num());
         let (passing, moving) = (station.passing, [station.slide_a, station.slide_b, station.steps]);
         models.extend(passing.into_iter().flat_map(|p| p.leaves).map(|leaf| leaf.model));
+        models.extend(station.shaft);
         models.push(station.model);
         models.extend(moving.into_iter().map(|s| s.model));
         println!("{} {}: {:.1} ms", st.stop.code, st.stop.name, took.as_secs_f64() * 1000.);

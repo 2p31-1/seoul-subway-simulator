@@ -13,7 +13,11 @@ import type {SeoulLand} from './seoul-land.ts'
  */
 export const ringRoad=([x,z,u,v,,,,,freeway,salt]:number[])=>!!freeway&&(salt===5008||salt===6687)&&
   Math.min(x,u)>=-14760&&Math.max(x,u)<=-13100&&Math.min(z,v)>=-10670&&Math.max(z,v)<=-4570
-export const tealSpan=(row:number[])=>!!row[5]&&ringRoad(row)
+/** The same expressway between Baekseok and Daegok, some 570 m from Daegok.
+ * The video (1:27-1:30) shows a pale green girder over the end of the cutting. */
+const westSpan=([x,z,u,v,,,,,freeway,salt]:number[])=>!!freeway&&(salt===3814||salt===6894)&&
+  Math.min(x,u)>=-15480&&Math.max(x,u)<=-15200&&Math.min(z,v)>=-7560&&Math.max(z,v)<=-7230
+export const tealSpan=(row:number[])=>!!row[5]&&(ringRoad(row)||westSpan(row))
 /** The map has two lanes per deck, 14 m apart. The real decks meet. */
 export const ringLanes={width:13.6,lanes:4}
 /** Room under the road surface for slab and girders. */

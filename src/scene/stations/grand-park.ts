@@ -1,7 +1,7 @@
 import type {Platform} from '../../course.ts'
 import {PI,type Batch} from '../geometry.ts'
 import {canvasMap} from '../materials.ts'
-import {railFoot} from '../rail-ground.ts'
+import {railStreet} from '../rail-ground.ts'
 import {stone} from './incheon2.ts'
 
 // Footbridge of Incheon Grand Park Station to exits 2 and 3 on the far
@@ -21,7 +21,7 @@ export function grandParkBridge(b:Batch,st:Platform,c:number){
   const box=(key:string,t:number,u:number,h:number,w:number,k:number,l:number,color:number|ReturnType<typeof stone>)=>b.box(key,at(t),x(u),h,w,k,l,color)
   const sign:Sign=(key,t,u,h,w,k,yaw)=>b.face(key,at(t),x(u),h,w,k,yaw)
   const mid=(line[0]+line[1])/2,centre=(landing[0]+landing[1])/2
-  const ground=(t:number,u:number)=>railFoot(b.course,at(t),x(u),-7.4)
+  const ground=(t:number,u:number)=>railStreet(b.course,at(t),x(u),-7.4)
 
   // White link from the end of the ticket hall.
   box('base',26.8,6.7,-.95,3.8,4.1,8.8,white)
@@ -32,7 +32,7 @@ export function grandParkBridge(b:Batch,st:Platform,c:number){
   box('cement',mid,near+span/2,deck-.12,span,.24,3.6,0xb4b4ae)
   box('cement',mid,centre,deck-.2,landing[1]-landing[0],.4,4.6,0xb4b4ae)
   const pier=(t:number,u:number,w:number)=>{
-    const foot=ground(t,u),top=deck-.4
+    const foot=ground(t,u)-.8,top=deck-.4
     box('column',t,u,(top+foot)/2,w,top-foot,w,0xc4c6c2)
   }
   pier(mid,22.9,.95)
@@ -60,7 +60,7 @@ export function grandParkBridge(b:Batch,st:Platform,c:number){
   for(const t of [27,31.2])for(const u of [40.6,44.8])b.rod('paint',p(t,u,deck),p(t,u,deck+2.8),.07,green)
   for(const h of [.62,1.12])b.rod('steel',p(26.9,45,deck+h),p(31.3,45,deck+h),.028,steel)
   // Lift behind the landing.
-  const lift=ground(mid,46.2),head=deck+3.4
+  const lift=ground(mid,46.2)-.3,head=deck+3.4
   box('base',mid,46.2,(lift+deck)/2,2.3,deck-lift,2.5,0xcfd3d1)
   box('glass',mid,46.2,(deck+head)/2,2.2,head-deck,2.4,0x8fb7b0)
   box('base',mid,46.2,head+.1,2.4,.2,2.6,steel)

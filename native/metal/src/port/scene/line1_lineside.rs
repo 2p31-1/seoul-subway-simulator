@@ -1,9 +1,10 @@
 //! `src/scene/line1-lineside.ts`.
-use super::geometry::{Batch, random};
+use super::geometry::{Batch, P, Sweep, random};
 use super::seoul_facades::tree;
 use super::verge::{Barrier, FOLIAGE, Place, VergeLand, barrier, verge_land};
 use crate::course::Course;
 use crate::js;
+use crate::material::Mat;
 use crate::seoul::line1_lineside::LINESIDE;
 use std::sync::{Arc, Mutex};
 
@@ -29,6 +30,8 @@ pub type Pin = [f64; 3];
 pub struct Wall {
     pub style: &'static str,
     pub shrubs: f64,
+    /// Foot of the wall above the rail where it stands on a bank, or 0.
+    pub bank: f64,
     pub seed: f64,
     pub pins: Vec<Pin>,
 }
@@ -88,7 +91,7 @@ fn find(c: &Course, land: Option<&VergeLand>) -> Vec<Wall> {
     let blocked = |x: f64, z: f64| {
         land.is_some_and(|l| l.water.as_ref().is_some_and(|f| f(x, z)) || l.rail_pier_clear.as_ref().is_some_and(|f| !f(x, z, 0.25)))
     };
-    for (seed, &(_, finish, shrubs, xz)) in LINESIDE.iter().enumerate() {
+    for (seed, &(_, finish, shrubs, xz, bank)) in LINESIDE.iter().enumerate() {
         let mut flush = |pins: &mut Vec<Pin>| {
             let mut pins = std::mem::take(pins);
             if pins.len() < 2 {
@@ -105,7 +108,7 @@ fn find(c: &Course, land: Option<&VergeLand>) -> Vec<Wall> {
                 ahead
             });
             if pins.len() > 1 && pins[pins.len() - 1][0] - pins[0][0] > 12. {
-                walls.push(Wall { style: style(finish), shrubs, seed: seed as f64, pins });
+                walls.push(Wall { style: style(finish), shrubs, bank, seed: seed as f64, pins });
             }
         };
         let mut pins: Vec<Pin> = vec![];
@@ -122,7 +125,7 @@ fn find(c: &Course, land: Option<&VergeLand>) -> Vec<Wall> {
                 // They stand on the formation, or higher where the ground does. The
                 // footing reaches down the bank.
                 let rise = land.and_then(|l| l.ground.as_ref()).map_or(-0.6, |ground| ground(x, z) - y);
-                pins.push([d, right, js::max(-0.6, js::min(2.4, rise))]);
+                pins.push([d, right, js::or(bank, js::max(-0.6, js::min(2.4, rise)))]);
             }
         }
         flush(&mut pins);
@@ -142,11 +145,22 @@ fn along(pins: &[Pin], k: usize) -> impl Fn(f64) -> f64 + '_ {
     }
 }
 
+/// Section of the bank: distance out from the wall and level above the rail.
+fn foot(bank: f64) -> [[f64; 2]; 3] {
+    let reach = js::min(2.4, bank * 0.8);
+    [[0.12, bank + 0.1], [reach * 0.45, bank * 0.62], [reach, -0.6]]
+}
+fn bank_at(bank: f64, out: f64) -> f64 {
+    let [p, q, r] = foot(bank);
+    let (u, v) = if out < q[0] { (p, q) } else { (q, r) };
+    u[1] + (v[1] - u[1]) * js::min(1., (out - u[0]) / (v[0] - u[0]))
+}
+
 pub fn line1_lineside(b: &Batch, a: f64, z: f64) {
     let c = &*b.course;
     let land = verge_land(c);
     for wall in lineside_walls(c).iter() {
-        let (pins, shrubs) = (&wall.pins, wall.shrubs);
+        let (pins, shrubs, bank) = (&wall.pins, wall.shrubs, wall.bank);
         let (first, last) = (pins[0][0], pins[pins.len() - 1][0]);
         if first >= z || last <= a {
             continue;
@@ -155,12 +169,21 @@ pub fn line1_lineside(b: &Batch, a: f64, z: f64) {
         let side = if x((first + last) / 2.) < 0. { -1. } else { 1. };
         let run = Barrier { first, last, side, style: wall.style, a: js::max(a, first), z: js::min(z, last) };
         barrier(b, &run, side, &x, Some(Place { x: &x, lift: &lift, deep: 7. }));
+        // Earth runs from the foot of the wall down to the formation.
+        if bank != 0. {
+            let mut slope = foot(bank).map(|[u, y]| P(-side * u, y));
+            if side > 0. {
+                slope.reverse();
+            }
+            b.sweep_with(Mat::STONE, js::max(a, first), js::min(z, last), &slope, 0x7b7c69, 2.4, 2., Sweep { shift: Some(&x), ..Sweep::default() });
+        }
         if shrubs == 0. || !b.kit.has(FOLIAGE) {
             continue;
         }
         let dense = shrubs > 1.;
         // Slots are counted from the same end in both directions.
-        let pitch = if dense { 1.7 } else { 4.3 };
+        let hedge = bank > 0. && dense;
+        let pitch = if hedge { 0.8 } else if dense { 1.7 } else { 4.3 };
         let origin = if c.dir > 0. { first } else { last };
         for i in (0..).map(f64::from).take_while(|i| i * pitch < last - first) {
             let rng = random(js::imul(wall.seed as i32 + 1, 7919) as f64 + i * 104729.);
@@ -168,12 +191,19 @@ pub fn line1_lineside(b: &Batch, a: f64, z: f64) {
             if d < a || d >= z || d < first || d > last || rng.next() < if dense { 0.08 } else { 0.3 } {
                 continue;
             }
-            let width = 1.7 + rng.next() * 1.1;
-            let p = b.coord(d, x(d) - side * (1.35 + rng.next() * 0.5), lift(d) - 0.1);
+            let width = if hedge { 2.3 } else { 1.7 } + rng.next() * 1.1;
+            let out = if hedge {
+                0.35 + rng.next() * 1.7
+            } else if bank != 0. {
+                0.7 + rng.next() * 1.3
+            } else {
+                1.35 + rng.next() * 0.5
+            };
+            let p = b.coord(d, x(d) - side * out, if bank != 0. { bank_at(bank, out) - 0.1 } else { lift(d) - 0.1 });
             if land.as_ref().is_some_and(|l| !(l.planting_clear)(p.x, p.z, width)) {
                 continue;
             }
-            tree(b, p.x, p.y, p.z, if dense { 1.7 } else { 1.1 } + rng.next() * 1.1, &rng, width, true);
+            tree(b, p.x, p.y, p.z, if hedge { 2. } else if dense { 1.7 } else { 1.1 } + rng.next() * 1.1, &rng, width, true);
         }
     }
 }

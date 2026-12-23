@@ -2,6 +2,7 @@ import * as T from 'three'
 import type {Course} from '../course.ts'
 import {canvasMap,type Surfaces} from './materials.ts'
 import {fleetMaterial,roadBody,roadKit,type Point} from './road-models.ts'
+import {junctionPiers} from './seongsu.ts'
 import {embankment,type Pose,type Surroundings,type Wreck} from './derailment.ts'
 
 // Fire engines, ambulances and police cars at the scene. The colours and the
@@ -33,6 +34,7 @@ export function responders(c:Course,d:number,wreck:Wreck|undefined,cars:number,w
   // further along the line.
   for(const [reach,step] of closed?[[420,14],[1700,34]]:[[66,6],[150,12],[1300,26]]){
   if(places.length>12)break
+  const piers=junctionPiers(c,d-reach,d+reach)
   for(let along=-reach;along<=reach;along+=step){
     const p=c.frame(d+along),bank=closed?undefined:embankment(c,d+along)
     for(const side of [-1,1])for(let lateral=closed?0:8;lateral<=(closed||reach<100?40:76);lateral+=closed||reach>200?8:3){
@@ -50,6 +52,8 @@ export function responders(c:Course,d:number,wreck:Wreck|undefined,cars:number,w
         if(!street&&Math.abs(around.ground(a,b)-y)>.55||around.roof(a,b)>-Infinity||around.water(a,b)||!street&&bank&&bank(a,y,b)>y+.1){flat=false;break}
       }
       if(!flat||around.roof(x,z)>-Infinity||around.onTrack(x,z,4,10,yaw)||around.overpass(x,z))continue
+      // The pier is 0.86 m in radius, and the vehicles are turned a little below.
+      if(piers.some(([u,v])=>Math.abs((u-x)*cs-(v-z)*sn)<2.9&&Math.abs((u-x)*sn+(v-z)*cs)<5.9))continue
       if(street===undefined&&around.yard&&[[0,0],[3,6],[-3,6],[3,-6],[-3,-6]].some(([u,v])=>around.yard!(x+u*cs+v*sn,z-u*sn+v*cs)))continue
       if(debris.some(q=>(q.x-x)*(q.x-x)+(q.z-z)*(q.z-z)<64))continue
       // Between walls they would hardly be seen.

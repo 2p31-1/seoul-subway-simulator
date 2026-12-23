@@ -107,7 +107,8 @@ export function audit(land,rows=visible(land)){
       bed=wall
     }
     // Beds over the Daebang underpass stand on its roof slab.
-    const roof=land.c.track.han&&levels[0]>25?underpassRoof((x+u)/2,(z+v)/2):undefined
+    // A piece beside an island is drawn off its mapped line.
+    const roof=land.c.track.han&&levels[0]>25?underpassRoof(bed[12],bed[14]):undefined
     const n=Math.ceil(length)
     let high=-Infinity,low=Infinity
     for(let i=0;i<=n;i++)for(const side of [-.5,0,.5]){

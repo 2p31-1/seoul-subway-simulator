@@ -7,6 +7,7 @@ use crate::material::{mat, Mat, Material, Program};
 use crate::scene::ballast::ballast;
 use crate::scene::geometry::{random, Batch, Sweep, HALF, P, PI, WHITE};
 use crate::scene::open_station::Bench;
+use crate::scene::pine::pine;
 use crate::scene::seoul_facades::tree;
 use crate::scene::signs::Signs;
 use crate::scene::station_survey::station_survey;
@@ -950,7 +951,17 @@ fn landscape(b: &Batch, st: &Platform) {
         let bottom = |a: f64, y: f64| point(a, (edge - 19.) / 2., y + shift(a));
         strip(b, Mat::BASE, bottom(t, -4.941), bottom(u, -4.941), edge + 19., 8.44, 0x7f795f, 0.);
         if t < 450. {
-            strip(b, DEPOT_BALLAST, bottom(t, -0.68), bottom(u, -0.68), edge + 19., 0.44, 0xbcb2a2, 0.);
+            // Past the platforms the bank on the farm side is grass up to the
+            // shoulder of the track.
+            let q = if t < 95. { -19. } else { -5.6 };
+            let mid = |a: f64, l: f64, r: f64| {
+                let mut p = bottom(a, -0.68);
+                *p.add(point(a, (l + r) / 2., 0.)).sub(point(a, (edge - 19.) / 2., 0.))
+            };
+            strip(b, DEPOT_BALLAST, mid(t, q, edge), mid(u, q, edge), edge - q, 0.44, 0xbcb2a2, 0.);
+            if q > -19. {
+                strip(b, DEPOT_GRASS, mid(t, -19., q), mid(u, -19., q), q + 19., 0.44, 0x949c75, 0.);
+            }
         } else {
             strip(b, DEPOT_GRASS, bottom(t, -0.88), bottom(u, -0.88), edge + 19., 0.44, 0x949c75, 0.);
         }
@@ -1010,15 +1021,15 @@ fn landscape(b: &Batch, st: &Platform) {
     }
     // Alternating tree rows and paved service roads, visible in F3eXA1j1wWw.
     if b.kit.has(FOLIAGE) {
-        // Tall pines stand close together along the farm road, on the side
-        // away from the depot (NRUz2h4sTOs 00:00 to 00:54).
-        for [q, a, z] in [[-35., -18., 540.], [-23.6, 20., 540.]] {
+        // Pines along the farm road, on the side away from the depot (NRUz2h4sTOs
+        // 00:00 to 00:54): tall and close by the station, then lower and wider
+        // apart right beside the track, with the fields open behind them.
+        for [q, a, z, gap, tall] in [[-35., -18., 130., 2.9, 5.4], [-23.6, 20., 118., 2.9, 5.4], [-10.6, 112., 540., 4.2, 3.9]] {
             let mut t = a;
             while t < z {
                 let p = point(t, q + rng.next() * 1.3, -0.66);
-                let height = 5.4 + rng.next() * 4.7;
-                tree(b, p.x, p.y, p.z, height, &rng, height * (0.5 + rng.next() * 0.16), false);
-                t += 2.9 + rng.next() * 2.3;
+                pine(b, p.x, p.y, p.z, tall + rng.next() * tall * 0.75, &rng);
+                t += gap + rng.next() * 2.3;
             }
         }
         // Clipped shrubs in front of the maintenance hall.

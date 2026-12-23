@@ -25,6 +25,21 @@ const triangle:[t:number,s:number][][]=[
   [[-322,0],[-306,.7],[-291,2],[-280,4.2],[-271,7.6],[-258,14.7],[-249,23.8],[-243,34],[-239.6,48],[-238.9,60],[-238.9,88],[-238.9,116]]
 ]
 
+/** Points on a smooth curve through these. */
+function curve(points:[number,number][]){
+  const out:[t:number,s:number][]=[],n=points.length
+  const at=(i:number)=>points[Math.max(0,Math.min(n-1,i))]
+  for(let i=0;i<n-1;i++){
+    const [p,q,r,w]=[at(i-1),at(i),at(i+1),at(i+2)],steps=Math.max(2,Math.ceil(Math.hypot(r[0]-q[0],r[1]-q[1])/2.6))
+    for(let k=0;k<(i===n-2?steps+1:steps);k++){
+      const t=k/steps,mix=(j:0|1)=>.5*(2*q[j]+(r[j]-p[j])*t+(2*p[j]-5*q[j]+4*r[j]-w[j])*t*t+(3*q[j]-p[j]-3*r[j]+w[j])*t**3)
+      out.push([mix(0),mix(1)])
+    }
+  }
+  return out
+}
+const depotRoads=triangle.map(curve)
+
 type Run={from:number,to:number}
 export type Link=Run&{
   /** Offset of the crossing road from the player's track. */
@@ -57,6 +72,21 @@ export function walkwayRuns(c:Course,a:number,z:number){
   let from=a
   for(const [p,q] of cuts){if(p-from>.05)out.push([from,p]);from=Math.max(from,q)}
   if(z-from>.05)out.push([from,z])
+  return out
+}
+
+/** Offsets of the crossovers and of the depot roads near the player's track. */
+export function everlineAxes(c:Course,d:number):number[]{
+  if(c.line.code!=='Kk')return []
+  const out=layout(c).links.filter(l=>d>=l.from&&d<=l.to).map(l=>l.at(d))
+  // They leave the track to Everland.
+  const st=c.dir>0?samga(c):undefined,t=st?d-st.d:0
+  if(t< -150&&t> -325)for(const road of depotRoads)for(let i=1;i<road.length&&road[i][1]<5;i++){
+    const [[p,x],[q,y]]=[road[i-1],road[i]]
+    if((t-p)*(t-q)>0)continue
+    out.push(-(x+(y-x)*(t-p)/(q-p)))
+    break
+  }
   return out
 }
 
@@ -113,17 +143,11 @@ export function depotTriangle(b:Batch,a:number,z:number,gauge:number){
   const middle=st.d-236*c.dir
   if(middle<a||middle>=z)return
   type Node={d:number,x:number,u:number,v:number,s:number}
-  const roads=triangle.map(points=>{
-    const out:Node[]=[],n=points.length
-    const at=(i:number)=>points[Math.max(0,Math.min(n-1,i))]
-    for(let i=0;i<n-1;i++){
-      const [p,q,r,w]=[at(i-1),at(i),at(i+1),at(i+2)],steps=Math.max(2,Math.ceil(Math.hypot(r[0]-q[0],r[1]-q[1])/2.6))
-      for(let k=0;k<(i===n-2?steps+1:steps);k++){
-        const t=k/steps,mix=(j:0|1)=>.5*(2*q[j]+(r[j]-p[j])*t+(2*p[j]-5*q[j]+4*r[j]-w[j])*t*t+(3*q[j]-p[j]-3*r[j]+w[j])*t**3)
-        const d=st.d+mix(0)*c.dir,s=mix(1)
-        out.push({d,s,x:c.dir>0?-s:gapAt(c,d)+s,u:0,v:0})
-      }
-    }
+  const roads=depotRoads.map(points=>{
+    const out:Node[]=points.map(([t,s])=>{
+      const d=st.d+t*c.dir
+      return {d,s,x:c.dir>0?-s:gapAt(c,d)+s,u:0,v:0}
+    })
     // Unit normal in the plane of the track.
     out.forEach((o,i)=>{
       const p=out[Math.max(0,i-1)],q=out[Math.min(out.length-1,i+1)],l=Math.hypot(q.d-p.d,q.x-p.x)

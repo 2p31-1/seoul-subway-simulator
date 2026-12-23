@@ -65,6 +65,18 @@ export function geumjeongLevel(c:Course,x:number,z:number,y:number){
   return y+(p.y-.593-y)*t
 }
 
+// Line 1 has the two through tracks between its own. They run into its
+// pair on either side of the station, this far from the running road.
+const merged=(c:Course,d:number,r:number)=>gapAt(c,d)*(1-smoothstep(134,258,r))/3
+/** Offsets of the through tracks where they join Line 1. */
+export function geumjeongThrough(c:Course,d:number):number[]{
+  if(c.line.code==='K4')return []
+  const st=c.nearest(d),r=Math.abs(d-st.d)
+  if(r>258||st.stop.name!=='금정'||st.layout!=='twin')return []
+  const x=merged(c,d,r)
+  return [x,gapAt(c,d)-x]
+}
+
 type Signs=ReturnType<typeof signs>
 function transferRoad(b:Batch,d:number,roads:number[],index:number){
   const c=b.course,x=roads[index],gap=gapAt(c,d)
@@ -81,8 +93,8 @@ function transferRoad(b:Batch,d:number,roads:number[],index:number){
     const r=Math.abs(at-d)
     if(r<=105)return 0
     if(merge){
-      const g=gapAt(c,at),q=g*(1-smoothstep(134,258,r))/3
-      return (x<gap/2?q:g-q)-x
+      const q=merged(c,at,r)
+      return (x<gap/2?q:gapAt(c,at)-q)-x
     }
     const tip=at<d?left:right
     return (tip.x-x)*smoothstep(105,Math.abs(tip.d-d),r)
@@ -334,7 +346,8 @@ export function geumjeongStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs
         const at=d+2.98
         b.box('base',at,mid,3.93,.119,.737,3.41,0x3d4a59)
         for(const o of [-1,1])b.box('steel',at+o*1.21,mid,4.995,.054,1.41,.046,0x969a9d)
-        b.face(labels.nameFor(!active),at,mid-s*.068,3.93,3.38,.704,-s*HALF)
+        const panel=labels.plaque
+        b.face(labels.nameFor(!active),at,mid-s*.068,3.93,panel?.7*panel.width/panel.height:3.38,.704,-s*HALF)
         if(facing)b.face(facing.name,at,mid+s*.068,3.93,3.38,.704,s*HALF)
       }else if(Math.abs(i)<10)bench(d+3.45,mid,s)
     }

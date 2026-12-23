@@ -195,7 +195,7 @@ impl<'a> Play<'a> {
                     self.shared.haptic.store(kind, Ordering::Release);
                 }
                 Request::Browse(link) => self.shared.state(|s| {
-                    s.link = link.into();
+                    s.link = link;
                     s.links += 1;
                 }),
                 // An app always fills its window here.

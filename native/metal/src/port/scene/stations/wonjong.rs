@@ -7,7 +7,7 @@
 //! estimates.
 use super::fit_out::{piers, plate};
 use super::incheon2::{seat, stone};
-use super::incheon2_underground::{Along, access, hang, hood, span};
+use super::incheon2_underground::{Along, access, hang, hood, lid, span};
 use crate::course::Platform;
 use crate::geom::Color;
 use crate::js;
@@ -43,7 +43,9 @@ pub fn wonjong_interior(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
     let left = -2.48;
     let right = aprons[0].left + aprons[1].right - left;
     let axis = (left + right) / 2.;
-    b.sweep(Mat::CEMENT, a, z, &[P(left, y + 0.16), P(right, y + 0.16)], 0x454749, 2., 3.2);
+    let shafts: Vec<_> =
+        aprons.iter().map(|p| [(p.left + p.right) / 2. - HALF_WIDTH + 0.1, (p.left + p.right) / 2. + HALF_WIDTH]).collect();
+    lid(b, [a, z], [left, right], y + 0.16, &[at(-BANK), at(BANK)], &shafts, 0x454749);
     for x in [left, right] {
         b.sweep(Mat::CEMENT, a, z, &[P3(x, -0.36, 0.3), P3(x, 1.3, 0.8), P3(x, 2.7, 1.), P3(x, y + 0.16, 0.6)], 0x9b9d98, 2.4, 3.2);
     }
@@ -64,7 +66,7 @@ pub fn wonjong_interior(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         for s in [-1., 1.] {
             let x = |u: f64| mid + s * (width / 2. - u);
             let deep = width / 2.;
-            hood(b, a, z, &x, f, roof, y, false, white);
+            hood(b, a, z, &x, f, roof, y, false, white, false);
             // Cove between the hood and the raised strip.
             b.sweep(Mat::PAINT, a, z, &[P(x(0.62), roof - 0.16), P(x(0.86), roof - 0.16), P(x(0.86), roof - 0.1)], 0xdadbd9, 1., 3.2);
             b.sweep(Mat::STRIP, a, z, &[P(x(0.62), roof - 0.012), P(x(0.84), roof - 0.012)], 0xffffff, 1., 3.2);
@@ -143,7 +145,7 @@ pub fn wonjong_interior(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Sig
         let skip = 3.4;
         let middle = |u: f64| mid + (u - skip - HALF_WIDTH);
         for k in [-1., 1.] {
-            access(b, &middle, skip + 2. * HALF_WIDTH, f, low, upper, &line.bank(k, BANK), white, dir * k, false, false);
+            access(b, &middle, skip + 2. * HALF_WIDTH, f, low, upper, &line.bank(k, BANK), white, dir * k, false, false, upper);
         }
         for k in [-1., 1.] {
             for j in [-1., 1.] {

@@ -119,7 +119,6 @@ pub fn course(v: &Value) -> Arc<Course> {
         seongsu: matches!(line.code.as_str(), "K2" | "K2S").then(|| Roads::new(seongsu)),
         water: t["water"].is_array().then(|| list(&t["water"], nums)),
         ground: t["ground"].is_array().then(|| list(&t["ground"], nums)),
-        field: list(&t["field"], nums),
     };
     let (dir, code, track) = (n(&v["dir"]), line.code.clone(), Arc::new(track));
     let tracks = Tracks::from([(code, [track.clone(), track])]);

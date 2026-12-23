@@ -81,3 +81,22 @@ test('Dongho-ro stays outside the platforms of Oksu station',()=>{
   assert.strictEqual(far,beyond)
   assert.equal(surveyRoads([near])[0],near)
 })
+
+test('Dongil-ro halves carry four lanes each and stay beside one median',()=>{
+  const original=[
+    [7055,-10876.5,7063,-10836.5,27,0,8,0,0,1292,9684,0,2,-2,0,0,0,0,0,50,0,0,'','',1],
+    [7063,-10836.5,7072,-10795.4,27,0,8,0,0,1292,10092,0,-2,0,0,0,0,0,0,50,0,0,'','',1],
+    [7090,-10842.5,7082,-10882.5,27,0,8,0,0,7264,9129,0,2,-2,0,0,0,0,0,50,0,0,'','',1]
+  ]
+  const [a,b,back]=surveyRoads(original)
+  for(const row of [a,b,back])assert.deepEqual([row[4],row[6],row[7]],[13.62,4,0])
+  assert.deepEqual(a.slice(2,4),b.slice(0,2))
+  // Perpendicular gap between the inner edges of the two carriageways.
+  const [x,z,u,v]=back,l=Math.hypot(u-x,v-z)
+  const gap=Math.abs((a[2]-x)*(v-z)-(a[3]-z)*(u-x))/l-13.62
+  assert.ok(gap>.2&&gap<1.6,String(gap))
+  const rows=surveyRoads(original)
+  assert.strictEqual(surveyRoads(rows),rows)
+  const north=[original[0].with(1,-12000)]
+  assert.strictEqual(surveyRoads(north),north)
+})

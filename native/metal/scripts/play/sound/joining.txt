@@ -1,0 +1,7 @@
+# 옆 선로가 본선에 붙는 곳. 금정 앞뒤의 통과선, 광운대 승강장 끝에 걸린 측선, 그려지지 않은 측선만 있는 인천 구내.
+depart K1D 1 명학 ride
+run 210
+depart K1D 1 석계 ride
+run 130
+depart K1 1 동인천 ride
+run 150

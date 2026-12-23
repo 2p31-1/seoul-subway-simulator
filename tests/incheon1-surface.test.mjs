@@ -64,11 +64,23 @@ test('the stair, lift, columns and seats at Gyeyang and Gyulhyeon do not run int
     const e=st.edge+gap/2
     const posts=rods.filter(([,,x,,r,h])=>r>=.12&&h>2.5).map(([,d,x,,r])=>[d,x,2*r,2*r])
     const seats=boxes.filter(([key,,,,,h,l])=>key==='paint'&&h===.07&&l===1.9).map(([,d,x,,w,,l])=>[d,x,w,l])
-    const treads=boxes.filter(([key,,,y,w,,l])=>(key==='cement'||key==='granite')&&w>2.1&&w<2.2&&l<1.6&&y<f+2.4).map(([,d,x,,w,,l])=>[d,x,w,l])
+    const treads=boxes.filter(([key,,,y,w,,l])=>(key==='cement'||key==='granite')&&(code==='I110'?w===1.24||l===14.1:w>2.1&&w<2.2&&l<1.6)&&y<f+2.4).map(([,d,x,,w,,l])=>[d,x,w,l])
     const lifts=boxes.filter(([key,,,,w,h])=>key==='steel'&&w===1.4&&h===2.1).map(([,d,x])=>[d,x,1.9,2.1])
     assert.ok(posts.length>10&&seats.length>=8&&treads.length>8)
     const fits=(a,b,what)=>assert.ok(Math.abs(a[0]-b[0])>=(a[3]+b[3])/2-.001||Math.abs(a[1]-b[1])>=(a[2]+b[2])/2-.001,
       code+' '+dir+' '+what+' at '+(a[0]-st.d).toFixed(2)+' and '+(b[0]-st.d).toFixed(2))
+    if(code==='I110'){
+      // One stationary escalator per platform stands beside the steps, under
+      // the same opening and behind the same guard.
+      const belts=boxes.filter(([key,,,,,h,l])=>key==='rubber'&&h===.1&&l>11)
+      assert.equal(belts.length,2)
+      for(const [,d,x,,w] of belts){
+        const kerbs=treads.filter(t=>t[3]===14.1&&(t[1]-gap/2)*(x-gap/2)>0)
+        assert.equal(kerbs.length,2)
+        assert.ok(kerbs.every(k=>Math.abs(k[1]-x)>w/2+.1)&&(kerbs[0][1]-x)*(kerbs[1][1]-x)<0)
+        for(const t of treads.filter(t=>t[2]===1.24&&(t[1]-gap/2)*(x-gap/2)>0))fits([d,x,w,14],t,'escalator and stair')
+      }
+    }
     for(const p of posts){
       for(const s of seats)fits(p,s,'post and seat')
       for(const t of treads)fits(p,t,'post and stair')

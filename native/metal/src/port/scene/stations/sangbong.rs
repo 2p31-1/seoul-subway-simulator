@@ -2,6 +2,7 @@
 use crate::course::{Course, Platform};
 use crate::js::{self, PI};
 use crate::material::{Mat, mat};
+use crate::scene::concourse::station_hall;
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 use crate::scene::platform_access::{UNDERPASS_DROP, Well, underpass_steps_facing};
@@ -59,21 +60,21 @@ pub fn sangbong_fence(b: &Batch, a: f64, z: f64, x: f64, s: f64, f: f64) {
 /// A way down from the island. `dir` points down the flight.
 pub struct Descent {
     pub opening: Well,
-    dir: f64,
+    pub dir: f64,
     /// Two escalators beside a narrow flight.
     moving: bool,
 }
 pub fn sangbong_wells(c: &Course, st: &Platform) -> [Descent; 2] {
     let east = c.dir;
     [
-        Descent { opening: Well { d: st.d - 27. * east, half: 1.75 }, dir: east, moving: false },
-        Descent { opening: Well { d: st.d + 27. * east, half: 2.3 }, dir: -east, moving: true },
+        Descent { opening: Well::new(st.d - 27. * east, 1.75), dir: east, moving: false },
+        Descent { opening: Well::new(st.d + 27. * east, 2.3), dir: -east, moving: true },
     ]
 }
 pub fn sangbong_island(b: &Batch, st: &Platform, x: f64, f: f64, roof: f64, exit: SignKey) {
     let c = &b.course;
     let side = c.layout_sign(st.d) * c.dir;
-    for Descent { opening: Well { d, half }, dir, moving } in sangbong_wells(c, st) {
+    for Descent { opening: Well { d, half, .. }, dir, moving } in sangbong_wells(c, st) {
         // The fixed flight is on the platform 4 side of the two escalators.
         let flight = if moving { 1. } else { half };
         let at = if moving { x + side * (half - flight) } else { x };
@@ -111,6 +112,8 @@ pub fn sangbong_island(b: &Batch, st: &Platform, x: f64, f: f64, roof: f64, exit
                 }
             }
         }
+        let hall = !moving && station_hall(c, st).is_some_and(|h| h.doors);
+        landing(b, d + dir * 7., dir, x, half, f, hall);
         // White frames on a black stone curb: a mint panel below, clear glass above.
         for s in [-1., 1.] {
             let q = x + s * (half + 0.12);
@@ -176,6 +179,27 @@ pub fn sangbong_island(b: &Batch, st: &Platform, x: f64, f: f64, roof: f64, exit
     screen(b, platform_end(c, st, -1.), platform_end(c, st, 1.), if c.dir > 0. { -1. } else { 1. }, 2. * x);
     kiosk(b, st.d - 7. * c.dir, x, f);
 }
+/// Floor at the foot of a flight: up to the doors of the hall, or a short tiled
+/// passage without one.
+fn landing(b: &Batch, at: f64, dir: f64, x: f64, half: f64, f: f64, hall: bool) {
+    let y = f - UNDERPASS_DROP;
+    let head = y + 2.5;
+    let run = if hall { 0.24 } else { 2.6 };
+    let mid = at + dir * run / 2.;
+    let w = 2. * half;
+    b.box_(Mat::GRANITE, mid, x, y - 0.066, w, 0.132, run, 0xb7b7b2);
+    b.box_(Mat::CEMENT, at + dir * 0.05, x, (f - 0.15 + head) / 2., w, f - 0.15 - head, 0.1, 0xa9adab);
+    if hall {
+        return;
+    }
+    b.box_(Mat::BASE, mid, x, head + 0.06, w, 0.12, run, 0xd8d8d2);
+    b.box_(Mat::LAMP, mid, x, head - 0.02, 0.16, 0.04, 1.8, 0xf6f3e8);
+    b.box_(Mat::BASE, at + dir * run, x, (y + head) / 2., w, head - y, 0.1, 0xd5d3ca);
+    for s in [-1., 1.] {
+        b.box_(Mat::BASE, mid, x + s * half, (y + head) / 2., 0.06, head - y, run, 0xd5d3ca);
+    }
+}
+
 // Acoustic screen behind the platform 5 track, green over blue.
 fn screen(b: &Batch, a: f64, z: f64, s: f64, gap: f64) {
     let x = if s < 0. { -3.16 } else { gap + 3.16 };
