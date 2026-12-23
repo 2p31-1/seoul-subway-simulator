@@ -44,7 +44,7 @@
 | slats | 벽 쪽 천장에 나란히 붙인 살의 색 |
 | coping | 안전문 머리 위 경사면의 색 |
 | conduit | 타일 벽 맨 위를 따라 드러난 금속 관. 굵기 0.2 m는 추정이다. |
-| tray | 가운데가 솟고 양쪽 입술에 간접조명이 든 홈 천장. 홈의 폭과 높이는 추정이다. |
+| tray | 가운데가 솟고 벽 쪽 입술에만 간접조명이 든 홈 천장(미사). 홈의 폭과 높이는 추정이다. |
 | tube | false이면 안전문 위의 이어진 형광등이 없다. |
 | lean | 굴로 판 승강장처럼 역명판 위부터 벽이 안쪽으로 휘어 천장으로 이어진다. 값은 곡면이 차지하는 폭(m)이다. 휘는 높이와 폭은 사진 추정이다. |
 | crown | 벽에서 안전문 위까지 한 번에 넘어가는 둥근 굴. 값은 안전문 위 천장보다 가운데가 솟은 높이(m)이다. |
@@ -57,6 +57,11 @@
 | chequer | 벽 앞 두 줄로 번갈아 놓은 돌의 색. |
 | spots | 안전문 쪽 천장의 둥근 등 |
 | trail, trailTone, trailWidth | 승강장을 따라 이어진 유도 블록. 값은 승강장 가운데에서 떨어진 거리(m)이고, 벽 승강장에서는 벽 쪽이 양수이다. 색을 적으면 노란 블록 대신 그 색의 돌이다. trailWidth는 돌 띠의 폭(기본 0.3 m)이다. 거리와 폭은 사진에서 추정했다. |
+| bow | 굴 모양 승강장의 벽이 안쪽으로 휘기 시작하는 높이(m). 합정·한강진·고려대는 1.2이며 사진 추정이다. 역명 띠와 명판도 벽과 함께 휜다. 값이 없으면 2.1 m까지 곧다. |
+| domes | 솟은 천장 가운데를 따라 놓인 작은 둥근 등([동묘앞](https://commons.wikimedia.org/wiki/File:636_Dongmyo_Platform.JPG)). 간격 5.6 m는 추정이다. |
+| vents | 등 줄 사이의 둥근 환기구([강일](https://commons.wikimedia.org/wiki/File:20210408_%EA%B0%95%EC%9D%BC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg)). 간격 8.4 m는 추정이다. |
+| heart | 가운데 기둥 둘레를 따라 놓은 다른 색 돌의 폭(m)과 색. 화곡의 갈색 돌 구역이며 폭은 사진에서 추정했다. |
+| kerb | 안전문과 경고 띠 사이 가장자리 돌의 색. 상일동은 부채꼴 돌 바깥이 밝은 회색 돌이다. |
 
 5·6호선 천장은 0.6×1.2 m 판과 줄눈 무늬로 덮고, 다른 노선은 줄눈을 따로 그린다. 사진에서 판 크기는 역마다 다르지만 공용 무늬 하나를 쓴다. 등 아래 바닥에는 희미한 반사 줄을 그린다. 5·6호선에서는 버티고개의 큰 아치만 줄눈을 따로 그린다.
 
@@ -158,14 +163,6 @@
 벽 아래 1.1 m는 석재, 위는 회색 금속판이고 보라색 역명판이 약 19 m마다 붙는다. 기둥은 없다. 벽 두께 1.8 m와 승강장 폭 3.4 m는 모형 섬의 폭 8.6 m에 맞춘 값이며 실측이 아니다.
 
 광흥창은 두 굴에 승강장이 하나씩 들어 있다. [승강장 사진](https://commons.wikimedia.org/wiki/File:SMRT_Seoul_Subway_Line_6_Gwangheungchang_Station.jpg)에서 벽이 머리 위로 휘어 천장이 되고, [다른 사진](https://blog.hamatokotan.com/station/kr/gwangheungchang/)에는 벽이 끝나는 자리의 굽은 단면이 보인다. 벽 역명판 화살표도 [오른쪽](https://commons.wikimedia.org/wiki/File:Seoul-metro-624-Gwangheungchang-station-sign-20191022-073806.jpg)이다. 같은 모듈의 `coreShape: "bore"`로 만들었다.
-
-## 응암순환 구간
-
-역촌, 불광, 독바위, 연신내, 구산은 한 방향으로만 다니는 선로 하나에 승강장 하나가 붙어 있다. [역촌](https://commons.wikimedia.org/wiki/File:%EC%97%AD%EC%B4%8C%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.JPG)과 [독바위](https://commons.wikimedia.org/wiki/File:%EB%8F%85%EB%B0%94%EC%9C%84%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.JPG), [불광](https://commons.wikimedia.org/wiki/File:Bulgwang_Station_6.jpg) 사진에서 선로 바로 건너편이 벽이다. 모형은 이 구간을 선로 하나인 굴과 한쪽 승강장으로 만든다.
-
-문이 열리는 쪽은 안전문 머리판에서 읽었다. 안전문을 보고 섰을 때 다음 역이 오른쪽이면 승강장이 열차 오른쪽, 왼쪽이면 열차 왼쪽에 있다. [불광](https://commons.wikimedia.org/wiki/File:Seoul-metro-612-Bulgwang-station-sign-20191022-120246.jpg)과 [독바위](https://commons.wikimedia.org/wiki/File:Seoul-metro-613-Dokbawi-station-sign-20191022-110122.jpg)는 왼쪽, [역촌](https://commons.wikimedia.org/wiki/File:Seoul-metro-611-Yeokchon-station-sign-20191022-105132.jpg), [연신내](https://commons.wikimedia.org/wiki/File:Seoul-metro-614-Yeonsinnae-station-sign-20191021-092056.jpg), [구산](https://commons.wikimedia.org/wiki/File:Seoul-metro-615-Gusan-station-sign-20191022-113012.jpg)은 오른쪽이다. 승강장 폭 5 m는 사진 추정이다.
-
-[새절](https://commons.wikimedia.org/wiki/File:%EC%83%88%EC%A0%88%EC%97%AD_%EB%B4%89%ED%99%94%EC%82%B0%ED%96%89_%EC%8A%B9%EA%B0%95%EC%9E%A5-2.jpg)은 두 선로 사이에 노란 기둥이 서고 그 너머에 다른 승강장이 보여 상대식으로 두었다. 안전문 머리판의 [다음 역](https://commons.wikimedia.org/wiki/File:Seoul-metro-616-Saejeol-station-sign-20191022-095820.jpg)도 오른쪽이다.
 
 ## 7·8호선에서 확인한 역
 
@@ -325,8 +322,8 @@
 | 6호선 동묘앞 | 두 기둥 줄 사이 한가운데의 노란 유도 블록 |
 | 6호선 새절·삼각지·신당·광흥창 | 기둥이나 가운데 벽 바깥쪽의 노란 유도 블록 |
 | 5호선 오금 | 기둥 옆의 노란 유도 블록 |
-| 5호선 화곡·광화문·군자 | 같은 자리의 흰색 또는 갈색 유도 돌 |
-| 5호선 까치산·신정·답십리·천호·굽은다리 | 벽 승강장의 회색 유도 돌 |
+| 5호선 화곡·마포·광화문·군자 | 같은 자리의 흰색 또는 갈색 유도 돌 |
+| 5호선 까치산·신정·답십리·천호·굽은다리·신길 | 벽 승강장의 회색이나 흰 유도 돌 |
 
 화곡·광화문·새절·삼각지는 사진에 승강장 한쪽만 보인다. 반대쪽 줄은 대칭이라고 보고 놓았다.
 
@@ -334,14 +331,14 @@
 
 ## 안전문 위의 역 이름 띠
 
-`src/scene/stations/door-heads.ts`가 5·6호선 안전문 위 띠의 형식을 정한다. 띠의 높이와 색은 사진 추정이다.
+`src/scene/stations/door-heads.ts`가 5·6호선 안전문 위 띠의 형식을 정한다. 띠의 높이와 색은 사진 추정이다. 짙은 띠는 강동과 마천 지선이 가장 어둡고, 나머지 역은 푸른 회색이다.
 
 | 형식 | 역 | 근거 |
 | --- | --- | --- |
 | 금속 덮개 아래 짙은 회색 띠, 흰 글자와 주황 화살촉 | 6호선 응암부터 봉화산까지 | [응암](https://commons.wikimedia.org/wiki/File:610_Eungam_PSD_for_Bonghwasan.JPG) [한강진](https://commons.wikimedia.org/wiki/File:Seoul-metro-631-Hangangjin-station-platform-20181126-162100.jpg) |
-| 짙은 회색 띠, 보라색 역 번호와 흰 글자 | 우장산, 신금호, 왕십리부터 장한평, 아차산부터 상일동, 마천 지선 | [장한평](https://m.blog.naver.com/qkrtmdwns0x/222657267017) [아차산](https://m.blog.naver.com/qkrtmdwns0x/222888916609) [명일](https://m.blog.naver.com/qkrtmdwns0x/222657278863) [상일동](https://commons.wikimedia.org/wiki/File:20200804_%EC%83%81%EC%9D%BC%EB%8F%99%EC%97%AD_%EC%8A%A4%ED%81%AC%EB%A6%B0%EB%8F%84%EC%96%B4.jpg) [개롱](https://m.blog.naver.com/qkrtmdwns0x/222657340711) |
+| 짙은 회색 띠, 보라색 역 번호와 흰 글자 | 우장산, 왕십리부터 장한평, 아차산부터 상일동, 마천 지선 | [장한평](https://m.blog.naver.com/qkrtmdwns0x/222657267017) [아차산](https://m.blog.naver.com/qkrtmdwns0x/222888916609) [명일](https://m.blog.naver.com/qkrtmdwns0x/222657278863) [상일동](https://commons.wikimedia.org/wiki/File:20200804_%EC%83%81%EC%9D%BC%EB%8F%99%EC%97%AD_%EC%8A%A4%ED%81%AC%EB%A6%B0%EB%8F%84%EC%96%B4.jpg) [개롱](https://m.blog.naver.com/qkrtmdwns0x/222657340711) |
 | 같은 띠 위에 보라색 줄 | 동대문역사문화공원 | [1](https://commons.wikimedia.org/wiki/File:20250708_5%ED%98%B8%EC%84%A0_%EB%8F%99%EB%8C%80%EB%AC%B8%EC%97%AD%EC%82%AC%EB%AC%B8%ED%99%94%EA%B3%B5%EC%9B%90%EC%97%AD_%EC%8A%A4%ED%81%AC%EB%A6%B0%EB%8F%84%EC%96%B4.jpg) |
-| 흰 띠와 글자 위의 보라색 줄 | 방화부터 행당까지의 나머지 역, 군자 | [공덕](https://commons.wikimedia.org/wiki/File:529_Gongdeok_PSD.JPG) [양평](https://m.blog.naver.com/qkrtmdwns0x/222805222339) |
+| 흰 띠와 글자 위의 보라색 줄 | 방화부터 행당까지의 나머지 역, 군자 | [신금호](https://commons.wikimedia.org/wiki/File:Seoul-metro-538-Singeumho-station-platform-20180914-074524.jpg) [공덕](https://commons.wikimedia.org/wiki/File:529_Gongdeok_PSD.JPG) [양평](https://m.blog.naver.com/qkrtmdwns0x/222805222339) |
 | 줄이 없는 흰 띠 | 강일부터 하남검단산 | [하남풍산](https://commons.wikimedia.org/wiki/File:%ED%95%98%EB%82%A8%ED%92%8D%EC%82%B0_%EC%8A%A4%ED%81%AC%EB%A6%B0%EB%8F%84%EC%96%B4.jpg) |
 
 왕십리는 문을 새로 단 뒤의 사진을 따른다. 군자는 멀리서 찍은 사진으로만 확인했다.
@@ -352,11 +349,25 @@
 
 - 여닫는 문짝에는 가로대가 없고 주의 문구가 눈높이와 발치에 한 번씩 붙는다. 유리 둘레는 가는 청록 테다.
 - 가로대는 문 사이 비상문에만 있다. 6호선과 짙은 띠를 단 5호선 역은 비상문마다 황록색이고, 흰 띠를 단 5호선 역은 문 옆 한 짝에만 옅은 녹색으로 있다.
-- 강일부터 하남검단산까지는 테가 검고 유리가 어둡다. 가로대는 주황색이다.
+- 강일부터 하남검단산까지는 은색 틀 안쪽 테가 검고 유리가 어둡다. 가로대는 주황색이다.
 - 신내는 2019년에 연 역이라 이 모양을 쓰지 않는다.
 - 불을 켠 광고 틀이 비상문 앞을 덮은 역: 5호선 11역(520, 521, 523, 524, 528, 534, 537, 539, 545, 546, 547)과 6호선 13역(617, 619, 622, 623, 625, 626, 630, 631, 634, 639, 641, 642, 645). 틀은 한 칸 걸러 두고 네 개에 하나는 비워 둔다. 사진에는 일부만 나오므로 놓인 자리와 빈 틀의 수는 추정이다. 그림은 게임에서 만든 광고다.
 - 문 앞 바닥의 노선색 짧은 선은 사진에 없어 뺐다.
 - 벽의 큰 광고판도 사진에 드물어 7·8호선처럼 수를 줄였다.
+
+## 5·6호선 승강장의 안내도와 매달린 화면
+
+`src/scene/stations/platform-charts.ts`가 그린다. 2단계 구간(신내와 하남 연장 구간을 뺀 역)에만 둔다.
+
+- **유리에 붙은 노선도**: 흰 종이에 짙은 회색 머리가 있는 가로형 그림이다. [송정](https://commons.wikimedia.org/wiki/File:Seoul-metro-513-Songjeong-station-platform-20180915-170418.jpg), [목동](https://commons.wikimedia.org/wiki/File:Mok-dong_Stn._Platform.jpg), [상일동](https://commons.wikimedia.org/wiki/File:Seoul-metro-553-Sangil-dong-station-platform-20180914-125838.jpg) 사진에서 문 옆 고정창에 있다. 한 량에 한 장으로 둔 간격은 추정이며 하남 연장 구간에도 같은 간격으로 붙인다.
+- **벽 안내도**: 5호선은 스테인리스 틀에 든 한 장짜리([송정](https://commons.wikimedia.org/wiki/File:Seoul-metro-513-Songjeong-station-platform-20180915-170418.jpg), [신정](https://commons.wikimedia.org/wiki/File:Seoul-metro-519-Sinjeong-station-platform-20180915-155622.jpg)), 6호선은 남색 머리의 넓은 종합안내도([증산](https://commons.wikimedia.org/wiki/File:Seoul-metro-617-Jeungsan-station-platform-20191022-092906.jpg))이다. 벽이 있는 승강장에 약 28 m마다 두었고 자리는 실제와 다르다.
+- **매달린 화면**: 안전문 위 천장에서 검은 화면 둘이 앞뒤로 비스듬히 내려다본다([우장산](https://commons.wikimedia.org/wiki/File:Seoul-metro-516-Ujangsan-station-platform-20180915-162646.jpg), [역촌](https://commons.wikimedia.org/wiki/File:Seoul-metro-611-Yeokchon-station-platform-20191022-105322.jpg)). 약 10 m 간격은 사진에서 사이의 문 수를 센 값이고 크기와 각도는 추정이다. 방면 표지와 부딪히는 자리에서는 1.1 m 비켜 단다. 화면에는 직접 그린 안전 안내만 있고 실제의 열차 시각은 나오지 않는다.
+- **비상전화**: 벽에서 튀어나온 빨간 SOS 표지와 그 아래 노란 전화기([고덕](https://commons.wikimedia.org/wiki/File:Seoul-metro-552-Godeok-station-platform-20180914-123614.jpg)). 자리는 추정이다. 기둥에 붙은 역은 아직 그리지 않는다.
+- **벽 의자**: 나무 의자가 둘씩 나란히 있다([역촌](https://commons.wikimedia.org/wiki/File:Seoul-metro-611-Yeokchon-station-platform-20191022-105322.jpg)). 사이 간격 2.4 m는 추정이다.
+
+상대식 승강장 벽에는 붉은 소화전함과 바닥 소화기도 56 m마다 둔다. 생김새는 [방이](https://commons.wikimedia.org/wiki/File:Seoul-metro-P551-Bangi-station-platform-20180915-100048.jpg) 등의 사진을 따랐고 자리와 간격은 추정이다.
+
+노선도와 안내도의 그림은 직접 그린 약도이며 실제 인쇄물의 내용과 다르다.
 
 ## 남은 차이
 
@@ -424,7 +435,3 @@
 - 별내~암사역사공원의 스크린도어는 회갈색 틀에 어두운 유리다.
 - 까치울~석남과 별내~암사역사공원은 0.6 m 돌판, 나머지 역은 0.4 m 돌판을 깐다. 두 크기 모두 문 너비와 견준 추정이다.
 - 가산디지털단지와 굴포천은 벽 아래쪽이 점박이 화강석이고, 산곡과 석남은 회색 판이다. 높이 1.1 m는 추정이다.
-- 영등포시장에는 벽 위쪽이 울퉁불퉁한 바위 모양인 옛 사진이 있으나 최근 사진은 평평한 판이라 넣지 않았다.
-- 응암 승강장 일부에도 한쪽이 벽인 구간이 있으나 모형은 트인 섬식이다.
-- 마천에는 벽 일부가 인공 바위인 사진이 있으나 자리를 확인하지 못해 넣지 않았다.
-- 개롱 바닥의 칸은 분홍 타일 네 장과 회색 돌 한 줄로 그렸다. 타일 한 변 0.2 m는 추정이다.
