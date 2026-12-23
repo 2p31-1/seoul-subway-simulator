@@ -5,6 +5,7 @@ mod environment;
 mod film;
 pub mod frame;
 pub mod gate;
+mod gloss;
 pub mod gpu;
 pub mod grade;
 mod material;

@@ -92,6 +92,7 @@ pub fn course(v: &Value) -> Arc<Course> {
         }),
         service: None,
         lane: None,
+        rise: None,
         opposite: num(&t["opposite"]),
         change_at: num(&t["changeAt"]),
         surface: list(&t["surface"], |leg| list(leg, nums)),
@@ -115,6 +116,7 @@ pub fn course(v: &Value) -> Arc<Course> {
             rail_z: num(&s["railZ"]),
             platform_depth: num(&s["platformDepth"]),
             elevation_source: some_text(&s["elevationSource"]),
+            edge: None,
         }),
         rails: t["rails"].is_object().then(|| seoul_port::seoul::rail_map::Rails {
             from: n(&t["rails"]["from"]),

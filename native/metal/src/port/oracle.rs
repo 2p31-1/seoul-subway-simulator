@@ -545,6 +545,15 @@ const AHEAD: &[(&str, &str)] = &[
     ("seoul/network", "K1G"),
     ("seoul/network", "K1G 0"),
     ("seoul/network", "K1G 1"),
+    // Hands, sleeves, backpacks, shoes and uncovered ears of the riders.
+    ("scene/passengers", "models"),
+    // Benches, hydrants, vents, lamps and the roof slab. Duller tactile paving.
+    ("scene/station", "K2 209 한양대: 흰 천장"),
+    ("scene/station", "K2 역방향 209 한양대"),
+    // Duller tactile paving only.
+    ("scene/station", "K3 335 옥수"),
+    ("scene/station", "K3 역방향 335 옥수"),
+    ("scene/station", "K3 역방향 316 원당: 누런 채광판"),
 ];
 
 /// Compare every case of a file with what `port` makes of its input.

@@ -1868,6 +1868,16 @@ impl Interface {
             self.reveal_node(i, self.space.keyboard > 0.);
         }
     }
+    /// The list around a control whose lower end is hidden, and how far it
+    /// can go to show it.
+    fn covered(&self, act: Act) -> Option<(Act, f32)> {
+        let i = self.place(act)?;
+        let [_, y, _, h] = self.tree.nodes[i].area();
+        let hidden = y + h - self.low(i);
+        let list = self.around(i)?;
+        let (at, room) = self.room(list)?;
+        (hidden > 0.5 && room.range - at > 0.5).then(|| (list, (hidden + 8.).min(room.range - at)))
+    }
     /// `clear`: also of the buttons which stay at the lower end.
     fn reveal_node(&mut self, i: usize, clear: bool) {
         let [_, y, _, h] = self.tree.nodes[i].area();
@@ -2181,7 +2191,11 @@ impl Interface {
             Act::Help => self.help(),
             Act::CloseSheet | Act::Done => self.shut(),
             Act::Sources => self.requests.push(Request::Sources),
-            Act::Report => self.requests.push(Request::Report),
+            Act::Report => match self.covered(act) {
+                // It says that all can read it: first show that.
+                Some((list, by)) => self.scroll(list, by),
+                None => self.requests.push(Request::Report),
+            },
             Act::Free => {
                 self.booking = None;
                 self.shut();
