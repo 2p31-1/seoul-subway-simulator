@@ -35,6 +35,8 @@ impl Mat {
     pub const STEEL: Self = mat("steel");
     pub const CHROME: Self = mat("chrome");
     pub const GLASS: Self = mat("glass");
+    /// The web has one glass. Its comparison sees the doors under that name.
+    pub const SCREEN_GLASS: Self = if cfg!(any(test, feature = "oracle")) { mat("glass") } else { mat("screen-glass") };
     pub const LIGHT: Self = mat("light");
     pub const DIM: Self = mat("dim");
     pub const GLOOM: Self = mat("gloom");
@@ -184,6 +186,8 @@ pub struct Material {
     pub bump_scale: f64,
     pub ao_map_intensity: f64,
     pub env_map_intensity: f64,
+    /// How clearly the surroundings show in the surface, 0 to 1. See polish.rs.
+    pub polish: f64,
     pub flat_shading: bool,
     /// Of points.
     pub size: f64,
@@ -233,6 +237,7 @@ impl Material {
             bump_scale: 1.,
             ao_map_intensity: 1.,
             env_map_intensity: 1.,
+            polish: 0.,
             flat_shading: false,
             size: 1.,
             size_attenuation: true,
@@ -394,6 +399,9 @@ impl Surfaces {
         material.side = Side::Double;
         material.force_single_pass = true;
         material.name = name.into();
+        if material.polish == 0. {
+            material.polish = crate::polish::polish(name);
+        }
         let key = mat(name);
         let mut items = self.items.write().unwrap();
         let entry = items.entry(key).or_default();

@@ -24,7 +24,7 @@ final class NativeGameView: UIView {
         var faults = 0
         var link: String?
         var links = 0
-        /// What the engine knows about its sound, with the frame counter.
+        /// What the engine knows about its sound, in the debug mode.
         var sound: String?
     }
     private struct Report: Decodable { var state: State }
@@ -98,8 +98,9 @@ final class NativeGameView: UIView {
         link = nil
         guard window != nil else { return }
         let link = CADisplayLink(target: LinkTarget(self), selector: #selector(LinkTarget.tick))
-        // An iPad with 120 Hz would get warm for little gain.
-        link.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
+        // A screen with 120 Hz would get warm for little gain. No less than
+        // 60 either: the engine draws less before the system has to slow down.
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 60, preferred: 60)
         link.add(to: .main, forMode: .common)
         self.link = link
     }
@@ -262,14 +263,15 @@ final class NativeGameView: UIView {
         if before.links != state.links, let link = state.link { onLink?(link) }
         if before.faults != state.faults, let fault = state.fault { onFault?(fault) }
         if before.field != state.field { keyboard.show(state.field) }
-        if before.sound != state.sound { tell(state.sound) }
+        if before.sound != state.sound { tell() }
         if (before.screen, before.stage, before.error) != (state.screen, state.stage, state.error) { onState?(state) }
     }
 
-    /// The state of the sound below the counter, for reports from testers.
+    /// The state of the sound below the readings of the engine, for reports
+    /// from testers.
     private var notice: UILabel?
-    private func tell(_ sound: String?) {
-        guard let sound, !sound.isEmpty else {
+    private func tell() {
+        guard let sound = state.sound, !sound.isEmpty else {
             notice?.removeFromSuperview()
             notice = nil
             return
@@ -291,7 +293,7 @@ final class NativeGameView: UIView {
         let room = bounds.inset(by: safeAreaInsets)
         if AudioSession.hushed { NSLog("SeoulMetal sound: %@", label.text ?? "") }
         let size = label.sizeThatFits(CGSize(width: room.width * 0.6, height: .infinity))
-        label.frame = CGRect(x: room.minX + 12, y: room.minY + 92, width: size.width, height: size.height)
+        label.frame = CGRect(x: room.minX + 12, y: room.minY + (bounds.width > bounds.height ? 150 : 215), width: size.width, height: size.height)
     }
 
     // MARK: Fingers

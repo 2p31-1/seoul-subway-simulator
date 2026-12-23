@@ -181,12 +181,13 @@ struct Basics {
     normal: [f64; 2],
     occlusion: f64,
     size: f64,
+    polish: f64,
 }
 
 impl Basics {
     fn values(self, side: Side) -> Values {
         let sign = if side == Side::Back { -1. } else { 1. };
-        let list: [(&str, &[f64]); 14] = [
+        let list: [(&str, &[f64]); 15] = [
             ("diffuse", &self.color),
             ("emissive", &self.emissive),
             ("roughness", &[self.roughness]),
@@ -201,6 +202,7 @@ impl Basics {
             ("refractionRatio", &[0.98]),
             ("ior", &[1.5]),
             ("size", &[self.size]),
+            ("polish", &[self.polish]),
         ];
         list.into_iter().map(|(name, v)| (name.into(), v.to_vec())).collect()
     }
@@ -220,6 +222,7 @@ impl From<scn::Material> for Material {
             normal: m.normal_scale.unwrap_or([1.; 2]),
             occlusion: m.ao_map_intensity,
             size: m.size,
+            polish: 0.,
         };
         let mut values = basics.values(side);
         let mut textures = BTreeMap::new();
@@ -298,6 +301,7 @@ impl Material {
             normal: [m.normal_scale.x, m.normal_scale.y],
             occlusion: m.ao_map_intensity,
             size: m.size,
+            polish: m.polish,
         };
         let mut values = basics.values(side);
         let mut textures = BTreeMap::new();
@@ -340,7 +344,11 @@ impl Material {
             flat: m.flat_shading,
             size_attenuation: m.size_attenuation,
             polygon_offset: m.polygon_offset,
-            blend: blend(blending, m.transparent, m.blend.map(|b| b.map(Some))),
+            blend: blend(blending, m.transparent, m.blend.map(|b| b.map(Some))).map(|b| {
+                // 비치는 유리는 알파를 0으로 남긴다. 광택이 1이라는 뜻이다(`shaders/look.rs`).
+                let mirror = m.transparent && m.polish >= 1.;
+                g::BlendState { alpha: if mirror { part(g::BlendFactor::Zero, g::BlendFactor::Zero) } else { b.alpha }, ..b }
+            }),
             maps,
             textures,
         };

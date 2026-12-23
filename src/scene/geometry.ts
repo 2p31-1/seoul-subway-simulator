@@ -49,6 +49,7 @@ export class Batch{
   /** Lights placed so far, where a floor is going to mirror them. */
   lamps?:Lamp[]
   private frames=new Map<number,Frame>()
+  private lift?:(d:number)=>number
   private collections=new Map<string,Collection>()
   private meshes=new Map<string,Buffer>()
   private ownGeometry:T.BufferGeometry[]=[]
@@ -66,9 +67,22 @@ export class Batch{
   }
   frame(d:number){
     let p=this.frames.get(d)
-    if(!p){p=this.course.frame(d);this.frames.set(d,p)}
+    if(!p){
+      p=this.course.frame(d)
+      if(this.lift){p.y+=this.lift(d);p.roll=0}
+      this.frames.set(d,p)
+    }
     return p
   }
+  /** Draw something that lies level at its own height beside the track. */
+  raised(lift:(d:number)=>number,draw:()=>void){
+    const {frames}=this
+    this.frames=new Map();this.lift=lift
+    draw()
+    this.frames=frames;this.lift=undefined
+  }
+  /** Whether the draw calls now belong to something raised. */
+  get above(){return !!this.lift}
   coord(d:number,x:number,y:number){return coord(this.frame(d),x*this.course.layoutSign(d),y)}
   /** d = distance along track, x = right, y = railhead height. */
   place(shape:T.BufferGeometry,material:string,d:number,x:number,y:number,w:number,h:number,length:number,color:Shade=white,ry=0,rx=0,rz=0){

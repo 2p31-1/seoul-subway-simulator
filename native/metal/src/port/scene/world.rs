@@ -52,6 +52,7 @@ use super::land::{Land, Surface};
 use super::materials::{LightMode, lighting_mode};
 use super::riverbus::RiverBus;
 use super::platform_finish::CANOPY_LAMP;
+use super::stations::line2_campus::WINDOW_GLARE;
 use super::rivers::{self, Reflection, Rivers, WATER, water_material};
 use super::road_traffic::park;
 use super::seoul_land::SeoulLand;
@@ -169,6 +170,9 @@ pub struct RailWorld {
     /// The saloon cameras to draw before the scene.
     pub feed: Option<FeedShots>,
     pub resolution: ResolutionPolicy,
+    /// The device is too slow: take the pictures of the river and of the
+    /// saloon cameras less often.
+    pub sparing: bool,
     /// Goes up when the reflections of the station have to be taken again.
     pub settings: u32,
     pub day: LightMode,
@@ -212,7 +216,7 @@ impl RailWorld {
     /// run on any thread, before the first `render`.
     pub fn open(sim: &Simulation, net: &Arc<Network>, mode: Mode, aspect: f64, sink: &mut dyn SceneSink) -> Result<Self, String> {
         let course = sim.course.clone();
-        let c = &*course;
+        let (c, map) = (&*course, course.map());
         assert!(c.line.code.starts_with('K'), "only the lines of Seoul are ported");
         let kit = Surfaces::open();
         sink.begin(&kit);
@@ -229,22 +233,23 @@ impl RailWorld {
             let dispatch = s.spawn(move || metro.then(|| dispatch(sim, net)));
             let blocks = s.spawn(Blocks::load);
             let timetable = s.spawn(|| free_timetable(&sim.plan, c, net, |f| read(&format!("data/{f}")).ok()));
-            let envelope = s.spawn(|| Arc::new(Clearance::new(c)));
+            let envelope = s.spawn(|| Arc::new(Clearance::new(&map)));
             fn done<T>(thread: std::thread::ScopedJoinHandle<T>) -> T {
                 thread.join().unwrap_or_else(|e| std::panic::resume_unwind(e))
             }
             let ground = Grounds::load_files().map(|(data, hills, power)| {
-                (SeoulLand::new(&course, &data, &done(envelope)), data, hills, power)
+                (SeoulLand::new(&map, &data, &done(envelope)), data, hills, power)
             });
             (done(own), done(other), done(dispatch), done(blocks), ground, done(timetable))
         });
         kit.order_by_draws(false);
         let ((land, data, hills, power), blocks) = (ground?, blocks?);
         land.attach_verges();
+        land.attach_to(&course);
         let grounds = Grounds::new(&land, &kit, hills, power);
         let (floor, sky) = (grounds.clearance(), grounds.clone());
         let city = City::new(
-            course.clone(),
+            map,
             kit.clone(),
             land.clone(),
             Box::new(move |x, z, w, l, yaw| floor(x, z, w, l, yaw)),
@@ -274,6 +279,7 @@ impl RailWorld {
             reflection: Reflection::default(),
             feed: None,
             resolution: ResolutionPolicy::new(),
+            sparing: false,
             settings: 0,
             day: LightMode::Day,
             disaster: None,
@@ -771,6 +777,19 @@ impl RailWorld {
                 }
             }
         }
+        if self.kit.has(WINDOW_GLARE) {
+            let glare = match self.day {
+                LightMode::Night => 0.012,
+                LightMode::Dusk => 0.34,
+                LightMode::Day => 1.5,
+            };
+            let color = *Color::default().set_rgb(glare * 0.93, glare * 0.98, glare * 1.04);
+            if self.kit.vertex_material(WINDOW_GLARE).color != color {
+                for copy in [false, true] {
+                    self.kit.edit(WINDOW_GLARE, copy, |m| m.color = color);
+                }
+            }
+        }
         if let Some(disaster) = &mut self.disaster {
             disaster.light(&mut self.lighting);
             let day = match self.day {
@@ -811,7 +830,7 @@ impl RailWorld {
             let e = &self.view.eye;
             let camera = rivers::Eye { position: e.position, quaternion: e.rotation, fov: e.fov, aspect: e.aspect, far: e.far };
             let d = if self.view.flying() { self.view.eye_distance } else { sim.position };
-            self.reflection = self.rivers.reflect(&camera, d, self.day, self.lighting.fog.density, now);
+            self.reflection = self.rivers.reflect(&camera, d, self.day, self.lighting.fog.density, now, self.sparing);
         }
         let Reflection { strength, level, mirror } = self.reflection;
         self.kit.edit(WATER, false, |m| {
@@ -821,7 +840,10 @@ impl RailWorld {
                 m.set_param("mirrorVP", mirror.combined.elements.to_vec());
             }
         });
-        self.feed = if self.view.mode == Mode::Cab && self.disaster.is_none() { self.player.feed(now, low) } else { None };
+        // Each of these draws the scene once more, so not both in one frame.
+        let busy = mirror.is_some() && !settle;
+        let watched = self.view.mode == Mode::Cab && self.disaster.is_none() && !busy;
+        self.feed = if watched { self.player.feed(now, low || self.sparing) } else { None };
         self.player.finish(sink, settle);
     }
     /// `checkContact`: what the player's train has run into. The caller

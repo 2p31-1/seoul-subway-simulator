@@ -323,12 +323,21 @@ test('Yongdap has its hall at street level and nothing over the tracks',()=>{
   }
 })
 
+// The end walls of the building at Doksan, on a trip of this route.
+function doksan(route,dir,short){
+  const {plan,tracks}=departure(db,route,dir===1?0:net[route].stops.length-1,dir)
+  const own=short?{...tracks,[route]:tracks[route].map(t=>({...t,stops:t.stops.map(s=>({...s,platformLength:undefined}))}))}:tracks
+  const c=new Course(plan.line,dir,own),st=c.stations.find(s=>s.stop.name==='독산')
+  const m=new Station(c,kit,st,{},null,{}),b=m.batch,walls=[],quad=b.quad.bind(b)
+  b.quad=(k,p,q,...rest)=>{if(k==='front-panel')walls.push([p,q]);quad(k,p,q,...rest)}
+  m.platform();m.furniture();m.canopy()
+  return {st,m,walls}
+}
 test('a building over the tracks whose stairs lead elsewhere keeps both end walls',()=>{
+  // Platforms as short as the four-car train end before the stairs.
   for(const dir of [1,-1]){
-    const {plan,tracks}=departure(db,'K1G',dir===1?0:net.K1G.stops.length-1,dir),c=new Course(plan.line,dir,tracks),st=c.stations.find(s=>s.stop.name==='독산')
-    const m=new Station(c,kit,st,{},null,{}),b=m.batch,walls=[],quad=b.quad.bind(b)
-    b.quad=(k,p,q,...rest)=>{if(k==='front-panel')walls.push([p,q]);quad(k,p,q,...rest)}
-    m.platform();m.furniture();m.canopy()
+    const {st,m,walls}=doksan('K1G',dir,true)
+    assert.ok(st.half<60&&!m.hall?.flights?.length,String(dir))
     assert.equal(walls.length,2,String(dir))
     assert.ok(walls.every(([p,q])=>p.distanceTo(q)>8)&&walls[0][0].distanceTo(walls[1][0])>8,String(dir))
   }
@@ -389,5 +398,11 @@ test('the halls of Sari and Songdo fit within their own buildings over the track
       const way=platformExits(c,st)[0]
       assert.ok(hall.flights.some(f=>Math.abs(f.d-way.d)<1)&&Math.abs(way.endY-hall.y)<.01,name)
     }
+  }
+})
+test('Doksan has the same building for the shuttle as for the expresses',()=>{
+  for(const dir of [1,-1]){
+    const size=route=>{const {m,walls}=doksan(route,dir);return [m.hall.flights.length,...walls.map(([p,q])=>+p.distanceTo(q).toFixed(2))]}
+    assert.deepEqual(size('K1G'),size('K1S'),String(dir));assert.equal(size('K1G')[0],2)
   }
 })

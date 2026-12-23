@@ -1,0 +1,178 @@
+//! 반대 방향의 선로를 기준 선형의 차선으로 만든다.
+//!
+//! 노선마다 하행 `Course` 하나를 기준으로 삼는다. 상행 열차는 자기 점열이 아니라
+//! 기준 선형에서 `gap_at`만큼 떨어진 선로를 달린다. 상행의 거리도 호 길이가 아니라
+//! 기준 거리를 뒤집은 값(`length - d`)이고, 좌우도 기준 선형에 수직으로 잰다. 그래서
+//! 역 중심, 승강장 끝, 터널 입구처럼 거리로 적은 것이 어느 쪽에서 보아도 같은 자리다.
+//! 열차의 차 간격처럼 레일을 따라 재는 길이는 `Course::shift`로 옮긴다.
+//! docs/rail-map.md 참고.
+use super::rail_map::{BACK, rail_section, road_rise};
+use super::track_spacing::loop_station;
+use crate::course::{Course, MARGIN, STEP, Track, TrackStop, elevation};
+use crate::lines::{Line, clamp};
+use crate::scene::way::gap_at;
+use std::collections::HashMap;
+use std::sync::Arc;
+
+/// 기준 선형 위의 한 차선.
+pub struct Lane {
+    /// 기준 선형.
+    pub course: Arc<Course>,
+    /// 상행 `Course`의 표본마다 `[x, z, 레일 높이, 방위각]`.
+    pub points: Vec<[f64; 4]>,
+}
+impl std::fmt::Debug for Lane {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "Lane({} {})", self.course.line.code, self.points.len())
+    }
+}
+impl PartialEq for Lane {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.course, &other.course) && self.points == other.points
+    }
+}
+/// 응암순환처럼 한 선로를 한 방향으로만 쓰는 곳.
+fn one_way(c: &Course, d: f64) -> bool {
+    let s = c.before(d);
+    c.line.code == "K6" && loop_station(&s.stop.code) && c.stations.get(s.index + 1).is_some_and(|n| loop_station(&n.stop.code))
+}
+/// 두 선로의 높이 차에서, 자료의 잔차는 지우고 따로 오르내리는 구간만 남긴다.
+/// 1.2 m 넘게 벌어지는 곳을 찾아 다시 만나는 자리까지 넓힌다.
+fn part(own: &mut [f64]) {
+    const APART: f64 = 1.2;
+    const MEET: f64 = 0.05;
+    let mut kept = vec![0f64; own.len()];
+    let mut i = 0;
+    while i < own.len() {
+        if own[i].abs() < APART {
+            i += 1;
+            continue;
+        }
+        let side = own[i].signum();
+        let from = own[..i].iter().rposition(|y| y * side < MEET).map_or(0, |k| k + 1);
+        let to = own[i..].iter().position(|y| y * side < MEET).map_or(own.len(), |k| i + k);
+        for k in from..to {
+            kept[k] = own[k] - side * MEET;
+        }
+        i = to;
+    }
+    own.copy_from_slice(&kept);
+}
+impl Lane {
+    /// 상행의 거리를 기준 거리로, 또는 그 반대로 바꾼다.
+    pub fn reference(&self, d: f64) -> f64 {
+        self.course.length - d
+    }
+}
+/// 기준 표본마다 반대 선로가 얼마나 높은지. `level`은 기준 거리에서 상행 자료의 높이.
+fn rises(c: &Course, level: impl Fn(f64) -> f64) -> Vec<f64> {
+    let at = |i: usize| i as f64 * STEP - MARGIN;
+    let mut out: Vec<f64> = (0..c.samples()).map(|i| level(at(i)) - c.frame(at(i)).y).collect();
+    part(&mut out);
+    if let Some(section) = rail_section(c) {
+        for (i, y) in out.iter_mut().enumerate().filter(|(i, _)| (section.a..=section.z).contains(&at(*i))) {
+            *y = road_rise(c, BACK, at(i));
+        }
+    }
+    out
+}
+fn opposite(course: Arc<Course>) -> Lane {
+    let c = &*course;
+    let point = |i: usize| {
+        let d = c.length - (i as f64 * STEP - MARGIN);
+        let side = if one_way(c, d) { 0. } else { gap_at(c, d) * c.layout_sign(d) };
+        let p = c.place(d, side, c.beside(d));
+        [p.x, p.z, p.y, p.yaw + std::f64::consts::PI]
+    };
+    let points = (0..c.samples()).map(point).collect();
+    Lane { course, points }
+}
+
+fn reversed<T, U>(list: &[T], each: impl Fn(&T) -> U) -> Vec<U> {
+    list.iter().rev().map(each).collect()
+}
+/// `pair[1]`을 `pair[0]`이 만드는 기준 선형의 차선으로 바꾼다. 역의 성격(승강장
+/// 번호, 문이 열리는 쪽, 대피선)은 상행의 것을 두고, 자리와 높이는 기준을 따른다.
+pub fn share_track(line: &Arc<Line>, pair: &mut [Track; 2]) {
+    let [down, up] = &*pair;
+    if down.stops.len() != up.stops.len() || down.stops.iter().zip(up.stops.iter().rev()).any(|(a, b)| a.i != b.i) {
+        return;
+    }
+    let build = |dir: f64, track: Track| {
+        let track = Arc::new(track);
+        Arc::new(Course::new(line, dir, &HashMap::from([(line.code.clone(), [track.clone(), track])])))
+    };
+    // 상행 자료의 거리. 역과 역 사이는 비례로 옮긴다.
+    let old = |d: f64| {
+        let i = down.stops.partition_point(|s| s.d < d).clamp(1, down.stops.len() - 1);
+        let n = up.stops.len();
+        let ([a, b], [u, v]) = ([down.stops[i - 1].d, down.stops[i].d], [up.stops[n - i].d, up.stops[n - 1 - i].d]);
+        u + clamp((d - a) / (b - a), 0., 1.) * (v - u)
+    };
+    let rough = build(1., down.clone());
+    let rise: Arc<[f64]> = rises(&rough, |d| elevation(&up.profile, old(d))).into();
+    // 두 선로를 지나는 차체가 모두 닿지 않는 승강장 끝선을 두 방향이 함께 쓴다.
+    let mut shared = Track { rise: Some(rise.clone()), ..down.clone() };
+    let back = build(-1., mirrored(up, &shared, opposite(build(1., shared.clone()))));
+    for (k, stop) in shared.stops.iter_mut().enumerate() {
+        stop.edge = Some(rough.stations[k].edge.max(back.stations[back.stations.len() - 1 - k].edge));
+    }
+    let lane = opposite(build(1., shared.clone()));
+    pair[1] = mirrored(up, &shared, lane);
+    pair[0] = shared;
+}
+/// 기준 `down`을 뒤집어 차선 위의 상행으로 만든다.
+fn mirrored(up: &Track, down: &Track, lane: Lane) -> Track {
+    let length = lane.course.length;
+    let to = |d: f64| length - d;
+    let span = |&[a, b]: &[f64; 2]| [to(b), to(a)];
+    let point = |&[d, y]: &[f64; 2]| [to(d), y];
+    let stops: Vec<TrackStop> = up
+        .stops
+        .iter()
+        .zip(down.stops.iter().rev())
+        .map(|(own, at)| TrackStop {
+            d: to(at.d),
+            span: at.span,
+            platform_length: at.platform_length,
+            reach: at.reach,
+            edge: at.edge,
+            ground: at.ground,
+            rail_z: at.rail_z,
+            platform_depth: at.platform_depth,
+            elevation_source: at.elevation_source.clone(),
+            ..own.clone()
+        })
+        .collect();
+    let skip = (MARGIN / STEP) as usize;
+    let count = (length / STEP).ceil() as usize + 1;
+    let path = lane.points[skip..skip + count].iter().enumerate().map(|(i, p)| [p[0], p[1], i as f64 * STEP]).collect();
+    let zones = down.zones.iter().enumerate().rev().map(|(i, z)| {
+        let from = down.zones.get(i + 1).map_or(0., |next| to(next[0]));
+        [from, z[1], z[2]]
+    });
+    Track {
+        path,
+        stops,
+        zones: zones.collect(),
+        profile: reversed(&down.profile, |p| [to(p[0]), p[1], p[2]]),
+        surface: reversed(&down.surface, |leg| reversed(leg, point)),
+        water: down.water.as_ref().map(|w| reversed(w, span)),
+        ground: down.ground.as_ref().map(|g| reversed(g, point)),
+        sections: down.sections.as_ref().map(|s| {
+            reversed(s, |s| super::track_spacing::RunningSection { metres: s.metres, single: s.single.as_ref().map(span) })
+        }),
+        change_at: down.change_at.map(to),
+        han: down.han.as_ref().map(|h| crate::course::HanCrossing {
+            north: to(h.north),
+            south: to(h.south),
+            yongsan: to(h.yongsan),
+            noryangjin: to(h.noryangjin),
+            road: h.road.clone(),
+        }),
+        rails: down.rails.as_ref().map(|r| super::rail_map::Rails { from: to(r.to), to: to(r.from), level: reversed(&r.level, point) }),
+        rise: None,
+        lane: Some(Arc::new(lane)),
+        ..up.clone()
+    }
+}

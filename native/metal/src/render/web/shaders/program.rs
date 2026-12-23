@@ -54,8 +54,10 @@ pub struct Library {
 }
 
 pub static LIBRARY: LazyLock<Library> = LazyLock::new(|| {
-    serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/web-shaders.json")))
-        .expect("web shader library")
+    let mut library: Library = serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/web-shaders.json")))
+        .expect("web shader library");
+    super::look::chunks(&mut library.chunks);
+    library
 });
 
 /// 웹 재질이 고쳐 쓰는 셰이더. `scripts/shader-table.mjs`가 만든다.
@@ -76,11 +78,12 @@ pub fn patched(kind: &str, name: &str) -> Option<Source> {
     let found = TABLE.iter().find(|p| p.kind == kind && p.name == name)?;
     let plain = LIBRARY.library.get(kind);
     let side = |own: &Option<Arc<str>>, plain: Option<&Arc<str>>| own.clone().or_else(|| plain.cloned());
-    Some(Source {
+    let found = Source {
         vertex: side(&found.vertex, plain.map(|p| &p.vertex))?,
         fragment: side(&found.fragment, plain.map(|p| &p.fragment))?,
         defines: found.defines.clone(),
-    })
+    };
+    Some(super::look::source(name, found))
 }
 
 /// 글자열 목록의 해시. 실행할 때마다 같다.
@@ -474,6 +477,9 @@ return dot( weights, rgb );
         resolve(&source.vertex, &mut vertex)?;
     }
     resolve(&source.fragment, &mut fragment)?;
+    // 빛이 닿지 않는 화소에서는 조명의 색이 정확히 0이라 더할 것이 없다. 역의 등과 전조등은 거의 모든
+    // 화소에 닿지 않으므로, 건너뛰면 그림은 그대로이고 반사 계산이 크게 준다.
+    let fragment = fragment.replace("RE_Direct( directLight,", "if ( directLight.visible ) RE_Direct( directLight,");
     Ok((
         unroll(&counts(vertex, &p.lights))?,
         unroll(&counts(fragment, &p.lights))?,
@@ -483,6 +489,14 @@ return dot( weights, rgb );
 #[cfg(test)]
 mod tests {
     use super::{super::glsl::translate, *};
+
+    #[test]
+    fn lights_that_do_not_reach_a_pixel_cost_nothing() {
+        let (_, fragment) = assemble(&standard(), &LIBRARY.library["MeshStandardMaterial"]).unwrap();
+        let calls = fragment.matches("RE_Direct( directLight,").count();
+        assert_eq!(calls, 8);
+        assert_eq!(fragment.matches("if ( directLight.visible ) RE_Direct( directLight,").count(), calls);
+    }
 
     fn standard() -> Params {
         Params {

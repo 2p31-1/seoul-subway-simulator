@@ -8,6 +8,7 @@ import {fitDaebang} from './daebang-profile.ts'
 import {fitGuroProfile,guroLocal,guroAlignment} from './guro-profile.ts'
 import {smoothstep,type Dir,type Journey,type Line,type Point,type Stop,type Network} from '../lines.ts'
 import type {Track,Tracks} from '../course.ts'
+import {fitRoads,gradeRoads,overRoads} from './rail-map.ts'
 import {getTrainSpec} from '../train/fleet.ts'
 import {seoulLabel,stock} from './stock.ts'
 
@@ -173,26 +174,6 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
   // Cheongnyangni express also stops here, but on the local pair (D).
   const gyeonginRoad=fast&&line.code==='K1'||type==='일반·급행선'
   if(passJungnang)legs=jungnangMain(legs,labels.findIndex(s=>s.code==='K119'),dir)
-  if(line.code==='K1G'&&dir===-1){
-    // The mapped switch bends across the north end of platform 6.
-    // Extend its tangent past the platform, then distribute the
-    // lateral shift over the approach. Rejoin the first full-length link.
-    const leg=legs[0],[[x,z],[u,v]]=leg
-    const index=leg.findIndex(([a,b])=>Math.hypot(a-x,b-z)>400)
-    if(index>1&&index+1<leg.length){
-      const [a,b]=leg[index],[m,n]=leg[index+1]
-      const initial=Math.hypot(u-x,v-z),final=Math.hypot(m-a,n-b)
-      const dx=(u-x)/initial,dz=(v-z)/initial
-      const straight=228,px=x+straight*dx,pz=z+straight*dz
-      const length=Math.hypot(a-px,b-pz)
-      const lead:XY[]=[[x,z]]
-      for(let i=0;i<24;i++){
-        const t=i/24,k=t*t*(3-2*t),entry=t*(1-t)**2*length,exit=t*t*(1-t)*length
-        lead.push([px+k*(a-px)+entry*dx-exit*(m-a)/final,pz+k*(b-pz)+entry*dz-exit*(n-b)/final])
-      }
-      legs=[[...lead,...leg.slice(index)],...legs.slice(1)]
-    }
-  }
   const {path,distances}=trace(legs)
   // At Yeoju the mapped stop nodes are near opposite ends of the
   // island. Locate the formation centres with room for the leading cab.
@@ -356,7 +337,10 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     // car's length of them ahead. Those from Migeum on end with the train.
     const eightCars=gimpo||nine&&+labels[j].code>=903&&+labels[j].code<=930||
       line.code==='Kg'&&['D07','D08','D09','D11'].includes(labels[j].code)
-    const platformLength=seobinggo?206:wangsimni?230:eungbong?240:oksu?220:eightCars?165:
+    // The four-car shuttle calls at the platforms of ten-car trains. At Guro
+    // it stops towards one end, see fitGuroProfile.
+    const shuttle=line.code==='K1G'&&!['139','141','P144-1'].includes(labels[j].code)
+    const platformLength=seobinggo?206:wangsimni?230:eungbong?240:oksu?220:eightCars?165:shuttle?210:
       line.code==='Kh'&&!outside[j]?144:undefined
     if(jangam||sinnae||uncheon||dobongsan||terminal||gimpo)siding=undefined
     // Yongsan 3/4 and 5/6 face outwards from their respective track
@@ -545,6 +529,7 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
   if(line.code.startsWith('K1'))fitGuroProfile(line,dir,stops,profile,fast,type)
   if(line.code==='K1')fitGyeonginProfile(line,stops,profile)
   const land=fitSurfaceProfile(line,stops,profile)
+  const rails=fitRoads(line.code,dir,{path,profile,zones})
   // Bound the slope of the eased curve, excluding both flat platform halves.
   // Clamp only the estimate used for rendering, retaining published railZ.
   const cap=/^K[14c-io]/.test(line.code)?.02998:.03498
@@ -556,13 +541,14 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
       b[1]=Math.min(b[1],a[1]+rise)
     }
   }
+  gradeRoads(line.code,dir,rails,profile)
   const fitted=new Map(profile.map(([d,alt])=>[d,alt]))
   for(const s of stops)s.platformDepth=s.ground!-fitted.get(s.d)!
   const fourth=line.code==='K4'
   const opposite=/^K[1c-io]/.test(line.code)||fourth&&dir===-1?1:-1
   const crossing=fourth?labels.findIndex(s=>s.name==='남태령'):-1
   const changeAt=fourth?(distances[crossing]+distances[crossing+dir])/2:undefined
-  return {path,stops,zones,profile,surface,water,opposite,changeAt,han,...(land&&{ground:land})}
+  return {path,stops,zones,profile,surface,rails,water,opposite,changeAt,han,...(land&&{ground:land})}
 }
 const rotate=<T>(list:T[],start:number)=>[...list.slice(start),...list.slice(0,start)]
 function prepare(db:Database,key:string,start:number,dir:Dir,booking?:Booking):Route{
@@ -636,7 +622,7 @@ function prepare(db:Database,key:string,start:number,dir:Dir,booking?:Booking):R
     r[0]=[[a+dx*80,b+dz*80],...r[0]]
     return {stops,forward:f,back:r}
   }
-  return fast?{stops,forward:merge(forward,0),back:merge(back,1)}:base
+  return overRoads(key,fast?{stops,forward:merge(forward,0),back:merge(back,1)}:base)
 }
 function buildLine(key:string,route:Route):Line{
   const label=seoulLabel(key),n=key.slice(0,2)

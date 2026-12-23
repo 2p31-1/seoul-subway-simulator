@@ -1,6 +1,6 @@
 //! The lighting half of `RailWorld`: lamps, sky, fog and grading.
 use super::view::{Motion, View};
-use crate::course::Course;
+use crate::course::{Course, Platform};
 use crate::js::{self, PI};
 use crate::lines::{mix, smoothstep};
 use crate::scene::concourse::{along_hall, station_hall, within_hall};
@@ -161,6 +161,36 @@ pub struct Lighting {
     pub glazing: Option<Color>,
 }
 
+/// Stations above the ground whose platforms are closed in by a ceiling and
+/// walls. Their own fittings light them, day and night, and no sun falls in.
+/// Line 2 at Hanyang University lies under a slab along Wangsimni-ro.
+fn enclosed(c: &Course, st: &Platform) -> bool {
+    c.line.code == "K2" && st.stop.code == "209"
+}
+/// How far the eye is inside the ticket hall of a station, 0 to 1. The track
+/// may lie in the open while the hall is below the street.
+fn in_hall(c: &Course, view: &View) -> f64 {
+    if !view.flying() {
+        return 0.;
+    }
+    let st = c.nearest(view.eye_distance);
+    within_hall(c, st, view.eye.position, view.eye_distance)
+}
+/// How far the eye is inside a closed station above the ground, or inside a
+/// ticket hall, 0 to 1.
+fn indoors(c: &Course, view: &View) -> f64 {
+    let hall = in_hall(c, view);
+    if hall > 0. {
+        return hall;
+    }
+    let st = c.nearest(view.eye_distance);
+    let airborne = view.flying() && view.flight.sky || view.outlook.is_some_and(|o| o.sky);
+    if airborne || !enclosed(c, st) {
+        return 0.;
+    }
+    1. - smoothstep(st.half - 9., st.half + 9., (view.eye_distance - st.d).abs())
+}
+
 /// Where the line enters or leaves the ground, and which way is out.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Portal {
@@ -203,6 +233,11 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
         }
         _ => 0.,
     };
+    // Between the glass front of the hall and the tunnels there is no roof.
+    let open = match &hall {
+        Some(hall) => atrium * smoothstep(145., 163., (camd - hall.center).abs()),
+        None => 0.,
+    };
     let south = (camd - s.d) * c.dir;
     let roof = if !airborne && s.stop.name == "용산" {
         let reach = if c.track.han.is_none() {
@@ -222,7 +257,7 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
     // the halls below it.
     let room = if airborne { indoors } else { 0. };
     let station = if airborne {
-        0.
+        room
     } else {
         js::max(js::max(js::max(atrium, roof), indoors), 1. - smoothstep(s.half - 2., s.half + 19., (camd - s.d).abs()))
     };
@@ -257,6 +292,13 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
             }
         }
     }
+    if let Some(hall) = hall.filter(|_| !airborne) {
+        outside = js::max(outside, open);
+        sky = js::max(sky, smoothstep(-210., -42., js::min(camd - hall.start, hall.end - camd)));
+    }
+    // The far bank and the sky stay as bright as they look through the windows.
+    let closed = indoors(c, view);
+    outside *= 1. - 0.9 * closed;
     let backdrop = if sky <= 0. {
         Backdrop::None
     } else if day == LightMode::Day {
@@ -265,9 +307,10 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
         Backdrop::Dark
     };
     let mut backdrop_intensity = pick(0.022, 0.72, 0.64) * sky;
-    let surface = seoul && !underground;
+    let surface = seoul && (!underground || open > 0.5);
+    let surface = seoul && !underground && closed < 0.5;
     let reflection = if surface && !night { Reflection::Day } else { Reflection::Hall };
-    let exterior_light = (outside + 0.52 * atrium) * sun;
+    let exterior_light = (outside + 0.52 * atrium * (1. - open)) * sun;
     // Overhead station fixtures illuminate the platform, not the whole city.
     // Only the enclosed part of the camera's portal blend needs global fill.
     let interior = station * if seoul { 1. - outside } else { 1. };
@@ -371,7 +414,7 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
         } else if !seoul {
             0.42
         } else if in_station {
-            mix(0.94, 0.21, sun)
+            mix(0.94, 0.21, sun * (1. - closed))
         } else {
             0.
         };
@@ -406,7 +449,13 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
     };
     let mut density = mix(0.0175 - 0.0057 * station, haze, outside);
     if atrium != 0. {
-        density = mix(density, 0.0034, atrium);
+        // Haze in the open strips would light up the depth of the tunnels.
+        density = mix(density, mix(0.0034, 0.00008, open), atrium);
+    }
+    if let Some(hall) = hall.filter(|_| !airborne) {
+        // From the tunnels the bright station is seen through clear air.
+        let near = smoothstep(-160., -30., js::min(camd - hall.start, hall.end - camd));
+        density = mix(density, js::min(density, 0.0034), near);
     }
     if seoul && outside != 0. && !night {
         backdrop_intensity *= 1.48;
@@ -457,8 +506,9 @@ impl Lighting {
         self.probe_intensity = self.reflection_intensity;
         let airborne = view.flying() && view.flight.sky;
         let underground = if view.flying() { !airborne } else { c.tunnel(view.eye_distance) };
-        let surface = c.line.code.starts_with('K') && !underground;
-        if surface || self.station <= 0.02 {
+        let surface = c.line.code.starts_with('K') && !underground && indoors(c, view) < 0.5;
+        // The probe stands on the platform and sees nothing of the ticket hall.
+        if surface || self.station <= 0.02 || airborne {
             return;
         }
         let weight = smoothstep(0.02, 0.96, self.station);

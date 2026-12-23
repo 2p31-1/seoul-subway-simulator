@@ -110,11 +110,11 @@ fn film_same_as_chrome() {
         let read = |kind: &str| fs::read(Path::new(&file).with_extension(kind)).unwrap();
         let case: Case = serde_json::from_slice(&read("json")).unwrap();
         let gpu = &mut renderer.gpu;
-        let film = Film::new(&gpu.device, &gpu.gate, case.size, case.size, if case.high { 4 } else { 1 });
+        let film = Film::new(&gpu.device, &gpu.gate, case.size, case.size, if case.high { 4 } else { 1 }, None);
         let mut encoder = gpu.device.create_command_encoder(&Default::default());
         paint(&film, &gpu.device, &gpu.queue, &mut encoder, &read("half"), &read("depth"));
         let frame = Frame { exposure: case.exposure, daylight: case.daylight, high: case.high, size: case.size, quality: String::new() };
-        film.develop(gpu, &mut encoder, &frame, case.near, case.far);
+        film.develop(gpu, &mut encoder, &frame, case.near, case.far, None);
         gpu.queue.submit([encoder.finish()]);
         // `read`는 위 줄부터 주므로 웹의 그림을 뒤집는다.
         let ours = renderer.read(&film.output, 4);
@@ -256,7 +256,7 @@ fn nothing_is_compiled_or_sent_while_the_gate_is_closed() {
         let film = send.clone();
         let (device, shared) = (gpu.device.clone(), gate.clone());
         s.spawn(move || {
-            Film::new(&device, &shared, [64, 64], [32, 32], 4);
+            Film::new(&device, &shared, [64, 64], [32, 32], 4, None);
             film.send("film").unwrap();
         });
         s.spawn(move || {

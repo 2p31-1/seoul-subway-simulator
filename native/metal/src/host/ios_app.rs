@@ -98,7 +98,7 @@ struct State {
     fault: String,
     faults: u32,
     /// Device, voices and the last announcement, once a second while the
-    /// frame counter is on.
+    /// debug mode is on.
     #[serde(skip_serializing_if = "String::is_empty")]
     sound: String,
     /// A page or a file of the bundle to show whenever `links` goes up.
