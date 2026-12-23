@@ -13,12 +13,15 @@ import {baebangHall,bound,bucheonTiles,jemulpoCeiling,pavingPattern,platformBack
 import {besideYard,covers,forms,middle,shed,slab,type Form,type Hall} from './gyeongin-halls.ts'
 import {onyangSides,onyangWidth} from './onyang.ts'
 import {oryuDong} from './oryudong.ts'
+import {finishPitch} from '../platform-finish.ts'
 import {hangGuide} from './direction-boards.ts'
+import {pylon} from './forecourt.ts'
+import {vergeLand} from '../verge.ts'
+import {archFront,barrelStair,byeongjeomFront,dongamFront,bowedFront,discSign,floatingRoof,oriel,risingEnd,sweptRoof,brow,frontBlock,frontMouth,hallFront,hallRoof,liftTower} from './hall-front.ts'
 import {doorHead,doorSpan,trackD,type Hall as TicketHall} from '../concourse.ts'
 import {planEndHall,planUnderHall} from './bridge-hall.ts'
-import {barrelStair,hallFront} from './hall-front.ts'
 import {underStation} from './under-station.ts'
-import {basketStops,litterBasket,phoneStops,platformShop,postPhone,wallSeats,shopStops,vendingPair,vendingStops} from './platform-furniture.ts'
+import {basketStops,litterBasket,phoneStops,islandRoom,platformShop,roomStops,postPhone,wallSeats,shopStops,vendingPair,vendingStops} from './platform-furniture.ts'
 
 type Labels=ReturnType<typeof signs>
 export type Finish=ReturnType<typeof stationSurvey>&ReturnType<typeof platformDetails>
@@ -266,8 +269,12 @@ function hangar(b:Batch,a:number,z:number,lo:number,hi:number,form:Form,look:Fin
 // (#20099, #25763).
 const girth:Record<string,number>={'104':.31,'123':.29,'108':.36,'113':.32,'134':.3}
 
-// Colour between two bands: Myeonghak (#282), Sinimun (#789), Gunpo (#33598).
-const stripe:Record<string,number>={'P148':0xd9b23a,'121':0xe0b040,'P150':0xe3a964}
+// Colour between two bands: Myeonghak (#282), Sinimun (#789), Gunpo (#33598),
+// Nokcheon (#29600, #33392).
+// Tiles around the steps down: Sosa pink (#29374), Juan blue (#27875) and
+// Seryu pale pink (#7575).
+const wells:Record<string,number>={'147':0xd3a09b,'156':0x6b8fa3,'P156':0xddc4c6}
+const stripe:Record<string,number>={'117':0xc9a545,'P148':0xd9b23a,'121':0xe0b040,'P150':0xe3a964}
 
 // Jihaeng (#4609): the round column opens into a wide funnel under the frames.
 function funnel(b:Batch,d:number,x:number,low:number,high:number,r:number,wide:number,color:number){
@@ -296,7 +303,10 @@ export function post(b:Batch,d:number,x:number,f:number,top:number,look:Finish,l
   }else{
     b.box('paint',d,x,(f+top)/2,2*r,top-f,2*r,paint)
     b.box('steel',d,x,f+foot/2,2*r+.04,foot,2*r+.04,base)
-    if(look.band!==undefined)b.box('paint',d,x,f+1.62,2*r+.016,.3,2*r+.016,look.band)
+    if(look.band!==undefined){
+      b.box('paint',d,x,f+1.62,2*r+.016,mid===undefined?.3:.42,2*r+.016,look.band)
+      if(mid!==undefined)b.box('paint',d,x,f+1.62,2*r+.024,.24,2*r+.024,mid)
+    }
   }
   const drum=code==='118'&&bound(b.course,d,x)===1?.44:0
   if(drum){
@@ -448,7 +458,7 @@ export function shell(b:Batch,a:number,z:number,l:number,r:number,low:number,hig
   }
 }
 
-function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:string,band?:string,upper?:TicketHall){
+function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:string,band?:string,blade?:string,upper?:TicketHall){
   const c=b.course,p=st.d+c.dir*hall.from,q=st.d+c.dir*hall.to
   const a=Math.min(p,q),z=Math.max(p,q),axis=(d:number)=>middle(c,d)
   const l=c.dir>0?hall.left:-hall.right,r=c.dir>0?hall.right:-hall.left
@@ -471,7 +481,11 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
     wall(x+l+.15,x+r-.15,head,hall.top)
     for(const [u,v] of pieces(door,x+l+.15,x+r-.15,y))wall(u,v,top,head)
   }
-  shell(b,a-.12,z+.12,l-.12,r+.12,hall.top,hall.top+.34,hall.roof,axis)
+  const eave=hall.eave??.12
+  shell(b,a-eave,z+eave,l-eave,r+eave,hall.top,hall.top+.34,hall.trim??hall.roof,axis)
+  hallRoof(b,a,z,l,r,hall,axis)
+  if(hall.head)risingEnd(b,a,z,l,r,c.dir,slab,hall,axis)
+  if(hall.float)floatingRoof(b,(a+z)/2,l,r,hall.float,hall,axis)
   // Bands and glazing for every storey, set just outside the walls.
   const floors=Math.max(1,Math.round((hall.top-slab-1.5)/4.1)),storey=(hall.top-slab-1.3)/floors
   const across=(d:number,s:number,y:number,w:number,h:number,color:number,key='base')=>{
@@ -479,9 +493,9 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
     for(const [u,v] of pieces(d,m-w/2,m+w/2,y-h/2))b.box(key,d+s*.03,(u+v)/2,y,v-u,h,.1,color)
   }
   for(let i=0;i<floors;i++){
-    const low=slab+1.3+i*storey,mid=low+storey*.55,h=storey*.42
+    const low=slab+1.3+i*storey,mid=low+storey*.55,h=storey*Math.min(hall.pane??.42,.84)
     for(const [x,s] of [[l+.15,-1],[r-.15,1]]){
-      b.sweep('steel',a+1.2,z-1.2,[[x+s*.04,mid-h/2],[x+s*.04,mid+h/2]],hall.glass,1,8,axis)
+      b.sweep('steel',a+1.2,z-1.2,[[x+s*.04,mid-h/2],[x+s*.04,mid+h/2]],hall.bay??hall.glass,1,8,axis)
       b.sweep('base',a,z,[[x+s*.05,low],[x+s*.05,low+.34]],hall.stripe,1,8,axis)
     }
     for(const [d,s] of [[a+.15,-1],[z-.15,1]]){
@@ -497,7 +511,11 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
     const n=Math.floor((z-a-2.4)/4.6)
     for(let j=0;j<=n;j++){
       const d=(a+z)/2+(j-n/2)*4.6,x=axis(d)
-      for(const [q,s] of [[l+.15,-1],[r-.15,1]])b.box('base',d,x+q+s*.07,mid,.12,h+.05,.42,hall.wall)
+      for(const [q,s] of [[l+.15,-1],[r-.15,1]]){
+        // Dowon (#25138, #47193): blue tiles with two narrow windows a bay.
+        if(hall.bay===undefined)b.box('base',d,x+q+s*.07,mid,.12,h+.05,.42,hall.wall)
+        else if(j<n)for(const o of [1.3,3.3])b.box('steel',d+o,axis(d+o)+q+s*.05,mid,.1,h*.82,1.15,hall.glass)
+      }
     }
   }
   if(hall.vault){
@@ -514,23 +532,33 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
         b.quad('steel',b.coord(d,x+points[i-1][0],hall.top+.3),b.coord(d,x+points[i+1][0],hall.top+.3),v(i+1),v(i-1),hall.glass)
       }
     }
-  }else for(const t of [.3,.68])for(const k of [-.2,.24]){
+  }else if(hall.bow===undefined&&hall.hip===undefined&&!hall.float&&!hall.head)for(const t of [.3,.68])for(const k of [-.2,.24]){
     const d=a+(z-a)*t
     b.box('base',d,axis(d)+(l+r)/2+k*(r-l),hall.top+.95,2.5,1.24,4.6,0xbec0bb)
   }
-  // Jemulpo (#23351, #18977): a green glass drum with pale mullions.
+  // Jemulpo (#23351, #24556): a green glass drum with pale mullions, about a
+  // sixth of the length of the front.
   if(hall.drum!==undefined){
-    const d=(a+z)/2,x=axis(d)+(l+r)/2,y=hall.top+.34
-    b.pole('steel',d,x,y+2.4,6.2,4.8,hall.drum)
-    for(const h of [0,1.6,3.2,4.8])b.pole('base',d,x,y+h+.08,6.27,.16,0xc9d2cd)
-    for(let i=0;i<20;i++){
-      const t=i*Math.PI/10
-      b.box('base',d+Math.sin(t)*6.22,x+Math.cos(t)*6.22,y+2.4,.12,4.8,.12,0xc9d2cd)
+    const d=(a+z)/2,x=axis(d)+(l+r)/2,y=hall.top+.34,wide=8.6,tall=8.2
+    b.pole('steel',d,x,y+tall/2,wide,tall,hall.drum)
+    for(const h of [0,.25,.5,.75,1])b.pole('base',d,x,y+h*tall+.08,wide+.07,.16,h===1?hall.block??0xc9d2cd:0x9fb5ae)
+    for(let i=0;i<24;i++){
+      const t=i*Math.PI/12
+      b.box('base',d+Math.sin(t)*(wide+.02),x+Math.cos(t)*(wide+.02),y+tall/2,.1,tall,.1,0x9fb5ae)
     }
   }
+  // Upright name on the pavement; the side and the distance are estimates.
+  if(blade){
+    const s=-c.dir,d=(a+z)/2+c.dir*((z-a)/2-4),x=axis(d)+(s<0?l:r)+s*7.5,at=b.coord(d,x,0)
+    if(vergeLand.get(c)?.plantingClear(at.x,at.z,1)!==false)pylon(b,blade,d,x,7.6)
+  }
   // Name board on a frame, lettered towards both sides of the tracks.
-  if(name){
-    const d=(a+z)/2,x=axis(d)+(l+r)/2,y=hall.top+.34+(hall.vault??0)*.98+1.95
+  if(name&&hall.disc!==undefined){
+    // One over each street front (#27806).
+    const d=(a+z)/2-c.dir*(hall.oriel?14:0)
+    for(const x of [l+1.1,r-1.1])discSign(b,d,axis(d)+x,hall.top+.7,name,hall.disc)
+  }else if(name){
+    const d=(a+z)/2,x=axis(d)+(l+r)/2,y=hall.top+.34+(hall.vault??(hall.bow===undefined?hall.hip===undefined?0:2.7:4.1))*.98+1.95
     b.box('paint',d,x,y,.5,2.5,6.7,0xc9cdcd)
     for(const s of [-1,1]){
       b.face(name,d,x+s*.272,y,6.5,2.4375,s*HALF)
@@ -541,15 +569,35 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
   const m=middle(c,st.d),s0=sidingAt(c,st.d),g0=gapAt(c,st.d)
   const inside=Math.max(...[0,g0,s0,g0-s0].map(x=>Math.abs(x-m)+3.3),...aprons.flatMap(p=>[p.left,p.right]).map(x=>Math.abs(x-m)+.5))
   const free=(s:number)=>Math.max(inside,besideYard(c,st,s))
+  // Uiwang (#19094, #25961): an orange drum beside the entrance. The one of
+  // Dowon (#25511, #25138) is tiled like the walls.
+  if(hall.corner!==undefined)for(const s of [-1,1]){
+    const d=(a+z)/2+c.dir*s*((z-a)/2-6),x=axis(d)+(s<0?l+5.4:r-5.4),y=hall.top+1.3
+    // Down to the street where rooms stand below.
+    const foot=Math.abs(s<0?l:r)-free(s)<12?slab+1.2:-1.7
+    b.pole('front-panel',d,x,(foot+y)/2,6.1,y-foot,hall.corner)
+    for(let i=0;i<floors;i++)b.pole('steel',d,x,slab+1.3+(i+.55)*storey,6.13,storey*.34,hall.bay??hall.glass)
+    b.pole('base',d,x,y+.1,6.25,.22,0xd9d6cf)
+  }
   for(const s of [-1,1]){
     const edge=s<0?l:r,near=free(s)
     if(hall.porch!==undefined&&edge*s>=near)barrelStair(b,(a+z)/2+c.dir*3.6,c.dir,edge-s*.15,s,slab+1.16,hall,axis,band)
+    if(hall.lift&&edge*s>=near)liftTower(b,(a+z)/2-c.dir*6.5,edge-s*.15,s,hall,axis)
+    if(st.stop.code==='P157'&&s===-c.dir)byeongjeomFront(b,(a+z)/2,edge,s,hall,axis)
+    if(hall.oriel===s*c.dir)oriel(b,(a+z)/2-c.dir*14,edge-s*.15,s,slab+1.16,hall,axis)
+    if(hall.brow!==undefined)brow(b,(a+z)/2-c.dir*20,edge-s*.15,s,hall,axis)
+    // Dujeong has its arch outside the yard but no rooms behind it.
+    if(hall.arch&&edge*s>near)archFront(b,(a+z)/2,edge,s,hall.arch,axis,hall.glass,band)
     if(edge*s-near<3.6)continue
     const [q,v]=s<0?[l+.5,-near]:[near,r-.5]
     shell(b,a+.8,z-.8,q,v,-3.6,slab,hall.wall,axis,'front-panel')
     if(st.stop.code==='148')bucheonTiles(b,a+.8,z-.8,s*near,s,f,axis)
+    if(hall.mouth!==undefined){frontMouth(b,(a+z)/2-c.dir*13,edge-s*.5,s,hall,axis,band);continue}
     b.sweep('steel',a+2,z-2,[[edge-s*.45,-1.7],[edge-s*.45,1.2]],hall.glass,1,8,axis)
-    hallFront(b,a+.8,z-.8,edge-s*.45,s,hall,axis,band)
+    hallFront(b,a+.8,z-.8,edge-s*.45,s,hall,axis,hall.block===undefined&&!hall.arch&&hall.bowed!==s*c.dir&&hall.swept!==s*c.dir?band:undefined)
+    if(hall.bowed===s*c.dir)bowedFront(b,(a+z)/2,edge,s,(z-a)/2-2,hall,axis,band)
+    if(hall.swept===s*c.dir)sweptRoof(b,(a+z)/2,edge,s,-s*c.layoutSign(st.d),(z-a)/2-1,hall,axis,band)
+    if(hall.block!==undefined)frontBlock(b,(a+z)/2,edge,s,hall,axis,band)
     b.sweep('base',a+1,z-1,[[edge-s*.45,1.5],[edge+s*1.1,1.5],[edge+s*1.1,1.85],[edge-s*.45,1.85]],hall.stripe,1,8,axis)
   }
   // Transverse beams and the posts on the platforms and outside the tracks.
@@ -725,6 +773,11 @@ export function gyeonginStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
     if(below){
       stairs(b,st,x,f,labels,false,valley+.4,st.d)
       // Tiled parapet around the opening, Bupyeong and Juan photographs.
+      const well=wells[st.stop.code]
+      if(well)for(const s of [-1,1]){
+        b.sweep('wall-square',st.d-7,st.d+7,[[x+s*1.045,f-5.9],[x+s*1.045,f+1.04]],well,finishPitch['wall-square'],3.5)
+        b.sweep('wall-square',st.d-7,st.d+7,[[x+s*1.222,f],[x+s*1.222,f+1.04]],well,finishPitch['wall-square'],3.5)
+      }
       if(under)for(const s of [-1,1])b.box('base',st.d,x+s*1.15,f+.52,.13,1.04,14.1,look.tile??0xc6c4bb)
     }
     const busy=(d:number,m:number)=>flights.some(([p,s])=>d>Math.min(p,p-s*(flight+1.4))-m&&d<Math.max(p,p-s*(flight+1.4))+m)||
@@ -762,6 +815,8 @@ export function gyeonginStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
         const lone=st.stop.code==='P142'&&!stair&&Math.abs(d-(a+z)/2)>62
         if(lone)b.box('paint',d,x,valley-.38,2*r+.3,.24,.2,look.beam??0xa9b1ac)
         for(const u of lone?[0]:rows)post(b,d,x+u,f,lone?valley-.4:form.rows===2?valley-.28:wing,look,labels,flat,d===stout)
+        // Seodongtan (#25522, #30609): grey stone plinths under the posts.
+        if(st.stop.code==='P157-1')for(const u of rows)b.box('granite',d,x+u,f+.1,.86,.2,.86,0x85868a)
         if(i%4===1&&!stair&&basketStops.has(st.stop.code))litterBasket(b,d-.62,x+(lone?0:rows[0]),f)
         if(i%6===2&&!stair&&phoneStops.has(st.stop.code))postPhone(b,d,x+rows[0],fence?-fence:side,f)
         if(form.roof==='wing'&&!stair)for(const o of [-1,1])
@@ -772,7 +827,7 @@ export function gyeonginStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
     // Boards hang from the ridge or from the slab, midway between posts.
     const step=9.6,count=Math.floor((z-a-6)/step),first=(a+z)/2-(count-1)*step/2
     // The shop takes the free bay nearest to the ninth, clear of the stairs.
-    const stall=shopStops[st.stop.code]&&!fence?Array.from({length:count},(_,i)=>i).filter(i=>!busy(first+i*step,3.4)&&i!==13)
+    const stall=(shopStops[st.stop.code]||roomStops.has(st.stop.code))&&!fence?Array.from({length:count},(_,i)=>i).filter(i=>!busy(first+i*step,3.4)&&i!==13)
       .sort((p,q)=>Math.abs(p-9)-Math.abs(q-9))[0]:-1
     for(let i=0;i<count;i++){
       const d=first+i*step
@@ -781,8 +836,11 @@ export function gyeonginStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
       const hung=covered.some(([p,q])=>d>p&&d<q)
       const soffit=tall?rib[2][1]-.6:whole?shed.eave+.9:roof?valley+.5:hung?slab-.2:0
       const kind=((i%4)+4)%4
-      if(i===13&&vendingStops.has(st.stop.code)&&!fence)vendingPair(b,d,x,-side,f)
-      else if(i===stall)platformShop(b,d,x,f,shopStops[st.stop.code])
+      if(i===13&&vendingStops.has(st.stop.code)&&!fence)vendingPair(b,d,x,-side,f,st.stop.code==='160')
+      else if(i===stall){
+        if(roomStops.has(st.stop.code))islandRoom(b,d,x,f)
+        else platformShop(b,d,x,f,shopStops[st.stop.code])
+      }
       else if(kind===1||kind===3){
         const seat=look.bench??0x8a5a35
         timberSeat(b,d,leaning||wallSeats[st.stop.code]?x+(fence||side)*(w/2-(wallSeats[st.stop.code]??.52)):x,f,seat)
@@ -795,7 +853,7 @@ export function gyeonginStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
           b.box('steel',d+o*1.26,x,(y+soffit)/2,.05,soffit-y,.05,0x888d92)
           if(o!==fence)b.face(labels.nameFor(o===st.side),d,x+o*(.072+flat),y,3.38,.704,o*HALF)
         }
-      }else if(kind===2&&active&&labels.guide)hangGuide(b,labels.guide,d,x,w,side,f+2.72,soffit,flat)
+      }else if(kind===2&&active&&labels.guide)hangGuide(b,labels.guide,d,x,w,side,f+2.72,soffit,flat,st.stop.code==='112'?labels.exit:undefined)
       else if(active&&(labels.guide?i%8===5:kind===2)){
         const screen=!!labels.guide||i%8===2,sign=screen?labels.led:labels.platform,y=f+2.72,q=x-side*.55
         b.box('rubber',d,q,y,2.49,screen?.756:.576,.17,0x22272b)
@@ -807,7 +865,12 @@ export function gyeonginStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
     }
   }
   if(!hall)underStation(b,st,aprons,labels.pole,labels.roofName,labels.line1Entrance)
-  for(const over of [hall,shape.second])if(over)hallOver(b,st,over,aprons,f,over===hall?labels.roofName:undefined,over===hall?labels.line1Entrance:undefined,over===hall?upper:undefined)
+  if(st.stop.code==='154'){
+    const m=middle(c,st.d),s0=sidingAt(c,st.d),g0=gapAt(c,st.d)
+    const out=Math.max(...[0,g0,s0,g0-s0].map(x=>Math.abs(x-m)+4.4),...aprons.flatMap(p=>[p.left,p.right]).map(x=>Math.abs(x-m)+1.6))
+    for(const s of [-1,1])dongamFront(b,st.d,s*out,s,d=>middle(c,d),labels.roofName,labels.line1Entrance)
+  }
+  for(const over of [hall,shape.second])if(over)hallOver(b,st,over,aprons,f,over===hall?labels.roofName:undefined,over===hall?labels.line1Entrance:undefined,over===hall?labels.pylon:undefined,over===hall?upper:undefined)
   if(st.stop.code==='P174')baebangHall(b,st,st.platformDepth,labels.line1Entrance)
   if(st.layout!=='twin'){
     const far=st.stop.code==='P176'?onyangWidth+1.72:2.36

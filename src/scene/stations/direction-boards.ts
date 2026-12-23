@@ -4,13 +4,20 @@ import type {signs} from '../signs.ts'
 
 type Guide=NonNullable<ReturnType<typeof signs>['guide']>
 /** Lit boards across the platform, one towards each edge, with their arrows
- *  to the track. `side` points away from the running road at x = 0. */
-export function hangGuide(b:Batch,guide:Guide,d:number,x:number,w:number,side:number,y:number,soffit:number,flat:number){
+ *  to the track. `side` points away from the running road at x = 0. `exit`
+ *  joins the yellow way-out board to the end away from the track, as at
+ *  Mangwolsa (#4460). */
+export function hangGuide(b:Batch,guide:Guide,d:number,x:number,w:number,side:number,y:number,soffit:number,flat:number,exit?:string){
   const c=b.course,right=x+w/2,far=right>gapAt(c,d)-2.6&&x-w/2>0?guide.opposite:guide.far
   // Two boards need 5.8 m between the door headers.
   const off=Math.min(2,w/2-1.62),both=far&&off>1.3
   const hang=(prints:string[],q:number,to:number)=>{
     b.box('steel',d,q,y,2.46,.52,.15,0x9a9ea1)
+    if(exit){
+      const u=q-to*2.28
+      b.box('steel',d,u,y,2.1,.52,.15,0x9a9ea1)
+      for(const o of [-1,1])b.face(exit,d+o*(.079+flat),u,y,2.07,.49,o>0?PI:0)
+    }
     for(const o of [-1,1]){
       // Seen along the course, positive x lies to the right.
       const points=to*c.layoutSign(d)*-o

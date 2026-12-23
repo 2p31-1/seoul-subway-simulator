@@ -67,6 +67,7 @@ import {terminalMarkers} from './terminal-markers.ts'
 import {tunnelCover} from './tunnel-cover.ts'
 import {drawHapjeongHood} from './hapjeong-hood.ts'
 import {drawJayangHood,hoodSupport} from './jayang-hood.ts'
+import {drawOnyangHood,onyangSupport} from './onyang-hood.ts'
 
 const offset=(x:number)=>()=>x
 // Course.tunnel samples every 2 m. At a mesh boundary the short tail of
@@ -802,7 +803,7 @@ export function viaduct(b:Batch,a:number,z:number){
   }
   if(c.line.code.startsWith('K')){
     supports(a,z,d=>{
-      if(hoodSupport(b,d))return
+      if(hoodSupport(b,d)||onyangSupport(b,d))return
       const north=yongsanNorthAxes(c,d)
       if(north)return support(b,d,north,Math.min(...north)-2.64,Math.max(...north)+2.64)
       const crossing=gaebongAt(c,d)
@@ -1107,6 +1108,7 @@ function trackSpan(b:Batch,a:number,z:number){
   }
   drawHapjeongHood(b,a,z)
   drawJayangHood(b,a,z)
+  drawOnyangHood(b,a,z)
   switches(b,a,z,d=>gapAt(c,d),d=>sidingAt(c,d))
   wayside(b,a,z)
   terminalMarkers(b,a,z)

@@ -1786,10 +1786,17 @@ function bosanShed(b:Batch,st:Platform,lo:number,hi:number,a:number,z:number,f:n
     b.sweep('glass',a,z,[[wall,3.94],[wall,4.81]],0x9fbbcc)
     b.sweep('steel',a,z,[[wall,4.81],[wall,5.75]],0x555956)
     for(const y of [f+.24,3.94,4.81])b.sweep('paint',a,z,[[q-s*.02,y-.05],[q-s*.02,y+.05]],0x6d756e)
-    const roof=[[0,7.82],[1.36,7.77],[5.3,6.98],[r,5.75]]
+    const roof=[[0,7.82],[1.75,7.69],[5.3,6.98],[r,5.75]]
     for(let i=1;i<roof.length;i++){
       const [u,y]=roof[i-1],[v,h]=roof[i]
-      b.sweep(i===1?'glass':'base',a,z,[[x(u),y],[x(v),h]],i===1?0x36b98c:0x8b9089)
+      if(i>1)b.sweep('base',a,z,[[x(u),y],[x(v),h]],0x8b9089)
+      else{
+        // Green panes in a grid along the ridge (#4610, #30111), bright from below.
+        b.sweep('base',a,z,[[x(u),y],[x(v),h]],0x7fd9bb)
+        b.sweep('base',a,z,[[x(v),h-.02,3.4],[x(u),y-.02,3.4]],0x8fe0c6,1,6)
+        for(const t of [.02,.36,.7])b.sweep('paint',a,z,[[x(v*t-.02),y+(h-y)*t-.07],[x(v*t+.02),y+(h-y)*t-.07]],0xe6ebe6)
+        for(let d=a+1.32;d<z;d+=1.32)b.box('paint',d,x(v/2),(y+h)/2-.05,v,.05,.05,0xe6ebe6)
+      }
       if(i>1&&ceiling!==undefined)b.sweep('base',a,z,[[x(u),y-lining],[x(v),h-lining]],ceiling)
       b.sweep('paint',a,z,[[x(v),h],[x(v),h-.16],[x(v-.08),h-.16],[x(v-.08),h]],beam)
       for(let j=0;j<=n;j++){

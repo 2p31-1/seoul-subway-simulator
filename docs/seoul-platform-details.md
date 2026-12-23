@@ -27,7 +27,7 @@
 | K1·K1S | 100 | 소요산 | 청산 방면 (−) | 청산 방향 안전문 맞은쪽에 갈색 목재 벤치가 있고, 회색 원기둥 하단은 아래로 벌어진 은회색 덮개다. | [의자·하단 높이](https://commons.wikimedia.org/wiki/File:%EC%86%8C%EC%9A%94%EC%82%B0%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5_%EB%B6%81%ED%96%89.png) |
 | K1·K1S | 101 | 동두천 | 보산 방면 (+) | 보산 쪽 표지 위 황갈색 격자 보와 골판 | [골조·천장](https://commons.wikimedia.org/wiki/File:Dongducheon-GW-Y.JPG) |
 | K1·K1S | 101 | 동두천 | 소요산 방면 (−) | 3번 승강장의 소요산 방면 표지와 선로 위 육교가 보인다. 옛 사진의 지붕 아랫면은 짙은 회갈색이다. | [천장](https://commons.wikimedia.org/wiki/File:Dongducheon_Station_Platform.jpg) |
-| K1·K1S | 102 | 보산 | 공통부 | 선로 건너편 안전문 위쪽의 연속 창과 금속 보 사이에 짙은 베이지색 골판 천장이 보인다. | [천장](https://www.youtube.com/watch?v=qFa0jgVU304&t=0s) |
+| K1·K1S | 102 | 보산 | 공통부 | 보 사이로 옅은 회녹색 골판이 보이고 가운데 채광판이 초록이다([승강장](https://m.blog.naver.com/qkrtmdwns0x/222704796104)). | [천장](https://www.youtube.com/watch?v=qFa0jgVU304&t=0s) |
 | K1·K1S | 103 | 동두천중앙 | 공통부 | 채광창 옆 갈색 골판 천장을 확인했다. 색은 사진 추정이다. | [천장](https://m.blog.naver.com/qkrtmdwns0x/222704799971) |
 | K1·K1S | 103 | 동두천중앙 | 지행 방면 (+) | 오른쪽 안전문 지행 화살표, 흰 각주 아래 짧은 회색 철제 덮개, 계단실 아래 흰 타일을 확인했다. | [기둥 하단·하단 높이·벽](https://m.blog.naver.com/qkrtmdwns0x/222704799971) |
 | K1·K1S | 104 | 지행 | 공통부 | 지행 승강장 위 흰 채광창과 도리 사이의 회색 경사진 천장과 칠이 벗겨진 청록 보를 확인했다. | [천장](https://commons.wikimedia.org/wiki/File:Jihaeng_Station_Platforms.JPG), [골조](https://m.blog.naver.com/qkrtmdwns0x/222704803714) |

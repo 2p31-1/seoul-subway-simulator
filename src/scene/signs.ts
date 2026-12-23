@@ -14,7 +14,7 @@ import {displayLine,drawMark,drawOperator} from '../identity.ts'
 import {signText} from '../seoul/ko.ts'
 import {stationHouse} from './stations/houses.ts'
 import {readings} from './signReadings.ts'
-import {line1Boards,roofNames,type Board} from '../seoul/line1-boards.ts'
+import {line1Boards,nameBlades,roofNames,type Board} from '../seoul/line1-boards.ts'
 import {isEnglish,isKorean} from '../i18n.ts'
 type Ctx=CanvasRenderingContext2D
 function disc(c:Ctx,line:Line,x:number,y:number,r:number,txt:string){
@@ -666,7 +666,7 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
   }):undefined
   const suin=ko&&line.code==='Kd'&&suinGates.has(st.stop.code)
   const entrance=ko&&line.code==='Kp'?make('entrance',1280,256,ko.entrance):suin?make('entrance',1280,160,ko.suinGate):exterior
-  const pylon=suin&&pylons.has(st.stop.code)?make('pylon',256,1080,ko.pylon):ko&&line.code==='Kk'&&st.outside?make('pylon',160,1080,ko.pylon):undefined
+  const pylon=suin&&pylons.has(st.stop.code)||ko&&/^K1[SDG]?$/.test(line.code)&&nameBlades.has(st.stop.code)?make('pylon',256,1080,ko.pylon):ko&&line.code==='Kk'&&st.outside?make('pylon',160,1080,ko.pylon):undefined
   const plates=ko&&line.code==='Kd'&&discs.has(st.stop.code)?
     [make('disc-prev',256,352,p=>ko.disc(p,prev)),make('disc-next',256,352,p=>ko.disc(p,next))]:undefined
   return {...nine,networkMap,poem,gateAd,flushHeader:!!ko?.flush,entrance,pylon,disc:plates,name,nameFor,plaque,cityGlass,exterior,liftName,geumjeong,geumjeongSos,dangsanTransfer,warning,caution,store,ads,towerAd,gangnamGuide,transferDown,updateBoard,
