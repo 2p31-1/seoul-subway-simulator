@@ -1,10 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
-import {nineBeds,nineCeiling} from '../src/scene/stations/nine-ceiling.ts'
+import {nineBeds,nineCeiling,nineVault} from '../src/scene/stations/nine-ceiling.ts'
 
 const room={left:-8,right:18,a:12,z:50,gate:32,y:7,top:10.2}
-function draw(id,beds){
+function draw(id,beds,vault){
   const points=[],b={
     coord:(d,x,y)=>new T.Vector3(x,y,d),
     quad:(_,...p)=>points.push(...p.slice(0,4)),rod:(_,p,q)=>points.push(p,q),
@@ -13,6 +13,7 @@ function draw(id,beds){
     },
     sweep:(_,a,z,p)=>{for(const [x,y] of p)points.push(new T.Vector3(x,y,a),new T.Vector3(x,y,z))}
   }
+  if(vault)return nineVault(b,room.left,room.right,room.gate+3.4,room.z,room.top,room.top+3.9),{points}
   return {points,skip:beds?nineBeds(b,id,room,2,8.4):nineCeiling(b,id,room)}
 }
 
@@ -45,4 +46,11 @@ test('planted beds keep off the tactile path and the way out',()=>{
     }
   }
   assert.equal(draw('930',true).points.length,0)
+})
+
+test('the vault of Express Bus Terminal springs from the walls and stays under its lid',()=>{
+  const {points}=draw('923',false,true)
+  assert.ok(points.length>500)
+  for(const p of points)assert.ok(p.x>=room.left-.01&&p.x<=room.right+.01&&p.y>=room.top-.01&&p.y<room.top+3.9&&p.z>=room.gate+3.3&&p.z<=room.z+.01,`${p.x} ${p.y} ${p.z}`)
+  assert.ok(Math.max(...points.map(p=>p.y))>room.top+3.7)
 })

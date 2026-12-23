@@ -6,7 +6,7 @@ import {stationSurvey} from './station-survey.ts'
 import type {signs} from './signs.ts'
 import {carCentres,chains} from './spare-cars.ts'
 import {drawHall,nineHall} from './nine-hall.ts'
-import {flight,planHall,type Hall} from './concourse.ts'
+import {flight,hallRise,planHall,type Hall} from './concourse.ts'
 import type {Finish} from './platform-finish.ts'
 import {ovalAt,ovalCeiling} from './nine-oval.ts'
 
@@ -24,8 +24,11 @@ function accessOf(code:number,{left,right,fence}:Apron,paired:boolean):[number,n
 const pairs=(st:Platform)=>st.siding==='outer'||st.siding==='inner'
 /** The flights leading ahead go on to a ticket hall. Those behind end under
  * their lid as before. */
-export const nineConcourse=(st:Platform,aprons:Apron[],f:number,y:number,wall:number,farWall:number)=>
-  planHall(st,f,y,wall,farWall,aprons.map(p=>flight(st.d+14,...accessOf(Number(st.stop.code),p,pairs(st)),y-f)))
+export const nineConcourse=(st:Platform,aprons:Apron[],f:number,y:number,wall:number,farWall:number)=>{
+  const hall=planHall(st,f,y,wall,farWall,aprons.map(p=>flight(st.d+14,...accessOf(Number(st.stop.code),p,pairs(st)),y-f)))
+  hall.tall=hallRise('K9',st.stop.code)
+  return hall
+}
 
 // Yeouido and Saetgang have a broad, ribbed light box and recessed pairs
 // above the doors. Bongeunsa uses a narrow strip and Seokchon square lights.

@@ -4,7 +4,7 @@ import {Batch,HALF,PI,type ProfilePoint} from './geometry.ts'
 import {canvasMap} from './materials.ts'
 import {isKorail,stationFont} from './koreanSigns.ts'
 import {finishPitch,tactileTint,tileShaft,type Finish} from './platform-finish.ts'
-import {nineBeds,nineCeiling} from './stations/nine-ceiling.ts'
+import {nineBeds,nineCeiling,nineVault} from './stations/nine-ceiling.ts'
 import {entrances} from './subway-entrances.ts'
 import type {signs} from './signs.ts'
 import rows from '../seoul/concourse.json' with {type:'json'}
@@ -402,8 +402,10 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   // Outside the gates some halls are open to the storey above. A pale beam
   // runs round the opening at the height of its floor.
   const {tall=0}=hall,loft=tall?loftAt(hall):z,topAt=(d:number)=>d>loft?top+tall:top
+  // Only the hall of Line 9 with a storey above has a vault instead of columns.
+  const nine=b.course.line.code.startsWith('K9'),vault=nine&&tall>0
   if(tall){
-    const beam=0xdcd3b8,high=top+tall
+    const beam=vault?0xc9cbca:0xdcd3b8,high=top+tall
     for(const [x,s] of [[left,1],[right,-1]] as const){
       b.sweep(key,loft,z,[[x,top],[x,high]],wall,pitch)
       b.sweep('base',loft,z,[[x,top-.02],[x+s*.14,top-.02],[x+s*.14,top+.95],[x,top+.95]],beam)
@@ -430,8 +432,9 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   // The floor is polished: reflections keep to the shape of the lamp.
   const lights=paint.lights,[w,l,shine,reach]=lights==='panel'?[.33,.33,3.6,1.1]:lights==='along'?[.15,.66,1.4,2.2]
     :lights==='line'?[.15,1.5,1.4,3.75]:lights==='spot'?[.1,.1,1.6,.5]:[.66,.15,1.6,2.2]
-  const shape={left,right,a,z,gate,y,top},nine=b.course.line.code.startsWith('K9')
-  const dark=nine?nineCeiling(b,st.stop.code,shape):undefined
+  const shape={left,right,a,z,gate,y,top}
+  if(vault)nineVault(b,left,right,loft,z,top,top+tall)
+  const dark=vault?(d:number)=>d>loft:nine?nineCeiling(b,st.stop.code,shape):undefined
   if(nine)nineBeds(b,st.stop.code,shape,mouths[0],lane)
   if(lights==='line')for(const [u,v,h] of [[a,loft,top],[loft,z,top+tall]] as const)if(v>u)for(let i=0;i<tubes;i++){
     const x=left+(right-left)*(i+.5)/tubes
@@ -454,7 +457,7 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   const island=flights.length===1,off=(right-left)*(island?.27:.34)
   for(let k=0;k<8;k++)for(const s of [-1,1]){
     const d=gate+s*3.9+s*k*7
-    if(d<a+1.2||d>z-2.4)continue
+    if(d<a+1.2||d>z-2.4||vault&&d>loft-.8)continue
     for(const x of [left+off,right-off]){
       const h=topAt(d-.8)-y,r=finish.radius*.95,post=paint.mate!==undefined&&k%2?paint.mate:tint
       // None stands in the way of the stairs, where islands lie off the middle.

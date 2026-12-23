@@ -95,6 +95,35 @@ export function nineCeiling(b:Batch,id:string,{left,right,a,z,gate,y,top}:Room):
   return undefined
 }
 
+/** Express Bus Terminal: a barrel vault of overlapping shells over the hall,
+ * with a fat rounded cornice and a light behind it on both sides. Photos
+ * 26162 and 28350. The height is an estimate held down by the ground above. */
+export function nineVault(b:Batch,left:number,right:number,from:number,to:number,top:number,high:number){
+  const n=18,mid=(left+right)/2,half=(right-left)/2-.75,foot=top+.62,rise=high-.06-foot
+  const arch=(d:number,i:number,drop:number)=>{
+    const t=PI*i/n
+    return b.coord(d,mid-Math.cos(t)*(half-drop*.5),foot+Math.sin(t)**.86*(rise-drop))
+  }
+  const bays=Math.max(3,Math.round((to-from)/1.9)),step=(to-from)/bays
+  for(let k=0;k<bays;k++){
+    const u=from+k*step,v=u+step
+    for(let i=0;i<n;i++){
+      b.quad('base',arch(u,i,.5),arch(v,i,0),arch(v,i+1,0),arch(u,i+1,.5),0xd9d9d5)
+      // The gap between two shells glows towards those who leave the gates.
+      if(k<bays-1){
+        b.quad('light',arch(v,i,.5),arch(v,i,.34),arch(v,i+1,.34),arch(v,i+1,.5),0xe9eae8)
+        b.quad('strip',arch(v,i,.34),arch(v,i,0),arch(v,i+1,0),arch(v,i+1,.34),0xc9ced2)
+      }
+    }
+  }
+  for(const [x,s] of [[left,1],[right,-1]] as const){
+    const round=Array.from({length:8},(_,i):[number,number]=>{const t=-PI/2+PI*i/7;return [x+s*(.42+.42*Math.cos(t)),top+.42+.42*Math.sin(t)]})
+    b.sweep('base',from,to,[[x,top],...round,[x+s*.1,top+.84]],0xb9bcbd)
+    for(let d=from+1.9;d<to-.3;d+=1.9)b.box('steel',d,x+s*.845,top+.42,.012,.5,.03,0x7d8386)
+    b.sweep('strip',from+.1,to-.1,[[x+s*.3,top+.86],[x+s*.55,top+.86]],0xf2f8ff)
+  }
+}
+
 type Spot=[number,number]
 /** Low stone kerb round a bed of soil with palms and low plants. */
 function bed(b:Batch,y:number,line:Spot[],plants:[number,number,number][],stone:number){
