@@ -16,7 +16,9 @@ use seoul_port::lines::Network;
 use seoul_port::scene::passages::Arrival;
 use seoul_port::scene::person::Controls;
 use seoul_port::scene::platform_access::platform_exits;
-use seoul_port::scene::subway_entrances::{Entry, entrances};
+use seoul_port::scene::clearance::Clearance;
+use seoul_port::scene::seoul_land::{LandData, SeoulLand};
+use seoul_port::scene::subway_entrances::{Entry, entrance_levels, entrances};
 use seoul_port::scene::world::RailWorld;
 use seoul_port::scene::world::stage::Stage;
 use seoul_port::scene::world::view::Mode;
@@ -27,7 +29,7 @@ use seoul_port::seoul::service::{Booking, available, corridor, read_runs, runs_f
 use seoul_port::simulation::{self, Cause, Phase, Simulation};
 use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Instant;
 
 const NOON: f64 = 1_790_000_000_000.;
@@ -385,14 +387,17 @@ fn every_stair_can_be_walked() {
 
 /// 거리의 출구 앞에서 안쪽을 보고 3초, 역 안에서 다시 바깥쪽을 보고 8초 걷는다. 웹의
 /// `scripts/seoul/audit-walk.mjs`와 같은 규칙이다. 걷는 도중에 자리가 바뀌어야 지나간 것이다.
+/// 승강장에서 그 자리까지 걸을 수 있는지는 `every_stair_can_be_walked`가 본다.
 #[test]
 #[ignore = "takes minutes for each line"]
 fn every_exit_can_be_entered() {
+    static LAND: OnceLock<Arc<LandData>> = OnceLock::new();
     let wanted = std::env::var("STOPS").ok();
     every_line(|db, net, key, dir, failed| {
         let mut sim = local(db, net, key, dir);
         let course = sim.course.clone();
         let c = &*course;
+        let land = SeoulLand::new(&course, LAND.get_or_init(|| LandData::load().unwrap()), &Arc::new(Clearance::new(&course)));
         for (i, st) in c.stations.iter().enumerate() {
             if wanted.as_ref().is_some_and(|w| !w.split(',').any(|w| w == st.stop.name)) {
                 continue;
@@ -406,8 +411,17 @@ fn every_exit_can_be_entered() {
             let p = c.frame(st.d);
             let mine: Vec<&Entry> = entrances().filter(|e| e.station == st.stop.name && (p.x - e.x).hypot(p.z - e.z) < 500.).collect();
             let ways = world.ways(i);
+            if mine.is_empty() {
+                println!("{key} {dir} {} 출구 자료 없음", st.stop.name);
+                continue;
+            }
             for (e, way) in mine.iter().zip(ways.chunks_exact(2)) {
                 let name = if e.exit.is_empty() { e.node } else { e.exit };
+                // 선로 위나 벼랑이라 모형을 만들지 않는 출구다.
+                if entrance_levels(&*land, e).is_none() {
+                    println!("{key} {dir} {} 출구 {name} 짓지 않음", st.stop.name);
+                    continue;
+                }
                 let mut settle = |world: &mut RailWorld, stage: &mut Stage| {
                     draw(world, stage, &sim, &noon(), &mut now, 0.);
                     draw(world, stage, &sim, &noon(), &mut now, 0.);
