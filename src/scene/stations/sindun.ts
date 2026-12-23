@@ -37,6 +37,16 @@ export function walledCut(c:Course,d:number):[number,number]|undefined{
   return u>-300&&u<345?[34,84]:undefined
 }
 
+// Beyond that cutting the line runs on a bank and three short bridges above
+// the paddies (y1SC3C0GhiI 1761-1815 s) until the wall at the tunnel mouth.
+// The straight ground estimate between the stations lies well above them.
+export const openFields=(c:Course,d:number)=>{
+  if(c.line.code!=='Kh')return false
+  const st=c.stations.find(s=>s.stop.code==='K416')
+  const u=st?(d-st.d)*c.dir:-1
+  return u>=0&&u<1650
+}
+
 // Hall outline from the map, as in gyeonggang.ts: 30 m along the line and
 // 43 m across it, with the street front on the right towards Yeoju.
 const hall={from:4,to:34,near:-12.5,far:30.5}

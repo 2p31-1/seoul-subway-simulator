@@ -12,6 +12,16 @@ import {isTube,proportions} from '../../src/scene/way.ts'
 for(const key of Object.keys(dips))delete dips[key]
 const {scenery}=await import('./audit-sidetracks.mjs')
 const step=20,cover=1.2,out={}
+// The line climbs out of the Chowol cutting onto a two kilometre viaduct
+// (cab view y1SC3C0GhiI, 1110-1212 s). Heights are estimates against the
+// river plain, with the climb as steep as the ruling grade allows. Between
+// Bubal and Yeoju the line follows the low hills (2360-3040 s), where a
+// straight grade ran up to 18 m below the fields.
+const surveyed={
+  'Kh K414 K415':[[.0986,69.6],[.47,73],[.615,74.5],[.8,80]],
+  'Kh K418 K419':[[.181,72.5],[.314,74],[.398,75.5],[.519,71.5],[.663,69],[.76,65.5],[.823,61.5],[.913,57.5]],
+  'Kh K419 K420':[[.149,59],[.33,62],[.593,66],[.725,65],[.855,62]]
+}
 for(const key of Object.keys(routes)){
   const land=scenery(key,1),c=land.c,code=c.line.code==='K9X'?'K9':c.line.code
   const slope=(/^K[14c-io]/.test(code)?.02998:.03498)*.82
@@ -23,6 +33,10 @@ for(const key of Object.keys(routes)){
   }
   for(let n=0;n+1<c.stations.length;n++){
     const p=c.stations[n],q=c.stations[n+1],id=[code,p.stop.code,q.stop.code].join(' ')
+    if(surveyed[id]){
+      out[id]=surveyed[id]
+      out[[code,q.stop.code,p.stop.code].join(' ')]=surveyed[id].toReversed().map(([u,y])=>[+(1-u).toFixed(4),y])
+    }
     if(out[id]||c.track.profile.some(o=>o[0]>p.d+1&&o[0]<q.d-1))continue
     const half=o=>c.track.profile.find(r=>Math.abs(r[0]-o.d)<.01)[2]
     const a=p.d+half(p),z=q.d-half(q),count=Math.floor((z-a)/step)

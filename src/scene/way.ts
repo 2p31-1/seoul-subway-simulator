@@ -1,4 +1,5 @@
-import {walledCut} from './stations/sindun.ts'
+import {stayTowers,viaductRail} from './stations/chowol-viaduct.ts'
+import {openFields,walledCut} from './stations/sindun.ts'
 import {depotOpenings,serviceWalk} from './stations/everline-yard.ts'
 import {gayangSiding,gayangGap} from './gayang.ts'
 import {islandPitch,seongsuCell,west,yardCell} from '../seoul/seongsu.ts'
@@ -614,7 +615,7 @@ export function viaduct(b:Batch,a:number,z:number){
       if(joinOpenings(c,d,d+.01,s).length)continue
       const x=s<0?left(d)-2.83:right(d)+2.83
       // The main line comes down to Yeongdeungpo in the open.
-      if(upper>-.8&&!(c.line.code.startsWith('K1')&&yard.stop.code==='139')&&!walledCut(c,d)){
+      if(upper>-.8&&!(c.line.code.startsWith('K1')&&yard.stop.code==='139')&&!walledCut(c,d)&&!openFields(c,d)){
         b.box('cement',d,x,(upper-.8)*.5,.38,upper+1.6,span,0x958d82)
         b.box('column',d,x,upper+.45,.46,.78,span,0x777675)
         b.box('steel',d,x,upper+.89,.44,.09,span,0x52565a)
@@ -674,6 +675,7 @@ export function viaduct(b:Batch,a:number,z:number){
       serviceWalk(b,a,z,side,2.63,x0)
       return
     }
+    if(c.line.code==='Kh')return viaductRail(b,a,z,side,x0)
     b.sweep('cement',a,z,[[edge,-.4,.7],[edge,.83],[edge+side*.23,.83],[edge+side*.23,-.4]],0xdadbd7,2,2.5,x0)
     for(const y of [1.02,1.23])b.sweep('steel',a,z,[[edge,y-.03],[edge,y+.03],[edge+.04,y+.03]],0xbec6c6,1,2,x0)
     interval(a,z,2.4,d=>b.box('steel',d,x0(d)+edge,1.02,.05,.5,.05,0x6b7073))
@@ -954,6 +956,7 @@ function trackSpan(b:Batch,a:number,z:number){
   oryuYard(b,a,z)
   yeojuYard(b,a,z)
   gwanggyoHoops(b,a,z)
+  stayTowers(b,a,z)
   yongsanFlyover(b,a,z)
   yongsanNorthYard(b,a,z)
   if(c.track.han){

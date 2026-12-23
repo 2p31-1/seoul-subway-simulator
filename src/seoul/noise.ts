@@ -104,6 +104,8 @@ export const sections={
   cutting:section([[1.68,0x695f55,'vertical'],[2.62,0xaebabc,'glass'],[3.55,0xaebabc,'glass'],
     [3.86,0x655d52]],0x827c75,2.5,.18,.86),
   arch:section([[2.13,0x9e978e,'corrugated'],[3.18,0xb4beb9,'glass'],[6.42,0xaaa399,'corrugated']],0x8a8783,4),
+  // Solid parapets of the Chowol viaduct (y1SC3C0GhiI 1122-1134, 1191-1194 s).
+  bridgeWall:section([[2.2,0xcdc6b6,'concrete']],0xb9b3a5,10),
   frost:section([[1.81,0xe0dfd6],[2.97,0xb6c2c1,'glass'],[3.20,0xadaca8]],0xa6a49f,3),
   frostLow:section([[1.69,0xdddcd5],[2.26,0xb6c2c1,'glass']],0xabada8,3),
   slate:section([[3.19,0x798395]],0x737778,3),
