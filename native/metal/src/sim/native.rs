@@ -26,7 +26,12 @@ use seoul_port::{
     session::Pick,
     simulation::{self, Cause, Mode, Simulation},
 };
-use seoul_render::{frame::Frame, gate::Gate, grade::Step, scene::{Renderer, Stats}};
+use seoul_render::{
+    frame::Frame,
+    gate::Gate,
+    grade::Step,
+    scene::{Renderer, Stats},
+};
 use seoul_ui::{
     core,
     desk::Window,

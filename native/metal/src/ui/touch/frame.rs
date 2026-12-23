@@ -271,6 +271,8 @@ struct Build<'a> {
     low: f32,
     left: f32,
     right: f32,
+    /// Where the room below the next stop and the branches begins.
+    free: f32,
 }
 
 pub fn build(screen: &Screen, journey: &Journey, trip: &Trip, scene: &Scene, read: &Reading, pose: &Pose) -> Frame {
@@ -289,6 +291,7 @@ pub fn build(screen: &Screen, journey: &Journey, trip: &Trip, scene: &Scene, rea
         low: bottom.max(8.),
         left: left.max(edge),
         right: right.max(edge),
+        free: top.max(6.) + 52.,
     };
     if scene.hidden {
         b.hidden();
@@ -307,6 +310,8 @@ pub fn build(screen: &Screen, journey: &Journey, trip: &Trip, scene: &Scene, rea
             None => (),
         }
     }
+    // Also without the instruments and in an accident.
+    b.debug();
     b.out
 }
 
@@ -546,6 +551,7 @@ impl Build<'_> {
             self.text(l, x, top, color, true);
             x += w + 7.;
         }
+        self.free = y + tall + 6.;
     }
     /// Clock, notice and frame counter below the next stop: each with its
     /// colour and the room before it.
@@ -1280,17 +1286,7 @@ impl Build<'_> {
             return;
         }
         let y0 = self.top + if s.tablet() { 128. } else { 112. };
-        // On a short screen the pad for flying and the lever of a left hand
-        // reach up beside it.
-        let short = s.landscape() && s.height <= 500.;
-        let pad = short && self.scene.view.flying();
-        let most = if pad { s.width - self.left - self.right - 256. } else { s.width - 90. };
-        let left = self.left
-            + match (short && self.scene.lefty, pad) {
-                (true, _) => 72.,
-                (_, true) => 184.,
-                _ => 0.,
-            };
+        let (left, most) = self.upper();
         let text = Type::new(13., 600.).line(16.9);
         let (mut x, mut y, mut line) = (left, y0, 0f32);
         for (i, name) in names.iter().enumerate() {
@@ -1315,6 +1311,64 @@ impl Build<'_> {
             self.end(pressed);
             self.spot(Part::Branch(i), at.grow(0., 4.), true, name);
             x += wide + 6.;
+        }
+        self.free = self.free.max(y + line + 14.);
+    }
+    /// Left edge and width of what lies below the next stop. On a short
+    /// screen the pad for flying and the lever of a left hand reach up
+    /// beside it.
+    fn upper(&self) -> (f32, f32) {
+        let s = self.screen;
+        let short = s.landscape() && s.height <= 500.;
+        let pad = short && self.scene.view.flying();
+        let most = if pad { s.width - self.left - self.right - 256. } else { s.width - 90. };
+        let lead = match (short && self.scene.lefty, pad) {
+            (true, _) => 72.,
+            (_, true) => 184.,
+            _ => 0.,
+        };
+        (self.left + lead, most)
+    }
+
+    /// Readings for developers, below the frame counter and the branches.
+    /// They take no touch. The last ones go where something else begins, as
+    /// an open sheet.
+    fn debug(&mut self) {
+        let s = self.screen;
+        let size = if s.tablet() { 11. } else { 9. };
+        let t = Type::new(size, 600.).line(size * 1.4).tabular();
+        let (left, most) = self.upper();
+        let most = most.min(s.width - self.right - 72. - left) - 12.;
+        let mut lines: Vec<Label> = Vec::new();
+        for text in &self.scene.debug {
+            // A low screen has room beside a line, not below it.
+            if let Some(last) = lines.last_mut().filter(|_| s.landscape() && s.height <= 500.) {
+                let both = label(&format!("{} · {text}", last.text), t);
+                if both.width <= most {
+                    *last = both;
+                    continue;
+                }
+            }
+            lines.extend(wrapped(text, t, most, false));
+        }
+        let taken: Vec<Area> = self.out.spots.iter().map(|p| p.area).chain(self.out.draws.iter().filter_map(Draw::line)).collect();
+        let plate = |lines: &[Label]| {
+            let wide = lines.iter().map(|l| l.width).fold(0., f32::max) + 12.;
+            Area::new(left, self.free, wide, lines.iter().map(|l| l.height).sum::<f32>() + 8.)
+        };
+        while !lines.is_empty() && taken.iter().any(|a| a.meets(plate(&lines))) {
+            lines.pop();
+        }
+        if lines.is_empty() {
+            return;
+        }
+        let plate = plate(&lines);
+        self.draw(Draw::Fill(plate, 6., rgba(0x08111cb8)));
+        let mut y = plate.y + 4.;
+        for l in lines {
+            let h = l.height;
+            self.text(l, left + 6., y, rgb(0x86ebc7), false);
+            y += h;
         }
     }
 
