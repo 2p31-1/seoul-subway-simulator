@@ -33,8 +33,8 @@ test('Sinnae walls follow shared Gyeongchun tracks, not the Gwangun feeder or tu
     const c=course(key,dir,'신내')
     const stop=c.stations.find(s=>s.stop.name==='신내')
     const at=m=>barriers(c,stop.d+dir*m-1,stop.d+dir*m+1)
-    for(const [m,style] of [[300,'lowGlass'],[450,'clear'],[1500,'lime']]){
-      const [r]=at(m)
+    for(const [m,style] of [[195,'lowGlass'],[450,'clear'],[1500,'limeTall']]){
+      const r=at(m).find(r=>r.style!=='pipeRail')
       assert.equal(r.style,style)
       assert.equal(r.side*c.layoutSign(r.first),dir)
     }
@@ -46,7 +46,8 @@ test('Sinnae walls follow shared Gyeongchun tracks, not the Gwangun feeder or tu
 test('line 2 branch and bridge remain separate; section export is finite',()=>{
   for(const dir of [1,-1]){
     const c=course('K2S',dir,'용답')
-    assert.ok(routeBarriers(c).some(r=>r.style==='greenMesh'&&r.side*c.layoutSign(r.first)===dir))
+    // Weeds climb to the street here, see sindap-bank.ts.
+    assert.ok(!routeBarriers(c).some(r=>r.style==='greenMesh'))
     assert.ok(!routeBarriers(c).some(r=>r.style==='teal'))
   }
   // The depot lies on the left of trains running from Sindap to Yongdap.
@@ -76,9 +77,9 @@ test('streamed Jungang decks retain both folded faces and the left Jungnang pane
       return materials.get(name)
     }}
     for(const [from,to,t,expected,window] of [
-      ['회기','중랑',.45,[-1,1],true],['회기','중랑',.67,[],false],
-      ['회기','중랑',.84,[-1],false],['중랑','상봉',.22,[-1],false],
-      ['중랑','상봉',.44,[-1],false],['중랑','상봉',.54,[-1],false]
+      ['회기','중랑',.45,[-1,1],true],['회기','중랑',.71,[],false],
+      ['회기','중랑',.84,[-1,1],false],['중랑','상봉',.22,[-1,1],false],
+      ['중랑','상봉',.44,[-1,1],false],['중랑','상봉',.54,[-1,1],false]
     ]){
       const d=at(from)*(1-t)+at(to)*t,p=c.frame(d)
       const batch=trackSection(c,kit,d-6,d+6)
@@ -122,5 +123,18 @@ test('Hanyang has two folded panes opposite a low ribbed face; Jamsillaru is dee
     assert.ok(top>=4&&!strips.some(([key])=>key==='acrylic'))
     const xs=strips[0][2].map(([x])=>x)
     assert.ok(xs.length>60&&Math.max(...xs)-Math.min(...xs)>.09)
+  }
+})
+
+test('tall panes line both sides from Daerim to the Sindorim portal, open over the two bridges',()=>{
+  for(const dir of [1,-1]){
+    const c=course('K2',dir,dir>0?'대림':'신도림')
+    const a=c.stations.find(s=>s.stop.name==='대림'),b=c.stations.find(s=>s.stop.name==='신도림'&&Math.abs(s.index-a.index)===1)
+    const at=t=>barriers(c,a.d+(b.d-a.d)*t-1,a.d+(b.d-a.d)*t+1).filter(r=>r.style==='tallPane')
+    for(const t of [.2,.45,.6]){
+      const sides=at(t).flatMap(r=>r.side===0?[-1,1]:[r.side])
+      assert.deepEqual(sides.sort((x,y)=>x-y),[-1,1],`${dir} ${t}`)
+    }
+    for(const t of [.37,.52])assert.deepEqual(at(t),[])
   }
 })

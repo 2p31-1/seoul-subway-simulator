@@ -1,9 +1,10 @@
 import {doorFinish,secondPhase} from './platform-finish.ts'
+import {hubBoard,paintHubBoard} from './stations/line34-boards.ts'
 import {geumjeongSigns} from './geumjeong-signs.ts'
 import {StationBoard} from './board.ts'
 import {belowConcourse} from './platform-access.ts'
 import {stopDisplay,stopGuideState,stopPlate} from './stop-guide.ts'
-import {network,nineSigns} from './nine-signs.ts'
+import {gateBox,gateNotice,network,nineSigns,verse} from './nine-signs.ts'
 import {airportDiagram,columnPlaque,stationPlaque} from './station-plaques.ts'
 import {FrontSide} from 'three'
 import {discs,isKorail,koreanSigns,plainFace,pylons,suinGates,namwiryeReading,poster,signOperator,stationFont} from './koreanSigns.ts'
@@ -14,7 +15,7 @@ import {displayLine,drawMark,drawOperator} from '../identity.ts'
 import {signText} from '../seoul/ko.ts'
 import {stationHouse} from './stations/houses.ts'
 import {readings} from './signReadings.ts'
-import {line1Boards,roofNames,type Board} from '../seoul/line1-boards.ts'
+import {line1Boards,nameBlades,roofNames,type Board} from '../seoul/line1-boards.ts'
 import {isEnglish,isKorean} from '../i18n.ts'
 type Ctx=CanvasRenderingContext2D
 function disc(c:Ctx,line:Line,x:number,y:number,r:number,txt:string){
@@ -74,8 +75,8 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
         // the screen doors. Two-sided frames have a separate face per side.
         const material=kit.material(key)
         material.side=FrontSide
-        if(plainHead&&/header$/i.test(id)||ko?.flush&&(id==='header'||id==='farHeader')){material.transparent=true;material.depthWrite=false}
-        if(id==='warning'||id==='caution'||id==='screen'||id==='farScreen'||id.startsWith('disc-')||id==='lift-name'||id==='arrival-sticker'||id==='stop'&&code==='P144-1'||(jayang||house||arexShed||line.code==='Kp'||line.code==='Kk'||line.code==='Kd'&&plainFace.has(code))&&id==='exterior'
+        if(plainHead&&/header$/i.test(id)||ko?.flush&&/^(header|farHeader)/.test(id)){material.transparent=true;material.depthWrite=false}
+        if(id==='warning'||id==='caution'||id==='verse'||id==='screen'||id==='farScreen'||id.startsWith('disc-')||id==='lift-name'||id==='arrival-sticker'||id==='stop'&&code==='P144-1'||(jayang||house||arexShed||line.code==='Kp'||line.code==='Kk'||line.code==='Kd'&&plainFace.has(code))&&id==='exterior'
           ||(dangsan||oksu3||line.code==='Kp'||ko?.unseo||plaque&&plaque.edge==null)&&/^(name|reverse)/.test(id))material.alphaTest=.48
       }
       return key
@@ -239,7 +240,10 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
   const opposite=nine?.opposite??(ko?make('reverse',boardWidth,boardHeight,p=>paintKorean(p,next,prev)):name)
   // Both faces of a paired island serve one direction, so the arrow turns
   // over on the face towards the middle.
-  const paired=isle&&(st.siding==='outer'||st.siding==='middle')
+  // So do the two edges of an island between a main and a refuge track on the
+  // Gyeongui-Jungang and Gyeongchun lines (353).
+  const refuge=/^K[cf]/.test(line.code)&&!!st.outside&&(st.siding==='inner'||line.code==='Kc'&&code==='K120')
+  const paired=isle&&(st.siding==='outer'||st.siding==='middle')||refuge
   const inward=paired?[make('name-inner',boardWidth,boardHeight,p=>paintKorean(p,prev,next,-direction)),
     make('reverse-inner',boardWidth,boardHeight,p=>paintKorean(p,next,prev,-direction))]:undefined
   const nameFor=(other:boolean,inner=false)=>inner&&inward?inward[+other]:other?opposite:name
@@ -259,6 +263,7 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
   },.71)
   const farPole=(jayang||cityHall||column)&&ko?make('column-back',colWidth,colHeight,p=>
     column?column.paint(p,colDirection,next,prev):ko.pillar(p,colDirection,next,prev),.71):pole
+  const upright=ko&&st.outside&&/^K[cf]/.test(line.code)&&code!=='K114'?make('upright',256,848,p=>ko.upright(p),.71):undefined
   // Line 1 on the surface. Index 0 points left and 1 right, as seen by the reader.
   const boards=ko&&korail&&st.outside&&line.code.startsWith('K1')?line1Boards(code,c.dir,st.platform):undefined
   const pair=(id:string,board?:Board)=>ko&&boards&&board?[-1,1].map(to=>make('guide-'+id+to,1024,208,p=>ko.guide(p,boards.look,board,to),1.23)):undefined
@@ -278,6 +283,13 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     text(p,route.name,202,232,29,dark,427,'left',750)
     text(p,route.en,w-25,233,27,dark,544,'right',690,true)
   },1.23)
+  // Lines 3 and 4. Index 0 has the train on the left and 1 on the right, as seen by the reader.
+  const hubPair=(id:string,dir:number,track:string)=>{
+    const board=ko?hubBoard(line,code,dir,track):undefined
+    return board&&[-1,1].map(to=>make('hub-'+id+to,1280,256,p=>paintHubBoard(p,board,to),1.23))
+  }
+  const near=hubPair('near',c.dir,number)
+  const hubs=near&&{near,far:st.outside&&!oksu3?undefined:hubPair('far',-c.dir,number==='1'?'2':'1')}
   // The Ui-Sinseol board is mirrored on its other face, see koreanSigns.ts.
   const farPlatform=line.code==='Kl'&&ko?make('platform-back',1280,256,p=>ko.platform(p,number,next,last,c.dir,true),1.23):dangsan?make('platform-back',1792,176,p=>dangsanGuide(p,-c.dir),1.23):(jayang||oksu3||oksuRail||isle)&&ko?make('platform-back',1280,256,p=>
     ko.platform(p,number==='1'?'2':'1',prev,c.stations[0].stop,-c.dir),1.23):nine?.farPlatform
@@ -532,8 +544,8 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
       if(stop===after)arrow(p,x+o*102,67,o>0?0:Math.PI,16,ink)
     }
   })
-  const doorHeader=(id:string,before?:Stop,after?:Stop)=>kh?railHeader(id,before,after):
-    ko?make(id,768,128,p=>ko.header(p,toward,before,after)):undefined
+  const doorHeader=(id:string,before?:Stop,after?:Stop,side=toward)=>kh?railHeader(id,before,after):
+    ko?make(id,768,128,p=>ko.header(p,side,before,after)):undefined
   const header=nine?.header??doorHeader('header',prev,next)
   const headMap=line.code.startsWith('Kj')&&/^U/.test(code)?make('head-map',1024,150,(p,w,h)=>{
     // Line diagram over the doors: white above, amber below.
@@ -550,6 +562,8 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     })
   }):undefined
   const farHeader=nine?.farHeader??(kh||dangsan||ko?.directional||line.code==='Kg'||line.code.startsWith('Ko')||(line.code==='Ka'||line.code==='Ki')&&!st.outside||line.code==='Kb'?doorHeader('farHeader',next,prev):header)
+  // Behind the refuge track the arrow turns over, not the direction.
+  const refugeHeaders=refuge?[doorHeader('header-refuge',prev,next,-toward as typeof toward),doorHeader('farHeader-refuge',next,prev,-toward as typeof toward)]:undefined
   const gangnamGuide=gangnam&&ko?make('gangnamGuide',1280,256,p=>ko.gangnamGuide(p,c.dir,toward)):undefined
   const transferDown=c.line.code==='K8'&&['811','820'].includes(code)&&ko?make('transferDown',1536,256,p=>ko.transferDown(p)):undefined
   const wayfinding=kh&&st.outside?[0,1,2,3].map(i=>make('direction'+i,1024,192,(p,w,h)=>{
@@ -629,6 +643,8 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     text(p,'Mind the gap',314,111,29,ivory,299,'center',550,true)
   }):undefined
   const networkMap=mapped?make('network',512,384,p=>network(p)):undefined
+  const poem=nineHead&&(code==='904'||code==='928')?make('verse',256,384,p=>verse(p)):undefined
+  const gateAd=nineHead&&/^9(04|08|18)$/.test(code)?[make('gate-ad',1024,820,gateNotice),make('gate-box',1024,200,gateBox,1.25)]:undefined
   // Notice on the screen doors: a grey pill on Lines 7 and 8, darker on Line 9
   // and the airport line (#5925, #735), bare letters on the glass of Lines 5 and 6.
   const caution=nineHead||arexLine||korean&&/^K(5M?|[678])$/.test(line.code)&&doorFinish(line.code,code)?.rim?make('caution',512,128,p=>{
@@ -658,11 +674,11 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
   }):undefined
   const suin=ko&&line.code==='Kd'&&suinGates.has(st.stop.code)
   const entrance=ko&&line.code==='Kp'?make('entrance',1280,256,ko.entrance):suin?make('entrance',1280,160,ko.suinGate):exterior
-  const pylon=suin&&pylons.has(st.stop.code)?make('pylon',256,1080,ko.pylon):ko&&line.code==='Kk'&&st.outside?make('pylon',160,1080,ko.pylon):undefined
+  const pylon=suin&&pylons.has(st.stop.code)||ko&&/^K1[SDG]?$/.test(line.code)&&nameBlades.has(st.stop.code)?make('pylon',256,1080,ko.pylon):ko&&line.code==='Kk'&&st.outside?make('pylon',160,1080,ko.pylon):undefined
   const plates=ko&&line.code==='Kd'&&discs.has(st.stop.code)?
     [make('disc-prev',256,352,p=>ko.disc(p,prev)),make('disc-next',256,352,p=>ko.disc(p,next))]:undefined
-  return {...nine,networkMap,flushHeader:!!ko?.flush,entrance,pylon,disc:plates,name,nameFor,plaque,cityGlass,exterior,liftName,geumjeong,geumjeongSos,dangsanTransfer,warning,caution,store,ads,towerAd,gangnamGuide,transferDown,updateBoard,
-    column,pole,farPole,guide,roofName,line1Entrance,platform,farPlatform,hangang,farHangang,exit,farExit,waiting,daiso,office,yongsanTransfer,
-    map,led,stop,indicator,updateGuide,car,operator,mall,header,farHeader,headMap,wayfinding,
+  return {...nine,networkMap,poem,gateAd,flushHeader:!!ko?.flush,entrance,pylon,disc:plates,name,nameFor,plaque,cityGlass,exterior,liftName,geumjeong,geumjeongSos,dangsanTransfer,warning,caution,store,ads,towerAd,gangnamGuide,transferDown,updateBoard,
+    column,pole,farPole,upright,guide,hubs,roofName,line1Entrance,platform,farPlatform,hangang,farHangang,exit,farExit,waiting,daiso,office,yongsanTransfer,
+    map,led,stop,indicator,updateGuide,car,operator,mall,header,farHeader,refugeHeaders,headMap,wayfinding,
     korail,refreshLanguage,dispose:()=>kit.remove(keys)}
 }

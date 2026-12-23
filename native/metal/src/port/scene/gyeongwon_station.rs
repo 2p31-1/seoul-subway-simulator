@@ -256,6 +256,56 @@ fn footbridge(b: &Batch, st: &Platform, river: bool) {
     }
 }
 
+const WINE: u32 = 0x5a2428;
+/// One window of the Eungbong walls with half a panel on either side (#19673,
+/// #33961, #26739). Wine-red strips run from the head of the wall over every
+/// window down to the foot of the panels, so that each panel carries a diamond
+/// with a bar across it and a small pink and green lozenge on the bar. The
+/// panes stand back in a sky-blue reveal. The height is read off the 1.2 m
+/// name plates.
+fn eungbong_wall(b: &Batch, p: &dyn Fn(f64, f64, f64) -> Vector3, v: f64, g: f64) {
+    let sky = 0x86bdda;
+    let (face, back, foot, head, inset) = (9.86, 10.2, 1.2, 6.15, 0.42);
+    let bar = (foot + head) / 2.;
+    let m = v + g / 2.;
+    let w = v + g;
+    let half = g / 2. - inset;
+    let peak = head - inset * (head - foot) / (g / 2.);
+    let base = |q: [Vector3; 4], color: u32| b.quad(Mat::BASE, q[0], q[1], q[2], q[3], color, 1.);
+    base([p(v, face, foot), p(m - half, face, foot), p(m, face, peak), p(v, face, peak)], sky);
+    base([p(m + half, face, foot), p(w, face, foot), p(w, face, peak), p(m, face, peak)], sky);
+    base([p(v, face, peak), p(w, face, peak), p(w, face, 6.22), p(v, face, 6.22)], sky);
+    for o in [-1., 1.] {
+        base([p(m + o * half, face, foot), p(m + o * half, back, foot), p(m, back, peak), p(m, face, peak)], 0x6f9db6);
+    }
+    b.quad(Mat::GLASS, p(m - half, back, foot), p(m + half, back, foot), p(m, back, peak), p(m, back, peak), 0x93aca6, 1.);
+    // Flat strips, `t` wide along the wall or, for level ones, up it.
+    let strip = |x: f64, [d, h]: [f64; 2], [e, k]: [f64; 2], t: f64| {
+        let (a, c) = if h == k { (0., t / 2.) } else { (t / 2., 0.) };
+        b.quad(Mat::PAINT, p(d - a, x, h - c), p(d + a, x, h + c), p(e + a, x, k + c), p(e - a, x, k - c), WINE, 1.);
+    };
+    let near = face - 0.03;
+    strip(near, [m, head], [v, foot], 0.11);
+    strip(near, [m, head], [w, foot], 0.11);
+    strip(near, [v, head], [v + g / 4., bar], 0.11);
+    strip(near, [w, head], [w - g / 4., bar], 0.11);
+    strip(near, [v, bar], [v + g / 4., bar], 0.12);
+    strip(near, [w - g / 4., bar], [w, bar], 0.12);
+    let frame = back - 0.04;
+    let at = |h: f64| half * (peak - h) / (peak - foot);
+    for o in [-1., 1.] {
+        strip(frame, [m + o * (half - 0.09), foot], [m, peak - 0.2], 0.2);
+    }
+    for h in [2.25, bar] {
+        strip(frame, [m - at(h), h], [m + at(h), h], 0.13);
+    }
+    strip(frame, [m, foot], [m, bar], 0.12);
+    let mark = near - 0.02;
+    for (o, color) in [(1., 0xd9a596), (-1., 0x3f7a5c)] {
+        let tip = p(v, mark, bar + o * 0.33);
+        b.quad(Mat::PAINT, p(v - 0.21, mark, bar + o * 0.05), p(v + 0.21, mark, bar + o * 0.05), tip, tip, color, 1.);
+    }
+}
 // The comb of white triangular roof panels and the blue lattice along
 // the Jungnangcheon side are distinctive in the Eungbong aerial view.
 fn eungbong_roof(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
@@ -288,18 +338,16 @@ fn eungbong_roof(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
             2.,
             Sweep { shift: Some(&centre), ..Sweep::default() },
         );
-        for y in [1.31, 3.99, 6.25] {
-            b.sweep_with(
-                Mat::PAINT,
-                a,
-                z,
-                &[P(0., y), P(s * 0.18, y), P(s * 0.18, y + 0.14)],
-                BLUE,
-                1.7,
-                2.,
-                Sweep { shift: Some(&q), ..Sweep::default() },
-            );
-        }
+        b.sweep_with(
+            Mat::PAINT,
+            a,
+            z,
+            &[P(-s * 0.06, 6.1), P(-s * 0.06, 6.2)],
+            WINE,
+            1.7,
+            2.,
+            Sweep { shift: Some(&q), ..Sweep::default() },
+        );
         let n = 24.;
         let pitch = (z - a) / n;
         for i in js::range(0., n) {
@@ -315,32 +363,8 @@ fn eungbong_roof(b: &Batch, st: &Platform, labels: &Signs, f: f64) {
                 b.quad(Mat::BASE, v, w, point, point, if i % 4. == 1. { 0xc2c6c5 } else { 0xe1e3df }, 2.4);
             }
             b.rod(Mat::PAINT, p(d, 0., 8.98), p(d, 10.55, 6.25), 0.108, BLUE, 0.194);
-            b.rod(Mat::PAINT, p(d, 9.87, 1.13), p(d, 9.87, 6.37), 0.11, BLUE, 0.25);
-            // Sky-blue wall panels leave two tall triangles open in every bay. Raking
-            // columns follow their sides, with dark red lines across the panels.
-            let g = pitch / 2.;
-            for v in [d, d + pitch / 2.] {
-                let w = v + g;
-                let l = v + 0.21 * g;
-                let r = v + 0.79 * g;
-                let m = v + g / 2.;
-                let sky = 0x86bdda;
-                b.quad(Mat::BASE, p(v, 9.86, 1.2), p(l, 9.86, 1.2), p(m, 9.86, 5.2), p(v, 9.86, 5.2), sky, 1.);
-                b.quad(Mat::BASE, p(r, 9.86, 1.2), p(w, 9.86, 1.2), p(w, 9.86, 5.2), p(m, 9.86, 5.2), sky, 1.);
-                b.quad(Mat::BASE, p(v, 9.86, 5.2), p(w, 9.86, 5.2), p(w, 9.86, 6.22), p(v, 9.86, 6.22), sky, 1.);
-                for u in [l, r] {
-                    b.rod(Mat::PAINT, p(u, 9.76, 1.2), p(m, 9.76, 5.2), 0.09, BLUE, 0.15);
-                }
-                let k = 0.21 + 0.29 * (3.2 - 1.2) / 4.;
-                for [u, q] in [[v, v + k * g], [w - k * g, w]] {
-                    b.rod(Mat::PAINT, p(u, 9.8, 3.2), p(q, 9.8, 3.2), 0.035, 0x5b2a26, 0.05);
-                }
-                for u in [v, w] {
-                    b.rod(Mat::PAINT, p(u, 9.8, 1.5), p(m, 9.8, 5.6), 0.035, 0x5b2a26, 0.05);
-                }
-                // The window frame crosses the opening behind the columns.
-                b.rod(Mat::PAINT, p(v + k * g, 9.88, 3.2), p(w - k * g, 9.88, 3.2), 0.03, 0x6b2c2a, 0.05);
-            }
+            eungbong_wall(b, &p, d, pitch / 2.);
+            eungbong_wall(b, &p, d + pitch / 2., pitch / 2.);
             if i % 2. != 0. {
                 let at = d + 0.03 * pitch;
                 let x = centre(at) + s * 9.74;

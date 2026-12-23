@@ -7,6 +7,8 @@ import {Batch} from '../src/scene/geometry.ts'
 import {gapAt,sidingAt} from '../src/scene/way.ts'
 import {platformEnd} from '../src/scene/turnout.ts'
 import {forms,gyeonginForm,gyeonginHallRow,hallsOver,soffitAt} from '../src/scene/stations/gyeongin-halls.ts'
+import {dongincheonBridge,dongincheonLift} from '../src/scene/stations/dongincheon.ts'
+import {osanCentre,osanColumns} from '../src/scene/stations/osan-centre.ts'
 import {gyeonginAprons} from '../src/scene/gyeongin-station.ts'
 import {gyeonginStation} from '../src/scene/stations/gyeongin.ts'
 import {fourAprons,suwonMain,wideRoad,wideRow,wideYards} from '../src/scene/wide-yards.ts'
@@ -85,7 +87,7 @@ test('Station halls replace existing city rows and carry the wires at one height
     const [x,z]=key.split(',').map(Number)
     if(gyeonginHallRow(x,z))found++
   }
-  assert.equal(found,52)
+  assert.equal(found,57)
   for(const dir of [1,-1]){
     const c=course('K1S',dir)
     for(const st of c.stations){
@@ -98,6 +100,24 @@ test('Station halls replace existing city rows and carry the wires at one height
   }
   assert.equal(gyeonginForm(course('K2',1),course('K2',1).stations[0]),undefined)
   assert.ok(Object.keys(forms).length>=40)
+})
+
+test('Columns of the Osan transfer centre stand between the mapped tracks',()=>{
+  const rails=Object.values(JSON.parse(gunzipSync(readFileSync('public/data/seoul-yards.bin')))).flat()
+  const c=course('K1S',1),st=c.stations.find(s=>s.stop.code==='P160')
+  let seen=0
+  for(let u=osanCentre.from+2;u<osanCentre.to;u+=4){
+    const f=c.frame(st.d+u),mid=gapAt(c,st.d+u)/2
+    for(const [x0,z0,x1,z1] of rails){
+      const du=(x1-x0)*f.dx+(z1-z0)*f.dz,t=-((x0-f.x)*f.dx+(z0-f.z)*f.dz)/du
+      if(!(t>=0&&t<1))continue
+      const v=-(x0+(x1-x0)*t-f.x)*f.dz+(z0+(z1-z0)*t-f.z)*f.dx-mid
+      if(Math.abs(v)>60)continue
+      seen++
+      for(const x of osanColumns)assert.ok(Math.abs(v-x)>2.6,`${u} rail ${v} column ${x}`)
+    }
+  }
+  assert.ok(seen>50)
 })
 
 test('Seokgye is one island, and Kwangwoon University one island for trains to Seoul',()=>{
@@ -310,5 +330,18 @@ test('Dujeong has three through roads between its islands',()=>{
       if(last!==undefined&&Math.abs(d-st.d)<900)assert.ok(Math.abs(gap-last)<1.3,`${dir} ${(d-st.d).toFixed(0)} ${last} ${gap}`)
       last=gap
     }
+  }
+})
+
+test('The Dongincheon bridge carries the wires and its lift stands clear of the four tracks',()=>{
+  const {from,to,left,right,soffit}=dongincheonBridge
+  for(const dir of [1,-1]){
+    const c=course('K1',dir),st=c.stations.find(s=>s.stop.code==='160'),half=gapAt(c,st.d)/2,siding=Math.abs(sidingAt(c,st.d))
+    assert.equal(soffitAt(c,st.d+dir*(from+to)/2),soffit)
+    assert.equal(soffitAt(c,st.d+dir*20),undefined)
+    // It reaches over all four roads, and the shaft is in the island between two.
+    const roads=[-half,siding-half,half-siding,half]
+    assert.ok(left<-half-1.7&&right>half+1.7)
+    for(const x of roads)assert.ok(Math.abs(x-dongincheonLift.x)>1.35+1.7,`${x}`)
   }
 })

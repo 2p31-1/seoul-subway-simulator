@@ -65,12 +65,14 @@ fn loop_length(name: &str) -> f64 {
         "소요산" => 326.,
         "동두천" => 555.,
         "문산" => 445.,
-        "운천" => 234.,
         "임진강" => 290.,
         "도라산" => 304.,
-        _ => f64::NAN,
+        _ => 0.,
     }
 }
+// Uncheon has no loop: photographs show one road at one platform (#29543,
+// #31404), so the single road runs on from Munsan to Imjingang.
+const THROUGH: &str = "운천";
 const PAIRS: [(&str, &str); 7] = [
     ("연천", "전곡"),
     ("전곡", "청산"),
@@ -151,6 +153,16 @@ pub fn fit_sections(line: &str, stops: &[crate::lines::Stop], f: &[Vec<Point>], 
             let (a, b) = if k > 0 { (q, p) } else { (p, q) };
             let single = shared.then(|| [st[idx].d + loop_length(a), st[idx + 1].d - loop_length(b)]);
             layout[k][idx] = RunningSection { metres, single };
+        }
+    }
+    if let Some(lone) = stops.iter().position(|s| s.name == THROUGH).filter(|i| (1..f.len()).contains(i)) {
+        for (k, sections) in layout.iter_mut().enumerate() {
+            // Both sections carry the whole road, from one loop to the next.
+            let i = if k > 0 { f.len() - lone } else { lone };
+            if let (Some([start, _]), Some([_, end])) = (sections[i - 1].single, sections[i].single) {
+                sections[i - 1].single = Some([start, end]);
+                sections[i].single = Some([start, end]);
+            }
         }
     }
     let [a, b] = layout;

@@ -649,6 +649,7 @@ mod tests {
                             crossing_at: if i % 4 != 0 { f64::INFINITY } else { 25. },
                             blocked: &|d, r| js::abs(d - 18.) < r * (i % 2) as f64,
                             seed: &seed,
+                            taken: None,
                         },
                     );
                 }

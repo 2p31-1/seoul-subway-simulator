@@ -12,13 +12,13 @@ export const rows:NoiseRow[]=[
   // yHWBW80aEOk 588–597 s
   ['K3','원당','원흥',0.044,0.117,0,'lowSand'],
   // yHWBW80aEOk 600–612 s
-  ['K3','원당','원흥',0.117,0.174,-1,'lowSand'],
+  ['K3','원당','원흥',0.117,0.21,-1,'lowPale'],
   // -9OR7YaHIpM 39–51 s
   ['K3','삼송','지축',0.306,0.443,0,'stepped'],
   // -9OR7YaHIpM 63–78 s
-  ['K3','삼송','지축',0.559,0.727,0,'lowSand'],
+  ['K3','삼송','지축',0.5,0.727,0,'lowPale'],
   // -9OR7YaHIpM 81–93 s
-  ['K3','삼송','지축',0.727,0.871,0,'lowSand'],
+  ['K3','삼송','지축',0.727,0.871,0,'lowPale'],
   // w82nya1_t0c 120–135 s, seen from Sangnoksu
   ['K4','반월','상록수',0.195,0.33,-1,'greenNet'],
   // w82nya1_t0c 21–33 s. The far mouth of the bore is on the map
@@ -27,7 +27,8 @@ export const rows:NoiseRow[]=[
   // D0nF5q4J4-s 132–159 s
   ['Kb','검단오류','왕길',0.57,0.946,-1,'skyGlass'],
   // D0nF5q4J4-s 249–252 s
-  ['Kb','왕길','검단사거리',0.278,0.36,0,'wireFence'],
+  ['Kb','왕길','검단사거리',0.278,0.36,-1,'wireFence'],
+  ['Kb','왕길','검단사거리',0.278,0.36,1,'wireCoil'],
   // D0nF5q4J4-s 855–864 s
   ['Kb','검암','검바위',0.224,0.384,1,'greyBands'],
   // D0nF5q4J4-s 894–906 s
@@ -38,16 +39,22 @@ export const rows:NoiseRow[]=[
   ['Kb','검바위','아시아드경기장',0.232,0.417,-1,'grey'],
   // D0nF5q4J4-s 1011–1017 s
   ['Kb','검바위','아시아드경기장',0.631,0.698,0,'topMesh'],
-  // D0nF5q4J4-s 3084–3093 s
-  ['Kb','인천대공원','운연',0.665,0.743,0,'stepped'],
+  // 9Ea7jFvnkZQ 18–30 s and 36 s, a speeded-up ride without a clock
+  ['Kd','오목천','어천',0.25,0.325,0,'fold'],
+  ['Kd','오목천','어천',0.325,0.6,1,'fold'],
+  ['Kd','오목천','어천',0.8,0.9,1,'fold'],
   // y1SC3C0GhiI 546–552 s
   ['Kh','삼동','경기광주',0.021,0.038,-1,'upright'],
   // y1SC3C0GhiI 864–867 s
   ['Kh','경기광주','초월',0.128,0.152,0,'arch'],
+  // y1SC3C0GhiI 1122–1134 s
+  ['Kh','초월','곤지암',0.069,0.108,0,'bridgeWall'],
   // y1SC3C0GhiI 1137–1149 s
-  ['Kh','초월','곤지암',0.12,0.19,-1,'frost'],
+  ['Kh','초월','곤지암',0.108,0.18,-1,'frost'],
   // y1SC3C0GhiI 1182–1188 s
-  ['Kh','초월','곤지암',0.343,0.385,-1,'frost'],
+  ['Kh','초월','곤지암',0.327,0.367,-1,'frost'],
+  // y1SC3C0GhiI 1191–1194 s
+  ['Kh','초월','곤지암',0.367,0.403,0,'bridgeWall'],
   // y1SC3C0GhiI 1242–1260 s
   ['Kh','초월','곤지암',0.65,0.746,-1,'frost'],
   // y1SC3C0GhiI 1245–1248 s
@@ -66,6 +73,9 @@ export const rows:NoiseRow[]=[
   ['Kh','이천','부발',0.783,0.835,-1,'slateGlass'],
   // y1SC3C0GhiI 2268–2274 s
   ['Kh','이천','부발',0.808,0.85,1,'slateGlass'],
+  // y1SC3C0GhiI 2274–2301 s, 2376–2397 s
+  ['Kh','이천','부발',0.88,0.975,0,'sheerNet'],
+  ['Kh','부발','세종대왕릉',0.012,0.072,0,'sheerNet'],
   // y1SC3C0GhiI 2793–2805 s
   ['Kh','세종대왕릉','여주',0.092,0.149,1,'glass'],
   // te6Zs1Dt26g 2496–2523 s
@@ -73,7 +83,7 @@ export const rows:NoiseRow[]=[
   // te6Zs1Dt26g 2496–2505 s
   ['Kg','광교중앙','광교',0.664,0.758,1,'concrete'],
   // te6Zs1Dt26g 2508–2517 s
-  ['Kg','광교중앙','광교',0.758,0.875,1,'stepped'],
+  ['Kg','광교중앙','광교',0.758,0.875,1,'cutTiers'],
   // RPyeaOIIqRE 78–91 s
   ['Kk','기흥','강남대',0.775,0.952,1,'parapetMesh'],
   // RPyeaOIIqRE 141–165 s
@@ -96,8 +106,10 @@ export const rows:NoiseRow[]=[
   ['Kk','초당','동백',0.41,0.57,1,'parapetClear'],
   // Jt-wJk5vgaQ 1317–1356 s
   ['Kk','초당','동백',0.57,0.939,1,'foldedClear'],
-  // RPyeaOIIqRE 618–648 s
-  ['Kk','초당','삼가',0.01,0.21,-1,'parapetClear'],
+  // RPyeaOIIqRE 618–648 s, Jt-wJk5vgaQ 1167–1185 s
+  ['Kk','초당','삼가',0.01,0.32,-1,'parapetClear'],
+  // Jt-wJk5vgaQ 1149–1164 s
+  ['Kk','초당','삼가',0.32,0.43,-1,'slopeFence'],
   // RPyeaOIIqRE 657–678 s
   ['Kk','초당','삼가',0.21,0.4,1,'parapetMesh'],
   // RPyeaOIIqRE 852–864 s

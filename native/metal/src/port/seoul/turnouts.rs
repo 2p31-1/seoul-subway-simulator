@@ -8,6 +8,7 @@ use crate::lines::{mix, smoothstep};
 use crate::scene::gaehwa::scissors_axes;
 use crate::scene::hanyang_yard::hanyang_side;
 use crate::scene::oryu_yard::oryu_axes;
+use crate::scene::tunnel_links::link_axes;
 use crate::scene::turnout::{platform_reach, rail_centre};
 use crate::scene::verge::verge_land;
 use crate::scene::way::depot_lead;
@@ -45,6 +46,7 @@ fn axes(c: &Course, joins: &[Join], d: f64) -> Vec<f64> {
     out.extend(scissors_axes(c, d));
     out.extend(depot_lead(c, d));
     seongsu_links(c, d, &mut out);
+    out.extend(link_axes(c, d));
     if joins.is_empty() {
         return out;
     }

@@ -1,5 +1,5 @@
 //! src/scene/stations/bundang.ts
-use super::fitout::{Between, COLUMNS, Columns, FIT, Fit, Inlay, Lamp, Median, Pairs, Shaft, Stripe};
+use super::fitout::{Across, Between, COLUMNS, Columns, FIT, Fit, Inlay, Lamp, Median, Pairs, Shaft, Stripe};
 use crate::scene::platform_finish::Wall;
 
 // Suin–Bundang platforms below ground, one row per station.
@@ -35,6 +35,9 @@ const BASE: Fit = Fit {
 const WHITE: Columns = Columns { r: 0.6, pitch: 8.4, color: 0xe8e8e4, u: 3.15, base: 0x26272a, style: Shaft::Rings, bare: true, ..COLUMNS };
 const CORNICE: (f64, f64, u32) = (2.98, 0.4, 0xe2b422);
 const SIGN: (f64, f64, u32) = (1.88, 0.36, AMBER);
+/// Sanggal to Mangpo: the lit joint does most of the work, with a few square
+/// lamps behind the columns (photographs 366, 23298, 27892, 30145 and 30148).
+const SPARSE: &[(f64, Lamp, f64)] = &[(-1.2, Lamp::Panel, 4.8)];
 const SUWON: Fit = Fit {
     wall: 0xe6e5e1,
     dado: Some((1.28, SLATE)),
@@ -61,7 +64,7 @@ pub fn bundang(code: &str) -> Option<Fit> {
     Some(match code {
         // Seoul Forest: tall grey enamel below, shallow courses above.
         "K211" => Fit { wall: 0xc4c9cc, panel: [1.25, 0.82], floor: 0xbab7b0, ..BASE },
-        "K212" => Fit { wall: 0xd6dad4, panel: [1.5, 0.62], floor: 0xc5b9ac, joint: Some(0x9a9f9b), ..BASE },
+        "K212" => Fit { vents: Some((0.36, 0x7f8482)), wall: 0xd6dad4, panel: [1.5, 0.62], floor: 0xc5b9ac, joint: Some(0x9a9f9b), ..BASE },
         // Gangnam-gu Office: speckled granite, wide tiled columns on a black foot.
         "K213" => Fit {
             wall: 0xb4b1a6,
@@ -69,6 +72,8 @@ pub fn bundang(code: &str) -> Option<Fit> {
             joint: Some(0xa6a298),
             floor: 0xb9b1a6,
             inlay: Some((Inlay::Bars, 0x5a5957)),
+            crossing: Some((0.4, 0xc08d78)),
+            lights: &[(2.5, Lamp::Panel, 4.2), (-1.3, Lamp::Panel, 4.2)],
             columns: Some(Columns { color: 0x98938a, ..WHITE }),
             ..BASE
         },
@@ -81,6 +86,7 @@ pub fn bundang(code: &str) -> Option<Fit> {
             flare: Some(0x34383d),
             floor: 0xb6a898,
             inlay: Some((Inlay::Rows, 0x2c2a29)),
+            crossing: Some((0.45, 0xb8876c)),
             lights: &[(2.5, Lamp::Panel, 3.), (-1.3, Lamp::Panel, 6.)],
             ..BASE
         },
@@ -117,7 +123,8 @@ pub fn bundang(code: &str) -> Option<Fit> {
             floor: 0xc8c5bc,
             inlay: Some((Inlay::Bands, 0x57565a)),
             plinth: Some(0x2c2b2d),
-            lights: &[(2.2, Lamp::Cross, 2.4)],
+            lights: &[(2.2, Lamp::Along, 1.5)],
+            crossing: Some((0.3, 0xd9b24a)),
             columns: Some(Columns { bare: false, r: 0.8, pitch: 9.6, color: 0xc19a3e, ring: Some((2.05, 0.2, 0xc9632f)), base: 0x2a2a28, ..WHITE }),
             ..BASE
         },
@@ -148,6 +155,7 @@ pub fn bundang(code: &str) -> Option<Fit> {
             bands: &[CORNICE, (1.48, 0.18, 0xc5cade), (1.3, 0.18, 0x9cc2d8), (0.98, 0.18, 0x5f9dc6), (0.62, 0.18, 0x2c5d92)],
             floor: 0xcbc6be,
             inlay: Some((Inlay::Chevron, 0x4b4d50)),
+            lights: &[(2.5, Lamp::Along, 1.5), (-1.4, Lamp::Along, 3.6)],
             columns: Some(Columns {
                 r: 0.5,
                 pitch: 8.4,
@@ -166,7 +174,7 @@ pub fn bundang(code: &str) -> Option<Fit> {
             wall: 0xd8cfc2,
             floor: 0xc9bdb0,
             inlay: Some((Inlay::Squares, 0x8d857b)),
-            lights: &[(2.2, Lamp::Cross, 2.4)],
+            lights: &[(2.4, Lamp::Along, 1.35)],
             columns: Some(Columns { bare: false, r: 0.8, pitch: 9.6, color: 0xa84a42, seat: Some(0x8a5a35), base: 0x7d2f2b, ..WHITE }),
             ..BASE
         },
@@ -183,8 +191,8 @@ pub fn bundang(code: &str) -> Option<Fit> {
         // Taepyeong: herringbone brick. Yatap: plain courses under an amber cornice.
         "K224" => Fit { median: Some(SLAB),
             tile: Some(Wall::Herringbone),
-            wall: 0x9b4a38,
-            dado: Some((0.6, 0xb7b1a6)),
+            wall: 0x7c4436,
+            dado: Some((0.6, 0x9d988f)),
             floor: 0xccc3b7,
             inlay: Some((Inlay::Staves, 0x8f8c86)),
             lights: &[(2.3, Lamp::Cross, 1.8), (-1.2, Lamp::Cross, 1.8)],
@@ -214,17 +222,23 @@ pub fn bundang(code: &str) -> Option<Fit> {
             columns: Some(Columns { r: 0.46, color: 0xe6e4df, ..WHITE }),
             ..BASE
         },
-        // Seohyeon: an unlined dark ceiling, tiled columns and a brown step pattern.
+        // Seohyeon: stepped brown tiles round the boards, one row of tiled columns and
+        // two rows of tubes along a white ceiling (photographs 4755, 6020, 28704 and
+        // 33977). Photograph 18822, without ceiling panels, was taken during works.
         "K228" => Fit { median: Some(SLAB),
+            pairs: Some(Pairs::Back),
+            steps: true,
             tile: Some(Wall::Square),
             wall: 0xddd5c8,
-            bands: &[CORNICE, (0.86, 0.4, 0xb06a3c)],
-            floor: 0xa79d88,
-            ceiling: 0x77736b,
+            bands: &[CORNICE],
+            floor: 0xb9aa9a,
+            inlay: Some((Inlay::Grid, 0x7d7d7c)),
+            crossing: Some((0.5, 0xcf9f4e)),
+            lights: &[(2.2, Lamp::Along, 2.4), (-1.5, Lamp::Along, 1.25)],
             columns: Some(Columns {
                 r: 0.52,
                 color: 0xe2ddd0,
-                hoops: &[(0.44, 0.26, 0xa9683c), (0.86, 0.14, 0xc99a66), (2.74, 0.2, 0xa9683c)],
+                hoops: &[(0.5, 0.26, 0xa9683c), (2.86, 0.24, 0xbd8a4c)],
                 style: Shaft::Tiled,
                 base: 0x9a9c9b,
                 ..WHITE
@@ -234,7 +248,7 @@ pub fn bundang(code: &str) -> Option<Fit> {
         // Sunae: white tiles with two sky blue courses under an amber cornice. Clay
         // strips in rose, brown and cream cover the columns.
         "K229" => Fit { median: Some(SLAB),
-            tile: Some(Wall::Square),
+            tile: Some(Wall::Upright),
             wall: 0xe4e2da,
             bands: &[CORNICE, (2.37, 0.2, 0x67a5c8), (1.08, 0.22, 0x67a5c8)],
             floor: 0xbdb2a8,
@@ -249,6 +263,7 @@ pub fn bundang(code: &str) -> Option<Fit> {
             bands: &[CORNICE, (2.27, 0.1, 0x86a878), (1.6, 0.1, 0x86a878)],
             floor: 0xc3beb7,
             inlay: Some((Inlay::Blocks, 0x47484a)),
+            crossing: Some((0.6, 0xdcae78)),
             lights: &[(2.3, Lamp::Cross, 1.8), (-1.2, Lamp::Cross, 3.6)],
             columns: Some(Columns { square: true, r: 0.5, u: 3.6, color: 0xdcd6c0, base: 0x5c5b58, style: Shaft::Tiled, ..WHITE }),
             ..BASE
@@ -256,46 +271,66 @@ pub fn bundang(code: &str) -> Option<Fit> {
         "K231" => Fit { median: Some(SLAB),
             tile: Some(Wall::Square),
             wall: 0xe3dfcf,
-            bands: &[CORNICE, (0.7, 0.3, 0xa9c49a)],
+            wave: true,
+            crossing: Some((0.3, 0xc79a72)),
+            bands: &[CORNICE],
             floor: 0xc8c3b7,
-            lights: &[(2.4, Lamp::Along, 1.8)],
+            lights: &[(2.4, Lamp::Along, 1.8), (-1.4, Lamp::Along, 3.6)],
             ..BASE
         },
-        // Ori: two islands with lilac tiled columns and lime rings.
+        // Ori: two islands with lilac tiled columns and lime rings. The outer walls
+        // have lime tiles over a sky blue foot (photographs 2063, 23412 and 25440).
         "K232" => Fit {
             median: Some(SLAB),
             wall: 0xc9cf9c,
             floor: 0xc9bdae,
-            lights: &[(2.2, Lamp::Panel, 2.6)],
+            lights: &[(1.24, Lamp::Along, 1.9)],
+            border: Some((1.5, 2.2, 0xd79a55)),
+            across: Some(Across { wall: 0xd3d8ab, foot: (1., 0x6ea3cf), bands: &[(1.06, 0.1, 0x7a2340), (1.26, 0.1, 0x7a2340), (2.98, 0.34, 0xe2c02e)] }),
             columns: Some(Columns {
                 bare: false,
                 r: 0.6,
                 pitch: 9.6,
                 color: 0xcdb0ba,
-                hoops: &[(2.3, 0.2, 0xb5bd74)],
+                hoops: &[(0.62, 0.2, 0xb5c777), (2.72, 0.24, 0xb5c777)],
                 base: 0x9a9b9b,
                 style: Shaft::Tiled,
                 ..WHITE
             }),
             ..BASE
         },
-        // Bojeong: ochre panels below pale ones.
-        "K234" => Fit { wall: 0xd9d8cf, dado: Some((1.05, 0xa28052)), panel: [1.5, 0.8], floor: 0xb9b9af, ..BASE },
+        // Bojeong: grey panels below pale ones with light joints, ochre ones only
+        // round the stairs (photographs 949, 3505, 28707 and 28808).
+        "K234" => Fit {
+            wall: 0xd9d8cf,
+            joint: Some(0xcdd8dc),
+            dado: Some((1.05, 0x82817c)),
+            core_dado: Some((1.4, 0xa28052)),
+            panel: [1.5, 0.8],
+            floor: 0xb9b9af,
+            ..BASE
+        },
+        // Guseong: white columns with a dark foot, plain ochre ones at the stairs
+        // (photographs 20188, 28809 and 30159).
         "K235" => Fit {
             wall: 0xa3a19c,
             panel: [1.2, 0.62],
             joint: Some(0x858480),
             dado: Some((1.18, 0x77767a)),
             floor: 0xb9b8b0,
-            columns: Some(Columns { exit: Some(0xc3a660), base: 0x747267, ..WHITE }),
+            core: Some(0xcbc8b6),
+            core_dado: Some((1.3, 0xa07c4c)),
+            columns: Some(Columns { exit: Some(0xc3a660), base: 0x747267, ring: Some((0.52, 0.76, 0x8b8a84)), ..WHITE }),
             ..BASE
         },
+        // Singal: a plain pale floor and light joints (photographs 950, 951, 30156).
         "K236" => Fit {
             wall: 0xd6d7cd,
+            joint: Some(0xcdd8dc),
             dado: Some((0.95, 0x8b897b)),
+            core_dado: Some((1.1, 0x857d68)),
             panel: [1.4, 0.72],
             floor: 0xb7b7ae,
-            inlay: Some((Inlay::Long, 0x6a6c6c)),
             lights: &[(2.5, Lamp::Panel, 2.8), (-1.2, Lamp::Panel, 5.6)],
             ..BASE
         },
@@ -305,13 +340,20 @@ pub fn bundang(code: &str) -> Option<Fit> {
             dado: Some((1.08, 0x8d8c45)),
             floor: 0xb5b4ab,
             lights: &[(2.2, Lamp::Cross, 2.4)],
-            columns: Some(Columns { pitch: 9.6, ..WHITE }),
+            columns: Some(Columns { pitch: 9.6, ring: Some((0.62, 0.96, 0x96978c)), ..WHITE }),
             ..BASE
         },
-        "K238" => Fit { median: Some(SHAFT), wall: 0xe3e3de, core: Some(MINT), dado: Some((1.28, 0x8a8c8e)), floor: 0xb5aeab, columns: Some(WHITE), ..BASE },
-        "K239" => Fit { median: Some(SHAFT), wall: 0xdee2d9, core: Some(MINT), dado: Some((1.18, 0x555d5a)), floor: 0xc3bcb2, columns: Some(WHITE), ..BASE },
-        "K240" => Fit { median: Some(SHAFT), wall: 0xdfe0d9, dado: Some((1.28, SLATE)), floor: 0xafb2ae, columns: Some(WHITE), ..BASE },
-        "K241" => Fit { floor: 0xb7b5b2, lights: &[(2.2, Lamp::Cross, 2.4)], columns: Some(Columns { bare: false, pitch: 9.6, ..WHITE }), ..SUWON },
+        "K238" => Fit { median: Some(SHAFT), wall: 0xe3e3de, core: Some(MINT), dado: Some((1.28, 0x8a8c8e)), floor: 0xb5aeab, lights: SPARSE, columns: Some(WHITE), ..BASE },
+        "K239" => Fit { median: Some(SHAFT), wall: 0xdee2d9, core: Some(MINT), dado: Some((1.18, 0x555d5a)), floor: 0xc3bcb2, lights: SPARSE, columns: Some(WHITE), ..BASE },
+        "K240" => Fit { median: Some(SHAFT), wall: 0xdfe0d9, dado: Some((1.28, SLATE)), floor: 0xafb2ae, lights: SPARSE, columns: Some(WHITE), ..BASE },
+        // Mangpo: light blue panels and columns round the stairs (photographs 4623, 6021 and 366).
+        "K241" => Fit {
+            floor: 0xb7b5b2,
+            lights: &[(2.4, Lamp::Panel, 4.8)],
+            core: Some(0x9fbcc6),
+            columns: Some(Columns { bare: false, pitch: 9.6, exit: Some(0x86adb8), ..WHITE }),
+            ..SUWON
+        },
         "K242" => Fit { median: Some(SHAFT), floor: 0xbcb8b2, core: Some(MINT), columns: Some(Columns { exit: Some(0x9ac08d), ..WHITE }), ..SUWON },
         "K243" => Fit { median: Some(SHAFT), floor: 0xc3beb6, ..SUWON },
         // Maegyo and Suwon have orange and rose panels round the stairs.
@@ -327,12 +369,23 @@ pub fn bundang(code: &str) -> Option<Fit> {
             columns: Some(Columns { pitch: 9.6, color: 0x737a88, other: Some(0xe8e8e4), ..WHITE }),
             ..SUWON
         },
-        "K247" => Fit { upright: true, floor: 0xc8c1b9, columns: None, ..SUWON },
+        // Omokcheon: a low mid-grey foot and a short grey course behind each board
+        // (photographs 370, 100 and 42899).
+        "K247" => Fit {
+            upright: true,
+            floor: 0xc8c1b9,
+            dado: Some((0.82, 0x83817d)),
+            tab: Some((3., 0.2, 0x8f8f90)),
+            columns: None,
+            ..SUWON
+        },
         // The Incheon end of 2016: pale panels over a granite foot, slate slabs at
         // the doors and slate courses across the floor.
-        "K269" => Fit { columns: Some(Columns { base: 0x8a8b8c, ..WHITE }), ..SUIN },
-        "K270" => SUIN,
-        "K271" => SUIN,
+        "K269" => Fit { dado: Some((0.74, 0x838281)), columns: Some(Columns { base: 0x8a8b8c, ..WHITE }), ..SUIN },
+        // Sungui and Sinpo: four curved stone ribs in one bay of the wall, blue glass
+        // between them at Sinpo (photographs 3036, 30119, 382 and 25260).
+        "K270" => Fit { ribs: Some((0x9a9b99, 0x82868a)), ..SUIN },
+        "K271" => Fit { ribs: Some((0x9a9b99, 0x5f9cc0)), ..SUIN },
         // Incheon: brick arches along the middle of the island.
         "K272" => Fit {
             upright: false,

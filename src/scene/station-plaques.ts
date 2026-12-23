@@ -973,27 +973,44 @@ function samseong(p:Ctx,side:number,prev?:Stop,next?:Stop){
   if(next)arrow(p,200+side*162,457,side,34,ink)
 }
 
-// Commons, 20190323_온수역 7호선 역명판(1). Green sheet, black frame.
+// Photograph 344, June 2026: a white sheet inside a thin green line, which
+// replaced the green one of 2019. A line with a dot joins the neighbours.
 function onsu(p:Ctx,side:number,prev?:Stop,next?:Stop){
-  p.fillStyle='#1c1e1c';p.fillRect(0,0,480,656)
-  p.fillStyle='#4f8430';p.fillRect(9,9,462,638)
-  const ring=(x:number,y:number,r:number,s:string)=>{
-    p.beginPath();p.arc(x,y,r,0,Math.PI*2);p.strokeStyle=white;p.lineWidth=r*.06;p.stroke()
-    text(p,s,x,y+1,r*.88,r*1.74,white)
-  }
-  ring(240,92,60,'750')
-  text(p,'온 수',165,212,86,190,white);text(p,'(성공회대입구)',352,222,33,190,white)
-  text(p,'Onsu',160,288,44,130,white,500);text(p,'(Sungkonghoe Univ.)',334,288,24,206,white,500)
-  text(p,'溫水',170,346,38,90,white,500);text(p,'(聖公會大入口)',310,346,25,174,white,500)
-  p.fillStyle=white;p.fillRect(9,396,462,3);p.fillRect(239,396,3,251)
+  const green='#5f7a24'
+  p.fillStyle='#d9dbdd';p.fillRect(0,0,480,656);p.fillStyle=green;p.fillRect(26,26,428,604);p.fillStyle='#f1f2f3';p.fillRect(37,37,406,582)
+  p.fillStyle=green;p.beginPath();p.arc(108,142,37,0,Math.PI*2);p.fill();text(p,'750',108,144,33,62,white)
+  text(p,'온 수',232,142,80,164,ink);text(p,'(성공회대입구)',374,152,23,122,ink)
+  text(p,'Onsu (Sungkonghoe Univ.)',240,214,27,330,ink,500)
+  text(p,'溫水   オンス',240,256,25,300,ink,500)
+  p.fillStyle=ink;p.fillRect(80,352,320,3);p.beginPath();p.arc(240,353,8,0,Math.PI*2);p.fill()
   for(const [stop,o] of [[prev,-side],[next,side]] as const){
     if(!stop)continue
-    const x=240+o*115
-    ring(x,446,30,stop.code)
-    text(p,stop.name,x,520,46,214,white);text(p,stop.en,x,570,28,214,white,500)
-    text(p,readings[stop.name]?.split('   ')[0]??'',x,610,23,200,white,500)
+    const x=240+o*98
+    text(p,stop.name,x,428,40,170,ink);text(p,stop.en,x,474,23,170,ink,500)
+    text(p,readings[stop.name]??'',x,508,19,170,ink,500)
   }
-  if(next)arrow(p,240+side*182,444,side,44,white)
+  if(next)arrow(p,240+side*166,353,side,34,ink)
+}
+
+// Upright board on the white pillars between the windows of Namwirye, from
+// photograph 6320. A dotted line joins the two neighbours under the name.
+function namwirye(p:Ctx,side:number,prev?:Stop,next?:Stop){
+  const red='#b51f47',grey='#8d8f93'
+  p.fillStyle=red;p.fillRect(0,0,400,704);p.fillStyle='#f3f3f4';p.fillRect(22,22,356,660)
+  p.fillStyle=red;p.beginPath();p.arc(200,128,65,0,Math.PI*2);p.fill()
+  text(p,'821',200,131,58,108,white)
+  text(p,'남 위 례',200,274,84,282,ink);text(p,'Namwirye',200,348,40,250,ink,500)
+  text(p,'南慰礼   ナムイレ',200,396,30,250,ink,500)
+  p.strokeStyle=grey;p.lineWidth=4;p.setLineDash([4,7]);p.beginPath();p.moveTo(72,468);p.lineTo(328,468);p.stroke();p.setLineDash([])
+  p.fillStyle='#f3f3f4';p.strokeStyle=ink;p.beginPath();p.arc(200,468,9,0,Math.PI*2);p.fill();p.stroke()
+  for(const [stop,o] of [[prev,-side],[next,side]] as const){
+    if(!stop)continue
+    const x=200+o*80,c=stop===next?ink:grey
+    p.fillStyle=c;p.beginPath();p.arc(x,468,20,0,Math.PI*2);p.fill();text(p,stop.code,x,469,18,34,white)
+    text(p,[...stop.name].join(' '),x,546,42,140,c);text(p,stop.en,x,590,21,140,c,500)
+    text(p,readings[stop.name]?.split('   ')[0]??'',x,620,18,130,c,500)
+  }
+  if(next)arrow(p,200+side*138,468,side,34,ink)
 }
 
 // Commons, Q69027_Gwangmyeongsageori_A01. The island towards Jangam.
@@ -1050,6 +1067,7 @@ function bucheon(stop:Stop):Panel{
 
 export function columnPlaque(line:Line,st:Platform):Panel|undefined{
   if(line.code==='Ka'&&st.stop.code==='I111')return {width:.5,height:1,px:400,py:800,paint:incheonGreen(st.stop)}
+  if(line.code==='K8'&&st.stop.code==='821')return {width:.5,height:.88,px:400,py:704,paint:namwirye}
   if(st.outside)return
   if(line.code==='Kd')return islandPlate(st.stop)
   if(line.code==='K2'&&st.stop.code==='219')return {width:.46,height:.69,px:400,py:600,paint:samseong}

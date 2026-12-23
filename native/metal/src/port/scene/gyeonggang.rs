@@ -1,13 +1,14 @@
 //! src/scene/gyeonggang.ts
-use crate::course::Platform;
+use crate::course::{Course, Platform};
 use crate::geom::*;
 use crate::js;
 use crate::material::{Mat, mat};
 use crate::scene::ballast::ballast;
+use crate::scene::concourse::station_hall;
 use crate::scene::geometry::*;
 use crate::scene::gyeongwon_station::gwe_parked;
 use crate::scene::open_station::Apron;
-use crate::scene::platform_access::{apron_holes, around_wells};
+use crate::scene::platform_access::{Room, apron_holes, around_wells};
 use crate::scene::platform_details::platform_details;
 use crate::scene::road_models::RoadVehicle;
 use crate::scene::seoul_facades::tree;
@@ -18,6 +19,18 @@ use crate::scene::turnout::{platform_access, platform_end};
 use crate::scene::way::{gap_at, siding_at};
 use std::sync::{Arc, LazyLock};
 
+/// The room of the ticket hall, with its walls, floor and beams.
+fn hall_room(c: &Course, st: &Platform) -> Option<Room> {
+    let hall = station_hall(c, st)?;
+    Some(Room {
+        from: hall.a - 0.3,
+        to: hall.z + 1.9,
+        left: hall.left - 0.3,
+        right: hall.right + 0.3,
+        low: hall.y - 0.15,
+        high: hall.y + 3.9,
+    })
+}
 const PORCELAIN: u32 = 0xe2e0d4;
 const METAL: u32 = 0xb3b8b6;
 const TEAL: u32 = 0x548988;
@@ -111,10 +124,11 @@ fn vault(b: &Batch, st: &Platform, mid: f64, r: f64) {
 // OSM 627904279 and drone oqaX4FKqF3c at 00:45. Green lift tower,
 // paired V-shaped supports and the covered path to the forecourt.
 fn samdong_hall(b: &Batch, st: &Platform, m: f64, r: f64, labels: &Signs, wells: &[[f64; 2]]) {
+    let room = hall_room(&b.course, st);
     let dir = b.course.dir;
     let x = |q: f64| m + dir * q;
     let d = |t: f64| st.d + t * dir;
-    around_wells(b, wells, platform_access(&b.course, st), Mat::CEMENT, d(0.), m, -4.1, 2. * r, 6.56, 80., 0xabaaa2);
+    around_wells(b, wells, platform_access(&b.course, st), Mat::CEMENT, d(0.), m, -4.1, 2. * r, 6.56, 80., 0xabaaa2, room.as_ref());
     for s in [-1., 1.] {
         let side = |l: f64| x(s * (r + l));
         b.box_(Mat::BASE, d(0.), side(0.), -0.49, 0.37, 3.28, 80., 0xe4c594);
@@ -176,9 +190,10 @@ fn samdong_hall(b: &Batch, st: &Platform, m: f64, r: f64, labels: &Signs, wells:
 // The station hall sits below the tracks. In the approach footage the
 // canopy has a broad glazed roof and no overhead pedestrian bridge.
 fn gwangju_hall(b: &Batch, st: &Platform, mid: f64, r: f64, labels: &Signs, wells: &[[f64; 2]]) {
+    let room = hall_room(&b.course, st);
     let dir = b.course.dir;
     let q = mid + dir * r;
-    around_wells(b, wells, platform_access(&b.course, st), Mat::CEMENT, st.d, mid, -4.17, 2. * r, 6.4, 71.83, 0xb8b2a1);
+    around_wells(b, wells, platform_access(&b.course, st), Mat::CEMENT, st.d, mid, -4.17, 2. * r, 6.4, 71.83, 0xb8b2a1, room.as_ref());
     for i in js::range_to(-3., 3.) {
         let d = st.d + i * 9.63;
         b.box_(Mat::STEEL, d, q, -1.86, 0.31, 5.7, 9.47, TEAL);
@@ -241,11 +256,12 @@ fn forecourt(b: &Batch, st: &Platform, labels: &Signs, wells: &[[f64; 2]]) {
     let front = x + s * w / 2.;
     let roof = ground + height;
     let side = name == "곤지암";
+    let room = hall_room(&b.course, st);
     // The hall of this elevated station is below the tracks.
     let top = if side { -0.84 } else { roof };
     let h = top - ground;
-    around_wells(b, wells, access, Mat::BASE, d, x, ground + h / 2., w, h, l, wall);
-    around_wells(b, wells, access, Mat::BASE, d, x, top - 0.115, w + 0.7, 0.29, l + 0.86, PORCELAIN);
+    around_wells(b, wells, access, Mat::BASE, d, x, ground + h / 2., w, h, l, wall, room.as_ref());
+    around_wells(b, wells, access, Mat::BASE, d, x, top - 0.115, w + 0.7, 0.29, l + 0.86, PORCELAIN, room.as_ref());
     let bays = js::round(l / 2.);
     let pitch = l / bays;
     for k in [-1., 1.] {
@@ -273,9 +289,9 @@ fn forecourt(b: &Batch, st: &Platform, labels: &Signs, wells: &[[f64; 2]]) {
         // Covered access from the hall to the stairs under the railway.
         let gap = gap_at(&b.course, access);
         let end = x - s * w / 2.;
-        around_wells(b, wells, access, Mat::CEMENT, access, (end + gap / 2.) / 2., -3.71, (end - gap / 2.).abs(), 5.44, 9.09, 0xb8bdb6);
+        around_wells(b, wells, access, Mat::CEMENT, access, (end + gap / 2.) / 2., -3.71, (end - gap / 2.).abs(), 5.44, 9.09, 0xb8bdb6, room.as_ref());
         for k in [-1., 1.] {
-            around_wells(b, wells, access, Mat::STEEL, access + k * 4.59, (end + gap / 2.) / 2., -3.6, (end - gap / 2.).abs(), 2.97, 0.18, TEAL);
+            around_wells(b, wells, access, Mat::STEEL, access + k * 4.59, (end + gap / 2.) / 2., -3.6, (end - gap / 2.).abs(), 2.97, 0.18, TEAL, room.as_ref());
         }
     }
     // Entrance treatment from the individual panorama of each hall.
@@ -605,8 +621,11 @@ pub fn gyeonggang_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &S
         // side of the lift has a pair of steel doors under the call panel.
         let d = st.d + b.course.dir * (if samdong { -20. } else { 19. });
         let x = center + fence * if room.is_none() { 0.77 } else { 1.6 };
-        let front = if b.course.line.code == "Kh" && st.stop.code == "K419" { 0xc98a83 } else { PORCELAIN };
-        lift_shaft(b, d, x, fence, if room.is_none() { 0x8fc0ae } else { 0xb5d3cc }, front);
+        // Clear green glass, but frosted at Icheon. Sejong has a green frame.
+        let kh = b.course.line.code == "Kh";
+        let frost = (!kh || st.stop.code == "K417").then_some(if room.is_none() { 0x8fc0ae } else { 0xb5d3cc });
+        let (front, frame) = if kh && st.stop.code == "K419" { (0xc98a83, 0x4f9a80) } else { (PORCELAIN, METAL) };
+        lift_shaft(b, d, x, fence, frost, front, frame);
         b.box_(Mat::STEEL, d, x - fence * 1.19, 2.36, 0.096, 2.37, 1.56, 0x929897);
         b.box_(Mat::RUBBER, d, x - fence * 1.25, 2.36, 0.03, 2.37, 0.024, 0x26292b);
         b.box_(Mat::RUBBER, d + 1.08, x - fence * 1.21, 2.34, 0.11, 0.31, 0.149, 0x333739);
@@ -656,26 +675,27 @@ pub fn gyeonggang_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &S
     }
 }
 
-/// Lift tower of frosted green glass in a steel frame. The panelled front
+/// Lift tower of clear or frosted green glass in a steel frame. The panelled front
 /// faces the nearer platform edge (photographs 677, 19697 and 19796).
-fn lift_shaft(b: &Batch, d: f64, x: f64, fence: f64, glass: u32, front: u32) {
+fn lift_shaft(b: &Batch, d: f64, x: f64, fence: f64, frost: Option<u32>, front: u32, frame: u32) {
     let (w, l, lo, hi) = (2.37, 3.32, 1.12, 4.66);
     let face = x - fence * w / 2.;
     let mid = (lo + hi) / 2.;
     b.box_(Mat::BASE, d, x, lo + 0.09, w, 0.18, l, 0x55595b);
+    let (key, glass) = frost.map_or((Mat::GLASS, 0x5f9a88), |c| (Mat::BASE, c));
     b.box_(Mat::BASE, d, x, hi - 0.2, w, 0.4, l, PORCELAIN);
     b.box_(Mat::BASE, d, face + fence * 0.06, mid, 0.12, hi - lo - 0.1, l - 0.1, front);
     for k in [-1., 1.] {
         for e in [-1., 1.] {
-            b.box_(Mat::STEEL, d + k * (l / 2. - 0.06), x + e * (w / 2. - 0.06), mid, 0.12, hi - lo, 0.12, METAL);
+            b.box_(Mat::STEEL, d + k * (l / 2. - 0.06), x + e * (w / 2. - 0.06), mid, 0.12, hi - lo, 0.12, frame);
         }
-        b.box_(Mat::BASE, d + k * (l / 2. - 0.04), x, 2.79, w - 0.24, 2.98, 0.04, glass);
-        b.box_(Mat::STEEL, d + k * (l / 2. - 0.02), x, 2.75, w - 0.2, 0.06, 0.05, METAL);
+        b.box_(key, d + k * (l / 2. - 0.04), x, 2.79, w - 0.24, 2.98, 0.04, glass);
+        b.box_(Mat::STEEL, d + k * (l / 2. - 0.02), x, 2.75, w - 0.2, 0.06, 0.05, frame);
     }
     let back = x + fence * (w / 2. - 0.04);
-    b.box_(Mat::BASE, d, back, 2.79, 0.04, 2.98, l - 0.24, glass);
-    b.box_(Mat::STEEL, d, back + fence * 0.02, 2.75, 0.05, 0.06, l - 0.2, METAL);
-    b.box_(Mat::STEEL, d, back + fence * 0.02, 2.79, 0.05, 2.98, 0.06, METAL);
+    b.box_(key, d, back, 2.79, 0.04, 2.98, l - 0.24, glass);
+    b.box_(Mat::STEEL, d, back + fence * 0.02, 2.75, 0.05, 0.06, l - 0.2, frame);
+    b.box_(Mat::STEEL, d, back + fence * 0.02, 2.79, 0.05, 2.98, 0.06, frame);
 }
 
 /// Samdong: a thick bowed arm springing from the round column to the roof.

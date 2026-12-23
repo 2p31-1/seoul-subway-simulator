@@ -16,6 +16,7 @@ use super::street_finish::{street_lamp, street_materials, LampSite, StreetSigns,
 use super::street_signals::{fixtures, SignalSite};
 pub use super::street_trees::street_tree_base;
 use super::street_trees::{street_trees, Floor, Verge};
+use super::subway_entrances::at_entrance;
 use super::street_walkers::{street_walkers, Side, Walker};
 use super::teal_overpass::{teal_girders, teal_span};
 use super::ttukseom::{ttukseom_barrier, ttukseom_ramp_pier};
@@ -232,6 +233,9 @@ impl Builder<'_> {
         // embankment through the rail cut would block the space below.
         // Over a railway in the open as well, but not over a buried tunnel.
         let raised = bridge || h - ground > if narrow { 6. } else { 3.25 } || !open && h > roof && roof > ground;
+        // Trees, lamps and signals stand on a street with a subway under it as
+        // long as the soil above the station box holds their footings.
+        let planted = open || !raised && roof <= js::min(a, b) - 1.5;
         let shoulder = narrow && !raised && open;
         let base = if raised {
             0.7
@@ -419,7 +423,10 @@ impl Builder<'_> {
             }
         }
         let seed = random(x * 15471. + z * 671.);
-        let clear = |p: Vector3, gap: f64| !streets.contains(p.x, p.z, gap) && !land.on_track(p.x, p.z, gap * 2. + 1., gap * 2. + 1., 0.);
+        let clear = |p: Vector3, gap: f64| {
+            let size = gap * 2. + 1.;
+            !streets.contains(p.x, p.z, gap) && !land.on_track(p.x, p.z, size, size, 0.) && !at_entrance(p.x, p.z, gap)
+        };
         let road_name = row.name.as_deref().unwrap_or("");
         // Several OSM ways have the Korean name duplicated in name:en.
         let english = row.english.as_deref().filter(|e| *e != road_name).unwrap_or("");
@@ -489,7 +496,7 @@ impl Builder<'_> {
                     }
                 }
             }
-            if !open {
+            if !planted {
                 continue;
             }
             // Keep both the curb and rear shelter posts clear of adjacent roads.
@@ -556,7 +563,7 @@ impl Builder<'_> {
                         grove,
                         land,
                         floor,
-                        &Verge { at: &at, edge, sign, side, from, to, width, yaw, lamp_at, crossing_at, blocked: &occupied, seed: &seed },
+                        &Verge { at: &at, edge, sign, side, from, to, width, yaw, lamp_at, crossing_at, blocked: &occupied, seed: &seed, taken: Some(&at_entrance) },
                     );
                 }
                 let walk = Side {
@@ -584,7 +591,7 @@ impl Builder<'_> {
         // https://go.seoul.co.kr/news/newsView.php?id=20251128500175
         let (ahead, oncoming) = ((width - 0.62) * 0.5 - forward * pitch * 0.5, -(width - 0.62) * 0.5 + back * pitch * 0.5);
         if pedestrian || junction {
-            if first_lane < traffic.len() && open && control != Some(Control::Uncontrolled) {
+            if first_lane < traffic.len() && planted && control != Some(Control::Uncontrolled) {
                 let point = at(crossing_at, 0., 0.);
                 let signal = Arc::new(SignalSite {
                     x: point.x,

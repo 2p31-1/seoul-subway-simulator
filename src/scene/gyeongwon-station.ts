@@ -145,6 +145,39 @@ function footbridge(b:Batch,st:Platform,river:boolean){
   }
 }
 
+// One window of the Eungbong walls with half a panel on either side (#19673,
+// #33961, #26739). Wine-red strips run from the head of the wall over every
+// window down to the foot of the panels, so that each panel carries a diamond
+// with a bar across it and a small pink and green lozenge on the bar. The
+// panes stand back in a sky-blue reveal. The height is read off the 1.2 m
+// name plates.
+const wine=0x5a2428
+function eungbongWall(b:Batch,p:(d:number,x:number,h:number)=>ReturnType<Batch['coord']>,v:number,g:number){
+  const sky=0x86bdda,face=9.86,back=10.2,foot=1.2,head=6.15,bar=(foot+head)/2,m=v+g/2,w=v+g,inset=.42
+  const half=g/2-inset,peak=head-inset*(head-foot)/(g/2)
+  b.quad('base',p(v,face,foot),p(m-half,face,foot),p(m,face,peak),p(v,face,peak),sky)
+  b.quad('base',p(m+half,face,foot),p(w,face,foot),p(w,face,peak),p(m,face,peak),sky)
+  b.quad('base',p(v,face,peak),p(w,face,peak),p(w,face,6.22),p(v,face,6.22),sky)
+  for(const o of [-1,1])b.quad('base',p(m+o*half,face,foot),p(m+o*half,back,foot),p(m,back,peak),p(m,face,peak),0x6f9db6)
+  b.quad('glass',p(m-half,back,foot),p(m+half,back,foot),p(m,back,peak),p(m,back,peak),0x93aca6)
+  // Flat strips, `t` wide along the wall or, for level ones, up it.
+  const strip=(x:number,d:number,h:number,e:number,k:number,t:number,color=wine)=>{
+    const [a,c]=h===k?[0,t/2]:[t/2,0]
+    b.quad('paint',p(d-a,x,h-c),p(d+a,x,h+c),p(e+a,x,k+c),p(e-a,x,k-c),color)
+  }
+  const near=face-.03
+  strip(near,m,head,v,foot,.11);strip(near,m,head,w,foot,.11)
+  strip(near,v,head,v+g/4,bar,.11);strip(near,w,head,w-g/4,bar,.11)
+  strip(near,v,bar,v+g/4,bar,.12);strip(near,w-g/4,bar,w,bar,.12)
+  const frame=back-.04,at=(h:number)=>half*(peak-h)/(peak-foot)
+  for(const o of [-1,1])strip(frame,m+o*(half-.09),foot,m,peak-.2,.2)
+  for(const h of [2.25,bar])strip(frame,m-at(h),h,m+at(h),h,.13)
+  strip(frame,m,foot,m,bar,.12)
+  const mark=near-.02
+  b.quad('paint',p(v-.21,mark,bar+.05),p(v+.21,mark,bar+.05),p(v,mark,bar+.33),p(v,mark,bar+.33),0xd9a596)
+  b.quad('paint',p(v-.21,mark,bar-.05),p(v+.21,mark,bar-.05),p(v,mark,bar-.33),p(v,mark,bar-.33),0x3f7a5c)
+}
+
 // The comb of white triangular roof panels and the blue lattice along
 // the Jungnangcheon side are distinctive in the Eungbong aerial view.
 function eungbongRoof(b:Batch,st:Platform,labels:Signs,f:number){
@@ -155,7 +188,7 @@ function eungbongRoof(b:Batch,st:Platform,labels:Signs,f:number){
     const q=(d:number)=>centre(d)+s*9.86
     b.sweep('paint',a,z,[[0,6.22],[s*.99,6.22],[s*.99,6.53],[0,6.53]],0xd8dcdb,1,2,q)
     b.sweep('glass',a,z,[[s*.1,9.11],[s*1.86,8.67]],0xaed4dc,2,2,centre)
-    for(const y of [1.31,3.99,6.25])b.sweep('paint',a,z,[[0,y],[s*.18,y],[s*.18,y+.14]],blue,1.7,2,q)
+    b.sweep('paint',a,z,[[-s*.06,6.1],[-s*.06,6.2]],wine,1.7,2,q)
     const n=24,pitch=(z-a)/n
     for(let i=0;i<n;i++){
       const d=a+i*pitch,e=d+pitch
@@ -166,21 +199,8 @@ function eungbongRoof(b:Batch,st:Platform,labels:Signs,f:number){
       for(const [v,w] of [[high,low],[low,end],[end,ridge],[ridge,high]])
         b.quad('base',v,w,point,point,i%4===1?0xc2c6c5:0xe1e3df,2.4)
       b.rod('paint',p(d,0,8.98),p(d,10.55,6.25),.108,blue,.194)
-      b.rod('paint',p(d,9.87,1.13),p(d,9.87,6.37),.11,blue,.25)
-      // Sky-blue wall panels leave two tall triangles open in every bay. Raking
-      // columns follow their sides, with dark red lines across the panels.
-      for(const v of [d,d+pitch/2]){
-        const g=pitch/2,w=v+g,l=v+.21*g,r=v+.79*g,m=v+g/2,sky=0x86bdda
-        b.quad('base',p(v,9.86,1.2),p(l,9.86,1.2),p(m,9.86,5.2),p(v,9.86,5.2),sky)
-        b.quad('base',p(r,9.86,1.2),p(w,9.86,1.2),p(w,9.86,5.2),p(m,9.86,5.2),sky)
-        b.quad('base',p(v,9.86,5.2),p(w,9.86,5.2),p(w,9.86,6.22),p(v,9.86,6.22),sky)
-        for(const u of [l,r])b.rod('paint',p(u,9.76,1.2),p(m,9.76,5.2),.09,blue,.15)
-        const k=.21+.29*(3.2-1.2)/4
-        for(const [u,q] of [[v,v+k*g],[w-k*g,w]])b.rod('paint',p(u,9.8,3.2),p(q,9.8,3.2),.035,0x5b2a26,.05)
-        for(const u of [v,w])b.rod('paint',p(u,9.8,1.5),p(m,9.8,5.6),.035,0x5b2a26,.05)
-        // The window frame crosses the opening behind the columns.
-        b.rod('paint',p(v+k*g,9.88,3.2),p(w-k*g,9.88,3.2),.03,0x6b2c2a,.05)
-      }
+      eungbongWall(b,(u,x,h)=>p(u,x,h),d,pitch/2)
+      eungbongWall(b,(u,x,h)=>p(u,x,h),d+pitch/2,pitch/2)
       if(i%2){
         const at=d+.03*pitch,x=centre(at)+s*9.74
         b.box('paint',at,x,f+1.72,.04,1.16,.48,0x8f9395)

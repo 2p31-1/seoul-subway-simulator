@@ -79,7 +79,7 @@ const sheds:Readonly<Record<string,Shed>>={
     wall:{panel:0xc9cdc0,frame:0x363c3c,sill:2.06,head:3.42,every:1,low:0xcfab96,masonry:'wall-upright'}},
   // Nowon. Blue lattice trusses below dark decking, a wide ridge light and
   // a cream cove above the tiled walls.
-  'K4/411':{ridge:8.7,slopes:[[2.35,7.93,'glass'],[-1.35,5.75,'deck'],[-0,5.3,'deck']],bay:5.4,steel:0x3c6d8a,deck:0x373e42,
+  'K4/411':{ridge:8.7,slopes:[[2.35,7.93,'glass'],[-1.35,5.75,'deck'],[-0,5.3,'deck']],bay:5.4,steel:0x366476,deck:0x373e42,
     purlin:3,hang:4.72,posts:'none',truss:.74,pier:[.62,0xc9a88a,true],cove:0xd9d3c2,band:0x2f5f9a,booth:[0x4c4a4b,0x2a2f83],
     wall:{panel:0xdcc6b2,frame:0x8d9392,sill:2.24,head:3.86,every:2,low:0xdcc6b2,masonry:'wall-course',full:true}},
   // Dongjak. Brown-grey rafters and a narrow bright slot above the
@@ -118,7 +118,7 @@ const sheds:Readonly<Record<string,Shed>>={
     purlin:4,hang:4.9,posts:'wall'},
   // Jungang. A gable drops to the column rows. Beyond them the roof rises
   // again and curves down to the walls in translucent sheet.
-  'K4/450':{ridge:8.85,slopes:[[1.5,8.35,'glass'],[-3.05,6.3,'deck'],[-1.95,6.74,'deck'],[-.95,6.66,'milk'],[-.3,6.1,'milk'],[-0,5.2,'milk']],bay:4.6,steel:0x44795f,deck:0x5d605d,
+  'K4/450':{ridge:8.85,slopes:[[1.5,8.35,'glass'],[-3.05,6.3,'deck'],[-1.95,6.74,'deck'],[-.95,6.66,'milk'],[-.3,6.1,'milk'],[-0,5.2,'milk']],bay:4.6,steel:0x6b9a7d,deck:0x5d605d,
     purlin:4,hang:4.9,posts:'middle',
     wall:{panel:0xc9b98d,frame:0x3f7259,sill:2.02,head:2.96,every:1,studs:3}},
   // Choji. Mint rafters and dark decking on a banded column row near the
@@ -289,6 +289,15 @@ export function buildLineShed(b:Batch,shed:Shed,aprons:readonly {left:number,rig
       b.box('paint',a+i*pitch,inner,(top+shed.hang+.3)/2,.12,top-shed.hang-.3,.12,steel)
     }
   }
+}
+
+/** Platforms where the building over the tracks interrupts the roof: only
+ * the outer walls go on, up to its floor, and rods to the lamp channels. */
+export function shedUnderDeck(b:Batch,shed:Shed,aprons:readonly {left:number,right:number}[],lo:number,hi:number,a:number,z:number,f:number,soffit:number){
+  const c=(lo+hi)/2,r=(hi-lo)/2,n=Math.ceil((z-a)/shed.bay),pitch=(z-a)/n
+  if(shed.wall)for(const k of [-1,1])wall(b,shed.wall,u=>c+k*u,r,a,z,f,soffit,n)
+  for(const {left,right} of aprons)for(let i=0;i<n;i++)for(const k of [-1,1])
+    b.box('steel',a+(i+.5)*pitch,(left+right)/2+k*((right-left)/2-1.08),(soffit+shed.hang)/2,.028,soffit-shed.hang,.028,0x6c7173)
 }
 
 function wall(b:Batch,w:NonNullable<Shed['wall']>,x:(u:number)=>number,r:number,a:number,z:number,f:number,eave:number,n:number){

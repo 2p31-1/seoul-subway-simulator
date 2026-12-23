@@ -13,6 +13,7 @@ use crate::geom::{Shade, color};
 use crate::js;
 use crate::material::Mat;
 use crate::scene::airport_stations::DAYLIGHT;
+use crate::scene::concourse::station_hall;
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 use crate::scene::rail_ground::rail_foot;
@@ -458,6 +459,17 @@ fn columns(
                 b.pole(Mat::STEEL, d, x, f + 0.08, r + 0.025, 0.16, base.unwrap_or(0x3b3836));
             }
             if plan.kind == Wing {
+                // Thin terracotta joints between the curved panels (photographs 3576, 6024 and 33751).
+                for y in [1.2, 2.5, 3.8] {
+                    if f + y < h {
+                        b.pole(Mat::PAINT, d, x, f + y, r + 0.004, 0.016, 0xb07a62);
+                    }
+                }
+                for k in js::range(0., 4.) {
+                    let t = (k + 0.5) * PI / 2.;
+                    let (q, m, l) = (x + js::sin(t) * r, (h + f + 0.16) / 2., h - f - 0.16);
+                    b.box_(Mat::PAINT, d + js::cos(t) * r, q, m, 0.016, l, 0.016, 0xb07a62);
+                }
                 for k in [-1., 1.] {
                     let q = x + k * 2.1;
                     b.rod(Mat::PAINT, b.coord(d, x, h - 1.5), b.coord(d, q, roof.at(q) - 0.34), 0.07, 0xb9bab6, 0.14);
@@ -479,8 +491,12 @@ fn building(b: &Batch, st: &Platform, a: f64, z: f64, lo: f64, hi: f64, kind: Ki
         Gable => 40.,
         _ => 46.,
     };
+    // The hall for people on foot lies towards one end of the building. Incheon
+    // Nonhyeon hangs above a street, so its building goes on to the end of it.
+    let room = station_hall(&b.course, st).filter(|room| room.under);
+    let hung = room.as_ref().filter(|_| kind == Wing);
     let u = js::max(a, st.d - span / 2.);
-    let v = js::min(z, st.d + span / 2.);
+    let v = js::min(z, hung.map_or(st.d + span / 2., |room| room.z + 1.9));
     let foot = js::min_of([u, st.d, v].map(|d| rail_foot(&b.course, d, mid, -30., r - l, 1.)));
     if foot > -4.6 {
         return;
@@ -494,9 +510,31 @@ fn building(b: &Batch, st: &Platform, a: f64, z: f64, lo: f64, hi: f64, kind: Ki
         Wing => (0xe0dfdb, 0x5d7f72),
         Vault => (0xd6d2c9, 0x5a4338),
     };
+    // An end wall, left open where the hall passes through it.
+    let end = |d: f64, low: f64| {
+        let (top, p, q) = (-1.36, l + 0.15, r - 0.15);
+        let part = |m: f64, n: f64, y: f64, h: f64| {
+            if n - m > 0.02 && h - y > 0.02 {
+                b.box_(Mat::BASE, d, (m + n) / 2., (y + h) / 2., n - m, h - y, 0.12, wall);
+            }
+        };
+        match &room {
+            Some(room) if d >= room.a - 0.3 && d <= room.z + 2. => {
+                let (m, n) = (room.left - 0.13, room.right + 0.13);
+                part(p, m, low, top);
+                part(n, q, low, top);
+                part(m, n, low, room.y - 0.36);
+            }
+            _ => part(p, q, low, top),
+        }
+    };
     if matches!(kind, Truss | Tent | Wing) {
         // The hall under Incheon Nonhyeon hangs above the street.
-        let hall = if kind == Wing { js::min(-3.6, js::max(foot + 4.2, -5.)) } else { foot };
+        let hall = match hung {
+            Some(room) => room.y - 0.36,
+            None if kind == Wing => js::min(-3.6, js::max(foot + 4.2, -5.)),
+            None => foot,
+        };
         for s in [-1., 1.] {
             let x = if s < 0. { l } else { r };
             if kind == Tent {
@@ -513,7 +551,7 @@ fn building(b: &Batch, st: &Platform, a: f64, z: f64, lo: f64, hi: f64, kind: Ki
             }
         }
         for d in [u, v] {
-            b.box_(Mat::BASE, d, mid, (hall - 1.36) / 2., r - l - 0.3, -1.36 - hall, 0.12, wall);
+            end(d, hall);
         }
         if kind == Wing {
             hall_piers(b, u, v, l, r, hall);
@@ -538,7 +576,7 @@ fn building(b: &Batch, st: &Platform, a: f64, z: f64, lo: f64, hi: f64, kind: Ki
         entrance(b, st, kind, labels, x, s, foot, trim);
     }
     for d in [u, v] {
-        b.box_(Mat::BASE, d, mid, (foot - 1.36) / 2., r - l - 0.3, -1.36 - foot, 0.12, wall);
+        end(d, foot);
     }
 }
 

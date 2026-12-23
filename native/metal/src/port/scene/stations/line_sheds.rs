@@ -215,7 +215,7 @@ pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
                     ridge: 8.7,
                     slopes: &[(2.35, 7.93, Skin::Glass), (-1.35, 5.75, Skin::Deck), (-0., 5.3, Skin::Deck)],
                     bay: 5.4,
-                    steel: 0x3c6d8a,
+                    steel: 0x366476,
                     deck: 0x373e42,
                     purlin: 3.,
                     hang: 4.72,
@@ -464,7 +464,7 @@ pub fn line_shed(c: &Course, st: &Platform) -> Option<&'static Shed> {
                         (-0., 5.2, Skin::Milk),
                     ],
                     bay: 4.6,
-                    steel: 0x44795f,
+                    steel: 0x6b9a7d,
                     deck: 0x5d605d,
                     purlin: 4.,
                     hang: 4.9,
@@ -849,6 +849,29 @@ pub fn build_line_shed(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f6
     }
 }
 
+/// Platforms where the building over the tracks interrupts the roof: only the
+/// outer walls go on, up to its floor, and rods to the lamp channels.
+#[allow(clippy::too_many_arguments)]
+pub fn shed_under_deck(b: &Batch, shed: &Shed, aprons: &[Apron], lo: f64, hi: f64, a: f64, z: f64, f: f64, soffit: f64) {
+    let c = (lo + hi) / 2.;
+    let r = (hi - lo) / 2.;
+    let n = js::ceil((z - a) / shed.bay);
+    let pitch = (z - a) / n;
+    if let Some(w) = &shed.wall {
+        for k in [-1., 1.] {
+            wall(b, w, |u| c + k * u, r, a, z, f, soffit, n);
+        }
+    }
+    for p in aprons {
+        for i in js::range(0., n) {
+            for k in [-1., 1.] {
+                let x = (p.left + p.right) / 2. + k * ((p.right - p.left) / 2. - 1.08);
+                b.box_(Mat::STEEL, a + (i + 0.5) * pitch, x, (soffit + shed.hang) / 2., 0.028, soffit - shed.hang, 0.028, 0x6c7173);
+            }
+        }
+    }
+}
+#[allow(clippy::too_many_arguments)]
 fn wall(b: &Batch, w: &Wall, x: impl Fn(f64) -> f64, r: f64, a: f64, z: f64, f: f64, eave: f64, n: f64) {
     // The skin stands proud of the platform slab behind it.
     let face = x(r - 0.12);

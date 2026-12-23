@@ -9,6 +9,7 @@ import {Passages} from '../src/scene/passages.ts'
 import {Batch} from '../src/scene/geometry.ts'
 import {crownOval,crowns,inOval} from '../src/scene/stations/hall-crown.ts'
 import {buildHall,buried,exitNumbers,hallCourse,hallHoles,mouthRun,mouthWidth,stationHall,trackD} from '../src/scene/concourse.ts'
+import {lineHall,lineHallKeys} from '../src/scene/stations/line34-halls.ts'
 import {platformExits} from '../src/scene/platform-access.ts'
 
 const net=seoulNetwork(db)
@@ -177,7 +178,7 @@ test('colours of halls name real stations once',()=>{
     assert.ok(!seen.has(route+id));seen.add(route+id)
     for(const [k,v] of Object.entries(paint)){
       if(k==='gates'){assert.ok(['arms','steel'].includes(v));continue}
-      if(k==='column'){assert.ok(['round','square'].includes(v));continue}
+      if(k==='column'){assert.ok(['round','square','none'].includes(v));continue}
       if(k==='shell'){assert.ok(['tile','panel','steel'].includes(v));continue}
       if(k==='crown'){assert.ok(crowns.includes(v));continue}
       if(k==='pattern'){assert.ok(['cross','grid','check','patch','dash','strips','scatter','plain'].includes(v));continue}
@@ -186,9 +187,11 @@ test('colours of halls name real stations once',()=>{
       if(k==='polish'){assert.equal(v,true);continue}
       if(k==='band'){assert.equal(v,'none');continue}
       if(k==='tall'){assert.ok(v>2&&v<5);continue}
-      if(k==='cladding'){assert.equal(v,'panel');continue}
+      if(k==='cladding'){assert.ok(['panel','brick','upright','course'].includes(v));continue}
+      // Hoops follow each other up the column without touching.
+      if(k==='hoops'){v.forEach(([at,deep,c],i)=>{assert.match(c,/^#[0-9a-f]{6}$/);assert.ok(at-deep/2>=.14&&(!i||at-deep/2>=v[i-1][0]+v[i-1][1]/2-1e-6),id)});continue}
       if(k==='gallery'){assert.ok(['glass','bars'].includes(v)&&paint.tall);continue}
-      assert.ok(['wall','floor','inlay','post','mate','stripe','ceiling','booth','door','dado','crownColor','guide','counter','lattice'].includes(k));if(k!=='booth'||v!=='none')assert.match(v,/^#[0-9a-f]{6}$/)
+      assert.ok(['wall','floor','inlay','post','mate','stripe','ceiling','booth','door','dado','crownColor','guide','counter','lattice','frame','tree'].includes(k));if(k!=='booth'||v!=='none')assert.match(v,/^#[0-9a-f]{6}$/)
     }
   }
 })
@@ -265,4 +268,55 @@ test('the halls of the Goldline and the airport railway stand over the end with 
     }
   }
   assert.equal(visit('Km','구래',1).hall,undefined)
+})
+test('features of single halls on Lines 3 and 4 stay clear of the walk, the stairs and the way out',()=>{
+  for(const key of lineHallKeys)for(const dir of [1,-1]){
+    const [route,id]=key.split('/'),name=net[route].stops.find(q=>q.code===id).name
+    const {hall,m}=visit(route,name,dir),{left,right,a,z,gate,y,well:[,w1]}=hall,top=y+2.95
+    const kit={material:()=>({}),has:()=>true,ownSign(){},sign(){}},b=new Batch(m.c,kit)
+    const parts=[],add=(k,d,x,y0,y1,x0,x1,d0=d,d1=d)=>parts.push({k,d,x,y0,y1,x0,x1,d0,d1})
+    b.box=(k,d,x,h,w,t,l)=>add(k,d,x,h-t/2,h+t/2,x-w/2,x+w/2,d-l/2,d+l/2)
+    b.pole=(k,d,x,h,r,t)=>add(k,d,x,h-t/2,h+t/2,x-r,x+r,d-r,d+r)
+    b.pipe=(k,u,v,x,h,r)=>add(k,(u+v)/2,x,h-r,h+r,x-r,x+r,u,v)
+    b.sweep=(k,u,v,p)=>add(k,(u+v)/2,p[0][0],Math.min(...p.map(q=>q[1])),Math.max(...p.map(q=>q[1])),Math.min(...p.map(q=>q[0])),Math.max(...p.map(q=>q[0])),u,v)
+    b.face=(k,d,x,h,w,t,yaw,_c,rx)=>rx?add(k,d,x,h,h,x-w/2,x+w/2,d-t/2,d+t/2):Math.abs(Math.sin(yaw))>.9?add(k,d,x,h-t/2,h+t/2,x,x,d-w/2,d+w/2):add(k,d,x,h-t/2,h+t/2,x-w/2,x+w/2)
+    // The posts as buildHall sets them, and the flights to the street.
+    const off=(right-left)*.34,posts=[-3.9,3.9,10.9].flatMap(d=>[left+off,right-off].map(x=>[gate+d,x,.42,2.95]))
+    lineHall(b,key,{left,right,a,z,gate,y,top,posts})
+    assert.ok(parts.length||key==='K4/440'||key==='K4/421',key)
+    for(const p of parts){
+      assert.ok(p.x0>=left-.001&&p.x1<=right+.001&&p.y0>=y-.001&&p.y1<=top+.001&&p.d0>=a-.001&&p.d1<=z+.001,key+' '+JSON.stringify(p))
+      // Overhead, flat against a wall, or the drum in the open area.
+      const wall=p.x1<left+.1||p.x0>right-.1
+      assert.ok(wall||p.y0>y+2.15||key==='K4/413'&&p.d0>gate+5&&p.d1<z-3&&p.d0>w1+1
+        // In the floor, on a column or on the booth.
+        ||p.y1<y+.02||p.k==='hall-bars'&&posts.some(q=>Math.abs(p.d-q[0])<.4&&Math.abs(p.x-q[1])<.4)
+        ||Math.hypot(p.d-gate,p.x-right+2.15)<1.5,key+' '+JSON.stringify(p))
+    }
+  }
+})
+
+test('refitted halls of Line 1 have slats across the ceiling, and steel that caps the columns',()=>{
+  for(const [name,capped] of [['신설동',false],['동대문',true],['종로5가',true]])for(const dir of [1,-1]){
+    const {m,st,course,ground}=visit('K1',name,dir,24)
+    m.platform();m.canopy()
+    const hall=stationHall(st);assert.ok(buried(course,hall,ground),name)
+    const kit={material:()=>({}),has:()=>true,ownSign(){},sign(){}},b=new Batch(m.c,kit),slats=[],tubes=[],heads=[]
+    const {box,sweep}=b,top=hall.y+2.95
+    b.sweep=function(k,u,v,p,...r){
+      if(k==='paint'&&v-u<.2&&Math.abs(p[0][1]-top)<.001)slats.push([u,v])
+      if(k==='lamp'&&v-u>30)tubes.push((p[0][0]+p[1][0])/2)
+      return sweep.call(this,k,u,v,p,...r)
+    }
+    b.box=function(k,d,x,y,w,h,l,...r){if(k==='steel'&&h>.8&&h<.9&&w>.5)heads.push({x,w,y0:y-h/2,y1:y+h/2});return box.call(this,k,d,x,y,w,h,l,...r)}
+    buildHall(b,st,hall,m.dress(),m.labels)
+    assert.ok(slats.length>150&&slats.every(([u,v])=>u>=hall.a&&v<=hall.z),name)
+    assert.equal(tubes.length,4,name);assert.ok(tubes.every(x=>x>hall.left&&x<hall.right),name)
+    assert.equal(heads.length>0,capped,name)
+    for(const h of heads){
+      assert.ok(h.y0>hall.y+2&&h.y1<top+.01,name)
+      // No tube runs through a column.
+      assert.ok(tubes.every(x=>Math.abs(x-h.x)>h.w/2+.13),name)
+    }
+  }
 })

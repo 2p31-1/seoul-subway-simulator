@@ -98,7 +98,7 @@ fn yangsu_cycleway(b: &Batch, pool: f64) {
 
 // VmzRvikYsO0 01:58–02:14. Depth of the concrete box increases
 // towards the piers. The deck, parapets and contact wire are in way.ts.
-fn girder(b: &Batch, start: f64, end: f64, bays: f64, pool: f64, long: bool) {
+pub fn girder(b: &Batch, start: f64, end: f64, bays: f64, pool: f64, long: bool) {
     let c = &b.course;
     let rise = if long { 3.16 } else { 0. };
     let depth = |fraction: f64| 2.85 + rise * js::pow(2. * fraction - 1., 2.);

@@ -24,6 +24,16 @@ pub static RIVERSIDE: &[NoiseRow] = &[
     ("Kc", "옥수", "응봉", 0.28, 0.43, 1., "lowFence"),
 ];
 
+/// Yangwon from the houses west of it, with the hill of the Mangu tunnel
+/// behind it (Commons: Jungang_Line_Yangwon_Station_1 and _2): leaning
+/// tan boards towards the road, green boards farther out, and creeper over the
+/// screen on the other side. How far they run from the station is an estimate.
+pub static APPROACH: &[NoiseRow] = &[
+    ("Kc", "망우", "양원", 0.72, 0.79, -1., "pale"),
+    ("Kc", "망우", "양원", 0.79, 0.95, -1., "tan"),
+    ("Kc", "망우", "양원", 0.72, 0.95, 1., "ivy"),
+];
+
 /// The line runs on ballast at ground level here. Grass and scrub begin at
 /// the shoulder without a cable trough or a railing.
 pub fn scrub_leg(from: &str, to: &str) -> bool {

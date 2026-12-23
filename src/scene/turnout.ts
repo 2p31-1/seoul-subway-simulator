@@ -71,9 +71,10 @@ export function switches(b:Batch,a:number,z:number,gap:Axis,siding:Axis){
   const c=b.course
   if(!c.line.code.startsWith('K')||c.line.code==='Kp')return
   const fixed=()=>0
-  for(const r of c.track.sections??[]){
-    if(!r.single)continue
-    const [p,q]=r.single
+  // Two sections share one single road where a station has no loop.
+  for(const road of new Set(c.track.sections?.map(r=>r.single))){
+    if(!road)continue
+    const [p,q]=road
     if(p>=a&&p<z)junction(b,p,p-122,fixed,gap)
     if(q>=a&&q<z)junction(b,q,q+122,fixed,gap)
   }

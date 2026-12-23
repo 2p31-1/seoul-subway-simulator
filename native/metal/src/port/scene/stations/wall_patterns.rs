@@ -24,6 +24,10 @@ enum Shape {
     Tiles { rows: Vec<&'static str>, colors: HashMap<char, u32>, every: Option<f64> },
     /// Diagonal stripes. `lean` is their run per rise.
     Slant { width: f64, every: f64, color: u32, lean: f64, at: Vec<f64> },
+    /// Upright stripes that bend once at height `turn`. One stands behind every
+    /// name board. Towards both ends of the platform they close up, `step` apart,
+    /// until the wall between them has shrunk to nothing.
+    Chevron { width: f64, step: f64, shrink: f64, turn: f64, lean: f64, color: u32 },
     /// Glazed panels of long tiles, `at` from the middle of each bay. Every
     /// column repeats its own two colours upwards.
     Glazed { every: f64, at: f64, cell: [f64; 2], columns: Vec<[u32; 2]> },
@@ -69,6 +73,9 @@ struct Observed<'a> {
     every: Option<f64>,
     cove: Option<f64>,
     lean: Option<f64>,
+    step: Option<f64>,
+    shrink: Option<f64>,
+    turn: Option<f64>,
     at: Option<Places>,
     names: Option<bool>,
     radius: Option<f64>,
@@ -126,6 +133,14 @@ impl Layer {
                 every: o.every,
             },
             "slant" => Shape::Slant { width: o.width.unwrap(), every: o.every.unwrap(), color: color(o.color), lean: o.lean.unwrap_or(1.), at: many(o.at) },
+            "chevron" => Shape::Chevron {
+                width: o.width.unwrap(),
+                step: o.step.unwrap(),
+                shrink: o.shrink.unwrap(),
+                turn: o.turn.unwrap(),
+                lean: o.lean.unwrap(),
+                color: color(o.color),
+            },
             "glazed" => Shape::Glazed {
                 every: o.every.unwrap(),
                 at: match o.at {
@@ -351,6 +366,46 @@ pub fn paint_wall(b: &Batch, pattern: &WallPattern, w: WallFace) {
                             *color.clone().multiply_scalar(k),
                             tile,
                         );
+                    }
+                }
+            }
+            &Shape::Chevron { width, step, shrink, turn, lean, color } => {
+                let bend = course(turn);
+                let color = Color::of(color);
+                let levels = [low, (low + bend) / 2., bend, (bend + high) / 2., high];
+                // Both edges are given at the skirting.
+                let stripe = |from: f64, to: f64| {
+                    let edge = |d: f64, h: f64| js::max(a, js::min(z, d + (bend - js::abs(h - bend) - low) * lean * dir));
+                    for lift in levels.windows(2) {
+                        let (u, v) = (lift[0], lift[1]);
+                        let (p, q, r, s) = (edge(from, u), edge(to, u), edge(to, v), edge(from, v));
+                        if q - p + r - s < 0.02 {
+                            continue;
+                        }
+                        let k = shade((u + v) / 2.) * light((p + q) / 2.);
+                        let corners = [b.coord(p, face, u), b.coord(q, face, u), b.coord(r, face, v), b.coord(s, face, v)];
+                        let [p, q, r, s] = corners;
+                        b.quad(mat, p, q, r, s, *color.clone().multiply_scalar(k), tile);
+                    }
+                };
+                let mut reach = 0.;
+                for inward in [1., -1.] {
+                    let end = centre - inward * half;
+                    // Start beyond the end, so the lean leaves no wedge of bare wall.
+                    let mut last = -2. * step;
+                    let mut i = 1.;
+                    while i * shrink < step {
+                        let next = i * step - i * shrink / 2.;
+                        let (p, q) = (end + inward * last, end + inward * next);
+                        stripe(js::min(p, q), js::max(p, q));
+                        last = i * step + i * shrink / 2.;
+                        reach = next;
+                        i += 1.;
+                    }
+                }
+                for d in &boards {
+                    if js::abs(d - centre) < half - reach - step {
+                        stripe(d + 0.5 * dir - width / 2., d + 0.5 * dir + width / 2.);
                     }
                 }
             }

@@ -14,6 +14,8 @@ import {bundang} from './bundang.ts'
 import {gyeonggang} from './gyeonggang.ts'
 import {finishPitch,floorFinish} from '../platform-finish.ts'
 import {gapAt} from '../way.ts'
+import {migeumWave} from './migeum-wall.ts'
+import {seohyeonBay} from './seohyeon-wall.ts'
 import {forestBay,platformDetails} from '../platform-details.ts'
 import {terminalHall,underVault} from './arex-terminal.ts'
 
@@ -24,7 +26,7 @@ export type Signs=ReturnType<typeof signs>
 export type Fit={
   /** Tile colour, and dark insets: [kind, colour]. */
   floor:number
-  inlay?:['bars'|'squares'|'bands'|'long'|'weave'|'chevron'|'rows'|'lines'|'planks'|'checker'|'blocks'|'staves',number]
+  inlay?:['bars'|'squares'|'bands'|'long'|'weave'|'chevron'|'rows'|'lines'|'planks'|'checker'|'blocks'|'staves'|'line'|'grid',number]
   wall:number
   /** Panel length and course height. Odd courses shift by half a panel. */
   panel:[number,number]
@@ -62,16 +64,32 @@ export type Fit={
   stripe?:[width:number,pitch:number,color:number,caps:[number,number]]
   /** Colour of the panels round the stairs where it differs from the walls. */
   core?:number
+  /** Darker foot of those panels: height and colour. */
+  coreDado?:[number,number]
+  /** Row of louvred vents along the top of the wall: height of the row and colour. */
+  vents?:[number,number]
+  /** Full height way-out panels round the back corner of each flight. */
+  exitCorner?:number
   /** Height of the middle of the name boards above the floor, 1.62 m if unset. */
   level?:number
   /** Square of dark stone in the floor under each island column. */
   plinth?:number
+  /** Small pictures scattered over the wall. */
+  frames?:boolean
+  /** Length of a taller room in front of the flight that leads to the hall. */
+  tall?:number
   /** Dark polished slab behind each name board, spreading out at the ceiling. */
   flare?:number
+  /** One bay of four stone ribs that bend from the wall to the ceiling: colour of the ribs and of the panels between them. */
+  ribs?:[number,number]
+  /** Short course of another colour behind each name board: length, height and colour. */
+  tab?:[number,number,number]
   /** Round columns: radius, pitch, colour, and the look of the shaft. */
-  columns?:{r:number,pitch:number,color:number,u?:number,base?:number,style?:'steel'|'rings'|'clay'|'tiled',
+  columns?:{r:number,pitch:number,color:number,u?:number,base?:number,style?:'steel'|'rings'|'clay'|'tiled'|'fluted',
     /** Colour of the columns next to the stairs, and columns without a station plate. */
     exit?:number,bare?:boolean,mosaic?:boolean,
+    /** Columns stand only next to the stairs. */
+    sparse?:boolean,
     /** Colour of every second column on an island, with timber benches between them. */
     other?:number,
     /** Two rows on an island, each this far from its centre line, with benches between. */
@@ -88,14 +106,27 @@ export type Fit={
     slats?:[number,number,number[]]}
   /** Stone cubes with timber tops instead of the long benches. */
   cubes?:boolean
-  /** Timber slats under the ceiling in front of the stairs. */
-  timber?:number
+  /** Colour of flat pilasters that follow the curved top of the wall in the 'round' form. */
+  pilaster?:number
+  /** Timber slats under the ceiling in front of the stairs: colour and length. */
+  timber?:[number,number]
   /** Darker panels along the foot of the wall: height and colour. */
   dado?:[number,number]
   /** Glazed tiles instead of large panels. */
   tile?:'square'|'brick'|'upright'|'clay'|'herringbone'
   /** Coloured courses along the wall: height of the middle, width and colour. */
   bands?:[number,number,number][]
+  /** Painted ceiling strip across the platform, level with each column. */
+  crossing?:[width:number,color:number]
+  /** Painted ceiling strip along the lights over the doors, on islands. */
+  border?:[from:number,to:number,color:number]
+  /** Glazed wall beyond the outer tracks of an island, with name boards:
+   * colour, foot and its height, then coloured courses as in bands. */
+  across?:{wall:number,foot:[number,number],bands:[number,number,number][]}
+  /** Stepped tile picture of Seohyeon round the name boards. */
+  steps?:boolean
+  /** Green stepped wave of Migeum along the foot of the wall. */
+  wave?:boolean
   /** Folded steel sheet with upright ribs instead of wall panels. */
   ribbed?:boolean
   /** Colour of the fire cabinets, where they stand out from the wall. */
@@ -115,6 +146,13 @@ export type Fit={
   arcade?:boolean
   /** Vending machines and a wide notice case between the name boards. */
   shops?:boolean
+  /** Concrete over the tracks, and down to the door heads on each side. */
+  shell?:number
+  /** A smooth lining round each platform track, instead of an open box. */
+  bore?:number
+  /** Closed wall in line with the doors past both ends of the platform, where
+   * the hall was built longer than the trains: length, colour, laid in blocks. */
+  blind?:[length:number,color:number,blocks?:boolean]
   /** Concrete between the two tracks where the platforms are outside them:
    * separate columns or one wall. Length along the track, pitch and colour.
    * A round shaft takes its radius from the space the trains leave. */
@@ -123,6 +161,10 @@ export type Fit={
   forest?:boolean
   /** White air purifiers along the wall. */
   purifier?:boolean
+  /** A dark air purifier beside a steel bench. */
+  cabinetBench?:boolean
+  /** Red vending machine between two columns of an island. */
+  machine?:boolean
 }
 
 export const fitting=(c:Course,st:Platform):Fit|undefined=>
@@ -189,6 +231,10 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     [-1,1].map(e=>[mid+e*fit.wells!,e,hall?10.9:rises(e)?climb*going+.12:7.2]):upper?
     [[mid+end*goldWell(st.half),end,climb*going+.12]]:
     [[mid+end*Math.min(12.1,st.half-6.5),end,st.half-Math.min(12.1,st.half-6.5)-.15]]
+  // The taller room reaches up to the slab under the hall.
+  const tall=fit.tall&&upper&&!fit.wells?[flights[0][0]-end*fit.tall,flights[0][0]+end*1.35].sort((p,q)=>p-q):undefined
+  const inTall=(d:number,margin=0)=>!!tall&&d>tall[0]-margin&&d<tall[1]+margin
+  const outside:[number,number][]=tall?[[a,tall[0]],[tall[1],z]]:[[a,z]]
   const inWell=(d:number,margin=0)=>flights.some(([q,e,l])=>(d-q)*e>-margin&&(d-q)*e<l+margin)
   const marks=(pitch:number,offset=0)=>{
     const ds:number[]=[]
@@ -196,7 +242,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     return ds
   }
   if(!hall){
-    const slab=(u:number,v:number,l:number,r:number)=>b.sweep('cement',u,v,[[l,y],[r,y]],0x55585b,2)
+    const slab=(u:number,v:number,l:number,r:number)=>b.sweep('cement',u,v,[[l,y],[r,y]],fit.shell??0x55585b,2)
     if(upper){
       const [u,v]=upper.well.map(d=>trackD(upper,d)).sort((p,q)=>p-q)
       const holes=hallHoles(upper).map(([l,r])=>upper.turn===undefined?[l,r] as const:[wall+farWall-r,wall+farWall-l] as const).sort((p,q)=>p[0]-q[0])
@@ -207,7 +253,8 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
   }
   // Concrete and cable brackets where the wall faces the track.
   for(const [x,s] of [[wall,1],[farWall,-1]])if(!aprons.some(p=>p.left===x||p.right===x)&&!(hall&&s===dir)){
-    b.sweep('cement',a,z,[[x,-.41,.3],[x,f,.7],[x,y,.4]],0x9a9d9d,1.8)
+    if(fit.across)beyond(fit.across,x,s)
+    else b.sweep('cement',a,z,[[x,-.41,.3],[x,f,.7],[x,y,.4]],0x9a9d9d,1.8)
     for(const h of [.42,.71,3.84])b.sweep('steel',a,z,[[x+s*.015,h],[x+s*.015,h+.11]],0x494f53)
   }
   if(fit.median&&st.layout==='side')median(fit.median)
@@ -221,6 +268,49 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     const s=fence,edge=s>0?left:right
     doorSide(edge,s)
     aisle(edge,s,width)
+  }
+
+  function beyond({wall,foot:[top,color],bands}:NonNullable<Fit['across']>,x:number,s:number){
+    const pitch=finishPitch['wall-square']/2
+    b.sweep('wall-square',a,z,[[x,-.41,.4],[x,f+top,.8]],tint(color,1.5),pitch)
+    b.sweep('wall-square',a,z,[[x,f+top,.8],[x,f+2.4,1],[x,y,.5]],tint(wall,1.5),pitch)
+    for(const [h,size,c] of bands)b.sweep(h>2?'paint':'wall-square',a,z,[[x+s*.012,f+h-size/2],[x+s*.012,f+h+size/2]],tint(c,h>2?1.8:1.5),pitch)
+    const {width:w=1.6,height:h=.8}=labels.plaque??{}
+    for(const d of marks(16,8))b.face(labels.nameFor(s<0),d,x+s*.05,f+1.88,w,h,s*HALF)
+  }
+
+  /** Strips of coloured panels across the ceiling between u=from and u=to. */
+  function crossings(at:(u:number)=>number,from:number,to:number,blocked:(d:number)=>boolean){
+    if(!fit.crossing)return
+    const pitch=fit.columns?.pitch??9.6
+    for(const d of marks(pitch,pitch/2))if(!blocked(d))
+      b.box('light',d,at((from+to)/2),roof-.006,Math.abs(to-from),.012,fit.crossing[0],tint(fit.crossing[1],.9))
+  }
+
+  /** Curved ribs in the clear stretch of wall between a name board and the machines. */
+  function ribs(at:(u:number)=>number,width:number,color:number,panel:number){
+    const from=mid-end*3.65-2,long=.4,pitch=1.2,n=8
+    const curve=(back:number)=>Array.from({length:n+2},(_,i)=>{
+      const t=Math.max(0,i-1)/n*HALF
+      return [.55-back+1.55*(1-Math.cos(t)),i?f+1.5+(roof-f-1.5)*Math.sin(t):f] as const
+    })
+    const front=curve(0),deep=curve(.26)
+    for(let k=0;k<4;k++){
+      const u=from+k*pitch,v=u+long
+      b.sweep(stone,u,v,front.map(([q,h]):ProfilePoint=>[at(width-q),h]),color,1.6)
+      if(k<3){
+        b.sweep('paint',v,u+pitch,deep.map(([q,h]):ProfilePoint=>[at(width-q),h]),tint(panel,1.5))
+        for(const h of [1.05,2])b.box('steel',(v+u+pitch)/2,at(width-.3),f+h,.03,.05,pitch-long,0x8b8f91)
+      }
+      // The outer cheeks close the whole space up to the wall, the inner ones only the step.
+      for(const d of [u,v]){
+        const whole=d===from||k===3&&d===v
+        for(let i=0;i<=n;i++){
+          const p=(q:number,h:number)=>b.coord(d,at(width-q),h),[a0,h0]=front[i],[a1,h1]=front[i+1]
+          b.quad(stone,p(a0,h0),p(a1,h1),p(whole?0:deep[i+1][0],h1),p(whole?0:deep[i][0],h0),tint(color,.9),1.6)
+        }
+      }
+    }
   }
 
   function median({form,length,pitch,color}:NonNullable<Fit['median']>){
@@ -250,17 +340,44 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     }
   }
 
-  /** A ceiling light mirrored in polished stone, about as sharp as in the
-   * photographs. Fixed under its light, it does not move with the viewer. */
-  function glint(d:number,x:number,w:number,l:number){
-    if(polished)b.face('reflection',d,x,f+.021,w*1.25,l*.8,0,tint(0xffffff,5),-HALF)
+  // Springs from the far side of the track, over it and down to the door heads.
+  // It keeps to its half of the space beside a passing track.
+  function lining(edge:number,s:number,color:number){
+    const track=edge-s*st.edge,head=edge+s*.16,low=2.4,rise=3.35,far=2.3,near=2.9
+    const points:ProfilePoint[]=[[track-s*2.1,-.41,.5],[track-s*2.2,1,.9]]
+    const last=PI-Math.acos((head-track)*s/near)
+    for(let i=0;i<=14;i++){
+      const t=last*i/14,c=Math.cos(t)
+      points.push([track-s*c*(c>0?far:near),low+rise*Math.sin(t),1-.3*Math.sin(t)])
+    }
+    points.push([head,f+2.92,.7])
+    b.sweep('cement',a,z,points,color,3)
+    for(const h of [2.62,3.3])b.sweep('steel',a,z,[[track-s*(far-.05),h],[track-s*(far-.09),h],[track-s*(far-.09),h+.05],[track-s*(far-.05),h+.05]],0x4a4d4f)
+    // Shaded lamps throw their light down the lining.
+    for(const d of marks(9,4.5)){
+      b.box('steel',d,track-s*2.17,2.5,.14,.08,.7,0x6d7072)
+      b.box('lamp',d,track-s*2.16,2.45,.1,.03,.62,0xfff3dc)
+    }
   }
 
   function doorSide(edge:number,s:number){
     const at=(u:number)=>edge+s*u
+    if(fit.bore!==undefined)lining(edge,s,fit.bore)
+    if(fit.blind)for(const o of [-1,1]){
+      const [length,color,blocks]=fit.blind,e=o<0?a:z,q=e+o*length,lo=Math.min(e,q),hi=Math.max(e,q)
+      b.sweep(blocks?'wall-brick':'cement',lo,hi,[[at(.1),-.41,.7],[at(.1),y]],color,blocks?finishPitch['wall-brick']*2:2)
+      // A kerb along the foot, and the end of the wall facing the tunnel.
+      b.sweep('cement',lo,hi,[[at(0),-.41,.6],[at(0),f-.75,.9],[at(.1),f-.75,1]],tint(color,.8),2)
+      b.box('cement',q-o*.15,at(.5),(y-.41)/2,.8,y+.41,.3,color)
+    }
     // The enamel leans out from the door heads up to the ceiling.
     const foot=f+2.94,lip=1.02
     const [enamel,plain]=fit.lining??[0xb9bcbe,false]
+    if(fit.shell!==undefined){
+      b.sweep('cement',a,z,[[at(.16),foot-.02,.8],[at(.16),y]],fit.shell,2)
+      // Joints between the cast bays of the slab.
+      for(const u of [-.9,-2.3])b.sweep('base',a,z,[[at(u)-.02,y-.006],[at(u)+.02,y-.006]],tint(fit.shell,.42))
+    }
     if(!hall)b.sweep('light',a,z,[[at(.31),foot,.8],[at(.42),foot+.1,.92],[at(lip),roof,1.06]],enamel)
     if(plain&&!hall)for(const d of marks(2.4))b.rod('light',b.coord(d,at(.44),foot+.1),b.coord(d,at(lip),roof-.01),.004,tint(enamel,.62),.02)
     if(fit.row){
@@ -272,9 +389,6 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       b.sweep('light',a,z,[[at(u+.004),h-.006],[at(u+.018),h+.008]],0x83878a)
     }
     if(fit.slate!==undefined)b.sweep('paving-gloss',a,z,[[at(.32),f+.006],[at(1.62),f+.006]],fit.slate,finishPitch.paving)
-    // The lit lining and rows of tubes lie as pale streaks on the polished stone.
-    if(polished)for(const [u,w] of [[1.12,.62],...fit.lights.filter(([q,kind])=>q>1.7&&kind==='line').map(([q])=>[q,.8])])
-      b.sweep('reflection',a+.3,z-.3,[[at(u-w/2),f+.021],[at(u+w/2),f+.021]],0xffffff,w)
     if(fit.glow?.includes('door'))b.sweep('strip',a,z,[[at(lip),roof-.012],[at(lip+.26),roof-.012]],0xf6f8f6)
     // Golden studs at each door, joined by one guide line along the platform.
     for(const car of cars)for(const off of train.doors){
@@ -326,16 +440,17 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       b.sweep('light',Math.min(from,to),Math.max(from,to),part,tint(fit.ceiling,.78),1,.8,undefined,
         d=>.96-.05*Math.cos((d-mid)*PI/1.6))
     }
-    ceiling(1.02,open,a,z)
+    for(const [u,v] of outside)ceiling(1.02,open,u,v)
     let from=a
     for(const [q,e,l] of flights.toSorted((p,o)=>p[0]-o[0])){
-      const [lo,hi]=[q+e*1.35,q+e*l].sort((p,o)=>p-o)
+      const [lo,hi]=[tall?q-e*fit.tall!:q+e*1.35,q+e*l].sort((p,o)=>p-o)
       if(lo>from+.2)ceiling(open,width,from,lo)
       from=hi
     }
     if(z>from+.2)ceiling(open,width,from,z)
-    for(const d of marks(1.2))b.box('light',d,at((1.05+(fit.form?1.7:width))/2),roof-.004,(fit.form?.7:width-1.1),.008,.01,0x74787b)
-    if(!fit.form)for(let u=2.2;u<open;u+=1.2)b.sweep('light',a,z,[[at(u),roof-.005],[at(u)+.012,roof-.005]],0x7c8083)
+    if(tall)tallRoom(at,width,open)
+    for(const d of marks(1.2))if(!inTall(d))b.box('light',d,at((1.05+(fit.form?1.7:width))/2),roof-.004,(fit.form?.7:width-1.1),.008,.01,0x74787b)
+    if(!fit.form)for(let u=2.2;u<open;u+=1.2)for(const [l,r] of outside)b.sweep('light',l,r,[[at(u),roof-.005],[at(u)+.012,roof-.005]],0x7c8083)
     if(fit.form==='vault'){
       // Shallow arch ribs across the vault, in shade on one edge: 521, 30571.
       const arc=points.slice(2,-2),lit=tint(fit.ceiling,.98),shade=tint(fit.ceiling,.47)
@@ -352,18 +467,23 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     if(fit.form==='battens')for(let u=width*.5+.12;u<width-.05;u+=.2){
       b.sweep('light',a,Math.min(z,Math.max(a,well)),[[at(u),roof+.12,.7],[at(u),roof],[at(u+.09),roof],[at(u+.09),roof+.12,.7]],0xaaa9a4)
     }
+    crossings(at,1.05,width-.03,d=>inWell(d,.3))
     fittings(at,width)
     if(fit.timber!==undefined)for(const [q,e] of flights){
-      const [lo,hi]=[q-e*8.4,q+e*1.3].sort((p,o)=>p-o)
+      const [lo,hi]=[q-e*fit.timber[1],q+e*1.3].sort((p,o)=>p-o)
       for(let u=width-2.7;u<width-.06;u+=.2)b.sweep('light',Math.max(a,lo),Math.min(z,hi),
-        [[at(u),roof,.6],[at(u),roof-.16],[at(u+.07),roof-.16],[at(u+.07),roof,.6]],fit.timber)
+        [[at(u),roof,.25],[at(u),roof-.16,.4],[at(u),roof-.16],[at(u+.08),roof-.16],[at(u+.08),roof-.16,.4],[at(u+.08),roof,.25]],fit.timber[0])
     }
-    for(const flight of flights)descent(at,width,...flight)
+    for(const flight of flights)for(const draw of [descent,coreFoot,exitCorner])draw(at,width,...flight)
     furniture(at,x,s,well)
+    if(fit.ribs)ribs(at,width,...fit.ribs)
     inlay(at,width,1.9,width-.3)
     if(fit.columns){
       const u=fit.columns.u??3
-      for(const [i,d] of marks(fit.columns.pitch,fit.columns.pitch/2).entries())if(!inWell(d,1.2))column(d,at(u),i,s,inWell(d,fit.columns.pitch+1.2))
+      for(const [i,d] of marks(fit.columns.pitch,fit.columns.pitch/2).entries()){
+        const near=inWell(d,fit.columns.pitch+1.2)
+        if(!inWell(d,1.2)&&(near||!fit.columns.sparse))column(d,at(u),i,s,near)
+      }
     }
     // Panels, a grey door and a green lamp on the plain end of the platform.
     const back=end>0?a:z,q=back-(-end)*.2
@@ -373,6 +493,38 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     for(const h of [.86,1.75,2.62])b.box('base',q+end*.03,at((width+.3)/2),f+h,width-.3,.012,.012,joint)
     b.box('paint',q+end*.04,at(width*.56),f+1.06,1.02,2.12,.05,tint(0xbcc2c2,1.14))
     b.box('light',q+end*.06,at(width*.56),f+2.34,.36,.17,.05,0x42a874)
+  }
+
+  /** Panelled room in front of the flight, open to the slab of the hall, with
+   * round floodlights on its walls. Gimpo Airport, photos 6390, 41332, 41473
+   * and 43647. The real room is taller still. */
+  function tallRoom(at:(u:number)=>number,width:number,open:number){
+    const [lo,hi]=tall!,e=end,lid=y-.05,mouth=e>0?lo:hi,back=e>0?hi:lo,rib=.5,[length,course]=fit.panel
+    b.sweep('light',lo,hi,[[at(1.02),lid],[at(width),lid]],tint(fit.ceiling,.8),1,.8)
+    // Wall above the enamel over the doors, and above the platform wall.
+    const sides:[number,number][]=[[1.03,1],[width-.014,-1]]
+    for(const [u,k] of sides){
+      b.sweep('paint',lo,hi,[[at(u),roof-.01],[at(u),lid]],white,1.02,1.8)
+      for(let h=roof+course;h<lid;h+=course)b.sweep('base',lo,hi,[[at(u+k*.006),h-.006],[at(u+k*.006),h+.006]],joint)
+      for(const d of marks(length))if(inTall(d))b.box('base',d,at(u+k*.006),(roof+lid)/2,.01,lid-roof,.012,joint)
+    }
+    // The low ceiling ends in a rounded edge below a panelled front.
+    const p=(u:number,t:number)=>b.coord(mouth-e*(rib-rib*Math.sin(t)),at(u),roof+rib-rib*Math.cos(t))
+    for(let i=0;i<6;i++){
+      const t=i*HALF/6,v=(i+1)*HALF/6
+      b.quad('paint',p(1.02,t),p(width,t),p(width,v),p(1.02,v),tint(fit.wall,1.2+.13*i))
+    }
+    b.box('paint',mouth,at((1.02+width)/2),(roof+rib+lid)/2,width-1.02,lid-roof-rib,.03,white)
+    for(let u=1.02+length;u<width;u+=length)b.box('paint',mouth+e*.018,at(u),(roof+rib+lid)/2,.012,lid-roof-rib,.01,joint)
+    b.box('paint',mouth+e*.018,at((1.02+width)/2),roof+rib+.01,width-1.02,.014,.01,joint)
+    // Above the walkway beside the flight.
+    b.box('paint',back,at((1.02+open)/2),(roof+lid)/2,open-1.02,lid-roof,.03,white)
+    for(const d of [mouth+e*1.1,back-e*1.6])for(const [u,k] of sides){
+      const h=roof+.55
+      b.rod('steel',b.coord(d,at(u),h),b.coord(d,at(u+k*.2),h),.03,0xaeb2b4)
+      b.rod('base',b.coord(d,at(u+k*.18),h),b.coord(d,at(u+k*.3),h),.17,0xc6cacc)
+      b.rod('lamp',b.coord(d,at(u+k*.3),h),b.coord(d,at(u+k*.31),h),.15,0xffffff)
+    }
   }
 
   function fittings(at:(u:number)=>number,width:number){
@@ -388,10 +540,9 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
         continue
       }
       for(const d of marks(pitch,pitch/2)){
-        if(!clear(d))continue
-        if(kind==='spot'){b.pole('lamp',d,at(u),level-.02,.08,.02,0xfffaf0);glint(d,at(u),.34,.24);continue}
+        if(!clear(d)||inTall(d,.3))continue
+        if(kind==='spot'){b.pole('lamp',d,at(u),level-.02,.08,.02,0xfffaf0);continue}
         const [w,l]=kind==='panel'?[.58,.58]:kind==='cross'?[1.16,.26]:[.24,1.16]
-        glint(d,at(u),w,l)
         b.box('light',d,at(u),level-.008,w+.06,.02,l+.06,0x9fa3a5)
         b.box('strip',d,at(u),level-.02,w,.014,l,0xfafcfa)
       }
@@ -405,6 +556,12 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     const face=x+s*.012,[length,course]=fit.panel
     b.sweep('granite',a,z,[[x+s*.022,f],[x+s*.022,f+fit.skirt]],0x2b2d30)
     if(fit.dado)b.sweep('paint',a,z,[[x+s*.006,f+fit.skirt],[x+s*.006,f+fit.dado[0]]],tint(fit.dado[1],1.98))
+    if(fit.vents){
+      const [h,color]=fit.vents,low=top-h
+      b.sweep('paint',a,z,[[x+s*.016,low],[x+s*.016,top-.03]],tint(color,.95))
+      for(let i=1;i<5;i++)b.sweep('steel',a,z,[[x+s*.018,low+h*i/5],[x+s*.045,low+h*i/5+.02]],color)
+      for(const d of marks(length))b.box('paint',d,x+s*.03,low+h/2,.04,h,.12,tint(fit.wall,1.6))
+    }
     if(fit.second!==undefined)for(const d of marks(length*2))
       b.box('paint',d+length/2,x+s*.006,(f+top)/2,.01,top-f,length,tint(fit.second,1.98))
     if(fit.stripe){
@@ -425,20 +582,21 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       for(let h=1.66;h<2.16;h+=.075)b.sweep('base',a,z,[[x+s*.05,f+h],[x+s*.05,f+h+.03]],0x5f6367)
       b.sweep('strip',a,z,[[x+s*.03,f+2.19],[x+s*.12,f+2.19]],0xf4f7f4)
     }
-    if(fit.form==='round')for(const d of marks(7.2)){
-      // Charcoal bands run up the wall and over the ceiling.
+    if(fit.form==='round')for(const d of fit.pilaster===undefined?marks(7.2):marks(8,4)){
+      // Charcoal bands run up the wall and over the ceiling. Pilasters end with the curve.
       if(inWell(d,.4))continue
       const across=(u:number)=>x+s*u
-      b.box('paint',d,across(.012),(f+top)/2,.024,top-f,.34,0x55585c)
+      b.box('paint',d,across(.012),(f+top)/2,.024,top-f,.34,fit.pilaster===undefined?0x55585c:tint(fit.pilaster,1.8))
       const arc=section(width).slice(2).map(([u,h]):[number,number]=>[across(width-u+.012),h-.012])
-      for(let i=1;i<arc.length;i++)b.rod('light',b.coord(d,...arc[i-1]),b.coord(d,...arc[i]),.006,0x4c4f53,.34)
+      for(let i=1;i<arc.length;i++)b.rod('light',b.coord(d,...arc[i-1]),b.coord(d,...arc[i]),.006,fit.pilaster??0x4c4f53,.34)
+      if(fit.pilaster!==undefined)continue
       const near=section(width)[1][0]
       b.box('light',d,across((width-near+width-1.4)/2+.01),roof-.012,width-1.4-(width-near)+.02,.012,.34,0x4c4f53)
     }
     // Coloured courses are laid in the same small tiles below the printed strip.
     for(const [h,size,color] of fit.bands??[]){
-      const glazed=fit.tile==='square'&&h<2.7
-      b.sweep(glazed?'wall-square':'paint',a,z,[[x+s*.018,f+h-size/2],[x+s*.018,f+h+size/2]],tint(color,glazed?1.5:1.8),glazed?finishPitch['wall-square']:1)
+      const glazed=(fit.tile==='square'||fit.tile==='upright')&&h<2.7,tile=`wall-${fit.tile as 'square'|'upright'}` as const
+      b.sweep(glazed?tile:'paint',a,z,[[x+s*.018,f+h-size/2],[x+s*.018,f+h+size/2]],tint(color,glazed?1.5:1.8),glazed?finishPitch[tile]:1)
     }
     let row=0
     for(let h=fit.skirt;h<top-f&&!fit.ribbed&&!fit.tile;h+=course,row++){
@@ -447,11 +605,27 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       if(fit.bond||!row)for(const d of marks(length,fit.bond&&row%2?length/2:0))
         b.box('base',d,face,fit.bond?f+h+high/2:(f+fit.skirt+top)/2,.01,fit.bond?high:top-f-fit.skirt,.012,joint)
     }
-    if(fit.glow?.includes('wall'))b.sweep('strip',a,z,[[x+s*.02,top-.2],[x+s*.02,top-.13]],0xf4f7f4)
+    if(fit.glow?.includes('wall'))for(const [u,v] of outside)b.sweep('strip',u,v,[[x+s*.02,top-.2],[x+s*.02,top-.13]],0xf4f7f4)
     if(fit.strips)for(const d of marks(fit.strips[1],fit.strips[1]/2)){
       b.box('paint',d,x+s*.03,(f+top)/2,.06,top-f,fit.strips[0],fit.strips[2]??0x33363b)
       if(fit.strips[2]!==undefined)continue
       for(let i=0;i<5;i++)b.box('rubber',d+(i-2)*fit.strips[0]/5,x+s*.066,(f+top)/2,.02,top-f,.05,0x1d1f22)
+    }
+    if(fit.frames){
+      // A row of small pictures under the ceiling and loose groups below it.
+      // Photos 523, 6714 and 6718. The pictures themselves are not copied.
+      const shades=[0x2f3a44,0x51606b,0x3b3029,0x6d7f86,0x28332d,0x7a6a55]
+      for(const [n,d] of marks(9.4,1.2).entries()){
+        if(inWell(d,3))continue
+        for(let i=0;i<14;i++){
+          const q=d-2.1+i*.32,h=2.5-.1*Math.sin(i*.45+n)
+          b.box('paint',q,x+s*.02,f+h,.02,.2,.13,shades[(i+n)%6])
+        }
+        for(let i=0;i<7;i++){
+          const q=d-2.4+i*.42,h=i%2?1.95:2.12
+          b.box('paint',q,x+s*.02,f+h-(i>3?.42:0),.02,.27,.19,shades[(i*2+n)%6])
+        }
+      }
     }
     // Timber screens and the lit name boards, facing the doors.
     if(!goldLine){
@@ -514,6 +688,18 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       }
       return
     }
+    if(kind==='grid'){
+      // Seohyeon, photographs 6020 and 33977: one course on each side of the
+      // columns, a third near the wall and crosspieces between them.
+      const u=fit.columns?.u??middle,wall=to-.75,wide=.42
+      for(const o of [-.82,.82])b.sweep(stone,a,z,[[at(u+o-wide/2),f+.005],[at(u+o+wide/2),f+.005]],color,1)
+      for(const d of marks(4)){
+        if(wall<u+1.6)break
+        if(!inWell(d,.3))b.box(stone,d,at((u+1.03+wall)/2),f+.004,wall-u-1.03,.007,wide,color)
+        if(!inWell(d+2,2))b.box(stone,d+2,at(wall),f+.004,wide,.007,4-wide,color)
+      }
+      return
+    }
     if(kind==='staves'){
       // Long slabs along the platform in two greys, each row half a step on.
       for(const [i,d] of marks(1.6).entries())for(let j=0;j<4;j++)
@@ -521,12 +707,17 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       return
     }
     if(kind==='blocks'){
-      // Blocks of five dark and four grey squares, two abreast.
-      for(const d of marks(3.6))for(let u=from+1;u<to-.6;u+=2.4)for(let i=-1;i<2;i++)for(let j=-1;j<2;j++){
-        const l=d+i*.46,v=u+j*.46
-        if(inWell(l,.3))continue
-        const p=(o:number,k:number)=>b.coord(l+o*.225,at(v+k*.225),f+.008)
-        b.quad(stone,p(-1,-1),p(1,-1),p(1,1),p(-1,1),(i+j)%2?0x96958f:color)
+      // Dark rings of three by three 0.4 m slabs round a pale one, four to a
+      // group. The corner of each that faces the middle of the group is pale.
+      const size=.4,near=from+.15
+      for(const g of marks(4))for(const o of [-1,1])for(const q of [-1,1]){
+        const piece=(row:number,column:number,wide:number)=>{
+          const l=g+o*row*size,v=near+(3.5+q*column)*size,w=wide*size/2-.004
+          if(inWell(l,.2)||v+w>to)return
+          const p=(i:number,k:number)=>b.coord(l+i*(size/2-.004),at(v+k*w),f+.008)
+          b.quad(stone,p(-1,-1),p(1,-1),p(1,1),p(-1,1),color)
+        }
+        piece(3,2,3);piece(2,1,1);piece(2,3,1);piece(1,2.5,2)
       }
       return
     }
@@ -542,9 +733,10 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     }
     if(kind==='rows'){
       // A row of four squares, black at the ends and straw in the middle,
-      // then a thin black bar.
-      for(const [i,d] of marks(3).entries()){
-        if(i%2){slab(d,middle,2.4,.12);continue}
+      // then a thin black bar and two black squares apart, every 1.2 m.
+      for(const [i,d] of marks(1.2).entries()){
+        if(i%3===1){slab(d,middle,2.4,.12);continue}
+        if(i%3===2){for(const o of [-.6,.6])slab(d,middle+o,.58,.58);continue}
         for(let j=0;j<4;j++)slab(d,middle-.9+j*.6,.58,.58,j%3?0xb9a566:color)
       }
       return
@@ -557,6 +749,11 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
         const [q,v]=[p(0,tip),p(.42,tip)],[g,h]=[p(reach,from),p(reach+.42,from)]
         if(o*Math.sign(at(1)-at(0))>0)b.quad(stone,q,g,h,v,color);else b.quad(stone,v,h,g,q,color)
       }
+      return
+    }
+    if(kind==='line'){
+      // One line of squares down the middle, a little to either side in turn.
+      for(const [i,d] of marks(1.2).entries())slab(d,middle+(i%2?.12:-.12),.6,.6)
       return
     }
     for(const [i,d] of marks(kind==='squares'?1.8:1.5).entries()){
@@ -577,7 +774,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       if(u>1)b.box('paint',along((shaft+1.35)/2),lane(u),(roof+top)/2,.06,top-roof,shaft-1.35,white)
       b.box('light',along((shaft+1.35)/2),lane(u===.02?.1:2.6),roof+.62,.03,.07,shaft-1.5,0xf2f4f2)
     }
-    b.box('paint',along(1.35),lane(1.37),(roof+top)/2,2.7,top-roof,.06,white)
+    if(!tall)b.box('paint',along(1.35),lane(1.37),(roof+top)/2,2.7,top-roof,.06,white)
     if(!up)b.box('light',along((shaft+1.35)/2),lane(1.37),top,2.7,.04,shaft-1.35,0xa3a6a8)
     const run=going,steps=Math.min(hall||up?climb:20,Math.floor(shaft/run))
     const slope=Math.atan(rise/run),length=Math.hypot(run,rise)*steps
@@ -629,12 +826,38 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     for(let i=0;i<5;i++)b.box('steel',back+e*.012,lane(1.37),f+2.32+i*.06,1.1,.034,.02,0x8d9295)
   }
 
+  /** The darker foot of the panels round a flight, laid over them. */
+  function coreFoot(at:(u:number)=>number,width:number,start:number,e:number,shaft:number){
+    if(!fit.coreDado)return
+    const [h,color]=fit.coreDado,shade=tint(color,1.5),low=fit.skirt
+    // The cladding rises with the steps from 0.12 m.
+    const slope=.163/.3,near=(low-.12)/slope,full=(h-.12)/slope
+    for(const [u,o] of [[-.01,-.006],[2.75,.006]]){
+      const p=(t:number,v:number)=>b.coord(start+e*t,at(width-u-o),f+v)
+      b.quad('paint',p(near,low),p(full,low),p(full,h),p(near,low),shade)
+      b.quad('paint',p(full,low),p(shaft,low),p(shaft,h),p(full,h),shade)
+    }
+    const back=start+e*(shaft+.036)
+    for(const u of [.26,2.48])b.box('paint',back,at(width-u),f+(low+h)/2,.5,h-low,.016,tint(color,1.62))
+  }
+
+  /** Coloured panel that wraps the corner behind a flight, on every side open to an aisle. */
+  function exitCorner(at:(u:number)=>number,width:number,start:number,e:number,shaft:number){
+    if(fit.exitCorner===undefined)return
+    const low=f+fit.skirt,h=roof-low,back=start+e*shaft,color=tint(fit.exitCorner,1.5)
+    for(const o of width<3?[-1,1]:[1]){
+      const u=o>0?2.75:-.01
+      b.box('paint',back-e*.42,at(width-u-o*.012),low+h/2,.024,h,.92,color)
+      b.box('paint',back+e*.052,at(width-u+o*.21),low+h/2,.44,h,.024,color)
+    }
+  }
+
   /** Black sign case on two black hangers. */
   function hang(d:number,x:number,label:string,w:number,h:number){
-    const level=f+2.62
+    const level=f+2.62,lid=inTall(d)?y-.05:roof
     b.box('rubber',d,x,level,w+.06,h+.06,.13,0x202226)
     b.face(label,d-.069,x,level,w,h,0);b.face(label,d+.069,x,level,w,h,PI)
-    for(const o of [-1,1])b.box('rubber',d,x+o*w*.36,(roof+level+h/2)/2,.045,roof-level-h/2+.05,.045,0x26282b)
+    for(const o of [-1,1])b.box('rubber',d,x+o*w*.36,(lid+level+h/2)/2,.045,lid-level-h/2+.05,.045,0x26282b)
   }
 
   function furniture(at:(u:number)=>number,x:number,s:number,well:number){
@@ -658,6 +881,15 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       stool(q,x-s*.36)
     }
     if(fit.purifier)for(const d of [-11.3,-2.3])purifier(b,mid+e*d,x,-s,f)
+    if(fit.cabinetBench){
+      // Gochon: photo 524.
+      const d=mid-e*2.4,q=x-s*.36
+      b.box('base',d,x-s*.33,f+.88,.6,1.68,.78,0x2f3235);b.box('base',d,x-s*.33,f+.03,.52,.06,.7,0x17181a)
+      b.box('light',d,x-s*.635,f+1.42,.012,.34,.46,0x55606a);b.box('base',d,x-s*.635,f+.62,.012,.6,.56,0x1d2022)
+      b.box('steel',d-e*1.45,q,f+.24,.5,.48,.62,0xb9b7b0)
+      for(const o of [-.17,-.06,.05,.16])b.box('steel',d-e*2.7,q+o,f+.42,.07,.05,1.9,0xc2c4c5)
+      b.box('steel',d-e*3.6,q,f+.2,.44,.4,.06,0xa8abad)
+    }
   }
 
   /** Timber seat between two black end blocks, with thin steel dividers. */
@@ -683,7 +915,8 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       b.box(key,d,x,y,(r+extra)*2,h,(r+extra)*2,color):b.pole(key,d,x,y,r+extra,h,color)
     shaft(style==='clay'?'post-clay':'paint',f+h/2,0,h,style==='clay'?0xffffff:tint(color,1.8))
     shaft('base',f+.07,.012,.14,base??0x303337)
-    if(ring)shaft('paint',f+ring[0],.008,ring[1],tint(ring[2],1.8))
+    // Columns in the colour of the stairs are plain.
+    if(ring&&color!==exit)shaft('paint',f+ring[0],.008,ring[1],tint(ring[2],1.8))
     const seat=fit.columns!.seat
     if(seat!==undefined){
       b.pole('paint',d,x,f+.2,r+.1,.4,tint(0x6d5c4b,.9))
@@ -720,6 +953,14 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       b.pole('steel',d,x,f+.08,r+.03,.16,0x9da1a2)
       b.pole('paint',d,x,roof-.05,r+.42,.1,tint(pale,1.2))
       b.pole('granite',d,x,f+.006,r+.3,.012,0x6a6b6c)
+    }else if(style==='fluted'){
+      // Narrow upright grooves all round the shaft, with no level joints.
+      const n=Math.round(2*PI*r/.13),q=r+.004,half=.009/q
+      const p=(t:number,y:number)=>b.coord(d+Math.sin(t)*q,x+Math.cos(t)*q,y)
+      for(let k=0;k<n;k++){
+        const t=2*PI*k/n
+        b.quad('paint',p(t-half,f+.14),p(t+half,f+.14),p(t+half,f+h),p(t-half,f+h),tint(color,1.38))
+      }
     }else if(style==='rings'){
       for(const k of [.9,1.8,2.7])b.pole('base',d,x,f+k,r+.004,.012,0x6c7073)
     }else if(style==='clay'){
@@ -776,6 +1017,8 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     const plaque=labels.plaque,w=plaque?.width??1.6,h=plaque?.height??.8
     // Full-height glass panels fill the wall from the skirting to the ceiling.
     const level=h>2?f+(fit.skirt+fit.roof)/2:fit.form==='arch'?f+1.9:f+(fit.level??1.62)+(plaque?.lift??0)
+    if(fit.wave)migeumWave(b,x,s,f,a,z,d=>inWell(d,-1.4))
+    if(fit.steps)for(const [i,d] of marks(16,8*dir).entries())seohyeonBay(b,d,x,s,f,i%2>0,a,z)
     for(const d of marks(16,8*dir)){
       if(inWell(d,w/2+.3))continue
       if(fit.flare!==undefined){
@@ -783,6 +1026,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
         b.box(stone,d,x+s*.008,(f+roof)/2,.014,roof-f,.96,fit.flare)
         for(const o of [-1,1])b.quad(stone,p(o*.48,roof-.62),p(o*.48,roof),p(o*1.2,roof),p(o*1.2,roof-.02),fit.flare)
       }
+      if(fit.tab)b.box('paint',d,x+s*.008,level,.014,fit.tab[1],fit.tab[0],tint(fit.tab[2],1.5))
       if(!fit.upright&&fit.form!=='arch'&&(!plaque||plaque.edge!==undefined))b.box('paint',d,x+s*.03,level,.05,h+.03,w+.03,0x3a4148)
       if(fit.upright){
         plate(d,x,s)
@@ -873,20 +1117,20 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       }
       slab(-1.5,1.5,from,z)
       for(const d of marks(1.35))if(!inWell(d,-1.3))b.box('light',d,centre,roof-.004,span*2,.008,.012,tint(fit.ceiling,.5))
+      crossings(u=>centre+u,-span,span,d=>inWell(d,.3))
     }
     for(const s of [-1,1]){
       const at=(u:number)=>centre+s*(half-u)
+      if(fit.border)b.sweep('light',a,z,[[at(fit.border[0]),roof-.006],[at(fit.border[1]),roof-.006]],tint(fit.border[2],.9))
       for(const [row,kind,pitch] of fit.lights)for(const d of marks(pitch,pitch/2)){
         // Rows counted from the back wall belong to side platforms only.
         if(row<0||row>=half-1.5&&inWell(d,-1)||open(d,.2))continue
         if(kind==='spot'){
           b.pole('steel',d,at(row),roof+.02,.15,.08,0x8f9395)
           b.pole('lamp',d,at(row),roof-.03,.115,.02,0xfffaf0)
-          glint(d,at(row),.34,.24)
           continue
         }
         const [w,l]=kind==='panel'?[.58,.58]:kind==='cross'?[1.3,.3]:[.24,1.2]
-        glint(d,at(row),w,l)
         b.box('light',d,at(row),roof-.008,w+.06,.02,l+.06,0x9fa3a5)
         b.box('strip',d,at(row),roof-.02,w,.014,l,0xfafcfa)
       }
@@ -901,7 +1145,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       for(const d of marks(4.8,1))if(!inWell(d,2.6))stool(d,centre)
     }else for(const [i,d] of marks(fit.columns!.pitch,fit.columns!.pitch/2).entries()){
       if(inWell(d,fit.columns!.r+.5)||fit.arcade&&Math.abs(d-mid)<12.6)continue
-      column(d,centre,i)
+      column(d,centre,i,0,inWell(d,fit.columns!.pitch+1.2))
       if(fit.columns!.other!==undefined){
         const o=d+fit.columns!.pitch/2
         if(o<z-2&&!inWell(o,1.3))stool(o,centre)
@@ -911,9 +1155,22 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       if(i%2===0&&fit.columns!.seat===undefined)for(const o of [-1,1])for(const k of [-.36,.36])
         if(!inWell(d+o*(fit.columns!.r+1.2),.6))cube(d+o*(fit.columns!.r+1.1),centre+k)
     }
+    if(fit.machine){
+      // Digital Media City: photo 24642. No maker's mark is copied.
+      const c=marks(fit.columns!.pitch,fit.columns!.pitch/2).find((d,i)=>i%2>0&&d>mid-2*fit.columns!.pitch&&!inWell(d,4))
+      if(c!==undefined){
+        const d=c+fit.columns!.r+.75
+        b.box('paint',d,centre,f+.93,.8,1.82,1.12,0xa8232a)
+        for(const o of [-1,1]){
+          b.box('light',d-.14,centre+o*.405,f+1.28,.012,.92,.7,0xdfe6e4)
+          for(let i=0;i<3;i++)b.box('base',d-.14,centre+o*.413,f+.98+.29*i,.012,.13,.64,[0x9c4a3f,0x4a7f9c,0xb98f3e][i])
+          b.box('rubber',d-.1,centre+o*.405,f+.4,.012,.2,.62,0x22262a)
+        }
+      }
+    }
     if(fit.arcade)for(const s of [-1,1])arcade(centre,s)
     // The flights rise beside each other in the middle of the island.
-    for(const flight of flights)descent(u=>centre-1.37+u,2.74,...flight)
+    for(const flight of flights)for(const draw of [descent,coreFoot,exitCorner])draw(u=>centre-1.37+u,2.74,...flight)
     // Islands have no wall behind them. The plates hang on the stair panels.
     if(fit.upright)for(const [q,e,l] of flights)for(const o of [-1,1])plate(q+e*Math.min(l-.8,5.3),centre+o*1.385,o)
     inlay(u=>centre+u,2*half,-half+1.9,half-1.9)
@@ -1023,7 +1280,13 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       b.box('paint',w+e*.25,centre,(f+roof)/2,width-.5,roof-f,.04,tint(fit.wall,1.32))
       b.box('rubber',w+e*.2,centre,f+1.15,2.1,2.3,.04,0x2b2e31)
       hang(mid+e*(st.half-1.3),centre,labels.exit,2.2,.4)
-      b.sweep('ribs',Math.min(mid,mid+e*(st.half-1)),Math.max(mid,mid+e*(st.half-1)),[[centre-.15,f+.011],[centre+.15,f+.011]],tint(0xfff0dc,.9),.29)
+      // One guide strip runs across from door to door outside the totem and
+      // meets another from the fare gates. Photos 6363, 19298 and 30561.
+      const cross=cars.flatMap(car=>train.doors.map(off=>car-off)).reduce((p,q)=>Math.abs(q-mid-e*8.6)<Math.abs(p-mid-e*8.6)?q:p)
+      const last=mid+e*(st.half-1),pad=tint(0xfff0dc,.9)
+      b.sweep('ribs',cross-.15,cross+.15,[[centre-half+.82,f+.012],[centre+half-.82,f+.012]],pad,.29)
+      b.sweep('ribs',Math.min(cross+e*.3,last),Math.max(cross+e*.3,last),[[centre-.15,f+.012],[centre+.15,f+.012]],pad,.29)
+      b.sweep('bumps',cross-.3,cross+.3,[[centre-.3,f+.013],[centre+.3,f+.013]],pad,.3)
     }
     inlay(u=>centre+u,width,-half+2,half-2)
   }

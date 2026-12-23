@@ -83,7 +83,7 @@ impl Pen<'_> {
     pub fn wall(&self, a: Spot, z: Spot, low: f64, high: f64, color: u32, out: f64) {
         self.sheet(Mat::BASE, [a, z], [low, high], color, out);
     }
-    fn sheet(&self, key: Mat, [a, z]: [Spot; 2], [low, high]: [f64; 2], color: u32, out: f64) {
+    pub fn sheet(&self, key: Mat, [a, z]: [Spot; 2], [low, high]: [f64; 2], color: u32, out: f64) {
         let l = length(a, z);
         if l < 0.05 || high - low < 0.02 {
             return;

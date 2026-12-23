@@ -5,7 +5,7 @@ import {gunzipSync} from 'node:zlib'
 import {Vector3} from 'three'
 import {coverAt,decodeCover} from '../src/seoul/cover.ts'
 import {fieldCos as c,fieldSin as s,cropIndex,embankments,landMask} from '../src/scene/fields.ts'
-import {farmLots,jeongokLots,plantBeds} from '../src/scene/farmland.ts'
+import {daegokLots,farmLots,jeongokLots,plantBeds} from '../src/scene/farmland.ts'
 
 const cropland={'0,-1':new Uint8Array(65536).fill(3)}
 
@@ -89,4 +89,17 @@ test('compact Jeongok infill keeps every corner off fields, woods and water',()=
     for(const a of [-w/2,w/2])for(const b of [-l/2,l/2])
       assert.equal(coverAt(cover,x+a*cos-b*sin,z+a*sin+b*cos),0)
   }
+})
+
+test('vinyl houses fill the fields north of the bank past Daegok and keep off the woods and each other',()=>{
+  const open={'-4,-2':new Uint8Array(65536).fill(3)},lots=[],flat=()=>7
+  for(let i=-60;i<=-53;i++)for(let j=-33;j<=-27;j++)lots.push(...daegokLots(open,i,j,flat,()=>true))
+  assert.ok(lots.length>25&&lots.length<60,String(lots.length))
+  for(const [n,a] of lots.entries())for(const e of lots.slice(n+1)){
+    const x=e.x-a.x,z=e.z-a.z
+    assert.ok(Math.abs(x*c-z*s)>27||Math.abs(x*s+z*c)>58)
+  }
+  const wood={'-4,-2':new Uint8Array(65536).fill(2)}
+  for(let i=-60;i<=-53;i++)for(let j=-33;j<=-27;j++)assert.equal(daegokLots(wood,i,j,flat,()=>true).length,0)
+  assert.equal(daegokLots(open,-57,-30,(x,z)=>7+x*.2,()=>true).length,0)
 })

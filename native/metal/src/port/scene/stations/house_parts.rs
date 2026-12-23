@@ -60,6 +60,24 @@ impl Site<'_> {
         self.b.face(key, d, self.q + self.s * v, self.base - self.rail + y, w, h, yaw, geometry::WHITE, 0.);
     }
 }
+/// What the shared parts draw into: a site, or its mirror image.
+#[allow(clippy::too_many_arguments)]
+pub trait Plan {
+    fn box_(&self, key: Mat, u: f64, v: f64, y: f64, along: f64, deep: f64, high: f64, color: u32);
+    fn quad(&self, color: u32, p: &[Spot]);
+    fn rod(&self, e: Spot, f: Spot, r: f64, color: u32);
+}
+impl Plan for Site<'_> {
+    fn box_(&self, key: Mat, u: f64, v: f64, y: f64, along: f64, deep: f64, high: f64, color: u32) {
+        Site::box_(self, key, u, v, y, along, deep, high, color);
+    }
+    fn quad(&self, color: u32, p: &[Spot]) {
+        Site::quad(self, color, p);
+    }
+    fn rod(&self, e: Spot, f: Spot, r: f64, color: u32) {
+        Site::rod(self, e, f, r, color);
+    }
+}
 #[derive(Clone, Copy, PartialEq)]
 pub enum Axis {
     U,
@@ -135,14 +153,14 @@ pub const WHITE: u32 = 0xecece8;
 pub const PALE: u32 = 0xdcdfdf;
 pub const SLATE: u32 = 0x8fa3a8;
 /// Panel joints on a wall facing away from the tracks.
-pub fn joints(s: &Site, u: f64, v: f64, along: f64, lo: f64, hi: f64, pitch: f64) {
+pub fn joints(s: &impl Plan, u: f64, v: f64, along: f64, lo: f64, hi: f64, pitch: f64) {
     for y in js::upto(lo + pitch, hi - 0.2, pitch) {
         s.box_(Mat::BASE, u, v, y, along, 0.03, 0.035, 0xa9adad);
     }
 }
 /// Glazed front with white mullions, as an opaque reflective tint.
 #[allow(clippy::too_many_arguments)]
-pub fn glazed(s: &Site, u: f64, v: f64, along: f64, lo: f64, hi: f64, pitch: f64, tint: u32) {
+pub fn glazed(s: &impl Plan, u: f64, v: f64, along: f64, lo: f64, hi: f64, pitch: f64, tint: u32) {
     s.box_(Mat::PAINT, u, v, (lo + hi) / 2., along, 0.12, hi - lo, tint);
     let n = js::max(1., js::round(along / pitch));
     for i in js::range_to(0., n) {

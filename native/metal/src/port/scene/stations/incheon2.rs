@@ -5,6 +5,7 @@
 //! below the deck. Three roofs are told apart in the photographs linked from
 //! docs/seoul-elevated-platforms.md. All dimensions are estimated from the
 //! people, doors and trains in the pictures.
+use super::bridge_hall::end_hall;
 use super::geombawi::geombawi_passages;
 use super::grand_park::grand_park_bridge;
 use super::shell_exits::shell_exits;
@@ -12,6 +13,7 @@ use crate::course::{Course, Platform};
 use crate::geom::Color;
 use crate::js;
 use crate::material::{Mat, mat};
+use crate::scene::concourse::{keep_hall, station_hall};
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 use crate::scene::platform_access::{UNDERPASS_DROP, stair_holes, under_deck, underpass_steps};
@@ -96,6 +98,19 @@ pub fn incheon2_station(b: &Batch, st: &Platform, kind: Kind, aprons: &[Apron], 
     }
     for side in [-1., 1.] {
         platform(s, side, kind);
+    }
+    // The part for people on foot takes the building from the foot of the stairs
+    // to its end wall. Its windows lie behind those of the outer wall.
+    let wells = [-1., 1.].map(|k| c + k * (st.edge + c + r) / 2.);
+    let at = st.d + 6.82;
+    if let Some(mut room) = end_hall(at, 1., z + 2.1 - at, c - r + 0.5, c + r - 0.5, &wells, 13.82, Some(f - UNDERPASS_DROP), 2.3) {
+        if kind == Kind::Hall {
+            // The link to the footbridge of Incheon Grand Park starts beside one door.
+            room.mouths = [c - 3.1, c + 3.1];
+        } else {
+            room.windows = Some([[room.a + 1.2, st.d + 12.8]; 2]);
+        }
+        keep_hall(&b.course, st, room);
     }
     ticket_hall(s, kind);
 }
@@ -648,8 +663,17 @@ fn ticket_hall(&Section { b, st, f, a, z, c, r, .. }: &Section, kind: Kind) {
     let w = r - 0.1;
     let front = kind == Kind::Hall;
     b.sweep(Mat::CEMENT, low, high, &[P(c - w, HALL_BOTTOM), P(c + w, HALL_BOTTOM)], 0x9d9f9c, 2., 3.2);
-    b.sweep(Mat::GRANITE, low, high, &[P(c - w + 0.1, floor), P(c + w - 0.1, floor)], 0xb7b2aa, 2., 3.2);
+    let room = station_hall(&b.course, st);
+    let ends = room.as_ref().map_or(vec![[low, high]], |room| vec![[low, room.a - 0.1], [room.z + 1.7, high]]);
+    for [u, v] in ends {
+        if v - u > 0.02 {
+            b.sweep(Mat::GRANITE, u, v, &[P(c - w + 0.1, floor), P(c + w - 0.1, floor)], 0xb7b2aa, 2., 3.2);
+        }
+    }
     for i in (-3..=3).map(f64::from) {
+        if room.as_ref().is_some_and(|room| st.d + i * 6.2 >= room.a - 0.7) {
+            continue;
+        }
         for k in [-1., 1.] {
             b.box_(Mat::LAMP, st.d + i * 6.2, c + k * 4.4, -1.46, 0.6, 0.05, 1.2, 0xf6f8f4);
         }

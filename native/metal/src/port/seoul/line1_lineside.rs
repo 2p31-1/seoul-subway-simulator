@@ -50,5 +50,29 @@ pub static LINESIDE: &[LinesideRow] = &[
     ("cab", "panel", 2., &[-8252.1, 6805.2, -8232.1, 6791.9, -8213.7, 6775.8, -8143.7, 6721.3, -8099.2, 6685.4, -7960.1, 6577.5], 3.),
     ("cab", "foldedPale", 1., &[-7282.9, 6166.1, -7205.8, 6123.7, -7176.5, 6111., -7161.3, 6105.7, -7140.1, 6094.6], 0.),
     ("cab", "foldedPale", 1., &[-6733.3, 5915.3, -6610.8, 5854.1, -6589.6, 5842.2], 0.),
+    ("cab", "greenMesh", 2., &[5339.7, 40596.4, 5390.9, 40606.6, 5423.1, 40615.8, 5455.4, 40623.7], 0.),
     ("cab", "greenMesh", 2., &[5459.3, 40624.6, 5498.3, 40633.8, 5537., 40643.4, 5575.3, 40653.8, 5613.7, 40664.8, 5652.5, 40675.6, 5691.4, 40685.5, 5729.1, 40696.3, 5764.7, 40710.9, 5798.6, 40730.2, 5832.5, 40752.1, 5868.3, 40772.1, 5906.7, 40786.8, 5946.5, 40796.2, 5986.1, 40803.7], 0.),
+];
+
+/// Source, height, spacing, x and z pairs. Trees along the line as the side
+/// windows show them; the exact places and the species are not mapped.
+pub type Grove = (&'static str, f64, f64, &'static [f64]);
+#[rustfmt::skip]
+pub static GROVES: &[Grove] = &[
+    // Behind the block wall north of Doksan (#54166, #54167).
+    ("cab", 7.4, 10.5, &[-7895.3, 10848.8, -8052.4, 10403.7]),
+    // Beyond the street east of the Seodongtan branch (#56011-#56026).
+    ("cab", 8.2, 6.4, &[5317.4, 40594.7, 5352.5, 40606.2, 5388.2, 40614.9, 5427.1, 40626.1, 5465.8, 40635.5, 5504.1, 40644.5, 5541.9, 40653.9, 5579.5, 40664.2, 5617.3, 40675.1, 5655.7, 40685.5, 5694., 40695.2, 5730.2, 40705.8, 5764., 40720.2, 5796.7, 40739.1, 5830.2, 40760.6, 5866.4, 40780.6, 5905.6, 40795.1, 5945.6, 40804.4, 5984.4, 40811.7]),
+    // Thicket on the bank between Gasan and Guro (#54175-#54177).
+    ("cab", 2.6, 1.9, &[-8650.7, 8500.7, -8651.7, 8467.4, -8652.7, 8434., -8653.8, 8400.6, -8653.7, 8367.1, -8653.7, 8333.7, -8653.7, 8300.3, -8659.4, 8270.6, -8665.2, 8241., -8672.3, 8201.3, -8674.6, 8161.4, -8676.9, 8121.4, -8679.3, 8081.5, -8681.7, 8041.6, -8683.9, 8001.7, -8686., 7961.8, -8688.2, 7921.7]),
+];
+
+/// Source, height above the rail, depth away from the line, the two ends of
+/// the side which faces it. Long low buildings seen from the side windows;
+/// their place along the line is read to within some 80 m.
+pub type LowHall = (&'static str, f64, f64, [f64; 4]);
+pub static SHEDS: [LowHall; 1] = [
+    // White with two dull red bands over a row of windows, north of
+    // Geumcheon-gu Office (#54162). The map leaves this strip empty.
+    ("cab", 4.7, 6.6, [-7554.4, 11842.8, -7583.8, 11752.7]),
 ];

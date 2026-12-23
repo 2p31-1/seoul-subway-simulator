@@ -3,8 +3,9 @@ import assert from 'node:assert/strict'
 import db from '../public/data/seoul.json' with {type:'json'}
 import {departure} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
-import {wallPattern} from '../src/scene/stations/wall-patterns.ts'
+import {paintWall,wallPattern} from '../src/scene/stations/wall-patterns.ts'
 import {Station} from '../src/scene/station.ts'
+import {hallHoles} from '../src/scene/concourse.ts'
 
 function platform(route,id,dir){
   const {plan,tracks}=departure(db,route,dir===1?0:db[route].stops.length-1,dir)
@@ -69,3 +70,40 @@ for(const dir of [1,-1]){
     }
   })
 }
+
+test('the navy stripes of Gangnam close up towards both platform ends and stay on the wall',()=>{
+  const pattern=wallPattern('K2','222',1),quads=[]
+  const b={coord:(d,x,y)=>({d,x,y}),quad:(_key,p,q,r,s)=>quads.push([p,q,r,s]),sweep(){throw Error('no sweep')}}
+  paintWall(b,pattern,{a:-102,z:102,x:-3,sign:1,floor:1.124,top:4.2,centre:0,half:102,dir:1,wall:pattern.wall,light:()=>1,shade:[[0,1],[5,1]]})
+  for(const q of quads)for(const p of q)assert.ok(p.d>=-102&&p.d<=102&&p.y<=4.2)
+  const navy=(from,to)=>{
+    let sum=0
+    for(const [p,q] of quads)if(Math.abs(p.y+.36)<1e-9)sum+=Math.max(0,Math.min(q.d,to)-Math.max(p.d,from))
+    return sum/(to-from)
+  }
+  for(const s of [-1,1]){
+    const at=(u,v)=>s<0?navy(-v,-u):navy(u,v)
+    assert.ok(at(98,102)>.85,'navy at the end')
+    assert.ok(at(98,102)>at(93,97)&&at(93,97)>at(87,91),'fades inwards')
+  }
+  assert.ok(navy(-70,70)<.12&&navy(-70,70)>.02)
+})
+
+test('Line 1 pipes stay under the bare slab, clear of the lights, the doors and the stairs',()=>{
+  let checked=0
+  for(const dir of [1,-1])for(const id of ['124','125','130','131','133']){
+    const {model,sweeps}=platform('K1',id,dir),{y,aprons,hall}=model
+    const pipes=sweeps.filter(s=>s.key==='paint'&&Math.min(...s.points.map(p=>p[1]))>y-.36&&Math.max(...s.points.map(p=>p[1]))<y+.05)
+    assert.ok(pipes.length>=5,id)
+    assert.ok(!sweeps.some(s=>s.key==='ceiling-panel'))
+    for(const {a,z,points} of pipes){
+      const l=Math.min(...points.map(p=>p[0])),r=Math.max(...points.map(p=>p[0]))
+      assert.ok(aprons.some(p=>l>p.left+(p.fence<0?0:.55)&&r<p.right-(p.fence>0?0:.55)),id+' '+l)
+      for(const [u,v] of hall?hallHoles(hall):[]){
+        checked++
+        assert.ok(z<=hall.well[0]||a>=hall.well[1]||r<=u||l>=v,id+' over the stairs')
+      }
+    }
+  }
+  assert.ok(checked>50)
+})

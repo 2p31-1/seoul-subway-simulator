@@ -4,14 +4,20 @@
 //! station: stairs, paid area, gates, open area and two exits. The kit of
 //! parts is read off photographs. The plan and the sizes are estimates.
 //! It is only built for a person on foot. See docs/seoul-concourse.md.
+use super::floor_mirror::{Floor, Hole, mirror_lamps};
 use super::geometry::*;
 use super::korean_signs::{is_korail, station_font};
-use super::platform_finish::{CEILING, CEILING_PITCH, Clad, Finish, GLINT, GLOSS_PAVING, PAVING, PAVING_PITCH, TACTILE_TINT, Wall, tile_shaft};
+use super::platform_finish::{CEILING, CEILING_PITCH, Clad, Finish, GLOSS_PAVING, PAVING, PAVING_PITCH, TACTILE_TINT, Wall, tile_shaft};
 use super::signs::{Sheet, Signs};
 use super::stations::hall_crown::{Crown, Oval, crown_ceiling, crown_oval, hall_crown, in_oval};
+use super::stations::line34_halls::line_hall;
 use super::stations::nine_ceiling::{Room, Skip, nine_beds, nine_ceiling, nine_vault};
 use super::stations::nine_desk::{nine_desk, nine_mural};
 use super::stations::own_halls::{Post, own_ceiling, own_hall};
+use super::stations::uline_hall::{in_uline_oval, u_line_floor, u_line_office, u_line_oval, u_line_ring};
+use super::stations::bridge_hall::hall_footing;
+use super::stations::line34_halls::Way;
+use super::stations::line1_halls::{charcoal_boards, slat_ceiling, slat_hall, steel_heads};
 use super::subway_entrances::entrances;
 use crate::canvas::{Align, Baseline, Font, Pen, canvas_map, css};
 use crate::course::{Course, Platform};
@@ -301,6 +307,7 @@ enum Gallery {
 enum Column {
     Round,
     Square,
+    None,
 }
 /// Depth of the upper floor behind its railing.
 const LEDGE: f64 = 3.4;
@@ -314,8 +321,6 @@ struct Paints {
     /// Matt tiles of 0.4 m instead of polished slabs.
     tiled: bool,
     tall: Option<f64>,
-    /// The floor mirrors the lamps.
-    polish: bool,
     column: Option<Column>,
     /// Facing of the columns.
     shell: Option<Clad>,
@@ -327,6 +332,9 @@ struct Paints {
     gallery: Option<Gallery>,
     #[serde(skip)]
     shades: Shades,
+    /// Hoops round every column: height above the floor, depth and colour.
+    #[serde(skip)]
+    hoops: &'static [(f64, f64, u32)],
     /// No booth stands beside the gates.
     #[serde(skip)]
     open: bool,
@@ -352,6 +360,10 @@ struct Shades {
     guide: Option<u32>,
     /// Sill of a square ticket office.
     counter: Option<u32>,
+    /// Frames of the windows.
+    frame: Option<u32>,
+    /// Columns dressed as trees.
+    tree: Option<u32>,
     /// Coloured bands across the ceiling through the rows of columns.
     lattice: Option<u32>,
     crown: Option<u32>,
@@ -376,6 +388,10 @@ struct Row<'a> {
     dado: Option<&'a str>,
     guide: Option<&'a str>,
     counter: Option<&'a str>,
+    frame: Option<&'a str>,
+    tree: Option<&'a str>,
+    #[serde(default)]
+    hoops: Vec<(f64, f64, &'a str)>,
     lattice: Option<&'a str>,
     crown_color: Option<&'a str>,
 }
@@ -397,10 +413,13 @@ static PAINTS: LazyLock<HashMap<(&str, &str), Paints>> = LazyLock::new(|| {
             dado: color(row.dado),
             guide: color(row.guide),
             counter: color(row.counter),
+            frame: color(row.frame),
+            tree: color(row.tree),
             lattice: color(row.lattice),
             crown: color(row.crown_color),
         };
-        let paint = Paints { shades, open: row.booth == Some("none"), bare: row.band == Some("none"), ..row.paint };
+        let hoops = row.hoops.iter().map(|&(at, deep, c)| (at, deep, color(Some(c)).unwrap())).collect::<Vec<_>>().leak();
+        let paint = Paints { shades, hoops, open: row.booth == Some("none"), bare: row.band == Some("none"), ..row.paint };
         for id in row.ids {
             paints.insert((row.route, id), paint);
         }
@@ -534,7 +553,7 @@ fn hall_signs(b: &Batch, st: &Platform, tint: Option<u32>, turn: bool) -> Prints
     let seven = route.starts_with("K7");
     let eight = route.starts_with("K8");
     let old = seven && code < "751" || eight && code >= "810";
-    let late = !old && (seven || eight);
+    let late = !old && (seven || eight) || charcoal_boards(route, code);
     let shade = if seven {
         "#647a3c"
     } else if old {
@@ -550,8 +569,12 @@ fn hall_signs(b: &Batch, st: &Platform, tint: Option<u32>, turn: bool) -> Prints
         _ if route.starts_with("K9") => Some("#403e3d"),
         _ => None,
     };
+    // The U Line hangs amber boards throughout (31117, 44756, 43868).
+    let amber = route.starts_with("Kj");
     let nine = black.is_some();
-    let beam = black.unwrap_or(if rail {
+    let beam = black.unwrap_or(if amber {
+        "#e08a22"
+    } else if rail {
         "#263f80"
     } else if late {
         "#34363b"
@@ -643,8 +666,8 @@ fn hall_signs(b: &Batch, st: &Platform, tint: Option<u32>, turn: bool) -> Prints
     let list = exit_numbers(c, st);
     let out = sign(&format!("{id} out"), 1024., 96., &|p| {
         let ink = if nine { "#ffc91c" } else { INK };
-        let dark = nine || late;
-        rect(p, if nine { beam } else { "#ffc91c" }, 0., 0., 430., 96.);
+        let dark = nine || late || amber;
+        rect(p, if nine || amber { beam } else { "#ffc91c" }, 0., 0., 430., 96.);
         rect(p, if dark { beam } else { "#f7f7f3" }, 430., 0., 594., 96.);
         write(p, "나가는 곳", 150., 48., 58., 240., ink, 700);
         write(p, "Way Out", 342., 48., 34., 140., ink, 500);
@@ -816,6 +839,7 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, closed, late, rail }: Lane) 
     let code = c.line.code.get(..2).unwrap_or(&c.line.code);
     let plain = code == "K8" && &*c.nearest(hall.track_d(hall.gate)).stop.code < "810";
     let (orange, olive, lime, dark, gold) = (code == "K6", code == "K7", code == "Kl", code == "Kg", code == "Km");
+    let azure = code == "Kj";
     let red = matches!(code, "K5" | "K8") && !plain;
     let nine = code == "K9";
     const SHELL: u32 = 0xd98a35;
@@ -830,7 +854,7 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, closed, late, rail }: Lane) 
     let wide = 1.36;
     let from = left + 1.5;
     let to = right - 4.6;
-    let lanes = js::max(2., js::min(9., js::floor((to - from - wide) / pitch)));
+    let lanes = js::max(2., js::min(if azure { 4. } else { 9. }, js::floor((to - from - wide) / pitch)));
     let total = lanes * pitch + wide;
     let x0 = (from + to) / 2. - total / 2.;
     let mut posts: Vec<f64> = js::range(0., lanes + 1.).map(|i| x0 + i * pitch).collect();
@@ -861,6 +885,11 @@ fn gates(b: &Batch, hall: &Hall, Lane { arms, line, closed, late, rail }: Lane) 
                 b.rod(Mat::PAINT, b.coord(g + s * 0.6, x - 0.1, y + 1.), b.coord(g + s * 0.5, x - 0.1, y + 1.33), 0.024, SHELL, 0.);
             }
             // Lime end panels under dark rounded tops on the Ui line (23931, 32956).
+            // A pale blue band and a rounded blue panel on the U Line (31117, 44756).
+            if azure {
+                b.box_(Mat::PAINT, g + s * 0.36, x, y + 0.93, 0.285, 0.06, 0.55, 0x5b9ad6);
+                b.box_(Mat::PAINT, g + s * 0.34, x, y + 0.68, 0.262, 0.3, 0.26, 0x4f8fd0);
+            }
             if lime {
                 b.box_(Mat::PAINT, g + s * 0.6, x, y + 0.5, 0.05, 0.98, 0.325, 0xa3c62f);
                 b.box_(Mat::RUBBER, g + s * 0.42, x, y + 1.01, 0.4, 0.06, 0.3, 0x2a2d2f);
@@ -1060,9 +1089,18 @@ pub struct Upstairs {
     pub map: Option<Sheet>,
 }
 impl Upstairs {
-    pub fn build(&self, c: &Arc<Course>, kit: &Arc<Surfaces>) -> Model {
+    /// `ground` is the height of the terrain.
+    pub fn build(&self, c: &Arc<Course>, kit: &Arc<Surfaces>, ground: &dyn Fn(f64, f64) -> f64) -> Model {
         let b = Batch::new(c, kit, "Ticket hall").turned(self.hall.turned());
-        build_hall(&b, &self.st, &self.hall, &self.dress, &self.labels);
+        *b.lamps.borrow_mut() = Some(vec![]);
+        let hall = &*self.hall;
+        build_hall(&b, &self.st, hall, &self.dress, &self.labels);
+        let lamps = b.lamps.take().unwrap_or_default();
+        let wells = std::iter::once(hall.well).chain(hall.moving).filter(|_| !hall.doors);
+        let sides = hall.holes();
+        let holes: Vec<_> = wells.flat_map(|[from, to]| sides.iter().map(move |&[left, right]| Hole { from, to, left, right })).collect();
+        mirror_lamps(&b, &lamps, &[Floor { left: hall.left, right: hall.right }], hall.y, 3., &holes);
+        hall_footing(&b, &self.st, hall, ground);
         if let Some(map) = self.map.as_ref().filter(|map| !kit.has(map.key)) {
             map.paint(kit);
         }
@@ -1082,6 +1120,8 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     let slab = shades.floor.unwrap_or(dress.floor);
     // Two lines with halls of their own, see own_halls.rs.
     let own = matches!(code, "Ke" | "Km");
+    // A short hall has no room for some of the parts along its walls.
+    let fits = |d: f64, half: f64| d - half > a && d + half < z;
     let top = y + ROOM;
     let facing = paint.cladding.unwrap_or(finish.wall);
     let (key, pitch) = (facing.material(), facing.pitch());
@@ -1173,7 +1213,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         let whole = [P3(x, y, 0.82), P(x, y + 1.2), P3(x, top, 0.92)];
         b.sweep(key, a, u, &whole, wall, pitch, 3.2);
         if v > u {
-            const FRAME: u32 = 0xe9ebea;
+            let frame = shades.frame.unwrap_or(0xe9ebea);
             let (sill, head) = (y + 0.86, y + 2.42);
             let n = js::round((v - u) / 1.4);
             b.sweep(key, v, z, &whole, wall, pitch, 3.2);
@@ -1181,10 +1221,10 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
             b.sweep(key, u, v, &[P(x, head), P3(x, top, 0.92)], wall, pitch, 3.2);
             b.sweep(Mat::GLASS, u, v, &[P(x, sill), P(x, head)], 0xc4d6d8, 1., 3.2);
             for h in [sill, head] {
-                b.box_(Mat::PAINT, (u + v) / 2., x + s * 0.03, h, 0.16, 0.06, v - u, FRAME);
+                b.box_(Mat::PAINT, (u + v) / 2., x + s * 0.03, h, 0.16, 0.06, v - u, frame);
             }
             for j in js::range_to(0., n) {
-                b.box_(Mat::PAINT, u + (v - u) * j / n, x + s * 0.01, (sill + head) / 2., 0.1, head - sill, 0.07, FRAME);
+                b.box_(Mat::PAINT, u + (v - u) * j / n, x + s * 0.01, (sill + head) / 2., 0.1, head - sill, 0.07, frame);
             }
         }
         b.sweep(Mat::BASE, a, z, &[P(x + s * 0.012, y), P(x + s * 0.012, y + 0.13)], 0x2a2829, 1., 3.2);
@@ -1251,10 +1291,19 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         b.sweep_with(CEILING, u, v, &[P(l, h), P(r, h)], lid, CEILING_PITCH, 1.5, glow);
     };
     let crown = paint.crown.map(|kind| (kind, crown_oval(kind, gate, z, left, right)));
+    let flush = (code.starts_with("Kj") && hall.under).then(|| u_line_oval(hall));
+    if let Some(flush) = &flush {
+        u_line_ring(b, flush, top);
+        u_line_office(b, hall);
+        u_line_floor(b, hall, shades.inlay.unwrap_or(0x77756f));
+    }
+    let slats = if tall == 0. { slat_hall(code, id) } else { None };
+    let room = Room { left, right, a, z, gate, y, top, lane };
     // Hoops and the disc hang below a whole ceiling.
     let recess = matches!(paint.crown, Some(Crown::Louver | Crown::Halo));
     match &crown {
         Some((_, oval)) if recess => crown_ceiling(oval, a, z, left, right, |u, v, l, r| panels(u, v, l, r, top)),
+        _ if slats.is_some() => slat_ceiling(b, &room, aisle),
         _ => {
             panels(a, loft, left, right, top);
             let start = if paint.gallery.is_some() && tall > 0. { loft - LEDGE } else { loft };
@@ -1280,7 +1329,6 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
             }
         }
     }
-    let room = Room { left, right, a, z, gate, y, top };
     if vault {
         nine_vault(b, left, right, loft, z, top, top + tall);
     }
@@ -1291,20 +1339,21 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         nine_ceiling(b, id, &room)
     } else if own {
         own_ceiling(b, id, &room)
+    } else if slats.is_some() {
+        Some(Box::new(|_, _| true))
     } else {
         None
     };
     if nine {
-        nine_beds(b, id, &room, mouths[0], lane);
+        nine_beds(b, id, &room, mouths[0]);
     }
     let tubes = js::max(3., js::round((right - left) / 3.4));
-    // The floor is polished: reflections keep to the shape of the lamp.
-    let [w, l, shine, reach] = match paint.lights {
-        Some(Lights::Panel) => [0.33, 0.33, 3.6, 1.1],
-        Some(Lights::Along) => [0.15, 0.66, 1.4, 2.2],
-        Some(Lights::Line) => [0.15, 1.5, 1.4, 3.75],
-        Some(Lights::Spot) => [0.1, 0.1, 1.6, 0.5],
-        None => [0.66, 0.15, 1.6, 2.2],
+    let [w, l] = match paint.lights {
+        Some(Lights::Panel) => [0.33, 0.33],
+        Some(Lights::Along) => [0.15, 0.66],
+        Some(Lights::Line) => [0.15, 1.5],
+        Some(Lights::Spot) => [0.1, 0.1],
+        None => [0.66, 0.15],
     };
     let tray = |u: f64, v: f64, x: f64, h: f64| {
         b.sweep(Mat::STEEL, u, v, &[P(x - w, h), P(x - w, h - 0.045), P(x + w, h - 0.045), P(x + w, h)], 0xc6c9c8, 1., 3.2);
@@ -1322,7 +1371,6 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
             }
         }
     }
-    let mirror = tint(0xffffff, 4.);
     let trim = if paint.lights == Some(Lights::Spot) { 0.04 } else { 0.1 };
     for d in js::upto(gate - js::floor((gate - a - 1.) / 3.) * 3., z - 0.8, 3.) {
         for i in js::range(0., tubes) {
@@ -1330,7 +1378,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
             if crown.as_ref().is_some_and(|(kind, oval)| *kind == Crown::Rings || in_oval(oval, d, x, 0.8)) {
                 continue;
             }
-            if dark.as_ref().is_some_and(|dark| dark(d, x)) {
+            if dark.as_ref().is_some_and(|dark| dark(d, x)) || flush.as_ref().is_some_and(|flush| in_uline_oval(flush, d, x)) {
                 continue;
             }
             // Swept, as a box would drop a shadow on the floor below.
@@ -1339,14 +1387,6 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
                 tray(d - l, d + l, x, h);
                 b.box_(Mat::LAMP, d, x, h - 0.052, w * 2. - trim, 0.02, l * 2. - trim, 0xe8f0ff);
             }
-            // No reflection hangs over the open stairs.
-            if d < w0 - 1. || d > landing + 1. || !flights.iter().any(|f| js::abs(x - f.x) < f.width / 2. + 1.7) {
-                if paint.polish {
-                    b.face(Mat::REFLECTION, d, x, y + 0.021, w * 2.5, l * 1.8, 0., mirror, -HALF);
-                } else {
-                    b.face(GLINT, d, x, y + 0.02, shine, reach, if paint.lights.is_some() { 0. } else { HALF }, 0xe8f0ff, -HALF);
-                }
-            }
         }
     }
     // Stout columns of these lines keep off the tactile path.
@@ -1354,6 +1394,9 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     let off = if own && js::abs(right - aisle - lane) < stout { right - lane + finish.radius + 0.7 } else { aisle };
     let until = if vault { loft - 0.8 } else { f64::INFINITY };
     let posts = columns(b, hall, dress, &paint, off, landing, until, &crown, &|d| top_at(d) - y);
+    if slats.is_some_and(|slats| slats.steel) {
+        steel_heads(b, &room, &posts);
+    }
     // Tiled parapets round the stairs, with a rail on top.
     // Halls open to the platform have glass round the opening (ui_atrium.rs).
     for (i, &[u, v]) in wells.iter().enumerate().filter(|_| open.is_none()) {
@@ -1399,7 +1442,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     let span = js::min(8.8, x1 - x0 + 0.8);
     let centre = (x0 + x1) / 2.;
     hang(gate + 1.1, centre, y + 2.42, span, span / 16., None, Some(print.gates));
-    hang(gate - 1.1, centre, y + 2.42, span * 0.72, span * 0.72 * 96. / 1024., Some(print.out), None);
+    hang(gate - 1.1, centre, y + 2.42, span * 0.72, span * 0.72 * 96. / 1024., Some(print.out), flush.is_some().then_some(print.tracks));
     let ways: Vec<f64> = if open.is_some() { vec![centre] } else { flights.iter().map(|f| f.x).collect() };
     for x in ways {
         hang(w1 + 0.5, x, y + 2.45, 3.2, 0.3, Some(print.out), None);
@@ -1426,10 +1469,16 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     };
     for i in js::range(0., 4.) {
         let d = gate + 3. + i * 0.94;
+        if !fits(d, 0.45) {
+            continue;
+        }
         b.box_(Mat::PAINT, d, left + 0.36, y + 0.95, 0.68, 1.9, 0.9, cabinet);
         b.face(print.machine, d, left + 0.704, y + 0.97, 0.84, 1.68, HALF, WHITE, 0.);
     }
     let board = |d: f64, s: f64, key: Mat, w: f64, h: f64| {
+        if !fits(d, w / 2.) {
+            return;
+        }
         let x = if s > 0. { left } else { right };
         b.box_(Mat::STEEL, d, x + s * 0.03, y + 1.55, 0.06, h + 0.1, w + 0.1, 0x5e666b);
         b.face(key, d, x + s * 0.066, y + 1.55, w, h, s * HALF, WHITE, 0.);
@@ -1447,6 +1496,9 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     for (i, &ad) in labels.ads[1..3].iter().enumerate() {
         board(gate - 3.4 - i as f64 * 2.1, 1., ad, 1.5, 1.5);
     }
+    let up = y + hall.climb() * RISER;
+    let ways = mouths.map(|x| Way { l: x - MOUTH_WIDTH / 2., r: x + MOUTH_WIDTH / 2., z, end: z + hall.mouth_run(), top: up + 2.48 });
+    line_hall(b, (code.get(..2).unwrap_or(code), id), &room, &posts, &ways);
     if nine && number < 927. {
         nine_desk(b, right, y, gate);
     }
@@ -1462,7 +1514,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     b.face(print.office, door, right - 0.1, y + 2.36, 1.5, 0.34, -HALF, WHITE, 0.);
     b.box_(Mat::PAINT, door - 1.9, right - 0.09, y + 0.75, 0.18, 1.3, 0.72, 0xc9cccb);
     b.box_(Mat::RED, door - 1.9, right - 0.19, y + 1.52, 0.05, 0.11, 0.11, 0xffffff);
-    for d in [gate + 7.6, gate - 6.6] {
+    for d in [gate + 7.6, gate - 6.6].into_iter().filter(|&d| fits(d, 0.1)) {
         b.pole(Mat::PAINT, d, left + 0.2, y + 0.3, 0.085, 0.5, 0xb0231c);
     }
     exits(b, hall, wall, facing);
@@ -1606,6 +1658,20 @@ fn storey(b: &Batch, hall: &Hall, gallery: Option<Gallery>, loft: f64, top: f64,
         b.sweep(Mat::BASE, z - 0.14, z, &[P(left, top + h), P(right, top + h)], beam, 1., 3.2);
     }
 }
+/// A column dressed as a tree: upright fins round the shaft lean out into a
+/// round canopy under the ceiling. Read from photograph 29896 of Sangok.
+fn tree_column(b: &Batch, d: f64, x: f64, y: f64, h: f64, color: u32) {
+    b.pole(Mat::PAINT, d, x, y + h / 2., 0.42, h, color);
+    b.pole(Mat::PAINT, d, x, y + h - 0.07, 1.5, 0.14, color);
+    for i in js::range(0., 10.) {
+        let u = i / 10. * PI * 2.;
+        let at = |r: f64, t: f64| b.coord(d + js::cos(u) * r, x + js::sin(u) * r, y + t);
+        b.rod(Mat::PAINT, at(0.44, 0.), at(0.44, h * 0.62), 0.07, color, 0.);
+        b.rod(Mat::PAINT, at(0.44, h * 0.6), at(0.72, h * 0.82), 0.07, color, 0.);
+        b.rod(Mat::PAINT, at(0.7, h * 0.8), at(1.42, h - 0.1), 0.07, color, 0.);
+    }
+    b.face(Mat::SHADOW, d, x, y + 0.016, 2.6, 2.6, 0., 0xffffff, -HALF);
+}
 /// Two rows of columns clear of the stairs, the gates and the way out, `off`
 /// from the walls. `until` ends them before a vault and `height` tells the
 /// clear height at a distance.
@@ -1614,7 +1680,7 @@ fn columns(
     b: &Batch, hall: &Hall, dress: &Dress, paint: &Paints, off: f64, landing: f64, until: f64, crown: &Option<(Crown, Oval)>,
     height: &dyn Fn(f64) -> f64,
 ) -> Vec<Post> {
-    let &Hall { y, a, z, gate, left, right, well: [w0, _], .. } = hall;
+    let &Hall { y, a, z, gate, left, right, well: [w0, w1], .. } = hall;
     let shades = &paint.shades;
     let tint = shades.post.unwrap_or(dress.post);
     let round = paint.column.map_or(dress.round, |c| c == Column::Round);
@@ -1624,6 +1690,9 @@ fn columns(
     // A column carries the disc or stands under the oval.
     let middle = crown.as_ref().filter(|(kind, _)| matches!(kind, Crown::Halo | Crown::Drop)).map(|c| &c.1);
     let mut posts = vec![];
+    if paint.column == Some(Column::None) {
+        return posts;
+    }
     for k in js::range(0., 8.) {
         for s in [-1., 1.] {
             let centre = middle.filter(|_| k == 7. && s > 0.);
@@ -1634,6 +1703,13 @@ fn columns(
             let row = centre.map_or(vec![left + off, right - off], |o| vec![o.x]);
             let halo = matches!(crown, Some((Crown::Halo, _))) && centre.is_some();
             for x in row {
+                if let Some(tree) = shades.tree.filter(|_| centre.is_none() && s > 0. && (k == 1. || k == 2.)) {
+                    let near = |f: &Flight| js::abs(x - f.x) < f.width / 2. + 2. && d > w0 - 2. && d < w1 + 3.;
+                    if !hall.flights.iter().any(near) {
+                        tree_column(b, d, x, y, height(d - 0.8), tree);
+                        continue;
+                    }
+                }
                 let h = height(d - 0.8) + if halo { 0.28 } else { 0. };
                 let post = shades.mate.filter(|_| k % 2. != 0.).unwrap_or(tint);
                 if centre.is_none() && crown.as_ref().is_some_and(|(kind, oval)| *kind != Crown::Rings && in_oval(oval, d, x, 0.6)) {
@@ -1677,6 +1753,9 @@ fn columns(
                     for at in [0.62, 2.24] {
                         part(Mat::PAINT, y + at, 0.2, 0.006, stripe);
                     }
+                }
+                for &(at, deep, c) in paint.hoops.iter().filter(|hoop| hoop.0 + hoop.1 / 2. < h - 0.1) {
+                    part(Mat::PAINT, y + at, deep, 0.007, c);
                 }
                 if let Some(dado) = shades.dado {
                     part(Mat::BASE, y + 0.67, 1.06, 0.004, dado);
@@ -1847,7 +1926,7 @@ mod tests {
             let land = Flat(input["ground"].num());
             let hall = &upstairs.hall;
             let buried = hall.buried(&c, |x, z| land.ground(x, z));
-            let built = buried.then(|| upstairs.build(&c, &kit));
+            let built = buried.then(|| upstairs.build(&c, &kit, &|x, z| land.ground(x, z)));
             let ways = [None].into_iter().chain(entrances().filter(|e| e.station == st.stop.name).take(6).map(Some)).map(|e| {
                 let to = Passages::inside(&c, &land, st, e);
                 let feet = to.feet;

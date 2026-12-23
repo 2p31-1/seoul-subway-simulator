@@ -2,13 +2,13 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import entries from '../src/seoul/subway-entrances.json' with {type:'json'}
 import form from '../src/seoul/exit-form.json' with {type:'json'}
-import {exitForm,lanes} from '../src/scene/stations/exit-form.ts'
+import {capRoof,exitForm,lanes} from '../src/scene/stations/exit-form.ts'
 import {subwayEntrances} from '../src/scene/subway-entrances.ts'
 
 const byId=new Map(entries.map(e=>[e.station+'/'+e.exit,e]))
 
 test('Exit forms name existing exits and suit their roofs',()=>{
-  const {steps,glaze,mouth,...sets}=form
+  const {steps,glaze,mouth,head,...sets}=form
   for(const [id,row] of Object.entries(mouth)){
     assert.ok(byId.get(id)?.length>=6&&!byId.get(id).above,'mouth '+id)
     assert.match(row,/^(s*e+s*e*|ss)$/)
@@ -17,6 +17,7 @@ test('Exit forms name existing exits and suit their roofs',()=>{
     assert.ok(['glass','arch'].includes(byId.get(id)?.roof),'glaze '+id)
     assert.ok(colors.length>0&&colors.length<3&&colors.every(c=>/^#[0-9a-f]{6}$/.test(c)),id)
   }
+  for(const id of Object.keys(head))assert.ok(form.slope.includes(id)&&!form.visor.includes(id)&&!form.bow.includes(id),id)
   for(const id of form.visor)assert.equal(byId.get(id).roof,'glass',id)
   for(const id of form.gate)assert.equal(byId.get(id).roof,'slab',id)
   for(const [id,n] of Object.entries(steps)){
@@ -42,7 +43,8 @@ test('Exit forms name existing exits and suit their roofs',()=>{
 
 test('Exit pillars, posts and railings stay on the free ground around the stairs',()=>{
   for(const e of entries){
-    if(!Object.values(exitForm(e)).some(Boolean))continue
+    // The free glass roof of Jinjeop has limits of its own, see shell-roof.test.mjs.
+    if(!Object.values(exitForm(e)).some(Boolean)||exitForm(e).shell)continue
     const s=Math.sin(e.yaw),c=Math.cos(e.yaw),[left,right,ahead,rear]=e.apron
     const inside=(x,z,r)=>{
       const dx=x-e.x,dz=z-e.z,u=c*dx-s*dz,v=s*dx+c*dz
@@ -71,5 +73,26 @@ test('Escalators and stairs share the mouth of an exit without overlap',()=>{
       left=l.u-l.width/2
     }
     assert.ok(left>=-width/2+.3,id)
+  }
+})
+
+test('Only Yangjae and Namtaeryeong metal roofs stand on split stone',()=>{
+  const slabs=e=>{
+    let count=0
+    const batch={rod(){},quad(){}},point=(x,y,z)=>({x,y,z})
+    const box=(_k,u,_y,v,w,h,l)=>{
+      if(Math.abs(h-.74)>1e-9)return
+      // Proud of the parapet but inside the ends of its pillars.
+      assert.ok(Math.abs(u)+w/2>e.width/2-.03&&Math.abs(u)+w/2<e.width/2+.06,e.exit+' u '+u)
+      assert.ok(Math.abs(v)+l/2<e.length/2,e.exit+' v '+v);assert.ok(w<.11&&l>.25&&l<.45)
+      count++
+    }
+    capRoof(batch,e,{point,box,ground:()=>0,frame:0,tint:0})
+    return count
+  }
+  for(const id of form.cap){
+    const e=byId.get(id),n=slabs(e)
+    if(['양재','남태령'].includes(e.station))assert.ok(n>10&&n%2===0,id+' '+n)
+    else assert.equal(n,0,id)
   }
 })

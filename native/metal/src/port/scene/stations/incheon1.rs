@@ -1,4 +1,5 @@
 //! `src/scene/stations/incheon1.ts`.
+use super::bridge_hall::plan_under_hall;
 use super::gyeyang_access::gyeyang_access;
 use super::incheon2::{frames, seat};
 use crate::canvas::{Align, Baseline, Font, Join, canvas_map, css};
@@ -55,7 +56,10 @@ pub fn incheon1_station(b: &Batch, st: &Platform, kind: Kind, aprons: &[Apron], 
     let holes = stair_holes(&b.course, st, gap).into_iter().map(|[l, r]| [c + l, c + r]);
     under_deck(b, st.d, a, z, c - r, c + r, holes, 0x8e8f8a);
     match kind {
-        Kind::Shed => shed(s),
+        Kind::Shed => {
+            plan_under_hall(&b.course, st, aprons, f, st.d, None);
+            shed(s);
+        }
         Kind::Yard => yard(s),
     }
 }

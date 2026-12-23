@@ -271,9 +271,9 @@ fn green_disc(route: &str, code: &str) -> bool {
         "Kc" => matches!(
             code,
             "K110" | "K120" | "K121" | "K122" | "K123" | "K135" | "K136" | "K137" | "K315" | "K318" | "K319" | "K320" | "K322"
-                | "K325" | "K328" | "K335" | "K336" | "K337" | "P313"
+                | "K325" | "K328" | "K336" | "K337" | "P313"
         ),
-        _ => matches!(code, "119" | "K117" | "K120" | "K121" | "P122" | "P123" | "P124"),
+        _ => matches!(code, "K117" | "K120" | "K121" | "P122" | "P123" | "P124"),
     }
 }
 /// Second names in brackets, as far as the photographs can be read.

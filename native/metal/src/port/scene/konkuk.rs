@@ -1,4 +1,5 @@
 //! src/scene/konkuk.ts
+use super::concourse::station_hall;
 use super::geometry::*;
 use super::platform_access::UNDERPASS_DROP;
 use crate::course::{Course, Platform};
@@ -20,11 +21,18 @@ pub fn konkuk_hall(b: &Batch, st: &Platform, lo: f64, hi: f64, f: f64) {
     let mid = (lo + hi) / 2.;
     let floor = f - UNDERPASS_DROP;
     let top = -1.36;
+    let hall = station_hall(&b.course, st);
     let section = |a: f64, z: f64, inset: f64| {
         let left = lo + inset;
         let right = hi - inset;
         b.sweep(Mat::CEMENT, a, z, &[P(left, top), P(left, HALL_BASE), P(right, HALL_BASE), P(right, top)], 0xbab9b3, 2., 3.2);
-        b.sweep(Mat::GRANITE, a, z, &[P(left, floor), P(right, floor)], 0xccccca, 2., 3.2);
+        // The ticket hall lays its own floor (bridge_hall.rs).
+        let [from, to] = hall.as_ref().map_or([z, z], |hall| [hall.a - 0.05, hall.z + 1.75].map(|d| js::min(z, js::max(a, d))));
+        for [u, v] in [[a, from], [to, z]] {
+            if v - u > 0.01 {
+                b.sweep(Mat::GRANITE, u, v, &[P(left, floor), P(right, floor)], 0xccccca, 2., 3.2);
+            }
+        }
         for x in [left, right] {
             let side = if x < mid { -1. } else { 1. };
             b.sweep(Mat::STEEL, a, z, &[P(x + side * 0.03, -2.04), P(x + side * 0.03, -3.85)], 0x486068, 1., 3.2);

@@ -9,6 +9,7 @@ import {drawHall,nineHall} from './nine-hall.ts'
 import {flight,hallRise,planHall,type Hall} from './concourse.ts'
 import type {Finish} from './platform-finish.ts'
 import {ovalAt,ovalCeiling} from './nine-oval.ts'
+import {machines,safetyZone} from './stations/nine-machines.ts'
 
 type Signs=ReturnType<typeof signs>
 
@@ -97,6 +98,7 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
       if(first)b.sweep('paint',a,z,[[x+s*.012,f+.13],[x+s*.012,f+.54]],tint(0xb1b3b3,lift))
       b.sweep('granite',a,z,[[x+s*.024,f],[x+s*.024,f+.13]],0x515454)
       b.sweep('strip',a,z,[[x+s*.07,roof-.25],[x+s*.07,roof-.2]],0xf5fffd)
+      if(code===930)lean(x,s,tint(wallPaint,1.35))
     }else{
       for(const h of [.42,.71,3.84])b.sweep('steel',a,z,[[face,h],[face,h+.11]],0x494f53)
     }
@@ -127,6 +129,36 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
       if(Math.abs(d-mid)>=12&&Math.abs(d-mid)<=23)continue
       b.box('steel',d,x+s*.045,f+1.56,.08,1.02,4.06,0x696d6e)
       b.face(labels.map,d,x+s*.093,f+1.56,3.98,.96,s*HALF)
+    }
+  }
+
+  /** A pair of tubes along the track. They leave gaps and hang in two rows:
+   * photos 4411, 18802, 26129 and 27922. */
+  const tubes=(d:number,x:number)=>{
+    b.box('steel',d,x,roof-.02,.27,.036,1.36,0x868789)
+    for(const o of [-.06,.06])b.box('strip',d,x+o,roof-.044,.05,.02,1.28,0xfffef9)
+  }
+
+  /** Sports Complex: outside the wide middle the wall curves in towards the
+   * ceiling and ends below a line of light. Photos 6223 and 6238; the depth of
+   * the curve is an estimate. */
+  function lean(x:number,s:number,paint:ReturnType<typeof tint>){
+    const line=Array.from({length:7},(_,i):[number,number,number]=>{
+      const k=i/6,h=1.3+1.82*k
+      return [x+s*(.016+.62*k**2.2),f+h,1.12+.1*k]
+    })
+    for(const [u,v] of [[a,mid-33],[mid+33,z]])if(v-u>1){
+      b.sweep('paint',u,v,line,paint,1.8)
+      const [tip]=line[6],end=Math.abs(u-mid)<34?u:v
+      b.sweep('strip',u,v,[[tip-s*.14,roof-.1],[tip-s*.02,roof-.1]],0xf5fffd)
+      for(const h of [1.95,2.75]){
+        const g=x+s*(.02+.62*((h-1.3)/1.82)**2.2)
+        b.sweep('base',u,v,[[g,f+h-.012],[g,f+h]],0x686866)
+      }
+      const at=(d:number,i:number,o:number)=>b.coord(d+o,line[i][0]+s*.004,line[i][1])
+      for(const d of pitches(2.4))if(d>u&&d<v)for(let i=1;i<7;i++)
+        b.quad('base',at(d,i-1,-.006),at(d,i-1,.006),at(d,i,.006),at(d,i,-.006),0x696967)
+      for(let i=1;i<7;i++)b.quad('paint',at(end,i-1,0),at(end,i,0),b.coord(end,x,line[i][1]),b.coord(end,x,line[i-1][1]),paint)
     }
   }
 
@@ -178,6 +210,8 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
         b.box('steel',d,at(u),roof-.018,.674,.04,.674,0x77787b)
         b.box('strip',d,at(u),roof-.04,.59,.016,.59,0xf3fbff)
       }
+    }else if(code===926||code===927){
+      for(const d of pitches(2.4))tubes(d,at(1.72))
     }else if(!first&&!cross){
       b.sweep('strip',a,z,[[at(1.64),roof-.049],[at(1.81),roof-.049]],0xfafaff)
     }
@@ -187,10 +221,10 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
   // have a timber slab in an open steel frame. Photos 35229 and 35197.
   // The timber differs by station: 35220, 35214, 35202 and 35199.
   const timber=({908:0x9a5230,912:0x6b4430,924:0x7d4a2c,927:0x8a5a34,928:0xc08a4a} as Record<number,number>)[code]??(first?0xc99a56:0x7d5638)
-  const seat=(d:number,x:number)=>{
+  const seat=(d:number,x:number,board=timber)=>{
     if(first){
       b.box('steel',d,x,f+.2,.42,.4,1.74,code===924?0xc9ccd0:0x8f9294)
-      b.box('paint',d,x,f+.425,.46,.05,1.8,timber)
+      b.box('paint',d,x,f+.425,.46,.05,1.8,board)
     }else{
       for(const o of [-1,1]){
         // Flat bar bent into a closed ring at each end: photos 35190 and 35304.
@@ -198,10 +232,18 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
         for(const h of [.0175,.5125])b.box('steel',d+o*.86,x,f+h,.42,.035,.09,0x9da2a5)
       }
       for(const q of [-.2,.2])b.box('steel',d,x+q,f+.37,.03,.06,1.7,0x9da2a5)
-      b.box('paint',d,x,f+.425,.41,.05,1.64,timber)
+      b.box('paint',d,x,f+.425,.41,.05,1.64,board)
       // Low arms on the seat: photos 34752, 35199, 35197 and 6229.
       if(code>=927&&code<=930)for(const o of [-1,1])b.box('steel',d+o*.3,x,f+.5,.4,.05,.05,0xb9bdc0)
     }
+    b.face('shadow',d,x,f+.028,1.1,2.6,0,0xffffff,-HALF)
+  }
+
+  /** Board with two low handles on three granite feet: photo 35226. */
+  const stoneSeat=(d:number,x:number)=>{
+    for(const o of [-.72,0,.72])b.box('granite',d+o,x,f+.2,.4,.4,.2,0xaaa79f)
+    b.box('paint',d,x,f+.43,.46,.06,1.8,timber)
+    for(const o of [-.3,.3])b.box('steel',d+o,x,f+.505,.3,.03,.03,0xb9bdc0)
     b.face('shadow',d,x,f+.028,1.1,2.6,0,0xffffff,-HALF)
   }
 
@@ -278,6 +320,15 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
       b.box('lamp',along(-.5),q,f+.78,.068,.064,.017,0xffcf57)
     }
     b.box('steel',along(-.61),x,f+.012,width+.12,.024,.87,0x858483)
+    if(code===936)for(const o of [-1,0,1]){
+      // Olympic Park: low rails lead to the steps, with white posts under black
+      // caps at their ends. Photo 19291.
+      const q=x+o*(width/2+.14),p=along(-.93),e=along(o?.75:-.6)
+      b.box('steel',p,q,f+.5,.09,1,.09,0xe4e5e3);b.box('rubber',p,q,f+1.03,.092,.13,.092,0x1c1e20)
+      if(!o)continue
+      for(const h of [.2,.88])b.rod('steel',b.coord(p,q,f+h),b.coord(e,q,f+h),.02,0xc9cccd)
+      for(let i=1;i<8;i++){const t=p+(e-p)*i/8;b.rod('steel',b.coord(t,q,f+.2),b.coord(t,q,f+.88),.009,0xc9cccd)}
+    }
     flank(x,d,dir,width,rise/run)
     board(along(-.9),x,labels.exit,width,.2*width)
   }
@@ -301,19 +352,23 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
   }
 
   // Island columns whose thickness shows in 30250, 2953, 3853, 737, 30174 and 495.
-  const thick:Record<number,number>={905:.7,914:.7,920:.7,932:.8,937:.8,938:.8}
+  const thick:Record<number,number>={905:.7,914:.7,920:.7,932:.8,933:.75,937:.8,938:.8}
   // Columns that stand clear of the wall with a passage behind, as distance
-  // from the wall and radius: photos 41270, 30239, 736 and 26129. The radii are
-  // read against the height of the screen doors.
-  const clear:Record<number,[number,number]>={909:[2.1,.68],916:[1.62,.473],917:[2.2,.7],927:[2.4,.8]}
+  // from the wall and radius: photos 41270, 30239, 736, 26129, 28945 and 6246,
+  // and 728, 729, 734 and 40978 for 903, 904, 912 and 915. The radii are read
+  // against the height of the screen doors.
+  const clear:Record<number,[number,number]>={903:[2.3,.473],904:[2.3,.473],912:[2.3,.62],915:[2.6,.7],909:[2.1,.68],916:[1.62,.473],917:[2.2,.7],927:[2.4,.8],929:[2.7,.6],930:[2.9,.85]}
+  // Side platforms photographed without a column or pier along the wall:
+  // 30216, 5867, 30203, 29367, 28553 and 30190; 531, 228 and 7379.
+  const open=[908,910,919,921,922,924,926,928,931]
   for(const [index,p] of aprons.entries()){
     const {left,right}=p,width=right-left,centre=(left+right)/2
     const observed=detail(index===0?1:-1)
-    const round=code===909||code===917||code===927||(observed.round??survey.round??third)
+    const round=[909,912,915,917,927,934].includes(code)||(observed.round??survey.round??third)
     const cross=(observed.lights??survey.lights)==='cross'
     const enamel=first?0xe5ecf7:0xf5f8fa
     const post=tint(observed.postColor??survey.postColor??(round?enamel:finish),lift)
-    const base=observed.base??survey.base??0x484743,baseH=observed.baseHeight??.13
+    const base=observed.base??survey.base??(third?0x8d8e8c:0x484743),baseH=observed.baseHeight??.13
     const band=observed.band??survey.band
     const paint=observed.ceiling??survey.ceiling
     const ceiling=paint===undefined?(first?0x95908b:0xa8a6a2):tint(paint,.60)
@@ -373,12 +428,12 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
       // and the smaller door lights. Later phases retain square panels.
       for(const d of pitches(3,1.5))for(const x of island?[left+2.24,right-2.24]:[at(2.44)])
         if(!inHall(d,.7)&&!cutAt(d,x,.72))transverse(d,x)
-    }else if(!third){
+    }else if(first){
       // The light box stops at the flights of Sinbanpo and the aisle beside
       // them has transverse pairs instead: photos 4654 and 30203.
       if(code===922)for(const d of pitches(3,1.5))
         if(cuts.some(([p,q])=>d>p&&d<q)&&!cutAt(d,at(2.44),.72))transverse(d,at(2.44))
-      const r=first?.52:.45
+      const r=.52
       const lit=past(hall?spans:[[a,z]],lightX)
       for(const [from,to] of lit)
         b.sweep('base',from,to,[[lightX-r,roof],[lightX-r,roof-.119],[lightX+r,roof-.119],[lightX+r,roof]],0x73757a)
@@ -391,6 +446,8 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
       }
       for(const d of pitches(1.5))if(!inHall(d)&&!cutAt(d,lightX))b.box('base',d,lightX,roof-.14,2*r,.017,.017,0x75797c)
     }
+    if((code===926||code===927)&&!island)
+      for(const d of pitches(2.4,1.2))if(!cutAt(d,at(3.95),.75))tubes(d,at(3.95))
     for(const d of pitches(4.5,.75)){
       if(inHall(d,.4))continue
       const row=island?[left+2.1,right-2.1]:first?[at(1.8),at(3.03)]:[at(3.42)]
@@ -431,27 +488,24 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
         for(const x of ends)b.sweep('ribs',p,q,[[x-.15,f+.012],[x+.15,f+.012]],tint(0xfff7ea,1.1),.3)
         b.sweep('bumps',turn-.15,turn+.15,[[Math.min(...ends)-.15,f+.013],[Math.max(...ends)+.15,f+.013]],tint(0xfff7ea,1.1),.3)
       }
-      // Yellow way-out band up the wall before the escalators: photos 18802, 27580.
-      if((code===926||code===929)&&!island)b.box('paint',mid+dir*10.9,at(width-.02),(f+roof)/2+.06,.03,roof-f-.13,.62,tint(0xe8b11c,lift))
+      // Yellow way-out band up the wall before the escalators: photos 18802, 28553, 27580.
+      if((code===926||code===928||code===929)&&!island)b.box('paint',mid+dir*10.9,at(width-.02),(f+roof)/2+.06,.03,roof-f-.13,.62,tint(0xe8b11c,lift))
       if(yellow){
         const x=island?centre+1.67:access
         const start=mid+dir*6.5
         b.sweep('ribs',Math.min(start,approach),Math.max(start,approach),[[x-.15,f+.015],[x+.15,f+.015]],0xf3bd49,.3)
       }
     }
-    // Round brown planters by the seats: photo 46957. Their places are estimated.
-    if(code===937)for(const dir of [-1,1])for(const [t,q] of [[7.4,-.75],[7.4,.75],[9.2,0]]){
-      const x=island?centre+q:at(width-1.2+q*.5)
-      b.pole('base',mid+dir*t,x,f+.2,.3,.4,0x5a3a2e)
-      b.pole('base',mid+dir*t,x,f+.405,.25,.02,0x3a3128)
-    }
     // Sports Complex has one broad dark band along the foot of the wall.
     if(code===930&&!island)b.sweep('granite',a,z,[[Math.min(at(width-1.7),at(width-1.2)),f+.006],[Math.max(at(width-1.7),at(width-1.2)),f+.006]],0x44464b,1)
     for(const d of pitches(6)){
       const t=Math.round(Math.abs(d-mid))
       const span=island?width-2.1:width-1.28
-      b.box('granite',d,island?centre:at(1.04+span/2),f+.004,span,.007,first?.16:.087,0x333338)
-      if(t>=13&&t<=21)continue
+      // The first two stations and the last eight of the later phases have
+      // plain floors: photos 18802, 27922, 493, 6738, 494, 498, 495 and 3344.
+      if(code!==926&&code!==927&&!third)b.box('granite',d,island?centre:at(1.04+span/2),f+.004,span,.007,first?.16:.087,0x333338)
+      // The columns of Sports Complex end with its wide middle: photos 6223 and 6238.
+      if(t>=13&&t<=21||open.includes(code)||(code===930||code===915)&&t>42)continue
       // The side platforms have service piers against the tiled wall,
       // leaving the path beside the doors clear. Islands have a central row.
       if(island||t%12===0){
@@ -461,28 +515,38 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
         if(round){
           b.pole('paint',d,x,f+h/2,r,h,post)
           for(const dy of [.14,.91,1.68,2.45,3.22])b.pole('steel',d,x,f+dy,r+.005,.014,0x757677)
+        }else if(code===911){
+          // Sinmokdong: the piers stand out from the wall and end in a half
+          // round, with the level joints of the wall. Photo 733.
+          const back=at(width-.25),nose=at(width-.5)
+          b.box('paint',d,back,f+h/2,.5,h,1,post);b.pole('paint',d,nose,f+h/2,.5,h,post)
+          for(const dy of [.82,1.62,2.42]){
+            b.box('base',d,back,f+dy,.5,.016,1.01,0x737477);b.pole('base',d,nose,f+dy,.505,.016,0x737477)
+          }
+          b.box('base',d,back,f+baseH/2,.5,baseH,1.04,base);b.pole('base',d,nose,f+baseH/2,.52,baseH,base)
         }else{
           b.box('paint',d,x,f+h/2,.92,h,1.12,post)
           for(const dy of [.82,1.62,2.42])b.box('base',d,x,f+dy,.936,.016,1.14,0x737477)
         }
         if(round)b.pole(code===913?'steel':'base',d,x,f+baseH/2,r+.012,baseH,base)
-        else b.box('base',d,x,f+baseH/2,.974,baseH,1.16,base)
+        else if(code!==911)b.box('base',d,x,f+baseH/2,.974,baseH,1.16,base)
         if(code===913)b.pole('steel',d,x,f+2.837,r+.012,.094,0xbab9b5)
         b.face('shadow',d,x,f+.027,2,2,0,0xffffff,-HALF)
-        if((code===913||code===930)&&!inHall(d)){
+        if(code===913&&!inHall(d)){
           const color=observed.beam??survey.beam
           const beam=color===undefined?wallPaint:tint(color,lift)
           b.box('paint',d,centre,roof-.18,width-.68,.36,1.28,beam)
-          if(code===913)for(const o of [-1,1])b.box('strip',d+o*.645,centre,roof-.18,width-.72,.072,.014,0xfefdf1)
+          for(const o of [-1,1])b.box('strip',d+o*.645,centre,roof-.18,width-.72,.072,.014,0xfefdf1)
           b.box('steel',d,centre,roof-.365,width-.68,.016,1.29,0x818181)
         }
         if(code===932&&t%12===0){
           b.pole('granite',d,x,f+.064,r+.4,.128,base)
           b.pole('paint',d,x,f+.143,r+.44,.03,0x9d9c97)
         }
-        // Dark stone set flush in the floor around the columns of 935 and 937.
+        // Dark stone set flush in the floor around the columns: photos 498, 495,
+        // 6738 and 30181.
         if(code===935)b.box('paint',d,x,f+.006,1.75,.012,1.95,0x5c5d5b)
-        if(code===937)b.pole('paint',d,x,f+.006,r+.44,.012,0x5c5d5b)
+        if(code===933||code===934||code===937)b.pole('paint',d,x,f+.006,r+.44,.012,0x5c5d5b)
         if(code===905&&t%24===0){
           b.pole('red',d+.63,x,f+.288,.115,.5,0xc22326)
           b.pole('steel',d+.63,x,f+.58,.035,.09,0x59595c)
@@ -534,16 +598,33 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
         }else if(code===929){
           // Two benches end to end: photos 739 and 35197.
           for(const o of [-.95,.95])seat(d+o,at(width-.49))
+        }else if(code===919||code===922||code===924||code===927){
+          // Pairs of benches: photos 35209, 35204, 35202 and 34752. One of
+          // the two at Sapyeong has a paler board.
+          for(const o of code===927?[-.95,.95]:[-1.25,1.25])seat(d+o,at(width-.49),code===924&&o>0?0xc99a62:undefined)
         }else if(code===910||code===911){
           const x=at(width-.36)
           b.box('steel',d,x,f+.22,.58,.44,3.45,0x97989a)
           b.box('base',d,x,f+.452,.59,.032,3.47,0xb6b5b3)
-        }else{
+        }else if(code===903&&t===42)stoneSeat(d,at(width-.49))
+        else{
           seat(d,at(width-.49))
+          if(code===904){
+            // Fire extinguisher at the end of the bench: photo 35225.
+            b.pole('paint',d+1.12,at(width-.2),f+.27,.08,.46,0xb3261f);b.pole('rubber',d+1.12,at(width-.2),f+.54,.03,.1,0x1d1f21)
+          }
           // One long row of seats along the wall: photo 28891.
           if(code===915)for(const o of [-2,2])seat(d+o,at(width-.49))
         }
       }
+    }
+
+    // Machines and the safety zone fill a bay without a map or a name board.
+    const bay=b.course.dir
+    if(island)machines(b,st.stop.code,mid-bay*27,centre-.42,1,f,bay)
+    else{
+      machines(b,st.stop.code,mid-bay*28.2,at(width-.03),-s,f,bay)
+      if(code===926||code===927||code===930)safetyZone(b,mid-bay*28.2,at(width-.03),-s,f,code!==927)
     }
 
     const local=index===0?left:right,express=index===0?right:left

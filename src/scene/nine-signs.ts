@@ -262,6 +262,42 @@ export function network(p:Ctx){
   }
 }
 
+// Stickers on the fixed glass. The verse and the notice are our own.
+/** White verse straight on the dark glass. Photos 30257 and 30197. */
+export function verse(p:Ctx){
+  text(p,'첫차를 기다리며',128,40,30,240,white)
+  const lines=['아직 어두운 창에','내 얼굴이 먼저 도착한다','','먼 데서 바람이 불면','불빛이 뒤따라오고','','오늘도 나는','한 칸의 아침을 탄다']
+  lines.forEach((line,i)=>line&&text(p,line,128,104+i*34,20,236,white,500))
+}
+/** Golden notice as high as the doors, and the lit box above it.
+ * Photos 30243, 30218 and 32426. */
+export function gateNotice(p:Ctx,w:number,h:number){
+  const glow=p.createLinearGradient(0,0,0,h)
+  glow.addColorStop(0,'#e9b83c');glow.addColorStop(.55,'#c9821b');glow.addColorStop(1,'#8d4f10')
+  p.fillStyle=glow;p.fillRect(0,0,w,h)
+  p.fillStyle='#ffe9a033'
+  for(let i=0;i<14;i++){
+    const t=i*Math.PI/7
+    p.beginPath();p.moveTo(w*.27,h*.4)
+    p.lineTo(w*.27+Math.cos(t)*w,h*.4+Math.sin(t)*w);p.lineTo(w*.27+Math.cos(t+.2)*w,h*.4+Math.sin(t+.2)*w);p.fill()
+  }
+  circle(p,w*.27,h*.4,w*.14,'#fff3c4')
+  p.fillStyle='#6d3b0c'
+  for(let i=0;i<9;i++)p.fillRect(w*(.03+i*.055),h*(.8-.05*(i*5%4)),w*.045,h*.2)
+  p.fillStyle='#f6c945';p.fillRect(w*.53,0,w*.47,h)
+  p.fillStyle='#8d4f10';p.fillRect(w*.525,0,w*.01,h)
+  text(p,'강변의',w*.765,h*.24,h*.1,w*.4,'#4a2a0a',700)
+  text(p,'아침',w*.765,h*.42,h*.17,w*.42,'#7d1f12',800)
+  text(p,'걸어서 5분',w*.765,h*.62,h*.075,w*.4,'#4a2a0a',600)
+  p.fillStyle='#fff6d8';p.fillRect(w*.58,h*.8,w*.37,h*.1)
+  text(p,'한강공원 산책길',w*.765,h*.85,h*.05,w*.35,'#4a2a0a',600)
+}
+export function gateBox(p:Ctx,w:number,h:number){
+  p.fillStyle='#fffbe9';p.fillRect(0,0,w,h)
+  p.fillStyle='#e8b52e';p.fillRect(0,h*.84,w,h*.16)
+  text(p,'강변의 아침을 걷다',w/2,h*.44,h*.5,w*.9,'#3a2a12',800)
+}
+
 export function nineSigns(c:Course,st:Platform,stops:Stop[],links:Line[],make:Make){
   const s=st.stop,phase1=+s.code<=925,split=['905','907','920'].includes(s.code)
   const express=c.line.code==='K9X'&&fast(s)

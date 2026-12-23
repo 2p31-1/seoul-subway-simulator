@@ -18,10 +18,13 @@ type Front={
   rows?:[number,number,number][]
   /** Canopy over the doors, top above the square, and a top which rises in a quarter arc. */
   canopy?:number;top?:number;swoop?:boolean
+  /** A metal upper part which rises and overhangs at the right-hand end. */
+  prow?:boolean
 }
 const fronts:Record<string,Front>={
-  // Soyosan (#25122, #30980): stone panels around a wide dark window.
-  '100':{from:-42,to:41,side:-1,at:-2,width:34,deep:8,wall:0xb3a89c,lower:0xb5b0a7,glass:0x4f7a74,roof:0xa9a59d,shape:'slab',rows:[[5,2.9,0]],canopy:0x2459a8},
+  // Soyosan (#25122, #30980): stone panels around a wide dark window. The hall
+  // reaches 39 m from the track, as on the map.
+  '100':{from:-42,to:41,side:-1,at:-1,width:35,deep:27.6,wall:0xb3a89c,lower:0xb5b0a7,glass:0x4f7a74,roof:0xa9a59d,shape:'slab',rows:[[5,2.9,0]],canopy:0x2459a8},
   // Bosan (#32209, #38908): sky-blue ground floor under white panels.
   '102':{from:-104,to:104,side:1,at:0,width:40,deep:3.6,wall:0xdfe3e4,lower:0x6aa9bd,glass:0x6fb3bd,roof:0xc4c9ca,shape:'slab',rows:[[4.7,3.4,0]],canopy:0x5fa9c9},
   // Dongducheonjungang (#19159, #20195): a white arch over the glazing.
@@ -49,7 +52,7 @@ const fronts:Record<string,Front>={
   // #31541) and Baebang (#19100, #31538) on the lines to Sinchang.
   'P158':{from:-100,to:104,side:1,at:0,width:15,deep:6,wall:0xcfcdc6,lower:0xc3c1ba,glass:0x3f4a4c,roof:0xb0aea7,shape:'gate',top:7},
   'P171':{from:-103,to:104,side:1,at:0,width:60,deep:3.4,wall:0xd3c4bd,lower:0xc9bab2,glass:0x5f8d8c,roof:0xb9b3ae,shape:'slab',rows:[[5,2.7,5]],canopy:0x9fc4bd},
-  'P173':{from:-100,to:104,side:1,at:0,width:46,deep:5,wall:0xa9aaa7,lower:0xc7a983,glass:0x3f7f76,roof:0xa3a6a6,shape:'slab',canopy:0x3f8a80},
+  'P173':{from:-100,to:104,side:1,at:0,width:46,deep:5,wall:0xa9aaa7,lower:0xc7a983,glass:0x3f7f76,roof:0xa3a6a6,shape:'slab',canopy:0x3f8a80,prow:true},
   'P174':{from:-45,to:13,side:1,at:-16,width:0,deep:0,wall:0xe2e5e4,lower:0xc9ccca,glass:0xb9c9ca,roof:0xd3d8d8,shape:'slab'}
 }
 
@@ -101,14 +104,18 @@ export function underStation(b:Batch,st:Platform,aprons:Apron[],pillar:string,na
     const g=pts.map(([t,x,y])=>b.coord(at+t,place(at+t,x),y))
     b.quad(key,g[0],g[1],g[2],g[3],color,tile);b.quad(key,g[3],g[2],g[1],g[0],color,tile)
   }
+  // The end on the right hand of someone facing the front, in both directions.
+  const right=s*c.layoutSign(st.d)
+  // Tangjeong (#42592): the metal upper part rises and leans out to one end.
+  const prow=(t:number)=>v.prow?Math.max(0,(right*t/half+.35)/1.35):0
   // Roof slab and the two ends.
   const plain=v.shape==='slab'||v.shape==='gate'
-  if(v.shape!=='curve'&&!v.swoop){
+  if(v.shape!=='curve'&&!v.swoop&&!v.prow){
     box('base',0,core,top+.2,deep+.9,.4,v.width+.9,v.roof)
     box('cement',0,core,top-.06,deep,.12,v.width,0x9c9a93)
   }
   for(const k of [-1,1]){
-    const y=v.swoop&&k<0?ground+4.2:top
+    const y=v.swoop&&k*right<0?ground+4.2:top
     box('front-panel',k*(half-.15),core,(foot+y)/2,deep,y-foot,.3,v.wall)
   }
   if(v.shape==='piers'){
@@ -142,14 +149,31 @@ export function underStation(b:Batch,st:Platform,aprons:Apron[],pillar:string,na
     glazed(0,out-s*2.6,ground,ground+4.4,v.width-.6)
   }else if(v.shape==='slab'){
     // Panels above a glazed ground floor.
-    const lift=ground+3.2,n=v.swoop?16:1
-    const rise=(t:number)=>v.swoop?ground+4.2+(top+1.3-ground-4.2)*Math.sqrt(Math.max(0,1-Math.min(1,(half-t)/v.width)**2)):top
+    const lift=ground+3.2,n=v.swoop?16:v.prow?12:1
+    const rise=(t:number)=>v.swoop?ground+4.2+(top+1.3-ground-4.2)*Math.sqrt(Math.max(0,1-Math.min(1,(half-right*t)/v.width)**2)):top+3.4*prow(t)
     for(let i=0;i<n;i++){
       const p=-half+i*v.width/n,q=p+v.width/n
-      quad('front-panel',[[p,out,lift],[q,out,lift],[q,out,rise(q)],[p,out,rise(p)]],v.wall)
-      if(v.swoop)quad('roof-deck',[[p,edge,rise(p)],[q,edge,rise(q)],[q,out+s*.1,rise(q)],[p,out+s*.1,rise(p)]],v.roof,1.6)
+      quad('front-panel',[[p,out,lift],[q,out,lift],[q,out+s*1.7*prow(q),rise(q)],[p,out+s*1.7*prow(p),rise(p)]],v.wall)
+      if(v.swoop||v.prow)quad('roof-deck',[[p,edge,rise(p)],[q,edge,rise(q)],[q,out+s*(.1+1.7*prow(q)),rise(q)],[p,out+s*(.1+1.7*prow(p)),rise(p)]],v.roof,1.6)
     }
-    if(v.swoop)quad('front-panel',[[half,edge,top],[half,out,top],[half,out,rise(half)],[half,edge,rise(half)]],v.wall)
+    if(v.swoop){const t=right*half;quad('front-panel',[[t,edge,top],[t,out,top],[t,out,rise(t)],[t,edge,rise(t)]],v.wall)}
+    if(v.prow){
+      // The end overhangs the forecourt: a raked face with one large window,
+      // carried by blue raking struts.
+      const t=right*half,u=right*(half+1.2),w=right*(half+5),y=rise(t),back=edge+s*.6,face=out+s*1.7
+      quad('front-panel',[[t,out,lift],[u,out,lift+.9],[w,face,y],[t,face,y]],v.wall)
+      quad('front-panel',[[t,back,lift],[u,back,lift+.9],[w,back,y],[t,back,y]],v.wall)
+      quad('roof-deck',[[t,back,y],[w,back,y],[w,face,y],[t,face,y]],v.roof,1.6)
+      quad('cement',[[t,back,lift],[u,back,lift+.9],[u,out,lift+.9],[t,out,lift]],v.wall)
+      quad('front-panel',[[u,back,lift+.9],[u,out,lift+.9],[w,face,y],[w,back,y]],v.wall)
+      const at4=(h:number,k:number)=>[u+(w-u)*h+right*.04,back+(out+(face-out)*h-back)*k,lift+.9+(y-lift-.9)*h] as const
+      quad('steel',[at4(.3,.15),at4(.3,.85),at4(.86,.85),at4(.86,.15)],v.glass)
+      for(const k of [.15,.38,.62,.85])b.rod('paint',b.coord(at+at4(.3,k)[0],place(at+at4(.3,k)[0],at4(.3,k)[1]),at4(.3,k)[2]),b.coord(at+at4(.86,k)[0],place(at+at4(.86,k)[0],at4(.86,k)[1]),at4(.86,k)[2]),.05,0xc6cac9)
+      for(const k of [.12,.88])for(const m of [-1.4,1.9]){
+        const x=back+(out-back)*k,foot2=t+right*.4
+        b.rod('paint',b.coord(at+foot2,place(at+foot2,x),ground),b.coord(at+t+right*m,place(at+t+right*m,x),lift+(m>0?1.5:0)),.14,0x2c559c)
+      }
+    }
     box('cement',0,core,lift-.06,deep,.12,v.width,0xbdbab1)
     glazed(0,out-s*1.1,ground,lift-.1,v.width-.5)
     const posts=Math.max(1,Math.round(v.width/8.6))
@@ -243,9 +267,9 @@ export function underStation(b:Batch,st:Platform,aprons:Apron[],pillar:string,na
     b.face(band,at,place(at,x),ground+y,w,w*.117,s*HALF)
   }
   if(name){
-    const high=v.shape==='curve'?5.9:v.shape==='arch'?7.5:plain?top+(v.swoop?-1.6:1.6):4.75,x=v.shape==='curve'?edge+s*deep*.42:v.shape==='arch'?out-s*.9:v.swoop?out+s*.22:out-s*1.1
+    const high=v.shape==='curve'?5.9:v.shape==='arch'?7.5:plain?v.prow?top+.4:top+(v.swoop?-1.6:1.6):4.75,x=v.shape==='curve'?edge+s*deep*.42:v.shape==='arch'?out-s*.9:v.swoop?out+s*.22:v.prow?out+s*.9:out-s*1.1
     box('paint',0,x,high,.4,2.1,5.6,0xc9cdcd)
     b.face(name,at,place(at,x+s*.215),high,5.4,2.025,s*HALF)
-    if(!v.swoop)for(const k of [-2,2])box('steel',k,x-s*.05,high-1.5,.09,1.1,.09,0x7d8486)
+    if(!v.swoop&&!v.prow)for(const k of [-2,2])box('steel',k,x-s*.05,high-1.5,.09,1.1,.09,0x7d8486)
   }
 }

@@ -41,22 +41,25 @@ struct Front {
     canopy: Option<u32>,
     top: Option<f64>,
     swoop: bool,
+    /// A metal upper part which rises and overhangs at the right-hand end.
+    prow: bool,
 }
 #[rustfmt::skip]
 #[allow(clippy::too_many_arguments)]
 const fn front(
     [from, to]: [f64; 2], side: f64, at: f64, width: f64, deep: f64, [wall, lower, glass, roof]: [u32; 4], shape: Shape,
 ) -> Front {
-    Front { from, to, side, at, width, deep, wall, lower, glass, roof, shape, rows: &[], canopy: None, top: None, swoop: false }
+    Front { from, to, side, at, width, deep, wall, lower, glass, roof, shape, rows: &[], canopy: None, top: None, swoop: false, prow: false }
 }
 #[rustfmt::skip]
 fn front_of(code: &str) -> Option<Front> {
     use self::Shape::*;
     Some(match code {
-        // Soyosan (#25122, #30980): stone panels around a wide dark window.
+        // Soyosan (#25122, #30980): stone panels around a wide dark window. The
+        // hall reaches 39 m from the track, as on the map.
         "100" => Front {
             rows: &[(5., 2.9, 0.)], canopy: Some(0x2459a8),
-            ..front([-42., 41.], -1., -2., 34., 8., [0xb3a89c, 0xb5b0a7, 0x4f7a74, 0xa9a59d], Slab)
+            ..front([-42., 41.], -1., -1., 35., 27.6, [0xb3a89c, 0xb5b0a7, 0x4f7a74, 0xa9a59d], Slab)
         },
         // Bosan (#32209, #38908): sky-blue ground floor under white panels.
         "102" => Front {
@@ -110,7 +113,7 @@ fn front_of(code: &str) -> Option<Front> {
             ..front([-103., 104.], 1., 0., 60., 3.4, [0xd3c4bd, 0xc9bab2, 0x5f8d8c, 0xb9b3ae], Slab)
         },
         "P173" => Front {
-            canopy: Some(0x3f8a80),
+            canopy: Some(0x3f8a80), prow: true,
             ..front([-100., 104.], 1., 0., 46., 5., [0xa9aaa7, 0xc7a983, 0x3f7f76, 0xa3a6a6], Slab)
         },
         "P174" => front([-45., 13.], 1., -16., 0., 0., [0xe2e5e4, 0xc9ccca, 0xb9c9ca, 0xd3d8d8], Slab),
@@ -215,14 +218,18 @@ pub fn under_station(b: &Batch, st: &Platform, aprons: &[Apron], pillar: Mat, na
         let (u, w, y) = (t - len / 2., t + len / 2., ground + 0.06);
         quad(Mat::TILE, [[u, x, y], [w, x, y], [w, out + s * 1.4, y], [u, out + s * 1.4, y]], 0xbfb9ae, 1.2);
     };
+    // The end on the right hand of someone facing the front, in both directions.
+    let right = s * c.layout_sign(st.d);
+    // Tangjeong (#42592): the metal upper part rises and leans out to one end.
+    let prow = |t: f64| if v.prow { js::max(0., (right * t / half + 0.35) / 1.35) } else { 0. };
     // Roof slab and the two ends.
     let plain = matches!(v.shape, Shape::Slab | Shape::Gate);
-    if v.shape != Shape::Curve && !v.swoop {
+    if v.shape != Shape::Curve && !v.swoop && !v.prow {
         slab(Mat::BASE, 0., core, top + 0.2, deep + 0.9, 0.4, v.width + 0.9, v.roof);
         slab(Mat::CEMENT, 0., core, top - 0.06, deep, 0.12, v.width, 0x9c9a93);
     }
     for k in [-1., 1.] {
-        let y = if v.swoop && k < 0. { ground + 4.2 } else { top };
+        let y = if v.swoop && k * right < 0. { ground + 4.2 } else { top };
         slab(FRONT_PANEL, k * (half - 0.15), core, (foot + y) / 2., deep, y - foot, 0.3, v.wall);
     }
     match v.shape {
@@ -280,24 +287,52 @@ pub fn under_station(b: &Batch, st: &Platform, aprons: &[Apron], pillar: Mat, na
         Shape::Slab => {
             // Panels above a glazed ground floor.
             let lift = ground + 3.2;
-            let n = if v.swoop { 16 } else { 1 };
+            let n = if v.swoop { 16 } else if v.prow { 12 } else { 1 };
             let rise = |t: f64| {
                 if v.swoop {
-                    ground + 4.2 + (top + 1.3 - ground - 4.2) * js::sqrt(js::max(0., 1. - js::pow(js::min(1., (half - t) / v.width), 2.)))
+                    ground + 4.2 + (top + 1.3 - ground - 4.2) * js::sqrt(js::max(0., 1. - js::pow(js::min(1., (half - right * t) / v.width), 2.)))
                 } else {
-                    top
+                    top + 3.4 * prow(t)
                 }
             };
             for i in 0..n {
                 let p = -half + i as f64 * v.width / n as f64;
                 let q = p + v.width / n as f64;
-                quad(FRONT_PANEL, [[p, out, lift], [q, out, lift], [q, out, rise(q)], [p, out, rise(p)]], v.wall, 2.4);
-                if v.swoop {
-                    quad(ROOF_DECK, [[p, edge, rise(p)], [q, edge, rise(q)], [q, out + s * 0.1, rise(q)], [p, out + s * 0.1, rise(p)]], v.roof, 1.6);
+                quad(FRONT_PANEL, [[p, out, lift], [q, out, lift], [q, out + s * 1.7 * prow(q), rise(q)], [p, out + s * 1.7 * prow(p), rise(p)]], v.wall, 2.4);
+                if v.swoop || v.prow {
+                    let brow = |t: f64| [t, out + s * (0.1 + 1.7 * prow(t)), rise(t)];
+                    quad(ROOF_DECK, [[p, edge, rise(p)], [q, edge, rise(q)], brow(q), brow(p)], v.roof, 1.6);
                 }
             }
             if v.swoop {
-                quad(FRONT_PANEL, [[half, edge, top], [half, out, top], [half, out, rise(half)], [half, edge, rise(half)]], v.wall, 2.4);
+                let t = right * half;
+                quad(FRONT_PANEL, [[t, edge, top], [t, out, top], [t, out, rise(t)], [t, edge, rise(t)]], v.wall, 2.4);
+            }
+            if v.prow {
+                // The end overhangs the forecourt: a raked face with one large
+                // window, carried by blue raking struts.
+                let (t, u, w) = (right * half, right * (half + 1.2), right * (half + 5.));
+                let (y, back, face) = (rise(t), edge + s * 0.6, out + s * 1.7);
+                quad(FRONT_PANEL, [[t, out, lift], [u, out, lift + 0.9], [w, face, y], [t, face, y]], v.wall, 2.4);
+                quad(FRONT_PANEL, [[t, back, lift], [u, back, lift + 0.9], [w, back, y], [t, back, y]], v.wall, 2.4);
+                quad(ROOF_DECK, [[t, back, y], [w, back, y], [w, face, y], [t, face, y]], v.roof, 1.6);
+                quad(Mat::CEMENT, [[t, back, lift], [u, back, lift + 0.9], [u, out, lift + 0.9], [t, out, lift]], v.wall, 2.4);
+                quad(FRONT_PANEL, [[u, back, lift + 0.9], [u, out, lift + 0.9], [w, face, y], [w, back, y]], v.wall, 2.4);
+                let pane = |h: f64, k: f64| {
+                    [u + (w - u) * h + right * 0.04, back + (out + (face - out) * h - back) * k, lift + 0.9 + (y - lift - 0.9) * h]
+                };
+                quad(Mat::STEEL, [pane(0.3, 0.15), pane(0.3, 0.85), pane(0.86, 0.85), pane(0.86, 0.15)], glass, 2.4);
+                let point = |[t, x, y]: [f64; 3]| b.coord(at + t, place(at + t, x), y);
+                for k in [0.15, 0.38, 0.62, 0.85] {
+                    b.rod(Mat::PAINT, point(pane(0.3, k)), point(pane(0.86, k)), 0.05, 0xc6cac9, 0.);
+                }
+                for k in [0.12, 0.88] {
+                    for m in [-1.4, 1.9] {
+                        let x = back + (out - back) * k;
+                        let head = [t + right * m, x, lift + if m > 0. { 1.5 } else { 0. }];
+                        b.rod(Mat::PAINT, point([t + right * 0.4, x, ground]), point(head), 0.14, 0x2c559c, 0.);
+                    }
+                }
             }
             slab(Mat::CEMENT, 0., core, lift - 0.06, deep, 0.12, v.width, 0xbdbab1);
             glazed(0., out - s * 1.1, ground, lift - 0.1, v.width - 0.5);
@@ -434,6 +469,7 @@ pub fn under_station(b: &Batch, st: &Platform, aprons: &[Apron], pillar: Mat, na
         let high = match v.shape {
             Shape::Curve => 5.9,
             Shape::Arch => 7.5,
+            _ if plain && v.prow => top + 0.4,
             _ if plain => top + if v.swoop { -1.6 } else { 1.6 },
             _ => 4.75,
         };
@@ -441,11 +477,12 @@ pub fn under_station(b: &Batch, st: &Platform, aprons: &[Apron], pillar: Mat, na
             Shape::Curve => edge + s * deep * 0.42,
             Shape::Arch => out - s * 0.9,
             _ if v.swoop => out + s * 0.22,
+            _ if v.prow => out + s * 0.9,
             _ => out - s * 1.1,
         };
         slab(Mat::PAINT, 0., x, high, 0.4, 2.1, 5.6, 0xc9cdcd);
         b.face(name, at, place(at, x + s * 0.215), high, 5.4, 2.025, s * HALF, WHITE, 0.);
-        if !v.swoop {
+        if !v.swoop && !v.prow {
             for k in [-2., 2.] {
                 slab(Mat::STEEL, k, x - s * 0.05, high - 1.5, 0.09, 1.1, 0.09, 0x7d8486);
             }

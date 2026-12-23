@@ -5,6 +5,7 @@ use crate::js;
 use crate::material::{Mat, Material, mat};
 use crate::scene::exit_shape::listed;
 use crate::scene::geometry::Batch;
+use crate::scene::stairwell::{ESCALATOR_WELL, well_tint};
 use crate::scene::subway_entrances::Entrance;
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
@@ -30,6 +31,8 @@ struct Lists<'a> {
     truss: HashSet<&'a str>,
     bow: HashSet<&'a str>,
     barrel: HashSet<&'a str>,
+    shell: HashSet<&'a str>,
+    head: HashMap<&'a str, Head>,
     /// Risers between the pavement and the landing.
     steps: HashMap<&'a str, f64>,
     mouth: HashMap<&'a str, &'a str>,
@@ -74,6 +77,14 @@ impl Totem {
         }
     }
 }
+/// What stands over the mouth of a sloping roof.
+#[derive(Clone, Copy, PartialEq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Head {
+    Board,
+    Frame,
+    Lip,
+}
 pub struct ExitForm {
     /// Risers between the pavement and the landing, 0 without a landing.
     pub steps: f64,
@@ -94,6 +105,9 @@ pub struct ExitForm {
     pub bow: bool,
     /// Half barrel behind a straight lintel.
     pub barrel: bool,
+    /// Glass on a net of tubes, see shell_roof.rs.
+    pub shell: bool,
+    pub head: Option<Head>,
     /// Lanes from left to right as seen from the street: `s` for stairs, `e`
     /// for an escalator.
     pub mouth: Option<&'static str>,
@@ -129,6 +143,8 @@ pub fn exit_form(e: &Entrance) -> ExitForm {
         truss: lists.truss.contains(id),
         bow: lists.bow.contains(id),
         barrel: lists.barrel.contains(id),
+        shell: lists.shell.contains(id),
+        head: lists.head.get(id).copied(),
         mouth: lists.mouth.get(id).copied(),
         glaze: lists.glaze.get(id).map(|c| Glaze { roof: paint(&c[0]), side: c.get(1).map(paint) }),
     }
@@ -210,11 +226,8 @@ pub fn escalator_heads(b: &Batch, e: &Entrance, s: &Site, list: &[Lane]) {
     let foot = brink + 1.6;
     for &Lane { u, width, .. } in list.iter().filter(|l| l.lift) {
         block(Mat::STEEL, u, 0.024, (front + 0.62 + brink) / 2., width - 0.06, 0.03, brink - front - 0.62, 0x8d908f);
-        for i in 0..4 {
-            let v = brink + 0.2 + i as f64 * 0.4;
-            block(Mat::RUBBER, u, 0.036, v, width - 0.5, 0.016, 0.4, 0x3a3c3e - 0x0a0a0a * i);
-            block(Mat::PAINT, u, 0.047, v - 0.19, width - 0.5, 0.006, 0.03, if i > 0 { 0x8a6f20 } else { 0xd9a92c });
-        }
+        let back = e.length / 2. - 0.2;
+        block(ESCALATOR_WELL, u, 0.036, (brink + back) / 2., width - 0.06, 0.016, back - brink, well_tint(e.station, e.wall));
         for side in [-1., 1.] {
             let x = u + side * (width / 2. - 0.16);
             let at = |h: f64, v: f64| point(x, h, v);
@@ -290,6 +303,72 @@ pub fn sloped_roof(b: &Batch, e: &Entrance, s: &Site, bow: bool) {
         // A flat lip shelters the steps.
         let out = js::min(0.7, e.apron[2] - 0.2);
         block(Mat::STEEL, 0., 2.98, front - out / 2., w + 0.16, 0.1, out, 0xb3b7b5);
+    }
+}
+
+/// Front of a sloping roof. Hyehwa carries a pale board between leaning blue
+/// pipes, Dongguk University a broad bright frame, Seonbawi a level glass lip.
+pub fn roof_head(b: &Batch, e: &Entrance, s: &Site, kind: Head) {
+    let (point, block) = (s.point, s.block);
+    let (w, front) = (e.width, -e.length / 2.);
+    let edge = w / 2. - 0.13;
+    let room = e.apron[2] - 0.2;
+    match kind {
+        Head::Board => {
+            let out = js::min(0.75, room);
+            let blue = 0x7fbfe0;
+            // The pipes lean back towards the roof and draw together as they rise.
+            let at = |side: f64, t: f64| point(side * (edge - 0.16 * t), 0.1 + 3.75 * t, front - out * (1. - t));
+            for side in [-1., 1.] {
+                b.rod(Mat::PAINT, at(side, 0.), at(side, 1.), 0.075, blue, 0.);
+                b.rod(Mat::PAINT, at(side, 0.72), point(side * edge, 2.86, front + 0.1), 0.05, blue, 0.);
+            }
+            for t in [0.7, 0.97] {
+                b.rod(Mat::PAINT, at(-1., t), at(1., t), 0.06, blue, 0.);
+            }
+            b.quad(Mat::BASE, at(-1., 0.71), at(1., 0.71), at(1., 0.96), at(-1., 0.96), 0xe4e6dc, 1.);
+            let shift = point(0., 0., 0.02);
+            let inner = |side: f64, t: f64| *at(side, t).add(shift) - point(0., 0., 0.);
+            b.quad(Mat::BASE, inner(1., 0.71), inner(-1., 0.71), inner(-1., 0.96), inner(1., 0.96), 0xc9ccc4, 1.);
+            // Dark light box along the top edge.
+            block(Mat::STEEL, 0., 4.02, front, w - 0.3, 0.3, 0.3, 0x55585b);
+            block(Mat::RUBBER, 0., 4.02, front - 0.16, w - 0.42, 0.2, 0.02, 0x2c2f33);
+        }
+        Head::Frame => {
+            let out = js::min(0.35, room);
+            let pale = 0xc9ccc9;
+            block(Mat::STEEL, 0., 2.98, front - out / 2. + 0.1, w + 0.3, 0.26, out + 0.2, pale);
+            block(Mat::BASE, 0., 2.84, front - out / 2. + 0.1, w + 0.1, 0.02, out, 0xaeb1ae);
+            for side in [-1., 1.] {
+                let u = side * (w / 2. + 0.04);
+                let (top, mid, low) = (point(u, 2.98, front), point(u, 2.6, front + e.length * 0.5), point(u, 1.56, e.length / 2.));
+                b.rod(Mat::STEEL, top, mid, 0.09, pale, 0.2);
+                b.rod(Mat::STEEL, mid, low, 0.09, pale, 0.2);
+            }
+        }
+        Head::Lip => {
+            let out = js::min(1.1, room);
+            let (back, h, pale) = (front + 1.5, 3.24, 0xdfe2df);
+            let x = w / 2. + js::min(js::min(0.3, e.apron[0] + 0.1), e.apron[1] + 0.1);
+            let color = s.glaze.map_or(e.tint, |g| g.roof);
+            for i in js::range(0., 3.) {
+                let (u0, u1) = (-x + 2. * x * i / 3., -x + 2. * x * (i + 1.) / 3.);
+                let v = front - out;
+                b.quad(TINTED, point(u0, h + 0.04, v), point(u0, h + 0.04, back), point(u1, h + 0.04, back), point(u1, h + 0.04, v), color, 1.);
+            }
+            for i in js::range_to(0., 3.) {
+                let u = -x + 2. * x * i / 3.;
+                b.rod(Mat::PAINT, point(u, h, front - out), point(u, h, back), 0.05, pale, 0.12);
+            }
+            for v in [front - out, front, back] {
+                b.rod(Mat::PAINT, point(-x, h, v), point(x, h, v), 0.05, pale, 0.14);
+            }
+            for side in [-1., 1.] {
+                for v in [front + 0.07, back] {
+                    b.rod(Mat::PAINT, point(side * edge, 1.03, v), point(side * edge, h, v), 0.05, pale, 0.);
+                }
+            }
+        }
     }
 }
 
@@ -564,6 +643,20 @@ pub fn cap_roof(b: &Batch, e: &Entrance, s: &Site) -> Fascia {
             b.rod(Mat::STEEL, point(side * edge, 1., v), point(side * edge, low + 0.02, v), 0.13, 0xb4b2aa, 0.);
         }
         (s.block)(Mat::BASE, side * edge, 0.56, -e.length / 2. + 0.24, 0.34, 1.12, 0.46, 0xb3b0a9);
+    }
+    // Yangjae and Namtaeryeong: split granite outside the parapet.
+    if matches!(&*e.station, "양재" | "남태령") {
+        // Rough upright slabs face the parapet, none quite as thick as the next.
+        let n = js::round((e.length - 0.9) / 0.36);
+        let w = (e.length - 0.9) / n;
+        const TONES: [u32; 5] = [0xb9b2a6, 0xada69b, 0xc1bab0, 0xb3aca2, 0xa8a297];
+        for side in [-1., 1.] {
+            for i in js::range(0., n) {
+                let k = (i * 7. + if side > 0. { 3. } else { 0. }) % 5.;
+                let v = -e.length / 2. + 0.6 + (i + 0.5) * w;
+                (s.block)(Mat::BASE, side * (edge + 0.105), 0.6, v, 0.05 + 0.012 * k, 0.74, w - 0.025, TONES[k as usize]);
+            }
+        }
     }
     Fascia { u: (x0 + x1) / 2., h: low + 0.2, v: v0, width: x1 - x0 - 2. * r }
 }

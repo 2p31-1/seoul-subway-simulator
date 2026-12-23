@@ -7,7 +7,6 @@
 //! platforms except at Gajeong and Incheon City Hall. The plan below keeps
 //! what the platform photographs linked from docs/seoul-station-survey.md
 //! show to differ. Dimensions are estimated from doors, people and trains.
-use super::fit_out::glint;
 use super::incheon2::{band, incheon2, seat, stone};
 use crate::course::{Course, Platform};
 use crate::geom::Color;
@@ -29,7 +28,7 @@ enum Lamp {
     Long,
     Disc,
 }
-use Lamp::{Cross, Disc, Long};
+use self::Lamp::{Cross, Disc, Long};
 #[derive(Clone, Copy, PartialEq)]
 enum Floor {
     Bars,
@@ -418,11 +417,6 @@ fn ceiling(b: &Batch, plan: &Plan, x: Lateral, width: f64, roof: f64, pale: Colo
     };
     let whole = line.run(-end, end);
     lit(whole, from, inner);
-    let f = roof - 3.55;
-    if plan.cove != 0. {
-        let (lo, hi) = line.run(-end + 0.3, end - 0.3);
-        b.sweep(Mat::REFLECTION, lo, hi, &[P(x(1.06), f + 0.021), P(x(1.4), f + 0.021)], tint(0xffffff, 3.), 0.34, 3.2);
-    }
     let mouth = FOOT - 1.9;
     for k in [-1., 1.] {
         lit(line.run(k * mouth, k * ROOM), inner, width - wash);
@@ -451,12 +445,6 @@ fn ceiling(b: &Batch, plan: &Plan, x: Lateral, width: f64, roof: f64, pale: Colo
             if u > inner && (o < mouth + 0.7 || o > ROOM - 0.7) {
                 continue;
             }
-            let (w, l) = match kind {
-                Disc => (0.3, 0.34),
-                Cross => (1.2, 0.3),
-                Long => (0.3, 1.5),
-            };
-            glint(b, at(t), x(u), f, w, l);
             if kind == Disc {
                 b.pole(Mat::LAMP, at(t), x(u), roof - 0.008, 0.11, 0.02, 0xf4f6ff);
             } else {

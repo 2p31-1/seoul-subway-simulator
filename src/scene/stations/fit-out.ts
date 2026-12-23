@@ -260,18 +260,10 @@ export function flat(b:Batch,a:number,z:number,x:X,f:number,roof:number,y:number
 /** Whether the lamps show in the floor of the station around `d`. */
 export const mirrors=(b:Batch,d:number)=>floorFinish(b.course.line.code,b.course.nearest(d).stop.code,false)==='paving-gloss'
 
-/** A ceiling light mirrored in the polished floor, fixed below its lamp. */
-export function glint(b:Batch,d:number,x:number,f:number,w:number,l:number,power=5){
-  b.face('reflection',d,x,f+.021,w*1.25,l*.8,0,tint(0xffffff,power),-HALF)
-}
-
 export function ceiling(b:Batch,plan:Plan,x:X,width:number,roof:number,pale:ReturnType<typeof tint>,style:Style['hood'],
   at:At,run:Run,span:Span,bays:Bays,end:number,beside:(t:number,reach?:number)=>boolean,inner=aisle){
   const from=style==='flat'?.32:style==='cove'?.98:.62,deep=plan.curved?width-1.36:width
   const lit=(lo:number,hi:number,u:number,v:number)=>b.sweep('light',lo,hi,[[x(u),roof,.8],[x((u+v)/2),roof,1],[x(v),roof,.82]],pale,1,2.1)
-  const f=roof-3.55,gloss=mirrors(b,at(0))
-  // The unbroken light over the doors lies as one pale streak on the stone.
-  if(gloss&&style!=='flat')run(-end+.3,end-.3,(lo,hi)=>b.sweep('reflection',lo,hi,[[x(1.06),f+.021],[x(1.4),f+.021]],tint(0xffffff,3),.34))
   run(-end,end,(lo,hi)=>lit(lo,hi,from,inner))
   for(const [p,q] of bays)run(p,q,(lo,hi)=>lit(lo,hi,inner,deep))
   const across=(t:number)=>beside(t)?inner:deep
@@ -325,7 +317,6 @@ export function ceiling(b:Batch,plan:Plan,x:X,width:number,roof:number,pale:Retu
     span(-end+.8,end-.8,pitch,t=>{
       if(u>inner-.3&&beside(t,mouth+.8))return
       const d=at(t),q=x(u)
-      if(gloss)glint(b,d,q,f,...(kind==='disc'?[.3,.34]:kind==='square'?[.57,.8]:kind==='cross'?[1.24,.3]:[.3,1.5]) as [number,number])
       if(kind==='disc'){b.pole('lamp',d,q,roof-.008,.11,.02,0xf4f6ff);return}
       if(kind==='square'){b.box('steel',d,q,roof-.01,.64,.02,.64,0xc6c8c8);b.box('lamp',d,q,roof-.024,.57,.012,.57,0xeef3ff);return}
       const cross=kind==='cross',w=cross?1.24:.3,l=cross?.3:1.24

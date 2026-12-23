@@ -20,6 +20,10 @@ type Layer=Span&{plain?:boolean,/** Another tile than the wall behind. */wall?:W
   {kind:'tiles',from:number,rows:string[],colors:Record<string,string>,every?:number}|
   /** Diagonal stripes, at 45 degrees unless `lean` gives another run per rise. `at` repeats them within each period. */
   {kind:'slant',width:number,every:number,at?:number[],lean?:number,color:string}|
+  /** Upright stripes that bend once at height `turn`. One stands behind every
+   * name board. Towards both ends of the platform they close up, `step` apart,
+   * until the wall between them has shrunk to nothing. */
+  {kind:'chevron',width:number,step:number,shrink:number,turn:number,lean:number,color:string}|
   /** Glazed panels of long tiles. Every column repeats its own colours upwards. */
   {kind:'glazed',from:number,to:number,every:number,at:number,cell:[width:number,height:number],columns:string[][]}|
   /** Half discs standing on the skirting inside a stone rim. */
@@ -129,6 +133,31 @@ export function paintWall(b:Batch,pattern:WallPattern,w:WallFace){
             color.clone().multiplyScalar(shade(low+(u+v)/2)*light(d+(u+v)/2*rise)),tile)
         }
       }
+    }else if(layer.kind==='chevron'){
+      const {width,step,shrink,lean}=layer,bend=course(layer.turn),color=new T.Color(layer.color)
+      const levels=[low,(low+bend)/2,bend,(bend+high)/2,high]
+      // Both edges are given at the skirting.
+      const stripe=(from:number,to:number)=>{
+        const edge=(d:number,h:number)=>Math.max(a,Math.min(z,d+(bend-Math.abs(h-bend)-low)*lean*dir))
+        for(let k=0;k<4;k++){
+          const u=levels[k],v=levels[k+1],p=edge(from,u),q=edge(to,u),r=edge(to,v),s=edge(from,v)
+          if(q-p+r-s<.02)continue
+          b.quad(mat,b.coord(p,face,u),b.coord(q,face,u),b.coord(r,face,v),b.coord(s,face,v),
+            color.clone().multiplyScalar(shade((u+v)/2)*light((p+q)/2)),tile)
+        }
+      }
+      let reach=0
+      for(const inward of [1,-1]){
+        const end=centre-inward*half
+        // Start beyond the end, so the lean leaves no wedge of bare wall.
+        let last=-2*step
+        for(let i=1;i*shrink<step;i++){
+          const next=i*step-i*shrink/2,p=end+inward*last,q=end+inward*next
+          stripe(Math.min(p,q),Math.max(p,q))
+          last=i*step+i*shrink/2;reach=next
+        }
+      }
+      for(const d of boards)if(Math.abs(d-centre)<half-reach-step)stripe(d+.5*dir-width/2,d+.5*dir+width/2)
     }else{
       const {radius,rim,every,rimColor,colors}=layer,parts=12
       for(let i=-Math.ceil(half/every);i<=half/every;i++){

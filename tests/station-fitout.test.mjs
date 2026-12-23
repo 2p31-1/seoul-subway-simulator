@@ -6,6 +6,7 @@ import {departure} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
 import {Batch} from '../src/scene/geometry.ts'
 import {fitStation,fitting} from '../src/scene/stations/fitout.ts'
+import {climb,slope} from '../src/scene/stations/seohyeon-wall.ts'
 import {gapAt,proportions,sidingAt} from '../src/scene/way.ts'
 import {Station} from '../src/scene/station.ts'
 
@@ -60,9 +61,10 @@ for(const [code,last,codes] of [
     // Brushed casings only stand along the middle of the Terminal 1 island.
     assert.ok(id==='A10'?cased.length>4&&cased.every(x=>Math.abs(x-gap/2)<.1):!cased.length,id)
     const blocked=[]
-    let count=0
+    let count=0,past=0
     for(const [t,q,h] of corners(b,course,st)){
       count++
+      past=Math.max(past,Math.abs(t)-st.half)
       assert.ok(Number.isFinite(q+h),id+' has a vertex without a position')
       for(const track of extra?[0,gap,extra,gap-extra]:[0,gap])if(Math.abs(q-track)<train.width/2&&h>.1&&h<3.8)blocked.push(['track',t.toFixed(1),q.toFixed(2),h.toFixed(2)])
       // Nothing stands in the first metre behind the screen doors.
@@ -72,6 +74,8 @@ for(const [code,last,codes] of [
       }
     }
     assert.deepEqual(blocked.slice(0,3),[],id)
+    // Closed walls run on past the platforms as far as the bored tunnel.
+    if(code==='Kg')assert.ok(['D10','D12'].includes(id)?past>13.5&&past<14.5:past<2,id+' '+past)
     assert.ok(count>1000&&count<165000,id+' '+count)
   }
 })
@@ -89,7 +93,7 @@ test('every fitted station is modelled as an enclosed platform, not as an open o
   for(const code of ['Km','Ke']){
     const {plan,tracks}=departure(db,code,0,1),course=new Course(plan.line,1,tracks)
     for(const st of course.stations.filter(st=>fitting(course,st))){
-      const m=new Station(course,{material:()=>({}),ownSign(){},has:()=>true,tile:{tile:1.2}},st,{},null,{})
+      const m=new Station(course,{material:()=>({}),has:()=>true,ownSign(){},has:()=>true,tile:{tile:1.2}},st,{},null,{})
       assert.equal(m.outdoor,false,st.stop.code)
       // The fit-out lays its own ceiling from wall to wall.
       const ceilings=[]
@@ -140,9 +144,10 @@ test('upright plates point the way the train on that side runs',()=>{
   for(const dir of [-1,1]){
     const {plan,tracks}=departure(db,'Kd',dir>0?0:62,dir),c=new Course(plan.line,dir,tracks)
     for(const id of ['K217','K222','K232','K241','K246','K247','K269','K270','K271']){
-      const st=c.stations.find(s=>s.stop.code===id),plates=[]
+      const st=c.stations.find(s=>s.stop.code===id),plates=[],ribs=[],placed=[]
       class Watch extends Batch{
-        face(key,d,x,y,w,h,yaw,...rest){if(/ole$/.test(key))plates.push([key,Math.sign(yaw)]);super.face(key,d,x,y,w,h,yaw,...rest)}
+        face(key,d,x,y,w,h,yaw,...rest){if(/ole$/.test(key)){plates.push([key,Math.sign(yaw)]);placed.push(d)}super.face(key,d,x,y,w,h,yaw,...rest)}
+        sweep(key,a,z,points,color,...rest){if(color===0x9a9b99)ribs.push([a,z]);super.sweep(key,a,z,points,color,...rest)}
         wrap(key,d,x,y,r,h,yaw,...rest){if(/ole$/.test(key))plates.push([key,Math.sign(yaw)]);super.wrap(key,d,x,y,r,h,yaw,...rest)}
       }
       const mats=new Map(),kit={has:k=>mats.has(k),set:(k,m)=>mats.set(k,m),material:k=>mats.get(k)??mats.set(k,new MeshBasicMaterial()).get(k)}
@@ -152,7 +157,37 @@ test('upright plates point the way the train on that side runs',()=>{
       const wall=extra?extra-2.48:st.layout==='side'?-e-w:-2.48
       fitStation(b,st,fitting(c,st),aprons,sheets,st.d-st.half,st.d+st.half,f,proportions(c).roof+.18,wall,gap-wall)
       assert(plates.length,id)
+      // Four stone ribs a side at Sungui and Sinpo, between the plates and short of the stairs.
+      assert.equal(ribs.length,id==='K270'||id==='K271'?8:0,id)
+      for(const [a,z] of ribs){
+        assert(Math.max(Math.abs(a-st.d),Math.abs(z-st.d))<6,id)
+        for(const d of placed)assert(d+.5<a||d-.5>z,id)
+      }
       for(const [key,side] of plates)assert.equal(key,side===-st.side?'pole':'farPole',id+' '+dir)
     }
+  }
+})
+test('wide Shinbundang platforms leave an aisle behind their columns, and Jeongja has columns only by the stairs',()=>{
+  const wide=['D07','D08','D09','D10','D11','D14','D15','D16','D17']
+  for(const dir of [-1,1]){
+    const {plan,tracks}=departure(db,'Kg',dir>0?0:15,dir),c=new Course(plan.line,dir,tracks)
+    for(const id of [...wide,'D12','D13']){
+      const st=c.stations.find(s=>s.stop.code===id),fit=fitting(c,st),w=st.width,e=st.edge,gap=gapAt(c,st.d),shafts=[]
+      assert.equal(w,wide.includes(id)?7.7:5.8,id)
+      class Watch extends Batch{pole(key,d,x,y,r,h,...rest){if(r>.6&&h>2)shafts.push([d-st.d,x]);super.pole(key,d,x,y,r,h,...rest)}}
+      const mats=new Map(),kit={has:k=>mats.has(k),set:(k,m)=>mats.set(k,m),material:k=>mats.get(k)??mats.set(k,new MeshBasicMaterial()).get(k)}
+      fitStation(new Watch(c,kit),st,fit,[{left:-e-w,right:-e,fence:-1},{left:gap+e,right:gap+e+w,fence:1}],labels,
+        st.d-st.half,st.d+st.half,c.line.train.floor-.026,proportions(c).roof+.18,-e-w,gap+e+w)
+      assert.equal(shafts.length>0,id!=='D13',id)
+      if(wide.includes(id))for(const [,x] of shafts)assert(Math.min(Math.abs(x+e+w),Math.abs(gap+e+w-x))-fit.columns.r>3,id)
+      if(id==='D12')for(const [d] of shafts)assert(Math.abs(Math.abs(d)-19.6)<16,id+' '+d.toFixed(1))
+    }
+  }
+})
+
+test('every course of the stepped tiles of Seohyeon meets the one above it',()=>{
+  for(const run of [climb,slope])for(let row=2;row<7;row++){
+    const [low,high]=[row,row+1].map(k=>run.filter(r=>r[2]===k))
+    assert.ok(low.some(p=>high.some(q=>Math.min(p[1],q[1])-Math.max(p[0],q[0])>.9)),'course '+row)
   }
 })

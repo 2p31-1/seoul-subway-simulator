@@ -142,6 +142,20 @@
 | 새마을호 수원 → 서울 → 임진강 후면 · 2023년 | [16:25](https://www.youtube.com/watch?v=Y2oZuQRNJuY&t=985s) 안양을 지난 뒤 아파트 사이 방음벽, [38:19](https://www.youtube.com/watch?v=Y2oZuQRNJuY&t=2299s) 서울역 지붕 아래 철골과 승강장, [1:22:06](https://www.youtube.com/watch?v=Y2oZuQRNJuY&t=4926s) 경의선 복선 옆 옹벽과 수목, [1:54:57](https://www.youtube.com/watch?v=Y2oZuQRNJuY&t=6897s) 문산역 지붕과 승강장 끝, [2:05:54](https://www.youtube.com/watch?v=Y2oZuQRNJuY&t=7554s) 문산에서 임진강으로 가는 중 터널 안에서 돌아본 개구부. |
 | KTX-이음 서울 → 강릉 전면 · 한국철도 | [05:00](https://www.youtube.com/watch?v=RmnO7vtSdWs&t=300s) 눈에 묻힌 곡선 선로와 건물, [15:00](https://www.youtube.com/watch?v=RmnO7vtSdWs&t=900s) 아파트 옆 전차선주, [25:01](https://www.youtube.com/watch?v=RmnO7vtSdWs&t=1501s) 눈 위로 드러난 레일과 신호기, [35:01](https://www.youtube.com/watch?v=RmnO7vtSdWs&t=2101s) 외곽의 흐릿한 원경. 강설 때의 가시성과 적설 표현 참고용이다. 지점별 역명은 미확인이다. |
 
+## 1호선 역간 관찰 표
+
+1호선 연천~신창·인천과 광명 셔틀 구간은 역간마다 본 장면을 노선별 표로 따로 정리해 두었다. 좌우와 시각의 기준이 표마다 달라 각 문서 첫머리를 먼저 읽어야 한다.
+
+| 구간 | 표 |
+| --- | --- |
+| 연천~회기 | [북쪽 구간](photo-audit/k12-north-runs.md) |
+| 회기~구로 | [도심 구간](photo-audit/k12-central-runs.md) |
+| 구로~인천 | [경인선](photo-audit/k12-incheon-runs.md) |
+| 구로~병점, 광명·서동탄 방면 | [경부선](photo-audit/k12-gyeongbu-runs.md) |
+| 병점~신창 | [남쪽 구간](photo-audit/k12-south-runs.md) |
+
+이 표들은 영상의 시각과 글로 남긴 관찰이다. 북쪽, 경인선, 남쪽 표는 10초 간격 미리보기에서 읽었고, 다섯 표 모두 견줄 화면은 따로 남아 있지 않다. 벽이나 교량이 있다는 단서로는 쓰되, 시작과 끝, 높이, 색은 지도나 사진으로 다시 확인해야 한다.
+
 ## 판독 범위
 
 표에 실은 링크는 모두 영상 장면을 열어 확인했다. 창밖 화면의 구간은 출발역과 도착역의 역명판·승강장, 하천, 차량기지를 대조해 정했다. 역 사이 위치는 가속과 감속을 어림한 추정이므로 방음벽이나 교량의 시작과 끝은 지도와 함께 정해야 한다. [4호선 남태령~선바위 관련 발표 영상](https://www.youtube.com/watch?v=6Hj8ZYxSPwk&t=69s)은 승무원 교육용 가상현실 시연 화면이라 실차 터널의 비교 대상에서 제외했다. 서해선 시운전은 승강장에서 본 장면만 확인했으므로 대곡~소사 운전실에서 보이는 터널과 분기 형상은 추가 확인이 필요하다.

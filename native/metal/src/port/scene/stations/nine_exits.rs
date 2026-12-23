@@ -1,11 +1,12 @@
 //! src/scene/stations/nine-exits.ts
 use super::exit_form::Site;
+use super::gurae_ring::ring;
 use crate::js::{self, PI};
 use crate::material::Mat;
 use crate::scene::geometry::Batch;
 use crate::scene::subway_entrances::Entrance;
 
-// Three street exits of Line 9 that share their shape with no other station.
+// Street exits that share their shape with no other station.
 // Local u runs across the mouth and v into the exit. Sizes are estimates from
 // people, steps and handrails. See docs/seoul-exit-shape.md.
 
@@ -14,12 +15,14 @@ pub enum Single {
     Tube,
     Shell,
     Court,
+    Ring,
 }
 pub fn single_exit(b: &Batch, e: &Entrance, s: &Site, kind: Single) {
     match kind {
         Single::Tube => tube(b, e, s),
         Single::Shell => shell(b, e, s),
         Single::Court => court(b, e, s),
+        Single::Ring => ring(b, s),
     }
 }
 /// Dongjak 6: a level glass barrel behind a broad ring of dull metal, on low

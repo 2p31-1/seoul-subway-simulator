@@ -57,7 +57,7 @@ struct Ribbed {
 fn ribbed(id: &str) -> Option<Ribbed> {
     match id {
         "115" => Some(Ribbed { sheet: 0xe2dfcf, paint: 0x7f9a86, rails: [0.14, 1.04, 2.22], window: [1.08, 2.18], every: 1. }),
-        "117" => Some(Ribbed { sheet: 0xe6e4d6, paint: 0x5b9a6a, rails: [0.14, 1.16, 2.14], window: [1.2, 2.1], every: 4. }),
+        "117" => Some(Ribbed { sheet: 0xe6e4d6, paint: 0x7f9e86, rails: [0.14, 1.16, 2.14], window: [1.2, 2.1], every: 4. }),
         _ => None,
     }
 }
@@ -514,6 +514,10 @@ pub fn paving_pattern(b: &Batch, id: &str, left: f64, right: f64, a: f64, z: f64
             let slab = [P(l + j * 0.6, f + 0.005), P(l + j * 0.6 + w, f + 0.005)];
             b.sweep(stone, d, d + if h % 2. != 0. { 1.8 } else { 1.2 }, &slab, 0x8a7567, 2.12, 3.2);
         }
+    } else if id == "P157-1" {
+        // Seodongtan (#30609, #803): a dark strip along the middle, under the posts.
+        let m = (left + right) / 2.;
+        b.sweep(stone, a + 0.3, z - 0.3, &[P(m - 0.38, f + 0.005), P(m + 0.38, f + 0.005)], 0x4a4b4e, 2.12, 3.2);
     } else if id == "P171" {
         // Ssangyong (#289): dark square frames in a row behind the posts. Their
         // spacing along the platform is an estimate.

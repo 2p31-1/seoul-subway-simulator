@@ -4,6 +4,7 @@
 //! The branches for lines outside Seoul (Warren trusses, levees) are not
 //! ported. The bridges themselves come from `seoul_bridges` and `magok`.
 use super::materials::LightMode;
+use super::gyeongan::gyeongan_water;
 use super::riverside::{HAN_LEVEL, SeoulWater, seoul_water, water_level};
 use crate::course::Course;
 use crate::geom::*;
@@ -155,6 +156,9 @@ impl Rivers {
         }
         for stream in [false, true] {
             model.push(Draw::new(seoul_water(water, stream), WATER));
+        }
+        if c.line.code == "Kk" {
+            model.push(Draw::new(gyeongan_water(), WATER));
         }
         (Self { sections, water: water.clone(), taken: None }, model)
     }

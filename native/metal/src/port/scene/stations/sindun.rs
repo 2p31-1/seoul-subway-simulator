@@ -8,7 +8,7 @@ use super::cross_beam::cross_beam;
 use crate::course::{Course, Platform};
 use crate::geom::*;
 use crate::js;
-use crate::material::Mat;
+use crate::material::{Mat, mat};
 use crate::scene::geometry::*;
 use crate::scene::open_station::Apron;
 use crate::scene::rail_ground::{bank_surface, rail_foot};
@@ -24,7 +24,7 @@ const CREAM: u32 = 0xe6dfc9;
 const SILVER: u32 = 0xb9bdbe;
 const GREEN: u32 = 0x4f8f82;
 const ORANGE: u32 = 0xd98a4c;
-const STONE: u32 = 0xb8b4a8;
+const STONE: u32 = 0xe2ddd6;
 const FLOOR: f64 = 7.62;
 
 /// Natural ground above the rail, by distance towards Yeoju from the stop.
@@ -51,6 +51,22 @@ pub fn walled_cut(c: &Course, d: f64) -> Option<[f64; 2]> {
     (u > -300. && u < 345.).then_some([34., 84.])
 }
 
+/// Two legs where the line runs on a bank above the paddies although the
+/// straight ground estimate between the stations lies well above it: past
+/// this cutting (y1SC3C0GhiI 1761-1815 s) and from the Omokcheon tunnel to
+/// Eocheon (9Ea7jFvnkZQ 18-36 s).
+pub fn open_fields(c: &Course, d: f64) -> bool {
+    let (code, from, to) = match &*c.line.code {
+        "Kh" => ("K416", 0., 1650.),
+        "Kd" => ("K247", 1250., 3950.),
+        _ => return false,
+    };
+    c.stations.iter().find(|s| s.stop.code == code).is_some_and(|st| {
+        let u = (d - st.d) * c.dir;
+        u >= from && u < to
+    })
+}
+
 /// Hall outline from the map, as in gyeonggang.rs: 30 m along the line and
 /// 43 m across it, with the street front on the right towards Yeoju.
 const FROM: f64 = 4.;
@@ -68,11 +84,15 @@ static POT: LazyLock<Arc<Geometry>> = LazyLock::new(|| {
     Arc::new(LatheGeometry(&outline.map(|[x, y]| v2(x, y)), &[28.]).bound())
 });
 
-/// Stretch of the canopy which gives way to the stairs.
-pub fn sindun_opening(c: &Course, st: &Platform) -> [f64; 2] {
-    let p = st.d + c.dir * -1.5;
-    let q = st.d + c.dir * (FROM + 7.2);
-    [js::min(p, q), js::max(p, q)]
+/// The canopies stop at the hall, which covers the platforms itself. The one
+/// on the side of Pangyo also gives way to the stairs just before it. Returns
+/// both runs and that opening.
+pub fn sindun_roof(c: &Course, st: &Platform, a: f64, z: f64) -> ([[f64; 2]; 2], [f64; 2]) {
+    let near = st.d + c.dir * FROM;
+    let far = st.d + c.dir * TO;
+    let stairs = st.d - c.dir * 1.5;
+    let runs = if c.dir > 0. { [[a, near], [far, z]] } else { [[a, far], [near, z]] };
+    (runs, [js::min(near, stairs), js::max(near, stairs)])
 }
 
 pub fn sindun_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, a: f64, z: f64, f: f64) {
@@ -83,7 +103,7 @@ pub fn sindun_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs
         rise(b, st, center + fence * 1.42, fence, f, labels);
     }
     cutting(b, st, a, z);
-    building(b, st, aprons, labels);
+    building(b, st, aprons, labels, f);
 }
 
 /// The wall is cast in large irregular blocks. Ribs mark the joints.
@@ -91,19 +111,20 @@ fn retaining(b: &Batch, a: f64, z: f64, x: f64, s: f64, f: f64, st: &Platform) {
     let c = &*b.course;
     let top = |d: f64| cut_top((d - st.d) * c.dir) + 0.55;
     let land = |d: f64, q: f64| js::min(top(d) - 0.55, rail_foot(c, d, q, top(d) - 1.4, 0., 0.) + 0.85);
-    let face = [P(x + s * 0.06, -1.3), P(x + s * 0.06, 1.), P(x + s * 0.46, 1.), P(x + s * 0.46, 0.5)];
+    // The moulded stones are read at 5 m, near the middle of the wall's range.
+    let face = [P(x + s * 0.06, -1.), P(x + s * 0.06, 5.), P(x + s * 0.46, 5.4), P(x + s * 0.46, 4.8)];
     let height = |d: f64, _: f64, y: f64| {
-        if y == 1. {
-            top(d)
-        } else if y == 0.5 {
+        if y < 0. {
+            y
+        } else if y == 4.8 {
             top(d) - 0.6
         } else {
-            y
+            top(d)
         }
     };
-    b.sweep_with(Mat::STONE, a - 0.5, z + 0.5, &face, STONE, 2.6, 4., Sweep { height: Some(&height), ..Default::default() });
+    b.sweep_with(mat("wall-rubble"), a - 0.5, z + 0.5, &face, STONE, 2., 4., Sweep { height: Some(&height), ..Default::default() });
     for d in js::upto(a + 3.6, z, 3.6) {
-        b.box_(Mat::CEMENT, d, x + s * 0.05, (top(d) + f) / 2., 0.05, top(d) - f, 0.09, 0xa19d92);
+        b.box_(Mat::CEMENT, d, x + s * 0.05, (top(d) + f) / 2., 0.05, top(d) - f, 0.03, 0x9b958d);
     }
     b.sweep(Mat::STEEL, a, z, &[P(x - s * 0.02, f + 0.62), P(x - s * 0.1, f + 0.62), P(x - s * 0.1, f + 0.68)], 0x9aa0a0, 1., 3.2);
     let mut turf = [P(x + s * 0.4, 1.), P(x + s * 5., 1.), P(x + s * 37., 0.)];
@@ -205,7 +226,7 @@ fn rise(b: &Batch, st: &Platform, x: f64, s: f64, f: f64, labels: &Signs) {
     b.box_(Mat::BUMPS, d(start - 0.6), x, f + 0.013, 2.3, 0.026, 0.4, WHITE);
 }
 
-fn building(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs) {
+fn building(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, f: f64) {
     let dir = b.course.dir;
     let d = |u: f64| st.d + dir * u;
     let um = (FROM + TO) / 2.;
@@ -221,6 +242,19 @@ fn building(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs) {
     let mut inner: Vec<f64> = aprons.iter().map(|p| (p.left + p.right) / 2.).collect();
     js::sort_by(&mut inner, |p, q| p - q);
     slab(FROM, FROM + 7.2, inner[0] + 0.1, inner[1] - 0.1);
+    // Cream panels under the slab over both platforms, clear of the stairs.
+    for &Apron { left, right, fence: s } in aprons {
+        let mid = (left + right) / 2.;
+        let (edge, wall) = if s > 0. { (left, right) } else { (right, left) };
+        for (u, v, end) in [(FROM, FROM + 7.2, mid), (FROM + 7.2, TO, wall)] {
+            b.box_(Mat::PAINT, d((u + v) / 2.), (edge + end) / 2., 6.47, js::abs(end - edge), 0.09, v - u, 0xe9e2cb);
+        }
+        // Dark bands across the floor, as under the canopies.
+        for u in js::upto(FROM + 1.5, TO, 2.95) {
+            let (aside, less) = if u < FROM + 10. { (s * 1.05, 4.9) } else { (0., 2.7) };
+            b.box_(Mat::GRANITE, d(u), mid - aside, f + 0.004, right - left - less, 0.016, 0.6, 0x626365);
+        }
+    }
     for u in js::upto(FROM + 2., TO, 4.) {
         b.box_(Mat::PAINT, d(u), gap / 2., 6.42, inner[1] - inner[0], 0.2, 0.3, 0x8d8f8c);
     }
