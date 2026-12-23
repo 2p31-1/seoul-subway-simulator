@@ -9,7 +9,7 @@ import {ground,mass,spot} from './arex-hall-parts.ts'
 // City, where it runs on under the hall (43805, 43808, 43811), and tan at Water
 // Park and Yongyu (43237, 44044). The extents are estimates.
 const grey={tones:['#a59f97','#9a948c','#b1aaa1','#8e8983'],joint:'#7f7a74',plain:0xa09a92}
-const tan={tones:['#bd9a68','#b28d59','#c9a97a','#a5814f'],joint:'#8b6d45',plain:0xb89562}
+const tan={tones:['#b39a7c','#a98e70','#bda68a','#9c8265'],joint:'#85705a',plain:0xac9376}
 const pale={tones:['#b3a28f','#a89582','#c0b09d','#9c8a78'],joint:'#887868',plain:0xb09f8c}
 const kinds:Record<string,typeof grey>={'102':grey,'103':grey,'104':tan,'105':tan,'106':pale}
 const red=0x8c4a40
@@ -21,7 +21,7 @@ function blocks(s:Shed){
 }
 /** Paving round one way in, from the end of the hall wall to past the porch. */
 export function exitCourt(s:Shed,x:(o:number)=>number,top:number,porch:number,out:number){
-  const {key,color}=blocks(s),a=porch-5,z=top+2.4,near=x(-out-.2),far=x(7.9)
+  const {key,color}=blocks(s),a=porch-5,z=top+2.4,near=x(-out-.2),far=x(s.st.stop.code==='104'?9.1:7.9)
   court(s,key,a,z,near,far,.05,color,ground)
   if(s.st.stop.code==='104')for(const t of [a+1,porch-1.6])court(s,'cement',t,t+.9,near,far,.062,red,ground)
 }
