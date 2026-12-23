@@ -112,13 +112,16 @@ export type Fit={
   arcade?:boolean
   /** Vending machines and a wide notice case between the name boards. */
   shops?:boolean
-  /** Concrete between the two tracks where the platforms are outside them:
-   * separate columns or one wall. Length along the track, pitch and colour.
-   * A round shaft takes its radius from the space the trains leave. */
   /** Concrete over the tracks, and down to the door heads on each side. */
   shell?:number
   /** A smooth lining round each platform track, instead of an open box. */
   bore?:number
+  /** Closed wall in line with the doors past both ends of the platform, where
+   * the hall was built longer than the trains: length, colour, laid in blocks. */
+  blind?:[length:number,color:number,blocks?:boolean]
+  /** Concrete between the two tracks where the platforms are outside them:
+   * separate columns or one wall. Length along the track, pitch and colour.
+   * A round shaft takes its radius from the space the trains leave. */
   median?:{form:'slab'|'round'|'wall',length:number,pitch:number,color:number}
   /** The plum branch relief of Yangjae Citizen's Forest between the boards. */
   forest?:boolean
@@ -244,6 +247,13 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
   function doorSide(edge:number,s:number){
     const at=(u:number)=>edge+s*u
     if(fit.bore!==undefined)lining(edge,s,fit.bore)
+    if(fit.blind)for(const o of [-1,1]){
+      const [length,color,blocks]=fit.blind,e=o<0?a:z,q=e+o*length,lo=Math.min(e,q),hi=Math.max(e,q)
+      b.sweep(blocks?'wall-brick':'cement',lo,hi,[[at(.1),-.41,.7],[at(.1),y]],color,blocks?finishPitch['wall-brick']*2:2)
+      // A kerb along the foot, and the end of the wall facing the tunnel.
+      b.sweep('cement',lo,hi,[[at(0),-.41,.6],[at(0),f-.75,.9],[at(.1),f-.75,1]],tint(color,.8),2)
+      b.box('cement',q-o*.15,at(.5),(y-.41)/2,.8,y+.41,.3,color)
+    }
     // The enamel leans out from the door heads up to the ceiling.
     const foot=f+2.94,lip=1.02
     const [enamel,plain]=fit.lining??[0xb9bcbe,false]
