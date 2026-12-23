@@ -37,6 +37,7 @@ test('single objects from photographs stand on the platforms they were seen on',
   for(const dir of [1,-1]){
     const has=(route,id,color)=>drawn(route,id,dir).boxes.filter(p=>p.color===color).length
     assert.ok(has('K4','412',0x1d55a5)>0,'Changdong locker')
+    assert.ok(has('K3','346',0xa8322a)>0,'Hangnyeoul benches')
     assert.ok(has('K3','335',0x1f7a4c)>0,'Oksu locker')
     assert.ok(has('K4','440',0x565a60)>0,'Indeogwon shop')
     assert.ok(has('K4','450',0xc7a988)>0,'Jungang bench')
@@ -94,4 +95,41 @@ test('Banwol has a glazed screen on both sides of its stairs',()=>{
     assert.equal(ends.length,2)
     for(const p of ends)assert.ok(Math.abs(p.d-dado[0].d-7)<1e-6)
   }
+})
+test('the ceilings of Maebong, Daechi and Hangnyeoul rise in a shallow arch between flat strips',()=>{
+  for(const id of ['343','345','346'])for(const dir of [1,-1]){
+    const {plan,tracks}=departure(db,'K3',dir===1?0:db.K3.stops.length-1,dir),course=new Course(plan.line,dir,tracks)
+    const st=course.stations.find(p=>p.stop.code===id),form=platformForm('K3',id)
+    const kit=new Proxy({has:()=>true,material:()=>({}),ownSign(){},tile:{tile:1.2}},{})
+    const station=new Station(course,kit,st,{},null,{}),b=station.batch,arches=[],strips=[]
+    station.platform()
+    const flat=station.floor+form.height,draw=b.sweep.bind(b)
+    b.sweep=(key,u,v,points,...rest)=>{
+      if(v-u>50&&points.length===13)arches.push(points)
+      if(v-u>50&&points.length===2&&points.every(q=>Math.abs(q[1]-flat)<.001))strips.push(points)
+      draw(key,u,v,points,...rest)
+    }
+    station.canopy()
+    // One arch over the walk along each track.
+    assert.equal(new Set(arches.map(p=>p[6][0].toFixed(1))).size,2,id);assert.ok(strips.length>=3,id)
+    // Profiles run from left to right, so every face looks down.
+    for(const p of [...arches,...strips])assert.ok(p.at(-1)[0]>p[0][0],id)
+    for(const p of arches){
+      const ys=p.map(q=>q[1]),top=Math.max(...ys)-flat
+      assert.ok(Math.min(...ys)>flat,id);assert.ok(top>.3&&top<.6,id+' '+top)
+    }
+  }
+})
+test('the ceiling of Suyu is higher over the doors than along the wall',()=>{
+  const {plan,tracks}=departure(db,'K4',0,1),course=new Course(plan.line,1,tracks)
+  const st=course.stations.find(p=>p.stop.code==='414'),form=platformForm('K4','414')
+  const kit=new Proxy({has:()=>true,material:()=>({}),ownSign(){},tile:{tile:1.2}},{})
+  const station=new Station(course,kit,st,{},null,{}),b=station.batch,flats=[]
+  station.platform()
+  const draw=b.sweep.bind(b),h=station.floor+form.height
+  b.sweep=(key,u,v,points,...rest)=>{if(v-u>50&&points.length===2&&points[0][1]===points[1][1]&&points[0][1]>=h&&points[0][1]<h+.6&&points[1][0]-points[0][0]>1)flats.push(points);draw(key,u,v,points,...rest)}
+  station.canopy()
+  const near=flats.filter(p=>p[1][0]<station.gap/2),door=near.filter(p=>p[1][0]>station.wall+4),rear=near.filter(p=>p[0][0]<station.wall+1)
+  assert.ok(door.length&&rear.length)
+  assert.ok(Math.min(...door.map(p=>p[0][1]))-Math.max(...rear.map(p=>p[0][1]))>.3)
 })

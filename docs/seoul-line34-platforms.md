@@ -86,7 +86,15 @@
 | 과천 438 | [사진](https://commons.wikimedia.org/wiki/File:20260725_%EA%B3%BC%EC%B2%9C%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) | 녹색 누운 타일과 분홍 줄 |
 | 정부과천청사 439 | [사진](https://www.kric.go.kr/jsp/board/portal/sub05/res/themeEssayDetail.jsp?board_seq=4084) | 흰 타일과 노란 아래벽, 녹색·주황 조각 |
 | 인덕원 440 | [사진](https://commons.wikimedia.org/wiki/File:20260725_%EC%9D%B8%EB%8D%95%EC%9B%90%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) | 금속 줄 사이의 연두색 타일과 주황 조각 |
-| 남부터미널 341, 매봉 343, 길음 417, 남태령 434, 경마공원 436 | 통로를 가로질러 놓인 회색·베이지 널판 천장 | [남부터미널](https://commons.wikimedia.org/wiki/File:Nbbtmns02.jpg), [매봉](https://commons.wikimedia.org/wiki/File:Mebosta04.jpg), [길음](https://commons.wikimedia.org/wiki/File:Girumyok02.jpg), [남태령](https://commons.wikimedia.org/wiki/File:%EC%84%9C%EC%9A%B8%EC%A7%80%ED%95%98%EC%B2%A0_4%ED%98%B8%EC%84%A0_%EB%82%A8%ED%83%9C%EB%A0%B9%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [경마공원](https://m.blog.naver.com/digmon2001/50179706572) |
+| 남부터미널 341, 매봉 343, 남태령 434 | 통로를 가로질러 놓인 회색·베이지 널판 천장 | [남부터미널](https://commons.wikimedia.org/wiki/File:Nbbtmns02.jpg), [매봉](https://commons.wikimedia.org/wiki/File:Mebosta04.jpg), [남태령](https://commons.wikimedia.org/wiki/File:%EC%84%9C%EC%9A%B8%EC%A7%80%ED%95%98%EC%B2%A0_4%ED%98%B8%EC%84%A0_%EB%82%A8%ED%83%9C%EB%A0%B9%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| 매봉 343 | 벽 쪽과 문 쪽의 평평한 띠 사이가 얕게 솟은 널판 천장. 솟은 높이 0.42 m는 추정 | [사진 1](https://commons.wikimedia.org/wiki/File:Mebosta02.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Mebosta04.jpg) |
+| 대치 345 | 기둥 줄과 문 쪽 등 사이가 얕게 솟은 널판 천장, 솟은 곳의 양쪽 가장자리에 등 | [사진](https://commons.wikimedia.org/wiki/File:Daechista02.jpg) |
+| 학여울 346 | 통로 위가 얕게 솟은 흰 판 천장. 가장자리에 어두운 틈, 가운데에 등 한 줄 | [사진 1](https://commons.wikimedia.org/wiki/File:Seoul-metro-346-Hangnyeoul-station-platform-20181123-151632.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Hangnyeoul_station_platform_20121229.jpg) |
+| 독립문 326 | 문 쪽 등을 따라 붉은 널 띠 | [사진](https://m.blog.naver.com/qkrtmdwns0x/222665119235) |
+| 수유 414 | 문 쪽 절반이 벽 쪽보다 한 단 높음. 단 높이 0.42 m는 추정 | [사진 1](https://commons.wikimedia.org/wiki/File:Seoul-metro-414-Suyu-station-platform-20181126-105240.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Seoul_subway_line4_Suyu_station_platform.jpg) |
+| 길음 417, 경마공원 436 | 안전문이 생긴 뒤의 사진에 맞춰 널판을 네모 판으로 바꿈 | [길음](https://m.blog.naver.com/qkrtmdwns0x/222659567011), [경마공원](https://m.blog.naver.com/jeon704/224413040473) |
+| 가락시장 350 | 네모 등 두 줄을 2 m마다 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-350-Garak-market-station-platform-20181124-163118.jpg) |
+| 노원 411, 중앙 450, 오이도 456 | 지붕 뼈대와 기둥의 색을 사진에 맞춤 | [노원](https://mediahub.seoul.go.kr/archives/2014269), [중앙](https://commons.wikimedia.org/wiki/File:Jungang_Station_platform_in_Ansan.JPG), [오이도](https://commons.wikimedia.org/wiki/File:Oido_Station_2014_01.JPG) |
 | 구파발 320, 녹번 323, 홍제 324, 독립문 326, 안국 328, 동대입구 332, 금호 334, 신용산 429 | 통로를 가로질러 놓인 갈색 널판 천장. 널 폭 0.3 m와 이음 폭은 추정 | [구파발](https://commons.wikimedia.org/wiki/File:Gupabal_Station_platform_in_2018.jpg), [녹번](https://m.blog.naver.com/qkrtmdwns0x/222665223892), [홍제](https://commons.wikimedia.org/wiki/File:Hongje_Station_4.JPG), [동대입구](https://commons.wikimedia.org/wiki/File:Seoul-metro-332-Dongguk-university-station-platform-20181124-085626.jpg), [금호](https://commons.wikimedia.org/wiki/File:Geumho_Station.JPG), [독립문](https://commons.wikimedia.org/wiki/File:Q79970_Dongnimmun_A02.jpg), [안국](https://commons.wikimedia.org/wiki/File:Seoul-metro-328-Anguk-station-platform-20181126-080708.jpg), [신용산](https://commons.wikimedia.org/wiki/File:Sinyongsan_Station_Platform.JPG) |
 | 약수 333, 교대 340 | 갈색이던 천장을 밝은 회색으로 바꿈 | [약수](https://commons.wikimedia.org/wiki/File:Seoul-metro-333-Yaksu-station-platform-20181125-083352.jpg), [교대](https://commons.wikimedia.org/wiki/File:Seoul-metro-340-Seoul-national-university-of-education-station-platform-20181123-134608.jpg) |
 | 한대앞 449 | 지붕 밑에 겹쳐 있던 붉은 판을 뺌 | [사진](https://commons.wikimedia.org/wiki/File:Hanyang_University_at_Ansan_Station_platform_20200816_150210.jpg) |
@@ -176,6 +184,7 @@
 | 통나무 받침 위의 나무판 | [상계](https://m.blog.naver.com/qkrtmdwns0x/223885034167) |
 | 양 끝이 바닥까지 굽은 주황색 판 | [동대문역사문화공원](https://m.blog.naver.com/qkrtmdwns0x/222616528175) |
 | 가로 살을 댄 나무 의자 | [대청](https://m.blog.naver.com/qkrtmdwns0x/223312679691) |
+| 기둥 사이에 등을 맞댄 붉은 긴 의자 | [학여울](https://m.blog.naver.com/qkrtmdwns0x/222664172195) |
 | 벽을 따라 놓인 긴 돌 선반 | [경마공원](https://m.blog.naver.com/jeon704/224413040473) |
 | 회색 상자 두 개 | [오금](https://m.blog.naver.com/qkrtmdwns0x/222657333009) |
 

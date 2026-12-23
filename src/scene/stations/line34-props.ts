@@ -57,6 +57,20 @@ export function footSeat(b:Batch,d:number,x:number,f:number){
   b.face('shadow',d,x,f+.03,2.7,2.7,0,0xffffff,-HALF)
 }
 
+/** Hangnyeoul: red slatted benches back to back, one between the columns. */
+export const twinBenches:Readonly<Record<string,number>>={'K3/346':0xa8322a}
+export function twinBench(b:Batch,d:number,x:number,f:number,color:number){
+  const long=1.9
+  for(const q of [-1,1]){
+    for(const o of [.09,.21,.33,.45])b.box('paint',d,x+q*o,f+.42,.1,.05,long,color)
+    b.box('paint',d,x+q*.055,f+.76,.045,.16,long-.12,color)
+    b.box('paint',d+q*.66,x,f+.58,.06,.42,.09,color)
+    b.box('steel',d+q*.7,x,f+.37,.94,.06,.07,0x2b2c2e)
+    for(const o of [-.36,.36])b.box('steel',d+q*.7,x+o,f+.18,.09,.36,.07,0x2b2c2e)
+  }
+  b.face('shadow',d,x,f+.03,1.9,long+.7,0,0xffffff,-HALF)
+}
+
 /** Dongdaemun: towards Oido a block fills the middle of the island, and only
  * the ways along the doors are left. Offsets run from the middle of the
  * station towards Oido, `half` is half the width. */

@@ -79,7 +79,7 @@ const sheds:Readonly<Record<string,Shed>>={
     wall:{panel:0xc9cdc0,frame:0x363c3c,sill:2.06,head:3.42,every:1,low:0xcfab96,masonry:'wall-upright'}},
   // Nowon. Blue lattice trusses below dark decking, a wide ridge light and
   // a cream cove above the tiled walls.
-  'K4/411':{ridge:8.7,slopes:[[2.35,7.93,'glass'],[-1.35,5.75,'deck'],[-0,5.3,'deck']],bay:5.4,steel:0x3c6d8a,deck:0x373e42,
+  'K4/411':{ridge:8.7,slopes:[[2.35,7.93,'glass'],[-1.35,5.75,'deck'],[-0,5.3,'deck']],bay:5.4,steel:0x366476,deck:0x373e42,
     purlin:3,hang:4.72,posts:'none',truss:.74,pier:[.62,0xc9a88a,true],cove:0xd9d3c2,band:0x2f5f9a,booth:[0x4c4a4b,0x2a2f83],
     wall:{panel:0xdcc6b2,frame:0x8d9392,sill:2.24,head:3.86,every:2,low:0xdcc6b2,masonry:'wall-course',full:true}},
   // Dongjak. Brown-grey rafters and a narrow bright slot above the
@@ -118,7 +118,7 @@ const sheds:Readonly<Record<string,Shed>>={
     purlin:4,hang:4.9,posts:'wall'},
   // Jungang. A gable drops to the column rows. Beyond them the roof rises
   // again and curves down to the walls in translucent sheet.
-  'K4/450':{ridge:8.85,slopes:[[1.5,8.35,'glass'],[-3.05,6.3,'deck'],[-1.95,6.74,'deck'],[-.95,6.66,'milk'],[-.3,6.1,'milk'],[-0,5.2,'milk']],bay:4.6,steel:0x44795f,deck:0x5d605d,
+  'K4/450':{ridge:8.85,slopes:[[1.5,8.35,'glass'],[-3.05,6.3,'deck'],[-1.95,6.74,'deck'],[-.95,6.66,'milk'],[-.3,6.1,'milk'],[-0,5.2,'milk']],bay:4.6,steel:0x6b9a7d,deck:0x5d605d,
     purlin:4,hang:4.9,posts:'middle',
     wall:{panel:0xc9b98d,frame:0x3f7259,sill:2.02,head:2.96,every:1,studs:3}},
   // Choji. Mint rafters and dark decking on a banded column row near the

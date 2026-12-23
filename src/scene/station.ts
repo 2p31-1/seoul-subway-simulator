@@ -15,7 +15,7 @@ import {stairWalls} from './stations/stair-walls.ts'
 import {hallAt,hallFloor,wideHall} from './stations/wide-hall.ts'
 import {pitAt,transferOpening,transferStairs,type Pit} from './stations/transfer-stairs.ts'
 import {elevated,finish,lineTwoLook,repeats,stairAxis} from './stations/line2-finish.ts'
-import {centreBlock,centreBlocks,footSeat,footSeats,wallShops} from './stations/line34-props.ts'
+import {centreBlock,centreBlocks,footSeat,footSeats,twinBench,twinBenches,wallShops} from './stations/line34-props.ts'
 import {platformShop} from './stations/platform-furniture.ts'
 import {agedYellow,edgeCeiling,formBetween,formCeiling,formDado,formFloor,formOuter,formPiers,formSpine,escalator,flightSides,formStep,liftWidth,wallRuns,platformForm,type Form} from './stations/platform-form.ts'
 import {daebangAprons} from './daebang-platforms.ts'
@@ -1164,6 +1164,8 @@ export class Station {
           if(plastic.ring&&i%4===(x===line?1:3)&&(d<stairs-3||d>stairs+12))ringSeats(b,plastic,plastic.ring,d,x,f,radius)
         }
         if(footSeats.has(stationKey(this.c.line.code,this.st.stop.code))&&i%4===(x===line?1:3)&&(d<stairs-3||d>stairs+12))footSeat(b,d,x,f)
+        const twin=twinBenches[stationKey(this.c.line.code,this.st.stop.code)]
+        if(twin!==undefined&&i%3===1)twinBench(b,d+3.1,x,f,twin)
         if(this.form?.pad)b.sweep('paving',d-1,d+1,[[x-1,f+.012],[x+1,f+.012]],this.form.pad,finishPitch.paving,1.55)
         b.face('shadow',d,x,f+.026,2,1.7,0,0xffffff,-HALF)
         const signX=x+delta*(radius+.025)
