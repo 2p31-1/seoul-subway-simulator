@@ -1,5 +1,4 @@
 import type {Platform} from '../course.ts'
-import {LatheGeometry,Vector2} from 'three'
 import {Batch,HALF,PI,random} from './geometry.ts'
 import {gapAt,sidingAt} from './way.ts'
 import {ballast} from './ballast.ts'
@@ -7,6 +6,7 @@ import {platformDetails} from './platform-details.ts'
 import {platformAccess,platformEnd} from './turnout.ts'
 import {gullRoom,gullRoomAt,gullWaiting} from './stations/gyeonggang-canopy.ts'
 import {gonjiamWalls} from './stations/gonjiam.ts'
+import {streetHall,streetHalls} from './stations/gyeonggang-fronts.ts'
 import {sindun,sindunStation} from './stations/sindun.ts'
 import {roadBody} from './road-models.ts'
 import {tree} from './seoul-facades.ts'
@@ -133,27 +133,32 @@ function gwangjuHall(b:Batch,st:Platform,mid:number,r:number,labels:Labels){
 
 // OSM hall outlines in metres relative to the eastbound stop, or
 // relative to the middle of the shared island at Yeoju.
-// The outer colours follow the Wikimedia station panorama photographs.
-const frontage:Record<string,[t:number,q:number,length:number,width:number,h:number,wall:number,trim:number]>={
-  '곤지암':[-5,0,78,43,6.11,0xd5cfac,0xe3c738],
-  '이천':[19,-33,91,18,8.3,0xb7bba6,0xd3ac39],
-  '부발':[-21,65,92,17,9.7,0xb4aca2,0xe08730],
-  '세종대왕릉':[4,-32,58,16,9.44,0x92523c,0x364555],
-  '여주':[16.85,37,88,17,8.41,0xa28b76,0xb74232]
+const frontage:Record<string,[t:number,q:number,length:number,width:number]>={
+  '곤지암':[-5,0,78,43],
+  '이천':[19,-33,91,18],
+  '부발':[-21,65,92,17],
+  '세종대왕릉':[4,-32,58,16],
+  '여주':[16.85,37,88,17]
 }
-const vase=new LatheGeometry([[9,0],[10.3,2],[11.2,4.7],[11,7],[10.2,10.6],
-  [9.3,13.1],[8.3,15.4],[7.7,16.5],[7.8,16.9],[0,16.9]].map(([x,y])=>new Vector2(x,y)),48)
 function forecourt(b:Batch,st:Platform,labels:Labels){
   const name=st.stop.name,dimensions=frontage[name]
   if(!dimensions)return
-  const dir=b.course.dir,[t,q,l,w,height,wall,trim]=dimensions
+  const dir=b.course.dir,[t,q,l,w]=dimensions
   const access=platformAccess(b.course,st)
   const d=access+dir*t,ground=-6.53
   const x=dir*(q-(dir<0?name==='여주'?14.5:4.3:0))
-  const s=q<0?-dir:dir,front=x+s*w/2,roof=ground+height
-  const side=name==='곤지암'
-  // The hall of this elevated station is below the tracks.
-  const top=side?-.84:roof,h=top-ground
+  const s=q<0?-dir:dir,front=x+s*w/2
+  if(streetHalls.has(st.stop.code)){
+    streetHall(b,st.stop.code,{d,front,s,ground,length:l},labels)
+    // Covered access from the hall to the stairs under the railway.
+    const gap=gapAt(b.course,access)
+    const end=x-s*w/2
+    b.box('cement',access,(end+gap/2)/2,-3.71,Math.abs(end-gap/2),5.44,9.09,0xb8bdb6)
+    for(const k of [-1,1])b.box('steel',access+k*4.59,(end+gap/2)/2,-3.6,Math.abs(end-gap/2),2.97,.18,teal)
+    return
+  }
+  // The hall of Gonjiam is below the tracks.
+  const wall=0xd5cfac,trim=0xe3c738,top=-.84,h=top-ground
   b.box('base',d,x,ground+h/2,w,h,l,wall)
   b.box('base',d,x,top-.115,w+.7,.29,l+.86,porcelain)
   const bays=Math.round(l/2),pitch=l/bays
@@ -168,54 +173,13 @@ function forecourt(b:Batch,st:Platform,labels:Labels){
     for(const y of [.26,.56,.8])b.box('paint',d,edge+k*.123,ground+h*y,.136,.101,l*.968,metal)
     b.box('paint',d,edge+k*.67,top-.323,1.64,.474,l*.83,trim)
     b.box('steel',d,edge+k*.17,ground+3.09,.32,.152,l,metal)
-    if(side&&k===-s)continue
+    if(k===-s)continue
     b.box('base',d,edge+k*.903,top+.941,.168,2.02,9.66,steel)
     b.face(labels.exterior,d,edge+k*1.002,top+.941,9.51,1.901,k*HALF)
   }
-  if(!side){
-    // Covered access from the hall to the stairs under the railway.
-    const gap=gapAt(b.course,access)
-    const end=x-s*w/2
-    b.box('cement',access,(end+gap/2)/2,-3.71,Math.abs(end-gap/2),5.44,9.09,0xb8bdb6)
-    for(const k of [-1,1])b.box('steel',access+k*4.59,(end+gap/2)/2,-3.6,Math.abs(end-gap/2),2.97,.18,teal)
-  }
-  // Entrance treatment from the individual panorama of each hall.
-  if(name==='이천'){
-    const u=st.d-dir*.6,v=x+9.3*s
-    b.place(vase,'base',u,v,ground,1,1,1,0xe4e1c5)
-    for(let i=0;i<24;i++){
-      const theta=i*Math.PI/12
-      const rx=Math.sin(theta),rz=Math.cos(theta)
-      b.rod('steel',b.coord(u+rz*10.85,v+rx*10.85,ground+8.3),
-        b.coord(u+rz*9.52,v+rx*9.52,ground+12.8),.136,0x354751)
-    }
-    b.box('paint',d+dir*17,front+s*3.54,-2.72,7.04,.484,24.8,trim)
-  }else if(name==='여주'){
-    const u=d+dir*6
-    b.pole('base',u,front,ground+4.71,9,9.42,porcelain)
-    for(const y of [1.76,6.61,9.78])b.pole('steel',u,front,ground+y,9.09,y>9?.51:3.46,0x486a72)
-    for(let i=0;i<38;i++){
-      const theta=i*2*Math.PI/38
-      b.box('base',u+Math.cos(theta)*9.13,front+Math.sin(theta)*9.13,ground+4.61,.129,9.17,.134,porcelain)
-    }
-    b.pole('base',u,front,ground+10.24,9.46,.429,metal)
-  }else if(name==='세종대왕릉'){
-    b.box('paint',d,x,top+.45,w+2.84,.57,l*.67,0x363e49)
-    b.box('paint',d,x,top+.98,w+1.79,.48,l*.53,0x506170)
-    for(let i=-4;i<=4;i++)b.box('paint',d+i*2.92,front+s*2.31,-3.38,.21,6.27,.195,0x7e483a)
-  }else if(name==='부발'){
-    for(let j=-5;j<=5;j++){
-      const u=d+j*5.7
-      b.pole('steel',u,front+s*3.22,-4.58,.133,3.86,metal)
-      for(const k of [-1,1])b.rod('paint',b.coord(u,front+s*3.22,-3.31),
-        b.coord(u+k*2.62,front+s*3.22,-1.43),.115,metal)
-    }
-    b.box('base',d,front+s*2.11,-1.33,4.28,.204,63.27,trim)
-  }else{
-    gonjiamWalls(b,st)
-    for(let i=-3;i<=3;i++)b.pole('paint',d+i*4.66,front+s*.95,-3.87,.46,5.31,trim)
-    b.box('base',d,front+s*2.23,-1.46,4.85,.22,37.16,steel)
-  }
+  gonjiamWalls(b,st)
+  for(let i=-3;i<=3;i++)b.pole('paint',d+i*4.66,front+s*.95,-3.87,.46,5.31,trim)
+  b.box('base',d,front+s*2.23,-1.46,4.85,.22,37.16,steel)
 }
 
 // Close the widening gap between the separate rail decks at the throat.
