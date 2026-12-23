@@ -123,6 +123,10 @@ export type Fit={
   forest?:boolean
   /** White air purifiers along the wall. */
   purifier?:boolean
+  /** A dark air purifier beside a steel bench. */
+  cabinetBench?:boolean
+  /** Red vending machine between two columns of an island. */
+  machine?:boolean
 }
 
 export const fitting=(c:Course,st:Platform):Fit|undefined=>
@@ -658,6 +662,15 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       stool(q,x-s*.36)
     }
     if(fit.purifier)for(const d of [-11.3,-2.3])purifier(b,mid+e*d,x,-s,f)
+    if(fit.cabinetBench){
+      // Gochon: photo 524.
+      const d=mid-e*2.4,q=x-s*.36
+      b.box('base',d,x-s*.33,f+.88,.6,1.68,.78,0x2f3235);b.box('base',d,x-s*.33,f+.03,.52,.06,.7,0x17181a)
+      b.box('light',d,x-s*.635,f+1.42,.012,.34,.46,0x55606a);b.box('base',d,x-s*.635,f+.62,.012,.6,.56,0x1d2022)
+      b.box('steel',d-e*1.45,q,f+.24,.5,.48,.62,0xb9b7b0)
+      for(const o of [-.17,-.06,.05,.16])b.box('steel',d-e*2.7,q+o,f+.42,.07,.05,1.9,0xc2c4c5)
+      b.box('steel',d-e*3.6,q,f+.2,.44,.4,.06,0xa8abad)
+    }
   }
 
   /** Timber seat between two black end blocks, with thin steel dividers. */
@@ -910,6 +923,19 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       if(fit.plinth!==undefined)b.box(stone,d,centre,f+.006,2.9,.009,2.9,fit.plinth)
       if(i%2===0&&fit.columns!.seat===undefined)for(const o of [-1,1])for(const k of [-.36,.36])
         if(!inWell(d+o*(fit.columns!.r+1.2),.6))cube(d+o*(fit.columns!.r+1.1),centre+k)
+    }
+    if(fit.machine){
+      // Digital Media City: photo 24642. No maker's mark is copied.
+      const c=marks(fit.columns!.pitch,fit.columns!.pitch/2).find((d,i)=>i%2>0&&d>mid-2*fit.columns!.pitch&&!inWell(d,4))
+      if(c!==undefined){
+        const d=c+fit.columns!.r+.75
+        b.box('paint',d,centre,f+.93,.8,1.82,1.12,0xa8232a)
+        for(const o of [-1,1]){
+          b.box('light',d-.14,centre+o*.405,f+1.28,.012,.92,.7,0xdfe6e4)
+          for(let i=0;i<3;i++)b.box('base',d-.14,centre+o*.413,f+.98+.29*i,.012,.13,.64,[0x9c4a3f,0x4a7f9c,0xb98f3e][i])
+          b.box('rubber',d-.1,centre+o*.405,f+.4,.012,.2,.62,0x22262a)
+        }
+      }
     }
     if(fit.arcade)for(const s of [-1,1])arcade(centre,s)
     // The flights rise beside each other in the middle of the island.
