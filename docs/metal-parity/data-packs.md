@@ -4,7 +4,7 @@
 
 ## 배포 방식
 
-Apple이 맡아 주는 Background Assets(Apple-Hosted, Managed)를 첫째로 삼는다.
+Apple이 맡아 주는 Background Assets(Apple-Hosted, Managed)를 쓴다. 이 방식을 쓸 수 없는 iOS 17~25와 직접 배포하는 Mac 앱은 팩 없이 기본 모습으로 달린다.
 
 | | 확인한 것 | 근거 |
 |---|---|---|
@@ -20,9 +20,18 @@ Apple이 맡아 주는 Background Assets(Apple-Hosted, Managed)를 첫째로 삼
 
 - 갱신할 때 바뀐 조각만 받는지는 문서에서 찾지 못했다. 팩 전체를 다시 받는다고 보고, 자주 바뀌는 자료와 드물게 바뀌는 자료를 다른 팩에 둔다.
 - 멈춘 곳부터 이어받는지, 셀룰러에서 시스템이 막는지도 문서에 없다. 앱이 받기 전에 망의 종류와 크기를 보고 묻는다. 기기에서 확인해야 한다.
-- 앱의 최소 버전은 iOS 17이다. 17~25에서는 이 방식의 팩을 받을 수 없으므로 기본 모습으로 달린다.
+- 앱의 최소 버전은 iOS 17이다. 17~25에서는 이 방식의 팩을 받을 수 없다.
 
-직접 배포하는 Mac 앱에는 다른 자리가 필요하다. GitHub Releases는 [파일 하나가 2 GiB 미만, 릴리스 하나에 1,000개까지이고 전체 크기와 전송량에는 한도가 없다](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases). 비용은 들지 않는다. 같은 팩을 압축해 올리고 앱이 해시를 확인하며 받는 방식이면 iOS 17~25에도 쓸 수 있다. 다만 외부 업로드이므로 쓰기로 정한 뒤에만 올린다.
+직접 배포하는 Mac 앱과 iOS 17~25에도 팩을 주려면 다른 자리가 필요하다. GitHub Releases는 [파일 하나가 2 GiB 미만, 릴리스 하나에 1,000개까지이고 전체 크기와 전송량에는 한도가 없다](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases). 비용은 들지 않는다. 같은 팩을 압축해 올리고 앱이 해시를 확인하며 받는 방식이면 된다. 지금은 쓰지 않는다.
+
+나중에 자리를 더할 수 있게, 받는 코드는 아래 네 가지만 하는 인터페이스 뒤에 둔다. 팩을 확인하고 여는 코드는 폴더의 경로만 받고 어디서 왔는지 모른다.
+
+| 하는 일 | Apple 호스팅에서 |
+|---|---|
+| 있는 팩과 크기의 목록 | 앱에 든 목록과 `AssetPackManager` |
+| 받기, 진행률, 취소 | `onDemand` 팩을 부르고 상태를 듣는다 |
+| 받은 팩의 폴더 | 관리자가 주는 경로 |
+| 지우기 | `remove` |
 
 ## 나누는 법
 
