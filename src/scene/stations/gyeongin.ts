@@ -17,7 +17,7 @@ import {finishPitch} from '../platform-finish.ts'
 import {hangGuide} from './direction-boards.ts'
 import {pylon} from './forecourt.ts'
 import {vergeLand} from '../verge.ts'
-import {archFront,barrelStair,bowedFront,discSign,floatingRoof,oriel,risingEnd,sweptRoof,brow,frontBlock,frontMouth,hallFront,hallRoof,liftTower} from './hall-front.ts'
+import {archFront,barrelStair,byeongjeomFront,dongamFront,bowedFront,discSign,floatingRoof,oriel,risingEnd,sweptRoof,brow,frontBlock,frontMouth,hallFront,hallRoof,liftTower} from './hall-front.ts'
 import {underStation} from './under-station.ts'
 import {basketStops,litterBasket,phoneStops,islandRoom,platformShop,roomStops,postPhone,wallSeats,shopStops,vendingPair,vendingStops} from './platform-furniture.ts'
 
@@ -559,6 +559,7 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
     const edge=s<0?l:r,near=free(s)
     if(hall.porch!==undefined&&edge*s>=near)barrelStair(b,(a+z)/2+c.dir*3.6,c.dir,edge-s*.15,s,slab+1.16,hall,axis,band)
     if(hall.lift&&edge*s>=near)liftTower(b,(a+z)/2-c.dir*6.5,edge-s*.15,s,hall,axis)
+    if(st.stop.code==='P157'&&s===-c.dir)byeongjeomFront(b,(a+z)/2,edge,s,hall,axis)
     if(hall.oriel===s*c.dir)oriel(b,(a+z)/2-c.dir*14,edge-s*.15,s,slab+1.16,hall,axis)
     if(hall.brow!==undefined)brow(b,(a+z)/2-c.dir*20,edge-s*.15,s,hall,axis)
     // Dujeong has its arch outside the yard but no rooms behind it.
@@ -832,6 +833,11 @@ export function gyeonginStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
     }
   }
   if(!hall)underStation(b,st,aprons,labels.pole,labels.roofName,labels.line1Entrance)
+  if(st.stop.code==='154'){
+    const m=middle(c,st.d),s0=sidingAt(c,st.d),g0=gapAt(c,st.d)
+    const out=Math.max(...[0,g0,s0,g0-s0].map(x=>Math.abs(x-m)+4.4),...aprons.flatMap(p=>[p.left,p.right]).map(x=>Math.abs(x-m)+1.6))
+    for(const s of [-1,1])dongamFront(b,st.d,s*out,s,d=>middle(c,d),labels.roofName,labels.line1Entrance)
+  }
   for(const over of [hall,shape.second])if(over)hallOver(b,st,over,aprons,f,over===hall?labels.roofName:undefined,over===hall?labels.line1Entrance:undefined,over===hall?labels.pylon:undefined)
   if(st.stop.code==='P174')baebangHall(b,st,st.platformDepth,labels.line1Entrance)
   if(st.layout!=='twin'){

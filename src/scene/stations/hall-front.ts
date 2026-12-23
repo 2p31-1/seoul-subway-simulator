@@ -415,15 +415,15 @@ export function oriel(b:Batch,d:number,x:number,s:number,low:number,hall:Hall,ax
 
 /** Half-round name sign on the roof: Juan (#25136), Dohwa (#18943), Gwanak
  *  (#28267), Sungkyunkwan Univ. (#25141, #26624) and Hwaseo (#24950). */
-export function discSign(b:Batch,d:number,x:number,y:number,name:string,color:number){
+export function discSign(b:Batch,d:number,x:number,y:number,name:string,color:number,rim=0x3e7f93){
   const r=3.5,n=14
   const at=(i:number,o:number,k=1)=>b.coord(d-r*k*Math.cos(PI*i/n),x+o,y+r*k*Math.sin(PI*i/n))
   for(let i=0;i<n;i++){
     for(const s of [-1,1]){
-      b.quad('paint',b.coord(d,x+s*.24,y),at(i,s*.24),at(i+1,s*.24),b.coord(d,x+s*.24,y),0x3e7f93)
+      b.quad('paint',b.coord(d,x+s*.24,y),at(i,s*.24),at(i+1,s*.24),b.coord(d,x+s*.24,y),rim)
       b.quad('paint',b.coord(d,x+s*.26,y),at(i,s*.26,.9),at(i+1,s*.26,.9),b.coord(d,x+s*.26,y),color)
     }
-    b.quad('paint',at(i,-.24),at(i+1,-.24),at(i+1,.24),at(i,.24),0x3e7f93)
+    b.quad('paint',at(i,-.24),at(i+1,-.24),at(i+1,.24),at(i,.24),rim)
   }
   for(const s of [-1,1])b.face(name,d,x+s*.28,y+.98,4.9,1.8375,s*HALF)
   for(const k of [-2.4,2.4])b.box('steel',d+k,x,y-.5,.16,1,.16,0x7d8486)
@@ -504,5 +504,59 @@ export function floatingRoof(b:Batch,d:number,l:number,r:number,half:number,hall
       const u=(i/3-.5)*(2*half-5)
       b.rod('steel',p(u,s*(w-4),top),p(u*1.06,s*(w-3.3),under+.1),.34,0x3b3e41)
     }
+  }
+}
+
+/** Tiled front of Dongam against the bank (#24546, #18941): green half-round
+ *  windows over the doors, a glazed canopy on gold ribs and a half-round name
+ *  sign. Both sides carry the arches. Length and heights are estimates. */
+export function dongamFront(b:Batch,d:number,x:number,s:number,axis:(d:number)=>number,name?:string,band?:string){
+  const low=-1.7,top=4.7,half=15,tile=0xc9c6b6,green=0x2f6f55
+  const p=(u:number,q:number,y:number)=>b.coord(d+u,axis(d+u)+x+s*q,y)
+  for(let u=-half;u<half-.1;u+=6)b.box('front-panel',d+u+3,axis(d+u+3)+x-s*.5,(low+top)/2,1,top-low,6.02,tile)
+  for(let u=-half;u<half-.1;u+=6)b.box('base',d+u+3,axis(d+u+3)+x-s*.4,top+.12,1.3,.26,6.02,green)
+  const n=10
+  for(const m of [-11,-4.4,4.4,11]){
+    const r=1.75,spring=1.35
+    for(let i=0;i<n;i++){
+      const at=(j:number,k:number,q:number)=>p(m-r*k*Math.cos(PI*j/n),q,spring+r*k*Math.sin(PI*j/n))
+      b.quad('base',at(i,1,.1),at(i+1,1,.1),at(i+1,1.22,.1),at(i,1.22,.1),green)
+      b.quad('steel',p(m,.04,spring),at(i,1,.04),at(i+1,1,.04),p(m,.04,spring),0x3d6d63)
+    }
+    for(const k of [.25,.5,.75])b.rod('steel',p(m,.08,spring),p(m-r*Math.cos(PI*k),.08,spring+r*Math.sin(PI*k)),.06,green)
+    if(Math.abs(m)<5)continue
+    // The outer two reach down to the plinth.
+    b.box('steel',d+m,axis(d+m)+x+s*.03,(spring-1)/2,.06,spring+1,2*r,0x3d6d63)
+    for(const k of [-1,0,1])b.box('base',d+m+k*r,axis(d+m)+x+s*.07,(spring-1)/2,.1,spring+1,.14,green)
+  }
+  // Doors between, under the name band and the canopy.
+  b.box('steel',d,axis(d)+x+s*.04,(low+.75)/2,.08,.75-low,12,0x2f3b3c)
+  for(let i=0;i<=8;i++)b.box('steel',d-6+i*1.5,axis(d)+x+s*.1,(low+.75)/2,.08,.75-low,.08,0xb6babb)
+  if(band){
+    b.box('paint',d,axis(d)+x+s*1.5,1.3,.14,.86,7.3,0x1d57a8)
+    b.face(band,d,axis(d)+x+s*1.58,1.3,7.16,.84,s*HALF)
+  }
+  for(let u=-7.5;u<7.4;u+=2.5){
+    b.quad('glass',p(u,0,2.9),p(u+2.5,0,2.9),p(u+2.5,3.4,1.95),p(u,3.4,1.95),0x8fb9ad)
+    b.rod('steel',p(u,0,2.85),p(u,3.4,1.9),.08,0xa8945c)
+  }
+  b.rod('steel',p(7.5,0,2.85),p(7.5,3.4,1.9),.08,0xa8945c)
+  b.rod('steel',p(-7.5,3.4,1.92),p(7.5,3.4,1.92),.1,0xa8945c)
+  if(name)discSign(b,d-b.course.dir*9,axis(d)+x-s*.4,top+.25,name,0xd9d8ce,green)
+}
+
+/** Byeongjeom (#24951): a round shaft of dark glass and two brown oriels hung
+ *  on the front. Their places along it are estimates. */
+export function byeongjeomFront(b:Batch,d:number,x:number,s:number,hall:Hall,axis:(d:number)=>number){
+  const k=-s,low=-1.7,at=d+k*12
+  b.pole('steel',at,axis(at)+x+s*1,(low+hall.top+1)/2,2.5,hall.top+1-low,0x34596b)
+  for(let y=low+1.6;y<hall.top;y+=2.1)b.pole('steel',at,axis(at)+x+s*1,y,2.53,.07,0x8fa2aa)
+  b.pole('base',at,axis(at)+x+s*1,hall.top+1.05,2.62,.18,0xc3c8ca)
+  for(const u of [4.5,20]){
+    const e=d+k*u,q=axis(e)+x+s*.6,y=hall.top-3.4
+    b.pole('base',e,q,y+1.9,1.15,1.1,0x7a4a3c)
+    b.pole('steel',e,q,y+.5,1,1.8,0x42606b)
+    b.pole('base',e,q,y-.75,1.15,.8,0x7a4a3c)
+    b.pole('base',e,q,y-1.6,.6,1,0x7a4a3c)
   }
 }

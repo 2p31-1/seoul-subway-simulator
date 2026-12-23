@@ -45,7 +45,7 @@ const rows:Record<string,Row>={
   P173:{look:{ground:'navy',figure:'box'},up:['청량리','천안','아산']}
 }
 // Stations with a blue name board standing on the roof of the hall.
-export const roofNames=new Set(['100','101','103','104','105','106','107','108','109','112','114','115','110','118','121','122','123','143','144','145','146','149','151','153','155','156','152','157','159',
+export const roofNames=new Set(['100','101','103','104','105','106','107','108','109','112','114','115','110','118','121','122','123','143','144','145','146','149','151','153','154','155','156','152','157','159',
   'P144','P146','P153','P154','P159','P152','P157','P161','P162','P164','P167','P158','P171','P173','P174'])
 // Blue upright name beside the approach: Wolgye (#20242), Uijeongbu (#36074),
 // Dangjeong (#18867), Osan Univ. (#18868), Seonghwan (#19098), Bongmyeong (#37390).
