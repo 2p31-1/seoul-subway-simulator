@@ -8,7 +8,7 @@ import {subwayEntrances} from '../src/scene/subway-entrances.ts'
 
 test('Exit shapes name existing exits, one roof and one pillar each',()=>{
   const ids=new Set(entries.map(e=>e.station+'/'+e.exit))
-  for(const kinds of [['portal','wedge','gate','curve','slope','hood','egg','vault','dome','tube','shell','court'],['teal','black','blue','grey','amber','sky','aqua','plum','slate'],['stone'],['arm'],['pale'],['level']]){
+  for(const kinds of [['portal','wedge','gate','curve','slope','hood','egg','vault','dome','tube','shell','court'],['teal','black','blue','grey','amber','sky','aqua','plum','slate'],['stone'],['arm'],['pale'],['level'],['bow']]){
     const seen=new Set()
     for(const kind of kinds)for(const row of rows[kind]??[]){
       const [station,...exits]=row.split(' ')

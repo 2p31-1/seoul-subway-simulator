@@ -21,8 +21,8 @@
 | `glaze` | 청록이나 갈색이 도는 유리. 첫 색은 지붕, 둘째 색은 옆 유리이다. | 8 |
 | `visor` | 입구 위로 솟은 유리 상자와 앞으로 내민 유리 차양 | 2 |
 | `gate` | 앞쪽 돌기둥 둘이 받치는 두꺼운 지붕 | 2 |
-| `mouth` | 입구를 채운 에스컬레이터(`e`)와 계단(`s`)의 순서. 길에서 볼 때 왼쪽부터 적는다. | 165 |
-| `steps` | 보도에서 입구 앞 화강암 바닥까지 오르는 단의 수(1~4) | 235 |
+| `mouth` | 입구를 채운 에스컬레이터(`e`)와 계단(`s`)의 순서. 길에서 볼 때 왼쪽부터 적는다. | 290 |
+| `steps` | 보도에서 입구 앞 화강암 바닥까지 오르는 단의 수(1~4) | 193 |
 
 높이와 굵기는 사진 속 사람과 계단에 견준 추정이다. 청록 표지의 꼭대기는 약 4.0 m, 검은 표지는 약 3.8 m, 돌기둥은 약 1.5 m, 난간 위는 약 1.5 m, 금속 지붕의 아랫면은 약 2.6 m, 돌기둥 지붕의 앞 끝은 약 3.1 m로 두었다. 표지 기둥은 출구 옆이나 앞에 빈 보도가 있을 때만 세우며, 실제로 선 쪽과 다를 수 있다.
 
@@ -398,3 +398,60 @@
 | 회현 | 2 | 돌기둥, 난간 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-425-Hoehyeon-station-entrance-2-20181124-080908.jpg) |
 | 회현 | 6 | 돌기둥, 난간 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-425-Hoehyeon-station-entrance-6-20181125-080746.jpg) |
 | 회현 | 7 | 검은 표지, 돌기둥 지붕 | [사진](https://commons.wikimedia.org/wiki/File:Seoul-metro-425-Hoehyeon-station-entrance-7-20181125-080818.jpg) |
+
+## 인천2호선과 서해선
+
+2016~2023년에 찍힌 출구 사진에서 단과 에스컬레이터를 세고 폭을 어림했다. 폭은 문틀 높이 약 3 m와 에스컬레이터 폭에 견준 추정이고, 양옆 빈 보도 안에서만 넓혔다. 단이 다섯이 넘는 시흥시청 1번도 4단으로 두었다.
+
+| 역 | 출구 | 적용 | 사진 |
+|---|---|---|---|
+| 검단사거리 | 1 | 단 1, 에스컬레이터와 계단, 폭 5.0 m | [사진](https://commons.wikimedia.org/wiki/File:Q20823457_Geomdan_sa%284%29geori_Station_Exit_1.jpg) |
+| 마전 | 3 | 단 1, 폭 4.2 m | [사진](https://commons.wikimedia.org/wiki/File:Q20823458_Majeon_Station_Exit_3.jpg) |
+| 마전 | 1 | 단 1, 에스컬레이터와 계단, 폭 4.6 m | [사진](https://commons.wikimedia.org/wiki/File:Q20823458_Majeon_Station_Exit_1.jpg) |
+| 마전 | 2 | 단 1 | [사진](https://commons.wikimedia.org/wiki/File:Q20823458_Majeon_Station_Exit_2.jpg) |
+| 완정 | 1 | 단 2, 에스컬레이터 둘, 폭 4.6 m | [사진](https://commons.wikimedia.org/wiki/File:Q20823459_Wanjeong_Station_Exit_1.jpg) |
+| 완정 | 2 | 단 2, 에스컬레이터 둘, 폭 4.6 m | [사진](https://commons.wikimedia.org/wiki/File:Q20823459_Wanjeong_Station_Exit_2.jpg) |
+| 완정 | 4 | 단 2, 폭 3.9 m | [사진](https://commons.wikimedia.org/wiki/File:Q20823459_Wanjeong_Station_Exit_4.jpg) |
+| 완정 | 3 | 단 2, 폭 4.2 m | [사진](https://commons.wikimedia.org/wiki/File:Q20823459_Wanjeong_Station_Exit_3.jpg) |
+| 독정 | 3 | 단 2, 에스컬레이터 둘, 폭 4.2 m | [사진](https://commons.wikimedia.org/wiki/File:Q20823460_Dokjeong_Station_Exit_3.jpg) |
+| 독정 | 1 | 단 1, 에스컬레이터 둘, 폭 4.6 m | [사진](https://commons.wikimedia.org/wiki/File:Q20823460_Dokjeong_Station_Exit_1.jpg) |
+| 독정 | 2 | 단 2, 폭 4.2 m | [사진](https://commons.wikimedia.org/wiki/File:Q20823460_Dokjeong_Station_Exit_2.jpg) |
+| 아시아드경기장 | 1 | 단 1, 에스컬레이터 둘, 폭 3.9 m | [사진](https://commons.wikimedia.org/wiki/File:Q20823463_Asiad_Stadium_Station_Exit_1.jpg) |
+| 아시아드경기장 | 2 | 단 2 | [사진](https://commons.wikimedia.org/wiki/File:Q20823463_Asiad_Stadium_Station_Exit_2.jpg) |
+| 아시아드경기장 | 3 | 단 1 | [사진](https://commons.wikimedia.org/wiki/File:Q20823463_Asiad_Stadium_Station_Exit_3.jpg) |
+| 아시아드경기장 | 4 | 단 1, 에스컬레이터 둘, 폭 3.9 m | [사진](https://commons.wikimedia.org/wiki/File:Q20823463_Asiad_Stadium_Station_Exit_4.jpg) |
+| 서해구청 | 1 | 단 1, 에스컬레이터 둘, 폭 4.4 m | [사진](https://commons.wikimedia.org/wiki/File:Q20823464_Seo-gu_Office_I210_Exit1.jpg) |
+| 서해구청 | 2 | 단 2, 폭 3.4 m | [사진](https://commons.wikimedia.org/wiki/File:Q20823464_Seo-gu_Office_I210_Exit2.jpg) |
+| 서해구청 | 3 | 단 3, 폭 3.6 m | [사진](https://commons.wikimedia.org/wiki/File:Q20823464_Seo-gu_Office_I210_Exit3.jpg) |
+| 가정중앙시장 | 1 | 단 1, 에스컬레이터 둘, 폭 6.0 m | [사진](https://commons.wikimedia.org/wiki/File:Q20823466_Gajeong_Jungang_Market_Exit_1.jpg) |
+| 가정중앙시장 | 2 | 단 1 | [사진](https://commons.wikimedia.org/wiki/File:Q20823466_Gajeong_Jungang_Market_Exit_2.jpg) |
+| 석남 | 1 | 단 2 | [사진](https://commons.wikimedia.org/wiki/File:ITC-Seongnam_Stn-Exit_1.jpg) |
+| 석남 | 2 | 단 3 | [사진](https://commons.wikimedia.org/wiki/File:Q20823467_Seoknam_Station_Exit_2.jpg) |
+| 서부여성회관 | 1 | 단 3 | [사진](https://commons.wikimedia.org/wiki/File:Q20823468_Seobu_Woman%27s_Community_Center_Station_Exit_1.jpg) |
+| 인천가좌 | 1 | 단 2 | [사진](https://commons.wikimedia.org/wiki/File:Q20823470_Incheon_Gajwa_Station_Exit_1.jpg) |
+| 가재울 | 4 | 단 1 | [사진](https://commons.wikimedia.org/wiki/File:ITC-Gajaeul_Stn-Exit_4.jpg) |
+| 가재울 | 2 | 단 3, 에스컬레이터 둘, 폭 4.0 m | [사진](https://commons.wikimedia.org/wiki/File:ITC-Gajaeul_Stn-Exit_2.jpg) |
+| 주안국가산단 | 1 | 단 2, 폭 3.6 m | [사진](https://commons.wikimedia.org/wiki/File:Q20823472_Juan_National_Industrial_Complex_Exit_1.jpg) |
+| 주안국가산단 | 2 | 단 3, 폭 3.6 m | [사진](https://commons.wikimedia.org/wiki/File:Q20823472_Juan_National_Industrial_Complex_Exit_2.jpg) |
+| 석바위시장 | 1 | 단 2, 폭 4.0 m | [사진](https://commons.wikimedia.org/wiki/File:Q20823474_Seokbawi_Market_Station_Exit_1.jpg) |
+| 석바위시장 | 2 | 단 1, 폭 4.2 m | [사진](https://commons.wikimedia.org/wiki/File:%EC%84%9D%EB%B0%94%EC%9C%84%EC%8B%9C%EC%9E%A5%EC%97%AD_2%EB%B2%88_%EC%B6%9C%EC%9E%85%EA%B5%AC.jpg) |
+| 남동구청 | 1 | 단 2, 폭 3.4 m | [사진](https://commons.wikimedia.org/wiki/File:%EB%82%A8%EB%8F%99%EA%B5%AC%EC%B2%AD%EC%97%AD_1%EB%B2%88_%EC%B6%9C%EC%9E%85%EA%B5%AC.jpg) |
+| 남동구청 | 2 | 단 3, 에스컬레이터 둘, 폭 4.0 m | [사진](https://commons.wikimedia.org/wiki/File:%EB%82%A8%EB%8F%99%EA%B5%AC%EC%B2%AD%EC%97%AD_2%EB%B2%88_%EC%B6%9C%EC%9E%85%EA%B5%AC_2.jpg) |
+| 남동구청 | 3 | 단 4, 폭 3.6 m | [사진](https://commons.wikimedia.org/wiki/File:%EB%82%A8%EB%8F%99%EA%B5%AC%EC%B2%AD%EC%97%AD_3%EB%B2%88_%EC%B6%9C%EC%9E%85%EA%B5%AC_2.jpg) |
+| 남동구청 | 4 | 단 4, 에스컬레이터 둘, 폭 4.0 m | [사진](https://commons.wikimedia.org/wiki/File:%EB%82%A8%EB%8F%99%EA%B5%AC%EC%B2%AD%EC%97%AD_4%EB%B2%88_%EC%B6%9C%EC%9E%85%EA%B5%AC_2.jpg) |
+| 신현 | 1 | 단 4, 에스컬레이터 둘, 폭 4.2 m | [사진](https://commons.wikimedia.org/wiki/File:Sinhyeon_Stn._Entrance_1.jpg) |
+| 신현 | 2 | 단 2, 에스컬레이터 둘, 폭 4.0 m | [사진](https://commons.wikimedia.org/wiki/File:Sinhyeon_Stn._Entrance_2.jpg) |
+| 시흥시청 | 1 | 단 4, 에스컬레이터 둘, 폭 4.0 m | [사진](https://commons.wikimedia.org/wiki/File:Siheung_City_Hall_Stn._Entrance_1.jpg) |
+| 시흥시청 | 3 | 단 1, 에스컬레이터 둘, 폭 4.0 m | [사진](https://commons.wikimedia.org/wiki/File:Siheung_City_Hall_Stn._Entrance_3.jpg) |
+| 시흥시청 | 2 | 단 4, 폭 3.6 m | [사진](https://m.blog.naver.com/qkrtmdwns0x/223203168460) |
+| 시흥능곡 | 2 | 단 2, 에스컬레이터 둘, 폭 4.0 m | [사진](https://commons.wikimedia.org/wiki/File:SIheung_Neunggok_Stn._Entrance_2.jpg) |
+| 시흥능곡 | 1 | 단 2, 폭 4.0 m | [사진](https://commons.wikimedia.org/wiki/File:SIheung_Neunggok_Stn._Entrance_1.jpg) |
+| 선부 | 1 | 단 4, 계단과 에스컬레이터 둘, 폭 6.0 m | [사진](https://commons.wikimedia.org/wiki/File:Seonbu_Stn._Entrance_1.jpg) |
+| 선부 | 3 | 단 3, 에스컬레이터 둘, 폭 4.0 m | [사진](https://commons.wikimedia.org/wiki/File:Seonbu_Stn._Entrance_3.jpg) |
+| 선부 | 5 | 단 1, 에스컬레이터 둘, 폭 4.0 m | [사진](https://commons.wikimedia.org/wiki/File:Seonbu_Stn._Entrance_5.jpg) |
+| 선부 | 4 | 단 3, 에스컬레이터 둘, 폭 5.0 m | [사진](https://commons.wikimedia.org/wiki/File:Seonbu_Stn._Entrance_4.jpg) |
+| 시우 | 4 | 단 4, 에스컬레이터 둘, 폭 4.0 m | [사진](https://commons.wikimedia.org/wiki/File:20211123_%EC%8B%9C%EC%9A%B0%EC%97%AD_4%EB%B2%88%EC%B6%9C%EA%B5%AC.jpg) |
+| 시우 | 1 | 단 2, 에스컬레이터 둘, 폭 4.0 m | [사진](https://commons.wikimedia.org/wiki/File:20211123_%EC%8B%9C%EC%9A%B0%EC%97%AD_1%EB%B2%88%EC%B6%9C%EA%B5%AC.jpg) |
+| 시우 | 2 | 단 2, 에스컬레이터 둘, 폭 4.0 m | [사진](https://commons.wikimedia.org/wiki/File:20211123_%EC%8B%9C%EC%9A%B0%EC%97%AD_2%EB%B2%88%EC%B6%9C%EA%B5%AC.jpg) |
+| 원시 | 1 | 단 3, 에스컬레이터 둘, 폭 4.8 m | [사진](https://commons.wikimedia.org/wiki/File:Wonsi_Stn._Entrance_1.jpg) |
+| 원시 | 2 | 단 3, 에스컬레이터 둘, 폭 4.4 m | [사진](https://commons.wikimedia.org/wiki/File:Wonsi_Stn._Entrance_2.jpg) |

@@ -1,6 +1,6 @@
 import type {Batch} from './geometry.ts'
 import rows from '../seoul/exit-shape.json' with {type:'json'}
-import {exitForm,type Site} from './stations/exit-form.ts'
+import {exitForm,tinted,type Site} from './stations/exit-form.ts'
 import {singleExit} from './stations/nine-exits.ts'
 
 // Canopies of street exits, by the four kits seen in photographs. Exits
@@ -129,7 +129,8 @@ export function gate(b:Batch,e:Exit,s:Site){
   }
   prism(b,s,'paint',plate(-u-.1,u+.1,front+.35-lean,front+1.2-lean,2.6),plate(-u-.1,u+.1,front+.27-lean,front+1.2-lean,3.1),color)
   // On Incheon Line 2 it follows the stairs down to the wall (3287, 19017).
-  const fall=exitShape(e).pole==='amber'?1.8:.62
+  // Those of the Seohae Line stay level to the end (3290, 19343).
+  const pole=exitShape(e).pole,fall=pole==='amber'?1.8:pole==='blue'?0:.62
   frameRoof(b,e,s,v=>2.92-fall*Math.max(0,(v-front-.7)/(back-front-.7))**(fall>1?1.25:1),front+.7,0xdfe2e1)
   if(exitShape(e).pole!=='grey')return
   // Line 9: round granite stubs at the feet and a train indicator under the
@@ -196,7 +197,7 @@ function dome(b:Batch,e:Exit,s:Site){
   }
   const rib=(p:ReturnType<typeof at>,q:ReturnType<typeof at>)=>b.rod('steel',p,q,.045,white)
   // The doors take the three panes in the middle of the lowest row.
-  const pane=(p:ReturnType<typeof at>,q:ReturnType<typeof at>,r:ReturnType<typeof at>)=>b.quad('glass',p,q,q.clone().lerp(r,.5),r,blue)
+  const pane=(p:ReturnType<typeof at>,q:ReturnType<typeof at>,r:ReturnType<typeof at>)=>b.quad(tinted,p,q,q.clone().lerp(r,.5),r,0x6d9fc6)
   for(let k=0;k<3;k++)for(let i=0;i<n;i++){
     // Rows are staggered by half a pane. Odd rows start on the axis.
     const o=k%2?0:1
@@ -215,7 +216,7 @@ function dome(b:Batch,e:Exit,s:Site){
     b.quad('base',low(p),low(q),s.point(q[0],.18,q[1]),s.point(p[0],.18,p[1]),0xb9b6b0,1.2)
   }
   const reach=Math.min(3.6,e.apron[2]-.4),v0=front-reach,v1=mid-7
-  s.box('glass',0,2.98,(v0+v1)/2,6.6,.04,v1-v0,0x9cc3d8)
+  s.box(tinted,0,2.98,(v0+v1)/2,6.6,.04,v1-v0,0x86b3d3)
   for(const v of [v0,(v0+v1)/2,v1])s.box('paint',0,3.02,v,6.7,.16,.14,white)
   for(const u of [-3.28,-1.1,1.1,3.28])s.box('paint',u,3.02,(v0+v1)/2,.12,.16,v1-v0,white)
   for(const side of [-1,1]){
@@ -238,7 +239,13 @@ export function frameRoof(b:Batch,e:Exit,s:Site,height:(v:number)=>number,from=-
     b.quad('glass',s.point(-w/2,h+.03,v),s.point(-w/2,y+.03,z),s.point(w/2,y+.03,z),s.point(w/2,h+.03,v),0x9fc4c2)
     for(const side of [-1,1])b.rod('steel',s.point(side*edge,h,v),s.point(side*edge,y,z),.065,color,.13)
   }
-  for(const side of [-1,1])panes(b,s,side*edge,from,back,height,color)
+  for(const side of [-1,1]){
+    panes(b,s,side*edge,from,back,height,color)
+    // White bows spring from the wall along both sides (26132, 25241, 18486).
+    if(!listed('bow',e.station+'/'+e.exit))continue
+    const bow=(i:number)=>s.point(side*(edge+.09),1.02+1.5*Math.sin(Math.PI*i/8),from+.5+(back-from-.6)*i/8)
+    for(let i=0;i<8;i++)b.rod('paint',bow(i),bow(i+1),.09,0xeef0ee,.18)
+  }
 }
 /** Falls ever more steeply, down to the wall at the far end. The white hoods of
  * Incheon Line 2 stay level (19301, 27245). */

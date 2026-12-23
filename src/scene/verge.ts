@@ -142,29 +142,11 @@ export function dangsanWall(b:Batch,a:number,z:number,side:number,axis:(d:number
       const inset=(bend+(lean-bend)*f)*Math.max(0,5*t-4)**2
       return b.coord(d,axis(d)+side*(2.57-inset+x),.28+(top+(end-top)*f-.28)*t)
     }
-    if(i<dangsan.length/2){
-      // gPu-4oOsXZc 24:15-24:18: a solid parapet painted white, with a flat
-      // coping and a drain hole near the deck.
-      const at=(u:number,x:number,y:number)=>{
-        const d=start+5*c.dir*u
-        return b.coord(d,axis(d)+side*(2.57+x),y)
-      }
-      const face=(x:number,y:number,p:number,q:number,color:number)=>
-        b.quad('base',at(lo,x,y),at(hi,x,y),at(hi,p,q),at(lo,p,q),color)
-      face(0,-.42,0,top-.1,0xe4e3dc);face(-.05,top-.1,-.05,top,0xcfcec7)
-      face(-.05,top,.25,top,0xdcdbd4);face(.2,top,.2,-.42,0xbdbbb3)
-      if(lo===i){
-        const d=start+5*c.dir*(i+.5)
-        b.box('rubber',d,axis(d)+side*2.565,-.12,.02,.34,.24,0x34322f)
-      }
-      covered+=hi-lo
-      continue
-    }
-    const rows=10
+    const north=i>dangsan.length/2,rows=north?10:5
     for(let j=0;j<rows;j++){
       const t=j/rows,s=(j+.06)/rows,v=(j+1)/rows
       b.quad('steel',point(lo,t),point(hi,t),point(hi,s),point(lo,s),0x586360)
-      b.quad('paint',point(lo,s),point(hi,s),point(hi,v),point(lo,v),0x677681)
+      b.quad('paint',point(lo,s),point(hi,s),point(hi,v),point(lo,v),north?0x677681:0xbec6bf)
     }
     b.quad('steel',point(lo,1,-.08),point(hi,1,-.08),point(hi,1,.08),point(lo,1,.08),0x798482)
     if(lo===i){
@@ -339,6 +321,17 @@ export function barrier(b:Batch,run:ReturnType<typeof barriers>[number],side:num
   if(style==='waveRail')joints(pitch,d=>{
     if(d+pitch<=run.last+.01)waves(b,d,Math.min(pitch,run.last-d),x)
   })
+  if(style==='wireCoil'){
+    // Loops of .7 m, drawn as one flat ribbon of eight chords a turn.
+    const n=8,turn=.55,at=(k:number)=>{
+      const d=run.first+k*turn/n,t=k*Math.PI*2/n
+      return [d,x(d)-side*(.1-.35*Math.cos(t)),top+.3+.35*Math.sin(t)+lift(d)] as const
+    }
+    for(let k=Math.ceil((a-run.first)*n/turn);run.first+(k+1)*turn/n<=z;k++){
+      const [d,u,h]=at(k),[e,v,g]=at(k+1)
+      b.quad('steel',b.coord(d,u,h),b.coord(d,u,h+.028),b.coord(e,v,g+.028),b.coord(e,v,g),0x8f9594)
+    }
+  }
   if(ribs.length)joints(.2,d=>{
     const rise=lift(d)
     for(const [y,h,u,v] of ribs){
