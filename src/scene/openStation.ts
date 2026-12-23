@@ -1000,9 +1000,9 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
     if(crossed)stationCrossing(b,st,lo,hi,a,z,hall,access,f)
     else if(!belowConcourse(st)){
       // Somebody on foot can go up into most of the buildings over the tracks.
-      const upper=planDeckHall(b,st,aprons,lo,hi)
-      if(upper)deckShell(b,st,lo,hi,upper,fascia)
-      overpass(b,hall,...bridgeSpan(b.course,st,lo,hi),fascia,false,hallLook(b.course,st),upper)
+      const span=bridgeSpan(b.course,st,lo,hi),upper=planDeckHall(b,st,aprons,...span)
+      if(upper)deckShell(b,st,...span,upper,fascia)
+      overpass(b,hall,...span,fascia,false,hallLook(b.course,st),upper)
     }
     stationHouses(b,st,labels)
     neighbours(b,st,f)
@@ -1222,7 +1222,12 @@ export function overpass(b:Batch,d:number,left:number,right:number,fascia:number
   const x=(left+right)/2,span=right-left+(inset?0:2.6)
   if(look?.vault)hallVault(b,d,x,span+.6,look.vault)
   const gable=look?.gable
-  if(look&&gable)hallGable(b,d,x,{...look,gable})
+  if(look&&gable){
+    // It stands at the ends of the hollow building, clear of the hall.
+    const ends=upper&&[upper.a-.5,Math.max(upper.z+2.1,d)]
+    if(ends)hallGable(b,(ends[0]+ends[1])/2,x,{...look,gable},(ends[1]-ends[0])/2+.59)
+    else hallGable(b,d,x,{...look,gable})
+  }
   if(!hollow){
     b.box('cement',d,x,7.04,span,1.16,14.2,0x8b8984)
     b.box('base',d,x,9.69,span-.44,4.33,13.62,look?.wall??0x9c9fa1)

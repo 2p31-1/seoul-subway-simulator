@@ -2,8 +2,9 @@ import type {Course,Platform} from '../course.ts'
 import {Batch} from './geometry.ts'
 import {sidingAt} from './way.ts'
 
-// Lines 3 and 4 with stairs leading down from the platform.
-const lineStairs=new Set(['314','316','319','409','410','411','412','431','444','446','447'])
+// Lines 3 and 4 with stairs leading down from the platform, and Yongdap,
+// whose hall is at street level under the tracks (19105, 27099, 34472).
+const lineStairs=new Set(['211-1','314','316','319','409','410','411','412','431','444','446','447'])
 const lowConcourse=new Set(['장기주차장','합동청사','파라다이스시티','워터파크','용유','소요산','청산','부평','동암','주안','동인천','세류','세마','덕정','덕계','녹양','가능','동두천중앙','지행','양주','아산','탕정','온양온천','망월사','도봉','방학','보산','갈매','남영','성수','당산','구의','강변','뚝섬','신대방','대림','구로디지털단지','잠실나루',
   '삼동','경기광주','곤지암','이천','부발','세종대왕릉','여주',
   '검단오류','왕길','검바위','인천대공원','고잔','상록수','중앙','초지','정왕','신길온천','원인재','호구포','월곶','인천논현','소래포구','남동인더스파크','달월','어천',

@@ -13,9 +13,9 @@ import {metroStorey} from './metro-storey.ts'
 // plan is the one of the underground halls (concourse.ts), shortened to the
 // deck. Lengths are estimates. See docs/seoul-concourse.md.
 const west=['K335','K330','K329','K328','K327','K326','K325','K324','K323','K322','K320','K319','K317']
-const east=['K124','K126','K130','K133','K135','K136','K137']
+const east=['K118','K122','K124','K126','K130','K133','K135','K136','K137']
 const built=(c:Course,st:Platform)=>/^KcS?$/.test(c.line.code)&&(west.includes(st.stop.code)||east.includes(st.stop.code))||
-  c.line.code.startsWith('Kf')&&['P126','P122'].includes(st.stop.code)||
+  c.line.code.startsWith('Kf')&&['P126','P122','K118'].includes(st.stop.code)||
   // The Seohae line shares the four buildings from Ilsan to Goksan.
   c.line.code==='Ki'&&['S07','S08','S09','S10'].includes(st.stop.code)||
   /^K4S?$/.test(c.line.code)&&['445','453','456'].includes(st.stop.code)||c.line.code.startsWith('Kd')&&['K255','K258'].includes(st.stop.code)
@@ -79,7 +79,7 @@ export function planUnderHall(c:Course,st:Platform,aprons:readonly Apron[],f:num
   const depth=st.platformDepth,storey=metroStorey(c.line.code,st.stop.code)
   // The storey below the platforms of Line 2 is part of line2-elevated.ts.
   const two=c.line.code==='K2'&&lineTwo.has(st.stop.code)
-  if(walled.has(st.stop.code)||!two&&!/^K[134cdfh]S?$/.test(c.line.code)&&st.stop.code!=='I110'||!belowConcourse(st)||depth===undefined||depth< -8&&!storey?.span&&!two||depth> -5.2&&depth< -1.7)return
+  if(walled.has(st.stop.code)||!two&&!/^K[134cdfh]S?$/.test(c.line.code)&&!['I110','211-1'].includes(st.stop.code)||!belowConcourse(st)||depth===undefined||depth< -8&&!storey?.span&&!two||depth> -5.2&&depth< -1.7)return
   const stairs=wells??aprons.map(({left,right})=>wellCentre(c,st,left,right))
   // The deck carries on over the tracks outside an island.
   const more=aprons.length===1?4:0

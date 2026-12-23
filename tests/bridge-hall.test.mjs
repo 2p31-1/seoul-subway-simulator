@@ -311,3 +311,14 @@ test('both flights of Gyeyang end at a door of the hall',()=>{
       assert.ok(q.y-q.h/2>hall.y+2.3||q.y+q.h/2<hall.y+.03,dir+' '+q.k+' '+[q.d-st.d,q.x,q.y-hall.y])
   }
 })
+test('Yongdap has its hall at street level and nothing over the tracks',()=>{
+  for(const dir of [1,-1]){
+    const {plan,tracks}=departure(db,'K2S',dir===1?0:net.K2S.stops.length-1,dir),c=new Course(plan.line,dir,tracks),st=c.stations.find(s=>s.stop.code==='211-1')
+    const m=new Station(c,kit,st,{},null,{}),b=m.batch,boxes=[],box=b.box.bind(b)
+    b.box=(k,d,x,y,w,h,l,...rest)=>{boxes.push({k,d,x,y,w,h,l});box(k,d,x,y,w,h,l,...rest)}
+    m.platform();m.furniture();m.canopy();b.registerExits(st,m.gap,m.aprons)
+    assert.ok(m.hall?.under&&m.hall.y<-4,String(dir))
+    assert.ok(platformExits(c,st).every(w=>Math.abs(w.endY-m.hall.y)<.01))
+    assert.ok(!boxes.some(q=>q.w>15&&q.l>10&&q.y>6),String(dir))
+  }
+})
