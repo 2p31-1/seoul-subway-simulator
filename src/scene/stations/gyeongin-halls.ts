@@ -92,16 +92,19 @@ const hall=(limits:[number,number,number,number],top:number,wall:number,stripe:n
 export const forms:Record<string,Form>={
   '143':{roof:'fold',rows:2,hall:hall([-19.4,127.7,-25.5,26.6],15.4,0xaeb3aa,0x3b725c,0x9a9d98,0x4d6a74,0xe4dac6,{post:'round',belt:0x9f7770})},
   '144':{roof:'fold',rows:2,hall:hall([-8,50,-14.2,14.2],13.2,0xc08f86,0x9c5f58,0xb9b2a6,0x3f6a64,0xd9d7cf)},
-  '145':{roof:'fold',rows:2,hall:hall([-48.8,25.6,-25,28.6],12.6,0xc6aca2,0x8f5e55,0xb0a59c,0x475960,0xcfab9c,{bow:0xc0452f,portal:{paint:0xc9d2d4,crown:'gable',fill:0xc9d2d4}})},
-  '146':{roof:'fold',rows:1,hall:hall([.3,72,-24.1,32.8],15.8,0xc4ad95,0x9a7e69,0xa9a59b,0x46565c,0xd3c9b6)},
-  '147':{roof:'fold',rows:1},
+  // One row of posts under a single girder: straight sheets rise from it at
+  // Onsu (#26754), Yeokgok (#503), Sosa (#274) and Bugae (#45592), sheets on
+  // curved ribs at Baegun (#4324) and Dongam (#4321).
+  '145':{roof:'wing',rows:1,hall:hall([-48.8,25.6,-25,28.6],12.6,0xc6aca2,0x8f5e55,0xb0a59c,0x475960,0xcfab9c,{bow:0xc0452f,portal:{paint:0xc9d2d4,crown:'gable',fill:0xc9d2d4}})},
+  '146':{roof:'wing',rows:1,hall:hall([.3,72,-24.1,32.8],15.8,0xc4ad95,0x9a7e69,0xa9a59b,0x46565c,0xd3c9b6)},
+  '147':{roof:'wing',rows:1},
   '148':{roof:'fold',rows:2,hall:hall([-58.4,53,-32.1,27.6],37,0xd4d1c8,0xa7a49b,0xb0aea6,0x53656d,0xded8cd,{ceiling:0xac9f93})},
   '149':{roof:'fold',rows:2,hall:hall([-14.2,45,-24.2,27],14.2,0xd1beb0,0x479c92,0xa6a49d,0x3f5a5b,0xd8c9b8,{belt:0x9d5a5e,portal:{paint:0x74c9bb,crown:'arch',fill:0xdcc9bb}})},
   '150':{roof:'fold',rows:2,hall:hall([-39,22.8,-43.6,32.1],13.4,0xc3c8c9,0x8d979b,0xd9dcdb,0x42565e,0xc79aa0,{belt:0x7a3f4c,vault:3.6})},
-  '151':{roof:'fold',rows:1,hall:hall([-30.8,42.6,-24.4,26.1],13.6,0xd2cbbf,0x3b78a8,0xd5d7d6,0x3e6d92,0xe5e4e8,{post:'round',belt:0xb2986b,vault:4.2,portal:{paint:0xa58a78,crown:'barrel',fill:0xe9ebe9}})},
+  '151':{roof:'wing',rows:1,hall:hall([-30.8,42.6,-24.4,26.1],13.6,0xd2cbbf,0x3b78a8,0xd5d7d6,0x3e6d92,0xe5e4e8,{post:'round',belt:0xb2986b,vault:4.2,portal:{paint:0xa58a78,crown:'barrel',fill:0xe9ebe9}})},
   '152':{roof:'fold',rows:2,skylight:0xbfe6d2,hall:hall([16.8,173.3,-51.1,67.6],31,0xd0bcb1,0xa68f88,0xa7a39c,0x55646b,0xd9d6cc)},
-  '153':{roof:'fold',rows:1,hall:hall([-92.3,-38.1,-19.1,29.2],13.8,0xd6d8d8,0x9b7168,0xc9cccc,0x4f9184,0xdcdcd6,{vault:1.7,porch:0x4fa48c,lift:{glass:0x4f9184,crown:0xd6d8d8,rise:.2},mouth:0x4fa48c})},
-  '154':{roof:'fold',rows:1},
+  '153':{roof:'gull',rows:1,hall:hall([-92.3,-38.1,-19.1,29.2],13.8,0xd6d8d8,0x9b7168,0xc9cccc,0x4f9184,0xdcdcd6,{vault:1.7,porch:0x4fa48c,lift:{glass:0x4f9184,crown:0xd6d8d8,rise:.2},mouth:0x4fa48c})},
+  '154':{roof:'gull',rows:1},
   '155':{roof:'fold',rows:2,hall:hall([-35.5,37.5,-17.2,20],13,0xcfbfa8,0xa58bb4,0x9c9a95,0x487069,0xe1ded3,{porch:0xa9c4b8,lift:{glass:0x5c8c80,crown:0xb9b2aa,rise:3.4},brow:0xb5533a})},
   '156':{roof:'arch',rows:2,hall:hall([-141,-58.5,-31.6,41.9],15,0xcdcbc1,0x8f9290,0xbab8b0,0x4b5d64,0xd2cfc5,{porch:0x5f9187,eave:2.1,oriel:-1,disc:0x2b4f9c})},
   '157':{roof:'arch',rows:1,hall:hall([-.9,52.1,-15.6,18.4],14.2,0xd5dfd9,0x7fa49a,0xc3c9c5,0x4d7f7a,0xd8d9d2,{porch:0xc4cdc6,disc:0x2b4f9c})},
@@ -133,7 +136,8 @@ export const forms:Record<string,Form>={
   '122':{roof:'wing',rows:1,hall:hall([97.7,155.4,-21.5,36.2],13,0xd6d2c7,0x5b92c2,0xb1aea6,0x4d6870,0xd8d5cb,{porch:0x45ab94,lift:{glass:0x3c5563,crown:0x45ab94,rise:1.5}})},
   '123':{roof:'arch',rows:2,hall:hall([-122.3,.2,-28.6,21.2],14.6,0xd3d5d1,0xbfc1bc,0xbdc1c0,0x587d88,0xd3d0c6,{pane:.36})},
   '134':{roof:'gull',rows:1},
-  '137':{roof:'fold',rows:1},
+  // Two sheets rise from one deep girder over the island (#24753, #20101).
+  '137':{roof:'wing',rows:1},
   '138':{roof:'fold',rows:2},
   'P142':{roof:'fold',rows:2,hall:hall([-17.6,38.5,-21.3,39.8],13.6,0xcdbfb2,0x9c6a55,0xd9dcdb,0x4d7f7a,0xe6e3da,{post:'round',belt:0xa5644a,vault:3.2})},
   'P143':{roof:'gull',rows:1,splay:true,hall:hall([-58.2,28.8,-15.4,16.7],12.6,0xcbb692,0xb6a17e,0xa7a49a,0x3f6a6c,0xe2dfd8,{post:'round',belt:0x9c6248,vault:3.4})},

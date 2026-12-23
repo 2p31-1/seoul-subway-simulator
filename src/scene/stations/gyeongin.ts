@@ -54,19 +54,26 @@ function section(form:Form,r:number,reach:number){
   }
 }
 
+// Their arms rise straight from the girder, without struts from the posts.
+const plain=new Set(['137','145','146','147','151'])
+
 type Span=[a:number,z:number]
 // Soyosan (#499, #502), Cheongsan (#2156, #2159) and Tangjeong (#5849): grey steel from a row of
 // posts beside the glazed wall, open at the platform doors. Heights estimated.
 const leanWall=5,leanEdge=5.5
+// Daebang (#26718, #2933): blue sheets rise from the beam over the windows to
+// one row of posts near the doors. Only its two outer platforms have them.
+const daebangWall=4.62,daebangPost=1.65
 function lean(b:Batch,[a,z]:Span,x:number,w:number,s:number,look:Finish){
   const wall=x+s*(w/2+.02),edge=x-s*(w/2+.42),run=w+.44
-  const y=(u:number)=>leanWall+(leanEdge-leanWall)*Math.abs(u-wall)/run
+  const daebang=b.course.nearest((a+z)/2).stop.code==='137',low=daebang?daebangWall:leanWall
+  const y=(u:number)=>low+(daebang?.8:leanEdge-leanWall)*Math.abs(u-wall)/run
   const steel=look.beam??0x706b73,under=look.ceiling??0x5d5a60,ends=s<0?[wall,edge]:[edge,wall]
   b.sweep('roof-deck',a,z,ends.map((u):ProfilePoint=>[u,y(u)+.05,2.2]),under,.8,6)
   b.sweep('base',a,z,ends.map((u):ProfilePoint=>[u,y(u)+.14]),0x8b9094,1,6)
-  for(const [u,h] of [[wall-s*.95,.34],[x-s*.4,.12],[x-s*1.9,.12]])
+  for(const [u,h] of [[daebang?x-s*(w/2-daebangPost):wall-s*.95,.34],[x-s*.4+(daebang?s*1.6:0),.12],[x-s*1.9+(daebang?s*1.7:0),.12]])
     b.sweep('paint',a,z,[[u-.06,y(u)+.03],[u-.06,y(u)-h],[u+.06,y(u)-h],[u+.06,y(u)+.03]],steel,1,6)
-  b.sweep('paint',a,z,[[edge-.03,y(edge)-.16],[edge+.03,y(edge)-.16],[edge+.03,y(edge)+.2],[edge-.03,y(edge)+.2]],look.fascia??0x9da1a3,1,6)
+  b.sweep('paint',a,z,[[edge-.03,y(edge)-.16],[edge+.03,y(edge)-.16],[edge+.03,y(edge)+.2],[edge-.03,y(edge)+.2]],look.fascia??(daebang?0x3873a5:0x9da1a3),1,6)
   if(b.course.nearest((a+z)/2).stop.code==='P173'){
     // Tangjeong (#984, #5327): deep white panels along the track side.
     const q=edge+s*.44,h=y(q)
@@ -363,7 +370,7 @@ function splayed(b:Batch,d:number,x:number,f:number,y:(u:number)=>number,look:Fi
 
 // Outer edge of a side platform. Windows come from station-glazing.json.
 function edge(b:Batch,st:Platform,x:number,s:number,a:number,z:number,f:number,look:Finish,form:Form){
-  const id=st.stop.code,roof=form.roof==='lean'?leanWall:covers(form)?shed.eave:valley+.45
+  const id=st.stop.code,roof=form.roof==='lean'?leanWall:id==='137'?daebangWall:covers(form)?shed.eave:valley+.45
   if(id==='P158'&&look.tile!==undefined){
     b.sweep('base',a,z,[[x,-1.3],[x,roof],[x-s*.122,roof],[x-s*.122,f]],look.tile)
     for(const h of [f+.18,f+1.67])b.sweep('steel',a,z,[[x-s*.139,h],[x-s*.139,h+.046]],0x8c8e87)
@@ -379,13 +386,19 @@ function edge(b:Batch,st:Platform,x:number,s:number,a:number,z:number,f:number,l
     for(let d=a+1.6;d<z;d+=1.6)b.box('base',d,q-s*.003,f+.41,.008,.62,.014,0xb4b5b1)
   }
   if(id==='137'){
-    // Daebang (#26718): white blockwork up to the sill, small windows above it.
-    const q=x-s*.16
-    b.sweep('base',a,z,[[x,-1.3],[x,f+1.42],[q,f+1.42],[q,f]],0xc9c9c3)
-    for(let h=.36;h<1.4;h+=.35)b.sweep('base',a,z,[[q-s*.004,f+h],[q-s*.004,f+h+.014]],0x9b9c97)
-    b.sweep('glass',a,z,[[x,f+1.42],[x,f+2.5]],0xb8cdd0)
-    b.sweep('base',a,z,[[x-s*.1,f+2.5],[x-s*.1,f+2.62],[x+s*.03,f+2.62]],0xd4d6d1)
-    for(let d=a;d<=z;d+=1.5)b.box('base',d,x-s*.05,f+1.96,.09,1.08,.07,0xd4d6d1)
+    // Daebang (#26718, #2933): white blocks stacked without a bond, dark
+    // sliding windows, and pale green posts carrying a deep eaves beam. The
+    // roof sheets pass above the beam with a gap. Heights estimated.
+    const q=x-s*.16,sill=f+1.4,head=f+2.62,green=0xa9c9bf,dark=0x57534f
+    b.sweep('base',a,z,[[x,-1.3],[x,sill],[q,sill],[q,f]],0xc9c9c3)
+    for(let h=.28;h<1.3;h+=.28)b.sweep('base',a,z,[[q-s*.004,f+h],[q-s*.004,f+h+.012]],0x8f8c86)
+    for(let d=a+.6;d<z;d+=.6)b.box('base',d,q-s*.002,f+.7,.012,1.4,.006,0x8f8c86)
+    b.sweep('glass',a,z,[[x,sill],[x,head]],0xb8cdd0)
+    for(const h of [sill,head-.07])b.sweep('steel',a,z,[[x-s*.07,h],[x-s*.07,h+.07],[x+s*.03,h+.07]],dark)
+    for(let d=a+.75;d<z;d+=.75)b.box('steel',d,x-s*.03,(sill+head)/2,.06,head-sill,.07,dark)
+    b.sweep('steel',a,z,[[x-s*.05,head],[x-s*.05,head+.52],[x+s*.05,head+.52],[x+s*.05,head]],0xaeb9b4)
+    b.sweep('steel',a,z,[[x-s*.05,head+.02],[x-s*.15,head+.02],[x-s*.15,head+.05],[x-s*.05,head+.05]],0xc3cdc8)
+    for(let d=a+3;d<z;d+=6)b.box('steel',d,x-s*.1,(f+roof)/2,.2,roof-f,.24,green)
     return
   }
   if(form.wall==='glazed'){
@@ -794,7 +807,7 @@ export function gyeonginStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
   const deck=st.stop.code==='144'?oryuDong(b,st,aprons,f):undefined
   if(deck)covered.push(deck)
   // The sheets end short of the platforms, which stay open to the sky.
-  const leaning=shape.roof==='lean',whole=covers(shape),tall=whole&&st.stop.code!=='P172'&&(st.layout==='island'||st.siding==='inner'),roofs=clear([a+8,z-8],covered)
+  const whole=covers(shape),tall=whole&&st.stop.code!=='P172'&&(st.layout==='island'||st.siding==='inner'),roofs=clear([a+8,z-8],covered)
   // Bupyeong is reached from below. The building over its tracks has no stairs.
   const flights=(hall&&!belowConcourse(st)?covered.slice(0,1):[]).flatMap(([p,q]):[number,number][]=>
     [[p,1],[q,-1]]).filter(([d,s])=>d-s*(flight+3)>a&&d-s*(flight+3)<z)
@@ -814,7 +827,7 @@ export function gyeonginStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
   const split=st.siding==='outer'||st.siding==='inner'&&st.layout==='side'||(st.layout==='twin'?st.side>0:st.layout==='side'&&st.side===-1&&(!st.siding||st.siding==='through'))
   for(const {left,right,fence} of aprons){
     const w=right-left,x=(left+right)/2,form=w<7.2&&shape.rows===2&&(st.stop.code==='138'||w<4.5)?{...shape,rows:1 as const}:shape,active=left<=st.edge+.05&&right>=-st.edge-.05
-    const side=left>0?1:-1
+    const side=left>0?1:-1,leaning=shape.roof==='lean'||st.stop.code==='137'&&fence!==0
     // Both islands have the same sheets, although only one was photographed.
     const sheets=common.ceiling??[1,-1].map(dir=>platformDetails(c.line.code,st.stop.code,dir).ceiling).find(v=>v!==undefined)
     const look:Finish={...common,ceiling:sheets,...(form.beam===undefined?{}:{beam:form.beam,postColor:form.beam}),...platformDetails(c.line.code,st.stop.code,!split?0:active?c.dir:-c.dir)}
@@ -867,7 +880,8 @@ export function gyeonginStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
         }
         if(leaning){
           const s=fence||side
-          post(b,d,x+s*(w/2-.93),f,leanWall-.2,look,labels,flat)
+          if(st.stop.code==='137')post(b,d,stair?x+s*(w/2-.35):x-s*(w/2-daebangPost),f,daebangWall+.25,look,labels,flat)
+          else post(b,d,x+s*(w/2-.93),f,leanWall-.2,look,labels,flat)
           continue
         }
         if(form.splay&&!stair){splayed(b,d,x,f,section(form,r,reach),look);continue}
@@ -880,7 +894,7 @@ export function gyeonginStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
         if(st.stop.code==='P157-1')for(const u of rows)b.box('granite',d,x+u,f+.1,.86,.2,.86,0x85868a)
         if(i%4===1&&!stair&&basketStops.has(st.stop.code))litterBasket(b,d-.62,x+(lone?0:rows[0]),f)
         if(i%6===2&&!stair&&phoneStops.has(st.stop.code))postPhone(b,d,x+rows[0],fence?-fence:side,f)
-        if(form.roof==='wing'&&!stair)for(const o of [-1,1])
+        if(form.roof==='wing'&&!stair&&!plain.has(st.stop.code))for(const o of [-1,1])
           b.rod('paint',b.coord(d,x+o*.12,valley-1.05),b.coord(d,x+o*1.72,section(form,r,reach)(1.72)-.16),.05,look.beam??0xa9b1ac,.11)
         if(form.rows===1&&!single(form))b.box('paint',d,x,valley-.19,2*r+.3,.25,.2,look.beam??0xa9b1ac)
       }

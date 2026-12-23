@@ -8,13 +8,14 @@
 - **사진으로 추정한 값**: 역사 높이와 색, 지붕 모양, 기둥 줄 수, 타일 기둥의 띠. 오류동 본관, 군포·의왕·명학·수원·금천구청·두정에서 외곽선이 승강장을 다 덮지 않는 쪽의 끝도 추정이다.
 - **공통 모델**: 지붕의 높이와 단면, 기둥 간격 9.6m, 대합실 바닥 밑면 6.46m, 덮개 있는 계단의 길이 14.4m, 역명판 간격. 실측한 값이 아니다.
 
-아래 표에 없는 역의 기둥 줄 수(역곡·부천·송내·백운·동암·간석·도화)는 같은 구간 사진에서 미루어 정했다.
+아래 표에 없는 역의 기둥 줄 수(부천·송내·간석·도화)는 같은 구간 사진에서 미루어 정했다.
 
 ## 지붕
 
 - **꺾인 지붕**: 기둥 두 줄 위의 가로보 사이는 낮은 박공이고 바깥쪽 날개는 선로를 향해 올라간다.
 - **둥근 지붕**: 같은 뼈대에 휜 골판을 얹었다. 주안부터 동인천까지 쓴다.
-- **곧은 날개·휜 날개**: 가운데 가로보 하나에서 양쪽 날개가 올라간다. 경부선 역 대부분이 이 모양이다.
+- **곧은 날개·휜 날개**: 가운데 가로보 하나에서 양쪽 날개가 올라간다. 경부선 역 대부분이 이 모양이다. 경인선에서는 대방의 섬([승강장](https://commons.wikimedia.org/wiki/File:Daebang_Stn._Platform.jpg)), 온수([승강장](https://blog.hamatokotan.com/station/kr/onsu/)), 역곡([승강장](https://commons.wikimedia.org/wiki/File:Yeokgok_Station_in_2016.JPG)), 소사([승강장](https://commons.wikimedia.org/wiki/File:20260703_1%ED%98%B8%EC%84%A0_%EC%86%8C%EC%82%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg)), 부개([승강장](https://m.blog.naver.com/digmon2001/221735596851))가 곧은 날개이고, 백운([승강장](https://m.blog.naver.com/qkrtmdwns0x/224382521702))과 동암([승강장](https://m.blog.naver.com/qkrtmdwns0x/224382535548))은 휜 서까래의 날개다.
+- **한쪽으로 오르는 지붕**: 대방의 두 단식 승강장은 창 위의 처마보에서 문 쪽 기둥 한 줄로 골판이 올라간다([승강장](https://blog.hamatokotan.com/station/kr/daebang/), [역명판](https://commons.wikimedia.org/wiki/File:%EB%8C%80%EB%B0%A9%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.JPG)). 벽 쪽 4.62m, 선로 쪽 5.42m는 추정이다.
 - **두 선로를 덮는 지붕**: 승강장 바깥벽에서 벽까지 이어지고 선로 위는 채광판이다. 가능·망월사·도봉·방학은 박공, 덕계·녹양은 둥근 모양이다. 처마 4.95m, 용마루 7.55m는 방학역 사진으로 추정했다.
 - **반원 지붕**: 동두천중앙·지행·양주는 네 선로와 두 승강장을 한 지붕이 덮는다. 가운데에 채광창이 있고 어깨부터 난간까지 휜 유리다. 꼭대기 9.7m는 추정값이다. 양주는 어깨까지 회색 골판이고 바깥쪽은 환기살과 창이 난 흰 벽이다([승강장](https://m.blog.naver.com/qkrtmdwns0x/222704815788)).
 - **벽에 붙은 기둥**: 덕계·가능·망월사·도봉은 승강장 가운데가 비어 있고 기둥이 바깥벽을 따라 선다. 덕계는 휜 틀과 흰 판을 댄 깊은 창턱([승강장](https://commons.wikimedia.org/wiki/File:Deokgye-pf.png)), 가능은 촘촘한 강관 트러스([승강장](https://m.blog.naver.com/qkrtmdwns0x/222884897978)), 망월사는 흰 타일 사이의 황토색 칸과 그 위의 골판([승강장](https://commons.wikimedia.org/wiki/File:Mangwolsa_Stn._platform.jpg)), 도봉은 밝은 벽과 창이다([승강장](https://commons.wikimedia.org/wiki/File:Korail-114-Dobong-station-platform-20181126-123608.jpg)).
@@ -91,7 +92,7 @@
 - 1번 승강장의 폭은 대방 5.5m, 신길 3.6m로 사진에서 어림했다.
 - 지도의 급행 두 선로는 간격이 2.7m로 겹칠 만큼 가깝고 승강장 끝에서 완행 쪽으로 9m까지 다가온다. 승강장 옆에서만 4.3m 간격으로 옮기고 230m 밖에서 지도의 자리로 되돌린다.
 - 대방 바닥은 거의 검은 회색 돌이다([승강장](https://commons.wikimedia.org/wiki/File:Daebang_Stn._Platform.jpg)). 색은 사진에서 어림했다.
-- 대방은 기둥 한 줄, 신길은 섬에 두 줄이고 단식 승강장에 한 줄이다. 대방 단식 승강장의 바깥벽은 흰 블록 위에 작은 창이 이어진다([벽](https://blog.hamatokotan.com/station/kr/daebang/)).
+- 대방은 기둥 한 줄, 신길은 섬에 두 줄이고 단식 승강장에 한 줄이다. 대방 단식 승강장의 바깥벽은 줄눈을 맞춰 쌓은 흰 블록(1.4m) 위에 짙은 창틀의 미닫이창이 있고, 6m마다 선 옅은 녹색 기둥이 창 위의 깊은 처마보를 받친다([벽](https://blog.hamatokotan.com/station/kr/daebang/)).
 
 석계는 두 선로가 섬식 승강장 하나를 함께 쓴다([승강장](https://commons.wikimedia.org/wiki/File:1%EC%84%9D%EA%B3%84%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.JPG), OSM 425371597·624711395). 광운대는 서울 방면 열차만 2·3번 섬식 승강장에 서고, 의정부 방면은 1번 단식 승강장에 선다([승강장](https://commons.wikimedia.org/wiki/File:Korail-119-Kwangwoon-university-station-platform-20181122-123400.jpg), OSM 624711397·425545580·425545581). 광운대의 맞은편 승강장과 유치선 배치는 단순하게 그린 모델이다. 석계의 세로 줄무늬와 신이문의 격자 바닥은 사진에서 보이는 줄 수로 간격을 정했다([신이문](https://commons.wikimedia.org/wiki/File:Korail-121-Sinimun-station-platform-20180914-094326.jpg)).
 
@@ -163,10 +164,10 @@
 | 138 신길 | 꺾인 지붕, 기둥 두 줄 | 승강장 아래 통로 | [승강장 2023](https://commons.wikimedia.org/wiki/File:20230711_%EC%8B%A0%EA%B8%B8%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | 143 개봉 | 꺾인 지붕, 두 줄 | 선로 위 | [승강장 2024](https://commons.wikimedia.org/wiki/File:20240914_%EA%B0%9C%EB%B4%89%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) · [끝쪽](https://blog.hamatokotan.com/station/kr/gaebong/) |
 | 144 오류동 | 꺾인 지붕, 두 줄 | 선로 위와 공원 데크 | [데크 아래](https://m.blog.naver.com/qkrtmdwns0x/224374262609) · [항공 2020](https://data.si.re.kr/photo/06G03203Db82000) · [선로 배치](https://data.si.re.kr/photo/06G03204Db32000) |
-| 145 온수 | 꺾인 지붕, 두 줄 | 선로 위 | [승강장 2024](https://commons.wikimedia.org/wiki/File:20240608_1%ED%98%B8%EC%84%A0_%EC%98%A8%EC%88%98%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5_2.jpg) |
-| 147 소사 | 꺾인 지붕, 한 줄, 양쪽 안전문 | 승강장 아래 대합실 | [승강장 2026](https://commons.wikimedia.org/wiki/File:20260703_1%ED%98%B8%EC%84%A0_%EC%86%8C%EC%82%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) · [계단](https://m.blog.naver.com/qkrtmdwns0x/223330364983) |
+| 145 온수 | 곧은 날개, 한 줄 | 선로 위 | [승강장 2024](https://commons.wikimedia.org/wiki/File:20240608_1%ED%98%B8%EC%84%A0_%EC%98%A8%EC%88%98%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5_2.jpg) |
+| 147 소사 | 곧은 날개, 한 줄, 양쪽 안전문 | 승강장 아래 대합실 | [승강장 2026](https://commons.wikimedia.org/wiki/File:20260703_1%ED%98%B8%EC%84%A0_%EC%86%8C%EC%82%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) · [계단](https://m.blog.naver.com/qkrtmdwns0x/223330364983) |
 | 149 중동 | 꺾인 지붕, 두 줄 | 선로 위 | [승강장](https://m.blog.naver.com/qkrtmdwns0x/224376616677) |
-| 151 부개 | 꺾인 지붕, 한 줄 | 선로 위, 원형 타일 기둥 | [승강장](https://commons.wikimedia.org/wiki/File:Bugae_Station_%282%29.JPG) |
+| 151 부개 | 곧은 날개, 한 줄 | 선로 위, 원형 타일 기둥 | [승강장](https://commons.wikimedia.org/wiki/File:Bugae_Station_%282%29.JPG) |
 | 152 부평 | 꺾인 지붕, 채광판 | 선로 위 건물, 계단은 아래로 | [승강장](https://commons.wikimedia.org/wiki/File:Korail-Bupyeong_Station-Platform-2.jpg) |
 | 156 주안 | 둥근 지붕, 두 줄 | 선로 위 건물, 계단은 아래로 | [승강장 2025](https://commons.wikimedia.org/wiki/File:20250703_1%ED%98%B8%EC%84%A0_%EC%A3%BC%EC%95%88%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | 158 제물포 | 둥근 지붕, 한 줄 | 선로 위 | [승강장](https://www.kric.go.kr/jsp/board/portal/sub05/res/themeEssayDetail.jsp?board_seq=4103) |
