@@ -8,7 +8,7 @@ import {departure,seoulNetwork} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
 import {Station} from '../src/scene/station.ts'
 import {stationPlaque} from '../src/scene/station-plaques.ts'
-import {doorwayMarks,finishPitch,platformFinish,secondPhase} from '../src/scene/platform-finish.ts'
+import {doorwayMarks,finishPitch,orangePads,platformFinish,secondPhase} from '../src/scene/platform-finish.ts'
 
 test('platform finishes name real stations once per field',()=>{
   const net=seoulNetwork(db),seen=new Set()
@@ -132,4 +132,10 @@ test('platforms with door pads have no continuous stud strip',()=>{
     m.platform()
     assert.equal(strips.length===0,pads,route+'/'+id)
   }
+})
+
+test('open Suin and Gyeonggang platforms have pads at the doors, the Line 4 stretch keeps its line',()=>{
+  for(const id of ['K248','K250','K259','K267'])assert.ok(orangePads('Kd',id),id)
+  for(const id of ['K247','K251','K258','K269'])assert.ok(!orangePads('Kd',id),id)
+  assert.ok(orangePads('Kh','K415'));assert.ok(!orangePads('K4','K251'))
 })
