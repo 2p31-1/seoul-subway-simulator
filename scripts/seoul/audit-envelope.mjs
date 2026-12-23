@@ -186,9 +186,10 @@ function inspect({key,dir,start,booking},stations){
       const p=c.frame(d)
       return [d,((q-p.z)*p.dx-(x-p.x)*p.dz)*c.layoutSign(d),y-p.y]
     }
-    const probe=(points,what)=>{
+    const probe=(points,what,own=false)=>{
       for(const [d,x,y] of points){
         const hit=inside(d,x,x,y,y)
+        if(hit&&own&&Math.abs(hit.x)>1)continue
         // Up to 6 cm is within the accuracy of the swept width on a bend.
         if(hit&&hit.w-Math.abs(x-hit.x)>.06)note('hit',d,hit.w-Math.abs(x-hit.x),what,hit.x)
       }
@@ -206,7 +207,10 @@ function inspect({key,dir,start,booking},stations){
       const r=Math.hypot(...ext)
       if(Math.abs(centre[1])>reach+r||centre[2]-r>high||centre[2]+r<low&&!deep)continue
       const vertices=shape.attributes.position
-      if(shape.type==='ExtrudeGeometry'&&vertices.count>24&&Math.max(...size)>1.5){
+      // The wall between a vault and two round bores is drawn at full size. Its
+      // second mouth is painted on, where that road goes out of sight.
+      const fork=color===0x8f8c84&&shape.type==='ExtrudeGeometry'
+      if(shape.type==='ExtrudeGeometry'&&vertices.count>24&&(Math.max(...size)>1.5||fork)){
         // An extruded front has an opening: follow its faces instead.
         const v=i=>[vertices.getX(i),vertices.getY(i),vertices.getZ(i)],index=shape.index,count=index?.count??vertices.count,points=[]
         for(let i=0;i<count;i+=3){
@@ -216,7 +220,7 @@ function inspect({key,dir,start,booking},stations){
             points.push(local(e[0]*f[0]+e[4]*f[1]+e[8]*f[2]+e[12],e[1]*f[0]+e[5]*f[1]+e[9]*f[2]+e[13],e[2]*f[0]+e[6]*f[1]+e[10]*f[2]+e[14]))
           }
         }
-        probe(points,key+' '+hex(color))
+        probe(points,key+' '+hex(color),fork)
         continue
       }
       const n=['x','y','z'].map((k,i)=>Math.min(24,Math.max(1,Math.ceil(size[i]*(box.max[k]-box.min[k])/.35))))
