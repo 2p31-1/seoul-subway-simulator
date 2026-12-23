@@ -3,12 +3,13 @@ import {type Batch,HALF,PI} from '../geometry.ts'
 import type {Hall} from '../concourse.ts'
 import {uiBench} from './ui.ts'
 
-// Samyang to Bukhansan Bogungmun on the Ui line. Two flights rise along the
+// Samyang to Jeongneung and Sinseol-dong on the Ui line. Two flights rise along the
 // wall towards each other and meet on a landing. From there a short flight
 // crosses the platform to the ticket hall over the tracks, and the ceiling is
 // left out above all of it (photographs 7184, 7188, 7205, 7213, 21429 and
 // 21430). Steps are counted on 21429 and 7213, other sizes are estimates.
-const open=['S115','S116','S117','S118']
+// Jeongneung (20564, 35462) and Sinseol-dong (30509, 32787) are built alike.
+const open=['S115','S116','S117','S118','S119','S122']
 export const uiAtrium=(c:Course,st:Platform)=>c.line.code==='Kl'&&open.includes(st.stop.code)
 
 const riser=.157,tread=.292,lower=17,cross=10,width=2,inner=width+.06,rest=2.1

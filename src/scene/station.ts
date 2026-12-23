@@ -270,7 +270,7 @@ export class Station {
     }
     // The other Ui stations with a hall upstairs. At Solbat Park to Hwagye and
     // Sungshin Women's University the gates stand on the platform's own level.
-    if(this.finish&&c.line.code==='Kl'&&['S110','S119','S121','S122'].includes(st.stop.code)){
+    if(this.finish&&c.line.code==='Kl'&&['S110','S121'].includes(st.stop.code)){
       const {floor,y,wall,farWall}=this
       this.hall=planHall(st,floor,y,wall,farWall,[wall+1.06,farWall-1.06].map(x=>flight(st.d-9.5,x,2,y-floor)))
     }

@@ -18,15 +18,15 @@ function build(code,dir){
   model.batch.registerExits(st,model.gap,model.aprons)
   return {c,st,model,boxes,hall:model.hall}
 }
-test('Four Ui line stations have a hall open to the platform',()=>{
+test('Six Ui line stations have a hall open to the platform',()=>{
   const {plan,tracks}=departure(db,'Kl',0,1)
   for(const {stop:{code}} of new Course(plan.line,1,tracks).stations){
     const {hall}=build(code,1)
-    assert.equal(!!hall?.open,['S115','S116','S117','S118'].includes(code),code)
+    assert.equal(!!hall?.open,['S115','S116','S117','S118','S119','S122'].includes(code),code)
   }
 })
 test('Both flights of the open stairs meet the hall without low beams over the walkway',()=>{
-  for(const code of ['S115','S118'])for(const dir of [-1,1]){
+  for(const code of ['S115','S118','S119','S122'])for(const dir of [-1,1]){
     const {c,st,model,boxes,hall}=build(code,dir),f=model.floor
     const exits=platformExits(c,st)
     assert.equal(exits.length,2)
@@ -47,8 +47,8 @@ test('Both flights of the open stairs meet the hall without low beams over the w
     assert.ok(holes[0][1]<-model.st.edge&&holes[1][0]>model.gap+model.st.edge)
   }
 })
-test('Plain flights of four more Ui stations reach their hall, and gates at platform level get none',()=>{
-  for(const code of ['S110','S119','S121','S122'])for(const dir of [-1,1]){
+test('Plain flights of two more Ui stations reach their hall, and gates at platform level get none',()=>{
+  for(const code of ['S110','S121'])for(const dir of [-1,1]){
     const {c,st,model,boxes,hall}=build(code,dir)
     assert.equal(hall.flights.length,2,code)
     const [exit]=platformExits(c,st),f=hall.flights[0]
