@@ -118,9 +118,10 @@ test('the stairs under the platforms lead through doors into a hall that no grou
       if(!hall?.under)continue
       seen.push(name)
       assert.equal(hall.flights.length,m.aprons.length,name)
-      assert.ok(platformExits(c,st).some(w=>hall.flights.some(f=>Math.abs(f.d-w.d)<1)&&Math.abs(w.endY-hall.y)<.01),name)
+      assert.ok(platformExits(c,st).some(w=>hall.flights.some(f=>Math.abs(trackD(hall,f.d)-w.d)<1)&&Math.abs(w.endY-hall.y)<.01),name)
       assert.ok(hall.y+2.95< -1.4,name)
-      for(const q of boxes)if(q.d+q.l/2>hall.a+.05&&q.d-q.l/2<hall.z+1.7&&q.x+q.w/2>hall.left&&q.x-q.w/2<hall.right)
+      const ends=[trackD(hall,hall.a+.05),trackD(hall,hall.z+1.7)].sort((p,q)=>p-q)
+      for(const q of boxes)if(q.d+q.l/2>ends[0]&&q.d-q.l/2<ends[1]&&q.x+q.w/2>hall.left&&q.x-q.w/2<hall.right)
         assert.ok(q.y-q.h/2>hall.y+2.4||q.y+q.h/2<hall.y+.02,name+' '+q.k+' '+[q.d-st.d,q.x,q.y-hall.y,q.w,q.h,q.l].map(v=>v.toFixed(2)))
       for(const [level,fits] of [[-2,true],[1.2,false],[3.4,true]]){
         hall.climb=undefined
@@ -133,4 +134,25 @@ test('the stairs under the platforms lead through doors into a hall that no grou
     }
   }
   assert.ok(seen.length>100,String(seen.length))
+})
+test('the fixed flight of the Sangbong island ends in the hall and both feet have a floor',()=>{
+  for(const dir of [1,-1]){
+    const {plan,tracks}=departure(db,'Kf',dir===1?0:net.Kf.stops.length-1,dir),c=new Course(plan.line,dir,tracks),st=c.stations.find(s=>s.stop.name==='상봉')
+    const m=new Station(c,kit,st,{},null,{}),b=m.batch,boxes=[],box=b.box.bind(b)
+    b.box=(k,d,x,y,w,h,l,...rest)=>{if(!rest[1])boxes.push({k,d,x,y,w,h,l});box(k,d,x,y,w,h,l,...rest)}
+    m.platform();m.furniture();m.canopy();b.registerExits(st,m.gap,m.aprons)
+    const {hall}=m,exits=platformExits(c,st),[flight]=hall.flights
+    assert.ok(hall.under&&hall.doors);assert.equal(exits.length,2)
+    assert.ok(exits.some(w=>Math.abs(trackD(hall,flight.d)-w.d)<1&&Math.abs(w.endY-hall.y)<.01),String(dir))
+    for(const w of exits){
+      const at=w.endD+Math.sign(w.endD-w.d)*.8
+      assert.ok(boxes.some(q=>q.k==='granite'&&Math.abs(q.d-at)<q.l/2+.05&&Math.abs(q.x-w.endX)<q.w/2&&Math.abs(q.y+q.h/2-w.endY)<.05),dir+' '+w.d)
+    }
+    // Nothing of the platform stands in the hall.
+    for(const q of boxes){
+      const e=[trackD(hall,hall.a+.05),trackD(hall,hall.z+1.7)].sort((p,q)=>p-q)
+      if(q.d+q.l/2>e[0]&&q.d-q.l/2<e[1]&&q.x+q.w/2>hall.left&&q.x-q.w/2<hall.right)
+        assert.ok(q.y-q.h/2>hall.y+2.4||q.y+q.h/2<hall.y+.02,dir+' '+q.k+' '+[q.d-st.d,q.x,q.y-hall.y])
+    }
+  }
 })
