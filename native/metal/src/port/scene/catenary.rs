@@ -648,6 +648,32 @@ pub fn support(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) 
     let c = b.course.clone();
     let mut rails = rails.to_vec();
     with_joins(&c, d, &mut rails, &mut left, &mut right);
+    stand(b, d, &rails, left, right);
+}
+/// From the middle of a flight with a glazed cover to a mast beside it.
+pub const FLIGHT_ROOM: f64 = 1.7;
+/// The same with flights of stairs on the way, `free` metres to both sides.
+/// Every group of tracks between them gets a support of its own.
+pub fn support_beside(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64, stairs: &[f64], free: f64) {
+    if !js::truthy(b.course.line.train.wire) || rigid_section(&b.course, d) {
+        return;
+    }
+    let c = b.course.clone();
+    let mut rails = rails.to_vec();
+    with_joins(&c, d, &mut rails, &mut left, &mut right);
+    let mut stairs = stairs.to_vec();
+    js::sort_by(&mut stairs, |p, q| p - q);
+    let mut from = left;
+    for (to, next) in stairs.iter().map(|x| (x - free, x + free)).chain([(right, right)]) {
+        let group: Vec<f64> = rails.iter().copied().filter(|x| *x > from && *x < to).collect();
+        if !group.is_empty() {
+            stand(b, d, &group, from, to);
+        }
+        from = next;
+    }
+}
+fn stand(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) {
+    let c = b.course.clone();
     // Where a neighbouring track leaves no room behind the platform, as at
     // Sangbong, the portal reaches over it and stands on the far side.
     let (west, east) = (road_beside(&c, d, left), road_beside(&c, d, right));
@@ -657,7 +683,6 @@ pub fn support(b: &Batch, d: f64, rails: &[f64], mut left: f64, mut right: f64) 
     if let Some(x) = east {
         right = x + 2.41;
     }
-    let rails = &rails[..];
     let station = c.nearest(d);
     if let Some(deck) = crossing(&c) {
         if rails.len() == 2 && (d - deck.bridge) * c.dir >= 0. && (deck.south - d) * c.dir >= 0. {

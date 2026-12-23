@@ -545,6 +545,11 @@ const AHEAD: &[(&str, &str)] = &[
     ("seoul/network", "K1G"),
     ("seoul/network", "K1G 0"),
     ("seoul/network", "K1G 1"),
+    // The sheets on one row of posts open over the stairs to the hall.
+    ("scene/station", "K1 100-2 전곡"),
+    ("scene/station", "K1 116 창동"),
+    ("scene/station", "K1S P147 안양: 지면 높이"),
+    ("scene/station", "K1S P163 서정리"),
     // Hands, sleeves, backpacks, shoes and uncovered ears of the riders.
     ("scene/passengers", "models"),
     // Benches, hydrants, vents, lamps and the roof slab. Duller tactile paving.
