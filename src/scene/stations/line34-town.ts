@@ -1,5 +1,5 @@
 import type {Vector3} from 'three'
-import {round,type Block,type P,type Pen} from './town-parts.ts'
+import {Pen,round,type Block,type P} from './town-parts.ts'
 
 // Landmarks a few steps from the exits of Lines 3 and 4. Places and outlines
 // of the first two follow the common footprints. Shapes are read from the
@@ -95,7 +95,8 @@ function eastGate(d:Pen){
 function arena(d:Pen){
   const x=2546,z=869,n=36,r=35,wall=9.4,rings=7
   const plan=d.turn(round(x,z,r,n))
-  d.prism(plan,-3,wall,0xc9c4b8,0xb9b8b2)
+  // The street climbs along the hall, so the foot reaches far down.
+  d.prism(plan,-8,wall,0xc9c4b8,0xb9b8b2)
   plan.forEach((a,i)=>{
     const q=plan[(i+1)%n]
     // Dark glass on the ground floor and a strip below the eaves.
@@ -116,15 +117,17 @@ function arena(d:Pen){
   }
   // Entrance towards the station.
   const at=axes(x,z,Math.PI-.3)
-  box(d,at,0,r+2.2,17,6,-1,4.6,0xd8d5cc,0xb9b8b2)
+  box(d,at,0,r+2.2,17,6,-8,4.6,0xd8d5cc,0xb9b8b2)
   box(d,at,0,r+5.25,14,.2,.1,3.6,0x2f3c43)
 }
 /** Independence Gate (#22898): a granite arch about 14 m high and 11.5 m
  *  wide, with a parapet. Its way through runs square to the flyover. */
-function independence(d:Pen){
+function independence(near:Pen){
+  // The lawn lies 3.4 m below the building that this is drawn with.
+  const d=new Pen(near.b,near.y-3.4,near.mode)
   const at=axes(-1648,-668,Math.atan2(-.629,-.777)),w=11.5,l=6.2,r=2.5,spring=5.6
   // Two piers, and the masonry over the way through.
-  for(const s of [-1,1])box(d,at,s*(w/2+r)/2,0,w/2-r,l,-2,12.4,0xa59f93)
+  for(const s of [-1,1])box(d,at,s*(w/2+r)/2,0,w/2-r,l,-3,12.4,0xa59f93)
   const n=12,e=(i:number)=>[-Math.cos(Math.PI*i/n)*r,spring+Math.sin(Math.PI*i/n)*r] as const
   for(let i=0;i<n;i++){
     const [a,b]=[e(i),e(i+1)]

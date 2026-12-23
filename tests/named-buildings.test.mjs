@@ -77,3 +77,20 @@ test('The landmarks of Lines 3 and 4 stand clear of the streets',()=>{
     }
   }
 })
+
+test('Each landmark reaches the terrain below all of its corners',()=>{
+  const dem=JSON.parse(gunzipSync(fs.readFileSync('public/data/seoul-dem.bin')))
+  const sample=(i,j)=>{const a=Math.floor(i/64),b=Math.floor(j/64);return dem[a+','+b][(j-b*64)*65+i-a*64]}
+  const ground=(x,z)=>{
+    const i=Math.floor(x/64),j=Math.floor(z/64),a=x/64-i,b=z/64-j
+    return sample(i,j)*(1-a)*(1-b)+sample(i+1,j)*a*(1-b)+sample(i,j+1)*(1-a)*b+sample(i+1,j+1)*a*b
+  }
+  for(const id of ['2806,-569','2546,869','-1684,-664']){
+    const row=rows.find(r=>r[0]+','+r[1]===id),level=ground(row[0],row[1]),feet=[]
+    const b={quad(_k,...q){for(const p of q.slice(0,4))if(p.y<level-1.9)feet.push(p.clone())}}
+    namedBuilding(b,row,level,'day')
+    // Foundations end below the terrain, wherever they stand.
+    assert.ok(feet.length>8,id)
+    for(const p of feet)assert.ok(p.y<ground(p.x,p.z)+.05||feet.some(o=>o.y<p.y-.5&&Math.hypot(o.x-p.x,o.z-p.z)<8),id+' floats '+(p.y-ground(p.x,p.z)).toFixed(1))
+  }
+})
