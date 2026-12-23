@@ -211,7 +211,11 @@ fn compare(list: &[Ride], grid: &Grid, n: usize, shift: f64) -> Vec<Note> {
             }
             let x = x + shifted(n);
             let other = roads(e, f).into_iter().enumerate().map(|(i, q)| if i > 0 { q + shifted(m) } else { q });
-            let off = other.map(|q| (q - x).abs()).fold(f64::INFINITY, f64::min);
+            let gap = gap_at(e, f);
+            let (off, y) = other.fold((f64::INFINITY, y), |best, q| {
+                let level = if (q - gap - shifted(m)).abs() < 1e-6 { y + e.beside(f) } else { y };
+                if (q - x).abs() < best.0 { ((q - x).abs(), level) } else { best }
+            });
             // 서로 다른 터널로 나란히 가는 두 노선은 상대를 그리지 않는다.
             if off > 2.5 && (c.tunnel(d) || e.tunnel(f)) {
                 continue;
@@ -324,6 +328,16 @@ fn every_run_shares_one_map() {
     let list: Arc<[Ride]> = rides(only.as_deref()).into();
     let notes = check(&list, shift);
     report(&list, &notes);
+    // 두 선로의 높이가 갈라지는 곳.
+    for ride in list.iter().filter(|r| r.dir > 0. && r.name.ends_with("기본")) {
+        let c = &ride.course;
+        let apart: Vec<f64> = (0..=(c.length / 10.) as usize).map(|i| i as f64 * 10.).filter(|&d| c.beside(d).abs() > TOLERANCE).collect();
+        for part in apart.chunk_by(|a, b| b - a < 15.) {
+            let most = part.iter().map(|&d| c.beside(d)).fold(0., |a: f64, b| if b.abs() > a.abs() { b } else { a });
+            let covered = part.iter().filter(|&&d| c.tunnel(d)).count() * 100 / part.len();
+            println!("높이 차 {}: {} ~ {} 최대 {most:.1} m, 터널 {covered}%", ride.key, place(c, part[0]), place(c, part[part.len() - 1]));
+        }
+    }
     if let Ok(file) = std::env::var("OUT") {
         let row = |n: &Note| format!("{}\t{}\t{}\t{:?}\t{:.3}\t{}\n", list[n.pair.0].name, list[n.pair.1].name, n.what, n.state, n.off, n.at);
         std::fs::write(file, notes.iter().filter(|n| n.state != State::Same).map(row).collect::<String>()).unwrap();

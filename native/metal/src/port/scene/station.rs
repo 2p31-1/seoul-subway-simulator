@@ -1688,9 +1688,9 @@ impl Core {
         }
         let mut positions: Vec<f64> = vec![];
         for i in js::upto(0., t.count, 1.) {
-            let centre = st.d + train_half - (i + 0.5) * t.length;
+            let centre = self.c.car(st.d, i);
             for &dz in &t.doors {
-                let d = centre - dz;
+                let d = self.c.shift(centre, -dz);
                 positions.push(d);
                 let sill = self.c.body_edge(centre, dz, side, None);
                 if edge - sill > 0.112 {
