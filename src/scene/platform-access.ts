@@ -1,3 +1,4 @@
+import {groundGate,groundWay} from './stations/ground-houses.ts'
 import type {Course,Platform} from '../course.ts'
 import {Batch} from './geometry.ts'
 import {sidingAt} from './way.ts'
@@ -189,7 +190,11 @@ export class PlatformBatch extends Batch{
       const level=(d:number,x:number,endD:number,endX=x,width=1.8)=>{
         routes.push({d,x:x*sign,y:f,endD,endX:endX*sign,endY:f,width,steps:0})
       }
-      if(st.stop.code==='161'&&c.line.code==='K1'){
+      const ground=groundGate(c,st)
+      if(ground){
+        const wall=side*(st.edge+(st.width??0))
+        level(ground.d,wall-side*.6,ground.d,wall+side*groundWay(side===ground.town),2.6)
+      }else if(st.stop.code==='161'&&c.line.code==='K1'){
         const base=st.d+(dir<0?64.3:0)
         const x=dir>0?4.06:gap-4.06
         level(base+dir*121,x,base+dir*130.6,dir>0?1.42:gap-1.42)
