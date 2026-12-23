@@ -4,6 +4,7 @@ import {daylight} from './airport-stations.ts'
 import {Batch,HALF,PI,type ProfilePoint,type Shade} from './geometry.ts'
 import {canvasMap} from './materials.ts'
 import {stationFont} from './koreanSigns.ts'
+import {slats,slatShaft} from './stations/slat-tile.ts'
 import {hallGarden,type Garden} from './stations/hall-garden.ts'
 import {finishPitch,tactileTint,tileShaft,type Finish} from './platform-finish.ts'
 import {entrances} from './subway-entrances.ts'
@@ -87,15 +88,15 @@ export function buried(c:Course,hall:Hall,ground:(x:number,z:number)=>number){
 export const mouthRun=(hall:Hall)=>.6+(hall.climb??0)*.3+1.1
 
 /** Cross bands, bands both ways, a chequerboard, short dark dashes,
- * or broad bands that wind across each other. */
-type Pattern='cross'|'grid'|'check'|'dash'|'curve'
-const shades=['wall','floor','inlay','post','mate','stripe','ceiling','booth','door','dado','guide','counter','board','way','lid','foot','crown','screen','over','rail','machine'] as const
-type Row={route:string,ids:string[],pattern?:Pattern,lights?:string,polish?:boolean,band?:string,reach?:[number,number],rise?:number,bars?:number,stout?:number,atrium?:number,turn?:boolean,eight?:boolean,garden?:string}&Partial<Record<typeof shades[number],string>>
-type Paint={pattern?:Pattern,open?:boolean,panel?:boolean,polish?:boolean,bare?:boolean,strip?:boolean,reach?:[number,number],rise?:number,bars?:number,stout?:number,atrium?:number,turn?:boolean,eight?:boolean,garden?:Garden}&Partial<Record<typeof shades[number],number>>
+ * broad bands that wind across each other, or one line along the hall. */
+type Pattern='cross'|'grid'|'check'|'dash'|'curve'|'line'|'strew'
+const shades=['wall','floor','inlay','post','mate','stripe','ceiling','booth','door','dado','guide','counter','board','way','lid','foot','crown','screen','over','rail','machine','wave'] as const
+type Row={route:string,ids:string[],pattern?:Pattern,lights?:string,polish?:boolean,band?:string,reach?:[number,number],rise?:number,bars?:number,stout?:number,atrium?:number,turn?:boolean,eight?:boolean,garden?:string,clad?:string,spot?:number,globe?:boolean}&Partial<Record<typeof shades[number],string>>
+type Paint={pattern?:Pattern,open?:boolean,panel?:boolean,polish?:boolean,bare?:boolean,strip?:boolean,reach?:[number,number],rise?:number,bars?:number,stout?:number,atrium?:number,turn?:boolean,eight?:boolean,garden?:Garden,clad?:string,spot?:number,globe?:boolean}&Partial<Record<typeof shades[number],number>>
 const paints=new Map<string,Paint>()
 for(const row of rows as Row[]){
   const paint:Paint={pattern:row.pattern,open:row.booth==='none',panel:row.lights==='panel',polish:row.polish,bare:row.band==='none',
-    strip:row.lights==='strip',reach:row.reach,rise:row.rise,bars:row.bars,stout:row.stout,atrium:row.atrium,turn:row.turn,eight:row.eight,garden:row.garden==='basin'?'basin':row.garden?'curb':undefined}
+    strip:row.lights==='strip',reach:row.reach,rise:row.rise,bars:row.bars,stout:row.stout,atrium:row.atrium,turn:row.turn,eight:row.eight,clad:row.clad,spot:row.spot,globe:row.globe,garden:row.garden==='basin'?'basin':row.garden?'curb':undefined}
   for(const key of shades){const v=row[key];if(v?.startsWith('#'))paint[key]=parseInt(v.slice(1),16)}
   for(const id of row.ids)paints.set(row.route+'/'+id,paint)
 }
@@ -191,7 +192,12 @@ function hallSigns(b:Batch,st:Platform,tint?:number,board?:number,way=0xf6c21c,o
     box(p,'#d9443a',150,246,74,58);box(p,'#22282c',158,254,58,42)
     box(p,'#6d767b',28,340,200,72);box(p,'#2a3135',40,352,176,48);box(p,'#a4abaf',0,440,256,72)
   })
-  const office=sign('Hall office',256,64,p=>{
+  const office=over!==undefined?sign('Hall office dark',256,64,p=>{
+    box(p,'#2c2a2b',0,0,256,64)
+    p.strokeStyle='#ef8a22';p.lineWidth=5;p.beginPath();p.arc(28,32,16,0,PI*2);p.stroke()
+    write(p,'i',28,33,24,14,'#ef8a22');write(p,'고객안내센터',112,33,24,122,'#fff')
+    box(p,'#ef8a22',180,16,2,32);write(p,'Information',218,25,12,66,'#fff',500);write(p,'Center',218,41,12,66,'#fff',500)
+  }):sign('Hall office',256,64,p=>{
     box(p,'#7d868b',0,0,256,64)
     p.fillStyle='#23303c';p.beginPath();p.arc(38,32,20,0,PI*2);p.fill()
     write(p,'i',38,33,30,16,'#fff');write(p,'고객안전실',156,33,34,170,'#fff')
@@ -298,12 +304,17 @@ function booth(b:Batch,hall:Hall,color:number,print:string){
  * windows to all sides. Read off photographs 25040, 23688 and 30712. */
 function office(b:Batch,hall:Hall,color:number,print:string){
   const {y,gate,right}=hall,a=gate-1.9,z=gate+2.2,l=right-3.45,r=right-.02,top=y+room,mid=(l+r)/2
-  const sill=y+.94,low=y+1.12,high=y+2.08,white=0xf0f1ef,ribs=finishPitch['wall-ribbed']
-  const across=(k:string,d:number,u:number,v:number,c:number,tile=1)=>
-    b.quad(k,b.coord(d,l,u),b.coord(d,l,v),b.coord(d,r,v),b.coord(d,r,u),c,tile)
+  const sill=y+.94,low=y+1.12,high=y+2.08,white=new T.Color(0xe9e9e4).multiplyScalar(1.22),groove=0x83868a
+  const across=(k:string,d:number,u:number,v:number,c:Shade)=>
+    b.quad(k,b.coord(d,l,u),b.coord(d,l,v),b.coord(d,r,v),b.coord(d,r,u),c)
+  // White boards lapped like weatherboarding, 10 cm each (18891, 19324).
   for(const [u,v] of [[y+.13,sill],[high,top]]){
-    b.sweep('wall-ribbed',a,z,[[l,u],[l,v]],white,ribs)
-    for(const d of [a,z])across('wall-ribbed',d,u,v,white,ribs)
+    b.sweep('base',a,z,[[l,u],[l,v]],white)
+    for(const d of [a,z])across('base',d,u,v,white)
+    for(let h=u+.1;h<v-.02;h+=.1){
+      b.sweep('base',a-.004,z+.004,[[l-.004,h],[l-.004,h+.022]],groove)
+      for(const d of [a-.004,z+.004])across('base',d,h,h+.022,groove)
+    }
   }
   b.box('base',gate+.15,mid,y+.065,r-l+.02,.13,z-a+.02,0x2a2829)
   b.box('paint',gate+.15,mid,(sill+low)/2,r-l+.06,low-sill,z-a+.06,color)
@@ -419,8 +430,8 @@ function openWalls(b:Batch,{open,left,right,well:[w0,w1],y}:Hall,wall:Shade,key:
 const seated=['삼산체육관','아라','수원시청']
 /** Everything above the platform ceiling, apart from the stairs. */
 export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Labels){
-  const {y,a,z,gate,left,right,well:[w0,w1],flights,mouths,moving}=hall,{finish}=dress
-  const paint=paints.get(b.course.line.code.slice(0,2)+'/'+st.stop.code)??{}
+  const {y,a,z,gate,left,right,well:[w0,w1],flights,mouths,moving}=hall
+  const paint=paints.get(b.course.line.code.slice(0,2)+'/'+st.stop.code)??{},finish=paint.clad?{...dress.finish,clad:'tile' as const}:dress.finish
   // Pale walls without a stripe come out greyer than photographed.
   const plain=paint.wall??dress.wall,wall:Shade=paint.bare?new T.Color(plain).multiplyScalar(1.24):plain,tint=paint.post??dress.post,slab=paint.floor??dress.floor
   const top=y+room,key='wall-'+finish.wall,pitch=finishPitch[key as keyof typeof finishPitch]
@@ -445,15 +456,25 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   for(const [l,r] of [[left,left+.42],[right-.42,right]])for(const [u,v] of !open?[[a,z]]:[[a,w0],[w1,z]])band(u,v,l,r)
   const pattern=paint.pattern??'cross',l0=left+.42,r0=right-.42
   // Whole squares on both sides of the gates, clear of the stairs.
-  const fields:[number,number][]=[[(moving?.[1]??w1)+3.2,gate-1.4],[gate+1.4,z-.8]]
-  if(pattern==='cross'||pattern==='grid')for(let d=gate+3.2;d<z-1;d+=4.8)band(d,d+.6,l0,r0)
+  const fields:[number,number][]=[[(moving?.[1]??w1)+(pattern==='strew'||pattern==='curve'||paint.spot!==undefined?.7:3.2),gate-1.4],[gate+1.4,z-.8]]
+  if(paint.spot===undefined&&(pattern==='cross'||pattern==='grid'))for(let d=gate+3.2;d<z-1;d+=4.8)band(d,d+.6,l0,r0)
   // Dark bands run on inside the gates too (29474, 29136, 26010).
-  if(pattern==='cross'&&paint.board!==undefined&&paint.inlay!==undefined)for(let d=gate-2.4;d-.6>(moving?.[1]??w1)+.3;d-=4.8)band(d-.6,d,l0,r0)
+  if(paint.spot===undefined&&(pattern==='cross'||pattern==='grid')&&paint.board!==undefined&&paint.inlay!==undefined)for(let d=gate-2.4;d-.6>(moving?.[1]??w1)+.3;d-=4.8)band(d-.6,d,l0,r0)
+  // Single dark stones scattered over the paving, or small ones at its corners
+  // (23939, 25421, 19380, 29092). Their order is an estimate.
+  if(paint.spot!==undefined)for(const [u,v] of fields)for(let i=0,d=u+.6;d<v-.4;i++,d+=1.6)
+    for(let x=l0+.6+(i*5%4)*.8;x<r0-.4;x+=3.2)b.face('base',d,x,y+.005,paint.spot,paint.spot,0,inlay,-HALF)
+  // A single dark line along the hall (30704).
+  if(pattern==='line')for(const [u,v] of fields)band(u,v,l0+(r0-l0)*.36,l0+(r0-l0)*.36+.3)
+  if(pattern==='grid'&&paint.board!==undefined)for(const x of [left+(right-left)*.36,left+(right-left)*.64])band(fields[0][0],gate-1.4,x-.2,x+.2)
   if(pattern==='grid')for(const x of [left+(right-left)*.36,left+(right-left)*.64])band(gate+1.4,z-.8,x-.2,x+.2)
   if(pattern==='check')for(const [u,v] of fields)for(let i=0,d=u;d+.8<=v;i++,d+=.8)
     for(let x=l0+(i%2)*.8;x+.8<=r0;x+=1.6)band(d,d+.8,x,x+.8)
   if(pattern==='dash')for(const [u,v] of fields)for(let i=0,d=u;d+.6<=v;i++,d+=.6)
     for(let x=l0+.3+(i%2)*.6;x+.5<r0;x+=1.2)b.face('base',d,x+.25,y+.005,.5,.09,0,inlay,-HALF)
+  // Longer ones far apart (19322, 30697).
+  if(pattern==='strew')for(const [u,v] of fields)for(let i=0,d=u+.3;d+.1<=v;i++,d+=1.2)
+    for(let x=l0+.5+(i%2)*1.2;x+.8<r0;x+=2.4)b.face('base',d,x+.4,y+.005,.8,.15,0,inlay,-HALF)
   if(pattern==='curve')for(const [u,v] of fields)for(let i=0;i<4;i++)
     // Read off photographs 30688 and 30685; the lines themselves are estimates.
     b.sweep(stone,u,v,[[-.3,y+.004+i*.0008],[.3,y+.004+i*.0008]],inlay,finishPitch.paving,.6,
@@ -548,7 +569,8 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
         :b.box(m,d,x,at,(r+grow)*1.6,tall,(r+grow)*1.6,c)
       if(finish.clad==='tile'&&!paint.eight){
         const q=dress.round?r:r*.8
-        b.place(tileShaft(q,h,dress.round),dress.round?'post-tile':'post-tile-flat',d,x,y+h/2,q*2,h,q*2,post)
+        if(paint.clad==='slat')b.place(slatShaft(q,h),slats(b),d,x,y+h/2,q*2,h,q*2,post)
+        else b.place(tileShaft(q,h,dress.round),dress.round?'post-tile':'post-tile-flat',d,x,y+h/2,q*2,h,q*2,post)
       }else part(finish.clad==='steel'?'steel':'base',y+h/2,h,0,post)
       // Slabs of stone round eight sides, with dark joints (29173, 29175).
       if(paint.eight)for(const at of [.8,1.45,2.1,2.75])part('base',y+at,.012,.003,0x6f6963)
@@ -563,6 +585,22 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
         const [u,v]=paint.reach??[2.2,2.55]
         part('base',y+(u+v)/2,v-u,.006,paint.crown)
         for(const at of [u,v])part('steel',y+Math.min(at,room-.1),.05,.014,0xc3c5c2)
+      }
+      // A pale drum and lamps on brackets over the stone shaft (29097).
+      if(paint.globe){
+        b.pole('base',d,x,y+(2.3+h)/2,r+.03,h-2.3,0xd9dcdd)
+        for(const k of [-1,1]){
+          b.box('rubber',d+k*(r+.1),x,y+2.12,.05,.05,.24,0x2c2e30)
+          b.pole('lamp',d+k*(r+.2),x,y+2.3,.12,.28,0xfff6e6)
+          b.pole('lamp',d+k*(r+.2),x,y+2.3,.155,.16,0xfff6e6)
+        }
+      }
+      // A zigzag of tiles low on the shaft (29127).
+      // Short chords, held off the tiles so that none dips into the shaft.
+      if(paint.wave!==undefined)for(let i=0;i<24;i++){
+        const o=(r+.008)/Math.cos(PI/24),p=(j:number,k:number)=>b.coord(d+Math.cos(PI*j/12)*o,x+Math.sin(PI*j/12)*o,y+k)
+        const at=(j:number)=>1.15-.2*Math.abs(j%8-4),lo=at(i),hi=at(i+1)
+        b.quad('base',p(i,lo),p(i+1,hi),p(i+1,hi+.16),p(i,lo+.16),paint.wave)
       }
       if(paint.stripe!==undefined)for(const at of [.62,2.24])part('paint',y+at,.2,.006,paint.stripe)
       if(dado!==undefined)part('base',y+.67,1.06,.004,dado)

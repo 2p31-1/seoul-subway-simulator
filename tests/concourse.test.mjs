@@ -179,17 +179,19 @@ test('colours of halls name real stations once',()=>{
     assert.ok(lines.some(([k,l])=>k.startsWith(route)&&l.stops.some(s=>s.code===id)),route+'/'+id)
     assert.ok(!seen.has(route+id));seen.add(route+id)
     for(const [k,v] of Object.entries(paint)){
-      if(k==='pattern'){assert.ok(['cross','grid','check','dash','curve'].includes(v));continue}
+      if(k==='pattern'){assert.ok(['cross','grid','check','dash','curve','line','strew'].includes(v));continue}
       if(k==='garden'){assert.ok(['curb','basin'].includes(v));continue}
+      if(k==='clad'){assert.ok(['tile','slat'].includes(v));continue}
+      if(k==='spot'){assert.ok(v>.05&&v<.6);continue}
       if(k==='lights'){assert.ok(['panel','strip'].includes(v));continue}
       if(k==='atrium'){assert.ok(v>4&&v<6);continue}
       if(k==='stout'){assert.ok(v>.5&&v<=1);continue}
       if(k==='rise'){assert.ok(v>1&&v<4);continue}
       if(k==='bars'){assert.ok(paint.screen&&v>0&&v<9);continue}
       if(k==='reach'){assert.ok(paint.crown&&v[0]>.2&&v[1]>v[0]&&v[1]<=2.95);continue}
-      if(k==='polish'||k==='turn'||k==='eight'){assert.equal(v,true);continue}
+      if(k==='polish'||k==='turn'||k==='eight'||k==='globe'){assert.equal(v,true);continue}
       if(k==='band'){assert.equal(v,'none');continue}
-      assert.ok(['wall','floor','inlay','post','mate','stripe','ceiling','booth','door','dado','guide','counter','board','way','lid','foot','crown','screen','over','rail','machine'].includes(k));if(k!=='booth'||v!=='none')assert.match(v,/^#[0-9a-f]{6}$/)
+      assert.ok(['wall','floor','inlay','post','mate','stripe','ceiling','booth','door','dado','guide','counter','board','way','lid','foot','crown','screen','over','rail','machine','wave'].includes(k));if(k!=='booth'||v!=='none')assert.match(v,/^#[0-9a-f]{6}$/)
     }
   }
 })
