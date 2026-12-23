@@ -1,6 +1,7 @@
 import * as T from 'three'
 import type {Batch,ProfilePoint} from '../geometry.ts'
 import {finishPitch,type Wall} from '../platform-finish.ts'
+import {wallLetters} from './wall-letters.ts'
 import data from '../../seoul/wall-patterns.json' with {type:'json'}
 
 // Tile patterns of the individual platform walls on lines 2 to 6. Every
@@ -20,6 +21,9 @@ type Layer=Span&{plain?:boolean,/** Another tile than the wall behind. */wall?:W
   {kind:'tiles',from:number,rows:string[],colors:Record<string,string>,every?:number}|
   /** Diagonal stripes, at 45 degrees unless `lean` gives another run per rise. `at` repeats them within each period. */
   {kind:'slant',width:number,every:number,at?:number[],lean?:number,color:string}|
+  /** The station name on the joint `base` between a pale and a brown stripe of the
+   * width `stripe`. With `lean` they are the stripes of a `slant` layer, `width` along the wall. */
+  {kind:'letters',base:number,stripe:number,every:number,width?:number,lean?:number}|
   /** Glazed panels of long tiles. Every column repeats its own colours upwards. */
   {kind:'glazed',from:number,to:number,every:number,at:number,cell:[width:number,height:number],columns:string[][]}|
   /** Half discs standing on the skirting inside a stone rim. */
@@ -128,6 +132,13 @@ export function paintWall(b:Batch,pattern:WallPattern,w:WallFace){
           b.quad(mat,b.coord(d+u*rise,face,low+u),b.coord(d+u*rise+layer.width,face,low+u),b.coord(d+v*rise+layer.width,face,low+v),b.coord(d+v*rise,face,low+v),
             color.clone().multiplyScalar(shade(low+(u+v)/2)*light(d+(u+v)/2*rise)),tile)
         }
+      }
+    }else if(layer.kind==='letters'){
+      const {base,stripe,every,width=0,lean=0}=layer,rise=dir*lean,l=stripe*4.2
+      for(let i=-Math.ceil(half/every);i<=half/every;i++){
+        // The pale stripe is above the brown one, before it on a rising joint.
+        const d=centre+i*every*dir+(floor+base-foot)*rise+(rise<0?width:0)
+        if(d-l>a&&d+l<z)wallLetters(b,d,face,floor+base,rise,stripe,sign,new T.Color().setScalar(shade(floor+base)*light(d)))
       }
     }else{
       const {radius,rim,every,rimColor,colors}=layer,parts=12

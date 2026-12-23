@@ -1122,7 +1122,7 @@ export class Station {
           b.place(tileShaft(radius,shaft,true),'post-tile',d,x,f+shaft/2,radius*2,shaft,radius*2,skin)
           for(const h of [.42,2.2])b.place(tileShaft(radius,.3,true),'post-tile',d,x,f+h,radius*2+.012,.3,radius*2+.012,swap?detail.postColor??paint:detail.tiled)
         }else if(stone)stoneColumn(b,d,x,f,f+(this.form?.height??3.3),detail.postColor??this.survey.postColor??paint)
-        else if(clad==='tile'||clad==='small'&&!round)b.place(tileShaft(radius,shaft,round),round?'post-tile':'post-tile-flat',d,x,f+shaft/2,radius*2,shaft,radius*2,/^K[56]/.test(this.c.line.code)?new T.Color(skin).multiplyScalar(postLight):skin)
+        else if(!(plastic?.spiral&&round)&&(clad==='tile'||clad==='small'&&!round))b.place(tileShaft(radius,shaft,round),round?'post-tile':'post-tile-flat',d,x,f+shaft/2,radius*2,shaft,radius*2,/^K[56]/.test(this.c.line.code)?new T.Color(skin).multiplyScalar(postLight):skin)
         else pole(f+shaft/2,shaft,0,plastic?.spiral&&round?spiralKeys[plastic.spiral]:clad==='small'?'post-small':clad==='brick'?'post-brick':clad==='marble'?'post-marble':clad==='stone'?'post-stone':clad==='reed'?'post-reed':clad==='steel'||this.luxury?'steel':'base',skin)
         if(stone){
           // The stone already carries its joints, plinth and head.

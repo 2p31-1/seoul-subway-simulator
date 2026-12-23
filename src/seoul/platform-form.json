@@ -309,5 +309,6 @@
 {"route":"K3","ids":["348"],"cornice":"#d9dbdc"},
  {"route":"K4","ids":["434"],"aisle":false},
  {"route":"K3","ids":["327"],"wash":true},
- {"route":"K3","ids":["341"],"tube":"short"}
+ {"route":"K3","ids":["341"],"tube":"short"},
+ {"route":"K3","ids":["338"],"aisle":false}
 ]

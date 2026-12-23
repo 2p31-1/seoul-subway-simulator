@@ -116,7 +116,7 @@ export function seatMaterials(kit:Surfaces,key:string){
   if(key===fanKey)return fanMaterial(kit)
   if(key===fretKey)return fretMaterial(kit)
   if(key===spiralKeys.steps)return spiralMaterial(kit,key,36,16,(i,j)=>(i+j)%18<1?'#b9764e':'#d6d7a2')
-  if(key===spiralKeys.bands)return spiralMaterial(kit,key,48,20,(i,j)=>(i+j*2)%12<6?'#7d7973':'#cbc8c1')
+  if(key===spiralKeys.bands)return spiralMaterial(kit,key,48,20,(i,j)=>(i+j*2)%12<6?'#6f6c68':'#aaa59d')
   stoneMaterial(kit)
 }
 /** One sheet goes once around the column and from its foot to its head.
