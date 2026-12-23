@@ -1321,7 +1321,8 @@ export class Station {
     const firstLamp=st.d-Math.floor((st.half-1.4)/2.8)*2.8
     for(const x of xs){
       const detail=this.details?.[x>this.platformAxis?1:0]
-      const lights=detail?.lights??survey.lights
+      const doors=Math.min(Math.abs(x-s*e),Math.abs(x-gap+s*e))<1.2
+      const lights=survey.edgeStrip&&doors?'line':detail?.lights??survey.lights
       // Yangjae has round downlights over the doors, with cross strips
       // confined to the corridor behind the columns.
       if(detail?.forest&&Math.abs(x-(x>this.platformAxis?gap:0))<e+1.2){

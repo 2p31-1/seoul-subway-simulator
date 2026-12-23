@@ -568,6 +568,8 @@ function tunnel(b:Batch,a:number,z:number,tube:boolean){
     b.box('base',d-.077,x,1.49,.084,.084,.036,0x422d28)
   },42)
 }
+/** Weathered light grey concrete, above what a hex colour reaches on the brown texture. */
+const paleCut=new T.Color(1.12,1.12,1.06)
 export function viaduct(b:Batch,a:number,z:number){
   const c=b.course
   if(c.line.code==='Ke'&&arexWest(b,a,z))return
@@ -679,8 +681,8 @@ export function viaduct(b:Batch,a:number,z:number){
       if(upper>-.8&&!(c.line.code.startsWith('K1')&&yard.stop.code==='139')&&!walledCut(c,d)&&!banked(c,d,s)){
         // Line 2 cuttings south of Dangsan and Sindorim are plain, pale concrete.
         const plain=c.line.code==='K2'
-        b.box('cement',d,x,(upper-.8)*.5,.38,upper+1.6,span,ilsan?cutting.wall:plain?0xb9b2a3:0x958d82)
-        b.box(ilsan?'cement':'column',d,x,upper+.45,.46,.78,span,ilsan?cutting.cap:0x777675)
+        b.box('cement',d,x,(upper-.8)*.5,.38,upper+1.6,span,ilsan?cutting.wall:plain?paleCut:0x958d82)
+        b.box(ilsan||plain?'cement':'column',d,x,upper+.45,.46,.78,span,ilsan?cutting.cap:plain?0xb4aea2:0x777675)
         b.box('steel',d,x,upper+.89,.44,.09,span,0x52565a)
         if(!plain&&!ilsan)b.box('column',d,x-s*.22,(upper+.78)*.5,.084,upper+.91,.087,0x514e48)
       }

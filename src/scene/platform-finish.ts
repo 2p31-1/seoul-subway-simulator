@@ -7,7 +7,7 @@ import rows from '../seoul/platform-finish.json' with {type:'json'}
 // Masonry shared by the underground platforms. Joints are printed at a
 // physical pitch, so a survey colour is the colour of the stone itself.
 // Sizes are read off platform photographs against the 2.1 m door leaves.
-export type Wall='square'|'mosaic'|'brick'|'course'|'upright'|'panel'|'ribbed'|'marble'|'granite'|'speckle'|'board'
+export type Wall='square'|'mosaic'|'hex'|'brick'|'course'|'upright'|'panel'|'ribbed'|'marble'|'granite'|'speckle'|'board'
 export type Clad='tile'|'small'|'bond'|'brick'|'panel'|'steel'|'marble'|'stone'|'reed'
 /** Tile floors of Line 2, drawn by stations/line2-finish.ts. */
 export type Floor='terrazzo'|'octagon'|'steps'|'quarry'|'pavers'
@@ -115,7 +115,7 @@ const tone=['#eeeeec','#e6e6e4','#ebebe9','#e3e3e1']
 /** Materials drawn by finishMaterials(). */
 /** Multiplies the yellow tactile sheets. Matched to platform photographs by eye. */
 export const tactileTint=0xf0cc9c
-export const finishKeys:readonly string[]=['paving','paving-gloss','paving-open','wall-square','wall-mosaic','wall-brick','wall-course','wall-upright','wall-clay','post-clay','wall-herringbone','wall-panel','wall-ribbed','wall-marble','wall-granite','wall-speckle','wall-board','ceiling-panel','ceiling-board','post-tile','post-tile-flat','post-small','post-bond','post-brick','post-marble','post-stone','post-reed','locker','ui-exit','ui-way','door-studs','roof-deck','canopy-lamp']
+export const finishKeys:readonly string[]=['paving','paving-gloss','paving-open','wall-square','wall-mosaic','wall-hex','wall-brick','wall-course','wall-upright','wall-clay','post-clay','wall-herringbone','wall-panel','wall-ribbed','wall-marble','wall-granite','wall-speckle','wall-board','ceiling-panel','ceiling-board','post-tile','post-tile-flat','post-small','post-bond','post-brick','post-marble','post-stone','post-reed','locker','ui-exit','ui-way','door-studs','roof-deck','canopy-lamp']
 /** Surfaces calls this on the first request. Tokyo never draws them. */
 export function finishMaterials(kit:Surfaces){
   // Trapezoidal ribs of a steel roof deck, 0.2 m apart. V runs along the track.
@@ -175,6 +175,25 @@ export function finishMaterials(kit:Surfaces){
   const square=tiles('wall-square',4,4,2.6,'#55534e')
   // Chungmuro, line 4: the same square tile at half the size.
   kit.set('wall-mosaic',new T.MeshStandardMaterial({map:square,roughness:.31,metalness:.02}))
+  // Gangnam: hexagons 6 cm across. Seven in a row and eight rows fill a
+  // square within one per cent.
+  const hex=kit.keep(canvasMap(512,512,(c,w,h)=>{
+    c.fillStyle='#5a5853';c.fillRect(0,0,w,h)
+    const rng=random(222),wide=w/7,tall=h/8,r=tall/1.5-2.2
+    for(let j=0;j<8;j++)for(let i=0;i<7;i++){
+      c.fillStyle=tone[Math.floor(rng()*4)]
+      const y=(j+.5)*tall
+      // Tiles cut by an edge continue at the opposite one.
+      for(const x of [(i+.5+j%2/2)*wide,(i-6.5+j%2/2)*wide])for(const v of [y,y-h,y+h]){
+        if(x<-wide||v<-tall||v>h+tall)continue
+        c.beginPath()
+        for(let k=0;k<6;k++)c.lineTo(x+r*Math.sin(k*Math.PI/3),v+r*Math.cos(k*Math.PI/3))
+        c.fill()
+      }
+    }
+  }))
+  hex.wrapS=hex.wrapT=T.RepeatWrapping
+  kit.set('wall-hex',new T.MeshStandardMaterial({map:hex,roughness:.27,metalness:.02}))
   tiles('wall-brick',4,2,3,'#5c5a55',true)
   // Daecheong lays the same tile without a bond, Hangnyeoul on end.
   tiles('wall-course',4,2,3.6,'#3f3e3b')
@@ -383,7 +402,7 @@ export function finishMaterials(kit:Surfaces){
   }),.8)
 }
 /** Physical length of one texture repeat, in metres. */
-export const finishPitch={paving:1.6,'wall-square':.8,'wall-mosaic':.4,'wall-brick':.4,'wall-course':.4,'wall-upright':.4,'wall-clay':1.2,'wall-herringbone':.58,'wall-panel':1.2,'wall-ribbed':.48,'wall-marble':2.4,'wall-granite':1.6,'wall-speckle':1.2,'wall-board':.9,'ceiling-panel':1.2,'ceiling-board':1.2} as const
+export const finishPitch={paving:1.6,'wall-square':.8,'wall-mosaic':.4,'wall-hex':.42,'wall-brick':.4,'wall-course':.4,'wall-upright':.4,'wall-clay':1.2,'wall-herringbone':.58,'wall-panel':1.2,'wall-ribbed':.48,'wall-marble':2.4,'wall-granite':1.6,'wall-speckle':1.2,'wall-board':.9,'ceiling-panel':1.2,'ceiling-board':1.2} as const
 
 /** Moulded plastic seats fixed to a ledge along the wall. Photographs of
  * Muakjae, Apgujeong, Sinsa, Yangjae and Ichon with the screen doors in place.

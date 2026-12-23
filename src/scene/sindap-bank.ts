@@ -42,7 +42,13 @@ export function bankReach(c:Course,d:number,side:number){
   return width(c,d)*(1-smoothstep(32,64,away))
 }
 
-const weeds=0x7f8f52
+/** Neighbouring seeds would otherwise draw the clumps in slanting rows. */
+const scatter=(i:number)=>{
+  let h=Math.imul(i^i>>>15,0x2c1b3c6d)
+  h=Math.imul(h^h>>>12,0x297a2d39)
+  return h^h>>>15
+}
+const weeds=0x4c6a2c
 export function drawSindapBank(b:Batch,a:number,z:number){
   const c=b.course,bank=sindapBank(c)
   if(!bank||z<=bank.a-68||a>=bank.z+68)return
@@ -74,14 +80,15 @@ export function drawSindapBank(b:Batch,a:number,z:number){
     b.box('cement',d,edge(d)+s*w/2,h/2-.3,w+.38,h+.6,.3,0x958d82)
   }
   const land=vergeLand.get(c)
-  for(let i=Math.ceil((from-bank.a)/1.1);bank.a+i*1.1<to;i++){
-    const d=bank.a+i*1.1,rng=random(Math.imul(i+7,2654435761)),t=.08+rng()*.84,w=width(c,d)
-    if(b.kit.has('Seoul foliage')&&i%7===3){
+  for(let i=Math.ceil((from-bank.a)/.4);bank.a+i*.4<to;i++){
+    const d=bank.a+i*.4,rng=random(scatter(i))
+    const t=.06+rng()*.9,w=width(c,d)
+    if(b.kit.has('Seoul foliage')&&i%19===8){
       const p=b.coord(d,crest(d)+s*(1.9+rng()*1.3),level(d)),high=6+rng()*4,wide=4+rng()*2.5
       if(!land||land.plantingClear(p.x,p.z,wide))tree(b,p.x,p.y,p.z,high,rng,wide)
     }
     // The clumps stand on the swelling profile above.
     const y=t<.45?t*.56/.45:t<.8?.56+(t-.45)*.32/.35:.88+(t-.8)*.6
-    grassClump(b,d,edge(d)+s*t*w,curb-.05+y*(level(d)-curb),.35+rng()*.5,rng)
+    grassClump(b,d,edge(d)+s*t*w,curb-.05+y*(level(d)-curb),.4+rng()*.6,rng)
   }
 }

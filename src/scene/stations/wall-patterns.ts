@@ -42,7 +42,7 @@ export function wallPattern(route:string,id:string,dir:number):WallPattern|undef
 }
 
 /** Height and length of one tile on each kind of wall. */
-const unit:Record<Wall,[number,number]>={square:[.2,.2],mosaic:[.1,.1],brick:[.1,.2],course:[.1,.2],upright:[.2,.1],panel:[.6,1.2],ribbed:[.48,.48],marble:[.6,.6],granite:[.4,.8],speckle:[.6,1.2],board:[2.7,.45]}
+const unit:Record<Wall,[number,number]>={square:[.2,.2],mosaic:[.1,.1],hex:[.0525,.06],brick:[.1,.2],course:[.1,.2],upright:[.2,.1],panel:[.6,1.2],ribbed:[.48,.48],marble:[.6,.6],granite:[.4,.8],speckle:[.6,1.2],board:[2.7,.45]}
 export type WallFace={
   a:number,z:number,x:number,sign:number,floor:number,top:number
   centre:number,half:number,dir:number,wall:Wall,light:(d:number)=>number
