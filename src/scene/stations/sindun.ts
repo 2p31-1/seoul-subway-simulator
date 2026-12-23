@@ -15,7 +15,7 @@ type Labels=ReturnType<typeof signs>
 type Apron={left:number,right:number,fence:number}
 export const sindun=(c:Course,st:Platform)=>c.line.code==='Kh'&&st.stop.code==='K416'
 
-const cream=0xe6dfc9,silver=0xb9bdbe,green=0x4f8f82,orange=0xd98a4c,stone=0xb8b4a8
+const cream=0xe6dfc9,silver=0xb9bdbe,green=0x4f8f82,orange=0xd98a4c,stone=0xe2ddd6
 const floor=7.62
 
 // Natural ground above the rail, by distance towards Yeoju from the stop.
@@ -68,9 +68,10 @@ export function sindunStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels,a
 function retaining(b:Batch,a:number,z:number,x:number,s:number,f:number,st:Platform){
   const c=b.course,top=(d:number)=>cutTop((d-st.d)*c.dir)+.55
   const land=(d:number,q:number)=>Math.min(top(d)-.55,railFoot(c,d,q,top(d)-1.4)+.85)
-  const face:ProfilePoint[]=[[x+s*.06,-1.3],[x+s*.06,1],[x+s*.46,1],[x+s*.46,.5]]
-  b.sweep('stone',a-.5,z+.5,face,stone,2.6,4,undefined,undefined,false,undefined,0,(d,_,y)=>y===1?top(d):y===.5?top(d)-.6:y)
-  for(let d=a+3.6;d<z;d+=3.6)b.box('cement',d,x+s*.05,(top(d)+f)/2,.05,top(d)-f,.09,0xa19d92)
+  // The moulded stones are read at 5 m, near the middle of the wall's range.
+  const face:ProfilePoint[]=[[x+s*.06,-1],[x+s*.06,5],[x+s*.46,5.4],[x+s*.46,4.8]]
+  b.sweep('wall-rubble',a-.5,z+.5,face,stone,2,4,undefined,undefined,false,undefined,0,(d,_,y)=>y<0?y:y===4.8?top(d)-.6:top(d))
+  for(let d=a+3.6;d<z;d+=3.6)b.box('cement',d,x+s*.05,(top(d)+f)/2,.05,top(d)-f,.03,0x9b958d)
   b.sweep('steel',a,z,[[x-s*.02,f+.62],[x-s*.1,f+.62],[x-s*.1,f+.68]],0x9aa0a0)
   const turf:ProfilePoint[]=[[x+s*.4,1],[x+s*5,1],[x+s*37,0]]
   b.sweep(bankSurface(b),a-.5,z+.5,s>0?turf:turf.reverse(),0xffffff,23,5,undefined,undefined,false,undefined,0,(d,q,y)=>y===1?top(d)-.5:land(d,q))

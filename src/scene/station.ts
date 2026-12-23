@@ -1,7 +1,7 @@
 import {loopRail,railedLoop} from './stations/loop-rail.ts'
 import {forestBay,platformDetails,type PlatformDetails} from './platform-details.ts'
 import {stationSurvey,type Survey} from './station-survey.ts'
-import {bucketSeats,doorwayMarks,finishPitch,floorFinish,platformFinish,railwayOpen,slabBench,type Finish} from './platform-finish.ts'
+import {bucketSeats,doorwayMarks,finishPitch,floorFinish,platformFinish,railwayOpen,slabBench,slabSeats,type Finish} from './platform-finish.ts'
 import {nineStation} from './nine-station.ts'
 import {fitStation,fitting,type Fit} from './stations/fitout.ts'
 import {gayangStation,gayangAprons,gayangDoors,updateGayang} from './gayang.ts'
@@ -829,7 +829,7 @@ export class Station {
       const back=(x>this.platformAxis?-1:1)*this.c.dir<0
       return bucketSeats(b,d,x,s,f,back&&this.finish.seatsBack||this.finish.seats,this.finish.ledge)
     }
-    if(this.outdoor&&railwayOpen(this.c.line.code)&&!detail.benchSeatCount)return slabBench(b,d,x,f,detail.bench)
+    if(this.outdoor&&slabSeats(this.c.line.code)&&!detail.benchSeatCount)return slabBench(b,d,x,f,detail.bench??(this.c.line.code==='Kh'?0x9a5a35:undefined))
     const count=detail.benchSeatCount??5,scale=count/5
     if(this.finish?.wood&&!detail.benchSeatCount){
       // Three varnished planks on a pair of steel frames. The back rail of

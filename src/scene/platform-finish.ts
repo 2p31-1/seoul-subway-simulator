@@ -35,6 +35,8 @@ export function secondPhase(route:string,id:string){
 /** Gyeongui–Jungang, Suin–Bundang and Gyeongchun surface platforms share
  * folded roof decks, timber slab benches and red studs at the doors. */
 export const railwayOpen=(route:string)=>/^K[cdf]/.test(route)
+/** Gyeonggang open platforms use the same slab benches in a redder varnish. */
+export const slabSeats=(route:string)=>railwayOpen(route)||route==='Kh'
 /** Backless timber slab on two steel blocks, with a pair of low arm rests. */
 export function slabBench(b:Batch,d:number,x:number,f:number,wood=0xa8703f){
   b.box('paint',d,x,f+.415,.46,.07,1.8,wood)
@@ -64,7 +66,7 @@ export function platformFinish(route:string,id:string,side:number):Finish|undefi
 
 const tone=['#eeeeec','#e6e6e4','#ebebe9','#e3e3e1']
 /** Materials drawn by finishMaterials(). */
-export const finishKeys:readonly string[]=['paving','paving-gloss','paving-open','wall-square','wall-brick','wall-upright','wall-clay','post-clay','wall-herringbone','wall-panel','ceiling-panel','post-tile','post-tile-flat','locker','door-studs','roof-deck']
+export const finishKeys:readonly string[]=['paving','paving-gloss','paving-open','wall-square','wall-brick','wall-upright','wall-clay','post-clay','wall-herringbone','wall-rubble','wall-panel','ceiling-panel','post-tile','post-tile-flat','locker','door-studs','roof-deck']
 /** Surfaces calls this on the first request. Tokyo never draws them. */
 export function finishMaterials(kit:Surfaces){
   // Trapezoidal ribs of a steel roof deck, 0.2 m apart. V runs along the track.
@@ -132,6 +134,27 @@ export function finishMaterials(kit:Surfaces){
   }))
   herring.wrapS=herring.wrapT=T.RepeatWrapping
   kit.set('wall-herringbone',new T.MeshStandardMaterial({map:herring,roughness:.62}))
+  // Moulded concrete of Sindundoyechon in rows of lobed stones, about
+  // 0.4 × 0.34 m, on 2 m panels. U runs up the wall and V along the track.
+  const rubble=kit.keep(canvasMap(512,512,(c,w,h)=>{
+    c.fillStyle='#cbc6bf';c.fillRect(0,0,w,h)
+    const rng=random(416),u=w/6,v=h/5
+    for(let n=0;n<5200;n++){c.fillStyle=n%2?'#fff3':'#5a554f2e';c.fillRect(rng()*w,rng()*h,2,2)}
+    // Every stone hangs into the row below and leans to one side.
+    const seam=(i:number,j:number)=>(j+(i%2)*.46+[.1,-.13,.04,.16,-.08][(i*2+j+5)%5])*v
+    c.lineWidth=6
+    for(const [shift,color] of [[2.5,'#e6e2dc'],[0,'#8b857d']] as const){
+      c.strokeStyle=color
+      for(let i=0;i<6;i++)for(let j=-1;j<6;j++){
+        const a=seam(i,j)+shift,b=seam(i,j+1)+shift,x=i*u+shift,sag=u*[.3,.12,.24,.05][(i+j*3+4)%4]
+        c.beginPath();c.moveTo(x,a);c.quadraticCurveTo(x-sag,(a+b)/2,x,b)
+        c.moveTo(x,a);c.bezierCurveTo(x+u*.34,a+v*.2,x+u*.6,a-v*.12,x+u,a+v*.05);c.stroke()
+      }
+    }
+    c.fillStyle='#8b857d';c.fillRect(0,0,4,h);c.fillRect(0,0,w,4)
+  }))
+  rubble.wrapS=rubble.wrapT=T.RepeatWrapping
+  kit.set('wall-rubble',new T.MeshStandardMaterial({map:rubble,bumpMap:rubble,bumpScale:1.4,roughness:.93}))
   // Mixed clay strips of Sunae, 0.1 × 0.3 m, on the wall and round the columns.
   for(const upright of [true,false]){
     const clay=kit.keep(canvasMap(384,256,(c,w,h)=>{

@@ -630,12 +630,14 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
       const mid=d+pitch/2
       if(i%3===0){
         const suspended=gyeonggang||labels.korail&&!fence
-        const x=gyeonggang?center+fence*(w*.5-.91):fence?center+fence*(w*.5-.26):center
-        const y=suspended?Math.min(h-.85,f+2.68):f+1.64
+        // Sindundoyechon has them on the stone wall (photographs 675 and 6087).
+        const mounted=cut&&!!fence
+        const x=mounted?center+fence*(w*.5-.12):gyeonggang?center+fence*(w*.5-.91):fence?center+fence*(w*.5-.26):center
+        const y=mounted?f+2.1:suspended?Math.min(h-.85,f+2.68):f+1.64
         const bar=suspended?h:f
         b.box('steel',mid,x,y,.136,.78,3.49,0x4a5055)
         for(const o of [-1,1]){
-          b.box('steel',mid+o*1.26,x,(y+bar)/2,.063,Math.abs(bar-y),.063,0x888d92)
+          if(!mounted)b.box('steel',mid+o*1.26,x,(y+bar)/2,.063,Math.abs(bar-y),.063,0x888d92)
           if(o!==fence)b.face(labels.nameFor(o===st.side),mid,x+o*(.072+extra),y,3.38,.704,o*HALF)
         }
       }else if(i%3===1&&!(gyeonggang&&Math.abs(Math.abs(mid-st.d)-20)<5))bench(mid,gwanggyo?wallPost-fence*.35:center,side)
