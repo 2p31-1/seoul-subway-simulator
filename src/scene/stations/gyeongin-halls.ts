@@ -107,16 +107,19 @@ export const forms:Record<string,Form>={
   '154':{roof:'gull',rows:1},
   '155':{roof:'fold',rows:2,hall:hall([-35.5,37.5,-17.2,20],13,0xcfbfa8,0xa58bb4,0x9c9a95,0x487069,0xe1ded3,{porch:0xa9c4b8,lift:{glass:0x5c8c80,crown:0xb9b2aa,rise:3.4},brow:0xb5533a})},
   '156':{roof:'arch',rows:2,hall:hall([-141,-58.5,-31.6,41.9],15,0xcdcbc1,0x8f9290,0xbab8b0,0x4b5d64,0xd2cfc5,{porch:0x5f9187,eave:2.1,oriel:-1,disc:0x2b4f9c})},
-  '157':{roof:'arch',rows:1,hall:hall([-.9,52.1,-15.6,18.4],14.2,0xd5dfd9,0x7fa49a,0xc3c9c5,0x4d7f7a,0xd8d9d2,{porch:0xc4cdc6,disc:0x2b4f9c})},
-  '158':{roof:'arch',rows:1,hall:hall([17.9,122.2,-23,33.6],15.2,0xd2a794,0xe0bfae,0xb0a79d,0x3f7f79,0xe2d4cb,{belt:0xcf7f84,ceiling:0xdcd5c9,drum:0x3f8f82,block:0xc9786c})},
-  '159':{roof:'arch',rows:1,hall:hall([-25.7,52.3,-23.5,23.6],12.8,0xdde1e1,0x86a3d4,0xb9bebd,0x4f6f86,0xcfd9e2,{bay:0x86a3d4,corner:0xdde1e1})},
-  '160':{roof:'arch',rows:1,skylight:0x8fdccb},
+  // Curved ribs from a single girder: Dohwa (#4315), Jemulpo (#4313), Dowon
+  // (#4310), Dongincheon (#277), Suwon (#28003) and Seryu (#799).
+  '157':{roof:'gull',rows:1,hall:hall([-.9,52.1,-15.6,18.4],14.2,0xd5dfd9,0x7fa49a,0xc3c9c5,0x4d7f7a,0xd8d9d2,{porch:0xc4cdc6,disc:0x2b4f9c})},
+  '158':{roof:'gull',rows:1,hall:hall([17.9,122.2,-23,33.6],15.2,0xd2a794,0xe0bfae,0xb0a79d,0x3f7f79,0xe2d4cb,{belt:0xcf7f84,ceiling:0xdcd5c9,drum:0x3f8f82,block:0xc9786c})},
+  '159':{roof:'gull',rows:1,hall:hall([-25.7,52.3,-23.5,23.6],12.8,0xdde1e1,0x86a3d4,0xb9bebd,0x4f6f86,0xcfd9e2,{bay:0x86a3d4,corner:0xdde1e1})},
+  '160':{roof:'gull',rows:1,patch:0x8fdccb},
   // The footprints of Gunpo and Uiwang stop over the outer platform and are
   // extended across it.
   '101':{roof:'gull',rows:1,hall:hall([-44.6,.1,-57.2,59.1],16.4,0xd9dcdb,0x9fb0b4,0xc9cdcc,0x6f9aa0,0xdcdbd5,{swept:-1})},
   '103':{roof:'vault',rows:1},
   '104':{roof:'vault',rows:1},
-  '105':{roof:'gull',rows:1},
+  // A barrel between two rows of posts, #30104 and #32201.
+  '105':{roof:'arch',rows:2},
   '106':{roof:'vault',rows:1},
   '107':{roof:'vault',rows:1},
   '108':{roof:'vault',rows:1},
@@ -156,8 +159,8 @@ export const forms:Record<string,Form>={
   'P152':{roof:'wing',rows:1,hall:hall([-96.5,-61.9,-60.5,24],14.8,0xb9b2a4,0xc65a35,0xaeaca4,0x46575c,0xd6d2c7,{corner:0xc65a35})},
   'P153':{roof:'gull',rows:1,hall:hall([12.2,35.2,-22,21.1],11.4,0xe0d6bb,0xb8ad93,0x3da287,0x4b5a56,0xd9d4c5,{disc:0x2f3f3a,hip:0x3da287})},
   'P154':{roof:'wing',rows:1,wall:'brick',hall:hall([-128.1,-53.4,-21.1,34.9],10.9,0xd9d0ac,0x86c3b0,0x8fb8a4,0x49645f,0xd9d6c8,{disc:0x2f3f3a})},
-  'P155':{roof:'arch',rows:1,hall:hall([-161.2,-56.8,-71.4,34.8],21,0xc2bfb6,0x8f9d9b,0xb3b5b1,0x4d848a,0xd4d3cb,{ceiling:0xa9a7a0})},
-  'P156':{roof:'wing',rows:1},
+  'P155':{roof:'gull',rows:1,hall:hall([-161.2,-56.8,-71.4,34.8],21,0xc2bfb6,0x8f9d9b,0xb3b5b1,0x4d848a,0xd4d3cb,{ceiling:0xa9a7a0})},
+  'P156':{roof:'gull',rows:1},
   'P157':{roof:'gull',rows:1,hall:hall([-2.8,76.4,-43,40.1],15.2,0xe4e3dd,0xd0693c,0xbebdb6,0x4c6e80,0xdedcd4)},
   'P158':{roof:'wing',rows:1},
   'P159':{roof:'wing',rows:1,hall:hall([-13.2,40,-26.1,36],13.4,0xd2d4d2,0x98a09f,0xb9bcba,0x4e7e7d,0xe0dfd9)},
@@ -175,7 +178,7 @@ export const forms:Record<string,Form>={
   'P171':{roof:'wing',rows:1},
   'P172':{roof:'shed',rows:1,wall:'glazed'},
   'P173':{roof:'lean',rows:1},
-  'P174':{roof:'gull',rows:1},
+  'P174':{roof:'wing',rows:1},
   'P176':{roof:'vault',rows:1,wall:'glazed'},
   'P177':{roof:'wing',rows:1},
   'P157-1':{roof:'wing',rows:1}

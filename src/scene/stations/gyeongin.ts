@@ -55,7 +55,7 @@ function section(form:Form,r:number,reach:number){
 }
 
 // Their arms rise straight from the girder, without struts from the posts.
-const plain=new Set(['137','145','146','147','151'])
+const plain=new Set(['137','145','146','147','151','P174'])
 
 type Span=[a:number,z:number]
 // Soyosan (#499, #502), Cheongsan (#2156, #2159) and Tangjeong (#5849): grey steel from a row of

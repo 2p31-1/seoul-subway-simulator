@@ -13,8 +13,8 @@
 ## 지붕
 
 - **꺾인 지붕**: 기둥 두 줄 위의 가로보 사이는 낮은 박공이고 바깥쪽 날개는 선로를 향해 올라간다.
-- **둥근 지붕**: 같은 뼈대에 휜 골판을 얹었다. 주안부터 동인천까지 쓴다.
-- **곧은 날개·휜 날개**: 가운데 가로보 하나에서 양쪽 날개가 올라간다. 경부선 역 대부분이 이 모양이다. 경인선에서는 대방의 섬([승강장](https://commons.wikimedia.org/wiki/File:Daebang_Stn._Platform.jpg)), 온수([승강장](https://blog.hamatokotan.com/station/kr/onsu/)), 역곡([승강장](https://commons.wikimedia.org/wiki/File:Yeokgok_Station_in_2016.JPG)), 소사([승강장](https://commons.wikimedia.org/wiki/File:20260703_1%ED%98%B8%EC%84%A0_%EC%86%8C%EC%82%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg)), 부개([승강장](https://m.blog.naver.com/digmon2001/221735596851))가 곧은 날개이고, 백운([승강장](https://m.blog.naver.com/qkrtmdwns0x/224382521702))과 동암([승강장](https://m.blog.naver.com/qkrtmdwns0x/224382535548))은 휜 서까래의 날개다.
+- **둥근 지붕**: 같은 뼈대에 휜 골판을 얹었다. 덕정([승강장](https://m.blog.naver.com/qkrtmdwns0x/222704807379))·석계·회기·주안이 기둥 두 줄과 함께 쓴다.
+- **곧은 날개·휜 날개**: 가운데 가로보 하나에서 양쪽 날개가 올라간다. 경부선 역 대부분이 이 모양이다. 경인선에서는 대방의 섬([승강장](https://commons.wikimedia.org/wiki/File:Daebang_Stn._Platform.jpg)), 온수([승강장](https://blog.hamatokotan.com/station/kr/onsu/)), 역곡([승강장](https://commons.wikimedia.org/wiki/File:Yeokgok_Station_in_2016.JPG)), 소사([승강장](https://commons.wikimedia.org/wiki/File:20260703_1%ED%98%B8%EC%84%A0_%EC%86%8C%EC%82%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg)), 부개([승강장](https://m.blog.naver.com/digmon2001/221735596851))가 곧은 날개이고, 백운([승강장](https://m.blog.naver.com/qkrtmdwns0x/224382521702))과 동암([승강장](https://m.blog.naver.com/qkrtmdwns0x/224382535548)), 도화([승강장](https://m.blog.naver.com/qkrtmdwns0x/224384790903)), 제물포([승강장](https://m.blog.naver.com/qkrtmdwns0x/224384798890)), 도원([승강장](https://m.blog.naver.com/qkrtmdwns0x/224385945289)), 동인천([승강장](https://commons.wikimedia.org/wiki/File:20260708_%EB%8F%99%EC%9D%B8%EC%B2%9C%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg))은 휜 서까래의 날개다. 경부선 수원([승강장](https://commons.wikimedia.org/wiki/File:Q54306_Suwon_A10.jpg))과 세류([승강장](https://commons.wikimedia.org/wiki/File:Korail-P156-Seryu-station-platform-20191021-150330.jpg))도 휜 날개, 배방([승강장](https://commons.wikimedia.org/wiki/File:Baebang_Stn._platform.jpg))은 곧은 날개다.
 - **한쪽으로 오르는 지붕**: 대방의 두 단식 승강장은 창 위의 처마보에서 문 쪽 기둥 한 줄로 골판이 올라간다([승강장](https://blog.hamatokotan.com/station/kr/daebang/), [역명판](https://commons.wikimedia.org/wiki/File:%EB%8C%80%EB%B0%A9%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.JPG)). 벽 쪽 4.62m, 선로 쪽 5.42m는 추정이다.
 - **두 선로를 덮는 지붕**: 승강장 바깥벽에서 벽까지 이어지고 선로 위는 채광판이다. 가능·망월사·도봉·방학은 박공, 덕계·녹양은 둥근 모양이다. 처마 4.95m, 용마루 7.55m는 방학역 사진으로 추정했다.
 - **반원 지붕**: 동두천중앙·지행·양주는 네 선로와 두 승강장을 한 지붕이 덮는다. 가운데에 채광창이 있고 어깨부터 난간까지 휜 유리다. 꼭대기 9.7m는 추정값이다. 양주는 어깨까지 회색 골판이고 바깥쪽은 환기살과 창이 난 흰 벽이다([승강장](https://m.blog.naver.com/qkrtmdwns0x/222704815788)).
@@ -141,7 +141,7 @@
 | 101 동두천 | 휜 날개, 섬식 두 개 | 선로 위 유리벽 역사 | [승강장](https://commons.wikimedia.org/wiki/File:Dgduchst01.jpg) · [다른 사진](https://commons.wikimedia.org/wiki/File:Dgduchst04.jpg) |
 | 103 동두천중앙 | 반원 지붕, 어깨는 유리 | 승강장 아래 대합실 | [승강장](https://m.blog.naver.com/qkrtmdwns0x/222704799971) · [역사](https://commons.wikimedia.org/wiki/File:Dongducheonjungang_Station.jpg) |
 | 104 지행 | 반원 지붕, 어깨는 유리 | 승강장 아래 대합실 | [승강장](https://commons.wikimedia.org/wiki/File:Jihaeng_Station_Platforms.JPG) · [바깥](https://commons.wikimedia.org/wiki/File:Jihaeng_Station_-_Looking_North.JPG) |
-| 105 덕정 | 휜 날개, 섬식 두 개 | 승강장 아래 대합실 | [승강장](https://commons.wikimedia.org/wiki/File:20210626_%EB%8D%95%EC%A0%95%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| 105 덕정 | 둥근 지붕, 두 줄, 섬식 두 개 | 승강장 아래 대합실 | [승강장](https://commons.wikimedia.org/wiki/File:20210626_%EB%8D%95%EC%A0%95%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | 106 덕계 | 두 선로를 덮는 둥근 지붕 | 승강장 아래 대합실 | [승강장](https://commons.wikimedia.org/wiki/File:Deokgye_Stn._Platform.jpg) |
 | 107 양주 | 반원 지붕, 어깨는 골판 | 승강장 아래 대합실 | [승강장 2023](https://commons.wikimedia.org/wiki/File:20230617_%EC%96%91%EC%A3%BC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | 108 녹양 | 두 선로를 덮는 둥근 지붕 | 승강장 아래 대합실 | [승강장](https://commons.wikimedia.org/wiki/File:Nogyang-pf.jpg) |
@@ -170,9 +170,9 @@
 | 151 부개 | 곧은 날개, 한 줄 | 선로 위, 원형 타일 기둥 | [승강장](https://commons.wikimedia.org/wiki/File:Bugae_Station_%282%29.JPG) |
 | 152 부평 | 꺾인 지붕, 채광판 | 선로 위 건물, 계단은 아래로 | [승강장](https://commons.wikimedia.org/wiki/File:Korail-Bupyeong_Station-Platform-2.jpg) |
 | 156 주안 | 둥근 지붕, 두 줄 | 선로 위 건물, 계단은 아래로 | [승강장 2025](https://commons.wikimedia.org/wiki/File:20250703_1%ED%98%B8%EC%84%A0_%EC%A3%BC%EC%95%88%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
-| 158 제물포 | 둥근 지붕, 한 줄 | 선로 위 | [승강장](https://www.kric.go.kr/jsp/board/portal/sub05/res/themeEssayDetail.jsp?board_seq=4103) |
-| 159 도원 | 둥근 지붕, 한 줄 | 선로 위 | [승강장](https://commons.wikimedia.org/wiki/File:%EB%8F%84%EC%9B%90%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
-| 160 동인천 | 둥근 지붕, 채광판 | 승강장 아래 대합실, 선로 위 유리 트러스 다리 | [승강장](https://commons.wikimedia.org/wiki/File:Korail_Gyeongin_Line_Dongincheon_Station_Platform_Guro_Direction.JPG) |
+| 158 제물포 | 휜 날개, 한 줄 | 선로 위 | [승강장](https://www.kric.go.kr/jsp/board/portal/sub05/res/themeEssayDetail.jsp?board_seq=4103) |
+| 159 도원 | 휜 날개, 한 줄 | 선로 위 | [승강장](https://commons.wikimedia.org/wiki/File:%EB%8F%84%EC%9B%90%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| 160 동인천 | 휜 날개, 채광판 | 승강장 아래 대합실, 선로 위 유리 트러스 다리 | [승강장](https://commons.wikimedia.org/wiki/File:Korail_Gyeongin_Line_Dongincheon_Station_Platform_Guro_Direction.JPG) |
 | P142 가산디지털단지 | 꺾인 지붕, 두 줄 | 선로 위, 원형 타일 기둥 | [승강장](https://commons.wikimedia.org/wiki/File:Q54328_Gasan_Digital_Complex_A02.JPG) · [지붕 밑](https://blog.hamatokotan.com/station/kr/gasandigitalcomplex/) · [항공 2020](https://data.si.re.kr/photo/06H00205Db50000) |
 | P143 독산 | 휜 날개, 네 갈래 강관 기둥 | 선로 위, 원형 타일 기둥 | [승강장 2026](https://commons.wikimedia.org/wiki/File:20261023_%EB%8F%85%EC%82%B0%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) · [대합실 밑](https://sta.nuttari.net/overseas/korea/gyeongbu/doksan) |
 | P144 금천구청 | 곧은 날개 | 선로 위 | [승강장 2023](https://commons.wikimedia.org/wiki/File:20230711_%EA%B8%88%EC%B2%9C%EA%B5%AC%EC%B2%AD%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) · [항공](https://data.si.re.kr/photo/07H00301Dc52000%EC%A7%84%ED%99%94) |
@@ -185,8 +185,8 @@
 | P152 의왕 | 곧은 날개 | 선로 위 | [승강장](https://commons.wikimedia.org/wiki/File:1%ED%98%B8%EC%84%A0_uiwang_platform.JPG) · [역사](https://commons.wikimedia.org/wiki/File:Q54302_Uiwang_A01.jpg) |
 | P153 성균관대 | 휜 날개 | 선로 위, 녹색 기와 | [승강장 2023](https://commons.wikimedia.org/wiki/File:20230712_%EC%84%B1%EA%B7%A0%EA%B4%80%EB%8C%80%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) · [역사](https://commons.wikimedia.org/wiki/File:Korail_Sungkyunkwan_University_Station_building.jpg) |
 | P154 화서 | 곧은 날개, 벽돌 담, 가운데 화단 | 선로 위 | [승강장](https://m.blog.naver.com/sindorimstation/224406498271) · [역사](https://commons.wikimedia.org/wiki/File:Hwaseo_Station_-_Front.JPG) |
-| P155 수원 | 활 모양 보 | 선로 위 역사 | [승강장 2018](https://commons.wikimedia.org/wiki/File:Korail-P155-Suwon-station-platform-20181127-111254.jpg) · [광장](https://commons.wikimedia.org/wiki/File:SuwonStation.jpg) |
-| P156 세류 | 곧은 날개 | 승강장 아래 통로 | [승강장 2019](https://commons.wikimedia.org/wiki/File:Korail-P156-Seryu-station-platform-20191021-150330.jpg) · [통로](https://m.blog.naver.com/jeon704/223850375752) |
+| P155 수원 | 휜 날개, 한 줄 | 선로 위 역사 | [승강장 2018](https://commons.wikimedia.org/wiki/File:Korail-P155-Suwon-station-platform-20181127-111254.jpg) · [광장](https://commons.wikimedia.org/wiki/File:SuwonStation.jpg) |
+| P156 세류 | 휜 날개 | 승강장 아래 통로 | [승강장 2019](https://commons.wikimedia.org/wiki/File:Korail-P156-Seryu-station-platform-20191021-150330.jpg) · [통로](https://m.blog.naver.com/jeon704/223850375752) |
 | P157 병점 | 휜 날개 | 선로 위 | [승강장 2018](https://commons.wikimedia.org/wiki/File:Korail-P157-Byeongjeom-station-platform-20181127-104600.jpg) · [역사](https://commons.wikimedia.org/wiki/File:Byeongjeomsta.jpg) |
 | P158 세마 | 곧은 날개 | 승강장 아래 대합실 | [올라가는 계단](https://m.blog.naver.com/qkrtmdwns0x/222898323209) |
 | P159 오산대 | 곧은 날개 | 선로 위 | [승강장](https://m.blog.naver.com/qkrtmdwns0x/222898334402) · [역사](https://m.blog.naver.com/wjdrjsals25/224461636933) |
@@ -204,7 +204,7 @@
 | P171 쌍용 | 곧은 날개 | 승강장 아래 대합실 | [승강장](https://commons.wikimedia.org/wiki/File:%EC%8C%8D%EC%9A%A9%EC%97%AD20200529_194059.jpg) · [역사](https://commons.wikimedia.org/wiki/File:Ssangyong_korea_nazarene_univ_station.jpg) |
 | P172 아산 | 섬식 둘과 네 선로를 덮는 박공, 유리벽 | 승강장 아래 대합실 | [승강장 2021](https://commons.wikimedia.org/wiki/File:20211209_%EC%95%84%EC%82%B0%EC%97%AD_1%ED%98%B8%EC%84%A0_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) · [역사](https://commons.wikimedia.org/wiki/File:AsanSta.jpg) |
 | P173 탕정 | 벽 쪽 기둥에서 선로 쪽으로 뻗은 지붕, 흰 처마판 | 승강장 아래 대합실 | [승강장](https://commons.wikimedia.org/wiki/File:Tangjeong_station_platform_%282%29.jpg) |
-| P174 배방 | 섬식 둘, 휜 날개 | 선로 옆, 둥근 지붕 일곱 채 | [승강장](https://commons.wikimedia.org/wiki/File:Baebang_Stn._platform.jpg) · [역사](https://commons.wikimedia.org/wiki/File:Baebang_Station.JPG) |
+| P174 배방 | 섬식 둘, 곧은 날개 | 선로 옆, 둥근 지붕 일곱 채 | [승강장](https://commons.wikimedia.org/wiki/File:Baebang_Stn._platform.jpg) · [역사](https://commons.wikimedia.org/wiki/File:Baebang_Station.JPG) |
 | P176 온양온천 | 승강장 넷을 덮는 둥근 지붕, 유리벽 | 승강장 아래 대합실 | [승강장 2009](https://commons.wikimedia.org/wiki/File:2009-09-25_-_Panorama_of_Onyang_Oncheon_Station_Platform.jpg) · [역사](https://commons.wikimedia.org/wiki/File:NewOnyangOncheonSta.jpg) |
 | P177 신창 | 곧은 날개 | 승강장 아래 통로 | [승강장](https://commons.wikimedia.org/wiki/File:%EC%8B%A0%EC%B0%BD%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.JPG) · [다른 쪽](https://blog.hamatokotan.com/station/kr/sinchang/) |
 | P157-1 서동탄 | 곧은 날개 | 기존 육교 유지 | [승강장](https://commons.wikimedia.org/wiki/File:Korail-P157-1-Seodongtan-station-platform-20191021-153142.jpg) · [역사](https://commons.wikimedia.org/wiki/File:2011-04-29_-_Seodongtan_Station.jpg) |
