@@ -3,6 +3,7 @@
 //! 웹과의 비교는 하지 않는다. 오래 걸리므로 평소에는 건너뛴 시험(ignored)으로 센다.
 //! 시험은 넷이다. 각역 정차, 급행처럼 다른 선로나 승강장을 쓰는 열차, 탈선과
 //! 충돌, 걸어서 드나드는 출구. 뒤의 셋은 시각과 날씨를 바꿔 가며 만든다.
+//! 넷 모두 이어서 달린 장면과 그 자리에서 막 연 장면을 따로 본다.
 //! `PLACES=K1S,Kc cargo test --release -p seoul-port --features oracle --test every_place -- --ignored --nocapture`
 #![cfg(feature = "oracle")]
 use seoul_port::course::Course;
@@ -65,6 +66,9 @@ fn noon() -> Preferences {
 fn varied(i: usize) -> Preferences {
     Preferences { time: ["12:00", "23:00", "18:40", "03:00"][i % 4].into(), weather: Weather::ALL[i % 5], ..noon() }
 }
+fn scene(fresh: bool) -> &'static str {
+    if fresh { "새로 연 장면" } else { "이어 달린 장면" }
+}
 fn near(c: &Course, d: f64) -> String {
     let near = c.stations.iter().min_by(|a, b| (a.d - d).abs().total_cmp(&(b.d - d).abs())).unwrap();
     format!("{d:.0} m ({} {:+.0} m)", near.stop.name, d - near.d)
@@ -110,7 +114,7 @@ fn travel(sim: &mut Simulation, net: &Arc<Network>, prefs: impl Fn(usize) -> Pre
             }));
             match made {
                 Ok(made) => kept = Some(made),
-                Err(_) => failed.push(format!("{name} {}, {}", near(c, d), if fresh { "새로 연 장면" } else { "이어 달린 장면" })),
+                Err(_) => failed.push(format!("{name} {}, {}", near(c, d), scene(fresh))),
             }
         }
     }
@@ -199,7 +203,7 @@ fn every_accident_can_be_built() {
         places.sort_by(f64::total_cmp);
         let mut kept: Option<(RailWorld, Stage)> = None;
         let (mut now, before, mut helped) = (1e6, failed.len(), 0);
-        for (i, &d) in places.iter().enumerate() {
+        for (fresh, (i, &d)) in [false, true].into_iter().flat_map(|fresh| places.iter().enumerate().map(move |p| (fresh, p))) {
             place(&mut sim, d);
             sim.speed = [15., 24., 31.][i % 3];
             let (prefs, mut wreck) = (varied(i), sim.clone());
@@ -209,7 +213,7 @@ fn every_accident_can_be_built() {
             wreck.derail(cause, car, if i / 2 % 2 == 0 { 1. } else { -1. });
             assert!(wreck.derailment.is_some(), "{key} {dir} {d}: 사고가 나지 않음");
             let made = catch_unwind(AssertUnwindSafe(|| {
-                let (mut world, mut stage) = kept.take().unwrap_or_else(|| open(&sim, net));
+                let (mut world, mut stage) = kept.take().filter(|_| !fresh).unwrap_or_else(|| open(&sim, net));
                 world.switch_to(&sim, Mode::Cab, &mut stage);
                 draw(&mut world, &mut stage, &sim, &prefs, &mut now, 0.);
                 world.crash(&mut wreck, &mut stage);
@@ -242,10 +246,10 @@ fn every_accident_can_be_built() {
                     kept = Some((world, stage));
                     helped += usize::from(came > 0);
                 }
-                Err(_) => failed.push(format!("{key} {dir} {} {cause:?}", near(c, d))),
+                Err(_) => failed.push(format!("{key} {dir} {} {cause:?}, {}", near(c, d), scene(fresh))),
             }
         }
-        println!("{key} {dir}: 사고 {}곳, 구조대가 온 곳 {helped}, 실패 {}", places.len(), failed.len() - before);
+        println!("{key} {dir}: 사고 {}번, 구조대가 온 것 {helped}번, 실패 {}", places.len() * 2, failed.len() - before);
     });
 }
 
@@ -259,11 +263,12 @@ fn every_exit_can_be_walked() {
         let c = &*course;
         let mut kept: Option<(RailWorld, Stage)> = None;
         let (mut now, before, mut count) = (1e6, failed.len(), 0);
-        for (i, st) in c.stations.iter().enumerate() {
+        // 역마다 그 역에서 막 시작한 장면으로도 걷는다. 앞 역이 등록해 둔 재질이 없다.
+        for (fresh, (i, st)) in [false, true].into_iter().flat_map(|fresh| c.stations.iter().enumerate().map(move |s| (fresh, s))) {
             place(&mut sim, st.d.clamp(0., c.length));
             let prefs = varied(i);
             let made = catch_unwind(AssertUnwindSafe(|| {
-                let (mut world, mut stage) = kept.take().unwrap_or_else(|| open(&sim, net));
+                let (mut world, mut stage) = kept.take().filter(|_| !fresh).unwrap_or_else(|| open(&sim, net));
                 world.switch_to(&sim, Mode::Cab, &mut stage);
                 world.switch_to(&sim, Mode::Free, &mut stage);
                 draw(&mut world, &mut stage, &sim, &prefs, &mut now, 0.);
@@ -288,7 +293,7 @@ fn every_exit_can_be_walked() {
                     kept = Some((world, stage));
                     count += n;
                 }
-                Err(_) => failed.push(format!("{key} {dir} {}", near(c, st.d))),
+                Err(_) => failed.push(format!("{key} {dir} {}, {}", near(c, st.d), scene(fresh))),
             }
         }
         println!("{key} {dir}: 걸은 자리 {count}곳, 역 {}, 실패 {}", c.stations.len(), failed.len() - before);
