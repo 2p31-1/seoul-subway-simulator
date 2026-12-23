@@ -4,6 +4,29 @@
 
 서울 1~9호선과 수도권 전철 **38개 운행 계통**을 Mac에서 직접 운전하는 3D 시뮬레이터입니다. Rust와 winit으로 창을 열고 wgpu의 Metal 백엔드로 그립니다. 빌드한 뒤에는 브라우저나 Node.js 없이 실행됩니다.
 
+> **이 가지(`feature/web`)는 웹판을 이어서 고치는 곳입니다.** 앱(`native/`)은 44회차 배포 때의 코드에서 멈춰 있고, 새 앱 개발은 다른 가지에서 합니다. 앱에서 먼저 바뀌어 웹으로 옮길 것은 그 가지의 `docs/web-port-list.md`에 적습니다.
+
+## 웹판 실행과 시험
+
+Node.js 22.18 이상이 필요합니다. 화면을 찍는 도구에는 Chrome도 필요합니다. 저장소 루트에서 실행합니다.
+
+```sh
+npm ci
+npm run dev                        # 개발 서버, http://127.0.0.1:5287/
+npm run build && npm start         # 배포본을 만들어 같은 주소로 열기
+PORT=5300 npm run dev              # 다른 포트
+```
+
+| 고친 것 | 돌릴 검사 |
+| --- | --- |
+| 무엇이든 | `npx tsc --noEmit`, `npm test`, `npm run build` |
+| 시험 파일 하나만 | `node --test tests/concourse.test.mjs` |
+| 역, 계단, 대합실, 출구 | `node scripts/seoul/audit-walk.mjs K2 --only 한양대,뚝섬` |
+| 선로 가까이의 구조물 | `node scripts/seoul/audit-envelope.mjs --stations --jobs 1 K2` |
+| 땅과 옹벽 | `node scripts/seoul/audit-cuts.mjs --runs K4` |
+
+노선 기호(`K1`, `Kc` 등)와 나머지 검사는 [서울 자료와 검사 안내](scripts/seoul/README.md)에 있습니다. 전 노선 걷기 검사는 오래 걸리니 고친 노선만 고르는 편이 좋습니다. 장면 코드는 `src/scene/`, 노선과 역 자료는 `src/seoul/`과 `public/data/`, 소리는 `public/audio/`에 있습니다.
+
 이 프로젝트는 게임에 등장하는 철도·버스 운영사, 자동차 제조사 및 편의점 등 각 브랜드의 소유 기업과 무관한 비공식 프로젝트입니다.
 
 ![조작판을 띄운 3호선 운전실에서 동호대교 트러스를 지나며 압구정으로 향하는 화면](docs/images/seoul/metal/oksu.png)
