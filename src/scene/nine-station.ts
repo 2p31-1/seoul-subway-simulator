@@ -9,6 +9,7 @@ import {drawHall,nineHall} from './nine-hall.ts'
 import {flight,hallRise,planHall,type Hall} from './concourse.ts'
 import type {Finish} from './platform-finish.ts'
 import {ovalAt,ovalCeiling} from './nine-oval.ts'
+import {machines,safetyZone} from './stations/nine-machines.ts'
 
 type Signs=ReturnType<typeof signs>
 
@@ -187,10 +188,10 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
   // have a timber slab in an open steel frame. Photos 35229 and 35197.
   // The timber differs by station: 35220, 35214, 35202 and 35199.
   const timber=({908:0x9a5230,912:0x6b4430,924:0x7d4a2c,927:0x8a5a34,928:0xc08a4a} as Record<number,number>)[code]??(first?0xc99a56:0x7d5638)
-  const seat=(d:number,x:number)=>{
+  const seat=(d:number,x:number,board=timber)=>{
     if(first){
       b.box('steel',d,x,f+.2,.42,.4,1.74,code===924?0xc9ccd0:0x8f9294)
-      b.box('paint',d,x,f+.425,.46,.05,1.8,timber)
+      b.box('paint',d,x,f+.425,.46,.05,1.8,board)
     }else{
       for(const o of [-1,1]){
         // Flat bar bent into a closed ring at each end: photos 35190 and 35304.
@@ -198,10 +199,18 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
         for(const h of [.0175,.5125])b.box('steel',d+o*.86,x,f+h,.42,.035,.09,0x9da2a5)
       }
       for(const q of [-.2,.2])b.box('steel',d,x+q,f+.37,.03,.06,1.7,0x9da2a5)
-      b.box('paint',d,x,f+.425,.41,.05,1.64,timber)
+      b.box('paint',d,x,f+.425,.41,.05,1.64,board)
       // Low arms on the seat: photos 34752, 35199, 35197 and 6229.
       if(code>=927&&code<=930)for(const o of [-1,1])b.box('steel',d+o*.3,x,f+.5,.4,.05,.05,0xb9bdc0)
     }
+    b.face('shadow',d,x,f+.028,1.1,2.6,0,0xffffff,-HALF)
+  }
+
+  /** Board with two low handles on three granite feet: photo 35226. */
+  const stoneSeat=(d:number,x:number)=>{
+    for(const o of [-.72,0,.72])b.box('granite',d+o,x,f+.2,.4,.4,.2,0xaaa79f)
+    b.box('paint',d,x,f+.43,.46,.06,1.8,timber)
+    for(const o of [-.3,.3])b.box('steel',d+o,x,f+.505,.3,.03,.03,0xb9bdc0)
     b.face('shadow',d,x,f+.028,1.1,2.6,0,0xffffff,-HALF)
   }
 
@@ -278,6 +287,15 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
       b.box('lamp',along(-.5),q,f+.78,.068,.064,.017,0xffcf57)
     }
     b.box('steel',along(-.61),x,f+.012,width+.12,.024,.87,0x858483)
+    if(code===936)for(const o of [-1,0,1]){
+      // Olympic Park: low rails lead to the steps, with white posts under black
+      // caps at their ends. Photo 19291.
+      const q=x+o*(width/2+.14),p=along(-.93),e=along(o?.75:-.6)
+      b.box('steel',p,q,f+.5,.09,1,.09,0xe4e5e3);b.box('rubber',p,q,f+1.03,.092,.13,.092,0x1c1e20)
+      if(!o)continue
+      for(const h of [.2,.88])b.rod('steel',b.coord(p,q,f+h),b.coord(e,q,f+h),.02,0xc9cccd)
+      for(let i=1;i<8;i++){const t=p+(e-p)*i/8;b.rod('steel',b.coord(t,q,f+.2),b.coord(t,q,f+.88),.009,0xc9cccd)}
+    }
     flank(x,d,dir,width,rise/run)
     board(along(-.9),x,labels.exit,width,.2*width)
   }
@@ -431,19 +449,13 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
         for(const x of ends)b.sweep('ribs',p,q,[[x-.15,f+.012],[x+.15,f+.012]],tint(0xfff7ea,1.1),.3)
         b.sweep('bumps',turn-.15,turn+.15,[[Math.min(...ends)-.15,f+.013],[Math.max(...ends)+.15,f+.013]],tint(0xfff7ea,1.1),.3)
       }
-      // Yellow way-out band up the wall before the escalators: photos 18802, 27580.
-      if((code===926||code===929)&&!island)b.box('paint',mid+dir*10.9,at(width-.02),(f+roof)/2+.06,.03,roof-f-.13,.62,tint(0xe8b11c,lift))
+      // Yellow way-out band up the wall before the escalators: photos 18802, 28553, 27580.
+      if((code===926||code===928||code===929)&&!island)b.box('paint',mid+dir*10.9,at(width-.02),(f+roof)/2+.06,.03,roof-f-.13,.62,tint(0xe8b11c,lift))
       if(yellow){
         const x=island?centre+1.67:access
         const start=mid+dir*6.5
         b.sweep('ribs',Math.min(start,approach),Math.max(start,approach),[[x-.15,f+.015],[x+.15,f+.015]],0xf3bd49,.3)
       }
-    }
-    // Round brown planters by the seats: photo 46957. Their places are estimated.
-    if(code===937)for(const dir of [-1,1])for(const [t,q] of [[7.4,-.75],[7.4,.75],[9.2,0]]){
-      const x=island?centre+q:at(width-1.2+q*.5)
-      b.pole('base',mid+dir*t,x,f+.2,.3,.4,0x5a3a2e)
-      b.pole('base',mid+dir*t,x,f+.405,.25,.02,0x3a3128)
     }
     // Sports Complex has one broad dark band along the foot of the wall.
     if(code===930&&!island)b.sweep('granite',a,z,[[Math.min(at(width-1.7),at(width-1.2)),f+.006],[Math.max(at(width-1.7),at(width-1.2)),f+.006]],0x44464b,1)
@@ -534,16 +546,33 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
         }else if(code===929){
           // Two benches end to end: photos 739 and 35197.
           for(const o of [-.95,.95])seat(d+o,at(width-.49))
+        }else if(code===919||code===922||code===924||code===927){
+          // Pairs of benches: photos 35209, 35204, 35202 and 34752. One of
+          // the two at Sapyeong has a paler board.
+          for(const o of code===927?[-.95,.95]:[-1.25,1.25])seat(d+o,at(width-.49),code===924&&o>0?0xc99a62:undefined)
         }else if(code===910||code===911){
           const x=at(width-.36)
           b.box('steel',d,x,f+.22,.58,.44,3.45,0x97989a)
           b.box('base',d,x,f+.452,.59,.032,3.47,0xb6b5b3)
-        }else{
+        }else if(code===903&&t===42)stoneSeat(d,at(width-.49))
+        else{
           seat(d,at(width-.49))
+          if(code===904){
+            // Fire extinguisher at the end of the bench: photo 35225.
+            b.pole('paint',d+1.12,at(width-.2),f+.27,.08,.46,0xb3261f);b.pole('rubber',d+1.12,at(width-.2),f+.54,.03,.1,0x1d1f21)
+          }
           // One long row of seats along the wall: photo 28891.
           if(code===915)for(const o of [-2,2])seat(d+o,at(width-.49))
         }
       }
+    }
+
+    // Machines and the safety zone fill a bay without a map or a name board.
+    const bay=b.course.dir
+    if(island)machines(b,st.stop.code,mid-bay*27,centre-.42,1,f,bay)
+    else{
+      machines(b,st.stop.code,mid-bay*28.2,at(width-.03),-s,f,bay)
+      if(code===926||code===927||code===930)safetyZone(b,mid-bay*28.2,at(width-.03),-s,f,code!==927)
     }
 
     const local=index===0?left:right,express=index===0?right:left

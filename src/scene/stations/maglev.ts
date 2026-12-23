@@ -1,7 +1,7 @@
 import {layDeck} from '../openStation.ts'
 import {Color,MeshBasicMaterial} from 'three'
 import type {Course,Platform} from '../../course.ts'
-import {HALF} from '../geometry.ts'
+import {HALF,PI} from '../geometry.ts'
 import {daylight} from '../airport-stations.ts'
 import {beam,crossBoard,ends,type Shed} from './arex-parts.ts'
 import {platformAccess} from '../turnout.ts'
@@ -35,8 +35,8 @@ export const roofHeight=(s:Shed,x:number)=>{
   return s.f+base+rise*(1-Math.min(1,Math.abs((x-s.gap/2)/12))**2)
 }
 
-/** Pale polished stone, whiter inside the terminal. */
-export const maglevFloor=(st:Platform)=>st.stop.code==='101'?0xf2f4f4:0xb9bcbd
+/** Pale polished stone with a warm tone (photos 6522 and 6526), whiter inside the terminal. */
+export const maglevFloor=(st:Platform)=>st.stop.code==='101'?0xf2f4f4:0xc3bbb1
 
 /** An upright rod, with fewer sides than a full column. */
 function stub(b:Shed['b'],key:string,d:number,x:number,y:number,r:number,h:number,color:number){
@@ -55,7 +55,31 @@ function lantern(s:Shed,d:number,x:number){
   }
 }
 
-export function maglevStation(s:Shed,stairs:(x:number)=>void,bench:(d:number,x:number,side:number)=>void){
+/** Reddish timber on two pale stone feet, without a back: photos 6526, 6523 and 6505. */
+function bench({b,f}:Shed,d:number,x:number){
+  for(const o of [-.62,.62])b.box('base',d+o,x,f+.19,.38,.38,.24,0xb4b3ae)
+  for(const q of [-.156,0,.156])b.box('paint',d,x+q,f+.41,.148,.06,1.9,0x9c4f2c)
+  b.face('shadow',d,x,f+.028,1.1,2.6,0,0xffffff,-HALF)
+}
+/** Two screens in one blue case on blue tubes: photos 6550, 6517 and 6545. */
+function display({b,f,labels}:Shed,d:number,x:number,roof:number){
+  const y=f+2.75,blue=0x2c5fa8
+  b.box('paint',d,x,y,2.36,.6,.16,blue)
+  for(const o of [-1,1]){
+    b.face(labels.led,d+o*.086,x,y,2.16,.45,o>0?PI:0)
+    b.box('paint',d+o*.088,x,y,.07,.46,.01,blue)
+    b.box('paint',d,x+o*.42,(roof+y)/2,.05,roof-y,.05,0x3a78c4)
+  }
+}
+/** Stainless hand rail in front of the panes where no train stands: photos 616 and 6539. */
+function edgeRail({b,f}:Shed,from:number,to:number,x:number){
+  if(to-from<1)return
+  for(const [y,r] of [[1.04,.028],[.8,.018],[.3,.018]])b.pipe('steel',from,to,x,f+y,r,0xc6cbcd)
+  const n=Math.max(1,Math.round((to-from)/1.6))
+  for(let i=0;i<=n;i++)b.box('steel',from+(to-from)*i/n,x,f+.52,.04,1.04,.05,0xb9bfc1)
+}
+
+export function maglevStation(s:Shed,stairs:(x:number)=>void){
   if(s.st.stop.code==='101')return maglevTerminal(s)
   if(s.st.stop.code==='102')maglevParking(s)
   if(s.st.stop.code==='104')paradiseArch(s)
@@ -104,17 +128,20 @@ export function maglevStation(s:Shed,stairs:(x:number)=>void,bench:(d:number,x:n
     if(st.stop.code==='102')for(let d=from+2;d<to-1;d+=2.4){
       const near=Math.abs(d-st.d)<7.6
       for(const [u,v] of near?[[track+k*.75,m-k*1.25],[m+k*1.25,wall-k*.3]]:[[track+k*.75,wall-k*.3]])
-        b.box('base',d,(u+v)/2,f+.004,Math.abs(v-u),.012,.95,0x4b4d50)
+        b.box('base',d,(u+v)/2,f-.001,Math.abs(v-u),.012,.95,0x4b4d50)
     }else for(let d=a+1.1,i=0;d<z-.6;d+=1.5,i++)for(let j=0;j<2;j++){
       const x=track+k*(1.55+j*1.9+(i%2)*.95)
       if(Math.abs(x-m)<1.3&&Math.abs(d-st.d)<7.6)continue
+      // No dark tile lies under the guiding path.
+      if(Math.abs(x-wall+k*1.45)<.48)continue
       b.box('base',d,x,f+.004,.62,.012,.24,0x45474a)
     }
     for(const t of [-16.2,-9.6,9.6,16.2])lantern(s,st.d+t,m)
     for(const [i,t] of [-13,13].entries()){
       const d=st.d+t
-      crossBoard(b,i?labels.platform:labels.led,d,m-k*.25,f+2.75,2.2,.46,roofHeight(s,m)-.3)
-      bench(d,wall-k*1.05,-k)
+      if(i)crossBoard(b,labels.platform,d,m-k*.25,f+2.75,2.2,.46,roofHeight(s,m)-.3)
+      else display(s,d,m-k*.25,roofHeight(s,m)-.3)
+      for(const o of [-1.3,1.3])bench(s,d+o,wall-k*1.02)
     }
     // The name plate hangs on the glazing and faces the train.
     for(const t of [-11.4,0,11.4]){
@@ -123,6 +150,9 @@ export function maglevStation(s:Shed,stairs:(x:number)=>void,bench:(d:number,x:n
       b.face(labels.nameFor(k===st.side),d,x-k*.05,f+1.86,2.72,.5,-k*HALF)
       for(const e of [-1,1])b.box('steel',d+e*1.1,x+k*.2,f+1.86,.4,.05,.05,0x9aa1a4)
     }
+    // The train stops short of both ends of the deck.
+    const {count,length}=b.course.line.train,reach=count*length/2+.6
+    edgeRail(s,a+.3,st.d-reach,track+k*.36);edgeRail(s,st.d+reach,z-.3,track+k*.36)
     // Hand rail in front of the glass.
     for(const y of [.62,1.02])b.sweep('steel',from,to,[[wall-k*.24,f+y],[wall-k*.24,f+y+.05],[wall-k*.29,f+y+.05],[wall-k*.29,f+y]],0xb7bdbf)
     stairs(m)

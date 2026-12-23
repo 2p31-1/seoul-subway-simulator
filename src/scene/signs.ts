@@ -3,7 +3,7 @@ import {geumjeongSigns} from './geumjeong-signs.ts'
 import {StationBoard} from './board.ts'
 import {belowConcourse} from './platform-access.ts'
 import {stopDisplay,stopGuideState,stopPlate} from './stop-guide.ts'
-import {network,nineSigns} from './nine-signs.ts'
+import {gateBox,gateNotice,network,nineSigns,verse} from './nine-signs.ts'
 import {airportDiagram,columnPlaque,stationPlaque} from './station-plaques.ts'
 import {FrontSide} from 'three'
 import {discs,isKorail,koreanSigns,plainFace,pylons,suinGates,namwiryeReading,poster,signOperator,stationFont} from './koreanSigns.ts'
@@ -75,7 +75,7 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
         const material=kit.material(key)
         material.side=FrontSide
         if(plainHead&&/header$/i.test(id)||ko?.flush&&(id==='header'||id==='farHeader')){material.transparent=true;material.depthWrite=false}
-        if(id==='warning'||id==='caution'||id==='screen'||id==='farScreen'||id.startsWith('disc-')||id==='lift-name'||id==='arrival-sticker'||id==='stop'&&code==='P144-1'||(jayang||house||arexShed||line.code==='Kp'||line.code==='Kk'||line.code==='Kd'&&plainFace.has(code))&&id==='exterior'
+        if(id==='warning'||id==='caution'||id==='verse'||id==='screen'||id==='farScreen'||id.startsWith('disc-')||id==='lift-name'||id==='arrival-sticker'||id==='stop'&&code==='P144-1'||(jayang||house||arexShed||line.code==='Kp'||line.code==='Kk'||line.code==='Kd'&&plainFace.has(code))&&id==='exterior'
           ||(dangsan||oksu3||line.code==='Kp'||ko?.unseo||plaque&&plaque.edge==null)&&/^(name|reverse)/.test(id))material.alphaTest=.48
       }
       return key
@@ -629,6 +629,8 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     text(p,'Mind the gap',314,111,29,ivory,299,'center',550,true)
   }):undefined
   const networkMap=mapped?make('network',512,384,p=>network(p)):undefined
+  const poem=nineHead&&(code==='904'||code==='928')?make('verse',256,384,p=>verse(p)):undefined
+  const gateAd=nineHead&&/^9(04|08|18)$/.test(code)?[make('gate-ad',1024,820,gateNotice),make('gate-box',1024,200,gateBox,1.25)]:undefined
   // Notice on the screen doors: a grey pill on Lines 7 and 8, darker on Line 9
   // and the airport line (#5925, #735), bare letters on the glass of Lines 5 and 6.
   const caution=nineHead||arexLine||korean&&/^K(5M?|[678])$/.test(line.code)&&doorFinish(line.code,code)?.rim?make('caution',512,128,p=>{
@@ -661,7 +663,7 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
   const pylon=suin&&pylons.has(st.stop.code)?make('pylon',256,1080,ko.pylon):ko&&line.code==='Kk'&&st.outside?make('pylon',160,1080,ko.pylon):undefined
   const plates=ko&&line.code==='Kd'&&discs.has(st.stop.code)?
     [make('disc-prev',256,352,p=>ko.disc(p,prev)),make('disc-next',256,352,p=>ko.disc(p,next))]:undefined
-  return {...nine,networkMap,flushHeader:!!ko?.flush,entrance,pylon,disc:plates,name,nameFor,plaque,cityGlass,exterior,liftName,geumjeong,geumjeongSos,dangsanTransfer,warning,caution,store,ads,towerAd,gangnamGuide,transferDown,updateBoard,
+  return {...nine,networkMap,poem,gateAd,flushHeader:!!ko?.flush,entrance,pylon,disc:plates,name,nameFor,plaque,cityGlass,exterior,liftName,geumjeong,geumjeongSos,dangsanTransfer,warning,caution,store,ads,towerAd,gangnamGuide,transferDown,updateBoard,
     column,pole,farPole,guide,roofName,line1Entrance,platform,farPlatform,hangang,farHangang,exit,farExit,waiting,daiso,office,yongsanTransfer,
     map,led,stop,indicator,updateGuide,car,operator,mall,header,farHeader,headMap,wayfinding,
     korail,refreshLanguage,dispose:()=>kit.remove(keys)}

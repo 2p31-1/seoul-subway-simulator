@@ -16,7 +16,7 @@ import {gyeonginSiding,gyeonginBed,getGaebong,gaebongAt,gaebongJunction} from '.
 import {yongsanFlyover} from './yongsan-flyover.ts'
 import {yongsanNorthAxes,yongsanNorthYard} from './yongsan-north-yard.ts'
 import {uiBore,uiMouth,uiMouths,uiSpacing} from './stations/ui-tunnel.ts'
-import {seoulTunnel,lineNineShield,earlyBores,boreAt,boreSpacing,borePortal,saetgangCuts,saetgangPortal,sharedArch,cityVaults,sillimCuts,sillimPortal,westernVaults} from './seoul-tunnel.ts'
+import {seoulTunnel,lineNineShield,earlyBores,boreAt,boreSpacing,borePortal,saetgangCuts,saetgangPortal,sharedArch,cityVaults,sillimCuts,sillimPortal,lineNineVaults} from './seoul-tunnel.ts'
 import {boreEnds,boreForm,ringWall,slabTrack as blockSlab} from './bores.ts'
 import {goldlineCuts,goldlinePortal,goldlinePower,goldlineSlab,goldlineSplits,goldlineTunnel} from './goldline-tunnel.ts'
 import {yeongdeungpoYard} from './yeongdeungpo.ts'
@@ -924,9 +924,9 @@ function trackSpan(b:Batch,a:number,z:number){
     for(const d of [junction.start,junction.end])if(d>a&&d<z)split.push(d)
     junctionTracks(b,junction,a,z)
   }
-  for(const d of [...saetgangCuts(c),...westernVaults(c).flat(),...cityVaults(c).flat()]){
+  for(const d of [...saetgangCuts(c),...lineNineVaults(c).flatMap(p=>[p.a,p.z]),...cityVaults(c).flat()]){
     if(d>a&&d<z)split.push(d)
-    if(d>=a&&d<z)saetgangPortal(b,d)
+    if(d>=a&&d<z&&sharedArch(c,d-.01)!==sharedArch(c,d+.01))saetgangPortal(b,d)
   }
   for(const d of hillBore(c)??[]){
     if(d>a&&d<z)split.push(d)
@@ -948,7 +948,9 @@ function trackSpan(b:Batch,a:number,z:number){
   for(const d of goldlineCuts(c))if(d>=a&&d<z)goldlinePortal(b,d)
   for(const bore of earlyBores(c))for(const d of [bore.a,bore.z]){
     if(d>a&&d<z)split.push(d)
-    if(!bore.partition&&d>=a&&d<z)borePortal(b,d)
+    if(d<a||d>=z)continue
+    if(!bore.partition)borePortal(b,d)
+    else if(sharedArch(c,d-.01)!==sharedArch(c,d+.01))saetgangPortal(b,d)
   }
   for(const {d,into} of uiMouths(c)){
     if(d>a&&d<z)split.push(d)

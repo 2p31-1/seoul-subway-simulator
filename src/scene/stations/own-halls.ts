@@ -187,6 +187,7 @@ export function ownHall(b:Batch,id:string,{left,right,z,gate,y,top}:Room,posts:r
       b.box('base',u+chance(i)*long,right-.12,y+1.07+chance(i+90)*.76,.05,s,s,[0x3d6432,0x4b7a3b,0x2c5128][i%3],chance(i+7)*2,chance(i+4)*3)
     }
     slab('paint',0,.45,.55,0xdcd9d0)
+    clockwork(b,left,gate+12.1,z-.5,y)
     for(const [d,x,r,h] of posts){
       turnedShaft(b,'paint',d,x,[[y+.45,r+.03],[y+1.3,r+.04],[y+h-1.05,r+.14],[y+h-.6,r+.42],[y+h-.28,r+1],[y+h-.1,r+1.75]],wood,22)
       for(let i=0;i<22;i+=2){
@@ -239,7 +240,19 @@ export function ownHall(b:Batch,id:string,{left,right,z,gate,y,top}:Room,posts:r
       for(const [k,e] of [[.75,.055],[1.35,.065],[1.95,.165]])b.hoop('steel',d,x,y+k,r+e,.014,0x8f9290)
       floorRing(b,d,x,y+.012,r+.55,r+1.05,0x55585a);floorRing(b,d,x,y+.012,r+1.3,r+1.42,0x55585a)
     }
-    return false
+    // Blue tiles with slender white and green trees on the wall. Photo 43711.
+    if(long<4)return false
+    const p=u+.2,q=v-.2,cells=Math.round((q-p)/.42),size=(q-p)/cells,low=.42,rows=5
+    slab('paint',low-.07,low+rows*size+.07,.03,0x3a3330,p-.07,q+.07)
+    for(let i=0;i<cells;i++)for(let j=0;j<rows;j++)chip(p+size*(i+.5),low+size*(j+.5),size-.012,size-.012,[0x4f7fb5,0x5b8abb,0x4676ad,0x6793bf][(i*5+j*7+i*j)%4],.045)
+    const h=low+rows*size,tree=(d:number,from:number,e:number,to:number,k:number,c:number)=>b.rod('paint',b.coord(d,face-.052,y+from),b.coord(e,face-.052,y+to),k,c)
+    for(let i=0,d=p+.3;d<q-.45;d+=.36,i++){
+      const c=i%3===1?0x3d7a3f:0xe3e6dc,lean=.1*Math.sin(i*2.1),mid=low+(h-low)*(.45+.12*Math.sin(i*1.7))
+      tree(d,low+.02,d+lean,mid,.022,c)
+      for(let k=-1;k<=1;k++)tree(d+lean,mid,d+lean+k*.17,mid+(h-mid)*(k?.68:.85),.013,c)
+      for(let k=0;k<20;k++)chip(d+lean+.32*Math.cos(k*2.4)*Math.sqrt(k/20),h-.37+.33*Math.sin(k*2.4)*Math.sqrt(k/20),.09,.035,[0xe9e4ea,0x4c8a49,0xd9b9cf,0x376f3b][(k+i)%4],.056,k*.9)
+    }
+    return true
   }
   if(id==='A09'){
     // Ribbed collars below the ceiling, and a blue crescent counter. 24881, 40826.
@@ -269,6 +282,48 @@ export function ownHall(b:Batch,id:string,{left,right,z,gate,y,top}:Room,posts:r
   return false
 }
 
+/** Toothed wheels, a clock and two travellers on the wall to the left.
+ * Photo 43643. Only the idea is taken over, the arrangement is new. */
+function clockwork(b:Batch,x:number,from:number,to:number,y:number){
+  const long=to-from
+  const disc=(d:number,h:number,r:number,out:number,color:number,key='paint',n=20)=>{
+    const p=(i:number,k:number)=>b.coord(d+Math.cos(i*2*PI/n)*k,x+out,y+h+Math.sin(i*2*PI/n)*k)
+    // Opposite pairs of the rim close the round.
+    for(let i=0;i<n/2;i++)b.quad(key,p(i,r),p(i+1,r),p(n-i-1,r),p(n-i,r),color)
+  }
+  const cog=(d:number,h:number,r:number,out:number,color:number)=>{
+    const teeth=Math.max(8,Math.round(r*46))
+    disc(d,h,r,out,color,'steel');disc(d,h,r*.62,out+.006,0xdcdddb);disc(d,h,r*.2,out+.012,0x5d5f60)
+    for(let i=0;i<teeth;i++){
+      const t=i*2*PI/teeth
+      b.box('steel',d+Math.cos(t)*r*1.06,x+out-.012,y+h+Math.sin(t)*r*1.06,.024,PI*r/teeth,r*.16,color,0,t)
+    }
+  }
+  // Discs of sea green with pale lines behind the figures.
+  for(const [t,h,r] of [[.63,1.35,.55],[.72,1.2,.4]] as const){
+    disc(from+long*t,h,r,.014,0x2fa3a8)
+    for(let k=-2;k<=2;k++)b.box('paint',from+long*t,x+.018,y+h+k*r*.32,.004,.02,1.8*r*Math.sqrt(1-(k*.32)**2),0xe6eceb)
+  }
+  // The train of wheels falls from the left and climbs again to the clock.
+  for(let i=0;i<13;i++){
+    const t=.05+i*.037,r=.065+.075*chance(i*11+3)
+    cog(from+long*t,2.28-1.05*Math.sin(t*3.1)**2+.08*Math.sin(i*2.3),r,.03+.012*(i%3),i%4===1?0x7a7c7d:0xa9abaa)
+  }
+  for(let i=0;i<7;i++)disc(from+long*(.42+i*.02),1.72+.12*Math.sin(i*1.7),.035,.03,i===3?0xc2425a:0x8d9091,'steel',12)
+  const face=from+long*.88,h=1.62
+  cog(face,h,.52,.05,0x8f9292)
+  disc(face,h,.45,.064,0xe9eae7,'paint',24)
+  for(let i=0;i<12;i++){const t=i*PI/6;b.box('paint',face+Math.cos(t)*.38,x+.067,y+h+Math.sin(t)*.38,.004,.018,i%3?.05:.09,0x3a3d40,0,t)}
+  for(const [t,l] of [[.9,.2],[2.4,.3]] as const)b.box('paint',face+Math.cos(t)*l/2,x+.071,y+h+Math.sin(t)*l/2,.004,.022,l,0x24282b,0,t)
+  cog(from+long*.97,.85,.17,.035,0x8a7fa8)
+  // Travellers with cases as flat blue-grey plates.
+  for(const [t,k,low] of [[.6,1,.4],[.75,-1,.95]] as const){
+    const d=from+long*t,c=0x55758c,plate=(o:number,v:number,l:number,tall:number,turn=0)=>b.box('paint',d+k*o,x+.03,y+low+v,.02,tall,l,c,0,k*turn)
+    disc(d,low+1,.075,.041,c,'paint',14)
+    plate(0,.72,.2,.4);plate(-.07,.3,.075,.52,-.28);plate(.07,.3,.075,.52,.28)
+    plate(.16,.62,.055,.36,.7);plate(.34,.3,.24,.34);plate(.29,.49,.03,.1)
+  }
+}
 /** Half round counter against the wall on the right. */
 function counter(b:Batch,d:number,x:number,y:number,r:number,color:number,top:number){
   const n=14,p=(i:number,k:number,h:number)=>{const t=PI*i/n;return b.coord(d-Math.cos(t)*k*1.3,x-Math.sin(t)*k,y+h)}
