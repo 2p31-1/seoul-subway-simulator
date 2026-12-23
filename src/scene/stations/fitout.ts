@@ -678,7 +678,8 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       b.box(key,d,x,y,(r+extra)*2,h,(r+extra)*2,color):b.pole(key,d,x,y,r+extra,h,color)
     shaft(style==='clay'?'post-clay':'paint',f+h/2,0,h,style==='clay'?0xffffff:tint(color,1.8))
     shaft('base',f+.07,.012,.14,base??0x303337)
-    if(ring)shaft('paint',f+ring[0],.008,ring[1],tint(ring[2],1.8))
+    // Columns in the colour of the stairs are plain.
+    if(ring&&color!==exit)shaft('paint',f+ring[0],.008,ring[1],tint(ring[2],1.8))
     const seat=fit.columns!.seat
     if(seat!==undefined){
       b.pole('paint',d,x,f+.2,r+.1,.4,tint(0x6d5c4b,.9))
