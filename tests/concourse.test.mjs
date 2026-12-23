@@ -289,3 +289,28 @@ test('features of single halls on Lines 3 and 4 stay clear of the walk, the stai
     }
   }
 })
+
+test('refitted halls of Line 1 have slats across the ceiling, and steel that caps the columns',()=>{
+  for(const [name,capped] of [['신설동',false],['동대문',true],['종로5가',true]])for(const dir of [1,-1]){
+    const {m,st,course,ground}=visit('K1',name,dir,24)
+    m.platform();m.canopy()
+    const hall=stationHall(st);assert.ok(buried(course,hall,ground),name)
+    const kit={material:()=>({}),has:()=>true,ownSign(){},sign(){}},b=new Batch(m.c,kit),slats=[],tubes=[],heads=[]
+    const {box,sweep}=b,top=hall.y+2.95
+    b.sweep=function(k,u,v,p,...r){
+      if(k==='paint'&&v-u<.2&&Math.abs(p[0][1]-top)<.001)slats.push([u,v])
+      if(k==='lamp'&&v-u>30)tubes.push((p[0][0]+p[1][0])/2)
+      return sweep.call(this,k,u,v,p,...r)
+    }
+    b.box=function(k,d,x,y,w,h,l,...r){if(k==='steel'&&h>.8&&h<.9&&w>.5)heads.push({x,w,y0:y-h/2,y1:y+h/2});return box.call(this,k,d,x,y,w,h,l,...r)}
+    buildHall(b,st,hall,m.dress(),m.labels)
+    assert.ok(slats.length>150&&slats.every(([u,v])=>u>=hall.a&&v<=hall.z),name)
+    assert.equal(tubes.length,4,name);assert.ok(tubes.every(x=>x>hall.left&&x<hall.right),name)
+    assert.equal(heads.length>0,capped,name)
+    for(const h of heads){
+      assert.ok(h.y0>hall.y+2&&h.y1<top+.01,name)
+      // No tube runs through a column.
+      assert.ok(tubes.every(x=>Math.abs(x-h.x)>h.w/2+.13),name)
+    }
+  }
+})

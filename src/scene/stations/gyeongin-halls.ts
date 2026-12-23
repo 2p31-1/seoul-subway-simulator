@@ -1,10 +1,13 @@
 import type {Course,Platform} from '../../course.ts'
+import {dongincheonBridge} from './dongincheon.ts'
 import {gapAt} from '../way.ts'
+import {osanCentre} from './osan-centre.ts'
 
 // Station halls over the surface tracks of Line 1. The limits are the
 // OSM building footprints in seoul-buildings.bin, in metres from the stopping
-// centre away from Seoul and from the middle of the tracks to the right of a
-// train leaving Seoul. The city layer omits the same rows by their centres.
+// centre and from the middle of the tracks to the right, for a train which
+// runs from Yeoncheon through Seoul to Incheon or Sinchang. The city layer
+// omits the same rows by their centres.
 export type Hall={
   from:number;to:number;left:number;right:number;top:number
   wall:number;stripe:number;roof:number;glass:number
@@ -32,8 +35,10 @@ export type Hall={
   corner?:number
   /** Bowed panelled front, on the side of exit 1. */
   bowed?:-1|1
+  /** Where the straight walls stop before the curved end of Uijeongbu. */
+  curved?:number
   /** Dark roof climbing along the front, on the side of exit 1. Sides are to
-   *  the right of a train leaving Seoul. */
+   *  the right of the same train. */
   swept?:-1|1
   /** Panels in the window rows, which leave narrow windows between them. */
   bay?:number
@@ -41,7 +46,7 @@ export type Hall={
   oriel?:-1|1
   /** Colour of a half-round name sign on the roof. */
   disc?:number
-  /** End over the square, to the right of a train leaving Seoul, which the
+  /** End over the square, to the right of the same train, which the
    *  roof climbs to. */
   head?:{rise:number;kind:'facet'|'frame';panels:readonly number[]}
   /** Half length of a second roof on posts over the middle. */
@@ -87,16 +92,19 @@ const hall=(limits:[number,number,number,number],top:number,wall:number,stripe:n
 export const forms:Record<string,Form>={
   '143':{roof:'fold',rows:2,hall:hall([-19.4,127.7,-25.5,26.6],15.4,0xaeb3aa,0x3b725c,0x9a9d98,0x4d6a74,0xe4dac6,{post:'round',belt:0x9f7770})},
   '144':{roof:'fold',rows:2,hall:hall([-8,50,-14.2,14.2],13.2,0xc08f86,0x9c5f58,0xb9b2a6,0x3f6a64,0xd9d7cf)},
-  '145':{roof:'fold',rows:2,hall:hall([-48.8,25.6,-25,28.6],12.6,0xc6aca2,0x8f5e55,0xb0a59c,0x475960,0xcfab9c,{bow:0xc0452f,portal:{paint:0xc9d2d4,crown:'gable',fill:0xc9d2d4}})},
-  '146':{roof:'fold',rows:1,hall:hall([.3,72,-24.1,32.8],15.8,0xc4ad95,0x9a7e69,0xa9a59b,0x46565c,0xd3c9b6)},
-  '147':{roof:'fold',rows:1},
+  // One row of posts under a single girder: straight sheets rise from it at
+  // Onsu (#26754), Yeokgok (#503), Sosa (#274) and Bugae (#45592), sheets on
+  // curved ribs at Baegun (#4324) and Dongam (#4321).
+  '145':{roof:'wing',rows:1,hall:hall([-48.8,25.6,-25,28.6],12.6,0xc6aca2,0x8f5e55,0xb0a59c,0x475960,0xcfab9c,{bow:0xc0452f,portal:{paint:0xc9d2d4,crown:'gable',fill:0xc9d2d4}})},
+  '146':{roof:'wing',rows:1,hall:hall([.3,72,-24.1,32.8],15.8,0xc4ad95,0x9a7e69,0xa9a59b,0x46565c,0xd3c9b6)},
+  '147':{roof:'wing',rows:1},
   '148':{roof:'fold',rows:2,hall:hall([-58.4,53,-32.1,27.6],37,0xd4d1c8,0xa7a49b,0xb0aea6,0x53656d,0xded8cd,{ceiling:0xac9f93})},
   '149':{roof:'fold',rows:2,hall:hall([-14.2,45,-24.2,27],14.2,0xd1beb0,0x479c92,0xa6a49d,0x3f5a5b,0xd8c9b8,{belt:0x9d5a5e,portal:{paint:0x74c9bb,crown:'arch',fill:0xdcc9bb}})},
   '150':{roof:'fold',rows:2,hall:hall([-39,22.8,-43.6,32.1],13.4,0xc3c8c9,0x8d979b,0xd9dcdb,0x42565e,0xc79aa0,{belt:0x7a3f4c,vault:3.6})},
-  '151':{roof:'fold',rows:1,hall:hall([-30.8,42.6,-24.4,26.1],13.6,0xd2cbbf,0x3b78a8,0xd5d7d6,0x3e6d92,0xe5e4e8,{post:'round',belt:0xb2986b,vault:4.2,portal:{paint:0xa58a78,crown:'barrel',fill:0xe9ebe9}})},
+  '151':{roof:'wing',rows:1,hall:hall([-30.8,42.6,-24.4,26.1],13.6,0xd2cbbf,0x3b78a8,0xd5d7d6,0x3e6d92,0xe5e4e8,{post:'round',belt:0xb2986b,vault:4.2,portal:{paint:0xa58a78,crown:'barrel',fill:0xe9ebe9}})},
   '152':{roof:'fold',rows:2,skylight:0xbfe6d2,hall:hall([16.8,173.3,-51.1,67.6],31,0xd0bcb1,0xa68f88,0xa7a39c,0x55646b,0xd9d6cc)},
-  '153':{roof:'fold',rows:1,hall:hall([-92.3,-38.1,-19.1,29.2],13.8,0xd6d8d8,0x9b7168,0xc9cccc,0x4f9184,0xdcdcd6,{vault:1.7,porch:0x4fa48c,lift:{glass:0x4f9184,crown:0xd6d8d8,rise:.2},mouth:0x4fa48c})},
-  '154':{roof:'fold',rows:1},
+  '153':{roof:'gull',rows:1,hall:hall([-92.3,-38.1,-19.1,29.2],13.8,0xd6d8d8,0x9b7168,0xc9cccc,0x4f9184,0xdcdcd6,{vault:1.7,porch:0x4fa48c,lift:{glass:0x4f9184,crown:0xd6d8d8,rise:.2},mouth:0x4fa48c})},
+  '154':{roof:'gull',rows:1},
   '155':{roof:'fold',rows:2,hall:hall([-35.5,37.5,-17.2,20],13,0xcfbfa8,0xa58bb4,0x9c9a95,0x487069,0xe1ded3,{porch:0xa9c4b8,lift:{glass:0x5c8c80,crown:0xb9b2aa,rise:3.4},brow:0xb5533a})},
   '156':{roof:'arch',rows:2,hall:hall([-141,-58.5,-31.6,41.9],15,0xcdcbc1,0x8f9290,0xbab8b0,0x4b5d64,0xd2cfc5,{porch:0x5f9187,eave:2.1,oriel:-1,disc:0x2b4f9c})},
   '157':{roof:'arch',rows:1,hall:hall([-.9,52.1,-15.6,18.4],14.2,0xd5dfd9,0x7fa49a,0xc3c9c5,0x4d7f7a,0xd8d9d2,{porch:0xc4cdc6,disc:0x2b4f9c})},
@@ -113,7 +121,7 @@ export const forms:Record<string,Form>={
   '107':{roof:'vault',rows:1},
   '108':{roof:'vault',rows:1},
   '109':{roof:'shed',rows:1},
-  '110':{roof:'wing',rows:1,hall:hall([-135.7,-66.5,-52,51.2],22,0xbfc2c1,0x9aa3a7,0xb9bdbc,0x55707c,0xb9b2a5,{post:'stone',ceiling:0xd6d2c8}),
+  '110':{roof:'wing',rows:1,hall:hall([-135.7,-66.5,-52,51.2],22,0xbfc2c1,0x9aa3a7,0xb9bdbc,0x55707c,0xb9b2a5,{post:'stone',ceiling:0xd6d2c8,curved:-95.6}),
     second:hall([21.9,51.1,-38.9,22.5],52,0xb2b6b8,0xc4c8c9,0xaeb2b3,0x6b7f88,0xb9b2a5,{post:'stone',ceiling:0xd6d2c8})},
   '111':{roof:'gull',rows:1,hall:hall([-107.1,-15.9,-17.4,31.9],14.8,0xcfd4d5,0x8a5a52,0xbfc3c2,0x4f7580,0xd8d7d0)},
   '112':{roof:'shed',rows:1},
@@ -126,9 +134,10 @@ export const forms:Record<string,Form>={
   '120':{roof:'arch',rows:2},
   '121':{roof:'gull',rows:1,wall:'brick',hall:hall([-144.3,10.1,-11.5,23.7],12.2,0xc9c1b4,0xa04f45,0xa9a69e,0x4a5c62,0xe4e4df,{belt:0x4f86b8,porch:0x6f8f7c,eave:.9,trim:0x9cc7d8,hip:0x5d9484})},
   '122':{roof:'wing',rows:1,hall:hall([97.7,155.4,-21.5,36.2],13,0xd6d2c7,0x5b92c2,0xb1aea6,0x4d6870,0xd8d5cb,{porch:0x45ab94,lift:{glass:0x3c5563,crown:0x45ab94,rise:1.5}})},
-  '123':{roof:'arch',rows:2,hall:hall([-122.3,.2,-28.6,31],14.6,0xcbd0d0,0x6f8f9c,0xbdc1c0,0x4c6f7c,0xd3d0c6)},
+  '123':{roof:'arch',rows:2,hall:hall([-122.3,.2,-28.6,21.2],14.6,0xd3d5d1,0xbfc1bc,0xbdc1c0,0x587d88,0xd3d0c6,{pane:.36})},
   '134':{roof:'gull',rows:1},
-  '137':{roof:'fold',rows:1},
+  // Two sheets rise from one deep girder over the island (#24753, #20101).
+  '137':{roof:'wing',rows:1},
   '138':{roof:'fold',rows:2},
   'P142':{roof:'fold',rows:2,hall:hall([-17.6,38.5,-21.3,39.8],13.6,0xcdbfb2,0x9c6a55,0xd9dcdb,0x4d7f7a,0xe6e3da,{post:'round',belt:0xa5644a,vault:3.2})},
   'P143':{roof:'gull',rows:1,splay:true,hall:hall([-58.2,28.8,-15.4,16.7],12.6,0xcbb692,0xb6a17e,0xa7a49a,0x3f6a6c,0xe2dfd8,{post:'round',belt:0x9c6248,vault:3.4})},
@@ -152,7 +161,7 @@ export const forms:Record<string,Form>={
   'P157':{roof:'gull',rows:1,hall:hall([-2.8,76.4,-43,40.1],15.2,0xe4e3dd,0xd0693c,0xbebdb6,0x4c6e80,0xdedcd4)},
   'P158':{roof:'wing',rows:1},
   'P159':{roof:'wing',rows:1,hall:hall([-13.2,40,-26.1,36],13.4,0xd2d4d2,0x98a09f,0xb9bcba,0x4e7e7d,0xe0dfd9)},
-  'P160':{roof:'wing',rows:1,hall:hall([-126.9,-46.2,-46.1,32.7],14.8,0xe0dfd8,0xb7b6ad,0xb4b5b0,0x485963,0xead7b9,{belt:0xb46a58})},
+  'P160':{roof:'wing',rows:1,hall:hall([-98.1,-46.2,-46.1,32.7],14.8,0xe0dfd8,0xb7b6ad,0xb4b5b0,0x485963,0xead7b9,{belt:0xb46a58})},
   'P161':{roof:'wing',rows:1,hall:hall([-6.8,33.6,-24.2,28.1],14.4,0xcfc5c0,0xb9aaa6,0xbab6b0,0x5b9a92,0xe7dedc,{bowed:-1})},
   'P162':{roof:'gull',rows:1,hall:hall([47.1,101.2,-14,22.3],13.8,0xd8d7d2,0xd5795a,0xc4c5c1,0x5b8f92,0xe0dccf,{post:'plain',vault:3,ceiling:0xa3a6a9})},
   'P163':{roof:'wing',rows:1,hall:hall([-104.8,-26,-47.3,37.3],14.6,0xe0dccd,0xb59a66,0xb8b6ac,0x4b5f63,0xdcd9cd,{arch:{half:5.4,spring:15.6,rise:4.6,paint:0xddd6c6,roof:0xc2985e,deep:1.8}})},
@@ -215,6 +224,7 @@ export function hallsOver(c:Course){
       const form=gyeonginForm(c,st)
       for(const over of [form?.hall,form?.second])if(over)add(over.from,over.to,slab)
       if(form&&covers(form))add(-st.half,st.half,shed.soffit)
+      if(st.stop.code==='P160')add(osanCentre.from,osanCentre.to,osanCentre.soffit)
       if(st.stop.code==='144'&&st.layout==='twin')add(oryuDeck.from,oryuDeck.to,oryuDeck.soffit)
     }
     halls.set(c,rows)
@@ -224,19 +234,23 @@ export function hallsOver(c:Course){
 
 /** Height of the structure which carries the overhead line, if any. */
 export function soffitAt(c:Course,d:number){
-  return hallsOver(c).find(h=>d>=h.a-.6&&d<=h.z+.6)?.soffit
+  const over=hallsOver(c).find(h=>d>=h.a-.6&&d<=h.z+.6)
+  if(over||c.line.code!=='K1')return over?.soffit
+  const st=c.nearest(d),u=(d-st.d)*c.dir,{from,to,soffit}=dongincheonBridge
+  return st.stop.code==='160'&&u>from-.8&&u<to+.8?soffit:undefined
 }
 export const middle=(c:Course,d:number)=>gapAt(c,d)/2
 
 // Centres of the matching OSM rows, including the clipped annexes.
 const replaced=new Map([
-  [-10545,7924],[-11796,7951],[-13609,8163],[-14709,8970],[-16123,9238],[-17260,9093],
+  [7857,46597],  [-10545,7924],[-11796,7951],[-13609,8163],[-14709,8970],[-16123,9238],[-17260,9093],
   [-18920,8798],[-19911,8700],[-20978,8604],[-22500,8480],[-23917,9162],[-25160,11238],
   [-26305,11204],[-27375,11086],[-28388,11005],[-29669,10786],
   [-8437,9375],[-7827,11082],[-7414,12240],[-6677,14617],[-6102,16342],[-4860,18271],
   [-3767,20060],[-2611,23560],[-2624,24701],[-2622,27181],[-599,29491],[986,31209],
   [1914,33167],[4885,39880],[7519,44027],[7848,46660],[7459,50614],[6747,54464],
   [6627,56486],[8147,60733],[13160,72139],[14671,77178],[15117,81354],[13951,84872],[6631,87500],
-  [6010,-19161],[6033,-19026],[6787,-40152],[6127,-17587],[6527,-8613],[7148,-7318],[7912,-4038],[7518,-3256],[7081,-2648],[8280,-50897],[8459,-59357],[7353,-42398],[7323,-42400]
+  [6010,-19161],[6033,-19026],[6787,-40152],[6127,-17587],[6527,-8613],[7148,-7318],[7912,-4038],[7518,-3256],[7081,-2648],[8280,-50897],[8459,-59357],[7353,-42398],[7323,-42400],
+  [-30591,10037],[-30511,10085]
 ])
 export const gyeonginHallRow=(x:number,z:number)=>replaced.get(x)===z

@@ -6,6 +6,7 @@ import {isKorail,stationFont} from './koreanSigns.ts'
 import {finishPitch,tactileTint,tileShaft,type Finish} from './platform-finish.ts'
 import {nineBeds,nineCeiling,nineVault} from './stations/nine-ceiling.ts'
 import {ownCeiling,ownHall,type Post} from './stations/own-halls.ts'
+import {charcoalBoards,slatCeiling,slatHall,steelHeads} from './stations/line1-halls.ts'
 import {nineDesk,nineMural} from './stations/nine-desk.ts'
 import {entrances} from './subway-entrances.ts'
 import {lineHall} from './stations/line34-halls.ts'
@@ -225,7 +226,7 @@ function hallSigns(b:Batch,st:Platform,tint?:number,turn=false){
   // the way out keeps a yellow field there. The first sections of both lines
   // hang white boards with a panel in the line colour (25211, 25403, 26823).
   const seven=c.line.code.startsWith('K7'),old=seven&&st.stop.code<'751'||c.line.code.startsWith('K8')&&st.stop.code>='810'
-  const late=!old&&/^K[78]/.test(c.line.code),shade=seven?'#647a3c':old?'#bf3f78':color
+  const late=!old&&/^K[78]/.test(c.line.code)||charcoalBoards(c.line.code,st.stop.code),shade=seven?'#647a3c':old?'#bf3f78':color
   // The Gimpo Goldline has black beams (32860, 32876), and
   // so has the airport railway below ground (24863, 43722).
   const black=c.line.code==='Km'?'#232326':c.line.code==='Ke'?'#2b2d33':c.line.code.startsWith('K9')?'#403e3d':undefined
@@ -687,8 +688,10 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   // Hoops and the disc hang below a whole ceiling.
   const flush=b.course.line.code.startsWith('Kj')&&hall.under?uLineOval(hall):undefined
   if(flush){uLineRing(b,flush,top);uLineOffice(b,hall)}
+  const slats=tall?undefined:slatHall(b.course.line.code,st.stop.code)
   const recess=oval&&(paint.crown==='louver'||paint.crown==='halo')
   if(recess)crownCeiling(oval,a,z,left,right,panels)
+  else if(slats)slatCeiling(b,{left,right,a,z,gate,y,top},aisle)
   else{panels(a,loft,left,right);panels(paint.gallery&&tall?loft-ledge:loft,z,left,right,top+tall)}
   const rim=paint.ceiling??dress.ceiling
   if(oval)hallCrown(b,paint.crown!,oval,top,paint.crownColor??rim,rim,d=>d>a+1.6&&d<z-2&&Math.abs(d-gate)>1.8)
@@ -704,7 +707,7 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   const lights=paint.lights,[w,l]=lights==='panel'?[.33,.33]:lights==='along'?[.15,.66]:lights==='line'?[.15,1.5]:lights==='spot'?[.1,.1]:[.66,.15]
   const shape={left,right,a,z,gate,y,top,lane}
   if(vault)nineVault(b,left,right,loft,z,top,top+tall)
-  const dark=vault?(d:number)=>d>loft:nine?nineCeiling(b,st.stop.code,shape):own?ownCeiling(b,st.stop.code,shape):undefined
+  const dark=vault?(d:number)=>d>loft:nine?nineCeiling(b,st.stop.code,shape):own?ownCeiling(b,st.stop.code,shape):slats?()=>true:undefined
   if(nine)nineBeds(b,st.stop.code,shape,mouths[0])
   if(lights==='line')for(const [u,v,h] of [[a,loft,top],[loft,z,top+tall]] as const)if(v>u)for(let i=0;i<tubes;i++){
     const x=left+(right-left)*(i+.5)/tubes
@@ -761,6 +764,7 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
       }
     }
   }
+  if(slats?.steel)steelHeads(b,shape,posts)
   // Tiled parapets round the stairs, with a rail on top.
   // Halls open to the platform have glass round the opening (ui-atrium.ts).
   if(!hall.open)for(const [i,[u,v]] of wells.entries())for(const [l,r] of holes){

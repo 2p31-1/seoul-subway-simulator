@@ -413,6 +413,92 @@ export function oriel(b:Batch,d:number,x:number,s:number,low:number,hall:Hall,ax
   for(const k of [-1,1])b.box('steel',d+k*1.2,axis(d)+x+s*(deep-.05),(low-1.7)/2,.1,low+1.7,.1,0xc6cbc7)
 }
 
+// South end of Uijeongbu station from its OSM footprint, west to east: metres
+// from the stopping centre and to the right, for a train to Seoul.
+const uijeongbuEnd=[[-95.5,51.2],[-93.5,50.8],[-84.8,46.3],[-77.2,39],[-74.2,34],[-72,28.4],[-69.5,22.3],[-68.1,16.7],[-67.2,8.9],
+  [-67.4,.4],[-68.5,-4.6],[-71,-13.3],[-76.5,-22.7],[-83.5,-30.8],[-87,-34.4],[-95.5,-38.1]] as const
+/** Curved south end of Uijeongbu, seen in the photo from the south-west
+ *  (#18963): a band of glass between blank panels and louvred sheets, under a
+ *  dark overhanging roof, with a visor near the middle. `centre` is the
+ *  stopping centre and `open` the span of the doors to the platforms. Walls
+ *  reach the street beyond `clear`. The heights are estimates. */
+export function curvedEnd(b:Batch,centre:number,k:number,deck:number,hall:Hall,axis:(d:number)=>number,clear:(s:number)=>number,open?:readonly[number,number]){
+  const top=hall.top,tall=top+1.7,sill=tall*.45-1.7,head=tall*.67-1.7,eave=tall*.87-1.7,n=uijeongbuEnd.length
+  const at=(i:number,y:number,q=0)=>{
+    const [u,v]=uijeongbuEnd[i],[e,f]=uijeongbuEnd[Math.max(0,i-1)],[g,h]=uijeongbuEnd[Math.min(n-1,i+1)]
+    // Outward is to the south, square to the neighbours.
+    const m=Math.hypot(g-e,h-f),d=centre+k*(u-(h-f)/m*q)
+    return b.coord(d,axis(d)+k*(v+(g-e)/m*q),y)
+  }
+  const back=(i:number,y:number)=>{const d=centre+k*-95.6,v=uijeongbuEnd[i][1];return b.coord(d,axis(d)+k*v,y)}
+  for(let i=0;i+1<n;i++){
+    const j=i+1,p=uijeongbuEnd[i][1],q=uijeongbuEnd[j][1],m=(p+q)/2
+    const quad=(key:string,lo:number,hi:number,o:number,color:number,tile?:number)=>b.quad(key,at(i,lo,o),at(j,lo,o),at(j,hi,o),at(i,hi,o),color,tile)
+    const door=open&&Math.max(p*k,q*k)>open[0]&&Math.min(p*k,q*k)<open[1]
+    const foot=Math.abs(m)>clear(Math.sign(m))+3?-1.7:door?deck+3.2:deck-1.16
+    b.quad('cement',back(i,deck-1.16),back(j,deck-1.16),at(j,deck-1.16),at(i,deck-1.16),0x8b8984,2.4)
+    // The doors take the lower part of the glass in the middle.
+    const from=Math.max(sill,foot)
+    if(foot<sill)quad('front-panel',foot,sill,0,hall.wall,2.4)
+    quad('steel',from,head,-.1,hall.glass)
+    quad('base',head,eave,0,0xa9aeae)
+    for(let l=1;l<6;l++){const h=head+(eave-head)*l/6;quad('base',h-.09,h+.09,.05,0x7f8686)}
+    for(let l=0;l<=3;l++){const h=from+(head-from)*l/3;b.rod('steel',at(i,h),at(j,h),.05,0xd3d8d7)}
+    // Uprights about 1.7 m apart.
+    const [e,f]=[at(i,from),at(j,from)],bays=Math.max(1,Math.round(Math.hypot(f.x-e.x,f.z-e.z)/1.7))
+    for(let l=0;l<bays;l++){const g=e.clone().lerp(f,l/bays),h=g.clone();h.y+=head-from;b.rod('steel',g,h,.05,0xd3d8d7)}
+    quad('base',eave,eave+.5,1.1,0x4d555b)
+    b.quad('base',at(i,eave),at(j,eave),at(j,eave,1.1),at(i,eave,1.1),0x747b7e)
+    b.quad('base',at(i,eave+.5,1.1),at(j,eave+.5,1.1),back(j,eave+.5),back(i,eave+.5),0x4d555b)
+  }
+  // Visor over the way in.
+  const root=tall*.74-1.7
+  for(let i=5;i<9;i++){
+    const o=(l:number)=>l===5?.2:6.4,y=(l:number)=>root+(l===5?.2:.9)
+    for(const [h,c] of [[0,0x747b7e],[.35,0x4d555b]] as const)b.quad('base',at(i,root+h),at(i+1,root+h),at(i+1,y(i+1)+h,o(i+1)),at(i,y(i)+h,o(i)),c)
+    b.quad('base',at(i,y(i),o(i)),at(i+1,y(i+1),o(i+1)),at(i+1,y(i+1)+.35,o(i+1)),at(i,y(i)+.35,o(i)),0x4d555b)
+  }
+}
+
+/** Long front of Jiksan (#19099, #31558): white tiles between red bands, a
+ *  row of small windows on a pink strip, tall green panes about the middle and
+ *  a green shaft under the sign. OSM gives one front of this length, left of a
+ *  train for Sinchang. The openings are counted, their sizes estimated. */
+export function jiksanFront(b:Batch,a:number,z:number,x:number,s:number,hall:Hall,axis:(d:number)=>number,band?:string){
+  const low=-1.7,tall=hall.top-low,mid=(a+z)/2,y=(share:number)=>low+tall*share
+  const pane=(key:string,o:number,w:number,p:number,q:number,color:number,out:number)=>{
+    const u=mid+o-w/2,v=mid+o+w/2,at=(d:number,h:number)=>b.coord(d,axis(d)+x+s*out,y(h))
+    b.quad(key,at(u,p),at(v,p),at(v,q),at(u,q),color,key==='front-panel'?1.6:undefined)
+  }
+  b.sweep('front-panel',a,z,[[x+s*.25,low],[x+s*.25,hall.top]],hall.wall,1.6,8,axis)
+  for(const [p,q] of [[.005,.03],[.2,.215],[.62,.635],[.755,.77],[.935,.96]])b.sweep('base',a,z,[[x+s*.28,y(p)],[x+s*.28,y(q)]],0xb4625c,1,8,axis)
+  // Sixteen windows, with wider gaps beside the shaft. Those next to it have
+  // a tall green pane below, between pink tiles.
+  for(const k of [-1,1]){
+    pane('front-panel',k*17.4,17.6,.635,.755,0xd9a9a2,.27)
+    pane('front-panel',k*8.8,9.4,.36,.62,0xd9a9a2,.27)
+    for(const [i,o] of [5.7,8.8,12,14.6,17.4,20,22.7,25.4].entries()){
+      pane('steel',k*o,1.35,.64,.75,0x47565c,.3)
+      if(i<3){
+        pane('steel',k*o,1.45,.36,.62,0x5b8f76,.3)
+        for(const h of [.42,.49,.56])pane('base',k*o,1.45,h,h+.005,0xc9d2cc,.32)
+      }
+    }
+    for(const o of [2,17.4,20.9])pane('steel',k*o,1.25,.38,.46,0x5b8f76,.3)
+  }
+  pane('front-panel',0,2.9,.215,.93,0xd9a9a2,.27)
+  pane('steel',0,1.1,.2,.93,0x5b8f76,.31)
+  // Ground floor: glazed doors on both sides of the shaft and wide windows.
+  for(const [o,w,q] of [[-21,6.4,.14],[-8,3,.16],[5.4,4.6,.16],[13.4,6,.16],[21.4,2.2,.15]]){
+    pane('steel',o,w,.004,q,0x3f5258,.3)
+    for(let i=0;i<=Math.round(w/1.5);i++)pane('base',o-w/2+w*i/Math.round(w/1.5),.07,.004,q,0xc9cdcb,.33)
+  }
+  if(!band)return
+  const d=mid+5.4,q=axis(d)+x+s*.42
+  b.box('paint',d,q,y(.183),.14,.8,6.2,0xb9bebf)
+  b.face(band,d,q+s*.08,y(.183),6.1,.712,s*HALF)
+}
+
 /** Half-round name sign on the roof: Juan (#25136), Dohwa (#18943), Gwanak
  *  (#28267), Sungkyunkwan Univ. (#25141, #26624) and Hwaseo (#24950). */
 export function discSign(b:Batch,d:number,x:number,y:number,name:string,color:number,rim=0x3e7f93){
