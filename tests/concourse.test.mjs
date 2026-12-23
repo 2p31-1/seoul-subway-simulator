@@ -230,6 +230,8 @@ test('colours of halls name real stations once',()=>{
       if(k==='pattern'){assert.ok(['cross','grid','check','patch','dash','strips','scatter','plain'].includes(v));continue}
       if(k==='lights'){assert.ok(['panel','along','line','spot'].includes(v));continue}
       if(['bench','tiled','clean','coffer'].includes(k)){assert.equal(v,true);continue}
+      if(k==='pad'){assert.ok(['square','round'].includes(v));continue}
+      if(k==='dadoTop'){assert.ok(v>.3&&v<1.6&&paint.dado);continue}
       if(k==='girth'){assert.ok(v>=.3&&v<=.9);continue}
       if(k==='polish'){assert.equal(v,true);continue}
       if(k==='band'){assert.equal(v,'none');continue}
@@ -345,4 +347,19 @@ test('the lamps of a hall reach its far end where the platform below is short',(
     if(Math.abs(at-st.d)>st.half+19)past++
   }
   assert.ok(past);assert.ok(!alongHall(st,trackD(hall,hall.z+1)))
+})
+test('Misa and Hanam City Hall have a round recess over the open area and dark stone round their columns',()=>{
+  for(const dir of [1,-1])for(const [name,kind] of [['미사','halo'],['하남시청','well']]){
+    const {m,st}=visit('K5',name,dir);m.platform();m.canopy()
+    const hall=stationHall(st),tall=hall.tall??0,edge=tall?hall.gate+3.4:hall.gate,top=hall.y+2.95+tall
+    const o=crownOval(kind,edge,hall.z,hall.left,hall.right),kit={material:()=>({}),has:()=>true,ownSign(){},sign(){}},b=new Batch(m.c,kit)
+    assert.ok(o.d-o.rd>edge+1.5&&o.d+o.rd<hall.z-1.5&&o.x-o.rx>hall.left+.9,name)
+    const lid=[],pads=[],sweep=b.sweep.bind(b),pole=b.pole.bind(b)
+    b.sweep=(k,u,v,p,...r)=>{if(k==='ceiling-panel'&&p.every(q=>Math.abs(q[1]-top)<.001))lid.push([u,v,p[0][0],p[1][0]]);if(k==='paving-gloss'&&v-u<3)pads.push(p);sweep(k,u,v,p,...r)}
+    b.pole=(k,d,x,y,r,h,...q)=>{if(h<.02&&r>.9)pads.push([d,x]);pole(k,d,x,y,r,h,...q)}
+    buildHall(b,st,hall,m.dress(),m.labels)
+    // The flat ceiling leaves the recess open.
+    assert.ok(lid.length>8&&!lid.some(([u,v,l,r])=>u<o.d&&v>o.d&&l<o.x&&r>o.x),name)
+    assert.ok(pads.length>=6,name)
+  }
 })

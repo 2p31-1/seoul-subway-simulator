@@ -169,7 +169,8 @@ type Top={crown?:Crown}
 /** Large wall panels where the platform has tiles, coloured bands across the
  * ceiling through the rows of columns, and an upper floor that looks down
  * into the high part over a glass or a barred railing. */
-type Extra={gates?:'arms'|'steel'|'blue',cladding?:'panel'|'brick'|'upright'|'course',gallery?:'glass'|'bars',/** Deep pyramids in a concrete ceiling. */coffer?:boolean}
+type Extra={gates?:'arms'|'steel'|'blue',cladding?:'panel'|'brick'|'upright'|'course',gallery?:'glass'|'bars',/** Deep pyramids in a concrete ceiling. */coffer?:boolean,
+  /** Dark stone let into the floor round every column. */pad?:'square'|'round',/** Height of the stone along the foot of the walls. */dadoTop?:number}
 /** Depth of the upper floor behind its railing. */
 const ledge=3.4
 /** Shape and facing of the columns where they differ from the platform's.
@@ -179,7 +180,7 @@ type Row={route:string,ids:string[],pattern?:Pattern,lights?:Lights,bench?:boole
 type Paint={pattern?:Pattern,open?:boolean,lights?:Lights,bench?:boolean,tiled?:boolean,tall?:number,polish?:boolean,bare?:boolean}&Column&Top&Extra&{crownColor?:number,lattice?:number}&Partial<Record<typeof shades[number],number>>
 const paints=new Map<string,Paint>()
 for(const row of rows as Row[]){
-  const paint:Paint={pattern:row.pattern,open:row.booth==='none',lights:row.lights,bench:row.bench,tiled:row.tiled,tall:row.tall,polish:row.polish,bare:row.band==='none',column:row.column,shell:row.shell,clean:row.clean,girth:row.girth,coffer:row.coffer,crown:row.crown,gates:row.gates,cladding:row.cladding,gallery:row.gallery,
+  const paint:Paint={pattern:row.pattern,open:row.booth==='none',lights:row.lights,bench:row.bench,tiled:row.tiled,tall:row.tall,polish:row.polish,bare:row.band==='none',column:row.column,shell:row.shell,clean:row.clean,girth:row.girth,coffer:row.coffer,pad:row.pad,dadoTop:row.dadoTop,crown:row.crown,gates:row.gates,cladding:row.cladding,gallery:row.gallery,
     lattice:row.lattice?parseInt(row.lattice.slice(1),16):undefined,
     crownColor:row.crownColor?parseInt(row.crownColor.slice(1),16):undefined}
   for(const key of shades){const v=row[key];if(v?.startsWith('#'))paint[key]=parseInt(v.slice(1),16)}
@@ -668,11 +669,11 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   const sheet=(k:string,d:number,l:number,r:number,low:number,high:number,color:number,tile=1)=>
     b.quad(k,b.coord(d,l,low),b.coord(d,l,high),b.coord(d,r,high),b.coord(d,r,low),color,tile)
   // Some halls have stone along the foot of the walls and columns.
-  const {dado}=paint
+  const {dado,dadoTop=1.2}=paint
   if(dado!==undefined){
     for(const [x,s] of [[left,1],[right,-1]] as const)
-      b.sweep('paving',a,z,[[x+s*.008,y+.13],[x+s*.008,y+1.2]],dado,finishPitch.paving)
-    sheet('paving',a+.008,left,right,y+.13,y+1.2,dado,finishPitch.paving)
+      b.sweep('paving',a,z,[[x+s*.008,y+.13],[x+s*.008,y+dadoTop]],dado,finishPitch.paving)
+    sheet('paving',a+.008,left,right,y+.13,y+dadoTop,dado,finishPitch.paving)
   }
   // Outside the gates some halls are open to the storey above. A pale beam
   // runs round the opening at the height of its floor.
@@ -716,7 +717,7 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   for(const x of [...mouths,right+mouthWidth/2]){
     const l=x-mouthWidth/2
     sheet(key,z,from,l,y,top,wall,pitch);sheet('base',z-.012,from,l,y,y+.13,0x2a2829)
-    if(dado!==undefined&&l-from>.01)sheet('paving',z-.008,from,l,y+.13,y+1.2,dado,finishPitch.paving)
+    if(dado!==undefined&&l-from>.01)sheet('paving',z-.008,from,l,y+.13,y+dadoTop,dado,finishPitch.paving)
     if(l<right)sheet(key,z,l,l+mouthWidth,head,top,wall,pitch)
     from=l+mouthWidth
   }
@@ -725,14 +726,17 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   const lid=pale(above),bright=(d:number)=>2.2+.12*Math.cos((d-gate)*PI/1.5)
   const panels=(u:number,v:number,l:number,r:number,h=top)=>
     b.sweep('ceiling-panel',u,v,[[l,h],[r,h]],lid,finishPitch['ceiling-panel'],1.5,undefined,bright)
-  const oval=paint.crown&&crownOval(paint.crown,gate,z,left,right)
+  const oval=paint.crown&&crownOval(paint.crown,tall?loft:gate,z,left,right)
   // Hoops and the disc hang below a whole ceiling.
-  const recess=oval&&(paint.crown==='louver'||paint.crown==='halo')
-  if(recess)crownCeiling(oval,a,z,left,right,panels)
+  const recess=oval&&(paint.crown==='louver'||paint.crown==='halo'||paint.crown==='well')
+  if(recess){
+    if(tall)panels(a,loft,left,right)
+    crownCeiling(oval,tall?loft:a,z,left,right,(u,v,l,r)=>panels(u,v,l,r,top+tall))
+  }
   else if(paint.coffer)coffers(b,a,z,gate,left,right,top,lid,panels)
   else{panels(a,loft,left,right);panels(paint.gallery&&tall?loft-ledge:loft,z,left,right,top+tall)}
   const rim=above
-  if(oval)hallCrown(b,paint.crown!,oval,top,paint.crownColor??rim,rim,d=>d>a+1.6&&d<z-2&&Math.abs(d-gate)>1.8)
+  if(oval)hallCrown(b,paint.crown!,oval,top+tall,paint.crownColor??rim,rim,d=>d>a+1.6&&d<z-2&&Math.abs(d-gate)>1.8)
   if(paint.lattice!==undefined&&!tall){
     const c=paint.lattice,w=.24,strip=(u:number,v:number,l:number,r:number)=>b.sweep('paint',u,v,[[l,top-.006],[r,top-.006]],c)
     for(const x of [left+aisle,right-aisle])strip(a,z,x-w,x+w)
@@ -790,7 +794,11 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
       // Joints of the curved panels.
       if(finish.clad==='panel'&&dress.round)for(const at of [.75,1.48,2.21])part('steel',y+at,.014,.004,0x77787a)
       if(paint.stripe!==undefined)for(const at of [.62,2.24])part('paint',y+at,.2,.006,paint.stripe)
-      if(dado!==undefined&&!paint.clean)part('base',y+.67,1.06,.004,dado)
+      if(dado!==undefined&&!paint.clean)part('base',y+(.14+dadoTop)/2,dadoTop-.14,.004,dado)
+      if(paint.pad==='round')b.pole('base',d,x,y+.004,r+.42,.012,0x34353a)
+      else if(paint.pad){
+        const e=r+.4;b.sweep('paving-gloss',d-e,d+e,[[x-e,y+.01],[x+e,y+.01]],0x34353a,finishPitch.paving)
+      }
       b.face('shadow',d,x,y+.016,2,2,0,0xffffff,-HALF)
       posts.push([d,x,r,h])
       // A round bench hugs the second pair of columns outside the gates where one is photographed.

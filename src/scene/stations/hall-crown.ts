@@ -8,9 +8,10 @@ import {airOutlet} from './platform-form.ts'
 // halo    Dasan and Jangja Lake Park, an oval recess with a lit rim
 // drop    Donggureung, a disc of downlights round the head of one column
 // rings   Amsa History Park, hoops of light under an open black ceiling
+// well    Hanam City Hall on Line 5, a plain blue-grey round recess with panel lights
 // Shapes from photographs, sizes are estimates. See docs/seoul-concourse.md.
-export type Crown='louver'|'halo'|'drop'|'rings'
-export const crowns:readonly Crown[]=['louver','halo','drop','rings']
+export type Crown='louver'|'halo'|'drop'|'rings'|'well'
+export const crowns:readonly Crown[]=['louver','halo','drop','rings','well']
 export type Oval={d:number,x:number,/** Half length and half width. */rd:number,rx:number}
 /** Where the feature lies, halfway between the gates and the exits. */
 export function crownOval(kind:Crown,gate:number,z:number,left:number,right:number):Oval{
@@ -51,7 +52,7 @@ export function hallCrown(b:Batch,kind:Crown,o:Oval,h:number,color:number,panel:
       b.quad(key,at(u,m(x),up),at(u,x,up),at(v,q,up),at(v,m(q),up),c,tile)
     }
   }
-  if(kind==='louver'||kind==='halo')ring('base',1,-.003,1.13,-.003,panel)
+  if(kind==='louver'||kind==='halo'||kind==='well')ring('base',1,-.003,1.13,-.003,panel)
   if(kind==='louver'){
     ring('paint',1,0,1,.42,color,true)
     disc('base',1,.42,0x16283f)
@@ -70,6 +71,16 @@ export function hallCrown(b:Batch,kind:Crown,o:Oval,h:number,color:number,panel:
     for(let i=0;i<10;i++){
       const t=Math.PI*(i+.5)/5
       b.pole('lamp',o.d+Math.cos(t)*o.rd*.62,o.x+Math.sin(t)*o.rx*.62,h+.27,.07,.02,0xf2f5ff)
+    }
+  }else if(kind==='well'){
+    ring('paint',1,0,1,.4,color,true)
+    disc('ceiling-panel',1,.4,color,4.8)
+    const grid=(k:string,d:number,x:number,w:number,up:number,c:number)=>
+      b.quad(k,at(d-w,x-w,up),at(d-w,x+w,up),at(d+w,x+w,up),at(d+w,x-w,up),c)
+    for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++){
+      const d=o.d+i*2.1,x=o.x+j*2.1
+      if(!inOval(o,d,x,-.6))continue
+      grid('steel',d,x,.33,.385,0xc6c9c8);grid('lamp',d,x,.29,.375,0xe8f0ff)
     }
   }else if(kind==='drop'){
     const low=-.3
