@@ -17,6 +17,7 @@ import {gapAt,sideRoads} from '../../src/scene/way.ts'
 import {hanLayout} from '../../src/scene/han.ts'
 import {guroLayout} from '../../src/scene/guro-yard.ts'
 import {neighbourRoads} from '../../src/scene/stations/neighbour.ts'
+import {mappedAxes,onMap} from '../../src/scene/mapped-roads.ts'
 import {gwangmyeongLayout} from '../../src/scene/gwangmyeong.ts'
 import {platformEnd} from '../../src/scene/turnout.ts'
 
@@ -73,6 +74,7 @@ function roads(c,d){
     const hall=gwangmyeongLayout(s.d,c.dir)
     if(d>=hall.start&&d<=hall.end)return hall.tracks
   }
+  if(onMap(c,d))return [...own,...mappedAxes(c,d)]
   const side=s.siding?sideRoads(c,d).filter(x=>own.every(y=>Math.abs(x-y)>.3)):[]
   return [...own,...side,...neighbourRoads(c,d,d+1).map(r=>r.axis(d))]
 }

@@ -14,6 +14,7 @@ import {namwiryeWall} from './namwirye.ts'
 import {campusOffset,hanyangRoads,hillGrid,hillLevel,onHanyangHill,refineHanyang} from './hanyang-seoul.ts'
 import {neighbourMapped} from './stations/neighbour.ts'
 import {besideIsland,onIsland} from './daebang-platforms.ts'
+import {mappedRow} from './mapped-roads.ts'
 import {onSuwonIsland,wideRow} from './wide-yards.ts'
 import {SidetrackLevels,drawSidetrackBed,onPlatform,sidetrackMastClear} from './sidetrack-support.ts'
 import {hanyangOverlay} from './hanyang-yard.ts'
@@ -484,7 +485,7 @@ export class SeoulLand{
     if(yongsanNorthMapped(this.c,cx,cz))return
     if(gyeongwonMapped(this.c,cx,cz))return
     if(oksuMapped(this.c,cx,cz)||neighbourMapped(this.c,cx,cz))return
-    if(this.c.line.code.startsWith('K1')&&yeongdeungpoMapped(cx,cz)||oryuMappedYard(this.c,cx,cz))return
+    if(mappedRow(this.c,cx,cz)||this.c.line.code.startsWith('K1')&&yeongdeungpoMapped(cx,cz)||oryuMappedYard(this.c,cx,cz))return
     if(guroRightOfWay(this.c,cx,cz)||geumjeongMapped(this.c,cx,cz)||arexMappedSiding(this.c,cx,cz))return
     if(this.c.line.code==='K1'){
       const t=-.866*(cx+9573)+.5*(cz-7760),q=-.5*(cx+9573)-.866*(cz-7760)

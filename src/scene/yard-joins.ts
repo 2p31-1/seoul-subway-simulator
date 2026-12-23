@@ -5,6 +5,7 @@ import {aerial} from './catenary.ts'
 import type {Batch} from './geometry.ts'
 import {guroLayout} from './guro-yard.ts'
 import {hanLayout} from './han.ts'
+import {onMap} from './mapped-roads.ts'
 import {bankFoot} from './rail-ground.ts'
 import {railCentre} from './turnout.ts'
 import {vergeLand} from './verge.ts'
@@ -36,7 +37,7 @@ export interface YardMap{
 // Yards with a model of their own bring all their roads together.
 function modelled(c:Course,d:number){
   const st=c.nearest(d)
-  return !!hanLayout(c,d)||!!yongsanNorthAxes(c,d)||!!guroLayout(c,d)||
+  return onMap(c,d)||!!hanLayout(c,d)||!!yongsanNorthAxes(c,d)||!!guroLayout(c,d)||
     c.line.code.startsWith('K1')&&st.stop.code==='139'&&Math.abs(d-st.d)<500
 }
 // The running road nearest to a siding on this side.

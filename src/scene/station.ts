@@ -617,11 +617,11 @@ export class Station {
     const trainHalf=this.c.halfTrain
     let start=this.a,end=this.z
     const extensions:{a:number;z:number;doors:number[]}[]=[]
-    // The four-car Gwangmyeong shuttle stops at the centre of Sindorim
-    // and towards one end of Guro. Leave all six unused bays closed.
-    if(this.c.line.code==='K1G'&&['140','141'].includes(st.stop.code)){
+    // The four-car Gwangmyeong shuttle stops in the middle of platforms for
+    // ten cars, and towards one end at Guro. Leave all six unused bays closed.
+    if(this.c.line.code==='K1G'&&(st.platformLength||st.stop.code==='141')){
       for(const dir of [-1,1]){
-        const count=st.stop.code==='140'?3:dir===this.c.dir?0:6
+        const count=st.stop.code!=='141'?3:dir===this.c.dir?0:6
         if(!count)continue
         const split=st.d+dir*trainHalf,doors:number[]=[]
         for(let i=0;i<count;i++)for(const dz of t.doors)

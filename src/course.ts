@@ -5,6 +5,9 @@ export interface TrackStop {
   d:number;i:number;side:Dir;src:number;span?:number;platformLength?:number;width?:number;level?:string
   layout?:'side'|'island'|'stacked'|'twin';platform?:string
   siding?:'outer'|'inner'|'through'|'bypass'|'flank'|'middle'|'beside'|'behind';parallel?:boolean
+  /** Length of the platform north and south of the stop, where the train does
+   * not stop at its middle. */
+  reach?:[north:number,south:number]
   // The road passes this station without a platform of its own.
   absent?:boolean
   ground?:number;railZ?:number;platformDepth?:number;elevationSource?:'toei'|'shared'|'published'|'model'
@@ -17,7 +20,10 @@ export type Track = {sections?:import('./seoul/track-spacing.ts').RunningSection
   /** Points of the ground between two stations that leave the straight line. */
   field?:[d:number,altitude:number][];
   /** The land beside open cuts, distance and level, one list for each leg. */
-  surface?:[d:number,level:number][][]}
+  surface?:[d:number,level:number][][];
+  /** The part that runs over roads of the map (seoul/rail-map.ts), with their
+   * rail levels. Its plan needs no fairing. */
+  rails?:{from:number,to:number,level:[d:number,y:number][]}}
 export type Tracks = Record<string,[Track,Track]>
 export type Frame = {x:number;y:number;z:number;dx:number;dz:number;yaw:number;pitch:number;roll:number}
 export type Profile = {tunnel:boolean;limit:number;curve:number;grade:number}
@@ -118,6 +124,15 @@ export class Course {
       V[i]=Math.min(line.max,data.zones[q][2]||line.max)
       T[i]=data.zones[q][1]
       Y[i]=elevation(data.profile,d)
+    }
+    if(data.rails){
+      const {from,to,level}=data.rails
+      for(let i=Math.ceil((from+margin)/STEP),k=1;i*STEP-margin<=to;i++){
+        const d=i*STEP-margin
+        while(k<level.length-1&&level[k][0]<d)k++
+        const [a,y]=level[k-1],[b,z]=level[k]
+        Y[i]=mix(y,z,(d-a)/(b-a))
+      }
     }
     if(smoothCurves&&line.code.startsWith('K'))easeRailCurves(X,Z,T,line,path===data.path?data:{...data,path},halfPlatform,STEP,margin)
     else{
