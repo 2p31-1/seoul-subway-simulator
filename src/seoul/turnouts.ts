@@ -1,7 +1,10 @@
 import type {Course} from '../course.ts'
 import {mix,smoothstep} from '../lines.ts'
 import {scissorsAxes} from '../scene/gaehwa.ts'
-import {hanyangSide} from '../scene/hanyang-yard.ts'
+import {geumjeongThrough} from '../scene/geumjeong.ts'
+import {everlineAxes} from '../scene/stations/everline-yard.ts'
+import {hanyangOuter,hanyangSide} from '../scene/hanyang-yard.ts'
+import {incheonStart} from '../scene/incheon-terminal.ts'
 import {oryuAxes} from '../scene/oryu-yard.ts'
 import {platformReach,railCentre} from '../scene/turnout.ts'
 import {depotLead} from '../scene/way.ts'
@@ -27,18 +30,21 @@ export interface Turnout{
 
 // Offsets of the roads beside the player's. Some are drawn by modules of their
 // own: the loops at Hanyang Univ. at Ansan, the yards at Oryu-dong and
-// Seongsu, the points outside Gaehwa and the sidings which come from the map.
-type Axes=(d:number)=>number[]
+// Seongsu, the points outside Gaehwa, the through tracks at Geumjeong, the
+// crossovers of the EverLine and the sidings which come from the map. Those are only drawn in part. `whole` asks
+// for all of their length.
+type Axes=(d:number,whole?:boolean)=>number[]
 function around(c:Course,a:number,z:number):Axes{
-  const joins=joinsBetween(c,a,z)
-  return d=>{
+  const joins=joinsBetween(c,a,z),terminal=incheonStart(c)
+  return (d,whole)=>{
     const out=yongsanNorthRoads(c,d)??roadAxes(c,d,false)
     const loop=hanyangSide(c,d,-1)
-    if(loop)out.push(-loop)
-    out.push(...oryuAxes(c,d),...scissorsAxes(c,d),...depotLead(c,d),...seongsuLinks(c,d))
-    // way.ts lays the mapped sidings in the open, clear of the platforms.
+    if(loop)out.push(hanyangOuter(c,d)-loop)
+    out.push(...oryuAxes(c,d),...scissorsAxes(c,d),...depotLead(c,d),...geumjeongThrough(c,d),...everlineAxes(c,d),...seongsuLinks(c,d))
+    // way.ts lays the mapped sidings in the open, clear of the platforms and
+    // of the terminal at Incheon.
     const st=c.nearest(d)
-    if(!c.tunnel(d)&&(st.absent||Math.abs(d-st.d)>=platformReach(c,st,d-st.d)))for(const j of joins){
+    if(whole||!c.tunnel(d)&&!(terminal!==undefined&&(d-terminal)*c.dir>=0)&&(st.absent||Math.abs(d-st.d)>=platformReach(c,st,d-st.d)))for(const j of joins){
       const from=j.points[0][0],to=j.points.at(-1)![0]
       // Some come from another level and meet the running road beyond.
       if(d>=from&&d<=to&&Math.abs(mix(j.rise[0],j.rise[1],smoothstep(from,to,d)))<.4)out.push(joinOffset(j,d))
@@ -68,32 +74,36 @@ function find(c:Course,a:number,z:number):Turnout[]{
   const gauge=2*railCentre(c.line.train.gauge)
   const axes=around(c,a-130,z+130)
   // Other roads on one side, nearest first. One on the same rails is no other.
-  const beside=(d:number,side:number)=>axes(d).map(x=>x*side).filter(x=>x>.0005).sort((p,q)=>p-q)
+  const beside=(d:number,side:number,whole=false)=>axes(d,whole).map(x=>x*side).filter(x=>x>.0005).sort((p,q)=>p-q)
   const within=(list:number[])=>list.findLast(x=>x<gauge)??-Infinity
   const beyond=(list:number[])=>list.find(x=>x>=gauge)??Infinity
   // How many are about to pass the point where the rails cross.
-  const count=(list:number[])=>list.filter(x=>x>.7&&x<gauge).length
+  const count=(list:number[],least:number)=>list.filter(x=>x>least&&x<gauge).length
   const nearest=(list:number[],x:number)=>list.reduce((p,q)=>Math.abs(q-x)<Math.abs(p-x)?q:p,Infinity)
   let last=[beside(a,-1),beside(a,1)]
   for(let d=a+step;d<=z;d+=step){
     const now=[beside(d,-1),beside(d,1)]
     for(const i of [0,1]){
-      const side=i?1:-1,p=last[i],q=now[i],n=count(p),m=count(q)
+      const side=i?1:-1,p=last[i],q=now[i]
+      // One road can come in while another goes on to its blade.
+      const least=count(p,.7)===count(q,.7)?.35:.7,n=count(p,least),m=count(q,least)
       const opens=n>m&&beyond(q)-within(p)<1?1:n<m&&beyond(p)-within(q)<1?-1:0
       if(!opens)continue
       let from=opens>0?d-step:d,to=opens>0?d:d-step
       const inside=Math.max(n,m)
       for(let k=0;k<16;k++){
         const at=(from+to)/2
-        if(count(beside(at,side))>=inside)from=at
+        if(count(beside(at,side),least)>=inside)from=at
         else to=at
       }
       const frog=(from+to)/2
-      // Follow the same road back to where its blade meets the stock rail.
+      // Follow the same road back to where its blade meets the stock rail,
+      // which can be under a platform. Where it runs into a third road that
+      // opens again, their meeting is the nearest it comes.
       let toe=frog,gap=gauge,pace=0
       while(gap>=blade&&(frog-toe)*opens<120){
-        const next=nearest(beside(toe-opens,side),gap-pace)
-        if(Math.abs(next-gap+pace)>.6)break
+        const next=nearest(beside(toe-opens,side,true),gap-pace)
+        if(Math.abs(next-gap+pace)>.6||gap<=.7&&next>gap)break
         pace=gap-next
         toe-=opens
         gap=next

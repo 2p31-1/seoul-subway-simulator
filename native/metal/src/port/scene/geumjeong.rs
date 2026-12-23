@@ -103,6 +103,25 @@ pub fn geumjeong_level(c: &Course, x: f64, z: f64, y: f64) -> f64 {
     y + (h - 0.593 - y) * t
 }
 
+// Line 1 has the two through tracks between its own. They run into its
+// pair on either side of the station, this far from the running road.
+fn merged(c: &Course, d: f64, r: f64) -> f64 {
+    gap_at(c, d) * (1. - smoothstep(134., 258., r)) / 3.
+}
+/// Offsets of the through tracks where they join Line 1.
+pub fn geumjeong_through(c: &Course, d: f64) -> Option<[f64; 2]> {
+    if c.line.code == "K4" {
+        return None;
+    }
+    let st = c.nearest(d);
+    let r = (d - st.d).abs();
+    if r > 258. || st.stop.name != "금정" || st.layout.as_deref() != Some("twin") {
+        return None;
+    }
+    let x = merged(c, d, r);
+    Some([x, gap_at(c, d) - x])
+}
+
 fn transfer_road(b: &Batch, d: f64, roads: &[f64], index: usize) {
     let c = &*b.course;
     let x = roads[index];
@@ -125,9 +144,8 @@ fn transfer_road(b: &Batch, d: f64, roads: &[f64], index: usize) {
             return 0.;
         }
         if merge {
-            let g = gap_at(c, at);
-            let q = g * (1. - smoothstep(134., 258., r)) / 3.;
-            return (if x < gap / 2. { q } else { g - q }) - x;
+            let q = merged(c, at, r);
+            return (if x < gap / 2. { q } else { gap_at(c, at) - q }) - x;
         }
         let tip = if at < d { left } else { right };
         (tip.1 - x) * smoothstep(105., (tip.0 - d).abs(), r)
