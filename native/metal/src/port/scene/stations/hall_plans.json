@@ -262,6 +262,7 @@
   {"route": "Kc", "ids": ["K111"], "photos": [19656], "lanes": 5},
   {"route": "Kc", "ids": ["K119"], "photos": [23901, 32677], "lanes": 7},
   {"route": "Kc", "ids": ["K120"], "photos": [26877], "lanes": 6},
+  {"route": "Kf", "ids": ["K120"], "photos": [26877], "lanes": 6},
   {"route": "Kc", "ids": ["K125"], "photos": [31723], "lanes": 5},
   {"route": "Kc", "ids": ["K130"], "photos": [31784], "lanes": 4},
   {"route": "Kc", "ids": ["K132"], "photos": [31777, 20205], "lanes": 4},
