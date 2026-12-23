@@ -282,6 +282,7 @@ impl Trip {
             hidden_from_probe: &hidden,
             size: self.size,
             low: self.game.preferences.quality == Quality::Low,
+            grade: Default::default(),
         };
         self.renderer.frame(&frame, self.size)
     }

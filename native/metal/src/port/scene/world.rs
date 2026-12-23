@@ -169,6 +169,9 @@ pub struct RailWorld {
     /// The saloon cameras to draw before the scene.
     pub feed: Option<FeedShots>,
     pub resolution: ResolutionPolicy,
+    /// The device is too slow: take the pictures of the river and of the
+    /// saloon cameras less often.
+    pub sparing: bool,
     /// Goes up when the reflections of the station have to be taken again.
     pub settings: u32,
     pub day: LightMode,
@@ -274,6 +277,7 @@ impl RailWorld {
             reflection: Reflection::default(),
             feed: None,
             resolution: ResolutionPolicy::new(),
+            sparing: false,
             settings: 0,
             day: LightMode::Day,
             disaster: None,
@@ -812,7 +816,7 @@ impl RailWorld {
             let e = &self.view.eye;
             let camera = rivers::Eye { position: e.position, quaternion: e.rotation, fov: e.fov, aspect: e.aspect, far: e.far };
             let d = if self.view.flying() { self.view.eye_distance } else { sim.position };
-            self.reflection = self.rivers.reflect(&camera, d, self.day, self.lighting.fog.density, now);
+            self.reflection = self.rivers.reflect(&camera, d, self.day, self.lighting.fog.density, now, self.sparing);
         }
         let Reflection { strength, level, mirror } = self.reflection;
         self.kit.edit(WATER, false, |m| {
@@ -822,7 +826,10 @@ impl RailWorld {
                 m.set_param("mirrorVP", mirror.combined.elements.to_vec());
             }
         });
-        self.feed = if self.view.mode == Mode::Cab && self.disaster.is_none() { self.player.feed(now, low) } else { None };
+        // Each of these draws the scene once more, so not both in one frame.
+        let busy = mirror.is_some() && !settle;
+        let watched = self.view.mode == Mode::Cab && self.disaster.is_none() && !busy;
+        self.feed = if watched { self.player.feed(now, low || self.sparing) } else { None };
         self.player.finish(sink, settle);
     }
     /// `checkContact`: what the player's train has run into. The caller

@@ -175,6 +175,8 @@ pub struct Session {
     /// The start screen has to tell of it.
     news: bool,
     meter: Meter,
+    /// Shown behind the frame counter.
+    pub note: String,
     /// Milliseconds since 1970.
     wall: f64,
     now: f64,
@@ -201,6 +203,7 @@ impl Session {
             saved: None,
             news: false,
             meter: Meter::default(),
+            note: String::new(),
             wall: 0.,
             now: 0.,
             orders: Vec::new(),
@@ -678,6 +681,9 @@ impl Session {
             show.hidden = ride.game.hidden;
             show.rate = ride.game.rate as u32;
             show.fps.clone_from(&self.meter.text);
+            if let Some(text) = show.fps.as_mut().filter(|_| !self.note.is_empty()) {
+                *text += &format!(" · {}", self.note);
+            }
             show.score = ride.scored.is_some_and(|at| ride.game.sim.elapsed - at <= 5.);
         }
         if std::mem::take(&mut self.news) {
