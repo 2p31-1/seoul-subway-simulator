@@ -363,6 +363,21 @@ impl RailWorld {
         self.view.mode = Mode::Free;
         self.stream.refresh();
     }
+    /// Both ends of the way through every exit of a station: the street in
+    /// front of it, and the stairs to the platforms. One without exits only
+    /// has the platforms.
+    #[cfg(any(test, feature = "oracle"))]
+    pub fn ways(&self, station: usize) -> Vec<super::passages::Arrival> {
+        let (c, st) = (&*self.course, &self.course.stations[station]);
+        let p = c.frame(st.d);
+        let near = |e: &&super::subway_entrances::Entry| e.station == st.stop.name && (p.x - e.x).hypot(p.z - e.z) < 500.;
+        let ways = super::subway_entrances::entrances().filter(near);
+        let mut out: Vec<_> = ways.flat_map(|e| [Passages::street(e, st.d, &*self.air.1), Passages::inside(c, st, Some(e))]).collect();
+        if out.is_empty() {
+            out.push(Passages::inside(c, st, None));
+        }
+        out
+    }
     /// `move_flight`, and where the frame after it finds the person.
     #[cfg(any(test, feature = "oracle"))]
     pub fn step_flight(&mut self, sim: &Simulation, dt: f64, held: Controls) {
