@@ -322,3 +322,14 @@ test('Yongdap has its hall at street level and nothing over the tracks',()=>{
     assert.ok(!boxes.some(q=>q.w>15&&q.l>10&&q.y>6),String(dir))
   }
 })
+test('walls and ceilings of a hall under the platforms shut out the sun, and tunnels need no such pass',()=>{
+  for(const [route,name,open] of [['K1','양주',true],['Kf','가평',true],['K3','일원',false]]){
+    const {plan,tracks}=departure(db,route,0,1),c=new Course(plan.line,1,tracks),st=c.stations.find(s=>s.stop.name===name)
+    const m=new Station(c,kit,st,{},null,{});m.platform();m.furniture();m.canopy()
+    m.hall??=stationHall(st);m.jobs=[]
+    const under=m.hall.under
+    assert.ok(m.visit(true,()=>under?c.frame(st.d).y+m.hall.y-.3:1e4),name)
+    const faces=[];m.upstairs.group.traverse(o=>{if(o.isMesh&&!o.isInstancedMesh)faces.push(o.castShadow)})
+    assert.ok(faces.length>3&&faces.every(v=>v===open),name)
+  }
+})

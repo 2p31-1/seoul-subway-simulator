@@ -368,7 +368,10 @@ export class Station {
       mirrorLamps(b,b.lamps,[hall],hall.y,3,hall.doors?[]:[hall.well,...hall.moving?[hall.moving]:[]].flatMap(([from,to])=>hallHoles(hall).map(([left,right])=>({from,to,left,right}))))
       b.lamps=undefined
       hallFooting(b,this.st,hall,ground)
-      this.group.add(b.finish().group)
+      const {group}=b.finish()
+      // Above the ground the walls and the ceiling keep the sun out.
+      if(this.outdoor)group.traverse(o=>{if(o instanceof T.Mesh&&o.receiveShadow&&!(o.material as T.Material).transparent)o.castShadow=true})
+      this.group.add(group)
     }
     this.upstairs!.group.visible=near
     if(this.shaft)this.shaft.group.visible=!near
