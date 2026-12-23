@@ -72,14 +72,15 @@ export function buried(c:Course,hall:Hall,ground:(x:number,z:number)=>number){
 /** Length of the stairs of an exit, with the landing behind them. */
 export const mouthRun=(hall:Hall)=>.6+(hall.climb??0)*.3+1.1
 
-/** Cross bands, bands both ways, a chequerboard, or short dark dashes. */
-type Pattern='cross'|'grid'|'check'|'dash'
+/** Cross bands, bands both ways, a chequerboard, short dark dashes, or a few
+ * dark patches far apart. */
+type Pattern='cross'|'grid'|'check'|'dash'|'patch'
 const shades=['wall','floor','inlay','post','stripe','ceiling','booth','door','dado'] as const
-type Row={route:string,ids:string[],pattern?:Pattern}&Partial<Record<typeof shades[number],string>>
-type Paint={pattern?:Pattern,open?:boolean}&Partial<Record<typeof shades[number],number>>
+type Row={route:string,ids:string[],pattern?:Pattern,/** Shape of the columns where it is not that of the platform. */round?:boolean,/** A round bench seen in photographs of a hall on Lines 5 and 6. */ring?:boolean}&Partial<Record<typeof shades[number],string>>
+type Paint={pattern?:Pattern,open?:boolean,round?:boolean,ring?:boolean}&Partial<Record<typeof shades[number],number>>
 const paints=new Map<string,Paint>()
 for(const row of rows as Row[]){
-  const paint:Paint={pattern:row.pattern,open:row.booth==='none'}
+  const paint:Paint={pattern:row.pattern,open:row.booth==='none',round:row.round,ring:row.ring}
   for(const key of shades){const v=row[key];if(v?.startsWith('#'))paint[key]=parseInt(v.slice(1),16)}
   for(const id of row.ids)paints.set(row.route+'/'+id,paint)
 }
@@ -228,6 +229,7 @@ function booth(b:Batch,hall:Hall,color:number,print:string){
 export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Labels){
   const {y,a,z,gate,left,right,well:[w0,w1],flights,mouths}=hall,{finish}=dress
   const paint=paints.get(b.course.line.code.slice(0,2)+'/'+st.stop.code)??{}
+  const round=paint.round??dress.round
   const wall=paint.wall??dress.wall,post=paint.post??dress.post,slab=paint.floor??dress.floor
   const top=y+room,key='wall-'+finish.wall,pitch=finishPitch[key as keyof typeof finishPitch]
   const print=hallSigns(b,st)
@@ -250,6 +252,8 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   if(pattern==='grid')for(const x of [left+(right-left)*.36,left+(right-left)*.64])band(gate+1.4,z-.8,x-.2,x+.2)
   if(pattern==='check')for(const [u,v] of fields)for(let i=0,d=u;d+.8<=v;i++,d+=.8)
     for(let x=l0+(i%2)*.8;x+.8<=r0;x+=1.6)band(d,d+.8,x,x+.8)
+  if(pattern==='patch')for(const [u,v] of fields)for(let i=0,d=u+.6;d+.8<=v;i++,d+=2.4)
+    for(let x=l0+.8+(i%3)*1.6;x+1.2<=r0;x+=4.8)band(d,d+.8,x,x+1.2)
   if(pattern==='dash')for(const [u,v] of fields)for(let i=0,d=u;d+.6<=v;i++,d+=.6)
     for(let x=l0+.3+(i%2)*.6;x+.5<r0;x+=1.2)b.face('base',d,x+.25,y+.005,.5,.09,0,inlay,-HALF)
   // Tactile path from the stairs through the wide gate to both exits.
@@ -314,17 +318,17 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
       const h=room,r=finish.radius*.95
       // None stands in the way of the stairs, where islands lie off the middle.
       if(d>w0-r-.2&&d<w1+1.5&&flights.some(f=>Math.abs(x-f.x)<f.width/2+r+.3))continue
-      const skin=finish.clad==='tile'?dress.round?'post-tile':'post-tile-flat':finish.clad==='steel'?'steel':'base'
-      const part=(m:string,at:number,tall:number,grow:number,c:number)=>dress.round?b.pole(m,d,x,at,r+grow,tall,c)
+      const skin=finish.clad==='tile'?round?'post-tile':'post-tile-flat':finish.clad==='steel'?'steel':'base'
+      const part=(m:string,at:number,tall:number,grow:number,c:number)=>round?b.pole(m,d,x,at,r+grow,tall,c)
         :b.box(m,d,x,at,(r+grow)*1.6,tall,(r+grow)*1.6,c)
-      if(finish.clad==='tile')b.place(tileShaft(dress.round?r:r*.8,h,dress.round),skin,d,x,y+h/2,r*(dress.round?2:1.6),h,r*(dress.round?2:1.6),post)
+      if(finish.clad==='tile')b.place(tileShaft(round?r:r*.8,h,round),skin,d,x,y+h/2,r*(round?2:1.6),h,r*(round?2:1.6),post)
       else part(skin,y+h/2,h,0,post)
       part('base',y+.07,.14,.012,0x2a2829);part('steel',top-.04,.08,.02,0x9a9c9d)
       if(paint.stripe!==undefined)for(const at of [.62,2.24])part('paint',y+at,.2,.006,paint.stripe)
       if(dado!==undefined)part('base',y+.67,1.06,.004,dado)
       b.face('shadow',d,x,y+.016,2,2,0,0xffffff,-HALF)
       // A round bench hugs the second pair of columns outside the gates.
-      if(s>0&&k===1&&dress.round){
+      if(s>0&&k===1&&round&&(paint.ring||!/^K[56]/.test(b.course.line.code))){
         b.pole('steel',d,x,y+.2,r+.24,.4,0x8d9294);b.pole('paint',d,x,y+.425,r+.46,.05,0x9a6f45)
       }
     }
