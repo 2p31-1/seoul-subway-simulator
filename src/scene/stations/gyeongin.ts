@@ -278,6 +278,13 @@ const girth:Record<string,number>={'104':.31,'123':.29,'108':.36,'113':.32,'134'
 const wells:Record<string,number>={'147':0xd3a09b,'156':0x6b8fa3,'P156':0xddc4c6}
 const stripe:Record<string,number>={'117':0xc9a545,'P148':0xd9b23a,'121':0xe0b040,'P150':0xe3a964}
 
+// H-shaped steel with the flanges towards the tracks: Jung-dong (#276, #29188,
+// #4334) and Byeongjeom (#800).
+const flanged=new Set(['149','P157'])
+// Bupyeong (#24557, #4328): the beige band sits over the name plates and has
+// a narrower navy one on top.
+const high:Record<string,{at:number,over:number}>={'152':{at:2.46,over:0x35548f}}
+
 // Jihaeng (#4609): the round column opens into a wide funnel under the frames.
 function funnel(b:Batch,d:number,x:number,low:number,high:number,r:number,wide:number,color:number){
   const n=16,at=(j:number,k:number,y:number)=>b.coord(d+k*Math.cos(j/n*2*Math.PI),x+k*Math.sin(j/n*2*Math.PI),y)
@@ -299,9 +306,19 @@ export function post(b:Batch,d:number,x:number,f:number,top:number,look:Finish,l
     b.pole('paint',d,x,(f+top)/2,r,top-f,paint)
     if(!wide)b.pole('steel',d,x,f+foot/2,r+.02,foot,base)
     if(look.band!==undefined&&!wide){
-      b.pole('paint',d,x,f+1.62,r+.008,.3,look.band)
+      const up=high[code]
+      b.pole('paint',d,x,f+(up?.at??1.62),r+.008,.3,look.band)
+      if(up)b.pole('paint',d,x,f+up.at+.24,r+.008,.18,up.over)
       if(mid!==undefined)b.pole('paint',d,x,f+1.62,r+.012,.1,mid)
     }
+  }else if(flanged.has(code)&&!wide){
+    // Three plates, for the shaft, its foot and the band.
+    const steel=(m:string,y:number,h:number,grow:number,c:number)=>{
+      for(const s of [-1,1])b.box(m,d,x+s*(r-.013),y,.026+grow,h,2*r+grow,c)
+      b.box(m,d,x,y,2*r-.052,h,.03+grow,c)
+    }
+    steel('paint',(f+top)/2,top-f,0,paint);steel('steel',f+foot/2,foot,.012,base)
+    if(look.band!==undefined)steel('paint',f+1.62,.3,.012,look.band)
   }else{
     b.box('paint',d,x,(f+top)/2,2*r,top-f,2*r,paint)
     b.box('steel',d,x,f+foot/2,2*r+.04,foot,2*r+.04,base)
