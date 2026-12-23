@@ -176,6 +176,14 @@ final class SoundTests: XCTestCase {
         }
     }
 
+    /// The first question for the voices never returns.
+    func testSpeaksWhenTheVoicesAreNotListed() {
+        app.launchEnvironment["SEOUL_SPEECH"] = "stuck"
+        ride("route=K3&station=옥수&dir=1")
+        wait(300, "음성 없음") { number("끝") >= 2 }
+        XCTAssertFalse(text().contains("목록 없음"), text())
+    }
+
     /// Where the voices cannot write to memory the system plays them.
     func testSpeaksWithoutTheMixer() {
         app.launchEnvironment["SEOUL_SPEECH"] = "direct"
