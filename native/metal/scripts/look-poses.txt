@@ -66,5 +66,10 @@ hall-namyeong --view free --route K1 --station 134 --eye -591.20,21.35,2838.78 -
 hall-changdong --view free --route K1 --station 116 --eye 6167.87,33.97,-9662.29 --look-at 6176.30,33.62,-9645.13 --hide-hud
 brick-dangsan --view free --spot -60,34,-6 --yaw 60 --hide-hud --route K2 --station 당산
 brick-guui --view free --spot 0,-45,-3 --yaw -90 --hide-hud --route K2 --station 구의
-pavers --view free --spot -60,18,-9.3 --yaw 20 --hide-hud --route K2 --station 구의
-pavers-b --view free --spot 0,-52,-8.6 --yaw -40 --hide-hud --route K2 --station 구의
+pavers --view free --spot 60,10,-1.2 --yaw 5 --pitch -28 --hide-hud --route K2 --station 한양대
+pavers-b --view free --spot 60,10,-1.9 --yaw 10 --pitch -45 --hide-hud --route K2 --station 한양대
+hanyang-roof --view free --spot 45,-58,24 --yaw 62 --pitch -14 --hide-hud --route K2 --station 한양대
+saloon-night --route K3 --station 옥수 --offset 450 --speed 40 --notch 4 --time 23:56 --view passenger --hide-hud
+guro-digital --view free --spot -40,3.6,2.75 --yaw -12 --hide-hud --route K2 --station 구로디지털단지
+gangbyeon --view free --spot -40,3.6,2.75 --yaw -12 --hide-hud --route K2 --station 강변
+saloon-night-low --route K3 --station 옥수 --offset 450 --speed 40 --notch 4 --time 23:56 --view passenger --hide-hud --quality low
