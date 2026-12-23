@@ -186,6 +186,11 @@ impl Surfaces {
             "screen-glass",
             Material { color: color(0x6d787c), transparent: true, opacity: 0.27, ..standard(0.07, 0.1) },
         );
+        // Hanyang University: the panes hide most of the track behind them.
+        kit.set(
+            "dark-glass",
+            Material { color: color(0x20282b), transparent: true, opacity: 0.62, ..standard(0.07, 0.1) },
+        );
         kit.set("light", Material::basic());
         kit.set("dim", basic(0.48, 0.48, 0.48));
         kit.set("gloom", Material { color: color(0x020509), ..Material::basic() });

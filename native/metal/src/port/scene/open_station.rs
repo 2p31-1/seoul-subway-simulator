@@ -78,7 +78,7 @@ use super::yeongdeungpo::yeongdeungpo_station;
 use super::yongsan_roof::yongsan_roof;
 use crate::course::{Course, Platform};
 use crate::js;
-use crate::material::Mat;
+use crate::material::{mat, Mat};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
@@ -317,11 +317,12 @@ pub fn station_doors(
     let strip = if labels.korail { None } else { door_head(&c.line.code, &st.stop.code) };
     let panes = if labels.korail { None } else { door_panes(&c.line.code, &st.stop.code) };
     let rim = maker.and_then(|m| m.rim);
+    let pane_mat = if campus { mat("dark-glass") } else { Mat::SCREEN_GLASS };
     let glass = |plain: u32| {
         if gold {
             0x3f6f63
         } else if campus {
-            0x4c575b
+            0xffffff
         } else if gtx || shin || bundang {
             0x66747a
         } else {
@@ -488,7 +489,7 @@ pub fn station_doors(
                 }
                 b.box_(Mat::STEEL, hi - 0.046, pane + s * 0.18, f + 1.879, 0.398, 0.676, 0.016, metal);
             } else {
-                b.box_(Mat::SCREEN_GLASS, d, pane, f + 1.205, 0.024, 2.02, l - 0.08, glass(0x95abb0));
+                b.box_(pane_mat, d, pane, f + 1.205, 0.024, 2.02, l - 0.08, glass(0x95abb0));
             }
             for h in [f + 0.201, top - 0.044] {
                 b.box_(Mat::RUBBER, d, pane, h, 0.063, 0.046, l - 0.08, edging.unwrap_or(0x222528));
@@ -599,7 +600,7 @@ pub fn station_doors(
             let mid = d + o * width * 0.25;
             let px = x + s * 0.058;
             let span = width * 0.5 - 0.01;
-            leaf.box_(Mat::SCREEN_GLASS, mid, px, f + 1.203, 0.028, 2.04, span, glass(0x99b9c3));
+            leaf.box_(pane_mat, mid, px, f + 1.203, 0.028, 2.04, span, glass(0x99b9c3));
             leaf.box_(Mat::STEEL, mid, px, f + 0.068, 0.058, 0.136, span, metal);
             if gold {
                 leaf.box_(Mat::PAINT, mid, px, f + 0.24, 0.044, 0.13, span - 0.16, 0xe6c22a);
