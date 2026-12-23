@@ -16,7 +16,7 @@ use super::gyeongwon_station::{gyeongwon_access, gyeongwon_hall, gyeongwon_stati
 use super::gyeongwon_yard::gyeongwon_extra;
 use super::han::{han_layout, han_siding};
 use super::hanyang_platform::hanyang_platform;
-use super::hanyang_seoul::hanyang_seoul;
+use super::hanyang_seoul::{hanyang_roof, hanyang_seoul};
 use super::hanyang_yard::{hanyang_outer, hanyang_side};
 use super::jayang::jayang_station;
 use super::konkuk::{konkuk, konkuk_access, konkuk_doors, konkuk_hall, konkuk_roof, konkuk_side};
@@ -1051,6 +1051,7 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
         let hi = aprons[1].right;
         b.sweep(Mat::CEMENT, a, z, &[P(lo, -1.36), P(lo, -0.42), P(hi, -0.42), P(hi, -1.36)], 0x767771, 2.2, 3.2);
         hanyang_seoul(b, st, lo, hi, f);
+        hanyang_roof(b, st, lo, hi);
         campus_platforms(b, st, aprons, labels, f, access);
         for apron in aprons {
             stairs(b, st, (apron.left + apron.right) / 2., f, labels, false, f + 3.02, access);

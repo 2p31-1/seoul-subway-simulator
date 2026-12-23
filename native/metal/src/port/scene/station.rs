@@ -3034,9 +3034,11 @@ impl Core {
             b.box_(Mat::STEEL, d - 0.48, x + o * width * 0.35, top - 0.35, 0.04, 0.7, 0.04, 0x8a8c8b);
         }
     }
-    /// Photographs of Lines 5 and 6 show a duller, warmer tactile paving.
+    /// Photographs of Lines 5 and 6 show a duller, warmer tactile paving. So do
+    /// those of Hanyang University, Wondang and Oksu.
     fn warm(&self) -> bool {
         matches!(self.c.line.code.get(..2), Some("K5" | "K6"))
+            || matches!((&*self.c.line.code, &*self.st.stop.code), ("K2", "209") | ("K3", "316" | "335"))
     }
     fn yellow(&self) -> Color {
         if self.warm() {

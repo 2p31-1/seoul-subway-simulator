@@ -1,6 +1,6 @@
 //! The lighting half of `RailWorld`: lamps, sky, fog and grading.
 use super::view::{Motion, View};
-use crate::course::Course;
+use crate::course::{Course, Platform};
 use crate::js::{self, PI};
 use crate::lines::{mix, smoothstep};
 use crate::scene::concourse::station_hall;
@@ -161,6 +161,22 @@ pub struct Lighting {
     pub glazing: Option<Color>,
 }
 
+/// Stations above the ground whose platforms are closed in by a ceiling and
+/// walls. Their own fittings light them, day and night, and no sun falls in.
+/// Line 2 at Hanyang University lies under a slab along Wangsimni-ro.
+fn enclosed(c: &Course, st: &Platform) -> bool {
+    c.line.code == "K2" && st.stop.code == "209"
+}
+/// How far the eye is inside a closed station above the ground, 0 to 1.
+fn indoors(c: &Course, view: &View) -> f64 {
+    let st = c.nearest(view.eye_distance);
+    let airborne = view.flying() && view.flight.sky || view.outlook.is_some_and(|o| o.sky);
+    if airborne || !enclosed(c, st) {
+        return 0.;
+    }
+    1. - smoothstep(st.half - 9., st.half + 9., (view.eye_distance - st.d).abs())
+}
+
 /// Where the line enters or leaves the ground, and which way is out.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Portal {
@@ -252,6 +268,9 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
             }
         }
     }
+    // The far bank and the sky stay as bright as they look through the windows.
+    let closed = indoors(c, view);
+    outside *= 1. - 0.9 * closed;
     let backdrop = if sky <= 0. {
         Backdrop::None
     } else if day == LightMode::Day {
@@ -260,7 +279,7 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
         Backdrop::Dark
     };
     let mut backdrop_intensity = pick(0.022, 0.72, 0.64) * sky;
-    let surface = seoul && !underground;
+    let surface = seoul && !underground && closed < 0.5;
     let reflection = if surface && !night { Reflection::Day } else { Reflection::Hall };
     let exterior_light = (outside + 0.52 * atrium) * sun;
     // Overhead station fixtures illuminate the platform, not the whole city.
@@ -362,7 +381,7 @@ pub fn lights(c: &Course, portals: &[Portal], view: &View, sim: &Motion, lamps: 
         } else if !seoul {
             0.42
         } else if in_station {
-            mix(0.94, 0.21, sun)
+            mix(0.94, 0.21, sun * (1. - closed))
         } else {
             0.
         };
@@ -448,7 +467,7 @@ impl Lighting {
         self.probe_intensity = self.reflection_intensity;
         let airborne = view.flying() && view.flight.sky;
         let underground = if view.flying() { !airborne } else { c.tunnel(view.eye_distance) };
-        let surface = c.line.code.starts_with('K') && !underground;
+        let surface = c.line.code.starts_with('K') && !underground && indoors(c, view) < 0.5;
         if surface || self.station <= 0.02 {
             return;
         }
