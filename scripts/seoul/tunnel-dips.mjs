@@ -17,7 +17,9 @@ const step=20,cover=1.2,out={}
 // river plain, with the climb as steep as the ruling grade allows. Between
 // Bubal and Yeoju the line follows the low hills (2360-3040 s), where a
 // straight grade ran up to 18 m below the fields.
+// West of the Omokcheon tunnel the line is on a bank and bridges, not in a cut.
 const surveyed={
+  'Kd K247 K248':[[.247,24.3],[.325,26],[.473,25.5],[.67,20.5]],
   'Kh K414 K415':[[.0986,69.6],[.47,73],[.615,74.5],[.8,80]],
   'Kh K418 K419':[[.181,72.5],[.314,74],[.398,75.5],[.519,71.5],[.663,69],[.76,65.5],[.823,61.5],[.913,57.5]],
   'Kh K419 K420':[[.149,59],[.33,62],[.593,66],[.725,65],[.855,62]]

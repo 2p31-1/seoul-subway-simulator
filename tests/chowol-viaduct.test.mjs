@@ -31,3 +31,14 @@ for(const dir of [1,-1]){
     assert.ok(!openFields(c,at('K416',1700))&&!openFields(c,at('K416',-100)))
   })
 }
+
+for(const dir of [1,-1])test('The Suin Line stands on piers from Wolgot and on a bank past Omokcheon '+dir,()=>{
+  const {tracks,plan}=departure(db,'Kd',dir>0?0:db.Kd.stops.length-1,dir)
+  const c=new Course(plan.line,dir,tracks)
+  const at=(code,m)=>c.stations.find(s=>s.stop.code===code).d+dir*m
+  const deck=d=>railDecks(c).some(p=>d>p.a&&d<p.z)
+  for(const [code,m] of [['K260',600],['K261',400],['K262',650],['K249',1500],['K247',1450]])assert.ok(deck(at(code,m)),code)
+  for(const [code,m] of [['K247',2500],['K249',500]])assert.ok(!deck(at(code,m)),code)
+  for(const m of [1300,2500,3800])assert.ok(openFields(c,at('K247',m)))
+  assert.ok(c.tunnel(at('K247',1200))&&!c.tunnel(at('K247',1300)))
+})

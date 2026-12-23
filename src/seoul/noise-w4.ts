@@ -35,6 +35,10 @@ export const rows:NoiseRow[]=[
   ['Kb','검바위','아시아드경기장',0.631,0.698,0,'topMesh'],
   // D0nF5q4J4-s 3084–3093 s
   ['Kb','인천대공원','운연',0.665,0.743,0,'stepped'],
+  // 9Ea7jFvnkZQ 18–30 s and 36 s, a speeded-up ride without a clock
+  ['Kd','오목천','어천',0.25,0.325,0,'fold'],
+  ['Kd','오목천','어천',0.325,0.6,1,'fold'],
+  ['Kd','오목천','어천',0.8,0.9,1,'fold'],
   // y1SC3C0GhiI 546–552 s
   ['Kh','삼동','경기광주',0.021,0.038,-1,'upright'],
   // y1SC3C0GhiI 864–867 s

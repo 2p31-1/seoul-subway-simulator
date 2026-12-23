@@ -4,7 +4,7 @@ import {gapAt} from '../way.ts'
 import {barriers} from '../verge.ts'
 
 // 경강선 고가의 흰 난간과 초월~곤지암 사장교. 운전실 영상 y1SC3C0GhiI
-// 840–861초와 1137–1204초의 어림이며 도면 치수가 아니다.
+// 840–861초와 1137–1204초, 수인선 고가의 회색 난간은 9Ea7jFvnkZQ 69–81초의 어림이며 도면 치수가 아니다.
 const kerb=.3,rails=[.52,.77,1.02,1.32]
 
 /** Low kerb with a white four-bar railing, instead of the tall city parapet. */
@@ -19,7 +19,7 @@ export function viaductRail(b:Batch,a:number,z:number,side:number,x0:(d:number)=
 }
 function railing(b:Batch,a:number,z:number,side:number,x0:(d:number)=>number){
   const st=b.course.nearest((a+z)/2)
-  const tone=/^K41[2-5]$/.test(st.stop.code)?0xe6e9e8:0xb7bbba
+  const tone=b.course.line.code==='Kh'&&/^K41[2-5]$/.test(st.stop.code)?0xe6e9e8:0xb7bbba
   const q=side*2.48
   b.sweep('cement',a,z,[[q,-.4,.7],[q,kerb],[q+side*.3,kerb],[q+side*.3,-.4]],0xc9c5ba,2,2.5,x0)
   const x=q+side*.15

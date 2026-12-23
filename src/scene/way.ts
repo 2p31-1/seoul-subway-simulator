@@ -675,7 +675,7 @@ export function viaduct(b:Batch,a:number,z:number){
       serviceWalk(b,a,z,side,2.63,x0)
       return
     }
-    if(c.line.code==='Kh')return viaductRail(b,a,z,side,x0)
+    if(c.line.code==='Kh'||c.line.code==='Kd'&&!ansan)return viaductRail(b,a,z,side,x0)
     b.sweep('cement',a,z,[[edge,-.4,.7],[edge,.83],[edge+side*.23,.83],[edge+side*.23,-.4]],0xdadbd7,2,2.5,x0)
     for(const y of [1.02,1.23])b.sweep('steel',a,z,[[edge,y-.03],[edge,y+.03],[edge+.04,y+.03]],0xbec6c6,1,2,x0)
     interval(a,z,2.4,d=>b.box('steel',d,x0(d)+edge,1.02,.05,.5,.05,0x6b7073))
