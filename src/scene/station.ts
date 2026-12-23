@@ -365,9 +365,9 @@ export class Station {
     const {details:[near],survey,palette:[tiles,trim,,ceiling],finish}=this
     if(this.outdoor&&!finish)return deckDress()
     const common=platformDetails(this.c.line.code,this.st.stop.code,0)
-    // Nearly every hall of Line 9 has broad round columns and no coloured stripe: photos 30259, 30205 and 28159.
-    if(this.nine)return {finish:nineFinish,wall:0xe6e7e5,line:0xd3d3ce,post:0xe9eae8,floor:0xcfcfca,ceiling:nineFinish.ceiling,
-      round:!['915','930','931','933'].includes(this.st.stop.code)}
+    // Every hall of Line 9 has broad round columns and no coloured stripe: photos
+    // 30259, 30205 and 28159, 40988 at Yeouido, 43149, 30189 and 44591 further on.
+    if(this.nine)return {finish:nineFinish,wall:0xe6e7e5,line:0xd3d3ce,post:0xe9eae8,floor:0xcfcfca,ceiling:nineFinish.ceiling,round:true}
     // White panels and stout round columns in every hall of the Shinbundang
     // line: photos 41706, 25887, 43757 and 44768.
     if(this.c.line.code==='Kg'&&this.fit)return {finish:nineFinish,wall:0xe9eae9,line:0xd9dad8,post:0xeeefee,floor:0xc6c4be,ceiling:nineFinish.ceiling,round:true}
