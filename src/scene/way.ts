@@ -26,7 +26,7 @@ import {boreEnds,boreForm,ringWall,slabTrack as blockSlab} from './bores.ts'
 import {goldlineCuts,goldlinePortal,goldlinePower,goldlineSlab,goldlineSplits,goldlineTunnel} from './goldline-tunnel.ts'
 import {yeongdeungpoYard} from './yeongdeungpo.ts'
 import {guroYard,guroLayout,guroLimits} from './guro-yard.ts'
-import {guroJunction,guroBounds} from './guro-junction.ts'
+import {guroJunction,guroBounds,guroViaducts} from './guro-junction.ts'
 import {guilTrack,guilLimits} from './guil.ts'
 import {oryuYard,oryuSection,oryuLimits} from './oryu-yard.ts'
 import {hillBore,mountainLining,mountainPortal,mountainSection} from './mountain-tunnel.ts'
@@ -1080,6 +1080,7 @@ function trackSpan(b:Batch,a:number,z:number){
     }
     if(turn!==undefined&&(mid-turn)*c.dir>=0){incheonTrack(b,start,end,rails);continue}
     rails(b,start,end,false)
+    if(fork)guroViaducts(b,start,end,fork)
     if(guil&&mid>=guil.a&&mid<=guil.b){guilTrack(b,start,end,guil);continue}
     if(fork&&mid>=fork.a&&mid<=fork.b){guroJunction(b,start,end,fork);continue}
     if(guroYard(b,start,end,inPlatform))continue
