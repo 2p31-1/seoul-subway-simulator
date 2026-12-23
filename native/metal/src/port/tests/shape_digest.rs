@@ -3,7 +3,7 @@
 //! 꼭짓점, 배치, 색, 재질 이름, 계단의 자리를 본다. 땅과 건물, 재질에 그린 그림은 보지 않는다.
 //! `ONLY=K3,Kc OUT=뒤.txt cargo test --release -p seoul-port --test shape_digest -- --ignored`
 use seoul_port::course::Course;
-use seoul_port::material::Surfaces;
+use seoul_port::material::{Material, Surfaces};
 use seoul_port::model::{Model, Shape};
 use seoul_port::scene::platform_access::platform_exits;
 use seoul_port::scene::station::Station;
@@ -17,9 +17,11 @@ fn digest<'a>(models: impl IntoIterator<Item = &'a Model>, kit: &Surfaces) -> St
     let (mut hash, mut size) = (DefaultHasher::new(), 0);
     for model in models {
         for draw in &model.draws {
+            // 땅이나 건물이 만드는 재질은 여기에 없다.
+            let name = if kit.has(draw.material) { kit.material(draw.material).name.to_string() } else { format!("{:?}", draw.material) };
             let text = format!(
-                "{} {:?} {:?} {:?} {} {} {} {} {:?} {}",
-                kit.material(draw.material).name, model.world(draw.node), draw.group, draw.topology, draw.vertex_colors,
+                "{name} {:?} {:?} {:?} {} {} {} {} {:?} {}",
+                model.world(draw.node), draw.group, draw.topology, draw.vertex_colors,
                 draw.cast_shadow, draw.receive_shadow, draw.order, draw.range, draw.visible
             );
             hash.write(text.as_bytes());
@@ -39,6 +41,11 @@ fn digest<'a>(models: impl IntoIterator<Item = &'a Model>, kit: &Surfaces) -> St
         }
     }
     format!("{size}\t{:016x}", hash.finish())
+}
+
+/// 장면이 먼저 만드는 재질을 쓰는 칸은 여기에서 짓지 못한다. 그런 칸도 줄로 남긴다.
+fn attempt(build: impl FnOnce() -> String) -> String {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(build)).unwrap_or_else(|_| "짓지 못함".into())
 }
 
 #[test]
@@ -61,20 +68,24 @@ fn digest_of_every_shape() {
         while let Some((key, dir, from)) = jobs.get(next.fetch_add(1, Ordering::Relaxed)) {
             // 재질 이름이 만든 차례를 따르므로 방향마다 새 재질표를 쓴다.
             let kit = Surfaces::open();
+            // 앱에서는 도시가 먼저 만든다.
+            kit.set("Seoul foliage", Material::standard());
             let Ok((plan, tracks)) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| departure(&db, key, *from, *dir, None, None))) else {
                 out.push(format!("{key}\t{dir}\t떠날 수 없음"));
                 continue;
             };
             let c = Arc::new(Course::new(&plan.line, *dir, &tracks));
             for st in &c.stations {
-                let s = Station::new(&c, &kit, st, &net);
-                let hall = s.upstairs.as_ref().map(|u| u.build(&c, &kit));
-                let parts = s.shaft.iter().chain([&s.model, &s.slide_a.model, &s.slide_b.model, &s.steps.model]).chain(&hall);
-                out.push(format!("{key}\t{dir}\t역 {} {}\t{}\t{:?}", st.stop.code, st.stop.name, digest(parts, &kit), platform_exits(&c, st)));
+                let made = attempt(|| {
+                    let s = Station::new(&c, &kit, st, &net);
+                    let hall = s.upstairs.as_ref().map(|u| u.build(&c, &kit));
+                    digest(s.shaft.iter().chain([&s.model, &s.slide_a.model, &s.slide_b.model, &s.steps.model]).chain(&hall), &kit)
+                });
+                out.push(format!("{key}\t{dir}\t역 {} {}\t{made}\t{:?}", st.stop.code, st.stop.name, platform_exits(&c, st)));
             }
             let mut a = 0.;
             while a < c.length {
-                out.push(format!("{key}\t{dir}\t칸 {a}\t{}", digest([&track_section(&c, &kit, a, a + 60.).model], &kit)));
+                out.push(format!("{key}\t{dir}\t칸 {a}\t{}", attempt(|| digest([&track_section(&c, &kit, a, a + 60.).model], &kit))));
                 a += 60.;
             }
         }
