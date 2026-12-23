@@ -84,6 +84,8 @@ const patterns:Readonly<Record<string,Pattern>>={
   // Garak Market: black bars out of step.
   'K3/350':{period:4.8,pieces:[strip([1.2,3.4],0,.3,0x45464a),strip([2.6,5],2.4,2.7,0x45464a)]},
   'K3/351':{period:9.4,pieces:[strip([1.1,5.7],0,.6,0x434449)]},
+  // Ichon: dark granite panels between pale bars, as long as five slabs.
+  'K4/430':{period:3.2,pieces:[strip([1.7,4.1],0,2.6,0x85847f)]},
   'K4/431':{period:4.8,pieces:chequer(0x9d9684)},
   // Miasageori: small dark stones out of step.
   'K4/416':{period:.8,pieces:[0,.4].flatMap(a=>[1.4,2.2,3,3.8].map(u=>strip([u+a,u+a+.2],a,a+.2,0x6f6a66)))},
@@ -109,6 +111,8 @@ const patterns:Readonly<Record<string,Pattern>>={
   'KcS/K324':{period:9,pieces:[strip([1.45,2.05],0,3.6,0x55565a)]},
   // Seoul Station: a dark line along pale slabs, as renewed by 2018.
   'K4/426':{period:0,pieces:[strip([2.3,2.55],0,0,0x434547)]},
+  // Dongdaemun History & Culture Park: pink granite lanes.
+  'K4/422':{period:0,pieces:[strip([1.5,2.1],0,0,0xb3988a),strip([3.6,4.2],0,0,0xb3988a)]},
   // Chungmuro: dark bars across the platform. Their spacing is an estimate.
   'K4/423':{period:9.4,pieces:[strip([1.5,4.4],0,.6,0x6b6a66)]}
 }

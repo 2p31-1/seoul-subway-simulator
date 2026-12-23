@@ -35,9 +35,10 @@ const tones:Record<string,[string,number]>={K3:['#ea7a35',0xea7a35],K4:['#2f94cf
 const short=['K4/423']
 
 /** Raised platforms whose capsule and strip stand on posts before the windows.
- * The strip goes on past the board for this far on either side. */
-const raised=['409','410','412']
-export const stripReach=3.4
+ * The strip goes on past the board for this far on either side. At Dongjak
+ * the board hangs from the window frame and the strip ends with it. */
+const raised=['409','410','412','431']
+export const stripReach=(code:string)=>code==='431'?0:3.4
 export const windowStrip=(line:string,code:string)=>line==='K4'&&raised.includes(code)?tones.K4[1]:undefined
 
 export function linePlaque(line:Line,st:Platform):Panel|undefined{

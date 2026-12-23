@@ -838,7 +838,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         }
         else if(drum){
           // White drums around the foot of the square Dongjak columns.
-          b.pole('base',d,x,f+1.03,r,2.06,survey.postColor??0xe2ded8)
+          b.pole('paint',d,x,f+1.03,r,2.06,survey.postColor??0xe2ded8)
           b.box('paint',d,x,(top+f+2.06)/2,.3,top-f-2.06,.3,cover!.steel)
         }else if(survey.round!==undefined){
           const color=survey.postColor??(hanyang?0x38828a:0x909493)
@@ -935,9 +935,9 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
       const ribbon=fence?windowStrip(b.course.line.code,st.stop.code):undefined
       if(i%3===0&&ribbon!==undefined&&labels.plaque){
         // A blue strip on slim posts runs past the capsule, before the windows.
-        const {width,height}=labels.plaque,x=center+fence*(w*.5-.3),y=f+1.72,reach=width/2+stripReach
+        const {width,height}=labels.plaque,x=center+fence*(w*.5-.3),y=f+1.72,past=stripReach(st.stop.code),reach=width/2+past
         b.box('strip',mid,x,y,.05,.24,reach*2,tint(ribbon,.647))
-        for(const o of [-reach+.3,-width*.3,width*.3,reach-.3])b.box('steel',mid+o,x+fence*.06,f+.92,.06,1.84,.06,0xa9acac)
+        if(past)for(const o of [-reach+.3,-width*.3,width*.3,reach-.3])b.box('steel',mid+o,x+fence*.06,f+.92,.06,1.84,.06,0xa9acac)
         b.face(labels.nameFor(fence!==st.side),mid,x-fence*.036,y,width,height,-fence*HALF)
       }else if(i%3===0&&!uline){
         // Korail hangs its boards from the canopy. Seoul Station stands them by the fence.

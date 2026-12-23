@@ -1123,7 +1123,7 @@ export class Station {
           for(const h of [.42,2.2])b.place(tileShaft(radius,.3,true),'post-tile',d,x,f+h,radius*2+.012,.3,radius*2+.012,swap?detail.postColor??paint:detail.tiled)
         }else if(stone)stoneColumn(b,d,x,f,f+(this.form?.height??3.3),detail.postColor??this.survey.postColor??paint)
         else if(!(plastic?.spiral&&round)&&(clad==='tile'||clad==='small'&&!round))b.place(tileShaft(radius,shaft,round),round?'post-tile':'post-tile-flat',d,x,f+shaft/2,radius*2,shaft,radius*2,/^K[56]/.test(this.c.line.code)?new T.Color(skin).multiplyScalar(postLight):skin)
-        else pole(f+shaft/2,shaft,0,plastic?.spiral&&round?spiralKeys[plastic.spiral]:clad==='small'?'post-small':clad==='brick'?'post-brick':clad==='marble'?'post-marble':clad==='stone'?'post-stone':clad==='reed'?'post-reed':clad==='steel'||this.luxury?'steel':'base',skin)
+        else pole(f+shaft/2,shaft,0,plastic?.spiral&&round?spiralKeys[plastic.spiral]:clad==='small'?'post-small':clad==='brick'?'post-brick':clad==='marble'?'post-marble':clad==='stone'?'post-stone':clad==='reed'?'post-reed':clad==='steel'||this.luxury?'steel':clad&&finish?.seams?'paint':'base',skin)
         if(stone){
           // The stone already carries its joints, plinth and head.
         }else if(ginza||kyobashi){
@@ -1154,7 +1154,9 @@ export class Station {
           pole(f+h/2,h,.023,st.stop.code==='536'?'base':'steel',detail.base??this.survey.base??0x505962)
           if(clad){
             // Enamelled panels meet at open joints. Tiles run to the ceiling.
-            if(clad!=='tile'&&clad!=='small'&&clad!=='brick'&&clad!=='marble')for(let j=1;j<4;j++)pole(f+shaft*j/4,.012,.003,'steel',0x77767a)
+            if(clad!=='tile'&&clad!=='small'&&clad!=='brick'&&clad!=='marble')for(let j=1,n=finish?.seams?3:4;j<n;j++)pole(f+shaft*j/n,.012,.003,'steel',0x77767a)
+            // Two thin blades through the shaft leave four upright joints.
+            if(finish?.seams&&round)for(const [w,l] of [[(radius+.003)*2,.01],[.01,(radius+.003)*2]] as const)b.box('steel',d,x,f+shaft/2,w,shaft,l,0x77767a)
             if(!byDown&&(detail.band??this.survey.band))pole(f+(finish?.bandHeight??2.36),.2,.006,'paint',(detail.band??this.survey.band)!)
             if(this.form?.band&&!byDown)pole(f+2.56,.2,.006,'paint',this.form.band)
             if(finish?.hoops)for(const h of [1.35,2.35])pole(f+h,.12,.004,'steel',0xb4b7b8)

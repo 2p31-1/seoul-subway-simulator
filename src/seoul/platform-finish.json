@@ -165,5 +165,7 @@
 {"route":"K7","ids":["712","713","742"],"row":1},
 {"route":"K3","ids":["309"],"clad":"panel"},
 {"route":"K3","ids":["309"],"radius":0.88},
-{"route":"K3","ids":["341"],"radius":0.32}
+{"route":"K3","ids":["341"],"radius":0.32},
+{"route":"K4","ids":["421","422","424","425"],"seams":true},
+{"route":"K3","ids":["313","345"],"seams":true}
 ]
