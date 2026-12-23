@@ -59,6 +59,7 @@ import {PlatformBatch,pierce,stairwell} from './platform-access.ts'
 import {konkuk,konkukAccess} from './konkuk.ts'
 import {singleBoard} from './platform-screens.ts'
 import {openStation,stationDoors,stairWells,wellCentre,wellCentres,belowConcourse,noryangjinAprons,type Apron} from './openStation.ts'
+import {everlineWell} from './stations/everline.ts'
 import {platformAccess,platformEnd} from './turnout.ts'
 import {arexSurface} from './stations/arex.ts'
 import {maglevFloor,maglevStop} from './stations/maglev.ts'
@@ -497,11 +498,12 @@ export class Station {
       }
       if(this.outdoor&&belowConcourse(st)){
         const mid=shed?stairAxis(left,right,fence):wellCentre(this.c,st,left,right)
+        const ever=everlineWell(this.c,st,fence||(left<this.platformAxis?-1:1))
         let start=a
         for(const {d,half} of wells.length?wells:(suspended??[platformAccess(this.c,st)]).map(d=>({d,half:1.08}))){
           floor(start,d-7,left,right)
-          floor(d-7,d+7,left,mid-half)
-          floor(d-7,d+7,mid+half,right)
+          floor(d-7,d+7,left,mid+(ever?.[0]??-half))
+          floor(d-7,d+7,mid+(ever?.[1]??half),right)
           start=d+7
         }
         floor(start,z,left,right)
@@ -589,7 +591,7 @@ export class Station {
           b.box('rubber',d,x-s*.13,f+.012,.18,.012,.055,0x292f31)
         }
       }
-      if(this.finish?.trail&&(left===wall||right===farWall)){
+      if(this.finish?.trail&&!everlineWell(this.c,st,1)&&(left===wall||right===farWall)){
         const x=left===wall?left+.95:right-.95
         b.sweep('ribs',a,z,[[x-.15,f+.009],[x+.15,f+.009]],0xfbd484,.3)
       }

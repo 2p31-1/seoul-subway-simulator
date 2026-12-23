@@ -269,7 +269,9 @@ export function barrier(b:Batch,run:ReturnType<typeof barriers>[number],side:num
     b.sweep('cement',a,z,[[-.17,-(place.deep??7),.28],[-.17,foot,.72],[.17,foot],[.17,-(place.deep??7),.28]],0xa49c8f,2.6,2,x,undefined,false,undefined,origin,height)
   }else if(parapet){
     // Same faces as the plain EverLine parapet, a little proud of it.
-    b.sweep('cement',a,z,[[-side*.15,-.4,.6],[-side*.15,foot],[side*.15,foot],[side*.15,-.4]],parapet,2,2.5,x)
+    // On a bank the kerb reaches down into the slope behind it.
+    const low=style.startsWith('bank')?-1:-.4
+    b.sweep('cement',a,z,[[-side*.15,low,.2-low],[-side*.15,foot],[side*.15,foot],[side*.15,low]],parapet,2,2.5,x)
   }else if(!mounted){
     const base=outerRail(b.course,(a+z)/2,side)>6?-12:-1.58
     // The foot of the Gwangun University screens is as pale as the panels (56182).
@@ -277,7 +279,7 @@ export function barrier(b:Batch,run:ReturnType<typeof barriers>[number],side:num
     // air, without the soot of a wall at the foot of a bank.
     const mid=(a+z)/2,open=!faced&&/^K[cf]/.test(b.course.line?.code??'')&&railDecks(b.course).some(p=>mid>=p.a&&mid<p.z)
     const pale=faced?.95:open?.88:undefined
-    b.sweep('cement',a,z,[[-.17,base,pale??.28],[-.17,-.48,pale??.52],[-.17,foot,pale??.72],[.17,foot],[.17,-.48,pale??.52],[.17,base,pale??.28]],faced?0xc9c5b9:open?0xb7b6af:0xa49c8f,2.6,2,x)
+    b.sweep('cement',a,z,[[-.17,base,pale??.28],[-.17,-.48,pale??.52],[-.17,foot,pale??.72],[.17,foot],[.17,-.48,pale??.52],[.17,base,pale??.28]],faced?0xc9c5b9:open?0xb7b6af:style==='stoneRib'?0xd2dadf:0xa49c8f,2.6,2,x)
     // Carry the plinth back to the viaduct slab, outside the OCS feet. A wall
     // that stands well away from the ballast has soil before it.
     if(offset<5)b.sweep('cement',a,z,[[-side*(offset-2.6),-.51],[-side*.17,-.51]],0x96948b,2,2,x)
@@ -336,12 +338,13 @@ export function barrier(b:Batch,run:ReturnType<typeof barriers>[number],side:num
       b.quad('steel',b.coord(d,u,h),b.coord(d,u,h+.028),b.coord(e,v,g+.028),b.coord(e,v,g),0x8f9594)
     }
   }
-  if(ribs.length)joints(.2,d=>{
+  const picket=style==='picketFence'?.045:.028
+  if(ribs.length)joints(picket>.03?.14:.2,d=>{
     const rise=lift(d)
     for(const [y,h,u,v] of ribs){
       const low=x(d)+side*(u-.036),high=x(d)+side*(v-.036)
-      b.quad(style==='parapetRib'?'paint':'steel',b.coord(d,low,y+rise),b.coord(d+.028,low,y+rise),
-        b.coord(d+.028,high,h+rise),b.coord(d,high,h+rise),post)
+      b.quad(style==='parapetRib'?'paint':'steel',b.coord(d,low,y+rise),b.coord(d+picket,low,y+rise),
+        b.coord(d+picket,high,h+rise),b.coord(d,high,h+rise),post)
     }
   })
   joints(pitch,d=>{

@@ -8,7 +8,7 @@ import {linePlaque} from './stations/line-plaques.ts'
 import {metroPillar} from './stations/metro-pillar.ts'
 import {secondPhase} from './platform-finish.ts'
 import {elevatedPlaque} from './stations/line2-signs.ts'
-import {expressPlaque,islandPlate} from './stations/express-plaques.ts'
+import {expressPlaque,islandPlate,postStrip} from './stations/express-plaques.ts'
 
 export type Ctx=CanvasRenderingContext2D
 export type Panel={
@@ -1068,6 +1068,7 @@ function bucheon(stop:Stop):Panel{
 export function columnPlaque(line:Line,st:Platform):Panel|undefined{
   if(line.code==='Ka'&&st.stop.code==='I111')return {width:.5,height:1,px:400,py:800,paint:incheonGreen(st.stop)}
   if(line.code==='K8'&&st.stop.code==='821')return {width:.5,height:.88,px:400,py:704,paint:namwirye}
+  if(line.code==='Kh')return postStrip(st.stop)
   if(st.outside)return
   if(line.code==='Kd')return islandPlate(st.stop)
   if(line.code==='K2'&&st.stop.code==='219')return {width:.46,height:.69,px:400,py:600,paint:samseong}

@@ -35,6 +35,11 @@ export function yeojuSide(c:Course,d:number,side:number){
   const m=middle(c)
   return m!==undefined&&side*c.dir<0?read(near,(d-m)*c.dir):0
 }
+/** Axis of the siding, for signs and masts that must stand clear of it. */
+export function yeojuRoads(c:Course,d:number){
+  const w=yeojuSide(c,d,-c.dir)
+  return w>0?[c.dir>0?-w:gapAt(c,d)+w]:[]
+}
 /** The mapped copy of the siding, which the model above replaces. */
 export function yeojuMapped(c:Course,x:number,z:number){
   const m=middle(c)

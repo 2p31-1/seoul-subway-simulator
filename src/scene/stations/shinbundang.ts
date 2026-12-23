@@ -13,6 +13,8 @@ const base:Fit={
 }
 // Bare concrete closes the space above the doors (cab video, 276 to 1119 s).
 const early:Fit={...base,inlay:['long',0x5b5c5e],shell:0x8a877f}
+// Smoke glass before the stairs: photographs 119, 6425, 6779, 34177 and 41845.
+// Guide lines to the stairs: 6435, 6779, 6788 and 30730.
 // Pairs of tubes end to end over the wide aisle behind the columns.
 const paired:Fit['lights']=[[1.35,'spot',1.6],[5.05,'cross',3.6],[6.3,'cross',3.6]]
 // The southern stations have one row on each side of the columns.
@@ -27,24 +29,24 @@ export const shinbundang:Record<string,Fit>={
   D04:{...base,columns:{...thick,pitch:19.2}},
   // One wide island at Nonhyeon. Broad white columns stand in two rows with a
   // line of benches between them (photographs 7472, 25023 and 41848).
-  D05:{...base,lights:[[1.35,'spot',1.6],[2.5,'cross',2.4]],columns:{...thick,r:.7,pitch:8.4,twin:2.25},exitCorner:amber},
+  D05:{...base,smoke:true,lights:[[1.35,'spot',1.6],[2.5,'cross',2.4]],columns:{...thick,r:.7,pitch:8.4,twin:2.25},exitCorner:amber},
   // Sinnonhyeon has one wall between the tracks instead. A round
   // column by the aisle is in photograph 24423; its place is assumed.
-  D06:{...base,columns:{...thick,sparse:true},exitCorner:amber,median:{form:'wall',length:0,pitch:0,color:0x8f8b80}},
+  D06:{...base,smoke:true,columns:{...thick,sparse:true},exitCorner:amber,median:{form:'wall',length:0,pitch:0,color:0x8f8b80}},
   D07:{...early,lights:paired,columns:thick},
   D08:{...early,lights:paired,columns:thick},
   // Wall reliefs of plum trees between the magenta name panels.
   D09:{...early,lights:paired,columns:{...thick,exit:yellow},forest:true},
-  D10:{...early,lights:paired,blind:[14,0x8a877f],columns:{...thick,exit:yellow}},
+  D10:{...early,smoke:true,lights:paired,blind:[14,0x8a877f],columns:{...thick,exit:yellow}},
   D11:{...early,lights:paired,columns:thick},
   // A narrow gallery in front of a long bare wall. Only the stairs have
   // columns, and those are yellow (photograph 6425).
-  D12:{...early,columns:{...thick,exit:yellow,sparse:true},blind:[14,0x8f8c80,true]},
-  D13:{...base,inlay:['long',0x6b6c6d],lights:[[1.35,'spot',1.6],[2.7,'cross',1.9]]},
+  D12:{...early,smoke:true,columns:{...thick,exit:yellow,sparse:true},blind:[14,0x8f8c80,true]},
+  D13:{...base,guide:true,inlay:['long',0x6b6c6d],lights:[[1.35,'spot',1.6],[2.7,'cross',1.9]]},
   // The southern extension of 2016 marks its stairs with yellow columns.
   D14:{...southern,columns:{...thick,exit:yellow}},
-  D15:{...southern,columns:{...thick,exit:yellow}},
-  D16:{...southern,columns:{...thick,exit:yellow}},
-  D17:{...southern,columns:{...thick,exit:yellow}},
+  D15:{...southern,smoke:true,guide:true,columns:{...thick,exit:yellow}},
+  D16:{...southern,guide:true,columns:{...thick,exit:yellow}},
+  D17:{...southern,guide:true,columns:{...thick,exit:yellow}},
   D18:{...base,columns:{...thick,exit:yellow}}
 }

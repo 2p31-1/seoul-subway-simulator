@@ -1,5 +1,6 @@
 import {cutting,openBankAt,ribTop,ribbedAt,unfencedAt} from './open-bank.ts'
 import {stayTowers,viaductRail} from './stations/chowol-viaduct.ts'
+import {darkCut,flatHeadwall,hillLift,openShoulder,orangeArch} from './stations/bubal-arch.ts'
 import {roadBox} from './stations/road-boxes.ts'
 import {openFields,walledCut} from './stations/sindun.ts'
 import {besideNeighbours,neighbourRoads} from './stations/neighbour.ts'
@@ -36,7 +37,7 @@ import {line1Lineside} from './line1-lineside.ts'
 import {dangsanRail,jamsilPales,jamsilRail,pickets} from './stations/line2-rails.ts'
 import {centreWalk,slabLine,slabParapet,slabTrack} from './incheon2-track.ts'
 import {inTwinBore,twinBores} from './twin-bore.ts'
-import {bareEdges,dangsanWall,verge,grassClump,scrub,trimGrass} from './verge.ts'
+import {bareEdges,barriers,dangsanWall,verge,grassClump,scrub,trimGrass} from './verge.ts'
 import {ballast,trackBed,lineOneSleeper} from './ballast.ts'
 import * as T from 'three'
 import {platformEnd,platformReach,railCentre,swapLength,switches,turnoutEnd} from './turnout.ts'
@@ -690,6 +691,8 @@ export function viaduct(b:Batch,a:number,z:number){
     }
   }
   const banks=Math.max(1,Math.ceil((z-a)/4)),walls:[from:number,to:number,side:number,ribbed:boolean][]=[]
+  // Pale walls on the Gyeonggang Line (y1SC3C0GhiI 1821 s).
+  const cast=c.line.code==='Kh'?0xced6db:paleCement
   for(let n=0;n<banks;n++){
     const start=a+n*(z-a)/banks,end=a+(n+1)*(z-a)/banks
     const d=(start+end)*.5,span=end-start+.09,p=c.frame(d)
@@ -707,7 +710,7 @@ export function viaduct(b:Batch,a:number,z:number){
         }else{
           // Line 2 cuttings south of Dangsan and Sindorim are plain, pale concrete.
           const plain=c.line.code==='K2'
-          b.box('cement',d,x,(upper-.8)*.5,.38,upper+1.6,span,plain?paleCut:paleCement)
+          b.box('cement',d,x,(upper-.8)*.5,.38,upper+1.6,span,plain?paleCut:cast)
           b.box(plain?'cement':'column',d,x,upper+.45,.46,.78,span,plain?0xb4aea2:0xc3beb2)
           b.box('steel',d,x,upper+.89,.44,.09,span,0x52565a)
           // Smooth pale concrete at Sillim, with a joint between the pours.
@@ -765,7 +768,7 @@ export function viaduct(b:Batch,a:number,z:number){
       const q=side*2.69
       b.sweep('cement',a,z,[[q-.22,-.42],[q-.22,-.19],[q+.22,-.19],[q+.22,-.42]],0xb5afa1,1,2,x0)
       interval(a,z,1.54,d=>b.box('base',d,x0(d)+q,-.18,.44,.025,.021,0x413e36))
-      if(!unfencedAt(c,mid))for(const [a1,z1] of standing(c,side,a,z).flatMap(([u,v])=>besideNeighbours(c,u,v,d=>x0(d)+side*fenceOffset))){
+      if(!unfencedAt(c,mid)&&!openShoulder(c,mid))for(const [a1,z1] of standing(c,side,a,z).flatMap(([u,v])=>besideNeighbours(c,u,v,d=>x0(d)+side*fenceOffset))){
         interval(a1,z1,3.2,d=>b.box('steel',d,x0(d)+side*fenceOffset,-.52,.07,2.11,.07,0x767971))
         for(const y of [-.44,.03,.48]){
           const x=side*fenceOffset
@@ -963,6 +966,9 @@ function trackSpan(b:Batch,a:number,z:number){
     if(d>a&&d<z)split.push(d)
     if(d>=a&&d<z)saetgangPortal(b,d)
   }
+  // A screen on the EverLine brings its own parapet, so the plain one has to
+  // stop exactly where the screen starts.
+  if(c.line.code==='Kk')for(const run of barriers(c,a,z))for(const d of [run.first,run.last])if(d>a&&d<z)split.push(d)
   for(const d of boreEnds(c)){
     if(d>a&&d<z)split.push(d)
     if(d>=a&&d<z&&c.tunnel(d)&&sharedArch(c,d-.01)!==sharedArch(c,d+.01))saetgangPortal(b,d)
@@ -1134,6 +1140,10 @@ function trackSpan(b:Batch,a:number,z:number){
   yeojuYard(b,a,z)
   gwanggyoHoops(b,a,z)
   stayTowers(b,a,z)
+  orangeArch(b,a,z)
+  darkCut(b,a,z)
+  flatHeadwall(b,a,z)
+  hillLift(b,a,z)
   roadBox(b,a,z)
   yongsanFlyover(b,a,z)
   yongsanNorthYard(b,a,z)

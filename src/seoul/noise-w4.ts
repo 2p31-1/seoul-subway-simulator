@@ -43,8 +43,11 @@ export const rows:NoiseRow[]=[
   ['Kd','오목천','어천',0.25,0.325,0,'fold'],
   ['Kd','오목천','어천',0.325,0.6,1,'fold'],
   ['Kd','오목천','어천',0.8,0.9,1,'fold'],
-  // y1SC3C0GhiI 546–552 s
-  ['Kh','삼동','경기광주',0.021,0.038,-1,'upright'],
+  // y1SC3C0GhiI 540–552 s
+  ['Kh','삼동','경기광주',0.013,0.0246,-1,'bankMesh'],
+  ['Kh','삼동','경기광주',0.013,0.034,1,'bankMesh'],
+  // y1SC3C0GhiI 546–555 s
+  ['Kh','삼동','경기광주',0.0246,0.042,-1,'bankGlass'],
   // y1SC3C0GhiI 864–867 s
   ['Kh','경기광주','초월',0.128,0.152,0,'arch'],
   // y1SC3C0GhiI 1122–1134 s
@@ -65,16 +68,25 @@ export const rows:NoiseRow[]=[
   ['Kh','초월','곤지암',0.787,0.868,1,'glass'],
   // y1SC3C0GhiI 1284–1296 s
   ['Kh','초월','곤지암',0.842,0.91,-1,'frost'],
+  // y1SC3C0GhiI 1299–1302 s
+  ['Kh','초월','곤지암',0.91,0.9466,-1,'frostLow'],
+  ['Kh','초월','곤지암',0.925,0.9466,1,'frostLow'],
+  // y1SC3C0GhiI 1305–1314 s
+  ['Kh','초월','곤지암',0.9466,0.986,0,'loopWall'],
+  // y1SC3C0GhiI 1389–1407 s and 1389–1422 s
+  ['Kh','곤지암','신둔도예촌',0.0102,0.038,-1,'loopWall'],
+  ['Kh','곤지암','신둔도예촌',0.0102,0.06,1,'loopWall'],
   // y1SC3C0GhiI 1449–1455 s
   ['Kh','곤지암','신둔도예촌',0.173,0.195,-1,'frost'],
   // y1SC3C0GhiI 2256–2262 s
-  ['Kh','이천','부발',0.74,0.783,-1,'slate'],
+  ['Kh','이천','부발',0.765,0.828,-1,'slate'],
   // y1SC3C0GhiI 2265–2271 s
-  ['Kh','이천','부발',0.783,0.835,-1,'slateGlass'],
+  ['Kh','이천','부발',0.828,0.879,-1,'slateGlass'],
   // y1SC3C0GhiI 2268–2274 s
-  ['Kh','이천','부발',0.808,0.85,1,'slateGlass'],
+  ['Kh','이천','부발',0.845,0.888,1,'slateGlass'],
   // y1SC3C0GhiI 2274–2301 s, 2376–2397 s
-  ['Kh','이천','부발',0.88,0.975,0,'sheerNet'],
+  ['Kh','이천','부발',0.88,0.975,-1,'sheerNet'],
+  ['Kh','이천','부발',0.888,0.975,1,'sheerNet'],
   ['Kh','부발','세종대왕릉',0.012,0.072,0,'sheerNet'],
   // y1SC3C0GhiI 2793–2805 s
   ['Kh','세종대왕릉','여주',0.092,0.149,1,'glass'],
@@ -88,6 +100,8 @@ export const rows:NoiseRow[]=[
   ['Kk','기흥','강남대',0.775,0.952,1,'parapetMesh'],
   // RPyeaOIIqRE 141–165 s
   ['Kk','강남대','지석',0.06,0.46,1,'parapetMesh'],
+  // RPyeaOIIqRE 141–165 s, Jt-wJk5vgaQ 1666–1692 s
+  ['Kk','강남대','지석',0.05,0.46,-1,'picketFence'],
   // RPyeaOIIqRE 186–195 s
   ['Kk','강남대','지석',0.8,0.96,1,'parapetClear'],
   // RPyeaOIIqRE 246–249 s
@@ -114,6 +128,8 @@ export const rows:NoiseRow[]=[
   ['Kk','초당','삼가',0.21,0.4,1,'parapetMesh'],
   // RPyeaOIIqRE 852–864 s
   ['Kk','삼가','시청·용인대',0.85,0.97,-1,'parapetClear'],
+  // Jt-wJk5vgaQ 689–697 s, RPyeaOIIqRE 1133–1142 s
+  ['Kk','용인중앙시장','김량장',0.21,0.42,1,'parapetClear'],
   // RPyeaOIIqRE 1462–1470 s, Jt-wJk5vgaQ 342–346 s
   ['Kk','보평','둔전',0.39,0.54,1,'foldedClear'],
   // RPyeaOIIqRE 1476–1494 s, Jt-wJk5vgaQ 312–339 s

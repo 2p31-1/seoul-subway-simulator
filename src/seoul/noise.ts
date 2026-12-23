@@ -8,7 +8,7 @@ import {shared,approach,riverside,viaduct} from './noise-w5.ts'
 
 // Metres above rail, RGB, facing. Dimensions, pitch and paint are visual
 // estimates, not construction drawings. A bend starts at the last transom.
-type Panel=[top:number,rgb:number,face?:'glass'|'vertical'|'cast'|'mesh'|'corrugated'|'slab'|'pane'|'bars'|'rails'|'creeper'|'smoke'|'slats'|'fluted'|'concrete']
+type Panel=[top:number,rgb:number,face?:'glass'|'vertical'|'cast'|'mesh'|'corrugated'|'slab'|'pane'|'bars'|'pickets'|'rails'|'creeper'|'smoke'|'slats'|'fluted'|'concrete']
 type Point=[out:number,y:number,light:number]
 type Strip=[material:string,rgb:number,points:Point[]]
 // ngVqFz-l5hg 00:12–19, 00:52. Dedicated bridge panels, numbered
@@ -78,6 +78,10 @@ function section(panels:Panel[],post=0x737c7b,pitch=3,bend=0,foot=.28){
       // Painted sheet with upright folds of nearly the same colour.
       strips.push(['paint',color,[[0,bottom,.86],[0,end,1]]])
       ribs.push([bottom,end,0,0])
+    }else if(face==='pickets'){
+      // Upright pickets between two rails.
+      rail(bottom+.13,.024,.044)
+      ribs.push([bottom+.05,end,0,0])
     }else if(face==='mesh'){
       for(let y=bottom;y<end;y+=.13)strips.push(['steel',color,[[lean(y),y,.64],[lean(y+.021),y+.021,1]]])
       ribs.push([bottom,end,lean(bottom),lean(end)])
@@ -126,10 +130,16 @@ export const sections={
     [3.86,0x655d52]],0x827c75,2.5,.18,.86),
   arch:section([[2.13,0x9e978e,'corrugated'],[3.18,0xb4beb9,'glass'],[6.42,0xaaa399,'corrugated']],0x8a8783,4),
   // Solid parapets of the Chowol viaduct (y1SC3C0GhiI 1122-1134, 1191-1194 s).
-  bridgeWall:section([[2.2,0xcdc6b6,'concrete']],0xb9b3a5,10),
+  bridgeWall:section([[2.2,0xe0e6ea,'concrete']],0xb9b3a5,10),
+  // Plain precast panels outside the loops at Gonjiam (y1SC3C0GhiI 1398-1407 s).
+  loopWall:section([[1.5,0xd6dfe5,'concrete']],0xbdbcb6,8,0,-.45),
   // Dense green net on the ground either side of Bubal (y1SC3C0GhiI 2274-2301,
   // 2376-2397 s). Close netting reads as a tinted sheet.
-  sheerNet:{...section([[1.95,0x4f9a7e,'smoke']],0x3fae96,3,0,.12),parapet:0xbdb8ac},
+  sheerNet:{...section([[1.95,0x9cc4ac,'glass']],0x86b8a0,3,0,.12),parapet:0xbdb8ac},
+  // Bank in front of the tunnel past Samdong (y1SC3C0GhiI 540-555 s). A low
+  // dark mesh, then clear panes between grey posts.
+  bankMesh:{...section([[1.15,0x59636e,'smoke']],0x929da2,2.5,0,.3),parapet:0xb9b3a5},
+  bankGlass:{...section([[1.55,0xa7b3b8,'glass'],[2.95,0xa7b3b8,'glass']],0xa9b3b8,2.5,0,.35),parapet:0xb9b3a5},
   // Upright pale grey sheets on the bank west of Omokcheon (9Ea7jFvnkZQ 18 s).
   fold:section([[2.6,0xb3b6ba,'fluted']],0xa9adb1,4),
   frost:section([[1.81,0xe0dfd6],[2.97,0xb6c2c1,'glass'],[3.20,0xadaca8]],0xa6a49f,3),
@@ -138,7 +148,7 @@ export const sections={
   slateGlass:section([[1.44,0x798395],[2.49,0xbec4c4,'glass'],[3.19,0x70788c]],0x777f87,3),
   // On a concrete wall as high as the cab window (te6Zs1Dt26g 2499–2511 s).
   stoneRib:section([[5.9,0xbcb1a2,'vertical']],0xd8d2c5,2.5,0,2.45),
-  cutTiers:section([[2.35,0xb4b0a6,'concrete'],[5.4,0xa9a69e,'concrete']],0xb7b4ab,4),
+  cutTiers:section([[2.35,0xb4bbc1,'concrete'],[5.4,0xaab1b7,'concrete']],0xb7b4ab,4),
   stepped:section([[1.93,0xa29d94],[3.43,0xb7b3a6]],0x837c72,5),
   // Tall green mesh on a pale concrete base before the Wanggil portal.
   wireFence:section([[1.02,0xd6cebd],[3.3,0x3f9c62,'mesh'],[3.62,0x3f9c62,'mesh']],0x3f9c62,2.5,.3),
@@ -162,6 +172,8 @@ export const sections={
   fieldFence:onParapet([[1.71,0x94c97c,'mesh'],[2.11,0x94c97c,'mesh']],0x9bc988,-.42,.12),
   // Grey fence below the cut slope before Chodang, bent in at the top.
   slopeFence:onParapet([[2.35,0x82938a,'mesh'],[2.85,0x82938a,'mesh']],0x8d9b95,.34,.42),
+  // Pale pickets on a low kerb beside the road at Gangnam University.
+  picketFence:onParapet([[1.32,0xc6cbca,'pickets']],0xbcc2c1,0,.34),
   parapetMesh:onParapet([[2.4,0x7fae68,'mesh']],0x84b56c),
   parapetClear:onParapet([[1.87,0x8f866f,'smoke']],0xaeb1ae),
   parapetPale:onParapet([[1.87,0xbcbfc0]],0xaeb1ae),

@@ -80,6 +80,9 @@ export const plainFace=new Set(['K248','K249','K250','K260','K261','K262','K263'
 // Surface stations of the Suin section with a blue board above the way in,
 // and those with a name pylon in the forecourt.
 export const suinGates=new Set([...plainFace,'K259'])
+// Halls of the Gyeonggang Line with letters on a roof frame or on the wall,
+// a blue board over the doors and a name pylon by the road.
+export const kyFaces=new Set(['K412','K413','K415','K416','K417','K418','K419','K420'])
 // Round plates on the columns between the tracks, photographed at Seolleung,
 // Suseo, Taepyeong, Moran, Imae, Sunae, Jeongja, Migeum and Ori.
 export const discs=new Set(['K215','K221','K224','K225','K227','K229','K230','K231','K232'])
@@ -821,6 +824,13 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
       label(p,english(s)+' Station',640,212,50,1000,color,600)
       return
     }
+    if(line.code==='Kh'&&kyFaces.has(s.code)){
+      // Photographs 18851, 19308, 19310, 19315, 19793 and 19797.
+      const navy='#234a86'
+      label(p,name+'역',640,94,name.length>4?146:165,1240,navy)
+      label(p,english(s)+' Station',640,214,56,1100,navy,600)
+      return
+    }
     if(jayang){
       // Blue cladding with raised lettering. Jayang Station 20260416.jpg.
       const navy='#172448'
@@ -859,9 +869,16 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
   }
   // Board above the entrances of the Suin section, 2016 to 2023 photographs.
   function suinGate(p:Ctx){
-    p.fillStyle='#1c5fb4';p.fillRect(0,0,1280,160)
-    p.fillStyle='#f3b72c';p.beginPath();p.arc(104,80,49,0,Math.PI*2);p.fill()
-    label(p,s.code,104,80,34,88,'#26334d')
+    p.fillStyle=line.code==='Kh'?'#1a4fc0':'#1c5fb4';p.fillRect(0,0,1280,160)
+    if(line.code==='Kh'){
+      // White ring with the code over the line name (19316, 27287 and 32995).
+      p.strokeStyle=white;p.lineWidth=5;p.beginPath();p.arc(104,80,52,0,Math.PI*2);p.stroke()
+      label(p,s.code,104,60,27,80,white,600)
+      label(p,'경강선',104,95,28,86,white,600)
+    }else{
+      p.fillStyle='#f3b72c';p.beginPath();p.arc(104,80,49,0,Math.PI*2);p.fill()
+      label(p,s.code,104,80,34,88,'#26334d')
+    }
     label(p,name,470,82,96,560,white)
     label(p,english(s),930,54,42,330,white,500)
     label(p,stationReading(s),930,110,38,330,white,500)

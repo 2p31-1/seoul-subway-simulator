@@ -246,8 +246,10 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
       const l=(hi-lo)/count,d=lo+(j+.5)*l
       if(l<.15)continue
       const pane=x-s*.045
-      b.box(gold?'base':'steel',d-l/2+.04,pane,f+1.13,.125,2.26,.08,airport?0x45494d:metal)
-      b.box('base',d,pane,f+.094,.092,.188,l,0x93989c)
+      // EverLine lights sit in broad white frames with a black border.
+      if(kk)for(const o of [-1,1])b.box('base',d+o*(l/2-.05),pane,f+1.13,.11,2.26,.1,metal)
+      else b.box(gold?'base':'steel',d-l/2+.04,pane,f+1.13,.125,2.26,.08,airport?0x45494d:metal)
+      b.box('base',d,pane,f+(kk?.13:.094),.092,kk?.26:.188,l,kk?metal:0x93989c)
       if(recess){
         // Service cutout around the angled cab display. Keep the mullion
         // clear of its face and the full-height passenger leaves intact.
@@ -257,15 +259,15 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
         for(const h of [1.54,2.206])b.box('steel',hi-.415,pane+s*.18,f+h,.398,.041,.754,metal)
         b.box('steel',hi-.046,pane+s*.18,f+1.879,.398,.676,.016,metal)
       }else b.box('glass',d,pane,f+1.205,.024,2.02,l-.08,gold?0x3f6f63:gtx||shin||bundang?0x66747a:maker?.glass??0x95abb0)
-      for(const h of [f+.201,top-.044])b.box('rubber',d,pane,h,.063,.046,l-.08,panes?.rim??0x222528)
-      for(const dir of [-1,1])b.box('rubber',d+dir*(l*.5-.055),pane,f+1.196,.061,1.955,.032,panes?.rim??0x222628)
+      for(const h of [f+(kk?.295:.201),top-.044])b.box('rubber',d,pane,h,.063,kk?.07:.046,l-.08,panes?.rim??0x222528)
+      for(const dir of [-1,1])b.box('rubber',d+dir*(l*.5-(kk?.135:.055)),pane,f+(kk?1.24:1.196),.061,kk?1.87:1.955,kk?.07:.032,panes?.rim??0x222628)
       if(split){
         divide(b,d,pane,l-.08)
         // Emergency panes carry a red push bar under the rail.
         if(j===0&&l>.7)b.box('paint',d,pane,f+.9,.05,.075,l-.14,0xa8383a)
         continue
       }
-      if(!panes||panes.every||j===0)b.box('paint',d,pane,f+1.02,.031,kh?.041:kk?.085:nine?.068:red?.085:.041,l-.11,kh&&!bundang?0xc03526:kk?0xb23238:airport||nine?0xb5463e:gtx?0x8e2f42:shin?0xb3282f:bundang?0xa9adb0:red?0x9c4543:uline?0xa93a34:maker?.bar??0x9ebec3)
+      if(!panes||panes.every||j===0)b.box('paint',d,pane,f+1.02,.031,kh?.041:kk?.115:nine?.068:red?.085:.041,l-(kk?.33:.11),kh&&!bundang?0xc03526:kk?0xb23238:airport||nine?0xb5463e:gtx?0x8e2f42:shin?0xb3282f:bundang?0xa9adb0:red?0x9c4543:uline?0xa93a34:maker?.bar??0x9ebec3)
       // A network map in every fourth bay: photos 26551, 30195 and 5925, and 30575 on the Goldline.
       if(labels.networkMap&&j===0&&l>1.2&&++bays%4===2){
         b.face(labels.networkMap,d,pane+s*.022,f+1.62,1.2,.9,s*HALF)
@@ -277,6 +279,9 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
         b.face(band,d,pane+s*.022,f+1.09,.77,.154,s*HALF)
       }else if(kh&&!bundang){
         for(const h of [1.14,1.179,1.218])b.box('paint',d,pane,f+h,.033,.016,l-.11,0xd4d8d2)
+      }else if(kk){
+        // Emergency wording along the red band, too small to read.
+        if(l>.9)b.box('paint',d,pane,f+1.02,.034,.018,.52,0xeccfce)
       }else if(!panes&&j===0&&l>.7)b.face(labels.operator,d,pane+s*.021,f+1.31,.407,.11,s*HALF)
     }
   }
@@ -297,11 +302,14 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
       const leaf=leaves?.[o<0?0:1]??b
       const mid=d+o*width*.25,px=x+s*.058,span=width*.5-.01
       leaf.box('glass',mid,px,f+1.203,.028,2.04,span,gold?0x3f6f63:gtx||shin||bundang?0x66747a:maker?.glass??0x99b9c3)
-      leaf.box('steel',mid,px,f+.068,.058,.136,span,metal)
+      if(kk){
+        leaf.box('base',mid,px,f+.1,.058,.2,span,metal)
+        for(const e of [.032,width*.5-.032])leaf.box('base',d+o*e,px,f+1.16,.056,2.12,.062,metal)
+      }else leaf.box('steel',mid,px,f+.068,.058,.136,span,metal)
       if(gold)leaf.box('paint',mid,px,f+.24,.044,.13,span-.16,0xe6c22a)
-      for(const h of [f+.156,top-.064])leaf.box('rubber',mid,px,h,.046,.082,span,maker?.rim??0x202226)
-      leaf.box('rubber',d+o*(panes?.02:.034),px,f+1.16,.049,2.08,panes?.036:.064,panes?.rim??0x1d2226)
-      leaf.box('rubber',d+o*(width*.5-.032),px,f+1.16,.049,2.08,.059,maker?.rim??0x1d2226)
+      for(const h of [f+(kk?.235:.156),top-.064])leaf.box('rubber',mid,px,h,.046,.082,span,maker?.rim??0x202226)
+      leaf.box('rubber',d+o*(panes?.02:kk?.092:.034),px,f+1.16,.049,2.08,panes?.036:.064,panes?.rim??0x1d2226)
+      leaf.box('rubber',d+o*(width*.5-(kk?.09:.032)),px,f+1.16,.049,2.08,.059,maker?.rim??0x1d2226)
       if(orange){
         leaf.box('paint',mid,px,f+1.08,.039,.137,span-.106,0xe58c35)
       }else if(labels.cityGlass){
@@ -343,9 +351,13 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
           leaf.face(labels.caution,mid,px+s*.019,f+.27,.56,.14,s*HALF)
         }
         // Yellow gap warning along the foot of each EverLine leaf.
-        if(kk)leaf.box('paint',mid,px,f+.27,.034,.15,span-.106,0xe9c51f)
-        leaf.box('paint',d+o*.128,px,f+1.36,.04,.143,.098,0xf0f0f0)
-        leaf.box('paint',d+o*.128,px,f+1.344,.042,.051,.076,0x2760a1)
+        if(kk)leaf.box('paint',mid,px,f+.35,.034,.15,span-.24,0xe9c51f)
+        // EverLine prints the door number on the grey band itself.
+        if(kk)leaf.box('paint',d+o*.24,px,f+1.036,.037,.034,.1,0xdfe3e2)
+        else{
+          leaf.box('paint',d+o*.128,px,f+1.36,.04,.143,.098,0xf0f0f0)
+          leaf.box('paint',d+o*.128,px,f+1.344,.042,.051,.076,0x2760a1)
+        }
       }
       b.box('base',d+o*(width*.5+.023),x,f+1.137,.235,2.274,.111,jamb)
       // No coloured ticks beside the pads on the Gyeongui, Gyeongchun and Ui lines.
@@ -700,8 +712,8 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
       // The shared hall is built once after the platforms.
     }else if(gull){
       if(cut)for(const [from,to,open] of sindunRoof(b.course,st,a,z))
-        gullCanopy(b,st,gull,from,to,left,right,f,access,plinth,{...open,side:fence})
-      else gullCanopy(b,st,gull,a,z,left,right,f,access,plinth,undefined,local?[access-6,access+6]:undefined)
+        gullCanopy(b,st,gull,from,to,left,right,f,access,plinth,{...open,side:fence},undefined,labels.pole)
+      else gullCanopy(b,st,gull,a,z,left,right,f,access,plinth,undefined,local?[access-6,access+6]:undefined,labels.pole)
     }else if(suin){
       curvedCanopy(b,a,z,left-.86,right+.86,roof,.64,survey.beam??0x7d8384)
       if(fence){

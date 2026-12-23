@@ -1,5 +1,5 @@
 import type {Line,Stop} from '../../lines.ts'
-import {random} from '../geometry.ts'
+import {random,wrapAngle} from '../geometry.ts'
 import {stationFont} from '../koreanSigns.ts'
 import {readings} from '../signReadings.ts'
 import type {Panel} from '../station-plaques.ts'
@@ -101,12 +101,12 @@ const arts:Record<string,Art>={
       p.beginPath();p.moveTo(x+sway()*.3,h*.36);p.quadraticCurveTo(x+(rng()<.5?-1:1)*w*.06,h*.2,x+(rng()<.5?-1:1)*w*.1,0);p.stroke()
     }
   }],
-  D11:['#1c6ccb','#6fabe8','#3b86d8','#17256f',(p,w,h,tone,light)=>{
+  D11:['#1240d0','#6f9df2','#2c60ea','#111c66',(p,w,h,tone,light)=>{
     for(const [x,y,n] of [[.12,.9,5],[.86,.78,5],[.6,.12,3],[.88,.36,4],[.2,.38,3],[.42,.95,3]])
       for(let i=1;i<=n;i++){p.strokeStyle=i%2?tone:light;ring(p,x*w,y*h,i*24,i%2?4:9)}
   }],
   D12:['#94699f','#704b88','#ad89b8','#3a2144',(p,w,h,tone,light)=>trunks(p,w,h,tone,light,8,1212,240)],
-  D13:['#cf8a2e','#b8701f','#dda04e','#9e4023',(p,w,h,tone)=>{
+  D13:['#b3752c','#93601f','#c98d45','#7f2f20',(p,w,h,tone)=>{
     p.strokeStyle=tone
     honeycomb(w,h,58,(x,y)=>{p.lineWidth=4;hexagon(p,x,y,52);p.stroke()})
   }],
@@ -286,6 +286,30 @@ function railCapsule(stop:Stop,blue:boolean,wings=true):Panel{
   }}
 }
 
+/** Seolleung, Hanti, Guryong, Gaepo-dong and Daemosan: a capsule on the amber
+ * course, which itself carries the neighbours in the same row. */
+const onCourse=new Set(['K215','K216','K218','K219','K220'])
+function courseCapsule(stop:Stop):Panel{
+  const tone='#eaa623'
+  return {width:6,height:.6,px:2048,py:205,paint(p,side,prev,next){
+    p.fillStyle=tone;p.fillRect(0,41,2048,123)
+    for(const [station,x] of [[prev,1024-side*715],[next,1024+side*660]] as const){
+      if(!station)continue
+      p.fillStyle=white;p.beginPath();p.arc(x-190,102,46,0,Math.PI*2);p.fill()
+      text(p,station.code,x-190,104,34,84,ink,600)
+      text(p,spaced(station.name),x-20,102,72,220,ink,700)
+      text(p,station.en,x+165,84,28,140,ink,500);text(p,hanja(station.name),x+165,120,28,130,ink,500)
+      if(station===next)arrow(p,side>0?x+300:x-285,102,side,74,ink)
+    }
+    pill(p,624,0,800,205,102,tone);pill(p,646,22,756,161,80,white)
+    pill(p,668,40,125,125,62,tone)
+    text(p,stop.code,730,104,50,112,ink,600)
+    const long=stop.name.length>3
+    text(p,spaced(stop.name),long?985:965,103,long?84:92,long?350:270,ink,700)
+    text(p,stop.en,1262,78,long?38:46,220,ink,500);text(p,hanja(stop.name),1262,132,40,200,ink,500)
+  }}
+}
+
 /** Upright plates of the Suin–Bundang line: number and name above, the
  * neighbours below. They hang on the island columns of Dogok, Bokjeong, Ori
  * and Mangpo and on the walls from Gosaek and at the Incheon end. */
@@ -344,12 +368,28 @@ function underCourse(stop:Stop,wings:boolean):Panel{
   }}
 }
 
+/** Blue strip bent round the canopy posts of Gonjiam and Yeoju: the name one
+ * letter under another and the English below. */
+export const stripWraps=(code:string)=>code==='K415'||code==='K420'
+export const strip={r:.169,height:.9}
+export function postStrip(stop:Stop):Panel|undefined{
+  if(!stripWraps(stop.code))return
+  const px=256,width=strip.r*wrapAngle,py=Math.round(px*strip.height/width)
+  return {width,height:strip.height,px,py,paint(p){
+    p.fillStyle='#1c4fa8';p.fillRect(0,0,px,py)
+    const letters=[...stop.name],step=130,top=py*.45-(letters.length-1)*step/2
+    letters.forEach((letter,i)=>text(p,letter,px/2,top+i*step,118,200,white,600))
+    text(p,stop.en,px/2,py*.8,46,220,white,500)
+  }}
+}
+
 /** Undefined at Nonhyeon, whose wall panel no photograph shows, and at
  * Gangnam, Seoul Station and Gwanggyo, which have their own boards. */
 export function expressPlaque(line:Line,stop:Stop):Panel|undefined{
   const art=line.code==='Kg'?arts[stop.code]:undefined
   if(art)return {...(Number(stop.code.slice(1))>=8&&Number(stop.code.slice(1))<=12?wide:narrow)(stop,art),panels:[.62,4,plain]}
   if(line.code==='Kd'&&stop.code in lettered)return underCourse(stop,lettered[stop.code]!)
+  if(line.code==='Kd'&&onCourse.has(stop.code))return courseCapsule(stop)
   if(line.code==='Kd')return stop.code<'K248'||stop.code>'K268'?railCapsule(stop,false,stop.code!=='K228'):undefined
   if(line.code==='Kh')return ['K409','K410','K411','K414'].includes(stop.code)?railCapsule(stop,true):undefined
   if(!line.code.startsWith('Ko')||stop.code==='X106')return
