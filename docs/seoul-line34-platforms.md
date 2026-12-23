@@ -152,24 +152,36 @@
 
 [불광](https://commons.wikimedia.org/wiki/File:%EB%B6%88%EA%B4%91%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.JPG)과 [삼송](https://commons.wikimedia.org/wiki/File:Samsong_Station_Platform.JPG)에는 두 선로 사이의 회색 각기둥을 넣었다.
 
-## 코레일 구간의 행선판과 역명판
+## 행선판과 역명판
 
-3호선 대화~지축과 4호선 선바위~오이도의 승강장 행선판은 열차의 행선지와 관계없이 정해진 역 이름을 적고 화살표로 열차 쪽을 가리킨다. 판의 자료와 그림은 `src/scene/stations/line34-boards.ts`에 있다. 금정은 역에 맞춘 다른 판을 쓴다.
+3·4호선의 승강장 행선판은 열차의 행선지와 관계없이 정해진 역 이름을 적고 화살표로 열차 쪽을 가리킨다. 판의 자료와 그림은 `src/scene/stations/line34-boards.ts`에 있다. 금정은 역에 맞춘 다른 판을 쓴다. 아래 표는 코레일 구간의 파란 판이다.
 
 | 구간 | 방향 | 적힌 역 | 선로 번호 | 근거 |
 |---|---|---|---|---|
 | 대화~삼송 | 오금 | 불광·종로3가·교대·오금 | 없음 | [주엽](https://m.blog.naver.com/qkrtmdwns0x/223437692557), [대곡](https://m.blog.naver.com/qkrtmdwns0x/223145722692), [삼송](https://m.blog.naver.com/qkrtmdwns0x/223535894011) |
 | 원흥 | 오금 | 불광·종로3가·교대·수서·오금 | 없음 | [원흥](https://m.blog.naver.com/qkrtmdwns0x/223528002526) |
-| 지축 | 오금 | 구파발·교대·오금. 흰 판에 주황 동그라미 | 없음 | [지축](https://m.blog.naver.com/qkrtmdwns0x/222665243041) |
 | 선바위~초지 | 불암산 | 사당·서울역·불암산 | 1, 산본과 상록수는 3 | [선바위](https://m.blog.naver.com/qkrtmdwns0x/222721726011), [산본](https://m.blog.naver.com/qkrtmdwns0x/222721858990), [상록수](https://m.blog.naver.com/qkrtmdwns0x/222722023778) |
 | 안산~정왕 | 불암산 | 초지·왕십리·불암산 | 1 | [안산](https://commons.wikimedia.org/wiki/File:20200911_%EC%95%88%EC%82%B0%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | 오이도 | 불암산 | 정왕·왕십리·불암산 | 3 | [오이도](https://m.blog.naver.com/qkrtmdwns0x/222700229097) |
-| 대화~지축 | 대화 | 대화 | 없음 | 사진 없음, 추정 |
+| 대화~삼송 | 대화 | 대화 | 없음 | 사진 없음, 추정 |
 | 선바위~정왕 | 오이도 | 안산·오이도 또는 오이도 | 2 | 사진 없음, 추정 |
 
 사진의 "당고개"는 지금 이름인 "불암산"으로 적었다. 사진을 보지 못한 역은 같은 구간의 판을 따랐고, 이미 지난 역은 뺐다. [평촌](https://m.blog.naver.com/qkrtmdwns0x/222721807739)의 판에는 화장실과 나가는 곳이 함께 적혀 있지만 그 부분은 만들지 않았다.
 
 파란 역명판은 노란 줄이 다음 역 아래에서 비스듬히 꺾여 내려오고 지나온 역이 흐리다([산본](https://commons.wikimedia.org/wiki/File:444_Sanbon_01.JPG), [고잔](https://commons.wikimedia.org/wiki/File:Q490271_Gojan_A01.JPG)). 같은 판을 쓰는 다른 코레일 노선도 모양이 같아 함께 바꾸었다([월계](https://commons.wikimedia.org/wiki/File:Korail-118-Wolgye-station-sign-20181126-134112.jpg), [행신](https://commons.wikimedia.org/wiki/File:K320_Haengsin_Station_Sign.JPG)).
+
+### 서울교통공사 구간
+
+지축~오금과 불암산~남태령의 행선판은 검은 테를 두른 흰 등 상자이다. 열차가 서는 쪽 끝에 노선 번호 동그라미가 있고, 가는 세로줄 다음에 역 이름을 가까운 역부터 적는다. 진접~별내별가람은 검은 판에 화살표와 "타는 곳"을 함께 적는다. 창동의 판은 사진에서 검은 바탕이지만 같은 구간의 흰 판으로 두었다.
+
+사진에서 읽은 이름은 `src/seoul/hub-boards.json`에 역과 방향마다 적었다. `+`는 역 번호가 커지는 쪽이다. 사진이 없는 역과 방향은 이웃 판에 자주 나오는 역 가운데 앞에 남은 것을 다섯까지 적은 추정이다.
+
+| 방향 | 사진으로 이름을 읽은 역 |
+|---|---|
+| 대화 | [녹번](https://m.blog.naver.com/qkrtmdwns0x/222665223892), [무악재](https://m.blog.naver.com/qkrtmdwns0x/222665215720), [독립문](https://m.blog.naver.com/qkrtmdwns0x/222665119235), [경복궁](https://m.blog.naver.com/qkrtmdwns0x/222665109816), [옥수](https://m.blog.naver.com/qkrtmdwns0x/222639421874), [신사](https://m.blog.naver.com/qkrtmdwns0x/222786669480), [교대](https://m.blog.naver.com/qkrtmdwns0x/222786859692), [남부터미널](https://m.blog.naver.com/qkrtmdwns0x/222726402820), [도곡](https://m.blog.naver.com/qkrtmdwns0x/222624409178), [대청](https://m.blog.naver.com/qkrtmdwns0x/223312679691), [일원](https://m.blog.naver.com/qkrtmdwns0x/222726390247) |
+| 오금 | [지축](https://m.blog.naver.com/qkrtmdwns0x/222665243041), [동대입구](https://m.blog.naver.com/qkrtmdwns0x/222866335807), [금호](https://m.blog.naver.com/qkrtmdwns0x/222663995357), [압구정](https://m.blog.naver.com/qkrtmdwns0x/222664008232), [잠원](https://m.blog.naver.com/qkrtmdwns0x/222664065444), [매봉](https://m.blog.naver.com/qkrtmdwns0x/222664074301), [학여울](https://m.blog.naver.com/qkrtmdwns0x/222664172195) |
+| 오이도 | [진접](https://m.blog.naver.com/qkrtmdwns0x/223061825159), [별내별가람](https://m.blog.naver.com/qkrtmdwns0x/222680069678), [불암산](https://m.blog.naver.com/qkrtmdwns0x/223872186375), [상계](https://m.blog.naver.com/qkrtmdwns0x/223885034167), [창동](https://m.blog.naver.com/qkrtmdwns0x/224525466336), [수유](https://m.blog.naver.com/qkrtmdwns0x/222718027426), [동대문](https://m.blog.naver.com/qkrtmdwns0x/222616606081), [회현](https://m.blog.naver.com/qkrtmdwns0x/222616551129), [삼각지](https://m.blog.naver.com/qkrtmdwns0x/223885169678), [신용산](https://m.blog.naver.com/qkrtmdwns0x/222786911736), [이촌](https://m.blog.naver.com/qkrtmdwns0x/222786939414), [동작](https://m.blog.naver.com/qkrtmdwns0x/222693993449) |
+| 진접 | [남태령](https://m.blog.naver.com/qkrtmdwns0x/222721719273) |
 
 ## 플라스틱 의자
 

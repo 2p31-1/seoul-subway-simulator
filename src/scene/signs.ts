@@ -279,13 +279,13 @@ export function signs(kit:Surfaces,c:Course,st:Platform,net:Network,queue?:(()=>
     text(p,route.name,202,232,29,dark,427,'left',750)
     text(p,route.en,w-25,233,27,dark,544,'right',690,true)
   },1.23)
-  // Korail ends of Lines 3 and 4. Index 0 points left and 1 right, as seen by the reader.
+  // Lines 3 and 4. Index 0 has the train on the left and 1 on the right, as seen by the reader.
   const hubPair=(id:string,dir:number,track:string)=>{
     const board=ko?hubBoard(line,code,dir,track):undefined
     return board&&[-1,1].map(to=>make('hub-'+id+to,1280,256,p=>paintHubBoard(p,board,to),1.23))
   }
   const near=hubPair('near',c.dir,number)
-  const hubs=near&&{near,far:st.outside?undefined:hubPair('far',-c.dir,number==='1'?'2':'1')}
+  const hubs=near&&{near,far:st.outside&&!oksu3?undefined:hubPair('far',-c.dir,number==='1'?'2':'1')}
   // The Ui-Sinseol board is mirrored on its other face, see koreanSigns.ts.
   const farPlatform=line.code==='Kl'&&ko?make('platform-back',1280,256,p=>ko.platform(p,number,next,last,c.dir,true),1.23):dangsan?make('platform-back',1792,176,p=>dangsanGuide(p,-c.dir),1.23):(jayang||oksu3||oksuRail||isle)&&ko?make('platform-back',1280,256,p=>
     ko.platform(p,number==='1'?'2':'1',prev,c.stations[0].stop,-c.dir),1.23):nine?.farPlatform

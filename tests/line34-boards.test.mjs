@@ -5,7 +5,8 @@ import {departure,seoulNetwork} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
 import {signs} from '../src/scene/signs.ts'
 import {koreanSigns} from '../src/scene/koreanSigns.ts'
-import {hubBoard} from '../src/scene/stations/line34-boards.ts'
+import photographed from '../src/seoul/hub-boards.json' with {type:'json'}
+import {hubBoard,paintHubBoard} from '../src/scene/stations/line34-boards.ts'
 import {Batch} from '../src/scene/geometry.ts'
 import {openStation} from '../src/scene/openStation.ts'
 import {Station} from '../src/scene/station.ts'
@@ -20,7 +21,7 @@ function mockGlobal(t,key,value){
 function recorder(){
   const words=[],paths=[],scales=[]
   return new Proxy({words,paths,scales,createLinearGradient:()=>({addColorStop(){}}),
-    fillText(value,x){words.push({value,x,hue:this.fillStyle})},
+    fillText(value,x,y,width){words.push({value,x,width,font:this.font,hue:this.fillStyle})},
     fill(path){if(path)paths.push(path.d)},scale(x){scales.push(x)}
   },{get:(o,k)=>o[k]??(()=>{})})
 }
@@ -30,25 +31,58 @@ const course=(route,dir)=>{
 }
 const names=(line,code,dir)=>hubBoard(line,code,dir,'1')?.stops.map(s=>s.name)
 
-test('Hub boards follow the photographed names and leave the metro section alone',()=>{
-  const {K3,K4}=net
+test('Hub boards follow the photographed names and fall back to the hubs ahead',()=>{
+  const {K3,K4}=net,style=(line,code,dir)=>hubBoard(line,code,dir,'1').style
   assert.deepEqual(names(K3,'317',1),['불광','종로3가','교대','수서','오금'])
   assert.deepEqual(names(K3,'319',1),['구파발','교대','오금'])
+  assert.deepEqual(names(K3,'323',-1),['불광','연신내','구파발','대화'])
+  assert.deepEqual(names(K3,'328',-1),['불광','구파발','대화'])
+  assert.deepEqual(names(K4,'428',1),['이촌','사당','금정','안산','오이도'])
   assert.deepEqual(names(K4,'444',-1),['사당','서울역','불암산'])
   assert.equal(names(K4,'443',-1),undefined)
   assert.deepEqual(names(K4,'453',-1),['초지','왕십리','불암산'])
-  assert.deepEqual(names(K4,'456',-1),['정왕','왕십리','불암산'])
+  assert.deepEqual(['318','319'].map(c=>style(K3,c,1)),['blue','lit'])
+  assert.deepEqual(['408','409','434','435'].map(c=>style(K4,c,-1)),['dark','lit','lit','blue'])
   assert.equal(hubBoard(K4,'444',-1,'2').number,'3')
   assert.equal(hubBoard(K3,'317',1,'2').number,undefined)
-  assert.equal(names(K3,'320',1),undefined);assert.equal(names(K4,'434',-1),undefined)
-  for(const line of [K3,K4])for(const {code} of line.stops)for(const dir of [-1,1])
-    for(const s of hubBoard(line,code,dir,'1')?.stops??[])assert.ok(s.en&&s.code!==code,code)
+  assert.equal(hubBoard(net.K2,'222',1,'1'),undefined)
+  const seen=new Set()
+  for(const line of [K3,K4])line.stops.forEach(({code},here)=>{for(const dir of [-1,1]){
+    const board=hubBoard(line,code,dir,'1'),last=here===(dir>0?line.stops.length-1:0)
+    assert.equal(!board,last||code==='443',code+dir)
+    if(!board)continue
+    // Every hub lies ahead, nearest first, and photographed rows lose none.
+    const at=board.stops.map(s=>line.stops.findIndex(x=>x.name===s.name)).filter(i=>i>=0)
+    at.forEach((i,k)=>assert.ok((i-(k?at[k-1]:here))*dir>0,code+dir))
+    for(const s of board.stops)assert.ok(s.en,code)
+    const key=line.code.slice(0,2)+'/'+code+(dir>0?'+':'-'),row=photographed.names[key]
+    if(row){seen.add(key);assert.deepEqual(board.stops.map(s=>s.name),row)}
+  }})
+  assert.deepEqual([...seen].sort(),Object.keys(photographed.names).sort())
+})
+
+test('Names on a hub board stay on the board and clear of the roundel',t=>{
+  mockGlobal(t,'Path2D',class{constructor(d){this.d=d}})
+  for(const line of [net.K3,net.K4])for(const {code} of line.stops)for(const dir of [-1,1])for(const to of [-1,1]){
+    const board=hubBoard(line,code,dir,'1'),ctx=recorder()
+    if(!board)continue
+    paintHubBoard(ctx,board,to)
+    const xs=board.stops.map(s=>ctx.words.find(w=>w.value===s.name))
+    for(const w of xs){
+      assert.ok(w.x-w.width/2>10&&w.x+w.width/2<1270,code+dir+to)
+      assert.ok(to>0?w.x+w.width/2<1090:w.x-w.width/2>190,code+dir+to)
+      const size=+/(\d+(?:\.\d+)?)px/.exec(w.font)[1]
+      assert.ok(size>=40,code+' '+size);assert.ok(size*w.value.length*.92<=w.width+1,[code,dir,w.value,size,w.width].join(' '))
+    }
+    const order=[...xs].sort((a,b)=>a.x-b.x).map(w=>w.value),near=board.stops.map(s=>s.name)
+    assert.deepEqual(order,board.style!=='lit'&&to>0?near.reverse():near)
+  }
 })
 
 test('The arrow on both faces of a hub board points at the train',t=>{
   mockGlobal(t,'Path2D',class{constructor(d){this.d=d}})
   mockGlobal(t,'document',{documentElement:{lang:'ko'},createElement:()=>({getContext:()=>recorder()})})
-  for(const [route,code] of [['K3','313'],['K4','436'],['K4','441']])for(const dir of [-1,1]){
+  for(const [route,code] of [['K3','313'],['K3','324'],['K3','341'],['K4','414'],['K4','428'],['K4','436'],['K4','441']])for(const dir of [-1,1]){
     const c=course(route,dir),st=c.stations.find(s=>s.stop.code===code),kit={sign(){},material:()=>({})}
     const labels=signs(kit,c,st,net,[])
     const plates=[]
@@ -75,7 +109,7 @@ test('The arrow on both faces of a hub board points at the train',t=>{
 test('Surface boards point at the train as well',t=>{
   mockGlobal(t,'Path2D',class{constructor(d){this.d=d}})
   mockGlobal(t,'document',{documentElement:{lang:'ko'},createElement:()=>({getContext:()=>recorder()})})
-  for(const [route,code] of [['K3','319'],['K4','446'],['K4','444'],['K4','448'],['K4','455']])for(const dir of [-1,1]){
+  for(const [route,code] of [['K3','319'],['K4','411'],['K4','431'],['K4','446'],['K4','444'],['K4','448'],['K4','455']])for(const dir of [-1,1]){
     const c=course(route,dir),st=c.stations.find(s=>s.stop.code===code),s=st.side
     const labels=signs({sign(){},material:()=>({})},c,st,net,[]),faces=[]
     assert.equal(labels.hubs.far,undefined)
