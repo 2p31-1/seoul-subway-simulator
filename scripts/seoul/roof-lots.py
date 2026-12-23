@@ -9,7 +9,9 @@ the OSM streets and keep those whose footprint is mostly roof on that map.
 Every veto of audit-voids.py still applies. Same inputs, run from the root.
 Run it after audit-voids.py --write, which replaces the whole layer.
 With --stations the lots surround underground stations instead of surface
-tracks. They keep off the street entrances.
+tracks. They keep off the street entrances. The first row along a wide road
+is a shop building of three to nine storeys, the rest have two to five.
+Outlines of the map that the scene does not have yet come before any lot.
 """
 import argparse
 from collections import Counter
@@ -30,7 +32,12 @@ voids = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(voids)
 REACH = 170
 HALL, AROUND, ENTRANCE = 100, 260, 12
-ROOF = .72
+ROOF, ROOF_SHOP = .72, .6
+# Roads at least this wide in the scene are lined with shop buildings. Storeys
+# follow the buildings with a surveyed height that are not apartments: 18 m in
+# the middle along such roads (642 buildings) and 11-12 m behind (8,223).
+WIDE = 14
+SHOPS, HOUSES = (3, 4, 5, 5, 6, 7, 9), (2, 2, 3, 3, 3, 4, 4, 5)
 
 
 def roof_share(path, boxes):
@@ -54,7 +61,24 @@ def roof_share(path, boxes):
     return out
 
 
-def lots(streets, tracks, reach):
+def frontage(p, q, roads, widths):
+    """Width of the carriageway drawn along p-q and of the whole road."""
+    ux, uz = q.x-p.x, q.y-p.y
+    size = math.hypot(ux, uz) or 1
+    own = whole = 0
+    for i in roads.query(p, 'dwithin', distance=18):
+        (a, b), (c, d) = roads.geometries[i].coords
+        if abs(ux*(d-b)-uz*(c-a)) > .2*size*math.hypot(c-a, d-b):
+            continue
+        off = roads.geometries[i].distance(p)
+        if off <= 3:
+            own = max(own, 2*widths[i])
+        elif off >= 7:
+            whole = max(whole, 2*widths[i])
+    return own, own and own+whole
+
+
+def lots(streets, tracks, reach, roads=None, widths=None):
     """Two rows of lots on both sides of every street close to a track."""
     paths = streets.geometries[np.unique(streets.query(tracks.geometries, 'dwithin', distance=reach)[0:2][1])]
     for path in paths:
@@ -66,19 +90,26 @@ def lots(streets, tracks, reach):
         for side in (-1, 1):
             d = 2+rng.random()*4
             while d < length-6:
-                w = rng.randint(9, 13)
+                own, whole = frontage(path.interpolate(d), path.interpolate(min(length, d+9)), roads, widths) if roads else (0, 0)
+                shop = whole >= WIDE
+                w = rng.randint(13, 20) if shop else rng.randint(9, 13)
                 if d+w > length:
                     break
                 p, q = path.interpolate(d), path.interpolate(d+w)
                 chord = math.hypot(q.x-p.x, q.y-p.y)
                 if chord > w*.93:
                     ux, uz = (q.x-p.x)/chord, (q.y-p.y)/chord
-                    back = 4.2
-                    for _ in range(2):
-                        l = rng.randint(9, 12)
+                    back = own/2+4.5 if shop else 4.2
+                    # The wall of a wide road is not known to the metre.
+                    for n in range(5 if shop else 2):
+                        front = shop and n < 4
+                        l = rng.randint(10, 14) if front else rng.randint(9, 12)
+                        h = 0
+                        if roads:
+                            h = rng.choice(SHOPS)*3.6+1 if front else rng.choice(HOUSES)*3
                         off = side*(back+l/2)
-                        yield [round((p.x+q.x)/2-uz*off), round((p.y+q.y)/2+ux*off), w, l, round(math.atan2(uz, ux)*1000), 0, 0, 0]
-                        back += l+2
+                        yield [round((p.x+q.x)/2-uz*off), round((p.y+q.y)/2+ux*off), w, l, round(math.atan2(uz, ux)*1000), round(h), 0, 0]
+                        back += 2 if front and n < 3 else l+2
                 d += w+rng.choice((2, 2, 3, 5))
 
 
@@ -125,20 +156,34 @@ def main():
     # Other lines need the same clearance even where only these are filled.
     tracks = geo.STRtree([p for paths in every.values() for p in paths])
     before = voids.read('infill')
+    if args.stations:
+        # Entrances mapped later may stand where an older lot was guessed.
+        clear = ~voids.matched(entrances(), voids.footprints(before), 4)
+        before = [r for r, k in zip(before, clear) if k]
     _, streets, widths, yards = voids.scene_indexes(tiles, reserved)
     blocks = [r for r in voids.read('buildings')+reserved+before if (r[0]//voids.OUTER, r[1]//voids.OUTER) in tiles]
     buildings = geo.STRtree(voids.footprints(blocks))
-    features, _ = voids.osm_map(args.osm, tiles, buildings)
-    rows = list(lots(features['street'], near, reach))
+    features, mapped = voids.osm_map(args.osm, tiles, buildings)
+    rows = list(lots(features['street'], near, reach, *((streets, widths) if args.stations else ())))
+    # Shop buildings take their place first.
+    rows.sort(key=lambda r: not (args.stations and r[2] >= 13 and r[5] > 10))
     boxes = voids.footprints(rows)
-    keep = (roof_share(args.mask, boxes) >= ROOF) & voids.matched(near, geo.centroid(boxes), reach)
+    keep = (roof_share(args.mask, boxes) >= np.where([r[2] >= 13 for r in rows], ROOF_SHOP, ROOF)) & voids.matched(near, geo.centroid(boxes), reach)
     keep &= ~voids.matched(features['building'], boxes, 1)
     if args.stations:
         keep &= ~voids.matched(entrances(), boxes, ENTRANCE) & ~voids.matched(tracks, boxes, voids.INNER)
+        near_stations, surface = near, tracks
         # The street above the platforms keeps its own width.
         tracks, voids.INNER = near, 0
     rows = [r for r, k in zip(rows, keep) if k]
     voids.log('lots on mapped roofs', len(rows), 'of', len(keep))
+    if args.stations:
+        known = [r for r in (voids.osm_row(*m) for m in mapped) if r]
+        boxes = voids.footprints(known)
+        keep = voids.matched(near_stations, geo.centroid(boxes), reach) & ~voids.matched(entrances(), boxes, 4) & ~voids.matched(surface, boxes, voids.CLEAR)
+        known = [r for r, k in zip(known, keep) if k]
+        voids.log('mapped outlines', len(known))
+        rows = known+rows
     rows, _ = voids.select(rows, ['lot']*len(rows), tracks, buildings, streets, widths, yards, features)
     taken = {tuple(r[:2]) for r in blocks}
     rows = [r for r in rows if tuple(r[:2]) not in taken]

@@ -217,10 +217,16 @@ node scripts/seoul/audit-woodland.mjs > .cache/remaining.jsonl
 python scripts/seoul/roof-lots.py Kc KcS Kf KfG Kj --write
 ```
 
-지하역 둘레의 낮은 주택가도 건물 자료가 거의 비어 있습니다. `--stations`를 붙이면 선로 대신 지하역 승강장에서 260 m 안쪽을 채우고, 출구와 길가 승강기에서 12 m, 지상 선로에서는 `audit-voids.py`와 같은 거리를 비웁니다. 3·4호선에 적용했습니다. 출구 자료를 늘린 뒤에는 새 출구와 겹치는 집이 없는지 다시 봅니다.
+지하역 둘레의 시가지도 건물 자료가 거의 비어 있습니다. `--stations`를 붙이면 선로 대신 지하역 승강장에서 260 m 안쪽을 채웁니다. 지상 선로에서는 `audit-voids.py`와 같은 거리를 비웁니다. 놓는 순서는 다음과 같습니다.
+
+1. OSM에 윤곽이 있으나 장면 자료에 없는 건물. 출구에서 4 m를 비웁니다.
+2. 큰길가 앞줄의 상가. 나란한 차도를 더한 폭이 14 m 이상인 길에 폭 13~20 m, 3~9층으로 놓습니다.
+3. 나머지 필지의 집. 2~5층입니다. 추정 건물은 모두 출구와 길가 승강기에서 12 m를 비웁니다.
+
+층수는 높이 자료가 있는 비아파트 건물의 분포(큰길가 앞줄의 가운데 값 18 m, 뒷줄과 안쪽 11~12 m)에 맞춘 추정이고, 한 채 한 채의 실제 높이가 아닙니다. 출구에서 4 m 안에 걸린 예전의 채운 집은 지웁니다. 지하 구간이 있는 노선 전부에 적용했습니다. 출구 자료를 늘린 뒤에는 새 출구와 겹치는 집이 없는지 다시 봅니다. 이미 채운 필지 위에는 다시 놓지 않으므로 값을 바꿔 다시 만들 때는 앞서 채운 줄을 먼저 빼야 합니다.
 
 ```sh
-python scripts/seoul/roof-lots.py K3 K4 --stations --write
+python scripts/seoul/roof-lots.py K1 K1S K1D K2 K2S K2D K3 K4 K5 K5M K6 K7 K8 K9 Ka Kb Kc Kd Kf Kg Kh Ki Kj Kl Kn Kk Km --stations --write
 ```
 
 ## 강과 원경, 드론과 걷기
