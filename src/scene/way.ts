@@ -7,6 +7,8 @@ import {gayangSiding,gayangGap} from './gayang.ts'
 import {stoneCut} from './stations/pungsan.ts'
 import {gwangunCover,gwangunVerge} from './gwangun-verge.ts'
 import {heungseonWood} from './heungseon-wood.ts'
+import {ulineTowers} from './uline-towers.ts'
+import {depotEnds,onDepotYard,ulineDepot} from './uline-depot.ts'
 import {islandPitch,seongsuCell,west,yardCell} from '../seoul/seongsu.ts'
 import {junctionTracks} from './seongsu.ts'
 import {incheonStart,incheonTrack,incheonGap} from './incheon-terminal.ts'
@@ -581,6 +583,7 @@ export function viaduct(b:Batch,a:number,z:number){
       const x=(d:number)=>side<0?0:gapAt(c,d)
       const edge=side*1.702
       b.sweep('cement',a,z,[[-1.88,-1.58],[-1.88,-.41],[1.88,-.41],[1.88,-1.58]],0x9c978b,1.6,2,x)
+      if(onDepotYard(c,(a+z)/2))continue
       // Cab view between Eoryong and Gonje, about 1.3 m above the running
       // beams: a stout parapet with a wide coping, and three rails on
       // cranked posts bolted to its outer face.
@@ -943,6 +946,9 @@ function trackSpan(b:Batch,a:number,z:number){
   }
   gwangunVerge(b,a,z)
   heungseonWood(b,a,z)
+  ulineTowers(b,a,z)
+  ulineDepot(b,a,z)
+  for(const d of depotEnds(c))if(d>a&&d<z)split.push(d)
   const han=c.track.han
   if(han)for(const d of [han.north,han.south,han.yongsan-c.dir*1100,han.yongsan-c.dir*650,han.yongsan-c.dir*260,han.yongsan-c.dir*180,han.noryangjin+c.dir*460])if(d>a&&d<z)split.push(d)
   const transitions:{d:number,out:number}[]=[]

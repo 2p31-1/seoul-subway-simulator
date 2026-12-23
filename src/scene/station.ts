@@ -438,7 +438,7 @@ export class Station {
         const holes=this.outdoor&&belowConcourse(st)?suspended??[platformAccess(this.c,st)]:[]
         let start=a
         for(const end of [...holes.map(d=>d-7),z]){
-          if(end>start)layFloor(b,inlay,start,end,left,right,f,this.origin(finishPitch.paving),floorLight,fence)
+          if(end>start)layFloor(b,inlay,start,end,left,right,f,this.origin(finishPitch.paving),floorLight,this.finish.through?0:fence)
           start=end+14
         }
       }
@@ -579,7 +579,7 @@ export class Station {
         if(this.form?.jut&&(sign>0?a:z)===st.d+sign*this.form.jut[0])formStep(b,this.form,st.d,sign>0?wall:farWall,sign,f,high,wallMat,tileSize,pattern?.tile??detail.tile??this.survey.tile??finish)
         if(pattern&&wallKind)paintWall(b,pattern,{a,z,x,sign,floor:f,top:high,centre:st.d,half:st.half,dir:this.c.dir,wall:wallKind,light:luminous,shade:wallLight(this.c.line.code,high)})
       }
-      const bands=detail.forest?[[f+.054,.108,0x626161]]:this.labels.plaque?[[f+.06,.12,0x2a2829],...(this.labels.plaque.bands??[])]:
+      const bands=this.c.line.code==='Kl'?[[f+.022,.044,0x5c5e61]]:detail.forest?[[f+.054,.108,0x626161]]:this.labels.plaque?[[f+.06,.12,0x2a2829],...(this.labels.plaque.bands??[])]:
         ginza?[[.89,.2,dark],[3.91,.255,trim],[3.73,.052,0x908a7c]]:
         kyobashi?[[f+.11,.22,dark],[3.53,.17,0x795d41],[3.76,.27,0xb6a28a]]:[[f+.11,.22,dark],[f+.48,.056,trim],[3.34,.11,trim],[3.5,.03,dark]]
       if(kyobashi)b.sweep('strip',a,z,[[x+.037*sign,3.35],[x+.037*sign,3.53]],0xffb260)
@@ -1516,11 +1516,20 @@ export class Station {
       const exit=!korea&&j%3===2
       const key=exit?this.labels.exit:this.labels.platform
       const width=exit?2.08:2.54
+      if(this.c.line.code==='Kl'){
+        // Slim enough to hang clear of the lamps (964, 965).
+        const left=s*this.c.layoutSign(d)>0,other=this.labels.farPlatform??key
+        b.box('rubber',d,x,h+.08,2.3,.34,.07,0x232427)
+        b.plate(left?key:other,d,x,h+.08,2.28,.32,0,.037)
+        b.plate(left?other:key,d,x,h+.08,2.28,.32,PI,.037)
+        for(const off of [-.95,.95])b.box('steel',d,x+off,(y+h+.2)/2,.022,y-h-.2,.022,0x2f3236)
+      }else{
       b.box('rubber',d,x,h,width,.578,.14,0x343a3f)
       b.plate(guide??key,d,x,h,width-.097,.494,0,.076)
       b.plate(key,d,x,h,width-.097,.494,PI,.076)
       for(const off of [-.76,.76]){
         b.box('steel',d,x+off,(y+h)/2,.035,y-h,.035,0x7f888b)
+      }
       }
       if(!guide&&j%3===0){
         const single=singleBoard(this.c.line.code,st.stop.code)

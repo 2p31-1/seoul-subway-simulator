@@ -821,7 +821,29 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
     label(p,name+'역',400,128,130,640,white)
     label(p,english(s)+' Station',930,128,54,360,white,500)
   }
-  function platform(p:Ctx,number:string,next:Stop|undefined,last:Stop,dir:number){
+  function platform(p:Ctx,number:string,next:Stop|undefined,last:Stop,dir:number,right=false){
+    if(line.code==='Kl'){
+      // One slim black board says where to board, with the arrow towards the
+      // doors: on the left in 964, on the right on its other face (965).
+      p.fillStyle='#232427';p.fillRect(0,0,1280,256)
+      p.save();p.scale(.62,1)
+      const at=(x:number)=>right?2064-x:x
+      horizontal(p,at(112),128,right?1:-1,118,white)
+      badge(p,at(272),128,74,'UI','#8fc31f')
+      const stops=next&&next.name!==last.name?right?[next,last]:[last,next]:[last]
+      const w=stops.length>1?345:520,start=right?at(390+w*stops.length):390
+      stops.forEach((stop,i)=>{
+        const x=start+w*(i+.5)
+        if(i){p.fillStyle=white;p.fillRect(start+w*i-3,62,6,128)}
+        label(p,stop.name,x,96,92,w-44,white,600)
+        label(p,english(stop),x,182,46,w-44,white,500)
+      })
+      label(p,'타는 곳',right?300:1420,130,124,380,white,600)
+      label(p,'Tracks',right?610:1740,92,62,200,white,500)
+      label(p,'乘车 のりば',right?610:1740,174,42,200,white,500)
+      p.restore()
+      return
+    }
     if(gold){
       goldCase(p,1280)
       label(p,'타는 곳',196,128,92,300,white,600)
@@ -1033,7 +1055,9 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
   // short. The screen-door header is viewed from inside the platform.
   const special=gangnam||kwangwoon||namwirye||suwon||geumjeong||guroStation||hongikRail
   const bare=line.code.startsWith('K2')&&s.code==='211'
-  const flush=seoulMetro&&!jayang&&!special&&!bare&&doorHead(line.code,s.code)?.band===undefined?lintel(line.code,s.code):undefined
+  // Gyeongui-Jungang and Gyeongchun platforms above ground.
+  const northRail=directional&&rail&&!!st.outside&&!special&&!seoulMetro&&!oksuRail&&/^K[cf]/.test(line.code)
+  const flush=northRail?'pale':seoulMetro&&!jayang&&!special&&!bare&&doorHead(line.code,s.code)?.band===undefined?lintel(line.code,s.code):undefined
   // White names on a slate band, over every platform door of Line 6 and the
   // later doors of Line 5. Line 6 has no roundels, only a small orange mark.
   function slateHeader(p:Ctx,ground:number,side:number,prev?:Stop,next?:Stop){
@@ -1102,26 +1126,28 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
     if(next)horizontal(p,side>0?536:231,y,side,29,hue)
   }
   function railHeader(p:Ctx,side:number,prev?:Stop,next?:Stop){
-    // On the Gyeongui-Jungang and Gyeongchun lines the plate is a shade paler
-    // than the door head. A red pilot lamp sits under the name and a black
-    // arrow points at the next stop.
-    const north=!oksuRail&&/^Kc|^Kf/.test(line.code)
-    p.fillStyle=oksuRail?'#b7dacb':north?'#d3d5d4':'#e9e9e7';p.fillRect(0,0,768,128)
+    // On the Gyeongui-Jungang and Gyeongchun lines the names are printed
+    // straight onto the door head (4853, 4957, 5293, 7425). A red pilot lamp
+    // sits under the station and a black arrow beyond the next stop.
+    const north=northRail,centre=north?384:361,lead=north?-side:1
     if(north){
-      p.fillStyle='#c23531';p.beginPath();p.roundRect(361-46,113,92,11,5);p.fill()
-    }else{p.fillStyle=color;p.fillRect(0,116,768,12)}
+      p.fillStyle='#c23531';p.beginPath();p.roundRect(centre-46,113,92,11,5);p.fill()
+    }else{
+      p.fillStyle=oksuRail?'#b7dacb':'#e9e9e7';p.fillRect(0,0,768,128)
+      p.fillStyle=color;p.fillRect(0,116,768,12)
+    }
     function caption(stop:Stop,x:number,large=false){
-      const hue=stop===prev?'#747878':ink
-      badge(p,x+(large?92:70),49,large?24:18,stop.code)
+      const hue=stop===prev?north?'#868b8b':'#747878':ink
+      badge(p,x+lead*(large?92:70),49,large?24:18,stop.code)
       label(p,shortName(stop),x,49,large?45:32,large?114:88,hue)
       label(p,english(stop),x,79,17,153,hue,500)
       label(p,stationReading(stop).split(' ')[0],x,98,14,146,hue,500)
     }
-    caption(s,361,true)
-    if(prev)caption(prev,361-230*side)
+    caption(s,centre,true)
+    if(prev)caption(prev,centre-230*side)
     if(next){
-      caption(next,361+230*side)
-      if(north)return horizontal(p,361+230*side+side*(side>0?-86:-128),49,side,30,ink)
+      caption(next,centre+230*side)
+      if(north)return horizontal(p,centre+314*side,49,side,34,ink)
       p.save();p.translate(384+side*344,54);p.scale(side,1)
       p.fillStyle='#e3b324';p.fill(new Path2D('M-15 -13L14 0L-15 13Z'));p.restore()
     }
