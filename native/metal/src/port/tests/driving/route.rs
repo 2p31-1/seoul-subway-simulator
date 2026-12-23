@@ -222,7 +222,7 @@ fn guro(runs: &[Arc<Run>], key: &str, type_: &str) -> [Guro; 2] {
             assert!(run > 0. && (z - y).abs() < 0.03 * (run - f64::min(70., 0.145 * run)), "{key} {type_} {a}");
         }
         Guro {
-            platform: station.platform.clone().unwrap(),
+            platform: station.platform.clone().unwrap_or_default(),
             side: station.side,
             guil: guil.map(|g| Guil {
                 platform: g.platform.clone().unwrap(),

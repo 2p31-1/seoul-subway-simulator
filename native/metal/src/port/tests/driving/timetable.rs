@@ -148,10 +148,10 @@ fn a_free_run_meets_the_opposing_trains_of_the_timetable() {
         let opposing = &booked.plan.service.as_ref().unwrap().opposing;
         assert!(opposing.len() > 5, "{key} {}", opposing.len());
         for calls in opposing {
-            // The branch of Line 5 is cut at Gangdong in a booking.
-            let same = |c: &Vec<Call>| c == calls || key == "K5" && c.starts_with(calls);
-            let near = || free.iter().find(|c| c.last() == calls.last() || c.first() == calls.first());
-            assert!(free.iter().any(same), "{key} {origin} {dir}: {calls:?}\n{:?}", near());
+            // A booking knows trains of the other branch of Line 5 only from
+            // Gangdong on.
+            let same = |c: &Vec<Call>| c == calls || key == "K5" && c.ends_with(calls);
+            assert!(free.iter().any(same), "{key} {origin} {dir}: {:?}", &calls[..2]);
         }
     }
 }
