@@ -52,7 +52,8 @@ function next(at){
   const tap=list=>list.length?'tap '+middle(pick(list).rect).join(' '):undefined
   // Chrome gives the click of a tap on the scene to a button which unfolds
   // there at that moment. Nothing does in the upper half of it.
-  const scene=()=>'tap '+pick(at.fingers?.awake?at.open:at.open.filter(([,y])=>y>height*.27&&y<height*.5)).join(' ')
+  const bare=at.fingers?.awake&&!at.fingers.panel?at.open:at.open.filter(([,y])=>y>height*.27&&y<height*.5)
+  const scene=()=>'tap '+pick(bare).join(' ')
   const free=at.targets.filter(t=>t.free&&t.kind!=='SELECT'&&!away.test(t.name)&&!/time|range/.test(t.kind))
   if(o.menu){
     const r=random()
@@ -76,7 +77,7 @@ function next(at){
     const r=random()
     if(at.stage!=='on'||at.sheet||r<.2){held.delete(id);return 'up '+id}
     if(r<.4&&f.on==='lever')return 'run '+pick([.0625,.125,.25,.3125,.5,1,2])
-    if(r<.47&&f.on==='scene'&&held.size<2)return lay('scene',...at.open[Math.floor(random()*at.open.length)])
+    if(r<.47&&f.on==='scene'&&held.size<2)return lay('scene',...pick(bare))
     // Buttons do not hear a second finger in the page. They do in the
     // application.
     if(r<.52&&f.on==='lever')return scene()
@@ -91,7 +92,7 @@ function next(at){
   if(r<.48)return scene()
   if(r<.5)return scene().replace('tap','twice')
   if(r<.68&&at.lever)return lay('lever',...middle(pick(at.targets.filter(t=>t.lever)).rect))
-  if(r<.76)return lay('scene',...pick(at.open))
+  if(r<.76)return lay('scene',...pick(bare))
   if(r<.762&&at.mode==='drive'&&at.phase!=='derailed')return 'derail'
   return 'run '+pick([.25,.5,1,3,4.5,10,20])
 }
