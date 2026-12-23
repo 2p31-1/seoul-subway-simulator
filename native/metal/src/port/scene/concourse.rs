@@ -2112,7 +2112,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
         if let Some(color) = rail.runner {
             rail_halls::rail_runner(b, hall, lane, color);
         }
-        if fits(gate + 7.7, 2.) && hall.windows.is_none() {
+        if fits(gate + 7.7, 2.) && bare(gate + 7.7, 2., 1) && hall.windows.is_none() {
             rail_halls::rail_notices(b, hall, own, gate + 7.7);
         }
     } else {
