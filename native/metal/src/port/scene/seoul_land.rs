@@ -44,6 +44,7 @@ use super::stations::pungsan::stone_cut;
 use super::rail_ground::rail_decks;
 use super::sindap_bank::bank_reach;
 use super::stations::sindun::walled_cut;
+use super::byeongjeom_yard::{under_portals, yard_portals};
 use super::daebang::{daebang_cut, daebang_rail, underpass_roof};
 use super::way::{Proportions, gap_at, is_tube, outer_axis, proportions, siding_at};
 use super::wayside::road_axes;
@@ -977,6 +978,8 @@ impl SeoulLand {
         for track in self.background_tracks(cell) {
             self.sidetrack(b, track);
         }
+        let clear = |x: f64, z: f64| self.envelope.floor(x, z, 1.2, 1.2, 0.) == f64::NEG_INFINITY;
+        yard_portals(b, cell, &|x, z| self.formation(x, z), &clear);
     }
     fn sidetrack(&self, b: &Batch, SideTrack { x, z, u, v, y, h }: SideTrack) {
         let (dx, dz, cx, cz) = (u - x, v - z, (x + u) / 2., (z + v) / 2.);
@@ -1006,7 +1009,7 @@ impl SeoulLand {
             let t = ((n as f64 + 0.5) / droppers - 0.5) * span;
             block(Mat::STEEL, t, 0., 5.58, v3(0.028, 0.79, 0.028), 0x46443f);
         }
-        if span > 6. {
+        if span > 6. && !under_portals(cx, cz) {
             // Try either shoulder, then the narrower gap in a parallel yard.
             let free = |q: &f64| {
                 let (px, pz) = (x + normal.x * q, z + normal.z * q);

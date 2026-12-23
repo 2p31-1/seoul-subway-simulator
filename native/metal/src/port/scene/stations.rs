@@ -110,6 +110,7 @@ pub mod goldline;
 pub mod gtx;
 pub mod gyeonggang;
 pub mod gyeonggang_canopy;
+pub mod gasan_hall;
 pub mod gyeongin;
 pub mod gyeongin_halls;
 pub mod incheon1;

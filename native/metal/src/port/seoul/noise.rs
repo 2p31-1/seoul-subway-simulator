@@ -397,6 +397,7 @@ fn build() -> Vec<(&'static str, Section)> {
         ),
         ("mesh", section(&[(2.3, 0x899192, Mesh)], 0x666f72, 2.5, 0., 0.28)),
         // Between Guro and Sindorim: green panels in pale frames above the shrubs.
+        ("greenPane", section(&[(1.02, 0x1f8a5c, Flat), (1.62, 0xb9c9c4, Glass), (1.98, 0x86cf7c, Flat)], 0xd3d8d2, 3., 0., 0.28)),
         ("greenPanel", section(&[(1.05, 0xb7b9b1, Flat), (3.62, 0x2f8a67, Vertical)], 0xdfe2dc, 2.5, 0., 0.28)),
         ("blockWall", section(&[(2.08, 0xa9a69c, Flat)], 0x8f8c83, 4., 0., 0.1)),
         ("greenMesh", section(&[(2.3, 0x588369, Mesh)], 0x466750, 2.5, 0., 0.28)),
