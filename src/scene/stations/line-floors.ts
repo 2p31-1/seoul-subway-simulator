@@ -62,6 +62,7 @@ const patterns:Readonly<Record<string,Pattern>>={
   'K3/311':{period:4.8,pieces:chequer(0xb0978c)},
   'K3/312':{period:4.8,pieces:chequer(0xb39e94)},
   'K3/313':{period:4.8,pieces:chequer(0xb2947f)},
+  'K4/411':{period:4.8,pieces:chequer(0xa28672)},
   'K4/410':{period:4.8,pieces:chequer(0x8a7365)},
   // Bulgwang: bars of darker stone in two staggered rows.
   'K3/322':{period:2.4,pieces:[strip([1.2,3],0,1.2,0x8f8e8a),strip([3,5.7],1.2,2.4,0x8f8e8a)]},

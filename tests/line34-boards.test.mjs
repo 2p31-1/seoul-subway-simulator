@@ -77,7 +77,7 @@ test('Names on a hub board stay on the board and clear of the roundel',t=>{
       assert.ok(size>=40,code+' '+size);assert.ok(size*w.value.length*.92<=w.width+1,[code,dir,w.value,size,w.width].join(' '))
     }
     const order=[...xs].sort((a,b)=>a.x-b.x).map(w=>w.value),near=board.stops.map(s=>s.name)
-    assert.deepEqual(order,board.style!=='lit'&&to>0?near.reverse():near)
+    assert.deepEqual(order,(board.style!=='lit'||board.night)&&to>0?near.reverse():near)
   }
 })
 

@@ -9,7 +9,9 @@ import board from '../../seoul/hub-boards.json' with {type:'json'}
 type Style='blue'|'lit'|'dark'
 export type HubBoard={stops:Stop[],number?:string,style:Style,mark:string,
   /** Blue board with the line in a disc and the words for the tracks (#4390). */
-  tracks?:boolean}
+  tracks?:boolean
+  /** The lit board of Chang-dong is dark with pale names (#4280). */
+  night?:boolean}
 
 /** Hubs of the boards that have not been photographed, nearest first. */
 const hubs:Readonly<Record<string,readonly string[]>>={
@@ -40,14 +42,14 @@ export function hubBoard(line:Line,code:string,dir:number,number:string):HubBoar
   // Line 3 leaves the track number out. Photographs give 3 towards Seoul at the
   // surface stations with four tracks.
   const four=[444,448,456].includes(n)&&dir<0
-  return {stops,style,mark:route[1],...route+code+mark==='K3316+'?{tracks:true}:{},number:style!=='blue'||route==='K3'?undefined:four?'3':number}
+  return {stops,style,mark:route[1],...route+code+mark==='K3316+'?{tracks:true}:{},...route+code==='K4412'?{night:true}:{},number:style!=='blue'||route==='K3'?undefined:four?'3':number}
 }
 
 const roundel:Readonly<Record<string,string>>={3:'#ee7a2d',4:'#2f86c6'}
 type Ctx=CanvasRenderingContext2D
 /** 1280 × 256. `to` is the side of the train as the reader sees it. */
-export function paintHubBoard(p:Ctx,{stops,number,style,mark,tracks}:HubBoard,to:number){
-  const lit=style==='lit',hue=lit?'#1d2126':'#fafaf7',rail=style==='blue'
+export function paintHubBoard(p:Ctx,{stops,number,style,mark,tracks,night}:HubBoard,to:number){
+  const lit=style==='lit',hue=lit&&!night?'#1d2126':'#fafaf7',rail=style==='blue'
   const text=(t:string,x:number,y:number,size:number,w:number,color=hue,weight=700)=>{
     p.font=weight+' '+size+'px '+stationFont(rail,t)
     p.fillStyle=color;p.textAlign='center';p.textBaseline='middle';p.fillText(t,x,y,w)
@@ -65,7 +67,7 @@ export function paintHubBoard(p:Ctx,{stops,number,style,mark,tracks}:HubBoard,to
   // The names keep clear of `near` on the side of the train and `far` opposite.
   let near=200,far=50
   if(lit){
-    p.fillStyle='#f3f3ef';p.fillRect(16,16,1248,224)
+    p.fillStyle=night?'#2a2d30':'#f3f3ef';p.fillRect(16,16,1248,224)
     disc(640+to*518,86)
     p.fillStyle='#8f9193';p.fillRect(640+to*412-1.5,16,3,224)
     near=246;far=36
@@ -89,7 +91,7 @@ export function paintHubBoard(p:Ctx,{stops,number,style,mark,tracks}:HubBoard,to
   }
   const from=to<0?near:far,end=1280-(to<0?far:near)
   // White boards read from the nearest stop on either face, the others from the arrow.
-  const row=!lit&&to>0?[...stops].reverse():stops
+  const row=(!lit||night)&&to>0?[...stops].reverse():stops
   const size=row.length>5?66:row.length>4?72:style==='dark'?70:82
   const space=lit&&row.length<6?46:lit?26:36,sum=row.reduce((s,stop)=>s+Math.max(2.4,stop.name.length),0)
   const em=Math.min(size,(end-from-space*row.length)/sum)
