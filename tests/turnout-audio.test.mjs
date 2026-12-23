@@ -50,6 +50,12 @@ test('turnouts are where the scene lays its switches',()=>{
   // The crossovers east of Seongsu, only on the player's own road.
   const loop=trip('K2','시청').course,seongsu=loop.stations.find(s=>s.stop.name==='성수').d
   assert.equal(turnoutsBetween(loop,seongsu+100,seongsu+260).length,4)
+  // The through tracks between the platforms of Line 1 at Geumjeong run into
+  // its own pair at either end. Line 4 keeps clear of them.
+  const south=trip('K1D','금정').course,geumjeong=south.stations.find(s=>s.stop.name==='금정').d
+  assert.deepEqual(turnoutsBetween(south,geumjeong-260,geumjeong+260).map(t=>[Math.sign(t.frog-geumjeong),Math.sign(t.toe-t.frog),t.side]),[[-1,-1,1],[1,1,1]])
+  const four=trip('K4','금정').course,shared=four.stations.find(s=>s.stop.name==='금정').d
+  assert.equal(turnoutsBetween(four,shared-260,shared+260).length,0)
   // A plain double track underground, and trains on rubber tyres.
   assert.deepEqual(turnoutsBetween(trip('K5','광화문').course,0,50000),[])
   assert.deepEqual(turnoutsBetween(trip('Kn','샛강').course,0,7000),[])
