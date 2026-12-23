@@ -10,7 +10,7 @@ use seoul_math::{cos, sin};
 
 mod face;
 mod tailoring;
-pub(super) use face::{ear, fringe, lower_lid};
+pub(super) use face::{ear, lower_lid};
 pub(super) use tailoring::{backpack, closure, sleeves, trainers};
 
 /// A relaxed palm tapers at the wrist and broadens at the knuckles. Keep

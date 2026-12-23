@@ -261,7 +261,6 @@ fn dress(id: usize, sitting: bool) -> Figure {
         ]
     };
     parts.surface(hair, 13, 48, true, |r, n| cap(r, TAU * n as f64 / 48.));
-    details::fringe(&mut parts, hair, id, nape, parting, cap);
     // The back of the cut is visible past the neck on the longer styles.
     if nape < -120. {
         parts.surface(hair, 4, 17, false, |r, n| {
@@ -319,7 +318,7 @@ fn dress(id: usize, sitting: bool) -> Figure {
         parts.limb(BLACK, [-0.011, head, z + 0.104], [0.011, head, z + 0.104], 0.002, 0.002);
     }
     for s in [-1., 1.] {
-        if nape < -70. {
+        if nape < -70. || senior {
             // These cuts fall over the ears. A modelled rim or a bud would
             // come through the hair.
             parts.oval(face, [s * 0.077, head - 0.019, z + 0.004], 0.024, 0.055, 0.03, -0.18);

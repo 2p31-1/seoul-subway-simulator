@@ -1,43 +1,4 @@
-use super::{Figure, Sample, TAU, cos, sin};
-
-/// Lock roots follow the cap, while the tips turn independently around
-/// the temple or nape. The inner row bends back towards the scalp.
-pub(in super::super) fn fringe(
-    parts: &mut Figure,
-    hair: u32,
-    style: usize,
-    nape: f64,
-    parting: f64,
-    cap: impl Fn(usize, f64) -> Sample,
-) {
-    let count = if nape < -120. { 37 } else { 29 };
-    for i in 0..count {
-        let phase = 2.31 * i as f64 + style as f64;
-        let a = TAU * (i as f64 + 0.18 * sin(phase)) / count as f64;
-        let fall = if cos(a) > 0.63 {
-            0.012
-        } else if nape < -120. {
-            0.034
-        } else {
-            0.015
-        };
-        let curl = 0.10 * sin(phase) - 0.18 * parting;
-        let spread = 0.053 + 0.017 * sin(phase * 3.);
-        parts.surface(hair, 7, 3, false, |r, n| {
-            let t = r as f64 / 6.;
-            let u = n as f64 - 1.;
-            let angle = a + curl * t + spread * u * (0.04 + sin(t * 2.68));
-            let [x, y, z, k] = cap([1, 1, 2, 3, 4, 5, 7][r], angle);
-            let rise = [-0.002, 0.002, 0.004, 0.0045, 0.003, 0.001, -0.002][r] + 0.0016 * (1. - u.abs());
-            [
-                x + sin(angle) * rise,
-                y - fall * (1. + 0.47 * sin(phase)) * (if r == 0 { 1. } else { 0. }),
-                z + cos(angle) * rise,
-                k * (1.08 + 0.19 * sin(phase) - 0.28 * u.abs()),
-            ]
-        });
-    }
-}
+use super::{Figure, TAU, cos, sin};
 
 /// Curved helix and shaded concha; wireless buds sit inside the lower rim.
 pub(in super::super) fn ear(parts: &mut Figure, skin: u32, s: f64, head: f64, z: f64, buds: bool) {
