@@ -152,8 +152,7 @@ mod tests {
     use std::sync::Arc;
 
     fn ride(key: &str) -> (Simulation, View) {
-        let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../../public/data/seoul.json");
-        let db = Database::read(&std::fs::read(file).unwrap()).unwrap();
+        let db = Database::read(&crate::seoul::city::read("data/seoul.json").unwrap()).unwrap();
         let (plan, tracks): (Journey, _) = departure(&db, key, 2, 1., None, None);
         let course = Arc::new(Course::new(&plan.line, 1., &tracks));
         let view = View::new(&course, Mode::Cab, 1.6);

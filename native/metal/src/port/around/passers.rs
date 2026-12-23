@@ -215,7 +215,7 @@ mod tests {
         use crate::seoul::service::{Booking, read_runs, runs_file};
         use crate::simulation::{self, Simulation};
         use std::sync::Arc;
-        let file = |name: &str| std::fs::read(format!("{}/../../../../public/data/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let file = |name: &str| crate::seoul::city::read(&format!("data/{name}")).unwrap();
         let db = Database::read(&file("seoul.json")).unwrap();
         // The line, which of the trains, and how fast it may go by.
         for (key, slot, speeds) in [("K9", 1, 12. ..19.), ("K1S", 2, 10. ..60.)] {
