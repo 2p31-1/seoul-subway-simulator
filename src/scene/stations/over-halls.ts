@@ -1,3 +1,4 @@
+import {Color} from 'three'
 import type {Batch} from '../geometry.ts'
 import type {Course,Platform} from '../../course.ts'
 import {railFoot} from '../rail-ground.ts'
@@ -124,13 +125,21 @@ export function hallWings(b:Batch,st:Platform,lo:number,hi:number){
       for(const [u,k] of [[face,s],[s<0?y:x,-s]] as const)for(let j=0;j<floors;j++){
         if(k===s&&s*dir===front)continue
         const h=ground+(j+.56)*rise
-        // Only the storeys above the canopies show towards the tracks.
-        if(k!==s&&h<7)continue
+        // Storeys below the platforms are hidden from the tracks, and those
+        // behind the cutting walls of Pungsan too.
+        if(k!==s&&h<(over>2?7:2.9))continue
         if(k===s&&!j&&i===door)continue
         const tall=k===s&&j===floors-1?rise*.62:rise*.42
         b.box('paint',d,u+k*.03,h,.08,tall,bay-1.5,look.glass)
         for(let m=0;m<=2;m++)b.box('paint',d+(m/2-.5)*(bay-1.5),u+k*.07,h,.1,tall,.09,look.frame??0xd9dddb)
         b.box('paint',d,u+k*.06,h-tall/2,.16,.1,bay-1.3,look.trim)
+      }
+      // Joints of the wall panels behind the platform (30742). Their pitch is
+      // an estimate from the waiting hall of the same building.
+      if(over<2){
+        const u=(s<0?y:x)-s*.004,joint=new Color(look.wall).multiplyScalar(.62)
+        for(let v=1.9;v<top-.2;v+=1.25)b.box('base',d,u,v,.02,.03,bay,joint)
+        for(let m=0;m<4;m++)b.box('base',d+(m/4-.5)*bay,u,(.6+top)/2,.02,top-.6,.03,joint)
       }
       if(i!==door||s*dir===front)continue
       b.box('rubber',d,face+s*.03,ground+1.55,.1,3.1,bay-2,0x232c30)
