@@ -22,14 +22,14 @@ fn points(model: &Model, kit: &Surfaces, out: &mut Vec<Point>) {
         let Shape::Standard(shape) = shape else { continue };
         let (name, world) = (kit.material(*material).name.to_string(), model.world(*node));
         if instances.is_empty() {
-            let at = |p: &[f32; 3]| *v3(p[0] as f64, p[1] as f64, p[2] as f64).apply_matrix4(&world);
+            let at = |p: &[f32; 3]| *v3(p[0] as f64, p[1] as f64, p[2] as f64).apply_matrix4(world);
             out.extend(shape.vertices.iter().map(|v| (name.clone(), at(&v.position))));
             continue;
         }
         let middle = shape.bounding_box();
         let middle = v3((middle.min.x + middle.max.x) / 2., (middle.min.y + middle.max.y) / 2., (middle.min.z + middle.max.z) / 2.);
         for i in instances {
-            out.push((name.clone(), *middle.clone().apply_matrix4(&i.matrix()).apply_matrix4(&world)));
+            out.push((name.clone(), *middle.clone().apply_matrix4(i.matrix()).apply_matrix4(world)));
         }
     }
 }
