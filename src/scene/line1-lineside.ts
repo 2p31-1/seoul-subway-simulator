@@ -2,6 +2,7 @@ import type {Course} from '../course.ts'
 import {groves,lineside,sheds,type Finish,type House} from '../seoul/line1-lineside.ts'
 import type {NoiseRun} from '../seoul/noise.ts'
 import {type Batch,random} from './geometry.ts'
+import {finishPitch} from './platform-finish.ts'
 import {tree} from './seoul-facades.ts'
 import {barrier,vergeLand} from './verge.ts'
 
@@ -153,7 +154,7 @@ export function line1Lineside(b:Batch,a:number,z:number){
     const outline:[number,number][]=[[0,-5],[0,h.top],[s*h.depth,h.top],[s*h.depth,-5]]
     if(h.house){
       const {floors,wall,band}=h.house,storey=(h.top-.5)/floors
-      b.sweep('brick',from,to,outline,wall,2.4,8,x)
+      b.sweep('wall-brick',from,to,outline,wall,finishPitch['wall-brick'],8,x)
       strip(h.top-.3,h.top,.12,band)
       for(let i=0;i<floors;i++){
         const y=i*storey+.95
@@ -165,10 +166,10 @@ export function line1Lineside(b:Batch,a:number,z:number){
       const n=Math.max(2,Math.round((h.z-h.a)/3)),bay=(h.z-h.a)/n
       for(let i=0;i<=n;i++){
         const d=h.a+i*bay
-        if(d>=from&&d<=to)b.box('brick',d,x(d)-s*.03,h.top/2,.12,h.top-.3,i%n?.55:.9,wall)
+        if(d>=from&&d<=to)b.box('wall-brick',d,x(d)-s*.03,h.top/2,.12,h.top-.3,i%n?.55:.9,wall)
       }
       for(const d of [h.a,h.z])if(d>=from&&d<=to)
-        b.box('brick',d,x(d)+s*h.depth/2,(h.top-5)/2,h.depth,h.top+5,.12,wall)
+        b.box('wall-brick',d,x(d)+s*h.depth/2,(h.top-5)/2,h.depth,h.top+5,.12,wall)
       continue
     }
     b.sweep('base',from,to,outline,0xdcdcd6,2.4,8,x)
