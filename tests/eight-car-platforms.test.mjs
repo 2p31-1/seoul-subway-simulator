@@ -82,3 +82,12 @@ test('The longer platform at Gaehwa ends before its two roads close up to the sc
     for(const t of [175,195,215,235,255])near(gapAt(c,at(t)),gapAt(c,at(215)),.45)
   }
 })
+for(const dir of [1,-1])test(`Kg ${dir} – platforms from Gangnam to Pangyo reach a car beyond each end of the train`,()=>{
+  const n=db.Kg.stops.length-1,{plan,tracks}=departure(db,'Kg',dir===1?0:n,dir),c=new Course(plan.line,dir,tracks)
+  for(const st of c.stations){
+    const long=['D07','D08','D09','D11'].includes(st.stop.code)
+    if(long)near(st.half,82.5)
+    else assert.ok(st.half<=c.halfTrain+16,st.stop.name)
+    for(let d=-st.half;d<=st.half;d+=4)near(c.frame(st.d+d).y,c.frame(st.d).y,.02)
+  }
+})

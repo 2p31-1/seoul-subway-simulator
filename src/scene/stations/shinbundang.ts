@@ -11,7 +11,8 @@ const base:Fit={
   // Close rows of deep columns between the tracks, seen from the cab.
   median:{form:'slab',length:1,pitch:3,color:0x8f8b80}
 }
-const early:Fit={...base,inlay:['long',0x5b5c5e]}
+// Bare concrete closes the space above the doors (cab video, 276 to 1119 s).
+const early:Fit={...base,inlay:['long',0x5b5c5e],shell:0x8a877f}
 const thick={r:.64,pitch:9.6,color:0xe6e6e3,u:3.3,base:0x9a9b9b,style:'rings' as const,bare:true}
 const yellow=0xd9a51c
 export const shinbundang:Record<string,Fit>={
