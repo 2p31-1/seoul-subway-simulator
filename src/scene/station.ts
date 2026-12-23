@@ -868,7 +868,12 @@ export class Station {
       // The loops at Songdo have a plain railing, see suin.ts.
       if(this.c.line.code!=='Kd'||st.stop.code!=='K267'){
         if(idleOuter(this.c.line.code,st))for(const [x,s] of [[extra+edge,1],[gap-extra-edge,-1]])idleEdge(b,positions,x,s,f,width,this.a,this.z)
-        else if(rail){idle(extra+edge,1,rail);idle(gap-extra-edge,-1,rail)}
+        else if(rail){
+          idle(extra+edge,1,rail);idle(gap-extra-edge,-1,rail)
+          // Seobinggo keeps its red studs along the refuge tracks (24572).
+          if(st.stop.code==='K112')for(const [x,s] of [[extra+edge,1],[gap-extra-edge,-1]])
+            doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),x,s,f,width,this.y,false,false,tactileTint,this.finish?.patch)
+        }
         else{
           if(plain[0])passingRails(b,extra+edge,1,this.a,this.z,f);else pattern(extra+edge,1,false)
           if(plain[1])passingRails(b,gap-extra-edge,-1,this.a,this.z,f);else pattern(gap-extra-edge,-1,false)

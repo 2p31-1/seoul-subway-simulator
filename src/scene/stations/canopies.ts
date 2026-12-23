@@ -143,14 +143,14 @@ const gyeongui:Record<string,Roof>={
   K335:{machines:true,booth:0xb9c6c6,h:5.05,shape:nave(-.22),rib:'beam',pair:true,cap:true,cladding:true},
   K334:{machines:[0xb3202a,0xe6e2cf],h:5.05,shape:barrel(5.08,.62,.7),rib:'beam',cladding:true},
   K333:{machines:true,h:5.25,shape:({near,far,post})=>[[near-.7,5.62],[near+1.5,5.54],[post,5.46],[far-1.5,5.54],[far+.7,5.62]],rib:'beam',sky:[1,3.2],tint:0x9cc4ba,cladding:true},
-  K331:{h:5.35,shape:({near,far,post})=>[[0,8.05],[near*.42,7.88],[near*.8,7.38],[near+.55,6.5],[post,5.95],[far+.35,5.42]],rib:'beam',hung:true,clear:[1,2,3],screen:0x7f9bb0},
+  K331:{h:5.35,shape:({near,far,post})=>[[0,8.05],[near*.42,7.88],[near*.8,7.38],[near+.55,6.5],[post,5.95],[far+.35,5.42]],rib:'beam',hung:true,clear:[1,2,3],screen:0x7f9bb0,cladding:0xd3c4b0},
   K330:{machines:true,h:5.25,shape:bent(6,5.45,6,.7),rib:'beam',limbs:true},
   K329:{machines:true,h:5.15,shape:bent(5.24,5.86,5.24,.6),rib:'beam'},
   K328:{machines:[0xe0b21e,0x8e9396],h:5.05,shape:bent(5.95,5.2,5.95,.6),rib:'beam'},
   K327:{h:5.05,shape:bent(5.12,5.88,5.12,.6),rib:'truss',clear:[2,3],tint:0x23a07c,cladding:0xd4d6d0},
-  K326:{machines:true,h:4.98,shape:barrel(5.02,1.02,.6),rib:'beam',pair:true},
+  K326:{machines:true,h:4.98,shape:barrel(5.02,1.02,.6),rib:'beam',pair:true,cladding:true},
   K325:{h:4.98,shape:barrel(5.02,1.12,.6),rib:'beam',sky:[6,2.8],booth:0x9fb8b4},
-  K324:{h:5.1,shape:bent(5.92,5.26,5.92,.6),rib:'beam',booth:0x9cc0ba},
+  K324:{h:5.1,shape:bent(5.92,5.26,5.92,.6),rib:'beam',cladding:true,booth:0x9cc0ba},
   K323:{h:5.1,shape:bent(5.72,5.24,5.72,.6),rib:'beam'},
   // An arch between the two rows of columns, flat wings outside them (355).
   K322:{machines:true,h:5.3,shape:nave(0),rib:'beam',pair:true,cladding:true},
@@ -314,9 +314,16 @@ export function canopies(b:Batch,st:Platform,aprons:Apron[],a:number,z:number,f:
       }
       if(row.wallPosts)continue
       if(stair)b.box('paint',d,x,row.h,3.2,.2,.22,paint)
-      // At Daegok the clad columns also flank the stairs.
-      if(stair&&st.stop.code==='K322')for(const o of [-1.41,1.41]){
-        b.pole('base',d,x+s*o,f+1.45,.3,2.9,survey.postColor??0xded6c9)
+      // At Yadang square panels box in the columns beside the stairs
+      // (27756, 33098).
+      if(stair&&st.stop.code==='K328')for(const o of [-1.41,1.41]){
+        b.box('base',d,x+s*o,(f+row.h)/2,.56,row.h-f,.8,0xdfe3df)
+        for(const y of [1.2,2.4,3.6])b.box('steel',d,x+s*o,f+y,.564,.016,.804,0x8a8f8c)
+        b.box('base',d,x+s*o,f+.05,.58,.1,.82,0x3f4245)
+      }
+      // The clad columns also flank the stairs (Daegok 355, Munsan 24713).
+      if(stair&&row.cladding)for(const o of [-1.41,1.41]){
+        b.pole('base',d,x+s*o,f+1.45,.3,2.9,typeof row.cladding==='number'?row.cladding:survey.postColor??0xded6c9)
         b.pole('steel',d,x+s*o,f+1.46,.304,.018,0x8a8781)
         b.pole('base',d,x+s*o,f+.05,.32,.1,0x8f8c86)
       }
