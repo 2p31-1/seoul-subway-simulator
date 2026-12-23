@@ -15,7 +15,7 @@ import {stairWalls} from './stations/stair-walls.ts'
 import {hallAt,hallFloor,wideHall} from './stations/wide-hall.ts'
 import {pitAt,transferOpening,transferStairs,type Pit} from './stations/transfer-stairs.ts'
 import {elevated,finish,lineTwoLook,repeats,stairAxis} from './stations/line2-finish.ts'
-import {agedYellow,edgeCeiling,formBetween,formCeiling,formDado,formFloor,formOuter,formPiers,formSpine,escalator,flightSides,formStep,liftWidth,wallRuns,platformForm,type Form} from './stations/platform-form.ts'
+import {agedYellow,airOutlet,edgeCeiling,formBetween,formCeiling,formDado,formFloor,formOuter,formPiers,formSpine,escalator,flightSides,formStep,liftWidth,wallRuns,platformForm,type Form} from './stations/platform-form.ts'
 import {daebangAprons} from './daebang-platforms.ts'
 import {splitAprons,splitSide} from './split-side.ts'
 import {fourAprons} from './wide-yards.ts'
@@ -1668,6 +1668,14 @@ export class Station {
         b.box('lamp',d,x,lightY,.182,.072,lights==='line'||ginza||tochomae?2.792:this.luxury?2.738:2.46,ginza||kyobashi?0xffebcf:this.luxury?0xffedc8:0xdbeaff)
         if(lights!=='line')b.box('base',d+1.25,x,lightY-.013,.207,.085,.017,0x52565a)
       }
+    }
+    // Air outlets in the flat ceilings that have no form of their own, between
+    // the lamps by the doors and the next row.
+    const vents=!formed&&this.finish&&this.form?.vents
+    if(vents)for(const {left,right} of this.aprons)for(const x of [left+1.9,right-1.9]){
+      const edge=x<(left+right)/2?left:right
+      if(right-left<3||Math.min(Math.abs(edge),Math.abs(edge-gap))>e+.4)continue
+      for(let d=firstLamp+1.4;d<z-1;d+=8.4)if(!wellAt(d,x))airOutlet(b,vents,d,x,y+.043)
     }
     if(!ginza&&!kyobashi)for(const x of this.stacked?[-s*1.2]:[-s*1.2,gap+s*1.2]){
       for(let i=0;i<4;i++){

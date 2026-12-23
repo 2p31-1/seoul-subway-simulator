@@ -369,6 +369,16 @@ function lamplit(hex:number,glow:number){
   const beige=r>=g&&g>b&&(r-b)/r<.4
   return c.lerp(new T.Color(grey,grey,grey),beige?.45:.12).multiplyScalar(glow)
 }
+/** An air outlet in a ceiling h above the rail: stepped rings 0.62 m across,
+ * or a square louvre. */
+export function airOutlet(b:Batch,kind:'round'|'square',d:number,x:number,h:number){
+  if(kind==='round')for(const [i,q] of [.31,.24,.17,.1].entries())b.pole('base',d,x,h-.012-i*.012,q,.024,i%2?0x8b8984:0xd9d7d1)
+  else{
+    b.box('base',d,x,h-.012,.62,.024,.62,0xd3d1cb)
+    for(let i=-2;i<=2;i++)b.box('base',d+i*.105,x,h-.022,.52,.02,.05,0x55534f)
+  }
+}
+
 
 /** Draws the ceiling and its lights. The caller keeps the slab above. */
 export function formCeiling(b:Batch,form:Form,r:Room){
@@ -617,16 +627,11 @@ export function formCeiling(b:Batch,form:Form,r:Room){
       }
       // Round downlights along the doors, between the long tubes.
       if(form.spots)lamps(d=>{b.pole('lamp',d+1.4,edge-s*1.5,h-.008,.13,.03,casing);b.pole('lamp',d+1.4,edge-s*1.5,h-.022,.11,.025,0xf2f4f4)},2.8)
-      // Air outlets between the fixtures: stepped rings of 0.62 m across, or
-      // square louvres.
+      // Air outlets between the fixtures.
       if(form.vents)for(const x of centre?[left+w*.2,right-w*.2]:[edge-s*w*.52])lamps(o=>{
         const d=o+1.4
         if(d>z-1||inWell(d,x))return
-        if(form.vents==='round')for(const [i,q] of [.31,.24,.17,.1].entries())b.pole('base',d,x,h-.012-i*.012,q,.024,i%2?0x8b8984:0xd9d7d1)
-        else{
-          b.box('base',d,x,h-.012,.62,.024,.62,0xd3d1cb)
-          for(let i=-2;i<=2;i++)b.box('base',d+i*.105,x,h-.022,.52,.02,.05,0x55534f)
-        }
+        airOutlet(b,form.vents!,d,x,h)
       },8.4)
       if(form.lampLine){
         const x=rows.shift()!,line=(u:number,v:number)=>{
