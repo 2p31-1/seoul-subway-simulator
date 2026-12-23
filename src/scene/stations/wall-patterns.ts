@@ -23,7 +23,7 @@ type Layer=Span&{plain?:boolean,/** Another tile than the wall behind. */wall?:W
   {kind:'slant',width:number,every:number,at?:number[],lean?:number,color:string}|
   /** The station name on the joint `base` between a pale and a brown stripe of the
    * width `stripe`. With `lean` they are the stripes of a `slant` layer, `width` along the wall. */
-  {kind:'letters',base:number,stripe:number,every:number,width?:number,lean?:number}|
+  {kind:'letters',base:number,stripe:number,every:number,first?:number,width?:number,lean?:number}|
   /** Glazed panels of long tiles. Every column repeats its own colours upwards. */
   {kind:'glazed',from:number,to:number,every:number,at:number,cell:[width:number,height:number],columns:string[][]}|
   /** Half discs standing on the skirting inside a stone rim. */
@@ -134,10 +134,10 @@ export function paintWall(b:Batch,pattern:WallPattern,w:WallFace){
         }
       }
     }else if(layer.kind==='letters'){
-      const {base,stripe,every,width=0,lean=0}=layer,rise=dir*lean,l=stripe*4.2
+      const {base,stripe,every,first=0,width=0,lean=0}=layer,rise=dir*lean,l=stripe*4.2
       for(let i=-Math.ceil(half/every);i<=half/every;i++){
         // The pale stripe is above the brown one, before it on a rising joint.
-        const d=centre+i*every*dir+(floor+base-foot)*rise+(rise<0?width:0)
+        const d=centre+(i*every+first)*dir+(floor+base-foot)*rise+(rise<0?width:0)
         if(d-l>a&&d+l<z)wallLetters(b,d,face,floor+base,rise,stripe,sign,new T.Color().setScalar(shade(floor+base)*light(d)))
       }
     }else{

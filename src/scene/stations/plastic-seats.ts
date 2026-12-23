@@ -6,7 +6,7 @@ import rows from '../../seoul/plastic-seats.json' with {type:'json'}
 // Moulded plastic seats in rings around island columns of lines 3 and 4. Colours were read from the
 // photographs listed in docs/seoul-line34-platforms.md. Sizes and the choice
 // of columns are estimates.
-type Row={route:string,ids:string[],ring?:string[],plinth?:string,top?:string,bands?:[number,number,string][],steel?:[number,number,number][],octagon?:boolean,fan?:number,stripe?:[number,string][],spiral?:Spiral,fret?:[number,number,string][],twin?:string}
+type Row={route:string,ids:string[],ring?:string[],plinth?:string,top?:string,bands?:[number,number,string][],/** The bands are courses of tiles with joints. */bandTile?:boolean,steel?:[number,number,number][],octagon?:boolean,fan?:number,stripe?:[number,string][],spiral?:Spiral,fret?:[number,number,string][],twin?:string}
 /** `bands` are painted or tiled hoops: height above the platform, depth, colour.
  * `steel` lists metal collars: height, depth, projection from the column.
  * `stripe` lists upright tile strips on four sides, widest first: width, colour.
@@ -15,11 +15,11 @@ type Row={route:string,ids:string[],ring?:string[],plinth?:string,top?:string,ba
  * benches of ten seats, back to back along the middle of the island. */
 /** Coloured tiles that climb round the column: single tiles or wide bands. */
 type Spiral='steps'|'bands'
-export type Seats=Readonly<{ring?:number[],plinth:number,top:number,bands:[number,number,number][],steel:readonly [number,number,number][],octagon:boolean,fan:number,stripe:readonly [number,number][],spiral?:Spiral,fret:[number,number,number][],twin?:number}>
+export type Seats=Readonly<{ring?:number[],plinth:number,top:number,bands:[number,number,number][],bandTile?:boolean,steel:readonly [number,number,number][],octagon:boolean,fan:number,stripe:readonly [number,number][],spiral?:Spiral,fret:[number,number,number][],twin?:number}>
 const hex=(s='#8f9194')=>parseInt(s.slice(1),16)
 const known=new Map<string,Seats>()
 for(const r of rows as unknown as Row[])for(const id of r.ids)known.set(r.route+'/'+id,{
-  ring:r.ring?.map(s=>hex(s)),plinth:hex(r.plinth),top:hex(r.top),bands:(r.bands??[]).map(([y,h,c])=>[y,h,hex(c)]),steel:r.steel??[],octagon:!!r.octagon,fan:r.fan??0,stripe:(r.stripe??[]).map(([w,c])=>[w,hex(c)] as [number,number]),spiral:r.spiral,
+  ring:r.ring?.map(s=>hex(s)),plinth:hex(r.plinth),top:hex(r.top),bands:(r.bands??[]).map(([y,h,c])=>[y,h,hex(c)]),bandTile:r.bandTile,steel:r.steel??[],octagon:!!r.octagon,fan:r.fan??0,stripe:(r.stripe??[]).map(([w,c])=>[w,hex(c)] as [number,number]),spiral:r.spiral,
   fret:(r.fret??[]).map(([y,h,c])=>[y,h,hex(c)]),twin:r.twin?hex(r.twin):undefined
 })
 export const plasticSeats=(route:string,id:string)=>known.get(route+'/'+id)

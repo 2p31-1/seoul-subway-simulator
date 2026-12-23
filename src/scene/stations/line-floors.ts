@@ -73,6 +73,10 @@ const patterns:Readonly<Record<string,Pattern>>={
   // Daecheong: orange tiles along the wall, half a metre in front of it.
   'K3/347':{period:0,pieces:[strip([4.75,5.25],0,0,0xb86a3c)]},
   'K3/341':{period:4.8,pieces:loose(0x8c8e8c)},
+  // Seoul Nat'l Univ. of Education: pale bars across dark speckled granite.
+  'K3/340':{period:3.2,pieces:[strip([1.6,4.4],0,.6,0xc3c0b9),strip([1.6,2.2],.6,3.2,0xb2afa9)]},
+  // Jichuk: a brighter green lane along the doors.
+  'K3/319':{period:0,pieces:[strip([1.1,2.5],0,0,0x4c7c62)]},
   // Irwon: white tiles in grey frames.
   'K3/348':{period:5.6,pieces:[strip([1.2,1.7],0,5.6,0x838281),strip([1.7,5.7],0,.6,0x838281)]},
   // Garak Market: black bars out of step.

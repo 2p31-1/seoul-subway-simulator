@@ -46,6 +46,7 @@ export function linePlaque(line:Line,st:Platform):Panel|undefined{
   if(line.code==='K4'&&code==='435')return portrait(st)
   const wings=line.code==='K3'&&winged.includes(code)
   const board=boards[line.code+'/'+code]
+  if(line.code==='K3'&&code==='339')return printed(st,css,hex)
   if(board)return framed(st,css,board)
   // The two newest Line 3 walls carry only letters, under a row of light boxes.
   if(line.code==='K3'&&(code==='351'||code==='352'))return lettered(st)
@@ -150,6 +151,23 @@ function framed(st:Platform,tone:string,[frame,ground,letters,width,height]:Boar
         text(p,stop.en,at,476*u,30*u,350,hue)
         text(p,readings[stop.name]??'',at,518*u,24*u,350,hue,500)
       }
+    }}
+}
+
+// Express Bus Terminal: the names are printed straight on a high strip.
+function printed(st:Platform,css:string,hex:number):Panel{
+  return {width:4.16,height:.36,px:2048,py:178,at:2.6,enamel:true,bands:[[2.6,.36,hex]],
+    paint(p:Ctx,side:number,prev?:Stop,next?:Stop){
+      p.fillStyle=css;p.fillRect(0,0,2048,178)
+      pill(p,612,46,86,86,43,white);text(p,st.stop.code,655,91,36,70,css)
+      text(p,st.stop.name,960,91,88,480,white)
+      text(p,st.stop.en,1360,64,40,300,white);text(p,readings[st.stop.name]??'',1360,118,28,300,white,500)
+      for(const [stop,o] of [[prev,-side],[next,side]] as const){
+        if(!stop)continue
+        const x=1024+o*800,tint=stop===next?white:'#f6dcc9'
+        text(p,stop.name,x,70,56,230,tint);text(p,stop.en,x,128,26,230,tint)
+      }
+      if(next)arrow(p,1024+side*600,91,side,60,white)
     }}
 }
 

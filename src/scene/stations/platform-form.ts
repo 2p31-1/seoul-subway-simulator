@@ -815,7 +815,7 @@ export function formCeiling(b:Batch,form:Form,r:Room){
         // The row hangs over the middle of the walkway, on a wide curve too.
         const x=back+s*over,h=f+base+rise*Math.sqrt(1-(1-over/reach)**2),across=r.lights==='cross'
         const lamp=(d:number,low:number,u:number,t:number,v:number,color:number)=>b.box('lamp',d,x,h-low,across?v:u,t,across?u:v,color)
-        lamps(d=>{if(inWell(d,x))return;lamp(d,.04,.36,.08,1.34,casing);lamp(d,.095,.28,.03,1.24,0xe8f0ff)},2.8)
+        if(form.aisle!==false)lamps(d=>{if(inWell(d,x))return;lamp(d,.04,.36,.08,1.34,casing);lamp(d,.095,.28,.03,1.24,0xe8f0ff)},2.8)
       }
       continue
     }

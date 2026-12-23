@@ -1175,7 +1175,10 @@ export class Station {
           }
         }
         if(plastic){
-          for(const [h,thick,color] of plastic.bands)pole(f+h,thick,.004,'paint',color)
+          for(const [h,thick,color] of plastic.bands){
+            if(plastic.bandTile&&round)b.place(tileShaft(radius,thick,true),'post-tile',d,x,f+h,radius*2+.012,thick,radius*2+.012,color)
+            else pole(f+h,thick,.004,'paint',color)
+          }
           for(const [h,thick,color] of plastic.fret)pole(f+h,thick,.0065,fretKey,color)
           for(const [h,thick,extra] of plastic.steel)if(f+h<y)pole(f+h,thick,extra,'steel',0xa9adae)
           if(plastic.fan&&this.form?.ceiling)b.face('slat-fan',d,x,f+this.form.height-.012,plastic.fan,plastic.fan,0,0xffffff,HALF)
