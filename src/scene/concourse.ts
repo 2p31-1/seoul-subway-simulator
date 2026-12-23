@@ -8,6 +8,7 @@ import {nineBeds,nineCeiling,nineVault} from './stations/nine-ceiling.ts'
 import {ownCeiling,ownHall,type Post} from './stations/own-halls.ts'
 import {nineDesk,nineMural} from './stations/nine-desk.ts'
 import {entrances} from './subway-entrances.ts'
+import {lineHall} from './stations/line34-halls.ts'
 import {crownCeiling,crownOval,hallCrown,inOval,type Crown} from './stations/hall-crown.ts'
 import type {signs} from './signs.ts'
 import rows from '../seoul/concourse.json' with {type:'json'}
@@ -157,11 +158,14 @@ type Extra={gates?:'arms'|'steel',cladding?:'panel'|'brick'|'upright'|'course',g
 const ledge=3.4
 /** Shape and facing of the columns where they differ from the platform's. */
 type Column={column?:'round'|'square',shell?:'tile'|'panel'|'steel'}
-type Row={route:string,ids:string[],pattern?:Pattern,lights?:Lights,bench?:boolean,tiled?:boolean,tall?:number,polish?:boolean,band?:string}&Column&Top&Extra&{crownColor?:string,lattice?:string}&Partial<Record<typeof shades[number],string>>
-type Paint={pattern?:Pattern,open?:boolean,lights?:Lights,bench?:boolean,tiled?:boolean,tall?:number,polish?:boolean,bare?:boolean}&Column&Top&Extra&{crownColor?:number,lattice?:number}&Partial<Record<typeof shades[number],number>>
+type Row={route:string,ids:string[],pattern?:Pattern,lights?:Lights,bench?:boolean,tiled?:boolean,tall?:number,polish?:boolean,band?:string}&Column&Top&Extra&{crownColor?:string,lattice?:string,hoops?:[number,number,string][]}&Partial<Record<typeof shades[number],string>>
+type Paint={pattern?:Pattern,open?:boolean,lights?:Lights,bench?:boolean,tiled?:boolean,tall?:number,polish?:boolean,bare?:boolean}&Column&Top&Extra&{crownColor?:number,lattice?:number,
+  /** Hoops round every column: height above the floor, depth and colour. */
+  hoops?:[number,number,number][]}&Partial<Record<typeof shades[number],number>>
 const paints=new Map<string,Paint>()
 for(const row of rows as Row[]){
   const paint:Paint={pattern:row.pattern,open:row.booth==='none',lights:row.lights,bench:row.bench,tiled:row.tiled,tall:row.tall,polish:row.polish,bare:row.band==='none',column:row.column,shell:row.shell,crown:row.crown,gates:row.gates,cladding:row.cladding,gallery:row.gallery,
+    hoops:row.hoops?.map(([at,deep,c])=>[at,deep,parseInt(c.slice(1),16)]),
     lattice:row.lattice?parseInt(row.lattice.slice(1),16):undefined,
     crownColor:row.crownColor?parseInt(row.crownColor.slice(1),16):undefined}
   for(const key of shades){const v=row[key];if(v?.startsWith('#'))paint[key]=parseInt(v.slice(1),16)}
@@ -673,11 +677,8 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
       if(d>a+1&&d<z-1)strip(d-w,d+w,left,right)
     }
   }
-  const mirror=new T.Color(0xffffff).multiplyScalar(4)
   const tubes=Math.max(3,Math.round((right-left)/3.4))
-  // The floor is polished: reflections keep to the shape of the lamp.
-  const lights=paint.lights,[w,l,shine,reach]=lights==='panel'?[.33,.33,3.6,1.1]:lights==='along'?[.15,.66,1.4,2.2]
-    :lights==='line'?[.15,1.5,1.4,3.75]:lights==='spot'?[.1,.1,1.6,.5]:[.66,.15,1.6,2.2]
+  const lights=paint.lights,[w,l]=lights==='panel'?[.33,.33]:lights==='along'?[.15,.66]:lights==='line'?[.15,1.5]:lights==='spot'?[.1,.1]:[.66,.15]
   const shape={left,right,a,z,gate,y,top}
   if(vault)nineVault(b,left,right,loft,z,top,top+tall)
   const dark=vault?(d:number)=>d>loft:nine?nineCeiling(b,st.stop.code,shape):own?ownCeiling(b,st.stop.code,shape):undefined
@@ -696,11 +697,6 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
       const h=topAt(d)
       b.sweep('steel',d-l,d+l,[[x-w,h],[x-w,h-.045],[x+w,h-.045],[x+w,h]],0xc6c9c8)
       b.box('lamp',d,x,h-.052,w*2-(lights==='spot'?.04:.1),.02,l*2-(lights==='spot'?.04:.1),0xe8f0ff)
-    }
-    // No reflection hangs over the open stairs.
-    if(d<w0-1||d>(moving?.[1]??w1)+1||!flights.some(f=>Math.abs(x-f.x)<f.width/2+1.7)){
-      if(paint.polish)b.face('reflection',d,x,y+.021,w*2.5,l*1.8,0,mirror,-HALF)
-      else b.face('glint',d,x,y+.02,shine,reach,lights?0:HALF,0xe8f0ff,-HALF)
     }
   }
   const posts:Post[]=[]
@@ -729,6 +725,7 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
       // Joints of the curved panels.
       if(finish.clad==='panel'&&dress.round)for(const at of [.75,1.48,2.21])part('steel',y+at,.014,.004,0x77787a)
       if(paint.stripe!==undefined)for(const at of [.62,2.24])part('paint',y+at,.2,.006,paint.stripe)
+      for(const [at,deep,c] of paint.hoops??[])if(at+deep/2<h-.1)part('paint',y+at,deep,.007,c)
       if(dado!==undefined)part('base',y+.67,1.06,.004,dado)
       b.face('shadow',d,x,y+.016,2,2,0,0xffffff,-HALF)
       posts.push([d,x,r,h])
@@ -793,6 +790,7 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   const art=own&&ownHall(b,st.stop.code,shape,posts)
   if(!hall.windows&&!art)for(let i=0;i<4;i++)board(gate+5.6+i*2.1,-1,labels.ads[i]??'ad'+i,1.5,1.5)
   for(let i=0;i<2;i++)board(gate-3.4-i*2.1,1,labels.ads[i+1]??'ad'+(i+1),1.5,1.5)
+  lineHall(b,b.course.line.code.slice(0,2)+'/'+st.stop.code,shape)
   if(nine&&Number(st.stop.code)<927)nineDesk(b,right,y,gate)
   if(nine)nineMural(b,st.stop.code,(left+right)/2,y,a)
   // Staff room, extinguishers and a hydrant.

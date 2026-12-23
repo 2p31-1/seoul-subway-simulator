@@ -41,10 +41,11 @@ test('stations with a middle road have an island on either side of it',()=>{
   }
 })
 
-test('Gangdong and Saejeol pair an island with a platform against the wall',()=>{
+test('Gangdong, Saejeol and Suseo pair an island with a platform against the wall',()=>{
   for(const [route,id,dir,kind,side] of [
     ['K5','548',1,undefined,-1],['K5M','548',1,undefined,-1],['K5','548',-1,'behind',-1],['K5M','548',-1,'beside',1],
-    ['K7','748',1,undefined,-1],['K7','748',-1,'behind',-1],['K6','616',1,'beside',1],['K6','616',-1,undefined,-1]]){
+    ['K7','748',1,undefined,-1],['K7','748',-1,'behind',-1],['K6','616',1,'beside',1],['K6','616',-1,undefined,-1],
+    ['K3','349',1,undefined,-1],['K3','349',-1,'behind',-1]]){
     const {c,st,m}=build(route,id,dir),label=route+id+dir
     assert.equal(st.siding,kind,label);assert.equal(st.side,side,label)
     if(!kind){assert.deepEqual(m.aprons.map(p=>p.fence),[-1,1],label);continue}

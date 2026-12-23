@@ -262,7 +262,8 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     // the two faces of one island, trains to Jangam the near face at
     // Gwangmyeongsageori, and trains to Sinnae the far face at Saejeol.
     // The platforms opposite stand against the wall.
-    const second=/^K[5-7]/.test(line.code),mixed=second&&['강동','광명사거리','새절'].includes(name)
+    // Suseo is the same towards Daehwa, with the third road behind the island.
+    const second=/^K[5-7]/.test(line.code),mixed=second&&['강동','광명사거리','새절'].includes(name)||line.code==='K3'&&name==='수서'
     const isle=mixed&&dir===(name==='새절'?1:-1)
     if(second&&sig==='RPRPR'||line.code==='Ka'&&['I112','I138'].includes(labels[j].code))siding='middle'
     else if(isle)siding=line.code==='K5M'||name==='새절'?'beside':'behind'
@@ -513,7 +514,7 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     return {i,d,siding,parallel,platformLength,src:i,side:(sindorim?(dir<0&&!innerPair?-1:1):ydp?(line.code==='K1G'?dir:-1):jangam?dir:sinnae?-dir:leftDoors||island||gyeonginFast&&dir===-1?1:-1) as Dir,
       layout:jangam||sinnae||looped?'stacked' as const:island?'island' as const:'side' as const,
       ground,railZ:rail,platformDepth:ground-altitude,platform:String(sindorim?(innerPair?3:1)+(dir===1?1:0):platform),
-      width:oksu?7.1:line.code==='K3'&&name==='옥수'?4.1:seobinggo?6.5:eungbong?5.1:river!==undefined&&name==='한남'?4.1:jangam?3.2:sinnae?4.4:looped?5:jungnang?4.4:yongsan?8.7:line.code.startsWith('Kf')&&(name==='상봉'||name==='춘천')?10.8:/^K[cf]/.test(line.code)&&name==='회기'?9.3:line.code==='KcS'&&name==='가좌'?7.5:cheongnyangni||aeroDmc?7.7:line.code==='Kc'&&name==='지평'?6.2:line.code==='K3'&&name==='충무로'?11.4:line.code==='Kp'&&island?10:line.code==='K1S'&&['P169','P172'].includes(labels[j].code)?11.4:line.code==='K1S'&&['P160','P163','P165','P166'].includes(labels[j].code)?8:line.code==='Ke'&&labels[j].code==='A072'?7:line.code==='Ke'&&['A02','A03','A09'].includes(labels[j].code)?7.5:island||siding==='behind'||siding==='inner'&&(line.code==='Kd'||line.code==='Kg'||line.code.startsWith('K1')&&!gyeongin)?9:line.code.startsWith('K9')?({'909':6.6,'917':6.8,'927':7.2} as Record<string,number>)[labels[j].code]??5.8:5.8,...face}
+      width:oksu?7.1:line.code==='K3'&&name==='옥수'?4.1:seobinggo?6.5:eungbong?5.1:river!==undefined&&name==='한남'?4.1:jangam?3.2:sinnae?4.4:looped?5:jungnang?4.4:yongsan?8.7:line.code.startsWith('Kf')&&(name==='상봉'||name==='춘천')?10.8:/^K[cf]/.test(line.code)&&name==='회기'?9.3:line.code==='KcS'&&name==='가좌'?7.5:cheongnyangni||aeroDmc?7.7:line.code==='Kc'&&name==='지평'?6.2:line.code==='K3'&&(name==='충무로'||name==='교대')||line.code==='K4'&&name==='사당'?11.4:line.code==='Kp'&&island?10:line.code==='K1S'&&['P169','P172'].includes(labels[j].code)?11.4:line.code==='K1S'&&['P160','P163','P165','P166'].includes(labels[j].code)?8:line.code==='Ke'&&labels[j].code==='A072'?7:line.code==='Ke'&&['A02','A03','A09'].includes(labels[j].code)?7.5:island||siding==='behind'||siding==='inner'&&(line.code==='Kd'||line.code==='Kg'||line.code.startsWith('K1')&&!gyeongin)?9:line.code.startsWith('K9')?({'909':6.6,'917':6.8,'927':7.2} as Record<string,number>)[labels[j].code]??5.8:5.8,...face}
   })
   if(line.code==='K2'||line.code==='K2S')seongsuProfile(profile,stops,labels,dir,line.code==='K2S')
   if(line.code==='Kc')yongsanProfile(profile,labels,distances,path)

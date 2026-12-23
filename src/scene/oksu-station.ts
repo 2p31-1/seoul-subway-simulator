@@ -10,6 +10,7 @@ import type {Apron} from './openStation.ts'
 import {supports,suspension} from './catenary.ts'
 import {vergeLand} from './verge.ts'
 import {waitingBooth} from './stations/line-sheds.ts'
+import {wallLocker,wallLockers} from './stations/line34-props.ts'
 import {oksuRooms,oksuTaken} from './stations/oksu-rooms.ts'
 
 type Labels=ReturnType<typeof signs>
@@ -278,6 +279,7 @@ export function oksuStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels,f:n
           })
         }else bench(m,x,s)
       }
+      if(metro&&bay===21)wallLocker(b,m,wall-s*.44,s,f,wallLockers['K3/335'])
       if(metro&&j%6===4){
         const x=wall-s*.2
         b.box('paint',m,x,f+1.64,.058,.088,5.18,orange)
