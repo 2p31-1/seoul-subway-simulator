@@ -270,6 +270,18 @@ test('Sinjung-dong and Bucheon City Hall stand against a wall',()=>{
   }
 })
 
+test('underground platforms of Line 2 sit under low ceilings that hold the columns',()=>{
+  for(const [route,id] of [['K2','201'],['K2','216'],['K2','226'],['K2','234'],['K2','239'],['K2','242'],['K2S','211-4'],['K2D','234-3']])for(const dir of [1,-1]){
+    const form=platformForm(route,id);assert.equal(form.ceiling,'flat',id);assert.equal(form.height,3.3)
+    const {m,sweeps}=ceiling(route,id,dir)
+    assert.ok(sweeps.some(s=>s.z-s.a>8&&s.points.length===2&&s.points.every(p=>Math.abs(p[1]-m.floor-3.3)<1e-9)),id)
+  }
+  // The wall of Nakseongdae turns into the ceiling in a short bend.
+  const bend=platformForm('K2','227');assert.ok(bend.ceiling==='cove'&&bend.reach&&bend.coveFrom<2.75)
+  // Stations in the open keep their roofs.
+  for(const id of ['209','210','211','212','213','214','215','231','232','233','237'])assert.equal(platformForm('K2',id)?.ceiling,undefined,id)
+})
+
 test('ceilings of the older stations curve down to the screen-door heads',()=>{
   for(const [route,id] of [['K7','745'],['K7','712'],['K8','819']])for(const dir of [1,-1]){
     const {m,sweeps}=ceiling(route,id,dir),top=platformForm(route,id).height

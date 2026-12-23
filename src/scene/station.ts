@@ -1190,8 +1190,8 @@ export class Station {
           }
           for(let k=0;k<4;k++)b.pole('base',d,x,y-.52+.13*k,radius+.02+.012*(k+1)**2,.13,0xa9a7a3)
         }
-        // On Lines 3 and 4 the post ends at the low ceiling.
-        const shaft=this.form?.ceiling==='flat'&&/^K[34]$/.test(this.c.line.code)?Math.min(height,this.form.height+.06):height
+        // On Lines 2, 3 and 4 the post ends at the low ceiling.
+        const shaft=this.form?.ceiling==='flat'&&/^K(2[DS]?|[34])$/.test(this.c.line.code)?Math.min(height,this.form.height+.06):height
         const byExit=Math.abs(d-st.d)<.01?detail.exitPostColor:undefined
         const clad=finish&&!detail.forest?finish.clad:undefined
         const swap=detail.tiled!==undefined&&d>stairs-4&&d<stairs+7
@@ -1206,7 +1206,7 @@ export class Station {
         else if(st.stop.code==='124'&&this.c.line.code.startsWith('K1'))
           // Speckled stone at Cheongnyangni (#20100, #2461), in four courses.
           for(let j=0;j<4;j++)pole(f+shaft*(j+.5)/4,shaft/4,0,'post-stone',skin)
-        else pole(f+shaft/2,shaft,0,plastic?.spiral&&round?spiralKeys[plastic.spiral]:clad==='small'?'post-small':clad==='brick'?'post-brick':clad==='marble'?'post-marble':clad==='stone'?'post-stone':clad==='reed'?'post-reed':clad==='bond'?'post-bond':clad==='steel'||this.luxury?'steel':clad&&finish?.seams?'paint':'base',skin)
+        else pole(f+shaft/2,shaft,0,plastic?.spiral&&round?spiralKeys[plastic.spiral]:clad==='small'?'post-small':clad==='brick'?round?'post-brick':'post-brick-flat':clad==='marble'?'post-marble':clad==='stone'?'post-stone':clad==='reed'?'post-reed':clad==='bond'?'post-bond':clad==='steel'||this.luxury?'steel':clad&&finish?.seams?'paint':'base',skin)
         if(coat!==undefined)for(const k of [0,PI])
           b.wrap('base',d,x,f+shaft/2,radius+.002,shaft,k,stripes![1+(i-1)/3%(stripes!.length-1)])
         if(stone){
@@ -1364,7 +1364,7 @@ export class Station {
     }
     if(divider!==undefined){
       const p=this.labels.plaque
-      formSpine(b,divider,{a:this.a,z:this.z,d:st.d,f,y,near:column+.5,far:gap-column-.5,
+      formSpine(b,divider,{a:this.a,z:this.z,d:st.d,f,y:this.form?.ceiling==='flat'?f+this.form.height:y,near:column+.5,far:gap-column-.5,
         open:[[stairs-3.4,stairs+12.6],[st.d-49,st.d-43.6],[st.d+43.6,st.d+49]],bands:p?.bands??[],
         board:p&&{at:p.at??2.49,width:p.width,height:p.height,name:back=>this.labels.nameFor(back)}})
     }
@@ -1569,9 +1569,9 @@ export class Station {
     }
     if(this.finish?.drum){
       // City Hall: brick column on a round of dark stone, 1.3 m across.
-      const at=d-3.4,r=.65
+      const at=d-3.4,r=.65,head=this.form?.ceiling?Math.min(y,f+this.form.height+.06):y
       b.pole('paving',at,x,f+.006,r+.32,.012,0x4c4f52)
-      b.pole('post-brick',at,x,(f+y)/2,r,y-f,this.survey.postColor??0x963d2b)
+      b.pole('post-brick',at,x,(f+head)/2,r,head-f,this.survey.postColor??0x963d2b)
       b.pole('paint',at,x,f+2.3,r+.012,.24,parseInt(this.finish.drum.slice(1),16))
     }
     const board=Math.min(width,2.14)
