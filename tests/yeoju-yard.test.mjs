@@ -22,10 +22,10 @@ const siding=(c,t)=>{
 
 test('the siding at Yeoju lies on the northern side in both directions',()=>{
   const up=course('Kh',1),down=course('Kh',-1)
-  // The island widens a little earlier in one direction than in the other.
-  for(const t of [-250,-150,-40]){
+  // Beyond the platform the simulator closes the two roads up sooner.
+  for(const [t,room] of [[-250,9],[-150,9],[-40,3]]){
     const a=siding(up,t),b=siding(down,t)
-    assert.ok(Math.hypot(a[0]-b[0],a[1]-b[1])<(t< -200?6:3),`${t}: ${a} ${b}`)
+    assert.ok(Math.hypot(a[0]-b[0],a[1]-b[1])<room,`${t}: ${a} ${b}`)
   }
   for(const c of [up,down]){
     const st=stop(c),side=-c.dir
@@ -45,6 +45,17 @@ test('the mapped copy of the siding is dropped, the outer track stays',()=>{
   assert.ok(yeojuMapped(c,...at(-3.3)))
   assert.ok(!yeojuMapped(c,...at(-14)))
   assert.ok(!yeojuMapped(c,...at(13)))
+})
+
+test('trains from Yeoju do not see a second copy of the northern roads',()=>{
+  const up=course('Kh',1),down=course('Kh',-1)
+  for(const t of [-180,-120,-40]){
+    const d=platformAccess(up,stop(up))+t,p=up.frame(d)
+    for(const [q,drop] of [[-.2,true],[-3.8,true],[-14.4,false]]){
+      const x=p.x-p.dz*q,z=p.z+p.dx*q
+      assert.equal(yeojuMapped(down,x,z),drop,`${t} ${q}`)
+    }
+  }
 })
 
 test('the siding is drawn clear of the platform road',()=>{

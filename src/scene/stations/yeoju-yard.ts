@@ -11,6 +11,10 @@ import type {Batch} from '../geometry.ts'
 // line from the middle of the platform. Positive chainage points past the terminus.
 const near=[[-404,0],[-324,2.9],[-274,4.9],[-224,4.7],[-174,4.2],[256,4.1],[356,3.2],[456,0]]
 const far=[[-304,9.9],[-274,12],[-224,14.9],[-174,15.5],[-124,14.5],[-74,13.7],[126,14],[176,12.1],[226,9.3]]
+// Mapped distance between the two main roads. The simulator closes them up
+// sooner beyond the platform, so trains from Yeoju see the northern road
+// nearer than the mapped yard behind it.
+const pair=[[-374,5],[-274,9.6],[-224,10.4],[-174,11.2],[-124,12],[-74,12.8],[26,13]]
 const read=(rows:number[][],t:number)=>{
   if(t<=rows[0][0])return rows[0][1]
   for(let i=1;i<rows.length;i++){
@@ -42,8 +46,11 @@ export function yeojuMapped(c:Course,x:number,z:number){
     d+=along
   }
   const p=c.frame(d),side=-c.dir,q=((z-p.z)*p.dx-(x-p.x)*p.dz)*c.layoutSign(d)
-  const road=side<0?0:gapAt(c,d),w=yeojuSide(c,d,side)
-  return w>0&&Math.abs(q-road-side*w)<1.9
+  const w=yeojuSide(c,d,side),t=(d-m)*c.dir
+  if(side<0)return w>0&&Math.abs(q+w)<1.9
+  // From Yeoju, drop the mapped northern road as well.
+  const road=read(pair,t)
+  return w>0&&(Math.abs(q-road)<1.9||Math.abs(q-road-w)<1.9||Math.abs(q-gapAt(c,d)-w)<1.9)
 }
 
 export function yeojuYard(b:Batch,a:number,z:number){
@@ -71,7 +78,10 @@ export function yeojuYard(b:Batch,a:number,z:number){
   // Level grass between the two sidings (cab view 8629).
   const [m,n]=clip(-300,200)
   if(n-m<.1)return
-  const strip=(d:number)=>read(far,(d-mid)*c.dir)-yeojuSide(c,d,side)-4.6
+  const strip=(d:number)=>{
+    const t=(d-mid)*c.dir
+    return read(far,t)+(side<0?0:read(pair,t)-gapAt(c,d))-yeojuSide(c,d,side)-4.6
+  }
   const profile:[number,number][]=side<0?[[-1,-.72],[-.5,-.62],[0,-.7]]:[[0,-.7],[.5,-.62],[1,-.72]]
   b.sweep(bankSurface(b),m,n,profile,0xffffff,5,5,d=>axis(d)+side*2.5,undefined,false,strip)
 }
