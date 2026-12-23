@@ -21,7 +21,7 @@ const paned:Record<string,Paned>={
 // Nokcheon (#786, #29600, #33392) a small one in every fourth bay.
 const ribbed:Record<string,{sheet:number;paint:number;rails:number[];window:[number,number];every:number}>={
   '115':{sheet:0xe2dfcf,paint:0x7f9a86,rails:[.14,1.04,2.22],window:[1.08,2.18],every:1},
-  '117':{sheet:0xe6e4d6,paint:0x5b9a6a,rails:[.14,1.16,2.14],window:[1.2,2.1],every:4}
+  '117':{sheet:0xe6e4d6,paint:0x7f9e86,rails:[.14,1.16,2.14],window:[1.2,2.1],every:4}
 }
 
 // Only the Seoul-bound wall of these two has been seen (#5961, #2023, #993).
@@ -247,6 +247,10 @@ export function pavingPattern(b:Batch,id:string,left:number,right:number,a:numbe
       const j=h*5%Math.max(1,n-1),w=h%3?1.2:.6
       b.sweep(stone,d,d+(h%2?1.8:1.2),[[l+j*.6,f+.005],[l+j*.6+w,f+.005]],0x8a7567,2.12)
     }
+  }else if(id==='P157-1'){
+    // Seodongtan (#30609, #803): a dark strip along the middle, under the posts.
+    const m=(left+right)/2
+    b.sweep(stone,a+.3,z-.3,[[m-.38,f+.005],[m+.38,f+.005]],0x4a4b4e,2.12)
   }else if(id==='P171'){
     // Ssangyong (#289): dark square frames in a row behind the posts. Their
     // spacing along the platform is an estimate.

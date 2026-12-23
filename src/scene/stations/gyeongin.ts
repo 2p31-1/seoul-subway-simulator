@@ -264,8 +264,9 @@ function hangar(b:Batch,a:number,z:number,lo:number,hi:number,form:Form,look:Fin
 // (#20099, #25763).
 const girth:Record<string,number>={'104':.31,'123':.29,'108':.36,'113':.32,'134':.3}
 
-// Colour between two bands: Myeonghak (#282), Sinimun (#789), Gunpo (#33598).
-const stripe:Record<string,number>={'P148':0xd9b23a,'121':0xe0b040,'P150':0xe3a964}
+// Colour between two bands: Myeonghak (#282), Sinimun (#789), Gunpo (#33598),
+// Nokcheon (#29600, #33392).
+const stripe:Record<string,number>={'117':0xc9a545,'P148':0xd9b23a,'121':0xe0b040,'P150':0xe3a964}
 
 // Jihaeng (#4609): the round column opens into a wide funnel under the frames.
 function funnel(b:Batch,d:number,x:number,low:number,high:number,r:number,wide:number,color:number){
@@ -294,7 +295,10 @@ export function post(b:Batch,d:number,x:number,f:number,top:number,look:Finish,l
   }else{
     b.box('paint',d,x,(f+top)/2,2*r,top-f,2*r,paint)
     b.box('steel',d,x,f+foot/2,2*r+.04,foot,2*r+.04,base)
-    if(look.band!==undefined)b.box('paint',d,x,f+1.62,2*r+.016,.3,2*r+.016,look.band)
+    if(look.band!==undefined){
+      b.box('paint',d,x,f+1.62,2*r+.016,mid===undefined?.3:.42,2*r+.016,look.band)
+      if(mid!==undefined)b.box('paint',d,x,f+1.62,2*r+.024,.24,2*r+.024,mid)
+    }
   }
   const drum=code==='118'&&bound(b.course,d,x)===1?.44:0
   if(drum){
@@ -730,6 +734,8 @@ export function gyeonginStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
         const lone=st.stop.code==='P142'&&!stair&&Math.abs(d-(a+z)/2)>62
         if(lone)b.box('paint',d,x,valley-.38,2*r+.3,.24,.2,look.beam??0xa9b1ac)
         for(const u of lone?[0]:rows)post(b,d,x+u,f,lone?valley-.4:form.rows===2?valley-.28:wing,look,labels,flat,d===stout)
+        // Seodongtan (#25522, #30609): grey stone plinths under the posts.
+        if(st.stop.code==='P157-1')for(const u of rows)b.box('granite',d,x+u,f+.1,.86,.2,.86,0x85868a)
         if(i%4===1&&!stair&&basketStops.has(st.stop.code))litterBasket(b,d-.62,x+(lone?0:rows[0]),f)
         if(i%6===2&&!stair&&phoneStops.has(st.stop.code))postPhone(b,d,x+rows[0],fence?-fence:side,f)
         if(form.roof==='wing'&&!stair)for(const o of [-1,1])
@@ -749,7 +755,7 @@ export function gyeonginStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
       const hung=covered.some(([p,q])=>d>p&&d<q)
       const soffit=tall?rib[2][1]-.6:whole?shed.eave+.9:roof?valley+.5:hung?slab-.2:0
       const kind=((i%4)+4)%4
-      if(i===13&&vendingStops.has(st.stop.code)&&!fence)vendingPair(b,d,x,-side,f)
+      if(i===13&&vendingStops.has(st.stop.code)&&!fence)vendingPair(b,d,x,-side,f,st.stop.code==='160')
       else if(i===stall)platformShop(b,d,x,f,shopStops[st.stop.code])
       else if(kind===1||kind===3){
         const seat=look.bench??0x8a5a35

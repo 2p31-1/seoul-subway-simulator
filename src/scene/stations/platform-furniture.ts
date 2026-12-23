@@ -7,10 +7,11 @@ export const vendingStops=new Set(['P150','149','151','154','160'])
 // (#35846), Bugae (#4329), Anyang (#29739), Gunpo (#29879), Dangjeong (#5961), Geumcheon-gu Office (#279),
 // Sungkyunkwan Univ. (#283), Songtan (#29654) and Seojeong-ri (#29652).
 export const basketStops=new Set(['146','P144','P153','P162','149','151','P147','P150','P151','P163'])
-/** Snack and drink machines side by side along the platform, facing side s. */
-export function vendingPair(b:Batch,d:number,x:number,s:number,f:number){
+/** Snack and drink machines side by side along the platform, facing side s.
+ *  The snack machine is black at Dongam (#20331), pale grey at Dongincheon. */
+export function vendingPair(b:Batch,d:number,x:number,s:number,f:number,pale=false){
   const front=x+s*.4
-  b.box('paint',d-.58,x,f+.96,.8,1.84,1.12,0x33363a)
+  b.box('paint',d-.58,x,f+.96,.8,1.84,1.12,pale?0xb4b9bc:0x33363a)
   b.box('paint',d+.55,x,f+.96,.8,1.84,1.08,0xd9dad8)
   for(const o of [-.58,.55])b.box('rubber',d+o,x,f+.03,.76,.06,1.06,0x24272a)
   // Snack machine: dark glass over four shelves, with a narrow keypad.
@@ -42,9 +43,9 @@ export function litterBasket(b:Batch,d:number,x:number,f:number){
 /** Seats against the rear wall, with the distance of their middle from the edge:
  *  Deokgye (#24516), in front of the deep sill, and Nokcheon (#29600). */
 export const wallSeats:Record<string,number>={'106':.84,'117':.46}
-// Emergency telephones on the posts: Nokcheon (#29600), Sosa (#274) and
-// Pyeongtaek Jije (#285).
-export const phoneStops=new Set(['117','147','P164'])
+// Emergency telephones on the posts: Nokcheon (#29600), Sosa (#274),
+// Pyeongtaek Jije (#285) and Seodongtan (#25522).
+export const phoneStops=new Set(['117','147','P164','P157-1'])
 /** Telephone on a post at x, with its red plate standing out towards side s. */
 export function postPhone(b:Batch,d:number,x:number,s:number,f:number){
   const q=x+s*.4
