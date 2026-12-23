@@ -234,7 +234,7 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
   let cursor=a
   positions.forEach((d,i)=>{
     fixed(cursor,d-width*.5)
-    if(panes?.ads&&i%2&&d-width*.5-cursor>1.9&&(display===undefined||Math.abs((cursor+d-width*.5)/2-display)>2.6))adFrame(b,(cursor+d-width*.5)/2,x+s*.02,s,f,Math.min(2.3,d-width*.5-cursor-.3),labels.ads[(i>>1)%(/^K[56]/.test(b.course.line.code)?2:4)],i%8===7)
+    if(panes?.ads&&i%2&&d-width*.5-cursor>1.9&&(display===undefined||Math.abs((cursor+d-width*.5)/2-display)>2.6))adFrame(b,(cursor+d-width*.5)/2,x+s*.02,s,f,Math.min(2.3,d-width*.5-cursor-.3),labels.ads[(i>>1)%4],i%8===7)
     // One sheet to a car, on the pane beside its third door.
     else if(panes&&labels.charts&&i%4===2&&d-width*.5-cursor>1.2&&(display===undefined||Math.abs(cursor+.84-display)>1.9))
       glassChart(b,labels.charts,cursor+Math.min(.84,(d-width*.5-cursor)/Math.ceil((d-width*.5-cursor)/1.68)/2),x-s*.045,s,f,1.16)

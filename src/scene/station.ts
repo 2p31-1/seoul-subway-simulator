@@ -6,7 +6,7 @@ import {stairSides} from './stations/stair-sides.ts'
 import {fretKey,twinSeats,octagonBench,plasticSeats,ringSeats,slabSeats,wallSeat,spiralKeys,stoneColumn,stoneRadius} from './stations/plastic-seats.ts'
 import {stationKey} from './stations/ansan-line.ts'
 import {floorPattern,layFloor} from './stations/line-floors.ts'
-import {hangingDisplays,wallCabinet,wallChart,wallPhone} from './stations/platform-charts.ts'
+import {hangingDisplays,wallCabinet,wallChart,wallPhone,wireBasket} from './stations/platform-charts.ts'
 import {paintWall,wallPattern} from './stations/wall-patterns.ts'
 import {bucketSeats,columnHead,doorwayMarks,finishPitch,floorFinish,platformFinish,railwayOpen,secondPhase,slabBench,tactileTint,throughRail,steelStools,loopBench,tileShaft,postLight,wallLight,type Finish} from './platform-finish.ts'
 import {centreBoards,centreWall,wallHalf} from './stations/centre-wall.ts'
@@ -559,6 +559,7 @@ export class Station {
           if(Math.abs(off)+2<st.half&&st.d+off>a&&st.d+off<z){
             this.bench(st.d+off,x+sign*.51,-sign)
             // Wall benches of Lines 5 and 6 stand two together.
+            if(second&&this.labels.charts&&Math.abs(off)<20&&st.d+off-2.6>a)wireBasket(b,st.d+off-2,x+sign*.42,f)
             if(second&&this.labels.charts&&Math.abs(off+2.4)+2<st.half&&st.d+off+3.4<z)this.bench(st.d+off+2.4,x+sign*.51,-sign)
           }
         }
@@ -610,13 +611,12 @@ export class Station {
       // Count the boards that actually exist. A route map, exit or name
       // sign must not consume an advert slot. Opposite walls start two
       // campaigns apart, so the four faces of each pair show all four prints.
-      const prints=second?2:4
-      let campaign=(this.seed+(sign===1?0:2))%prints,openBays=0
+      let campaign=(this.seed+(sign===1?0:2))%4,openBays=0
       const posters=(d:number,h:number,inset:number)=>{
         for(const dz of [-.84,.84]){
           b.box('steel',d+dz,x+inset*sign,h,.105,1.59,1.59,0x565d64)
           b.face(this.labels.ads[campaign]??'ad'+campaign,d+dz,x+(inset+.062)*sign,h,1.47,1.47,facing,tint(0xffffff,.69))
-          campaign=(campaign+1)%prints
+          campaign=(campaign+1)%4
         }
       }
       const bare=/^K(5M?|[678])$/.test(this.c.line.code)&&!detail.forest
@@ -1121,6 +1121,7 @@ export class Station {
       if(nearStair)continue
       const near=this.details[0]
       const wallBench=(this.single||!isle&&!this.stacked)&&(finish||near.bench!==undefined||near.benchSeatCount||near.forest)
+      if(isle&&divider===undefined&&i%5===2&&this.labels.charts&&/^K[56]/.test(this.c.line.code)&&![4,5].includes(Math.round(Math.abs(d-st.d)/6.2)))wireBasket(b,d+1.25,column,f)
       if(!wallBench&&!islandSeats&&!plastic?.ring&&plastic?.twin===undefined&&i%3===1&&i<count*2-1)this.bench(d+3.1,column+s*.22,s)
       if(!wallBench&&divider===undefined&&i%5===0&&i<count*2-1)this.vending(d+2.06,isle?center+.07:this.wall+.44,s,isle&&finish?.vending?new T.Color(finish.vending).getHex():undefined)
       if(!near.forest&&!islandSeats&&plastic?.twin===undefined&&i%4===2&&i<count*2-1&&!(finish&&(!isle||this.single))){

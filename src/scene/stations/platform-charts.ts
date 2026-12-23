@@ -111,6 +111,20 @@ export function wallPhone(b:Batch,charts:Charts,d:number,x:number,s:number,f:num
   b.box('paint',d,x+s*.08,f+1.4,.1,.36,.22,0xe0b81f)
   b.box('rubber',d-.06,x+s*.14,f+1.4,.05,.24,.05,0x1c1e20)
 }
+/** Litter basket of black bars with a clear bag in each half. */
+export function wireBasket(b:Batch,d:number,x:number,f:number){
+  const black=0x1b1c1e,w=.42,l=.86,top=f+.86
+  for(const o of [-1,1])for(const q of [-1,1])b.box('steel',d+o*l/2,x+q*w/2,f+.43,.03,.86,.03,black)
+  for(const y of [f+.12,f+.5,top]){
+    for(const q of [-1,1])b.box('steel',d,x+q*w/2,y,.022,.025,l,black)
+    for(const o of [-1,0,1])b.box('steel',d+o*l/2,x,y,w,.025,.022,black)
+  }
+  for(const q of [-1,1])for(let i=1;i<8;i++)if(i!==4)b.box('steel',d-l/2+l*i/8,x+q*w/2,f+.49,.01,.74,.01,black)
+  for(const o of [-1,1]){
+    for(let i=1;i<4;i++)b.box('steel',d+o*l/2,x-w/2+w*i/4,f+.49,.01,.74,.01,black)
+    b.box('base',d+o*l/4,x,f+.42,w-.07,.56,l/2-.07,o<0?0xc3c8c9:0xd3d5d2)
+  }
+}
 /** Red fire cabinet with a pale notice, and an extinguisher on the floor. */
 export function wallCabinet(b:Batch,d:number,x:number,s:number,f:number,bow:(h:number)=>number=()=>0){
   const y=f+1.28,q=x+s*bow(1.28)

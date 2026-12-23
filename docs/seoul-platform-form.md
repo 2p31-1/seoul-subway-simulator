@@ -367,6 +367,8 @@
 
 상대식 승강장 벽에는 붉은 소화전함과 바닥 소화기도 56 m마다 둔다. 생김새는 [방이](https://commons.wikimedia.org/wiki/File:Seoul-metro-P551-Bangi-station-platform-20180915-100048.jpg) 등의 사진을 따랐고 자리와 간격은 추정이다.
 
+검은 망 휴지통은 [신정](https://commons.wikimedia.org/wiki/File:Seoul-metro-519-Sinjeong-station-platform-20180915-155622.jpg)과 [서대문](https://commons.wikimedia.org/wiki/File:Seoul-metro-532-Seodaemun-station-platform-20180915-131904.jpg)의 사진을 따랐다. 벽 의자 옆과 섬식 기둥 옆에 두며 자리는 추정이다.
+
 노선도와 안내도의 그림은 직접 그린 약도이며 실제 인쇄물의 내용과 다르다.
 
 ## 남은 차이

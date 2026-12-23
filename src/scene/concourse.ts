@@ -74,7 +74,7 @@ export const mouthRun=(hall:Hall)=>.6+(hall.climb??0)*.3+1.1
 
 /** Cross bands, bands both ways, a chequerboard, short dark dashes, or a few
  * dark patches far apart. */
-type Pattern='cross'|'grid'|'check'|'dash'|'patch'
+type Pattern='plain'|'cross'|'grid'|'check'|'dash'|'patch'
 const shades=['wall','floor','inlay','post','stripe','ceiling','booth','door','dado'] as const
 type Row={route:string,ids:string[],pattern?:Pattern,/** Shape of the columns where it is not that of the platform. */round?:boolean,/** A round bench seen in photographs of a hall on Lines 5 and 6. */ring?:boolean}&Partial<Record<typeof shades[number],string>>
 type Paint={pattern?:Pattern,open?:boolean,round?:boolean,ring?:boolean}&Partial<Record<typeof shades[number],number>>
@@ -375,8 +375,10 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
     b.box('steel',d,x+s*.03,y+at,.06,h+.1,w+.1,0x5e666b);b.face(k,d,x+s*.066,y+at,w,h,s*HALF)
   }
   if(labels.map){board(gate+9.6,1,labels.map,4.4,1.1);board(gate-4.4,-1,labels.map,4.4,1.1)}
-  for(let i=0;i<4;i++)board(gate+5.6+i*2.1,-1,'ad'+i,1.5,1.5)
-  for(let i=0;i<2;i++)board(gate-3.4-i*2.1,1,'ad'+(i+1),1.5,1.5)
+  // The posters of the platforms, in the language of the line.
+  const ad=(i:number)=>labels.ads?.[i]??'ad'+i
+  for(let i=0;i<4;i++)board(gate+5.6+i*2.1,-1,ad(i),1.5,1.5)
+  for(let i=0;i<2;i++)board(gate-3.4-i*2.1,1,ad(i+1),1.5,1.5)
   // Staff room, extinguishers and a hydrant.
   const door=z-2.6
   b.box('steel',door,right-.03,y+1.12,.06,2.24,1.86,0x8a9296)
