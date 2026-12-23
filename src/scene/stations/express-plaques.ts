@@ -286,6 +286,30 @@ function railCapsule(stop:Stop,blue:boolean,wings=true):Panel{
   }}
 }
 
+/** Seolleung, Hanti, Guryong, Gaepo-dong and Daemosan: a capsule on the amber
+ * course, which itself carries the neighbours in the same row. */
+const onCourse=new Set(['K215','K216','K218','K219','K220'])
+function courseCapsule(stop:Stop):Panel{
+  const tone='#eaa623'
+  return {width:6,height:.6,px:2048,py:205,paint(p,side,prev,next){
+    p.fillStyle=tone;p.fillRect(0,41,2048,123)
+    for(const [station,x] of [[prev,1024-side*715],[next,1024+side*660]] as const){
+      if(!station)continue
+      p.fillStyle=white;p.beginPath();p.arc(x-190,102,46,0,Math.PI*2);p.fill()
+      text(p,station.code,x-190,104,34,84,ink,600)
+      text(p,spaced(station.name),x-20,102,72,220,ink,700)
+      text(p,station.en,x+165,84,28,140,ink,500);text(p,hanja(station.name),x+165,120,28,130,ink,500)
+      if(station===next)arrow(p,side>0?x+300:x-285,102,side,74,ink)
+    }
+    pill(p,624,0,800,205,102,tone);pill(p,646,22,756,161,80,white)
+    pill(p,668,40,125,125,62,tone)
+    text(p,stop.code,730,104,50,112,ink,600)
+    const long=stop.name.length>3
+    text(p,spaced(stop.name),long?985:965,103,long?84:92,long?350:270,ink,700)
+    text(p,stop.en,1262,78,long?38:46,220,ink,500);text(p,hanja(stop.name),1262,132,40,200,ink,500)
+  }}
+}
+
 /** Upright plates of the Suin–Bundang line: number and name above, the
  * neighbours below. They hang on the island columns of Dogok, Bokjeong, Ori
  * and Mangpo and on the walls from Gosaek and at the Incheon end. */
@@ -365,6 +389,7 @@ export function expressPlaque(line:Line,stop:Stop):Panel|undefined{
   const art=line.code==='Kg'?arts[stop.code]:undefined
   if(art)return {...(Number(stop.code.slice(1))>=8&&Number(stop.code.slice(1))<=12?wide:narrow)(stop,art),panels:[.62,4,plain]}
   if(line.code==='Kd'&&stop.code in lettered)return underCourse(stop,lettered[stop.code]!)
+  if(line.code==='Kd'&&onCourse.has(stop.code))return courseCapsule(stop)
   if(line.code==='Kd')return stop.code<'K248'||stop.code>'K268'?railCapsule(stop,false,stop.code!=='K228'):undefined
   if(line.code==='Kh')return ['K409','K410','K411','K414'].includes(stop.code)?railCapsule(stop,true):undefined
   if(!line.code.startsWith('Ko')||stop.code==='X106')return

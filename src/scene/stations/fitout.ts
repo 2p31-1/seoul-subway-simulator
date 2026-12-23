@@ -42,6 +42,8 @@ export type Fit={
   glow?:('wall'|'door')[]
   /** Dark ribbed uprights on the wall, one per pitch. */
   strips?:[number,number,number?]
+  /** Two thin black lines from the ends of each name board down to the skirting. */
+  stems?:boolean
   /** Timber recess with a warm edge behind the name boards. */
   niche?:boolean
   /** End of the platform with the stairs and escalators, +1 towards the last stop. */
@@ -544,7 +546,12 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
         b.box('base',d,face,fit.bond?f+h+high/2:(f+fit.skirt+top)/2,.01,fit.bond?high:top-f-fit.skirt,.012,joint)
     }
     if(fit.glow?.includes('wall'))b.sweep('strip',a,z,[[x+s*.02,top-.2],[x+s*.02,top-.13]],0xf4f7f4)
-    if(fit.strips)for(const d of marks(fit.strips[1],fit.strips[1]/2)){
+    // Eight metres apart they are flush slabs under the amber course and the
+    // name boards, as at Guryong.
+    const flush=fit.strips?.[1]===8
+    if(flush)for(const d of marks(8))for(const [u,v] of [[f,f+1.71],[f+2.05,top]])
+      b.box(stone,d,x+s*.008,(u+v)/2,.016,v-u,fit.strips![0],0x26282b)
+    if(fit.strips&&!flush)for(const d of marks(fit.strips[1],fit.strips[1]/2)){
       b.box('paint',d,x+s*.03,(f+top)/2,.06,top-f,fit.strips[0],fit.strips[2]??0x33363b)
       if(fit.strips[2]!==undefined)continue
       for(let i=0;i<5;i++)b.box('rubber',d+(i-2)*fit.strips[0]/5,x+s*.066,(f+top)/2,.02,top-f,.05,0x1d1f22)
@@ -947,6 +954,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
         b.box(stone,d,x+s*.008,(f+roof)/2,.014,roof-f,.96,fit.flare)
         for(const o of [-1,1])b.quad(stone,p(o*.48,roof-.62),p(o*.48,roof),p(o*1.2,roof),p(o*1.2,roof-.02),fit.flare)
       }
+      if(fit.stems)for(const o of [-1,1])b.box('rubber',d+o*1.2,x+s*.012,(f+.1+level-.18)/2,.024,level-.28-f,.06,0x1d1f22)
       if(fit.tab)b.box('paint',d,x+s*.008,level,.014,fit.tab[1],fit.tab[0],tint(fit.tab[2],1.5))
       if(!fit.upright&&fit.form!=='arch'&&(!plaque||plaque.edge!==undefined))b.box('paint',d,x+s*.03,level,.05,h+.03,w+.03,0x3a4148)
       if(fit.upright){
