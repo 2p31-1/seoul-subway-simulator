@@ -163,7 +163,7 @@ test('the halls under the elevated platforms of Line 4 lie within a storey on po
   let count=0
   for(const dir of [1,-1]){
     const {plan,tracks}=departure(db,'K4',dir===1?0:net.K4.stops.length-1,dir),c=new Course(plan.line,dir,tracks)
-    for(const st of c.stations.filter(s=>['409','410','411'].includes(s.stop.code))){
+    for(const st of c.stations.filter(s=>['409','410','411','431'].includes(s.stop.code))){
       // The ground of a real station, flat, with a carriageway below its right half.
       const land={ground:(x,z)=>c.frame(st.d).y+st.platformDepth,
         railPierClear:(x,z)=>st.stop.code!=='411'||![2,5,8,11].some(q=>Array.from({length:201},(_,i)=>i-100).some(t=>{const p=c.place(st.d+t,q*c.layoutSign(st.d+t));return Math.hypot(p.x-x,p.z-z)<1.9}))}
@@ -181,5 +181,20 @@ test('the halls under the elevated platforms of Line 4 lie within a storey on po
       if(st.stop.code==='411')for(const b of boxes.filter(b=>b.k==='column'&&b.w===1.3))assert.ok(b.x<0||b.x>12,name+' '+b.x)
     }
   }
-  assert.equal(count,6);
+  assert.equal(count,8);
+})
+test('no elevated platform of Lines 3 and 4 hangs in the air',()=>{
+  for(const route of ['K3','K4'])for(const dir of [1,-1]){
+    const {plan,tracks}=departure(db,route,dir===1?0:net[route].stops.length-1,dir),c=new Course(plan.line,dir,tracks)
+    for(const st of c.stations.filter(s=>['319','412'].includes(s.stop.code))){
+      vergeLand.set(c,{ground:()=>c.frame(st.d).y+st.platformDepth})
+      const m=new Station(c,kit,st,{},null,{}),b=m.batch,feet=[],box=b.box.bind(b),pole=b.pole.bind(b)
+      b.box=(k,d,x,y,w,h,...q)=>{if(k==='column'&&y-h/2<st.platformDepth)feet.push(d-st.d);box(k,d,x,y,w,h,...q)}
+      b.pole=(k,d,x,y,r,h,...q)=>{if(k==='column'&&y-h/2<st.platformDepth)feet.push(d-st.d);pole(k,d,x,y,r,h,...q)}
+      m.platform();m.furniture();m.canopy()
+      feet.sort((p,q)=>p-q)
+      assert.ok(feet.length>=8&&feet[0]< -st.half+15&&feet.at(-1)>st.half-15,st.stop.name+' '+feet.length)
+      for(let i=1;i<feet.length;i++)assert.ok(feet[i]-feet[i-1]<30,st.stop.name)
+    }
+  }
 })
