@@ -33,7 +33,7 @@ pub fn named(params: &Params, key: &str) -> Option<(u64, Source)> {
 
 /// 재질과 상관없이 늘 쓰는 셰이더: 하늘, 환경맵 필터, 후처리.
 pub fn passes() -> Vec<(Params, &'static Source)> {
-    let film = FILM.iter().filter(|(name, _)| *name != "dissolve").map(|(name, s)| (Params::film(name), s));
+    let film = FILM.iter().filter(|(name, _)| **name != "dissolve").map(|(name, s)| (Params::film(name), s));
     let filters = LIBRARY.pmrem.iter().map(|(name, s)| (Params::faces(name), s));
     let mut out: Vec<_> = film.chain(filters).collect();
     out.push((Params::faces("CubemapFromEquirect"), &LIBRARY.sky));
