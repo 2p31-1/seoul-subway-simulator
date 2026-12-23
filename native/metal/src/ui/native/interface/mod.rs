@@ -1742,9 +1742,8 @@ impl Interface {
         // unlike the boxes around it.
         let middle = |i: usize| {
             let n = &self.tree.nodes[i];
-            let [l, t, w, h] = n.area();
-            let hit = (l..l + w).contains(&(at[0] + 0.5)) && (t..t + h).contains(&(at[1] + 0.5));
-            if hit || !matches!(n.content, Content::Text(..)) { i } else { n.parent }
+            let beside = matches!(n.content, Content::Text(..)) && !n.on_letters(at[0] + 0.5, at[1] + 0.5, self.tree.grid);
+            if beside { n.parent } else { i }
         };
         let inside = spot.map(middle).zip(under).is_some_and(|(i, u)| i != u.2 && !matches!(self.tree.nodes[i].content, Content::Picture(_)));
         self.pressed = beside || trip && (inside || self.from.is_some_and(|f| renews(f.0)));
