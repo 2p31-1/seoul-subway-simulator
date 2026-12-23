@@ -2,7 +2,8 @@
 //! in its AudioWorklet. Every expression keeps the source's double precision
 //! and evaluation order, so both produce the same samples from the same
 //! frames and events. Only the Tokyo fleets are left out. See rail/parity.rs.
-//! rail/body.rs is newer than the web game and left out of that comparison.
+//! rail/body.rs and rail/around.rs are newer than the web game and left out of
+//! that comparison.
 //! Korean sound references are in docs/seoul-audio.md and docs/traction.md.
 pub(crate) use seoul_port::{
     audio::{Cause, Frame, Listener as Camera},
@@ -10,6 +11,7 @@ pub(crate) use seoul_port::{
 };
 use std::{f64::consts::PI, sync::OnceLock};
 
+mod around;
 mod bands;
 mod bank;
 mod body;
@@ -21,6 +23,8 @@ pub(super) mod parity;
 mod space;
 mod traction;
 
+pub(crate) use around::Around;
+use around::Surroundings;
 use bank::{Bank, Mix, Sample};
 use body::Body;
 use pump::Pump;
@@ -171,6 +175,7 @@ pub(super) struct Mixer {
     pump: Pump,
     /// None only as in the web game.
     body: Option<Body>,
+    around: Option<Surroundings>,
 }
 
 impl Mixer {
@@ -216,6 +221,7 @@ impl Mixer {
         let body = Some(Body::new(rate, contact));
         #[cfg(test)]
         let body = body.filter(|_| !AS_WEB.get());
+        let around = body.is_some().then(|| Surroundings::new(rate));
         Self {
             rate,
             stock: bands::stock(code),
@@ -295,6 +301,7 @@ impl Mixer {
             sway: 0.,
             pump: Pump::new(code, train.number),
             body,
+            around,
         }
     }
 
@@ -459,6 +466,13 @@ impl Mixer {
             self.pressure = pressure;
         } else if msg.speed <= 0.45 {
             self.pressure = pressure;
+        }
+    }
+
+    /// What is heard besides the train. Comes with every frame.
+    pub(super) fn around(&mut self, around: Around) {
+        if let Some(place) = &mut self.around {
+            place.set(around);
         }
     }
 
@@ -908,6 +922,14 @@ impl Mixer {
 
     /// Mix one block of at most `BLOCK` frames.
     pub(super) fn render(&mut self, left: &mut [f32], right: &mut [f32]) {
+        self.train(left, right);
+        let silent = !self.started || self.since_frame > 0.85 || self.goal.is_none_or(|g| g.paused);
+        if let Some(place) = &mut self.around {
+            place.render([left, right], &self.bank, silent, [self.speed, self.cab]);
+        }
+    }
+
+    fn train(&mut self, left: &mut [f32], right: &mut [f32]) {
         left.fill(0.);
         right.fill(0.);
         let Some(g) = self.goal.filter(|_| self.started) else {
@@ -963,7 +985,8 @@ impl Mixer {
         self.recordings([left, right], &g);
         self.traction([left, right], dt);
         if let Some(body) = &mut self.body {
-            body.render([left, right], self.speed, self.outside, self.rate);
+            let bridge = self.around.as_ref().map_or(0., Surroundings::bridge);
+            body.render([left, right], self.speed, [self.outside, bridge], self.rate);
         }
         let ear = pump::Ear { at: g.pump_at, outside: self.outside, cab: self.cab, window: self.window };
         let seed = &mut self.seed;

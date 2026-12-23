@@ -12,6 +12,7 @@ use crate::sim::pace::{Cost, Pace};
 use crate::ui::{paint::Glass, view::Patch};
 use seoul_play::{Held, Order, Session};
 use seoul_port::{
+    around::around,
     audio::{Hearing, Listener},
     course::Course,
     game::{Effect, Game, KeyPress, Scene, Stage},
@@ -647,6 +648,10 @@ impl Native {
         if let (Some(hearing), Some(game), Some(sound)) = (self.hearing(), self.session.game(), &mut self.sound) {
             sound.set_old_chime(game.preferences.old_chime);
             sound.set_captions(game.preferences.captions, self.now / 1000.);
+            if let Some(world) = &self.world {
+                let p = &game.preferences;
+                sound.around(around(&game.sim, &world.view, p.weather, if p.muted { 0. } else { p.volume }));
+            }
             sound.mix(&game.sim, &hearing, self.now / 1000.);
         }
     }

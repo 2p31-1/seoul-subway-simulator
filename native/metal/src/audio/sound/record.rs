@@ -1,14 +1,17 @@
 //! `--ride-sound <line> <1|-1> <station> <seconds> <file.wav> [--old-chime]
-//! [--live] [--slow <seconds>]` rides with the ported simulation and writes
+//! [--live] [--slow <seconds>] [--rain]` rides with the ported simulation and writes
 //! everything that is heard, the voices of this Mac included. No device is
 //! opened and no web code runs. It is as fast as it can and waits for every
 //! voice. With `--live` it runs by the clock and waits for none, as the game,
 //! and `--slow` lets every line take so much longer to make.
 use super::*;
 use seoul_port::{
+    around::around,
     audio::Listener,
     course::Course,
+    scene::world::view::{Mode as Camera, View},
     seoul::announcement_scripts::{Occasion, bulletin},
+    seoul::environment::Weather,
     seoul::network::{Database, departure},
     simulation::Mode,
 };
@@ -21,6 +24,7 @@ use std::{
 struct How {
     old_chime: bool,
     live: bool,
+    rain: bool,
 }
 
 pub(crate) fn command(args: &[String]) -> Option<Result<(), String>> {
@@ -32,6 +36,7 @@ pub(crate) fn command(args: &[String]) -> Option<Result<(), String>> {
                 match option.as_str() {
                     "--old-chime" => how.old_chime = true,
                     "--live" => how.live = true,
+                    "--rain" => how.rain = true,
                     "--slow" => {
                         let seconds = rest.next().and_then(|s| s.parse().ok()).filter(|s| (0. ..=1e6).contains(s));
                         crate::audio::speech::slow_down(Duration::from_secs_f64(seconds.ok_or("--slow 초")?));
@@ -50,7 +55,7 @@ pub(crate) fn command(args: &[String]) -> Option<Result<(), String>> {
                 ride.join().unwrap_or_else(|_| Err("중단됨".into()))
             })
         }
-        _ => Err("--ride-sound 노선 방향(1|-1) 역 초 파일.wav [--old-chime] [--live] [--slow 초]".into()),
+        _ => Err("--ride-sound 노선 방향(1|-1) 역 초 파일.wav [--old-chime] [--live] [--slow 초] [--rain]".into()),
     })
 }
 
@@ -86,6 +91,9 @@ fn ride(key: &str, dir: f64, station: &str, seconds: f64, file: &str, how: &How)
         after: 0.,
         quiet: false,
     };
+    let weather = if how.rain { Weather::Rain } else { Weather::Clear };
+    let mut view = View::new(&sim.course, Camera::Passenger, 1.6);
+    let mut bridge = 0.;
     let mut caption = Vec::new();
     for tick in 0..(seconds * 60.) as u32 {
         let now = f64::from(tick) / 60.;
@@ -108,6 +116,14 @@ fn ride(key: &str, dir: f64, station: &str, seconds: f64, file: &str, how: &How)
             }
             sound.event(event, &sim, now);
         }
+        let course = &sim.course;
+        view.eye_distance = sim.position + course.half_train - course.length_of_car * 0.5;
+        let place = around(&sim, &view, weather, hearing.volume);
+        if place.bridge.round() != bridge {
+            bridge = place.bridge.round();
+            println!("{now:7.2} 다리 {bridge}");
+        }
+        sound.around(place);
         sound.mix(&sim, &hearing, now);
         if sound.caption() != caption {
             caption = sound.caption().to_vec();
