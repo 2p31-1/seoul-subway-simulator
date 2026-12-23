@@ -319,7 +319,13 @@ fn dress(id: usize, sitting: bool) -> Figure {
         parts.limb(BLACK, [-0.011, head, z + 0.104], [0.011, head, z + 0.104], 0.002, 0.002);
     }
     for s in [-1., 1.] {
-        details::ear(&mut parts, face, s, head, z, matches!(id, 2 | 3 | 7));
+        if nape < -70. {
+            // These cuts fall over the ears. A modelled rim or a bud would
+            // come through the hair.
+            parts.oval(face, [s * 0.077, head - 0.019, z + 0.004], 0.024, 0.055, 0.03, -0.18);
+        } else {
+            details::ear(&mut parts, face, s, head, z, matches!(id, 2 | 3));
+        }
         let (eye_y, eye_x) = (head - 0.008, s * eye_span * 0.001);
         let tilt = [1., 2., 0., 1.5, 2., 0.5, 0., 1., -1., -0.5][id] * 0.001;
         let opening = if senior {
