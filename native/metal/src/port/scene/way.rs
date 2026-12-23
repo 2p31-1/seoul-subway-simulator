@@ -2652,7 +2652,7 @@ fn metro_viaduct(b: &Batch, a: f64, z: f64) {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::super::verge::{VergeLand, set_verge_land};
     use super::*;
     use crate::oracle::{self, Value, check, model};
@@ -2685,7 +2685,7 @@ mod tests {
     }
 
     /// The course of a case, with the roads it shares Seongsu with.
-    fn course(input: &Value) -> Arc<Course> {
+    pub fn course(input: &Value) -> Arc<Course> {
         let mut c = oracle::course(input);
         if let [a, b, c2, d] = input["roads"].list() {
             let roads = [a, b, c2, d].map(oracle::course);
