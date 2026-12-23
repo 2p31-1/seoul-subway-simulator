@@ -72,6 +72,7 @@ import {hallGable,hallLook,hallVault,hallWings,type HallLook} from './stations/o
 import {pungsan,stoneWalls} from './stations/pungsan.ts'
 import {sangbong,sangbongFence,sangbongJungang,sangbongIsland,sangbongWells} from './stations/sangbong.ts'
 import {uLineBoard,uLineEave,uLineHall,uLineLift,uLineRoof} from './stations/uline.ts'
+import {glassMarks,screenFrame,screenHead,screenLook} from './stations/incheon-screens.ts'
 import {hannamHanger,hannamInset,hannamShed,hannamStation} from './stations/hannam.ts'
 
 type Signs=ReturnType<typeof signs>
@@ -148,7 +149,9 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
   // Korail stops on Lines 1, 3 and 4 keep the operator's own doors.
   const maker=labels.korail&&!hongdae?undefined:doorFinish(b.course.line.code,st.stop.code)
   const strip=labels.korail?undefined:doorHead(b.course.line.code,st.stop.code)
-  const metal=gtx?0xdcdad5:shin?0xe6e8e7:gold?0xeff0ee:maglev?0xb3b9be:charcoal?0x74777d:dangsan||shed?0x414344:look?0x74787b:jayang?0xe8eae8:st.stop.code==='K114'?0xc1e1d8:dobong?0xd9dad6:namwirye?0xe6e2d9:kh?0xd6d6d0:kk?0xdfe2df:labels.warning?0x48494b:labels.korail&&!maker?0xc6c8c8:maker?.frame??(b.course.line.code==='Ka'?0xe2e5e7:0x9b9fa3)
+  // Incheon Lines 1 and 2 and the Seohae Line print strips on clear panes.
+  const printed=screenLook(b.course.line.code,st),prints=printed&&glassMarks(b,printed,st,st.d,x,s,f)
+  const metal=printed?screenFrame[printed][0]:gtx?0xdcdad5:shin?0xe6e8e7:gold?0xeff0ee:maglev?0xb3b9be:charcoal?0x74777d:dangsan||shed?0x414344:look?0x74787b:jayang?0xe8eae8:st.stop.code==='K114'?0xc1e1d8:dobong?0xd9dad6:namwirye?0xe6e2d9:kh?0xd6d6d0:kk?0xdfe2df:labels.warning?0x48494b:labels.korail&&!maker?0xc6c8c8:maker?.frame??(b.course.line.code==='Ka'?0xe2e5e7:0x9b9fa3)
   // Photo series in docs/seoul-station-survey.md. The orange reveal
   // surrounds each opening, while the broad band travels with each leaf.
   const orange=b.course.line.code==='Kb'
@@ -168,6 +171,8 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
   // A separate plate keeps the lit face of the lintel flat.
   const flush=!!maker&&labels.flushHeader
   if(flush)b.sweep('base',a,z,[[x+s*.1225,top,1.25],[x+s*.1225,top+.65,1.25]],maker.head)
+  const pale=printed&&screenHead[printed]
+  if(pale)b.sweep('base',a,z,[[x+s*.1225,top,1.35],[x+s*.1225,top+.65,1.55]],pale)
   for(const v of [-1,1]){
     const print=flush&&v===s,q=x+v*(print?.128:.124)
     if(print){
@@ -199,7 +204,7 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
       if(l<.15)continue
       const pane=x-s*.045
       b.box(gold?'base':'steel',d-l/2+.04,pane,f+1.13,.125,2.26,.08,airport?0x45494d:metal)
-      b.box('base',d,pane,f+.094,.092,.188,l,0x93989c)
+      b.box('base',d,pane,f+.094,.092,.188,l,printed?screenFrame[printed][1]:0x93989c)
       if(recess){
         // Service cutout around the angled cab display. Keep the mullion
         // clear of its face and the full-height passenger leaves intact.
@@ -208,9 +213,13 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
         b.box('steel',hi-.415,pane+s*.36,f+1.879,.044,.676,.754,0x424749)
         for(const h of [1.54,2.206])b.box('steel',hi-.415,pane+s*.18,f+h,.398,.041,.754,metal)
         b.box('steel',hi-.046,pane+s*.18,f+1.879,.398,.676,.016,metal)
-      }else b.box('glass',d,pane,f+1.205,.024,2.02,l-.08,gold?0x3f6f63:gtx||shin||bundang?0x66747a:maker?.glass??0x95abb0)
+      }else b.box('glass',d,pane,f+1.205,.024,2.02,l-.08,printed?0x6a7577:gold?0x3f6f63:gtx||shin||bundang?0x66747a:maker?.glass??0x95abb0)
       for(const h of [f+.201,top-.044])b.box('rubber',d,pane,h,.063,.046,l-.08,0x222528)
       for(const dir of [-1,1])b.box('rubber',d+dir*(l*.5-.055),pane,f+1.196,.061,1.955,.032,0x222628)
+      if(prints){
+        if(!recess)prints.pane(d,pane,l-.08,j,count,Math.round(lo/5)%2===0)
+        continue
+      }
       b.box('paint',d,pane,f+1.02,.031,kh?.041:kk?.085:nine?.068:red?.085:.041,l-.11,kh&&!bundang?0xc03526:kk?0xb23238:airport||nine?0xb5463e:gtx?0x8e2f42:shin?0xb3282f:bundang?0xa9adb0:red?0x9c4543:uline?0xa93a34:maker?.bar??0x9ebec3)
       if(labels.cityGlass&&l>.95&&j===0){
         for(const k of [-1,1])b.face(labels.cityGlass.name,d,pane+k*.023,f+1.5,.77,.294,k*HALF)
@@ -228,13 +237,14 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
     for(const o of [-1,1]){
       const leaf=leaves?.[o<0?0:1]??b
       const mid=d+o*width*.25,px=x+s*.058,span=width*.5-.01
-      leaf.box('glass',mid,px,f+1.203,.028,2.04,span,gold?0x3f6f63:gtx||shin||bundang?0x66747a:maker?.glass??0x99b9c3)
+      leaf.box('glass',mid,px,f+1.203,.028,2.04,span,printed?0x6a7577:gold?0x3f6f63:gtx||shin||bundang?0x66747a:maker?.glass??0x99b9c3)
       leaf.box('steel',mid,px,f+.068,.058,.136,span,metal)
       if(gold)leaf.box('paint',mid,px,f+.24,.044,.13,span-.16,0xe6c22a)
       for(const h of [f+.156,top-.064])leaf.box('rubber',mid,px,h,.046,.082,span,maker?.rim??0x202226)
       leaf.box('rubber',d+o*.034,px,f+1.16,.049,2.08,.064,0x1d2226)
       leaf.box('rubber',d+o*(width*.5-.032),px,f+1.16,.049,2.08,.059,maker?.rim??0x1d2226)
-      if(orange){
+      if(prints)prints.leaf(leaf,mid,px,span-.11,o)
+      else if(orange){
         leaf.box('paint',mid,px,f+1.08,.039,.137,span-.106,0xe58c35)
       }else if(labels.cityGlass){
         leaf.box('paint',mid,px,f+1.036,.033,.074,span-.106,0x343539)
