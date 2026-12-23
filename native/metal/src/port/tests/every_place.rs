@@ -204,7 +204,9 @@ fn every_accident_can_be_built() {
             sim.speed = [15., 24., 31.][i % 3];
             let (prefs, mut wreck) = (varied(i), sim.clone());
             let cause = if i % 2 == 0 { Cause::Overspeed } else { Cause::Collision };
-            wreck.derail(cause, if i % 2 == 0 { 0 } else { i / 2 % 3 }, if i / 2 % 2 == 0 { 1. } else { -1. });
+            // 한 칸짜리 편성도 있다.
+            let car = if i % 2 == 0 { 0 } else { i / 2 % 3 % c.line.train.count as usize };
+            wreck.derail(cause, car, if i / 2 % 2 == 0 { 1. } else { -1. });
             assert!(wreck.derailment.is_some(), "{key} {dir} {d}: 사고가 나지 않음");
             let made = catch_unwind(AssertUnwindSafe(|| {
                 let (mut world, mut stage) = kept.take().unwrap_or_else(|| open(&sim, net));
