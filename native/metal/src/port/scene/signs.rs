@@ -1618,7 +1618,8 @@ mod tests {
         check_panel(&web["column"], &s.column);
 
         let list = web["list"].list();
-        assert_eq!(list.len(), sheets.len());
+        let sheet_names = |v: Vec<&str>| v.join(" ");
+        assert_eq!(sheet_names(list.iter().map(|v| v["name"].text()).collect()), sheet_names(sheets.iter().map(|s| s.name.as_str()).collect()));
         for (web, sheet) in list.iter().zip(sheets) {
             let name = web["name"].text();
             assert_eq!(name, sheet.name);

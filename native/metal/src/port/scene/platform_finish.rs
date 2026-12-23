@@ -1462,6 +1462,7 @@ mod tests {
                     Wall::Clay,
                     Wall::Herringbone,
                     Wall::Panel,
+                    Wall::Sheet,
                     Wall::Ribbed,
                     Wall::Marble,
                     Wall::Granite,

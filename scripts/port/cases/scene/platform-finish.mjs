@@ -15,7 +15,7 @@ export default {
     for(const [r,list] of [['K5',['553','554','P549','P555']],['K5M',['530','P555']],['K6',['647','648']],['K7',['708','709','750','751']],['K8',['809','810','827','828']],['G',['G09']]])
       for(const id of list)add(r,id)
     const input=[...keys.values()]
-    return {input,output:input.map(([r,id])=>[secondPhase(r,id),...[-1,1].map(side=>{const f=platformFinish(r,id,side);return f?fields.map(k=>f[k]??null):null}),(d=>d?[d.head,d.frame,d.glass,d.rim??null,!!d.plain]:null)(doorFinish(r,id)),lintel(r,id)??null])}
+    return {input,output:input.map(([r,id])=>[secondPhase(r,id),...[-1,1].map(side=>{const f=platformFinish(r,id,side);return f?fields.map(k=>f[k]??(k==='bandHeight'?2.36:null)):null}),(d=>d?[d.head,d.frame,d.glass,d.rim??null,!!d.plain]:null)(doorFinish(r,id)),lintel(r,id)??null])}
   },
   materials:async()=>{
     const kit=await surfaces()
