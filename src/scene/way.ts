@@ -157,7 +157,7 @@ export function gapAt(c:Course,d:number){
     return pair+(base-pair)*smoothstep(135,460,Math.abs(run))
   }
   if(s.stop.code==='907'&&c.line.code.startsWith('K9'))return gayangGap(s,d,base,sidingAt(c,d))
-  // Suwon and Dujeong have the Gyeongbu roads between their two islands.
+  // Suwon, Byeongjeom and Dujeong have the Gyeongbu roads between their two islands.
   if(s.siding==='outer'||s.siding==='through')return Math.max(base+2*sidingAt(c,d),wideSpread(c,s,d)??0)
   // One road fewer. The middle road lies halfway, or next to the opposite one.
   if(s.siding==='middle')return base*(1-splitAt(c,d))+2*sidingAt(c,d)
