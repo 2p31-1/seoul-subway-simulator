@@ -881,7 +881,13 @@ export function koreanSigns(line:Line,st:Platform,links:Line[],low=false){
   }
   // Gaebong (#18970), Oryu-dong (#18971), Onsu (#26100) and Wolgye (#25644).
   // Banghak (#18464) and Baebang (#19100, #31538) have loose blue letters.
+  // Ssangyong (#19116) has blue letters on white louvres.
   function roofName(p:Ctx){
+    if(s.code==='P171'){
+      label(p,name+'(나사렛대)역',384,116,124,760,'#2a4678')
+      label(p,'Ssangyong (Korea Nazarene Univ.) Station',384,216,46,760,'#2a4678',600)
+      return
+    }
     if(s.code==='115'||s.code==='P174'){
       label(p,name+'역',384,s.code==='115'?84:100,150,700,'#2650a0')
       if(s.code==='115')label(p,'(도봉구청)',384,182,50,500,'#2650a0')

@@ -277,10 +277,21 @@ export function underStation(b:Batch,st:Platform,aprons:Apron[],pillar:string,na
       v.canopy!==undefined?[out+s*2.112,3.52,4.2]:[out+s*.02,v.top?3.6:3.75,v.top?3.6:7]
     b.face(band,at,place(at,x),ground+y,w,w*.117,s*HALF)
   }
-  if(name){
-    const high=v.shape==='curve'?sheet(.5)+1.5:v.shape==='arch'?7.5:plain?v.prow?top+.4:top+(v.swoop?-1.6:1.6):4.75,x=v.shape==='curve'?edge+s*(span*.5-7):v.shape==='arch'?out-s*.9:v.swoop?out+s*.22:v.prow?out+s*.9:out-s*1.1
-    // Banghak (#18464): loose letters on two rails.
-    if(st.stop.code==='115')for(const h of [-.72,.1,.62])box('steel',0,x+s*.12,high+h,.06,.06,5.2,0x6d7476)
+  if(name&&st.stop.code==='P171'){
+    // Ssangyong (#19116): white louvres over the middle windows.
+    const x=out+s*.16,high=ground+6.35
+    box('paint',0,x,high,.12,3.1,13.4,0xd9dddd)
+    for(let i=0;i<12;i++)box('base',0,x+s*.09,high-1.43+i*.26,.07,.13,13.4,0xeceeed)
+    for(const k of [-6.7,0,6.7])box('steel',k,x+s*.02,high,.2,3.16,.09,0x9aa1a3)
+    b.face(name,at,place(at,x+s*.15),high,8,3,s*HALF)
+  }else if(name){
+    const loose=st.stop.code==='115'
+    const high=loose?top+1.95:v.shape==='curve'?sheet(.5)+1.5:v.shape==='arch'?7.5:plain?v.prow?top+.4:top+(v.swoop?-1.6:1.6):4.75,x=loose?out+s*1.5:v.shape==='curve'?edge+s*(span*.5-7):v.shape==='arch'?out-s*.9:v.swoop?out+s*.22:v.prow?out+s*.9:out-s*1.1
+    // Banghak (#18464): loose letters on rails, at the front of the porch roof.
+    if(loose){
+      for(const h of [-.72,.1,.62])box('steel',0,x+s*.12,high+h,.06,.06,5.2,0x6d7476)
+      for(const k of [-2.3,0,2.3])box('steel',k,x+s*.08,high-.6,.07,2.7,.07,0x6d7476)
+    }
     else box('paint',0,x,high,.4,2.1,5.6,0xc9cdcd)
     b.face(name,at,place(at,x+s*.215),high,5.4,2.025,s*HALF)
     if(!v.swoop&&!v.prow)for(const k of [-2,2])box('steel',k,x-s*.05,high-1.5,.09,1.1,.09,0x7d8486)

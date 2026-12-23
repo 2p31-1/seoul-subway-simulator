@@ -7,9 +7,11 @@ export type BoardLook={
   figure:'box'|'big'
   /** Line 1 roundel, and whether the names are parted by dots */
   roundel?:boolean,dots?:boolean
+  /** one long board for both tracks of an island */
+  joined?:boolean
 }
 export type Board={names:readonly string[],number?:string}
-type Row={look?:BoardLook,up?:readonly string[],down?:readonly string[],
+type Row={look?:BoardLook,downLook?:BoardLook,up?:readonly string[],down?:readonly string[],
   /** other face of an island whose two tracks run the same way */
   far?:'pass'|'express'|'same'|readonly string[]}
 const box:BoardLook={ground:'blue',figure:'box'},dots:BoardLook={...box,dots:true}
@@ -31,7 +33,7 @@ const rows:Record<string,Row>={
   '142':{look:navy,up:['연천','서울역','구로']},
   '143':gyeongin('express'),'144':gyeongin('pass'),'146':gyeongin('express',box),'147':gyeongin('pass',{...big,roundel:true},['구로','서울역','연천']),
   '148':gyeongin('express'),'149':gyeongin('pass'),'150':gyeongin('express',box),'151':gyeongin('pass'),'152':gyeongin('express'),'153':gyeongin('pass'),
-  '154':gyeongin('express'),'155':gyeongin('pass',{ground:'navy',figure:'big'},['연천','서울역','구로']),'156':{...gyeongin('express'),down:['제물포','인천']},
+  '154':gyeongin('express'),'155':gyeongin('pass',{ground:'navy',figure:'big'},['연천','서울역','구로']),'156':{...gyeongin('express'),down:['제물포','인천'],downLook:{ground:'navy',figure:'big',joined:true}},
   '157':gyeongin('pass'),'158':gyeongin('express',box),'159':gyeongin('pass',box),'160':gyeongin('express'),
   '161':{look:navy,up:['연천','구로']},
   P142:{up:['서울역','청량리']},P143:{look:{...dots,ground:'light'},up:['가산디지털단지','서울역','광운대']},P144:{look:dots,up:['구로','서울역','청량리']},
@@ -55,7 +57,7 @@ const english:Record<string,string>={
   회룡:'Hoeryong',망월사:'Mangwolsa',구로:'Guro',방학:'Banghak',서동탄:'Seodongtan',녹천:'Nokcheon',석계:'Seokgye',병점:'Byeongjeom',외대앞:'Hankuk Univ. of Foreign Studies',
   광운대:'Kwangwoon Univ.',부천:'Bucheon',제물포:'Jemulpo',천안:'Cheonan',신창:'Sinchang',부평:'Bupyeong',주안:'Juan',동인천:'Dongincheon',가산디지털단지:'Gasan Digital Complex',
   금천구청:'Geumcheon-gu Office',석수:'Seoksu',안양:'Anyang',군포:'Gunpo',평택:'Pyeongtaek',수원:'Suwon',송탄:'Songtan',오산:'Osan',아산:'Asan',
-  '서울 급행':'Seoul Rapid','용산 급행':'Yongsan Rapid','동인천 급행':'Dongincheon Rapid','급행열차 통과선':'Non-Boarding Track(Express Train)'
+  '서울 급행':'Seoul Rapid','용산 급행':'Yongsan Rapid','동인천 급행':'Dongincheon Rapid','동인천(특급·급행)':'Dongincheon (Express · Rapid)','급행열차 통과선':'Non-Boarding Track(Express Train)'
 }
 export const boardEnglish=(name:string)=>english[name]??''
 // Boards which were not photographed name the hubs still ahead.
@@ -71,13 +73,13 @@ function ahead(code:string,down:boolean):readonly string[]{
  *  an island, and over a parallel track of the same direction. */
 export function line1Boards(code:string,dir:number,number?:string):{look:BoardLook,near:Board,opposite?:Board,far?:Board}|undefined{
   if(!/^(1\d\d|P\d+)(-\d)?$/.test(code)||+code>=124&&+code<=133)return
-  const row=rows[code]??{},down=dir>0,look=row.look??box
+  const row=rows[code]??{},down=dir>0,look=(down?row.downLook:undefined)??row.look??box
   const side=(down:boolean):readonly string[]=>(down?row.down:row.up)??ahead(code,down)
   // At a terminus every track is signed for the way back.
   const other=side(!down),own=side(down),near:Board={names:own.length?own:other,number}
   const next=number==='3'?'4':number==='2'?'1':undefined
   const far:Board|undefined=row.far==='pass'?{names:['급행열차 통과선'],number:down?'3':'2'}:
-    row.far==='express'?{names:down?['동인천 급행']:code==='146'?['구로','용산 급행']:['용산 급행'],number:down?'3':'2'}:
+    row.far==='express'?{names:down?[code==='156'?'동인천(특급·급행)':'동인천 급행']:code==='146'?['구로','용산 급행']:['용산 급행'],number:down?'3':'2'}:
     row.far==='same'?{names:near.names,number:next}:row.far&&!down?{names:row.far}:undefined
   return {look,near,opposite:other.length?{names:other}:undefined,far}
 }
