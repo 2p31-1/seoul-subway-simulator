@@ -316,8 +316,8 @@ const secondNames:Record<string,string>={
   '716':'서울과학기술대','720':'한국열린사이버대','721':'서일대입구','738':'살피재','744':'구로구청',
   '813':'평화의문','814':'송파구청','815':'한솔병원','823':'성남법원·검찰청','824':'신구대학교'
 }
-// Walls of Lines 5 and 6 carry the strip above eye level: its middle is about
-// 1.9 m over the floor when read against the tile courses of three photographs.
+// Walls of Lines 5 to 8 carry the strip above eye level: its middle is about
+// 1.9 m over the floor when read against tile courses, benches and wall feet.
 const highStrip=.46
 const loopWings=['611','613','614','615','618']
 function wing(route:string,st:Platform):Panel{
@@ -328,7 +328,7 @@ function wing(route:string,st:Platform):Panel{
   const swept=wall?!!wall.swept:wings[stop.code]?stop.code==='614':st.layout==='island'||loopWings.includes(stop.code)
   // Extend the enamel strip to the adjoining wall. The vertical centre
   // of the printed strip is 39 px above the plaque's mounting centre.
-  const up=/^K[56]/.test(route)?highStrip:0
+  const up=/^K[5-8]/.test(route)?highStrip:0
   const bands:Panel['bands']=[[2.60+up,.338,parseInt(line.slice(1),16)]]
   if(stop.code==='618')bands.push([2.878+up,.102,0x167fbc],[2.81+up,.033,0x064dca])
   else if(strip!==line)bands.push([2.86+up,.138,parseInt(strip.slice(1),16)])
