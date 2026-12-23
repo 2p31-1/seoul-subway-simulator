@@ -20,6 +20,7 @@ import {PlatformBatch} from './platform-access.ts'
 import {konkuk,konkukAccess} from './konkuk.ts'
 import {singleBoard} from './platform-screens.ts'
 import {openStation,stationDoors,belowConcourse,noryangjinAprons,type Apron} from './openStation.ts'
+import {everlineWell} from './stations/everline.ts'
 import {platformAccess,platformEnd} from './turnout.ts'
 import {arexSurface} from './stations/arex.ts'
 import {nineFloor} from './nine-station.ts'
@@ -273,12 +274,12 @@ export class Station {
         b.sweep(dangsan?'dangsan-floor':this.finish&&!own?floorFinish(this.c.line.code,st.stop.code,!!this.outdoor):'granite',start,end,[[l,f-.16,.55],[l,f],[l+.31*scale,f,.9],[l+1.05*scale,f,1.28],[(l+r)/2,f,1.1],[r-.45*scale,f],[r,f],[r,f-.16,.38]],own?.color??this.fit?.floor??detail.floor??this.survey.floor??0xffffff,repeat,1.55,undefined,floorLight)
       }
       if(this.outdoor&&belowConcourse(st)){
-        const mid=(left+right)/2
+        const mid=(left+right)/2,well=everlineWell(this.c,st,fence||(left<this.platformAxis?-1:1))??[-1.08,1.08]
         let start=a
         for(const d of suspended??[platformAccess(this.c,st)]){
           floor(start,d-7,left,right)
-          floor(d-7,d+7,left,mid-1.08)
-          floor(d-7,d+7,mid+1.08,right)
+          floor(d-7,d+7,left,mid+well[0])
+          floor(d-7,d+7,mid+well[1],right)
           start=d+7
         }
         floor(start,z,left,right)
@@ -310,7 +311,7 @@ export class Station {
           b.box('rubber',d,x-s*.13,f+.012,.18,.012,.055,0x292f31)
         }
       }
-      if(!this.nine&&!pads&&!this.gayang&&!dangsan&&!geumjeong&&!detail.forest&&(this.outdoor||this.finish?.guide!==false)&&(left===wall||right===farWall)){
+      if(!this.nine&&!pads&&!this.gayang&&!dangsan&&!geumjeong&&!detail.forest&&(this.outdoor||this.finish?.guide!==false)&&!everlineWell(this.c,st,1)&&(left===wall||right===farWall)){
         const x=left===wall?left+1.45:right-1.45
         b.sweep('ribs',a,z,[[x-.15,f+.009],[x+.15,f+.009]],0xfbd484,.3)
       }
