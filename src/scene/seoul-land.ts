@@ -236,9 +236,12 @@ export class SeoulLand{
     const gyeongwon=(d:number)=>hannam!==undefined&&yongsan!==undefined&&(d-yongsan)*c.dir>=460&&(d-hannam)*c.dir<150
       ||wangsimni!==undefined&&(d-wangsimni)*c.dir>=-155&&(d-wangsimni)*c.dir<234
     const yard=(d:number)=>yongsan!==undefined&&c.line.code.startsWith('K1')&&(d-yongsan)*c.dir>-740&&(d-yongsan)*c.dir<510
+    // The outer tracks and platforms of a station reach past the 6.4 m that the
+    // shader leaves out, so the ground stays below them.
+    const station=(d:number)=>c.stations.some(s=>Math.abs(s.d-d)<s.half+12)
     // Retaining walls hold the ground up beside the line, see way.ts.
     const walled=(d:number)=>c.line.code.startsWith('K')&&d>0&&d<c.length&&c.surfaceLevel(d)-c.frame(d).y>.8&&
-      !river(d)&&!plain(d)&&!gyeongwon(d)&&!yard(d)&&!arexWestAt(c,d)&&!walledCut(c,d)&&!(c.line.code.startsWith('K1')&&c.nearest(d).stop.code==='139')
+      !river(d)&&!plain(d)&&!gyeongwon(d)&&!yard(d)&&!arexWestAt(c,d)&&!walledCut(c,d)&&!station(d)&&!(c.line.code.startsWith('K1')&&c.nearest(d).stop.code==='139')
     for(let d=-128;d<c.length+128;d+=24){
       // A DEM triangle crossing the track behind a tunnel mouth can
       // hide the rails. Continue the terrain cut through the visible

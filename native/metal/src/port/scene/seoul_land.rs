@@ -218,13 +218,16 @@ impl Heights {
         let yard = |d: f64| {
             code.starts_with("K1") && yongsan.is_some_and(|y| (d - y) * c.dir > -740. && (d - y) * c.dir < 510.)
         };
+        // The outer tracks and platforms of a station reach past the 6.4 m that the
+        // shader leaves out, so the ground stays below them.
+        let station = |d: f64| c.stations.iter().any(|s| (s.d - d).abs() < s.half + 12.);
         // Retaining walls hold the ground up beside the line, see way.rs.
         let walled = |d: f64| {
             code.starts_with('K')
                 && d > 0.
                 && d < c.length
                 && c.surface_level(d) - c.frame(d).y > 0.8
-                && !(river(d) || plain(d) || gyeongwon(d) || yard(d) || arex_west_at(c, d) || walled_cut(c, d).is_some())
+                && !(river(d) || plain(d) || gyeongwon(d) || yard(d) || arex_west_at(c, d) || walled_cut(c, d).is_some() || station(d))
                 && !(code.starts_with("K1") && c.nearest(d).stop.code == "139")
         };
         for d in upto(-128., c.length + 128., 24.) {
