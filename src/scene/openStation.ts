@@ -373,7 +373,9 @@ const wallPiers:Readonly<Record<string,{wide:number,deep:number,color:number,tri
   K123:{wide:.95,deep:.5,color:0xa08c7a,trim:0xd6cdbf,brace:0xbdb08f},
   K125:{wide:.3,deep:.42,color:0x7d706d},
   // Obin: pale panelled ones between tall windows (33546, 34978).
-  K134:{wide:.62,deep:.36,color:0xcfd2d1,trim:0x9a9e9d}
+  K134:{wide:.62,deep:.36,color:0xcfd2d1,trim:0x9a9e9d},
+  // Jungnang: square cream ones in the window line (33960).
+  K119:{wide:.44,deep:.24,color:0xd3ccba}
 }
 // Grey granite below the windows at Sinnae (7053, 26755) and Byeollae (6011, 31043).
 const sillStone:Readonly<Record<string,number>>={P122:0xb3afa8,P124:0xaaa7a1}
@@ -386,7 +388,7 @@ export function windowWall(b:Batch,st:Platform,x:number,s:number,a:number,z:numb
     // Jungnang carries its roof on both walls. Elsewhere use the observed
     // Seoul-bound wall only.
     if(st.siding!=='through')return false
-    if((route==='Kc'||route.startsWith('Kf'))&&id==='K119')row=[.98,2.73,1.56,'#889594','strip']
+    if((route==='Kc'||route.startsWith('Kf'))&&id==='K119')row=[1.22,3.72,1.7,'#c5c6c0','slide']
     else if(route==='Kc'&&(id==='K123'||id==='K125')){
       // Both walls carry windows. Keep the row from the table.
     }else if(s!==b.course.dir)return false
@@ -416,6 +418,11 @@ export function windowWall(b:Batch,st:Platform,x:number,s:number,a:number,z:numb
   for(const y of [sill,head])rail(y,.078)
   if(style==='slider'){
     for(const y of [f+1.28,f+1.86])rail(y,.063)
+  }else if(style==='slide'){
+    // Jungnang (2881, 33960): sliding panes over two courses of cream panels,
+    // tall fixed panes above them. Read against the 2.5 m name board.
+    rail(f+2.1,.075)
+    rail(f+.64,.016,.004,0x55554f)
   }else if(style!=='strip'&&style!=='truss'&&style!=='louver')rail((sill+head)/2,.042)
   if(style==='tile')rail(f+low/2,.017)
   if(style==='uline'){
@@ -430,9 +437,13 @@ export function windowWall(b:Batch,st:Platform,x:number,s:number,a:number,z:numb
   // enough off the backing for the shadow lines to hold at a distance.
   if(style==='uline')for(let y=head+.14;y<roof-.06;y+=.17)rail(y,.085,.05,0x9a8f86)
   const n=Math.ceil((z-a)/pitch),step=(z-a)/n
-  const clad=route==='Kc'?wallPiers[id]:undefined
+  const clad=route==='Kc'||id==='K119'?wallPiers[id]:undefined
   for(let i=0;i<=n;i++){
     const d=a+i*step,post=i%4===0
+    if(style==='slide'&&i<n){
+      b.box('paint',d+step/2,x-s*.05,f+1.66,.07,.88,.045,frame)
+      b.box('paint',d,q-s*.004,f+.61,.012,1.18,.016,0x55554f)
+    }
     if(clad&&post){
       const {wide,deep,color,trim,brace}=clad,v=x-s*deep/2
       b.box('base',d,v,(f+roof)/2,deep,roof-f,wide,color)
@@ -1007,6 +1018,8 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         if(i>=5&&!roomed){waitingRoom(b,d+pitch/2,center,f,0xa8bcc0);roomed=true}
         else if(i>=bays-7&&!vended){vended=true;vendors(b,d+pitch/2,center+(fence?fence*(w/2-.75):0),f,fence?-fence:side,2,[st.stop.code==='K113'?0xd8d0b4:0xc3c6c7,0xb4b8bb],true)}
       }
+      // Cheongnyangni: a drink and a coffee machine (40118).
+      if(lobby&&!vended&&i>=bays-7&&Math.abs(d+pitch/2-access)>13){vended=true;vendors(b,d+pitch/2,center,f,side,2,[0xaab0b3,0x7f8589])}
       const mid=d+pitch/2
       if(cover?.booth&&fence&&i===bays-5){
         waitingBooth(b,mid,center+fence*(w*.5-.12),fence,f,cover.booth)

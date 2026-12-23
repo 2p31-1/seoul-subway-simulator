@@ -29,7 +29,7 @@ test('platform finishes name real stations once per field',()=>{
       else if(field==='floor')assert.ok(value in repeats,key)
       else if(field==='slab')assert.match(value,/^#[0-9a-f]{6}$/,key)
       else if(field==='inlay')assert.match(value,/^#[0-9a-f]{6}$/,key)
-      else if(field==='through')assert.ok(['rail','bars','glass','mesh'].includes(value),key)
+      else if(field==='through')assert.ok(['rail','bars','glass','mesh','smoke'].includes(value),key)
       else if(field==='vending')assert.match(value,/^#[0-9a-f]{6}$/,key)
       else if(field==='hoops'||field==='collar')assert.equal(value,true,key)
       else if(field==='bandHeight')assert.ok(value>.3&&value<2.6,key)

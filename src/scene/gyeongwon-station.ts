@@ -1,4 +1,4 @@
-import {nameStrip} from './stations/canopies.ts'
+import {nameStrip,vendors} from './stations/canopies.ts'
 import {escalatorPair,escalators} from './stations/escalators.ts'
 import type {Course,Platform} from '../course.ts'
 import type {signs} from './signs.ts'
@@ -300,6 +300,8 @@ function wangsimni(b:Batch,st:Platform,f:number,labels:Signs,aprons:Apron[]){
         for(const v of [1.63,3.63])b.box('steel',d+v,center(d),f+.21,.93,.432,.17,steel)
       }
     }
+    // Drinks, coffee and snacks in a row between two piers (40098).
+    if(q!==mid)vendors(b,at(59.5),center(at(59.5)),f,-s,3,[0xc3c6c7,0x9da2a5,0xe0a81e])
     stair(b,st,x(q),f,s,labels)
   }
   // Single dark stones are scattered over the island.

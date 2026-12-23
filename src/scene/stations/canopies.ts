@@ -514,10 +514,11 @@ export function waitingRoom(b:Batch,d:number,x:number,f:number,color:number){
   b.box('lamp',d,x,f+h-.03,.2,.03,l-.9,0xdce8f9)
 }
 
+const drinks=[0x7a3b22,0xd9d3c2,0x3f8a4e,0xc33a30,0x2d5f9e,0xd98b2b,0xe9e4d6,0x3a2a22,0x8fb7c4]
 // Drink and snack machines side by side, without the operators' marks.
 export function vendors(b:Batch,d:number,x:number,f:number,s:number,count=2,paint=[0x2f7d4b,0xd9d5bf],cabinet=false){
   for(let k=0;k<count;k++){
-    const o=[-.62,.62][k],color=paint[k]
+    const o=(k-(count>2?(count-1)/2:.5))*1.24,color=paint[k]
     b.box('paint',d+o,x,f+.93,.78,1.84,1.14,color)
     if(cabinet&&k===0){
       // Stock cabinet: a print over a plain door with a flush handle.
@@ -527,11 +528,22 @@ export function vendors(b:Batch,d:number,x:number,f:number,s:number,count=2,pain
       continue
     }
     b.box('light',d+o-.12,x+s*.395,f+1.24,.02,.98,.74,0xdfe6e4)
-    for(let i=0;i<3;i++)b.box('base',d+o-.12,x+s*.408,f+.98+.29*i,.012,.13,.66,[0x9c4a3f,0x4a7f9c,0xb98f3e][i])
-    b.box('rubber',d+o-.12,x+s*.4,f+.4,.02,.2,.62,0x22262a)
+    // Four lit shelves of bottles and cans over a plain coloured card
+    // (39449, 40223, 36826). The order of the colours is arbitrary.
+    for(let i=0;i<4;i++){
+      const y=f+.8+.235*i
+      b.box('steel',d+o-.12,x+s*.412,y-.022,.02,.036,.72,0xc9ced0)
+      for(let j=0;j<8;j++){
+        const h=i?.165:.12
+        b.box('base',d+o-.12+(j-3.5)*.086,x+s*.418,y+h/2,.034,h,.054,drinks[(i*5+j*3+k*4+(j>>1))%drinks.length])
+      }
+    }
+    b.box('base',d+o-.27,x+s*.4,f+.61,.016,.2,.34,k?0x3d6fa3:0x2f8b5c)
+    b.box('rubber',d+o-.12,x+s*.4,f+.32,.02,.2,.62,0x22262a)
     b.box('rubber',d+o+.42,x+s*.4,f+1.15,.02,.5,.18,0x2e3338)
+    b.box('light',d+o+.42,x+s*.412,f+1.28,.012,.1,.12,0x9fd0b4)
   }
-  if(count>1)b.face('shadow',d,x,f+.03,1.5,3.2,0,0xffffff,-HALF)
+  if(count>1)b.face('shadow',d,x,f+.03,1.5,.72+1.24*count,0,0xffffff,-HALF)
 }
 
 // Geumchon: blue louvres on steel posts behind the loop tracks.
