@@ -62,3 +62,13 @@ export const groves:Grove[]=[
   // Thicket on the bank between Gasan and Guro (#54175-#54177).
   ['cab',2.6,1.9,[-8650.7,8500.7,-8651.7,8467.4,-8652.7,8434,-8653.8,8400.6,-8653.7,8367.1,-8653.7,8333.7,-8653.7,8300.3,-8659.4,8270.6,-8665.2,8241,-8672.3,8201.3,-8674.6,8161.4,-8676.9,8121.4,-8679.3,8081.5,-8681.7,8041.6,-8683.9,8001.7,-8686,7961.8,-8688.2,7921.7]]
 ]
+
+/** source, height above the rail, depth away from the line, the two ends of
+ *  the side which faces it. Long low buildings seen from the side windows;
+ *  their place along the line is read to within some 80 m. */
+export type Hall=[source:string,height:number,depth:number,ends:[number,number,number,number]]
+export const sheds:Hall[]=[
+  // White with two dull red bands over a row of windows, north of
+  // Geumcheon-gu Office (#54162). The map leaves this strip empty.
+  ['cab',4.7,6.6,[-7554.4,11842.8,-7583.8,11752.7]]
+]

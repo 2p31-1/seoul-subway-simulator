@@ -1,5 +1,5 @@
 import type {Course} from '../course.ts'
-import {groves,lineside,type Finish} from '../seoul/line1-lineside.ts'
+import {groves,lineside,sheds,type Finish} from '../seoul/line1-lineside.ts'
 import type {NoiseRun} from '../seoul/noise.ts'
 import {type Batch,random} from './geometry.ts'
 import {tree} from './seoul-facades.ts'
@@ -121,8 +121,49 @@ function lineTrees(c:Course){
   return list
 }
 
+const rows=new WeakMap<Course,{a:number;z:number;p:number;q:number;top:number;depth:number}[]>()
+function lineSheds(c:Course){
+  let list=rows.get(c)
+  if(list)return list
+  rows.set(c,list=[])
+  if(!/^K1[SDG]?$/.test(c.line.code))return list
+  const coarse:number[][]=[]
+  for(let d=0;d<=c.length;d+=40){
+    const f=c.frame(d)
+    coarse.push([d,f.x,f.z])
+  }
+  for(const [,top,depth,[x,z,u,v]] of sheds){
+    const ends=[locate(c,coarse,x,z),locate(c,coarse,u,v)]
+    const [p,q]=ends
+    if(!p||!q||c.tunnel(p.d)||p.x*q.x<=0)continue
+    const [n,f]=p.d<q.d?[p,q]:[q,p]
+    list.push({a:n.d,z:f.d,p:n.x,q:f.x,top,depth})
+  }
+  return list
+}
+
 export function line1Lineside(b:Batch,a:number,z:number){
   const c=b.course,land=vergeLand.get(c)
+  for(const h of lineSheds(c)){
+    const from=Math.max(a,h.a),to=Math.min(z,h.z)
+    if(from>=to)continue
+    const s=Math.sign(h.p),x=(d:number)=>h.p+(h.q-h.p)*(d-h.a)/(h.z-h.a)
+    const strip=(low:number,high:number,out:number,color:number,key='base')=>
+      b.sweep(key,from,to,[[-s*out,low],[-s*out,high]],color,2.4,8,x)
+    const outline:[number,number][]=[[0,-5],[0,h.top],[s*h.depth,h.top],[s*h.depth,-5]]
+    b.sweep('base',from,to,outline,0xdcdcd6,2.4,8,x)
+    b.sweep('base',from,to,[[-s*.35,h.top+.12],[s*(h.depth+.35),h.top+.12]],0x7f9b90,2.4,8,x)
+    strip(h.top-.35,h.top+.12,.35,0x6d8a80)
+    strip(h.top-1.35,h.top-.6,.03,0x8d5248)
+    strip(h.top-2.5,h.top-2.05,.03,0x8d5248)
+    strip(h.top-3.9,h.top-2.8,.03,0x66787f,'steel')
+    for(let i=0;h.a+2+i*3.2<h.z;i++){
+      const d=h.a+2+i*3.2
+      if(d>=from&&d<to)b.box('base',d,x(d)-s*.05,h.top-3.35,.1,1.14,i%3?.1:.75,0xdcdcd6)
+    }
+    for(const d of [h.a,h.z])if(d>=from&&d<=to)
+      b.box('base',d,x(d)+s*h.depth/2,(h.top-5)/2,h.depth,h.top+5,.12,0xd3d3cd)
+  }
   if(land?.ground&&b.kit.has('Seoul foliage'))for(const t of lineTrees(c)){
     if(t.d<a||t.d>=z)continue
     const low=t.height<4.3,rng=random(t.seed),width=t.height*(low?1.05:.72)

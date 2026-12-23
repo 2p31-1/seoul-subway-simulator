@@ -19,8 +19,16 @@ export type Hall={
   lift?:{glass:number;crown:number;rise:number}
   /** Arched window over the eaves of both street walls. */
   brow?:number
-  /** Overhang of the roof. */
+  /** Overhang of the roof and the colour of its edge. */
   eave?:number
+  trim?:number
+  /** Bowed roof along the front, over a glazed upper wall. */
+  bow?:number
+  /** Hipped roof over the middle. */
+  hip?:number
+  /** Wide steps straight into the front under a glazed barrel; the ground
+   *  floor has no windows. */
+  mouth?:number
   /** Glass of the barrel over the street stairs. */
   porch?:number
   /** Porch in front of the street doors. */
@@ -57,15 +65,15 @@ const hall=(limits:[number,number,number,number],top:number,wall:number,stripe:n
 export const forms:Record<string,Form>={
   '143':{roof:'fold',rows:2,hall:hall([-19.4,127.7,-25.5,26.6],15.4,0xaeb3aa,0x3b725c,0x9a9d98,0x4d6a74,0xe4dac6,{post:'round',belt:0x9f7770})},
   '144':{roof:'fold',rows:2,hall:hall([-8,50,-14.2,14.2],13.2,0xc08f86,0x9c5f58,0xb9b2a6,0x3f6a64,0xd9d7cf)},
-  '145':{roof:'fold',rows:2,hall:hall([-48.8,25.6,-25,28.6],12.6,0xc6aca2,0x8f5e55,0xc0452f,0x475960,0xcfab9c,{vault:3.1,portal:{paint:0xc9d2d4,crown:'gable',fill:0xc9d2d4}})},
+  '145':{roof:'fold',rows:2,hall:hall([-48.8,25.6,-25,28.6],12.6,0xc6aca2,0x8f5e55,0xb0a59c,0x475960,0xcfab9c,{bow:0xc0452f,portal:{paint:0xc9d2d4,crown:'gable',fill:0xc9d2d4}})},
   '146':{roof:'fold',rows:1,hall:hall([.3,72,-24.1,32.8],15.8,0xc4ad95,0x9a7e69,0xa9a59b,0x46565c,0xd3c9b6)},
   '147':{roof:'fold',rows:1},
   '148':{roof:'fold',rows:2,hall:hall([-58.4,53,-32.1,27.6],37,0xd4d1c8,0xa7a49b,0xb0aea6,0x53656d,0xded8cd,{ceiling:0xac9f93})},
   '149':{roof:'fold',rows:2,hall:hall([-14.2,45,-24.2,27],14.2,0xd1beb0,0x479c92,0xa6a49d,0x3f5a5b,0xd8c9b8,{belt:0x9d5a5e,portal:{paint:0x74c9bb,crown:'arch',fill:0xdcc9bb}})},
   '150':{roof:'fold',rows:2,hall:hall([-39,22.8,-43.6,32.1],13.4,0xc3c8c9,0x8d979b,0xd9dcdb,0x42565e,0xc79aa0,{belt:0x7a3f4c,vault:3.6})},
-  '151':{roof:'fold',rows:1,hall:hall([-30.8,42.6,-24.4,26.1],13.6,0xd2cbbf,0x3b78a8,0xd5d7d6,0x3e6d92,0xe5e4e8,{post:'round',belt:0xb2986b,vault:4.2,portal:{paint:0xa58a78,crown:'barrel',fill:0xd4d8d6}})},
+  '151':{roof:'fold',rows:1,hall:hall([-30.8,42.6,-24.4,26.1],13.6,0xd2cbbf,0x3b78a8,0xd5d7d6,0x3e6d92,0xe5e4e8,{post:'round',belt:0xb2986b,vault:4.2,portal:{paint:0xa58a78,crown:'barrel',fill:0xe9ebe9}})},
   '152':{roof:'fold',rows:2,skylight:0xbfe6d2,hall:hall([16.8,173.3,-51.1,67.6],31,0xd0bcb1,0xa68f88,0xa7a39c,0x55646b,0xd9d6cc)},
-  '153':{roof:'fold',rows:1,hall:hall([-92.3,-38.1,-19.1,29.2],13.8,0xd6d8d8,0x9b7168,0xc9cccc,0x4f9184,0xdcdcd6,{vault:1.7,porch:0x4fa48c,lift:{glass:0x4f9184,crown:0xd6d8d8,rise:.2}})},
+  '153':{roof:'fold',rows:1,hall:hall([-92.3,-38.1,-19.1,29.2],13.8,0xd6d8d8,0x9b7168,0xc9cccc,0x4f9184,0xdcdcd6,{vault:1.7,porch:0x4fa48c,lift:{glass:0x4f9184,crown:0xd6d8d8,rise:.2},mouth:0x4fa48c})},
   '154':{roof:'fold',rows:1},
   '155':{roof:'fold',rows:2,hall:hall([-35.5,37.5,-17.2,20],13,0xcfbfa8,0xa58bb4,0x9c9a95,0x487069,0xe1ded3,{porch:0xa9c4b8,lift:{glass:0x5c8c80,crown:0xb9b2aa,rise:3.4},brow:0xb5533a})},
   '156':{roof:'arch',rows:2,hall:hall([-141,-58.5,-31.6,41.9],15,0xcdcbc1,0x8f9290,0xbab8b0,0x4b5d64,0xd2cfc5,{porch:0x5f9187,eave:2.1})},
@@ -94,7 +102,7 @@ export const forms:Record<string,Form>={
   '118':{roof:'wing',rows:1,hall:hall([91.5,143.2,-17.5,11.5],12.6,0xd3d2ca,0x5f8f7b,0xaab4ae,0x4b636a,0xd9d7cd,{porch:0x5f9f98})},
   '119':{roof:'wing',rows:1},
   '120':{roof:'arch',rows:2},
-  '121':{roof:'gull',rows:1,wall:'brick',hall:hall([-144.3,10.1,-11.5,23.7],12.2,0xc9c1b4,0xa04f45,0xa9a69e,0x4a5c62,0xe4e4df,{belt:0x4f86b8,porch:0x6f8f7c})},
+  '121':{roof:'gull',rows:1,wall:'brick',hall:hall([-144.3,10.1,-11.5,23.7],12.2,0xc9c1b4,0xa04f45,0xa9a69e,0x4a5c62,0xe4e4df,{belt:0x4f86b8,porch:0x6f8f7c,eave:.9,trim:0x9cc7d8,hip:0x5d9484})},
   '122':{roof:'wing',rows:1,hall:hall([97.7,155.4,-21.5,36.2],13,0xd6d2c7,0x5b92c2,0xb1aea6,0x4d6870,0xd8d5cb,{porch:0x45ab94,lift:{glass:0x3c5563,crown:0x45ab94,rise:1.5}})},
   '123':{roof:'arch',rows:2,hall:hall([-122.3,.2,-28.6,31],14.6,0xcbd0d0,0x6f8f9c,0xbdc1c0,0x4c6f7c,0xd3d0c6)},
   '134':{roof:'gull',rows:1},

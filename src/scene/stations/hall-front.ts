@@ -32,7 +32,7 @@ export function hallFront(b:Batch,a:number,z:number,x:number,s:number,hall:Hall,
  *  brown stone under a white glazed barrel, Onsu (#28296, #28299) a tiled
  *  gable. The depth and the width are estimates. */
 function portal(b:Batch,d:number,x:number,s:number,low:number,{paint,crown,fill}:NonNullable<Hall['portal']>,band?:string){
-  const deep=2.1,half=4.75,under=1.55,top=2.75,q=x+s*deep
+  const deep=3.4,half=4.75,under=1.55,top=2.75,q=x+s*deep
   const key=crown==='arch'?'base':'front-panel'
   for(const k of [-1,1]){
     b.box(key,d+k*half,q-s*.32,(low+under)/2,.62,under-low,.74,paint)
@@ -41,8 +41,17 @@ function portal(b:Batch,d:number,x:number,s:number,low:number,{paint,crown,fill}
   b.box(key,d,q-s*.3,(under+top)/2,.6,top-under,half*2+.74,paint)
   for(const k of [-1,1])b.box(key,d+k*(half+.07),x+s*(deep-.6)/2,(under+top)/2,deep-.6,top-under,.6,paint)
   b.box('base',d,x+s*deep/2,top+.07,deep+.16,.14,half*2+.9,0x9d9a93)
+  b.box('base',d,x+s*deep/2,low-.02,deep+.3,.06,half*2+.9,0x9a958b)
   b.box('base',d,x+s*deep/2,under-.03,deep-.5,.06,half*2-.6,0xc9c5ba)
   for(const k of [-2.6,0,2.6])b.box('lamp',d+k,x+s*deep/2,under-.075,.9,.04,.3,0xfff4dd)
+  // The way in is open: a dim recess with the first steps to the hall.
+  const inner=x+s*.16
+  b.box('base',d,inner,(low+under)/2,.1,under-low,half*2-.74,0x35312e)
+  for(let i=0;i<9;i++){
+    const rise=.17*(i+1)
+    b.box('granite',d+(i-1.5)*.32,x+s*1.15,low+rise/2,1.7,rise,.34,0x9c9890)
+  }
+  b.rod('steel',b.coord(d-.6,x+s*2.05,low+1),b.coord(d+2.1,x+s*2.05,low+2.4),.03,0xc7ccce)
   // The crown is an extruded outline standing on the lintel.
   const n=crown==='gable'?2:12,r=crown==='gable'?2.7:2.35,rise=crown==='gable'?1.75:2.35
   const at=(i:number,k:number)=>crown==='gable'?[d+(i-1)*r*k,top+.14+(i===1?rise*k:0)] as const
@@ -188,4 +197,68 @@ export function brow(b:Batch,d:number,x:number,s:number,hall:Hall,axis:(d:number
   for(let i=0;i<n;i++)b.rod('paint',at(i,.7,q+s*.05),at(i+1,.7,q+s*.05),.045,0xe6ded2)
   for(const k of [-1,1])b.box('paint',d+k*(r+ring+.75),q+s*.06,foot+.28,.24,.56,2.1,paint)
   b.box('paint',d,q+s*.06,foot-.1,.24,.2,r*2+.4,paint)
+}
+
+/** Roofs which are not flat. Onsu (#26100, #28296) carries a red bow along
+ *  each front with glazing under it; Sinimun (#18967) a ribbed green hip.
+ *  The rises are estimates. */
+export function hallRoof(b:Batch,a:number,z:number,l:number,r:number,hall:Hall,axis:(d:number)=>number){
+  const foot=hall.top+.34
+  if(hall.bow!==undefined){
+    const rise=(d:number)=>4.2*Math.sin(PI*Math.max(0,Math.min(1,(d-a)/(z-a))))
+    const lift=(d:number,_x:number,y:number)=>foot+(y>50?rise(d)+y-100:0)
+    const across=(points:[number,number][],color:number,key='base')=>
+      b.sweep(key,a,z,points,color,2.4,3.2,axis,undefined,false,undefined,0,lift)
+    across([[l-.9,100],[r+.9,100]],hall.roof)
+    for(const [x,s] of [[l,-1],[r,1]]){
+      across([[x+s*.05,0],[x+s*.05,100]],hall.glass,'steel')
+      across([[x+s*.9,100.1],[x+s*.9,99.05],[x+s*.02,99.05]],hall.bow)
+    }
+    for(let i=1,n=Math.floor((z-a)/3.4);i<n;i++){
+      const d=a+(z-a)*i/n,h=rise(d)
+      if(h>1.1)for(const [x,s] of [[l,-1],[r,1]])b.box('base',d,axis(d)+x+s*.09,foot+h/2,.09,h,.14,0xd9d7d1)
+    }
+  }
+  if(hall.hip!==undefined){
+    const mid=(a+z)/2,half=16,ridge=foot+2.8,inset=8,m=(l+r)/2,at=(u:number,x:number,y:number)=>b.coord(mid+u,axis(mid+u)+x,y)
+    const [q0,q1,p0,p1]=[at(-half+inset,m,ridge),at(half-inset,m,ridge),at(-half,l+1,foot),at(half,l+1,foot)]
+    const [s0,s1]=[at(-half,r-1,foot),at(half,r-1,foot)]
+    for(const p of [[p0,p1,q1,q0],[s1,s0,q0,q1],[s0,p0,q0,q0],[p1,s1,q1,q1]] as const){
+      b.quad('base',p[0],p[1],p[2],p[3],hall.hip);b.quad('base',p[3],p[2],p[1],p[0],hall.hip)
+    }
+    // Standing seams towards both streets.
+    for(let i=1;i<20;i++){
+      const u=-half+2*half*i/20,top=Math.max(-half+inset,Math.min(half-inset,u)),k=Math.min(1,(half-Math.abs(u))/inset)
+      for(const x of [l+1,r-1])b.rod('paint',at(u,x,foot+.04),at(Math.abs(u)>half-inset?u:top,x+(m-x)*k,foot+(ridge-foot)*k+.04),.05,0x78ab9b)
+    }
+  }
+}
+
+/** Baegun (#25335, #18975): broad steps from the street straight into the
+ *  front under a green barrel, and the name on its first hoop. */
+export function frontMouth(b:Batch,d:number,x:number,s:number,hall:Hall,axis:(d:number)=>number,band?:string){
+  const low=-1.7,half=2.5,steps=15,go=.32,rise=.16,q=axis(d)+x,far=steps*go+.9,floor=low+steps*rise
+  for(let i=0;i<steps;i++){
+    const h=rise*(steps-i)
+    b.box('granite',d,q+s*(.9+(i+.5)*go),low+h/2,go+.01,h,half*2-.3,0x9d988f)
+  }
+  b.box('granite',d,q+s*.45,(low+floor)/2,.9,floor-low,half*2-.3,0x9d988f)
+  b.box('base',d,q+s*.04,floor+1.45,.1,2.9,half*2-.5,0x2f3231)
+  const spring=floor+1.5,at=(i:number,u:number,k=1)=>b.coord(d-k*half*Math.cos(PI*i/12),q+s*u,spring+k*half*.96*Math.sin(PI*i/12))
+  const both=(key:string,p:ReturnType<typeof at>[],color:number)=>{
+    b.quad(key,p[0],p[1],p[2],p[3],color);b.quad(key,p[3],p[2],p[1],p[0],color)
+  }
+  const n=4
+  for(let j=0;j<n;j++)for(let i=0;i<12;i++)
+    both('steel',[at(i,far*j/n),at(i+1,far*j/n),at(i+1,far*(j+1)/n),at(i,far*(j+1)/n)],hall.mouth!)
+  for(let j=0;j<=n;j++)for(let i=0;i<12;i++)b.rod('paint',at(i,far*j/n),at(i+1,far*j/n),j===n?.16:.06,j===n?0x9fb8b0:0xd5dcd8)
+  for(const k of [-1,1]){
+    b.box('cement',d+k*half,q+s*far/2,(low+floor+.75)/2,far,floor+.75-low,.3,0xaaa69d)
+    for(let j=0;j<n;j++)both('steel',[
+      b.coord(d+k*half,q+s*far*j/n,floor+.7),b.coord(d+k*half,q+s*far*(j+1)/n,floor+.7),
+      b.coord(d+k*half,q+s*far*(j+1)/n,spring),b.coord(d+k*half,q+s*far*j/n,spring)],hall.mouth!)
+  }
+  if(!band)return
+  b.box('paint',d,q+s*(far+.05),spring+.35,.12,.62,4.3,0xb9bebf)
+  b.face(band,d,q+s*(far+.12),spring+.35,4.2,.49,s*HALF)
 }
