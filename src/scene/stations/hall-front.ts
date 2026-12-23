@@ -78,6 +78,10 @@ export function barrelStair(b:Batch,top:number,way:number,x:number,s:number,high
   const inner=.3,outer=3.9,low=-1.7,half=(outer-inner)/2,middle=(outer+inner)/2
   const flights=3,steps=Math.round((high-low)/flights/.168),rise=(high-low)/flights/steps,go=.3,rest=1.5
   const at=(t:number,u:number,y:number)=>b.coord(top+way*t,axis(top+way*t)+x+s*u,y)
+  // Sheets and side walls are seen from the street and from the stairs.
+  const both=(key:string,p:ReturnType<typeof at>[],color:number,tile?:number)=>{
+    b.quad(key,p[0],p[1],p[2],p[3],color,tile);b.quad(key,p[3],p[2],p[1],p[0],color,tile)
+  }
   // Nodes of the walking line, from the landing at the hall downwards.
   const nodes:[number,number][]=[[0,high],[1.6,high]]
   for(let k=0;k<flights;k++){
@@ -99,12 +103,12 @@ export function barrelStair(b:Batch,top:number,way:number,x:number,s:number,high
     const [p,h]=nodes[k-1],[q,g]=nodes[k],n=Math.max(1,Math.round((q-p)/1.7))
     for(let j=0;j<n;j++){
       const t0=p+(q-p)*j/n,t1=p+(q-p)*(j+1)/n,y0=h+(g-h)*j/n,y1=h+(g-h)*(j+1)/n
-      for(let i=1;i<arch.length;i++)b.quad('glass',at(t0,arch[i-1][0],y0+arch[i-1][1]),at(t1,arch[i-1][0],y1+arch[i-1][1]),at(t1,arch[i][0],y1+arch[i][1]),at(t0,arch[i][0],y0+arch[i][1]),roof)
+      for(let i=1;i<arch.length;i++)both('steel',[at(t0,arch[i-1][0],y0+arch[i-1][1]),at(t1,arch[i-1][0],y1+arch[i-1][1]),at(t1,arch[i][0],y1+arch[i][1]),at(t0,arch[i][0],y0+arch[i][1])],roof)
       for(const u of [inner,outer]){
-        b.quad('front-panel',at(t0,u,y0-.42),at(t1,u,y1-.42),at(t1,u,y1+.95),at(t0,u,y0+.95),hall.wall,2.4)
-        b.quad('glass',at(t0,u,y0+.95),at(t1,u,y1+.95),at(t1,u,y1+2.2),at(t0,u,y0+2.2),roof)
+        both('front-panel',[at(t0,u,y0-.42),at(t1,u,y1-.42),at(t1,u,y1+.95),at(t0,u,y0+.95)],hall.wall,2.4)
+        both('steel',[at(t0,u,y0+.95),at(t1,u,y1+.95),at(t1,u,y1+2.2),at(t0,u,y0+2.2)],roof)
       }
-      b.quad('cement',at(t0,inner,y0-.42),at(t1,inner,y1-.42),at(t1,outer,y1-.42),at(t0,outer,y0-.42),0x8f8c86,2.4)
+      both('cement',[at(t0,inner,y0-.42),at(t1,inner,y1-.42),at(t1,outer,y1-.42),at(t0,outer,y0-.42)],0x8f8c86,2.4)
       rib(t0,y0)
     }
     if(q-p<2)b.box('granite',top+way*(p+q)/2,axis(top+way*(p+q)/2)+x+s*middle,h-.06,outer-inner-.1,.12,q-p+.06,0xb7b3aa)
@@ -116,8 +120,8 @@ export function barrelStair(b:Batch,top:number,way:number,x:number,s:number,high
   }
   // The upper end is closed; the mouth carries a stouter hoop and the name.
   const [end,foot]=nodes[nodes.length-1]
-  b.quad('front-panel',at(0,inner,high-.42),at(0,outer,high-.42),at(0,outer,high+2.2),at(0,inner,high+2.2),hall.wall,2.4)
-  for(let i=1;i<arch.length;i++)b.quad('glass',at(0,middle,high+2.2),at(0,middle,high+2.2),at(0,arch[i][0],high+arch[i][1]),at(0,arch[i-1][0],high+arch[i-1][1]),roof)
+  both('front-panel',[at(0,inner,high-.42),at(0,outer,high-.42),at(0,outer,high+2.2),at(0,inner,high+2.2)],hall.wall,2.4)
+  for(let i=1;i<arch.length;i++)both('steel',[at(0,middle,high+2.2),at(0,middle,high+2.2),at(0,arch[i][0],high+arch[i][1]),at(0,arch[i-1][0],high+arch[i-1][1])],roof)
   rib(end,foot,.13)
   if(!band)return
   const d=top+way*(end+.02),q=axis(d)+x+s*middle

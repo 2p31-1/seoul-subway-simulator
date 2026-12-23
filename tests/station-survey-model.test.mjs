@@ -108,7 +108,7 @@ test('Bosan gable panels leave both tracks clear under the continuous roof light
     assert.equal(panels.length,4)
     assert.ok(panels.every(([, ,x,,w])=>[0,4.3].every(axis=>Math.abs(x-axis)-w/2>2.5)))
     assert.ok(box.some(([mat,,,,w,,,color])=>mat==='paint'&&w===.23&&color===postColor))
-    assert.equal(sweep.filter(([mat,,,points])=>mat==='glass'&&points[0][1]===7.82).length,2)
+    assert.equal(sweep.filter(([mat,,,points,color])=>mat==='base'&&color===0x7fd9bb&&points[0][1]===7.82).length,2)
     assert.ok(rod.some(([mat,,,r,,w])=>mat==='steel'&&r===.046&&w===.079))
   }
 })
@@ -150,7 +150,8 @@ test('distant signs on either world axis need extra space for float32 rounding',
     for(const [key,d,x,y] of face){
       // Older stations use grey post plates, the surveyed Line 1 ones blue.
       const back={pole:box.some(([,,,,,,,color])=>color===0x24548f)?0x24548f:0x8f9395,platform:0x22272b,led:0x22272b,name:0x4a5055,ad:0x575c63}[key]
-      if(!back)continue
+      // The name pillar on the square below a viaduct is not a platform sign.
+      if(!back||y<0)continue
       const [,, , ,width,,length]=box.find(([,at,q,h,,,,color])=>color===back&&h===y&&Math.hypot(d-at,x-q)<.12)
       const offset=key==='platform'||key==='led'?length/2+.006:width/2+(key==='name'?.004:.005)
       assert.ok(box.some(([,at,q,h,,,,color])=>color===back&&h===y&&Math.abs(Math.hypot(d-at,x-q)-offset-extra)<1e-8))

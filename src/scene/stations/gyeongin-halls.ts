@@ -49,7 +49,7 @@ const hall=(limits:[number,number,number,number],top:number,wall:number,stripe:n
 export const forms:Record<string,Form>={
   '143':{roof:'fold',rows:2,hall:hall([-19.4,127.7,-25.5,26.6],15.4,0xaeb3aa,0x3b725c,0x9a9d98,0x4d6a74,0xe4dac6,{post:'round',belt:0x9f7770})},
   '144':{roof:'fold',rows:2,hall:hall([-8,50,-14.2,14.2],13.2,0xc08f86,0x9c5f58,0xb9b2a6,0x3f6a64,0xd9d7cf)},
-  '145':{roof:'fold',rows:2,hall:hall([-48.8,25.6,-25,28.6],12.6,0xb88678,0x8f5e55,0xc0452f,0x475960,0xcfab9c,{vault:3.1,portal:{paint:0xc9d2d4,crown:'gable',fill:0xc9d2d4}})},
+  '145':{roof:'fold',rows:2,hall:hall([-48.8,25.6,-25,28.6],12.6,0xc6aca2,0x8f5e55,0xc0452f,0x475960,0xcfab9c,{vault:3.1,portal:{paint:0xc9d2d4,crown:'gable',fill:0xc9d2d4}})},
   '146':{roof:'fold',rows:1,hall:hall([.3,72,-24.1,32.8],15.8,0xc4ad95,0x9a7e69,0xa9a59b,0x46565c,0xd3c9b6)},
   '147':{roof:'fold',rows:1},
   '148':{roof:'fold',rows:2,hall:hall([-58.4,53,-32.1,27.6],37,0xd4d1c8,0xa7a49b,0xb0aea6,0x53656d,0xded8cd,{ceiling:0xac9f93})},
@@ -59,10 +59,10 @@ export const forms:Record<string,Form>={
   '152':{roof:'fold',rows:2,skylight:0xbfe6d2,hall:hall([16.8,173.3,-51.1,67.6],31,0xd0bcb1,0xa68f88,0xa7a39c,0x55646b,0xd9d6cc)},
   '153':{roof:'fold',rows:1,hall:hall([-92.3,-38.1,-19.1,29.2],13.8,0xd6d8d8,0x9b7168,0xc9cccc,0x4f9184,0xdcdcd6,{vault:1.7,porch:0x4fa48c})},
   '154':{roof:'fold',rows:1},
-  '155':{roof:'fold',rows:2,hall:hall([-35.5,37.5,-17.2,20],13,0xb36f5f,0xa58bb4,0x9c9a95,0x487069,0xe1ded3,{porch:0xa9c4b8})},
+  '155':{roof:'fold',rows:2,hall:hall([-35.5,37.5,-17.2,20],13,0xcfbfa8,0xa58bb4,0x9c9a95,0x487069,0xe1ded3,{porch:0xa9c4b8})},
   '156':{roof:'arch',rows:2,hall:hall([-141,-58.5,-31.6,41.9],15,0xcdcbc1,0x8f9290,0xbab8b0,0x4b5d64,0xd2cfc5,{porch:0x5f9187})},
   '157':{roof:'arch',rows:1,hall:hall([-.9,52.1,-15.6,18.4],14.2,0xd5dfd9,0x7fa49a,0xc3c9c5,0x4d7f7a,0xd8d9d2,{porch:0xc4cdc6})},
-  '158':{roof:'arch',rows:1,hall:hall([17.9,122.2,-23,33.6],15.2,0xc78272,0xe0bfae,0xb0a79d,0x3f7f79,0xe2d4cb,{belt:0xcf7f84,ceiling:0xdcd5c9,drum:0x3f8f82})},
+  '158':{roof:'arch',rows:1,hall:hall([17.9,122.2,-23,33.6],15.2,0xd2a794,0xe0bfae,0xb0a79d,0x3f7f79,0xe2d4cb,{belt:0xcf7f84,ceiling:0xdcd5c9,drum:0x3f8f82})},
   '159':{roof:'arch',rows:1,hall:hall([-25.7,52.3,-23.5,23.6],12.8,0xdde1e1,0x8fb0d2,0xb9bebd,0x4f6f86,0xcfd9e2)},
   '160':{roof:'arch',rows:1,skylight:0x8fdccb},
   // The footprints of Gunpo and Uiwang stop over the outer platform and are
@@ -87,7 +87,7 @@ export const forms:Record<string,Form>={
   '119':{roof:'wing',rows:1},
   '120':{roof:'arch',rows:2},
   '121':{roof:'gull',rows:1,wall:'brick',hall:hall([-144.3,10.1,-11.5,23.7],12.2,0xc9c1b4,0xa04f45,0xa9a69e,0x4a5c62,0xe4e4df,{belt:0x4f86b8,porch:0x6f8f7c})},
-  '122':{roof:'wing',rows:1,hall:hall([97.7,155.4,-21.5,36.2],13,0xb9765f,0xd8d2c6,0xb1aea6,0x4d6870,0xd8d5cb,{porch:0x45ab94})},
+  '122':{roof:'wing',rows:1,hall:hall([97.7,155.4,-21.5,36.2],13,0xd6d2c7,0x5b92c2,0xb1aea6,0x4d6870,0xd8d5cb,{porch:0x45ab94})},
   '123':{roof:'arch',rows:2,hall:hall([-122.3,.2,-28.6,31],14.6,0xcbd0d0,0x6f8f9c,0xbdc1c0,0x4c6f7c,0xd3d0c6)},
   '134':{roof:'gull',rows:1},
   '137':{roof:'fold',rows:1},
@@ -199,6 +199,6 @@ const replaced=new Map([
   [-3767,20060],[-2611,23560],[-2624,24701],[-2622,27181],[-599,29491],[986,31209],
   [1914,33167],[4885,39880],[7519,44027],[7848,46660],[7459,50614],[6747,54464],
   [6627,56486],[8147,60733],[13160,72139],[14671,77178],[15117,81354],[13951,84872],[6631,87500],
-  [6010,-19161],[6033,-19026],[6787,-40152],[6127,-17587],[6527,-8613],[7148,-7318],[7912,-4038],[7518,-3256],[7081,-2648],[8280,-50897],[8459,-59357]
+  [6010,-19161],[6033,-19026],[6787,-40152],[6127,-17587],[6527,-8613],[7148,-7318],[7912,-4038],[7518,-3256],[7081,-2648],[8280,-50897],[8459,-59357],[7353,-42398],[7323,-42400]
 ])
 export const gyeonginHallRow=(x:number,z:number)=>replaced.get(x)===z

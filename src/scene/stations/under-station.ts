@@ -20,8 +20,9 @@ type Front={
   canopy?:number;top?:number;swoop?:boolean
 }
 const fronts:Record<string,Front>={
-  // Soyosan (#25122, #30980): stone panels around a wide dark window.
-  '100':{from:-42,to:41,side:-1,at:-2,width:34,deep:8,wall:0xb3a89c,lower:0xb5b0a7,glass:0x4f7a74,roof:0xa9a59d,shape:'slab',rows:[[5,2.9,0]],canopy:0x2459a8},
+  // Soyosan (#25122, #30980): stone panels around a wide dark window. The hall
+  // reaches 39 m from the track, as on the map.
+  '100':{from:-42,to:41,side:-1,at:-1,width:35,deep:27.6,wall:0xb3a89c,lower:0xb5b0a7,glass:0x4f7a74,roof:0xa9a59d,shape:'slab',rows:[[5,2.9,0]],canopy:0x2459a8},
   // Bosan (#32209, #38908): sky-blue ground floor under white panels.
   '102':{from:-104,to:104,side:1,at:0,width:40,deep:3.6,wall:0xdfe3e4,lower:0x6aa9bd,glass:0x6fb3bd,roof:0xc4c9ca,shape:'slab',rows:[[4.7,3.4,0]],canopy:0x5fa9c9},
   // Dongducheonjungang (#19159, #20195): a white arch over the glazing.
