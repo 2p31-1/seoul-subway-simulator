@@ -44,6 +44,10 @@ pub fn chunks(chunks: &mut BTreeMap<String, String>) {
 pub fn source(name: &str, source: Source) -> Source {
     match name {
         "seoul-terrain" => Source { fragment: ground(&source.fragment).into(), ..source },
+        "seoul-blocks-day-v5" | "seoul-blocks-lit-v5" => {
+            Source { vertex: swap(&source.vertex, "void main() {", WALL_PLACE).into(), fragment: bricks(&source.fragment).into(), ..source }
+        }
+        "Sidewalk pavers" => Source { fragment: pavers(&source.fragment).into(), ..source },
         _ => source,
     }
 }
@@ -90,6 +94,97 @@ fn ground(text: &Arc<str>) -> String {
     )
 }
 
+/// 벽돌과 블록이 함께 쓰는 것. `seam`은 한 화소에서 줄눈이 차지하는 몫이라 멀어지면 고르게 섞인다.
+const MASONRY: &str = "
+float seam(float x,float part,float w){
+  w=max(w,.0005);
+  vec2 ends=vec2(x+.5*w,x-.5*w);
+  vec2 sum=floor(ends)+min(fract(ends)/part,vec2(1.));
+  return clamp(part*(sum.x-sum.y)/w,0.,1.);
+}
+float speck(vec2 p){
+  vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
+  q+=dot(q,q.yzx+33.33);
+  return fract((q.x+q.y)*q.z);
+}
+float cloud(vec2 p){
+  vec2 i=floor(p),f=fract(p);
+  f=f*f*(3.-2.*f);
+  return mix(mix(speck(i),speck(i+vec2(1.,0.)),f.x),mix(speck(i+vec2(0.,1.)),speck(i+vec2(1.)),f.x),f.y);
+}
+void main() {";
+
+/// 벽에서의 자리(m). 타일 안의 좌표라 도심에서 멀어도 벽돌이 떨리지 않는다.
+const WALL_PLACE: &str = "varying vec2 wallPlace;
+void main() {
+  wallPlace=vec2(dot(position.xz,normalize(vec2(-normal.z,normal.x)+vec2(1e-6,0.))),position.y);";
+
+/// 붉은 벽돌집의 벽을 실제 크기의 벽돌로 쌓는다. 표준형 벽돌 190 × 57 mm(KS L 4201)에 줄눈 10 mm,
+/// 반 장씩 어긋난 길이쌓기다. 장마다의 색, 그을린 장, 빗물 자국과 백화의 양은 어림이다.
+fn bricks(text: &Arc<str>) -> String {
+    let text = swap(text, "void main() {", &format!("varying vec2 wallPlace;{MASONRY}"));
+    swap(
+        &text,
+        "        diffuseColor*=facade;",
+        "        vec2 brick=wallPlace/vec2(.2,.067);
+        vec2 brickPixel=fwidth(brick);
+        if(region.x>2.5&&region.y<.5&&solarGlass>-.5){
+          float clay=smoothstep(.07,.2,facade.r-facade.b);
+          float course=floor(brick.y);
+          brick.x+=.5*mod(course,2.);
+          float joint=1.-(1.-seam(brick.x,.05,brickPixel.x))*(1.-seam(brick.y,.149,brickPixel.y));
+          float near=1.-smoothstep(.35,1.1,max(brickPixel.x,brickPixel.y));
+          vec2 one=vec2(floor(brick.x),course);
+          float tone=speck(one),burnt=step(.93,speck(one+71.));
+          vec3 fired=vec3(.41,.165,.108)*mix(1.,.74+.5*tone,near);
+          fired=mix(fired,vec3(.40,.215,.135),near*step(.72,speck(one+19.))*.6);
+          fired=mix(fired,vec3(.155,.082,.068),near*burnt*.8);
+          fired*=1.+near*.16*(cloud(wallPlace*vec2(90.,90.))-.5);
+          // 줄눈의 위쪽은 윗장의 그늘에 들어 어둡다.
+          vec3 mortar=vec3(.33,.305,.27)*mix(1.,.72,near*step(.09,fract(brick.y)));
+          vec3 wall=mix(fired,mortar,joint);
+          float run=cloud(wallPlace*vec2(2.3,.22))*.65+cloud(wallPlace*vec2(9.,.6))*.35;
+          wall*=.84+.30*run;
+          float salt=smoothstep(.66,.92,cloud(wallPlace*vec2(.42,.55)+9.))*smoothstep(.3,.75,cloud(wallPlace*vec2(3.,2.)));
+          wall=mix(wall,vec3(.46,.42,.37),.30*salt);
+          facade.rgb=mix(facade.rgb,wall,clay);
+        }
+        diffuseColor*=facade;",
+    )
+}
+
+/// 보도에 200 × 100 mm 블록을 반 장씩 어긋나게 깐다. 줄눈은 4 mm다. 색 차이, 갈아 끼운 자리,
+/// 이끼 낀 줄눈은 어림이다.
+fn pavers(text: &Arc<str>) -> String {
+    let text = swap(text, "void main() {", MASONRY);
+    swap(
+        &text,
+        "#include <map_fragment>",
+        "vec2 lay=vMapUv*3.2/vec2(.1,.2);
+  vec2 layPixel=fwidth(vMapUv)*3.2/vec2(.1,.2);
+  float file=floor(lay.x);
+  lay.y+=.5*mod(file,2.);
+  vec2 one=vec2(file,floor(lay.y));
+  vec2 yard=vMapUv*3.2;
+  float near=1.-smoothstep(.35,1.1,max(layPixel.x,layPixel.y));
+  float joint=1.-(1.-seam(lay.x,.045,layPixel.x))*(1.-seam(lay.y,.022,layPixel.y));
+  float bevel=1.-(1.-seam(lay.x+.03,.105,layPixel.x))*(1.-seam(lay.y+.015,.052,layPixel.y));
+  float tone=speck(one);
+  vec3 slab=mix(vec3(.365,.352,.335),vec3(.335,.292,.262),step(.80,speck(one+37.))*near);
+  slab*=mix(1.,.82+.36*tone,near);
+  // 묻힌 관을 고친 자리는 새 블록이라 밝고 고르다.
+  vec2 patchCell=floor(yard/vec2(1.4,2.6));
+  slab=mix(slab,vec3(.44,.43,.41)*mix(1.,.93+.14*tone,near),.75*step(.955,speck(patchCell+5.)));
+  slab*=1.+near*.20*(cloud(yard*130.)-.5);
+  // 밟힌 때와 얼룩.
+  slab*=.80+.32*cloud(yard*1.3)+.10*cloud(yard*6.);
+  slab*=1.-.42*smoothstep(.80,.90,cloud(yard*4.1+3.))*smoothstep(.45,.8,cloud(yard*.7));
+  slab*=1.-.22*bevel;
+  vec3 dirt=mix(vec3(.105,.098,.086),vec3(.072,.088,.040),smoothstep(.52,.78,cloud(yard*.55+11.)));
+  diffuseColor.rgb*=mix(slab,dirt,joint);",
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::program::{LIBRARY, patched};
@@ -105,6 +200,14 @@ mod tests {
         let module = naga::front::wgsl::parse_str(crate::GLOSS).unwrap_or_else(|e| panic!("{}", e.emit_to_string(crate::GLOSS)));
         let mut check = naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::empty());
         check.validate(&module).unwrap_or_else(|e| panic!("{e:?}"));
+    }
+
+    #[test]
+    fn brick_walls_and_pavers_are_translated() {
+        for name in ["seoul-blocks-day-v5", "seoul-blocks-lit-v5", "Sidewalk pavers"] {
+            let source = patched("MeshStandardMaterial", name).unwrap();
+            assert!(source.fragment.contains("float seam("), "{name}");
+        }
     }
 
     #[test]
