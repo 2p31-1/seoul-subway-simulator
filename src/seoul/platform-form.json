@@ -196,7 +196,7 @@
  {"route":"K8","ids":["805"],"width":6.8},
  {"route":"K8","ids":["806"],"width":7.6},
  {"route":"K8","ids":["808"],"width":7.4},
- {"route":"K8","ids":["809"],"width":7.6},
+ {"route":"K8","ids":["809"],"ceiling":"flat","fins":"#3a3c40","height":3.4,"panel":"#e2e3e2","width":7.6},
  {"route":"K8","ids":["811"],"width":7.6,"row":3.2},
  {"route":"K8","ids":["812"],"width":4.6},
  {"route":"K8","ids":["814"],"width":9.6,"row":6},

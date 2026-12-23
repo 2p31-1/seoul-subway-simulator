@@ -63,6 +63,15 @@ test('a barrel vault covers only the narrow end of Gasan',()=>{
   assert.ok(!sweeps.some(s=>s.points.every(p=>Math.abs(p[1]-h)<.001&&p[0]<-m.edge-1.5)&&s.z>step+1&&s.z-s.a>5))
 })
 
+test('the blades at Amsa History Park run across the platform and open over the stairs',()=>{
+  const {m,sweeps,lamps}=ceiling('K8','809',1),h=m.floor+m.form.height
+  const blades=sweeps.filter(s=>s.z-s.a<.1&&s.points.every(p=>Math.abs(p[1]-h)<.001))
+  assert.ok(blades.length>600)
+  const x=m.wall+1.26
+  assert.ok(!blades.some(s=>s.a>-9&&s.z<-1&&s.points[0][0]<x-.2&&s.points[1][0]>x+.2))
+  assert.ok(lamps.some(l=>l.x<m.wall+2.1&&l.x>m.wall+1.8))
+})
+
 test('cross beams hang over the walkway with a tube under each',()=>{
   for(const id of ['813','815','817'])for(const dir of [1,-1]){
     const {m,lamps}=ceiling('K8',id,dir),tag=id+' '+dir

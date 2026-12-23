@@ -215,7 +215,7 @@
 
 7·8호선 천장의 색은 조명이 켜진 사진에서 읽었다. 장면의 조명은 아래를 비추므로 같은 색을 넣어도 화면에서는 약 1/5 밝기가 된다. 그래서 이 두 노선의 천장은 자료 색에 2.4를 곱해 그린다.
 
-석재 한 장 0.6 m, 격자 간격 2.4 m는 사진 추정이다. 띠의 간격 8.4 m와 강동구청 보의 간격 5.6 m도 추정이며 실제 시작 자리는 맞추지 못했다. 나머지 지하역은 평천장으로 두었으며 역마다 높이를 읽지는 않았다. 상봉과 면목, 동구릉, 암사역사공원은 격자나 루버 천장이라 이 평천장을 쓰지 않는다.
+석재 한 장 0.6 m, 격자 간격 2.4 m는 사진 추정이다. 띠의 간격 8.4 m와 강동구청 보의 간격 5.6 m도 추정이며 실제 시작 자리는 맞추지 못했다. 나머지 지하역은 평천장으로 두었으며 역마다 높이를 읽지는 않았다. 상봉과 면목, 동구릉은 격자나 루버 천장이라 이 평천장을 쓰지 않는다.
 
 ## 7·8호선 승강장 폭과 기둥 줄
 
@@ -262,6 +262,7 @@
 - 광명사거리 석남 방면([1](https://commons.wikimedia.org/wiki/File:Seoul-metro-748-Gwangmyeongsageori-station-platform-20191023-163306.jpg) [2](https://blog.hamatokotan.com/station/kr/gwangmyeongsageori/))은 천장 가운데에 등이 없고 벽 바로 위에 끊기지 않는 등 줄이 있다. 벽이 앞으로 나온 곳에서는 등 줄도 벽을 따라간다. 수진([1](https://commons.wikimedia.org/wiki/File:Seoul-metro-825-Sujin-station-platform-20181124-143344.jpg))과 남한산성입구([1](https://commons.wikimedia.org/wiki/File:Seoul-metro-822-Namhansanseong-station-platform-20181124-132444.jpg))는 기둥 줄에서 약 0.7 m 안쪽에만 등 줄이 있고 통로 위에는 없다(`lampAt`). 모란([1](https://commons.wikimedia.org/wiki/File:Seoul-metro-826-Moran-station-platform-20181124-145308.jpg))의 등은 선로에 직각이다.
 - 장승배기([1](https://commons.wikimedia.org/wiki/File:20210604_%EC%9E%A5%EC%8A%B9%EB%B0%B0%EA%B8%B0%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg))는 흰 판 벽의 위쪽이 둥글게 천장으로 이어지고(`cuff`, 반지름 0.7 m 추정) 계단을 지난 좁은 곳의 등 줄이 벽 쪽에 있다. 신풍([1](https://commons.wikimedia.org/wiki/File:Seoul-metro-743-Sinpung-station-platform-20191023-151652.jpg))은 좁은 곳에서도 등이 두 줄이다(`narrowAt`, 벽에서 잰 거리).
 - 가산디지털단지는 평천장([1](https://commons.wikimedia.org/wiki/File:Seoul-metro-746-Gasan-digital-complex-station-platform-20191023-180722.jpg))과 둥근 천장([1](https://commons.wikimedia.org/wiki/File:20260212_7%ED%98%B8%EC%84%A0_%EA%B0%80%EC%82%B0%EB%94%94%EC%A7%80%ED%84%B8%EB%8B%A8%EC%A7%80%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg))이 이어진다. 둥근 천장은 문 위의 평평한 단과 벽 사이만 덮고, 평천장과 만나는 끝은 반달 모양 판으로 막힌다(`crest`). 등 줄은 꼭대기를 따라 끊기지 않고 문 위에는 둥근 등이 있다. 둥근 천장을 벽이 앞으로 나온 쪽 끝에 둔 것과 높이 1.25 m는 추정이다.
+- 암사역사공원([1](https://mediahub.seoul.go.kr/archives/2011952))의 천장은 검은 날개가 승강장을 가로질러 촘촘히 서고 그 사이에 긴 등이 가로로 놓인다(`fins`). 문 위에는 밝은 홈이 끝까지 이어진다. 날개 간격 0.35 m, 등 간격 2.8 m, 날개 높이 0.26 m는 사진 추정이다.
 - 상봉의 천장은 2.8 m마다 넓은 가로보가 지나고 보 밑에 2.5 m짜리 형광등이 가로로 붙는다. 보 사이는 가는 살 하나로 나뉜 짙은 철망이다(`girderWide`, `grille`). 보의 폭 0.8 m는 추정이다.
 - 노원의 팔각 돌기둥은 승강장 양 끝 쪽만 파란 띠를 둘렀고 계단 앞 기둥에는 띠가 없다(`bandFrom`). 가운데 구간 바닥에는 4호선으로 이끄는 파란 선이 문에서 2.1 m 떨어져 양쪽으로 지나간다(`trailTo`). 띠가 시작되는 40 m와 선이 끝나는 42 m는 추정이다. 천장판 이음은 두 줄씩 짙다.
 - 이수는 문에서 5.6 m 안쪽에 흰 네모 기둥이 한 줄로 이어지고 그 뒤에도 바닥이 있다. 남성의 벽에는 회색 돌로 된 세로 띠가 4.7 m마다 있다. 두 간격은 사진의 비율로 잡았다.
