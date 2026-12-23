@@ -7,6 +7,7 @@ import {departure} from '../src/seoul/network.ts'
 import {Batch} from '../src/scene/geometry.ts'
 import {platformAccess} from '../src/scene/turnout.ts'
 import {gapAt,outerAxis} from '../src/scene/way.ts'
+import {postPosition} from '../src/scene/wayside.ts'
 import {yeojuMapped,yeojuSide,yeojuYard} from '../src/scene/stations/yeoju-yard.ts'
 
 const course=(code,dir)=>{
@@ -70,4 +71,20 @@ test('the siding is drawn clear of the platform road',()=>{
   yeojuYard(b,st.d-200,st.d)
   assert.ok(shapes.length>20)
   for(const [key,x] of shapes)assert.ok(x< -1.9,`${key} ${x}`)
+})
+
+test('kilometre and curve signs stand clear of the siding',()=>{
+  for(const dir of [1,-1]){
+    const c=course('Kh',dir),mid=platformAccess(c,stop(c))
+    let placed=0
+    for(let t=-400;t<=450;t+=5){
+      const d=mid+dir*t,w=yeojuSide(c,d,-dir)
+      if(d<0||d>c.length||w<=0)continue
+      const road=dir>0?-w:gapAt(c,d)+w,x=postPosition(c,d,false,.345,2.12)
+      if(x===undefined)continue
+      placed++
+      assert.ok(Math.abs(x-road)>1.9,`${dir} ${t}: ${x} ${road}`)
+    }
+    assert.ok(placed>10,`${dir}: ${placed}`)
+  }
 })
