@@ -125,6 +125,9 @@ pub struct Batch {
     /// Where the batch sees the line turned by half a circle, and the lateral
     /// place of the axis there. See `Hall::turn`.
     turn: Option<[f64; 2]>,
+    /// Distances along an axis of the map instead of the line. Sides then keep
+    /// their sign, whichever way the train runs.
+    axis: Cell<Option<fn(f64) -> Frame>>,
     frame: Cell<(f64, Frame)>,
     lift: Cell<Option<Lift>>,
     /// Index into `collections` by shape and material.
@@ -164,6 +167,7 @@ impl Batch {
             kit: kit.clone(),
             name,
             turn: None,
+            axis: Cell::default(),
             frame: Cell::new((f64::NAN, Frame::default())),
             lift: Cell::default(),
             index: RefCell::default(),
@@ -181,8 +185,26 @@ impl Batch {
         self.turn = turn;
         self
     }
+    /// Draw a place of the map on an axis of its own.
+    pub fn on_axis(&self, axis: fn(f64) -> Frame, draw: impl FnOnce()) {
+        self.along(Some(axis), draw);
+    }
+    /// Draw something of the line in the middle of `on_axis`.
+    pub fn on_line(&self, draw: impl FnOnce()) {
+        self.along(None, draw);
+    }
+    fn along(&self, axis: Option<fn(f64) -> Frame>, draw: impl FnOnce()) {
+        let known = self.frame.replace((f64::NAN, Frame::default()));
+        let line = self.axis.replace(axis);
+        draw();
+        self.axis.set(line);
+        self.frame.set(known);
+    }
     /// `course.layoutSign(d)` of the line as the batch sees it.
     pub fn layout_sign(&self, d: f64) -> f64 {
+        if self.axis.get().is_some() {
+            return 1.;
+        }
         turned_sign(&self.course, self.turn, d)
     }
     /// False where no tile has set `streets`.
@@ -203,7 +225,7 @@ impl Batch {
         if at == d {
             return last;
         }
-        let mut p = turned_frame(&self.course, self.turn, d);
+        let mut p = self.axis.get().map_or_else(|| turned_frame(&self.course, self.turn, d), |axis| axis(d));
         if let Some((road, rise)) = self.lift.get() {
             p.y += rise(&self.course, road, d);
             p.roll = 0.;

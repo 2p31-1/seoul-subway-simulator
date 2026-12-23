@@ -13,6 +13,7 @@ use super::guil::{guil_limits, guil_track};
 use super::guro_junction::{guro_bounds, guro_junction};
 use super::guro_yard::{guro_layout, guro_limits, guro_yard};
 use super::gwangmyeong::gwangmyeong_layout;
+use super::gwangmyeong_yard;
 use super::gyeongin_station::{gaebong_at, gaebong_junction, get_gaebong, gyeongin_bed, gyeongin_siding};
 use super::gyeongwon_river::{gyeongwon_cuts, gyeongwon_river, gyeongwon_shoulder};
 use super::gyeongwon_yard::gyeongwon_extra;
@@ -200,10 +201,8 @@ pub fn gap_at(c: &Course, d: f64) -> f64 {
         return spacing(c, s.d) + island_width(c, s.d);
     }
     if s.stop.code == "P144-1" {
-        let hall = gwangmyeong_layout(s.d, c.dir);
-        let (start, end) = (hall.start, hall.end);
-        let depot = smoothstep(start - 360., start, d) * (1. - smoothstep(end, end + 360., d));
-        return spacing(c, d) * (1. - depot) + 61.7 * depot;
+        // The roads keep their distance through the station and on into the yard.
+        return gwangmyeong_yard::WIDTH;
     }
     // Delay the return to open-line spacing until the entire platform
     // clears the train, including the longer approach at Bubal.
@@ -2017,6 +2016,8 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
     if let Some(hall) = &hall {
         split.extend([hall.start, hall.end]);
     }
+    let yard = shuttle.and_then(|_| gwangmyeong_yard::yard(c));
+    split.extend(yard.into_iter().flatten());
     split.extend(mapped_cuts(c));
     if let Some(sea) = &sea {
         split.extend([sea.a, sea.b]);
@@ -2166,6 +2167,10 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
             rails(b, start, end, true, 0, None);
             continue;
         }
+        if yard.is_some_and(|[from, to]| mid >= from && mid <= to) {
+            tunnel_cover(b, start, end, false, &|d| left_edge(c, d), &|d| right_edge(c, d));
+            continue;
+        }
         if han.is_some() {
             parallel_tracks(b, start, end, in_platform);
         }
@@ -2255,6 +2260,9 @@ fn track_span(b: &Batch, mut a: f64, mut z: f64, trackside: impl Fn(&Batch, f64,
             continue;
         }
         portal(b, d, is_tube(c, d), out, f64::INFINITY);
+    }
+    if let Some([from, to]) = yard {
+        gwangmyeong_yard::section(b, js::max(a, from), js::min(z, to));
     }
     draw_hapjeong_hood(b, a, z);
     draw_jayang_hood(b, a, z);

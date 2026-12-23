@@ -14,6 +14,7 @@ use super::far_land::{Key, Raster};
 use super::geometry::Batch;
 use super::guil::anyang_x;
 use super::guro_junction::guro_right_of_way;
+use super::gwangmyeong_yard;
 use super::cut_roads::cut_roads;
 use super::gyeongwon_road::{gyeongwon_roads, oksu_approach_roads, seobinggo_road_cut};
 use super::gyeongwon_yard::{gyeongwon_building, gyeongwon_cutting, gyeongwon_mapped};
@@ -138,6 +139,17 @@ impl Heights {
         out.cut_rivers(c, &water);
         out.cut_railway(c);
         out.cover_tunnels(c, &water);
+        if c.line.code == "K1G" {
+            // Gwangmyeong lies in a cut, open to the sky at both ends of its hall.
+            // The plaza around it is level. Every triangle that touches the edge of
+            // the cut has its vertices within the diagonal of a square.
+            for ([i, j], [_, rail, _]) in gwangmyeong_yard::pit_nodes(64., 91.) {
+                out.cut.insert((i, j), rail + gwangmyeong_yard::PLAZA);
+            }
+            for ([i, j], [x, y, inside]) in gwangmyeong_yard::pit_nodes(32., 64.) {
+                out.nodes.insert((i, j), TunnelNode { range: 0., x, y, inside: SKY + inside / 32. });
+            }
+        }
         out.level_yeongdeungpo(c);
         // The local DEM includes the bridge deck and surrounding ramps.
         // Lower the bed under the narrow Anyangcheon channel at Guil only.
@@ -913,7 +925,8 @@ impl SeoulLand {
         let [x, z, u, v] = row;
         let (dx, dz, cx, cz) = (u - x, v - z, (x + u) / 2., (z + v) / 2.);
         let length = js::hypot(&[dx, dz]);
-        if yongsan_north_mapped(c, cx, cz)
+        if gwangmyeong_yard::open(cx, cz, 0.)
+            || yongsan_north_mapped(c, cx, cz)
             || gyeongwon_mapped(c, cx, cz)
             || oksu_mapped(c, cx, cz)
             || neighbour_mapped(c, cx, cz)
@@ -1100,7 +1113,7 @@ impl Land for SeoulLand {
             || on_track(&self.data.yards, x, z, w, l, angle)
     }
     fn planting_clear(&self, x: f64, z: f64, width: f64) -> bool {
-        planting_clear(|x, z| self.water(x, z), &self.roads, &self.data.yards, x, z, width)
+        !gwangmyeong_yard::open(x, z, width) && planting_clear(|x, z| self.water(x, z), &self.roads, &self.data.yards, x, z, width)
     }
     fn rail_pier_clear(&self, x: f64, z: f64, radius: f64, ignore_paths: bool) -> bool {
         rail_pier_clear(&self.roads, &self.data.yards, x, z, radius, ignore_paths)

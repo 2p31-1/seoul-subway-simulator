@@ -527,6 +527,26 @@ fn run(name: &str, canvases: bool) -> Value {
     assert!(run.status.success(), "{name}: {}", String::from_utf8_lossy(&run.stderr));
     read(&mut run.stdout.as_slice())
 }
+/// Cases in which the app has gone past the web to meet the photographs. They
+/// are still built, but not compared. Each is listed in docs/web-port-list.md.
+const AHEAD: &[(&str, &str)] = &[
+    // The yard of Gwangmyeong comes from the map, see scene/gwangmyeong_yard.rs.
+    ("scene/clearance", "K1G+"),
+    ("scene/clearance", "K1G-"),
+    ("scene/intercity", "K1G 1"),
+    ("scene/intercity", "K1G -1"),
+    ("scene/seoul-tunnel", "K1G+"),
+    ("scene/seoul-tunnel", "K1G-"),
+    ("scene/wayside", "K1G+"),
+    ("scene/wayside", "K1G-"),
+    ("scene/way", "K1G+"),
+    ("scene/way", "K1G-"),
+    ("seoul/network", "lines"),
+    ("seoul/network", "K1G"),
+    ("seoul/network", "K1G 0"),
+    ("seoul/network", "K1G 1"),
+];
+
 /// Compare every case of a file with what `port` makes of its input.
 ///
 /// With `PORT_CANVAS=1` the pictures drawn on the way are compared instead,
@@ -561,6 +581,13 @@ pub fn check_with(name: &str, pictures: Pictures, port: impl Fn(&str, &Value) ->
     for (case, value) in cases.entries() {
         let mut out = vec![];
         compare("", &value["output"], &port(case, &value["input"]), &mut out);
+        if AHEAD.contains(&(name, &**case)) {
+            // Take the case off the list once the web has caught up.
+            if out.is_empty() {
+                failed.push(format!("  {case}\n    is listed as ahead of the web but equals it"));
+            }
+            continue;
+        }
         if !out.is_empty() {
             let more = if out.len() > 12 { format!("\n    and {} more", out.len() - 12) } else { String::new() };
             failed.push(format!("  {case}\n    {}{more}", out[..out.len().min(12)].join("\n    ")));
