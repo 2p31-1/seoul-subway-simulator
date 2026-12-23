@@ -525,13 +525,13 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       const h=f+1.62
       if(fit.niche){
         b.box('lamp',d,x+s*.02,f+1.32,.02,2.5,3.3,0x9a5b1d)
-        b.box('paint',d,x+s*.045,f+1.32,.05,2.44,3.1,tint(0xa98d5e,1.05))
+        b.box('paint',d,x+s*.045,f+1.32,.05,2.44,3.1,tint(fit.plateBench?0xd6bd8f:0xa98d5e,fit.plateBench?1.25:1.05))
         for(const o of [-.78,.78])b.box('base',d+o,x+s*.072,f+1.32,.006,2.44,.01,0x5d4a2c)
         if(fit.plateBench){
           // Geolpo Bukbyeon: photo 53820.
           b.box('steel',d,x+s*.29,f+.435,.44,.03,3.06,0xb4b2ae)
-          b.box('steel',d,x+s*.27,f+.22,.38,.4,3,0x8f8e8b)
-          b.rod('steel',b.coord(d-1.53,x+s*.5,f+.4),b.coord(d+1.53,x+s*.5,f+.4),.05,0xc4c3c0)
+          b.box('base',d,x+s*.27,f+.22,.38,.4,3,tint(0xb4b3b0,1.5))
+          b.rod('steel',b.coord(d-1.53,x+s*.5,f+.4),b.coord(d+1.53,x+s*.5,f+.4),.05,tint(0xc4c3c0,1.5))
           for(const o of [-.8,0,.8]){
             b.box('steel',d+o,x+s*.3,f+.54,.27,.022,.022,0xd2d3d3)
             for(const q of [.175,.425])b.box('steel',d+o,x+s*q,f+.495,.022,.09,.022,0xd2d3d3)

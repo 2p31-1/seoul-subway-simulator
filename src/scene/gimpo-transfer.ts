@@ -242,16 +242,16 @@ export function gimpoTransfer(b:Batch,st:Platform,labels:Labels,f:number,leaves:
       b.box('base',d,q,f+1.81,.045,tall+.005,.71,0x282b2f)
       b.face(pillar,d,q-s*.025,f+1.81,.7,tall,-s*HALF)
       for(const offset of upper?[1.62,3.63,5.86]:[5.86]){
-        b.box('base',d,edge+s*offset,ceiling-.061,.37,.115,4.92,grey)
+        b.box('light',d,edge+s*offset,ceiling-.061,.37,.115,4.92,grey)
         b.box('strip',d,edge+s*offset,ceiling-.131,.27,.035,4.75,0xfff8e8)
       }
       if(!upper){
         // Square panels and short cross lights take turns over the doors on
         // B4: photos 18824 and 41324. Their spacing is an estimate.
         const u=edge+s*2.45
-        b.box('base',d-1.875,u,ceiling-.02,1.26,.04,1.26,0x9a9c9c)
+        b.box('light',d-1.875,u,ceiling-.02,1.26,.04,1.26,0x9a9c9c)
         for(const o of [-.305,.305])b.box('strip',d-1.875,u+o,ceiling-.045,.58,.02,1.2,0xf6f8fb)
-        b.box('base',d+1.875,u,ceiling-.035,1.34,.07,.24,grey)
+        b.box('light',d+1.875,u,ceiling-.035,1.34,.07,.24,grey)
         b.box('strip',d+1.875,u,ceiling-.078,1.27,.02,.17,0xfff8e8)
       }
       if(i%2===0){
@@ -271,7 +271,7 @@ export function gimpoTransfer(b:Batch,st:Platform,labels:Labels,f:number,leaves:
     if(Math.abs(east+56.25)<4||escalators.some(c=>Math.abs(c-east)<8))continue
     for(const o of [-1,1]){
       const u=x(mid+o*2.14)
-      b.box('base',at(east),u,ceiling-.033,3.54,.066,.358,grey)
+      b.box('light',at(east),u,ceiling-.033,3.54,.066,.358,grey)
       for(const k of [-1,1])b.box('strip',at(east+.071*k),u,ceiling-.073,3.42,.023,.092,0xfffef6)
     }
     if(!upper&&Math.abs(i)===2){

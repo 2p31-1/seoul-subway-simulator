@@ -99,6 +99,19 @@ export function nineCeiling(b:Batch,id:string,{left,right,a,z,gate,y,top,lane}:R
     }
     return (u,v)=>((u-d)/(long+.7))**2+((v-x)/(half+.7))**2<1
   }
+  if(id==='911'){
+    // Sinmokdong: a round skylight between two columns, with a ring of dark
+    // stone and scattered strokes on the floor below. Photo 39293.
+    const {d,x}=skylit(left,wide,gate)
+    annulus(b,'strip',d,x,top-.012,0,2.7,0xf4f9ff,36);hoop(b,'light',d,x,top-.16,top,2.75,0xd9dad8,36)
+    annulus(b,'light',d,x,top-.16,2.7,2.95,0xe4e5e2,36);hoop(b,'light',d,x,top-.16,top,2.95,0xb4b6b5,36)
+    annulus(b,'base',d,x,y+.006,3.3,3.62,0x34363a,36)
+    for(let i=0;i<9;i++){
+      const t=i*2.39996,k=.5+1.9*((i*5)%9)/9
+      b.box('base',d+Math.cos(t)*k,x+Math.sin(t)*k,y+.004,.07,.006,.5+.3*(i%3),0x3a3c40,t*1.7)
+    }
+    return (u,v)=>Math.hypot(u-d,v-x)<3.5
+  }
   if(id==='930'){
     // Sports Complex: round wells of light between small downlights.
     // Photos 43149, 32330 and 25938.
@@ -247,6 +260,17 @@ function greenWall(b:Batch,d:number,l:number,r:number,low:number,high:number){
     b.quad('base',p(-size,0,0),p(0,size*.45,.03),p(size,0,.05),p(0,-size*.45,.03),[0x4a7a35,0x6b8f3a,0x37612d,0x8a9a3e,0x2f5530][i%5])
   }
 }
+/** Middle of the skylight of Sinmokdong, between two columns of one row. */
+const skylit=(left:number,wide:number,gate:number)=>({d:gate+7.4,x:left+Math.min(4.1,wide*.24)})
+/** Timber lid on blocks of pale stone. */
+function stoneBench(b:Batch,d:number,x:number,y:number,long:number,blocks:number,yaw=0){
+  const c=Math.cos(yaw),e=Math.sin(yaw)
+  for(let i=0;i<blocks;i++){
+    const u=blocks>1?(i/(blocks-1)-.5)*(long-.34):0
+    b.box('base',d+c*u,x+e*u,y+.19,.42,.38,blocks>1?.3:long-.04,0xb1b0aa,-yaw)
+  }
+  b.box('base',d,x,y+.41,.48,.06,long,0xb9824c,-yaw)
+}
 /** Planted beds in the halls of Line 9. The lane is the tactile path. */
 export function nineBeds(b:Batch,id:string,{left,right,z,gate,y,top,lane}:Room,mouth:number){
   if(id==='932'){
@@ -261,6 +285,20 @@ export function nineBeds(b:Batch,id:string,{left,right,z,gate,y,top,lane}:Room,m
       const t=i*2*PI/40,k=.72+.05*(i%3)
       if(i%5>1)b.box('base',d+Math.cos(t)*k*(long-.35),x+Math.sin(t)*k*(half-.35),y+.4+.04*(i%2),.13,.1,.13,0xb8322f,t)
     }
+  }
+  if(id==='911'){
+    const {d,x}=skylit(left,right-left,gate)
+    for(const t of [55,125,235,305].map(t=>t*PI/180))stoneBench(b,d+Math.cos(t)*2.35,x+Math.sin(t)*2.35,y,1.25,2,t+PI/2)
+  }
+  if(id==='904'){
+    // Sinbanghwa: long benches between the columns. Photo 39348.
+    const x=left+Math.min(4.1,(right-left)*.24)
+    for(const [u,v] of [[6.2,-1.7],[8.6,-1.7],[7.4,0],[7.4,1.7]])if(x+v<lane-.9)stoneBench(b,gate+u,x+v,y,1.7,3)
+  }
+  if(id==='912'){
+    // Seonyudo: single stone cubes in two rows by the end wall. Photo 39285.
+    const n=Math.min(5,Math.floor((mouth-1.7-left-.6)/.95))
+    for(let i=0;i<n;i++)for(const u of [.55,1.45])stoneBench(b,z-u,left+.9+i*.95,y,.5,1)
   }
   if(id==='916'||id==='915'){
     // Saetgang: a wall of small tiles in ink greys, with two timber benches on

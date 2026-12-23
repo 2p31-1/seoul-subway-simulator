@@ -142,8 +142,10 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
 
   /** A pair of tubes along the track. They leave gaps and hang in two rows:
    * photos 4411, 18802, 26129 and 27922. */
+  // Housings and vents on the ceiling use the unlit material: anything lit
+  // would drop a dark patch on the polished floor below.
   const tubes=(d:number,x:number)=>{
-    b.box('steel',d,x,roof-.02,.27,.036,1.36,0x868789)
+    b.box('light',d,x,roof-.02,.27,.036,1.36,0x868789)
     for(const o of [-.06,.06])b.box('strip',d,x+o,roof-.044,.05,.02,1.28,0xfffef9)
   }
 
@@ -197,19 +199,19 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
         ()=>at(.585),undefined,false,t=>Math.max(0,1-Math.abs(t-d)/.148))
       if(first){
         for(const delta of [-.46,.46]){
-          b.box('steel',d+delta,at(.77),roof-.024,.246,.052,.63,0x87878b)
+          b.box('light',d+delta,at(.77),roof-.024,.246,.052,.63,0x87878b)
           b.box('lamp',d+delta,at(.77),roof-.054,.168,.022,.42,0xf4fcff)
           for(const o of [-1,1])
             b.pole('lamp',d+delta+.21*o,at(.77),roof-.054,.083,.021,0xf4fcff)
         }
       }else if(!third){
-        b.pole('steel',d,at(.79),roof-.028,.162,.06,0x888889)
+        b.pole('light',d,at(.79),roof-.028,.162,.06,0x888889)
         b.pole('lamp',d,at(.79),roof-.06,.128,.022,0xfafaff)
       }
     }
     if(third){
       const panel=(d:number,u:number)=>{
-        b.box('steel',d,at(u),roof-.018,.674,.04,.674,0x77787b)
+        b.box('light',d,at(u),roof-.018,.674,.04,.674,0x77787b)
         b.box('strip',d,at(u),roof-.04,.59,.016,.59,0xf3fbff)
       }
       if(doorPair)for(const car of cars)for(const off of train.doors)
@@ -218,7 +220,7 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
       if(code!==934)for(const d of pitches(3,1.5))for(const u of doorPair?[2.63]:[.87,2.63]){
         if(u>2&&oval(d,.4))continue
         if(cross&&u>2){
-          b.box('steel',d,at(u),roof-.018,1.34,.04,.236,0x77787b)
+          b.box('light',d,at(u),roof-.018,1.34,.04,.236,0x77787b)
           b.box('strip',d,at(u),roof-.04,1.28,.016,.17,0xf3fbff)
           continue
         }
@@ -444,7 +446,7 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
       for(const [l,r] of parts)if(r-l>.1)b.box('paint',d,(l+r)/2,roof-.009,r-l,.011,.014,0x8f9092)
     }
     const transverse=(d:number,x:number)=>{
-      b.box('steel',d,x,roof-.029,1.39,.048,.224,0x868789)
+      b.box('light',d,x,roof-.029,1.39,.048,.224,0x868789)
       for(const o of [-1,1])b.box('strip',d+o*.052,x,roof-.064,1.31,.032,.042,0xfffef9)
     }
     if(cross&&!third){
@@ -468,7 +470,7 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
           b.sweep('strip',from,to,[[x-r*.295,roof-.13],[x-r*.222,roof-.13]],0xfafaff)
         }
       }
-      for(const d of pitches(1.5))if(!inHall(d)&&!cutAt(d,lightX))b.box('base',d,lightX,roof-.14,2*r,.017,.017,0x75797c)
+      for(const d of pitches(1.5))if(!inHall(d)&&!cutAt(d,lightX))b.box('light',d,lightX,roof-.14,2*r,.017,.017,0x75797c)
     }
     if((code===926||code===927)&&!island)
       for(const d of pitches(2.4,1.2))if(!cutAt(d,at(3.95),.75))tubes(d,at(3.95))
@@ -479,7 +481,7 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
         if(cutAt(d,x,.32))continue
         for(let i=0;i<4;i++){
           const w=.584-i*.118
-          b.box('base',d,x,roof-.023-i*.014,w,.033,w,i%2===0?0xeeeae1:0x575755)
+          b.box('light',d,x,roof-.023-i*.014,w,.033,w,i%2===0?0xcbc8bf:0x2e2e2d)
         }
       }
     }

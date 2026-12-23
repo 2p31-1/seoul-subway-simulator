@@ -19,7 +19,7 @@ function draw(id,beds,vault){
 }
 
 test('special ceilings of Line 9 stay inside the hall and above the heads',()=>{
-  for(const id of ['915','926','928','930','932','934','936','937']){
+  for(const id of ['911','915','926','928','930','932','934','936','937']){
     const {points}=draw(id)
     assert.ok(points.length>20)
     for(const p of points){
@@ -38,9 +38,9 @@ test('ordinary lamps give way to the ring and the crossing bars only',()=>{
 })
 
 test('planted beds keep off the tactile path and the way out',()=>{
-  for(const id of ['915','916','919','926','930','931','932','933','937','938']){
+  for(const id of ['904','911','912','915','916','919','926','930','931','932','933','937','938']){
     const {points}=draw(id,true)
-    assert.ok(points.length>200,id)
+    assert.ok(points.length>(['904','911','912'].includes(id)?20:200),id)
     for(const p of points){
       assert.ok(p.x>=room.left-.01&&p.x<=room.right&&p.z>=room.gate+4&&p.z<=room.z+.1&&p.y<=room.top,`${id} ${p.x} ${p.y} ${p.z}`)
       assert.ok(p.x<8.2&&(p.z<room.z-3||p.x<1),`${id} blocks the way at ${p.x} ${p.z}`)
