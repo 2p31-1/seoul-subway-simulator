@@ -1,5 +1,9 @@
+import {slats} from './slat-tile.ts'
+import {incheon1Exit,incheon1Guide} from './incheon1-guide.ts'
+import {seohaeExit,seohaeGuide} from './seohae-guide.ts'
 import type {Platform} from '../../course.ts'
 import {HALF,PI,tint,type Batch} from '../geometry.ts'
+import {canvasMap} from '../materials.ts'
 import type {Apron} from '../openStation.ts'
 import {stationHall} from '../concourse.ts'
 import {platformDetails} from '../platform-details.ts'
@@ -15,7 +19,7 @@ type Labels=ReturnType<typeof signs>
 // described by a plan: lined wall, hood over the screen doors, ceiling with
 // its fixtures, posts, floor inlays and two banks of stairs and escalators.
 export type Stripe=readonly [h:number,height:number,color:number]
-type Motif='drip'|'steps'|'plaid'|'arcs'|'bows'|'deltas'
+type Motif='drip'|'crosses'|'tees'|'steps'|'plaid'|'arcs'|'bows'|'deltas'
 export type Post={
   kind:'tile'|'enamel'|'square'|'mosaic'|'panel'|'chamfer'
   color:number
@@ -23,6 +27,8 @@ export type Post={
   rings?:boolean
   /** Tiles half as wide as those of the wall. */
   fine?:boolean
+  /** Narrow upright tiles in a running bond. */
+  bond?:boolean
   /** Shade of the skirting. */
   base?:number
   /** Shade of the ornamental panel at the middle of the post. */
@@ -42,32 +48,52 @@ export type Plan={
   stripes?:Stripe[]
   /** Polished stone below the lining, by height and shade. */
   dado?:readonly [number,number]
+  /** Air comes through round cowls, not square grilles. */
+  cowls?:boolean
+  /** Narrow upright tiles in place of the plain grid. */
+  slats?:boolean
+  /** Advert boxes lean out over the doors. */
+  ads?:boolean
+  /** Shade of the stone strips that break the wall every 8.4 m. */
+  pier?:number
   motif?:Motif
+  /** Panels of `arcs` after one in the wall colour. */
+  tones?:readonly number[]
   /** The upper wall bends inwards over the platform. */
   curved?:boolean
   posts?:Post
   /** Cross fixtures in rows from the edge, or long rows. */
-  lamps:readonly (readonly ['cross'|'long'|'disc'|'square',number,number])[]
+  lamps:readonly (readonly ['cross'|'long'|'short'|'disc'|'square',number,number])[]
   ceiling:'panel'|'slats'|'domes'|'coffers'
   trim?:number
   /** Alternate field colour of the ceiling. */
   field?:number
+  /** Granite bench along the foot of the wall. */
+  ledge?:boolean
   floor?:'studs'|'bars'|'diamonds'|'bands'|'gems'|'chips'
   /** Ribbed guide line beside the stairs, by its distance from the doors. */
   lane?:number
   /** Shade of the inlays of `floor`. */
   inlay?:number
 }
+/** Bluish silver of the older hoods on Incheon Line 1 (589, 590, 5570, 4288). */
+export const silver=tint(0xb9c6d2,1.9)
 /** How the hood meets the ceiling, and where the fittings stand. Positions
  * count from the middle of the platform. */
 export type Style={
   hood:'tubes'|'flat'|'cove'
   bank:number
+  /** Free width beside the stairs. */
+  lane?:number
+  /** One escalator climbs beside each flight of stairs. */
+  mixed?:boolean
   /** A wall with windows instead of piers between the tracks. */
   partition?:boolean
   plaque:{at:number[];w:number;h:number;y:number;back?:number;tall?:boolean}
   maps:number[];seats:number[];ads:number[];fire:number[];vend:number[];doors:number[]
-  signs:{platform:number[];exit:number[];led:number[];dark:number;width:number}
+  signs:{platform:number[];exit:number[];led:number[];dark:number;width:number;
+    /** Height and depth of the direction boards. */
+    tall?:number;deep?:number}
 }
 
 const navyTile=0x3b5a80,joint=0x646665,charcoal=0x2a2c2f
@@ -77,7 +103,7 @@ const aisle=3.5
 
 export function fitOut(b:Batch,st:Platform,aprons:Apron[],labels:Labels,
   a:number,z:number,f:number,y:number,plan:Plan,style:Style){
-  const dir=b.course.dir,{bank}=style,flush=style.hood==='flat'
+  const dir=b.course.dir,{bank,lane=aisle}=style,flush=style.hood==='flat'
   const survey=stationSurvey(b.course.line.code,st.stop.code)
   const at=(t:number)=>st.d+t*dir
   const end=Math.min(st.d-a,z-st.d)
@@ -92,7 +118,7 @@ export function fitOut(b:Batch,st:Platform,aprons:Apron[],labels:Labels,
   const bays=[[-end,-bank-mouth],[-bank+mouth,bank-mouth],[bank+mouth,end]] as const
   const roof=f+3.55,upper=y+2.1
 
-  lid(b,a,z,aprons[0].left,aprons[1].right,y+.16,[at(-bank),at(bank)],[[aprons[0].left,aprons[0].right-aisle],[aprons[1].left+aisle,aprons[1].right]])
+  lid(b,a,z,aprons[0].left,aprons[1].right,y+.16,[at(-bank),at(bank)],[[aprons[0].left,aprons[0].right-lane],[aprons[1].left+lane,aprons[1].right]])
   // Piers and a beam carry the box between the tracks.
   const axis=(aprons[0].right+aprons[1].left)/2
   b.sweep('cement',a,z,[[axis-.14,y+.16],[axis-.14,y-.62],[axis+.14,y-.62],[axis+.14,y+.16]],tint(0x8b918b,1.2),2)
@@ -115,16 +141,17 @@ export function fitOut(b:Batch,st:Platform,aprons:Apron[],labels:Labels,
     const color=plan.color??detail.tile??survey.tile??0xddd8d1
     const gain=plan.wall==='granite'?17:plan.wall==='tile'?3.1:2.5
     const pale=tint(detail.ceiling??survey.ceiling??0xd0cecb,.86),white=tint(0xe9e8e4,3.1)
-    const key=plan.wall==='tile'?'square-tile':plan.wall==='granite'?'granite':'paint'
-    const repeat=plan.wall==='tile'?.69:1.8
+    const key=plan.slats?slats(b):plan.wall==='tile'?'square-tile':plan.wall==='granite'?'granite':'paint'
+    const repeat=plan.slats?.36:plan.wall==='tile'?.69:1.8
 
     lining(b,plan,x,s,width,f,roof,at,run,span,bays,key,color,gain,repeat,end,bank)
     if(flush)flat(b,a,z,x,f,roof,y,at,end,span)
-    else hood(b,a,z,x,f,roof,y,{},white)
-    ceiling(b,plan,x,width,roof,pale,style.hood,at,run,span,bays,end,beside)
+    else hood(b,a,z,x,f,roof,y,{},style.hood==='tubes'?silver:white)
+    ceiling(b,plan,x,width,roof,pale,style.hood,at,run,span,bays,end,beside,lane)
+    if(plan.ads)adverts(b,x,s,f,at,span,end)
     for(const k of [-1,1])access(b,x,width,f,roof,upper,t=>at(k*(bank+t)),
-      (from,to,draw)=>run(k*(bank+from),k*(bank+to),draw),white,dir*k,false,false,dir*k>0&&stationHall(st)?hallSill(f):upper)
-    pavement(b,plan,x,width,f,at,run,span,end,beside,bank)
+      (from,to,draw)=>run(k*(bank+from),k*(bank+to),draw),white,dir*k,false,false,dir*k>0&&stationHall(st)?hallSill(f):upper,lane,style.mixed)
+    pavement(b,plan,x,width,f,at,run,span,end,beside,bank,lane)
     if(plan.posts)posts(b,plan.posts,x,f,roof,at,end,beside)
 
     const {plaque,signs:boards}=style,face=x(width)
@@ -137,7 +164,7 @@ export function fitOut(b:Batch,st:Platform,aprons:Apron[],labels:Labels,
       b.face(labels.map,at(t),face+s*.103,f+1.52,2.6,.65,yaw)
       b.box('strip',at(t),face+s*.1,f+2.18,.012,.12,2.6,0xd9e6e8)
     }
-    for(const t of style.seats)seat(b,at(t),x(width-.36),f)
+    if(!plan.ledge)for(const t of style.seats)seat(b,at(t),x(width-.36),f)
     // Lit posters, without a trade name.
     for(const [i,t] of style.ads.entries()){
       const n=(i+index*2)%4
@@ -149,7 +176,9 @@ export function fitOut(b:Batch,st:Platform,aprons:Apron[],labels:Labels,
       b.box('steel',d,face+s*.03,f+1.05,.06,1.6,.86,0xb9bbb9)
       b.box('red',d,face+s*.066,f+1.5,.014,.2,.2,tint(0xb02020,.8))
       b.box('rubber',d+.36,face+s*.066,f+1.05,.014,.12,.04,0x3a3c3d)
+      phoneFlag(b,d-.2,face,s,f+2.36,true)
     }
+    if(b.course.line.code==='Ki')for(const t of [style.seats[0],style.seats[style.seats.length-1]])wireBin(b,at(t+(t>0?1.7:-1.7)),x(width-.36),f)
     for(const t of style.vend){
       b.box('paint',at(t),x(width-.42),f+.92,.72,1.84,.8,plaque.tall?0x3b6da8:0xeef0ee)
       b.box('light',at(t),x(width-.79),f+1.3,.02,.84,.62,0xb9cbd6)
@@ -159,15 +188,76 @@ export function fitOut(b:Batch,st:Platform,aprons:Apron[],labels:Labels,
       b.box('rubber',at(t+.36),face+s*.07,f+1.02,.03,.13,.05,0x2f3133)
     }
 
-    const hang=(t:number,u:number,w:number,h:number,k:number,key:string,dark:number)=>{
+    const hang=(t:number,u:number,w:number,h:number,k:number,key:string|((v:number)=>string),dark:number,deep=.15)=>{
       for(const o of [-.32,.32])b.box('rubber',at(t),x(u+o*w),(roof+h)/2,.032,roof-h,.032,0x24262a)
-      b.box('rubber',at(t),x(u),h,w+.08,k+.07,.15,dark)
-      for(const v of [-1,1])b.face(key,at(t)+v*.082,x(u),h,w,k,v>0?PI:0)
+      b.box('rubber',at(t),x(u),h,w+.08,k+.07,deep,dark)
+      for(const v of [-1,1])b.face(typeof key==='string'?key:key(v),at(t)+v*(deep/2+.007),x(u),h,w,k,v>0?PI:0)
     }
-    for(const t of boards.platform)hang(t,2.1,boards.width,f+2.68,boards.width*.192,labels.platform,boards.dark)
-    for(const t of boards.exit)hang(t,2.3,2.08,f+2.68,.44,labels.exit,0xe9c51d)
+    // The arrow points to the doors on either face.
+    const draw=b.course.line.code==='Ki'?seohaeGuide:incheon1Guide
+    const guide=(v:number)=>draw(b,st,near,v*s*b.course.layoutSign(st.d)<0)
+    for(const t of boards.platform)hang(t,2.1,boards.width,f+2.68,boards.tall??boards.width*.192,guide,boards.dark,boards.deep)
+    const seohae=b.course.line.code==='Ki'
+    for(const t of boards.exit){
+      // On the Seohae Line the arrow leaves the doors for the stairs.
+      if(seohae&&seohaeExit(b,st,'left'))hang(t,2.1,1.64,f+2.68,.44,v=>seohaeExit(b,st,v*s*b.course.layoutSign(st.d)>0?'right':'left')!,0x2b2a26)
+      else if(!seohae&&incheon1Exit(b,st))hang(t,2.2,1.3,f+2.68,.42,()=>incheon1Exit(b,st)!,0x2b2a26)
+      else hang(t,2.3,2.08,f+2.68,.44,labels.exit,0xe9c51d)
+    }
+    if(seohae&&seohaeExit(b,st,'ahead'))for(const t of [-44.2,44.2])if(Math.abs(t)<end-1)hang(t,2.2,2.6,f+2.7,.44,()=>seohaeExit(b,st,'ahead')!,0x2b2a26)
     for(const t of boards.led)hang(t,2,2.1,f+2.7,.6,labels.led,0x15171a)
   }
+}
+
+/** Emergency telephone flag beside the hydrant, square to the wall: red on
+ * Incheon Line 1 (#23123, #1097) and the Seohae Line (#389, #6166), green with
+ * a cross on Incheon Line 2 (#23128, #23132). `x` is the face of the wall. */
+export function phoneFlag(b:Batch,d:number,x:number,s:number,h:number,red:boolean){
+  const key='Emergency phone '+(red?'red':'green')
+  if(!b.kit.has(key))b.kit.sign(key,canvasMap(256,208,(p,w,k)=>{
+    p.fillStyle=red?'#b3202c':'#1f8a43';p.fillRect(0,0,w,k)
+    p.strokeStyle='#f4f4f1';p.lineWidth=5;if(red)p.strokeRect(8,8,w-16,k-16)
+    // Handset.
+    const m=red?70:104
+    p.lineWidth=25;p.lineCap='round';p.beginPath();p.arc(154,m,64,Math.PI*.72,Math.PI*1.28);p.stroke()
+    p.lineWidth=31;p.beginPath();p.moveTo(112,m-50);p.lineTo(128,m-44);p.moveTo(112,m+50);p.lineTo(128,m+44);p.stroke()
+    p.fillStyle='#f4f4f1'
+    if(red){p.textAlign='center';p.textBaseline='middle';p.font='700 44px Seoul,sans-serif';p.fillText('비상전화',w/2,170)}
+    else{p.fillRect(186,30,16,48);p.fillRect(170,46,48,16)}
+  }))
+  b.ownSign(key)
+  b.box('paint',d,x+s*.25,h,.44,.36,.05,0xe9e9e4)
+  for(const k of [-1,1])b.face(key,d+k*.027,x+s*.25,h,.42,.34,k>0?PI:0)
+}
+
+// Clear bag in a ring of steel bars (#389, #516).
+function wireBin(b:Batch,d:number,x:number,f:number){
+  const h=.72,r=.25
+  b.pole('glass',d,x,f+h/2+.03,r-.02,h-.08,0xdfe6e6)
+  for(const o of [.03,h])b.pole('steel',d,x,f+o,r,.035,0xaeb2b2)
+  b.pole('rubber',d,x,f+h+.012,r-.04,.012,0x2c2f31)
+  for(let i=0;i<8;i++){
+    const t=i*PI/4
+    b.box('steel',d+Math.cos(t)*r,x+Math.sin(t)*r,f+h/2,.018,h,.018,0xaeb2b2)
+  }
+}
+
+// Light boxes hang aslant from the row of tubes over the doors (#980, #29104,
+// #29107). The prints are plain; their size and pitch are estimates.
+const prints=[['#c8323c','이 자리에 광고를 싣습니다'],['#5a3f8c','광고 자리 안내'],['#2f6fb0','승강장 광고 모집']] as const
+function adverts(b:Batch,x:X,s:number,f:number,at:At,span:Span,end:number){
+  const tilt=.32,h=f+3.02,u=.86
+  span(-end+5,end-5,15.2,(t,i)=>{
+    const [ground,text]=prints[((i%3)+3)%3],key='Hood advert '+ground
+    if(!b.kit.has(key))b.kit.sign(key,canvasMap(1024,328,(p,w,k)=>{
+      p.fillStyle=ground;p.fillRect(0,0,w,k)
+      p.fillStyle='#ffffff';p.textAlign='center';p.textBaseline='middle'
+      p.font='700 82px Seoul,sans-serif';p.fillText(text,w/2,k/2,w-90)
+    }))
+    b.ownSign(key)
+    b.box('steel',at(t),x(u),h,.12,.9,2.62,0xb9bcbe,0,0,s*tilt)
+    b.face(key,at(t),x(u+.064*Math.cos(tilt)),h-.064*Math.sin(tilt),2.5,.8,-s*HALF,0xffffff,tilt)
+  })
 }
 
 export type At=(t:number)=>number
@@ -208,6 +298,7 @@ function lining(b:Batch,plan:Plan,x:X,s:number,width:number,f:number,roof:number
     const top=plan.curved?2.5:3.55
     if(plan.motif!=='arcs')span(-end+.2,end-.2,column,t=>b.box('base',at(t),skin,f+top/2,.01,top,.009,joint))
   }
+  if(plan.pier)span(-end+4.2,end-1,8.4,t=>b.box('granite',at(t),x(width)+s*.02,(f+roof)/2,.04,roof-f,.8,stone(plan.pier!,14)))
   const free=(t:number)=>Math.abs(Math.abs(t)-bank)>mouth+1
   if(plan.motif==='drip')span(-end+2,end-3,11.5,(t,i)=>{
     if(!free(t)||!free(t+1.6))return
@@ -220,6 +311,29 @@ function lining(b:Batch,plan:Plan,x:X,s:number,width:number,f:number,roof:number
   if(plan.motif==='steps')span(-end+1,end-3,5.52,t=>{
     if(!free(t)||!free(t+2.6))return
     for(let j=0;j<12;j++)face(t+j*.23,2.9-j*.23,.23,.23,0x6ba3cc)
+  })
+  // Red tiles climb the wall in crossing flights (#23122 at Gyesan).
+  if(plan.motif==='crosses')span(-end+2,end-3,8.28,t=>{
+    if(!free(t-1.3)||!free(t+1.3))return
+    for(let j=0;j<14;j++)for(const k of [-1,1])if(j!==6||k>0)face(t+k*(j-6)*.17,3.2-j*.21,.17,.21,0x9c4a3c)
+  })
+  // Blue tiles in stepped wedges under a broken line, between two short
+  // ladders (#25582 at Bupyeong-gu Office).
+  if(plan.motif==='tees')span(-end+2,end-3,8.28,t=>{
+    if(!free(t-2.7)||!free(t+2.7))return
+    const blue=0x5d80cf
+    for(const [j,l] of [1.72,1.38,1.04,.69].entries())face(t,2.93-j*.21,l,.2,blue)
+    for(let j=0;j<4;j++)face(t,2-j*.27,.35,.17,blue)
+    for(const k of [-1,1]){
+      for(const u of [1.12,1.42,1.72])face(t+k*u,2.93,.17,.2,blue)
+      for(let j=0;j<4;j++)face(t+k*2.6,2.93-j*.31,.17,.2,blue)
+    }
+  })
+  if(plan.ledge)span(-end+1.05,end-1.05,2.1,t=>{
+    // It stops at doors and hydrants.
+    if(!free(t-1)||!free(t+1)||[-20.3,21.6,-70.4,70.4,5.6].some(v=>Math.abs(v-t)<1.6))return
+    b.box('granite',at(t),x(width-.2),f+.21,.4,.42,2.08,stone(0xb7b5b6,6))
+    b.box('granite',at(t),x(width-.21),f+.44,.43,.05,2.1,stone(0xc3c1c2,6))
   })
   if(plan.motif==='plaid')run(-end,end,(lo,hi)=>{
     // Slate-coloured courses cross the white field.
@@ -237,15 +351,28 @@ function lining(b:Batch,plan:Plan,x:X,s:number,width:number,f:number,roof:number
       b.pole('lamp',at(t),x(width-.14),f+2.79,.2,.13,0xffe9c4)
     })
   }
-  if(plan.motif==='arcs'||plan.motif==='bows'){
-    const wide=plan.motif==='arcs'?1.15:.34,pitch=plan.motif==='arcs'?3.45:2.4
-    const tones=plan.motif==='bows'?[0xc9764b,0xc9764b]:plan.color===0xd9c98b?[0xe9e3c8,0xcbb666]:[0x8fc4de,0xb5d8e6]
-    span(-end+1,end-3,pitch,t=>{
-      if(!free(t)||!free(t+wide*2))return
-      for(const j of plan.motif==='arcs'?[0,1]:[0])run(t+j*wide,t+(j+1)*wide,(lo,hi)=>
-        b.sweep('paint',lo,hi,bend.map(([u,h])=>[x(width-u-.012),f+Math.max(.14,h-.012)]),tint(tones[j],gain),1,2.4))
-    })
+  // Upright panels along the bent wall, `tones` in turn.
+  const panels=(from:number,tones:readonly (readonly [number,number])[])=>{
+    let t=from
+    for(const [l,c] of tones){
+      const q=t
+      run(q,q+l,(lo,hi)=>b.sweep('paint',lo,hi,bend.map(([u,h])=>[x(width-u-.012),f+Math.max(.14,h-.012)]),tint(c,gain),1,2.4))
+      t+=l
+    }
   }
+  if(plan.motif==='arcs'){
+    const tones=(plan.tones??[]).map(c=>[1.15,c] as const),pitch=(tones.length+1)*1.15
+    span(-end+1,end-3,pitch,t=>{if(free(t)&&free(t+pitch-1.15))panels(t,tones)})
+  }
+  // Ganseogogeori: grey strips frame a pink one, split by a dark slot under a
+  // brass bowl (#6099, #18937).
+  if(plan.motif==='bows')span(-end+1,end-3,6.9,t=>{
+    if(!free(t)||!free(t+1.9))return
+    panels(t,[[.55,0xaeb0b0],[.8,0xdba38d],[.55,0xaeb0b0]])
+    const m=t+.95
+    b.box('rubber',at(m),x(width-.02),f+1.36,.02,2.4,.06,0x33291d)
+    b.pole('steel',at(m),x(width-.07),f+2.5,.075,.16,0x7b6335)
+  })
 }
 
 // Flat hood of the later stations: plain panels up to the ceiling.
@@ -325,10 +452,10 @@ export function ceiling(b:Batch,plan:Plan,x:X,width:number,roof:number,pale:Retu
     span(-end+.8,end-.8,pitch,t=>{
       if(u>inner-.3&&beside(t,mouth+.8))return
       const d=at(t),q=x(u)
-      if(gloss)glint(b,d,q,f,...(kind==='disc'?[.3,.34]:kind==='square'?[.57,.8]:kind==='cross'?[1.24,.3]:[.3,1.5]) as [number,number])
+      if(gloss)glint(b,d,q,f,...(kind==='disc'?[.3,.34]:kind==='square'?[.57,.8]:kind==='cross'?[1.24,.3]:kind==='short'?[.3,.75]:[.3,1.5]) as [number,number])
       if(kind==='disc'){b.pole('lamp',d,q,roof-.008,.11,.02,0xf4f6ff);return}
       if(kind==='square'){b.box('steel',d,q,roof-.01,.64,.02,.64,0xc6c8c8);b.box('lamp',d,q,roof-.024,.57,.012,.57,0xeef3ff);return}
-      const cross=kind==='cross',w=cross?1.24:.3,l=cross?.3:1.24
+      const cross=kind==='cross',w=cross?1.24:.3,l=cross?.3:kind==='short'?.62:1.24
       b.box('steel',d,q,roof-.012,w+.05,.024,l+.05,0xb8babb)
       for(const v of [-.07,.07])b.box('lamp',d+(cross?v:0),q+(cross?0:v),roof-.03,cross?w:.075,.014,cross?.075:l,0xeaf2ff)
     })
@@ -338,7 +465,15 @@ export function ceiling(b:Batch,plan:Plan,x:X,width:number,roof:number,pale:Retu
       for(const [r,h,c] of [[.3,.014,0x8e9092],[.24,.02,0xd8d9d8],[.13,.026,0x9b9d9e]] as const)octagon(b,at,x,t,u,r,roof-h,'paint',c)})
     return
   }
-  span(-end+3,end-3,8.4,t=>{
+  // A square grille hangs between each two of the short lights (#23126).
+  const short=plan.lamps.find(([k])=>k==='short')
+  span(-end+3,end-3,short?short[2]:8.4,t=>{
+    if(plan.cowls)return cowl(b,at,x,t+1.9,1.9,roof)
+    if(short){
+      b.box('steel',at(t+short[2]/2),x(short[1]),roof-.012,.42,.02,.42,0xb5b7b6)
+      for(let i=0;i<4;i++)b.box('rubber',at(t+short[2]/2),x(short[1]-.15+i*.1),roof-.024,.035,.008,.36,0x3b3d3e)
+      return
+    }
     b.box('steel',at(t+1.9),x(1.7),roof-.012,.62,.02,.62,0xb5b7b6)
     for(let i=0;i<4;i++)b.box('rubber',at(t+1.9),x(1.48+i*.147),roof-.024,.05,.008,.54,0x3b3d3e)
   })
@@ -348,6 +483,11 @@ export function ceiling(b:Batch,plan:Plan,x:X,width:number,roof:number,pale:Retu
 function plate(b:Batch,at:At,x:X,t:number,u:number,r:number,h:number,key:string,c:number|ReturnType<typeof tint>){
   const p=(i:number)=>b.coord(at(t)+Math.cos(PI*i/8)*r,x(u)+Math.sin(PI*i/8)*r,h)
   for(let i=0;i<7;i++)b.quad(key,p(i),p(i+1),p(14-i),p(15-i),c)
+}
+
+/** A round air outlet: rings round a dark gap (#1058, #4287). */
+export function cowl(b:Batch,at:At,x:X,t:number,u:number,roof:number){
+  for(const [r,h,c] of [[.32,.012,0xb9bbbb],[.27,.018,0x4a4c4d],[.24,.024,0xd5d6d5]] as const)plate(b,at,x,t,u,r,roof-h,'paint',c)
 }
 
 // A flat eight-sided plate below the ceiling.
@@ -361,11 +501,11 @@ function octagon(b:Batch,at:At,x:X,t:number,u:number,e:number,h:number,key:strin
 export function posts(b:Batch,post:Post,x:X,f:number,roof:number,at:At,end:number,beside:(t:number,reach?:number)=>boolean,u=3.95){
   const h=roof-f,glow=post.dim??1
   // Tiles need facets as wide as two of them; the joints then stay true.
-  const drum=(t:number,r:number,lo:number,hi:number,color:number,key='square-tile')=>{
-    const n=post.zigzag?12:11,at_=(i:number,k:number)=>{
+  const drum=(t:number,r:number,lo:number,hi:number,color:number,key=post.bond?'wall-brick':'square-tile')=>{
+    const n=post.bond?18:post.zigzag?12:11,at_=(i:number,k:number)=>{
       const q=2*PI*i/n;return b.coord(at(t)+Math.cos(q)*r,x(u)+Math.sin(q)*r,f+k)
     }
-    for(let i=0;i<n;i++)b.quad(key,at_(i,lo),at_(i+1,lo),at_(i+1,hi),at_(i,hi),tint(color,3*glow),post.fine?.345:.69)
+    for(let i=0;i<n;i++)b.quad(key,at_(i,lo),at_(i+1,lo),at_(i+1,hi),at_(i,hi),tint(color,3*glow),post.bond?.426:post.fine?.345:.69)
   }
   for(let i=-8;i<=8;i++){
     const t=i*8.4,d=at(t)
@@ -409,7 +549,9 @@ export function posts(b:Batch,post:Post,x:X,f:number,roof:number,at:At,end:numbe
     }else if(post.kind==='panel'){
       b.box('paint',d,x(u),f+h/2,.92,h,.92,tint(post.color,2.5))
       b.box('granite',d,x(u),f+.065,.96,.13,.96,post.base??0x343536)
-      for(const q of [.9,1.8,2.7])b.box('base',d,x(u),f+q,.928,.01,.928,joint)
+      if(post.sash)b.box('paint',d,x(u),f+2.8,.93,.42,.93,tint(post.sash,2.6))
+      if(post.rings)for(const q of [1.3,2.57,3.03])b.box('steel',d,x(u),f+q,.945,.05,.945,0xc3c5c5)
+      else for(const q of [.9,1.8,2.7])b.box('base',d,x(u),f+q,.928,.01,.928,joint)
     }else{
       const tile=post.kind==='mosaic'
       if(tile)for(const k of [-1,1]){

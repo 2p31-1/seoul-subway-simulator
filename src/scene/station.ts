@@ -32,7 +32,7 @@ import {incheon1Bank,incheon1Interior,incheon1Underground} from './stations/inch
 import {shutScreens} from './stations/incheon1-islands.ts'
 import {aisle,bankFlight,incheon2Hall,incheon2Interior,incheon2Underground} from './stations/incheon2-underground.ts'
 import {barEdge,barFence} from './stations/seohae.ts'
-import {seohaeBank,seohaeInterior,seohaeUnderground} from './stations/seohae-underground.ts'
+import {seohaeBank,seohaeInterior,seohaeLane,seohaeUnderground} from './stations/seohae-underground.ts'
 import {gayangStation,gayangAprons,gayangDoors,updateGayang} from './gayang.ts'
 import {gimpoTransfer} from './gimpo-transfer.ts'
 import {incheonTerminal} from './incheon-terminal.ts'
@@ -260,7 +260,8 @@ export class Station {
       if(this.fitted){
         // The hall takes the bank of stairs which climbs along the track.
         const bank=st.d+(c.line.code==='Ka'?incheon1Bank:c.line.code==='Ki'?seohaeBank:0),mid=(wall+farWall)/2
-        const near=(wall-st.edge-aisle)/2,wide=st.side>0?block:-st.edge-aisle-wall
+        const lane=c.line.code==='Ki'?seohaeLane(st.stop.code):aisle
+        const near=(wall-st.edge-lane)/2,wide=st.side>0?block:-st.edge-lane-wall
         const stairs=(st.side>0?[mid]:[near,wall+farWall-near]).map(x=>bankFlight(bank,x,wide))
         this.hall=planHall(st,floor,y,wall,farWall,stairs.map(s=>s.flight),stairs[0])
       }else this.hall=planHall(st,floor,y,wall,farWall,(st.side>0?[low]:[low,wall+farWall-low]).map(x=>flight(st.d-9.5,x,width,y-floor)))
@@ -817,7 +818,8 @@ export class Station {
         else if(this.c.line.code==='Kh'&&this.outdoor)doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,true,true,0xe0c4e6)
         else if(open)doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,this.y,this.padded&&'single',false)
         else if(this.finish?.doors&&!this.fit&&(!this.outdoor||this.doorPads)&&!this.details[edgeX>gap/2?1:0].forest)
-          doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,edgeCeiling(this.form,this.mixed?edgeX<gapAt(this.c,st.d):side>0&&!this.single,f,this.y),/^K[cl]$/.test(this.c.line.code)?'single':this.doorPads,true,this.yellow)
+          doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,edgeCeiling(this.form,this.mixed?edgeX<gapAt(this.c,st.d):side>0&&!this.single,f,this.y),/^K[acl]$/.test(this.c.line.code)?'single':this.doorPads,true,this.yellow)
+        else if(this.fitted&&/^K[ab]$/.test(this.c.line.code))doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions],edgeX,s,f,width,this.y,'arrows',false)
         if(uLineHall(this.c.line.code,st.stop.code)){
           const outer=Math.max(...this.aprons.map(p=>s>0?p.right-edgeX:edgeX-p.left))
           uLineMarks(b,positions,edgeX,s,f,outer,belowConcourse(st)?{d:platformAccess(this.c,st)}:undefined)
