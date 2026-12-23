@@ -7,6 +7,7 @@ import {stairSides} from './stations/stair-sides.ts'
 import {fretKey,twinSeats,octagonBench,plasticSeats,ringSeats,slabSeats,wallSeat,spiralKeys,stoneColumn,stoneRadius} from './stations/plastic-seats.ts'
 import {stationKey} from './stations/ansan-line.ts'
 import {floorPattern,layFloor} from './stations/line-floors.ts'
+import {hangingDisplays,wallCabinet,wallChart,wallPhone,wireBasket} from './stations/platform-charts.ts'
 import {paintWall,wallPattern} from './stations/wall-patterns.ts'
 import {bucketSeats,columnHead,doorwayMarks,guideWay,finishPitch,floorFinish,orangePads,platformFinish,railwayOpen,secondPhase,slabBench,tactileTint,throughRail,steelStools,loopBench,tileShaft,postLight,wallLight,slabRoute,type Finish} from './platform-finish.ts'
 import {centreBoards,centreWall,stripeFlank,wallHalf} from './stations/centre-wall.ts'
@@ -19,7 +20,7 @@ import {elevated,finish,lineTwoLook,repeats,stairAxis} from './stations/line2-fi
 import {centreBlock,centreBlocks,footSeat,footSeats,twinBench,twinBenches,wallShops} from './stations/line34-props.ts'
 import {platformShop} from './stations/platform-furniture.ts'
 import {metroKit,wallKit} from './stations/metro-kit.ts'
-import {agedYellow,airOutlet,edgeCeiling,formBetween,formCeiling,formDado,formFloor,formOuter,formPiers,formSpine,escalator,flightSides,formStep,liftWidth,wallRuns,platformForm,type Form} from './stations/platform-form.ts'
+import {agedYellow,airOutlet,edgeCeiling,formBetween,formCeiling,formDado,formFloor,formOuter,formPiers,formSpine,escalator,flightSides,formStep,liftWidth,wallBow,bowStep,bentPlate,wallRuns,platformForm,type Form} from './stations/platform-form.ts'
 import {daebangAprons} from './daebang-platforms.ts'
 import {splitAprons,splitSide} from './split-side.ts'
 import {fourAprons} from './wide-yards.ts'
@@ -681,7 +682,12 @@ export class Station {
       const beside=this.single?sign===-side:this.mixed?sign<0:side<0
       if(beside&&!this.isle&&(this.single||!this.stacked)&&(this.finish||detail.bench!==undefined||detail.benchSeatCount)){
         for(const off of st.half<=20.8?[-14.1,14.1]:[-37.6,-18.8,18.8,37.6]){
-          if(Math.abs(off)+2<st.half&&st.d+off>a&&st.d+off<z)this.bench(st.d+off,x+sign*.51,-sign)
+          if(Math.abs(off)+2<st.half&&st.d+off>a&&st.d+off<z){
+            this.bench(st.d+off,x+sign*.51,-sign)
+            // Wall benches of Lines 5 and 6 stand two together.
+            if(second&&this.labels.charts&&Math.abs(off)<20&&st.d+off-2.6>a)wireBasket(b,st.d+off-2,x+sign*.42,f)
+            if(second&&this.labels.charts&&Math.abs(off+2.4)+2<st.half&&st.d+off+3.4<z)this.bench(st.d+off+2.4,x+sign*.51,-sign)
+          }
         }
       }
       const high=this.elevated?(this.shibuya?1.68:f+1.63):y
@@ -707,6 +713,10 @@ export class Station {
         if(this.form?.jut&&(sign>0?a:z)===st.d+sign*this.form.jut[0])formStep(b,this.form,st.d,sign>0?wall:farWall,sign,f,high,wallMat,tileSize,pattern?.tile??detail.tile??this.survey.tile??finish)
         if(pattern&&wallKind)paintWall(b,pattern,{a,z,x,sign,floor:f,top:high,centre:st.d,half:st.half,dir:this.c.dir,wall:wallKind,light:luminous,shade:wallLight(this.c.line.code,high)})
       }
+      // In some bored halls the wall leans in from below the name band, and
+      // everything on it follows.
+      const near=this.aprons.reduce((p,q)=>Math.abs((p.left+p.right)/2-x)<Math.abs((q.left+q.right)/2-x)?p:q)
+      const bow=beside&&this.form?wallBow(this.form,near.right-near.left,y-f):undefined
       const bands=this.c.line.code==='Kl'?[[f+.022,.044,0x5c5e61]]:detail.forest?[[f+.054,.108,0x626161]]:this.labels.plaque?[[f+.06,.12,0x2a2829],...(this.labels.plaque.bands??[])]:
         ginza?[[.89,.2,dark],[3.91,.255,trim],[3.73,.052,0x908a7c]]:
         kyobashi?[[f+.11,.22,dark],[3.53,.17,0x795d41],[3.76,.27,0xb6a28a]]:[[f+.11,.22,dark],[f+.48,.056,trim],[3.34,.11,trim],[3.5,.03,dark]]
@@ -716,7 +726,8 @@ export class Station {
         // Match the light level of the printed sign across wall joints.
         const enamel=this.labels.plaque?.enamel&&height>f+.1
         const q=x+.022*sign,light=enamel?.647:1
-        b.sweep(enamel?'strip':'paint',a,z,[[q,height-size/2,light],[q,height+size/2,light]],color)
+        const line:ProfilePoint[]=bow?[-.5,-.25,0,.25,.5].map(o=>[q+bow(height+size*o-f)*sign,height+size*o,light]):[[q,height-size/2,light],[q,height+size/2,light]]
+        b.sweep(enamel?'strip':'paint',a,z,line,color,1,bow?bowStep:3.2)
       }
       const hall=hallAt(this.form,st.d,sign>0?wall:farWall,sign,this.c.dir)
       if(hall&&x===hall.rear)wideHall(b,hall,{f,y,top:high,wall:wallMat,tile:wallKind?finishPitch[`wall-${wallKind}`]:1,color:pattern?.tile??detail.tile??this.survey.tile??finish,
@@ -742,7 +753,8 @@ export class Station {
       }
       const bare=/^K(5M?|[678])$/.test(this.c.line.code)&&!detail.forest
       // No posters are seen on the walls of the Byeollae extension.
-      const plain=bare&&this.c.line.code==='K8'&&Number(st.stop.code)<810
+      // The walls from Gangil to Hanam Geomdansan have no large route maps either.
+      const plain=bare&&(this.c.line.code==='K8'&&Number(st.stop.code)<810||this.c.line.code==='K5'&&Number(st.stop.code)>553)
       const kit=beside&&!leaning&&!this.form?.lining&&metroKit(this.c.line,st.stop.code)
       let index=0
       for(let d=st.d-Math.floor((st.half-3)/4.7)*4.7;d<z-2.06;d+=4.7,index++){
@@ -777,17 +789,25 @@ export class Station {
             if(edge!=null)b.box('steel',d,x+.037*sign,h,.074,height+.054,width+.054,edge)
             // Allow for the chord of the board against a curved wall.
             // At Yeonsinnae the arrow otherwise sinks into the colour band.
-            b.face(this.labels.nameFor(sign<0),d,x+.078*sign,h,width,height,facing)
+            if(bow)b.place(bentPlate(bow,h-f,height),this.labels.nameFor(sign<0),d,x+.078*sign,h,width,height,1,undefined,facing)
+            else b.face(this.labels.nameFor(sign<0),d,x+.078*sign,h,width,height,facing)
           }else if(isLabel){
             b.box('steel',d,x+.073*sign,h,.126,.861,3.96,0x333c44)
             b.face(this.labels.nameFor(sign<0),d,x+.145*sign,h,3.83,.8,facing)
           }else if(detail.forest&&Math.abs(slot)!==10){
             forestBay(b,d,x,sign,f,(slot%2===0?1:-1)*this.c.dir)
           }else if(plain||bare&&(index%5===2?index%10!==2:index%6!==0)){
-            // Walls of Lines 5 to 8 carry the band, benches and few posters.
+            // Framed charts and emergency phones hang in some of the open bays,
+            // clear of the stairs.
+            const {charts}=this.labels
+            if(beside&&second&&charts&&(d<st.d-14||d>st.d+3)){
+              if(index%6===5)wallChart(b,charts,d,x,sign,f,this.c.line.code==='K6',bow)
+              else if(index%12===9)wallPhone(b,charts,d,x,sign,f,bow)
+              else if(index%12===3)wallCabinet(b,d,x,sign,f,bow)
+            }
           }else if(!detail.forest&&index%5===2&&(beside&&second||metro&&index%10!==2)){
             // Metro walls stay bare between a few framed charts. Lines 5 to 8
-            // have no wall chart, their route maps are on the screen doors.
+            // carry the band, benches and few posters instead.
           }else if(index%5===2&&beside||detail.forest){
             // Framed charts on Lines 7 and 8 are not wider than a pair of posters.
             const w=/^K[78]$/.test(this.c.line.code)?2.9:4.53
@@ -894,8 +914,11 @@ export class Station {
           const from=edgeX+s*((this.padded?.754:.792)+(this.finish.patch?.304:0))
           if(p)guideWay(b,positions,from,wellCentre(this.c,st,p.left,p.right),well?well.d-7.52:st.d-9.07,f)
         }
-        if(!own&&!open&&this.finish?.doors&&!this.fit&&(!this.outdoor||this.doorPads)&&!this.details[edgeX>gap/2?1:0].forest)
+        if(!own&&!open&&this.finish?.doors&&!this.fit&&(!this.outdoor||this.doorPads)&&!this.details[edgeX>gap/2?1:0].forest){
           doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions].sort((a,b)=>a-b),edgeX,s,f,width,edgeCeiling(this.form,this.mixed?edgeX<gapAt(this.c,st.d):side>0&&!this.single,f,this.y),/^K[cl]$/.test(this.c.line.code)?'single':this.doorPads,true,this.yellow)
+          if(this.labels.charts&&secondPhase(this.c.line.code,st.stop.code))
+            hangingDisplays(b,this.labels.charts,positions,edgeX,s,f,edgeCeiling(this.form,this.mixed?edgeX<gapAt(this.c,st.d):side>0&&!this.single,f,this.y),st.d+1.97)
+        }
         else if(!own&&!orange&&!open&&this.fitted&&/^K[ab]$/.test(this.c.line.code))doorwayMarks(b,[...extensions.flatMap(e=>e.doors),...positions],edgeX,s,f,width,this.y,'arrows',false)
         if(uLineHall(this.c.line.code,st.stop.code)){
           const outer=Math.max(...this.aprons.map(p=>s>0?p.right-edgeX:edgeX-p.left))
@@ -1321,6 +1344,7 @@ export class Station {
       if(nearStair||block&&d>block[0]-5.8&&d<block[1])continue
       const near=this.details[0]
       const wallBench=(this.single||!isle&&!this.stacked)&&(finish||near.bench!==undefined||near.benchSeatCount||near.forest)
+      if(isle&&divider===undefined&&i%5===2&&this.labels.charts&&/^K[56]/.test(this.c.line.code)&&![4,5].includes(Math.round(Math.abs(d-st.d)/6.2)))wireBasket(b,d+1.25,column,f)
       if(!wallBench&&!islandSeats&&!plastic?.ring&&plastic?.twin===undefined&&i%3===1&&i<count*2-1)this.bench(d+3.1,column+s*.22,s)
       if(!wallBench&&divider===undefined&&i%5===0&&!(plastic?.octagon&&i%4===1)&&i<count*2-1)this.vending(d+2.06,isle?center+.07:this.wall+.44,s,isle&&finish?.vending?new T.Color(finish.vending).getHex():undefined)
       if(!near.forest&&!islandSeats&&plastic?.twin===undefined&&i%4===2&&i<count*2-1&&!(finish&&(!isle||this.single))){

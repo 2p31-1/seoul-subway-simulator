@@ -25,14 +25,14 @@ export function exitShape(e:Exit){
   // Slabs over glass walls belong to the kit with two broad front piers, and
   // slabs over low stone walls to the older one on four posts.
   const known=(['portal','wedge','gate','curve','slope','hood','ramp'] as const).find(k=>listed(k,id))??(listed('level',id)?'curve':undefined)
-  const read=form.cap||form.pier||form.gate||form.visor||form.round||form.slope||form.glaze
+  const read=form.cap||form.pier||form.flare||form.visor||form.round||form.slope||form.glaze
   const shape:Shape=hoops(e)||single(e)?'gate':e.roof==='open'||e.roof==='wall'||read?'plain':known??(
     e.roof==='slab'?e.wall==='glass'?'portal':'wedge':'plain')
   const pole=form.pole??totems.find(k=>listed(k,id))
   // The pillars of Incheon name the exit. Its roofs carry no board.
   const bare=(pole==='sky'||pole==='aqua'||pole==='plum'||pole==='slate'||pole==='amber')||single(e)!==undefined
   return {shape,pole,bare,
-    stone:e.roof==='open'&&(form.stone||listed('stone',id)),iron:e.roof==='open'&&(form.iron||listed('stone',id))}
+    stone:form.stone||e.roof==='open'&&listed('stone',id),iron:e.roof==='open'&&(form.iron||listed('stone',id))}
 }
 
 type Corner=readonly [u:number,h:number,v:number]

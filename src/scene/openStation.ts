@@ -8,6 +8,7 @@ import {geumjeongStation} from './geumjeong.ts'
 import {dangsanStation,dangsanDoors} from './dangsan.ts'
 import {platformDetails} from './platform-details.ts'
 import {doorFinish,finishPitch,orangePads,railwayOpen,unlitByDay} from './platform-finish.ts'
+import {glassChart} from './stations/platform-charts.ts'
 import {doorHead,doorPanes} from './stations/door-heads.ts'
 import {stationSurvey} from './station-survey.ts'
 import {jayangStation} from './jayang.ts'
@@ -226,7 +227,8 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
     }
     if(orange)b.sweep('paint',a,z,[[q,top],[q,top+.064]],jamb)
     else if(!strip&&!maker?.plain)b.sweep('paint',a,z,maker?.strip?[[q,top+.004],[q,top+maker.strip]]:[[q,top+.068],[q,top+(gtx?.16:gold?.125:.099)]],trim)
-    if(strip?.band!==undefined)b.sweep('paint',a,z,[[x+v*.1225,top+.13],[x+v*.1225,top+.53]],strip.band)
+    // As bright as the printed name strips, so that both read as one band.
+    if(strip?.band!==undefined)b.sweep('strip',a,z,[[x+v*.1225,top+.13,.647],[x+v*.1225,top+.53,.647]],strip.band)
     if(strip?.stripe)b.sweep('paint',a,z,[[q,top+.488],[q,top+.516]],trim)
     // Names on the Gyeongui-Jungang and Gyeongchun heads stand below both seams.
     for(const h of /^K[cf]/.test(b.course.line.code)&&!maker?[.51,.57]:[.32,.55])b.sweep('base',a,z,[[q,top+h],[q,top+h+.009]],0x787e85)
@@ -290,6 +292,9 @@ export function stationDoors(b:Batch,labels:Signs,positions:number[],edge:number
   positions.forEach((d,i)=>{
     fixed(cursor,d-width*.5)
     if(panes?.ads&&i%2&&d-width*.5-cursor>1.9&&(display===undefined||Math.abs((cursor+d-width*.5)/2-display)>2.6))adFrame(b,(cursor+d-width*.5)/2,x+s*.02,s,f,Math.min(2.3,d-width*.5-cursor-.3),labels.ads[(i>>1)%4],i%8===7)
+    // One sheet to a car, on the pane beside its third door.
+    else if(panes&&labels.charts&&i%4===2&&d-width*.5-cursor>1.2&&(display===undefined||Math.abs(cursor+.84-display)>1.9))
+      glassChart(b,labels.charts,cursor+Math.min(.84,(d-width*.5-cursor)/Math.ceil((d-width*.5-cursor)/1.68)/2),x-s*.045,s,f,1.16)
     if(labels.gateAd&&i%6===3&&d-width*.5-cursor>1.9&&(display===undefined||Math.abs((cursor+d-width*.5)/2-display)>2.6)){
       // A notice as high as the doors under a lit box: photos 30243 and 30218.
       const q=(cursor+d-width*.5)/2,w=Math.min(2.6,d-width*.5-cursor-.2)
