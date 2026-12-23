@@ -14,6 +14,8 @@ import {finishPitch,floorFinish} from '../platform-finish.ts'
 import {gapAt} from '../way.ts'
 import {migeumWave} from './migeum-wall.ts'
 import {seohyeonBay} from './seohyeon-wall.ts'
+import {smokeGlass} from './smoke-glass.ts'
+import {suseoBay} from './suseo-wall.ts'
 import {forestBay,platformDetails} from '../platform-details.ts'
 
 export type Signs=ReturnType<typeof signs>
@@ -120,6 +122,10 @@ export type Fit={
   across?:{wall:number,foot:[number,number],bands:[number,number,number][]}
   /** Stepped tile picture of Seohyeon round the name boards. */
   steps?:boolean
+  /** Blue courses and quarter circles of Suseo round the name boards. */
+  arcs?:boolean
+  /** Smoke glass across the ceiling before the stairs. */
+  smoke?:boolean
   /** Green stepped wave of Migeum along the foot of the wall. */
   wave?:boolean
   /** Folded steel sheet with upright ribs instead of wall panels. */
@@ -438,6 +444,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     for(const flight of flights)for(const draw of [descent,coreFoot,exitCorner])draw(at,width,...flight)
     furniture(at,x,s,well)
     if(fit.ribs)ribs(at,width,...fit.ribs)
+    if(fit.smoke)for(const [well,e] of flights)smokeGlass(b,well-e*2.3,at,1.1,width-.04,roof)
     if(fit.guide)for(const flight of flights)guide(at,width,flight)
     inlay(at,width,1.9,width-.3)
     if(fit.columns){
@@ -931,6 +938,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     // Full-height glass panels fill the wall from the skirting to the ceiling.
     const level=h>2?f+(fit.skirt+fit.roof)/2:fit.form==='arch'?f+1.9:f+(fit.level??1.62)+(plaque?.lift??0)
     if(fit.wave)migeumWave(b,x,s,f,a,z,d=>inWell(d,-1.4))
+    if(fit.arcs)for(const d of marks(16,8*dir))suseoBay(b,d,x,s,f,a,z)
     if(fit.steps)for(const [i,d] of marks(16,8*dir).entries())seohyeonBay(b,d,x,s,f,i%2>0,a,z)
     for(const d of marks(16,8*dir)){
       if(inWell(d,w/2+.3))continue
@@ -1077,6 +1085,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
         if(!inWell(d+o*(fit.columns!.r+1.2),.6))cube(d+o*(fit.columns!.r+1.1),centre+k)
     }
     if(fit.arcade)for(const s of [-1,1])arcade(centre,s)
+    if(fit.smoke)for(const [well,e] of flights)smokeGlass(b,well-e*2.3,u=>centre+u,-half+1.1,half-1.1,roof)
     // The flights rise beside each other in the middle of the island.
     for(const flight of flights)for(const draw of [descent,coreFoot,exitCorner])draw(u=>centre-1.37+u,2.74,...flight)
     // Islands have no wall behind them. The plates hang on the stair panels.
