@@ -22,7 +22,7 @@ import {drawDongincheon} from './dongincheon.ts'
 import {drawOsanCentre,osanFront} from './osan-centre.ts'
 import {archFront,barrelStair,byeongjeomFront,curvedEnd,dongamFront,bowedFront,discSign,floatingRoof,oriel,risingEnd,sweptRoof,brow,frontBlock,frontMouth,jiksanFront,hallFront,hallRoof,liftTower} from './hall-front.ts'
 import {doorHead,doorSpan,trackD,type Hall as TicketHall} from '../concourse.ts'
-import {planEndHall,planUnderHall} from './bridge-hall.ts'
+import {deckShell,planDeckHall,planEndHall,planUnderHall} from './bridge-hall.ts'
 import {underStation} from './under-station.ts'
 import {basketStops,litterBasket,phoneStops,islandRoom,platformShop,roomStops,postPhone,wallSeats,shopStops,vendingPair,vendingStops} from './platform-furniture.ts'
 
@@ -960,7 +960,12 @@ export function gyeonginStation(b:Batch,st:Platform,aprons:Apron[],labels:Labels
     // Asan (#290, #33427): the glazed walls stand beyond the outer roads.
     if(whole&&st.siding==='outer')for(const [x,s] of [[left+.02,-1],[right-.02,1]])edge(b,st,x,s,a,z,-.15,common,shape)
     if(st.stop.code==='P176')onyangSides(b,a,z,left,right)
-    if(bridge)overpass(b,st.d+5,left,right,common.fascia??0x2e5986,false)
+    if(bridge){
+      // Somebody on foot can go up into the building over the tracks.
+      const fascia=common.fascia??0x2e5986,upper=planDeckHall(b,st,aprons,left,right)
+      if(upper)deckShell(b,st,left,right,upper,fascia)
+      overpass(b,st.d+5,left,right,fascia,false,undefined,upper)
+    }
     catenary(b,st,left,right,false,false)
     return
   }
