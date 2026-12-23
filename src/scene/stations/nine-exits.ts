@@ -1,14 +1,16 @@
 import type {Batch} from '../geometry.ts'
 import type {Site} from './exit-form.ts'
+import {ring} from './gurae-ring.ts'
 
-// Three street exits of Line 9 that share their shape with no other station.
+// Street exits that share their shape with no other station.
 // Local u runs across the mouth and v into the exit. Sizes are estimates from
 // people, steps and handrails. See docs/seoul-exit-shape.md.
 type Exit={width:number,length:number,apron:number[]}
-export type Single='tube'|'shell'|'court'
+export type Single='tube'|'shell'|'court'|'ring'
 
 export function singleExit(b:Batch,e:Exit,s:Site,kind:Single){
-  (kind==='tube'?tube:kind==='shell'?shell:court)(b,e,s)
+  if(kind==='ring')return ring(b,s)
+  ;(kind==='tube'?tube:kind==='shell'?shell:court)(b,e,s)
 }
 
 /** Dongjak 6: a level glass barrel behind a broad ring of dull metal, on low

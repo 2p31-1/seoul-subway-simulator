@@ -9,7 +9,7 @@
 | 어천 | 초록 곡선 보가 선로와 승강장을 함께 덮고 채광창은 없다. 흰 벽기둥 사이마다 윗변이 휜 창이 있다. 선로 아래층에도 같은 간격의 휜 창이 이어진다. | [2020년 승강장](https://commons.wikimedia.org/wiki/File:20201002_%EC%96%B4%EC%B2%9C%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [출입구](https://commons.wikimedia.org/wiki/File:20201002_%EC%96%B4%EC%B2%9C%EC%97%AD_1%EB%B2%88%EC%B6%9C%EA%B5%AC.jpg), [2019년 공사 중 단면](https://commons.wikimedia.org/wiki/File:Eocheon_Station_20190630_135857.jpg) | 처마 5.6 m, 마루 9.1 m, 한 칸 6.5 m |
 | 월곶 | 흰 곡선 뼈대에 흰 막을 씌웠다. 바깥에서는 뾰족하게 늘어진 막과 가는 기둥이 한 칸마다 되풀이된다. 선로 위에는 긴 채광창이 있다. | [승강장](https://commons.wikimedia.org/wiki/File:Q547111_Wolgot_A02.jpg), [외관](https://commons.wikimedia.org/wiki/File:Seoul_K252_Wolgot_Building.jpg) | 처마 5.7 m, 마루 9.6 m, 한 칸 8.2 m |
 | 소래포구 | 구멍 난 곡선 보와 갈색 골판 천장이 선로와 승강장을 함께 덮는다. 바깥벽은 거의 전부 유리다. 표지 기둥은 가는 관 네 개와 금속 받침으로 되어 있다. | [2021년 승강장](https://commons.wikimedia.org/wiki/File:20210803_%EC%86%8C%EB%9E%98%ED%8F%AC%EA%B5%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [외관](https://commons.wikimedia.org/wiki/File:%EC%86%8C%EB%9E%98%ED%8F%AC%EA%B5%AC%EC%97%AD_2%EB%B2%88_%EC%B6%9C%EA%B5%AC_%EC%86%8C%EB%9E%98%EC%97%AD%EB%A1%9C_%EB%B0%A9%EB%A9%B4.jpg) | 처마 5.9 m, 마루 9.7 m |
-| 인천논현 | 곧은 지붕면 두 개가 선로 위 채광창 쪽으로 올라간다. 굵은 흰 원기둥이 있고, 바깥 창 위에 반원 틀이 줄지어 있다. | [승강장](https://commons.wikimedia.org/wiki/File:Incheon_Nonhyeon_Station_platform.JPG), [외관](https://commons.wikimedia.org/wiki/File:%EC%9D%B8%EC%B2%9C%EB%85%BC%ED%98%84%EC%97%AD_2026%EB%85%84_1%EC%9B%94%EC%9D%98_%ED%92%8D%EA%B2%BD.jpg) | 처마 6.7 m, 마루 9.3 m. 반원 틀 간격 5.4 m |
+| 인천논현 | 곧은 지붕면 두 개가 선로 위 채광창 쪽으로 올라간다. 굵은 흰 원기둥에 벽돌색의 가는 줄눈이 있고, 바깥 창 위에 반원 틀이 줄지어 있다. | [승강장](https://commons.wikimedia.org/wiki/File:Incheon_Nonhyeon_Station_platform.JPG), [외관](https://commons.wikimedia.org/wiki/File:%EC%9D%B8%EC%B2%9C%EB%85%BC%ED%98%84%EC%97%AD_2026%EB%85%84_1%EC%9B%94%EC%9D%98_%ED%92%8D%EA%B2%BD.jpg) | 처마 6.7 m, 마루 9.3 m. 반원 틀 간격 5.4 m |
 | 호구포 | 낮은 맞배지붕과 회색 철골, 좁은 채광창이 있다. 벽은 위쪽이 막혀 있고 비스듬한 유리 띠가 벽을 가른다. | [승강장](https://commons.wikimedia.org/wiki/File:Hogupo_Station_platform.JPG), [외관](https://commons.wikimedia.org/wiki/File:Hogupo_Station.JPG) | 처마 7.1 m, 마루 9.2 m. 유리 띠 간격 9.4 m |
 | 원인재 | 얕은 곡면 지붕의 보에 둥근 구멍이 있다. 베이지색 벽판 위에 큰 창이 있고 벽 기둥에 역명판이 붙는다. | [승강장](https://commons.wikimedia.org/wiki/File:Q20399_Woninjae_A02.jpg) | 처마 5.9 m, 마루 8.9 m. 둥근 구멍은 네모난 틈으로 줄여 표현했다. |
 | 죽전 | 넓은 지붕 하나가 섬식 승강장 두 개와 네 선로를 덮는다. 지붕 끝은 창 쪽으로 휘어 내려오고, 밝은 철골 사이에 네모난 채광창이 있다. 흰 원기둥은 아래쪽이 올리브색이다. | [2025년 승강장](https://commons.wikimedia.org/wiki/File:20250713_%EC%A3%BD%EC%A0%84%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [안전문이 없던 때](https://commons.wikimedia.org/wiki/File:Jukjeon_Station_Flatform.jpg) | 처마 5.3 m, 마루 9.6 m, 뼈대 간격 7.6 m. 채광창 자리는 고르게 폈다. 대합실의 굵은 기둥을 근거로 계단이 아래로 내려가게 했다. |
@@ -44,8 +44,8 @@
 
 | 역 | 사진에서 확인한 모습 | 근거 | 추정하거나 줄인 것 |
 |---|---|---|---|
-| 야목 | 초록 원기둥과 보. 선로 옆에 3층 역사가 있고 주황 판, 푸른 유리, 비스듬히 올라가는 노란 띠가 정면을 이룬다. | [승강장](https://commons.wikimedia.org/wiki/File:20201007_%EC%95%BC%EB%AA%A9%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [역사](https://commons.wikimedia.org/wiki/File:Yamok_Station_20240719_%2808%29_01.jpg) | 층높이, 노란 띠의 기울기. 반대쪽 끝의 둥근 유리면은 만들지 않았다. |
-| 사리 | 초록 원기둥과 보. 흰 역사가 선로 위를 건너고 얕게 휜 지붕의 끝이 황토색이다. | [승강장](https://commons.wikimedia.org/wiki/File:20200917_%EC%82%AC%EB%A6%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [출입구](https://commons.wikimedia.org/wiki/File:20200917_%EC%82%AC%EB%A6%AC%EC%97%AD_1%EB%B2%88%EC%B6%9C%EA%B5%AC.jpg) | 옆에 붙은 유리 건물은 생략했다. |
+| 야목 | 초록 원기둥과 보. 기둥과 빗물관의 1.4 m 높이에 노랑·검정 사선 띠를 감았다. 선로 옆에 3층 역사가 있고 주황 판, 푸른 유리, 비스듬히 올라가는 노란 띠가 정면을 이룬다. | [승강장](https://commons.wikimedia.org/wiki/File:20201007_%EC%95%BC%EB%AA%A9%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [역사](https://commons.wikimedia.org/wiki/File:Yamok_Station_20240719_%2808%29_01.jpg) | 층높이, 노란 띠의 기울기. 반대쪽 끝의 둥근 유리면은 만들지 않았다. |
+| 사리 | 초록 원기둥과 보. 기둥 밑에 퍼진 은색 받침이 있고 빗물관 아래쪽에 노랑·검정 사선 띠를 감았다. 흰 역사가 선로 위를 건너고 얕게 휜 지붕의 끝이 황토색이다. | [승강장](https://commons.wikimedia.org/wiki/File:20200917_%EC%82%AC%EB%A6%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [출입구](https://commons.wikimedia.org/wiki/File:20200917_%EC%82%AC%EB%A6%AC%EC%97%AD_1%EB%B2%88%EC%B6%9C%EA%B5%AC.jpg) | 옆에 붙은 유리 건물은 생략했다. |
 | 달월 | 바깥벽에 주황 판, 이어진 창, 베이지색 처마가 층을 이루고 아래는 콘크리트 옹벽이다. 옆의 단층 역사는 주황 판과 휘어진 유리 정면이다. | [승강장](https://commons.wikimedia.org/wiki/File:Darwol_Station_Platform_20240728.jpg), [역사](https://commons.wikimedia.org/wiki/File:Darwol_Station_20240728.jpg), [바깥벽](https://commons.wikimedia.org/wiki/File:Darwol_Station_Flagpole_20240728_%2802%29.jpg) | 창 간격 1.5 m, 역사 높이 6.4 m |
 | 남동인더스파크 | 출입구 위에 역명을 단 반투명 유리벽이 있고 흰 삼각 철탑 다섯 개가 붙어 있다. 그 아래에 노란 차양이 있다. | [정면](https://commons.wikimedia.org/wiki/File:Namdong_Induspark_Station_2.JPG), [2024년 정면](https://commons.wikimedia.org/wiki/File:%EB%82%A8%EB%8F%99%EC%9D%B8%EB%8D%94%EC%8A%A4%ED%8C%8C%ED%81%AC%EC%97%AD_2_2024.jpg) | 유리벽 길이 54 m, 철탑 간격 12 m. 승강장 지붕은 공용 모델이다. |
 | 연수 | 네모 기둥과 흰 갈비보. 선로 위 역사는 밝은 판 위에 초록 유리층이 있고 모서리에 탑이 선다. | [승강장](https://commons.wikimedia.org/wiki/File:20260708_%EC%97%B0%EC%88%98%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [역사](https://commons.wikimedia.org/wiki/File:Yeonsu_Station.JPG) | 지도에서는 큰 건물이 승강장 끝에 있다. 모형은 승강장이 짧아 가운데로 옮겼다. |
@@ -60,6 +60,10 @@
 [큰 지붕 검사](../tests/suin-station.test.mjs)와 [역사 검사](../tests/suin-hall.test.mjs)는 두 방향 모두에서 뼈대, 기둥, 벽이 차량과 전차선 공간을 침범하지 않는지 확인한다.
 
 ## 역 앞마당과 정면
+
+청량리·왕십리, 어천·야목·사리와 달월~송도의 점자판은 승강장을 따라 이어지지 않고 문 앞에만 주황색 조각으로 놓인다. 안전문을 단 뒤의 사진(청량리, 왕십리, 어천, 야목, 사리, 달월, 소래포구, 남동인더스파크, 원인재, 송도)에서 확인했다. 월곶, 인천논현, 호구포, 연수는 안전문 설치 전 사진에 노란 줄이 있지만 이웃 역처럼 바뀐 것으로 추정했다. 4호선과 함께 쓰는 한대앞~오이도는 그대로 두었다.
+
+왕십리와 소래포구 회색 바닥에는 짙은 0.6 m 판을 드문드문 [섞었다](../src/scene/stations/dark-slabs.ts). 사진에서 확인한 무늬이지만 줄 수와 간격(왕십리 3.6 m, 소래포구 4.8 m)은 추정이다.
 
 [앞마당 모듈](../src/scene/stations/forecourt.ts)은 바닥 포장, 세로 역명 기둥, 출입구 위 파란 판, 지붕 덮인 보행로, 깃대를 만든다. 포장은 지형 높이를 따라가고, 지도에 차도나 측선이 있는 곳에서는 끊긴다. 색과 줄눈은 사진에 맞췄고, 포장 넓이와 높이 값은 모두 문 높이 2.1 m를 기준으로 한 추정이다.
 
@@ -77,3 +81,11 @@
 | 송도 | 높은 흰 벽의 큰 글자, 흩어진 분홍 판, 깃대와 세로 역명 기둥, 어두운 줄이 있는 광장 |
 
 월곶, 소래포구, 인천논현, 호구포의 외벽 역명은 파란 판이 아니라 벽에 붙인 글자다. 앞마당의 나무와 화단, 자전거 거치대는 만들지 않았다.
+
+## 역 사이의 고가와 둑
+
+OpenStreetMap에서 다리로 표시된 수인선 구간을 [둑과 고가 자료](../src/scene/rail-ground.ts)에 넣었다. 달월을 나선 뒤부터 인천논현 뒤까지는 거의 이어진 고가이고, 야목→사리에도 약 1.6 km 고가가 있다. 이전에는 이 구간이 모두 흙 둑이었다. 교각 간격과 모양은 공용 모델이다. 20 m보다 짧은 다리는 대부분 넣지 않았다. 고가 가장자리의 가로대 난간은 [야목→사리 운전실 영상](https://www.youtube.com/watch?v=9Ea7jFvnkZQ) 69~81초를 보고 만들었고, 월곶부터 인천 쪽의 난간과 방음벽은 확인하지 못해 같은 난간을 썼다.
+
+오목천→어천에서는 굴을 나온 선로가 논 위의 둑과 다리로 간다. 두 역의 지면을 직선으로 이은 기준면이 실제 땅보다 높아 2.6 km 동안 옹벽이 서 있던 것을 없앴고, 선로 높이는 지형에 견주어 어림했다. 굴 바로 뒤 양쪽과 그다음 오른쪽의 회색 방음벽은 같은 영상 18~36초에서 확인했다. 빠르게 돌린 영상이라 벽이 시작하고 끝나는 자리는 정확하지 않다.
+
+호구포 바깥벽은 답사 사진처럼 옅은 회갈색 가로판에 기운 유리 띠가 1층 위까지 내려오고, 1층은 짙은 청록 유리다. 역명 글자는 승강기 탑에만 있다. 띠 간격은 추정이다.

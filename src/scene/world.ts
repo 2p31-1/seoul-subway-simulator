@@ -40,7 +40,7 @@ import {Flight,type FlightMode} from './flight.ts'
 import {Solids,type Shell} from './solids.ts'
 import {shells} from './shells.ts'
 import {Passages} from './passages.ts'
-import {stationHall} from './concourse.ts'
+import {alongHall,stationHall,withinHall} from './concourse.ts'
 import {RiverBus} from './riverbus.ts'
 import {Rivers} from './rivers.ts'
 
@@ -684,7 +684,9 @@ export class RailWorld {
     const south=(camd-s.d)*c.dir
     const roof=!airborne&&s.stop.name==='용산'
       ?1-smoothstep(-10,5,Math.abs(south)-(c.track.han?(south>0?177.8:174):134)):0
-    const station=airborne?0:Math.max(atrium,roof,1-smoothstep(s.half-2,s.half+19,Math.abs(camd-s.d)))
+    // Halls reach far past the short platforms of the light lines.
+    const indoors=this.flying?withinHall(c,s,this.camera.position,camd):0
+    const station=airborne?0:Math.max(atrium,roof,indoors,1-smoothstep(s.half-2,s.half+19,Math.abs(camd-s.d)))
     const light=this.day,nightTime=light==='night',twilight=light==='dusk'
     const sun=nightTime?.028:twilight?.42:1
     if(this.kit.has('canopy-lamp')){
@@ -719,12 +721,16 @@ export class RailWorld {
     const interior=station*(this.daylightEnv?1-outside:1)
     this.film.daylight=this.daylightEnv?outside:0
     this.scene.environmentIntensity=.065+.285*interior+(surface?.27:.36)*exteriorLight
+    // Inside a hall above the ground the lamps count, not the sun, as they do
+    // in the halls below it.
+    const room=airborne?indoors:0
     // Rows of ceiling fittings light a Seoul platform from straight above, and
     // pale stone floors return the light to the ceiling. A slanted key light
     // would lay sun-like column shadows across the floor.
     const fittings=c.line.code.startsWith('K')?interior:0
     this.ambient.intensity=.091+mix(.58,.95,fittings)*interior+(surface?1.15:.99)*exteriorLight*(1-.44*roof)
-    this.ambient.groundColor.setHex(0x887568).lerp(paleFloor,fittings)
+    this.ambient.intensity=mix(this.ambient.intensity,1.25,room)
+    this.ambient.groundColor.setHex(0x887568).lerp(paleFloor,Math.max(fittings,room))
     // Keep the shadow receiver in front of the eye, including when looking
     // out of the side windows. Preserve the tighter frustum underground.
     const radius=surface?38:16,cam=this.direct.shadow.camera
@@ -770,10 +776,10 @@ export class RailWorld {
       const light=this.dots[i],n=m+i-1
       const dist=n*7.5+1.25
       const at=c.nearest(dist)
-      const inStation=Math.abs(at.d-dist)<at.half
+      const inStation=Math.abs(at.d-dist)<at.half||!airborne&&indoors>0&&alongHall(at,dist)
       const side=n%2===0?-1:1
       const x=inStation?(n%2===0?at.side*2.16:-at.side*1.18):side*(isTube(c,dist)?1.94:side>0?gapAt(c,dist)+1.93:1.94)
-      const story=inStation&&this.flying&&!airborne?stationHall(at)?.y??Infinity:Infinity
+      const story=inStation&&this.flying&&(!airborne||room>0)?stationHall(at)?.y??Infinity:Infinity
       // A hall under the platforms takes the lamps only for somebody inside it.
       const upper=story<0&&this.camera.position.y-pt.y>story+3?Infinity:story
       const pos=c.place(dist,x*c.layoutSign(dist),this.camera.position.y-pt.y>upper+.8?upper+2.45:inStation?3.98:2.55)
@@ -782,7 +788,7 @@ export class RailWorld {
       light.color.set(inStation?n%2?0xecf5ff:c.line.code.startsWith('K')?0xf6f7fb:0xffedcb:0xbbd5ff)
       light.position.set(pos.x,pos.y,pos.z)
       const fixture=c.tunnel(dist)?1:roof>.2?.8*roof:!this.daylightEnv?.42:inStation?mix(.94,.21,sun):0
-      light.intensity=(inStation?17.8:3.1)*fixture*(1-smoothstep(9,15,Math.abs(dist-camd)))
+      light.intensity=(inStation?17.8:3.1)*mix(fixture,1,room)*(1-smoothstep(9,15,Math.abs(dist-camd)))
     }
     const centre=this.train.cars[this.listenerCar].position
     this.bounce.position.copy(centre).y+=this.train.floor+1.82
@@ -802,7 +808,7 @@ export class RailWorld {
     this.fog.density=mix(.0175-.0057*station,seoul?(nightTime?.00104:.00073):nightTime?.0045:.00116,outside)
     if(atrium)this.fog.density=mix(this.fog.density,.0034,atrium)
     if(seoul&&outside&&!nightTime)this.scene.backgroundIntensity*=1.48
-    this.film.exposure=mix(.94-.17*station,nightTime?1.01:twilight?.81:.57,outside)
+    this.film.exposure=mix(mix(.94-.17*station,nightTime?1.01:twilight?.81:.57,outside),.77,room)
     this.weather?.update({camera:this.camera,train:this.train,sim,mode:this.mode,weather:prefs.weather,day:this.day,
       ambient:this.ambient,direct:this.direct,fog:this.fog,outside,station,eyeDistance:camd})
     if(probes&&!surface&&station>.02&&prefs.quality!=='low'&&this.film.colorSpace==='HDR'){

@@ -8,8 +8,10 @@ import {stationKey} from './ansan-line.ts'
 // floor stones beside them, and the pitch along the track is an estimate.
 type Piece={u:[number,number],a:number,z:number,color:number}
 /** `tiles` covers the walkway with small octagon tiles in one colour. `inset`
- * leaves plain slabs along the edges, `reach` limits the tiles along the track. */
-type Pattern={period:number,pieces:Piece[],tiles?:number,inset?:number,reach?:[number,number]}
+ * leaves plain slabs along the edges, `reach` limits the tiles along the track.
+ * `joint` is a metal cover over the gap between two slabs: distance from the
+ * middle of the station and width. */
+type Pattern={period:number,pieces:Piece[],/** Rings of paler stone, one beside the other along the platform. */rings?:{u:number,r:number,w:number,color:number},tiles?:number,inset?:number,reach?:[number,number],joint?:[number,number]}
 const black=0x3b3c3f
 const strip=(u:[number,number],a:number,z:number,color:number):Piece=>({u,a,z,color})
 /** One bay of the fret at Dongguk University, laid as bars of a square spiral. */
@@ -50,10 +52,11 @@ const patterns:Readonly<Record<string,Pattern>>={
   'K3/330':{period:4.8,pieces:chequer(0x8f8e8b)},
   // Suseo: brown bars across the walkway.
   'K3/349':{period:9.4,pieces:[strip([1.1,5],0,.3,0x9a6f58)]},
-  'K4/417':{period:4.8,pieces:chequer(0xa59b95)},
+  'K4/417':{period:4.8,pieces:chequer(0xb8aea9)},
   // Hansung University: a grey grid.
   'K4/419':{period:6.4,pieces:[strip([1.2,1.6],0,6.4,0x84858a),strip([1.6,4.4],0,.4,0x84858a)]},
-  'K4/421':{period:0,pieces:[strip([1.1,1.7],0,0,0xc9c7c2)]},
+  'K4/421':{period:0,pieces:[strip([1.65,2.1],0,0,0xbdb4a9)]},
+  'K4/420':{period:4.8,pieces:loose(0x74726e)},
   'K4/433':{period:0,pieces:[strip([4.05,4.45],0,0,0xd8cfc6)]},
   // Side platforms. Pieces past the wall are cut.
   'K3/318':{period:4.8,pieces:chequer(0x968b86)},
@@ -62,6 +65,7 @@ const patterns:Readonly<Record<string,Pattern>>={
   'K3/311':{period:4.8,pieces:chequer(0xb0978c)},
   'K3/312':{period:4.8,pieces:chequer(0xb39e94)},
   'K3/313':{period:4.8,pieces:chequer(0xb2947f)},
+  'K4/411':{period:4.8,pieces:chequer(0xa28672)},
   'K4/410':{period:4.8,pieces:chequer(0x8a7365)},
   // Bulgwang: bars of darker stone in two staggered rows.
   'K3/322':{period:2.4,pieces:[strip([1.2,3],0,1.2,0x8f8e8a),strip([3,5.7],1.2,2.4,0x8f8e8a)]},
@@ -70,14 +74,23 @@ const patterns:Readonly<Record<string,Pattern>>={
   'K3/335':{period:4.8,pieces:chequer(0x86857f)},
   // Yangjae: stepped patches between the edge and the walkway.
   'K3/342':{period:4.8,pieces:[strip([1.2,1.8],0,1.6,0x8f867b),strip([1.8,2.4],.8,2.4,0x8f867b),strip([2.4,3],1.6,3.2,0x8f867b)]},
+  // Daecheong: orange tiles along the wall, half a metre in front of it.
+  'K3/347':{period:0,pieces:[strip([4.75,5.25],0,0,0xb86a3c)]},
+  'K3/341':{period:4.8,pieces:loose(0x8c8e8c)},
+  // Seoul Nat'l Univ. of Education: pale bars across dark speckled granite.
+  'K3/340':{period:3.2,pieces:[strip([1.6,4.4],0,.6,0xc3c0b9),strip([1.6,2.2],.6,3.2,0xb2afa9)]},
+  // Jichuk: a brighter green lane along the doors.
+  'K3/319':{period:0,pieces:[strip([1.1,2.5],0,0,0x4c7c62)]},
   // Irwon: white tiles in grey frames.
   'K3/348':{period:5.6,pieces:[strip([1.2,1.7],0,5.6,0x838281),strip([1.7,5.7],0,.6,0x838281)]},
   // Garak Market: black bars out of step.
   'K3/350':{period:4.8,pieces:[strip([1.2,3.4],0,.3,0x45464a),strip([2.6,5],2.4,2.7,0x45464a)]},
   'K3/351':{period:9.4,pieces:[strip([1.1,5.7],0,.6,0x434449)]},
+  // Ichon: dark granite panels between pale bars, as long as five slabs.
+  'K4/430':{period:3.2,pieces:[strip([1.7,4.1],0,2.6,0x85847f)]},
   'K4/431':{period:4.8,pieces:chequer(0x9d9684)},
   // Miasageori: small dark stones out of step.
-  'K4/416':{period:1.6,pieces:[strip([1.4,1.6],0,.2,0x6b6a68),strip([2.2,2.4],0,.2,0x6b6a68),strip([3,3.2],0,.2,0x6b6a68),strip([1.8,2],.8,1,0x6b6a68),strip([2.6,2.8],.8,1,0x6b6a68),strip([3.4,3.6],.8,1,0x6b6a68)]},
+  'K4/416':{period:.8,pieces:[0,.4].flatMap(a=>[1.4,2.2,3,3.8].map(u=>strip([u+a,u+a+.2],a,a+.2,0x6f6a66)))},
   // Chongshin University: pale green stones among the grey ones.
   'K4/432':{period:6.4,pieces:[strip([1.2,2],0,.4,0xa3bba8),strip([2.4,2.8],0,1.2,0xa3bba8),strip([1.6,2.4],2.4,2.8,0xa3bba8),strip([3.2,3.6],2,3.2,0xa3bba8),strip([2.4,3.2],4,4.4,0xa3bba8),strip([1.2,1.6],4.4,5.6,0xa3bba8)]},
   // Mia: a dark band beside the yellow studs that steps inwards and breaks off.
@@ -85,6 +98,8 @@ const patterns:Readonly<Record<string,Pattern>>={
   'K4/434':{period:3.2,pieces:[strip([1.6,2.4],0,1.2,0x8b8a88),strip([2.8,3.6],1.6,2.8,0x8b8a88)]},
   // Seoul Racecourse Park: orange granite among beige slabs.
   'K4/436':{period:4.8,pieces:chequer(0xb8936f)},
+  // Seoul Grand Park: pale rings side by side along the columns (#30032).
+  'K4/437':{period:3.1,pieces:[],rings:{u:4.2,r:1.5,w:.34,color:0xcbbba9}},
   'K4/435':{period:4.8,pieces:chequer(0x8f8e84)},
   'K4/442':{period:4.8,pieces:[strip([2.8,3],0,4.8,0x7d7e80),strip([1.1,2.8],0,.2,0x7d7e80),strip([3,5.7],0,.2,0x7d7e80)]},
   'K4/425':{period:0,pieces:[strip([2.3,2.7],0,0,0x7d7d7c)]},
@@ -98,8 +113,24 @@ const patterns:Readonly<Record<string,Pattern>>={
   // long (353). Their spacing along the track is an estimate.
   'Kc/K324':{period:9,pieces:[strip([1.45,2.05],0,3.6,0x55565a)]},
   'KcS/K324':{period:9,pieces:[strip([1.45,2.05],0,3.6,0x55565a)]},
-  // Seoul Station: slanted grey bars inside a dark line, laid as steps.
-  'K4/426':{period:2.4,pieces:[strip([2,2.2],0,2.4,0x434547),...[0,1.2].flatMap(a=>[0,1,2,3].map(k=>strip([2.3+k*.5,2.8+k*.5],(a+k*.3)%2.4,(a+k*.3)%2.4+.6,0x737578)))]}
+  // Yadang: short dark bars across the middle of the walkway (18935).
+  'Kc/K328':{period:1.8,pieces:[strip([2.4,4.7],0,.2,0x4c4e55)]},
+  'KcS/K328':{period:1.8,pieces:[strip([2.4,4.7],0,.2,0x4c4e55)]},
+  // Daeseong-ri: dark bars across the middle of the walkway, every other one
+  // set back (26757, 27834).
+  ...Object.fromEntries(['Kf/P131','KfG/P131'].map(key=>[key,{period:3.6,pieces:[strip([2.1,3.7],0,.6,0x6b6c70),strip([2.7,3.7],1.8,2.4,0x6b6c70)]}])),
+  // Wondeok and Yongmun: dark slabs beside the middle of the walkway and a
+  // metal cover across the platform (29782, 20481). Gangmae has the cover
+  // alone (25245, 39447). Spacing and position are estimates.
+  'Kc/K136':{period:7.2,pieces:[strip([1.8,3.6],0,.6,0x66676b)],joint:[-14.6,.09]},
+  'Kc/K137':{period:7.2,pieces:[strip([1.5,2.7],0,.6,0x66676b),strip([2.4,3.6],3.6,4.2,0x66676b)],joint:[-14.6,.22]},
+  ...Object.fromEntries(['Kc/K319','KcS/K319'].map(key=>[key,{period:0,pieces:[],joint:[-14.6,.28]}] as const)),
+  // Seoul Station: a dark line along pale slabs, as renewed by 2018.
+  'K4/426':{period:0,pieces:[strip([2.3,2.55],0,0,0x434547)]},
+  // Dongdaemun History & Culture Park: pink granite lanes.
+  'K4/422':{period:0,pieces:[strip([1.5,2.1],0,0,0xb3988a),strip([3.6,4.2],0,0,0xb3988a)]},
+  // Chungmuro: dark bars across the platform. Their spacing is an estimate.
+  'K4/423':{period:9.4,pieces:[strip([1.5,4.4],0,.6,0x6b6a66)]}
 }
 export const floorPattern=(route:string,id:string)=>patterns[stationKey(route,id)]
 
@@ -115,6 +146,10 @@ export function layFloor(b:Batch,p:Pattern,a:number,z:number,left:number,right:n
     if(wall>=0)lay(left+l,left+r,from,to,color)
     if(wall<=0)lay(right-r,right-l,from,to,color)
   }
+  if(p.joint){
+    const at=origin+p.joint[0],half=p.joint[1]/2
+    if(at-half>a&&at+half<z)b.quad('steel',b.coord(at-half,left+.4,h+.003),b.coord(at+half,left+.4,h+.003),b.coord(at+half,right-.4,h+.003),b.coord(at-half,right-.4,h+.003),0xa9acad)
+  }
   if(p.tiles!==undefined){
     const {inset=1.08,reach}=p,pitch=floorPitch.octagon
     const l=left+(wall>=0?inset:.12),r=right-(wall<=0?inset:.12)
@@ -126,6 +161,15 @@ export function layFloor(b:Batch,p:Pattern,a:number,z:number,left:number,right:n
   if(!p.period){for(const s of p.pieces)place(s,a,z);return}
   for(let k=Math.floor((a-origin)/p.period);origin+k*p.period<z;k++){
     const base=origin+k*p.period
+    if(p.rings){
+      const {u,r,w,color}=p.rings,n=14
+      for(const x of [...wall>=0?[left+u]:[],...wall<=0?[right-u]:[]])for(let i=0;i<n;i++){
+        const s=2*Math.PI*i/n,e=2*Math.PI*(i+1)/n,d=base+r+Math.cos((s+e)/2)*r
+        if(d<a||d>z)continue
+        const at=(t:number,q:number)=>b.coord(base+r+Math.cos(t)*q,x+Math.sin(t)*q,h)
+        b.quad('paving',at(s,r),at(e,r),at(e,r-w),at(s,r-w),color,1.6)
+      }
+    }
     // Pieces are cut at the ends of a section, so neighbours never overlap.
     for(const s of p.pieces){
       const from=Math.max(a,base+s.a),to=Math.min(z,base+s.z)

@@ -114,3 +114,14 @@ test('Gaehwa retains its outdoor station and unmodified door warnings',t=>{
   assert.ok(labels.warning)
   assert.equal(labels.farPlatform,undefined)
 })
+
+for(const [code,rows] of [[920,'All Stop'],[938,'All Stop  一般']])test(`${code} column bands put the express on the named hand`,t=>{
+  const {panel}=panels(t,'K9',1,code)
+  for(const [kind,hand] of [['nineGradeLeft',-1],['nineGradeRight',1]]){
+    const band=panel(kind),half=band.fills[0].w/2
+    assert.equal(Math.sign(band.find('급행').x-half),hand)
+    assert.equal(Math.sign(band.find('일반').x-half),-hand)
+    assert.ok(band.find(rows))
+    assert.equal(band.fills.at(-1).x,hand<0?0:half)
+  }
+})
