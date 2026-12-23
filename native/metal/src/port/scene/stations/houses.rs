@@ -90,7 +90,7 @@ static JUNGANG: [House; 30] = [
     House { back: 9., ..house("K325", -16967., -11783., 24., pungsan) },
     House { back: 7.6, ..house("K326", -18450., -12861., 18., ilsan) },
     House { back: 6., ..house("K327", -19156., -14210., 9., tanhyeon) },
-    House { back: 6., front: 12., ..house("K328", -19157., -16308., 18., yadang) },
+    House { back: 8.4, front: 12., ..house("K328", -19157., -16308., 18., yadang) },
     House { back: 7., front: 27., ..house("K329", -18669., -17702., 12., unjeong) },
     House { back: 6., front: 10., ..house("K330", -18773., -20586., 24., geumneung) },
     House { back: 4., front: 8., ..house("K331", -17973., -22199., 27., geumchon) },
