@@ -206,6 +206,14 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
     b.face('shadow',d,x,f+.028,1.1,2.6,0,0xffffff,-HALF)
   }
 
+  /** Board with two low handles on three granite feet: photo 35226. */
+  const stoneSeat=(d:number,x:number)=>{
+    for(const o of [-.72,0,.72])b.box('granite',d+o,x,f+.2,.4,.4,.2,0xaaa79f)
+    b.box('paint',d,x,f+.43,.46,.06,1.8,timber)
+    for(const o of [-.3,.3])b.box('steel',d+o,x,f+.505,.3,.03,.03,0xb9bdc0)
+    b.face('shadow',d,x,f+.028,1.1,2.6,0,0xffffff,-HALF)
+  }
+
   const board=(d:number,x:number,label:string,w:number,h:number)=>{
     const level=f+2.58
     b.box('rubber',d,x,level,w+.068,h+.066,.14,0x38393b)
@@ -546,7 +554,8 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
           const x=at(width-.36)
           b.box('steel',d,x,f+.22,.58,.44,3.45,0x97989a)
           b.box('base',d,x,f+.452,.59,.032,3.47,0xb6b5b3)
-        }else{
+        }else if(code===903&&t===42)stoneSeat(d,at(width-.49))
+        else{
           seat(d,at(width-.49))
           if(code===904){
             // Fire extinguisher at the end of the bench: photo 35225.
