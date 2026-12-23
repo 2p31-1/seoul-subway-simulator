@@ -2,6 +2,7 @@ import type {Batch} from './geometry.ts'
 import rows from '../seoul/exit-shape.json' with {type:'json'}
 import {exitForm,type Site} from './stations/exit-form.ts'
 import {singleExit} from './stations/nine-exits.ts'
+import {guraeRing} from './stations/gurae-ring.ts'
 
 // Canopies of street exits, by the four kits seen in photographs. Exits
 // read one by one keep the roof of exit-form.json. See docs/seoul-exit-shape.md.
@@ -18,7 +19,7 @@ const totems=['teal','black','blue','grey','amber','sky','aqua','plum','slate'] 
  * and the one of the Seohae Line inside a glass dome. */
 const hoops=(e:Exit)=>(['egg','vault','dome'] as const).find(k=>listed(k,e.station+'/'+e.exit))
 /** Exits that no other station repeats. */
-const single=(e:Exit)=>(['tube','shell','court'] as const).find(k=>listed(k,e.station+'/'+e.exit))
+const single=(e:Exit)=>(['tube','shell','court','ring'] as const).find(k=>listed(k,e.station+'/'+e.exit))
 export function exitShape(e:Exit){
   const id=e.station+'/'+e.exit,form=exitForm(e)
   // Slabs over glass walls belong to the kit with two broad front piers, and
@@ -61,6 +62,7 @@ export function board(e:Exit,shape:Shape){
   // A small one hangs below the copper roof, the other two have their pillar.
   const own=single(e)
   if(own==='shell')return {h:2.6,v:front+1.1,width:2,height:.25,size:[512,64] as const,back:true}
+  if(own==='ring')return {h:3.35,v:guraeRing.v-guraeRing.reach+2.1,width:3.1,height:.36,size:[512,64] as const,back:true}
   if(own)return
   if(shape==='gate'){const width=Math.min(w*.82,3);return {h:2.86,v:front-.215,width,height:Math.max(.3,width/9),size:[512,64] as const,back:true}}
   if(shape==='hood')return {h:2.44,v:front+.5,width:Math.min(w*.72,2.8),height:.28,size:[512,64] as const,back:true}
