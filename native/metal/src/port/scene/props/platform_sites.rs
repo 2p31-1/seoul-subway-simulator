@@ -5,59 +5,72 @@ use super::{Batch, Frame, Lod, add_detail, js};
 use crate::canvas::hex;
 use crate::course::Platform;
 use crate::scene::stop_guide::stop_guide_position;
+use crate::train::fleet::{TrainSpec, get_train_spec};
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 enum Bank {
     Gyeongbu,
+    Yeongdeungpo,
+    Gwangun,
     Gyeongui,
     Ansan,
 }
 
 impl Bank {
-    // Compared the departure and the next 20 m in both directions of all
-    // 38 services. Require a shared road and compatible platform numbers.
-    // Do not merge the two faces of an island or the two levels of Gajwa.
-    fn select(route: &str, code: &str, dir: f64) -> Option<Self> {
-        match (route, code) {
-            // Gasan, Doksan, Geumcheon-gu Office. The shuttle is separate
-            // at Yeongdeungpo and uses offset stops at Guro.
-            ("K1S" | "K1D" | "K1G", "P142" | "P143" | "P144") => Some(Self::Gyeongbu),
-            // Goksan, Baengma, Pungsan and the Wonsi departure at Ilsan.
+    // Use the physical face selected by seoul/network, including its express
+    // overrides. A matching station name alone also catches separate branches.
+    fn select(route: &str, code: &str, dir: f64, platform: Option<&str>) -> Option<Self> {
+        let (bank, down, up) = match (route, code) {
+            ("K1" | "K1S" | "K1D" | "K1G", "140") => (Self::Gyeongbu, "4", "3"),
+            ("K1S" | "K1G", "139") => (Self::Yeongdeungpo, "5", "5"),
+            ("K1S" | "K1D" | "K1G", "P142") => (Self::Gyeongbu, "2", "1"),
+            ("K1S" | "K1D" | "K1G", "P143") => (Self::Gyeongbu, "1", "2"),
+            ("K1S" | "K1D" | "K1G", "P144") => (Self::Gyeongbu, "1", "4"),
+            ("K1" | "K1D" | "K1S" | "KfG", "119") => (Self::Gwangun, "2", "1"),
             // https://m.blog.naver.com/qkrtmdwns0x/223200997052
-            // https://m.blog.naver.com/qkrtmdwns0x/223200931762
             // https://m.blog.naver.com/qkrtmdwns0x/223200926694
             // https://m.blog.naver.com/qkrtmdwns0x/223198751278
-            ("Kc" | "KcS", "K323" | "K324" | "K325") | ("Ki", "S08" | "S09" | "S10") => Some(Self::Gyeongui),
-            ("Kc" | "KcS", "K326") | ("Ki", "S07") if dir > 0. => Some(Self::Gyeongui),
-            ("K4", "450" | "451" | "452" | "453" | "454" | "455")
-            | ("Kd", "K252" | "K253" | "K254" | "K255" | "K256" | "K257") => Some(Self::Ansan),
-            _ => None,
-        }
+            ("Kc" | "KcS", "K323" | "K325") | ("Ki", "S08" | "S10") => (Self::Gyeongui, "1", "2"),
+            ("Kc" | "KcS", "K326") | ("Ki", "S07") => (Self::Gyeongui, "3", "4"),
+            ("K4", "453") | ("Kd", "K255") => (Self::Ansan, "3", "1"),
+            ("K4", "450" | "451" | "452" | "454" | "455") | ("Kd", "K252" | "K253" | "K254" | "K256" | "K257") => {
+                (Self::Ansan, "2", "1")
+            }
+            _ => return None,
+        };
+        (platform? == if dir > 0. { down } else { up }).then_some(bank)
     }
 
-    fn lengths(self) -> (u8, u8) {
+    fn services(self) -> (&'static str, &'static str) {
         match self {
-            Self::Gyeongbu => (4, 10),
-            Self::Gyeongui => (4, 8),
-            Self::Ansan => (6, 10),
+            Self::Gyeongbu | Self::Yeongdeungpo => ("K1G", "K1S"),
+            Self::Gwangun => ("KfG", "K1"),
+            Self::Gyeongui => ("Ki", "Kc"),
+            Self::Ansan => ("Kd", "K4"),
         }
     }
 
-    // On the Ansan line the 6-car train has been photographed using the
-    // leading end of the platform (https://brunch.co.kr/@bigstar102/174).
-    // A second cab plate or an inactive-door decal based on centring there
-    // would contradict that arrangement. Keep the active door index only.
-    fn other(self, active: u8) -> Option<u8> {
-        let (short, long) = self.lengths();
-        if self == Self::Ansan {
-            None
-        } else if active == short {
-            Some(long)
-        } else if active == long {
-            Some(short)
-        } else {
-            None
+    // Use fleet geometry rather than baking in train lengths or door pitch.
+    // A centred overlay requires the same door pattern and whole-car offsets.
+    fn lengths(self, train: &TrainSpec) -> Option<(u8, u8)> {
+        let (short, long) = self.services();
+        let a = get_train_spec(short, None);
+        let b = get_train_spec(long, None);
+        let compatible =
+            |t: &TrainSpec| t.length == train.length && t.doors == train.doors && t.count == f64::from(t.count as u8);
+        let (short, long) = (a.count as u8, b.count as u8);
+        if !compatible(&a) || !compatible(&b) || short == 0 || short >= long || (long - short) % 2 != 0 {
+            return None;
         }
+        (train.count == a.count || train.count == b.count).then_some((short, long))
+    }
+
+    // Ansan short trains have been pictured stopping at the leading end
+    // (https://brunch.co.kr/@bigstar102/174). At Yeongdeungpo and Gwangun
+    // the services still have distinct approaches. In these three cases
+    // there is no confirmed common centre for a second plate or decal.
+    fn centred(self) -> bool {
+        matches!(self, Self::Gyeongbu | Self::Gyeongui)
     }
 }
 
@@ -70,18 +83,12 @@ fn car_at(index: u8, bank: u8, cars: u8) -> Option<u8> {
     (car < cars).then(|| car + 1)
 }
 
-// At Geumcheon-gu Office the Seoul express uses the inside pair. The
-// pictured shuttle sign is on platform 1, never on platforms 2 and 3.
-fn shared_face(code: &str, dir: f64, platform: Option<&str>) -> bool {
-    code != "P144" || platform == Some(if dir > 0. { "1" } else { "4" })
-}
-
 // Dark numbered triangles at the sliding leaves. Doksan and Gasan have
 // pink tiles. The blue secondary number is a game aid for the shared bay.
 // https://m.blog.naver.com/qkrtmdwns0x/222853232695
 // https://m.blog.naver.com/qkrtmdwns0x/222853222438
 // https://m.blog.naver.com/qkrtmdwns0x/222853217300
-fn gate_index(b: &Batch, frame: &Frame, car: u8, door: u8, short_car: Option<u8>, pink: bool) {
+fn gate_index(b: &Batch, frame: &Frame, car: u8, door: u8, short_car: Option<(u8, u8)>, pink: bool) {
     let text = format!("{car}-{door}");
     let name = format!("props-gate-{text}-{pink}");
     let key = print(b, &name, 144., 96., 0.87, |pen, w, h| {
@@ -96,32 +103,35 @@ fn gate_index(b: &Batch, frame: &Frame, car: u8, door: u8, short_car: Option<u8>
         label(pen, &text, 72., 23., 84., 42., 0xfff7e1);
     });
     frame.pad(key, 0., 0., 0., 0.272, 0.184, 0xffffff);
-    if let Some(other) = short_car {
-        let name = format!("props-gate-short-{other}-{door}");
+    if let Some((cars, other)) = short_car {
+        let name = format!("props-gate-short-{cars}-{other}-{door}");
         let key = print(b, &name, 192., 64., 0.9, |pen, w, h| {
             pen.set_fill_style(hex(0x20425b));
             pen.fill_rect(0., 0., w, h);
-            label(pen, &format!("4량 {other}-{door}"), 96., 32., 178., 46., 0xf8f7ef);
+            label(pen, &format!("{cars}량 {other}-{door}"), 96., 32., 178., 46., 0xf8f7ef);
         });
         frame.pad(key, 0.32, 0., 0., 0.336, 0.112, 0xffffff);
     }
 }
 
 // Geumcheon-gu Office, platform 1, 2019-10-24, white heading and a navy
-// fourth-car sign on two hangers. The position along car four is estimated.
+// fourth-car sign on two hangers. The first-car sign at Yeongdeungpo is
+// similar. Both positions are estimated from the indicated car centre.
+// https://m.blog.naver.com/qkrtmdwns0x/222788517180
 // https://commons.wikimedia.org/wiki/File:Korail-P144-Geumcheon-gu-office-station-platform-1-2-20191024-115044.jpg
-fn gwangmyeong_sign(b: &Batch, st: &Platform, d: f64, floor: f64) {
+fn gwangmyeong_sign(b: &Batch, st: &Platform, d: f64, floor: f64, cars: u8, car: u8) {
     let p = b.coord(d, st.side * (st.edge + 1.31), floor + 2.64);
     let yaw = b.frame(d).yaw;
     add_detail(b, p, "Gwangmyeong shuttle", |b, lod| {
-        let key = print(b, "props-shuttle-four", 720., 240., 0.88, |pen, w, h| {
+        let name = format!("props-shuttle-{cars}-{car}");
+        let key = print(b, &name, 720., 240., 0.88, |pen, w, h| {
             pen.set_fill_style(hex(0xf8f8f4));
             pen.fill_rect(0., 0., w, h);
             pen.set_fill_style(hex(0x123056));
             pen.fill_rect(0., 110., w, h - 110.);
             label(pen, "광명행", 170., 56., 280., 78., 0x172c47);
             label(pen, "To Gwangmyeong", 511., 60., 342., 44., 0x172c47);
-            label(pen, "정차위치 4호차 (4량 편성)", 360., 174., 679., 62., 0xfffffc);
+            label(pen, &format!("정차위치 {car}호차 ({cars}량 편성)"), 360., 174., 679., 62., 0xfffffc);
         });
         let f = Frame::new(b, p, yaw);
         f.block(0., 0., 0., 1.466, 0.505, 0.096, 0x565b5c);
@@ -140,29 +150,24 @@ fn gwangmyeong_sign(b: &Batch, st: &Platform, d: f64, floor: f64) {
 
 /// Called immediately after the ordinary plate and live indicator are fitted.
 /// The inactive plate uses the same eye-to-side-window offset as the active
-/// one. Both train types here have the same 20 m body and four doors.
+/// one. Keep the active centre and the train-specific station geometry.
 pub(crate) fn fit(b: &Batch, st: &Platform) {
     let c = &b.course;
-    let Some(bank) = Bank::select(&c.line.code, &st.stop.code, c.dir) else { return };
-    let train = &c.line.train;
-    let active = train.count as u8;
-    let (short, long) = bank.lengths();
-    if st.absent
-        || st.siding.as_deref() == Some("bypass")
-        || !shared_face(&st.stop.code, c.dir, st.platform.as_deref())
-        || train.doors.len() != 4
-        || train.length != 20.
-        || (active != short && active != long)
-    {
+    if st.absent || st.siding.as_deref() == Some("bypass") {
         return;
     }
+    let Some(bank) = Bank::select(&c.line.code, &st.stop.code, c.dir, st.platform.as_deref()) else { return };
+    let train = &c.line.train;
+    let Some((short, long)) = bank.lengths(train) else { return };
+    let active = train.count as u8;
     let side = st.side;
     let floor = train.floor - 0.026;
     let seed = st.i as u32;
-    let other = bank.other(active);
-    if let Some(cars) = other {
+    let both = bank.centred();
+    if both {
+        let cars = if active == short { long } else { short };
         let guide = stop_guide_position(c, st);
-        let at = c.shift(guide.at, (f64::from(cars) - train.count) * train.length * 0.5);
+        let at = c.shift(guide.at, f64::from(cars) * train.length * 0.5 - c.half_train);
         // Never hang a plate beyond the actual slab, including older maps
         // with only four gate bays in the short service's platform model.
         if (at - st.d).abs() + 0.25 <= st.half && guide.y.is_finite() {
@@ -173,13 +178,19 @@ pub(crate) fn fit(b: &Batch, st: &Platform) {
             });
         }
     }
-    if st.stop.code == "P144" && c.dir > 0. {
-        let fourth = (train.count - f64::from(short)) * 0.5 + 3.;
-        gwangmyeong_sign(b, st, c.car(st.d, fourth), floor);
+    if c.dir > 0. {
+        let car = match (st.stop.code.as_str(), c.line.code.as_str()) {
+            ("P144", _) => Some(short),
+            ("139", "K1G") => Some(1),
+            _ => None,
+        };
+        if let Some(car) = car {
+            let index = (train.count - f64::from(short)) * 0.5 + f64::from(car - 1);
+            gwangmyeong_sign(b, st, c.car(st.d, index), floor, short, car);
+        }
     }
     // Keep the door pitch of the current train. Use the longer bank for
     // the extensions of a centred shuttle, but only if it actually fits.
-    let both = other.is_some();
     let slots = if both { long } else { active };
     let pink = matches!(st.stop.code.as_str(), "P142" | "P143" | "451" | "454" | "K253" | "K256");
     for index in 0..slots {
@@ -198,7 +209,7 @@ pub(crate) fn fit(b: &Batch, st: &Platform) {
             None => continue,
         };
         let anchor = b.coord(centre, side * (st.edge + 0.58), floor);
-        let short_car = both.then(|| car_at(index, slots, short)).flatten();
+        let short_car = car_at(index, slots, short).filter(|_| both).map(|car| (short, car));
         add_detail(b, anchor, "Platform door indices", |b, lod| {
             if lod != Lod::Near {
                 return;
@@ -227,50 +238,85 @@ mod tests {
 
     #[test]
     fn centres_and_doors_agree_in_both_directions() {
-        for (bank, first) in [(Bank::Gyeongbu, 3), (Bank::Gyeongui, 2)] {
-            let (short, long) = bank.lengths();
-            assert_eq!(bank.other(short), Some(long));
-            assert_eq!(bank.other(long), Some(short));
-            assert_eq!(bank.other(6), None);
+        for bank in [Bank::Gyeongbu, Bank::Gyeongui] {
+            let (a, b) = bank.services();
+            let (a, b) = (get_train_spec(a, None), get_train_spec(b, None));
+            let (short, long) = bank.lengths(&a).unwrap();
+            assert_eq!(bank.lengths(&b), Some((short, long)));
             let mut shared = 0;
             for i in 0..long {
                 let Some(car) = car_at(i, long, short) else { continue };
-                assert_eq!(car + first, i + 1);
-                for dz in [-7.08, -2.36, 2.36, 7.08] {
-                    let at = |cars: u8, index: u8| (f64::from(cars) / 2. - f64::from(index) - 0.5) * 20. - dz;
-                    assert_eq!(at(long, i), at(short, car - 1));
+                for (j, dz) in b.doors.iter().enumerate() {
+                    let at = |t: &TrainSpec, index: u8| (t.count / 2. - f64::from(index) - 0.5) * t.length;
+                    assert_eq!(at(&b, i) - *dz, at(&a, car - 1) - a.doors[j]);
                     shared += 1;
                 }
             }
-            assert_eq!(shared, 16);
+            assert_eq!(shared, usize::from(short) * a.doors.len());
+            let mut incompatible = a.clone();
+            incompatible.doors.pop();
+            assert!(bank.lengths(&incompatible).is_none());
+            assert!(bank.lengths(&TrainSpec { count: a.count + 1., ..a }).is_none());
         }
     }
 
     #[test]
-    fn geumcheon_excludes_seoul_express_and_unknown_roads() {
-        for dir in [1., -1.] {
-            assert_eq!(shared_face("P144", dir, Some("1")), dir > 0.);
-            assert_eq!(shared_face("P144", dir, Some("4")), dir < 0.);
-            for other in [None, Some("2"), Some("3")] {
-                assert!(!shared_face("P144", dir, other));
+    fn match_service_and_direction_to_the_actual_platform() {
+        for (route, code, down, up, bank) in [
+            ("K1G", "140", "4", "3", Bank::Gyeongbu),
+            ("K1", "140", "4", "3", Bank::Gyeongbu),
+            ("K1G", "139", "5", "5", Bank::Yeongdeungpo),
+            ("K1D", "P142", "2", "1", Bank::Gyeongbu),
+            ("K1G", "P143", "1", "2", Bank::Gyeongbu),
+            ("K1S", "P144", "1", "4", Bank::Gyeongbu),
+            ("K1G", "P144", "1", "4", Bank::Gyeongbu),
+            ("KfG", "119", "2", "1", Bank::Gwangun),
+            ("K1S", "119", "2", "1", Bank::Gwangun),
+            ("Ki", "S10", "1", "2", Bank::Gyeongui),
+            ("Kc", "K323", "1", "2", Bank::Gyeongui),
+            ("KcS", "K325", "1", "2", Bank::Gyeongui),
+            ("Ki", "S08", "1", "2", Bank::Gyeongui),
+            ("Kc", "K326", "3", "4", Bank::Gyeongui),
+            ("Ki", "S07", "3", "4", Bank::Gyeongui),
+            ("K4", "453", "3", "1", Bank::Ansan),
+            ("Kd", "K255", "3", "1", Bank::Ansan),
+            ("Kd", "K257", "2", "1", Bank::Ansan),
+        ] {
+            for (dir, expected) in [(1., down), (-1., up)] {
+                for face in [None, Some("1"), Some("2"), Some("3"), Some("4"), Some("5"), Some("8")] {
+                    assert_eq!(
+                        Bank::select(route, code, dir, face),
+                        (face == Some(expected)).then_some(bank),
+                        "{route} {code} {dir} {face:?}"
+                    );
+                }
             }
-            assert!(Bank::select("K1G", "140", dir).is_none());
-            assert!(Bank::select("K1G", "P144-1", dir).is_none());
+            assert!(bank.lengths(&get_train_spec(route, None)).is_some());
         }
     }
 
     #[test]
-    fn only_verified_roads_are_paired() {
-        for dir in [-1., 1.] {
-            assert_eq!(Bank::select("K1G", "P144", dir), Bank::select("K1S", "P144", dir));
-            assert_eq!(Bank::select("Ki", "S10", dir), Bank::select("Kc", "K323", dir));
-            assert!(Bank::select("K1G", "141", dir).is_none());
-            assert!(Bank::select("KcS", "K315", dir).is_none());
-            assert!(Bank::select("Ki", "S11", dir).is_none());
-            assert!(Bank::select("K4", "456", dir).is_none());
-            assert_eq!(Bank::select("Ki", "S07", dir).is_some(), dir > 0.);
+    fn separate_tracks_and_uncertain_alignment_do_not_get_secondary_signs() {
+        for (route, code) in [
+            ("K1G", "141"),
+            ("K1G", "P144-1"),
+            ("K2", "234"),
+            ("K2D", "234"),
+            ("K2S", "211"),
+            ("Kc", "K324"),
+            ("Ki", "S09"),
+            ("KcS", "K315"),
+            ("Ki", "S11"),
+            ("K4", "456"),
+        ] {
+            for dir in [-1., 1.] {
+                for face in ["1", "2", "3", "4", "5"] {
+                    assert!(Bank::select(route, code, dir, Some(face)).is_none());
+                }
+            }
         }
-        assert!(Bank::Ansan.other(10).is_none());
-        assert!(Bank::Ansan.other(6).is_none());
+        for bank in [Bank::Yeongdeungpo, Bank::Gwangun, Bank::Ansan] {
+            assert!(!bank.centred());
+        }
     }
 }
