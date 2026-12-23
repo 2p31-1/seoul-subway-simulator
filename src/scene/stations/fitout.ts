@@ -69,7 +69,7 @@ export type Fit={
   /** Dark polished slab behind each name board, spreading out at the ceiling. */
   flare?:number
   /** Round columns: radius, pitch, colour, and the look of the shaft. */
-  columns?:{r:number,pitch:number,color:number,u?:number,base?:number,style?:'steel'|'rings'|'clay'|'tiled',
+  columns?:{r:number,pitch:number,color:number,u?:number,base?:number,style?:'steel'|'rings'|'clay'|'tiled'|'fluted',
     /** Colour of the columns next to the stairs, and columns without a station plate. */
     exit?:number,bare?:boolean,mosaic?:boolean,
     /** Colour of every second column on an island, with timber benches between them. */
@@ -733,6 +733,14 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       b.pole('steel',d,x,f+.08,r+.03,.16,0x9da1a2)
       b.pole('paint',d,x,roof-.05,r+.42,.1,tint(pale,1.2))
       b.pole('granite',d,x,f+.006,r+.3,.012,0x6a6b6c)
+    }else if(style==='fluted'){
+      // Narrow upright grooves all round the shaft, with no level joints.
+      const n=Math.round(2*PI*r/.13),q=r+.004,half=.011/q
+      const p=(t:number,y:number)=>b.coord(d+Math.sin(t)*q,x+Math.cos(t)*q,y)
+      for(let k=0;k<n;k++){
+        const t=2*PI*k/n
+        b.quad('paint',p(t-half,f+.14),p(t+half,f+.14),p(t+half,f+h),p(t-half,f+h),tint(color,1))
+      }
     }else if(style==='rings'){
       for(const k of [.9,1.8,2.7])b.pole('base',d,x,f+k,r+.004,.012,0x6c7073)
     }else if(style==='clay'){

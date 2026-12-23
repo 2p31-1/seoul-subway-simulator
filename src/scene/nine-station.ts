@@ -473,12 +473,21 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
         if(round){
           b.pole('paint',d,x,f+h/2,r,h,post)
           for(const dy of [.14,.91,1.68,2.45,3.22])b.pole('steel',d,x,f+dy,r+.005,.014,0x757677)
+        }else if(code===911){
+          // Sinmokdong: the piers stand out from the wall and end in a half
+          // round, with the level joints of the wall. Photo 733.
+          const back=at(width-.25),nose=at(width-.5)
+          b.box('paint',d,back,f+h/2,.5,h,1,post);b.pole('paint',d,nose,f+h/2,.5,h,post)
+          for(const dy of [.82,1.62,2.42]){
+            b.box('base',d,back,f+dy,.5,.016,1.01,0x737477);b.pole('base',d,nose,f+dy,.505,.016,0x737477)
+          }
+          b.box('base',d,back,f+baseH/2,.5,baseH,1.04,base);b.pole('base',d,nose,f+baseH/2,.52,baseH,base)
         }else{
           b.box('paint',d,x,f+h/2,.92,h,1.12,post)
           for(const dy of [.82,1.62,2.42])b.box('base',d,x,f+dy,.936,.016,1.14,0x737477)
         }
         if(round)b.pole(code===913?'steel':'base',d,x,f+baseH/2,r+.012,baseH,base)
-        else b.box('base',d,x,f+baseH/2,.974,baseH,1.16,base)
+        else if(code!==911)b.box('base',d,x,f+baseH/2,.974,baseH,1.16,base)
         if(code===913)b.pole('steel',d,x,f+2.837,r+.012,.094,0xbab9b5)
         b.face('shadow',d,x,f+.027,2,2,0,0xffffff,-HALF)
         if((code===913||code===930)&&!inHall(d)){

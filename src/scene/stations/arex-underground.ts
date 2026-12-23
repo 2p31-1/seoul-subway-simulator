@@ -5,9 +5,10 @@ import type {Fit} from './fitout.ts'
 // and stays in gimpo-transfer.ts.
 const steel:[number,boolean]=[0x9a9ea2,true]
 export const arexUnderground:Record<string,Fit>={
-  // Seoul Station: slate floor, broad pale columns, one light over the doors.
+  // Seoul Station: slate floor, one light over the doors, and broad
+  // grey columns with fine upright grooves. Photos 24980, 26714 and 27788.
   A01:{floor:0x5c5954,wall:0x8f9496,panel:[1.2,.9],bond:true,skirt:.12,roof:3.35,ceiling:0x9d9e9d,lining:steel,row:true,pads:true,
-    lights:[[2.7,'cross',3.6]],wells:14,columns:{r:1.12,pitch:8.4,color:0xd6d7d5}},
+    lights:[[2.7,'cross',3.6]],wells:14,columns:{r:1.12,pitch:8.4,color:0xbfc1bf,style:'fluted'}},
   // Gongdeok: walls of dark and light stone strips, ribbed white columns.
   A02:{floor:0x706c64,wall:0xa3a5a4,second:0x5a5d60,panel:[.62,3.4],skirt:.1,roof:3.35,ceiling:0xbdbebc,lining:steel,row:true,pads:true,
     lights:[[1.75,'along',3],[3,'along',3],[-1.2,'along',5.4]],wells:16,columns:{r:.72,pitch:9.6,color:0xdcdddb,u:3.9},cubes:true},
