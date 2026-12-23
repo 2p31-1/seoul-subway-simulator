@@ -467,3 +467,17 @@ test('the platforms of five older Line 7 stations narrow past the stairs',()=>{
     assert.ok(from>10&&depth>=4&&width-depth>=1.4,id)
   }
 })
+
+test('the guide path from the stairs stays on its own platform on both sides of the tracks',()=>{
+  for(const code of ['718','719','726','743','749','760'])for(const dir of [1,-1]){
+    const {plan,tracks}=departure(db,'K7',dir>0?0:db.K7.stops.length-1,dir),c=new Course(plan.line,dir,tracks)
+    const m=new Station(c,{material:()=>({}),has:()=>true,ownSign(){},tile:{tile:1.2}},c.stations.find(s=>s.stop.code===code),{},null,{}),b=m.batch,paths=[]
+    b.add=b.quad=()=>{}
+    b.sweep=(k,a,z,points,color)=>{if(color===m.form.lane)paths.push(points.map(p=>p[0]))}
+    m.platform()
+    const near=paths.filter(p=>p[0]<m.gap/2),far=paths.filter(p=>p[0]>=m.gap/2)
+    assert.ok(near.length&&far.length,code)
+    for(const x of near.flat())assert.ok(x>m.wall&&x< -m.edge,code+' '+x)
+    for(const x of far.flat())assert.ok(x>m.gap+m.edge&&x<m.farWall,code+' '+x)
+  }
+})

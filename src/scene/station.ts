@@ -464,7 +464,7 @@ export class Station {
         const x=fence<0?right:left
         b.sweep('granite',a,z,[[x+fence*.05,f+.004],[x+fence*1.5,f+.004]],look.border,1.6,1.55,undefined,floorLight)
       }
-      if(this.form)for(const [a1,z1] of down?[[a,down.from],[down.to,z]]:[[a,z]])formFloor(b,this.form,a1,z1,left,right,f,[left===wall?.02:1.02,right===farWall?.02:1.02],[st.d-9.5,...this.stairWell],this.side<0?left===wall?[right-(this.form.row??2.35),-1]:[left+(this.form.row??2.35),1]:undefined,st.d)
+      if(this.form)for(const [a1,z1] of down?[[a,down.from],[down.to,z]]:[[a,z]])formFloor(b,this.form,a1,z1,left,right,f,[left===wall?.02:1.02,right===farWall?.02:1.02],[st.d-9.5,this.side<0&&left!==wall?this.gap-this.stairWell[0]:this.stairWell[0],this.stairWell[1]],this.side<0?left===wall?[right-(this.form.row??2.35),-1]:[left+(this.form.row??2.35),1]:undefined,st.d)
       if(this.form&&down)for(const s of [-1,1])formFloor(b,{...this.form,lane:undefined},down.from,down.to,s<0?left:down.x+down.half,s<0?down.x-down.half:right,f,s<0?[1.02,.11]:[.11,1.02],undefined,undefined,st.d)
       if(this.finish?.inlay&&!this.outdoor){
         // Dark granite bands cross the platform at every column.
