@@ -2,6 +2,7 @@
 //! 옮겨 앱에 넣고, 앱은 그 목록에 없는 변형만 실행 중에 같은 함수로 옮긴다.
 pub mod glsl;
 pub mod program;
+pub mod rider;
 pub mod skins;
 
 use program::{LIBRARY, Params, Source, assemble};

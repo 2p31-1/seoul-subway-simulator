@@ -108,6 +108,8 @@ pub(super) struct Instances {
     pub morph: Option<g::TextureView>,
     /// 제자리에서 고쳐 쓰는 모프 가중치.
     pub weights: Option<g::Texture>,
+    /// 뼈대로 움직이는 사람의 자세. 인스턴스마다 한 줄이다.
+    pub poses: Option<(g::Texture, g::TextureView)>,
     /// 고친 셰이더만 읽는 인스턴스별 속성.
     pub streams: HashMap<String, Stream>,
     pub count: u32,
@@ -890,6 +892,7 @@ impl Renderer {
             coloured: colour.is_some(),
             morph,
             weights: None,
+            poses: None,
             streams: HashMap::new(),
             count: record.count,
             sphere: record.sphere,
@@ -1785,7 +1788,7 @@ impl Renderer {
             keys: [
                 c.environment.map_or(0, |e| e as u64 + 1),
                 material as u64,
-                match (morph, instances.and_then(|i| i.morph.as_ref())) {
+                match (morph, instances.filter(|i| i.morph.is_some() || i.poses.is_some())) {
                     (None, None) => 0,
                     _ => (d.instances.unwrap_or(0) as u64) << 32 | d.geometry as u64 + 1,
                 },
@@ -1994,6 +1997,10 @@ impl Renderer {
                         "morphTexture" => {
                             let view = item.instances.and_then(|i| self.instances[&i].morph.as_ref());
                             (view.unwrap_or(&blank.flat), &blank.sampler)
+                        }
+                        "poseTexture" => {
+                            let view = item.instances.and_then(|i| self.instances[&i].poses.as_ref());
+                            (view.map_or(&blank.flat, |p| &p.1), &blank.sampler)
                         }
                         name => material
                             .and_then(|m| self.material_texture(m, name))

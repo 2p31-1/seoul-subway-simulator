@@ -744,7 +744,7 @@ impl SceneSink for Renderer {
             let targets = self.geometry[&geometry].morph.as_ref().map_or(0, |m| m.count as usize);
             let relative = self.geometry[&geometry].morph.as_ref().is_some_and(|m| m.relative);
             if count > 0 {
-                let own = targets > 0 || !d.instance_extra.is_empty();
+                let own = targets > 0 || !d.instance_extra.is_empty() || !d.poses.is_empty();
                 let (buffer, at) = if own {
                     let usage = g::BufferUsages::VERTEX | g::BufferUsages::COPY_DST;
                     (self.buffer(bytemuck::cast_slice(&d.instances), usage), 0)
@@ -763,6 +763,13 @@ impl SceneSink for Renderer {
                     coloured: true,
                     morph: weights.as_ref().map(|t| t.create_view(&Default::default())),
                     weights,
+                    poses: (!d.poses.is_empty()).then(|| {
+                        let size = [d.poses.len() as u32 / count, count, 1];
+                        let data = bytemuck::cast_slice(&d.poses);
+                        let table = texture::table(&self.gpu.device, &self.gpu.queue, size, g::TextureFormat::Rgba32Float, data);
+                        let view = table.create_view(&Default::default());
+                        (table, view)
+                    }),
                     streams: d.instance_extra.iter().map(|e| self.stream(e, true)).collect(),
                     count,
                     sphere: d.sphere.as_ref().map(ball),
@@ -936,6 +943,25 @@ impl SceneSink for Renderer {
             };
             self.gpu.queue.write_texture(table.as_image_copy(), bytemuck::cast_slice(&rows), layout, size);
         }
+    }
+
+    fn write_poses(&mut self, id: ModelId, draw: usize, poses: &[[f32; 4]]) {
+        let table = self.part(id, draw).and_then(|id| self.instances.get(&id)).and_then(|i| i.poses.as_ref());
+        let Some((table, _)) = table.filter(|_| !poses.is_empty()) else {
+            return;
+        };
+        let width = table.width();
+        let size = g::Extent3d {
+            width,
+            height: (poses.len() as u32 / width).min(table.height()),
+            depth_or_array_layers: 1,
+        };
+        let layout = g::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(width * 16),
+            rows_per_image: None,
+        };
+        self.gpu.queue.write_texture(table.as_image_copy(), bytemuck::cast_slice(poses), layout, size);
     }
 
     fn write_late(&mut self, late: Arc<dyn LateTextures>) {
