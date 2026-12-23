@@ -17,6 +17,7 @@ import {finishPitch} from '../platform-finish.ts'
 import {hangGuide} from './direction-boards.ts'
 import {pylon} from './forecourt.ts'
 import {vergeLand} from '../verge.ts'
+import {hoegiPiers,hoegiStair} from './hoegi-stair.ts'
 import {drawOsanCentre,osanFront} from './osan-centre.ts'
 import {archFront,barrelStair,byeongjeomFront,curvedEnd,dongamFront,bowedFront,discSign,floatingRoof,oriel,risingEnd,sweptRoof,brow,frontBlock,frontMouth,hallFront,hallRoof,liftTower} from './hall-front.ts'
 import {doorHead,doorSpan,trackD,type Hall as TicketHall} from '../concourse.ts'
@@ -605,10 +606,24 @@ function hallOver(b:Batch,st:Platform,hall:Hall,aprons:Apron[],f:number,name?:st
     if(hall.brow!==undefined)brow(b,(a+z)/2-c.dir*20,edge-s*.15,s,hall,axis)
     // Dujeong has its arch outside the yard but no rooms behind it.
     if(hall.arch&&edge*s>near)archFront(b,(a+z)/2,edge,s,hall.arch,axis,hall.glass,band)
+    if(st.stop.code==='123'){
+      // Covered stairs on both sides; the south one hides three of the piers.
+      const north=s===c.dir,top=st.d+c.dir*(north?-22.6:-7.4),way=(m:number)=>top+s*m
+      if(!north)hoegiPiers(b,a,z,edge,s,axis,[Math.min(way(-2),way(25.5)),Math.max(way(-2),way(25.5))])
+      hoegiStair(b,top,edge,s,slab+1.16,axis,band)
+    }
     if(edge*s-near<3.6)continue
     const [q,v]=s<0?[l+.5,-near]:[near,r-.5]
     shell(b,a+.8,z-.8,q,v,-3.6,slab,hall.wall,axis,'front-panel')
     if(st.stop.code==='148')bucheonTiles(b,a+.8,z-.8,s*near,s,f,axis)
+    if(st.stop.code==='123'){
+      // OSM draws a block 8 m wide before the north wall, beside the stairs.
+      const p=st.d-c.dir*32.2,q=st.d-c.dir*23.9,[u,v]=s<0?[l-8.6,l+.2]:[r-.2,r+8.6]
+      shell(b,Math.min(p,q),Math.max(p,q),u,v,-1.7,hall.top+1.2,hall.wall,axis,'front-panel')
+      b.sweep('base',Math.min(p,q)-.1,Math.max(p,q)+.1,[[u-.1,hall.top+1.2],[v+.1,hall.top+1.2]],hall.roof,1,8,axis)
+      b.sweep('front-panel',a,z,[[edge+s*.1,-1.7],[edge+s*.1,slab+1]],hall.wall,2.4,8,axis)
+      continue
+    }
     if(hall.mouth!==undefined){frontMouth(b,(a+z)/2-c.dir*13,edge-s*.5,s,hall,axis,band);continue}
     // Uijeongbu (#18963, #36074): the walls beside the curved end are blank.
     if(hall.curved!==undefined){b.sweep('front-panel',a,z,[[edge+s*.3,-1.7],[edge+s*.3,hall.top]],hall.wall,2.4,8,axis);continue}

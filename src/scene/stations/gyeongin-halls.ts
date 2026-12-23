@@ -130,7 +130,7 @@ export const forms:Record<string,Form>={
   '120':{roof:'arch',rows:2},
   '121':{roof:'gull',rows:1,wall:'brick',hall:hall([-144.3,10.1,-11.5,23.7],12.2,0xc9c1b4,0xa04f45,0xa9a69e,0x4a5c62,0xe4e4df,{belt:0x4f86b8,porch:0x6f8f7c,eave:.9,trim:0x9cc7d8,hip:0x5d9484})},
   '122':{roof:'wing',rows:1,hall:hall([97.7,155.4,-21.5,36.2],13,0xd6d2c7,0x5b92c2,0xb1aea6,0x4d6870,0xd8d5cb,{porch:0x45ab94,lift:{glass:0x3c5563,crown:0x45ab94,rise:1.5}})},
-  '123':{roof:'arch',rows:2,hall:hall([-122.3,.2,-28.6,31],14.6,0xcbd0d0,0x6f8f9c,0xbdc1c0,0x4c6f7c,0xd3d0c6)},
+  '123':{roof:'arch',rows:2,hall:hall([-122.3,.2,-28.6,21.2],14.6,0xd3d5d1,0xbfc1bc,0xbdc1c0,0x587d88,0xd3d0c6,{pane:.36})},
   '134':{roof:'gull',rows:1},
   '137':{roof:'fold',rows:1},
   '138':{roof:'fold',rows:2},
