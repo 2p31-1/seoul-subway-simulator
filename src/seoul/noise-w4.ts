@@ -88,6 +88,8 @@ export const rows:NoiseRow[]=[
   ['Kk','기흥','강남대',0.775,0.952,1,'parapetMesh'],
   // RPyeaOIIqRE 141–165 s
   ['Kk','강남대','지석',0.06,0.46,1,'parapetMesh'],
+  // RPyeaOIIqRE 141–165 s, Jt-wJk5vgaQ 1666–1692 s
+  ['Kk','강남대','지석',0.05,0.46,-1,'picketFence'],
   // RPyeaOIIqRE 186–195 s
   ['Kk','강남대','지석',0.8,0.96,1,'parapetClear'],
   // RPyeaOIIqRE 246–249 s
@@ -114,6 +116,8 @@ export const rows:NoiseRow[]=[
   ['Kk','초당','삼가',0.21,0.4,1,'parapetMesh'],
   // RPyeaOIIqRE 852–864 s
   ['Kk','삼가','시청·용인대',0.85,0.97,-1,'parapetClear'],
+  // Jt-wJk5vgaQ 689–697 s, RPyeaOIIqRE 1133–1142 s
+  ['Kk','용인중앙시장','김량장',0.21,0.42,1,'parapetClear'],
   // RPyeaOIIqRE 1462–1470 s, Jt-wJk5vgaQ 342–346 s
   ['Kk','보평','둔전',0.39,0.54,1,'foldedClear'],
   // RPyeaOIIqRE 1476–1494 s, Jt-wJk5vgaQ 312–339 s

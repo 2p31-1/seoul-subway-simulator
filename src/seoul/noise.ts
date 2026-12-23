@@ -7,7 +7,7 @@ import {rows as cab} from './noise-w4.ts'
 
 // Metres above rail, RGB, facing. Dimensions, pitch and paint are visual
 // estimates, not construction drawings. A bend starts at the last transom.
-type Panel=[top:number,rgb:number,face?:'glass'|'vertical'|'cast'|'mesh'|'corrugated'|'smoke'|'slats'|'fluted'|'concrete']
+type Panel=[top:number,rgb:number,face?:'glass'|'vertical'|'cast'|'mesh'|'corrugated'|'smoke'|'slats'|'fluted'|'concrete'|'bars']
 type Point=[out:number,y:number,light:number]
 type Strip=[material:string,rgb:number,points:Point[]]
 // ngVqFz-l5hg 00:12–19, 00:52. Dedicated bridge panels, numbered
@@ -57,6 +57,10 @@ function section(panels:Panel[],post=0x737c7b,pitch=3,bend=0,foot=.28){
       // Painted sheet with upright folds of nearly the same colour.
       strips.push(['paint',color,[[0,bottom,.86],[0,end,1]]])
       ribs.push([bottom,end,0,0])
+    }else if(face==='bars'){
+      // Upright pickets between two rails.
+      rail(bottom+.13,.024,.044)
+      ribs.push([bottom+.05,end,0,0])
     }else if(face==='mesh'){
       for(let y=bottom;y<end;y+=.13)strips.push(['steel',color,[[lean(y),y,.64],[lean(y+.021),y+.021,1]]])
       ribs.push([bottom,end,lean(bottom),lean(end)])
@@ -129,6 +133,8 @@ export const sections={
   fieldFence:onParapet([[1.71,0x94c97c,'mesh'],[2.11,0x94c97c,'mesh']],0x9bc988,-.42,.12),
   // Grey fence below the cut slope before Chodang, bent in at the top.
   slopeFence:onParapet([[2.35,0x82938a,'mesh'],[2.85,0x82938a,'mesh']],0x8d9b95,.34,.42),
+  // Pale pickets on a low kerb beside the road at Gangnam University.
+  picketFence:onParapet([[1.32,0xc6cbca,'bars']],0xbcc2c1,0,.34),
   parapetMesh:onParapet([[2.4,0x7fae68,'mesh']],0x84b56c),
   parapetClear:onParapet([[1.87,0x8f866f,'smoke']],0xaeb1ae),
   parapetPale:onParapet([[1.87,0xbcbfc0]],0xaeb1ae),

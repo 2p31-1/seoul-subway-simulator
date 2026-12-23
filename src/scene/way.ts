@@ -21,7 +21,7 @@ import {mountainLining,mountainPortal,mountainSection} from './mountain-tunnel.t
 import {sharedRoute,spacing} from '../seoul/track-spacing.ts'
 import {aerial,hanSupport,overhead,support,supports} from './catenary.ts'
 import {hanLayout,hanSiding,onHan} from './han.ts'
-import {dangsanWall,verge,grassClump,trimGrass} from './verge.ts'
+import {barriers,dangsanWall,verge,grassClump,trimGrass} from './verge.ts'
 import {ballast,trackBed,lineOneSleeper} from './ballast.ts'
 import * as T from 'three'
 import {platformEnd,platformReach,railCentre,swapLength,switches,turnoutEnd} from './turnout.ts'
@@ -823,6 +823,9 @@ function trackSpan(b:Batch,a:number,z:number){
     if(d>a&&d<z)split.push(d)
     if(d>=a&&d<z)saetgangPortal(b,d)
   }
+  // A screen on the EverLine brings its own parapet, so the plain one has to
+  // stop exactly where the screen starts.
+  if(c.line.code==='Kk')for(const run of barriers(c,a,z))for(const d of [run.first,run.last])if(d>a&&d<z)split.push(d)
   for(const d of boreEnds(c)){
     if(d>a&&d<z)split.push(d)
     if(d>=a&&d<z&&c.tunnel(d)&&sharedArch(c,d-.01)!==sharedArch(c,d+.01))saetgangPortal(b,d)

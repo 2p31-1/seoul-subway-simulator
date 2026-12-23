@@ -225,12 +225,13 @@ function barrier(b:Batch,run:ReturnType<typeof barriers>[number],side:number,axi
     b.sweep(panel?acousticPanel(b):key,a,z,points.map(([u,y,k])=>[side*u,y,k]),color,
       panel?2.3:2.6,2,x,panel?patina:undefined,false,undefined,origin,height)
   }
-  if(ribs.length)joints(.2,d=>{
+  const picket=style==='picketFence'?.045:.028
+  if(ribs.length)joints(picket>.03?.14:.2,d=>{
     const rise=lift(d)
     for(const [y,h,u,v] of ribs){
       const low=x(d)+side*(u-.036),high=x(d)+side*(v-.036)
-      b.quad(style==='parapetRib'?'paint':'steel',b.coord(d,low,y+rise),b.coord(d+.028,low,y+rise),
-        b.coord(d+.028,high,h+rise),b.coord(d,high,h+rise),post)
+      b.quad(style==='parapetRib'?'paint':'steel',b.coord(d,low,y+rise),b.coord(d+picket,low,y+rise),
+        b.coord(d+picket,high,h+rise),b.coord(d,high,h+rise),post)
     }
   })
   joints(pitch,d=>{
