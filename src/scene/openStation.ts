@@ -54,7 +54,7 @@ import {incheon2,incheon2Station} from './stations/incheon2.ts'
 import {stationFront} from './stations/station-front.ts'
 import {screened,wellScreen} from './stations/well-screen.ts'
 import {archArms,arched,archRoof,buildLineShed,butterfly,butterflyRoof,latticed,latticeRoof,lineShed,shedHeight,shedInset,valley,vaulted,vaultRoof,steelRoom,waitingBooth} from './stations/line-sheds.ts'
-import {platformLift,platformLifts,wallLocker,wallLockers} from './stations/line34-props.ts'
+import {platformLift,platformLifts,postStripes,wallLocker,wallLockers} from './stations/line34-props.ts'
 import {everline,everlineStation} from './stations/everline.ts'
 import {elevated,finish,lineTwoLook,repeats} from './stations/line2-finish.ts'
 import {campusPlatforms} from './stations/line2-campus.ts'
@@ -865,7 +865,9 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         if(hub&&survey.round===false)b.box('steel',d,x,f+plinth/2,.96,plinth,.96,survey.base??0x717a82)
         else if(square)b.box('steel',d,x,f+plinth/2,2*r+.062,plinth,2*r+.062,survey.base??0x717a82)
         else if(!university&&!grid)b.pole('steel',d,x,f+plinth/2,r+.031,plinth,survey.base??0x717a82)
-        if(survey.band!==undefined&&!seobinggo){
+        const stripes=postStripes[stationKey(b.course.line.code,st.stop.code)]
+        if(stripes)for(const [at,deep,color] of stripes)b.box('paint',d,x,f+at,2*r+.016,deep,2*r+.016,color)
+        else if(survey.band!==undefined&&!seobinggo){
           if(square||survey.round===undefined&&!hub&&!seongsu&&!drum)b.box('paint',d,x,f+1.6,2*r+.016,.36,2*r+.016,survey.band)
           else b.pole('paint',d,x,f+1.6,r+.008,.36,survey.band)
           // Surisan stacks red, orange and yellow on the green posts.

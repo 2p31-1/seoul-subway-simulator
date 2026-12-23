@@ -57,6 +57,13 @@ export function footSeat(b:Batch,d:number,x:number,f:number){
   b.face('shadow',d,x,f+.03,2.7,2.7,0,0xffffff,-HALF)
 }
 
+/** Painted stripes round the square posts of the open platforms, as the middle
+ * above the floor, the height and the colour. */
+export const postStripes:Readonly<Record<string,readonly (readonly [number,number,number])[]>>={
+  'K4/445':[[1.32,.1,0xd98f2b],[1.44,.14,0xb63a2c],[1.56,.1,0xe0b93a]],
+  'K4/451':[[1.95,.26,0xa8362f],[1.55,.3,0x3a6f9f]],
+  'K4/452':[[.95,.3,0xb5382f],[1.25,.3,0xd9b23a]]
+}
 /** Hangnyeoul: red slatted benches back to back, one between the columns. */
 export const twinBenches:Readonly<Record<string,number>>={'K3/346':0xa8322a}
 export function twinBench(b:Batch,d:number,x:number,f:number,color:number){
