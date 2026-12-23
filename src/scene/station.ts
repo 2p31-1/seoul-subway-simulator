@@ -1458,7 +1458,7 @@ export class Station {
     if(this.finish?.stools&&this.side<0)return steelStools(b,d,x,f)
     if(this.finish?.seats&&this.side<0&&!this.outdoor){
       const back=(x>this.platformAxis?-1:1)*this.c.dir<0
-      return bucketSeats(b,d,x,s,f,back&&this.finish.seatsBack||this.finish.seats,this.finish.ledge)
+      return bucketSeats(b,d,x,s,f,back&&this.finish.seatsBack||this.finish.seats,this.finish.ledge,this.finish.ledgeTop)
     }
     const station=stationKey(this.c.line.code,this.st.stop.code),slab=slabSeats[station]
     if(wallSeat(b,station,d,x,s,f))return

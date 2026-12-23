@@ -31,11 +31,18 @@ const boards:Record<string,Board>={
 }
 const tones:Record<string,[string,number]>={K3:['#ea7a35',0xea7a35],K4:['#2f94cf',0x2f94cf]}
 
+/** Raised platforms whose capsule and strip stand on posts before the windows.
+ * The strip goes on past the board for this far on either side. */
+const raised=['409','410','412']
+export const stripReach=3.4
+export const windowStrip=(line:string,code:string)=>line==='K4'&&raised.includes(code)?tones.K4[1]:undefined
+
 export function linePlaque(line:Line,st:Platform):Panel|undefined{
-  if(st.outside)return hung(line,st)
+  const windows=st.outside&&windowStrip(line.code,st.stop.code)!==undefined
+  if(st.outside&&!windows)return hung(line,st)
   const {code}=st.stop,range=metro[line.code],tone=tones[line.code]
   if(!range)return
-  const [css,hex]=tone,strip=+code>=range[0]&&+code<=range[1]&&!range[2].includes(code)
+  const [css,hex]=tone,strip=windows||+code>=range[0]&&+code<=range[1]&&!range[2].includes(code)
   if(line.code==='K4'&&code==='435')return portrait(st)
   const wings=line.code==='K3'&&winged.includes(code)
   const board=boards[line.code+'/'+code]

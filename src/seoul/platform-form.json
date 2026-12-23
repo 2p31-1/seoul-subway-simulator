@@ -307,5 +307,7 @@
 {"route":"K3","ids":["345"],"boards":true,"outer":"curve"},
 {"route":"K3","ids":["325"],"holes":true,"rung":"#c2573a"},
 {"route":"K3","ids":["338"],"rib":1.2,"ribTone":"#b0493c"},
-{"route":"K3","ids":["348"],"cornice":"#d9dbdc"}
+{"route":"K3","ids":["348"],"cornice":"#d9dbdc"},
+ {"route":"K4","ids":["434"],"aisle":false},
+ {"route":"K3","ids":["327"],"wash":true}
 ]

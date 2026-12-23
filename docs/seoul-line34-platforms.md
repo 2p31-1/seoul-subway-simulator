@@ -487,3 +487,18 @@
 관찰표의 천장색은 낮에 찍은 사진에서 그늘진 아랫면을 읽은 값이다. 그대로 칠하면 장면의 그늘이 한 번 더 겹쳐 사진보다 어두워진다. 이 지붕들은 골판을 2.6배, 골조를 1.5배로 밝힌 칠 색을 쓰고 가장 밝은 성분을 0.86에서 멈춘다. 배율은 사진과 화면을 나란히 놓고 맞춘 값이다.
 
 바깥벽의 겉면은 승강장 판 옆면보다 4.5cm 밖에 둔다. 두 면이 겹쳐 밖에서 깜박이던 문제를 막는다.
+
+## 등·의자·창 앞 역명판을 고친 역
+
+색과 배치는 사진에서 읽었다. 등 간격, 의자 길이, 띠가 역명판 옆으로 더 나간 길이 3.4 m는 사진 추정이다.
+
+| 역 | 고친 것 | 사진 |
+| --- | --- | --- |
+| 경복궁 327 | 가운데 둥근 천장 전체가 이어진 빛으로 밝음 | [사진 1](https://commons.wikimedia.org/wiki/File:Seoul-metro-327-Gyeongbokgung-station-platform-20181126-084528.jpg) |
+| 대치 345 | 문 옆 이어진 등과 기둥 쪽 천장 모서리의 비스듬한 등갓 한 줄 | [사진 1](https://commons.wikimedia.org/wiki/File:Daechista02.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Q100860_Daechi_A02.JPG) |
+| 쌍문 413, 미아사거리 416 | 통로의 짧은 등을 둥근 매입등으로 바꿈 | [사진 1](https://commons.wikimedia.org/wiki/File:20220319_%EC%8C%8D%EB%AC%B8%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Seoul_subway_line4_Miasamgeori_station_platform.jpg) |
+| 남태령 434 | 통로에는 등이 없고 문 옆에만 이어진 등 한 줄 | [사진 1](https://commons.wikimedia.org/wiki/File:20260725_%EB%82%A8%ED%83%9C%EB%A0%B9%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5%28%EB%B6%88%EC%95%94%EC%82%B0_%EB%B0%A9%EB%A9%B4%29.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:%EC%84%9C%EC%9A%B8%EC%A7%80%ED%95%98%EC%B2%A0_4%ED%98%B8%EC%84%A0_%EB%82%A8%ED%83%9C%EB%A0%B9%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
+| 무악재 325 | 벽 의자의 파란 받침 | [사진 1](https://commons.wikimedia.org/wiki/File:Seoul-metro-325-Muakjae-station-platform-20191022-142500.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Muakjae_Station_2.JPG) |
+| 혜화 420 | 벽을 따라 낮게 놓인 검은 돌 단과 그 위의 판 세 장 | [사진 1](https://commons.wikimedia.org/wiki/File:Seoul-metro-420-Hyehwa-station-platform-20181126-094530.jpg) |
+| 이촌 430 | 벽 의자의 갈색 받침과 밝은 윗면 | [사진 1](https://commons.wikimedia.org/wiki/File:Seoul-metro-430-Ichon-station-platform-20191022-152320.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:20260723_4%ED%98%B8%EC%84%A0_%EC%9D%B4%EC%B4%8C%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg) |
+| 불암산 409, 상계 410, 창동 412 | 창 앞의 가는 지주에 걸린 하늘색 띠와 알약형 역명판 | [사진 1](https://commons.wikimedia.org/wiki/File:20250515_%EB%B6%88%EC%95%94%EC%82%B0%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg), [사진 2](https://commons.wikimedia.org/wiki/File:Q490507_Sanggye_A01.JPG), [사진 3](https://commons.wikimedia.org/wiki/File:412changdong.jpg) |

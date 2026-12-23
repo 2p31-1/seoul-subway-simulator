@@ -19,7 +19,7 @@ export type Floor='checker'|'fan'|'octagon'|'patch'|'rosette'|'squares'|'clay'|'
  * behind the columns, or rafts hung below the panels along the wall. */
 export type Grille='all'|'patch'|'raft'
 export type Flight='open'|'glass'|'stone'|'lift'|'pair'
-type Row={route:string,ids:string[],arc?:number,arcRims?:boolean,arcGap?:string,doorBand?:string,ceiling?:Ceiling,panel?:string,inner?:string,floor?:Floor,dado?:string,dadoHeight?:number,dadoStone?:'marble'|'speckle'|'panel',lamps?:'cone'|'strip',coffer?:boolean|'doors',eave?:boolean,plank?:number,doorSpots?:boolean,lampPitch?:number,lampRows?:2,lampLine?:boolean,lampAt?:number,tiled?:boolean,height?:number,width?:number,row?:number,jut?:[number,number],lift?:boolean|'pair'|'one',flight?:[number,number?],beside?:string,tilt?:boolean,barrel?:number,after?:number,afterColor?:string,drum?:number,down?:number,pit?:[number,number,number],hall?:[number,number,number,number,number],rib?:number,rise?:number,squares?:boolean,coveFrom?:number,stripe?:string,cross?:string,course?:string,lane?:string,laneGap?:number,laneFoot?:number,laneSides?:number,stone?:string,lines?:string,stud?:string,studRows?:boolean,ladder?:string,slabs?:string,girder?:string,girderPitch?:number,crossWidth?:number,crossPitch?:number,upper?:string,skirt?:string,pier?:string,pierLow?:string,pierShape?:'round'|'wall',roundel?:boolean,outer?:'curve'|'joints'|'lines',outerTop?:string,band?:string,core?:string,coreShape?:'bore'|'stripes',between?:string,betweenBand?:string,ribs?:string,bars?:string,pad?:string,groove?:string,baffle?:number,arches?:string,spine?:string,coping?:string,slats?:string,boards?:boolean,bosses?:boolean,trough?:string,bright?:number,patches?:[string,string],lining?:'bow',pierWall?:string,/** Wall between two platforms in separate tunnels. */divider?:string,grille?:string,holes?:boolean,rung?:string,cornice?:string,ribTone?:string,grilleAt?:Grille,collar?:string,edging?:string,reach?:number,trail?:number[],trailTone?:string,crossGap?:number,conduit?:boolean,spots?:boolean,tray?:boolean,tube?:false,lean?:number,doorLines?:string,doorLineWidth?:number,dots?:string,chequer?:string,crown?:number,bay?:number,trailWidth?:number,slots?:number,vents?:'round'|'square',flightWidth?:number,flightKind?:Flight,flightGap?:number}
+type Row={route:string,ids:string[],aisle?:false,wash?:boolean,arc?:number,arcRims?:boolean,arcGap?:string,doorBand?:string,ceiling?:Ceiling,panel?:string,inner?:string,floor?:Floor,dado?:string,dadoHeight?:number,dadoStone?:'marble'|'speckle'|'panel',lamps?:'cone'|'strip',coffer?:boolean|'doors',eave?:boolean,plank?:number,doorSpots?:boolean,lampPitch?:number,lampRows?:2,lampLine?:boolean,lampAt?:number,tiled?:boolean,height?:number,width?:number,row?:number,jut?:[number,number],lift?:boolean|'pair'|'one',flight?:[number,number?],beside?:string,tilt?:boolean,barrel?:number,after?:number,afterColor?:string,drum?:number,down?:number,pit?:[number,number,number],hall?:[number,number,number,number,number],rib?:number,rise?:number,squares?:boolean,coveFrom?:number,stripe?:string,cross?:string,course?:string,lane?:string,laneGap?:number,laneFoot?:number,laneSides?:number,stone?:string,lines?:string,stud?:string,studRows?:boolean,ladder?:string,slabs?:string,girder?:string,girderPitch?:number,crossWidth?:number,crossPitch?:number,upper?:string,skirt?:string,pier?:string,pierLow?:string,pierShape?:'round'|'wall',roundel?:boolean,outer?:'curve'|'joints'|'lines',outerTop?:string,band?:string,core?:string,coreShape?:'bore'|'stripes',between?:string,betweenBand?:string,ribs?:string,bars?:string,pad?:string,groove?:string,baffle?:number,arches?:string,spine?:string,coping?:string,slats?:string,boards?:boolean,bosses?:boolean,trough?:string,bright?:number,patches?:[string,string],lining?:'bow',pierWall?:string,/** Wall between two platforms in separate tunnels. */divider?:string,grille?:string,holes?:boolean,rung?:string,cornice?:string,ribTone?:string,grilleAt?:Grille,collar?:string,edging?:string,reach?:number,trail?:number[],trailTone?:string,crossGap?:number,conduit?:boolean,spots?:boolean,tray?:boolean,tube?:false,lean?:number,doorLines?:string,doorLineWidth?:number,dots?:string,chequer?:string,crown?:number,bay?:number,trailWidth?:number,slots?:number,vents?:'round'|'square',flightWidth?:number,flightKind?:Flight,flightGap?:number}
 export type Form=Readonly<{ceiling?:Ceiling,panel?:number,inner?:number,floor?:Floor,dado?:number,dadoHeight:number,dadoStone?:'marble'|'speckle'|'panel',lamps?:'cone'|'strip',coffer?:boolean|'doors',/** The ceiling curves down to the screen-door heads outside the row of tubes. */eave?:boolean,/** Width of long ceiling panels laid along the platform. */plank?:number,height:number,/** Broad side platforms: depth to the wall and to the columns, from the edge. */width?:number,row?:number,/** Beyond this distance past the centre the wall steps forward to the given depth. */jut?:[from:number,depth:number],/** Distance between the ribs of a coved ceiling. */rib?:number,rise?:number,stripe?:number,cross?:number,course?:number,lane?:number,stud?:number,studRows?:boolean,ladder?:number,slabs?:number,girder?:number,girderPitch:number,crossWidth:number,crossPitch:number,upper?:number,skirt?:number,pier?:number,pierLow?:number,pierShape?:'round'|'wall',roundel?:boolean,outer?:'curve'|'joints'|'lines',outerTop?:number,band?:number,core?:number,coreShape?:'bore'|'stripes',between?:number,ribs?:number,bars?:number,pad?:number,glow:number,
   /** Escalators beside the stairs. One stands on either side of an island and
    * against the wall of a side platform, a pair on its platform side. With
@@ -119,6 +119,10 @@ export type Form=Readonly<{ceiling?:Ceiling,panel?:number,inner?:number,floor?:F
   spots?:boolean,
   /** The middle of the ceiling rises between two lit lips. */
   tray?:boolean,
+  /** False where the walkway has no lamps besides the row at the doors. */
+  aisle?:false,
+  /** Hidden tubes light the whole vault, which glows from end to end. */
+  wash?:boolean,
   /** False where no row of tubes runs along the doors. */
   tube?:false,
   /** How far a bored wall leans in from above the name boards. */
@@ -176,7 +180,7 @@ for(const [key,r] of merged)forms.set(key,{
   skirt:hex(r.skirt),pier:hex(r.pier),pierLow:hex(r.pierLow),pierShape:r.pierShape,roundel:r.roundel,outer:r.outer,outerTop:hex(r.outerTop),band:hex(r.band),core:hex(r.core),coreShape:r.coreShape,between:hex(r.between),betweenBand:hex(r.betweenBand),ribs:hex(r.ribs),bars:hex(r.bars),pad:hex(r.pad),groove:hex(r.groove),baffle:r.baffle,arches:hex(r.arches),spine:hex(r.spine),lining:r.lining,pierWall:hex(r.pierWall),divider:hex(r.divider),
   grille:hex(r.grille),holes:r.holes,rung:hex(r.rung),cornice:hex(r.cornice),ribTone:hex(r.ribTone),grilleAt:r.grilleAt,collar:hex(r.collar),edging:hex(r.edging),reach:r.reach,
   coping:hex(r.coping),slats:hex(r.slats),boards:r.boards,bosses:r.bosses,trough:hex(r.trough),bright:r.bright,patches:r.patches&&[hex(r.patches[0])!,hex(r.patches[1])!],
-  trail:r.trail,trailTone:hex(r.trailTone),crossGap:r.crossGap,conduit:r.conduit,spots:r.spots,tray:r.tray,tube:r.tube,lean:r.lean,doorLines:hex(r.doorLines),doorLineWidth:r.doorLineWidth,dots:hex(r.dots),chequer:hex(r.chequer),crown:r.crown,bay:r.bay,arc:r.arc,arcRims:r.arcRims,arcGap:hex(r.arcGap),doorBand:hex(r.doorBand),trailWidth:r.trailWidth,slots:r.slots,vents:r.vents,flightWidth:r.flightWidth,flightKind:r.flightKind,flightGap:r.flightGap,sheet:/^K[3-6]\//.test(key),
+  trail:r.trail,trailTone:hex(r.trailTone),crossGap:r.crossGap,conduit:r.conduit,spots:r.spots,tray:r.tray,tube:r.tube,aisle:r.aisle,wash:r.wash,lean:r.lean,doorLines:hex(r.doorLines),doorLineWidth:r.doorLineWidth,dots:hex(r.dots),chequer:hex(r.chequer),crown:r.crown,bay:r.bay,arc:r.arc,arcRims:r.arcRims,arcGap:hex(r.arcGap),doorBand:hex(r.doorBand),trailWidth:r.trailWidth,slots:r.slots,vents:r.vents,flightWidth:r.flightWidth,flightKind:r.flightKind,flightGap:r.flightGap,sheet:/^K[3-6]\//.test(key),
   // Lines 7 and 8 were surveyed from lit ceilings. The scene lamps point
   // down and leave these colours at about a fifth of the photographs.
   glow:/^K[78]\//.test(key)?2.4:1
@@ -419,12 +423,12 @@ export function formCeiling(b:Batch,form:Form,r:Room){
   const inWell=(d:number,x:number,m=.7)=>d>well[0]-m&&d<well[1]+m&&over(x-.2,x+.2)
   // Suspended panels of 0.6 x 1.2 m where the map carries the joints.
   const skin=form.sheet?'ceiling-panel' as const:'base' as const
-  const plane=(points:ProfilePoint[],color:number|T.Color=panel,key:'base'|'paint'|'steel'|'panel-holes'|'panel-louver'|'ceiling-panel'|'ceiling-board'|'ceiling-boss'=color===panel||color===inner?skin:'base')=>{
+  const plane=(points:ProfilePoint[],color:number|T.Color=panel,key:'base'|'paint'|'steel'|'strip'|'panel-holes'|'panel-louver'|'ceiling-panel'|'ceiling-board'|'ceiling-boss'=color===panel||color===inner?skin:'base')=>{
     const span=(u:number,v:number,p:ProfilePoint[])=>{
       if(p.length<2)return
       if(key==='ceiling-board'||key==='ceiling-boss')b.sweep(key,u,v,p,color,finishPitch[key],4.2,...origin(r.d,finishPitch[key]))
       else if(key==='panel-holes'||key==='panel-louver')b.sweep(key,u,v,p,color,key==='panel-holes'?floorPitch.holes:floorPitch.louver,4.2)
-      else b.sweep(key,u,v,p,color,key==='base'||key==='paint'||key==='steel'?1:finishPitch[key],4.2)
+      else b.sweep(key,u,v,p,color,key==='base'||key==='paint'||key==='steel'||key==='strip'?1:finishPitch[key],4.2)
     }
     const xs=points.map(p=>p[0])
     if(!over(Math.min(...xs),Math.max(...xs)))return span(a,z,points)
@@ -532,7 +536,14 @@ export function formCeiling(b:Batch,form:Form,r:Room){
           for(const [x,o] of [[l,1],[q,-1]]){
             plane(o>0?[[x,h],[x,h+.09]]:[[x,h+.09],[x,h]],panel,'base')
             if(form.arcGap!==undefined)strip(x,x+o*rim,h+.09,form.arcGap,'base')
-            if(form.arcRims)lamps(d=>{if(!inWell(d,x+o*.1))b.box('lamp',d,x+o*.1,h+.06,.16,.05,2.66,0xe8f0ff)},2.8)
+            // Slanted shades over the columns, one unbroken row at the doors.
+            if(form.arcRims&&centre&&Math.abs(x-mid)<Math.abs(axis-mid))lamps(d=>{
+              if(inWell(d,x+o*.14))return
+              const shade=(p:ProfilePoint[])=>o>0?p:p.reverse()
+              b.sweep('steel',d-.68,d+.68,shade([[x+o*.01,h-.05,.8],[x+o*.05,h+.1,.9],[x+o*.33,h+.15,1]]),0xb9bab6)
+              b.sweep('lamp',d-.62,d+.62,shade([[x+o*.05,h-.012],[x+o*.27,h+.1]]),0xe8f0ff)
+            },1.75)
+            else if(form.arcRims)lamps(d=>{if(!inWell(d,x+o*.1))b.box('lamp',d,x+o*.1,h+.06,.16,.05,2.66,0xe8f0ff)},2.8)
           }
           for(let i=0;i<=12;i++){const t=i/6-1;bow.push([axis+t*(half-rim),h+.09+rise*(1-t*t),1-.16*t*t])}
           plane(bow,panel,key)
@@ -657,7 +668,7 @@ export function formCeiling(b:Batch,form:Form,r:Room){
           for(const o of [-1.8,1.8])b.box('paint',d+o,(x0+x1)/2,low+.05,Math.abs(x1-x0),.12,.03,form.grille)
         }
       }
-      const kind=r.lights??'line',rows=form.core!==undefined?[left+w*.25,right-w*.25]:centre?r.row?[left+w*.3,right-w*.3]:[left+w*.33,mid,right-w*.33]:tray?[back+s*.95,edge-s*.85]:vault?centre?[]:[back+s*w*.12]:form.lampAt!==undefined?[back+s*form.lampAt]:form.lampRows===2?[edge-s*w*.36,edge-s*w*.72]:form.row?[edge-s*form.row*.58,(edge-s*form.row+back)/2]:w>6.5?[edge-s*w*.38,back+s*w*.22]:[back+s*w*.38]
+      const kind=r.lights??'line',rows=form.aisle===false?[]:form.core!==undefined?[left+w*.25,right-w*.25]:centre?r.row?[left+w*.3,right-w*.3]:[left+w*.33,mid,right-w*.33]:tray?[back+s*.95,edge-s*.85]:vault?centre?[]:[back+s*w*.12]:form.lampAt!==undefined?[back+s*form.lampAt]:form.lampRows===2?[edge-s*w*.36,edge-s*w*.72]:form.row?[edge-s*form.row*.58,(edge-s*form.row+back)/2]:w>6.5?[edge-s*w*.38,back+s*w*.22]:[back+s*w*.38]
       if(form.lamps==='strip'&&!centre){
         // One luminous channel runs the whole length, with a cove at the wall.
         const run=(u:number,v:number)=>{
@@ -860,7 +871,8 @@ export function formCeiling(b:Batch,form:Form,r:Room){
         const rise=reach<=flat?1:Math.sqrt(Math.max(0,1-((reach-flat)/(half-flat))**2))
         points.push([mid+u*half,h+.05+top*rise,vault?.75+.55*x:.95+.75*x])
       }
-      plane(points,inner);seams(points,vault?1.4:2.8)
+      if(form.wash)plane(points,0xd3d5d4,'strip');else plane(points,inner)
+      seams(points,vault?1.4:2.8)
       if(vault&&form.arches!==undefined)for(let d=a+.7;d<z-.7;d+=1.4)if(!points.some(p=>inWell(d,p[0],0)))
         b.sweep('base',d-.35,d+.35,points.map(([x,h,q])=>[x,h-.004,q] as ProfilePoint),form.arches)
       // Square panels: joints also follow the platform on a shallow vault.

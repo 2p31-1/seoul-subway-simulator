@@ -208,7 +208,7 @@ export function octagonBench(b:Batch,d:number,x:number,f:number){
 /** Stations of lines 3 and 4 whose benches are plain timber slabs without a
  * back, by colour. Read from the platform photographs. */
 export const slabSeats:Readonly<Record<string,number>>={
-  'K3/309':0xa86a3a,'K3/310':0xb0703c,'K3/311':0xc08a4c,'K3/312':0xb0703c,'K3/313':0xb0703c,'K3/318':0xb0703c,'K3/329':0xb07a45,'K3/349':0x6a4632,'K4/420':0xb98a50,'K4/433':0x8a4f30,'K4/439':0xb9673a,
+  'K3/309':0xa86a3a,'K3/310':0xb0703c,'K3/311':0xc08a4c,'K3/312':0xb0703c,'K3/313':0xb0703c,'K3/318':0xb0703c,'K3/329':0xb07a45,'K3/349':0x6a4632,'K4/433':0x8a4f30,'K4/439':0xb9673a,
   'K3/315':0x8a4a34,'K4/415':0x9a7446,'K3/316':0x8d4630,'K3/317':0xc08a4c,'K4/437':0xb98a55,'K4/438':0xb87f45,'K4/441':0xb98a55,'K4/453':0xb9552f,'K3/314':0x5b3d2e,'K4/423':0x7a4f30,'K4/447':0xb98a52,'K4/446':0xc0632c,'K4/416':0x6a4634,'K4/421':0xc3c7c9,'K4/449':0x7c4430,'K4/456':0x9a5a3a
 }
 
@@ -221,15 +221,16 @@ const wallSeats:Readonly<Record<string,'arms'|'granite'>>={'K4/413':'arms','K4/4
  * `stone`: planks between two granite blocks. `iron`: slatted seat and back
  * between cast ends. `logs`: plank on two log trestles. `fold`: one sheet bent
  * down to the floor at both ends. `slats`: cross slats on a steel rail.
- * `cubes`: two grey boxes. `ledge`: a long stone shelf along the wall. */
-type Frame={kind:'loop',seat:number,frame:number,arms:number,rise:number}|{kind:'stone'|'iron'|'logs'|'fold'|'slats'|'cubes'|'ledge'|'box',seat:number,frame:number}
+ * `cubes`: two grey boxes. `ledge`: a long stone shelf along the wall.
+ * `steps`: granite slabs on a low settle that runs along the wall. */
+type Frame={kind:'loop',seat:number,frame:number,arms:number,rise:number}|{kind:'stone'|'iron'|'logs'|'fold'|'slats'|'cubes'|'ledge'|'box'|'steps',seat:number,frame:number}
 const frames:Readonly<Record<string,Frame>>={
   'K4/405':{kind:'loop',seat:0xa06a42,frame:0x9da1a3,arms:2,rise:.09},'K4/406':{kind:'loop',seat:0xb0885a,frame:0x9da1a3,arms:2,rise:.09},'K4/408':{kind:'loop',seat:0xb88f60,frame:0x9da1a3,arms:2,rise:.09},
   'K4/418':{kind:'loop',seat:0xc4c4c2,frame:0xcfcfcd,arms:2,rise:.2},'K4/427':{kind:'loop',seat:0xd8d8d4,frame:0x6d7072,arms:3,rise:.24},'K4/434':{kind:'loop',seat:0xa8a9a8,frame:0x7c8082,arms:2,rise:.24},
   'K3/343':{kind:'stone',seat:0x9c7448,frame:0xa9a8a0},'K3/344':{kind:'stone',seat:0x9a6e42,frame:0xc3c0b6},'K4/409':{kind:'stone',seat:0x7d4430,frame:0x8b857a},
   'K3/341':{kind:'iron',seat:0x7c2f2a,frame:0x2b2426},'K3/346':{kind:'iron',seat:0x33363a,frame:0x4d4335},
   'K4/410':{kind:'logs',seat:0xc0853f,frame:0xa8632c},'K4/450':{kind:'box',seat:0x8a6248,frame:0xc7a988},'K4/422':{kind:'fold',seat:0xb0622f,frame:0xb0622f},
-  'K3/347':{kind:'slats',seat:0x8f6240,frame:0x8f9395},'K4/436':{kind:'ledge',seat:0xb3b3b0,frame:0x3a3b3d},'K3/352':{kind:'cubes',seat:0xb4b6b3,frame:0x7d807e},'K3/350':{kind:'cubes',seat:0xc4bfb4,frame:0x8b867c}
+  'K3/347':{kind:'slats',seat:0x8f6240,frame:0x8f9395},'K4/420':{kind:'steps',seat:0x3a3a3d,frame:0x232326},'K4/436':{kind:'ledge',seat:0xb3b3b0,frame:0x3a3b3d},'K3/352':{kind:'cubes',seat:0xb4b6b3,frame:0x7d807e},'K3/350':{kind:'cubes',seat:0xc4bfb4,frame:0x8b867c}
 }
 function framedSeat(b:Batch,{kind,seat,frame,...o}:Frame,d:number,x:number,s:number,f:number){
   let long=1.9
@@ -274,6 +275,10 @@ function framedSeat(b:Batch,{kind,seat,frame,...o}:Frame,d:number,x:number,s:num
     for(let i=0;i<12;i++)b.box('paint',d+(i-5.5)*.158,x,f+.41+.0011*(i-5.5)**2,.5,.05,.11,seat)
     b.box('steel',d,x,f+.35,.1,.05,1.8,frame)
     for(const q of [-.62,.62])b.box('steel',d+q,x,f+.17,.3,.34,.05,frame)
+  }else if(kind==='steps'){
+    long=4.4
+    b.box('steel',d,x+s*.24,f+.19,.42,.38,long,frame)
+    for(const q of [-1.44,0,1.44])b.box('steel',d+q,x+s*.17,f+.41,.52,.06,1.02,seat)
   }else if(kind==='ledge'){
     long=5.2
     b.box('paint',d,x+s*.12,f+.4,.5,.1,long,seat)

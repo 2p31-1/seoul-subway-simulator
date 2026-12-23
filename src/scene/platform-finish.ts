@@ -16,14 +16,14 @@ export type Floor='terrazzo'|'octagon'|'steps'|'quarry'|'pavers'
 export type Posts='all'|'stairs'|'foot'|'none'
 /** `facing` holds the columns of the platform against the wall where a station
  * has both an island and a side platform. */
-type Row={route:string,ids:string[],wall?:Wall,posts?:Posts,facing?:Posts,row?:1,clad?:Clad,radius?:number,/** Square head that spreads under the ceiling. */capital?:boolean,/** Colour of backless timber slab benches. */slab?:string,guide?:boolean,doors?:'studs'|'pads',floor?:Floor,inlay?:string,seats?:string[],seatsBack?:string[],ledge?:string,stools?:boolean,vending?:string,hoops?:boolean,bandHeight?:number,collar?:boolean}
+type Row={route:string,ids:string[],wall?:Wall,posts?:Posts,facing?:Posts,row?:1,clad?:Clad,radius?:number,/** Square head that spreads under the ceiling. */capital?:boolean,/** Colour of backless timber slab benches. */slab?:string,guide?:boolean,doors?:'studs'|'pads',floor?:Floor,inlay?:string,seats?:string[],seatsBack?:string[],ledge?:string,ledgeTop?:string,stools?:boolean,vending?:string,hoops?:boolean,bandHeight?:number,collar?:boolean}
 export type Finish=Readonly<{wall:Wall,posts:Posts,row?:1,clad:Clad,radius:number,capital?:boolean,slab?:string,round?:boolean,guide:boolean,
   /** Marking at the doors: red studs in the strip, or yellow pads without a strip. */
   doors?:'studs'|'pads',wood:boolean,cabinet:boolean,ceiling:number,floor?:Floor,inlay?:string,
   /** Colours of moulded single seats on the wall ledge, in order. */
   seats?:readonly string[],
   /** The platform of trains towards the first stop, where it differs. */
-  seatsBack?:readonly string[],ledge?:string,
+  seatsBack?:readonly string[],ledge?:string,ledgeTop?:string,
   /** Separate stools of folded steel sheet instead of a bench. */
   stools?:boolean
   /** Barrier on the platform edge where no train stops. */
@@ -523,10 +523,11 @@ export const finishPitch={paving:1.6,'wall-square':.8,'wall-mosaic':.4,'wall-bri
 /** Moulded plastic seats fixed to a ledge along the wall. Photographs of
  * Muakjae, Apgujeong, Sinsa, Yangjae and Ichon with the screen doors in place.
  * The wall is on the s side of x. */
-export function bucketSeats(b:Batch,d:number,x:number,s:number,f:number,seats:readonly string[],ledge='#cfccc2'){
+export function bucketSeats(b:Batch,d:number,x:number,s:number,f:number,seats:readonly string[],ledge='#cfccc2',top?:string){
   const pitch=.56,length=seats.length*pitch,wall=x+s*.5
   b.box('base',d,wall-s*.25,f+.17,.5,.34,length+.16,parseInt(ledge.slice(1),16))
   b.box('rubber',d,wall-s*.25,f+.05,.51,.1,length+.17,0x25282b)
+  if(top)b.box('base',d,wall-s*.25,f+.345,.54,.05,length+.2,parseInt(top.slice(1),16))
   seats.forEach((color,i)=>{
     const at=d+(i-(seats.length-1)/2)*pitch
     // Front lip, hollow, back and rolled top of one shell. The back of the

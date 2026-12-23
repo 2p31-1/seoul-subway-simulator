@@ -11,6 +11,7 @@ import {Batch} from '../src/scene/geometry.ts'
 import {openStation} from '../src/scene/openStation.ts'
 import {Station} from '../src/scene/station.ts'
 import {gapAt} from '../src/scene/way.ts'
+import {linePlaque,stripReach,windowStrip} from '../src/scene/stations/line-plaques.ts'
 
 const net=seoulNetwork(db)
 function mockGlobal(t,key,value){
@@ -144,4 +145,22 @@ test('The Korail name board has one hooked blade and a faded previous stop',t=>{
   }
   // Nothing to point at beyond the last stop.
   assert.doesNotMatch(paint(1,line.stops[i-1],undefined).paths[0],/270/)
+})
+
+test('capsules stand on posts before the windows of three raised stations',()=>{
+  for(const code of ['409','410','412'])for(const dir of [1,-1]){
+    const c=course('K4',dir),st=c.stations.find(s=>s.stop.code===code),plaque=linePlaque(c.line,st)
+    assert.equal(st.outside,true)
+    assert.equal(plaque.width,4.16,code)
+    const labels={korail:false,ads:[],plaque,nameFor:()=>'name'}
+    const b=new Batch(c,{material:()=>({}),has:()=>true,ownSign(){},tile:{tile:1.2}}),strips=[],feet=[],{box,pole}=b
+    b.box=function(k,d,x,y,w,h,l,...rest){if(k==='strip'&&Math.abs(l-4.16-2*stripReach)<1e-9)strips.push({x,y,w});return box.call(this,k,d,x,y,w,h,l,...rest)}
+    b.pole=function(k,d,x,y,r,h,...rest){if(r===.035&&h===1.84)feet.push(x);return pole.call(this,k,d,x,y,r,h,...rest)}
+    const apron={a:st.d-st.half,z:st.d+st.half,left:-7,right:-st.edge,fence:-1}
+    openStation(b,st,[apron],labels,c.line.train.floor-.026,gapAt(c,st.d),()=>{})
+    assert.ok(strips.length>=6,code+' '+strips.length)
+    assert.equal(feet.length,strips.length*4)
+    for(const {x} of strips)assert.ok(x>apron.left&&x<apron.left+.6,code)
+  }
+  assert.equal(windowStrip('K4','411'),undefined)
 })

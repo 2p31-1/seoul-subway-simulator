@@ -1,5 +1,6 @@
 import {stationKey} from './stations/ansan-line.ts'
 import {windowSeat} from './stations/plastic-seats.ts'
+import {stripReach,windowStrip} from './stations/line-plaques.ts'
 import glazing from '../seoul/station-glazing.json' with {type:'json'}
 import {gwanggyoHouse,gwanggyoWalls} from './stations/gwanggyo.ts'
 import {geumjeongStation} from './geumjeong.ts'
@@ -17,7 +18,7 @@ import {oksuStation} from './oksu-station.ts'
 import {gyeongwonAccess,gyeongwonHall,gyeongwonStation} from './gyeongwon-station.ts'
 import {gyeongwonExtra} from './gyeongwon-yard.ts'
 import {tree} from './seoul-facades.ts'
-import {Batch,HALF,PI,random,type ProfilePoint} from './geometry.ts'
+import {Batch,HALF,PI,random,tint,type ProfilePoint} from './geometry.ts'
 import type {signs} from './signs.ts'
 import {support,supports,suspension,aerial} from './catenary.ts'
 import type {Course,Platform} from '../course.ts'
@@ -931,7 +932,14 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         uLineBoard(b,st.d+3.4,(fence<0?left:right)-fence*3.6,f)
       }
       // U Line stations are named on the columns and door heads only.
-      if(i%3===0&&!uline){
+      const ribbon=fence?windowStrip(b.course.line.code,st.stop.code):undefined
+      if(i%3===0&&ribbon!==undefined&&labels.plaque){
+        // A blue strip on slim posts runs past the capsule, before the windows.
+        const {width,height}=labels.plaque,x=center+fence*(w*.5-.3),y=f+1.72,reach=width/2+stripReach
+        b.box('strip',mid,x,y,.05,.24,reach*2,tint(ribbon,.647))
+        for(const o of [-reach+.3,-width*.3,width*.3,reach-.3])b.pole('steel',mid+o,x+fence*.06,f+.92,.035,1.84,0xa9acac)
+        b.face(labels.nameFor(fence!==st.side),mid,x-fence*.036,y,width,height,-fence*HALF)
+      }else if(i%3===0&&!uline){
         // Korail hangs its boards from the canopy. Seoul Station stands them by the fence.
         const hung=/^K[4cf]$/.test(b.course.line.code)?labels.plaque:undefined,wide=hung?.width??3.38,high=hung?.height??.704
         const suspended=gyeonggang||!!hung&&st.stop.code!=='P313'||labels.korail&&(!fence||/^K[cf]/.test(b.course.line.code)&&st.stop.code!=='P313')
