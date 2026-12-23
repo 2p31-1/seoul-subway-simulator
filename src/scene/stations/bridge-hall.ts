@@ -64,6 +64,12 @@ export function planEndHall(st:Platform,at:number,s:number,length:number,left:nu
 }
 // These have cross walls or piers of their own under the platforms.
 const walled=new Set(['K233','K260','K261','K262','K263','K265','P139','K113'])
+/** The hall below the broad island of Sangbong, at the foot of the fixed
+ * flight. It runs towards the escalators, which come down the other way. */
+export function planIslandHall(st:Platform,apron:Apron,well:{d:number,dir:number},f:number){
+  const reach=st.d+(well.d-st.d+well.dir*6.82)
+  return planEndHall(st,reach,well.dir,27,apron.left-3.7,apron.right+3.7,[(apron.left+apron.right)/2],13.82,f-underpassDrop)
+}
 /** A hall under the platforms, ahead of the foot of the stairs that lead down
  * to it. It only fits where the ground is lower than its floor or higher than
  * its ceiling. */

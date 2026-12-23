@@ -259,7 +259,7 @@ fn build() -> Vec<(&'static str, Section)> {
         ("wireFence", section(&[(1.02, 0xd6cebd, Flat), (3.3, 0x3f9c62, Mesh), (3.62, 0x3f9c62, Mesh)], 0x3f9c62, 2.5, 0.3, 0.28)),
         // Between Sangnoksu and Banwol: a thin green net between pale posts on the
         // viaduct, and a stained wall on one side in front of the tunnel.
-        ("greenNet", section(&[(0.3, 0x98958c, Cast), (1.95, 0x5b9a76, Mesh)], 0xc4c8c5, 2., 0., 0.28)),
+        ("greenNet", section(&[(0.3, 0x98958c, Slab), (1.95, 0x5b9a76, Mesh)], 0xc4c8c5, 2., 0., 0.28)),
         ("stained", section(&[(1.35, 0xc4bdac, Slab), (5.2, 0xe0d9c8, Slab)], 0xb5ae9d, 12., 0., 0.28)),
         // A plain cast wall, its top just above the driver's eye, on the grass
         // between the two bores before Wondang. yHWBW80aEOk 453-456 s.

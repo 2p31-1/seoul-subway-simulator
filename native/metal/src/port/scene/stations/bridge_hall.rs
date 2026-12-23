@@ -126,6 +126,13 @@ fn end_hall(at: f64, s: f64, length: f64, left: f64, right: f64, stairs: &[f64],
     };
     Some(if under.is_some() { hall } else { hall.above() })
 }
+/// The hall below the broad island of Sangbong, at the foot of the fixed
+/// flight. It runs towards the escalators, which come down the other way.
+pub fn plan_island_hall(c: &Course, st: &Platform, apron: &Apron, [d, dir]: [f64; 2], f: f64) -> Option<Arc<Hall>> {
+    let reach = st.d + (d - st.d + dir * 6.82);
+    let middle = (apron.left + apron.right) / 2.;
+    plan_end_hall(c, st, reach, dir, 27., apron.left - 3.7, apron.right + 3.7, &[middle], 13.82, Some(f - UNDERPASS_DROP))
+}
 /// A hall under the platforms, ahead of the foot of the stairs that lead down
 /// to it. It only fits where the ground is lower than its floor or higher than
 /// its ceiling.
