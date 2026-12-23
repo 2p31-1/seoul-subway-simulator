@@ -1767,3 +1767,13 @@
 | 석촌 | 4 | 개방 | 3.2 m | 계 | 1 | 그대로 | [위치](https://www.openstreetmap.org/node/3401171602) | [사진](https://m.blog.naver.com/digmon2001/221461839796) |
 | 석촌 | 5 | 개방 | 3.2 m | 계 | 1 | 그대로 | [위치](https://www.openstreetmap.org/node/3401171603) | [사진](https://m.blog.naver.com/digmon2001/221461839796) |
 | 석촌 | 8 | 유리 | 3.2 m | 계 | 0 | 그대로 | [위치](https://www.openstreetmap.org/node/3401171606) | [사진](https://commons.wikimedia.org/wiki/File:Seokchon_Station_Exit_8_Pole_Sign_1.jpg) |
+
+### 길가 승강기
+
+9호선과 김포골드라인에도 유리 승강기 탑 열 개를 세웠다. 만드는 코드는 [3·4호선의 길가 승강기](#34호선의-길가-승강기)와 같다. 9호선 동쪽 역의 탑은 맑은 녹색 유리에 짙은 띠가 있고 문이 출구 반대쪽에 있다. 골드라인의 탑은 검은 틀에 허리 높이의 흰 띠가 있다. 높이 5.2~5.4 m는 추정이다.
+
+| 역 | 자리의 근거 | 사진 |
+|---|---|---|
+| 양천향교, 삼성중앙, 종합운동장 | 지도의 승강기 점 | 없음. 같은 구간의 다른 역을 따른 추정 |
+| 석촌고분 3, 송파나루 3, 석촌 5번 출구 옆 | 사진에서 출구 바로 왼쪽 | [석촌고분](https://commons.wikimedia.org/wiki/File:932_Seokchon_Gobun_Exit.3.jpg), [송파나루](https://commons.wikimedia.org/wiki/File:934_Songpanaru_Exit.3.jpg), [석촌](https://m.blog.naver.com/digmon2001/221461839796) |
+| 걸포북변, 고촌(두 곳), 풍무 | 출구 옆 빈자리에 놓은 추정 | [걸포북변](https://m.blog.naver.com/digmon2001/221762231401), [고촌](https://m.blog.naver.com/digmon2001/221761026422), [풍무](https://m.blog.naver.com/digmon2001/221761036233) |
