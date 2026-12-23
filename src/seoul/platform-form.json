@@ -52,6 +52,7 @@
  {"route":"K2","ids":["202","207","217","218","220","221","226","227","235"],"roundel":true},
  {"route":"K2","ids":["202","221","223","236"],"pierLow":"#d9d9d2"},
  {"route":"K2","ids":["242"],"pier":"#a59d80","pierShape":"wall","band":"#4c8558"},
+ {"route":"K2D","ids":["234"],"pier":"#aeada7","roundel":true},
  {"route":"K2D","ids":["234-2"],"pier":"#b4b8b5","roundel":true},
  {"route":"K2D","ids":["234-3"],"pier":"#93ac45","roundel":true}
 ]

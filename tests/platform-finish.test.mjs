@@ -20,7 +20,8 @@ test('platform finishes name real stations once per field',()=>{
       assert.ok(!seen.has(key),key);seen.add(key)
       if(field==='wall')assert.ok('wall-'+value in finishPitch,key)
       else if(field==='posts')assert.ok(['all','stairs','none'].includes(value),key)
-      else if(field==='clad')assert.ok(['tile','brick','panel','steel','reed'].includes(value),key)
+      else if(field==='clad')assert.ok(['tile','bond','brick','panel','steel','reed'].includes(value),key)
+      else if(field==='row')assert.equal(value,'centre')
       else if(field==='capital')assert.equal(value,true)
       else if(field==='radius')assert.ok(value>.2&&value<.9,key)
       else if(field==='doors')assert.ok(['studs','pads'].includes(value),key)
@@ -41,7 +42,7 @@ test('platform finishes name real stations once per field',()=>{
 function furnish(route,id,dir){
   const {plan,tracks}=departure(db,route,dir===1?0:db[route].stops.length-1,dir)
   const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code===id)
-  const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
+  const m=new Station(course,{has:()=>true,material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
   const boxes=[],posts=[],b=m.batch
   for(const part of [b,m.slideA,m.slideB,m.steps])part.add=()=>{}
   b.pole=(key,d,x,y,r,h)=>posts.push({key,d:d-st.d,x,r,h})
@@ -80,7 +81,7 @@ test('moulded seats face the platform from the wall ledge',()=>{
   for(const dir of [1,-1]){
     const {plan,tracks}=departure(db,'K3',dir===1?0:db.K3.stops.length-1,dir)
     const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code==='325')
-    const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
+    const m=new Station(course,{has:()=>true,material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
     const shells=[],b=m.batch
     for(const part of [b,m.slideA,m.slideB,m.steps])part.add=()=>{}
     b.sweep=(key,a,z,points)=>{if(key==='paint'&&points.length===8)shells.push(points)}
@@ -147,4 +148,16 @@ test('only lines 3 and 4 lift the surveyed ceiling colour',()=>{
   for(const [route,id] of [['K2','222'],['K5','513'],['K7','721'],['Ka','A01']])
     assert.equal(platformFinish(route,id,1).ceiling,1)
   for(const id of ['438','439','440','442'])assert.equal(platformFinish('K4',id,1).posts,'none')
+})
+
+test('Sindorim keeps one line of columns on the loop and a side platform on the branch',()=>{
+  for(const dir of [1,-1]){
+    const loop=furnish('K2','234',dir),branch=furnish('K2D','234',dir)
+    assert.equal(loop.m.side,1)
+    assert.ok(loop.posts.length>20&&loop.posts.every(p=>p.key==='post-bond'&&Math.abs(p.x-loop.m.gap/2)<1e-9))
+    assert.equal(branch.m.side,-1)
+    assert.equal(branch.posts.length,0)
+  }
+  assert.equal(platformFinish('K2D','234',-1).inlay,'#56585a')
+  assert.equal(platformFinish('K2','234',1).inlay,'#2f3033')
 })

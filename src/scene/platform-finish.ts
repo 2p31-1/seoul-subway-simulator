@@ -8,12 +8,12 @@ import rows from '../seoul/platform-finish.json' with {type:'json'}
 // physical pitch, so a survey colour is the colour of the stone itself.
 // Sizes are read off platform photographs against the 2.1 m door leaves.
 export type Wall='square'|'brick'|'upright'|'panel'
-export type Clad='tile'|'brick'|'panel'|'steel'|'reed'
+export type Clad='tile'|'bond'|'brick'|'panel'|'steel'|'reed'
 /** Tile floors of Line 2, drawn by stations/line2-finish.ts. */
 export type Floor='terrazzo'|'octagon'|'steps'|'quarry'|'pavers'
 export type Posts='all'|'stairs'|'none'
-type Row={route:string,ids:string[],wall?:Wall,posts?:Posts,clad?:Clad,radius?:number,/** Square head that spreads under the ceiling. */capital?:boolean,/** Colour of backless timber slab benches. */slab?:string,guide?:boolean,doors?:'studs'|'pads',floor?:Floor,inlay?:string,seats?:string[],seatsBack?:string[],ledge?:string}
-export type Finish=Readonly<{wall:Wall,posts:Posts,clad:Clad,radius:number,capital?:boolean,slab?:string,round?:boolean,guide:boolean,
+type Row={route:string,ids:string[],wall?:Wall,posts?:Posts,/** One line of columns along the middle of an island. */row?:'centre',clad?:Clad,radius?:number,/** Square head that spreads under the ceiling. */capital?:boolean,/** Colour of backless timber slab benches. */slab?:string,guide?:boolean,doors?:'studs'|'pads',floor?:Floor,inlay?:string,seats?:string[],seatsBack?:string[],ledge?:string}
+export type Finish=Readonly<{wall:Wall,posts:Posts,row?:'centre',clad:Clad,radius:number,capital?:boolean,slab?:string,round?:boolean,guide:boolean,
   /** Marking at the doors: red studs in the strip, or yellow pads without a strip. */
   doors?:'studs'|'pads',wood:boolean,cabinet:boolean,ceiling:number,floor?:Floor,inlay?:string,
   /** Colours of moulded single seats on the wall ledge, in order. */
@@ -24,7 +24,8 @@ export type Finish=Readonly<{wall:Wall,posts:Posts,clad:Clad,radius:number,capit
 const known=new Map<string,Omit<Row,'route'|'ids'>>()
 for(const {route,ids,...row} of rows as Row[])for(const id of ids){
   // Branch and express services share the stations of their line.
-  const key=route.slice(0,2)+'/'+id
+  // A row that names a branch stays with that branch.
+  const key=route+'/'+id
   known.set(key,{...known.get(key),...row})
 }
 
@@ -72,13 +73,14 @@ export function platformFinish(route:string,id:string,side:number):Finish|undefi
     // Survey colours of lines 3 and 4 were read from lit ceilings. The lamps
     // of the scene shine down, so the panel would show about half of that.
     ceiling:/^K[34]/.test(route)?1.8:1,
-    ...known.get(route.slice(0,2)+'/'+id)
+    ...known.get(route.slice(0,2)+'/'+id),
+    ...route.length>2?known.get(route+'/'+id):undefined
   }
 }
 
 const tone=['#eeeeec','#e6e6e4','#ebebe9','#e3e3e1']
 /** Materials drawn by finishMaterials(). */
-export const finishKeys:readonly string[]=['paving','paving-open','wall-square','wall-brick','wall-upright','wall-panel','ceiling-panel','post-tile','post-tile-flat','post-brick','post-reed','locker','door-studs','roof-deck']
+export const finishKeys:readonly string[]=['paving','paving-open','wall-square','wall-brick','wall-upright','wall-panel','ceiling-panel','post-tile','post-tile-flat','post-bond','post-brick','post-reed','locker','door-studs','roof-deck']
 /** Surfaces calls this on the first request. Tokyo never draws them. */
 export function finishMaterials(kit:Surfaces){
   // Trapezoidal ribs of a steel roof deck, 0.2 m apart. V runs along the track.
@@ -134,6 +136,8 @@ export function finishMaterials(kit:Surfaces){
   const face=kit.keep(post.clone())
   face.repeat.set(2,3.5)
   kit.set('post-tile-flat',new T.MeshStandardMaterial({map:face,roughness:.31,metalness:.02}))
+  // Upright tiles of 0.07 × 0.2 m, each file half a tile off the next.
+  tiles('post-bond',8,2,4,'#4d4b47',true).repeat.set(6,12)
   // Uncoloured warning studs, tinted where they are laid.
   const studs=kit.keep(canvasMap(256,256,(c,w,h)=>{
     c.fillStyle='#d2d0ce';c.fillRect(0,0,w,h)
@@ -213,6 +217,8 @@ export function doorFinish(route:string,id:string):DoorFinish|undefined{
   if(/^K[57]/.test(route))return pale
   if(route==='Kn')return white
   if(/^K[68]/.test(route))return Number(id)<810?pale:grey
+  // Sindorim: white frames on the loop, black ones on the branch.
+  if(/^K2/.test(route)&&id==='234')return route==='K2D'?dark:white
   if(/^K2/.test(route))return {...pale,frame:0x8e9295,glass:0x8b9da0}
 }
 
