@@ -177,3 +177,37 @@
 | 범계 442 | 누런 타일 아래쪽의 회백색 조각과 주황 띠 두 벌 | [사진](https://m.blog.naver.com/qkrtmdwns0x/222721817835) |
 
 삼각지 428의 벽은 어두운 화면에서 검붉게 보여 벽돌색을 밝혔다. [사진](https://commons.wikimedia.org/wiki/File:Samgak03.jpg)
+
+## 3·4호선 대합실 계단 옆벽
+
+거리로 나가는 계단의 옆벽에 역마다 다른 무늬를 붙였다(`src/scene/stations/line34-flights.ts`). 사진은 역마다 다른 계단에서 찍혔고 승강장으로 내려가는 계단인 것도 많다. 어느 계단에 붙는지, 띠의 높이와 폭, 타일이 흩어진 자리는 사진을 보고 정한 추정이다.
+
+| 역 | 옆벽 | 사진 |
+| --- | --- | --- |
+| 마두 312 | 갈색과 짙은 초록 가로줄 | [사진](https://m.blog.naver.com/qkrtmdwns0x/223437717300) |
+| 화정 315 | 계단을 따라 내려가는 초록 띠 | [사진](https://m.blog.naver.com/qkrtmdwns0x/223444468659) |
+| 원당 316 | 회색 띠 | [사진](https://m.blog.naver.com/qkrtmdwns0x/223459505178) |
+| 불광 322 | 황토색·노란색 큰 타일이 드문드문(해 무늬 그림은 넣지 않음) | [사진](https://m.blog.naver.com/digmon2001/220026467638) |
+| 홍제 324 | 갈색 가로줄 | [사진](https://m.blog.naver.com/qkrtmdwns0x/223113301443) |
+| 안국 328 | 붉은 벽돌 | [사진](https://commons.wikimedia.org/wiki/File:Anguk_Station_20230402_006.jpg) |
+| 을지로3가 330 | 주황 띠 | [사진](https://m.blog.naver.com/qkrtmdwns0x/222866324926) |
+| 동대입구 332 | 붉은 벽돌 | [사진](https://m.blog.naver.com/qkrtmdwns0x/222866335807) |
+| 압구정 336 | 분홍 띠 두 줄 | [사진](https://m.blog.naver.com/qkrtmdwns0x/222664008232) |
+| 잠원 338 | 갈색 띠 두 줄 | [사진](https://m.blog.naver.com/qkrtmdwns0x/222664065444) |
+| 남부터미널 341 | 큰 회색 마름모 | [사진](https://m.blog.naver.com/qkrtmdwns0x/222726402820) |
+| 진접 405 | 세로로 짧은 검은 줄눈 | [사진](https://mediahub.seoul.go.kr/archives/2004060) |
+| 오남 406 | 세로 빛줄 | [사진](https://m.blog.naver.com/qkrtmdwns0x/222677708556) |
+| 미아 415 | 하늘색 관 네 줄 | [사진](https://m.blog.naver.com/qkrtmdwns0x/222719304012) |
+| 미아사거리 416 | 갈색 세로 띠 | [사진](https://m.blog.naver.com/qkrtmdwns0x/222719311731) |
+| 한성대입구 419 | 황갈색 가로줄 | [사진](https://m.blog.naver.com/qkrtmdwns0x/222719392525) |
+| 동대문역사문화공원 422 | 큰 파란 화살 무늬(노선 숫자는 넣지 않음) | [사진](https://m.blog.naver.com/qkrtmdwns0x/222616528175) |
+| 충무로 423 | 하늘색 띠 세 줄 | [사진](https://commons.wikimedia.org/wiki/File:423_%EC%B6%A9%EB%AC%B4%EB%A1%9C_%ED%99%98%EC%8A%B9%ED%86%B5%EB%A1%9C.JPG) |
+| 숙대입구 427 | 갈색 가로세로 줄 | [사진](https://m.blog.naver.com/qkrtmdwns0x/222647597081) |
+| 이촌 430 | 흰 벽돌에 섞인 갈색 벽돌과 파란 띠 | [사진](https://m.blog.naver.com/qkrtmdwns0x/222786939414) |
+| 동작 431 | 노란 띠 두 줄 | [사진](https://m.blog.naver.com/qkrtmdwns0x/222693993449) |
+| 총신대입구 432 | 하늘색 띠 | [사진](https://commons.wikimedia.org/wiki/File:From_Seoul_subway_%28first_half_or_2013%29_02.JPG) |
+| 경마공원 436 | 검붉은 가로줄 | [사진](https://m.blog.naver.com/digmon2001/50179706572) |
+| 과천 438 | 분홍 띠 세 줄 | [사진](https://commons.wikimedia.org/wiki/File:20150319%EA%B3%BC%EC%B2%9C%EC%97%AD_%EC%B6%9C%EA%B5%AC75.jpg) |
+| 정부과천청사 439 | 초록·주황·갈색 타일이 흩어짐 | [사진 1](https://m.blog.naver.com/digmon2001/220811301348), [사진 2](https://www.kric.go.kr/jsp/board/portal/sub05/res/themeEssayDetail.jsp?board_seq=4084) |
+| 인덕원 440 | 붉은 벽돌 | [사진](https://m.blog.naver.com/jeon704/222111392184) |
+| 범계 442 | 주황 네모 타일 | [사진](https://commons.wikimedia.org/wiki/File:Anyang035.JPG) |
