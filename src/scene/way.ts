@@ -608,6 +608,8 @@ export function viaduct(b:Batch,a:number,z:number){
     }
   }
   const banks=Math.max(1,Math.ceil((z-a)/4))
+  // Pale walls on the Gyeonggang Line (y1SC3C0GhiI 1821 s).
+  const cast=c.line.code==='Kh'?0xced6db:0x958d82
   for(let n=0;n<banks;n++){
     const start=a+n*(z-a)/banks,end=a+(n+1)*(z-a)/banks
     const d=(start+end)*.5,span=end-start+.09,p=c.frame(d)
@@ -618,7 +620,7 @@ export function viaduct(b:Batch,a:number,z:number){
       const x=s<0?left(d)-2.83:right(d)+2.83
       // The main line comes down to Yeongdeungpo in the open.
       if(upper>-.8&&!(c.line.code.startsWith('K1')&&yard.stop.code==='139')&&!walledCut(c,d)&&!openFields(c,d)){
-        b.box('cement',d,x,(upper-.8)*.5,.38,upper+1.6,span,0x958d82)
+        b.box('cement',d,x,(upper-.8)*.5,.38,upper+1.6,span,cast)
         b.box('column',d,x,upper+.45,.46,.78,span,0x777675)
         b.box('steel',d,x,upper+.89,.44,.09,span,0x52565a)
         b.box('column',d,x-s*.22,(upper+.78)*.5,.084,upper+.91,.087,0x514e48)

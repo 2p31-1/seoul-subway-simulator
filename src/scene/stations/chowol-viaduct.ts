@@ -21,7 +21,7 @@ function railing(b:Batch,a:number,z:number,side:number,x0:(d:number)=>number){
   const st=b.course.nearest((a+z)/2)
   const tone=b.course.line.code==='Kh'&&/^K41[2-5]$/.test(st.stop.code)?0xe6e9e8:0xb7bbba
   const q=side*2.48
-  b.sweep('cement',a,z,[[q,-.4,.7],[q,kerb],[q+side*.3,kerb],[q+side*.3,-.4]],0xc9c5ba,2,2.5,x0)
+  b.sweep('cement',a,z,[[q,-.4,.7],[q,kerb],[q+side*.3,kerb],[q+side*.3,-.4]],0xccd3d8,2,2.5,x0)
   const x=q+side*.15
   for(const y of rails)b.sweep('paint',a,z,[[x-side*.03,y-.025],[x-side*.03,y+.025],[x+side*.03,y+.025]],tone,2,2.5,x0)
   for(let d=Math.ceil(a/2)*2;d<z;d+=2)b.box('paint',d,x0(d)+x+side*.05,(kerb+1.36)/2,.1,1.36-kerb,.09,tone)
@@ -45,7 +45,7 @@ export function stayTowers(b:Batch,a:number,z:number){
     if(d<a||d>=z)continue
     for(const side of [-1,1]){
       const at=(s:number)=>(side<0?0:gapAt(c,s))+side*3.55
-      const x=at(d),concrete=0xe0ddd3
+      const x=at(d),concrete=0xe6ecef
       b.box('cement',d,x,(wall-1.6)/2,1.15,wall+1.6,3.2,concrete)
       b.box('cement',d,x,(wall+8.4)/2,.95,8.4-wall,2.1,concrete)
       b.box('cement',d,x,(8.4+crown)/2,1.35,crown-8.4,1.7,concrete)

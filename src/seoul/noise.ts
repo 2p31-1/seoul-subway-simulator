@@ -109,9 +109,9 @@ export const sections={
     [3.86,0x655d52]],0x827c75,2.5,.18,.86),
   arch:section([[2.13,0x9e978e,'corrugated'],[3.18,0xb4beb9,'glass'],[6.42,0xaaa399,'corrugated']],0x8a8783,4),
   // Solid parapets of the Chowol viaduct (y1SC3C0GhiI 1122-1134, 1191-1194 s).
-  bridgeWall:section([[2.2,0xcdc6b6,'concrete']],0xb9b3a5,10),
+  bridgeWall:section([[2.2,0xe0e6ea,'concrete']],0xb9b3a5,10),
   // Plain precast panels outside the loops at Gonjiam (y1SC3C0GhiI 1398-1407 s).
-  loopWall:section([[1.5,0xcac9c3,'concrete']],0xbdbcb6,8,0,-.45),
+  loopWall:section([[1.5,0xd6dfe5,'concrete']],0xbdbcb6,8,0,-.45),
   // Dense green net on the ground either side of Bubal (y1SC3C0GhiI 2274-2301,
   // 2376-2397 s). Close netting reads as a tinted sheet.
   greenNet:{...section([[1.95,0x4f9a7e,'smoke']],0x3fae96,3,0,.12),parapet:0xbdb8ac},
@@ -127,7 +127,7 @@ export const sections={
   slateGlass:section([[1.44,0x798395],[2.49,0xbec4c4,'glass'],[3.19,0x70788c]],0x777f87,3),
   // On a concrete wall as high as the cab window (te6Zs1Dt26g 2499–2511 s).
   stoneRib:section([[5.9,0xbcb1a2,'vertical']],0xd8d2c5,2.5,0,2.45),
-  cutTiers:section([[2.35,0xb4b0a6,'concrete'],[5.4,0xa9a69e,'concrete']],0xb7b4ab,4),
+  cutTiers:section([[2.35,0xb4bbc1,'concrete'],[5.4,0xaab1b7,'concrete']],0xb7b4ab,4),
   stepped:section([[1.93,0xa29d94],[3.43,0xb7b3a6]],0x837c72,5),
   // EverLine, RPyeaOIIqRE and Jt-wJk5vgaQ in opposite directions.
   parapetRib:onParapet([[3.05,0x7c8987,'fluted']],0x8b9795),

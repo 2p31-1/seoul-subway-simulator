@@ -29,13 +29,13 @@ export function boxSupport(b:Batch,d:number,live:number[]){
 }
 
 export function roadBox(b:Batch,a:number,z:number){
-  const c=b.course,pale=0xd0c8b8
+  const c=b.course,pale=0xd4dce0
   for(const {a:p,z:q,pillars} of roadBoxes(c)){
     const u=Math.max(a,p),v=Math.min(z,q)
     if(v-u<.05)continue
     const edge=(side:number)=>(d:number)=>(side<0?0:gapAt(c,d))+side*inner
     const centre=(d:number)=>gapAt(c,d)/2,half=(d:number)=>gapAt(c,d)/2+inner+thick
-    b.sweep('cement',u,v,[[-1,soffit],[1,soffit]],0xb9b2a4,2.5,2.5,centre,undefined,false,half)
+    b.sweep('cement',u,v,[[-1,soffit],[1,soffit]],0xb8c0c5,2.5,2.5,centre,undefined,false,half)
     b.sweep('cement',u,v,[[1,roof],[-1,roof]],pale,2.5,2.5,centre,undefined,false,half)
     for(const side of [-1,1]){
       const x=edge(side)
@@ -64,7 +64,7 @@ export function roadBox(b:Batch,a:number,z:number){
       for(const side of [-1,1]){
         const x0=edge(side)(d)
         b.box('cement',d-out*.3,x0+side*thick/2,(soffit-.7)/2,thick,soffit+.7,.6,pale)
-        b.box('cement',d-out*.2,x0+side*(thick+wing/2),(roof-.9)/2,wing,roof+1,.4,0xaaa294)
+        b.box('cement',d-out*.2,x0+side*(thick+wing/2),(roof-.9)/2,wing,roof+1,.4,0xabb3b9)
         const at=(far:number,m:number,y:number)=>b.coord(d+out*far,x0+side*m,y)
         const near=thick+wing,slope=[at(0,near,roof),at(0,shoulder,roof),at(12,shoulder,foot),at(12,near+3,foot)] as const
         const fall=[at(0,shoulder,roof),at(0,toe,foot),at(8,toe-6,foot),at(12,shoulder,foot)] as const

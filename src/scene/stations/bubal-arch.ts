@@ -109,7 +109,7 @@ export function headwallSite(c:Course){
 export function flatHeadwall(b:Batch,a:number,z:number){
   const c=b.course,s=headwallSite(c)
   if(!s||s.d<a||s.d>=z)return
-  const {into}=s,mid=gapAt(c,s.d)/2,half=mid+3.45+4,crown=9.7,pale=0xc3b9a4
+  const {into}=s,mid=gapAt(c,s.d)/2,half=mid+3.45+4,crown=9.7,pale=0xc6cccf
   const n=20,out=.85
   const rim=(i:number):[number,number]=>{
     const {x,y}=vaultPoint(2*mid,i*28/n)
