@@ -85,8 +85,17 @@
 - 청구 대합실은 흰 판을 두른 네모기둥이다. 승강장의 타일 원기둥과 다르다.
 - 위층은 난간 뒤 3.4 m만 있고 걸어 올라갈 수 없다. 대청의 붉은 천장과 고속터미널의 트러스는 만들지 않았다.
 
+## 선로 위 대합실
+경의중앙선 스무 역과 경춘선 사릉은 역사가 선로를 가로질러 있고 승강장 계단이 그 바닥으로 올라온다. 전에는 계단 끝이 속이 찬 상자에 막혔다. 지금은 [속이 빈 껍데기와 짧은 대합실](../src/scene/stations/bridge-hall.ts)을 놓아 걸어 들어갈 수 있다. 문산, 금릉, 운정, 야당, 탄현, 일산, 풍산, 백마, 곡산, 대곡, 행신, 강매, 수색, 도농, 덕소, 양수, 아신, 양평, 원덕, 용문이다.
+
+- 배치는 위의 지하 대합실을 줄인 **공용 모델**이다. 바닥은 레일 위 7.62 m, 계단에서 개찰구까지 6.5 m, 그 바깥 13 m다. 길이는 모두 추정이고 실제 역사의 방향과 출구 자리와는 다르다.
+- 개찰구는 파란 끝판과 윗면, 들어가는 쪽 위로 솟은 파란 손잡이가 있다([문산](https://commons.wikimedia.org/wiki/File:K335_Munsan_Station_Turnstile.JPG), [도농](https://commons.wikimedia.org/wiki/File:Donong_Station_5.JPG), [일산](https://commons.wikimedia.org/wiki/File:20231003_%EC%9D%BC%EC%82%B0%EC%97%AD_%EA%B0%9C%EC%B0%B0%EA%B5%AC.jpg), [강매](https://commons.wikimedia.org/wiki/File:Gangmae_Station_20150304_163347.jpg)). [야당](https://m.blog.naver.com/qkrtmdwns0x/220538872276)은 손잡이 없는 은색이다.
+- 개찰구 바깥 양쪽 벽에 창을 낸다. 문산 사진의 옆 창을 따른 것이고 길이는 추정이다.
+- 벽, 바닥, 기둥 색은 문산, [금릉](https://m.blog.naver.com/qkrtmdwns0x/221176102024), [운정](https://m.blog.naver.com/qkrtmdwns0x/221176097313), 야당, 일산, 강매, 도농, [덕소](https://m.blog.naver.com/qkrtmdwns0x/223080594905), [사릉](https://m.blog.naver.com/qkrtmdwns0x/222945513293)만 사진에서 눈으로 잡았다. 나머지 열두 역은 대합실 사진을 확인하지 못해 공통 색을 쓴다.
+- 운정·일산·도농의 높은 천창, 개찰구 뒤 유리벽, 에스컬레이터는 만들지 않았다. 청량리, 회기, 양원, 능곡, 디지털미디어시티, 지평, 신내, 춘천은 아직 이전 모습이다.
+
 ## 아직 없는 곳
 9호선 가양·김포공항, 우이신설선, 신림선, 김포골드라인과 강남처럼 배치를 따로 만든 역. 승강기, 에스컬레이터, 환승 통로, 상가도 없다.
 
 ## 확인 방법
-`node scripts/seoul/audit-walk.mjs <노선> --only <역>`이 거리 → 대합실 → 승강장 → 거리로 걸어 본다. `tests/concourse.test.mjs`는 배치와 머리 위 여유, 출구 왕복을 본다.
+`node scripts/seoul/audit-walk.mjs <노선> --only <역>`이 거리 → 대합실 → 승강장 → 거리로 걸어 본다. `tests/concourse.test.mjs`는 배치와 머리 위 여유, 출구 왕복을 보고, `tests/bridge-hall.test.mjs`는 선로 위 대합실의 계단 구멍과 바닥, 전차선 위 여유를 본다.

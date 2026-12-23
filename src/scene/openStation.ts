@@ -70,6 +70,8 @@ import {canopies,canopyWires,pairOf,stationRoof,vendors,waitingRoom} from './sta
 import {undercroft} from './stations/undercroft.ts'
 import {neighbourRoads,bridgeSpan,neighbours} from './stations/neighbour.ts'
 import {hallGable,hallLook,hallVault,hallWings,type HallLook} from './stations/over-halls.ts'
+import {hallHoles,type Hall} from './concourse.ts'
+import {deckShell,planDeckHall,underDeckHall} from './stations/bridge-hall.ts'
 import {pungsan,stoneWalls} from './stations/pungsan.ts'
 import {sangbong,sangbongFence,sangbongJungang,sangbongIsland,sangbongWells} from './stations/sangbong.ts'
 import {uLineBoard,uLineEave,uLineHall,uLineLift,uLineRoof} from './stations/uline.ts'
@@ -988,7 +990,12 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
     const crossed=hasCrossing(b.course.line.code,st.stop.code)
     canopies(b,st,aprons,a,z,f,access,!belowConcourse(st)||crossed&&st.stop.code==='K119')
     if(crossed)stationCrossing(b,st,lo,hi,a,z,hall,access,f)
-    else if(!belowConcourse(st))overpass(b,hall,...bridgeSpan(b.course,st,lo,hi),fascia,false,hallLook(b.course,st))
+    else if(!belowConcourse(st)){
+      // Somebody on foot can go up into most of the buildings over the tracks.
+      const upper=planDeckHall(b,st,aprons,lo,hi)
+      if(upper)deckShell(b,st,lo,hi,upper,fascia)
+      overpass(b,hall,...bridgeSpan(b.course,st,lo,hi),fascia,false,hallLook(b.course,st),upper)
+    }
     stationHouses(b,st,labels)
     neighbours(b,st,f)
     hallWings(b,st,lo,hi)
@@ -1186,13 +1193,16 @@ function escalators(b:Batch,x:number,f:number,labels:Signs,roof:number,base:numb
   b.box('bumps',at(-2.35),x,f+.011,1.9,.024,.6)
 }
 
-export function overpass(b:Batch,d:number,left:number,right:number,fascia:number,inset:boolean,look?:HallLook){
+export function overpass(b:Batch,d:number,left:number,right:number,fascia:number,inset:boolean,look?:HallLook,upper?:Hall){
+  const hollow=!!upper
   const x=(left+right)/2,span=right-left+(inset?0:2.6)
   if(look?.vault)hallVault(b,d,x,span+.6,look.vault)
   const gable=look?.gable
   if(look&&gable)hallGable(b,d,x,{...look,gable})
-  b.box('cement',d,x,7.04,span,1.16,14.2,0x8b8984)
-  b.box('base',d,x,9.69,span-.44,4.33,13.62,look?.wall??0x9c9fa1)
+  if(!hollow){
+    b.box('cement',d,x,7.04,span,1.16,14.2,0x8b8984)
+    b.box('base',d,x,9.69,span-.44,4.33,13.62,look?.wall??0x9c9fa1)
+  }
   b.box('paint',d,x,11.93,span+.64,.36,14.85,look?.trim??fascia)
   for(const q of look?.vault||gable?[]:[-.36,.36]){
     const vent=x+q*span
@@ -1200,15 +1210,24 @@ export function overpass(b:Batch,d:number,left:number,right:number,fascia:number
     for(let j=0;j<5;j++)b.box('steel',d,vent,12.34+j*.172,2.17,.113,4.77,0x626c70)
   }
   for(let j=-3;j<=3;j++){
-    b.box('base',d+j*2.19,x,6.32,span,.29,.184,0x5f6662)
-    b.box('steel',d+j*2.19,x,6.172,span,.065,.33,0x848e90)
+    const at=d+j*2.19
+    // The beams stop at the openings of the stairs.
+    const cuts=upper&&at>upper.well[0]-.2&&at<upper.well[1]+.2?hallHoles(upper):[]
+    let from=x-span/2
+    for(const [l,r] of [...cuts,[x+span/2,x+span/2] as const]){
+      b.box('base',at,(from+l)/2,6.32,l-from,.29,.184,0x5f6662)
+      b.box('steel',at,(from+l)/2,6.172,l-from,.065,.33,0x848e90)
+      from=r
+    }
   }
   for(const s of [-1,1]){
     const end=d+s*6.85
-    b.box('steel',end,x,9.54,span-.65,2.5,.09,(gable?look?.wall:look?.glass)??0x436072)
-    b.box('paint',end,x,8.45,span-.43,.19,.2,0xc6c7c3)
-    b.box('steel',end,x,10.13,span-.65,.066,.17,0xa7abab)
-    const n=Math.floor(span/1.52)
+    if(!hollow)b.box('steel',end,x,9.54,span-.65,2.5,.09,(gable?look?.wall:look?.glass)??0x436072)
+    if(!hollow){
+      b.box('paint',end,x,8.45,span-.43,.19,.2,0xc6c7c3)
+      b.box('steel',end,x,10.13,span-.65,.066,.17,0xa7abab)
+    }
+    const n=hollow?0:Math.floor(span/1.52)
     for(let j=0;j<n;j++){
       b.box('base',end,x+(j-(n-1)/2)*1.52,9.52,.092,2.56,.16,look?.frame??0xbac0c1)
     }
@@ -1838,7 +1857,7 @@ export function catenary(b:Batch,st:Platform,left:number,right:number,hub:boolea
       if(foot.some(q=>Math.abs(q-x)<2.4))roads.push(x)
     }
     const min=Math.min(left,Math.min(...roads)-2.61),max=Math.max(right,Math.max(...roads)+2.61)
-    const vault=deckHall(c,st)?deckSoffit:konkuk(c,st)?7.38:c.line.code==='K2'&&(st.stop.code==='237'||elevated(c,st))?6.85:st.stop.code==='209'?6.57:st.stop.code==='K116'?6.89:st.stop.code==='K115'?8.21:sinchonHall(c.line.code,st.stop.code)?7.9:hannamStation(c.line.code,st.stop.code)?hannamHanger:sindunHall(c,st,d)?6.52:suinSlab(c,st,d)?suinSlab(c,st,d):kh?hallHeight(st,d):st.stop.name==='한대앞'&&Math.abs(d-st.d)<8?6.65:0
+    const vault=deckHall(c,st)?deckSoffit:konkuk(c,st)?7.38:c.line.code==='K2'&&(st.stop.code==='237'||elevated(c,st))?6.85:st.stop.code==='209'?6.57:st.stop.code==='K116'?6.89:st.stop.code==='K115'?8.21:sinchonHall(c.line.code,st.stop.code)?7.9:hannamStation(c.line.code,st.stop.code)?hannamHanger:sindunHall(c,st,d)?6.52:underDeckHall(c,st,d)?6.46:suinSlab(c,st,d)?suinSlab(c,st,d):kh?hallHeight(st,d):st.stop.name==='한대앞'&&Math.abs(d-st.d)<8?6.65:0
     if(!hub&&!arch&&!vault&&!dome){
       support(b,d,roads,min,max)
       return
@@ -1854,7 +1873,7 @@ export function catenary(b:Batch,st:Platform,left:number,right:number,hub:boolea
     const dobong=c.line.code==='K7'&&st.stop.code==='710'
     const inset=stairwell?4.3:dobong?dobongsanInset(top,min,max):shed?shedInset(shed,reach,top)+Math.max(0,left-min):skylight?Math.min(2.26,(max-min)*.085):bosan?5.1:sindun(c,st)?5:konkuk(c,st)||c.line.code==='K2'&&st.stop.code==='237'?4:elevated(c,st)?4.3:galmae?2.4:hannamStation(c.line.code,st.stop.code)?hannamInset:0
     // Island canopies lie between the tracks under these halls.
-    if(suinSlab(c,st,d))for(const x of roads)b.box('steel',d,x,top,3,.123,.32,0x797f81)
+    if(suinSlab(c,st,d)||underDeckHall(c,st,d))for(const x of roads)b.box('steel',d,x,top,3,.123,.32,0x797f81)
     else if(!dome)b.box('steel',d,(min+max)/2,top,max-min-2*inset,.123,.32,0x797f81)
     const underHall=c.line.code==='Kg'&&st.stop.code==='D19'&&d-a<14.26
     const soffit=underHall?6.46:hub?yongsanCeiling((d-st.d)*c.dir):0

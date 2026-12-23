@@ -43,6 +43,9 @@ export type Hall={
   /** Treads of the exits, as many as fit under the street. Unknown until
    * the land has been asked, and -1 where the hall would break through it. */
   climb?:number
+  /** Lengths of the left and the right wall with windows, in halls above the
+   * street. */
+  windows?:readonly (readonly [number,number])[]
   /** Outside the gates the hall is this much higher, up to a second storey. */
   tall?:number}
 
@@ -305,6 +308,10 @@ function gates(b:Batch,hall:Hall,arms:boolean,line:number,closed=false,late=fals
   // Line 7 has olive end panels and caps by now (25218, 25907, 25222, 41502).
   // The Byeollae extension leaves the steel plain (18674, 18662).
   const code=b.course.line.code.slice(0,2),plain=code==='K8'&&b.course.nearest(hall.gate).stop.code<'810',orange=code==='K6',red=/K[58]/.test(code)&&!plain,olive=code==='K7',lime=code==='Kl',dark=code==='Kg',shell=0xd98a35
+  // Korail has blue ends and caps with a tall blue rail over the entry
+  // (photographs 18870, 31402, 25605, 31435, 23899, 18893). Yadang has the
+  // plain steel ones without a rail (33096, 25431).
+  const at=b.course.nearest(hall.gate),rail=/K[1cf]/.test(code)&&at.stop.code!=='K328'&&isKorail(b.course.line,at.stop.code,at.outside),blue=0x4a76b8
   const {y,gate:g,left,right}=hall,steel=0xb4b9ba
   const pitch=.92,wide=1.36,from=left+1.5,to=right-4.6
   const lanes=Math.max(2,Math.min(9,Math.floor((to-from-wide)/pitch)))
@@ -340,8 +347,17 @@ function gates(b:Batch,hall:Hall,arms:boolean,line:number,closed=false,late=fals
         b.box('rubber',g+s*.627,x,y+.8,.19,.27,.012,0x15191b)
         b.box(open?'light':'red',g+s*.635,x,y+.81,.075,.075,.008,open?0x35e070:0xffffff)
       }
+      if(rail){
+        b.box('paint',g+s*.6,x,y+.49,.285,.98,.05,blue)
+        b.box('rubber',g+s*.627,x,y+.8,.15,.25,.012,0x15191b)
+        b.box(open?'light':'red',g+s*.635,x,y+.81,.075,.075,.008,open?0x35e070:0xffffff)
+        b.box('paint',g+s*.33,x,y+1.03,.3,.035,.6,blue)
+        if(s>0)for(const o of [-.11,.11])b.rod('paint',b.coord(g+.5,x+o,y+1.03),b.coord(g+.42,x+o,y+1.3),.02,blue)
+        else for(const o of [-.11,.11])b.rod('paint',b.coord(g-.28,x+o,y+1.03),b.coord(g-.2,x+o,y+1.3),.02,blue)
+      }
       if(red)for(const o of [-1,1])b.box('paint',g+s*.42,x+o*.139,y+.72,.008,.2,.26,0x8f2f2c)
     }
+    if(rail)for(const o of [-.11,.11])b.rod('paint',b.coord(g-.2,x+o,y+1.3),b.coord(g+.42,x+o,y+1.3),.02,blue)
     if(orange)b.box('paint',g,x-.1,y+1.33,.05,.035,1.02,shell)
     if(code!=='K9'){
       b.box('steel',g,x,y+.72,.25,.42,.68,steel)
@@ -497,8 +513,17 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   }
   // Walls with a black skirting and a stripe of the line colour.
   const profile=(x:number):ProfilePoint[]=>[[x,y,.82],[x,y+1.2],[x,top,.92]]
-  for(const [x,s] of [[left,1],[right,-1]] as const){
-    b.sweep(key,a,z,profile(x),wall,pitch)
+  for(const [i,[x,s]] of ([[left,1],[right,-1]] as const).entries()){
+    const [u,v]=hall.windows?.[i]??[z,z]
+    b.sweep(key,a,u,profile(x),wall,pitch)
+    if(v>u){
+      const sill=y+.86,head=y+2.42,n=Math.round((v-u)/1.4)
+      b.sweep(key,v,z,profile(x),wall,pitch)
+      b.sweep(key,u,v,[[x,y,.82],[x,sill]],wall,pitch);b.sweep(key,u,v,[[x,head],[x,top,.92]],wall,pitch)
+      b.sweep('glass',u,v,[[x,sill],[x,head]],0xc4d6d8)
+      for(const h of [sill,head])b.box('paint',(u+v)/2,x+s*.03,h,.16,.06,v-u,0xe9ebea)
+      for(let j=0;j<=n;j++)b.box('paint',u+(v-u)*j/n,x+s*.01,(sill+head)/2,.1,head-sill,.07,0xe9ebea)
+    }
     b.sweep('base',a,z,[[x+s*.012,y],[x+s*.012,y+.13]],0x2a2829)
     if(!paint.bare)b.sweep('paint',a,z,[[x+s*.012,top-.4],[x+s*.012,top-.28]],dress.line)
   }
@@ -676,8 +701,8 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
     const x=s>0?left:right
     b.box('steel',d,x+s*.03,y+at,.06,h+.1,w+.1,0x5e666b);b.face(k,d,x+s*.066,y+at,w,h,s*HALF)
   }
-  if(labels.map){board(gate+9.6,1,labels.map,4.4,1.1);board(gate-4.4,-1,labels.map,4.4,1.1)}
-  for(let i=0;i<4;i++)board(gate+5.6+i*2.1,-1,labels.ads[i]??'ad'+i,1.5,1.5)
+  if(labels.map){if(!hall.windows)board(gate+9.6,1,labels.map,4.4,1.1);board(gate-4.4,-1,labels.map,4.4,1.1)}
+  if(!hall.windows)for(let i=0;i<4;i++)board(gate+5.6+i*2.1,-1,labels.ads[i]??'ad'+i,1.5,1.5)
   for(let i=0;i<2;i++)board(gate-3.4-i*2.1,1,labels.ads[i+1]??'ad'+(i+1),1.5,1.5)
   // Staff room, extinguishers and a hydrant.
   const door=z-2.6
