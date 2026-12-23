@@ -8,7 +8,7 @@ import {Course} from '../src/course.ts'
 import {Station} from '../src/scene/station.ts'
 import {Passages} from '../src/scene/passages.ts'
 import {Batch} from '../src/scene/geometry.ts'
-import {coffers,crownOval,crowns,inOval} from '../src/scene/stations/hall-crown.ts'
+import {barrel,coffers,crownOval,crowns,inOval} from '../src/scene/stations/hall-crown.ts'
 import {alongHall,buildHall,buried,exitNumbers,hallCeiling,hallCourse,hallHoles,mouthRun,mouthWidth,stationHall,trackD,withinHall} from '../src/scene/concourse.ts'
 import {platformExits} from '../src/scene/platform-access.ts'
 
@@ -230,6 +230,7 @@ test('colours of halls name real stations once',()=>{
       if(k==='pattern'){assert.ok(['cross','grid','check','patch','dash','strips','scatter','plain'].includes(v));continue}
       if(k==='lights'){assert.ok(['panel','along','line','spot'].includes(v));continue}
       if(['bench','tiled','clean','coffer'].includes(k)){assert.equal(v,true);continue}
+      if(k==='arch'){assert.ok(v>.6&&v<2.5);continue}
       if(k==='pad'){assert.ok(['square','round'].includes(v));continue}
       if(k==='dadoTop'){assert.ok(v>.3&&v<1.6&&paint.dado);continue}
       if(k==='girth'){assert.ok(v>=.3&&v<=.9);continue}
@@ -361,5 +362,22 @@ test('Misa and Hanam City Hall have a round recess over the open area and dark s
     // The flat ceiling leaves the recess open.
     assert.ok(lid.length>8&&!lid.some(([u,v,l,r])=>u<o.d&&v>o.d&&l<o.x&&r>o.x),name)
     assert.ok(pads.length>=6,name)
+  }
+})
+
+test('the barrel of a hall closes against its beams and faces down',()=>{
+  for(const sign of [1,-1]){
+    const sweeps=[],quads=[]
+    const b={course:{layoutSign:()=>sign},coord:(d,x,y)=>new T.Vector3(d,y,x*sign),
+      sweep:(key,u,v,line)=>sweeps.push([key,u,v,line]),quad:(key,...p)=>quads.push(p.slice(0,4))}
+    barrel(b,10,20,-5,5,3,1.5,new T.Color(0xffffff))
+    const panels=sweeps.filter(s=>s[0]==='ceiling-panel').map(s=>s[3])
+    assert.equal(panels[0][0][0],-5);assert.ok(Math.abs(panels.at(-1)[1][0]-5)<1e-9)
+    assert.ok(Math.max(...panels.flat().map(p=>p[1]))<=4.5+1e-9)
+    // The end walls look into the hall from both ends.
+    for(const [p,q,r] of quads){
+      const n=q.clone().sub(p).cross(r.clone().sub(p)).x
+      if(Math.abs(n)>1e-9)assert.equal(Math.sign(n),p.x===10?1:-1)
+    }
   }
 })

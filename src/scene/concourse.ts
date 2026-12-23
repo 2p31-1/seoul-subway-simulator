@@ -9,7 +9,7 @@ import {nineBeds,nineCeiling,nineVault} from './stations/nine-ceiling.ts'
 import {ownCeiling,ownHall,type Post} from './stations/own-halls.ts'
 import {nineDesk,nineMural} from './stations/nine-desk.ts'
 import {entrances} from './subway-entrances.ts'
-import {cofferRise,coffers,crownCeiling,crownOval,hallCrown,inOval,type Crown} from './stations/hall-crown.ts'
+import {barrel,cofferRise,coffers,crownCeiling,crownOval,hallCrown,inOval,type Crown} from './stations/hall-crown.ts'
 import type {signs} from './signs.ts'
 import rows from '../seoul/concourse.json' with {type:'json'}
 
@@ -45,6 +45,7 @@ export type Hall={
   open?:{reach:number,middle:number,under:number}
   /** Treads of the exits, as many as fit under the street. Unknown until
    * the land has been asked, and -1 where the hall would break through it. */
+  /** Depth of the ground above the ceiling. */spare?:number
   climb?:number
   /** The stairs climb outside the hall and end at doors in its back wall. */
   doors?:boolean
@@ -150,6 +151,7 @@ export function buried(c:Course,hall:Hall,ground:(x:number,z:number)=>number){
       upper=Math.min(upper,cover(loft-ledge+(hall.z-loft+ledge)*i/4,x))
     if(upper<room+(hall.tall??0)+.45)hall.tall=undefined
     for(const x of hall.mouths)exits=Math.min(exits,cover(hall.z+5,x))
+    hall.spare=least-room
     hall.climb=least<room+.45||!(exits>room+.45)?-1:Math.min(13,Math.floor((exits-2.95)/riser))
   }
   return hall.climb>=0
@@ -169,7 +171,7 @@ type Top={crown?:Crown}
 /** Large wall panels where the platform has tiles, coloured bands across the
  * ceiling through the rows of columns, and an upper floor that looks down
  * into the high part over a glass or a barred railing. */
-type Extra={gates?:'arms'|'steel'|'blue',cladding?:'panel'|'brick'|'upright'|'course',gallery?:'glass'|'bars',/** Deep pyramids in a concrete ceiling. */coffer?:boolean,
+type Extra={gates?:'arms'|'steel'|'blue',cladding?:'panel'|'brick'|'upright'|'course',gallery?:'glass'|'bars',/** Deep pyramids in a concrete ceiling. */coffer?:boolean,/** Height of a barrel over the open area between the columns. */arch?:number,
   /** Dark stone let into the floor round every column. */pad?:'square'|'round',/** Height of the stone along the foot of the walls. */dadoTop?:number}
 /** Depth of the upper floor behind its railing. */
 const ledge=3.4
@@ -180,7 +182,7 @@ type Row={route:string,ids:string[],pattern?:Pattern,lights?:Lights,bench?:boole
 type Paint={pattern?:Pattern,open?:boolean,lights?:Lights,bench?:boolean,tiled?:boolean,tall?:number,polish?:boolean,bare?:boolean}&Column&Top&Extra&{crownColor?:number,lattice?:number}&Partial<Record<typeof shades[number],number>>
 const paints=new Map<string,Paint>()
 for(const row of rows as Row[]){
-  const paint:Paint={pattern:row.pattern,open:row.booth==='none',lights:row.lights,bench:row.bench,tiled:row.tiled,tall:row.tall,polish:row.polish,bare:row.band==='none',column:row.column,shell:row.shell,clean:row.clean,girth:row.girth,coffer:row.coffer,pad:row.pad,dadoTop:row.dadoTop,crown:row.crown,gates:row.gates,cladding:row.cladding,gallery:row.gallery,
+  const paint:Paint={pattern:row.pattern,open:row.booth==='none',lights:row.lights,bench:row.bench,tiled:row.tiled,tall:row.tall,polish:row.polish,bare:row.band==='none',column:row.column,shell:row.shell,clean:row.clean,girth:row.girth,coffer:row.coffer,arch:row.arch,pad:row.pad,dadoTop:row.dadoTop,crown:row.crown,gates:row.gates,cladding:row.cladding,gallery:row.gallery,
     lattice:row.lattice?parseInt(row.lattice.slice(1),16):undefined,
     crownColor:row.crownColor?parseInt(row.crownColor.slice(1),16):undefined}
   for(const key of shades){const v=row[key];if(v?.startsWith('#'))paint[key]=parseInt(v.slice(1),16)}
@@ -721,6 +723,14 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
     if(l<right)sheet(key,z,l,l+mouthWidth,head,top,wall,pitch)
     from=l+mouthWidth
   }
+  const posts:Post[]=[]
+  // Two rows of columns clear of the stairs, the gates and the way out.
+  // Stout columns of these lines keep off the tactile path.
+  const girth=paint.girth??finish.radius
+  const off=own&&Math.abs(right-aisle-lane)<girth+.7?right-lane+girth+.7:aisle
+  // The barrel needs earth above it, and leaves the columns alone.
+  const rise=Math.min(paint.arch??0,(hall.spare??9)-.3)
+  const arch=!tall&&rise>.6&&[left+off+girth+.35,right-off-girth-.35] as [number,number]
   // Suspended panels, cross tubes in rows.
   const above=paint.ceiling??hallCeiling(b.course.line.code,dress.ceiling)
   const lid=pale(above),bright=(d:number)=>2.2+.12*Math.cos((d-gate)*PI/1.5)
@@ -734,6 +744,11 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
     crownCeiling(oval,tall?loft:a,z,left,right,(u,v,l,r)=>panels(u,v,l,r,top+tall))
   }
   else if(paint.coffer)coffers(b,a,z,gate,left,right,top,lid,panels)
+  else if(arch){
+    const [u,v]=[loftAt(hall),z-2.4]
+    panels(a,u,left,right);panels(v,z,left,right);panels(u,v,left,arch[0]);panels(u,v,arch[1],right)
+    barrel(b,u,v,...arch,top,rise,lid)
+  }
   else{panels(a,loft,left,right);panels(paint.gallery&&tall?loft-ledge:loft,z,left,right,top+tall)}
   const rim=above
   if(oval)hallCrown(b,paint.crown!,oval,top+tall,paint.crownColor??rim,rim,d=>d>a+1.6&&d<z-2&&Math.abs(d-gate)>1.8)
@@ -759,7 +774,7 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
   for(let d=gate-Math.floor((gate-a-1)/3)*3;d<z-.8;d+=3)for(let i=0;i<tubes;i++){
     const x=left+(right-left)*(i+.5)/tubes
     if(paint.crown==='rings'||oval&&inOval(oval,d,x,.8))continue
-    if(dark?.(d,x))continue
+    if(dark?.(d,x)||arch&&d>loftAt(hall)-.4&&d<z-2&&x>arch[0]-.7&&x<arch[1]+.7)continue
     // Swept, as a box would drop a shadow on the floor below.
     if(lights!=='line'){
       const h=topAt(d)
@@ -767,11 +782,6 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
       b.box('lamp',d,x,h-.052,w*2-(lights==='spot'?.04:.1),.02,l*2-(lights==='spot'?.04:.1),0xe8f0ff)
     }
   }
-  const posts:Post[]=[]
-  // Two rows of columns clear of the stairs, the gates and the way out.
-  // Stout columns of these lines keep off the tactile path.
-  const girth=paint.girth??finish.radius
-  const off=own&&Math.abs(right-aisle-lane)<girth+.7?right-lane+girth+.7:aisle
   // A column carries the disc or stands under the oval.
   const middle=oval&&(paint.crown==='halo'||paint.crown==='drop')
   for(let k=0;k<8;k++)for(const s of [-1,1]){
