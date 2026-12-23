@@ -328,10 +328,11 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
       // a train's stop to the platform centre must not move tunnel mouths.
       let marks=portals[[line.code==='K9X'?'K9':line.code,labels[j].code,next.code].join(' ')]
       // The Choweol tunnel tag ends at the station building, before
-      // the covered platforms. Daylight returns just east of the stop.
+      // the covered platforms. Cab views 8604 to 8606 show daylight right behind
+      // the eastern end of the platforms, about 75 m from the stop.
       if(line.code==='Kh'&&marks){
-        if(name==='초월')marks=next.name==='경기광주'?[1,...marks.slice(2)]:[1,.019,...marks.slice(1)]
-        if(next.name==='초월')marks=name==='경기광주'?marks.slice(0,-1):[...marks,.981]
+        if(name==='초월')marks=next.name==='경기광주'?[1,...marks.slice(2)]:[1,.0054,...marks.slice(1)]
+        if(next.name==='초월')marks=name==='경기광주'?marks.slice(0,-1):[...marks,.9946]
       }
       const endState=outside[j+1]?0:1
       if(marks&&marks[0]===tunnel&&(tunnel^((marks.length-1)%2))===endState){

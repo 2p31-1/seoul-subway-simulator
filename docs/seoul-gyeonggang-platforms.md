@@ -47,6 +47,8 @@
 | 이매 | 벽판 사이에 회색 세로 띠, 화강석 바닥 | [역명판](https://commons.wikimedia.org/wiki/File:20240429_%EA%B2%BD%EA%B0%95%EC%84%A0_%EC%9D%B4%EB%A7%A4%EC%97%AD_%EC%97%AD%EB%AA%85%ED%8C%90.jpg), [승강장](https://sta.nuttari.net/overseas/korea/gyeonggang/imae) |
 | 초월 | 벽 아래 회색 띠, 계단 옆의 짙은 초록 타일 기둥 | [승강장](https://sta.nuttari.net/overseas/korea/gyeonggang/chowol), [답사](https://elecs.tistory.com/195) |
 
+초월은 승강장만 덮인 역이다. 운전실 영상에서 곤지암 쪽 승강장 끝 바로 뒤로 바깥 빛이 들어와, 터널 끝을 정차 위치에서 141 m가 아니라 약 75 m로 당겼다. 이 거리는 영상으로 어림한 값이다.
+
 지하역 바닥은 천장 등이 또렷이 비치는 윤 나는 석재로 그린다([성남](https://m.blog.naver.com/digmon2001/223415192415), [이매](https://m.blog.naver.com/qkrtmdwns0x/222698195042), [초월](https://m.blog.naver.com/qkrtmdwns0x/220820286597) 답사 사진). 역명판 아래 의자 두 개, 음료 자판기와 보관함, 안내 게시판은 분당선 지하역과 같은 모형이고 자리와 간격은 어림한 공통값이다.
 
 네 역 모두 안전문 위에 파란 띠가 있고 벽에 파란 타원 역명판이 붙는다. 벽판 크기, 기둥 간격과 굵기, 천장 높이는 문과 역명판에 견주어 추정했다. 판교와 이매의 계단 옆 구조와 성남의 에스컬레이터 배치는 공용 모델이다.

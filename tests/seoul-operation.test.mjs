@@ -95,7 +95,7 @@ test('Gyeonggang line keeps Choweol covered and stops between the outer sidings'
     const at=name=>c.stations.find(s=>s.stop.name===name)
     const d=at('초월').d
     assert.ok(c.tunnel(d)&&c.tunnel(d-dir*250)&&c.tunnel(d+dir*45))
-    assert.ok(!c.tunnel(d+dir*180)&&c.tunnel(d+dir*2700))
+    assert.ok(!c.tunnel(d+dir*90)&&c.tunnel(d+dir*2700))
     for(const name of ['곤지암','부발']){
       assert.equal(at(name).siding,'inner')
       assert.equal(at(name).side,-1)
