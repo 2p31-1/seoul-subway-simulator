@@ -4,6 +4,7 @@
 //! docs/seoul-audio.md.
 use super::bank::{Bank, Mix, Sample};
 use super::passer::Neighbour;
+use super::screen::Screen;
 use super::space::{Room, Space};
 use super::{BLOCK, TAU, ramp, random, sin, smooth, unit};
 pub(crate) use seoul_port::around::Around;
@@ -75,6 +76,8 @@ pub(super) struct Surroundings {
     time: f64,
     /// As in `Around::passers`.
     passers: [Neighbour; 3],
+    /// Before the player's own train.
+    screen: Screen,
 }
 
 impl Surroundings {
@@ -105,11 +108,17 @@ impl Surroundings {
             space: Space::new(rate),
             time: 0.,
             passers: [7919, 15_013, 40_127].map(|seed| Neighbour::new(rate, code, key, contact, seed)),
+            screen: Screen::new(rate),
         }
     }
 
     pub fn set(&mut self, goal: Around) {
         self.goal = goal;
+    }
+
+    /// The sound of the player's train, as it comes through screen doors.
+    pub fn behind(&mut self, sound: [&mut [f32]; 2]) {
+        self.screen.pass(sound, self.goal.wall);
     }
 
     /// How much the track rings under the train.

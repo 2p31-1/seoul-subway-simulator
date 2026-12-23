@@ -654,10 +654,10 @@ impl Native {
             sound.set_captions(game.preferences.captions, self.now / 1000.);
             if let Some(world) = &self.world {
                 let p = &game.preferences;
-                let mut place = around(&game.sim, &world.view, p.weather, if p.muted { 0. } else { p.volume });
+                let mut place = around(&game.sim, &world.view, p.weather, if p.muted { 0. } else { p.volume }, world.screens());
                 if game.sim.derailment.is_none() {
                     let others = &world.others;
-                    place.passers = self.neighbours.hear(&game.sim.course, &world.view, &others.traffic, others.guests(), game.sim.elapsed);
+                    place.passers = self.neighbours.hear(&game.sim.course, &world.view, &others.traffic, others.guests(), game.sim.elapsed, world.screens());
                 }
                 sound.around(place);
             }

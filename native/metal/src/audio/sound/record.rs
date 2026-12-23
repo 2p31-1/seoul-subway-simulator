@@ -118,7 +118,7 @@ fn ride(key: &str, dir: f64, station: &str, seconds: f64, file: &str, how: &How)
         }
         let course = &sim.course;
         view.eye_distance = sim.position + course.half_train - course.length_of_car * 0.5;
-        let place = around(&sim, &view, weather, hearing.volume);
+        let place = around(&sim, &view, weather, hearing.volume, None);
         if place.bridge.round() != bridge {
             bridge = place.bridge.round();
             println!("{now:7.2} 다리 {bridge}");

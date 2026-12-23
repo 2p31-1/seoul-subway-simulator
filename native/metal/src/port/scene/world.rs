@@ -392,6 +392,12 @@ impl RailWorld {
             self.view.flight.update(&self.course, &self.air, mode, sim.position);
         }
     }
+    /// The screen doors of the station nearest to the eye.
+    pub fn screens(&self) -> Option<&crate::around::Screens> {
+        let d = if self.view.flying() { self.view.flight.distance } else { self.view.eye_distance };
+        let stop = self.stations.get(&self.course.nearest(d).index)?;
+        Some(&stop.station.screens)
+    }
     /// How fast a person is, and how high above the ground.
     pub fn in_air(&self) -> [f64; 2] {
         let person = &self.view.flight.person;

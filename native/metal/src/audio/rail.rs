@@ -21,6 +21,7 @@ mod pump;
 pub(super) mod message;
 #[cfg(test)]
 pub(super) mod parity;
+mod screen;
 mod space;
 mod traction;
 
@@ -928,6 +929,7 @@ impl Mixer {
         self.train(left, right);
         let silent = !self.started || self.since_frame > 0.85 || self.goal.is_none_or(|g| g.paused);
         if let Some(place) = &mut self.around {
+            place.behind([&mut *left, &mut *right]);
             place.render([left, right], &self.bank, silent, [self.speed, self.cab]);
         }
     }

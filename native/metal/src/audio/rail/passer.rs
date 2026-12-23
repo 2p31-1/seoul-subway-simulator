@@ -2,6 +2,7 @@
 //! the same stock, its motors. Levels follow the player's own train as it is
 //! heard from outside; what a coach keeps out is an estimate.
 use super::bank::{Bank, Mix, Sample};
+use super::screen::Screen;
 use super::traction::{Axle, Drive, Motion};
 use super::{BLOCK, PI, TAU, bands, ramp, random, sin, smooth, unit};
 use seoul_port::around::Passer;
@@ -25,6 +26,7 @@ pub(super) struct Neighbour {
     run: f64,
     time: f64,
     wall: [[f64; 2]; 2],
+    screen: Screen,
     noise: [f64; 2],
     motor: f64,
     phases: [f64; 4],
@@ -49,6 +51,7 @@ impl Neighbour {
             run: 0.,
             time: 0.,
             wall: [[0.; 2]; 2],
+            screen: Screen::new(rate),
             noise: [0.; 2],
             motor: 0.,
             phases: [0.; 4],
@@ -73,6 +76,7 @@ impl Neighbour {
         }
         // One that is gone fades where it was.
         let goal = goal.copied().unwrap_or(Passer { level: 0., beside: 0., ..self.now });
+        let screened = goal.wall;
         if self.now.level < 1e-4 {
             self.now = Passer { level: self.now.level, ..goal };
         }
@@ -87,10 +91,10 @@ impl Neighbour {
         ] {
             *a = smooth(*a, b, glide);
         }
-        (now.length, now.alike) = (goal.length, goal.alike);
+        (now.length, now.alike, now.wall) = (goal.length, goal.alike, goal.wall);
         self.away = smooth(self.away, away, glide);
         self.time += dt;
-        let Passer { level, speed, closing, gain, beside, pan, length, alike } = self.now;
+        let Passer { level, speed, closing, gain, beside, pan, length, alike, .. } = self.now;
         let contact = if alike { self.contact } else { 1. };
 
         let (mut l, mut r) = ([0_f32; BLOCK], [0_f32; BLOCK]);
@@ -132,6 +136,8 @@ impl Neighbour {
         if alike {
             self.motors([&mut *l, &mut *r], level, [speed, gain, shift, pan]);
         }
+
+        self.screen.pass([&mut *l, &mut *r], screened);
 
         // A coach keeps out what is high, twice over.
         let cut = 1. - (-TAU * (800. + 11_000. * self.away) / self.rate).exp();

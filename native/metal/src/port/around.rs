@@ -8,7 +8,9 @@ use crate::seoul::environment::Weather;
 use crate::simulation::Simulation;
 
 mod passers;
+mod screens;
 pub use passers::{Neighbours, Passer};
+pub use screens::Screens;
 
 /// Shares are from 0 to 1.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -32,6 +34,8 @@ pub struct Around {
     pub pace: f64,
     /// Air past the ears, in metres a second.
     pub wind: f64,
+    /// How much of the own train comes through the glass of screen doors.
+    pub wall: f64,
     /// Other trains. Filled in from `Neighbours`.
     pub passers: [Option<Passer>; 3],
 }
@@ -71,7 +75,27 @@ pub fn through(c: &Course, view: &View) -> f64 {
     1. - 0.7 * ((up - 3.) / 2.).clamp(0., 1.)
 }
 
-pub fn around(sim: &Simulation, view: &View, weather: Weather, volume: f64) -> Around {
+/// Where the viewer is across the track, as in `Screens`, if that is at the
+/// height of the platforms and beside the doors.
+fn across(c: &Course, view: &View, screens: &Screens) -> Option<f64> {
+    let d = if view.flying() { view.flight.distance } else { view.eye_distance };
+    let eye = view.eye.position;
+    let near = (-1. ..4.3).contains(&(eye.y - c.frame(d).y));
+    (near && screens.beside(d)).then(|| lateral(c, d, [eye.x, eye.z]))
+}
+fn lateral(c: &Course, d: f64, [x, z]: [f64; 2]) -> f64 {
+    let track = c.frame(d);
+    c.layout_sign(d) * ((z - track.z) * track.dx - (x - track.x) * track.dz)
+}
+/// For the player's own train. In the train nothing is in the way.
+fn own_wall(sim: &Simulation, view: &View, screens: &Screens) -> f64 {
+    let c = &*sim.course;
+    let Some(x) = across(c, view, screens).filter(|_| view.flying()) else { return 0. };
+    let here = c.nearest(view.flight.distance).index == sim.current;
+    screens.wall(0., x, if here { sim.doors } else { 0. })
+}
+
+pub fn around(sim: &Simulation, view: &View, weather: Weather, volume: f64, screens: Option<&Screens>) -> Around {
     let c = &*sim.course;
     let rain = f64::from(weather == Weather::Rain);
     let base = Around { volume, snow: weather == Weather::Snow, ..Around::default() };
@@ -104,6 +128,7 @@ pub fn around(sim: &Simulation, view: &View, weather: Weather, volume: f64) -> A
         rain: if flight.sky { rain } else { 0. },
         roof: f64::from(platform),
         bridge: bridge(c, sim.position),
+        wall: screens.map_or(0., |s| own_wall(sim, view, s)),
         sky: f64::from(flight.sky),
         hall,
         walls: f64::from(!flight.sky),
@@ -159,13 +184,13 @@ mod tests {
         let mut seen = [0; 2];
         for i in 0..(c.length / 50.) as usize {
             view.eye_distance = i as f64 * 50.;
-            let heard = around(&sim, &view, Weather::Rain, 0.7);
+            let heard = around(&sim, &view, Weather::Rain, 0.7, None);
             assert_eq!(heard.rain > 0., !c.tunnel(view.eye_distance));
             assert_eq!((heard.pace, heard.sky, heard.hall, heard.away), (0., 0., 0., false));
             seen[usize::from(heard.rain > 0.)] += 1;
         }
         assert!(seen.iter().all(|n| *n > 20), "{seen:?}");
-        assert_eq!(around(&sim, &view, Weather::Clear, 0.7).rain, 0.);
+        assert_eq!(around(&sim, &view, Weather::Clear, 0.7, None).rain, 0.);
 
         // On foot in the hall of an underground station, then in its street.
         let st = c.stations.iter().find(|s| s.stop.name.starts_with("명동")).unwrap();
@@ -174,11 +199,11 @@ mod tests {
         view.flight.distance = st.d;
         view.flight.position.set(p.x, p.y + 7., p.z);
         view.flight.person.grounded = true;
-        let hall = around(&sim, &view, Weather::Rain, 0.7);
+        let hall = around(&sim, &view, Weather::Rain, 0.7, None);
         assert_eq!((hall.rain, hall.hall, hall.walls, hall.sky), (0., 1., 1., 0.));
         view.flight.sky = true;
         view.flight.position.y = p.y + 20.;
-        let street = around(&sim, &view, Weather::Rain, 0.7);
+        let street = around(&sim, &view, Weather::Rain, 0.7, None);
         assert_eq!((street.rain, street.roof, street.hall, street.sky), (1., 0., 0., 1.));
 
         // The train below is loud on its platform, less so upstairs and

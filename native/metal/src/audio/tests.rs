@@ -210,7 +210,7 @@ fn a_passing_train_comes_and_goes() {
                     let near = (0..20).map(far).fold(f64::INFINITY, f64::min);
                     let closing = speed * (head / 100.).clamp(-1., 1.);
                     let (level, beside) = ((power / 0.063).sqrt().min(1.2), ((26. - near) / 16.).clamp(0., 1.));
-                    Passer { level, speed, closing, gain: 0., beside, pan: 0.4, length: 20., alike }
+                    Passer { level, speed, closing, gain: 0., beside, pan: 0.4, length: 20., alike, wall: 0. }
                 });
                 let away = camera == Camera::Exterior;
                 mixer.around(Around { volume: 0.74, away, passers: [None, passer, None], ..Default::default() });
@@ -243,6 +243,55 @@ fn a_passing_train_comes_and_goes() {
     assert!(express[1] > still[1] + 4. && express[1] < platform[1] - 3., "{express:?} {still:?} {platform:?}");
     assert!(platform[1] > platform[0] + 10. && platform[1] > slow[1] + 3. && ktx[1] > platform[1] - 3.);
     assert!((express[2] - still[2]).abs() < 3., "{express:?} {still:?}");
+}
+
+/// The player's train runs past somebody on its platform. The numbers are those
+/// of a platform of Line 2, less what the microphones differ by without doors.
+#[test]
+fn screen_doors_keep_the_train_out() {
+    use rail::{Around, Camera, Frame};
+    let play = |name: &str, speed: f64, wall: f64, hall: f64| {
+        let mut mixer = Mixer::new(f64::from(RATE), &Train { code: "K2", number: "", length: 20. });
+        let (mut left, mut right) = ([0.; 128], [0.; 128]);
+        let mut out = Vec::new();
+        for i in 0..10 * HZ / 128 {
+            let at = (i * 128) as f64 / f64::from(RATE);
+            if i % 16 == 0 {
+                mixer.around(Around { volume: 0.74, away: true, walls: hall, hall, wall, ..Default::default() });
+                let volume = if speed < 0. { 0. } else { 0.74 };
+                mixer.frame(Frame { at, camera: Camera::Exterior, volume, speed: speed.max(0.), position: 1000. + speed.max(0.) * at, tunnel: true, station: hall, ..Default::default() });
+            }
+            mixer.render(&mut left, &mut right);
+            out.extend(left.iter().zip(&right).flat_map(|(l, r)| [*l, *r]));
+        }
+        if let Some(dir) = std::env::var_os("AUDIO_WAV_DIR") {
+            std::fs::write(std::path::Path::new(&dir).join(format!("screen-{name}.wav")), sound::wav(&out)).unwrap();
+        }
+        assert!(out.iter().all(|x| x.is_finite()));
+        out.iter().step_by(2).copied().skip(3 * HZ).collect::<Vec<f32>>()
+    };
+    let bare = play("none", 12., 0., 0.);
+    let level = |name: &str, wall: f64| {
+        let less = loudness(&bare) - loudness(&play(name, 12., wall, 0.));
+        println!("{name:8} {less:5.1} dB(A) less");
+        less
+    };
+    let (shut, open, roofed, gates) = (level("shut", 1.), level("open", 0.61), level("roofed", 0.46), level("gates", 0.15));
+    assert!((14. ..17.5).contains(&shut) && (5. ..8.).contains(&open), "{shut} {open}");
+    assert!((3.5..5.5).contains(&roofed) && (0.8..1.6).contains(&gates), "{roofed} {gates}");
+    let [a, b] = [bands(&bare), bands(&play("shut", 12., 1., 0.))];
+    // As read off figure 6 of the paper, less 1.5 dB.
+    for (from, to, less) in [(56., 113., 8.5), (280., 1120., 17.), (2240., 2820., 12.5)] {
+        let sum = |b: &[(f32, f32)]| b.iter().filter(|b| (from..to).contains(&b.0)).map(|b| b.1).sum::<f32>();
+        let got = 10. * (sum(&a) / sum(&b)).log10();
+        println!("{from:5.0}~{to:.0} Hz {got:5.1} dB less, measured {less}");
+        assert!((got - less).abs() < 2.5, "{from} {got}");
+    }
+    // The platform itself, and a train behind the doors: 57 to 60 dB(A) and 67 to 70 there.
+    let quiet = loudness(&play("platform", -1., 1., 1.));
+    let train = loudness(&play("train", 12., 1., 1.));
+    println!("platform {quiet:.1}, with a train {train:.1} dB(A)");
+    assert!(train > quiet + 1.);
 }
 
 #[test]

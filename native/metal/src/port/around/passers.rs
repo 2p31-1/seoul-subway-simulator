@@ -1,10 +1,11 @@
 //! The other trains near a listener: one of the other direction, an express
 //! that overtakes, and the nearest intercity train.
-use super::through;
+use super::{Screens, across, lateral, through};
 use crate::course::Course;
 use crate::geom::Vector3;
 use crate::scene::intercity::{self, TrainId};
 use crate::scene::traffic::{CarPose, Traffic};
+use crate::scene::way::{gap_at, siding_at};
 use crate::scene::world::view::View;
 
 /// Another train, as it is heard at the listener's place.
@@ -25,6 +26,8 @@ pub struct Passer {
     pub length: f64,
     /// The same rolling stock as the player's.
     pub alike: bool,
+    /// How much of it comes through the glass of screen doors.
+    pub wall: f64,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -59,7 +62,7 @@ type Car = (usize, [f64; 3], f64);
 
 impl Neighbours {
     /// `elapsed` is the clock by which the trains move.
-    pub fn hear(&mut self, c: &Course, view: &View, traffic: &Traffic, guests: &[intercity::Train], elapsed: f64) -> [Option<Passer>; 3] {
+    pub fn hear(&mut self, c: &Course, view: &View, traffic: &Traffic, guests: &[intercity::Train], elapsed: f64, screens: Option<&Screens>) -> [Option<Passer>; 3] {
         let dt = elapsed - self.at;
         self.at = elapsed;
         let eye = view.eye.position;
@@ -91,13 +94,31 @@ impl Neighbours {
             heard[2] = (Who::Intercity(t.id), cars, mean);
         }
         let through = through(c, view);
+        let ear = screens.and_then(|s| Some((s, across(c, view, s)?)));
         std::array::from_fn(|i| {
             let (who, cars, length) = &heard[i];
             let seen = follow(self.seen[i].filter(|s| s.who == *who), *who, cars, dt);
             self.seen[i] = seen;
             let passer = listen(&seen?, cars, *length, [eye, view.eye.direction()], self.velocity);
-            Some(Passer { level: passer.level * through, ..passer })
+            let wall = ear.map_or(0., |(s, x)| s.wall(track(c, *who, cars, view, s), x, 0.));
+            Some(Passer { level: passer.level * through, wall, ..passer })
         })
+    }
+}
+
+/// Across the track, where the nearest car is. One that is still to come, or
+/// gone, will be or was on its own track beside the platform.
+fn track(c: &Course, who: Who, cars: &[Car], view: &View, screens: &Screens) -> f64 {
+    let d = if view.flying() { view.flight.distance } else { view.eye_distance };
+    let eye = view.eye.position;
+    let far = |p: &[f64; 3]| (p[0] - eye.x).hypot(p[2] - eye.z);
+    let Some(p) = cars.iter().map(|c| c.1).min_by(|a, b| far(a).total_cmp(&far(b))) else { return 0. };
+    let here = c.frame(d);
+    let at = d + (p[0] - here.x) * here.dx + (p[2] - here.z) * here.dz;
+    match who {
+        Who::Opposing if !screens.beside(at) => gap_at(c, d),
+        Who::Overtaking if !screens.beside(at) => siding_at(c, d),
+        _ => lateral(c, at, [p[0], p[2]]),
     }
 }
 
@@ -152,6 +173,7 @@ fn listen(seen: &Seen, cars: &[Car], length: f64, [eye, facing]: [Vector3; 2], o
         pan: 0.7 * side / power,
         length,
         alike: !matches!(seen.who, Who::Intercity(_)),
+        wall: 0.,
     }
 }
 
@@ -223,7 +245,7 @@ mod tests {
                 let p = c.frame(sim.position + c.half_train - 2.);
                 view.eye.position = v3(p.x, p.y + 2.5, p.z);
                 let guests = intercity.as_ref().map_or(&[][..], |list| list.trains());
-                let passer = neighbours.hear(&c, &view, &traffic, guests, sim.elapsed)[slot];
+                let passer = neighbours.hear(&c, &view, &traffic, guests, sim.elapsed, None)[slot];
                 let level = passer.map_or(0., |p| p.level);
                 jump = jump.max((level - before).abs());
                 before = level;
