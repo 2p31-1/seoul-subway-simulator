@@ -23,7 +23,7 @@ const slab={form:'slab' as const,length:1.15,pitch:3.4,color:0xb9beb9},shaft={..
 export const bundang:Record<string,Fit>={
   // Seoul Forest: tall grey enamel below, shallow courses above.
   K211:{...base,wall:0xc4c9cc,panel:[1.25,.82],floor:0xbab7b0},
-  K212:{...base,wall:0xd6dad4,panel:[1.5,.62],floor:0xc5b9ac,joint:0x9a9f9b},
+  K212:{...base,vents:[.36,0x7f8482],wall:0xd6dad4,panel:[1.5,.62],floor:0xc5b9ac,joint:0x9a9f9b},
   // Gangnam-gu Office: speckled granite on the walls and the wide columns, dark bars in the floor.
   K213:{...base,wall:0xb4b1a6,panel:[1.2,.6],joint:0xa6a298,floor:0xb9b1a6,inlay:['bars',0x5a5957],columns:{...white,color:0x98938a}},
   // Seonjeongneung: speckled granite, a dark slab spreading behind each board, amber and slate floor squares.
@@ -56,9 +56,12 @@ export const bundang:Record<string,Fit>={
   K226:{...base,median:slab,tile:'brick',wall:0x9c5f4b,arches:0x8a4c3a,bands:[cornice],floor:0xc9c6be,inlay:['checker',0x77777a],lights:[[2.4,'along',1.8],[-1.2,'along',3.6]]},
   // Imae: narrow cream stripes with brown caps on grey tile, white columns.
   K227:{...base,median:slab,pairs:'back',wall:0xb3b9c1,panel:[1.05,.8],stripe:[.36,1.05,0xe2dcca,[0x4b4844,0x8c867b]],bands:[[1.88,.36,0xdfc940]],floor:0xbcb0a5,columns:{...white,r:.46,color:0xe6e4df}},
-  // Seohyeon: an unlined dark ceiling, tiled columns and a brown step pattern.
-  K228:{...base,median:slab,tile:'square',wall:0xddd5c8,bands:[cornice,[.86,.4,0xb06a3c]],floor:0xa79d88,ceiling:0x77736b,
-    columns:{...white,r:.52,color:0xe2ddd0,hoops:[[.44,.26,0xa9683c],[.86,.14,0xc99a66],[2.74,.2,0xa9683c]],style:'tiled',base:0x9a9c9b}},
+  // Seohyeon: stepped brown tiles round the boards, one row of tiled columns and
+  // two rows of tubes along a white ceiling (photographs 4755, 6020, 28704 and
+  // 33977). Photograph 18822, without ceiling panels, was taken during works.
+  K228:{...base,median:slab,pairs:'back',tile:'square',steps:true,wall:0xddd5c8,bands:[cornice],floor:0xb9aa9a,inlay:['grid',0x7d7d7c],
+    lights:[[2.2,'along',2.4],[-1.5,'along',1.25]],
+    columns:{...white,r:.52,color:0xe2ddd0,hoops:[[.5,.26,0xa9683c],[2.86,.24,0xbd8a4c]],style:'tiled',base:0x9a9c9b}},
   // Sunae: white tiles with two sky blue courses under an amber cornice. Clay
   // strips in rose, brown and cream cover the columns.
   K229:{...base,median:slab,tile:'upright',wall:0xe4e2da,bands:[cornice,[2.37,.2,0x67a5c8],[1.08,.22,0x67a5c8]],floor:0xbdb2a8,columns:{...white,r:.55,color:0xa67960,style:'clay',base:0xa9acad}},
@@ -96,9 +99,11 @@ export const bundang:Record<string,Fit>={
   K247:{...suwon,upright:true,floor:0xc8c1b9,dado:[.82,0x83817d],tab:[3,.2,0x8f8f90],columns:undefined},
   // The Incheon end of 2016: pale panels over a granite foot, slate slabs at the
   // doors and slate courses across the floor.
-  K269:{...suin,columns:{...white,base:0x8a8b8c}},
-  K270:suin,
-  K271:suin,
+  K269:{...suin,dado:[.74,0x838281],columns:{...white,base:0x8a8b8c}},
+  // Sungui and Sinpo: four curved stone ribs in one bay of the wall, blue glass
+  // between them at Sinpo (photographs 3036, 30119, 382 and 25260).
+  K270:{...suin,ribs:[0x9a9b99,0x82868a]},
+  K271:{...suin,ribs:[0x9a9b99,0x5f9cc0]},
   // Incheon: brick arches along the middle of the island.
   K272:{...suin,upright:false,arcade:true,lights:[[2.2,'panel',2.2]],columns:{...white,r:.72,pitch:12,color:0xddd6d3,base:0x5a5452}}
 }

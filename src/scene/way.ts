@@ -1,5 +1,7 @@
 import {cutting,openBankAt,ribTop,ribbedAt,unfencedAt} from './open-bank.ts'
-import {walledCut} from './stations/sindun.ts'
+import {stayTowers,viaductRail} from './stations/chowol-viaduct.ts'
+import {roadBox} from './stations/road-boxes.ts'
+import {openFields,walledCut} from './stations/sindun.ts'
 import {besideNeighbours,neighbourRoads} from './stations/neighbour.ts'
 import {depotOpenings,serviceWalk} from './stations/everline-yard.ts'
 import {splitSide} from './split-side.ts'
@@ -53,6 +55,7 @@ import {rigidOcs,tunnelOcs} from './rigid-ocs.ts'
 import {jungangViaduct} from './jungang.ts'
 import {railAbutment,railBank,railCrosshead,railDecks,railFoot,railPierSite,railViaduct,suburbanBank} from './rail-ground.ts'
 import {hanyangSide} from './hanyang-yard.ts'
+import {gwanggyoHoops} from './stations/gwanggyo.ts'
 import {yeojuSide,yeojuYard} from './stations/yeoju-yard.ts'
 import {gyeongwonCuts,gyeongwonRiver,gyeongwonShoulder} from './gyeongwon-river.ts'
 import {gyeongwonExtra} from './gyeongwon-yard.ts'
@@ -692,7 +695,7 @@ export function viaduct(b:Batch,a:number,z:number){
       if(joinOpenings(c,d,d+.01,s).length)continue
       const x=s<0?left(d)-2.83:right(d)+2.83
       // The main line comes down to Yeongdeungpo in the open.
-      if(upper>-.8&&!(c.line.code.startsWith('K1')&&yard.stop.code==='139')&&!walledCut(c,d)&&!stoneCut(c,d)&&!gwangunCover(c,d,s)&&!banked(c,d,s)){
+      if(upper>-.8&&!(c.line.code.startsWith('K1')&&yard.stop.code==='139')&&!walledCut(c,d)&&!openFields(c,d)&&!stoneCut(c,d)&&!gwangunCover(c,d,s)&&!banked(c,d,s)){
         if(ilsan){
           const last=walls.findLast(w=>w[2]===s),ribbed=upper<ribTop&&ribbedAt(c,d)
           if(last&&last[3]===ribbed&&Math.abs(last[1]-start)<.01)last[1]=end
@@ -777,6 +780,7 @@ export function viaduct(b:Batch,a:number,z:number){
       serviceWalk(b,a,z,side,2.63,x0)
       return
     }
+    if(c.line.code==='Kh'||c.line.code==='Kd'&&!ansan)return viaductRail(b,a,z,side,x0)
     for(const [u,v] of c.line.code.startsWith('K')&&(!riverSpan||c.line.code.startsWith('Kf'))?bareEdges(c,a,z,side):[[a,z]]){
       if(c.line.code.startsWith('Kf')){
         // Low kerb and steel tubes on every bare deck of the Gyeongchun Line
@@ -1122,6 +1126,9 @@ function trackSpan(b:Batch,a:number,z:number){
   if(c.line.code.startsWith('K1'))wideYards(b,a,z)
   line1Lineside(b,a,z)
   yeojuYard(b,a,z)
+  gwanggyoHoops(b,a,z)
+  stayTowers(b,a,z)
+  roadBox(b,a,z)
   yongsanFlyover(b,a,z)
   yongsanNorthYard(b,a,z)
   if(c.track.han){

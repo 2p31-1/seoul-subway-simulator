@@ -9,9 +9,9 @@
 | 곤지암 | 상아색 보. 계단 양옆은 기둥이 두 줄이다. 바닥에 짙은 판석이 엇갈려 놓인다. | [2020년 승강장](https://commons.wikimedia.org/wiki/File:20200725_%EA%B3%A4%EC%A7%80%EC%95%94%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg) |
 | 신둔도예촌 | 바닥을 가로지르는 짙은 띠가 일정하게 되풀이된다. | [승강장과 연결 통로](https://elecs.tistory.com/193), [승강장](https://sta.nuttari.net/overseas/korea/gyeonggang/sindundoyechon) |
 | 이천 | 흰 보와 흰 대기실, 바닥의 짙은 띠. | [승강장](https://sta.nuttari.net/overseas/korea/gyeonggang/icheon) |
-| 부발 | 갈색으로 바랜 보. 다른 역보다 짙다. 대기실은 주황색이다. | [승강장](https://commons.wikimedia.org/wiki/File:%EB%B6%80%EB%B0%9C%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.png) |
+| 부발 | 갈색으로 바랜 보. 다른 역보다 짙다. 대기실은 주황색이다. 기둥 밑은 둥근 판이 아니라 네모난 회색 마감이다. | [승강장](https://commons.wikimedia.org/wiki/File:%EB%B6%80%EB%B0%9C%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.png) |
 | 세종대왕릉 | 붉은 벽판의 대기실. 창이 허리 높이에서 이어진다. | [승강장](https://sta.nuttari.net/overseas/korea/gyeonggang/sejongdaewangneung) |
-| 여주 | 섬식 승강장이라 기둥이 끝까지 두 줄이다. 붉은 대기실이 승강장 가운데에 있다. | [승강장](https://sta.nuttari.net/overseas/korea/gyeonggang/yeoju) |
+| 여주 | 섬식 승강장이라 기둥이 끝까지 두 줄이다. 붉은 대기실이 승강장 가운데에 있다. 기둥 밑은 부발과 같은 네모 마감이다. | [승강장](https://sta.nuttari.net/overseas/korea/gyeonggang/yeoju) |
 
 도면은 구하지 못했다. 다음 값은 사진 속 안전문, 표지, 사람 크기로 추정했다. 높이는 레일 윗면 기준이다.
 
@@ -76,3 +76,13 @@
 ## 여주의 측선
 
 [여주 측선 모듈](../src/scene/stations/yeoju-yard.ts)은 북쪽 본선 바로 옆에 한 가닥을 더 놓는다. 도착 직전 운전실 영상(3,033초)에는 같은 높이의 자갈 바닥에 측선이 붙어 있고, 풀이 난 띠 너머로 또 한 가닥이 있다. 이전에는 가까운 측선이 차량 공간과 겹친다고 빠졌고 바깥 가닥만 옹벽 위에 떠 있었다. 본선에서 잰 거리(승강장 옆 4.1 m, 바깥 가닥 14 m)와 갈라지는 자리는 OpenStreetMap 선로에서 재었다. 풀밭 띠의 높이는 추정이다. [검사](../tests/yeoju-yard.test.mjs)는 두 방향에서 같은 쪽에 놓이는지, 지도에서 온 중복 선로가 빠지는지 확인한다.
+
+## 역 사이의 다리와 선로 높이
+
+역 사이는 판교에서 여주까지 이어지는 [운전실 영상](https://youtu.be/y1SC3C0GhiI)을 3초 간격으로 놓고 견주었다. 다리의 양 끝은 OpenStreetMap에서 읽어 [둑과 고가 자료](../src/scene/rail-ground.ts)에 넣었다. 승강장을 지나는 다리는 승강장 끝에서 나누었다.
+
+선로 높이는 측량값이 아니다. 두 역의 높이를 직선으로 이으면 초월→곤지암은 2.4 km가 땅 밑으로 내려가고 부발→세종대왕릉은 언덕보다 최대 18 m 낮아진다. 영상에서 고가와 들판이 보이는 자리와 64 m 간격 지형을 견주어 [중간 높이](../src/seoul/tunnel-dips.json)를 어림했고, 기울기는 3%를 넘지 않는다. 초월역을 나선 뒤 실제 옹벽은 백여 미터에서 끝나지만 모형은 이 기울기 때문에 약 310 m까지 이어진다. OpenStreetMap의 고가는 정차 위치에서 약 200 m에 시작하고 모형은 330 m에 시작한다.
+
+[초월 고가 모듈](../src/scene/stations/chowol-viaduct.ts)은 흰 가로대 난간과 탑이 낮은 사장교를 만든다. 난간 높이, 탑의 간격과 높이, 케이블 수는 영상의 화각으로 어림했다. 신둔도예촌→이천의 굴 앞 약 200 m를 뺀 구간은 논 위의 둑이라 옹벽을 세우지 않는다. [검사](../tests/chowol-viaduct.test.mjs)는 두 방향의 다리 위치와 기울기를 본다.
+
+[도로 밑 상자 모듈](../src/scene/stations/road-boxes.ts)은 이천, 부발, 세종대왕릉 뒤에서 도로와 다른 선로 밑을 지나는 짧은 콘크리트 상자 네 곳을 만든다. 앞뒤 끝은 OpenStreetMap에서 읽었고, 안쪽 폭과 높이, 부발 상자의 기둥 간격, 옆 둑의 크기는 추정이다. 상자 안에서는 전차선을 천장에 매단다. [검사](../tests/road-boxes.test.mjs)는 벽과 기둥이 차량 공간에 들어오지 않는지 본다. 부발역 앞뒤의 초록 철망은 두 본선 옆에만 있고 측선이 갈라지는 구간에는 아직 없다.

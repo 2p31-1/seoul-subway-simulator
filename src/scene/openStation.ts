@@ -1,7 +1,8 @@
 import {stationKey} from './stations/ansan-line.ts'
 import {windowSeat} from './stations/plastic-seats.ts'
 import glazing from '../seoul/station-glazing.json' with {type:'json'}
-import {gwanggyoHouse,gwanggyoWalls} from './stations/gwanggyo.ts'
+import {darkSlabs} from './stations/dark-slabs.ts'
+import {gwanggyoHouse,gwanggyoRib,gwanggyoWalls} from './stations/gwanggyo.ts'
 import {geumjeongStation} from './geumjeong.ts'
 import {dangsanStation,dangsanDoors} from './dangsan.ts'
 import {platformDetails} from './platform-details.ts'
@@ -832,7 +833,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
     let vended=false,roomed=false
     for(let i=0;i<bays;i++){
       const d=a+(i+.5)*pitch
-      if(!coffers&&!lobby&&!cheonmasan&&!hannam&&!own&&!light&&!bosan&&!dome&&!gull&&!cover&&!wings&&!bow&&!web&&!(high===36&&Math.abs(d-st.d)<high)&&(noryangjin||belowConcourse(st)||Math.abs(d-access)>5.95)){
+      if(!coffers&&!lobby&&!cheonmasan&&!hannam&&!own&&!light&&!bosan&&!dome&&!gull&&!cover&&!wings&&!bow&&!web&&!(high===36&&Math.abs(d-st.d)<high)&&(noryangjin||belowConcourse(st)||Math.abs(d-access)>5.95)&&!(gwanggyo&&d>hall+6.81)){
         if(exposed)for(const s of [-1,1]){
           // Two H beams rise to the post and carry the purlins.
           const x=center+s*span/4,tilt=-s*Math.atan(.4/span)
@@ -847,8 +848,7 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
       const wallPost=fence<0?left+.36:right-.36
       const stairBay=!noryangjin&&taken.some(at=>Math.abs(d-at)<11)
       if(gwanggyo&&!stairBay){
-        const x=wallPost,t=2*(x-lo)/(hi-lo)-1,top=5.95+2.68*(1-t*t)
-        b.box('paint',d,x,(h+top)/2,.132,top-h,.136,survey.beam??0xbabbb9)
+        gwanggyoRib(b,d,lo,hi,fence,f,[-1,1].map(s=>center+s*(w/2-1.08)),survey.beam??0xbabbb9)
       }
       if(sindap&&!stairBay){
         const x=center-side*.54
@@ -886,8 +886,8 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         const x=center+k*Math.min(1.75,w/2-1.9)
         b.pole('paint',d,x,(f+h)/2,.36,h-f,0xdedfdc);b.pole('steel',d,x,f+.11,.375,.22,0xa3a6a6)
       }
-      const xs=clear||coffers||light||own?.wallPosts||(own?.lattice||own?.tubes||own?.twin||own?.mast)&&!stairBay||uline||dome||gull||bosan||galmae||cheonmasan||cover&&(cover.posts==='none'||typeof cover.posts==='number'&&cover.posts!==dir)?[]:
-        !stairBay&&(cover?.posts==='edge'||cover?.posts==='wall')?[center+side*(w/2-1.72)*(cover.posts==='wall'?1:-1)]:stairBay||paired?[center-offset,center+offset]:yongdap&&fence?[center+fence*(w/2-1.25)]:[gwanggyo?wallPost:center]
+      const xs=clear||gwanggyo&&!stairBay||coffers||light||own?.wallPosts||(own?.lattice||own?.tubes||own?.twin||own?.mast)&&!stairBay||uline||dome||gull||bosan||galmae||cheonmasan||cover&&(cover.posts==='none'||typeof cover.posts==='number'&&cover.posts!==dir)?[]:
+        !stairBay&&(cover?.posts==='edge'||cover?.posts==='wall')?[center+side*(w/2-1.72)*(cover.posts==='wall'?1:-1)]:stairBay||paired?[center-offset,center+offset]:yongdap&&fence?[center+fence*(w/2-1.25)]:[center]
       for(const x of xs){
         const samdong=gyeonggang&&st.stop.code==='K412'
         const drum=typeof cover?.posts==='number'
@@ -1104,6 +1104,8 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
     b.sweep('cement',a,z,[[x-s*.18,-.42],[x-s*.18,.92],[x,.92],[x,-1.32]],0xb1afa9,1.78)
     b.sweep('steel',a,z,[[x,1.02],[x,1.064],[x-s*.096,1.064]],0x777d7e)
   }
+  if(b.course.line.code==='Kd'&&(st.stop.code==='K210'||st.stop.code==='K261'))
+    darkSlabs(b,st,aprons,a,z,f,st.stop.code==='K210'?0x55585b:0x6b6d6f,st.stop.code==='K210'?3.6:4.8)
   if(viaductHouse(b.course.line.code,st.stop.code))viaductStorey(b,st,lo,hi,a,z,f,labels)
   const storey=metroStorey(b.course.line.code,st.stop.code)
   if(storey)buildMetroStorey(b,st,storey,lo,hi,a,z)

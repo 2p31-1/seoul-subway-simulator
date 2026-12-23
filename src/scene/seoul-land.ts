@@ -59,6 +59,7 @@ import type {Course} from '../course.ts'
 import {tree,type SeoulBlock} from './seoul-facades.ts'
 import {Batch,random} from './geometry.ts'
 import type {LightMode,Surfaces} from './materials.ts'
+import {railDecks} from './rail-ground.ts'
 import {walledCut} from './stations/sindun.ts'
 import {stoneCut} from './stations/pungsan.ts'
 import {bankReach} from './sindap-bank.ts'
@@ -299,7 +300,11 @@ export class SeoulLand{
       // Between walls the ground stays up to their coping, and only the space
       // inside is left out.
       if(!tunnel&&[-48,-24,0,24,48].some(e=>walled(d+e)))this.cutClearance(d,portals,walled)
-      const target=river(d)?5:plain(d)?p.y-2.1:walled(d)?p.y+cutRise(c,d)-.1:mix(p.y-2,low,smoothstep(120,360,mouth))
+      // The Gyeonggang line runs over low hills between its stations. The
+      // straight ground estimate would dig the fields out from beside it.
+      const hills=c.line.code==='Kh'?smoothstep(150,300,Math.abs(d-c.nearest(d).d)):0
+      const bed=p.y-(hills&&railDecks(c).some(q=>d>q.a&&d<q.z)?4.5:2.1)
+      const target=river(d)?5:plain(d)?p.y-2.1:walled(d)?p.y+cutRise(c,d)-.1:mix(mix(p.y-2,low,smoothstep(120,360,mouth)),bed,hills)
       const [near,far]=stoneCut(c,d)??walledCut(c,d)??[tunnel?95:66,130]
       for(let u=i-range;u<=i+range;u++)for(let v=j-range;v<=j+range;v++){
         const r=Math.hypot(p.x-u*64,p.z-v*64)

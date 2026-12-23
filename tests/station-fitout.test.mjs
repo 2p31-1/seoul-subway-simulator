@@ -6,6 +6,7 @@ import {departure} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
 import {Batch} from '../src/scene/geometry.ts'
 import {fitStation,fitting} from '../src/scene/stations/fitout.ts'
+import {climb,slope} from '../src/scene/stations/seohyeon-wall.ts'
 import {gapAt,proportions,sidingAt} from '../src/scene/way.ts'
 import {Station} from '../src/scene/station.ts'
 
@@ -143,9 +144,10 @@ test('upright plates point the way the train on that side runs',()=>{
   for(const dir of [-1,1]){
     const {plan,tracks}=departure(db,'Kd',dir>0?0:62,dir),c=new Course(plan.line,dir,tracks)
     for(const id of ['K217','K222','K232','K241','K246','K247','K269','K270','K271']){
-      const st=c.stations.find(s=>s.stop.code===id),plates=[]
+      const st=c.stations.find(s=>s.stop.code===id),plates=[],ribs=[],placed=[]
       class Watch extends Batch{
-        face(key,d,x,y,w,h,yaw,...rest){if(/ole$/.test(key))plates.push([key,Math.sign(yaw)]);super.face(key,d,x,y,w,h,yaw,...rest)}
+        face(key,d,x,y,w,h,yaw,...rest){if(/ole$/.test(key)){plates.push([key,Math.sign(yaw)]);placed.push(d)}super.face(key,d,x,y,w,h,yaw,...rest)}
+        sweep(key,a,z,points,color,...rest){if(color===0x9a9b99)ribs.push([a,z]);super.sweep(key,a,z,points,color,...rest)}
         wrap(key,d,x,y,r,h,yaw,...rest){if(/ole$/.test(key))plates.push([key,Math.sign(yaw)]);super.wrap(key,d,x,y,r,h,yaw,...rest)}
       }
       const mats=new Map(),kit={has:k=>mats.has(k),set:(k,m)=>mats.set(k,m),material:k=>mats.get(k)??mats.set(k,new MeshBasicMaterial()).get(k)}
@@ -155,7 +157,37 @@ test('upright plates point the way the train on that side runs',()=>{
       const wall=extra?extra-2.48:st.layout==='side'?-e-w:-2.48
       fitStation(b,st,fitting(c,st),aprons,sheets,st.d-st.half,st.d+st.half,f,proportions(c).roof+.18,wall,gap-wall)
       assert(plates.length,id)
+      // Four stone ribs a side at Sungui and Sinpo, between the plates and short of the stairs.
+      assert.equal(ribs.length,id==='K270'||id==='K271'?8:0,id)
+      for(const [a,z] of ribs){
+        assert(Math.max(Math.abs(a-st.d),Math.abs(z-st.d))<6,id)
+        for(const d of placed)assert(d+.5<a||d-.5>z,id)
+      }
       for(const [key,side] of plates)assert.equal(key,side===-st.side?'pole':'farPole',id+' '+dir)
     }
+  }
+})
+test('wide Shinbundang platforms leave an aisle behind their columns, and Jeongja has columns only by the stairs',()=>{
+  const wide=['D07','D08','D09','D10','D11','D14','D15','D16','D17']
+  for(const dir of [-1,1]){
+    const {plan,tracks}=departure(db,'Kg',dir>0?0:15,dir),c=new Course(plan.line,dir,tracks)
+    for(const id of [...wide,'D12','D13']){
+      const st=c.stations.find(s=>s.stop.code===id),fit=fitting(c,st),w=st.width,e=st.edge,gap=gapAt(c,st.d),shafts=[]
+      assert.equal(w,wide.includes(id)?7.7:5.8,id)
+      class Watch extends Batch{pole(key,d,x,y,r,h,...rest){if(r>.6&&h>2)shafts.push([d-st.d,x]);super.pole(key,d,x,y,r,h,...rest)}}
+      const mats=new Map(),kit={has:k=>mats.has(k),set:(k,m)=>mats.set(k,m),material:k=>mats.get(k)??mats.set(k,new MeshBasicMaterial()).get(k)}
+      fitStation(new Watch(c,kit),st,fit,[{left:-e-w,right:-e,fence:-1},{left:gap+e,right:gap+e+w,fence:1}],labels,
+        st.d-st.half,st.d+st.half,c.line.train.floor-.026,proportions(c).roof+.18,-e-w,gap+e+w)
+      assert.equal(shafts.length>0,id!=='D13',id)
+      if(wide.includes(id))for(const [,x] of shafts)assert(Math.min(Math.abs(x+e+w),Math.abs(gap+e+w-x))-fit.columns.r>3,id)
+      if(id==='D12')for(const [d] of shafts)assert(Math.abs(Math.abs(d)-19.6)<16,id+' '+d.toFixed(1))
+    }
+  }
+})
+
+test('every course of the stepped tiles of Seohyeon meets the one above it',()=>{
+  for(const run of [climb,slope])for(let row=2;row<7;row++){
+    const [low,high]=[row,row+1].map(k=>run.filter(r=>r[2]===k))
+    assert.ok(low.some(p=>high.some(q=>Math.min(p[1],q[1])-Math.max(p[0],q[0])>.9)),'course '+row)
   }
 })

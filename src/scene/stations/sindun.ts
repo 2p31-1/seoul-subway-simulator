@@ -37,6 +37,19 @@ export function walledCut(c:Course,d:number):[number,number]|undefined{
   return u>-300&&u<345?[34,84]:undefined
 }
 
+// Two legs where the line runs on a bank above the paddies although the
+// straight ground estimate between the stations lies well above it: past
+// this cutting (y1SC3C0GhiI 1761-1815 s) and from the Omokcheon tunnel to
+// Eocheon (9Ea7jFvnkZQ 18-36 s).
+const fields:Record<string,[station:string,from:number,to:number]>={Kh:['K416',0,1650],Kd:['K247',1250,3950]}
+export const openFields=(c:Course,d:number)=>{
+  const [code,from,to]=fields[c.line.code]??[]
+  const st=code&&c.stations.find(s=>s.stop.code===code)
+  if(!st)return false
+  const u=(d-st.d)*c.dir
+  return u>=from!&&u<to!
+}
+
 // Hall outline from the map, as in gyeonggang.ts: 30 m along the line and
 // 43 m across it, with the street front on the right towards Yeoju.
 const hall={from:4,to:34,near:-12.5,far:30.5}
