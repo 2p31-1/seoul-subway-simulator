@@ -809,6 +809,8 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
     const tube=unlitByDay(b.course.line.code)?'canopy-lamp':'lamp'
     if(!bosan&&!light&&!sinchon)for(const s of cheonmasan?[fence||1]:[-1,1]){
       const x=center+s*(w/2-1.08)
+      // Single floodlights on the columns, see below.
+      if(survey.lights==='flood')continue
       if(!cheonmasan)b.sweep('steel',a,z,[[x-.11,h-.27],[x-.11,h-.18],[x+.11,h-.18],[x+.11,h-.27]],0x83878b)
       if(survey.lights==='line')b.sweep(tube,a,z,[[x-.072,h-.267],[x-.072,h-.314],[x+.072,h-.314],[x+.072,h-.267]],0xdce8f9)
       else for(let d=a+1.5;d<z-1;d+=2.95){
@@ -878,6 +880,17 @@ export function openStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,f:nu
         b.face(labels.pole,d,x-fence*.232,f+1.72,.34,1.24,-fence*HALF)
       }
       const croft=undercroft(b.course,st),off=Math.abs(d-access)
+      // White floodlights look down on both sides of each column under the
+      // roof at Seobinggo, Hannam, Jungnang, Gangmae, Yadang and Geumchon
+      // (32697, 4750, 30435, 30283, 19367, 32941), and on the pipes at Ungilsan (33555).
+      if(survey.lights==='flood'&&!stairBay)for(const s of own?.wallPosts?[fence||1]:[-1,1]){
+        // Without columns they stand out from the posts of the outer wall.
+        const foot=own?.wallPosts?(s<0?left:right)-s*.1:center
+        const lamp=foot+(own?.wallPosts?-s:s)*Math.min(.95,w/2-.7),y=Math.min(h-.42,f+3.35)
+        b.box('steel',d,lamp,y+.045,.4,.05,.3,0xb9bdbf)
+        b.box(tube,d,lamp,y,.34,.045,.24,0xf2f5ff)
+        b.box('steel',d,(lamp+foot)/2,y+.085,Math.abs(lamp-foot),.035,.04,0x8d9295)
+      }
       const clear=high===36&&Math.abs(d-st.d)<high||croft&&off>6.1&&off<croft+.3
       const xs=clear||coffers||light||own?.wallPosts||(own?.lattice||own?.tubes||own?.twin||own?.mast)&&!stairBay||uline||dome||gull||bosan||galmae||cheonmasan||cover&&(cover.posts==='none'||typeof cover.posts==='number'&&cover.posts!==dir)?[]:
         !stairBay&&(cover?.posts==='edge'||cover?.posts==='wall')?[center+side*(w/2-1.72)*(cover.posts==='wall'?1:-1)]:stairBay||paired?[center-offset,center+offset]:yongdap&&fence?[center+fence*(w/2-1.25)]:[gwanggyo?wallPost:center]

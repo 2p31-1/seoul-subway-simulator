@@ -157,6 +157,7 @@
 {"route":"Kc","ids":["K112","K124","K129","K131","K136","K333","K334"],"through":"rail"},
 {"route":"Kc","ids":["K130","K133"],"through":"mesh"},
 {"route":"Kf","ids":["P128","P130","P131","P134","P137"],"through":"rail"},
+{"route":"Kc","ids":["K323","K328","K333","K334"],"trail":true},
 {"route":"Kf","ids":["P126"],"through":"glass"},
 {"route":"K8","ids":["822"],"vending":"#b3202a"},
 {"route":"K7","ids":["715"],"vending":"#0f6b45"},

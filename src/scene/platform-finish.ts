@@ -33,6 +33,8 @@ export type Finish=Readonly<{wall:Wall,posts:Posts,row?:1,clad:Clad,radius:numbe
   stools?:boolean
   /** Barrier on the platform edge where no train stops. */
   through?:'rail'|'glass'|'mesh',
+  /** A yellow tactile line runs inside the railing where no train stops. */
+  trail?:boolean,
   /** Drinks machine of this colour and a glazed bottle bank by the wall. */
   vending?:string,
   /** Two polished steel hoops round tiled columns. */

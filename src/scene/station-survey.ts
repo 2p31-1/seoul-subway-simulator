@@ -7,7 +7,7 @@ type Fixtures={
   brace?:boolean
   louver?:boolean
   mesh?:boolean
-  lights?:'line'|'cross'|'along'|'panel'|'disc'
+  lights?:'line'|'cross'|'along'|'panel'|'disc'|'flood'
 }
 type Observation=Fixtures & Partial<Record<ColorField,string>> & {
   route:string

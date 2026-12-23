@@ -36,6 +36,10 @@ type Roof={
   forks?:boolean
   // A colour here sets the casing apart from the post above it.
   cladding?:boolean|number
+  // Dark pipes bundled round the post above the casing.
+  pipes?:number
+  // Dark square stone set in the floor round each column.
+  mat?:number
   booth?:number
   // Depth of the pipe lattice between the columns, along and across.
   girder?:number
@@ -145,11 +149,11 @@ const jungang:Record<string,Roof>={
 const gyeongui:Record<string,Roof>={
   K335:{machines:true,booth:0xb9c6c6,h:5.05,shape:nave(-.22),rib:'beam',pair:true,cap:true,cladding:true},
   K334:{machines:[0xb3202a,0xe6e2cf],h:5.05,shape:barrel(5.08,.62,.7),rib:'beam',cladding:true},
-  K333:{machines:true,h:5.25,shape:({near,far,post})=>[[near-.7,5.62],[near+1.5,5.54],[post,5.46],[far-1.5,5.54],[far+.7,5.62]],rib:'beam',sky:[1,3.2],tint:0x9cc4ba,cladding:true},
+  K333:{machines:true,h:5.25,shape:({near,far,post})=>[[near-.7,5.62],[near+1.5,5.54],[post,5.46],[far-1.5,5.54],[far+.7,5.62]],rib:'beam',sky:[1,3.2],tint:0x9cc4ba,cladding:true,pipes:0x3d3835},
   K331:{h:5.35,shape:({near,far,post})=>[[0,8.05],[near*.42,7.88],[near*.8,7.38],[near+.55,6.5],[post,5.95],[far+.35,5.42]],rib:'beam',hung:true,clear:[1,2,3],screen:0x7f9bb0,cladding:0xd3c4b0},
   K330:{machines:true,h:5.25,shape:bent(6,5.45,6,.7),rib:'beam',limbs:true},
   K329:{machines:true,h:5.15,shape:bent(5.24,5.86,5.24,.6),rib:'beam'},
-  K328:{machines:[0xe0b21e,0x8e9396],h:5.05,shape:bent(5.95,5.2,5.95,.6),rib:'beam'},
+  K328:{mat:0x45484b,machines:[0xe0b21e,0x8e9396],h:5.05,shape:bent(5.95,5.2,5.95,.6),rib:'beam'},
   K327:{h:5.05,shape:bent(5.12,5.88,5.12,.6),rib:'truss',clear:[2,3],tint:0x23a07c,cladding:0xd4d6d0},
   K326:{machines:true,h:4.98,shape:barrel(5.02,1.02,.6),rib:'beam',pair:true,cladding:true},
   K325:{h:4.98,shape:barrel(5.02,1.12,.6),rib:'beam',sky:[6,2.8],booth:0x9fb8b4},
@@ -345,6 +349,8 @@ export function canopies(b:Batch,st:Platform,aprons:Apron[],a:number,z:number,f:
         if(top>row.h&&!(row.mast&&!stair))b.box('paint',d,x+s*o,(row.h+top)/2,.2,top-row.h,.22,row.cap?paint:survey.postColor??paint)
         // Munsan: the green shaft shows above the white casing.
         if(row.cap&&!stair)b.box('paint',d,x+s*o,(f+2.9+row.h)/2,.46,row.h-f-2.9,.46,paint)
+        if(row.pipes!==undefined&&!stair)b.box('paint',d,x+s*o,(f+2.9+row.h)/2,.44,row.h-f-2.9,.44,row.pipes)
+        if(row.mat!==undefined&&!stair)b.box('base',d,x+s*o,f+.007,1.25,.014,1.25,row.mat)
         if(row.cladding&&!stair){
           const stone=typeof row.cladding==='number'?row.cladding:survey.postColor??0xc0bec1
           b.pole('base',d,x+s*o,f+1.45,.37,2.9,stone)

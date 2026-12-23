@@ -564,6 +564,10 @@ export class Station {
           b.box('rubber',d,x-s*.13,f+.012,.18,.012,.055,0x292f31)
         }
       }
+      if(this.finish?.trail&&(left===wall||right===farWall)){
+        const x=left===wall?left+.95:right-.95
+        b.sweep('ribs',a,z,[[x-.15,f+.009],[x+.15,f+.009]],0xfbd484,.3)
+      }
       if(!this.nine&&!this.fit&&!this.gayang&&!dangsan&&!geumjeong&&!detail.forest&&stairwell(this.c,st).outer<1.1&&!oneGuide(this.c.line.code,st.stop.code)&&!look&&!pads&&!(this.outdoor&&this.c.line.code.startsWith('K1'))&&(this.outdoor&&!this.padded&&!this.finish?.lead&&!/^K[34]$/.test(this.c.line.code)||this.finish?.guide!==false)&&(left===wall||right===farWall)){
         const x=left===wall?left+1.45:right-1.45
         // Older stations keep their pale guiding slabs instead of yellow ones.
@@ -949,8 +953,11 @@ export class Station {
     // Trains stop at one face of each island. The edge of the loop or the
     // through track behind it keeps a plain railing.
     const rail=this.outdoor?this.finish?.through:undefined
-    const idle=(x:number,s:number,kind:NonNullable<typeof rail>)=>
+    const idle=(x:number,s:number,kind:NonNullable<typeof rail>)=>{
+      const q=x+s*1.05
+      if(this.finish?.trail)b.sweep('ribs',this.a,this.z,[[q-.15,f+.009],[q+.15,f+.009]],0xfbd484,.3)
       throughRail(b,[...extensions.flatMap(e=>e.doors),...positions],this.a,this.z,x,s,f,width,kind)
+    }
     if(this.isle)pattern(sidingAt(this.c,st.d)+edge,1,false)
     else if(st.siding==='beside')pattern(gapAt(this.c,st.d)+edge,1,false)
     if(st.siding==='outer'||st.siding==='middle'){
