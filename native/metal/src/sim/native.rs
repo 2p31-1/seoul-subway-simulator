@@ -26,7 +26,7 @@ use seoul_port::{
     session::Pick,
     simulation::{self, Cause, Mode, Simulation},
 };
-use seoul_render::{frame::Frame, gate::Gate, grade::Step, scene::Renderer};
+use seoul_render::{frame::Frame, gate::Gate, grade::Step, scene::{Renderer, Stats}};
 use seoul_ui::{
     core,
     desk::Window,
@@ -136,8 +136,6 @@ pub struct Native {
     /// comparisons.
     pub steady: bool,
     pace: Pace,
-    /// What the frame counter of a phone shows below the sound's line.
-    pub reading: String,
     /// Also wait for every piece of the scene, for comparisons.
     pub complete: bool,
     /// How long the last scene took, see `Scenery`.
@@ -163,7 +161,7 @@ fn renderer(device: &g::Device, queue: &g::Queue, public: &Path, low: bool) -> B
 fn pixels(w: &Window) -> [u32; 2] {
     [w.width, w.height].map(|v| ((v * w.scale).round() as u32).max(1))
 }
-fn draw(renderer: &mut Renderer, world: &mut RailWorld, sim: &Simulation, quality: Quality, step: Step, window: &Window) {
+fn draw(renderer: &mut Renderer, world: &mut RailWorld, sim: &Simulation, quality: Quality, step: Step, window: &Window) -> Stats {
     let (w, h, scale) = (f64::from(window.width), f64::from(window.height), f64::from(window.scale));
     let (width, height) = buffer_size(w, h, scale, quality, step.scale);
     let probe = match world.lighting.reflection {
@@ -184,7 +182,7 @@ fn draw(renderer: &mut Renderer, world: &mut RailWorld, sim: &Simulation, qualit
         low: quality == Quality::Low,
         grade: step.grade,
     };
-    renderer.frame(&frame, pixels(window));
+    renderer.frame(&frame, pixels(window))
 }
 
 impl Job {
@@ -255,7 +253,6 @@ impl Native {
             quality: Quality::Auto,
             steady: false,
             pace: Pace::default(),
-            reading: String::new(),
             complete: false,
             took: [Duration::ZERO; 3],
             spent: [Duration::ZERO; 2],
@@ -611,17 +608,15 @@ impl Native {
         }
         let step = self.pace.step();
         world.sparing = step.grade.reflections > 0;
-        draw(renderer, world, &game.sim, quality, step, &self.window);
+        let made = draw(renderer, world, &game.sim, quality, step, &self.window);
         self.drawn += 1;
         if !game.preferences.debug {
-            self.reading.clear();
             self.session.debug.clear();
-        } else if let Some(text) = self.pace.text(adapts, renderer.size()) {
-            if cfg!(target_os = "ios") {
-                self.reading = text;
-            } else if !self.steady {
-                self.session.debug = text.lines().map(Into::into).collect();
-            }
+        } else if !self.steady
+            && let Some(mut lines) = self.pace.lines(adapts, renderer.size())
+        {
+            lines.push(format!("그리기 {} · 삼각형 {:.2}백만", made.draws, made.triangles as f64 / 1e6));
+            self.session.debug = lines;
         }
     }
     fn hearing(&self) -> Option<Hearing> {

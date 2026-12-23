@@ -231,15 +231,17 @@ impl Pace {
         }
     }
     /// Lines for the debug mode, new every second.
-    pub fn text(&mut self, adapts: bool, size: [u32; 2]) -> Option<String> {
+    pub fn lines(&mut self, adapts: bool, size: [u32; 2]) -> Option<Vec<String>> {
         let r = self.reading.due()?;
         let grade = if adapts { format!("자동 {}/{}{}", self.level, LADDER.len() - 1, if self.busy { "+CPU" } else { "" }) } else { "고정".into() };
         let gpu = r.gpu.map_or("—".into(), |ms| format!("{ms:.1}"));
         let left = left().map_or(String::new(), |b| format!(" (남음 {} MB)", b >> 20));
-        Some(format!(
-            "프레임 95% {:.1} · 99% {:.1} · 최대 {:.0} ms\n20 ms 넘음 {}/{} · GPU 95% {gpu} · CPU 99% {:.1} ms\n화질 {grade} · {}×{}\n발열 {} · 메모리 {} MB{left}",
-            r.frame, r.rare, r.most, r.hitches, r.count, r.cpu, size[0], size[1], Heat::read().name(), footprint() >> 20
-        ))
+        Some(vec![
+            format!("프레임 95% {:.1} · 99% {:.1} · 최대 {:.0} ms", r.frame, r.rare, r.most),
+            format!("20 ms 넘음 {}/{} · GPU 95% {gpu} · CPU 99% {:.1} ms", r.hitches, r.count, r.cpu),
+            format!("화질 {grade} · {}×{}", size[0], size[1]),
+            format!("발열 {} · 메모리 {} MB{left}", Heat::read().name(), footprint() >> 20),
+        ])
     }
 }
 
@@ -465,9 +467,9 @@ mod tests {
             now += if k % 10 == 0 { 33. } else { 16. };
             pace.picture(now, Cost { cpu: 4., gpu: Some(11.) }, true);
         }
-        let text = pace.text(true, [682, 1482]).unwrap();
+        let text = pace.lines(true, [682, 1482]).unwrap().join("\n");
         assert!(text.contains("95% 33.0 · 99% 33.0") && text.contains("20 ms 넘음 9/99") && text.contains("GPU 95% 11.0") && text.contains("682×1482"), "{text}");
-        assert!(pace.text(true, [1, 1]).is_none());
+        assert!(pace.lines(true, [1, 1]).is_none());
         // What this test itself uses.
         assert!((1 << 20..1 << 34).contains(&footprint()));
     }
