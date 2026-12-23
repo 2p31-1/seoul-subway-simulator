@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {withJoins} from './yard-joins.ts'
 import type {Course} from '../course.ts'
-import type {Batch} from './geometry.ts'
+import type {Batch,Shade} from './geometry.ts'
 import {sharedRoute} from '../seoul/track-spacing.ts'
 import {hanPosition} from './han.ts'
 import {platformReach} from './turnout.ts'
@@ -557,9 +557,33 @@ export function support(b:Batch,d:number,rails:number[],left:number,right:number
   portal(b,d,live,left,right,type,open,deck)
 }
 
+/** Airport Railroad: one round beam in flanged lengths between round posts
+ * that stand a little above it. Yeongjong 44823, 44844, 44845 and Geomam 42454. */
+function tubePortal(b:Batch,d:number,columns:number[],y:number){
+  const posts=[...columns].sort((p,q)=>p-q),r=.16
+  const round=(l:number,h:number,k:number,color:Shade)=>b.rod('base',b.coord(d,l,y),b.coord(d,h,y),k,color)
+  for(const x of posts){
+    b.box('cement',d,x,.096,.72,.99,.8,0xb7b4a6)
+    b.box('base',d,x,.617,.5,.05,.5,shade)
+    b.pole('steel',d,x,(y+.62+.6)/2,.15,y+.62-.6,zinc)
+    b.pole('base',d,x,y+.63,.165,.03,shade)
+    b.pole('base',d,x,y-.24,.2,.05,shade)
+  }
+  for(let i=1;i<posts.length;i++){
+    const [l,h]=[posts[i-1],posts[i]],n=Math.max(2,Math.round((h-l)/4.6))
+    round(l+.12,h-.12,r,zinc)
+    // Pairs of flanges, first beside the posts and then at every joint.
+    for(let j=0;j<=n;j++){
+      const x=j===0?l+.34:j===n?h-.34:l+(h-l)*j/n
+      for(const o of [-.035,.035])round(x+o-.012,x+o+.012,r+.075,shade)
+    }
+  }
+}
+
 function portal(b:Batch,d:number,live:number[],left:number,right:number,type:SupportType,open:boolean,deck:boolean){
   const width=right-left,level=6.36
   const columns=[left,right]
+  const airport=b.course.line.code==='Ke'
   // Break up very wide yard portals only where a gap between tracks
   // leaves room for the intermediate footings. Never plant a mast on
   // an island platform.
@@ -571,18 +595,19 @@ function portal(b:Batch,d:number,live:number[],left:number,right:number,type:Sup
   }
   const metro=type==='urban'&&width<15
   const laced=type==='han-bank'||type==='crossbeam'||type==='gyeongin'||type==='lattice'
-  const depth=width>21?.78:metro?.338:laced?.66:.48
+  const depth=airport?.36:width>21?.78:metro?.338:laced?.66:.48
   const top=level+depth
   // Line 2 carries its wires on slim lattice posts, buff on Dangsan Bridge
   // and pale grey on the viaducts (PLDaffNcbQ0 18 s, SpviukGfpmQ 81 s).
   const lineTwo=metro&&/^K2/.test(b.course.line.code)
-  for(const x of columns){
+  if(airport)tubePortal(b,d,columns,level+depth/2)
+  else for(const x of columns){
     if(!lineTwo){mast(b,d,x,top+(laced?.53:.13),metro,deck,laced);continue}
     const tone=deck&&b.course.frame(d).x<0?0xb5a88f:0xc3c6c2
     mast(b,d,x,top+.13,false,deck,true,tone,tone)
     b.box('base',d,x-Math.sign(x-(left+right)/2)*.19,1.98,.02,.34,.46,0xeae9e2)
   }
-  headspan(b,d,left,right,level,depth,columns)
+  if(!airport)headspan(b,d,left,right,level,depth,columns)
   const raised=feederHeight(type)>level
   for(let i=0;i<live.length;i++){
     const x=live[i]
@@ -590,6 +615,7 @@ function portal(b:Batch,d:number,live:number[],left:number,right:number,type:Sup
     const before=x-(live[i-1]??-Infinity),after=(live[i+1]??Infinity)-x
     if((raised||type==='gyeongin')&&after>=3.55&&after<5.9&&before>2.7&&(live[i+2]??Infinity)-live[i+1]>2.7){
       doubleCantilever(b,d,x,live[i+1],level)
+      if(airport)tube(b,d,(x+live[i+1])/2,level,(x+live[i+1])/2,4.45,.1,zinc)
       if(raised)feederFrame(b,d,[x,live[i+1]],top)
       i++
       continue

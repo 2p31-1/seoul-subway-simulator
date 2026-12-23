@@ -8,7 +8,7 @@ import {subwayEntrances} from '../src/scene/subway-entrances.ts'
 
 test('Exit shapes name existing exits, one roof and one pillar each',()=>{
   const ids=new Set(entries.map(e=>e.station+'/'+e.exit))
-  for(const kinds of [['portal','wedge','gate','curve','slope','hood','egg','vault','dome','tube','shell','court'],['teal','black','blue','grey','amber','sky','aqua','plum','slate'],['stone'],['arm'],['pale'],['level'],['bow']]){
+  for(const kinds of [['portal','wedge','gate','curve','slope','hood','egg','vault','dome','tube','shell','court','ring'],['teal','black','blue','grey','amber','sky','aqua','plum','slate'],['stone'],['arm'],['pale'],['level'],['bow']]){
     const seen=new Set()
     for(const kind of kinds)for(const row of rows[kind]??[]){
       const [station,...exits]=row.split(' ')
@@ -35,7 +35,8 @@ test('Canopies stay over free ground and clear of heads',()=>{
       assert.ok(v>=-e.length/2-ahead-.45&&v<=e.length/2+rear+.15,id+' v '+v)
     }
     // The dome stands on a lawn of its own, wider than the measured pavement.
-    const dome=rows.dome.includes(e.station+' '+e.exit)
+    // The raised ring at Gurae stands on a square without a map outline.
+    const dome=[...rows.dome,...rows.ring].includes(e.station+' '+e.exit)
     const point=p=>{if(!dome)inside(p.x,p.z)}
     const batch={kit:{has:()=>true},ownSign(){},rod(_k,a,b){point(a);point(b)},quad(_k,...p){p.slice(0,4).forEach(point)},
       block(_k,x,y,z,w,h,l){

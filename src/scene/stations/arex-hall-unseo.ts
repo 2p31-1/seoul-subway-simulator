@@ -60,5 +60,12 @@ export function unseoHall(s:Shed,hi:number){
     for(const t of [4.4,12.8])pillar(s,'paint',k*t,face+1,y0,y0+3.4,.24,0xe0e1de)
   }
   mass(s,'granite',0,(wall+face)/2+1.6,y0-.2,face-wall+3.4,.44,34,0xb8b8b2)
-  title(s,6.5,wall+.16,y0+6.1,8,1)
+  // The name stands on the roof, right of the arch: photos 20268 and 46911.
+  const at=28.2,crest=(q:number)=>6.3-(6.3-y0-.7)*((q-eave)/(37.5-eave))**1.45
+  title(s,20.6,at,crest(at)+1.55,8,1)
+  for(const t of [16.9,19.4,21.8,24.3]){
+    bar(s,[t,at-.06,crest(at)-.1],[t,at-.06,crest(at)+2.3],.04,0x3d4a58)
+    bar(s,[t,at-1.3,crest(at-1.3)],[t,at-.06,crest(at)+1.9],.03,0x3d4a58)
+  }
+  for(const h of [.7,2.35])bar(s,[16.5,at-.06,crest(at)+h],[24.7,at-.06,crest(at)+h],.035,0x3d4a58)
 }
