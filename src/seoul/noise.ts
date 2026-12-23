@@ -223,7 +223,14 @@ export const sections={
   // Between Guro and Sindorim: green panels in pale frames above the shrubs.
   greenPanel:section([[1.05,0xb7b9b1],[3.62,0x2f8a67,'vertical']],0xdfe2dc,2.5),
   blockWall:section([[2.08,0xa9a69c]],0x8f8c83,4,0,.1),
-  greenMesh:section([[2.3,0x588369,'mesh']],0x466750,2.5)
+  greenMesh:section([[2.3,0x588369,'mesh']],0x466750,2.5),
+  // Sindorim towards Daebang, left side (vVKWyFbRGKY 3300-3610 s): blue
+  // sheets under pale ones, a coped concrete wall, a low green fence with a thick grey rail, and
+  // green panels crossed by a paler band.
+  bluePale:section([[1.9,0x5f7f9f],[4.3,0xa3b0bd]],0x8d979e,3),
+  copedWall:section([[2.5,0xdcdad2,'slab']],0xb9b6ac,8),
+  greenRail:section([[.92,0x35895f],[1.12,0x9da5a6]],0x8b9392,2,0,-.2),
+  greenPlaid:section([[.95,0x2f8f6b],[1.55,0x7cc4a4],[2.6,0x2f8f6b]],0x5f8f7c,2.5)
 }
 type Style=keyof typeof sections
 export type NoiseRow=[route:string,from:string,to:string,start:number,end:number,side:-1|0|1,style:Style]

@@ -110,4 +110,16 @@ export const rows:NoiseRow[]=[
   ['Kk','전대·에버랜드','둔전',0.186,0.298,-1,'parapetRib'],
   // Jt-wJk5vgaQ 195–204 s, RPyeaOIIqRE 1599–1608 s
   ['Kk','전대·에버랜드','둔전',0.552,0.614,1,'fieldFence'],
+  // vVKWyFbRGKY, left of the slow track towards Seoul. The overpasses at
+  // 670, 1231 and 1416 m past Sindorim and at 847 m past Yeongdeungpo give
+  // the pace; ends are read to within some 60 m. The Gwangmyeong shuttle
+  // uses other tracks here.
+  ...['K1','K1S','K1D'].flatMap((line):NoiseRow[]=>[
+    [line,'신도림','영등포',.4,.455,-1,'bluePale'],
+    [line,'신도림','영등포',.455,.77,-1,'copedWall'],
+    [line,'신도림','영등포',.78,.905,-1,'ivyBank'],
+    [line,'영등포','신길',.145,.2,-1,'lowFence'],
+    [line,'영등포','신길',.32,.8,-1,'greenRail'],
+    [line,'신길','대방',.34,.6,-1,'greenPlaid']
+  ])
 ]
