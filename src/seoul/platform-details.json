@@ -357,7 +357,6 @@
   {"route":"K2","id":"241","dir":0,"bench":"#7D6246"},
   {"route":"K2","id":"243","dir":0,"band":"#494391","baseHeight":0.13,"bench":"#865D43"},
   {"route":"K2","id":"243","dir":1,"postColor":"#bbb7ae"},
-  {"route":"K2D","id":"234","dir":1,"postColor":"#d5d2c9"},
   {"route":"K2D","id":"234-1","dir":0,"benchSeatCount":5},
   {"route":"K2D","id":"234-1","dir":1,"tile":"#dbd9d3"},
   {"route":"K2D","id":"234-2","dir":1,"baseHeight":0.11},

@@ -6,6 +6,7 @@ import {gyeonguiBank,gyeonguiMargin,outerRail} from './gyeongui.ts'
 import {weatherAbsorber} from './concrete-weathering.ts'
 import {canvasMap} from './materials.ts'
 import {scrubLeg} from '../seoul/noise-w5.ts'
+import {hapjeongHood} from './hapjeong-hood.ts'
 import type {Course} from '../course.ts'
 import type {SeoulLand} from './seoul-land.ts'
 
@@ -106,11 +107,15 @@ export function dangsanWall(b:Batch,a:number,z:number,side:number,axis:(d:number
   const start=centre(c,stop)+c.dir*stop.half
   const panel=(d:number)=>(d-start)*c.dir/5
   const first=panel(c.dir>0?a:z),last=panel(c.dir>0?z:a)
+  const hood=hapjeongHood(c)
   let covered=0
   for(let i=Math.max(0,Math.floor(first));i<last&&i<dangsan.length-1;i++){
     const [top,bend,tie]=dangsan[i],[end,lean]=dangsan[i+1]
     if(!top||!end)continue
     const lo=Math.max(first,i),hi=Math.min(last,i+1)
+    // The tall faces at the north end belong to the hood over both tracks.
+    const at=start+5*c.dir*(lo+hi)/2
+    if(hood&&at>hood.a&&at<hood.z){covered+=hi-lo;continue}
     const point=(u:number,t:number,x=0)=>{
       const d=start+5*c.dir*u,f=u-i
       const inset=(bend+(lean-bend)*f)*Math.max(0,5*t-4)**2

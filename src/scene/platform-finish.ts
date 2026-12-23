@@ -8,15 +8,15 @@ import rows from '../seoul/platform-finish.json' with {type:'json'}
 // physical pitch, so a survey colour is the colour of the stone itself.
 // Sizes are read off platform photographs against the 2.1 m door leaves.
 export type Wall='square'|'mosaic'|'brick'|'course'|'upright'|'panel'|'ribbed'|'marble'|'granite'|'speckle'|'board'
-export type Clad='tile'|'small'|'brick'|'panel'|'steel'|'marble'|'stone'|'reed'
+export type Clad='tile'|'small'|'bond'|'brick'|'panel'|'steel'|'marble'|'stone'|'reed'
 /** Tile floors of Line 2, drawn by stations/line2-finish.ts. */
 export type Floor='terrazzo'|'octagon'|'steps'|'quarry'|'pavers'
 /** `foot` is one square pier where the stairs land. */
 export type Posts='all'|'stairs'|'foot'|'none'
 /** `facing` holds the columns of the platform against the wall where a station
  * has both an island and a side platform. */
-type Row={route:string,ids:string[],wall?:Wall,posts?:Posts,facing?:Posts,row?:1,clad?:Clad,radius?:number,/** Square head that spreads under the ceiling. */capital?:boolean,/** Colour of backless timber slab benches. */slab?:string,guide?:boolean,doors?:'studs'|'pads',floor?:Floor,inlay?:string,seats?:string[],seatsBack?:string[],ledge?:string,stools?:boolean}
-export type Finish=Readonly<{wall:Wall,posts:Posts,row?:1,clad:Clad,radius:number,capital?:boolean,slab?:string,round?:boolean,guide:boolean,
+type Row={route:string,ids:string[],wall?:Wall,posts?:Posts,facing?:Posts,/** One line of columns along the middle of an island. 'centre' also joins them on the floor. */row?:1|'centre',clad?:Clad,radius?:number,/** Square head that spreads under the ceiling. */capital?:boolean,/** Colour of backless timber slab benches. */slab?:string,guide?:boolean,doors?:'studs'|'pads',floor?:Floor,inlay?:string,seats?:string[],seatsBack?:string[],ledge?:string,stools?:boolean}
+export type Finish=Readonly<{wall:Wall,posts:Posts,row?:1|'centre',clad:Clad,radius:number,capital?:boolean,slab?:string,round?:boolean,guide:boolean,
   /** Marking at the doors: red studs in the strip, or yellow pads without a strip. */
   doors?:'studs'|'pads',wood:boolean,cabinet:boolean,ceiling:number,floor?:Floor,inlay?:string,
   /** Colours of moulded single seats on the wall ledge, in order. */
@@ -31,7 +31,8 @@ export type Finish=Readonly<{wall:Wall,posts:Posts,row?:1,clad:Clad,radius:numbe
 const known=new Map<string,Omit<Row,'route'|'ids'>>()
 for(const {route,ids,...row} of rows as Row[])for(const id of ids){
   // Branch and express services share the stations of their line.
-  const key=route.slice(0,2)+'/'+id
+  // A row that names a branch stays with that branch.
+  const key=route+'/'+id
   known.set(key,{...known.get(key),...row})
 }
 
@@ -93,7 +94,7 @@ export function columnHead(b:Batch,d:number,x:number,top:number,r:number,color:n
 /** Undefined for the Tokyo lines, which keep their own finishes. */
 export function platformFinish(route:string,id:string,side:number):Finish|undefined{
   if(!route.startsWith('K'))return
-  const {facing,...own}=known.get(route.slice(0,2)+'/'+id)??{}
+  const {facing,...own}={...known.get(route.slice(0,2)+'/'+id),...route.length>2?known.get(route+'/'+id):undefined}
   const second=secondPhase(route,id),metro=/^K[1-4]/.test(route)
   return {
     wall:route.startsWith('K2')?'brick':second||metro||route==='Ka'?'square':'panel',
@@ -114,7 +115,7 @@ const tone=['#eeeeec','#e6e6e4','#ebebe9','#e3e3e1']
 /** Materials drawn by finishMaterials(). */
 /** Multiplies the yellow tactile sheets. Matched to platform photographs by eye. */
 export const tactileTint=0xf0cc9c
-export const finishKeys:readonly string[]=['paving','paving-gloss','paving-open','wall-square','wall-mosaic','wall-brick','wall-course','wall-upright','wall-clay','post-clay','wall-herringbone','wall-panel','wall-ribbed','wall-marble','wall-granite','wall-speckle','wall-board','ceiling-panel','ceiling-board','post-tile','post-tile-flat','post-small','post-brick','post-marble','post-stone','post-reed','locker','ui-exit','ui-way','door-studs','roof-deck','canopy-lamp']
+export const finishKeys:readonly string[]=['paving','paving-gloss','paving-open','wall-square','wall-mosaic','wall-brick','wall-course','wall-upright','wall-clay','post-clay','wall-herringbone','wall-panel','wall-ribbed','wall-marble','wall-granite','wall-speckle','wall-board','ceiling-panel','ceiling-board','post-tile','post-tile-flat','post-small','post-bond','post-brick','post-marble','post-stone','post-reed','locker','ui-exit','ui-way','door-studs','roof-deck','canopy-lamp']
 /** Surfaces calls this on the first request. Tokyo never draws them. */
 export function finishMaterials(kit:Surfaces){
   // Trapezoidal ribs of a steel roof deck, 0.2 m apart. V runs along the track.
@@ -314,6 +315,8 @@ export function finishMaterials(kit:Surfaces){
   const small=kit.keep(post.clone())
   small.repeat.set(8.25,7)
   kit.set('post-small',new T.MeshStandardMaterial({map:small,roughness:.28,metalness:.02}))
+  // Upright tiles of 0.07 × 0.2 m, each file half a tile off the next.
+  tiles('post-bond',8,2,4,'#4d4b47',true).repeat.set(6,12)
   // Uncoloured warning studs, tinted where they are laid.
   const studs=kit.keep(canvasMap(256,256,(c,w,h)=>{
     c.fillStyle='#d2d0ce';c.fillRect(0,0,w,h)
@@ -470,6 +473,8 @@ export function doorFinish(route:string,id:string):DoorFinish|undefined{
   if(route==='K8')return taupe
   if(route==='K6'&&id==='648')return {head:0x747a75,frame:0x45484a,glass:0x8b9698}
   if(route==='K6')return pale
+  // Sindorim: white frames on the loop, black ones on the branch.
+  if(/^K2/.test(route)&&id==='234')return route==='K2D'?dark:white
   if(/^K2/.test(route))return {...pale,frame:0x8e9295,glass:0x8b9da0}
 }
 

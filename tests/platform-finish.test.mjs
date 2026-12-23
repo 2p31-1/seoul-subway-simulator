@@ -21,7 +21,7 @@ test('platform finishes name real stations once per field',()=>{
       assert.ok(!seen.has(key),key);seen.add(key)
       if(field==='wall')assert.ok('wall-'+value in finishPitch,key)
       else if(field==='posts'||field==='facing')assert.ok(['all','stairs','foot','none'].includes(value),key)
-      else if(field==='clad')assert.ok(['tile','small','brick','panel','steel','marble','stone','reed'].includes(value),key)
+      else if(field==='clad')assert.ok(['tile','small','bond','brick','panel','steel','marble','stone','reed'].includes(value),key)
       else if(field==='capital')assert.equal(value,true)
       else if(field==='radius')assert.ok(value>.2&&value<.9,key)
       else if(field==='doors')assert.ok(['studs','pads'].includes(value),key)
@@ -31,7 +31,7 @@ test('platform finishes name real stations once per field',()=>{
       else if(field==='through')assert.ok(['rail','glass','mesh'].includes(value),key)
       else if(field==='ledge')assert.match(value,/^#[0-9a-f]{6}$/)
       else if(field.startsWith('seats'))assert.ok(value.length>4&&value.every(c=>/^#[0-9a-f]{6}$/.test(c)),key)
-      else if(field==='row')assert.equal(value,1,key)
+      else if(field==='row')assert.ok(value===1||value==='centre',key)
       else assert.ok(field==='guide'&&typeof value==='boolean'||field==='stools'&&value===true,key)
       if(field!=='facing')assert.equal(platformFinish(route,id,1)[field],value)
     }
@@ -44,7 +44,7 @@ test('platform finishes name real stations once per field',()=>{
 function furnish(route,id,dir){
   const {plan,tracks}=departure(db,route,dir===1?0:db[route].stops.length-1,dir)
   const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code===id)
-  const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
+  const m=new Station(course,{has:()=>true,material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
   const boxes=[],posts=[],b=m.batch
   for(const part of [b,m.slideA,m.slideB,m.steps])part.add=()=>{}
   b.pole=(key,d,x,y,r,h)=>posts.push({key,d:d-st.d,x,r,h})
@@ -93,7 +93,7 @@ test('moulded seats face the platform from the wall ledge',()=>{
   for(const dir of [1,-1]){
     const {plan,tracks}=departure(db,'K3',dir===1?0:db.K3.stops.length-1,dir)
     const course=new Course(plan.line,dir,tracks),st=course.stations.find(p=>p.stop.code==='325')
-    const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
+    const m=new Station(course,{has:()=>true,material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
     const shells=[],b=m.batch
     for(const part of [b,m.slideA,m.slideB,m.steps])part.add=()=>{}
     b.sweep=(key,a,z,points)=>{if(key==='paint'&&points.length===8)shells.push(points)}
@@ -232,4 +232,16 @@ test('trains between two islands never face a railing at the boarding edge',()=>
       assert.equal(m.st.siding,'inner',route+id)
       assert.deepEqual(m.aprons.map(p=>p.fence),[0,0],route+id)
     }
+})
+
+test('Sindorim keeps one line of columns on the loop and a side platform on the branch',()=>{
+  for(const dir of [1,-1]){
+    const loop=furnish('K2','234',dir),branch=furnish('K2D','234',dir)
+    assert.equal(loop.m.side,1)
+    assert.ok(loop.posts.length>20&&loop.posts.every(p=>p.key==='post-bond'&&Math.abs(p.x-loop.m.gap/2)<1e-9))
+    assert.equal(branch.m.side,-1)
+    assert.equal(branch.posts.length,0)
+  }
+  assert.equal(platformFinish('K2D','234',-1).inlay,'#56585a')
+  assert.equal(platformFinish('K2','234',1).inlay,'#2f3033')
 })

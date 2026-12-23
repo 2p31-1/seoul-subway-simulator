@@ -375,7 +375,14 @@ export class Station {
         // Dark granite bands cross the platform at every column.
         const color=parseInt(this.finish.inlay.slice(1),16)
         for(let i=-Math.floor((st.half-3)/6.2);i*6.2<st.half-3;i++)
-          b.face('paving',st.d+i*6.2,(left+right)/2,f+.003,right-left-1.9,.6,0,color,-HALF)
+          b.face('paving',st.d+i*6.2,(left+right)/2,f+.003,right-left-(this.finish.doors==='pads'?.24:1.9),.6,0,color,-HALF)
+        if(side>0&&this.finish.row==='centre'){
+          // Another band joins the columns, over a square around each foot.
+          const mid=(left+right)/2
+          b.sweep('paving',a,z,[[mid-.3,f+.005],[mid+.3,f+.005]],color,1.6)
+          for(let i=-Math.floor((st.half-3)/6.2);i*6.2<st.half-3;i++)
+            b.face('paving',st.d+i*6.2,mid,f+.007,1.8,1.8,0,color,-HALF)
+        }
       }
       if(inlay&&this.finish){
         // Keep the inlay off the stair openings.
@@ -820,7 +827,7 @@ export class Station {
     // Both long edges of an island are open, also where it lies on the right.
     const isle=s>0||this.isle,behind=this.isle?sidingAt(this.c,st.d):0
     const center=s>0?gap/2:this.isle?behind/2:(this.wall-e)/2
-    const row=isle&&this.finish?.row===1
+    const row=isle&&this.finish?.row!==undefined,middle=row&&this.finish?.row==='centre'
     const column=row?center:s>0?e+2.5:-(e+(this.isle?2.5:this.form?.row??2.35))
     const paired=(st.siding==='outer'||st.siding==='middle')&&s>0
     const plastic=this.finish?plasticSeats(this.c.line.code,st.stop.code):undefined
@@ -923,7 +930,7 @@ export class Station {
         const clad=finish&&!detail.forest?finish.clad:undefined
         const stone=plastic?.octagon
         if(stone)stoneColumn(b,d,x,f,f+(this.form?.height??3.3),detail.postColor??this.survey.postColor??paint)
-        else pole(f+shaft/2,shaft,0,plastic?.spiral&&round?spiralKeys[plastic.spiral]:clad==='small'?round?'post-small':'post-tile-flat':clad==='brick'?'post-brick':clad==='marble'?'post-marble':clad==='stone'?'post-stone':clad==='reed'?'post-reed':clad==='tile'?round?'post-tile':'post-tile-flat':clad==='steel'||this.luxury?'steel':'base',byExit??detail.postColor??this.survey.postColor??paint)
+        else pole(f+shaft/2,shaft,0,plastic?.spiral&&round?spiralKeys[plastic.spiral]:clad==='small'?round?'post-small':'post-tile-flat':clad==='brick'?'post-brick':clad==='marble'?'post-marble':clad==='stone'?'post-stone':clad==='reed'?'post-reed':clad==='bond'?'post-bond':clad==='tile'?round?'post-tile':'post-tile-flat':clad==='steel'||this.luxury?'steel':'base',byExit??detail.postColor??this.survey.postColor??paint)
         if(stone){
           // The stone already carries its joints, plinth and head.
         }else if(ginza||kyobashi){
@@ -997,6 +1004,10 @@ export class Station {
           const r=radius+.008,height=r*wrapAngle*(sheet?sheet.py/sheet.px:4/3)
           b.wrap('steel',d,x,f+1.62,r-.003,height+.03,delta*HALF,0x8d979b)
           b.wrap(x===column?this.labels.pole:this.labels.farPole,d,x,f+1.62,r,height,delta*HALF)
+          if(middle){
+            b.wrap('steel',d,x,f+1.62,r-.003,height+.03,-delta*HALF,0x8d979b)
+            b.wrap(this.labels.farPole,d,x,f+1.62,r,height,-delta*HALF)
+          }
         }else if(this.labels.header){
           const {width,height}=this.labels.column??{width:.5,height:.667}
           b.box('steel',d,signX,f+1.6,.042,height+.037,width+.036,0x8d979b)

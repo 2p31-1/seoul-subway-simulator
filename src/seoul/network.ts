@@ -346,6 +346,7 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     // Yongsan 3/4 and 5/6 face outwards from their respective track
     // pairs. Platforms 2–3 and 4–5 share islands, 6 has its own side.
     const yongsan=name==='용산'&&line.code.startsWith('K1')&&type!=='서울 급행'
+    // The Sinjeong branch has a side platform of its own above the loop.
     // Only Line 1 has an island at Cheongnyangni.
     const cheongnyangni=/^K[cf]/.test(line.code)&&name==='청량리'
     // Platforms 2 and 3 share one wide deck there. The other pair of
@@ -363,7 +364,7 @@ function track(line:Line,dir:Dir,legs:XY[][],sections:Map<string,string>,fast:bo
     // The map draws one island at Sinjung-dong and Bucheon City Hall, but
     // photos show a wall opposite the doors with signs for both directions.
     const walled=line.code==='K7'&&['754','755'].includes(labels[j].code)
-    const island=jangam||dobongsan||walled||yongsan||cheongnyangni||looped||siding==='behind'||mixed&&!isle||nine&&labels[j].code==='925'?false:gwangun||line.code==='KcS'&&name==='가좌'||wangsimni||line.code==='Kd'&&labels[j].code==='K210'||terminal||line.code==='Kh'&&name==='여주'||line.code==='Kk'&&name==='기흥'||line.code.startsWith('K1')&&(name==='남영'||name==='용산'||name==='회기')?true:siding?['outer','flank','middle','beside'].includes(siding):
+    const island=line.code==='K2D'&&name==='신도림'||jangam||dobongsan||walled||yongsan||cheongnyangni||looped||siding==='behind'||mixed&&!isle||nine&&labels[j].code==='925'?false:gwangun||line.code==='KcS'&&name==='가좌'||wangsimni||line.code==='Kd'&&labels[j].code==='K210'||terminal||line.code==='Kh'&&name==='여주'||line.code==='Kk'&&name==='기흥'||line.code.startsWith('K1')&&(name==='남영'||name==='용산'||name==='회기')?true:siding?['outer','flank','middle','beside'].includes(siding):
       shape!==undefined?shape===1:sig==='RPR'||sig==='LPL'||sig==='RPPR'?true:sig==='PRRP'?false:line.code==='Kp'?labels[j].code==='101':line.code==='Km'?name==='구래':islands.has(name)||line.code==='Ka'&&['I116','I129','I132'].includes(labels[j].code)
     const tunnel=outside[j]?0:1
     const limit=outside[j]?line.max:tunnelLimit
