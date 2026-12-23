@@ -141,10 +141,32 @@ pub fn yadang(s: &Site, labels: &Signs) {
     chute(s, -21., -33., front - 1., 6., 5.6, 0x79aea4, 0xdfe5e6);
     s.box_(Mat::BASE, -35., front - 1., 3.1, 4., 7.4, 0.4, WHITE);
     s.box_(Mat::PAINT, -35., front + 2.76, 3.1, 3.9, 0.08, 0.6, BLUE);
-    s.box_(Mat::PAINT, -20.5, -3., 7., 3.6, 3.6, 14.6, 0x3f8c8c);
-    for u in [-22.3, -18.7] {
-        for v in [-4.8, -1.2] {
-            s.box_(Mat::STEEL, u, v, 7., 0.14, 0.14, 14.6, MULLION);
+    // Towards the platform: panels, a band of glass, and a lift tower of teal
+    // glass in a blue grid beside the end block (#18935).
+    let back = -front;
+    joints(s, 6., back - 0.02, 46., 5.6, 12.2, 1.1);
+    joints(s, -19.5, back - 0.02, 7., 5.5, 10.9, 1.1);
+    for i in js::range(0., 16.) {
+        s.box_(Mat::BASE, -15.5 + i * 2.9, back - 0.015, 8.9, 0.035, 0.03, 6.6, 0xa9adad);
+    }
+    ribbon(s, 6., back - 0.05, 38., 8.2, 10.6, 1.6, GREEN);
+    for i in js::range_to(0., 24.) {
+        s.box_(Mat::STEEL, 6. + (i / 24. - 0.5) * 38., back - 0.13, 9.4, 0.08, 0.08, 2.4, MULLION);
+    }
+    let (tower, glass) = (-20.5, 0x2f9c94);
+    s.box_(Mat::PAINT, tower, back - 0.6, 7., 4.4, 3.4, 14.6, glass);
+    s.box_(Mat::BASE, tower, back - 0.6, 14.45, 4.7, 3.7, 0.3, 0xdde2e3);
+    for v in [back - 2.32, back + 1.12] {
+        for u in js::range_to(0., 4.) {
+            s.box_(Mat::STEEL, tower + (u / 4. - 0.5) * 4.4, v, 7., 0.09, 0.09, 14.6, 0x2f6f96);
+        }
+        for y in js::upto(1.2, 14.2, 1.3) {
+            s.box_(Mat::STEEL, tower, v, y, 4.4, 0.08, 0.08, 0x2f6f96);
+        }
+    }
+    for u in [tower - 2.22, tower + 2.22] {
+        for y in js::upto(1.2, 14.2, 1.3) {
+            s.box_(Mat::STEEL, u, back - 0.6, y, 0.08, 3.4, 0.08, 0x2f6f96);
         }
     }
     for u in [-3., 0., 3.] {

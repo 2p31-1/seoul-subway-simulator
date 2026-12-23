@@ -2138,6 +2138,13 @@ pub fn open_station(b: &Batch, st: &Platform, aprons: &[Apron], labels: &Signs, 
                         let bent = round && wide < 0.24;
                         let reach = if bent || !round { wide } else { wide - 0.018 };
                         name_strip(b, name, d, x, f + (if survey.band.is_some() { 2.45 } else { 2.2 }), reach, o, along, bent);
+                        if o > 0. && c.line.code.starts_with("Kc") && st.stop.code == "K126" {
+                            // Orange tape between white edges, just below the strips of
+                            // Deokso (33363, 24723).
+                            for (y, h, color) in [(1.53, 0.19, 0xc94f2c), (1.645, 0.04, 0xe8e6de), (1.415, 0.04, 0xe8e6de)] {
+                                b.pole(Mat::PAINT, d, x, f + y, wide + 0.012, h, color);
+                            }
+                        }
                         continue;
                     }
                     let q = x + o * (r + 0.024);
