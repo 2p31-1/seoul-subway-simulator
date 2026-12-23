@@ -352,22 +352,23 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
   }
 
   // Island columns whose thickness shows in 30250, 2953, 3853, 737, 30174 and 495.
-  const thick:Record<number,number>={905:.7,914:.7,920:.7,932:.8,937:.8,938:.8}
+  const thick:Record<number,number>={905:.7,914:.7,920:.7,932:.8,933:.75,937:.8,938:.8}
   // Columns that stand clear of the wall with a passage behind, as distance
-  // from the wall and radius: photos 41270, 30239, 736, 26129, 28945 and 6246. The
-  // radii are read against the height of the screen doors.
-  const clear:Record<number,[number,number]>={909:[2.1,.68],916:[1.62,.473],917:[2.2,.7],927:[2.4,.8],929:[2.7,.6],930:[2.9,.85]}
+  // from the wall and radius: photos 41270, 30239, 736, 26129, 28945 and 6246,
+  // and 728, 729, 734 and 40978 for 903, 904, 912 and 915. The radii are read
+  // against the height of the screen doors.
+  const clear:Record<number,[number,number]>={903:[2.3,.473],904:[2.3,.473],912:[2.3,.62],915:[2.6,.7],909:[2.1,.68],916:[1.62,.473],917:[2.2,.7],927:[2.4,.8],929:[2.7,.6],930:[2.9,.85]}
   // Side platforms photographed without a column or pier along the wall:
-  // 30216, 5867, 30203, 29367, 28553 and 30190.
-  const open=[919,921,922,926,928,931]
+  // 30216, 5867, 30203, 29367, 28553 and 30190; 531, 228 and 7379.
+  const open=[908,910,919,921,922,924,926,928,931]
   for(const [index,p] of aprons.entries()){
     const {left,right}=p,width=right-left,centre=(left+right)/2
     const observed=detail(index===0?1:-1)
-    const round=code===909||code===917||code===927||(observed.round??survey.round??third)
+    const round=[909,912,915,917,927,934].includes(code)||(observed.round??survey.round??third)
     const cross=(observed.lights??survey.lights)==='cross'
     const enamel=first?0xe5ecf7:0xf5f8fa
     const post=tint(observed.postColor??survey.postColor??(round?enamel:finish),lift)
-    const base=observed.base??survey.base??0x484743,baseH=observed.baseHeight??.13
+    const base=observed.base??survey.base??(third?0x8d8e8c:0x484743),baseH=observed.baseHeight??.13
     const band=observed.band??survey.band
     const paint=observed.ceiling??survey.ceiling
     const ceiling=paint===undefined?(first?0x95908b:0xa8a6a2):tint(paint,.60)
@@ -500,9 +501,11 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
     for(const d of pitches(6)){
       const t=Math.round(Math.abs(d-mid))
       const span=island?width-2.1:width-1.28
-      b.box('granite',d,island?centre:at(1.04+span/2),f+.004,span,.007,first?.16:.087,0x333338)
+      // The first two stations and the last eight of the later phases have
+      // plain floors: photos 18802, 27922, 493, 6738, 494, 498, 495 and 3344.
+      if(code!==926&&code!==927&&!third)b.box('granite',d,island?centre:at(1.04+span/2),f+.004,span,.007,first?.16:.087,0x333338)
       // The columns of Sports Complex end with its wide middle: photos 6223 and 6238.
-      if(t>=13&&t<=21||open.includes(code)||code===930&&t>42)continue
+      if(t>=13&&t<=21||open.includes(code)||(code===930||code===915)&&t>42)continue
       // The side platforms have service piers against the tiled wall,
       // leaving the path beside the doors clear. Islands have a central row.
       if(island||t%12===0){
@@ -540,9 +543,10 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
           b.pole('granite',d,x,f+.064,r+.4,.128,base)
           b.pole('paint',d,x,f+.143,r+.44,.03,0x9d9c97)
         }
-        // Dark stone set flush in the floor around the columns of 935 and 937.
+        // Dark stone set flush in the floor around the columns: photos 498, 495,
+        // 6738 and 30181.
         if(code===935)b.box('paint',d,x,f+.006,1.75,.012,1.95,0x5c5d5b)
-        if(code===937)b.pole('paint',d,x,f+.006,r+.44,.012,0x5c5d5b)
+        if(code===933||code===934||code===937)b.pole('paint',d,x,f+.006,r+.44,.012,0x5c5d5b)
         if(code===905&&t%24===0){
           b.pole('red',d+.63,x,f+.288,.115,.5,0xc22326)
           b.pole('steel',d+.63,x,f+.58,.035,.09,0x59595c)
