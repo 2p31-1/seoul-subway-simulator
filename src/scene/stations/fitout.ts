@@ -23,7 +23,7 @@ export type Signs=ReturnType<typeof signs>
 export type Fit={
   /** Tile colour, and dark insets: [kind, colour]. */
   floor:number
-  inlay?:['bars'|'squares'|'bands'|'long'|'weave'|'chevron'|'rows'|'lines'|'planks'|'checker'|'blocks'|'staves'|'grid',number]
+  inlay?:['bars'|'squares'|'bands'|'long'|'weave'|'chevron'|'rows'|'lines'|'planks'|'checker'|'blocks'|'staves'|'grid'|'frames',number]
   wall:number
   /** Panel length and course height. Odd courses shift by half a panel. */
   panel:[number,number]
@@ -52,6 +52,8 @@ export type Fit={
   row?:boolean
   /** No guide line along the platform, only the pads at the doors. */
   pads?:boolean
+  /** Guide line from a doorway to the foot of the stairs. */
+  guide?:boolean
   /** Tint of those pads, for worn orange ones. */
   pad?:number
   /** Every second wall panel in another stone. */
@@ -234,6 +236,17 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     const pitch=fit.columns?.pitch??9.6
     for(const d of marks(pitch,pitch/2))if(!blocked(d))
       b.box('light',d,at((from+to)/2),roof-.006,Math.abs(to-from),.012,fit.crossing[0],tint(fit.crossing[1],.9))
+  }
+
+  /** Yellow ribs from the doorway next to the stairs, across and up to the
+   * studs that `descent` lays in front of them. */
+  function guide(at:(u:number)=>number,width:number,[well,e]:[number,number,number]){
+    const foot=well-e*1.76,want=foot-e*1.5,lane=width-1.37
+    const doors=cars.flatMap(car=>train.doors.map(off=>car-off))
+    const d=doors.reduce((p,q)=>Math.abs(q-want)<Math.abs(p-want)?q:p),yellow=tint(0xfff0dc,.9)
+    if((foot-d)*e<.6||d<a+.5||d>z-.5)return
+    b.sweep('ribs',d-.15,d+.15,[[at(fit.pads?1.04:1.76),f+.013],[at(lane+.15),f+.013]],yellow,.29)
+    b.sweep('ribs',Math.min(d+e*.15,foot),Math.max(d+e*.15,foot),[[at(lane-.15),f+.013],[at(lane+.15),f+.013]],yellow,.29)
   }
 
   /** Curved ribs in the clear stretch of wall between a name board and the machines. */
@@ -425,6 +438,7 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     for(const flight of flights)for(const draw of [descent,coreFoot,exitCorner])draw(at,width,...flight)
     furniture(at,x,s,well)
     if(fit.ribs)ribs(at,width,...fit.ribs)
+    if(fit.guide)for(const flight of flights)guide(at,width,flight)
     inlay(at,width,1.9,width-.3)
     if(fit.columns){
       const u=fit.columns.u??3
@@ -578,7 +592,11 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     }
     if(kind==='lines'){
       // Thin slate courses across the platform.
-      for(const d of marks(1.8))if(!inWell(d,.1))b.box(stone,d,at(middle),f+.004,to-from,.007,.16,color)
+      // On the island of Incheon they are two slabs long and stop short of the
+      // middle (photographs 383, 27991 and 42226).
+      const parts=from<0?[[from,from+2.3],[to-2.3,to]]:[[from,to]]
+      for(const d of marks(1.8))if(from<0||!inWell(d,.1))for(const [lo,hi] of parts)
+        b.box(stone,d,at((lo+hi)/2),f+.004,hi-lo,.007,.16,color)
       return
     }
     if(kind==='planks'){
@@ -586,6 +604,24 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
       for(const d of marks(3.3)){
         for(let j=0;j<4;j++)slab(d,from+(to-from)*(j+.5)/4,.3,2.2)
         slab(d+1.65,middle,to-from,.28,0xdedbd4)
+      }
+      return
+    }
+    if(kind==='frames'){
+      // Hanti, photographs 941 and 2069 laid flat: a dark course right across
+      // every eight slabs, and between two of them a dark frame, open at one
+      // corner, round three by three slabs with rose ones among them.
+      const size=Math.min(.6,(to-from-.45)/7),near=from+.45
+      b.sweep(stone,a,z,[[at(from-.05),f+.004],[at(near),f+.004]],color,1)
+      const piece=(d:number,column:number,wide:number,long:number,c=color)=>
+        b.box(stone,d,at(near+(column+wide/2)*size),f+.004,wide*size-.006,.007,long*size-.006,c)
+      for(const d of marks(size*8)){
+        const row=(i:number)=>d+(i-3.5)*size
+        if(!inWell(row(0),.1))piece(row(0),0,7,1)
+        if(inWell(d,size*3))continue
+        piece(row(2),1,1,1);piece(row(3),2,5,1);piece(row(7),1,5,1)
+        for(const column of [2,6])piece(row(5),column,1,3)
+        for(const [i,j] of [[4,3],[5,4],[6,3],[4,5],[6,5]])piece(row(i),j,1,1,0xcdb3a2)
       }
       return
     }

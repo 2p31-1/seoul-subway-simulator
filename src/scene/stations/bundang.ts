@@ -3,7 +3,8 @@ import type {Fit} from './fitout.ts'
 // Suin–Bundang platforms below ground, one row per station.
 // docs/seoul-bundang-platforms.md lists the photographs. The railway fitted
 // the same screens everywhere: pale enamel leaning out to a lit joint in the
-// ceiling, short yellow pads at the doors and an amber stripe over them. Walls,
+// ceiling, yellow pads at the doors and an amber stripe over them. Most of the
+// platforms from Seolleung to Migeum also have a yellow line along the doors. Walls,
 // columns and floors belong to the individual stations. Sizes are estimates.
 const base:Fit={
   floor:0xc6c2ba,pads:true,pad:0xf2dcee,level:1.88,wall:0xe2e1dc,panel:[1.5,.75],joint:0x6f7072,skirt:.16,roof:3.24,ceiling:0xdbdbd8,
@@ -34,10 +35,10 @@ export const bundang:Record<string,Fit>={
   // Seolleung: granite cut by an amber and a green line, green columns and dark
   // slabs along the floor. In July 2026 the ceiling was open for works; the
   // finished ceiling of 2025 is shown.
-  K215:{...base,median:slab,wall:0xb9b4aa,panel:[1.2,.6],joint:0x8d887f,bands:[sign,[2.1,.07,0x3f8f55]],floor:0xa99f92,inlay:['planks',0x3d3c3d],
+  K215:{...base,pads:false,median:slab,wall:0xb9b4aa,panel:[1.2,.6],joint:0x8d887f,bands:[sign,[2.1,.07,0x3f8f55]],floor:0xa99f92,inlay:['planks',0x3d3c3d],
     lights:[[2.4,'cross',2.4],[-1.3,'cross',4.8]],columns:{...white,r:.55,color:0x5c8a45,base:0x5b5e5c}},
   // Hanti: rough granite, red square columns and a floor in three tones.
-  K216:{...base,median:slab,wall:0xaca69b,panel:[1.2,.5],joint:0x716d66,bands:[sign],pairs:'back',floor:0xc4beb4,inlay:['weave',0x4a4a4c],columns:{...white,square:true,r:.46,color:0xa02c2a,style:undefined,base:0x3d3b3c}},
+  K216:{...base,pads:false,median:slab,wall:0xaca69b,panel:[1.2,.5],joint:0x716d66,bands:[sign],pairs:'back',floor:0xc4beb4,inlay:['frames',0x4a4a4c],columns:{...white,square:true,r:.46,color:0xa02c2a,style:undefined,base:0x3d3b3c}},
   // Dogok: one island with yellow columns, an orange ring on each.
   K217:{...base,pads:false,wall:0xb9b5aa,floor:0xc8c5bc,inlay:['bands',0x57565a],plinth:0x2c2b2d,lights:[[2.2,'along',1.5]],crossing:[.3,0xd9b24a],
     columns:{...white,bare:false,r:.8,pitch:9.6,color:0xc19a3e,ring:[2.05,.2,0xc9632f],base:0x2a2a28}},
@@ -49,30 +50,30 @@ export const bundang:Record<string,Fit>={
   K221:{...base,median:slab,tile:'square',wall:0xe6dfc8,bands:[cornice,[1.48,.18,0xc5cade],[1.3,.18,0x9cc2d8],[.98,.18,0x5f9dc6],[.62,.18,0x2c5d92]],floor:0xcbc6be,inlay:['chevron',0x4b4d50],lights:[[2.5,'along',1.5],[-1.4,'along',3.6]],
     columns:{r:.5,pitch:8.4,u:3.15,color:0xe6e1d2,base:0x23497a,hoops:[[.54,.8,0x3f86bb]],style:'tiled',bare:true}},
   // Bokjeong: one island with coral columns ringed by timber seats.
-  K222:{...base,wall:0xd8cfc2,floor:0xc9bdb0,inlay:['squares',0x8d857b],lights:[[2.4,'along',1.35]],
+  K222:{...base,pads:false,wall:0xd8cfc2,floor:0xc9bdb0,inlay:['squares',0x8d857b],lights:[[2.4,'along',1.35]],
     columns:{...white,bare:false,r:.8,pitch:9.6,color:0xa84a42,seat:0x8a5a35,base:0x7d2f2b}},
   // Gachon Univ.: straw tiles crossed by white courses, three greys on the floor.
   K223:{...base,median:slab,tile:'square',wall:0xdfc089,bands:[cornice,[2.44,.3,0xecebe3],[1.18,.3,0xecebe3]],stripe:[.3,3.2,0xecebe3,[0xecebe3,0xecebe3]],floor:0xcbc7bc,inlay:['weave',0x8b8a86]},
   // Taepyeong: herringbone brick. Yatap: plain courses under an amber cornice.
-  K224:{...base,median:slab,tile:'herringbone',wall:0x7c4436,dado:[.6,0x9d988f],floor:0xccc3b7,inlay:['staves',0x8f8c86],lights:[[2.3,'cross',1.8],[-1.2,'cross',1.8]]},
-  K225:{...base,median:slab,wall:0xe3e0db,panel:[1.5,.72],floor:0xc7bbad,lights:[[2.4,'along',1.5],[-1.2,'along',3]]},
-  K226:{...base,median:slab,tile:'brick',wall:0x9c5f4b,arches:0x8a4c3a,bands:[cornice],floor:0xc9c6be,inlay:['checker',0x77777a],lights:[[2.4,'along',1.8],[-1.2,'along',3.6]]},
+  K224:{...base,pads:false,guide:true,median:slab,tile:'herringbone',wall:0x7c4436,dado:[.6,0x9d988f],floor:0xccc3b7,inlay:['staves',0x8f8c86],lights:[[2.3,'cross',1.8],[-1.2,'cross',1.8]]},
+  K225:{...base,pads:false,median:slab,wall:0xe3e0db,panel:[1.5,.72],floor:0xc7bbad,lights:[[2.4,'along',1.5],[-1.2,'along',3]]},
+  K226:{...base,pads:false,guide:true,median:slab,tile:'brick',wall:0x9c5f4b,arches:0x8a4c3a,bands:[cornice],floor:0xc9c6be,inlay:['checker',0x77777a],lights:[[2.4,'along',1.8],[-1.2,'along',3.6]]},
   // Imae: narrow cream stripes with brown caps on grey tile, white columns.
   K227:{...base,median:slab,pairs:'back',wall:0xb3b9c1,panel:[1.05,.8],stripe:[.36,1.05,0xe2dcca,[0x4b4844,0x8c867b]],bands:[[1.88,.36,0xdfc940]],floor:0xbcb0a5,columns:{...white,r:.46,color:0xe6e4df}},
   // Seohyeon: stepped brown tiles round the boards, one row of tiled columns and
   // two rows of tubes along a white ceiling (photographs 4755, 6020, 28704 and
   // 33977). Photograph 18822, without ceiling panels, was taken during works.
-  K228:{...base,median:slab,pairs:'back',tile:'square',steps:true,wall:0xddd5c8,bands:[cornice],floor:0xb9aa9a,inlay:['grid',0x7d7d7c],crossing:[.5,0xcf9f4e],
+  K228:{...base,pads:false,median:slab,pairs:'back',tile:'square',steps:true,wall:0xddd5c8,bands:[cornice],floor:0xb9aa9a,inlay:['grid',0x7d7d7c],crossing:[.5,0xcf9f4e],
     lights:[[2.2,'along',2.4],[-1.5,'along',1.25]],
     columns:{...white,r:.52,color:0xe2ddd0,hoops:[[.5,.26,0xa9683c],[2.86,.24,0xbd8a4c]],style:'tiled',base:0x9a9c9b}},
   // Sunae: white tiles with two sky blue courses under an amber cornice. Clay
   // strips in rose, brown and cream cover the columns.
-  K229:{...base,median:slab,tile:'upright',wall:0xe4e2da,bands:[cornice,[2.37,.2,0x67a5c8],[1.08,.22,0x67a5c8]],floor:0xbdb2a8,columns:{...white,r:.55,color:0xa67960,style:'clay',base:0xa9acad}},
+  K229:{...base,pads:false,guide:true,median:slab,tile:'upright',wall:0xe4e2da,bands:[cornice,[2.37,.2,0x67a5c8],[1.08,.22,0x67a5c8]],floor:0xbdb2a8,columns:{...white,r:.55,color:0xa67960,style:'clay',base:0xa9acad}},
   // Jeongja and Migeum: cream tiles, dark squares and square tiled posts at Jeongja,
   // an amber cornice with the route over the name boards.
   K230:{...base,median:slab,tile:'square',wall:0xdcd6c0,bands:[cornice,[2.27,.1,0x86a878],[1.6,.1,0x86a878]],floor:0xc3beb7,inlay:['blocks',0x47484a],crossing:[.6,0xdcae78],lights:[[2.3,'cross',1.8],[-1.2,'cross',3.6]],
     columns:{...white,square:true,r:.5,u:3.6,color:0xdcd6c0,base:0x5c5b58,style:'tiled'}},
-  K231:{...base,median:slab,tile:'square',wall:0xe3dfcf,wave:true,crossing:[.3,0xc79a72],bands:[cornice],floor:0xc8c3b7,lights:[[2.4,'along',1.8],[-1.4,'along',3.6]]},
+  K231:{...base,pads:false,guide:true,median:slab,tile:'square',wall:0xe3dfcf,wave:true,crossing:[.3,0xc79a72],bands:[cornice],floor:0xc8c3b7,lights:[[2.4,'along',1.8],[-1.4,'along',3.6]]},
   // Ori: two islands with lilac tiled columns and lime rings. Trains use the
   // middle pair, with columns and round plates between them. The outer walls
   // have lime tiles over a sky blue foot (photographs 2063, 23412 and 25440).
@@ -104,7 +105,7 @@ export const bundang:Record<string,Fit>={
   K247:{...suwon,upright:true,floor:0xc8c1b9,dado:[.82,0x83817d],tab:[3,.2,0x8f8f90],columns:undefined},
   // The Incheon end of 2016: pale panels over a granite foot, slate slabs at the
   // doors and slate courses across the floor.
-  K269:{...suin,dado:[.74,0x838281],columns:{...white,base:0x8a8b8c}},
+  K269:{...suin,guide:true,dado:[.74,0x838281],columns:{...white,base:0x8a8b8c}},
   // Sungui and Sinpo: four curved stone ribs in one bay of the wall, blue glass
   // between them at Sinpo (photographs 3036, 30119, 382 and 25260).
   K270:{...suin,ribs:[0x9a9b99,0x82868a]},
