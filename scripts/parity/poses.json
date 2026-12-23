@@ -435,6 +435,11 @@
 {"id": "cut-dangsan-cab", "route": "K2", "dir": 1, "station": "당산", "offset": 1520, "view": "front", "tags": ["track", "cut"], "note": "당산 뒤, 옹벽 사이"},
 {"id": "cut-sillim", "route": "K2", "dir": 1, "station": "신림", "offset": 600, "view": "front", "tags": ["track", "cut"], "note": "신림 뒤 옹벽과 나란한 도로"},
 {"id": "cut-konkuk", "route": "K7", "dir": 1, "station": "건대입구", "offset": 340, "view": "front", "tags": ["track", "cut"], "note": "건대입구 뒤 옹벽과 능동로"},
-{"id": "cut-ydpgu-drone", "route": "K2", "dir": 1, "station": "영등포구청", "offset": 580, "view": "drone", "tags": ["track", "cut"], "note": "영등포구청 뒤 옹벽과 양옆 도로"}
+{"id": "cut-ydpgu-drone", "route": "K2", "dir": 1, "station": "영등포구청", "offset": 580, "view": "drone", "tags": ["track", "cut"], "note": "영등포구청 뒤 옹벽과 양옆 도로"},
+{"id": "mouth-airport", "route": "Ke", "dir": 1, "station": "인천공항1터미널", "offset": 3460, "view": "free", "world": [-48863, 26.2, 12570.8, -48914.1, 0.2, 12520.4], "fov": 55, "tags": ["track", "cut"], "note": "인천공항1터미널 뒤 깊은 갱구"},
+{"id": "mouth-dangsan", "route": "K2", "dir": 1, "station": "당산", "offset": 1707, "view": "free", "world": [-5772.7, 45.7, 2019.4, -5753.5, 19.7, 1950.2], "fov": 55, "tags": ["track", "cut"], "note": "당산 뒤 깊은 갱구"},
+{"id": "mouth-onam", "route": "K4", "dir": 1, "station": "오남", "offset": 1171, "view": "free", "world": [17780.2, 79, -14924, 17850.1, 53, -14940.1], "fov": 55, "tags": ["track", "cut"], "note": "오남 뒤 깊은 갱구"},
+{"id": "mouth-park", "route": "Kb", "dir": 1, "station": "인천대공원", "offset": 1109, "view": "free", "world": [-19289.5, 50.8, 13848.1, -19287.4, 24.8, 13919.9], "fov": 55, "tags": ["track", "cut"], "note": "인천대공원 뒤 깊은 갱구"},
+{"id": "mouth-sinhyeon", "route": "Ki", "dir": 1, "station": "신현", "offset": 589, "view": "free", "world": [-16750, 33.3, 17944.8, -16743.1, 7.3, 17873.4], "fov": 55, "tags": ["track", "cut"], "note": "신현 뒤 깊은 갱구"}
 ]
 }

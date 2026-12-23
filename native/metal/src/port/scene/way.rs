@@ -1550,6 +1550,15 @@ fn portal(b: &Batch, d: f64, narrow: bool, out: f64) {
     if js::truthy(out) && !narrow && c.line.code.starts_with("K") {
         exposed_portal(b, d, out, wall, left, right, h);
     }
+    // Hold the ground over a mouth deeper than the front is high, between the
+    // retaining walls and with the same coping.
+    let (upper, top) = (c.surface_level(d) - c.frame(d).y, h + 1.7);
+    if js::truthy(out) && c.line.code.starts_with("K") && upper + 0.8 > top {
+        let (l, r) = (outer_axis(c, d, -1.) - 2.83, outer_axis(c, d, 1.) + 2.83);
+        b.box_(Mat::CEMENT, d, (l + r) / 2., (top + upper + 0.8) / 2., r - l + 0.38, upper + 0.8 - top, 0.38, 0x958d82);
+        b.box_(Mat::COLUMN, d, (l + r) / 2., upper + 0.45, r - l + 0.46, 0.78, 0.46, 0x777675);
+        b.box_(Mat::STEEL, d, (l + r) / 2., upper + 0.89, r - l + 0.44, 0.09, 0.44, 0x52565a);
+    }
     for side in [-1., 1.] {
         let x = (if side < 0. { -1.82 } else { 1.81 });
         b.box_(Mat::DIM, d - 0.4, x, 0.54, 0.13, 0.22, 0.04, 0xffbd42);

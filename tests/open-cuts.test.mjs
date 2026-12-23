@@ -5,19 +5,18 @@ import {fileURLToPath} from 'node:url'
 import levels from '../src/seoul/surface-levels.json' with {type:'json'}
 
 // 남위례와 검바위에서는 옹벽이 땅보다 18 m, 10 m 높게 서 있었다.
-test('walls of open cuts end near the land behind them and hold no earth or street inside, on Lines 2, 7, 8, Incheon Line 2 and the airport line',()=>{
-  const run=spawnSync(process.execPath,[fileURLToPath(new URL('../scripts/seoul/audit-cuts.mjs',import.meta.url)),'K2','K7','K8','Kb','Ke'],{encoding:'utf8'})
+test('walls of open cuts end near the land behind them and hold no earth or street inside, on Lines 2, 4, 7, 8, Incheon Line 2 and the airport line',()=>{
+  const run=spawnSync(process.execPath,[fileURLToPath(new URL('../scripts/seoul/audit-cuts.mjs',import.meta.url)),'K2','K4','K7','K8','Kb','Ke'],{encoding:'utf8'})
   assert.equal(run.status,0,run.stderr)
   for(const row of run.stdout.trim().split('\n').map(JSON.parse)){
     assert.ok(row.walls>100,row.key)
     assert.equal(row.buried,0,row.key)
     assert.equal(row.roads,0,row.key)
     // West of Digital Media City the airport line has railings and no walls.
-    // Land raised there would stand in the open. One sample near Namwirye does.
-    assert.ok(row.open<=8,JSON.stringify(row))
-    // In front of a deep mouth the 64 m grid still leaves up to 7.5 m, and
-    // 12.7 m on the hillside behind Dangsan.
-    assert.ok(row.most<(row.key==='K2'?13:8),JSON.stringify(row))
+    // Land raised there would stand in the open. Three samples near Namwirye do.
+    assert.ok(row.open<=24,JSON.stringify(row))
+    // Deep mouths are sunk in the ground. Low walls beside embankments still show.
+    assert.ok(row.most<6,JSON.stringify(row))
   }
 })
 test('levels between stations read the same from both ends',()=>{

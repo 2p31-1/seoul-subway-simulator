@@ -46,7 +46,7 @@ for(const key of Object.keys(routes).filter(k=>!keys.length||keys.includes(k))){
     const i=Math.floor(x/32),j=Math.floor(z/32),u=x/32-i,v=z/32-j,at=(i,j)=>land.tunnelNodes.get(i*65536+j)??{x:0,y:0,inside:-10}
     const three=u+v<=1?[[1-u-v,at(i,j)],[u,at(i+1,j)],[v,at(i,j+1)]]:[[u+v-1,at(i+1,j+1)],[1-v,at(i+1,j)],[1-u,at(i,j+1)]]
     const [across,y,inside]=['x','y','inside'].map(k=>three.reduce((t,[w,n])=>t+w*n[k],0))
-    return inside>0&&Math.abs(across)<6.4&&ground-y>-.64&&ground-y<7.32
+    return inside>0&&Math.abs(across)<6.4&&ground-y>-.64&&(ground-y<7.32||inside>100)
   }
   let last
   const note=(kind,d,size)=>{

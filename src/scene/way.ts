@@ -746,6 +746,15 @@ function portal(b:Batch,d:number,narrow:boolean,out=0){
   b.box('cement',d,(left+right)/2,h+.85,right-left+2*wall+4.5,1.78,.7,0x7a7c78)
   b.box('steel',d,(left+right)/2,h-.11,right-left+2*wall,.15,.18,0x403732)
   if(out&&!narrow&&c.line.code.startsWith('K'))exposedPortal(b,d,out,wall,left,right,h)
+  // Hold the ground over a mouth deeper than the front is high, between the
+  // retaining walls and with the same coping.
+  const upper=c.surfaceLevel(d)-c.frame(d).y,top=h+1.7
+  if(out&&c.line.code.startsWith('K')&&upper+.8>top){
+    const l=outerAxis(c,d,-1)-2.83,r=outerAxis(c,d,1)+2.83
+    b.box('cement',d,(l+r)/2,(top+upper+.8)/2,r-l+.38,upper+.8-top,.38,0x958d82)
+    b.box('column',d,(l+r)/2,upper+.45,r-l+.46,.78,.46,0x777675)
+    b.box('steel',d,(l+r)/2,upper+.89,r-l+.44,.09,.44,0x52565a)
+  }
   for(const side of [-1,1]){
     const x=side<0?-1.82:1.81
     b.box('dim',d-.4,x,.54,.13,.22,.04,0xffbd42)

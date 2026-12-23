@@ -38,6 +38,12 @@ for(const key of Object.keys(routes)){
     // The first samples inside a mouth decide the height of the walls in front of it.
     const reach=Math.ceil(120/((q.d-p.d)/count)),near=ds.map((d,i)=>cut[i]||c.tunnel(d)&&cut.slice(Math.max(0,i-reach),i+reach+1).includes(true))
     const y=ds.map((d,i)=>near[i]?Math.min(line[i],Math.max(land0[i],c.frame(d).y-1)):line[i])
+    // Run level into the ground of a station whose platform begins in the cut.
+    for(const [from,to] of [[cut.indexOf(true),0],[cut.lastIndexOf(true),count]]){
+      const by=Math.sign(to-from)
+      if(from<0||!by||Math.abs(ds[to]-ds[from])>(to?q:p).half+20+2*step)continue
+      for(let i=from+by;i!==to;i+=by)y[i]=Math.min(line[i],mix(y[from],line[to],(i-from)/(to-from)))
+    }
     if(!y.some((v,i)=>line[i]-v>1))continue
     // Leave out the points on a straight line between their neighbours.
     const rows=y.map((v,i)=>[+(i/count).toFixed(4),+v.toFixed(1)])

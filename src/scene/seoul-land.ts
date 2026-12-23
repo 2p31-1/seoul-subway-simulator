@@ -125,11 +125,12 @@ function excludeTunnel(shader:GroundShader){
     '#include <begin_vertex>','#include <begin_vertex>\ntunnelCut=vec3(tunnelFrame.x,position.y-tunnelFrame.y,tunnelFrame.z);')
   shader.fragmentShader='varying vec3 tunnelCut;\n'+shader.fragmentShader.replace(
     '#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
-    if(tunnelCut.z>0.0 && abs(tunnelCut.x)<6.4 && tunnelCut.y>-.64 && tunnelCut.y<7.32)discard;`)
+    if(tunnelCut.z>0.0 && abs(tunnelCut.x)<6.4 && tunnelCut.y>-.64 && (tunnelCut.y<7.32 || tunnelCut.z>100.0))discard;`)
 }
 
-// Ground beside a walled cut, above the rails.
-const cutTop=(upper:number,mouth:number)=>Math.min(upper,6.5)+Math.max(0,upper-6.5)*smoothstep(24,64,mouth)
+// `tunnelFrame.z` above which the ground is left out at any height, not only
+// as high as a tunnel: between the retaining walls of an open cut.
+const sky=100
 
 export class SeoulLand{
   private tunnelNodes=new Map<number,{range:number,x:number,y:number,inside:number}>()
@@ -218,7 +219,11 @@ export class SeoulLand{
     gyeongwonCutting(c,this.tunnelNodes)
     if(hannam!==undefined)seobinggoRoadCut(this.tunnelNodes)
     const portals=c.track.zones.filter((zone,i,zones)=>i>0&&zone[1]!==zones[i-1][1]).map(([d])=>d)
-    const river=(d:number)=>!cheongdam&&!/^K[cef]/.test(c.line.code)&&!!c.track.water?.some(([a,b])=>a-42<d&&d<b+42)
+    const river=(d:number)=>!cheongdam&&!/^K[cef]/.test(c.line.code)&&!!c.track.water?.some(([a,b])=>{
+      // The banks stay up behind high walls, which begin 10 m from the water (way.ts).
+      const bank=c.line.code.startsWith('K')&&c.surfaceLevel(d)-c.frame(d).y>3?10:42
+      return a-bank<d&&d<b+bank
+    })
     const plain=(d:number)=>{
       const first=c.before(d)
       return c.line.code.startsWith('K1')&&(first.stop.name==='연천'||c.stations[first.index+1].stop.name==='연천')
@@ -232,6 +237,17 @@ export class SeoulLand{
     // Retaining walls hold the ground up beside the line, see way.ts.
     const walled=(d:number)=>c.line.code.startsWith('K')&&d>0&&d<c.length&&c.surfaceLevel(d)-c.frame(d).y>.8&&
       !river(d)&&!plain(d)&&!gyeongwon(d)&&!yard(d)&&!arexWestAt(c,d)&&!(c.line.code.startsWith('K1')&&c.nearest(d).stop.code==='139')
+    // Ground nearest to walls over 3 m high follows that stretch alone. The lower
+    // cut before and behind it, down to a river say, would strip the walls.
+    const nearest=new Map<string,{r:number,d:number}>()
+    for(let d=-128;d<c.length+128;d+=24){
+      if(c.closedCircuit&&(d<0||d>c.length)||c.tunnel(d)&&!walled(d))continue
+      const p=c.frame(d),i=Math.round(p.x/64),j=Math.round(p.z/64)
+      for(let u=i-2;u<=i+2;u++)for(let v=j-2;v<=j+2;v++){
+        const k=key(u,v),r=Math.hypot(p.x-u*64,p.z-v*64)
+        if(r<=130&&r<(nearest.get(k)?.r??Infinity))nearest.set(k,{r,d})
+      }
+    }
     for(let d=-128;d<c.length+128;d+=24){
       // A DEM triangle crossing the track behind a tunnel mouth can
       // hide the rails. Continue the terrain cut through the visible
@@ -264,10 +280,9 @@ export class SeoulLand{
       const mouth=Math.min(...portals.map(p=>Math.abs(p-d)))
       const low=Math.min(p.y-2,c.surfaceLevel(d)-.6)
       // Between walls the ground stays up to their coping, and only the space
-      // inside is left out. That space is 7 m high, less in front of a mouth.
-      const upper=c.surfaceLevel(d)-p.y-.1
-      if(!tunnel&&[-48,-24,0,24,48].some(e=>walled(d+e)))this.cutClearance(d,cutTop(upper,mouth)-6.5)
-      const target=river(d)?5:plain(d)?p.y-2.1:walled(d)?p.y+cutTop(upper,mouth):mix(p.y-2,low,smoothstep(120,360,mouth))
+      // inside is left out.
+      if(!tunnel&&[-48,-24,0,24,48].some(e=>walled(d+e)))this.cutClearance(d,portals,walled)
+      const target=river(d)?5:plain(d)?p.y-2.1:walled(d)?c.surfaceLevel(d)-.1:mix(p.y-2,low,smoothstep(120,360,mouth))
       for(let u=i-range;u<=i+range;u++)for(let v=j-range;v<=j+range;v++){
         const r=Math.hypot(p.x-u*64,p.z-v*64)
         if(r>130)continue
@@ -287,6 +302,8 @@ export class SeoulLand{
             yardRange.set(k,r)
           }
         }else if(!yardRange.has(k)){
+          const own=nearest.get(k)?.d??d
+          if(Math.abs(own-d)>=(walled(d)?48:1)&&!c.tunnel(own)&&walled(own)&&c.surfaceLevel(own)-c.frame(own).y>3)continue
           this.cut.set(k,Math.min(raw,mix(target,raw,smoothstep(tunnel?95:66,130,r)),this.cut.get(k)??Infinity))
         }
       }
@@ -372,22 +389,28 @@ export class SeoulLand{
       const x=((dz*p.dx-dx*p.dz)*this.c.layoutSign(d)-centre)*scale
       const s=d+dx*p.dx+dz*p.dz
       // Fall through zero at the headwall, wherever it is between the vertices.
-      // Between retaining walls the space in front of it is open as well.
-      const mouth=Math.min(1,...portals.map(p=>Math.abs(p-s)/32))
-      this.tunnelNodes.set(id,{range,x,y:this.c.frame(s).y-drop,inside:this.c.tunnel(s)?mouth:walled(s)?Math.max(.01,mouth):-mouth})
+      this.tunnelNodes.set(id,{range,x,y:this.c.frame(s).y-drop,inside:this.inside(s,portals,walled)})
     }
   }
-  // The same mask between the walls of an open cut, raised by `lift`.
-  private cutClearance(d:number,lift:number){
+  // Between retaining walls the space in front of a headwall is open as well,
+  // so there it is `sky` that the value falls through.
+  private inside(s:number,portals:number[],walled:(d:number)=>boolean){
+    const near=portals.reduce((p,q)=>Math.abs(q-s)<Math.abs(p-s)?q:p,Infinity),mouth=Math.min(1,Math.abs(near-s)/32)
+    if(!this.c.tunnel(s))return walled(s)?sky+mouth:-mouth
+    return mouth<1&&walled(near+(near<s?-4:4))?sky-mouth:mouth
+  }
+  // The same mask between the walls of an open cut.
+  private cutClearance(d:number,portals:number[],walled:(d:number)=>boolean){
     const c=this.c,p=c.frame(d),i=Math.round(p.x/32),j=Math.round(p.z/32)
     const left=outerAxis(c,d,-1),right=outerAxis(c,d,1)
-    const centre=(left+right)/2,scale=6.4/((right-left)/2+2.83),up=Math.max(0,lift)
+    const centre=(left+right)/2,scale=6.4/((right-left)/2+2.83)
     for(let u=i-2;u<=i+2;u++)for(let v=j-2;v<=j+2;v++){
       const dx=u*32-p.x,dz=v*32-p.z,range=dx*dx+dz*dz
       const id=u*65536+v
       if(range>64*64||range>=(this.tunnelNodes.get(id)?.range??Infinity))continue
       const s=d+dx*p.dx+dz*p.dz
-      this.tunnelNodes.set(id,{range,x:((dz*p.dx-dx*p.dz)*c.layoutSign(d)-centre)*scale,y:c.frame(s).y+up,inside:1})
+      this.tunnelNodes.set(id,{range,x:((dz*p.dx-dx*p.dz)*c.layoutSign(d)-centre)*scale,y:c.frame(s).y,
+        inside:c.tunnel(s)?this.inside(s,portals,walled):sky+Math.max(.01,Math.min(1,...portals.map(p=>Math.abs(p-s)/32)))})
     }
   }
   private onJunction(x:number,y:number,z:number){
@@ -745,10 +768,11 @@ export class SeoulLand{
     const right=this.mask(a+size,b),bottom=this.mask(a,b+size),lower=u+v<=1
     const corner=lower?this.mask(a,b):this.mask(a+size,b+size)
     const [k,r,s]=lower?[1-u-v,u,v]:[u+v-1,1-v,1-u]
-    if(k*corner[2]+r*right[2]+s*bottom[2]<=0||
+    const inside=k*corner[2]+r*right[2]+s*bottom[2]
+    if(inside<=0||
       Math.abs(k*corner[0]+r*right[0]+s*bottom[0])>=6.4)return false
     const y=this.ground(x,z)-(k*corner[1]+r*right[1]+s*bottom[1])
-    return y>-.64&&y<7.32
+    return y>-.64&&(y<7.32||inside>sky)
   }
   /** The batches that bear a person within `r` metres. */
   *solid(x:number,z:number,r:number){
