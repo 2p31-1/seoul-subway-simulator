@@ -65,6 +65,7 @@ import {expressFence,gyeonginAprons,gyeonginBed} from './gyeongin-station.ts'
 import {sindorimAprons} from './sindorim.ts'
 import {yongsanAprons} from './han.ts'
 import {deckDress} from './stations/bridge-hall.ts'
+import {mirrorLamps} from './floor-mirror.ts'
 import {buildHall,buildShaft,buried,flight,hallCourse,hallHoles,hallRise,keepHall,planHall,stationHall,type Dress,type Hall} from './concourse.ts'
 
 const themes:Record<string,[number,number,number,number]>={
@@ -325,6 +326,11 @@ export class Station {
       if(st.stop.code==='139'&&st.platform==='8')return
       fitStopGuide(this.batch,st,this.labels.stop,this.labels.indicator)
     })
+    // The floor under a ceiling mirrors its lamps, whatever draws them.
+    if(!this.outdoor){
+      this.batch.lamps=[]
+      this.jobs.push(()=>this.mirrorFloor())
+    }
     if(st.absent)this.jobs=[]
     this.jobs.push(()=>structure.registerExits(st,this.gap,this.aprons))
     if(this.hall||this.nine||this.fit||this.outdoor)this.jobs.push(()=>{
@@ -356,12 +362,29 @@ export class Station {
     if(near&&!buried(this.c,hall,ground))return false
     if(near&&!this.upstairs){
       const b=this.upstairs=new Batch(hallCourse(this.c,hall),this.batch.kit,'Ticket hall')
+      b.lamps=[]
       buildHall(b,this.st,hall,this.dress(),this.labels)
+      mirrorLamps(b,b.lamps,[hall],hall.y,3,hall.doors?[]:[hall.well,...hall.moving?[hall.moving]:[]].flatMap(([from,to])=>hallHoles(hall).map(([left,right])=>({from,to,left,right}))))
+      b.lamps=undefined
       this.group.add(b.finish().group)
     }
     this.upstairs!.group.visible=near
     if(this.shaft)this.shaft.group.visible=!near
     return true
+  }
+  private mirrorFloor(){
+    const lamps=this.batch.lamps??[],holes=this.pits.map(p=>({from:p.from,to:p.to,left:p.x-p.half,right:p.x+p.half}))
+    mirrorLamps(this.batch,lamps,this.aprons,this.floor,this.shine(),holes)
+    this.batch.lamps=undefined
+  }
+  /** How clearly the stone shows the lamps, from the photographs of each line. */
+  private shine():1|2|3{
+    const code=this.c.line.code,id=this.st.stop.code
+    if(floorFinish(code,id,false)==='paving-gloss')return 3
+    // Sangok, Seongnam, the Byeollae extension and the halls of Incheon Line 1
+    // outside the list there have the stone without the polish.
+    if(code==='K7'&&id>='760'||code==='K8'&&Number(id)<810||code==='Ka')return 1
+    return this.finish||this.nine?2:1
   }
   private dress():Dress{
     const {details:[near],survey,palette:[tiles,trim,,ceiling],finish}=this
@@ -516,7 +539,7 @@ export class Station {
         b.sweep('steel',a,z,[[x+s*.01,.72],[x+s*.01,.77]],0xb3bcc5)
         const shine=university?(right-left)/2-1.08:2.48
         const gleam=(start:number,end:number,reach:number)=>{
-          if(reach>1.3)b.sweep('reflection',start,end,[[x-s*1.27,f+.022],[x-s*reach,f+.022]],0xe2ebff,1)
+          if(this.outdoor&&reach>1.3)b.sweep('reflection',start,end,[[x-s*1.27,f+.022],[x-s*reach,f+.022]],0xe2ebff,1)
         }
         // No sheen in the air over the steps.
         let lit=a
@@ -1625,11 +1648,6 @@ export class Station {
           if(d+1.4<z-.16)b.pole('steel',d+1.4,x,lightY+.047,.102,.081,0x888680)
         }
         continue
-      }
-      if(this.finish&&this.aprons.some(p=>x>p.left+.3&&x<p.right-.3)){
-        const tube=!lights||lights==='line'
-        for(let d=firstLamp;d<z-1.16;d+=2.8)if(!wellAt(d,x))
-          b.face('glint',d,x,this.floor+.0225,tube?.62:lights==='cross'?1.5:1.05,tube?2.7:1.7,0,0xe8f0ff,-HALF)
       }
       if(lights&&lights!=='line'){
         // Keep fixtures just below the structural cross beams.

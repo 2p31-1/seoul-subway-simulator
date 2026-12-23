@@ -677,11 +677,8 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
       if(d>a+1&&d<z-1)strip(d-w,d+w,left,right)
     }
   }
-  const mirror=new T.Color(0xffffff).multiplyScalar(4)
   const tubes=Math.max(3,Math.round((right-left)/3.4))
-  // The floor is polished: reflections keep to the shape of the lamp.
-  const lights=paint.lights,[w,l,shine,reach]=lights==='panel'?[.33,.33,3.6,1.1]:lights==='along'?[.15,.66,1.4,2.2]
-    :lights==='line'?[.15,1.5,1.4,3.75]:lights==='spot'?[.1,.1,1.6,.5]:[.66,.15,1.6,2.2]
+  const lights=paint.lights,[w,l]=lights==='panel'?[.33,.33]:lights==='along'?[.15,.66]:lights==='line'?[.15,1.5]:lights==='spot'?[.1,.1]:[.66,.15]
   const shape={left,right,a,z,gate,y,top}
   if(vault)nineVault(b,left,right,loft,z,top,top+tall)
   const dark=vault?(d:number)=>d>loft:nine?nineCeiling(b,st.stop.code,shape):own?ownCeiling(b,st.stop.code,shape):undefined
@@ -700,11 +697,6 @@ export function buildHall(b:Batch,st:Platform,hall:Hall,dress:Dress,labels:Label
       const h=topAt(d)
       b.sweep('steel',d-l,d+l,[[x-w,h],[x-w,h-.045],[x+w,h-.045],[x+w,h]],0xc6c9c8)
       b.box('lamp',d,x,h-.052,w*2-(lights==='spot'?.04:.1),.02,l*2-(lights==='spot'?.04:.1),0xe8f0ff)
-    }
-    // No reflection hangs over the open stairs.
-    if(d<w0-1||d>(moving?.[1]??w1)+1||!flights.some(f=>Math.abs(x-f.x)<f.width/2+1.7)){
-      if(paint.polish)b.face('reflection',d,x,y+.021,w*2.5,l*1.8,0,mirror,-HALF)
-      else b.face('glint',d,x,y+.02,shine,reach,lights?0:HALF,0xe8f0ff,-HALF)
     }
   }
   const posts:Post[]=[]
