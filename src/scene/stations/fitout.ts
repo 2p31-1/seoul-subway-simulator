@@ -683,7 +683,8 @@ export function fitStation(b:Batch,st:Platform,fit:Fit,aprons:Apron[],labels:Sig
     rail(2.68,0x9da2a5,'steel',.05,.95);rail(2.68,0x9da2a5,'steel',.04,.5)
     b.box('steel',along(-.42),lane(.75),f+.008,1.3,.016,.8,0x7a7e80)
     b.sweep('bumps',Math.min(along(-1.75),along(-1.45)),Math.max(along(-1.75),along(-1.45)),[[lane(0.1),f+.013],[lane(2.65),f+.013]],tint(0xfff0dc,.9),.3)
-    hang(along(.9),lane(1.6),labels.exit,2.2,.4)
+    // The board hangs before the first step, or it would be in the way of heads.
+    hang(along(-.35),lane(1.6),labels.exit,2.2,.4)
     // Cladding below the flight, following the slope of the steps.
     const foot=steps*run,peak=steps*rise
     for(const u of [-.01,2.75]){
