@@ -276,7 +276,7 @@ test('the columns of wide side platforms go on past the stairs, up to where the 
 test('Korail door studs follow the photographs on every platform edge',()=>{
   // Strip with red studs, strip with yellow doors, yellow pads. Refuge
   // islands used to lose the strip on the edge next to the main track.
-  for(const [route,id,strip,red,pads] of [['Kc','K112',4,4,0],['Kc','K121',4,4,0],['Kc','K114',2,0,0],['Kc','K335',0,0,4],['Kf','K121',0,0,4],['Kc','K122',2,2,4]])for(const dir of [1,-1]){
+  for(const [route,id,strip,red,pads] of [['Kc','K112',4,4,0],['Kc','K121',4,4,0],['Kc','K114',2,0,0],['Kc','K335',0,0,4],['Kf','K121',0,0,4],['Kc','K122',2,2,4],['Kc','K116',2,2,2],['Kc','K320',4,0,4],['Kc','K322',4,0,0],['Kc','K110',0,0,4]])for(const dir of [1,-1]){
     const {plan,tracks}=departure(db,route,dir===1?0:seoulNetwork(db)[route].stops.length-1,dir),course=new Course(plan.line,dir,tracks)
     const st=course.stations.find(p=>p.stop.code===id),long=new Set(),studs=new Set(),short=new Set()
     const m=new Station(course,{material:()=>({}),ownSign(){},tile:{tile:1.2}},st,{},null,{})
