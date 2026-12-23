@@ -1,4 +1,4 @@
-import {tint,type Batch} from '../geometry.ts'
+import {HALF,tint,type Batch,type Shade} from '../geometry.ts'
 import {purifier} from './goldline.ts'
 
 // Machines against the platform walls of Line 9. No maker's mark is copied.
@@ -80,4 +80,31 @@ export function safetyZone(b:Batch,d:number,wall:number,s:number,f:number,post:b
   const x=wall+s*.62,p=d-1.55
   b.pole('base',p,x,f+.04,.15,.08,0x55585a)
   b.box('paint',p,x,f+.84,.15,1.6,.15,0x4a4d50);b.box('strip',p,x,f+1.79,.16,.3,.16,0xf05a3c)
+}
+
+/** Seokchon: a long core with rounded ends stands in the row of columns and
+ * holds the lift. Photos 44580, 6736 and 6738. The length, the order of the
+ * boards and which end of the platform it stands on are estimates. */
+export function liftBlock(b:Batch,d:number,x:number,f:number,h:number,r:number,post:Shade,base:Shade,name:(right:boolean)=>string){
+  const half=2.1,dark=0x3d4046
+  b.box('paint',d,x,f+.006,2*r+.88,.012,2*half,0x5c5d5b)
+  const layer=(key:string,y:number,tall:number,out:number,c:Shade)=>{
+    b.box(key,d,x,f+y,2*(r+out),tall,2*half,c)
+    for(const e of [-half,half])b.pole(key,d+e,x,f+y,r+out,tall,c)
+  }
+  for(const e of [-half,half])b.pole('paint',d+e,x,f+.006,r+.44,.012,0x5c5d5b)
+  layer('paint',h/2,h,0,post)
+  for(const y of [.14,.91,1.68,2.45,3.22])if(y<h-.05)layer('steel',y,.014,.005,0x757677)
+  layer('base',.065,.13,.012,base)
+  for(const k of [-1,1]){
+    const side=(u:number,y:number,w:number,tall:number,c:Shade,key='paint',out=.012)=>b.box(key,d+u,x+k*(r+out/2),f+y,out,tall,w,c)
+    // Dark bands of the transfer signs run from floor to ceiling.
+    side(-1.75,h/2,.62,h,dark)
+    // The door of the lift in its steel frame, with the call button.
+    side(.95,1.12,1.36,2.24,0xb9bcbe,'steel',.02);side(.95,1.05,1.06,2.1,0x6f7478,'steel',.03)
+    side(.95,1.05,.012,2.1,0x33363a,'steel',.034);side(1.78,1.1,.12,.3,0x2f3236,'paint',.024)
+    side(-.55,1.5,1.24,.64,0x6e7174,'steel',.02)
+    b.face(name(k>0),d-.55,x+k*(r+.026),f+1.5,1.2,.6,k*HALF)
+    b.box('red',d+.02,x+k*(r+.02),f+2.3,.04,.26,.26,0xc4262b)
+  }
 }

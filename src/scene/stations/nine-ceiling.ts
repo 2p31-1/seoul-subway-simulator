@@ -8,6 +8,11 @@ function annulus(b:Batch,key:string,d:number,x:number,h:number,inner:number,oute
   const p=(i:number,r:number)=>b.coord(d+Math.cos(i*2*PI/n)*r,x+Math.sin(i*2*PI/n)*r,h)
   for(let i=0;i<n;i++)b.quad(key,p(i,inner),p(i,outer),p(i+1,outer),p(i+1,inner),color)
 }
+/** Small flat disc of sixteen sides, cut into strips so that it takes fewer triangles than a fan. */
+function disc(b:Batch,key:string,d:number,x:number,h:number,r:number,color:number){
+  const p=(i:number)=>b.coord(d+Math.cos(i*PI/8)*r,x+Math.sin(i*PI/8)*r,h)
+  for(let i=0;i<8;i++)b.quad(key,p(-i),p(i),p(i+1),p(-i-1),color)
+}
 /** Upright band round (d,x). */
 function hoop(b:Batch,key:string,d:number,x:number,low:number,high:number,r:number,color:number,n=32){
   const p=(i:number,h:number)=>b.coord(d+Math.cos(i*2*PI/n)*r,x+Math.sin(i*2*PI/n)*r,h)
@@ -65,7 +70,7 @@ export function nineCeiling(b:Batch,id:string,{left,right,a,z,gate,y,top,lane}:R
     // Photo 40986. The size of the discs is an estimate.
     const half=Math.min(1.9,wide*.2),p=gate+2.6,q=z-2.6,n=Math.round(half*2/.5),m=Math.round((q-p)/.5)
     for(const s of [-1,1])b.sweep('base',p-.2,q+.2,[[mid+s*half,top],[mid+s*half,top-.12],[mid+s*(half+.12),top-.12],[mid+s*(half+.12),top]],0xe2e2de)
-    for(let i=0;i<m;i++)for(let k=0;k<n;k++)annulus(b,'strip',p+(q-p)*(i+.5)/m,mid-half+half*2*(k+.5)/n,top-.012,0,.17,0xf1f5f8,8)
+    for(let i=0;i<m;i++)for(let k=0;k<n;k++)disc(b,'strip',p+(q-p)*(i+.5)/m,mid-half+half*2*(k+.5)/n,top-.012,.17,0xf1f5f8)
     return (d,x)=>d>p-.6&&d<q+.6&&Math.abs(x-mid)<half+.5
   }
   if(id==='926'){

@@ -9,7 +9,7 @@ import {drawHall,nineHall} from './nine-hall.ts'
 import {flight,hallRise,planHall,type Hall} from './concourse.ts'
 import type {Finish} from './platform-finish.ts'
 import {coveAt,coveCeiling,coveHalf,coveSpan,coveTop,ovalAt,ovalCeiling} from './nine-oval.ts'
-import {machines,safetyZone} from './stations/nine-machines.ts'
+import {liftBlock,machines,safetyZone} from './stations/nine-machines.ts'
 
 type Signs=ReturnType<typeof signs>
 
@@ -539,6 +539,10 @@ export function nineStation(b:Batch,st:Platform,aprons:Apron[],labels:Signs,
         const free=clear[code]
         const x=island?centre:at(width-(free?.[0]??.54))
         const h=over(d,x)-f,r=free?.[1]??(island?thick[code]??.58:.473)
+        if(code===933&&t===30&&(d-mid)*b.course.dir>0){
+          liftBlock(b,d,x,f,h,r,post,base,labels.nameFor)
+          continue
+        }
         if(round){
           b.pole('paint',d,x,f+h/2,r,h,post)
           for(const dy of [.14,.91,1.68,2.45,3.22])b.pole('steel',d,x,f+dy,r+.005,.014,0x757677)
