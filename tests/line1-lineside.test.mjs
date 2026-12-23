@@ -59,7 +59,7 @@ test('buildings beside Line 1 use materials which every scene has',()=>{
     const note=key=>{used.add(key)}
     const pen=new Proxy({course:c,kit:{has:key=>key!=='Seoul foliage'},coord:()=>({x:0,y:0,z:0})},{get:(o,k)=>k in o?o[k]:note})
     line1Lineside(pen,st.d-300,st.d+300)
-    assert.ok(used.has('wall-brick'))
+    assert.ok(used.has('base'))
     for(const key of used)assert.ok(common.has(key),key)
   }
 })

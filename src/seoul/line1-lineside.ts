@@ -78,8 +78,8 @@ export const sheds:Hall[]=[
   ['cab',4.7,6.6,[-7554.4,11842.8,-7583.8,11752.7]],
   // Brick walk-ups behind the green barrier east of Singil (#41125). The place
   // is judged from the bend of the outer tracks, which are the main line there.
-  ['cab',10.9,10,[-5150.4,5554.2,-5137,5564.4],{floors:4,wall:0x6f4a3d,band:0x9c3b34}],
+  ['cab',10.9,10,[-5150.4,5554.2,-5137,5564.4],{floors:4,wall:0x7d6352,band:0x9c3b34}],
   ['cab',8.3,9,[-5134,5567.1,-5122.6,5576.1],{floors:3,wall:0xa58f78,band:0xb7a78f}],
-  ['cab',8.6,9,[-5118.6,5579.8,-5106.4,5590],{floors:3,wall:0x77503f,band:0x5f4034}],
+  ['cab',8.6,9,[-5118.6,5579.8,-5106.4,5590],{floors:3,wall:0x86695a,band:0x5f4034}],
   ['cab',7.2,8,[-5102.4,5593.1,-5091.6,5602.7],{floors:2,wall:0x8a6a58,band:0x9a8472}]
 ]
