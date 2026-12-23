@@ -1616,6 +1616,8 @@ impl Renderer {
             }),
             bias: match m.polygon_offset {
                 Some([factor, units]) if !shadow => (units as i32, (factor as f32).to_bits()),
+                // 한 겹인 지붕과 바닥이 제 그림자를 받지 않게 약 6 cm 물려 던진다.
+                _ if shadow && !d.cast => (2400, 3f32.to_bits()),
                 _ => (0, 0),
             },
             blend: if shadow { None } else { m.blend },
@@ -2143,7 +2145,7 @@ impl Renderer {
         items
     }
 
-    fn shadow_items(&mut self, arena: &mut Arena, materials: &mut Map<(usize, u32), u32>, list: &[u32], v: &ShadowView) -> Vec<Item> {
+    fn shadow_items(&mut self, arena: &mut Arena, materials: &mut Map<(usize, u32), u32>, list: &[u32], v: &ShadowView, sunny: bool) -> Vec<Item> {
         let mut values = Values::new();
         values.insert("projectionMatrix".into(), v.projection.to_cols_array().to_vec());
         values.insert("viewMatrix".into(), v.view.to_cols_array().to_vec());
@@ -2170,12 +2172,17 @@ impl Renderer {
             let Some(d) = self.draws.get(id) else {
                 continue;
             };
-            if !d.cast || d.culled && self.sphere(d).is_some_and(|s| !frustum.sees(s, &d.world)) {
-                continue;
-            }
             let Some(m) = self.materials.get(&d.material).filter(|m| m.visible) else {
                 continue;
             };
+            // 이어 붙인 지붕과 벽은 웹에서 그림자를 던지지 않는다. 그러면 햇빛이 승강장 지붕을
+            // 지나 등과 안내판의 그림자만 바닥에 남으므로, 해가 비추는 곳에서는 함께 던진다.
+            // 도시의 건물은 그림자를 받지 않지만 던지기는 한다.
+            let city = m.key.starts_with("seoul-blocks");
+            let roof = sunny && m.vertex_colors && (d.receive || city) && !m.transparent && m.key != "seoul-terrain";
+            if !(d.cast || roof) || d.culled && self.sphere(d).is_some_and(|s| !frustum.sees(s, &d.world)) {
+                continue;
+            }
             // 앞면 재질은 뒷면을 던져 자기 그림자를 줄인다.
             let side = m.shadow_side.unwrap_or(match m.side {
                 Side::Front => Side::Back,
@@ -2391,9 +2398,11 @@ impl Renderer {
                     self.binds.clear();
                 }
                 let v = shadow_view(l, s);
+                // 해는 넓은 범위를, 역 안의 등은 좁은 범위를 비춘다.
+                let sunny = l.kind != "spot" && s.camera.right.is_some_and(|r| r > 30.);
                 let mut list = main.list.clone();
                 self.add_native(&mut list, &main.hidden, main.camera.layers as u32, main.camera.world.w_axis.truncate());
-                let items = self.shadow_items(&mut arena, &mut materials, &list, &v);
+                let items = self.shadow_items(&mut arena, &mut materials, &list, &v, sunny);
                 shadow_jobs.push((l.id, items));
             }
         }
