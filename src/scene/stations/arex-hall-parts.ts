@@ -1,7 +1,7 @@
 import type * as T from 'three'
 import {HALF,type Shade} from '../geometry.ts'
 import {railFoot} from '../rail-ground.ts'
-import {across,along,type Shed} from './arex-parts.ts'
+import {across,along,turnOf,type Shed} from './arex-parts.ts'
 
 // Station buildings are laid out with t along the airport-bound course and
 // q to its right, measured from the platform centre and its near rail.
@@ -36,6 +36,6 @@ export function front(s:Shed,a:number,z:number,q:number,low:number,high:number,p
 }
 /** The station name on a wall that faces away from the tracks on side k. */
 export function title(s:Shed,t:number,q:number,y:number,w:number,k:number){
-  const side=k*s.b.course.dir
+  const side=k*turnOf(s)
   s.b.face(s.labels.exterior,along(s,t),across(s,q+k*.04),y,w,w*.2,side*HALF)
 }

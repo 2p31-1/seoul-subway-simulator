@@ -125,7 +125,7 @@
 |---|---|---|
 | 검단오류 | [승강장](https://commons.wikimedia.org/wiki/File:Q20823454_Geomdan_Oryu_A02.jpg), [밖에서 본 역 전체](https://commons.wikimedia.org/wiki/File:Q20823454_GeomdanOryu_Station_Panorama.jpg), [승강장 답사](https://m.blog.naver.com/qkrtmdwns0x/220804302778) | 옆으로 불룩한 은색 타원 지붕과 아래로 다시 좁아지는 벽, 길게 이어진 창 띠, 흰 갈비뼈와 둥근 도리, 양 끝 유리 칸막이를 만들었다. 갈비뼈 간격 3.9 m와 지붕 높이는 추정이다. |
 | 왕길 | [승강장](https://commons.wikimedia.org/wiki/File:Q20823455_Wangil_A02.jpg), [밖에서 본 역 전체](https://commons.wikimedia.org/wiki/File:Q20823455_Wanggil_Station_Panorama.jpg), [승강장 답사](https://m.blog.naver.com/qkrtmdwns0x/220804305198) | 검단오류와 같은 형식이다. |
-| 검암 | [승강장](https://commons.wikimedia.org/wiki/File:Q54257_Geomam_B02.jpg), [전면 주행](https://www.youtube.com/watch?v=25ooQBmqNiQ&t=12s) | 완만한 철골 지붕, 노출 도리와 가는 가새, 천장 가까이까지 올라간 창을 만들었다. 공항철도 승강장과 잇는 통로는 아직 없다. |
+| 검암 | [승강장](https://commons.wikimedia.org/wiki/File:Q54257_Geomam_B02.jpg), [전면 주행](https://www.youtube.com/watch?v=25ooQBmqNiQ&t=12s) | 완만한 철골 지붕, 노출 도리와 가는 가새, 천장 가까이까지 올라간 창을 만들었다. 양 끝은 지붕 선을 따라 바깥 모서리가 둥글게 넘어가는 은회색 판벽이 아래 대합실까지 내려온다([낮 앞창](https://www.youtube.com/watch?v=D0nF5q4J4-s&t=786s), [밤 앞창](https://www.youtube.com/watch?v=CzhLxpfevx8&t=879s)). 판의 수와 크기는 추정이다. 공항철도 승강장과 잇는 통로는 아직 없다. |
 | 검바위 | [승강장 답사](https://m.blog.naver.com/digmon2001/220846697744), [3번 출구](https://commons.wikimedia.org/wiki/File:Q20823461_Geombawi_I208_Exit3.jpg) | 검암과 같은 지붕에 창 앞 두 줄 난간을 두었다. 바깥 승강기탑은 아직 없다. |
 | 인천대공원 | [승강장](https://commons.wikimedia.org/wiki/File:Q20823480_Incheon_grand_park_station_platform.jpg), [벽 기둥과 역명판](https://commons.wikimedia.org/wiki/File:Q208234780_Incheon_Grand_Park_A01.jpg), [역 바깥](https://commons.wikimedia.org/wiki/File:%EC%9D%B8%EC%B2%9C%EB%8C%80%EA%B3%B5%EC%9B%90%EC%97%AD_2.jpg) | 흰 판 천장, 창 쪽의 판 붙임 기둥, 녹색 유리와 흰 판이 번갈아 꺾이는 외벽을 만들었다. 2·3번 출구로 가는 보도육교는 아래에 따로 적었다. 1번 출구 건물은 아직 없다. |
 
@@ -135,7 +135,7 @@
 
 검바위의 바깥 통로는 `src/scene/stations/geombawi.ts`에 만들었다. [출구 사진](https://m.blog.naver.com/digmon2001/220846697744)에서 1·2번 출구의 열린 돌계단 두 줄이 산비탈 쪽 한 자리에서 만나고, 3번 출구 계단은 흰 상자형 입구로 이어지는 것을 확인했다. 계단이 시작하는 자리는 OpenStreetMap의 2·3번 출구 위치에 맞췄다. 1번 출구는 지도에 없어 2번과 대칭으로 두었다. 이 계단들과 겹치는 공용 출입구는 `subway-entrances.json`에서 뺐고 번호 기둥은 계단 밑에 세웠다. 계단 높이와 길이, 통로 폭은 추정이며 4번 출구는 [출구 사진](https://commons.wikimedia.org/wiki/File:Q20823461_Geombawi_I208_Exit4.jpg)의 흰 판을 접은 V자 통로를 `src/scene/stations/geombawi-exit4.ts`에 만들었다. 입구 자리는 OpenStreetMap 위치에 맞췄고, 3번 출구 입구 사진에 함께 찍힌 흰 통로를 보고 같은 상자에서 갈라지게 했다. 통로의 폭과 높이, 경사가 시작하는 자리는 추정이다.
 
-독정과 아시아드경기장 터널 입구 사이에서는 점검통로가 받침 위에 차 바닥 높이로 떠 있고, 검단오류 방면 선로 쪽 가장자리에 끊기지 않는 난간이 선다. 난간벽 위에는 굵은 관이 얹혀 있다. [검단오류→운연 앞창 750~1,000초](https://youtu.be/D0nF5q4J4-s?t=750)와 [반대 방향 768~876초](https://youtu.be/CzhLxpfevx8?t=768)에서 읽었다. 높이는 화면 속 레일 간격을 자로 삼아 쟀고, 시작과 끝은 운행 시간으로 어림한 추정이다. 같은 방법으로 검암 쪽 방음벽은 레일 위 2.9 m, 검바위 앞뒤는 1.75 m, 검단오류~왕길의 청록 방음벽은 3.4 m로 낮췄다.
+독정과 아시아드경기장 터널 입구 사이에서는 점검통로가 받침 위에 차 바닥 높이로 떠 있고, 검단오류 방면 선로 쪽 가장자리에 끊기지 않는 난간이 선다. 난간벽 위에는 굵은 관이 얹혀 있다. [검단오류→운연 앞창 750~1,000초](https://youtu.be/D0nF5q4J4-s?t=750)와 [반대 방향 768~876초](https://youtu.be/CzhLxpfevx8?t=768)에서 읽었다. 높이는 화면 속 레일 간격을 자로 삼아 쟀고, 시작과 끝은 운행 시간으로 어림한 추정이다. 같은 방법으로 검암 쪽 방음벽은 레일 위 2.9 m, 검바위 앞뒤는 1.75 m, 검단오류~왕길의 청록 방음벽은 3.4 m로 낮췄다. 인천대공원에서 운연으로 가는 고가 오른쪽의 숲과 굴 뒤 옹벽 위의 덤불은 `src/scene/unyeon-woods.ts`가 지도 좌표에 심는다([앞창](https://youtu.be/D0nF5q4J4-s?t=3045)). 나무 간격과 키는 추정이다.
 
 승강장 가운데 계단 아래의 대합실은 외벽과 창, 이를 받치는 기둥까지만 있다. 레일 높이는 공용값인 지면 위 6.5 m를 그대로 쓴다. 사진의 역은 이보다 훨씬 높아 보이지만 실측 자료를 찾지 못했다.
 
@@ -244,7 +244,7 @@
 
 섬식 승강장은 `src/scene/stations/incheon1-islands.ts`에 있다. 기둥이 가운데 한 줄로 서고 계단, 안내도, 의자, 자판기도 그 줄에 놓인다. 승강장 폭 약 9 m, 계단 폭, 안내판과 의자의 자리는 추정이다. 가운데 선로 쪽 안전문은 닫힌 모습만 있는 간단한 모형이고, 선로 옆 벽의 색은 박촌과 신연수만 사진에서 읽었다. 동막의 쓰지 않는 동쪽 승강장은 [닫힌 승강장 사진](https://commons.wikimedia.org/wiki/File:ITC-Dongmak_Stn-Closed_Platform.jpg)에 따라 안전문 없이 불을 끈 모습으로 두었다. 그 너머 선로의 궤도는 없다.
 
-계단과 에스컬레이터는 중심에서 앞뒤로 36 m 떨어진 두 곳에 마주 보게 놓았다. 승강장이 길고 오르내리는 곳이 여럿이라는 점만 사진에서 확인했고 자리·방향·대수는 추정이다. 천장 높이 3.55 m, 기둥 간격 8.4 m, 타일 0.17×0.23 m, 벽 무늬가 되풀이되는 간격, 의자·안내판·소화전 자리도 추정이다. 벽 무늬는 색과 놓인 방식만 따른 것이라 실제 타일 배열과 한 장씩 맞지 않는다. 덮개에 붙은 상표와 광고는 옮기지 않았다. 승강장 위 대합실은 공용 모델을 쓴다([대합실](seoul-concourse.md)).
+계단과 에스컬레이터는 중심에서 앞뒤로 36 m 떨어진 두 곳에 마주 보게 놓았다. 승강장이 길고 오르내리는 곳이 여럿이라는 점만 사진에서 확인했고 자리·방향·대수는 추정이다. 천장 높이 3.55 m, 기둥 간격 8.4 m, 타일 0.17×0.23 m, 벽 무늬가 되풀이되는 간격, 의자·안내판·소화전 자리도 추정이다. 벽 무늬는 색과 놓인 방식만 따른 것이라 실제 타일 배열과 한 장씩 맞지 않는다. 계단 옆면은 그 역 벽과 같은 타일이나 돌로 두른다([센트럴파크](https://commons.wikimedia.org/wiki/File:Central_Park_Stn._Platform.jpg)의 옆면에서 읽었고 다른 역은 추정이다). 덮개에 붙은 상표와 광고는 옮기지 않았다. 승강장 위 대합실은 공용 모델을 쓴다([대합실](seoul-concourse.md)).
 
 바닥은 천장등이 돌에 또렷이 비치는 사진이 있는 역만 광택 재질(`paving-gloss`)로 깔고, 등마다 그 아래 바닥에 옅은 빛을 얹었다. 검단호수공원, 신검단중앙, 아라, 박촌, 경인교대입구, 작전, 갈산, 동수, 인천시청, 예술회관, 인천터미널, 신연수, 동막, 캠퍼스타운, 지식정보단지, 인천대입구, 센트럴파크, 국제업무지구가 그렇다. 부평은 사진에서 비침이 약해 무광으로 두었고, 나머지는 바닥이 어둡게 찍힌 사진뿐이라 판단하지 못했다. 비침은 등 바로 아래에 고정되어 보는 자리에 따라 움직이지 않는다. 안전문 덮개의 역명은 검은 판이 아니라 흰 면에 인쇄한 앞뒤 세 역이다. 1999년 구간은 역번호 원, 2009년 구간은 주황 세모, 검단호수공원–아라와 부평은 가는 화살표를 쓴다. 세기는 사진을 보고 맞춘 추정이다.
 
@@ -254,7 +254,7 @@
 
 | 역 | 실사에서 확인한 부분 | 적용 범위와 추정 |
 |---|---|---|
-| 계양 | [승강장과 승강기](https://commons.wikimedia.org/wiki/File:Incheon-Rapid-Transit-1-Gyeyang-station-platform.jpg), [양방향 승강장과 역명판](https://m.blog.naver.com/digmon2001/223925333863), [끝 칸막이와 의자](https://m.blog.naver.com/gtree5115/224476542325) | 두 승강장과 선로를 한꺼번에 덮는 활꼴 트러스 지붕, 가로 채광띠, 바깥벽 쪽 흰 원기둥과 공 모양 등, 두 단으로 나뉜 유리벽, 세 줄 난간, 녹색 유리 승강기를 만들었다. 벽 아래 타일 그림은 색만 따온 임의의 무늬다. 벽 쪽에 녹색 난간의 멈춘 에스컬레이터를 계단과 나란히 두었다(`gyeyang-access.ts`). 실제로는 계단과 에스컬레이터가 여러 곳이지만 승강장마다 한 곳만 있다. 폭과 기울기는 추정이다. 공항철도와 함께 쓰는 역사 건물은 아직 없다. |
+| 계양 | [승강장과 승강기](https://commons.wikimedia.org/wiki/File:Incheon-Rapid-Transit-1-Gyeyang-station-platform.jpg), [양방향 승강장과 역명판](https://m.blog.naver.com/digmon2001/223925333863), [끝 칸막이와 의자](https://m.blog.naver.com/gtree5115/224476542325) | 두 승강장과 선로를 한꺼번에 덮는 활꼴 트러스 지붕, 가로 채광띠, 바깥벽 쪽 흰 원기둥과 공 모양 등, 두 단으로 나뉜 유리벽, 세 줄 난간, 녹색 유리 승강기를 만들었다. 벽 아래 타일 그림은 색만 따온 임의의 무늬다. 벽 쪽에 녹색 난간의 멈춘 에스컬레이터를 계단과 나란히 두었다(`gyeyang-access.ts`). 실제로는 계단과 에스컬레이터가 여러 곳이지만 승강장마다 한 곳만 있다. 폭과 기울기는 추정이다. 점자블록은 문 앞에만 있고 회색 석재 바닥에 갈색 띠 한 줄이 문을 따라 길게 지난다. 공항철도와 함께 쓰는 역사는 공항철도 화면과 같은 모형을 지도의 건물 자리에 세운다(`gyeyang-front.ts`). 역 앞뒤 선로 옆은 난간벽 대신 풀이 난 평지와 케이블 홈이다. 풀밭의 폭 3.2 m와 이어지는 길이는 [승강장 끝에서 찍은 사진](https://m.blog.naver.com/digmon2001/223925333863)을 보고 어림했다. 역 북쪽의 엇갈림 분기와 옆 선로, 선로 위 도로는 아직 없다. |
 | 귤현 | [승강장과 계단](https://commons.wikimedia.org/wiki/File:ITC-Gyulhyeon_Station-Platform.jpg), [양방향 승강장](https://m.blog.naver.com/gtree5115/224476551895), [길 쪽 외벽](https://commons.wikimedia.org/wiki/File:%EA%B7%A4%ED%98%84%EC%97%AD.JPG), [지붕 없는 끝에서 본 역사](https://commons.wikimedia.org/wiki/File:IRTC_Incheon_Subway_Line_1_Gyulhyeon_Station.jpg) | 선로 위 역사 아래의 짙은 녹색 기둥과 바깥벽 쪽 오르막 계단, 앞뒤 두 줄의 가는 기둥이 받치는 낮은 지붕, 지붕 없는 양 끝과 물결 난간을 만들었다. 길 쪽 외벽에는 아치창과 둥근 창을 냈다. 지붕과 역사의 길이, 아치 수는 추정이다. |
 
 귤현의 매단 안내판은 [사진](https://m.blog.naver.com/qkrtmdwns0x/222971677869)처럼 회색 방향 칸과 노란 나가는 곳 칸을 한 판에 붙였다. 거는 자리는 추정이다.

@@ -4,6 +4,7 @@ import {eastGirders,hazardBand,shedGirders} from './stations/line2-viaduct.ts'
 import {seongsuBands} from './seongsu.ts'
 import type {Course,Platform} from '../course.ts'
 import {smoothstep} from '../lines.ts'
+import {grassEdge,grassEdgeAt} from './open-bank.ts'
 import {random,type Batch,type ProfilePoint} from './geometry.ts'
 import {grassClump,verge,vergeLand} from './verge.ts'
 import {tree} from './seoul-facades.ts'
@@ -339,7 +340,15 @@ export function railBank(b:Batch,a:number,z:number,left:Axis,right:Axis){
   }
   const hanyang=(c.line.code==='K4'||c.line.code==='Kd')&&c.nearest(mid).stop.name==='한대앞'
   for(const side of [-1,1]){
-    const axis=(d:number)=>(side<0?left:right)(d)+side*2.5
+    const level=!retained&&grassEdgeAt(c,mid)?(d:number)=>grassEdge(c,d):undefined
+    const axis=(d:number)=>(side<0?left:right)(d)+side*(2.5+(level?.(d)??0))
+    if(level){
+      b.sweep(bankSurface(b),a,z,side>0?[[-1,-.47],[0,-.5]]:[[0,-.5],[1,-.47]],0xffffff,23,2.5,axis,light,false,d=>.01+level(d))
+      for(let i=Math.floor(a/.9);i*.9<z;i++){
+        const rng=random(i*7919+side*431),d=(i+rng())*.9,w=level(d)
+        if(d>=a&&d<z&&w>1&&rng()<.7)grassClump(b,d,axis(d)-side*w*(.05+.68*rng()),-.5,.14+rng()*.3,rng)
+      }
+    }
     // Same survey axis as hanyang-platform.ts (OSM footbridge 700446438).
     // The near traffic lane starts about 39 m from that axis. A full slope
     // fits on three approaches but the southbound Line 4 throat is wider.

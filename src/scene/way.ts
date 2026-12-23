@@ -1,4 +1,4 @@
-import {cutting,openBankAt,unfencedAt} from './open-bank.ts'
+import {cutting,grassEdgeAt,openBankAt,unfencedAt} from './open-bank.ts'
 import {walledCut} from './stations/sindun.ts'
 import {besideNeighbours,neighbourRoads} from './stations/neighbour.ts'
 import {depotOpenings,serviceWalk} from './stations/everline-yard.ts'
@@ -732,6 +732,13 @@ export function viaduct(b:Batch,a:number,z:number){
       return
     }
     if(slabLine(c))return slabParapet(b,a,z,side,x0)
+    if(!riverSpan&&!deck&&grassEdgeAt(c,mid)){
+      // A cable trough with loose lids runs along the foot of the ballast.
+      const q=side*2.86
+      b.sweep('cement',a,z,[[q-.24,-.62],[q-.24,-.4],[q+.24,-.4],[q+.24,-.62]],0xb5b3ab,1,2,x0)
+      interval(a,z,1,d=>b.box('base',d,x0(d)+q,-.394,.46,.02,.022,0x5a5850))
+      return
+    }
     if(c.line.code==='Kk'){
       // EverLine parapets are plain concrete without a rail, almost as high
       // as the front window (RPyeaOIIqRE and Jt-wJk5vgaQ, whole line). The tint takes the brown

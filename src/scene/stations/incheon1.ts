@@ -1,11 +1,12 @@
 import type {Course,Platform} from '../../course.ts'
-import {HALF,PI,type Batch,type ProfilePoint} from '../geometry.ts'
+import {HALF,PI,tint,type Batch,type ProfilePoint} from '../geometry.ts'
 import {canvasMap} from '../materials.ts'
 import type {Apron} from '../openStation.ts'
 import type {signs} from '../signs.ts'
 import {stairHoles,underDeck} from '../platform-access.ts'
 import {stationSurvey} from '../station-survey.ts'
 import {gyeyangAccess} from './gyeyang-access.ts'
+import {gyeyangFront} from './gyeyang-front.ts'
 import {frames,seat} from './incheon2.ts'
 
 type Labels=ReturnType<typeof signs>
@@ -26,7 +27,7 @@ export function incheon1Station(b:Batch,st:Platform,aprons:Apron[],labels:Labels
   // Gyeyang has its stairs below the platforms, Gyulhyeon above them.
   const below=incheon1(b.course,st)==='shed'
   underDeck(b,st.d,a,z,c-s.r,c+s.r,stairHoles(b.course,st,gap).map(([l,r])=>[c+l,c+r] as const),0x8e8f8a)
-  if(below)shed(s)
+  if(below){shed(s);gyeyangFront(b,st,aprons,labels,f,gap,a,z)}
   else yard(s)
 }
 
@@ -56,7 +57,7 @@ function shed({b,st,labels,f,a,z,c,r}:Section){
     const d=a+i*bay,sky=d+bay/2
     for(const [u,v] of [[d,sky-.72],[sky+.72,d+bay]]){
       b.sweep('base',u,v,arc(-eave,eave,10,.16),0xa9aeb0,1,4)
-      b.sweep('base',u,v,arc(-eave,eave,10),survey.ceiling??0x9d9992,1,4)
+      b.sweep('base',u,v,arc(-eave,eave,10),tint(survey.ceiling??0x9d9992,1.7),1,4)
     }
     b.sweep('glass',sky-.72,sky+.72,arc(-eave,eave,10,.1),0xe6efef,1,4)
   }
@@ -78,6 +79,10 @@ function shed({b,st,labels,f,a,z,c,r}:Section){
     b.sweep('glass',a,z,[[x(wall),mid+.3],[x(wall+.12),head]],mint,1,6)
     b.sweep('base',a,z,[[x(wall+.02),mid],[x(wall-.2),mid],[x(wall-.2),mid+.3],[x(wall+.02),mid+.3]],white,1,6)
     for(const h of [sill+.04,f+1.62])b.sweep('paint',a,z,[[x(wall-.02),h-.04],[x(wall-.1),h-.04],[x(wall-.1),h+.04],[x(wall-.02),h+.04]],white,1,6)
+    // A brown line runs along the grey stone in front of the doors and thin
+    // dark ones cross it (#24777, #29005, #20178).
+    b.sweep('paving-gloss',a,z,[[x(e+1.35),f+.004],[x(e+1.65),f+.004]],0xb39c8c,2)
+    frames(a+3.8,z-3.8,bay,d=>b.sweep('paving-gloss',d-.06,d+.06,[[x(e+.02),f+.003],[x(e+1.75),f+.003]],0x8c8780,2))
     // Stainless rails run in front of a painted tile dado.
     for(const h of [.92,1.12,1.34])b.sweep('chrome',a+.4,z-.4,[[x(wall-.34),f+h-.025],[x(wall-.38),f+h],[x(wall-.34),f+h+.025]],0xc8cbcb,1,5)
     mural(b,a,z,x(wall-.21),s,f)
@@ -108,7 +113,7 @@ function shed({b,st,labels,f,a,z,c,r}:Section){
     }
     for(const [t,led] of [[-50,true],[-27,false],[12,true],[36,false],[58,true]] as const)
       board(b,led?labels.led:own?labels.platform:labels.farPlatform??labels.platform,st.d+t*dir,x((e+r)/2-.25),f+2.7,led?2.1:2.5,led?.6:.484,y((e+r)/2-.25)-.3)
-    lift(b,st.d+19.5*dir,x((e+r)/2+.35),f)
+    lift(b,st.d+19.5*dir,x((e+r)/2+.25),f)
     const vend=st.d-37*dir
     b.box('paint',vend,x(r-.75),f+.92,.72,1.84,.96,0xeef0ee)
     b.box('light',vend-.08,x(r-1.12),f+1.28,.02,.86,.66,0xb9cbd6)
@@ -136,7 +141,8 @@ function mural(b:Batch,a:number,z:number,x:number,s:number,f:number){
 }
 
 function lift(b:Batch,d:number,x:number,f:number){
-  const w=2,l=2.3,h=3.6,bars=[.06,.95,1.84,2.73,h]
+  // About as wide as it is deep, and nearly twice a person high (#24777).
+  const w=2.6,l=2.7,h=4,bars=[.06,1.04,2.02,3,h]
   for(const k of [-1,1]){
     b.box('glass',d,x+k*w/2,f+h/2,.03,h,l,0x3f8f7d)
     b.box('glass',d+k*l/2,x,f+h/2,w,h,.03,0x3f8f7d)

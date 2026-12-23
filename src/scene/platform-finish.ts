@@ -614,7 +614,7 @@ const mirrored=new Set(['I107','I108','I109','I112','I115','I116','I117','I121',
 export function floorFinish(route:string,id:string,outdoor:boolean){
   // Every EverLine hall is roofed. Its dark granite is polished, and so are the
   // decks of Incheon Line 2 (#19365, #19363) except at Incheon Grand Park.
-  if(route==='Kk'||route==='Kb'&&id!=='I226')return 'paving-gloss'
+  if(route==='Kk'||route==='Kb'&&id!=='I226'||route==='Ka'&&id==='I110')return 'paving-gloss'
   if(outdoor)return openPaving(route,id)
   return (/^K[dgh]$/.test(route)||route==='Ka'&&mirrored.has(id)||route==='Ki'&&id>'S15'||route.startsWith('Ko')&&id!=='X110')?'paving-gloss':'paving'
 }
