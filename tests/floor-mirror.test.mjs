@@ -6,7 +6,7 @@ import {departure,seoulNetwork} from '../src/seoul/network.ts'
 import {Course} from '../src/course.ts'
 import {Station} from '../src/scene/station.ts'
 import {Batch} from '../src/scene/geometry.ts'
-import {mirrorLamp,mirrorLamps,floorMirror} from '../src/scene/floor-mirror.ts'
+import {mirrorLamp,mirrorLamps,mirrorFittings,floorMirror} from '../src/scene/floor-mirror.ts'
 import {airy} from '../src/scene/shells.ts'
 
 const net=seoulNetwork(db),kit={material:k=>({name:k}),has:()=>true,ownSign(){},sign(){},tile:{tile:1.2}}
@@ -85,4 +85,17 @@ test('no lamp is mirrored over stairs that lead down through the floor',()=>{
     }
   }
   assert.ok(count)
+})
+test('a lamp and its ring, and tubes set close together, make one image',()=>{
+  const lamp=(d,x,w,l,y=3)=>({d,x,y,w,l}),count=(...p)=>mirrorFittings(p).length
+  assert.equal(count(lamp(0,3,.21,.21),lamp(0,3,.14,.14,3.01)),1)
+  assert.equal(count(lamp(0,3,1.31,.04),lamp(.2,3,1.31,.04)),1)
+  assert.equal(count(lamp(1.95,3,1.31,.04),lamp(2.15,3,1.31,.04)),1)
+  assert.equal(count(lamp(0,3,.04,1.2),lamp(0,3.15,.04,1.2)),1)
+  const [q]=mirrorFittings([lamp(0,3,1.31,.04),lamp(.2,3,1.31,.04)])
+  assert.ok(Math.abs(q.d-.1)<1e-9&&Math.abs(q.l-.24)<1e-9)
+  // Spotlights half a metre apart, two rows, and lamps at two heights stay apart.
+  assert.equal(count(lamp(0,3,.15,.15),lamp(.45,3,.15,.15)),2)
+  assert.equal(count(lamp(0,3,.1,1.2),lamp(0,4,.1,1.2)),2)
+  assert.equal(count(lamp(0,3,.2,.2),lamp(0,3,.1,.1,3.5)),2)
 })

@@ -27,20 +27,31 @@ export function mirrorLamp(b:Batch,d:number,x:number,f:number,w:number,l:number,
   const packed=new T.Color().setRGB(strength*10+height,side>0?low:high,side>0?high:low,T.LinearSRGBColorSpace)
   b.place(plate,floorMirror,d,x,f+.021,w,l,free,packed,0,-HALF)
 }
-/** Mirrors the lights a batch has placed over the given stretches of floor.
- * Tubes side by side in one fitting share a plate, and an unbroken row is cut
- * into pieces short enough for a curve. No image hangs in the holes. */
-export function mirrorLamps(b:Batch,lamps:readonly Lamp[],floors:readonly {left:number,right:number}[],f:number,strength:1|2|3,holes:readonly {from:number,to:number,left:number,right:number}[]=[]){
-  const seen=new Map<string,Lamp[]>(),fittings:Lamp[]=[]
+/** Lamps that make one image: a lamp inside its ring, tubes side by side, and
+ * tubes one behind the other. */
+export function mirrorFittings(lamps:readonly Lamp[]){
+  const cells=new Map<string,Lamp[]>(),fittings:Lamp[]=[],cell=(v:number)=>Math.floor(v/2)
   for(const p of lamps){
-    if(p.y-f<2.1||p.y-f>9.5||Math.min(p.w,p.l)<.03)continue
-    const key=Math.round(p.d*10)+'/'+Math.round(p.l*10),row=seen.get(key)??[],near=row.find(q=>Math.abs(q.x-p.x)-(q.w+p.w)/2<.2&&Math.abs(q.y-p.y)<.2)
+    let near:Lamp|undefined
+    for(let i=-1;i<=1&&!near;i++)for(let j=-1;j<=1&&!near;j++)near=cells.get(cell(p.d)+i+'/'+(cell(p.x)+j))?.find(q=>{
+      if(Math.abs(q.y-p.y)>=.2)return false
+      const dx=Math.abs(q.x-p.x),dd=Math.abs(q.d-p.d),inside=dx<=Math.abs(q.w-p.w)/2+.01&&dd<=Math.abs(q.l-p.l)/2+.01&&(q.w-p.w)*(q.l-p.l)>=0
+      return inside||dd<.05&&Math.abs(q.l-p.l)<.1&&dx-(q.w+p.w)/2<.2||dx<.05&&Math.abs(q.w-p.w)<.1&&dd-(q.l+p.l)/2<.2&&q.l+p.l<1
+    })
     if(near){
-      const l=Math.min(near.x-near.w/2,p.x-p.w/2),r=Math.max(near.x+near.w/2,p.x+p.w/2)
-      near.x=(l+r)/2;near.w=r-l;near.y=Math.min(near.y,p.y)
-    }else{const q={...p};row.push(q);seen.set(key,row);fittings.push(q)}
+      const l=Math.min(near.x-near.w/2,p.x-p.w/2),r=Math.max(near.x+near.w/2,p.x+p.w/2),a=Math.min(near.d-near.l/2,p.d-p.l/2),z=Math.max(near.d+near.l/2,p.d+p.l/2)
+      near.x=(l+r)/2;near.w=r-l;near.d=(a+z)/2;near.l=z-a;near.y=Math.min(near.y,p.y)
+    }else{
+      const q={...p},key=cell(p.d)+'/'+cell(p.x)
+      fittings.push(q);cells.set(key,[...cells.get(key)??[],q])
+    }
   }
-  for(const {d,x,y,w,l} of fittings){
+  return fittings
+}
+/** Mirrors the lights a batch has placed over the given stretches of floor.
+ * An unbroken row is cut into pieces short enough for a curve. No image hangs in the holes. */
+export function mirrorLamps(b:Batch,lamps:readonly Lamp[],floors:readonly {left:number,right:number}[],f:number,strength:1|2|3,holes:readonly {from:number,to:number,left:number,right:number}[]=[]){
+  for(const {d,x,y,w,l} of mirrorFittings(lamps.filter(p=>p.y-f>=2.1&&p.y-f<=9.5&&Math.min(p.w,p.l)>=.03))){
     const p=floors.find(p=>x>p.left&&x<p.right)
     if(!p)continue
     // The blur of neighbouring pieces adds up to that of the whole.
