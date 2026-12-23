@@ -44,6 +44,19 @@ export function planDeckHall(b:Batch,st:Platform,aprons:readonly Apron[],lo:numb
     well:[st.d+well[0],st.d+well[1]],mouths:[mid-off,mid+off],climb:0,
     windows:[[st.d+gate+6.4,st.d+end-.6],[st.d+gate+3,st.d+gate+8.2]]})
 }
+/** A hall behind the end wall of a larger building over the tracks. The stairs
+ * of the platforms climb outside and end at doors in that wall, at `at`, in
+ * the direction `s` along the line. */
+export function planEndHall(st:Platform,at:number,s:number,length:number,left:number,right:number,stairs:readonly number[],run:number):Hall|undefined{
+  const place=(v:number)=>s*v,xs=stairs.map(place),[l,r]=[place(left),place(right)].sort((p,q)=>p-q)
+  // Wide enough for the stairs and a row of gates, within the building.
+  const mid=(Math.min(...xs)+Math.max(...xs))/2,half=Math.max((Math.max(...xs)-Math.min(...xs))/2+3.1,8)
+  const lo=Math.max(l,Math.min(mid-half,r-2*half)),hi=Math.min(r,Math.max(mid+half,l+2*half))
+  if(hi-lo<11||length<22||xs.some(x=>x-1.4<lo||x+1.4>hi))return
+  const a=at+.32,gate=a+Math.min(8.6,(length-2.6)*.36),z=Math.min(gate+17.5,at+length-2.3),off=Math.min(4.1,(hi-lo)*.24)
+  return keepHall(st,{y:floor,a,gate,z,left:lo,right:hi,flights:xs.map(x=>({d:at-run,x,width:2.3,low:0,count:0})),
+    well:[a,a],doors:true,mouths:[(lo+hi)/2-off,(lo+hi)/2+off],climb:0,...s<0&&{turn:at}})
+}
 export const deckDress=(post?:number):Dress=>({finish:{...nineFinish,radius:.5},wall:0xe2e3e0,line:0x2b5da8,
   post:post??0xe6e6e2,floor:0xc9c8c3,ceiling:nineFinish.ceiling,round:true})
 
