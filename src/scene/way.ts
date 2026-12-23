@@ -1,4 +1,5 @@
 import {stayTowers,viaductRail} from './stations/chowol-viaduct.ts'
+import {roadBox} from './stations/road-boxes.ts'
 import {openFields,walledCut} from './stations/sindun.ts'
 import {depotOpenings,serviceWalk} from './stations/everline-yard.ts'
 import {gayangSiding,gayangGap} from './gayang.ts'
@@ -957,6 +958,7 @@ function trackSpan(b:Batch,a:number,z:number){
   yeojuYard(b,a,z)
   gwanggyoHoops(b,a,z)
   stayTowers(b,a,z)
+  roadBox(b,a,z)
   yongsanFlyover(b,a,z)
   yongsanNorthYard(b,a,z)
   if(c.track.han){

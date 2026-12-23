@@ -69,6 +69,9 @@ export const rows:NoiseRow[]=[
   ['Kh','이천','부발',0.783,0.835,-1,'slateGlass'],
   // y1SC3C0GhiI 2268–2274 s
   ['Kh','이천','부발',0.808,0.85,1,'slateGlass'],
+  // y1SC3C0GhiI 2274–2301 s, 2376–2397 s
+  ['Kh','이천','부발',0.88,0.975,0,'greenNet'],
+  ['Kh','부발','세종대왕릉',0.012,0.072,0,'greenNet'],
   // y1SC3C0GhiI 2793–2805 s
   ['Kh','세종대왕릉','여주',0.092,0.149,1,'glass'],
   // te6Zs1Dt26g 2496–2523 s

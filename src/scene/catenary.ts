@@ -1,3 +1,4 @@
+import {boxSupport} from './stations/road-boxes.ts'
 import * as T from 'three'
 import {withJoins} from './yard-joins.ts'
 import type {Course} from '../course.ts'
@@ -511,6 +512,7 @@ export function support(b:Batch,d:number,rails:number[],left:number,right:number
       }
     }
   }
+  if(open&&boxSupport(b,d,live))return
   const han=c.track.han
   const deck=!!han&&hanPosition(han,d)>=0&&hanPosition(han,d)<=1
   if(han&&Math.abs(d-han.noryangjin)<106){
