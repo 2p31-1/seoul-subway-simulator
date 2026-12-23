@@ -1413,6 +1413,8 @@ mod tests {
             "key" => {
                 let [repeat, shift, control] = [2, 3, 4].map(|i| input[i].bool());
                 if let Some(key) = Key::parse(input[1].text()) {
+                    // The web has no debug mode. Its F3 is the same with Shift.
+                    let shift = shift && key != Key::F3;
                     game.key(scene, KeyPress { key, repeat, shift, control, command: false });
                 }
             }

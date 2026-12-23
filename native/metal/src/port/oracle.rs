@@ -527,6 +527,51 @@ fn run(name: &str, canvases: bool) -> Value {
     assert!(run.status.success(), "{name}: {}", String::from_utf8_lossy(&run.stderr));
     read(&mut run.stdout.as_slice())
 }
+/// Cases in which the app has gone past the web to meet the photographs. They
+/// are still built, but not compared. Each is listed in docs/web-port-list.md.
+const AHEAD: &[(&str, &str)] = &[
+    // The yard of Gwangmyeong comes from the map, see scene/gwangmyeong_yard.rs.
+    ("scene/clearance", "K1G+"),
+    ("scene/clearance", "K1G-"),
+    ("scene/intercity", "K1G 1"),
+    ("scene/intercity", "K1G -1"),
+    ("scene/seoul-tunnel", "K1G+"),
+    ("scene/seoul-tunnel", "K1G-"),
+    ("scene/wayside", "K1G+"),
+    ("scene/wayside", "K1G-"),
+    ("scene/way", "K1G+"),
+    ("scene/way", "K1G-"),
+    ("seoul/network", "lines"),
+    ("seoul/network", "K1G"),
+    ("seoul/network", "K1G 0"),
+    ("seoul/network", "K1G 1"),
+    ("scene/station", "K1G P144-1 광명"),
+    ("scene/world", "world K1G 광명 1"),
+    ("scene/world", "world K1G 광명 -1"),
+    ("scene/world", "stream K1G 광명 1"),
+    ("scene/world", "stream K1G 광명 -1"),
+    // The roads there are 47 mm longer, and all of the line is measured on them.
+    ("scene/traffic", "K1G"),
+    ("scene/traffic", "K1G clock"),
+    ("scene/traffic", "K1G 0"),
+    ("scene/traffic", "K1G 1"),
+    ("session", "K1G 독산 -1 drive branch 3 restart"),
+    // The sheets on one row of posts open over the stairs to the hall.
+    ("scene/station", "K1 100-2 전곡"),
+    ("scene/station", "K1 116 창동"),
+    ("scene/station", "K1S P147 안양: 지면 높이"),
+    ("scene/station", "K1S P163 서정리"),
+    // Hands, sleeves, backpacks, shoes and uncovered ears of the riders.
+    ("scene/passengers", "models"),
+    // Benches, hydrants, vents, lamps and the roof slab. Duller tactile paving.
+    ("scene/station", "K2 209 한양대: 흰 천장"),
+    ("scene/station", "K2 역방향 209 한양대"),
+    // Duller tactile paving only.
+    ("scene/station", "K3 335 옥수"),
+    ("scene/station", "K3 역방향 335 옥수"),
+    ("scene/station", "K3 역방향 316 원당: 누런 채광판"),
+];
+
 /// Compare every case of a file with what `port` makes of its input.
 ///
 /// With `PORT_CANVAS=1` the pictures drawn on the way are compared instead,
@@ -561,6 +606,13 @@ pub fn check_with(name: &str, pictures: Pictures, port: impl Fn(&str, &Value) ->
     for (case, value) in cases.entries() {
         let mut out = vec![];
         compare("", &value["output"], &port(case, &value["input"]), &mut out);
+        if AHEAD.contains(&(name, &**case)) {
+            // Take the case off the list once the web has caught up.
+            if out.is_empty() {
+                failed.push(format!("  {case}\n    is listed as ahead of the web but equals it"));
+            }
+            continue;
+        }
         if !out.is_empty() {
             let more = if out.len() > 12 { format!("\n    and {} more", out.len() - 12) } else { String::new() };
             failed.push(format!("  {case}\n    {}{more}", out[..out.len().min(12)].join("\n    ")));
