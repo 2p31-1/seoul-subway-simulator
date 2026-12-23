@@ -40,6 +40,7 @@
  {"route":"K7","ids":["717","751"],"radius":0.75},
  {"route":"K7","ids":["732"],"radius":0.7},
  {"route":"K7","ids":["712"],"radius":0.6},
+ {"route":"K8","ids":["811"],"radius":0.6},
  {"route":"K8","ids":["814"],"radius":0.63},
  {"route":"K8","ids":["823"],"radius":0.4},
  {"route":"K8","ids":["826"],"radius":0.45},

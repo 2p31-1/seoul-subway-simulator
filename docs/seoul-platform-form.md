@@ -41,7 +41,7 @@
 | upper | 노선색 띠 위쪽 타일의 색 |
 | dado, dadoHeight, dadoStone | 벽 하단 석재의 색과 높이, marble이면 결이 있는 석재, speckle이면 점박이 화강석, panel이면 큰 판 |
 | lamps | cone 매달린 원뿔등 |
-| doorSpots | 문 위에 이어진 형광등 대신 작은 매입등을 두 개씩 놓는다. |
+| doorSpots | 문 위에 이어진 형광등 대신 작은 매입등을 두 개씩 놓는다. single이면 한 줄로 촘촘히 놓는다. |
 | doorLamps | 문 위에 이어진 형광등 대신 문마다 떨어진 등을 하나씩 놓는다. |
 | broadAt, narrowAt | 넓은 구간과 벽이 나온 구간의 등 줄. 앞은 승강장 끝에서, 뒤는 벽에서 잰 거리이다. |
 | mouth | 기둥이 한 줄인 섬에서 계단 앞 양옆에 서는 기둥 한 쌍의 색, 계단까지의 거리, 모양(round가 아니면 네모) |
@@ -241,6 +241,8 @@
 - 계단은 사진처럼 승강장 쪽이 트이고 난간만 있다. 상대식에서는 벽에 붙는다. 섬식의 계단도 같은 모양으로 그렸으나 옆이 트인 사진은 [부천종합운동장](https://commons.wikimedia.org/wiki/Category:Bucheon_Stadium_station)에서만 보았다.
 - 고속터미널, 부천종합운동장, 신중동, 부천시청, 삼산체육관, 굴포천, 산곡은 계단 옆에 에스컬레이터가 있다(`lift`). 폭 1.3 m와 대수는 추정이다.
 - 다산은 천장 가운데에 끝까지 이어진 조명 골이 있고 벽 위에도 빛 줄이 있다(`lamps: strip`). 삼산체육관([1](https://commons.wikimedia.org/wiki/File:20241003_%EC%82%BC%EC%82%B0%EC%B2%B4%EC%9C%A1%EA%B4%80%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [2](https://m.blog.naver.com/gtree5115/224436008200))과 굴포천([1](https://m.blog.naver.com/gtree5115/224030537808))은 넓은 구간의 천장에 옆면이 비스듬한 우물 모양 골이 길게 있고(`well`: 승강장 끝에서 잰 앞뒤 거리) 계단에서 끊긴다. 등은 그 양쪽 낮은 천장에 있다. 벽 아래는 점박이 석재다. 골의 깊이 0.42 m와 너비 2.7 m, 삼산체육관의 벽이 나오는 자리는 추정이다. 다산 사진은 한 구간뿐이라 조명 골의 길이도 추정이다.
+- 다산([1](https://commons.wikimedia.org/wiki/File:Dasan_station_platform.jpg), [2](https://m.blog.naver.com/qkrtmdwns0x/223549812739))은 천장 가운데가 한 단 높고 그 턱이 밝으며 조명 골이 그 안에 있다(`well`). 다산, 동구릉([1](https://mediahub.seoul.go.kr/archives/2011952), [2](https://m.blog.naver.com/qkrtmdwns0x/223545492586)), 구리([1](https://commons.wikimedia.org/wiki/File:20240810_8%ED%98%B8%EC%84%A0_%EA%B5%AC%EB%A6%AC%EC%97%AD_%EC%8A%B9%EA%B0%95%EC%9E%A5.jpg), [2](https://m.blog.naver.com/qkrtmdwns0x/223543828478))는 역명 띠 위에 둥근 매입등이 한 줄로 있고, 장자호수공원([1](https://commons.wikimedia.org/wiki/File:Jangja_Lake_Park_station_platform.jpg), [2](https://m.blog.naver.com/qkrtmdwns0x/223543796251))은 그 줄도 없이 네모등만 있다. 네 역 모두 천장에 둥근 환기구가 있다. 별내([1](https://m.blog.naver.com/digmon2001/223615555863))는 문 쪽 줄등 말고도 긴 등이 두 줄이다. 매입등 간격 1.4 m와 다산의 단 높이 0.42 m는 추정이다.
+- 8호선에서 벽이 나온 좁은 구간의 등 줄은 벽에 가깝다. 송파([1](https://commons.wikimedia.org/wiki/File:Seoul-metro-816-Songpa-station-platform-20181125-113554.jpg))와 암사([1](https://commons.wikimedia.org/wiki/File:Seoul-metro-810-Amsa-station-platform-20180914-133624.jpg))는 0.9 m, 단대오거리([1](https://commons.wikimedia.org/wiki/File:Seoul-metro-823-Dandaeogeori-station-platform-20181124-134354.jpg))와 신흥([1](https://commons.wikimedia.org/wiki/File:Seoul-metro-824-Sinheung-station-platform-20181124-142334.jpg))은 0.3 m쯤 떨어져 있다. 사진의 소실점으로 잰 값이다. 모란([1](https://commons.wikimedia.org/wiki/File:Moran_Station_4.JPG))은 계단 옆 기둥만 네모이고 작은 타일을 붙였다. 천호([1](https://commons.wikimedia.org/wiki/File:811_Cheonho_Platform_for_Amsa.JPG))의 원기둥은 지름을 1.2 m로 했다.
 - 중곡 바닥에는 회청색 돌이 띄엄띄엄 놓인다(`bars`). 간격은 추정이다.
 - 신중동과 부천시청은 상대식으로 그린다. 지도 단면은 섬식이지만 두 방향 사진 모두 문 맞은편에 끝까지 이어진 벽과 역명판이 있다([1](https://commons.wikimedia.org/wiki/File:Sin-jungdong_Station3.JPG), [2](https://commons.wikimedia.org/wiki/File:Bucheonsicheong-20121030-1.JPG)). 두 역 모두 계단 옆은 넓고 판을 두른 원기둥이 줄지어 서며 계단을 지나면 벽이 앞으로 나와 좁아진다. 신중동 벽에는 갈색 석재 세로 띠가 있다. 폭과 띠 간격은 추정이다.
 - 승강장 사진에 기둥이 보이지 않는 역은 기둥을 세우지 않는다(`posts: none`): 내방, 장승배기, 신대방삼거리, 남구로, 상동, 산곡, 산성. 장승배기와 신대방삼거리는 한쪽 끝 사진만 있어 추정이다.

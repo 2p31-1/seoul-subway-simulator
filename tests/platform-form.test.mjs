@@ -582,3 +582,31 @@ test('the sunken bay at Samsan and Gulpocheon stays off the stairs and the narro
     assert.ok(lamps.every(l=>{const t=Math.max(-m.edge-l.x,l.x-m.gap-m.edge);return t<near-.6||t>far+.6||Math.abs(l.d)>jut[0]-2}),tag)
   }
 })
+
+test('the Guri stations light the screens with one row of downlights instead of tubes',()=>{
+  for(const id of ['805','806','807']){
+    const {m,sweeps,lamps}=ceiling('K8',id,1),near=x=>x<-m.edge&&x>-m.edge-.9
+    const spots=[...new Set(lamps.filter(l=>near(l.x)).map(l=>+l.d.toFixed(2)))].sort((p,q)=>p-q)
+    assert.ok(spots.length>50&&spots.slice(1).every((d,i)=>d-spots[i]<1.5),id)
+    assert.ok(!sweeps.some(s=>s.key==='lamp'&&s.points.every(p=>near(p[0]))),id)
+  }
+  assert.equal(platformForm('K8','808').tube,false)
+})
+
+test('the luminous channel at Dasan runs inside the raised middle of the ceiling',()=>{
+  for(const dir of [1,-1]){
+    const {m,sweeps}=ceiling('K8','805',dir),{well:[near,far],height}=m.form,top=m.floor+height+.42
+    const strips=sweeps.filter(s=>s.points.length===2&&s.points.every(p=>Math.abs(p[1]-top+.034)<.001))
+    assert.ok(strips.length>=2,String(dir))
+    for(const {points} of strips)for(const [x] of points){const t=Math.max(-m.edge-x,x-m.gap-m.edge);assert.ok(t>near+.35&&t<far-.35)}
+  }
+})
+
+test('the narrow part of four Line 8 platforms has its lamps next to the wall',()=>{
+  for(const [id,off] of [['810',.9],['816',.9],['824',.32],['825',.32]]){
+    const {m,lamps}=ceiling('K8',id,1),{jut}=m.form
+    const row=lamps.filter(l=>l.x<-m.edge&&l.d>jut[0]+3&&l.d<jut[0]+30).map(l=>-m.edge-l.x).filter(t=>t>1.3)
+    assert.ok(row.length>4,id)
+    assert.ok(row.every(t=>Math.abs(jut[1]-off-t)<.01),id)
+  }
+})
