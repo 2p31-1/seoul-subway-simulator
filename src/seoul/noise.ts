@@ -138,6 +138,9 @@ export const sections={
   // A plain cast wall, its top just above the driver's eye, on the grass
   // between the two bores before Wondang. yHWBW80aEOk 453-456 s.
   plainWall:section([[2.5,0xb9b0a4,'slab']],0xa79e92,8),
+  // Low pale concrete with a coping: before the bore past Wondang and beside the
+  // depot at Jichuk.
+  lowPale:section([[1.5,0xbdb09c,'slab']],0xaca08d,5),
   // Opposite that wall the net is green all over, posts included.
   greenFence:section([[.3,0x98958c,'slab'],[1.7,0x4f8f68,'mesh']],0x4f8f68,2),
   // EverLine, RPyeaOIIqRE and Jt-wJk5vgaQ in opposite directions.
