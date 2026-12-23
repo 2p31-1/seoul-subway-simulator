@@ -51,6 +51,8 @@ pub struct NineSigns {
     /// Screens over the doors of the later phases, on this face and the other.
     pub screen: Option<SignKey>,
     pub far_screen: Option<SignKey>,
+    /// Boarding guides round island columns: the express track on the left or on the right.
+    pub grades: Option<[SignKey; 2]>,
     pub islands: Option<IslandSigns>,
 }
 /// What the painters share.
@@ -615,6 +617,34 @@ pub fn gate_box(p: &Pen) {
     text(p, "강변의 아침을 걷다", w / 2., h * 0.44, h * 0.5, w * 0.9, hex(0x3a2a12), 800, Align::Center);
 }
 
+/// Which side the expresses and the all-stop trains leave from. A slim strip
+/// in the first phase (photos 26546, 26553), a tall band later (39124, 2955).
+fn grade(p: &Pen, w: f64, h: f64, hand: f64, slim: bool) {
+    let half = w / 2.;
+    p.set_fill_style(hex(if slim { 0xece9e4 } else { 0xa9aba8 }));
+    p.fill_rect(0., 0., w, h);
+    p.set_fill_style(hex(0xc8202f));
+    p.fill_rect(if hand < 0. { 0. } else { half }, 0., half, h);
+    for fast in [true, false] {
+        let side = if fast { hand } else { -hand };
+        let color = if fast { WHITE } else { INK };
+        let angle = if side > 0. { 0. } else { js::PI };
+        let at = |u: f64| half + side * u * half;
+        let name = if fast { "급행" } else { "일반" };
+        if slim {
+            text(p, name, at(0.2), h * 0.52, h * 0.62, half * 0.34, color, 700, Align::Center);
+            text(p, if fast { "Express" } else { "All Stop" }, at(0.52), h * 0.32, h * 0.3, half * 0.28, color, 600, Align::Center);
+            text(p, if fast { "急行" } else { "一般" }, at(0.52), h * 0.72, h * 0.26, half * 0.28, color, 600, Align::Center);
+            arrow(p, at(0.8), h * 0.52, angle, h * 0.3, color);
+        } else {
+            arrow(p, at(0.66), h * 0.25, angle, h * 0.14, color);
+            text(p, name, at(0.52), h * 0.62, h * 0.24, half * 0.6, color, 700, Align::Center);
+            let foreign = if fast { "急行  Express" } else { "All Stop  一般" };
+            text(p, foreign, at(0.48), h * 0.84, h * 0.11, half * 0.72, color, 600, Align::Center);
+        }
+    }
+}
+
 pub fn nine_signs(c: &Course, st: &Platform, stops: &[Stop], links: &[Arc<Line>], make: Make) -> NineSigns {
     let s = &st.stop;
     let phase1 = address(&s.code) <= 925.;
@@ -670,7 +700,25 @@ pub fn nine_signs(c: &Course, st: &Platform, stops: &[Stop], links: &[Arc<Line>]
     };
     let screen = late("screen", dir);
     let far_screen = late("farScreen", -dir);
-    let base = NineSigns { name, opposite, header, far_header, platform: active, far_platform, exit: out, pole, screen, far_screen, islands: None };
+    let grades = matches!(&*s.code, "920" | "925" | "938").then(|| {
+        let (w, h) = if phase1 { (1088, 128) } else { (1024, 512) };
+        [("gradeLeft", -1.), ("gradeRight", 1.)]
+            .map(|(id, hand)| make(id, w, h, BRIGHTNESS, Box::new(move |p| grade(p, w as f64, h as f64, hand, phase1))))
+    });
+    let base = NineSigns {
+        name,
+        opposite,
+        header,
+        far_header,
+        platform: active,
+        far_platform,
+        exit: out,
+        pole,
+        screen,
+        far_screen,
+        grades,
+        islands: None,
+    };
     if !split {
         return base;
     }

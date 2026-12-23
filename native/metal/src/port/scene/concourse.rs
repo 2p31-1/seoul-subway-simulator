@@ -2110,7 +2110,7 @@ pub fn build_hall(b: &Batch, st: &Platform, hall: &Hall, dress: &Dress, labels: 
     board(gate - 4.4, -1., labels.map, 4.4, 1.1);
     // Not the same sheet in the same place at every station.
     let turn = if plain_halls() { 0 } else { id.bytes().map(usize::from).sum() };
-    let art = own && own_hall(b, id, &room, &posts);
+    let art = own && own_hall(b, id, &room, &posts, tall);
     if hall.windows.is_none() && !art {
         for i in 0..labels.ads.len() {
             let ad = labels.ads[(i + turn) % labels.ads.len()];

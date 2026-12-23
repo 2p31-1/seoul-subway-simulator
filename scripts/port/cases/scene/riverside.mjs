@@ -36,7 +36,7 @@ export default {
   'water han':water(false),'water jangam':water(true),
   cover:async()=>{
     await loadHanWater()
-    const raw=decodeCover(await unzip('./data/seoul-cover.bin')),cover=riverCover({},raw),shore=shoreCover(cover)
+    const raw=decodeCover(await unzip('./data/seoul-cover.bin')),cover=riverCover({line:{code:''}},raw),shore=shoreCover(cover)
     const changed=tiles=>Object.fromEntries(Object.keys(raw).filter(k=>tiles[k]!==raw[k]).sort().map(k=>[k,tiles[k]]))
     return {input:{},output:{cover:changed(cover),shore:changed(shore)}}
   }

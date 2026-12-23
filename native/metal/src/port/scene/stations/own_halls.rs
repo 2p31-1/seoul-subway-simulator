@@ -5,16 +5,19 @@
 //! the wall. Sizes are estimates from doors, gates and columns in photographs.
 //! The reliefs only keep the colours, the materials and the run of the shapes.
 //! See docs/seoul-goldline.md and docs/seoul-arex-underground.md.
-use super::nine_ceiling::{Room, Skip, annulus, round};
+use super::nine_ceiling::{Room, Skip, annulus, disc, round};
 use crate::js::{self, PI};
 use crate::material::{Mat, mat};
-use crate::scene::geometry::{Batch, HALF, P, P3, random};
+use crate::scene::geometry::{Batch, HALF, P, P3};
 
 /// A column: distance, side, radius and height.
 pub type Post = [f64; 4];
 
+// The first draws of neighbouring seeds hardly differ, so mix the bits first.
 fn chance(seed: usize) -> f64 {
-    random(seed as f64).next()
+    let n = (seed as u32).wrapping_add(1).wrapping_mul(0x9e37_79b1);
+    let n = (n ^ n >> 15).wrapping_mul(0x85eb_ca6b);
+    f64::from(n ^ n >> 13) / 4_294_967_296.
 }
 const WOOD: u32 = 0xb98a5c;
 const BRIGHT: u32 = 0xf3f7fb;
@@ -46,8 +49,25 @@ fn ribbon(b: &Batch, key: Mat, from: f64, to: f64, h: f64, width: f64, middle: i
     }
 }
 
+/// Small round lamps scattered over the whole ceiling, except where `taken`.
+fn downlights(b: &Batch, &Room { left, right, a, z, top, .. }: &Room, taken: impl Fn(f64, f64) -> bool) {
+    let wide = right - left;
+    let n = js::round(wide / 2.);
+    let m = js::round((z - a) / 2.1);
+    for i in js::range(0., m) {
+        let shift = if i % 2. != 0. { 0.22 } else { -0.22 };
+        for k in js::range(0., n) {
+            let d = a + (z - a) * (i + 0.5) / m;
+            let x = left + wide * (k + 0.5 + shift) / n;
+            if !taken(d, x) {
+                disc(b, Mat::LAMP, d, x, top - 0.012, 0.1, 0xf6f8ff);
+            }
+        }
+    }
+}
 /// Ceilings. Returns where the ordinary lamps are left out.
-pub fn own_ceiling(b: &Batch, id: &str, &Room { left, right, a, z, gate, top, .. }: &Room) -> Option<Skip> {
+pub fn own_ceiling(b: &Batch, id: &str, room: &Room) -> Option<Skip> {
+    let &Room { left, right, a, z, gate, top, .. } = room;
     let mid = (left + right) / 2.;
     let wide = right - left;
     match id {
@@ -88,6 +108,18 @@ pub fn own_ceiling(b: &Batch, id: &str, &Room { left, right, a, z, gate, top, ..
             }
             Some(Box::new(move |d, x| js::abs(x - middle(d)) < 2.2))
         }
+        "G106" => {
+            // Sau: square lamps between the unbroken rows. 30577, 30578.
+            let n = js::max(3., js::round(wide / 3.4));
+            for d in js::upto(a + 1.4, z - 0.8, 2.6) {
+                for k in js::range(0., n - 1.) {
+                    let x = left + wide * (k + 1.) / n;
+                    b.sweep(Mat::STEEL, d - 0.34, d + 0.34, &[P(x - 0.34, top - 0.006), P(x + 0.34, top - 0.006)], 0xc6c9c8, 1., 3.2);
+                    b.sweep(Mat::STRIP, d - 0.29, d + 0.29, &[P(x - 0.29, top - 0.012), P(x + 0.29, top - 0.012)], BRIGHT, 1., 3.2);
+                }
+            }
+            None
+        }
         "G105" => {
             // Geolpo Bukbyeon: glass panes in slanting bays between pale beams. 43628.
             let p = gate - 2.5;
@@ -120,7 +152,20 @@ pub fn own_ceiling(b: &Batch, id: &str, &Room { left, right, a, z, gate, top, ..
                 b.sweep(Mat::STRIP, p, q, &[P(x + 0.11, top - 0.05), P(x + 0.24, top - 0.05)], 0xfff4e2, 1., 3.2);
             }
             b.sweep(Mat::LIGHT, p, q, &[P(left, top - 0.002), P(r, top - 0.002)], 0x4d443b, 1., 3.2);
-            Some(Box::new(move |d, x| d > p - 0.4 && d < q + 0.4 && x < r + 0.4))
+            downlights(b, room, |d, x| d > p - 0.4 && d < q + 0.4 && x < r + 0.4);
+            Some(Box::new(|_, _| true))
+        }
+        "A09" => {
+            // The cargo terminal: round lamps all over, and two rows of long ones
+            // over the middle. 24881, 24889.
+            downlights(b, room, |_, x| [-1., 1.].iter().any(|s| js::abs(x - mid - s * 1.5) < 0.45));
+            for s in [-1., 1.] {
+                for d in js::upto(a + 1.2, z - 1.4, 1.9) {
+                    let lamp = [P(mid + s * 1.5 - 0.09, top - 0.015), P(mid + s * 1.5 + 0.09, top - 0.015)];
+                    b.sweep(Mat::STRIP, d, d + 1.3, &lamp, BRIGHT, 1., 3.2);
+                }
+            }
+            Some(Box::new(|_, _| true))
         }
         "A042" => {
             // Magongnaru: a lit cove follows the wall. 43722, 43724.
@@ -134,12 +179,25 @@ pub fn own_ceiling(b: &Batch, id: &str, &Room { left, right, a, z, gate, top, ..
     }
 }
 
-const BIRD: [&str; 9] =
-    ["....0..0000.", "...00.00000.", "..000000000.", "..00000000..", "...000000...", "....0000....", ".....00.....", "....0..0....", "....0..0...."];
+const BIRD: [&str; 13] = [
+    "...........00...",
+    "............000.",
+    ".000.......00...",
+    "00000.....000...",
+    "0000000..0000...",
+    ".000000000000...",
+    "..00000000000...",
+    "...0000000000...",
+    "....00000000....",
+    ".....000000.....",
+    "......0..0......",
+    "......0..0......",
+    ".....00.00......",
+];
 
 /// Shafts, reliefs and counters. True where the wall on the right is taken,
 /// so that no advertisements hang there.
-pub fn own_hall(b: &Batch, id: &str, &Room { left, right, z, gate, y, top, .. }: &Room, posts: &[Post]) -> bool {
+pub fn own_hall(b: &Batch, id: &str, &Room { left, right, z, gate, y, top, .. }: &Room, posts: &[Post], tall: f64) -> bool {
     let u = gate + 4.5;
     let v = z - 5.1;
     let mid = (u + v) / 2.;
@@ -153,39 +211,89 @@ pub fn own_hall(b: &Batch, id: &str, &Room { left, right, z, gate, y, top, .. }:
     let chip = |key: Mat, d: f64, h: f64, w: f64, tall: f64, color: u32, out: f64, turn: f64| {
         b.box_r(key, d, face - out / 2., y + h, out, tall, w, color, 0., turn, 0.);
     };
+    if matches!(id, "A01" | "A02" | "A03" | "A04") {
+        // Fluted pale metal shafts without level joints. 18627, 24863, 43077.
+        for &[d, x, r, h] in posts {
+            for i in js::range(0., 24.) {
+                let at = |t: f64, v: f64| b.coord(d + js::cos(t) * (r + 0.004), x + js::sin(t) * (r + 0.004), y + v);
+                let t = i * PI / 12.;
+                b.quad(Mat::PAINT, at(t, 0.14), at(t + 0.028, 0.14), at(t + 0.028, h - 0.08), at(t, h - 0.08), 0x8f9192, 1.);
+            }
+        }
+    }
     match id {
         "G102" => {
-            // Folded metal sheet with orange moons over a long timber bench. 35405.
-            slab(Mat::STEEL, 0.92, 2.62, 0.05, 0x85898c);
+            // Folded metal sheet with orange moons over a long timber bench. The wall
+            // bends round like that of a drum. 35405.
+            let deep = 1.9;
+            let n = 14.;
+            let bend = |d: f64| right - 0.03 - deep * js::pow(2. * (d - u) / long - 1., 2.);
+            let lean = |d: f64| js::atan(4. * deep * (2. * (d - u) / long - 1.) / long);
+            let round = |key: Mat, low: f64, high: f64, out: f64, color: u32, lid: bool| {
+                for i in js::range(0., n) {
+                    let d = u + long * i / n;
+                    let e = u + long * (i + 1.) / n;
+                    let (p, q) = (bend(d) - out, bend(e) - out);
+                    let (low, high) = (y + low, y + high);
+                    b.quad(key, b.coord(d, p, low), b.coord(d, p, high), b.coord(e, q, high), b.coord(e, q, low), color, 1.);
+                    if lid {
+                        b.quad(
+                            key,
+                            b.coord(d, p, high),
+                            b.coord(d, p + 0.5, high),
+                            b.coord(e, q + 0.5, high),
+                            b.coord(e, q, high),
+                            color,
+                            1.,
+                        );
+                    }
+                }
+            };
+            let high = top - y;
+            round(Mat::STEEL, 0.92, high - 0.3, 0., 0x85898c, false);
+            round(Mat::BASE, high - 0.3, high, 0.03, 0xecebe7, false);
             for d in js::upto(u + 0.06, v, 0.12) {
-                b.box_(Mat::STEEL, d, right - 0.07, y + 1.77, 0.04, 1.7, 0.05, 0x6c7174);
+                b.box_r(Mat::STEEL, d, bend(d) - 0.02, y + 0.92 + (high - 1.22) / 2., 0.04, high - 1.24, 0.05, 0x6c7174, lean(d), 0., 0.);
             }
-            for (t, h, r, s) in [(0.17, 1.75, 0.3, 1.), (0.5, 1.45, 0.27, -1.), (0.83, 1.95, 0.36, 1.)] {
-                let d = u + long * t;
+            for (t, h, r, s) in [(0.17, 1.75, 0.36, 1.), (0.5, 1.5, 0.32, -1.), (0.83, 1.95, 0.42, 1.)] {
                 for i in js::range(0., 9.) {
+                    let d = u + long * t;
                     let q = PI * (i + 0.5) / 9.;
                     let sin = js::sin(q);
-                    chip(Mat::PAINT, d + js::cos(q) * r, h - s * sin * r * 0.75, 0.12, r * (0.25 + 0.5 * sin), 0xc96a35, 0.1, 0.);
+                    let e = d + js::cos(q) * r;
+                    let tall = r * (0.25 + 0.5 * sin);
+                    b.box_r(Mat::PAINT, e, bend(e) - 0.05, y + h - s * sin * r * 0.75, 0.05, tall, 0.12, 0xc96a35, lean(e), 0., 0.);
                 }
             }
-            slab(Mat::PAINT, 0., 0.46, 0.62, 0x5a2f22);
-            slab(Mat::PAINT, 0.46, 0.92, 0.16, 0x6a3828);
-            for d in js::upto(u, v, 1.1) {
-                b.box_(Mat::BASE, d, right - 0.4, y + 0.468, 0.44, 0.012, 0.02, 0x32201a);
+            round(Mat::PAINT, 0., 0.46, 0.62, 0x5a2f22, true);
+            round(Mat::PAINT, 0.46, 0.92, 0.16, 0x6a3828, true);
+            // White returns close the drum against the straight wall.
+            for d in [u, v] {
+                let side = |x: f64, low: f64, high: f64| {
+                    b.quad(
+                        Mat::BASE,
+                        b.coord(d, x, low),
+                        b.coord(d, x, high),
+                        b.coord(d, right, high),
+                        b.coord(d, right, low),
+                        0xe4e3df,
+                        1.,
+                    );
+                };
+                side(bend(d) - 0.62, y, y + 0.92);
+                side(bend(d) - 0.05, y + 0.92, top);
             }
             true
         }
         "G105" => {
             // Two great birds of small steel blocks over a silver ground. 43626.
             slab(mat("wall-square"), 0.14, 2.5, 0.03, 0xa5a8a6);
-            for (t, s) in [(0.27, 1.), (0.68, -1.)] {
+            for (t, s) in [(0.31, 1.), (0.69, -1.)] {
                 for (j, row) in BIRD.iter().enumerate() {
-                    for (i, _) in row.bytes().enumerate().filter(|&(_, c)| c != b'.') {
-                        let d = u + long * t + s * (i as f64 - 5.5) * 0.17;
+                    for (i, _) in row.bytes().enumerate().filter(|&(_, c)| c == b'0') {
+                        let d = u + long * t + s * (i as f64 - 7.5) * 0.15;
                         let color = if (i + j) % 3 != 0 { 0x6f6a60 } else { 0x8f897b };
-                        for o in [-0.045, 0.045] {
-                            chip(Mat::STEEL, d + o, 2.15 - j as f64 * 0.19, 0.075, 0.15, color, 0.09, 0.2 * s);
-                        }
+                        chip(Mat::STEEL, d, 2.36 - j as f64 * 0.145, 0.125, 0.115, color, 0.09, 0.2 * s);
                     }
                 }
             }
@@ -210,56 +318,131 @@ pub fn own_hall(b: &Batch, id: &str, &Room { left, right, z, gate, y, top, .. }:
             true
         }
         "G107" => {
-            // Dark timber with a golden stream, a globe and pale discs. 44573, 30581.
-            slab(Mat::PAINT, 0.95, 2.6, 0.05, 0x3c2a22);
-            let flow = |t: f64| 1.75 + 0.33 * js::sin(t * 5.2 + 0.4);
-            for i in 0..54 {
-                let t = (i as f64 + 0.5) / 54.;
-                let d = u + long * t;
+            // Dark timber with a golden stream, a globe and pale discs, high on the
+            // wall that ends the open storey. 44573, 30581.
+            let low = 2.78;
+            let high = top - y + tall - 0.42;
+            let half = js::min(5.7, (right - left) / 2. - 1.2);
+            let mx = (left + right) / 2.;
+            let tier = high - low;
+            let board = [P(mx - half, y + low), P(mx - half, y + high), P(mx + half, y + high), P(mx + half, y + low)];
+            b.sweep(Mat::PAINT, z - 0.09, z, &board, 0x3c2a22, 1., 3.2);
+            let at = |x: f64, h: f64| b.coord(z - 0.09, x, y + h);
+            b.quad(Mat::PAINT, at(mx - half, low), at(mx - half, high), at(mx + half, high), at(mx + half, low), 0x3c2a22, 1.);
+            let flow = |t: f64| low + tier * (0.5 - 0.17 * js::cos(t * 4.4 + 0.5));
+            let spot = |x: f64, h: f64, r: f64, color: u32| {
+                let p = |k: f64| b.coord(z - 0.125, x + js::cos(k * PI / 3.) * r, y + h + js::sin(k * PI / 3.) * r);
+                for i in js::range(1., 5.) {
+                    b.quad(Mat::PAINT, p(0.), p(i), p(i + 1.), p(i + 1.), color, 1.);
+                }
+            };
+            for i in 0..64 {
+                let t = (i as f64 + 0.5) / 64.;
+                let x = mx + half * (2. * t - 1.);
+                let ends = js::abs(t - 0.42);
                 let color = if i % 3 != 0 { 0xd8a531 } else { 0xe9c65a };
-                b.box_(Mat::PAINT, d, right - 0.075, y + flow(t), 0.05, 0.2 + 0.1 * js::sin(t * PI), long / 54. + 0.01, color);
-                for k in 0..3 {
-                    let side = if k % 2 == 1 { -1. } else { 1. };
-                    let h = flow(t) + side * (0.24 + chance(i * 5 + k) * 0.5 * js::abs(t - 0.3) * 1.6);
-                    if h < 1.05 || h > 2.5 || js::abs(t - 0.3) < 0.09 {
+                b.box_(Mat::PAINT, z - 0.11, x, y + flow(t), 2. * half / 64. + 0.01, tier * (0.1 + 0.1 * js::sin(t * PI)), 0.04, color);
+                // Discs crowd towards both ends.
+                for k in 0..5 {
+                    if ends < 0.1 || chance(i * 9 + k) > 0.25 + ends * 1.5 {
                         continue;
                     }
-                    let e = 0.05 + chance(i + k * 31) * 0.07;
-                    chip(Mat::PAINT, d, h, e, e, [0xe9ebe8, 0x58a9b0, 0xcfd6d4][(i + k) % 3], 0.07, 0.785);
+                    let r = 0.05 + chance(i + k * 31) * 0.09;
+                    let side = if k % 2 == 1 { -1. } else { 1. };
+                    let h = flow(t) + side * (0.24 + chance(i * 5 + k) * tier * (0.16 + ends * 0.6));
+                    if h - r > low + 0.06 && h + r < high - 0.06 {
+                        spot(x + (chance(i + k * 7) - 0.5) * 0.2, h, r, [0xe9ebe8, 0x58a9b0, 0xcfd6d4][(i + k) % 3]);
+                    }
                 }
             }
-            let globe: Vec<_> = js::range(0., 9.)
-                .map(|i| {
-                    let t = PI * i / 8.;
-                    [y + 1.78 - 0.4 * js::cos(t), 0.4 * js::sin(t)]
-                })
-                .collect();
-            turned_shaft(b, Mat::PAINT, u + long * 0.3, right - 0.05, &globe, 0xe2ab2c, 16.);
+            let ball = |i: f64, j: f64| {
+                let e = PI * j / 8.;
+                let t = PI * i / 8.;
+                let r = 0.62;
+                b.coord(
+                    z - 0.1 - js::sin(e) * js::sin(t) * r * 0.6,
+                    mx - half * 0.16 - js::sin(e) * js::cos(t) * r,
+                    y + low + tier * 0.52 - js::cos(e) * r,
+                )
+            };
+            for i in js::range(0., 8.) {
+                for j in js::range(0., 8.) {
+                    let color = if j == 2. || j == 5. { 0x3c2a22 } else { 0xe2ab2c };
+                    b.quad(Mat::PAINT, ball(i, j), ball(i + 1., j), ball(i + 1., j + 1.), ball(i, j + 1.), color, 1.);
+                }
+            }
+            // Wide dark arcs in the floor of the open storey, and bell lamps.
+            for r in [2.6, 4.3, 6.] {
+                for i in js::range(0., 16.) {
+                    let p = |k: f64, e: f64| b.coord(z - 0.4 - js::sin(k * PI / 16.) * e, mx + js::cos(k * PI / 16.) * e, y + 0.007);
+                    b.quad(Mat::PAINT, p(i, r), p(i, r + 0.62), p(i + 1., r + 0.62), p(i + 1., r), 0x55585c, 1.);
+                }
+            }
+            if tall != 0. {
+                for d in [z - 3.2, z - 7.4] {
+                    for s in [-1., 1.] {
+                        let x = mx + s * 1.9;
+                        let h = top + tall;
+                        b.box_(Mat::STEEL, d, x, h - 0.3, 0.03, 0.6, 0.03, 0xb9bdbe);
+                        turned_shaft(b, Mat::STEEL, d, x, &[[h - 0.85, 0.26], [h - 0.68, 0.2], [h - 0.55, 0.06]], 0xc6c9ca, 12.);
+                        disc(b, Mat::LAMP, d, x, h - 0.84, 0.2, 0xfff2d6);
+                    }
+                }
+            }
             // The columns open like dishes below the ceiling.
             for &[d, x, r, h] in posts {
-                let dish =
-                    [[y + h - 0.95, r + 0.01], [y + h - 0.62, r + 0.1], [y + h - 0.42, r + 0.34], [y + h - 0.3, r + 0.62], [y + h - 0.16, r + 0.62]];
+                let dish = [
+                    [y + h - 0.95, r + 0.01],
+                    [y + h - 0.62, r + 0.1],
+                    [y + h - 0.42, r + 0.34],
+                    [y + h - 0.3, r + 0.62],
+                    [y + h - 0.16, r + 0.62],
+                ];
                 turned_shaft(b, Mat::BASE, d, x, &dish, 0xe9eae7, 20.);
                 floor_ring(b, d, x, y + h - 0.16, r, r + 0.62, 0xd9dbd8, 20.);
             }
             true
         }
         "G108" => {
+            let hole = |d: f64, h: f64, r: f64| b.box_(Mat::PAINT, d, left + 0.185, y + h, 0.006, r * 2., r * 1.5, 0x2b2a5e);
             // Raised diamonds in six colours, crowding along a pale board. 43649.
             slab(Mat::PAINT, 0.95, 2.45, 0.05, 0xe9eae7);
             let shades = [0xd8a62a, 0xb23a2c, 0x4a78bd, 0x6ca046, 0xd6742b, 0xf0f0ec, 0x3c4f96, 0xf0f0ec];
-            for (i, d) in js::upto(u + 0.45, v - 0.4, 0.3).enumerate() {
-                for j in 0..4 {
-                    if chance(i * 13 + j * 5) < 0.32 {
+            for (i, d) in js::upto(u + 0.4, v - 0.35, 0.31).enumerate() {
+                for j in 0..3 {
+                    if chance(i * 13 + j * 5) < 0.24 {
                         continue;
                     }
-                    let h = 1.24 + j as f64 * 0.31 + (i % 2) as f64 * 0.15;
-                    let size = 0.27 + chance(i + j * 17) * 0.09;
-                    if h + size * 0.7 < 2.44 {
+                    let h = 1.24 + j as f64 * 0.4 + (i % 2) as f64 * 0.2;
+                    let size = 0.34 + chance(i + j * 17) * 0.09;
+                    if h + size * 0.71 < 2.44 {
                         let color = shades[js::floor(chance(i * 3 + j * 29) * 8.) as usize];
                         chip(Mat::PAINT, d, h, size, size, color, 0.08 + 0.05 * ((i + j) % 3) as f64, PI / 4.);
                     }
                 }
+            }
+            // Rainbow planks with round holes beside frames set into each other. 43661.
+            let p = gate + 12.5;
+            let q = js::min(p + 4.2, z - 0.6);
+            let x0 = left + 0.06;
+            b.box_(Mat::STEEL, (p + q) / 2., left + 0.03, y + 1.68, 0.06, 1.72, q - p + 0.12, 0xa6a9ab);
+            b.box_(Mat::PAINT, (p + q) / 2., left + 0.062, y + 1.68, 0.01, 1.6, q - p, 0x2b2a5e);
+            let cell = (q - p) / 14.;
+            let few = [0xe3c62f, 0xeceae4, 0x5da83c, 0x6fb4dc, 0x8a5aa8, 0xd8702c];
+            let rest = [0xe3c62f, 0x6fb4dc, 0xe59ab8, 0xeceae4, 0xc23a2e];
+            for n in (0..14).filter(|n| !(6..9).contains(n)) {
+                let i = n as f64;
+                let d = p + cell * (i + 0.5);
+                let tall = 1.6 - if n < 6 { 0.04 * (5. - i) } else { 0.03 * (13. - i) };
+                let color = if n < 6 { few[n] } else { rest[n - 9] };
+                b.box_(Mat::PAINT, d, x0 + 0.07, y + 0.88 + tall / 2., 0.1, tall, cell * 0.72, color);
+                for k in 0..2 {
+                    hole(d, 1.15 + chance(n * 7 + k) * 0.4 + k as f64 * 0.5, cell * 0.24);
+                }
+            }
+            for (k, color) in [0xc23a2e, 0xd8702c, 0xe3c62f, 0x5da83c, 0x6fb4dc, 0x3b3f96].into_iter().enumerate() {
+                let k = k as f64;
+                b.box_(Mat::PAINT, p + cell * 7.5, x0 + 0.11 - k * 0.008, y + 1.68, 0.02, 1.6 - k * 0.25, cell * (3. - k * 0.46), color);
             }
             for &[d, x, r, _] in posts {
                 floor_ring(b, d, x, y + 0.012, r + 0.5, r + 0.95, 0x5e6062, 28.);
@@ -278,10 +461,33 @@ pub fn own_hall(b: &Batch, id: &str, &Room { left, right, z, gate, y, top, .. }:
                 let s = 0.09 + chance(i * 3) * 0.09;
                 let color = [0x3d6432, 0x4b7a3b, 0x2c5128][i % 3];
                 let d = u + chance(i) * long;
-                b.box_r(Mat::BASE, d, right - 0.12, y + 1.07 + chance(i + 90) * 0.76, 0.05, s, s, color, chance(i + 7) * 2., chance(i + 4) * 3., 0.);
+                b.box_r(
+                    Mat::BASE,
+                    d,
+                    right - 0.12,
+                    y + 1.07 + chance(i + 90) * 0.76,
+                    0.05,
+                    s,
+                    s,
+                    color,
+                    chance(i + 7) * 2.,
+                    chance(i + 4) * 3.,
+                    0.,
+                );
             }
             slab(Mat::PAINT, 0., 0.45, 0.55, 0xdcd9d0);
             clockwork(b, left, gate + 12.1, z - 0.5, y);
+            // Rust-coloured flagstones cover the middle of the open floor. 41471.
+            for (i, d) in js::upto(gate + 2.2, f64::INFINITY, 0.9).take_while(|d| d + 0.9 < z - 3.4).enumerate() {
+                let (mut x, mut j) = (left + 2.3, 0);
+                while x < right - 2.3 {
+                    let e = js::min(right - 2.3, x + 0.7 + chance(i * 37 + j) * 0.9);
+                    let color = [0xb0603c, 0xa8573a, 0xbf7148, 0x9f5238][js::floor(chance(i * 11 + j * 5) * 4.) as usize];
+                    b.sweep(mat("paving"), d, d + 0.9, &[P(x, y + 0.005), P(e, y + 0.005)], color, 1.2, 3.2);
+                    x = e;
+                    j += 1;
+                }
+            }
             for &[d, x, r, h] in posts {
                 let trunk = [
                     [y + 0.45, r + 0.03],
@@ -341,11 +547,25 @@ pub fn own_hall(b: &Batch, id: &str, &Room { left, right, z, gate, y, top, .. }:
             false
         }
         "G106" => {
-            // Pale yellow lights stand on the corners of the square columns. 35416.
+            // Pale yellow lights stand on the corners of the square columns, and dark
+            // boards with an arrow point to the platforms. 35416, 30578.
             for &[d, x, r, h] in posts {
+                let half = r * 0.8;
                 for s in [-1., 1.] {
                     for o in [-1., 1.] {
-                        b.box_(Mat::LAMP, d + s * (r * 0.8 - 0.03), x + o * (r * 0.8 + 0.006), y + h / 2. + 0.2, 0.012, h - 1.1, 0.05, 0xffeec4);
+                        b.box_(Mat::LAMP, d + s * (half - 0.03), x + o * (half + 0.006), y + h / 2. + 0.2, 0.012, h - 1.1, 0.05, 0xffd27a);
+                    }
+                }
+                for s in [-1., 1.] {
+                    let f = d + s * (half + 0.012);
+                    b.box_(Mat::PAINT, f, x, y + 1.02, half * 1.86, 1.96, 0.02, 0x1d1f21);
+                    for o in [-1., 1.] {
+                        let c = o * half * 0.46;
+                        let q = |k: f64, e: f64| b.coord(f + s * 0.014, x + (c + o * k), y + e);
+                        for (from, to) in [((-0.09, 1.74), (0.09, 1.74)), ((0.09, 1.74), (0.03, 1.8)), ((0.09, 1.74), (0.03, 1.68))] {
+                            b.rod(Mat::PAINT, q(from.0, from.1), q(to.0, to.1), 0.012, 0xf2f2ee, 0.);
+                        }
+                        b.box_(Mat::PAINT, f + s * 0.012, x + c, y + 1.28, 0.16, 0.07, 0.004, 0xf2f2ee);
                     }
                 }
             }

@@ -9,6 +9,7 @@ pub mod boarding;
 pub mod bores;
 pub mod bridges;
 pub mod buffer_stop;
+pub mod byeongjeom_yard;
 pub mod buffer_stop_model;
 pub mod building_clearance;
 pub mod bus_routes;

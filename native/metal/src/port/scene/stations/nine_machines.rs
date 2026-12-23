@@ -3,9 +3,11 @@
 //! Machines against the platform walls of Line 9. No maker's mark is copied.
 //! The order comes from the photograph; the place along the platform is
 //! estimated. s points from the wall to the walking area.
+use crate::geom::Color;
 use crate::js;
 use crate::material::Mat;
-use crate::scene::geometry::{Batch, tint};
+use crate::scene::geometry::{Batch, HALF, WHITE, tint};
+use crate::scene::nine_signs::SignKey;
 use crate::scene::stations::goldline::purifier;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -156,4 +158,43 @@ pub fn safety_zone(b: &Batch, d: f64, wall: f64, s: f64, f: f64, post: bool) {
     b.pole(Mat::BASE, p, x, f + 0.04, 0.15, 0.08, 0x55585a);
     b.box_(Mat::PAINT, p, x, f + 0.84, 0.15, 1.6, 0.15, 0x4a4d50);
     b.box_(Mat::STRIP, p, x, f + 1.79, 0.16, 0.3, 0.16, 0xf05a3c);
+}
+
+/// Seokchon: a long core with rounded ends stands in the row of columns and
+/// holds the lift. Photos 44580, 6736 and 6738. The length, the order of the
+/// boards and which end of the platform it stands on are estimates.
+#[allow(clippy::too_many_arguments)]
+pub fn lift_block(b: &Batch, d: f64, x: f64, f: f64, h: f64, r: f64, post: Color, base: u32, name: &dyn Fn(bool) -> SignKey) {
+    let half = 2.1;
+    let dark = 0x3d4046;
+    b.box_(Mat::PAINT, d, x, f + 0.006, 2. * r + 0.88, 0.012, 2. * half, 0x5c5d5b);
+    let layer = |key: Mat, y: f64, tall: f64, out: f64, c: Color| {
+        b.box_(key, d, x, f + y, 2. * (r + out), tall, 2. * half, c);
+        for e in [-half, half] {
+            b.pole(key, d + e, x, f + y, r + out, tall, c);
+        }
+    };
+    for e in [-half, half] {
+        b.pole(Mat::PAINT, d + e, x, f + 0.006, r + 0.44, 0.012, 0x5c5d5b);
+    }
+    layer(Mat::PAINT, h / 2., h, 0., post);
+    for y in [0.14, 0.91, 1.68, 2.45, 3.22].into_iter().filter(|&y| y < h - 0.05) {
+        layer(Mat::STEEL, y, 0.014, 0.005, Color::of(0x757677));
+    }
+    layer(Mat::BASE, 0.065, 0.13, 0.012, Color::of(base));
+    for k in [-1., 1.] {
+        let side = |u: f64, y: f64, w: f64, tall: f64, c: u32, key: Mat, out: f64| {
+            b.box_(key, d + u, x + k * (r + out / 2.), f + y, out, tall, w, c);
+        };
+        // Dark bands of the transfer signs run from floor to ceiling.
+        side(-1.75, h / 2., 0.62, h, dark, Mat::PAINT, 0.012);
+        // The door of the lift in its steel frame, with the call button.
+        side(0.95, 1.12, 1.36, 2.24, 0xb9bcbe, Mat::STEEL, 0.02);
+        side(0.95, 1.05, 1.06, 2.1, 0x6f7478, Mat::STEEL, 0.03);
+        side(0.95, 1.05, 0.012, 2.1, 0x33363a, Mat::STEEL, 0.034);
+        side(1.78, 1.1, 0.12, 0.3, 0x2f3236, Mat::PAINT, 0.024);
+        side(-0.55, 1.5, 1.24, 0.64, 0x6e7174, Mat::STEEL, 0.02);
+        b.face(name(k > 0.), d - 0.55, x + k * (r + 0.026), f + 1.5, 1.2, 0.6, k * HALF, WHITE, 0.);
+        b.box_(Mat::RED, d + 0.02, x + k * (r + 0.02), f + 2.3, 0.04, 0.26, 0.26, 0xc4262b);
+    }
 }

@@ -28,8 +28,8 @@ pub fn clear_of_switch(c: &Course, a: f64, z: f64) -> Vec<[f64; 2]> {
     }
     out
 }
-/// Steel moving beams with chevron plates on a concrete deck, the spare beam
-/// parked between the tracks, and the signals at the open end.
+/// Steel moving beams with chevron plates on a concrete deck, the curved way
+/// from one track to the other, and the signals at the open end.
 pub fn maglev_switch(b: &Batch, a: f64, z: f64) {
     let c = &*b.course;
     for [p, q] in maglev_switches(c) {
@@ -74,18 +74,26 @@ pub fn maglev_switch(b: &Batch, a: f64, z: f64) {
                 b.box_(Mat::BASE, d, axis(d), -1.45, 1.5, 0.5, 0.5, 0x6e7274);
             }
         }
-        // The spare beam rests askew in the middle.
+        // The curved way over to the other track. The real beams bend to one side
+        // or the other: both ways are shown at once, as at a crossover of rails.
         let m = (p + q) / 2.;
-        let narrow = js::min(1.2, wide - 2.4);
-        let turn = 0.028;
-        if m >= a && m < z && narrow > 0.5 {
-            let x = mid(m);
-            b.box_r(Mat::STEEL, m, x, -0.75, narrow, 0.72, 13., 0xaeb5b8, turn, 0., 0.);
-            b.box_r(Mat::BASE, m, x, -0.375, narrow * 0.62, 0.03, 12.8, 0x4c5459, turn, 0., 0.);
-            b.box_r(Mat::BASE, m, x, -0.33, 0.2, 0.06, 12.8, 0xe3e7e8, turn, 0., 0.);
+        let lean = |d: f64| {
+            let e = js::min(1., js::max(0., (d - p - 2.) / (q - p - 4.)));
+            gap(d) * e * e * (3. - 2. * e)
+        };
+        let turn = |d: f64| js::atan(lean(d + 0.5) - lean(d - 0.5));
+        let curved = || Sweep { shift: Some(&lean), ..Default::default() };
+        for s in [-1., 1.] {
+            b.sweep_with(Mat::STEEL, u, v, &[P(s * 1.06, -1.05), P(s * 1.06, -0.23)], 0x9aa6ae, 1.8, 1.5, curved());
+        }
+        b.sweep_with(Mat::BASE, u, v, &[P(-0.2, -0.13), P(0.2, -0.13)], 0xdfe3e4, 1.8, 1.5, curved());
+        for d in js::upto(js::ceil(u / 0.75) * 0.75 + 0.375, v, 0.75) {
             for s in [-1., 1.] {
-                b.box_(Mat::STEEL, m + s * 5., x, -1.42, narrow + 0.5, 0.6, 0.7, 0xc3c6c6);
+                b.box_r(Mat::STEEL, d, lean(d) + s * 0.41, -0.185, 0.6, 0.05, 0.2, 0x6c7a84, s * 0.62 - turn(d), 0., 0.);
             }
+        }
+        for d in js::upto(js::ceil(u / 6.) * 6. + 3., v, 6.) {
+            b.box_(Mat::BASE, d, lean(d), -1.45, 1.9, 0.5, 0.7, 0x6e7274);
         }
         let end = if p + q > 2. * c.stations.iter().fold(f64::INFINITY, |n, s| if js::abs(s.d - m) < js::abs(n - m) { s.d } else { n }) {
             q

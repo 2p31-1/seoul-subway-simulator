@@ -3,13 +3,13 @@ use super::concourse::{Hall, flight, hall_rise, plan_hall};
 use super::geometry::{tint, Batch, Sweep, HALF, P, P3, PI, WHITE, WRAP_ANGLE};
 use super::korean_signs::address;
 use super::nine_hall::{draw_hall, nine_hall};
-use super::nine_oval::{oval_at, oval_ceiling};
+use super::nine_oval::{COVE_HALF, COVE_SPAN, cove_at, cove_ceiling, cove_top, oval_at, oval_ceiling, stair_piers};
 use super::open_station::Apron;
 use super::platform_details::platform_details;
 use super::platform_finish::{Clad, Finish, Posts, TILE_WIDTH, Wall};
 use super::signs::{SignKey, Signs};
 use super::spare_cars::{car_centres, chains};
-use super::stations::nine_machines::{machines, safety_zone};
+use super::stations::nine_machines::{lift_block, machines, safety_zone};
 use super::station_survey::{station_survey, Lights};
 use crate::course::{Course, Platform};
 use crate::geom::{Color, color};
@@ -119,13 +119,24 @@ pub fn nine_station(
     // common details independent of the current train.
     let split = st.layout.as_deref() == Some("side") && st.side < 0. && matches!(st.siding.as_deref(), None | Some("through" | "bypass"));
     let detail = |side: f64| platform_details(&b.course.line.code, &st.stop.code, if split { side * b.course.dir } else { 0. });
-    let finish = survey.tile.unwrap_or(if code == 915. { 0xecf1f4 } else if first { 0xf4ecdf } else { 0xfafcfa });
+    let finish = survey.tile.unwrap_or(if code == 915. { 0xf0efeb } else if first { 0xf4ecdf } else { 0xfafcfa });
     // Straight-down ceiling light needs less lift on upright faces.
     let lift = 1.25;
     let wall_paint = tint(finish, lift);
     let pitches = |pitch: f64, offset: f64| js::upto(mid + offset + js::ceil((a + 0.5 - mid - offset) / pitch) * pitch, z - 0.5, pitch);
     // Seokchon Gobun has a raised oval in the ceiling around its middle column.
     let oval = |d: f64, margin: f64| code == 932. && oval_at(d - mid, -margin) > 0.;
+    // Square panels in pairs over every doorway, by the distance of each from
+    // its middle: photos 5124, 30190, 5123, 33782, 5120, 5197, 33938, 5117 and
+    // 33773. Seokchon and Hanseong Baekje have single ones: 33786 and 33779.
+    let door_pair = match code as u32 {
+        931 => Some(0.66),
+        932 => Some(0.6),
+        934 => Some(0.37),
+        936 => Some(0.72),
+        938 => Some(0.55),
+        _ => None,
+    };
     // The track box continues above the passenger-side suspended ceiling.
     let halls: Vec<_> =
         aprons.iter().map(|p| nine_hall(code, p.left, p.right, if paired || p.fence == 0. { 1. } else { p.fence }, roof)).collect();
@@ -152,6 +163,10 @@ pub fn nine_station(
     };
     // The ceiling height over a point, for whatever hangs from it.
     let over = |d: f64, x: f64| {
+        let u = x - (aprons[0].left + aprons[0].right) / 2.;
+        if code == 934. && cove_at(d - mid) && js::abs(u) < COVE_HALF {
+            return cove_top(u, roof, y);
+        }
         halls.iter().flatten().find(|h| js::abs(d - mid) < h.half && x > h.left && x < h.right).map_or(roof, |h| h.top)
     };
     if let Some(half) = halls.first().copied().flatten().map(|h| h.half) {
@@ -170,8 +185,10 @@ pub fn nine_station(
     }
     // A pair of tubes along the track. They leave gaps and hang in two rows:
     // photos 4411, 18802, 26129 and 27922.
+    // Housings and vents on the ceiling use the unlit material: anything lit
+    // would drop a dark patch on the polished floor below.
     let tubes = |d: f64, x: f64| {
-        b.box_(Mat::STEEL, d, x, roof - 0.02, 0.27, 0.036, 1.36, 0x868789);
+        b.box_(Mat::LIGHT, d, x, roof - 0.02, 0.27, 0.036, 1.36, 0x868789);
         for o in [-0.06, 0.06] {
             b.box_(Mat::STRIP, d, x + o, roof - 0.044, 0.05, 0.02, 1.28, 0xfffef9);
         }
@@ -348,31 +365,49 @@ pub fn nine_station(
                 b.sweep_with(Mat::PAINT, d - 0.148, d + 0.148, &[P(0., f + 0.017), P(s * 0.125, f + 0.017)], 0x292729, 1., 0.148, form);
                 if first {
                     for delta in [-0.46, 0.46] {
-                        b.box_(Mat::STEEL, d + delta, at(0.77), roof - 0.024, 0.246, 0.052, 0.63, 0x87878b);
+                        b.box_(Mat::LIGHT, d + delta, at(0.77), roof - 0.024, 0.246, 0.052, 0.63, 0x87878b);
                         b.box_(Mat::LAMP, d + delta, at(0.77), roof - 0.054, 0.168, 0.022, 0.42, 0xf4fcff);
                         for o in [-1., 1.] {
                             b.pole(Mat::LAMP, d + delta + 0.21 * o, at(0.77), roof - 0.054, 0.083, 0.021, 0xf4fcff);
                         }
                     }
                 } else if !third {
-                    b.pole(Mat::STEEL, d, at(0.79), roof - 0.028, 0.162, 0.06, 0x888889);
+                    b.pole(Mat::LIGHT, d, at(0.79), roof - 0.028, 0.162, 0.06, 0x888889);
                     b.pole(Mat::LAMP, d, at(0.79), roof - 0.06, 0.128, 0.022, 0xfafaff);
                 }
             }
         }
         if third {
+            let panel = |d: f64, u: f64| {
+                b.box_(Mat::LIGHT, d, at(u), roof - 0.018, 0.674, 0.04, 0.674, 0x77787b);
+                b.box_(Mat::STRIP, d, at(u), roof - 0.04, 0.59, 0.016, 0.59, 0xf3fbff);
+            };
+            if let Some(pair) = door_pair {
+                for car in &cars {
+                    for off in &train.doors {
+                        for o in [-pair, pair] {
+                            panel(car - off + o, 0.87);
+                        }
+                    }
+                }
+            }
+            // Songpa Naru has no second row, only the well before the flights: photo 494.
+            let rows: &[f64] = match (code == 934., door_pair) {
+                (true, _) => &[],
+                (_, Some(_)) => &[2.63],
+                _ => &[0.87, 2.63],
+            };
             for d in pitches(3., 1.5) {
-                for u in [0.87, 2.63] {
+                for &u in rows {
                     if u > 2. && oval(d, 0.4) {
                         continue;
                     }
                     if cross && u > 2. {
-                        b.box_(Mat::STEEL, d, at(u), roof - 0.018, 1.34, 0.04, 0.236, 0x77787b);
+                        b.box_(Mat::LIGHT, d, at(u), roof - 0.018, 1.34, 0.04, 0.236, 0x77787b);
                         b.box_(Mat::STRIP, d, at(u), roof - 0.04, 1.28, 0.016, 0.17, 0xf3fbff);
                         continue;
                     }
-                    b.box_(Mat::STEEL, d, at(u), roof - 0.018, 0.674, 0.04, 0.674, 0x77787b);
-                    b.box_(Mat::STRIP, d, at(u), roof - 0.04, 0.59, 0.016, 0.59, 0xf3fbff);
+                    panel(d, u);
                 }
             }
         } else if code == 926. || code == 927. {
@@ -403,9 +438,9 @@ pub fn nine_station(
             for o in [-1., 1.] {
                 // Flat bar bent into a closed ring at each end: photos 35190 and 35304.
                 for q in [-0.21, 0.21] {
-                    b.box_(Mat::STEEL, d + o * 0.86, x + q, f + 0.265, 0.035, 0.53, 0.09, 0x9da2a5);
+                    b.box_(Mat::STEEL, d + o * 0.86, x + q, f + 0.29, 0.035, 0.58, 0.09, 0x9da2a5);
                 }
-                for h in [0.0175, 0.5125] {
+                for h in [0.0175, 0.5625] {
                     b.box_(Mat::STEEL, d + o * 0.86, x, f + h, 0.42, 0.035, 0.09, 0x9da2a5);
                 }
             }
@@ -413,10 +448,13 @@ pub fn nine_station(
                 b.box_(Mat::STEEL, d, x + q, f + 0.37, 0.03, 0.06, 1.7, 0x9da2a5);
             }
             b.box_(Mat::PAINT, d, x, f + 0.425, 0.41, 0.05, 1.64, board);
-            // Low arms on the seat: photos 34752, 35199, 35197 and 6229.
+            // Low hoops standing on the board: photos 34752, 35199, 35197, 739 and 6229.
             if (927. ..=930.).contains(&code) {
-                for o in [-1., 1.] {
-                    b.box_(Mat::STEEL, d + o * 0.3, x, f + 0.5, 0.4, 0.05, 0.05, 0xb9bdc0);
+                for o in [-0.29, 0.29] {
+                    b.box_(Mat::STEEL, d + o, x, f + 0.525, 0.33, 0.022, 0.045, 0xc3c7c9);
+                    for q in [-0.154, 0.154] {
+                        b.box_(Mat::STEEL, d + o, x + q, f + 0.482, 0.022, 0.07, 0.045, 0xc3c7c9);
+                    }
                 }
             }
         }
@@ -629,7 +667,7 @@ pub fn nine_station(
         let observed = detail(if index == 0 { 1. } else { -1. });
         let round = [909., 912., 915., 917., 927., 934.].contains(&code) || observed.round.or(survey.round).unwrap_or(third);
         let cross = observed.lights.or(survey.lights) == Some(Lights::Cross);
-        let enamel = if first { 0xe5ecf7 } else { 0xf5f8fa };
+        let enamel = if code == 915. { 0xeae9e5 } else if first { 0xe5ecf7 } else { 0xf5f8fa };
         let post_color = observed.post_color.or(survey.post_color).unwrap_or(if round { enamel } else { finish });
         let post = tint(post_color, lift);
         let base = observed.base.or(survey.base).unwrap_or(if third { 0x8d8e8c } else { 0x484743 });
@@ -688,6 +726,8 @@ pub fn nine_station(
             vec![[a, mid - hall.half], [mid + hall.half, z]]
         } else if code == 932. {
             oval_ceiling(b, mid, left, right, roof, y, ceiling, a, z).to_vec()
+        } else if code == 934. {
+            cove_ceiling(b, mid, centre, roof, y, a, z).to_vec()
         } else {
             vec![[a, z]]
         };
@@ -706,6 +746,14 @@ pub fn nine_station(
             let bays = |d: f64, _: f64, _: f64| 0.9 - 0.11 * js::cos((d - mid) * PI / 1.5);
             b.sweep_with(Mat::LIGHT, from, to, &line, ceiling, 1., 0.75, Sweep { lum: Some(&bays), ..Sweep::default() });
         };
+        if code == 934. {
+            for e in [-1., 1.] {
+                let (p, q) = (mid + e * COVE_SPAN[0], mid + e * COVE_SPAN[1]);
+                let (u, v) = (js::min(p, q), js::max(p, q));
+                flat(u, v, left, centre - COVE_HALF);
+                flat(u, v, centre + COVE_HALF, right);
+            }
+        }
         for &[from, to] in &spans {
             for [u, v] in past(&[[from, to]], access) {
                 flat(u, v, left, right);
@@ -727,15 +775,22 @@ pub fn nine_station(
             if oval(d, 0.) || in_hall(d, 0.) {
                 continue;
             }
-            let whole = [(left + 0.05, right - 0.05), (0., 0.)];
-            for (l, r) in if cut_at(d, access, 0.) { [(left + 0.05, hole), (end, right - 0.05)] } else { whole } {
+            // Clear of the lit wells of Songpa Naru and of the openings over the flights.
+            let parts = if code == 934. && cove_at(d - mid) {
+                [(left + 0.05, centre - COVE_HALF), (centre + COVE_HALF, right - 0.05)]
+            } else if cut_at(d, access, 0.) {
+                [(left + 0.05, hole), (end, right - 0.05)]
+            } else {
+                [(left + 0.05, right - 0.05), (0., 0.)]
+            };
+            for (l, r) in parts {
                 if r - l > 0.1 {
                     b.box_(Mat::PAINT, d, (l + r) / 2., roof - 0.009, r - l, 0.011, 0.014, 0x8f9092);
                 }
             }
         }
         let transverse = |d: f64, x: f64| {
-            b.box_(Mat::STEEL, d, x, roof - 0.029, 1.39, 0.048, 0.224, 0x868789);
+            b.box_(Mat::LIGHT, d, x, roof - 0.029, 1.39, 0.048, 0.224, 0x868789);
             for o in [-1., 1.] {
                 b.box_(Mat::STRIP, d + o * 0.052, x, roof - 0.064, 1.31, 0.032, 0.042, 0xfffef9);
             }
@@ -789,7 +844,7 @@ pub fn nine_station(
                 }
             }
             for d in pitches(1.5, 0.).into_iter().filter(|&d| !in_hall(d, 0.) && !cut_at(d, light_x, 0.)) {
-                b.box_(Mat::BASE, d, light_x, roof - 0.14, 2. * r, 0.017, 0.017, 0x75797c);
+                b.box_(Mat::LIGHT, d, light_x, roof - 0.14, 2. * r, 0.017, 0.017, 0x75797c);
             }
         }
         if (code == 926. || code == 927.) && !island {
@@ -801,7 +856,9 @@ pub fn nine_station(
             if in_hall(d, 0.4) {
                 continue;
             }
-            let row = if island {
+            let row = if code == 934. {
+                [Some(left + 1.72), Some(right - 1.72)]
+            } else if island {
                 [Some(left + 2.1), Some(right - 2.1)]
             } else if first {
                 [Some(at(1.8)), Some(at(3.03))]
@@ -811,7 +868,7 @@ pub fn nine_station(
             for x in row.into_iter().flatten().filter(|&x| !cut_at(d, x, 0.32)) {
                 for i in (0..4).map(f64::from) {
                     let w = 0.584 - i * 0.118;
-                    b.box_(Mat::BASE, d, x, roof - 0.023 - i * 0.014, w, 0.033, w, if i % 2. == 0. { 0xeeeae1 } else { 0x575755 });
+                    b.box_(Mat::LIGHT, d, x, roof - 0.023 - i * 0.014, w, 0.033, w, if i % 2. == 0. { 0xcbc8bf } else { 0x2e2e2d });
                 }
             }
         }
@@ -821,6 +878,9 @@ pub fn nine_station(
                 escalator(access, mid + dir * 14., dir, span);
             } else {
                 stair(access, mid + dir * 14., dir, span);
+            }
+            if code == 934. {
+                stair_piers(b, mid + dir * 14., dir, access, span, f, roof, wall_paint);
             }
             let yellow = code == 930. || code == 935. || code == 937.;
             let dest = if guided { 2.12 } else { 1.78 };
@@ -903,7 +963,8 @@ pub fn nine_station(
                 b.box_(Mat::GRANITE, d, x, f + 0.004, span, 0.007, if first { 0.16 } else { 0.087 }, 0x333338);
             }
             // The columns of Sports Complex end with its wide middle: photos 6223 and 6238.
-            if t >= 13. && t <= 21. || open || (code == 930. || code == 915.) && t > 42. {
+            // The floor before the flights of Songpa Naru is clear: photos 494 and 32310.
+            if t >= 13. && t <= 21. || code == 934. && (t == 6. || t == 12.) || open || (code == 930. || code == 915.) && t > 42. {
                 continue;
             }
             // The side platforms have service piers against the tiled wall,
@@ -912,6 +973,10 @@ pub fn nine_station(
                 let x = if island { centre } else { at(width - clear.map_or(0.54, |(u, _)| u)) };
                 let h = over(d, x) - f;
                 let r = clear.map_or(if island { thick } else { 0.473 }, |(_, r)| r);
+                if code == 933. && t == 30. && (d - mid) * b.course.dir > 0. {
+                    lift_block(b, d, x, f, h, r, post, base, &|right| labels.name_for(right));
+                    continue;
+                }
                 if round {
                     b.pole(Mat::PAINT, d, x, f + h / 2., r, h, post);
                     for dy in [0.14, 0.91, 1.68, 2.45, 3.22] {
@@ -977,6 +1042,20 @@ pub fn nine_station(
                         b.box_(Mat::PAINT, d, x, f + 2.07, 0.932, 0.21, 1.13, band);
                     }
                 }
+                // Along the island the columns point to the express and all-stop sides.
+                let graded = labels.nine_grades.filter(|_| island && round);
+                if let Some([to_left, to_right]) = graded {
+                    for e in [-1., 1.] {
+                        let right = (if index == 0 { 1. } else { -1. }) * e * b.course.layout_sign(d) > 0.;
+                        let label = if right { to_right } else { to_left };
+                        let yaw = if e > 0. { 0. } else { PI };
+                        if first {
+                            b.wrap(label, d, x, f + 1.96, r + 0.012, (r + 0.012) * WRAP_ANGLE / 8.5, yaw, WHITE);
+                        } else {
+                            b.wrap(label, d, x, f + 1.55, r + 0.01, (r + 0.01) * WRAP_ANGLE / 2., yaw, WHITE);
+                        }
+                    }
+                }
                 for o in [-1., 1.].into_iter().filter(|o| island || *o == -s) {
                     if code == 913. {
                         b.box_(Mat::BASE, d, x + o * (r + 0.008), f + 1.54, 0.017, 0.51, 1.023, 0x504d47);
@@ -988,8 +1067,9 @@ pub fn nine_station(
                         // the first phase, dark glass in a thin frame later.
                         let tall = (r + 0.012) * WRAP_ANGLE / 2.;
                         let (frame, edge) = if first { (Mat::BASE, 0x5a5650) } else { (Mat::STEEL, 0x6e7174) };
-                        b.wrap(frame, d, x, f + 1.55, r + 0.007, tall + 0.035, o * HALF, edge);
-                        b.wrap(labels.name_for(o > 0.), d, x, f + 1.55, r + 0.012, tall, o * HALF, WHITE);
+                        let lift = if graded.is_some() && !first { 0.01 } else { 0. };
+                        b.wrap(frame, d, x, f + 1.55, r + 0.007 + lift, tall + 0.035, o * HALF, edge);
+                        b.wrap(labels.name_for(o > 0.), d, x, f + 1.55, r + 0.012 + lift, tall, o * HALF, WHITE);
                         continue;
                     }
                     b.box_(Mat::STEEL, d, x + o * 0.504, f + 1.54, 0.052, 0.7, 0.54, 0x797b7e);

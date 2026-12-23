@@ -401,7 +401,7 @@ pub struct Road {
 pub struct Plan {
     pub roads: Vec<Road>,
     /// The upper roads past the end of the fork.
-    beyond: Vec<Road>,
+    pub beyond: Vec<Road>,
     cells: HashMap<i64, Vec<(f64, Vector3)>>,
 }
 fn build(c: &Course, j: &Junction) -> Plan {

@@ -1576,16 +1576,21 @@ pub fn doorway_marks(b: &Batch, positions: &[f64], edge: f64, s: f64, f: f64, wi
 /// studded plate and end at the stairs. Only the door just ahead of the stairs
 /// has them. Which door it is on site is an estimate (docs/seoul-station-survey.md).
 pub fn guide_way(b: &Batch, doors: &[f64], from: f64, x: f64, to: f64, f: f64) {
+    toned_way(b, doors, from, x, to, f, TACTILE_TINT);
+}
+/// The same slabs in another colour. Gives the door they start at.
+pub fn toned_way(b: &Batch, doors: &[f64], from: f64, x: f64, to: f64, f: f64, tone: u32) -> Option<f64> {
     let door = doors.iter().copied().filter(|&d| d < to - 0.5).fold(f64::NEG_INFINITY, js::max);
     if !door.is_finite() || js::abs(x - from) < 0.4 {
-        return;
+        return None;
     }
     let (h, turn) = (f + 0.018, x - js::sign(x - from) * 0.15);
     let p = |d: f64, x: f64| b.coord(d, x, h);
-    b.quad(Mat::RIBS, p(door - 0.15, from), p(door + 0.15, from), p(door + 0.15, turn), p(door - 0.15, turn), TACTILE_TINT, 0.3);
+    b.quad(Mat::RIBS, p(door - 0.15, from), p(door + 0.15, from), p(door + 0.15, turn), p(door - 0.15, turn), tone, 0.3);
     let strip = [P(x - 0.15, h), P(x + 0.15, h)];
-    b.sweep(Mat::BUMPS, door - 0.15, door + 0.15, &strip, TACTILE_TINT, 0.3, 3.2);
-    b.sweep(Mat::RIBS, door + 0.15, to, &strip, TACTILE_TINT, 0.3, 3.2);
+    b.sweep(Mat::BUMPS, door - 0.15, door + 0.15, &strip, tone, 0.3, 3.2);
+    b.sweep(Mat::RIBS, door + 0.15, to, &strip, tone, 0.3, 3.2);
+    Some(door)
 }
 
 /// Line 1 surface platforms whose stone keeps its polish under a wide roof:

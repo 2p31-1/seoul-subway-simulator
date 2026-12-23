@@ -9,6 +9,8 @@ use crate::scene::open_station::Apron;
 use crate::scene::platform_finish::ROOF_DECK;
 use crate::scene::road_models::{RoadVehicle, road_body};
 use crate::scene::signs::Signs;
+use crate::scene::stations::canopies::{name_strip, vendors};
+use crate::scene::stations::escalators::{escalator_pair, escalators};
 use crate::scene::way::gap_at;
 use std::sync::{Arc, LazyLock};
 
@@ -86,6 +88,9 @@ pub fn board(b: &Batch, text: &str, sub: &str) -> Mat {
 fn stair(b: &Batch, st: &Platform, x: f64, f: f64, dir: f64, labels: &Signs) {
     let top = 7.17;
     let cap = gyeongwon_access(&b.course, st).unwrap() + dir * 7.8;
+    if let Some(pair) = escalator_pair(&b.course.line.code, &st.stop.code) {
+        return escalators(b, x, f, labels.exit, f + 3.6, cap - dir * 14.4, top, dir, pair);
+    }
     let tread = (top - f) / 38.;
     let step = 0.383;
     for j in js::range(0., 38.) {
@@ -591,6 +596,12 @@ fn wangsimni(b: &Batch, st: &Platform, f: f64, labels: &Signs, aprons: &[Apron])
             for y in [2.05, 2.95, 3.85] {
                 b.box_(Mat::BASE, d, center(d), f + y, 1.064, 0.012, 1.264, 0x73787b);
             }
+            // Blue name strips look along the platform (33998).
+            if let Some(name) = labels.upright {
+                for o in [-1., 1.] {
+                    name_strip(b, name, d, center(d), f + 2.45, 0.632, o, true, false);
+                }
+            }
             if q == mid {
                 b.box_(Mat::BASE, d + 2.6, center(d), f + 0.48, 1.04, 0.11, 2.61, 0x977055);
                 for v in [1.63, 3.63] {
@@ -598,16 +609,24 @@ fn wangsimni(b: &Batch, st: &Platform, f: f64, labels: &Signs, aprons: &[Apron])
                 }
             }
         }
+        // Drinks, coffee and snacks in a row between two piers (40098).
+        if q != mid {
+            vendors(b, at(59.5), center(at(59.5)), f, -s, &[0xc3c6c7, 0x9da2a5, 0xe0a81e], false);
+        }
         stair(b, st, x(q, st.d), f, s, labels);
     }
-    // Single dark stones are scattered over the island.
-    let rng = random(116.);
+    // Single stones in two shades stand out of step over the island (4238,
+    // 27986). Size and pitch are estimates from the slabs beside them.
     for &Apron { left, right, .. } in aprons {
-        for u in js::upto(-84., 126., 2.) {
-            let d = js::round((at(u) + (rng.next() - 0.5) * 1.2) / 0.4) * 0.4;
-            let k = js::floor((right - left - 3.2) / 0.4 * rng.next());
-            let q = left - 0.16 + 0.4 * (k + 5.);
-            b.sweep(Mat::BASE, d + 0.006, d + 0.394, &[P(q + 0.006, f + 0.009), P(q + 0.394, f + 0.009)], 0x4b4e51, 2.4, 0.4);
+        for (i, u) in js::upto(-84., 126., 1.8).enumerate() {
+            let d = js::round(at(u) / 0.6) * 0.6;
+            let (mut k, mut q) = (0, left + 1.62 + (i % 2) as f64 * 1.2);
+            while q + 0.6 < right - 1.6 {
+                let color = if (i + k) % 2 > 0 { 0x80878a } else { 0x4b4e51 };
+                b.sweep(Mat::BASE, d + 0.006, d + 0.594, &[P(q + 0.006, f + 0.009), P(q + 0.594, f + 0.009)], color, 2.4, 0.4);
+                k += 1;
+                q += 2.4;
+            }
         }
     }
     wangsimni_mall(b, st);
